@@ -66,7 +66,7 @@ export async function sendCustomerSms(config: CustomerSmsConfig, input: { eventI
  * 문구는 여전히 중계가 만든다. 예전 중계(v3)는 v4 를 400 으로 거절한다 → relayUnsupported 로 알아보고
  * 부르는 쪽이 메일이나 v3 고정 문구로 물러선다(결제·문의 접수 경로로 오류를 던지지 않는다).
  */
-export type RelayV4Event = "payment-paid" | "payment-receipt" | "homepage-lead-contact" | "lead-received" | "domain-connect-started" | "tax-deadline" | "journey-stage";
+export type RelayV4Event = "payment-paid" | "payment-receipt" | "refund-done" | "homepage-lead-contact" | "lead-received" | "domain-connect-started" | "tax-deadline" | "journey-stage";
 export type RelayV4Params =
   | { product: string; amount: number; orderId: string }
   | { product: string; orderId: string }
