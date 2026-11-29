@@ -295,7 +295,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
           <div className={styles.icon} aria-hidden="true"><AlertCircle size={30} strokeWidth={1.8} /></div>
           <h1 className={styles.title}>{MISSING_BUSINESS_TITLE}</h1>
           <p className={styles.desc}>결제는 진행되지 않았어요.</p>
-          <AppButton href="/plan" variant="primary" className={`${styles.primary} ${styles.nav}`}>내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton>
+          <AppButton href="/plan?view=all" variant="primary" className={`${styles.primary} ${styles.nav}`}>내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton>
         </div>
       </div>
     );

@@ -68,7 +68,7 @@ export default function EasyView({ easy, chapters, steps = [], planId, onDownloa
     <div className={styles.hello}>
       <h2>{far ? "시작 전에 볼 숫자가 정리됐어요" : short ? "조금만 더 준비하면 시작할 수 있어요" : "시작할 수 있어요"}</h2>
       {/* 1개 항목만 쓴 결제 전 계획서에도 '다 만들어졌어요'가 보였다(운영 점검 2026-11-26) */}
-      <p>{remaining > 0 ? `지금까지 쓴 항목으로 정리했어요. 남은 ${remaining}개 항목은 ${writing ? "지금 쓰고 있어요" : "아직 쓰기 전이에요"}` : "계획서와 준비물이 다 만들어졌어요"}</p>
+      <p>{remaining > 0 ? `지금까지 쓴 항목으로 정리했어요. 남은 ${remaining}개 항목은 ${writing ? "지금 쓰고 있어요" : "아직 쓰기 전이에요"}` : "계획서가 다 만들어졌어요"}</p>
     </div>
     {reachable && <section className={styles.goal}>
       <h3>목표</h3>
@@ -107,9 +107,8 @@ export default function EasyView({ easy, chapters, steps = [], planId, onDownloa
         <div><p className={styles.meta}>{step.week}{step.time ? ` · ${step.time}` : ""}</p><p className={styles.task}>{step.task}</p>{step.done && <p className={styles.small}>끝: {step.done}</p>}</div>
       </li>; })}</ol>
     </section>}
-    {!!chapters.length && <p className={styles.ready}><strong>준비된 것</strong>{chapters.join(" · ")}</p>}
-    {/* 휴대폰은 머리의 내려받기를 메뉴로 옮겼다 — 돈 낸 사람이 바로 찾게 여기에도 둔다 */}
-    {onDownload && <button type="button" className={styles.download} onClick={onDownload}>계획서 내려받기</button>}
+    {/* 휴대폰은 머리의 내려받기를 메뉴로 옮겼다 — 돈 낸 사람이 바로 찾게 여기에도 둔다(PC 는 위 도구 줄에 있어 두 번 보이지 않게 뺐다, 2026-11-29) */}
+    {onDownload && <button type="button" className={`${styles.download} ${styles.downloadPhone}`} onClick={onDownload}>계획서 내려받기</button>}
     <p className={styles.say} key={say[1]}>{say[0]}<cite>{say[1]}</cite></p>
   </div>;
 }

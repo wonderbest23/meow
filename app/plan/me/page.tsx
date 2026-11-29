@@ -153,7 +153,7 @@ export default function PlanMePage() {
     }
   }
 
-  const header = <SettingsHeader title="내 계정" description="로그인 정보와 사업, 결제 내역을 한곳에서 봐요." mobile="hidden" aside={<SettingsHelpLink href="/account/support">도움말</SettingsHelpLink>} />;
+  const header = <SettingsHeader title="내 계정" mobile="hidden" aside={<SettingsHelpLink href="/account/support">도움말</SettingsHelpLink>} />;
   if (account === null && loadFailed) return <div className={styles.page}>{header}<p className={styles.notice} role="alert">계정 정보를 불러오지 못했어요. 연결을 확인한 뒤 새로고침해 주세요.</p></div>;
   if (account === null) return <div className={styles.page}>{header}<PlanLoading fill note="계정 정보를 불러오는 중…" /></div>;
   if (!account.authenticated) {
@@ -177,16 +177,16 @@ export default function PlanMePage() {
     <div className={styles.page}>
       {header}
 
-      <SettingsSection id="me-info" title="로그인 정보" description="어떤 계정으로 들어와 있는지, 이용 상태는 어떤지 보여요.">
+      <SettingsSection id="me-info" title="로그인 정보">
         <SettingsCard>
-          <SettingsRow title="이메일" description={account.email ? <><span className={styles.pcOnly}>로그인에 쓰는 주소예요. 안내 메일도 여기로 가요.</span><span className={styles.phoneOnly}>{account.email}</span></> : "이메일 없이 로그인한 계정이에요."}
+          <SettingsRow title="이메일" description={account.email ? <span className={styles.phoneOnly}>{account.email}</span> : "이메일 없이 로그인한 계정이에요."}
             control={account.email ? <>
               <span className={styles.mono}>{account.email}</span>
               <AppButton type="button" variant="text" size="compact" className={styles.copy} aria-label="이메일 복사" title="이메일 복사" onClick={() => void copyEmail(account.email ?? "")}><Copy size={16} strokeWidth={1.8} aria-hidden="true" /></AppButton>
             </> : <span className={styles.mono}>-</span>}>
             {copied && <p className={styles.rowNotice} role="status">{copied}</p>}
           </SettingsRow>
-          <SettingsRow title="이용 상태" description={usage.description} control={<StatusBadge tone={usage.tone} done={account.usage === "all"}>{usage.label}</StatusBadge>} />
+          <SettingsRow title="이용 상태" control={<StatusBadge tone={usage.tone} done={account.usage === "all"}>{usage.label}</StatusBadge>} />
           <LogoutRow />
         </SettingsCard>
       </SettingsSection>
@@ -201,7 +201,7 @@ export default function PlanMePage() {
             const complete = hub.complete;
             const name = planDisplayName(plan);
             return <SettingsRow key={plan.id} leading={<SettingsAvatar tone="soft">{name.trim().charAt(0) || "사"}</SettingsAvatar>}
-              title={planDisplayName(plan)} description={`${hub.status} · ${new Date(plan.updatedAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 수정`}
+              title={planDisplayName(plan)} description={`${new Date(plan.updatedAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 수정`}
               control={<>
                 <StatusBadge tone={hub.statusTone} done={complete}>{hub.status}</StatusBadge>
                 <AppButton href={businessEntryHref(plan)} variant="soft" size="compact" className={styles.open} aria-label={`${name} 열기`}>열기</AppButton>
@@ -212,7 +212,7 @@ export default function PlanMePage() {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection id="me-payments" title="결제 내역" description="사업계획서·홈페이지 결제와 환불 상태예요.">
+      <SettingsSection id="me-payments" title="결제 내역">
         <SettingsCard>
           {payments === null ? <PlanLoading variant="compact" note="결제 내역을 불러오는 중…" /> : payments.length === 0 ? (
             paymentsFailed ? <p className={styles.notice} role="alert">결제 내역을 불러오지 못했어요. 새로고침해 주세요.</p> : <EmptyState icon={Receipt} heading="p" title="아직 결제 내역이 없어요." />
@@ -251,7 +251,7 @@ export default function PlanMePage() {
                   {recheckMessage[item.orderId] ? <p className={styles.rowNotice} role="status">{recheckMessage[item.orderId]}</p> : null}
                 </SettingsRow>
                 {refundFor === item.orderId && (
-                  <SettingsRow stack title="환불 사유" description="5자 이상 적어 주세요. 사업계획서 작성이 시작된 뒤에는 AI 작성 비용이 들어 단순 변심 환불은 되지 않아요.">
+                  <SettingsRow stack title="환불 사유" description="사업계획서 작성이 시작된 뒤에는 AI 작성 비용이 들어 단순 변심 환불은 되지 않아요.">
                     <div className={styles.refundForm}>
                       <TextArea
                         aria-label="환불 사유"
@@ -262,7 +262,7 @@ export default function PlanMePage() {
                         maxLength={1000}
                       />
                       <div className={styles.refundActions}>
-                        <AppButton type="button" variant="soft" size="compact" className={styles.refundCancel} onClick={() => setRefundFor(null)}>닫기</AppButton>
+                        <AppButton type="button" variant="soft" size="compact" className={styles.refundCancel} onClick={() => setRefundFor(null)}>취소</AppButton>
                         <AppButton type="button" variant="primary" size="compact" className={styles.refundSubmit} disabled={refundBusy || refundReason.trim().length < 5} onClick={() => void submitRefund(item.orderId)}>
                           {refundBusy ? "접수 중…" : "환불 요청 접수"}
                         </AppButton>
@@ -277,7 +277,7 @@ export default function PlanMePage() {
         {refundMessage && <p className={styles.refundMessage} role="status">{refundMessage}</p>}
       </SettingsSection>
 
-      <SettingsSection id="me-danger" title="계정 정리" description="되돌릴 수 없는 일이라 따로 모아 두었어요.">
+      <SettingsSection id="me-danger" title="계정 정리">
         <SettingsCard>
           <DeleteAccountRow email={account.email} />
         </SettingsCard>

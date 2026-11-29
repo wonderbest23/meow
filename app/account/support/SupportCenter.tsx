@@ -204,13 +204,13 @@ export default function SupportCenter() {
             description={`"${firstWaiting.subject}" · ${shortDate(waiting[0].inquiry!.createdAt)} 접수`}
             action={<AppButton type="button" variant="soft" size="mini" onClick={() => showThread(waiting[0].inquiry?.id)}>문의 보기</AppButton>} />}
           {view === "write" && draft ? <>
-            <SettingsSection id="support-new" title="새 문의" description="언제, 어느 화면에서, 무엇이 있었는지 적어 주시면 빨리 찾아요.">
+            <SettingsSection id="support-new" title="새 문의">
               <SettingsCard as="form" onSubmit={submit} aria-busy={busy}>
-                <SettingsRow title="문의 유형" titleFor="support-category" description="가장 가까운 것을 골라 주세요."
+                <SettingsRow title="문의 유형" titleFor="support-category"
                   control={<Select id="support-category" data-size="compact" className={styles.field} value={draft.category} disabled={busy} onChange={event => edit({ category: inquiryCategory(event.target.value) })}>{inquiryCategories.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}</Select>} />
-                <SettingsRow title="제목" titleFor="support-subject" description="한 줄로 요약해 주세요."
+                <SettingsRow title="제목" titleFor="support-subject"
                   control={<TextField id="support-subject" data-size="compact" className={styles.field} value={draft.subject} maxLength={80} required disabled={busy} onChange={event => edit({ subject: event.target.value })} placeholder="어떤 도움이 필요하신가요?" />} />
-                <SettingsRow stack title="문의 내용" titleFor="support-message" description="불편했던 상황이나 궁금한 점을 남겨 주세요.">
+                <SettingsRow stack title="문의 내용" titleFor="support-message">
                   <TextArea id="support-message" className={styles.message} rows={6} maxLength={1800} required disabled={busy} value={draft.message} onChange={event => edit({ message: event.target.value })} placeholder="불편했던 상황이나 궁금한 점을 남겨 주세요." aria-describedby="support-message-help" />
                   <div className={styles.fieldFooter}>
                     <FieldHelp id="support-message-help">비밀번호·인증번호·결제정보는 적지 마세요.</FieldHelp>
@@ -220,17 +220,8 @@ export default function SupportCenter() {
                 </SettingsRow>
               </SettingsCard>
             </SettingsSection>
-            {threads.some(thread => thread.inquiry) && <SettingsSection id="support-recent" title="최근 문의" description="답변이 오면 이 화면의 문의 내역에서 볼 수 있어요.">
-              <SettingsCard>
-                {threads.filter(thread => thread.inquiry).slice(0, 3).map(thread => {
-                  const inquiry = inquiryPreview(thread.inquiry!.body);
-                  const answered = thread.replies.length > 0;
-                  return <SettingsRow key={thread.inquiry!.id} onSelect={() => showThread(thread.inquiry!.id)} title={inquiry.subject} description={`${inquiry.category} · ${shortDate(thread.inquiry!.createdAt)}`}
-                    control={<StatusBadge tone={answered ? "success" : "warning"} done={answered}>{answered ? "답변 완료" : "답변 대기"}</StatusBadge>} />;
-                })}
-              </SettingsCard>
-            </SettingsSection>}
-            <SettingsSection id="support-faq" title="자주 묻는 질문" description="문의 전에 한 번 확인해 보세요.">
+            {/* '최근 문의'는 '문의 내역' 탭과 같은 목록이라 뺐다(2026-11-29 전수 조사) — 기다리는 답은 위 안내 띠가 알린다 */}
+            <SettingsSection id="support-faq" title="자주 묻는 질문">
               <SettingsCard>
                 {FAQ_ITEMS.map(item => <SettingsDisclosure key={item.id} plain title={item.question}>
                   <p className={styles.answer}>{faqAnswer(item, inApp)}</p>
@@ -238,7 +229,7 @@ export default function SupportCenter() {
                 </SettingsDisclosure>)}
               </SettingsCard>
             </SettingsSection>
-          </> : view === "history" && <SettingsSection id="support-history" title="내 문의와 답변" description="보낸 문의를 누르면 내용과 답변이 펼쳐져요."
+          </> : view === "history" && <SettingsSection id="support-history" title="내 문의와 답변"
             aside={<AppButton type="button" variant="soft" size="compact" className={styles.iconButton} aria-label="문의 내역 새로고침" title="문의 내역 새로고침" onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" /></AppButton>}>
             <SettingsCard aria-label="문의와 답변">
               {chat.messages.length === 0 ? <EmptyState className={styles.empty} icon={MessageSquareText} heading="p" title="아직 접수한 문의가 없어요." actions={<AppButton variant="secondary" onClick={() => setView("write")}>문의 남기기</AppButton>} /> : threads.map(thread => {

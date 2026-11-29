@@ -31,7 +31,7 @@ const FEATURES = [
   { label: "업종별 신고·등록 순서 안내", href: "#after-launch" },
   { label: "홍보 문구·SNS 글 만들기", href: "#after-launch" },
   { label: "개업 뒤 매출·할 일 관리", href: "#after-ops" },
-  { label: "막힐 때 바로 묻는 창업 상담", href: NEW_CHAT },
+  { label: "막힐 때 대화로 묻기", href: NEW_CHAT },
 ];
 
 /* 새 대화의 첫 선택지(생각한 사업이 있어요 · 사업을 운영 중이에요 · 아이디어를 찾고 있어요)를 카드가 미리 골라 준다(?entry=) */
@@ -95,8 +95,8 @@ function afterCards(signedIn: boolean | null) {
   const mine = signedIn === true;
   return [
     { id: "after-homepage", href: SAMPLE_HOMEPAGE, title: "내 사업 홈페이지", body: "사업계획서로 홈페이지 초안을 바로 만들어요.", action: "예시 홈페이지 보기" },
-    { id: "after-launch", href: mine ? "/plan" : SAMPLE_OPERATIONS, title: JOURNEY_LABELS.launch, body: "신고·등록부터 홍보까지 할 일 목록으로 안내해요.", action: mine ? "내 사업 열기" : "예시 보기" },
-    { id: "after-ops", href: mine ? "/plan" : SAMPLE_OPERATIONS, title: JOURNEY_LABELS.care, body: "문을 연 뒤 매출과 할 일을 기록해요.", action: mine ? "내 사업 열기" : "예시 보기" },
+    { id: "after-launch", href: mine ? "/plan?view=all" : SAMPLE_OPERATIONS, title: JOURNEY_LABELS.launch, body: "신고·등록부터 홍보까지 할 일 목록으로 안내해요.", action: mine ? "내 사업 열기" : "예시 보기" },
+    { id: "after-ops", href: mine ? "/plan?view=all" : SAMPLE_OPERATIONS, title: JOURNEY_LABELS.care, body: "문을 연 뒤 매출과 할 일을 기록해요.", action: mine ? "내 사업 열기" : "예시 보기" },
   ];
 }
 

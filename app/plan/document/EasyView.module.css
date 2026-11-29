@@ -57,3 +57,5 @@
   .cards > section { grid-template-columns: 1fr; gap: 2px; padding: 20px 0; }
   .ready strong { display: block; width: auto; }
 }
+.downloadPhone { }
+@media (min-width: 1024px) { .downloadPhone { display: none; } }

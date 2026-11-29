@@ -69,6 +69,10 @@ export function PageSelect({ options, value, status, live, onSelect, className, 
     trail: <>{item.unread && <i className={styles.newsDot} aria-hidden="true" />}{item.locked ? <Lock aria-hidden="true" /> : item.done ? <Check className={styles.doneMark} aria-hidden="true" /> : item.current ? <i className={styles.stepDot} aria-hidden="true" /> : null}</>,
     onSelect: () => onSelect(item.id),
   }));
+  /* 알약은 칸 이름을 이미 앞에 쓴다 — 상태가 같은 이름으로 시작하면 떼어 '사업계획서 · 사업계획서 · …'로 두 번 보이지 않게(2026-11-29 전수 조사).
+     휴대폰 머리줄 부제는 이름 없이 상태만 보이므로 상태 글 자체는 그대로 둔다 */
+  const pageName = shown?.label ?? STUDIO_TAB_LABELS[value];
+  status = status?.startsWith(`${pageName} · `) ? status.slice(pageName.length + 3) : status;
   const unread = options.some(item => item.unread && item.id !== value);
   return <PopMenu wide placement={placement} align={align} buttonClassName={className} buttonLabel={`보는 페이지: ${shown?.label ?? STUDIO_TAB_LABELS[value]}${status ? ` · ${status}` : ""}${unread ? " (다른 페이지에 새 소식)" : ""} — 페이지 바꾸기`} menuLabel="페이지 선택" groups={[{ key: "pages", items }]}
     label={<>
