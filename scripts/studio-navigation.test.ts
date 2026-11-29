@@ -205,7 +205,9 @@ assert.equal(STUDIO_TAB_LABELS.plan, "사업계획서");
   const studioSource = readFileSync(new URL("../app/plan/studio/Studio.tsx", import.meta.url), "utf8");
   assert.equal([...studioSource.matchAll(/<PlanLoading\b/g)].length, 1, "작업실은 로딩을 한 곳에서만 그린다");
   assert.match(studioSource, /\{studioLoading && <PlanLoading fill note="사업을 불러오고 있어요" \/>\}/);
-  assert.match(studioSource, /const studioLoading = \(!ready && !fresh\) \|\| chatLoading;/);
+  // 새 대화가 첫 메시지로 만든 사업은 서버 목록을 다시 읽는 동안 작업실을 덮지 않는다(2026-11-29: 첫 메시지 뒤 약 6초 동안 화면이 사라졌다)
+  assert.match(studioSource, /const chatMade = startedFresh && !!planId && !isSamplePlan\(planId\);\n\s*const studioLoading = \(!ready && !fresh && !chatMade\) \|\| chatLoading;/);
+  assert.match(studioSource, /if \(!ready && !\(\(fresh \|\| chatMade\) && lock\)\) return null;/);
   assert.match(readFileSync(new URL("../app/plan/chat/BusinessIntake.tsx", import.meta.url), "utf8"), /\(onLoadingChange \? null : <PlanLoading fill=\{!embedded\} note="대화를 불러오고 있어요" \/>\)/, "작업실 안의 대화 칸은 로딩을 따로 그리지 않는다");
   const studioCss = readFileSync(new URL("../app/plan/studio/Studio.module.css", import.meta.url), "utf8");
   assert.match(studioCss, /\.studio\[data-loading\] > \* \{ opacity:0; pointer-events:none; \}/, "불러오는 동안 칸을 숨긴다");

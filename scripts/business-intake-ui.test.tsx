@@ -1171,6 +1171,9 @@ async function main() {
 
     // 화면 연결 — 소스 점검
     const intake = readFileSync(new URL("../app/plan/chat/BusinessIntake.tsx", import.meta.url), "utf8");
+    // '○가지는 말씀대로 넣었어요' 개수는 상자에 든 항목 수로(2026-11-29: 요약 글에 'N개'가 없어 늘 0가지)
+    assert.match(intake, /\{understoodHead\(key, title, summary, open, items\.length\)\}/);
+    assert.doesNotMatch(intake, /summary\.match\(\/\^\(\\d\+\)개\//);
     // 쓰는 동안 보낸 요청: 남은 질문이 없을 때만 대기열(질문 답은 예전 입력창 그대로) · 진행 카드가 그걸 알린다
     assert.match(intake, /const queueMode = embedded && !!plan && generating && !question && !draft\.editingId;/);
     // 쓰는 동안은 입력을 잠근다(대표 결정 2026-11-29) — 진행 카드엔 안내를 두지 않고, 입력칸 위 한 줄만. 없는 '완성 문자'는 약속하지 않는다
