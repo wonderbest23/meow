@@ -10,3 +10,7 @@
 .acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
 .offer > p.error { margin:0; color:var(--app-danger); }
 .done { margin:16px 0 0; font-size:.875rem; color:var(--app-body); }
+
+/* 접힌 한 줄 — 누르면 번호 칸이 펼쳐진다. 누르는 자리 44px */
+.offerLink { align-self:flex-start; min-height:44px; margin-top:8px; padding:0; border:0; background:none; color:var(--app-muted); font:inherit; font-size:.875rem; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.offerLink:hover { color:var(--app-text); }

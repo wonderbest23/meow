@@ -209,7 +209,9 @@ assert.match(read("app/plan/document/DocumentSourceReview.tsx"), /\{busy \? <Loa
   for (const [path, pattern] of spinUsers) assert.match(read(path), pattern, `${path}: 진행 중 아이콘에 회전 클래스가 없다`);
 }
 // 생성 진행 카드의 도는 표시 — 2026-11-17부터 '지금 하는 일' 목록(WorkNarration)의 지금 줄이 공통 도는 규칙으로 돈다
-assert.match(read("app/plan/GenerationProgress.tsx"), /사업계획서 만드는 중<span className=\{styles\.cardCount\}>[\s\S]*?<WorkNarration narration=\{narration\}/, "생성 진행 카드의 도는 표시");
+// 2026-11-29부터 대화 칸의 작은 카드는 한 줄(지금 쓰는 항목 · 몇 번째)과 막대만 — 목록은 큰 카드에만 남는다
+assert.match(read("app/plan/GenerationProgress.tsx"), /쓰는 중` : "사업계획서 만드는 중"\}<span className=\{styles\.cardCount\}>[\s\S]*?<progress className=\{styles\.cardLineBar\}/, "생성 진행 카드의 한 줄과 막대");
+assert.match(read("app/plan/GenerationProgress.tsx"), /current && <WorkNarration narration=\{narration\} announce \/>/, "큰 진행 카드의 지금 하는 일 목록");
 assert.match(read("app/plan/WorkNarration.tsx"), /<LoaderCircle size=\{15\} className=\{styles\.spin\} \/>/, "지금 하는 일 줄의 도는 표시");
 // '불러오는 중' 글만 있던 자리 — PlanLoading 의 Spinner 를 함께 둔다
 const loadingTexts: [string, RegExp][] = [
