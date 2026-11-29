@@ -318,9 +318,10 @@ function checkSaveGuard(stored: ServerPlanState, guard?: PlanSaveGuard) {
 }
 
 export async function savePlanState(ownerHash: string, state: ServerPlanState, guard?: PlanSaveGuard): Promise<void> {
-  await assertPlanAvailable(ownerHash, [...state.plans.map(plan => plan.id), ...(guard ? [guard.planId] : [])]);
   const supabase = getServerSupabase();
+  const planIds = [...state.plans.map(plan => plan.id), ...(guard ? [guard.planId] : [])];
   if (!supabase) {
+    await assertPlanAvailable(ownerHash, planIds);
     if (planAccountLinkingEnabled() && memoryClaims.has(ownerHash)) throw new Error("PLAN_OWNER_CHANGED");
     const stored = structuredClone(memoryStore.get(ownerHash) ?? EMPTY);
     checkSaveGuard(stored, guard);
@@ -328,14 +329,21 @@ export async function savePlanState(ownerHash: string, state: ServerPlanState, g
     return;
   }
   // Compare-and-swap prevents simultaneous tabs/workers replacing an owner's whole document collection.
+  /*
+   * 저장 한 번에 DB 를 차례로 7번쯤 오가 운영에서 2.7초 넘게 걸렸다(2026-11-30) — 숨김(격리) 확인을 두 번 따로 하던 것을 한 번으로 합치고,
+   * 지금 저장본 읽기와 동시에 한다. 숨긴 사업이면 예전처럼 쓰기 전에 PLAN_QUARANTINED 로 멈춘다.
+   */
   for (let attempt = 0; attempt < 5; attempt++) {
-  const { data: row, error: readError } = await supabase.from("plan_states").select("data,updated_at").eq("owner_hash", ownerHash).maybeSingle();
+  const [{ data: row, error: readError }, quarantine] = await Promise.all([
+    supabase.from("plan_states").select("data,updated_at").eq("owner_hash", ownerHash).maybeSingle(),
+    readPlanQuarantine(ownerHash, planIds),
+  ]);
+  if (planIds.some(id => quarantine.blockedPlanIds.includes(id))) throw new Error("PLAN_QUARANTINED");
   if (readError) throw new Error("PLAN_LOAD_FAILED");
   const stored = normalizeState(row?.data as Partial<ServerPlanState> | undefined);
   checkSaveGuard(stored, guard);
   const clean = mergeStates(stored, normalizeState(state));
   // Hidden records remain byte-for-byte intact; the database trigger also enforces this.
-  const quarantine = await readPlanQuarantine(ownerHash);
   if (quarantine.profileBlocked && row?.data) {
     const original = row.data as ServerPlanState;
     clean.business = original.business;

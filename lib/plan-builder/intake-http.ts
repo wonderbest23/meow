@@ -101,6 +101,12 @@ export async function dispatchIntakeJob(request: IntakeJobRequest) {
 
 export async function intakePost(request: Request, prepare: (request: Request) => Promise<Response>) {
   if (!intakeFeatureEnabled()) return json({ plan: null, code: "disabled", message: "새 사업 기획은 아직 공개 전이에요" }, 404);
+  /*
+   * 요청 수 확인과 누구인지 확인(로그인 · 손님)은 서로를 기다릴 필요가 없다 — 같이 시작한다(2026-11-30: 저장 한 번에 DB 를 차례로 7번쯤 오가 2.7초 넘게 걸렸다).
+   * 누구인지 확인이 실패해도 여기서 터지지 않게 잡아 두고, 아래 try 안에서 예전처럼 다룬다.
+   */
+  const identityRun = requireGuestIdentity();
+  identityRun.catch(() => undefined);
   const limited = await enforceRateLimit("business-intake-save", request, { limit: 120, windowMs: 600_000 });
   if (limited) return json({ code: "rate_limited", message: "입력은 그대로 두고 잠시 후 저장해 주세요" }, 429);
   let body: unknown;
@@ -110,7 +116,7 @@ export async function intakePost(request: Request, prepare: (request: Request) =
   if (!parsed.success) return json({ code: "invalid_command", message: "입력 내용을 다시 확인해 주세요" }, 400);
   const command: IntakeCommand = parsed.data;
   try {
-    const identity = await requireGuestIdentity();
+    const identity = await identityRun;
     const scope = ownerScope(identity.hash);
     if (loginRequired(identity.userId)) return json({ code: "login_required", login: true, loginRequired: true, authenticated: false, ownerScope: scope, message: "로그인하면 사업 기획을 시작할 수 있어요. 입력한 내용은 이 화면에 그대로 있어요" }, 401);
     if (request.headers.has("x-business-intake-owner") && request.headers.get("x-business-intake-owner") !== scope) return json({ code: "owner_changed", message: "로그인 계정이 바뀌었어요. 임시 입력은 보관하고 현재 계정을 다시 확인해 주세요", ownerScope: scope }, 409);
