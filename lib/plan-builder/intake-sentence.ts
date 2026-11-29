@@ -4,7 +4,9 @@ import { bareBudgetManwon, parseWonAmount } from "./answer-number";
  * 사업 문장에서 사용자가 직접 적은 고객·금액·수량을 읽는다(AI 0회). 읽힌 값은 업종 기준표의 어림값보다 먼저 쓴다(intake-estimate).
  * 금액은 앞뒤 낱말로 뜻을 가린다: 자본금·예산 → 준비 자금, 월 매출·벌다 → 목표, 가격·한 잔·짜리 → 가격.
  * 월세·보증금처럼 다른 뜻이거나 뜻이 안 잡히는 금액은 버린다 — 잘못 읽느니 안 읽는다.
- * shortcut: 한글 숫자('오천만원')와 범위('3~5천만원')는 읽지 않는다, 그런 문장이 실제로 자주 보이면 coachAmount·rangeLowerText 로 넓힌다.
+ * 금액의 뜻은 그 금액이 든 구절(쉼표 · 마침표 사이) 안의 낱말로만 정한다 — 다음 문장의 '준비 예산'이 앞 문장의 '매달 250만 원'을 예산으로 만들지 않게(2026-11-29 운영).
+ * 뜻을 못 정한 금액은 unread 로 센다. 그 수가 있으면 돈 칸에 업종 기준값을 채우지 않고 묻는다(intake-estimate) — 손님이 적은 숫자를 기준값이 덮지 않는다.
+ * shortcut: 한글 숫자('오천만원')와 단위를 뒤에만 쓴 범위('3~5천만원')는 읽지 않는다, 그런 문장이 실제로 자주 보이면 coachAmount·rangeLowerText 로 넓힌다.
  */
 export type SentenceFacts = {
   customer?: string;
@@ -14,6 +16,16 @@ export type SentenceFacts = {
   /** '월 9,900원'처럼 한 달 값으로 적은 가격 — 건당 가격을 쓰는 업종에는 그대로 넣으면 안 된다 */
   priceMonthly?: boolean;
   budget?: number;
+  /** '1,000만~3,000만 원'처럼 범위로 적은 준비 예산 — 아래쪽만 남기지 않고 범위 그대로 둔다 */
+  budgetRange?: string;
+  /** 한 개(건)에 드는 돈 — '재료비는 3,500원', '원가 2천원' */
+  unitCost?: number;
+  /** 매달 나가는 돈 — '매달 나가는 돈은 250만 원', '고정비 300만원' */
+  monthlyCost?: number;
+  /** 매달 나가는 돈의 일부(월세 · 관리비 · 인건비)를 금액으로 적었다 — 합계는 모르지만 기준값으로 덮으면 안 된다 */
+  costParts?: number;
+  /** 금액인데 무슨 돈인지 구절 안에서 못 정한 것의 수 */
+  unread?: number;
   hours?: number;
   goal?: string;
   capacity?: { period: "하루" | "일주일" | "한 달"; count: number };
@@ -61,8 +73,19 @@ const BUDGET_AFTER = /^(?:\s?정도|쯤)?\s?(?:으로|로|\s?가지고|\s?갖고
 const GOAL_BEFORE = /(?:매출|수익|순수익|순이익|수입|소득)\s?(?:목표)?[은는이가을를]?\s*(?:월|한\s?달에?|매달|약)?\s*$/;
 const GOAL_AFTER = /^\s?(?:씩|정도|쯤|이상)?\s?(?:[을를은])?\s?(?:벌|버는|매출|수익|순수익|순이익|목표|남기)/;
 const MONTHLY = /(?:월|한\s?달에?|매달|구독료|회비)[은는이가을를에]?\s*(?:약|평균)?\s*$/;
-const PRICE_BEFORE = /(?:가격|값|요금|단가|수강료|이용료|객단가|(?:한|1)\s?(?:잔|개|판|끼|그릇|마리|벌|장|병|회|건|명|시간|박|인분|세트|타임)|[회건개인]당|시간당)[은는이가을를에]?\s*(?:약|평균)?\s*$/;
-const PRICE_AFTER = /^\s?(?:짜리|에\s?(?:팔|판매|제공|받)|씩\s?받|[을를]\s?받|받고)/;
+const PRICE_BEFORE = /(?:가격|값|요금|단가|수강료|이용료|객단가|(?:한|1|2|두)\s?(?:잔|개|판|끼|그릇|마리|벌|장|병|회|건|명|시간|박|인분|세트|타임|팩|줄|권|접시|통|봉지?|켤레|컷|편|곡|박스|상자|포기|송이|다발|조각|컵|알)|[회건개인권장팩줄잔병판컷편곡]당|시간당|하나(?:에|당)?|입장료|이용권|수업료|레슨비|시술비|진료비|공임|참가비)[은는이가을를에]?\s*(?:약|평균|\d\s?시간)?\s*$/;
+const PRICE_AFTER = /^\s?(?:짜리|에\s?(?:팔|판매|제공|받)|에\s[가-힣\s]{1,18}?(?:팔아|팔고|팔려|팔\s?(?:거|생각|계획)|판매|판다|팝니다)|씩\s?받|[을를]\s?받|받고)/;
+const UNIT_COST_BEFORE = /(?:재료비|원재료비?|원가|매입가|사입가|도매가|떼\s?오는\s?(?:값|가격)|들여오는\s?(?:값|가격))[은는이가을를]?\s*(?:약|평균|대략|개당|건당|하나에|한\s?개에)?\s*$/;
+const COST_BEFORE = /(?:고정비|운영비|(?:매달|매월|한\s?달에?|달마다|월)\s?(?:나가는|드는|쓰는|지출하는)\s?(?:돈|비용|금액)|월\s?(?:지출|비용))[은는이가을를]?\s*(?:약|평균|대략|한\s?달에?|월|매달)?\s*$/;
+const RANGE_UPPER = /^\s?[~\-–]\s?(\d[\d,.]*(?:\s?[억만천백](?:\s?\d[\d,.]*)?)*\s?원?)/;
+/** 금액이 든 구절의 처음과 끝 — 숫자 사이의 쉼표 · 점(8,000 · 1.5억)은 구절 끝이 아니다 */
+function clauseBounds(text: string, start: number, end: number): [number, number] {
+  const isEnd = (at: number) => /[.!?\n,;]/.test(text[at]) && !(/\d/.test(text[at - 1] ?? "") && /\d/.test(text[at + 1] ?? ""));
+  let from = start, to = end;
+  while (from > 0 && !isEnd(from - 1)) from--;
+  while (to < text.length && !isEnd(to)) to++;
+  return [from, to];
+}
 
 const CAPACITY = /(하루|매일|일주일|한\s?주|매주|한\s?달|매달)(?:에)?\s?(?:최대|평균|약)?\s?(\d{1,5})\s?(?:잔|건|개|명|팀|그릇|마리|판|회|대|권|병|벌|인분|끼|좌석|룸|타임|박)(?!\s*(?:목표|이상\s*목표))/;
 const PERIOD: Record<string, "하루" | "일주일" | "한 달"> = { 하루: "하루", 매일: "하루", 일주일: "일주일", 한주: "일주일", 매주: "일주일", 한달: "한 달", 매달: "한 달" };
@@ -81,21 +104,33 @@ export function readSentence(text: string): SentenceFacts {
   let previousEnd = 0;
   for (const match of text.matchAll(AMOUNT)) {
     const token = match[0].replace(/\s/g, ""), start = match.index, end = start + match[0].length;
-    const before = text.slice(previousEnd, start).slice(-16), after = text.slice(end, end + 24);
-    previousEnd = end;
+    if (start < previousEnd) continue;
+    const [clauseStart, clauseEnd] = clauseBounds(text, start, end);
+    const before = text.slice(Math.max(previousEnd, clauseStart), start).slice(-18), after = text.slice(end, Math.min(clauseEnd, end + 28));
     // '예산 300'처럼 예산 말 바로 뒤에 단위 없이 적은 작은 수는 만원으로 읽는다(2026-11-16 점검: 첫 메시지의 예산을 못 읽어 다시 물었다)
     const bare = !/원$/.test(token) && !/[억만천백]/.test(token) && !NOT_MONEY.test(after) && BUDGET_BEFORE.test(before) ? bareBudgetManwon(token) : undefined;
     const amount = bare ?? (/원$/.test(token) || /[억만]/.test(token) && !NOT_MONEY.test(after) ? parseWonAmount(token) : undefined);
-    if (!amount || OTHER_MONEY.test(before)) continue;
+    // 금액이 아닌 수('1인분'의 1, '2시간'의 2)는 앞말을 끊지 않는다 — 끊으면 '1인분 5천원'의 가격 말이 잘린다
+    if (!amount) continue;
+    previousEnd = end;
+    if (OTHER_MONEY.test(before)) { if (/월세|임대료|임차료|관리비|인건비/.test(before)) facts.costParts = (facts.costParts ?? 0) + 1; continue; }
     const label = /원$/.test(token) ? token : `${token}원`;
-    if (BUDGET_BEFORE.test(before) || !MONTHLY.test(before) && BUDGET_AFTER.test(after)) facts.budget ??= amount;
+    if (BUDGET_BEFORE.test(before) || !MONTHLY.test(before) && !COST_BEFORE.test(before) && BUDGET_AFTER.test(after)) {
+      if (facts.budget === undefined) {
+        facts.budget = amount;
+        // 범위로 적었으면 위쪽까지 읽어 범위 그대로 둔다 — 위쪽 금액은 따로 세지 않는다
+        const upper = text.slice(end).match(RANGE_UPPER), upperAmount = upper ? parseWonAmount(upper[1].replace(/\s/g, "")) : undefined;
+        if (upper && upperAmount && upperAmount > amount) { facts.budgetRange = `${label}~${/원$/.test(upper[1].trim()) ? upper[1].replace(/\s/g, "") : `${upper[1].replace(/\s/g, "")}원`}`; previousEnd = end + upper[0].length; }
+      }
+    } else if (UNIT_COST_BEFORE.test(before)) facts.unitCost ??= amount;
+    else if (COST_BEFORE.test(before)) facts.monthlyCost ??= amount;
     else if (GOAL_BEFORE.test(before) || GOAL_AFTER.test(after)) {
       const months = text.match(/(\d{1,2})\s?개월\s?(?:안에|내에?|이내|안으로|만에|뒤|후)/), year = /(?:1|일)\s?년\s?(?:안에|내에?|이내|안으로|만에|뒤|후)/.test(text);
       const period = months && Number(months[1]) >= 1 && Number(months[1]) <= 12 ? `${Number(months[1])}개월 안에` : year ? "1년 안에" : "6개월 안에";
       facts.goal ??= `${period} ${/매출/.test(before + after) ? "월 매출" : "월 순수익"} ${label}`;
     } else if (PRICE_BEFORE.test(before) || MONTHLY.test(before) || PRICE_AFTER.test(after)) {
       if (facts.price === undefined) { facts.price = amount; if (MONTHLY.test(before)) facts.priceMonthly = true; }
-    }
+    } else facts.unread = (facts.unread ?? 0) + 1;
   }
   const capacity = text.match(CAPACITY);
   if (capacity && Number(capacity[2]) > 0) facts.capacity = { period: PERIOD[capacity[1].replace(/\s/g, "")], count: Number(capacity[2]) };

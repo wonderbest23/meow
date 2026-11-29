@@ -383,7 +383,7 @@ async function main() {
     await check("a design job runs on the server without the screen: request time recorded, finished unattended, result waiting on return", async () => {
       configureAI(true);
       const ownerHash = `intake-design-${randomUUID()}`;
-      const started = await saveIntakeCommand(ownerHash, { action: "start", mode: "startup", questionId: "business", value: "동네 원두 정기 구독 카페", revision: 0, requestId: randomUUID() }, { aiAvailable: true, aiAllowed: true });
+      const started = await saveIntakeCommand(ownerHash, { action: "start", mode: "startup", questionId: "business", value: "동네 원두 정기 구독 카페. 5,500원 정도 받을까 해요", revision: 0, requestId: randomUUID() }, { aiAvailable: true, aiAllowed: true });
       const session = { ownerHash, planId: started.plan.id };
       const queued = await send(session, { action: "design" }, true);
       assert.equal(queued.job?.kind, "design"); assert.equal(queued.job?.status, "queued");
@@ -391,6 +391,8 @@ async function main() {
       assert.deepEqual(intakeJobClock(queued.snapshot.intake.job, Date.parse(queued.job!.createdAt!) + 12_000), { elapsedMs: 12_000, expectedMs: 35_000, limitMs: 60_000 });
       // 화면은 아무것도 하지 않는다(상태 확인 요청 없음). 서버 실행만으로 끝나고 결과가 저장돼 있어야 한다.
       respond = body => {
+        // 첫 문장 읽기가 빠진 사업은 방향을 정리하기 전에 문장을 한 번 더 읽는다(말한 값만) — 그 값이 기준값 대신 들어간다
+        if (body.text?.format?.name === "understood_idea") return completion({ price: "5,500원" });
         assert.equal(body.text?.format?.name, "intake_design");
         return completion({ identity: { headline: "출근길 커피, 한 달에 한 번 결제로 끝", pitch: "동네 직장인에게 월 구독 커피 패스를 파는 원두 카페", names: [{ name: "커피패스", why: "구독형이라는 게 바로 보임" }, { name: "단골원두", why: "동네 단골 느낌" }] }, approach: "known-business", startingPlan: { scope: "월 구독 커피 패스 50명으로 시작", connectionToVision: "동네 단골 기반 구독 카페", whyThis: "고정 매출을 먼저 확인", notIncluded: ["배달"] },
           alternatives: [{ name: "테이크아웃 전용", scope: "매장 없이 픽업만", tradeoff: "체류 고객을 포기" }], assumptions: [{ statement: "직장인이 월 3만원을 낸다", howToCheck: "사전 예약 20명 모집" }],
@@ -416,7 +418,10 @@ async function main() {
       assert.equal(intakeJobClock(returned.intake.job, Date.now()), null, "a finished job has no running clock");
       const legacy = { ...queued.job!, createdAt: undefined };
       assert.equal(intakeJobClock(legacy, Date.parse(legacy.updatedAt) + 5_000)?.elapsedMs, 5_000, "older records fall back to the last status time");
-      assert.equal(calls.length, 1);
+      assert.equal(calls.length, 2, "first-message reread + design");
+      assert.equal(returned.intake.understood, true, "the reread marks the first message as read");
+      assert.equal(returned.intake.answers.price?.value, 5500, "a stated price read before the design replaces the default");
+      assert.match(returned.intake.answers.price?.messageId ?? "", /:said$/);
     });
 
     await check("ux-operating: an operating shop keeps its own name instead of the AI label; a new business still gets the label", async () => {

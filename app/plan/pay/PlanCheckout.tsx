@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { loadNicepaySdk } from "../../../lib/payments/nicepay-sdk";
 import { finishNativePurchase, nativePlatform, nativePurchase } from "../../../lib/native-app";
@@ -132,6 +132,11 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
   useEffect(() => { setNative(nativePlatform()); }, []);
   const appSellable = product === "plan" || product === "bundle" || product === "homepage" || product === "regen";
 
+  // 다시 생성 횟수는 계획서를 결제한 사업에만 쓸 수 있다 — 결제 전 사업으로 이 화면에 오면 계획서 결제 화면으로 바꾼다(서버도 같은 규칙으로 막는다)
+  const router = useRouter();
+  useEffect(() => {
+    if (isRegen && planId && info && info.authenticated && !info.unavailable && !info.paid) router.replace(`/plan/pay?${new URLSearchParams({ planId, planType }).toString()}`);
+  }, [isRegen, planId, planType, info, router]);
   useEffect(() => {
     let alive = true;
     setInfoFailed(false);

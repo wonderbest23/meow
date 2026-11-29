@@ -43,7 +43,8 @@ assert.ok(!intake.slice(notice, notice + 1200).includes("NextStepAction"), "실�
 const workspace = read("app/plan/document/DocumentWorkspace.tsx");
 assert.match(workspace, /<RewriteConfirm snapshot=\{facts\.snapshot\} disabled=\{facts\.busy\} label="계획서에 반영하기" size="small" className=\{styles\.noticeAction\} onConfirm=\{\(\) => void reflectFacts\(\)\} \/>/);
 assert.match(workspace, /\{facts\.error && <span className=\{styles\.factError\} role="alert">/, "계획서 칸에서 반영이 실패해도 안내가 보인다");
-assert.match(workspace, /\{factsUnapplied && facts\.snapshot && <RewriteConfirm [^>]*label="계획서에 반영하기" size=\{size\} className=\{styles\.primary\}/, "직접 고치는 중에는 칸 위 줄의 파란 단추");
+// 결제 전이면 같은 자리에 결제 단추가 온다(결제 전에는 다시 써 주지 않는다 — 2026-11-29)
+assert.match(workspace, /\{factsUnapplied && facts\.snapshot && \(props\.lockedOutline \? <AppButton [^>]*onClick=\{props\.lockedOutline\.onPay\}>결제하기 →<\/AppButton> : <RewriteConfirm [^>]*label="계획서에 반영하기" size=\{size\} className=\{styles\.primary\}/, "직접 고치는 중에는 칸 위 줄의 파란 단추");
 // 계획서 칸에서 반영이 잠시 실패하면(503 · 연결 끊김) 안내 옆에 [다시 시도] — 대화 칸 알림과 같다. 횟수 모자람(402)·로그인(401)·충돌(409)은 지금처럼 각자의 안내
 const factEdit = read("app/plan/document/FactEdit.tsx");
 assert.equal(factEdit.match(/\.\.\.\(command\.action === "prepare" \? \{ retry: true \} : \{\}\)/g)?.length, 2, "잠시 실패(서버 오류 · 연결 끊김)일 때만 다시 시도");

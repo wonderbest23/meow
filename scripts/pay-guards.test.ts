@@ -31,6 +31,8 @@ async function purchaseRules() {
   // 내 목록에 있는 문서는 예전 규칙으로 넘어간다(메모리 모드는 결제 권한이 모두 열린 것으로 보므로 '이미 열림'이 나온다)
   assert.equal(await purchaseBlocked("regen", "plan-live", me), null, "regen on my live document is allowed");
   assert.equal((await purchaseBlocked("plan", "plan-live", me))?.status, 409, "live document reaches the already-paid rule");
+  // 다시 생성 횟수는 계획서를 결제한 사업에만 판다 — 결제 전 사업이면 계획서 결제로 안내한다(메모리 모드는 모두 결제된 것으로 보여 규칙이 있는지만 본다)
+  assert.match(readFileSync(new URL("../lib/payments/purchase-rules.ts", import.meta.url), "utf8"), /product === "regen"[\s\S]{0,400}plan_required[\s\S]{0,40}product: "plan"/);
   assert.equal(await planNotInMyList("plan-live", me.hash), null);
   assert.equal((await planNotInMyList("plan-gone", me.hash))?.status, 404);
 
