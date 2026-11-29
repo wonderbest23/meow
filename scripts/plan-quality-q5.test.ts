@@ -80,19 +80,19 @@ async function main() {
     assert.deepEqual(regularsNeeded(428), { period: "week", rows: [{ times: 1, people: 100 }, { times: 2, people: 50 }, { times: 3, people: 34 }] });
     assert.deepEqual(regularsNeeded(3), { period: "month", rows: [{ times: 1, people: 3 }, { times: 2, people: 2 }] }, "a monthly business compares per month");
     const decision = reference.split("\n").find(line => line.startsWith("- 계약·개업 전 판단"))!;
-    assert.match(decision, /응답 수는 본전에 필요한 단골 수와 비교합니다: 본전\(일주일 약 100개\) ÷ 한 사람이 일주일에 사는 횟수\(가정\) — 일주일에 1번이면 약 100명, 일주일에 2번이면 약 50명, 일주일에 3번이면 약 34명\(가정\)/);
+    assert.match(decision, /본전에 필요한 단골 수: 본전\(일주일 약 100개\) ÷ 한 사람이 사는 횟수 = 약 50명\(한 사람이 일주일에 2번 산다고 가정\)/);
     assert.match(decision, /조사 글\(질문 문구\)에는 언제\(날짜·요일\) 몇 개 사겠는지 꼭 묻고, 날짜·수량을 남긴 응답만 셉니다/);
     // 목표 응답 수 = 필요한 단골 수 ÷ 0.5(모르는 사람 응답도 0.5로 셈) — 예전 '단골 수 이상'은 다 모아도 예상 구매가 본전의 절반에 그쳐 저절로 '시작안 변경'이 됐다(2026-11-16)
-    assert.match(decision, /목표 응답 수\(제안\)는 위 단골 수의 2배\(일주일에 1번이면 약 200명, 일주일에 2번이면 약 100명, 일주일에 3번이면 약 68명\)로 잡습니다 — 모르는 사람 응답도 0\.5로 세므로\(가정\) 이만큼 모여야 예상 구매가 본전에 닿습니다\. 통과하면 수요가 본전만큼 있다는 첫 신호이니 다음 단계\(시범 판매\)로 넘어갑니다/);
+    assert.match(decision, /목표 응답 수\(제안, 모든 장에서 이 숫자 하나만 씁니다\): 날짜·수량을 남긴 응답 100명 — 본전에 필요한 단골 수 50명\(한 사람이 일주일에 2번 산다고 가정\) ÷ 0\.5\. 모르는 사람 응답도 0\.5로 세므로\(가정\) 이만큼 모여야 예상 구매가 본전에 닿습니다\. .*통과하면 수요가 본전만큼 있다는 첫 신호이니 다음 단계\(시범 판매\)로 넘어갑니다/);
     assert.doesNotMatch(decision, /목표 응답 수는 단골 수 이상으로 잡습니다/);
-    assert.match(decision, /통과 기준\(제안\): 예상 구매가 본전\(일주일 약 100개\) 이상이고 날짜·수량을 남긴 응답 수가 위 단골 수/);
+    assert.match(decision, /통과 기준\(제안\): 예상 구매가 본전\(일주일 약 100개\) 이상이면 계약을 검토하고/);
     assert.doesNotMatch(decision, /30개|30명/, "no response count is invented in the data");
     assert.match(system, /관심 조사 글\(질문 문구\)을 쓸 때는 언제\(날짜·요일\) 몇 개\(수량\)를 사겠는지 묻는 칸을 꼭 넣습니다/);
     assert.match(system, /그 기준의 응답 수가 계산 자료의 '본전에 필요한 단골 수'보다 적으면/);
     assert.match(system, /자료에 없는 값은 '\(가정\)'으로 표시합니다/);
-    assert.match(prompt("summary/roadmap"), /응답 수는 '계약·개업 전 판단' 줄의 '본전에 필요한 단골 수'\(한 사람이 사는 횟수는 가정으로 표시\)와 비교하고/);
+    assert.match(prompt("summary/roadmap"), /모을 응답 수는 '계약·개업 전 판단' 줄의 '목표 응답 수' 하나를 그대로 쓰고\(단위는 '명'\)/);
     assert.match(BUSINESS_DESIGN_RULES, /usableText\(조사 글\)에 언제\(날짜·요일\) 몇 개\(수량\)를 사겠는지 묻는 질문을 꼭 넣고/);
-    assert.match(BUSINESS_DESIGN_RULES, /'본전에 필요한 단골 수'가 있으면 모을 응답 수를 그보다 적게 잡지 않습니다/);
+    assert.match(BUSINESS_DESIGN_RULES, /'목표 응답 수'가 있으면 모을 응답 수로 그 숫자 하나를 그대로 씁니다/);
     // 첫걸음은 작게(2026-11-18 카드 82장 점검: 응답 61개 이상을 첫걸음으로 준 카드 19장, 최대 190개) — 큰 수는 두 걸음으로 나누고 계획서는 전체 수로 비교한다
     assert.match(BUSINESS_DESIGN_RULES, /20개를 넘으면 doneWhen을 두 걸음으로 나눠 씁니다/);
     assert.match(BUSINESS_DESIGN_RULES, /action\(먼저 할 일\)에는 전체 수를 쓰지 않습니다/);

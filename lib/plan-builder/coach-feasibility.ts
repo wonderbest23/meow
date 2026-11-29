@@ -1,7 +1,7 @@
 import { withEul } from "../josa";
 import type { CoachField } from "./coach";
 import { DEFAULT_DAYS_PER_MONTH, monthDaysFromFields } from "./operating-days";
-import { parseWonAmount, rangeLowerText } from "./answer-number";
+import { parseWonAmount, rangeLowerText, rangeUpperText } from "./answer-number";
 
 export type FeasibilityCheck = {
   code: "startup-budget" | "unit-margin" | "workload";
@@ -41,6 +41,14 @@ export function coachAmount(value: string | undefined): number | undefined {
 export function coachAmountLower(value: string | undefined): number | undefined {
   const lower = rangeLowerText(value);
   return coachAmount(lower ?? value);
+}
+
+/** 범위로 답한 금액의 위쪽('1,000만~3,000만 원' → 30,000,000). 범위가 아니거나 위쪽이 아래쪽보다 크지 않으면 undefined */
+export function coachAmountUpper(value: string | undefined): number | undefined {
+  const upper = rangeUpperText(value);
+  if (!upper) return undefined;
+  const high = coachAmount(upper), low = coachAmountLower(value);
+  return high != null && low != null && high > low ? high : undefined;
 }
 
 /** 처리량 답변("대표자 혼자 / 하루 20건")을 월 판매량으로 환산한다. 하루는 한 달 영업일(기본 월 26일 — operating-days.ts), 일주일은 4.3주 가정이며 기간이 없으면 환산하지 않는다. */

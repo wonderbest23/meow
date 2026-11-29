@@ -54,6 +54,13 @@ export function rangeLowerText(text: string | undefined | null): string | null {
   return low + unit;
 }
 
+/** '20~30만원' → '30만원'. 범위가 아니면 null. 범위로 답한 준비 예산은 아래쪽으로 계산하되 위쪽도 함께 보여 준다(2026-11-29 실제 결제 샘플: 아래쪽만 계산해 첫 문장이 '한도 없음'). */
+export function rangeUpperText(text: string | undefined | null): string | null {
+  const match = (text ?? "").replace(/\s/g, "").match(RANGE);
+  if (!match || !match[1] || !match[2]) return null;
+  return match[2];
+}
+
 const PERIOD_WORDS: Record<string, { prefix: RegExp; suffix: RegExp }> = {
   월: { prefix: /^(?:매월|매달|월평균|한\s*달(?:에)?|월(?![가-힣]))\s*/, suffix: /\s*(?:\/\s*(?:월|달|한\s*달)|(?:한\s*달|매달|매월)|씩)$/ },
   주: { prefix: /^(?:매주|주당|일주일(?:에)?|한\s*주(?:에)?|주(?![가-힣]))\s*/, suffix: /\s*(?:\/\s*주|씩)$/ },
