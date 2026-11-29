@@ -5,6 +5,7 @@ import { nicepayEnvironment } from "./nicepay-environment";
 import { getPaymentOrder } from "./repository";
 import { getRefundRequest, type RefundRequest } from "./refund-requests";
 import { closeRefundedProduct, orderProduct } from "./refund-effects";
+import { notifyRefundComplete } from "./refund-notifications";
 
 /*
  * 관리자 환불 처리 — '환불 완료'가 기록만 바꾸던 것을 실제 환급까지 잇는다.
@@ -151,6 +152,8 @@ export async function completeRefundRequest(id: string, input: { amount: number;
   const effects = await closeRefundedProduct(order, { homepageOnly: bundlePartial });
   if (effects) warning += ` (${effects})`;
   const done = await setRequestStatus(id, "processing", "done", summary + warning);
+  // 손님에게 환불 완료를 알린다(메일 · 결제 때 적은 번호로 문자) — 돈이 돌아간 뒤라 알림이 실패해도 환불은 그대로다
+  await notifyRefundComplete({ requestId: id, order: { orderId: order.orderId, orderName: order.orderName, amount: order.amount, method: order.method, customerEmail: order.customerEmail, opportunity: order.opportunity }, refunded: amount, full, card });
   if (!done) throw new RefundError(`환급은 끝났지만 요청 기록을 바꾸지 못했습니다. 새로고침 후 확인해 주세요.${warning}`, 500);
   return done;
 }

@@ -9,7 +9,7 @@ import unittest
 import uuid
 from pathlib import Path
 from unittest.mock import patch
-from relay import PATH, Relay, aligo_send, customer_message, load_config, message_fits, signature, sms_bytes, v4_message
+from relay import CUSTOMER_EVENTS_V4, PATH, Relay, aligo_send, customer_message, load_config, message_fits, signature, sms_bytes, v4_message
 
 NOW = 1800000000
 CONFIG = {"secret": "syntheticSecret" + "x" * 40, "ownerPhone": "01000000001",
@@ -368,6 +368,12 @@ class V4RelayTests(unittest.TestCase):
     def test_templates(self):
         self.assertEqual(v4_message("payment-paid", {"product": "bundle", "amount": 99000, "orderId": ORDER}), "[오늘창업] 결제 계획서+홈페이지 99,000원 " + ORDER)
         self.assertEqual(v4_message("payment-receipt", {"product": "plan", "orderId": ORDER}), "[오늘창업] 결제 완료 사업계획서 주문 " + ORDER)
+        # 환불 완료(손님) — 금액과 주문번호만, 틀이 맞지 않으면 None
+        self.assertEqual(v4_message("refund-done", {"product": "plan", "amount": 49000, "orderId": ORDER}), "[오늘창업] 환불 완료 사업계획서 49,000원 주문 %s" % ORDER)
+        for bad in ({"product": "plan", "amount": 0, "orderId": ORDER}, {"product": "plan", "amount": "100", "orderId": ORDER}, {"product": "x", "amount": 100, "orderId": ORDER}, {"product": "plan", "amount": 100, "orderId": "PB-광고"}, {"product": "plan", "orderId": ORDER}):
+            self.assertIsNone(v4_message("refund-done", bad))
+        self.assertIn("refund-done", CUSTOMER_EVENTS_V4)
+        self.assertTrue(message_fits("refund-done", v4_message("refund-done", {"product": "bundle", "amount": 10000000, "orderId": ORDER})))
         self.assertEqual(v4_message("homepage-lead-contact", {"name": "김 철수<script>", "phone": "01012345678"}), "[오늘창업] 새 문의 김 철수script 01012345678 확인 oneulstart.com/plan/inquiries")
         self.assertEqual(v4_message("homepage-lead-contact", {"name": "!!!", "phone": ""}), "[오늘창업] 새 문의 이름 없음 확인 oneulstart.com/plan/inquiries")
         self.assertEqual(v4_message("lead-received", {"store": "오늘 카페\n☎ 010"}), "[오늘 카페 010] 문의가 접수됐어요. 곧 연락드릴게요.")

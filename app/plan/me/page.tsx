@@ -227,7 +227,7 @@ export default function PlanMePage() {
                       {STATUS_LABEL[item.status] ?? item.status}
                     </StatusBadge>
                     {/* 환불이 끝나면 주문은 '환불됨'으로 바뀐다 — 그래도 요청 결과는 보여 준다 */}
-                    {refund ? (
+                    {refund && !(refund.status === "done" && (item.status === "refunded" || item.status === "partial_canceled")) ? (
                       <StatusBadge tone={refund.status === "done" ? "success" : refund.status === "rejected" ? "danger" : "neutral"}>
                         {REFUND_LABEL[refund.status]}
                       </StatusBadge>
