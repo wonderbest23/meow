@@ -17,7 +17,9 @@ export async function POST(request: Request) {
   for (const { chapterId, sectionId } of sections) plan.answers[`${chapterId}/${sectionId}`] = { planning_source: "사업 기획 대화의 공통 정보" };
   const coach = readCoach(plan.answers);
   // 운영의 제작 접수처럼 이번 제작 기록을 남긴다(진행 표시가 읽는다)
-  plan.answers.__coach_generation = { keys: sections.map(s => `${s.chapterId}/${s.sectionId}`), revision: coach ? coachDocumentRevision(coach) : undefined, dispatchAt: new Date().toISOString(), runId: "synthetic" } as never;
+  // ?limit=N 이면 그 N개만 맡긴 것으로 남긴다 — 결제 전 '첫 항목만 받은 사업'을 미리보기에서 그대로 만들 수 있게(전체를 맡긴 것으로 남기면 화면이 끝없이 '쓰는 중'으로 보인다)
+  const asked = Number(new URL(request.url).searchParams.get("limit") ?? 0);
+  plan.answers.__coach_generation = { keys: (asked > 0 ? sections.slice(0, asked) : sections).map(s => `${s.chapterId}/${s.sectionId}`), ...(asked > 0 ? { paid: false } : {}), revision: coach ? coachDocumentRevision(coach) : undefined, dispatchAt: new Date().toISOString(), runId: "synthetic" } as never;
   await savePlanState(identity.hash, state);
   const outline = await generatePlanOutline({ ownerHash: identity.hash, planId, sections });
   const results: Array<{ key: string; ok: boolean; skipped?: string; error?: string }> = [];
