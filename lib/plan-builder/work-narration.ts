@@ -96,7 +96,7 @@ export const DESIGN_REVEAL_MS = 3000;
 const HOPE_ROTATE_MS = 9000;
 
 /**
- * 사업 방향 정리(AI 호출 1번, 보통 30~40초) 대기 문구.
+ * 사업 방향 정리(AI 호출 1번, 보통 1~2분) 대기 문구.
  * 서버가 주는 단계는 접수·실행뿐이라, 실행 중에는 '이 작업이 쓰는 사실'을 차례로 보이고 마지막 줄에 AI가 하는 일을 둔다.
  */
 export function designNarration(input: {
@@ -119,8 +119,8 @@ export function designNarration(input: {
   const queued = input.status === "queued" || input.status === null;
   const shown = queued ? facts.slice(0, 1) : facts.slice(0, 1 + Math.floor(elapsed / DESIGN_REVEAL_MS));
   const active: NarrationLine = queued
-    ? { id: "queued", text: "요청을 받았어요. 곧 정리를 시작해요", state: "active", note: "보통 30~40초 걸려요" }
-    : { id: "writing", text: "고객·문제·돈 버는 구조를 한 장으로 묶고 있어요", state: "active", note: "보통 30~40초 걸려요" };
+    ? { id: "queued", text: "요청을 받았어요. 곧 정리를 시작해요", state: "active", note: "보통 1~2분 걸려요" }
+    : { id: "writing", text: "고객·문제·돈 버는 구조를 한 장으로 묶고 있어요", state: "active", note: "보통 1~2분 걸려요" };
   const hope = input.slow
     ? `평소보다 오래 걸리고 있어요 · ${input.slow.seconds}초. 답변은 저장돼 있어요.`
     : DESIGN_HOPES[Math.floor(elapsed / HOPE_ROTATE_MS) % DESIGN_HOPES.length];

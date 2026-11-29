@@ -870,7 +870,15 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 /* 업종 추천 한 목록 — 첫 후보에 '추천' 표시(큰 분류 카드와 두 갈래로 권하지 않는다) */
 .ksicChip[data-recommended] { border-color: color-mix(in srgb, var(--app-bg) 45%, var(--app-primary)); background: var(--app-bg); }
 /* 대화로 고치기에서 [바꾸기]로 적용한 답 — 손님 말풍선 대신 가운데 한 줄 */
-.changeNote { width: fit-content; max-width: 92%; margin: 4px auto 22px; padding: 6px 12px; border-radius: 999px; background: var(--app-raised); color: var(--app-body); font-size: .78125rem; line-height: 1.5; text-align: center; }
+.changeTurn { margin: 0; padding: 0 14px; border-inline: 1px solid var(--app-line); background: var(--app-surface, var(--app-bg)); }
+.changeTurn:not(.changeTurn + .changeTurn) { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--app-line); border-radius: 14px 14px 0 0; }
+.changeTurn:not(.changeTurn + .changeTurn)::before { content: "바꾼 값"; display: block; margin-bottom: 4px; color: var(--app-muted, var(--app-body)); font-size: .75rem; font-weight: 600; }
+.changeTurn:not(:has(+ .changeTurn)) { margin-bottom: 14px; padding-bottom: 6px; border-bottom: 1px solid var(--app-line); border-radius: 0 0 14px 14px; }
+.changeTurn:not(.changeTurn + .changeTurn):not(:has(+ .changeTurn)) { border-radius: 14px; }
+.page .changeTurn .changeNote { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 0; border-top: 1px solid var(--app-line); color: var(--app-body); font-size: .84375rem; line-height: 1.5; }
+.page .changeTurn:not(.changeTurn + .changeTurn) .changeNote { border-top: 0; }
+.changeNote span { flex: none; color: var(--app-muted, var(--app-body)); }
+.changeNote b { min-width: 0; color: var(--app-ink, inherit); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 
 /* 고치기 카드의 [바꾸기]·[취소]·[그대로 두기]·[되돌리기] — 휴대폰에서 누르는 상자 44px(점검 2026-10-23) */
 .page[data-coach] .changeCard .chip, .page[data-coach] .studioEditTurn .chip { min-height: 44px; }
@@ -1499,3 +1507,25 @@ button.workLogRow { min-height: 32px; }
 .composerShell:has(textarea[data-writing-lock]) { background: var(--app-bg); }
 .composerShell textarea[data-writing-lock] { cursor: not-allowed; color: var(--app-muted); }
 .composerHint[data-tone="info"] { color: var(--app-muted); text-align: center; }
+
+/* 사업 방향 카드(일반 대화) — 한 줄 요약 + 접힌 줄. 펼치면 이름 후보 · 시작 방법 · 먼저 해볼 일 */
+.result[data-result-compact] { gap: 10px; }
+.resultMore { border: 1px solid var(--app-line); border-radius: 14px; background: var(--app-surface, var(--app-bg)); }
+.resultMore > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 10px 14px; list-style: none; cursor: pointer; }
+.resultMore > summary::-webkit-details-marker { display: none; }
+.resultMore > summary span { display: flex; flex-direction: column; min-width: 0; }
+.resultMore > summary small { color: var(--app-muted, var(--app-body)); font-size: .75rem; }
+.resultMore > summary .resultName { margin: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.resultMore > summary i { flex: none; color: var(--app-muted, var(--app-body)); font-size: .8125rem; font-style: normal; }
+.resultMore[open] > summary i { visibility: hidden; }
+.resultMore[open] > summary { border-bottom: 1px solid var(--app-line); }
+.resultMore > .resultBlock { padding: 12px 14px; }
+/* 제가 정한 값 — 돈 값 셋만 밖에, 나머지는 접힌 줄 */
+.assumedMore { margin-top: 6px; }
+.assumedMore > summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--app-muted, var(--app-body)); font-size: .8125rem; cursor: pointer; list-style: none; text-decoration: underline; text-underline-offset: 3px; }
+.assumedMore > summary::-webkit-details-marker { display: none; }
+.assumedMore[open] > summary { display: none; }
+
+/* 작은 아이콘 단추의 누르는 자리 — 보이는 크기는 그대로 두고 손가락이 닿는 자리만 40px 넘게(2026-11-29 전수 조사: 보내기 28px · 복사 32px) */
+.composerRound::after, .metaButton::after, .queueButton::after { content: ""; position: absolute; inset: -8px; }
+.queueButton { position: relative; }

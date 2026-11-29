@@ -561,11 +561,13 @@ export function DirectionEditConfirm({ snapshot, disabled, onApply, onDismiss }:
   </div>;
 }
 
-export function EditChatTurn({ snapshot, disabled, onSend, onApply, onDismiss, pro = false, chapters }: { snapshot: IntakeSnapshot; disabled: boolean; onSend: (text: string) => void; onApply: () => void; onDismiss: () => void;
+export function EditChatTurn({ snapshot, disabled, onSend, onApply, onDismiss, pro = false, chapters , intro = true }: { snapshot: IntakeSnapshot; disabled: boolean; onSend: (text: string) => void; onApply: () => void; onDismiss: () => void;
   /** 작업실 PC: 카드 위 작업 기록('바꿀 곳 N군데를 찾았어요') · 머리의 군데 수 · 지금 → 바꿀 글 화살표. 예시 칩은 입력창 위 추천 줄이 맡는다 */
   pro?: boolean;
   /** 작업실 PC: 계획서 칸이 이 제안의 바뀔 글을 찾은 장('1장 사업 개요') — 바뀌는 곳 아래 작은 회색 칩. 계획서 칸을 안 열었으면 없다 */
-  chapters?: string[] }) {
+  chapters?: string[];
+  /** 첫 안내 한 줄을 보일지 — 작업실은 늘 열린 입력칸이 같은 말을 해서 뺀다 */
+  intro?: boolean }) {
   const job = snapshot.intake.job?.kind === "edit" ? snapshot.intake.job : null;
   const running = !!job && ["queued", "running"].includes(job.status);
   const pending = !!job && job.status === "complete" && !!job.proposal?.length && !job.proposalStatus;
@@ -573,7 +575,7 @@ export function EditChatTurn({ snapshot, disabled, onSend, onApply, onDismiss, p
   const examples = editExamples(price?.status === "answered" ? price.value : null);
   return <section className={styles.editTurn} aria-label="계획서 수정" data-edit-chat>
     {/* 장의 문장을 다시 쓰는 게 아니라 사업 내용(답변)을 바꾼다 — 약속과 하는 일이 같게(여정 점검 2026-10-23) */}
-    {!job && <div className={styles.assistantMessage}><p>바꾸고 싶은 사업 내용(가격·고객·상품·목표 등)을 말씀해 주세요.</p></div>}
+    {!job && intro && <div className={styles.assistantMessage}><p>바꾸고 싶은 사업 내용(가격·고객·상품·목표 등)을 말씀해 주세요.</p></div>}
     {running && <JobProgress snapshot={snapshot} announce variant="chat" />}
     {pending && pro && <WorkLog items={[editFoundItem(job!.proposal!.length)]} />}
     {pending && <div className={styles.changeCard} data-edit-proposal>
@@ -620,6 +622,8 @@ export function DocumentLockedTurn({ planId, chatEdit, onChatEdit, pro = false, 
   if (pro) return <section className={styles.lockedTurn} aria-label="사업계획서 완성" data-document-locked>
     <div className={styles.assistantMessage}>{message}</div>
     <MessageMeta text={text} />
+    {/* 다 쓴 사업을 다시 열어도 다음 단추가 하나 있다 — 예전엔 축하 말만 있고 누를 것이 없었다(2026-11-29) */}
+    {onPlan && <div className={styles.chipRow}><button type="button" className={`${styles.chip} ${styles.chipStrong}`} onClick={onPlan}>계획서 보기</button></div>}
   </section>;
   return <section className={styles.lockedTurn} aria-label="사업계획서 완성" data-document-locked>
     <div className={styles.assistantMessage}>{message}</div>
@@ -638,7 +642,7 @@ export function DocumentLockedTurn({ planId, chatEdit, onChatEdit, pro = false, 
  * 작업실 대화 칸: 이번에 사업계획서 작성이 끝나면 진행 카드 자리에 남기는 마무리 말 — 다음에 할 일 두 가지를 바로 고르게 한다.
  * '계획서 보기'는 오른쪽(휴대폰은 계획서 탭)을 보여 주고, '홈페이지 만들기'는 홈페이지 탭으로 간다.
  */
-const FINISHED_TEXT = "사업계획서를 다 만들었어요. 계획서를 확인해 보시고, 이 내용으로 홈페이지도 바로 만들 수 있어요.";
+const FINISHED_TEXT = "축하합니다! 사업계획서가 완성됐어요.";
 export function GenerationFinishedTurn({ onPlan, onHomepage, pro = false }: { onPlan: () => void; onHomepage: () => void; pro?: boolean }) {
   return <section className={styles.lockedTurn} aria-label="사업계획서 작성 완료" data-generation-finished>
     <div className={styles.assistantMessage}><p>{FINISHED_TEXT}</p></div>
@@ -781,8 +785,9 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
        * 대화로 고치기에서 [바꾸기]로 적용한 사실(편집 요청 번호:순번)은 손님이 쓴 말이 아니다 — 질문과 내 말풍선으로 다시 쌓지 않고
        * '바꾼 내용' 한 줄로 남긴다(여정 점검 2026-10-23: 적용하면 '주로 누가 이용하나요?'와 새 답 말풍선이 생겼다).
        */
-      if (message.role === "user" && appliedEdit(message.id)) return <div key={message.id} className={styles.chatTurn}>
-        <p className={styles.changeNote} data-change-note>바꾼 내용 · {labelled ? `${labelled.label}: ${bubbleAnswerText(labelled, text)}` : text}</p>
+      if (message.role === "user" && appliedEdit(message.id)) return <div key={message.id} className={`${styles.chatTurn} ${styles.changeTurn}`} data-change-turn>
+        {/* 바꾼 값은 '이름 | 값' 한 줄씩 — 이어진 줄은 CSS 가 한 카드로 묶고 첫 줄 위에 '바꾼 값' 머리를 단다(예전엔 알약이 서로 붙고 아래 글과 겹쳤다, 2026-11-29) */}
+        <p className={styles.changeNote} data-change-note>{labelled ? <><span>{labelled.label}</span><b>{bubbleAnswerText(labelled, text)}</b></> : <b>{text}</b>}</p>
       </div>;
       /* '이 장 고치기'로 보낸 말 — 저장된 머리표 '[1장 사업 개요]'는 말풍선 위 작은 꼬리표로, 말풍선에는 본문만(PC 점검 2026-10-24) */
       const sectionEdit = message.role === "user" && !labelled ? splitSectionEditMessage(text) : null;
@@ -957,7 +962,7 @@ export function JobProgress({ snapshot, announce = false, variant = "gauge" }: {
   // In the conversation the job reads like the coach replying: current step beside the name, a typing bubble,
   // and elapsed time only once it runs longer than usual.
   if (variant === "chat") return <div className={styles.jobChat} data-kind={job.kind} data-job-chat>
-    <ThinkingLine title={title} note={view.slow ? `평소보다 오래 걸리고 있어요 · ${view.elapsedSeconds}초` : job.kind === "design" ? "기본 질문이 끝나서 바로 정리를 시작했어요. 보통 30~40초 걸려요." : "답변은 저장돼 있어요. 나가도 결과는 여기 남아요."} />
+    <ThinkingLine title={title} note={view.slow ? `평소보다 오래 걸리고 있어요 · ${view.elapsedSeconds}초` : job.kind === "design" ? "기본 질문이 끝나서 바로 정리를 시작했어요. 보통 1~2분 걸려요." : "답변은 저장돼 있어요. 나가도 결과는 여기 남아요."} />
     {announce && <span className={styles.srOnly} role="status" aria-live="polite">{title}</span>}
   </div>;
   return <div className={styles.jobProgress} data-kind={job.kind}>
@@ -1183,10 +1188,16 @@ export function DesignResult({ snapshot, disabled, onName }: { snapshot: IntakeS
       </dl>
     </div>
   </section>;
-  return <section className={styles.result} aria-label="결과">
+  /*
+   * 대화 칸에는 한 줄 요약과 '사업 방향' 접힌 줄만 둔다(2026-11-29 사장님: "어차피 계획서를 볼 건데 왜 이렇게 복잡하지?").
+   * 이름 후보 · 시작 방법 · 먼저 해볼 일은 펼치면 나온다 — 없앤 것은 없다. 이름을 직접 고치는 중에는 펼쳐 둔다.
+   */
+  return <section className={styles.result} aria-label="결과" data-result-compact>
+    <p className={styles.resultHeadline}>{identity.headline}</p>
+    <details className={styles.resultMore} open={custom !== null || undefined}>
+      <summary><span><small>사업 방향</small><b className={styles.resultName}>{businessDisplayName(current)}</b></span><i aria-hidden="true">열기</i></summary>
     <div className={styles.resultBlock}>
       <p className={styles.resultLabel}>사업 이름</p>
-      <h2 className={styles.resultName}>{businessDisplayName(current)}</h2>
       {onName && (custom === null
         ? <div className={styles.resultNames} role="group" aria-label="추천 이름">
             {original && <button type="button" className={styles.chip} disabled={disabled} onClick={() => onName(original)}>{original} <small className={styles.chipNote}>처음 이름</small></button>}
@@ -1201,13 +1212,12 @@ export function DesignResult({ snapshot, disabled, onName }: { snapshot: IntakeS
           </form>)}
     </div>
     <div className={styles.resultBlock}>
-      <p className={styles.resultLabel}>결과 요약</p>
-      <p className={styles.resultHeadline}>{identity.headline}</p>
       <dl className={styles.resultSummary}>
         <div><dt>{operating ? "이렇게 바꿔 봐요" : "이렇게 시작해요"}</dt><dd><ConversationText text={design.startingPlan.scope} /></dd></div>
         <div><dt>먼저 해볼 일</dt><dd><ConversationText text={design.nextAction.action} /></dd></div>
       </dl>
     </div>
+    </details>
   </section>;
 }
 

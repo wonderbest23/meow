@@ -12,6 +12,7 @@ import styles from "./StageAlertOffer.module.css";
  */
 export default function StageAlertOffer() {
   const [show, setShow] = useState(false);
+  const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -36,6 +37,8 @@ export default function StageAlertOffer() {
     finally { setBusy(false); }
   }
   if (!show) return null;
+  // 처음엔 한 줄 — 사업 방향을 정리한 화면의 주 단추는 '사업계획서 만들기' 하나다. 누르면 번호 칸이 펼쳐진다(2026-11-29)
+  if (!open && !done) return <button type="button" className={styles.offerLink} data-stage-alert-offer onClick={() => setOpen(true)}>다음 할 일을 문자로 받기</button>;
   if (done) return <p className={styles.done} role="status">등록했어요. 단계가 넘어가면 다음 할 일을 보내 드릴게요.</p>;
   return <form className={styles.offer} data-stage-alert-offer onSubmit={async event => { event.preventDefault(); if (await send({ action: "register", phone, agreed })) setDone(true); }} noValidate>
     <strong>다음 할 일을 문자로 받아 볼까요?</strong>

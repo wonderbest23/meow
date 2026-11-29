@@ -632,7 +632,7 @@ async function main() {
     const at = "2026-10-23T00:00:00.000Z";
     const applied = { ...preview, coach: { ...preview.coach, messages: [...preview.coach.messages, { id: "edit-1:0", role: "user" as const, text: "주 고객을 1인 가구로", at }, { id: "edit-1:reply", role: "assistant" as const, text: "바꿨어요. 아래 \"계획서 다시 작성하기\"를 누르면 바뀐 내용으로 다시 써요.", at }] } };
     const appliedHistory = renderToStaticMarkup(<ConversationHistory snapshot={applied} onEdit={noop} />);
-    assert.ok(appliedHistory.includes("data-change-note") && appliedHistory.includes("바꾼 내용 · 주 고객을 1인 가구로"));
+    assert.ok(appliedHistory.includes("data-change-turn") && appliedHistory.includes("data-change-note") && appliedHistory.includes("주 고객을 1인 가구로") && !appliedHistory.includes("바꾼 내용 ·"));
     assert.equal((appliedHistory.match(/data-coach-message="user"/g) ?? []).length, 2, "적용한 답은 손님 말풍선으로 쌓지 않는다");
     assert.ok(appliedHistory.includes("계획서에 반영하기") && !appliedHistory.includes("계획서 다시 작성하기"));
     assert.ok(!appliedHistory.includes("아래 &quot;계획서에 반영하기") && !appliedHistory.includes("아래 \"계획서에 반영하기"), "반영 단추는 아래에 있지 않다 — '아래'를 떼고 보인다(r37)");
@@ -763,7 +763,11 @@ async function main() {
   // 코치 채팅 1단계 결과: 이름 추천·직접 수정하기·요약만, AI 아이콘·이름별 이유·상표 안내·펼치기 없음(소유자 피드백 2026-10-09)
   const identityDesign = { ...currentDesign, design: { ...currentDesign.design, identity: { headline: "맞벌이 가정에 반찬을 정기배송하는 동네 반찬가게", pitch: "설명 문장", names: [{ name: "새벽반찬", why: "이유 하나" }, { name: "동네찬방", why: "이유 둘" }] } } } as unknown as Partial<CoachState>;
   const result = renderToStaticMarkup(<DesignResult snapshot={nextSnapshot({}, identityDesign)} onName={noop} />);
-  for (const text of ["사업 이름", "새벽반찬", "동네찬방", "직접 수정하기", "결과 요약", "맞벌이 가정에 반찬을 정기배송하는 동네 반찬가게", "이렇게 시작해요", "먼저 해볼 일"]) assert.ok(result.includes(text), `result is missing: ${text}`);
+  for (const text of ["사업 이름", "새벽반찬", "동네찬방", "직접 수정하기", "사업 방향", "맞벌이 가정에 반찬을 정기배송하는 동네 반찬가게", "이렇게 시작해요", "먼저 해볼 일"]) assert.ok(result.includes(text), `result is missing: ${text}`);
+  // 2026-11-29: 대화 칸에는 한 줄 요약과 '사업 방향' 접힌 줄만 — 이름 후보 · 시작 방법 · 먼저 해볼 일은 그 안에 있다(없앤 것은 없다)
+  assert.ok(result.indexOf("맞벌이 가정에 반찬을 정기배송하는 동네 반찬가게") < result.indexOf("<details"), "the one-line summary comes before the folded card");
+  assert.ok(result.indexOf("<details") < result.indexOf("이렇게 시작해요") && result.indexOf("이렇게 시작해요") < result.indexOf("</details>"), "the long parts sit inside the folded card");
+  assert.ok(!/<details[^>]* open/.test(result), "the card starts folded");
   assert.ok(!result.includes("1단계"), "the result does not read like step one of a startup");
   // 추천 이름을 고른 뒤에도 처음 이름으로 되돌릴 수 있다
   const renamed = nextSnapshot({}, { ...identityDesign, business: { ...summarized.coach.business, name: "새벽반찬", nameConfirmed: true } } as Partial<CoachState>);
@@ -785,7 +789,9 @@ async function main() {
     assert.ok(!ENTRY_GREETING.includes("새로 시작") && ENTRY_GREETING.includes("사업 이야기"), ENTRY_GREETING);
     assert.ok(renderToStaticMarkup(<ConversationHistory snapshot={fixture("operating")} onEdit={noop} />).includes(ENTRY_GREETING));
   }
-  for (const text of ["AI 제안", "이유 하나", "키프리스", "<details", "설명 문장"]) assert.ok(!result.includes(text), `result should not include: ${text}`);
+  // '펼치기 없음'(2026-10-09)은 2026-11-29 사장님이 고른 시안(한 줄 요약 + 접힌 '사업 방향')으로 바뀌었다 — 접는 것은 하나뿐이다
+  for (const text of ["AI 제안", "이유 하나", "키프리스", "설명 문장"]) assert.ok(!result.includes(text), `result should not include: ${text}`);
+  assert.equal(result.match(/<details/g)?.length, 1, "only one folded card");
   const pricedPrepare = renderToStaticMarkup(<NextStepAction snapshot={nextSnapshot({}, currentDesign)} prepared={false} disabled={false} aiBusy={false} minimal payNote="첫 항목 먼저 보기 · 전체 49,000원" onDesign={noop} onPrepare={noop} />);
   assert.ok(pricedPrepare.includes("첫 항목 먼저 보기 · 전체 49,000원"), "the plan button shows the price before payment");
   const minimalPrepare = renderToStaticMarkup(<NextStepAction snapshot={nextSnapshot({}, currentDesign)} prepared={false} disabled={false} aiBusy={false} minimal onDesign={noop} onPrepare={noop} />);
@@ -799,7 +805,7 @@ async function main() {
   }
   // 사업 방향 정리 중: 마지막 답을 보낸 순간부터 지금 하는 일 목록이 보인다(작업 접수 전에도). 경과 시간으로 돌리던 고정 네 단계 이름은 없다(2026-11-17 — 실제 신호만)
   const starting = renderToStaticMarkup(<DesignProgress snapshot={nextSnapshot({}, { design: undefined })} />);
-  assert.ok(starting.includes('role="progressbar"') && starting.includes("data-work-narration") && starting.includes("요청을 받았어요") && !starting.includes("답변 모으기") && !starting.includes("시작 범위 제안하기") && starting.includes("보통 30~40초"), "design progress shows the narration list before the job is accepted");
+  assert.ok(starting.includes('role="progressbar"') && starting.includes("data-work-narration") && starting.includes("요청을 받았어요") && !starting.includes("답변 모으기") && !starting.includes("시작 범위 제안하기") && starting.includes("보통 1~2분"), "design progress shows the narration list before the job is accepted");
   // 실행 중: 서버가 붙인 사실(업종 가이드 · 직접 답한 숫자로 계산한 값)이 ✓ 줄로 쌓이고, 맨 아래는 AI가 하는 일
   const narrated = renderToStaticMarkup(<DesignProgress snapshot={{ ...summarized, intake: { ...summarized.intake, job: { id: "job-n", runId: "intake-job-n", kind: "design", status: "running", noteIds: [], baseValues: {}, baseDocumentRevision: 1, updatedAt: new Date().toISOString(), createdAt: new Date().toISOString() } }, jobClock: { elapsedMs: 30_000, expectedMs: 35_000, limitMs: 60_000 }, narration: { guide: "반찬·도시락 가게", money: { unit: "가구", perUnit: 18_000, vat: false, breakEven: 46, reach: 60, reachWord: "생각한 판매량" } } }} />);
   for (const text of ["‘반찬·도시락 가게’ 업종 기준을 찾았어요", "한 가구에 18,000원 남아요", "본전은 한 달 46가구", "생각한 판매량(60가구) 안에 들어오는 숫자예요", "고객·문제·돈 버는 구조를 한 장으로 묶고 있어요"]) assert.ok(narrated.includes(text), `${text} in ${narrated}`);
@@ -822,7 +828,7 @@ async function main() {
   assert.ok(queuedGauge.includes("요청을 접수했어요") && queuedGauge.includes('aria-valuetext="처리 대기 중"'));
   assert.equal(renderToStaticMarkup(<JobProgress snapshot={summarized} />), "", "no gauge without an active job");
   const chatJob = renderToStaticMarkup(<JobProgress announce variant="chat" snapshot={{ ...summarized, intake: { ...summarized.intake, job: runningJob }, jobClock: { elapsedMs: 25_000, expectedMs: 25_000, limitMs: 60_000 } }} />);
-  assert.ok(chatJob.includes("data-job-chat") && chatJob.includes("사업 방향 정리 중") && chatJob.includes('role="status"') && chatJob.includes("보통 30~40초 걸려요"),"in the conversation the job reads as the coach replying");
+  assert.ok(chatJob.includes("data-job-chat") && chatJob.includes("사업 방향 정리 중") && chatJob.includes('role="status"') && chatJob.includes("보통 1~2분 걸려요"),"in the conversation the job reads as the coach replying");
   assert.ok(!chatJob.includes("progressbar") && !chatJob.includes("초 경과") && !chatJob.includes("평소보다"), "no gauge or ticking clock while the job is on time");
   const slowChatJob = renderToStaticMarkup(<JobProgress variant="chat" snapshot={{ ...summarized, intake: { ...summarized.intake, job: runningJob }, jobClock: { elapsedMs: 41_000, expectedMs: 25_000, limitMs: 60_000 } }} />);
   assert.ok(slowChatJob.includes("평소보다 오래 걸리고 있어요 · 41초") && !slowChatJob.includes('role="status"'), "elapsed time appears only once the job runs long");
@@ -911,7 +917,8 @@ async function main() {
   const studioSource = readFileSync(new URL("../app/plan/studio/Studio.tsx", import.meta.url), "utf8");
   assert.ok(studioSource.includes(`WIDE_QUERY = "(min-width: 1024px)"`), "대화 칸의 넓은 화면 기준은 작업실과 같아야 한다");
   assert.match(source, /\{studioTurn \?\? <NextStepAction /, "작성 중·방금 끝남이면 진행 카드·마무리 말이 다음 단계 단추 자리를 대신한다");
-  assert.match(source, /\{studioTurn \?\? <DocumentLockedTurn /);
+  // 답을 고쳐 문서가 옛 기준이 되면 지난 안내('첫 항목을 먼저 써 봤어요…')를 다시 꺼내지 않는다 — 단추만 남는다(2026-11-29)
+  assert.match(source, /\{studioTurn \?\? \(plan\.documentStatus === "stale" \? null : <DocumentLockedTurn /);
   assert.match(source, /onHomepage=\{\(\) => navigate\(homepageHref\(plan\.planId\)\)\}/);
   // 계획서 보기는 계획서 칸을 1장 맨 위로 연다(#doc-top · r37 점검)
   assert.match(source, /if \(studioNav\) studioNav\.push\(`\/plan\/document\?planId=\$\{encodeURIComponent\(planId\)\}#doc-top`\);/);
