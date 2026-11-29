@@ -74,18 +74,19 @@ async function main() {
 
     // ── (2) 구매 주기 가정과 세는 말 ──
     const weekly = /일주일에 1번이면/;
-    assert.match(lunch.reference, /본전\(일주일 약 100개\) ÷ 한 사람이 일주일에 사는 횟수\(가정\) — 일주일에 1번이면 약 100명, 일주일에 2번이면 약 50명, 일주일에 3번이면 약 34명\(가정\)/);
+    assert.match(lunch.reference, /본전\(일주일 약 100개\) ÷ 한 사람이 사는 횟수 = 약 50명\(한 사람이 일주일에 2번 산다고 가정\)/);
     assert.ok(lunch.reference.includes(SURVEY_DISCOUNT), "the food business keeps the Q6 discount sentence word for word");
     // 네일: 55,000 − 5,000 − 8,000 = 42,000원, 본전 월 43건 → 3·4·6주에 1번이면 30·40·60명
     assert.doesNotMatch(nail.reference, weekly);
-    assert.match(nail.reference, /본전\(한 달 43건\) ÷ 한 사람의 한 달 횟수\(= 4\.33 ÷ 주기\(주\), 가정\) — 3주에 1번\(한 달 약 1\.44번\)이면 약 30명, 4주에 1번\(한 달 약 1\.08번\)이면 약 40명, 6주에 1번\(한 달 약 0\.72번\)이면 약 60명\(가정\)/);
+    assert.match(nail.reference, /본전\(한 달 43건\) ÷ 한 사람의 한 달 횟수\(= 4\.33 ÷ 4주\) = 약 40명\(한 사람이 4주에 1번 온다고 가정/);
     assert.match(nail.reference, /본전 예약·시술 건수\(하루 약 2건 \/ 일주일 약 10건 \/ 한 달 43건\) 이상이면 계획대로/);
     assert.ok(nail.reference.includes(surveyDiscount("visits")) && /날짜·횟수 없는 응답 × 0/.test(surveyDiscount("visits")));
     assert.match(nail.reference, /언제\(날짜\) 받겠는지와 몇 주에 한 번 받는지\(횟수\)/);
     // 캔들: 한 번 사는 상품 — 매주 반복 판매와 비교하지 않고 매달 새 구매자 수로
     assert.doesNotMatch(candle.reference, weekly);
-    assert.match(candle.reference, /본전\(한 달 25개\) ÷ 한 사람이 한 번에 사는 개수\(가정\) — 1개면 매달 새 구매자 약 25명, 2개면 매달 새 구매자 약 13명\(가정 — 한 번 사는 상품이라 매주 다시 산다고 보지 않음/);
-    assert.match(candle.reference, /예상 구매가 본전\(한 달 25개\) 이상이고 날짜·수량을 남긴 응답 수가 위 새 구매자 수/);
+    assert.match(candle.reference, /본전\(한 달 25개\) ÷ 한 사람이 한 번에 사는 개수 = 매달 새 구매자 약 25명\(한 사람이 한 번에 1개 산다고 가정 — 한 번 사는 상품이라 매주 다시 산다고 보지 않음/);
+    assert.match(candle.reference, /예상 구매가 본전\(한 달 25개\) 이상이면/);
+    assert.match(candle.reference, /목표 응답 수\(제안, 모든 장에서 이 숫자 하나만 씁니다\): 날짜·수량을 남긴 응답 50명 — 본전에 필요한 새 구매자 수 25명/);
     // 과외: 월 등록 — 수량이 아니라 등록 인원, '일주일 6명'은 동시에 맡는 6명(× 4.3 하지 않음)
     assert.doesNotMatch(tutor.reference, /일주일에 1번이면|적은 수량|날짜·수량|× 월 4\.3주/);
     assert.match(tutor.reference, /본전은 한 달 등록 1명입니다\(한 사람이 한 달에 1번 등록, 가정\)/);
@@ -109,7 +110,9 @@ async function main() {
 
     // ── (4) 작은 숫자: 기준이 겹치지 않고, 예산이 작으면 한 문장으로 ──
     assert.equal(tutorFlow.breakEven, 1);
-    assert.deepEqual(tutorFlow.scenarios.map(s => s.volumes[0]), [0, 1], "careful case is 0, not the break-even itself");
+    assert.deepEqual(tutorFlow.scenarios.map(s => s.volumes[0]), [0, 1, 0], "careful case is 0, not the break-even itself");
+    // 목표가 없으면 잘 되는 경우(본전 1명 × 1.5 → 2명, 2026-11-29)가 0명에서 늘어난다
+    assert.deepEqual(tutorFlow.scenarios.map(s => [s.key, s.volumes.at(-1)]), [["careful", 0], ["breakeven", 1], ["good", 2]]);
     assert.ok(tutorFlow.decision.floor < tutorFlow.decision.go);
     assert.match(tutor.reference, /본전 등록 학생 수\(한 달 1명\) 이상이면 계획대로, 그보다 적으면\(한 달 0명\) 시작안을 바꿉니다\. 본전이 작아 '본전의 절반'을 따로 두면 기준이 겹치므로 규모를 줄이는 중간 단계는 두지 않습니다/);
     assert.match(tutor.table, /\| 조심스러운 경우 \| 0명 \|.*가정: 본전이 1명이라 절반 대신 0명 \|/);

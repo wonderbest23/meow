@@ -152,6 +152,13 @@ async function main() {
       assert.doesNotMatch(prompt("strategy/promotion"), /이 장에서만 쓰는 말/);
       assert.match(prompt("summary/roadmap"), /이 장에서만 쓰는 말: 관할 기관 문의 안내, 관심 조사 방법과 목표 응답 수, 주당 가능 시간과 영업시간의 차이, 신고 전에 팔면 안 되는 이유\./);
       assert.match(prompt("strategy/price"), /이 장에서만 쓰는 말: 한 건당 남는 돈에 대한 주의\./);
+      // 판매 방식 장이 정하는 것(결제 수단·영업시간·마감·남은 상품 처리)은 다른 장이 '아직 정하지 않았다'·정할 일로 쓰지 않는다(2026-11-29 실제 결제 샘플: 남은 도시락을 장마다 다르게 말함)
+      assert.match(block, /- 판매 방식에서 정하는 것: '유통 전략' 장\. 결제 수단, 영업시간과 쉬는 날, 예약 받는 방법과 마감 시각, 남은 상품 처리 — 이 장이 하나로 정합니다\. 다른 장은 이것들을 '아직 정하지 않았다'·'\(확인 필요\)'·'대표가 정할 일'로 쓰지 않고/);
+      assert.match(block, /12주 표와 '지금 정할 것'에도 정할 일로 넣지 않고, 정한 것을 실행하는 일\(단말기 달기 등\)만 씁니다/);
+      assert.match(prompt("strategy/distribution"), /이 장에서만 쓰는 말: [^\n]*판매 방식에서 정하는 것/);
+      for (const key of ["strategy/price", "summary/roadmap", "summary/executive"]) assert.match(prompt(key), /이 장에서 쓰지 않는 말: [^\n]*판매 방식에서 정하는 것\('유통 전략' 장\)/, key);
+      // 월 고정비와 견줄 때는 월세 하나가 아니라 더한 합으로(2026-11-29: '월세가 월 고정비 250만 원 안')
+      assert.match(system, /월 고정비와 견줄 때는 월세 하나가 아니라 월 고정비에 드는 항목\(월세·관리비·공과금·보험 등\)을 더한 합으로 견줍니다/);
       // 실행 장이 없는 예전 종류는 관할 기관 문의 안내도 실행 요약이 맡는다
       const legacy = onePlaceNotes({ chapters: chaptersForType(undefined).flatMap(chapter => chapter.sections.map(section => ({ key: `${chapter.id}/${section.id}` }))), executionChapter: false });
       assert.equal(legacy.find(note => note.label === "관할 기관 문의 안내")?.owner, "summary/executive");

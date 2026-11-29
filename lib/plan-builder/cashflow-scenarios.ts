@@ -26,7 +26,7 @@ import { DEFAULT_DAYS_PER_MONTH, monthDaysFromFields } from "./operating-days";
 import { chapterRef } from "./blueprint";
 import type { BusinessStructure } from "./business-structure";
 import { BUSINESS_TYPES, type BusinessTypeId } from "./business-types";
-import { coachAmount, coachAmountLower, monthlyVolumeFromCapacity } from "./coach-feasibility";
+import { coachAmount, coachAmountLower, coachAmountUpper, monthlyVolumeFromCapacity } from "./coach-feasibility";
 
 export const cashflowScenariosEnabled = () => process.env.PLAN_CASHFLOW_SCENARIOS !== "0";
 
@@ -234,7 +234,7 @@ export function cashflowTerms(shape: Pick<CashflowShape, "cycle" | "trade" | "se
   }
   return { volume: "판매량", sold: "판매", verb: "팔", capacity: "처리량", counted: "적은 수량", expect: "예상 구매", actual: "실제 판매 수", intent: "주문 의사" };
 }
-type Scenario = { key: "careful" | "breakeven" | "goal"; label: string; volumes: number[]; net: number[]; cumulative: number[] };
+type Scenario = { key: "careful" | "breakeven" | "goal" | "good"; label: string; volumes: number[]; net: number[]; cumulative: number[] };
 export type CashflowScenarios = {
   unit: string; daily: boolean; /** 한 달 영업일(하루 환산의 기준) */ days: number; unitPrice: number; monthlyFixedCost: number;
   /** 판매가에 들어 있는 부가세(일반과세자, 판매가의 1/11) */
@@ -254,6 +254,11 @@ export type CashflowScenarios = {
    * 예전에는 '준비 예산 − 조심스러운 경우 12개월 부족분'이라, 한도대로 쓰면 6개월차에 중단선에 걸려 두 기준이 어긋났다.
    */
   setupLimit: number | null;
+  /**
+   * 준비 예산을 범위로 답했을 때 위쪽(2026-11-29 실제 결제 샘플: 1,000만~3,000만 원 가운데 아래쪽만 계산해 첫 문장이 '초기 지출 한도가 없습니다'였다).
+   * 계산·판단은 여전히 아래쪽(보수적)으로 하고, 위쪽으로 잡으면 한도가 얼마인지 같은 식으로 함께 보인다.
+   */
+  budgetUpper: { budget: number; setupLimit: number } | null;
   /** 조심스러운 경우 판단 기간 동안 모자라는 돈(양수) */
   reviewShortfall: number;
   /** 초기 지출을 한도(또는 입력한 초기 지출)만큼 쓰면 조심스러운 경우 남은 준비 예산이 중단선에 닿는 달(0이면 문 열 때부터, null이면 12개월 안에 닿지 않음) */
@@ -297,6 +302,8 @@ const MONTHS = 12;
  * 남은 준비 예산이 중단선(월 고정비 3개월분) 위에 있도록 거꾸로 계산한다(계획서 품질 Q6). 입력이 아닌 가정이라 문장에 '(가정)'으로 밝힌다.
  */
 export const REVIEW_MONTHS = 6;
+/** 잘 되는 경우(가정) = 본전의 1.5배 — 조심스러운 경우(본전의 절반)의 반대쪽 */
+export const GOOD_FACTOR = 1.5;
 /*
  * 준비 기간(가정) — 계약(또는 고정비가 나가기 시작하는 때)부터 첫 판매까지. 이 기간에도 월세·고정비가 나가는데
  * 버티는 기간·한도 계산에 없다는 지적(Q7, 네 업종 채점자 모두)으로 한도·중단선·통장 잔고에서 먼저 뺀다. 12주 표의 기간과 다르면 그 달수만큼 더 뺀다.
@@ -327,7 +334,7 @@ const perDay = (basis: DayBasis, monthly: number, unit: string, wrap: (text: str
 /** 처리량 환산 문구('하루 20개 × 월 26일 영업')를 사업에 맞는 말로 */
 const dayWord = (result: { words: Words }, text: string) => text.replace(/월 (\d+)일 영업/g, (_whole, days: string) => `월 ${days}일 ${result.words.day}`);
 /** 경우가 두 개(목표가 매출이 아닐 때)인지 세 개인지 */
-const kinds = (result: { scenarios: unknown[] }) => (result.scenarios.length === 3 ? "세 가지" : "두 가지");
+const kinds = (result: { scenarios: unknown[] }) => `${["", "한", "두", "세", "네"][result.scenarios.length] ?? result.scenarios.length} 가지`;
 
 /** '6개월 안에 월 매출 1,200만원' → 월 매출 12,000,000원, 6개월. 월 매출 목표가 아니면 null(다른 목표는 지어서 바꾸지 않는다) */
 export function parseRevenueGoal(goal: string | undefined): { revenue: number; months: number } | null {
@@ -448,6 +455,18 @@ export function buildCashflowScenarios(input: CashflowInputs): CashflowScenarios
     const ramp = Array.from({ length: MONTHS }, (_, i) => (i + 1 >= goal.months || goal.months <= 1 ? target : cap(careful + (target - careful) * i / (goal.months - 1))));
     scenarios.push(make("goal", "목표 경우", ramp));
   }
+  /*
+   * 잘 되는 경우(2026-11-29 실제 결제 샘플: 목표가 '6개월 안에 손익분기'라 목표 경우가 본전에서 멈춰, 계획서 어디에도 대표 몫이 생기는 경우가 없었다 —
+   * "목표대로 가도 1년 뒤 373만 원 손해, 대표 몫 0원"). 조심스러운 경우(본전의 절반)의 반대쪽으로 본전의 1.5배(가정)를 두고, 처리량 최대치를 넘지 않는다.
+   * 목표 경우가 이미 본전을 넘으면(대표 몫이 보이면) 두지 않는다. 운영 중인 사업은 목표 경우가 그 몫을 한다.
+   */
+  const goodTarget = cap(Math.ceil(breakEven * GOOD_FACTOR));
+  const goalProfitable = scenarios.some(s => s.key === "goal" && s.volumes.at(-1)! > breakEven);
+  if (!operating && !goalProfitable && goodTarget > breakEven) {
+    const months = goal?.months ?? REVIEW_MONTHS;
+    const ramp = Array.from({ length: MONTHS }, (_, i) => (i + 1 >= months || months <= 1 ? goodTarget : cap(careful + (goodTarget - careful) * i / (months - 1))));
+    scenarios.push(make("good", "잘 되는 경우", ramp));
+  }
   // 예산을 범위로 남겼으면 적은 쪽으로 계산한다(보수적)
   const budget = coachAmountLower(input.budget) ?? null, setupCost = coachAmount(input.setupCost) ?? null;
   const carefulWorst = Math.min(0, ...scenarios[0].cumulative);
@@ -473,6 +492,8 @@ export function buildCashflowScenarios(input: CashflowInputs): CashflowScenarios
   // 초기 지출 한도와 중단선은 같은 논리에서 나온다: 한도대로 쓰면 조심스러운 경우 판단 기간이 끝나는 달에 남은 예산이 중단선에 닿는다
   const reviewShortfall = -Math.min(0, scenarios[0].cumulative[REVIEW_MONTHS - 1]);
   const setupLimit = budget != null && setupCost == null && !operating ? budget - (stopReserve ?? 0) - prepCost - reviewShortfall : null;
+  const upper = setupLimit != null ? coachAmountUpper(input.budget) : undefined;
+  const budgetUpper = upper != null ? { budget: upper, setupLimit: upper - (stopReserve ?? 0) - prepCost - reviewShortfall } : null;
   const stopAt = (spend: number): number | null => {
     if (budget == null || stopReserve == null) return null;
     if (budget - spend - prepCost <= stopReserve) return 0;
@@ -516,7 +537,7 @@ export function buildCashflowScenarios(input: CashflowInputs): CashflowScenarios
     ? `처리량(${capacityParsed.note.replace(/월 (\d+)일 영업/g, (_whole, days: string) => `월 ${days}일 ${words.day}`)})과 판매 단위(세트)를 같다고 보고 계산했습니다. 세트 하나에 상품이 여러 개 들어가면 팔 수 있는 세트 수가 그만큼 줄어듭니다.`
     : null;
   const goalPeriod = /개업|오픈|문\s*열|출시|영업\s*시작/.test(input.goal ?? "") ? null : Number(input.goal?.match(/(\d+)\s*개월\s*(?:안|내|이내|뒤|후)/)?.[1]) || null;
-  return { goalPeriodMonths: goalPeriod, unit, daily: /하루/.test(input.capacity ?? "") && shape.cycle !== "enroll", days: monthDays, unitPrice: input.unitPrice, monthlyFixedCost: input.monthlyFixedCost, vat, contribution, goods: GOODS_UNIT.test(unit) || store, breakEven, capacity, goal, budget, setupCost, operating, scenarios, carefulWorst, setupLimit, reviewShortfall, stopMonth, runOut, decision, survival, stopReserve, priceAlternatives, unitNote, words, online: store, shape, prepCost, prep, depositSplit, terms, taxableBreakEven };
+  return { goalPeriodMonths: goalPeriod, unit, daily: /하루/.test(input.capacity ?? "") && shape.cycle !== "enroll", days: monthDays, unitPrice: input.unitPrice, monthlyFixedCost: input.monthlyFixedCost, vat, contribution, goods: GOODS_UNIT.test(unit) || store, breakEven, capacity, goal, budget, setupCost, operating, scenarios, carefulWorst, setupLimit, budgetUpper, reviewShortfall, stopMonth, runOut, decision, survival, stopReserve, priceAlternatives, unitNote, words, online: store, shape, prepCost, prep, depositSplit, terms, taxableBreakEven };
 }
 
 const capacityShort = (result: CashflowScenarios) => !!result.capacity && result.capacity.volume < result.breakEven;
@@ -525,6 +546,11 @@ const unitCostOf = (result: CashflowScenarios) => result.unitPrice - result.vat 
 function scenarioBasis(result: CashflowScenarios, s: Scenario): string {
   if (s.key === "careful" && result.operating?.actualVolume != null) return `가정: 지금 실적(월 ${count(result.operating.actualVolume, result.unit)})이 그대로, 개선 효과 없음. 매출이 줄고 있으면 이보다 낮음`;
   if (s.key === "careful") return result.breakEven <= 1 ? `가정: 본전이 1${result.unit}이라 절반 대신 0${result.unit}` : `가정: ${result.decision.goLabel}의 절반`;
+  if (s.key === "good") {
+    const last = s.volumes.at(-1)!, months = s.volumes.findIndex(volume => volume === last) + 1;
+    const capped = !!result.capacity && last >= result.capacity.volume && last < Math.ceil(result.breakEven * GOOD_FACTOR);
+    return `가정: ${result.decision.goLabel}의 ${GOOD_FACTOR}배${capped ? `(${result.terms.capacity} 최대치에서 멈춤)` : ""}, 조심스러운 경우의 반대쪽. ${months > 1 ? `${months}개월 동안 같은 폭으로 늘어남` : "첫 달부터"}`;
+  }
   if (s.key === "breakeven") return capacityShort(result) ? `${result.terms.capacity} 최대치로도 본전(월 ${count(result.breakEven, result.unit)})에 못 미침` : `월 고정비를 겨우 메우는 ${result.terms.volume}, 대표 몫 0원`;
   return `대표 목표(${result.goal!.label ?? `월 매출 ${won(result.goal!.revenue)}`})까지 ${result.operating ? "지금 실적에서 " : ""}${result.goal!.months}개월 동안 같은 폭으로 는다고 가정`;
 }
@@ -590,7 +616,7 @@ const alternativeSites = (result: CashflowScenarios, short = false) => ALTERNATI
 /** 매장을 빌리는 사업의 한도 나누기와 자리 판단(Q9) — 표 아래와 참고 문장에 같은 문장 */
 function siteLines(result: CashflowScenarios, short = false): string[] {
   if (!result.shape.premises || result.online || result.setupLimit == null) return [];
-  if (result.setupLimit <= 0) return [`자리 판단(제안): 초기 지출 한도가 없어 매장 보증금을 감당하기 어렵습니다. 매장을 빌리는 안과 대안 자리(${alternativeSites(result, short)})로 시작하는 안을 나란히 두고, 대안 자리의 보증금·월세도 주변 매물을 확인해 같은 판단 기준으로 고릅니다.`];
+  if (result.setupLimit <= 0) return [`자리 판단(제안): ${result.budgetUpper && result.budgetUpper.setupLimit > 0 ? `준비 예산을 범위 아래쪽으로 잡으면 초기 지출 한도가 없어 매장 보증금을 감당하기 어렵습니다(위쪽 ${won(result.budgetUpper.budget)}이면 한도 ${won(result.budgetUpper.setupLimit)}).` : "초기 지출 한도가 없어 매장 보증금을 감당하기 어렵습니다."} 매장을 빌리는 안과 대안 자리(${alternativeSites(result, short)})로 시작하는 안을 나란히 두고, 대안 자리의 보증금·월세도 주변 매물을 확인해 같은 판단 기준으로 고릅니다.`];
   // 보증금 상한이 가장 커도 월 고정비(월세 포함)보다 적으면 매장 보증금을 감당하기 어렵다고 함께 말한다 — 시세 숫자를 만들지 않고 입력한 고정비와만 견준다
   const maxDeposit = Math.max(0, ...result.depositSplit.map(row => row.deposit)), tight = maxDeposit < result.monthlyFixedCost;
   return [
@@ -643,10 +669,16 @@ function cashflowFindings(result: CashflowScenarios, options: { reference?: bool
   const prepText = result.prepCost > 0 ? ` − ${prepLabel(result)} ${won(result.prepCost)}` : "";
   if (result.setupLimit != null) lines.push(result.setupLimit <= 0
     // 예산이 작아 한도가 없으면 한 문장으로 분명히(Q7 과외: '안전하다'와 '첫 달부터 중단선 아래'가 함께 나왔다)
-    ? `준비 예산 ${won(result.budget!)}으로는 ${[`중단선${result.stopReserve != null ? `(${won(reserve)})` : ""}`, result.prepCost > 0 ? `${prepLabel(result)}(${won(result.prepCost)})` : "", result.reviewShortfall > 0 ? `조심스러운 경우 ${REVIEW_MONTHS}개월 부족분(${won(result.reviewShortfall)})` : ""].filter(Boolean).join("·")}을 함께 감당하지 못해 초기 지출 한도가 없습니다(${won(-result.setupLimit)} 모자람). ${result.stopMonth === 0 ? `초기 지출을 0원으로 해도 ${result.words.at}부터 남은 준비 예산이 중단선 아래입니다.` : result.stopMonth != null ? `초기 지출을 0원으로 해도 조심스러운 경우 ${result.words.after} ${result.stopMonth}개월째에 중단선에 닿습니다.` : ""} 고정비·규모를 줄이거나 예산을 다시 봅니다.`
+    ? `준비 예산 ${won(result.budget!)}${result.budgetUpper ? "(범위 아래쪽)" : ""}으로는 ${[`중단선${result.stopReserve != null ? `(${won(reserve)})` : ""}`, result.prepCost > 0 ? `${prepLabel(result)}(${won(result.prepCost)})` : "", result.reviewShortfall > 0 ? `조심스러운 경우 ${REVIEW_MONTHS}개월 부족분(${won(result.reviewShortfall)})` : ""].filter(Boolean).join("·")}을 함께 감당하지 못해 초기 지출 한도가 없습니다(${won(-result.setupLimit)} 모자람). ${result.stopMonth === 0 ? (result.budget! - result.prepCost === reserve ? `초기 지출을 0원으로 해도 ${result.words.at} 남은 준비 예산(${won(reserve)})이 중단선과 같아, 첫 달 매출이 조금만 모자라도 바로 중단선 아래로 내려갑니다.` : `초기 지출을 0원으로 해도 ${result.words.at}부터 남은 준비 예산이 중단선 아래입니다.`) : result.stopMonth != null ? `초기 지출을 0원으로 해도 조심스러운 경우 ${result.words.after} ${result.stopMonth}개월째에 중단선에 닿습니다.` : ""} 고정비·규모를 줄이거나 예산을 다시 봅니다.`
     : result.reviewShortfall === 0
-      ? `초기 지출 한도: 준비 예산 ${won(result.budget!)}${reserveText}${prepText} = ${won(result.setupLimit)}. 조심스러운 경우에도 매달 모자라지 않아, 한도까지 써도 남은 준비 예산이 중단선 아래로 내려가지 않습니다.`
-      : `초기 지출 한도: 준비 예산 ${won(result.budget!)}${reserveText}${prepText} − 조심스러운 경우 ${REVIEW_MONTHS}개월 부족분 ${won(result.reviewShortfall)} = ${won(result.setupLimit)}. 한도까지 쓰면 조심스러운 경우 ${result.words.after} ${result.stopMonth ?? REVIEW_MONTHS}개월째에 중단선에 닿습니다(이 ${REVIEW_MONTHS}개월은 ${ro(`실제 ${result.terms.sold}`)} 판단할 기간, 가정).`);
+      ? `초기 지출 한도: 준비 예산 ${won(result.budget!)}${result.budgetUpper ? "(범위 아래쪽)" : ""}${reserveText}${prepText} = ${won(result.setupLimit)}. 조심스러운 경우에도 매달 모자라지 않아, 한도까지 써도 남은 준비 예산이 중단선 아래로 내려가지 않습니다.`
+      : `초기 지출 한도: 준비 예산 ${won(result.budget!)}${result.budgetUpper ? "(범위 아래쪽)" : ""}${reserveText}${prepText} − 조심스러운 경우 ${REVIEW_MONTHS}개월 부족분 ${won(result.reviewShortfall)} = ${won(result.setupLimit)}. 한도까지 쓰면 조심스러운 경우 ${result.words.after} ${result.stopMonth ?? REVIEW_MONTHS}개월째에 중단선에 닿습니다(이 ${REVIEW_MONTHS}개월은 ${ro(`실제 ${result.terms.sold}`)} 판단할 기간, 가정).`);
+  if (result.budgetUpper) {
+    const up = result.budgetUpper;
+    lines.push(up.setupLimit > 0
+      ? `준비 예산을 범위 위쪽 ${won(up.budget)}으로 잡으면 초기 지출 한도는 ${won(up.budget)}${reserveText}${prepText}${result.reviewShortfall > 0 ? ` − 조심스러운 경우 ${REVIEW_MONTHS}개월 부족분 ${won(result.reviewShortfall)}` : ""} = ${won(up.setupLimit)}입니다. 위 계산은 범위 아래쪽 ${won(result.budget!)}(보수적)으로 했으므로, 실제로 쓸 수 있는 준비 예산을 정하면 그 값으로 한도를 다시 봅니다.`
+      : `준비 예산을 범위 위쪽 ${won(up.budget)}으로 잡아도 초기 지출 한도가 없습니다(${won(-up.setupLimit)} 모자람).`);
+  }
   if (result.setupCost != null && result.stopReserve != null && result.budget != null) lines.push(result.stopMonth === 0
     ? `초기 지출 ${won(result.setupCost)}을 쓰면 ${result.words.at}부터 남은 준비 예산이 중단선 아래입니다.`
     : result.stopMonth != null
@@ -659,6 +691,13 @@ function cashflowFindings(result: CashflowScenarios, options: { reference?: bool
   // 목표가 본전보다 낮으면 목표에 닿아도 모자란다 — 숨기지 않고 무엇을 바꾸면 되는지 함께(2026-11-16 반찬 정기배송: 80가구 < 본전 91가구)
   if (goal && goal.net.at(-1)! < 0) lines.push(`대표 목표(월 ${count(goal.volumes.at(-1)!, result.unit)})는 본전(월 ${count(result.breakEven, result.unit)})보다 적어, 목표에 닿아도 한 달 ${won(-goal.net.at(-1)!)}이 모자랍니다. 목표를 본전 위로 잡거나 가격·월 고정비를 다시 보면 목표가 곧 흑자가 됩니다.`);
   if (goal && goal.net[0] < 0) lines.push(recover >= 0 ? `목표 경우에는 ${recover + 1}개월차에 그동안 모자랐던 돈을 모두 메웁니다.` : "목표 경우에도 12개월 안에 그동안 모자랐던 돈을 다 메우지 못합니다.");
+  const good = result.scenarios.find(s => s.key === "good");
+  if (good) {
+    const last = good.volumes.at(-1)!, share = good.net.at(-1)!, back = good.cumulative.findIndex(value => value >= 0);
+    // 목표가 본전(흑자·손익분기)이면 목표 경우의 대표 몫은 0원이다 — 대표 몫은 잘 되는 경우에서 읽는다고 한 줄로
+    if (goal && goal.volumes.at(-1)! <= result.breakEven) lines.push(`대표 목표는 본전에 닿는 것이라 목표 경우의 대표 몫은 0원입니다. 본전을 넘겨 대표 몫이 생기는 모습은 잘 되는 경우로 봅니다.`);
+    lines.push(`잘 되는 경우(본전의 ${GOOD_FACTOR}배, 가정)에는 월 ${count(last, result.unit)}${perDay(result, last, result.unit, text => `(${text})`)}${result.terms.verb === "팔" ? "를 팔면" : "이면"} 한 달 약 ${won(share)}이 대표님 몫으로 남습니다(소득세와 '${UNKNOWN_CELL}' 칸을 빼기 전). ${good.net[0] < 0 ? (back >= 0 ? `${back + 1}개월차에 그동안 모자랐던 돈을 모두 메웁니다.` : "12개월 안에 그동안 모자랐던 돈을 다 메우지는 못합니다.") : ""}`.trim());
+  }
   if (capacityShort(result)) lines.push(`${result.terms.capacity} 최대치(${result.capacity!.note})를 ${result.terms.verb === "팔" ? "다 팔아도" : "다 채워도"} 본전에 못 미칩니다. 가격·고정비·${eul(result.terms.capacity)} 다시 봐야 합니다.`);
   // 표 아래에서는 보증금 나눠 적기 원칙(DEPOSIT_SPLIT) 바로 뒤에 붙인다(cashflowMarkdown)
   if (options.reference) lines.push(...siteLines(result, true));
@@ -738,17 +777,29 @@ export function regularsNeeded(monthly: number): { period: "week" | "month"; row
  * 구매 주기 가정은 사업 모양마다 다르다(Q7). '한 사람이 일주일에 1·2·3번'을 모든 업종에 쓰니 네일(보통 3~4주에 1번)은 필요한 단골을 너무 적게 잡았고,
  * 캔들은 한 번 사는 의사를 매주 반복 판매와 비교했고, 과외는 월 등록인데 수량으로 셌다. 모두 가정이라 '(가정)'을 붙인다.
  */
-const VISIT_WEEKS = [3, 4, 6] as const, ITEMS_PER_ORDER = [1, 2] as const;
+/*
+ * 관심 조사 목표는 숫자 하나로(2026-11-29 실제 결제 샘플: 횟수 가정 세 줄을 나란히 넘기니 장마다 하나를 골라 '응답 77명'·'응답 154개'·'예상 구매 154개'가 섞였다).
+ * 가운데 가정 하나로 정한다 — 자주 사는 상품 일주일에 2번, 몇 주마다 받는 서비스 4주에 1번, 한 번 사는 상품 1개(보수적). 조사에서 받은 수량이 다르면 그 값으로 바꾼다.
+ */
+const MAIN_WEEKLY = 2, MAIN_MONTHLY = 1, MAIN_VISIT_WEEKS = 4, MAIN_ITEMS = 1;
+/** 본전에 필요한 사람 수 하나와 그 가정 — 관심 조사 목표·통과 기준이 모두 이 값을 쓴다 */
+export function regularsMain(monthly: number, cycle: CashflowShape["cycle"] = "weekly"): { people: number; assumption: string } {
+  if (cycle === "visits") return { people: Math.ceil(monthly * MAIN_VISIT_WEEKS / WEEKS_PER_MONTH), assumption: `한 사람이 ${MAIN_VISIT_WEEKS}주에 1번 온다고 가정` };
+  if (cycle === "once") return { people: Math.ceil(monthly / MAIN_ITEMS), assumption: `한 사람이 한 번에 ${MAIN_ITEMS}개 산다고 가정` };
+  if (cycle === "enroll") return { people: monthly, assumption: "한 사람이 한 달에 1번 등록한다고 가정" };
+  const { period, rows } = regularsNeeded(monthly);
+  const times = period === "week" ? MAIN_WEEKLY : MAIN_MONTHLY;
+  return { people: rows.find(row => row.times === times)!.people, assumption: `한 사람이 ${period === "week" ? "일주일" : "한 달"}에 ${times}번 산다고 가정` };
+}
 export function regularsLine(monthly: number, unit: string, cycle: CashflowShape["cycle"] = "weekly", subscription?: CashflowShape["subscription"]): string {
   const n = (value: number) => value.toLocaleString("ko-KR");
   // 한 달 횟수 = 4.33 ÷ 주기(주) — 단위를 분명히(Q9)
-  if (cycle === "visits") return `본전(한 달 ${count(monthly, unit)}) ÷ 한 사람의 한 달 횟수(= ${WEEKS_PER_MONTH} ÷ 주기(주), 가정) — ${VISIT_WEEKS.map(weeks => `${weeks}주에 1번(한 달 약 ${Math.round(WEEKS_PER_MONTH / weeks * 100) / 100}번)이면 약 ${n(Math.ceil(monthly * weeks / WEEKS_PER_MONTH))}명`).join(", ")}(가정)`;
-  if (cycle === "once") return `본전(한 달 ${count(monthly, unit)}) ÷ 한 사람이 한 번에 사는 개수(가정) — ${ITEMS_PER_ORDER.map(items => `${items}${unit}면 매달 새 구매자 약 ${n(Math.ceil(monthly / items))}명`).join(", ")}(가정 — 한 번 사는 상품이라 매주 다시 산다고 보지 않음, 다시 사는 사람만큼 줄어듦)`;
+  if (cycle === "visits") return `본전(한 달 ${count(monthly, unit)}) ÷ 한 사람의 한 달 횟수(= ${WEEKS_PER_MONTH} ÷ ${MAIN_VISIT_WEEKS}주) = 약 ${n(regularsMain(monthly, cycle).people)}명(${regularsMain(monthly, cycle).assumption} — 업종이 3주·6주에 1번이면 그 값으로 바꿈)`;
+  if (cycle === "once") return `본전(한 달 ${count(monthly, unit)}) ÷ 한 사람이 한 번에 사는 개수 = 매달 새 구매자 약 ${n(regularsMain(monthly, cycle).people)}명(${regularsMain(monthly, cycle).assumption} — 한 번 사는 상품이라 매주 다시 산다고 보지 않음, 다시 사는 사람만큼 줄어듦)`;
   if (cycle === "enroll" && subscription) return `본전은 한 달 구독 ${n(monthly)}${unit}입니다(한 ${unit}${final(unit) ? "이" : "가"} 한 달 금액을 한 번 냄, 가정). 구독은 매주 다시 사는 것이 아니므로 횟수로 나누지 않고 ${unit} 수로 셉니다`;
   if (cycle === "enroll") return `본전은 한 달 등록 ${n(monthly)}명입니다(한 사람이 한 달에 1번 등록, 가정). 등록은 매주 다시 사는 것이 아니므로 횟수로 나누지 않고 사람 수로 셉니다`;
-  const { period, rows } = regularsNeeded(monthly);
-  const word = period === "week" ? "일주일" : "한 달";
-  return `본전(${surveyPeriod(monthly, unit)}) ÷ 한 사람이 ${word}에 사는 횟수(가정) — ${rows.map(row => `${word}에 ${row.times}번이면 약 ${row.people.toLocaleString("ko-KR")}명`).join(", ")}(가정)`;
+  const main = regularsMain(monthly, cycle);
+  return `본전(${surveyPeriod(monthly, unit)}) ÷ 한 사람이 사는 횟수 = 약 ${main.people.toLocaleString("ko-KR")}명(${main.assumption})`;
 }
 const monthsText = (months: number) => (months >= 12 ? "12개월 이상" : months < 1 ? "1개월도 못 버팀" : `약 ${months}개월`);
 
@@ -824,10 +875,9 @@ function decisionLines(result: CashflowScenarios): string[] {
    */
   const toResponses = (needed: number) => Math.ceil(needed / SURVEY_CONVERSION);
   const n = (value: number) => value.toLocaleString("ko-KR");
-  const targets = result.shape.cycle === "enroll" ? `약 ${n(toResponses(decision.go))}${unit}`
-    : result.shape.cycle === "visits" ? VISIT_WEEKS.map(weeks => `${weeks}주에 1번이면 약 ${n(toResponses(Math.ceil(decision.go * weeks / WEEKS_PER_MONTH)))}명`).join(", ")
-      : result.shape.cycle === "once" ? ITEMS_PER_ORDER.map(items => `${items}${unit}면 약 ${n(toResponses(Math.ceil(decision.go / items)))}명`).join(", ")
-        : (() => { const { period, rows } = regularsNeeded(decision.go); const word = period === "week" ? "일주일" : "한 달"; return rows.map(row => `${word}에 ${row.times}번이면 약 ${n(toResponses(row.people))}명`).join(", "); })();
+  const main = regularsMain(decision.go, result.shape.cycle);
+  const targetCount = toResponses(main.people);
+  const responseUnit = result.shape.cycle === "enroll" ? unit : "명";
   const before = result.shape.premises ? "계약·개업 전 판단" : "시작 전 판단";
   // 규모를 줄이는 방법도 업종 말로(Q9: 네일에 '공간·장비·상품 수')
   const scale = result.shape.cycle === "visits" ? "영업 시간·메뉴 수" : subscription ? "받는 지역·구성 수" : result.shape.cycle === "enroll" ? "수업 시간·반 수" : result.shape.premises ? "공간·장비·상품 수" : "일하는 시간·상품 수";
@@ -840,13 +890,14 @@ function decisionLines(result: CashflowScenarios): string[] {
   const rule = twoWay
     ? `${decision.goLabel}(${periods(result, decision.go, unit)}) 이상이면 계획대로, 그보다 적으면(${periods(result, decision.floor, unit)}) 시작안을 바꿉니다. 본전이 작아 '본전의 절반'을 따로 두면 기준이 겹치므로 규모를 줄이는 중간 단계는 두지 않습니다.`
     : `${decision.goLabel}(${periods(result, decision.go, unit)}) 이상이면 계획대로, 그보다 적고 본전의 절반(${periods(result, decision.floor, unit)})보다 많으면 규모(${scale})를 줄여서, 본전의 절반 이하면 시작안을 바꿉니다.`;
+  // 통과 기준은 예상치 하나로만 — 응답 수 조건을 함께 두니 '응답 77명'과 '응답 154개'가 다른 기준처럼 읽혔다(2026-11-29)
   const pass = twoWay
-    ? `${iga(expect)} 본전(${surveyPeriodFor(result, decision.go)}) 이상이고 ${kept} 수가 위 ${people} 이상이면 진행을 검토하고, 그보다 적으면 시작안을 바꿉니다.`
-    : `${iga(expect)} 본전(${surveyPeriodFor(result, decision.go)}) 이상이고 ${kept} 수가 위 ${people}${result.shape.cycle === "enroll" ? "" : `(쓴 ${result.shape.cycle === "once" ? "개수" : "횟수"} 가정을 함께 밝힘)`} 이상이면 ${result.shape.premises ? "계약을 검토하고" : "진행을 검토하고"}, ${iga(expect)} 본전의 절반(${surveyPeriodFor(result, decision.floor)}) 이하이면 ${result.shape.premises ? "계약하지 않고 " : ""}시작안을 바꾸며, 그 사이면 규모를 줄여 다시 조사합니다.`;
+    ? `${iga(expect)} 본전(${surveyPeriodFor(result, decision.go)}) 이상이면 진행을 검토하고, 그보다 적으면 시작안을 바꿉니다.`
+    : `${iga(expect)} 본전(${surveyPeriodFor(result, decision.go)}) 이상이면 ${result.shape.premises ? "계약을 검토하고" : "진행을 검토하고"}, 본전의 절반(${surveyPeriodFor(result, decision.floor)}) 이하이면 ${result.shape.premises ? "계약하지 않고 " : ""}시작안을 바꾸며, 그 사이면 규모를 줄여 다시 조사합니다.`;
   const trial = result.shape.service === "connect" ? "첫 유료 연결" : result.shape.service === "app" ? "첫 유료 이용" : result.shape.cycle === "visits" ? "첫 유료 예약" : subscription ? "한 달분 첫 유료 구독" : result.shape.cycle === "enroll" ? "체험 수업 뒤 첫 등록" : "시범 판매";
   return [
     `판단 기준(${chapterRef("summary/roadmap")}에서 씀): ${rule} 판단은 ${result.shape.premises ? "계약처럼 " : ""}큰돈을 쓰기 전(출시 전)에 한 번, ${result.words.afterOpen}에 다시 합니다.`,
-    `${before}(관심 조사 결과를 볼 때): ${terms.counted}에 할인 원칙을 곱한 '${expect}'${final(expect) ? "을" : "를"} ${terms.capacity}${result.shape.cycle === "enroll" ? "" : result.shape.service ? "" : result.shape.cycle === "visits" ? "(하루 기준)" : "(하루에 만들 수 있는 양)"}${final(terms.capacity) ? "이" : "가"} 아니라 ${gwa(decision.goLabel)} 같은 기간끼리 비교합니다. ${discount} ${kept} 수는 본전에 필요한 ${gwa(people)} 비교합니다: ${regularsLine(decision.go, unit, result.shape.cycle, subscription)}. 조사 글(질문 문구)에는 ${ask} 꼭 묻고, ${kept}만 셉니다(지인·가족인지도 물음). 통과 기준(제안): ${pass} 목표 응답 수(제안)는 위 ${people}의 2배(${targets})로 잡습니다 — 모르는 사람 응답도 0.5로 세므로(가정) 이만큼 모여야 ${iga(expect)} 본전에 닿습니다. 통과하면 수요가 본전만큼 있다는 첫 신호이니 다음 단계(${trial})로 넘어갑니다. 이 기준을 넘어도 ${result.words.afterOpen} ${ro(terms.actual)} 다시 판단합니다.`,
+    `${before}(관심 조사 결과를 볼 때): ${terms.counted}에 할인 원칙을 곱한 '${expect}'${final(expect) ? "을" : "를"} ${terms.capacity}${result.shape.cycle === "enroll" ? "" : result.shape.service ? "" : result.shape.cycle === "visits" ? "(하루 기준)" : "(하루에 만들 수 있는 양)"}${final(terms.capacity) ? "이" : "가"} 아니라 ${gwa(decision.goLabel)} 같은 기간끼리 비교합니다. ${discount} 본전에 필요한 ${people}: ${regularsLine(decision.go, unit, result.shape.cycle, subscription)}. 조사 글(질문 문구)에는 ${ask} 꼭 묻고, ${kept}만 셉니다(지인·가족인지도 물음). 통과 기준(제안): ${pass} 목표 응답 수(제안, 모든 장에서 이 숫자 하나만 씁니다): ${kept} ${n(targetCount)}${responseUnit} — 본전에 필요한 ${people} ${n(main.people)}${responseUnit}(${main.assumption}) ÷ 0.5. 모르는 사람 응답도 0.5로 세므로(가정) 이만큼 모여야 ${iga(expect)} 본전에 닿습니다. 응답 수는 '${responseUnit}' 단위로, ${eun(expect)} '${unit}' 단위로 써서 두 숫자를 섞지 않습니다. 통과하면 수요가 본전만큼 있다는 첫 신호이니 다음 단계(${trial})로 넘어갑니다. 이 기준을 넘어도 ${result.words.afterOpen} ${ro(terms.actual)} 다시 판단합니다.`,
     `출시 전 판단: 돈을 받고 해 볼 수 있으면(${result.shape.premises ? "이미 신고된 공간·" : ""}${trial}) ${eul(terms.actual)} 위 기준과 같은 기간끼리 비교합니다. 아직 돈을 받을 수 없으면 ${terms.intent}만으로 기준을 채웠다고 보지 않고, 작은 표본에서 잰 실제 비율(${subscription ? "첫 달 구독 가운데 다음 달도 이어 간 비율, 의견을 준 사람 중 시작 월까지 남긴 비율" : result.shape.cycle === "weekly" && result.goods ? GOODS_RATIO_EXAMPLES : RATIO_EXAMPLES[result.shape.cycle]})과 경쟁 자료를 함께 봅니다.`,
     `${eul(decision.goLabel)} 채우려면 닿아야 하는 사람 수(잰 비율에 맞춰 고름): 비율 10%면 ${reach(0.1)}, 20%면 ${reach(0.2)}, 30%면 ${reach(0.3)}. 그만큼의 사람에게 닿을 길(${result.online ? "스토어 방문자, 팔로워, 커뮤니티 회원 등" : result.shape.premises ? "지나가는 사람, 단지 세대, 커뮤니티 회원 등" : "지역 커뮤니티 회원, 소개 등"})이 있어야 진행합니다.`,
     `${result.words.afterOpen}: ${eul(terms.actual)} 위 기준과 매달 비교하고, 중단선에 닿으면 계속할지 다시 정합니다. 관심 글의 댓글·공감 수는 ${iga(terms.actual)} 아니므로 이 기준과 바로 비교하지 않습니다.`,
@@ -886,6 +937,8 @@ export function cashflowMarkdown(result: CashflowScenarios): string {
   const headLabel = opening != null ? "통장 잔고" : "통장 누적";
   const rows = Array.from({ length: 12 }, (_, i) => `| ${i + 1}개월차 | ${result.scenarios.map(s => won((opening ?? 0) + s.cumulative[i])).join(" | ")} |`);
   const goal = result.scenarios.find(s => s.key === "goal");
+  // 그래프는 대표 몫이 생기는 경우를 보인다 — 목표가 본전에서 멈추면(흑자 목표) 잘 되는 경우로(2026-11-29: 목표 경우 그래프가 −373만 원에서 1년 내내 평평했다)
+  const shown = result.scenarios.find(s => s.key === "good") ?? goal;
   return [
     ...unitMarginMarkdown(result),
     "",
@@ -930,8 +983,8 @@ export function cashflowMarkdown(result: CashflowScenarios): string {
     ] : []),
     "",
     // 그래프는 하나만(2026-10-10 빵집 시험: 표 3개·그래프 2개로 재무 장이 길다는 채점) — 목표 경우가 있으면 모자랐다가 메워지는 모습을 보인다
-    goal
-      ? chart(`목표 경우 ${headLabel}`, goal.cumulative.map(value => (opening ?? 0) + value), result.operating ? null : (() => { const i = goal.cumulative.findIndex(value => value >= 0); return i >= 0 ? i + 1 : null; })())
+    shown
+      ? chart(`${shown.label} ${headLabel}`, shown.cumulative.map(value => (opening ?? 0) + value), result.operating ? null : (() => { const i = shown.cumulative.findIndex(value => value >= 0); return i >= 0 ? i + 1 : null; })())
       : chart(`조심스러운 경우 ${headLabel}`, result.scenarios[0].cumulative.map(value => (opening ?? 0) + value), null),
   ].filter((line): line is string => line !== undefined).join("\n");
 }

@@ -78,7 +78,9 @@ assert.match(ref, /규모\(공간·장비·상품 수\)를 줄여서, 본전의 
 // 계약·개업 전 판단: 관심 조사 결과는 처리량이 아니라 본전과 같은 기간끼리, 할인 원칙과 통과 기준은 '(제안)'(2026-10-28 검토: 기준 칸이 비어 있었다)
 assert.match(ref, /계약·개업 전 판단\(관심 조사 결과를 볼 때\): 적은 수량에 할인 원칙을 곱한 '예상 구매'를 처리량\(하루에 만들 수 있는 양\)이 아니라 본전 판매량과 같은 기간끼리 비교합니다/);
 assert.match(ref, /할인 원칙\(제안\): 예상 구매 = 응답마다 적은 수량 × 배수의 합 — 날짜·수량을 남긴 모르는 사람 응답 × 0\.5\(실제 구매로 이어지는 비율, 가정\), 지인·가족 응답 × 0\.25\(그 절반, 가정\), 날짜·수량 없는 응답 × 0/);
-assert.match(ref, /통과 기준\(제안\): 예상 구매가 본전\(일주일 약 355개\) 이상이고 날짜·수량을 남긴 응답 수가 위 단골 수\(쓴 횟수 가정을 함께 밝힘\) 이상이면 계약을 검토하고, 예상 구매가 본전의 절반\(일주일 약 177개\) 이하이면 계약하지 않고/);
+// 통과 기준은 예상 구매 하나로만(2026-11-29 실제 결제 샘플: 응답 수 조건을 함께 두니 '응답 77명'·'응답 154개'가 다른 기준처럼 읽혔다)
+assert.match(ref, /통과 기준\(제안\): 예상 구매가 본전\(일주일 약 355개\) 이상이면 계약을 검토하고, 본전의 절반\(일주일 약 177개\) 이하이면 계약하지 않고/);
+assert.doesNotMatch(ref, /응답 수가 위 단골 수/);
 // 출시 전: 팔 수 있으면 실제 판매 수, 못 팔면 주문 의사만으로 판매량 기준을 채웠다고 보지 않는다(2026-10-11 유형 시뮬레이션)
 assert.match(ref, /출시 전 판단: 돈을 받고 해 볼 수 있으면.*아직 돈을 받을 수 없으면 주문 의사만으로 기준을 채웠다고 보지 않고/);
 // 비율별로 닿아야 하는 사람 수는 코드가 계산한다: 1,526 ÷ 10% = 15,260명/월 → 하루 약 587명(26일)
@@ -104,7 +106,9 @@ assert.match(cashflowReference(known), /초기 지출 30,000,000원을 쓰면 �
 const photo = buildCashflowScenarios({ unitPrice: 150_000, unitVariableCost: 20_000, monthlyFixedCost: 600_000, capacity: "대표자 혼자 / 일주일 8건", budget: "5000000원" })!;
 assert.equal(photo.daily, false);
 assert.doesNotMatch(cashflowMarkdown(photo) + cashflowReference(photo), /하루 약/);
-assert.match(cashflowMarkdown(photo), /### 두 가지 경우로 본 한 달/, "no revenue/volume goal → two cases");
+// 목표가 없어도 대표 몫이 생기는 '잘 되는 경우'(본전의 1.5배, 가정)를 둔다(2026-11-29) — 조심 · 본전 · 잘 되는 경우
+assert.match(cashflowMarkdown(photo), /### 세 가지 경우로 본 한 달/, "no goal → careful, break-even, good");
+assert.deepEqual(photo.scenarios.map(s => s.key), ["careful", "breakeven", "good"]);
 assert.match(cashflowMarkdown(buildCashflowScenarios({ ...bakery, budget: "5000000원" })!), /1개월도 못 버팀/);
 
 // 월 고정비를 모르면 세 가지 고정비 가정으로 본전 판매량(가정 표시)
@@ -201,7 +205,7 @@ assert.match(cashflowReference(buildCashflowScenarios({ unitPrice: 3000, unitVar
   assert.equal(sidedishShape.cycle, "enroll"); assert.equal(sidedishShape.subscription, "가구");
   const sidedish = buildCashflowScenarios({ unitPrice: 59_000, unitVariableCost: 26_000, monthlyFixedCost: 2_500_000, goal: "1년 안에 정기 구독 80가구", budget: "20000000원", online: true, shape: sidedishShape })!;
   assert.equal(sidedish.unit, "가구"); assert.equal(sidedish.breakEven, 91);
-  assert.deepEqual(sidedish.scenarios.map(s => s.volumes.at(-1)), [46, 91, 80]);
+  assert.deepEqual(sidedish.scenarios.map(s => s.volumes.at(-1)), [46, 91, 80, 137], "목표(80가구)가 본전 아래면 잘 되는 경우(91 × 1.5 = 137가구)를 함께");
   const sidedishMd = cashflowMarkdown(sidedish), sidedishRef = cashflowReference(sidedish);
   assert.match(sidedishMd, /\| 판매가 \| 59,000원 \| 대표님이 정한 값 — 한 가구가 한 달에 내는 돈으로 봄\(한 주 금액이면 × 4\.33으로 다시 계산\) \|/);
   assert.match(sidedishMd, /대표 목표\(월 80가구\)는 본전\(월 91가구\)보다 적어, 목표에 닿아도 한 달 289,120원이 모자랍니다/);
@@ -225,12 +229,40 @@ assert.match(cashflowReference(buildCashflowScenarios({ unitPrice: 3000, unitVar
   const nail = buildCashflowScenarios({ unitPrice: 45_000, unitVariableCost: 6_000, monthlyFixedCost: 1_800_000, capacity: "대표자 혼자 / 하루 6건", budget: "15000000원", shape: { premises: true, cycle: "visits", vat: "general", trade: "beauty" } })!;
   assert.equal(nail.breakEven, 52);
   const nailRef = cashflowReference(nail);
-  assert.match(nailRef, /4주에 1번\(한 달 약 1\.08번\)이면 약 49명/);
-  assert.match(nailRef, /목표 응답 수\(제안\)는 위 단골 수의 2배\(3주에 1번이면 약 74명, 4주에 1번이면 약 98명, 6주에 1번이면 약 146명\)로 잡습니다/);
+  // 목표 응답 수는 숫자 하나(2026-11-29) — 몇 주마다 받는 서비스는 4주에 1번(가정)
+  assert.match(nailRef, /한 사람의 한 달 횟수\(= 4\.33 ÷ 4주\) = 약 49명\(한 사람이 4주에 1번 온다고 가정/);
+  assert.match(nailRef, /목표 응답 수\(제안, 모든 장에서 이 숫자 하나만 씁니다\): 날짜·횟수를 남긴 응답 98명 — 본전에 필요한 단골 수 49명\(한 사람이 4주에 1번 온다고 가정\) ÷ 0\.5/);
+  assert.doesNotMatch(nailRef, /3주에 1번이면 약|6주에 1번이면 약/);
   assert.ok(98 * 0.5 * (4.33 / 4) >= nail.breakEven, "98명이 4주에 1번씩, 모르는 사람 응답 × 0.5 → 한 달 약 53건 ≥ 본전 52건");
   assert.ok(49 * 0.5 * (4.33 / 4) < nail.breakEven, "예전 목표 49명은 다 모아도 본전에 못 미쳤다");
   assert.match(nailRef, /통과하면 수요가 본전만큼 있다는 첫 신호이니 다음 단계\(첫 유료 예약\)로 넘어갑니다/);
-  assert.match(cashflowReference(buildCashflowScenarios(bakery)!), /목표 응답 수\(제안\)는 위 단골 수의 2배\(일주일에 1번이면 약 710명, 일주일에 2번이면 약 356명, 일주일에 3번이면 약 238명\)/);
+  assert.match(cashflowReference(buildCashflowScenarios(bakery)!), /목표 응답 수\(제안, 모든 장에서 이 숫자 하나만 씁니다\): 날짜·수량을 남긴 응답 356명 — 본전에 필요한 단골 수 178명\(한 사람이 일주일에 2번 산다고 가정\) ÷ 0\.5\. .*응답 수는 '명' 단위로, 예상 구매는 '개' 단위로/);
+
+  // (6) 실제 결제 샘플(2026-11-29 단지 상가 수제 도시락): 8,000원 · 3,500원 · 월 250만 원 · 하루 60개 · '6개월 안에 손익분기' · 준비 예산 1,000만~3,000만 원
+  const dosirak = buildCashflowScenarios({ unitPrice: 8000, unitVariableCost: 3500, monthlyFixedCost: 2_500_000, capacity: "대표자 혼자 / 하루 60개", goal: "6개월 안에 손익분기 도달", budget: "1,000만~3,000만 원", monthDays: 26,
+    shape: cashflowShapeFor({ typeId: "store", description: "아파트 단지 상가 1층 수제 도시락 포장 판매" }) })!;
+  assert.equal(dosirak.breakEven, 663);
+  assert.deepEqual(dosirak.scenarios.map(s => [s.key, s.volumes[0], s.volumes.at(-1)]), [["careful", 332, 332], ["breakeven", 663, 663], ["goal", 332, 663], ["good", 332, 995]], "목표가 본전에서 멈추면 잘 되는 경우(663 × 1.5 = 995개)");
+  const good = dosirak.scenarios.find(s => s.key === "good")!;
+  assert.equal(good.net.at(-1), 995 * 3773 - 2_500_000, "잘 되는 경우 대표 몫 한 달 1,254,135원");
+  assert.equal(good.cumulative.findIndex(v => v >= 0) + 1, 6, "6개월차에 모자랐던 돈을 모두 메움");
+  const dosirakMd = cashflowMarkdown(dosirak), dosirakRef = cashflowReference(dosirak);
+  assert.match(dosirakMd, /### 네 가지 경우로 본 한 달/);
+  assert.match(dosirakMd, /대표 목표는 본전에 닿는 것이라 목표 경우의 대표 몫은 0원입니다/);
+  assert.match(dosirakMd, /잘 되는 경우\(본전의 1\.5배, 가정\)에는 월 995개\(하루 약 38개\)를 팔면 한 달 약 1,254,135원이 대표님 몫으로 남습니다/);
+  assert.match(dosirakMd, /"title":"잘 되는 경우 통장 누적"/, "목표가 본전에서 멈추면 그래프는 잘 되는 경우");
+  // 준비 예산 범위: 아래쪽으로 계산하고 위쪽 한도도 같은 식으로 — 30,000,000 − 7,500,000 − 2,500,000 − 7,484,184
+  assert.deepEqual(dosirak.budgetUpper, { budget: 30_000_000, setupLimit: 12_515_816 });
+  assert.match(dosirakMd, /준비 예산 10,000,000원\(범위 아래쪽\)으로는/);
+  assert.match(dosirakMd, /준비 예산을 범위 위쪽 30,000,000원으로 잡으면 초기 지출 한도는 30,000,000원 − 중단선 7,500,000원 − 문 열기 전 고정비 2,500,000원 − 조심스러운 경우 6개월 부족분 7,484,184원 = 12,515,816원입니다/);
+  assert.match(dosirakRef, /위쪽 30,000,000원이면 한도 12,515,816원/);
+  // 문 열 때 남은 예산이 중단선과 딱 같으면 '아래'가 아니라 '같다'
+  assert.match(dosirakMd, /남은 준비 예산\(7,500,000원\)이 중단선과 같아/);
+  assert.doesNotMatch(dosirakMd, /중단선 아래입니다/);
+  // 범위가 아닌 예산은 위쪽을 두지 않는다
+  assert.equal(buildCashflowScenarios(bakery)!.budgetUpper, null);
+  // 목표가 이미 본전을 넘으면(대표 몫이 보이면) 잘 되는 경우를 더하지 않는다
+  assert.ok(!buildCashflowScenarios(bakery)!.scenarios.some(s => s.key === "good"));
 }
 
 console.log("cashflow-scenarios: real unit margin (VAT), single break-even without living cost, owner share line, survival = budget ÷ fixed cost, contract criteria, fixed-cost assumptions, people goals, operating cashflow, subscriptions, vehicle prep, survey targets passed");

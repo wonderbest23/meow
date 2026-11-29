@@ -158,7 +158,7 @@ async function main() {
     assert.ok(nail.reference.includes(surveyDiscount("visits")));
     assert.ok(tutor.reference.includes(surveyDiscount("enroll", "lesson")) && /예상 등록 = 응답마다 적은 등록 학생 수/.test(surveyDiscount("enroll", "lesson")));
     // 구매 횟수 단위: 한 달 횟수 = 4.33 ÷ 주기(주)
-    assert.match(nail.reference, /본전\(한 달 49건\) ÷ 한 사람의 한 달 횟수\(= 4\.33 ÷ 주기\(주\), 가정\) — 3주에 1번\(한 달 약 1\.44번\)이면 약 34명, 4주에 1번\(한 달 약 1\.08번\)이면 약 46명, 6주에 1번\(한 달 약 0\.72번\)이면 약 68명\(가정\)/);
+    assert.match(nail.reference, /본전\(한 달 49건\) ÷ 한 사람의 한 달 횟수\(= 4\.33 ÷ 4주\) = 약 46명\(한 사람이 4주에 1번 온다고 가정/);
     // 도시락(물건)은 예전 말 그대로
     assert.match(lunchbox.reference, /본전 판매량\(하루 약 16개 \/ 일주일 약 100개 \/ 한 달 428개\) 이상이면 계획대로/);
     assert.match(lunchbox.reference, /'예상 구매'를 처리량\(하루에 만들 수 있는 양\)이 아니라 본전 판매량과/);
