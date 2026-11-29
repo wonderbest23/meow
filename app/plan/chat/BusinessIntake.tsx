@@ -127,7 +127,8 @@ const HANDLER_WAIT_MS = 10_000;
  * 작업실 대화 칸의 작성 진행 카드 안내 — PC 는 두지 않는다(오른쪽 계획서 칸이 '창을 닫아도 계속 써요'를 한 번만, r37 글 점검).
  * 휴대폰은 계획서 칸이 다른 탭이라 쓰는 동안 보낸 요청을 받아 둔다는 말까지 짧게 남긴다.
  */
-const STUDIO_RUN_NOTE = "창을 닫아도 계속 써요. 기다리는 동안 보낸 요청은 다 쓰면 반영해요.";
+/* 쓰는 동안은 입력을 잠그고 입력칸 위에 한 줄만(대표 결정 2026-11-29) — 다 쓰면 문자로 알리는 기능은 없어서 그렇게 말하지 않는다 */
+const STUDIO_RUN_NOTE = "화면을 나가도 계속 써요. 다시 들어오면 이어서 보여 드려요.";
 /*
  * 작업실 PC: 홈페이지를 고치는 중일 때 입력창 위 '추천' 칩 — 누르면 입력창에 문장이 채워진다(보내지는 않는다).
  * 홈페이지 칸이 이미 받는 고치기 말(제목 · 안내 글 · 단추 글)만 고른다.
@@ -1517,7 +1518,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   </div> : null;
   /* 작업실 대화 칸의 작성 진행 카드(팝업 대신) · 끝난 뒤 마무리 말 — 작업실 밖에서는 둘 다 없다. 멈춘 이유를 알면 카드 바로 아래에 */
   const studioRun = embedded && plan && generation.state && (generating || runStalled)
-    ? <div ref={runCard}><GenerationCard state={generation.state} onRetry={startPrepare} retryDisabled={blocked || aiBusy || preparing} onOpen={() => showPlan(plan.planId)} note={pro ? null : STUDIO_RUN_NOTE} compact={pro} />{regenFailure}</div> : null;
+    ? <div ref={runCard}><GenerationCard state={generation.state} onRetry={startPrepare} retryDisabled={blocked || aiBusy || preparing} onOpen={() => showPlan(plan.planId)} note={null} compact={pro} />{regenFailure}</div> : null;
   /* 진행 카드가 처음 나타나면(방금 '사업계획서 만들기'를 눌렀다) 따라 내려가 카드 전체를 보인다 — 그 뒤 진행으로 카드 키가 바뀌면 ResizeObserver 가 따라간다 */
   const runShown = !!studioRun;
   useEffect(() => {
@@ -1645,7 +1646,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const studioRoute: "homepage" | "queue" | "section" | "chat" | null = !studioComposer ? null : editTarget?.target === "homepage" ? "homepage" : queueMode ? "queue" : editTarget ? "section" : "chat";
   const editChatReady = COACH_EDIT_CHAT && !!plan?.hasDocuments;
   const studioSendDisabled = studioRoute === "homepage" ? editWorking
-    : studioRoute === "queue" ? queuedRequests.length >= STUDIO_QUEUE_LIMIT
+    : studioRoute === "queue" ? true
     : studioRoute === "section" || studioRoute === "chat" ? editWorking || blocked || aiBusy : true;
   /* 계획서 한 장 고치기는 장의 문장을 다시 쓰지 않고 사업 내용(답변)을 바꾼다 — 칩도 그렇게 부른다(약속과 하는 일이 같게) */
   const sectionByChat = editTarget?.target === "plan-section" && !studioNav?.editHandler?.("plan-section");
@@ -1658,12 +1659,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const planSide = !pro || !studioSide || studioSide === "plan";
   /* 대화 칸 '계획서에 반영하기' — PC 에서 계획서 칸이 보이면 그 칸 위 파란 단추 하나만(대표 결정 r42) */
   const reflectStyle = chatReflectStyle(pro, studioSide);
-  const studioPlaceholder = studioRoute === "queue" ? "다 쓰면 반영할 내용"
+  const studioPlaceholder = studioRoute === "queue" ? "계획서를 쓰는 동안은 잠시 멈춰요"
     : studioRoute === "homepage" ? "바꿀 글 (예: 제목 짧게)"
     : studioRoute === "chat" ? plan?.hasDocuments ? planSide ? "바꿀 내용이나 궁금한 점" : "궁금한 점을 적어 주세요" : directionShown && COACH_EDIT_CHAT ? "바꿀 내용이나 궁금한 점" : "궁금한 점을 적어 주세요"
     : sectionByChat ? "예: 가격을 9,000원으로"
     : editTarget ? "바꿀 내용을 적어 주세요" : "";
-  const studioNote = inputHint || composerLimitNote(studioText.length, 1200);
+  const studioNote = studioRoute === "queue" ? STUDIO_RUN_NOTE : inputHint || composerLimitNote(studioText.length, 1200);
   /*
    * 입력창은 작업실 모드(고치기 칩 · 대기열 · 대화)와 질문 답 입력이 서로 다른 글을 들고 있다 — 모드가 바뀌어도 보내지 않은 글은 버리지 않고
    * 다음 입력창으로 옮긴다. 예전엔 계획서를 쓰는 동안 적던 글이 다 쓴 순간 사라졌다(점검 2026-10-23). 옮길 곳에 이미 글이 있으면 다음 줄에 잇는다.
@@ -2212,9 +2213,9 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
             {!studioRoute && directAnswer && !coach && <div className={styles.composerContext}>{draft.editingId ? "답변 수정 · " : ""}{question?.label}{question?.unit && <span>{question.unit}{question.period ? ` · ${question.period}` : ""}</span>}</div>}
             {!studioRoute && choiceSubmission && !coach && <div className={styles.composerSelection}><span>{questionDraft.ksic && questionDraft.ksicName ? `${questionDraft.ksicName} · ${ksicSectorLabel(questionDraft.ksic, questionDraft.selected[0], choiceText)}` : choiceText}</span><button type="button" className={styles.iconButton} title="선택 취소" aria-label="선택 취소" disabled={blocked} onClick={() => editDraft({ ...draftRef.current, answers: { ...draftRef.current.answers, [question!.id]: { ...questionDraft, selected: [], unknown: false, ksic: undefined, ksicName: undefined } } })}><X size={16} aria-hidden="true" /></button></div>}
             {!studioRoute && askingAI && <div className={styles.composerContext}><MessageCircle size={14} aria-hidden="true" />AI에게 질문<AppButton type="button" variant="text" className={styles.textButton} disabled={blocked} onClick={() => storeComposerNote("memo")}><Bookmark size={14} aria-hidden="true" />메모로 저장</AppButton></div>}
-            {(studioRoute ? studioNote : composerNote) && <p className={styles.composerHint} role="status" aria-live="polite">{studioRoute ? studioNote : composerNote}</p>}
+            {(studioRoute ? studioNote : composerNote) && <p className={styles.composerHint} data-tone={studioRoute === "queue" ? "info" : undefined} role="status" aria-live="polite">{studioRoute ? studioNote : composerNote}</p>}
             <div className={styles.composerRow}>
-              <textarea ref={composerInput} id={directAnswer ? `intake-answer-${question!.id}` : "intake-memo"} aria-label="대화 내용" data-reply-hint={replyHintText ? "" : undefined} placeholder={/* 기다리는 글은 대화 칸의 한 줄에만(2026-11-15) — 입력칸에도 같은 글이 겹쳐 나왔다 */ replyHintText ? replyHintText : studioRoute ? studioPlaceholder : coach ? coachPlaceholder : replyTurn ? "다음 질문을 준비하고 있어요" : choiceSubmission ? "덧붙일 설명 (선택 · 메모로 보관)" : !plan ? "생각을 들려주세요" : "답변이나 궁금한 점을 적어 주세요"} readOnly={!studioRoute && !!replyTurn} disabled={!loaded || loadFailed || ownerChanged || understanding} rows={1} enterKeyHint="enter" maxLength={1200} value={studioRoute ? studioText : composerShown} onPaste={event => {
+              <textarea ref={composerInput} id={directAnswer ? `intake-answer-${question!.id}` : "intake-memo"} aria-label="대화 내용" aria-disabled={studioRoute === "queue" || undefined} data-writing-lock={studioRoute === "queue" || undefined} data-reply-hint={replyHintText ? "" : undefined} placeholder={/* 기다리는 글은 대화 칸의 한 줄에만(2026-11-15) — 입력칸에도 같은 글이 겹쳐 나왔다 */ replyHintText ? replyHintText : studioRoute ? studioPlaceholder : coach ? coachPlaceholder : replyTurn ? "다음 질문을 준비하고 있어요" : choiceSubmission ? "덧붙일 설명 (선택 · 메모로 보관)" : !plan ? "생각을 들려주세요" : "답변이나 궁금한 점을 적어 주세요"} readOnly={studioRoute === "queue" || (!studioRoute && !!replyTurn)} disabled={!loaded || loadFailed || ownerChanged || understanding} rows={1} enterKeyHint="enter" maxLength={1200} value={studioRoute ? studioText : composerShown} onPaste={event => {
                 const input = event.currentTarget, pasted = event.clipboardData.getData("text");
                 setPasteCut(pasted.length > 1200 - (input.value.length - (input.selectionEnd - input.selectionStart)));
               }} onChange={event => {

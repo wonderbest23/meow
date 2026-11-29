@@ -1494,3 +1494,8 @@ button.workLogRow { min-height: 32px; }
 .page.page.page [data-reveal-skip] .chatQuestion.chatQuestion > h2, .page.page.page [data-reveal-skip] .chatQuestion.chatQuestion form :is(.chipRow, .presetChips, .amountLadder, div) > :is(button, label), .page.page.page [data-reveal-skip] .chatQuestion.chatQuestion .unknownChoice.unknownChoice, .page.page.page [data-reveal-skip] .chatQuestion.chatQuestion .questionCardFoot { animation: none !important; }
 .page.page.page [data-reveal-skip] .chatQuestion.chatQuestion .revealTyping { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .page.page.page[data-reveal] .chatQuestion.chatQuestion > h2, .page.page.page[data-reveal] .chatQuestion.chatQuestion form :is(.chipRow, .presetChips, .amountLadder, div) > :is(button, label), .page.page.page[data-reveal] .chatQuestion.chatQuestion .unknownChoice.unknownChoice, .page.page.page[data-reveal] .chatQuestion.chatQuestion .questionCardFoot { animation: none !important; } .page.page.page[data-reveal] .chatQuestion.chatQuestion .revealTyping { display: none !important; } }
+
+/* 계획서를 쓰는 동안 잠긴 입력칸 — 적을 수 없다는 게 한눈에 보이게 흐리게(대표 결정 2026-11-29) */
+.composerShell:has(textarea[data-writing-lock]) { background: var(--app-bg); }
+.composerShell textarea[data-writing-lock] { cursor: not-allowed; color: var(--app-muted); }
+.composerHint[data-tone="info"] { color: var(--app-muted); text-align: center; }

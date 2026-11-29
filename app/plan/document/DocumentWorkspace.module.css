@@ -223,6 +223,9 @@
 .writing progress::-moz-progress-bar { background:var(--app-primary); }
 .writingNow { margin:2px 0 0; font-size:.875rem; color:var(--app-body); }
 .writingNow b { color:var(--app-text); }
+.writingSlim { display:grid; gap:10px; margin:36px 0 8px; animation:writeIn .45s ease both; }
+.writingSlimLabel { font-size:.8125rem; font-weight:700; color:var(--app-primary-text); }
+.writingSlimTitle { margin:0; font-size:1.375rem; font-weight:700; line-height:1.35; color:var(--app-text); }
 .caret { display:inline-block; width:2px; height:1.05em; margin-left:3px; vertical-align:-2px; background:var(--app-primary); animation:caretBlink 1s steps(1) infinite; }
 .writingLines { display:grid; gap:7px; }
 .writingLines i { display:block; height:9px; border-radius:5px; background:linear-gradient(90deg, var(--app-selected) 0%, var(--app-bg) 40%, var(--app-selected) 80%); background-size:200% 100%; animation:lineFill 1.4s ease-in-out infinite; transform-origin:left; }
@@ -242,7 +245,7 @@
 .body[data-fresh] :global(.tiptap) > *:nth-child(7) { animation-delay:1.08s; }
 .body[data-fresh] :global(.tiptap) > *:nth-child(n+8) { animation-delay:1.26s; }
 @keyframes writeIn { from { opacity:0; transform:translateY(8px); clip-path:inset(0 100% 0 0); } to { opacity:1; transform:none; clip-path:inset(0 0 0 0); } }
-@media (prefers-reduced-motion: reduce) { .caret, .writingLines i { animation:none; } .body[data-fresh] :global(.tiptap) > * { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .caret, .writingLines i, .writingSlim { animation:none; } .body[data-fresh] :global(.tiptap) > * { animation:none; } }
 
 /* 다 만든 뒤 — 홈페이지·시작 준비로 이어지는 다음 단계 */
 /* 다음 단계 — 맨 아래 줄 오른쪽, 가장 눈에 띄는 버튼 하나 */
