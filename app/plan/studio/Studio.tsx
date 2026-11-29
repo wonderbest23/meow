@@ -739,7 +739,13 @@ export default function Studio() {
   const chatVisible = (wide && (!chatCollapsed || focus)) || (!wide && (tab === "chat" || chatOnly));
   const rightVisible = wide ? !focus : tab !== "chat" && !chatOnly;
   /* 작업실 로딩 — 사업을 아직 못 불러왔거나(새 대화는 불러올 사업이 없다) 대화 칸이 불러오는 중. 화면 가운데에 하나만 그린다 */
-  const studioLoading = (!ready && !fresh) || chatLoading;
+  /*
+   * 새 대화가 첫 메시지로 사업을 만들어 주소에 적은 뒤(BusinessIntake updateUrl)에는 대화가 이미 그 사업을 들고 있다 — 서버 목록을 다시 읽는 동안
+   * 작업실 전체를 '사업을 불러오고 있어요'로 덮지 않는다(2026-11-29 사장님: 첫 메시지를 보내자마자 새로고침되듯 화면이 사라졌다가 대화로 돌아왔다, 약 6초).
+   * 예시 사업은 대화가 만든 것이 아니라 예전처럼 불러오는 동안 가린다. 다른 사업으로 옮기면 작업실을 새로 그려(BusinessKeyed) startedFresh 가 풀린다.
+   */
+  const chatMade = startedFresh && !!planId && !isSamplePlan(planId);
+  const studioLoading = (!ready && !fresh && !chatMade) || chatLoading;
   /* 예시 사업 이름은 목록용 꼬리표 '샘플 · '로 저장돼 있다 — 화면에서는 다른 곳과 같게 '예시 · '로 부른다 */
   const businessTitle = sampleTitle(planId, shownTitle || (fresh && newIntent ? "새 대화" : "사업 작업실"));
   const headingRef = (id: StudioTab) => (node: HTMLHeadingElement | null) => { headings.current[id] = node; };
@@ -748,7 +754,7 @@ export default function Studio() {
   const rightBody = (id: RightTab): ReactNode => {
     const lock = locks[id];
     /* 불러오는 동안은 칸마다 따로 그리지 않는다 — 작업실이 화면 가운데에 하나만 그린다(아래 studioLoading) */
-    if (!ready && !(fresh && lock)) return null;
+    if (!ready && !((fresh || chatMade) && lock)) return null;
     if (!mounted.includes(id)) {
       /* PC 에서 대화가 끝나기 전 — 대화는 바로 왼쪽에 있으니 '대화로 가기' 대신 지금까지 답한 내용을 보여 준다 */
       if (lock && wide && !chatComplete) return <StudioIntakeSummary snapshot={plan ? intakeSnapshot : null} />;
