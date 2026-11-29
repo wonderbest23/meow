@@ -17771,11 +17771,12 @@ html:has([data-app-surface]) { background: #fff; }
  * 홈 입력칸 → 대화 화면 전환(lib/client/view-transition.ts) — 새 화면이 홈 한가운데서 확대되며 나타나고(.4s),
  * 입력칸(chat-composer)은 홈 큰 칸에서 대화 입력칸 자리로 모양이 이어진다. 그 밖의 이동은 전환 없이 그대로.
  */
-::view-transition-old(root) { animation: 160ms ease-out both app-fade-out; }
-::view-transition-new(root) { animation: 400ms cubic-bezier(.2,.8,.2,1) both app-grow-in; }
-::view-transition-group(chat-composer) { animation-duration: 400ms; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+/* 2026-11-29: 옛 화면이 사라지기 전에 새 화면이 커지며 겹쳐, 홈 제목과 대화 글이 두 겹으로 보였다 — 옛 화면이 먼저 빠지고(.14s) 새 화면은 그 뒤에 살짝 올라오며(.32s) 나타난다. 입력칸만 모양이 이어진다 */
+::view-transition-old(root) { animation: 140ms ease-in both app-fade-out; }
+::view-transition-new(root) { animation: 320ms cubic-bezier(.2,.8,.2,1) 110ms both app-grow-in; }
+::view-transition-group(chat-composer) { animation-duration: 380ms; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
 @keyframes app-fade-out { to { opacity: 0; } }
-@keyframes app-grow-in { from { opacity: 0; transform: scale(.94); } }
+@keyframes app-grow-in { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root), ::view-transition-group(chat-composer) { animation: none; } }
 
 /* 계획서 금액 · 비율 형광펜(lib/client/amount-highlight.ts) — 라이트 · 다크 모두 노란 바탕에 검은 글씨 */

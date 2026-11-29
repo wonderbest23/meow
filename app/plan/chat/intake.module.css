@@ -1284,7 +1284,8 @@ button.workLogRow { min-height: 32px; }
 .userMessage[tabindex] { cursor: default; outline-color: transparent; }
 .userMessage[tabindex]:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .userActions { display: flex; justify-content: flex-end; gap: 2px; height: 28px; margin: 0 0 12px; opacity: 0; pointer-events: none; transition: opacity .15s ease; }
-.chatTurn:hover > .userActions, .chatTurn:focus-within > .userActions { opacity: 1; pointer-events: auto; }
+/* 누른 뒤 남은 포커스(:focus-within)로 아이콘이 계속 떠 있었다 — 마우스 올림과 키보드 포커스(:focus-visible)일 때만(2026-11-29) */
+.chatTurn:hover > .userActions, .chatTurn:has(:focus-visible) > .userActions { opacity: 1; pointer-events: auto; }
 .userActions .messageEdit, .page[data-embedded][data-studio-pro] .userActions .messageEdit { position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--app-muted); cursor: pointer; }
 .userActions .messageEdit::after { content: none; }
 .userActions .messageEdit:hover { background: var(--app-fill); color: var(--app-text); }
@@ -1543,3 +1544,28 @@ button.workLogRow { min-height: 32px; }
 @keyframes paidPop { from { transform:scale(.7); opacity:0; } to { transform:none; opacity:1; } }
 @keyframes paidFade { 0%, 75% { opacity:1; } 100% { opacity:0; } }
 @media (prefers-reduced-motion: reduce) { .paidMoment, .paidMoment > div { animation:none; } }
+
+/*
+ * 2026-11-29 사장님: "Claude·GPT처럼 이어지게, 과한 설명·어긋난 디자인 정리"
+ * ① 사업 방향 정리 대기 — 반짝이는 한 줄(+ 걸리는 시간), 누르면 사실 줄이 펼쳐진다
+ */
+.designFold { width: 100%; }
+.designFold > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; list-style: none; cursor: pointer; color: var(--app-body); font-size: .9375rem; }
+.designFold > summary::-webkit-details-marker { display: none; }
+.designFold > summary small { color: var(--app-muted); font-size: .8125rem; }
+.designFold .speakerStatus::before { content: none; }
+.designFoldIcon { color: var(--app-muted); transition: rotate .2s ease; }
+.designFold[open] .designFoldIcon { rotate: 90deg; }
+.designFold[open] > summary + * { margin-top: 6px; animation: intake-message .2s ease-out; }
+/* ② AI 답 아래 시각 · 복사 줄은 마지막 답에만 늘 보이고, 앞 답은 마우스를 올릴 때만(휴대폰은 숨김) — GPT 처럼 */
+@media (hover: hover) {
+  .chatHistory > .chatTurn:not(:last-child) > .messageMeta { opacity: 0; transition: opacity .15s ease; }
+  .chatHistory > .chatTurn:not(:last-child):is(:hover, :focus-within) > .messageMeta { opacity: 1; }
+}
+@media (hover: none) { .chatHistory > .chatTurn:not(:last-child) > .messageMeta { display: none; } }
+/* ③ 다음 질문 카드 — 입력 중 점이 도는 동안 빈 흰 상자가 먼저 서 있지 않게, 상자 테두리 · 바탕도 글과 함께 나타난다 */
+@keyframes reveal-card-frame { from { background-color: transparent; box-shadow: none; } }
+.page.page.page[data-reveal][data-embedded][data-studio-pro] .chatQuestion.chatQuestion[data-question-card] { animation: reveal-card-frame .28s ease-out .3s both; }
+/* ④ 질문 진행 선 — 검은 굵은 선이 입력칸 위에서 눈에 띄었다. 옅게 */
+.page[data-embedded] .focusStatus .paneProgress > span { background: color-mix(in srgb, var(--app-bg) 55%, var(--app-text)); }
+@media (prefers-reduced-motion: reduce) { .designFold[open] > summary + *, .page.page.page[data-reveal] .chatQuestion.chatQuestion[data-question-card] { animation: none; } .designFoldIcon { transition: none; } }
