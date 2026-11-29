@@ -1447,7 +1447,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   // Receipt under the newest answer: in flight → saved → the next turn is on screen.
   // 답 저장은 뒤에서 하므로(answerQueueOpen) '보내는 중'으로 붙잡지 않는다 — 실패하면 오류 안내가 따로 뜬다
   // 메신저식 '읽음'은 달지 않는다 — AI 대화라 뜻이 없고 답 말풍선 아래 회색 글만 늘었다(여정 점검 2026-10-23)
-  const receipt = busy && !answerQueueOpen ? "보내는 중" : replyTurn ? "전달됨" : undefined;
+  // '전달됨'은 뺐다 — 다음 질문이 곧바로 이어져 받았다는 표시가 따로 필요 없다(Claude·GPT처럼, 2026-11-29)
+  const receipt = busy && !answerQueueOpen ? "보내는 중" : undefined;
   /*
    * 화면 낭독기 알림 — 늘 붙어 있는 알림 칸 하나에 새 질문과 다 받은 AI 답만 넣는다(받는 중인 글은 넣지 않는다).
    * 예전엔 '저장됨'만 읽히고 다음 질문은 읽히지 않았다(접근성 점검 2026-10-22). 처음 불러온 대화는 다시 읽지 않는다.
@@ -1947,7 +1948,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   /* 질문 번호는 칸 맨 위 진행 줄('사업 방향 정하기 ▬ 10 / 14')이 한 번만 말한다 — 카드·머리줄까지 세 번 보였다(PC 점검 2026-10-24) */
   const questionCardLabel = questionCard && !draft.editingId && plan.coreComplete ? "더 알려 주면 좋은 질문" : undefined;
   const questionCardFoot = questionCard ? <div className={styles.questionCardFoot}>
-    <span>{question?.id === "industry" ? "업종 이름을 아래에 적으면 찾아 드려요" : "보기에 없으면 아래에 바로 적어 주세요"}</span>
+    {/* '보기에 없으면 아래에 바로 적어 주세요'는 뺐다 — 입력칸이 바로 아래 있다(2026-11-29 과한 설명 정리) */}
+    {question?.id === "industry" && <span>업종 이름을 아래에 적으면 찾아 드려요</span>}
     {previousAnswerId && <button type="button" className={styles.questionCardBack} disabled={answerBlocked} onClick={() => editQuestion(previousAnswerId)}><Undo2 size={13} aria-hidden="true" />앞 질문 고치기</button>}
   </div> : undefined;
   /* 입력칸 위 칩은 질문 이름만 — 질문 번호는 위 진행 줄이 말한다(r37 글 점검). 지난 답을 고칠 때만 '고치기'를 붙인다 */
@@ -2135,7 +2137,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       */}
       {/* 작업실 PC: 질문 중에만 '사업 방향 정하기 ▬▬ 10 / 14' 한 줄 — 요약은 입력창 왼쪽 아래 단추가 연다. 입력창이 없을 때만 요약 단추를 이 줄에 남긴다 */}
       {/* 한 칸 대화(계획서를 쓰기 전): 진행은 입력창 위 가는 선 하나로 내려간다 — 이 줄은 그리지 않는다 */}
-      {focusMode ? !showComposer && summaryToggle ? <div className={styles.paneBar} data-pro-head>{summaryToggle}</div> : null
+      {/* 사업 방향을 정리하는 동안은 입력칸이 빠진다 — 그때 대화 맨 위에 '요약 13' 알약만 혼자 떠 있었다(2026-11-29) */}
+      {focusMode ? !showComposer && summaryToggle && !designRunning ? <div className={styles.paneBar} data-pro-head>{summaryToggle}</div> : null
         : pro ? !plan.coreComplete ? <div className={styles.paneBar} data-pro-head><b>사업 방향 정하기</b><div className={styles.paneProgress} aria-hidden="true"><span style={{ width: `${plan.coreTotal ? Math.round(plan.coreAnswered / plan.coreTotal * 100) : 0}%` }} /></div><span className={styles.paneCount}>{questionNumber} / {plan.coreTotal}</span>{!showComposer && summaryToggle}</div>
         : !showComposer && summaryToggle ? <div className={styles.paneBar} data-pro-head>{summaryToggle}</div> : null
         /* 휴대폰 작업실: 44px 줄(진행 막대 + 요약 단추)이 자리만 차지했다(소유자 2026-11-09) — 머리 바로 아래 얇은 진행선만. 요약은 입력창 + 메뉴 '지금까지 답 보기' */
@@ -2158,7 +2161,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
           {/* '사업계획서 만들기'를 누른 뒤 — 단추가 화면 밖으로 밀려도 알 수 있게 화면 전체에 같은 로딩(얇은 원)을 덮는다 */}
           {paidMoment && typeof document !== "undefined" && createPortal(<div className={styles.paidMoment} role="status" data-paid-moment><div><i aria-hidden="true"><Check size={30} strokeWidth={3} /></i><b>결제됐어요</b><span>지금부터 {plan ? chaptersForType(plan.planType).reduce((sum, chapter) => sum + chapter.sections.length, 0) : 10}개 항목을 써요</span></div></div>, document.body)}
           {preparing && <div className={styles.prepareCover}><PlanLoading fill={!embedded} note="사업계획서를 준비하고 있어요" /></div>}
-          {!loaded ? (onLoadingChange ? null : <PlanLoading fill={!embedded} note="대화를 불러오고 있어요" />) : loginGate ? <LoginGate guestStudio={embedded} wide={pro} /> : !plan ? replyTurn ? <><div className={styles.assistantMessage}><ChatSpeaker /><p>어떤 사업을 생각하고 계세요?</p></div><article className={styles.userMessage} data-coach-message="user"><p>{replyTurn.initialText}</p></article><LiveComment comment={liveComment.comment} onDismiss={liveComment.dismiss} /><div ref={currentTurn}><ReplyTyping /></div></> : newEntry ? <><EntryChoices disabled={blocked} initialMessage={draft.introMessage} onStart={startFromCard} coach={coach} depth={startDepth} aiReply={liveComment.comment ? <LiveComment comment={liveComment.comment} /> : undefined} /></> : !loadFailed && (signedIn ? <section className={styles.empty}><EmptyIcon icon={FolderOpen} />{/* 주소의 사업을 못 찾았으면 다른 화면과 같은 말과 '내 사업으로'(MissingBusiness) — 예전엔 '저장한 사업이 없습니다'(합니다체)였다 */}{searchParams.get("planId") ? <><h1>{MISSING_BUSINESS_TITLE}</h1><AppButton href="/plan" variant="primary" className={styles.primaryButton}>내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton></> : <><h1>저장한 사업이 없어요</h1><AppButton href="/plan/chat?new=1" variant="primary" className={styles.primaryButton}>새 사업 기획<ChevronRight size={18} aria-hidden="true" /></AppButton></>}</section>
+          {!loaded ? (onLoadingChange ? null : <PlanLoading fill={!embedded} note="대화를 불러오고 있어요" />) : loginGate ? <LoginGate guestStudio={embedded} wide={pro} /> : !plan ? replyTurn ? <><article className={styles.userMessage} data-coach-message="user"><p>{replyTurn.initialText}</p></article><LiveComment comment={liveComment.comment} onDismiss={liveComment.dismiss} /><div ref={currentTurn}><ReplyTyping /></div></> : newEntry ? <><EntryChoices disabled={blocked} initialMessage={draft.introMessage} onStart={startFromCard} coach={coach} depth={startDepth} aiReply={liveComment.comment ? <LiveComment comment={liveComment.comment} /> : undefined} /></> : !loadFailed && (signedIn ? <section className={styles.empty}><EmptyIcon icon={FolderOpen} />{/* 주소의 사업을 못 찾았으면 다른 화면과 같은 말과 '내 사업으로'(MissingBusiness) — 예전엔 '저장한 사업이 없습니다'(합니다체)였다 */}{searchParams.get("planId") ? <><h1>{MISSING_BUSINESS_TITLE}</h1><AppButton href="/plan" variant="primary" className={styles.primaryButton}>내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton></> : <><h1>저장한 사업이 없어요</h1><AppButton href="/plan/chat?new=1" variant="primary" className={styles.primaryButton}>새 사업 기획<ChevronRight size={18} aria-hidden="true" /></AppButton></>}</section>
               /*
                * 로그인이 풀린 채 돌아오면 서버는 '새 방문자'로 보고 빈 목록을 준다. 예전엔 여기서 "저장한 사업이 없습니다"만 보여 줘서
                * 사업이 지워진 줄 알았다(사용자 피드백). 사업은 계정·브라우저에 그대로 있으니 이유와 되찾는 방법을 알린다.
@@ -2175,12 +2178,9 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
                 <h1>{lastIntake?.signedIn ? "로그인이 풀렸어요" : "사업을 찾지 못했어요"}</h1>
                 <AppButton href={`/account?next=${encodeURIComponent(lastIntake?.planId ? `/plan/chat?planId=${encodeURIComponent(lastIntake.planId)}` : "/plan/chat")}`} variant="primary" className={styles.primaryButton}>로그인하고 이어가기<ChevronRight size={18} aria-hidden="true" /></AppButton>
               </section>) : <>
-            <ConversationHistory snapshot={plan} onEdit={editQuestion} receipt={receipt} readOnly={documentFixed} pro={pro} log={historyLog} />
-{/* 일반 모드: 문장에서 읽은 것(실선)과 말하지 않아 채운 것(점선)을 한눈에 — 누르면 그 답을 고친다 */}
-            {/* 일반 모드 대화 중에는 AI 가 먼저 채운 값을 보이지 않는다(2026-11-28 사장님: 초보자에게는 군더더기) — 계획서 만들기 직전 '제가 정한 값'에서 한 번 보여 주고 고치게 한다 */}
-            {saidAnswers.length > 0 && <section className={styles.understood} aria-label="알아들은 내용">
-              {understoodBox("said", "이렇게 알아들었어요", saidAnswers, saidAnswers.map(item => item.value).join(" · "))}
-            </section>}
+            {/* 일반 모드: 문장에서 읽은 것을 첫 AI 답 바로 아래에 한 줄로 — 누르면 그 답을 고친다. 대화 중에는 AI 가 먼저 채운 값을 보이지 않는다(2026-11-28 사장님) */}
+            <ConversationHistory snapshot={plan} onEdit={editQuestion} receipt={receipt} readOnly={documentFixed} pro={pro} log={historyLog}
+              afterFirstReply={saidAnswers.length > 0 ? <section className={styles.understood} aria-label="알아들은 내용">{understoodBox("said", "이렇게 알아들었어요", saidAnswers, saidAnswers.map(item => item.value).join(" · "))}</section> : undefined} />
             <LiveComment comment={liveComment.comment} onDismiss={liveComment.dismiss} />
             {resume && <div className={styles.resumeNotice} role="status"><p>{resume}</p><button type="button" className={styles.iconButton} aria-label="이어하기 안내 닫기" onClick={() => setResume("")}><X size={16} aria-hidden="true" /></button></div>}
             {updateNotice && !coach && <section className={styles.updateNotice} aria-label="변경 내용 반영 상태"><strong>저장된 결과 확인</strong><p>{updateNotice}</p><small>새로 만들기를 선택하기 전까지 기존 결과는 유지돼요.</small></section>}
@@ -2212,7 +2212,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
                 {/* 작업실 안: 작성 중이면 진행 카드, 방금 끝났으면 마무리 말이 다음 단계 단추 자리를 대신한다 */}
                 {/* 계획서 만들기 직전 한 번 — AI 가 정한 값(가격 · 비용 · 예산 먼저). 엉뚱한 숫자로 계획서를 받지 않게(2026-11-28 사장님) */}
                 {nextStep === "prepare" && !studioTurn && filledAnswers.length > 0 && <section className={styles.assumed} aria-label="제가 정한 값">
-                  <h3>제가 정한 값 <small>맞지 않으면 눌러서 고쳐 주세요</small></h3>
+                  <h3 title="맞지 않으면 눌러서 고쳐 주세요">제가 정한 값</h3>
                   {(() => {
                     // 돈과 닿는 값(가격 · 한 건 비용 · 매달 비용 · 예산)만 밖에 두어 틀린 값이 바로 보이게 하고, 나머지는 접는다(2026-11-29: 알약 10개 속에서 틀린 값이 묻혔다)
                     const sorted = [...filledAnswers].sort((a, b) => Number(!MONEY_FIRST.has(a.id)) - Number(!MONEY_FIRST.has(b.id)));

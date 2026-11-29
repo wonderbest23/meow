@@ -332,7 +332,8 @@ async function main() {
     assert.equal(readCoach(guessed.plan.answers)!.fields.find(field => field.key === "offer")?.basis, "proposal", "짐작은 사용자가 한 말이 아니다");
     assert.match(String(answers.budget?.value), /^30000000/, "준비금은 짐작하지 않는다");
     assert.match(String(answers[id("unitCost")]?.value), /^18000/, "짐작한 한 번 비용이 가격(45,000원) 이상이면 가격의 40%");
-    assert.ok(readCoach(guessed.plan.answers)!.messages.some(message => message.text === "나머지는 이 사업에 맞춰 먼저 채웠어요. 다르면 눌러서 고칠 수 있어요."), "안내도 '이 사업에 맞춰'로 바뀐다");
+    const { GUESS_NOTICE } = await import("../lib/plan-builder/intake-core");
+    assert.ok(readCoach(guessed.plan.answers)!.messages.some(message => message.text === GUESS_NOTICE), "안내도 '이 사업에 맞춰'로 바뀐다");
     assert.ok(!readCoach(guessed.plan.answers)!.messages.some(message => message.text.startsWith("나머지는 같은 업종 기준값")), "예전 안내가 남지 않는다");
     const cheaper = await next({ action: "answer", questionId: id("price"), value: 15000 });
     assert.match(String(cheaper.snapshot.intake.answers[id("unitCost")]?.value), /^6000/, "가격을 낮추면 채운 한 번 비용도 가격 아래로");

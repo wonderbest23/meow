@@ -1014,9 +1014,11 @@ export function applyIntakeEstimates(plan: ServerPlan, coach: CoachState, intake
   const label = intakeSectorOptions.find(option => option.value === intake.sector)?.label;
   const notice = coach.messages.find(message => message.role === "assistant" && message.id.endsWith(ESTIMATE_SUFFIX));
   if (!notice) coach.messages.push({ id: messageId, role: "assistant", text: ESTIMATE_NOTICE, at });
-  else if (notice.id !== messageId) notice.text = label && intake.sector !== "general" ? `나머지는 고른 업종(${label}) 기준값으로 다시 채웠어요. 다르면 눌러서 고칠 수 있어요.` : ESTIMATE_NOTICE;
+  else if (notice.id !== messageId) notice.text = label && intake.sector !== "general" ? `나머지는 고른 업종(${label}) 기준값으로 다시 채웠어요. ${FILL_NOTICE_TAIL}` : ESTIMATE_NOTICE;
 }
-export const ESTIMATE_NOTICE = "나머지는 같은 업종 기준값으로 먼저 채웠어요. 다르면 눌러서 고칠 수 있어요.";
+/** 먼저 채운 값 안내의 끝말 — 일반 모드 대화 중에는 채운 값을 보이지 않으니(2026-11-28) '눌러서 고치기' 대신 언제 보여 주는지 말한다(2026-11-29) */
+export const FILL_NOTICE_TAIL = "계획서를 만들기 전에 한 번 보여 드려요.";
+export const ESTIMATE_NOTICE = `나머지는 같은 업종 기준값으로 먼저 채웠어요. ${FILL_NOTICE_TAIL}`;
 
 export const SAID_SUFFIX = ":said";
 /** 글자 규칙(intake-sentence)이 문장에서 읽은 값 — 말한 값으로 보이지만(:said 로 끝난다) AI가 같은 문장을 읽은 값이 오면 그 값으로 바뀐다 */
@@ -1133,7 +1135,7 @@ export function applyGuessed(coach: CoachState, intake: IntakeState, items: NonN
   else if (applied) coach.messages.push({ id: messageId, role: "assistant", text: GUESS_NOTICE, at });
   return applied;
 }
-export const GUESS_NOTICE = "나머지는 이 사업에 맞춰 먼저 채웠어요. 다르면 눌러서 고칠 수 있어요.";
+export const GUESS_NOTICE = `나머지는 이 사업에 맞춰 먼저 채웠어요. ${FILL_NOTICE_TAIL}`;
 
 /**
  * 검사: 짐작으로 채운 '한 번에 드는 비용'이 가격 이상이면 가격의 40%로 낮춘다 — 사용자가 직접 답한 비용은 건드리지 않는다.

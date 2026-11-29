@@ -29,6 +29,7 @@ import { chatTextPreview, isGreetingOnly, questionPromptText, unitCostRanges } f
 import type { QuestionSuggestions } from "./AnswerSuggestions";
 import { editExamples } from "../../../../lib/plan-builder/edit-examples";
 import { MessageMeta, WorkLog } from "./WorkLog";
+import { FILL_NOTICE_TAIL } from "../../../../lib/plan-builder/intake-core";
 import { WorkNarration } from "../../WorkNarration";
 import { designNarration } from "../../../../lib/plan-builder/work-narration";
 import { editFoundItem, marginLogItem } from "./work-log";
@@ -721,12 +722,22 @@ function bubbleAnswerText(question: IntakeQuestion | undefined, text: string) {
 
 export const isDesignReplyText = (text: string) => text.includes("\n\n이렇게 제안한 이유\n") && text.includes("\n\n먼저 해볼 일 하나 · 선택 사항\n");
 
-export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = false, pro = false, log }: { snapshot: IntakeSnapshot; onEdit: (id: string) => void; receipt?: string; readOnly?: boolean;
+export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = false, pro = false, log, afterFirstReply }: { snapshot: IntakeSnapshot; onEdit: (id: string) => void; receipt?: string; readOnly?: boolean;
+  /** 첫 AI 답 바로 아래에 붙일 줄('N가지는 말씀대로 넣었어요 · 보기') — 예전엔 대화 맨 끝에 놓여 답할 때마다 아래로 밀려 내려갔다(2026-11-29) */
+  afterFirstReply?: ReactNode;
   /** 작업실 PC: AI 답 아래 시각 · 복사 줄, 판매 가격과 비용을 다 답하면 '남는 돈을 계산했어요' 기록 */
   pro?: boolean;
   /** 작업실 PC: 그 시각(at) 뒤에 온 첫 메시지 앞에 끼우는 작업 기록(계획서 작성 등). 시각이 없거나 뒤 메시지가 없으면 대화 끝에 */
   log?: { at: string | null; node: ReactNode } }) {
   const lastUserId = [...snapshot.coach.messages].reverse().find(message => message.role === "user")?.id;
+  /*
+   * 첫 말이 사업 설명이면(홈 입력칸 · '생각한 사업이 있어요') 손님이 한 적 없는 인사 · '지금 어느 단계세요?' · 단계 말풍선 · '어떤 사업인가요?'를 앞에 깔지 않는다 —
+   * Claude·GPT처럼 손님이 쓴 첫 말부터 시작한다(2026-11-29 사장님: 쓸데없는 것이 많다). 아이디어 찾기 · 운영 중은 단계 고르기가 실제로 있었으니 그대로.
+   */
+  const firstUser = snapshot.coach.messages.find(message => message.role === "user");
+  const typedStart = snapshot.intake.mode === "startup" && !!firstUser && firstUser.id === snapshot.intake.answers.business?.messageId;
+  const firstReplyId = snapshot.coach.messages.find(message => message.role === "assistant" && !isDesignReplyText(message.text))?.id;
+  let replyPlaced = !afterFirstReply;
   const mode = { exploring: "아이디어를 찾고 있어요", startup: "생각한 사업이 있어요", operating: "사업을 운영 중이에요" }[snapshot.intake.mode];
   /*
    * 업종을 바꾸면(업종 확인의 [바꾸기]·연필로 다시 고르기) 마지막 업종 답만 보인다 — 예전엔 바꾸기 전 업종과 새 업종이
@@ -761,9 +772,10 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
     return <Fragment key={`log:${message.id}`}>{log!.node}{body}</Fragment>;
   };
   return <div className={styles.chatHistory} aria-label="지금까지의 대화">
-    <div className={styles.assistantMessage}><ChatSpeaker /><p>{ENTRY_GREETING}</p><p>{ENTRY_QUESTION}</p></div>
-    <article className={styles.userMessage} data-coach-message="user"><p>{mode}</p></article>
+    {!typedStart && <><div className={styles.assistantMessage}><ChatSpeaker /><p>{ENTRY_GREETING}</p><p>{ENTRY_QUESTION}</p></div>
+    <article className={styles.userMessage} data-coach-message="user"><p>{mode}</p></article></>}
     {snapshot.coach.messages.map(message => placeLog(message, (() => {
+      const turn = (() => {
       if (snapshot.intake.job?.kind === "design" && message.id === `${snapshot.intake.job.id}:reply` && snapshot.coach.design?.sourceRevision === (snapshot.coach.documentRevision ?? snapshot.coach.revision)) return null;
       // 사업 방향 요약 글(businessDesignReply)은 대화에 쌓지 않는다 — 앞 답을 고칠 때마다 한 벌씩 늘었다. 최신 방향은 아래 카드 한 곳에만 보인다.
       if (message.role === "assistant" && isDesignReplyText(message.text)) return null;
@@ -792,11 +804,11 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
       /* '이 장 고치기'로 보낸 말 — 저장된 머리표 '[1장 사업 개요]'는 말풍선 위 작은 꼬리표로, 말풍선에는 본문만(PC 점검 2026-10-24) */
       const sectionEdit = message.role === "user" && !labelled ? splitSectionEditMessage(text) : null;
       return <div key={message.id} className={styles.chatTurn}>
-        {question && <div className={styles.assistantMessage}><ChatSpeaker /><p>{questionPromptText(question.prompt)}</p></div>}
+        {question && !(typedStart && message.id === firstUser?.id) && <div className={styles.assistantMessage}><ChatSpeaker /><p>{questionPromptText(question.prompt)}</p></div>}
         {sectionEdit?.tag && <p className={styles.bubbleTag}><StatusBadge tone="neutral">{sectionEdit.tag}</StatusBadge></p>}
         {/* 내 말풍선 — 누르면(휴대폰) 또는 마우스를 올리면(PC) 아래에 작은 아이콘 줄(복사 · 고치기)이 나타난다(lovable 6단계). 평소엔 숨긴다 */}
         <article className={message.role === "user" ? styles.userMessage : styles.assistantMessage} data-coach-message={message.role} tabIndex={message.role === "user" ? 0 : undefined}>
-          {message.role === "assistant" ? <><ChatSpeaker /><ConversationText text={questionPromptText(text.replace(/(?:아래 )?"계획서(?: 다시 작성하기|에 반영하기)"를 누르면 바뀐 내용으로 다시 써요\.?/, "바뀐 내용은 계획서를 다시 쓸 때 들어가요.").replace(/(?:아래 )?"계획서 (?:다시 작성하기|에 반영하기)"/, "\"계획서에 반영하기\""))} /></> : attachmentName(text) ? <p data-attachment><Paperclip size={14} aria-hidden="true" /> {attachmentName(text)}</p> : <p>{sectionEdit ? sectionEdit.body : typed ?? bubbleAnswerText(labelled, text)}</p>}
+          {message.role === "assistant" ? <><ChatSpeaker /><ConversationText text={questionPromptText(fillNoticeText(text).replace(/(?:아래 )?"계획서(?: 다시 작성하기|에 반영하기)"를 누르면 바뀐 내용으로 다시 써요\.?/, "바뀐 내용은 계획서를 다시 쓸 때 들어가요.").replace(/(?:아래 )?"계획서 (?:다시 작성하기|에 반영하기)"/, "\"계획서에 반영하기\""))} /></> : attachmentName(text) ? <p data-attachment><Paperclip size={14} aria-hidden="true" /> {attachmentName(text)}</p> : <p>{sectionEdit ? sectionEdit.body : typed ?? bubbleAnswerText(labelled, text)}</p>}
         </article>
         {message.role === "user" && <div className={styles.userActions} data-user-actions>
           <CopyButton text={sectionEdit ? sectionEdit.body : bubbleAnswerText(labelled, text)} />
@@ -813,9 +825,22 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
         {margin?.anchor === message.id && <WorkLog card items={[margin]} unit="" />}
         {notes.length > 0 && !notes.every(note => note.intent === "question") && <p className={styles.messageStatus}>{notes.some(note => note.status === "failed") ? "입력은 저장됨 · 자동 정리는 미완료" : notes.some(note => note.status === "queued" || note.status === "processing") ? "입력은 저장됨 · 자동 정리 중" : notes.some(note => note.status === "review") ? "입력은 저장됨 · 정리한 내용 확인 필요" : "입력은 저장됨"}</p>}
       </div>;
+      })();
+      if (replyPlaced || message.id !== firstReplyId || !turn) return turn;
+      replyPlaced = true;
+      return <Fragment key={`reply:${message.id}`}>{turn}{afterFirstReply}</Fragment>;
     })()))}
+    {!replyPlaced && afterFirstReply}
     {!logPlaced && log!.node}
   </div>;
+}
+
+/**
+ * 먼저 채운 값 안내의 '다르면 눌러서 고칠 수 있어요' — 일반 모드 대화 중에는 채운 값을 보이지 않아(2026-11-28) 누를 곳이 없었다.
+ * 예전에 저장된 대화도 같은 말로 보이게 화면에서 바꾼다(서버 문구는 intake-core 의 GUESS_NOTICE · ESTIMATE_NOTICE).
+ */
+function fillNoticeText(text: string): string {
+  return text.startsWith("나머지는 ") ? text.replace("다르면 눌러서 고칠 수 있어요.", FILL_NOTICE_TAIL) : text;
 }
 
 /** 말풍선 아이콘 줄의 복사(28 r999) — 복사하면 잠깐 체크로 바뀐다. 클립보드를 못 쓰면 아무 일도 하지 않는다 */
@@ -918,8 +943,16 @@ export function DesignProgress({ snapshot, announce = false }: { snapshot: Intak
    */
   const narration = designNarration({ status: active && job ? job.status : null, elapsedMs: elapsed, answered: snapshot.coreAnswered, facts: snapshot.narration, slow: view.slow ? { seconds: view.elapsedSeconds } : null });
   const current = narration.lines.at(-1)?.text ?? "사업 방향 정리 중";
+  /*
+   * 기다리는 동안은 한 줄만 — Claude 의 '생각 중 ›'처럼 반짝이는 한 줄과 걸리는 시간, 누르면 쌓인 사실 줄이 펼쳐진다(2026-11-29 사장님: 과한 설명).
+   * 예전엔 ✓ 사실 줄 · 지금 하는 일 · 걸리는 시간 · 철학자의 말이 네다섯 줄로 늘 펼쳐져 있었다.
+   */
+  const slowNote = view.slow ? `평소보다 오래 걸려요 · ${view.elapsedSeconds}초` : "보통 1~2분";
   return <div className={styles.jobChat} data-kind="design" data-design-progress>
-    <WorkNarration narration={narration} />
+    <details className={styles.designFold}>
+      <summary><LoaderCircle size={15} className={styles.spinner} aria-hidden="true" /><span className={styles.speakerStatus}>사업 방향을 정리하고 있어요</span><small>{slowNote}</small><ChevronRight size={14} className={styles.designFoldIcon} aria-hidden="true" /></summary>
+      <WorkNarration narration={narration} />
+    </details>
     <span className={styles.srOnly} role="progressbar" aria-label="사업 방향 정리" aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent} />
     {announce && <span className={styles.srOnly} role="status" aria-live="polite">사업 방향 정리 중 · {current}</span>}
   </div>;
