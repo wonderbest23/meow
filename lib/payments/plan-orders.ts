@@ -3,6 +3,7 @@
 // (진단 상품을 산 사람에게 플랜 빌더가 덤으로 열리면 안 되고, 그 반대도 마찬가지)
 
 import { randomUUID } from "node:crypto";
+import { testPlanPrice } from "./test-price";
 import { getServerSupabase } from "../persistence";
 import { readDomainRequest, type DomainRequest } from "../landing/domain-purchase";
 import { PACKAGE_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, REGEN_PACK_AMOUNT, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_AMOUNT, TOKEN_PACK_TOKENS } from "./domain";
@@ -99,7 +100,8 @@ export async function createPlanOrder(input: {
    */
   const order: PlanOrder = {
     orderId,
-    amount: productAmount(product, input.planType),
+    // 운영 실제 결제 시험 — 정해 둔 시험 계정의 계획서만 임시 값(lib/payments/test-price.ts, 꺼져 있으면 그대로)
+    amount: (product === "plan" ? testPlanPrice(input.customerEmail) : null) ?? productAmount(product, input.planType),
     orderName: productName(product),
     status: "created",
     ownerId: input.ownerId,
