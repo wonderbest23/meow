@@ -930,7 +930,8 @@ async function main() {
   assert.match(source, /const savedRevision = savedPlan \? `\$\{savedPlan\.planId\}:\$\{savedPlan\.coach\.revision\}` : null;/);
   assert.match(source, /if \(!embedded \|\| !savedRevision \|\| !before \|\| before === savedRevision \|\| !paneVisible\.current\) return;\n\s*studioNav\?\.markActivity\?\.\("chat"\);/);
   // 작성 진행 카드가 나타나면 카드 전체가 보이게 내린다(사업안 카드 아래에서 반쯤 잘렸다)
-  assert.match(source, /\? <div ref=\{runCard\}><GenerationCard /);
+  // 결제한 사업이면 진행 카드 바로 위에 영수증 한 줄(결제 뒤 화면 시안 B, 2026-11-29)
+  assert.match(source, /\? <div ref=\{runCard\}>\{paidReceipt\}<GenerationCard /);
   assert.match(source, /top = Math\.min\(bottom, Math\.max\(top, Math\.min\(cardTop - 16, cardBottom \+ 16 - container\.clientHeight\)\)\);/);
   assert.match(source, /if \(!runShown\) return;\n\s*follow\.current = true;/);
   // 요약 단추: 작업실 안에서는 칸 단추 줄(actions)로 넘기지 않고 진행 막대와 한 줄(paneBar)에 둔다

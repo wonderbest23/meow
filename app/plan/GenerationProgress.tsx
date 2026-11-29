@@ -234,7 +234,7 @@ export function GenerationCard({ state, onRetry, retryDisabled = false, onOpen, 
   const narration = planNarration({ total, sections: state.sections, finishedOrder, stalled, facts: state.narration?.facts, moneyKey: state.narration?.moneyKey, reviewed: state.narration?.reviewed, maxDone: compact ? 2 : 3 });
   if (compact && !stalled) return <section className={`${styles.card} ${styles.cardLine}`} aria-label="사업계획서 작성 진행" data-generation-card data-state="running">
     {/* 한 줄만 — 지금 쓰는 항목과 몇 번째인지(2026-11-29 사장님: Claude 의 '생각 중' 한 줄처럼). 글이 써지는 건 오른쪽 계획서 칸에서 본다 */}
-    <p className={styles.cardCurrent} role="status">{current ? `‘${current.title}’ 쓰는 중` : "사업계획서 만드는 중"}<span className={styles.cardCount}>{Math.min(total || done + 1, done + 1)}/{total || "–"}</span></p>
+    <p className={styles.cardCurrent} role="status">{current ? `‘${current.title}’ 쓰는 중` : "사업계획서 만드는 중"}<span className={styles.cardCount}>{done}/{total || "–"} 완료</span></p>
     {/* 진행은 대화 칸 한 곳에만(대표 결정 2026-11-29) — 오른쪽 계획서 칸의 진행 카드를 없앤 대신 막대를 여기 둔다 */}
     <progress className={styles.cardLineBar} value={done} max={total || 1} aria-label={`작성한 항목 ${done}/${total}`} />
   </section>;
@@ -242,9 +242,11 @@ export function GenerationCard({ state, onRetry, retryDisabled = false, onOpen, 
     <header>
       {/* 단위는 항목 — 머리줄 '만드는 중 · 2/10 항목' · 대화 '10개 항목을 썼어요'와 같은 말(r37 점검) */}
       <strong>{stalled ? done ? "일부 항목을 만들지 못했어요" : "계획서를 만들지 못했어요" : "사업계획서 만드는 중"}</strong>
-      <span>{stalled ? `${done}/${total} 항목 완성` : eta ?? "보통 5분 안팎"}</span>
+      <span>{stalled ? `${done}/${total} 항목 완성` : eta ?? "보통 4~5분"}</span>
     </header>
     <progress value={done} max={total || 1} aria-label={`작성한 항목 ${done}/${total}`} />
+    {/* 휴대폰 대화 탭: 계획서 탭으로 건너가는 길 — 어디서 무엇이 써지는지 바로 볼 수 있게(시안 B, 2026-11-29) */}
+    {!stalled && onOpen && <button type="button" className={styles.cardOpen} onClick={onOpen}>계획서에서 보기 ›</button>}
     {/* 멈췄으면 다 쓴 장 이름만(다시 쓰기 카드). 쓰는 중이면 지금 하는 일 목록 — 지금 쓰는 줄이 바뀔 때만 읽힌다 */}
     {stalled ? finished.length > 0 && <p className={styles.cardDone}><Check size={14} aria-hidden="true" />{finished.map(section => section.title).join(" · ")}</p>
       : current && <WorkNarration narration={narration} announce />}

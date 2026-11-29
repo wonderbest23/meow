@@ -62,7 +62,7 @@ type Props = {
   numbering: Map<string, { num: string; chapterNum: number }>;
   isSample: boolean; coachHref: string | null; notice: string;
   /** 만드는 중이면 진행(완성 수·지금 쓰는 장) — 문서 위에 '쓰는 중' 표시 */
-  writing?: { done: number; total: number; current: string | null } | null;
+  writing?: { done: number; total: number; current: string | null; sections?: Array<{ key: string; title: string; done: boolean }> } | null;
   /** 방금 새로 받은 장 — 문단이 차례로 나타난다 */
   freshKeys?: ReadonlySet<string>;
   editStates: Record<string, EditState>;
@@ -89,6 +89,23 @@ type Props = {
 
 /** 작업실 대화 칸(showPlan)이 계획서 칸을 1장 맨 위로 열 때 붙이는 주소 꼬리(#doc-top) */
 const DOC_TOP_HASH = "doc-top";
+
+/*
+ * 작업실 계획서 칸 맨 위의 항목 지도(대표 결정 2026-11-29, 결제 뒤 화면 시안 B) — 다 씀 ✓ · 지금 쓰는 중 · 다시 씀 · 기다림.
+ * 문서를 내리지 않아도 어디까지 왔는지 보인다. 다 쓴 항목을 누르면 그 항목으로 간다. 결제 전 첫 항목처럼 옛 글이 있는 항목은 '다시 씀'.
+ */
+function WritingMap({ sections, written, onJump }: { sections: Array<{ key: string; title: string; done: boolean }>; written: ReadonlySet<string>; onJump: (key: string) => void }) {
+  const current = sections.find(section => !section.done)?.key;
+  const done = sections.filter(section => section.done).length;
+  return <nav className={styles.writingMap} aria-label={`사업계획서 작성 진행 ${done}/${sections.length}`} data-writing-map="">
+    <div className={styles.writingMapBar} aria-hidden="true">{sections.map(section => <i key={section.key} data-s={section.done ? "done" : section.key === current ? "now" : undefined} />)}<span>{done}/{sections.length} 완료</span></div>
+    <ol>{sections.map(section => {
+      const state = section.done ? "done" : section.key === current ? "now" : written.has(section.key) ? "redo" : "wait";
+      const label = state === "now" ? (written.has(section.key) ? "다시 쓰는 중" : "쓰는 중") : state === "redo" ? "다시 씀" : null;
+      return <li key={section.key} data-s={state}>{state === "done" ? <button type="button" onClick={() => onJump(section.key)}><b aria-hidden="true">✓</b>{section.title}</button> : <span><b aria-hidden="true" />{section.title}{label && <em>{label}</em>}</span>}</li>;
+    })}</ol>
+  </nav>;
+}
 
 /** 쓰는 중 — 지금 쓰는 장 이름 뒤에 깜빡이는 커서, 아래로 글줄이 차오르는 듯한 자리 */
 function WritingStatus({ done, total, current, slim = false }: { done: number; total: number; current: string | null; slim?: boolean }) {
@@ -280,6 +297,9 @@ export default function DocumentWorkspace(props: Props) {
   }, [ready]);
   useEffect(() => { if (zoomTable && zoomDialog.current && !zoomDialog.current.open) zoomDialog.current.showModal(); }, [zoomTable]);
   /* 계획서가 다 만들어지면 오른쪽에 다음 단계를 늘 띄워 둔다(좁은 화면에서는 문서 위에) */
+  /* 지금 화면에 글이 있는 항목 — 쓰는 중에 이 중 아직 안 끝난 항목은 옛 글(결제 전 첫 항목 · 바꾸기 전 글)이라 흐리게 '다시 쓰는 중' */
+  const writtenKeys = new Set<string>(props.grouped.flatMap(([, list]) => list).filter(section => !!(section.html?.trim() || section.markdown?.trim())).map(section => section.key));
+  const redoKeys = new Set((props.writing?.sections ?? []).filter(section => !section.done && writtenKeys.has(section.key)).map(section => section.key));
   const showNext = !isSample && !!planId && (!!props.completionKey || !!props.allWritten) && !props.writing;
   /* 작성 중 새 항목이 지금 보고 있지 않은 장에 써지면 알려 주고 누르면 그 장으로 간다 — 예전엔 장 번호만 바뀌어 새로고침해야 하는 줄 알았다 */
   const [arrival, setArrival] = useState<{ index: number; title: string; id: string } | null>(null);
@@ -646,6 +666,7 @@ export default function DocumentWorkspace(props: Props) {
               {/* 사업명·설명 머리 묶음은 맨 앞(1장·전체 이어 읽기·한 장 요약)에서만 — 장마다 되풀이돼 휴대폰에서 읽을 칸이 좁았다. 다른 장에서는 작성 완료·내려받기 칩만 */}
               <DocumentReadHeading level={pane ? 2 : 1} studio={studioHeader} pc={studioPc} title={title} planType={props.planType} isSample={isSample} completed={!!props.completionKey} identity={props.identity} onDownload={grouped.length && !nav?.toolbarTools ? () => setModal("download") : undefined} compact={!summaryMode && !continuous && chapter > 0} />
                             {props.writing && !pane && <WritingStatus {...props.writing} />}
+                            {props.writing?.sections?.length && pane && !summaryMode && !factMode ? <WritingMap sections={props.writing.sections} written={writtenKeys} onJump={key => document.getElementById(`sec-${key.replace("/", "-")}`)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })} /> : null}
                             {props.writing && arrival && arrival.index !== chapter && !continuous && <button type="button" className={styles.arrival} onClick={() => { setChapter(arrival.index); const id = arrival.id; setArrival(null); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>새 항목이 써졌어요 · <b>{arrival.title}</b> 보기<ChevronRight size={18} aria-hidden="true" /></button>}
               {factMode && <FactCard edit={facts} onPick={(id, rect) => setFactPick({ id, rect })} onRetry={retryReflect} />}
               {props.notice && !props.writing && !factMode && <div className={`${styles.notice} ${styles.noticeRow}`} role="status"><span>{props.notice}</span>{factEditable && facts.snapshot?.documentStatus === "stale"
@@ -661,8 +682,9 @@ export default function DocumentWorkspace(props: Props) {
                 {/* 전체 문서 돈 장 머리 — 표를 읽기 전에 이 계획의 좋은 점을 계산 값으로 먼저 보인다(대표 결정 2026-11-13) */}
                 {props.summary?.easy && !isSample && !factMode && /재무|돈/.test(name) && <GoodPoints easy={props.summary.easy} />}
                 {index === 0 && !!props.overview?.length && <table className={styles.overview}><caption>일반 현황</caption><tbody>{props.overview.map(field => <tr key={field.label}><th scope="row">{field.label}</th><td>{field.value}</td></tr>)}</tbody></table>}
-                {list.map(section => <section className={styles.section} key={section.key} id={`sec-${section.key.replace("/", "-")}`}>
+                {list.map(section => <section className={styles.section} key={section.key} id={`sec-${section.key.replace("/", "-")}`} data-redo={redoKeys.has(section.key) || undefined}>
                   <DocumentSectionHeading number={props.numbering.get(section.key)?.num} title={section.sectionTitle} />
+                  {redoKeys.has(section.key) && <p className={styles.redoTag} role="status">바뀐 내용으로 다시 쓰는 중이에요</p>}
                   <div className={styles.body} data-fresh={props.freshKeys?.has(section.key) || undefined}>{factMode
                     ? <div className={`tiptap ${styles.factBody}`} onClick={event => pickFact(event.target)} onKeyDown={event => { if (event.key === "Enter") pickFact(event.target); }} dangerouslySetInnerHTML={{ __html: withBodyHeadingLevels(highlightFacts(withTableCellLabels(restoreRangeTildes(section.html)), facts.facts)) }} />
                     /* 대화로 고치는 중 미리보기 — 바뀔 글이 있는 항목만 읽기 화면과 같은 모양의 고정 글로 그린다(편집기는 <s>·<ins> 를 지운다) */

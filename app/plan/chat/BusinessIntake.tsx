@@ -3,6 +3,7 @@
 import { koreanNumeralsToDigits } from "../../../lib/plan-builder/answer-number";
 import { chaptersForType } from "../../../lib/plan-builder/blueprint";
 import { PREVIEW_SECTION_COUNT } from "../../../lib/plan-builder/free-tier";
+import { createPortal } from "react-dom";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -212,6 +213,8 @@ function friendlyError(caught: unknown): string | null {
  * 예전엔 둘 다 '사업 정보를 불러오지 못했어요 · 최신 내용 불러오기'로 보여 무엇을 해야 할지 몰랐다(점검 2026-10-23).
  */
 const SESSION_LOST_TEXT = "로그인이 풀렸어요. 입력한 내용은 이 기기에 보관해 뒀어요.";
+/** 결제 직후 큰 체크를 보일 때까지(ms 시각) — 대화 칸이 다시 그려져도 이어 보이게 모듈에 둔다 */
+let paidMomentUntil = 0;
 const BUSY_TEXT = "요청이 잠시 많아요. 잠시 후 다시 시도해 주세요.";
 /** 손님이 '사업계획서 만들기'를 누른 뒤 단추 아래 한 줄 — 로그인 창은 바로 뜬다. 오류가 아니라 안내라 옅은 글자로(빨간 알림 아님) */
 const PREPARE_LOGIN_NOTE = "로그인하면 첫 항목을 바로 볼 수 있어요";
@@ -1327,6 +1330,25 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    * 계획서 칸의 '아직 만들기 전이에요 · 사업계획서 만들기'가 여기로 보낸다. 아래 '사업계획서 만들기' 단추와 같은 길(startPrepare)이라
    * 로그인 전이면 로그인 창이 뜨고, 결제 전이면 첫 항목부터 쓴다.
    */
+  /*
+   * 결제 직후(결제 결과 화면이 ?paid=1 을 싣는다) 작업실 위에 큰 초록 체크를 한 번 — '결제됐어요 · 지금부터 N개 항목을 써요'(결제 뒤 화면 시안 B, 2026-11-29).
+   * 예전엔 결제 전과 똑같은 작업실로 돌아와 결제가 된 건지, 어디서 무엇이 써지는지 알기 어려웠다(사장님).
+   */
+  const [paidMoment, setPaidMoment] = useState(false);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("paid") === "1") {
+      url.searchParams.delete("paid");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+      paidMomentUntil = Date.now() + (matchMedia("(prefers-reduced-motion: reduce)").matches ? 2400 : 1900);
+    }
+    // 휴대폰 작업실은 처음 열 때 대화 칸을 한 번 다시 그린다 — 주소의 표시는 이미 지웠으니 시각으로 이어 보인다
+    const left = paidMomentUntil - Date.now();
+    if (left <= 0) return;
+    setPaidMoment(true);
+    const timer = window.setTimeout(() => setPaidMoment(false), left);
+    return () => window.clearTimeout(timer);
+  }, []);
   const autoStarted = useRef(false);
   useEffect(() => {
     if (autoStarted.current || !plan || !loaded || blocked || aiBusy) return;
@@ -1548,8 +1570,10 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     <div className={styles.noticeActions}><Link href={`/plan/pay?${new URLSearchParams({ planId: plan.planId, planType: plan.planType, product: "regen" }).toString()}`}>{regenShort.pack ? `다시 생성 ${regenShort.pack.count}회 추가 (${regenShort.pack.amount.toLocaleString("ko-KR")}원)` : "다시 생성 횟수 추가"}<ChevronRight size={16} aria-hidden="true" /></Link></div>
   </div> : null;
   /* 작업실 대화 칸의 작성 진행 카드(팝업 대신) · 끝난 뒤 마무리 말 — 작업실 밖에서는 둘 다 없다. 멈춘 이유를 알면 카드 바로 아래에 */
+  /* 결제한 사업의 영수증 한 줄 — 작성 진행 · 마무리 말 바로 위에 남는다(시안 B) */
+  const paidReceipt = embedded && (paidPlan || (generation.state?.total ?? 0) > PREVIEW_SECTION_COUNT) ? <div className={styles.paidReceipt} data-paid-receipt><i aria-hidden="true"><Check size={13} strokeWidth={3} /></i><b>결제됐어요</b><span>사업계획서 전체</span></div> : null;
   const studioRun = embedded && plan && generation.state && (generating || runStalled)
-    ? <div ref={runCard}><GenerationCard state={generation.state} onRetry={startPrepare} retryDisabled={blocked || aiBusy || preparing} onOpen={() => showPlan(plan.planId)} note={null} compact={pro} />{regenFailure}</div> : null;
+    ? <div ref={runCard}>{paidReceipt}<GenerationCard state={generation.state} onRetry={startPrepare} retryDisabled={blocked || aiBusy || preparing} onOpen={() => showPlan(plan.planId)} note={null} compact={pro} />{regenFailure}</div> : null;
   /* 진행 카드가 처음 나타나면(방금 '사업계획서 만들기'를 눌렀다) 따라 내려가 카드 전체를 보인다 — 그 뒤 진행으로 카드 키가 바뀌면 ResizeObserver 가 따라간다 */
   const runShown = !!studioRun;
   useEffect(() => {
@@ -1561,7 +1585,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const studioTurn = studioRun ?? (embedded && plan && justFinished
     ? unpaidNow || plan.missingSections
       ? <DocumentLockedTurn pro={pro} planId={plan.planId} chatEdit={COACH_EDIT_CHAT} onChatEdit={() => showPlan(plan.planId)} partial={unpaidNow ? "preview" : "missing"} remaining={plan.missingSections} onPlan={() => showPlan(plan.planId)} />
-      : <GenerationFinishedTurn onPlan={() => showPlan(plan.planId)} onHomepage={() => navigate(homepageHref(plan.planId))} /> : null);
+      : <>{paidReceipt}<GenerationFinishedTurn onPlan={() => showPlan(plan.planId)} onHomepage={() => navigate(homepageHref(plan.planId))} /></> : null);
 
   /*
    * ── 작업실 3단계: 대화로 고치기 · 계획서를 쓰는 동안 보낸 요청 ──────────
@@ -2132,6 +2156,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
           onKeyDown={event => { if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(event.key)) { manualScroll.current = true; if (["PageUp", "Home", "ArrowUp"].includes(event.key)) follow.current = false; } }}
           onScroll={event => { if (!manualScroll.current) return; const node = event.currentTarget; follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80; if (follow.current) setUnseen(false); }}><div className={styles.inputContent}>
           {/* '사업계획서 만들기'를 누른 뒤 — 단추가 화면 밖으로 밀려도 알 수 있게 화면 전체에 같은 로딩(얇은 원)을 덮는다 */}
+          {paidMoment && typeof document !== "undefined" && createPortal(<div className={styles.paidMoment} role="status" data-paid-moment><div><i aria-hidden="true"><Check size={30} strokeWidth={3} /></i><b>결제됐어요</b><span>지금부터 {plan ? chaptersForType(plan.planType).reduce((sum, chapter) => sum + chapter.sections.length, 0) : 10}개 항목을 써요</span></div></div>, document.body)}
           {preparing && <div className={styles.prepareCover}><PlanLoading fill={!embedded} note="사업계획서를 준비하고 있어요" /></div>}
           {!loaded ? (onLoadingChange ? null : <PlanLoading fill={!embedded} note="대화를 불러오고 있어요" />) : loginGate ? <LoginGate guestStudio={embedded} wide={pro} /> : !plan ? replyTurn ? <><div className={styles.assistantMessage}><ChatSpeaker /><p>어떤 사업을 생각하고 계세요?</p></div><article className={styles.userMessage} data-coach-message="user"><p>{replyTurn.initialText}</p></article><LiveComment comment={liveComment.comment} onDismiss={liveComment.dismiss} /><div ref={currentTurn}><ReplyTyping /></div></> : newEntry ? <><EntryChoices disabled={blocked} initialMessage={draft.introMessage} onStart={startFromCard} coach={coach} depth={startDepth} aiReply={liveComment.comment ? <LiveComment comment={liveComment.comment} /> : undefined} /></> : !loadFailed && (signedIn ? <section className={styles.empty}><EmptyIcon icon={FolderOpen} />{/* 주소의 사업을 못 찾았으면 다른 화면과 같은 말과 '내 사업으로'(MissingBusiness) — 예전엔 '저장한 사업이 없습니다'(합니다체)였다 */}{searchParams.get("planId") ? <><h1>{MISSING_BUSINESS_TITLE}</h1><AppButton href="/plan" variant="primary" className={styles.primaryButton}>내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton></> : <><h1>저장한 사업이 없어요</h1><AppButton href="/plan/chat?new=1" variant="primary" className={styles.primaryButton}>새 사업 기획<ChevronRight size={18} aria-hidden="true" /></AppButton></>}</section>
               /*
