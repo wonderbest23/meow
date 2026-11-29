@@ -62,7 +62,7 @@ export default function PlanPayResult() {
    * 작업실로 보낼 수 있으면(작업실 + 새 대화 화면이 둘 다 켜짐 — STUDIO_REDIRECT) 작업실 대화 칸에서 작성을 시작한다(?start=1 은 그대로).
    * 작업실만 켜져 있으면 작업실이 예전 대화로 되돌려 보내니, 처음부터 예전 대화 화면의 start=1 로 간다.
    */
-  const startHref = startsDocument ? (STUDIO_REDIRECT ? studioHref(planId!, "chat", { start: "1" }) : `/plan/chat?${new URLSearchParams({ planId: planId!, start: "1" }).toString()}`) : null;
+  const startHref = startsDocument ? (STUDIO_REDIRECT ? studioHref(planId!, "chat", { start: "1", paid: "1" }) : `/plan/chat?${new URLSearchParams({ planId: planId!, start: "1" }).toString()}`) : null;
   const doneHref = startHref ?? (homepageProduct ? siteHref : planHref);
   /*
    * 계획서·묶음 결제가 승인되면 누르지 않아도 작성 화면으로 넘어간다(거기서 ?start=1 이 작성을 시작한다).
@@ -74,7 +74,8 @@ export default function PlanPayResult() {
   const autoStart = ok && !!startHref;
   useEffect(() => {
     if (!autoStart || !startHref) return;
-    const timer = window.setTimeout(() => router.replace(startHref), 1500);
+    // 기다리지 않는다 — '결제됐어요' 순간은 작업실이 크게 한 번 보인다(결제 뒤 화면 시안 B, 2026-11-29)
+    const timer = window.setTimeout(() => router.replace(startHref), STUDIO_REDIRECT ? 150 : 1500);
     return () => window.clearTimeout(timer);
   }, [autoStart, startHref, router]);
   const doneLabel = startsDocument ? "사업계획서 작성 시작하기" : product === "homepage" ? "홈페이지 고치러 가기" : product === "domain" ? "도메인 연결하러 가기" : product === "domain-purchase" ? "진행 상황 보기" : product === "tokens" ? "AI 수정 쓰러 가기" : "사업계획서로 가기";

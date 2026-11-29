@@ -113,7 +113,7 @@ export function PlanDocumentBody() {
   }, [generation.state, documentPlanId]); // eslint-disable-line react-hooks/exhaustive-deps
   // A finished run with a section still missing stopped there (that section failed twice) — stop showing "writing".
   const writing = generation.state?.active && !["errored", "terminated", "complete"].includes(generation.state.runStatus ?? "")
-    ? { done: generation.state.done, total: generation.state.total, current: generation.state.sections.find(section => !section.done)?.title ?? null } : null;
+    ? { done: generation.state.done, total: generation.state.total, current: generation.state.sections.find(section => !section.done)?.title ?? null, sections: generation.state.sections } : null;
   const [coachHref, setCoachHref] = useState<string | null>(null);
   const [contextNotice, setContextNotice] = useState("");
   const [completionKey, setCompletionKey] = useState<string | null>(null);

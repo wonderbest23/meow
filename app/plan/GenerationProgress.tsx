@@ -245,6 +245,8 @@ export function GenerationCard({ state, onRetry, retryDisabled = false, onOpen, 
       <span>{stalled ? `${done}/${total} 항목 완성` : eta ?? "보통 5분 안팎"}</span>
     </header>
     <progress value={done} max={total || 1} aria-label={`작성한 항목 ${done}/${total}`} />
+    {/* 휴대폰 대화 탭: 계획서 탭으로 건너가는 길 — 어디서 무엇이 써지는지 바로 볼 수 있게(시안 B, 2026-11-29) */}
+    {!stalled && onOpen && <button type="button" className={styles.cardOpen} onClick={onOpen}>계획서에서 보기 ›</button>}
     {/* 멈췄으면 다 쓴 장 이름만(다시 쓰기 카드). 쓰는 중이면 지금 하는 일 목록 — 지금 쓰는 줄이 바뀔 때만 읽힌다 */}
     {stalled ? finished.length > 0 && <p className={styles.cardDone}><Check size={14} aria-hidden="true" />{finished.map(section => section.title).join(" · ")}</p>
       : current && <WorkNarration narration={narration} announce />}

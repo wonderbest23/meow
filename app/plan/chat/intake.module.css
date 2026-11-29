@@ -1529,3 +1529,17 @@ button.workLogRow { min-height: 32px; }
 /* 작은 아이콘 단추의 누르는 자리 — 보이는 크기는 그대로 두고 손가락이 닿는 자리만 40px 넘게(2026-11-29 전수 조사: 보내기 28px · 복사 32px) */
 .composerRound::after, .metaButton::after, .queueButton::after { content: ""; position: absolute; inset: -8px; }
 .queueButton { position: relative; }
+
+/* 결제 직후 한 번(시안 B) — 작업실 위 큰 초록 체크 1.9초, 그 뒤 대화 칸의 영수증 한 줄로 남는다 */
+.paidMoment { position:fixed; inset:0; z-index:60; display:grid; place-items:center; padding:max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background:color-mix(in srgb, var(--app-bg) 82%, transparent); backdrop-filter:blur(3px); animation:paidFade 1.9s ease forwards; pointer-events:none; }
+.paidMoment > div { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; animation:paidPop .5s cubic-bezier(.2,.9,.3,1.3); }
+.paidMoment i { display:grid; place-items:center; width:64px; height:64px; border-radius:50%; background:var(--app-success); color:var(--app-bg); box-shadow:0 10px 28px color-mix(in srgb, var(--app-success) 30%, transparent); }
+.paidMoment b { font-size:1.25rem; color:var(--app-text); }
+.paidMoment span { color:var(--app-muted); font-size:.9375rem; }
+.paidReceipt { display:grid; grid-template-columns:auto 1fr; column-gap:8px; align-items:center; margin:0 0 10px; padding:9px 12px; border-radius:12px; background:var(--app-success-bg); color:var(--app-success); font-size:.875rem; }
+.paidReceipt i { grid-row:1 / span 2; display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--app-success); color:var(--app-bg); }
+.paidReceipt b { font-weight:700; }
+.paidReceipt span { color:var(--app-body); font-size:.78125rem; }
+@keyframes paidPop { from { transform:scale(.7); opacity:0; } to { transform:none; opacity:1; } }
+@keyframes paidFade { 0%, 75% { opacity:1; } 100% { opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .paidMoment, .paidMoment > div { animation:none; } }
