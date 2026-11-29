@@ -53,13 +53,13 @@ export default function DeletedBusinessGuard() {
   useEffect(() => {
     if (!shown) return;
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
-    const timer = window.setTimeout(() => router.replace("/plan"), 4000);
+    const timer = window.setTimeout(() => router.replace("/plan?view=all"), 4000);
     return () => window.clearTimeout(timer);
   }, [shown, router]);
   if (!shown) return null;
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="deleted-business-title" onCancel={event => { event.preventDefault(); router.replace("/plan"); }}>
+  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="deleted-business-title" onCancel={event => { event.preventDefault(); router.replace("/plan?view=all"); }}>
     <h2 id="deleted-business-title">삭제된 사업이에요</h2>
     <p>잠시 뒤 내 사업 목록으로 옮겨 갈게요.</p>
-    <AppButton variant="primary" href="/plan" replace autoFocus>내 사업으로</AppButton>
+    <AppButton variant="primary" href="/plan?view=all" replace autoFocus>내 사업으로</AppButton>
   </dialog>;
 }

@@ -856,13 +856,14 @@ export default function Studio() {
   const pcBar = (menu: ChromeMenu) => <header className={styles.topBar} data-collapsed={!focus && chatCollapsed || undefined} data-missing={missing || undefined} data-focus={focus || undefined} data-opened={slidIn || undefined}>
     <div className={styles.chatHead}>
       {!focus && menu.button(styles.tool, 16)}
-      <BizMenu planId={planId} title={businessTitle} canRename={!!plan && !isSamplePlan(planId) && !missing} onRenamed={setTitle} className={styles.bizName}
-        label={<><h1 className={styles.bizTitle}>{businessTitle}</h1><ChevronDown aria-hidden="true" /></>} />
+      {/* 로그인이 필요하거나 사업을 찾지 못한 화면에는 이름 · 기록 단추가 할 일이 없다 — 가운데 안내와 단추만(2026-11-29 전수 조사) */}
+      {!missing && <BizMenu planId={planId} title={businessTitle} canRename={!!plan && !isSamplePlan(planId) && !missing} onRenamed={setTitle} className={styles.bizName}
+        label={<><h1 className={styles.bizTitle}>{businessTitle}</h1><ChevronDown aria-hidden="true" /></>} />}
       <span className={styles.grow} />
       {/* 한 칸 대화: 사업 방향을 정리한 뒤 계획서를 쓰기 전에도 개업 준비로 가는 길 하나 — 그 칸이 열려 있을 때만(잠금 규칙 그대로). 누르면 작업실이 열린다 */}
       {focus && !!hubState?.coach?.design && !locks.operations && <button type="button" className={styles.sharePill} onClick={() => pickPage("operations")}>{tabLabel("operations")}</button>}
       {headerSlot("chat")}
-      {(focus || !chatCollapsed) && <ToolButton label="지금까지 답한 기록 보기" icon={<History aria-hidden="true" />} disabled={!plan || missing || isSamplePlan(planId) || noChat} onClick={() => sendStudioCommand("chat-summary")} />}
+      {!missing && (focus || !chatCollapsed) && <ToolButton label="지금까지 답한 기록 보기" icon={<History aria-hidden="true" />} disabled={!plan || missing || isSamplePlan(planId) || noChat} onClick={() => sendStudioCommand("chat-summary")} />}
       {focus ? relogin : <ToolButton label={chatCollapsed ? "대화 열 펴기" : "대화 열 접기"} pressed={chatCollapsed} icon={chatCollapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />} onClick={() => setChatCollapsed(value => !value)} />}
     </div>
     {!missing && !focus && <div className={styles.toolbar}>
@@ -885,7 +886,8 @@ export default function Studio() {
       <span className={styles.grow} />
       <div className={styles.tbActs}>
         {relogin}
-        <button type="button" className={styles.sharePill} title={shareTitle} aria-label={shareTitle} disabled={!publicUrl} onClick={() => void share()}>공유</button>
+        {/* 홈페이지를 공개해야 쓸 수 있다 — 늘 꺼진 채 보이면 왜 꺼졌는지 마우스를 올려야 알았다. 쓸 수 있을 때만 보인다(2026-11-29 전수 조사) */}
+        {publicUrl && <button type="button" className={styles.sharePill} title={shareTitle} aria-label={shareTitle} onClick={() => void share()}>공유</button>}
         {!chatOnly && headerSlot(rightTab)}
       </div>
     </div>}
@@ -907,11 +909,12 @@ export default function Studio() {
   </>;
   const mobileHead = chatVisible ? <header className={styles.mHead} data-focus={focus || undefined}>
     <Link className={styles.round44} href="/plan" aria-label="첫 화면으로" title="첫 화면으로"><X aria-hidden="true" /></Link>
-    <BizMenu planId={planId} title={businessTitle} canRename={!!plan && !isSamplePlan(planId) && !missing} onRenamed={setTitle} className={styles.namePill} align="center"
-      label={<><h1 className={styles.bizTitle}>{businessTitle}</h1><ChevronDown aria-hidden="true" /></>} />
-    <button type="button" className={styles.round44} aria-label={`미리보기 보기${anyUnread ? " (새 소식)" : ""}`} title={chatOnly ? "대화를 마치면 열려요" : "미리보기 보기"} disabled={chatOnly || missing} onClick={() => selectTab(lastRight, { focus: "heading" })}>
+    {/* 사업을 찾지 못했거나 로그인이 필요하면 이름 알약 · 미리보기 단추를 두지 않는다 — 가운데 안내 · 단추만(2026-11-29) */}
+    {missing ? <span className={styles.grow} /> : <BizMenu planId={planId} title={businessTitle} canRename={!!plan && !isSamplePlan(planId) && !missing} onRenamed={setTitle} className={styles.namePill} align="center"
+      label={<><h1 className={styles.bizTitle}>{businessTitle}</h1><ChevronDown aria-hidden="true" /></>} />}
+    {!missing && <button type="button" className={styles.round44} aria-label={`미리보기 보기${anyUnread ? " (새 소식)" : ""}`} title={chatOnly ? "대화를 마치면 열려요" : "미리보기 보기"} disabled={chatOnly || missing} onClick={() => selectTab(lastRight, { focus: "heading" })}>
       <ChevronRight aria-hidden="true" />{anyUnread && <i className={styles.dot} aria-hidden="true" />}
-    </button>
+    </button>}
   </header> : missing ? null : <header className={styles.mHead}>
     <button type="button" className={styles.round44} aria-label={`대화로 돌아가기${unread.includes("chat") ? " (새 소식)" : ""}`} title="대화로 돌아가기" onClick={() => selectTab("chat", { focus: "heading" })}>
       <ChevronLeft aria-hidden="true" />{unread.includes("chat") && <i className={styles.dot} aria-hidden="true" />}

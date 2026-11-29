@@ -380,7 +380,7 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
     /* 아직 쓸 수 없는 주 단추(없는 홈페이지의 공개하기 · 쓰기 전 계획서의 내려받기)는 꺼서 보이지 않고 자리만 둔다 */
     assert.match(read("../app/plan/studio/Studio.tsx"), /locks\[rightTab\] \|\| rightTab === "plan" && !planTools\s+\/\*[^*]*\*\/\s+\? <span className=\{styles\.mHeadSpace\} aria-hidden="true" \/>/);
     /* 안 쓴 항목이 남은 계획서 — 쉽게 보기가 '다 만들어졌어요'라고 하지 않고, 저절로 먼저 뜨지 않고, 남은 항목 목차는 쉽게 보기에서도 보인다 */
-    assert.match(read("../app/plan/document/EasyView.tsx"), /remaining > 0 \? `지금까지 쓴 항목으로 정리했어요\. 남은 \$\{remaining\}개 항목은 \$\{writing \? "지금 쓰고 있어요" : "아직 쓰기 전이에요"\}` : "계획서와 준비물이 다 만들어졌어요"/);
+    assert.match(read("../app/plan/document/EasyView.tsx"), /remaining > 0 \? `지금까지 쓴 항목으로 정리했어요\. 남은 \$\{remaining\}개 항목은 \$\{writing \? "지금 쓰고 있어요" : "아직 쓰기 전이에요"\}` : "계획서가 다 만들어졌어요"/);
     /* 쓰는 중에는 남은 수를 진행에서 세고, 요약은 다 쓴 계획서에서만 저절로 뜬다(2026-11-29) */
     assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /remaining=\{props\.writing \? Math\.max\(0, props\.writing\.total - props\.writing\.done\) :/);
     assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /!grouped\.length \|\| !props\.allWritten \|\| props\.writing \|\|/);

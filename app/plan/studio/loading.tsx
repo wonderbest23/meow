@@ -35,7 +35,7 @@ export default function StudioLoading() {
       <span className={styles.namePill}><span className={styles.bizTitle}>{title || " "}</span><ChevronDown aria-hidden="true" /></span>
       <button type="button" className={styles.round44} aria-label="미리보기 보기" disabled><ChevronRight aria-hidden="true" /></button>
     </header>}>
-      <PlanLoading fill variant="compact" note="작업실을 불러오고 있어요" />
+      <PlanLoading fill variant="compact" note="사업을 불러오고 있어요" />
     </BusinessAppChrome>
   </main>;
 }

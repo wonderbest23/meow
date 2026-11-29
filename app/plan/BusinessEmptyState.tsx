@@ -48,6 +48,6 @@ export default function BusinessEmptyState({ kind = "planning", heading = "h1" }
     title={kind === "missing" ? MISSING_BUSINESS_TITLE : kind === "plans" ? "아직 등록된 사업이 없어요" : "아직 진행 중인 기획이 없어요"}
     actions={<>
       <AppButton variant="primary" href="/plan/chat?new=1">시작하기<ChevronRight size={18} aria-hidden="true" /></AppButton>
-      {kind === "missing" && <AppButton variant="secondary" href="/plan">내 사업 목록으로</AppButton>}
+      {kind === "missing" && <AppButton variant="secondary" href="/plan?view=all">내 사업 목록으로</AppButton>}
     </>} />;
 }
