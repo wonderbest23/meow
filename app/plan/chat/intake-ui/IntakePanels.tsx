@@ -1059,6 +1059,8 @@ export function NextStepAction({ snapshot, prepared, disabled, aiBusy, onDesign,
     : step === "prepare" ? `지금까지 만든 건 사업 방향 요약이에요. 이 버튼을 누르면 이 내용으로 정식 사업계획서 문서를 작성해요. 전체는 ${sectionCount}개 항목(재무표 포함)이고, 결제 전에는 첫 항목만 먼저 써서 보여 드려요. 나머지는 결제한 뒤에 이어서 써요. 몇 분 걸리고, 다 되면 바로 열 수 있어요.`
     : "사업계획서 문서는 언제든 다시 열 수 있어요.";
   const reapply = step === "prepare" && snapshot.hasDocuments && snapshot.documentStatus === "stale";
+  // 결제 전인데 답을 고쳤으면 '무료 반영'이 아니라 결제가 다음 단계다 — 결제 전에는 다시 써 주지 않고, 결제하면 고친 내용으로 전체를 쓴다(2026-11-29 운영: 단추가 사라지거나 '무료 5번 남음'이 떴다)
+  if (step === "prepare" && snapshot.hasDocuments && reapply && unpaid && !jobActive) return <div className={styles.rewriteAction} data-step={step} data-pay-cta><AppButton type="button" variant="primary" className={styles.primaryButton} disabled={locked} onClick={onPrepare}><FileText size={18} aria-hidden="true" />{payLabel ?? "결제하기 →"}</AppButton></div>;
   // 바뀐 내용은 없고 아직 안 쓴 항목만 남았으면(결제 전 첫 항목만 있음, 작성 중 실패) 남은 항목만 이어서 쓴다 — 다시 생성 횟수를 쓰지 않는다
   if (step === "prepare" && snapshot.hasDocuments && !reapply && snapshot.missingSections) return <div className={styles.rewriteAction} data-step={step} data-pay-cta={unpaid && !jobActive || undefined}>{jobActive ? <JobProgress snapshot={snapshot} announce={announce} /> : <AppButton type="button" variant="primary" className={styles.primaryButton} disabled={locked} onClick={onPrepare}><FileText size={18} aria-hidden="true" />{unpaid ? payLabel ?? "결제하기 →" : `남은 ${snapshot.missingSections}개 항목 이어서 작성하기`}</AppButton>}</div>;
   if (minimal && !jobActive && (step === "prepare" && !snapshot.hasDocuments || step === "open")) return <div className={styles.resultAction} data-step={step}>

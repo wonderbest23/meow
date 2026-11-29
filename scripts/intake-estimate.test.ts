@@ -148,10 +148,37 @@ async function main() {
     ["월 15만원 회원권 필라테스 스튜디오를 열고 싶어요", { price: 150_000, priceMonthly: true }], ["직원 2명 두고 미용실을 열려고 해요", { people: "직원·아르바이트 1~2명" }],
     ["부부가 함께 국밥집을 차리려고 해요", { people: together }], ["친구랑 같이 수제 버거집을 열려고 해요", { people: together }],
     // 읽으면 안 되는 것: 월세·월급·구독자 수·연 매출은 가격·자금·목표가 아니고, 창업자 자신과 함께 놀러 오는 친구는 고객·동업자가 아니다
-    ["월세 200만원 상가에서 꽃집을 하려고 해요", {}], ["월급 300만원 받던 직장인인데 빵집을 하고 싶어요", {}], ["구독자 1만 명 유튜브 채널로 수익을 내고 싶어요", {}],
+    ["월세 200만원 상가에서 꽃집을 하려고 해요", { costParts: 1 }], ["월급 300만원 받던 직장인인데 빵집을 하고 싶어요", {}], ["구독자 1만 명 유튜브 채널로 수익을 내고 싶어요", {}],
     ["연 매출 1억 목표로 온라인 쇼핑몰을 하려고 해요", {}], ["친구와 함께 놀러 갈 수 있는 보드게임카페를 하고 싶어요", {}], ["어린이집을 하려고 해요", {}],
   ];
   for (const [text, facts] of reads) assert.deepEqual(JSON.parse(JSON.stringify(readSentence(text))), facts, `${text}: 문장에서 읽은 것`);
+  /*
+   * 손님이 적은 숫자는 기준값이 덮지 않는다(2026-11-29 운영: 8,000원이 7,000원으로, '매달 250만 원'이 준비 예산으로 들어갔다).
+   * 금액의 뜻은 그 금액이 든 구절 안에서만 정하고, 뜻을 못 정한 금액이 있으면 돈 칸은 채우지 않고 묻는다.
+   */
+  const dosirak = "아파트 단지 상가 1층에서 혼자 수제 도시락 가게를 열고 싶어요. 그날 도시락 1종을 8,000원에 매장 방문 포장으로만 팔아요. 점심(11시~13시)엔 근처 직장인, 저녁(16시 반~18시 반)엔 단지 맞벌이 가정이 손님이에요. 주 6일 열고, 혼자 하루 최대 60개 만들 수 있고, 일주일에 60시간 일할 수 있어요. 도시락 1개 재료비는 3,500원, 매달 나가는 돈은 250만 원 정도로 봐요. 준비 예산은 1,000만~3,000만 원이고, 목표는 문 연 뒤 6개월 안에 손익분기예요.";
+  const lunch = readSentence(dosirak);
+  assert.deepEqual([lunch.price, lunch.unitCost, lunch.monthlyCost, lunch.budget, lunch.budgetRange, lunch.unread ?? 0], [8000, 3500, 2_500_000, 10_000_000, "1,000만원~3,000만원", 0], "도시락 문장: 가격 · 재료비 · 매달 비용 · 예산 범위를 각자 구절에서 읽는다");
+  const lunchDraft = estimateIntake(dosirak);
+  assert.deepEqual([lunchDraft.answers.price, lunchDraft.answers["structure.unitCost"], lunchDraft.answers["structure.cost"], lunchDraft.answers.budget, lunchDraft.answers.channel], ["8000원", "3500원", "2500000원", "1,000만원~3,000만원", "매장 방문"], "도시락 문장: 적은 값이 그대로 들어간다");
+  for (const id of ["price", "structure.unitCost", "structure.cost", "budget", "hoursPerWeek", "channel"]) assert.ok(lunchDraft.stated.includes(id), `${id}: 말한 값으로 표시`);
+  const statedReads: [string, Partial<Record<"price" | "unitCost" | "monthlyCost" | "budget", number>> & { budgetRange?: string }][] = [
+    ["네일샵을 열 건데 기본 케어 4만원 받고, 재료비는 5천원쯤 들어요. 고정비 200만원.", { price: 40_000, unitCost: 5000, monthlyCost: 2_000_000 }],
+    ["김밥집을 하는데 한 줄 4,000원에 팔고 재료비는 1,600원, 매월 나가는 비용은 400만 원, 퇴직금 6천만원으로 준비해요", { price: 4000, unitCost: 1600, monthlyCost: 4_000_000, budget: 60_000_000 }],
+    ["떡볶이 포장 전문점을 하려고요. 1인분 5천원, 배달은 안 해요.", { price: 5000 }],
+    ["세차장 창업. 1회 2만원, 한 달 고정비 500만원, 예산 1억~1억5천만원", { price: 20_000, monthlyCost: 5_000_000, budget: 100_000_000, budgetRange: "1억원~1억5천만원" }],
+    ["수학 과외를 회당 4만원에 하려고요. 한 달에 나가는 돈은 30만원 정도예요.", { price: 40_000, monthlyCost: 300_000 }],
+    ["동네 책방을 하고 싶어요. 책 한 권 평균 15,000원이고 권당 원가는 10,500원이에요.", { price: 15_000, unitCost: 10_500 }],
+  ];
+  for (const [text, want] of statedReads) { const got = readSentence(text) as Record<string, unknown>; for (const [key, value] of Object.entries(want)) assert.equal(got[key], value, `${text}: ${key}`); assert.equal(got.unread ?? 0, 0, `${text}: 뜻을 못 정한 금액이 없다`); }
+  // 뜻을 못 정한 금액이 있으면(값만 적고 무슨 돈인지 안 적음) 돈 칸에 기준값을 넣지 않는다 — 그 질문을 묻는다
+  const vague = estimateIntake("베이커리 카페요. 빵은 3천원대, 커피는 4천원대로 생각해요.").answers;
+  assert.deepEqual([vague.price, vague["structure.unitCost"], vague["structure.cost"]], [undefined, undefined, undefined], "못 읽은 금액이 있으면 돈 칸은 묻는다");
+  // 월세 · 인건비만 적었으면 매달 비용 합계를 기준값으로 채우지 않는다
+  assert.equal(estimateIntake("키즈카페 입장료 2시간 15,000원, 임대료 700만원, 인건비 600만원, 창업 비용 2억").answers["structure.cost"], undefined, "매달 비용의 일부만 적었으면 합계는 묻는다");
+  // 금액을 적지 않은 문장은 예전처럼 기준값으로 채운다
+  const plain = estimateIntake("동네에서 수제 도시락 가게를 열고 싶어요");
+  assert.ok(plain.answers.price && plain.answers["structure.cost"] && !plain.stated.includes("price"), "금액이 없는 문장은 기준값(제안)으로 채운다");
   // 읽은 가격에는 건당 비용이 같은 비율로 따라가고, 한 달 값으로 적은 가격은 한 달 회원 수로 센다(건당 자리에 두면 매출이 몇십 배로 부푼다)
   const coffee = estimateIntake("한 잔 3,500원 테이크아웃 커피 전문점을 하려고 해요").answers;
   assert.deepEqual([coffee.price, coffee["structure.unitCost"]], ["3500원", "1200원"]);

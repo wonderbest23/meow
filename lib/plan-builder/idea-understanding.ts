@@ -197,11 +197,11 @@ export type UnderstandResult = { understood: Understood; model: string; totalMs:
  * timeoutMs: AI에 줄 시간 — 부르는 쪽(understand 경로)이 요청을 받은 때부터 잰 남은 시간을 준다(intake-timing understandAiBudget).
  * UNDERSTAND_AI_MIN_MS 보다 적으면 AI를 부르지 않고 시간 초과로 끝낸다.
  */
-export async function understandIdea(config: LLMConfig, text: string, signal?: AbortSignal, timeoutMs = 7_000): Promise<UnderstandResult> {
+export async function understandIdea(config: LLMConfig, text: string, signal?: AbortSignal, timeoutMs = 7_000, options: { /** 말한 값만 읽는다(짐작 호출을 하지 않는다) — 사업 방향 정리 직전의 다시 읽기 */ statedOnly?: boolean; /** 화면이 기다리지 않는 자리에서 쓸 더 긴 기다림 */ waitMs?: number } = {}): Promise<UnderstandResult> {
   const started = Date.now(), input = text.slice(0, UNDERSTAND_MAX_INPUT);
   if (!(timeoutMs >= UNDERSTAND_AI_MIN_MS)) return { understood: {}, model: config.model, totalMs: 0, failure: "timeout" };
   let failure: LLMFailure["code"] | undefined;
-  const wait = Math.min(7_000, timeoutMs);
+  const wait = options.waitMs ?? Math.min(7_000, timeoutMs);
   const [raw, rawGuess] = await Promise.all([
     completeJson(config, {
       kind: "intake-understand", system: RULES, user: JSON.stringify({ text: input }),
@@ -211,7 +211,7 @@ export async function understandIdea(config: LLMConfig, text: string, signal?: A
       onFailure: event => { failure = event.code; },
     }),
     // 짐작이 실패하거나 늦으면 짐작만 빠진다 — '말한 것' 결과는 그대로 쓴다
-    completeJson(config, {
+    options.statedOnly ? null : completeJson(config, {
       kind: "intake-guess", system: GUESS_RULES, user: JSON.stringify({ text: input, fallback: fallbackBusiness(input) }),
       jsonSchema: { name: "guessed_idea", schema: guessSchema }, anthropicJsonSchema: true, effort: "low",
       maxOutputTokens: 480, timeoutMs: wait, allowFallback: false, signal,

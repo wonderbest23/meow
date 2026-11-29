@@ -15,7 +15,9 @@ import { businessProfile } from "./business-launch";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
 import { INTAKE_KEY, type IntakeCommand, type IntakeJob, type IntakeJobRequest, type IntakeState } from "./intake-types";
 import { applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, clearIntakeEstimates, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX } from "./intake-core";
-import { RUNNING_SIGNAL, SHAPED_SIGNAL } from "./idea-understanding";
+import { RUNNING_SIGNAL, SHAPED_SIGNAL, understandIdea, understoodAnswers } from "./idea-understanding";
+import { resolveTextLLMConfig } from "../llm/config";
+import { suggestionConfig } from "./answer-suggestions";
 import { adoptRenamedTitle } from "./business-name";
 import { estimateIntake } from "./intake-estimate";
 import { COACH_FIELD_LABELS, coachFieldDisplay } from "./coach-presentation";
@@ -401,6 +403,35 @@ export function intakeDailyAllowance(shared: { error: unknown; data: unknown } |
   return { ok: memoryAllows(), source: "memory" };
 }
 
+/*
+ * 사업 방향을 정리하기 전에, 첫 문장 읽기가 빠졌으면(늦었거나 실패해서 버려진 경우) 손님이 적은 문장을 한 번 더 읽어 말한 값을 넣는다(2026-11-29).
+ * 처음 읽기는 화면이 기다리는 10.5초 안에 끝나야만 저장된다(intake-timing). 놓치면 그 뒤로 아무도 첫 문장을 다시 읽지 않아,
+ * 손님이 '8,000원'이라고 적은 가격이 업종 기준값(7,000원)으로 남은 채 사업 방향과 계획서가 써졌다(운영).
+ * 여기는 서버 작업 안이라 화면의 기다림과 부딪히지 않는다. 말한 값만 읽고(짐작은 하지 않는다), 기준값 · 글자 규칙이 넣은 칸만 바꾼다 — 손님이 직접 답한 칸은 그대로다.
+ * 읽기가 실패해도 사업 방향 정리는 그대로 간다.
+ */
+async function rereadFirstMessage<T extends { plan: ServerPlan; coach: CoachState; intake: IntakeState }>(request: IntakeJobRequest, claimed: T, jobId: string): Promise<T> {
+  const { plan, coach, intake } = claimed;
+  if (process.env.INTAKE_UNDERSTAND === "0" || process.env.INTAKE_BETA_SAFETY === "1") return claimed;
+  if (intake.understood || intake.mode !== "startup" || intake.depth === "expert" || Object.keys(plan.sections).length) return claimed;
+  const business = coach.fields.find(field => field.key === "business" && field.basis === "user")?.value.trim();
+  const config = suggestionConfig(resolveTextLLMConfig(request.ownerHash));
+  if (!business || !config) return claimed;
+  const result = await understandIdea(config, business, undefined, 12_000, { statedOnly: true, waitMs: 12_000 }).catch(() => null);
+  if (!result || result.failure) { console.info("[business-intake-job]", JSON.stringify({ event: "first-message-reread", jobId, ok: false, failure: result?.failure ?? "error" })); return claimed; }
+  const items = understoodAnswers(result.understood, intakeQuestions(intake, coach), coach.fields.find(field => field.key === "capacity")?.value);
+  try {
+    let applied = 0;
+    const next = await updateIntakeJob(request, (_plan, nowCoach, nowIntake, current) => {
+      if (current.status !== "running") throw new IntakeError("job_superseded", "기한이 지난 작업이에요", 409);
+      applied = applyUnderstood(nowCoach, nowIntake, items, `${jobId}:reread`, nextTimestamp(_plan.updatedAt));
+      nowIntake.understood = true;
+    });
+    console.info("[business-intake-job]", JSON.stringify({ event: "first-message-reread", jobId, ok: true, read: items.length, applied, ms: result.totalMs }));
+    return { ...claimed, ...next };
+  } catch (error) { if (error instanceof IntakeError && error.code === "job_superseded") throw error; return claimed; }
+}
+
 export async function executeIntakeJob(request: IntakeJobRequest, execution: { reserveCost?: import("../llm/intake-policy").IntakeCostReservation; budgetFailure?: () => { code: string; message: string } | null } = {}): Promise<{ ok: boolean }> {
   const startedAt = Date.now();
   let queueMs = 0;
@@ -592,6 +623,7 @@ export async function executeIntakeJob(request: IntakeJobRequest, execution: { r
        * 형식이 깨진 응답(invalid_json·invalid_response)이면 한 번만 다시 부른다. 운영에서 첫 요청이 이렇게 실패해
        * 사용자가 '다시 요청'을 눌러야 했다(2026-09-29). 한도·장애·시간 초과는 다시 부르지 않는다.
        */
+      claimed = await rereadFirstMessage(request, claimed, job.id);
       let raw: Record<string, unknown> | null = null;
       // 업종 가이드가 있으면 신고·등록 순서를 따로 넘긴다 — 가이드가 길이 때문에 맥락에서 빠져도 순서는 남게(2026-10-22 사업자등록 순서 어긋남)
       const guide = businessProfile(claimed.plan).playbook;

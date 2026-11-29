@@ -137,7 +137,7 @@ async function main() {
       } catch (error) { failures.push(name); console.error(`FAIL ${name}`, error); }
     }
     // freeUsed: the plan's five free fact reflects are already spent, so a rewrite goes through the regen quota.
-    async function seed(options: { intake?: boolean; section?: boolean; freeUsed?: boolean } = {}) {
+    async function seed(options: { intake?: boolean; section?: boolean; freeUsed?: boolean; preview?: boolean } = {}) {
       const at = new Date().toISOString(), id = randomUUID();
       const coach = { ...emptyCoach(), revision: 2, documentRevision: 2, stage: "startup" as const, ready: true };
       coach.fields = [{ key: "business", value: "Fixture photo service", basis: "user", quote: "Fixture photo service", messageId: "fixture-business" }];
@@ -146,6 +146,8 @@ async function main() {
         sections: options.section ? { "overview/summary": { markdown: "Original document", html: "<p>Original document</p>", generatedAt: at, coachRevision: 1 } } : {},
         answers: { [COACH_KEY]: { state: coach } } };
       if (options.intake) plan.answers[INTAKE_KEY] = { state: createIntake(coach, "startup", at) };
+      // 결제 전에 첫 항목만 써 둔 사업(무료 반영을 쓴 적 없음)
+      if (options.preview) plan.answers.__coach_generation = { revision: 1, runId: "coach-preview", keys: ["overview/summary"], paid: false, receipts: [], dispatchState: "reserved" };
       if (options.freeUsed) plan.answers.__coach_generation = { revision: 1, runId: "coach-earlier", keys: [], paid: false, receipts: [], dispatchState: "reserved", freeReflects: [at, at, at, at, at] };
       await store.savePlanState(owner, store.normalizeState({ plans: [plan], activePlanId: id }));
       return id;
@@ -324,6 +326,18 @@ async function main() {
       usage = { error: null, count: 0 };
       assert.equal((await prepare(id, requestId)).status, 200);
       assert.equal(attempts.length, 1);
+    });
+
+    await check("the first paid run rewrites a stale preview section without a quota lookup or a free reflect (2026-11-29)", async () => {
+      // 결제 전에 첫 항목을 받고 답을 고친 뒤 결제한 손님 — 횟수 확인이 죽어 있어도 첫 작성은 시작하고, 무료 반영 번수를 쓰지 않는다
+      const id = await seed({ section: true, preview: true }), before = attempts.length;
+      usage = { error: "offline", count: null };
+      const started = await prepare(id, randomUUID());
+      assert.equal(started.status, 200, JSON.stringify(started.body));
+      assert.equal(attempts.length, before + 1);
+      const generation = (await read(id)).plan.answers.__coach_generation as { free?: boolean; freeReflects?: string[]; paid?: boolean };
+      assert.equal(generation.paid, true); assert.equal(generation.free, true, "marked as a no-quota run"); assert.equal(generation.freeReflects, undefined, "no free reflect is spent");
+      usage = { error: null, count: 0 };
     });
 
     await check("free fact reflects skip the regen quota five times per plan, then the quota applies", async () => {

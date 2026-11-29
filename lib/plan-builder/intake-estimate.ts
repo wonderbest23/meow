@@ -79,7 +79,7 @@ export type KindRules = ((text: string, allow: (sector: ProposalSector, ksic: st
  * 질문 id → 짐작한 답(문자열). 고를 문구가 없는 질문은 빠진다 — 그 질문은 평소처럼 묻는다.
  * chosen·chosenKsic 은 사용자가 이미 고른 업종·분류다(짐작이 그것을 뒤집지 않는다). ksic 은 낱말 규칙으로 찾았을 때만 온다.
  */
-export function estimateIntake(text: string, chosen?: ProposalSector, rules?: KindRules, chosenKsic?: string | null): { sector: ProposalSector; ksic: string | null; /** 사전·규칙에서 사업 종류를 찾았는지 — 못 찾았으면 파는 것·고객은 짐작하지 않고 묻게 둔다 */ matched: boolean; /** 찾은 사업 종류의 이름(임시 제목에 쓴다) */ word: string | null; answers: Record<string, string> } {
+export function estimateIntake(text: string, chosen?: ProposalSector, rules?: KindRules, chosenKsic?: string | null): { sector: ProposalSector; ksic: string | null; /** 사전·규칙에서 사업 종류를 찾았는지 — 못 찾았으면 파는 것·고객은 짐작하지 않고 묻게 둔다 */ matched: boolean; /** 찾은 사업 종류의 이름(임시 제목에 쓴다) */ word: string | null; /** 문장에 손님이 직접 적은 값의 질문 id */ stated: string[]; answers: Record<string, string> } {
   // 흔한 표기 차이는 사전 표기로 맞춘 뒤 찾는다
   const spelled = text.replace(/까페/g, "카페").replace(/찌게/g, "찌개");
   // 문장이 앱·프로그램으로 끝나면 파는 것은 소프트웨어다 — 이때는 손님 업종 낱말('학원 전용')이 종류를 정하는 단서라 빼지 않는다
@@ -182,12 +182,19 @@ export function estimateIntake(text: string, chosen?: ProposalSector, rules?: Ki
   const answers: Record<string, string> = {
     price: `${price}원`,
     // 가격을 문장에서 읽었으면 건당 비용도 같은 비율로 맞춘다
-    "structure.unitCost": `${price === base.price ? base.unitCost : Math.round(price * base.unitCost / base.price / 100) * 100}원`,
-    "structure.cost": `${plantFits ? PLANT_COST(base.cost) : base.cost + wage}원`,
+    "structure.unitCost": `${read.unitCost ?? (price === base.price ? base.unitCost : Math.round(price * base.unitCost / base.price / 100) * 100)}원`,
+    "structure.cost": `${read.monthlyCost ?? (plantFits ? PLANT_COST(base.cost) : base.cost + wage)}원`,
     capacity: `${plantFits ? "직원 3명 이상" : read.people ?? kind?.people ?? (factory ? "직원·아르바이트 1~2명" : "대표자 혼자")} / ${plantAmount}`,
     goal: read.goal ?? "6개월 안에 손익분기 도달",
   };
-  if (read.budget) answers.budget = `${read.budget}원`;
+  if (read.budget) answers.budget = read.budgetRange ?? `${read.budget}원`;
+  // 손님이 문장에 적어 준 값 — 기준값(제안)이 아니라 '말씀대로 넣은 값'으로 보인다
+  const saidIds: string[] = [];
+  if (read.price && !platformFee) saidIds.push("price");
+  if (read.unitCost) saidIds.push("structure.unitCost");
+  if (read.monthlyCost) saidIds.push("structure.cost");
+  if (read.budget) saidIds.push("budget");
+  if (read.hours) saidIds.push("hoursPerWeek");
   if (read.hours) answers.hoursPerWeek = `${read.hours}시간`;
   for (const field of SUGGESTION_FIELDS) {
     // 하나로 정해 넣는 답은 1순위 업종 칩에서만 고른다 — 2순위 업종 칩이 섞이면 예약 앱의 고객이 '단체 예약 손님'이 됐다
@@ -228,6 +235,8 @@ export function estimateIntake(text: string, chosen?: ProposalSector, rules?: Ki
     if (WALK_IN.test(answers.problem ?? "")) delete answers.problem;
     answers.channel = soldAt;
   }
+  // 와서 가져가는 방식으로만 판다고 적었으면(방문 포장 · 포장으로만 · 테이크아웃 전문 · 배달은 안 함) 배달앱이 아니라 매장이다
+  if (SELLS_GOODS.has(sector) && answers.channel !== "매장 방문" && (/(?:방문|매장)\s*포장|포장\s*(?:으로)?만|포장\s*(?:전문|판매)|테이크\s*아웃\s*(?:전문|으?로?만)/.test(text) && !/배달\s*(?:도|과|이?랑|겸|병행)/.test(text) || /배달(?:앱)?(?:은|는)?\s*(?:안|하지\s*않)/.test(text))) { answers.channel = "매장 방문"; saidIds.push("channel"); }
   // 시장 안에서 하는 장사는 배달앱이 아니라 지나는 손님이다. 기업 출강은 개인 수강생이 아니라 회사 교육 담당자다
   if (/시장\s*(?:안|내|에서)/.test(text) && answers.channel === "배달앱") answers.channel = "매장 방문";
   if (/출강/.test(text) && kind) { answers.channel = "직접 영업·기존 거래처"; if (!read.customer || /^(?:기업|회사)$/.test(read.customer)) answers.customer = "직원 교육을 맡은 기업 인사·교육 담당자"; }
@@ -263,5 +272,9 @@ export function estimateIntake(text: string, chosen?: ProposalSector, rules?: Ki
   if (sided && kind && answers.offer && !PLAIN_WORD.test(side![1]) && rules?.knows?.(side![1].toLowerCase()) && !answers.offer.includes(side![1])) answers.offer = `${answers.offer} · ${side![1]}`;
   // 종류를 못 찾았으면 업종 표의 넓은 답(1회 서비스·개인 소비자)을 채우지 않는다 — 그 두 질문은 평소처럼 묻는다. 문장에 적은 고객은 둔다
   if (!kind) { if (sector !== "software") delete answers.offer; if (!read.customer) delete answers.customer; }
-  return { sector, ksic: (platform ?? rule)?.ksic ?? null, matched: !!kind, word: platform && !platformNamed ? null : kind?.word ?? null, answers };
+  // 문장에 금액이 있는데 무슨 돈인지 못 정했으면, 읽지 못한 돈 칸에는 기준값을 넣지 않는다 — 그 질문을 그대로 묻는다(적은 숫자를 기준값이 덮지 않게)
+  // 월세 · 인건비처럼 매달 나가는 돈의 일부만 적었으면 합계를 기준값으로 채우지 않고 묻는다
+  if (read.costParts && !read.monthlyCost) delete answers["structure.cost"];
+  if (read.unread) for (const id of ["price", "structure.unitCost", "structure.cost"]) if (!saidIds.includes(id)) delete answers[id];
+  return { sector, ksic: (platform ?? rule)?.ksic ?? null, matched: !!kind, word: platform && !platformNamed ? null : kind?.word ?? null, answers, stated: saidIds };
 }

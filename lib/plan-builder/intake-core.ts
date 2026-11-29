@@ -973,7 +973,7 @@ export function applyIntakeEstimates(plan: ServerPlan, coach: CoachState, intake
   const open = (id: string) => { const answer = intake.answers[id]; return !answer || !drafted && answer.messageId.endsWith(ESTIMATE_SUFFIX) && !answer.messageId.endsWith(GUESS_ESTIMATE); };
   // 업종을 '잘 모르겠어요'로 넘겼으면 고른 것이 없다 — 문장에서 찾은 종류를 그대로 쓴다(넓은 업종으로 걸러 '승마 체험장'을 못 찾던 문제)
   const free = !picked && (open("industry") || intake.answers.industry?.status === "unknown");
-  const { sector, ksic, matched, word, answers } = free ? estimateIntake(business, undefined, rules) : estimateIntake(business, intake.sector, rules, intake.ksic);
+  const { sector, ksic, matched, word, answers, stated } = free ? estimateIntake(business, undefined, rules) : estimateIntake(business, intake.sector, rules, intake.ksic);
   // 업종도 모르고 종류도 못 찾았으면 아무것도 채우지 않는다 — 업종 질문을 먼저 묻고, 고르면 그 업종으로 다시 채운다
   if (!picked && open("industry") && !matched) return;
   // AI가 잡아 준 사업 한 줄(intake.shaped)은 그 줄이 제목이다 — 낱말 기준표의 짧은 이름으로 바꾸지 않는다
@@ -997,8 +997,8 @@ export function applyIntakeEstimates(plan: ServerPlan, coach: CoachState, intake
      * 준비 예산·주당 시간은 문장에 적혀 있을 때만 들어온다(intake-estimate) — 짐작이 아니라 사용자가 한 말이다. '이렇게 알아들었어요'(:said)로 보이고
      * 다시 묻지 않는다(2026-11-16 점검: '쿠키 팔고 싶어요, 예산 300'이라고 적어도 예산 질문이 다시 나왔다). 다르면 눌러서 고친다.
      */
-    const said = question.id === "budget" || question.id === "hoursPerWeek";
-    const id = said ? `${requestId}${SAID_SUFFIX}` : messageId;
+    const said = stated.includes(question.id);
+    const id = said ? `${requestId}${PARSED_SAID_SUFFIX}` : messageId;
     try {
       const value = validatedAnswer(question, guess);
       intake.answers[question.id] = { status: "answered", value, messageId: id, at, quote: guess };
@@ -1019,6 +1019,8 @@ export function applyIntakeEstimates(plan: ServerPlan, coach: CoachState, intake
 export const ESTIMATE_NOTICE = "나머지는 같은 업종 기준값으로 먼저 채웠어요. 다르면 눌러서 고칠 수 있어요.";
 
 export const SAID_SUFFIX = ":said";
+/** 글자 규칙(intake-sentence)이 문장에서 읽은 값 — 말한 값으로 보이지만(:said 로 끝난다) AI가 같은 문장을 읽은 값이 오면 그 값으로 바뀐다 */
+export const PARSED_SAID_SUFFIX = ":parsed:said";
 /**
  * 사용자가 적은 문장에서 읽은 답을 넣는다(idea-understanding.ts) — 업종 기준값으로 채운 답만 바꾸고, 사용자가 이미 직접 답한 것은 건드리지 않는다.
  * 말한 것이므로 근거는 '사용자'(계획서에서 '대표님이 정한 값'). 형식이 안 맞는 값은 버린다. 넣은 수를 돌려준다.
@@ -1028,7 +1030,7 @@ export function applyUnderstood(coach: CoachState, intake: IntakeState, items: N
   let applied = 0;
   for (const item of items) {
     const question = questions.find(candidate => candidate.id === item.questionId), now = intake.answers[item.questionId];
-    if (!question || question.id === "business" || question.id === "industry" || now && !now.messageId.endsWith(ESTIMATE_SUFFIX)) continue;
+    if (!question || question.id === "business" || question.id === "industry" || now && !now.messageId.endsWith(ESTIMATE_SUFFIX) && !now.messageId.endsWith(PARSED_SAID_SUFFIX)) continue;
     try {
       const value = validatedAnswer(question, item.value);
       intake.answers[question.id] = { status: "answered", value, messageId, at, quote: displayIntakeValue(item.value) };

@@ -1,6 +1,8 @@
 "use client";
 
 import { koreanNumeralsToDigits } from "../../../lib/plan-builder/answer-number";
+import { chaptersForType } from "../../../lib/plan-builder/blueprint";
+import { PREVIEW_SECTION_COUNT } from "../../../lib/plan-builder/free-tier";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -1327,7 +1329,19 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   useEffect(() => {
     if (autoStarted.current || !plan || !loaded || blocked || aiBusy) return;
     const url = new URL(window.location.href);
-    if (url.searchParams.get("start") !== "1") return;
+    if (url.searchParams.get("start") !== "1") {
+      /*
+       * 결제했는데 아직 쓰기 전인 사업(결제 전 첫 항목만 있음)을 열면 한 번 시작한다 — 결제 결과 화면을 닫아 ?start=1 을 놓친 손님이
+       * 돌아왔을 때 스스로 단추를 찾지 않게(2026-11-29). 실패가 되풀이돼도 AI를 계속 부르지 않도록 브라우저 세션에 사업마다 한 번만.
+       */
+      const total = chaptersForType(plan.planType).reduce((sum, chapter) => sum + chapter.sections.length, 0);
+      if (!paidPlan || nextStep !== "prepare" || !plan.hasDocuments || !plan.missingSections || total - plan.missingSections > PREVIEW_SECTION_COUNT) return;
+      const key = `oneul:paid-autostart:${plan.planId}`;
+      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch { return; }
+      autoStarted.current = true;
+      startPrepare();
+      return;
+    }
     autoStarted.current = true;
     url.searchParams.delete("start");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);

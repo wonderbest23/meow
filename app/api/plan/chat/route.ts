@@ -90,7 +90,7 @@ async function prepareQuota(plan: ServerPlan, keys: string[], revision: number) 
   if (!count) return null;
   const quota = await resolveRegenQuota(plan.id);
   if (quota.unavailable) return json({ code: "quota_unavailable", message: "다시 생성 횟수를 확인하지 못했어요. 기존 문서는 그대로 있고 작성은 시작하지 않았어요." }, 503);
-  return quota.remaining < count ? json({ message: `바뀐 내용을 반영하려면 다시 생성 ${count}회가 필요해요. 문서 화면에서 남은 횟수를 확인해 주세요.` }, 402) : null;
+  return quota.remaining < count ? json({ code: "regen_short", message: `바뀐 내용을 반영하려면 다시 생성 ${count}회가 필요해요. 문서 화면에서 남은 횟수를 확인해 주세요.` }, 402) : null;
 }
 
 async function markPrepareDispatch(ownerHash: string, planId: string, runId: string, accepted: boolean, token?: string) {
@@ -204,15 +204,18 @@ async function preparePlan(ownerHash: string, planId: string | undefined, input:
       const resumesFree = !reusable && existing?.revision === revision && existing.free === true;
       // 무료 반영 번수는 결제할 때 동의한 조건으로(2026-10-09 이후 결제 2번, 그 전 5번). 다시 쓸 항목이 있을 때 확인하지 못하면 시작하지 않는다 —
       // 첫 작성처럼 다시 쓸 항목이 없으면 번수를 쓰지 않으니 확인 실패로 막지 않는다
-      const stale = !reusable && staleRewriteCount(plan.sections, revision, keys) > 0;
+      // 결제 뒤 첫 작성 — 결제 전에 써 둔 첫 항목이 그 뒤 고친 답과 안 맞으면 함께 다시 쓴다. 이것은 처음 쓰는 일의 일부라 무료 반영 번수 · 다시 생성 횟수를 쓰지 않고, 번수 확인이 실패해도 막지 않는다
+      const firstPaidRun = access.paid && existing?.paid === false && !usedFreeReflects(existing).length && Object.values(plan.sections).filter(section => section?.markdown).length <= PREVIEW_SECTION_COUNT;
+      const stale = !reusable && !firstPaidRun && staleRewriteCount(plan.sections, revision, keys) > 0;
       const allowance = reusable ? null : await resolvePlanAllowance(plan.id);
       if (stale && !resumesFree && !allowance) return json({ code: "quota_unavailable", message: "무료 반영 횟수를 확인하지 못했어요. 기존 문서는 보관되어 있고 제작은 시작하지 않았어요." }, 503);
       const freeReflectsTotal = allowance?.freeReflects ?? (typeof existing?.freeReflectsTotal === "number" ? existing.freeReflectsTotal : undefined);
-      const free = resumesFree || stale && freeReflectsLeft(existing, freeReflectsTotal ?? storedFreeReflectsTotal(existing)) > 0;
+      // 결제 뒤 첫 작성은 횟수를 쓰지 않는 작업으로 표시한다(free) — 항목을 쓰는 쪽도 이 표시를 보고 다시 생성 횟수를 빼지 않는다. 무료 반영 번수에는 넣지 않는다(아래 freeReflects)
+      const free = firstPaidRun || resumesFree || stale && freeReflectsLeft(existing, freeReflectsTotal ?? storedFreeReflectsTotal(existing)) > 0;
       const quota = !reusable && !free && await prepareQuota(plan, keys, revision);
       if (quota) return quota;
       const runId = reusable ? existing!.runId : `coach-${createHash("sha256").update(`${ownerHash}\0${planId}\0${input.requestId}`).digest("hex").slice(0, 48)}`;
-      const freeReflects = [...usedFreeReflects(existing), ...(free && !resumesFree ? [new Date().toISOString()] : [])];
+      const freeReflects = [...usedFreeReflects(existing), ...(free && !resumesFree && !firstPaidRun ? [new Date().toISOString()] : [])];
       const generation: PrepareGeneration = reusable ? existing! : { revision, runId, keys, paid: access.paid, receipts: existing?.receipts ?? [], dispatchState: "reserved", ...(free ? { free: true } : {}), ...(freeReflects.length ? { freeReflects } : {}), ...(freeReflectsTotal !== undefined ? { freeReflectsTotal } : {}) };
       generation.receipts.push({ id: input.requestId, signature, runId, paid: access.paid, accepted: reusable && existing!.dispatchState === "dispatched" });
       const updatedAt = plan.updatedAt;
