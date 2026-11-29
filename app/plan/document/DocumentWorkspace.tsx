@@ -372,7 +372,8 @@ export default function DocumentWorkspace(props: Props) {
   const easyShown = useRef(false);
   useEffect(() => {
     /* 안 쓴 항목이 남았으면(결제 전 첫 항목만 · 건너뜀) 띄우지 않는다 — 요약이 먼저 떠서 문서 끝 '남은 항목 · 결제하기'가 가려졌다(운영 점검 2026-11-26) */
-    if (easyShown.current || !ready || !grouped.length || props.writing || !props.summary?.easy || isSample || !planId || props.lockedOutline || props.missing?.length) return;
+    /* 다 쓴 계획서에서만 — 작성 진행을 아직 못 받은 첫 순간(writing 이 비어 있음)에 요약이 떠서 쓰는 중에 '다 만들어졌어요'가 보였다(가짜 AI 점검 2026-11-29) */
+    if (easyShown.current || !ready || !grouped.length || !props.allWritten || props.writing || !props.summary?.easy || isSample || !planId || props.lockedOutline || props.missing?.length) return;
     easyShown.current = true;
     try {
       const key = `easy-view-seen:${planId}`;
@@ -652,7 +653,7 @@ export default function DocumentWorkspace(props: Props) {
                 ? <RewriteConfirm snapshot={facts.snapshot} disabled={facts.busy} label="계획서에 반영하기" size="small" className={styles.noticeAction} onConfirm={() => void reflectFacts()} />
                 : factEditable ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={() => { setSummaryMode(false); setFactMode(true); }}>직접 고치기</AppButton> : coachHref && <AppButton variant="primary" size="small" className={styles.noticeAction} href={coachHref}>대화로 고치기</AppButton>}{facts.error && <span className={styles.factError} role="alert">{facts.error.message} {facts.error.href && <Link href={facts.error.href}>{facts.error.label}</Link>}{facts.error.retry && <AppButton type="button" variant="secondary" size="small" className={styles.factRetry} disabled={facts.busy} onClick={retryReflect}><RefreshCw size={15} aria-hidden="true" />다시 시도</AppButton>}</span>}</div>}
               {summaryMode && props.summary ? props.summary.easy
-                ? <><EasyView easy={props.summary.easy} chapters={grouped.map(([name]) => name)} steps={steps} planId={planId} remaining={props.lockedOutline?.count ?? props.missing?.length ?? 0} onDownload={canDownloadDoc && !isSample ? () => setModal("download") : undefined} /><details className={styles.summaryMore}><summary>자세한 요약</summary><ExecutiveSummaryView summary={props.summary} /></details></>
+                ? <><EasyView easy={props.summary.easy} chapters={grouped.map(([name]) => name)} steps={steps} planId={planId} remaining={props.writing ? Math.max(0, props.writing.total - props.writing.done) : props.lockedOutline?.count ?? props.missing?.length ?? 0} writing={!!props.writing} onDownload={canDownloadDoc && !isSample ? () => setModal("download") : undefined} /><details className={styles.summaryMore}><summary>자세한 요약</summary><ExecutiveSummaryView summary={props.summary} /></details></>
                 : <ExecutiveSummaryView summary={props.summary} /> : grouped.map(([name, list], index) => (continuous || chapter === index) && <div key={name} className={styles.chapter} data-changing={(studioPc && list.some(section => previews.has(section.key))) || undefined}>
                 <DocumentChapterHeading number={index + 1} title={name} pc={studioPc} lead={studioPc && index === 0 ? props.identity : undefined}
                   actions={studioPc && list.some(section => previews.has(section.key)) ? <><StatusBadge tone="info">대화로 고치는 중</StatusBadge>{chapterActions(index, name)}</> : chapterActions(index, name)} />
