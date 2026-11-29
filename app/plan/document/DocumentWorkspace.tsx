@@ -91,7 +91,17 @@ type Props = {
 const DOC_TOP_HASH = "doc-top";
 
 /** 쓰는 중 — 지금 쓰는 장 이름 뒤에 깜빡이는 커서, 아래로 글줄이 차오르는 듯한 자리 */
-function WritingStatus({ done, total, current }: { done: number; total: number; current: string | null }) {
+function WritingStatus({ done, total, current, slim = false }: { done: number; total: number; current: string | null; slim?: boolean }) {
+  /*
+   * 작업실(대화 칸이 옆에 있음)에서는 진행 수 · 막대 · '창을 닫아도' 안내를 대화 칸 한 곳에만 둔다(대표 결정 2026-11-29: 왼쪽·오른쪽 둘 다 보여 난잡했다).
+   * 여기서는 문서 맨 아래 '지금 쓰는 장' 자리만 — 다 쓴 장이 위에서부터 차고, 그 아래에서 다음 장이 써지는 모양.
+   * data-writing-card 를 달지 않는다 — 새 장 따라가기가 이 줄이 아니라 새 장 머리로 내려가게.
+   */
+  if (slim) return current ? <div className={styles.writingSlim} data-writing-slim="">
+    <span className={styles.writingSlimLabel}>지금 쓰는 장</span>
+    <p className={styles.writingSlimTitle}>{current}<i className={styles.caret} aria-hidden="true" /></p>
+    <div className={styles.writingLines} aria-hidden="true"><i /><i /><i /></div>
+  </div> : null;
   return <div className={styles.writing} role="status" aria-live="polite" data-writing-card="">
     <div className={styles.writingHead}><strong>사업계획서를 작성하고 있어요</strong><span>{done} / {total}</span></div>
     <progress value={done} max={total || 1} aria-label="작성한 항목" />
@@ -625,7 +635,7 @@ export default function DocumentWorkspace(props: Props) {
             {!summaryMode && !factMode && grouped.length > 0 && <div className={styles.emphasisBar}><button type="button" aria-pressed={emphasis} onClick={() => { const next = !emphasis; setEmphasis(next); try { localStorage.setItem("oneul-plan-emphasis", next ? "on" : "off"); } catch { /* 못 적어도 이번에는 바뀐다 */ } }}><Highlighter size={15} aria-hidden="true" />숫자 강조</button></div>}
             {/* 완료 알림은 본문과 함께 올라간다(예전엔 위에 고정돼 장마다 85px 를 가렸다) */}
             {celebrate && <div className={styles.completionNotice} role="status" aria-live="polite"><span className={styles.completeMark}><Check size={22} aria-hidden="true" /></span><div><strong>사업계획서 작성이 끝났어요</strong>{planId && !studioHeader && <SecondaryNext planId={planId} homepage={homepage} />}</div><button aria-label="완료 알림 닫기" onClick={() => setCelebrate(false)}><X size={18} /></button></div>}
-            {notMade && props.writing ? <article className={styles.article}><DocumentReadHeading level={pane ? 2 : 1} studio={studioHeader} title={title} planType={props.planType} isSample={isSample} identity={props.identity} /><WritingStatus {...props.writing} /></article> : notMade ? <EmptyState className={styles.empty} data-pane={pane ? "" : undefined} data-not-made="" icon={FileText} heading={pane ? "h2" : "h1"} title="아직 만들기 전이에요"
+            {notMade && props.writing ? <article className={styles.article}><DocumentReadHeading level={pane ? 2 : 1} studio={studioHeader} title={title} planType={props.planType} isSample={isSample} identity={props.identity} /><WritingStatus {...props.writing} slim={!!pane} /></article> : notMade ? <EmptyState className={styles.empty} data-pane={pane ? "" : undefined} data-not-made="" icon={FileText} heading={pane ? "h2" : "h1"} title="아직 만들기 전이에요"
               /*
                * 빈 화면은 제목과 단추만(대표 결정 2026-11-26). 단추는 '사업계획서 만들기' — 대화 칸으로 가서 그 칸의 같은 단추를 누른 것처럼
                * 바로 쓰기 시작한다(?start=1, BusinessIntake: 로그인 전이면 로그인 창, 결제 전이면 첫 항목부터). 예전 '만들기'·'대화로 가기'는
@@ -634,7 +644,7 @@ export default function DocumentWorkspace(props: Props) {
               actions={coachHref ? <AppButton variant="primary" href={`${coachHref}&start=1`}>사업계획서 만들기<ChevronRight size={18} aria-hidden="true" /></AppButton> : <AppButton variant={pane ? "primary" : "secondary"} href={back}>{pane ? "대화로 가기" : "사업안으로 돌아가기"}</AppButton>} /> : <article className={styles.article}>
               {/* 사업명·설명 머리 묶음은 맨 앞(1장·전체 이어 읽기·한 장 요약)에서만 — 장마다 되풀이돼 휴대폰에서 읽을 칸이 좁았다. 다른 장에서는 작성 완료·내려받기 칩만 */}
               <DocumentReadHeading level={pane ? 2 : 1} studio={studioHeader} pc={studioPc} title={title} planType={props.planType} isSample={isSample} completed={!!props.completionKey} identity={props.identity} onDownload={grouped.length && !nav?.toolbarTools ? () => setModal("download") : undefined} compact={!summaryMode && !continuous && chapter > 0} />
-                            {props.writing && <WritingStatus {...props.writing} />}
+                            {props.writing && !pane && <WritingStatus {...props.writing} />}
                             {props.writing && arrival && arrival.index !== chapter && !continuous && <button type="button" className={styles.arrival} onClick={() => { setChapter(arrival.index); const id = arrival.id; setArrival(null); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>새 항목이 써졌어요 · <b>{arrival.title}</b> 보기<ChevronRight size={18} aria-hidden="true" /></button>}
               {factMode && <FactCard edit={facts} onPick={(id, rect) => setFactPick({ id, rect })} onRetry={retryReflect} />}
               {props.notice && !props.writing && !factMode && <div className={`${styles.notice} ${styles.noticeRow}`} role="status"><span>{props.notice}</span>{factEditable && facts.snapshot?.documentStatus === "stale"
@@ -685,6 +695,7 @@ export default function DocumentWorkspace(props: Props) {
               {props.lockedOutline && !props.writing && !factMode && !studioPc && <div className={styles.stickyPay} data-sticky-pay>
                 <AppButton type="button" variant="primary" className={styles.stickyPayButton} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton>
               </div>}
+              {props.writing && pane && !summaryMode && !factMode && <WritingStatus {...props.writing} slim />}
                           </article>}
           </div>
           {/* PC 새 화면: 아래 가운데 떠 있는 장 넘기기 — '‹ 1장 / 5장 2장 고객과 시장 ›' */}

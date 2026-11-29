@@ -234,6 +234,8 @@ export function GenerationCard({ state, onRetry, retryDisabled = false, onOpen, 
   const narration = planNarration({ total, sections: state.sections, finishedOrder, stalled, facts: state.narration?.facts, moneyKey: state.narration?.moneyKey, reviewed: state.narration?.reviewed, maxDone: compact ? 2 : 3 });
   if (compact && !stalled) return <section className={`${styles.card} ${styles.cardLine}`} aria-label="사업계획서 작성 진행" data-generation-card data-state="running">
     <p className={styles.cardCurrent}>사업계획서 만드는 중<span className={styles.cardCount}>{done}/{total || "–"} 항목</span></p>
+    {/* 진행은 대화 칸 한 곳에만(대표 결정 2026-11-29) — 오른쪽 계획서 칸의 진행 카드를 없앤 대신 막대를 여기 둔다 */}
+    <progress className={styles.cardLineBar} value={done} max={total || 1} aria-label={`작성한 항목 ${done}/${total}`} />
     <WorkNarration narration={narration} announce className={styles.cardNarration} />
   </section>;
   return <section className={styles.card} aria-label="사업계획서 작성 진행" data-generation-card data-state={stalled ? "stalled" : "running"}>
@@ -249,8 +251,9 @@ export function GenerationCard({ state, onRetry, retryDisabled = false, onOpen, 
     {/* 장 이름이 줄 끝에서 둘로 쪼개지지 않게 이름마다 한 덩어리로(r37 휴대폰 점검) */}
     {waiting.length > 0 && <p className={styles.cardWaiting}>{stalled ? "남은 항목" : "대기"}: {/* 항목 이름과 뒤 구분점을 한 덩어리로 묶는다 — 줄 끝에서 '요약' 하나만 다음 줄로 떨어지지 않게(PC 점검 2026-10-24) */}{waiting.map((section, index) => <Fragment key={section.title + index}>{index > 0 && " "}<span>{section.title}{index < waiting.length - 1 && " ·"}</span></Fragment>)}</p>}
     {(stalled || note !== null) && <p className={styles.cardNote}>{stalled ? done ? "다 쓴 장은 저장돼 있어요." : "한 장도 쓰지 못했어요. 계속 안 되면 고객센터로 알려 주세요." : note ?? "창을 닫아도 계속 써요."}</p>}
-    {(stalled || onOpen && done > 0) && <div className={styles.cardActions}>
-      {stalled && <AppButton type="button" variant="primary" size="small" className={styles.cardPrimary} disabled={retryDisabled} onClick={onRetry}><RefreshCw size={15} aria-hidden="true" />남은 항목 이어서 쓰기</AppButton>}
+    {/* 쓰는 중에는 '쓴 부분 보기'를 두지 않는다 — 다 쓰기 전에 장을 열어 볼 이유가 없다(대표 지적 2026-11-29). 멈췄을 때만 다시 쓰기 · 쓴 부분 보기 */}
+    {stalled && <div className={styles.cardActions}>
+      <AppButton type="button" variant="primary" size="small" className={styles.cardPrimary} disabled={retryDisabled} onClick={onRetry}><RefreshCw size={15} aria-hidden="true" />남은 항목 이어서 쓰기</AppButton>
       {onOpen && done > 0 && <AppButton type="button" variant="secondary" size="small" className={styles.cardSecondary} onClick={onOpen}>쓴 부분 보기</AppButton>}
     </div>}
   </section>;

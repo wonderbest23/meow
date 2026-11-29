@@ -1173,9 +1173,13 @@ async function main() {
     const intake = readFileSync(new URL("../app/plan/chat/BusinessIntake.tsx", import.meta.url), "utf8");
     // 쓰는 동안 보낸 요청: 남은 질문이 없을 때만 대기열(질문 답은 예전 입력창 그대로) · 진행 카드가 그걸 알린다
     assert.match(intake, /const queueMode = embedded && !!plan && generating && !question && !draft\.editingId;/);
-    // PC 는 진행 카드에 안내를 두지 않는다(오른쪽 계획서 칸이 한 번만 말한다 · r37) — 휴대폰만 받아 둔다는 말을 짧게
-    assert.match(intake, /onOpen=\{\(\) => showPlan\(plan\.planId\)\} note=\{pro \? null : STUDIO_RUN_NOTE\}/);
-    assert.match(intake, /기다리는 동안 보낸 요청은 다 쓰면 반영해요/);
+    // 쓰는 동안은 입력을 잠근다(대표 결정 2026-11-29) — 진행 카드엔 안내를 두지 않고, 입력칸 위 한 줄만. 없는 '완성 문자'는 약속하지 않는다
+    assert.match(intake, /onOpen=\{\(\) => showPlan\(plan\.planId\)\} note=\{null\}/);
+    assert.match(intake, /const STUDIO_RUN_NOTE = "화면을 나가도 계속 써요\. 다시 들어오면 이어서 보여 드려요\.";/);
+    assert.ok(!/문자로 알려|문자가 발송/.test(intake), "완성 문자 약속 없음");
+    assert.match(intake, /: studioRoute === "queue" \? true\n/, "쓰는 동안 보내기 꺼짐");
+    assert.match(intake, /readOnly=\{studioRoute === "queue" \|\| \(!studioRoute && !!replyTurn\)\}/, "쓰는 동안 입력칸 잠금");
+    assert.ok(!intake.includes("다 쓰면 반영할 내용"), "대기열 입력 안내 없음");
     assert.match(generationSource, /note \?\? "창을 닫아도 계속 써요\."/, "작업실 밖 안내는 한 줄");
     // 다 쓴 뒤 하나씩: 채팅 수정의 확인을 기다리는 동안 · 멈춘 작성 · 실패 중에는 보내지 않는다
     assert.match(intake, /if \(!studioPlanId \|\| !plan \|\| !queuedRequests\.length \|\| generating \|\| runStalled \|\| !plan\.hasDocuments\) return;/);
