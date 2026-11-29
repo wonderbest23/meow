@@ -634,7 +634,8 @@ async function main() {
     const appliedHistory = renderToStaticMarkup(<ConversationHistory snapshot={applied} onEdit={noop} />);
     assert.ok(appliedHistory.includes("data-change-turn") && appliedHistory.includes("data-change-note") && appliedHistory.includes("주 고객을 1인 가구로") && !appliedHistory.includes("바꾼 내용 ·"));
     assert.equal((appliedHistory.match(/data-coach-message="user"/g) ?? []).length, 2, "적용한 답은 손님 말풍선으로 쌓지 않는다");
-    assert.ok(appliedHistory.includes("계획서에 반영하기") && !appliedHistory.includes("계획서 다시 작성하기"));
+    // 예전에 저장된 안내('…"계획서 다시 작성하기"를 누르면 바뀐 내용으로 다시 써요')는 결제 전 · 후 모두에 맞는 말로 바꿔 보인다(2026-11-29: 결제 전에는 그 단추가 없다)
+    assert.ok(appliedHistory.includes("바뀐 내용은 계획서를 다시 쓸 때 들어가요") && !appliedHistory.includes("계획서 다시 작성하기") && !appliedHistory.includes("를 누르면 바뀐 내용으로"));
     assert.ok(!appliedHistory.includes("아래 &quot;계획서에 반영하기") && !appliedHistory.includes("아래 \"계획서에 반영하기"), "반영 단추는 아래에 있지 않다 — '아래'를 떼고 보인다(r37)");
     // 다 만든 뒤 고치는 길의 이름은 '대화로 고치기' · '직접 고치기' 둘뿐
     const lockedStudio = renderToStaticMarkup(<DocumentLockedTurn planId="p1" chatEdit onChatEdit={noop} />);

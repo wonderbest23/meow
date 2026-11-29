@@ -222,7 +222,7 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
           const questions = intakeQuestions(intake, coach);
           const labels = proposal.map(change => questions.find(question => question.id === change.questionId)?.label).filter((label): label is string => !!label);
           coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: labels.length ? `말씀하신 대로 ${labels.join(", ")}${objectParticle(labels.at(-1)!)} 바꿨어요. 이 기준으로 사업 방향을 다시 정리할게요.` : "말씀하신 내용을 넣어 사업 방향을 다시 정리할게요.", at });
-        } else coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: "바꿨어요. \"계획서에 반영하기\"를 누르면 바뀐 내용으로 다시 써요.", at });
+        } else coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: "바꿨어요. 바뀐 내용은 계획서를 다시 쓸 때 들어가요.", at });
       } else {
         job.proposalStatus = "dismissed";
         coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: "그대로 둘게요. 다른 바꿀 내용이 있으면 말씀해 주세요.", at });

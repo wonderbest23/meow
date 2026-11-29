@@ -929,7 +929,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .page[data-embedded][data-studio-pro] .messageStatus { margin: -8px 0 14px auto !important; color: var(--app-muted); font-size: .71875rem; }
 .page[data-embedded][data-studio-pro] .studioEditTurn > .messageStatus { margin-top: -8px !important; }
 .page[data-embedded][data-studio-pro] .studioQueued > .userMessage { background: var(--app-bg); color: var(--app-primary-text); }
-.page[data-embedded][data-studio-pro] .changeNote { background: var(--app-hover); color: var(--app-body); }
+.page[data-embedded][data-studio-pro] .changeNote { color: var(--app-body); }
 .page[data-embedded][data-studio-pro] .lockedTurn, .page[data-embedded][data-studio-pro] .editTurn { gap: 0; margin-top: 0; }
 .page[data-embedded][data-studio-pro] .typingBubble { background: var(--app-hover); }
 /* AI 답 아래 시각 · 복사 */
