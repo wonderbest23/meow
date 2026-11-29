@@ -772,8 +772,8 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
     return <Fragment key={`log:${message.id}`}>{log!.node}{body}</Fragment>;
   };
   return <div className={styles.chatHistory} aria-label="지금까지의 대화">
-    {!typedStart && <><div className={styles.assistantMessage}><ChatSpeaker /><p>{ENTRY_GREETING}</p><p>{ENTRY_QUESTION}</p></div>
-    <article className={styles.userMessage} data-coach-message="user"><p>{mode}</p></article></>}
+    {/* 인사 · '지금 어느 단계세요?'는 첫 화면에서 이미 다른 말로 지나갔다 — 대화 기록에 다시 깔지 않는다. 카드로 고른 단계는 손님이 실제로 누른 말이라 남긴다(2026-11-30) */}
+    {!typedStart && <article className={styles.userMessage} data-coach-message="user"><p>{mode}</p></article>}
     {snapshot.coach.messages.map(message => placeLog(message, (() => {
       const turn = (() => {
       if (snapshot.intake.job?.kind === "design" && message.id === `${snapshot.intake.job.id}:reply` && snapshot.coach.design?.sourceRevision === (snapshot.coach.documentRevision ?? snapshot.coach.revision)) return null;
@@ -823,7 +823,8 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
           : changedAnswerIds.has(message.id) && <p className={styles.messageStatus}>답을 바꿨어요</p>}
         {/* 질문으로 남긴 글은 아래 'AI 답변 받기'가 따로 안내한다 — 질문 말풍선에 '입력은 저장됨'을 붙이지 않는다 */}
         {margin?.anchor === message.id && <WorkLog card items={[margin]} unit="" />}
-        {notes.length > 0 && !notes.every(note => note.intent === "question") && <p className={styles.messageStatus}>{notes.some(note => note.status === "failed") ? "입력은 저장됨 · 자동 정리는 미완료" : notes.some(note => note.status === "queued" || note.status === "processing") ? "입력은 저장됨 · 자동 정리 중" : notes.some(note => note.status === "review") ? "입력은 저장됨 · 정리한 내용 확인 필요" : "입력은 저장됨"}</p>}
+        {/* 다 정리된 메모에 '입력은 저장됨'을 붙이지 않는다 — 말풍선이 이미 남아 있다(2026-11-30). 실패 · 정리 중 · 확인 필요만 */}
+        {notes.length > 0 && !notes.every(note => note.intent === "question") && notes.some(note => ["failed", "queued", "processing", "review"].includes(note.status)) && <p className={styles.messageStatus}>{notes.some(note => note.status === "failed") ? "입력은 저장됨 · 자동 정리는 미완료" : notes.some(note => note.status === "queued" || note.status === "processing") ? "입력은 저장됨 · 자동 정리 중" : "입력은 저장됨 · 정리한 내용 확인 필요"}</p>}
       </div>;
       })();
       if (replyPlaced || message.id !== firstReplyId || !turn) return turn;
