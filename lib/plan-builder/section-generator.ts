@@ -13,6 +13,7 @@ import { checkDocumentQuality, qualityRepairIssues } from "./document-quality";
 import { boundedIntakeContext, intakeContextEvidence, INTAKE_CONTEXT_RULES, type IntakeContextInput } from "./intake-context";
 import { compactCoachContext, intakeDataOnly, onePlaceNotes, SECTION_PROMPT_V3_EXAMPLES, sectionPromptV3Rules } from "./section-prompt-v3";
 import { ESSENTIAL_GROUP_NAMES, essentialGroup, essentialsForChapter } from "./industry-essentials";
+import { removeUndecidedOwned } from "./owned-decisions";
 import { quoteCandidateLines, quoteCandidatesForSection, type PhilosophyQuote } from "./philosophy-quotes";
 import { guardSectionQuotes } from "./quote-guard";
 
@@ -369,6 +370,16 @@ export function sectionQuoteCandidates(input: Pick<SectionGenInput, "planId" | "
 }
 
 /** AI가 쓴 장 본문에서 출처가 맞지 않거나 후보 밖인 명언 문장을 지운다(지운 횟수는 로그) — 장마다 명언은 많아야 하나 */
+/** 판매 방식 장이 정하는 일을 다른 장이 '정하지 않았다'고 쓴 문장을 뺀다(owned-decisions.ts) — 새 지시문으로 쓴 장만 */
+function guardOwnedDecisions(markdown: string, input: SectionGenInput): string {
+  if (!promptV3(input)) return markdown;
+  const key = `${input.chapter.id}/${input.section.id}`;
+  const present = new Set(chaptersForType(input.planType).flatMap(chapter => chapter.sections.map(section => `${chapter.id}/${section.id}`)));
+  const result = removeUndecidedOwned(markdown, key, present);
+  if (result.removed.length) console.info("[section-owned] removed", JSON.stringify({ section: key, count: result.removed.length }));
+  return result.markdown;
+}
+
 function guardQuotes(markdown: string, input: SectionGenInput): string {
   return guardSectionQuotes(markdown, { where: "section", section: `${input.chapter.id}/${input.section.id}`, allowedIds: promptV3(input) ? sectionQuoteCandidates(input).map(quote => quote.id) : undefined, maxQuotes: 1 });
 }
@@ -662,7 +673,7 @@ export async function generateSection(
   if (!checked) return { markdown: "", source: "failed" };
   const passed = await passQualityCheck(config, checked, input);
   if (!passed) return { markdown: "", source: "failed" };
-  return { markdown: appendFinancials(guardQuotes(passed, input), input), source: "ai" };
+  return { markdown: appendFinancials(guardQuotes(guardOwnedDecisions(passed, input), input), input), source: "ai" };
 }
 
 function qualitySource(input: SectionGenInput): string {
@@ -729,5 +740,5 @@ export async function streamSection(
    * 스트리밍 화면에는 재무 블록이 델타로 흐르지 않지만, 최종 저장본에는 붙는다.
    * 클라이언트는 마지막 done 페이로드의 markdown/html로 갈아끼우므로 문제없다.
    */
-  return { markdown: appendFinancials(guardQuotes(passed, input), input), source: "ai" };
+  return { markdown: appendFinancials(guardQuotes(guardOwnedDecisions(passed, input), input), input), source: "ai" };
 }
