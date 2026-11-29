@@ -98,7 +98,7 @@ function WritingMap({ sections, written, onJump }: { sections: Array<{ key: stri
   const current = sections.find(section => !section.done)?.key;
   const done = sections.filter(section => section.done).length;
   return <nav className={styles.writingMap} aria-label={`사업계획서 작성 진행 ${done}/${sections.length}`} data-writing-map="">
-    <div className={styles.writingMapBar} aria-hidden="true">{sections.map(section => <i key={section.key} data-s={section.done ? "done" : section.key === current ? "now" : undefined} />)}<span>{done}/{sections.length}</span></div>
+    <div className={styles.writingMapBar} aria-hidden="true">{sections.map(section => <i key={section.key} data-s={section.done ? "done" : section.key === current ? "now" : undefined} />)}<span>{done}/{sections.length} 완료</span></div>
     <ol>{sections.map(section => {
       const state = section.done ? "done" : section.key === current ? "now" : written.has(section.key) ? "redo" : "wait";
       const label = state === "now" ? (written.has(section.key) ? "다시 쓰는 중" : "쓰는 중") : state === "redo" ? "다시 씀" : null;

@@ -234,7 +234,7 @@ export function GenerationCard({ state, onRetry, retryDisabled = false, onOpen, 
   const narration = planNarration({ total, sections: state.sections, finishedOrder, stalled, facts: state.narration?.facts, moneyKey: state.narration?.moneyKey, reviewed: state.narration?.reviewed, maxDone: compact ? 2 : 3 });
   if (compact && !stalled) return <section className={`${styles.card} ${styles.cardLine}`} aria-label="사업계획서 작성 진행" data-generation-card data-state="running">
     {/* 한 줄만 — 지금 쓰는 항목과 몇 번째인지(2026-11-29 사장님: Claude 의 '생각 중' 한 줄처럼). 글이 써지는 건 오른쪽 계획서 칸에서 본다 */}
-    <p className={styles.cardCurrent} role="status">{current ? `‘${current.title}’ 쓰는 중` : "사업계획서 만드는 중"}<span className={styles.cardCount}>{Math.min(total || done + 1, done + 1)}/{total || "–"}</span></p>
+    <p className={styles.cardCurrent} role="status">{current ? `‘${current.title}’ 쓰는 중` : "사업계획서 만드는 중"}<span className={styles.cardCount}>{done}/{total || "–"} 완료</span></p>
     {/* 진행은 대화 칸 한 곳에만(대표 결정 2026-11-29) — 오른쪽 계획서 칸의 진행 카드를 없앤 대신 막대를 여기 둔다 */}
     <progress className={styles.cardLineBar} value={done} max={total || 1} aria-label={`작성한 항목 ${done}/${total}`} />
   </section>;
