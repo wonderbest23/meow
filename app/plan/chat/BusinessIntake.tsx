@@ -213,6 +213,8 @@ function friendlyError(caught: unknown): string | null {
  * 예전엔 둘 다 '사업 정보를 불러오지 못했어요 · 최신 내용 불러오기'로 보여 무엇을 해야 할지 몰랐다(점검 2026-10-23).
  */
 const SESSION_LOST_TEXT = "로그인이 풀렸어요. 입력한 내용은 이 기기에 보관해 뒀어요.";
+/** 결제 직후 큰 체크를 보일 때까지(ms 시각) — 대화 칸이 다시 그려져도 이어 보이게 모듈에 둔다 */
+let paidMomentUntil = 0;
 const BUSY_TEXT = "요청이 잠시 많아요. 잠시 후 다시 시도해 주세요.";
 /** 손님이 '사업계획서 만들기'를 누른 뒤 단추 아래 한 줄 — 로그인 창은 바로 뜬다. 오류가 아니라 안내라 옅은 글자로(빨간 알림 아님) */
 const PREPARE_LOGIN_NOTE = "로그인하면 첫 항목을 바로 볼 수 있어요";
@@ -1335,11 +1337,16 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const [paidMoment, setPaidMoment] = useState(false);
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.get("paid") !== "1") return;
-    url.searchParams.delete("paid");
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    if (url.searchParams.get("paid") === "1") {
+      url.searchParams.delete("paid");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+      paidMomentUntil = Date.now() + (matchMedia("(prefers-reduced-motion: reduce)").matches ? 2400 : 1900);
+    }
+    // 휴대폰 작업실은 처음 열 때 대화 칸을 한 번 다시 그린다 — 주소의 표시는 이미 지웠으니 시각으로 이어 보인다
+    const left = paidMomentUntil - Date.now();
+    if (left <= 0) return;
     setPaidMoment(true);
-    const timer = window.setTimeout(() => setPaidMoment(false), matchMedia("(prefers-reduced-motion: reduce)").matches ? 2400 : 1900);
+    const timer = window.setTimeout(() => setPaidMoment(false), left);
     return () => window.clearTimeout(timer);
   }, []);
   const autoStarted = useRef(false);
