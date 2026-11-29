@@ -242,7 +242,7 @@ export function GenerationCard({ state, onRetry, retryDisabled = false, onOpen, 
     <header>
       {/* 단위는 항목 — 머리줄 '만드는 중 · 2/10 항목' · 대화 '10개 항목을 썼어요'와 같은 말(r37 점검) */}
       <strong>{stalled ? done ? "일부 항목을 만들지 못했어요" : "계획서를 만들지 못했어요" : "사업계획서 만드는 중"}</strong>
-      <span>{stalled ? `${done}/${total} 항목 완성` : eta ?? "보통 5분 안팎"}</span>
+      <span>{stalled ? `${done}/${total} 항목 완성` : eta ?? "보통 4~5분"}</span>
     </header>
     <progress value={done} max={total || 1} aria-label={`작성한 항목 ${done}/${total}`} />
     {/* 휴대폰 대화 탭: 계획서 탭으로 건너가는 길 — 어디서 무엇이 써지는지 바로 볼 수 있게(시안 B, 2026-11-29) */}

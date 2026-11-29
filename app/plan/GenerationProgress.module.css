@@ -58,4 +58,4 @@ li[data-state="current"] .mark i { width: 10px; height: 10px; border: 2px solid 
 .cardActions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* 휴대폰 대화 탭 진행 카드의 '계획서에서 보기 ›' — 누르는 자리 44px */
-.cardOpen { align-self:flex-start; min-height:44px; padding:0; border:0; background:none; color:var(--app-primary-text, var(--app-primary)); font:inherit; font-size:.875rem; font-weight:600; cursor:pointer; }
+.cardOpen { align-self:flex-start; justify-self:start; display:inline-flex; align-items:center; width:auto; margin-right:auto; min-height:44px; padding:0; border:0; background:none; color:var(--app-primary-text, var(--app-primary)); font:inherit; font-size:.875rem; font-weight:600; cursor:pointer; }
