@@ -134,6 +134,10 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
 
   // 다시 생성 횟수는 계획서를 결제한 사업에만 쓸 수 있다 — 결제 전 사업으로 이 화면에 오면 계획서 결제 화면으로 바꾼다(서버도 같은 규칙으로 막는다)
   const router = useRouter();
+  // 계획서 결제인데 주소에 계획서 종류가 없으면 결제 준비가 거절된다('결제할 사업 정보가 없어요') — 누르면 실패하는 단추를 보이지 않고 그 사업 화면으로 돌려보낸다(거기 결제 단추는 종류를 싣는다)
+  useEffect(() => {
+    if (product === "plan" && planId && !planType) router.replace(laterHref);
+  }, [product, planId, planType, laterHref, router]);
   useEffect(() => {
     if (isRegen && planId && info && info.authenticated && !info.unavailable && !info.paid) router.replace(`/plan/pay?${new URLSearchParams({ planId, planType }).toString()}`);
   }, [isRegen, planId, planType, info, router]);
