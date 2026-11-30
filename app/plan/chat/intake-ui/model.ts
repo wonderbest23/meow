@@ -116,7 +116,7 @@ export function confirmedEntryCommand(mode: "exploring" | "startup" | "operating
 /** 글 속에서 읽은 숫자 답 하나 — '이 내용은 어떻게 남길까요' 확인에 '3,500원으로 답하기'로 붙는다 */
 export type SuggestedNumber = { value: string; label: string };
 export type ComposerRoute =
-  | { kind: "answer"; questionId: string; value: IntakeValue; unknown?: boolean }
+  | { kind: "answer"; questionId: string; value: IntakeValue; unknown?: boolean; /** 문장 속 보기 낱말로 고른 답 — 적은 말도 함께 보내 대화에 손님 말 그대로 남긴다 */ said?: boolean }
   | { kind: "note"; intent: "memo" | "question" }
   | { kind: "clarify"; canAnswer: boolean; suggested?: SuggestedNumber }
   | { kind: "invalid"; hint: string };
@@ -243,6 +243,8 @@ export function routeComposerInput(snapshot: IntakeSnapshot, question: IntakeQue
   if (["single", "multi"].includes(question.kind)) {
     const choice = question.kind === "multi" && hasExclusiveOptions(question) ? undefined : typedChoiceAnswer(snapshot, question, value);
     if (choice !== undefined) return { kind: "answer", questionId: question.id, value: choice };
+    const loose = question.kind === "multi" && hasExclusiveOptions(question) ? undefined : saidChoiceAnswer(snapshot, question, value);
+    if (loose !== undefined) return { kind: "answer", questionId: question.id, value: loose, said: true };
     // 보기 이름이 값인 질문은 적은 글을 그대로 답으로(서버도 같은 규칙으로 받는다)
     if (acceptsFreeChoice(question) && value.length <= FREE_CHOICE_MAX_CHARS) return { kind: "answer", questionId: question.id, value: question.kind === "multi" ? value.split(/[,\n]/).map(part => part.trim()).filter(Boolean) : value };
     return { kind: "clarify", canAnswer: false };
@@ -283,6 +285,24 @@ export function typedAmountAnswer(snapshot: IntakeSnapshot, question: IntakeQues
   if (stripped === value || !/^[\d,.억만천백십원]+$/.test(stripped)) return undefined;
   const amount = numericAnswer(question, stripped);
   return amount === undefined || amount < 0 ? undefined : wonAnswer(amount);
+}
+
+/**
+ * 문장 속에 보기 이름의 낱말이 들어 있으면 그 보기로 읽는다 — '플랫폼창업' → '소프트웨어 · 플랫폼', '카페 하고 싶어요' → '카페 · 음식점'.
+ * 예전엔 보기 이름과 똑같이 적어야만 읽어, 메모로만 남고 같은 질문을 다시 물었다(2026-11-30 사장님: 자율 채팅이 안 된다).
+ * 보기 이름을 '·' '/'로 나눈 두 글자 이상 조각이 띄어쓰기를 뺀 글 안에 있는지 본다. 하나만 맞으면 그 보기, 여러 개면 여러 고르기 질문일 때만 모두.
+ * '말고 · 빼고 · 아니 · 싫'처럼 고르지 않는다는 말이 있으면 읽지 않는다(적은 말은 다시 묻는 흐름으로).
+ */
+const NOT_CHOSEN = /말고|빼고|아니|싫|없(?:어|고|는)|별로/;
+export function saidChoiceAnswer(snapshot: IntakeSnapshot, question: IntakeQuestion, text: string): IntakeValue | undefined {
+  if (!["single", "multi"].includes(question.kind) || question.id === "candidate") return undefined;
+  const normalize = (value: string) => value.replace(/\s+/g, "").toLocaleLowerCase();
+  const said = normalize(text);
+  if (!said || said.length > 60 || NOT_CHOSEN.test(said)) return undefined;
+  const hits = (question.options ?? []).filter(option => option.label.split(/[·/]/).map(normalize).some(piece => piece.length >= 2 && said.includes(piece)));
+  if (!hits.length) return undefined;
+  if (question.kind === "single") return hits.length === 1 ? hits[0].value : undefined;
+  return hits.map(option => option.value);
 }
 
 export function typedChoiceAnswer(snapshot: IntakeSnapshot, question: IntakeQuestion, text: string): IntakeValue | undefined {

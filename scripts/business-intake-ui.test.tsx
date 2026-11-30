@@ -788,7 +788,9 @@ async function main() {
     assert.ok(named.includes('value="망원 아침빵집"') && !named.includes("지금 쓰는 가게 이름을 알려 주세요"), "a confirmed shop name stays in the field");
     // 첫 인사는 운영 중인 사장님께도 맞는 말
     assert.ok(!ENTRY_GREETING.includes("새로 시작") && ENTRY_GREETING.includes("사업 이야기"), ENTRY_GREETING);
-    assert.ok(renderToStaticMarkup(<ConversationHistory snapshot={fixture("operating")} onEdit={noop} />).includes(ENTRY_GREETING));
+    // 대화 기록에는 인사 · '지금 어느 단계세요?'를 다시 깔지 않고, 손님이 누른 단계 말풍선부터(2026-11-30)
+    const operatingHistory = renderToStaticMarkup(<ConversationHistory snapshot={fixture("operating")} onEdit={noop} />);
+    assert.ok(!operatingHistory.includes(ENTRY_GREETING) && operatingHistory.includes("사업을 운영 중이에요"), "history starts from the chosen stage");
   }
   // '펼치기 없음'(2026-10-09)은 2026-11-29 사장님이 고른 시안(한 줄 요약 + 접힌 '사업 방향')으로 바뀌었다 — 접는 것은 하나뿐이다
   for (const text of ["AI 제안", "이유 하나", "키프리스", "설명 문장"]) assert.ok(!result.includes(text), `result should not include: ${text}`);

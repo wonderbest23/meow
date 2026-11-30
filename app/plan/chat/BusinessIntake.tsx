@@ -13,7 +13,7 @@ import { EmptyIcon } from "../BusinessEmptyState";
 import BusinessAppChrome from "../BusinessAppChrome";
 import { MISSING_BUSINESS_TITLE } from "../../../lib/plan-builder/missing-business";
 import type { IntakeCommand, IntakePayload, IntakeSnapshot, IntakeValue } from "../../../lib/plan-builder/intake-types";
-import { getIntakeQuestion, type IntakeQuestion } from "../../../lib/plan-builder/intake-questions";
+import { coreQuestions, getIntakeQuestion, type IntakeQuestion } from "../../../lib/plan-builder/intake-questions";
 import { ksicSectorLabel } from "../../../lib/plan-builder/ksic-hints";
 import { announcePlanTitle, handlePlanRename, loadState, subscribePlanOwnerChange } from "../../../lib/plan-builder/plan-store";
 import { loadAuthSession } from "../../../lib/client/auth-session";
@@ -232,6 +232,15 @@ function hasLocalInput(draft: IntakeDraft) {
   return !!draft.memo || !!draft.help || !!draft.introMessage || !!draft.resourceEditor && Object.keys(draft.resourceEditor).length > 0 || Object.values(draft.answers).some(answer => answer.text.length > 0 || answer.selected.length > 0 || answer.unknown);
 }
 
+/** 서버가 저장을 마치기 전, 이미 아는 첫 질문을 같은 모양으로 먼저 보인다 — 누를 수는 없고(잠깐) 서버 답이 오면 진짜 칸으로 바뀐다 */
+function PendingQuestion({ question, card }: { question: IntakeQuestion; card: boolean }) {
+  return <section className={`${styles.question} ${styles.chatQuestion}`} data-chat-question data-question-card={card || undefined} data-pending-question aria-busy="true">
+    <ChatSpeaker />
+    <h2>{questionPromptText(question.prompt)}</h2>
+    {question.options?.length ? <form aria-hidden="true"><fieldset className={styles.options} disabled>{question.options.map(option => <div key={option.value}><label className={styles.option}><span><strong>{option.label}</strong></span></label></div>)}</fieldset><button type="button" className={styles.unknownChoice} disabled>잘 모르겠어요</button></form> : null}
+  </section>;
+}
+
 export default function BusinessIntake(props: BusinessIntakeProps) {
   /* 바깥 로딩(ChatLoading)과 같은 틀 — 왼쪽 메뉴가 사라졌다 나타나지 않게. 작업실 칸 안에서는 ChatLoading 이 칸 안의 작은 로딩만 그린다 */
   return <Suspense fallback={<ChatLoading />}><IntakeWorkspace {...props} /></Suspense>;
@@ -324,6 +333,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const liveComment = useLiveComment();
   /* 다음 질문을 순서대로(입력 중 점 → 질문 → 선택지 하나씩) — 이 화면에서 손님이 무언가 보낸 뒤부터만. 다시 불러온 대화는 한 번에(2026-11-28 사장님) */
   const [revealOn, setRevealOn] = useState(false);
+  /* 카드로 시작한 첫 질문 — 정해진 질문이라 서버 저장(운영 약 3초)을 기다리지 않고 바로 보인다(2026-11-30 사장님: 정해진 시나리오인데 왜 로딩이 길어) */
+  const [pendingStart, setPendingStart] = useState<IntakeQuestion | null>(null);
   const [revealSkip, setRevealSkip] = useState<string | null>(null);
   const answerSuggestions = useAnswerSuggestions(plan?.planId, plan && (plan.intake.mode === "startup" || plan.intake.mode === "operating") ? { text: businessDescriptionText(plan), stage: plan.intake.mode } : null);
   const [ideaRejectIds, setIdeaRejectIds] = useState<string[]>([]);
@@ -650,6 +661,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     // 처음 켤 때는 지금 떠 있는 질문이 다시 움직이지 않게 그 질문은 건너뛴다(다음 질문부터 순서대로)
     if (!revealOn) setRevealSkip(planRef.current?.nextQuestion?.id ?? null);
     setRevealOn(true);
+    if (input?.action === "start" && !input.message && input.value === undefined && input.questionId === undefined && input.mode) {
+      const first = coreQuestions(input.mode)[0] ?? null;
+      setPendingStart(first);
+      // 서버 답이 오면 같은 질문이 진짜 칸으로 바뀐다 — 그때 점 · 글 흘러나오기를 다시 하지 않는다
+      if (first) setRevealSkip(first.id);
+    } else if (input?.action === "start") setPendingStart(null);
     if (coach && input?.action === "answer" && busyRef.current && draftRef.current.pending?.command.action === "answer" && !replyActive.current && !conflictRef.current && loaded && !loadFailed && queuedAnswers.current.length < 8) {
       const base = previewRef.current ?? planRef.current;
       if (!base) return;
@@ -1008,7 +1025,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       void send({ action: "answer", questionId: asked.id, value: null, unknown: true, message: composerVisible }, { answer: draftRef.current.answers[asked.id] ?? emptyAnswer(), composer: captureComposer() });
       return;
     }
-    storeComposerNote("memo"); setInputHint(easyNumberRetryHint(hintFor) || (asked ? `적어 주신 말은 메모로 남겼어요. ${asked.label}에 맞는 답을 한 번 더 적어 주세요. 모르면 '잘 모르겠어요'를 눌러요.` : ""));
+    storeComposerNote("memo"); setInputHint(easyNumberRetryHint(hintFor) || (asked ? asked.options?.length ? "보기에서 가까운 걸 눌러 주세요. 적은 말은 메모로 남겼어요." : `${asked.label}에 맞는 답을 한 번 더 적어 주세요. 모르면 '잘 모르겠어요'를 눌러요.` : ""));
   };
   const readTypedAnswer = (asked: IntakeQuestion, text: string, fallback: () => void, askedQuestion = false) => {
     const current = planRef.current;
@@ -1136,7 +1153,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     const check = !route.unknown && route.questionId === question?.id ? answerCheckPrompt(question, route.value) : null;
     if (check) { setAmountCheck({ text: composerText, questionId: route.questionId, value: route.value, revision: plan.coach.revision, prompt: check }); follow.current = true; return; }
     if (!route.unknown && route.questionId === "business" && typeof route.value === "string" && route.value.trim() && (plan.intake.mode === "startup" || plan.intake.mode === "operating")) void answerSuggestions.request(route.value.trim(), plan.intake.mode, plan.planId);
-    void send({ action: "answer", questionId: route.questionId, value: route.value, ...(route.unknown ? { unknown: true } : {}) }, { answer: questionDraft, composer: captureComposer() });
+    void send({ action: "answer", questionId: route.questionId, value: route.value, ...(route.unknown ? { unknown: true } : {}), ...(route.said && composerVisible ? { message: composerVisible } : {}) }, { answer: questionDraft, composer: captureComposer() });
   };
   // 입력창 위 안내('찾은 업종 중 가까운 걸 눌러 주세요' 등)는 그 질문에만 맞는 말 — 다음 질문으로 넘어가면 지운다
   // 예전엔 업종을 고른 뒤 3/14…8/14 질문에도 업종 검색 안내가 남았다(r37 휴대폰 점검)
@@ -2161,7 +2178,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
           {/* '사업계획서 만들기'를 누른 뒤 — 단추가 화면 밖으로 밀려도 알 수 있게 화면 전체에 같은 로딩(얇은 원)을 덮는다 */}
           {paidMoment && typeof document !== "undefined" && createPortal(<div className={styles.paidMoment} role="status" data-paid-moment><div><i aria-hidden="true"><Check size={30} strokeWidth={3} /></i><b>결제됐어요</b><span>지금부터 {plan ? chaptersForType(plan.planType).reduce((sum, chapter) => sum + chapter.sections.length, 0) : 10}개 항목을 써요</span></div></div>, document.body)}
           {preparing && <div className={styles.prepareCover}><PlanLoading fill={!embedded} note="사업계획서를 준비하고 있어요" /></div>}
-          {!loaded ? (onLoadingChange ? null : <PlanLoading fill={!embedded} note="대화를 불러오고 있어요" />) : loginGate ? <LoginGate guestStudio={embedded} wide={pro} /> : !plan ? replyTurn ? <><article className={styles.userMessage} data-coach-message="user"><p>{replyTurn.initialText}</p></article><LiveComment comment={liveComment.comment} onDismiss={liveComment.dismiss} /><div ref={currentTurn}><ReplyTyping /></div></> : newEntry ? <><EntryChoices disabled={blocked} initialMessage={draft.introMessage} onStart={startFromCard} coach={coach} depth={startDepth} aiReply={liveComment.comment ? <LiveComment comment={liveComment.comment} /> : undefined} /></> : !loadFailed && (signedIn ? <section className={styles.empty}><EmptyIcon icon={FolderOpen} />{/* 주소의 사업을 못 찾았으면 다른 화면과 같은 말과 '내 사업으로'(MissingBusiness) — 예전엔 '저장한 사업이 없습니다'(합니다체)였다 */}{searchParams.get("planId") ? <><h1>{MISSING_BUSINESS_TITLE}</h1><AppButton href="/plan" variant="primary" className={styles.primaryButton}>내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton></> : <><h1>저장한 사업이 없어요</h1><AppButton href="/plan/chat?new=1" variant="primary" className={styles.primaryButton}>새 사업 기획<ChevronRight size={18} aria-hidden="true" /></AppButton></>}</section>
+          {!loaded ? (onLoadingChange ? null : <PlanLoading fill={!embedded} note="대화를 불러오고 있어요" />) : loginGate ? <LoginGate guestStudio={embedded} wide={pro} /> : !plan ? replyTurn ? <><article className={styles.userMessage} data-coach-message="user"><p>{replyTurn.initialText}</p></article><LiveComment comment={liveComment.comment} onDismiss={liveComment.dismiss} /><div ref={currentTurn}>{pendingStart ? <PendingQuestion question={pendingStart} card={pro} /> : <ReplyTyping />}</div></> : newEntry ? <><EntryChoices disabled={blocked} initialMessage={draft.introMessage} onStart={startFromCard} coach={coach} depth={startDepth} aiReply={liveComment.comment ? <LiveComment comment={liveComment.comment} /> : undefined} /></> : !loadFailed && (signedIn ? <section className={styles.empty}><EmptyIcon icon={FolderOpen} />{/* 주소의 사업을 못 찾았으면 다른 화면과 같은 말과 '내 사업으로'(MissingBusiness) — 예전엔 '저장한 사업이 없습니다'(합니다체)였다 */}{searchParams.get("planId") ? <><h1>{MISSING_BUSINESS_TITLE}</h1><AppButton href="/plan" variant="primary" className={styles.primaryButton}>내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton></> : <><h1>저장한 사업이 없어요</h1><AppButton href="/plan/chat?new=1" variant="primary" className={styles.primaryButton}>새 사업 기획<ChevronRight size={18} aria-hidden="true" /></AppButton></>}</section>
               /*
                * 로그인이 풀린 채 돌아오면 서버는 '새 방문자'로 보고 빈 목록을 준다. 예전엔 여기서 "저장한 사업이 없습니다"만 보여 줘서
                * 사업이 지워진 줄 알았다(사용자 피드백). 사업은 계정·브라우저에 그대로 있으니 이유와 되찾는 방법을 알린다.

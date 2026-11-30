@@ -83,7 +83,7 @@ suites.push("site-trust-polish");
 suites.push("guest-ai-budget");
 suites.push("work-narration");
 suites.push("philosophy-voice");
-suites.push("owned-decisions");
+suites.push("owned-decisions", "said-choice");
 suites.push("refund-notice");
 suites.push("motion-guards");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
