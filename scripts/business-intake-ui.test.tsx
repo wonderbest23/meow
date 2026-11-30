@@ -772,11 +772,21 @@ async function main() {
   // 코치 채팅 1단계 결과: 이름 추천·직접 수정하기·요약만, AI 아이콘·이름별 이유·상표 안내·펼치기 없음(소유자 피드백 2026-10-09)
   const identityDesign = { ...currentDesign, design: { ...currentDesign.design, identity: { headline: "맞벌이 가정에 반찬을 정기배송하는 동네 반찬가게", pitch: "설명 문장", names: [{ name: "새벽반찬", why: "이유 하나" }, { name: "동네찬방", why: "이유 둘" }] } } } as unknown as Partial<CoachState>;
   const result = renderToStaticMarkup(<DesignResult snapshot={nextSnapshot({}, identityDesign)} onName={noop} />);
-  for (const text of ["사업 이름", "새벽반찬", "동네찬방", "직접 수정하기", "사업 방향", "맞벌이 가정에 반찬을 정기배송하는 동네 반찬가게", "이렇게 시작해요", "먼저 해볼 일"]) assert.ok(result.includes(text), `result is missing: ${text}`);
+  for (const text of ["사업 이름", "새벽반찬", "동네찬방", "직접 적기", "사업 방향", "맞벌이 가정에 반찬을 정기배송하는 동네 반찬가게", "이렇게 시작해요", "먼저 해볼 일"]) assert.ok(result.includes(text), `result is missing: ${text}`);
   // 2026-11-30 사장님: 처음부터 다 펼친다(2026-11-29 의 접힌 카드 #487 을 바꾼다) — 접는 줄 · '열기' · '전체 내용 보기' 없이, 칸은 사업 방향 → 사업 이름 → 이렇게 시작해요 → 먼저 해볼 일
   assert.ok(!result.includes("<details") && !result.includes(">열기<") && !result.includes("전체 내용 보기") && !result.includes("새 이름 추천 보기"), `nothing is folded: ${result}`);
   const order = ["사업 방향", "사업 이름", "새벽반찬", "동네찬방", "이렇게 시작해요", "먼저 해볼 일"].map(text => result.indexOf(text));
   assert.deepEqual([...order].sort((a, b) => a - b), order, "sections in one fixed order");
+  // 사업 이름(2026-11-30 사장님: 강조가 없어 제목인지 · 단추인지 몰랐고 '직접 수정하기'가 이름처럼 보였다) — 후보는 테두리 단추, 지금 이름은 눌린 단추(✓), '직접 적기'는 다른 모양의 연필 글 단추
+  {
+    const options = [...result.matchAll(/<button type="button" class="([^"]*)" aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)];
+    assert.ok(options.length >= 3 && options.every(match => /nameOption/.test(match[1])), `name candidates are option buttons: ${result}`);
+    assert.equal(options.filter(match => match[2] === "true").length, 1, "exactly one chosen name");
+    assert.equal(options[0][2], "true", "the chosen name comes first");
+    assert.ok(!/disabled/.test(options[0][0]), "the chosen name is not greyed out as disabled");
+    assert.match(options.find(match => match[2] === "true")![3], /<svg/, "the chosen name carries a check");
+    assert.match(result, /<button type="button" class="[^"]*nameWrite[^"]*"><svg[^>]*lucide-pencil-line[^>]*>.*?<\/svg>직접 적기<\/button>/, "'직접 적기' is a pencil text button, not a name chip");
+  }
   // 칸은 한 모양 — 머리 글자 4개가 모두 같은 칸 규칙(resultPart > h3.resultLabel)
   assert.equal([...result.matchAll(/<h3 class="[^"]*resultLabel[^"]*">/g)].length, 4, "four sections, one heading style");
   // 핵심 숫자 · 낱말은 노란 형광펜(<mark>) — 계획서 금액 형광펜과 같은 색(--app-marker)

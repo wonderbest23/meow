@@ -1216,20 +1216,28 @@ export function DesignResult({ snapshot, disabled, onName }: { snapshot: IntakeS
   </section>;
   return <section className={styles.result} aria-label="결과" data-result-open>
     {part("사업 방향", headline)}
-    {part("사업 이름", <>
-      <p className={styles.resultNameText}>{businessDisplayName(current)}</p>
-      {onName && (custom === null
-        ? <div className={styles.resultNames} role="group" aria-label="추천 이름">
-            {original && <button type="button" className={styles.chip} disabled={disabled} onClick={() => onName(original)}>{original} <small className={styles.chipNote}>처음 이름</small></button>}
-            {identity.names.filter(item => item.name !== current && item.name !== original).map(item => <button key={item.name} type="button" className={styles.chip} disabled={disabled} onClick={() => onName(item.name)}>{item.name}</button>)}
-            <button type="button" className={styles.chip} disabled={disabled} onClick={() => setCustom(identity.names.some(item => item.name === current) ? "" : current)}>직접 수정하기</button>
-          </div>
+    {/*
+      * 사업 이름 — 고를 수 있는 단추 줄(2026-11-30 사장님: "눌러 보기 전까지 강조도 없고 이게 제목인지… 직접 수정하기는 옆 글씨랑 차이도 없어 헷갈린다").
+      * 처음 이름 · AI 후보 · 지금 이름이 모두 테두리 있는 단추이고, 지금 고른 이름은 ✓ + 파란 테두리(aria-pressed). '직접 적기'는 연필 아이콘 글 단추라 이름처럼 보이지 않는다.
+      */}
+    {part("사업 이름", onName ? <>
+      <div className={styles.nameOptions} role="group" aria-label="사업 이름 고르기">
+        {/* 지금 이름이 맨 앞 — 고른 것이 먼저 보이고, 그 옆이 바꿀 수 있는 후보. 고른 단추는 흐리게(disabled) 하지 않는다(눌린 표시만) */}
+        {[...new Set([current, ...(original ? [original] : []), ...identity.names.map(item => item.name)])].map(name => {
+          const chosen = name === current;
+          return <button key={name} type="button" className={styles.nameOption} aria-pressed={chosen} disabled={disabled && !chosen} onClick={() => { if (!chosen) onName(name); }}>
+            {chosen && <Check size={15} strokeWidth={2.6} aria-hidden="true" />}<span className={chosen ? styles.resultNameText : undefined}>{chosen ? businessDisplayName(current) : name}</span>{name === original && <small className={styles.chipNote}>처음 이름</small>}
+          </button>;
+        })}
+      </div>
+      {custom === null
+        ? <button type="button" className={styles.nameWrite} disabled={disabled} onClick={() => setCustom(identity.names.some(item => item.name === current) ? "" : current)}><PencilLine size={15} aria-hidden="true" />직접 적기</button>
         : <form className={styles.identityCustom} onSubmit={submitCustom}>
             <TextField aria-label="사업 이름 직접 입력" maxLength={40} value={custom} autoFocus onChange={event => setCustom(event.target.value)} placeholder="예: 새벽반찬" />
             <AppButton type="submit" variant="secondary" className={styles.secondaryButton} disabled={disabled || !custom.trim()}>이 이름으로</AppButton>
             <AppButton type="button" variant="text" className={styles.textButton} onClick={() => setCustom(null)}>취소</AppButton>
-          </form>)}
-    </>)}
+          </form>}
+    </> : <p className={styles.resultNameText}>{businessDisplayName(current)}</p>)}
     {part("이렇게 시작해요", text(design.startingPlan.scope))}
     {part("먼저 해볼 일", text(design.nextAction.action))}
   </section>;

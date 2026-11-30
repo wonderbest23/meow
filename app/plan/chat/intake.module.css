@@ -1529,6 +1529,19 @@ button.workLogRow { min-height: 32px; }
 .result .resultPart > .resultHeadline { color: var(--app-text); font-size: 1.0625rem; line-height: 1.5; }
 .result .resultText, .result .resultNameText { color: var(--app-text); font-size: .9375rem; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
 .result .resultNameText { font-weight: 600; }
+/* 칸 머리는 제목답게 — 본문과 같은 색 · 굵게(2026-11-30 사장님: '사업 이름'이 제목인지 몰랐다). 모든 칸이 같은 머리 */
+.result .resultPart > .resultLabel, .assumed.assumed > h3 { color: var(--app-text); font-size: .9375rem; font-weight: 700; }
+/* 사업 이름 고르기 — 테두리 · 바탕이 있는 단추, 고른 이름은 ✓ + 파란 테두리 */
+.nameOptions { display: flex; flex-wrap: wrap; gap: 8px; }
+.result .nameOption { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; padding: 8px 16px; border: 1px solid var(--app-line-strong); border-radius: 12px; background: var(--app-surface); color: var(--app-text); font: inherit; font-size: .9375rem; font-weight: 500; text-align: left; cursor: pointer; }
+.result .nameOption:hover:not(:disabled) { border-color: var(--app-text); }
+.result .nameOption[aria-pressed="true"] { border: 2px solid var(--app-text); padding: 7px 15px; background: var(--app-soft); color: var(--app-text); cursor: default; }
+.result .nameOption[aria-pressed="true"] .resultNameText { color: inherit; font-size: inherit; line-height: inherit; }
+.result .nameOption:disabled:not([aria-pressed="true"]) { opacity: .5; cursor: not-allowed; }
+.result .nameOption:focus-visible, .result .nameWrite:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+/* '직접 적기' — 이름 단추와 다른 모양(테두리 없는 연필 글 단추) */
+.result .nameWrite { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 40px; margin: 0; padding: 0 2px; border: 0; background: transparent; color: var(--app-muted); font: inherit; font-size: .875rem; cursor: pointer; }
+.result .nameWrite:hover:not(:disabled) { color: var(--app-text); text-decoration: underline; text-underline-offset: 3px; }
 /* 핵심 숫자 · 낱말 형광펜 — 계획서 금액 형광펜(globals --app-marker)과 같은 색 */
 .keyMark { padding: 0 2px; border-radius: 3px; background: var(--app-marker); color: var(--app-on-marker); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 /* 결과 바로 뒤의 '제가 정한 값'은 같은 칸으로 이어진다 — 앞 칸과 같은 선 · 간격 */
