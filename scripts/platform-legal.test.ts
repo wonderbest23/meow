@@ -46,8 +46,10 @@ assert.ok(business.sections[0].items?.some((item) => item.includes("123-45-67890
 assert.ok(business.sections.some((section) => section.items?.some((item) => item.includes("49,000원"))));
 const businessText = JSON.stringify(business);
 assert.ok(!businessText.includes("카카오뱅크 계좌이체"), "받지 않는 결제 수단을 안내하지 않는다");
-for (const expected of ["신용·체크카드", "나이스페이먼츠", "49,000원", "19,000원", "사업계획서 + 홈페이지: 59,000원", "59,000원", "다시 생성 10회 추가: 9,900원"]) assert.ok(businessText.includes(expected), expected);
-// 오픈 범위(2026-10-08): 팔지 않는 상품(AI 수정 토큰·맞춤 홈페이지 제작)은 판매 목록에 없다. 토큰 묶음은 다시 생성 묶음과 값이 같아(9,900원) 이름으로 본다
+for (const expected of ["신용·체크카드", "나이스페이먼츠", "49,000원", "19,000원", "사업계획서 + 홈페이지: 59,000원", "59,000원"]) assert.ok(businessText.includes(expected), expected);
+// 다시 생성 10회 추가는 2026-11-30 판매를 마쳤다 — 판매 목록 · 환불 확인 문장에 없다
+for (const gone of ["다시 생성 10회 추가", "다시 생성 추가 횟수는 남은"]) assert.ok(!businessText.includes(gone), gone);
+// 오픈 범위(2026-10-08): 팔지 않는 상품(AI 수정 토큰·맞춤 홈페이지 제작)은 판매 목록에 없다. 토큰 묶음은 이름으로 본다
 for (const closed of ["홈페이지 AI 수정 토큰 20만", "맞춤 홈페이지 제작", "홈페이지 AI 수정 토큰, 맞춤 홈페이지 디자인"]) assert.ok(!businessText.includes(closed), closed);
 const ai = createLegalDocument("ai", complete);
 assert.ok(ai.sections.some((section) => section.items?.some((item) => item.includes("미국, 대한민국"))));
@@ -62,6 +64,14 @@ const terms = JSON.stringify(createLegalDocument("terms", complete));
 for (const expected of ["충전일부터 1년", "도메인 등록(구매)은 이용자가"]) assert.ok(terms.includes(expected), expected);
 // 약관 4항에 AI 수정 토큰 가격이 있다(새로 팔지 않는 상품이라 이미 충전한 토큰의 기준으로) — 사업자 정보의 판매 목록에는 없다
 assert.ok(terms.includes("AI 수정 토큰: 지금은 새로 판매하지 않습니다. 이미 충전한 토큰은 20만 토큰 9,900원(부가세 포함) 기준"), "terms state the token price");
+// 결제한 사업계획서 고치기(2026-11-30 대표 승인) — 표대로, 코드로 확인한 사실만
+for (const text of ["7. 결제한 사업계획서 고치기", "결제한 뒤에는 인공지능으로 본문을 다시 쓰거나, 바꾼 답으로 새로 작성하지 않습니다.", "고친 글은 Word·PDF 내려받기에 그대로 들어갑니다.", "고친 문장이 그대로 옮겨지지 않을 수 있습니다.", "따로 산 추가 횟수 중 쓰지 않은 횟수는 그만큼 환불을 요청할 수 있습니다."]) assert.ok(terms.includes(text), text);
+assert.ok(!terms.includes("7. 다시 생성 횟수") && !terms.includes("Word·PDF·PPT 내려받기에 그대로"), "PPT 에 고친 문장이 그대로 들어간다고 약속하지 않는다");
+{
+  const refundText = JSON.stringify(createLegalDocument("refund", complete));
+  assert.ok(refundText.includes("6. 예전에 산 다시 생성 추가 횟수") && refundText.includes("다시 생성 추가 횟수는 2026년 11월 30일에 판매를 마쳤습니다."));
+  assert.ok(!refundText.includes("다시 생성 추가 구매") && !refundText.includes("AI 수정 토큰·다시 생성"), "환불 요약에 판매를 마친 상품이 없다");
+}
 assert.ok(!businessText.includes("AI 수정 토큰: 지금은"), "the business-info sales list does not list tokens");
 // 앱 안에서 여는 안내는 스토어 결제만 말한다(App Store 3.1.1 — 앱 안에서 카드·웹 결제를 안내하지 않는다)
 const appBusiness = JSON.stringify(createLegalDocument("business", complete, { inApp: true }));
@@ -77,7 +87,7 @@ assert.ok(refund.sections.some((section) => section.paragraphs?.some((paragraph)
 const refundText = JSON.stringify(refund);
 for (const expected of ["reportaproblem.apple.com", "44,250원", "5,940원", "연결을 완료한 날부터 7일 이내", "충전일부터 1년", "승인 취소", "3영업일 이내"]) assert.ok(refundText.includes(expected), expected);
 const upgradedPolicy = applyCurrentPlatformPolicy({ ...complete, policyEffectiveDate: "2026-07-19", refundAfterSupply: "이전 기준" });
-assert.equal(upgradedPolicy.policyEffectiveDate, "2026-11-17");
+assert.equal(upgradedPolicy.policyEffectiveDate, "2026-11-30", "시행일 2026-11-30(결제한 계획서 고치기 조)");
 assert.match(upgradedPolicy.serviceSupplyTiming, /NicePay/);
 assert.match(upgradedPolicy.refundAfterSupply, /단순 변심/);
 

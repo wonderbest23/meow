@@ -52,11 +52,11 @@ export async function GET(req: Request) {
     if (job && deckJobActive(job) && deckJobExpired(job)) job = { ...job, status: "failed", phase: "failed", code: "job_timeout" };
   }
   let stale = false;
-  try { stale = !!job && deckFingerprint({ ...deckSource(plan, state.business), ...(job.presentation ? { presentation: job.presentation } : {}) }) !== job.fingerprint; } catch { stale = !!job; }
+  try { stale = !!job && deckFingerprint({ ...deckSource(plan, state.business, { allowOutdated: true }), ...(job.presentation ? { presentation: job.presentation } : {}) }) !== job.fingerprint; } catch { stale = !!job; }
   if (url.searchParams.get("download") !== "1") return json({ job: publicDeckJob(job), stale, generationEnabled: PPT_GENERATION_VERIFIED });
   const edited = readSavedProposal(plan.answers);
   let editedCurrent = false;
-  try { editedCurrent = !!edited && edited.fingerprint === deckFingerprint({ ...deckSource(plan, state.business), ...(edited.presentation ? { presentation: edited.presentation } : {}) }); } catch { /* Older snapshots remain downloadable from the versioned editor route. */ }
+  try { editedCurrent = !!edited && edited.fingerprint === deckFingerprint({ ...deckSource(plan, state.business, { allowOutdated: true }), ...(edited.presentation ? { presentation: edited.presentation } : {}) }); } catch { /* Older snapshots remain downloadable from the versioned editor route. */ }
   const useEdited = edited?.generationToken === job?.token && editedCurrent;
   if (stale && !useEdited) return json({ message: "계획서가 수정됐어요. 최신 내용으로 발표자료를 다시 만들어 주세요." }, 409);
   if (job?.status !== "complete" || !job.result) return json({ message: "발표자료가 아직 준비되지 않았어요." }, 409);
@@ -112,7 +112,7 @@ export async function POST(req: Request) {
     const saved = state.plans.find(p => p.id === body.planId);
     if (!saved) return json({ message: "문서를 찾을 수 없어요." }, 404);
     let source;
-    try { source = { ...deckSource(saved, state.business), ...(presentation.data ? { presentation: presentation.data } : {}) }; }
+    try { source = { ...deckSource(saved, state.business, { allowOutdated: true }), ...(presentation.data ? { presentation: presentation.data } : {}) }; }
     catch { return json({ message: "먼저 최신 사업 내용을 계획서에 반영해 주세요. 기존 문서는 유지돼요." }, 409); }
     const fingerprint = deckFingerprint(source);
     const old = readDeckJob(saved.answers);
@@ -149,8 +149,9 @@ export async function POST(req: Request) {
     const snapshot = coachDocumentSnapshot(saved);
     const coach = readCoach(saved.answers);
     if (snapshot && coach) {
-      if (snapshot.stale.length || snapshot.missing.length) {
-        return NextResponse.json({ message: "대화에서 최신 내용을 문서에 반영한 뒤 발표자료를 만들어 주세요. 기존 내용은 유지되어 있어요." }, { status: 409 });
+      // 아직 안 쓴 항목이 있을 때만 막는다 — 결제한 계획서는 다시 쓰지 않아 바꾼 답이 안 들어간 항목을 맞출 길이 없다(2026-11-30, 내려받기와 같은 기준)
+      if (snapshot.missing.length) {
+        return NextResponse.json({ message: "아직 쓰지 않은 항목이 있어요. 사업계획서를 다 쓴 뒤 발표자료를 만들어 주세요." }, { status: 409 });
       }
       body.businessName = snapshot.business.name;
       body.businessDescription = snapshot.business.description;

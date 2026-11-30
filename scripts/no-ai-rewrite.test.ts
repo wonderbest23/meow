@@ -66,4 +66,14 @@ ok(() => {
   assert.match(answers, /이 답으로 써요/); assert.match(answers, /결제한 뒤에는 AI로 다시 쓰지 않아요\. 글은 직접 고칠 수 있어요\./); assert.match(answers, /결제 전에 답 고치기/);
 });
 
+// 6 — 내려받기(Word·PDF · PPT)는 아직 안 쓴 항목이 있을 때만 막는다. 바꾼 답이 안 들어간 예전 항목은 맞출 길이 없어 막으면 영영 못 받는다
+ok(() => {
+  assert.match(read("app/api/plan/document/route.ts"), /if \(!summary && snapshot\.missing\.length\) return Response\.json/);
+  assert.doesNotMatch(read("app/api/plan/document/route.ts"), /snapshot\.stale\.length/);
+  const deckRoute = read("app/api/plan/deck/route.ts");
+  assert.match(deckRoute, /if \(snapshot\.missing\.length\) \{/); assert.doesNotMatch(deckRoute, /snapshot\.stale\.length/);
+  assert.equal(deckRoute.match(/allowOutdated: true/g)?.length, 3);
+  assert.equal(read("lib/plan-builder/deck-job.ts").match(/allowOutdated: true/g)?.length, 2);
+});
+
 console.log(`no-ai-rewrite: ${passed} checks passed`);

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { testPlanPrice } from "./test-price";
 import { getServerSupabase } from "../persistence";
 import { readDomainRequest, type DomainRequest } from "../landing/domain-purchase";
-import { PACKAGE_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, REGEN_PACK_AMOUNT, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_AMOUNT, TOKEN_PACK_TOKENS } from "./domain";
+import { PACKAGE_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, LEGACY_REGEN_PACK_AMOUNT, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_AMOUNT, TOKEN_PACK_TOKENS } from "./domain";
 
 /*
  * 주문에 적히는 상품 — 계획서 / 홈페이지 / 묶음 / 도메인 연결+호스팅 / 도메인 구매+연결.
@@ -22,7 +22,7 @@ export function sellableProduct(value: unknown): SellableProduct | null {
 
 export function productAmount(product: PlanProduct, planType: string): number {
   switch (product) {
-    case "regen": return REGEN_PACK_AMOUNT;
+    case "regen": return LEGACY_REGEN_PACK_AMOUNT; // 판매 종료 — 예전 주문 표시용
     case "homepage": return HOMEPAGE_PRODUCT_AMOUNT;
     case "bundle": return BUNDLE_PRODUCT_AMOUNT;
     case "domain": return DOMAIN_PRODUCT_AMOUNT;
