@@ -1080,7 +1080,12 @@ export function NextStepAction({ snapshot, prepared, disabled, aiBusy, onDesign,
   const step = intakeNextStep(snapshot, prepared);
   if (!step) return null;
   // 게이지는 실제로 돌고 있는 작업이 있을 때만. 그 밖의 바쁜 상태(저장 중 등)에는 버튼을 잠깐 비활성으로 둔다.
-  const jobActive = ["queued", "running"].includes(snapshot.intake.job?.status ?? "");
+  /*
+   * 계획서 전 대화 답(묻는 말 · 바꿀 말 찾기 — edit · help)은 단계 작업이 아니다 — 단추 칸은 그대로 두고(눌림만 잠깐 막음) 대화 끝 입력 중 점이 답을 기다린다.
+   * 예전엔 이때 결과 카드 안에 '요청을 접수했어요 · 1초 경과' 게이지와 단계 표가 떠서 "이게 최선이야?" 하나에 화면이 바뀌었다(2026-12-01 사장님).
+   */
+  const chatJob = !snapshot.hasDocuments && (snapshot.intake.job?.kind === "edit" || snapshot.intake.job?.kind === "help");
+  const jobActive = !chatJob && ["queued", "running"].includes(snapshot.intake.job?.status ?? "");
   const locked = disabled || aiBusy;
   /*
    * 두 단계를 분명히 나눈다. 1단계 결과(사업 방향 요약)가 계획서처럼 보여서

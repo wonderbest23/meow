@@ -113,12 +113,12 @@ for (let seed = 1; seed <= 400; seed++) {
   assert.equal(pick({ directionShown: true, documents: true, paid: true, editable: false }), "done");
   assert.equal(pick({ directionShown: true, documents: true, paid: true, editable: false, planPane: false }), "other-pane");
   assert.match(composerPlaceholder("designed", true), /^사업 방향이 정리됐어요! .*사업계획서를 만들어 보세요/);
-  assert.match(composerPlaceholder("designed", false), /사업계획서를 만들어 보세요/);
-  assert.equal(composerPlaceholder("done", false), "사업계획서가 완성됐어요! 궁금한 점을 물어보세요");
+  assert.match(composerPlaceholder("designed", false), /^방향이 정리됐어요! 계획서를 만들어 보세요$/);
+  assert.equal(composerPlaceholder("done", true), "사업계획서가 완성됐어요! 궁금한 점을 물어보세요");
   for (const [state, text] of Object.entries(COMPOSER_PLACEHOLDERS)) {
     if (!["done"].includes(state)) assert.ok(!/완성/.test(text.wide + (text.narrow ?? "")), `${state}: 다 쓴 계획서가 아니면 '완성'이라 하지 않는다`);
-    // 좁은 화면 입력칸(375px)은 두 줄에 약 40자 — 넘으면 글이 잘린다
-    assert.ok((text.narrow ?? text.wide).length <= 40, `${state}: 좁은 화면 글은 40자 안(${(text.narrow ?? text.wide).length}자)`);
+    // 입력칸 안내는 한 줄 — 360px 입력칸(글 폭 304px)에 24자 남짓. 넘으면 끝이 잘린다(2026-12-01 실측)
+    assert.ok((text.narrow ?? text.wide).length <= 24, `${state}: 좁은 화면 글은 24자 안(${(text.narrow ?? text.wide).length}자)`);
   }
 }
 
