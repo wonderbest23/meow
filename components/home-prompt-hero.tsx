@@ -21,6 +21,7 @@ import { newChatEntryHref, newChatHref } from "../lib/plan-builder/studio";
 import { LANDING_IDEA_MAX, normalizeLandingIdea, stashLandingIdea } from "../lib/plan-builder/landing-idea";
 import { IphoneMockup } from "./iphone-mockup";
 import styles from "./home-prompt-hero.module.css";
+import { meaninglessText, NOT_A_BUSINESS_HINT } from "../lib/plan-builder/meaningless-text";
 
 /** 대화 첫 입력 한도와 같다 */
 const IDEA_LIMIT = LANDING_IDEA_MAX;
@@ -188,6 +189,7 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
   const [mounted, setMounted] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [text, setText] = useState("");
+  const [junkHint, setJunkHint] = useState(false);
   const [focused, setFocused] = useState(false);
   const [typed, setTyped] = useState("");
   /* 배경 영상 주소 — 화면이 붙은 뒤에만 정한다(서버 화면·움직임 줄이기·데이터 절약에서는 멈춘 그림만) */
@@ -342,6 +344,8 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
   /* value — 시작 단추가 고른 문장. 없으면 입력칸에 적은 글 */
   const submit = (value: string = text) => {
     const idea = normalizeLandingIdea(value);
+    // 뜻 없는 글('ㅇㄷㅈㅇㅂㅈㅇ')이면 넘어가지 않고 입력칸 아래 한 줄로 다시 묻는다 — 답장도 AI 도 없다(2026-11-30)
+    if (!idea && meaninglessText(value) && value.trim()) { setJunkHint(true); textarea.current?.focus(); return; }
     if (idea) rememberLandingIdea(idea);
     router.push(landingIdeaHref(idea));
   };
@@ -389,7 +393,7 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
           value={text}
           /* 글자 치기 예시가 아직 안 돌 때(서버 화면·스크립트 꺼짐)만 보이는 안내 */
           placeholder={mounted ? undefined : PROMPTS[0]}
-          onChange={event => setText(event.target.value)}
+          onChange={event => { setText(event.target.value); setJunkHint(false); }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={onKeyDown}

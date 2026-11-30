@@ -1,3 +1,4 @@
+import { meaninglessText } from "./meaningless-text";
 /*
  * 첫 화면(랜딩)에서 적은 사업 아이디어를 새 대화로 넘겨받는다.
  * 랜딩은 `/plan/chat?new=1&idea=<글>`로 보내고, 같은 글을 sessionStorage에도 잠깐(5분) 맡겨 둔다 —
@@ -28,7 +29,8 @@ export function normalizeLandingIdea(raw: unknown): string {
   let capped = cleaned.slice(0, LANDING_IDEA_MAX);
   // 이모지처럼 두 칸짜리 글자가 한도에서 반으로 잘리면 깨진 글자가 남는다 — 앞 반쪽은 버린다
   if (capped.length && /[\uD800-\uDBFF]$/.test(capped)) capped = capped.slice(0, -1);
-  return capped.trim();
+  // 뜻 없는 글('ㅇㄷㅈㅇㅂㅈㅇ', 'asdf')은 첫 말로 넘기지 않는다 — 사업도 만들지 않고 AI 도 부르지 않는다(2026-11-30)
+  return meaninglessText(capped) ? "" : capped.trim();
 }
 
 /** 보관본({text, at})이 유효하면(5분 이내) 글을 돌려준다. 시계가 조금 어긋난 경우(1분)까지는 받는다. */

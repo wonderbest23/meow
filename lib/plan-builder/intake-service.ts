@@ -32,6 +32,7 @@ import { confirmedIntakeContext, ownerNotesContext } from "./intake-context";
 import { intakeCommandSchema } from "./intake-command";
 import { applyIntakeResources } from "./intake-resource-update";
 import { IDEA_RULES, IDEA_CALL_TIMEOUT_MS, IDEA_RESULT_DEADLINE_MS, IDEA_MAX_TURNS, ideaReplySchema, ideasPrompt, ideaSignature, ideaInputFingerprint } from "./intake-ideas";
+import { meaninglessText, NOT_A_BUSINESS_HINT } from "./meaningless-text";
 export { intakeCommandSchema } from "./intake-command";
 
 function nextTimestamp(previous?: string) { return new Date(Math.max(Date.now(), (Date.parse(previous ?? "") || 0) + 1)).toISOString(); }
@@ -143,6 +144,8 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
     if (command.action === "start") {
       if (savedIntake && command.mode && command.mode !== intake.mode) throw new IntakeError("mode_conflict", "진행 중인 사업 유형은 새 대화에서 선택해 주세요", 409);
       if (command.message && (savedIntake || command.questionId !== undefined || command.value !== undefined)) throw new IntakeError("invalid_start", "처음 남긴 이야기와 답변은 구분해 저장해 주세요");
+      // 뜻 없는 첫 말('ㅇㄷㅈㅇㅂㅈㅇ')로는 사업을 만들지 않는다 — 화면이 먼저 거르지만 서버도 같은 규칙으로 막는다(AI 없음, 2026-11-30)
+      if (!savedIntake && [command.message, command.questionId === "business" && typeof command.value === "string" ? command.value : undefined].some(text => typeof text === "string" && meaninglessText(text))) throw new IntakeError("not_a_business", NOT_A_BUSINESS_HINT);
       if (command.questionId !== undefined || command.value !== undefined) {
         if (savedIntake) throw new IntakeError("start_exists", "이미 시작한 대화에서는 답변 수정으로 이어가 주세요", 409);
         if (command.questionId !== "business" || typeof command.value !== "string" || !command.value.trim() || command.unknown) throw new IntakeError("invalid_start", "처음 이야기할 사업 내용을 입력해 주세요");
@@ -282,12 +285,14 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       if (Object.keys(plan.sections).length) throw new IntakeError("depth_locked", "계획서를 만든 뒤에는 계획서에서 고칠 수 있어요", 409);
       if (command.depth === "expert") {
         intake.depth = "expert"; clearIntakeEstimates(coach, intake);
-        coach.messages.push({ id: `${command.requestId}:depth`, role: "assistant", text: "전문가 모드로 바꿨어요. 하나씩 자세히 물어볼게요.", at });
       } else {
         delete intake.depth;
         if (process.env.INTAKE_ESTIMATE === "1") applyIntakeEstimates(plan, coach, intake, command.requestId, at, ruleKind);
-        coach.messages.push({ id: `${command.requestId}:depth`, role: "assistant", text: "일반 모드로 바꿨어요. 꼭 필요한 것만 물어볼게요.", at });
       }
+      /*
+       * 방식을 바꿨다는 말('일반 모드로 바꿨어요…')은 대화에 쌓지 않는다(2026-11-30 사장님: 화면이 달라져 이미 알고, 말풍선만 하나 더 생겨 여백이 버그처럼 보였다).
+       * 화면 상태가 바뀐 것은 화면이 보여 준다 — 대화 기록에는 손님 말과 AI 답만 남긴다(scripts/chat-state-notices.test.ts 가 지킨다).
+       */
     }
     else if (command.action === "name") {
       // 사업 이름만 바꾼다. 내용이 바뀐 게 아니므로 정리한 사업 방향과 계획서를 '변경됨'으로 만들지 않는다.
