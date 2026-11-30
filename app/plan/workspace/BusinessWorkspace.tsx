@@ -190,7 +190,7 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
   useEffect(() => { const open = (event: Event) => { if ((event as CustomEvent<string>).detail === "operations-add") setApp(current => current ?? "periods"); }; window.addEventListener("oneulstart:studio-command", open); return () => window.removeEventListener("oneulstart:studio-command", open); }, []);
   const careOpen=!embedded || homepage.status==="published" || (!!plan && isSamplePlan(plan.id));
   /* 개업 준비가 남은 사업은 유지보수 칸 맨 앞에 펼쳐 두고, 마친 사업은 맨 아래에 접어 둔다(예시 사업은 기록부터). 열 때 한 번만 정한다 — 마지막 단계를 마치는 순간 자리가 바뀌지 않게 */
-  const launchFront=useMemo(()=>!!plan && !isSamplePlan(plan.id) && launchProgress(plan)!=="done",[plan?.id]);
+  const launchFront=useMemo(()=>!!plan && !isSamplePlan(plan.id) && launchProgress(plan, homepage.status)!=="done",[plan?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   /* 준비 과정 아래에 있던 '대화에서 정한 할 일 보기' 링크는 뺐다(2026-11-30 사장님) — 할 일은 카드 목록 하나로 본다 */
   const launchBlock=plan ? <LaunchWorkspace key={plan.id} plan={plan} onSaved={setPlan} /> : null;
   /*
@@ -242,13 +242,16 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
         {/* 작업실 칸에는 탭 줄·사업명 줄이 없다(작업실 탭이 대신한다). 칸 안에서 다른 화면으로 가는 길도 없다 */}
         {!embedded && <WorkspaceNavigation view={view} onChange={tab} operating={hub.coach?.stage === "operating"} />}
         {view==="summary" && hub.coach && <div className={launchStyles.mode} role="group" aria-label="사업 편집 모드"><button aria-pressed={!expert} onClick={async ()=>{ if (!expertDirty || await askConfirm({ title: "기본 모드로 돌아갈까요?", message: EXPERT_LEAVE, cancelLabel: "계속 작성", confirmLabel: "저장하지 않고 돌아가기" })) setExpert(false); }}>기본</button><button aria-pressed={expert} onClick={()=>setExpert(true)}>전문가</button></div>}
-        <section key={view} className={styles.section} aria-label={view==="summary" ? "사업 요약" : view==="documents" ? JOURNEY_LABELS.document : view==="operations" ? (embedded && !careOpen ? journeyLabel("launch", hub.coach?.stage === "operating") : "유지보수") : view==="launch" ? journeyLabel("launch", hub.coach?.stage === "operating") : "다음 할 일"}>
+        <section key={view} className={styles.section} aria-label={view==="summary" ? "사업 요약" : view==="documents" ? JOURNEY_LABELS.document : view==="operations" ? (embedded && (!careOpen || launchFront) ? journeyLabel("launch", hub.coach?.stage === "operating") : "유지보수") : view==="launch" ? journeyLabel("launch", hub.coach?.stage === "operating") : "다음 할 일"}>
           {/* 작업실 유지보수 칸 — 공개 전에는 시작 준비 할 일만 보여 주고, 공개한 뒤에는 점검·실적 아래에 접어 둔다(2026-11-10 4쪽 → 3쪽) */}
           {view==="operations" && embedded && !careOpen && launchBlock}
           {/* 첫 화면은 지금 할 일 · 아이콘 다섯 칸 · 한 줄 요약, 아이콘을 누르면 그 화면 하나만(2026-11-15 사장님) */}
-          {view==="operations" && careOpen && !app && <OperationsHub planId={plan.id} sample={isSamplePlan(plan.id)} homepage={homepage.status} onOpen={setApp} />}
-          {/* 공개한 뒤에도 개업 준비가 남았으면 첫 화면 바로 아래에 펼쳐 둔다 — 예전엔 맨 위라 지금 할 일 · 아이콘이 밀려 내려갔다 */}
+          {/*
+            공개한 뒤에도 시작 준비가 남았으면 그 준비가 지금 단계다 — 칸 이름도 '시작 준비'(studioTabLabel)이고 준비 카드를 맨 위에, 유지보수 첫 화면은 그 아래에 둔다.
+            예전엔 '시작 준비하기'를 눌러도 '유지보수' 이름에 '실적을 기록해 보세요'가 먼저 나와 엉뚱한 곳에 온 줄 알았다(손님 여정 2026-11-30 장면 61).
+          */}
           {view==="operations" && embedded && careOpen && launchFront && !app && launchBlock}
+          {view==="operations" && careOpen && !app && <OperationsHub planId={plan.id} sample={isSamplePlan(plan.id)} homepage={homepage.status} onOpen={setApp} />}
           {view==="operations" && careOpen && app && <p className={styles.tabLink}><AppButton type="button" variant="text" className={styles.textButton} onClick={() => void closeApp()}>← 유지보수</AppButton></p>}
           {view==="operations" && careOpen && app==="homepage" && <WorkspaceHomepageCare planId={plan.id} status={homepage.status} publicPath={homepage.publicPath} sample={isSamplePlan(plan.id)} />}
           {/* 실적 기록이 먼저, 맡길 일(마케팅) 상담 신청은 그 아래 — 예전엔 서비스 판매 카드가 기록보다 위에 있었다 */}

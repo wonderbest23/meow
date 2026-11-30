@@ -74,6 +74,8 @@ export type IntakeState = {
    * 목표를 '6개월 안에 손익분기'로 채우지 않고 묻고, 준비 예산은 '이번에 새로 해 볼 일에 쓸 돈'으로 묻는다.
    */
   running?: boolean;
+  /** 처음 적은 말에 일할 곳이 있었다(근거 구절 확인) — 상가 · 매장 자리면 shop, 집 · 온라인이면 home. 시작 준비 확인 카드의 기본값(launchDefaults) */
+  workplace?: "shop" | "home";
 };
 export const INTAKE_ACTIONS = ["start", "answer", "message", "note", "confirm-extraction", "details", "extract", "extract-pending", "help", "design", "ideas", "prepare", "structure", "resources", "name", "edit", "edit-apply", "edit-dismiss", "sector-keep", "depth", "understand", "read"] as const;
 export type IntakeCommand = {

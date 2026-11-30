@@ -872,7 +872,8 @@ async function main() {
   assert.match(source, /routeComposerInput/);
   assert.match(source, /readChatResponse/);
   assert.match(source, /note.status === "queued"/);
-  assert.match(source, /input && draftRef.current.pending/);
+  // 새로 보내면 답을 못 받은 지난 요청은 내려놓는다(입력을 영구히 막지 않게 — 손님 여정 2026-11-30 장면 25)
+  assert.match(source, /if \(input && draftRef\.current\.pending\) writeDraft\(\{ \.\.\.draftRef\.current, pending: null \}\);/);
   assert.match(source, /replaceState\(null, "", target\)/, "Next's URL wrapper must receive non-internal history state");
   assert.match(source, /if \(stored && previousKey !== storageKey.current\)/, "Keep the old backup if plan-scoped storage fails");
   assert.match(source, /freezeForOwnerChange = useCallback\(\(\) => \{\s*routeEpoch.current \+= 1/);
@@ -1243,7 +1244,14 @@ async function main() {
     assert.match(intake, /\{prepareFailedTop \? <><AlertCircle size=\{15\} aria-hidden="true" \/><span>작성을 시작하지 못했어요<\/span>\{login \? <Link href=\{loginHref\}[^>]*>로그인하고 이어가기<\/Link> : <button [^>]*onClick=\{retryPrepare\}>[\s\S]*?다시 시도<\/button>\}<\/> :/);
     assert.match(intake, /\{prepareFailedTop \? null : loaded \? status === "failed" && staleFailure \? "" : saveLabel : "불러오는 중"\}/, "'저장하지 못했어요'를 같이 띄우지 않는다");
     // 같은 요청을 다시 보낼 수 있으면 아래 알림(어긋나는 두 번째 안내)은 띄우지 않는다
-    assert.match(intake, /const prepareNoticeOnTop = prepareFailedTop && !!draft\.pending && !login;/);
+    assert.match(intake, /const prepareNoticeOnTop = prepareFailedTop && !login;/);
+    /*
+     * 서버가 분명히 답한 실패(4xx · 이유 코드가 붙은 5xx, 예: prepare_unavailable)는 요청을 들고 있지 않는다 — 예전엔 503 을 탭에 남겨
+     * 새로 고쳐도 '저장하지 못했어요'가 남고 보내기 단추가 사라졌다(손님 여정 2026-11-30 장면 17·25). 남은(답을 못 받은) 요청도 입력을 막지 않는다
+     */
+    assert.match(intake, /if \(response\.status < 500 \|\| data\?\.code\) writeDraft\(\{ \.\.\.draftRef\.current, pending: null \}\);/);
+    assert.match(intake, /const blocked = busy \|\| !!replyTurn \|\| status === "conflict"/);
+    assert.ok(!/const blocked = [^\n]*draft\.pending/.test(intake), "남은 요청이 입력을 막지 않는다");
     assert.match(intake, /\{error && !ideaError && !staleFailure && !prepareNoticeOnTop && <div className=\{styles\.notice\} role="alert">/);
     assert.ok(css.includes(".statusAction"), "맨 위 줄의 다시 시도 단추");
     /*

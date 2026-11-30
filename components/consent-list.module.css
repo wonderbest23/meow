@@ -1,32 +1,47 @@
 /* 약관 동의 목록 — 동그란 체크 · 이름 (필수) · › */
-.list { --consent-accent: var(--landing-accent, rgb(0 0 0 / .88)); /* 회원가입 체크(랜딩 색이 없을 때)는 lovable 처럼 검정, 2026-11-02 */ display: grid; margin: 0; text-align: left; }
+/*
+ * 이 목록은 앱 화면(회원가입 · 결제)과 공개 홈페이지 문의 양식이 같이 쓴다. 공개 홈페이지에는 앱 색(--app-*)이 없어서
+ * 'border: … var(--app-line-strong)'이 통째로 무효가 돼 동그란 체크칸이 보이지 않았다(손님 여정 2026-11-30 장면 56) — 색마다 기본값을 둔다.
+ */
+.list {
+  --consent-accent: var(--landing-accent, rgb(0 0 0 / .88)); /* 회원가입 체크(랜딩 색이 없을 때)는 lovable 처럼 검정, 2026-11-02 */
+  --consent-line: var(--app-line-strong, #7b8794);
+  --consent-surface: var(--app-surface, #fff);
+  --consent-on-accent: var(--app-on-primary, #fff);
+  --consent-body: var(--app-body, #333d4b);
+  --consent-text: var(--app-text, #191f28);
+  --consent-muted: var(--app-muted, #6b7684);
+  --consent-faint: var(--app-faint, #8b95a1);
+  --consent-divider: var(--app-line, #e5e8eb);
+  display: grid; margin: 0; text-align: left;
+}
 .list ul { margin: 0; padding: 8px 0 0; list-style: none; display: grid; }
 
 .row { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; column-gap: 12px; min-height: 44px; padding: 10px 0; cursor: pointer; }
 .row input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
 
-.check { display: grid; place-items: center; width: 24px; height: 24px; margin-top: -1px; border: 1.5px solid var(--app-line-strong); border-radius: 50%; background: var(--app-surface); color: var(--app-on-primary); transition: background .15s ease, border-color .15s ease; }
+.check { display: grid; place-items: center; width: 24px; height: 24px; margin-top: -1px; border: 1.5px solid var(--consent-line); border-radius: 50%; background: var(--consent-surface); color: var(--consent-on-accent); transition: background .15s ease, border-color .15s ease; }
 .check svg { display: block !important; width: 14px; height: 14px; stroke-width: 3; opacity: 0; }
 .row input:checked + .check { border-color: var(--consent-accent); background: var(--consent-accent); }
 .row input:checked + .check svg { opacity: 1; }
 .row input:focus-visible + .check { outline: 2px solid var(--consent-accent); outline-offset: 2px; }
 
-.text { display: grid; gap: 4px; min-width: 0; color: var(--app-body); font-size: .9375rem; line-height: 1.45; word-break: keep-all; }
+.text { display: grid; gap: 4px; min-width: 0; color: var(--consent-body); font-size: .9375rem; line-height: 1.45; word-break: keep-all; }
 .text > span:first-child { text-wrap: balance; }
 .text .keep { white-space: nowrap; }
-.text em { margin-left: 4px; color: var(--app-muted); font-style: normal; }
-.text small { color: var(--app-muted); font-size: .78125rem; line-height: 1.55; }
+.text em { margin-left: 4px; color: var(--consent-muted); font-style: normal; }
+.text small { color: var(--consent-muted); font-size: .78125rem; line-height: 1.55; }
 
 /* 전체동의 — 굵게, 아래 선 */
-.all { padding: 12px 0 14px; border-bottom: 1px solid var(--app-line); }
-.all .text { color: var(--app-text); font-size: 1rem; }
+.all { padding: 12px 0 14px; border-bottom: 1px solid var(--consent-divider); }
+.all .text { color: var(--consent-text); font-size: 1rem; }
 .all .text strong { font-weight: 700; }
 
 /* 항목 줄 — 오른쪽 › */
 .item { position: relative; }
 .item .row { padding-right: 40px; }
-.view { position: absolute; top: -1px; right: -8px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--app-faint); }
+.view { position: absolute; top: -1px; right: -8px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--consent-faint); }
 .view svg { display: block !important; width: 20px; height: 20px; }
-.view:hover { color: var(--app-muted); }
+.view:hover { color: var(--consent-muted); }
 
 @media (prefers-reduced-motion: reduce) { .check { transition: none; } }

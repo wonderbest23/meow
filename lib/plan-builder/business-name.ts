@@ -47,9 +47,23 @@ export function draftBusinessTitle(title: string, operating: boolean): string {
  * 제목이 대화 속 이름과 다르고 임시 이름이 아니면 사용자가 정한 이름으로 보고 대화에도 확정 이름으로 넣는다.
  */
 const PLACEHOLDER_TITLES = new Set(["새 사업", "새 사업 구상", "새 사업 진단", "새 플랜", UNNAMED_BUSINESS, OPERATING_DRAFT_TITLE]);
+const oneLine = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
+/** 제목이 대화 속 이름과 다른, 사용자가 직접 정한 이름인지(아직 대화에 넣기 전 포함) */
+function renamedTitle(plan: { title: string | null | undefined }, coach: { business: { name: string } }): string | null {
+  const title = oneLine(plan.title);
+  return !title || PLACEHOLDER_TITLES.has(title) || title === oneLine(coach.business.name) ? null : title;
+}
 export function adoptRenamedTitle(plan: { title: string | null | undefined }, coach: { business: { name: string; nameConfirmed?: boolean } }): boolean {
-  const title = (plan.title ?? "").replace(/\s+/g, " ").trim();
-  if (!title || PLACEHOLDER_TITLES.has(title) || title === coach.business.name.replace(/\s+/g, " ").trim()) return false;
+  const title = renamedTitle(plan, coach);
+  if (!title) return false;
   coach.business.name = title; coach.business.nameConfirmed = true;
   return true;
+}
+
+/*
+ * 사장님이 사업 이름을 직접 정했는지 — 확정 이름이거나, 이 기기에서 방금 바꿔 아직 대화(서버)에 들어가기 전이거나.
+ * 직접 정한 이름은 띄어 쓴 긴 이름이라도 '설명 문장처럼 길어요'라고 다시 묻지 않는다(손님 여정 2026-11-30 장면 50: '단지 앞 수제 도시락').
+ */
+export function ownerChoseName(plan: { title: string | null | undefined }, coach: { business: { name: string; nameConfirmed?: boolean } }): boolean {
+  return !!coach.business.nameConfirmed || !!renamedTitle(plan, coach);
 }

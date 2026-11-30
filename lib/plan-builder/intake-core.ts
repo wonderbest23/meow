@@ -1031,6 +1031,8 @@ export function applyUnderstood(coach: CoachState, intake: IntakeState, items: N
   const messageId = `${requestId}${SAID_SUFFIX}`, questions = intakeQuestions(intake, coach);
   let applied = 0;
   for (const item of items) {
+    /* 일할 곳 신호(idea-understanding WORKPLACE_SIGNAL) — 질문의 답이 아니라 기록만 한다. 글자를 바로 적어 서로 부르지 않게 한다 */
+    if (item.questionId === "__workplace") { if (item.value === "shop" || item.value === "home") intake.workplace = item.value; continue; }
     const question = questions.find(candidate => candidate.id === item.questionId), now = intake.answers[item.questionId];
     if (!question || question.id === "business" || question.id === "industry" || now && !now.messageId.endsWith(ESTIMATE_SUFFIX) && !now.messageId.endsWith(PARSED_SAID_SUFFIX)) continue;
     try {

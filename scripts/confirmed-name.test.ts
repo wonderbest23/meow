@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { adoptRenamedTitle } from "../lib/plan-builder/business-name";
+import { adoptRenamedTitle, ownerChoseName } from "../lib/plan-builder/business-name";
 import { buildUserPrompt, sectionReviewSource, sectionSystemPrompt } from "../lib/plan-builder/section-generator";
 import { PLAN_BLUEPRINT } from "../lib/plan-builder/blueprint";
 
@@ -37,7 +37,15 @@ const service = readFileSync(new URL("../lib/plan-builder/intake-service.ts", im
 assert.match(service, /if \(plan && previous && savedIntake\) adoptRenamedTitle\(plan, coach\);[\s\S]*plan\.title = coach\.business\.name;/, "대화 저장은 제목을 덮어쓰기 전에 직접 바꾼 이름을 받는다");
 assert.match(service, /adoptRenamedTitle\(_plan, coach\);\n\s*if \(!coach\.business\.nameConfirmed && design\.identity\?\.label(?: && _intake\.mode !== "operating")?\)/, "사업 방향 정리도 직접 바꾼 이름을 지킨다");
 // 머리줄 '이름 바꾸기'는 열린 대화에 '이름 정하기'로 넘긴다
-assert.match(readFileSync(new URL("../app/plan/studio/StudioBars.tsx", import.meta.url), "utf8"), /renamePlan\(planId, trimmed\);[\s\S]*requestPlanRename\(planId, trimmed\);/);
+assert.match(readFileSync(new URL("../app/plan/studio/StudioBars.tsx", import.meta.url), "utf8"), /if \(renameBusiness\(planId, trimmed\)\) onRenamed\(trimmed\);/);
+// 사업 이름 바꾸기는 한 길(renameBusiness) — 이 기기 저장본 · 열린 대화(확정 이름) · 머리줄과 목록 알림. 홈페이지의 '사업 이름도 바꿀까요?'도 같은 길을 쓴다(손님 여정 2026-11-30 장면 49·52·71)
+const store = readFileSync(new URL("../lib/plan-builder/plan-store.ts", import.meta.url), "utf8");
+assert.match(store, /export function renameBusiness\(planId: string, title: string\): boolean \{[\s\S]*renamePlan\(planId, name\);[\s\S]*requestPlanRename\(planId, name\);\n\s*announcePlanTitle\(/);
+assert.match(readFileSync(new URL("../app/plan/homepage/HomepageScreen.tsx", import.meta.url), "utf8"), /if \(screenPlanId && !sample\) renameBusiness\(screenPlanId, title\);/);
+// 직접 정한 이름(확정 · 이 기기에서 방금 바꿈)은 '설명 문장처럼 길어요'로 다시 묻지 않는다(장면 50)
+assert.equal(ownerChoseName({ title: "단지 앞 수제 도시락" }, { business: { name: "주 2회 제공 기준의 합성 설", nameConfirmed: false } }), true, "이 기기에서 바꾼 이름");
+assert.equal(ownerChoseName({ title: "새 사업 구상" }, { business: { name: "동네 반찬", nameConfirmed: true } }), true, "확정 이름");
+assert.equal(ownerChoseName({ title: "동네 반찬" }, { business: { name: "동네 반찬", nameConfirmed: false } }), false, "AI가 지은 이름 그대로");
 assert.match(readFileSync(new URL("../app/plan/chat/BusinessIntake.tsx", import.meta.url), "utf8"), /handlePlanRename\(\(planId, title\) => \{[\s\S]*void sendRef\.current\(\{ action: "name", value: name \}\);/);
 
-console.log(JSON.stringify({ passed: 14 }));
+console.log(JSON.stringify({ passed: 19 }));

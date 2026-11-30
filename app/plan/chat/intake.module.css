@@ -860,6 +860,7 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .studioSuggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 /* 단계별 대화 세트의 다음 할 일 단추(JourneyGuideTurn) — 링크라 밑줄을 빼고, 글과 화살표를 한 줄로 */
 .guideActions .chip { flex-direction: row; align-items: center; gap: 4px; text-decoration: none; }
+
 .studioQueue { display: grid; gap: 2px; margin-top: 18px; }
 /* 아직 보내지 않은 요청 — 흐리게(투명도) 하면 흰 글자 대비가 3.6으로 떨어졌다(점검 2026-10-23). 연한 파랑 바탕 + 점선으로 구분한다 */
 .studioQueued > .userMessage { margin-bottom: 4px; background: var(--app-soft); color: var(--app-selected-text); outline: 1px dashed var(--app-focus-ring); outline-offset: -1px; }
@@ -1569,3 +1570,5 @@ button.workLogRow { min-height: 32px; }
 /* ④ 질문 진행 선 — 검은 굵은 선이 입력칸 위에서 눈에 띄었다. 옅게 */
 .page[data-embedded] .focusStatus .paneProgress > span { background: color-mix(in srgb, var(--app-bg) 55%, var(--app-text)); }
 @media (prefers-reduced-motion: reduce) { .designFold[open] > summary + *, .page.page.page[data-reveal] .chatQuestion.chatQuestion[data-question-card] { animation: none; } .designFoldIcon { transition: none; } }
+/* 단계 안내 말풍선은 앞 단추(계획서에 반영하기 · 계획서 보기)와 떨어져 보이게 — 예전엔 단추 바로 밑에 글이 붙었다(손님 여정 2026-11-30 장면 42). 말풍선 여백 규칙들(.page[data-embedded] …)보다 뒤 · 더 무겁게 */
+.page[data-coach] .assistantMessage[data-journey-guide], .page[data-embedded] .assistantMessage[data-journey-guide] { margin-top: 24px; }

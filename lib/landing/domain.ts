@@ -386,9 +386,8 @@ function shortSlug(latin: string, budget: number) {
   return (short.length >= 3 ? short : latin).slice(0, budget).replace(/-+$/, "");
 }
 
-function slugify(value: string) {
-  const hangul = /[\uAC00-\uD7A3]/.test(value);
-  const latin = romanizeHangul(value)
+function slugLatin(value: string) {
+  return romanizeHangul(value)
     .normalize("NFKD")
     .replace(/[^\w\s-]/g, "")
     .trim()
@@ -396,12 +395,39 @@ function slugify(value: string) {
     .replace(/[\s_]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
-  if (latin.length < 3) return `launch-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/** 이름에서 만든 주소의 앞부분(겹침을 피하는 꼬리 없이) — 로마자로 3글자가 안 되면 빈 글 */
+function slugStem(value: string) {
+  const latin = slugLatin(value);
+  if (latin.length < 3) return "";
+  return shortSlug(latin, /[\uAC00-\uD7A3]/.test(value) ? 20 : 30);
+}
+
+function slugify(value: string) {
+  const stem = slugStem(value);
+  if (!stem) return `launch-${crypto.randomUUID().slice(0, 8)}`;
   /*
    * 한글 상호는 같은 이름이 흔하다("새벽커피"만 해도 여럿). 소리만 옮긴 주소는
    * 겹치기 쉬우니 짧은 꼬리를 붙여 둔다. 사장님은 '무료 주소 끝부분'에서 바꿀 수 있다.
    */
-  return hangul ? `${shortSlug(latin, 20)}-${crypto.randomUUID().slice(0, 4)}` : shortSlug(latin, 30);
+  return /[\uAC00-\uD7A3]/.test(value) ? `${stem}-${crypto.randomUUID().slice(0, 4)}` : stem;
+}
+
+/*
+ * 사업 이름을 바꿨을 때 무료 주소 끝부분 — 아직 한 번도 공개하지 않았고, 주소가 옛 이름에서 저절로 만든 그대로일 때만 새 이름을 따라간다.
+ * 예전엔 이름을 바꿔도 주소가 옛(잘린) 이름의 로마자로 남아 공개됐다(손님 여정 2026-11-30 장면 53).
+ * 한 번 공개한 주소는 손님에게 보낸 링크·QR 이 깨지니 바꾸지 않고, 사장님이 직접 고친 주소도 그대로 둔다.
+ */
+export function landingSlugAfterRename(slug: string, oldName: string, newName: string, everPublished: boolean): string {
+  if (everPublished) return slug;
+  const stem = slugStem(oldName);
+  const escaped = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const auto = stem ? slug === stem || new RegExp(`^${escaped}-[0-9a-f]{4}$`).test(slug) : /^launch-[0-9a-f]{8}$/.test(slug);
+  if (!auto) return slug;
+  const nextStem = slugStem(newName);
+  if (nextStem && nextStem === stem) return slug;
+  return slugify(newName);
 }
 
 export function landingCollectedItems(value: LandingDraft) {

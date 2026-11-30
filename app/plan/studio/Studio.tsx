@@ -324,9 +324,11 @@ export default function Studio() {
   }, [generationRunning, refreshPlan]);
 
   const operating = readCoach(plan?.answers ?? {})?.stage === "operating";
-  /* 넷째 칸 이름 — 홈페이지를 공개하기 전에는 '개업 준비'(studioTabLabel). 예시 사업은 공개한 모습이라 '유지보수' */
+  /* 넷째 칸 이름 — 홈페이지를 공개하기 전이나 시작 준비가 남았으면 '시작 준비'(studioTabLabel). 예시 사업은 공개한 모습이라 '유지보수' */
   const careOpen = homepage === "published" || isSamplePlan(planId);
-  const tabLabel = (id: StudioTab) => studioTabLabel(id, { open: careOpen, operating });
+  /* 넷째 칸 이름은 맨 앞에 보이는 일 — 시작 준비가 남았으면 홈페이지를 공개했어도 '시작 준비'(메뉴에서 사라지지 않게 · 손님 여정 2026-11-30 장면 62) */
+  const launchPending = !isSamplePlan(planId) && !!plan && launchProgress(plan, homepage) !== "done";
+  const tabLabel = (id: StudioTab) => studioTabLabel(id, { open: careOpen && !launchPending, operating });
 
   /* 대화 질문 진행(질문 6/14) — 대화 단계일 때만, 화면이 보일 때만 느리게 묻는다. 대화 칸이 답을 저장하거나 새 소식을 알리면 바로 다시 묻는다 */
   const [intake, setIntake] = useState<IntakeCount | null>(null);
@@ -429,7 +431,7 @@ export default function Studio() {
 
   const statusText = useMemo(() => {
     const launchState = plan ? readLaunch(plan) : null;
-    const launchList = plan && launchState ? launchSteps(plan, launchState) : [];
+    const launchList = plan && launchState ? launchSteps(plan, launchState, { homepage }) : [];
     /* 로그인이 풀려 작성 진행을 묻지 못한다 — 진행이 멈춘 것처럼 보이지 않게 먼저 알린다(머리줄 '다시 로그인하기') */
     if (generationAuthLost) return "로그인이 풀렸어요 · 다시 로그인해 주세요";
     return studioStatusText({
@@ -896,7 +898,7 @@ export default function Studio() {
    * 미리보기도 같은 자리 · 같은 모양: ‹(44 원, 대화로) · 페이지 이름 알약 ▾(페이지 바꾸기 · 도구) · 주 단추. 돌아가기는 늘 왼쪽 위에 있고 아래 막대는 없다(2026-11-10 사장님)
    */
   /* 유지보수 칸 앞쪽이 개업 준비인 동안(공개 전 · 준비가 남음)은 주 단추도 개업 준비 다음 단계 — BusinessWorkspace 의 careOpen · launchFront 와 같은 조건 */
-  const launchFront = !isSamplePlan(planId) && (homepage !== "published" || (!!plan && launchProgress(plan) !== "done"));
+  const launchFront = !isSamplePlan(planId) && (homepage !== "published" || launchPending);
   const primary = rightTab === "operations" && launchFront ? LAUNCH_PRIMARY : PRIMARY[rightTab];
   /* 한 칸 대화의 왼쪽 좁은 줄(PC) — 메뉴 펴기(전체 메뉴 서랍) · 새 대화 · 내 사업 */
   const focusRail = (menu: ChromeMenu) => <>
@@ -926,7 +928,11 @@ export default function Studio() {
     {locks[rightTab] || rightTab === "plan" && !planTools
       /* 아직 쓸 수 없는 주 단추(없는 홈페이지의 '공개하기' · 쓰기 전 계획서의 '내려받기')는 꺼서 보이지 않고 자리만 둔다 — 칸 안 안내가 갈 곳을 말한다 */
       ? <span className={styles.mHeadSpace} aria-hidden="true" />
-      : <button type="button" className={styles.primary44} onClick={() => sendStudioCommand(primary.command)}>{primary.label}</button>}
+      /* 공개한 홈페이지의 주 단추는 '공유'(주소 나누기) — 예전엔 공개한 뒤에도 '공개하기' 그대로라 공개가 안 된 줄 알았다(손님 여정 2026-11-30 장면 51).
+         고친 내용을 다시 공개하는 단추는 칸 안 '공개됨' 알약 옆에 따로 있다 */
+      : rightTab === "homepage" && homepage === "published" && publicUrl
+        ? <button type="button" className={styles.primary44} title={shareTitle} onClick={() => void share()}>공유</button>
+        : <button type="button" className={styles.primary44} onClick={() => sendStudioCommand(primary.command)}>{primary.label}</button>}
   </header>;
 
   /* 예시 사업 · 대화 없는 사업의 대화 칸 안내 아래 — 대화 칸(BusinessIntake)이 없어 여기서 같은 말풍선을 그린다 */

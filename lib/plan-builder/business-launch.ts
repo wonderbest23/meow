@@ -27,8 +27,15 @@ export type LaunchChecklist = { needs: string[]; steps: IndustryPlaybook["steps"
 export type LaunchStep = { id: string; title: string; task: string; materialTitle: string; material: string; prompt: string; caution?: string; links?: Array<{ title: string; url: string }>; service?: "website" | "marketing"; checklist?: LaunchChecklist;
   /** 펼쳐 보이는 확인 목록(체크 표시 가능) — 예전엔 자료 글 안에 접혀 있어 단계가 비어 보였다(2026-10-22 결제 단계) */
   checks?: string[]; signature: string;
-  /** 대화에서 이미 정한 단계(예: 상품·가격을 직접 답함) — 기록이 없어도 끝난 것으로 본다(launchStatus). 열어서 다듬을 수는 있다 */
-  decided?: boolean };
+  /** 이미 정했거나 한 단계(예: 상품·가격을 직접 답함 · 홈페이지 공개) — 기록이 없어도 끝난 것으로 본다(launchStatus). 열어서 다듬을 수는 있다 */
+  decided?: boolean;
+  /** 왜 끝난 것으로 보는지(카드 아래 작은 글) — 없으면 '대화에서 이미 정했어요' */
+  decidedNote?: string };
+/*
+ * 준비 단계 밖에서 이미 알고 있는 사실 — 예전엔 홈페이지를 공개했는데도 '홈페이지를 열었는지 확인해요 · 아직 안 함'이 떴다(손님 여정 2026-11-30 장면 64).
+ * 홈페이지 공개 상태는 사업 저장본이 아니라 홈페이지 쪽(서버)에 있어서, 부르는 화면이 아는 값을 넘긴다. 모르면(null) 예전처럼 둔다.
+ */
+export type LaunchFacts = { homepage?: "none" | "draft" | "published" | null };
 
 /*
  * 사업 모양 — 결제 준비·첫 홍보 글·홍보 키트를 사업에 맞게 고를 때 쓴다(예전엔 모든 사업이 온라인 결제·동네 가게 기준이었다).
@@ -153,7 +160,9 @@ export function launchDefaults(plan: Pick<Plan, "answers">): LaunchState {
   // 업종(분류 코드)을 골랐거나 제공 방식을 직접 골랐을 때만 짐작한다 — 큰 분류 기본값만으로는 짐작하지 않는다
   const known = !!effective && (!!intake?.ksic || effective.basis.delivery === "user");
   const values = known ? effective!.values : null;
-  const workplace: LaunchState["workplace"] = values && (values.capital === "storefront" || values.delivery === "store") ? "shop"
+  /* 손님이 처음 적은 말에 일할 곳이 있었으면(상가 1층 · 집에서 — 근거 구절 확인, intake.workplace) 그것이 먼저다. 없으면 업종 · 제공 방식으로 짐작한다 */
+  const workplace: LaunchState["workplace"] = intake?.workplace === "shop" ? "shop" : intake?.workplace === "home" ? "remote"
+    : values && (values.capital === "storefront" || values.delivery === "store") ? "shop"
     : values && values.capital === "remote" && (values.delivery === "online" || values.delivery === "visit") ? "remote"
     : operating ? "shop" : "unknown";
   return launchSchema.parse({ purpose: operating ? "improve" : "launch", workplace, registered: operating ? "yes" : "unknown" });
@@ -171,7 +180,7 @@ export const LAUNCH_SOURCES = {
   lease: { title: "법무부 · 개정 상가 임대차 표준계약서 안내", url: "https://www.corrections.go.kr/bbs/moj/182/494574/download.do" },
 };
 
-export function launchSteps(plan: Plan, settings: LaunchState): LaunchStep[] {
+export function launchSteps(plan: Plan, settings: LaunchState, facts: LaunchFacts = {}): LaunchStep[] {
   const coach = readCoach(plan.answers);
   const improving = settings.purpose === "improve";
   const field = (key: string, fallback = "아직 정하지 않음") => { const value = coach?.fields.find(f => f.key === key)?.value; return value != null ? coachFieldDisplay(value) : fallback; };
@@ -224,7 +233,7 @@ export function launchSteps(plan: Plan, settings: LaunchState): LaunchStep[] {
     caution: `${ONLINE_SALES_STEP.detail} 여기서 '다 했어요'를 눌러도 신고가 되지는 않아요.`, links: ONLINE_SALES_SOURCES,
     prompt: "현재 사업으로 통신판매업 신고를 준비하는 순서와 서류를 정리해 주세요. 신고 면제 여부·수수료·처리 기간은 관할 기관에서 확인하지 않았으면 확정하지 말고 확인 필요로 남겨 주세요." });
   result.push({ ...base, id: "tax", title: "세금을 직접 챙길지, 세무사에게 맡길지 정해요", task: "직접 관리할지 세무 상담을 받을지 결정할 수 있도록 사업 정보를 정리해요.", materialTitle: "세무 상담 요청 초안", material: `안녕하세요. 아래 사업의 세무 상담을 받고 싶습니다.\n\n${context}\n현재 매출(제공된 정보): ${field("sales")}\n월 비용: ${field("cost")}\n\n1. 제 사업에 필요한 신고 종류와 실제 신고 일정\n2. 직접 신고할 때 준비할 매출·매입·인건비 자료\n3. 기장료와 별도 신고 수수료, 포함 업무\n4. 증빙 전달 방식과 상담 범위\n5. 계약 해지와 자료 반환 조건\n\n상담 후 업무 범위와 비용을 서면으로 안내 부탁드립니다.`, caution: "세무사 자동 배정·예약은 아직 제공하지 않아요. 신고 종류와 일정은 사업 형태에 따라 확인해야 하며, 이 화면에서 신고가 처리되지는 않아요.", links: [LAUNCH_SOURCES.tax], prompt: "현재 사업의 세무 상담용 설명과 자료 준비 목록을 구체화해 주세요. 세율·신고기한은 검증된 자료가 없으면 확정하지 말고, 현재 매출과 예상 매출을 구별해 주세요." });
-  result.push({ ...base, id: "website", title: "홈페이지를 열었는지 확인해요", task: "홈페이지는 왼쪽 목록의 3단계 '홈페이지'에서 만들고 공개해요. 여기서는 공개했는지 확인하고, 직접 만들기 어렵다면 디자인·개발 상담을 요청할 수 있어요.", materialTitle: "홈페이지 제작 요청서", material: `${context}\n\n홈페이지의 목적: 상품 소개와 문의 접수\n필요한 내용: 상품 설명, 가격, 신청 방법, 운영자 정보\n추가로 원하는 기능:\n보유한 사진·로고:\n연결하려는 도메인:\n희망 일정:`, service: "website", caution: "디자인·개발 대행은 별도 견적과 동의 후 진행해요. 도메인 구매나 외부 서비스 개통은 자동 완료되지 않아요.", prompt: "현재 사업의 홈페이지에 넣을 제목, 상품 설명, 문의 유도 문구와 섹션 구성을 작성해 주세요. 보유하지 않은 인증·후기·실적은 넣지 마세요." });
+  result.push({ ...base, ...(facts.homepage === "published" && !improving ? { decided: true, decidedNote: "홈페이지를 이미 공개했어요" } : {}), id: "website", title: "홈페이지를 열었는지 확인해요", task: "홈페이지는 왼쪽 목록의 3단계 '홈페이지'에서 만들고 공개해요. 여기서는 공개했는지 확인하고, 직접 만들기 어렵다면 디자인·개발 상담을 요청할 수 있어요.", materialTitle: "홈페이지 제작 요청서", material: `${context}\n\n홈페이지의 목적: 상품 소개와 문의 접수\n필요한 내용: 상품 설명, 가격, 신청 방법, 운영자 정보\n추가로 원하는 기능:\n보유한 사진·로고:\n연결하려는 도메인:\n희망 일정:`, service: "website", caution: "디자인·개발 대행은 별도 견적과 동의 후 진행해요. 도메인 구매나 외부 서비스 개통은 자동 완료되지 않아요.", prompt: "현재 사업의 홈페이지에 넣을 제목, 상품 설명, 문의 유도 문구와 섹션 구성을 작성해 주세요. 보유하지 않은 인증·후기·실적은 넣지 마세요." });
   const platformSeller = shape === "online" && PLATFORM_SALES.test(`${business} ${channel} ${coach?.business.description ?? ""}`);
   const pay = platformSeller ? PLATFORM_PAYMENT : PAYMENT_BY_SHAPE[shape];
   result.push({ ...base, id: "payment", title: platformSeller ? "주문 받고 정산 받는 과정을 한 번 해 봐요" : "주문 받고 돈 받는 과정을 한 번 해 봐요", task: pay.task, materialTitle: "판매 준비 점검표", checks: pay.checks, material: `판매할 상품: ${offer}\n검토 중인 가격: ${price}\n주문·문의 경로: ${channel}\n\n확인할 내용:\n${pay.checks.map(item => `- ${item}`).join("\n")}\n\n${pay.fill.join("\n")}`, caution: pay.caution, prompt: `현재 사업에서 고객 문의부터 주문, 결제, 제공, 사후 문의까지의 흐름과 테스트 시나리오를 작성해 주세요. 실제로 연결되지 않은 결제 기능을 연결 완료라고 표현하지 마세요.${pay.hint ? ` ${pay.hint}` : ""}` });

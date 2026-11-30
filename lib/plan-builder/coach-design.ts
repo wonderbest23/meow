@@ -44,6 +44,18 @@ const clip = (value: unknown, max: number) => {
   const text = typeof value === "string" ? value.trim() : "";
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
 };
+/*
+ * 이름(이름표 label · 이름 후보)은 글자 중간에서 자르지 않는다 — 넘치면 한도 안의 마지막 띄어쓰기에서 끊고 '…'도 붙이지 않는다.
+ * 예전엔 '단골 고객 기준의 합성 설명입'처럼 낱말 중간에서 잘린 이름이 머리줄 · 홈페이지 큰 제목 · 설정까지 갔다(손님 여정 2026-11-30 장면 29·39·73).
+ * 띄어쓰기가 없으면(한 낱말) 쓸 수 없는 이름으로 보고 빈 글을 돌려준다 — 이름표가 없으면 화면은 다른 이름을 쓴다.
+ */
+export function clipName(value: unknown, max: number): string {
+  const text = oneLine(value);
+  if (Array.from(text).length <= max) return text;
+  const head = Array.from(text).slice(0, max + 1).join("");
+  const cut = head.lastIndexOf(" ");
+  return cut > 0 ? head.slice(0, cut).replace(/[\s,·]+$/, "") : "";
+}
 const list = (value: unknown, max: number) => (Array.isArray(value) ? value.slice(0, max) : value);
 
 function normalizeIdentity(input: unknown): BusinessIdentity | undefined {
@@ -52,12 +64,12 @@ function normalizeIdentity(input: unknown): BusinessIdentity | undefined {
   const names = Array.isArray(value.names)
     ? value.names.map(item => {
         const entry = (item ?? {}) as Record<string, unknown>;
-        return { name: oneLine(entry.name), why: clip(oneLine(entry.why), 120) };
-      }).filter(item => item.name && item.name.length <= 24 && item.why).slice(0, 3)
+        return { name: clipName(entry.name, 24), why: clip(oneLine(entry.why), 120) };
+      }).filter(item => item.name && item.why).slice(0, 3)
     : [];
   const headline = clip(oneLine(value.headline), 60), pitch = clip(oneLine(value.pitch), 200);
   if (!headline || !pitch || !names.length) return undefined;
-  const label = clip(oneLine(value.label), 20);
+  const label = clipName(value.label, 20);
   return { headline, pitch, names, ...(label ? { label } : {}) };
 }
 

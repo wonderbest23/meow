@@ -37,7 +37,7 @@ export function reachedJourneyStages(plan: Plan, homepagePublished: boolean): Jo
   if (readCoach(plan.answers)?.design) reached.push("design");
   if (businessHubState(plan).complete) reached.push("plan");
   if (homepagePublished) reached.push("homepage");
-  if (launchProgress(plan) === "done") reached.push("launch");
+  if (launchProgress(plan, homepagePublished ? "published" : null) === "done") reached.push("launch");
   return reached;
 }
 const kstHour = (now: number) => new Date(now + 9 * 60 * 60_000).getUTCHours();
