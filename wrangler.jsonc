@@ -29,8 +29,11 @@
     "nodejs_compat",
     "global_fetch_strictly_public"
   ],
+  // 서버를 운영 DB(Supabase newapp, ap-southeast-1 싱가포르) 옆에 둔다(2026-11-30).
+  // 2026-07-15부터 미국 동부(aws:us-east-1)에 묶여 있어 DB를 한 번 오갈 때마다 태평양을 건넜다 — 저장 한 번에 4~7번이라 1~1.5초가 걸렸다.
+  // 싱가포르는 Anthropic · OpenAI 모두 지원 지역이다(홍콩은 아니라서 지역을 정해 둔다).
   "placement": {
-    "region": "aws:us-east-1"
+    "region": "aws:ap-southeast-1"
   },
   // 43k자 사업계획서 PDF 렌더가 기본 CPU 한도(30초) 언저리라 간헐적으로 503이 났다.
   // 유료 플랜 상한(5분)으로 올린다 — 실제로는 수십 초만 쓴다.
