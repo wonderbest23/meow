@@ -16,7 +16,7 @@ import { newChatHref, STUDIO_REDIRECT, studioEntryHref } from "../../lib/plan-bu
 const openHref = planOpenHref;
 import { openLogin } from "../../components/login-dialog";
 import { GUEST_NEXT_KEY } from "./studio/StudioContext";
-import { LISTED_SAMPLE_IDS } from "../../lib/plan-builder/samples";
+import { LISTED_SAMPLE_IDS } from "../../lib/plan-builder/sample-id";
 import BusinessAppChrome from "./BusinessAppChrome";
 import BusinessEmptyState, { EmptyState } from "./BusinessEmptyState";
 import PlanLoading from "./PlanLoading";

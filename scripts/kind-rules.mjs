@@ -2,13 +2,13 @@
 /*
  * 세부 업종 규칙 검사·묶기 (형식은 data/ksic/kinds/README.md). 의존성 없이 node만으로 돈다 — 규칙을 쓰는 쪽에서 바로 돌릴 수 있게.
  *   node scripts/kind-rules.mjs check data/ksic/kinds/03.tsv
- *   node scripts/kind-rules.mjs build      → data/ksic/kind-rules.json
+ *   node scripts/kind-rules.mjs build      → public/data/kind-rules.json
  */
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { basename } from "node:path";
 
-const DIR = "data/ksic/kinds", OUT = "data/ksic/kind-rules.json";
+const DIR = "data/ksic/kinds", OUT = "public/data/kind-rules.json";
 const FACTOR = { "하루": 26, "일주일": 4.3, "한 달": 1 };
 // 어디에나 붙어 업종을 가리지 못하는 말
 const STOP = new Set("가게 매장 점포 사업 창업 판매 서비스 온라인 오프라인 전문점 업체 회사 제품 상품 제조 도매 소매 기타 배달 공장 대행 대여 수리 교육 학원 카페 식당 음식점 쇼핑몰 프랜차이즈 무인 방문 출장 예약 동네 수제 중고".split(" "));

@@ -40,7 +40,7 @@ assert.equal(landingLayoutHint(null, "?1"), "mobile");
 assert.equal(LANDING_LAYOUT_VARY, "User-Agent, Sec-CH-UA-Mobile");
 
 // 2) 무대: 휴대폰이면 서버 HTML 부터 휴대폰 배치, PC 면 지금처럼 PC 배치, 애매하면 둘 다 싣고 CSS 가 고른다
-const page = JSON.parse(readFileSync("lib/landing/brainwave/pages/0-2226.json", "utf8"));
+const page = JSON.parse(readFileSync("public/data/brainwave/0-2226.json", "utf8"));
 const overrides = createBusinessTemplate({ businessName: "망원소금빵", offer: "소금빵", description: "아침마다 굽는 소금빵", customer: "동네 주민", price: "3,000원", cta: "전화하기", image: "/qa-light-photo.png" }, "0-2226");
 const stage = (hint: "mobile" | "desktop" | "either" | null, extra: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(BrainwaveLayoutHintContext.Provider, { value: hint }, createElement(BrainwaveStage, { page, overrides, ...extra })));
 const desktopDesign = "bw-business-flow";

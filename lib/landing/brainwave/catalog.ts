@@ -3,7 +3,7 @@ import { firstSectorMatch } from "../../sector-match";
  * Brainwave.io Landing Page UI Kit (Figma Community, Seju_ui_ux, CC BY 4.0)
  * 파일 키 AeGTjTTByOZTjZv7Pt8Ehd — 페이지 26장을 노드 그대로 옮겼다.
  *
- * 생성: scripts/brainwave-convert.py (Figma MCP get_design_context 출력 → pages/*.json)
+ * 생성: scripts/brainwave-convert.py (Figma MCP get_design_context 출력 → public/data/brainwave/*.json)
  * 자산: public/brainwave/<id>/
  * 세로 길이(h)는 Figma 프레임에서 잰 값이다.
  */

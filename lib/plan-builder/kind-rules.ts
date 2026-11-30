@@ -1,4 +1,4 @@
-import data from "../../data/ksic/kind-rules.json";
+import { readPublicJson } from "../public-data";
 import { CUSTOMER_PHRASE, sectorForKsic } from "./ksic";
 import type { BusinessKind } from "./business-kinds";
 import type { ProposalSector } from "./proposal-blueprint";
@@ -7,15 +7,25 @@ import type { ProposalSector } from "./proposal-blueprint";
  * 세부 업종 규칙 — 낱말 수만 개 → 표준산업분류 세세분류의 세부 업종 줄(고객·불편·상품·채널·값). 원본과 형식은 data/ksic/kinds/README.md.
  *
  * 서버에서만 읽는다: 표가 커서 화면 묶음에 들어가면 안 된다(intake-estimate 는 이 파일을 import 하지 않고 intake-service 가 넘겨준다).
+ * 표(public/data/kind-rules.json)는 서버 묶음에도 넣지 않는다(2026-11-30, lib/public-data.ts) — loadKindRules() 가 처음 부를 때 한 번 읽는다.
  * 손으로 쓴 사전(business-kinds)에 없는 종류와, 사전 낱말보다 짧지 않은 낱말로 맞은 종류(청소 → 입주청소)가 여기 줄을 쓴다. 숫자는 통계가 아니라 출발용 짐작값이다.
  * shortcut: 이 낱말들은 초안 짐작에만 쓴다(업종 검색·칩에는 안 쓴다), 실제 문장에서 잘 맞는 것이 확인되면 searchKsic 동의어로도 넘긴다.
  */
 type Row = [ksic: string, offer: string, customer: string, problem: string, channel: string, price: number, unitCost: number, cost: number, capacity: string, people?: 1 | 3];
-const table = data as unknown as { rows: Row[]; words: [string, ...number[]][] };
+type Table = { rows: Row[]; words: [string, ...number[]][] };
+let table: Table = { rows: [], words: [] }, loaded: Promise<void> | undefined;
 let index: Map<string, number[]> | undefined;
 const rowsFor = (word: string) => (index ??= new Map(table.words.map(([key, ...rows]) => [key, rows]))).get(word);
 
-export const KIND_RULE_ROWS: readonly Row[] = table.rows;
+/** 표를 읽고(처음 한 번) ruleKind 를 돌려준다. 읽기 전에는 ruleKind 가 아무 줄도 모른다. */
+export async function loadKindRules(): Promise<typeof ruleKind> {
+  loaded ??= readPublicJson<Table>("/data/kind-rules.json").then(data => { table = data; index = undefined; }, error => { loaded = undefined; throw error; });
+  await loaded;
+  return ruleKind;
+}
+
+/** 표의 모든 줄(loadKindRules 뒤에 쓴다) */
+export function kindRuleRows(): readonly Row[] { return table.rows; }
 const JOSA = /(?:에서|으로|[을를이가은는의에로도과와만])$/;
 
 /** 문장에서 가장 긴 낱말이 가리키는 세부 업종. allow 가 거르는 줄은 건너뛰고 다음으로 긴 낱말을 본다. */

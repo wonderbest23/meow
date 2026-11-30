@@ -88,8 +88,9 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
   /*
    * 세부 업종 표(kind-rules, 1.8MB)는 필요할 때 불러온다(2026-11-20). 맨 위에서 import 하면 묶음 도구가 이 파일을 쓰는 길마다(대화 · 계획서 생성)
    * 표를 한 벌씩 넣어 서버 묶음에 두 벌(gzip 약 510KiB씩)이 들어갔고, 묶음이 Cloudflare 한도(gzip 10MB)에 5KiB 앞까지 찼다.
+   * 2026-11-30부터 표는 묶음 밖 정적 파일이다(public/data/kind-rules.json) — 처음 한 번 읽어 둔다.
    */
-  const { ruleKind } = await import("./kind-rules");
+  const ruleKind = await (await import("./kind-rules")).loadKindRules();
   for (let attempt = 0; attempt < 5; attempt++) {
     const state = await loadPlanState(ownerHash);
     let plan = state.plans.find(item => item.id === (command.planId ?? `plan_${command.requestId}`));

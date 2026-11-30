@@ -9,7 +9,7 @@ import { emptyMarketWorkspace, type MarketEvidence } from "../../../../lib/marke
 import { analyzeLocations } from "../../../../lib/market/location-engine";
 import { resolveTextLLMConfig } from "../../../../lib/llm/config";
 import { getProject, saveMarketWorkspace } from "../../../../lib/project-repository";
-import { isSampleId } from "../../../../lib/plan-builder/samples";
+import { isSampleId } from "../../../../lib/plan-builder/sample-id";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;

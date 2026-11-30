@@ -45,7 +45,7 @@ assert.equal(hiddenPhoto.state.images.hero, "mine.jpg");
 assert.deepEqual(hiddenPhoto.state.hidden, ["section-b"]);
 assert.deepEqual(mergeEditorAsyncPatch({ ...base, hidden: ["title"] }, 1, patch).state.hidden, ["title"], "text patches never unhide");
 // 작업실 '대화로 홈페이지 고치기' — AI 결과 → 이름 붙은 바뀌는 곳 목록 · 적용(편집기와 같은 규칙) · 되돌리기
-const kit = JSON.parse(readFileSync(new URL("../lib/landing/brainwave/pages/0-290.json", import.meta.url), "utf8")) as BrainwavePageData;
+const kit = JSON.parse(readFileSync(new URL("../public/data/brainwave/0-290.json", import.meta.url), "utf8")) as BrainwavePageData;
 const kitInfo = aiEditSlotInfo(kit, "0-290");
 assert.equal(kitInfo["0:414"].label, "첫 화면 제목");
 assert.equal(kitInfo["I0:416;0:4460"].label, "첫 화면 버튼 글");

@@ -1,6 +1,6 @@
 # 세부 업종 규칙 (낱말 → 세부 업종 → 초안 숫자)
 
-사업을 한 문장으로 적으면 AI 없이 초안을 채우는 표다. `NN.tsv`(사람·에이전트가 쓰는 원본) → `node scripts/kind-rules.mjs build` → `../kind-rules.json`(앱이 읽는 파일).
+사업을 한 문장으로 적으면 AI 없이 초안을 채우는 표다. `NN.tsv`(사람·에이전트가 쓰는 원본) → `node scripts/kind-rules.mjs build` → `public/data/kind-rules.json`(앱이 필요할 때 읽는 정적 파일 — 서버 묶음에 넣지 않는다).
 숫자는 통계가 아니라 **출발용 짐작값**이다. 화면에 'AI 초안'으로 표시되고 사용자가 고친다.
 
 ## 한 묶음 쓰는 법
