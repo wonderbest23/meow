@@ -56,13 +56,13 @@ import { PLAN_EDIT_MAX_LENGTH, planChapterComposeRequest, planChapterEditLabel, 
   // 5단계(lovable 캡처): 읽는 중에는 얇은 줄을 접는다 — 장 고르기는 위 막대 가운데, 직접 고치기는 위 막대 ⋯(plan-edit), 고치는 중 · 예시면 그대로
   assert.match(workspace, /\{studioPc && \(editing \|\| factMode \|\| isSample \|\| !nav\?\.toolbarTools \|\| !centerInHeader\) && <div className=\{styles\.strip\}>/);
   assert.match(workspace, /useStudioCommand\("plan-edit", /, "위 막대 ⋯ 의 '사업계획서 직접 고치기'");
-  assert.match(workspace, /className=\{styles\.pager\} aria-label="문서 장 이동"/, "아래 가운데 떠 있는 장 넘기기");
-  assert.match(workspace, /!summaryMode && !continuous && !studioPc && <nav className=\{styles\.paging\}/, "예전 이전 장·다음 장 줄은 새 화면에서 뺀다");
+  assert.match(workspace, /className=\{styles\.pager\} aria-label="문서 장 이동"/, "글 아래 장 넘기기");
+  assert.match(workspace, /\{!continuous && !studioPc && <nav className=\{styles\.paging\}/, "예전 이전 장·다음 장 줄은 새 화면에서 뺀다");
   assert.match(workspace, /const directInChapter = directEditable && !studioHeader;/, "작업실의 '직접 고치기'는 장 머리가 아니라 메뉴에 하나만(PC 얇은 줄 · 휴대폰 페이지 알약)");
   assert.match(readFileSync(new URL("../app/plan/studio/Studio.tsx", import.meta.url), "utf8"), /key: "edit", label: "직접 고치기", icon: <PenLine \/>, disabled: !planTools/, "휴대폰 페이지 알약 메뉴에 '직접 고치기'");
   assert.match(workspace, /previewFactChanges\(/, "대화 수정 제안을 본문에 미리 겹쳐 보인다");
   assert.match(workspace, /const previewOn = EDIT_CHAT && studioPc && factEditable && ready && !props\.writing;/, "미리보기 읽기는 새 화면에서만");
-  assert.match(css, /\.pager \{ position:sticky; bottom:16px;/);
+  assert.match(css, /\.pager \{ display:flex;/, "장 넘기기는 떠 있지 않고 글 아래 제자리 — 떠서 본문 글자를 가렸다(2026-11-30)");
   assert.match(css, /\.page\[data-studio-pc\] \.arrival \{ top:54px; \}/, "새 항목 알림은 얇은 줄(42px) 아래에 붙는다");
   const picker = readFileSync(new URL("../app/plan/document/ChapterPicker.tsx", import.meta.url), "utf8");
   assert.match(picker, /aria-haspopup="menu"/);

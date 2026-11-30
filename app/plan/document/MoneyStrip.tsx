@@ -1,0 +1,52 @@
+import { useState, type CSSProperties } from "react";
+import type { EasySummary } from "../../../lib/plan-builder/executive-summary";
+import styles from "./MoneyStrip.module.css";
+
+const man = (value: number) => Math.round(Math.abs(value) / 10000).toLocaleString("ko-KR");
+const num = (value: number) => value.toLocaleString("ko-KR");
+
+/** 돈 장 머리 — 계산 값으로 말할 수 있는 좋은 점만. 사실이 아닌 줄은 빠지고, 하나도 없으면 그리지 않는다 */
+export function GoodPoints({ easy }: { easy: EasySummary }) {
+  const top = easy.cap ? easy.cap * easy.contribution - easy.fixed : 0;
+  const points = [
+    `한 ${easy.unit}마다 ${num(easy.contribution)}원이 남습니다. ${easy.enroll ? "수강료" : "판매가"}의 ${Math.round(easy.contribution / easy.price * 100)}%입니다.`,
+    ...(easy.cap && easy.cap > easy.breakEven ? [`본전은 최대의 ${Math.round(easy.breakEven / easy.cap * 100)}%에서 끝납니다. 그 위는 모두 남는 구간입니다.`] : []),
+    ...(top > 0 ? [`최대(한 달 ${num(easy.cap!)}${easy.unit})로 채우면 한 달 ${man(top)}만 원이 남습니다.`] : []),
+  ];
+  return <aside className={styles.good} aria-label="이 계획의 좋은 점">
+    <h3>이 계획의 좋은 점</h3>
+    <ul>{points.map(point => <li key={point}>{point}</li>)}</ul>
+    <p className={styles.say}>어려워서 못 하는 것이 아닙니다. 하지 않아서 어려운 것입니다.<cite>세네카</cite></p>
+  </aside>;
+}
+
+/*
+ * 계획서 위 숫자 띠(대표 결정 2026-11-30) — 예전 '쉽게 보기' 화면을 없애고 그 안의 막대 하나만 남겼다.
+ * 계획서(종이) 바깥 위쪽에 따로 두고 접을 수 있다. 숫자는 문서 돈 장과 같은 계산 값이다(executive-summary.ts easy · 하루 환산은 월 26일).
+ * 준비 돈('더 필요한 돈')은 여기서 말하지 않는다 — 계획서 본문과 기준(예산 범위의 아래 · 위)이 달라 두 숫자가 보였다.
+ */
+export default function MoneyStrip({ easy }: { easy: EasySummary }) {
+  const days = easy.perDay ? 26 : 1, per = easy.perDay ? "하루" : "한 달", unit = easy.unit;
+  const safe = Math.max(1, Math.round(easy.breakEven / days)), cap = easy.cap ? Math.floor(easy.cap / days) : null;
+  const reachable = cap != null && cap > safe;
+  // 막대는 본전 바로 위에서 시작한다 — 근거 없는 높은 숫자를 먼저 보이지 않는다
+  const [sell, setSell] = useState(reachable ? safe + 1 : safe);
+  if (!reachable) return null;
+  const gain = sell * days * easy.contribution - easy.fixed;
+  const at = (count: number) => (count - 1) / Math.max(1, cap - 1);
+  return <details className={styles.strip} open>
+    <summary aria-label="몇 개 팔면 얼마 남는지 — 누르면 접거나 펴요">
+      <span>
+        <span className={styles.if}>{per} <b>{num(sell)}{unit}</b> {easy.enroll ? "오면" : "팔면"}</span>
+        <span className={styles.then} data-neg={gain < 0 || undefined} role="status">{Math.round(Math.abs(gain) / 10000) === 0
+          ? <><em>딱 본전</em>이에요</>
+          : <>{easy.perDay ? "한 달에 " : ""}<em>{man(gain)}만 원</em> {gain > 0 ? "남아요" : "모자라요"}</>}</span>
+      </span>
+      <i className={styles.chev} aria-hidden="true" />
+    </summary>
+    <div className={styles.slide}>
+      <input type="range" min={1} max={cap} value={sell} style={{ "--p": `${at(sell) * 100}%` } as CSSProperties} onChange={event => setSell(Number(event.target.value))} aria-label={`${per} ${easy.enroll ? "인원" : "판매량"}`} />
+      <span className={styles.even} style={{ "--at": at(safe) } as CSSProperties}>본전 {num(safe)}{unit}</span>
+    </div>
+  </details>;
+}

@@ -1,0 +1,34 @@
+/*
+ * 계획서 위 숫자 띠 — 종이(계획서) 바깥에 따로 놓인 작은 카드. 큰 글씨 한 줄 + 막대 + 본전 눈금만.
+ * 색은 글자색 · 회색 · 강조색 하나. 빨강은 모자라는 돈에만.
+ */
+.strip { max-width: 560px; border-radius: 16px; background: var(--app-hover); }
+.strip > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 14px 16px; list-style: none; cursor: pointer; border-radius: 16px; }
+.strip > summary::-webkit-details-marker { display: none; }
+.strip > summary:focus-visible { outline: 2px solid var(--app-focus-ring, currentColor); outline-offset: 2px; }
+.if { display: block; font-size: .9375rem; font-weight: 500; line-height: 1.5; color: var(--app-muted); }
+.if b { font-weight: 700; color: var(--app-text); font-variant-numeric: tabular-nums; }
+.then { display: block; font-size: 1.375rem; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; color: var(--app-text); word-break: keep-all; font-variant-numeric: tabular-nums; }
+.then em { font-style: normal; color: var(--app-accent); }
+.then[data-neg] em { color: var(--app-danger); }
+.chev { width: 10px; height: 10px; margin: 0 6px 4px; border-right: 2px solid var(--app-muted); border-bottom: 2px solid var(--app-muted); transform: rotate(45deg); }
+.strip[open] .chev { margin-bottom: -4px; transform: rotate(-135deg); }
+.slide { position: relative; padding: 0 16px 34px; }
+.slide input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 32px; margin: 0; background: transparent; cursor: pointer; }
+.slide input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--app-accent) var(--p), var(--app-line-strong, var(--app-line)) var(--p)); }
+.slide input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--app-line-strong, var(--app-line)); }
+.slide input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--app-accent); }
+.slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(18 18 20 / .06), 0 2px 8px rgb(18 18 20 / .22); }
+.slide input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(18 18 20 / .06), 0 2px 8px rgb(18 18 20 / .22); }
+.slide input:focus-visible { outline: 2px solid var(--app-focus-ring, currentColor); outline-offset: 4px; border-radius: 8px; }
+/* 본전 눈금 — 손잡이(28px)의 가운데가 지나는 길 위에 놓는다. 글자가 카드 밖으로 나가지 않게 양끝은 막는다 */
+.even { position: absolute; top: 30px; left: clamp(52px, calc(30px + (100% - 60px) * var(--at)), calc(100% - 52px)); display: flex; flex-direction: column; align-items: center; gap: 2px; transform: translateX(-50%); font-size: .8125rem; font-weight: 600; color: var(--app-muted); white-space: nowrap; pointer-events: none; }
+.even::before { content: ""; width: 2px; height: 6px; border-radius: 1px; background: var(--app-muted); }
+.good { max-width: 620px; margin: 0 0 24px; padding: 18px 20px; border-radius: 14px; background: var(--app-hover); }
+.good h3 { margin: 0 0 8px; font-size: .875rem; font-weight: 700; color: var(--app-text); }
+.good ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: .875rem; line-height: 1.7; color: var(--app-body); word-break: keep-all; }
+.good li::before { content: "✓  "; font-weight: 700; color: var(--app-text); }
+.good .say { margin-top: 12px; font-size: .8125rem; }
+.say { margin: 32px 0 0; font-size: .875rem; line-height: 1.8; color: var(--app-muted); word-break: keep-all; }
+.say cite { font-style: normal; font-size: .75rem; }
+.say::before { content: "\201C"; } .say cite::before { content: "\201D  "; }

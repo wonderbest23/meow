@@ -70,11 +70,11 @@ for (const code of JOURNEY_GUIDE_CODES) {
 assert.match(journeyGuide("design-ready", id).message, /결제/, "첫 항목만 결제 전, 나머지는 결제 뒤(free-tier.ts)");
 assert.match(readFileSync(new URL("../lib/plan-builder/free-tier.ts", import.meta.url), "utf8"), /PREVIEW_SECTION_COUNT = 1/, "결제 안내의 근거");
 assert.match(journeyGuide("launch-done", id, { operating: true }).message, /^운영 개선 목록/, "운영 중이면 4단계 이름이 운영 개선");
-assert.match(journeyGuide("launch-done", id).message, /^개업 준비 목록/);
+assert.match(journeyGuide("launch-done", id).message, /^시작 준비 목록/);
 assert.equal(journeyGuide("first-lead", id).message, "첫 문의를 축하드려요! 빨리 연락할수록 좋아요.");
 assert.deepEqual(journeyGuide("first-lead", id).actions, [], "문의마다 전화·문자 단추가 이미 있다");
 
-/* 미리 넣는 문장 — 사업자등록은 개업 준비 단계의 요청 문장 그대로 */
+/* 미리 넣는 문장 — 사업자등록은 시작 준비 단계의 요청 문장 그대로 */
 assert.equal(journeyGuide("registration", id).prefill, REGISTRATION_PROMPT);
 assert.ok(readFileSync(new URL("../lib/plan-builder/business-launch.ts", import.meta.url), "utf8").includes(`prompt: "${REGISTRATION_PROMPT}"`), "business-launch.ts registration prompt 와 같다");
 assert.equal(journeyGuide("registration", id).actions[0].href, businessChatHref(id, REGISTRATION_PROMPT));
@@ -84,7 +84,7 @@ for (const code of ["plan-complete", "homepage-published", "launch-done"] as con
 /* J1 은 칩·미리 넣는 문장 없이 대화 칸의 '사업계획서 만들기' 하나로 결제에 이끈다 */
 assert.equal(journeyGuide("design-ready", id).actions.length, 0);
 assert.equal(journeyGuide("design-ready", id).prefill, null);
-/* J3 '첫 준비 단계 열기'는 개업 준비의 다음 단계를 바로 연다 */
+/* J3 '첫 준비 단계 열기'는 시작 준비의 다음 단계를 바로 연다 */
 assert.equal(new URL(journeyGuide("homepage-published", id, { launchStep: "license" }).actions[0].href, origin).searchParams.get("step"), "license");
 assert.equal(new URL(journeyGuide("homepage-published", id).actions[0].href, origin).searchParams.get("step"), null);
 
@@ -112,7 +112,7 @@ const sameSet = (href: string, code: (typeof JOURNEY_GUIDE_CODES)[number], messa
 sameSet(journeyNext(complete, "none").href, "plan-complete", "계획서 완성 → 홈페이지 만들기");
 assert.equal(new URL(journeyNext(complete, "draft").href, origin).searchParams.get(GUIDE_PARAM), null, "만들어 둔 홈페이지 다듬기는 단계를 넘긴 게 아니다");
 assert.equal(new URL(journeyNext(complete, "none").secondary!.href, origin).searchParams.get(GUIDE_PARAM), null, "건너뛰는 길에는 싣지 않는다");
-sameSet(journeyNext(complete, "published").href, "homepage-published", "홈페이지 공개 → 개업 준비");
+sameSet(journeyNext(complete, "published").href, "homepage-published", "홈페이지 공개 → 시작 준비");
 {
   const configured = launchSchema.parse({ configured: true });
   const steps = launchSteps(complete, configured);
@@ -127,7 +127,7 @@ sameSet(journeyNext(complete, "published").href, "homepage-published", "홈페�
   const fresh: Plan = { ...complete, answers: { ...complete.answers, [LAUNCH_KEY]: { ...configured } } };
   assert.equal(new URL(businessNextStep(fresh).href, origin).searchParams.get(GUIDE_PARAM), null, "사업자등록 차례가 아니면 싣지 않는다");
   const launched: Plan = { ...complete, answers: { ...complete.answers, [LAUNCH_KEY]: { ...configured, records: recordsDone(steps) } } };
-  sameSet(journeyNext(launched, "published").href, "launch-done", "개업 준비 완료 → 유지보수");
+  sameSet(journeyNext(launched, "published").href, "launch-done", "시작 준비 완료 → 유지보수");
 }
 assert.deepEqual(journeyGuideContext(null), {}, "사업을 못 불러왔으면 기본 문구");
 /* 내 사업 목록 — 사업안만 만든 사업은 '사업 시작' 대화 세트를 싣는다(business-hub.ts businessEntryHref) */

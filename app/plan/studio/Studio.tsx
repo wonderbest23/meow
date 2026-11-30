@@ -20,7 +20,7 @@ import { useGenerationProgress } from "../GenerationProgress";
 import frame from "../chat/page.module.css";
 import hub from "../BusinessHub.module.css";
 import styles from "./Studio.module.css";
-import { GUEST_NEXT_KEY, sendStudioCommand, usePlanView, StudioNavContext, StudioPaneContext, type StudioCommand, type StudioComposeRequest, type StudioEditHandler, type StudioEditPreviewChapters, type StudioEditTarget, type StudioNav, type StudioPane } from "./StudioContext";
+import { GUEST_NEXT_KEY, sendStudioCommand, StudioNavContext, StudioPaneContext, type StudioCommand, type StudioComposeRequest, type StudioEditHandler, type StudioEditPreviewChapters, type StudioEditTarget, type StudioNav, type StudioPane } from "./StudioContext";
 import { hydrateFromServer, isSamplePlan, lastHydrationFailed, loadState, setActivePlan, subscribePlanState, subscribePlanTitle, type Plan } from "../../../lib/plan-builder/plan-store";
 import { journeySteps, launchProgress, JOURNEY_ORDER, WORKSPACE_TAB_EVENT, type JourneyState, type JourneyStepId } from "../../../lib/plan-builder/journey";
 import { businessChatHref, businessHubState, shouldResumeBusinessChat } from "../../../lib/plan-builder/business-hub";
@@ -830,8 +830,7 @@ export default function Studio() {
     /* 계획서를 쓰기 전에는 이 도구들을 두지 않는다 — 꺼진 이유가 마우스를 올려야 뜨는 글에만 있어 휴대폰에서는 눌러도 설명이 없었다(점검 2026-11-26) */
     ...(rightTab === "plan" && planTools ? [
       { key: "toc", label: "목차", icon: <List />, disabled: !planTools, title: planTools ? undefined : "계획서를 쓰면 볼 수 있어요", onSelect: () => sendStudioCommand("plan-toc") },
-      ...(wide ? [{ key: "summary", label: "쉽게 보기", icon: <FileText />, disabled: !planTools, title: planTools ? undefined : "계획서를 쓰면 볼 수 있어요", onSelect: () => sendStudioCommand("plan-summary") }]
-        : [{ key: "download", label: "내려받기", icon: <Download />, disabled: !planTools, title: planTools ? undefined : "계획서를 쓰면 내려받을 수 있어요", onSelect: () => runPlan("plan-download") }]),
+      ...(wide ? [] : [{ key: "download", label: "내려받기", icon: <Download />, disabled: !planTools, title: planTools ? undefined : "계획서를 쓰면 내려받을 수 있어요", onSelect: () => runPlan("plan-download") }]),
       /* 고치는 길은 대화 하나 — 손으로 고치기는 장마다 두지 않고 여기 한 곳(2026-11-10) */
       { key: "edit", label: "직접 고치기", icon: <PenLine />, disabled: !planTools, title: planTools ? undefined : "계획서를 쓰면 볼 수 있어요", onSelect: () => runPlan("plan-edit") },
     ] : []),
@@ -868,7 +867,6 @@ export default function Studio() {
     </div>
     {!missing && !focus && <div className={styles.toolbar}>
       <div className={styles.viewGroup} role="group" aria-label="미리보기 도구">
-        <ToolButton className={styles.groupTool} label="쉽게 보기 · 전체 문서로 돌아가기" title={planTools ? "쉽게 보기 ↔ 전체 문서" : "계획서를 쓰면 볼 수 있어요"} icon={<FileText aria-hidden="true" />} disabled={!planTools} onClick={() => runPlan("plan-summary")} />
         <PopMenu buttonClassName={styles.groupTool} buttonLabel="더 보기 — 직접 고치기 · 실적 기록 · 저장" buttonTitle="더 보기" menuLabel="미리보기 더 보기" label={<Layers aria-hidden="true" />} groups={[{ key: "more", items: moreItems }]} />
         <ToolButton className={styles.groupTool} label="사업계획서 내려받기" title={planTools ? "사업계획서 내려받기" : "계획서를 쓰면 내려받을 수 있어요"} icon={<Download aria-hidden="true" />} disabled={!planTools} onClick={() => runPlan("plan-download")} />
       </div>
@@ -899,7 +897,6 @@ export default function Studio() {
    */
   /* 유지보수 칸 앞쪽이 개업 준비인 동안(공개 전 · 준비가 남음)은 주 단추도 개업 준비 다음 단계 — BusinessWorkspace 의 careOpen · launchFront 와 같은 조건 */
   const launchFront = !isSamplePlan(planId) && (homepage !== "published" || (!!plan && launchProgress(plan) !== "done"));
-  const planView = usePlanView();
   const primary = rightTab === "operations" && launchFront ? LAUNCH_PRIMARY : PRIMARY[rightTab];
   /* 한 칸 대화의 왼쪽 좁은 줄(PC) — 메뉴 펴기(전체 메뉴 서랍) · 새 대화 · 내 사업 */
   const focusRail = (menu: ChromeMenu) => <>
@@ -925,11 +922,8 @@ export default function Studio() {
         { key: "pages", heading: "페이지", items: pageOptions.map(item => ({ key: item.id, label: item.label, current: item.id === rightTab, title: item.locked ?? undefined, ariaLabel: `${item.label}${item.done ? " (완료)" : ""}${item.locked ? ` (${item.locked})` : ""}${item.unread ? " (새 소식)" : ""}`, onSelect: () => pickPage(item.id) })) },
         { key: "tools", heading: "도구", items: toolItems },
       ]} />
-    {/* 계획서는 오른쪽에 보기 전환(대표 결정 2026-11-13 — 내려받기는 가운데 알약 메뉴로). 바꿀 보기가 없을 때만 예전 주 단추 */}
-    {rightTab === "plan" && planView && !locks.plan ? <div className={styles.viewSeg} role="group" aria-label="문서 보기 방식">
-      <button type="button" aria-pressed={planView === "easy"} onClick={() => { if (planView !== "easy") sendStudioCommand("plan-summary"); }}>쉽게 보기</button>
-      <button type="button" aria-pressed={planView === "work"} onClick={() => { if (planView !== "work") sendStudioCommand("plan-summary"); }}>전체 문서</button>
-    </div> : locks[rightTab] || rightTab === "plan" && !planTools
+    {/* 계획서의 주 단추는 내려받기 하나 — 보기 전환 두 단추는 없앴다(대표 결정 2026-11-30) */}
+    {locks[rightTab] || rightTab === "plan" && !planTools
       /* 아직 쓸 수 없는 주 단추(없는 홈페이지의 '공개하기' · 쓰기 전 계획서의 '내려받기')는 꺼서 보이지 않고 자리만 둔다 — 칸 안 안내가 갈 곳을 말한다 */
       ? <span className={styles.mHeadSpace} aria-hidden="true" />
       : <button type="button" className={styles.primary44} onClick={() => sendStudioCommand(primary.command)}>{primary.label}</button>}

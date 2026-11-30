@@ -91,8 +91,9 @@ async function main(){
     assert.equal(await page.$eval('[aria-label="사업 관리 메뉴"] [aria-pressed="true"]', el=>getComputedStyle(el).backgroundColor), "rgb(227, 237, 252)", "선택 메뉴를 옅은 색상으로 구분");
     assert.equal(await page.$eval('[aria-label="사업 관리 메뉴"] [aria-pressed="true"]', el=>getComputedStyle(el).color), "rgb(36, 78, 132)", "밝은 선택 배경에는 진한 글씨");
     assert.ok(await page.$eval('[aria-label="사업계획서"]',e=>e.textContent?.includes("사업안 확인하고 자료 만들기")));
-    await click(page,"개업 준비",'[aria-label="사업 관리 메뉴"]');
-    await click(page,"대화에서 정한 할 일 보기");
+    await click(page,"시작 준비",'[aria-label="사업 관리 메뉴"]');
+    /* '대화에서 정한 할 일 보기' 링크는 뺐다(2026-11-30) — 그 화면은 주소(tab=action)로만 연다 */
+    await page.goto(`${base}/plan/workspace?planId=${encodeURIComponent(ready.id)}&tab=action`,{waitUntil:"networkidle0",timeout:60000});
     await click(page,"완료했어요");
     await page.waitForFunction(()=>document.body.innerText.includes("기록을 저장했어요"));
     await page.reload({waitUntil:"networkidle0"});

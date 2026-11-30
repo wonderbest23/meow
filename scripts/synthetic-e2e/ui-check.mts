@@ -23,17 +23,17 @@ for (const [index, r] of results.entries()) {
     await new Promise(x => setTimeout(x, 800));
     row.tabs = await page.evaluate(() => [...document.querySelectorAll('nav[aria-label="사업 관리 메뉴"] button')].map(b => b.textContent?.trim()));
     // 시작 방법 3문항
-    for (const choice of ["새 사업을 시작할게요", "별도 사무실은 필요 없어요", "아직 안 했어요"]) {
+    for (const choice of ["새로 사업을 시작해요", "집에서 해요. 따로 필요 없어요", "아직 안 했어요"]) {
       const picked = await clickText(choice); if (!picked) { row.setupMissing = (row.setupMissing ?? []).concat(choice); }
       await new Promise(x => setTimeout(x, 200));
       await page.evaluate(() => { const b = [...document.querySelectorAll("[class*=stepActions] button")].pop() as HTMLElement | undefined; b?.click(); });
       await new Promise(x => setTimeout(x, 700));
     }
-    row.steps = await page.evaluate(() => [...document.querySelectorAll("[class*=launch] nav button, [class*=stepList] button, ol button")].map(b => b.textContent?.trim().slice(0, 30)).filter(Boolean));
+    row.steps = await page.evaluate(() => [...document.querySelectorAll("[class*=launch] nav button, [class*=stepCard], ol button")].map(b => b.textContent?.trim().slice(0, 30)).filter(Boolean));
     row.firstStep = await page.evaluate(() => document.querySelector("[class*=launch] h2")?.textContent);
     await page.screenshot({ path: `${out}${r.biz}-launch.png` });
     // 첫 홍보 단계 → 홍보 키트
-    const toMarketing = await clickText("첫 홍보");
+    const toMarketing = await clickText("가게를 처음 알릴 글을 써요");
     await new Promise(x => setTimeout(x, 800));
     row.marketingStep = toMarketing && (await text()).includes("홍보 키트");
     if (row.marketingStep) {
@@ -45,7 +45,7 @@ for (const [index, r] of results.entries()) {
       await page.screenshot({ path: `${out}${r.biz}-marketing.png`, fullPage: false });
     }
     // 홈페이지 단계 버튼
-    await clickText("홈페이지 공개를 확인해요");
+    await clickText("할 일 목록"); await new Promise(x => setTimeout(x, 400)); await clickText("홈페이지를 열었는지 확인해요");
     await new Promise(x => setTimeout(x, 600));
     row.websiteStep = (await text()).includes("내 사업으로 홈페이지 만들기");
     // 실적과 개선 기록 탭

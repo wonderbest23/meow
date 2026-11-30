@@ -35,7 +35,7 @@ import { AppButton } from "../../../components/app-button";
 type View = WorkspaceView;
 /*
  * view 를 주면(작업실 칸) 그 화면 하나만 그린다 — 탭 줄·사업명 줄을 숨기고, 주소를 /plan/workspace 로 덮어쓰지 않고,
- * 왼쪽 메뉴의 탭 신호도 받지 않는다. 작업실은 '개업 준비'·'유지보수' 칸을 따로 하나씩 띄운다.
+ * 왼쪽 메뉴의 탭 신호도 받지 않는다. 작업실은 '시작 준비'·'유지보수' 칸을 따로 하나씩 띄운다.
  */
 export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "operations" } = {}) {
   const router = useRouter();
@@ -191,7 +191,8 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
   const careOpen=!embedded || homepage.status==="published" || (!!plan && isSamplePlan(plan.id));
   /* 개업 준비가 남은 사업은 유지보수 칸 맨 앞에 펼쳐 두고, 마친 사업은 맨 아래에 접어 둔다(예시 사업은 기록부터). 열 때 한 번만 정한다 — 마지막 단계를 마치는 순간 자리가 바뀌지 않게 */
   const launchFront=useMemo(()=>!!plan && !isSamplePlan(plan.id) && launchProgress(plan)!=="done",[plan?.id]);
-  const launchBlock=plan ? <><LaunchWorkspace key={plan.id} plan={plan} onSaved={setPlan} />{action && <p className={styles.tabLink}><AppButton variant="text" className={`${styles.textButton} ${styles.textButtonNav}`} onClick={()=>tab("action")}>대화에서 정한 할 일 보기<ChevronRight size={16} aria-hidden="true" /></AppButton></p>}</> : null;
+  /* 준비 과정 아래에 있던 '대화에서 정한 할 일 보기' 링크는 뺐다(2026-11-30 사장님) — 할 일은 카드 목록 하나로 본다 */
+  const launchBlock=plan ? <LaunchWorkspace key={plan.id} plan={plan} onSaved={setPlan} /> : null;
   /*
    * 메일·문자 링크를 다른 기기에서 열면 사업을 찾지 못한다 — 로그인하지 않은 경우면 로그인 후 이 화면으로 돌아오게 한다.
    * (예전엔 '먼저 사업을 선택해 주세요'만 있어 로그인할 길이 없었다)
@@ -238,14 +239,12 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
         {/* 유지보수 화면에는 유지보수만 — 사업 요약·내 자료 탭과 '대화 이어가기'는 헷갈린다(소유자 지적 2026-10-07). 대화는 왼쪽 목록의 '대화'로 */}
         {!embedded && <WorkspaceIdentity title={businessDisplayName(plan.title)} status={hub.status} tone={hub.statusTone} action={view === "operations" ? undefined : hub.coach ? <Link className={styles.titleAction} href={chat}>대화 이어가기</Link> : <button type="button" className={styles.titleAction} onClick={openLegacy}>사업계획서 열기</button>} />}
         {/* 탭 줄은 유지보수에서도 그대로 둔다 — 유지보수로 오면 탭 줄이 사라지고 제목까지 바뀌어 다른 화면으로 넘어간 줄 알았다(여정 점검 2026-10-22) */}
-        {/* 작업실 칸에는 탭 줄·사업명 줄이 없다(작업실 탭이 대신한다) — 칸 안에서 다른 화면을 열었으면 돌아가는 단추 하나 */}
+        {/* 작업실 칸에는 탭 줄·사업명 줄이 없다(작업실 탭이 대신한다). 칸 안에서 다른 화면으로 가는 길도 없다 */}
         {!embedded && <WorkspaceNavigation view={view} onChange={tab} operating={hub.coach?.stage === "operating"} />}
-        {embedded && paneView && view !== paneView && <p className={styles.tabLink}><AppButton type="button" variant="text" className={styles.textButton} onClick={() => void tab(paneView)}>← {paneView === "operations" ? "유지보수" : journeyLabel("launch", hub.coach?.stage === "operating")}로 돌아가기</AppButton></p>}
         {view==="summary" && hub.coach && <div className={launchStyles.mode} role="group" aria-label="사업 편집 모드"><button aria-pressed={!expert} onClick={async ()=>{ if (!expertDirty || await askConfirm({ title: "기본 모드로 돌아갈까요?", message: EXPERT_LEAVE, cancelLabel: "계속 작성", confirmLabel: "저장하지 않고 돌아가기" })) setExpert(false); }}>기본</button><button aria-pressed={expert} onClick={()=>setExpert(true)}>전문가</button></div>}
         <section key={view} className={styles.section} aria-label={view==="summary" ? "사업 요약" : view==="documents" ? JOURNEY_LABELS.document : view==="operations" ? (embedded && !careOpen ? journeyLabel("launch", hub.coach?.stage === "operating") : "유지보수") : view==="launch" ? journeyLabel("launch", hub.coach?.stage === "operating") : "다음 할 일"}>
-          {/* 작업실 유지보수 칸 — 공개 전에는 개업 준비 할 일을 위에 펼쳐 두고, 공개한 뒤에는 점검·실적 아래에 접어 둔다(2026-11-10 4쪽 → 3쪽) */}
+          {/* 작업실 유지보수 칸 — 공개 전에는 시작 준비 할 일만 보여 주고, 공개한 뒤에는 점검·실적 아래에 접어 둔다(2026-11-10 4쪽 → 3쪽) */}
           {view==="operations" && embedded && !careOpen && launchBlock}
-          {view==="operations" && embedded && !careOpen && <p className={styles.muted}>홈페이지를 공개하면 매주 점검과 실적 기록이 열려요.</p>}
           {/* 첫 화면은 지금 할 일 · 아이콘 다섯 칸 · 한 줄 요약, 아이콘을 누르면 그 화면 하나만(2026-11-15 사장님) */}
           {view==="operations" && careOpen && !app && <OperationsHub planId={plan.id} sample={isSamplePlan(plan.id)} homepage={homepage.status} onOpen={setApp} />}
           {/* 공개한 뒤에도 개업 준비가 남았으면 첫 화면 바로 아래에 펼쳐 둔다 — 예전엔 맨 위라 지금 할 일 · 아이콘이 밀려 내려갔다 */}
@@ -255,7 +254,7 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
           {/* 실적 기록이 먼저, 맡길 일(마케팅) 상담 신청은 그 아래 — 예전엔 서비스 판매 카드가 기록보다 위에 있었다 */}
           {view==="operations" && careOpen && (app==="periods" || app==="reports") && <OperatingWorkspace key={`${plan.id}-${app}`} initialMode={app} planId={plan.id} onDirtyChange={setOperatingDirty} chatRecord={hub.coach?.stage === "operating" ? chatRecordFrom(plan.answers as Record<string, Record<string, unknown>>) : null} />}
           {view==="operations" && careOpen && app==="marketing" && <NextServices key={`services-${plan.id}`} plan={plan} homepagePublished={homepage.status === "published"} hasHomepage={homepage.status === "draft" || homepage.status === "published"} />}
-          {view==="operations" && embedded && careOpen && !launchFront && !app && <details open={new URLSearchParams(window.location.search).has("step")}><summary>{journeyLabel("launch", hub.coach?.stage === "operating")}</summary>{launchBlock}</details>}
+          {view==="operations" && embedded && careOpen && !launchFront && !app && <details open={new URLSearchParams(window.location.search).has("step")}>{/* 접는 줄에 화면 이름(시작 준비)을 또 적지 않는다 — 탭 · 알약에 이미 있다(이름은 한 번 · 2026-11-30) */}<summary>준비한 일 다시 보기</summary>{launchBlock}</details>}
           {view==="summary" && expert && hub.coach && <ExpertEditor key={plan.id} plan={plan} onSaved={setPlan} onDirtyChange={setExpertDirty} />}
           {view==="summary" && (!expert || !hub.coach) && <WorkspaceSummary headingRef={heading} description={design?.startingPlan.scope || hub.coach?.business.description || "만들어 둔 사업계획서를 이어서 볼 수 있어요."} stale={hub.stale} fields={hub.coach?.fields}>
             {hub.coach ? <><AppButton variant="primary" className={styles.primary} href={chat}>{hub.coach.ready ? "대화로 수정하기" : "이어서 이야기하기"}<ChevronRight size={18} aria-hidden="true" /></AppButton>{design && <details><summary>이렇게 제안한 이유</summary><p>{design.startingPlan.whyThis}</p><p>{design.startingPlan.connectionToVision}</p></details>}</> : <AppButton variant="primary" className={styles.primary} onClick={openLegacy}>사업계획서 이어보기</AppButton>}
@@ -276,7 +275,6 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
             })()}
           </>}
           {/* '기간별 실적과 개선 리포트 보기'는 위 '유지보수' 탭과 같은 곳이라 뺐다 — 예전엔 두 링크가 띄어쓰기 없이 한 줄로 붙어 보였다(대표 요청 2026-10-15) */}
-          {/* '대화에서 정한 할 일 보기'는 준비 과정 아래로 — 제목 위에 붙어 휴대폰에서 첫 줄을 차지했다(r37 휴대폰 점검) */}
           {view==="launch" && launchBlock}
           {view==="action" && <>
             <h2 ref={heading} tabIndex={-1}>{done==="done" ? "하나를 마쳤어요" : done==="skipped" ? "이 일은 나중에 해요" : "지금은 이것 하나만"}</h2>

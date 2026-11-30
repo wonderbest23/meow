@@ -69,7 +69,7 @@ const plan = {
 (plan.answers.__business_intake as { state: { version: number } }).state.version = INTAKE_VERSION;
 const steps = launchSteps(plan, launchSchema.parse({ purpose: "launch" }));
 const license = steps.find(step => step.id === "license");
-assert.ok(license?.title.startsWith("빵집(제과점) 시작 준비"), String(license?.title));
+assert.ok(license?.title.startsWith("빵집(제과점) 준비물과 신고 순서"), String(license?.title));
 assert.ok(license?.material.includes("식품위생교육") && license.material.includes("제과점 영업 신고"), String(license?.material));
 assert.ok(steps.findIndex(step => step.id === "license") < steps.findIndex(step => step.id === "website"), "license comes before the website step");
 // 업종 1,205개 확장(2026-10-12): 시험 문장 — 중개 말이 있어도 전용 가이드가 있으면 그쪽, '연결해 주는' 사업은 온라인 중개, 손님이 찾아오는 업종은 카페·용달보다 구체적인 쪽

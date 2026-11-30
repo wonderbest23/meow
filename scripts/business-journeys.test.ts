@@ -105,7 +105,7 @@ async function main() {
     assert.equal(launchStatus(improved, improvedOperations), "review");
     assert.match(improvedOperations.material, /이번 달 실제 매출 30만원/);
     assert.doesNotMatch(improvedOperations.prompt, /첫 운영/);
-    for (const id of ["website", "marketing"]) assert.match(launchSteps(created, improved).find(step => step.id === id)!.title, /개선|실험/);
+    for (const id of ["website", "marketing"]) assert.match(launchSteps(created, improved).find(step => step.id === id)!.title, /고칠 곳|다음에 해 볼 일/);
     assert.equal(new URL(businessChatHref(created.id, "개선할게요"), "http://localhost").searchParams.get("planId"), created.id);
 
     // A model stage downgrade alone must not stale the document or the operating design.

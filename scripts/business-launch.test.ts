@@ -43,7 +43,7 @@ remote.records[step.id] = { status: "done", signature: step.signature, material:
 assert.equal(launchStatus(remote, step), "done");
 assert.equal(launchStatus(remote, launchSteps({ ...plan, answers: updated.answers }, remote)[0]), "review");
 assert.equal(remote.records[step.id].note, "메모 유지");
-/* 대화에서 상품·가격을 직접 답했으면 첫 단계(팔고 싶은 상품을 정해요)는 기록이 없어도 끝난 것으로(여정 점검 2026-10-23) */
+/* 대화에서 상품·가격을 직접 답했으면 첫 단계(무엇을 팔지 정해요)는 기록이 없어도 끝난 것으로(여정 점검 2026-10-23) */
 {
   const answered = { ...plan, answers: { ...plan.answers, [COACH_KEY]: { state: { ...coach, fields: coach.fields.map(field => ["offer", "price"].includes(field.key) ? { ...field, basis: "user" as const, quote: String(field.value) } : field) } } } };
   const fresh = launchSchema.parse({ workplace: "remote", registered: "yes" });
@@ -62,6 +62,11 @@ console.log("expert changes, versioning, launch branching and quotation unit tes
 async function click(page: Page, label: string) {
   for (const el of await page.$$("button")) if (await el.evaluate((e, text) => e.textContent?.trim() === text && e.getBoundingClientRect().width > 0, label)) { await el.click(); return; }
   throw new Error(`Missing button ${label}`);
+}
+/** 할 일 카드 — 단추 글이 제목 + 상태('지금 할 일' 등)라 제목으로 시작하는 단추를 누른다 */
+async function clickCard(page: Page, title: string) {
+  for (const el of await page.$$("button")) if (await el.evaluate((e, text) => !!e.textContent?.trim().startsWith(text) && e.getBoundingClientRect().width > 0, title)) { await el.click(); return; }
+  throw new Error(`Missing card ${title}`);
 }
 async function type(page: Page, selector: string, text: string) {
   await page.$eval(selector, (el, value) => { const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); }, text);
@@ -104,20 +109,25 @@ async function main() {
     assert.equal(server.plans[0].sections["overview/summary"].markdown, "기존에 직접 수정한 본문");
     assert.equal(readCoach(server.plans[0].answers)!.fields.find(f => f.key === "price")!.value, "120,000원");
     await page.screenshot({ path: `artifacts/business-launch/expert-${width}.png` });
-    await click(page, "개업 준비");
-    await click(page, "바꾸기"); // 처음에는 대화에서 들은 내용으로 채운 확인 화면이 먼저 뜬다
-    await click(page, "새 사업을 시작할게요"); await click(page, "다음");
-    await click(page, "별도 사무실은 필요 없어요"); await click(page, "다음");
-    await click(page, "이미 등록했어요"); await click(page, "내 과정 보기");
+    await click(page, "시작 준비");
+    await click(page, "아니요, 고칠게요"); // 처음에는 대화에서 들은 내용으로 채운 확인 화면이 먼저 뜬다
+    await click(page, "새로 사업을 시작해요"); await click(page, "다음");
+    await click(page, "집에서 해요. 따로 필요 없어요"); await click(page, "다음");
+    await click(page, "이미 했어요"); await click(page, "할 일 보기");
+    /* 할 일 카드 목록이 먼저 뜬다 — 카드를 눌러 그 일을 연다(2026-11-30) */
+    await page.waitForFunction(() => document.body.textContent?.includes("끝냈어요"));
+    await clickCard(page, "무엇을 팔지 정해요");
     await page.waitForSelector('textarea[aria-label="실행 메모"]');
     await type(page, 'textarea[aria-label="실행 메모"]', "사진 5장 상품으로 시작");
-    await click(page, "준비했어요 · 다음");
-    await page.waitForFunction(() => document.body.textContent?.includes("작게 시작할 범위를 정해요"));
+    await click(page, "다 했어요 · 다음");
+    await page.waitForFunction(() => document.body.textContent?.includes("처음엔 어디까지 할지 정해요"));
     assert.equal((server.plans[0].answers[LAUNCH_KEY].records as Record<string, { note: string }>).offer.note, "사진 5장 상품으로 시작");
     await page.reload({ waitUntil: "networkidle0" });
-    await page.waitForFunction(() => document.body.textContent?.includes("작게 시작할 범위를 정해요"));
+    await page.waitForFunction(() => document.body.textContent?.includes("처음엔 어디까지 할지 정해요"));
+    /* 새로 열면 다시 목록 — '지금 할 일' 카드를 눌러 연다 */
+    await clickCard(page, "처음엔 어디까지 할지 정해요");
     await click(page, "나중에 할게요");
-    await page.waitForFunction(() => document.body.textContent?.includes("세금 관리 방법을 정해요"));
+    await page.waitForFunction(() => document.body.textContent?.includes("세금을 직접 챙길지, 세무사에게 맡길지 정해요"));
     await page.screenshot({ path: `artifacts/business-launch/step-${width}.png` });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.equal(posts, 0, "준비 완료/건너뛰기로 AI 호출·문서 생성하지 않음");
