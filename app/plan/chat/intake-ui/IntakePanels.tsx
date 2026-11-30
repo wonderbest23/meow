@@ -1195,6 +1195,7 @@ export function DesignResult({ snapshot, disabled, onName, onStartOption }: { sn
    * 뒤에 오는 '제가 정한 값'(BusinessIntake)도 같은 칸 모양이다. 핵심 숫자 · 낱말은 노란 형광펜(KeyMarked).
    */
   const marks = [current];
+  /* 칸 머리 앞에는 모든 칸이 같은 표시 하나(CSS 의 파란 짧은 막대) — 칸마다 다른 그림은 두지 않는다(2026-11-30 사장님: "통일된 걸로") */
   const part = (label: string, body: ReactNode, key = label) => <div key={key} className={styles.resultPart}><h3 className={styles.resultLabel}>{label}</h3>{body}</div>;
   const text = (value: string) => <p className={styles.resultText}><KeyMarked text={value} words={marks} className={styles.keyMark} /></p>;
   const headline = <p className={styles.resultHeadline}><KeyMarked text={identity.headline} className={styles.keyMark} /></p>;
