@@ -1165,7 +1165,7 @@ export function BusinessIdentityHero({ snapshot, disabled, onName, compact = fal
  * 예전엔 'AI 제안' 아이콘, 이름마다 붙은 이유, 상표 안내, 제안 이유 펼치기까지 붙어 읽기 어려웠다(소유자 피드백 2026-10-09).
  * 자세한 제안 이유·확인할 내용은 요약 패널(DesignDirection)에 그대로 남아 있다.
  */
-export function DesignResult({ snapshot, disabled, onName }: { snapshot: IntakeSnapshot; disabled?: boolean; onName?: (name: string) => void }) {
+export function DesignResult({ snapshot, disabled, onName, onStartOption }: { snapshot: IntakeSnapshot; disabled?: boolean; onName?: (name: string) => void; onStartOption?: (index: number) => void }) {
   const identity = currentIdentity(snapshot);
   const [custom, setCustom] = useState<string | null>(null);
   // 운영 중인 사업은 이미 이름이 있다 — 새 이름을 앞세우지 않고, 원하면 펼쳐서 본다
@@ -1198,6 +1198,17 @@ export function DesignResult({ snapshot, disabled, onName }: { snapshot: IntakeS
   const part = (label: string, body: ReactNode, key = label) => <div key={key} className={styles.resultPart}><h3 className={styles.resultLabel}>{label}</h3>{body}</div>;
   const text = (value: string) => <p className={styles.resultText}><KeyMarked text={value} words={marks} className={styles.keyMark} /></p>;
   const headline = <p className={styles.resultHeadline}><KeyMarked text={identity.headline} className={styles.keyMark} /></p>;
+  /*
+   * AI 추천 다른 시작 방법(2026-11-30 사장님: "이렇게도 변경이 가능해요 하면서 여러 시나리오를 주고 선택하게") — 고르면 '이렇게 시작해요' · '먼저 해볼 일'이 그 안으로 바뀐다(AI 다시 부르지 않음, intake-service start-option).
+   * 먼저 해볼 일까지 있는 안만 보인다(예전 설계의 대안은 고를 수 없다). 계획서를 쓴 뒤에는 보이지 않는다.
+   */
+  const choosable = onStartOption && !snapshot.hasDocuments ? design.alternatives.map((item, index) => ({ ...item, index })).filter(item => item.action && item.doneWhen) : [];
+  const startOptions = choosable.length > 0 && <div className={styles.startOptions} role="group" aria-label="다른 시작 방법">
+    <p className={styles.startOptionsHead}><Lightbulb size={15} aria-hidden="true" />AI 추천: 이렇게도 시작할 수 있어요</p>
+    {choosable.map(item => <button key={item.index} type="button" className={styles.startOption} disabled={disabled} onClick={() => onStartOption?.(item.index)}>
+      <b>{item.name}</b><span><KeyMarked text={item.scope} className={styles.keyMark} /></span><small>이 방법으로 바꾸기<ChevronRight size={14} aria-hidden="true" /></small>
+    </button>)}
+  </div>;
   if (operating) return <section className={styles.result} aria-label="결과" data-result-open>
     {part(askShopName ? "지금 쓰는 가게 이름을 알려 주세요" : "지금 가게 이름", <>
       {onName ? <form className={styles.identityCustom} onSubmit={event => { event.preventDefault(); if (shopName && (askShopName || shopName !== current)) { onName(shopName); setCustom(null); } }}>
@@ -1211,7 +1222,7 @@ export function DesignResult({ snapshot, disabled, onName }: { snapshot: IntakeS
       </div>}
     </>, "name")}
     {part("사업 방향", headline)}
-    {part("이렇게 바꿔 봐요", text(design.startingPlan.scope))}
+    {part("이렇게 바꿔 봐요", <>{design.startingPlan.name && <p className={styles.resultNameText}>{design.startingPlan.name}</p>}{text(design.startingPlan.scope)}{startOptions}</>)}
     {part("먼저 해볼 일", text(design.nextAction.action))}
   </section>;
   return <section className={styles.result} aria-label="결과" data-result-open>
@@ -1238,7 +1249,7 @@ export function DesignResult({ snapshot, disabled, onName }: { snapshot: IntakeS
             <AppButton type="button" variant="text" className={styles.textButton} onClick={() => setCustom(null)}>취소</AppButton>
           </form>}
     </> : <p className={styles.resultNameText}>{businessDisplayName(current)}</p>)}
-    {part("이렇게 시작해요", text(design.startingPlan.scope))}
+    {part("이렇게 시작해요", <>{design.startingPlan.name && <p className={styles.resultNameText}>{design.startingPlan.name}</p>}{text(design.startingPlan.scope)}{startOptions}</>)}
     {part("먼저 해볼 일", text(design.nextAction.action))}
   </section>;
 }

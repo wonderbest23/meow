@@ -1544,6 +1544,15 @@ button.workLogRow { min-height: 32px; }
 .result .nameWrite:hover:not(:disabled) { color: var(--app-text); text-decoration: underline; text-underline-offset: 3px; }
 /* 핵심 숫자 · 낱말 형광펜 — 계획서 금액 형광펜(globals --app-marker)과 같은 색 */
 .keyMark { padding: 0 2px; border-radius: 3px; background: var(--app-marker); color: var(--app-on-marker); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* AI 추천 다른 시작 방법 — 고르는 카드(테두리 · 바탕), 누르면 '이렇게 시작해요'가 그 안으로 바뀐다 */
+.result .startOptions { display: grid; gap: 8px; margin: 6px 0 0; }
+.result .startOptions > .startOptionsHead { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--app-muted); font-size: .8125rem; font-weight: 600; }
+.result .startOption { display: grid; gap: 4px; width: 100%; margin: 0; padding: 12px 14px; border: 1px solid var(--app-line-strong); border-radius: 12px; background: var(--app-surface); color: var(--app-text); font: inherit; text-align: left; cursor: pointer; }
+.result .startOption:hover:not(:disabled) { border-color: var(--app-text); }
+.result .startOption:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.result .startOption > b { font-size: .9375rem; font-weight: 700; }
+.result .startOption > span { color: var(--app-body); font-size: .875rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.result .startOption > small { display: inline-flex; align-items: center; gap: 2px; color: var(--app-muted); font-size: .8125rem; }
 /* 결과 바로 뒤의 '제가 정한 값'은 같은 칸으로 이어진다 — 앞 칸과 같은 선 · 간격 */
 .result[data-result-open] + .assumed.assumed { margin-top: 0; }
 
