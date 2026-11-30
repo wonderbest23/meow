@@ -671,11 +671,15 @@ export function ReplyTyping() {
   return <div className={styles.replyTyping} data-reply-typing><ChatSpeaker /><TypingBubble /></div>;
 }
 
-export function ConversationText({ text }: { text: string }) {
+/**
+ * fold: 긴 글을 앞부분만 보이고 '전체 내용 보기'로 접는다. 대화의 AI 답은 접지 않는다(fold={false}) — Claude · GPT 처럼 답은 다 보인다
+ * (2026-12-01 사장님: 결과 뒤 "이게 최선이야?"의 답이 '전체 내용 보기'로 접혀 나왔다. 결과 카드는 #504 에서 이미 다 펼쳤다).
+ */
+export function ConversationText({ text, fold = true }: { text: string; fold?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   // 세금·영업신고 답의 출처 줄은 접히는 글에서 떼어 늘 보이는 '출처' 칸으로(2026-11-28 — 접힌 글 뒤에 숨고 긴 주소가 그대로 보였다)
   const { body, footer } = splitFactsFooter(text);
-  const preview = chatTextPreview(body);
+  const preview = fold ? chatTextPreview(body) : null;
   if (!preview && !footer) return <p>{text}</p>;
   return <div className={styles.conversationText}>
     <p>{expanded || !preview ? body : preview}</p>
@@ -817,7 +821,7 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
         {/* 내 말풍선 — 누르면(휴대폰) 또는 마우스를 올리면(PC) 아래에 작은 아이콘 줄(복사 · 고치기)이 나타난다(lovable 6단계). 평소엔 숨긴다 */}
         <article className={message.role === "user" ? styles.userMessage : styles.assistantMessage} data-coach-message={message.role} tabIndex={message.role === "user" ? 0 : undefined}>
           {message.role === "assistant" && shapedNoticeBusiness(text) ? <><ChatSpeaker /><ShapedNotice business={shapedNoticeBusiness(text)!} onEdit={!readOnly && snapshot.questions.some(item => item.id === "business") ? () => onEdit("business") : undefined} /></>
-            : message.role === "assistant" ? <><ChatSpeaker /><ConversationText text={questionPromptText(fillNoticeText(text).replace(/(?:아래 )?"계획서(?: 다시 작성하기|에 반영하기)"를 누르면 바뀐 내용으로 다시 써요\.?/, "바뀐 내용은 계획서를 다시 쓸 때 들어가요.").replace(/(?:아래 )?"계획서 (?:다시 작성하기|에 반영하기)"/, "\"계획서에 반영하기\""))} /></> : attachmentName(text) ? <p data-attachment><Paperclip size={14} aria-hidden="true" /> {attachmentName(text)}</p> : <p>{sectionEdit ? sectionEdit.body : typed ?? bubbleAnswerText(labelled, text)}</p>}
+            : message.role === "assistant" ? <><ChatSpeaker /><ConversationText fold={false} text={questionPromptText(fillNoticeText(text).replace(/(?:아래 )?"계획서(?: 다시 작성하기|에 반영하기)"를 누르면 바뀐 내용으로 다시 써요\.?/, "바뀐 내용은 계획서를 다시 쓸 때 들어가요.").replace(/(?:아래 )?"계획서 (?:다시 작성하기|에 반영하기)"/, "\"계획서에 반영하기\""))} /></> : attachmentName(text) ? <p data-attachment><Paperclip size={14} aria-hidden="true" /> {attachmentName(text)}</p> : <p>{sectionEdit ? sectionEdit.body : typed ?? bubbleAnswerText(labelled, text)}</p>}
         </article>
         {message.role === "user" && <div className={styles.userActions} data-user-actions>
           <CopyButton text={sectionEdit ? sectionEdit.body : bubbleAnswerText(labelled, text)} />
@@ -1088,7 +1092,12 @@ export function NextStepAction({ snapshot, prepared, disabled, aiBusy, onDesign,
   const step = intakeNextStep(snapshot, prepared);
   if (!step) return null;
   // 게이지는 실제로 돌고 있는 작업이 있을 때만. 그 밖의 바쁜 상태(저장 중 등)에는 버튼을 잠깐 비활성으로 둔다.
-  const jobActive = ["queued", "running"].includes(snapshot.intake.job?.status ?? "");
+  /*
+   * 계획서 전 대화 답(묻는 말 · 바꿀 말 찾기 — edit · help)은 단계 작업이 아니다 — 단추 칸은 그대로 두고(눌림만 잠깐 막음) 대화 끝 입력 중 점이 답을 기다린다.
+   * 예전엔 이때 결과 카드 안에 '요청을 접수했어요 · 1초 경과' 게이지와 단계 표가 떠서 "이게 최선이야?" 하나에 화면이 바뀌었다(2026-12-01 사장님).
+   */
+  const chatJob = !snapshot.hasDocuments && (snapshot.intake.job?.kind === "edit" || snapshot.intake.job?.kind === "help");
+  const jobActive = !chatJob && ["queued", "running"].includes(snapshot.intake.job?.status ?? "");
   const locked = disabled || aiBusy;
   /*
    * 두 단계를 분명히 나눈다. 1단계 결과(사업 방향 요약)가 계획서처럼 보여서

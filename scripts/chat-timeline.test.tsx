@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
-import { orderTimeline, timelineTime, TIMELINE_START, type TimelineEntry } from "../app/plan/chat/intake-ui/timeline";
+import { designResultPlace, orderTimeline, timelineTime, TIMELINE_START, type TimelineEntry } from "../app/plan/chat/intake-ui/timeline";
+import { COMPOSER_PLACEHOLDERS, composerPlaceholder, composerState } from "../app/plan/chat/intake-ui/composer-placeholder";
 import type { IntakeSnapshot } from "../lib/plan-builder/intake-types";
 import type { CoachState } from "../lib/plan-builder/coach";
 import type { ServerPlan } from "../lib/plan-builder/plan-server-store";
@@ -97,6 +98,30 @@ for (let seed = 1; seed <= 400; seed++) {
   assert.deepEqual(ordered.map(entry => entry.region), ["history", "history", "history", "history", "end", "end"]);
 }
 
+// 5) 입력칸 회색 글 — 상태마다 한 줄(규칙 표 한 곳). 사실만: 계획서가 없으면 '완성'이라 하지 않는다(2026-12-01 사장님)
+{
+  const base = { hasPlan: true, question: false, waitingQuestion: false, designing: false, directionShown: false, writing: false, documents: false, missing: 0, paid: false, unpaid: false, planPane: true, editable: true };
+  const pick = (over: Partial<typeof base>) => composerState({ ...base, ...over });
+  assert.equal(pick({ hasPlan: false }), "first");
+  assert.equal(pick({ question: true }), null, "질문 중에는 질문마다 맞는 예시");
+  assert.equal(pick({ waitingQuestion: true, question: true }), "next-question");
+  assert.equal(pick({ designing: true }), "designing");
+  assert.equal(pick({ directionShown: true }), "designed");
+  assert.equal(pick({ directionShown: true, writing: true }), "writing");
+  assert.equal(pick({ directionShown: true, documents: true, missing: 9, unpaid: true }), "preview");
+  assert.equal(pick({ directionShown: true, documents: true, missing: 3, paid: true, editable: false }), "partial");
+  assert.equal(pick({ directionShown: true, documents: true, paid: true, editable: false }), "done");
+  assert.equal(pick({ directionShown: true, documents: true, paid: true, editable: false, planPane: false }), "other-pane");
+  assert.match(composerPlaceholder("designed", true), /^사업 방향이 정리됐어요! .*사업계획서를 만들어 보세요/);
+  assert.match(composerPlaceholder("designed", false), /^방향이 정리됐어요! 계획서를 만들어 보세요$/);
+  assert.equal(composerPlaceholder("done", true), "사업계획서가 완성됐어요! 궁금한 점을 물어보세요");
+  for (const [state, text] of Object.entries(COMPOSER_PLACEHOLDERS)) {
+    if (!["done"].includes(state)) assert.ok(!/완성/.test(text.wide + (text.narrow ?? "")), `${state}: 다 쓴 계획서가 아니면 '완성'이라 하지 않는다`);
+    // 입력칸 안내는 한 줄 — 360px 입력칸(글 폭 304px)에 24자 남짓. 넘으면 끝이 잘린다(2026-12-01 실측)
+    assert.ok((text.narrow ?? text.wide).length <= 24, `${state}: 좁은 화면 글은 24자 안(${(text.narrow ?? text.wide).length}자)`);
+  }
+}
+
 async function rendered() {
   // CSS 모듈은 이름을 그대로 돌려준다(business-intake-ui 시험과 같은 방식)
   const require = createRequire(import.meta.url);
@@ -136,6 +161,38 @@ async function rendered() {
   const later = { ...snapshot(3), coach: { ...base.coach, messages: [...messages, { id: "u3", role: "user" as const, text: "가격도 궁금해요", at: "2026-11-30T08:40:00.000Z" }, { id: "a3", role: "assistant" as const, text: "가격은 한 시간 3만원이에요.", at: "2026-11-30T08:40:02.000Z" }] } };
   const html = renderToStaticMarkup(<ConversationHistory snapshot={later} onEdit={() => {}} items={[edit]} />);
   assert.ok(html.indexOf("주로 누가 이용하나요") < html.indexOf("data-edit") && html.indexOf("data-edit") < html.indexOf("가격도 궁금해요") && html.indexOf("가격도 궁금해요") < html.indexOf("한 시간 3만원"), "고치기 카드 뒤에 온 대화는 카드 아래");
+}
+
+// 6) 사업 방향 결과 뒤 대화(2026-12-01 사장님: "채팅 다시 치면 기존 내용들 다 사라지고… 그대로 채팅이 이어져야") —
+//    결과 카드는 정리를 마친 자리에 남고, 그 뒤 묻는 말 · 답 · '바꾸기' 확인은 카드 아래로. 묻는 말에는 '전체 내용 보기' 접기 없이 답이 다 보인다
+{
+  const { ConversationHistory } = await import("../app/plan/chat/intake-ui/IntakePanels");
+  const base = fixture();
+  const messages = [
+    { id: "q1", role: "user" as const, text: "아파트 단지 앞 수제 도시락 가게", at: "2026-12-01T01:00:00.000Z" },
+    { id: "q2", role: "user" as const, text: "일주일에 몇 시간 쓸 수 있나요?: 10시간", at: "2026-12-01T01:01:00.000Z" },
+    { id: "u3", role: "user" as const, text: "이게 최선이야?", at: "2026-12-01T01:05:00.000Z" },
+    { id: "u3job:reply", role: "assistant" as const, text: "지금 카드는 주 10시간 조건 안에서 가장 작게 시작하는 길이에요. ".repeat(8).trim(), at: "2026-12-01T01:05:09.000Z" },
+  ];
+  const answers = { business: { status: "answered", value: "도시락", messageId: "q1" }, hoursPerWeek: { status: "answered", value: 10, messageId: "q2" } };
+  const snapshot = (madeAt?: string): IntakeSnapshot => ({ ...base, intake: { ...base.intake, answers: answers as never }, coach: { ...base.coach, messages, ...(madeAt ? { design: { madeAt } as never } : {}) } });
+  for (const madeAt of ["2026-12-01T01:02:00.000Z", undefined]) {
+    const shown = snapshot(madeAt);
+    const place = designResultPlace(shown);
+    assert.equal(place.kind, "local", `결과 카드는 대화 끝이 아니라 정리한 자리(${madeAt ? "정리 시각" : "예전 기록: 마지막 답 뒤"})`);
+    const html = renderToStaticMarkup(<ConversationHistory snapshot={shown} onEdit={() => {}} items={[
+      { key: "current", place, value: <section data-result>사업 방향 결과 · 사업계획서 만들기</section> },
+      { key: "edit-confirm", place: { kind: "end", rank: 19 }, value: <div data-confirm>이렇게 바꿀게요</div> },
+    ]} />);
+    const [answer, result, asked, reply, confirm] = ["10시간", "data-result", "이게 최선이야?", "가장 작게 시작하는 길", "data-confirm"].map(mark => html.indexOf(mark));
+    assert.ok(answer < result && result < asked && asked < reply && reply < confirm, `마지막 답 → 결과 카드 → 묻는 말 → 답 → 바꾸기 확인 (${madeAt ?? "legacy"})`);
+    assert.ok(!html.includes("전체 내용 보기") && html.split("가장 작게 시작하는 길").length - 1 === 8, "AI 답은 접지 않고 다 보인다");
+  }
+  // 답과 함께 적은 말('<답 번호>:context')은 그 답의 일부 — 예전 기록에서 카드가 그 앞에 끼지 않는다
+  const withContext = { ...snapshot(), coach: { ...base.coach, messages: [messages[0], messages[1], { id: "q2:context", role: "user" as const, text: "한 10시간쯤", at: messages[1].at }, ...messages.slice(2)] } };
+  assert.deepEqual(designResultPlace(withContext), { kind: "local", after: "q2:context", rank: 0 });
+  // 답한 질문이 하나도 없으면(이상한 기록) 예전처럼 끝
+  assert.equal(designResultPlace({ ...snapshot(), intake: { ...base.intake, answers: {} } }).kind, "end");
 }
 
 }

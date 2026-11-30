@@ -68,3 +68,27 @@ export function orderTimeline<T>(entries: ReadonlyArray<TimelineEntry<T>>): Arra
   for (const item of ends) result.push({ ...item.entry, region: "end" });
   return result;
 }
+
+/**
+ * 사업 방향 결과 카드의 자리(2026-12-01 사장님: "채팅 다시 치면 기존 내용들 다 사라지고… 그대로 채팅이 이어져야 하는데").
+ * 예전엔 결과 카드가 '지금 차례'라서 늘 대화 맨 끝(end)에 붙었다 — 결과를 본 뒤 묻는 말을 보내면 그 말과 답이 카드 위로 쌓이고,
+ * 카드는 답이 끝날 때 맨 아래에 새로 그려졌다. 이제 카드는 정리를 마친 그 자리에 남고, 뒤에 나눈 대화는 카드 아래로 이어진다.
+ *  - madeAt(정리를 마친 시각)이 있으면 그 시각 자리.
+ *  - 예전 기록(madeAt 없음): 마지막으로 답한 질문의 말 뒤, 그다음 손님 말 앞 — 정리는 마지막 답 뒤에 시작되고, 결과 뒤 대화는 손님 말로 시작한다.
+ *  - 둘 다 못 찾으면 예전처럼 끝.
+ */
+export function designResultPlace(snapshot: {
+  coach: { design?: { madeAt?: string } | null; messages: ReadonlyArray<{ id: string; role: string }> };
+  intake: { answers: Record<string, { messageId?: string } | undefined> };
+}): TimelinePlace {
+  const madeAt = timelineTime(snapshot.coach.design?.madeAt);
+  if (Number.isFinite(madeAt)) return { kind: "local", at: madeAt, rank: 0 };
+  const answered = new Set(Object.values(snapshot.intake.answers).map(answer => answer?.messageId).filter((id): id is string => !!id));
+  const messages = snapshot.coach.messages;
+  let last = -1;
+  messages.forEach((message, index) => { if (answered.has(message.id)) last = index; });
+  if (last < 0) return { kind: "end", rank: 18 };
+  // 답과 함께 적은 말('<답 번호>:context')은 그 답의 일부라 건너뛴다
+  const nextUser = messages.findIndex((message, index) => index > last && message.role === "user" && !message.id.endsWith(":context"));
+  return { kind: "local", after: messages[(nextUser < 0 ? messages.length : nextUser) - 1].id, rank: 0 };
+}
