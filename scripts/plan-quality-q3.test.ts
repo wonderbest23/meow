@@ -54,14 +54,14 @@ async function main() {
     const owner = financialTableOwner(lunch.plan.planType)!;
     const table = intakeFinancialTable(lunch.plan, lunch.coach, owner)!;
     const reference = planFinancialReference(lunch.coach, lunch.plan.answers);
-    // (가) 한 개에 실제 남는 돈 = 9,000 − 부가세 818 − 3,500 = 4,682원, 본전 = 1,500,000 ÷ 4,682 → 월 321개(하루 약 12개)
+    // (가) 한 개에 실제 남는 돈 = 9,000 − 부가세 818 − 3,500 = 4,682원, 본전 = 1,500,000 ÷ 4,682 → 월 321개(하루 약 13개 — 12.3을 올림)
     assert.match(table, /### 한 개에 실제 남는 돈/);
     assert.match(table, /\| 부가세 \| -818원 \|/);
     assert.match(table, /\| 포장·용기 \| 알아본 뒤 채움 \|/);
     assert.match(table, /\| 팔지 못해 버리는 몫\(폐기\) \| 알아본 뒤 채움 \|/);
     assert.match(table, /\| 카드·결제 수수료 \| 알아본 뒤 채움 \|/);
     assert.match(table, /\*\*4,682원\*\*/);
-    assert.match(table, /본전 판매량은 월 321개, 하루 약 12개/);
+    assert.match(table, /본전 판매량은 월 321개, 하루 약 13개/);
     assert.match(table, /낙관적인 쪽입니다/);
     assert.doesNotMatch(table, /5,500원/, "the pre-VAT margin is not shown as what is left");
     // (나) 본전 하나, 대표 몫 한 줄, 생활비 계산 없음
@@ -108,7 +108,7 @@ async function main() {
       [["price", "9,000원"], ["unitCost", "3,500원"], ["capacity", "대표자 혼자 / 하루 40개"], ["budget", "20,000,000원"]]);
     const assumedTable = intakeFinancialTable(noCost.plan, noCost.coach, owner)!;
     assert.match(assumedTable, /### 월 고정비를 모를 때 본전 판매량\(가정\)/);
-    assert.match(assumedTable, /\| 1,500,000원 \| 하루 약 12개 \/ 일주일 약 75개 \/ 한 달 321개 \|/);
+    assert.match(assumedTable, /\| 1,500,000원 \| 하루 약 13개 \/ 일주일 약 75개 \/ 한 달 321개 \|/);
     assert.match(planFinancialReference(noCost.coach, noCost.plan.answers), /세 가지 고정비 가정으로 계산했습니다\(가정/);
   } finally {
     globalThis.fetch = originalFetch;

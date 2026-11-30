@@ -22,12 +22,13 @@ export function GoodPoints({ easy }: { easy: EasySummary }) {
 
 /*
  * 계획서 위 숫자 띠(대표 결정 2026-11-30) — 예전 '쉽게 보기' 화면을 없애고 그 안의 막대 하나만 남겼다.
- * 계획서(종이) 바깥 위쪽에 따로 두고 접을 수 있다. 숫자는 문서 돈 장과 같은 계산 값이다(executive-summary.ts easy · 하루 환산은 월 26일).
+ * 계획서(종이) 바깥 위쪽에 따로 두고 접을 수 있다. 숫자는 문서 돈 장과 같은 계산 값이다(executive-summary.ts easy · 하루 환산은 돈 장과 같은 한 달 영업일).
  * 준비 돈('더 필요한 돈')은 여기서 말하지 않는다 — 계획서 본문과 기준(예산 범위의 아래 · 위)이 달라 두 숫자가 보였다.
  */
 export default function MoneyStrip({ easy }: { easy: EasySummary }) {
-  const days = easy.perDay ? 26 : 1, per = easy.perDay ? "하루" : "한 달", unit = easy.unit;
-  const safe = Math.max(1, Math.round(easy.breakEven / days)), cap = easy.cap ? Math.floor(easy.cap / days) : null;
+  // 하루 환산은 돈 장과 같은 영업일 · 같은 올림(executive-summary dailyBreakEven) — 예전엔 26일 고정 · 반올림이라 '본전 12개'를 팔아도 모자랐다(손님 여정 2026-11-30 2회차 장면 33)
+  const days = easy.perDay ? easy.days : 1, per = easy.perDay ? "하루" : "한 달", unit = easy.unit;
+  const safe = Math.max(1, easy.perDay ? easy.dailyBreakEven : easy.breakEven), cap = easy.cap ? Math.floor(easy.cap / days) : null;
   const reachable = cap != null && cap > safe;
   // 막대는 본전 바로 위에서 시작한다 — 근거 없는 높은 숫자를 먼저 보이지 않는다
   const [sell, setSell] = useState(reachable ? safe + 1 : safe);
@@ -38,9 +39,10 @@ export default function MoneyStrip({ easy }: { easy: EasySummary }) {
     <summary aria-label="몇 개 팔면 얼마 남는지 — 누르면 접거나 펴요">
       <span>
         <span className={styles.if}>{per} <b>{num(sell)}{unit}</b> {easy.enroll ? "오면" : "팔면"}</span>
-        <span className={styles.then} data-neg={gain < 0 || undefined} role="status">{Math.round(Math.abs(gain) / 10000) === 0
+        <span className={styles.then} data-neg={gain < 0 || undefined} role="status">{gain >= 0 && gain < 5000
           ? <><em>딱 본전</em>이에요</>
-          : <>{easy.perDay ? "한 달에 " : ""}<em>{man(gain)}만 원</em> {gain > 0 ? "남아요" : "모자라요"}</>}</span>
+          /* 모자라면 몇천 원이어도 모자란다고 말한다 — 반올림해 '딱 본전'이라 하면 실제로는 손해다 */
+          : <>{easy.perDay ? "한 달에 " : ""}<em>{gain < 0 ? Math.max(1, Math.ceil(-gain / 10000)).toLocaleString("ko-KR") : man(gain)}만 원</em> {gain > 0 ? "남아요" : "모자라요"}</>}</span>
       </span>
       <i className={styles.chev} aria-hidden="true" />
     </summary>

@@ -3,13 +3,14 @@
 import { Fragment, useEffect, useState } from "react";
 import { ChevronRight, Copy, FolderOpen, Receipt } from "lucide-react";
 import { hydrateFromServer, lastHydrationFailed, isSamplePlan, loadState, type PlanState } from "../../../lib/plan-builder/plan-store";
-import { businessEntryHref, businessHubState } from "../../../lib/plan-builder/business-hub";
+import { businessEntryHref } from "../../../lib/plan-builder/business-hub";
 import { planDisplayName } from "../../../lib/plan-builder/business-name";
 import type { PaymentHistoryItem } from "../../../lib/payments/plan-orders";
 import { displayOrderName, PAYMENT_STATUS_LABEL as STATUS_LABEL } from "../../../lib/payments/order-display";
 import PlanGate from "../PlanGate";
 import styles from "./PlanMe.module.css";
 import { StatusBadge, type StatusTone } from "../../../components/status-badge";
+import { usePlanStage } from "../use-plan-stage";
 import PlanLoading from "../PlanLoading";
 import { EmptyState } from "../BusinessEmptyState";
 import { loadAuthSession } from "../../../lib/client/auth-session";
@@ -196,14 +197,12 @@ export default function PlanMePage() {
         aside={(myPlans.length > 0 || plansStale) && <AppButton href={`/plan?view=${PLAN_VIEW_ALL}`} variant="secondary" size="compact" className={styles.cardAction}>전체 보기<ChevronRight size={14} aria-hidden="true" /></AppButton>}>
         <SettingsCard>
           {myPlans.length ? myPlans.slice(0, 5).map((plan) => {
-            /* 상태 이름은 내 사업 목록과 같은 말로(점검 2026-11-16: 여기만 '진행 중', 목록은 '대화 중') */
-            const hub = businessHubState(plan);
-            const complete = hub.complete;
             const name = planDisplayName(plan);
             return <SettingsRow key={plan.id} leading={<SettingsAvatar tone="soft">{name.trim().charAt(0) || "사"}</SettingsAvatar>}
               title={planDisplayName(plan)} description={`${new Date(plan.updatedAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 수정`}
               control={<>
-                <StatusBadge tone={hub.statusTone} done={complete}>{hub.status}</StatusBadge>
+                {/* 상태 이름은 내 사업 목록과 같은 함수로(planStage) — 목록 '유지보수', 여기 '문서 완성'으로 달랐다(손님 여정 2026-11-30 2회차 장면 75 · 76) */}
+                <PlanStageBadge plan={plan} />
                 <AppButton href={businessEntryHref(plan)} variant="soft" size="compact" className={styles.open} aria-label={`${name} 열기`}>열기</AppButton>
               </>} />;
           }) : (
@@ -284,4 +283,10 @@ export default function PlanMePage() {
       </SettingsSection>
     </div>
   );
+}
+
+/** 사업 단계 배지 — 훅이라 목록 줄마다 따로 그린다 */
+function PlanStageBadge({ plan }: { plan: Parameters<typeof usePlanStage>[0] }) {
+  const { label, tone, stage } = usePlanStage(plan);
+  return <StatusBadge tone={tone} done={tone === "success" && stage !== "chat"}>{label}</StatusBadge>;
 }

@@ -91,7 +91,10 @@ export function BrainwaveEditor({
   onEditAddress,
   onReloadLatest,
   initialView = "mobile",
+  onDirtyChange,
 }: {
+  /** 저장하지 않은 수정이 있는지 바깥에 알린다 — 바깥 화면이 '나갈까요?'를 이 값으로만 묻는다(열려 있다는 것만으로 묻지 않게) */
+  onDirtyChange?: (dirty: boolean) => void;
   /** 처음 보는 폭 — 작업실 PC 에서 미리보기를 '컴퓨터'로 보고 있었으면 편집기도 컴퓨터 폭으로 연다(작업실 PC 점검 r37) */
   initialView?: "pc" | "mobile";
   /** 다른 화면에서 먼저 저장돼 저장이 막혔을 때 — 이 편집기의 수정을 버리고 서버의 최신 내용으로 다시 연다 */
@@ -867,6 +870,11 @@ export function BrainwaveEditor({
   /* 저장본과 같은지 — 글을 누르기만 한 것(내용 그대로)은 고친 게 아니다. 홈페이지 화면에서 고친 것(분위기 색 등)이 남았으면 아직 저장 전 */
   const typedNow = !!editing && draftText !== editStartText.current;
   const isSaved = currentFingerprint === savedFingerprint && !typedNow && !pendingOutside;
+  /* 손님 여정 2026-11-30 2회차 장면 47: 바꾼 게 없고 '저장됨'인데도 편집기가 열려 있다는 이유만으로 브라우저가 '사이트에서 나갈까요?'를 물었다 */
+  const dirtyNow = !isSaved || persistence.saving || !!uploading;
+  const dirtyReport = useRef(onDirtyChange);
+  dirtyReport.current = onDirtyChange;
+  useEffect(() => { dirtyReport.current?.(dirtyNow); }, [dirtyNow]);
   /*
    * 다른 화면에서 먼저 저장된 뒤에는 저절로 저장하지 않는다 — '계속 고치기'를 골라도 남의 저장을 몰래 덮지 않게.
    * (저장 단추를 누르면 서버가 다시 충돌을 알려 준다. 최신 내용을 불러오면 편집기가 새로 열려 풀린다)

@@ -204,7 +204,14 @@ export function HomepageScreen() {
       if (current()) setAiFilling(false);
     }
   }, []);
-  const unsaved = editable && (builderOpen || (!!draft && landingDraftFingerprint(draft) !== landingDraftFingerprint(site?.draft)));
+  /*
+   * 편집기에 저장 안 한 수정이 있는지 — 킷 편집기는 자동 저장하며 스스로 알린다(onDirtyChange). 열려 있다는 것만으로는 묻지 않는다
+   * (손님 여정 2026-11-30 2회차 장면 47). 스스로 알리지 않는 옛 블록 편집기는 열려 있는 동안 저장 전으로 본다.
+   */
+  const [builderDirty, setBuilderDirty] = useState<boolean | null>(null);
+  /* 닫히면 지난 편집기의 알림은 버린다 — 다음에 여는 편집기가 다시 알린다 */
+  if (!builderOpen && builderDirty !== null) setBuilderDirty(null);
+  const unsaved = editable && (builderOpen && builderDirty !== false || (!!draft && landingDraftFingerprint(draft) !== landingDraftFingerprint(site?.draft)));
 
   useEffect(() => {
     mounted.current = true;
@@ -599,8 +606,17 @@ export function HomepageScreen() {
      */
     const held = siteRef.current;
     if (held && held.id === next.id && next.updatedAt < held.updatedAt) return;
-    if (site && landingDraftFingerprint(site.draft) !== landingDraftFingerprint(next.draft)) {
-      setMessage("다른 화면에서 초안이 바뀌었어요. 지금 수정한 내용은 그대로 두었어요. 최신 내용을 확인해 주세요.", true);
+    /*
+     * 서버의 초안이 바뀌어 왔을 때 — 화면에 저장하지 않은 수정이 있을 때만 충돌이다(그 수정을 지키고 알린다).
+     * 고친 것이 없으면 새 초안을 그대로 받는다. 예전엔 화면의 수정 여부를 보지 않고 '다른 화면에서 바뀌었어요'를 띄워,
+     * 홈페이지를 처음 만들자마자(뒤에서 채운 초안이 도착하면) 아무것도 안 고쳤는데 충돌 안내가 떴다(손님 여정 2026-11-30 2회차 장면 45).
+     */
+    if (held && landingDraftFingerprint(held.draft) !== landingDraftFingerprint(next.draft)) {
+      if (draft && landingDraftFingerprint(draft) !== landingDraftFingerprint(held.draft)) {
+        setMessage("다른 화면에서 초안이 바뀌었어요. 지금 수정한 내용은 그대로 두었어요. 최신 내용을 확인해 주세요.", true);
+        return;
+      }
+      siteRef.current = next; setSite(next); setDraft(next.draft);
       return;
     }
     siteRef.current = next; setSite(next);
@@ -626,28 +642,50 @@ export function HomepageScreen() {
   };
   const openedTitle = useRef<string | null>(null);
   const askedNames = useRef(new Set<string>());
+  /*
+   * 묻지 못한 이름 — 큰 제목을 고친 뒤(자동 저장) 닫기 전에 새로고침하거나 창을 놓치면 '사업 이름도 바꿀까요?'를 다시 묻지 않았다(손님 여정 2026-11-30 2회차 장면 49).
+   * 고친 제목을 사업마다 기억해 두고, 답하기 전까지는 편집기 바깥에 한 줄 + 단추로 남긴다. 답하면(바꾸기 · 그대로 두기) 지운다.
+   */
+  const nameAskKey = screenPlanId ? `oneulstart:name-ask:${screenPlanId}` : "";
+  const [nameAsk, setNameAskState] = useState<string | null>(null);
+  useEffect(() => { try { setNameAskState(nameAskKey ? localStorage.getItem(nameAskKey) : null); } catch { setNameAskState(null); } }, [nameAskKey]);
+  const setNameAsk = (title: string | null) => {
+    setNameAskState(title);
+    try { if (nameAskKey) { if (title) localStorage.setItem(nameAskKey, title); else localStorage.removeItem(nameAskKey); } } catch { /* 이 화면에서만 기억한다 */ }
+  };
+  const renameFromTitle = (title: string) => {
+    if (!draft) return;
+    setNameAsk(null);
+    /*
+     * 사업 이름은 하나다 — 홈페이지 초안만이 아니라 사업 자체(머리줄·내 사업 목록·계획서 대화)도 같이 바꾼다(renameBusiness).
+     * 아직 공개한 적 없으면 무료 주소 끝부분도 새 이름을 따라간다(landingSlugAfterRename — 공개한 주소·직접 고친 주소는 그대로).
+     */
+    const named = withBusinessName(draft, title);
+    const everPublished = !!siteRef.current?.publishedSlug || siteRef.current?.status === "published";
+    const renamed = { ...named, slug: landingSlugAfterRename(draft.slug, draft.businessName, title, everPublished) };
+    if (screenPlanId && !sample) renameBusiness(screenPlanId, title);
+    saveDraft(renamed).then(() => setMessage(`사업 이름을 ${withRo(`'${title}'`)} 바꿨어요. 손님 화면에는 공개하면 반영돼요.`)).catch(() => { setDraft(renamed); setMessage("사업 이름을 바꿨어요. 저장을 눌러 주세요."); });
+  };
+  /* 이름으로 쓸 만한 큰 제목인지 — 비었거나 길거나 이미 사업 이름이면 묻지 않는다 */
+  const nameWorthy = (title: string, value: LandingDraft | null) => !!title && title.length <= 30 && !!value && title !== value.businessName.trim();
   useEffect(() => {
     if (builderOpen) { openedTitle.current = heroTitle(draft); return; }
     const opened = openedTitle.current;
     openedTitle.current = null;
     if (opened === null || !draft || !editable) return;
     const title = heroTitle(draft);
-    if (!title || title === opened || title.length > 30 || title === draft.businessName.trim() || askedNames.current.has(title)) return;
+    if (title === opened || !nameWorthy(title, draft) || askedNames.current.has(title)) return;
     askedNames.current.add(title);
+    setNameAsk(title);
     void askConfirm({ title: "사업 이름도 바꿀까요?", message: `큰 제목을 ${withRo(`'${title}'`)} 고쳤어요. 사업 이름도 ${withRo(`'${title}'`)} 바꿀까요? 홈페이지 맨 위 이름, 개인정보 처리 주체, 손님 문의·문자 안내에 이 이름이 들어가요.`, cancelLabel: "그대로 두기", confirmLabel: "사업 이름 바꾸기" })
-      .then(ok => {
-        if (!ok) return;
-        /*
-         * 사업 이름은 하나다 — 홈페이지 초안만이 아니라 사업 자체(머리줄·내 사업 목록·계획서 대화)도 같이 바꾼다(renameBusiness).
-         * 아직 공개한 적 없으면 무료 주소 끝부분도 새 이름을 따라간다(landingSlugAfterRename — 공개한 주소·직접 고친 주소는 그대로).
-         */
-        const named = withBusinessName(draft, title);
-        const everPublished = !!siteRef.current?.publishedSlug || siteRef.current?.status === "published";
-        const renamed = { ...named, slug: landingSlugAfterRename(draft.slug, draft.businessName, title, everPublished) };
-        if (screenPlanId && !sample) renameBusiness(screenPlanId, title);
-        saveDraft(renamed).then(() => setMessage(`사업 이름을 ${withRo(`'${title}'`)} 바꿨어요. 손님 화면에는 공개하면 반영돼요.`)).catch(() => { setDraft(renamed); setMessage("사업 이름을 바꿨어요. 저장을 눌러 주세요."); });
-      });
+      .then(ok => { if (ok) renameFromTitle(title); else setNameAsk(null); });
   }, [builderOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* 편집기가 저장할 때마다 — 큰 제목이 처음 연 때와 달라졌으면 '묻지 못한 이름'으로 적어 둔다(닫기 전에 화면을 떠나도 남는다) */
+  const noteTitleEdit = (value: LandingDraft) => {
+    const title = heroTitle(value), opened = openedTitle.current;
+    if (opened !== null && title !== opened && nameWorthy(title, value)) setNameAsk(title);
+  };
+  const pendingName = !builderOpen && editable && nameAsk && nameAsk === heroTitle(draft) && nameWorthy(nameAsk, draft) ? nameAsk : null;
 
   const publicPath = site ? `/launch/${site.publishedSlug ?? site.slug}` : "";
   /* 공개·공개 중지가 끝나면 왼쪽 목록(유지보수 단계)에 바로 알린다 — 새로 고침 없이 '유지보수'가 열린다 */
@@ -1152,6 +1190,7 @@ export function HomepageScreen() {
             onReloadLatest: () => void reloadLatest(),
             /* 작업실 PC 에서 '컴퓨터'로 보고 있었으면 편집기도 컴퓨터 폭으로(아주 좁은 화면은 늘 휴대폰) */
             initialView: previewView === "pc" && wideScreen ? "pc" : "mobile",
+            onDirtyChange: setBuilderDirty,
           }}
           onPublish={async () => {
             const result = await publish();
@@ -1161,6 +1200,7 @@ export function HomepageScreen() {
           onClose={() => setBuilderOpen(false)}
           onSave={async (pageData) => {
             await saveDraft({ ...draft, pageData });
+            noteTitleEdit({ ...draft, pageData });
             // 킷 에디터는 자동 저장하며 열려 있어야 한다(닫기는 에디터의 닫기로). 옛 블록 편집기만 저장하면 닫는다
             if (!pageData.brainwave) setBuilderOpen(false);
           }}
@@ -1184,6 +1224,15 @@ export function HomepageScreen() {
           </span>
           <ChevronRight size={16} aria-hidden="true" />
         </button>
+      )}
+
+      {/* 묻지 못한 이름 — 한 줄 + 단추 하나(그대로 두기는 글 단추) */}
+      {phase === "ready" && pendingName && !saveTrouble && (
+        <div className={styles.aiFillNotice} role="status" data-name-ask>
+          <span>큰 제목을 {withRo(`'${pendingName}'`)} 고쳤어요. 사업 이름도 바꿀까요?</span>
+          <AppButton variant="secondary" size="small" type="button" disabled={busy} onClick={() => renameFromTitle(pendingName)}>사업 이름 바꾸기</AppButton>
+          <AppButton variant="text" size="small" type="button" onClick={() => setNameAsk(null)}>그대로 두기</AppButton>
+        </div>
       )}
 
       {/* 저장이 막혔을 때 다음 할 일 — 로그인이 풀렸으면 다시 로그인, 다른 화면에서 먼저 저장됐으면 최신 내용 불러오기/계속 고치기 */}

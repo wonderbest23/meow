@@ -3,7 +3,7 @@ import { launchStatus, launchSteps, readLaunch } from "./business-launch";
 import { readCoach } from "./coach";
 import type { Plan } from "./plan-store";
 import { JOURNEY_ORDER, journeyLabel, type JourneyStepId } from "./journey-steps";
-import { withJourneyGuide } from "./journey-guides";
+import { withJourneyGuide, type JourneyGuideCode } from "./journey-guides";
 
 /*
  * 사용자가 겪는 흐름은 다섯 단계가 전부다 — 대화로 시작해서, 계획서를 만들고, 홈페이지를 만들고,
@@ -90,4 +90,15 @@ export function journeyNext(plan: Plan, homepage: HomepageStatus): JourneyNext {
   }
   if (homepage === "draft") return { step: "homepage", title: "홈페이지 다듬고 공개하기", note: "만들어 둔 홈페이지를 고쳐서 인터넷에 공개해요", href: homepageHref(plan.id), secondary: skipToLaunch };
   return { step: "homepage", title: "홈페이지 만들기", note: "이 계획서 내용으로 초안을 바로 만들어요", href: withJourneyGuide(homepageHref(plan.id), "plan-complete"), secondary: skipToLaunch };
+}
+
+/**
+ * 주소에 guide= 가 없을 때 대화 맨 아래에 남겨 둘 단계 안내 — 지금 사업이 서 있는 단계에서 정한다(journeyNext 와 같은 판단).
+ * 예전엔 '다음 단계' 단추로 들어온 주소에만 guide 가 있어, 새로고침하면 '축하합니다' 다음이 비어 막다른 느낌이었다(손님 여정 2026-11-30 2회차 장면 42b · 60).
+ * 계획서가 다 써진 뒤에만, 홈페이지 상태를 확인한 뒤에만 정한다(모르면 null — 틀린 안내를 먼저 보이지 않는다).
+ */
+export function standingJourneyGuide(plan: Plan, homepage: HomepageStatus): JourneyGuideCode | null {
+  if (homepage === null || !businessHubState(plan).complete) return null;
+  if (homepage === "published") return launchProgress(plan, homepage) === "done" ? "launch-done" : "homepage-published";
+  return "plan-complete";
 }

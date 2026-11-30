@@ -30,6 +30,8 @@ export type Understood = {
   staff?: "solo" | "team"; days?: "weekdays" | "weekends";
   /** 일할 곳을 적었을 때만 — 상가 · 매장 자리면 shop, 집 · 온라인에서 한다고 적었으면 home(근거 구절이 원문에 있어야 받는다) */
   place?: "shop" | "home";
+  /** place 의 근거 구절(원문 그대로) — '이렇게 알아들었어요' 줄에 손님 말로 보인다('상가 1층') */
+  placeQuote?: string;
   count?: { period: "하루" | "일주일" | "한 달"; number: number; unit: string };
   /** 적히지 않은 칸의 짐작 — 사용자가 한 말이 아니므로 '제안'으로 넣는다(말한 값 · 직접 답한 값을 이기지 않는다) */
   guess?: Guess;
@@ -142,7 +144,7 @@ export function cleanUnderstood(raw: Record<string, unknown> | null, text: strin
   for (const key of TEXT_KEYS) if (said(raw[key])) out[key] = (raw[key] as string).trim();
   if ((raw.staff === "solo" || raw.staff === "team") && said(raw.staffQuote)) out.staff = raw.staff;
   if ((raw.days === "weekdays" || raw.days === "weekends") && said(raw.daysQuote)) out.days = raw.days;
-  if ((raw.place === "shop" || raw.place === "home") && said(raw.placeQuote)) out.place = raw.place;
+  if ((raw.place === "shop" || raw.place === "home") && said(raw.placeQuote)) { out.place = raw.place; const quote = (raw.placeQuote as string).trim(); if (Array.from(quote).length <= 24) out.placeQuote = quote; /* 긴 구절은 '알아들은 줄'에 그대로 쓰기엔 문장이다 — 일할 곳 기록(place)만 남긴다 */ }
   if ((raw.countPeriod === "하루" || raw.countPeriod === "일주일" || raw.countPeriod === "한 달") && typeof raw.countNumber === "number" && raw.countNumber > 0 && raw.countNumber < 100_000 && said(raw.countQuote))
     out.count = { period: raw.countPeriod, number: Math.round(raw.countNumber), unit: typeof raw.countUnit === "string" && /^[가-힣]{1,3}$/.test(raw.countUnit.trim()) ? raw.countUnit.trim() : "건" };
   return out;
@@ -237,8 +239,8 @@ const DAYS = { weekdays: { label: "평일만", perWeek: 5 }, weekends: { label: 
  * 운영 범위(누가 · 얼마나)는 말한 부분만 바꾸고 나머지는 지금 값(업종 기준값)을 둔다 — 평일만 · 주말만이면 '하루 N'을 '일주일 N×일수'로 바꿔
  * 월 26일로 곱해지지 않게 한다.
  */
-export function understoodAnswers(understood: Understood, questions: IntakeQuestion[], capacityNow?: string): Array<{ questionId: string; value: IntakeValue }> {
-  const byField = (key: string) => questions.find(question => question.fieldKey === key), out: Array<{ questionId: string; value: IntakeValue }> = [];
+export function understoodAnswers(understood: Understood, questions: IntakeQuestion[], capacityNow?: string): Array<{ questionId: string; value: IntakeValue; quote?: string }> {
+  const byField = (key: string) => questions.find(question => question.fieldKey === key), out: Array<{ questionId: string; value: IntakeValue; quote?: string }> = [];
   const push = (question: IntakeQuestion | undefined, value: IntakeValue | undefined) => { if (question && value !== undefined && value !== null && value !== "") out.push({ questionId: question.id, value: question.kind === "multi" && typeof value === "string" ? [value] : value }); };
   push(byField("price"), understood.price ? coachAmount(understood.price) : undefined);
   push(byField("unitCost"), understood.unitCost ? coachAmount(understood.unitCost) : undefined);
@@ -260,14 +262,20 @@ export function understoodAnswers(understood: Understood, questions: IntakeQuest
   if (channelQuestion && channels.length) out.push({ questionId: channelQuestion.id, value: channelQuestion.kind === "multi" ? channels : channels.join(" · ") });
   for (const key of ["customer", "goal"] as const) push(byField(key), understood[key]);
   // 일할 곳 — 질문의 답이 아니라 저장 쪽이 읽는 신호다(WORKPLACE_SIGNAL). 시작 준비의 '가게 · 사무실'을 손님 말로 채운다(손님 여정 2026-11-30 장면 63: '상가 1층'인데 '아직 모르겠어요')
-  if (understood.place) out.push({ questionId: WORKPLACE_SIGNAL, value: understood.place });
+  if (understood.place) out.push({ questionId: WORKPLACE_SIGNAL, value: understood.place, ...(understood.placeQuote ? { quote: understood.placeQuote } : {}) });
   if (understood.staff || understood.days || understood.count) {
     const [whoNow, countNow] = (capacityNow ?? "").split(" / ");
     const who = `${understood.staff === "solo" ? "대표자 혼자" : understood.staff === "team" ? "직원·아르바이트 1~2명" : whoNow?.replace(/ · (?:평일만|주말만)$/, "") || "대표자 혼자"}${understood.days ? ` · ${DAYS[understood.days].label}` : ""}`;
     const stated = understood.count ? `${understood.count.period} ${understood.count.number}${understood.count.unit}` : countNow;
     const daily = stated?.match(/^하루\s*([\d,]+)\s*([가-힣·]*)$/);
     const count = understood.days && daily ? `일주일 ${Number(daily[1].replace(/,/g, "")) * DAYS[understood.days].perWeek}${daily[2] || "건"}` : stated;
-    push(byField("capacity"), count ? `${who} / ${count}` : who);
+    /*
+     * 운영 범위 한 칸은 '누가 / 얼마나'를 같이 담는다 — 손님이 말하지 않은 쪽은 업종 기준값(하루 60개)이다.
+     * '이렇게 알아들었어요' 줄에는 실제로 읽은 쪽만 보이게 quote 로 따로 넘긴다(손님 여정 2026-11-30 2회차 장면 04: 말하지 않은 '하루 60개'가 알아들은 값으로 보였다).
+     */
+    const heard = [understood.staff || understood.days ? who : "", understood.count ? count : ""].filter(Boolean).join(" / ");
+    const capacity = byField("capacity");
+    if (capacity) out.push({ questionId: capacity.id, value: count ? `${who} / ${count}` : who, quote: heard });
   }
   return out;
 }

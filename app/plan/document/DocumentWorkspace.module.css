@@ -600,6 +600,7 @@
 .emphasisBar button { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 12px; border:1px solid var(--app-line); border-radius:999px; background:transparent; color:var(--app-muted); font:inherit; font-size:.8125rem; cursor:pointer; }
 .emphasisBar button[aria-pressed="true"] { border-color:transparent; background:var(--app-marker); color:var(--app-on-marker); font-weight:600; }
 .emphasisBar button:focus-visible { outline:2px solid var(--app-focus-ring, currentColor); outline-offset:2px; }
+.emphasisBar button [data-emphasis-state] { padding-left:6px; border-left:1px solid currentColor; font-weight:600; opacity:.85; }
 @media (max-width:760px) { .emphasisBar { padding:10px 16px 0; } }
 @media (pointer:coarse) { .emphasisBar button { min-height:40px; } }
 

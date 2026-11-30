@@ -16,7 +16,7 @@ export type OpsApp = "homepage" | "reports" | "marketing" | "periods";
  * 유지보수 첫 화면(2026-11-15 사장님) — 지금 할 일 한 줄, 앱 아이콘처럼 다섯 칸, 한 줄 요약.
  * 아이콘을 누르면 그 화면 하나만 열린다(BusinessWorkspace). 문의는 이미 있는 손님 문의 화면으로 간다.
  */
-export default function OperationsHub({ planId, sample, homepage, onOpen }: { planId: string; sample: boolean; homepage: HomepageStatus; onOpen: (app: OpsApp) => void }) {
+export default function OperationsHub({ planId, sample, homepage, onOpen, launchPending = false }: { planId: string; sample: boolean; homepage: HomepageStatus; onOpen: (app: OpsApp) => void; /** 위에 시작 준비 할 일이 남아 있다 — 그 카드가 '지금 할 일'이라 여기 '지금 할 일' 줄은 그리지 않는다 */ launchPending?: boolean }) {
   const [records, setRecords] = useState<OperatingState | null>(() => sample ? sampleOperatingState(planId) : null);
   useEffect(() => {
     if (sample) { setRecords(sampleOperatingState(planId)); return; }
@@ -39,11 +39,12 @@ export default function OperationsHub({ planId, sample, homepage, onOpen }: { pl
     { key: "inquiries", label: "문의 접수", note: sample ? "내 사업에서 열려요" : homepage === null ? "" : homepage !== "published" ? "홈페이지를 공개하면 열려요" : waiting === null ? "" : waiting ? `새 문의 ${waiting}건` : "새 문의 없음", icon: <MessageSquare aria-hidden="true" /> },
   ];
   return <div className={styles.hub} data-operations-hub>
-    <div className={styles.now}>
+    {/* 시작 준비가 남았으면 실적 기록은 뒤로 — '지금 할 일'이 둘이 되지 않게(손님 여정 2026-11-30 2회차 장면 63 · 64: 문을 열기도 전에 '이번 기간 실적을 기록해 보세요') */}
+    {!launchPending && <div className={styles.now}>
       <span className={styles.tag}>지금 할 일</span>
       <strong>{period?.nextAction || (records ? "이번 기간 실적을 기록해 보세요" : "기록을 확인하고 있어요")}</strong>
       <AppButton type="button" variant="primary" size="small" onClick={() => onOpen("periods")}>하러 가기<ArrowRight size={16} aria-hidden="true" /></AppButton>
-    </div>
+    </div>}
     <ul className={styles.apps}>{tiles.map(tile => {
       const inner = <><span className={styles.icon} data-app={tile.key}>{tile.icon}{tile.key === "inquiries" && !!waiting && <em>{waiting}</em>}</span><b>{tile.label}</b><small>{tile.note}</small></>;
       return <li key={tile.key}>{tile.key === "inquiries"

@@ -4,7 +4,7 @@ import { coachAmount, checkCoachFeasibility } from "./coach-feasibility";
 import { intakeCashflowMoney, intakeScenarioInputs, readIntake } from "./intake-core";
 import { buildPlanBusinessContext, type ContextField } from "./context/build";
 import { calculateFinancials, collectFinancialInputs, describeFinancialFields } from "./financials";
-import { cashflowFromFields, cashflowScenariosEnabled, implausibleMoneyFromFields } from "./cashflow-scenarios";
+import { breakEvenPer, cashflowFromFields, cashflowScenariosEnabled, implausibleMoneyFromFields } from "./cashflow-scenarios";
 import { comparePeriods, metricValue, periodDays, periodLabel, previousPeriod, readOperatingState } from "./operating-records";
 import type { ServerPlan } from "./plan-server-store";
 
@@ -17,7 +17,7 @@ export type ExecutiveSummary = {
   easy?: EasySummary;
 };
 /** 판매량은 모두 월 기준. perDay면 화면에서 월 26일로 나눠 '하루'로 보인다(돈 장의 하루 환산과 같은 가정) */
-export type EasySummary = { unit: string; price: number; perDay: boolean; enroll: boolean; contribution: number; fixed: number; breakEven: number; cap: number | null; budget: number | null; limit: number | null; shortfall: number };
+export type EasySummary = { unit: string; price: number; perDay: boolean; /** 한 달 영업일(돈 장의 하루 환산과 같은 값 — 주당 영업일에서 온다, 없으면 26) */ days: number; /** 하루 본전(올림, cashflow-scenarios breakEvenPer) — perDay 일 때만 쓴다 */ dailyBreakEven: number; enroll: boolean; contribution: number; fixed: number; breakEven: number; cap: number | null; budget: number | null; limit: number | null; shortfall: number };
 type Business = { name?: string; description?: string; industry?: string; region?: string; stage?: string };
 const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
 
@@ -152,7 +152,7 @@ export function buildExecutiveSummary(plan: Pick<ServerPlan, "id" | "title" | "p
     version: 1, title: plan.title, planType: plan.planType, sourceVersion: `${plan.id}:${plan.updatedAt}:coach-${coach ? coachDocumentRevision(coach) : "legacy"}:operations-${operations.revision}`,
     abbreviated, note, blocks,
     ...(flow && !implausible.length && flow.contribution > 0 && flow.breakEven > 0 ? { easy: {
-      unit: flow.unit, price: flow.unitPrice, perDay: flow.daily && flow.breakEven / flow.days >= 1, enroll: flow.shape.cycle === "enroll", contribution: flow.contribution, fixed: flow.monthlyFixedCost,
+      unit: flow.unit, price: flow.unitPrice, perDay: flow.daily && flow.breakEven / flow.days >= 1, days: flow.days, dailyBreakEven: breakEvenPer(flow.breakEven, flow.days), enroll: flow.shape.cycle === "enroll", contribution: flow.contribution, fixed: flow.monthlyFixedCost,
       breakEven: flow.breakEven, cap: flow.capacity?.volume ?? null, budget: flow.operating ? null : flow.budget, limit: flow.setupLimit, shortfall: flow.operating ? 0 : flow.reviewShortfall,
     } } : {}),
   };

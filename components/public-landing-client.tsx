@@ -89,6 +89,19 @@ export function PublicLandingClient({
     scrollToContact();
   };
 
+  /*
+   * 문의 양식이 화면에 들어오면 아래 고정 '문의하기'는 뺀다 — 양식으로 데려가는 단추라 양식 위에 떠 있으면 '문의 보내기' 바로 밑을 가렸다
+   * (손님 여정 2026-11-30 2회차 장면 56). 전화·카톡처럼 다른 연락 단추는 그대로 두고, 남는 것이 없으면 줄 전체를 숨긴다.
+   */
+  const [formInView, setFormInView] = useState(false);
+  useEffect(() => {
+    const node = formRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => setFormInView(entries.some(entry => entry.isIntersecting)), { threshold: 0 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     /* 단추를 빠르게 여러 번 눌러도 한 번만 보낸다 — submitting 상태는 다음 그리기 전까지 바뀌지 않아 연타를 못 막았다 */
@@ -161,10 +174,11 @@ export function PublicLandingClient({
   /* 킷 페이지는 머리글을 자기 안에 갖고 있다 — 우리 상단 메뉴를 겹쳐 두지 않는다 */
   const brainwave = Boolean(config.pageData?.brainwave);
   /* 휴대폰 화면 아래 고정 연락 버튼 — 사장님이 넣어 둔 전화·카톡·예약만 */
-  const quick = quickActions(config.contact, draftPhone(config), config.leadCaptureEnabled);
+  const quickAll = quickActions(config.contact, draftPhone(config), config.leadCaptureEnabled);
+  const quick = formInView ? quickAll.filter(action => action.key !== "form") : quickAll;
   const quickIcon = { phone: Phone, kakao: MessageCircle, booking: CalendarCheck, store: ShoppingBag, form: PencilLine } as const;
   return (
-    <main className={`public-landing tone-${config.backgroundTone} template-${config.templateId}${kit ? ` kit kit-${kit}` : ""}${brainwave ? " brainwave" : ""}${quick.length ? " has-quickbar" : ""}`} style={style}>
+    <main className={`public-landing tone-${config.backgroundTone} template-${config.templateId}${kit ? ` kit kit-${kit}` : ""}${brainwave ? " brainwave" : ""}${quickAll.length ? " has-quickbar" : ""}`} style={style}>
       {!brainwave && <nav className="public-landing-nav">
         <span className="public-landing-brand">{config.logoImageUrl ? <img src={config.logoImageUrl} alt={`${config.businessName} 로고`} /> : <i>{initials}</i>}<strong>{config.businessName}</strong></span>
         <button onClick={moveToForm}>{config.ctaLabel}</button>

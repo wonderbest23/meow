@@ -76,13 +76,15 @@ export type IntakeState = {
   running?: boolean;
   /** 처음 적은 말에 일할 곳이 있었다(근거 구절 확인) — 상가 · 매장 자리면 shop, 집 · 온라인이면 home. 시작 준비 확인 카드의 기본값(launchDefaults) */
   workplace?: "shop" | "home";
+  /** workplace 의 근거 구절(손님 말 그대로, '상가 1층') — '이렇게 알아들었어요' 줄에 보인다 */
+  workplaceQuote?: string;
 };
 export const INTAKE_ACTIONS = ["start", "answer", "message", "note", "confirm-extraction", "details", "extract", "extract-pending", "help", "design", "ideas", "prepare", "structure", "resources", "name", "edit", "edit-apply", "edit-dismiss", "sector-keep", "depth", "understand", "read"] as const;
 export type IntakeCommand = {
   action: (typeof INTAKE_ACTIONS)[number];
   planId?: string; revision: number; requestId: string;
   /** action "understand": 사용자가 적은 문장에서 읽은 답(서버가 AI로 읽어 넣는다 — 화면이 보내지 않는다) */
-  understood?: Array<{ questionId: string; value: IntakeValue }>;
+  understood?: Array<{ questionId: string; value: IntakeValue; /** 손님 말에서 실제로 읽은 부분 — 값의 일부가 기준값일 때(운영 범위 '대표자 혼자 / 하루 60개') 읽은 쪽만 */ quote?: string }>;
   /** 첫 문장 읽기에서 적히지 않은 칸을 이 사업에 맞게 짐작한 값 — 기준표 값만 바꾼다(제안) */
   guessed?: Array<{ questionId: string; value: IntakeValue }>;
   /** action "read": 대화 중 적은 말에서 AI가 읽은 것(intake-reader) — 질문의 답 · 주당 영업일 · 모른다고 한 질문. 서버가 읽어 넣는다(INTAKE_AI_READER) */

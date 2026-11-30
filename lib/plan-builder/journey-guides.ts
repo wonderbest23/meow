@@ -54,6 +54,11 @@ export type JourneyGuideContext = {
   launchStep?: string | null;
   /** 홈페이지 상태 — 초안이 이미 있으면 '초안 만들기'를 다시 권하지 않는다(손님 여정 2026-11-30 장면 42) */
   homepage?: "none" | "draft" | "published" | null;
+  /**
+   * 대화 옆(오른쪽)에 시작 준비 목록이 실제로 열려 있다 — PC 에서 이 안내의 주소(guide=)로 들어와 그 칸이 열린 때만.
+   * 아니면(휴대폰 · 새로고침해 다른 칸이 열린 PC) '오른쪽 목록' 대신 아래 단추를 가리킨다(손님 여정 2026-11-30 2회차 장면 60b).
+   */
+  listBeside?: boolean;
 };
 
 type GuideRow = {
@@ -92,7 +97,7 @@ const GUIDES: Record<JourneyGuideCode, GuideRow> = {
   "homepage-published": {
     stage: "J3",
     tab: "operations",
-    message: () => "홈페이지가 공개됐어요! 이제 실제로 문을 열 준비를 해요. 업종 신고 → 사업자등록 → 결제 방법 → 첫 홍보 순서예요. 오른쪽 목록에서 위에서부터 하나씩 하시면 돼요.",
+    message: context => `홈페이지가 공개됐어요! 이제 실제로 문을 열 준비를 해요. 업종 신고 → 사업자등록 → 결제 방법 → 첫 홍보 순서예요. ${context.listBeside ? "오른쪽 목록에서 위에서부터 하나씩 하시면 돼요." : "아래 '첫 준비 단계 열기'부터 하나씩 하시면 돼요."}`,
     prefill: "제 업종은 사업자등록 전에 따로 신고해야 하는 게 있나요?",
     actions: (planId, context) => [
       { label: "첫 준비 단계 열기", href: studioHref(planId, "operations", context.launchStep ? { step: context.launchStep } : {}) },
