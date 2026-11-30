@@ -36,6 +36,7 @@ import { InlineLogin, openLogin } from "../../../components/login-dialog";
 import { coachFieldDisplay } from "../../../lib/plan-builder/coach-presentation";
 import { ResourcePanel } from "./intake-ui/ResourcePanel";
 import { IdeaExploration } from "./intake-ui/IdeaExploration";
+import { meaninglessText, NOT_A_BUSINESS_HINT } from "../../../lib/plan-builder/meaningless-text";
 import { businessDescriptionText, incompleteChoiceText, isGreetingOnly, nextRefinementQuestion, questionPromptText } from "./intake-ui/model";
 import { composerEnterSends, composerLimitNote, resultUpdateNotice, resumeSummary, visibleComposerText } from "./intake-ui/guidance";
 import { nativePlatform } from "../../../lib/native-app";
@@ -1074,6 +1075,11 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       const earlier = !!draftRef.current.introMessage?.trim() && !!current;
       const entry = earlier ? entrySubmission(current) : entrySubmission(text);
       const said = earlier ? current : text;
+      /*
+       * 뜻 없는 글('ㅇㄷㅈㅇㅂㅈㅇ', 'asdf')이면 사업을 만들지 않고 AI 도 부르지 않는다 — 말풍선 · 답장 없이 입력칸 위 한 줄로 다시 묻는다
+       * (2026-11-30 사장님: "의미 없는 문구에도 답장하는 게 이상해"). 예전엔 AI 가 그 글로 사업 한 줄을 지어 넣었다.
+       */
+      if (said && meaninglessText(said)) { liveComment.dismiss(); editDraft({ ...draftRef.current, memo: "" }); setInputHint(NOT_A_BUSINESS_HINT); focusComposer(); return; }
       // 규격 질문은 규칙으로 바로 진행하고, AI 한마디는 진행자 답장으로 흘러나온다(서버에서 꺼져 있으면 아무 일도 없다).
       // 인사·맞장구뿐이면('안녕?') 사업 이야기가 없어 부르지 않는다 — 정해진 인사로 받는다(AI 비용 0)
       if (said && !isGreetingOnly(said)) void liveComment.request(said); else liveComment.dismiss();
