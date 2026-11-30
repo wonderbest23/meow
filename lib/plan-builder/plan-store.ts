@@ -3,13 +3,12 @@
 
 import { sampleLaunchAnswers } from "./sample-launch";
 import { chaptersForType, sectionKey, type PlanSectionStatus } from "./blueprint";
-import { SAMPLE_DOCS, isSampleId } from "./samples";
+import type { SampleDoc } from "./samples";
+import { isSamplePlan } from "./sample-id";
 import { filterQuarantinedCache, parseQuarantineNotice, quarantineChangesCache, readQuarantineNotice } from "./quarantine-cache";
 import { fetchWithTimeout } from "../client/user-error";
 
-export function isSamplePlan(planId: string | null | undefined): boolean {
-  return isSampleId(planId ?? null);
-}
+export { isSamplePlan };
 
 const KEY = "oneul-plan-demo-v1";
 const OWNER_KEY = "oneul-plan-cache-owner";
@@ -176,9 +175,22 @@ function migrate(parsed: Record<string, unknown>): PlanState {
   };
 }
 
+/*
+ * 샘플 본문(약 0.9MB)은 화면에서만 불러온다(2026-11-30).
+ * 이 저장소는 로그인 창 · 고객센터 위젯을 거쳐 홈을 포함한 모든 화면의 서버 렌더에 들어가, 서버가 첫 요청마다 샘플 본문까지 읽었다.
+ * 서버 렌더는 기기 저장본이 없어 샘플을 그리지 않는다(샘플 있음/없음의 서버 HTML이 같은 것을 확인함) — 묶음 도구가 서버 쪽에서
+ * typeof window 를 "undefined"로 바꿔 아래 require 를 지우므로 서버 묶음에 들어가지 않는다.
+ */
+/** 화면 쪽에서 샘플 원본(업종 등)을 볼 때도 이 함수를 쓴다 — samples 를 직접 import 하면 서버 묶음에 본문이 다시 들어간다 */
+export function sampleDocs(): SampleDoc[] {
+  // 한 식(삼항)이어야 묶음 도구가 서버 쪽 require 를 지운다 — if 로 먼저 돌려주면 지우지 못하고 서버 묶음에 따로 남는다
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return typeof window === "undefined" ? [] : (require("./samples") as typeof import("./samples")).SAMPLE_DOCS;
+}
+
 /** 샘플 3종을 Plan 모양으로 — 항상 목록 뒤에 붙는 읽기 전용 문서 */
 function samplePlans(): Plan[] {
-  return SAMPLE_DOCS.map((d) => ({
+  return sampleDocs().map((d) => ({
     id: d.id,
     title: d.title,
     planType: d.planType,

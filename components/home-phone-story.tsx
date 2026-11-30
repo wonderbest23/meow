@@ -62,6 +62,12 @@ const chapters = [
   { number: "03", title: ["대화는 계획으로", "계획은 다음 행동으로"], text: <>읽고 고치고 꺼내 쓸 수 있도록<br />내 사업의 자료로 이어져요</>, mobileText: "수정 가능한 계획서로 다음을 준비하세요" },
 ];
 
+/*
+ * 3D 무대(three.js, 서버 묶음 기준 약 0.6MB)는 화면에서만 쓴다. 묶음 도구가 서버 쪽에서 typeof window 를 "undefined"로 바꿔
+ * 이 import 를 지우므로 서버 묶음에 들어가지 않는다(2026-11-30). 화면에서는 예전처럼 스크롤이 가까워질 때 불러온다.
+ */
+const loadPhoneStage = typeof window === "undefined" ? null : () => import("./home-phone-stage");
+
 export function HomePhoneStory({ previewProgress }: { previewProgress?: number } = {}) {
   const root = useRef<HTMLDivElement>(null);
   const commands = useRef<{ seek: (value: number) => void } | null>(null);
@@ -75,7 +81,8 @@ export function HomePhoneStory({ previewProgress }: { previewProgress?: number }
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      void import("./home-phone-stage").then(({ createPhoneStage }) => {
+      if (!loadPhoneStage) return;
+      void loadPhoneStage().then(({ createPhoneStage }) => {
         if (disposed) return;
         const stage = createPhoneStage(element, setActive, previewProgress);
         cleanup = stage.dispose;

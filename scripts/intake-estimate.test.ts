@@ -34,7 +34,9 @@ async function main() {
   assert.deepEqual(estimateIntake("동네 네일샵을 열려고 해요"), estimateIntake("동네 네일샵을 열려고 해요"), "같은 문장이면 같은 짐작");
 
   // 낱말 규칙(수만 개): 모든 줄이 분류에 묶여 있고, 실제 계산 함수로 감당하는 양에서 본전을 넘긴다
-  const { ruleKind, KIND_RULE_ROWS } = await import("../lib/plan-builder/kind-rules");
+  const { loadKindRules, kindRuleRows } = await import("../lib/plan-builder/kind-rules");
+  const ruleKind = await loadKindRules(), KIND_RULE_ROWS = kindRuleRows();
+  assert.ok(KIND_RULE_ROWS.length > 1000, "세부 업종 표(public/data/kind-rules.json)를 읽는다");
   const { sectorForKsic } = await import("../lib/plan-builder/ksic");
   for (const [ksic, offer, , , , price, unitCost, cost, capacity] of KIND_RULE_ROWS) {
     const volume = monthlyVolumeFromCapacity(capacity)?.volume ?? 0;
@@ -242,7 +244,7 @@ async function main() {
     // 파는 곳 구절을 빼고 찾은 종류(손뜨개 인형)가 제목과 기준값이 된다 — 플리마켓 판매가 아니다
     assert.equal(place.plan.title, "손뜨개 인형");
     const { estimateIntake } = await import("../lib/plan-builder/intake-estimate");
-    const { ruleKind } = await import("../lib/plan-builder/kind-rules");
+    const ruleKind = await (await import("../lib/plan-builder/kind-rules")).loadKindRules();
     assert.equal(estimateIntake("직접 만든 비누를 플리마켓이랑 스마트스토어에서 팔아 보려고요", undefined, ruleKind).word, "비누");
     assert.equal(estimateIntake("수제청을 담가 인스타그램과 플리마켓에서 팔 계획이에요", undefined, ruleKind).word, "수제청");
     // 목록에 없는 파는 곳(맘카페) · 파는 방식(정기배송) · 값을 붙인 품목 하나(원피스)는 종류가 아니다 — 2026-11-14 문장 66개 점검

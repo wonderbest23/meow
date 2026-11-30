@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import PlanLoading from "./PlanLoading";
 import { activePlan, loadState } from "../../lib/plan-builder/plan-store";
 import { documentHref } from "../../lib/plan-builder/business-hub";
-import { isSampleId } from "../../lib/plan-builder/samples";
+import { isSampleId } from "../../lib/plan-builder/sample-id";
 
 /*
  * 예전 흐름(플랜 개요 → AI 분석 → 항목별 질문)으로 들어온 주소.

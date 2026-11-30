@@ -15,7 +15,7 @@
 import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 
-const PAGES = "lib/landing/brainwave/pages";
+const PAGES = "public/data/brainwave";
 const PUBLIC = "public";
 
 const px = (v) => {

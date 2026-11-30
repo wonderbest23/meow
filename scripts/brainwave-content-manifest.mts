@@ -3,7 +3,7 @@ import { BRAINWAVE_PAGES } from "../lib/landing/brainwave/catalog";
 
 type Node = { id?: string; name?: string; tag: string; src?: string; ch?: Node[] };
 const manifest = Object.fromEntries(BRAINWAVE_PAGES.filter(page => page.group === "landing").map(({ id }) => {
-  const page = JSON.parse(readFileSync(new URL(`../lib/landing/brainwave/pages/${id}.json`, import.meta.url), "utf8"));
+  const page = JSON.parse(readFileSync(new URL(`../public/data/brainwave/${id}.json`, import.meta.url), "utf8"));
   const sections = page.root.ch.filter((node: Node) => node.id).map((section: Node) => {
     const images: string[] = [];
     const buttons: Array<{ id: string; texts: string[] }> = [];

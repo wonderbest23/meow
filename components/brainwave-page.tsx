@@ -640,13 +640,18 @@ export function BrainwaveStage({
   return (mobile ? mobileView(ref) : null) ?? desktopView(ref);
 }
 
-/* 페이지 JSON 은 큰 편(60~120KB)이라 고른 것만 불러온다 */
+/* 페이지 JSON 은 큰 편(60~120KB)이라 고른 것만 불러온다 — 묶음 밖 정적 파일(public/data/brainwave)이라 서버 · 화면 묶음 어디에도 들어가지 않는다 */
 const cache = new Map<string, Promise<BrainwavePageData>>();
 export function loadBrainwavePage(id: string): Promise<BrainwavePageData> {
   if (!/^[0-9]+-[0-9]+$/.test(id)) return Promise.reject(new Error("bad page id"));
   let p = cache.get(id);
   if (!p) {
-    p = import(`../lib/landing/brainwave/pages/${id}.json`).then((m) => (m.default ?? m) as BrainwavePageData);
+    p = fetch(`/data/brainwave/${id}.json`).then((r) => {
+      if (!r.ok) throw new Error(`page ${id}: ${r.status}`);
+      return r.json() as Promise<BrainwavePageData>;
+    });
+    /* 실패한 것은 남기지 않는다 — 다음에 다시 열면 다시 받는다 */
+    p.catch(() => cache.delete(id));
     cache.set(id, p);
   }
   return p;

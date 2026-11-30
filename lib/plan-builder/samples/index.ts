@@ -56,10 +56,6 @@ export const SAMPLE_DOCS: SampleDoc[] = [BANCHAN_EASY, BANCHAN_EXPERT, PILATES, 
   answers: SAMPLE_ANSWER_SETS[s.id] ?? {},
 }));
 
-/** 내 사업 목록의 '완성 예시'에 보이는 샘플 */
-export const LISTED_SAMPLE_IDS: ReadonlySet<string> = new Set(["sample_banchan_easy", "sample_banchan_expert", "sample_pilates"]);
 
-/** 샘플은 id 접두사로 판별 — 고치기·지우기·서버 저장 대상이 아니다 */
-export function isSampleId(id: string | null | undefined): boolean {
-  return typeof id === "string" && id.startsWith("sample_");
-}
+/* 샘플인지 알아보는 함수는 본문 없이 쓸 수 있게 따로 둔다(서버 코드는 ../sample-id 를 직접 import 한다) */
+export { isSampleId, LISTED_SAMPLE_IDS } from "../sample-id";

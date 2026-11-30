@@ -37,7 +37,7 @@ for (const pageId of BUSINESS_TEMPLATE_IDS) {
     }
   }
   type Node = { id?: string; tag: string; text?: string; ch?: Node[] };
-  const page = JSON.parse(readFileSync(new URL(`../lib/landing/brainwave/pages/${pageId}.json`, import.meta.url), "utf8"));
+  const page = JSON.parse(readFileSync(new URL(`../public/data/brainwave/${pageId}.json`, import.meta.url), "utf8"));
   const visible = (node: Node): string => {
     if (node.id && generated.hidden.includes(node.id)) return "";
     if (node.id && node.ch?.some(child => child.tag === "#")) return generated.texts[node.id] ?? "UNMAPPED_TEMPLATE_TEXT";
