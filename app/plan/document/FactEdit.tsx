@@ -283,6 +283,8 @@ export function FactPopover({ edit, questionId, anchor, onClose, onSaved }: { ed
         onChange={(answer, submit) => { setDraft(answer); if (submit) void save(answer); }}
         onAnswer={value => void save({ ...emptyAnswer(), text: String(value ?? "") })} onCancel={onClose} />
     </div>}
+    {/* 서버가 어떤 이유로든 거절하면 이 창 안에 한 줄로 — 창 뒤 칩 카드에만 뜨면 [바꾸기]가 조용히 실패한 것처럼 보였다(손님 여정 3회차 장면 27) */}
+    {edit.error && <p className={styles.factError} role="alert" data-fact-popover-error>{edit.error.message} {edit.error.href && <Link href={edit.error.href}>{edit.error.label}</Link>}</p>}
     <footer><small>{amount ? "본문 속 이 금액은 바로 바뀌어요. 표와 계산된 숫자는 결제하면 바꾼 답으로 맞춰 써요" : "바꾼 내용은 결제하면 계획서 전체에 들어가요"}</small><AppButton type="button" variant="primary" size="small" className={styles.primary} disabled={edit.busy || (amount ? won === null : !draftSubmission(fact.question, draft))} onClick={() => void (amount ? saveAmount() : save(draft))}>{checking ? "맞아요" : "바꾸기"}</AppButton></footer>
   </div>;
 }

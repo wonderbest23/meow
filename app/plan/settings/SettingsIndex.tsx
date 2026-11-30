@@ -2,20 +2,28 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Building2, ChevronRight, MonitorSmartphone, Search, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
+import { ChevronRight, MonitorSmartphone, Search, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AppButton } from "../../../components/app-button";
 import { FieldGroup } from "../../../components/app-field";
 import { SettingsCard, SettingsHeader, SettingsRow, SettingsSection } from "../../../components/settings-row";
-import { PLAN_VIEW_ALL } from "../MobileTabBar";
+import { SETTINGS_MENU_GROUPS } from "../SettingsMenu";
 import styles from "./settings.module.css";
 
 /*
  * 계정 설정 목록 — 휴대폰(시안 MSettings, lovable 실측 2026-11-01): ✕ · 제목 16/500(머리는 AppFrame) → 검색 32 r8 → 목록 48px(아이콘 20 + 16px)
- * 내 계정 · 환경설정 · 보안 · 기기 및 앱 → 맨 아래 32px 테두리 단추 '사업 설정'(내 사업 목록).
- * PC 는 왼쪽 설정 메뉴가 있으니 같은 네 항목을 행 카드로 보인다.
+ * 휴대폰 목록은 PC 왼쪽 설정 메뉴와 같은 묶음(SETTINGS_MENU_GROUPS: 계정 · 알림·도움)에 이 기기 설정(보안 · 기기 및 앱)을 더한다.
+ * 예전엔 네 줄 뒤 큰 빈칸과 맨 아래 꽉 찬 '사업 설정' 단추만 있었고, PC 메뉴의 결제 내역 · 알림 설정 · 고객센터 · 약관 줄이 휴대폰에 없었다(손님 여정 3회차 점검 2위).
+ * PC 는 왼쪽 설정 메뉴가 있으니 네 항목을 행 카드로 보인다.
  * 각 항목은 지금 있는 설정만 모은다(없는 설정을 만들지 않는다) — 무엇이 어디로 가는지는 docs/design/lovable-구조-시안-2026-10-31.md.
  */
+/* 휴대폰 목록 — PC 메뉴 묶음 + 이 기기. '내 계정'은 PC 메뉴에서 얼굴 글자라 여기서는 사람 아이콘 */
+const DEVICE_GROUP = { label: "보안·기기", items: [
+  { key: "security", href: "/plan/settings/security", label: "보안", icon: ShieldCheck, words: "로그아웃 탈퇴 계정 삭제" },
+  { key: "devices", href: "/plan/settings/devices", label: "기기 및 앱", icon: MonitorSmartphone, words: "앱 아이폰 안드로이드 브라우저 화면 글자 크기" },
+] };
+const MOBILE_GROUPS = [...SETTINGS_MENU_GROUPS.map(group => ({ label: group.label, items: group.items.map(item => ({ key: item.key as string, href: item.href, label: item.label, icon: item.icon ?? UserRound, words: item.words })) })), DEVICE_GROUP];
+
 const ITEMS: Array<{ href: string; label: string; description: string; icon: LucideIcon; words: string }> = [
   { href: "/plan/me", label: "내 계정", description: "이메일 · 이용 상태 · 내 사업 · 결제 내역", icon: UserRound, words: "이메일 이용 상태 사업 결제 환불 영수증" },
   { href: "/plan/settings/preferences", label: "환경설정", description: "상담 단추 알림 숫자 · 문의 알림 번호", icon: SlidersHorizontal, words: "알림 문의 문자 번호 상담" },
@@ -30,17 +38,19 @@ export default function SettingsIndex() {
   useEffect(() => { if (new URL(window.location.href).searchParams.get("search") === "1") input.current?.focus(); }, []);
   const q = query.trim().toLowerCase();
   const items = ITEMS.filter(item => !q || `${item.label} ${item.description} ${item.words}`.toLowerCase().includes(q));
-  /* data-fill — 판 높이를 채워 '사업 설정'을 화면 아래(탭 막대 위 12)에 붙인다 */
-  return <div className={styles.index} data-fill="">
+  const groups = MOBILE_GROUPS.map(group => ({ ...group, items: group.items.filter(item => !q || `${item.label} ${item.words}`.toLowerCase().includes(q)) })).filter(group => group.items.length);
+  return <div className={styles.index}>
     <SettingsHeader title="계정 설정" description="계정과 이 기기에서 쓰는 설정을 모았어요." mobile="hidden" />
     <FieldGroup as="label" className={styles.search} data-size="compact">
       <Search size={18} strokeWidth={1.8} aria-hidden="true" />
       <input ref={input} type="search" placeholder="설정 검색" aria-label="설정 검색" value={query} onChange={event => setQuery(event.target.value)} />
     </FieldGroup>
-    {/* 휴대폰 목록 48px */}
+    {/* 휴대폰 목록 48px — 묶음 제목은 PC 메뉴와 같은 이름 */}
     <nav className={styles.list} aria-label="계정 설정 목록">
-      {items.map(item => { const Icon = item.icon; return <Link key={item.href} href={item.href} className={styles.item}><Icon aria-hidden="true" /><span>{item.label}</span><ChevronRight className={styles.chev} aria-hidden="true" /></Link>; })}
-      {!items.length && <p className={styles.none} role="status">찾는 설정이 없어요. 다른 낱말로 찾아 보세요.</p>}
+      {groups.map(group => <div key={group.label} className={styles.group}><p className={styles.grp}>{group.label}</p>
+        {group.items.map(item => { const Icon = item.icon; return <Link key={item.key} href={item.href} className={styles.item}><Icon aria-hidden="true" /><span>{item.label}</span><ChevronRight className={styles.chev} aria-hidden="true" /></Link>; })}
+      </div>)}
+      {!groups.length && <p className={styles.none} role="status">찾는 설정이 없어요. 다른 낱말로 찾아 보세요.</p>}
     </nav>
     {/* PC 행 카드 */}
     <div className={styles.pcOnly}>
@@ -51,7 +61,5 @@ export default function SettingsIndex() {
         </SettingsCard>
       </SettingsSection>
     </div>
-    <div className={styles.spring} />
-    <AppButton href={`/plan?view=${PLAN_VIEW_ALL}`} variant="secondary" size="compact" className={styles.business}><Building2 size={16} strokeWidth={1.8} aria-hidden="true" />사업 설정</AppButton>
   </div>;
 }

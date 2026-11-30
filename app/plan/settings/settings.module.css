@@ -1,15 +1,12 @@
 /*
  * 계정 설정 목록 · 환경설정 · 보안 · 기기 및 앱(lovable 구조 3단계) — 자리만. 행 카드 모양은 components/settings-row.
  * 휴대폰 목록(시안 MSettings, lovable 실측 2026-11-01): 검색 32 r8(머리 아래 16, 글자 16) → 목록(화면 좌우 12) 48px r8 · 안쪽 12 · 아이콘 20 · 16px
- * → 맨 아래 32 r8 테두리 단추(14px, 안쪽 6 10) — 화면 맨 아래, 탭 막대 위 12에 붙는다(판 아래 여백 = 막대 57 + 아래 24 + 12).
+ * 묶음은 PC 왼쪽 설정 메뉴와 같다(계정 · 알림·도움) + 보안·기기. 예전 맨 아래 꽉 찬 '사업 설정' 단추는 '계정 › 내 사업' 줄이 되었다.
  */
 .index { display:flex; flex-direction:column; min-height:100%; }
 .search { display:none; }
 .list { display:none; }
 .pcOnly { display:block; }
-.spring { display:none; }
-/* 공통 단추(.button[data-variant] 0,2,0)가 display 를 이기지 않게 한 단계 높인다 — PC 에서 '사업 설정'이 카드 밑에 붙어 보였다 */
-.index .business[data-variant] { display:none; }
 .none { margin:8px; color:var(--app-muted); font-size:.9375rem; line-height:1.5; }
 .chev { flex:none; width:20px; height:20px; margin-left:auto; color:var(--app-muted); }
 
@@ -21,9 +18,9 @@
   .item:active { background:var(--app-nav-selected); }
   .item:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:-3px; }
   .pcOnly { display:none; }
-  .spring { display:block; flex:1 1 auto; min-height:24px; }
-  /* 판 안쪽 아래 24 를 되돌려 단추 아래가 판 끝(= 탭 막대 위 12)에 닿게 한다 */
-  .index .business[data-variant] { display:inline-flex; width:calc(100% + 8px); margin:0 -4px -24px; }
+  .group { display:flex; flex-direction:column; }
+  .grp { margin:16px 12px 4px; color:var(--app-muted); font-size:.8125rem; line-height:1.4; }
+  .group:first-child .grp { margin-top:0; }
 }
 
 /* 환경설정 · 보안 · 기기 및 앱 */

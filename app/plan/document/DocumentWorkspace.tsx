@@ -27,6 +27,7 @@ import { PPT_GENERATION_VERIFIED } from "../../../lib/plan-builder/deck-availabi
 import { FactCard, FactPopover, highlightFacts, pendingFactChanges, previewFactChanges, useFactEdit } from "./FactEdit";
 import { AppButton, type AppButtonSize } from "../../../components/app-button";
 import { restoreRangeTildes } from "../../../lib/plan-builder/range-tildes";
+import { factEditAllowed, factEntryMode } from "../../../lib/plan-builder/fact-edit-gate";
 import { withTableCellLabels } from "../../../lib/plan-builder/table-cells";
 import { sendStudioCommand, useStudioCommand, useStudioHeaderActions, useStudioHeaderCenter, useStudioNav, useStudioPane } from "../studio/StudioContext";
 import paneHeader from "../workspace/PaneHeaderActions.module.css";
@@ -194,7 +195,10 @@ export default function DocumentWorkspace(props: Props) {
    * 결제 전에 고친 답은 결제하면 그 답으로 전체를 쓴다. 결제한 계획서는 AI로 다시 쓰지 않는다(2026-11-30) — 그때 '직접 고치기'는 글자 편집기다.
    */
   /* 결제한 계획서는 답을 바꿔 다시 쓰지 않는다(대표 결정 2026-11-30) — '직접 고치기'는 글자를 바로 고치는 편집기(editing)로 연다 */
-  const factEditable = !!coachHref && !!planId && !isSample && !props.paid;
+  /* 결제 여부를 아직 모르면(이용 권한 불러오는 중·실패) 켜지 않는다 — lib/plan-builder/fact-edit-gate.ts */
+  const factGate = { hasCoach: !!coachHref, hasPlan: !!planId, sample: isSample, paid: !!props.paid, accessPending: !!props.accessPending, accessError: !!props.accessError };
+  const factEditable = factEditAllowed(factGate);
+  const factEntry = factEntryMode(factGate);
   const [factMode, setFactMode] = useState(false);
   const [factPick, setFactPick] = useState<{ id: string; rect: DOMRect } | null>(null);
   /* 위 '바꾼 답이 아직 계획서에 들어가지 않았어요' 안내의 반영 단추도 같은 확인창을 바로 연다 — 사업 정보를 미리 불러 둔다 */
@@ -207,13 +211,16 @@ export default function DocumentWorkspace(props: Props) {
   const paneNav = pane?.nav ?? 0;
   const handledEdit = useRef<number | null>(null);
   useEffect(() => {
-    if (!factEditable || new URLSearchParams(location.search).get("edit") !== "facts") return;
+    /* 결제 여부를 아는 뒤에만 주소를 읽는다. 결제한 계획서로 온 edit=facts(예전 탭·메일 링크)는 글자 편집기로 연다 */
+    if (factEntry === "wait" || factEntry === "none" || new URLSearchParams(location.search).get("edit") !== "facts") return;
     if (pane) {
       if (!paneActive || handledEdit.current === paneNav) return;
       handledEdit.current = paneNav;
     }
-    setFactMode(true);
-  }, [factEditable, paneActive, paneNav]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (factEntry === "facts") setFactMode(true); else setEditing(true);
+  }, [factEntry, paneActive, paneNav]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* 값 고치기가 열린 뒤 결제됨이 확인되면 닫는다 — 결제한 계획서는 답을 바꿔 다시 쓰지 않는다 */
+  useEffect(() => { if (!factEditable && factMode) { setFactMode(false); setFactPick(null); } }, [factEditable, factMode]);
   const pickFact = (target: EventTarget | null) => {
     const mark = target instanceof Element ? target.closest<HTMLElement>("mark[data-fact]") : null;
     if (mark) setFactPick({ id: mark.dataset.fact!, rect: mark.getBoundingClientRect() });

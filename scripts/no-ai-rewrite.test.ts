@@ -41,7 +41,7 @@ ok(() => {
   assert.match(intake, /if \(rewriteClosed\) \{ follow\.current = true; void send\(\{ action: "help"/, "a chapter request on a paid plan is answered as a question");
   assert.match(intake, /data\?\.code === "paid_locked" \|\| data\?\.code === "rewrite_closed"/, "the server refusal is one line, not a conflict lock");
   const workspace = read("app/plan/document/DocumentWorkspace.tsx");
-  assert.match(workspace, /const factEditable = !!coachHref && !!planId && !isSample && !props\.paid;/);
+  assert.match(workspace, /const factEditable = factEditAllowed\(factGate\);/); // 결제 여부를 모를 때도 꺼짐(walkthrough-fixes-3)
   assert.match(workspace, /const directEdit = \(\) => \{ if \(factEditable\) \{ setFactMode\(true\); \} else setEditing\(true\); \};/, "paid plans open the text editor");
   assert.match(workspace, /\{props\.notice && !props\.paid && /, "no 'answers changed' notice on a paid plan");
   assert.match(read("app/plan/document/PlanDocumentBody.tsx"), /paid=\{!isSample && access\?\.paid === true\}/);

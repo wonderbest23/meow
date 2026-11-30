@@ -366,7 +366,8 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
       <div className={styles.card}>
         {/* PC 에서는 왼쪽 칸(무엇을 사는지 · 값 · 제공 시점)과 오른쪽 칸(입력 · 동의)으로 나눠 한 화면에 들어오게 한다 — 한 줄로 쌓으면 1280×800 에서도 아래로 내려야 했다(대표 지적 2026-11-27) */}
         <div className={styles.summary}>
-        <div className={styles.icon} aria-hidden="true">{blocked ? <AlertCircle size={30} strokeWidth={1.8} /> : <Unlock size={30} strokeWidth={1.8} />}</div>
+        {/* 맨 위 그림은 사는 것(여는 것)의 그림 하나 — 결제를 못 여는 때도 경고(!)로 바꾸지 않는다. 그 사정은 아래 결제 줄 자리의 안내가 말한다(손님 여정 3회차 점검 3위) */}
+        <div className={styles.icon} aria-hidden="true"><Unlock size={30} strokeWidth={1.8} /></div>
         <h1 className={styles.title}>{extra ? extra.title : isHomepage ? "홈페이지 수정하고 공개하기" : "사업계획서 전체 열기"}</h1>
         <p className={styles.desc}>
           {extra ? extra.desc : isHomepage ? (

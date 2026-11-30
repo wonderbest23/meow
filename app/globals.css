@@ -5321,14 +5321,14 @@ body:has(.document-editor-studio) .support-chat-widget.open { inset: 0; bottom: 
 /* 첫 화면 입력 카드와 겹치는 동안은 숨긴다 — 겹치는지는 HomePromptHero 가 재서 html[data-compose-covered] 로 알린다 */
 html[data-compose-covered] .support-chat-widget:not(.open) { visibility: hidden; pointer-events: none; }
 /*
- * 휴대폰 첫 화면 — 아래로 읽어 내려가는 동안은 비켜 둔다(카드 글 끝 글자를 덮었다, 점검 r36). 위로 올리면 다시 나온다.
- * 언제 비켜 둘지는 HomePromptHero 가 html[data-support-tucked] 로 알린다. 키보드로 단추에 닿으면(:focus-within) 그대로 보인다.
+ * 휴대폰 — 아래로 읽어 내려가는 동안은 비켜 둔다(본문 끝 글자를 덮었다, 점검 r36 · 손님 여정 3회차 9위). 위로 올리면 다시 나온다.
+ * 언제 비켜 둘지는 상담 단추(SupportChatLauncher useSupportTuck)가 모든 화면에서 html[data-support-tucked] 로 알린다. 키보드로 단추에 닿으면(:focus-within) 그대로 보인다.
  */
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .support-chat-widget:not(.open) { transition: opacity .2s ease, transform .2s ease; }
   html[data-support-tucked] .support-chat-widget:not(.open):not(:focus-within) { opacity: 0; transform: translateY(12px); pointer-events: none; }
 }
-@media (max-width: 480px) and (prefers-reduced-motion: reduce) {
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
   .support-chat-widget:not(.open) { transition: none; }
 }
 .support-chat-toggle { width: 58px; min-width: 58px; height: 58px; padding: 0; border: 1px solid #ffffff47; border-radius: 50%; background: rgb(0 0 0 / .88); color: white; box-shadow: 0 14px 36px #10131852; display: grid; place-items: center; cursor: pointer; position: relative; transition: transform .18s ease, background .18s ease, box-shadow .18s ease, opacity .18s ease; opacity: 0.62; }
@@ -7692,6 +7692,8 @@ body:has(.checkout-page) .support-chat-widget:not(.open) { bottom: 86px; }
 .manual-payment-page.error p { margin: 0 0 14px; color: #636363; font-size: 14px; } /* 글→단추 24px(gap 10 + 14) */
 .manual-payment-page.error a { min-height: 44px; padding: 0 16px; border: 1px solid rgb(119 119 113 / .16); border-radius: 8px; background: white; color: #030303; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; } /* 누르는 자리 44px·글자 14px(점검 r39) */
 .manual-payment-page.error a svg { width: 14px; }
+.manual-payment-page.error .manual-payment-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.manual-payment-page.error .manual-payment-actions a { justify-content: center; min-width: 120px; }
 
 .admin-payment-page { min-height: 100dvh; padding-bottom: 50px; background: #f6f5ff; color: #0d0a2c; }
 .admin-payment-page .admin-support-header > div:last-child > a,
@@ -17782,3 +17784,12 @@ html:has([data-app-surface]) { background: #fff; }
 /* 계획서 금액 · 비율 형광펜(lib/client/amount-highlight.ts) — 라이트 · 다크 모두 노란 바탕에 검은 글씨 */
 :root { --app-marker:#ffe14d; --app-on-marker:#111; }
 ::highlight(plan-amount) { background-color:var(--app-marker); color:var(--app-on-marker); }
+
+/*
+ * 법적 고지 휴대폰 탭 줄 — 옆으로 미는 줄은 세 번째 탭이 화면 끝에서 잘려 보이고 회색 스크롤 막대가 떠 '깨진 줄'처럼 보였다(손님 여정 3회차 점검 8위).
+ * 문서가 다섯 개뿐이라 미는 대신 두 줄로 감싼다 — 모든 탭이 한눈에 보이고 지금 문서도 늘 보인다.
+ */
+@media (max-width: 640px) {
+  .platform-legal-layout > aside { overflow: visible; }
+  .platform-legal-layout > aside nav { display: flex; flex-wrap: wrap; width: auto; overflow: visible; gap: 6px; }
+}
