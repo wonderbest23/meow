@@ -87,7 +87,7 @@ export type StudioNav = {
  * 위 막대 · 아래 막대의 도구 단추 → 칸 — 칸의 기능(내려받기 창 · 한 장 요약 · 공개하기 · 다음 단계)은 칸 안에 그대로 있고,
  * 막대는 명령만 보낸다. 칸이 아직 없으면(처음 여는 칸) 명령을 잠깐(10초) 맡겨 두었다가 칸이 생기는 순간 넘긴다.
  */
-export type StudioCommand = "plan-download" | "plan-summary" | "plan-toc" | "plan-edit" | "homepage-publish" | "launch-next" | "operations-add" | "chat-summary" | "homepage-save" | "plan-retry";
+export type StudioCommand = "plan-download" | "plan-toc" | "plan-edit" | "homepage-publish" | "launch-next" | "operations-add" | "chat-summary" | "homepage-save" | "plan-retry";
 const STUDIO_COMMAND_EVENT = "oneulstart:studio-command";
 const COMMAND_TTL_MS = 10_000;
 let queuedCommand: { command: StudioCommand; at: number } | null = null;
@@ -109,19 +109,8 @@ export function useStudioCommand(command: StudioCommand, handler: () => void, en
   }, [command, enabled]);
 }
 
-/*
- * 계획서 칸이 지금 보기(쉽게 보기 · 전체 문서)를 알린다 — 휴대폰 머리 오른쪽의 보기 전환이 눌린 쪽을 표시한다(대표 결정 2026-11-13).
- * null 이면 바꿀 보기가 없다(문서 준비 전 · 요약 없음).
- */
 /** 로그인 전 예시 작업실로 보내기 전에 있던 주소(대화 칸이 적어 둔다) — 로그인하면 거기로 돌아간다 */
 export const GUEST_NEXT_KEY = "oneul:guest-next";
-export type PlanView = "easy" | "work" | null;
-let planView: PlanView = null;
-const planViewListeners = new Set<() => void>();
-export function publishPlanView(view: PlanView) { if (planView === view) return; planView = view; planViewListeners.forEach(listener => listener()); }
-export function usePlanView(): PlanView {
-  return useSyncExternalStore(listener => { planViewListeners.add(listener); return () => { planViewListeners.delete(listener); }; }, () => planView, () => null);
-}
 
 /** 채팅 수정 제안(작업 id)이 계획서에서 닿는 장 이름 — 대화 칸은 지금 카드의 작업 id 와 같을 때만 쓴다(앞 제안의 장이 남아 보이지 않게) */
 export type StudioEditPreviewChapters = { jobId: string; chapters: string[] };

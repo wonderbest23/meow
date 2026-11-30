@@ -77,7 +77,7 @@ const GUIDES: Record<JourneyGuideCode, GuideRow> = {
   "plan-complete": {
     stage: "J2",
     tab: "homepage",
-    message: () => "사업계획서가 완성됐어요. 다음은 손님이 볼 홈페이지예요. 계획서 내용으로 초안을 바로 만들 수 있어요. 홈페이지 없이 개업 준비부터 하셔도 괜찮아요.",
+    message: () => "사업계획서가 완성됐어요. 다음은 손님이 볼 홈페이지예요. 계획서 내용으로 초안을 바로 만들 수 있어요. 홈페이지 없이 시작 준비부터 하셔도 괜찮아요.",
     prefill: "홈페이지 첫 화면에 넣을 한 줄 소개를 세 가지 제안해 주세요",
     actions: (planId, context) => [
       { label: "홈페이지 초안 만들기", href: studioHref(planId, "homepage") },
@@ -110,7 +110,7 @@ const GUIDES: Record<JourneyGuideCode, GuideRow> = {
       { label: "이미 등록했어요 · 완료 표시하기", href: studioHref(planId, "operations", { step: "registration" }) },
     ],
   },
-  /* J5 개업 준비 완료 → 운영 화면 열기. 주간 리포트 켜기는 홈페이지 화면의 '접수된 문의' 칸(#hk-leads)에 있다 */
+  /* J5 시작 준비 완료 → 운영 화면 열기. 주간 리포트 켜기는 홈페이지 화면의 '접수된 문의' 칸(#hk-leads)에 있다 */
   "launch-done": {
     stage: "J5",
     tab: "operations",

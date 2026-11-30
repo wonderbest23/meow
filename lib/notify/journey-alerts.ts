@@ -24,8 +24,8 @@ export type JourneyStage = typeof JOURNEY_STAGES[number];
 export const JOURNEY_SMS_TEXT: Record<JourneyStage, string> = {
   design: "[오늘창업] 사업 방향 정리 완료! 다음은 사업계획서 만들기 oneulstart.com/plan",
   plan: "[오늘창업] 사업계획서 완성! 다음은 홈페이지 만들기 oneulstart.com/plan",
-  homepage: "[오늘창업] 홈페이지 공개 완료! 다음은 개업 준비 oneulstart.com/plan",
-  launch: "[오늘창업] 개업 준비 완료! 이제 유지보수 단계예요 oneulstart.com/plan",
+  homepage: "[오늘창업] 홈페이지 공개 완료! 다음은 시작 준비 oneulstart.com/plan",
+  launch: "[오늘창업] 시작 준비 완료! 이제 유지보수 단계예요 oneulstart.com/plan",
 };
 export const JOURNEY_SEND_HOUR_KST = 8, JOURNEY_STOP_HOUR_KST = 21;
 

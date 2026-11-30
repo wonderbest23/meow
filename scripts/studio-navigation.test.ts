@@ -30,9 +30,9 @@ const origin = "http://localhost:8083";
 assert.deepEqual(studioTarget(businessChatHref(id), id, origin), { tab: "chat", params: {}, hash: "" });
 assert.deepEqual(studioTarget(documentHref(id), id, origin), { tab: "plan", params: {}, hash: "" });
 assert.deepEqual(studioTarget(homepageHref(id), id, origin), { tab: "homepage", params: {}, hash: "" });
-assert.deepEqual(studioTarget(launchHref(id), id, origin), { tab: "operations", params: {}, hash: "" }, "개업 준비는 유지보수 칸 안에 있다");
+assert.deepEqual(studioTarget(launchHref(id), id, origin), { tab: "operations", params: {}, hash: "" }, "시작 준비는 유지보수 칸 안에 있다");
 assert.deepEqual(studioTarget(careHref(id), id, origin), { tab: "operations", params: {}, hash: "" });
-assert.equal(studioTarget(workspaceHref(id), id, origin)?.tab, "operations", "탭 없는 사업 관리 주소는 유지보수(개업 준비를 담는다)");
+assert.equal(studioTarget(workspaceHref(id), id, origin)?.tab, "operations", "탭 없는 사업 관리 주소는 유지보수(시작 준비를 담는다)");
 assert.equal(studioTarget(`${workspaceHref(id)}&tab=action`, id, origin)?.tab, "operations");
 assert.equal(studioTarget(`/plan/studio?planId=${id}&tab=launch`, id, origin)?.tab, "operations", "예전 작업실 주소 tab=launch 는 유지보수로");
 assert.equal(studioTabParam("launch"), "operations");
@@ -111,7 +111,7 @@ assert.equal(studioEntryHref("/plan/pay?planId=a", origin), null);
 /* 탭 목록 · 단계 ↔ 탭 */
 assert.deepEqual([...STUDIO_TABS], ["chat", "plan", "homepage", "operations"]);
 assert.ok(isStudioTab("plan") && !isStudioTab("care") && !isStudioTab(null));
-/* 개업 준비는 유지보수 칸 안에 있어 되돌리면 유지보수다 */
+/* 시작 준비는 유지보수 칸 안에 있어 되돌리면 유지보수다 */
 for (const step of JOURNEY_ORDER) assert.equal(stepForStudioTab(studioTabForStep(step)), step === "launch" ? "care" : step, step);
 assert.deepEqual(JOURNEY_ORDER.map(studioTabForStep), ["chat", "plan", "homepage", "operations", "operations"]);
 
@@ -191,8 +191,8 @@ assert.equal(studioRedirectHref("/plan/chat?new=1&entry=startup", origin), "/pla
 assert.ok(isEntryMode("startup") && !isEntryMode("1") && !isEntryMode(null));
 
 /* 단계 이름은 한 곳(journey-steps) — 작업실 탭 · 머리줄 칩 · 부제가 같은 이름 */
-assert.equal("launch" in STUDIO_TAB_LABELS, false, "개업 준비는 따로 탭이 없다");
-assert.equal(journeyPrepLabel(), "개업·운영", "휴대폰 넷째 탭은 개업 준비와 유지보수를 함께 담는다");
+assert.equal("launch" in STUDIO_TAB_LABELS, false, "시작 준비는 따로 탭이 없다");
+assert.equal(journeyPrepLabel(), "준비·운영", "휴대폰 넷째 탭은 시작 준비와 유지보수를 함께 담는다");
 assert.equal(journeyPrepLabel(true), "운영");
 assert.equal(STUDIO_TAB_LABELS.plan, "사업계획서");
 {
@@ -213,8 +213,8 @@ assert.equal(STUDIO_TAB_LABELS.plan, "사업계획서");
   assert.match(studioCss, /\.studio\[data-loading\] > \* \{ opacity:0; pointer-events:none; \}/, "불러오는 동안 칸을 숨긴다");
   assert.match(studioCss, /@media \(prefers-reduced-motion:reduce\) \{ \.studio > \* \{ transition:none; \} \.pane\[data-visible\] \{ animation:none; \} \}/, "움직임 줄이기면 바로 나타난다");
 }
-/* 넷째 칸 이름 — 홈페이지를 공개하기 전에는 그 칸에 개업 준비 할 일만 있어 '개업 준비'(운영 중이면 '운영 개선'), 공개하면 '유지보수' */
-assert.equal(studioTabLabel("operations", { open: false }), "개업 준비", "공개 전 넷째 칸은 개업 준비");
+/* 넷째 칸 이름 — 홈페이지를 공개하기 전에는 그 칸에 시작 준비 할 일만 있어 '시작 준비'(운영 중이면 '운영 개선'), 공개하면 '유지보수' */
+assert.equal(studioTabLabel("operations", { open: false }), "시작 준비", "공개 전 넷째 칸은 시작 준비");
 assert.equal(studioTabLabel("operations", { open: false, operating: true }), "운영 개선", "운영 중인 사업의 공개 전 넷째 칸은 운영 개선");
 assert.equal(studioTabLabel("operations", { open: true }), "유지보수", "공개한 뒤 넷째 칸은 유지보수");
 assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른 칸 이름은 그대로");
@@ -222,8 +222,8 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
   // 왼쪽 메뉴와 작업실이 같은 규칙을 쓴다 — 한쪽만 '유지보수'로 남으면 다시 헷갈린다
   const rail = readFileSync(new URL("../app/plan/BusinessRailTree.tsx", import.meta.url), "utf8");
   const studioSource = readFileSync(new URL("../app/plan/studio/Studio.tsx", import.meta.url), "utf8");
-  assert.match(rail, /careAsLaunch = toStudio && homepage !== "published" && !isSamplePlan\(plan\.id\)/, "왼쪽 메뉴: 공개 전에는 넷째 줄을 개업 준비로");
-  assert.match(studioSource, /careOpen = homepage === "published" \|\| isSamplePlan\(planId\)/, "작업실: 공개 전에는 넷째 칸을 개업 준비로");
+  assert.match(rail, /careAsLaunch = toStudio && homepage !== "published" && !isSamplePlan\(plan\.id\)/, "왼쪽 메뉴: 공개 전에는 넷째 줄을 시작 준비로");
+  assert.match(studioSource, /careOpen = homepage === "published" \|\| isSamplePlan\(planId\)/, "작업실: 공개 전에는 넷째 칸을 시작 준비로");
   assert.doesNotMatch(studioSource, /STUDIO_TAB_LABELS/, "작업실 칸 이름은 studioTabLabel 한 곳에서");
 }
 
@@ -235,13 +235,13 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
     { id: "launch" as const, state: launch }, { id: "care" as const, state: care },
   ];
   const states = (list: ReturnType<typeof studioChips>) => list.map(chip => chip.state);
-  assert.deepEqual(studioChips(null).map(chip => [chip.step, chip.tab, chip.label]), [["chat", "chat", "대화"], ["document", "plan", "계획서"], ["homepage", "homepage", "홈페이지"], ["launch", "operations", "개업 준비"]]);
+  assert.deepEqual(studioChips(null).map(chip => [chip.step, chip.tab, chip.label]), [["chat", "chat", "대화"], ["document", "plan", "계획서"], ["homepage", "homepage", "홈페이지"], ["launch", "operations", "시작 준비"]]);
   assert.deepEqual(states(studioChips(null)), ["current", "upcoming", "upcoming", "upcoming"], "새 대화는 대화가 지금 단계");
   assert.deepEqual(states(studioChips(steps("done", "active", "todo", "todo"))), ["done", "current", "upcoming", "upcoming"]);
   assert.deepEqual(states(studioChips(steps("done", "done", "active", "todo"))), ["done", "done", "current", "upcoming"]);
   assert.deepEqual(states(studioChips(steps("done", "done", "done", "todo", "active"))), ["done", "done", "done", "current"], "유지보수는 칩에 없다");
   assert.deepEqual(states(studioChips(steps("done", "done", "done", "done", "active"))), ["done", "done", "done", "done"]);
-  assert.deepEqual(states(studioChips(steps("done", "done", "todo", "active"))), ["done", "done", "upcoming", "current"], "홈페이지를 건너뛰고 개업 준비 중");
+  assert.deepEqual(states(studioChips(steps("done", "done", "todo", "active"))), ["done", "done", "upcoming", "current"], "홈페이지를 건너뛰고 시작 준비 중");
   assert.equal(studioChips(null, true)[3].label, "운영 개선");
 
   const base = { homepage: null as "none" | "draft" | "published" | null };
@@ -259,9 +259,9 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
   assert.equal(studioStatusText({ ...base, steps: steps("done", "todo", "todo", "todo") }), "사업 방향 정리됨 · 계획서 만들 차례");
   assert.equal(studioStatusText({ ...base, steps: steps("done", "active", "todo", "todo"), documents: { done: 3, total: 10 } }), "사업계획서 · 3/10 항목");
   assert.equal(studioStatusText({ homepage: "draft", steps: steps("done", "done", "active", "todo") }), "홈페이지 · 공개 전");
-  assert.equal(studioStatusText({ homepage: "published", steps: steps("done", "done", "done", "todo", "active") }), "홈페이지 공개 중 · 다음은 개업 준비", "공개 뒤에는 진행 단계 칩의 지금 단계(개업 준비)와 같게");
-  assert.equal(studioStatusText({ homepage: "published", steps: steps("done", "done", "done", "done", "active") }), "홈페이지 · 공개 중", "개업 준비까지 마쳤으면 공개 상태만");
-  assert.equal(studioStatusText({ homepage: "published", steps: steps("done", "done", "done", "active", "active"), launch: { done: 3, total: 9, configured: true } }), "개업 준비 · 3/9");
+  assert.equal(studioStatusText({ homepage: "published", steps: steps("done", "done", "done", "todo", "active") }), "홈페이지 공개 중 · 다음은 시작 준비", "공개 뒤에는 진행 단계 칩의 지금 단계(시작 준비)와 같게");
+  assert.equal(studioStatusText({ homepage: "published", steps: steps("done", "done", "done", "done", "active") }), "홈페이지 · 공개 중", "시작 준비까지 마쳤으면 공개 상태만");
+  assert.equal(studioStatusText({ homepage: "published", steps: steps("done", "done", "done", "active", "active"), launch: { done: 3, total: 9, configured: true } }), "시작 준비 · 3/9");
   assert.equal(studioStatusText({ homepage: "published", steps: steps("done", "done", "done", "active", "active"), launch: { done: 3, total: 9, configured: true }, operating: true }), "운영 개선 · 3/9");
   assert.equal(studioStatusText({ homepage: "none", steps: steps("done", "done", "todo", "todo") }), "문서 완성", "사업 목록 카드와 같은 말");
   // 여정 점검 2026-10-23 — 사업안 유무 · 다시 쓰기 · 보고 있는 칸
@@ -270,8 +270,8 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
   assert.equal(studioStatusText({ ...base, steps: steps("done", "todo", "todo", "todo"), design: true }), "사업 방향 정리됨 · 계획서 만들 차례");
   assert.equal(studioStatusText({ homepage: "none", steps: steps("done", "done", "todo", "todo"), stale: true }), "수정 내용 반영 필요");
   assert.equal(studioStatusText({ homepage: "none", steps: steps("done", "done", "todo", "todo"), stale: true, generation: { done: 0, total: 10, active: true, stalled: false } }), "사업계획서 만드는 중 · 0/10 항목", "다시 쓰는 중");
-  assert.equal(studioStatusText({ homepage: "draft", steps: steps("done", "done", "active", "todo"), tab: "operations" }), "개업 준비 · 시작 전", "공개 전 유지보수 칸은 개업 준비를 말한다");
-  assert.equal(studioStatusText({ homepage: "published", steps: steps("done", "done", "done", "active", "active"), launch: { done: 2, total: 9, configured: true }, tab: "operations" }), "유지보수 · 실적과 개선 기록", "유지보수 칸에서 개업 준비 진행을 말하지 않는다");
+  assert.equal(studioStatusText({ homepage: "draft", steps: steps("done", "done", "active", "todo"), tab: "operations" }), "시작 준비 · 시작 전", "공개 전 유지보수 칸은 시작 준비를 말한다");
+  assert.equal(studioStatusText({ homepage: "published", steps: steps("done", "done", "done", "active", "active"), launch: { done: 2, total: 9, configured: true }, tab: "operations" }), "유지보수 · 실적과 개선 기록", "유지보수 칸에서 시작 준비 진행을 말하지 않는다");
   assert.equal(studioStatusText({ homepage: "draft", steps: steps("done", "done", "active", "todo"), tab: "plan" }), "", "끝난 계획서 칸은 머리줄 상태를 숨긴다(r37 — 칸 안이 이미 말한다)");
   assert.equal(studioStatusText({ homepage: "draft", steps: steps("done", "done", "active", "todo"), stale: true, tab: "plan" }), "사업계획서 · 수정 내용 반영 필요");
   assert.equal(studioStatusText({ homepage: "draft", steps: steps("done", "done", "active", "todo"), tab: "homepage" }), "", "홈페이지 공개 여부는 주소창 이름표 한 곳에서만(r37)");
@@ -300,7 +300,7 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
   assert.deepEqual(studioSteps(steps("active", "todo", "todo", "todo"), true).map(step => step.state), ["done", "todo", "todo", "todo", "todo"]);
   assert.equal(studioStatusText({ ...base, steps: studioSteps(steps("done", "todo", "todo", "todo"), true) }), "사업 방향 정리됨 · 계획서 만들 차례");
   assert.deepEqual(studioSteps(steps("active", "todo", "todo", "todo"), true, true).map(step => step.state).slice(0, 2), ["done", "active"], "쓰는 중이면 계획서 진행 중");
-  // 막힌 탭 — 대화가 안 끝났으면 계획서는 막히고(왼쪽 메뉴 문구), 개업 준비 · 유지보수는 사업 관리가 열려야
+  // 막힌 탭 — 대화가 안 끝났으면 계획서는 막히고(왼쪽 메뉴 문구), 시작 준비 · 유지보수는 사업 관리가 열려야
   assert.equal(studioLockedStep("plan", readyOnly, false), "document");
   assert.equal(studioLockedStep("homepage", readyOnly, false), "homepage");
   assert.equal(studioLockedStep("operations", readyOnly, false), "care");
@@ -308,7 +308,7 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
   const designed = studioSteps(steps("done", "todo", "todo", "todo"), true);
   assert.equal(studioLockedStep("plan", designed, true), null, "대화를 마치면 계획서가 열린다");
   assert.equal(studioLockedStep("homepage", designed, true), "homepage", "홈페이지는 계획서를 마쳐야");
-  assert.equal(studioLockedStep("operations", designed, true), null, "유지보수는 대화를 마치면 열린다 — 공개 전에는 개업 준비를 보여 준다");
+  assert.equal(studioLockedStep("operations", designed, true), null, "유지보수는 대화를 마치면 열린다 — 공개 전에는 시작 준비를 보여 준다");
   assert.equal(studioLockedStep("operations", studioSteps(steps("done", "done", "done", "todo"), true), true), null, "홈페이지를 공개하면 유지보수가 열린다");
   assert.equal(studioLockedStep("plan", studioSteps(steps("done", "active", "todo", "todo"), true), true), null, "문서가 이미 있으면 막히지 않는다");
   assert.equal(studioLockedStep("homepage", studioSteps(steps("done", "done", "todo", "todo"), true), true), null);
@@ -373,18 +373,27 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
   assert.match(planBody, /if \(arrived\.length \|\| finished\) \{/, "작성이 끝나면 새 장이 없어도 한 번 맞춘다");
   {
     const workspace = read("../app/plan/document/DocumentWorkspace.tsx");
-    // 만들기 전(장 0개)에는 쉽게 보기를 저절로 띄우지 않고 '아직 만들기 전이에요'를 보인다 — 쓰는 중이면 '쓰는 중'(점검 2026-11-16)
+    // 만들기 전(장 0개)에는 '아직 만들기 전이에요'를 보인다 — 쓰는 중이면 '쓰는 중'(점검 2026-11-16)
     assert.doesNotMatch(workspace, /autoSummary/, "만들기 전에 요약을 저절로 띄우지 않는다");
     assert.match(workspace, /\{notMade && props\.writing \? <article[\s\S]*: notMade \? <EmptyState [^>]*title="아직 만들기 전이에요"/);
     // 휴대폰 작업실 머리의 '내려받기'는 계획서가 있어야 눌린다(만들기 전에는 눌러도 반응이 없었다)
     /* 아직 쓸 수 없는 주 단추(없는 홈페이지의 공개하기 · 쓰기 전 계획서의 내려받기)는 꺼서 보이지 않고 자리만 둔다 */
     assert.match(read("../app/plan/studio/Studio.tsx"), /locks\[rightTab\] \|\| rightTab === "plan" && !planTools\s+\/\*[^*]*\*\/\s+\? <span className=\{styles\.mHeadSpace\} aria-hidden="true" \/>/);
-    /* 안 쓴 항목이 남은 계획서 — 쉽게 보기가 '다 만들어졌어요'라고 하지 않고, 저절로 먼저 뜨지 않고, 남은 항목 목차는 쉽게 보기에서도 보인다 */
-    assert.match(read("../app/plan/document/EasyView.tsx"), /remaining > 0 \? `지금까지 쓴 항목으로 정리했어요\. 남은 \$\{remaining\}개 항목은 \$\{writing \? "지금 쓰고 있어요" : "아직 쓰기 전이에요"\}` : "계획서가 다 만들어졌어요"/);
-    /* 쓰는 중에는 남은 수를 진행에서 세고, 요약은 다 쓴 계획서에서만 저절로 뜬다(2026-11-29) */
-    assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /remaining=\{props\.writing \? Math\.max\(0, props\.writing\.total - props\.writing\.done\) :/);
-    assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /!grouped\.length \|\| !props\.allWritten \|\| props\.writing \|\|/);
-    assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /isSample \|\| !planId \|\| props\.lockedOutline \|\| props\.missing\?\.length\) return;/);
+    /*
+     * 사업에 들어오면 늘 계획서 1장부터(대표 결정 2026-11-30) — '쉽게 보기' 화면과 보기 전환(전체 문서 · 쉽게 보기)은 없앴다.
+     * 그 안의 막대 하나만 계획서 맨 앞 위, 종이(article) 바깥에 숫자 띠로 남는다. 쓰는 중 · 고치는 중에는 두지 않는다.
+     */
+    assert.doesNotMatch(workspace, /summaryMode|easy-view-seen|쉽게 보기<|plan-summary|publishPlanView/, "쉽게 보기를 저절로 띄우거나 바꾸는 길이 없다");
+    assert.match(workspace, /const moneyStrip = props\.summary\?\.easy && !props\.writing && !factMode && !editing && \(continuous \|\| chapter === 0\)/);
+    assert.match(workspace, /: <>\{moneyStrip\}<article className=\{styles\.article\}>/, "숫자 띠는 종이 바깥 위쪽");
+    {
+      const strip = read("../app/plan/document/MoneyStrip.tsx"), studio = read("../app/plan/studio/Studio.tsx");
+      assert.match(strip, /<details className=\{styles\.strip\} open>/, "숫자 띠는 접을 수 있다");
+      assert.match(strip, /본전 \{num\(safe\)\}\{unit\}/, "'안전선' 대신 누구나 아는 말 '본전'");
+      assert.doesNotMatch(strip, /안전선|대표님 몫|easy\.(limit|budget|shortfall)/, "준비 돈은 계획서 본문과 기준이 달라 띠에서 말하지 않는다");
+      assert.doesNotMatch(studio, /쉽게 보기|plan-summary|usePlanView/, "작업실 머리의 계획서 단추는 내려받기 하나");
+      assert.doesNotMatch(read("../app/plan/document/DocumentWorkspace.module.css"), /\.pager \{[^}]*position:sticky/, "장 넘기기는 글 아래 제자리 — 떠서 본문을 가리지 않는다");
+    }
     assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /props\.lockedOutline && !props\.writing && !factMode && <section className=\{styles\.lockedOutline\}/);
     /* 계획서를 쓰기 전에는 페이지 메뉴에 꺼진 계획서 도구(목차 · 내려받기 · 직접 고치기)를 두지 않는다 */
     assert.match(read("../app/plan/studio/Studio.tsx"), /\.\.\.\(rightTab === "plan" && planTools \? \[/);
@@ -472,11 +481,11 @@ console.log("studio navigation ok");
   // 가운데 알약 — PC 에서만 통로를 준다(휴대폰은 칸이 자기 안에 그린다) · 보이는 칸의 것만 · 같은 것을 다시 주면 무시
   assert.match(studio, /setHeaderCenter: wide \? setHeaderCenter : undefined,/);
   assert.match(studio, /const centerSlot = \(id: StudioTab\) => \{\n\s*const node = centerNodes\[id\];\n\s*if \(!node \|\| !isVisible\(id\)\) return null;/);
-  // 휴대폰 미리보기 머리 — ‹ · 페이지 이름 알약 · 주 단추(계획서 내려받기 · 홈페이지 공개하기 · 개업 준비 다음 단계)
+  // 휴대폰 미리보기 머리 — ‹ · 페이지 이름 알약 · 주 단추(계획서 내려받기 · 홈페이지 공개하기 · 시작 준비 다음 단계)
   assert.match(studio, /plan: \{ label: "내려받기", command: "plan-download" \}/);
   assert.match(studio, /homepage: \{ label: "공개하기", command: "homepage-publish" \}/);
   assert.match(studio, /LAUNCH_PRIMARY[^\n]*\{ label: "다음 단계", command: "launch-next" \}/);
-  assert.match(studio, /rightTab === "operations" && launchFront \? LAUNCH_PRIMARY : PRIMARY\[rightTab\]/, "개업 준비가 앞에 있는 동안 유지보수 칸의 주 단추는 다음 단계");
+  assert.match(studio, /rightTab === "operations" && launchFront \? LAUNCH_PRIMARY : PRIMARY\[rightTab\]/, "시작 준비가 앞에 있는 동안 유지보수 칸의 주 단추는 다음 단계");
   // 휴대폰 미리보기는 칸 위에 머리와 같은 단추를 두지 않는다 — 계획서 '내려받기' 칩, 홈페이지 '저장 · 공개하기' 줄(저장은 … 메뉴로)
   assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /onDownload=\{grouped\.length && !nav\?\.toolbarTools \? \(\) => setModal\("download"\) : undefined\}/);
   assert.match(read("../app/plan/homepage/HomepageScreen.tsx"), /studioHeader && nav\?\.toolbarTools \? <div className=\{`\$\{styles\.studioNarrowBar\} \$\{paneHeader\.narrowOnly\}`\}>\{previewSwitch\}\{publishedMenu\(styles\.headerPrimary\)\}<\/div>/);

@@ -63,7 +63,7 @@ for (const path of users) assert.match(read(path), /<StatusBadge tone=/, `${path
 
 const VISUAL = /(?:^|[\s;{])(?:font-size|font-weight|padding|border-radius|background|color)\s*:/;
 const placements: [string, string][] = [
-  ["app/plan/workspace/LaunchWorkspace.module.css", ".decidedTag"], ["app/plan/workspace/LaunchWorkspace.module.css", ".stepList .status"],
+  ["app/plan/workspace/LaunchWorkspace.module.css", ".decidedTag"],
   ["app/plan/PlanRailNav.module.css", ".sampleTag"], ["app/plan/homepage/page.module.css", ".stripBadge"],
   ["app/plan/inquiries/page.module.css", ".handledBadge"], ["app/plan/chat/intake.module.css", ".queueBadge"],
   ["app/plan/chat/intake.module.css", ".queueTag"], ["app/plan/chat/intake.module.css", ".bubbleTag"],

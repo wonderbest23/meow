@@ -129,7 +129,7 @@ export function PlanDocumentBody() {
       setSummary(isSamplePlan(plan.id) && !LISTED_SAMPLE_IDS.has(plan.id) || !hasExecutiveSummaryContent(nextSummary) ? null : nextSummary);
       setSummaryError("");
     } catch {
-      setSummary(null); setSummaryError("저장된 실적 기록을 읽지 못해 한 장 요약은 보여 드리지 않았어요. 기존 문서는 그대로 있어요.");
+      setSummary(null); setSummaryError("저장된 실적 기록을 읽지 못해 위쪽 숫자 카드는 보여 드리지 않았어요. 기존 문서는 그대로 있어요.");
     }
     const coach = readCoach(plan.answers), snapshot = coachDocumentSnapshot(plan);
     setCompletionKey(isSamplePlan(plan.id) ? null : completedDocumentKey(plan));

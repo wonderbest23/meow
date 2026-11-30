@@ -12,7 +12,7 @@ import styles from "./DocumentWorkspace.module.css";
  * 목록은 문서 맨 위(body)에 띄운다 — 머리줄 안에 두면 아래 오른쪽 카드가 목록 윗부분을 덮었다.
  */
 export type ChapterPick = number | "all";
-export default function ChapterPicker({ chapters, current, onSelect }: { chapters: string[]; current: ChapterPick | "summary"; onSelect: (pick: ChapterPick) => void }) {
+export default function ChapterPicker({ chapters, current, onSelect }: { chapters: string[]; current: ChapterPick; onSelect: (pick: ChapterPick) => void }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -58,8 +58,8 @@ export default function ChapterPicker({ chapters, current, onSelect }: { chapter
     else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus(); }
     else if (event.key === "Tab") { event.preventDefault(); setOpen(false); button.current?.focus(); }
   };
-  const label = current === "summary" ? "쉽게 보기" : current === "all" ? "전체 이어 읽기" : `${current + 1}장 ${chapters[current] ?? ""}`;
-  const count = current === "summary" ? "" : current === "all" ? `${total}장` : `${current + 1} / ${total}`;
+  const label = current === "all" ? "전체 이어 읽기" : `${current + 1}장 ${chapters[current] ?? ""}`;
+  const count = current === "all" ? `${total}장` : `${current + 1} / ${total}`;
   return <div ref={wrap} className={styles.picker}>
     <button ref={button} type="button" className={styles.pickerButton} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
       aria-label={`지금 보는 곳: ${label}${count ? ` (${count})` : ""} — 장 고르기`} disabled={!total}

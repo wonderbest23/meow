@@ -270,7 +270,7 @@ async function main() {
     assert.ok(ids.includes("mail-order") && ids.indexOf("mail-order") > ids.indexOf("registration"), ids.join(","));
     // 9. 판매 플랫폼의 결제 단계: 정산·수수료 말, PG·'신청 내용' 없이, 확인 목록은 펼쳐 둔다
     const payment = steps.find(step => step.id === "payment")!;
-    assert.equal(payment.title, "주문·정산 흐름을 점검해요");
+    assert.equal(payment.title, "주문 받고 정산 받는 과정을 한 번 해 봐요");
     assert.ok(payment.checks?.length && payment.checks.some(item => item.includes("수수료")));
     assert.ok(!/신청 내용과 고객 연락 방법|결제 연동\(PG\)/.test(JSON.stringify(payment)), JSON.stringify(payment));
     const launchUi = readFileSync(new URL("../app/plan/workspace/LaunchWorkspace.tsx", import.meta.url), "utf8");

@@ -47,8 +47,8 @@ TAX_KINDS = {"income": "종합소득세", "vat": "부가세"}
 JOURNEY_TEXT = {
     "design": "[오늘창업] 사업 방향 정리 완료! 다음은 사업계획서 만들기 oneulstart.com/plan",
     "plan": "[오늘창업] 사업계획서 완성! 다음은 홈페이지 만들기 oneulstart.com/plan",
-    "homepage": "[오늘창업] 홈페이지 공개 완료! 다음은 개업 준비 oneulstart.com/plan",
-    "launch": "[오늘창업] 개업 준비 완료! 이제 유지보수 단계예요 oneulstart.com/plan",
+    "homepage": "[오늘창업] 홈페이지 공개 완료! 다음은 시작 준비 oneulstart.com/plan",
+    "launch": "[오늘창업] 시작 준비 완료! 이제 유지보수 단계예요 oneulstart.com/plan",
 }
 ORDER_ID = r"PB-[a-z0-9]{6,12}-[a-f0-9]{12}"
 DOMAIN = r"(?:www\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|kr|co\.kr)"

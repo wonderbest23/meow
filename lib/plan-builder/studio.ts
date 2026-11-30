@@ -1,5 +1,5 @@
 /*
- * 사업 작업실(/plan/studio) — 왼쪽은 대화, 오른쪽은 [사업계획서 | 홈페이지 | 유지보수] 탭(개업 준비는 유지보수 안의 할 일 — 2026-11-10 4쪽 → 3쪽).
+ * 사업 작업실(/plan/studio) — 왼쪽은 대화, 오른쪽은 [사업계획서 | 홈페이지 | 유지보수] 탭(시작 준비는 유지보수 안의 할 일 — 2026-11-10 4쪽 → 3쪽).
  * 예전 화면 주소(/plan/chat · /plan/document · /plan/homepage · /plan/workspace)는 그대로 두고,
  * 작업실 안에서 그 주소로 가는 링크는 이동 대신 탭 바꾸기로 바꾼다(studioTarget).
  * 화면 코드에 기대지 않는 순수 함수만 둔다 — 테스트: scripts/studio-navigation.test.ts
@@ -33,8 +33,8 @@ export const STUDIO_TAB_LABELS: Record<StudioTab, string> = {
 };
 
 /**
- * 지금 보여 줄 칸 이름 — 넷째 칸은 홈페이지를 공개하기 전에는 개업 준비 할 일만 담는다(BusinessWorkspace 의 careOpen 과 같은 조건).
- * 그동안은 이름도 '개업 준비'(운영 중이면 '운영 개선')로 부른다. 예전엔 홈페이지(3)가 잠겨 있는데 '유지보수'(4)가 열려 있어
+ * 지금 보여 줄 칸 이름 — 넷째 칸은 홈페이지를 공개하기 전에는 시작 준비 할 일만 담는다(BusinessWorkspace 의 careOpen 과 같은 조건).
+ * 그동안은 이름도 '시작 준비'(운영 중이면 '운영 개선')로 부른다. 예전엔 홈페이지(3)가 잠겨 있는데 '유지보수'(4)가 열려 있어
  * 순서가 깨져 보였고, 돌볼 것이 아직 없는데 유지보수라고 불렀다(대표 지적 2026-11-26). 공개하면 '유지보수'.
  */
 export function studioTabLabel(tab: StudioTab, care: { open: boolean; operating?: boolean }): string {
@@ -44,7 +44,7 @@ export function studioTabLabel(tab: StudioTab, care: { open: boolean; operating?
 export function isStudioTab(value: unknown): value is StudioTab {
   return typeof value === "string" && (STUDIO_TABS as readonly string[]).includes(value);
 }
-/** 주소의 tab 값 → 작업실 탭. 예전 주소의 tab=launch(개업 준비)는 유지보수로 넘긴다 */
+/** 주소의 tab 값 → 작업실 탭. 예전 주소의 tab=launch(시작 준비)는 유지보수로 넘긴다 */
 export function studioTabParam(value: unknown): StudioTab | null {
   return value === "launch" ? "operations" : isStudioTab(value) ? value : null;
 }
@@ -166,7 +166,7 @@ export function newChatEntryHref(entry: EntryMode, studio = STUDIO_REDIRECT): st
  * 예전 화면 주소 → 그 화면 감싸기가 router.replace 로 보낼 작업실 주소. 보내지 않을 주소면 null.
  * - ?classic=1 이면 예전 화면 그대로(null)
  * - 사업 없는 /plan/chat(새 대화 · 이어 하기 · 랜딩 아이디어)은 작업실 새 대화로 — idea · prompt · start 등은 그대로 싣는다
- * - /plan/workspace 는 개업 준비 · 유지보수(tab=launch|operations|action)만. 탭 없는 주소는 사업 요약이 기본이라 보내지 않는다
+ * - /plan/workspace 는 시작 준비 · 유지보수(tab=launch|operations|action)만. 탭 없는 주소는 사업 요약이 기본이라 보내지 않는다
  * - 결제 · 결과 · 메일 링크(start=1 · step=marketing · edit=facts · #sec-)는 해당 탭으로 그대로 이어진다(studioEntryHref)
  */
 export function studioRedirectHref(href: string, origin = "https://oneulstart.com"): string | null {
@@ -221,13 +221,13 @@ export function studioSteps<T extends { id: JourneyStepId; state: JourneyState }
 
 /**
  * 작업실 오른쪽 탭이 아직 막혔는지 — 막혔으면 안내할 단계(왼쪽 메뉴 LOCKED_GUIDE 의 키), 열렸으면 null.
- * 계획서·홈페이지는 앞 단계를 마쳐야(왼쪽 메뉴와 같은 규칙, steps 는 studioSteps 를 얹은 것), 유지보수(개업 준비 할 일 포함)는
+ * 계획서·홈페이지는 앞 단계를 마쳐야(왼쪽 메뉴와 같은 규칙, steps 는 studioSteps 를 얹은 것), 유지보수(시작 준비 할 일 포함)는
  * 사업 관리 화면이 열려야(workspaceOpen — 작업실은 대화를 마쳤는지까지 함께 본다) 열린다.
  */
 export function studioLockedStep(tab: StudioTab, steps: ReadonlyArray<{ id: JourneyStepId; state: JourneyState }>, workspaceOpen: boolean): Exclude<JourneyStepId, "chat"> | null {
   const step = stepForStudioTab(tab);
   if (step === "chat") return null;
-  /* 유지보수는 대화를 마치면 열린다 — 공개 전에는 개업 준비 할 일만, 점검·실적은 공개한 뒤(칸 안에서 나눈다 · 2026-11-10 4쪽 → 3쪽) */
+  /* 유지보수는 대화를 마치면 열린다 — 공개 전에는 시작 준비 할 일만, 점검·실적은 공개한 뒤(칸 안에서 나눈다 · 2026-11-10 4쪽 → 3쪽) */
   if (step === "care") return workspaceOpen ? null : step;
   const index = steps.findIndex(item => item.id === step);
   if (index <= 0) return null;
@@ -236,7 +236,7 @@ export function studioLockedStep(tab: StudioTab, steps: ReadonlyArray<{ id: Jour
 
 /* ── 머리줄 진행 단계와 부제 ───────────────────────────── */
 
-/** 머리줄 진행 단계 — 대화 → 계획서 → 홈페이지 → 개업 준비(운영 중이면 운영 개선). 유지보수는 끝나는 단계가 아니라 넣지 않는다 */
+/** 머리줄 진행 단계 — 대화 → 계획서 → 홈페이지 → 시작 준비(운영 중이면 운영 개선). 유지보수는 끝나는 단계가 아니라 넣지 않는다 */
 export const STUDIO_PROGRESS_STEPS = ["chat", "document", "homepage", "launch"] as const satisfies readonly JourneyStepId[];
 export type StudioProgressStep = typeof STUDIO_PROGRESS_STEPS[number];
 export type StudioChip = { step: StudioProgressStep; tab: StudioTab; label: string; state: "done" | "current" | "upcoming" };
@@ -272,7 +272,7 @@ export type StudioStatusInput = {
   /** 이 기기 저장본의 계획서 장 수(작성 중이 아닐 때) */
   documents?: { done: number; total: number } | null;
   homepage: HomepageStatus;
-  /** 개업 준비(운영 개선) — 진행 방식을 정했으면 configured */
+  /** 시작 준비(운영 개선) — 진행 방식을 정했으면 configured */
   launch?: { done: number; total: number; configured: boolean } | null;
   operating?: boolean;
   /** 사업안(사업 방향 정리 결과)이 있는지 — 모르면 undefined(예전 문구 그대로) */
@@ -281,14 +281,14 @@ export type StudioStatusInput = {
   designRunning?: boolean;
   /** 써 둔 계획서가 지금 답과 다르다(사업 목록의 '수정 내용 반영 필요'와 같은 기준) */
   stale?: boolean;
-  /** 지금 보고 있는 칸(PC 는 오른쪽 칸) — 개업 준비 · 유지보수 칸에서는 그 진행을 말한다. 없으면 전체 진행 */
+  /** 지금 보고 있는 칸(PC 는 오른쪽 칸) — 시작 준비 · 유지보수 칸에서는 그 진행을 말한다. 없으면 전체 진행 */
   tab?: StudioTab;
 };
 
 /**
  * 머리줄 부제(지금 무엇을 하고 있는지) — 예: '대화 중 · 질문 7/14'(지금 묻는 질문 번호), '사업 방향 정리 중', '사업계획서 만드는 중 · 6/10장',
- * '사업계획서 · 문서 완성', '홈페이지 · 공개 전', '개업 준비 · 3/9'. AI 를 부르지 않고 이미 있는 상태(journeySteps · 작성 진행 · 홈페이지 공개 여부)로만 정한다.
- * 여정 점검 2026-10-23: 사업 방향을 정리하는 중에 '사업 방향 정리됨', 다시 쓰는 중에 '완성', 개업 준비 칸에서 '홈페이지 · 공개 전'이 보였다 —
+ * '사업계획서 · 문서 완성', '홈페이지 · 공개 전', '시작 준비 · 3/9'. AI 를 부르지 않고 이미 있는 상태(journeySteps · 작성 진행 · 홈페이지 공개 여부)로만 정한다.
+ * 여정 점검 2026-10-23: 사업 방향을 정리하는 중에 '사업 방향 정리됨', 다시 쓰는 중에 '완성', 시작 준비 칸에서 '홈페이지 · 공개 전'이 보였다 —
  * 사업안 유무 · 다시 쓰기 · 보고 있는 칸을 함께 본다. 계획서 상태 말은 사업 목록 카드와 같게('문서 완성' · '수정 내용 반영 필요').
  */
 export function studioStatusText(input: StudioStatusInput): string {
@@ -322,20 +322,20 @@ export function studioStatusText(input: StudioStatusInput): string {
   const documentText = input.stale ? "수정 내용 반영 필요" : "문서 완성";
   const homepageText = homepage === "draft" ? "홈페이지 · 공개 전" : homepage === "published" ? "홈페이지 · 공개 중" : "홈페이지 · 만들기 전";
   /*
-   * 보고 있는 칸의 진행 — 유지보수 칸에서 '개업 준비 · 시작 전'이 보였다(감사 r36). 유지보수는 그 칸이 하는 일을 말한다.
+   * 보고 있는 칸의 진행 — 유지보수 칸에서 '시작 준비 · 시작 전'이 보였다(감사 r36). 유지보수는 그 칸이 하는 일을 말한다.
    * 칸 안이 이미 말하는 상태는 머리줄에 되풀이하지 않는다(r37 글 점검) — 끝난 계획서('문서 완성'), 홈페이지 공개 여부(주소창 이름표),
-   * 진행 중이거나 끝난 개업 준비(칸 안 '2 / 11')는 빈 글(머리줄 상태 줄을 숨긴다). 할 일이 남았을 때만 말한다.
+   * 진행 중이거나 끝난 시작 준비(칸 안 '2 / 11')는 빈 글(머리줄 상태 줄을 숨긴다). 할 일이 남았을 때만 말한다.
    */
-  /* 유지보수 칸 — 공개 전에는 개업 준비 할 일이 보인다 */
+  /* 유지보수 칸 — 공개 전에는 시작 준비 할 일이 보인다 */
   if (tab === "operations") return homepage === "published" ? `${JOURNEY_LABELS.care} · 실적과 개선 기록` : launchDone || launchRunning ? "" : launchText;
   if (tab === "homepage") return homepage === "draft" || homepage === "published" ? "" : homepageText;
-  /* 칸 이름을 앞에 — '사업계획서 · 수정 내용 반영 필요'. 홈페이지 · 개업 준비 글은 이미 칸 이름으로 시작한다 */
+  /* 칸 이름을 앞에 — '사업계획서 · 수정 내용 반영 필요'. 홈페이지 · 시작 준비 글은 이미 칸 이름으로 시작한다 */
   if (tab === "plan") return input.stale ? `${JOURNEY_LABELS.document} · ${documentText}` : "";
   /* 전체 진행(휴대폰 대화 탭 등) — 고칠 것이 남았으면 먼저, 그다음 지금 하는 단계 */
   if (input.stale) return documentText;
   if (homepage === "draft") return homepageText;
   if (launchRunning) return launchText;
-  /* 공개한 뒤에는 진행 단계 칩의 '지금 단계'(개업 준비)와 같게 다음 할 일을 함께 말한다 */
+  /* 공개한 뒤에는 진행 단계 칩의 '지금 단계'(시작 준비)와 같게 다음 할 일을 함께 말한다 */
   if (homepage === "published") return launchDone ? homepageText : `홈페이지 공개 중 · 다음은 ${launchName}`;
   return documentText;
 }
