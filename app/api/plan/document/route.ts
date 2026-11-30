@@ -79,7 +79,11 @@ export async function POST(req: Request) {
     }
     const snapshot = coachDocumentSnapshot(plan);
     if (snapshot) {
-      if (!summary && (snapshot.stale.length || snapshot.missing.length)) return Response.json({ message: "대화에서 최신 내용을 문서에 반영한 뒤 내려받아 주세요. 기존 내용은 유지되어 있어요." }, { status: 409 });
+      /*
+       * 아직 안 쓴 항목이 있을 때만 막는다. 예전엔 바꾼 답이 안 들어간 항목(stale)도 막았는데, 결제한 계획서는 AI로 다시 쓰지 않으므로(2026-11-30)
+       * 그 항목을 맞출 길이 없다 — 막으면 예전 계획서를 영영 못 받는다. 쓴 글 그대로 내려준다.
+       */
+      if (!summary && snapshot.missing.length) return Response.json({ message: "아직 쓰지 않은 항목이 있어요. 사업계획서를 다 쓴 뒤 내려받아 주세요." }, { status: 409 });
       // 표지의 업종은 확정한 분류·업종 가이드 이름을 넓은 업종 이름보다 먼저 쓴다
       body.title = plan.title; body.planType = plan.planType; body.business = documentBusiness(plan, snapshot.business); body.sections = snapshot.sections;
       manualReview = snapshot.manualReview;

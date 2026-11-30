@@ -10,8 +10,7 @@ import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { resolvePlanAccess, checkSectionAccess, freePlanLimitReached } from "../../../../lib/plan-builder/access";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
-import { resolveRegenQuota, recordRegen, firstGenerationRecorded, recordFirstGeneration } from "../../../../lib/plan-builder/regen-quota";
-import { REGEN_PACK_AMOUNT, REGEN_PACK_COUNT } from "../../../../lib/payments/domain";
+import { firstGenerationRecorded, recordFirstGeneration, REWRITE_CLOSED_CODE, REWRITE_CLOSED_MESSAGE } from "../../../../lib/plan-builder/first-generation";
 import { loadPlanEvidence, evidenceForSection, toPromptEvidence, sectionUsesEvidence } from "../../../../lib/plan-builder/market-research";
 import { buildPlanBusinessContext } from "../../../../lib/plan-builder/context/build";
 import { contextForSection, type SectionBusinessContext } from "../../../../lib/plan-builder/context/section";
@@ -177,52 +176,26 @@ export async function POST(req: Request) {
   }
 
   /*
-   * 다시 생성 횟수.
-   *
-   * 이미 본문이 있는 섹션을 AI 로 또 만드는 것만 센다. 첫 생성은 문서값에
-   * 포함되고, 손님이 직접 글을 고쳐 쓰는 것은 비용이 들지 않는다.
-   *
-   * 화면이 보낸 값을 믿지 않는다 — 서버가 저장해 둔 본문이 있는지로 판정한다.
-   * 그래야 요청을 손으로 만들어 우회할 수 없다.
+   * 이미 본문이 있는 항목은 AI로 다시 쓰지 않는다(대표 결정 2026-11-30 — 결제한 계획서는 직접 고치기만). 예전엔 '다시 생성' 횟수를 세어 팔았다.
+   * 화면이 보낸 값을 믿지 않는다 — 서버가 저장해 둔 본문이 있는지로 판정한다. 그래야 요청을 손으로 만들어 우회할 수 없다.
+   * 저장된 본문이 없어도, 이 항목의 첫 생성이 이미 AI 로 나갔으면 다시 쓰기로 본다(first-generation.ts). 예전 방식 경로는 결과를 서버에 저장하지 않아서,
+   * 화면이 저장하지 않으면 같은 항목을 무제한 '첫 생성'으로 부를 수 있었다. 대화형(coach) 문서는 서버가 생성과 저장을 함께 하므로 저장된 본문으로 충분하다.
    */
-  let regenPlanId = "";
   {
     const existing = savedPlan.sections?.[sectionKey];
-    /*
-     * 저장된 본문이 없어도, 이 섹션의 첫 생성이 이미 AI 로 나갔으면 '다시 생성'으로 센다(regen-quota.ts 의 첫 생성 표시).
-     * 예전 방식 경로는 결과를 서버에 저장하지 않아서, 화면이 저장하지 않으면 같은 섹션을 무제한 '첫 생성'으로 부를 수 있었다.
-     * 대화형(coach) 문서는 서버가 생성과 저장을 함께 하므로(generateAndSaveSection) 저장된 본문으로 충분하다.
-     */
     let firstServed = false;
     if (!existing?.markdown && !coach) {
       const recorded = await firstGenerationRecorded(savedPlan.id, sectionKey);
       if (recorded === null) {
-        return NextResponse.json({ error: "quota_unavailable", message: "다시 생성 횟수를 확인하지 못했어요. 기존 문서는 그대로 있어요. 잠시 후 다시 시도해 주세요." }, { status: 503 });
+        return NextResponse.json({ error: "generation_check_unavailable", message: "이 항목을 확인하지 못했어요. 기존 문서는 그대로 있어요. 잠시 후 다시 시도해 주세요." }, { status: 503 });
       }
       firstServed = recorded;
     }
-    if (existing?.markdown || firstServed) {
-      const quota = await resolveRegenQuota(savedPlan.id);
-      // 횟수를 확인하지 못한 것을 '다 썼으니 사세요'로 안내하지 않는다
-      if (quota.unavailable) {
-        return NextResponse.json({ error: "quota_unavailable", message: "다시 생성 횟수를 확인하지 못했어요. 기존 문서는 그대로 있어요. 잠시 후 다시 시도해 주세요." }, { status: 503 });
-      }
-      if (quota.remaining <= 0) {
-        return NextResponse.json(
-          {
-            error: "regen_quota_exceeded",
-            message: `이 문서에 포함된 다시 생성 ${quota.allowed}회를 모두 썼어요. ${REGEN_PACK_COUNT}회를 ${REGEN_PACK_AMOUNT.toLocaleString("ko-KR")}원에 추가할 수 있어요.`,
-            quota,
-          },
-          { status: 402 },
-        );
-      }
-      regenPlanId = savedPlan.id;
-    }
+    if (existing?.markdown || firstServed) return NextResponse.json({ error: REWRITE_CLOSED_CODE, message: REWRITE_CLOSED_MESSAGE }, { status: 409 });
   }
-  /* 첫 생성이 AI 로 나갔으면 남긴다 — 다음 생성부터 '다시 생성'으로 센다(남은 횟수는 깎지 않는다) */
+  /* 첫 생성이 AI 로 나갔으면 남긴다 — 다음 생성은 다시 쓰기로 보고 막는다 */
   const markFirstGeneration = async () => {
-    if (regenPlanId || coach) return;
+    if (coach) return;
     await recordFirstGeneration(savedPlan.id, identity.hash, sectionKey);
   };
 
@@ -242,7 +215,7 @@ export async function POST(req: Request) {
       await generateAndSaveSection({ ownerHash: identity.hash, planId: savedPlan.id, chapterId: chapter.id, sectionId: section.id });
       const saved = (await loadPlanState(identity.hash)).plans.find(p => p.id === savedPlan.id)?.sections[sectionKey];
       if (!saved) throw new Error("SECTION_GENERATION_FAILED");
-      const payload = { ...saved, source: "ai", quota: await resolveRegenQuota(savedPlan.id) };
+      const payload = { ...saved, source: "ai" };
       return body.stream
         ? new Response(JSON.stringify({ t: "done", ...payload }) + "\n", { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } })
         : NextResponse.json(payload);
@@ -294,13 +267,6 @@ export async function POST(req: Request) {
             upstream.abort();
           }
         };
-        /* 차감 기록은 무슨 일이 있어도 한 번만 */
-        let recorded = false;
-        const record = async (ok: boolean) => {
-          if (!regenPlanId || recorded) return;
-          recorded = true;
-          await recordRegen(regenPlanId, identity.hash, sectionKey, ok);
-        };
         try {
           const { markdown, source } = await streamSection(
             config,
@@ -308,14 +274,9 @@ export async function POST(req: Request) {
             (chunk) => send({ t: "delta", v: chunk }),
             upstream.signal,
           );
-          /* 손님이 떠난 생성은 전달된 것이 없다 — 횟수를 깎지 않는다 */
-          if (clientGone || upstream.signal.aborted) {
-            await record(false);
-            return;
-          }
+          /* 손님이 떠난 생성은 전달된 것이 없다 */
+          if (clientGone || upstream.signal.aborted) return;
           if (source === "failed") {
-            /* 스트리밍도 같은 규칙 — 여기가 빠지면 stream:true 로 횟수를 우회할 수 있다 */
-            await record(false);
             send({ t: "error" });
             return;
           }
@@ -325,17 +286,9 @@ export async function POST(req: Request) {
           } catch {
             html = markdown.replace(/\n/g, "<br>");
           }
-          let quota = null;
-          if (regenPlanId) {
-            /* 여기도 같다 — AI 가 쓴 글(ai)일 때만 깎는다 */
-            await record(source === "ai");
-            quota = await resolveRegenQuota(regenPlanId);
-          } else if (source === "ai") {
-            await markFirstGeneration();
-          }
-          send({ t: "done", markdown, html, source, ...(quota ? { quota } : {}) });
+          if (source === "ai") await markFirstGeneration();
+          send({ t: "done", markdown, html, source });
         } catch {
-          await record(false);
           send({ t: "error" });
         } finally {
           try {
@@ -370,8 +323,6 @@ export async function POST(req: Request) {
    * 알 수 없었고, 운영자도 사고를 눈치채지 못했다.
    */
   if (source === "failed") {
-    /* 실패는 ok=false 로 남긴다 — 기록은 하되 잔여 횟수에서 빼지 않는다 */
-    if (regenPlanId) await recordRegen(regenPlanId, identity.hash, sectionKey, false);
     return NextResponse.json(
       {
         error: "generation_failed",
@@ -381,21 +332,7 @@ export async function POST(req: Request) {
     );
   }
 
-  /*
-   * AI 가 실제로 쓴 글일 때만 1회를 깎는다.
-   *
-   * source 가 fallback 이면 키가 없어 AI 를 아예 부르지 않고 답변을 표로
-   * 정리해 돌려준 것이다. 실비가 0인데 횟수를 깎으면 손님이 받지도 않은
-   * 것에 값을 치르게 된다.
-   */
-  let quota: Awaited<ReturnType<typeof resolveRegenQuota>> | null = null;
-  if (regenPlanId) {
-    await recordRegen(regenPlanId, identity.hash, sectionKey, source === "ai");
-    /* 방금 깎인 값을 다시 읽어 화면이 '남은 N회'를 바로 보여줄 수 있게 한다 */
-    quota = await resolveRegenQuota(regenPlanId);
-  } else if (source === "ai") {
-    await markFirstGeneration();
-  }
+  if (source === "ai") await markFirstGeneration();
 
   let html = "";
   try {
@@ -404,5 +341,5 @@ export async function POST(req: Request) {
     html = markdown.replace(/\n/g, "<br>");
   }
 
-  return NextResponse.json({ markdown, html, source, ...(quota ? { quota } : {}) });
+  return NextResponse.json({ markdown, html, source });
 }

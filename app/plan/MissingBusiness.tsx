@@ -14,7 +14,7 @@ import { AppButton } from "../../components/app-button";
 
 /**
  * 본문 — 머리줄·왼쪽 목록이 이미 있는 화면 안에 넣는다.
- * action — '내 사업으로' 대신 둘 주된 단추(예: 로그인이 풀렸을 때 '다시 로그인하기' — 그때는 '내 사업으로'를 덜 눈에 띄게 아래에)
+ * action — '내 사업으로' 대신 둘 단추(예: 로그인이 필요할 때 '로그인하기'). 그때는 '내 사업으로'를 두지 않는다 — 로그인해야 사업을 볼 수 있다(2026-11-30 사장님)
  */
 export function MissingBusinessBody({ title = MISSING_BUSINESS_TITLE, detail, action, children }: { title?: string; detail?: string; action?: ReactNode; children?: ReactNode }) {
   return <section className={styles.empty}>
@@ -23,7 +23,6 @@ export function MissingBusinessBody({ title = MISSING_BUSINESS_TITLE, detail, ac
     {detail ? <p>{detail}</p> : null}
     {/* 어디로 가는 단추인지 보이게 > 아이콘을 붙인다(대표 요청 2026-10-24) */}
     {action ?? <AppButton variant="primary" className={styles.primary} href="/plan?view=all">내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton>}
-    {action ? <AppButton variant="secondary" className={styles.secondary} href="/plan?view=all">내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton> : null}
     {children}
   </section>;
 }

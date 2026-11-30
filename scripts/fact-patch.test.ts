@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { amountReplacements, patchDocumentAmounts } from "../lib/plan-builder/fact-patch";
 import { BAKERY_EXECUTIVE_SECTION, BAKERY_PRICE_SECTION } from "./fixtures/bakery-plan-sections";
-import { FREE_REFLECTS_TOTAL, LEGACY_FREE_REFLECTS_TOTAL, freeReflectsLeft, isFreeReflect, usedFreeReflects } from "../lib/plan-builder/free-reflect";
+import { PAID_LOCKED_ACTIONS, paidWritingStarted, rewriteAllowed } from "../lib/plan-builder/first-paid-run";
 
 // Each written style keeps its style.
 assert.deepEqual(new Map(amountReplacements(7500, 9000)), new Map([["7,500원", "9,000원"], ["7500원", "9000원"]]));
@@ -107,18 +107,18 @@ assert.ok(realPrice.markdown.includes("| **4,500원 (시작 가격)** |"), "tabl
 const bare = { sections: { b: section("4,500원짜리 메뉴를 팝니다.") } } as never as Parameters<typeof patchDocumentAmounts>[0];
 assert.equal(patchDocumentAmounts(bare, { price: { value: 4500 } }, { price: { value: 4000 } }, at), 0);
 
-// Free reflects: two per plan for plans paid under the 2026-10-09 terms, five for older plans, kept inside the protected generation record.
-assert.equal(FREE_REFLECTS_TOTAL, 2);
-assert.equal(LEGACY_FREE_REFLECTS_TOTAL, 5);
-assert.equal(freeReflectsLeft(undefined), FREE_REFLECTS_TOTAL, "a plan with no generation record yet follows the current terms");
-const used = { freeReflects: ["2026-10-07T02:00:00.000Z", "2026-10-06T01:00:00.000Z", 5] };
-assert.deepEqual(usedFreeReflects(used), ["2026-10-07T02:00:00.000Z", "2026-10-06T01:00:00.000Z"], "old uses still count (no daily reset); malformed entries do not");
-assert.equal(freeReflectsLeft(used), 3, "a record made before the 2026-10-09 terms keeps five");
-assert.equal(freeReflectsLeft({ ...used, freeReflectsTotal: 2 }), 0, "a stored total from the plan's payment terms wins");
-assert.equal(freeReflectsLeft({ ...used, freeReflectsTotal: 5 }), 3);
-assert.equal(freeReflectsLeft(used, 2), 0, "the route can pass the verified total");
-assert.equal(freeReflectsLeft({ freeReflects: Array(5).fill("2026-10-01T02:00:00.000Z") }), 0, "five uses, even on earlier days, use up the free reflects");
-assert.equal(isFreeReflect({ free: true, revision: 4 }, 4), true);
-assert.equal(isFreeReflect({ free: true, revision: 3 }, 4), false, "a free flag only covers its own revision");
-assert.equal(isFreeReflect({ revision: 4 }, 4), false);
+// 결제한 계획서는 AI로 다시 쓰지 않는다(2026-11-30). 이미 쓴 항목을 다시 쓰는 것은 결제 뒤 첫 작성(free 표시)의 같은 기준에서만 — 결제 전 첫 항목을 맞춰 쓸 때
+assert.equal(rewriteAllowed({ free: true, revision: 4 }, 4), true);
+assert.equal(rewriteAllowed({ free: true, revision: 3 }, 4), false, "the first-run mark only covers its own revision");
+assert.equal(rewriteAllowed({ revision: 4 }, 4), false);
+assert.equal(rewriteAllowed({ revision: 4, freeReflects: ["2026-10-07T02:00:00.000Z"] }, 4), false, "an old free-reflect record alone does not reopen rewriting");
+assert.equal(rewriteAllowed(undefined, 4), false);
+// 결제 뒤 작성이 시작되면 답이 고정된다 — 결제 전 첫 항목만 있으면 아직 아니다(결제 바로 전까지 답을 고칠 수 있다)
+const planWith = (generation: unknown, written: number) => ({ answers: generation ? { __coach_generation: generation } : {}, sections: Object.fromEntries(Array.from({ length: written }, (_, index) => [`s/${index}`, { markdown: "x" }])) });
+assert.equal(paidWritingStarted(planWith(null, 0), 1), false);
+assert.equal(paidWritingStarted(planWith({ paid: false }, 1), 1), false, "only the free first section before payment");
+assert.equal(paidWritingStarted(planWith({ paid: true }, 0), 1), true, "a paid run has been reserved");
+assert.equal(paidWritingStarted(planWith(null, 3), 1), true, "an old paid plan with more than the preview written");
+for (const action of ["answer", "edit", "edit-apply", "design", "resources", "structure", "message", "read", "understand"]) assert.ok(PAID_LOCKED_ACTIONS.has(action), `${action} is locked after payment`);
+for (const action of ["help", "name", "note", "edit-dismiss", "prepare"]) assert.ok(!PAID_LOCKED_ACTIONS.has(action), `${action} stays open after payment`);
 console.log("fact-patch tests passed");

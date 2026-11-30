@@ -9,10 +9,15 @@ import { pickDeckTheme } from "./deck-themes";
 import { DECK_JOB_KEY, readDeckJob, type DeckJob, type DeckJobRequest } from "./deck-job-types";
 import { loadPlanState, savePlanState, type ServerPlan, type ServerBusinessProfile } from "./plan-server-store";
 
-export function deckSource(plan: ServerPlan, business: ServerBusinessProfile): DeckBuildInput {
+/**
+ * allowOutdated — 계획서 PPT 내려받기(api/plan/deck · 이 파일의 작업): 아직 안 쓴 항목이 있을 때만 막고, 바꾼 답이 안 들어간 항목 · 직접 고친 항목은 쓴 그대로 쓴다.
+ * 결제한 계획서는 AI로 다시 쓰지 않아(2026-11-30) 그런 항목을 맞출 길이 없다 — 막으면 예전 계획서의 PPT를 영영 못 만든다.
+ * 운영에서 닫혀 있는 PPT 제안서 편집기(proposal-*) · 결과물 연동은 예전처럼 최신 계획서만 받는다.
+ */
+export function deckSource(plan: ServerPlan, business: ServerBusinessProfile, options: { allowOutdated?: boolean } = {}): DeckBuildInput {
   const coach = readCoach(plan.answers);
   const snapshot = coachDocumentSnapshot(plan);
-  if (snapshot && (snapshot.stale.length || snapshot.missing.length || snapshot.manualReview.length)) throw new Error("document_stale");
+  if (snapshot && (snapshot.missing.length || !options.allowOutdated && (snapshot.stale.length || snapshot.manualReview.length))) throw new Error("document_stale");
   const sections = snapshot?.sections ?? chaptersForType(plan.planType).flatMap(chapter => chapter.sections.flatMap(section => {
     const saved = plan.sections[`${chapter.id}/${section.id}`];
     return saved?.markdown ? [{ chapterTitle: chapter.title, sectionTitle: section.title, markdown: saved.markdown }] : [];
@@ -59,7 +64,7 @@ export async function generateAndSaveDeck(request: DeckJobRequest): Promise<{ ok
   let stageStartedAt = startedAt;
   let previousStage: string = "queued";
   try {
-    const source = { ...deckSource(plan, state.business), ...(job.presentation ? { presentation: job.presentation } : {}) };
+    const source = { ...deckSource(plan, state.business, { allowOutdated: true }), ...(job.presentation ? { presentation: job.presentation } : {}) };
     if (deckFingerprint(source) !== job.fingerprint) throw new Error("document_changed");
     const config = source.businessContext ? resolvePlanningLLMConfig(request.ownerHash) : resolveLLMConfig(request.ownerHash, "anthropic");
     const result = job.result ?? await buildDeckPlan(config, source, async event => {
@@ -77,7 +82,7 @@ export async function generateAndSaveDeck(request: DeckJobRequest): Promise<{ ok
     } catch { throw new Error("render_failed"); }
     const latest = await loadPlanState(request.ownerHash);
     const current = latest.plans.find(p => p.id === request.planId);
-    if (!current || deckFingerprint({ ...deckSource(current, latest.business), ...(job.presentation ? { presentation: job.presentation } : {}) }) !== job.fingerprint) throw new Error("document_changed");
+    if (!current || deckFingerprint({ ...deckSource(current, latest.business, { allowOutdated: true }), ...(job.presentation ? { presentation: job.presentation } : {}) }) !== job.fingerprint) throw new Error("document_changed");
     await patchJob(request, { status: "complete", phase: "ready", result, code: undefined });
     console.log("[deck]", JSON.stringify({ token: request.token, stage: "ready", totalElapsedMs: Date.now() - startedAt }));
     return { ok: true };

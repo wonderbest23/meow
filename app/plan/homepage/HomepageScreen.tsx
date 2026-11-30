@@ -998,7 +998,7 @@ export function HomepageScreen() {
           const planId = live.current.screenPlanId;
           if (data.error?.code === "TOKENS_REQUIRED") {
             setTokenShortage(true);
-            if (planId) throw withAction(message, "AI 수정 충전하기", `/plan/pay?planId=${encodeURIComponent(planId)}&product=tokens`);
+            // AI 수정 토큰은 팔지 않는다(2026-11-30 상품 정리) — 충전하기 길 없이 안내만
           }
           if (data.error?.code === "HOMEPAGE_PAYMENT_REQUIRED" || res.status === 402 && !data.error?.code) throw withAction(message, "결제하러 가기", payLink(live.current));
           throw new Error(message);
@@ -1060,7 +1060,8 @@ export function HomepageScreen() {
     const unsubscribe = subscribePlanOwnerChange(() => { edits.clear(); setPick(null); });
     return () => { unsubscribe(); edits.clear(); };
   }, []);
-  const tokenPayHref = screenPlanId ? `/plan/pay?planId=${encodeURIComponent(screenPlanId)}&product=tokens` : "";
+  /* AI 수정 토큰은 팔지 않는다(2026-11-30 상품 정리) — 충전하기 단추를 두지 않는다 */
+  const tokenPayHref = "";
 
   const back =screenPlanId && !sample ? `/plan/document?planId=${encodeURIComponent(screenPlanId)}` : "/plan";
   /* 이 화면의 사업 — 공개 뒤 다음 단계와 '개업 준비 먼저 하기'에 쓴다(이 기기에 저장된 사업) */

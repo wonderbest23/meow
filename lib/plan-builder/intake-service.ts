@@ -31,6 +31,8 @@ import { confirmedIntakeContext, ownerNotesContext } from "./intake-context";
 
 import { intakeCommandSchema } from "./intake-command";
 import { applyIntakeResources } from "./intake-resource-update";
+import { PAID_LOCKED_ACTIONS, PAID_LOCKED_MESSAGE, paidWritingStarted } from "./first-paid-run";
+import { PREVIEW_SECTION_COUNT } from "./free-tier";
 import { IDEA_RULES, IDEA_CALL_TIMEOUT_MS, IDEA_RESULT_DEADLINE_MS, IDEA_MAX_TURNS, ideaReplySchema, ideasPrompt, ideaSignature, ideaInputFingerprint } from "./intake-ideas";
 import { meaninglessText, NOT_A_BUSINESS_HINT } from "./meaningless-text";
 export { intakeCommandSchema } from "./intake-command";
@@ -73,7 +75,7 @@ export function newIntakeJob(coach: CoachState, intake: IntakeState, kind: Intak
 /** 못 읽은 답을 미정으로 두고 넘어갈 때의 안내 한 줄 */
 export const movedOnNotice = (label: string) => `${label}${topicParticle(label)} 아직 미정으로 두고 넘어갈게요. 정해지면 눌러서 고칠 수 있어요.`;
 
-export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand, options: { aiAvailable?: boolean; aiAllowed?: boolean; editRoute?: EditRoute; beforeAiJob?: (kind: IntakeJob["kind"]) => Promise<boolean> } = {}) {
+export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand, options: { aiAvailable?: boolean; aiAllowed?: boolean; editRoute?: EditRoute; beforeAiJob?: (kind: IntakeJob["kind"]) => Promise<boolean>; /** 이 사업의 계획서를 결제했는지 — 결제 뒤 작성이 시작됐으면 답을 바꾸는 명령을 막는다(first-paid-run.ts) */ isPaid?: (plan: ServerPlan) => Promise<boolean> } = {}) {
   let aiJobAllowed: Promise<boolean> | undefined;
   const allowAiJob = async (kind: IntakeJob["kind"]) => {
     if (!options.beforeAiJob) return;
@@ -117,6 +119,8 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
     if ((previous?.revision ?? 0) !== command.revision) throw new IntakeError("revision_conflict", "다른 화면에서 수정됐어요. 입력은 보관하고 최신 내용과 비교해 주세요", 409);
     if (plan && !previous && !reused) throw new IntakeError("legacy_plan", "이 문서는 기존 사업 편집 화면에서 계속할 수 있어요", 409);
     if (previous?.messages.some(message => message.id === command.requestId)) throw new IntakeError("request_reused", "이미 사용한 요청 번호예요", 409);
+    // 결제한 사업계획서는 AI로 다시 쓰지 않는다(대표 결정 2026-11-30) — 결제 뒤 작성이 시작되면 답 · 사업 방향을 바꾸는 명령을 받지 않는다. 대화는 질문(help)만
+    if (plan && previous && options.isPaid && PAID_LOCKED_ACTIONS.has(command.action) && paidWritingStarted(plan, PREVIEW_SECTION_COUNT) && await options.isPaid(plan)) throw new IntakeError("paid_locked", PAID_LOCKED_MESSAGE, 409);
     if (!plan && state.plans.filter(item => readCoach(item.answers)).length >= PLAN_LIMIT) throw new IntakeError("plan_limit", `사업은 최대 ${PLAN_LIMIT}개까지 만들 수 있어요. 내 사업에서 쓰지 않는 사업을 정리하거나 기존 사업에서 이어가 주세요`, 429);
     const oldAt = plan?.updatedAt ?? null, at = nextTimestamp(oldAt ?? undefined);
     const coach = structuredClone(previous ?? emptyCoach());
@@ -226,7 +230,7 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
           const questions = intakeQuestions(intake, coach);
           const labels = proposal.map(change => questions.find(question => question.id === change.questionId)?.label).filter((label): label is string => !!label);
           coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: labels.length ? `말씀하신 대로 ${labels.join(", ")}${objectParticle(labels.at(-1)!)} 바꿨어요. 이 기준으로 사업 방향을 다시 정리할게요.` : "말씀하신 내용을 넣어 사업 방향을 다시 정리할게요.", at });
-        } else coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: "바꿨어요. 바뀐 내용은 계획서를 다시 쓸 때 들어가요.", at });
+        } else coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: "바꿨어요. 결제하면 바뀐 내용으로 계획서 전체를 써요.", at });
       } else {
         job.proposalStatus = "dismissed";
         coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: "그대로 둘게요. 다른 바꿀 내용이 있으면 말씀해 주세요.", at });

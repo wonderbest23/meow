@@ -53,7 +53,7 @@ export default function PlanPayResult() {
    * 돌아갈 곳은 '그 사업'의 화면 — 홈페이지 상품은 홈페이지, 나머지는 사업계획서.
    * 예전엔 옛 '플랜 개요'(/plan/overview)로 보내, 대화로 만든 사업은 결제 직후 낯선 화면에 떨어졌다.
    */
-  const homepageProduct = product === "homepage" || product === "domain" || product === "domain-purchase" || product === "tokens";
+  const homepageProduct = product === "homepage" || product === "domain" || product === "domain-purchase";
   const planHref = planId ? documentHref(planId) : "/plan";
   const siteHref = planId ? homepageHref(planId) : "/plan/homepage";
   /* 계획서·묶음은 결제해야 작성을 시작한다(무료 체험 없음) — 상담 화면으로 돌아가 바로 작성을 시작한다(?start=1, BusinessIntake) */
@@ -78,8 +78,8 @@ export default function PlanPayResult() {
     const timer = window.setTimeout(() => router.replace(startHref), STUDIO_REDIRECT ? 150 : 1500);
     return () => window.clearTimeout(timer);
   }, [autoStart, startHref, router]);
-  const doneLabel = startsDocument ? "사업계획서 작성 시작하기" : product === "homepage" ? "홈페이지 고치러 가기" : product === "domain" ? "도메인 연결하러 가기" : product === "domain-purchase" ? "진행 상황 보기" : product === "tokens" ? "AI 수정 쓰러 가기" : "사업계획서로 가기";
-  const doneDesc = product === "homepage" ? "홈페이지 편집과 공개가 열렸어요." : product === "domain" ? "1년 동안 내 도메인을 연결해 쓸 수 있어요." : product === "domain-purchase" ? ".com 주소는 몇 분 안에 사장님 명의로 등록하고 홈페이지 연결까지 자동으로 해 드려요(끝나면 문자·메일). .kr·.co.kr\u00a0은 영업일 1~2일 안에 등록하고 연결 준비를 마쳐 드려요." : product === "tokens" ? "AI 수정 토큰 20만이 충전됐어요." : product === "regen" ? "다시 생성 10회가 추가됐어요." : product === "bundle" ? "사업계획서 작성과 홈페이지 편집·공개가 함께 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요)." : "사업계획서 전체 항목이 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요).";
+  const doneLabel = startsDocument ? "사업계획서 작성 시작하기" : product === "homepage" ? "홈페이지 고치러 가기" : product === "domain" ? "도메인 연결하러 가기" : product === "domain-purchase" ? "진행 상황 보기" : "사업계획서로 가기";
+  const doneDesc = product === "homepage" ? "홈페이지 편집과 공개가 열렸어요." : product === "domain" ? "1년 동안 내 도메인을 연결해 쓸 수 있어요." : product === "domain-purchase" ? ".com 주소는 몇 분 안에 사장님 명의로 등록하고 홈페이지 연결까지 자동으로 해 드려요(끝나면 문자·메일). .kr·.co.kr\u00a0은 영업일 1~2일 안에 등록하고 연결 준비를 마쳐 드려요." : product === "bundle" ? "사업계획서 작성과 홈페이지 편집·공개가 함께 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요)." : "사업계획서 전체 항목이 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요).";
 
   return (
     <div className={styles.page}>

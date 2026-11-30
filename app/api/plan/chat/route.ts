@@ -1,4 +1,3 @@
-import { freeReflectsLeft, storedFreeReflectsTotal, usedFreeReflects } from "../../../../lib/plan-builder/free-reflect";
 import { NextResponse } from "next/server";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -16,7 +15,7 @@ import { checkSectionAccess, freePlanLimitReached, resolvePlanAccess } from "../
 import { PREVIEW_SECTION_COUNT } from "../../../../lib/plan-builder/free-tier";
 import { COACH_KEY, COACH_TYPES, readCoach, coachDocumentRevision } from "../../../../lib/plan-builder/coach";
 import { coachDocumentSnapshot } from "../../../../lib/plan-builder/coach-document";
-import { resolvePlanAllowance, resolveRegenQuota } from "../../../../lib/plan-builder/regen-quota";
+import { REWRITE_CLOSED_CODE, REWRITE_CLOSED_MESSAGE } from "../../../../lib/plan-builder/first-generation";
 import { staleRewriteCount } from "../../../../lib/plan-builder/intake-core";
 import { loadConsultSession, saveConsultTurn, consultLimitFor } from "../../../../lib/consult/repository";
 import { intakeGet, intakePost } from "../../../../lib/plan-builder/intake-http";
@@ -71,7 +70,7 @@ const prepareGenerationSchema = z.object({
   receipts: z.array(prepareReceiptSchema).max(128).default([]),
   dispatchState: z.enum(["reserved", "dispatching", "uncertain", "dispatched"]).optional(),
   dispatchAt: z.string().optional(), dispatchToken: z.string().optional(),
-  // 고친 사업 정보 반영은 계획서마다 정해진 번수까지 다시 생성 횟수 없이(lib/plan-builder/free-reflect.ts)
+  // free: 결제 뒤 첫 작성(결제 전 첫 항목을 맞춰 다시 쓸 수 있다, first-paid-run.ts). freeReflects · freeReflectsTotal 은 예전 '무료 반영' 기록 — 읽기만 한다
   free: z.boolean().optional(), freeReflects: z.array(z.string()).max(32).optional(), freeReflectsTotal: z.number().int().nonnegative().optional(),
 }).passthrough();
 type PrepareGeneration = z.infer<typeof prepareGenerationSchema>;
@@ -83,14 +82,6 @@ const prepareUnavailable = () => json({ code: "prepare_unavailable", message: "�
 
 async function generationStatus(workflow: PrepareWorkflow, runId: string) {
   try { return (await (await workflow.get(runId)).status()).status; } catch { return null; }
-}
-
-async function prepareQuota(plan: ServerPlan, keys: string[], revision: number) {
-  const count = staleRewriteCount(plan.sections, revision, keys);
-  if (!count) return null;
-  const quota = await resolveRegenQuota(plan.id);
-  if (quota.unavailable) return json({ code: "quota_unavailable", message: "다시 생성 횟수를 확인하지 못했어요. 기존 문서는 그대로 있고 작성은 시작하지 않았어요." }, 503);
-  return quota.remaining < count ? json({ code: "regen_short", message: `바뀐 내용을 반영하려면 다시 생성 ${count}회가 필요해요. 문서 화면에서 남은 횟수를 확인해 주세요.` }, 402) : null;
 }
 
 async function markPrepareDispatch(ownerHash: string, planId: string, runId: string, accepted: boolean, token?: string) {
@@ -124,8 +115,6 @@ async function dispatchPreparedPlan(ownerHash: string, planId: string, runId: st
     if (generation.dispatchState === "dispatched") return json({ plan: publicPlan(plan), started: true, paid: generation.paid }, 202);
     if (generation.dispatchState === "dispatching" && Date.now() - Date.parse(generation.dispatchAt ?? "") < 60_000) return json({ plan: publicPlan(plan), started: false, message: "저장된 제작 요청의 접수를 확인하고 있어요." }, 202);
     if (coachDocumentRevision(coach) !== generation.revision) return prepareConflict();
-    const quota = generation.free ? null : await prepareQuota(plan, generation.keys, generation.revision);
-    if (quota) return quota;
     const updatedAt = plan.updatedAt, token = randomUUID();
     generation.dispatchState = "dispatching";
     generation.dispatchToken = token;
@@ -200,23 +189,20 @@ async function preparePlan(ownerHash: string, planId: string | undefined, input:
         if (status === null) return prepareUnavailable();
         if (!["complete", "errored", "terminated"].includes(status)) return prepareConflict();
       }
-      // Finishing a free reflect's skipped sections stays free and does not use another free reflect.
+      // 결제 뒤 첫 작성을 이어 쓰는 작업(같은 기준)은 그대로 첫 작성으로 본다
       const resumesFree = !reusable && existing?.revision === revision && existing.free === true;
-      // 무료 반영 번수는 결제할 때 동의한 조건으로(2026-10-09 이후 결제 2번, 그 전 5번). 다시 쓸 항목이 있을 때 확인하지 못하면 시작하지 않는다 —
-      // 첫 작성처럼 다시 쓸 항목이 없으면 번수를 쓰지 않으니 확인 실패로 막지 않는다
-      // 결제 뒤 첫 작성 — 결제 전에 써 둔 첫 항목이 그 뒤 고친 답과 안 맞으면 함께 다시 쓴다. 이것은 처음 쓰는 일의 일부라 무료 반영 번수 · 다시 생성 횟수를 쓰지 않고, 번수 확인이 실패해도 막지 않는다
-      const firstPaidRun = access.paid && existing?.paid === false && !usedFreeReflects(existing).length && Object.values(plan.sections).filter(section => section?.markdown).length <= PREVIEW_SECTION_COUNT;
-      const stale = !reusable && !firstPaidRun && staleRewriteCount(plan.sections, revision, keys) > 0;
-      const allowance = reusable ? null : await resolvePlanAllowance(plan.id);
-      if (stale && !resumesFree && !allowance) return json({ code: "quota_unavailable", message: "무료 반영 횟수를 확인하지 못했어요. 기존 문서는 보관되어 있고 제작은 시작하지 않았어요." }, 503);
-      const freeReflectsTotal = allowance?.freeReflects ?? (typeof existing?.freeReflectsTotal === "number" ? existing.freeReflectsTotal : undefined);
-      // 결제 뒤 첫 작성은 횟수를 쓰지 않는 작업으로 표시한다(free) — 항목을 쓰는 쪽도 이 표시를 보고 다시 생성 횟수를 빼지 않는다. 무료 반영 번수에는 넣지 않는다(아래 freeReflects)
-      const free = firstPaidRun || resumesFree || stale && freeReflectsLeft(existing, freeReflectsTotal ?? storedFreeReflectsTotal(existing)) > 0;
-      const quota = !reusable && !free && await prepareQuota(plan, keys, revision);
-      if (quota) return quota;
+      // 결제 뒤 첫 작성 — 결제 전에 써 둔 첫 항목이 그 뒤(결제 전) 고친 답과 안 맞으면 함께 다시 쓴다. 처음 쓰는 일의 일부다
+      const firstPaidRun = access.paid && existing?.paid === false && Object.values(plan.sections).filter(section => section?.markdown).length <= PREVIEW_SECTION_COUNT;
+      /*
+       * 그 밖에는 이미 쓴 항목을 AI로 다시 쓰지 않는다(대표 결정 2026-11-30). 결제 뒤에는 답도 바꿀 수 없어(intake-service paidLocked) 보통 여기 오지 않는다 —
+       * 예전에 결제 뒤 답을 바꾼 계획서만 남는다. 아직 못 쓴 항목이 있으면 그것만 쓰고(항목 작성이 이미 쓴 항목을 건너뛴다, section-service), 없으면 시작하지 않는다.
+       */
+      const stale = !reusable && !firstPaidRun && !resumesFree && staleRewriteCount(plan.sections, revision, keys) > 0;
+      if (stale && !keys.some(key => { const section = plan.sections[key]; return !section?.markdown && !section?.edited && !section?.locked; })) return json({ code: REWRITE_CLOSED_CODE, message: REWRITE_CLOSED_MESSAGE }, 409);
+      const free = firstPaidRun || resumesFree;
       const runId = reusable ? existing!.runId : `coach-${createHash("sha256").update(`${ownerHash}\0${planId}\0${input.requestId}`).digest("hex").slice(0, 48)}`;
-      const freeReflects = [...usedFreeReflects(existing), ...(free && !resumesFree && !firstPaidRun ? [new Date().toISOString()] : [])];
-      const generation: PrepareGeneration = reusable ? existing! : { revision, runId, keys, paid: access.paid, receipts: existing?.receipts ?? [], dispatchState: "reserved", ...(free ? { free: true } : {}), ...(freeReflects.length ? { freeReflects } : {}), ...(freeReflectsTotal !== undefined ? { freeReflectsTotal } : {}) };
+      const legacy = existing ? { ...(Array.isArray(existing.freeReflects) && existing.freeReflects.length ? { freeReflects: existing.freeReflects } : {}), ...(typeof existing.freeReflectsTotal === "number" ? { freeReflectsTotal: existing.freeReflectsTotal } : {}) } : {};
+      const generation: PrepareGeneration = reusable ? existing! : { revision, runId, keys, paid: access.paid, receipts: existing?.receipts ?? [], dispatchState: "reserved", ...(free ? { free: true } : {}), ...legacy };
       generation.receipts.push({ id: input.requestId, signature, runId, paid: access.paid, accepted: reusable && existing!.dispatchState === "dispatched" });
       const updatedAt = plan.updatedAt;
       for (const key of keys) plan.answers[key] ??= { planning_source: "사업 기획 대화의 공통 정보" };

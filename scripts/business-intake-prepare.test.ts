@@ -48,7 +48,7 @@ async function main() {
   let quotaAvailable = true, quotaThrows = false, quotaReads = 0;
   let usage: QuotaResult = { error: null, count: 0 };
   let packs: QuotaResult = { error: null, data: [] };
-  // 포함량은 결제 주문의 약관 버전으로 정한다(regen-quota.ts resolvePlanAllowance) — 기본은 주문 없음 = 예전 포함량(20회·무료 반영 5번)
+  // 예전 '다시 생성 횟수' 표를 흉내 내는 가짜 DB — 이제 아무도 읽지 않아야 한다(quotaReads 0)
   let orders: QuotaResult = { error: null, data: [] };
   const quotaDatabase = {
     from(table: string) {
@@ -73,7 +73,6 @@ async function main() {
       if (quotaThrows) throw new Error("quota backend unavailable");
       return quotaAvailable ? quotaDatabase : null;
     } });
-    const quota = require("../lib/plan-builder/regen-quota") as typeof import("../lib/plan-builder/regen-quota");
     restore("../lib/persistence");
     const store = require("../lib/plan-builder/plan-server-store") as typeof import("../lib/plan-builder/plan-server-store");
     let saveHook: (state: ServerPlanState, guard: Parameters<typeof store.savePlanState>[2]) => Promise<void> = async () => undefined;
@@ -136,8 +135,8 @@ async function main() {
         console.log(`PASS ${name}`);
       } catch (error) { failures.push(name); console.error(`FAIL ${name}`, error); }
     }
-    // freeUsed: the plan's five free fact reflects are already spent, so a rewrite goes through the regen quota.
-    async function seed(options: { intake?: boolean; section?: boolean; freeUsed?: boolean; preview?: boolean } = {}) {
+    // freeUsed: an old plan whose free fact reflects were spent (예전 기록 — 이제 읽기만 한다). allWritten: every paid section was written at an older revision (결제 뒤 답을 바꿨던 예전 계획서)
+    async function seed(options: { intake?: boolean; section?: boolean; freeUsed?: boolean; preview?: boolean; allWritten?: boolean } = {}) {
       const at = new Date().toISOString(), id = randomUUID();
       const coach = { ...emptyCoach(), revision: 2, documentRevision: 2, stage: "startup" as const, ready: true };
       coach.fields = [{ key: "business", value: "Fixture photo service", basis: "user", quote: "Fixture photo service", messageId: "fixture-business" }];
@@ -149,6 +148,10 @@ async function main() {
       // 결제 전에 첫 항목만 써 둔 사업(무료 반영을 쓴 적 없음)
       if (options.preview) plan.answers.__coach_generation = { revision: 1, runId: "coach-preview", keys: ["overview/summary"], paid: false, receipts: [], dispatchState: "reserved" };
       if (options.freeUsed) plan.answers.__coach_generation = { revision: 1, runId: "coach-earlier", keys: [], paid: false, receipts: [], dispatchState: "reserved", freeReflects: [at, at, at, at, at] };
+      if (options.allWritten) {
+        for (const key of ["overview/summary", "overview/problem"]) plan.sections[key] = { markdown: `Written ${key}`, html: `<p>Written ${key}</p>`, generatedAt: at, coachRevision: 1 };
+        plan.answers.__coach_generation = { revision: 1, runId: "coach-paid-earlier", keys: ["overview/summary", "overview/problem"], paid: true, receipts: [], dispatchState: "dispatched" };
+      }
       await store.savePlanState(owner, store.normalizeState({ plans: [plan], activePlanId: id }));
       return id;
     }
@@ -294,91 +297,38 @@ async function main() {
       assert.equal(attempts.length, 1);
     });
 
-    await check("verified quota is allowed; unavailable and malformed quota fail closed", async () => {
-      assert.deepEqual(await quota.resolveRegenQuota("fixture"), { allowed: 20, used: 0, remaining: 20 });
-      packs = { error: null, data: [{ granted: 10 }] }; usage = { error: null, count: 4 };
-      assert.deepEqual(await quota.resolveRegenQuota("fixture"), { allowed: 30, used: 4, remaining: 26 });
-      const unavailable = { allowed: 0, used: 0, remaining: 0, unavailable: true };
-      const badUsage: QuotaResult[] = [{ error: "offline", count: 0 }, { error: null, count: null }, { error: null }, { error: null, count: -1 }, { error: null, count: 1.5 }];
-      for (const value of badUsage) { usage = value; assert.deepEqual(await quota.resolveRegenQuota("fixture"), unavailable); }
-      usage = { error: null, count: 0 };
-      for (const data of [null, {}, [{ granted: -1 }], [{ granted: "10" }], [{ granted: Number.MAX_SAFE_INTEGER }], [null]]) {
-        packs = { error: null, data }; assert.deepEqual(await quota.resolveRegenQuota("fixture"), unavailable);
-      }
-      packs = { error: "offline", data: [] };
-      assert.deepEqual(await quota.resolveRegenQuota("fixture"), unavailable);
-      quotaAvailable = false;
-      assert.deepEqual(await quota.resolveRegenQuota("fixture"), unavailable);
-      quotaThrows = true;
-      assert.deepEqual(await quota.resolveRegenQuota("fixture"), unavailable);
-      assert.deepEqual(await quota.resolveRegenQuota(), unavailable);
-    });
-
-    await check("quota outage and exhaustion prevent reservation and all external work", async () => {
-      const id = await seed({ section: true, freeUsed: true }), requestId = randomUUID(), saved = (await read(id)).state;
-      usage = { error: "offline", count: null };
-      const failed = await prepare(id, requestId);
-      assert.equal(failed.status, 503); assert.equal(failed.body.code, "quota_unavailable");
-      assert.deepEqual((await read(id)).state, saved); assert.equal(attempts.length, 0);
-      usage = { error: null, count: 20 };
-      assert.equal((await prepare(id, requestId)).status, 402);
-      assert.deepEqual((await read(id)).state, saved); assert.equal(attempts.length, 0);
-      usage = { error: null, count: 0 };
-      assert.equal((await prepare(id, requestId)).status, 200);
-      assert.equal(attempts.length, 1);
+    await check("a paid plan whose written sections are all from an older revision is never rewritten (2026-11-30)", async () => {
+      // 결제한 계획서는 AI로 다시 쓰지 않는다 — 횟수도 상품도 없다. 시작하지 않고, 저장도 바꾸지 않는다
+      const id = await seed({ allWritten: true }), requestId = randomUUID(), saved = (await read(id)).state;
+      workflows.set("coach-paid-earlier", "complete");
+      const closed = await prepare(id, requestId);
+      assert.equal(closed.status, 409); assert.equal(closed.body.code, "rewrite_closed");
+      assert.deepEqual((await read(id)).state, saved); assert.equal(attempts.length, 0); assert.equal(quotaReads, 0, "no regeneration count is read");
     });
 
     await check("the first paid run rewrites a stale preview section without a quota lookup or a free reflect (2026-11-29)", async () => {
       // 결제 전에 첫 항목을 받고 답을 고친 뒤 결제한 손님 — 횟수 확인이 죽어 있어도 첫 작성은 시작하고, 무료 반영 번수를 쓰지 않는다
       const id = await seed({ section: true, preview: true }), before = attempts.length;
-      usage = { error: "offline", count: null };
       const started = await prepare(id, randomUUID());
       assert.equal(started.status, 200, JSON.stringify(started.body));
       assert.equal(attempts.length, before + 1);
       const generation = (await read(id)).plan.answers.__coach_generation as { free?: boolean; freeReflects?: string[]; paid?: boolean };
-      assert.equal(generation.paid, true); assert.equal(generation.free, true, "marked as a no-quota run"); assert.equal(generation.freeReflects, undefined, "no free reflect is spent");
-      usage = { error: null, count: 0 };
+      assert.equal(generation.paid, true); assert.equal(generation.free, true, "marked as the first paid run"); assert.equal(generation.freeReflects, undefined, "no free reflect is spent");
+      assert.equal(quotaReads, 0, "no regeneration count is read");
     });
 
-    await check("free fact reflects skip the regen quota five times per plan, then the quota applies", async () => {
-      usage = { error: null, count: 20 };
+    await check("after payment a stale written section is not rewritten; only unwritten sections are written (2026-11-30)", async () => {
+      // 예전에 결제 뒤 답을 바꾼 계획서 — 쓴 항목(overview/summary)은 그대로 두고, 아직 안 쓴 항목만 쓴다. 다시 쓰기 표시(free)는 붙지 않는다
       const id = await seed({ section: true });
-      for (let round = 0; round < 5; round++) {
-        assert.equal((await prepare(id, randomUUID(), { revision: 2 + round })).status, 200, `free reflect ${round + 1}`);
-        const generation = (await read(id)).generation as Generation & { free?: boolean; freeReflects?: string[] };
-        assert.equal(generation.free, true); assert.equal(generation.freeReflects?.length, round + 1);
-        workflows.set(generation.runId, "complete");
-        await mutate(id, plan => { const coach = readCoach(plan.answers)!; coach.revision++; coach.documentRevision = coach.revision; plan.answers[COACH_KEY] = { state: coach }; });
-      }
-      assert.equal((await prepare(id, randomUUID(), { revision: 7 })).status, 402, "the sixth reflect needs the quota, which is used up");
-      assert.equal(attempts.length, 5);
-      usage = { error: null, count: 0 };
-    });
-
-    await check("plans paid under the 2026-10-09 terms get 10 included regenerations and two free reflects; older orders keep 20 and five", async () => {
-      orders = { error: null, data: [{ terms_version: TERMS_VERSION }] };
-      assert.deepEqual(await quota.resolveRegenQuota("fixture"), { allowed: 10, used: 0, remaining: 10 });
-      orders = { error: null, data: [{ terms_version: "2026-09-30-domain-purchase" }] };
-      assert.deepEqual(await quota.resolveRegenQuota("fixture"), { allowed: 20, used: 0, remaining: 20 });
-      orders = { error: null, data: [{ terms_version: TERMS_VERSION }, { terms_version: null }] };
-      assert.deepEqual(await quota.resolveRegenQuota("fixture"), { allowed: 20, used: 0, remaining: 20 }, "any older order keeps the older allowance");
-      orders = { error: "offline", data: null };
-      assert.deepEqual(await quota.resolveRegenQuota("fixture"), { allowed: 0, used: 0, remaining: 0, unavailable: true });
-      orders = { error: null, data: [{ terms_version: TERMS_VERSION }] };
-      usage = { error: null, count: 10 };
-      const id = await seed({ section: true });
-      for (let round = 0; round < 2; round++) {
-        assert.equal((await prepare(id, randomUUID(), { revision: 2 + round })).status, 200, `free reflect ${round + 1}`);
-        const generation = (await read(id)).generation as Generation & { free?: boolean; freeReflects?: string[]; freeReflectsTotal?: number };
-        assert.equal(generation.free, true); assert.equal(generation.freeReflects?.length, round + 1); assert.equal(generation.freeReflectsTotal, 2);
-        workflows.set(generation.runId, "complete");
-        await mutate(id, plan => { const coach = readCoach(plan.answers)!; coach.revision++; coach.documentRevision = coach.revision; plan.answers[COACH_KEY] = { state: coach }; });
-      }
-      assert.equal((await prepare(id, randomUUID(), { revision: 4 })).status, 402, "the third reflect needs the quota, which is used up");
-      assert.equal(attempts.length, 2);
-      orders = { error: "offline", data: null };
-      assert.equal((await prepare(id, randomUUID(), { revision: 4 })).status, 503, "a rewrite whose allowance cannot be verified does not start");
-      assert.equal(attempts.length, 2);
+      assert.equal((await prepare(id, randomUUID())).status, 200);
+      const generation = (await read(id)).generation as Generation & { free?: boolean; freeReflects?: string[] };
+      assert.equal(generation.free, undefined, "not a rewrite run"); assert.equal(generation.freeReflects, undefined);
+      assert.equal(attempts.length, 1); assert.equal(quotaReads, 0);
+      // 다 쓰고 나면(쓴 항목만 남음) 더는 시작하지 않는다
+      workflows.set(generation.runId, "complete");
+      await mutate(id, plan => { plan.sections["overview/problem"] = { markdown: "Written", html: "<p>Written</p>", generatedAt: new Date().toISOString(), coachRevision: 2 }; });
+      const closed = await prepare(id, randomUUID());
+      assert.equal(closed.status, 409); assert.equal(closed.body.code, "rewrite_closed"); assert.equal(attempts.length, 1);
     });
 
     await check("unpaid plans get the first section once, then are sent to payment", async () => {
@@ -397,37 +347,22 @@ async function main() {
       assert.equal(limited.status, 402, "the free document limit sends new plans to payment"); assert.equal(attempts.length, 1);
     });
 
-    await check("a finished run with a skipped section resumes it at the same revision, still free", async () => {
-      usage = { error: null, count: 20 };
-      const id = await seed({ section: true });
+    await check("a finished first paid run with a skipped section resumes it at the same revision, still the first run", async () => {
+      const id = await seed({ section: true, preview: true });
       assert.equal((await prepare(id, randomUUID())).status, 200);
       const first = (await read(id)).generation as Generation & { free?: boolean; freeReflects?: string[] };
-      assert.equal(first.free, true); assert.equal(first.freeReflects?.length, 1);
-      // The run ends but the one section was never rewritten (it failed twice and was skipped).
+      assert.equal(first.free, true); assert.equal(first.freeReflects, undefined);
+      // The run ends but a section was never written (it failed twice and was skipped).
       workflows.set(first.runId, "complete");
-      assert.equal((await prepare(id, randomUUID())).status, 200, "pressing rewrite again starts a new run");
+      assert.equal((await prepare(id, randomUUID())).status, 200, "pressing continue starts a new run");
       const second = (await read(id)).generation as Generation & { free?: boolean; freeReflects?: string[] };
       assert.notEqual(second.runId, first.runId); assert.equal(attempts.length, 2);
-      assert.equal(second.free, true); assert.equal(second.freeReflects?.length, 1, "resuming does not use another free reflect");
+      assert.equal(second.free, true, "resuming keeps the first-run mark"); assert.equal(second.freeReflects, undefined);
       // Once every section is written, the finished run is reused and nothing new starts.
       workflows.set(second.runId, "complete");
       await mutate(id, plan => { for (const key of second.keys) plan.sections[key] = { markdown: "Written", html: "<p>Written</p>", generatedAt: new Date().toISOString(), coachRevision: 2 }; });
       assert.equal((await prepare(id, randomUUID())).status, 200);
       assert.equal(attempts.length, 2); assert.equal((await read(id)).generation!.runId, second.runId);
-      usage = { error: null, count: 0 };
-    });
-
-    await check("quota failure after reservation recovers only its original reserved ID", async () => {
-      const id = await seed({ section: true, freeUsed: true }), requestId = randomUUID();
-      saveHook = async state => {
-        if (state.plans.find(plan => plan.id === id)?.answers.__coach_generation?.dispatchState === "reserved") quotaAvailable = false;
-      };
-      assert.equal((await prepare(id, requestId)).status, 503);
-      const reserved = (await read(id)).generation!;
-      assert.equal(reserved.dispatchState, "reserved"); assert.equal(attempts.length, 0);
-      saveHook = async () => undefined; quotaAvailable = true;
-      assert.equal((await prepare(id, requestId)).status, 200);
-      assert.equal(attempts.length, 1); assert.equal(attempts[0].id, reserved.runId);
     });
 
     await check("first generation does not require a regeneration quota lookup", async () => {
@@ -527,8 +462,8 @@ async function main() {
       assert.equal(attempts.length, 1); assert.equal((await read(id)).generation!.runId, originalRun);
     });
 
-    await check("new source generation retains old receipts and checks verified regeneration quota", async () => {
-      const id = await seed({ section: true, freeUsed: true }), originalRequest = randomUUID();
+    await check("new source generation retains old receipts without reading a regeneration count", async () => {
+      const id = await seed({ freeUsed: true }), originalRequest = randomUUID();
       assert.equal((await prepare(id, originalRequest)).status, 200);
       const originalRun = (await read(id)).generation!.runId;
       workflows.set(originalRun, "complete");
@@ -537,9 +472,8 @@ async function main() {
         coach.revision++; coach.documentRevision = 3;
         plan.answers[COACH_KEY] = { state: coach };
       });
-      const beforeQuota = quotaReads;
       assert.equal((await prepare(id, randomUUID(), { revision: 3 })).status, 200);
-      assert.equal(attempts.length, 2); assert.ok(quotaReads > beforeQuota);
+      assert.equal(attempts.length, 2); assert.equal(quotaReads, 0);
       assert.notEqual(attempts[1].id, originalRun);
       const saved = (await read(id)).state;
       assert.equal((await prepare(id, originalRequest)).status, 200);

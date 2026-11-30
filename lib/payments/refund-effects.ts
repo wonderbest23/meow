@@ -1,7 +1,6 @@
 import { getServerSupabase } from "../persistence";
 import { cloudflareSaasConfigured, deleteLandingDomainConnection } from "../landing/custom-domain";
 import { BUNDLE_PRODUCT_NAME, DOMAIN_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_NAME, REGEN_PACK_NAME, TOKEN_PACK_NAME } from "./domain";
-import { resolvePlanAllowance } from "../plan-builder/regen-quota";
 import { HOMEPAGE_PRODUCT_NAME, summarizeDomainOrders, type PlanProduct } from "./plan-orders";
 import type { PaymentOrder } from "./domain";
 import { setAutoRenew } from "../landing/domain-registrar";
@@ -12,8 +11,7 @@ import { readDomainRequest } from "../landing/domain-purchase";
  * 환불한 상품을 실제로 닫는다.
  *
  * 주문 상태만 바꾸면 '결제 여부'를 묻는 화면은 닫히지만, 이미 만들어진 것들은 그대로 남았다.
- * 다시 생성 묶음은 별도 표(plan_regen_packs)에서 세어 계속 쓸 수 있었고, 공개 홈페이지·연결한 도메인·
- * 주간 리포트도 이어졌다 — 약관은 "환불하면 연결과 호스팅이 종료됩니다"라고 약속한다.
+ * 공개 홈페이지·연결한 도메인·주간 리포트가 이어졌다 — 약관은 "환불하면 연결과 호스팅이 종료됩니다"라고 약속한다.
  *
  * 여기서 실패해도 돈은 이미 돌아갔으므로 예외를 던지지 않고, 관리자가 볼 경고 문구만 돌려준다.
  */
@@ -83,36 +81,9 @@ export async function closeRefundedProduct(order: PaymentOrder, options: { homep
   };
 
   /*
-   * 다시 생성 묶음 — 줄을 통째로 지우면 그 묶음에서 이미 쓴 횟수는 '쓴 횟수'에 그대로 남아 다른 묶음이 깎였다.
-   * 기본 횟수 → 산 순서대로 썼다고 보고, 이 묶음에서 이미 쓴 만큼만 남긴다(granted = 쓴 몫).
+   * 다시 생성 묶음(2026-11-30 판매 종료)은 닫을 것이 없다 — 결제한 계획서를 AI로 다시 쓰는 기능 자체를 없앴다. 예전 기록(plan_regen_packs)은 그대로 둔다.
+   * AI 수정 토큰(판매 종료)도 같다.
    */
-  if (product === "regen") {
-    await attempt("다시 생성 추가분 회수", async () => {
-      const planId = String((order.opportunity as { planId?: string } | null)?.planId ?? "");
-      const [packs, used, allowance] = await Promise.all([
-        supabase.from("plan_regen_packs").select("order_id, granted, created_at").eq("plan_id", planId).order("created_at", { ascending: true }),
-        supabase.from("plan_regenerations").select("id", { count: "exact", head: true }).eq("plan_id", planId).eq("ok", true),
-        resolvePlanAllowance(planId),
-      ]);
-      if (packs.error || used.error) throw packs.error ?? used.error;
-      // 기본 포함 횟수(결제 때 약속한 10회 또는 예전 20회)를 모르면 묶음에서 얼마나 썼는지도 모른다
-      if (!allowance) throw new Error("REGEN_ALLOWANCE_UNKNOWN");
-      // 쓴 횟수를 모르면 0번으로 보고 돌려주지 않는다
-      if (used.count === null) throw new Error("REGEN_USAGE_UNKNOWN");
-      let left = Math.max(0, (used.count ?? 0) - allowance.regenIncluded);
-      let keep = 0;
-      for (const pack of packs.data ?? []) {
-        const usedHere = Math.min(left, Number(pack.granted) || 0);
-        left -= usedHere;
-        if (pack.order_id === order.orderId) { keep = usedHere; break; }
-      }
-      const { error } = keep > 0
-        ? await supabase.from("plan_regen_packs").update({ granted: keep }).eq("order_id", order.orderId)
-        : await supabase.from("plan_regen_packs").delete().eq("order_id", order.orderId);
-      if (error) throw error;
-    });
-  }
-
   if (!planId || !order.ownerId) return warnings.join(", ");
 
   // 홈페이지(묶음 포함) — 공개를 내리고 연결한 도메인도 끊는다. 주간 리포트·문의 접수는 공개 사이트에만 붙어 함께 멈춘다

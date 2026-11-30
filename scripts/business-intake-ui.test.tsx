@@ -436,7 +436,7 @@ async function main() {
   const css = readFileSync(new URL("../app/plan/chat/intake.module.css", import.meta.url), "utf8");
   const cssClasses = Object.fromEntries([...css.matchAll(/\.([a-zA-Z][a-zA-Z0-9_-]*)/g)].map(match => [match[1], match[1]]));
   require.extensions[".css"] = module => { module.exports = cssClasses; };
-  const { ENTRY_GREETING, chipInComposer, rangeAnswerAmount, EntryChoices, QuestionForm, BusinessSummary, ConversationHistory, ConversationText, DesignDirection, DesignProgress, DesignResult, DocumentLockedTurn, EditChatTurn, ExtractionReview, SavedNotes, AnswerHistory, ReplyTyping, JobProgress, NextStepAction, RewriteCost } = await import("../app/plan/chat/intake-ui/IntakePanels");
+  const { ENTRY_GREETING, chipInComposer, rangeAnswerAmount, EntryChoices, QuestionForm, BusinessSummary, ConversationHistory, ConversationText, DesignDirection, DesignProgress, DesignResult, DocumentLockedTurn, EditChatTurn, ExtractionReview, SavedNotes, AnswerHistory, ReplyTyping, JobProgress, NextStepAction } = await import("../app/plan/chat/intake-ui/IntakePanels");
   const noop = () => {};
   const entry = renderToStaticMarkup(<EntryChoices disabled={false} onStart={noop} />);
   assert.equal((entry.match(/<button/g) ?? []).length, 3);
@@ -738,16 +738,10 @@ async function main() {
   assert.ok(needsPlan.includes("결제 전에는 첫 항목만 먼저 써서 보여 드려요") && !needsPlan.includes("무료로 만들어요"), "the first document step says only the first section comes before payment");
   const unpaidResume = renderToStaticMarkup(<NextStepAction snapshot={nextSnapshot({ hasDocuments: true, missingSections: 9 }, currentDesign)} prepared={false} disabled={false} aiBusy={false} unpaid payLabel="결제하기 →" onDesign={noop} onPrepare={noop} />);
   assert.ok(unpaidResume.includes("결제하기 →</button>") && !unpaidResume.includes("<small") && unpaidResume.includes("data-pay-cta") && !unpaidResume.includes("이어서 작성하기"), "after the first section an unpaid plan shows one pay button that says it pays, with no note under it; data-pay-cta lets the PC plan pane hide its duplicate pay button");
+  // 결제한 계획서는 AI로 다시 쓰지 않는다(2026-11-30) — 바뀐 답이 있어도(예전 기록) '계획서에 반영하기' · '다시 쓸까요' 단추와 횟수 안내가 없다
   const staleDocument = nextMarkup({ hasDocuments: true, documentStatus: "stale" }, currentDesign);
-  assert.ok(staleDocument.includes("계획서에 반영하기</button>") && !staleDocument.includes("이전 계획서 보기") && !staleDocument.includes("진행 단계") && !staleDocument.includes("다시 생성 횟수"), "a stale document shows one rewrite button; the cost note waits for the confirm popup");
-  // 반영하기 전에 비용을 먼저 보여 준다(다시 쓸 항목 수 · 대화는 무료)
-  // 횟수 안내는 버튼을 누른 뒤 확인창(RewriteCost)에서 보여 준다
-  const staleCost = renderToStaticMarkup(<RewriteCost snapshot={nextSnapshot({ hasDocuments: true, documentStatus: "stale", rewriteCount: 4, freeReflects: 0 }, currentDesign)} />);
-  assert.ok(staleCost.includes("<b>4개 항목</b>을 다시 써요") && staleCost.includes("항목마다 다시 생성 횟수 1회가 차감돼요"), "the rewrite count is shown in the confirm popup");
-  const freeCost = renderToStaticMarkup(<RewriteCost snapshot={nextSnapshot({ hasDocuments: true, documentStatus: "stale", rewriteCount: 4, freeReflects: 2 }, currentDesign)} />);
-  assert.ok(freeCost.includes("<b>4개 항목</b>을 다시 써요") && freeCost.includes("<b>무료</b>예요 (무료 2번 남음)") && !freeCost.includes("차감"), "a free reflect says so instead of a deduction");
-  assert.ok(renderToStaticMarkup(<RewriteCost snapshot={nextSnapshot({ hasDocuments: true, documentStatus: "stale", freeReflects: 0 }, currentDesign)} />).includes("바뀐 내용과 맞지 않는 항목만 다시 써요"), "unknown count still explains the cost");
-  assert.ok(opened.includes("대화로 내용을 더 다듬는 건 무료예요"), "a finished document tells that further chat is free");
+  assert.ok(!staleDocument.includes("반영하기") && !staleDocument.includes("data-rewrite-open") && !staleDocument.includes("다시 생성"), "a paid stale document offers no AI rewrite");
+  assert.ok(!opened.includes("다시 생성 횟수") && !opened.includes("계획서에 반영할 때"), "a finished document promises no chat rewrite");
   assert.ok(!needsPlan.includes("다시 생성 횟수"), "the first document shows no rewrite cost");
   const hiddenActions = nextMarkup({}, { design: undefined }, false);
   assert.ok(!hiddenActions.includes(STEP1) && !hiddenActions.includes("좀 더 개선하기"), "when the chat shows the next step the summary shows no buttons");
@@ -1221,12 +1215,14 @@ async function main() {
     assert.doesNotMatch(intake, /가격·고객 같은 사업 내용을 바꿔요/);
     // 작업실에서는 입력창이 늘 보인다 — 다 만든 사업을 다시 열어도, 사업 방향 정리가 끝난 뒤에도. 보낸 말은 뜻을 보고 나눈다
     assert.match(intake, /const studioChatMode = embedded && !!plan && !showReview && !replyTurn && !draft\.editingId && \(locked \|\| showCompletion && \(nextStep === "prepare" \|\| nextStep === "open"\)\);/);
-    assert.match(intake, /if \(isConsultationText\(text\)\) \{ void send\(\{ action: "help", message: text \}\); return; \}/);
+    assert.match(intake, /if \(isConsultationText\(text\) \|\| rewriteClosed\) \{ void send\(\{ action: "help", message: text \}\); return; \}/, "questions — and everything typed on a paid plan (2026-11-30) — go to help");
     // 쓰는 동안 받아 둔 요청으로 채팅 수정 화면이 되어도 마무리 말이 먼저 남는다
     assert.match(intake, /\{editTurn && !replyTurn \? <>\{studioTurn\}<EditChatTurn /);
     // 새로고침해도 서버에 남은 채팅 수정(정리 중 · 고르기 전 제안)이 있으면 채팅 수정 화면을 다시 연다 — 대화에 '아래에서 확인해 주세요'만 남던 문제
     assert.match(intake, /const editJobOpen = !!editJob && \(\["queued", "running"\]\.includes\(editJob\.status\) \|\| editJob\.status === "complete" && !!editJob\.proposal\?\.length && !editJob\.proposalStatus\);/);
-    assert.match(intake, /const chatEditMode = coach && \(searchParams\.get\("edit"\) === "chat" \|\| chatEditLocal \|\| editJobOpen\);/);
+    assert.match(intake, /const chatEditMode = coach && !rewriteClosed && \(searchParams\.get\("edit"\) === "chat" \|\| chatEditLocal \|\| editJobOpen\);/, "a paid plan never opens chat editing (2026-11-30)");
+    assert.match(intake, /const rewriteClosed = paidPlan && !!plan\?\.hasDocuments;/);
+    assert.match(intake, /const editChatReady = COACH_EDIT_CHAT && !!plan\?\.hasDocuments && !rewriteClosed;/);
     // 새 모양은 넓은 작업실에서만 — 휴대폰 작업실 · 예전 대화 화면은 그대로
     assert.match(intake, /const pro = embedded && wide;/);
     assert.match(intake, /data-studio-pro=\{pro \|\| undefined\}/);

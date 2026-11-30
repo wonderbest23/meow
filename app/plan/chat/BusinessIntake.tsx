@@ -765,6 +765,13 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
           if (data?.code === "owner_changed" || data?.ownerScope && data.ownerScope !== ownerScope.current) { freezeForOwnerChange(); return; }
         }
       }
+      // 결제한 계획서는 답을 바꾸지 않는다(서버 paid_locked · rewrite_closed) — 충돌로 막지 않고 한 줄로 알린다. 적은 글은 입력칸에 남긴다
+      if (response.status === 409 && (data?.code === "paid_locked" || data?.code === "rewrite_closed")) {
+        // 결제한 줄 몰랐던 화면이면 지금 알게 한다 — 다음 말부터는 질문으로 보낸다
+        const lockedPlan = planRef.current;
+        if (lockedPlan) setPayAccess(current => ({ planId: lockedPlan.planId, paid: true, authenticated: current?.authenticated ?? true }));
+        writeDraft({ ...draftRef.current, pending: null }); setStatus("saved"); setError(data.message || "결제한 사업계획서는 답을 바꾸지 않아요. 글은 계획서에서 직접 고칠 수 있어요."); return;
+      }
       // 앞 요청을 아직 처리 중이라는 답(ai_busy)은 '다른 곳에서 바뀜'이 아니다 — 화면을 잠그지 않고, 적은 글은 그대로 둔 채 한 줄만 알린다(2026-11-29 운영: '다른 곳에서 바뀌었어요'로 잠겼다)
       if (response.status === 409 && data?.code === "ai_busy") { writeDraft({ ...draftRef.current, pending: null }); setStatus("failed"); setError("앞 요청을 정리하고 있어요. 끝나면 다시 보내 주세요."); return; }
       if (response.status === 409) {
@@ -1341,15 +1348,22 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const [inApp, setInApp] = useState(false);
   useEffect(() => { setInApp(nativePlatform() !== null); }, []);
   const paidPlan = !!plan && payAccess?.planId === plan.planId && payAccess.paid;
+  /*
+   * 결제한 계획서는 AI로 다시 쓰지 않는다(대표 결정 2026-11-30: "수정 자체를 없애자 … 직접 고치기는 남기자").
+   * 계획서가 있는 결제한 사업에서는 대화로 고치기(바꾼 값 카드 → 바꾸기 · 계획서에 반영하기)를 열지 않고, 적은 말은 모두 질문(help)으로 보낸다.
+   * 글은 계획서 칸의 '직접 고치기'로 고친다. 서버도 같은 규칙으로 막는다(intake-service paid_locked).
+   */
+  const rewriteClosed = paidPlan && !!plan?.hasDocuments;
   const unpaidPlan = !!plan && payAccess?.planId === plan.planId && !payAccess.paid;
   // 결제 전: 첫 항목은 먼저 써서 보여 주고(값은 전체 값만), 그 뒤 단추는 '결제하기 →' 하나 — 값과 홈페이지 묶음 값은 결제 화면이 알린다(대표 결정 2026-11-27)
   const prepareLoginNote = prepareLoginAsked && !signedIn ? PREPARE_LOGIN_NOTE : null;
   const payNote = paidPlan ? "몇 분 걸려요" : plan?.hasDocuments ? undefined : inApp ? "첫 항목 먼저 보기" : `첫 항목 먼저 보기 · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원`;
   const payLabel = "결제하기 →";
   useEffect(() => {
-    if (!prepareVisible && !resumeVisible || !plan) return;
+    // 계획서가 있는 사업도 읽는다 — 결제했으면 대화는 질문만 받는다(rewriteClosed · 2026-11-30)
+    if (!prepareVisible && !resumeVisible && !plan?.hasDocuments || !plan) return;
     let alive = true;
-    router.prefetch(payHref(plan));
+    if (prepareVisible || resumeVisible) router.prefetch(payHref(plan));
     fetch(`/api/plan/access?${new URLSearchParams({ planType: plan.planType, planId: plan.planId }).toString()}`, { cache: "no-store" })
       .then(response => response.ok ? response.json() : null)
       .then((data: { paid?: unknown; authenticated?: unknown; unavailable?: unknown } | null) => {
@@ -1359,7 +1373,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       .catch(() => undefined);
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 사업이 바뀌거나 단계가 보일 때만
-  }, [prepareVisible, resumeVisible, plan?.planId]);
+  }, [prepareVisible, resumeVisible, plan?.planId, plan?.hasDocuments]);
   /*
    * 주소에 ?start=1 이 있으면 손님이 다시 누르지 않아도 사업계획서 작성을 한 번 시작한다 — 결제 결과 화면과
    * 계획서 칸의 '아직 만들기 전이에요 · 사업계획서 만들기'가 여기로 보낸다. 아래 '사업계획서 만들기' 단추와 같은 길(startPrepare)이라
@@ -1442,7 +1456,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    */
   const editJob = plan?.intake.job?.kind === "edit" ? plan.intake.job : null;
   const editJobOpen = !!editJob && (["queued", "running"].includes(editJob.status) || editJob.status === "complete" && !!editJob.proposal?.length && !editJob.proposalStatus);
-  const chatEditMode = coach && (searchParams.get("edit") === "chat" || chatEditLocal || editJobOpen);
+  const chatEditMode = coach && !rewriteClosed && (searchParams.get("edit") === "chat" || chatEditLocal || editJobOpen);
   const locked = coach && !!plan?.hasDocuments && !generating && !chatEditMode && !draft.editingId;
   // Once the plan exists, facts change only through the document's edit choices, not the summary pencils.
   const documentFixed = coach && !!plan?.hasDocuments;
@@ -1572,45 +1586,11 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     // plan 전체가 아니라 사업이 바뀔 때와 작성 상태가 바뀔 때만 본다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [embedded, plan?.planId, generating, generation.state]);
-  /*
-   * 작성이 멈춘 이유 — 이미 있는 계획서를 다시 쓰는데 다시 생성 횟수가 없으면 장마다 막혀(REGEN_QUOTA_EXCEEDED) 한 장도 못 쓴다.
-   * 예전엔 진행 카드가 '0/10 만드는 중'에 머물러 무엇을 해야 할지 몰랐다(여정 점검 2026-10-23). 멈췄거나, 2분이 지나도 한 장도 못 썼을 때만 횟수를 확인한다.
-   */
-  const runState = generation.state;
-  const [runOld, setRunOld] = useState<string | null>(null);
-  useEffect(() => {
-    const startedAt = runState?.startedAt;
-    if (!embedded || !generating || !startedAt || (runState?.done ?? 0) > 0) return;
-    const wait = Date.parse(startedAt) + 120_000 - Date.now();
-    if (!Number.isFinite(wait)) return;
-    const timer = window.setTimeout(() => setRunOld(startedAt), Math.max(0, wait));
-    return () => window.clearTimeout(timer);
-  }, [embedded, generating, runState?.startedAt, runState?.done]);
-  const runSuspect = embedded && !!plan?.hasDocuments && !!runState && (runStalled || generating && runState.done === 0 && runOld === runState.startedAt);
-  const runKey = plan && runState ? `${plan.planId}:${runState.startedAt ?? ""}` : "";
-  const [regenShort, setRegenShort] = useState<{ key: string; pack: { count: number; amount: number } | null } | null>(null);
-  useEffect(() => {
-    if (!runSuspect || !plan || regenShort?.key === runKey) return;
-    let alive = true;
-    fetch(`/api/plan/regen-quota?planId=${encodeURIComponent(plan.planId)}`, { cache: "no-store" })
-      .then(response => response.ok ? response.json() : null)
-      .then((data: { quota?: { remaining?: unknown; unavailable?: unknown } | null; pack?: { count: number; amount: number } } | null) => {
-        if (alive && data?.quota && data.quota.unavailable !== true && typeof data.quota.remaining === "number" && data.quota.remaining <= 0) setRegenShort({ key: runKey, pack: data.pack ?? null });
-      })
-      .catch(() => { /* 횟수를 모르면 진행 카드의 안내만 둔다 */ });
-    return () => { alive = false; };
-    // 의심되는 작성이 생기거나 바뀔 때만 묻는다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runSuspect, runKey]);
-  const regenFailure = runSuspect && plan && regenShort?.key === runKey ? <div className={styles.notice} role="alert" data-generation-failure>
-    <p>다시 생성 횟수를 다 써서 계획서를 다시 쓰지 못하고 있어요. 지금 계획서는 그대로예요. 횟수를 추가하면 남은 장을 이어서 쓸 수 있어요.</p>
-    <div className={styles.noticeActions}><Link href={`/plan/pay?${new URLSearchParams({ planId: plan.planId, planType: plan.planType, product: "regen" }).toString()}`}>{regenShort.pack ? `다시 생성 ${regenShort.pack.count}회 추가 (${regenShort.pack.amount.toLocaleString("ko-KR")}원)` : "다시 생성 횟수 추가"}<ChevronRight size={16} aria-hidden="true" /></Link></div>
-  </div> : null;
   /* 작업실 대화 칸의 작성 진행 카드(팝업 대신) · 끝난 뒤 마무리 말 — 작업실 밖에서는 둘 다 없다. 멈춘 이유를 알면 카드 바로 아래에 */
   /* 결제한 사업의 영수증 한 줄 — 작성 진행 · 마무리 말 바로 위에 남는다(시안 B) */
   const paidReceipt = embedded && (paidPlan || (generation.state?.total ?? 0) > PREVIEW_SECTION_COUNT) ? <div className={styles.paidReceipt} data-paid-receipt><i aria-hidden="true"><Check size={13} strokeWidth={3} /></i><b>결제됐어요</b><span>사업계획서 전체</span></div> : null;
   const studioRun = embedded && plan && generation.state && (generating || runStalled)
-    ? <div ref={runCard}>{paidReceipt}<GenerationCard state={generation.state} onRetry={startPrepare} retryDisabled={blocked || aiBusy || preparing} onOpen={() => showPlan(plan.planId)} note={null} compact={pro} />{regenFailure}</div> : null;
+    ? <div ref={runCard}>{paidReceipt}<GenerationCard state={generation.state} onRetry={startPrepare} retryDisabled={blocked || aiBusy || preparing} onOpen={() => showPlan(plan.planId)} note={null} compact={pro} /></div> : null;
   /* 진행 카드가 처음 나타나면(방금 '사업계획서 만들기'를 눌렀다) 따라 내려가 카드 전체를 보인다 — 그 뒤 진행으로 카드 키가 바뀌면 ResizeObserver 가 따라간다 */
   const runShown = !!studioRun;
   useEffect(() => {
@@ -1736,12 +1716,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const studioChatMode = embedded && !!plan && !showReview && !replyTurn && !draft.editingId && (locked || showCompletion && (nextStep === "prepare" || nextStep === "open"));
   const studioComposer = embedded && !!plan && loaded && !loginGate && !loadFailed && !ownerChanged && (!!editTarget || queueMode || studioChatMode);
   const studioRoute: "homepage" | "queue" | "section" | "chat" | null = !studioComposer ? null : editTarget?.target === "homepage" ? "homepage" : queueMode ? "queue" : editTarget ? "section" : "chat";
-  const editChatReady = COACH_EDIT_CHAT && !!plan?.hasDocuments;
+  const editChatReady = COACH_EDIT_CHAT && !!plan?.hasDocuments && !rewriteClosed;
   const studioSendDisabled = studioRoute === "homepage" ? editWorking
     : studioRoute === "queue" ? true
     : studioRoute === "section" || studioRoute === "chat" ? editWorking || blocked || aiBusy : true;
   /* 계획서 한 장 고치기는 장의 문장을 다시 쓰지 않고 사업 내용(답변)을 바꾼다 — 칩도 그렇게 부른다(약속과 하는 일이 같게) */
-  const sectionByChat = editTarget?.target === "plan-section" && !studioNav?.editHandler?.("plan-section");
+  const sectionByChat = editTarget?.target === "plan-section" && !studioNav?.editHandler?.("plan-section") && !rewriteClosed;
   /* 고칠 곳 칩은 '1장 사업 개요 고치기' 한 줄만(r37 점검) — 예전엔 '사업 내용 바꾸기 · …'와 두 줄 안내가 함께 붙었다 */
   const targetChip = !editTarget ? "" : studioTargetChipText(editTarget.label);
   /*
@@ -1753,7 +1733,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const reflectStyle = chatReflectStyle(pro, studioSide);
   const studioPlaceholder = studioRoute === "queue" ? "계획서를 쓰는 동안은 잠시 멈춰요"
     : studioRoute === "homepage" ? "바꿀 글 (예: 제목 짧게)"
-    : studioRoute === "chat" ? plan?.hasDocuments ? planSide ? "바꿀 내용이나 궁금한 점" : "궁금한 점을 적어 주세요" : directionShown && COACH_EDIT_CHAT ? "바꿀 내용이나 궁금한 점" : "궁금한 점을 적어 주세요"
+    : studioRoute === "chat" ? plan?.hasDocuments ? planSide && !rewriteClosed ? "바꿀 내용이나 궁금한 점" : "궁금한 점을 적어 주세요" : directionShown && COACH_EDIT_CHAT ? "바꿀 내용이나 궁금한 점" : "궁금한 점을 적어 주세요"
     : sectionByChat ? "예: 가격을 9,000원으로"
     : editTarget ? "바꿀 내용을 적어 주세요" : "";
   const studioNote = studioRoute === "queue" ? STUDIO_RUN_NOTE : inputHint || composerLimitNote(studioText.length, 1200);
@@ -1887,6 +1867,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   }, [studioSide, paneActive]);
   /* 계획서 한 장 고치기 — 그 장의 처리기가 있으면 카드로, 없으면 예전 채팅 수정(장 이름을 앞에 붙여 · 하루 한도 · 거르기 그대로), 그것도 꺼져 있으면 메모로 */
   const sendSectionEdit = (label: string, text: string, sectionId?: string) => {
+    // 결제한 계획서는 다시 쓰지 않는다 — 그 장에 대해 적은 말은 질문으로 답한다
+    if (rewriteClosed) { follow.current = true; void send({ action: "help", message: label ? `${label}: ${text}` : text }); return; }
     if (studioNav?.editHandler?.("plan-section")) { startProposal("plan-section", label, text, sectionId); return; }
     if (editChatReady) { setChatEditLocal(true); follow.current = true; void send({ action: "edit", message: planSectionEditMessage(label, text) }); return; }
     follow.current = true;
@@ -1904,7 +1886,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
      * 물음표 없는 "구청 어디로 전화하면 됨"은 고칠 말로 가서 답 없이 방향만 다시 만들었다(AI 손님 41명 중 20명, 2026-11-17).
      */
     if (COACH_EDIT_CHAT && directionShown && !plan?.hasDocuments) { void send({ action: "edit", message: text }); return; }
-    if (isConsultationText(text)) { void send({ action: "help", message: text }); return; }
+    if (isConsultationText(text) || rewriteClosed) { void send({ action: "help", message: text }); return; }
     if (plan?.hasDocuments) {
       if (editChatReady) { setChatEditLocal(true); void send({ action: "edit", message: text }); return; }
       dispatchEdit({ type: "note", turn: { id: crypto.randomUUID(), target: "plan-section", label: "계획서", instruction: text, at: Date.now() } });

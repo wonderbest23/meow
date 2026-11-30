@@ -1,4 +1,3 @@
-import { rememberRegenQuota } from "./regen-store";
 import { activePlan, isSamplePlan, loadState, priorSectionsSummary, pushToServer, saveSection } from "./plan-store";
 
 /**
@@ -112,9 +111,7 @@ async function runOne(job: GenerationJob): Promise<void> {
     throw new Error(`GENERATE_FAILED_${res.status}`);
   }
   lastFailureMessage = null;
-  const data = (await res.json()) as { markdown?: string; html?: string; quota?: unknown };
-  /* 서버가 알려준 남은 횟수를 화면이 쓸 수 있게 담아 둔다 */
-  rememberRegenQuota(plan.id, data.quota);
+  const data = (await res.json()) as { markdown?: string; html?: string };
   if (!data.markdown || !data.html) throw new Error("GENERATE_EMPTY");
   saveSection(job.key, data.markdown, data.html, { keepPrevious: true, planId: plan.id });
 }

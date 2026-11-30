@@ -6,7 +6,7 @@ import { opportunitySnapshotSchema } from "../service-domain";
  * 이 가격이 실제 판매가다(표시광고법상 허위 할인 방지, 2026-11-17 대표 결정으로 '출시 기념가' 표시도 뺐다).
  *
  * 가격 구조(소유자 결정 2026-10-09): 사업계획서 본문은 결제 후에 쓴다(2026-11-10부터 첫 항목 하나만 결제 전에 먼저 보여 준다 — free-tier.ts).
- * 입구(첫 결제)는 싸게, 만든 뒤 고치고 다듬는 비용(다시 생성 묶음)과 도메인 연결로 계속 받는다.
+ * 입구(첫 결제)는 싸게, 홈페이지 · 도메인 연결로 계속 받는다(다시 생성 묶음은 2026-11-30 판매 종료).
  * 운영 실측 AI 원가(Opus 5.5, 2026-08~10 llm_usage): 계획서 1부 약 5~8천원, 항목 하나 다시 쓰기 약 430원,
  * 홈페이지 AI 채우기 1회 약 120원.
  */
@@ -22,30 +22,15 @@ export const PACKAGE_NAME = "맞춤 사업 실행 파일";
 export const PACKAGE_SUPPLY_AMOUNT = Math.round(PACKAGE_AMOUNT / 1.1);
 export const PACKAGE_VAT_AMOUNT = PACKAGE_AMOUNT - PACKAGE_SUPPLY_AMOUNT;
 /*
- * 섹션 다시 생성 — 문서 1부에 포함되는 횟수와 추가 묶음.
- *
- * '무제한'으로 팔면 AI 실비가 그대로 손실이 된다. 다만 손님이 예측할 수 있는
- * 단위여야 해서 실비가 아니라 횟수로 판다 — 모델 단가가 바뀌어도 약속이
- * 흔들리지 않고, 남은 횟수를 화면에서 눈으로 볼 수 있다.
- *
- * 여기서 세는 것은 '이미 쓰인 섹션을 AI 로 다시 만드는 것'뿐이다. 손님이
- * 직접 글을 고쳐 쓰는 것은 비용이 들지 않으므로 제한하지 않는다.
+ * 다시 생성 10회(9,900원) — 2026-11-30 판매를 마쳤다(결제한 계획서는 AI로 다시 쓰지 않는다). 포함 횟수 · 무료 반영도 없앴다.
+ * 이름은 예전 주문을 읽을 때(내 계정 결제 내역 · 환불 · Apple 환불 알림)만 쓴다 — 바꾸면 예전 주문을 못 알아본다.
  */
-export const REGEN_INCLUDED = 10;
-/** 2026-10-09 약관 이전에 결제한 계획서는 결제 당시 약속대로 20회 — 기존 구매자 조건은 줄이지 않는다 */
-export const LEGACY_REGEN_INCLUDED = 20;
-/** 이 날짜(약관 버전 앞 10자리)부터 결제한 계획서에 새 포함량(다시 생성·무료 반영)을 적용한다 */
-export const ALLOWANCE_TERMS_FROM = "2026-10-09";
-export const REGEN_PACK_COUNT = 10;
-export const REGEN_PACK_AMOUNT = 9_900;
 export const REGEN_PACK_NAME = "다시 생성 10회";
+/** 예전 주문의 결제 금액(9,900원) — 예전 주문을 다시 만들지 않으므로 새 결제에는 쓰지 않는다 */
+export const LEGACY_REGEN_PACK_AMOUNT = 9_900;
 
-/** 결제 주문에 남은 약관 버전으로 새 포함량 대상인지 본다. 버전이 없거나 그 전이면 예전 조건 */
-export function isCurrentAllowanceTerms(termsVersion: unknown): boolean {
-  return typeof termsVersion === "string" && termsVersion.slice(0, 10) >= ALLOWANCE_TERMS_FROM;
-}
-
-export const TERMS_VERSION = "2026-10-09-paid-first-pricing";
+/** 결제 때 동의한 약관 판 — 주문에 남는다. 2026-11-30: 결제한 계획서는 AI로 다시 쓰지 않음(7조) */
+export const TERMS_VERSION = "2026-11-30-no-ai-rewrite";
 
 export const paymentMethodSchema = z.enum(["CARD", "TOSSPAY", "TRANSFER"]);
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;

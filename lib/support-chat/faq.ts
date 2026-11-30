@@ -1,4 +1,4 @@
-import { BUNDLE_PRODUCT_AMOUNT, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, PACKAGE_AMOUNT, REGEN_INCLUDED, REGEN_PACK_AMOUNT, REGEN_PACK_COUNT } from "../payments/domain";
+import { BUNDLE_PRODUCT_AMOUNT, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, PACKAGE_AMOUNT } from "../payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../plan-builder/deck-availability";
 import { journeyStepsText } from "../plan-builder/journey-steps";
 
@@ -62,7 +62,7 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     description: "대화와 계획서 작성",
     items: [
       { id: "write-flow", question: "작성은 어떤 순서로 진행되나요?", answer: `${journeyStepsText()} 순서예요. 홈페이지는 건너뛰고 시작 준비부터 해도 돼요. 왼쪽 메뉴의 ‘내 사업’에서 사업을 누르면 지금 몇 단계인지 보이고, 계획서 화면 아래 ‘다음 단계’ 버튼 하나로 이어갈 수 있어요.`, keywords: ["순서", "진행", "단계", "다음 단계"], link: { href: "/plan", label: "내 사업으로 가기" } },
-      { id: "write-reuse", question: "완성한 계획서를 대화로 고칠 수 있나요?", answer: `네. 같은 사업의 대화에서 바꿀 내용을 말하면 사업안이 고쳐지고, 바뀐 내용에 맞춰 계획서 항목을 다시 써요. 다시 생성은 사업계획서마다 ${REGEN_INCLUDED}회까지 포함되어 있고, 더 필요하면 ${REGEN_PACK_COUNT}회를 ${won(REGEN_PACK_AMOUNT)}에 추가할 수 있어요. 대화 자체와 계획서 글을 직접 고치는 것은 무료예요.`, keywords: ["다시 쓰기", "수정 요청", "대화로 고치", "다시 생성", "토큰 결제"] },
+      { id: "write-reuse", question: "결제한 계획서를 고칠 수 있나요?", answer: "네. 계획서 화면의 ‘직접 고치기’로 글을 바로 고칠 수 있고, 횟수 제한과 추가 비용이 없어요. 고친 글은 내려받는 파일에도 그대로 들어가요. 결제한 계획서는 AI로 다시 쓰지 않으니, 가격·비용 같은 답은 결제하기 전에 확인하고 고쳐 주세요.", keywords: ["다시 쓰기", "수정 요청", "대화로 고치", "다시 생성", "고치", "수정"] },
       { id: "write-finance", question: "재무 숫자도 계산해주나요?", answer: "가격, 원가, 고정비처럼 대화에서 알려 주신 숫자를 근거로 12개월 손익표를 계산해 계획서에 넣어요. 알려 주지 않은 숫자는 지어내지 않고 ‘추가 정의 필요’로 표시해요.", keywords: ["재무", "손익", "숫자 계산", "매출 추정"] },
       { id: "write-facts", question: "인공지능이 없는 실적을 지어내지 않나요?", answer: "확인되지 않은 매출·고객·제휴를 완료 사실처럼 쓰지 않고, 근거가 부족한 부분은 ‘추가 정의 필요’로 표시해 확인할 곳(상권정보시스템, 통계청 등)을 안내해요. 대화에서 구체적으로 알려 주실수록 계획서도 정확해져요.", keywords: ["지어내", "허구", "가짜", "정확", "사실"] },
       { id: "write-continue", question: "중간에 나가면 작성 내용이 사라지나요?", answer: "아니요. 대화와 계획서는 자동 저장돼요. 로그인 상태라면 서버에도 보관되어 다른 기기에서 ‘내 사업’을 열어 이어서 할 수 있어요.", keywords: ["중간에 나가", "사라지", "저장되", "이어서"], link: { href: "/plan", label: "이어서 하기" } },
@@ -73,7 +73,7 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     label: "가격·결제",
     description: "상품별 가격과 결제 방식",
     items: [
-      { id: "pay-price", question: "가격은 얼마인가요?", answer: `사업계획서는 사업 하나당 ${won(PACKAGE_AMOUNT)}, 사업계획서와 그 계획서로 만든 홈페이지(고치기·공개)를 함께 열면 ${won(BUNDLE_PRODUCT_AMOUNT)}, 사업계획서를 먼저 결제했다면 홈페이지만 ${won(HOMEPAGE_PRODUCT_AMOUNT)}이에요. 계획서 다시 생성 ${REGEN_PACK_COUNT}회 추가는 ${won(REGEN_PACK_AMOUNT)}, 내 도메인 연결(1년)은 ${won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(첫해 등록비 포함)이에요. 모두 1회 결제이며 구독이 아니에요.`, keywords: ["가격", "얼마", "비용", "요금"] },
+      { id: "pay-price", question: "가격은 얼마인가요?", answer: `사업계획서는 사업 하나당 ${won(PACKAGE_AMOUNT)}, 사업계획서와 그 계획서로 만든 홈페이지(고치기·공개)를 함께 열면 ${won(BUNDLE_PRODUCT_AMOUNT)}, 사업계획서를 먼저 결제했다면 홈페이지만 ${won(HOMEPAGE_PRODUCT_AMOUNT)}이에요. 내 도메인 연결(1년)은 ${won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(첫해 등록비 포함)이에요. 모두 1회 결제이며 구독이 아니에요.`, keywords: ["가격", "얼마", "비용", "요금"] },
       { id: "pay-scope", question: "결제하면 무엇이 열리나요?", answer: `사업계획서를 결제하면 그 사업의 계획서 전체 항목 작성과 ${FILES} 내려받기가 열려요. ${PPT_NOTE} 홈페이지 편집·공개는 사업계획서 + 홈페이지 묶음으로 함께 열거나, 계획서를 결제한 뒤 홈페이지 상품으로 열어요.`, keywords: ["결제하면", "뭐가 열려", "포함", "범위"] },
       { id: "pay-method", question: "결제 수단은 무엇인가요?", answer: "신용·체크카드로 결제할 수 있으며 나이스페이 결제창에서 안전하게 진행돼요. 결제가 승인되면 바로 열려요.", appAnswer: APP_PAY_METHOD, keywords: ["결제 수단", "카드", "계좌이체", "카카오페이", "토스"] },
       { id: "pay-multi", question: "한 계정으로 여러 사업을 결제할 수 있나요?", answer: "네. 사업마다 따로 결제하는 방식이라 한 계정에서 여러 사업을 각각 결제할 수 있어요. 결제 내역은 메뉴의 ‘내 계정’에서 확인해요.", keywords: ["여러 번", "여러 사업", "여러 문서", "추가 결제", "또 결제"], link: { href: "/plan/me", label: "마이페이지 열기" } },
@@ -146,11 +146,11 @@ const APP_FACT_SWAPS = new Map<string, string>([
 
 export const supportPlatformFacts = [
   "오늘창업은 대화로 사업안을 정리하고(‘새 대화’, /plan/chat?new=1), 그 내용으로 사업계획서를 만들고(/plan/document), 계획서로 홈페이지를 만들고(/plan/homepage), 공개 후 유지보수(홈페이지 고치기·실적 관리)까지 한 사업 안에서 이어가는 서비스예요. 만든 사업은 왼쪽 메뉴 ‘내 사업’(/plan)에, 홈페이지로 들어온 손님 문의는 모든 사업 것이 왼쪽 메뉴 ‘손님 문의’(/plan/inquiries, 예전 이름 ‘내 문의’)에 모여요. 문서 유형을 고르는 화면이나 섹션마다 누르는 ‘이 섹션 만들기’ 버튼은 없어요.",
-  `가격: 사업계획서 사업 하나당 ${won(PACKAGE_AMOUNT)}, 계획서+홈페이지 묶음 ${won(BUNDLE_PRODUCT_AMOUNT)}, 계획서를 결제한 사업의 홈페이지 편집·공개 ${won(HOMEPAGE_PRODUCT_AMOUNT)}(계획서 없이 홈페이지만은 살 수 없음), 내 도메인 연결 1년 ${won(DOMAIN_PRODUCT_AMOUNT)}, 이미 산 도메인의 갱신 ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}, 계획서 다시 생성 ${REGEN_PACK_COUNT}회 추가 ${won(REGEN_PACK_AMOUNT)}. 모두 1회 결제이며 구독이 아니에요.`,
+  `가격: 사업계획서 사업 하나당 ${won(PACKAGE_AMOUNT)}, 계획서+홈페이지 묶음 ${won(BUNDLE_PRODUCT_AMOUNT)}, 계획서를 결제한 사업의 홈페이지 편집·공개 ${won(HOMEPAGE_PRODUCT_AMOUNT)}(계획서 없이 홈페이지만은 살 수 없음), 내 도메인 연결 1년 ${won(DOMAIN_PRODUCT_AMOUNT)}, 이미 산 도메인의 갱신 ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}. 모두 1회 결제이며 구독이 아니에요.`,
   WEB_PAY_FACT,
   `무료 범위: 대화, 무료 창업 상담, 사업 방향 정리는 무료예요. ${FREE_RULE}.`,
   `사업계획서를 결제하면 그 사업의 전체 항목 작성과 ${FILES} 내려받기가 열려요. ${PPT_NOTE}`,
-  `완성한 계획서는 같은 사업의 대화에서 고칠 수 있어요. 바뀐 내용에 맞춰 항목을 다시 쓰는 것은 사업계획서마다 ${REGEN_INCLUDED}회 포함, 더 필요하면 ${REGEN_PACK_COUNT}회를 ${won(REGEN_PACK_AMOUNT)}에 추가해요. 대화와 직접 글 고치기는 무료예요.`,
+  "결제한 계획서는 AI로 다시 쓰지 않아요(다시 생성 상품도 없어요). 글은 계획서 화면의 ‘직접 고치기’로 횟수 제한 없이 무료로 고쳐요. 답(가격·비용 등)은 결제하기 전, 결제 화면의 ‘이 답으로 써요’에서 확인하고 고쳐요.",
   "완성 예시는 ‘내 사업’ 화면 아래 ‘완성 예시 보기’에 있는 소그룹 필라테스 ‘퇴근필라’ 사업계획서예요. 로그인 없이 전체를 읽을 수 있어요.",
   `홈페이지는 완성한 계획서 화면의 ‘다음 단계 · 홈페이지 만들기’에서 초안을 만들고 미리 봐요. 편집과 공개는 홈페이지 상품(계획서와 함께 ${won(BUNDLE_PRODUCT_AMOUNT)}, 계획서 결제 후 ${won(HOMEPAGE_PRODUCT_AMOUNT)}) 결제 후 열리며 무료 주소로 공개돼요. 내 도메인 연결은 별도 상품(${won(DOMAIN_PRODUCT_AMOUNT)}/1년)이에요.`,
   "재무 숫자는 대화에서 알려 준 가격·원가·고정비 등을 근거로 12개월 손익표를 계산해 넣어요. 확인되지 않은 매출·고객·제휴를 완료 사실처럼 쓰지 않으며, 근거가 부족한 부분은 ‘추가 정의 필요’로 표시해요.",

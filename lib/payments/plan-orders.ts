@@ -6,14 +6,23 @@ import { randomUUID } from "node:crypto";
 import { testPlanPrice } from "./test-price";
 import { getServerSupabase } from "../persistence";
 import { readDomainRequest, type DomainRequest } from "../landing/domain-purchase";
-import { PACKAGE_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, REGEN_PACK_AMOUNT, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_AMOUNT, TOKEN_PACK_TOKENS } from "./domain";
+import { PACKAGE_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, LEGACY_REGEN_PACK_AMOUNT, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_AMOUNT, TOKEN_PACK_TOKENS } from "./domain";
 
-/** 파는 것 — 계획서 / 홈페이지 / 다시 생성 묶음 / 도메인 연결+호스팅 / 도메인 구매+연결 / AI 수정 토큰 */
+/*
+ * 주문에 적히는 상품 — 계획서 / 홈페이지 / 묶음 / 도메인 연결+호스팅 / 도메인 구매+연결.
+ * "regen"(다시 생성 10회) · "tokens"(AI 수정 토큰)은 판매를 마친 예전 상품이다(2026-11-30). 예전 주문을 읽고(내 계정 결제 내역 · 환불) 이름을 보이려고만 남긴다.
+ */
 export type PlanProduct = "plan" | "homepage" | "bundle" | "regen" | "domain" | "domain-purchase" | "tokens";
+/** 지금 파는 상품 — 결제 화면 · 서버 결제 준비 · 앱 결제가 이 목록만 받는다 */
+export const SELLABLE_PRODUCTS = ["plan", "homepage", "bundle", "domain", "domain-purchase"] as const satisfies readonly PlanProduct[];
+export type SellableProduct = (typeof SELLABLE_PRODUCTS)[number];
+export function sellableProduct(value: unknown): SellableProduct | null {
+  return SELLABLE_PRODUCTS.find(product => product === value) ?? null;
+}
 
 export function productAmount(product: PlanProduct, planType: string): number {
   switch (product) {
-    case "regen": return REGEN_PACK_AMOUNT;
+    case "regen": return LEGACY_REGEN_PACK_AMOUNT; // 판매 종료 — 예전 주문 표시용
     case "homepage": return HOMEPAGE_PRODUCT_AMOUNT;
     case "bundle": return BUNDLE_PRODUCT_AMOUNT;
     case "domain": return DOMAIN_PRODUCT_AMOUNT;

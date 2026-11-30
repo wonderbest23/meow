@@ -21,7 +21,7 @@ async function purchaseRules() {
   await savePlanState("owner-other", { business, plans: [plan("plan-other")], activePlanId: "plan-other" });
   await deletePlanById(me.hash, "plan-gone");
 
-  for (const product of ["plan", "bundle", "homepage", "regen"] as const) {
+  for (const product of ["plan", "bundle", "homepage"] as const) {
     for (const planId of ["plan-gone", "plan-other", "plan-never"]) {
       const blocked = await purchaseBlocked(product, planId, me);
       assert.equal(blocked?.status, 404, `${product} for ${planId} is refused before any purchase check`);
@@ -29,16 +29,21 @@ async function purchaseRules() {
     }
   }
   // 내 목록에 있는 문서는 예전 규칙으로 넘어간다(메모리 모드는 결제 권한이 모두 열린 것으로 보므로 '이미 열림'이 나온다)
-  assert.equal(await purchaseBlocked("regen", "plan-live", me), null, "regen on my live document is allowed");
   assert.equal((await purchaseBlocked("plan", "plan-live", me))?.status, 409, "live document reaches the already-paid rule");
-  // 다시 생성 횟수는 계획서를 결제한 사업에만 판다 — 결제 전 사업이면 계획서 결제로 안내한다(메모리 모드는 모두 결제된 것으로 보여 규칙이 있는지만 본다)
-  assert.match(readFileSync(new URL("../lib/payments/purchase-rules.ts", import.meta.url), "utf8"), /product === "regen"[\s\S]{0,400}plan_required[\s\S]{0,40}product: "plan"/);
+  // 다시 생성 10회 · AI 수정 토큰은 판매를 마쳤다(2026-11-30) — 결제 준비가 계획서 결제로 바꾸지 않고 거절한다
+  assert.doesNotMatch(readFileSync(new URL("../lib/payments/purchase-rules.ts", import.meta.url), "utf8"), /"regen"/);
   assert.equal(await planNotInMyList("plan-live", me.hash), null);
   assert.equal((await planNotInMyList("plan-gone", me.hash))?.status, 404);
 
   // 카드 결제 준비와 앱 결제 시작이 모두 이 확인을 거친다(도메인 결제도 같은 확인)
   const prepare = readFileSync(new URL("../app/api/payments/plan/prepare/route.ts", import.meta.url), "utf8");
   assert.match(prepare, /purchaseBlocked\(product, planId/);
+  // 판매를 마친 상품을 예전 링크로 보내도 49,000원 계획서 결제로 바뀌지 않고 거절된다(2026-11-30)
+  assert.match(prepare, /body\.product === "regen" \|\| body\.product === "tokens"\) return NextResponse\.json\(\{ error: "product_closed"/);
+  const { IAP_PRODUCT_IDS, iapProduct, iapProductFromStoreId } = await import("../lib/payments/iap-products");
+  assert.equal(iapProduct("regen"), null, "the app no longer starts a regeneration purchase");
+  assert.equal(iapProductFromStoreId("oneulstart.regen10"), null);
+  assert.deepEqual(Object.keys(IAP_PRODUCT_IDS).sort(), ["bundle", "homepage", "plan"]);
   assert.match(prepare, /product === "domain" \|\| product === "domain-purchase"\) \{\s*\/\/[^\n]*\n\s*const missing = await planNotInMyList\(planId, identity\.hash\);/);
   const iapStart = readFileSync(new URL("../app/api/payments/iap/start/route.ts", import.meta.url), "utf8");
   assert.match(iapStart, /purchaseBlocked\(product, planId/);
@@ -103,18 +108,13 @@ async function firstGenerationLedger() {
     throw new Error(`Unexpected fixture path ${url.pathname}`);
   };
   try {
-    const { firstGenerationRecorded, recordFirstGeneration, resolveRegenQuota, recordRegen, FIRST_GENERATION_PREFIX } = await import("../lib/plan-builder/regen-quota");
+    const { firstGenerationRecorded, recordFirstGeneration, FIRST_GENERATION_PREFIX } = await import("../lib/plan-builder/first-generation");
     assert.equal(await firstGenerationRecorded("plan-live", "market/customers"), false, "nothing generated yet");
     await recordFirstGeneration("plan-live", "owner-guards", "market/customers");
     assert.deepEqual(rows, [{ plan_id: "plan-live", owner_hash: "owner-guards", section_key: `${FIRST_GENERATION_PREFIX}market/customers`, ok: false }]);
     assert.equal(await firstGenerationRecorded("plan-live", "market/customers"), true, "an unsaved first generation is remembered");
     assert.equal(await firstGenerationRecorded("plan-live", "market/competition"), false, "per section");
     assert.equal(await firstGenerationRecorded("plan-other", "market/customers"), false, "per document");
-    // 첫 생성 표시는 남은 횟수를 깎지 않는다(ok=true 만 센다)
-    const before = await resolveRegenQuota("plan-live");
-    assert.equal(before.used, 0);
-    await recordRegen("plan-live", "owner-guards", "market/customers", true);
-    assert.equal((await resolveRegenQuota("plan-live")).used, 1, "the following generation is counted as a regeneration");
     failReads = true;
     assert.equal(await firstGenerationRecorded("plan-live", "market/customers"), null, "an unreadable ledger is reported, not treated as a first generation");
   } finally {
@@ -131,9 +131,9 @@ function generateRouteWiring() {
     assert(route.indexOf(call) > guard, `${call} runs only after the saved-document check`);
   }
   assert.match(route, /firstGenerationRecorded\(savedPlan\.id, sectionKey\)/, "unsaved first generations are looked up");
-  assert.match(route, /if \(existing\?\.markdown \|\| firstServed\)/, "a repeated unsaved generation goes through the regen quota");
+  assert.match(route, /if \(existing\?\.markdown \|\| firstServed\) return NextResponse\.json\(\{ error: REWRITE_CLOSED_CODE/, "a written or repeated unsaved section is never generated again (2026-11-30)");
   assert.equal(route.match(/await markFirstGeneration\(\)/g)?.length, 2, "both streaming and plain paths remember the first AI generation");
-  assert.match(route, /regenPlanId = savedPlan\.id/);
+  assert.doesNotMatch(route, /regen|quota/i, "no regeneration count is read or sold");
 }
 
 async function main() {

@@ -1,4 +1,4 @@
-import type { PlanProduct } from "./plan-orders";
+import { SELLABLE_PRODUCTS, type PlanProduct } from "./plan-orders";
 import { readDomainRequest } from "../landing/domain-purchase";
 
 /*
@@ -8,7 +8,8 @@ import { readDomainRequest } from "../landing/domain-purchase";
  */
 export type ReorderTarget = { planId: string; planType: string; product: PlanProduct; domain?: string };
 
-const PRODUCTS: ReadonlySet<string> = new Set<PlanProduct>(["plan", "homepage", "bundle", "regen", "domain", "domain-purchase", "tokens"]);
+/* 지금 파는 상품만 — 판매를 마친 예전 상품(다시 생성 · AI 수정 토큰) 주문은 내 사업으로 보낸다 */
+const PRODUCTS: ReadonlySet<string> = new Set<string>(SELLABLE_PRODUCTS);
 const text = (value: unknown, max: number) => (typeof value === "string" && value.trim() && value.trim().length <= max ? value.trim() : null);
 
 export function reorderTarget(opportunity: Record<string, unknown> | null | undefined): ReorderTarget | null {
