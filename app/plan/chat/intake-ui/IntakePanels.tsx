@@ -32,6 +32,7 @@ import { MessageMeta, WorkLog } from "./WorkLog";
 import { FILL_NOTICE_TAIL, shapedNoticeBusiness } from "../../../../lib/plan-builder/intake-core";
 import { orderTimeline, timelineTime, type TimelineEntry } from "./timeline";
 import { WorkNarration } from "../../WorkNarration";
+import { KeyMarked } from "./key-marks";
 import { designNarration } from "../../../../lib/plan-builder/work-narration";
 import { editFoundItem, marginLogItem } from "./work-log";
 import { splitSectionEditMessage } from "../../../../lib/plan-builder/studio-plan-edit";
@@ -981,15 +982,20 @@ export function DesignProgress({ snapshot, announce = false }: { snapshot: Intak
   const narration = designNarration({ status: active && job ? job.status : null, elapsedMs: elapsed, answered: snapshot.coreAnswered, facts: snapshot.narration, slow: view.slow ? { seconds: view.elapsedSeconds } : null });
   const current = narration.lines.at(-1)?.text ?? "사업 방향 정리 중";
   /*
-   * 기다리는 동안은 한 줄만 — Claude 의 '생각 중 ›'처럼 반짝이는 한 줄과 걸리는 시간, 누르면 쌓인 사실 줄이 펼쳐진다(2026-11-29 사장님: 과한 설명).
-   * 예전엔 ✓ 사실 줄 · 지금 하는 일 · 걸리는 시간 · 철학자의 말이 네다섯 줄로 늘 펼쳐져 있었다.
+   * 2026-11-30 사장님: "1~2분 걸리면 이탈해도 되는지 안내도 없고, 어떤 과정을 하는지 표시가 안 돼서 진행 중인지도 모르겠어."
+   * 그래서 접지 않는다(2026-11-29 의 접힌 한 줄 '생각 중 ›'을 바꾼다): 반짝이는 머리 줄 + 걸리는 시간,
+   * 그 아래 지금 하는 일 목록(실제 신호로 쌓이는 ✓ 줄, 맨 아래 줄이 지금 하는 일), 마지막에 나가도 된다는 한 줄.
+   * 나가도 된다는 말은 사실이다 — 운영에서는 정리가 서버 작업(Cloudflare Workflow, intake-http dispatchIntakeJob)으로 돌고 결과가 사업에 저장되어,
+   * 다시 열면 그 결과가 여기 보인다. 희망 한마디 · 철학자의 말은 이 자리에 넣지 않는다(장식 없이 사실만). 머리 줄이 걸리는 시간을 말하므로 줄마다의 '보통 1~2분'은 뺀다.
    */
   const slowNote = view.slow ? `평소보다 오래 걸려요 · ${view.elapsedSeconds}초` : "보통 1~2분";
+  const steps = { hope: null, lines: narration.lines.map(line => line.state === "active" ? { ...line, note: undefined } : line) };
   return <div className={styles.jobChat} data-kind="design" data-design-progress>
-    <details className={styles.designFold}>
-      <summary><LoaderCircle size={15} className={styles.spinner} aria-hidden="true" /><span className={styles.speakerStatus}>사업 방향을 정리하고 있어요</span><small>{slowNote}</small><ChevronRight size={14} className={styles.designFoldIcon} aria-hidden="true" /></summary>
-      <WorkNarration narration={narration} />
-    </details>
+    <div className={styles.designWait}>
+      <p className={styles.designWaitHead}><LoaderCircle size={15} className={styles.spinner} aria-hidden="true" /><span className={styles.speakerStatus}>사업 방향을 정리하고 있어요</span><small>{slowNote}</small></p>
+      <WorkNarration narration={steps} />
+      <p className={styles.designWaitLeave}>화면을 나가도 계속 정리해요. 다시 오면 결과가 여기 있어요.</p>
+    </div>
     <span className={styles.srOnly} role="progressbar" aria-label="사업 방향 정리" aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent} />
     {announce && <span className={styles.srOnly} role="status" aria-live="polite">사업 방향 정리 중 · {current}</span>}
   </div>;
@@ -1182,43 +1188,40 @@ export function DesignResult({ snapshot, disabled, onName }: { snapshot: IntakeS
   const askShopName = operating && !snapshot.coach.business.nameConfirmed;
   const shownName = custom ?? (askShopName ? "" : current);
   const shopName = shownName.replace(/\s+/g, " ").trim();
-  if (operating) return <section className={styles.result} aria-label="결과">
-    <div className={styles.resultBlock}>
-      <p className={styles.resultLabel}>{askShopName ? "지금 쓰는 가게 이름을 알려 주세요" : "지금 가게 이름"}</p>
+  /*
+   * 2026-11-30 사장님: "처음부터 다 열리게 해, 접기 버튼이 있어서 더 없어 보여. 강조만 노란 펜으로 칠해서 맥락만 보여 주면 되잖아."
+   * 그래서 접는 줄('사업 방향 · 열기')과 글 접기('전체 내용 보기')를 없애고 모든 칸을 처음부터 펼친다(2026-11-29 시안 #487 의 접힌 카드를 바꾼다).
+   * 칸은 한 규칙으로만 그린다: 같은 작은 머리 글자 + 본문, 칸 사이는 가는 선과 같은 세로 간격(resultPart). 카드 안 · 밖으로 나뉘지 않는다.
+   * 뒤에 오는 '제가 정한 값'(BusinessIntake)도 같은 칸 모양이다. 핵심 숫자 · 낱말은 노란 형광펜(KeyMarked).
+   */
+  const marks = [current];
+  const part = (label: string, body: ReactNode, key = label) => <div key={key} className={styles.resultPart}><h3 className={styles.resultLabel}>{label}</h3>{body}</div>;
+  const text = (value: string) => <p className={styles.resultText}><KeyMarked text={value} words={marks} className={styles.keyMark} /></p>;
+  const headline = <p className={styles.resultHeadline}><KeyMarked text={identity.headline} className={styles.keyMark} /></p>;
+  if (operating) return <section className={styles.result} aria-label="결과" data-result-open>
+    {part(askShopName ? "지금 쓰는 가게 이름을 알려 주세요" : "지금 가게 이름", <>
       {onName ? <form className={styles.identityCustom} onSubmit={event => { event.preventDefault(); if (shopName && (askShopName || shopName !== current)) { onName(shopName); setCustom(null); } }}>
           <TextField aria-label="지금 가게 이름" maxLength={40} value={shownName} onChange={event => setCustom(event.target.value)} placeholder="간판에 적힌 이름 (예: 망원 아침빵집)" />
           <AppButton type="submit" variant="secondary" className={styles.secondaryButton} disabled={disabled || !shopName || !askShopName && shopName === current}>이 이름으로</AppButton>
-        </form> : <h2 className={styles.resultName}>{businessDisplayName(current)}</h2>}
+        </form> : <p className={styles.resultNameText}>{businessDisplayName(current)}</p>}
       <small className={styles.identityNote}>{askShopName ? "간판·스토어에 쓰는 이름을 적으면 계획서와 홈페이지에 그 이름이 들어가요. 적기 전까지는 임시 이름으로 둬요." : "계획서와 홈페이지에 이 이름이 들어가요."}</small>
       {onName && <div className={styles.resultNames} role="group" aria-label="추천 이름">
         {showNames ? identity.names.filter(item => item.name !== current).map(item => <button key={item.name} type="button" className={styles.chip} disabled={disabled} onClick={() => { setCustom(null); onName(item.name); }}>{item.name}</button>)
           : <button type="button" className={styles.chip} disabled={disabled} onClick={() => setShowNames(true)}>새 이름 추천 보기</button>}
       </div>}
-    </div>
-    <div className={styles.resultBlock}>
-      <p className={styles.resultLabel}>결과 요약</p>
-      <p className={styles.resultHeadline}>{identity.headline}</p>
-      <dl className={styles.resultSummary}>
-        <div><dt>이렇게 바꿔 봐요</dt><dd><ConversationText text={design.startingPlan.scope} /></dd></div>
-        <div><dt>먼저 해볼 일</dt><dd><ConversationText text={design.nextAction.action} /></dd></div>
-      </dl>
-    </div>
+    </>, "name")}
+    {part("사업 방향", headline)}
+    {part("이렇게 바꿔 봐요", text(design.startingPlan.scope))}
+    {part("먼저 해볼 일", text(design.nextAction.action))}
   </section>;
-  /*
-   * 대화 칸에는 한 줄 요약과 '사업 방향' 접힌 줄만 둔다(2026-11-29 사장님: "어차피 계획서를 볼 건데 왜 이렇게 복잡하지?").
-   * 이름 후보 · 시작 방법 · 먼저 해볼 일은 펼치면 나온다 — 없앤 것은 없다. 이름을 직접 고치는 중에는 펼쳐 둔다.
-   */
-  return <section className={styles.result} aria-label="결과" data-result-compact>
-    <p className={styles.resultHeadline}>{identity.headline}</p>
-    <details className={styles.resultMore} open={custom !== null || undefined}>
-      <summary><span><small>사업 방향</small><b className={styles.resultName}>{businessDisplayName(current)}</b></span><i aria-hidden="true">열기</i></summary>
-    <div className={styles.resultBlock}>
-      <p className={styles.resultLabel}>사업 이름</p>
+  return <section className={styles.result} aria-label="결과" data-result-open>
+    {part("사업 방향", headline)}
+    {part("사업 이름", <>
+      <p className={styles.resultNameText}>{businessDisplayName(current)}</p>
       {onName && (custom === null
         ? <div className={styles.resultNames} role="group" aria-label="추천 이름">
             {original && <button type="button" className={styles.chip} disabled={disabled} onClick={() => onName(original)}>{original} <small className={styles.chipNote}>처음 이름</small></button>}
-            {showNames ? identity.names.filter(item => item.name !== current && item.name !== original).map(item => <button key={item.name} type="button" className={styles.chip} disabled={disabled} onClick={() => onName(item.name)}>{item.name}</button>)
-              : <button type="button" className={styles.chip} disabled={disabled} onClick={() => setShowNames(true)}>새 이름 추천 보기</button>}
+            {identity.names.filter(item => item.name !== current && item.name !== original).map(item => <button key={item.name} type="button" className={styles.chip} disabled={disabled} onClick={() => onName(item.name)}>{item.name}</button>)}
             <button type="button" className={styles.chip} disabled={disabled} onClick={() => setCustom(identity.names.some(item => item.name === current) ? "" : current)}>직접 수정하기</button>
           </div>
         : <form className={styles.identityCustom} onSubmit={submitCustom}>
@@ -1226,14 +1229,9 @@ export function DesignResult({ snapshot, disabled, onName }: { snapshot: IntakeS
             <AppButton type="submit" variant="secondary" className={styles.secondaryButton} disabled={disabled || !custom.trim()}>이 이름으로</AppButton>
             <AppButton type="button" variant="text" className={styles.textButton} onClick={() => setCustom(null)}>취소</AppButton>
           </form>)}
-    </div>
-    <div className={styles.resultBlock}>
-      <dl className={styles.resultSummary}>
-        <div><dt>{operating ? "이렇게 바꿔 봐요" : "이렇게 시작해요"}</dt><dd><ConversationText text={design.startingPlan.scope} /></dd></div>
-        <div><dt>먼저 해볼 일</dt><dd><ConversationText text={design.nextAction.action} /></dd></div>
-      </dl>
-    </div>
-    </details>
+    </>)}
+    {part("이렇게 시작해요", text(design.startingPlan.scope))}
+    {part("먼저 해볼 일", text(design.nextAction.action))}
   </section>;
 }
 

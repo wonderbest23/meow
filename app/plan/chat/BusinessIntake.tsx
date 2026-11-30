@@ -25,8 +25,8 @@ import { LiveComment, useLiveComment } from "./intake-ui/LiveComment";
 import { useAnswerSuggestions } from "./intake-ui/AnswerSuggestions";
 import { intakeNextStep, chatReflectStyle, choiceDraftSubmission, isHybridQuestion, COUNT_PREFIX, customCandidateDraftKey, draftKey, emptyAnswer, emptyDraft, entryMessage, entrySubmission, confirmedEntryCommand, isConsultationText, needsPolling, parseDraft, persistDraft, previewIntakeAnswer, answerConflictRetry, guestOwnerAdoptable, clearConflictDraft, readIntakePayload, routeComposerInput, easyNumberRetryHint, seedAnswerDraft, settleDraft, shouldAcceptSnapshot, shouldShowIdeaExploration, summaryAnswerText, withRo, answerCheckPrompt, type IntakeDraft, type PendingRequest, type SuggestedNumber, looseUnknownReply } from "./intake-ui/model";
 import { readChatResponse } from "../../../lib/http/read-chat-response";
-import { sectorCheckPrompt } from "../../../lib/plan-builder/intake-core";
-import { UNDERSTAND_WAIT_MS, understandStillUseful } from "../../../lib/plan-builder/intake-timing";
+import { sectorCheckPrompt, shapedNoticeBusiness } from "../../../lib/plan-builder/intake-core";
+import { UNDERSTAND_WAIT_MS, understandHoldsQuestion, understandStillUseful } from "../../../lib/plan-builder/intake-timing";
 import styles from "./intake.module.css";
 import chatUi from "../../../components/coach-chat-ui.module.css";
 import ChatLoading from "./loading";
@@ -1070,7 +1070,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       .finally(() => { window.clearTimeout(timer); readingTypedRef.current = false; setReadingTyped(false); });
   };
   const submitComposer = () => {
-    if (answerBlocked || !loaded || unfinishedText || understandingRef.current || readingTypedRef.current) return;
+    if (answerBlocked || !loaded || unfinishedText || understandHoldRef.current || readingTypedRef.current) return;
     if (!plan) {
       const text = entryMessage(draftRef.current);
       if (text.length > 1200) { setError("처음 사업 설명은 1,200자 이내로 나눠 보내 주세요. 입력한 내용은 그대로 보관했어요."); return; }
@@ -1986,6 +1986,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     ? Object.entries(plan.intake.answers).filter(([id]) => id !== question.id && plan.questions.some(item => item.id === id))
       .map(([id, answer]) => ({ id, order: plan.coach.messages.findIndex(message => message.id === answer.messageId) })).filter(item => item.order >= 0)
       .sort((a, b) => b.order - a.order)[0]?.id ?? null : null;
+  /*
+   * 앞 답이 이미 화면에서 바로 고칠 수 있는 알약('적어 주신 말로 이렇게 잡아 봤어요' + 사업 한 줄 ✎)으로 보이면 '앞 질문 고치기'를 두지 않는다 —
+   * 같은 답을 고치는 단추가 두 개였다(2026-11-30 사장님 '메이플'). 다음 질문부터는 앞 답이 달라 다시 같은 자리에 나온다.
+   */
+  const previousShown = previousAnswerId === "business" && !!plan?.coach.messages.some(message => message.role === "assistant" && shapedNoticeBusiness(message.text));
+  const backAnswerId = previousShown ? null : previousAnswerId;
   // 지난 답을 고칠 때는 카드 머리를 예전 '답변 수정 · 현재 질문으로' 줄이 맡는다
   const questionCard = pro && !!plan && !!question;
   /* 질문 번호는 칸 맨 위 진행 줄('사업 방향 정하기 ▬ 10 / 14')이 한 번만 말한다 — 카드·머리줄까지 세 번 보였다(PC 점검 2026-10-24) */
@@ -1993,7 +1999,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const questionCardFoot = questionCard ? <div className={styles.questionCardFoot}>
     {/* '보기에 없으면 아래에 바로 적어 주세요'는 뺐다 — 입력칸이 바로 아래 있다(2026-11-29 과한 설명 정리) */}
     {question?.id === "industry" && <span>업종 이름을 아래에 적으면 찾아 드려요</span>}
-    {previousAnswerId && <button type="button" className={styles.questionCardBack} disabled={answerBlocked} onClick={() => editQuestion(previousAnswerId)}><Undo2 size={13} aria-hidden="true" />앞 질문 고치기</button>}
+    {backAnswerId && <button type="button" className={styles.questionCardBack} disabled={answerBlocked} onClick={() => editQuestion(backAnswerId)}><Undo2 size={13} aria-hidden="true" />앞 질문 고치기</button>}
   </div> : undefined;
   /* 입력칸 위 칩은 질문 이름만 — 질문 번호는 위 진행 줄이 말한다(r37 글 점검). 지난 답을 고칠 때만 '고치기'를 붙인다 */
   const questionTarget = pro && !studioRoute && questionComposer && question && plan ? draft.editingId ? `${question.label} 고치기` : question.label : "";
@@ -2026,14 +2032,20 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    */
   const understandId = plan && !plan.hasDocuments && plan.intake.mode === "startup" && plan.intake.depth !== "expert" && !plan.intake.understood && plan.intake.answers.business?.status === "answered" && understandStillUseful(plan.intake.answers, !!plan.coach.design) ? plan.planId : "";
   /*
-   * 읽는 동안에는 다음 질문을 보이지 않는다 — 준비금 질문을 먼저 띄웠더니 읽은 값(문장 속 준비금)이 도착하며 질문이 바뀌고,
-   * 그 순간 적은 답이 저장되지 않았다(실제 AI 점검 2026-11-14). 읽기가 끝나거나 기다림(UNDERSTAND_WAIT_MS)이 지나면 진행한다.
+   * 읽는 동안에도 다음 질문을 바로 보인다(2026-11-30 사장님: 예산 질문까지 3초 넘게 기다렸다). 예전엔 읽기가 끝날 때까지 질문을 숨겼다 —
+   * 준비금 질문을 먼저 띄웠더니 읽은 값(문장 속 준비금)이 도착하며 질문이 바뀌고, 그 순간 적은 답이 저장되지 않았기 때문이다(실제 AI 점검 2026-11-14).
+   * 이제 그 일은 저장 쪽이 막는다: 읽은 값은 지금 보이는 질문과 손님이 답한 칸을 건드리지 않는다(intake-service understand). 그래서 기다릴 까닭이 없다.
+   * 단, 기준표가 아무 칸도 못 채운 첫 말('퇴사하고 싶다')은 읽기가 사업을 새로 잡으므로 예전처럼 기다린다(understandHold).
    * 화면이 요청을 끊어도 서버는 멈추지 않는다 — 서버는 요청을 받은 때부터 재서 시한(intake-timing UNDERSTAND_SAVE_BY_MS)이 지나면 저장하지 않고,
    * 화면은 읽기가 어떻게 끝나든(읽음 · 읽을 것 없음 · 끊김 · 실패) 저장본을 한 번 다시 받아 더 새 판(revision)이면 깐다(catchUpSnapshot).
    * 예전엔 200을 받았을 때만 다시 불러와, 끊긴 뒤 서버가 저장하면 화면은 옛 판으로 답을 보내 409로 막혔다(2026-11-17 운영, 로그인 안 한 손님).
    */
   const [understandDone, setUnderstandDone] = useState("");
   const understanding = !!understandId && understandDone !== understandId;
+  /* 기다리는 것은 기준표가 아무 칸도 못 채운 첫 말일 때뿐 — 읽기가 사업을 새로 잡아 질문이 통째로 바뀐다(intake-timing understandHoldsQuestion) */
+  const understandHold = understanding && !!plan && understandHoldsQuestion(plan.intake.answers);
+  const understandHoldRef = useRef(false);
+  useEffect(() => { understandHoldRef.current = understandHold; });
   const understandAsked = useRef(new Set<string>());
   useEffect(() => {
     if (!understandId || understandAsked.current.has(understandId)) return;
@@ -2059,8 +2071,6 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    * 재생하든 안 하든 새로 채운 상자는 접힌 한 줄 요약으로 끝난다. 움직임 줄이기를 켰으면 재생 없이 바로 요약 줄.
    */
   /* 채움 상자 재생(FillThinking)은 대화에서 뺐다(2026-11-28) — 일반 모드는 먼저 채운 값을 계획서 직전 '제가 정한 값'에서만 보여 준다 */
-  const understandingRef = useRef(false);
-  useEffect(() => { understandingRef.current = understanding; });
   // 읽기 시작하면 '적은 글을 읽고 있어요' 줄까지, 끝나면 다음 질문까지 내린다
   useEffect(() => { follow.current = true; const frame = requestAnimationFrame(scrollToCurrent); return () => cancelAnimationFrame(frame); }, [understanding, scrollToCurrent]);
   const priceAnswer = plan?.intake.answers.price;
@@ -2265,10 +2275,10 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
                * 생각 표시는 한 번만 — 채움 상자가 재생 중이면(fillPlay) 그 상자가 읽기가 끝날 때까지 접지 않고 머리줄로 '적은 글을 읽고 있어요…'를 이어 보인다(hold).
                * 예전엔 상자가 접힌 뒤에도 이 줄이 2~4초 남아 생각 표시가 두 번 보였다(2026-11-17 사장님). 재생하지 않을 때(움직임 줄이기 · 다시 연 대화)만 이 줄.
                */
-              { key: "thinking", place: { kind: "end", rank: 16 }, value: understanding && <div role="status"><ThinkingLine title="적은 글을 읽고 있어요" note="말하지 않은 것은 같은 업종 기준값으로 먼저 채우고 있어요." /></div> },
-              { key: "reading", place: { kind: "end", rank: 17 }, value: readingTyped && !understanding && <div role="status"><ThinkingLine title="답을 읽고 있어요" note="적은 글에서 이 질문에 맞는 값을 찾고 있어요." /></div> },
+              { key: "thinking", place: { kind: "end", rank: 16 }, value: understandHold && <div role="status"><ThinkingLine title="적은 글을 읽고 있어요" note="말하지 않은 것은 같은 업종 기준값으로 먼저 채우고 있어요." /></div> },
+              { key: "reading", place: { kind: "end", rank: 17 }, value: readingTyped && !understandHold && <div role="status"><ThinkingLine title="답을 읽고 있어요" note="적은 글에서 이 질문에 맞는 값을 찾고 있어요." /></div> },
               /* 지금 차례 — 질문 카드 · 입력 중 점은 늘 맨 끝. 계획서를 쓰기 시작한 뒤의 진행 · 마무리 카드는 작성 시작 시각 자리(그 뒤 대화 · 고치기는 아래로) */
-              { key: "current", place: closingTurn ? { kind: "local", at: timelineTime(generation.state?.startedAt), rank: generation.state?.startedAt ? 0 : -1 } : { kind: "end", rank: 18 }, value: <div ref={currentTurn} className={styles.currentTurn} data-timeline={closingTurn ? "local" : "end"} aria-busy={!!replyTurn} hidden={showReview || understanding} data-reveal-skip={revealSkip === question?.id || undefined} onPointerDownCapture={() => setRevealSkip(question?.id ?? null)}>
+              { key: "current", place: closingTurn ? { kind: "local", at: timelineTime(generation.state?.startedAt), rank: generation.state?.startedAt ? 0 : -1 } : { kind: "end", rank: 18 }, value: <div ref={currentTurn} className={styles.currentTurn} data-timeline={closingTurn ? "local" : "end"} aria-busy={!!replyTurn} hidden={showReview || understandHold} data-reveal-skip={revealSkip === question?.id || undefined} onPointerDownCapture={() => setRevealSkip(question?.id ?? null)}>
               {/* 쓰는 동안 받아 둔 요청을 보내 채팅 수정 화면이 되어도 마무리 말(계획서 보기 · 홈페이지 만들기)을 먼저 남기고 그 아래에 제안 카드 */}
               {editTurn && !replyTurn ? <>{studioTurn}<EditChatTurn intro={!embedded} pro={pro} chapters={editChapters} snapshot={plan} disabled={blocked || aiBusy} onSend={text => void send({ action: "edit", message: text })} onApply={() => void send({ action: "edit-apply" })} onDismiss={() => void send({ action: "edit-dismiss" })} />{nextStep === "prepare" && <NextStepAction reflect={reflectStyle} preparing={preparing} payNote={payNote} payLabel={payLabel} loginNote={prepareLoginNote} unpaid={unpaidPlan} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}</> : locked && !replyTurn ? <>{studioTurn ?? (plan.documentStatus === "stale" ? null : <DocumentLockedTurn pro={pro} planId={plan.planId} chatEdit={COACH_EDIT_CHAT} onChatEdit={embedded ? () => { follow.current = true; focusComposer(); } : undefined} partial={plan.missingSections ? unpaidPlan ? "preview" : "missing" : undefined} remaining={plan.missingSections} onPlan={embedded ? () => showPlan(plan.planId) : undefined} />)}{nextStep === "prepare" && !studioRun && <NextStepAction reflect={reflectStyle} preparing={preparing} payNote={payNote} payLabel={payLabel} loginNote={prepareLoginNote} unpaid={unpaidPlan} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}</> : replyTurn ? <ReplyTyping /> : intentConfirmation || amountConfirmation || sectorConfirmation || (question ? <QuestionForm key={`${question.id}:${draft.editingId ?? "current"}`} inChat cardLabel={questionCardLabel} cardFoot={questionCardFoot} question={question} snapshot={plan} draft={questionDraft} editing={!!draft.editingId} refining={draft.refiningId === question.id} suggestions={answerSuggestions.forQuestion(question.id)} disabled={answerBlocked} onChange={(answer, submit) => { editDraft({ ...draftRef.current, mode: "answer", answers: { ...draftRef.current.answers, [question.id]: { ...answer, label: question.label } } }); if (submit) autoSubmit.current = question.id; }} coach={coach} ksicQuery={coach && question.id === "industry" ? questionDraft.text : undefined} onCarry={carryDraft} onComposer={focusComposer} onAnswer={answerQuestion} onCancel={() => { follow.current = true; writeDraft({ ...draftRef.current, editingId: null, refiningId: null }); }} /> : draft.editingId ? <section className={styles.complete}><h2>이전 질문의 입력이 남아 있어요</h2><p>현재 사업 정보에 맞춰 질문 구성이 달라졌습니다.</p><AppButton type="button" variant="secondary" className={styles.secondaryButton} onClick={() => writeDraft({ ...draftRef.current, editingId: null, refiningId: null })}>현재 질문으로</AppButton></section> : <section className={styles.complete}>
                 {designRunning || designStarting || reflecting ? <DesignProgress snapshot={plan} announce /> : <>
@@ -2286,13 +2296,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
                 {/* 계획서 만들기 직전 한 번 — AI 가 정한 값(가격 · 비용 · 예산 먼저). 엉뚱한 숫자로 계획서를 받지 않게(2026-11-28 사장님) */}
                 {nextStep === "prepare" && !studioTurn && filledAnswers.length > 0 && <section className={styles.assumed} aria-label="제가 정한 값">
                   <h3 title="맞지 않으면 눌러서 고쳐 주세요">제가 정한 값</h3>
-                  {(() => {
-                    // 돈과 닿는 값(가격 · 한 건 비용 · 매달 비용 · 예산)만 밖에 두어 틀린 값이 바로 보이게 하고, 나머지는 접는다(2026-11-29: 알약 10개 속에서 틀린 값이 묻혔다)
-                    const sorted = [...filledAnswers].sort((a, b) => Number(!MONEY_FIRST.has(a.id)) - Number(!MONEY_FIRST.has(b.id)));
-                    const money = sorted.filter(item => MONEY_FIRST.has(item.id)), shown = (money.length ? money : sorted).slice(0, 4), rest = sorted.filter(item => !shown.includes(item));
-                    const chip = (item: typeof sorted[number]) => <button type="button" key={item.id} disabled={blocked} onClick={() => editQuestion(item.id)}><small>{item.label}</small>{item.value}</button>;
-                    return <><div>{shown.map(chip)}</div>{rest.length > 0 && <details className={styles.assumedMore}><summary>나머지 {rest.length}개 값 보기</summary><div>{rest.map(chip)}</div></details>}</>;
-                  })()}
+                  {/* 전부 보인다 — 돈과 닿는 값(가격 · 한 건 비용 · 매달 비용 · 예산)을 앞에 둔다. 나머지 값을 접어 두던 줄은 없앴다(2026-11-30 사장님: 접기가 더 없어 보이고 자리도 엉뚱했다) */}
+                  <div>{[...filledAnswers].sort((a, b) => Number(!MONEY_FIRST.has(a.id)) - Number(!MONEY_FIRST.has(b.id))).map(item => <button type="button" key={item.id} disabled={blocked} onClick={() => editQuestion(item.id)}><small>{item.label}</small>{item.value}</button>)}</div>
                 </section>}
                 {studioTurn ?? <NextStepAction reflect={reflectStyle} preparing={preparing} payNote={payNote} payLabel={payLabel} loginNote={prepareLoginNote} unpaid={unpaidPlan} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce minimal={coach && !!currentIdentity(plan)} onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}
                 {/* 사업 방향을 정리한 직후 한 번 — 다음 할 일을 카카오톡으로 받을지 권한다(계정에 한 번만) */}
@@ -2351,7 +2356,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
             {!studioRoute && askingAI && <div className={styles.composerContext}><MessageCircle size={14} aria-hidden="true" />AI에게 질문<AppButton type="button" variant="text" className={styles.textButton} disabled={blocked} onClick={() => storeComposerNote("memo")}><Bookmark size={14} aria-hidden="true" />메모로 저장</AppButton></div>}
             {(studioRoute ? studioNote : composerNote) && <p className={styles.composerHint} data-tone={studioRoute === "queue" ? "info" : undefined} role="status" aria-live="polite">{studioRoute ? studioNote : composerNote}</p>}
             <div className={styles.composerRow}>
-              <textarea ref={composerInput} id={directAnswer ? `intake-answer-${question!.id}` : "intake-memo"} aria-label="대화 내용" aria-disabled={studioRoute === "queue" || undefined} data-writing-lock={studioRoute === "queue" || undefined} data-reply-hint={replyHintText ? "" : undefined} placeholder={/* 기다리는 글은 대화 칸의 한 줄에만(2026-11-15) — 입력칸에도 같은 글이 겹쳐 나왔다 */ replyHintText ? replyHintText : studioRoute ? studioPlaceholder : coach ? coachPlaceholder : replyTurn ? "다음 질문을 준비하고 있어요" : choiceSubmission ? "덧붙일 설명 (선택 · 메모로 보관)" : !plan ? "생각을 들려주세요" : "답변이나 궁금한 점을 적어 주세요"} readOnly={studioRoute === "queue" || (!studioRoute && !!replyTurn)} disabled={!loaded || loadFailed || ownerChanged || understanding} rows={1} enterKeyHint="enter" maxLength={1200} value={studioRoute ? studioText : composerShown} onPaste={event => {
+              <textarea ref={composerInput} id={directAnswer ? `intake-answer-${question!.id}` : "intake-memo"} aria-label="대화 내용" aria-disabled={studioRoute === "queue" || undefined} data-writing-lock={studioRoute === "queue" || undefined} data-reply-hint={replyHintText ? "" : undefined} placeholder={/* 기다리는 글은 대화 칸의 한 줄에만(2026-11-15) — 입력칸에도 같은 글이 겹쳐 나왔다 */ replyHintText ? replyHintText : studioRoute ? studioPlaceholder : coach ? coachPlaceholder : replyTurn ? "다음 질문을 준비하고 있어요" : choiceSubmission ? "덧붙일 설명 (선택 · 메모로 보관)" : !plan ? "생각을 들려주세요" : "답변이나 궁금한 점을 적어 주세요"} readOnly={studioRoute === "queue" || (!studioRoute && !!replyTurn)} disabled={!loaded || loadFailed || ownerChanged || understandHold} rows={1} enterKeyHint="enter" maxLength={1200} value={studioRoute ? studioText : composerShown} onPaste={event => {
                 const input = event.currentTarget, pasted = event.clipboardData.getData("text");
                 setPasteCut(pasted.length > 1200 - (input.value.length - (input.selectionEnd - input.selectionStart)));
               }} onChange={event => {

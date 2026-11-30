@@ -6,7 +6,7 @@ import { classifyEditRequest, EDIT_REPLIES, EDIT_REPLIES_BEFORE_DOCUMENT, object
 import { z } from "zod";
 import { completeJson } from "../llm/complete";
 import { resolveIntakeLLMConfig, intakeBetaSafetyRequired } from "../llm/intake-policy";
-import { intakeJobExpired } from "./intake-timing";
+import { intakeJobExpired, understandHoldsQuestion } from "./intake-timing";
 import { COACH_KEY, COACH_TYPES, coachContext, coachDocumentRevision, readCoach, type CoachState } from "./coach";
 import { emptyCoach } from "./coach-job";
 import { BUSINESS_DESIGN_RULES, businessDesignReply, designValidationIssues, generatedBusinessDesignSchema, normalizeGeneratedDesign } from "./coach-design";
@@ -14,7 +14,7 @@ import { enforceDesignStepOrder, playbookStepOrder } from "./design-step-order";
 import { businessProfile } from "./business-launch";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
 import { INTAKE_KEY, type IntakeCommand, type IntakeJob, type IntakeJobRequest, type IntakeState } from "./intake-types";
-import { applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, clearIntakeEstimates, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX } from "./intake-core";
+import { answeredIntakeQuestion, applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, clearIntakeEstimates, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX } from "./intake-core";
 import { RUNNING_SIGNAL, SHAPED_SIGNAL, understandIdea, understoodAnswers } from "./idea-understanding";
 import { resolveTextLLMConfig } from "../llm/config";
 import { suggestionConfig } from "./answer-suggestions";
@@ -248,14 +248,34 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       // 문장에서 읽은 답 — 계획서를 만든 뒤나 전문가 모드에서는 넣지 않는다(그때는 사용자가 직접 정한다)
       // 말한 값을 먼저 넣고, 적히지 않은 칸은 이 사업에 맞춘 짐작으로 기준표 값을 바꾼다(말한 값 · 직접 답한 값은 그대로)
       if (!Object.keys(plan.sections).length && intake.depth !== "expert") {
-        // 적은 말이 사업 설명이 아니었으면 그 말로 잡은 사업을 먼저 넣는다 — 뒤의 업종 · 짐작이 모두 이 사업에 맞춘 값이다
-        applyShapedBusiness(plan, coach, intake, command.guessed?.find(item => item.questionId === SHAPED_SIGNAL)?.value, command.requestId, at, ruleKind);
-        // 이미 운영 중인 가게로 읽혔으면 먼저 표시한다 — 뒤의 다시 채우기가 목표를 넣지 않는다
-        if (command.guessed?.some(item => item.questionId === RUNNING_SIGNAL)) applyRunning(plan, coach, intake);
-        // 업종 짐작을 먼저 — 업종이 바뀌면 기준표 값이 새 업종으로 다시 채워지고, 그 위에 말한 값과 짐작이 얹힌다
-        applyGuessedSector(plan, coach, intake, command.guessed?.find(item => item.questionId === "industry")?.value, command.requestId, at, ruleKind);
-        applyUnderstood(coach, intake, command.understood ?? [], command.requestId, at);
-        applyGuessed(coach, intake, command.guessed ?? [], command.requestId, at);
+        /*
+         * 2026-11-30: 화면은 이제 읽기를 기다리지 않고 다음 질문을 바로 보인다(예전엔 2~4초, 운영에서 3초 넘게 막혀 있었다).
+         * 그래서 읽은 값이 도착할 때 손님은 이미 질문을 보고 있거나 답을 적는 중이다 — 2026-11-14 에 질문이 바뀌며 적던 답이 사라진 일이 다시 없게:
+         *  ① 지금 보이는 질문(아직 답하지 않은 첫 질문)은 읽은 값 · 짐작으로 채우지 않는다 — 손님 답이 그 칸을 정한다.
+         *  ② 사업 잡기 · 운영 중 표시 · 업종 바꾸기가 지금 보이는 질문을 바꾸면 그 셋은 하지 않고 칸 값만 넣는다.
+         *  (기준표가 아무 칸도 못 채운 첫 말이면 화면이 기다리므로 예전처럼 다 넣는다 — intake-timing understandHoldsQuestion)
+         * 손님이 직접 답한 칸은 원래부터 덮지 않는다(applyUnderstood · applyGuessed · applyGuessedSector 는 기준값 칸만 바꾼다).
+         */
+        const nextAsked = (c: CoachState, i: IntakeState) => intakeQuestions(i, c).find(question => !answeredIntakeQuestion(i, c, question))?.id ?? null;
+        // 기준표가 아무 칸도 못 채운 첫 말이면 화면이 읽기를 기다린다(질문이 보이지 않는다) — 그때는 지킬 질문이 없어 예전처럼 다 넣는다
+        const shown = understandHoldsQuestion(intake.answers) ? null : nextAsked(coach, intake);
+        const understood = (command.understood ?? []).filter(item => item.questionId !== shown);
+        const guessed = (command.guessed ?? []).filter(item => item.questionId !== shown);
+        const apply = (p: ServerPlan, c: CoachState, i: IntakeState, reshape: boolean) => {
+          if (reshape) {
+            // 적은 말이 사업 설명이 아니었으면 그 말로 잡은 사업을 먼저 넣는다 — 뒤의 업종 · 짐작이 모두 이 사업에 맞춘 값이다
+            applyShapedBusiness(p, c, i, guessed.find(item => item.questionId === SHAPED_SIGNAL)?.value, command.requestId, at, ruleKind);
+            // 이미 운영 중인 가게로 읽혔으면 먼저 표시한다 — 뒤의 다시 채우기가 목표를 넣지 않는다
+            if (guessed.some(item => item.questionId === RUNNING_SIGNAL)) applyRunning(p, c, i);
+            // 업종 짐작을 먼저 — 업종이 바뀌면 기준표 값이 새 업종으로 다시 채워지고, 그 위에 말한 값과 짐작이 얹힌다
+            applyGuessedSector(p, c, i, guessed.find(item => item.questionId === "industry")?.value, command.requestId, at, ruleKind);
+          }
+          applyUnderstood(c, i, understood, command.requestId, at);
+          applyGuessed(c, i, guessed, command.requestId, at);
+        };
+        const trial = { plan: structuredClone(plan), coach: structuredClone(coach), intake: structuredClone(intake) };
+        apply(trial.plan, trial.coach, trial.intake, true);
+        apply(plan, coach, intake, !shown || nextAsked(trial.coach, trial.intake) === shown);
       }
       intake.understood = true;
     }
