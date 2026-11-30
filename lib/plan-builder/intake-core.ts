@@ -1084,6 +1084,11 @@ export function applyGuessedSector(plan: ServerPlan, coach: CoachState, intake: 
 
 export const SHAPED_SUFFIX = ":shaped";
 export const shapedNotice = (business: string) => `적어 주신 말로 이런 사업을 잡아 봤어요: ${business}. 다르면 눌러서 고칠 수 있어요.`;
+/** shapedNotice 로 저장된 말에서 잡은 사업 한 줄을 꺼낸다 — 화면이 그 한 줄을 눌러 고치는 단추로 그린다(2026-11-30). 아니면 null */
+export function shapedNoticeBusiness(text: string): string | null {
+  const match = text.match(/^적어 주신 말로 이런 사업을 잡아 봤어요: ([\s\S]+?)\. 다르면 눌러서 고칠 수 있어요\.$/);
+  return match ? match[1].trim() : null;
+}
 /**
  * 처음 적은 말이 사업 설명이 아닐 때(바람 · 푸념 · 취미 · 장난) 첫 문장 읽기가 그 말의 실마리로 잡은 사업 한 줄을 사업 설명으로 넣는다(2026-11-19).
  * 예전엔 "돈 벌고 싶다"가 그대로 사업 설명 · 제목이 되고 칸은 빈 채 질문만 이어졌다. 처음 적은 말은 지우지 않는다 — ideaOrigin('처음 이야기한 아이디어')과

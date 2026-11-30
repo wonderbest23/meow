@@ -605,6 +605,19 @@ async function main() {
   assert.equal((chatHistory.match(/data-coach-message="user"/g) ?? []).length, 2);
   assert.ok(chatHistory.includes(original.nextQuestion!.prompt));
   assert.ok(chatHistory.includes("업종 답변 수정"));
+  // 2026-11-30 '메이플': 첫 말에 바로 흘러나온 AI 한마디(afterFirstUser)는 첫 말 바로 아래, 나중에 저장된 '이런 사업을 잡아 봤어요'는 그 아래 — 순서가 뒤집히지 않는다
+  {
+    const base = fixture("startup");
+    const at2 = "2026-11-30T08:36:00.000Z";
+    const shaped = { ...base, coach: { ...base.coach, messages: [
+      { id: "u1", role: "user" as const, text: "메이플", at: at2 },
+      { id: "u1:shaped", role: "assistant" as const, text: "적어 주신 말로 이런 사업을 잡아 봤어요: 메이플스토리 초보자 1:1 온라인 육성 코칭. 다르면 눌러서 고칠 수 있어요.", at: at2 },
+    ] } };
+    const html = renderToStaticMarkup(<ConversationHistory snapshot={shaped} onEdit={noop} afterFirstUser={<p data-live-marker>한마디</p>} />);
+    const userAt = html.indexOf("메이플</p>"), liveAt = html.indexOf("data-live-marker"), shapedAt = html.indexOf("이렇게 잡아 봤어요");
+    assert.ok(userAt >= 0 && liveAt > userAt && shapedAt > liveAt, `순서: 첫 말 ${userAt} < 한마디 ${liveAt} < 잡아 본 사업 ${shapedAt}`);
+    assert.ok(html.includes("메이플스토리 초보자 1:1 온라인 육성 코칭") && !html.includes("다르면 눌러서 고칠 수 있어요."), "잡은 사업은 알약으로, 옛 문구 그대로는 아님");
+  }
   const withContext = previewIntakeAnswer(original, command({ questionId: "industry", value: "software", message: "온라인으로만 제공하고 싶어요" }))!;
   const contextHistory = renderToStaticMarkup(<ConversationHistory snapshot={withContext} onEdit={noop} />);
   assert.ok(contextHistory.includes("업종 답변 수정") && contextHistory.includes("소프트웨어 · 플랫폼"), "a supplemental note must not swallow the selected answer or its edit action");

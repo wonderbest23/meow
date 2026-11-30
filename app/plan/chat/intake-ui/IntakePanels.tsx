@@ -29,7 +29,7 @@ import { chatTextPreview, isGreetingOnly, questionPromptText, unitCostRanges } f
 import type { QuestionSuggestions } from "./AnswerSuggestions";
 import { editExamples } from "../../../../lib/plan-builder/edit-examples";
 import { MessageMeta, WorkLog } from "./WorkLog";
-import { FILL_NOTICE_TAIL } from "../../../../lib/plan-builder/intake-core";
+import { FILL_NOTICE_TAIL, shapedNoticeBusiness } from "../../../../lib/plan-builder/intake-core";
 import { WorkNarration } from "../../WorkNarration";
 import { designNarration } from "../../../../lib/plan-builder/work-narration";
 import { editFoundItem, marginLogItem } from "./work-log";
@@ -722,7 +722,12 @@ function bubbleAnswerText(question: IntakeQuestion | undefined, text: string) {
 
 export const isDesignReplyText = (text: string) => text.includes("\n\n이렇게 제안한 이유\n") && text.includes("\n\n먼저 해볼 일 하나 · 선택 사항\n");
 
-export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = false, pro = false, log, afterFirstReply }: { snapshot: IntakeSnapshot; onEdit: (id: string) => void; receipt?: string; readOnly?: boolean;
+export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = false, pro = false, log, afterFirstReply, afterFirstUser }: { snapshot: IntakeSnapshot; onEdit: (id: string) => void; receipt?: string; readOnly?: boolean;
+  /**
+   * 손님 첫 말 바로 아래에 붙일 것 — 첫 말에 바로 흘러나오는 AI 한마디(LiveComment). 예전엔 대화 기록 맨 아래에 붙어,
+   * 나중에 저장된 답('이런 사업을 잡아 봤어요')이 그 위로 끼어들어 순서가 거꾸로 보였다(2026-11-30 사장님 '메이플').
+   */
+  afterFirstUser?: ReactNode;
   /** 첫 AI 답 바로 아래에 붙일 줄('N가지는 말씀대로 넣었어요 · 보기') — 예전엔 대화 맨 끝에 놓여 답할 때마다 아래로 밀려 내려갔다(2026-11-29) */
   afterFirstReply?: ReactNode;
   /** 작업실 PC: AI 답 아래 시각 · 복사 줄, 판매 가격과 비용을 다 답하면 '남는 돈을 계산했어요' 기록 */
@@ -738,6 +743,7 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
   const typedStart = snapshot.intake.mode === "startup" && !!firstUser && firstUser.id === snapshot.intake.answers.business?.messageId;
   const firstReplyId = snapshot.coach.messages.find(message => message.role === "assistant" && !isDesignReplyText(message.text))?.id;
   let replyPlaced = !afterFirstReply;
+  let userPlaced = !afterFirstUser;
   const mode = { exploring: "아이디어를 찾고 있어요", startup: "생각한 사업이 있어요", operating: "사업을 운영 중이에요" }[snapshot.intake.mode];
   /*
    * 업종을 바꾸면(업종 확인의 [바꾸기]·연필로 다시 고르기) 마지막 업종 답만 보인다 — 예전엔 바꾸기 전 업종과 새 업종이
@@ -820,7 +826,8 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
         {sectionEdit?.tag && <p className={styles.bubbleTag}><StatusBadge tone="neutral">{sectionEdit.tag}</StatusBadge></p>}
         {/* 내 말풍선 — 누르면(휴대폰) 또는 마우스를 올리면(PC) 아래에 작은 아이콘 줄(복사 · 고치기)이 나타난다(lovable 6단계). 평소엔 숨긴다 */}
         <article className={message.role === "user" ? styles.userMessage : styles.assistantMessage} data-coach-message={message.role} tabIndex={message.role === "user" ? 0 : undefined}>
-          {message.role === "assistant" ? <><ChatSpeaker /><ConversationText text={questionPromptText(fillNoticeText(text).replace(/(?:아래 )?"계획서(?: 다시 작성하기|에 반영하기)"를 누르면 바뀐 내용으로 다시 써요\.?/, "바뀐 내용은 계획서를 다시 쓸 때 들어가요.").replace(/(?:아래 )?"계획서 (?:다시 작성하기|에 반영하기)"/, "\"계획서에 반영하기\""))} /></> : attachmentName(text) ? <p data-attachment><Paperclip size={14} aria-hidden="true" /> {attachmentName(text)}</p> : <p>{sectionEdit ? sectionEdit.body : typed ?? bubbleAnswerText(labelled, text)}</p>}
+          {message.role === "assistant" && shapedNoticeBusiness(text) ? <><ChatSpeaker /><ShapedNotice business={shapedNoticeBusiness(text)!} onEdit={!readOnly && snapshot.questions.some(item => item.id === "business") ? () => onEdit("business") : undefined} /></>
+            : message.role === "assistant" ? <><ChatSpeaker /><ConversationText text={questionPromptText(fillNoticeText(text).replace(/(?:아래 )?"계획서(?: 다시 작성하기|에 반영하기)"를 누르면 바뀐 내용으로 다시 써요\.?/, "바뀐 내용은 계획서를 다시 쓸 때 들어가요.").replace(/(?:아래 )?"계획서 (?:다시 작성하기|에 반영하기)"/, "\"계획서에 반영하기\""))} /></> : attachmentName(text) ? <p data-attachment><Paperclip size={14} aria-hidden="true" /> {attachmentName(text)}</p> : <p>{sectionEdit ? sectionEdit.body : typed ?? bubbleAnswerText(labelled, text)}</p>}
         </article>
         {message.role === "user" && <div className={styles.userActions} data-user-actions>
           <CopyButton text={sectionEdit ? sectionEdit.body : bubbleAnswerText(labelled, text)} />
@@ -839,10 +846,12 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
         {notes.length > 0 && !notes.every(note => note.intent === "question") && notes.some(note => ["failed", "queued", "processing", "review"].includes(note.status)) && <p className={styles.messageStatus}>{notes.some(note => note.status === "failed") ? "입력은 저장됨 · 자동 정리는 미완료" : notes.some(note => note.status === "queued" || note.status === "processing") ? "입력은 저장됨 · 자동 정리 중" : "입력은 저장됨 · 정리한 내용 확인 필요"}</p>}
       </div>;
       })();
+      if (!userPlaced && message.id === firstUser?.id) { userPlaced = true; return <Fragment key={`user:${message.id}`}>{turn}{afterFirstUser}</Fragment>; }
       if (replyPlaced || message.id !== firstReplyId || !turn) return turn;
       replyPlaced = true;
       return <Fragment key={`reply:${message.id}`}>{turn}{afterFirstReply}</Fragment>;
     })()))}
+    {!userPlaced && afterFirstUser}
     {!replyPlaced && afterFirstReply}
     {!logPlaced && log!.node}
   </div>;
@@ -856,6 +865,18 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
 export function isFillNotice(text: string): boolean { return text.startsWith("나머지는 "); }
 function fillNoticeText(text: string): string {
   return text.startsWith("나머지는 ") ? text.replace("다르면 눌러서 고칠 수 있어요.", FILL_NOTICE_TAIL) : text;
+}
+
+/**
+ * '적어 주신 말로 이런 사업을 잡아 봤어요: …. 다르면 눌러서 고칠 수 있어요.' — 예전엔 글뿐이라 무엇을 누르라는 건지 몰랐다(2026-11-30 사장님).
+ * 잡은 사업 한 줄을 누를 수 있는 알약(연필)으로 그려, 누르면 사업 설명 답을 고친다.
+ */
+function ShapedNotice({ business, onEdit }: { business: string; onEdit?: () => void }) {
+  return <div className={styles.shapedNotice}>
+    <p>{onEdit ? "적어 주신 말로 이렇게 잡아 봤어요. 다르면 눌러서 고쳐 주세요." : "적어 주신 말로 이렇게 잡아 봤어요."}</p>
+    {onEdit ? <button type="button" className={styles.shapedPill} onClick={onEdit} aria-label={`잡은 사업 고치기: ${business}`}><span>{business}</span><PencilLine size={14} aria-hidden="true" /></button>
+      : <span className={styles.shapedPill}><span>{business}</span></span>}
+  </div>;
 }
 
 /** 말풍선 아이콘 줄의 복사(28 r999) — 복사하면 잠깐 체크로 바뀐다. 클립보드를 못 쓰면 아무 일도 하지 않는다 */
