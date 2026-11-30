@@ -237,6 +237,9 @@ function hasLocalInput(draft: IntakeDraft) {
   return !!draft.memo || !!draft.help || !!draft.introMessage || !!draft.resourceEditor && Object.keys(draft.resourceEditor).length > 0 || Object.values(draft.answers).some(answer => answer.text.length > 0 || answer.selected.length > 0 || answer.unknown);
 }
 
+/** 보던 자리에서 바뀌는 명령 — 보낸 뒤 대화 맨 아래로 내려가지 않는다 */
+const IN_PLACE_ACTIONS = new Set<string>(["name", "start-option"]);
+
 /** 서버가 저장을 마치기 전, 이미 아는 첫 질문을 같은 모양으로 먼저 보인다 — 누를 수는 없고(잠깐) 서버 답이 오면 진짜 칸으로 바뀐다 */
 function PendingQuestion({ question, card }: { question: IntakeQuestion; card: boolean }) {
   return <section className={`${styles.question} ${styles.chatQuestion}`} data-chat-question data-question-card={card || undefined} data-pending-question aria-busy="true">
@@ -727,7 +730,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       try { display = previewIntakeAnswer(display, { ...item.input, requestId: "queued", revision: display.coach.revision, planId: display.planId }) ?? display; } catch { break; }
     }
     previewRef.current = display; setPreview(display);
-    follow.current = true; manualScroll.current = false;
+    /*
+     * 그 자리에서 바꾸는 일(사업 이름 고르기 · 직접 적기, 다른 시작 방법 고르기)은 보던 자리를 지킨다 — 예전엔 보낼 때마다 대화 맨 아래로 내려가
+     * 바꾼 결과를 보려면 다시 올려야 했다(2026-12-01 사장님). 그 밖의 보내기는 예전처럼 맨 아래 새 답을 따라간다.
+     */
+    if (IN_PLACE_ACTIONS.has(pending.command.action)) { follow.current = false; manualScroll.current = true; }
+    else { follow.current = true; manualScroll.current = false; }
     const controller = new AbortController(); controllers.current.add(controller);
     const timeout = window.setTimeout(() => controller.abort(), 25000);
     try {
