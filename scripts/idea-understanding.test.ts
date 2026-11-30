@@ -148,7 +148,8 @@ assert.deepEqual(understoodAnswers({ budget: "3천만원" }, questions), [{ ques
   const route = readFileSync(new URL("../app/api/plan/chat/understand/route.ts", import.meta.url), "utf8");
   assert.match(route, /export async function POST\(request: Request\) \{\n  const startedAt = Date\.now\(\);\n/, "요청을 받자마자 시각을 잰다");
   assert.match(route, /if \(!understandAiBudget\(startedAt, Date\.now\(\)\)\) return nothing\(\);\n.*\n  if \(!\(await chargeGuestAi\(identity, GUEST_AI_UNITS\.assist, "understand"\)\)\) return nothing\(\);\n  const result = await understandIdea\(config, business, request\.signal, understandAiBudget\(startedAt, Date\.now\(\)\)\);/);
-  assert.match(route, /if \(!now \|\| now\.intake\.understood \|\| !understandStillUseful\(now\.intake\.answers, !!now\.coach\.design\)\) return nothing\(\);/, "다른 요청이 먼저 저장했으면 판을 또 올리지 않는다");
+  // 2026-11-30: 손님이 읽는 동안 답했어도 읽기를 버리지 않는다(화면이 기다리지 않는다) — 답한 칸 · 지금 보이는 질문은 저장 쪽이 지킨다(business-intake-service 시험)
+  assert.match(route, /if \(!now \|\| now\.intake\.understood \|\| now\.coach\.design \|\| Object\.keys\(now\.plan\.sections\)\.length\) return nothing\(\);/, "다른 요청이 먼저 저장했으면 판을 또 올리지 않는다");
   assert.match(route, /Object\.keys\(first\.plan\.sections\)\.length \|\| !understandStillUseful\(first\.intake\.answers, !!first\.coach\.design\)\) return nothing\(\);/, "대화가 진행된 뒤 다시 연 화면에서는 AI를 부르지 않는다");
   assert.match(route, /const late = !understandSaveOnTime\(startedAt, Date\.now\(\)\);[\s\S]*if \(result\.failure \|\| late\) return nothing\(\);\n  try \{\n    await saveIntakeCommand\(/, "늦은 읽기는 저장 앞에서 버린다");
 }

@@ -44,7 +44,7 @@ await run("chat-last", async () => {
 await run("chat-design", async () => {
   const p = await go(DESIGNED[0], `/plan/studio?planId=${DESIGNED[1]}`, 5000);
   await sweep(p, { screen: "chat-design", width: W, maxSteps: 12 });
-  const c = await clickText(p, /직접 수정하기/); await sleep(1500); console.log("name edit", c);
+  const c = await clickText(p, /직접 적기/); await sleep(1500); console.log("name edit", c);
   if (c) { await sweep(p, { screen: "chat-name", width: W, maxSteps: 4 }); const sel = "#studio-panel-chat input[type=text], #studio-panel-chat input:not([type]), main input[type=text]"; if (await p.$(sel)) await withKeyboard(p, sel, () => sweep(p, { screen: "chat-name-kb", width: W, maxSteps: 1, bottom: false })); }
   await p.close();
 });

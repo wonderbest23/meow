@@ -55,7 +55,8 @@ export async function POST(request: Request) {
   // 읽는 동안 사용자가 답을 더 했을 수 있다 — 저장 직전 상태로 다시 읽어 그 번호로 저장한다(직접 답한 것은 저장 쪽에서 건드리지 않는다)
   const now = await read();
   // 다른 요청(같은 사업을 다시 연 화면 등)이 먼저 읽어 저장했으면 한 번 더 넣지 않는다 — 판만 또 오른다
-  if (!now || now.intake.understood || !understandStillUseful(now.intake.answers, !!now.coach.design)) return nothing();
+  // 읽는 동안 손님이 다음 질문에 답했어도 버리지 않는다(2026-11-30: 화면이 이제 읽기를 기다리지 않는다) — 저장 쪽이 답한 칸과 지금 보이는 질문을 지킨다(intake-service understand)
+  if (!now || now.intake.understood || now.coach.design || Object.keys(now.plan.sections).length) return nothing();
   const questions = intakeQuestions(now.intake, now.coach);
   const items = understoodAnswers(result.understood, questions, now.coach.fields.find(field => field.key === "capacity")?.value);
   // 적히지 않은 칸 — 이 사업에 맞춘 짐작(말한 칸은 빼고). 저장 쪽에서 기준표로 채운 칸만 바꾼다

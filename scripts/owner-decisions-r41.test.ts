@@ -58,7 +58,8 @@ const screens: Array<[string, RegExp]> = [
   ["app/plan/chat/page.tsx", /title=\{plan \? businessDisplayName\(plan\.title\) : "내 사업안"\}/],
   ["app/plan/document/PlanDocumentBody.tsx", /setTitle\(businessDisplayName\(plan\.title\)\)/],
   ["app/plan/studio/Studio.tsx", /const shownTitle = plan \? businessDisplayName\(draftTitle, \{ operating: operatingDraft \}\)/],
-  ["app/plan/chat/intake-ui/IntakePanels.tsx", /<h2 className=\{styles\.resultName\}>\{businessDisplayName\(current\)\}<\/h2>/],
+  // 2026-11-30: 결과 칸이 한 모양으로 바뀌어 이름은 본문 크기 굵은 글자(resultNameText) — 이름은 여전히 businessDisplayName 으로 보인다
+  ["app/plan/chat/intake-ui/IntakePanels.tsx", /<p className=\{styles\.resultNameText\}>\{businessDisplayName\(current\)\}<\/p>/],
   ["app/plan/chat/BusinessBrief.tsx", /<h1 tabIndex=\{-1\}>\{businessDisplayName\(coach\.business\.name\)\}<\/h1>/],
 ];
 for (const [path, pattern] of screens) {

@@ -1516,23 +1516,36 @@ button.workLogRow { min-height: 32px; }
 .composerShell textarea[data-writing-lock] { cursor: not-allowed; color: var(--app-muted); }
 .composerHint[data-tone="info"] { color: var(--app-muted); text-align: center; }
 
-/* 사업 방향 카드(일반 대화) — 한 줄 요약 + 접힌 줄. 펼치면 이름 후보 · 시작 방법 · 먼저 해볼 일 */
-.result[data-result-compact] { gap: 10px; }
-.resultMore { border: 1px solid var(--app-line); border-radius: 14px; background: var(--app-surface, var(--app-bg)); }
-.resultMore > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 10px 14px; list-style: none; cursor: pointer; }
-.resultMore > summary::-webkit-details-marker { display: none; }
-.resultMore > summary span { display: flex; flex-direction: column; min-width: 0; }
-.resultMore > summary small { color: var(--app-muted, var(--app-body)); font-size: .75rem; }
-.resultMore > summary .resultName { margin: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
-.resultMore > summary i { flex: none; color: var(--app-muted, var(--app-body)); font-size: .8125rem; font-style: normal; }
-.resultMore[open] > summary i { visibility: hidden; }
-.resultMore[open] > summary { border-bottom: 1px solid var(--app-line); }
-.resultMore > .resultBlock { padding: 12px 14px; }
-/* 제가 정한 값 — 돈 값 셋만 밖에, 나머지는 접힌 줄 */
-.assumedMore { margin-top: 6px; }
-.assumedMore > summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--app-muted, var(--app-body)); font-size: .8125rem; cursor: pointer; list-style: none; text-decoration: underline; text-underline-offset: 3px; }
-.assumedMore > summary::-webkit-details-marker { display: none; }
-.assumedMore[open] > summary { display: none; }
+/*
+ * 사업 방향 결과 · 제가 정한 값 — 처음부터 다 펼친다(2026-11-30 사장님: 접기 단추가 더 없어 보인다).
+ * 칸 모양은 하나: 작은 머리 글자(13px · 굵게 · 옅은 색) + 본문(15px), 칸 사이는 가는 선 + 위아래 16px. 카드로 따로 감싸지 않는다.
+ */
+.result[data-result-open] { gap: 0; margin-top: 2px; }
+.resultPart, .assumed.assumed { display: grid; gap: 8px; margin: 0; padding: 16px 0; border-top: 1px solid var(--app-line); }
+.result[data-result-open] > .resultPart:first-child { padding-top: 4px; border-top: 0; }
+.resultPart > .resultLabel, .assumed.assumed > h3 { margin: 0; color: var(--app-muted); font-size: .8125rem; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
+/* 바깥 .complete 의 p(옅은 색 · 아래 22px) · button(아래 12px)이 칸 안으로 새지 않게 두 단계로 묶는다 — 간격은 칸의 gap 만 맡는다 */
+.result .resultPart > :is(p, h3, div, form, small), .result .resultPart .resultNames button, .assumed.assumed button { margin: 0; }
+.result .resultPart > .resultHeadline { color: var(--app-text); font-size: 1.0625rem; line-height: 1.5; }
+.result .resultText, .result .resultNameText { color: var(--app-text); font-size: .9375rem; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; }
+.result .resultNameText { font-weight: 600; }
+/* 칸 머리는 제목답게 — 본문과 같은 색 · 굵게(2026-11-30 사장님: '사업 이름'이 제목인지 몰랐다). 모든 칸이 같은 머리 */
+.result .resultPart > .resultLabel, .assumed.assumed > h3 { color: var(--app-text); font-size: .9375rem; font-weight: 700; }
+/* 사업 이름 고르기 — 테두리 · 바탕이 있는 단추, 고른 이름은 ✓ + 파란 테두리 */
+.nameOptions { display: flex; flex-wrap: wrap; gap: 8px; }
+.result .nameOption { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; padding: 8px 16px; border: 1px solid var(--app-line-strong); border-radius: 12px; background: var(--app-surface); color: var(--app-text); font: inherit; font-size: .9375rem; font-weight: 500; text-align: left; cursor: pointer; }
+.result .nameOption:hover:not(:disabled) { border-color: var(--app-text); }
+.result .nameOption[aria-pressed="true"] { border: 2px solid var(--app-text); padding: 7px 15px; background: var(--app-soft); color: var(--app-text); cursor: default; }
+.result .nameOption[aria-pressed="true"] .resultNameText { color: inherit; font-size: inherit; line-height: inherit; }
+.result .nameOption:disabled:not([aria-pressed="true"]) { opacity: .5; cursor: not-allowed; }
+.result .nameOption:focus-visible, .result .nameWrite:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+/* '직접 적기' — 이름 단추와 다른 모양(테두리 없는 연필 글 단추) */
+.result .nameWrite { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 40px; margin: 0; padding: 0 2px; border: 0; background: transparent; color: var(--app-muted); font: inherit; font-size: .875rem; cursor: pointer; }
+.result .nameWrite:hover:not(:disabled) { color: var(--app-text); text-decoration: underline; text-underline-offset: 3px; }
+/* 핵심 숫자 · 낱말 형광펜 — 계획서 금액 형광펜(globals --app-marker)과 같은 색 */
+.keyMark { padding: 0 2px; border-radius: 3px; background: var(--app-marker); color: var(--app-on-marker); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* 결과 바로 뒤의 '제가 정한 값'은 같은 칸으로 이어진다 — 앞 칸과 같은 선 · 간격 */
+.result[data-result-open] + .assumed.assumed { margin-top: 0; }
 
 /* 작은 아이콘 단추의 누르는 자리 — 보이는 크기는 그대로 두고 손가락이 닿는 자리만 40px 넘게(2026-11-29 전수 조사: 보내기 28px · 복사 32px) */
 .composerRound::after, .metaButton::after, .queueButton::after { content: ""; position: absolute; inset: -8px; }
@@ -1554,16 +1567,13 @@ button.workLogRow { min-height: 32px; }
 
 /*
  * 2026-11-29 사장님: "Claude·GPT처럼 이어지게, 과한 설명·어긋난 디자인 정리"
- * ① 사업 방향 정리 대기 — 반짝이는 한 줄(+ 걸리는 시간), 누르면 사실 줄이 펼쳐진다
+ * ① 사업 방향 정리 대기 — 2026-11-30 부터 접지 않는다: 반짝이는 머리 줄 + 지금 하는 일 목록 + 나가도 된다는 한 줄
  */
-.designFold { width: 100%; }
-.designFold > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; list-style: none; cursor: pointer; color: var(--app-body); font-size: .9375rem; }
-.designFold > summary::-webkit-details-marker { display: none; }
-.designFold > summary small { color: var(--app-muted); font-size: .8125rem; }
-.designFold .speakerStatus::before { content: none; }
-.designFoldIcon { color: var(--app-muted); transition: rotate .2s ease; }
-.designFold[open] .designFoldIcon { rotate: 90deg; }
-.designFold[open] > summary + * { margin-top: 6px; animation: intake-message .2s ease-out; }
+.designWait { display: grid; gap: 6px; width: 100%; }
+.designWaitHead { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; color: var(--app-body); font-size: .9375rem; }
+.designWaitHead small { color: var(--app-muted); font-size: .8125rem; }
+.designWait .speakerStatus::before { content: none; }
+.designWaitLeave { margin: 2px 0 0; color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
 /* ② AI 답 아래 시각 · 복사 줄은 마지막 답에만 늘 보이고, 앞 답은 마우스를 올릴 때만(휴대폰은 숨김) — GPT 처럼 */
 /* 2026-11-30: 투명하게만 숨겨 자리가 남아 AI 답 사이가 크게 벌어졌다(사장님 '버그 같다') — 마지막 답이 아니면 자리째 뺀다 */
 .chatHistory > .chatTurn:not(:last-child) > .messageMeta { display: none; }
@@ -1572,7 +1582,7 @@ button.workLogRow { min-height: 32px; }
 .page.page.page[data-reveal][data-embedded][data-studio-pro] .chatQuestion.chatQuestion[data-question-card] { animation: reveal-card-frame .24s ease-out .14s both; }
 /* ④ 질문 진행 선 — 검은 굵은 선이 입력칸 위에서 눈에 띄었다. 옅게 */
 .page[data-embedded] .focusStatus .paneProgress > span { background: color-mix(in srgb, var(--app-bg) 55%, var(--app-text)); }
-@media (prefers-reduced-motion: reduce) { .designFold[open] > summary + *, .page.page.page[data-reveal] .chatQuestion.chatQuestion[data-question-card] { animation: none; } .designFoldIcon { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .page.page.page[data-reveal] .chatQuestion.chatQuestion[data-question-card] { animation: none; } }
 /* 단계 안내 말풍선은 앞 단추(계획서에 반영하기 · 계획서 보기)와 떨어져 보이게 — 예전엔 단추 바로 밑에 글이 붙었다(손님 여정 2026-11-30 장면 42). 말풍선 여백 규칙들(.page[data-embedded] …)보다 뒤 · 더 무겁게 */
 .page[data-coach] .assistantMessage[data-journey-guide], .page[data-embedded] .assistantMessage[data-journey-guide] { margin-top: 24px; }
 

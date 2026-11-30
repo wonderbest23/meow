@@ -57,3 +57,12 @@ export function understandStillUseful(answers: Record<string, { messageId: strin
   if (hasDesign) return false;
   return !Object.entries(answers).some(([id, answer]) => answer && id !== "business" && id !== "industry" && !answer.messageId.endsWith(":estimate") && !answer.messageId.endsWith(":said"));
 }
+
+/*
+ * 첫 문장 읽기를 화면이 기다려야 하는지(2026-11-30). 예전엔 늘 기다렸다(운영: 예산 질문까지 3초 넘게 멈춰 있었다).
+ * 보통 사업 문장은 낱말 기준표가 먼저 칸을 채워(:estimate) 다음 질문이 준비 예산이다 — 읽기는 그 질문을 바꾸지 않으므로(intake-service understand 가 지킨다) 기다리지 않는다.
+ * 기준표가 아무 칸도 못 채운 말('퇴사하고 싶다 돈 벌고 싶다')은 읽기가 사업을 새로 잡고 칸을 모두 채워 질문이 통째로 바뀐다 — 이때만 기다린다(예전과 같다).
+ */
+export function understandHoldsQuestion(answers: Record<string, { messageId: string } | undefined>): boolean {
+  return !Object.values(answers).some(answer => answer?.messageId.endsWith(":estimate"));
+}

@@ -1227,6 +1227,9 @@ async function main() {
         const { session, screen } = await opened();
         assert.equal(screen.coach.revision, 1);
         assert.equal(screen.nextQuestion?.id, "budget", "일반 모드 첫 질문은 준비 예산");
+        // 보통 사업 문장은 기준표가 칸을 먼저 채워 화면이 읽기를 기다리지 않는다(2026-11-30)
+        const { understandHoldsQuestion } = await import("../lib/plan-builder/intake-timing");
+        assert.equal(understandHoldsQuestion(screen.intake.answers), false, "사업 문장은 예산 질문을 바로 보인다");
         // 화면 몰래 올라간 판 — 읽은 것이 없어도 저장하면 판이 오른다
         await saveIntakeCommand(session.ownerHash, { action: "understand", planId: session.planId, revision: 1, requestId: randomUUID(), understood: [] });
         const answer: IntakeCommand = { action: "answer", planId: session.planId, revision: screen.coach.revision, requestId: randomUUID(), questionId: "budget", value: 30_000_000 };
@@ -1252,6 +1255,7 @@ async function main() {
         const wishOwner = `intake-shaped-${randomUUID()}`;
         const wishMade = await saveIntakeCommand(wishOwner, { action: "start", mode: "startup", questionId: "business", value: wish, revision: 0, requestId: randomUUID() });
         const wishSession = { ownerHash: wishOwner, planId: wishMade.plan.id };
+        assert.equal(understandHoldsQuestion(wishMade.snapshot.intake.answers), true, "기준표가 못 채운 첫 말은 읽기를 기다린다(사업을 새로 잡는다)");
         await saveIntakeCommand(wishOwner, { action: "understand", planId: wishMade.plan.id, revision: wishMade.snapshot.coach.revision, requestId: randomUUID(), understood: [], guessed: [
           { questionId: "__business", value: shaped }, { questionId: "industry", value: "local_service" }, { questionId: "offer", value: "문서 정리 1건" }, { questionId: "price", value: 30_000 },
         ] });
@@ -1291,15 +1295,32 @@ async function main() {
         await saveIntakeCommand(plain.session.ownerHash, { action: "understand", planId: plain.session.planId, revision: 1, requestId: randomUUID(), understood: [], guessed: [{ questionId: "industry", value: "food_beverage" }] });
         assert.equal((await load(plain.session)).coach.fields.find(field => field.key === "business")?.value, sentence);
 
-        // 읽은 값이 바로 그 칸을 채웠으면(문장에 예산이 있었다) 질문이 바뀌었으므로 덮어쓰지 않는다 — 자동 재시도 없이 사용자에게 맡긴다
+        /*
+         * 2026-11-30: 화면은 읽기를 기다리지 않고 예산 질문을 바로 보인다 — 읽은 값(문장 속 예산)이 늦게 와도 지금 보이는 질문(budget)은 채우지 않는다.
+         * 그래서 질문이 바뀌지 않고, 그 사이 손님이 고른 답은 최신 판으로 한 번 다시 보내져 그대로 저장된다(예전 2026-11-14: 질문이 바뀌며 답이 사라졌다).
+         * 다음 질문(hoursPerWeek)처럼 아직 보이지 않는 칸은 읽은 값이 채운다.
+         */
         const said = await opened();
-        await saveIntakeCommand(said.session.ownerHash, { action: "understand", planId: said.session.planId, revision: 1, requestId: randomUUID(), understood: [{ questionId: "budget", value: 10_000_000 }] });
+        await saveIntakeCommand(said.session.ownerHash, { action: "understand", planId: said.session.planId, revision: 1, requestId: randomUUID(), understood: [{ questionId: "budget", value: 10_000_000 }, { questionId: "hoursPerWeek", value: 20 }] });
         const saidAnswer: IntakeCommand = { ...answer, planId: said.session.planId, requestId: randomUUID() };
         await assert.rejects(() => saveIntakeCommand(said.session.ownerHash, saidAnswer), assertIntakeError("revision_conflict", 409));
         const saidLatest = await latestOf(said.session);
-        assert.notEqual(saidLatest.nextQuestion?.id, "budget");
-        assert.equal(answerConflictRetry(saidAnswer, saidLatest), null, "읽은 예산을 화면의 옛 답으로 덮지 않는다");
-        assert.match(String(saidLatest.intake.answers.budget?.value), /^10000000/);
+        assert.equal(saidLatest.nextQuestion?.id, "budget", "읽은 값이 지금 보이는 질문을 바꾸지 않는다");
+        assert.equal(saidLatest.intake.answers.budget, undefined, "지금 보이는 질문은 읽은 값으로 채우지 않는다");
+        assert.match(String(saidLatest.intake.answers.hoursPerWeek?.value), /^20/, "아직 안 보인 칸은 읽은 값이 채운다");
+        const saidRetry = answerConflictRetry(saidAnswer, saidLatest);
+        assert.equal(saidRetry, saidLatest.coach.revision, "손님 답은 최신 판으로 다시 보낸다");
+        await saveIntakeCommand(said.session.ownerHash, { ...saidAnswer, revision: saidRetry! });
+        assert.equal((await load(said.session)).intake.answers.budget?.value, 30_000_000, "손님이 고른 예산이 남는다");
+        // 읽는 동안 손님이 먼저 답했어도(예산) 읽기를 버리지 않는다 — 답한 칸은 덮지 않고, 그때 보이는 질문(hoursPerWeek)도 채우지 않는다
+        const quick = await opened();
+        const quickAnswered = await saveIntakeCommand(quick.session.ownerHash, { action: "answer", planId: quick.session.planId, revision: 1, requestId: randomUUID(), questionId: "budget", value: 30_000_000 });
+        assert.equal(quickAnswered.snapshot.nextQuestion?.id, "hoursPerWeek");
+        await saveIntakeCommand(quick.session.ownerHash, { action: "understand", planId: quick.session.planId, revision: quickAnswered.snapshot.coach.revision, requestId: randomUUID(), understood: [{ questionId: "budget", value: 10_000_000 }, { questionId: "hoursPerWeek", value: 20 }] });
+        const quickNow = await latestOf(quick.session);
+        assert.equal((await load(quick.session)).intake.answers.budget?.value, 30_000_000, "손님이 답한 칸은 읽은 값이 덮지 않는다");
+        assert.equal(quickNow.nextQuestion?.id, "hoursPerWeek", "지금 보이는 질문은 그대로");
+        assert.equal(quickNow.intake.understood, true, "읽기는 한 번으로 끝난다");
 
         // 다른 화면에서 같은 질문에 먼저 답했으면 그 답을 지킨다
         const elsewhere = await opened();
