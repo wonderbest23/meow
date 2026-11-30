@@ -1406,7 +1406,12 @@ async function main() {
     // 2026-11-30: 읽는 동안에도 질문을 바로 보인다 — 기다리는 것은 기준표가 못 채운 첫 말(understandHold)일 때뿐, 그때만 이 줄이 뜬다
     assert.match(intakeSource, /value: understandHold && <div role="status"><ThinkingLine title="적은 글을 읽고 있어요"/, "기다릴 때만 그 줄이 뜬다");
     assert.match(intakeSource, /hidden=\{showReview \|\| understandHold\}/, "질문은 기다릴 때만 숨긴다");
-    assert.match(intakeSource, /disabled=\{!loaded \|\| loadFailed \|\| ownerChanged \|\| understandHold\}/, "입력칸도 기다릴 때만 막는다");
+    assert.match(intakeSource, /disabled=\{!loaded && !earlyNew \|\| loadFailed \|\| ownerChanged \|\| understandHold\}/, "입력칸도 기다릴 때만 막는다");
+    /* 2026-11-30: 새 대화(?new=1)는 서버 확인을 기다리지 않고 인사 · 입력칸을 바로 그린다 — 그 사이 적은 글은 남기고, 누른 보내기 · 시작은 확인 뒤 이어서 */
+    assert.match(intakeSource, /const earlyNew = !loaded && new URLSearchParams\(routeQuery\)\.get\("new"\) === "1";/, "새 대화는 확인 전에도 첫 화면");
+    assert.match(intakeSource, /onLoadingChange\?\.\(!loaded && !earlyNew\)/, "새 대화는 작업실 덮개를 켜지 않는다");
+    assert.match(intakeSource, /const typedEarly = startNew \? draftRef\.current : null;/, "확인 전에 적은 글을 보관본으로 덮지 않는다");
+    assert.match(intakeSource, /if \(earlyNew\) \{ if \(entryMessage\(draftRef\.current\)\) earlyAction\.current = \{ kind: "submit" \}; return; \}/, "확인 전 보내기는 확인 뒤 이어서");
     assert.doesNotMatch(intakeSource, /hidden=\{showReview \|\| understanding\}/, "보통 문장에서 질문을 숨기지 않는다");
     // '제가 정한 값'은 전부 보인다 — 접기('나머지 N개 값 보기') 없음
     assert.doesNotMatch(intakeSource, /값 보기|assumedMore/, "no folded values");

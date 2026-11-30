@@ -3,6 +3,7 @@
 import { settleTransition } from "../../../lib/client/view-transition";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, useLayoutEffect } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { EmptyIcon } from "../BusinessEmptyState";
 import { ChevronDown, ChevronLeft, MessageSquareText, ChevronRight, ClipboardList, Download, ExternalLink, FileText, History, Layers, List, LayoutGrid, PanelLeftClose, PanelLeftOpen, PenLine, RotateCw, Save, Share2, SquarePen, X } from "lucide-react";
@@ -12,9 +13,6 @@ import { MissingBusinessBody } from "../MissingBusiness";
 import { lockedGuide } from "../BusinessRailTree";
 import { PLAN_VIEW_ALL } from "../MobileTabBar";
 import BusinessIntake from "../chat/BusinessIntake";
-import { PlanDocumentBody } from "../document/PlanDocumentBody";
-import { HomepageScreen } from "../homepage/HomepageScreen";
-import { BusinessWorkspace } from "../workspace/BusinessWorkspace";
 import { useHomepage } from "../use-homepage";
 import { useGenerationProgress } from "../GenerationProgress";
 import frame from "../chat/page.module.css";
@@ -42,6 +40,15 @@ import { JourneyGuideTurn } from "../chat/intake-ui/JourneyGuideTurn";
 import { GUIDE_PARAM, journeyGuide, journeyGuideContext, readJourneyGuide } from "../../../lib/plan-builder/journey-guides";
 import { PopMenu, type PopMenuItem } from "./PopMenu";
 import { BizMenu, PageSelect, ToolButton, type PageOption } from "./StudioBars";
+
+/*
+ * 오른쪽 칸(계획서 · 홈페이지 · 사업 관리)은 그 칸을 처음 열 때 받는다 — 새 대화 첫 화면에는 필요 없는데 처음부터 함께 받아
+ * 휴대폰에서 화면 준비가 늦었다(2026-11-30 측정: 새 손님 첫 화면 JS 1.3MB). 받는 동안(보통 0.1초 안)은 칸을 비워 둔다 — 로딩은 작업실 가운데 하나만 그린다.
+ */
+const paneLoading = () => null;
+const PlanDocumentBody = dynamic(() => import("../document/PlanDocumentBody").then(m => m.PlanDocumentBody), { loading: paneLoading });
+const HomepageScreen = dynamic(() => import("../homepage/HomepageScreen").then(m => m.HomepageScreen), { loading: paneLoading });
+const BusinessWorkspace = dynamic(() => import("../workspace/BusinessWorkspace").then(m => m.BusinessWorkspace), { loading: paneLoading });
 
 /*
  * 사업 작업실 — PC(1024px 이상)는 왼쪽 대화 칸 + 오른쪽 [사업계획서 | 홈페이지 | 개업 준비 | 유지보수] 탭,

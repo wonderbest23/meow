@@ -353,8 +353,15 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const storageKey = useRef(draftKey());
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [loaded, setLoaded] = useState(false);
+  /*
+   * 새 대화(?new=1)는 불러올 사업이 없다 — 서버 확인(손님 식별 · 로그인 필요 여부)을 기다리지 않고 인사 · 입력칸을 바로 그린다.
+   * 예전엔 '사업을 불러오고 있어요' 덮개가 /api/plan/chat 응답(1~3초, 느리면 더)까지 덮었고, 그 뒤에야 인사가 시작돼 단추까지 3~10초 걸렸다(2026-11-30 운영 측정).
+   * 확인이 끝나기 전에 적은 글은 확인 뒤에도 남기고(restoreDraft 뒤 이어 붙임), 그 사이 누른 보내기 · 시작 단추는 확인이 끝나면 이어서 처리한다(earlyAction).
+   */
+  const earlyNew = !loaded && new URLSearchParams(routeQuery).get("new") === "1";
+  const earlyAction = useRef<{ kind: "submit" } | { kind: "start"; mode: "exploring" | "startup" | "operating" } | null>(null);
   /* 작업실 안에서는 불러오는 중인지를 작업실에 알리고 여기서는 로딩을 그리지 않는다 — 작업실이 화면 가운데에 하나만 그린다(칸마다 원이 따로 돌았다, 대표 지적 2026-11-26) */
-  useEffect(() => { onLoadingChange?.(!loaded); return () => onLoadingChange?.(false); }, [loaded, onLoadingChange]);
+  useEffect(() => { onLoadingChange?.(!loaded && !earlyNew); return () => onLoadingChange?.(false); }, [loaded, earlyNew, onLoadingChange]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [newEntry, setNewEntry] = useState(false);
   /*
@@ -540,12 +547,15 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     setLoaded(false); setLoadFailed(false); setNewEntry(startNew); setError(""); setLogin(false); setPrepareLoginAsked(false); setPreparedRevision(null); setResume(""); setConnectionError(false); setView("input"); setOwnerChanged(false); setSessionLost(false); setPlanLimit(false);
     busyRef.current = false; setBusy(false); planRef.current = null; setPlan(null); setPreview(null); ownerScope.current = null; lastDesign.current = ""; setIntentPrompt(null); setAmountCheck(null); setJustFinished(false); sawGenerating.current = false; runFinishedAt.current = null;
     setEditTarget(null); setStudioText(""); setChatEditLocal(false); setChatSent(false);
-    draftRef.current = emptyDraft(); setDraft(draftRef.current); conflictRef.current = false;
+    draftRef.current = emptyDraft(); setDraft(draftRef.current); conflictRef.current = false; earlyAction.current = null;
     void getSnapshot(startNew ? null : id, controller.signal).then(data => {
       if (epoch !== routeEpoch.current || controller.signal.aborted) return;
       setSignedIn(!!data.authenticated); setLoginGate(!!data.loginRequired);
       if (data.plan) rememberLastIntake(data.plan.planId, !!data.authenticated);
+      /* 새 대화는 확인 전에도 입력칸이 열려 있다 — 그동안 적은 글을 보관본으로 덮어 지우지 않는다 */
+      const typedEarly = startNew ? draftRef.current : null;
       restoreDraft(startNew ? null : data.plan?.planId ?? id, data.ownerScope!);
+      if (typedEarly && (typedEarly.memo.trim() || typedEarly.introMessage?.trim())) writeDraft({ ...draftRef.current, memo: typedEarly.memo, introMessage: typedEarly.introMessage || draftRef.current.introMessage });
       if (!startNew && data.plan) {
         installPlan(data.plan, true); updateUrl(data.plan.planId);
         // 계획서 수정 대화(?edit=chat)에서는 '이어가면 돼요' 안내가 맞지 않는다 — 계획서가 있으면 resumeSummary도 비어 있다
@@ -1006,6 +1016,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const questionHandled = !!questionNote && job?.kind === "help" && job.request === lastMessage?.text;
   const memoPending = plan?.intake.notes.some(note => note.status === "failed" || note.status === "queued" || note.status === "stored" && note.intent === "memo");
   const startFromCard = (mode: "exploring" | "startup" | "operating") => {
+    if (earlyNew) { earlyAction.current = { kind: "start", mode }; return; }
     const text = entryMessage(draftRef.current);
     if (text && mode !== "exploring") void answerSuggestions.request(text, mode);
     void send(confirmedEntryCommand(mode, text), { text: draftRef.current.memo, intro: draftRef.current.introMessage });
@@ -1070,6 +1081,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       .finally(() => { window.clearTimeout(timer); readingTypedRef.current = false; setReadingTyped(false); });
   };
   const submitComposer = () => {
+    if (earlyNew) { if (entryMessage(draftRef.current)) earlyAction.current = { kind: "submit" }; return; }
     if (answerBlocked || !loaded || unfinishedText || understandHoldRef.current || readingTypedRef.current) return;
     if (!plan) {
       const text = entryMessage(draftRef.current);
@@ -1246,6 +1258,14 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     if (!isEntryMode(mode) || landingIdea.current.phase === "armed" || readLandingIdea(window.location.search, sessionStore(), Date.now())) return;
     startFromCard(mode);
+  });
+  /* 새 대화 확인 전에 누른 보내기 · 시작 단추 — 확인이 끝나면 한 번 이어서 처리한다. 확인이 실패했거나 로그인이 먼저면 보내지 않는다(적은 글은 입력칸에 남는다) */
+  useEffect(() => {
+    const action = earlyAction.current;
+    if (!action || !loaded) return;
+    earlyAction.current = null;
+    if (loadFailed || loginGate || plan || !newEntry || !ownerScope.current) return;
+    if (action.kind === "start") startFromCard(action.mode); else submitComposer();
   });
   const settleUntil = useRef(0);
   /* 로그인 폼이 펼쳐져 있을 땐 채팅처럼 맨 아래로 내려가지 않는다 — 제목부터 보여야 한다 */
@@ -2134,7 +2154,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   useStudioCommand("plan-retry", startPrepare, embedded && !!plan && !blocked && !aiBusy && !preparing);
   useStudioCommand("chat-summary", () => { if (!plan) return; setView(view === "summary" ? "input" : "summary"); setDeskSummary(open => !open); }, embedded && !!plan);
   /* 고른 선택지 알약이 내 말풍선으로 옮겨 가는 짧은 전환(6단계) — 대화 칸이 그려진 뒤에 붙인다 */
-  useChipFlight(conversation, loaded && !!(plan || newEntry));
+  useChipFlight(conversation, (loaded || earlyNew) && !!(plan || newEntry || earlyNew));
   /* 문서 첨부는 뺐다(대표 결정 2026-11-14) — 같은 글을 입력창에 붙여 넣으면 더 빠르고 싸게 같은 답이 채워진다(실측: 첨부 8.4초 · 39원, 붙여 넣기 3.2초 · 24원) */
   const plusItems: PopMenuItem[] = [
     ...(plan && summaryToggle ? [{ key: "answers", label: view === "summary" ? "대화로 돌아가기" : "지금까지 답 보기", icon: <ListChecks />, onSelect: () => { if (view === "summary") setView("input"); else openSummary(); } }] : []),
@@ -2198,8 +2218,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const MONEY_FIRST = new Set(["price", "structure.unitCost", "structure.cost", "cost", "budget", "sales"]);
   const filledSummary = (items: typeof filledAnswers) => `${items.length}개 · ${items.map(item => item.label).join(" · ")}`;
   /* 보내기 단추 — 예전 모양은 입력칸 오른쪽, PC 는 입력 카드 아래 줄 오른쪽 */
-  const sendButton = <button type="submit" className={styles.sendButton} aria-label={studioRoute ? studioRoute === "queue" ? "기다리는 요청으로 보내기" : "보내기" : sendLabel} title={studioRoute ? "보내기" : sendLabel} disabled={studioRoute ? studioSendDisabled || !visibleComposerText(studioText) : !loaded || answerBlocked || ((draft.mode === "ideas" || askingAI) && aiBusy) || unfinishedText || !(plan ? composerVisible || choiceSubmission : entryMessage(draft))}>{!studioRoute && (busy && !answerQueueOpen || replyTurn) ? <LoaderCircle size={20} className={styles.spinner} /> : !studioRoute && askingAI ? <MessageCircle size={21} /> : <ArrowUp size={21} />}</button>;
-  return <div data-reveal={revealOn || undefined} className={`${styles.page} ${chatUi.theme}`} data-coach={coach || undefined} data-embedded={embedded || undefined} data-studio-pro={pro || undefined} data-focus={focus && embedded || undefined} data-drawer={drawerOpen || undefined} data-keyboard={keyboardOpen || undefined}><BusinessAppChrome title={coach ? "오늘창업 코치" : !plan && newEntry ? "새 대화" : plan ? "오늘창업 코치" : "사업 기획"} active={newEntry ? "new" : "chat"} backHref="/plan" subtitle={!loaded ? "불러오는 중" : coach && !plan ? busy || replyTurn ? "생각 중…" : newEntry ? "답을 기다리는 중" : undefined : locked ? "사업계획서 완성 · 대화 기록" : editTurn && !aiBusy ? "계획서 수정 중 · 이 사업 내용만" : coachStatus} actions={embedded ? undefined : summaryToggle}>
+  const sendButton = <button type="submit" className={styles.sendButton} aria-label={studioRoute ? studioRoute === "queue" ? "기다리는 요청으로 보내기" : "보내기" : sendLabel} title={studioRoute ? "보내기" : sendLabel} disabled={studioRoute ? studioSendDisabled || !visibleComposerText(studioText) : !loaded && !earlyNew || answerBlocked || ((draft.mode === "ideas" || askingAI) && aiBusy) || unfinishedText || !(plan ? composerVisible || choiceSubmission : entryMessage(draft))}>{!studioRoute && (busy && !answerQueueOpen || replyTurn) ? <LoaderCircle size={20} className={styles.spinner} /> : !studioRoute && askingAI ? <MessageCircle size={21} /> : <ArrowUp size={21} />}</button>;
+  return <div data-reveal={revealOn || undefined} className={`${styles.page} ${chatUi.theme}`} data-coach={coach || undefined} data-embedded={embedded || undefined} data-studio-pro={pro || undefined} data-focus={focus && embedded || undefined} data-drawer={drawerOpen || undefined} data-keyboard={keyboardOpen || undefined}><BusinessAppChrome title={coach ? "오늘창업 코치" : !plan && newEntry ? "새 대화" : plan ? "오늘창업 코치" : "사업 기획"} active={newEntry ? "new" : "chat"} backHref="/plan" subtitle={!loaded && !earlyNew ? "불러오는 중" : coach && !plan ? busy || replyTurn ? "생각 중…" : newEntry ? "답을 기다리는 중" : undefined : locked ? "사업계획서 완성 · 대화 기록" : editTurn && !aiBusy ? "계획서 수정 중 · 이 사업 내용만" : coachStatus} actions={embedded ? undefined : summaryToggle}>
     {plan && <>
       {/*
         작업실 칸 안: 칸 단추 줄(요약)과 진행 막대를 한 줄로 합친다 — 예전엔 요약 단추만 있는 넓은 줄 아래 막대가 또 있어 대화 위가 무거웠다.
@@ -2215,11 +2235,11 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
         : embedded ? !plan.coreComplete ? <div className={styles.progressLine} aria-hidden="true"><span style={{ width: `${plan.coreTotal ? Math.round(plan.coreAnswered / plan.coreTotal * 100) : 0}%` }} /></div> : null
         : <div className={styles.progressLine} aria-hidden="true"><span style={{ width: `${plan.coreTotal ? Math.round(plan.coreAnswered / plan.coreTotal * 100) : 0}%` }} /></div>}
       {/* 코치 채팅에서 답 저장은 뒤에서 조용히 한다 — 매 답마다 '저장 중'을 띄우지 않고, 실패·충돌만 보인다(소유자 피드백 2026-10-09) */}
-      <div className={!loaded || status === "saving" && !coach || status === "failed" && !staleFailure || status === "conflict" ? styles.statusLine : styles.srOnly} data-status={status} data-prepare-failed={prepareFailedTop || undefined} role="status" aria-live="polite">{prepareFailedTop ? <><AlertCircle size={15} aria-hidden="true" /><span>작성을 시작하지 못했어요</span>{login ? <Link href={loginHref} className={styles.statusAction}>로그인하고 이어가기</Link> : <button type="button" className={styles.statusAction} disabled={busy} onClick={retryPrepare}><RefreshCw size={14} aria-hidden="true" />다시 시도</button>}</> : status === "failed" && !staleFailure || status === "conflict" ? <AlertCircle size={15} aria-hidden="true" /> : !loaded || status === "saving" && !coach ? <LoaderCircle className={styles.spinner} size={15} aria-hidden="true" /> : null}{prepareFailedTop ? null : loaded ? status === "failed" && staleFailure ? "" : saveLabel : "불러오는 중"}</div>
+      <div className={!loaded && !earlyNew || status === "saving" && !coach || status === "failed" && !staleFailure || status === "conflict" ? styles.statusLine : styles.srOnly} data-status={status} data-prepare-failed={prepareFailedTop || undefined} role="status" aria-live="polite">{prepareFailedTop ? <><AlertCircle size={15} aria-hidden="true" /><span>작성을 시작하지 못했어요</span>{login ? <Link href={loginHref} className={styles.statusAction}>로그인하고 이어가기</Link> : <button type="button" className={styles.statusAction} disabled={busy} onClick={retryPrepare}><RefreshCw size={14} aria-hidden="true" />다시 시도</button>}</> : status === "failed" && !staleFailure || status === "conflict" ? <AlertCircle size={15} aria-hidden="true" /> : !loaded || status === "saving" && !coach ? <LoaderCircle className={styles.spinner} size={15} aria-hidden="true" /> : null}{prepareFailedTop ? null : loaded ? status === "failed" && staleFailure ? "" : saveLabel : "불러오는 중"}</div>
     </>}
     {!coach && notices}
     <div className={styles.srOnly} role="status" aria-live="polite" aria-atomic="true" data-intake-announcer>{announcement}</div>
-    <div ref={split.ref} style={plan && !embedded ? split.style : undefined} data-loading={!loaded || undefined} data-coach-layout={coachLayout} className={`${styles.workspace} ${plan ? styles.withSummary : ""} ${split.dragging ? styles.resizing : ""}`}>
+    <div ref={split.ref} style={plan && !embedded ? split.style : undefined} data-loading={!loaded && !earlyNew || undefined} data-coach-layout={coachLayout} className={`${styles.workspace} ${plan ? styles.withSummary : ""} ${split.dragging ? styles.resizing : ""}`}>
       <InputPane ref={inputPane} id="intake-input-panel" aria-label="사업 기획 대화" className={`${styles.inputPane} ${view !== "input" ? styles.mobileHidden : ""}`}>
         <div ref={conversation} data-intake-conversation className={styles.conversation}
           onWheel={event => { manualScroll.current = true; if (event.deltaY < 0) follow.current = false; }}
@@ -2231,11 +2251,11 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
           {/* '사업계획서 만들기'를 누른 뒤 — 단추가 화면 밖으로 밀려도 알 수 있게 화면 전체에 같은 로딩(얇은 원)을 덮는다 */}
           {paidMoment && typeof document !== "undefined" && createPortal(<div className={styles.paidMoment} role="status" data-paid-moment><div><i aria-hidden="true"><Check size={30} strokeWidth={3} /></i><b>결제됐어요</b><span>지금부터 {plan ? chaptersForType(plan.planType).reduce((sum, chapter) => sum + chapter.sections.length, 0) : 10}개 항목을 써요</span></div></div>, document.body)}
           {preparing && <div className={styles.prepareCover}><PlanLoading fill={!embedded} note="사업계획서를 준비하고 있어요" /></div>}
-          {!loaded ? (onLoadingChange ? null : <PlanLoading fill={!embedded} note="대화를 불러오고 있어요" />) : loginGate ? <LoginGate guestStudio={embedded} wide={pro} /> : !plan ? replyTurn ? <>{/* 사업이 저장되기 전(첫 말을 보낸 직후)도 같은 한 목록 — 첫 말 · 그 말에 대한 AI 한마디 · 끝에 지금 차례 */ orderTimeline<ReactNode>([
+          {!loaded && !earlyNew ? (onLoadingChange ? null : <PlanLoading fill={!embedded} note="대화를 불러오고 있어요" />) : loginGate ? <LoginGate guestStudio={embedded} wide={pro} /> : !plan ? replyTurn ? <>{/* 사업이 저장되기 전(첫 말을 보낸 직후)도 같은 한 목록 — 첫 말 · 그 말에 대한 AI 한마디 · 끝에 지금 차례 */ orderTimeline<ReactNode>([
             { key: "first", place: { kind: "stored", at: -Infinity }, value: <article className={styles.userMessage} data-coach-message="user"><p>{replyTurn.initialText}</p></article> },
             { key: "live-comment", place: { kind: "local", after: "first" }, value: <LiveComment comment={liveComment.comment} onDismiss={liveComment.dismiss} /> },
             { key: "current", place: { kind: "end", rank: 18 }, value: <div ref={currentTurn}>{pendingStart ? <PendingQuestion question={pendingStart} card={pro} /> : <ReplyTyping />}</div> },
-          ]).map(entry => <Fragment key={entry.key}>{entry.value}</Fragment>)}</> : newEntry ? <><EntryChoices disabled={blocked} initialMessage={draft.introMessage} onStart={startFromCard} coach={coach} depth={startDepth} aiReply={liveComment.comment ? <LiveComment comment={liveComment.comment} /> : undefined} /></> : !loadFailed && (signedIn ? <section className={styles.empty}><EmptyIcon icon={FolderOpen} />{/* 주소의 사업을 못 찾았으면 다른 화면과 같은 말과 '내 사업으로'(MissingBusiness) — 예전엔 '저장한 사업이 없습니다'(합니다체)였다 */}{searchParams.get("planId") ? <><h1>{MISSING_BUSINESS_TITLE}</h1><AppButton href="/plan" variant="primary" className={styles.primaryButton}>내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton></> : <><h1>저장한 사업이 없어요</h1><AppButton href="/plan/chat?new=1" variant="primary" className={styles.primaryButton}>새 사업 기획<ChevronRight size={18} aria-hidden="true" /></AppButton></>}</section>
+          ]).map(entry => <Fragment key={entry.key}>{entry.value}</Fragment>)}</> : newEntry || earlyNew ? <><EntryChoices disabled={blocked} initialMessage={draft.introMessage} onStart={startFromCard} coach={coach} depth={startDepth} aiReply={liveComment.comment ? <LiveComment comment={liveComment.comment} /> : undefined} /></> : !loadFailed && (signedIn ? <section className={styles.empty}><EmptyIcon icon={FolderOpen} />{/* 주소의 사업을 못 찾았으면 다른 화면과 같은 말과 '내 사업으로'(MissingBusiness) — 예전엔 '저장한 사업이 없습니다'(합니다체)였다 */}{searchParams.get("planId") ? <><h1>{MISSING_BUSINESS_TITLE}</h1><AppButton href="/plan" variant="primary" className={styles.primaryButton}>내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton></> : <><h1>저장한 사업이 없어요</h1><AppButton href="/plan/chat?new=1" variant="primary" className={styles.primaryButton}>새 사업 기획<ChevronRight size={18} aria-hidden="true" /></AppButton></>}</section>
               /*
                * 로그인이 풀린 채 돌아오면 서버는 '새 방문자'로 보고 빈 목록을 준다. 예전엔 여기서 "저장한 사업이 없습니다"만 보여 줘서
                * 사업이 지워진 줄 알았다(사용자 피드백). 사업은 계정·브라우저에 그대로 있으니 이유와 되찾는 방법을 알린다.
@@ -2356,7 +2376,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
             {!studioRoute && askingAI && <div className={styles.composerContext}><MessageCircle size={14} aria-hidden="true" />AI에게 질문<AppButton type="button" variant="text" className={styles.textButton} disabled={blocked} onClick={() => storeComposerNote("memo")}><Bookmark size={14} aria-hidden="true" />메모로 저장</AppButton></div>}
             {(studioRoute ? studioNote : composerNote) && <p className={styles.composerHint} data-tone={studioRoute === "queue" ? "info" : undefined} role="status" aria-live="polite">{studioRoute ? studioNote : composerNote}</p>}
             <div className={styles.composerRow}>
-              <textarea ref={composerInput} id={directAnswer ? `intake-answer-${question!.id}` : "intake-memo"} aria-label="대화 내용" aria-disabled={studioRoute === "queue" || undefined} data-writing-lock={studioRoute === "queue" || undefined} data-reply-hint={replyHintText ? "" : undefined} placeholder={/* 기다리는 글은 대화 칸의 한 줄에만(2026-11-15) — 입력칸에도 같은 글이 겹쳐 나왔다 */ replyHintText ? replyHintText : studioRoute ? studioPlaceholder : coach ? coachPlaceholder : replyTurn ? "다음 질문을 준비하고 있어요" : choiceSubmission ? "덧붙일 설명 (선택 · 메모로 보관)" : !plan ? "생각을 들려주세요" : "답변이나 궁금한 점을 적어 주세요"} readOnly={studioRoute === "queue" || (!studioRoute && !!replyTurn)} disabled={!loaded || loadFailed || ownerChanged || understandHold} rows={1} enterKeyHint="enter" maxLength={1200} value={studioRoute ? studioText : composerShown} onPaste={event => {
+              <textarea ref={composerInput} id={directAnswer ? `intake-answer-${question!.id}` : "intake-memo"} aria-label="대화 내용" aria-disabled={studioRoute === "queue" || undefined} data-writing-lock={studioRoute === "queue" || undefined} data-reply-hint={replyHintText ? "" : undefined} placeholder={/* 기다리는 글은 대화 칸의 한 줄에만(2026-11-15) — 입력칸에도 같은 글이 겹쳐 나왔다 */ replyHintText ? replyHintText : studioRoute ? studioPlaceholder : coach ? coachPlaceholder : replyTurn ? "다음 질문을 준비하고 있어요" : choiceSubmission ? "덧붙일 설명 (선택 · 메모로 보관)" : !plan ? "생각을 들려주세요" : "답변이나 궁금한 점을 적어 주세요"} readOnly={studioRoute === "queue" || (!studioRoute && !!replyTurn)} disabled={!loaded && !earlyNew || loadFailed || ownerChanged || understandHold} rows={1} enterKeyHint="enter" maxLength={1200} value={studioRoute ? studioText : composerShown} onPaste={event => {
                 const input = event.currentTarget, pasted = event.clipboardData.getData("text");
                 setPasteCut(pasted.length > 1200 - (input.value.length - (input.selectionEnd - input.selectionStart)));
               }} onChange={event => {
