@@ -54,6 +54,35 @@ globalThis.fetch = async (input, init) => {
   const system = Array.isArray(body.system) ? body.system.map(b => b.text).join("\n") : String(body.system ?? "");
   if (!schema) { const m = system.match(/출력 스키마: (\{[\s\S]*\})\s*$/); if (m) { try { schema = JSON.parse(m[1]); } catch {} } }
   const wantsJson = !!schema || /유효한 JSON 객체 하나만/.test(system);
+  /*
+   * 흘려보내는 답(stream: true) — 첫 말의 AI 한마디(live-comment.ts)가 이 길로 온다. 예전엔 JSON 한 덩이를 돌려줘 스트림 읽기가 글을 못 찾았고,
+   * 그래서 가짜 AI 미리보기에서는 한마디가 아예 나오지 않아 순서 버그(2026-11-30 '메이플')를 볼 수 없었다.
+   * 정해진 문장을 몇 글자씩 나눠 SSE 로 흘린다. SYNTHETIC_STREAM_DELAY_MS(기본 80)만큼 조각 사이를 띄운다.
+   */
+  if (body.stream === true) {
+    // AI 한마디(보조 의견)는 정해진 두 문장, 그 밖의 흘려보내는 글(계획서 장 등)은 평소 가짜 글 그대로
+    const sentence = /보조 의견을 씁니다/.test(system) ? "좋은 출발이에요. 처음에는 한 가지로 작게 시험해 보고, 첫 손님 반응을 보며 넓혀 가면 돼요(미리보기 가짜 AI)." : schema ? JSON.stringify(gen(schema)) : markdown(userText(body.messages?.[0]?.content));
+    const pieces = sentence.match(/.{1,6}/gsu) ?? [sentence];
+    const gapFor = /보조 의견을 씁니다/.test(system);
+    const gap = Number(process.env.SYNTHETIC_STREAM_DELAY_MS ?? 80) || 0;
+    const encoder = new TextEncoder();
+    const sse = payload => encoder.encode(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
+    console.log(`[fake-anthropic] stream ${sentence.length}b`);
+    return new Response(new ReadableStream({
+      async start(controller) {
+        controller.enqueue(sse({ type: "message_start", message: { id: "msg_synthetic", type: "message", role: "assistant", content: [], usage: { input_tokens: 0, output_tokens: 0 } } }));
+        controller.enqueue(sse({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }));
+        for (const piece of pieces) {
+          if (gap > 0 && gapFor) await new Promise(resolve => setTimeout(resolve, gap));
+          controller.enqueue(sse({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: piece } }));
+        }
+        controller.enqueue(sse({ type: "content_block_stop", index: 0 }));
+        controller.enqueue(sse({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 0 } }));
+        controller.enqueue(sse({ type: "message_stop" }));
+        controller.close();
+      },
+    }), { status: 200, headers: { "content-type": "text/event-stream" } });
+  }
   // 일반 모드의 '문장 읽기'(idea-understanding.ts)는 원문에 있는 구절만 받는다 — 가짜 답도 원문에서 뽑아 화면에 '이렇게 알아들었어요'가 보이게 한다
   // 첫 문장 읽기 두 호출(말한 것 · 짐작)도 SYNTHETIC_AI_DELAY_MS 만큼 늦춘다 — 느린 읽기가 저장 시한 안팎에서 어떻게 되는지 0원으로 본다
   const readDelay = () => { const ms = Number(process.env.SYNTHETIC_AI_DELAY_MS) || 0; return ms > 0 ? new Promise(resolve => setTimeout(resolve, ms)) : null; };

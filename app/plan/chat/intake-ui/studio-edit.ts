@@ -33,6 +33,8 @@ export type StudioEditTurn = {
    */
   archived?: boolean;
   at: number;
+  /** 생길 때 대화 기록의 마지막 말 번호 — 대화 칸 한 목록(timeline.ts)에서 그 말 뒤에 놓인다. 예전에 저장된 카드는 없다(시각으로) */
+  after?: string | null;
 };
 
 export type StudioEditState = { planId: string | null; turns: StudioEditTurn[] };
@@ -40,7 +42,7 @@ export type StudioEditState = { planId: string | null; turns: StudioEditTurn[] }
 export type StudioEditAction =
   | { type: "load"; planId: string; turns: StudioEditTurn[] }
   | { type: "propose"; turn: Pick<StudioEditTurn, "id" | "target" | "label" | "instruction" | "at"> & { sectionId?: string } }
-  | { type: "note"; turn: Pick<StudioEditTurn, "id" | "target" | "label" | "instruction" | "at"> & { sectionId?: string } }
+  | { type: "note"; turn: Pick<StudioEditTurn, "id" | "target" | "label" | "instruction" | "at" | "after"> & { sectionId?: string } }
   | { type: "proposed"; id: string; proposal: StudioEditProposal }
   | { type: "apply"; id: string }
   | { type: "applied"; id: string }
@@ -146,6 +148,7 @@ export function restoreEditTurns(raw: string | null): StudioEditTurn[] {
       ...(interrupted ? { error: STUDIO_EDIT_INTERRUPTED, retry } : status === "failed" ? { error: typeof item.error === "string" && item.error ? item.error : STUDIO_EDIT_INTERRUPTED, retry: retry ?? "propose" } : {}),
       ...(!interrupted && status === "failed" && studioEditAction(item) ? { action: studioEditAction(item) } : {}),
       at: typeof item.at === "number" ? item.at : 0,
+      ...(typeof item.after === "string" ? { after: item.after } : {}),
     });
   }
   return turns.slice(-STUDIO_EDIT_TURN_LIMIT);
@@ -186,6 +189,8 @@ export type QueuedStudioRequest = {
   /** 계획서 한 장을 고치던 중에 보낸 것이면 그 장 */
   section?: { label: string; sectionId?: string };
   at: number;
+  /** 보낼 때 대화 기록의 마지막 말 번호(timeline.ts) */
+  after?: string | null;
 };
 
 export function editTurnsKey(planId: string): string {
@@ -206,7 +211,7 @@ export function readRequestQueue(raw: string | null): QueuedStudioRequest[] {
     const item = entry as Record<string, unknown>;
     if (typeof item.id !== "string" || typeof item.text !== "string" || !item.text.trim()) continue;
     const section = item.section && typeof item.section === "object" && typeof (item.section as Record<string, unknown>).label === "string" ? item.section as { label: string; sectionId?: unknown } : null;
-    items.push({ id: item.id, text: item.text, ...(section ? { section: { label: section.label, ...(typeof section.sectionId === "string" && section.sectionId ? { sectionId: section.sectionId } : {}) } } : {}), at: typeof item.at === "number" ? item.at : 0 });
+    items.push({ id: item.id, text: item.text, ...(section ? { section: { label: section.label, ...(typeof section.sectionId === "string" && section.sectionId ? { sectionId: section.sectionId } : {}) } } : {}), at: typeof item.at === "number" ? item.at : 0, ...(typeof item.after === "string" ? { after: item.after } : {}) });
   }
   return items.slice(0, STUDIO_QUEUE_LIMIT);
 }

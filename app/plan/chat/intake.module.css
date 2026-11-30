@@ -852,6 +852,9 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .composerTarget button svg { position: relative; }
 .composerTarget small { color: var(--app-body); font-size: .75rem; }
 .studioEdits { display: grid; gap: 4px; margin-top: 18px; }
+/* 대화 칸 한 목록(timeline.ts)에서 고치기 카드 · 기다리는 요청은 한 개씩 놓인다 — 이어 붙으면 예전 한 묶음 간격 */
+.studioEdits + .studioEdits { margin-top: 4px; }
+.studioQueue + .studioQueue { margin-top: 2px; }
 .studioEditTurn { display: grid; }
 .studioEditTurn > .messageStatus { margin-top: -12px !important; }
 .studioEditTurn .changeCard { margin-top: 6px; }
