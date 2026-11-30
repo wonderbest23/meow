@@ -318,6 +318,27 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
        * 화면 상태가 바뀐 것은 화면이 보여 준다 — 대화 기록에는 손님 말과 AI 답만 남긴다(scripts/chat-state-notices.test.ts 가 지킨다).
        */
     }
+    else if (command.action === "start-option") {
+      /*
+       * 사업 방향의 다른 시작 방법을 고른다(2026-11-30 사장님: "AI 추천으로 이렇게도 바꿀 수 있어요 하면서 여러 시나리오를 주고 고르게").
+       * AI 를 다시 부르지 않는다 — 대안마다 먼저 해볼 일 · 완료 기준이 이미 있어서, 고른 안이 '이렇게 시작해요'와 '먼저 해볼 일'이 되고
+       * 지금 시작안은 대안 자리로 옮긴다(다시 되돌릴 수 있게). 계획서 작성은 startingPlan 을 '고른 안'으로 쓴다(section-prompt-v3 · coach.ts).
+       * 사업 정보(fields)는 그대로라 방향이 낡지 않는다. 계획서를 쓴 뒤에는 바꾸지 않는다(계획서와 어긋나므로) — 결제 뒤 잠금은 PAID_LOCKED_ACTIONS.
+       */
+      if (Object.keys(plan.sections).length) throw new IntakeError("start_option_locked", "계획서를 만든 뒤에는 계획서에서 고칠 수 있어요", 409);
+      const design = coach.design;
+      if (!design || design.sourceRevision !== coachDocumentRevision(coach)) throw new IntakeError("design_required", "사업 방향을 먼저 정리해 주세요", 409);
+      const index = typeof command.value === "number" && Number.isInteger(command.value) ? command.value : -1;
+      const chosen = design.alternatives[index];
+      if (!chosen?.action || !chosen.doneWhen) throw new IntakeError("start_option_invalid", "고를 수 없는 방법이에요. 화면을 새로 불러와 주세요", 400);
+      const previous = { name: design.startingPlan.name ?? "처음 추천한 방법", scope: design.startingPlan.scope, tradeoff: design.startingPlan.whyThis, action: design.nextAction.action, doneWhen: design.nextAction.doneWhen };
+      // 지금 시작안에 맞춰 쓴 '포함하지 않는 것'은 고른 안과 어긋날 수 있어 비운다. 원래 구상과의 연결(connectionToVision)은 그대로 둔다
+      design.startingPlan = { ...design.startingPlan, name: chosen.name, scope: chosen.scope, whyThis: chosen.tradeoff, notIncluded: [] };
+      design.nextAction = { action: chosen.action, doneWhen: chosen.doneWhen, usableText: chosen.action };
+      design.alternatives = design.alternatives.map((item, at) => at === index ? previous : item);
+      // 사장님이 직접 고쳐 둔 '먼저 할 일'은 앞 시작안의 것이라 걷어 낸다
+      delete coach.directAction;
+    }
     else if (command.action === "name") {
       // 사업 이름만 바꾼다. 내용이 바뀐 게 아니므로 정리한 사업 방향과 계획서를 '변경됨'으로 만들지 않는다.
       const name = typeof command.value === "string" ? command.value.replace(/\s+/g, " ").trim() : "";
@@ -661,7 +682,7 @@ export async function executeIntakeJob(request: IntakeJobRequest, execution: { r
       const stepOrder = guide && claimed.intake.mode !== "operating" ? `\n${JSON.stringify({ industryStepOrder: { name: guide.name, steps: playbookStepOrder(guide) } }).replace(/오늘창업\s*홈페이지/g, "사업 홈페이지")}` : "";
       for (let designAttempt = 0; designAttempt < 2 && !raw; designAttempt++) {
         let designFailure: string | undefined;
-        raw = await completeJson(config, { system: BUSINESS_DESIGN_RULES, user: `${coachContext(claimed.coach, planFinancialReference(claimed.coach, claimed.plan.answers))}\n${confirmedIntakeContext(claimed.plan.answers)}${stepOrder}${ownerNotesContext(claimed.intake.notes)}`, jsonSchema: { name: "intake_design", schema: z.toJSONSchema(generatedBusinessDesignSchema) }, validateJson: value => { const ok = normalizeGeneratedDesign(value) !== null; if (!ok) console.warn("[business-intake-job]", JSON.stringify({ event: "design-invalid", jobId: job.id, issues: designValidationIssues(value) })); return ok; }, kind: "intake-design", timeoutMs: 60_000, maxOutputTokens: 4200, effort: "low", allowFallback: false , onFailure: event => { designFailure = event.code; } });
+        raw = await completeJson(config, { system: BUSINESS_DESIGN_RULES, user: `${coachContext(claimed.coach, planFinancialReference(claimed.coach, claimed.plan.answers))}\n${confirmedIntakeContext(claimed.plan.answers)}${stepOrder}${ownerNotesContext(claimed.intake.notes)}`, jsonSchema: { name: "intake_design", schema: z.toJSONSchema(generatedBusinessDesignSchema) }, validateJson: value => { const ok = normalizeGeneratedDesign(value) !== null; if (!ok) console.warn("[business-intake-job]", JSON.stringify({ event: "design-invalid", jobId: job.id, issues: designValidationIssues(value) })); return ok; }, kind: "intake-design", timeoutMs: 60_000, maxOutputTokens: 5000, effort: "low", allowFallback: false , onFailure: event => { designFailure = event.code; } });
         if (!raw && designFailure !== "invalid_json" && designFailure !== "invalid_response") break;
       }
       const normalized = normalizeGeneratedDesign(raw);

@@ -37,7 +37,8 @@ for (const identity of [undefined, null, "문자열", { headline: "", pitch: "�
 const overflow = normalizeGeneratedDesign({ ...base, startingPlan: { ...base.startingPlan, scope: "마".repeat(700), notIncluded: Array(8).fill("제외") }, alternatives: Array(4).fill(base.alternatives[0]), nextAction: { ...base.nextAction, usableText: "바".repeat(1500) } });
 assert.equal(overflow?.startingPlan.scope.length, 600);
 assert.equal(overflow?.startingPlan.notIncluded.length, 5);
-assert.equal(overflow?.alternatives.length, 2);
+// 2026-11-30: 다른 시작 방법은 고를 수 있게 3개까지(넘치면 자른다)
+assert.equal(overflow?.alternatives.length, 3);
 assert.equal(overflow?.nextAction.usableText.length, 1200);
 
 // 핵심 칸이 비었거나 형식이 틀리면 여전히 실패로 본다

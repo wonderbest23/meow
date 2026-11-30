@@ -787,6 +787,27 @@ async function main() {
     assert.match(options.find(match => match[2] === "true")![3], /<svg/, "the chosen name carries a check");
     assert.match(result, /<button type="button" class="[^"]*nameWrite[^"]*"><svg[^>]*lucide-pencil-line[^>]*>.*?<\/svg>직접 적기<\/button>/, "'직접 적기' is a pencil text button, not a name chip");
   }
+  // AI 추천 다른 시작 방법(2026-11-30 사장님) — 먼저 해볼 일까지 있는 대안만 고르는 카드로, '이렇게 시작해요' 칸 안에. 계획서를 쓴 뒤 · 고르는 길이 없으면 없다
+  {
+    const base = identityDesign as { design: Record<string, unknown> };
+    const withOptions = { ...identityDesign, design: { ...base.design, alternatives: [
+      { name: "사무실 납품", scope: "근처 사무실 3곳에 납품해요", tradeoff: "계약까지 오래 걸려요", action: "사무실 5곳에 시음 제안", doneWhen: "답 2곳" },
+      { name: "옛 대안", scope: "주말 시장", tradeoff: "주말만" },
+    ] } } as unknown as Partial<CoachState>;
+    const picks: number[] = [];
+    const shown = renderToStaticMarkup(<DesignResult snapshot={nextSnapshot({}, withOptions)} onName={noop} onStartOption={index => picks.push(index)} />);
+    assert.ok(shown.includes("AI 추천: 이렇게도 시작할 수 있어요") && shown.includes("사무실 납품") && shown.includes("이 방법으로 바꾸기"), shown);
+    assert.ok(!shown.includes("주말 시장"), "an old alternative without a first step is not offered");
+    assert.ok(shown.indexOf("이렇게 시작해요") < shown.indexOf("AI 추천") && shown.indexOf("AI 추천") < shown.indexOf("먼저 해볼 일"), "the cards sit under '이렇게 시작해요'");
+    assert.ok(!renderToStaticMarkup(<DesignResult snapshot={nextSnapshot({}, withOptions)} onName={noop} />).includes("AI 추천"), "no handler, no cards");
+    assert.ok(!renderToStaticMarkup(<DesignResult snapshot={{ ...nextSnapshot({}, withOptions), hasDocuments: true }} onName={noop} onStartOption={noop} />).includes("AI 추천"), "not after the plan is written");
+    const chosen = { ...identityDesign, design: { ...base.design, startingPlan: { ...(base.design.startingPlan as object), name: "사무실 납품" } } } as unknown as Partial<CoachState>;
+    assert.match(renderToStaticMarkup(<DesignResult snapshot={nextSnapshot({}, chosen)} onName={noop} />), /이렇게 시작해요<\/h3><p class="[^"]*">사무실 납품<\/p>/, "a picked option shows its title");
+    const { generatedBusinessDesignSchema } = await import("../lib/plan-builder/coach-design");
+    const guide = generatedBusinessDesignSchema.shape.alternatives;
+    assert.equal(guide.safeParse([{ name: "a", scope: "b", tradeoff: "c", action: "d", doneWhen: "e" }]).success, false, "the AI is asked for at least two");
+    assert.equal(guide.safeParse([1, 2].map(() => ({ name: "a", scope: "b", tradeoff: "c" }))).success, false, "each with a first step");
+  }
   // 칸은 한 모양 — 머리 글자 4개가 모두 같은 칸 규칙(resultPart > h3.resultLabel)
   assert.equal([...result.matchAll(/<h3 class="[^"]*resultLabel[^"]*">/g)].length, 4, "four sections, one heading style");
   // 핵심 숫자 · 낱말은 노란 형광펜(<mark>) — 계획서 금액 형광펜과 같은 색(--app-marker)

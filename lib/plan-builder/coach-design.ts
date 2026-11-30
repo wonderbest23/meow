@@ -21,23 +21,33 @@ export const businessIdentitySchema = z.object({
   label: z.string().min(1).max(20).optional(),
 });
 export type BusinessIdentity = z.infer<typeof businessIdentitySchema>;
+const alternativeSchema = z.object({ name: z.string().min(1).max(80), scope: sentence, tradeoff: sentence, action: sentence.optional(), doneWhen: sentence.optional() });
+/** 모델에게 주는 대안 모양 — 골라서 바로 쓸 수 있게 짧은 제목과 먼저 해볼 일 · 완료 기준까지 채운다 */
+const alternativeGuideSchema = z.object({ name: z.string().min(1).max(20), scope: z.string().min(1).max(200), tradeoff: z.string().min(1).max(120), action: z.string().min(1).max(200), doneWhen: z.string().min(1).max(200) });
 export const businessDesignSchema = z.object({
   /** 예전에 저장한 설계에는 없다 */
   identity: businessIdentitySchema.optional(),
   approach: z.enum(["new-concept", "known-business", "operating-improvement"]),
   startingPlan: z.object({
+    /** 사장님이 대안 중에서 골랐을 때 그 방법의 짧은 제목(2026-11-30). AI 가 처음 낸 시작안에는 없다 */
+    name: z.string().min(1).max(80).optional(),
     scope: sentence,
     connectionToVision: sentence,
     whyThis: sentence,
     notIncluded: z.array(sentence).max(5),
   }),
-  alternatives: z.array(z.object({ name: z.string().min(1).max(80), scope: sentence, tradeoff: sentence })).min(1).max(2),
+  /*
+   * 다른 시작 방법. 2026-11-30 부터 사장님이 결과 화면에서 골라 '이렇게 시작해요'로 바꿀 수 있다 — 고르면 그 안의 action · doneWhen 이 '먼저 해볼 일'이 된다.
+   * 예전 설계(1~2개 · action 없음)도 읽는다. action · doneWhen 이 없는 안은 고를 수 없다(먼저 해볼 일이 시작안과 어긋나므로).
+   */
+  alternatives: z.array(alternativeSchema).min(1).max(3),
   assumptions: z.array(z.object({ statement: sentence, howToCheck: sentence })).min(1).max(5),
   nextAction: z.object({ action: sentence, doneWhen: sentence, usableText: z.string().min(1).max(1200) }),
 });
 
 /** 모델에게 보여 주는 출력 스키마 — 첫 화면 문구를 반드시 채우라고 요청한다 */
-export const generatedBusinessDesignSchema = z.object({ identity: identityGuideSchema, ...businessDesignSchema.omit({ identity: true }).shape });
+export const generatedBusinessDesignSchema = z.object({ identity: identityGuideSchema, ...businessDesignSchema.omit({ identity: true }).shape,
+  startingPlan: businessDesignSchema.shape.startingPlan.omit({ name: true }), alternatives: z.array(alternativeGuideSchema).min(2).max(3) });
 
 const oneLine = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
 const clip = (value: unknown, max: number) => {
@@ -91,8 +101,9 @@ function designCandidate(raw: unknown): Record<string, unknown> | null {
       notIncluded: Array.isArray(plan.notIncluded) ? plan.notIncluded.map(item => clip(item, 600)).filter(Boolean).slice(0, 5) : [] },
     alternatives: list(Array.isArray(value.alternatives) ? value.alternatives.map(item => {
       const entry = (item ?? {}) as Record<string, unknown>;
-      return { ...entry, name: clip(entry.name, 80), scope: clip(entry.scope, 600), tradeoff: clip(entry.tradeoff, 600) };
-    }) : value.alternatives, 2),
+      const action = clip(entry.action, 600), doneWhen = clip(entry.doneWhen, 600);
+      return { ...entry, name: clip(entry.name, 80), scope: clip(entry.scope, 600), tradeoff: clip(entry.tradeoff, 600), ...(action ? { action } : {}), ...(doneWhen ? { doneWhen } : {}) };
+    }) : value.alternatives, 3),
     assumptions: list(Array.isArray(value.assumptions) ? value.assumptions.map(item => {
       const entry = (item ?? {}) as Record<string, unknown>;
       return { ...entry, statement: clip(entry.statement, 600), howToCheck: clip(entry.howToCheck, 600) };
@@ -139,7 +150,7 @@ ideaOrigin은 사용자가 처음 표현한 구상입니다. 현재 fields.busin
 먼저 고객의 상황, 해결할 문제, 제공할 상품, 돈을 낼 이유, 제공 방법을 연결합니다. 타인의 기존 게임·브랜드는 참고 의도이지 자산 사용 권한이나 제휴의 증거가 아닙니다.
 startingPlan은 공통 fields의 customer·offer·price·channel·capacity와 같은 안입니다. scope에 영업 시간대(점심·저녁 등)를 정하면 준비·판매·정리 시간을 더한 주당 시간이 fields의 hoursPerWeek 안에 들게 하고, 넘는 안(시간대를 늘린 안)은 alternatives에 넘는 시간과 함께 씁니다. 혼자 일하는 대표가 감당할 수 없는 시간으로 시작하면 계획 전체가 무너지기 때문입니다. scope에 실제 제공할 결과물과 운영 순서를 짧게 적고, whyThis에는 사용자가 말한 조건과 추천 이유를 연결합니다. 말하지 않은 예산·경력·인력을 지어내지 않습니다.
 feasibility는 산술 검사입니다. attention이면 현재 시작안의 제약을 명시하고 범위 축소 등의 대안을 제안하되 원래 입력값을 바꾸지 않습니다. unknown을 가능하다는 뜻으로 해석하지 않고, within-inputs도 사업성 검증으로 표현하지 않습니다.
-notIncluded에는 당장 제공하지 않는 범위를 적습니다. alternatives는 다른 선택지 1~2개와 단점을 적습니다. 대안을 사용자가 이미 선택한 것처럼 쓰지 않습니다.
+notIncluded에는 당장 제공하지 않는 범위를 적습니다. alternatives는 startingPlan과 다른 시작 방법 2~3개입니다. 사장님이 결과 화면에서 하나를 골라 '이렇게 시작해요'로 바꿀 수 있으므로 각 안은 그 자체로 시작할 수 있게 씁니다: name은 15자 안의 짧은 제목(예: '단지 카페 시식부터'), scope는 한두 문장의 시작 범위, tradeoff는 좋은 점과 걸리는 점 한 문장, action과 doneWhen은 그 안을 골랐을 때 먼저 해볼 일과 완료 기준입니다(nextAction과 같은 규칙: 신고 전 판매 금지, 관심 조사면 날짜·수량, 첫걸음은 작게). 판매 경로·고객·범위 가운데 하나 이상이 startingPlan과도, 서로도 다르게 씁니다. 가격·처리량은 공통 fields와 같은 값을 쓰고 새 숫자를 지어내지 않습니다. 대안을 사용자가 이미 선택한 것처럼 쓰지 않습니다.
 assumptions에는 지불 의사·제작 가능성 등 아직 확인하지 못한 핵심 가정과 구체적인 확인 방법을 씁니다. 확인이 없다는 이유로 초안을 막지 않습니다.
 nextAction은 선택적으로 해볼 행동 하나, 완료 기준, 바로 사용할 소개문구·요청문·작업안 중 하나를 제공합니다. 무조건 고객 5명을 인터뷰하거나 사업자등록을 하라고 요구하지 않습니다. 식품 제조·판매, 음식점처럼 영업 신고·등록이 필요한 업종이면 nextAction에 돈을 받는 판매나 예약 결제를 넣지 않고, 돈을 받지 않는 관심·예약 의사 조사나 관할 기관 문의를 제안합니다. 신고 전에 팔면 법을 어길 수 있고, 계획서의 모든 장이 이 행동을 첫 할 일로 따라 쓰기 때문입니다. 다만 공통 사업 정보의 stage가 operating(이미 영업 중인 가게)이면 이 신고 전 규칙은 쓰지 않습니다. 이미 신고하고 팔고 있으므로, nextAction은 지금 문제(매출 정체 등)의 원인을 지금 손님에게 작게 바로 시험해 보는 일로 정하고, doneWhen은 같은 기간의 지금 실적과 비교하는 숫자로 정합니다. 시작 자금·개업·계약 이야기는 하지 않습니다.
 nextAction이 관심 조사이면 usableText(조사 글)에 언제(날짜·요일) 몇 개(수량)를 사겠는지 묻는 질문을 꼭 넣고, doneWhen에는 날짜·수량을 남긴 응답을 몇 개, 언제까지 모을지 씁니다. 날짜·수량 없이 '관심 있다'고만 한 응답은 계약 판단에서 세지 않기 때문입니다. 계산 자료(financialScenario)에 '목표 응답 수'가 있으면 모을 응답 수로 그 숫자 하나를 그대로 씁니다. 다른 숫자(단골 수, 일주일 예상 구매)를 응답 수처럼 쓰면 계획서 안에서 목표가 여러 개로 읽히기 때문입니다. 다만 그렇게 잡은 수가 20개를 넘으면 doneWhen을 두 걸음으로 나눠 씁니다. 첫 문장은 이번 1~2주에 혼자 모을 수 있는 첫 응답 수(5~10개)이고, 이어지는 문장이 개업·계약을 정하기 전까지 채울 전체 수입니다(예: '먼저 2주 안에 날짜·수량을 남긴 응답 10명을 모아요. 반응이 보이면 개업을 정하기 전까지 172명(계산 자료의 목표 응답 수)까지 이어서 채워요.'). action(먼저 할 일)에는 전체 수를 쓰지 않습니다. 처음 창업하는 한 사람에게 처음부터 100개가 넘는 숫자만 보이면 첫걸음을 떼지 못하기 때문입니다(2026-11-18 카드 82장 점검: 첫걸음으로 응답 61개 이상을 모으라고 한 카드가 19장, 최대 190개). 한 사람이 사는 횟수처럼 자료에 없는 값은 '(가정)'으로 표시합니다. doneWhen에는 처리량(하루에 만들 수 있는 양)을 채우는 것을 완료 기준이나 계약 판단 기준으로 쓰지 않습니다. 계약·개업 판단은 계획서가 본전 판매량과 비교해 정하고, 처리량은 만들 수 있는 최대치일 뿐 팔릴 양이 아니기 때문입니다.

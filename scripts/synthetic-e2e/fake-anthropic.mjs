@@ -29,6 +29,12 @@ function gen(schema, key = "", depth = 0) {
   }
   /* 검수·수정 목록은 비워 보낸다(합성 문서에 지적할 실제 문장이 없다) */
   if (type === "array" && /issue|problem|edit|finding|violation|correction|fix|warning/i.test(key)) return [];
+  /* 사업 방향의 다른 시작 방법 — 결과 화면에서 골라 바꾸는 카드(2026-11-30)가 미리보기에서도 보이게 정해진 합성 대안 셋 */
+  if (type === "array" && key === "alternatives" && schema.items?.properties?.action) return [
+    { name: "시식 행사부터(합성)", scope: "가까운 곳에서 무료 시식을 두 번 열고 반응을 보며 시작해요(합성).", tradeoff: "돈이 거의 안 들지만 바로 매출이 생기지는 않아요(합성).", action: "이번 주에 시식 날짜를 정하고 안내 글을 올려 보세요(합성).", doneWhen: "시식에 온 사람 10명의 의견을 적으면 끝이에요(합성)." },
+    { name: "온라인 예약만(합성)", scope: "가게 없이 온라인 예약을 받아 정해진 날에만 만들어 보내요(합성).", tradeoff: "고정비가 적지만 손님을 모으는 데 시간이 걸려요(합성).", action: "예약 받을 글 한 편을 만들어 지인 20명에게 보내 보세요(합성).", doneWhen: "날짜와 수량을 남긴 예약 5건을 받으면 끝이에요(합성)." },
+    { name: "가까운 가게와 함께(합성)", scope: "근처 가게 한 곳에 상품을 맡겨 같이 팔아 봐요(합성).", tradeoff: "손님은 빨리 만나지만 수수료를 나눠야 해요(합성).", action: "근처 가게 3곳에 함께 팔 수 있는지 물어보세요(합성).", doneWhen: "한 곳에서 해 보겠다는 답을 받으면 끝이에요(합성)." },
+  ];
   /* 홍보 키트의 4주 운영표처럼 개수가 정해진 목록 */
   if (type === "array" && key === "calendar") return [1, 2, 3, 4].map(week => ({ ...gen(schema.items, "week", depth + 1), week }));
   if (type === "array") { const count = Math.max(schema.minItems ?? 1, Math.min(schema.maxItems ?? 3, 3)); return Array.from({ length: count }, (_, i) => gen(schema.items, key + i, depth + 1)); }

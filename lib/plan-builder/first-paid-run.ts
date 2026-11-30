@@ -10,7 +10,7 @@ export function rewriteAllowed(generation: unknown, revision: number): boolean {
 }
 
 /** 결제 뒤 답이 고정되는 대화 명령 — 사업 정보(답 · 방향 · 메모 읽기)를 바꾸는 것. 질문(help) · 이름 · 메모 저장은 그대로 된다 */
-export const PAID_LOCKED_ACTIONS: ReadonlySet<string> = new Set(["answer", "message", "confirm-extraction", "extract", "extract-pending", "design", "ideas", "structure", "resources", "edit", "edit-apply", "depth", "understand", "read"]);
+export const PAID_LOCKED_ACTIONS: ReadonlySet<string> = new Set(["answer", "message", "confirm-extraction", "extract", "extract-pending", "design", "ideas", "structure", "resources", "edit", "edit-apply", "depth", "understand", "read", "start-option"]);
 export const PAID_LOCKED_MESSAGE = "결제한 사업계획서는 답을 바꾸지 않아요. 글은 계획서에서 직접 고칠 수 있어요";
 
 /**

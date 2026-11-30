@@ -424,6 +424,61 @@ async function main() {
       assert.match(returned.intake.answers.price?.messageId ?? "", /:said$/);
     });
 
+    await check("picking another AI-suggested start option swaps it in without an AI call, keeps the direction current, and feeds the plan (2026-11-30)", async () => {
+      configureAI(true);
+      const ownerHash = `intake-start-option-${randomUUID()}`;
+      const started = await saveIntakeCommand(ownerHash, { action: "start", mode: "startup", questionId: "business", value: "동네 원두 정기 구독 카페. 5,500원 정도 받을까 해요", revision: 0, requestId: randomUUID() }, { aiAvailable: true, aiAllowed: true });
+      const session = { ownerHash, planId: started.plan.id };
+      const queued = await send(session, { action: "design" }, true);
+      respond = body => {
+        if (body.text?.format?.name === "understood_idea") return completion({ price: "5,500원" });
+        return completion({ identity: { headline: "출근길 커피, 한 달에 한 번 결제로 끝", pitch: "동네 직장인에게 월 구독 커피 패스를 파는 원두 카페", names: [{ name: "커피패스", why: "구독형" }, { name: "단골원두", why: "단골" }] }, approach: "known-business",
+          startingPlan: { scope: "월 구독 커피 패스 50명으로 시작", connectionToVision: "동네 단골 기반 구독 카페", whyThis: "고정 매출을 먼저 확인", notIncluded: ["배달"] },
+          alternatives: [
+            { name: "테이크아웃 전용", scope: "매장 없이 픽업만 받아요", tradeoff: "임대료가 적지만 머무는 손님은 없어요", action: "픽업 예약 글을 단지 카페에 올리기", doneWhen: "날짜·수량을 남긴 예약 10건" },
+            { name: "사무실 납품", scope: "근처 사무실 3곳에 원두를 납품해요", tradeoff: "물량은 크지만 첫 계약까지 오래 걸려요", action: "근처 사무실 5곳에 시음 제안하기", doneWhen: "시음해 보겠다는 답 2곳" },
+            { name: "옛 대안", scope: "주말 시장 판매", tradeoff: "주말만 일해요" },
+          ],
+          assumptions: [{ statement: "직장인이 월 3만원을 낸다", howToCheck: "사전 예약 20명 모집" }],
+          nextAction: { action: "사전 예약 페이지 열기", doneWhen: "20명 예약", usableText: "월 3만원 커피 패스 사전 예약을 받습니다." } });
+      };
+      assert.deepEqual(await executeIntakeJob(jobRequest(session, queued)), { ok: true });
+      const designed = await load(session);
+      assert.equal(designed.coach.design?.alternatives.length, 3, "up to three alternatives are kept");
+      const callsBefore = calls.length, docRevision = designed.coach.documentRevision;
+      // 사무실 납품을 고른다 — AI 를 부르지 않고 시작안 · 먼저 해볼 일이 그 안으로 바뀐다
+      const picked = await send(session, { action: "start-option", value: 1 });
+      const design = picked.snapshot.coach.design!;
+      assert.equal(calls.length, callsBefore, "no AI call");
+      assert.equal(design.startingPlan.name, "사무실 납품");
+      assert.equal(design.startingPlan.scope, "근처 사무실 3곳에 원두를 납품해요");
+      assert.equal(design.startingPlan.whyThis, "물량은 크지만 첫 계약까지 오래 걸려요");
+      assert.deepEqual(design.startingPlan.notIncluded, [], "the old plan's exclusions do not carry over");
+      assert.equal(design.startingPlan.connectionToVision, "동네 단골 기반 구독 카페", "the link to the long-term idea stays");
+      assert.equal(design.nextAction.action, "근처 사무실 5곳에 시음 제안하기");
+      assert.equal(design.nextAction.doneWhen, "시음해 보겠다는 답 2곳");
+      // 앞 시작안은 대안 자리로 — 다시 되돌릴 수 있다
+      assert.deepEqual(design.alternatives[1], { name: "처음 추천한 방법", scope: "월 구독 커피 패스 50명으로 시작", tradeoff: "고정 매출을 먼저 확인", action: "사전 예약 페이지 열기", doneWhen: "20명 예약" });
+      assert.equal(picked.snapshot.coach.documentRevision, docRevision, "the business facts did not change");
+      assert.equal(design.sourceRevision, picked.snapshot.coach.documentRevision, "the direction stays current (no redo)");
+      // 계획서 작성이 읽는 자료에도 고른 안이 시작안이다
+      const { businessSourceProjection } = await import("../lib/plan-builder/business-source-projection");
+      const projected = businessSourceProjection((await load(session)).coach)!;
+      assert.equal(projected.design?.startingPlan.scope, "근처 사무실 3곳에 원두를 납품해요");
+      assert.equal(projected.design?.nextAction.action, "근처 사무실 5곳에 시음 제안하기");
+      assert.ok(projected.design?.alternatives.some(item => item.scope === "월 구독 커피 패스 50명으로 시작"), "the first suggestion is now an unchosen alternative");
+      // 되돌리기 — 처음 추천한 방법을 다시 고르면 원래대로, 사무실 납품이 대안으로 돌아간다
+      const back = (await send(session, { action: "start-option", value: 1 })).snapshot.coach.design!;
+      assert.equal(back.startingPlan.scope, "월 구독 커피 패스 50명으로 시작");
+      assert.equal(back.nextAction.action, "사전 예약 페이지 열기");
+      assert.equal(back.alternatives[1].name, "사무실 납품");
+      // 먼저 해볼 일이 없는 옛 대안 · 없는 번호는 고를 수 없다
+      await assert.rejects(send(session, { action: "start-option", value: 2 }), assertIntakeError("start_option_invalid", 400));
+      await assert.rejects(send(session, { action: "start-option", value: 9 }), assertIntakeError("start_option_invalid", 400));
+      const { PAID_LOCKED_ACTIONS } = await import("../lib/plan-builder/first-paid-run");
+      assert.ok(PAID_LOCKED_ACTIONS.has("start-option"), "locked once the paid plan starts");
+    });
+
     await check("ux-operating: an operating shop keeps its own name instead of the AI label; a new business still gets the label", async () => {
       configureAI(true);
       const design = (label: string) => completion({ identity: { headline: "점심 도시락을 미리 주문받는 가게", pitch: "근처 직장인에게 점심 도시락을 파는 가게", label, names: [{ name: "점심찬방", why: "이유" }, { name: "도시락공방", why: "이유" }] }, approach: "known-business", startingPlan: { scope: "점심 예약 30개로 시작", connectionToVision: "동네 점심 단골", whyThis: "재고를 줄인다", notIncluded: ["배달"] },
