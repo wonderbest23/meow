@@ -202,7 +202,7 @@ export function launchSteps(plan: Plan, settings: LaunchState): LaunchStep[] {
   // 업종 가이드가 있는 업종은 준비물·신고 순서·자주 놓치는 것까지 체크리스트로 준다(빵집을 처음 여는 사람도 순서대로 따라갈 수 있게)
   const playbook = !improving ? foundPlaybook : null;
   const lodging = foundPlaybook?.id === "lodging";
-  if (playbook) result.push({ ...base, id: "license", title: `${playbook.name} 시작 준비: 준비물과 신고 순서`, task: "아래 순서대로 준비하면 필요한 신고·등록부터 손님을 받기 시작하는 단계까지 이어져요. 단계마다 관할 기관에서 확인한 날짜를 메모에 적어 두세요.", materialTitle: `${playbook.name} 준비 체크리스트`,
+  if (playbook) result.push({ ...base, id: "license", title: `${playbook.name} 준비물과 신고 순서`, task: "아래 순서대로 준비하면 필요한 신고·등록부터 손님을 받기 시작하는 단계까지 이어져요. 단계마다 관할 기관에서 확인한 날짜를 메모에 적어 두세요.", materialTitle: `${playbook.name} 준비 체크리스트`,
     /* 확정한 업종 이름을 맨 위에 — 무슨 업종 기준의 준비물인지 체크리스트만 봐도 알게(분류 코드는 초보 사장님께 뜻이 없어 뺐다) */
     material: `${ksicEntry ? `업종: ${ksicEntry.name}\n\n` : ""}${playbookChecklist(playbook)}`, checklist: { needs: playbook.needs, steps: playbook.steps, pitfalls: playbook.pitfalls }, prompt: `${playbook.name}을 시작하기 전에 필요한 준비물·신고 순서·자주 놓치는 점을 내 사업(위치·규모·판매 방식)에 맞춰 구체화해 주세요. 관할 기관에서 확인하지 않은 기한·수수료·면적 기준은 만들지 말고 확인 필요로 남겨 주세요.`,
     caution: `${playbookBy === "description" ? "사업 설명으로 찾은 업종이에요. 내 사업과 다르면 이 단계는 '나중에 할게요'로 넘겨 주세요. " : ""}업종별로 일반적인 순서를 정리한 출발점이에요. 지역·규모·세부 판매 방식에 따라 다르니 각 단계는 관할 기관에서 확인해 주세요.`, links: playbook.links });

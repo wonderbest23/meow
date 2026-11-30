@@ -449,11 +449,7 @@ export default function DocumentWorkspace(props: Props) {
     {directInChapter && <AppButton type="button" variant="text" size="small" className={styles.chapterAction} aria-label={`${index + 1}장 ${name} — 직접 고치기`} onClick={directEdit}><PenLine size={14} aria-hidden="true" />직접 고치기</AppButton>}
   </>;
   /*
-   * 휴대폰 작업실: 아래 단추 줄에 '내려받기'를 둔다 — 위 막대 도구(toolbarTools)가 내려받기를 맡으면 문서 머리 칩이 빠지는데,
-   * 휴대폰에서는 그 도구가 '사업계획서 ⌄' 메뉴 안에만 있어 결제한 사람이 파일 받는 길을 찾기 어려웠다(흐름 점검 2026-11-26).
-   * 결제 전(locked)에는 문서 끝 '남은 항목'의 '전체 받기'가 그 자리라 두지 않는다. PC 는 이 줄 자체가 없다(.actions 901px 이상 숨김).
    */
-  const barDownload = grouped.length > 0 && !!nav?.toolbarTools && !props.locked && !props.accessPending && !props.writing;
   const actionButtons = (size: AppButtonSize = "default") => factMode ? <>
     <AppButton variant="secondary" size={size} className={styles.secondary} onClick={async () => {
       if (factsUnapplied && factSavedHere && !await askConfirm({ message: "고친 내용을 아직 계획서에 반영하지 않았어요. 반영하지 않고 마칠까요?", confirmLabel: "그냥 마치기", cancelLabel: "계속 고치기" })) return;
@@ -463,7 +459,6 @@ export default function DocumentWorkspace(props: Props) {
     {factsUnapplied && facts.snapshot && (props.lockedOutline ? <AppButton type="button" variant="primary" size={size} className={styles.primary} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton> : <RewriteConfirm snapshot={facts.snapshot} disabled={facts.busy} label="계획서에 반영하기" size={size} className={styles.primary} onConfirm={() => void reflectFacts()} />)}
   </> : isSample ? null /* 예시에는 단추 없음 — 내 사업 시작은 대화 칸·첫 화면에 있어 여기서는 헷갈리기만 했다(2026-11-10 사장님) */ : <>
     {/* 한 장 요약은 읽기 전용 요약이라 수정 단추를 두지 않는다 · 내려받기는 문서 위 '작성 완료' 옆으로 옮겼다(대표 요청 2026-10-17) */}
-    {barDownload && <AppButton type="button" variant="secondary" size={size} className={`${styles.secondary} ${styles.barDownload}`} onClick={() => setModal("download")}><Download size={16} aria-hidden="true" />내려받기</AppButton>}
     {editButton(size)}
     {showNext && planId && <NextStepButton planId={planId} homepage={homepage} size={size} />}
   </>;
@@ -691,7 +686,7 @@ export default function DocumentWorkspace(props: Props) {
               ? <button type="button" className={styles.pagerNext} onClick={() => selectChapter(chapter + 1)} aria-label={`다음 장: ${chapter + 2}장 ${grouped[chapter + 1][0]}`}><span>{chapter + 2}장 {grouped[chapter + 1][0]}</span><ChevronRight size={16} aria-hidden="true" /></button>
               : <button type="button" className={styles.pagerNext} onClick={readAll}><span>전체 이어 읽기</span></button>}
           </nav>}
-          {hasActions && !notMade && <footer className={styles.actions} data-download={barDownload && !factMode || undefined} data-next={showNext || undefined} data-single={singleAction || undefined} data-fact-mode={factMode || undefined}>{actionButtons()}</footer>}
+          {hasActions && !notMade && <footer className={styles.actions} data-next={showNext || undefined} data-single={singleAction || undefined} data-fact-mode={factMode || undefined}>{actionButtons()}</footer>}
         </div>
       </div>}
     </BusinessAppChrome>

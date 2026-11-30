@@ -102,18 +102,18 @@
 .cards { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin:0; padding:0; list-style:none; }
 .cards > li { min-width:0; }
 .card { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:14px; align-items:center; width:100%; min-height:72px; padding:14px; border:0; border-radius:16px; background:var(--app-raised); color:var(--app-text); text-align:left; }
-.cardIcon { display:grid; place-items:center; flex:none; width:44px; height:44px; border-radius:12px; background:var(--app-selected, var(--app-soft)); color:var(--app-selected-text, var(--app-accent)); }
+.cardIcon { display:grid; place-items:center; flex:none; width:44px; height:44px; border-radius:12px; background:color-mix(in srgb, var(--app-accent) 12%, transparent); color:var(--app-accent); }
 .cardText { display:grid; gap:2px; min-width:0; }
 .cardText small { font-size:.875rem; line-height:1.5; color:var(--app-muted); font-weight:400; }
 .cardText b { font-size:1.0625rem; line-height:1.45; font-weight:600; text-wrap:pretty; }
 .cardStatus { display:inline-flex; align-items:center; gap:4px; font-size:.875rem; line-height:1.4; font-weight:600; color:var(--app-muted); white-space:nowrap; }
-.cardStatus[data-state=set] { color:var(--app-selected-text, var(--app-accent)); }
-.cardStatus[data-state=now] { padding:5px 11px; border-radius:999px; background:var(--app-primary); color:var(--app-on-primary, #fff); font-size:.8125rem; }
+.cardStatus[data-state=set] { color:var(--app-accent); }
+.cardStatus[data-state=now] { padding:5px 11px; border-radius:999px; background:var(--app-accent); color:#fff; font-size:.8125rem; }
 .cardStatus[data-state=review] { color:var(--app-danger); }
 /* 할 일 카드는 단추 — 지금 할 일 하나만 흰 바탕에 파란 테두리, 끝낸 일은 흐리게 */
 .stepCard { cursor:pointer; }
 .stepCard:disabled { cursor:default; }
-.stepCard[data-state=now] { background:var(--app-surface); box-shadow:0 0 0 2px var(--app-primary); }
+.stepCard[data-state=now] { background:var(--app-surface); box-shadow:0 0 0 2px var(--app-accent); }
 .stepCard[data-state=done] .cardText b { color:var(--app-muted); font-weight:500; }
 .stepCard[data-state=done] .cardIcon { background:var(--app-line); color:var(--app-muted); }
 .launch .stepCard:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:3px; }

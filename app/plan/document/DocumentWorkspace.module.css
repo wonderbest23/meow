@@ -612,10 +612,6 @@
 @media (max-width:640px) { .lockedOutlinePay { justify-self:stretch; } }
 
 /* 휴대폰 아래 단추 줄에 내려받기가 함께 있을 때 — 내려받기 · 직접 고치기는 글 폭만큼, 다음 단계가 남은 폭 */
-.actions[data-download][data-next] { grid-template-columns:auto auto minmax(0,1fr); gap:6px; }
-.actions[data-download][data-single] { grid-template-columns:auto minmax(0,1fr); }
-.barDownload { display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; }
-@media (max-width:400px) { .actions[data-download] .barDownload svg { display:none; } }
 
 /* ── 결제 전 '나머지 장' 미리보기 카드(대표 지적 2026-11-27) ──
    장마다 흰 카드: 장 이름 · 받는 것 한 줄(굵게) · 흐린 본문 줄 3개(글자 없는 막대 — 지어낸 글을 보이지 않는다) · 항목 이름.
