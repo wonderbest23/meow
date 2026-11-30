@@ -330,7 +330,15 @@ const count = (value: number, unit: string) => `${Math.round(value).toLocaleStri
  * 주·월 단위로 일하는 사업(출장 촬영, 학원)에 '하루 약 1건'을 붙이면 엉뚱한 기준이 된다. 하루 1개가 안 되면 말하지 않는다.
  */
 type DayBasis = { daily: boolean; days: number };
-const perDay = (basis: DayBasis, monthly: number, unit: string, wrap: (text: string) => string) => (basis.daily && monthly / basis.days >= 1 ? wrap(`하루 약 ${count(monthly / basis.days, unit)}`) : "");
+/**
+ * 본전(넘어야 하는 선)을 짧은 기간으로 나눌 때는 올린다 — 반올림하면 그만큼 팔아도 모자란다
+ * (손님 여정 2026-11-30 2회차 장면 33: 한 달 본전 313개 ÷ 26일 = 12.04 → '하루 12개'인데 4,682원 × 12개 × 26일 = 146만 원 < 월 비용 150만 원).
+ * 숫자 띠(MoneyStrip) · 계획서 돈 장 · 판단 기준이 모두 이 함수 하나로 나눈다.
+ */
+export const breakEvenPer = (monthly: number, periodsPerMonth: number) => Math.ceil(monthly / periodsPerMonth - 1e-9);
+/** up: 본전처럼 '이만큼은 넘어야 하는' 수면 올린다(breakEvenPer). 아니면 반올림한 어림값 — 둘 다 월 판매를 날로 나눈 평균이라 '약'을 붙인다 */
+const perDay = (basis: DayBasis, monthly: number, unit: string, wrap: (text: string) => string, up = false) => (basis.daily && monthly / basis.days >= 1 ? wrap(`하루 약 ${count(up ? breakEvenPer(monthly, basis.days) : monthly / basis.days, unit)}`) : "");
+const perWeek = (monthly: number, unit: string, up = false) => `일주일 약 ${count(up ? breakEvenPer(monthly, 4.3) : monthly / 4.3, unit)}`;
 /** 처리량 환산 문구('하루 20개 × 월 26일 영업')를 사업에 맞는 말로 */
 const dayWord = (result: { words: Words }, text: string) => text.replace(/월 (\d+)일 영업/g, (_whole, days: string) => `월 ${days}일 ${result.words.day}`);
 /** 경우가 두 개(목표가 매출이 아닐 때)인지 세 개인지 */
@@ -759,9 +767,9 @@ function goalLine(result: CashflowScenarios): string {
 }
 
 /** 같은 기간끼리 비교하도록 하루(월 26일)·일주일(월 4.3주)·한 달을 함께 쓴다 */
-const periods = (basis: DayBasis, monthly: number, unit: string) => [perDay(basis, monthly, unit, text => text), monthly / 4.3 >= 1 ? `일주일 약 ${count(monthly / 4.3, unit)}` : "", `한 달 ${count(monthly, unit)}`].filter(Boolean).join(" / ");
+const periods = (basis: DayBasis, monthly: number, unit: string, up = false) => [perDay(basis, monthly, unit, text => text, up), monthly / 4.3 >= 1 ? perWeek(monthly, unit, up) : "", `한 달 ${count(monthly, unit)}`].filter(Boolean).join(" / ");
 /** 관심 조사 결과와 견줄 한 기간 — 하루 판매 사업은 일주일(조사를 일주일 단위로 하므로), 그보다 적으면 한 달 */
-const surveyPeriod = (monthly: number, unit: string) => (monthly / 4.3 >= 1 ? `일주일 약 ${count(monthly / 4.3, unit)}` : `한 달 ${count(monthly, unit)}`);
+const surveyPeriod = (monthly: number, unit: string, up = false) => (monthly / 4.3 >= 1 ? perWeek(monthly, unit, up) : `한 달 ${count(monthly, unit)}`);
 /*
  * 본전에 필요한 단골 수 = 본전 판매량 ÷ 한 사람이 같은 기간에 사는 횟수(가정) — 계획서 품질 Q5(2026-10-28 재측정).
  * '응답 30개로 일주일 본전 100건'처럼 응답 한 사람이 일주일에 몇 번 사야 하는지 따지지 않은 기준은 구조상 채울 수 없었다.
@@ -799,7 +807,7 @@ export function regularsLine(monthly: number, unit: string, cycle: CashflowShape
   if (cycle === "enroll" && subscription) return `본전은 한 달 구독 ${n(monthly)}${unit}입니다(한 ${unit}${final(unit) ? "이" : "가"} 한 달 금액을 한 번 냄, 가정). 구독은 매주 다시 사는 것이 아니므로 횟수로 나누지 않고 ${unit} 수로 셉니다`;
   if (cycle === "enroll") return `본전은 한 달 등록 ${n(monthly)}명입니다(한 사람이 한 달에 1번 등록, 가정). 등록은 매주 다시 사는 것이 아니므로 횟수로 나누지 않고 사람 수로 셉니다`;
   const main = regularsMain(monthly, cycle);
-  return `본전(${surveyPeriod(monthly, unit)}) ÷ 한 사람이 사는 횟수 = 약 ${main.people.toLocaleString("ko-KR")}명(${main.assumption})`;
+  return `본전(${surveyPeriod(monthly, unit, true)}) ÷ 한 사람이 사는 횟수 = 약 ${main.people.toLocaleString("ko-KR")}명(${main.assumption})`;
 }
 const monthsText = (months: number) => (months >= 12 ? "12개월 이상" : months < 1 ? "1개월도 못 버팀" : `약 ${months}개월`);
 
@@ -852,7 +860,7 @@ const iga = (word: string) => `${word}${final(word) ? "이" : "가"}`;
 const ro = (word: string) => { const code = word.charCodeAt(word.length - 1) - 0xac00; return `${word}${final(word) && code % 28 !== 8 ? "으로" : "로"}`; };
 /** 본전 판매량·본전 횟수·본전 등록 인원 */
 const breakEvenWord = (result: CashflowScenarios) => eun(result.decision.goLabel);
-const surveyPeriodFor = (result: CashflowScenarios, monthly: number) => (result.shape.cycle === "weekly" ? surveyPeriod(monthly, result.unit) : `한 달 ${count(monthly, result.unit)}`);
+const surveyPeriodFor = (result: CashflowScenarios, monthly: number, up = false) => (result.shape.cycle === "weekly" ? surveyPeriod(monthly, result.unit, up) : `한 달 ${count(monthly, result.unit)}`);
 
 function decisionLines(result: CashflowScenarios): string[] {
   if (result.operating) return operatingDecisionLines(result);
@@ -888,12 +896,12 @@ function decisionLines(result: CashflowScenarios): string[] {
    */
   const twoWay = decision.go - decision.floor <= 1;
   const rule = twoWay
-    ? `${decision.goLabel}(${periods(result, decision.go, unit)}) 이상이면 계획대로, 그보다 적으면(${periods(result, decision.floor, unit)}) 시작안을 바꿉니다. 본전이 작아 '본전의 절반'을 따로 두면 기준이 겹치므로 규모를 줄이는 중간 단계는 두지 않습니다.`
-    : `${decision.goLabel}(${periods(result, decision.go, unit)}) 이상이면 계획대로, 그보다 적고 본전의 절반(${periods(result, decision.floor, unit)})보다 많으면 규모(${scale})를 줄여서, 본전의 절반 이하면 시작안을 바꿉니다.`;
+    ? `${decision.goLabel}(${periods(result, decision.go, unit, true)}) 이상이면 계획대로, 그보다 적으면(${periods(result, decision.floor, unit)}) 시작안을 바꿉니다. 본전이 작아 '본전의 절반'을 따로 두면 기준이 겹치므로 규모를 줄이는 중간 단계는 두지 않습니다.`
+    : `${decision.goLabel}(${periods(result, decision.go, unit, true)}) 이상이면 계획대로, 그보다 적고 본전의 절반(${periods(result, decision.floor, unit)})보다 많으면 규모(${scale})를 줄여서, 본전의 절반 이하면 시작안을 바꿉니다.`;
   // 통과 기준은 예상치 하나로만 — 응답 수 조건을 함께 두니 '응답 77명'과 '응답 154개'가 다른 기준처럼 읽혔다(2026-11-29)
   const pass = twoWay
-    ? `${iga(expect)} 본전(${surveyPeriodFor(result, decision.go)}) 이상이면 진행을 검토하고, 그보다 적으면 시작안을 바꿉니다.`
-    : `${iga(expect)} 본전(${surveyPeriodFor(result, decision.go)}) 이상이면 ${result.shape.premises ? "계약을 검토하고" : "진행을 검토하고"}, 본전의 절반(${surveyPeriodFor(result, decision.floor)}) 이하이면 ${result.shape.premises ? "계약하지 않고 " : ""}시작안을 바꾸며, 그 사이면 규모를 줄여 다시 조사합니다.`;
+    ? `${iga(expect)} 본전(${surveyPeriodFor(result, decision.go, true)}) 이상이면 진행을 검토하고, 그보다 적으면 시작안을 바꿉니다.`
+    : `${iga(expect)} 본전(${surveyPeriodFor(result, decision.go, true)}) 이상이면 ${result.shape.premises ? "계약을 검토하고" : "진행을 검토하고"}, 본전의 절반(${surveyPeriodFor(result, decision.floor)}) 이하이면 ${result.shape.premises ? "계약하지 않고 " : ""}시작안을 바꾸며, 그 사이면 규모를 줄여 다시 조사합니다.`;
   const trial = result.shape.service === "connect" ? "첫 유료 연결" : result.shape.service === "app" ? "첫 유료 이용" : result.shape.cycle === "visits" ? "첫 유료 예약" : subscription ? "한 달분 첫 유료 구독" : result.shape.cycle === "enroll" ? "체험 수업 뒤 첫 등록" : "시범 판매";
   return [
     `판단 기준(${chapterRef("summary/roadmap")}에서 씀): ${rule} 판단은 ${result.shape.premises ? "계약처럼 " : ""}큰돈을 쓰기 전(출시 전)에 한 번, ${result.words.afterOpen}에 다시 합니다.`,
@@ -944,7 +952,7 @@ export function cashflowMarkdown(result: CashflowScenarios): string {
     "",
     `### ${kinds(result)} 경우로 본 한 달`,
     "",
-    `한 ${unit}에 실제 남는 돈 ${won(result.contribution)}으로 매달 나가는 ${won(result.monthlyFixedCost)}을 메우는 ${breakEvenWord(result)} 월 ${count(result.breakEven, unit)}${perDay(result, result.breakEven, unit, text => `, ${text}(월 ${result.days}일 ${result.words.day} 기준)`)}입니다.`,
+    `한 ${unit}에 실제 남는 돈 ${won(result.contribution)}으로 매달 나가는 ${won(result.monthlyFixedCost)}을 메우는 ${breakEvenWord(result)} 월 ${count(result.breakEven, unit)}${perDay(result, result.breakEven, unit, text => `, ${text}(월 ${result.days}일 ${result.words.day} 기준)`, true)}입니다.`,
     "",
     `| 경우 | 한 달 ${result.terms.sold} | 들어오는 돈(매출) | 나가는 돈${result.shape.vat === "exempt" ? "" : "(부가세 포함)"} | 남거나 모자라는 돈 | 근거 |`,
     "| --- | ---: | ---: | ---: | ---: | --- |",
@@ -1003,7 +1011,7 @@ export function cashflowReference(result: CashflowScenarios, options: { basis?: 
     `- 한 ${result.unit}에 실제 남는 돈에서 ${unknown}는 아직 빼지 않았습니다(${UNKNOWN_CELL}). 그래서 ${breakEvenWord(result)} 낙관적인 쪽이고, 이 값을 지어서 채우지 않습니다. ${VAT_POINTER}`,
     `- ${ownerShareLine(result)}`,
     // 하루 환산(월 26일 영업 — 처리량 환산과 같은 가정): 실행 장이 '하루 몇 개면 바꾼다' 같은 판단 기준을 숫자를 지어내지 않고 세우게 한다
-    perDay(result, result.breakEven, result.unit, text => `- 하루 환산(월 ${result.days}일 ${result.words.day} 가정): 본전 ${text}`),
+    perDay(result, result.breakEven, result.unit, text => `- 하루 환산(월 ${result.days}일 ${result.words.day} 가정): 본전 ${text}`, true),
     ...result.scenarios.map(s => `- ${s.label}(${scenarioBasis(result, s)}): 월 ${count(s.volumes.at(-1)!, result.unit)}${perDay(result, s.volumes.at(-1)!, result.unit, text => `(${text})`)}${s.volumes[0] !== s.volumes.at(-1) ? `, 첫 달 월 ${count(s.volumes[0], result.unit)}${perDay(result, s.volumes[0], result.unit, text => `(${text})`)}` : ""}, 한 달에 ${won(s.net.at(-1)!)}, 12개월 누적 ${won(s.cumulative.at(-1)!)}`),
     ...cashflowFindings(result, { reference: true }).map(line => `- ${line}`),
     ...decisionLines(result).map(line => `- ${line}`),
@@ -1013,7 +1021,7 @@ export function cashflowReference(result: CashflowScenarios, options: { basis?: 
     result.goalPeriodMonths ? (result.operating
       ? `- 목표 기간 세는 법(모든 장에서 같게 씁니다): '${result.goalPeriodMonths}개월 안에'는 ${result.words.at}부터 ${result.goalPeriodMonths}개월로 셉니다(가정).`
       : `- 목표 기간 세는 법(모든 장에서 같게 씁니다): '${result.goalPeriodMonths}개월 안에'는 ${result.words.at}${result.prep.openWeek ? `(${result.prep.openWeek}주차)` : ""}부터 ${result.goalPeriodMonths}개월로 셉니다(가정). 오늘부터 세지 않습니다.`) : undefined,
-    result.priceAlternatives.length ? `- 가격을 바꾸면(${won(Math.abs(result.priceAlternatives[0].price - result.unitPrice))}씩, 한 건당 비용은 같다고 가정, ${result.shape.vat === "exempt" ? "부가세는 면세로 봄" : "부가세는 가격마다 다시 뺌"}, ${chapterRef("strategy/price")}에서 씀): ${result.priceAlternatives.map(alt => `${won(alt.price)} → 본전 ${result.daily && alt.breakEven / result.days >= 1 ? `하루 약 ${count(alt.breakEven / result.days, result.unit)} / 한 달 ${count(alt.breakEven, result.unit)}` : surveyPeriodFor(result, alt.breakEven)}`).join(" / ")}` : "",
+    result.priceAlternatives.length ? `- 가격을 바꾸면(${won(Math.abs(result.priceAlternatives[0].price - result.unitPrice))}씩, 한 건당 비용은 같다고 가정, ${result.shape.vat === "exempt" ? "부가세는 면세로 봄" : "부가세는 가격마다 다시 뺌"}, ${chapterRef("strategy/price")}에서 씀): ${result.priceAlternatives.map(alt => `${won(alt.price)} → 본전 ${result.daily && alt.breakEven / result.days >= 1 ? `${perDay(result, alt.breakEven, result.unit, text => text, true)} / 한 달 ${count(alt.breakEven, result.unit)}` : surveyPeriodFor(result, alt.breakEven, true)}`).join(" / ")}` : "",
     result.operating ? "- 이번 개선에 쓸 돈, 대표님 개인 생활비, 소득세는 이 계산에 빠져 있습니다." : "- 초기 지출(입력이 없으면), 대표님 개인 생활비, 소득세는 이 계산에 빠져 있습니다.",
   ].filter(Boolean).join("\n");
 }
@@ -1038,7 +1046,7 @@ export function fixedCostAssumptionsFromFields(fields: Array<{ key: string; valu
 export function fixedCostAssumptionReference(result: FixedCostAssumptions): string {
   return [
     `월 고정비를 아직 몰라 본전 판매량을 세 가지 고정비 가정으로 계산했습니다(가정 — 실제 월세·관리비·고정 인건비를 알면 그 값으로 바꿉니다). 한 건에 실제 남는 돈은 판매가 ${won(result.unitPrice)}에서 부가세 ${won(result.vat)}(${VAT_BASIS}, ${VAT_TYPE_NOTE})와 한 건당 비용을 뺀 ${won(result.contribution)}입니다.`,
-    ...result.rows.map(row => `- 월 고정비 ${won(row.fixed)}(가정)이면 본전 ${periods(result, row.breakEven, result.unit)}`),
+    ...result.rows.map(row => `- 월 고정비 ${won(row.fixed)}(가정)이면 본전 ${periods(result, row.breakEven, result.unit, true)}`),
     "- 이 세 금액은 가정이므로 본문에서 실제 고정비처럼 쓰지 않고, 고정비 견적을 받는 일을 확인할 일로 둡니다.",
   ].join("\n");
 }
@@ -1051,7 +1059,7 @@ export function fixedCostAssumptionMarkdown(result: FixedCostAssumptions): strin
     "",
     "| 월 고정비(가정) | 본전 판매량 |",
     "| ---: | --- |",
-    ...result.rows.map(row => `| ${won(row.fixed)} | ${periods(result, row.breakEven, result.unit)} |`),
+    ...result.rows.map(row => `| ${won(row.fixed)} | ${periods(result, row.breakEven, result.unit, true)} |`),
     "",
     "- 실제 월세·관리비·고정 인건비 견적을 받으면 이 표 대신 세 가지 경우의 통장 흐름이 계산됩니다.",
   ].join("\n");

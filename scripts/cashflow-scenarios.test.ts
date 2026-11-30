@@ -115,7 +115,7 @@ assert.match(cashflowMarkdown(buildCashflowScenarios({ ...bakery, budget: "50000
 const assumed = fixedCostAssumptionsFromFields([{ key: "price", value: "9,000원" }, { key: "unitCost", value: "3,500원" }, { key: "capacity", value: "대표자 혼자 / 하루 40개" }])!;
 assert.deepEqual(assumed.rows.map(row => [row.fixed, row.breakEven]), [[500_000, 107], [1_500_000, 321], [3_000_000, 641]]);
 assert.match(fixedCostAssumptionReference(assumed), /세 가지 고정비 가정으로 계산했습니다\(가정/);
-assert.match(fixedCostAssumptionReference(assumed), /월 고정비 1,500,000원\(가정\)이면 본전 하루 약 12개/);
+assert.match(fixedCostAssumptionReference(assumed), /월 고정비 1,500,000원\(가정\)이면 본전 하루 약 13개/);
 assert.match(fixedCostAssumptionMarkdown(assumed), /\| 월 고정비\(가정\) \| 본전 판매량 \|/);
 assert.equal(fixedCostAssumptionsFromFields([{ key: "price", value: "9,000원" }, { key: "unitCost", value: "3,500원" }, { key: "cost", value: "1,500,000원" }]), null, "고정비를 알면 가정 표를 만들지 않는다");
 assert.equal(fixedCostAssumptionsFromFields([{ key: "price", value: "9,000원" }]), null, "한 개당 비용을 모르면 계산하지 않는다");

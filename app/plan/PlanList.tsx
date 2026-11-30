@@ -26,8 +26,7 @@ import mine from "./MyBusinessList.module.css";
 import home from "./PlanHome.module.css";
 import { StatusBadge } from "../../components/status-badge";
 import { askConfirm } from "../../components/confirm-dialog";
-import { useHomepageStatus } from "./use-homepage";
-import { readOperatingState } from "../../lib/plan-builder/operating-records";
+import { usePlanStage } from "./use-plan-stage";
 import { AppButton } from "../../components/app-button";
 import { FieldError, TextArea, TextField } from "../../components/app-field";
 import { loadAuthSession } from "../../lib/client/auth-session";
@@ -324,18 +323,6 @@ function Composer({ guest = false }: { guest?: boolean }) {
  * 대화 중 = 말풍선 · 계획서 = 문서 · 홈페이지 = 브라우저 창 · 유지보수(공개했고 실적 기록이 있음) = 막대그래프
  */
 type HubStatus = ReturnType<typeof businessHubState>;
-/** 지금 진행 중인 일(만드는 중 · 다시 확인 필요 등)은 그 말을 그대로, 아니면 단계 이름 */
-const BUSY_STATUS = ["수정 내용 반영 필요", "문서 제작 중", "답변 준비 중", "다시 확인 필요"];
-function usePlanStage(plan: Plan, status: HubStatus) {
-  const homepage = useHomepageStatus(isSamplePlan(plan.id) ? null : plan.id);
-  let recorded = false;
-  try { recorded = readOperatingState(plan.answers).periods.length > 0; } catch { /* 못 읽으면 기록 없음으로 */ }
-  const stage = homepage === "published" && recorded ? "operations" : homepage === "published" || homepage === "draft" ? "homepage" : status.documents.length > 0 ? "plan" : "chat";
-  if (BUSY_STATUS.includes(status.status)) return { stage, label: status.status, tone: status.statusTone };
-  if (stage === "operations") return { stage, label: "유지보수", tone: "success" as const };
-  if (stage === "homepage") return { stage, label: homepage === "published" ? "홈페이지 공개 중" : "홈페이지 공개 전", tone: homepage === "published" ? "success" as const : "neutral" as const };
-  return { stage, label: status.complete ? "계획서 완성" : status.status, tone: status.statusTone };
-}
 function StageBadge({ plan, status, className }: { plan: Plan; status: HubStatus; className?: string }) {
   const { label, tone } = usePlanStage(plan, status);
   return <StatusBadge tone={tone} className={className}>{label}</StatusBadge>;

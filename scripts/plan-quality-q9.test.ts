@@ -141,7 +141,7 @@ async function main() {
       // 하루 처리량 환산 줄('하루 6건 × 월 26일 영업')은 계산 근거라 남는다 — 그 밖의 문장에서 본다
       assert.doesNotMatch(text, goodsWords, `${name}: no goods words in the money reference`);
     }
-    assert.match(nail.reference, /본전 예약·시술 건수\(하루 약 2건 \/ 일주일 약 11건 \/ 한 달 49건\) 이상이면 계획대로/);
+    assert.match(nail.reference, /본전 예약·시술 건수\(하루 약 2건 \/ 일주일 약 12건 \/ 한 달 49건\) 이상이면 계획대로/);
     assert.match(nail.reference, /1건 더 받을 때마다/);
     assert.match(nail.reference, /규모\(영업 시간·메뉴 수\)/);
     assert.match(nail.table, /\| 경우 \| 한 달 예약·시술 \|/);
@@ -160,7 +160,7 @@ async function main() {
     // 구매 횟수 단위: 한 달 횟수 = 4.33 ÷ 주기(주)
     assert.match(nail.reference, /본전\(한 달 49건\) ÷ 한 사람의 한 달 횟수\(= 4\.33 ÷ 4주\) = 약 46명\(한 사람이 4주에 1번 온다고 가정/);
     // 도시락(물건)은 예전 말 그대로
-    assert.match(lunchbox.reference, /본전 판매량\(하루 약 16개 \/ 일주일 약 100개 \/ 한 달 428개\) 이상이면 계획대로/);
+    assert.match(lunchbox.reference, /본전 판매량\(하루 약 17개 \/ 일주일 약 100개 \/ 한 달 428개\) 이상이면 계획대로/);
     assert.match(lunchbox.reference, /'예상 구매'를 처리량\(하루에 만들 수 있는 양\)이 아니라 본전 판매량과/);
     for (const { reference } of Object.values(all)) assert.match(reference, /\(가정[),]|, 가정\)/, "assumptions are marked");
 

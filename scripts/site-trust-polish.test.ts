@@ -39,7 +39,8 @@ assert.doesNotMatch(planList, /setError\("사업 이름을 입력해 주세요\.
 
 /* 6) 같은 것은 같은 이름으로 — 내 정보의 사업 상태는 목록과 같은 말, 새로 시작하는 단추는 '새 대화' */
 const me = read("app/plan/me/page.tsx");
-assert.match(me, /<StatusBadge tone=\{hub\.statusTone\} done=\{complete\}>\{hub\.status\}<\/StatusBadge>/, "내 정보 사업 상태가 목록과 다른 말('진행 중')이다");
+/* 2026-11-30 2회차: 같은 함수(planStage · usePlanStage)로 정한다 — 목록 '유지보수', 내 정보 '문서 완성'으로 또 달랐다 */
+assert.match(me, /usePlanStage\(plan\)/, "내 정보 사업 상태가 목록과 다른 말이다");
 assert.doesNotMatch(planList, />새 사업<\/Link>/, "새로 시작 단추는 '새 대화'로 부른다");
 
 /* 7) 구글 로그인 버튼 — 한 번만 그린다(remember 가 바뀔 때 다시 그리지 않는다), 그리는 동안 원 밖으로 넘치지 않는다 */

@@ -89,3 +89,20 @@ export function businessChatHref(id: string, prompt?: string) {
   if (prompt) query.set("prompt", prompt);
   return `/plan/chat?${query}`;
 }
+
+/** 사업 카드의 단계 — 대화 중 · 계획서 · 홈페이지 · 유지보수(공개했고 실적 기록이 있음) */
+export type PlanStage = "chat" | "plan" | "homepage" | "operations";
+/** 지금 진행 중인 일(만드는 중 · 다시 확인 필요 등)은 그 말을 그대로, 아니면 단계 이름 */
+const BUSY_STATUS = ["수정 내용 반영 필요", "문서 제작 중", "답변 준비 중", "다시 확인 필요"];
+/**
+ * 사업 하나의 단계 이름 — 내 사업 목록 · 내 계정 · 어디서 보든 이 함수 하나로 정한다.
+ * 예전엔 목록은 '유지보수', 내 계정은 '문서 완성'으로 같은 사업을 다르게 불렀다(손님 여정 2026-11-30 2회차 장면 75 · 76).
+ * homepage 는 공개 상태(모르면 null), recorded 는 실적 기록이 하나라도 있는지.
+ */
+export function planStage(hub: Pick<ReturnType<typeof businessHubState>, "status" | "statusTone" | "complete" | "documents">, homepage: "none" | "draft" | "published" | null, recorded: boolean): { stage: PlanStage; label: string; tone: "success" | "info" | "warning" | "danger" | "neutral" } {
+  const stage: PlanStage = homepage === "published" && recorded ? "operations" : homepage === "published" || homepage === "draft" ? "homepage" : hub.documents.length > 0 ? "plan" : "chat";
+  if (BUSY_STATUS.includes(hub.status)) return { stage, label: hub.status, tone: hub.statusTone };
+  if (stage === "operations") return { stage, label: "유지보수", tone: "success" };
+  if (stage === "homepage") return { stage, label: homepage === "published" ? "홈페이지 공개 중" : "홈페이지 공개 전", tone: homepage === "published" ? "success" : "neutral" };
+  return { stage, label: hub.complete ? "계획서 완성" : hub.status, tone: hub.statusTone };
+}

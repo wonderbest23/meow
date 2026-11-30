@@ -62,7 +62,7 @@ globalThis.fetch = async (input, init) => {
     const source = (() => { try { return JSON.parse(userText(body.messages?.[0]?.content)).text ?? ""; } catch { return ""; } })();
     const pick = re => source.match(re)?.[0] ?? "";
     const fake = { price: pick(/\d+[만천]\s?원/), unitCost: "", monthlyCost: "", budget: "", hoursPerWeek: "", channel: pick(/스마트스토어|인스타|플리마켓|아이디어스/), channel2: source.match(/스마트스토어|인스타|플리마켓|아이디어스/g)?.[1] ?? "", channel3: source.match(/스마트스토어|인스타|플리마켓|아이디어스/g)?.[2] ?? "", customer: "", offer: "", goal: "",
-      staff: /혼자/.test(source) ? "solo" : "none", staffQuote: pick(/혼자[^.,]*/), days: /평일만/.test(source) ? "weekdays" : "none", daysQuote: pick(/평일만/), place: /상가|매장|점포/.test(source) ? "shop" : /집에서/.test(source) ? "home" : "none", placeQuote: pick(/[가-힣]*\s?(?:상가|매장|점포)[^.,]*|집에서/), countPeriod: "none", countNumber: 0, countUnit: "", countQuote: "" };
+      staff: /혼자/.test(source) ? "solo" : "none", staffQuote: pick(/혼자[^.,]*/), days: /평일만/.test(source) ? "weekdays" : "none", daysQuote: pick(/평일만/), place: /상가|매장|점포/.test(source) ? "shop" : /집에서/.test(source) ? "home" : "none", placeQuote: pick(/[가-힣]*\s?(?:상가|매장|점포)(?:\s?\d+층)?|집에서/), countPeriod: "none", countNumber: 0, countUnit: "", countQuote: "" };
     await readDelay();
     return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(fake) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
   }

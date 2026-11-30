@@ -17,10 +17,10 @@ const questions = [q("price", "price", "number"), q("structure.cost", "cost", "n
 assert.deepEqual(understoodAnswers(cleaned, questions, "직원·아르바이트 1~2명 / 하루 7대"), [
   { questionId: "price", value: 40_000 }, { questionId: "budget", value: 30_000_000 },
   // 평일만: 하루 5대 → 일주일 25대(월 26일로 곱해지지 않게), 혼자라고 했으니 기준값의 '직원'을 바꾼다
-  { questionId: "capacity", value: "대표자 혼자 · 평일만 / 일주일 25대" },
+  { questionId: "capacity", value: "대표자 혼자 · 평일만 / 일주일 25대", quote: "대표자 혼자 · 평일만 / 일주일 25대" },
 ]);
-assert.deepEqual(understoodAnswers({ staff: "solo" }, questions, "직원·아르바이트 1~2명 / 하루 50건"), [{ questionId: "capacity", value: "대표자 혼자 / 하루 50건" }], "사람만 말했으면 양은 지금 값을 둔다");
-assert.deepEqual(understoodAnswers({ days: "weekends" }, questions, "대표자 혼자 / 하루 80건"), [{ questionId: "capacity", value: "대표자 혼자 · 주말만 / 일주일 160건" }]);
+assert.deepEqual(understoodAnswers({ staff: "solo" }, questions, "직원·아르바이트 1~2명 / 하루 50건"), [{ questionId: "capacity", value: "대표자 혼자 / 하루 50건", quote: "대표자 혼자" }], "사람만 말했으면 양은 지금 값을 둔다(보이는 말에는 사람만)");
+assert.deepEqual(understoodAnswers({ days: "weekends" }, questions, "대표자 혼자 / 하루 80건"), [{ questionId: "capacity", value: "대표자 혼자 · 주말만 / 일주일 160건", quote: "대표자 혼자 · 주말만" }]);
 assert.deepEqual(understoodAnswers({ channel: "스마트스토어", monthlyCost: "150만원" }, questions), [{ questionId: "structure.cost", value: 1_500_000 }, { questionId: "channel", value: ["스마트스토어"] }]);
 assert.deepEqual(understoodAnswers({ offer: "네일샵" }, [...questions, q("offer", "offer")]), [], "가게 이름은 상품으로 옮기지 않는다");
 assert.deepEqual(understoodAnswers({ offer: "작은 카페" }, [...questions, q("offer", "offer")]), []);

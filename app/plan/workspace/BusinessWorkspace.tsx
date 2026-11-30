@@ -251,7 +251,7 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
             예전엔 '시작 준비하기'를 눌러도 '유지보수' 이름에 '실적을 기록해 보세요'가 먼저 나와 엉뚱한 곳에 온 줄 알았다(손님 여정 2026-11-30 장면 61).
           */}
           {view==="operations" && embedded && careOpen && launchFront && !app && launchBlock}
-          {view==="operations" && careOpen && !app && <OperationsHub planId={plan.id} sample={isSamplePlan(plan.id)} homepage={homepage.status} onOpen={setApp} />}
+          {view==="operations" && careOpen && !app && <OperationsHub planId={plan.id} sample={isSamplePlan(plan.id)} homepage={homepage.status} onOpen={setApp} launchPending={embedded && !isSamplePlan(plan.id) && launchProgress(plan, homepage.status) !== "done"} />}
           {view==="operations" && careOpen && app && <p className={styles.tabLink}><AppButton type="button" variant="text" className={styles.textButton} onClick={() => void closeApp()}>← 유지보수</AppButton></p>}
           {view==="operations" && careOpen && app==="homepage" && <WorkspaceHomepageCare planId={plan.id} status={homepage.status} publicPath={homepage.publicPath} sample={isSamplePlan(plan.id)} />}
           {/* 실적 기록이 먼저, 맡길 일(마케팅) 상담 신청은 그 아래 — 예전엔 서비스 판매 카드가 기록보다 위에 있었다 */}

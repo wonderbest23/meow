@@ -160,8 +160,8 @@ async function main() {
       assert.deepEqual(efforts.get("summary/executive"), ["high", "medium"], "other chapters keep high → medium retry");
       globalThis.fetch = () => { throw new Error("plan quality q6 tests must not fetch"); };
     }
-    // 시험 조리 기준은 본전에서 계산한 숫자 — 계산 자료에 하루 환산 본전이 있다(월 428개 ÷ 26일 → 하루 약 16개)
-    assert.match(reference, /- 하루 환산\(월 26일 영업 가정\): 본전 하루 약 16개/);
+    // 시험 조리 기준은 본전에서 계산한 숫자 — 계산 자료에 하루 환산 본전이 있다(월 428개 ÷ 26일 → 하루 약 17개, 올림)
+    assert.match(reference, /- 하루 환산\(월 26일 영업 가정\): 본전 하루 약 17개/);
     const roadmap = prompt("summary/roadmap");
     assert.match(roadmap, /시험 조리·하루 시간표 확인의 '끝났다고 볼 기준' 칸은 계산 자료의 본전에서 나온 숫자로 적습니다: 앞 장들이 정한 준비 시간 안에 하루 본전 수량\(계산 자료의 '하루 환산' 본전, 없으면 일주일 본전을 영업일로 나눈 값\)을 만들 수 있는지/);
     // 목표 기간('3개월 안에')과 12주 표의 개업 시점, 실행 요약의 '지금 정할 것'이 같은 문장을 받는다

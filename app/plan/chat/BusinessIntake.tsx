@@ -51,6 +51,7 @@ import { newChatHref } from "../../../lib/plan-builder/studio";
 import { QueuedStudioRequests, StudioEditTurns } from "./intake-ui/StudioEditTurns";
 import { JourneyGuideTurn } from "./intake-ui/JourneyGuideTurn";
 import { GUIDE_PARAM, journeyGuide, journeyGuideContext, readJourneyGuide, type JourneyGuideCode } from "../../../lib/plan-builder/journey-guides";
+import { standingJourneyGuide } from "../../../lib/plan-builder/journey";
 import { planSectionEditMessage } from "../../../lib/plan-builder/studio-plan-edit";
 import { WorkLog } from "./intake-ui/WorkLog";
 import { designLogItem, planLogItem } from "./intake-ui/work-log";
@@ -1801,7 +1802,10 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const promptSeen = useRef<string | null>(null);
   const loadedPlanId = loaded && plan ? plan.planId : null;
   /* 단계 안내가 홈페이지 초안이 이미 있는지 알게 — 있으면 '초안 만들기' 대신 '다듬기'(journey-guides plan-complete) */
-  const guideHomepage = useHomepageStatus(urlGuide || guideShown ? loadedPlanId : null);
+  /* 계획서를 다 쓴 사업이면 주소에 guide 가 없어도 지금 단계의 안내를 남긴다(standingJourneyGuide) — 그래서 홈페이지 상태도 그때 확인한다 */
+  const guideHomepage = useHomepageStatus(urlGuide || guideShown || embedded && plan?.hasDocuments ? loadedPlanId : null);
+  /* 무엇이든 보내면 안내를 거둔다 — 이 화면에서 거둔 단계는 같은 단계인 동안 다시 세우지 않는다 */
+  const [guideClosed, setGuideClosed] = useState<string | null>(null);
   /* 입력칸에 미리 넣는다 — 작업실 입력창이면 그 글, 아니면 메모 칸. 질문에 답하는 중이면 답 칸을 건드리지 않는다. replace 가 아니면 적던 글을 덮지 않는다 */
   const prefillComposer = (text: string, replace: boolean) => {
     const value = text.slice(0, 1200);
@@ -1831,8 +1835,11 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     url.searchParams.delete("prompt");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   });
-  const shownGuide = guideShown && plan && guideShown.planId === plan.planId
-    ? journeyGuide(guideShown.code, plan.planId, { ...journeyGuideContext(loadState().plans.find(item => item.id === plan.planId)), homepage: guideHomepage })
+  const guidePlan = embedded && plan ? loadState().plans.find(item => item.id === plan.planId) : undefined;
+  const standingGuide = guidePlan && plan && !guideShown && !aiBusy ? standingJourneyGuide(guidePlan, guideHomepage) : null;
+  const guideCode = guideShown && plan && guideShown.planId === plan.planId ? guideShown.code : standingGuide && guideClosed !== `${plan!.planId}:${standingGuide}` ? standingGuide : null;
+  const shownGuide = guideCode && plan
+    ? journeyGuide(guideCode, plan.planId, { ...journeyGuideContext(guidePlan ?? loadState().plans.find(item => item.id === plan.planId)), homepage: guideHomepage, listBeside: pro && !!guideShown })
     : null;
   const enterEditTarget = (request: StudioComposeRequest) => {
     /* 적던 글은 지우지 않는다 — 다른 칸에서 넘겨준 글이 있으면 그 아래 줄에 잇는다(이 함수는 한 번 등록돼 상태는 이전 값으로 받는다) */
@@ -2000,7 +2007,13 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     // batch: 같은 번에 채운 답은 메시지 번호가 같다('요청번호:estimate') — 채움 상자 재생을 묶음 단위로 정한다(fill-thinking.ts)
     return [{ id: item.id, label: item.label, value: coachFieldDisplay(/^\d[\d,]*$/.test(shown) ? `${shown}${item.unit ?? ""}` : shown), batch: answer.messageId }];
   }) : [];
-  const filledAnswers = answerChips(":estimate"), saidAnswers = answerChips(":said");
+  const filledAnswers = answerChips(":estimate");
+  /*
+   * 일할 곳('상가 1층')은 질문의 답이 아니라 시작 준비가 읽는 기록이다(intake.workplace) — 손님이 적은 구절이 있으면 알아들은 줄 끝에 같이 보인다.
+   * 고칠 질문이 없으니 누르는 단추가 아니라 표시만 한다(fixed). 손님 여정 2026-11-30 2회차 장면 04: '상가 1층'이 줄에 없었다
+   */
+  const workplaceSaid = plan && !plan.hasDocuments && plan.intake.depth !== "expert" && plan.intake.workplaceQuote ? [{ id: "__workplace", label: "일할 곳", value: plan.intake.workplaceQuote, batch: "", fixed: true }] : [];
+  const saidAnswers: Array<{ id: string; label: string; value: string; batch: string; fixed?: boolean }> = [...answerChips(":said"), ...workplaceSaid];
   /*
    * 일반 모드: 사업 문장을 적으면 AI로 한 번 읽어 말한 값을 기준값 대신 넣는다(/api/plan/chat/understand, 약 15원 · 2~4초).
    * 기다리지 않는다 — 기준값으로 먼저 진행하고, 읽은 것이 오면 다시 불러와 '이렇게 알아들었어요'로 보인다. 실패하면 아무 일도 없다.
@@ -2162,7 +2175,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     const open = chipsOpen[key] ?? false;
     return <>
       {understoodHead(key, title, summary, open, items.length)}
-      {open && <div data-said={key === "said" ? "" : undefined}>{items.map(item => <button type="button" key={item.id} disabled={busy} onClick={() => editQuestion(item.id)}><small>{item.label}</small>{item.value}</button>)}</div>}
+      {open && <div data-said={key === "said" ? "" : undefined}>{items.map(item => item.fixed ? <span key={item.id} data-fixed><small>{item.label}</small>{item.value}</span> : <button type="button" key={item.id} disabled={busy} onClick={() => editQuestion(item.id)}><small>{item.label}</small>{item.value}</button>)}</div>}
     </>;
   };
   const FILLED_TITLE = "말하지 않은 것은 이렇게 채웠어요";
@@ -2304,7 +2317,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
             {!plan.coreComplete ? <div className={styles.paneProgress} role="progressbar" aria-label="사업 방향 정하기" aria-valuemin={0} aria-valuemax={plan.coreTotal} aria-valuenow={plan.coreAnswered} aria-valuetext={`${questionNumber} / ${plan.coreTotal}`}><span style={{ width: `${plan.coreTotal ? Math.round(plan.coreAnswered / plan.coreTotal * 100) : 0}%` }} /></div> : <span className={styles.composerGrow} />}
             {decidedCount > 0 && <button ref={drawerPill} type="button" className={styles.focusPill} aria-expanded={drawerOpen} aria-controls="intake-decided-drawer" onClick={() => { if (drawerOpen) closeDrawer(); else setDrawerWanted(true); }}>정한 내용 {decidedCount}개</button>}
           </div>}
-          <form className={styles.composerShell} onSubmit={event => { event.preventDefault(); setGuideShown(null); if (studioRoute) submitStudio(); else submitComposer(); }}>
+          <form className={styles.composerShell} onSubmit={event => { event.preventDefault(); setGuideShown(null); if (shownGuide && plan) setGuideClosed(`${plan.planId}:${shownGuide.code}`); if (studioRoute) submitStudio(); else submitComposer(); }}>
             {/* 작업실: 무엇을 고치는지 칩으로 — ✕ 로 그만두면 예전 입력창으로 돌아간다. 쓰는 중이면 다 쓴 뒤 반영한다고 알린다 */}
             {studioRoute && studioRoute !== "chat" && <div className={styles.composerTarget} data-studio-target={editTarget?.target ?? "queue"}>
               {editTarget && <span title={targetChip}>{pro && (editTarget.target === "homepage" ? <Home size={13} aria-hidden="true" /> : <FileText size={13} aria-hidden="true" />)}<span className={styles.composerTargetLabel}>{targetChip}</span><button type="button" aria-label={`${targetChip} 그만두기`} title="그만두기" onClick={() => leaveEditTarget()}><X size={14} aria-hidden="true" /></button></span>}
