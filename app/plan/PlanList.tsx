@@ -24,6 +24,7 @@ import frame from "./chat/page.module.css";
 import styles from "./BusinessHub.module.css";
 import mine from "./MyBusinessList.module.css";
 import home from "./PlanHome.module.css";
+import { meaninglessText, NOT_A_BUSINESS_HINT } from "../../lib/plan-builder/meaningless-text";
 import { StatusBadge } from "../../components/status-badge";
 import { askConfirm } from "../../components/confirm-dialog";
 import { usePlanStage } from "./use-plan-stage";
@@ -282,16 +283,19 @@ function Composer({ guest = false }: { guest?: boolean }) {
   const [text, setText] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
   const [sending, setSending] = useState(false);
+  /* 뜻 없는 글을 보내려 했을 때만 입력칸 아래 한 줄(답장 말풍선 없이) */
+  const [junkHint, setJunkHint] = useState(false);
   /* 보내지 않은 글을 잠깐 맡겨 두고(sessionStorage) 다시 열면 채운다 — 로그인하고 돌아와도 적은 글이 남게 */
   const draftStorage = () => { try { return window.sessionStorage; } catch { return null; } };
   /* 보낸 뒤 로그인 창이 떠서 첫 화면으로 돌아온 경우: 보낼 때 맡긴 글(5분 보관본)로도 채운다 — 미리보기 점검 2026-11-17 */
   useEffect(() => { const storage = draftStorage(); const now = Date.now(); const saved = readLandingDraft(storage, now) || readLandingIdea("", storage, now)?.text || ""; if (saved) setText(current => current || saved); }, []);
-  const edit = (value: string) => { setText(value); saveLandingDraft(draftStorage(), value, Date.now()); };
+  const edit = (value: string) => { setText(value); setJunkHint(false); saveLandingDraft(draftStorage(), value, Date.now()); };
   /* 작업실 경로를 미리 받아 둔다 — 보낼 때 코드 묶음을 그제야 받아 버벅였다 */
   useEffect(() => { router.prefetch(newChatHref()); }, [router]);
   const idea = normalizeLandingIdea(text);
   function send(event?: FormEvent) {
     event?.preventDefault();
+    if (!idea && text.trim() && meaninglessText(text)) { setJunkHint(true); field.current?.focus(); return; }
     if (!idea || sending) { field.current?.focus(); return; }
     let storage: Storage | null = null;
     try { storage = window.sessionStorage; } catch { /* 저장소가 막혀 있으면 주소로만 넘어간다 */ }
@@ -311,8 +315,9 @@ function Composer({ guest = false }: { guest?: boolean }) {
     <TextArea ref={field} className={home.composerField} aria-label="어떤 사업을 시작할지 적어 주세요" placeholder={`예: ${EXAMPLE_IDEA}`} rows={1} maxLength={LANDING_IDEA_MAX} value={text} onChange={event => edit(event.target.value)} onKeyDown={onKey} />
     <div className={home.composerBar}>
       <span className={home.spacer} />
-      <button type="submit" className={`${home.circle} ${home.send}`} aria-label="보내기 — 새 대화 시작" disabled={!idea}><ArrowUp size={16} aria-hidden="true" /></button>
+      <button type="submit" className={`${home.circle} ${home.send}`} aria-label="보내기 — 새 대화 시작" disabled={!idea && !(text.trim() && meaninglessText(text))}><ArrowUp size={16} aria-hidden="true" /></button>
     </div>
+    {junkHint && <p className={home.composerHint} role="status">{NOT_A_BUSINESS_HINT}</p>}
   </form>;
 }
 

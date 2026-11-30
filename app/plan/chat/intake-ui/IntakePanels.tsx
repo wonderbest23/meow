@@ -779,6 +779,8 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
       if (snapshot.intake.job?.kind === "design" && message.id === `${snapshot.intake.job.id}:reply` && snapshot.coach.design?.sourceRevision === (snapshot.coach.documentRevision ?? snapshot.coach.revision)) return null;
       // 사업 방향 요약 글(businessDesignReply)은 대화에 쌓지 않는다 — 앞 답을 고칠 때마다 한 벌씩 늘었다. 최신 방향은 아래 카드 한 곳에만 보인다.
       if (message.role === "assistant" && isDesignReplyText(message.text)) return null;
+      // 대화 방식 바꿈('일반 모드로 바꿨어요…') — 예전에 저장된 것도 숨긴다. 화면 상태는 대화 기록에 쌓지 않는다(2026-11-30)
+      if (message.role === "assistant" && message.id.endsWith(":depth")) return null;
       if (replacedIndustry.has(message.id) || replacedAnswers.has(message.id)) return null;
       /*
        * 손님이 문장으로 시작했으면 첫 답은 '이렇게 알아들었어요'(afterFirstReply) 한 줄 — '나머지는 먼저 채웠어요'는 대화에 깔지 않는다.

@@ -53,11 +53,13 @@ check("5분이 지났거나 시각이 이상하면 보관본을 쓰지 않는다
 });
 
 check("1,200자로 자르고, 두 칸 글자(이모지)를 반으로 자르지 않는다", () => {
-  const long = "가".repeat(LANDING_IDEA_MAX + 300);
+  // 같은 글자 되풀이('가가가…')는 뜻 없는 글로 걸러지므로(meaningless-text) 낱말로 채운다
+  const long = "도시락가게".repeat(LANDING_IDEA_MAX);
   assert.equal(readLandingIdea(`?idea=${encodeURIComponent(long)}`, null, NOW)?.text.length, LANDING_IDEA_MAX);
-  const emoji = `${"가".repeat(LANDING_IDEA_MAX - 1)}😀끝`;
+  const base = "도시락가게".repeat(LANDING_IDEA_MAX).slice(0, LANDING_IDEA_MAX - 1);
+  const emoji = `${base}😀끝`;
   const cut = normalizeLandingIdea(emoji);
-  assert.equal(cut, "가".repeat(LANDING_IDEA_MAX - 1));
+  assert.equal(cut, base);
   assert.ok(!/[\uD800-\uDBFF]$/.test(cut));
 });
 

@@ -83,7 +83,7 @@ suites.push("site-trust-polish");
 suites.push("guest-ai-budget");
 suites.push("work-narration");
 suites.push("philosophy-voice");
-suites.push("owned-decisions", "said-choice");
+suites.push("owned-decisions", "said-choice", "meaningless-text", "chat-state-notices");
 suites.push("refund-notice");
 suites.push("motion-guards");
 suites.push("walkthrough-fixes");
