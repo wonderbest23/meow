@@ -257,12 +257,14 @@ export default function PlanList() {
           {resume && <div className={home.resume} data-guest-resume>
             <Link href={openHref(resume)} className={home.resumeLink}><span>이어서 하기</span><strong>{planDisplayName(resume)}</strong><ChevronRight size={16} aria-hidden="true" /></Link>
           </div>}
-          <EmptyState as="section" className={styles.emptyPlace} data-business-empty="guest" icon={FolderOpen} heading="h2"
-            title={resume ? "로그인하면 사업이 저장돼요" : "아직 저장된 사업이 없어요"}
-            actions={<>
-              <AppButton type="button" variant="primary" onClick={() => openLogin(resume ? openHref(resume) : `/plan?view=${PLAN_VIEW_ALL}`)}>로그인</AppButton>
-              <AppButton variant="secondary" href="/plan" className={home.guestStart}>새 대화 시작하기<ChevronRight size={18} aria-hidden="true" /></AppButton>
-            </>} />
+          {/*
+            * 단추는 [새 대화 시작하기] 하나(2026-11-30 사장님: "어차피 새 대화를 시작해야 하잖아" — 로그인은 왼쪽 메뉴 아래에 이미 있다).
+            * 이어서 할 사업이 있으면 '비었다'는 그림·제목 없이 그 아래 단추만 — 사업이 있는데 빈 화면처럼 보이지 않게.
+            */}
+          {resume
+            ? <div className={home.guestActions}><AppButton variant="primary" href="/plan" className={home.guestStart}>새 대화 시작하기<ChevronRight size={18} aria-hidden="true" /></AppButton></div>
+            : <EmptyState as="section" className={styles.emptyPlace} data-business-empty="guest" icon={FolderOpen} heading="h2" title="아직 저장된 사업이 없어요"
+              actions={<AppButton variant="primary" href="/plan" className={home.guestStart}>새 대화 시작하기<ChevronRight size={18} aria-hidden="true" /></AppButton>} />}
         </div>
       </section>}
       {/* 휴대폰 '내 사업' — 아래 탭 막대 위에 떠 있는 '새 사업' 알약(lovable '새 프로젝트' 142×44) */}
