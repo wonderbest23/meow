@@ -177,6 +177,18 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
   /* 대화 없이 쓴 예전 사업 — 써 둔 계획서가 있으면 그 문서로, 하나도 없을 때만 예전 작성 화면으로 */
   function openLegacy() { if(!plan)return; if(hub?.documents.length){openDocument();return;} setActivePlan(plan.id);go("/plan/overview"); }
   const homepage=useHomepage(plan?.id);
+  /* 이 사업을 결제했는지 — 결제한 계획서는 대화로 다시 쓰지 않는다(2026-11-30). 모르는 동안은 결제 전처럼 둔다 */
+  const [paid, setPaid] = useState<{ id: string; paid: boolean } | null>(null);
+  useEffect(() => {
+    if (!plan || isSamplePlan(plan.id)) return;
+    let alive = true;
+    fetch(`/api/plan/access?${new URLSearchParams({ planId: plan.id, planType: plan.planType }).toString()}`, { cache: "no-store" })
+      .then(response => response.ok ? response.json() as Promise<{ paid?: boolean }> : null)
+      .then(access => { if (alive && access) setPaid({ id: plan.id, paid: access.paid === true }); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [plan?.id, plan?.planType]); // eslint-disable-line react-hooks/exhaustive-deps
+  const paidPlan = !!plan && paid?.id === plan.id && paid.paid && !!hub?.documents.length;
   const design=hub?.coach ? currentBusinessDesign(hub.coach) : null;
   const action=hub?.coach ? currentNextAction(hub.coach) : undefined;
   const done=plan && action ? actionStatus(plan,action.action) : "pending";
@@ -260,7 +272,7 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
           {view==="operations" && embedded && careOpen && !launchFront && !app && <details open={new URLSearchParams(window.location.search).has("step")}>{/* 접는 줄에 화면 이름(시작 준비)을 또 적지 않는다 — 탭 · 알약에 이미 있다(이름은 한 번 · 2026-11-30) */}<summary>준비한 일 다시 보기</summary>{launchBlock}</details>}
           {view==="summary" && expert && hub.coach && <ExpertEditor key={plan.id} plan={plan} onSaved={setPlan} onDirtyChange={setExpertDirty} />}
           {view==="summary" && (!expert || !hub.coach) && <WorkspaceSummary headingRef={heading} description={design?.startingPlan.scope || hub.coach?.business.description || "만들어 둔 사업계획서를 이어서 볼 수 있어요."} stale={hub.stale} fields={hub.coach?.fields}>
-            {hub.coach ? <><AppButton variant="primary" className={styles.primary} href={chat}>{hub.coach.ready ? "대화로 수정하기" : "이어서 이야기하기"}<ChevronRight size={18} aria-hidden="true" /></AppButton>{design && <details><summary>이렇게 제안한 이유</summary><p>{design.startingPlan.whyThis}</p><p>{design.startingPlan.connectionToVision}</p></details>}</> : <AppButton variant="primary" className={styles.primary} onClick={openLegacy}>사업계획서 이어보기</AppButton>}
+            {hub.coach ? <>{/* 결제한 계획서는 대화로 바뀌지 않는다 — 계획서를 열어 '직접 고치기'로(손님 여정 3회차 디자인 점검 1위) */}{paidPlan ? <AppButton variant="primary" className={styles.primary} onClick={openDocument}>계획서 보기<ChevronRight size={18} aria-hidden="true" /></AppButton> : <AppButton variant="primary" className={styles.primary} href={chat}>{hub.coach.ready ? "대화로 수정하기" : "이어서 이야기하기"}<ChevronRight size={18} aria-hidden="true" /></AppButton>}{design && <details><summary>이렇게 제안한 이유</summary><p>{design.startingPlan.whyThis}</p><p>{design.startingPlan.connectionToVision}</p></details>}</> : <AppButton variant="primary" className={styles.primary} onClick={openLegacy}>사업계획서 이어보기</AppButton>}
           </WorkspaceSummary>}
           {view==="documents" && <>
             <h2 ref={heading} tabIndex={-1}>{JOURNEY_LABELS.document}</h2>

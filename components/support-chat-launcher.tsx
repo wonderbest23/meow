@@ -45,7 +45,43 @@ const SupportChatWidget = dynamic(() => widget.get().then((module) => module.Sup
   loading: () => <LauncherButton unread={lastShown.unread} phoneHide={lastShown.phoneHide} pending />,
 });
 
+/*
+ * 휴대폰(640px 이하)에서는 아래로 읽어 내려가는 동안 상담 단추를 비켜 둔다 — 본문 오른쪽 끝 글자를 덮었다
+ * (홈 점검 r36 → 법률 · 고객센터 화면도 같았다, 손님 여정 3회차 점검 9위). 화면마다 따로 두지 않고 모든 화면에서 한 규칙으로.
+ * 조금이라도 위로 올리거나 맨 위로 돌아오면 다시 보인다. 표시는 html 의 data-support-tucked 로(globals.css — 키보드로 닿으면 보인다).
+ */
+export const SUPPORT_TUCK_TOP = 24;
+function useSupportTuck() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const narrow = window.matchMedia("(max-width: 640px)");
+    let last = window.scrollY;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      const moved = y - last;
+      if (!narrow.matches || y < SUPPORT_TUCK_TOP) root.removeAttribute("data-support-tucked");
+      else if (moved > 8) root.setAttribute("data-support-tucked", "");
+      else if (moved < -8) root.removeAttribute("data-support-tucked");
+      /* 아주 조금 움직인 것은 모아 두었다가 함께 본다 */
+      else return;
+      last = y;
+    };
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
+    window.addEventListener("scroll", schedule, { passive: true });
+    narrow.addEventListener("change", schedule);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      narrow.removeEventListener("change", schedule);
+      root.removeAttribute("data-support-tucked");
+    };
+  }, []);
+}
+
 export function SupportChatLauncher() {
+  useSupportTuck();
   const pathname = usePathname();
   const [onPublicSite, setOnPublicSite] = useState(false);
   useEffect(() => { setOnPublicSite(Boolean(document.querySelector(".public-landing"))); }, [pathname]);

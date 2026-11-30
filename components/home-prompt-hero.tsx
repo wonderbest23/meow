@@ -258,36 +258,7 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
     };
   }, []);
 
-  /*
-   * 휴대폰(480px 이하)에서는 아래로 읽어 내려가는 동안 상담 단추를 비켜 둔다 — 아래 구간 카드 글의 끝 글자를 덮었다(점검 r36, 360px).
-   * 조금이라도 위로 올리거나 첫 화면 근처로 돌아오면 다시 보인다. 표시는 html 의 data-support-tucked 로(globals.css — 키보드로 닿으면 보인다).
-   */
-  useEffect(() => {
-    const root = document.documentElement;
-    const narrow = window.matchMedia("(max-width: 480px)");
-    let last = window.scrollY;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const y = window.scrollY;
-      const moved = y - last;
-      if (!narrow.matches || y < window.innerHeight * 0.6) root.removeAttribute("data-support-tucked");
-      else if (moved > 8) root.setAttribute("data-support-tucked", "");
-      else if (moved < -8) root.removeAttribute("data-support-tucked");
-      /* 아주 조금 움직인 것은 모아 두었다가 함께 본다 */
-      else return;
-      last = y;
-    };
-    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
-    window.addEventListener("scroll", schedule, { passive: true });
-    narrow.addEventListener("change", schedule);
-    return () => {
-      if (frame) window.cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", schedule);
-      narrow.removeEventListener("change", schedule);
-      root.removeAttribute("data-support-tucked");
-    };
-  }, []);
+  /* 휴대폰에서 아래로 읽는 동안 상담 단추를 비켜 두는 일은 이제 모든 화면에서 상담 단추가 스스로 한다(components/support-chat-launcher useSupportTuck) */
 
   /* 다른 탭 사진을 미리 받아 둔다 — 바꾸는 순간 빈 칸이 보이지 않게. 휴대폰 너비에서는 보이는 휴대폰 화면만 받는다 */
   useEffect(() => {

@@ -16,9 +16,10 @@ import styles from "./SettingsMenu.module.css";
  * '계정': 내 계정 · 내 사업 · 결제 내역 / '알림·도움': 알림 설정 · 고객센터 · 이용 안내 · 약관·정책.
  * 항목 240×32 r8 14px 아이콘 20, 선택 바탕 = 글자색 8%. 주소는 모두 예전 그대로(내 계정 화면의 칸 · 고객센터 · 약관 화면).
  */
-type Key = "me" | "business" | "payments" | "alerts" | "support" | "guide" | "policy";
-type Item = { key: Key; href: string; label: string; icon?: LucideIcon; words: string };
-const GROUPS: Array<{ label: string; items: Item[] }> = [
+export type SettingsKey = "me" | "business" | "payments" | "alerts" | "support" | "guide" | "policy";
+export type SettingsMenuItem = { key: SettingsKey; href: string; label: string; icon?: LucideIcon; words: string };
+/* 휴대폰 계정 설정 목록(settings/SettingsIndex)도 이 묶음을 그대로 쓴다 — PC에만 있고 휴대폰에 없는 줄이 생기지 않게(손님 여정 3회차 점검 2위) */
+export const SETTINGS_MENU_GROUPS: Array<{ label: string; items: SettingsMenuItem[] }> = [
   { label: "계정", items: [
     { key: "me", href: "/plan/me", label: "내 계정", words: "이메일 로그인 로그아웃 이용 상태 탈퇴 보안 계정" },
     { key: "business", href: "/plan/me#me-business", label: "내 사업", icon: House, words: "사업 목록 열기" },
@@ -33,7 +34,7 @@ const GROUPS: Array<{ label: string; items: Item[] }> = [
 ];
 
 /** 지금 화면이 어느 항목인지 — 내 계정 화면은 #칸(내 사업·결제 내역), 약관 화면은 doc 로 가른다 */
-function currentKey(pathname: string, hash: string, doc: string | null): Key | undefined {
+function currentKey(pathname: string, hash: string, doc: string | null): SettingsKey | undefined {
   const path = pathname.replace(/\/+$/, "");
   if (path === "/plan/me") return hash === "#me-business" ? "business" : hash === "#me-payments" ? "payments" : "me";
   if (path === "/plan/settings/security") return "me";
@@ -64,7 +65,7 @@ export default function SettingsMenu() {
   }, [pathname]);
   const active = currentKey(pathname, hash, doc);
   const q = query.trim().toLowerCase();
-  const groups = GROUPS.map(group => ({ ...group, items: group.items.filter(item => !q || `${item.label} ${item.words}`.toLowerCase().includes(q)) })).filter(group => group.items.length);
+  const groups = SETTINGS_MENU_GROUPS.map(group => ({ ...group, items: group.items.filter(item => !q || `${item.label} ${item.words}`.toLowerCase().includes(q)) })).filter(group => group.items.length);
   return <nav className={styles.menu} aria-label="설정 메뉴" data-settings-menu="">
     <Suspense fallback={null}><DocWatcher onChange={setDoc} /></Suspense>
     <Link href="/plan" className={styles.back}><ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />뒤로 가기</Link>

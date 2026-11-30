@@ -7,6 +7,9 @@
 .card h1 { margin: 0 0 8px; color: #030303; font-size: 1.5rem; line-height: 1.4; word-break: keep-all; text-wrap: balance; }
 .card > p:not(.code) { margin: 0; color: #636363; font-size: .9375rem; line-height: 1.7; word-break: keep-all; text-wrap: pretty; }
 .actions { display: grid; gap: 10px; margin-top: 24px; }
+/* 단추 하나뿐인 안내(볼 수 없는 공개 홈페이지)는 글자에 맞는 너비로 가운데 — 카드 폭만큼 늘어난 막대로 보였다 */
+.single { justify-items: center; }
+.single > a { padding: 0 20px; }
 .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border-radius: 8px; font-size: .9375rem; font-weight: 600; text-decoration: none; }
 .primary { background: rgb(0 0 0 / .88); color: #fff; }
 .primary:hover { background: rgb(0 0 0 / .76); }

@@ -124,7 +124,7 @@ assert.deepEqual(JOURNEY_ORDER.map(studioTabForStep), ["chat", "plan", "homepage
   // 링크로 칸을 열 때마다 그 칸의 이동 번호가 오른다 — 이미 보이는 계획서 칸도 edit=facts · #sec- 를 다시 읽는다
   assert.match(studio, /if \(options\.link\) setNavSeq\(/);
   assert.match(studio, /nav=\{navSeq\[id\] \?\? 0\}/);
-  assert.match(documentSource, /\}, \[factEditable, paneActive, paneNav\]\);/);
+  assert.match(documentSource, /\}, \[factEntry, paneActive, paneNav\]\);/);
   assert.match(documentSource, /\}, \[grouped\.length, paneActive, paneNav\]\);/);
   // 탭 주소는 studioSwitchUrl 하나로 만든다(앞 링크의 값이 쌓이지 않게)
   assert.match(studio, /const nextUrl = studioSwitchUrl\(window\.location\.href, next, options\.link\);/);

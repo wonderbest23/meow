@@ -206,7 +206,7 @@ export default function PlanMePage() {
                 <AppButton href={businessEntryHref(plan)} variant="soft" size="compact" className={styles.open} aria-label={`${name} 열기`}>열기</AppButton>
               </>} />;
           }) : (
-            plansStale ? <p className={styles.notice} role="alert">사업 목록을 불러오지 못했어요. 새로고침해 다시 확인해 주세요.</p> : <EmptyState icon={FolderOpen} heading="p" title="아직 시작한 사업이 없어요." actions={<AppButton href="/plan/chat?new=1" variant="secondary">새 대화로 시작하기<ChevronRight size={18} aria-hidden="true" /></AppButton>} />
+            plansStale ? <p className={styles.notice} role="alert">사업 목록을 불러오지 못했어요. 새로고침해 다시 확인해 주세요.</p> : <EmptyState icon={FolderOpen} heading="p" size="compact" title="아직 시작한 사업이 없어요." actions={<AppButton href="/plan/chat?new=1" variant="secondary">새 대화로 시작하기<ChevronRight size={18} aria-hidden="true" /></AppButton>} />
           )}
         </SettingsCard>
       </SettingsSection>
@@ -214,7 +214,7 @@ export default function PlanMePage() {
       <SettingsSection id="me-payments" title="결제 내역">
         <SettingsCard>
           {payments === null ? <PlanLoading variant="compact" note="결제 내역을 불러오는 중…" /> : payments.length === 0 ? (
-            paymentsFailed ? <p className={styles.notice} role="alert">결제 내역을 불러오지 못했어요. 새로고침해 주세요.</p> : <EmptyState icon={Receipt} heading="p" title="아직 결제 내역이 없어요." />
+            paymentsFailed ? <p className={styles.notice} role="alert">결제 내역을 불러오지 못했어요. 새로고침해 주세요.</p> : <EmptyState icon={Receipt} heading="p" size="compact" title="아직 결제 내역이 없어요." />
           ) : payments.map((item) => {
             const refund = refunds[item.orderId];
             return (

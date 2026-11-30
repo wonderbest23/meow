@@ -16,6 +16,8 @@ export type EmptyStateProps = Omit<HTMLAttributes<HTMLElement>, "title"> & {
   /** 동작 버튼 — AppButton(primary·secondary) 을 넣는다 */
   actions?: ReactNode;
   as?: "section" | "div";
+  /** "compact" — 설정 카드 안(내 계정의 내 사업 · 결제 내역)처럼 줄 목록 사이에 놓일 때: 작은 아이콘 · 보통 글자. 카드 안 빈 칸이 화면 빈 화면처럼 크고 굵게 보였다(손님 여정 3회차 점검 4위) */
+  size?: "default" | "compact";
 };
 
 /**
@@ -28,8 +30,8 @@ export function EmptyIcon({ icon: Icon }: { icon: LucideIcon }) {
   return <span className={styles.icon} aria-hidden="true" data-empty-part="icon"><Icon size={28} strokeWidth={1.75} /></span>;
 }
 
-export function EmptyState({ icon: Icon, title, heading: Title = "h2", description, actions, as: Tag = "div", className, children, ...rest }: EmptyStateProps) {
-  return <Tag {...rest} className={className ? `${styles.root} ${className}` : styles.root} data-empty-state="">
+export function EmptyState({ icon: Icon, title, heading: Title = "h2", description, actions, as: Tag = "div", size = "default", className, children, ...rest }: EmptyStateProps) {
+  return <Tag {...rest} className={className ? `${styles.root} ${className}` : styles.root} data-empty-state="" data-size={size === "compact" ? "compact" : undefined}>
     {Icon && <EmptyIcon icon={Icon} />}
     <Title className={styles.title} data-empty-part="title">{title}</Title>
     {description && <p className={styles.description} data-empty-part="description">{description}</p>}

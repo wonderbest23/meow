@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
  * 1) 설정 행 카드는 공용 부품(components/settings-row) 하나 — 내 계정 · 고객센터 · 환경설정 · 보안 · 기기 및 앱 · 약관이 같은 것을 쓴다
  * 2) 규격 값(제목 20/500 행간 25 자간 -0.2 · 설명 14 · 소제목 16/500 · 카드 r16 20×24 · 행 20 · 휴대폰 카드 16 · 흰 띠 24 · 17/15 · 토글 46×28 · 전환 32)
  * 3) 색은 --app-* 토큰만(hex·rgba 없음)
- * 4) PC 설정 메뉴(뒤로 가기 · 설정 검색 · 계정 / 알림·도움 묶음) · 휴대폰 계정 설정 목록(내 계정 · 환경설정 · 보안 · 기기 및 앱 · 사업 설정)
+ * 4) PC 설정 메뉴(뒤로 가기 · 설정 검색 · 계정 / 알림·도움 묶음) · 휴대폰 계정 설정 목록(PC 메뉴 묶음 + 보안 · 기기 및 앱)
  * 5) 없는 설정을 만들지 않는다 — 시안의 말투·기본 지역·카카오 알림·대화 제안·'AI가 먼저 묻지 않고 할 일'·화면 캡처 붙이기·로그인 수단 연결은 화면에 없다
  * 6) 휴대폰 설정 화면에는 아래 탭 막대를 둔다(판 아래를 비워 마지막 행이 가리지 않는다)
  */
@@ -80,7 +80,10 @@ const chrome = read("app/plan/BusinessAppChrome.tsx");
 assert.match(chrome, /\{settings \? <SettingsMenu \/> : <RailMenu /, "설정 화면에서는 왼쪽 메뉴가 설정 메뉴로 바뀐다");
 const index = read("app/plan/settings/SettingsIndex.tsx");
 assert.deepEqual([...index.matchAll(/\{ href: "[^"]+", label: "([^"]+)"/g)].map(match => match[1]), ["내 계정", "환경설정", "보안", "기기 및 앱"], "휴대폰 계정 설정 목록");
-assert.match(index, /variant="secondary" size="compact"[^>]*>[\s\S]*?사업 설정<\/AppButton>/, "맨 아래 32px r8 테두리 단추(lovable 실측) '사업 설정'");
+// 휴대폰 목록은 PC 설정 메뉴와 같은 묶음 + 보안·기기 — PC에만 있는 줄이 없게(손님 여정 3회차 점검 2위). 맨 아래 꽉 찬 '사업 설정' 단추는 '내 사업' 줄로
+assert.match(index, /import \{ SETTINGS_MENU_GROUPS \} from "\.\.\/SettingsMenu"/, "휴대폰 목록이 PC 메뉴 묶음을 그대로 쓴다");
+assert.match(index, /const MOBILE_GROUPS = \[\.\.\.SETTINGS_MENU_GROUPS\.map/, "PC 메뉴의 모든 줄이 휴대폰 목록에 있다");
+assert.doesNotMatch(index, /사업 설정<\/AppButton>/, "맨 아래 꽉 찬 '사업 설정' 단추는 없다");
 const listCss = uncomment(read("app/plan/settings/settings.module.css"));
 assert.match(listCss, /\.item \{[^}]*height:48px; padding:0 12px; border-radius:8px;[^}]*font-size:1rem;/, "목록 48px r8 안쪽 12 · 16px(lovable 실측)");
 assert.match(listCss, /\.item > svg:first-child \{[^}]*width:20px; height:20px;/, "목록 아이콘 20(lovable 실측)");
