@@ -127,7 +127,11 @@ export function designValidationIssues(raw: unknown): string[] {
   return check.success ? [] : check.error.issues.slice(0, 8).map(issue => `${issue.path.join(".")}:${issue.code}${"maximum" in issue ? `<=${issue.maximum}` : ""}${"minimum" in issue ? `>=${issue.minimum}` : ""}`);
 }
 export type BusinessDesign = z.infer<typeof businessDesignSchema>;
-export type SavedBusinessDesign = BusinessDesign & { sourceRevision: number; status: "proposal" };
+/**
+ * madeAt: 정리를 마친 시각(2026-12-01~). 대화 칸이 결과 카드를 이 시각 자리에 고정한다 — 그 뒤에 나눈 대화는 카드 아래로 이어진다
+ * (예전엔 카드가 늘 대화 맨 끝에 붙어, 묻는 말 하나에도 카드가 사라졌다 새로 그려진 것처럼 보였다). 예전 기록에는 없다.
+ */
+export type SavedBusinessDesign = BusinessDesign & { sourceRevision: number; status: "proposal"; madeAt?: string };
 export type IdeaOrigin = { text: string; messageId: string };
 
 /** Show the finalized design, not the earlier conversational draft of the same plan. */

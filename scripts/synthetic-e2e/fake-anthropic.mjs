@@ -105,6 +105,22 @@ globalThis.fetch = async (input, init) => {
   if (schema?.properties?.intent && schema?.properties?.updates) {
     return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ intent: "none", updates: [], unknown: [], ask: [], asks: false }) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
   }
+  /*
+   * 사업 방향을 본 뒤의 대화(intake-extraction chatIntake) — 묻는 말에는 긴 답만(접기 없이 다 보이는지 보려고 220자를 넘긴다),
+   * '가격 … 원'처럼 값을 바꾸는 말이면 그 칸을 바꾸자고 한다. 예전 틀 답은 늘 답만 해서 '바꾸기 · 그대로 두기' 흐름을 0원으로 못 봤다(2026-12-01).
+   */
+  if (schema?.properties?.answer && schema?.properties?.changes && schema?.properties?.rethink) {
+    const input = (() => { try { return JSON.parse(userText(body.messages?.[0]?.content)); } catch { return {}; } })();
+    const message = String(input.message ?? ""), ids = new Set((input.facts ?? []).map(fact => fact.questionId));
+    const amount = message.match(/(\d[\d,]*)\s*(만\s?원|원)/);
+    const change = /가격|판매가|값/.test(message) && amount && ids.has("price") ? { questionId: "price", value: `${amount[1]}${amount[2].replace(/\s/g, "")}` } : null;
+    const fake = change ? { answer: "좋아요, 가격을 바꾸면 남는 돈과 첫 목표도 함께 달라져요(미리보기 가짜 AI).", changes: [change], rethink: false }
+      : { answer: "지금 카드는 주 5시간, 예산 100만원 미만이라는 조건 안에서 가장 작게 시작할 수 있는 길을 골랐어요. 더 넓게 시작하는 방법도 있지만, 처음에는 손님 반응을 먼저 보고 넓히는 쪽이 돈과 시간을 덜 써요. 위 카드의 '다른 시작 방법'과 비교해 보시고, 조건이 바뀌면 말씀해 주세요. 예를 들어 쓸 수 있는 시간이 늘거나 예산이 달라지면 그 기준으로 다시 정리해 드릴게요. 기존 사업에서 바꿔 보고 싶은 부분이 있으면 편하게 적어 주세요(미리보기 가짜 AI).", changes: [], rethink: false };
+    // 답을 기다리는 동안의 화면을 보려면 SYNTHETIC_CHAT_DELAY_MS 만큼 늦춘다
+    const chatDelay = Number(process.env.SYNTHETIC_CHAT_DELAY_MS) || 0;
+    if (chatDelay > 0) await new Promise(resolve => setTimeout(resolve, chatDelay));
+    return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(fake) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   // 사업이 아닌 말('돈 벌고 싶다')을 사업으로 잡는 짐작(idea-understanding guessBusiness) — 팔 것이 안 보이는 글에만 정해진 한 줄을 돌려줘 0원 미리보기에서 그 흐름을 본다
   if (schema?.properties?.guessShaped) {
     const input = (() => { try { return JSON.parse(userText(body.messages?.[0]?.content)); } catch { return {}; } })(), source = input.text ?? "";

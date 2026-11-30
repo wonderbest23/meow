@@ -1057,6 +1057,9 @@ async function main() {
 
       respond = () => completion(DESIGN);
       await direction();
+      // 다시 정리한 결과는 '다시 정리할게요' 말 뒤 자리 — 새 결과 카드가 그 말 아래에 온다
+      const redone = await load(session);
+      assert.ok(Date.parse(redone.coach.design?.madeAt ?? "") >= Date.parse(applied.coach.messages.at(-1)?.at ?? ""), "the redone card sits after the redo message");
       respond = () => completion({ answer: "정기배송은 단골을 만드는 좋은 길이에요.", changes: [], rethink: true });
       const wish = await send(session, { action: "edit", message: "원두 정기배송도 같이 하고 싶어요" }, true);
       assert.deepEqual(await executeIntakeJob(jobRequest(session, wish)), { ok: true });
@@ -1076,6 +1079,9 @@ async function main() {
 
       // 묻는 말 — 물음표가 없어도 AI가 질문으로 읽으면 답만 하고 방향은 그대로 둔다(예전엔 답 없이 방향만 다시 만들었다)
       const notesBefore = (await load(session)).intake.notes.length;
+      // 결과 카드는 정리를 마친 시각 자리에 남는다(대화 칸 designResultPlace) — 묻는 말은 그 시각을 바꾸지 않는다(2026-12-01)
+      const madeBefore = (await load(session)).coach.design?.madeAt;
+      assert.ok(madeBefore && Number.isFinite(Date.parse(madeBefore)), "a finished direction records when it was made");
       respond = body => {
         assert.ok(JSON.stringify(body).includes("출근길 커피"), "the answer can see the direction the founder is looking at");
         return completion({ answer: "카페 영업 신고는 가게가 있는 구청 위생과에 물어보시면 돼요.", changes: [], rethink: false });
@@ -1086,6 +1092,7 @@ async function main() {
       assert.equal(answered.coach.messages.at(-1)?.text, "카페 영업 신고는 가게가 있는 구청 위생과에 물어보시면 돼요.", "a question gets an answer");
       assert.equal(answered.coach.design?.sourceRevision, answered.coach.documentRevision, "a question does not redo the direction");
       assert.equal(answered.intake.notes.length, notesBefore, "a question is not kept as a business memo");
+      assert.equal(answered.coach.design?.madeAt, madeBefore, "a question leaves the direction card where it was");
 
       // 부탁을 물음으로 해도("~해 주실 수 있나요?") 바꿀 말이면 바꿀 내용으로 보여 주고, 바꾸기를 누르면 넣는다
       respond = () => completion({ answer: "네, 그렇게 할게요.", changes: [{ questionId: "price", value: "15,000원" }], rethink: true });

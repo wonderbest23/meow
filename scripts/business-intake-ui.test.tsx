@@ -694,6 +694,9 @@ async function main() {
   assert.equal(chatTextPreview(longReply), "먼저 고객을 정해볼까요?…");
   const compactReply = renderToStaticMarkup(<ConversationText text={longReply} />);
   assert.ok(compactReply.includes("전체 내용 보기") && compactReply.includes('aria-expanded="false"') && !compactReply.includes("원문 근거와 미확인 가정"));
+  // 대화의 AI 답은 접지 않는다(2026-12-01 사장님) — 긴 답도 다 보이고 '전체 내용 보기'가 없다
+  const fullReply = renderToStaticMarkup(<ConversationText fold={false} text={longReply} />);
+  assert.ok(!fullReply.includes("전체 내용 보기") && fullReply.includes("원문 근거와 미확인 가정"));
   let guided = fixture();
   for (const q of [...guided.questions]) guided = previewIntakeAnswer(guided, { ...command({ questionId: q.id, value: null, unknown: true }), revision: guided.coach.revision })!;
   assert.equal(nextRefinementQuestion(guided)?.id, "business", "skipping the business offers the exact question needed to continue");

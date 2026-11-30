@@ -55,7 +55,8 @@ import { GUIDE_PARAM, journeyGuide, journeyGuideContext, readJourneyGuide, type 
 import { standingJourneyGuide } from "../../../lib/plan-builder/journey";
 import { planSectionEditMessage } from "../../../lib/plan-builder/studio-plan-edit";
 import { WorkLog } from "./intake-ui/WorkLog";
-import { orderTimeline, timelineTime, TIMELINE_START } from "./intake-ui/timeline";
+import { designResultPlace, orderTimeline, timelineTime, TIMELINE_START } from "./intake-ui/timeline";
+import { composerPlaceholder, composerState } from "./intake-ui/composer-placeholder";
 import { designLogItem, planLogItem } from "./intake-ui/work-log";
 import { editExamples } from "../../../lib/plan-builder/edit-examples";
 import { STUDIO_QUEUE_LIMIT, editTurnBusy, editTurnsKey, enqueueRequest, queuedRequestRoute, readRequestQueue, requestQueueKey, restoreEditTurns, sectionHint, studioEditAction, studioEditError, studioEditReducer, studioTargetChipText, type QueuedStudioRequest, type StudioEditTurn } from "./intake-ui/studio-edit";
@@ -1285,7 +1286,10 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
      * 마무리 카드가 작성 시작 시각 자리에 남고 그 뒤에 대화가 더 있으면(한 목록 timeline.ts) 가장 마지막 말을 기준으로 내린다 —
      * 카드 머리에서 멈추면 새 답이 화면 밖 아래에 남는다
      */
-    const latest = turn?.dataset.timeline === "local" ? turn.parentElement?.lastElementChild as HTMLElement | null : null;
+    /* 사업 방향 결과 카드도 정리한 자리에 남는다(2026-12-01) — 그 아래 대화 끝의 입력 중 점 · '바꾸기' 카드(대화 기록 밖 끝 자리)까지 본다 */
+    const history = turn?.dataset.timeline === "local" ? turn.parentElement : null;
+    let latest = history?.lastElementChild as HTMLElement | null ?? null;
+    for (let next = history?.nextElementSibling as HTMLElement | null; next; next = next.nextElementSibling as HTMLElement | null) if (!next.hidden && next.offsetHeight > 0) latest = next;
     const anchor = latest && latest !== turn ? latest : turn;
     const turnTop = anchor && !anchor.hidden ? container.scrollTop + anchor.getBoundingClientRect().top - containerTop - 16 : bottom;
     let top = draftRef.current.editingId ? turnTop : Math.min(bottom, Math.max(0, turnTop));
@@ -1458,8 +1462,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const designFailed = plan?.intake.job?.kind === "design" && plan.intake.job.status === "failed";
   // While the direction summary is being written, the coach "replies" (typing bubble + current step) instead of a heading and gauge.
   const designRunning = nextStep === "design" && aiBusy && plan?.intake.job?.kind === "design";
-  /* 계획서 전, 방향을 본 뒤 적은 말을 반영하는 중(채팅 수정 작업) — 끝나면 바로 방향을 다시 정리하므로 같은 '정리 중' 모습을 이어서 보인다 */
-  const reflecting = coach && !!plan && !plan.hasDocuments && aiBusy && plan.intake.job?.kind === "edit";
+  /*
+   * 계획서 전, 방향을 본 뒤 적은 말에 AI 가 답하는 중(채팅 수정 작업) — 대화 끝에 입력 중 점만 보인다.
+   * 예전엔 이때 결과 카드를 '사업 방향을 정리하고 있어요' 진행 카드로 바꿔 끼워, "이게 최선이야?" 같은 묻는 말에도 결과가 사라졌다가
+   * 답 뒤에 새로 그려졌다(2026-12-01 사장님). 이 작업은 답하고 바꿀 값을 찾기만 한다 — 방향을 다시 정리하는 것은 '바꾸기'를 누른 뒤의 design 작업뿐이다.
+   */
+  const chatReplying = coach && !!plan && !plan.hasDocuments && aiBusy && plan.intake.job?.kind === "edit";
   const directionShown = !!plan?.coach.design && (nextStep === "prepare" || nextStep === "open");
   // 코치 채팅: 마지막 답을 보낸 순간(정리 작업이 서버에 접수되기 전)부터 진행 화면을 보인다 — 자동 정리가 곧 시작되는 경우만
   const designStarting = coach && nextStep === "design" && !designFailed && !aiBusy && !loginGate && status !== "failed" && status !== "conflict";
@@ -1467,7 +1475,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    * 작업실: 정리 진행 카드(DesignProgress)가 보이기 시작하고 사라지는 순간 머리줄에 바로 알린다 — 머리줄은 질문 수를 15초마다 묻기만 해서
    * 카드는 '정리하고 있어요'인데 부제는 '대화 중 · 마무리', 칩은 '대화 ✓ · 계획서(지금)'로 최대 15초 어긋났다. 같은 값은 작업실이 거른다.
    */
-  const designActive = embedded && !!plan && (designRunning || designStarting || reflecting);
+  const designActive = embedded && !!plan && (designRunning || designStarting);
   useEffect(() => { studioNav?.setDesignRunning?.(designActive); }, [studioNav, designActive]);
   const studioNavRef = useRef(studioNav);
   useEffect(() => { studioNavRef.current = studioNav; }, [studioNav]);
@@ -1501,7 +1509,13 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   };
   const editTurn = chatEditMode && COACH_EDIT_CHAT && !!plan?.hasDocuments && !generating && !draft.editingId;
   // One input per turn: chip turns invite free text quietly, typing turns show an example, the industry turn searches.
-  const coachPlaceholder = !plan ? "예: 퇴근길에 들르는 동네 반찬가게를 하고 싶어요" : replyTurn ? "메시지 보내기" : editTurn ? "바꿀 사업 내용이나 궁금한 점을 적어 주세요" : draft.mode === "ideas" && plan.intake.mode === "exploring" ? "원하는 사업을 적어 주세요" : question?.id === "candidate" && questionDraft.custom ? "어떤 사업인지 한 문장으로 적어 주세요" : question?.id === "industry" ? "업종 이름으로 찾기 (예: 네일, 반찬, 학원)" : question?.id === "business" ? "한 문장으로 적어 주세요 (예: 맞벌이 가정에 반찬 정기배송)" : question && (question.options?.length || ["single", "multi"].includes(question.kind) || question.kind === "number") ? "직접 적거나 궁금한 걸 물어보세요" : "메시지 보내기";
+  /* 입력칸 회색 글 — 질문이 없는 차례(첫 말 전 · 정리 중 · 방향 정리 끝 · 계획서 작성 중 · 계획서 뒤)는 규칙 표 한 곳에서(intake-ui/composer-placeholder.ts) */
+  const placeState = composerState({
+    hasPlan: !!plan, question: !!question, waitingQuestion: !!replyTurn, designing: designRunning || designStarting, directionShown,
+    writing: generating, documents: !!plan?.hasDocuments, missing: plan?.missingSections ?? 0, paid: paidPlan, unpaid: unpaidPlan,
+    planPane: !pro || !studioSide || studioSide === "plan", editable: !rewriteClosed,
+  });
+  const coachPlaceholder = !plan ? composerPlaceholder("first", wide) : replyTurn ? composerPlaceholder("next-question", wide) : editTurn ? composerPlaceholder("done-edit", wide) : draft.mode === "ideas" && plan.intake.mode === "exploring" ? "원하는 사업을 적어 주세요" : question?.id === "candidate" && questionDraft.custom ? "어떤 사업인지 한 문장으로 적어 주세요" : question?.id === "industry" ? "업종 이름으로 찾기 (예: 네일, 반찬, 학원)" : question?.id === "business" ? "한 문장으로 적어 주세요 (예: 맞벌이 가정에 반찬 정기배송)" : question && (question.options?.length || ["single", "multi"].includes(question.kind) || question.kind === "number") ? "직접 적거나 궁금한 걸 물어보세요" : placeState ? composerPlaceholder(placeState, wide) : "메시지 보내기";
   /*
    * 코치 채팅: 고른 칩은 입력창에 글로 채워진다 — 칩을 누르는 것도 채팅을 치는 것처럼 보이게(소유자 피드백 2026-10-09).
    * 정해진 개수를 다 고르면 바로 보내고, 덜 골랐으면 입력창의 보내기로 보낸다(칩 옆 '이대로 보내기'는 없앴다).
@@ -1760,11 +1774,11 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const planSide = !pro || !studioSide || studioSide === "plan";
   /* 대화 칸 '계획서에 반영하기' — PC 에서 계획서 칸이 보이면 그 칸 위 파란 단추 하나만(대표 결정 r42) */
   const reflectStyle = chatReflectStyle(pro, studioSide);
-  const studioPlaceholder = studioRoute === "queue" ? "계획서를 쓰는 동안은 잠시 멈춰요"
-    : studioRoute === "homepage" ? "바꿀 글 (예: 제목 짧게)"
-    : studioRoute === "chat" ? plan?.hasDocuments ? planSide && !rewriteClosed ? "바꿀 내용이나 궁금한 점" : "궁금한 점을 적어 주세요" : directionShown && COACH_EDIT_CHAT ? "바꿀 내용이나 궁금한 점" : "궁금한 점을 적어 주세요"
-    : sectionByChat ? "예: 가격을 9,000원으로"
-    : editTarget ? "바꿀 내용을 적어 주세요" : "";
+  const studioPlaceholder = studioRoute === "queue" ? composerPlaceholder("writing", wide)
+    : studioRoute === "homepage" ? composerPlaceholder("homepage", wide)
+    : studioRoute === "chat" ? composerPlaceholder(placeState ?? "other-pane", wide)
+    : sectionByChat ? composerPlaceholder("section", wide)
+    : editTarget ? composerPlaceholder("section-text", wide) : "";
   const studioNote = studioRoute === "queue" ? STUDIO_RUN_NOTE : inputHint || composerLimitNote(studioText.length, 1200);
   /*
    * 입력창은 작업실 모드(고치기 칩 · 대기열 · 대화)와 질문 답 입력이 서로 다른 글을 들고 있다 — 모드가 바뀌어도 보내지 않은 글은 버리지 않고
@@ -1991,6 +2005,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    */
   /* 계획서를 쓰기 시작한 뒤의 진행 · 마무리 카드(질문 카드가 아니다) — 대화 끝 고정이 아니라 작성 시작 시각 자리(timeline.ts) */
   const closingTurn = !!plan && !replyTurn && !editTurn && (locked || !intentConfirmation && !amountConfirmation && !sectorConfirmation && !question && !draft.editingId && !showReview && !!studioTurn);
+  /*
+   * 계획서 전 · 사업 방향 결과가 보이는 차례 — 결과 카드는 정리를 마친 자리에 남고(designResultPlace), 그 뒤에 나눈 대화는 카드 아래로 이어진다(2026-12-01 사장님).
+   * 다시 정리하는 동안(designRunning)은 진행 카드가 대화 끝에 온다 — 정리가 끝나면 새 결과가 그 자리(새 정리 시각)에 남는다.
+   */
+  const resultInPlace = coach && !!plan && !plan.hasDocuments && resultReady && !!plan.coach.design && !designRunning && !designStarting && !replyTurn && !editTurn && !locked && !closingTurn
+    && !intentConfirmation && !amountConfirmation && !sectorConfirmation && !question && !draft.editingId && !showReview;
   /*
    * 단계 안내가 처음 보인 때의 마지막 저장된 말 · 시각 — 그 뒤에 저장된 대화는 안내 아래로 온다.
    * AI 가 답하는 동안 잠깐 숨었다 다시 보여도 처음 자리를 그대로 쓴다(사업 · 안내가 바뀔 때만 새 자리)
@@ -2286,7 +2306,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
               ...(historyLog ? [{ key: "plan-log", place: { kind: "local" as const, at: timelineTime(historyLog.at) }, value: historyLog.node }] : []),
               { key: "resume", place: { kind: "end", rank: 10 }, value: resume && <div className={styles.resumeNotice} role="status"><p>{resume}</p><button type="button" className={styles.iconButton} aria-label="이어하기 안내 닫기" onClick={() => setResume("")}><X size={16} aria-hidden="true" /></button></div> },
               { key: "update-notice", place: { kind: "end", rank: 11 }, value: updateNotice && !coach && <section className={styles.updateNotice} aria-label="변경 내용 반영 상태"><strong>저장된 결과 확인</strong><p>{updateNotice}</p><small>새로 만들기를 선택하기 전까지 기존 결과는 유지돼요.</small></section> },
-              { key: "job", place: { kind: "end", rank: 12 }, value: job && <section className={styles.job} aria-label="AI 작업 상태">{aiBusy && (!showCompletion || job.kind === "help") && job.kind !== "design" && job.kind !== "edit" && <JobProgress snapshot={plan} announce variant="chat" />}{job.status === "failed" && <div className={styles.error} role="alert"><p>{job.error || "AI 작업을 완료하지 못했어요."}</p><p>저장한 답변과 메모는 그대로 남아 있습니다.</p><AppButton type="button" variant="text" className={styles.textButton} disabled={blocked} onClick={() => void send(job.kind === "extract" ? { action: "extract" } : job.kind === "design" ? { action: "design" } : job.kind === "ideas" ? { action: "ideas", message: job.request || "지금 조건으로 다른 사업을 제안해 주세요" } : job.kind === "edit" ? { action: "edit", message: job.request ?? "" } : { action: "help", message: job.request || draft.help })}><RefreshCw size={16} aria-hidden="true" />다시 요청</AppButton></div>}{/* 사업 방향(design) 결과는 아래 카드 한 곳에서만 보인다 — 예전엔 같은 내용이 대화 글로도 한 번 더 나왔다 */}{job.status === "complete" && job.reply && job.kind !== "design" && !plan.coach.messages.some(message => message.id === `${job.id}:reply`) && <div className={styles.aiReply}><h3>{job.kind === "help" ? "AI 답변" : "메모 정리 결과"}</h3><ConversationText key={job.id} text={job.reply} /></div>}</section> },
+              { key: "job", place: { kind: "end", rank: 12 }, value: job && <section className={styles.job} aria-label="AI 작업 상태">{aiBusy && (!showCompletion || job.kind === "help") && job.kind !== "design" && job.kind !== "edit" && <JobProgress snapshot={plan} announce variant="chat" />}{job.status === "failed" && <div className={styles.error} role="alert"><p>{job.error || "AI 작업을 완료하지 못했어요."}</p><p>저장한 답변과 메모는 그대로 남아 있습니다.</p><AppButton type="button" variant="text" className={styles.textButton} disabled={blocked} onClick={() => void send(job.kind === "extract" ? { action: "extract" } : job.kind === "design" ? { action: "design" } : job.kind === "ideas" ? { action: "ideas", message: job.request || "지금 조건으로 다른 사업을 제안해 주세요" } : job.kind === "edit" ? { action: "edit", message: job.request ?? "" } : { action: "help", message: job.request || draft.help })}><RefreshCw size={16} aria-hidden="true" />다시 요청</AppButton></div>}{/* 사업 방향(design) 결과는 아래 카드 한 곳에서만 보인다 — 예전엔 같은 내용이 대화 글로도 한 번 더 나왔다 */}{job.status === "complete" && job.reply && job.kind !== "design" && !plan.coach.messages.some(message => message.id === `${job.id}:reply`) && <div className={styles.aiReply}><h3>{job.kind === "help" ? "AI 답변" : "메모 정리 결과"}</h3><ConversationText key={job.id} fold={false} text={job.reply} /></div>}</section> },
               { key: "review", place: { kind: "end", rank: 13 }, value: showReview ? <><ExtractionReview key={plan.planId} snapshot={plan} disabled={blocked} onCommand={command => void send(command)} /><AppButton type="button" variant="text" className={styles.textButton} disabled={blocked} onClick={() => setDeferredReview(reviewKey)}>나중에 확인하고 대화 이어가기</AppButton></> : reviewCandidates.length > 0 && <AppButton type="button" variant="text" className={styles.textButton} disabled={blocked || hasLocalInput(draft)} onClick={() => { follow.current = true; setDeferredReview(""); }}>메모에서 찾은 내용 {reviewCandidates.length}개 확인</AppButton> },
               { key: "note-receipt", place: { kind: "end", rank: 14 }, value: !locked && questionNote && !questionHandled && <section className={styles.noteReceipt} aria-label="저장한 질문"><p>질문을 저장했어요</p><AppButton type="button" variant="secondary" className={styles.secondaryButton} disabled={blocked || aiBusy} onClick={() => void send({ action: "help", message: lastMessage!.text })}><MessageCircle size={16} aria-hidden="true" />AI 답변 받기</AppButton></section> },
               /* 일반 모드에서는 보이지 않는다(2026-11-15 사장님) — 이름만 봐서는 무엇인지 알기 어려웠다. 메모는 그대로 저장된다 */
@@ -2298,10 +2318,10 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
               { key: "thinking", place: { kind: "end", rank: 16 }, value: understandHold && <div role="status"><ThinkingLine title="적은 글을 읽고 있어요" note="말하지 않은 것은 같은 업종 기준값으로 먼저 채우고 있어요." /></div> },
               { key: "reading", place: { kind: "end", rank: 17 }, value: readingTyped && !understandHold && <div role="status"><ThinkingLine title="답을 읽고 있어요" note="적은 글에서 이 질문에 맞는 값을 찾고 있어요." /></div> },
               /* 지금 차례 — 질문 카드 · 입력 중 점은 늘 맨 끝. 계획서를 쓰기 시작한 뒤의 진행 · 마무리 카드는 작성 시작 시각 자리(그 뒤 대화 · 고치기는 아래로) */
-              { key: "current", place: closingTurn ? { kind: "local", at: timelineTime(generation.state?.startedAt), rank: generation.state?.startedAt ? 0 : -1 } : { kind: "end", rank: 18 }, value: <div ref={currentTurn} className={styles.currentTurn} data-timeline={closingTurn ? "local" : "end"} aria-busy={!!replyTurn} hidden={showReview || understandHold} data-reveal-skip={revealSkip === question?.id || undefined} onPointerDownCapture={() => setRevealSkip(question?.id ?? null)}>
+              { key: "current", place: closingTurn ? { kind: "local", at: timelineTime(generation.state?.startedAt), rank: generation.state?.startedAt ? 0 : -1 } : resultInPlace ? designResultPlace(plan) : { kind: "end", rank: 18 }, value: <div ref={currentTurn} className={styles.currentTurn} data-timeline={closingTurn || resultInPlace && designResultPlace(plan).kind === "local" ? "local" : "end"} aria-busy={!!replyTurn} hidden={showReview || understandHold} data-reveal-skip={revealSkip === question?.id || undefined} onPointerDownCapture={() => setRevealSkip(question?.id ?? null)}>
               {/* 쓰는 동안 받아 둔 요청을 보내 채팅 수정 화면이 되어도 마무리 말(계획서 보기 · 홈페이지 만들기)을 먼저 남기고 그 아래에 제안 카드 */}
               {editTurn && !replyTurn ? <>{studioTurn}<EditChatTurn intro={!embedded} pro={pro} chapters={editChapters} snapshot={plan} disabled={blocked || aiBusy} onSend={text => void send({ action: "edit", message: text })} onApply={() => void send({ action: "edit-apply" })} onDismiss={() => void send({ action: "edit-dismiss" })} />{nextStep === "prepare" && <NextStepAction reflect={reflectStyle} preparing={preparing} payNote={payNote} payLabel={payLabel} loginNote={prepareLoginNote} unpaid={unpaidPlan} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}</> : locked && !replyTurn ? <>{studioTurn ?? (plan.documentStatus === "stale" ? null : <DocumentLockedTurn pro={pro} planId={plan.planId} chatEdit={COACH_EDIT_CHAT} onChatEdit={embedded ? () => { follow.current = true; focusComposer(); } : undefined} partial={plan.missingSections ? unpaidPlan ? "preview" : "missing" : undefined} remaining={plan.missingSections} onPlan={embedded ? () => showPlan(plan.planId) : undefined} />)}{nextStep === "prepare" && !studioRun && <NextStepAction reflect={reflectStyle} preparing={preparing} payNote={payNote} payLabel={payLabel} loginNote={prepareLoginNote} unpaid={unpaidPlan} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}</> : replyTurn ? <ReplyTyping /> : intentConfirmation || amountConfirmation || sectorConfirmation || (question ? <QuestionForm key={`${question.id}:${draft.editingId ?? "current"}`} inChat cardLabel={questionCardLabel} cardFoot={questionCardFoot} question={question} snapshot={plan} draft={questionDraft} editing={!!draft.editingId} refining={draft.refiningId === question.id} suggestions={answerSuggestions.forQuestion(question.id)} disabled={answerBlocked} onChange={(answer, submit) => { editDraft({ ...draftRef.current, mode: "answer", answers: { ...draftRef.current.answers, [question.id]: { ...answer, label: question.label } } }); if (submit) autoSubmit.current = question.id; }} coach={coach} ksicQuery={coach && question.id === "industry" ? questionDraft.text : undefined} onCarry={carryDraft} onComposer={focusComposer} onAnswer={answerQuestion} onCancel={() => { follow.current = true; writeDraft({ ...draftRef.current, editingId: null, refiningId: null }); }} /> : draft.editingId ? <section className={styles.complete}><h2>이전 질문의 입력이 남아 있어요</h2><p>현재 사업 정보에 맞춰 질문 구성이 달라졌습니다.</p><AppButton type="button" variant="secondary" className={styles.secondaryButton} onClick={() => writeDraft({ ...draftRef.current, editingId: null, refiningId: null })}>현재 질문으로</AppButton></section> : <section className={styles.complete}>
-                {designRunning || designStarting || reflecting ? <DesignProgress snapshot={plan} announce /> : <>
+                {designRunning || designStarting ? <DesignProgress snapshot={plan} announce /> : <>
                 {pro && (nextStep === "prepare" || nextStep === "open") && <WorkLog items={[designLogItem(plan)]} />}
                 <ChatSpeaker />
                 {studioRun ? null : (nextStep === "prepare" || nextStep === "open") && currentIdentity(plan) ? coach ? <DesignResult snapshot={plan} disabled={blocked} onName={name => void send({ action: "name", value: name })} onStartOption={index => void send({ action: "start-option", value: index })} /> : <BusinessIdentityHero snapshot={plan} disabled={blocked} onName={name => void send({ action: "name", value: name })} /> : <>
@@ -2310,8 +2330,6 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
                 </>}
                 {(nextStep === "prepare" || nextStep === "open") && !(coach && currentIdentity(plan)) && <DesignDirection snapshot={plan} continued={!!currentIdentity(plan)} />}
                 {!nextStep && refinement && <AppButton type="button" variant="primary" className={styles.primaryButton} disabled={blocked || aiBusy} onClick={() => editQuestion(refinement.id)}>{refinement.id === "candidate" ? "살펴볼 사업 정하기" : "사업 소개 정하기"}<ChevronRight size={17} aria-hidden="true" /></AppButton>}
-                {/* 계획서 전 채팅 수정 — 바꿀 내용을 먼저 보여 주고 확인을 받는다(바꾸기 · 그대로 두기). '바꾸기'를 눌러야 값이 바뀌고 방향을 다시 정리한다 */}
-                {!plan.hasDocuments && <DirectionEditConfirm snapshot={plan} disabled={blocked || aiBusy} onApply={() => void send({ action: "edit-apply" })} onDismiss={() => void send({ action: "edit-dismiss" })} />}
                 {/* 작업실 안: 작성 중이면 진행 카드, 방금 끝났으면 마무리 말이 다음 단계 단추 자리를 대신한다 */}
                 {/* 계획서 만들기 직전 한 번 — AI 가 정한 값(가격 · 비용 · 예산 먼저). 엉뚱한 숫자로 계획서를 받지 않게(2026-11-28 사장님) */}
                 {nextStep === "prepare" && !studioTurn && filledAnswers.length > 0 && <section className={styles.assumed} aria-label="제가 정한 값">
@@ -2333,6 +2351,11 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
               ...(embedded && !dockQueue ? queuedRequests.map(item => ({ key: `queued:${item.id}`, place: { kind: "local" as const, after: item.after, at: item.at || null }, value: <QueuedStudioRequests items={[item]} generating={generating} onCancel={cancelQueued} /> })) : []),
               /* 단계별 대화 세트 — 화면에만 있는 고정 안내(저장하지 않는다). 처음 보인 때의 마지막 저장된 말 뒤 */
               ...(embedded && shownGuide && guideMark ? [{ key: `guide:${shownGuide.code}`, place: { kind: "local" as const, after: guideMark.after, at: guideMark.at }, value: <JourneyGuideTurn guide={shownGuide} /> }] : []),
+              /* 결과를 본 뒤 적은 말에 AI 가 답하는 중 — 결과 카드는 그대로 두고 대화 끝에 입력 중 점만 */
+              { key: "chat-replying", place: { kind: "end", rank: 19 }, value: chatReplying && <ReplyTyping /> },
+              /* 계획서 전 채팅 수정 — 바꿀 내용을 먼저 보여 주고 확인을 받는다(바꾸기 · 그대로 두기). '바꾸기'를 눌러야 값이 바뀌고 방향을 다시 정리한다.
+                 AI 답('아래에서 확인해 주세요') 바로 아래, 대화 끝에 온다 — 예전엔 결과 카드 안에 있어 카드가 끝에 붙어야만 보였다 */
+              { key: "edit-confirm", place: { kind: "end", rank: 19 }, value: !!plan && !plan.hasDocuments && <DirectionEditConfirm snapshot={plan} disabled={blocked || aiBusy} onApply={() => void send({ action: "edit-apply" })} onDismiss={() => void send({ action: "edit-dismiss" })} /> },
               /* 홈페이지 고치기 제안 칩(휴대폰) — PC 는 '추천' 칩 줄 */
               { key: "homepage-suggest", place: { kind: "end", rank: 20 }, value: embedded && homepageSuggest && !pro && <div className={styles.studioSuggest} data-studio-item><button type="button" className={styles.chip} onClick={() => enterEditTarget({ target: "homepage", label: "홈페이지" })}>홈페이지를 대화로 고치기</button></div> },
             ]} />
