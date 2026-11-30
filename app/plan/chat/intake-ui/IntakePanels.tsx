@@ -8,7 +8,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEve
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { LoadingStatus, Spinner } from "../../PlanLoading";
-import { ArrowRight, Check, CheckCircle2, ChevronRight, Copy, FileText, Lightbulb, ListFilter, LoaderCircle, Paperclip, PencilLine, Plus, Store, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, CheckCircle2, ChevronRight, Copy, FileText, Lightbulb, ListFilter, LoaderCircle, Paperclip, PencilLine, Plus, Store, X } from "lucide-react";
 import type { IntakeCommand, IntakeSnapshot, IntakeValue } from "../../../../lib/plan-builder/intake-types";
 import { getIntakeQuestion, type IntakeMode, type IntakeQuestion } from "../../../../lib/plan-builder/intake-questions";
 import { COACH_FIELD_LABELS, coachFieldDisplay } from "../../../../lib/plan-builder/coach-presentation";
@@ -881,6 +881,18 @@ function ShapedNotice({ business, onEdit }: { business: string; onEdit?: () => v
   </div>;
 }
 
+/**
+ * 사업 이름 직접 적기 — 대화 입력칸과 같은 모양(둥근 흰 칸 + 오른쪽 둥근 보내기 ↑ + ✕). 예전엔 굵은 이중 테두리 입력칸과 '이 이름으로 · 취소' 단추라
+ * 대화 화면과 따로 놀았다(2026-12-01 사장님: "괴상한 UIUX, 채팅이랑 동일한 디자인으로"). Enter 로 보내고 Esc 로 그만둔다.
+ */
+function NameComposer({ label, value, placeholder, disabled, canSend, onChange, onSubmit, onCancel }: { label: string; value: string; placeholder: string; disabled?: boolean; canSend: boolean; onChange: (value: string) => void; onSubmit: (event: FormEvent) => void; onCancel?: () => void }) {
+  return <form className={styles.composerName} onSubmit={onSubmit}>
+    <TextField className={styles.composerNameField} aria-label={label} maxLength={40} value={value} autoFocus placeholder={placeholder} enterKeyHint="send" onChange={event => onChange(event.target.value)} onKeyDown={event => { if (event.key === "Escape" && onCancel) { event.preventDefault(); onCancel(); } }} />
+    {onCancel && <button type="button" className={styles.composerNameCancel} aria-label="직접 적기 그만두기" title="그만두기" onClick={onCancel}><X size={16} aria-hidden="true" /></button>}
+    <button type="submit" className={styles.composerNameSend} aria-label="이 이름으로" title="이 이름으로" disabled={disabled || !canSend}><ArrowUp size={18} aria-hidden="true" /></button>
+  </form>;
+}
+
 /** 말풍선 아이콘 줄의 복사(28 r999) — 복사하면 잠깐 체크로 바뀐다. 클립보드를 못 쓰면 아무 일도 하지 않는다 */
 function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState(false);
@@ -1150,11 +1162,7 @@ export function BusinessIdentityHero({ snapshot, disabled, onName, compact = fal
       </div>
       {custom === null
         ? <AppButton type="button" variant="text" className={styles.textButton} disabled={disabled} onClick={() => setCustom(identity.names.some(item => item.name === current) ? "" : current)}><PencilLine size={15} aria-hidden="true" />직접 정하기</AppButton>
-        : <form className={styles.identityCustom} onSubmit={submitCustom}>
-            <TextField aria-label="사업 이름 직접 입력" maxLength={40} value={custom} autoFocus onChange={event => setCustom(event.target.value)} placeholder="예: 새벽커피" />
-            <AppButton type="submit" variant="secondary" className={styles.secondaryButton} disabled={disabled || !custom.trim()}>이 이름으로</AppButton>
-            <AppButton type="button" variant="text" className={styles.textButton} onClick={() => setCustom(null)}>취소</AppButton>
-          </form>}
+        : <NameComposer label="사업 이름 직접 입력" value={custom} placeholder="예: 새벽커피" disabled={disabled} canSend={!!custom.trim()} onChange={setCustom} onSubmit={submitCustom} onCancel={() => setCustom(null)} />}
       <small className={styles.identityNote}>지금 이름: <b>{current}</b> · 고른 이름은 앞으로 만드는 계획서에 들어가요. 실제로 쓰기 전에 키프리스(kipris.or.kr)에서 같은 상표가 있는지 확인해 주세요.</small>
     </div>}
   </section>;
@@ -1244,11 +1252,7 @@ export function DesignResult({ snapshot, disabled, onName, onStartOption }: { sn
       </div>
       {custom === null
         ? <button type="button" className={styles.nameWrite} disabled={disabled} onClick={() => setCustom(identity.names.some(item => item.name === current) ? "" : current)}><PencilLine size={15} aria-hidden="true" />직접 적기</button>
-        : <form className={styles.identityCustom} onSubmit={submitCustom}>
-            <TextField aria-label="사업 이름 직접 입력" maxLength={40} value={custom} autoFocus onChange={event => setCustom(event.target.value)} placeholder="예: 새벽반찬" />
-            <AppButton type="submit" variant="secondary" className={styles.secondaryButton} disabled={disabled || !custom.trim()}>이 이름으로</AppButton>
-            <AppButton type="button" variant="text" className={styles.textButton} onClick={() => setCustom(null)}>취소</AppButton>
-          </form>}
+        : <NameComposer label="사업 이름 직접 입력" value={custom} placeholder="예: 새벽반찬" disabled={disabled} canSend={!!custom.trim()} onChange={setCustom} onSubmit={submitCustom} onCancel={() => setCustom(null)} />}
     </> : <p className={styles.resultNameText}>{businessDisplayName(current)}</p>)}
     {part("이렇게 시작해요", <>{design.startingPlan.name && <p className={styles.resultNameText}>{design.startingPlan.name}</p>}{text(design.startingPlan.scope)}{startOptions}</>)}
     {part("먼저 해볼 일", text(design.nextAction.action))}
