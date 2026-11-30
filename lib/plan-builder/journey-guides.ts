@@ -39,7 +39,7 @@ export type JourneyGuide = {
   step?: string;
   /** 첫 안내 말풍선(J6 은 안내 띠) — 고정 문구 */
   message: string;
-  /** 입력칸에 미리 넣는 문장 — 없으면 null */
+  /** 이 단계에서 해 볼 만한 말 — 입력칸에 넣지 않고 누르면 채워지는 추천 칩으로 보인다(손님이 쓰지 않은 글이 입력칸에 들어 있지 않게). 없으면 null */
   prefill: string | null;
   /** 다음 할 일 버튼 — J6 은 문의마다 전화·문자 단추가 이미 있어 두지 않는다 */
   actions: JourneyGuideAction[];
@@ -52,6 +52,8 @@ export type JourneyGuideContext = {
   operating?: boolean;
   /** 개업 준비에서 다음에 할 단계 id(businessNextStep) — '첫 준비 단계 열기'가 그 단계를 바로 연다 */
   launchStep?: string | null;
+  /** 홈페이지 상태 — 초안이 이미 있으면 '초안 만들기'를 다시 권하지 않는다(손님 여정 2026-11-30 장면 42) */
+  homepage?: "none" | "draft" | "published" | null;
 };
 
 type GuideRow = {
@@ -77,10 +79,12 @@ const GUIDES: Record<JourneyGuideCode, GuideRow> = {
   "plan-complete": {
     stage: "J2",
     tab: "homepage",
-    message: () => "사업계획서가 완성됐어요. 다음은 손님이 볼 홈페이지예요. 계획서 내용으로 초안을 바로 만들 수 있어요. 홈페이지 없이 시작 준비부터 하셔도 괜찮아요.",
+    message: context => context.homepage === "draft" || context.homepage === "published"
+      ? `사업계획서가 완성됐어요. 다음은 손님이 볼 홈페이지예요. 계획서 내용으로 만든 초안이 있어요. 다듬어서 공개하면 돼요. 홈페이지 없이 ${journeyLabel("launch", context.operating)}부터 하셔도 괜찮아요.`
+      : `사업계획서가 완성됐어요. 다음은 손님이 볼 홈페이지예요. 계획서 내용으로 초안을 바로 만들 수 있어요. 홈페이지 없이 ${journeyLabel("launch", context.operating)}부터 하셔도 괜찮아요.`,
     prefill: "홈페이지 첫 화면에 넣을 한 줄 소개를 세 가지 제안해 주세요",
     actions: (planId, context) => [
-      { label: "홈페이지 초안 만들기", href: studioHref(planId, "homepage") },
+      { label: context.homepage === "draft" || context.homepage === "published" ? "홈페이지 다듬기" : "홈페이지 초안 만들기", href: studioHref(planId, "homepage") },
       { label: `${journeyLabel("launch", context.operating)} 먼저 하기`, href: studioHref(planId, "operations") },
     ],
   },

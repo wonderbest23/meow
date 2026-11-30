@@ -73,7 +73,10 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
    * 저장하지 않고 화면에서만 넘겨 보게 하고, 위에 '예시라 저장되지 않아요'와 내 사업 시작하기 링크를 둔다.
    */
   const sample = isSamplePlan(plan.id);
-  const steps = launchSteps(plan, state);
+  /* 홈페이지 공개 상태 — 공개했으면 '홈페이지를 열었는지 확인' 단계는 끝난 것으로 본다(LaunchFacts) */
+  const homepageNow = useHomepageStatus(sample ? null : plan.id);
+  const facts = { homepage: homepageNow };
+  const steps = launchSteps(plan, state, facts);
   const remaining = steps.find(s => ["pending", "review"].includes(launchStatus(state, s)));
   const current = steps.find(s => s.id === selected);
   const record = current ? state.records[current.id] : undefined;
@@ -110,7 +113,7 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
     if (result.saved) {
       setNote(null); setMaterial(null); setChecked(null);
       /* 다음 단계로 넘어가면 앞 단계의 '저장했어요.'를 지운다 — 새 단계 화면에 그대로 남아 헷갈렸다. 서버 저장이 남았으면 그 안내는 남긴다 */
-      if (advance) { setSelected(launchSteps(plan, next).find(s => ["pending", "review"].includes(launchStatus(next, s)))?.id ?? null); setMessage(result.synced ? "" : SYNC_PENDING); top(); }
+      if (advance) { setSelected(launchSteps(plan, next, facts).find(s => ["pending", "review"].includes(launchStatus(next, s)))?.id ?? null); setMessage(result.synced ? "" : SYNC_PENDING); top(); }
       return true;
     }
     return false;
@@ -142,7 +145,7 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
   const pane = useStudioPane();
   const studioNav = useStudioNav();
   const studioHeader = !!pane && !!studioNav?.setHeaderActions;
-  const homepageStatus = useHomepageStatus(studioHeader ? plan.id : null);
+  const homepageStatus = homepageNow;
   const finished = config === null && !remaining;
   const next = studioHeader && finished ? journeyNext(plan, homepageStatus) : null;
   const nextHref = next?.href ?? null, nextTitle = next?.title ?? null;
@@ -197,7 +200,7 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
       <AppButton variant="text" className={styles.backToList} disabled={busy} onClick={() => void backToList()}><ChevronLeft size={18} aria-hidden="true" />할 일 목록</AppButton>
       <span className={styles.eyebrow}>{steps.findIndex(s => s.id === current.id) + 1} / {steps.length}</span>
       <h2 ref={heading} tabIndex={-1}>{current.title}</h2><p>{current.task}</p>
-      {current.decided && !record && <StatusBadge tone="info" className={styles.decidedTag}>{STEP_STATUS.decided}</StatusBadge>}
+      {current.decided && !record && <StatusBadge tone="info" className={styles.decidedTag}>{current.decidedNote ?? STEP_STATUS.decided}</StatusBadge>}
       {launchStatus(state, current) === "review" && <div className={styles.notice}>사업 정보가 바뀌었어요. 이전 기록은 그대로 두었으니 지금 사업에 맞는지 다시 확인해 주세요.</div>}
       {current.checklist && <div className={styles.checklist} key={`check-${current.id}`}>
         <h3>준비할 것</h3>
@@ -236,7 +239,7 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
         const closed = status === "done" || status === "decided";
         return <li key={step.id}><button type="button" className={`${styles.card} ${styles.stepCard}`} data-state={now ? "now" : closed ? "done" : status} aria-current={now ? "step" : undefined} disabled={busy} onClick={() => selectStep(step.id)}>
           <StepIcon icon={STEP_ICON[step.id] ?? ListChecks} />
-          <span className={styles.cardText}><b>{step.title}</b>{status === "decided" && <small>{STEP_STATUS.decided}</small>}</span>
+          <span className={styles.cardText}><b>{step.title}</b>{status === "decided" && <small>{step.decidedNote ?? STEP_STATUS.decided}</small>}</span>
           {now ? <span className={styles.cardStatus} data-state="now">{status === "review" ? "다시 확인" : "지금 할 일"}</span>
             : closed ? <span className={styles.cardStatus} data-state="done"><Check size={16} strokeWidth={2.5} aria-hidden="true" />끝</span>
             : status === "pending" ? <span className={styles.srOnly}>{STEP_STATUS.pending}</span>

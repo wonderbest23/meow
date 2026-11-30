@@ -414,3 +414,9 @@
 .floatTool:disabled { opacity: .5; cursor: default; }
 .floatTool:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
 .proCard:has(.floatTools) .proScroll { padding-bottom: 64px; }
+
+/* 결제 전 휴대폰 미리보기 위 한 줄 — 왜 고치기 단추가 없는지(손님 여정 2026-11-30 장면 41) */
+.lockNote { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: .875rem; color: var(--app-body); }
+.lockNote svg { flex: none; color: var(--app-muted); }
+.lockNote span { flex: 1; min-width: 0; }
+.lockNote button { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--app-primary-text); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

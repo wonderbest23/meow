@@ -781,6 +781,16 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
       if (message.role === "assistant" && isDesignReplyText(message.text)) return null;
       if (replacedIndustry.has(message.id) || replacedAnswers.has(message.id)) return null;
       /*
+       * 손님이 문장으로 시작했으면 첫 답은 '이렇게 알아들었어요'(afterFirstReply) 한 줄 — '나머지는 먼저 채웠어요'는 대화에 깔지 않는다.
+       * 예전엔 첫 질문보다 '나머지는 … 계획서를 만들기 전에 한 번 보여 드려요'가 먼저 나와 순서가 어색했다(손님 여정 2026-11-30 장면 06).
+       * 채운 값은 약속대로 계획서 만들기 바로 위 '제가 정한 값'에서 보인다. 그 자리에 알아들은 줄을 둔다(없으면 아무것도 두지 않는다).
+       */
+      if (typedStart && message.role === "assistant" && isFillNotice(message.text)) {
+        if (replyPlaced) return null;
+        replyPlaced = true;
+        return <Fragment key={`reply:${message.id}`}>{afterFirstReply}</Fragment>;
+      }
+      /*
        * 답과 함께 적은 말(서버가 '<답 번호>:context' 메모로 같이 저장한다)은 말풍선을 따로 만들지 않는다(2026-11-15 사장님) —
        * "돈은 별로 없어 한 삼백"이라고 적으면 '300만원'과 적은 말이 두 개로 올라갔다. 적은 말 하나만 보이고, 읽은 값은 그 아래 작은 글로 남긴다.
        */
@@ -840,6 +850,8 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
  * 먼저 채운 값 안내의 '다르면 눌러서 고칠 수 있어요' — 일반 모드 대화 중에는 채운 값을 보이지 않아(2026-11-28) 누를 곳이 없었다.
  * 예전에 저장된 대화도 같은 말로 보이게 화면에서 바꾼다(서버 문구는 intake-core 의 GUESS_NOTICE · ESTIMATE_NOTICE).
  */
+/** 먼저 채운 값 안내('나머지는 … 채웠어요') — 서버 문구는 intake-core 의 GUESS_NOTICE · ESTIMATE_NOTICE */
+export function isFillNotice(text: string): boolean { return text.startsWith("나머지는 "); }
 function fillNoticeText(text: string): string {
   return text.startsWith("나머지는 ") ? text.replace("다르면 눌러서 고칠 수 있어요.", FILL_NOTICE_TAIL) : text;
 }

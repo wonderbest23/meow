@@ -16,8 +16,9 @@ import type { IntakeCommand, IntakePayload, IntakeSnapshot, IntakeValue } from "
 import { coreQuestions, getIntakeQuestion, type IntakeQuestion } from "../../../lib/plan-builder/intake-questions";
 import { ksicSectorLabel } from "../../../lib/plan-builder/ksic-hints";
 import { announcePlanTitle, handlePlanRename, loadState, subscribePlanOwnerChange } from "../../../lib/plan-builder/plan-store";
+import { useHomepageStatus } from "../use-homepage";
 import { loadAuthSession } from "../../../lib/client/auth-session";
-import { ThinkingLine, AnswerHistory, BusinessIdentityHero, DesignProgress, DesignResult, DirectionEditConfirm, DocumentLockedTurn, EditChatTurn, GenerationFinishedTurn, BusinessSummary, ChatSpeaker, ConversationHistory, ConversationText, currentIdentity, DesignDirection, EntryChoices, ExtractionReview, isDesignReplyText, JobProgress, NextStepAction, QuestionForm, ReplyTyping } from "./intake-ui/IntakePanels";
+import { ThinkingLine, AnswerHistory, BusinessIdentityHero, DesignProgress, DesignResult, DirectionEditConfirm, DocumentLockedTurn, EditChatTurn, GenerationFinishedTurn, BusinessSummary, ChatSpeaker, ConversationHistory, ConversationText, currentIdentity, DesignDirection, EntryChoices, ExtractionReview, isDesignReplyText, isFillNotice, JobProgress, NextStepAction, QuestionForm, ReplyTyping } from "./intake-ui/IntakePanels";
 import { useChatSplit } from "./useChatSplit";
 import { useReplyTransition } from "./intake-ui/use-reply-transition";
 import { LiveComment, useLiveComment } from "./intake-ui/LiveComment";
@@ -678,7 +679,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       follow.current = true; manualScroll.current = false;
       return;
     }
-    if (!loaded || loadFailed || busyRef.current || replyActive.current || conflictRef.current || !ownerScope.current || input && draftRef.current.pending) return;
+    if (!loaded || loadFailed || busyRef.current || replyActive.current || conflictRef.current || !ownerScope.current) return;
+    /*
+     * 보내는 중이 아닌데 남아 있는 요청은 답을 못 받은 지난 요청이다 — 새로 보내면 그 요청은 내려놓고 새 요청을 보낸다.
+     * 지난 요청이 사실 저장됐다면 새 요청이 판(revision) 충돌로 최신 내용을 다시 받는다. 지난 실패가 입력을 영구히 막지 않게(장면 25).
+     */
+    if (input && draftRef.current.pending) writeDraft({ ...draftRef.current, pending: null });
     const existing = draftRef.current.pending;
     if (!input && !existing) return;
     if (input?.action !== "start" && !existing && !planRef.current) return;
@@ -781,7 +787,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
          */
         const busyRetry = response.status === 429 && (!data?.code || data.code === "rate_limited");
         if (busyRetry) { setStatus("failed"); setError(BUSY_TEXT); return; }
-        if (response.status >= 400 && response.status < 500 || data?.code && ["ai_unavailable", "ai_limit", "business_required", "disabled"].includes(data.code)) writeDraft({ ...draftRef.current, pending: null });
+        /*
+         * 서버가 분명히 답했으면(4xx, 또는 이유 코드가 붙은 5xx — 예: 작성 시작 못 함 prepare_unavailable) 그 요청은 끝난 것이다 — 들고 있지 않는다.
+         * 예전엔 5xx 를 '저장됐는지 모름'으로 보고 탭에 남겨, 새로 고쳐도 '저장하지 못했어요'가 남고 보내기 단추가 사라졌다(손님 여정 2026-11-30 장면 17·25).
+         * 답을 못 받은 경우(끊김 · 시간 초과 · 코드 없는 5xx)만 같은 요청을 들고 [다시 시도]로 보낸다.
+         */
+        if (response.status < 500 || data?.code) writeDraft({ ...draftRef.current, pending: null });
         // 서버가 금액 확인으로 멈춰 세웠으면(화면이 먼저 묻지 못한 답) 오류 대신 같은 질문을 한 번 더 묻는다
         if (data?.code === "amount_check" && data.message && pending.command.action === "answer" && pending.command.questionId && planRef.current) {
           queuedAnswers.current = []; previewRef.current = null; setPreview(null);
@@ -845,7 +856,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   /* 머리줄에서 이름을 바꾸면 '이름 정하기'로 저장한다 — 확정 이름이라 사업 방향을 다시 정리해도 AI 이름으로 돌아가지 않는다 */
   useEffect(() => handlePlanRename((planId, title) => {
     const name = title.replace(/\s+/g, " ").trim();
-    if (planRef.current?.planId !== planId || !name || name.length > 40 || busyRef.current || draftRef.current.pending || conflictRef.current) return false;
+    if (planRef.current?.planId !== planId || !name || name.length > 40 || busyRef.current || conflictRef.current) return false;
     if (name === planRef.current.coach.business.name && planRef.current.coach.business.nameConfirmed) return true;
     void sendRef.current({ action: "name", value: name });
     return true;
@@ -899,7 +910,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const question = plan ? draft.editingId ? plan.questions.find(item => item.id === draft.editingId) ?? getIntakeQuestion("startup", plan.intake.sector, draft.editingId, plan.structure?.values) : plan.nextQuestion : null;
   const questionDraft = question ? draft.answers[question.id] ?? emptyAnswer() : emptyAnswer();
   const ideaError = !!ideaPick && !!error && (status === "failed" || status === "conflict") && question?.id === "candidate" && questionDraft.selected[0] === ideaPick ? error : "";
-  const blocked = busy || !!replyTurn || !!draft.pending || status === "conflict" || loadFailed || ownerChanged || planLimit;
+  const blocked = busy || !!replyTurn || status === "conflict" || loadFailed || ownerChanged || planLimit;
   // 앞 답을 저장하는 동안에도 다음 질문에는 답할 수 있다(queuedAnswers) — 질문 칸과 보내기만 연다
   const answerQueueOpen = coach && busy && draft.pending?.command.action === "answer" && !replyTurn && status !== "conflict" && !loadFailed && !ownerChanged;
   const answerBlocked = blocked && !answerQueueOpen;
@@ -1435,7 +1446,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const staleFailure = locked && !chatSent && !ownerChanged && !sessionLost && !loadFailed && status !== "conflict";
   /* 계획서 작성 시작 실패는 맨 위 한 줄(작성을 시작하지 못했어요 · 다시 시도)로 — 같은 요청을 다시 보낼 수 있으면 아래 알림은 겹쳐 띄우지 않는다 */
   const prepareFailedTop = prepareFailed && status === "failed" && !staleFailure;
-  const prepareNoticeOnTop = prepareFailedTop && !!draft.pending && !login;
+  const prepareNoticeOnTop = prepareFailedTop && !login;
   const retryPrepare = () => {
     if (!draftRef.current.pending) { startPrepare(); return; }
     setPreparing(true); setChatSent(true);
@@ -1490,7 +1501,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     const arrived = !!lastAssistant && current.message !== before.message || !!question && current.question !== before.question;
     if (!visible) { if (arrived) studioNav?.markActivity?.("chat"); setAnnouncement(""); return; }
     const parts: string[] = [];
-    if (lastAssistant && current.message !== before.message) parts.push(isDesignReplyText(lastAssistant.text) ? "사업 방향을 정리했어요. 아래 카드에서 확인해 주세요." : lastAssistant.text.length > 400 ? `${lastAssistant.text.slice(0, 400)}…` : lastAssistant.text);
+    /* '나머지는 먼저 채웠어요'는 화면에 깔지 않으니(ConversationHistory) 읽어 주지도 않는다 */
+    if (lastAssistant && current.message !== before.message && !isFillNotice(lastAssistant.text)) parts.push(isDesignReplyText(lastAssistant.text) ? "사업 방향을 정리했어요. 아래 카드에서 확인해 주세요." : lastAssistant.text.length > 400 ? `${lastAssistant.text.slice(0, 400)}…` : lastAssistant.text);
     if (question && current.question !== before.question) {
       const active = document.activeElement;
       if (!active || active === document.body || !active.isConnected) focusQuestion();
@@ -1788,6 +1800,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const guideSeen = useRef<string | null>(null);
   const promptSeen = useRef<string | null>(null);
   const loadedPlanId = loaded && plan ? plan.planId : null;
+  /* 단계 안내가 홈페이지 초안이 이미 있는지 알게 — 있으면 '초안 만들기' 대신 '다듬기'(journey-guides plan-complete) */
+  const guideHomepage = useHomepageStatus(urlGuide || guideShown ? loadedPlanId : null);
   /* 입력칸에 미리 넣는다 — 작업실 입력창이면 그 글, 아니면 메모 칸. 질문에 답하는 중이면 답 칸을 건드리지 않는다. replace 가 아니면 적던 글을 덮지 않는다 */
   const prefillComposer = (text: string, replace: boolean) => {
     const value = text.slice(0, 1200);
@@ -1804,8 +1818,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     if (guideSeen.current === key) return;
     guideSeen.current = key;
     setGuideShown({ planId: loadedPlanId, code: urlGuide });
-    const prefill = journeyGuide(urlGuide, loadedPlanId).prefill;
-    if (prefill && !urlPrompt) prefillComposer(prefill, false);
+    /* 그 단계의 문장(prefill)은 입력칸에 넣지 않는다 — 아래 추천 칩으로 보인다(누르면 채워진다). 손님이 쓰지 않은 글이 입력칸에 들어 있어 헷갈렸다(손님 여정 2026-11-30 장면 42) */
     follow.current = true;
   });
   useEffect(() => {
@@ -1819,7 +1832,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   });
   const shownGuide = guideShown && plan && guideShown.planId === plan.planId
-    ? journeyGuide(guideShown.code, plan.planId, journeyGuideContext(loadState().plans.find(item => item.id === plan.planId)))
+    ? journeyGuide(guideShown.code, plan.planId, { ...journeyGuideContext(loadState().plans.find(item => item.id === plan.planId)), homepage: guideHomepage })
     : null;
   const enterEditTarget = (request: StudioComposeRequest) => {
     /* 적던 글은 지우지 않는다 — 다른 칸에서 넘겨준 글이 있으면 그 아래 줄에 잇는다(이 함수는 한 번 등록돼 상태는 이전 값으로 받는다) */
@@ -2068,6 +2081,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     : homepageSuggest ? [{ label: "홈페이지를 대화로 고치기", pick: () => enterEditTarget({ target: "homepage", label: "홈페이지" }) }]
     : visibleComposerText(studioText) ? []
     : editTarget?.target === "homepage" ? HOMEPAGE_SUGGESTIONS
+    : shownGuide?.prefill && studioRoute === "chat" ? [{ label: shownGuide.prefill, fill: shownGuide.prefill }]
     : studioRoute === "section" && !!plan?.hasDocuments && editChatReady && !editProposalOpen && !aiBusy ? editExamples(priceAnswer?.status === "answered" ? priceAnswer.value : null).filter(text => !plan.coach.messages.some(message => message.role === "user" && message.text.endsWith(text))).map(text => ({ label: text, fill: text }))
     : [];
   const pickSuggestion = (chip: SuggestionChip) => {
@@ -2130,7 +2144,17 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const narrowScreen = typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches;
   /* 한 줄짜리 작은 표시 — '✓ 10가지는 먼저 채워 뒀어요 · 보기'. 펼치면 칩을 눌러 고친다(제목·요약은 화면 읽기용으로만) */
   /* 개수는 상자에 든 항목 수로 센다 — 예전엔 요약 글 앞의 'N개'에서 읽어, 요약이 답 내용뿐인 '말씀대로 넣었어요' 줄은 늘 0가지였다(2026-11-29 사장님) */
-  const understoodHead = (key: "said" | "filled", title: string, summary: string, open: boolean, count: number) => { return <h3><button type="button" aria-expanded={open} aria-label={`${title} · ${summary}`} onClick={() => setChipsOpen(current => ({ ...current, [key]: !open }))}><Check size={14} aria-hidden="true" /><b>{key === "filled" ? `${count}가지는 먼저 채워 뒀어요` : `${count}가지는 말씀대로 넣었어요`}</b><span aria-hidden="true">·</span><i>{open ? "접기" : "보기"}</i></button></h3>; };
+  const understoodHead = (key: "said" | "filled", title: string, summary: string, open: boolean, count: number) => { return <h3><button type="button" aria-expanded={open} aria-label={`${title} · ${summary}`} onClick={() => setChipsOpen(current => ({ ...current, [key]: !open }))}><Check size={14} aria-hidden="true" /><b>{key === "filled" ? `${count}가지는 먼저 채워 뒀어요` : saidHeadline(summary)}</b><span aria-hidden="true">·</span><i>{open ? "접기" : "보기"}</i></button></h3>; };
+  /*
+   * 알아들은 줄은 개수가 아니라 내용을 보인다 — '이렇게 알아들었어요: 대표자 혼자 · 포장 판매'. 펼치지 않아도 맞는지 한눈에 확인한다.
+   * 질문을 늘리지 않고 확인을 한 번 받는 자리다(손님 여정 2026-11-30 장면 06·09: '1가지는 말씀대로 넣었어요'만으로는 무엇을 알아들었는지 몰랐다).
+   */
+  const saidHeadline = (summary: string) => {
+    const chars = Array.from(summary);
+    if (chars.length <= 34) return `이렇게 알아들었어요: ${summary}`;
+    const head = chars.slice(0, 34).join(""), cut = head.lastIndexOf(" ");
+    return `이렇게 알아들었어요: ${(cut > 10 ? head.slice(0, cut) : head).replace(/[\s·,/]+$/, "")}…`;
+  };
   const understoodBox = (key: "said" | "filled", title: string, items: typeof saidAnswers, summary: string) => {
     if (!items.length) return null;
     /* 휴대폰에서는 처음부터 접힌 채로(2026-11-15 사장님) — 펼쳐 두면 화면을 다 차지해 질문이 아래로 밀렸다 */

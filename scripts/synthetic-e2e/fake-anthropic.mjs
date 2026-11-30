@@ -11,7 +11,8 @@ function str(key = "", schema = {}) {
   let s = /name|title|headline|reply/.test(k) ? `테스트 ${KO[n % KO.length]}` : /url|href|link/.test(k) ? "https://example.com" : /date|at$/.test(k) ? "2026-10-03" : `${KO[n % KO.length]} 기준의 합성 설명입니다.`;
   if (schema.enum) return schema.enum[0];
   if (schema.const !== undefined) return schema.const;
-  if (schema.maxLength) s = s.slice(0, schema.maxLength);
+  /* 한도에서 자를 때도 낱말 경계에서 — 진짜 AI 는 낱말 중간에서 끊긴 이름을 주지 않는다(예전엔 '…합성 설'처럼 잘린 이름이 화면 점검을 흐렸다) */
+  if (schema.maxLength && s.length > schema.maxLength) { const head = s.slice(0, schema.maxLength + 1); const cut = head.lastIndexOf(" "); s = cut > 0 ? head.slice(0, cut) : s.slice(0, schema.maxLength); }
   if (schema.minLength && s.length < schema.minLength) s = s.padEnd(schema.minLength, "가");
   return s;
 }
@@ -61,7 +62,7 @@ globalThis.fetch = async (input, init) => {
     const source = (() => { try { return JSON.parse(userText(body.messages?.[0]?.content)).text ?? ""; } catch { return ""; } })();
     const pick = re => source.match(re)?.[0] ?? "";
     const fake = { price: pick(/\d+[만천]\s?원/), unitCost: "", monthlyCost: "", budget: "", hoursPerWeek: "", channel: pick(/스마트스토어|인스타|플리마켓|아이디어스/), channel2: source.match(/스마트스토어|인스타|플리마켓|아이디어스/g)?.[1] ?? "", channel3: source.match(/스마트스토어|인스타|플리마켓|아이디어스/g)?.[2] ?? "", customer: "", offer: "", goal: "",
-      staff: /혼자/.test(source) ? "solo" : "none", staffQuote: pick(/혼자[^.,]*/), days: /평일만/.test(source) ? "weekdays" : "none", daysQuote: pick(/평일만/), countPeriod: "none", countNumber: 0, countUnit: "", countQuote: "" };
+      staff: /혼자/.test(source) ? "solo" : "none", staffQuote: pick(/혼자[^.,]*/), days: /평일만/.test(source) ? "weekdays" : "none", daysQuote: pick(/평일만/), place: /상가|매장|점포/.test(source) ? "shop" : /집에서/.test(source) ? "home" : "none", placeQuote: pick(/[가-힣]*\s?(?:상가|매장|점포)[^.,]*|집에서/), countPeriod: "none", countNumber: 0, countUnit: "", countQuote: "" };
     await readDelay();
     return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(fake) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
   }

@@ -270,6 +270,22 @@ export function handlePlanRename(fn: PlanRenameHandler): () => void {
   return () => void renameHandlers.delete(fn);
 }
 
+/*
+ * 사업 이름 바꾸기 — 머리줄 '이름 바꾸기'와 홈페이지의 '사업 이름도 바꿀까요?'가 같은 길을 쓴다.
+ * 이 기기 저장본 제목 + 열린 대화(서버의 확정 이름) + 머리줄·왼쪽 목록 알림을 한 번에 한다.
+ * 예전엔 홈페이지 쪽이 홈페이지 초안의 이름만 바꿔 머리줄·내 사업 목록에 옛 이름이 남았다(손님 여정 2026-11-30 장면 49·52·71).
+ * 이 기기 저장본에 없는 사업이면 false(아무것도 바꾸지 않는다).
+ */
+export function renameBusiness(planId: string, title: string): boolean {
+  const name = title.replace(/\s+/g, " ").trim().slice(0, 100);
+  if (!name || readOnlyPlan(planId)) return false;
+  renamePlan(planId, name);
+  if (loadState().plans.find(item => item.id === planId)?.title !== name) return false;
+  requestPlanRename(planId, name);
+  announcePlanTitle({ planId, title: name, updatedAt: new Date().toISOString() });
+  return true;
+}
+
 /** Cache an acknowledged server version without launching another whole-state autosave. */
 export function cacheDocumentSection(planId: string, key: string, section: StoredSection, updatedAt: string) {
   const state = loadState();

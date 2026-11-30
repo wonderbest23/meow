@@ -42,10 +42,11 @@ export function payBackHref(product: string | null | undefined, planId: string |
 export function payResultBackHref(product: string | null | undefined, planId: string | null | undefined) { return payReturn(RESULT_HOMEPAGE_PRODUCTS.includes(product ?? ""), planId); }
 
 /** 4단계(시작 준비·운영 개선) 진행 — 진행 방식을 정하면 진행 중, 모든 단계를 마치거나 미뤄 두면 완료 */
-export function launchProgress(plan: Plan): JourneyState {
+/** 시작 준비 진행 — 홈페이지 공개 상태를 알면 넘긴다(공개했으면 '홈페이지를 열었는지 확인' 단계는 끝난 것 · LaunchFacts) */
+export function launchProgress(plan: Plan, homepage: HomepageStatus = null): JourneyState {
   const state = readLaunch(plan);
   if (!state.configured) return "todo";
-  return launchSteps(plan, state).every(step => ["done", "skipped"].includes(launchStatus(state, step))) ? "done" : "active";
+  return launchSteps(plan, state, { homepage }).every(step => ["done", "skipped"].includes(launchStatus(state, step))) ? "done" : "active";
 }
 
 export function journeySteps(plan: Plan, homepage: HomepageStatus, runStatus?: string | null) {
@@ -55,7 +56,7 @@ export function journeySteps(plan: Plan, homepage: HomepageStatus, runStatus?: s
     chat: hub.coach?.ready || hub.documents.length ? "done" : "active",
     document: hub.complete ? "done" : hub.documents.length || hub.running ? "active" : "todo",
     homepage: homepage === "published" ? "done" : homepage === "draft" ? "active" : "todo",
-    launch: launchProgress(plan),
+    launch: launchProgress(plan, homepage),
     /* 유지보수는 끝나는 단계가 아니다 — 홈페이지를 공개하면 그때부터 계속 이어진다 */
     care: homepage === "published" ? "active" : "todo",
   };
@@ -81,7 +82,7 @@ export type JourneyNext = { step: JourneyStepId; title: string; note: string; hr
 export function journeyNext(plan: Plan, homepage: HomepageStatus): JourneyNext {
   const operating = readCoach(plan.answers)?.stage === "operating";
   const launchTitle = `${journeyLabel("launch", operating)} 먼저 하기`;
-  const launchDone = launchProgress(plan) === "done";
+  const launchDone = launchProgress(plan, homepage) === "done";
   const skipToLaunch = launchDone ? undefined : { title: launchTitle, href: launchHref(plan.id) };
   if (homepage === "published") {
     if (!launchDone) return { step: "launch", title: `${journeyLabel("launch", operating)}하기`, note: operating ? "지금 운영에서 바꿀 일과 홍보를 차례로 정리해요" : "업종 신고·사업자등록·결제·첫 홍보를 차례로 준비해요", href: withJourneyGuide(launchHref(plan.id), "homepage-published"), secondary: { title: "유지보수하기", href: careHref(plan.id) } };

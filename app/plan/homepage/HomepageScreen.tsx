@@ -17,8 +17,8 @@ import { createLandingPageData } from "../../../lib/landing/page-data";
 import { landingDraftFromPlan } from "../../../lib/landing/from-plan";
 import { aiFillLanded, aiFillMark, needsAutoAiFill } from "../../../lib/landing/ai-fill-auto";
 import { KO_SAMPLE, koTextsFor } from "../../../lib/landing/brainwave/ko";
-import { landingSlugIssue, type LandingDraft, type LandingSiteRecord } from "../../../lib/landing/domain";
-import { hydrateFromServer, activePlan, lastHydrationFailed, loadState, isSamplePlan, planOwnerEpoch, sampleDocs, setActivePlan, subscribePlanOwnerChange } from "../../../lib/plan-builder/plan-store";
+import { landingSlugAfterRename, landingSlugIssue, type LandingDraft, type LandingSiteRecord } from "../../../lib/landing/domain";
+import { hydrateFromServer, activePlan, lastHydrationFailed, loadState, isSamplePlan, planOwnerEpoch, renameBusiness, sampleDocs, setActivePlan, subscribePlanOwnerChange } from "../../../lib/plan-builder/plan-store";
 import { LANDING_LOGIN_REQUIRED, LANDING_LOGIN_MESSAGE, LandingSaveError, persistLandingDraft } from "../../../lib/landing/save-client";
 import { hasUnpublishedEdits, isLiveUpToDate, landingDraftFingerprint } from "../../../lib/landing/save-contract";
 import Link from "next/link";
@@ -30,6 +30,7 @@ import { MISSING_BUSINESS_TITLE } from "../../../lib/plan-builder/missing-busine
 import { businessChatHref } from "../../../lib/plan-builder/business-hub";
 import { homepageHref, journeyLabel, journeyNext, launchHref } from "../../../lib/plan-builder/journey";
 import { readCoach } from "../../../lib/plan-builder/coach";
+import { ownerChoseName } from "../../../lib/plan-builder/business-name";
 import { NextServicesCard } from "../../../components/next-services";
 import frame from "../chat/page.module.css";
 import { ArrowUpToLine, Check, ExternalLink, Globe, Link2, MessageSquare, Monitor, Pencil, Rocket, RotateCw, Save, Smartphone } from "lucide-react";
@@ -636,7 +637,14 @@ export function HomepageScreen() {
     void askConfirm({ title: "사업 이름도 바꿀까요?", message: `큰 제목을 ${withRo(`'${title}'`)} 고쳤어요. 사업 이름도 ${withRo(`'${title}'`)} 바꿀까요? 홈페이지 맨 위 이름, 개인정보 처리 주체, 손님 문의·문자 안내에 이 이름이 들어가요.`, cancelLabel: "그대로 두기", confirmLabel: "사업 이름 바꾸기" })
       .then(ok => {
         if (!ok) return;
-        const renamed = withBusinessName(draft, title);
+        /*
+         * 사업 이름은 하나다 — 홈페이지 초안만이 아니라 사업 자체(머리줄·내 사업 목록·계획서 대화)도 같이 바꾼다(renameBusiness).
+         * 아직 공개한 적 없으면 무료 주소 끝부분도 새 이름을 따라간다(landingSlugAfterRename — 공개한 주소·직접 고친 주소는 그대로).
+         */
+        const named = withBusinessName(draft, title);
+        const everPublished = !!siteRef.current?.publishedSlug || siteRef.current?.status === "published";
+        const renamed = { ...named, slug: landingSlugAfterRename(draft.slug, draft.businessName, title, everPublished) };
+        if (screenPlanId && !sample) renameBusiness(screenPlanId, title);
         saveDraft(renamed).then(() => setMessage(`사업 이름을 ${withRo(`'${title}'`)} 바꿨어요. 손님 화면에는 공개하면 반영돼요.`)).catch(() => { setDraft(renamed); setMessage("사업 이름을 바꿨어요. 저장을 눌러 주세요."); });
       });
   }, [builderOpen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -719,13 +727,13 @@ export function HomepageScreen() {
   /*
    * 결제 전에 [공개하기]를 누르면 — 예전 칸 안의 결제 안내 상자(19,000원)를 확인창으로 띄운다. 예시면 '내 사업으로 만들기'.
    */
-  const openPayPrompt = async () => {
+  const openPayPrompt = async (intent: "publish" | "edit" = "publish") => {
     if (sample) {
       if (await askConfirm({ title: "예시 홈페이지예요", message: "내 사업으로 만들면 이 페이지의 글과 사진을 바꿔 쓰고 공개할 수 있어요.", confirmLabel: "내 사업으로 만들기", cancelLabel: "닫기" })) go("/plan/chat?new=1");
       return;
     }
     const ok = await askConfirm({
-      title: planPaid ? "결제하면 바로 공개할 수 있어요" : "사업계획서와 함께 열어요",
+      title: planPaid ? intent === "edit" ? "결제하면 글과 사진을 고치고 공개할 수 있어요" : "결제하면 바로 공개할 수 있어요" : "사업계획서와 함께 열어요",
       /* 본문은 걷었다 — 제목과 단추(금액 포함)가 다 말한다(군더더기 점검 r37) */
       message: "",
       confirmLabel: planPaid ? `결제하고 공개하기 · ${price.toLocaleString("ko-KR")}원` : `함께 결제하기 · ${price.toLocaleString("ko-KR")}원`,
@@ -842,6 +850,8 @@ export function HomepageScreen() {
       결제 전(홈페이지만 · 계획서도 결제 전 · 예시 사업)에는 칸 위 줄에 단추를 두지 않는다 — 같은 결제 안내를 여는 머리줄 [공개하기] 하나(대표 결정 r40·r40-2).
       예시 사업은 왼쪽 대화 칸의 '대화로 내 사업 시작하기'로 내 사업을 시작한다. 주소·상태는 그대로
     */}
+    {/* 결제 전에는 고치는 단추가 아예 없어 왜 못 고치는지 몰랐다(손님 여정 2026-11-30 장면 41) — 자물쇠 '직접 고치기' 하나를 두고, 누르면 결제 안내가 까닭을 말한다 */}
+    {!editable && !sample && <button type="button" className={styles.stripBtn} title="결제하면 글과 사진을 고칠 수 있어요" onClick={() => void payPromptRef.current("edit")}><Lock size={14} aria-hidden />직접 고치기</button>}
     {editable && !floatTools && <>
       {!inApp && <button type="button" className={`${styles.stripBtn} ${styles.stripSoft}`} onClick={openDomain}><Link2 size={14} aria-hidden />{site?.customDomain ? site.customDomain : "내 주소 연결"}</button>}
       <button type="button" className={styles.stripBtn} disabled={busy} onClick={() => setBuilderOpen(true)}><Pencil size={14} aria-hidden />직접 고치기</button>
@@ -1019,7 +1029,9 @@ export function HomepageScreen() {
   const screenPlan = phase === "ready" && screenPlanId && !sample ? loadState().plans.find(item => item.id === screenPlanId) ?? null : null;
   /* 계획서에 가게 이름 후보가 있는데 아직 이름을 정하지 않았는지 — 설명 같은 이름이면 공개 전 '채울 것'에 가게 이름을 넣는다 */
   const screenCoach = screenPlan ? readCoach(screenPlan.answers) : null;
-  const nameCandidates = Boolean(screenCoach && !screenCoach.business.nameConfirmed && (screenCoach.design?.identity?.names?.length ?? 0) > 0);
+  /* 사장님이 이름을 직접 정했거나(ownerChoseName) 홈페이지에 계획서와 다른 이름을 적었으면 묻지 않는다 — 그 이름은 사장님 선택이다 */
+  const nameCandidates = Boolean(screenPlan && screenCoach && !ownerChoseName(screenPlan, screenCoach) && (screenCoach.design?.identity?.names?.length ?? 0) > 0
+    && (!draft || draft.businessName.replace(/\s+/g, " ").trim() === screenCoach.business.name.replace(/\s+/g, " ").trim()));
   nameCandidatesRef.current = nameCandidates;
   const screenNext = screenPlan ? journeyNext(screenPlan, "published") : screenPlanId ? { href: launchHref(screenPlanId), title: `${journeyLabel("launch")}하기`, note: "업종 신고·사업자등록·결제·첫 홍보를 차례로 준비해요" } : null;
 
@@ -1109,6 +1121,8 @@ export function HomepageScreen() {
             안내 줄에 나란히 두면 '수정하러 가기'와 무게가 같아 보여, 정작 눌러야
             할 것이 뭔지 흐려진다.
           */}
+          {/* 작업실 휴대폰 — 결제 전에는 고치기 단추가 없다. 까닭을 한 줄로 말하고, 누르면 결제 안내(손님 여정 2026-11-30 장면 40·41) */}
+          {embedded && !sample && <p className={styles.lockNote}><Lock size={14} aria-hidden="true" /><span>글·사진 고치기와 공개는 결제하면 열려요</span><button type="button" onClick={() => void payPromptRef.current("edit")}>결제 안내</button></p>}
           <div className={styles.preview} aria-label="홈페이지 미리보기">
             <button type="button" className={styles.fsFloat} onClick={() => setFullscreen(true)} title="홈페이지만 화면 가득 보기">
               <Maximize2 size={14} /> 전체 화면
