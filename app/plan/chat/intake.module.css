@@ -852,6 +852,9 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 .composerTarget button svg { position: relative; }
 .composerTarget small { color: var(--app-body); font-size: .75rem; }
 .studioEdits { display: grid; gap: 4px; margin-top: 18px; }
+/* 대화 칸 한 목록(timeline.ts)에서 고치기 카드 · 기다리는 요청은 한 개씩 놓인다 — 이어 붙으면 예전 한 묶음 간격 */
+.studioEdits + .studioEdits { margin-top: 4px; }
+.studioQueue + .studioQueue { margin-top: 2px; }
 .studioEditTurn { display: grid; }
 .studioEditTurn > .messageStatus { margin-top: -12px !important; }
 .studioEditTurn .changeCard { margin-top: 6px; }
@@ -1572,3 +1575,12 @@ button.workLogRow { min-height: 32px; }
 @media (prefers-reduced-motion: reduce) { .designFold[open] > summary + *, .page.page.page[data-reveal] .chatQuestion.chatQuestion[data-question-card] { animation: none; } .designFoldIcon { transition: none; } }
 /* 단계 안내 말풍선은 앞 단추(계획서에 반영하기 · 계획서 보기)와 떨어져 보이게 — 예전엔 단추 바로 밑에 글이 붙었다(손님 여정 2026-11-30 장면 42). 말풍선 여백 규칙들(.page[data-embedded] …)보다 뒤 · 더 무겁게 */
 .page[data-coach] .assistantMessage[data-journey-guide], .page[data-embedded] .assistantMessage[data-journey-guide] { margin-top: 24px; }
+
+/* 잡아 본 사업 한 줄 — 눌러서 고치는 알약(2026-11-30) */
+.shapedNotice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.shapedNotice > p { margin: 0; }
+.shapedPill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 40px; padding: 8px 14px; border: 1px solid var(--app-line); border-radius: 999px; background: var(--app-surface); color: var(--app-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.shapedPill > span { min-width: 0; overflow-wrap: anywhere; }
+.shapedPill svg { flex: none; color: var(--app-muted); }
+button.shapedPill:hover { border-color: var(--app-text); }
+button.shapedPill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }

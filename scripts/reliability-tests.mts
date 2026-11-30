@@ -23,7 +23,7 @@ suites.push("artifact-v3-operating");
 suites.push("proposal-source-staleness");
 suites.push("proposal-body-reader");
 suites.push("business-intake-questions", "business-intake-core", "business-intake-extraction", "business-intake-service", "business-intake-context", "business-source-projection");
-suites.push("business-intake-prepare", "business-intake-ui");
+suites.push("business-intake-prepare", "business-intake-ui", "chat-timeline");
 suites.push("ksic", "business-intake-coverage", "intake-estimate", "intake-scripted-journey", "ascii-worker-bundle", "auth-link-rescue", "plan-operating-and-units");
 suites.push("intake-live-comment", "intake-answer-suggestions", "local-suggestions", "financial-engine-unify", "safe-next");
 suites.push("platform-legal", "token-expiry", "intake-login", "launch-pricing", "plan-cost-cap", "fact-patch", "fact-highlight", "plan-eval", "cashflow-scenarios", "section-prompt-v3", "stream-usage", "operator-account", "design-normalize", "pending-sections", "review-keep-unresolved", "confirmed-name", "brainwave-business-render", "landing-ai-fill", "landing-contact-method", "landing-share-card", "landing-photo-library", "landing-themes", "llm-cost", "operating-homepage", "domain-purchase", "weekly-report", "customer-sms", "parallel-sections", "industry-playbooks", "business-types", "big-industry-paths", "marketing-kit", "plan-section-guard", "review-cache", "intake-amount-check");
@@ -94,7 +94,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/K
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 let failures = 0;
 for (const suite of suites) {
-  const url = new URL(`./${suite}.test.${["business-intake-ui", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
+  const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
   const directEntry = ["artifact-updates", "artifact-update-reservations", "artifact-v3-operating", "proposal-source-staleness"].includes(suite) ? `process.argv.push(${JSON.stringify(new URL(url).pathname)});` : "";
   const result = spawnSync(process.execPath, ["--require", new URL("./ledger-test-runtime.cjs", import.meta.url).pathname, "--import", "tsx", "--input-type=module", "-e", `globalThis.fetch = async () => { throw new Error('External network disabled in reliability tests'); }; ${suite === "business-hub" ? "process.argv.push('--state-only');" : ""} ${directEntry} await import(${JSON.stringify(url)});`], { cwd: new URL("..", import.meta.url), env, encoding: "utf8", timeout: 60000 });
   // 60초를 넘겨 끊긴 시험은 출력 없이 FAIL 로만 보여 가끔 실패하는 시험처럼 보였다(r42) — 시간 초과를 따로 적는다

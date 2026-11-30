@@ -29,7 +29,8 @@ import { chatTextPreview, isGreetingOnly, questionPromptText, unitCostRanges } f
 import type { QuestionSuggestions } from "./AnswerSuggestions";
 import { editExamples } from "../../../../lib/plan-builder/edit-examples";
 import { MessageMeta, WorkLog } from "./WorkLog";
-import { FILL_NOTICE_TAIL } from "../../../../lib/plan-builder/intake-core";
+import { FILL_NOTICE_TAIL, shapedNoticeBusiness } from "../../../../lib/plan-builder/intake-core";
+import { orderTimeline, timelineTime, type TimelineEntry } from "./timeline";
 import { WorkNarration } from "../../WorkNarration";
 import { designNarration } from "../../../../lib/plan-builder/work-narration";
 import { editFoundItem, marginLogItem } from "./work-log";
@@ -722,13 +723,17 @@ function bubbleAnswerText(question: IntakeQuestion | undefined, text: string) {
 
 export const isDesignReplyText = (text: string) => text.includes("\n\n이렇게 제안한 이유\n") && text.includes("\n\n먼저 해볼 일 하나 · 선택 사항\n");
 
-export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = false, pro = false, log, afterFirstReply }: { snapshot: IntakeSnapshot; onEdit: (id: string) => void; receipt?: string; readOnly?: boolean;
-  /** 첫 AI 답 바로 아래에 붙일 줄('N가지는 말씀대로 넣었어요 · 보기') — 예전엔 대화 맨 끝에 놓여 답할 때마다 아래로 밀려 내려갔다(2026-11-29) */
-  afterFirstReply?: ReactNode;
+export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = false, pro = false, items = [] }: { snapshot: IntakeSnapshot; onEdit: (id: string) => void; receipt?: string; readOnly?: boolean;
   /** 작업실 PC: AI 답 아래 시각 · 복사 줄, 판매 가격과 비용을 다 답하면 '남는 돈을 계산했어요' 기록 */
   pro?: boolean;
-  /** 작업실 PC: 그 시각(at) 뒤에 온 첫 메시지 앞에 끼우는 작업 기록(계획서 작성 등). 시각이 없거나 뒤 메시지가 없으면 대화 끝에 */
-  log?: { at: string | null; node: ReactNode } }) {
+  /**
+   * 화면 전용 말 — 저장된 대화와 한 목록(timeline.ts)으로 섞어 그린다. 따로 고정 자리에 그리면 나중에 저장된 답이 그 위로 끼어든다(2026-11-30 '메이플').
+   * after 에는 메시지 번호 말고 두 이름표를 쓸 수 있다:
+   *  - FIRST_USER: 손님 첫 말 바로 뒤 — 첫 말에 흘러나오는 AI 한마디(LiveComment)
+   *  - FIRST_REPLY: 첫 AI 답 자리 — '이렇게 알아들었어요' 줄. 손님이 문장으로 시작했으면 '나머지는 먼저 채웠어요' 답 대신 그 자리에 놓인다(2026-11-29)
+   * kind "end" 는 대화 기록 밖 맨 끝(지금 질문 카드 · 생각 중 줄 · 상태 줄).
+   */
+  items?: Array<TimelineEntry<ReactNode>> }) {
   const lastUserId = [...snapshot.coach.messages].reverse().find(message => message.role === "user")?.id;
   /*
    * 첫 말이 사업 설명이면(홈 입력칸 · '생각한 사업이 있어요') 손님이 한 적 없는 인사 · '지금 어느 단계세요?' · 단계 말풍선 · '어떤 사업인가요?'를 앞에 깔지 않는다 —
@@ -737,7 +742,6 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
   const firstUser = snapshot.coach.messages.find(message => message.role === "user");
   const typedStart = snapshot.intake.mode === "startup" && !!firstUser && firstUser.id === snapshot.intake.answers.business?.messageId;
   const firstReplyId = snapshot.coach.messages.find(message => message.role === "assistant" && !isDesignReplyText(message.text))?.id;
-  let replyPlaced = !afterFirstReply;
   const mode = { exploring: "아이디어를 찾고 있어요", startup: "생각한 사업이 있어요", operating: "사업을 운영 중이에요" }[snapshot.intake.mode];
   /*
    * 업종을 바꾸면(업종 확인의 [바꾸기]·연필로 다시 고르기) 마지막 업종 답만 보인다 — 예전엔 바꾸기 전 업종과 새 업종이
@@ -764,17 +768,9 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
   // 대화로 고치기의 [바꾸기]가 적용한 답 — 메시지 번호가 '편집 요청 번호:순번'이고 같은 요청의 '바꿨어요' 답이 있다
   const appliedEdit = (id: string) => /:\d+$/.test(id) && snapshot.coach.messages.some(other => other.role === "assistant" && other.id === `${id.replace(/:\d+$/, "")}:reply` && other.text.startsWith("바꿨어요"));
   const margin = pro ? marginLogItem(snapshot) : null;
-  const logTime = log?.at ? Date.parse(log.at) : NaN;
-  let logPlaced = !log;
-  const placeLog = (message: { id: string; at: string }, body: ReactNode) => {
-    if (logPlaced || !Number.isFinite(logTime) || !(Date.parse(message.at) > logTime)) return body;
-    logPlaced = true;
-    return <Fragment key={`log:${message.id}`}>{log!.node}{body}</Fragment>;
-  };
-  return <div className={styles.chatHistory} aria-label="지금까지의 대화">
-    {/* 인사 · '지금 어느 단계세요?'는 첫 화면에서 이미 다른 말로 지나갔다 — 대화 기록에 다시 깔지 않는다. 카드로 고른 단계는 손님이 실제로 누른 말이라 남긴다(2026-11-30) */}
-    {!typedStart && <article className={styles.userMessage} data-coach-message="user"><p>{mode}</p></article>}
-    {snapshot.coach.messages.map(message => placeLog(message, (() => {
+  /* '알아들은 줄'(FIRST_REPLY) 자리 — 문장으로 시작했으면 '나머지는 먼저 채웠어요' 답이 있던 자리, 아니면 첫 AI 답(보이는 것) 뒤 */
+  let firstReplyAnchor: string | null = null;
+  const turns = snapshot.coach.messages.map(message => {
       const turn = (() => {
       if (snapshot.intake.job?.kind === "design" && message.id === `${snapshot.intake.job.id}:reply` && snapshot.coach.design?.sourceRevision === (snapshot.coach.documentRevision ?? snapshot.coach.revision)) return null;
       // 사업 방향 요약 글(businessDesignReply)은 대화에 쌓지 않는다 — 앞 답을 고칠 때마다 한 벌씩 늘었다. 최신 방향은 아래 카드 한 곳에만 보인다.
@@ -788,9 +784,8 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
        * 채운 값은 약속대로 계획서 만들기 바로 위 '제가 정한 값'에서 보인다. 그 자리에 알아들은 줄을 둔다(없으면 아무것도 두지 않는다).
        */
       if (typedStart && message.role === "assistant" && isFillNotice(message.text)) {
-        if (replyPlaced) return null;
-        replyPlaced = true;
-        return <Fragment key={`reply:${message.id}`}>{afterFirstReply}</Fragment>;
+        firstReplyAnchor ??= message.id;
+        return null;
       }
       /*
        * 답과 함께 적은 말(서버가 '<답 번호>:context' 메모로 같이 저장한다)은 말풍선을 따로 만들지 않는다(2026-11-15 사장님) —
@@ -820,7 +815,8 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
         {sectionEdit?.tag && <p className={styles.bubbleTag}><StatusBadge tone="neutral">{sectionEdit.tag}</StatusBadge></p>}
         {/* 내 말풍선 — 누르면(휴대폰) 또는 마우스를 올리면(PC) 아래에 작은 아이콘 줄(복사 · 고치기)이 나타난다(lovable 6단계). 평소엔 숨긴다 */}
         <article className={message.role === "user" ? styles.userMessage : styles.assistantMessage} data-coach-message={message.role} tabIndex={message.role === "user" ? 0 : undefined}>
-          {message.role === "assistant" ? <><ChatSpeaker /><ConversationText text={questionPromptText(fillNoticeText(text).replace(/(?:아래 )?"계획서(?: 다시 작성하기|에 반영하기)"를 누르면 바뀐 내용으로 다시 써요\.?/, "바뀐 내용은 계획서를 다시 쓸 때 들어가요.").replace(/(?:아래 )?"계획서 (?:다시 작성하기|에 반영하기)"/, "\"계획서에 반영하기\""))} /></> : attachmentName(text) ? <p data-attachment><Paperclip size={14} aria-hidden="true" /> {attachmentName(text)}</p> : <p>{sectionEdit ? sectionEdit.body : typed ?? bubbleAnswerText(labelled, text)}</p>}
+          {message.role === "assistant" && shapedNoticeBusiness(text) ? <><ChatSpeaker /><ShapedNotice business={shapedNoticeBusiness(text)!} onEdit={!readOnly && snapshot.questions.some(item => item.id === "business") ? () => onEdit("business") : undefined} /></>
+            : message.role === "assistant" ? <><ChatSpeaker /><ConversationText text={questionPromptText(fillNoticeText(text).replace(/(?:아래 )?"계획서(?: 다시 작성하기|에 반영하기)"를 누르면 바뀐 내용으로 다시 써요\.?/, "바뀐 내용은 계획서를 다시 쓸 때 들어가요.").replace(/(?:아래 )?"계획서 (?:다시 작성하기|에 반영하기)"/, "\"계획서에 반영하기\""))} /></> : attachmentName(text) ? <p data-attachment><Paperclip size={14} aria-hidden="true" /> {attachmentName(text)}</p> : <p>{sectionEdit ? sectionEdit.body : typed ?? bubbleAnswerText(labelled, text)}</p>}
         </article>
         {message.role === "user" && <div className={styles.userActions} data-user-actions>
           <CopyButton text={sectionEdit ? sectionEdit.body : bubbleAnswerText(labelled, text)} />
@@ -839,14 +835,28 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
         {notes.length > 0 && !notes.every(note => note.intent === "question") && notes.some(note => ["failed", "queued", "processing", "review"].includes(note.status)) && <p className={styles.messageStatus}>{notes.some(note => note.status === "failed") ? "입력은 저장됨 · 자동 정리는 미완료" : notes.some(note => note.status === "queued" || note.status === "processing") ? "입력은 저장됨 · 자동 정리 중" : "입력은 저장됨 · 정리한 내용 확인 필요"}</p>}
       </div>;
       })();
-      if (replyPlaced || message.id !== firstReplyId || !turn) return turn;
-      replyPlaced = true;
-      return <Fragment key={`reply:${message.id}`}>{turn}{afterFirstReply}</Fragment>;
-    })()))}
-    {!replyPlaced && afterFirstReply}
-    {!logPlaced && log!.node}
-  </div>;
+      if (!firstReplyAnchor && message.id === firstReplyId && turn) firstReplyAnchor = message.id;
+      return { message, turn };
+  });
+  const resolve = (after: string | null | undefined) => after === FIRST_USER ? firstUser?.id ?? null : after === FIRST_REPLY ? firstReplyAnchor : after;
+  const ordered = orderTimeline<ReactNode>([
+    /* 인사 · '지금 어느 단계세요?'는 첫 화면에서 이미 다른 말로 지나갔다 — 대화 기록에 다시 깔지 않는다. 카드로 고른 단계는 손님이 실제로 누른 말이라 남긴다(2026-11-30) */
+    ...(!typedStart ? [{ key: "@mode", place: { kind: "stored" as const, at: -Infinity }, value: <article key="@mode" className={styles.userMessage} data-coach-message="user"><p>{mode}</p></article> }] : []),
+    ...turns.map(({ message, turn }) => ({ key: message.id, place: { kind: "stored" as const, at: timelineTime(message.at) }, value: turn })),
+    ...items.map(item => item.place.kind === "local" ? { ...item, place: { ...item.place, after: resolve(item.place.after) } } : item),
+  ]);
+  return <>
+    <div className={styles.chatHistory} aria-label="지금까지의 대화">
+      {ordered.filter(entry => entry.region === "history").map(entry => <Fragment key={entry.key}>{entry.value}</Fragment>)}
+    </div>
+    {ordered.filter(entry => entry.region === "end").map(entry => <Fragment key={entry.key}>{entry.value}</Fragment>)}
+  </>;
 }
+
+/** ConversationHistory items 의 after 이름표 — 손님 첫 말 바로 뒤 */
+export const FIRST_USER = "@first-user";
+/** ConversationHistory items 의 after 이름표 — 첫 AI 답 자리('이렇게 알아들었어요') */
+export const FIRST_REPLY = "@first-reply";
 
 /**
  * 먼저 채운 값 안내의 '다르면 눌러서 고칠 수 있어요' — 일반 모드 대화 중에는 채운 값을 보이지 않아(2026-11-28) 누를 곳이 없었다.
@@ -856,6 +866,18 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
 export function isFillNotice(text: string): boolean { return text.startsWith("나머지는 "); }
 function fillNoticeText(text: string): string {
   return text.startsWith("나머지는 ") ? text.replace("다르면 눌러서 고칠 수 있어요.", FILL_NOTICE_TAIL) : text;
+}
+
+/**
+ * '적어 주신 말로 이런 사업을 잡아 봤어요: …. 다르면 눌러서 고칠 수 있어요.' — 예전엔 글뿐이라 무엇을 누르라는 건지 몰랐다(2026-11-30 사장님).
+ * 잡은 사업 한 줄을 누를 수 있는 알약(연필)으로 그려, 누르면 사업 설명 답을 고친다.
+ */
+function ShapedNotice({ business, onEdit }: { business: string; onEdit?: () => void }) {
+  return <div className={styles.shapedNotice}>
+    <p>{onEdit ? "적어 주신 말로 이렇게 잡아 봤어요. 다르면 눌러서 고쳐 주세요." : "적어 주신 말로 이렇게 잡아 봤어요."}</p>
+    {onEdit ? <button type="button" className={styles.shapedPill} onClick={onEdit} aria-label={`잡은 사업 고치기: ${business}`}><span>{business}</span><PencilLine size={14} aria-hidden="true" /></button>
+      : <span className={styles.shapedPill}><span>{business}</span></span>}
+  </div>;
 }
 
 /** 말풍선 아이콘 줄의 복사(28 r999) — 복사하면 잠깐 체크로 바뀐다. 클립보드를 못 쓰면 아무 일도 하지 않는다 */

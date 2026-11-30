@@ -436,7 +436,8 @@ async function main() {
   const css = readFileSync(new URL("../app/plan/chat/intake.module.css", import.meta.url), "utf8");
   const cssClasses = Object.fromEntries([...css.matchAll(/\.([a-zA-Z][a-zA-Z0-9_-]*)/g)].map(match => [match[1], match[1]]));
   require.extensions[".css"] = module => { module.exports = cssClasses; };
-  const { ENTRY_GREETING, chipInComposer, rangeAnswerAmount, EntryChoices, QuestionForm, BusinessSummary, ConversationHistory, ConversationText, DesignDirection, DesignProgress, DesignResult, DocumentLockedTurn, EditChatTurn, ExtractionReview, SavedNotes, AnswerHistory, ReplyTyping, JobProgress, NextStepAction } = await import("../app/plan/chat/intake-ui/IntakePanels");
+  const { ENTRY_GREETING, chipInComposer, rangeAnswerAmount, EntryChoices, QuestionForm, BusinessSummary, ConversationHistory, ConversationText, DesignDirection, DesignProgress, DesignResult, DocumentLockedTurn, EditChatTurn, ExtractionReview, SavedNotes, AnswerHistory, ReplyTyping, JobProgress, NextStepAction, FIRST_USER } = await import("../app/plan/chat/intake-ui/IntakePanels");
+  const { timelineTime } = await import("../app/plan/chat/intake-ui/timeline");
   const noop = () => {};
   const entry = renderToStaticMarkup(<EntryChoices disabled={false} onStart={noop} />);
   assert.equal((entry.match(/<button/g) ?? []).length, 3);
@@ -605,6 +606,19 @@ async function main() {
   assert.equal((chatHistory.match(/data-coach-message="user"/g) ?? []).length, 2);
   assert.ok(chatHistory.includes(original.nextQuestion!.prompt));
   assert.ok(chatHistory.includes("업종 답변 수정"));
+  // 2026-11-30 '메이플': 첫 말에 바로 흘러나온 AI 한마디(after: FIRST_USER)는 첫 말 바로 아래, 나중에 저장된 '이런 사업을 잡아 봤어요'는 그 아래 — 순서가 뒤집히지 않는다
+  {
+    const base = fixture("startup");
+    const at2 = "2026-11-30T08:36:00.000Z";
+    const shaped = { ...base, coach: { ...base.coach, messages: [
+      { id: "u1", role: "user" as const, text: "메이플", at: at2 },
+      { id: "u1:shaped", role: "assistant" as const, text: "적어 주신 말로 이런 사업을 잡아 봤어요: 메이플스토리 초보자 1:1 온라인 육성 코칭. 다르면 눌러서 고칠 수 있어요.", at: at2 },
+    ] } };
+    const html = renderToStaticMarkup(<ConversationHistory snapshot={shaped} onEdit={noop} items={[{ key: "live", place: { kind: "local", after: FIRST_USER }, value: <p data-live-marker>한마디</p> }]} />);
+    const userAt = html.indexOf("메이플</p>"), liveAt = html.indexOf("data-live-marker"), shapedAt = html.indexOf("이렇게 잡아 봤어요");
+    assert.ok(userAt >= 0 && liveAt > userAt && shapedAt > liveAt, `순서: 첫 말 ${userAt} < 한마디 ${liveAt} < 잡아 본 사업 ${shapedAt}`);
+    assert.ok(html.includes("메이플스토리 초보자 1:1 온라인 육성 코칭") && !html.includes("다르면 눌러서 고칠 수 있어요."), "잡은 사업은 알약으로, 옛 문구 그대로는 아님");
+  }
   const withContext = previewIntakeAnswer(original, command({ questionId: "industry", value: "software", message: "온라인으로만 제공하고 싶어요" }))!;
   const contextHistory = renderToStaticMarkup(<ConversationHistory snapshot={withContext} onEdit={noop} />);
   assert.ok(contextHistory.includes("업종 답변 수정") && contextHistory.includes("소프트웨어 · 플랫폼"), "a supplemental note must not swallow the selected answer or its edit action");
@@ -1159,10 +1173,10 @@ async function main() {
     // 대화 기록 — AI 답 아래 끝 표시 줄(시각·복사)은 PC·휴대폰 모두(2026-11-02 사장님: 답이 어디서 끝나는지 보이게), 작업 기록은 그 시각 뒤 첫 메시지 앞에
     const talk: IntakeSnapshot = { ...base0, coach: { ...base0.coach, messages: [{ id: "u1", role: "user", text: "가격을 바꿔 줘", at: "2026-09-16T04:00:00.000Z" }, { id: "a1", role: "assistant", text: "바꿀 내용을 정리했어요.", at: "2026-09-16T04:00:05.000Z" }] } };
     assert.match(renderToStaticMarkup(<ConversationHistory snapshot={talk} onEdit={noop} />), /data-message-meta/, "휴대폰에도 AI 답 아래 끝 표시 줄");
-    const proTalk = renderToStaticMarkup(<ConversationHistory pro snapshot={talk} onEdit={noop} log={{ at, node: <p data-test-log="1">기록</p> }} />);
+    const proTalk = renderToStaticMarkup(<ConversationHistory pro snapshot={talk} onEdit={noop} items={[{ key: "log", place: { kind: "local", at: timelineTime(at) }, value: <p data-test-log="1">기록</p> }]} />);
     assert.match(proTalk, /data-message-meta/);
     assert.ok(proTalk.indexOf("data-test-log") < proTalk.indexOf("가격을 바꿔 줘"), "작성을 시작한 뒤에 온 말 앞에 기록이 놓인다");
-    const lateLog = renderToStaticMarkup(<ConversationHistory pro snapshot={talk} onEdit={noop} log={{ at: null, node: <p data-test-log="1">기록</p> }} />);
+    const lateLog = renderToStaticMarkup(<ConversationHistory pro snapshot={talk} onEdit={noop} items={[{ key: "log", place: { kind: "local", at: timelineTime(null) }, value: <p data-test-log="1">기록</p> }]} />);
     assert.ok(lateLog.indexOf("data-test-log") > lateLog.indexOf("바꿀 내용을 정리했어요"), "시각을 모르면 대화 끝에");
     // 계획서 완성 안내 — PC 는 단추 줄 대신 복사 줄(계획서 보기 · 직접 고치기는 칸에, 대화로 고치기는 늘 열린 입력창)
     const lockedPro = renderToStaticMarkup(<DocumentLockedTurn pro planId="p1" chatEdit onChatEdit={noop} />);
@@ -1335,7 +1349,7 @@ async function main() {
      * 읽기가 끝날 때까지 상자가 접히지 않고 머리줄로 이어 보인다(hold). 예전엔 상자가 접힌 뒤에도 그 줄이 2~4초 남아 두 번 보였다.
      */
     // 채움 재생을 대화에서 뺐으므로(2026-11-28) 읽는 중 줄은 늘 그 자리에 뜬다
-    assert.match(intakeSource, /\{understanding && <div role="status"><ThinkingLine title="적은 글을 읽고 있어요"/, "읽는 중이면 그 줄이 뜬다");
+    assert.match(intakeSource, /value: understanding && <div role="status"><ThinkingLine title="적은 글을 읽고 있어요"/, "읽는 중이면 그 줄이 뜬다");
     assert.equal([...intakeSource.matchAll(/<ThinkingLine title="적은 글을 읽고 있어요"/g)].length, 1, "읽는 중 줄은 한 곳");
     assert.match(fillSource, /if \(!due \|\| hold \|\| phase === "merge"\) return;\n\s*setPhase\("merge"\);/, "접힐 때가 돼도 읽는 중(hold)이면 기다린다");
     assert.match(fillSource, /const reading = due && hold && phase === "think";/);
