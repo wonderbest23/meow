@@ -1603,3 +1603,9 @@ button.workLogRow { min-height: 32px; }
 .shapedPill svg { flex: none; color: var(--app-muted); }
 button.shapedPill:hover { border-color: var(--app-text); }
 button.shapedPill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+
+/* 결과 칸 머리: 모든 칸이 같은 표시 하나 — 이름 앞 파란 짧은 막대(2026-11-30 사장님: 칸 구별은 하되 "통일된 걸로") */
+.resultPart > .resultLabel, .assumed.assumed > h3 { display: flex; align-items: center; gap: 8px; }
+.resultPart > .resultLabel::before, .assumed.assumed > h3::before { content: ""; flex: none; width: 4px; height: 1em; border-radius: 2px; background: var(--app-primary); }
+/* 첫 칸('사업 방향') 머리만 회색 · 작은 글씨로 보였다 — 모든 칸 머리를 같은 글자로 */
+.resultPart.resultPart > .resultLabel, .assumed.assumed.assumed > h3 { color: var(--app-text); font-size: .9375rem; font-weight: 700; }
