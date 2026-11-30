@@ -185,11 +185,12 @@ export function useFactEdit(planId: string | null, active: boolean) {
     try {
       const response = await fetch("/api/plan/chat", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json", "x-business-intake-owner": owner }, body: JSON.stringify({ planId, revision: snapshot.coach.revision, requestId: crypto.randomUUID(), ...command }) });
       const data = await readChatResponse(response) as { plan?: IntakeSnapshot; message?: string; code?: string; login?: boolean; pay?: boolean } | null;
+      // 결제 뒤에는 답을 바꾸지 않는다(서버 paid_locked · rewrite_closed) — 충돌로 안내하지 않고 서버 말 그대로
+      if (response.status === 409 && (data?.code === "paid_locked" || data?.code === "rewrite_closed")) { setError({ message: data.message || "결제한 사업계획서는 답을 바꾸지 않아요." }); return null; }
       if (response.status === 409) { await load(); setError({ message: "다른 곳에서 먼저 바뀐 내용이 있어요. 최신 내용으로 다시 불러왔어요." }); return null; }
-      // 402 는 두 가지다 — 계획서를 아직 결제하지 않았거나(payment_required), 결제했는데 다시 생성 횟수가 모자라거나. 앞의 것을 횟수 추가(9,900원)로 보내면 안 된다(2026-11-29 운영)
-      if (response.status === 402 && (data?.code === "payment_required" || data?.pay)) { setError({ message: "결제하면 바뀐 내용으로 전체를 써 드려요.", href: `/plan/pay?planId=${encodeURIComponent(planId)}&planType=${encodeURIComponent(snapshot.planType)}`, label: "결제하기 →" }); return null; }
-      if (response.status === 402) { setError({ message: data?.message || "다시 생성 횟수가 모자라요.", href: `/plan/pay?planId=${encodeURIComponent(planId)}&planType=${encodeURIComponent(snapshot.planType)}&product=regen`, label: "결제하고 횟수 추가하기" }); return null; }
-      if (response.status === 401 || data?.login) { setError({ message: "로그인하면 계획서에 반영할 수 있어요.", href: `/account?next=${encodeURIComponent(`/plan/document?planId=${planId}&edit=facts`)}`, label: "로그인" }); return null; }
+      // 402 — 계획서를 아직 결제하지 않았다. 결제하면 고친 답으로 전체를 쓴다
+      if (response.status === 402) { setError({ message: "결제하면 바뀐 내용으로 전체를 써 드려요.", href: `/plan/pay?planId=${encodeURIComponent(planId)}&planType=${encodeURIComponent(snapshot.planType)}`, label: "결제하기 →" }); return null; }
+      if (response.status === 401 || data?.login) { setError({ message: "로그인하면 답을 고칠 수 있어요.", href: `/account?next=${encodeURIComponent(`/plan/document?planId=${planId}&edit=facts`)}`, label: "로그인" }); return null; }
       if (!response.ok || !data?.plan) { setError({ message: data?.message || "저장하지 못했어요. 잠시 후 다시 시도해 주세요.", ...(command.action === "prepare" ? { retry: true } : {}) }); return null; }
       setSnapshot(data.plan);
       return data;
@@ -282,6 +283,6 @@ export function FactPopover({ edit, questionId, anchor, onClose, onSaved }: { ed
         onChange={(answer, submit) => { setDraft(answer); if (submit) void save(answer); }}
         onAnswer={value => void save({ ...emptyAnswer(), text: String(value ?? "") })} onCancel={onClose} />
     </div>}
-    <footer><small>{amount ? "본문 속 이 금액은 바로 바뀌어요. 표와 계산된 숫자는 \"계획서에 반영하기\"로 맞춰요" : "바꾼 내용은 \"계획서에 반영하기\"를 누르면 계획서에 들어가요"}</small><AppButton type="button" variant="primary" size="small" className={styles.primary} disabled={edit.busy || (amount ? won === null : !draftSubmission(fact.question, draft))} onClick={() => void (amount ? saveAmount() : save(draft))}>{checking ? "맞아요" : "바꾸기"}</AppButton></footer>
+    <footer><small>{amount ? "본문 속 이 금액은 바로 바뀌어요. 표와 계산된 숫자는 결제하면 바꾼 답으로 맞춰 써요" : "바꾼 내용은 결제하면 계획서 전체에 들어가요"}</small><AppButton type="button" variant="primary" size="small" className={styles.primary} disabled={edit.busy || (amount ? won === null : !draftSubmission(fact.question, draft))} onClick={() => void (amount ? saveAmount() : save(draft))}>{checking ? "맞아요" : "바꾸기"}</AppButton></footer>
   </div>;
 }

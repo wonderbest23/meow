@@ -160,10 +160,10 @@ async function main() {
   assert.deepEqual(raced.map((r) => r.body.result).sort(), ["already_refunded", "refunded"]);
   assert.equal(alerts.length, alertsBeforeRace + 1, "concurrent deliveries alert once");
 
-  // 3) 다시 생성 묶음(소모성) 환불 — 줄을 지우지 않고 이미 쓴 3회만 남긴다. 계획서(같은 사업의 다른 주문)는 그대로
+  // 3) 예전에 산 다시 생성 묶음(2026-11-30 판매 종료) 환불 — 주문은 환불됨으로 바뀌고, 예전 기록 표(plan_regen_packs)는 건드리지 않는다. 계획서(같은 사업의 다른 주문)는 그대로
   result = await handle(refundOf("1003", "oneulstart.regen10"));
   assert.equal(result.body.result, "refunded");
-  assert.equal(db.plan_regen_packs.find((row) => row.order_id === "IAP-A-1003")?.granted, 3, "regen pack reduced to what was already used");
+  assert.equal(db.plan_regen_packs.find((row) => row.order_id === "IAP-A-1003")?.granted, 10, "the retired regen table is left as it was");
   assert((await paidPlanEntitlement("owner-1")).planIds.has("plan-2"), "regen refund does not close the plan itself");
 
   // 4) 묶음 환불 — 계획서와 홈페이지 권한이 닫히고 공개 홈페이지를 내린다

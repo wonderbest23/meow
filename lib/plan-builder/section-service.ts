@@ -25,8 +25,7 @@ import { loadPlanEvidence, evidenceForSection, toPromptEvidence, sectionUsesEvid
 import { buildPlanBusinessContext } from "./context/build";
 import { contextForSection, type SectionBusinessContext } from "./context/section";
 import { ANALYSIS_KEY } from "./analyzer/domain";
-import { resolveRegenQuota, recordRegen } from "./regen-quota";
-import { isFreeReflect } from "./free-reflect";
+import { rewriteAllowed } from "./first-paid-run";
 import { executeProposalUpdate, proposalBackgroundJobSchema } from "./proposal-background";
 import { executeArtifactChunk } from "./artifact-update-service";
 import { z } from "zod";
@@ -121,9 +120,8 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
   if (initialCoach && !chaptersForType(plan.planType).some(c => c.id === job.chapterId && c.sections.some(s => s.id === job.sectionId))) throw new Error("SECTION_OUT_OF_SCOPE");
   const revision = initialCoach ? coachDocumentRevision(initialCoach) : undefined;
   if (existing && revision != null && existing.coachRevision === revision) return { ok: true, skipped: "ALREADY_GENERATED" };
-  // 고친 사업 정보를 반영하는 무료 다시 쓰기는 횟수를 확인·차감하지 않는다(free-reflect.ts).
-  const freeReflect = revision != null && isFreeReflect(plan.answers.__coach_generation, revision);
-  if (existing && revision != null && !freeReflect && (await resolveRegenQuota(plan.id)).remaining <= 0) throw new Error("REGEN_QUOTA_EXCEEDED");
+  // 이미 쓴 항목은 AI로 다시 쓰지 않는다(2026-11-30). 결제 전에 써 본 첫 항목을 결제 뒤 첫 작성에서 맞춰 쓰는 것만 예외다(first-paid-run.ts)
+  if (existing?.markdown && revision != null && !rewriteAllowed(plan.answers.__coach_generation, revision)) return { ok: true, skipped: "REWRITE_CLOSED" };
 
   const answers = plan.answers[key];
   if (!answers || Object.keys(answers).length === 0) return { ok: true, skipped: "NO_ANSWERS" };
@@ -261,7 +259,6 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
       if (error instanceof Error && error.message === "PLAN_VERSION_CONFLICT" && attempt < COMMIT_ATTEMPTS - 1) { await new Promise(resolve => setTimeout(resolve, 50 + Math.random() * 250)); continue; }
       throw error;
     }
-    if (existing && coach && !freeReflect) await recordRegen(job.planId, job.ownerHash, key, true);
     return { ok: true };
   }
   throw new Error("PLAN_VERSION_CONFLICT");

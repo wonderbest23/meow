@@ -442,7 +442,7 @@ export function PlanDocumentBody() {
     grouped={grouped} numbering={numbering} isSample={isSample} coachHref={coachHref}
     notice={contextNotice} editStates={edits.states} onSave={saveEdit} onDraft={edits.stage}
     restoreKeys={edits.restoreKeys} onRestore={edits.restore} onRetrySave={edits.retry} onDiscardDraft={edits.discard}
-    exporting={exporting} locked={locked} lockedOutline={lockedOutline} accessPending={!isSample && access === null}
+    exporting={exporting} locked={locked} paid={!isSample && access?.paid === true} lockedOutline={lockedOutline} accessPending={!isSample && access === null}
     accessError={accessError} onRetryAccess={() => void retryAccess()}
     deckStatus={isSample ? "" : deck.message} deckLabel={isSample ? "PPT 샘플 내려받기" : deck.label}
     error={deckError || deck.error} onDownload={async (format, view) => {

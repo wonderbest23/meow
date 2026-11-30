@@ -1023,59 +1023,6 @@ export function JobProgress({ snapshot, announce = false, variant = "gauge" }: {
  * 지금 눌러야 할 다음 단계 하나. 사업안(방향 요약) → 계획서(전체 문서) → 계획서 열기 순서로 한 번에 하나만 보인다.
  * 작업이 돌고 있으면 버튼 자리에 진행 게이지가 나온다. secondary에는 선택형 구체화 버튼을 놓는다.
  */
-type RegenQuota = { allowed: number; used: number; remaining: number; unavailable?: true };
-
-/**
- * 계획서에 다시 반영하기 전에 비용을 먼저 보여 준다 — 다시 쓸 항목 수와 남은 다시 생성 횟수.
- * 예전엔 버튼을 눌러 막힌 뒤에야(402) 횟수가 모자란 걸 알았다(사용자 피드백 2026-10).
- */
-export function RewriteCost({ snapshot }: { snapshot: IntakeSnapshot }) {
-  const [quota, setQuota] = useState<{ quota: RegenQuota | null; pack?: { count: number; amount: number } } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    fetch(`/api/plan/regen-quota?planId=${encodeURIComponent(snapshot.planId)}`, { cache: "no-store" })
-      .then(response => response.ok ? response.json() : null)
-      .then(data => { if (alive) setQuota(data); })
-      .catch(() => { /* 횟수를 모르면 항목 수만 보여 준다 */ });
-    return () => { alive = false; };
-  }, [snapshot.planId, snapshot.updatedAt]);
-  const count = snapshot.rewriteCount;
-  const known = quota?.quota && !quota.quota.unavailable ? quota.quota : null;
-  const free = (snapshot.freeReflects ?? 0) > 0 && count !== 0;
-  const short = !free && !!known && count !== undefined && count > known.remaining;
-  // 고친 내용 반영은 계획서마다 정해진 번수까지 무료(lib/plan-builder/free-reflect.ts)
-  if (free) return <p className={styles.rewriteCost} role="status">{count ? <>바뀐 내용에 맞춰 <b>{count}개 항목</b>을 다시 써요</> : "바뀐 내용과 맞지 않는 항목만 다시 써요"} · <b>무료</b>예요 (무료 {snapshot.freeReflects}번 남음)</p>;
-  return <p className={styles.rewriteCost} data-short={short || undefined} role="status">
-    {count === undefined ? <>바뀐 내용과 맞지 않는 항목만 다시 써요 · 항목마다 다시 생성 횟수 1회가 차감돼요{known ? <> (남은 횟수 {known.remaining}/{known.allowed}회)</> : null}</> : count > 0 ? <>바뀐 내용에 맞춰 <b>{count}개 항목</b>을 다시 써요{known ? <> · 다시 생성 횟수 <b>{count}회</b> 차감 (남은 횟수 {known.remaining}/{known.allowed}회)</> : <> · 항목마다 다시 생성 횟수 1회가 차감돼요</>}</> : "직접 고친 항목은 그대로 두고, 바뀐 내용과 맞지 않는 항목만 다시 써요."}
-    {short && <> — 횟수가 {count! - known!.remaining}회 모자라요. <Link href={`/plan/pay?planId=${encodeURIComponent(snapshot.planId)}&planType=${encodeURIComponent(snapshot.planType)}&product=regen`}>{quota?.pack ? `${quota.pack.count}회 추가 (${quota.pack.amount.toLocaleString("ko-KR")}원)` : "다시 생성 횟수 추가"}</Link></>}
-  </p>;
-}
-
-/**
- * 계획서를 다시 쓰는 버튼 하나. 횟수·안내는 누른 뒤 확인창에서만 보여 준다 —
- * 버튼 옆에 설명을 늘어놓으면 헷갈린다는 소유자 피드백(2026-10-07).
- */
-export function RewriteConfirm({ snapshot, disabled, label = "계획서에 반영하기", variant = "primary", size = "default", className, onConfirm }: { snapshot: IntakeSnapshot; disabled: boolean; label?: string; variant?: AppButtonVariant; size?: AppButtonSize; className?: string; onConfirm: () => void }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [open]);
-  return <>
-    <AppButton variant={variant} size={size} className={className} disabled={disabled} onClick={() => setOpen(true)} data-rewrite-open><FileText size={18} aria-hidden="true" />{label}</AppButton>
-    {open && createPortal(<div className={`${theme.tokens} ${styles.confirmBackdrop}`} onClick={() => setOpen(false)}>
-      <div className={styles.confirmBox} role="dialog" aria-modal="true" aria-labelledby="rewrite-confirm-title" data-rewrite-confirm onClick={event => event.stopPropagation()}>
-        <h3 id="rewrite-confirm-title">바뀐 내용으로 다시 쓸까요?</h3>
-        <RewriteCost snapshot={snapshot} />
-        <p>다 쓸 때까지 지금 계획서는 그대로 남아 있어요.</p>
-        <div className={styles.confirmActions}><AppButton variant="secondary" onClick={() => setOpen(false)}>취소</AppButton><AppButton variant="primary" autoFocus onClick={() => { setOpen(false); onConfirm(); }}>반영하기</AppButton></div>
-      </div>
-    </div>, document.body)}
-  </>;
-}
-
 export function NextStepAction({ snapshot, prepared, disabled, aiBusy, onDesign, onPrepare, secondary, announce = false, minimal = false, preparing = false, payNote, payLabel, loginNote = null, unpaid = false, reflect = "button" }: {
   snapshot: IntakeSnapshot; prepared: boolean; disabled: boolean; aiBusy: boolean; onDesign: () => void; onPrepare: () => void; secondary?: ReactNode; announce?: boolean;
   /**
@@ -1110,20 +1057,20 @@ export function NextStepAction({ snapshot, prepared, disabled, aiBusy, onDesign,
     : step === "prepare" ? `지금까지 만든 건 사업 방향 요약이에요. 이 버튼을 누르면 이 내용으로 정식 사업계획서 문서를 작성해요. 전체는 ${sectionCount}개 항목(재무표 포함)이고, 결제 전에는 첫 항목만 먼저 써서 보여 드려요. 나머지는 결제한 뒤에 이어서 써요. 몇 분 걸리고, 다 되면 바로 열 수 있어요.`
     : "사업계획서 문서는 언제든 다시 열 수 있어요.";
   const reapply = step === "prepare" && snapshot.hasDocuments && snapshot.documentStatus === "stale";
-  // 결제 전인데 답을 고쳤으면 '무료 반영'이 아니라 결제가 다음 단계다 — 결제 전에는 다시 써 주지 않고, 결제하면 고친 내용으로 전체를 쓴다(2026-11-29 운영: 단추가 사라지거나 '무료 5번 남음'이 떴다)
+  // 결제 전인데 답을 고쳤으면 결제가 다음 단계다 — 결제 전에는 다시 써 주지 않고, 결제하면 고친 내용으로 전체를 쓴다(2026-11-29 운영: 단추가 사라지거나 '무료 5번 남음'이 떴다)
   if (step === "prepare" && snapshot.hasDocuments && reapply && unpaid && !jobActive) return <div className={styles.rewriteAction} data-step={step} data-pay-cta><AppButton type="button" variant="primary" className={styles.primaryButton} disabled={locked} onClick={onPrepare}><FileText size={18} aria-hidden="true" />{payLabel ?? "결제하기 →"}</AppButton></div>;
-  // 바뀐 내용은 없고 아직 안 쓴 항목만 남았으면(결제 전 첫 항목만 있음, 작성 중 실패) 남은 항목만 이어서 쓴다 — 다시 생성 횟수를 쓰지 않는다
+  // 바뀐 내용은 없고 아직 안 쓴 항목만 남았으면(결제 전 첫 항목만 있음, 작성 중 실패) 남은 항목만 이어서 쓴다(이미 쓴 항목은 다시 쓰지 않는다)
   if (step === "prepare" && snapshot.hasDocuments && !reapply && snapshot.missingSections) return <div className={styles.rewriteAction} data-step={step} data-pay-cta={unpaid && !jobActive || undefined}>{jobActive ? <JobProgress snapshot={snapshot} announce={announce} /> : <AppButton type="button" variant="primary" className={styles.primaryButton} disabled={locked} onClick={onPrepare}><FileText size={18} aria-hidden="true" />{unpaid ? payLabel ?? "결제하기 →" : `남은 ${snapshot.missingSections}개 항목 이어서 작성하기`}</AppButton>}</div>;
   if (minimal && !jobActive && (step === "prepare" && !snapshot.hasDocuments || step === "open")) return <div className={styles.resultAction} data-step={step}>
     {step === "prepare" ? <AppButton type="button" variant="primary" size="large" className={styles.primaryButton} disabled={locked || preparing} aria-busy={preparing || undefined} onClick={onPrepare}>{preparing ? <><Spinner />사업계획서 준비하고 있어요</> : <><FileText size={18} aria-hidden="true" />사업계획서 만들기</>}</AppButton>
       : <AppButton variant="primary" className={styles.primaryButton} href={`/plan/document?planId=${encodeURIComponent(snapshot.planId)}`}><FileText size={18} aria-hidden="true" />사업계획서 열기</AppButton>}
     {step === "prepare" && <small className={styles.nextStepHint} role={preparing || loginNote ? "status" : undefined}>{preparing ? "잠시만요. 곧 시작해요." : loginNote ?? payNote ?? "몇 분 걸려요."}</small>}
   </div>;
-  // 계획서가 이미 있으면 단계 표시·설명·이전 계획서 링크 없이 버튼 하나만(확인창에서 안내).
-  if (step === "prepare" && snapshot.hasDocuments) {
-    if (reflect === "none" && !jobActive) return null;
-    return <div className={styles.rewriteAction} data-step={step}>{jobActive ? <JobProgress snapshot={snapshot} announce={announce} /> : <RewriteConfirm snapshot={snapshot} disabled={locked} onConfirm={onPrepare} variant={reflect === "link" ? "text" : "primary"} />}</div>;
-  }
+  /*
+   * 결제한 계획서는 AI로 다시 쓰지 않는다(대표 결정 2026-11-30) — 예전 '계획서에 반영하기' 확인창 단추가 있던 자리.
+   * 결제 뒤에는 답도 바뀌지 않아(서버 paid_locked) 보통 오지 않는다. 돌고 있는 작업이 있으면 그 진행만 보인다.
+   */
+  if (step === "prepare" && snapshot.hasDocuments) return jobActive && reflect !== "none" ? <div className={styles.rewriteAction} data-step={step}><JobProgress snapshot={snapshot} announce={announce} /></div> : null;
   return <div className={styles.nextStep} data-active data-step={step}>
     <ol className={styles.stepper} aria-label="진행 단계">
       <li data-state={step === "design" ? "current" : "done"}>{step === "design" ? <span>1</span> : <Check size={13} aria-hidden="true" />}사업 방향 요약</li>
@@ -1131,13 +1078,12 @@ export function NextStepAction({ snapshot, prepared, disabled, aiBusy, onDesign,
     </ol>
     {jobActive ? <JobProgress snapshot={snapshot} announce={announce} /> : <div className={styles.nextStepRow}>
       {step === "design" && <AppButton type="button" variant="primary" className={styles.primaryButton} disabled={locked} onClick={onDesign}>사업 방향 정리하기</AppButton>}
-      {step === "prepare" && <AppButton type="button" variant="primary" className={styles.primaryButton} disabled={locked || preparing} aria-busy={preparing || undefined} onClick={onPrepare}>{preparing ? <><Spinner />사업계획서 준비하고 있어요</> : <><FileText size={18} aria-hidden="true" />{snapshot.documentStatus === "stale" ? "계획서에 반영하기" : "사업계획서 문서 작성하기"}</>}</AppButton>}
+      {step === "prepare" && <AppButton type="button" variant="primary" className={styles.primaryButton} disabled={locked || preparing} aria-busy={preparing || undefined} onClick={onPrepare}>{preparing ? <><Spinner />사업계획서 준비하고 있어요</> : <><FileText size={18} aria-hidden="true" />사업계획서 문서 작성하기</>}</AppButton>}
       {step === "open" && <AppButton variant="primary" className={styles.primaryButton} href={`/plan/document?planId=${encodeURIComponent(snapshot.planId)}`}><FileText size={18} aria-hidden="true" />사업계획서 문서 열기</AppButton>}
       {secondary}
     </div>}
-    {!jobActive && reapply && <RewriteCost snapshot={snapshot} />}
     {!jobActive && step === "prepare" && !snapshot.hasDocuments && loginNote ? <small className={styles.nextStepHint} role="status">{loginNote}</small>
-      : !jobActive && <small className={styles.nextStepHint}>{reapply ? "대화는 무료예요. 계획서에 반영할 때만 다시 생성 횟수가 차감되고, 반영하기 전까지 기존 계획서는 그대로예요." : snapshot.hasDocuments ? `${hint} 대화로 내용을 더 다듬는 건 무료예요. 계획서에 반영할 때만 다시 생성 횟수가 차감돼요.` : hint}</small>}
+      : !jobActive && <small className={styles.nextStepHint}>{hint}</small>}
   </div>;
 }
 

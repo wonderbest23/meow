@@ -529,7 +529,7 @@ export function previewIntakeAnswer(snapshot: IntakeSnapshot, command: IntakeCom
   plan.title = coach.business.name;
   const changed = snapshot.hasDocuments && (coach.documentRevision ?? coach.revision) !== (snapshot.coach.documentRevision ?? snapshot.coach.revision);
   /* 화면에서 먼저 그리는 상태에는 계획서 본문이 없다 — 다시 쓸 항목 수는 서버 응답이 올 때까지 모른다 */
-  return { ...intakeSnapshot(plan, coach, intake, at), hasDocuments: snapshot.hasDocuments, missingSections: snapshot.missingSections, freeReflects: snapshot.freeReflects, documentStatus: changed ? "stale" : snapshot.documentStatus, rewriteCount: changed ? undefined : snapshot.rewriteCount };
+  return { ...intakeSnapshot(plan, coach, intake, at), hasDocuments: snapshot.hasDocuments, missingSections: snapshot.missingSections, documentStatus: changed ? "stale" : snapshot.documentStatus, rewriteCount: changed ? undefined : snapshot.rewriteCount };
 }
 
 export type IntakeNextStep = "design" | "prepare" | "open" | null;

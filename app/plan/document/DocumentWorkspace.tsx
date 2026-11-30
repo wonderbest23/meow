@@ -25,9 +25,7 @@ import { journeyNext, type HomepageStatus } from "../../../lib/plan-builder/jour
 import { loadState } from "../../../lib/plan-builder/plan-store";
 import { PPT_GENERATION_VERIFIED } from "../../../lib/plan-builder/deck-availability";
 import { FactCard, FactPopover, highlightFacts, pendingFactChanges, previewFactChanges, useFactEdit } from "./FactEdit";
-import { RewriteConfirm } from "../chat/intake-ui/IntakePanels";
 import { AppButton, type AppButtonSize } from "../../../components/app-button";
-import { askConfirm } from "../../../components/confirm-dialog";
 import { restoreRangeTildes } from "../../../lib/plan-builder/range-tildes";
 import { withTableCellLabels } from "../../../lib/plan-builder/table-cells";
 import { sendStudioCommand, useStudioCommand, useStudioHeaderActions, useStudioHeaderCenter, useStudioNav, useStudioPane } from "../studio/StudioContext";
@@ -69,6 +67,8 @@ type Props = {
   onDraft: (key: string, html: string) => void;
   exporting: Format | null; locked: boolean; accessPending: boolean; error: string | null;
   /** 결제 전 첫 항목만 있는 문서 끝에 붙이는 '남은 항목' 목차 — 무엇이 더 들어 있는지 보여 주고 결제로 잇는다 */
+  /** 이 계획서를 결제했는지 — 결제한 계획서는 AI로 다시 쓰지 않는다(2026-11-30). 값 고치기 · 반영하기 · 대화로 고치기 대신 글자 직접 고치기만 */
+  paid?: boolean;
   lockedOutline?: { chapters: Array<{ id?: string; number: number; name: string; items: string[] }>; count: number; price: number; onPay: () => void } | null;
   accessError: boolean; onRetryAccess: () => void;
   deckStatus?: string; deckLabel?: string;
@@ -191,9 +191,10 @@ export default function DocumentWorkspace(props: Props) {
   const [modal, setModal] = useState<"toc" | "download" | "edit" | null>(null);
   /*
    * 계획서가 있는 사업의 "수정하기"(소유자 결정 2026-10-07): 본문 전체 자유 편집 대신 핵심 사실만 고친다.
-   * 고친 내용은 모아 두었다가 "계획서에 반영하기" 한 번으로 다시 쓴다 — 항목마다 전체를 다시 쓰지 않도록.
+   * 결제 전에 고친 답은 결제하면 그 답으로 전체를 쓴다. 결제한 계획서는 AI로 다시 쓰지 않는다(2026-11-30) — 그때 '직접 고치기'는 글자 편집기다.
    */
-  const factEditable = !!coachHref && !!planId && !isSample;
+  /* 결제한 계획서는 답을 바꿔 다시 쓰지 않는다(대표 결정 2026-11-30) — '직접 고치기'는 글자를 바로 고치는 편집기(editing)로 연다 */
+  const factEditable = !!coachHref && !!planId && !isSample && !props.paid;
   const [factMode, setFactMode] = useState(false);
   const [factPick, setFactPick] = useState<{ id: string; rect: DOMRect } | null>(null);
   /* 위 '바꾼 답이 아직 계획서에 들어가지 않았어요' 안내의 반영 단추도 같은 확인창을 바로 연다 — 사업 정보를 미리 불러 둔다 */
@@ -452,11 +453,10 @@ export default function DocumentWorkspace(props: Props) {
    */
   const actionButtons = (size: AppButtonSize = "default") => factMode ? <>
     <AppButton variant="secondary" size={size} className={styles.secondary} onClick={async () => {
-      if (factsUnapplied && factSavedHere && !await askConfirm({ message: "고친 내용을 아직 계획서에 반영하지 않았어요. 반영하지 않고 마칠까요?", confirmLabel: "그냥 마치기", cancelLabel: "계속 고치기" })) return;
       setFactMode(false); setFactPick(null);
     }}>수정 마치기</AppButton>
     {/* 반영 단추는 여기 하나뿐 — 노란 카드에도 있어 두 번 보였다(대표 결정 r39). 바로 다시 쓸까요? 확인창을 연다 */}
-    {factsUnapplied && facts.snapshot && (props.lockedOutline ? <AppButton type="button" variant="primary" size={size} className={styles.primary} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton> : <RewriteConfirm snapshot={facts.snapshot} disabled={facts.busy} label="계획서에 반영하기" size={size} className={styles.primary} onConfirm={() => void reflectFacts()} />)}
+    {factsUnapplied && props.lockedOutline && <AppButton type="button" variant="primary" size={size} className={styles.primary} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton>}
   </> : isSample ? null /* 예시에는 단추 없음 — 내 사업 시작은 대화 칸·첫 화면에 있어 여기서는 헷갈리기만 했다(2026-11-10 사장님) */ : <>
     {/* 한 장 요약은 읽기 전용 요약이라 수정 단추를 두지 않는다 · 내려받기는 문서 위 '작성 완료' 옆으로 옮겼다(대표 요청 2026-10-17) */}
     {editButton(size)}
@@ -628,10 +628,9 @@ export default function DocumentWorkspace(props: Props) {
                             {props.writing?.sections?.length && pane && !factMode ? <WritingMap sections={props.writing.sections} written={writtenKeys} onJump={key => document.getElementById(`sec-${key.replace("/", "-")}`)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })} /> : null}
                             {props.writing && arrival && arrival.index !== chapter && !continuous && <button type="button" className={styles.arrival} onClick={() => { setChapter(arrival.index); const id = arrival.id; setArrival(null); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>새 항목이 써졌어요 · <b>{arrival.title}</b> 보기<ChevronRight size={18} aria-hidden="true" /></button>}
               {factMode && <FactCard edit={facts} onPick={(id, rect) => setFactPick({ id, rect })} onRetry={retryReflect} />}
-              {props.notice && !props.writing && !factMode && <div className={`${styles.notice} ${styles.noticeRow}`} role="status"><span>{props.notice}</span>{factEditable && facts.snapshot?.documentStatus === "stale"
-                /* 반영 단추는 바로 '다시 쓸까요?' 확인창을 연다 — 예전엔 고치기 화면만 열려 같은 단추를 또 찾아 눌러야 했다 */
-                ? props.lockedOutline ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton>
-                : <RewriteConfirm snapshot={facts.snapshot} disabled={facts.busy} label="계획서에 반영하기" size="small" className={styles.noticeAction} onConfirm={() => void reflectFacts()} />
+              {props.notice && !props.paid && !props.writing && !factMode && <div className={`${styles.notice} ${styles.noticeRow}`} role="status"><span>{props.notice}</span>{factEditable && facts.snapshot?.documentStatus === "stale"
+                /* 결제 전에 고친 답은 결제하면 전체를 그 답으로 쓴다 — 결제한 계획서는 다시 쓰지 않는다(2026-11-30) */
+                ? props.lockedOutline ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={props.lockedOutline.onPay}>결제하기 →</AppButton> : null
                 : factEditable ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={() => { setFactMode(true); }}>직접 고치기</AppButton> : coachHref && <AppButton variant="primary" size="small" className={styles.noticeAction} href={coachHref}>대화로 고치기</AppButton>}{facts.error && <span className={styles.factError} role="alert">{facts.error.message} {facts.error.href && <Link href={facts.error.href}>{facts.error.label}</Link>}{facts.error.retry && <AppButton type="button" variant="secondary" size="small" className={styles.factRetry} disabled={facts.busy} onClick={retryReflect}><RefreshCw size={15} aria-hidden="true" />다시 시도</AppButton>}</span>}</div>}
               {grouped.map(([name, list], index) => (continuous || chapter === index) && <div key={name} className={styles.chapter} data-changing={(studioPc && list.some(section => previews.has(section.key))) || undefined}>
                 <DocumentChapterHeading number={index + 1} title={name} pc={studioPc} lead={studioPc && index === 0 ? props.identity : undefined}

@@ -13,10 +13,12 @@ async function main() {
   let race: (() => void) | undefined;
   let aiCalls = 0, writes = 0, finalReads = 0, regenRecords = 0;
   let repeatRace = false;
+  // 결제 뒤 첫 작성(free) — 결제 전 첫 항목(기존 문서)을 맞춰 다시 쓸 수 있는 유일한 때(2026-11-30). 끄면 이미 쓴 항목은 다시 쓰지 않는다
+  let rewriteRun = true;
   const original = globalThis.fetch;
   function seed() {
     const coach = { ...emptyCoach(), revision: 2, documentRevision: 2, stage: "operating" as const, ready: true, business: { ...emptyCoach().business, name: "운영 사업", stage: "운영 중" } };
-    stored = { updated_at: at, data: normalizeState({ plans: [{ id: "race-plan", title: "운영 사업", planType: "사업 운영·개선 계획서", createdAt: at, updatedAt: at, answers: { [COACH_KEY]: { state: coach }, [key]: { planning_source: "coach" } }, sections: { [key]: { markdown: "기존 문서", html: "<p>기존 문서</p>", generatedAt: at, coachRevision: 1 } } }] }) };
+    stored = { updated_at: at, data: normalizeState({ plans: [{ id: "race-plan", title: "운영 사업", planType: "사업 운영·개선 계획서", createdAt: at, updatedAt: at, answers: { [COACH_KEY]: { state: coach }, [key]: { planning_source: "coach" }, ...(rewriteRun ? { __coach_generation: { revision: 2, runId: "race-first-paid", keys: [key], paid: true, receipts: [], free: true } } : {}) }, sections: { [key]: { markdown: "기존 문서", html: "<p>기존 문서</p>", generatedAt: at, coachRevision: 1 } } }] }) };
     aiCalls = 0; writes = 0; finalReads = 0; regenRecords = 0; race = undefined; repeatRace = false;
   }
   function changed() {
@@ -38,7 +40,6 @@ async function main() {
       return method === "HEAD" ? new Response(null, { headers: { "content-range": "*/0" } }) : Response.json([]);
     }
     if (table === "plan_regen_packs") return Response.json([]);
-    // 포함 횟수는 결제 주문의 약관 버전으로 정한다(regen-quota.ts) — 주문이 없으면 예전 포함량
     if (table === "payment_orders") return Response.json([]);
     assert.equal(table, "plan_states");
     if (method === "GET") {
@@ -72,7 +73,7 @@ async function main() {
     assert.equal(stored.data.plans[0].sections[key].previous?.markdown, "기존 문서");
     assert.equal(stored.data.plans[0].sections["overview/problem"].markdown, "다른 항목 수정");
     assert.equal(finalReads, 2); assert.equal(aiCalls, 2, "commit retry must not repeat generation or review");
-    assert.equal(writes, 1); assert.equal(regenRecords, 1);
+    assert.equal(writes, 1); assert.equal(regenRecords, 0, "no regeneration count is recorded");
 
     seed();
     race = () => { changed(); stored.data.plans[0].sections[key] = { ...stored.data.plans[0].sections[key], markdown: "다른 워커가 완성한 문서", coachRevision: 2, generatedAt: stored.updated_at }; };
@@ -95,6 +96,11 @@ async function main() {
     await assert.rejects(generateAndSaveSection(job), /SECTION_GENERATION_FAILED/);
     assert.equal(stored.data.plans[0].sections[key].markdown, "기존 문서", "quality rejection preserves the previous document");
     assert.equal(writes, 0); assert.equal(regenRecords, 0);
+    // 결제한 계획서는 AI로 다시 쓰지 않는다 — 첫 작성 표시가 없으면 이미 쓴 항목은 AI를 부르지 않고 건너뛴다
+    rewriteRun = false; seed();
+    assert.equal((await generateAndSaveSection(job)).skipped, "REWRITE_CLOSED");
+    assert.equal(stored.data.plans[0].sections[key].markdown, "기존 문서");
+    assert.equal(aiCalls, 0); assert.equal(writes, 0); assert.equal(regenRecords, 0);
     console.log("section save races: manual edit, independent edit, competing generation, business revision and bounded retries passed (mock AI/PostgREST)");
   } finally { globalThis.fetch = original; }
 }

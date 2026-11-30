@@ -3,10 +3,9 @@ import { getPaymentOrder } from "./repository";
 import { getRefundRequest } from "./refund-requests";
 import { orderProduct } from "./refund-effects";
 import { productName } from "./plan-orders";
-import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, REGEN_PACK_COUNT } from "./domain";
+import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT } from "./domain";
 import { readDomainRequest } from "../landing/domain-purchase";
 import { resolveTokenBalance } from "../landing/ai-tokens";
-import { resolveRegenQuota } from "../plan-builder/regen-quota";
 
 /*
  * 환불 판단 근거 — 약관의 '남은 만큼 환불'을 운영자가 DB 없이 계산할 수 있게 상품별 숫자와 제안 금액을 모은다.
@@ -54,14 +53,11 @@ export async function refundBasis(requestId: string, now = Date.now()): Promise<
       suggested = Math.floor(order.amount * left / pack);
       suggestedWhy = `이 묶음 ${pack.toLocaleString("ko-KR")} 중 ${left.toLocaleString("ko-KR")} 남음(여러 번 충전했다면 근사)`;
     }
-  } else if (product === "regen" && planId) {
-    const quota = await resolveRegenQuota(planId);
-    if (!quota.unavailable) {
-      lines.push(`다시 생성: 받은 ${quota.allowed}회 · 쓴 ${quota.used}회 · 남음 ${quota.remaining}회`);
-      const left = Math.min(REGEN_PACK_COUNT, quota.remaining);
-      suggested = Math.floor(order.amount * left / REGEN_PACK_COUNT);
-      suggestedWhy = `이 묶음 ${REGEN_PACK_COUNT}회 중 ${left}회 남음`;
-    }
+  } else if (product === "regen") {
+    // 다시 생성 10회는 2026-11-30 판매를 마쳤다(결제한 계획서는 AI로 다시 쓰지 않는다). 그날부터 쓸 수 없으므로 쓰지 않은 몫을 돌려준다 — 예전 쓴 기록은 운영자가 확인한다
+    lines.push("다시 생성 10회 — 판매를 마친 예전 상품(2026-11-30). 그날부터 쓸 수 없어요.");
+    suggested = order.amount;
+    suggestedWhy = "판매 종료로 쓸 수 없게 된 상품 — 전액(예전에 이 묶음을 실제로 썼다면 운영자가 줄여 주세요)";
   }
   return { product, paidAt, lines, suggested, suggestedWhy };
 }

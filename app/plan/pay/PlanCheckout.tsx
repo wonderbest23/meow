@@ -7,12 +7,13 @@ import { loadNicepaySdk } from "../../../lib/payments/nicepay-sdk";
 import { finishNativePurchase, nativePlatform, nativePurchase } from "../../../lib/native-app";
 import { AlertCircle, CheckCircle2, ChevronRight, LogIn, Unlock } from "lucide-react";
 import styles from "./PlanCheckout.module.css";
+import { AnswerCheck } from "./AnswerCheck";
 import { ConsentList } from "../../../components/consent-list";
 import { documentHref } from "../../../lib/plan-builder/business-hub";
 import { homepageHref, payBackHref } from "../../../lib/plan-builder/journey";
 import { Spinner } from "../PlanLoading";
 import { PPT_GENERATION_VERIFIED } from "../../../lib/plan-builder/deck-availability";
-import { BUNDLE_PRODUCT_AMOUNT, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, PACKAGE_AMOUNT, REGEN_INCLUDED, REGEN_PACK_AMOUNT, REGEN_PACK_COUNT, REGEN_PACK_NAME } from "../../../lib/payments/domain";
+import { BUNDLE_PRODUCT_AMOUNT, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, PACKAGE_AMOUNT } from "../../../lib/payments/domain";
 import { normalizePurchaseDomain, validateRegistrant } from "../../../lib/landing/domain-purchase";
 import { AddressSearchButton } from "../../../components/address-search";
 import { DocLink } from "../../../components/doc-sheet";
@@ -33,11 +34,9 @@ const NO_AGREEMENTS: Agreements = { service: false, privacy: false, aiLimitation
 const SUPPLY: Record<string, string> = {
   plan: "결제가 승인되면 바로 이 사업계획서의 전체 항목이 열리고 이용이 시작돼요.",
   homepage: "결제가 승인되면 바로 홈페이지 수정·공개 기능이 열리고 이용이 시작돼요.",
-  regen: `결제가 승인되면 바로 이 사업계획서에 ‘다시 생성’ ${REGEN_PACK_COUNT}회가 더해져요.`,
   bundle: "결제가 승인되면 바로 이 사업계획서의 전체 항목과 홈페이지 수정·공개 기능이 함께 열리고 이용이 시작돼요.",
   domain: "결제가 승인되면 바로 도메인 연결 기능이 열리고 1년 호스팅 기간이 시작돼요.",
   "domain-purchase": "결제가 승인되면 1년 호스팅 기간이 시작되고, 아래 명의자 이름으로 도메인을 등록해 연결 준비를 마칩니다(.com 은 보통 몇 분, .kr·.co.kr 은 영업일 1~2일).",
-  tokens: "결제가 승인되면 바로 AI 수정 토큰이 충전되며, 충전일부터 1년 동안 쓸 수 있어요.",
 };
 
 declare global {
@@ -60,24 +59,20 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
   const planHref = planId ? documentHref(planId) : "/plan";
   // 계획서 결제와 홈페이지 결제는 같은 화면을 쓰되 금액과 안내가 다르다
   const isHomepage = params.get("product") === "homepage";
-  /* 다시 생성 묶음 — 문서를 여는 결제가 아니라 횟수만 더한다 */
-  const isRegen = params.get("product") === "regen";
-  /* 홈페이지 부가 상품 — 도메인 연결+호스팅 1년 / AI 수정 토큰. 둘 다 홈페이지가 열린 뒤에만 */
+  /* 판매를 마친 예전 상품(regen · tokens) — 예전 링크로 오면 그 사업 화면으로 돌려보낸다(서버도 받지 않는다) */
+  const closedProduct = params.get("product") === "regen" || params.get("product") === "tokens";
+  /* 홈페이지 부가 상품 — 도메인 연결+호스팅 1년. 홈페이지가 열린 뒤에만 */
   const isDomain = params.get("product") === "domain";
   /* 도메인 구매 대행 — 살 주소(domain)가 함께 온다 */
   const isDomainPurchase = params.get("product") === "domain-purchase";
   const purchaseDomain = isDomainPurchase ? normalizePurchaseDomain(params.get("domain") ?? "") : null;
-  const isTokens = params.get("product") === "tokens";
   /* 주력 묶음 — 계획서 + 홈페이지를 한 번에 연다 */
   const isBundle = params.get("product") === "bundle";
-  const product = isRegen ? "regen" : isHomepage ? "homepage" : isDomain ? "domain" : isDomainPurchase ? "domain-purchase" : isTokens ? "tokens" : isBundle ? "bundle" : "plan";
+  const product = isHomepage ? "homepage" : isDomain ? "domain" : isDomainPurchase ? "domain-purchase" : isBundle ? "bundle" : "plan";
   const COPY: Record<string, { title: string; desc: string; price: number; unit: string }> = {
-    bundle: { title: "사업계획서 + 홈페이지 함께 열기", desc: `이 사업의 사업계획서 전체 항목과 PDF·Word 내려받기(항목별 ‘다시 생성’ ${REGEN_INCLUDED}회 포함), 그리고 계획서로 만든 홈페이지의 수정·공개가 함께 열려요. 따로 사면 ${(PACKAGE_AMOUNT + HOMEPAGE_PRODUCT_AMOUNT).toLocaleString("ko-KR")}원이에요.`, price: BUNDLE_PRODUCT_AMOUNT, unit: "사업계획서 1부 + 홈페이지 1개 · 1회 결제" },
+    bundle: { title: "사업계획서 + 홈페이지 함께 열기", desc: `이 사업의 사업계획서 전체 항목과 PDF·Word 내려받기, 그리고 계획서로 만든 홈페이지의 수정·공개가 함께 열려요. 따로 사면 ${(PACKAGE_AMOUNT + HOMEPAGE_PRODUCT_AMOUNT).toLocaleString("ko-KR")}원이에요.`, price: BUNDLE_PRODUCT_AMOUNT, unit: "사업계획서 1부 + 홈페이지 1개 · 1회 결제" },
     domain: { title: "내 도메인 연결하고 1년 호스팅", desc: "가비아 등에서 산 도메인(예: mybusiness.kr)을 이 홈페이지에 연결해요. 1년 동안 호스팅·보안 인증서·연결 관리를 맡아 드려요.", price: DOMAIN_PRODUCT_AMOUNT, unit: "홈페이지 1개 · 1년" },
     "domain-purchase": { title: purchaseDomain ? `${purchaseDomain} 사서 연결하기` : "도메인 구매하고 연결하기", desc: `원하는 주소를 이용자 명의로 등록하고 이 홈페이지에 연결해요. 첫해 등록비(${DOMAIN_PURCHASE_REGISTRATION_AMOUNT.toLocaleString("ko-KR")}원)와 1년 동안의 호스팅·보안 인증서·연결 관리가 포함돼요.`, price: DOMAIN_PURCHASE_PRODUCT_AMOUNT, unit: "주소 1개 · 1년" },
-    /* 다시 생성 묶음 — 예전엔 여기 없어서 '이 문서 전체 열기 · 49,000원'이 보였다(실제 결제는 이 금액) */
-    regen: { title: `${REGEN_PACK_NAME} 추가`, desc: `이 사업계획서의 ‘다시 생성’ 횟수가 ${REGEN_PACK_COUNT}회 더해져요. 대화로 바꾼 내용을 계획서에 다시 반영할 때 써요.`, price: REGEN_PACK_AMOUNT, unit: `${REGEN_PACK_COUNT}회 · 이 사업계획서` },
-    tokens: { title: "AI 수정 토큰 20만 충전", desc: "‘전부 우리 가게 말투로’, ‘가격을 25,000원으로’처럼 말하면 AI가 페이지 글을 고쳐요. 20만 토큰은 페이지 전체 고치기 25회 안팎이에요.", price: 9900, unit: "20만 토큰 · 쓴 만큼 차감" },
   };
   const extra = COPY[product];
   /* '나중에 하기'는 머리줄 ← 와 같은 곳 — 그 사업의 계획서, 홈페이지 쪽 상품이면 그 사업의 홈페이지 */
@@ -130,17 +125,16 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
    */
   const [native, setNative] = useState<"ios" | "android" | null>(null);
   useEffect(() => { setNative(nativePlatform()); }, []);
-  const appSellable = product === "plan" || product === "bundle" || product === "homepage" || product === "regen";
+  const appSellable = product === "plan" || product === "bundle" || product === "homepage";
 
-  // 다시 생성 횟수는 계획서를 결제한 사업에만 쓸 수 있다 — 결제 전 사업으로 이 화면에 오면 계획서 결제 화면으로 바꾼다(서버도 같은 규칙으로 막는다)
   const router = useRouter();
   // 계획서 결제인데 주소에 계획서 종류가 없으면 결제 준비가 거절된다('결제할 사업 정보가 없어요') — 누르면 실패하는 단추를 보이지 않고 그 사업 화면으로 돌려보낸다(거기 결제 단추는 종류를 싣는다)
   useEffect(() => {
     if (product === "plan" && planId && !planType) router.replace(laterHref);
   }, [product, planId, planType, laterHref, router]);
   useEffect(() => {
-    if (isRegen && planId && info && info.authenticated && !info.unavailable && !info.paid) router.replace(`/plan/pay?${new URLSearchParams({ planId, planType }).toString()}`);
-  }, [isRegen, planId, planType, info, router]);
+    if (closedProduct) router.replace(laterHref);
+  }, [closedProduct, laterHref, router]);
   useEffect(() => {
     let alive = true;
     setInfoFailed(false);
@@ -308,11 +302,13 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
    * 산 사람이 홈페이지를 사러 오면 "이미 열려 있습니다"로 막혀 결제 자체가
    * 불가능했다 — 파는 쪽이 못 팔게 막고 있었다. 상품마다 따로 본다.
    */
-  /* 도메인·토큰·다시 생성은 '이미 샀다'는 개념이 없다(서버가 중복·갱신 시점을 따로 판정) */
+  /* 도메인은 '이미 샀다'는 개념이 없다(서버가 중복·갱신 시점을 따로 판정) */
   /* 묶음은 계획서나 홈페이지 중 하나라도 이미 있으면 살 수 없다(서버 기준과 같게) — 동의를 다 받은 뒤 거절하지 않게 미리 알린다 */
   const bundleBlocked = isBundle && (info?.paid === true || homepageInfo?.editable === true);
   const bothOwned = info?.paid === true && homepageInfo?.editable === true;
-  const alreadyOwned = bundleBlocked ? true : extra || isRegen ? false : isHomepage ? homepageInfo?.editable === true : info?.paid === true;
+  const alreadyOwned = bundleBlocked ? true : extra ? false : isHomepage ? homepageInfo?.editable === true : info?.paid === true;
+
+  if (closedProduct) return null;
 
   /* 홈페이지 단독 가격은 그 사업의 계획서를 결제한 분 전용(서버도 같은 기준으로 막는다) — 아직이면 묶음으로 안내한다 */
   if (isHomepage && planId && info && !info.unavailable && info.paid === false && homepageInfo?.editable !== true) {
@@ -358,7 +354,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
   const payAmount: number | null = extra ? extra.price : isHomepage ? (homepageInfo?.price ?? HOMEPAGE_PRODUCT_AMOUNT) : info ? info.price : null;
   /*
    * 지금 이 화면에서 결제할 수 없는 경우 — 결제 줄·결제 뒤 안내를 빼고 짧은 안내와 돌아가기만 둔다.
-   * 앱에서 팔지 않는 상품(도메인·토큰)은 '다른 곳에서 사라'고 안내하지 않는다(App Store 3.1.1).
+   * 앱에서 팔지 않는 상품(도메인)은 '다른 곳에서 사라'고 안내하지 않는다(App Store 3.1.1).
    */
   const notSoldInApp = native !== null && !appSellable;
   const paymentsOff = native === null && info !== null && !info.payable;
@@ -382,10 +378,11 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
               {/* 문서 종류를 고르는 화면은 없어졌다 — 종류 이름(planType)이나 '다른 유형' 안내 대신 이 사업의 계획서로 말한다 */}
               이 사업의 사업계획서 전체 항목이 열리고, 완성 후 {PPT_GENERATION_VERIFIED ? "PDF·Word·발표용 PPT" : "PDF·Word"}로 내려받을 수 있어요.
               {!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 준비 중이라 이번 결제에는 들어가지 않아요."}
-              {" "}항목별 ‘다시 생성’ {REGEN_INCLUDED}회가 포함돼요.
             </>
           )}
         </p>
+        {/* 결제 바로 전 — 계획서에 들어갈 답을 한 번 보이고, 다르면 결제 전에 고치게 한다(결제한 계획서는 다시 쓰지 않는다 · 2026-11-30) */}
+        {(product === "plan" || product === "bundle") && planId && !isSamplePlan(planId) && info?.paid === false && !notSoldInApp && <AnswerCheck planId={planId} />}
 
         {notSoldInApp ? null : extra ? (
           <div className={styles.price}>
@@ -455,16 +452,10 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
               { key: "personalizedDigitalNoRefund", ...(native && (product === "plan" || product === "bundle" || product === "homepage") ? (
                   /* 앱 결제 — 환불은 스토어가 한다. 직접 환불을 약속하지 않는다 */
                   { label: "결제 후 바로 작성 시작과 환불 제한에 동의", note: <>결제가 끝나면 사업계획서 작성이 바로 시작돼요. 작성이 시작되지 못했거나 실패하면 전액 환불 대상이에요. 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않아요(내 사업에 맞춘 디지털 콘텐츠라 전자상거래법 제17조 제2항에 따라 단순 변심에 따른 청약철회가 제한돼요). 앱에서 결제한 주문의 환불은 {storeName}에 신청해요.</> }
-                ) : native && product === "regen" ? (
-                  { label: "추가 횟수 환불 기준에 동의", note: <>앱에서 결제한 주문의 환불은 {storeName}에 신청해요. 환불 여부는 스토어 기준에 따라요.</> }
-                ) : product === "regen" ? (
-                  { label: "추가 횟수 환불 기준에 동의", note: <>사용하지 않은 횟수는 결제일부터 7일 이내에 전액 환불을 요청할 수 있고, 일부라도 사용했다면 남은 횟수에 해당하는 금액을 환불합니다.</> }
                 ) : product === "domain-purchase" ? (
                   { label: "도메인 구매·연결 환불 기준에 동의", note: <>도메인을 등록하기 전에는 전액 환불합니다. 등록한 뒤에는 첫해 등록비 {DOMAIN_PURCHASE_REGISTRATION_AMOUNT.toLocaleString("ko-KR")}원을 뺀 {DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원에 연결·호스팅 환불 기준(연결 완료 후 7일 이내 전액, 그 뒤 남은 개월 수만큼 월할)을 적용합니다. 등록한 도메인은 이용자 명의이며, 환불하거나 해지해도 도메인은 이용자에게 남습니다. 등록을 위해 등록 명의자 이름·이메일·연락처·주소를 도메인 등록기관(.com 은 Cloudflare, Inc.(미국), .kr·.co.kr 은 ㈜가비아 등)에 제공하는 데 동의합니다.</> }
                 ) : product === "domain" ? (
                   { label: "도메인 연결 환불 기준에 동의", note: <>연결을 완료하기 전이나 연결 완료 후 7일 이내에는 전액 환불하고, 그 이후에는 남은 개월 수만큼 월할로 환불합니다(사용한 달은 한 달로 계산, 수수료 없음). 가비아 등에서 직접 구매한 도메인 등록비는 환불 대상이 아닙니다.</> }
-                ) : product === "tokens" ? (
-                  { label: "AI 수정 토큰 유효기간·환불 기준에 동의", note: <>토큰은 충전일부터 1년 동안 이 홈페이지에서 사용할 수 있고, 기간이 지나면 남은 토큰은 소멸합니다. 사용하지 않았다면 7일 이내 전액 환불하고, 일부 사용했다면 유효기간 안에서 남은 토큰 비율만큼 환불합니다.</> }
                 ) : (
                   { label: "결제 후 바로 작성 시작과 환불 제한에 동의", note: <>결제가 끝나면 사업계획서 작성이 바로 시작됩니다. 작성이 시작되지 못했거나 실패하면 전액 환불됩니다. 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않습니다(내 사업에 맞춘 디지털 콘텐츠라 전자상거래법 제17조 제2항에 따라 단순 변심에 따른 청약철회가 제한됩니다). 제공된 내용에 하자가 있거나 표시·광고와 다르게 제공된 경우에는 관계 법령에 따라 환불받을 수 있습니다.</> }
                 )) },

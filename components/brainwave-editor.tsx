@@ -257,7 +257,8 @@ export function BrainwaveEditor({
       if (aiRequest.current === controller) aiRequest.current = null;
     }
   };
-  const tokenPayHref = ai.planId ? `/plan/pay?planId=${encodeURIComponent(ai.planId)}&product=tokens` : "";
+  /* AI 수정 토큰은 팔지 않는다(2026-11-30 상품 정리) — 충전 링크를 두지 않는다 */
+  const tokenPayHref = "";
 
   const commit = (next: Over) => {
     const before = overRef.current;

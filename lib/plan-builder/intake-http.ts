@@ -22,6 +22,7 @@ import { ksicPath, searchKsic, sectorForKsic } from "./ksic";
 import { intakeJobExpired } from "./intake-timing";
 import { classifyEditRequest, EDIT_DAILY_LIMIT } from "./intake-edit-filter";
 import { narrationFacts } from "./work-narration-facts";
+import { resolvePlanAccess } from "./access";
 
 // 진행 중인 AI 작업이 있으면 서버 시각 기준 경과 시간을 함께 보낸다. 화면은 이 값으로 게이지를 이어 그린다.
 // 기본 질문을 다 마쳤으면 사업 방향 정리 대기 문구에 쓸 사실(코드 계산, AI 0회)도 붙인다 — 못 만들면 문구에서 빠질 뿐 응답은 그대로다.
@@ -145,7 +146,7 @@ export async function intakePost(request: Request, prepare: (request: Request) =
     // 손님 AI 하루 한도: AI 작업을 만들기 바로 앞에서 센다(saveIntakeCommand 안 — 거절 · 같은 요청 다시 보내기 · AI가 필요 없는 메모는 세지 않는다).
     // 한도에 닿으면 이번 요청은 저장하지 않고(입력은 화면에 남는다) 로그인 필요 응답과 같은 모양으로 돌려준다. 이미 저장된 답은 그대로다.
     const beforeAiJob = (kind: string) => chargeGuestAi(identity, intakeJobUnits(kind), `intake-${kind}`);
-    const result = await withUsageContext({ planId: command.planId, ownerHash: identity.hash }, () => saveIntakeCommand(identity.hash, command, { aiAvailable, aiAllowed: !aiLimited && !editLimited && !capReached, editRoute, beforeAiJob }))
+    const result = await withUsageContext({ planId: command.planId, ownerHash: identity.hash }, () => saveIntakeCommand(identity.hash, command, { aiAvailable, aiAllowed: !aiLimited && !editLimited && !capReached, editRoute, beforeAiJob, isPaid: async plan => (await resolvePlanAccess(plan.planType, plan.id)).paid }))
       .catch(error => { if (error instanceof IntakeError && error.code === GUEST_AI_LIMIT_CODE) return null; throw error; });
     if (!result) return json(guestAiLimitBody(scope), 401);
     if (result.job) await withUsageContext({ planId: result.plan.id, ownerHash: identity.hash }, () => dispatchIntakeJob({ ownerHash: identity.hash, planId: result.plan.id, jobId: result.job!.id }));

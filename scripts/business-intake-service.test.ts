@@ -901,7 +901,33 @@ async function main() {
       const section = (await loadPlanState(session.ownerHash)).plans.find(item => item.id === session.planId)!.sections["market/customer"];
       assert.ok(section.markdown.endsWith("한 세트 49,000원"));
       assert.equal(saved.snapshot.documentStatus, "stale");
-      assert.equal(saved.snapshot.freeReflects, 2, "a plan paid under the 2026-10-09 terms starts with two free fact reflects");
+    });
+
+    await check("after the paid writing starts, answers and chat edits are refused; questions and the name stay open (2026-11-30)", async () => {
+      const session = await start();
+      await withDocument(session);
+      const lockPaid = async () => {
+        const state = await loadPlanState(session.ownerHash);
+        const plan = state.plans.find(item => item.id === session.planId)!;
+        plan.answers.__coach_generation = { revision: coachDocumentRevision(readCoach(plan.answers)!), runId: "coach-paid", keys: ["market/customer"], paid: true, receipts: [], dispatchState: "dispatched" } as never;
+        plan.updatedAt = new Date(Date.now() + 2000).toISOString();
+        await savePlanState(session.ownerHash, state);
+      };
+      const sendPaid = async (command: Command, paid: boolean) => {
+        const current = await load(session);
+        return saveIntakeCommand(session.ownerHash, { ...command, planId: session.planId, revision: current.coach.revision, requestId: randomUUID() }, { aiAvailable: false, aiAllowed: false, isPaid: async () => paid });
+      };
+      // 결제했어도 작성을 시작하기 전(결제 전 첫 항목만)에는 답을 고칠 수 있다
+      await sendPaid({ action: "answer", questionId: "price", value: 52000 }, true);
+      await lockPaid();
+      const before = await load(session);
+      for (const command of [{ action: "answer", questionId: "price", value: 48000 }, { action: "edit", message: "가격을 4만 8천원으로" }, { action: "edit-apply" }, { action: "design" }] as Command[]) {
+        await assert.rejects(sendPaid(command, true), (error: unknown) => error instanceof IntakeError && error.code === "paid_locked" && error.status === 409, `${command.action} is refused`);
+      }
+      assert.deepEqual((await load(session)).intake.answers, before.intake.answers, "nothing changed");
+      // 결제 확인이 '아니요'(예: 환불로 다시 잠김)면 예전처럼 고칠 수 있다
+      await sendPaid({ action: "answer", questionId: "price", value: 48000 }, false);
+      await sendPaid({ action: "name", value: "새 이름 반찬" }, true);
     });
 
     await check("plan edit chat needs a document and answers off-topic requests without any AI call", async () => {

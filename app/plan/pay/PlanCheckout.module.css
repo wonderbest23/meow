@@ -229,3 +229,21 @@
 .card .icon::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--app-primary); border-radius: inherit; opacity: 0; pointer-events: none; animation: state-icon-ring .7s ease-out .3s; }
 .card .icon > svg { transform-origin: 50% 15%; animation: state-icon-ding .65s ease-in-out .35s both; }
 @media (prefers-reduced-motion: reduce) { .card .icon, .card .icon::after, .card .icon > svg { animation: none; } }
+
+/* 결제 바로 전 '이 답으로 써요'(AnswerCheck) — 결제한 계획서는 다시 쓰지 않아 결제 전이 답을 바꾸는 마지막 때다(2026-11-30) */
+.answers {
+  margin: 0 0 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--app-line, #e4e7ec);
+  border-radius: 12px;
+  background: var(--app-surface-soft, #f8fafc);
+  text-align: left;
+}
+.answers h2 { margin: 0 0 8px; font-size: .9375rem; font-weight: 700; color: var(--text-strong, var(--app-text)); }
+.answers dl { margin: 0; display: grid; gap: 6px; }
+.answers dl > div { display: grid; grid-template-columns: minmax(84px, 32%) 1fr; gap: 10px; font-size: .8125rem; line-height: 1.5; }
+.answers dt { color: var(--text-muted, #667085); }
+.answers dd { margin: 0; color: var(--text-strong, var(--app-text)); overflow-wrap: anywhere; }
+.answers p { margin: 10px 0 8px; font-size: .8125rem; line-height: 1.55; color: var(--text-body, var(--app-body)); }
+.answersFix { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; font-size: .875rem; font-weight: 600; color: var(--app-link, #1d4ed8); text-decoration: none; }
+.answersFix:hover { text-decoration: underline; }

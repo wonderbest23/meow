@@ -1,5 +1,5 @@
 import { AppleIapError, verifyAppleJws, type AppleTransaction } from "./apple-iap";
-import { APP_BUNDLE_ID, iapProductFromStoreId } from "./iap-products";
+import { APP_BUNDLE_ID, orderProductFromStoreId } from "./iap-products";
 import { iapOrderId } from "./iap-orders";
 import { closeRefundedProduct, orderProduct } from "./refund-effects";
 import { getPaymentOrder, markStoreOrderRefunded, recordPaymentEvent } from "./repository";
@@ -100,7 +100,8 @@ function orderLines(order: PaymentOrder | null, orderId: string) {
 function orderMismatch(order: PaymentOrder, transaction: NotificationTransaction, environment: string): string | null {
   if ((order.method as string) !== "APPLE_IAP") return "애플 결제 주문이 아님";
   if (order.providerStatus !== `APPLE_${environment.toUpperCase()}`) return `결제 환경이 다름(주문 ${order.providerStatus ?? "없음"}, 알림 ${environment})`;
-  const product = iapProductFromStoreId(transaction.productId);
+  // 예전에 산 다시 생성 10회(판매 종료)의 환불 알림도 그 주문으로 읽는다
+  const product = orderProductFromStoreId(transaction.productId);
   if (!product || orderProduct(order) !== product) return `상품이 다름(주문 ${orderProduct(order)}, 알림 ${transaction.productId})`;
   return null;
 }

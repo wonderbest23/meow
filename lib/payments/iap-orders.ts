@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getServerSupabase } from "../persistence";
-import { REGEN_PACK_COUNT, TERMS_VERSION } from "./domain";
+import { TERMS_VERSION } from "./domain";
 import type { IapProduct } from "./iap-products";
 import { productAmount, productName } from "./plan-orders";
 import { isProductionPaymentRuntime } from "./production-runtime";
@@ -101,14 +101,6 @@ export async function recordIapPurchase(input: IapRecordInput): Promise<{ orderI
     if (!existing || existing.owner_id !== input.userId) throw new IapOrderError("IAP_RECEIPT_USED", "이미 다른 계정에 반영된 결제입니다.");
     if (existing.opportunity?.planId !== input.planId || existing.opportunity?.product !== input.product) throw new IapOrderError("IAP_RECEIPT_USED", "이미 다른 사업에 반영된 결제입니다.");
     firstCompletion = false;
-  }
-  // 다시 생성 묶음은 횟수를 넣는다 — 카드 결제(settle_nicepay_plan_order)와 같은 표·같은 값. 주문번호가 같으면 다시 넣지 않는다
-  if (input.product === "regen") {
-    const { error: packError } = await supabase.from("plan_regen_packs").upsert(
-      { plan_id: input.planId, owner_hash: input.userId, order_id: orderId, granted: REGEN_PACK_COUNT, amount },
-      { onConflict: "order_id", ignoreDuplicates: true },
-    );
-    if (packError) throw packError;
   }
   return { orderId, firstCompletion };
 }
