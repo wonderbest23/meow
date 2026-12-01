@@ -2,7 +2,7 @@ import { patchDocumentAmounts } from "./fact-patch";
 import { factFallbackReply, finalizeGroundedReply, groundTaxQuestion, noFactReply } from "../business-facts/answer";
 import { factsForPrompt } from "../business-facts";
 import { createHash } from "node:crypto";
-import { classifyEditRequest, EDIT_REPLIES, EDIT_REPLIES_BEFORE_DOCUMENT, objectParticle, topicParticle, type EditRoute } from "./intake-edit-filter";
+import { classifyEditRequest, editFixedReply, objectParticle, topicParticle, type EditRoute } from "./intake-edit-filter";
 import { z } from "zod";
 import { completeJson } from "../llm/complete";
 import { resolveIntakeLLMConfig, intakeBetaSafetyRequired } from "../llm/intake-policy";
@@ -201,7 +201,7 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       // 정말 다른 사업이면 AI가 '새 대화'로 안내한다(chatIntake). 빈 말 · 인사만 정해진 답으로 끝난다.
       const route = beforeDocument && (classified === "style" || classified === "new_business") ? "in_scope" : classified;
       if (text) coach.messages.push({ id: command.requestId, role: "user", text, at });
-      if (route !== "in_scope") coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: (beforeDocument ? EDIT_REPLIES_BEFORE_DOCUMENT : EDIT_REPLIES)[route], at });
+      if (route !== "in_scope") coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: editFixedReply(route, text, beforeDocument), at });
       else {
         if (active(intake.job)) throw new IntakeError("ai_busy", "앞선 요청을 정리하고 있어요. 잠시 후 다시 보내 주세요", 409);
         if (!options.aiAvailable) throw new IntakeError("ai_unavailable", beforeDocument ? "지금은 채팅으로 반영할 수 없어요. 입력칸의 ＋에서 답을 직접 고칠 수 있어요" : "지금은 채팅 수정을 쓸 수 없어요. 계획서에서 문장으로 바로 고칠 수 있어요", 503);

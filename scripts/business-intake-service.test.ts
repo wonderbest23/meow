@@ -1023,6 +1023,10 @@ async function main() {
       const thanks = await send(session, { action: "edit", message: "고마워요" }, true);
       assert.equal(thanks.job, null, "small talk needs no AI");
       assert.equal(calls.length, quiet);
+      // 고맙다는 말은 인사로 받는다(2026-12-01 운영 점검)
+      assert.match((await load(session)).coach.messages.at(-1)?.text ?? "", /다행이에요/, "thanks is answered as thanks");
+      await send(session, { action: "edit", message: "ㅋㅋㅋ" }, true);
+      assert.equal(calls.length, quiet, "chit-chat needs no AI");
       assert.match((await load(session)).coach.messages.at(-1)?.text ?? "", /바꿀 내용을 먼저 보여 드릴게요/, "before the plan the fixed reply promises a confirm step, not an instant change");
 
       respond = () => completion({ answer: "대학생 손님이면 시험 기간 아침이 기회예요.", changes: [{ questionId: "customer", value: "근처 대학생" }], rethink: true });
