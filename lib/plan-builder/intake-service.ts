@@ -200,7 +200,12 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       // 계획서 전에는 고칠 문장이 없다 — 말투 · 새 사업처럼 보이는 말("친근하게 다가가는 동네 가게로 하고 싶어요")도 사업 이야기로 AI가 읽는다.
       // 정말 다른 사업이면 AI가 '새 대화'로 안내한다(chatIntake). 빈 말 · 인사만 정해진 답으로 끝난다.
       const route = beforeDocument && (classified === "style" || classified === "new_business") ? "in_scope" : classified;
-      if (text) coach.messages.push({ id: command.requestId, role: "user", text, at });
+      /*
+       * 실패한 요청의 [다시 요청]은 같은 말을 다시 보낸다 — 그 말은 이미 대화에 있으니 또 넣지 않는다(예전엔 같은 말풍선이 영구히 두 개, 2026-12-01 점검)
+       */
+      const lastUserText = coach.messages.filter(message => message.role === "user").at(-1)?.text;
+      const retried = intake.job?.kind === "edit" && intake.job.status === "failed" && (intake.job.request ?? "").trim() === text && lastUserText === text;
+      if (text && !retried) coach.messages.push({ id: command.requestId, role: "user", text, at });
       if (route !== "in_scope") coach.messages.push({ id: `${command.requestId}:reply`, role: "assistant", text: editFixedReply(route, text, beforeDocument), at });
       else {
         if (active(intake.job)) throw new IntakeError("ai_busy", "앞선 요청을 정리하고 있어요. 잠시 후 다시 보내 주세요", 409);
@@ -380,7 +385,11 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       if (command.action === "help" && !command.message) throw new IntakeError("message_required", "사업과 관련해 궁금한 점을 입력해 주세요");
       if (command.action === "help") {
         const lastUser = coach.messages.filter(message => message.role === "user").at(-1);
-        const alreadyStored = !!lastUser && lastUser.text === command.message && intake.notes.some(note => note.id === `${lastUser.id}:0` && note.intent === "question");
+        /*
+         * 같은 말이 이미 대화에 있으면 다시 넣지 않는다 — 질문 메모로 저장한 말, 값과 함께 읽어 메모로 저장한 말('200만원정도요? 근데 진짜 안돼요??'),
+         * 실패한 질문 답의 [다시 요청](2026-12-01 점검: 같은 말풍선이 두 번 남았다)
+         */
+        const alreadyStored = !!lastUser && lastUser.text === command.message && (intake.notes.some(note => note.id === `${lastUser.id}:0`) || intake.job?.kind === "help" && intake.job.status === "failed" && intake.job.request === command.message);
         if (!alreadyStored) storeDeferredNote(coach, intake, { ...command, noteIntent: "question" }, at);
       }
       if (command.action === "design" && !coach.ready) throw new IntakeError("business_required", "살펴볼 사업을 고르거나 생각한 사업을 먼저 적어 주세요");

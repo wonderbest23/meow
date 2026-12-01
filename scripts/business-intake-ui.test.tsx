@@ -906,7 +906,7 @@ async function main() {
   const editJob = { ...runningJob, kind: "edit" as const, status: "complete" as const, request: "바꿔 주세요", proposal: [{ questionId: editQuestion.id, value: "새 값으로" }] };
   const editCard = (job: typeof editJob & { proposalStatus?: "applied" | "dismissed" }) => renderToStaticMarkup(<EditChatTurn snapshot={{ ...summarized, intake: { ...summarized.intake, job } }} disabled={false} onSend={noop} onApply={noop} onDismiss={noop} />);
   const pendingEdit = editCard(editJob);
-  assert.ok(pendingEdit.includes("data-edit-proposal") && pendingEdit.includes("이렇게 바꿀게요") && pendingEdit.includes("새 값으로") && pendingEdit.includes(">바꾸기</button>") && pendingEdit.includes(">취소</button>"), pendingEdit);
+  assert.ok(pendingEdit.includes("data-edit-proposal") && pendingEdit.includes("이렇게 바꿀게요") && pendingEdit.includes("새 값으로") && pendingEdit.includes(">바꾸기</button>") && pendingEdit.includes(">그대로 두기</button>"), pendingEdit);
   assert.ok(!editCard({ ...editJob, proposalStatus: "applied" }).includes("data-edit-proposal"), "applied proposals are not offered again");
   assert.ok(!editCard({ ...editJob, proposalStatus: "dismissed" }).includes("data-edit-proposal"), "dismissed proposals are not offered again");
   const busySummary = renderToStaticMarkup(<BusinessSummary onStructure={noop} snapshot={{ ...nextSnapshot({}, { design: undefined }), intake: { ...summarized.intake, job: runningJob }, jobClock: { elapsedMs: 5_000, expectedMs: 25_000, limitMs: 60_000 } }} disabled aiBusy prepared={false} onEdit={noop} onDetails={noop} onDesign={noop} onPrepare={noop} />);

@@ -17,3 +17,7 @@ console.log("business-intake-edit-filter tests passed");
   for (const text of ["고마워요", "감사합니다", "수고하셨어요"]) assert.equal(editFixedReply("off_topic", text, true), THANKS_REPLY, text);
   assert.equal(editFixedReply("off_topic", "오늘 날씨 어때", true), EDIT_REPLIES_BEFORE_DOCUMENT.off_topic);
 }
+
+// 날씨가 들어간 사업 걱정은 잡담이 아니다(2026-12-01 점검)
+for (const text of ["날씨 추워지면 아이스크림 손님 줄지 않을까", "비 오는 날씨엔 배달이 늘까요"]) assert.equal(classifyEditRequest(text), "in_scope", text);
+for (const text of ["오늘 날씨 어때", "날씨 좋네"]) assert.equal(classifyEditRequest(text), "off_topic", text);

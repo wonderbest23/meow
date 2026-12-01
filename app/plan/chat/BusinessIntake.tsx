@@ -728,7 +728,9 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       const initialText = pending.command.action === "start" ? pending.command.message ?? (typeof pending.command.value === "string" ? pending.command.value : { exploring: "아이디어를 찾고 있어요", startup: "생각한 사업이 있어요", operating: "사업을 운영 중이에요" }[pending.command.mode ?? "startup"]) : null;
       beginReply(pending.command.requestId, initialText);
     }
-    if (SENT_BUBBLE_ACTIONS.has(pending.command.action) && pending.command.message?.trim()) setSentBase({ requestId: pending.command.requestId, users: planRef.current?.coach.messages.filter(message => message.role === "user").length ?? 0 });
+    /* 이미 대화 마지막 손님 말과 같은 글(다시 요청 · 저장한 질문에 AI 답 받기)은 다시 그리지 않는다 — 서버도 다시 넣지 않는다 */
+    const lastSaid = planRef.current?.coach.messages.filter(message => message.role === "user").at(-1)?.text.trim();
+    if (SENT_BUBBLE_ACTIONS.has(pending.command.action) && pending.command.message?.trim() && pending.command.message.trim() !== lastSaid) setSentBase({ requestId: pending.command.requestId, users: planRef.current?.coach.messages.filter(message => message.role === "user").length ?? 0 });
     else setSentBase(null);
     busyRef.current = true; setBusy(true); setStatus("saving"); setError(""); setLogin(false); setResume(""); setPrepareFailed(false);
     // Keep the edited question visible until acknowledgement; a failed request must retain its composer.
@@ -1534,9 +1536,9 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     hasPlan: !!plan, question: !!question, waitingQuestion: !!replyTurn, designing: designRunning || designStarting, directionShown,
     writing: generating, documents: !!plan?.hasDocuments, missing: plan?.missingSections ?? 0, paid: paidPlan, unpaid: unpaidPlan,
     planPane: !pro || !studioSide || studioSide === "plan", editable: !rewriteClosed,
-    confirming: changeConfirmOpen,
+    replying: chatReplying, confirming: changeConfirmOpen, rethinkOnly: changeConfirmOpen && !job?.proposal?.length,
   });
-  const coachPlaceholder = !plan ? composerPlaceholder("first", wide) : replyTurn ? composerPlaceholder("next-question", wide) : changeConfirmOpen ? composerPlaceholder("confirm-change", wide) : editTurn ? composerPlaceholder("done-edit", wide) : draft.mode === "ideas" && plan.intake.mode === "exploring" ? "원하는 사업을 적어 주세요" : question?.id === "candidate" && questionDraft.custom ? "어떤 사업인지 한 문장으로 적어 주세요" : question?.id === "industry" ? "업종 이름으로 찾기 (예: 네일, 반찬, 학원)" : question?.id === "business" ? "한 문장으로 적어 주세요 (예: 맞벌이 가정에 반찬 정기배송)" : question && (question.options?.length || ["single", "multi"].includes(question.kind) || question.kind === "number") ? "직접 적거나 궁금한 걸 물어보세요" : placeState ? composerPlaceholder(placeState, wide) : "메시지 보내기";
+  const coachPlaceholder = !plan ? composerPlaceholder("first", wide) : replyTurn ? composerPlaceholder("next-question", wide) : chatReplying ? composerPlaceholder("replying", wide) : changeConfirmOpen ? composerPlaceholder(job?.proposal?.length ? "confirm-change" : "confirm-rethink", wide) : editTurn ? composerPlaceholder("done-edit", wide) : draft.mode === "ideas" && plan.intake.mode === "exploring" ? "원하는 사업을 적어 주세요" : question?.id === "candidate" && questionDraft.custom ? "어떤 사업인지 한 문장으로 적어 주세요" : question?.id === "industry" ? "업종 이름으로 찾기 (예: 네일, 반찬, 학원)" : question?.id === "business" ? "한 문장으로 적어 주세요 (예: 맞벌이 가정에 반찬 정기배송)" : question && (question.options?.length || ["single", "multi"].includes(question.kind) || question.kind === "number") ? "직접 적거나 궁금한 걸 물어보세요" : placeState ? composerPlaceholder(placeState, wide) : "메시지 보내기";
   /*
    * 코치 채팅: 고른 칩은 입력창에 글로 채워진다 — 칩을 누르는 것도 채팅을 치는 것처럼 보이게(소유자 피드백 2026-10-09).
    * 정해진 개수를 다 고르면 바로 보내고, 덜 골랐으면 입력창의 보내기로 보낸다(칩 옆 '이대로 보내기'는 없앴다).
@@ -1568,7 +1570,11 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   // 메신저식 '읽음'은 달지 않는다 — AI 대화라 뜻이 없고 답 말풍선 아래 회색 글만 늘었다(여정 점검 2026-10-23)
   // '전달됨'은 뺐다 — 다음 질문이 곧바로 이어져 받았다는 표시가 따로 필요 없다(Claude·GPT처럼, 2026-11-29)
   // 바로 그린 말풍선(sentText)이 있으면 앞 말 아래 '보내는 중'은 붙이지 않는다 — 보낸 말은 이미 대화에 있다
-  const receipt = busy && !answerQueueOpen && !sentText ? "보내는 중" : undefined;
+  /*
+   * '보내는 중'은 마지막 손님 말 밑에 붙는다 — 방금 그 말을 보낸 요청(답 · 시작 · 자세히)일 때만. 바꾸기 · 이름 고르기 · 방향 정리 · 계획서 만들기처럼
+   * 글 없이 누르는 동작에도 붙어 몇 분 전 말 밑에 '보내는 중'이 떴다(2026-12-01 점검).
+   */
+  const receipt = busy && !answerQueueOpen && !sentText && ["answer", "start", "details", "message"].includes(draft.pending?.command.action ?? "") ? "보내는 중" : undefined;
   /*
    * 화면 낭독기 알림 — 늘 붙어 있는 알림 칸 하나에 새 질문과 다 받은 AI 답만 넣는다(받는 중인 글은 넣지 않는다).
    * 예전엔 '저장됨'만 읽히고 다음 질문은 읽히지 않았다(접근성 점검 2026-10-22). 처음 불러온 대화는 다시 읽지 않는다.

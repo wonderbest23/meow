@@ -124,14 +124,20 @@ for (let seed = 1; seed <= 400; seed++) {
   assert.equal(pick({ directionShown: true, confirming: true } as Partial<typeof base>), "confirm-change");
   assert.equal(pick({ directionShown: true, documents: true, editable: true, confirming: true } as Partial<typeof base>), "confirm-change");
   assert.match(composerPlaceholder("confirm-change", true), /바꾸기.*그대로 두기/);
+  // 바꿀 값 없이 '방향 다시 정리'만 묻는 카드는 단추가 다시 정리하기 · 그대로 두기 — 안내 글도 같은 이름으로
+  assert.equal(pick({ directionShown: true, confirming: true, rethinkOnly: true } as Partial<typeof base>), "confirm-rethink");
+  assert.match(composerPlaceholder("confirm-rethink", true), /다시 정리하기.*그대로 두기/);
+  // 보낸 말에 답을 쓰는 중에는 '계획서를 만들어 보세요'가 아니라 기다림 안내(2026-12-01 점검)
+  assert.equal(pick({ directionShown: true, replying: true } as Partial<typeof base>), "replying");
   // 모든 조합(2^12)을 돌려 상태 규칙이 어긋나지 않는지 — 경우의 수를 사람이 고르지 않는다
-  const keys = ["hasPlan", "question", "waitingQuestion", "designing", "directionShown", "writing", "documents", "paid", "unpaid", "planPane", "editable", "confirming"] as const;
+  const keys = ["hasPlan", "question", "waitingQuestion", "designing", "directionShown", "writing", "documents", "paid", "unpaid", "planPane", "editable", "confirming", "replying"] as const;
   for (let mask = 0; mask < 1 << keys.length; mask++) {
     const input = { ...base, missing: 0, ...Object.fromEntries(keys.map((key, index) => [key, !!(mask & 1 << index)])) } as typeof base & { confirming: boolean };
     const state = composerState(input);
     const label = JSON.stringify(input);
     if (!input.hasPlan) { assert.equal(state, "first", label); continue; }
     if (input.writing) { assert.equal(state, "writing", label); continue; }
+    if ((input as { replying?: boolean }).replying) { assert.equal(state, "replying", label); continue; }
     if (input.confirming) { assert.equal(state, "confirm-change", `${label}: 바꾸기 카드가 있으면 늘 그 안내`); continue; }
     assert.notEqual(state, "confirm-change", label);
     if (input.documents) assert.ok(state !== "designed" && state !== "designing" || input.designing && !input.waitingQuestion && !input.question, `${label}: 계획서가 있는데 '방향 정리' 안내`);

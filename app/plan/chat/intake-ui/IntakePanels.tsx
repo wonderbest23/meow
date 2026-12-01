@@ -591,7 +591,7 @@ export function EditChatTurn({ snapshot, disabled, onSend, onApply, onDismiss, p
         return <p key={change.questionId}><span>{question?.label ?? change.questionId}</span>{before && <s>{before}</s>}{pro && before && <ArrowRight size={13} className={styles.changeArrow} aria-hidden="true" />}<strong>{after}</strong></p>;
       })}
       {pro && !!chapters?.length && <ul className={styles.changeChapters} aria-label="계획서에서 바뀌는 장">{chapters.map(chapter => <li key={chapter}>{chapter}</li>)}</ul>}
-      <div className={styles.chipRow}><button type="button" className={`${styles.chip} ${styles.chipStrong}`} disabled={disabled} onClick={onApply}>바꾸기</button><button type="button" className={styles.chip} disabled={disabled} onClick={onDismiss}>취소</button></div>
+      <div className={styles.chipRow}><button type="button" className={`${styles.chip} ${styles.chipStrong}`} disabled={disabled} onClick={onApply}>바꾸기</button><button type="button" className={styles.chip} disabled={disabled} onClick={onDismiss}>그대로 두기</button></div>
     </div>}
     {!running && !pending && !pro && <div className={styles.chipRow}>{examples.map(text => <button key={text} type="button" className={styles.chip} disabled={disabled} onClick={() => onSend(text)}>{text}</button>)}</div>}
   </section>;
@@ -1054,7 +1054,7 @@ export function JobProgress({ snapshot, announce = false, variant = "gauge" }: {
   // In the conversation the job reads like the coach replying: current step beside the name, a typing bubble,
   // and elapsed time only once it runs longer than usual.
   if (variant === "chat") return <div className={styles.jobChat} data-kind={job.kind} data-job-chat>
-    <ThinkingLine title={title} note={view.slow ? `평소보다 오래 걸리고 있어요 · ${view.elapsedSeconds}초` : job.kind === "design" ? "기본 질문이 끝나서 바로 정리를 시작했어요. 보통 1~2분 걸려요." : "답변은 저장돼 있어요. 나가도 결과는 여기 남아요."} />
+    <ThinkingLine title={title} note={view.slow ? `평소보다 오래 걸리고 있어요 · ${view.elapsedSeconds}초` : job.kind === "design" ? "기본 질문이 끝나서 바로 정리를 시작했어요. 보통 1~2분 걸려요." : job.kind === "help" || job.kind === "ideas" || job.kind === "edit" ? "보낸 말은 저장돼 있어요. 나가도 답은 여기 남아요." : "답변은 저장돼 있어요. 나가도 결과는 여기 남아요."} />
     {announce && <span className={styles.srOnly} role="status" aria-live="polite">{title}</span>}
   </div>;
   return <div className={styles.jobProgress} data-kind={job.kind}>
