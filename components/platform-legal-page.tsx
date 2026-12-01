@@ -3,8 +3,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { LegalBackLink } from "./legal-back-link";
 import { createLegalDocument, evaluatePlatformLaunchReadiness, type LegalDocumentType } from "../lib/platform-legal/domain";
-import { paymentsEnabled } from "../lib/payments/config";
-import { manualTransferPaymentConfigured } from "../lib/payments/manual-transfer";
+import { nicepayConfigured } from "../lib/payments/nicepay-client";
 import { getPlatformLegalSettings } from "../lib/platform-legal/repository";
 
 /* 탭 순서 — 앱 안 약관·정책 화면(/plan/info)과 같게(감사 2026-10-23: 두 화면 순서가 달랐다) */
@@ -31,7 +30,7 @@ export async function PlatformLegalPage({ type }: { type: LegalDocumentType }) {
   const document = createLegalDocument(type, settings, { inApp });
   const readiness = evaluatePlatformLaunchReadiness(settings, {
     authConfigured: Boolean(process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
-    paymentsConfigured: paymentsEnabled() && manualTransferPaymentConfigured(),
+    paymentsConfigured: nicepayConfigured(),
   });
 
   return (
