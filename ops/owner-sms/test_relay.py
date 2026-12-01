@@ -341,7 +341,7 @@ ORDER = "PB-mg1abc2d-0123456789ab"
 
 def v4_request(event_type, params, recipient="01012345678", event_id=None, mode="live", extra=None, **more):
     data = {"version": 4, "eventId": event_id or str(uuid.uuid4()), "mode": mode, "service": "oneulstart", "eventType": event_type, "params": params}
-    if event_type in ("payment-paid",):
+    if event_type in ("payment-paid", "refund-requested"):
         data["recipientCheck"] = hmac.new(CONFIG["secret"].encode(), ("recipient:" + CONFIG["ownerPhone"]).encode(), hashlib.sha256).hexdigest()
     else:
         data["recipient"] = recipient
@@ -402,6 +402,7 @@ class V4RelayTests(unittest.TestCase):
         self.assertLessEqual(sms_bytes(v4_message("homepage-lead-contact", {"name": "가" * 10, "phone": "01012345678"})), 90, "이름 10자·번호 11자리여도 SMS")
         self.assertLessEqual(sms_bytes(v4_message("payment-paid", {"product": "bundle", "amount": 10000000, "orderId": ORDER})), 90)
         self.assertLessEqual(sms_bytes(v4_message("payment-receipt", {"product": "bundle", "orderId": ORDER})), 90)
+        self.assertLessEqual(sms_bytes(v4_message("refund-requested", {"product": "bundle", "amount": 10000000, "orderId": ORDER})), 90, "환불 요청 알림도 늘 SMS")
         longest = v4_message("domain-connect-started", {"domain": "www." + "a" * 61 + ".co.kr"})
         self.assertGreater(sms_bytes(longest), 90)
         self.assertTrue(message_fits("domain-connect-started", longest), "길면 LMS")
@@ -409,6 +410,7 @@ class V4RelayTests(unittest.TestCase):
 
     def test_sends_each_event_to_the_right_phone(self):
         cases = [("payment-paid", {"product": "plan", "amount": 49000, "orderId": ORDER}, None),
+                 ("refund-requested", {"product": "plan", "amount": 49000, "orderId": ORDER}, None),
                  ("payment-receipt", {"product": "plan", "orderId": ORDER}, "01012345678"),
                  ("homepage-lead-contact", {"name": "김철수", "phone": "01099998888"}, "01012345678"),
                  ("lead-received", {"store": "오늘카페"}, "01099998888"),
@@ -419,6 +421,10 @@ class V4RelayTests(unittest.TestCase):
             self.assertEqual((status, result["status"], result["eventType"]), (200, "accepted", event), event)
         self.assertEqual([(event, recipient) for event, recipient, _ in self.sent], [(event, recipient) for event, _, recipient in cases])
         self.assertEqual(self.sent[0][2], "[오늘창업] 결제 사업계획서 49,000원 " + ORDER)
+        self.assertEqual(self.sent[1][2], "[오늘창업] 환불 요청 사업계획서 49,000원 " + ORDER)
+        # 환불 요청도 결제 알림처럼 값이 틀을 벗어나면 보내지 않는다
+        for bad in [{"product": "other", "amount": 1, "orderId": ORDER}, {"product": "plan", "amount": 0, "orderId": ORDER}, {"product": "plan", "amount": 1, "orderId": "x"}, {"product": "plan", "amount": 1, "orderId": ORDER, "extra": 1}]:
+            self.assertIsNone(v4_message("refund-requested", bad), bad)
 
     def test_invalid_requests_and_opt_ins(self):
         for args in [("payment-paid", {"product": "plan", "amount": 1, "orderId": ORDER}, "01012345678", None, "live", {"recipient": "01012345678"}),
