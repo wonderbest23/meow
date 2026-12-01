@@ -25,6 +25,7 @@ import { chatIntake, extractIntakeFields, helpIntake, parseIntakeNote } from "./
 import { EDITABLE_FACT_IDS } from "./fact-highlight";
 import { getServerSupabase } from "../persistence";
 import { notifyOwnerBySms } from "../notify/owner-sms";
+import { recordServiceFailure } from "../ops/failure-alerts";
 import { rateLimit } from "../rate-limit";
 import { GUEST_AI_LIMIT_CODE, GUEST_AI_LIMIT_MESSAGE } from "./guest-ai-budget";
 import { confirmedIntakeContext, ownerNotesContext } from "./intake-context";
@@ -139,6 +140,8 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
     const beforeIdeas = ideaInputFingerprint(coach, intake);
     if (intakeJobExpired(intake.job, Date.now())) {
       intake.job = { ...intake.job!, status: "failed", error: "응답 확인 시간이 지났어요. 원문은 보관되어 있어요", updatedAt: at };
+      // 사장님 실패 알림용 한 줄(lib/ops/failure-alerts) — 손님 작업이 끝나지 못하고 멈췄다
+      void recordServiceFailure("intake-expired", intake.job.kind);
       if (intake.job.kind === "ideas") intake.ideaTurns = (intake.ideaTurns ?? []).map(turn => turn.id === intake.job!.id ? { ...turn, status: "failed" } : turn);
       intake.notes = intake.notes.map(note => intake.job!.noteIds.includes(note.id) ? { ...note, status: "failed" } : note);
     }
@@ -454,6 +457,7 @@ export async function expireStaleIntakeJob(request: IntakeJobRequest) {
       if (!intakeJobExpired(job, Date.now())) throw new IntakeError("job_current", "진행 상태가 유효해요");
       job.status = "failed";
       job.error = "응답 확인 시간이 지났어요. 입력은 저장되어 있고 자동 정리만 미완료예요";
+      void recordServiceFailure("intake-expired", job.kind);
       if (job.kind === "ideas") intake.ideaTurns = (intake.ideaTurns ?? []).map(turn => turn.id === job.id ? { ...turn, status: "failed" } : turn);
       intake.notes = intake.notes.map(note => job.noteIds.includes(note.id) ? { ...note, status: "failed" } : note);
     });
@@ -742,6 +746,9 @@ export async function executeIntakeJob(request: IntakeJobRequest, execution: { r
       intake.notes = intake.notes.map(note => current.noteIds.includes(note.id) ? { ...note, status: "failed" } : note);
     }).catch(() => undefined);
     console.info("[business-intake-job]", JSON.stringify({ event: "failed", jobId: job.id, kind: job.kind, code: error instanceof IntakeError ? error.code : "unexpected", elapsedMs: Date.now() - startedAt }));
+    // 손님이 바꿔서 그만둔 작업(내용이 바뀜 · 새 요청이 앞섬)은 실패가 아니다 — 그 밖은 사장님 실패 알림용으로 남긴다
+    const code = error instanceof IntakeError ? error.code : "unexpected";
+    if (!["source_changed", "idea_source_changed", "job_superseded"].includes(code)) await recordServiceFailure("intake-job", `${job.kind}:${code}`);
     return { ok: false };
   }
 }

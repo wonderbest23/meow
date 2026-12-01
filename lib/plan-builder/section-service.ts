@@ -1,5 +1,6 @@
 import "server-only";
 import { withUsageContext } from "../llm/usage-context";
+import { recordServiceFailure, runFailureAlertsNow } from "../ops/failure-alerts";
 import { sweepDueLeadNotifications } from "../landing/lead-notifications";
 import { runWeeklyReportsNow } from "../landing/weekly-report-runner";
 import { pollAutoRegistrations } from "../landing/domain-registrar";
@@ -332,7 +333,9 @@ async function runServiceOperation(input: z.infer<typeof serviceRequestSchema>) 
         const payments = await step("payment_sweep", () => sweepConfirmingOrders());
         // 보관 기간이 지난 홈페이지 문의 지우기(개인정보 안내문의 보유 기간)
         const purged = await step("lead_purge", purgeExpiredLeadsNow);
-        const result = { ok: true, ...leads, weekly, tax, journey, domains, purged, payments };
+        // 손님 작업 실패 알림 — 크레딧 소진 · 키 오류는 바로, 그 밖은 매시 정각에 묶어서(lib/ops/failure-alerts)
+        const failures = await step("failure_alerts", runFailureAlertsNow);
+        const result = { ok: true, ...leads, weekly, tax, journey, domains, purged, payments, failures };
         // 실패·마이그레이션 필요 사유가 있으면 전체 결과를 남긴다(예약 실행 로그는 앞 200자만 남겨 뒤쪽 결과가 잘렸다)
         if (/_FAILED|query_failed|migration_required|delete_failed/.test(JSON.stringify(result))) console.warn("[sweep] attention", JSON.stringify(result).slice(0, 2000));
         return Response.json({ result });
@@ -342,6 +345,7 @@ async function runServiceOperation(input: z.infer<typeof serviceRequestSchema>) 
   } catch (error) {
     // 실패 이름을 남긴다(본문·개인정보 없이). 예전엔 버려서 로그에 "500"만 보였다.
     console.error("[plan-service] failed", JSON.stringify({ operation: input.operation, error: error instanceof Error ? error.message.slice(0, 120) : "UNKNOWN" }));
+    if (input.operation !== "sweepLeadNotifications") await recordServiceFailure("plan", input.operation);
     return Response.json({ error: "PLAN_SECTION_FAILED" }, { status: 500 });
   }
 }
