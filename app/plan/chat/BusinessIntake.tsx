@@ -1564,7 +1564,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   // 답 저장은 뒤에서 하므로(answerQueueOpen) '보내는 중'으로 붙잡지 않는다 — 실패하면 오류 안내가 따로 뜬다
   // 메신저식 '읽음'은 달지 않는다 — AI 대화라 뜻이 없고 답 말풍선 아래 회색 글만 늘었다(여정 점검 2026-10-23)
   // '전달됨'은 뺐다 — 다음 질문이 곧바로 이어져 받았다는 표시가 따로 필요 없다(Claude·GPT처럼, 2026-11-29)
-  const receipt = busy && !answerQueueOpen ? "보내는 중" : undefined;
+  // 바로 그린 말풍선(sentText)이 있으면 앞 말 아래 '보내는 중'은 붙이지 않는다 — 보낸 말은 이미 대화에 있다
+  const receipt = busy && !answerQueueOpen && !sentText ? "보내는 중" : undefined;
   /*
    * 화면 낭독기 알림 — 늘 붙어 있는 알림 칸 하나에 새 질문과 다 받은 AI 답만 넣는다(받는 중인 글은 넣지 않는다).
    * 예전엔 '저장됨'만 읽히고 다음 질문은 읽히지 않았다(접근성 점검 2026-10-22). 처음 불러온 대화는 다시 읽지 않는다.
