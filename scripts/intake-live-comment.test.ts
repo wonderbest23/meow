@@ -100,4 +100,16 @@ async function main() {
   assert.equal(isGreetingOnly("안녕?"), true);
 }
 
+/* 순서(2026-12-01 사장님): 첫 말 뒤 AI 한마디가 다 나온 다음에 질문 — 질문이 먼저 뜨고 한마디가 그 위로 끼어들지 않게. 실패 · 꺼짐이면 바로, 늦어도 8초 뒤엔 질문 */
+{
+  const live = readFileSync(new URL("../app/plan/chat/intake-ui/LiveComment.tsx", import.meta.url), "utf8");
+  assert.match(live, /export const LIVE_COMMENT_HOLD_MS = 8000;/);
+  assert.match(live, /setComment\(\{ text: "", streaming: true \}\); setHolding\(true\);/, "보내자마자 입력 중 점을 보이고 질문을 붙잡는다");
+  assert.match(live, /if \(response\.status !== 200 \|\| !response\.body\) throw new Error\("LIVE_COMMENT_OFF"\);/, "꺼짐(204)·실패면 바로 놓는다");
+  assert.match(live, /setComment\(received\.trim\(\) \? \{ text: received\.trim\(\), streaming: false \} : null\); setHolding\(false\);/);
+  assert.match(live, /return \{ comment, request, dismiss, holding \};/);
+  const intake = readFileSync(new URL("../app/plan/chat/BusinessIntake.tsx", import.meta.url), "utf8");
+  assert.match(intake, /key: "current", place: closingTurn [^\n]*value: \/\*[^*]*\*\/ liveComment\.holding \? null : <div ref=\{currentTur/, "한마디를 기다리는 동안 지금 질문 카드를 그리지 않는다");
+}
+
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -4,6 +4,8 @@ import { ChatSpeaker } from "./IntakePanels";
 import styles from "../intake.module.css";
 
 export type LiveCommentState = { text: string; streaming: boolean } | null;
+/** 한마디를 기다리며 다음 질문을 붙잡는 최대 시간 — 넘으면 한마디가 아직 흘러도 질문을 보인다 */
+export const LIVE_COMMENT_HOLD_MS = 8000;
 
 /**
  * 첫 사업 설명에 대한 AI 참고 의견을 받아 온다(시험 기능). 서버가 꺼져 있거나(204) 실패하면
@@ -11,6 +13,11 @@ export type LiveCommentState = { text: string; streaming: boolean } | null;
  */
 export function useLiveComment() {
   const [comment, setComment] = useState<LiveCommentState>(null);
+  /*
+   * 한마디가 다 나올 때까지 다음 질문을 잠깐 붙잡는다(holding) — 질문은 서버가 바로 주고 한마디는 AI 가 4~5초 뒤에 흘려,
+   * 먼저 뜬 질문 위로 한마디가 끼어들었다(2026-12-01 사장님: 순서가 거꾸로). 실패 · 꺼짐(204)이면 바로 놓고, 늦어도 HOLD_MS 뒤에는 놓는다.
+   */
+  const [holding, setHolding] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
 
   const request = useCallback(async (text: string) => {
@@ -18,6 +25,8 @@ export function useLiveComment() {
     const controller = new AbortController();
     controllerRef.current = controller;
     let received = "";
+    setComment({ text: "", streaming: true }); setHolding(true);
+    const release = window.setTimeout(() => { if (controllerRef.current === controller) setHolding(false); }, LIVE_COMMENT_HOLD_MS);
     try {
       const response = await fetch("/api/plan/chat/comment", {
         method: "POST",
@@ -25,8 +34,7 @@ export function useLiveComment() {
         body: JSON.stringify({ text }),
         signal: controller.signal,
       });
-      if (response.status !== 200 || !response.body) return;
-      setComment({ text: "", streaming: true });
+      if (response.status !== 200 || !response.body) throw new Error("LIVE_COMMENT_OFF");
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -47,19 +55,20 @@ export function useLiveComment() {
         }
       }
     } catch {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) { window.clearTimeout(release); return; }
     }
-    if (controllerRef.current === controller) setComment(received.trim() ? { text: received.trim(), streaming: false } : null);
+    window.clearTimeout(release);
+    if (controllerRef.current === controller) { setComment(received.trim() ? { text: received.trim(), streaming: false } : null); setHolding(false); }
   }, []);
 
   const dismiss = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = null;
-    setComment(null);
+    setComment(null); setHolding(false);
   }, []);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
-  return { comment, request, dismiss };
+  return { comment, request, dismiss, holding };
 }
 
 /*
