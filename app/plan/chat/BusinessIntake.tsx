@@ -1146,7 +1146,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     if (!composerVisible) return;
     // Plan edit chat: every message is an edit request; the server filters it before any AI call.
     // 묻는 말('?'로 끝나거나 '어떻게…')이면 바꾸기 대신 AI 답으로 — 계획서가 있어도 궁금한 걸 물을 수 있다
-    if (editTurn) { if (isConsultationText(composerVisible)) { if (!aiBusy) void send({ action: "help", message: composerVisible }, { composer: captureComposer() }); } else void send({ action: "edit", message: composerVisible }, { composer: captureComposer() }); return; }
+    // 계획서 뒤 대화: 결제 전이면 무엇을 적든 edit(AI 한 번이 답 · 바꿀 값을 함께 정한다, 2026-12-01), 결제했으면 답을 바꾸지 않으니 질문 답
+    if (editTurn) { if (rewriteClosed) { if (!aiBusy) void send({ action: "help", message: composerVisible }, { composer: captureComposer() }); } else void send({ action: "edit", message: composerVisible }, { composer: captureComposer() }); return; }
     // In coach chat the composer is the industry search box on the industry turn; results appear as chips to tap.
     // 보내기를 눌러도 아무 일이 없던 문제(2026-10-22) — 찾은 업종을 누르라고 한 줄로 알려 준다
     /*
@@ -1966,6 +1967,11 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
      * 물음표 없는 "구청 어디로 전화하면 됨"은 고칠 말로 가서 답 없이 방향만 다시 만들었다(AI 손님 41명 중 20명, 2026-11-17).
      */
     if (COACH_EDIT_CHAT && directionShown && !plan?.hasDocuments) { void send({ action: "edit", message: text }); return; }
+    /*
+     * 계획서 뒤(결제 전)도 같다 — 무엇을 적든 서버로 보내 AI 한 번이 답과 바꿀 값을 함께 정한다. 예전엔 물음표로 갈라 "가격을 9,000원으로 바꿔 주실 수 있나요?"가
+     * 질문 답으로 빠져 바꾸기 카드가 뜨지 않았다(2026-12-01 점검). 결제한 계획서는 답을 바꾸지 않으니 질문 답으로.
+     */
+    if (editChatReady) { setChatEditLocal(true); void send({ action: "edit", message: text }); return; }
     if (isConsultationText(text) || rewriteClosed) { void send({ action: "help", message: text }); return; }
     if (plan?.hasDocuments) {
       if (editChatReady) { setChatEditLocal(true); void send({ action: "edit", message: text }); return; }
