@@ -1051,7 +1051,10 @@ async function main() {
       assert.equal(applied.intake.answers.customer.value, "근처 대학생", "applied once the owner pressed 바꾸기");
       assert.equal(applied.intake.job?.proposalStatus, "applied");
       assert.notEqual(applied.coach.design?.sourceRevision, applied.coach.documentRevision, "the direction is out of date, so the screen redoes it");
-      assert.ok(applied.intake.notes.some(note => note.text === "고객은 근처 대학생으로 할래요" && note.intent === "memo"), "the words are kept for the next direction");
+      assert.ok(applied.intake.notes.some(note => note.text.startsWith("고객은 근처 대학생으로 할래요") && note.intent === "memo"), "the words are kept for the next direction");
+      // AI 가 대화에서 골라 준 것(답)도 같은 메모에 — 다시 정리할 때 무엇으로 바꿀지 알게(2026-12-01 '디스코드 말고')
+      const memo = applied.intake.notes.find(note => note.text.startsWith("고객은 근처 대학생으로 할래요"));
+      assert.ok(!applied.intake.job?.reply || memo?.text.includes(`대화에서 함께 정한 방향: ${applied.intake.job.reply}`), "the AI's pick travels with the memo");
       assert.equal(applied.coach.messages.at(-1)?.text, "말씀하신 대로 주요 고객을 바꿨어요. 이 기준으로 사업 방향을 다시 정리할게요.", "what changed, then the redo");
       await assert.rejects(send(session, { action: "edit-apply" }), (error: unknown) => error instanceof IntakeError && error.code === "edit_missing", "a proposal applies once");
 

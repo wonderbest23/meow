@@ -239,6 +239,12 @@ function hasLocalInput(draft: IntakeDraft) {
 
 /** 보던 자리에서 바뀌는 명령 — 보낸 뒤 대화 맨 아래로 내려가지 않는다 */
 const IN_PLACE_ACTIONS = new Set<string>(["name", "start-option"]);
+/*
+ * 손님이 적어 보낸 말을 서버 답을 기다리지 않고 바로 대화에 그리는 요청 — 묻는 말 · 대화로 고치기 · 메모 · 새 사업 제안.
+ * 예전엔 서버가 그 말을 저장해 돌려줄 때까지(0.5~3초) 말이 입력칸에 남아 있다가 늦게 대화에 올라왔다(2026-12-01 사장님: "채팅은 바로 나갔으면").
+ * 답 · 시작은 이미 미리 그리기(previewIntakeAnswer · beginReply)로 바로 보인다.
+ */
+const SENT_BUBBLE_ACTIONS = new Set<string>(["help", "edit", "note", "ideas"]);
 
 /** 서버가 저장을 마치기 전, 이미 아는 첫 질문을 같은 모양으로 먼저 보인다 — 누를 수는 없고(잠깐) 서버 답이 오면 진짜 칸으로 바뀐다 */
 function PendingQuestion({ question, card }: { question: IntakeQuestion; card: boolean }) {
@@ -446,6 +452,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const follow = useRef(true);
   const [unseen, setUnseen] = useState(false);
   const { turn: replyTurn, active: replyActive, begin: beginReply, finish: finishReply, reset: resetReply } = useReplyTransition();
+  /* 바로 그린 손님 말(SENT_BUBBLE_ACTIONS) — 어느 요청인지와 보낼 때 저장돼 있던 손님 말 수. 서버가 그 말을 저장해 돌려주면(손님 말 수가 늘면) 바로 그린 말풍선은 내린다 */
+  const [sentBase, setSentBase] = useState<{ requestId: string; users: number } | null>(null);
   const manualScroll = useRef(false);
   const touchY = useRef(0);
   const lastDesign = useRef("");
@@ -720,6 +728,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       const initialText = pending.command.action === "start" ? pending.command.message ?? (typeof pending.command.value === "string" ? pending.command.value : { exploring: "아이디어를 찾고 있어요", startup: "생각한 사업이 있어요", operating: "사업을 운영 중이에요" }[pending.command.mode ?? "startup"]) : null;
       beginReply(pending.command.requestId, initialText);
     }
+    if (SENT_BUBBLE_ACTIONS.has(pending.command.action) && pending.command.message?.trim()) setSentBase({ requestId: pending.command.requestId, users: planRef.current?.coach.messages.filter(message => message.role === "user").length ?? 0 });
+    else setSentBase(null);
     busyRef.current = true; setBusy(true); setStatus("saving"); setError(""); setLogin(false); setResume(""); setPrepareFailed(false);
     // Keep the edited question visible until acknowledgement; a failed request must retain its composer.
     writeDraft({ ...draftRef.current, pending });
@@ -1530,7 +1540,16 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
    * 입력창에서 칩 글을 지우면 그 칩 선택도 풀린다.
    */
   const coachHybrid = coach && questionComposer && !!question && isHybridQuestion(question) && questionDraft.selected.length > 0;
-  const composerShown = composerText;
+  /* 서버 답을 기다리는 동안 바로 그린 손님 말 — 입력칸은 그동안 비워 둔다(보내기가 실패하면 적은 글이 입력칸에 다시 보인다) */
+  const sentUsers = plan?.coach.messages.filter(message => message.role === "user").length ?? 0;
+  const sentText = busy && sentBase && draft.pending?.command.requestId === sentBase.requestId && sentUsers <= sentBase.users ? draft.pending.command.message?.trim() ?? "" : "";
+  const composerShown = sentText ? "" : composerText;
+  /* 바로 그린 말풍선은 맨 아래에 생긴다 — 보낸 사람이 바로 보게 대화 맨 아래로 내린다(Claude · GPT 처럼) */
+  useEffect(() => {
+    if (!sentText) return;
+    const frame = requestAnimationFrame(() => { const box = conversation.current; if (box) box.scrollTo({ top: box.scrollHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); });
+    return () => cancelAnimationFrame(frame);
+  }, [sentText]);
   // 작업실 칸 안에서는 PC 두 칸 배치를 쓰지 않는다 — 칸이 좁아 늘 휴대폰처럼 대화와 요약(시트)을 번갈아 보인다
   const coachLayout = coach && plan && !embedded ? deskSummary || resultReady ? "split" : "chat" : undefined;
   // 작업실 안에서는 작업실 루트가 페이지의 하나뿐인 main 이다 — 대화 칸은 section 으로 그린다
@@ -2313,6 +2332,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
               /* 작업실 PC 작업 기록 — 계획서 작성을 시작한 시각 자리. 시각을 모르면 저장된 말 끝 */
               ...(historyLog ? [{ key: "plan-log", place: { kind: "local" as const, at: timelineTime(historyLog.at) }, value: historyLog.node }] : []),
               { key: "resume", place: { kind: "end", rank: 10 }, value: resume && <div className={styles.resumeNotice} role="status"><p>{resume}</p><button type="button" className={styles.iconButton} aria-label="이어하기 안내 닫기" onClick={() => setResume("")}><X size={16} aria-hidden="true" /></button></div> },
+              { key: "sent", place: { kind: "end", rank: 11.5 }, value: sentText && <div className={styles.sentTurn} data-sent-pending><article className={styles.userMessage} data-coach-message="user"><p>{sentText}</p></article><ReplyTyping /></div> },
               { key: "update-notice", place: { kind: "end", rank: 11 }, value: updateNotice && !coach && <section className={styles.updateNotice} aria-label="변경 내용 반영 상태"><strong>저장된 결과 확인</strong><p>{updateNotice}</p><small>새로 만들기를 선택하기 전까지 기존 결과는 유지돼요.</small></section> },
               { key: "job", place: { kind: "end", rank: 12 }, value: job && <section className={styles.job} aria-label="AI 작업 상태">{aiBusy && (!showCompletion || job.kind === "help") && job.kind !== "design" && job.kind !== "edit" && <JobProgress snapshot={plan} announce variant="chat" />}{job.status === "failed" && <div className={styles.error} role="alert"><p>{job.error || "AI 작업을 완료하지 못했어요."}</p><p>저장한 답변과 메모는 그대로 남아 있습니다.</p><AppButton type="button" variant="text" className={styles.textButton} disabled={blocked} onClick={() => void send(job.kind === "extract" ? { action: "extract" } : job.kind === "design" ? { action: "design" } : job.kind === "ideas" ? { action: "ideas", message: job.request || "지금 조건으로 다른 사업을 제안해 주세요" } : job.kind === "edit" ? { action: "edit", message: job.request ?? "" } : { action: "help", message: job.request || draft.help })}><RefreshCw size={16} aria-hidden="true" />다시 요청</AppButton></div>}{/* 사업 방향(design) 결과는 아래 카드 한 곳에서만 보인다 — 예전엔 같은 내용이 대화 글로도 한 번 더 나왔다 */}{job.status === "complete" && job.reply && job.kind !== "design" && !plan.coach.messages.some(message => message.id === `${job.id}:reply`) && <div className={styles.aiReply}><h3>{job.kind === "help" ? "AI 답변" : "메모 정리 결과"}</h3><ConversationText key={job.id} fold={false} text={job.reply} /></div>}</section> },
               { key: "review", place: { kind: "end", rank: 13 }, value: showReview ? <><ExtractionReview key={plan.planId} snapshot={plan} disabled={blocked} onCommand={command => void send(command)} /><AppButton type="button" variant="text" className={styles.textButton} disabled={blocked} onClick={() => setDeferredReview(reviewKey)}>나중에 확인하고 대화 이어가기</AppButton></> : reviewCandidates.length > 0 && <AppButton type="button" variant="text" className={styles.textButton} disabled={blocked || hasLocalInput(draft)} onClick={() => { follow.current = true; setDeferredReview(""); }}>메모에서 찾은 내용 {reviewCandidates.length}개 확인</AppButton> },
