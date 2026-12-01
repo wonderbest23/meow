@@ -33,10 +33,10 @@ SITE = "oneulstart.com/plan/homepage"
 INQUIRIES = "oneulstart.com/plan/inquiries"
 MAX_SMS_BYTES = 90
 # v4 — 운영자(ownerPhone) 알림과 받는 번호가 있는 알림. 문구는 v4_message 가 고정 틀에 검사한 값만 채운다.
-OPERATOR_EVENTS = ("payment-paid",)
+OPERATOR_EVENTS = ("payment-paid", "refund-requested")
 CUSTOMER_EVENTS_V4 = ("payment-receipt", "refund-done", "homepage-lead-contact", "lead-received", "domain-connect-started", "tax-deadline", "journey-stage")
 # 90바이트를 넘을 수 있는 것만 LMS 로(제목 고정). 나머지는 넘으면 보내지 않는다
-LMS_EVENTS = ("payment-paid", "payment-receipt", "refund-done", "homepage-lead-contact", "domain-connect-started")
+LMS_EVENTS = ("payment-paid", "refund-requested", "payment-receipt", "refund-done", "homepage-lead-contact", "domain-connect-started")
 MAX_LMS_BYTES = 2000
 LMS_TITLE = "오늘창업 알림"
 # 상품 이름은 요청에서 받지 않는다 — 열쇠만 받고 짧은 이름은 여기서 붙인다
@@ -147,6 +147,13 @@ def v4_message(event_type, params):
                 or not 1 <= amount <= 10000000 or not isinstance(params["orderId"], str) or not re.fullmatch(ORDER_ID, params["orderId"])):
             return None
         return "[오늘창업] 결제 %s %s원 %s" % (PRODUCTS[params["product"]], format(amount, ","), params["orderId"])
+    if event_type == "refund-requested":
+        # 환불 요청 접수 — 운영자에게. 약관상 영업일 안에 처리해야 해서 바로 알린다(2026-12-02). 값 검사는 결제 알림과 같다
+        amount = params.get("amount")
+        if (keys != {"product", "amount", "orderId"} or params["product"] not in PRODUCTS or type(amount) is not int
+                or not 1 <= amount <= 10000000 or not isinstance(params["orderId"], str) or not re.fullmatch(ORDER_ID, params["orderId"])):
+            return None
+        return "[오늘창업] 환불 요청 %s %s원 %s" % (PRODUCTS[params["product"]], format(amount, ","), params["orderId"])
     if event_type == "payment-receipt":
         if (keys != {"product", "orderId"} or params["product"] not in PRODUCTS
                 or not isinstance(params["orderId"], str) or not re.fullmatch(ORDER_ID, params["orderId"])):
