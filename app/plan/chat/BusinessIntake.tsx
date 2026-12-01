@@ -1528,12 +1528,15 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const editTurn = chatEditMode && COACH_EDIT_CHAT && !!plan?.hasDocuments && !generating && !draft.editingId;
   // One input per turn: chip turns invite free text quietly, typing turns show an example, the industry turn searches.
   /* 입력칸 회색 글 — 질문이 없는 차례(첫 말 전 · 정리 중 · 방향 정리 끝 · 계획서 작성 중 · 계획서 뒤)는 규칙 표 한 곳에서(intake-ui/composer-placeholder.ts) */
+  /* '이렇게 바꿀게요' 카드(바꿀 값 또는 방향 다시 정리)가 바꾸기 · 그대로 두기를 기다린다 */
+  const changeConfirmOpen = job?.kind === "edit" && job.status === "complete" && (!!job.proposal?.length || !!job.rethink) && !job.proposalStatus;
   const placeState = composerState({
     hasPlan: !!plan, question: !!question, waitingQuestion: !!replyTurn, designing: designRunning || designStarting, directionShown,
     writing: generating, documents: !!plan?.hasDocuments, missing: plan?.missingSections ?? 0, paid: paidPlan, unpaid: unpaidPlan,
     planPane: !pro || !studioSide || studioSide === "plan", editable: !rewriteClosed,
+    confirming: changeConfirmOpen,
   });
-  const coachPlaceholder = !plan ? composerPlaceholder("first", wide) : replyTurn ? composerPlaceholder("next-question", wide) : editTurn ? composerPlaceholder("done-edit", wide) : draft.mode === "ideas" && plan.intake.mode === "exploring" ? "원하는 사업을 적어 주세요" : question?.id === "candidate" && questionDraft.custom ? "어떤 사업인지 한 문장으로 적어 주세요" : question?.id === "industry" ? "업종 이름으로 찾기 (예: 네일, 반찬, 학원)" : question?.id === "business" ? "한 문장으로 적어 주세요 (예: 맞벌이 가정에 반찬 정기배송)" : question && (question.options?.length || ["single", "multi"].includes(question.kind) || question.kind === "number") ? "직접 적거나 궁금한 걸 물어보세요" : placeState ? composerPlaceholder(placeState, wide) : "메시지 보내기";
+  const coachPlaceholder = !plan ? composerPlaceholder("first", wide) : replyTurn ? composerPlaceholder("next-question", wide) : changeConfirmOpen ? composerPlaceholder("confirm-change", wide) : editTurn ? composerPlaceholder("done-edit", wide) : draft.mode === "ideas" && plan.intake.mode === "exploring" ? "원하는 사업을 적어 주세요" : question?.id === "candidate" && questionDraft.custom ? "어떤 사업인지 한 문장으로 적어 주세요" : question?.id === "industry" ? "업종 이름으로 찾기 (예: 네일, 반찬, 학원)" : question?.id === "business" ? "한 문장으로 적어 주세요 (예: 맞벌이 가정에 반찬 정기배송)" : question && (question.options?.length || ["single", "multi"].includes(question.kind) || question.kind === "number") ? "직접 적거나 궁금한 걸 물어보세요" : placeState ? composerPlaceholder(placeState, wide) : "메시지 보내기";
   /*
    * 코치 채팅: 고른 칩은 입력창에 글로 채워진다 — 칩을 누르는 것도 채팅을 치는 것처럼 보이게(소유자 피드백 2026-10-09).
    * 정해진 개수를 다 고르면 바로 보내고, 덜 골랐으면 입력창의 보내기로 보낸다(칩 옆 '이대로 보내기'는 없앴다).
