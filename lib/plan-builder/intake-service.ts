@@ -21,7 +21,7 @@ import { suggestionConfig } from "./answer-suggestions";
 import { adoptRenamedTitle } from "./business-name";
 import { estimateIntake } from "./intake-estimate";
 import { COACH_FIELD_LABELS, coachFieldDisplay } from "./coach-presentation";
-import { chatIntake, editIntake, extractIntakeFields, helpIntake, parseIntakeNote } from "./intake-extraction";
+import { chatIntake, extractIntakeFields, helpIntake, parseIntakeNote } from "./intake-extraction";
 import { EDITABLE_FACT_IDS } from "./fact-highlight";
 import { getServerSupabase } from "../persistence";
 import { notifyOwnerBySms } from "../notify/owner-sms";
@@ -199,7 +199,11 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       const classified = options.editRoute ?? classifyEditRequest(text);
       // 계획서 전에는 고칠 문장이 없다 — 말투 · 새 사업처럼 보이는 말("친근하게 다가가는 동네 가게로 하고 싶어요")도 사업 이야기로 AI가 읽는다.
       // 정말 다른 사업이면 AI가 '새 대화'로 안내한다(chatIntake). 빈 말 · 인사만 정해진 답으로 끝난다.
-      const route = beforeDocument && (classified === "style" || classified === "new_business") ? "in_scope" : classified;
+      /*
+       * 계획서 뒤(결제 전 미리보기)도 같다 — 겉말 규칙은 "예약은 앱으로 하고 싶어요"(새 사업) · "가격을 자연스럽게 올리고 싶어"(말투)처럼 사업 이야기를 잘못 걸러
+       * '새 대화에서 시작하세요' · '말투는 안 바꿔요'라는 엉뚱한 답을 냈다(2026-12-01 점검). 이제 AI 한 번이 판단한다(chatIntake: 다른 사업 · 문장 다듬기도 AI가 안내).
+       */
+      const route = classified === "style" || classified === "new_business" ? "in_scope" : classified;
       /*
        * 실패한 요청의 [다시 요청]은 같은 말을 다시 보낸다 — 그 말은 이미 대화에 있으니 또 넣지 않는다(예전엔 같은 말풍선이 영구히 두 개, 2026-12-01 점검)
        */
@@ -564,7 +568,7 @@ export async function executeIntakeJob(request: IntakeJobRequest, execution: { r
       });
       /*
        * 계획서 전(사업 방향만 본 상태)에는 AI 한 번이 답할 말 · 바꿀 칸 · 방향을 다시 정리할지를 함께 정한다(chatIntake) — 묻는 말에는 답하고,
-       * 바꿀 말이면 넣고 다시 정리한다. 계획서 뒤에는 예전처럼 바꿀 칸만 찾아 확인 카드로 묻는다(editIntake).
+       * 바꿀 말이면 확인 카드로 묻는다. 계획서 뒤(결제 전)도 같다(2026-12-01) — 방향 다시 정리만 하지 않는다.
        */
       const beforeDocument = !Object.keys(claimed.plan.sections).length;
       const design = claimed.coach.design;
@@ -572,23 +576,22 @@ export async function executeIntakeJob(request: IntakeJobRequest, execution: { r
        * 손님이 보고 있는 것을 그대로 넘긴다 — 방향 카드 전체(대안 · 가정 · 다음 할 일 …)와 카드가 쓴 계산 숫자(financial), 각 값을 누가 정했는지(by).
        * 예전엔 제목 · 한 줄 소개만 넘겨 "아래 두 후보는 제가 볼 수 없어요"라고 답하거나, 본전을 따로 계산해 카드와 다른 숫자를 말했다(AI 손님 점검 2026-11-17).
        */
-      const chatContext = beforeDocument ? JSON.stringify({
+      const chatContext = JSON.stringify({
+        planWritten: !beforeDocument,
         business: claimed.coach.business.name,
         fields: claimed.coach.fields.map(field => ({ key: field.key, value: field.value.slice(0, 180), by: field.basis === "user" ? "founder" : "service" })),
         direction: design ? JSON.stringify(design).slice(0, 7000) : null,
         financial: planFinancialReference(claimed.coach, claimed.plan.answers).slice(0, 2500),
         ownerNotes: claimed.intake.notes.slice(-4).map(note => note.text.slice(0, 600)),
-      }).slice(0, 13000) : "";
+      }).slice(0, 13000);
       let chat: { answer: string; rethink: boolean; cannotChange: string[] } | null = null, changes: Array<{ questionId: string; value: string }> = [];
-      if (beforeDocument) {
-        const result = await chatIntake(config, facts, chatContext, job.request ?? "");
-        if (!result.ok) throw new IntakeError(result.reason, "답을 정리하지 못했어요. 적은 말은 그대로 두었으니 다시 보내 주세요");
-        chat = { answer: result.answer, rethink: result.rethink, cannotChange: result.cannotChange }; changes = result.changes;
-      } else {
-        const result = await editIntake(config, facts, job.request ?? "");
-        if (!result.ok) throw new IntakeError(result.reason, "바꿀 내용을 정리하지 못했어요. 바꿀 항목과 값을 함께 적어 다시 보내 주세요");
-        changes = result.changes;
-      }
+      /*
+       * 계획서 전 · 뒤 모두 AI 한 번(chatIntake)이 답할 말과 바꿀 칸을 함께 정한다. 예전엔 계획서 뒤에는 바꿀 칸만 찾았고(editIntake), 화면이 물음표로 질문을 갈라
+       * "가격을 9,000원으로 바꿔 주실 수 있나요?"가 질문 답으로 빠져 바꾸기 카드가 뜨지 않았다(2026-12-01 점검). 계획서 뒤에는 방향을 다시 정리하지 않는다(rethink 끔).
+       */
+      const result = await chatIntake(config, facts, chatContext, job.request ?? "");
+      if (!result.ok) throw new IntakeError(result.reason, "답을 정리하지 못했어요. 적은 말은 그대로 두었으니 다시 보내 주세요");
+      chat = { answer: result.answer, rethink: beforeDocument && result.rethink, cannotChange: result.cannotChange }; changes = result.changes;
       const toValue = (questionId: string, text: string) => {
         const question = questions.find(item => item.id === questionId)!;
         if (!["single", "multi"].includes(question.kind)) return text;
@@ -634,7 +637,11 @@ export async function executeIntakeJob(request: IntakeJobRequest, execution: { r
           return;
         }
         if (!coach.messages.some(message => message.id === id)) {
-          coach.messages.push({ id, role: "assistant", text: proposal.length ? "바꿀 내용을 정리했어요. 아래에서 확인해 주세요." : "어떤 내용을 어떻게 바꿀지 찾지 못했어요. 예: 가격을 5,000원으로, 주 고객을 1인 가구로", at: new Date().toISOString() });
+          // 계획서 뒤 — AI 답을 먼저, 바꿀 값이 있으면 확인 카드를 기다린다는 말을 덧붙인다. 묻는 말 · 걱정이면 답만
+          if (chat?.answer) current.reply = chat.answer;
+          const ask = proposal.length ? "바꿀 내용을 정리했어요. 아래에서 확인해 주세요." : "";
+          const text = chat?.answer ? (ask ? `${chat.answer}\n\n${ask}` : chat.answer) : ask || "어떤 내용을 어떻게 바꿀지 찾지 못했어요. 예: 가격을 5,000원으로, 주 고객을 1인 가구로";
+          coach.messages.push({ id, role: "assistant", text, at: new Date().toISOString() });
           coach.revision += 1;
         }
       });

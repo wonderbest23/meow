@@ -990,14 +990,17 @@ async function main() {
       const session = await start();
       await assert.rejects(send(session, { action: "edit", message: "가격을 6만 5천원으로" }, true), (error: unknown) => error instanceof IntakeError && error.code === "edit_requires_document");
       await withDocument(session);
-      for (const message of ["그냥 카페 사업으로 할래", "말투를 더 공손하게 해줘", "오늘 날씨 어때"]) {
+      // 사업 내용이 없는 잡담만 AI 없이 정해진 답 — "새 사업" · "말투"처럼 보이는 말은 계획서 뒤에도 AI가 판단한다(2026-12-01: "예약은 앱으로 하고 싶어요"가 '새 대화' 안내를 받았다)
+      for (const message of ["오늘 날씨 어때", "ㅋㅋㅋ"]) {
         const saved = await send(session, { action: "edit", message }, true);
         assert.equal(saved.job, null, `${message}: no AI job`);
       }
       const current = await load(session);
       const replies = current.coach.messages.filter(item => item.role === "assistant").map(item => item.text);
-      assert.ok(replies.some(text => text.includes("새 대화")) && replies.some(text => text.includes("말투")) && replies.some(text => text.includes("계획서 내용 수정만")), "each kind gets its fixed reply");
+      assert.ok(replies.some(text => text.includes("계획서 내용 수정만")), "small talk gets its fixed reply");
       assert.equal(calls.length, 0, "filtered requests never reach the provider");
+      const judged = await send(session, { action: "edit", message: "예약은 앱으로 하고 싶어요" }, true);
+      assert.equal(judged.job?.kind, "edit", "a business change that looks like a new business goes to the AI, not the '새 대화' reply");
     });
 
     await check("before the plan, a change typed after the direction waits for 바꾸기, then is kept as a memo and the direction is redone with it", async () => {
@@ -1179,7 +1182,7 @@ async function main() {
       configureAI(true);
       const session = await start();
       await withDocument(session);
-      respond = () => completion({ changes: [{ questionId: "customer", value: "1인 가구" }, { questionId: "price", value: "65000원" }, { questionId: "customer", value: "중복" }] });
+      respond = () => completion({ answer: "고객과 가격을 바꿔 볼게요.", rethink: false, changes: [{ questionId: "customer", value: "1인 가구" }, { questionId: "price", value: "65000원" }, { questionId: "customer", value: "중복" }] });
       const queued = await send(session, { action: "edit", message: "고객을 1인 가구로, 가격은 6만 5천원으로 바꿔줘" }, true);
       assert.equal(queued.job?.kind, "edit");
       assert.deepEqual(await executeIntakeJob(jobRequest(session, queued)), { ok: true });
@@ -1194,13 +1197,22 @@ async function main() {
       assert.ok(swapped.markdown.includes("한 세트 65,000원") && swapped.html.includes("한 세트 65,000원"), "the new price is written into the document right away, without AI");
       await assert.rejects(send(session, { action: "edit-apply" }), (error: unknown) => error instanceof IntakeError && error.code === "edit_missing", "a proposal applies once");
 
-      respond = () => completion({ changes: [{ questionId: "price", value: "7만원" }] });
+      respond = () => completion({ answer: "가격을 7만 원으로 바꿔 볼게요.", rethink: false, changes: [{ questionId: "price", value: "7만원" }] });
       const again = await send(session, { action: "edit", message: "가격을 7만원으로" }, true);
       assert.deepEqual(await executeIntakeJob(jobRequest(session, again)), { ok: true });
       const before = (await load(session)).intake.answers.price.value;
       const dismissed = await send(session, { action: "edit-dismiss" });
       assert.equal(dismissed.snapshot.intake.job?.proposalStatus, "dismissed");
       assert.equal((await load(session)).intake.answers.price.value, before, "a dismissed proposal changes nothing");
+
+      // 계획서 뒤에도 묻는 말에는 AI 답이 그대로 대화에 — 바꿀 값이 없으면 확인 카드 없이 답만(2026-12-01: 예전엔 바꿀 칸만 찾아 '찾지 못했어요'로 끝났다)
+      respond = () => completion({ answer: "지금 가격이면 한 달 12세트가 본전이에요.", rethink: true, changes: [] });
+      const asked = await send(session, { action: "edit", message: "가격 이대로 괜찮을까요?" }, true);
+      assert.deepEqual(await executeIntakeJob(jobRequest(session, asked)), { ok: true });
+      const answered = await load(session);
+      assert.equal(answered.coach.messages.at(-1)?.text, "지금 가격이면 한 달 12세트가 본전이에요.", "the answer alone, no confirm sentence");
+      assert.equal(answered.intake.job?.proposal?.length ?? 0, 0);
+      assert.ok(!answered.intake.job?.rethink, "after the plan is written the direction is not redone");
     });
 
     await check("background document saves cannot rewind independently completed intake jobs", async () => {

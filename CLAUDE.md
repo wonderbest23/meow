@@ -6,7 +6,7 @@
 - **실제 AI(API)를 부르기 전에는 항상 묻는다.** 호출 횟수와 대략 비용을 말하고 허락을 받는다. 운영 사이트에서 손님 대화를 해 보는 것도 포함. 가짜 AI·단위 시험·신뢰성 시험·타입 검사·로그 읽기는 묻지 않아도 된다.
 - **비밀번호·카드·식별 번호는 입력하지 않는다.** 로그인과 CLI 로그인(`wrangler login`, `supabase login`, `gh auth login`)은 사장님이 한다.
 - **비밀값은 출력·커밋하지 않는다.** `.env*`, `.dev.vars`의 값은 열지 않고 이름만 다룬다. 이 저장소는 **공개(PUBLIC)** 라서 개인정보·캡처·서버 접속 정보도 올리지 않는다.
-- **`main` 병합 = 운영 배포.** 사장님이 "병합해"라고 할 때만 병합하고, 병합 뒤 `gh run watch`로 배포를 끝까지 보고 `https://oneulstart.com/api/health/persistence`를 확인한다.
+- **`main` 병합 = 운영 배포.** 화면·문구·AI 답 다듬기 PR은 lint·신뢰성 시험과 미리보기 확인을 마치면 묻지 않고 병합한다(2026-12-01 사장님: "다 한꺼번에 처리하고 싶어"). 일을 끝까지 한꺼번에 하고 마지막에 한 번 보고한다. 결제·환불, 약관, 운영 DB, 돈이 드는 실제 AI 시험이 닿는 PR은 사장님이 "병합해"라고 할 때만 병합한다. 병합 뒤에는 늘 `gh run watch`로 배포를 끝까지 보고 `https://oneulstart.com/api/health/persistence`를 확인한다.
 - **운영 DB 변경은 사장님 OK 먼저.** 운영에서 그냥 `supabase db push`는 하지 않는다(HANDOFF.md 4장).
 - 커밋 직전에는 `npm run lint`와 `node --import tsx scripts/reliability-tests.mts`를 다시 돌린다.
 - 미리보기(`scripts/preview/*.sh`)는 `.env.local`이 없는 깨끗한 작업 폴더에서 돌린다.
