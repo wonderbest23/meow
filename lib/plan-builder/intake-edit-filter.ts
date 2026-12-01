@@ -27,6 +27,15 @@ export const EDIT_REPLIES: Record<Exclude<EditRoute, "in_scope">, string> = {
   off_topic: "이 대화에서는 계획서 내용 수정만 도와드려요. 예: 주 고객을 1인 가구로, 판매 채널에 인스타그램 추가",
 };
 
+/** 고맙다는 말 — '바꾸고 싶은 내용을 말씀해 주세요'로 받으면 어색하다(2026-12-01 운영 점검: "고마워요"에 수정 안내가 나왔다) */
+const THANKS = /^(?:고마워|감사|땡큐|수고)/;
+export const THANKS_REPLY = "도움이 됐다니 다행이에요. 더 궁금한 점이 있으면 편하게 물어보세요.";
+/** 규칙으로 끝내는 말의 정해진 답 — 고맙다는 말은 인사로 받는다 */
+export function editFixedReply(route: Exclude<EditRoute, "in_scope">, text: string, beforeDocument: boolean) {
+  if (route === "off_topic" && THANKS.test(text.replace(/\s+/g, " ").trim())) return THANKS_REPLY;
+  return (beforeDocument ? EDIT_REPLIES_BEFORE_DOCUMENT : EDIT_REPLIES)[route];
+}
+
 /**
  * 계획서 전(사업 방향만 정리한 상태)에 같은 요청이 왔을 때 — '계획서' 대신 '사업 방향' 말로(2026-11-17).
  * 이때 바꿀 내용은 묻지 않고 바로 넣고 방향을 다시 정리하므로 "바로 넣을게요"라고 알린다.
