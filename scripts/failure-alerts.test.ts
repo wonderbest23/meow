@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { failureAlertMessages, failureAlertWindows, type FailureRow } from "../lib/ops/failure-alerts";
 
@@ -49,5 +51,10 @@ assert.deepEqual(failureAlertMessages([row("intake-chat", "timeout", "2026-12-01
   assert.equal(one.length, 1);
   assert.match(one[0].subject, /손님 작업 멈춤 1건/);
   assert.ok(one[0].lines.some(line => line.includes("대화 작업 시간 초과")));
+}
+{
+  // 예약 실행이 실패 알림 결과를 따로 한 줄 남긴다 — 결과 로그는 200자에서 잘려 보낸 통수가 안 보였다(2026-12-01)
+  const service = readFileSync(join(__dirname, "../lib/plan-builder/section-service.ts"), "utf8");
+  assert.match(service, /const failures = await step\("failure_alerts", runFailureAlertsNow\);\n[^\n]*\n\s*console\.info\("\[failure-alerts\]", JSON\.stringify\(failures\)\);/);
 }
 console.log("failure-alerts ok");
