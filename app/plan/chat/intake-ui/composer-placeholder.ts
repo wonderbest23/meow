@@ -14,6 +14,7 @@ export type ComposerState =
   | "first"            // 첫 말 전(사업 없음)
   | "next-question"    // 답을 보낸 뒤 다음 질문을 기다리는 중
   | "designing"        // 사업 방향을 정리하는 중
+  | "confirm-change"   // '이렇게 바꿀게요' 카드가 떠 있다 — 바꾸기 · 그대로 두기를 눌러야 다음으로 간다(2026-12-01 사장님)
   | "designed"         // 사업 방향 정리 끝 · 계획서 전('사업계획서 만들기' 단추가 보인다)
   | "writing"          // 계획서를 쓰는 중(보낸 말은 다 쓴 뒤에 이어서)
   | "preview"          // 결제 전 · 첫 항목만 써 본 계획서
@@ -29,6 +30,7 @@ export const COMPOSER_PLACEHOLDERS: Record<ComposerState, { wide: string; narrow
   first: { wide: "예: 퇴근길에 들르는 동네 반찬가게를 하고 싶어요", narrow: "예: 동네 반찬가게를 하고 싶어요" },
   "next-question": { wide: "다음 질문을 준비하고 있어요" },
   designing: { wide: "사업 방향을 정리하고 있어요. 궁금한 점은 정리가 끝난 뒤에 물어보세요", narrow: "사업 방향을 정리하고 있어요" },
+  "confirm-change": { wide: "아래에서 '바꾸기'나 '그대로 두기'를 눌러 다음 단계로 넘어가 주세요", narrow: "아래 바꾸기·그대로 두기를 눌러 주세요" },
   designed: { wide: "사업 방향이 정리됐어요! 버튼을 눌러 사업계획서를 만들어 보세요 · 궁금한 점도 물어보세요", narrow: "방향이 정리됐어요! 계획서를 만들어 보세요" },
   writing: { wide: "계획서를 쓰는 동안은 잠시 멈춰요" },
   preview: { wide: "첫 항목을 써 봤어요! 바꿀 내용이나 궁금한 점을 적어 주세요", narrow: "바꿀 내용이나 궁금한 점을 적어 주세요" },
@@ -55,9 +57,12 @@ export function composerState(input: {
   designing: boolean; directionShown: boolean;
   writing: boolean; documents: boolean; missing: number; paid: boolean; unpaid: boolean;
   planPane: boolean; editable: boolean;
+  /** '이렇게 바꿀게요'(바꾸기 · 그대로 두기) 카드가 답을 기다린다 — 방향 정리 끝 · 계획서 뒤 어느 쪽이든 이것이 먼저 */
+  confirming?: boolean;
 }): ComposerState | null {
   if (!input.hasPlan) return "first";
   if (input.writing) return "writing";
+  if (input.confirming) return "confirm-change";
   if (input.waitingQuestion) return "next-question";
   if (input.question) return null;
   if (input.designing) return "designing";

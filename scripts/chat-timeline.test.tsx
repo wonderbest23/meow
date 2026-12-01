@@ -120,6 +120,24 @@ for (let seed = 1; seed <= 400; seed++) {
     // 입력칸 안내는 한 줄 — 360px 입력칸(글 폭 304px)에 24자 남짓. 넘으면 끝이 잘린다(2026-12-01 실측)
     assert.ok((text.narrow ?? text.wide).length <= 24, `${state}: 좁은 화면 글은 24자 안(${(text.narrow ?? text.wide).length}자)`);
   }
+  // '이렇게 바꿀게요' 카드가 떠 있으면 다음 할 일은 바꾸기 · 그대로 두기 — 방향 정리 끝 · 계획서 뒤 모두(2026-12-01 사장님)
+  assert.equal(pick({ directionShown: true, confirming: true } as Partial<typeof base>), "confirm-change");
+  assert.equal(pick({ directionShown: true, documents: true, editable: true, confirming: true } as Partial<typeof base>), "confirm-change");
+  assert.match(composerPlaceholder("confirm-change", true), /바꾸기.*그대로 두기/);
+  // 모든 조합(2^12)을 돌려 상태 규칙이 어긋나지 않는지 — 경우의 수를 사람이 고르지 않는다
+  const keys = ["hasPlan", "question", "waitingQuestion", "designing", "directionShown", "writing", "documents", "paid", "unpaid", "planPane", "editable", "confirming"] as const;
+  for (let mask = 0; mask < 1 << keys.length; mask++) {
+    const input = { ...base, missing: 0, ...Object.fromEntries(keys.map((key, index) => [key, !!(mask & 1 << index)])) } as typeof base & { confirming: boolean };
+    const state = composerState(input);
+    const label = JSON.stringify(input);
+    if (!input.hasPlan) { assert.equal(state, "first", label); continue; }
+    if (input.writing) { assert.equal(state, "writing", label); continue; }
+    if (input.confirming) { assert.equal(state, "confirm-change", `${label}: 바꾸기 카드가 있으면 늘 그 안내`); continue; }
+    assert.notEqual(state, "confirm-change", label);
+    if (input.documents) assert.ok(state !== "designed" && state !== "designing" || input.designing && !input.waitingQuestion && !input.question, `${label}: 계획서가 있는데 '방향 정리' 안내`);
+    if (state === "done") assert.ok(input.documents && !input.unpaid, `${label}: 계획서가 없거나 결제 전인데 '완성'`);
+    if (state) assert.ok(COMPOSER_PLACEHOLDERS[state], label);
+  }
 }
 
 async function rendered() {
