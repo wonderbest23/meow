@@ -224,7 +224,10 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
            * 계획서 전 — 값을 넣고 사업 방향을 다시 정리한다. 적은 말은 메모로도 남겨 칸으로 옮기지 못한 내용('정기구독도 하고 싶어요')까지
            * 방향 정리가 읽게 한다(ownerNotesContext). 값이 하나도 안 바뀌어도(rethink 뿐) 방향은 옛 기준으로 표시한다(아래 redoDirection).
            */
-          const said = (job.request ?? "").trim().slice(0, 4000);
+          /*
+           * AI 가 대화에서 골라 추천한 것(job.reply)도 함께 남긴다 — "디스코드 말고"만 남기면 다시 정리할 때 무엇으로 바꿀지 몰라 또 묻거나 엉뚱한 것을 골랐다(2026-12-01 사장님).
+           */
+          const said = [(job.request ?? "").trim(), job.reply?.trim() ? `대화에서 함께 정한 방향: ${job.reply.trim()}` : ""].filter(Boolean).join("\n").slice(0, 4000);
           if (said && intake.notes.length < 64 && intake.notes.reduce((total, note) => total + note.text.length, 0) + said.length <= 100_000) intake.notes.push({ id: `${job.id}:memo`, text: said, at, status: "stored", intent: "memo" });
           redoDirection = true;
           const questions = intakeQuestions(intake, coach);

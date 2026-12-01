@@ -1620,3 +1620,5 @@ button.shapedPill:focus-visible { outline: 2px solid var(--app-focus-ring); outl
 .composerNameSend { background: var(--app-body); color: var(--app-surface); }
 .composerNameSend:disabled { background: color-mix(in srgb, var(--app-bg) 75%, var(--app-muted)); cursor: default; }
 .composerNameCancel:focus-visible, .composerNameSend:focus-visible { outline: 2px solid var(--app-line-strong); outline-offset: 2px; }
+
+.sentTurn { display: flex; flex-direction: column; }
