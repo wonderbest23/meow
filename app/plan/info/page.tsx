@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { createLegalDocument, evaluatePlatformLaunchReadiness, type LegalDocumentType } from "../../../lib/platform-legal/domain";
-import { paymentsEnabled } from "../../../lib/payments/config";
-import { manualTransferPaymentConfigured } from "../../../lib/payments/manual-transfer";
+import { nicepayConfigured } from "../../../lib/payments/nicepay-client";
 import { getPlatformLegalSettings } from "../../../lib/platform-legal/repository";
 import styles from "./PlanInfo.module.css";
 import { SettingsCard, SettingsHeader, SettingsHelpLink, SettingsNote, SettingsRow, SettingsSection } from "../../../components/settings-row";
@@ -52,7 +51,7 @@ export default async function PlanInfoPage({
   const document = createLegalDocument(type, settings, { inApp });
   const readiness = evaluatePlatformLaunchReadiness(settings, {
     authConfigured: Boolean(process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
-    paymentsConfigured: paymentsEnabled() && manualTransferPaymentConfigured(),
+    paymentsConfigured: nicepayConfigured(),
   });
 
   /* lovable 구조 3단계 — 설정 화면 제목 줄 + 알약 전환(문서 다섯 개) + 행 카드(조항마다 한 행) */

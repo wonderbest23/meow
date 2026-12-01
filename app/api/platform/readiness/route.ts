@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { paymentsEnabled } from "../../../../lib/payments/config";
-import { manualTransferPaymentConfigured } from "../../../../lib/payments/manual-transfer";
+import { nicepayConfigured } from "../../../../lib/payments/nicepay-client";
 import { evaluatePlatformLaunchReadiness } from "../../../../lib/platform-legal/domain";
 import { getPlatformLegalSettings } from "../../../../lib/platform-legal/repository";
 
@@ -10,7 +10,7 @@ export async function GET() {
     const paymentsRequired = paymentsEnabled();
     const readiness = evaluatePlatformLaunchReadiness(settings, {
       authConfigured: Boolean(process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
-      paymentsConfigured: paymentsRequired && manualTransferPaymentConfigured(),
+      paymentsConfigured: nicepayConfigured(),
     });
     return NextResponse.json({
       readiness,
