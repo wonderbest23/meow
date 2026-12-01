@@ -654,7 +654,12 @@ export async function executeIntakeJob(request: IntakeJobRequest, execution: { r
        * 손님이 남긴 메모도 함께 — 실제 AI 시험(2026-10-21): 월세·강사비 같은 숫자를 메모로 다 적고 "몇 명이면 적자가 안 나요?"라고 물었는데,
        * 메모는 항목 칸으로 아직 옮겨지지 않아 AI가 "지금 나온 숫자는 회원 목표뿐"이라고 답했다. 최근 메모(최대 5개, 합계 3,000자)를 참고 자료로 넘긴다.
        */
-      const base = { stage: claimed.coach.stage, business: claimed.coach.business.name, fields: claimed.coach.fields.map(field => ({ key: field.key, value: field.value.slice(0, 180), basis: field.basis })), excerpted: true };
+      /*
+       * 사이트가 계산한 돈 숫자(부가세 · 아는 수수료를 뺀 한 건 남는 돈 · 본전)도 함께 넘긴다(2026-12-01 실제 AI 점검: 질문 답이 '9,000 − 3,500 = 5,500원, 하루 11개면 본전'을
+       * 따로 계산해 카드 · 계획서의 '3,450원, 하루 17개'와 달랐다). 방향 뒤 대화(chatIntake)와 같은 planFinancialReference.
+       */
+      const financial = planFinancialReference(claimed.coach, claimed.plan.answers).slice(0, 1500);
+      const base = { stage: claimed.coach.stage, business: claimed.coach.business.name, fields: claimed.coach.fields.map(field => ({ key: field.key, value: field.value.slice(0, 180), basis: field.basis })), ...(financial ? { financial } : {}), excerpted: true };
       // 질문과 합쳐 8,000자(helpIntake 한도)를 넘지 않게 남는 만큼만
       const room = Math.min(3000, 7600 - JSON.stringify(base).length - (job.request ?? "").length);
       const recentNotes: string[] = []; let noteChars = 0;
