@@ -866,14 +866,19 @@ async function main() {
   }
   // 사업 방향 정리 중: 마지막 답을 보낸 순간부터 지금 하는 일 목록이 보인다(작업 접수 전에도). 경과 시간으로 돌리던 고정 네 단계 이름은 없다(2026-11-17 — 실제 신호만)
   const starting = renderToStaticMarkup(<DesignProgress snapshot={nextSnapshot({}, { design: undefined })} />);
-  assert.ok(starting.includes('role="progressbar"') && starting.includes("data-work-narration") && starting.includes("요청을 받았어요") && !starting.includes("답변 모으기") && !starting.includes("시작 범위 제안하기") && starting.includes("보통 1~2분"), "design progress shows the narration list before the job is accepted");
+  assert.ok(starting.includes('role="progressbar"') && starting.includes("data-work-now") && starting.includes("요청을 받았어요") && !starting.includes("답변 모으기") && !starting.includes("시작 범위 제안하기") && starting.includes("보통 1~2분"), "design progress shows the narration list before the job is accepted");
   // 실행 중: 서버가 붙인 사실(업종 가이드 · 직접 답한 숫자로 계산한 값)이 ✓ 줄로 쌓이고, 맨 아래는 AI가 하는 일
   const narrated = renderToStaticMarkup(<DesignProgress snapshot={{ ...summarized, intake: { ...summarized.intake, job: { id: "job-n", runId: "intake-job-n", kind: "design", status: "running", noteIds: [], baseValues: {}, baseDocumentRevision: 1, updatedAt: new Date().toISOString(), createdAt: new Date().toISOString() } }, jobClock: { elapsedMs: 30_000, expectedMs: 35_000, limitMs: 60_000 }, narration: { guide: "반찬·도시락 가게", money: { unit: "가구", perUnit: 18_000, vat: false, breakEven: 46, reach: 60, reachWord: "생각한 판매량" } } }} />);
-  for (const text of ["‘반찬·도시락 가게’ 업종 기준을 찾았어요", "한 가구에 18,000원 남아요", "본전은 한 달 46가구", "생각한 판매량(60가구) 안에 들어오는 숫자예요", "고객·문제·돈 버는 구조를 한 장으로 묶고 있어요"]) assert.ok(narrated.includes(text), `${text} in ${narrated}`);
-  // 2026-11-30 사장님: 접지 않고 보인다 — 반짝이는 머리 줄 + 지금 하는 일 목록 + 나가도 된다는 한 줄. 철학자의 말 같은 장식은 없다
+  // 2026-12-02 사장님: "로딩이 3개나 돌아가" — 돌아가는 표시는 머리 줄 하나, 아래는 지금 하는 일 한 줄. 사실이 다 드러난 뒤(30초)에는 AI가 하는 일
+  assert.equal([...narrated.matchAll(/class="[^"]*spinner/g)].length, 1, `one spinner: ${narrated}`);
+  assert.ok(narrated.includes("고객·문제·돈 버는 구조를 한 장으로 묶고 있어요") && !narrated.includes("data-work-narration") && !narrated.includes("한 가구에 18,000원 남아요"), narrated);
   assert.ok(!narrated.includes("<details") && !narrated.includes("<summary"), "the progress is not folded");
-  assert.ok(narrated.includes("사업 방향을 정리하고 있어요") && narrated.includes("보통 1~2분") && narrated.includes("화면을 나가도 계속 정리해요. 다시 오면 결과가 여기 있어요."), narrated);
-  assert.ok(narrated.indexOf("사업 방향을 정리하고 있어요") < narrated.indexOf("data-work-narration") && narrated.indexOf("data-work-narration") < narrated.indexOf("화면을 나가도"), "head → steps → leave line");
+  assert.ok(narrated.includes("사업 방향을 정리하고 있어요") && narrated.includes("보통 1~2분 · 나가도 계속 정리해요"), narrated);
+  assert.ok(narrated.indexOf("사업 방향을 정리하고 있어요") < narrated.indexOf("data-work-now"), "head → one line");
+  // 사실이 드러나는 동안에는 그 사실이 그 한 줄에 보인다(3초마다 하나씩)
+  const revealingAt = (elapsedMs: number) => renderToStaticMarkup(<DesignProgress snapshot={{ ...summarized, intake: { ...summarized.intake, job: { id: "job-r", runId: "intake-job-r", kind: "design", status: "running", noteIds: [], baseValues: {}, baseDocumentRevision: 1, updatedAt: new Date().toISOString(), createdAt: new Date().toISOString() } }, jobClock: { elapsedMs, expectedMs: 35_000, limitMs: 60_000 }, narration: { guide: "반찬·도시락 가게", money: { unit: "가구", perUnit: 18_000, vat: false, breakEven: 46, reach: 60, reachWord: "생각한 판매량" } } }} />);
+  assert.ok(revealingAt(4_000).includes("‘반찬·도시락 가게’ 업종 기준을 찾았어요"), revealingAt(4_000));
+  assert.ok(revealingAt(7_000).includes("한 가구에 18,000원 남아요"), revealingAt(7_000));
   assert.equal([...narrated.matchAll(/보통 1~2분/g)].length, 1, "the time is said once");
   const { DESIGN_HOPES } = await import("../lib/plan-builder/work-narration");
   for (const quote of DESIGN_HOPES) assert.ok(!narrated.includes(quote.split(" — ")[0]), `no decoration: ${quote}`);
