@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+/*
+ * 규칙 시험 ②③ — 화면 규칙(2026-12-02 사장님: "애초에 규칙을 걸면 생기지 않는 문제").
+ *   ② 입력칸 글씨는 바탕과 대비가 4.5:1 이상(홈 검은 화면에서 쓴 글이 검게 보였다, #529)
+ *   ③ 휴대폰 375px에서 옆으로 넘치는 것이 없다(휴대폰 '이렇게 알아들었어요' 줄이 화면 밖으로, #525)
+ * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문) → 사업 방향 → 결제 화면. 375px · 1440px 둘 다.
+ * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
+ *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
+ * 위반이 하나라도 있으면 목록을 보이고 1로 끝난다(PR 검사가 막힌다).
+ */
+import puppeteer from "puppeteer-core";
+
+const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
+const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const violations = [];
+const seenScreens = [];
+
+/* 화면 안에서 도는 검사 — 입력칸 대비와 넘침 */
+const CHECK = W => `((W) => {
+  const out = [];
+  const parse = c => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  const lum = ({ r, g, b }) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const blend = (top, bottom) => ({ r: top.r * top.a + bottom.r * (1 - top.a), g: top.g * top.a + bottom.g * (1 - top.a), b: top.b * top.a + bottom.b * (1 - top.a), a: 1 });
+  // 바탕색: 자신부터 위로 올라가며 반투명 바탕을 겹친다. 영상 · 그림 바탕을 만나면 어두운 바탕(검정)으로 본다(홈 우주 영상)
+  const background = el => {
+    const layers = [];
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      const cs = getComputedStyle(node), bg = parse(cs.backgroundColor);
+      if (bg && bg.a > 0) { layers.push(bg); if (bg.a >= 1) break; }
+      if (cs.backgroundImage !== "none" && !/gradient/.test(cs.backgroundImage)) { layers.push({ r: 0, g: 0, b: 0, a: 1 }); break; }
+      const behindVideo = node.parentElement && [...node.parentElement.children].some(child => child.tagName === "VIDEO" && child !== node && child.getBoundingClientRect().width > 0);
+      if (behindVideo) { layers.push({ r: 0, g: 0, b: 0, a: 1 }); break; }
+    }
+    let color = { r: 255, g: 255, b: 255, a: 1 };
+    for (const layer of layers.reverse()) color = blend(layer, color);
+    return color;
+  };
+  for (const el of document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, [contenteditable=true]")) {
+    const rect = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    if (rect.width < 4 || rect.height < 4 || cs.visibility === "hidden" || +cs.opacity === 0 || rect.bottom < 0 || rect.top > innerHeight * 3) continue;
+    const fg = parse(cs.webkitTextFillColor && cs.webkitTextFillColor !== "rgba(0, 0, 0, 0)" ? cs.webkitTextFillColor : cs.color);
+    if (!fg || fg.a === 0) continue;
+    const bg = background(el), text = blend(fg, bg);
+    const [hi, lo] = [lum(text), lum(bg)].sort((a, b) => b - a), ratio = (hi + 0.05) / (lo + 0.05);
+    if (ratio < 4.5) out.push({ rule: "대비", what: (el.getAttribute("aria-label") || el.id || el.placeholder || el.tagName).slice(0, 40), detail: "글씨 " + cs.color + " · 바탕 rgb(" + [bg.r, bg.g, bg.b].map(Math.round).join(",") + ") · " + ratio.toFixed(2) + ":1" });
+  }
+  if (W <= 420) {
+    // 휴대폰은 내용이 넘치면 화면을 축소해 폭이 늘어난다 — 설정한 폭(W)을 기준으로 본다
+    const docWidth = Math.max(document.scrollingElement.scrollWidth, innerWidth);
+    if (docWidth > W + 1) out.push({ rule: "넘침", what: "화면 전체", detail: "가로 " + docWidth + "px > " + W + "px(화면이 축소돼 보여요)" });
+    // 화면 밖으로 삐져나간 글 · 단추 — 가로로 잘라 주는 조상(overflow hidden · auto · scroll · clip)이 없을 때만, 숨겨 둔 서랍(transform · 화면 밖 시작)은 뺀다
+    for (const el of document.querySelectorAll("body *")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0 || rect.right <= W + 1 || rect.left >= W) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || +cs.opacity === 0 || cs.position === "fixed" && rect.left > W * 0.5) continue;
+      // 글이 직접 들어 있는 것 · 단추 · 링크 · 입력칸만 본다(꾸밈 배경 · 영상은 잘려도 괜찮다)
+      const ownText = [...el.childNodes].some(node => node.nodeType === 3 && node.textContent.trim());
+      if (!ownText && !["BUTTON", "A", "INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) continue;
+      // 가로로 밀어 보는 줄(overflow-x auto · scroll)과 화면 밖에 숨겨 둔 서랍만 뺀다 — hidden · clip 으로 잘려 안 보이는 글은 위반이다(#525 가 그랬다)
+      let excused = false;
+      for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+        const ncs = getComputedStyle(node);
+        if (/(auto|scroll)/.test(ncs.overflowX) && node !== document.body) { excused = true; break; }
+        if ((ncs.transform !== "none" || ncs.position === "fixed") && node.getBoundingClientRect().left >= W - 1) { excused = true; break; }
+        if (ncs.visibility === "hidden" || ncs.display === "none" || node.hidden || node.getAttribute("aria-hidden") === "true" && ncs.opacity === "0") { excused = true; break; }
+      }
+      if (excused) continue;
+      const label = (el.getAttribute("aria-label") || el.textContent || el.tagName).replace(/\\s+/g, " ").trim().slice(0, 40);
+      if (out.some(o => o.rule === "넘침" && label && o.what.includes(label.slice(0, 15)))) continue;
+      out.push({ rule: "넘침", what: label, detail: "오른쪽 끝 " + Math.round(rect.right) + "px > " + W + "px (" + (typeof el.className === "string" ? el.className.split(" ")[0] : el.tagName) + ")" });
+      if (out.filter(o => o.rule === "넘침").length > 8) break;
+    }
+  }
+  return out;
+})(${W})`;
+
+async function check(page, screen, width) {
+  await page.evaluate(() => document.querySelectorAll("nextjs-portal").forEach(el => el.remove())).catch(() => {});
+  const found = await page.evaluate(CHECK(width)).catch(error => [{ rule: "검사 실패", what: screen, detail: String(error).slice(0, 120) }]);
+  seenScreens.push(`${screen}@${width}`);
+  for (const item of found) violations.push(`${width}px · ${screen} · ${item.rule}: ${item.what} — ${item.detail}`);
+}
+
+const norm = `e => (e.innerText || e.getAttribute("aria-label") || "").replace(/[\\u2060\\u200b]/g, "").trim().replace(/\\s+/g, " ")`;
+const clickText = (page, text) => page.evaluate(`(() => { const n = ${norm}; const els = [...document.querySelectorAll("button, a")].filter(e => e.getBoundingClientRect().width > 0 && !e.disabled); const el = els.find(e => n(e) === ${JSON.stringify(text)}) || els.find(e => n(e).startsWith(${JSON.stringify(text)})); if (el) { el.scrollIntoView({ block: "center" }); el.click(); } return !!el; })()`);
+
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox", "--lang=ko-KR", "--disable-dev-shm-usage"] });
+try {
+  for (const width of [375, 1440]) {
+    const mobile = width < 800;
+    const context = await browser.createBrowserContext();
+    const page = await context.newPage();
+    if (mobile) await page.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
+    await page.setViewport({ width, height: mobile ? 812 : 900, isMobile: mobile, hasTouch: mobile });
+    await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.97.${width % 250}.1` });
+    // 홈(로그인 전) — 입력칸에 글을 쓴 상태로 본다
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 });
+    await sleep(1500);
+    if (await page.$("#home-idea")) { await page.type("#home-idea", "동네 반찬가게 하고 싶어요"); await sleep(300); }
+    await check(page, "홈", width);
+    // 검사기 자체 확인 — 오늘 실제로 있었던 두 버그(검은 화면에 검은 글씨 #529, 화면 밖으로 넘친 줄 #525)를 일부러 넣으면 잡아야 한다
+    if (await page.$("#home-idea")) {
+      const before = violations.length;
+      await page.addStyleTag({ content: "#home-idea{color:#121214!important;-webkit-text-fill-color:#121214!important}" });
+      await page.evaluate(() => { const probe = document.createElement("p"); probe.id = "ui-rules-probe"; probe.textContent = "넘침 확인용 긴 줄"; probe.style.cssText = "position:relative;width:" + (innerWidth + 80) + "px;white-space:nowrap"; document.querySelector("main, body").appendChild(probe); });
+      await check(page, "검사기 확인", width);
+      const caught = violations.splice(before);
+      if (!caught.some(line => line.includes("대비"))) violations.push(`${width}px · 검사기 확인 · 검은 글씨를 넣었는데 대비 위반을 못 잡았어요`);
+      if (mobile && !caught.some(line => line.includes("넘침"))) violations.push(`${width}px · 검사기 확인 · 넘친 줄을 넣었는데 넘침 위반을 못 잡았어요`);
+      seenScreens.pop();
+    }
+    // 대화 — 합성 로그인 뒤 첫 말
+    await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-ui-${width}&next=%2Fplan%2Fstudio%3Fnew%3D1`, { waitUntil: "networkidle2", timeout: 120000 });
+    await sleep(2500);
+    const box = await page.$("textarea");
+    if (box) { await box.click(); await box.type("아파트 단지 상가에서 혼자 수제 도시락 가게를 열고 싶어요. 도시락 하나 8,000원에 포장으로만 팔아요.", { delay: 2 }); await check(page, "대화(첫 말 입력)", width); await page.keyboard.press("Enter"); await clickText(page, "보내기"); }
+    await sleep(8000);
+    await check(page, "대화(질문)", width);
+    // 질문에 답해 사업 방향까지
+    for (let step = 0; step < 10; step++) {
+      if (await page.evaluate(`[...document.querySelectorAll("button, a")].some(e => e.getBoundingClientRect().width > 0 && /^사업계획서 만들기/.test((e.innerText || "").trim()))`)) break;
+      const picked = await page.evaluate(() => { const card = [...document.querySelectorAll("[data-chat-question]")].at(-1); const els = card ? [...card.querySelectorAll("button, label")].filter(e => e.getBoundingClientRect().width > 0 && !e.disabled && !/모르|직접/.test(e.innerText)) : []; const el = els[Math.min(1, els.length - 1)]; el?.click(); return !!el; });
+      await sleep(picked ? 4500 : 3000);
+    }
+    await sleep(6000);
+    await check(page, "사업 방향", width);
+    // 결제 화면
+    if (await clickText(page, "사업계획서 만들기")) { await sleep(6000); }
+    const planId = new URL(page.url()).searchParams.get("planId");
+    if (planId) { await page.goto(`${BASE}/plan/pay?planId=${encodeURIComponent(planId)}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {}); await sleep(3000); await check(page, "결제 화면", width); }
+    else violations.push(`${width}px · 결제 화면 · 검사 못 함: 사업 방향까지 가지 못했어요(${page.url().replace(BASE, "")})`);
+    await context.close();
+  }
+} finally { await browser.close(); }
+
+console.log(`본 화면: ${seenScreens.join(", ")}`);
+if (violations.length) { console.error(`화면 규칙 위반 ${violations.length}개:\n  ${violations.join("\n  ")}`); process.exit(1); }
+console.log("ui rules: 대비 · 375px 넘침 위반 없음");
