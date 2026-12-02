@@ -59,7 +59,8 @@ async function main() {
     const questions = intakeQuestions(intake, coach);
     const capacityNow = fieldValue(coach, "capacity");
     // 첫 말 때의 짐작(시간 · 예산을 모를 때) — 매일 여는 가게 기준의 큰 값
-    applyGuessed(coach, intake, guessedAnswers(c.first, questions, new Set(), capacityNow), "first", "2026-12-02T00:00:00.000Z");
+    // 첫 말 때는 시간 · 예산을 몰랐다 — 그때 본 조건(basedOn)은 비어 있다(answer-source)
+    applyGuessed(coach, intake, guessedAnswers(c.first, questions, new Set(), capacityNow), "first", "2026-12-02T00:00:00.000Z", { budget: null, hoursPerWeek: null });
     const budgetBefore = structuredClone(own(intake, "budget")), hoursBefore = structuredClone(own(intake, "hoursPerWeek"));
     const costBefore = fieldValue(coach, "cost");
     // 다시 짐작에 넘길 조건 — 손님이 답한 시간 · 예산이 들어 있어야 한다
