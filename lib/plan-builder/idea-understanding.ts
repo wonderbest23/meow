@@ -94,7 +94,13 @@ export const GUESS_RULES = [
    * 업종도 짐작한다(2026-11-18 AI 손님 점검: 낱말 기준표가 '동네 헌책방 카페'를 유통 · 온라인 판매로, '필라테스 스튜디오'를 제조 · 제품으로 채웠고,
    * 답답해한 순간 234개 가운데 45개가 업종 때문이었다). 낱말이 아니라 글 전체의 뜻으로 고른다.
    */
-  `- guessSector: 이 사업에 가장 가까운 업종 하나를 다음 값 중에서 고릅니다: ${SECTOR_CHOICES}. 손님이 가게 · 작업실에 찾아오거나 사장님이 찾아가서 해 주는 일, 그리고 상담 · 돌봄 · 수리 · 청소 · 촬영 · 공연 · 대여처럼 사람이 해 주는 일은 온라인으로 하더라도 local_service, 먹고 마시는 가게는 food_beverage, 물건을 손님에게 직접 파는 일은 매장이든 온라인이든, 받아다 팔든 손수 만들어 팔든(수공예 · 굿즈 · 반찬 · 김치 · 잼) retail_commerce, 공장 · 설비로 만들어 가게나 회사에 납품하는 일만 manufacturing, 가르치는 일은 education입니다. 글에 '온라인'이 없으면 온라인 판매라고 넘겨짚지 마세요. 정말 어느 것도 아니면 general.`,
+  `- guessSector: 이 사업에 가장 가까운 업종 하나를 다음 값 중에서 고릅니다: ${SECTOR_CHOICES}. 손님이 가게 · 작업실에 찾아오거나 사장님이 찾아가서 해 주는 일, 그리고 상담 · 돌봄 · 수리 · 청소 · 촬영 · 공연 · 대여처럼 사람이 해 주는 일은 온라인으로 하더라도 local_service, 사람이 먹고 마실 것을 직접 만들거나 조리해 파는 일(식당 · 카페 · 반찬 · 도시락 · 떡 · 빵 · 간식 · 김치 · 잼 · 밀키트)은 매장 · 포장 · 배달 · 온라인 어디서 팔든 food_beverage, 먹지 않는 물건이나 남이 만든 상품을 손님에게 직접 파는 일은 매장이든 온라인이든, 받아다 팔든 손수 만들어 팔든(수공예 · 굿즈 · 옷 · 농산물 직거래) retail_commerce, 공장 · 설비로 만들어 가게나 회사에 납품하는 일만 manufacturing, 가르치는 일은 education입니다. 글에 '온라인'이 없으면 온라인 판매라고 넘겨짚지 마세요. 정말 어느 것도 아니면 general.`,
+  /*
+   * 업종을 고르는 것과 따로, 먹을 것을 만들어 파는지만 사실로 묻는다(2026-12-02 운영 손님 시험: '1인 반찬가게'가 유통 · 온라인 판매로 잡혔다 —
+   * 예전 지시문이 반찬 · 김치 · 잼을 retail_commerce 예로 들어, 반찬을 음식 업종으로 보는 업종 자료표(ksic.ts 47223)와 반대로 말했다).
+   * 업종 경계 판단은 코드가 한다(cleanGuess): 직접 만든 먹거리를 판다고 읽었으면 유통 · 기타로 고른 업종을 음식 업종으로 바로잡는다. 공장 납품(제조)과 사람이 해 주는 일(서비스)은 그대로 둔다.
+   */
+  "- guessMakesFood: 사장님이 직접 만들거나 조리한 먹거리(음식 · 음료 · 반찬 · 도시락 · 떡 · 빵 · 간식 · 김치 · 잼 · 밀키트)를 파는 사업이면 true. 남이 만든 식품 · 농산물을 받아다 파는 일, 반려동물 간식 · 사료, 요리 수업, 음식 사진 촬영처럼 직접 만든 먹거리를 팔지 않는 일은 false.",
   /*
    * 운영 범위도 짐작한다(2026-11-18 AI 손님 점검: 업종 기준표의 '하루 10명' · '일주일 9건'이 주 20시간 타로 상담 · 500만원 명품 리셀과 맞지 않아
    * 답답해한 순간 234개 가운데 32개가 이 값 때문이었다). 일할 시간과 예산은 아직 모르므로 낮게 잡는다 — 높게 잡으면 본전 계산이 쉬워 보이는 쪽으로 틀린다.
@@ -131,8 +137,8 @@ export function fallbackBusiness(text: string): string {
 }
 export const guessSchema = {
   type: "object", additionalProperties: false,
-  properties: { guessShaped: { type: "boolean" }, guessBusiness: text, guessRunning: { type: "boolean" }, guessSector: { type: "string", enum: intakeSectorOptions.map(option => option.value) }, guessCountPeriod: { type: "string", enum: ["하루", "일주일", "한 달"] }, guessCountNumber: { type: "number" }, guessCountUnit: text, ...Object.fromEntries(GUESS_TEXT.map(key => [key, text])), ...Object.fromEntries(GUESS_NUMBER.map(key => [key, { type: "number" }])) },
-  required: ["guessShaped", "guessBusiness", "guessRunning", "guessSector", "guessCountPeriod", "guessCountNumber", "guessCountUnit", ...GUESS_TEXT, ...GUESS_NUMBER],
+  properties: { guessShaped: { type: "boolean" }, guessBusiness: text, guessRunning: { type: "boolean" }, guessMakesFood: { type: "boolean" }, guessSector: { type: "string", enum: intakeSectorOptions.map(option => option.value) }, guessCountPeriod: { type: "string", enum: ["하루", "일주일", "한 달"] }, guessCountNumber: { type: "number" }, guessCountUnit: text, ...Object.fromEntries(GUESS_TEXT.map(key => [key, text])), ...Object.fromEntries(GUESS_NUMBER.map(key => [key, { type: "number" }])) },
+  required: ["guessShaped", "guessBusiness", "guessRunning", "guessMakesFood", "guessSector", "guessCountPeriod", "guessCountNumber", "guessCountUnit", ...GUESS_TEXT, ...GUESS_NUMBER],
 };
 
 /** 모델 답에서 원문에 근거가 있는 것만 남긴다 */
@@ -162,6 +168,8 @@ export function cleanGuess(raw: Record<string, unknown> | null): Guess {
   const customer = line(raw.guessCustomer), problem = line(raw.guessProblem), offer = line(raw.guessOffer), channel = line(raw.guessChannel);
   // 업종은 보기 값 중 하나일 때만 — '기타'(general)는 짐작이 아니라 모른다는 뜻이라 넣지 않는다(기준표 값이나 업종 질문이 남는다)
   if (typeof raw.guessSector === "string" && raw.guessSector !== "general" && intakeSectorOptions.some(option => option.value === raw.guessSector)) out.sector = raw.guessSector;
+  // 직접 만든 먹거리를 판다고 읽었는데 업종을 유통(또는 모름)으로 골랐으면 음식 업종으로 — 식품 영업 신고 · 위생 · 유통기한이 따르는 일이라 업종 자료표(반찬 47223 · 떡 · 빵 · 도시락)와 같게 본다
+  if (raw.guessMakesFood === true && (out.sector === undefined || out.sector === "retail_commerce")) out.sector = "food_beverage";
   if ((raw.guessCountPeriod === "하루" || raw.guessCountPeriod === "일주일" || raw.guessCountPeriod === "한 달") && typeof raw.guessCountNumber === "number" && raw.guessCountNumber >= 1 && raw.guessCountNumber < 100_000)
     out.count = { period: raw.guessCountPeriod, number: Math.round(raw.guessCountNumber), unit: typeof raw.guessCountUnit === "string" && /^[가-힣]{1,3}$/.test(raw.guessCountUnit.trim()) ? raw.guessCountUnit.trim() : "건" };
   if (raw.guessRunning === true) out.running = true;
