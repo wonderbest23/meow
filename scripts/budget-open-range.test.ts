@@ -57,6 +57,9 @@ await ok("서버에 실제로 저장되고 다음 질문으로 넘어간다", as
     result = await send({ action: "answer", questionId, value });
     assert.equal(result.snapshot.intake.answers[questionId]?.status, "answered", `${questionId} '${value}'`);
     assert.notEqual(result.snapshot.nextQuestion?.id, questionId);
+    // 칸에는 누른 글 그대로('1억원 이상'이 '100000000원'으로 보이지 않게)
+    if (questionId === "budget") assert.equal(result.snapshot.intake.answers[questionId]?.value, value, `예산 '${value}'는 글 그대로 저장`);
+    else assert.match(String(result.snapshot.intake.answers[questionId]?.value), /^60(시간)?$/, "시간은 계산이 읽는 모양(60 · 60시간)");
   }
 });
 
