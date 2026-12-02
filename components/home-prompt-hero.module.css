@@ -396,7 +396,8 @@
 }
 .hero .lead .card:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), 0 22px 60px rgba(0, 0, 0, .3); }
 .hero .lead .field, .hero .lead .textarea { min-height: 88px; }
-.hero .lead .textarea { color: #f1f1f3; caret-color: #fff; }
+/* 사이트 전체 입력칸 규칙(globals.css :where(input, textarea) — 진한 글씨 · 밝은 바탕, !important)이 이 검은 화면에서도 이겨 쓴 글이 검게 보였다(2026-12-02 사장님) */
+.hero .lead .textarea.textarea { color: #f1f1f3 !important; -webkit-text-fill-color: #f1f1f3; background: transparent !important; caret-color: #fff; }
 .hero .lead .textarea::placeholder, .hero .lead .typing { color: #a3a4a8; }
 .hero .lead .caret { background: #fff; }
 .starters { display: flex; align-items: center; gap: 6px; min-width: 0; }

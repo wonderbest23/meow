@@ -5371,7 +5371,7 @@ html[data-compose-covered] .support-chat-widget:not(.open) { visibility: hidden;
 .support-chat-panel > form > div { display: grid; grid-template-columns: 1fr 40px; gap: 7px; align-items: end; }
 .support-chat-panel textarea { width: 100%; min-height: 48px; max-height: 110px; padding: 10px 11px; border: 1px solid rgb(119 119 113 / .16); border-radius: 7px; resize: vertical; color: rgb(0 0 0 / .88); font: inherit; font-size: 12px; line-height: 1.45; outline: none; }
 .support-chat-panel textarea:focus { border-color: rgb(0 0 0 / .88); box-shadow: 0 0 0 3px rgb(0 0 0 / .08); }
-.support-chat-panel form button { width: 40px; height: 40px; border: 0; border-radius: 7px; background: rgb(0 0 0 / .88); color: white; display: grid; place-items: center; cursor: pointer; }
+.support-chat-panel form button { width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgb(0 0 0 / .88); color: white; display: grid; place-items: center; cursor: pointer; }
 .support-chat-panel form button:disabled { opacity: .4; cursor: default; }
 .support-chat-panel form button svg { width: 17px; }
 .support-chat-panel form > small { margin-top: 7px; color: #636363; display: flex; align-items: center; gap: 4px; font-size: 8px; }
