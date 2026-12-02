@@ -1144,6 +1144,27 @@ export function applyGuessed(coach: CoachState, intake: IntakeState, items: NonN
   else if (applied) coach.messages.push({ id: messageId, role: "assistant", text: GUESS_NOTICE, at });
   return applied;
 }
+/**
+ * 사업 방향 직전 다시 짐작(idea-understanding refitGuess)에 넘길 손님 조건 — 손님이 직접 답한 칸(기준값 · 짐작이 아닌 답)만, 질문 이름 → 보이는 값.
+ * 다시 짐작할 이유가 없으면 null: 일주일 시간도 준비 예산도 손님이 답하지 않았거나, 바꿀 칸(매달 비용 · 한 건 비용 · 운영 범위)이 모두 손님 답이면.
+ */
+export function refitFounder(coach: CoachState, intake: IntakeState, refitFields: readonly string[]): Record<string, string> | null {
+  const questions = intakeQuestions(intake, coach);
+  const own = (id: string) => { const answer = intake.answers[id]; return answer?.status === "answered" && !answer.messageId.endsWith(ESTIMATE_SUFFIX) ? answer : undefined; };
+  const byField = (key: string) => questions.find(question => question.fieldKey === key);
+  const hours = byField("hoursPerWeek"), budget = byField("budget");
+  if (!(hours && own(hours.id)) && !(budget && own(budget.id))) return null;
+  if (!questions.some(question => refitFields.includes(question.fieldKey ?? "") && !own(question.id))) return null;
+  const founder: Record<string, string> = {};
+  for (const question of questions) {
+    const answer = own(question.id);
+    if (!answer || question.id === "business" || question.id === "industry" || answer.value === null) continue;
+    const shown = displayIntakeValue(answer.value).trim();
+    if (shown) founder[question.label] = `${shown}${question.kind === "number" && typeof answer.value === "number" ? question.unit ?? "" : ""}`;
+  }
+  return founder;
+}
+
 export const GUESS_NOTICE = `나머지는 이 사업에 맞춰 먼저 채웠어요. ${FILL_NOTICE_TAIL}`;
 
 /**

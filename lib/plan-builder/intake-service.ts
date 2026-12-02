@@ -14,8 +14,8 @@ import { enforceDesignStepOrder, playbookStepOrder } from "./design-step-order";
 import { businessProfile } from "./business-launch";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
 import { INTAKE_KEY, type IntakeCommand, type IntakeJob, type IntakeJobRequest, type IntakeState } from "./intake-types";
-import { answeredIntakeQuestion, applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, clearIntakeEstimates, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX } from "./intake-core";
-import { RUNNING_SIGNAL, SHAPED_SIGNAL, understandIdea, understoodAnswers } from "./idea-understanding";
+import { answeredIntakeQuestion, applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, refitFounder, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, clearIntakeEstimates, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX } from "./intake-core";
+import { REFIT_FIELDS, refitAnswers, refitGuess, RUNNING_SIGNAL, SHAPED_SIGNAL, understandIdea, understoodAnswers } from "./idea-understanding";
 import { resolveTextLLMConfig } from "../llm/config";
 import { suggestionConfig } from "./answer-suggestions";
 import { adoptRenamedTitle } from "./business-name";
@@ -503,6 +503,33 @@ async function rereadFirstMessage<T extends { plan: ServerPlan; coach: CoachStat
   } catch (error) { if (error instanceof IntakeError && error.code === "job_superseded") throw error; return claimed; }
 }
 
+/*
+ * 사업 방향을 정리하기 직전, 첫 말 때 짐작한 돈 · 범위를 손님이 답한 시간 · 예산에 맞춰 한 번 더 짐작한다(2026-12-02 운영 손님 시험).
+ * 첫 말 때는 시간 · 예산을 몰라 '매일 여는 가게'로 매달 비용 180만 원을 짐작했고, '주 10시간'이라고 답한 뒤에도 그대로 남아 사업 방향(토요일 하루)과 숫자가 어긋났다.
+ * 바꾸는 칸은 매달 비용 · 한 건 비용 · 운영 범위뿐이고, 짐작 · 기준값 칸만 바꾼다(applyGuessed) — 손님이 답하거나 말한 값은 그대로. 실패해도 사업 방향 정리는 그대로 간다.
+ */
+async function refitGuesses<T extends { plan: ServerPlan; coach: CoachState; intake: IntakeState }>(request: IntakeJobRequest, claimed: T, jobId: string): Promise<T> {
+  const { plan, coach, intake } = claimed;
+  if (process.env.INTAKE_UNDERSTAND === "0" || process.env.INTAKE_BETA_SAFETY === "1") return claimed;
+  if (intake.mode !== "startup" || intake.depth === "expert" || coach.design || Object.keys(plan.sections).length) return claimed;
+  const business = coach.fields.find(field => field.key === "business" && field.basis === "user")?.value.trim();
+  const founder = refitFounder(coach, intake, REFIT_FIELDS);
+  const config = suggestionConfig(resolveTextLLMConfig(request.ownerHash));
+  if (!business || !founder || !config) return claimed;
+  const guess = await refitGuess(config, business, founder).catch(() => null);
+  const items = refitAnswers(guess ?? undefined, intakeQuestions(intake, coach), coach.fields.find(field => field.key === "capacity")?.value);
+  if (!items.length) { console.info("[business-intake-job]", JSON.stringify({ event: "guess-refit", jobId, ok: false })); return claimed; }
+  try {
+    let applied = 0;
+    const next = await updateIntakeJob(request, (_plan, nowCoach, nowIntake, current) => {
+      if (current.status !== "running") throw new IntakeError("job_superseded", "기한이 지난 작업이에요", 409);
+      applied = applyGuessed(nowCoach, nowIntake, items, `${jobId}:refit`, nextTimestamp(_plan.updatedAt));
+    });
+    console.info("[business-intake-job]", JSON.stringify({ event: "guess-refit", jobId, ok: true, applied }));
+    return { ...claimed, ...next };
+  } catch (error) { if (error instanceof IntakeError && error.code === "job_superseded") throw error; return claimed; }
+}
+
 export async function executeIntakeJob(request: IntakeJobRequest, execution: { reserveCost?: import("../llm/intake-policy").IntakeCostReservation; budgetFailure?: () => { code: string; message: string } | null } = {}): Promise<{ ok: boolean }> {
   const startedAt = Date.now();
   let queueMs = 0;
@@ -703,6 +730,7 @@ export async function executeIntakeJob(request: IntakeJobRequest, execution: { r
        * 사용자가 '다시 요청'을 눌러야 했다(2026-09-29). 한도·장애·시간 초과는 다시 부르지 않는다.
        */
       claimed = await rereadFirstMessage(request, claimed, job.id);
+      claimed = await refitGuesses(request, claimed, job.id);
       let raw: Record<string, unknown> | null = null;
       // 업종 가이드가 있으면 신고·등록 순서를 따로 넘긴다 — 가이드가 길이 때문에 맥락에서 빠져도 순서는 남게(2026-10-22 사업자등록 순서 어긋남)
       const guide = businessProfile(claimed.plan).playbook;
