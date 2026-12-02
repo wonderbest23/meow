@@ -272,13 +272,16 @@ const APPROX_WORDS = /^(?:약|대략|대충|한)\s*|\s*(?:정도|쯤|내외|안�
  * 칩 이름과 같으면 칩을 누른 것과 같은 값(범위 가운데)을, 아니면 적은 숫자를 쓴다. 읽지 못하면 undefined(기존 흐름).
  */
 export function typedAmountAnswer(snapshot: IntakeSnapshot, question: IntakeQuestion, text: string): string | undefined {
-  if (question.kind !== "number" || question.unit !== "원" || question.options?.length) return undefined;
+  if (question.kind !== "number" || question.unit !== "원") return undefined;
   const normalize = (value: string) => value.replace(/\s+/g, "").replace(/\(예상\)$/, "");
   const value = normalize(stripAnswerPeriod(text.trim(), question.period));
   if (!/\d/.test(value)) return undefined;
   const months = question.id === "sales" ? periodMonths(answerText(snapshot.intake.answers.period?.value ?? null)) : null;
-  const ladder = amountRanges(intakeChipSector(snapshot), question.id, snapshot.intake.mode);
-  const range = (months && months > 1 ? scaledAmountRanges(ladder, months) : ladder).find(item => normalize(item.label) === value);
+  // 가격 기준(시간당 · 1박 · 월 멤버십)이 있는 질문은 기준마다 범위 표가 다르다 — 서버(intake-core amountRangeAnswer)처럼 모든 기준의 표에서 찾는다.
+  // 예전엔 기준이 있는 질문을 통째로 건너뛰어, 숙박 · 공간 가격의 범위 칩을 누르면 '범위 대신 숫자 하나만'으로 막혔다(규칙 시험 2026-12-02)
+  const bases = [undefined, ...(question.options ?? []).map(option => option.label)];
+  const range = bases.map(basis => { const ladder = amountRanges(intakeChipSector(snapshot), question.id, snapshot.intake.mode, basis); return months && months > 1 ? scaledAmountRanges(ladder, months) : ladder; })
+    .flat().find(item => normalize(item.label) === value);
   // 범위 이름 그대로 보낸다 — 서버가 범위 가운데 값으로 계산하고 대화에는 고른 범위가 보인다(intake-core amountRangeAnswer)
   if (range) return range.max === 0 ? "0원" : range.label;
   const stripped = value.replace(APPROX_WORDS, "");

@@ -11,4 +11,5 @@
 - 커밋 직전에는 `npm run lint`와 `node --import tsx scripts/reliability-tests.mts`를 다시 돌린다.
 - 미리보기(`scripts/preview/*.sh`)는 `.env.local`이 없는 깨끗한 작업 폴더에서 돌린다.
 - 손님이 읽는 내용을 바꾸면 흐름 통과가 아니라 값이 말이 되는지 확인한다. 사업마다 규칙을 덧붙이는 땜질보다 구조로 고친다.
+- 버그는 사례 하나만 고치지 않는다. 그 버그가 어긴 일반 규칙을 먼저 PR마다 도는 시험으로 만들고(예: `rule-chip-roundtrip` · `scripts/ui-rules.mjs`), 그다음 고친다(2026-12-02 사장님: "애초에 규칙을 걸면 생기지 않는 문제"). 병합은 PR 검사(`.github/workflows/pr-checks.yml`)가 초록일 때만.
 - 출시 걸림돌을 움직이는 일만 제안한다. 바쁘기만 한 다듬기는 제안하지 않는다.

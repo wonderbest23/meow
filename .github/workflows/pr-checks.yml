@@ -1,0 +1,41 @@
+name: PR checks
+
+# PR 을 올리면(그리고 고칠 때마다) 병합 전에 규칙 시험을 돌립니다. 하나라도 떨어지면 빨간 표시가 뜹니다.
+# 1) 신뢰성 시험(칩을 누르면 그대로 저장 · 다음 질문 규칙 포함)  2) 화면 규칙(입력칸 글씨 대비 · 375px 넘침) — 운영과 같은 빌드를 가짜 AI 로 띄워 실제 크롬으로 본다.
+# 운영 DB · 실제 AI · 결제는 쓰지 않습니다(scripts/preview/env.sh).
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: pr-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Reliability tests (rules included)
+        run: node --import tsx scripts/reliability-tests.mts
+
+      - name: Build preview (production build, fake AI, memory DB)
+        run: bash scripts/preview/build.sh
+
+      - name: Screen rules (contrast, 375px overflow)
+        run: |
+          bash scripts/preview/start.sh 60207 > preview.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:60207/ && break; sleep 2; done
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)" node scripts/ui-rules.mjs http://127.0.0.1:60207
