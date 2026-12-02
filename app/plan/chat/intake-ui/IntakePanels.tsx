@@ -31,9 +31,8 @@ import { editExamples } from "../../../../lib/plan-builder/edit-examples";
 import { MessageMeta, WorkLog } from "./WorkLog";
 import { FILL_NOTICE_TAIL, shapedNoticeBusiness } from "../../../../lib/plan-builder/intake-core";
 import { orderTimeline, timelineTime, type TimelineEntry } from "./timeline";
-import { WorkNarration } from "../../WorkNarration";
 import { KeyMarked } from "./key-marks";
-import { designNarration } from "../../../../lib/plan-builder/work-narration";
+import { designNarration, DESIGN_REVEAL_MS } from "../../../../lib/plan-builder/work-narration";
 import { editFoundItem, marginLogItem } from "./work-log";
 import { splitSectionEditMessage } from "../../../../lib/plan-builder/studio-plan-edit";
 
@@ -1004,13 +1003,19 @@ export function DesignProgress({ snapshot, announce = false }: { snapshot: Intak
    * 나가도 된다는 말은 사실이다 — 운영에서는 정리가 서버 작업(Cloudflare Workflow, intake-http dispatchIntakeJob)으로 돌고 결과가 사업에 저장되어,
    * 다시 열면 그 결과가 여기 보인다. 희망 한마디 · 철학자의 말은 이 자리에 넣지 않는다(장식 없이 사실만). 머리 줄이 걸리는 시간을 말하므로 줄마다의 '보통 1~2분'은 뺀다.
    */
-  const slowNote = view.slow ? `평소보다 오래 걸려요 · ${view.elapsedSeconds}초` : "보통 1~2분";
-  const steps = { hope: null, lines: narration.lines.map(line => line.state === "active" ? { ...line, note: undefined } : line) };
+  /*
+   * 2026-12-02 사장님: "로딩이 3개나 돌아가는 게 맞아? 진짜 복잡해 보여" — 머리 줄과 맨 아래 줄에 돌아가는 표시가 둘, 그 사이 ✓ 줄과 안내 줄까지 쌓였다.
+   * 이제 돌아가는 표시는 머리 줄 하나. 아래는 회색 한 줄(가는 세로선 옆)에 지금 하는 일만 — 실제 신호(답 수 · 업종 기준 · 계산한 남는 돈과 본전)가
+   * 드러날 때마다 그 줄이 바뀌고, 다 드러나면 AI가 하는 일을 보인다. 나가도 된다는 말(2026-11-30 요청)은 머리 줄 옆 작은 글씨로 합쳤다.
+   */
+  const slowNote = view.slow ? `평소보다 오래 걸려요 · ${view.elapsedSeconds}초` : "보통 1~2분 · 나가도 계속 정리해요";
+  const facts = narration.lines.slice(0, -1), activeLine = narration.lines.at(-1);
+  const revealing = job?.status === "running" && facts.length > 0 && facts.length - 1 >= Math.floor(elapsed / DESIGN_REVEAL_MS);
+  const now = (revealing ? facts.at(-1) : activeLine) ?? activeLine;
   return <div className={styles.jobChat} data-kind="design" data-design-progress>
     <div className={styles.designWait}>
       <p className={styles.designWaitHead}><LoaderCircle size={15} className={styles.spinner} aria-hidden="true" /><span className={styles.speakerStatus}>사업 방향을 정리하고 있어요</span><small>{slowNote}</small></p>
-      <WorkNarration narration={steps} />
-      <p className={styles.designWaitLeave}>화면을 나가도 계속 정리해요. 다시 오면 결과가 여기 있어요.</p>
+      {now && <p className={styles.designWaitNow} data-work-now={now.id}>{now.text}</p>}
     </div>
     <span className={styles.srOnly} role="progressbar" aria-label="사업 방향 정리" aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent} />
     {announce && <span className={styles.srOnly} role="status" aria-live="polite">사업 방향 정리 중 · {current}</span>}
