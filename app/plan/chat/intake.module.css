@@ -1467,6 +1467,15 @@ button.workLogRow { min-height: 32px; }
 .understood.understood h3 > button > i { flex: none; font-style: normal; color: var(--app-text); text-decoration: underline; text-underline-offset: 3px; }
 .understood.understood h3 > button:hover:not(:disabled) > i { color: var(--app-primary-text); }
 .understood.understood > div { margin: 8px 0 4px; }
+/*
+ * 휴대폰 폭에서 '이렇게 알아들었어요: …' 글이 줄바꿈 없이 화면 밖으로 나가 '보기'가 가려지고 대화 전체가 옆으로 밀렸다(2026-12-02 오픈 전 점검, 390폭에서 445).
+ * 한 줄 글처럼 흘려서 길면 다음 줄로 넘기고, '· 보기'는 글 바로 뒤에 붙인다.
+ */
+.understood.understood h3 > button { display: block; min-width: 0; text-align: left; line-height: 1.5; }
+.understood.understood h3 > button > svg { display: inline-block; margin-right: 6px; vertical-align: -2px; }
+.understood.understood h3 > button > b { word-break: keep-all; overflow-wrap: anywhere; }
+.understood.understood h3 > button > span { margin: 0 6px; }
+.understood.understood h3 > button > i { white-space: nowrap; }
 
 /* 계획서 만들기 직전 '제가 정한 값' — 진한 칸 없이 작은 제목 + 점선 칩(누르면 그 질문을 고친다) */
 .assumed { margin: 12px 0 4px; }
