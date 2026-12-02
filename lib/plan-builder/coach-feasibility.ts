@@ -39,6 +39,12 @@ export function coachAmount(value: string | undefined): number | undefined {
 
 /** 범위로 남긴 금액('20~30만원')은 적은 쪽으로 읽는다 — 예산을 크게 잡으면 현금 계산이 느슨해진다. 범위가 아니면 coachAmount와 같다. */
 export function coachAmountLower(value: string | undefined): number | undefined {
+  /* 끝이 열린 범위 칩 — '1억원 이상'은 그 값, '100만원 미만'은 범위 가운데(금액 칩과 같은 규칙, intake-core amountRangeAnswer). 0원으로 읽으면 예산이 없는 사업처럼 계산된다 */
+  const open = value?.replace(/\s+/g, "").match(/^(.+?)(미만|이하|이상|초과|넘게)$/);
+  if (open && !/[~～〜–]/.test(open[1])) {
+    const amount = coachAmount(open[1]);
+    return amount == null ? undefined : /미만|이하/.test(open[2]) ? Math.round(amount / 2) : amount;
+  }
   const lower = rangeLowerText(value);
   return coachAmount(lower ?? value);
 }
