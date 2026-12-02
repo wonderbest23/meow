@@ -18,7 +18,12 @@ export function parseResourceLimit(value: unknown, metric: ResourceKey): Resourc
   // '주 20시간'·'주20'·'20시간/주'처럼 기간을 붙여 써도 읽는다(예전엔 '주당'·'매주'만 뗐다)
   const periodFree = metric === "weeklyOperatingHours" ? stripAnswerPeriod(raw, "주") : metric === "monthlyOperatingCost" ? stripAnswerPeriod(raw, "월") : raw;
   const compact = periodFree.replace(/초기|총|준비|주당|매주|매월|월당|매달|일회성|일회|운영|예산|한도/g, "").replace(/\/월|\/주|원\/월|시간\/주/g, "").replace(/^월/, "").replace(/\s/g, "");
-  const parts = compact.split(/[~～〜–]/);
+  /*
+   * 끝이 열린 범위 칩('100만원 미만' · '1억원 이상' · '60시간 이상')도 읽는다 — 예전엔 invalid 라 칩을 눌러도 서버가 거절하고
+   * 화면은 같은 질문을 끝없이 다시 물었다(2026-12-02 운영). 미만·이하는 0~그 값, 이상·초과는 그 값 하나로 본다.
+   */
+  const open = compact.match(/^([^~～〜–]+?)(미만|이하|이상|초과|넘게)$/);
+  const parts = open ? [open[1]] : compact.split(/[~～〜–]/);
   if (!parts.length || parts.length > 2 || parts.some(p => !p)) return invalid();
   const lastSuffix = parts.at(-1)!.match(money ? /(억원?|천만원?|백만원?|만원?|천원?|백원?|원)$/ : /(시간)$/)?.[1] ?? "";
   const amounts = parts.map(p => {
@@ -27,7 +32,7 @@ export function parseResourceLimit(value: unknown, metric: ResourceKey): Resourc
     return /^\d+(?:\.\d+)?(?:시간)?$/.test(token) ? Number.parseFloat(token) : undefined;
   });
   if (amounts.some(n => n === undefined || !Number.isFinite(n) || n < 0 || n > (metric === "weeklyOperatingHours" ? 168 : 1e14))) return invalid();
-  const lower = amounts[0]!, upper = amounts.at(-1)!;
+  const lower = open && /미만|이하/.test(open[2]) ? 0 : amounts[0]!, upper = amounts.at(-1)!;
   return lower <= upper ? { status: "known", raw, lower, upper } : invalid();
 }
 export type ResourceMetricFit = { status: "fits" | "conditional" | "exceeded" | "unknown"; message: string; limit: ResourceLimit; evidence?: ResourceRecord };

@@ -1093,7 +1093,13 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
           editDraft({ ...draftNow, ...(typed?.text?.trim() === text.trim() ? { answers: { ...draftNow.answers, [asked.id]: { ...typed, text: "" } } } : {}), ...(draftNow.memo.trim() === text.trim() ? { memo: "" } : {}) });
           await catchUpSnapshot(current.planId);
           const after = planRef.current;
-          if (after?.nextQuestion?.id === asked.id && after.intake.answers[asked.id]?.status !== "answered") setInputHint(easyNumberRetryHint(asked) || `${asked.label}에 맞는 답을 한 번 더 적어 주세요.`);
+          if (after?.nextQuestion?.id === asked.id && after.intake.answers[asked.id]?.status !== "answered") {
+            /* 읽고도 이 질문이 그대로면 두 번째에는 '아직 미정'으로 두고 넘어간다 — 예전엔 같은 질문을 끝없이 다시 물었다(2026-12-02 운영, '100만원 미만') */
+            const times = stuckOn.current?.id === asked.id ? stuckOn.current.times + 1 : 1;
+            stuckOn.current = { id: asked.id, times };
+            if (times >= 2) { stuckOn.current = null; void send({ action: "answer", questionId: asked.id, value: null, unknown: true, message: text }, { answer: draftRef.current.answers[asked.id] ?? emptyAnswer() }); }
+            else setInputHint(easyNumberRetryHint(asked) || `${asked.label}에 맞는 답을 한 번 더 적어 주세요.`);
+          }
           // 답과 함께 물은 것이 있으면('200만원정도요? 근데 진짜 안돼요??') 값을 넣은 뒤 그 말에 AI 답도 붙인다 — 예전엔 값만 넣고 질문은 버려 손님이 다시 물어야 했다(AI 손님 점검 2026-11-17)
           if (data.asks) void send({ action: "help", message: text });
         } else if (data?.intent === "question" && !askedQuestion) storeComposerNote("question");
@@ -1189,7 +1195,13 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     const periodTyped = route.kind === "answer" && target?.id === "period" && !/^\s*\d{4}-\d{2}-\d{2}\s*\/\s*\d{4}-\d{2}-\d{2}\s*$/.test(composerText);
     if (readable && (periodTyped || route.kind === "invalid" || route.kind === "clarify" || route.kind === "note" && route.intent === "question")) {
       const fallback = route.kind === "answer" ? () => void send({ action: "answer", questionId: route.questionId, value: route.value }, { answer: questionDraft, composer: captureComposer() })
-        : route.kind === "invalid" ? () => setInputHint(route.hint)
+        : route.kind === "invalid" ? () => {
+          /* 규칙도 AI 읽기도 못 채운 답 — 같은 질문에서 두 번째면 '아직 미정'으로 넘어간다(같은 질문 무한 반복 막기, 2026-12-02 운영) */
+          const times = stuckOn.current?.id === question.id ? stuckOn.current.times + 1 : 1;
+          stuckOn.current = { id: question.id, times };
+          if (times >= 2) { stuckOn.current = null; follow.current = true; void send({ action: "answer", questionId: question.id, value: null, unknown: true, message: composerVisible }, { answer: questionDraft, composer: captureComposer() }); }
+          else setInputHint(route.hint);
+        }
         : route.kind === "note" ? () => storeComposerNote("question")
         : route.suggested ? () => void send({ action: "answer", questionId: question.id, value: route.suggested!.value, message: composerVisible }, { answer: questionDraft, composer: captureComposer() })
         : () => repeatOrMoveOn(question, target);
