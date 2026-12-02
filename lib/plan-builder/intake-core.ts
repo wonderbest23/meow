@@ -739,7 +739,9 @@ function validatedAnswer(question: IntakeQuestion, value: IntakeValue | undefine
     // 무엇이 틀렸는지 알 수 있게 질문마다 예시를 든다(2026-11-16 점검: '단위와 기간에 맞는 값'만으로는 고칠 곳을 몰랐다)
     if (parsed.status === "invalid" || parsed.status === "missing") throw new IntakeError("invalid_number", question.id === "budget" ? "준비 예산은 '300만원'이나 '100만원~300만원'처럼 금액 하나나 범위 하나로 적어 주세요" : "일주일에 쓸 시간은 '20시간'처럼 168시간 안에서 적어 주세요");
     // Ranges remain ranges; rejected units remain in the recoverable client draft.
-    if (parsed.status !== "known" || parsed.lower !== parsed.upper) return String(value).trim();
+    // 예산의 끝이 열린 칩('1억원 이상')도 범위처럼 글 그대로 둔다 — 숫자로 바꾸면 '이상'이 빠져 칸에 '100000000원'으로 보였다(2026-12-02 운영). 계산은 coachAmountLower 가 '이상'을 읽는다.
+    // 시간('60시간 이상')은 숫자로 둔다 — 시간 계산(coach-feasibility · 월 시간)이 '60시간' 모양만 읽는다
+    if (parsed.status !== "known" || parsed.lower !== parsed.upper || question.id === "budget" && /(미만|이하|이상|초과|넘게)\s*$/.test(String(value).trim())) return String(value).trim();
     return parsed.lower;
   }
   if (question.id === "period") {
