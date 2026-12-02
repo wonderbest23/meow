@@ -12,7 +12,13 @@ export type IdeaTurn = { id: string; request: string; rejectedIds: string[]; bas
 export const INTAKE_KEY = "__business_intake";
 export const INTAKE_VERSION = 1;
 export type IntakeValue = string | number | string[] | null;
-export type IntakeAnswer = { status: "answered" | "unknown"; value: IntakeValue; messageId: string; at: string; quote?: string };
+export type IntakeAnswer = {
+  status: "answered" | "unknown"; value: IntakeValue; messageId: string; at: string; quote?: string;
+  /** 누가 채웠나(answer-source.ts) — 예전 답에는 없다(그때는 메시지 번호 꼬리표로 읽는다) */
+  source?: import("./answer-source").AnswerSource;
+  /** 짐작할 때 본 손님 조건(준비 예산 · 일주일 시간) — 바뀌면 다시 계산할 값이 된다 */
+  basedOn?: Record<string, string | null>;
+};
 export type IntakeNote = { id: string; text: string; at: string; status: "queued" | "processing" | "review" | "stored" | "failed"; intent?: "memo" | "question" };
 export type IntakeCandidate = { id: string; fieldKey: CoachField["key"]; value: string; quote: string; noteId: string; baseValue: string | null; baseFieldRevision?: string | null; status: "pending" | "applied" | "rejected" };
 export type IntakeJob = {

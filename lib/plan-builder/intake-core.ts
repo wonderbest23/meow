@@ -27,6 +27,7 @@ import { INTAKE_JOB_TIMING } from "./intake-timing";
 export { INTAKE_JOB_TIMING } from "./intake-timing";
 import { intakeResourceSource } from "./intake-resource-context";
 import { withRo } from "../josa";
+import { founderInputs, isServiceFilled, isStale, mayWrite, registerQuestionLister, sourceOf } from "./answer-source";
 
 export class IntakeError extends Error {
   constructor(public code: string, message: string, public status = 400) { super(message); }
@@ -42,9 +43,9 @@ export function createIntake(coach: CoachState, mode: IntakeMode, at: string): I
   const state: IntakeState = { version: INTAKE_VERSION, packVersion: "2026-09-16.1", mode: coach.stage === "operating" ? "operating" : mode, sector, answers: {}, detailsRequested: false, notes: [], candidates: [], job: null, receipts: [], legacyImported: coach.messages.length > 0 };
   for (const question of coreQuestions(state.mode)) {
     const field = coach.fields.find(value => value.key === question.fieldKey && value.basis === "user");
-    if (field) state.answers[question.id] = { status: "answered", value: field.value, messageId: field.messageId, at, quote: field.quote };
+    if (field) state.answers[question.id] = { status: "answered", value: field.value, messageId: field.messageId, at, quote: field.quote, source: sourceOf({ messageId: field.messageId }) ?? "user" };
   }
-  if (coach.business.industry) state.answers.industry = { status: "answered", value: sector, messageId: "legacy-industry", at };
+  if (coach.business.industry) state.answers.industry = { status: "answered", value: sector, messageId: "legacy-industry", at, source: "user" };
   return state;
 }
 
@@ -289,7 +290,7 @@ export function intakeSnapshot(plan: ServerPlan, coach: CoachState, intake: Inta
   publicIntake.answers = structuredClone(intake.answers);
   for (const field of coach.fields.filter(item => item.basis === "user")) {
     const id = questions.find(question => question.fieldKey === field.key)?.id ?? (publicIntake.answers[field.key] ? field.key : null);
-    if (id) publicIntake.answers[id] = { status: "answered", value: field.value, messageId: field.messageId, at: plan.updatedAt, quote: field.quote };
+    if (id) publicIntake.answers[id] = { status: "answered", value: field.value, messageId: field.messageId, at: plan.updatedAt, quote: field.quote, source: sourceOf(intake.answers[id]?.messageId === field.messageId ? intake.answers[id] : { messageId: field.messageId }) ?? "user" };
   }
   const fieldLabels: Partial<Record<string, string>> = structureFieldLabels(effectiveStructure(intake).values);
   const summary: IntakeSnapshot["summary"] = coach.fields.map(field => ({ id: field.key, label: fieldLabels[field.key] ?? COACH_FIELD_LABELS[field.key], value: field.value, basis: field.basis }));
@@ -684,7 +685,7 @@ export function intakeSectorSuggestion(plan: Pick<ServerPlan, "sections">, coach
   if (!business || industry?.status !== "answered" || intake.ksic || intake.sector === "general" || Object.keys(plan.sections).length) return null;
   if (intake.sectorCheck?.business === business) return null;
   // 업종을 사용자가 고른 게 아니라 기준표가 채운 것이면 묻지 않는다 — 자기가 짐작한 업종을 다시 바꾸자고 하게 된다(과외 매칭 → 소프트웨어로 채우고 '교육으로 정리할까요?')
-  if (industry.messageId.endsWith(ESTIMATE_SUFFIX)) return null;
+  if (isServiceFilled(industry)) return null;
   let suggested = descriptionSector(business);
   if (suggested === "general") {
     // 구어 표현으로 찾은 분류 후보가 모두 한 업종일 때만(필라테스 → 체육시설·사진 촬영처럼 갈리면 묻지 않는다)
@@ -885,7 +886,7 @@ export function applyIntakeAnswer(plan: ServerPlan, coach: CoachState, intake: I
   const ranged = command.unknown ? undefined : amountRangeAnswer(intake, coach, question, command.value);
   const value = command.unknown ? null : validatedAnswer(question, ranged ?? command.value);
   const quote = displayIntakeValue(command.value ?? null);
-  intake.answers[question.id] = { status: command.unknown ? "unknown" : "answered", value, messageId: command.requestId, at, quote };
+  intake.answers[question.id] = { status: command.unknown ? "unknown" : "answered", value, messageId: command.requestId, at, quote, source: "user" };
   if (question.fieldKey) setField(coach, question.fieldKey, value === null ? null : `${displayIntakeValue(value)}${question.kind === "number" && typeof value === "number" ? question.unit ?? "" : ""}`, command.requestId, quote);
   if (question.id === "industry") {
     // KSIC 세세분류가 함께 오면 그것이 업종의 근거다. 11업종 값은 코드에서 확인하고 어긋나면 코드 쪽을 따른다.
@@ -971,7 +972,8 @@ export function applyIntakeEstimates(plan: ServerPlan, coach: CoachState, intake
   const picked = intake.mode === "exploring" && !!intake.selectedCandidate;
   if (intake.mode !== "startup" && !picked || !business) return;
   const messageId = `${requestId}${ESTIMATE_SUFFIX}`, drafted = Object.keys(plan.sections).length > 0;
-  const open = (id: string) => { const answer = intake.answers[id]; return !answer || !drafted && answer.messageId.endsWith(ESTIMATE_SUFFIX) && !answer.messageId.endsWith(GUESS_ESTIMATE); };
+  // 비었거나, 문서를 쓰기 전이고 기준값만 있는 칸 — 덮어쓰기 표(answer-source)의 기준값 줄과 같다(짐작 · 손님 말은 덮지 않는다)
+  const open = (id: string) => { const answer = intake.answers[id]; return !answer || !drafted && mayWrite(answer, "estimate"); };
   // 업종을 '잘 모르겠어요'로 넘겼으면 고른 것이 없다 — 문장에서 찾은 종류를 그대로 쓴다(넓은 업종으로 걸러 '승마 체험장'을 못 찾던 문제)
   const free = !picked && (open("industry") || intake.answers.industry?.status === "unknown");
   const { sector, ksic, matched, word, answers, stated } = free ? estimateIntake(business, undefined, rules) : estimateIntake(business, intake.sector, rules, intake.ksic);
@@ -983,7 +985,7 @@ export function applyIntakeEstimates(plan: ServerPlan, coach: CoachState, intake
     // 낱말 규칙으로 찾은 분류도 짐작이다 — 값·수량 이름(월 회비·프로젝트 1건)이 그 분류를 따르게 넣어 두고, 사용자가 업종을 고르면 그것으로 바뀐다
     intake.sector = sector; intake.ksic = ksic;
     coach.business.industry = intakeSectorOptions.find(option => option.value === sector)?.label ?? sector;
-    intake.answers.industry = { status: "answered", value: sector, messageId, at };
+    intake.answers.industry = { status: "answered", value: sector, messageId, at, source: "estimate" };
     syncIntakeDetails(plan, intake);
   }
   let filled = 0;
@@ -1002,7 +1004,7 @@ export function applyIntakeEstimates(plan: ServerPlan, coach: CoachState, intake
     const id = said ? `${requestId}${PARSED_SAID_SUFFIX}` : messageId;
     try {
       const value = validatedAnswer(question, guess);
-      intake.answers[question.id] = { status: "answered", value, messageId: id, at, quote: guess };
+      intake.answers[question.id] = { status: "answered", value, messageId: id, at, quote: guess, source: said ? "parsed" : "estimate" };
       if (question.fieldKey) setField(coach, question.fieldKey, `${displayIntakeValue(value)}${question.kind === "number" && typeof value === "number" ? question.unit ?? "" : ""}`, id, said ? guess : "", said ? "user" : "proposal");
       if (!said) filled += 1;
     } catch { /* 형식이 안 맞는 짐작은 버린다 — 그 질문은 평소처럼 묻는다 */ }
@@ -1035,12 +1037,12 @@ export function applyUnderstood(coach: CoachState, intake: IntakeState, items: N
     /* 일할 곳 신호(idea-understanding WORKPLACE_SIGNAL) — 질문의 답이 아니라 기록만 한다. 글자를 바로 적어 서로 부르지 않게 한다 */
     if (item.questionId === "__workplace") { if (item.value === "shop" || item.value === "home") { intake.workplace = item.value; if (item.quote?.trim()) intake.workplaceQuote = item.quote.trim(); } continue; }
     const question = questions.find(candidate => candidate.id === item.questionId), now = intake.answers[item.questionId];
-    if (!question || question.id === "business" || question.id === "industry" || now && !now.messageId.endsWith(ESTIMATE_SUFFIX) && !now.messageId.endsWith(PARSED_SAID_SUFFIX)) continue;
+    if (!question || question.id === "business" || question.id === "industry" || !mayWrite(now, "said")) continue;
     try {
       const value = validatedAnswer(question, item.value);
       // 보이는 말은 실제로 읽은 부분 — 값의 나머지가 기준값이면(운영 범위의 '하루 60개') 그 쪽은 '알아들었어요'에 넣지 않는다
       const heard = item.quote?.trim() || displayIntakeValue(item.value);
-      intake.answers[question.id] = { status: "answered", value, messageId, at, quote: heard };
+      intake.answers[question.id] = { status: "answered", value, messageId, at, quote: heard, source: "said" };
       // 화면의 답(intakeSnapshot)은 칸의 인용(quote)에서 다시 읽는다 — 칸에도 읽은 부분만 둔다
       if (question.fieldKey) setField(coach, question.fieldKey, `${displayIntakeValue(value)}${question.kind === "number" && typeof value === "number" ? question.unit ?? "" : ""}`, messageId, heard, "user");
       applied += 1;
@@ -1057,7 +1059,7 @@ export function applyRunning(plan: Pick<ServerPlan, "sections">, coach: CoachSta
   if (intake.mode !== "startup" || intake.running || Object.keys(plan.sections).length) return false;
   intake.running = true;
   const goal = intakeQuestions(intake, coach).find(question => question.fieldKey === "goal"), now = goal ? intake.answers[goal.id] : undefined;
-  if (goal && now?.status === "answered" && now.messageId.endsWith(ESTIMATE_SUFFIX)) {
+  if (goal && now?.status === "answered" && isServiceFilled(now)) {
     delete intake.answers[goal.id];
     coach.fields = coach.fields.filter(field => !(field.key === "goal" && field.basis === "proposal"));
   }
@@ -1073,12 +1075,12 @@ export function applyGuessedSector(plan: ServerPlan, coach: CoachState, intake: 
   const option = intakeSectorOptions.find(item => item.value === value);
   const now = intake.answers.industry;
   if (!option || option.value === "general" || intake.mode !== "startup" || Object.keys(plan.sections).length) return false;
-  if (now && !(now.status === "answered" && now.messageId.endsWith(ESTIMATE_SUFFIX))) return false;
+  if (now && !(now.status === "answered" && mayWrite(now, "guess"))) return false;
   if (now && intake.sector === option.value) return false;
   clearIntakeEstimates(coach, intake);
   intake.sector = option.value; intake.ksic = null;
   coach.business.industry = option.label;
-  intake.answers.industry = { status: "answered", value: option.value, messageId: `${requestId}${GUESS_ESTIMATE}`, at };
+  intake.answers.industry = { status: "answered", value: option.value, messageId: `${requestId}${GUESS_ESTIMATE}`, at, source: "guess", basedOn: founderInputs(coach, intake) };
   syncIntakeDetails(plan, intake);
   if (process.env.INTAKE_ESTIMATE === "1") applyIntakeEstimates(plan, coach, intake, requestId, at, rules);
   return true;
@@ -1125,12 +1127,12 @@ export function applyShapedBusiness(plan: ServerPlan, coach: CoachState, intake:
  * 사용자가 한 말이 아니므로 근거는 '제안'이고 '말하지 않은 것은 이렇게 채웠어요'에 그대로 보인다. 형식이 안 맞는 값은 버린다(기준표 값이 남는다).
  * 마지막에 검사 하나: 한 번에 드는 비용이 짐작으로 채운 값인데 가격 이상이면 가격의 40%로 낮춘다 — 팔수록 손해인 초안을 만들지 않게(2026-11-17).
  */
-export function applyGuessed(coach: CoachState, intake: IntakeState, items: NonNullable<IntakeCommand["guessed"]>, requestId: string, at: string): number {
+export function applyGuessed(coach: CoachState, intake: IntakeState, items: NonNullable<IntakeCommand["guessed"]>, requestId: string, at: string, basedOn: Record<string, string | null> = founderInputs(coach, intake)): number {
   const messageId = `${requestId}${GUESS_ESTIMATE}`, questions = intakeQuestions(intake, coach);
-  const guessed = (id: string) => { const now = intake.answers[id]; return !now || now.messageId.endsWith(ESTIMATE_SUFFIX); };
+  const guessed = (id: string) => mayWrite(intake.answers[id], "guess");
   const put = (question: IntakeQuestion, raw: IntakeValue) => {
     const value = validatedAnswer(question, raw);
-    intake.answers[question.id] = { status: "answered", value, messageId, at, quote: "" };
+    intake.answers[question.id] = { status: "answered", value, messageId, at, quote: "", source: "guess", basedOn };
     if (question.fieldKey) setField(coach, question.fieldKey, `${displayIntakeValue(value)}${question.kind === "number" && typeof value === "number" ? question.unit ?? "" : ""}`, messageId, "", "proposal");
   };
   let applied = 0;
@@ -1152,11 +1154,13 @@ export function applyGuessed(coach: CoachState, intake: IntakeState, items: NonN
  */
 export function refitFounder(coach: CoachState, intake: IntakeState, refitFields: readonly string[]): Record<string, string> | null {
   const questions = intakeQuestions(intake, coach);
-  const own = (id: string) => { const answer = intake.answers[id]; return answer?.status === "answered" && !answer.messageId.endsWith(ESTIMATE_SUFFIX) ? answer : undefined; };
+  const own = (id: string) => { const answer = intake.answers[id]; return answer?.status === "answered" && !isServiceFilled(answer) ? answer : undefined; };
   const byField = (key: string) => questions.find(question => question.fieldKey === key);
   const hours = byField("hoursPerWeek"), budget = byField("budget");
   if (!(hours && own(hours.id)) && !(budget && own(budget.id))) return null;
-  if (!questions.some(question => refitFields.includes(question.fieldKey ?? "") && !own(question.id))) return null;
+  // 다시 계산할 칸이 있어야 한다 — 비었거나, 그때 본 시간 · 예산과 지금이 다른 짐작 · 기준값(answer-source isStale). 손님이 답하거나 말한 칸은 다시 짐작하지 않는다
+  const inputsNow = founderInputs(coach, intake);
+  if (!questions.some(question => refitFields.includes(question.fieldKey ?? "") && (!intake.answers[question.id] || isStale(intake.answers[question.id], inputsNow)))) return null;
   const founder: Record<string, string> = {};
   for (const question of questions) {
     const answer = own(question.id);
@@ -1178,10 +1182,10 @@ export function keepFilledCostBelowPrice(coach: CoachState, intake: IntakeState,
   const price = questions.find(question => question.fieldKey === "price"), unit = questions.find(question => question.fieldKey === "unitCost");
   if (!price || !unit) return;
   const priceValue = intake.answers[price.id]?.value, now = intake.answers[unit.id];
-  if (!now || !now.messageId.endsWith(ESTIMATE_SUFFIX) || typeof priceValue !== "number" || typeof now.value !== "number" || priceValue <= 0 || now.value < priceValue) return;
+  if (!now || !isServiceFilled(now) || typeof priceValue !== "number" || typeof now.value !== "number" || priceValue <= 0 || now.value < priceValue) return;
   try {
     const value = validatedAnswer(unit, Math.max(1, Math.round(priceValue * 0.4 / 10) * 10));
-    intake.answers[unit.id] = { status: "answered", value, messageId: messageId.endsWith(ESTIMATE_SUFFIX) ? messageId : `${messageId}${ESTIMATE_SUFFIX}`, at, quote: "" };
+    intake.answers[unit.id] = { ...now, status: "answered", value, messageId, at, source: sourceOf(now) ?? "estimate", quote: "" };
     if (unit.fieldKey) setField(coach, unit.fieldKey, `${displayIntakeValue(value)}${unit.unit ?? ""}`, intake.answers[unit.id].messageId, "", "proposal");
   } catch { /* 형식 검사에 막히면 그대로 둔다 */ }
 }
@@ -1204,8 +1208,8 @@ export function applyRead(coach: CoachState, intake: IntakeState, items: NonNull
       const value = validatedAnswer(question, item.value);
       // 서비스가 먼저 채운 값과 같은 값이면 넣지 않는다 — "하루 50건은 좀 많은 것 같아요"처럼 거절한 기본값을 손님이 말한 답으로 바꿔 버렸다(AI 손님 점검 2026-11-17)
       const now = intake.answers[question.id];
-      if (now?.status === "answered" && now.messageId.endsWith(ESTIMATE_SUFFIX) && JSON.stringify(now.value) === JSON.stringify(value)) continue;
-      intake.answers[question.id] = { status: "answered", value, messageId, at, quote: item.quote };
+      if (now?.status === "answered" && isServiceFilled(now) && JSON.stringify(now.value) === JSON.stringify(value)) continue;
+      intake.answers[question.id] = { status: "answered", value, messageId, at, quote: item.quote, source: "read" };
       if (question.fieldKey) setField(coach, question.fieldKey, `${displayIntakeValue(value)}${question.kind === "number" && typeof value === "number" ? question.unit ?? "" : ""}`, messageId, item.quote, "user");
       applied += 1;
     } catch { /* 형식이 안 맞으면 버린다 */ }
@@ -1217,16 +1221,16 @@ export function applyRead(coach: CoachState, intake: IntakeState, items: NonNull
   // 손님이 아니라고 한 칸 — 서비스가 먼저 채운 값(:estimate · 짐작 포함)일 때만 걷어 낸다. 질문이 다시 열려 차례에 묻는다. 손님이 말했거나 직접 답한 값은 그대로 둔다
   for (const id of items.doubted ?? []) {
     const question = questions.find(candidate => candidate.id === id), now = intake.answers[id];
-    if (!question || question.id === "business" || question.id === "industry" || now?.status !== "answered" || !now.messageId.endsWith(ESTIMATE_SUFFIX)) continue;
+    if (!question || question.id === "business" || question.id === "industry" || now?.status !== "answered" || !isServiceFilled(now)) continue;
     delete intake.answers[id];
     if (question.fieldKey) coach.fields = coach.fields.filter(field => !(field.key === question.fieldKey && field.basis === "proposal"));
     applied += 1;
   }
   for (const id of items.unknown) {
     const question = questions.find(candidate => candidate.id === id), now = intake.answers[id];
-    if (!question || question.id === "business" || question.id === "industry" || now && now.status === "answered" && !now.messageId.endsWith(ESTIMATE_SUFFIX)) continue;
+    if (!question || question.id === "business" || question.id === "industry" || now && now.status === "answered" && !isServiceFilled(now)) continue;
     if (now?.status === "answered") continue; // 기준값이 채워져 있으면 그대로 쓴다('알아서 해줘' = 기준값대로)
-    intake.answers[id] = { status: "unknown", value: null, messageId, at };
+    intake.answers[id] = { status: "unknown", value: null, messageId, at, source: "read" };
     applied += 1;
   }
   return applied;
@@ -1235,7 +1239,7 @@ export function applyRead(coach: CoachState, intake: IntakeState, items: NonNull
 /** 전문가 방식으로 바꿀 때 — 기준값으로 채운 답(제안)을 걷어 하나씩 다시 묻게 한다. 업종은 질문 묶음을 정하므로 그대로 두고, 사용자가 직접 답한 것은 건드리지 않는다 */
 export function clearIntakeEstimates(coach: CoachState, intake: IntakeState) {
   for (const question of intakeQuestions(intake, coach)) {
-    if (question.id === "industry" || question.id === "business" || !intake.answers[question.id]?.messageId.endsWith(ESTIMATE_SUFFIX)) continue;
+    if (question.id === "industry" || question.id === "business" || !isServiceFilled(intake.answers[question.id])) continue;
     delete intake.answers[question.id];
     if (question.fieldKey) coach.fields = coach.fields.filter(field => !(field.key === question.fieldKey && field.basis === "proposal"));
   }
@@ -1261,7 +1265,7 @@ export function applyIntakeCandidates(coach: CoachState, intake: IntakeState, co
     if (!accept.has(candidate.id)) { candidate.status = "rejected"; continue; }
     setField(coach, candidate.fieldKey, candidate.value, candidate.noteId, candidate.quote);
     const question = coreQuestions(intake.mode).find(item => item.fieldKey === candidate.fieldKey);
-    if (question) intake.answers[question.id] = { value: candidate.value, status: "answered", messageId: candidate.noteId, at, quote: candidate.quote };
+    if (question) intake.answers[question.id] = { value: candidate.value, status: "answered", messageId: candidate.noteId, at, quote: candidate.quote, source: "user" };
     candidate.status = "applied";
   }
   coach.stage = intake.mode === "operating" ? "operating" : coach.fields.some(field => field.key === "business" && field.basis === "user") ? "startup" : "exploring";
@@ -1281,3 +1285,5 @@ export function finishIntakeMutation(coach: CoachState, before: string, answers:
   }
   return changed;
 }
+
+registerQuestionLister((intake, coach) => intakeQuestions(intake, coach));
