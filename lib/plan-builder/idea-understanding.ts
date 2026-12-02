@@ -111,6 +111,12 @@ export const GUESS_RULES = [
    * 창업 준비 예산을 묻고 목표를 '6개월 안에 손익분기'로 채웠다 — "나 이미 3년째 하고 있는 가게인데").
    */
   "- guessRunning: 이 글이 앞으로 시작할 사업이 아니라 이미 문을 열어 운영 중인 사업을 말하면 true(예: '3년째 하고 있어요', '요즘 손님이 줄었어요', '매출이 떨어져서 계획을 다시 세우려고요', '가게를 접을까 고민'). 아르바이트 · 취미로 해 본 경험만 있고 사업은 이제 시작하려는 것이면 false. 확실하지 않으면 false.",
+  /*
+   * 손님이 답한 조건에 맞춘 다시 짐작(2026-12-02 운영 손님 시험): 첫 말을 적을 때는 일할 시간 · 예산을 몰라 '매일 여는 반찬가게'로 매달 비용 180만 원을 짐작했고,
+   * 손님이 '주 10시간 · 예산 100~300만 원'이라고 답한 뒤에도 그 값이 그대로 남아 사업 방향(토요일 하루 예약 판매)과 숫자가 어긋났다.
+   * 사업 방향을 정리하기 직전에 손님이 답한 값(founder)을 넣어 한 번 더 짐작한다 — 업종마다 규칙이 아니라 '손님의 시간 · 돈 안에서 시작하는 모습'을 AI가 읽고, 바꾸는 칸은 코드가 정한다(refitAnswers).
+   */
+  "- 입력에 founder(손님이 직접 답한 값: 일주일에 쓸 수 있는 시간 · 준비 예산 · 그 밖에 답한 칸)가 있으면, 위의 모든 짐작을 그 시간과 돈 안에서 혼자 처음 시작하는 모습에 맞춥니다. 일주일 시간이 짧으면(예: 10시간) 매일 문을 여는 가게가 아니라 그 시간에 들어가는 운영(정한 요일 · 시간대만, 예약 · 주문 받은 만큼, 공유 공간 · 집 · 온라인)으로 보고, 매달 꼭 나가는 돈 · 운영 범위도 그 운영에서 실제로 드는 만큼으로 잡습니다(쓰는 날만 내는 공유주방 · 공간 대여료처럼). 준비 예산보다 큰 보증금 · 인테리어가 드는 모습은 고르지 않습니다. founder 에 적힌 값은 그대로 두고 따릅니다.",
   "- guessCustomer: 주 손님(짧은 명사구, 25자 안). guessProblem: 그 손님이 겪는 불편 한 가지(짧은 문장).",
   "- guessOffer: 처음 팔 대표 상품 · 서비스 하나를 파는 단위가 보이게(예: '길고양이 사진 엽서 1장', '붕어빵 3개 한 봉지', '1:1 영어 과외 월 8회').",
   "- guessPrice: 그 대표 상품을 한 번 팔 때 받는 값(원, 숫자만). guessUnitCost: 그 한 번에 드는 재료비 · 원가(원, 숫자만, 값보다 작게).",
@@ -207,6 +213,23 @@ export function guessedAnswers(guess: Guess | undefined, questions: IntakeQuesti
   // 운영 범위는 '누가 / 얼마나' 한 줄 — 누가(대표자 혼자 · 평일만 …)는 지금 값을 그대로 두고 수만 바꾼다
   if (guess.count) push("capacity", `${(capacityNow ?? "").split(" / ")[0] || "대표자 혼자"} / ${guess.count.period} ${guess.count.number}${guess.count.unit}`);
   return out;
+}
+
+/** 다시 짐작으로 바꾸는 칸 — 손님 조건(시간 · 돈)에 따라 달라지는 돈 · 범위만. 업종 · 고객 · 상품 · 가격은 첫 짐작대로 둔다(사업이 바뀌지 않게) */
+export const REFIT_FIELDS = ["cost", "unitCost", "capacity"] as const;
+export function refitAnswers(guess: Guess | undefined, questions: IntakeQuestion[], capacityNow?: string): Array<{ questionId: string; value: IntakeValue }> {
+  const keep = new Set(questions.filter(question => (REFIT_FIELDS as readonly string[]).includes(question.fieldKey ?? "")).map(question => question.id));
+  return guessedAnswers(guess ? { count: guess.count, unitCost: guess.unitCost, monthlyCost: guess.monthlyCost } : undefined, questions, new Set(), capacityNow).filter(item => keep.has(item.questionId));
+}
+/** 손님이 답한 조건을 넣어 한 번 더 짐작한다(사업 방향 정리 직전, 서버 작업 안). 실패하면 null — 첫 짐작이 그대로 남는다 */
+export async function refitGuess(config: LLMConfig, text: string, founder: Record<string, string>, waitMs = 12_000): Promise<Guess | null> {
+  const input = text.slice(0, UNDERSTAND_MAX_INPUT);
+  const raw = await completeJson(config, {
+    kind: "intake-guess-refit", system: GUESS_RULES, user: JSON.stringify({ text: input, fallback: fallbackBusiness(input), founder }),
+    jsonSchema: { name: "guessed_idea", schema: guessSchema }, anthropicJsonSchema: true, effort: "low",
+    maxOutputTokens: 480, timeoutMs: waitMs, allowFallback: false,
+  }).catch(() => null);
+  return raw ? cleanGuess(raw) : null;
 }
 
 export type UnderstandResult = { understood: Understood; model: string; totalMs: number; failure?: LLMFailure["code"] };
