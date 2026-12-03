@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { findRecipe } from "../lib/agent/recipes";
 import { remoteLive, type LiveTicket } from "../lib/agent/remote/live";
 import { clearSavedRun, readSavedRun, writeSavedRun, type SavedAgentTurn } from "../lib/agent/remote/storage";
+import type { RunState } from "../lib/agent/run/types";
 import { readTyped } from "../lib/agent/typed";
-import { AgentRunCard } from "./agent-run-card";
+import { AgentRunCard, type AgentRunLayout } from "./agent-run-card";
 import { AppButton } from "./app-button";
 import styles from "./agent-remote.module.css";
 
@@ -32,7 +33,9 @@ type Target = { planId: string; recipeId: string; title: string } | null;
 type Attached = { runId: string; ticket: LiveTicket | null; opened: boolean };
 
 /** 서버 브라우저 화면 크기 — 팝업 가운데 자리(양옆 16px, 위아래로 이름 · 안내 · 단추 약 300px)에 맞춘다. 범위는 서버가 다시 자른다 */
-function viewport() {
+function viewport(layout: AgentRunLayout = "popup") {
+  // 채팅 안 펼침: 카드 안 창의 폭(대화 여백 20px + 카드 여백 12px + 테두리, 양쪽)에 맞춘다 — 폭 맞춤이 1배에 가깝게. 세로는 창보다 길어도 된다(밀어 본다)
+  if (layout === "inline") return { width: Math.round(Math.min(Math.max(Math.min(window.innerWidth, 688) - 66, 320), 480)), height: Math.round(Math.min(Math.max(window.innerHeight * 0.62, 480), 900)) };
   return { width: Math.round(Math.min(Math.max(window.innerWidth - 32, 320), 480)), height: Math.round(Math.min(Math.max(window.innerHeight - 300, 480), 900)) };
 }
 
@@ -40,7 +43,8 @@ function viewport() {
  * 한 사업 · 한 가지 일의 서버 작업. target 이 null 이면(열리지 않은 일 · 사업을 아직 모름) 아무것도 하지 않는다.
  * origin 은 채팅에서 시작했을 때 그 말 — 화면을 새로 열면 그 말과 카드를 같은 자리에 되살린다.
  */
-export function useAgentRemoteRun(target: Target, origin?: SavedAgentTurn) {
+/** layout: 진행 화면을 어디에 그릴지 — popup(기본, 화면 전체 팝업) · inline(자율 채팅: 대화 안에서 펼쳐진다). onEnd: 작업이 끝났을 때(완료 · 멈춤) 그 상태 */
+export function useAgentRemoteRun(target: Target, origin?: SavedAgentTurn, layout: AgentRunLayout = "popup", onEnd?: (state: RunState) => void) {
   const planId = target?.planId ?? null, recipeId = target?.recipeId ?? null, originAt = origin?.at ?? null;
   const available = useAgentRemoteAvailable(Boolean(target));
   const [attached, setAttached] = useState<Attached | null>(null);
@@ -61,7 +65,7 @@ export function useAgentRemoteRun(target: Target, origin?: SavedAgentTurn) {
     if (saved && saved.recipeId === recipeId) { setAttached({ runId: saved.runId, ticket: null, opened: true }); return; }
     setStarting(true); setError("");
     try {
-      const res = await fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ planId, recipeId, typed: readTyped(planId), viewport: viewport() }) });
+      const res = await fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ planId, recipeId, typed: readTyped(planId), viewport: viewport(layout) }) });
       const body = await res.json().catch(() => null) as { runId?: string; live?: LiveTicket; error?: { message?: string } } | null;
       if (res.ok && body?.runId && body.live) {
         writeSavedRun(planId, { runId: body.runId, recipeId, at: Date.now(), ...(origin ? { turn: origin } : {}) });
@@ -69,14 +73,14 @@ export function useAgentRemoteRun(target: Target, origin?: SavedAgentTurn) {
       } else if (res.status === 401 || res.status === 403 || res.status === 503) setClosed(true); // 문이 닫혀 있다 — 지금의 안내로 돌아간다
       else setError(body?.error?.message || "지금은 시작하지 못했어요. 잠시 후 다시 눌러 주세요.");
     } catch { setError("지금은 시작하지 못했어요. 잠시 후 다시 눌러 주세요."); } finally { setStarting(false); }
-  }, [planId, recipeId, starting, origin]);
+  }, [planId, recipeId, starting, origin, layout]);
 
   const runId = attached?.runId ?? null, ticket = attached?.ticket ?? null;
   const connect = useMemo(() => (runId ? remoteLive(runId, ticket) : null), [runId, ticket]);
   const enabled = available && !closed;
   const card = enabled && connect && runId && planId && target
-    ? <AgentRunCard key={runId} connect={connect} title={target.title} recipe={findRecipe(target.recipeId)} defaultOpen={attached?.opened}
-        onStatus={(status) => { if (status === "done" || status === "failed" || status === "stopped") clearSavedRun(planId, runId); }}
+    ? <AgentRunCard key={runId} connect={connect} title={target.title} recipe={findRecipe(target.recipeId)} defaultOpen={attached?.opened} layout={layout}
+        onStatus={(status, state) => { if (status === "done" || status === "failed" || status === "stopped") { clearSavedRun(planId, runId); onEnd?.(state); } }}
         onGone={() => { clearSavedRun(planId, runId); setAttached(null); }} />
     : null;
   return { enabled, card, canStart: enabled && !card, starting, error, start };

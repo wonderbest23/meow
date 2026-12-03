@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { X } from "lucide-react";
+import { Maximize2, Minimize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { HANDOFF_DONE, HANDOFF_PRIVACY, handoffGuide } from "../lib/agent/guide";
 import type { LiveConnect, LiveField, LiveLink } from "../lib/agent/remote/live";
-import { fitScreen } from "../lib/agent/remote/screen-fit";
+import { clampPan, fitScreen, panBy, zoomUseful, zoomView, type ScreenZoom } from "../lib/agent/remote/screen-fit";
 import type { RunState } from "../lib/agent/run/types";
 import type { AgentRecipe } from "../lib/agent/types";
 import { AppButton } from "./app-button";
@@ -22,6 +22,9 @@ import theme from "./workspace-theme.module.css";
  *     안내    사람 필요: 까닭별 제목 한 줄 + 번호 붙은 짧은 단계(lib/agent/guide.ts) / 진행 중: "서버에서 진행하고 있어요. 앱을 닫아도 이어져요" + 지금 하는 일
  *     가운데  서버 브라우저 화면 — 자리에 맞춰 줄여 보여 준다(넓은 창도 옆으로 넘치지 않는다). 누른 자리는 그림 안 0~1 비율로 보낸다
  *     맨 아래 고정 주 단추 하나 — [다 했어요] · [멈추기] · [확인]
+ *   채팅 안 펼침(layout="inline" — 자율 채팅 /plan/talk): 팝업(dialog)을 쓰지 않고 카드가 대화 흐름 안에서 펼쳐진다. 입력창과 대화는 그대로 남는다
+ *     사람 필요  펼침 — 안내(번호 붙은 단계) · 서버 화면 창(폭 맞춤, 넘치는 만큼 한 손가락으로 밀어 본다 · [확대]로 1배) · [다 했어요]. 대화가 이 카드로 스크롤된다
+ *     진행 중    접힘 — 상태 한 줄 + 작은 미리보기(누르면 펼친다). [크게 보기]는 선택(화면 전체, dialog 아님)
  * 작업은 서버에서 돈다. 이 부품은 상태를 구독할 뿐이라 화면을 껐다 켜도 지금 상태와 지난 걸음이 다시 보인다.
  * 손님이 넘겨받아 누르고 입력한 것은 서버 브라우저로 바로 보내고, 이 화면 어디에도(상태 · 저장소) 남기지 않는다.
  */
@@ -37,7 +40,9 @@ const SMALL_SCREEN = 200;
  * recipe 는 넘겨받는 순간의 안내(사이트 이름 · 단계)를 고르는 데만 쓴다. defaultOpen 이면 처음부터 팝업을 연다(손님이 방금 시작을 눌렀을 때).
  * onStatus 는 상태가 바뀔 때, onGone 은 작업을 찾지 못했을 때 — 부르는 쪽이 이 기기에 적어 둔 작업 번호를 지운다.
  */
-export function AgentRunCard({ connect, title, recipe, defaultOpen = false, onStatus, onGone }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; onStatus?: (status: RunState["status"]) => void; onGone?: () => void }) {
+export type AgentRunLayout = "popup" | "inline";
+export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void }) {
+  const inline = layout === "inline";
   const [state, setState] = useState<RunState | null>(null);
   const [lost, setLost] = useState<"" | "lost" | "gone">("");
   const [open, setOpen] = useState(defaultOpen);
@@ -45,6 +50,13 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, onSt
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const [saveLogin, setSaveLogin] = useState(false);
   const [busy, setBusy] = useState(false);
+  /* 채팅 안 펼침 전용 — 폭 맞춤 ↔ 1배, 창 안에서 그림을 옮긴 거리, 진행 중에 손님이 펼쳐 봤는지, 화면 전체로 키웠는지 */
+  const [zoom, setZoom] = useState<ScreenZoom>("fit");
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [peek, setPeek] = useState(false);
+  const [big, setBig] = useState(false);
+  const panNow = useRef({ x: 0, y: 0 });
+  const section = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement | null>(null);
   const image = useRef<HTMLImageElement | null>(null);
@@ -60,7 +72,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, onSt
 
   useEffect(() => {
     const live = connect({
-      onState: (next) => { setLost(""); setState(next); setBusy(false); notify.current.onStatus?.(next.status); },
+      onState: (next) => { setLost(""); setState(next); setBusy(false); notify.current.onStatus?.(next.status, next); },
       onFrame: (next) => {
         lastFrame.current = `data:image/jpeg;base64,${next.data}`;
         if (image.current) image.current.src = lastFrame.current;
@@ -82,7 +94,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, onSt
    */
   useEffect(() => {
     const node = dialog.current;
-    if (!node) return;
+    if (!node) return; // 채팅 안 펼침에는 dialog 가 없다
     if (!shown) { if (node.open) node.close(); return; }
     if (!node.open) node.showModal();
     if (!pushed.current) { window.history.pushState({ ...(window.history.state as object | null), agentRunOpen: true }, ""); pushed.current = true; }
@@ -122,6 +134,13 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, onSt
     const { x, y, box } = where(event);
     const scale = frame.width / box.width;
     drag.current = { x: event.clientX, y: event.clientY, moved: true };
+    if (inline) {
+      // 채팅 안: 먼저 창 안에서 그림을 옮기고, 끝에 닿아 남은 몫만 서버 화면을 민다
+      const moved = panBy(panNow.current, { dx, dy }, view);
+      panNow.current = moved.pan; setPan(moved.pan);
+      if (Math.abs(moved.rest.dx) + Math.abs(moved.rest.dy) >= 1) void sendInput({ type: "scroll", dy: Math.round(moved.rest.dy * scale), dx: Math.round(moved.rest.dx * scale), x, y });
+      return;
+    }
     void sendInput({ type: "scroll", dy: Math.round(-dy * scale), dx: Math.round(-dx * scale), x, y });
   };
   const onUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -145,6 +164,18 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, onSt
     input.value = SENTINEL;
   };
 
+  /* 채팅 안 펼침: 사람 차례가 되면 대화가 이 카드로 스크롤된다. 차례가 끝나면 펼쳐 본 것 · 크게 본 것을 접는다 */
+  useEffect(() => {
+    if (!inline) return;
+    if (waiting) { const node = section.current; const timer = window.setTimeout(() => node?.scrollIntoView({ behavior: "smooth", block: "end" }), 60); return () => window.clearTimeout(timer); }
+    setPeek(false); setBig(false);
+  }, [inline, waiting]);
+  useEffect(() => {
+    if (!inline || !big) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setBig(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inline, big]);
   const status = state?.status ?? null;
   const active = status === "running" || status === "needs_human";
   const lastStep = state ? [...state.steps].reverse().find((step) => step.by !== "system")?.text ?? state.steps.at(-1)?.text ?? "" : "";
@@ -154,10 +185,83 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, onSt
   const endLine = state ? (status === "done" ? state.result?.summary ?? "" : state.ended ?? "") : "";
   const cardLine = gone ? "작업을 찾지 못했어요" : !state ? loadingLine : status === "running" ? RUNNING_LINE : waiting ? "직접 하실 차례예요" : endLine;
   const size = fitScreen(frame, room, waiting ? Infinity : SMALL_SCREEN);
+  /* 채팅 안 펼침: 높이가 정해진 창으로 들여다본다 — 그림은 폭 맞춤(또는 1배), 넘치는 만큼은 밀어 본다 */
+  const view = zoomView(frame, room, zoom);
+  const expanded = inline && active && !gone && (waiting || peek);
+  useEffect(() => {
+    const next = clampPan(panNow.current, { maxX: view.maxX, maxY: view.maxY });
+    if (next.x !== panNow.current.x || next.y !== panNow.current.y) { panNow.current = next; setPan(next); }
+  }, [view.maxX, view.maxY]);
   const resultBlock = state && status === "done" ? <>
     {state.result?.value && <dl className={styles.result}><dt>{state.result.label ?? "결과"}</dt><dd>{state.result.value}</dd></dl>}
     <details className={styles.steps}><summary>한 일 {state.steps.length}가지</summary><ol>{state.steps.map((step) => <li key={step.n}>{step.text}</li>)}</ol></details>
   </> : null;
+
+  /* 서버 화면 — 팝업과 채팅 안 펼침이 같은 손짓 처리(누르기 · 밀기 · 휴대폰 키보드)를 쓴다. 채팅 안에서는 창(screen) 안에서 그림(img)을 옮겨 본다 */
+  const liveScreen = (frameStyle: { width: number; height: number }, imageStyle?: { width: number; height: number; transform: string }) => <div className={styles.screen} style={frameStyle} data-live={waiting ? "" : undefined} data-small={waiting ? undefined : ""} data-zoom={inline ? zoom : undefined}
+    onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; }}
+    /* 누른 뒤 따라오는 마우스 이벤트가 키보드 초점을 빼앗지 않게 */
+    onMouseDown={(event) => { if (waiting) event.preventDefault(); }}
+    onWheel={(event) => { if (waiting) void sendInput({ type: "scroll", dy: Math.round(event.deltaY), dx: Math.round(event.deltaX), x: 0.5, y: 0.5 }); }}>
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img ref={attach} alt={waiting ? "서버 브라우저 화면" : ""} draggable={false} style={imageStyle} />
+    {waiting && <input ref={proxy} className={styles.proxy} aria-label="화면에 입력" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" defaultValue={SENTINEL}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={(event) => { composing.current = false; flush(event.currentTarget); }}
+      onInput={(event) => { if (!composing.current) flush(event.currentTarget); }}
+      onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); if (!composing.current) void sendInput({ type: "key", key: event.key }); } }} />}
+  </div>;
+  const guideBlock = <div className={styles.guide} data-agent-run-guide={status ?? "loading"}>
+    {!state ? <p className={styles.guideTitle}>{loadingLine}</p>
+      : guide ? <>
+          <p className={styles.guideTitle}>{guide.title}</p>
+          <ol className={styles.guideSteps}>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+        </>
+      : status === "running" ? <><p className={styles.guideTitle}>{RUNNING_LINE}. 앱을 닫아도 이어져요</p>{lastStep && <p className={styles.now}>{lastStep}</p>}</>
+      : <p className={styles.guideTitle}>{endLine}</p>}
+  </div>;
+  const saveBox = waiting && state?.handoff?.offerSave && <label className={styles.save}><input type="checkbox" checked={saveLogin} onChange={(event) => setSaveLogin(event.target.checked)} /><span>다음부터 자동으로 로그인</span></label>;
+  const doneButton = waiting && <AppButton variant="primary" className={styles.action} loading={busy} onClick={() => { setBusy(true); proxy.current?.blur(); link.current?.resume(Boolean(state?.handoff?.offerSave && saveLogin)); }}>{HANDOFF_DONE}</AppButton>;
+  const stopButton = status === "running" && <AppButton variant="secondary" className={styles.action} loading={busy} onClick={() => { setBusy(true); link.current?.stop(); }}>멈추기</AppButton>;
+
+  /*
+   * 채팅 안 펼침 — dialog(팝업)를 쓰지 않는다. 카드가 대화 흐름 안에서 펼쳐지고 접힌다(입력창 · 대화는 그대로).
+   * 펼친 카드: 이름 · 상태 → 안내(번호 붙은 단계) → 서버 화면 창 → 주 단추 하나([다 했어요] · [멈추기]). 접힌 카드: 상태 한 줄 + 작은 미리보기.
+   */
+  if (inline) return <section ref={section} className={`${styles.card} ${styles.inline}`} data-agent-run-card data-layout="inline" data-status={gone ? "gone" : status ?? undefined} data-turn={waiting && !gone ? "" : undefined} data-open={expanded ? "" : undefined} data-big={expanded && big ? "" : undefined} aria-busy={!state && !gone ? true : undefined}>
+    <header className={styles.head}>
+      <strong>{title}</strong>
+      <span className={styles.headTools}>
+        {state && !gone && badge}
+        {expanded && <button type="button" className={styles.tool} onClick={() => setBig((value) => !value)} aria-label={big ? "작게 보기" : "크게 보기"} data-agent-run-big="">{big ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}</button>}
+        {expanded && !waiting && <button type="button" className={styles.tool} onClick={() => { setPeek(false); setBig(false); }} aria-label="접기"><X size={18} aria-hidden="true" /></button>}
+      </span>
+    </header>
+    {expanded ? <>
+      {guideBlock}
+      {/* [확대] 토글은 서버 화면 밖(창 위)에 둔다 — 화면 위에 얹으면 그 아래 칸을 누를 수 없다 */}
+      {zoomUseful(frame, room) && <div className={styles.zoomRow}><button type="button" className={styles.zoom} onClick={() => { setZoom((value) => (value === "fit" ? "actual" : "fit")); panNow.current = { x: 0, y: 0 }; setPan({ x: 0, y: 0 }); }} aria-pressed={zoom === "actual"} data-agent-run-zoom="">{zoom === "fit" ? <><ZoomIn size={16} aria-hidden="true" />확대</> : <><ZoomOut size={16} aria-hidden="true" />폭 맞춤</>}</button></div>}
+      <div className={styles.window} ref={measure} data-live-room>
+        {/* 그림이 창보다 좁으면(1.5배까지만 키운다) 가운데에 둔다 — 누른 자리는 그림 상자에서 재므로 그대로 맞다 */}
+        {liveScreen({ width: room.width, height: room.height }, { width: view.width, height: view.height, transform: `translate(${Math.max(0, Math.round((room.width - view.width) / 2)) - pan.x}px, ${-pan.y}px)` })}
+      </div>
+      <footer className={styles.inlineFoot}>
+        {saveBox}
+        {doneButton}
+        {stopButton}
+        {waiting && <small className={styles.privacy}>{HANDOFF_PRIVACY}</small>}
+      </footer>
+    </> : <>
+      <div className={styles.mini}>
+        <p className={styles.line} role="status">{cardLine}{status === "running" && lastStep ? <small>{lastStep}</small> : null}</p>
+        {active && !gone && <button type="button" className={styles.thumb} onClick={() => setPeek(true)} aria-label="화면 펼쳐 보기" data-agent-run-open="">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img ref={attach} alt="" draggable={false} />
+        </button>}
+      </div>
+      {resultBlock}
+    </>}
+  </section>;
 
   return <section className={styles.card} data-agent-run-card data-status={gone ? "gone" : status ?? undefined} data-turn={waiting && !gone ? "" : undefined} aria-busy={!state && !gone ? true : undefined}>
     {state && !gone && <header className={styles.head}><strong>{title}</strong>{!waiting && badge}</header>}

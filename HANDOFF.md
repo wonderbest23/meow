@@ -492,3 +492,16 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - 서버: `lib/agent/remote/` — `config.ts`(환경값) · `service.ts`(문 걸기 · 보내는 것) · `server.ts`(로그인 · 운영자 · 계획 · 상한) · `token.ts`(열쇠 · 입장권 · 가명)
 - 화면: `components/agent-remote.tsx`([시작하기] · 다시 붙기) · `components/agent-run-card.tsx`(작은 카드 + 팝업) · `app/plan/agent/AgentSummary.tsx`(채팅 답의 핵심 값) · `lib/agent/remote/live.ts`(실시간 연결) · `lib/agent/remote/screen-fit.ts`(서버 화면을 팝업 자리에 맞추기) · `lib/agent/remote/storage.ts`(기기 저장)
 - 눌러 확인하기(이 Mac, 가짜 두뇌 · 가짜 신청 사이트, 실제 AI 0원): `SHOTS=<저장소 밖 폴더> node --import tsx scripts/agent-remote-preview/shots.ts` — 약속 모양의 가짜 작업 서버(`fake-runner.ts`)와 합성 미리보기를 띄워 375px 에서 시작부터 끝까지 누른다(채팅 → [시작하기] → 팝업 로그인 안내 → 넘겨받기 → 닫기 → 작은 카드 → [화면 보기] → 제출 → 완료, 준비 화면, PC 팝업). 포트가 겹치면 `PORT_BASE=60251`. `node_modules` 가 링크인 작업 폴더에서는 개발 서버가 뜨지 않는다(복제본 필요).
+
+---
+
+## 14. 자율 채팅 — /plan/talk (2026-12-04, 꺼져 있음)
+
+사장님 결정(2026-12-03): 이 플랫폼을 하나의 열린 대화로 — 대충 말해도 알아서 사업을 잡고, 계획서를 만들고, 사업자등록 같은 일을 **채팅방을 떠나지 않고** 대행한다. 자세한 것은 [docs/자율-채팅-2026-12-04.md](docs/자율-채팅-2026-12-04.md)(구조 · 도구 표 · 안전장치 · 되는 것/안 되는 것 · 비용 어림 · 작업실을 바꾸는 순서).
+
+- **지금 상태**: 운영에는 켜는 값(`TALK_ENABLED`)이 없어 **꺼져 있다**(없는 화면). 가짜 AI + 가짜 작업 서버로 375px 에서 처음부터 끝까지 눌러 확인했고, **실제 AI 로는 아직 한 번도 돌리지 않았다**(먼저 허락 — 처음부터 끝까지 한 번 약 200~300원, 권하는 확인 3회 약 700~1,000원).
+- **구조**: `POST /api/talk` 가 손님 말 하나를 받아 Claude(claude-sonnet-5-5, 프롬프트 캐싱)에게 지침 + 도구 목록 + 대화를 주고, 도구를 부르면 서버가 실행해 결과를 다시 준다(말 한 번에 최대 6걸음). 도구는 전부 기존 기능을 감싼다: 사업 정보 저장은 기존 `saveIntakeCommand`(저장 모양 그대로 — 기존 화면에서도 열린다), 대행은 기존 작업 설명서 · `/api/agent/runs`, 계획서는 기존 `/api/plan/chat`. 서버는 대화를 저장하지 않는다(기록은 손님 기기 — DB 저장은 다음 조각, 마이그레이션 필요).
+- **화면**: 입력창은 언제나 열려 있다(기다리는 동안 보낸 말은 줄을 선다). 질문은 말 한 줄 + 보기 칩. 카드는 제목 · 한 줄 · 단추 하나. **작업 카드는 팝업이 아니라 대화 안에서 펼쳐지는 서버 브라우저**(`components/agent-run-card.tsx` 의 `layout="inline"` — 기존 팝업 모드는 그대로). 결과물은 아래에서 올라오는 시트(입력창 남음).
+- **문 · 상한**: `TALK_ENABLED=1` + 운영자 계정만(404 · 401 · 403). 하루 말 횟수 `TALK_DAILY_TURN_LIMIT`(200) · 걸음 `TALK_MAX_STEPS`(6) · 출력 `TALK_MAX_OUTPUT_TOKENS`(1500) · 기존 사업별 AI 비용 상한 · `llm_usage` 에 `talk`.
+- **규칙 시험**: `talk-engine`(문 · 상한 · 지침 조립 · 도구 규칙 · 가짜 AI 대화) · `talk-screen`(입력창 · 팝업 아님 · 카드 단추 · 확대 좌표) · `scripts/ui-rules.mjs`(자율 채팅 장면). 눌러 확인하기: `SHOTS=<저장소 밖 폴더> node --import tsx scripts/talk-preview/shots.ts`(포트 60321~60324, `node_modules` 가 진짜 폴더인 작업 폴더에서).
+- **미리보기**: `scripts/preview/env.sh` 가 켜 준다. 운영자 계정 `syn-1` — `/api/dev/synthetic-login?uid=syn-1&next=/plan/talk?new=1`.
