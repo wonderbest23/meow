@@ -1,14 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { findRecipe } from "../../lib/agent/recipes";
-import { AgentRun } from "../../lib/agent/run/runner";
+import { AgentRun, type RunLimits } from "../../lib/agent/run/runner";
 import { createScriptedBrain, scriptFor } from "../../lib/agent/run/scripted-brain";
 import type { Brain, HumanInput, RunState } from "../../lib/agent/run/types";
 import type { AgentVault } from "../../lib/agent/types";
 import { ephemeralKeyRing, keyRingFrom, VAULT_KEY_ENV } from "../../lib/agent/vault-sealed/crypto";
 import { MemorySealedStore } from "../../lib/agent/vault-sealed/store";
 import { SealedVault } from "../../lib/agent/vault-sealed/vault";
-import { FAKE_SITE, FAKE_SITE_PORT, startFakeSite } from "./fake-site";
+import { FAKE_SITE, FAKE_SITE_PORT, startFakeSite, type FakeVariant } from "./fake-site";
 import { LocalChromeDriver, type Frame64 } from "./local-chrome-driver";
 import { createWorkspace } from "./workspace";
 
@@ -33,7 +33,14 @@ export const DEMO_VAULT: AgentVault = { bizName: "달빛 반찬", industry: "반
 type Demo = "fake" | "hometax";
 type Live = { run: AgentRun; driver: LocalChromeDriver; listeners: Set<ServerResponse>; customer: string; fieldsTimer: NodeJS.Timeout | null; lastFields: string };
 
-export type RunnerOptions = { port?: number; stepDelayMs?: number; fakeSite?: boolean; /** 두뇌 갈아 끼우기 — 기본은 대본 */ brain?: (demo: Demo) => Brain };
+export type BrainContext = { id: string; allow: readonly string[]; /** 처음 열 주소(가짜 사이트일 때) */ start?: string; screen: { width: number; height: number } };
+export type RunnerOptions = {
+  port?: number; stepDelayMs?: number; fakeSite?: boolean; fakeVariant?: FakeVariant;
+  /** 두뇌 갈아 끼우기 — 기본은 대본 */
+  brain?: (demo: Demo, context: BrainContext) => Brain;
+  /** 손님 사업 정보(기본은 시연용) · 걸음 · 시간 상한 */
+  vault?: AgentVault; limits?: Partial<RunLimits>;
+};
 
 export async function startRunner(options: RunnerOptions = {}) {
   const port = options.port ?? RUNNER_PORT;
@@ -41,7 +48,7 @@ export async function startRunner(options: RunnerOptions = {}) {
   // 금고 열쇠: 환경 바인딩이 있으면 그것, 없으면 이 프로세스 안에서만 사는 임시 열쇠(끄면 저장한 로그인도 사라진다)
   const ring = process.env[VAULT_KEY_ENV] ? await keyRingFrom(process.env[VAULT_KEY_ENV]) : await ephemeralKeyRing();
   const vault = new SealedVault(new MemorySealedStore(), ring);
-  const fake = options.fakeSite === false ? null : await startFakeSite();
+  const fake = options.fakeSite === false ? null : await startFakeSite(FAKE_SITE_PORT, options.fakeVariant);
 
   const send = (res: ServerResponse, event: string, data: unknown) => { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
   const broadcast = (live: Live, event: string, data: unknown) => { for (const res of live.listeners) send(res, event, data); };
@@ -69,9 +76,10 @@ export async function startRunner(options: RunnerOptions = {}) {
     const live = { listeners: new Set<ServerResponse>(), customer, fieldsTimer: null, lastFields: "" } as unknown as Live;
     live.driver = new LocalChromeDriver({ profileDir: workspace.profileDir, onFrame: (frame: Frame64) => broadcast(live, "frame", frame) });
     const script = demo === "fake" ? { start: `http://${FAKE_SITE}/` } : scriptFor(recipe);
+    const allow = demo === "fake" ? [FAKE_SITE] : ["hometax.go.kr"];
     live.run = new AgentRun({
-      id, recipe, vault: DEMO_VAULT, driver: live.driver, brain: options.brain?.(demo) ?? createScriptedBrain(script),
-      allow: demo === "fake" ? [FAKE_SITE] : ["hometax.go.kr"],
+      id, recipe, vault: options.vault ?? DEMO_VAULT, driver: live.driver, brain: options.brain?.(demo, { id, allow, start: script.start, screen: live.driver.size }) ?? createScriptedBrain(script),
+      allow, limits: options.limits,
       sealed: vault.forCustomer(customer), stepDelayMs: options.stepDelayMs ?? 700,
       onChange: (state) => { broadcast(live, "state", state); watchFields(live, state); },
       // 끝나면 프로필 · 작업 폴더를 지운다. 로그인 상태는 손님이 동의했을 때만 금고에 남는다

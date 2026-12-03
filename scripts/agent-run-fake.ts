@@ -5,11 +5,11 @@ import type { AgentAction, Brain, BrainInput, BrowserDriver, HumanInput, ScreenE
  * 시험용 가짜 브라우저 — 로그인 화면 → 신청서 → 접수 번호 화면으로 된 가짜 사이트를 메모리에서 흉내 낸다.
  * 누가(에이전트 · 손님) 무엇을 했는지 log 에 남겨 시험이 '에이전트는 제출을 누르지 않았다'를 확인한다.
  */
-export type FakeLog = { by: "agent" | "human"; what: "goto" | "click" | "type" | "key" | "scroll" | "session"; label?: string; text?: string };
+export type FakeLog = { by: "agent" | "human"; what: "goto" | "click" | "type" | "key" | "scroll" | "select" | "session"; label?: string; text?: string };
 export type FakeSiteOptions = {
   host: string;
   /** 신청서 칸 이름 */
-  fields: Array<{ label: string; inputType?: string; kind?: "input" | "select" }>;
+  fields: Array<{ label: string; inputType?: string; kind?: "input" | "select"; options?: string[] }>;
   submitLabel?: string;
   /** 로그인 화면이 있는가 */
   login?: boolean;
@@ -45,7 +45,7 @@ export class FakeSite implements BrowserDriver {
     } else if (this.page === "form") {
       add({ label: "사업자등록 신청 안내", kind: "link" });
       if (this.site.evilLink) add({ label: "제휴 사이트", kind: "link" });
-      for (const field of this.site.fields) add({ label: field.label, kind: field.kind ?? "input", inputType: field.inputType ?? "text", value: field.inputType === "password" ? "" : this.values.get(field.label) ?? "" });
+      for (const field of this.site.fields) add({ label: field.label, kind: field.kind ?? "input", inputType: field.inputType ?? "text", ...(field.options ? { options: field.options } : {}), value: field.inputType === "password" ? "" : this.values.get(field.label) ?? "" });
       add({ label: this.site.submitLabel ?? "제출", kind: "button", submit: true });
     }
     return out;
@@ -74,6 +74,13 @@ export class FakeSite implements BrowserDriver {
   async type(text: string) { this.put("agent", text); }
   async key(key: string) { this.log.push({ by: "agent", what: "key", text: key }); }
   async scroll() { this.log.push({ by: "agent", what: "scroll" }); }
+  async select(x: number, y: number, option: string) {
+    const el = this.elements().find((item) => item.kind === "select" && x >= item.rect.x && x <= item.rect.x + item.rect.w && y >= item.rect.y && y <= item.rect.y + item.rect.h);
+    this.log.push({ by: "agent", what: "select", label: el?.label, text: option });
+    if (!el || (el.options && !el.options.includes(option))) return false;
+    this.values.set(el.label, option);
+    return true;
+  }
   async url() { return this.page === "blank" ? "about:blank" : this.page === "evil" ? this.site.evilLink! : `https://${this.site.host}/${this.page}`; }
   async title() { return this.page; }
   async read(): Promise<ScreenRead> {

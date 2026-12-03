@@ -65,6 +65,7 @@ const READ = `(() => {
     if (el.name) item.name = String(el.name).slice(0, 60);
     if (el.autocomplete) item.autocomplete = el.autocomplete;
     if (kind === "input" || kind === "textarea" || kind === "select") item.value = el.type === "password" ? "" : String(el.value || "").slice(0, 200);
+    if (tag === "SELECT") item.options = [...el.options].map(o => clean(o.text)).filter(Boolean).slice(0, 40);
     if (isSubmit) item.submit = true;
     if (el.form && el.form.querySelector("input[type=password]")) item.formSensitive = true;
     if (document.activeElement === el) item.focusedHere = true;
@@ -134,10 +135,30 @@ export class LocalChromeDriver implements BrowserDriver {
 
   async goto(url: string) { await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); await this.settle(); }
   async screenshot() { return this.page.screenshot({ type: "png" }); }
+  /** 페이지 전체 그림 — 개발 확인용 캡처에만 쓴다(두뇌에게 가지 않는다) */
+  async screenshotFull() { return this.page.screenshot({ type: "png", fullPage: true }); }
   async click(x: number, y: number) { await this.page.mouse.click(x, y); await this.settle(); }
   async type(text: string) { await this.page.keyboard.type(text); }
   async key(key: string) { await this.page.keyboard.press(key as KeyInput); await this.settle(); }
   async scroll(dy: number) { await this.page.mouse.wheel({ deltaY: dy }); await sleep(150); }
+  /** 고르는 칸 — 맥 크롬은 선택지 목록을 화면 밖 창으로 띄워 그림에 나오지 않고 키로도 바뀌지 않는다. 사람이 고른 것과 같게 값과 바뀜 알림(input · change)을 준다 */
+  async select(x: number, y: number, option: string) {
+    const done = await this.page.evaluate((px: number, py: number, text: string) => {
+      const hit = document.elementFromPoint(px, py);
+      const label = hit ? hit.closest("label") : null;
+      const select = hit ? (hit.closest("select") ?? (label ? label.querySelector("select") : null)) : null;
+      if (!select || select.disabled) return false;
+      const found = [...select.options].find((item) => item.text.replace(/\s+/g, " ").trim() === text && !item.disabled);
+      if (!found) return false;
+      select.focus();
+      select.value = found.value;
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    }, x, y, option).catch(() => false);
+    await this.settle();
+    return done;
+  }
   async url() { return this.page.url(); }
   async title() { return this.page.title().catch(() => ""); }
 

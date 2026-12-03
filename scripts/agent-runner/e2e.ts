@@ -10,6 +10,7 @@ import { WORKSPACE_ROOT } from "./workspace";
  * 통합 시험(크롬 필요 · PR 검사에는 넣지 않는다) — 사람 없이 전체 흐름을 돈다. 실제 AI · 유료 서비스 0원.
  *   node --import tsx scripts/agent-runner/e2e.ts            가짜 사이트 1 · 2번째 실행
  *   node --import tsx scripts/agent-runner/e2e.ts --hometax  + 홈택스 간편인증 창 앞까지(아무것도 입력 · 로그인 · 제출하지 않는다)
+ *   node --env-file=<열쇠 파일> --import tsx scripts/agent-runner/e2e.ts --brain=claude --case=fake --ledger=<장부>   진짜 Claude 두뇌(유료 · e2e-claude.ts)
  *   SHOTS=<폴더> 를 주면 그 폴더에 캡처를 남긴다(저장소 밖 폴더로)
  * 시험 속 '손님'은 진짜 손님과 같은 길(넘겨받기 통로: POST /runs/:id/input)로만 입력한다.
  */
@@ -171,4 +172,6 @@ async function main() {
     await runner.close();
   }
 }
-main().then(() => process.exit(0)).catch((error) => { console.error(error instanceof Error ? error.message : error); process.exit(1); });
+// --brain=claude: 진짜 Claude 두뇌(유료) — scripts/agent-runner/e2e-claude.ts. 그 밖에는 대본 두뇌(0원)
+const entry = process.argv.includes("--brain=claude") ? import("./e2e-claude").then((mod) => mod.runClaudeE2E()).then((code) => process.exit(code)) : main().then(() => process.exit(0));
+entry.catch((error) => { console.error(error instanceof Error ? error.message : error); process.exit(1); });
