@@ -152,6 +152,30 @@ try {
     }
     await sleep(6000);
     await check(page, "사업 방향", width);
+    /*
+     * 사업 방향 뒤 대화 — 열린 일의 이름이 나온 물음('사업자등록이 뭐야?')은 대화 AI 가 답하고, 그 답 바로 아래에 실행 제안 한 줄 + 단추 하나가 붙는다.
+     * 손님 답('사업자등록은 이미 했어요')에는 붙지 않는다(scripts/agent-offer.test.ts 의 화면 쪽).
+     */
+    {
+      const say = async text => { const input = await page.$("textarea"); if (!input) return false; await input.click(); await input.type(text, { delay: 2 }); await page.keyboard.press("Enter"); await clickText(page, "보내기"); return true; };
+      const offers = () => page.evaluate(`[...document.querySelectorAll("[data-agent-offer]")].map(el => ({ line: el.querySelector(":scope > p")?.innerText.trim() ?? "", links: [...el.querySelectorAll("a")].map(a => a.getAttribute("href")), buttons: el.querySelectorAll("a, button").length, afterAnswer: !!el.previousElementSibling?.querySelector?.("[data-coach-message=assistant], p") || el.previousElementSibling?.matches?.("[data-coach-message=assistant], section, article") || false }))`);
+      if (await say("사업자등록이 뭐야?")) {
+        await page.waitForSelector("[data-agent-offer]", { timeout: 30000 }).catch(() => {});
+        await sleep(1500);
+        const shown = await offers();
+        if (shown.length !== 1) violations.push(`${width}px · 사업 방향(AI 답 아래 제안) · '사업자등록이 뭐야?'의 AI 답 아래 제안이 ${shown.length}개예요(1개여야 해요)`);
+        else {
+          if (!/^원하시면 .+ 대신 준비해 드릴게요\.$/.test(shown[0].line)) violations.push(`${width}px · 사업 방향(AI 답 아래 제안) · 한 줄이 아니에요(${shown[0].line})`);
+          if (shown[0].buttons !== 1 || shown[0].links.length !== 1 || !/^\/plan\/agent\/biz-registration\?planId=/.test(shown[0].links[0])) violations.push(`${width}px · 사업 방향(AI 답 아래 제안) · 단추 하나(준비 화면)가 아니에요(${shown[0].links.join(", ")})`);
+          if (!shown[0].afterAnswer) violations.push(`${width}px · 사업 방향(AI 답 아래 제안) · AI 답 바로 아래가 아니에요`);
+        }
+        await check(page, "사업 방향(AI 답 아래 제안)", width);
+        await say("사업자등록은 이미 했어요");
+        await sleep(7000);
+        const after = await offers();
+        if (after.length !== shown.length) violations.push(`${width}px · 사업 방향(AI 답 아래 제안) · 손님 답 '사업자등록은 이미 했어요'에 제안이 붙었어요(${after.length}개)`);
+      } else violations.push(`${width}px · 사업 방향(AI 답 아래 제안) · 검사 못 함: 입력칸이 없어요`);
+    }
     // 결제 화면
     if (await clickText(page, "사업계획서 만들기")) { await sleep(6000); }
     const planId = new URL(page.url()).searchParams.get("planId");

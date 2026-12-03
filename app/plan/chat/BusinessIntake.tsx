@@ -62,6 +62,7 @@ import { editExamples } from "../../../lib/plan-builder/edit-examples";
 import { STUDIO_QUEUE_LIMIT, editTurnBusy, editTurnsKey, enqueueRequest, queuedRequestRoute, readRequestQueue, requestQueueKey, restoreEditTurns, sectionHint, studioEditAction, studioEditError, studioEditReducer, studioTargetChipText, type QueuedStudioRequest, type StudioEditTurn } from "./intake-ui/studio-edit";
 import { AppButton } from "../../../components/app-button";
 import { AgentTurn, savedAgentTurn, type AgentChatTurn } from "./intake-ui/AgentTurn";
+import { agentOfferEntries } from "./intake-ui/AgentOffer";
 import { agentChatReply } from "../../../lib/agent/chat-ask";
 
 type SaveStatus = "saved" | "draft" | "saving" | "failed" | "conflict";
@@ -2436,6 +2437,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
               ...(embedded ? editTurns.map(turn => ({ key: `edit:${turn.id}`, place: { kind: "local" as const, after: turn.after, at: turn.at || null }, value: <StudioEditTurns pro={pro} turns={[turn]} disabled={editWorking} onApply={applyTurn} onDismiss={dismissTurn} onUndo={undoTurn} onRetry={retryTurn} onAction={navigate} /> })) : []),
               /* 실행 부탁에 대한 답 · 단추 — 보낸 때의 마지막 저장된 말 뒤(이 기기 화면에만) */
               ...(agentTurns.planId === plan.planId ? agentTurns.turns.map(turn => ({ key: `agent:${turn.id}`, place: { kind: "local" as const, after: turn.after, at: turn.at }, value: <AgentTurn turn={turn} /> })) : []),
+              /* 열린 일의 이름이 나온 물음에 AI 가 답했으면 그 답 아래에 실행 제안 한 줄 · 단추 하나(저장된 대화에서 계산 — intake-ui/AgentOffer.tsx) */
+              ...agentOfferEntries(plan.coach.messages, plan.planId),
               /* PC 에서는 기다리는 요청을 입력창 바로 위 '다음 요청' 줄로 옮긴다 */
               ...(embedded && !dockQueue ? queuedRequests.map(item => ({ key: `queued:${item.id}`, place: { kind: "local" as const, after: item.after, at: item.at || null }, value: <QueuedStudioRequests items={[item]} generating={generating} onCancel={cancelQueued} /> })) : []),
               /* 단계별 대화 세트 — 화면에만 있는 고정 안내(저장하지 않는다). 처음 보인 때의 마지막 저장된 말 뒤 */
