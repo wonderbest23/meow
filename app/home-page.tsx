@@ -155,6 +155,8 @@ function Home({
         <div className="home-footer-head">
           <Logo logo={HOME_LOGO} onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
           <nav aria-label="하단 안내">
+            {/* 마이알고리즘 — 오늘창업 안의 기능(코드·배포는 따로, wonderbest23/myalgo). 주소 /myalgo 는 그쪽 워커가 받는다 */}
+            <a href="/myalgo">마이알고리즘</a>
             <a href="/business-info">사업자·통신판매 정보</a>
             <a href="/privacy">개인정보처리방침</a>
             <a href="/ai-notice">인공지능·국외 처리</a>
