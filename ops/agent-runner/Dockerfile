@@ -8,21 +8,22 @@ COPY ops/agent-runner/package.json ops/agent-runner/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY lib/agent ./lib/agent
 COPY scripts/agent-runner ./scripts/agent-runner
-RUN npx esbuild scripts/agent-runner/main.ts scripts/agent-runner/probe.ts \
+RUN npx esbuild scripts/agent-runner/main.ts scripts/agent-runner/probe.ts scripts/agent-runner/connect-probe.ts \
       --bundle --platform=node --format=cjs --target=node22 --legal-comments=none \
       --external:bufferutil --external:utf-8-validate \
       --outdir=/out --out-extension:.js=.cjs
 # 이름표 — 다시 빌드해서 이름을 잃은 옛 이미지를 이것으로 골라 지운다(deploy.sh · verify-local.sh)
 LABEL oneul-agent.image=runner
 
-# ── 2) 실행: node 22 + 크롬(데비안 chromium) + 한글 글꼴. 루트가 아닌 사용자로 돈다
+# ── 2) 실행: node 22 + 크롬(데비안 chromium) + 한글 글꼴 + 가상 화면(xvfb). 루트가 아닌 사용자로 돈다
+# xvfb 는 AGENT_CHROME_HEADLESS=0 일 때만 쓴다(화면 있는 보통 크롬 — scripts/agent-runner/remote/display.ts). 기본은 창 없는 크롬 그대로
 FROM node:22-bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends chromium fonts-noto-cjk ca-certificates tini \
+ && apt-get install -y --no-install-recommends chromium chromium-l10n fonts-noto-cjk ca-certificates tini xvfb \
  && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man \
  && groupadd --gid 10001 agent && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin agent \
  && mkdir -p /app /data /work && chown 10001:10001 /data /work
-COPY --from=build /out/main.cjs /out/probe.cjs /app/
+COPY --from=build /out/main.cjs /out/probe.cjs /out/connect-probe.cjs /app/
 ENV NODE_ENV=production \
     AGENT_RUNNER_MODE=server \
     AGENT_LISTEN_HOST=0.0.0.0 \
@@ -30,9 +31,11 @@ ENV NODE_ENV=production \
     AGENT_DATA_DIR=/data \
     AGENT_RUNNER_TMP=/work \
     CHROME_PATH=/usr/bin/chromium \
+    LANGUAGE=ko_KR:ko \
     HOME=/tmp \
     XDG_CONFIG_HOME=/tmp/.config \
     XDG_CACHE_HOME=/tmp/.cache
+# LANGUAGE + chromium-l10n(한국어 꾸러미): 화면 있는 크롬은 실행 옵션(--lang)이 아니라 이 값으로 말을 정한다 — 손님의 말(한국어). 없으면 사이트가 영어 화면을 준다
 LABEL oneul-agent.image=runner
 USER 10001:10001
 WORKDIR /app

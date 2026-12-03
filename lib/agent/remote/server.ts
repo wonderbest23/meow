@@ -3,8 +3,11 @@ import { getAuthenticatedUser } from "../../account-auth";
 import { isSameOriginRequest } from "../../http/same-origin";
 import { hashIdentityToken, userProjectToken } from "../../identity-tokens";
 import { isEditorPreviewAccount } from "../../landing/editor-preview";
+import { getServerSupabase, serverPersistenceMode } from "../../persistence";
 import { loadPlanState } from "../../plan-builder/plan-server-store";
 import { checkRateLimit } from "../../rate-limit";
+import { syntheticPreviewEnabled } from "../../synthetic-preview";
+import { MemorySealedStore, SupabaseSealedStore, type SealedStore } from "../vault-sealed/store";
 import type { AgentDeps, AgentIdentity, AgentResult } from "./service";
 
 /*
@@ -43,4 +46,16 @@ export function crossSiteBlocked(request: Request) {
   let same = isSameOriginRequest(request);
   if (!same && origin && host) { try { same = new URL(origin).host === host; } catch { same = false; } }
   return same ? null : NextResponse.json({ error: { code: "FORBIDDEN", message: "요청을 처리하지 못했어요." } }, { status: 403, headers: NO_STORE });
+}
+
+/**
+ * 금고 저장소(암호문만) — 운영은 DB 표 agent_sealed_items(서비스 역할). 이 서버에는 금고를 여는 열쇠가 없다.
+ * 합성 미리보기(이 Mac · DB 없음)에서만 서버 메모리에 둔다. 그 밖에 DB 가 없으면 null(금고 꺼짐).
+ */
+const memoryVault = globalThis as typeof globalThis & { __agentVaultPreview?: MemorySealedStore };
+export function agentVaultStore(): SealedStore | null {
+  const supabase = getServerSupabase();
+  if (supabase) return new SupabaseSealedStore(supabase);
+  if (serverPersistenceMode() === "demo-memory" && syntheticPreviewEnabled()) return (memoryVault.__agentVaultPreview ??= new MemorySealedStore());
+  return null;
 }

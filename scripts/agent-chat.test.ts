@@ -18,7 +18,7 @@ const turn = read("../app/plan/chat/intake-ui/AgentTurn.tsx");
 const gate = read("../lib/agent/chat-ask.ts");
 
 // 1) 규칙은 lib/agent 한 곳
-assert.match(gate, /import \{ agentReply, compactSaid, detectAgentIntent \} from "\.\/intent"/, "채팅 가로채기 규칙은 lib/agent/intent 를 쓴다");
+assert.match(gate, /import \{ agentReply, compactSaid, connectReply, detectAgentIntent, detectConnectIntent \} from "\.\/intent"/, "채팅 가로채기 규칙은 lib/agent/intent 를 쓴다");
 assert.match(gate, /detectAgentIntent\(said\)/); assert.match(gate, /if \(!intent\?\.ask\) return null;\s+const reply = agentReply\(intent, planId\);/, "ask 가 참일 때만 답한다");
 assert.ok(!/fetch\(|\/api\/|llm|anthropic|openai/i.test(gate), "가로채기 규칙은 서버 · AI 를 부르지 않는다");
 assert.deepEqual(intake.match(/^import .*lib\/agent\/.*$/gm), ['import { agentChatReply } from "../../../lib/agent/chat-ask";'], "대화 칸이 lib/agent 에서 가져오는 것은 chat-ask 하나");

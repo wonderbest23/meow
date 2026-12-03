@@ -205,7 +205,7 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.equal(w.runs.get(runId)!.stopped, true);
 
   // 5) 화면 — 열쇠 · 작업 서버 주소를 모른다. 부르는 서버는 /api/agent/* 뿐
-  const clientFiles = ["../components/agent-remote.tsx", "../components/agent-run-card.tsx", "../lib/agent/remote/live.ts", "../lib/agent/remote/storage.ts", "../app/plan/chat/intake-ui/AgentTurn.tsx", "../app/plan/agent/AgentTask.tsx", "../app/plan/agent/AgentSummary.tsx", "../app/plan/agent/use-agent-plan.ts", "../lib/agent/guide.ts", "../lib/agent/vault.ts"];
+  const clientFiles = ["../components/agent-connect.tsx", "../app/plan/agent/AgentConnections.tsx", "../components/agent-remote.tsx", "../components/agent-run-card.tsx", "../lib/agent/remote/live.ts", "../lib/agent/remote/storage.ts", "../app/plan/chat/intake-ui/AgentTurn.tsx", "../app/plan/agent/AgentTask.tsx", "../app/plan/agent/AgentSummary.tsx", "../app/plan/agent/use-agent-plan.ts", "../lib/agent/guide.ts", "../lib/agent/vault.ts"];
   for (const path of clientFiles) {
     const source = uncomment(read(path));
     assert.doesNotMatch(source, /AGENT_RUNNER|x-agent-key|AGENT_KEY_HEADER|signLiveToken|ownerAlias|remote\/(?:token|config|service|server)"/, `${path}: 손님 기기 코드가 열쇠 쪽 코드를 가져다 쓴다`);
@@ -216,9 +216,11 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.doesNotMatch(liveSource, /localStorage|sessionStorage|console\./, "실시간 연결은 손님 입력 · 화면을 저장 · 기록하지 않는다");
   for (const path of readdirSync(new URL("../app/api/agent", import.meta.url), { recursive: true }).map(String).filter((name) => name.endsWith("route.ts"))) {
     const source = uncomment(read(`../app/api/agent/${path}`));
-    assert.match(source, /agentIdentity\(\)/, `${path}: 로그인한 계정으로 답한다`);
     assert.doesNotMatch(source, /process\.env|AGENT_RUNNER|requireGuestIdentity|console\./, `${path}: 문 걸기는 lib/agent/remote 한 곳에서 — 손님 쿠키로는 열지 않는다`);
-    if (/export async function POST/.test(source)) assert.match(source, /crossSiteBlocked\(request\)/, `${path}: 다른 사이트의 화면이 부르지 못한다`);
+    // 금고 API 는 서버끼리의 길이다 — 손님 로그인이 아니라 머리글 x-agent-key 로 잠근다(규칙은 scripts/agent-vault-api.test.ts)
+    if (path.startsWith("vault/")) { assert.match(source, /key: request\.headers\.get\(AGENT_KEY_HEADER\)/, `${path}: 서버끼리 열쇠로 잠근다`); assert.match(source, /vaultApi\(/); assert.doesNotMatch(source, /agentIdentity|getAuthenticatedUser/, `${path}: 손님 로그인으로 열지 않는다`); continue; }
+    assert.match(source, /agentIdentity\(\)/, `${path}: 로그인한 계정으로 답한다`);
+    if (/export async function (POST|DELETE|PUT)/.test(source)) assert.match(source, /crossSiteBlocked\(request\)/, `${path}: 다른 사이트의 화면이 부르지 못한다`);
   }
   const server = uncomment(read("../lib/agent/remote/server.ts"));
   assert.match(server, /isOperator: \(email\) => isEditorPreviewAccount\(email\)/, "운영자 판별은 기존 운영자 계정 목록 한 곳");

@@ -1,4 +1,6 @@
 import { createServerAuthClient } from "./account-auth";
+import { removeAgentVaultFor } from "./agent/vault-api";
+import { SupabaseSealedStore } from "./agent/vault-sealed/store";
 import { hashIdentityToken, userProjectToken } from "./identity-tokens";
 import { getServerSupabase } from "./persistence";
 import { disconnectProjectDomains } from "./plan-builder/plan-homepage-cleanup";
@@ -6,12 +8,12 @@ import { disconnectProjectDomains } from "./plan-builder/plan-homepage-cleanup";
 /**
  * 회원 탈퇴 — 개인정보처리방침의 기준을 그대로 따른다.
  *
- * 지우는 것: 로그인 계정, 플랜(답변·본문), 프로젝트, 상담 내역, 추천 선호.
+ * 지우는 것: 로그인 계정, 플랜(답변·본문), 프로젝트, 상담 내역, 추천 선호, 실행형 에이전트 금고(저장한 사이트 로그인 상태).
  * 남기는 것: 결제·환불 기록 — 전자상거래법상 보존 의무가 있어 삭제할 수 없다.
  *   대신 계정 식별자(owner_id)를 끊어 사람과 연결되지 않게 분리한다.
  */
 export interface AccountDeleteResult {
-  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number };
+  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number };
   keptForLegalRetention: { paymentOrders: number; refundRequests: number };
 }
 
@@ -67,6 +69,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     // 진행 단계 안내 번호 · 동의 기록(표가 없으면 건너뜀)
     result.deleted.alertContacts = await optionalDelete("account_alert_contacts", "owner_id", userId);
     await optionalDelete("journey_notifications", "owner_id", userId);
+
+    // 3-3) 실행형 에이전트 금고 — 저장한 사이트 로그인 상태(암호문 줄)를 실제로 지운다. 실패해도 탈퇴는 이어진다(남은 줄은 쓰지 않으면 보관 기간 뒤 지워진다)
+    result.deleted.agentVault = await removeAgentVaultFor(userId, new SupabaseSealedStore(supabase)).catch((error) => { console.error("[account-delete] agent vault delete failed", error instanceof Error ? error.message : "unknown"); return 0; });
 
     // 4) 추천 선호
     const prefs = checked(await supabase.from("opportunity_preferences").delete({ count: "exact" }).eq("owner_id", userId), "opportunity_preferences");

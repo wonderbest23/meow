@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { StatusBadge } from "../../../components/status-badge";
 import { recipeProgress } from "../../../lib/agent/fill";
-import { agentTaskHref } from "../../../lib/agent/links";
+import { agentConnectionsHref, agentTaskHref } from "../../../lib/agent/links";
 import { AGENT_RECIPES, AGENT_STAGES, MODE_LABEL } from "../../../lib/agent/recipes";
 import type { AgentRecipe } from "../../../lib/agent/types";
 import { planDisplayName } from "../../../lib/plan-builder/business-name";
@@ -34,6 +34,9 @@ export default function AgentBoard() {
   if (!plan) return <AgentFrame title={BOARD_TITLE}><AgentMissing title="사업을 찾지 못했어요" href="/plan?view=all" label="내 사업으로" /></AgentFrame>;
   return <AgentFrame title={BOARD_TITLE} subtitle={planDisplayName(plan)} backHref={launchHref(plan.id)}>
     <div className={styles.scroll}><div className={styles.content}>
+      <Link className={`${styles.row} ${styles.entry}`} href={agentConnectionsHref(plan.id)} data-agent-connections-entry>
+        <span className={styles.rowText}><b>앱 · 서비스 연결</b><span>한 번만 로그인해 두면 다음부터 로그인 없이 해요.</span></span><span className={styles.rowSide}><ChevronRight size={18} aria-hidden="true" /></span>
+      </Link>
       <p className={styles.lead}>인증 · 결제 · 제출은 늘 직접 누르세요.</p>
       {AGENT_STAGES.map((stage) => {
         const recipes = AGENT_RECIPES.filter((recipe) => recipe.stage === stage);

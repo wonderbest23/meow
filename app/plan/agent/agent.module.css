@@ -63,3 +63,12 @@
 @media (prefers-reduced-motion: no-preference) {
   .fold { transition:transform .15s ease; }
 }
+
+/* 앱 · 서비스 연결 — 분류 칩 한 줄(넘치면 다음 줄로) + 서비스 줄 */
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 16px; }
+.rowStatic { cursor:default; }
+.rowStatic:hover { background:var(--app-surface); }
+.rowCard { margin-top:8px; }
+.connectedLine { margin:0; color:var(--app-body); font-size:.9375rem; line-height:1.6; }
+.outline > button { justify-self:start; }
+.entry { margin:0 0 16px; }

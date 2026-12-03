@@ -43,19 +43,26 @@ export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "pla
   const submissions: FakeSubmission[] = [];
   const logins = { count: 0 };
   let counter = 100;
+  let language = "";
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${FAKE_SITE}`);
     const sid = /(?:^|;\s*)sid=([a-z0-9]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
+    // 로그인 표시는 쿠키 모양으로만 본다(가짜 사이트) — 사이트가 다시 떠도 저장해 둔 로그인 상태가 통하는지 볼 수 있다
+    const signedIn = sessions.has(sid) || /^fk[a-z0-9]{12,}$/.test(sid);
     const html = (status: number, body: string) => { res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); res.end(body); };
     const go = (to: string, cookie?: string) => { res.writeHead(303, { location: to, ...(cookie ? { "set-cookie": cookie } : {}) }); res.end(); };
+    // 확인용 — 마지막으로 화면을 연 브라우저가 알린 말(Accept-Language). 컨테이너의 크롬이 한국어로 뜨는지 볼 때 쓴다
+    if (url.pathname === "/__lang") { res.writeHead(200, { "content-type": "text/plain; charset=utf-8" }); res.end(language); return; }
+    language = String(req.headers["accept-language"] ?? "");
     if (url.pathname === "/login" && req.method === "POST") {
       await formBody(req); // 아무 값이나 통과 — 받은 값은 쓰지도 남기지도 않는다
-      const next = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const next = `fk${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
       sessions.add(next); logins.count++;
       return go("/apply", `sid=${next}; Path=/; HttpOnly; Max-Age=3600; SameSite=Lax`);
     }
     if (url.pathname === "/login") return html(200, page("로그인", `<h1>로그인</h1><form method="post" action="/login"><label>아이디<input name="userId" autocomplete="username" required></label><label>비밀번호<input name="userPw" type="password" autocomplete="current-password" required></label><button type="submit">로그인</button></form>`));
-    if (!sessions.has(sid)) return go("/login");
+    if (url.pathname === "/logout") return go("/login", "sid=; Path=/; Max-Age=0");
+    if (!signedIn) return go("/login");
     if (url.pathname === "/apply" && req.method === "POST") {
       const values = await formBody(req);
       const receipt = `OS-2026-${String(++counter).padStart(6, "0")}`;

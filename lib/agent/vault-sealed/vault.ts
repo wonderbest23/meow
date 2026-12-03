@@ -54,7 +54,8 @@ export class SealedVault {
     }
     // sink 가 던진 오류에는 값이 섞였을 수 있다 — 내용을 버리고 새 오류로 바꾼다
     try { await sink(value); } catch { throw new Error("금고 값을 넣지 못했어요"); }
-    await this.store.touch(customerId, refId, this.now().toISOString());
+    // 쓴 때를 적지 못해도(저장소가 잠깐 안 됨) 이미 넣은 값은 쓴 것이다 — 작업을 멈추지 않는다
+    try { await this.store.touch(customerId, refId, this.now().toISOString()); } catch { /* 다음에 쓸 때 다시 적힌다 */ }
   }
 
   /** 저장한 로그인 지우기 — 줄을 실제로 지운다 */
@@ -65,7 +66,10 @@ export class SealedVault {
   /** 열쇠를 바꾼 뒤 — 이 손님의 줄을 지금 열쇠로 다시 감싼다(내용은 열지 않는다). 바꾼 줄 수 */
   async rotate(customerId: string): Promise<number> {
     let changed = 0;
-    for (const row of await this.store.list(customerId)) {
+    for (const listed of await this.store.list(customerId)) {
+      // 목록에는 암호문이 없을 수 있다(원격 저장소) — 한 줄씩 다시 읽는다
+      const row = await this.store.get(customerId, listed.id);
+      if (!row) continue;
       const next = await rewrap(this.ring, { id: row.id, customerId: row.customerId, site: row.site, kind: row.kind }, row);
       if (next.keyVersion !== row.keyVersion) { await this.store.put({ ...row, ...next }); changed++; }
     }

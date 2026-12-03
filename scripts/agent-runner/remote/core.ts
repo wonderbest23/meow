@@ -1,7 +1,10 @@
+import { connectionGuide, connectionStartable, findConnection, type AgentConnection } from "../../../lib/agent/connections";
 import { findRecipe } from "../../../lib/agent/recipes";
 import { AGENT_KEY_HEADER, runnerKeyMatches, usableRunnerKey, verifyLiveToken } from "../../../lib/agent/remote/token";
 import { CLAUDE_BRAIN_MODEL } from "../../../lib/agent/run/claude-brain";
+import { createConnectBrain } from "../../../lib/agent/run/connect-brain";
 import { BudgetError, CostMeter, type LedgerStore } from "../../../lib/agent/run/cost-meter";
+import { urlAllowed } from "../../../lib/agent/run/guard";
 import { AgentRun } from "../../../lib/agent/run/runner";
 import type { Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
 import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types";
@@ -13,6 +16,8 @@ import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types
  * 약속(오늘창업 서버 · 화면과 공유):
  *   서버끼리 — 머리글 x-agent-key 가 맞아야 한다. 없거나 틀리면 401
  *     POST /runs {owner, planId, recipeId, vault, viewport} → {runId} · 429 {reason:"busy"} · 429 {reason:"daily_limit"} · 409 {reason:"owner_active", runId}
+ *     POST /runs {owner, kind:"connect", connectionId, viewport} → {runId} — 앱 · 서비스 연결(lib/agent/connections.ts). 로그인 화면을 열고 손님에게 넘긴 뒤,
+ *          로그인이 확인되면 로그인 상태를 금고에 넣고 끝난다. AI 를 부르지 않는다(장부에 0원으로 남는다). 금고가 꺼져 있으면 503 {error:"vault_off"}
  *     GET  /runs/:id → 상태(owner 포함 · 화면 그림과 입력 내용 없음)   POST /runs/:id/stop
  *     GET  /healthz → 열쇠 없이 {ok:true} 만
  *   손님 기기 — WebSocket /runs/:id/live?token=<입장권>. 입장권이 그 작업 것이고 owner 가 같을 때만. Origin 은 허용 목록에 있어야 한다
@@ -120,9 +125,10 @@ export type CoreDeps = {
   createBrain: (input: { runId: string; recipe: AgentRecipe; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
   /** 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
   sealedFor?: (owner: string) => SealedAccess;
-  /** 검증 전용 스위치가 켜졌을 때 갈 곳(컨테이너 안 가짜 사이트) */
+  /** 검증 전용 스위치가 켜졌을 때 갈 곳(컨테이너 안 가짜 사이트) — 연결하기도 그 사이트의 로그인 화면(start + "login")으로 간다 */
   verifyTarget?: { allow: readonly string[]; start: string };
   recipes?: (id: string) => AgentRecipe | undefined;
+  connections?: (id: string) => AgentConnection | undefined;
   now?: () => number;
   /** 나중에 한 번 부르기 — 시험이 시간을 직접 넘긴다 */
   schedule?: (fn: () => void, ms: number) => Cancel;
@@ -145,6 +151,8 @@ const OWNER = /^[A-Za-z0-9_-]{32}$/;
 const PLAN_ID = /^[^\s\u0000-\u001f]{1,120}$/;
 const VAULT_KEYS: readonly VaultKey[] = ["bizName", "industry", "items", "address", "premises", "openDate", "taxType", "employees", "mallName", "mallUrl", "brandName"];
 const MAX_SINKS_PER_RUN = 4;
+/** 연결하기 작업의 걸음 상한 — 이동 1 + 손님에게 넘기기 3 + 끝 1 이면 된다 */
+const CONNECT_MAX_STEPS = 12;
 
 type Live = {
   id: string; owner: string; planId: string; run: AgentRun; driver: RemoteDriver; meter: CostMeter;
@@ -253,16 +261,34 @@ export class RunnerCore {
     const bad: HttpReply = { status: 400, body: { error: "bad_request" } };
     if (this.closing) return { status: 503, body: { error: "shutting_down" } };
     if (!isObject(raw)) return bad;
-    const { owner, planId, recipeId } = raw;
-    if (typeof owner !== "string" || !OWNER.test(owner) || typeof planId !== "string" || !PLAN_ID.test(planId) || typeof recipeId !== "string") return bad;
-    const vault = cleanVault(raw.vault);
-    if (!vault) return bad;
-    const recipe = (this.deps.recipes ?? findRecipe)(recipeId);
-    // 검증 전용 스위치가 켜져 있어도 돌릴 수 있는 일(ready · screen)인지는 똑같이 본다 — 갈 곳만 가짜 사이트로 바뀐다
-    const real = targetOf(recipe);
-    const target = real && this.deps.config.verify && this.deps.verifyTarget ? { allow: [...this.deps.verifyTarget.allow], start: this.deps.verifyTarget.start } : real;
-    if (!recipe || !target) return { status: 400, body: { error: "recipe_unavailable" } };
+    const { owner } = raw;
+    if (typeof owner !== "string" || !OWNER.test(owner)) return bad;
+    const verify = this.deps.config.verify && this.deps.verifyTarget ? this.deps.verifyTarget : null;
     const viewport = cleanViewport(raw.viewport);
+    let plan: { recipe: AgentRecipe; allow: string[]; start?: string; planId: string; vault: AgentVault; connect?: { connection: AgentConnection; site: string; cookieSite: string } };
+
+    if (raw.kind === "connect") {
+      // 앱 · 서비스 연결 — 열려 있고 로그인 상태를 받는 서비스만. 금고가 없으면 맡아 둘 곳이 없으니 시작하지 않는다
+      const found = typeof raw.connectionId === "string" ? (this.deps.connections ?? findConnection)(raw.connectionId) : undefined;
+      if (!found || !connectionStartable(found)) return { status: 400, body: { error: "connection_unavailable" } };
+      if (!this.deps.sealedFor) return { status: 503, body: { error: "vault_off" } };
+      // 검증 전용 스위치: 갈 곳만 가짜 사이트의 로그인 화면으로 바뀐다 — 금고의 자리 이름은 그 서비스 그대로다
+      const connection: AgentConnection = verify ? { ...found, loginUrl: `${verify.start}login`, allow: [...verify.allow], loginPage: [/\/login(\?|$)/] } : found;
+      const recipe: AgentRecipe = { id: `connect:${found.id}`, stage: "준비", title: `${found.name} 연결`, summary: found.summary, mode: "screen", site: { name: found.name, url: connection.loginUrl }, customerActions: ["로그인"], fields: [], guide: { login: connectionGuide(found) }, done: "연결됨으로 보여요.", status: "ready" };
+      plan = { recipe, allow: [...connection.allow], planId: "", vault: {}, connect: { connection, site: found.site, cookieSite: verify ? verify.allow[0] : found.site } };
+    } else {
+      const { planId, recipeId } = raw;
+      if (typeof planId !== "string" || !PLAN_ID.test(planId) || typeof recipeId !== "string") return bad;
+      const vault = cleanVault(raw.vault);
+      if (!vault) return bad;
+      const recipe = (this.deps.recipes ?? findRecipe)(recipeId);
+      // 검증 전용 스위치가 켜져 있어도 돌릴 수 있는 일(ready · screen)인지는 똑같이 본다 — 갈 곳만 가짜 사이트로 바뀐다
+      const real = targetOf(recipe);
+      if (!recipe || !real) return { status: 400, body: { error: "recipe_unavailable" } };
+      plan = { recipe, allow: verify ? [...verify.allow] : real.allow, start: verify?.start, planId, vault };
+    }
+    const { recipe, vault } = plan;
+    const target = { allow: plan.allow };
 
     // 손님당 동시 1개 → 동시 실행 상한 → 하루 횟수 · 금액 상한. 여기부터 자리를 잡을 때까지 기다림(await)이 없다
     for (const [id, who] of this.slots) if (who === owner) return { status: 409, body: { reason: "owner_active", runId: id } };
@@ -275,14 +301,19 @@ export class RunnerCore {
     this.slots.set(id, owner);
 
     try {
-      const live = { id, owner, planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "" } as unknown as Live;
+      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "" } as unknown as Live;
       const made = await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.broadcast(live, { event: "frame", data: frame }) });
       live.driver = made.driver;
+      const { connect } = plan;
       live.run = new AgentRun({
         id, recipe, vault, driver: made.driver, allow: target.allow, now: this.now,
-        brain: this.deps.createBrain({ runId: id, recipe, allow: target.allow, start: "start" in target ? target.start : undefined, screen: made.driver.size ?? viewport, meter }),
-        limits: { maxSteps: config.runMaxSteps, maxActiveMs: config.runMaxMs },
+        // 연결하기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
+        brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, recipe, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
+        limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
         sealed: this.deps.sealedFor?.(owner), stepDelayMs: this.deps.stepDelayMs ?? 700,
+        ...(connect ? { connect: { site: connect.site, label: `${connect.connection.name} 로그인`, cookieSite: connect.cookieSite } } : {}),
+        // 저장해 둔 로그인 상태 — 이 일의 사이트에 속한 것만 되돌린다. 검증 전용 스위치에서는 모든 일이 가짜 사이트로 가므로 저장된 로그인도 모두 그 사이트 것이다
+        sessions: verify ? { matches: () => true, cookieSite: () => verify.allow[0] } : { matches: (ref) => Boolean(recipe.site) && urlAllowed(recipe.site!.url, [ref.site]) },
         onChange: (state) => this.onChange(live, state),
         onEnd: async (state) => {
           this.clearTimers(live);
@@ -300,7 +331,7 @@ export class RunnerCore {
       this.deps.summaries.put(this.publicState(live));
       // 손님을 기다린 시간까지 합친 절대 상한 — 넘겨받기가 여러 번이어도 브라우저를 끝없이 잡고 있지 않는다
       live.wallTimer = this.schedule(() => { void live.run.stop("시간이 너무 오래 걸려서 멈췄어요"); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
-      this.deps.log(`run start run=${id} recipe=${recipe.id}`);
+      this.deps.log(`run start run=${id} ${connect ? "connect" : "recipe"}=${connect ? connect.connection.id : recipe.id}`);
       void live.run.start();
       return { status: 200, body: { runId: id } };
     } catch {

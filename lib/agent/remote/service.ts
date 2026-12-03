@@ -1,3 +1,4 @@
+import { connectionStartable, findConnection } from "../connections";
 import { findRecipe } from "../recipes";
 import type { RunState } from "../run/types";
 import { cleanTyped, TYPED_MAX } from "../typed";
@@ -12,6 +13,8 @@ import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
  *   문 걸기   설정(주소 · 열쇠) 없음 → 503 · 로그인 안 함 → 401 · 운영자 계정 아님 → 403 · 열리지 않은 일 → 400 · 남의 사업 → 404 · 하루 상한 → 429
  *   작업 서버의 거절   429 busy → '다른 작업이 돌고 있어요' · 429 daily_limit → '오늘은 더 시작할 수 없어요' · 409 owner_active → 그 작업에 다시 붙는다
  *   작업 서버로 가는 것   머리글 x-agent-key 와 { owner, planId, recipeId, vault, viewport } 뿐. owner 는 가명, vault 는 '내 사업 정보' 칸만
+ *   연결하기             { kind: "connect", connectionId } 로 시작한다 — 열려 있고 로그인 상태를 받는 서비스만(lib/agent/connections.ts). 문 걸기 · 하루 상한은 같다.
+ *                        작업 서버로 가는 것은 { owner, kind, connectionId, viewport } 뿐(사업 정보는 가지 않는다)
  *   손님에게 가는 것     작업 번호 · 화면 주소 · 5분 입장권(그 작업 · 그 손님) · 작업 상태. 열쇠와 작업 서버 주소(https)는 가지 않는다
  *   남의 작업           작업 서버가 돌려준 owner 가 이 손님의 가명과 다르면 없는 작업(404)과 똑같이 답한다
  */
@@ -109,7 +112,7 @@ function publicState(json: Record<string, unknown>, runId: string): PublicRunSta
   return {
     id: runId, recipeId: String(state.recipeId ?? ""), status: state.status ?? "failed",
     steps: Array.isArray(state.steps) ? state.steps.map((step) => ({ n: Number(step.n), at: Number(step.at), by: step.by, text: String(step.text ?? "") })) : [],
-    handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true } : null,
+    handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}) } : null,
     result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}) } : null,
     ended: state.ended ? String(state.ended) : null, startedAt: Number(state.startedAt ?? 0), endedAt: state.endedAt == null ? null : Number(state.endedAt),
   };
@@ -133,15 +136,28 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   const pass = await gate(identity, deps);
   if (blocked(pass)) return pass;
   const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
-  const recipe = remoteRecipe(input.recipeId);
-  if (!recipe) return fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요.");
-  if (typeof input.planId !== "string" || !PLAN_ID.test(input.planId)) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
-  const plan = await deps.loadPlan(identity!.ownerHash, input.planId);
-  if (!plan) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
-  if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return fail(429, "AGENT_DAILY_LIMIT", "오늘은 더 시작할 수 없어요. 내일 다시 눌러 주세요.");
-  const res = await callRunner(pass.config, deps, "/runs", { method: "POST", body: { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport) } });
+  const DAILY = () => fail(429, "AGENT_DAILY_LIMIT", "오늘은 더 시작할 수 없어요. 내일 다시 눌러 주세요.");
+  let send: Record<string, unknown>;
+  if (input.kind === "connect") {
+    // 앱 · 서비스 연결 — 사업을 고르지 않는다(계정에 붙는다). 사업 정보는 보내지 않는다
+    const connection = findConnection(input.connectionId);
+    if (!connection || !connectionStartable(connection)) return fail(400, "AGENT_CONNECTION_CLOSED", "이 서비스는 아직 연결할 수 없어요.");
+    if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
+    send = { owner: pass.owner, kind: "connect", connectionId: connection.id, viewport: runnerViewport(input.viewport) };
+  } else {
+    const recipe = remoteRecipe(input.recipeId);
+    if (!recipe) return fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요.");
+    if (typeof input.planId !== "string" || !PLAN_ID.test(input.planId)) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
+    const plan = await deps.loadPlan(identity!.ownerHash, input.planId);
+    if (!plan) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
+    if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
+    send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport) };
+  }
+  const res = await callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
   // 작업 서버가 스스로 거절했을 때 — 까닭(reason)에 맞는 말로. 모르는 429 는 하루 상한으로 본다
-  if (res?.status === 429) return res.json.reason === "busy" ? fail(429, "AGENT_BUSY", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요.") : fail(429, "AGENT_DAILY_LIMIT", "오늘은 더 시작할 수 없어요. 내일 다시 눌러 주세요.");
+  if (res?.status === 429) return res.json.reason === "busy" ? fail(429, "AGENT_BUSY", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요.") : DAILY();
+  // 작업 서버의 금고가 꺼져 있다 — 로그인 상태를 맡아 둘 곳이 없어 연결을 시작하지 않는다
+  if (res?.status === 503 && res.json.error === "vault_off") return NOT_READY();
   // 이 손님의 작업이 이미 돌고 있다 — 새로 만들지 않고 그 작업에 다시 붙는다(입장권은 이 손님 · 그 작업 것)
   const active = res?.status === 409 && res.json.reason === "owner_active";
   const runId = res?.status === 200 || res?.status === 201 || active ? res.json.runId : null;

@@ -2,6 +2,8 @@
  * 사이트별 규칙 표 — 엔진(runner.ts)이 사이트마다 달리 지켜야 하는 것을 여기서 읽는다. 사이트마다 코드에 조건을 덧붙이지 않는다.
  *   saveLogin: false  그 사이트의 로그인 상태를 금고에 받지 않는다 — '다음부터 자동으로 로그인'을 묻지 않고, 저장하라는 답이 와도 무시한다.
  * 정부 · 공공기관 사이트는 본인인증(간편인증 · 인증서)으로 들어가는 곳이라 로그인 상태를 우리가 맡지 않는다(scripts/agent-server.test.ts 가 고정).
+ * 앱 · 서비스 연결 목록(lib/agent/connections.ts)도 저장 허용을 따로 적지 않고 이 표에서 읽는다(connectionSaves) — 두 군데가 어긋나지 않게 표는 여기 하나다.
+ * 금고 API(lib/agent/vault-api.ts)도 이 표로 받지 않는 사이트의 줄을 거절한다.
  * 주소 끝이 같은 것에 적용한다(hometax.go.kr · www.hometax.go.kr · sub.hometax.go.kr). 표에 없는 사이트는 기본값.
  */
 export type SitePolicy = { saveLogin: boolean };

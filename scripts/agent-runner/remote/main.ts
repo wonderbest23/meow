@@ -6,13 +6,15 @@ import { createClaudeBrain } from "../../../lib/agent/run/claude-brain";
 import { createScriptedBrain, scriptFor } from "../../../lib/agent/run/scripted-brain";
 import type { SealedAccess } from "../../../lib/agent/run/types";
 import { keyRingFrom, VAULT_KEY_ENV } from "../../../lib/agent/vault-sealed/crypto";
+import { RemoteSealedStore, vaultApiUrl } from "../../../lib/agent/vault-sealed/remote-store";
 import { MemorySealedStore, type SealedStore } from "../../../lib/agent/vault-sealed/store";
 import { SealedVault } from "../../../lib/agent/vault-sealed/vault";
 import { claudeCall } from "../claude-client";
-import { FAKE_SITE, FAKE_SITE_PORT, startFakeSite } from "../fake-site";
+import { FAKE_SITE_PORT, startFakeSite } from "../fake-site";
 import { LocalChromeDriver } from "../local-chrome-driver";
 import { createWorkspace, WORKSPACE_ROOT } from "../workspace";
 import { kstDay, readConfig, RunnerCore, VERIFY_ENV, type Env, type LiveSink } from "./core";
+import { startDisplay, wantsHeaded } from "./display";
 import { dayLedgers, fileSummaries, pruneLedgers } from "./files";
 
 /*
@@ -21,27 +23,34 @@ import { dayLedgers, fileSummaries, pruneLedgers } from "./files";
  * 이 파일은 요청 본문 · 화면 프레임 · 손님 입력 · 열쇠 · 입장권을 console · 디스크에 쓰지 않는다.
  */
 
+export const VAULT_API_URL_ENV = "AGENT_VAULT_API_URL";
 /**
  * 금고 저장소를 만드는 자리 — 갈아 끼우는 곳은 여기 하나다.
- * 지금은 메모리(프로세스가 내려가면 사라진다). 오늘창업 서버 API 를 거쳐 DB 에 두는 저장소는 다음 조각이다(ops/agent-runner/README.md '금고').
+ *   AGENT_VAULT_API_URL 이 있으면  오늘창업 서버의 금고 API(예: https://oneulstart.com/api/agent/vault)를 거쳐 운영 DB 에 둔다 — 다시 떠도 남는다.
+ *                                  작업 서버는 DB 열쇠를 갖지 않는다. 오가는 것은 암호문뿐이고, 잠금은 AGENT_RUNNER_KEY(머리글 x-agent-key)
+ *   없으면                         메모리(프로세스가 내려가면 사라진다)
+ * 주소 모양이 틀리면 null — 시작하지 않는다(https 만. 검증 전용 스위치에서만 http).
  */
-export function createSealedStore(): SealedStore {
-  return new MemorySealedStore();
+export function createSealedStore(env: Env = {}): { store: SealedStore; kind: "remote" | "memory" } | null {
+  const raw = env[VAULT_API_URL_ENV];
+  if (!raw) return { store: new MemorySealedStore(), kind: "memory" };
+  const url = vaultApiUrl(raw, env[VERIFY_ENV] === "1");
+  return url && env.AGENT_RUNNER_KEY ? { store: new RemoteSealedStore({ url, key: env.AGENT_RUNNER_KEY }), kind: "remote" } : null;
 }
 
-/** 컨테이너에서 꼭 필요한 크롬 실행 옵션만 — 위장 옵션은 없다. 샌드박스는 AGENT_CHROME_SANDBOX=off 일 때만 끈다(README '크롬 샌드박스') */
+/** 컨테이너에서 꼭 필요한 크롬 실행 옵션만 — 위장 옵션은 없다(화면 있는 크롬으로 띄울 때도 같다 — 더하는 옵션이 없다). 샌드박스는 AGENT_CHROME_SANDBOX=off 일 때만 끈다(README '크롬 샌드박스') */
 export function chromeArgs(env: Env): string[] {
   // --lang: 창 없는 크롬은 기본이 영어라 사이트가 영어 화면을 줄 수 있다 — 손님의 말(한국어)로 맞춘다
   return ["--lang=ko-KR", ...(env.AGENT_CHROME_SANDBOX === "off" ? ["--no-sandbox"] : [])];
 }
 
 /** 금고 열쇠 — 'v1:<base64>' 모양, 또는 값만 있고 버전이 AGENT_VAULT_KEY_VERSION 에 따로 있는 모양 */
-async function vaultFrom(env: Env): Promise<{ vault: SealedVault | null; warning?: string }> {
+async function vaultFrom(env: Env, store: SealedStore): Promise<{ vault: SealedVault | null; warning?: string }> {
   const raw = env[VAULT_KEY_ENV];
   if (!raw) return { vault: null };
   const version = env.AGENT_VAULT_KEY_VERSION;
   const text = /^v[0-9]{1,6}:/.test(raw) || !version ? raw : `${/^v/.test(version) ? version : `v${version}`}:${raw}`;
-  try { return { vault: new SealedVault(createSealedStore(), await keyRingFrom(text)) }; }
+  try { return { vault: new SealedVault(store, await keyRingFrom(text)) }; }
   catch { return { vault: null, warning: `${VAULT_KEY_ENV} 모양이 올바르지 않아요 — 로그인 저장(금고)은 꺼 두고 작업만 돌아요` }; }
 }
 
@@ -58,14 +67,14 @@ async function runWorkspace(root: string, runId: string) {
 /** 크롬이 이 서버에서 뜨는지 한 번 본다 — 샌드박스가 안 켜지는 서버면 여기서 알 수 있다 */
 async function chromeStarts(root: string, env: Env): Promise<boolean> {
   const workspace = await runWorkspace(root, "boot-probe");
-  const driver = new LocalChromeDriver({ profileDir: workspace.profileDir, extraArgs: chromeArgs(env) });
+  const driver = new LocalChromeDriver({ profileDir: workspace.profileDir, headless: !wantsHeaded(env), extraArgs: chromeArgs(env) });
   try { await driver.open(); await driver.url(); return true; } catch { return false; }
   finally { await driver.close(); await workspace.dispose().catch(() => {}); }
 }
 
 const reject = (socket: Duplex, status: number) => { socket.write(`HTTP/1.1 ${status} ${status === 403 ? "Forbidden" : status === 404 ? "Not Found" : status === 429 ? "Too Many Requests" : "Unauthorized"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); socket.destroy(); };
 
-export async function startRemote(env: Env = process.env): Promise<{ close(): Promise<void>; port: number } | null> {
+export async function startRemote(env: Env = process.env): Promise<{ close(): Promise<void>; port: number; fake: Awaited<ReturnType<typeof startFakeSite>> | null } | null> {
   const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
   const read = readConfig(env);
   if (!read.ok) { for (const reason of read.reasons) console.error(`시작하지 않아요: ${reason}`); return null; }
@@ -73,8 +82,15 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   // 개발용 오류 자세히 보기는 서버에서 쓰지 않는다(AI 서버의 답 글이 로그에 나갈 수 있다)
   delete env.CLAUDE_DEBUG_ERRORS;
   const warnings = [...read.warnings];
-  const { vault, warning } = await vaultFrom(env);
+  const sealedStore = createSealedStore(env);
+  if (!sealedStore) { console.error(`시작하지 않아요: ${VAULT_API_URL_ENV} 모양이 올바르지 않아요(https 주소 — 예: https://oneulstart.com/api/agent/vault)`); return null; }
+  const { vault, warning } = await vaultFrom(env, sealedStore.store);
   if (warning) warnings.push(warning);
+  if (vault && sealedStore.kind === "memory") warnings.push(`${VAULT_API_URL_ENV} 가 없어요 — 저장한 로그인은 메모리에만 있고 다시 뜨면 사라져요`);
+  // 화면 있는 보통 크롬(AGENT_CHROME_HEADLESS=0) — 서버에는 모니터가 없으니 가상 화면을 먼저 띄운다
+  const headed = wantsHeaded(env);
+  const display = headed ? await startDisplay(env) : null;
+  if (headed && !display) { console.error("시작하지 않아요: 가상 화면(Xvfb)이 뜨지 않아요 — AGENT_CHROME_HEADLESS=0 을 빼면 창 없는 크롬으로 돌아요"); return null; }
   if (config.verify) console.warn(`\n${"!".repeat(78)}\n!!  검증 전용 스위치 ${VERIFY_ENV}=1 — 가짜 사이트로만 가요. 운영 서버라면 지금 끄세요.\n${"!".repeat(78)}\n`);
   for (const text of warnings) console.warn(`주의: ${text}`);
 
@@ -88,18 +104,22 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
 
   if (!await chromeStarts(workRoot, env)) {
     console.error(`시작하지 않아요: 크롬이 뜨지 않아요(${env.AGENT_CHROME_SANDBOX === "off" ? "샌드박스 끔" : "샌드박스 켬 — 이 서버에서 샌드박스가 막혔을 수 있어요. ops/agent-runner/README.md '크롬 샌드박스'"})`);
+    await display?.stop();
     return null;
   }
-  const fake = config.verify ? await startFakeSite(FAKE_SITE_PORT) : null;
+  // 검증 전용 가짜 사이트의 포트 — 이 Mac 에서 다른 작업과 겹치지 않게 바꿀 수 있다(컨테이너 안에서는 기본값)
+  const fakePort = config.verify && /^\d{4,5}$/.test(env.AGENT_FAKE_SITE_PORT ?? "") ? Number(env.AGENT_FAKE_SITE_PORT) : FAKE_SITE_PORT;
+  const fakeHost = `127.0.0.1:${fakePort}`;
+  const fake = config.verify ? await startFakeSite(fakePort) : null;
   const call = config.brain === "claude" ? claudeCall() : null;
   const sealedFor = vault ? (owner: string): SealedAccess => vault.forCustomer(owner) : undefined;
 
   const core = new RunnerCore({
     config, log, ledgerFor: dayLedgers(dataDir), summaries: fileSummaries(dataDir), sealedFor,
-    verifyTarget: fake ? { allow: [FAKE_SITE], start: `http://${FAKE_SITE}/` } : undefined,
+    verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     async createDriver({ runId, viewport, onFrame }) {
       const workspace = await runWorkspace(workRoot, runId);
-      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, extraArgs: chromeArgs(env) }), dispose: workspace.dispose };
+      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, headless: !headed, extraArgs: chromeArgs(env) }), dispose: workspace.dispose };
     },
     createBrain: ({ recipe, allow, start, screen, meter }) => call
       ? createClaudeBrain({ call, meter, allow, start, screen })
@@ -154,10 +174,10 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   await new Promise<void>((resolve, rejectListen) => { server.once("error", rejectListen); server.listen(config.port, config.host, resolve); });
   const sweeper = setInterval(() => { core.sweep(); pruneLedgers(dataDir, kstDay(Date.now())); }, 3_600_000);
   sweeper.unref();
-  log(`agent runner up mode=server brain=${config.brain} port=${config.port} max=${config.maxConcurrent} vault=${vault ? "on" : "off"} sandbox=${env.AGENT_CHROME_SANDBOX === "off" ? "off" : "on"} verify=${config.verify ? "ON" : "off"} interrupted=${recovered.interrupted}`);
+  log(`agent runner up mode=server brain=${config.brain} port=${config.port} max=${config.maxConcurrent} vault=${vault ? sealedStore.kind : "off"} chrome=${headed ? "headed" : "headless"} sandbox=${env.AGENT_CHROME_SANDBOX === "off" ? "off" : "on"} verify=${config.verify ? "ON" : "off"} interrupted=${recovered.interrupted}`);
 
   return {
-    port: config.port,
+    port: config.port, fake,
     async close() {
       clearInterval(sweeper);
       await core.shutdown();
@@ -165,6 +185,7 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await fake?.close();
+      await display?.stop();
       await rm(workRoot, { recursive: true, force: true }).catch(() => {});
     },
   };

@@ -2,7 +2,9 @@ import { findRecipe } from "./recipes";
 import type { AgentRecipe } from "./types";
 
 /** 실행판(일 목록) 주소 — 다른 /plan 화면처럼 planId 로 사업을 따른다 */
-export function agentBoardHref(planId: string) { return `/plan/agent?planId=${encodeURIComponent(planId)}`; }
+export function agentBoardHref(planId?: string | null) { return planId ? `/plan/agent?planId=${encodeURIComponent(planId)}` : "/plan/agent"; }
+/** 앱 · 서비스 연결 화면 주소 — 연결은 계정에 붙는다. 사업 번호가 있으면 뒤로 가기가 그 사업의 실행판으로 간다 */
+export function agentConnectionsHref(planId?: string | null) { return planId ? `/plan/agent/connections?planId=${encodeURIComponent(planId)}` : "/plan/agent/connections"; }
 /** 준비 화면(일 한 장) 주소 */
 export function agentTaskHref(recipeId: string, planId: string) { return `/plan/agent/${encodeURIComponent(recipeId)}?planId=${encodeURIComponent(planId)}`; }
 
