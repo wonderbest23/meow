@@ -1,6 +1,7 @@
 import type { AgentRecipe, AgentVault } from "../types";
 import { prepareFields } from "../fill";
 import { askMessage, checkAction, elementAt, HANDOFF_STEP, urlAllowed } from "./guard";
+import { loginSaveAllowed } from "./site-policy";
 import type { AgentAction, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunState, ScreenElement, SealedAccess, SealedRefView } from "./types";
 
 /*
@@ -103,7 +104,8 @@ export class AgentRun {
     if (!urlAllowed(url, this.opts.allow)) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); return this.state; }
     this.record("human", HANDOFF_STEP);
     this.history.push({ by: "human", reason });
-    if (choice.saveLogin && offerSave && this.opts.sealed && this.opts.recipe.site) {
+    // 사이트별 표(site-policy.ts)가 받지 않는 사이트면 저장하라는 답이 와도 무시한다
+    if (choice.saveLogin && offerSave && loginSaveAllowed(url) && this.opts.sealed && this.opts.recipe.site) {
       // 동의한 경우에만 — 로그인 상태(쿠키 묶음)를 드라이버에서 금고로 바로 옮긴다. 엔진은 내용을 보관하지 않는다
       const site = siteOf(url);
       try {
@@ -122,9 +124,9 @@ export class AgentRun {
     return this.state;
   }
 
-  /** 손님이 멈췄다 */
-  async stop(): Promise<RunState> {
-    if (this.data.status === "running" || this.data.status === "needs_human") await this.finish("stopped", "멈췄어요");
+  /** 손님이 멈췄다 — 서버가 닫을 때(기다림 상한 · 다시 시작)는 까닭을 넘긴다 */
+  async stop(reason = "멈췄어요"): Promise<RunState> {
+    if (this.data.status === "running" || this.data.status === "needs_human") await this.finish("stopped", reason);
     return this.state;
   }
 
@@ -235,7 +237,7 @@ export class AgentRun {
     this.activeMs += this.now() - this.segmentStart;
     const hasSession = this.sealedRefs.some((ref) => ref.kind === "session" && urlAllowed(observation.url, [ref.site]));
     this.data.status = "needs_human";
-    this.data.handoff = { reason, message: message || askMessage(reason), since: this.now(), offerSave: reason === "login" && Boolean(this.opts.sealed) && !hasSession };
+    this.data.handoff = { reason, message: message || askMessage(reason), since: this.now(), offerSave: reason === "login" && Boolean(this.opts.sealed) && !hasSession && loginSaveAllowed(observation.url) };
     this.record("system", this.data.handoff.message);
   }
 

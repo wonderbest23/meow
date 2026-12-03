@@ -1,0 +1,13 @@
+{
+  "name": "oneul-agent-runner-image",
+  "private": true,
+  "description": "작업 서버 컨테이너를 묶을 때만 쓰는 의존성 — 저장소 루트의 package.json 과 같은 버전으로 맞춘다",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
+    "puppeteer-core": "25.4.0",
+    "ws": "8.21.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.4"
+  }
+}

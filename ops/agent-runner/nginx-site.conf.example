@@ -1,0 +1,67 @@
+# 오늘창업 작업 서버 앞의 nginx — 독립 파일. 다른 사이트 설정은 건드리지 않는다.
+# 쓰는 법(README.md '4. nginx'): AGENT_HOST 를 실제 호스트 이름으로 바꿔
+#   /etc/nginx/sites-available/oneul-agent.conf 로 두고 sites-enabled 에 링크 → nginx -t → systemctl reload nginx
+# 인증서(TLS)는 certbot 등으로 AGENT_HOST 용을 먼저 받아 둔다.
+
+# WebSocket 으로 바꿀 때만 Connection: upgrade 를 넘긴다. 이름에 oneul_agent 를 붙여 다른 설정의 map 과 겹치지 않게 한다
+map $http_upgrade $oneul_agent_connection {
+    default upgrade;
+    ''      close;
+}
+
+# 주소에 붙은 입장권(?token=…)이 접속 기록에 남지 않게 — 경로만 적는다
+log_format oneul_agent '$remote_addr [$time_local] "$request_method $uri" $status $body_bytes_sent $request_time';
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name AGENT_HOST;
+    location /.well-known/acme-challenge/ { root /var/www/html; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name AGENT_HOST;
+
+    ssl_certificate     /etc/letsencrypt/live/AGENT_HOST/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/AGENT_HOST/privkey.pem;
+
+    access_log /var/log/nginx/oneul-agent.access.log oneul_agent;
+    error_log  /var/log/nginx/oneul-agent.error.log warn;
+
+    # 요청 본문은 작다(사업 정보 몇 줄) — 큰 것은 받지 않는다
+    client_max_body_size 32k;
+    client_body_timeout 10s;
+    client_header_timeout 10s;
+    send_timeout 30s;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+
+    # 손님 기기의 화면 통로(WebSocket) — 입장권은 5분짜리라 길게 열어 두지 않는다
+    location ~ ^/runs/[a-z0-9-]+/live$ {
+        proxy_pass http://127.0.0.1:18311;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $oneul_agent_connection;
+        proxy_set_header Host $host;
+        proxy_set_header Origin $http_origin;
+        proxy_buffering off;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 360s;
+        proxy_send_timeout 30s;
+    }
+
+    # 서버끼리 부르는 길(작업 시작 · 상태 · 중지 · healthz) — 열쇠(x-agent-key)는 작업 서버가 확인한다
+    location / {
+        proxy_pass http://127.0.0.1:18311;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 30s;
+        proxy_send_timeout 10s;
+    }
+}

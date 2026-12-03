@@ -112,6 +112,19 @@ export class CostMeter {
     this.opts.store.write(this.ledger);
   }
 
+  /**
+   * 같은 장부를 여러 실행이 함께 쓴다(작업 서버는 동시에 둘이 돈다) — 세거나 적기 전에 장부를 다시 읽어 남이 적은 것을 지우지 않고, 남이 쓴 돈까지 합쳐 상한을 본다.
+   * 내 줄은 내가 가진 것이 맞는 값이다.
+   */
+  private sync(): void {
+    if (!this.run) return;
+    const fresh = this.opts.store.read();
+    if (!fresh) return;
+    const at = fresh.runs.findIndex((item) => item.id === this.run!.id);
+    if (at >= 0) fresh.runs[at] = this.run; else fresh.runs.push(this.run);
+    this.ledger = fresh;
+  }
+
   /** 다음 한 번이 가장 비싸게 나올 때의 값 — 캐시가 하나도 맞지 않고(전부 새로 쓰기) 출력이 상한까지 찬 경우 */
   worstNext(): number {
     const price = priceOf(this.opts.model);
@@ -122,6 +135,7 @@ export class CostMeter {
   /** 부르기 전에 — 불러도 되면 null, 아니면 멈추는 까닭. 멈추면 장부에 적는다 */
   check(): string | null {
     if (!this.run) return "실행이 장부에 올라가지 않았어요";
+    this.sync();
     const worst = this.worstNext();
     const why = this.run.calls >= this.limits.maxCalls ? `한 실행 호출 상한(${this.limits.maxCalls}번)에 닿았어요`
       : this.run.usd + worst > this.limits.runUsd ? `한 실행 비용 상한(${this.limits.runUsd}달러)에 닿기 직전이에요`
@@ -134,6 +148,7 @@ export class CostMeter {
   /** 부른 뒤에 — usage 를 더하고 장부에 적는다 */
   add(usage: UsageLike): { usd: number; runUsd: number; totalUsd: number } {
     if (!this.run) throw new BudgetError("실행이 장부에 올라가지 않았어요");
+    this.sync();
     const usd = costOf(this.opts.model, usage);
     const written = usage.cache_creation_input_tokens ?? 0, read = usage.cache_read_input_tokens ?? 0;
     this.run.calls++;
@@ -148,6 +163,7 @@ export class CostMeter {
 
   end(): void {
     if (!this.run || this.run.endedAt) return;
+    this.sync();
     this.run.endedAt = (this.opts.now ?? Date.now)();
     this.opts.store.write(this.ledger);
   }

@@ -14,6 +14,8 @@ export type LocalChromeOptions = {
   profileDir: string;
   viewport?: { width: number; height: number };
   chromePath?: string;
+  /** 크롬에 더 넘길 실행 옵션 — 컨테이너에서 꼭 필요한 것만(scripts/agent-runner/remote/main.ts 의 chromeArgs) */
+  extraArgs?: readonly string[];
   /** 화면이 바뀔 때마다 JPEG(base64) 한 장 — 받는 쪽도 메모리로만 다룬다 */
   onFrame?: (frame: Frame64) => void;
 };
@@ -90,7 +92,7 @@ export class LocalChromeDriver implements BrowserDriver {
   async open() {
     this.browser = await puppeteer.launch({
       executablePath: this.opts.chromePath ?? CHROME_PATH, headless: true, pipe: true, userDataDir: this.opts.profileDir, defaultViewport: this.viewport,
-      args: ["--no-first-run", "--no-default-browser-check", "--disable-sync", `--window-size=${this.viewport.width},${this.viewport.height}`],
+      args: ["--no-first-run", "--no-default-browser-check", "--disable-sync", `--window-size=${this.viewport.width},${this.viewport.height}`, ...(this.opts.extraArgs ?? [])],
     });
     const [first] = await this.browser.pages();
     this.pages = [first ?? await this.browser.newPage()];
@@ -226,6 +228,12 @@ export class LocalChromeDriver implements BrowserDriver {
 
   async close() {
     const browser = this.browser; this.browser = null; this.pages = []; this.cast = null; this.lastFrame = null;
-    if (browser) await browser.close().catch(() => {});
+    if (!browser) return;
+    // 닫기가 5초 안에 끝나지 않으면 프로세스를 바로 끝낸다 — 크롬이 남아 메모리를 잡고 있지 않게
+    const child = browser.process();
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([browser.close().catch(() => {}), new Promise<void>((resolve) => { timer = setTimeout(resolve, 5000); })]);
+    clearTimeout(timer);
+    if (child && child.exitCode === null && child.signalCode === null) { try { child.kill("SIGKILL"); } catch { /* 이미 끝남 */ } }
   }
 }
