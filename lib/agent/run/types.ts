@@ -1,0 +1,133 @@
+import type { AgentRecipe, AgentVault } from "../types";
+
+/*
+ * 가상 브라우저 에이전트 엔진의 모양(docs/실행형-에이전트-가상브라우저-시제품-2026-12-03.md).
+ * 갈아 끼우는 경계 세 곳이 여기서 정해진다:
+ *   Brain          두뇌   — 지금은 대본(scripted-brain.ts), 나중은 Claude(computer use). 같은 next() 모양
+ *   BrowserDriver  브라우저 — 지금은 이 Mac 의 크롬(scripts/agent-runner), 나중은 클라우드 브라우저
+ *   SealedVault    금고   — vault-zones.ts (이번에는 규칙과 모양만)
+ * 이 폴더(lib/agent/run)는 브라우저 · 네트워크 · node 전용 기능을 쓰지 않는다 — 시험이 가짜 드라이버로 전부 돈다.
+ */
+
+/** 사람이 필요한 까닭 — 로그인(본인인증) · 보안문자 · 결제 · 제출 · 그 밖의 확인 */
+export type HumanReason = "login" | "captcha" | "payment" | "submit" | "confirm";
+
+/** 두뇌가 고르는 한 걸음. note 는 손님에게 보일 쉬운 말(없으면 엔진이 만든다) */
+export type AgentAction =
+  | { kind: "navigate"; url: string; note?: string }
+  /** irreversible: 두뇌가 스스로 '되돌릴 수 없는 버튼'이라고 표시 — 표시하면 반드시 손님에게 넘어간다(표시하지 않아도 guard 가 버튼 글자로 잡는다) */
+  | { kind: "click"; x: number; y: number; irreversible?: "submit" | "payment"; note?: string }
+  | { kind: "type"; text: string; note?: string }
+  | { kind: "key"; key: string; note?: string }
+  | { kind: "scroll"; dy: number; note?: string }
+  | { kind: "wait"; ms: number; note?: string }
+  /** 봉인된 금고의 값을 쓴다 — 두뇌는 손잡이(ref)만 말하고 값은 보지 못한다. 금고가 드라이버에 바로 넣는다 */
+  | { kind: "use_secret"; ref: string; part: SecretPart; note?: string }
+  | { kind: "ask_human"; reason: HumanReason; message: string }
+  | { kind: "done"; summary: string; result?: { label: string; value: string } }
+  | { kind: "fail"; reason: string };
+
+/** 화면에서 누르거나 입력할 수 있는 것 하나 — 드라이버가 읽어 준다. 안전 검사(guard)가 두뇌 말을 믿지 않고 이것으로 판단한다 */
+export type ScreenElement = {
+  /** 보이는 이름(버튼 글자 · 칸 이름표 · placeholder) */
+  label: string;
+  kind: "button" | "link" | "input" | "select" | "textarea" | "other";
+  /** input 의 type(text · password · tel …) */
+  inputType?: string;
+  name?: string;
+  autocomplete?: string;
+  /** 지금 들어 있는 값 — 민감한 칸은 드라이버가 읽지 않는다(늘 빈 글) */
+  value?: string;
+  /** 화면 좌표(픽셀) */
+  rect: { x: number; y: number; w: number; h: number };
+  /** 신청서를 보내는 버튼인가(form 의 submit) */
+  submit?: boolean;
+  /** 이 버튼이 속한 신청서에 비밀번호 같은 민감한 칸이 있는가 */
+  formSensitive?: boolean;
+};
+
+/** 드라이버가 읽은 화면 글자와 요소 */
+export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 입력이 들어갈 칸(elements 의 순번) */ focused: number | null };
+
+/** 두뇌가 보는 화면 */
+export type Observation = { url: string; title: string; screenshot?: Uint8Array; text?: string; elements?: ScreenElement[]; focused?: number | null };
+
+/** 금고 값의 어느 부분 — 아이디 · 비밀번호(칸에 입력) · 로그인 상태(쿠키 묶음을 브라우저에 되돌림) */
+export type SecretPart = "username" | "password" | "session";
+/** 두뇌 · 기록이 볼 수 있는 금고 항목의 겉모습 — 값은 없다 */
+export type SealedRefView = { id: string; site: string; kind: "login" | "session"; label: string };
+
+/** 손님이 넘겨받아 하는 입력 — 좌표는 화면 픽셀. 엔진은 이것을 기록하지 않는다 */
+export type HumanInput =
+  | { type: "tap"; x: number; y: number }
+  | { type: "text"; text: string }
+  | { type: "key"; key: string }
+  | { type: "scroll"; dy: number; dx?: number; x?: number; y?: number };
+
+/** 브라우저 — 구현을 갈아 끼운다(이 Mac 의 크롬 → 클라우드 브라우저) */
+export interface BrowserDriver {
+  open(): Promise<void>;
+  goto(url: string): Promise<void>;
+  screenshot(): Promise<Uint8Array>;
+  click(x: number, y: number): Promise<void>;
+  type(text: string): Promise<void>;
+  key(key: string): Promise<void>;
+  scroll(dy: number): Promise<void>;
+  url(): Promise<string>;
+  title(): Promise<string>;
+  /** 화면 글자와 요소 읽기 — 비밀번호 같은 민감한 칸의 값은 읽지 않는다 */
+  read(): Promise<ScreenRead>;
+  /** 손님 넘겨받기 통로 — 두뇌 · 기록을 거치지 않고 브라우저로 바로 간다 */
+  human(input: HumanInput): Promise<void>;
+  /** 지금 로그인 상태(쿠키 묶음)를 글로 — 금고에 넣을 때만 부른다. site 에 속한 것만 */
+  exportSession(site: string): Promise<string>;
+  /** 금고에서 꺼낸 로그인 상태를 되돌린다 — site 에 속한 쿠키만 받아들인다 */
+  restoreSession(data: string, site: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** 두뇌에게 건네는 지난 걸음 — 손님이 넘겨받은 동안의 일은 '넘겨받았다'는 사실만 있다 */
+export type HistoryItem =
+  | { by: "agent"; action: AgentAction; outcome: "ok" | "blocked" | "asked"; reason?: string }
+  | { by: "human"; reason: HumanReason };
+
+/** sealed: 금고 항목의 겉모습(값 없음) — 두뇌는 '이 손잡이를 써 달라'고만 할 수 있다 */
+export type BrainInput = { goal: string; recipe: AgentRecipe; vault: AgentVault; sealed: SealedRefView[]; observation: Observation; history: HistoryItem[] };
+
+/**
+ * 엔진이 쓰는 금고 창구 — 손님 한 명에게 묶여 있다(구현: lib/agent/vault-sealed).
+ * use 는 값을 돌려주지 않는다. 받는 쪽(sink)이 드라이버에 넣는 그 순간에만 평문이 있다.
+ */
+export interface SealedAccess {
+  refs(): Promise<SealedRefView[]>;
+  use(refId: string, part: SecretPart, sink: (plain: string) => Promise<void>): Promise<void>;
+  /** 손님이 동의했을 때만 부른다 — 로그인 상태를 금고에 넣는다 */
+  saveSession(site: string, label: string, data: string): Promise<void>;
+}
+
+/** 두뇌 — 가짜 두뇌와 나중의 Claude 두뇌가 같은 모양 */
+export interface Brain {
+  /** 화면 그림이 필요한 두뇌인가(Claude 는 true, 대본은 false — 그림을 찍지 않아 빠르다) */
+  wantsScreenshot?: boolean;
+  next(input: BrainInput): Promise<AgentAction>;
+}
+
+export type RunStatus = "running" | "needs_human" | "done" | "failed" | "stopped";
+
+/** 한 걸음 기록 — 손님에게 보여 줄 쉬운 말 한 줄. 넘겨받기 중의 입력 내용은 절대 들어가지 않는다 */
+export type RunStep = { n: number; at: number; by: "agent" | "human" | "system"; text: string };
+
+export type RunState = {
+  id: string;
+  recipeId: string;
+  status: RunStatus;
+  steps: RunStep[];
+  /** 사람이 필요한 순간 — needs_human 일 때만 */
+  handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean } | null;
+  /** 끝났을 때 — 한 일 요약과 결과(접수 번호 등) */
+  result: { summary: string; label?: string; value?: string } | null;
+  /** 실패 · 중지 까닭(쉬운 말) */
+  ended: string | null;
+  startedAt: number;
+  endedAt: number | null;
+};

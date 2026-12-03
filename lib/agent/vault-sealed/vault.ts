@@ -1,0 +1,87 @@
+import type { SealedAccess, SealedRefView, SecretPart } from "../run/types";
+import { open, rewrap, seal, type KeyRing } from "./crypto";
+import type { SealedKind, SealedRow, SealedStore } from "./store";
+
+/*
+ * 봉인된 금고 — 사이트 로그인(아이디 · 비밀번호)과 로그인 상태(쿠키 묶음)를 잠가 둔다.
+ * 규칙(scripts/agent-vault-sealed.test.ts 가 고정):
+ *   · 꺼내는 함수가 없다. use(…, sink) 는 값을 돌려주지 않고, sink(드라이버에 넣는 일) 안에서만 평문이 있다.
+ *   · 목록(refs)은 겉모습(이름 · 사이트 · 종류)만 준다.
+ *   · 카드 번호 원문은 받지 않는다 — 넣는 함수가 둘(putLogin · putSession)뿐이고 카드 자리가 없다.
+ *   · 지우면 암호문 줄이 실제로 사라진다.
+ *   · 오류 글 · 직렬화(JSON) · 글로 바꾸기에 평문이 나오지 않는다.
+ */
+
+type LoginSecret = { username: string; password: string };
+
+export class SealedVault {
+  constructor(private readonly store: SealedStore, private readonly ring: KeyRing, private readonly now: () => Date = () => new Date()) {}
+
+  private async sealInto(customerId: string, site: string, kind: SealedKind, label: string, plain: string): Promise<SealedRefView> {
+    if (!customerId || !site) throw new Error("금고에 넣을 자리가 올바르지 않아요");
+    const id = crypto.randomUUID();
+    const envelope = await seal(this.ring, { id, customerId, site, kind }, plain);
+    await this.store.put({ ...envelope, id, customerId, site, kind, label, createdAt: this.now().toISOString(), lastUsedAt: null });
+    return { id, site, kind, label };
+  }
+
+  /** 사이트 아이디 · 비밀번호 맡기기 — 손님이 직접 넣은 값만 */
+  putLogin(customerId: string, site: string, label: string, login: LoginSecret): Promise<SealedRefView> {
+    return this.sealInto(customerId, site, "login", label, JSON.stringify({ username: login.username, password: login.password }));
+  }
+
+  /** 로그인 상태(쿠키 묶음) 맡기기 — 손님이 '다음부터 자동으로 로그인'에 동의했을 때만 부른다 */
+  putSession(customerId: string, site: string, label: string, data: string): Promise<SealedRefView> {
+    return this.sealInto(customerId, site, "session", label, data);
+  }
+
+  /** 겉모습 목록 — 값은 없다 */
+  async refs(customerId: string): Promise<SealedRefView[]> {
+    return (await this.store.list(customerId)).map((row) => ({ id: row.id, site: row.site, kind: row.kind, label: row.label }));
+  }
+
+  /** 값을 쓴다 — 돌려주지 않는다. sink 가 끝나면 평문은 어디에도 남지 않는다 */
+  async use(customerId: string, refId: string, part: SecretPart, sink: (plain: string) => Promise<void>): Promise<void> {
+    const row = await this.store.get(customerId, refId);
+    if (!row) throw new Error("금고에 없는 항목이에요");
+    if ((part === "session") !== (row.kind === "session")) throw new Error("금고 항목의 종류가 맞지 않아요");
+    const plain = await open(this.ring, { id: row.id, customerId: row.customerId, site: row.site, kind: row.kind }, row);
+    let value = plain;
+    if (row.kind === "login") {
+      let login: LoginSecret;
+      try { login = JSON.parse(plain) as LoginSecret; } catch { throw new Error("금고를 열지 못했어요"); }
+      value = part === "username" ? login.username : login.password;
+    }
+    // sink 가 던진 오류에는 값이 섞였을 수 있다 — 내용을 버리고 새 오류로 바꾼다
+    try { await sink(value); } catch { throw new Error("금고 값을 넣지 못했어요"); }
+    await this.store.touch(customerId, refId, this.now().toISOString());
+  }
+
+  /** 저장한 로그인 지우기 — 줄을 실제로 지운다 */
+  async remove(customerId: string, refId: string): Promise<boolean> { return (await this.store.remove(customerId, refId)) > 0; }
+  /** 이 손님의 금고 전부 지우기(탈퇴 · '저장한 로그인 모두 지우기') */
+  removeAll(customerId: string): Promise<number> { return this.store.removeAll(customerId); }
+
+  /** 열쇠를 바꾼 뒤 — 이 손님의 줄을 지금 열쇠로 다시 감싼다(내용은 열지 않는다). 바꾼 줄 수 */
+  async rotate(customerId: string): Promise<number> {
+    let changed = 0;
+    for (const row of await this.store.list(customerId)) {
+      const next = await rewrap(this.ring, { id: row.id, customerId: row.customerId, site: row.site, kind: row.kind }, row);
+      if (next.keyVersion !== row.keyVersion) { await this.store.put({ ...row, ...next }); changed++; }
+    }
+    return changed;
+  }
+
+  /** 손님 한 명에게 묶인 창구 — 엔진(runner)은 이것만 안다 */
+  forCustomer(customerId: string): SealedAccess {
+    return {
+      refs: () => this.refs(customerId),
+      use: (refId, part, sink) => this.use(customerId, refId, part, sink),
+      saveSession: async (site, label, data) => { await this.putSession(customerId, site, label, data); },
+    };
+  }
+
+  /** 기록 · 직렬화에 금고가 딸려 들어가도 아무것도 나오지 않는다 */
+  toJSON() { return "[봉인된 금고]"; }
+  toString() { return "[봉인된 금고]"; }
+}
