@@ -48,7 +48,7 @@ export async function POST(request: Request) {
         const context: TalkToolContext = {
           ownerHash: identity.ownerHash, planId: current?.business.planId ?? null,
           said: [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message],
-          store: talkStore, remoteAvailable: talkRemoteAvailable(identity), now: () => new Date(), emit,
+          store: talkStore, remoteAvailable: talkRemoteAvailable(identity), now: () => new Date(), emit, ...(turn.shown ? { lastChoices: turn.shown } : {}),
         };
         const result = await runTalkTurn({ message: turn.message, history: turn.history, state: businessState(current?.business ?? null) },
           { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(), tools: TALK_TOOLS, context, maxSteps: talkMaxSteps() });

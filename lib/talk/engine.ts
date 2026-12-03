@@ -11,6 +11,7 @@ import { TALK_LIMITS } from "./config";
  *   걸음 상한   한 번의 손님 말에 model 을 maxSteps 번까지만 부른다. 닿으면 정직하게 멈춘다고 말하고 끝낸다
  *   도구        표에 없는 도구 · 자리만 있는 도구 · 읽지 못한 입력은 실행하지 않고 오류 결과로 답한다. 거절 · 잘림으로 끝난 걸음의 도구도 실행하지 않는다
  *   차례 끝     보기 칩(ends)을 부르면 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다
+ *   말 먼저     차례가 끝났는데 보인 말이 없으면 도구가 한 일에서 한 줄을 조립해 보인다(AI 를 더 부르지 않는다). 보기 칩은 카드와 겹치지 않고, 같은 보기를 잇달아 내지 않는다
  *   대화 기록   손님 기기에서 온 글만 쓴다(도구 부름 · 생각 블록은 걸음 사이에만 그대로 돌려주고 손님 말을 넘어 남기지 않는다). 개인 식별 정보 모양은 가려 보낸다
  */
 export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void }) => Promise<ToolTurnResult>;
@@ -28,7 +29,19 @@ export function talkMessages(input: TalkTurnInput): TurnMessage[] {
 }
 
 export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Promise<TalkTurnResult> {
-  const { context } = deps, emit = context.emit;
+  const { context } = deps, turn = (context.turn = { say: [], question: "", cards: 0 });
+  // 카드를 냈는지 센다(보기 칩이 카드와 겹치지 않게) — 도구는 context.emit 으로 낸다
+  const send = context.emit;
+  const emit = (context.emit = (event) => { if (event.type === "card") turn.cards += 1; send(event); });
+  /*
+   * 말 먼저 — 차례가 끝났는데 손님에게 보인 말이 없으면(AI 가 도구만 불렀다) 도구가 한 일에서 한 줄을 조립해 보인다. AI 를 한 번 더 부르지 않는다.
+   * 보기 칩을 냈으면 그 질문 문장을 덧붙인다(말 없이 칩만 나오지 않게).
+   */
+  const speakIfSilent = () => {
+    if (spoke) return;
+    const line = [[...new Set(turn.say.filter(Boolean))].join(" "), turn.question].filter(Boolean).join("\n\n");
+    if (line) { spoke = true; emit({ type: "text", text: line }); }
+  };
   const tools = readyTools(deps.tools), definitions = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
   const messages = talkMessages(input), toolCalls: string[] = [];
   let spoke = false;
@@ -40,7 +53,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       emit({ type: "done", reason: "failed", steps: step });
       return { reason: "failed", steps: step, toolCalls };
     }
-    if (!answer.calls.length) { emit({ type: "done", reason: "end", steps: step }); return { reason: "end", steps: step, toolCalls }; }
+    if (!answer.calls.length) { speakIfSilent(); emit({ type: "done", reason: "end", steps: step }); return { reason: "end", steps: step, toolCalls }; }
     messages.push({ role: "assistant", content: answer.content });
     const results: TurnBlock[] = [];
     let ended = false;
@@ -53,10 +66,11 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       try { reply(await tool.run(context, call.input, call.id)); if (tool.ends) ended = true; }
       catch { reply({ error: "the tool failed - say you could not do it right now" }, true); }
     }
-    if (ended) { emit({ type: "done", reason: "asked", steps: step }); return { reason: "asked", steps: step, toolCalls }; }
+    if (ended) { speakIfSilent(); emit({ type: "done", reason: "asked", steps: step }); return { reason: "asked", steps: step, toolCalls }; }
     messages.push({ role: "user", content: results });
   }
   // 걸음 상한 — 더 부르지 않고 정직하게 멈춘다
+  speakIfSilent();
   emit({ type: "text", text: `${spoke ? "\n\n" : ""}${TALK_MESSAGES.steps}` });
   emit({ type: "done", reason: "steps", steps: deps.maxSteps });
   return { reason: "steps", steps: deps.maxSteps, toolCalls };

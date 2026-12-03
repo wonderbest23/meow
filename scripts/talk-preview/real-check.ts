@@ -16,6 +16,7 @@ import { TALK_TOOLS, type TalkToolContext } from "../../lib/talk/tools";
  * 호출을 보내기 전에 세고, 넘으면 보내지 않고 멈춘다. 바깥으로 나가는 요청은 api.anthropic.com 뿐이다.
  * 열쇠는 환경값 ANTHROPIC_API_KEY 로만 받는다(출력 · 기록하지 않는다):
  *   node --env-file=<열쇠 파일> --require ./scripts/ledger-test-runtime.cjs --import tsx scripts/talk-preview/real-check.ts
+ *   작업 서버는 없는 것으로 본다(카드 단추가 [넣을 내용 보기] — startable:false). 켜진 것처럼 보려면 REMOTE=1(카드 모양만 바뀐다 · 작업 서버를 부르지 않는다)
  *   DRY=1 을 붙이면 가짜 AI 로 돈다(0원 — 이 도구 자체를 확인할 때).  손님 말을 바꾸려면 SAY='말1|말2|말3'
  */
 const MAX_CALLS = Math.min(Number(process.env.MAX_CALLS) || 10, 10), MAX_USD = Math.min(Number(process.env.MAX_USD) || 1, 1);
@@ -59,19 +60,20 @@ async function main() {
   };
   const call: TalkModel = (request) => streamToolTurn({ provider: "anthropic", apiKey: key, model }, { ...request, maxOutputTokens: talkMaxOutputTokens(), effort: "low", kind: TALK_USAGE_KIND, timeoutMs: 60_000, fallbacks: talkModelTakesFallbacks(model) });
   const history: TalkHistoryTurn[] = [];
-  let planId: string | null = null;
+  let planId: string | null = null, lastChoices: string[] | undefined;
   console.log(`모델 ${model} · 상한 호출 ${MAX_CALLS}번 · $${MAX_USD}${dry ? " · 가짜 AI(0원)" : ""}`);
   for (const message of SAY) {
     // 남은 호출로 이 말을 끝내기 어려우면(말 하나에 보통 2~3걸음) 시작하지 않는다
     if (MAX_CALLS - calls < 2) { stopped ||= "남은 호출이 2번 미만"; break; }
     const events: TalkEvent[] = [];
     const current = await loadBusiness(store, owner, planId);
-    const context: TalkToolContext = { ownerHash: owner, planId, said: [...history.filter((turn) => turn.role === "user").map((turn) => turn.text), message], store, remoteAvailable: false, now: () => new Date(), emit: (event) => events.push(event) };
+    const context: TalkToolContext = { ownerHash: owner, planId, said: [...history.filter((turn) => turn.role === "user").map((turn) => turn.text), message], store, remoteAvailable: process.env.REMOTE === "1", now: () => new Date(), emit: (event) => events.push(event), ...(lastChoices ? { lastChoices } : {}) };
     console.log(`\n손님: ${message}`);
     const result = await runTalkTurn({ message, history: [...history], state: businessState(current?.business ?? null) }, { model: call, system: talkSystemPrompt(), tools: TALK_TOOLS, context, maxSteps: Math.min(4, MAX_CALLS - calls) });
     planId = context.planId;
     const text = events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
     console.log(`AI: ${text}`);
+    lastChoices = events.flatMap((event) => (event.type === "choices" ? [event.options] : [])).at(-1);
     console.log(`  도구: ${result.toolCalls.join(" → ") || "-"} · 끝: ${result.reason} · 걸음 ${result.steps}`);
     for (const event of events) {
       if (event.type === "card") console.log(`  카드: ${JSON.stringify(event.card)}`);

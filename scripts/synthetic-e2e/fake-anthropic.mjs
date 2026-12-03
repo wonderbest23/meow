@@ -189,7 +189,7 @@ function talkScript(body, system) {
   const asked = [...(body.messages ?? [])].reverse().find(message => message.role === "user" && blocksOf(message).some(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태")));
   const askedBlocks = blocksOf(asked), state = String(askedBlocks[0]?.text ?? ""), said = String(askedBlocks.at(-1)?.text ?? "").trim();
   const openFrom = text => (text.split("[아직 비어 있는 것")[1] ?? "").split("\n[")[0].split("\n").filter(row => row.startsWith("- ")).map(row => { const [key, question, choices] = row.slice(2).split(" | "); return { key, question, choices: (choices ?? "").replace("보기: ", "").split(" / ").filter(Boolean) }; });
-  const ask = next => next ? { text: `\n\n${next.question}`, calls: next.choices.length ? [{ name: "offer_choices", input: { options: next.choices, unsure: true } }] : [] } : { text: "\n\n이제 필요한 건 다 알았어요. 사업계획서를 만들까요, 사업자등록부터 준비할까요?", calls: [{ name: "offer_choices", input: { options: ["사업계획서 만들어 줘", "사업자등록 해 줘"] } }] };
+  const ask = next => next ? { text: `\n\n${next.question}`, calls: next.choices.length ? [{ name: "offer_choices", input: { question: next.question, options: next.choices, unsure: true } }] : [] } : { text: "\n\n이제 필요한 건 다 알았어요. 사업계획서를 만들까요, 사업자등록부터 준비할까요?", calls: [{ name: "offer_choices", input: { question: "사업계획서를 만들까요, 사업자등록부터 준비할까요?", options: ["사업계획서 만들어 줘", "사업자등록 해 줘"] } }] };
   if (results.length) {
     const uses = blocksOf(body.messages.at(-2)).filter(block => block?.type === "tool_use");
     const read = result => { try { return JSON.parse(typeof result.content === "string" ? result.content : result.content?.[0]?.text ?? "{}"); } catch { return {}; } };
@@ -221,7 +221,7 @@ function talkScript(body, system) {
   if (/\d{6}-?[1-8]\d{6}/.test(said)) return { text: "", calls: [{ name: "save_facts", input: { facts: [{ key: open[0]?.key ?? "customer", value: said, quote: said }] } }] };
   if ((named || namedSoon) && request) return { text: "", calls: [{ name: "prepare_task", input: { task: named ? named[0] : namedSoon } }] };
   if (named) {
-    const back = open[0] ? { text: `\n\n다시 돌아와서, ${open[0].question}`, calls: open[0].choices.length ? [{ name: "offer_choices", input: { options: open[0].choices, unsure: true } }] : [] } : { text: "", calls: [] };
+    const back = open[0] ? { text: `\n\n다시 돌아와서, ${open[0].question}`, calls: open[0].choices.length ? [{ name: "offer_choices", input: { question: open[0].question, options: open[0].choices, unsure: true } }] : [] } : { text: "", calls: [] };
     return { text: `${named[0]}은 문을 열기 전에 해 두면 돼요. 준비되면 제가 대신 준비해 드리고, ${(named[2] ?? "").replace("손님이 직접: ", "")}만 직접 하시면 돼요${mark}.` + back.text, calls: back.calls };
   }
   if (/계획서/.test(said) && /만들|짜|써/.test(said)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
@@ -232,7 +232,7 @@ function talkScript(body, system) {
   if (open[0] && /모르|알아서|정해/.test(said)) return { text: "", calls: [{ name: "save_facts", input: { unknown: [open[0].key] } }] };
   // 비어 있는 질문의 답으로 보이는 말(보기 그대로 · 숫자가 든 말)만 저장한다 — 그 밖의 말 · 물음에는 짧게 답하고 그 질문으로 돌아온다
   if (open[0] && (open[0].choices.includes(said) || /\d/.test(said)) && !/[?？]\s*$/.test(said)) return { text: "", calls: [{ name: "save_facts", input: { facts: [{ key: open[0].key, value: said, quote: said }] } }] };
-  if (open[0]) { const back = { text: `\n\n다시 돌아와서, ${open[0].question}`, calls: open[0].choices.length ? [{ name: "offer_choices", input: { options: open[0].choices, unsure: true } }] : [] }; return { text: `네, 편하게 말씀하세요. 그 부분은 진행하면서 같이 볼게요${mark}.` + back.text, calls: back.calls }; }
+  if (open[0]) { const back = { text: `\n\n다시 돌아와서, ${open[0].question}`, calls: open[0].choices.length ? [{ name: "offer_choices", input: { question: open[0].question, options: open[0].choices, unsure: true } }] : [] }; return { text: `네, 편하게 말씀하세요. 그 부분은 진행하면서 같이 볼게요${mark}.` + back.text, calls: back.calls }; }
   return { text: `네, 알겠어요. 이어서 사업계획서를 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.`, calls: [] };
 }
 

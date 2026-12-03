@@ -1,6 +1,6 @@
 /*
  * 자율 채팅 화면 ↔ 서버가 주고받는 모양(둘 다 이 파일만 본다). 서버는 상태를 두지 않는다 — 대화 기록은 손님 기기에 사업별로 둔다(lib/talk/storage.ts).
- *   화면 → 서버   POST /api/talk { planId?, message, history: [{ role, text }] }
+ *   화면 → 서버   POST /api/talk { planId?, message, history: [{ role, text }], shown?: [바로 앞 차례의 보기 칩] }
  *   서버 → 화면   한 줄에 JSON 하나(NDJSON): text(글 조각) · card(카드) · choices(보기 칩) · plan(사업이 생겼거나 이름이 바뀜) · done(끝) · error
  * 카드는 도구 결과로만 생긴다(AI 가 말로 단추를 지어내지 않는다). 카드마다 제목 · 한 줄 · 단추 하나.
  */
@@ -26,7 +26,8 @@ export type TalkEvent =
 export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 
 export type TalkHistoryTurn = { role: "user" | "assistant"; text: string };
-export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[] };
+/** shown: 바로 앞 AI 차례에 화면에 보인 보기 칩(같은 보기를 잇달아 내지 않으려고 함께 보낸다) */
+export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[] };
 
 /** 손님 기기에 남기는 말 하나 */
 export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean };

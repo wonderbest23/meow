@@ -32,7 +32,8 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
     const turn = (item ?? {}) as Record<string, unknown>;
     return (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim() ? [{ role: turn.role as TalkHistoryTurn["role"], text: turn.text.slice(0, TALK_LIMITS.historyText) }] : [];
   }).slice(-TALK_LIMITS.historyTurns);
-  return { ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history };
+  const shown = (Array.isArray(input.shown) ? input.shown : []).filter((choice): choice is string => typeof choice === "string" && choice.length > 0 && choice.length <= 60).slice(0, 6);
+  return { ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}) };
 }
 
 export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown, deps: TalkAdmissionDeps): Promise<TalkAdmission> {

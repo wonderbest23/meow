@@ -4,6 +4,7 @@ import { AGENT_RECIPES } from "../agent/recipes";
 import { remoteRecipe } from "../agent/remote/service";
 import type { AgentRecipe } from "../agent/types";
 import { autoVault, koreaToday } from "../agent/vault";
+import { readCoach } from "../plan-builder/coach";
 import type { ServerPlan } from "../plan-builder/plan-server-store";
 import type { ToolDefinition } from "../llm/tool-turn";
 import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBusiness } from "./business";
@@ -32,6 +33,13 @@ export type TalkToolContext = {
   remoteAvailable: boolean;
   now: () => Date;
   emit(event: TalkEvent): void;
+  /** 바로 앞 AI 차례에 화면에 보인 보기 칩 — 같은 보기를 잇달아 두 번 내지 않는다 */
+  lastChoices?: string[];
+  /**
+   * 이번 차례의 기록(엔진이 만든다) — AI 가 말 없이 도구만 불렀을 때 화면에 보일 한 줄을 도구 결과에서 조립한다.
+   * say: 도구가 한 일의 한 줄(저장했어요 · 카드의 한 줄 …) · question: 보기 칩에 딸린 질문 문장 · cards: 이번 차례에 낸 카드 수
+   */
+  turn?: { say: string[]; question: string; cards: number };
 };
 export type TalkTool = {
   name: string;
@@ -52,6 +60,7 @@ export function saidByFounder(quote: string, said: readonly string[]): boolean {
   const needle = squash(quote);
   return needle.length >= 1 && said.some((line) => squash(line).includes(needle));
 }
+export const sameChoices = (a: readonly string[], b: readonly string[] | undefined) => Boolean(b?.length) && a.length === b!.length && a.every((option) => b!.some((other) => squash(other) === squash(option)));
 const compact = (business: TalkBusiness) => ({
   planId: business.planId, name: business.title,
   said: business.known.map((row) => `${row.label}: ${row.value}`),
@@ -75,7 +84,9 @@ export function resultCard(what: TalkResultKind, planId: string, line: string, i
 export function taskCard(recipe: AgentRecipe, plan: Pick<ServerPlan, "id" | "title" | "answers">, today: string, remoteAvailable: boolean, id: string): Extract<TalkCard, { kind: "task" }> {
   const auto = autoVault(plan, today);
   const fields = prepareFields(recipe, auto.vault, { basis: auto.basis, notApplicable: auto.notApplicable });
-  const rows = keyFields(fields).map((field) => ({ label: field.vaultKey ? VAULT_LABEL[field.vaultKey] : field.label, value: displayValue(field), ...(field.basis === "guess" ? { guess: true } : {}) }));
+  // 손님이 정하지 않은 이름(첫 말에서 서비스가 지은 이름)은 상호 줄에 '짐작' 표시 — 손님이 이름을 말하거나 고치면(nameConfirmed) 사라진다
+  const nameGuessed = readCoach(plan.answers)?.business.nameConfirmed !== true;
+  const rows = keyFields(fields).map((field) => ({ label: field.vaultKey ? VAULT_LABEL[field.vaultKey] : field.label, value: displayValue(field), ...(field.basis === "guess" || (nameGuessed && field.basis !== "typed" && (field.vaultKey === "bizName" || field.vaultKey === "brandName")) ? { guess: true } : {}) }));
   const startable = remoteAvailable && Boolean(remoteRecipe(recipe.id));
   return { kind: "task", id, planId: plan.id, recipeId: recipe.id, title: recipe.title, line: recipe.customerActions.length ? `${recipe.customerActions.join(" · ")}만 직접 하시면 돼요.` : recipe.summary, rows, startable, href: agentTaskHref(recipe.id, plan.id) };
 }
@@ -111,6 +122,7 @@ export const TALK_TOOLS: TalkTool[] = [
         if (!started.ok) return { error: started.message, rejected };
         context.planId = started.business.planId;
         context.emit({ type: "plan", planId: started.business.planId, title: started.business.title });
+        context.turn?.say.push("말씀하신 내용은 적어 뒀어요. 나머지는 제가 먼저 정해 둘게요.");
       }
       const unknown = (Array.isArray(input.unknown) ? input.unknown : []).map((key) => text(key, 100)).filter(Boolean).slice(0, 12);
       if (!facts.length && !name && !unknown.length) {
@@ -120,6 +132,7 @@ export const TALK_TOOLS: TalkTool[] = [
       const outcome = await saveFacts(context.store, context.ownerHash, context.planId, facts, name || undefined, unknown);
       if (!outcome.ok) return { error: outcome.message, rejected };
       if (name) context.emit({ type: "plan", planId: outcome.business.planId, title: outcome.business.title });
+      context.turn?.say.push(outcome.saved.length ? "적어 뒀어요." : unknown.length ? "그 부분은 제가 정해 둘게요." : "");
       return { saved: outcome.saved.map((row) => `${row.label}: ${row.value}`), ...(unknown.length ? { left_to_service: unknown } : {}), rejected: [...rejected, ...outcome.skipped.map((item) => ({ what: item.key, why: item.why }))], business: compact(outcome.business) };
     },
   },
@@ -136,12 +149,17 @@ export const TALK_TOOLS: TalkTool[] = [
   {
     name: "offer_choices", status: "ready", ends: true,
     when: "you end your turn with a question that has a few likely answers",
-    description: "Show 2-4 short tappable reply options under the question you just wrote. Tapping one sends it as the founder's reply; they can ignore them and type anything. Write the question itself as text first. Calling this ends your turn. Options are answers in the founder's voice (for example \"100만~300만원\"), never actions or buttons.",
-    input_schema: { type: "object", properties: { options: { type: "array", items: { type: "string" } }, unsure: { type: "boolean", description: "Add a '잘 모르겠어요' option." } }, required: ["options"] },
+    description: "Show 2-4 short tappable reply options under a question. First write your reply to the founder as text in this same response (what you understood or did, then the question); then call this with the same `question` sentence and the options. Tapping one sends it as the founder's reply; they can ignore them and type anything. Calling this ends your turn. Options are answers in the founder's voice (for example \"100만~300만원\"), never actions or buttons. Not shown when a card was shown in this turn, or when the same options were shown in your previous turn.",
+    input_schema: { type: "object", properties: { question: { type: "string", description: "The one question these options answer, as a short Korean sentence." }, options: { type: "array", items: { type: "string" } }, unsure: { type: "boolean", description: "Add a '잘 모르겠어요' option." } }, required: ["question", "options"] },
     async run(context, input) {
       const options = [...new Set((Array.isArray(input.options) ? input.options : []).map((option) => text(option, 40)).filter(Boolean))].slice(0, 4);
       if (input.unsure === true && options.length) options.push("잘 모르겠어요");
-      if (options.length) context.emit({ type: "choices", options });
+      if (!options.length) return { shown: 0 };
+      // 한 상태에 한 가지만 묻는다 — 이번 차례에 카드를 냈으면(단추가 이미 있다) 보기를 겹쳐 내지 않고, 바로 앞 차례와 같은 보기를 또 내지 않는다
+      if (context.turn?.cards) return { shown: 0, note: "not shown: a card was shown in this turn - ask again next turn" };
+      if (sameChoices(options, context.lastChoices)) return { shown: 0, note: "not shown: the same options were shown in the previous turn" };
+      if (context.turn) context.turn.question = text(input.question, 200);
+      context.emit({ type: "choices", options });
       return { shown: options.length };
     },
   },
@@ -155,6 +173,7 @@ export const TALK_TOOLS: TalkTool[] = [
       if (!now) return noBusiness;
       if (now.business.hasPlan) { context.emit({ type: "card", card: resultCard("plan", now.business.planId, "만들어 둔 계획서가 있어요.", callId) }); return { shown: "existing plan card", started: false }; }
       if (!now.business.ready) return { error: "the business is not described enough yet - ask what business it is first" };
+      context.turn?.say.push("지금까지 정한 내용으로 사업계획서를 만들 수 있어요.");
       context.emit({ type: "card", card: { kind: "confirm-plan", id: callId, planId: now.business.planId, title: "사업계획서", line: "지금까지 정한 내용으로 만들어요.", revision: now.business.revision } });
       return { shown: "confirmation card", started: false, note: "Writing starts only when the founder presses the button on the card." };
     },
@@ -164,7 +183,8 @@ export const TALK_TOOLS: TalkTool[] = [
     when: "the founder asks what 오늘창업 can do for them",
     description: "List the tasks 오늘창업 carries out for the founder: which are open now and which are still being prepared.",
     input_schema: { type: "object", properties: {} },
-    async run() {
+    async run(context) {
+      context.turn?.say.push(`지금 대신 해 드리는 일: ${AGENT_RECIPES.filter((recipe) => recipe.status === "ready").map((recipe) => recipe.title).join(", ")}.`);
       return {
         open_now: AGENT_RECIPES.filter((recipe) => recipe.status === "ready").map((recipe) => ({ id: recipe.id, name: recipe.title, what: recipe.summary, founder_does: recipe.customerActions })),
         being_prepared: AGENT_RECIPES.filter((recipe) => recipe.status !== "ready").map((recipe) => ({ id: recipe.id, name: recipe.title })),
@@ -180,11 +200,12 @@ export const TALK_TOOLS: TalkTool[] = [
       const wanted = text(input.task, 80);
       const recipe = AGENT_RECIPES.find((item) => item.id === wanted) ?? AGENT_RECIPES.find((item) => squash(item.title) === squash(wanted));
       if (!recipe) return { error: "unknown task", tasks: AGENT_RECIPES.map((item) => item.id) };
-      if (recipe.status !== "ready") return { status: "being_prepared", name: recipe.title, card: "none", say: `${recipe.title}: 아직 준비하고 있어요.` };
+      if (recipe.status !== "ready") { context.turn?.say.push(`${recipe.title}: 아직 준비하고 있어요.`); return { status: "being_prepared", name: recipe.title, card: "none", say: `${recipe.title}: 아직 준비하고 있어요.` }; }
       const now = await loadBusiness(context.store, context.ownerHash, context.planId);
       if (!now) return noBusiness;
       const card = taskCard(recipe, now.plan, koreaToday(context.now()), context.remoteAvailable, callId);
       context.emit({ type: "card", card });
+      context.turn?.say.push(`${recipe.title}, 지금 내용으로 준비했어요. ${card.line}`);
       return { status: "card_shown", started: false, name: recipe.title, values: card.rows.map((row) => `${row.label}: ${row.value}${row.guess ? " (guess)" : ""}`), founder_does: recipe.customerActions, note: "Nothing has started. The founder presses the button on the card to start." };
     },
   },
@@ -201,6 +222,7 @@ export const TALK_TOOLS: TalkTool[] = [
       if (what === "plan" && !now.business.hasPlan) return { error: "there is no plan yet - offer make_plan instead" };
       if (what === "direction" && !now.business.hasDirection) return { error: "the business direction has not been worked out yet" };
       context.emit({ type: "card", card: resultCard(what, now.business.planId, what === "tasks" ? "지금 해 드리는 일과 준비 중인 일이에요." : `${now.business.title}`, callId) });
+      context.turn?.say.push("여기에서 열어 볼 수 있어요.");
       return { shown: what };
     },
   },

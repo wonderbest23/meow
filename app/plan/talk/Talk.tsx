@@ -114,11 +114,13 @@ function Conversation() {
     const index = all.current.findIndex((message) => message.id === id), said = all.current[index];
     const reply: TalkMessage = { id: uid(), role: "assistant", text: "", at: Date.now() };
     const history = talkHistory(all.current.slice(0, index)).slice(-TALK_LIMITS.historyTurns);
+    // 바로 앞 AI 차례에 보인 보기 칩 — 서버가 같은 보기를 잇달아 내지 않게 함께 보낸다
+    const shown = all.current.slice(0, index).filter((message) => message.role === "assistant").at(-1)?.choices;
     update((current) => [...current.slice(0, index + 1), reply, ...current.slice(index + 1)]);
     setStreaming(reply.id);
     const fail = (text: string) => patch(reply.id, (message) => ({ ...message, text: message.text ? `${message.text}\n\n${text}` : text, failed: !message.text && !message.cards?.length }));
     try {
-      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), message: said.text, history }) });
+      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}) }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
         fail(body?.error?.message || TALK_MESSAGES.failed);
