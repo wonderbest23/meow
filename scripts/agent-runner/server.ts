@@ -36,6 +36,8 @@ type Live = { run: AgentRun; driver: LocalChromeDriver; listeners: Set<ServerRes
 export type BrainContext = { id: string; allow: readonly string[]; /** 처음 열 주소(가짜 사이트일 때) */ start?: string; screen: { width: number; height: number } };
 export type RunnerOptions = {
   port?: number; stepDelayMs?: number; fakeSite?: boolean; fakeVariant?: FakeVariant;
+  /** 가짜 신청 사이트 포트(기본 60312) — 여러 시험이 한 컴퓨터에서 같이 돌 때 겹치지 않게 */
+  fakeSitePort?: number;
   /** 두뇌 갈아 끼우기 — 기본은 대본 */
   brain?: (demo: Demo, context: BrainContext) => Brain;
   /** 손님 사업 정보(기본은 시연용) · 걸음 · 시간 상한 */
@@ -48,7 +50,8 @@ export async function startRunner(options: RunnerOptions = {}) {
   // 금고 열쇠: 환경 바인딩이 있으면 그것, 없으면 이 프로세스 안에서만 사는 임시 열쇠(끄면 저장한 로그인도 사라진다)
   const ring = process.env[VAULT_KEY_ENV] ? await keyRingFrom(process.env[VAULT_KEY_ENV]) : await ephemeralKeyRing();
   const vault = new SealedVault(new MemorySealedStore(), ring);
-  const fake = options.fakeSite === false ? null : await startFakeSite(FAKE_SITE_PORT, options.fakeVariant);
+  const fakeSite = options.fakeSitePort ? `127.0.0.1:${options.fakeSitePort}` : FAKE_SITE;
+  const fake = options.fakeSite === false ? null : await startFakeSite(options.fakeSitePort ?? FAKE_SITE_PORT, options.fakeVariant);
 
   const send = (res: ServerResponse, event: string, data: unknown) => { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
   const broadcast = (live: Live, event: string, data: unknown) => { for (const res of live.listeners) send(res, event, data); };
@@ -69,16 +72,17 @@ export async function startRunner(options: RunnerOptions = {}) {
     }
   }
 
-  async function createRun(demo: Demo, customer: string): Promise<string> {
+  /** given: 이 작업에만 쓸 사업 정보 · 화면 크기 — 약속 모양의 가짜 작업 서버(scripts/agent-remote-preview)가 받은 것을 그대로 넘긴다 */
+  async function createRun(demo: Demo, customer: string, given: { vault?: AgentVault; viewport?: { width: number; height: number } } = {}): Promise<string> {
     const recipe = findRecipe("biz-registration")!;
     const id = `run-${randomBytes(6).toString("hex")}`;
     const workspace = await createWorkspace(customer, id);
     const live = { listeners: new Set<ServerResponse>(), customer, fieldsTimer: null, lastFields: "" } as unknown as Live;
-    live.driver = new LocalChromeDriver({ profileDir: workspace.profileDir, onFrame: (frame: Frame64) => broadcast(live, "frame", frame) });
-    const script = demo === "fake" ? { start: `http://${FAKE_SITE}/` } : scriptFor(recipe);
-    const allow = demo === "fake" ? [FAKE_SITE] : ["hometax.go.kr"];
+    live.driver = new LocalChromeDriver({ profileDir: workspace.profileDir, onFrame: (frame: Frame64) => broadcast(live, "frame", frame), ...(given.viewport ? { viewport: given.viewport } : {}) });
+    const script = demo === "fake" ? { start: `http://${fakeSite}/` } : scriptFor(recipe);
+    const allow = demo === "fake" ? [fakeSite] : ["hometax.go.kr"];
     live.run = new AgentRun({
-      id, recipe, vault: options.vault ?? DEMO_VAULT, driver: live.driver, brain: options.brain?.(demo, { id, allow, start: script.start, screen: live.driver.size }) ?? createScriptedBrain(script),
+      id, recipe, vault: given.vault ?? options.vault ?? DEMO_VAULT, driver: live.driver, brain: options.brain?.(demo, { id, allow, start: script.start, screen: live.driver.size }) ?? createScriptedBrain(script),
       allow, limits: options.limits,
       sealed: vault.forCustomer(customer), stepDelayMs: options.stepDelayMs ?? 700,
       onChange: (state) => { broadcast(live, "state", state); watchFields(live, state); },
@@ -157,7 +161,7 @@ export async function startRunner(options: RunnerOptions = {}) {
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", resolve); });
 
   return {
-    port, vault, fake, runs,
+    port, vault, fake, runs, createRun,
     state: (id: string) => runs.get(id)?.run.state ?? null,
     async close() {
       for (const live of runs.values()) { for (const res of live.listeners) res.end(); await live.run.stop().catch(() => {}); }

@@ -16,6 +16,8 @@ import { supportChatPhoneHide } from "../components/support-chat-visibility";
  * 5) 손님이 읽는 글에 내부 말(레시피 · 금고 · vault)이 없고, 과세 유형을 추천하는 글이 없다(손님이 고른다)
  * 6) 모양: --app-* 토큰만(다크 테마), outline:none 없음, 아래 고정 막대는 휴대폰 안전 영역을 비운다, 글은 낱말 단위로 줄바꿈
  * 7) 들어가는 길: 시작 준비 할 일의 단계 → 열린(ready) 설명서만. 주소는 한 곳(lib/agent/links)에서 만든다
+ * 8) 준비 화면은 입력 화면이 아니라 확인 화면 — 빈 입력칸을 늘어놓지 않는다(입력칸은 [고치기] · [넣기]를 누른 줄에만), 짐작한 값에는 '짐작' 표시,
+ *    칸 이름 확인 여부(verified · '확인 필요')는 화면에 내보내지 않는다
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const uncomment = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -51,6 +53,25 @@ assert.match(task, /function ValueEditor\(\{ vaultKey,[^)]*\}: \{ vaultKey: Vaul
 for (const recipe of AGENT_RECIPES) for (const field of prepareFields(recipe, {})) {
   if (field.state === "customer") assert.equal(field.vaultKey, undefined, `${recipe.id} '${field.label}': 손님만 넣는 칸에 저장할 자리가 있다`);
   else assert.ok(field.vaultKey && VAULT_INPUT[field.vaultKey], `${recipe.id} '${field.label}': 입력칸 모양이 없다`);
+}
+
+// 8) 확인 화면 — 값이 채워진 채로 보이고, 입력칸은 누른 줄에만 열린다
+{
+  const row = task.slice(rowStart, task.indexOf("export default function AgentTask"));
+  assert.equal(task.split("<ValueEditor").length - 1, 1, "입력칸을 여는 곳은 하나");
+  const editorAt = row.indexOf("<ValueEditor"), editingAt = row.indexOf("if (editing) {"), editingEnd = row.indexOf("\n  }", editingAt);
+  assert.ok(editingAt > 0 && editorAt > editingAt && editorAt < editingEnd, "입력칸은 손님이 [고치기] · [넣기]를 누른 줄(editing)에만 그린다 — 빈 칸이라고 입력칸을 늘어놓지 않는다");
+  assert.match(task, /const \[editing, setEditing\] = useState\(false\);/, "처음에는 어느 줄도 열려 있지 않다");
+  assert.doesNotMatch(row, /state === "missing" \|\| editing/, "빈 칸을 처음부터 입력칸으로 그리던 예전 규칙");
+  assert.match(row, /<p className=\{styles\.empty\}>\{emptyLine\(field\)\}<\/p>/, "값이 없는 줄은 안내 한 줄");
+  assert.match(task, /계획서와 대화 내용으로 채웠어요\. 틀린 곳만 눌러서 고치세요\./, "맨 위 한 줄");
+  assert.match(row, /field\.basis === "guess" && <StatusBadge tone="neutral">짐작<\/StatusBadge>/, "짐작한 값에는 작은 '짐작' 표시");
+  assert.match(task, /prepareFields\(recipe, vault, meta\)/, "출처(짐작 · 해당 없음)를 함께 넘긴다");
+  for (const path of screens) { const source = uncomment(read(path)); assert.doesNotMatch(source, /확인 필요|\.verified\b/, `${path}: 칸 이름 확인 여부는 내부 일 — 화면에 내보내지 않는다`); }
+  assert.match(uncomment(read(`${DIR}/use-agent-plan.ts`)), /withTyped\(autoVault\(plan, koreaToday\(\)\), typed\)/, "값은 알아서 채우기(lib/agent/vault) + 손님이 고친 값");
+  // 채팅 답의 핵심 값도 같은 값에서 — 서버로 올리지 않고 읽기만
+  const summary = uncomment(read(`${DIR}/AgentSummary.tsx`));
+  assert.match(summary, /useAgentPlan\(planId, \{ readOnly: true \}\)/); assert.match(summary, /keyFields\(prepareFields\(recipe, vault, meta\)\)/);
 }
 
 // 3) 사이트 열기 — 준비 화면 한 곳, 준비 중인 일에는 없다

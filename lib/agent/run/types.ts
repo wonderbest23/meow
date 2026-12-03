@@ -1,4 +1,4 @@
-import type { AgentRecipe, AgentVault } from "../types";
+import type { AgentRecipe, AgentVault, HandoffReason } from "../types";
 
 /*
  * 가상 브라우저 에이전트 엔진의 모양(docs/실행형-에이전트-가상브라우저-시제품-2026-12-03.md).
@@ -10,7 +10,7 @@ import type { AgentRecipe, AgentVault } from "../types";
  */
 
 /** 사람이 필요한 까닭 — 로그인(본인인증) · 보안문자 · 결제 · 제출 · 그 밖의 확인 */
-export type HumanReason = "login" | "captcha" | "payment" | "submit" | "confirm";
+export type HumanReason = HandoffReason;
 
 /** 두뇌가 고르는 한 걸음. note 는 손님에게 보일 쉬운 말(없으면 엔진이 만든다) */
 export type AgentAction =

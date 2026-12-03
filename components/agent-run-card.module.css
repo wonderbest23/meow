@@ -1,27 +1,19 @@
 /*
- * 에이전트 작업 카드 — 채팅 안에 뜬다. 색은 --app-* 토큰만(workspace-theme.module.css), 버튼은 components/app-button.
- * 375px 에서 옆으로 넘치지 않는다: 카드는 부모 폭을 넘지 않고, 서버 화면은 카드 폭에 맞춰 줄어든다.
+ * 에이전트 작업 — 작은 카드(채팅 · 준비 화면 안)와 화면 전체를 덮는 팝업. 색은 --app-* 토큰만(workspace-theme.module.css), 버튼은 components/app-button.
+ * 375px 에서 옆으로 넘치지 않는다: 카드는 부모 폭을 넘지 않고, 서버 화면은 팝업 가운데 자리에 맞춰 줄어든다(크기는 부품이 재서 정한다).
  */
 .card { composes: tokens from "./workspace-theme.module.css"; box-sizing: border-box; display: grid; gap: 12px; width: 100%; max-width: 420px; min-width: 0; padding: 16px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); color: var(--app-text); }
 .card * { box-sizing: border-box; }
+/* 손님 차례 — 작은 카드가 눈에 띄게 바뀐다 */
+.card[data-turn] { border-color: var(--app-primary); background: var(--app-warning-bg); }
+.card[data-turn] .line { font-weight: 700; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .head strong { min-width: 0; font-size: .9375rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
-.badge { flex: none; padding: 2px 8px; border-radius: 6px; background: var(--app-fill); color: var(--app-body); font-size: .8125rem; font-weight: 600; line-height: 1.5; }
+.badge { flex: none; padding: 2px 8px; border-radius: 6px; background: var(--app-fill); color: var(--app-body); font-size: .8125rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
 .badge[data-status=needs_human] { background: var(--app-warning-bg); color: var(--app-warning); }
 .badge[data-status=done] { background: var(--app-success-bg); color: var(--app-success); }
 .badge[data-status=failed] { background: var(--app-danger-bg); color: var(--app-danger); }
 .line { margin: 0; color: var(--app-text); font-size: 1rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
-.stage { display: flex; min-width: 0; }
-.stage:not([data-large]) .screen { width: 96px; }
-.stage[data-large] .screen { width: 100%; }
-.screen { position: relative; display: block; min-width: 0; padding: 0; overflow: hidden; border: 1px solid var(--app-line-strong); border-radius: 8px; background: var(--app-raised); cursor: pointer; transition: width .2s ease; }
-.screen[data-live] { cursor: default; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-color: var(--app-primary); }
-.screen img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
-.screen img:not([src]) { visibility: hidden; }
-/* 휴대폰 키보드를 띄우는 보이지 않는 입력칸 — 16px 이라 아이폰이 화면을 확대하지 않는다. 넣은 글은 곧바로 서버 화면으로 가고 여기에 남지 않는다 */
-.proxy { position: absolute; left: 0; top: 0; width: 100%; height: 32px; margin: 0; padding: 0; border: 0; outline: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 16px; opacity: 0; pointer-events: none; }
-.save { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--app-body); font-size: .9375rem; line-height: 1.4; cursor: pointer; }
-.save input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--app-primary); }
 .result { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 12px; border-radius: 8px; background: var(--app-raised); }
 .result dt { flex: none; color: var(--app-muted); font-size: .875rem; }
 .result dd { min-width: 0; margin: 0; font-size: 1rem; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
@@ -29,4 +21,42 @@
 .steps summary { min-height: 32px; display: flex; align-items: center; color: var(--app-muted); cursor: pointer; }
 .steps ol { margin: 4px 0 0; padding-left: 20px; }
 .action { width: 100%; }
-@media (prefers-reduced-motion: reduce) { .screen { transition: none; } }
+
+/* 팝업 — 휴대폰은 화면 전체(100dvh), 넓은 화면은 가운데 큰 창. 위(이름 · 닫기) · 안내 · 서버 화면 · 아래 고정 단추 */
+.sheet { box-sizing: border-box; position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--app-surface); color: var(--app-text); overflow: hidden; overscroll-behavior: contain; }
+.sheet[open] { display: flex; flex-direction: column; }
+.sheet::backdrop { background: var(--app-scrim); }
+.sheetHead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: calc(8px + env(safe-area-inset-top)) 8px 8px 16px; border-bottom: 1px solid var(--app-line); }
+.sheetTitle { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sheetTitle strong { min-width: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.close { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--app-body); font: inherit; font-size: .9375rem; font-weight: 600; cursor: pointer; }
+.close:hover { background: var(--app-hover); }
+.close:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: -3px; }
+.guide { flex: none; display: grid; gap: 6px; min-width: 0; padding: 12px 16px; }
+.guideTitle { margin: 0; color: var(--app-text); font-size: 1.0625rem; font-weight: 700; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.guideSteps { display: grid; gap: 2px; margin: 0; padding: 0 0 0 20px; color: var(--app-body); font-size: .875rem; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.guideSteps li::marker { color: var(--app-primary); font-weight: 700; }
+.now { margin: 0; color: var(--app-body); font-size: .9375rem; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.stage { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: flex-start; justify-content: center; margin: 0 16px 10px; overflow: hidden; }
+.screen { position: relative; flex: none; display: block; overflow: hidden; border: 1px solid var(--app-line-strong); border-radius: 8px; background: var(--app-raised); }
+.screen[data-live] { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border: 2px solid var(--app-primary); }
+.screen[data-small] { opacity: .92; }
+.screen img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.screen img:not([src]) { visibility: hidden; }
+/* 휴대폰 키보드를 띄우는 보이지 않는 입력칸 — 16px 이라 아이폰이 화면을 확대하지 않는다. 넣은 글은 곧바로 서버 화면으로 가고 여기에 남지 않는다 */
+.proxy { position: absolute; left: 0; top: 0; width: 100%; height: 32px; margin: 0; padding: 0; border: 0; outline: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 16px; opacity: 0; pointer-events: none; }
+.after { display: grid; align-content: start; gap: 12px; width: 100%; max-width: 420px; }
+.sheetFoot { flex: none; display: grid; justify-items: center; gap: 6px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--app-line); background: var(--app-surface); }
+.sheetFoot .action { max-width: 420px; }
+.sheetFoot:empty { display: none; }
+.save { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 420px; min-height: 44px; color: var(--app-body); font-size: .9375rem; line-height: 1.4; cursor: pointer; }
+.save input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--app-primary); }
+.privacy { color: var(--app-muted); font-size: .8125rem; line-height: 1.5; text-align: center; word-break: keep-all; }
+
+@media (min-width: 761px) {
+  .sheet { inset: 0; width: min(720px, calc(100% - 48px)); height: min(860px, calc(100dvh - 48px)); margin: auto; border: 1px solid var(--app-line); border-radius: 16px; box-shadow: var(--app-pop-shadow); }
+  .sheetHead { padding: 12px 12px 12px 24px; }
+  .guide { padding: 16px 24px 12px; }
+  .stage { margin: 0 24px 12px; }
+  .sheetFoot { padding: 16px 24px; }
+}

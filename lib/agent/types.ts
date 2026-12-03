@@ -31,9 +31,16 @@ export type AgentField = {
   vaultKey?: VaultKey;
   customerOnly?: boolean;
   note?: string;
-  /** 실제 사이트 화면에서 칸 이름을 확인했는가 — 아니면 화면에 '확인 필요' */
+  /** 없어도 되는 칸(온라인 판매처) — 비어 있어도 시작을 막지 않고 '준비된 값 n/m'에 세지 않는다 */
+  optional?: boolean;
+  /** 사이트에서 손님이 직접 하는 칸(주소 찾기) — 값이 없으면 지어내지 않고 '직접 고르셔야 해요'로 안내한다. 세지 않는다 */
+  atSite?: boolean;
+  /** 실제 사이트 화면에서 칸 이름을 확인했는가 — 내부 기록이다(화면에 내보내지 않는다) */
   verified: boolean;
 };
+
+/** 사람이 필요한 까닭 — 로그인(본인인증) · 보안문자 · 결제 · 제출 · 그 밖의 확인 */
+export type HandoffReason = "login" | "captcha" | "payment" | "submit" | "confirm";
 
 export type AgentRecipe = {
   id: string;
@@ -50,8 +57,14 @@ export type AgentRecipe = {
   done: string;
   /** 전문가 영역 — 열기 전에 세무사 · 행정사 · 법무사 확인이 필요하다 */
   law?: "세무사" | "행정사" | "법무사";
+  /** 손님이 넘겨받는 순간의 안내 — 까닭별로 번호 붙은 짧은 단계(사이트마다 다르다). 없으면 까닭별 기본 문구(lib/agent/guide.ts) */
+  guide?: Partial<Record<HandoffReason, string[]>>;
   /** ready: 지금 쓸 수 있다 · soon: 준비 중(화면에 보이되 누르면 안내만) */
   status: "ready" | "soon";
 };
 
-export type PreparedField = { label: string; value: string; state: "filled" | "missing" | "customer"; note?: string; verified: boolean; vaultKey?: VaultKey };
+/**
+ * 화면에 보일 한 칸. state — filled: 값이 있다 · missing: 값이 없다 · customer: 손님만 넣는 칸 · site: 사이트에서 직접 고르는 칸(값 없음) · na: 이 사업에는 해당 없음
+ * raw 는 저장값(고르기 칸의 home · 간이과세), basis 는 값의 출처(plan · guess · typed)
+ */
+export type PreparedField = { label: string; value: string; raw: string; state: "filled" | "missing" | "customer" | "site" | "na"; basis?: "plan" | "guess" | "typed"; optional?: boolean; note?: string; verified: boolean; vaultKey?: VaultKey };

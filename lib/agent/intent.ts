@@ -52,9 +52,9 @@ export function detectAgentIntent(text: string): AgentIntent | null {
 /** 서버에서 대신 진행할 수 있는 일(열린 일 · 화면을 띄우는 방식)의 표시 — 화면이 [서버에서 진행하기]를 달 수 있는 자리. 실제로 열지는 서버가 정한다(/api/agent) */
 export type AgentRemoteTarget = { planId: string; recipeId: string; title: string };
 
-/** 채팅에 띄울 한 줄과 버튼 — 준비된 일은 준비 화면으로, 준비 중인 일은 무엇을 해 줄지만 */
+/** 채팅에 띄울 한 줄과 버튼 — 준비된 일은 '계획서대로 준비했어요' + 준비 화면으로(핵심 값 세 줄은 화면이 덧붙인다), 준비 중인 일은 무엇을 해 줄지만 */
 export function agentReply(intent: AgentIntent, planId: string): { text: string; action: { label: string; href: string } | null; remote: AgentRemoteTarget | null } {
   const { recipe } = intent;
   if (recipe.status !== "ready") return { text: `${recipe.title}: 아직 준비하고 있어요. ${recipe.summary}`, action: { label: "할 수 있는 일 보기", href: `/plan/agent?planId=${encodeURIComponent(planId)}` }, remote: null };
-  return { text: `${recipe.title}에 넣을 내용을 준비해 뒀어요. 직접 하실 일: ${recipe.customerActions.join(" · ")}.`, action: { label: "넣을 내용 보기", href: `/plan/agent/${recipe.id}?planId=${encodeURIComponent(planId)}` }, remote: recipe.mode === "screen" ? { planId, recipeId: recipe.id, title: recipe.title } : null };
+  return { text: `${recipe.title}, 계획서대로 준비했어요.`, action: { label: "넣을 내용 보기", href: `/plan/agent/${recipe.id}?planId=${encodeURIComponent(planId)}` }, remote: recipe.mode === "screen" ? { planId, recipeId: recipe.id, title: recipe.title } : null };
 }

@@ -33,19 +33,24 @@
 .task { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
 .block { margin:0 0 28px; }
 .block h2 { margin:0 0 10px; font-size:1.0625rem; font-weight:700; line-height:1.5; }
-.steps { display:grid; gap:6px; margin:0; padding:0 0 0 22px; color:var(--app-body); font-size:.9375rem; line-height:1.6; }
-.actions { display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; }
-.actions li { padding:6px 10px; border:1px solid var(--app-line); border-radius:8px; background:var(--app-raised); color:var(--app-text); font-size:.875rem; line-height:1.5; }
+.block .lead { margin:0 0 4px; }
 .fields { display:grid; gap:0; margin:8px 0 12px; padding:0; list-style:none; border-top:1px solid var(--app-line); }
 .field { display:grid; gap:8px; min-width:0; padding:16px 0; border-bottom:1px solid var(--app-line); }
 .fieldHead { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; }
 .fieldHead h3 { margin:0; color:var(--app-muted); font-size:.875rem; font-weight:600; line-height:1.5; }
 .valueRow { display:flex; align-items:center; gap:4px; min-width:0; }
 .value { flex:1; min-width:0; margin:0; color:var(--app-text); font-size:1rem; font-weight:600; line-height:1.55; user-select:all; -webkit-user-select:all; }
-.valueRow > :not(.value) { flex:none; }
+.empty { flex:1; min-width:0; margin:0; color:var(--app-body); font-size:.9375rem; line-height:1.55; }
+.valueRow > button { flex:none; }
 .editor { display:flex; align-items:center; gap:8px; min-width:0; }
 .editor > input { flex:1; }
 .editor > button { flex:none; }
+/* 채팅 답 아래 핵심 값 세 줄 — 이름표는 좁게, 값은 낱말 단위로 꺾는다 */
+.summary { display:grid; gap:6px; max-width:420px; margin:10px 0 0; padding:12px 14px; border:1px solid var(--app-line); border-radius:12px; background:var(--app-surface); }
+.summary > div { display:grid; grid-template-columns:56px minmax(0,1fr); gap:8px; align-items:baseline; min-width:0; }
+.summary dt { color:var(--app-muted); font-size:.8125rem; line-height:1.5; }
+.summary dd { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-width:0; margin:0; color:var(--app-text); font-size:.9375rem; font-weight:600; line-height:1.5; }
+.summary dd > span:first-child { min-width:0; word-break:keep-all; overflow-wrap:anywhere; }
 .choices { display:flex; flex-wrap:wrap; gap:8px; }
 .note { margin:0; color:var(--app-muted); font-size:.8125rem; line-height:1.6; }
 .bar { flex:none; display:grid; justify-items:center; gap:6px; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--app-line); background:var(--app-surface); }
