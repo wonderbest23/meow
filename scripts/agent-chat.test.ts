@@ -18,8 +18,8 @@ const turn = read("../app/plan/chat/intake-ui/AgentTurn.tsx");
 const gate = read("../lib/agent/chat-ask.ts");
 
 // 1) 규칙은 lib/agent 한 곳
-assert.match(gate, /import \{ agentReply, detectAgentIntent \} from "\.\/intent"/, "채팅 가로채기 규칙은 lib/agent/intent 를 쓴다");
-assert.match(gate, /detectAgentIntent\(said\)/); assert.match(gate, /intent\?\.ask \? agentReply\(intent, planId\) : null/, "ask 가 참일 때만 답한다");
+assert.match(gate, /import \{ agentReply, compactSaid, detectAgentIntent \} from "\.\/intent"/, "채팅 가로채기 규칙은 lib/agent/intent 를 쓴다");
+assert.match(gate, /detectAgentIntent\(said\)/); assert.match(gate, /if \(!intent\?\.ask\) return null;\s+const reply = agentReply\(intent, planId\);/, "ask 가 참일 때만 답한다");
 assert.ok(!/fetch\(|\/api\/|llm|anthropic|openai/i.test(gate), "가로채기 규칙은 서버 · AI 를 부르지 않는다");
 assert.deepEqual(intake.match(/^import .*lib\/agent\/.*$/gm), ['import { agentChatReply } from "../../../lib/agent/chat-ask";'], "대화 칸이 lib/agent 에서 가져오는 것은 chat-ask 하나");
 assert.ok(!/detectAgentIntent|agentReply\(/.test(intake) && !/detectAgentIntent|agentReply\(/.test(turn), "화면 코드는 판단을 직접 하지 않는다");
@@ -57,7 +57,7 @@ for (const [id, said] of ASKS) {
   assert.ok(reply.text.startsWith(recipe.title), `${said}: 답은 그 일 이름으로 시작`);
   assert.ok(!reply.text.includes("\n") && reply.text.length <= 160, `${said}: 한 줄`);
   assert.ok(reply.action && reply.action.label.length <= 12, `${said}: 단추 하나`);
-  if (recipe.status === "ready") { assert.equal(reply.text, `${recipe.title}, 계획서대로 준비했어요.`, `${said}: 열린 일의 답`); assert.equal(reply.action!.label, "넣을 내용 보기"); }
+  if (recipe.status === "ready") { assert.ok([`${recipe.title}, 계획서대로 준비했어요.`, `${recipe.title}, 해 드릴 수 있어요. 계획서대로 준비했어요.`].includes(reply.text), `${said}: 열린 일의 답(할 수 있는지 물었으면 '해 드릴 수 있어요'가 먼저)`); assert.equal(reply.action!.label, "넣을 내용 보기"); }
   assert.match(reply.action!.href, /^\/plan\/agent(\/[a-z-]+)?\?planId=plan%20a%2F1$/, `${said}: 준비 화면 주소(사업 번호는 주소용으로 바꿔서)`);
 }
 assert.match(turn, /import \{ AppButton \} from "\.\.\/\.\.\/\.\.\/\.\.\/components\/app-button"/, "공통 버튼");
@@ -71,5 +71,26 @@ assert.ok(turn.indexOf("<p>{turn.text}</p>") < turn.indexOf("<AgentSummary") && 
 // 6) 화면 전용 말 — 저장 모양은 그대로
 assert.match(intake, /key: `agent:\$\{turn\.id\}`, place: \{ kind: "local" as const, after: turn\.after, at: turn\.at \}, value: <AgentTurn turn=\{turn\} \/>/, "한 목록(timeline)의 화면 전용 말로 그린다");
 assert.match(intake, /agentTurns\.planId === plan\.planId \?/, "다른 사업의 답이 섞이지 않는다");
+
+// 7) 띄어쓰기 · 가능 질문(2026-12-03 운영: "사업계획서전에 사업자등록 해줄수있어?" 가 대화 AI 로 가서 "대신 해 드리지 않아요"라는 답이 나갔다)
+//    규칙: 띄어쓰기는 뜻을 바꾸지 않는다 — 같은 말의 공백을 빼거나 넣어도 결과가 같다. '해 줄 수 있어? · 해 주나요 · 맡겨도 돼요'는 실행 부탁이다
+{
+  const squeeze = (text: string) => text.replace(/\s+/g, "");
+  const spread = (text: string) => text.replace(/(줄)(수)(있)/g, "$1 $2 $3").replace(/해(줘|주|줄)/g, "해 $1");
+  const asks = ["사업계획서전에 사업자등록 해줄수있어?", "사업자등록 해 줄 수 있어?", "사업자등록 해줄 수 있나요", "사업자 등록 해 주실 수 있을까요?", "사업자등록도 해주나요?", "사업자등록 맡겨도 돼요?",
+    "사업자등록 대신 해줄수있어요?", "사업자등록해줘", "사업자등록 해주세요", "사업자등록 좀 부탁드려요"];
+  for (const said of asks) for (const form of [said, squeeze(said), spread(said)]) {
+    const reply = agentChatReply(form, "plan_1");
+    assert.ok(reply, `실행 부탁으로 알아들어야 한다: ${form}`);
+    assert.match(reply!.text, /사업자등록/, form);
+    assert.ok(reply!.action?.href.includes("/plan/agent/biz-registration"), form);
+  }
+  // 할 수 있는지 묻는 말에는 물음에 먼저 답한다
+  assert.match(agentChatReply("사업계획서전에 사업자등록 해줄수있어?", "plan_1")!.text, /^사업자등록, 해 드릴 수 있어요\. 계획서대로 준비했어요\.$/);
+  assert.doesNotMatch(agentChatReply("사업자등록 해 줘", "plan_1")!.text, /해 드릴 수 있어요/);
+  // 손님의 답 · 다른 뜻의 질문은 띄어쓰기를 바꿔도 가로채지 않는다
+  for (const said of ["사업자등록은 이미 했고 다음 달에 시작해요", "사업자등록이 가능한 업종인가요?", "사업자등록 없이도 돼요?", "사업자등록이 뭐야?", "상품 등록을 대신 해 주는 서비스예요", "스마트스토어에 입점하고 싶어요"])
+    for (const form of [said, squeeze(said)]) assert.equal(agentChatReply(form, "plan_1"), null, `가로채면 안 되는 말: ${form}`);
+}
 
 console.log("agent chat: 실행 부탁은 서버 없이 답 한 줄 · 단추 하나, 나머지는 예전 흐름");

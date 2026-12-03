@@ -1,4 +1,4 @@
-import { agentReply, detectAgentIntent } from "./intent";
+import { agentReply, compactSaid, detectAgentIntent } from "./intent";
 import type { AgentRemoteTarget } from "./intent";
 
 /*
@@ -8,7 +8,10 @@ import type { AgentRemoteTarget } from "./intent";
  * 그런 말을 가로채면 손님 답이 저장되지 않는다. 그래서 우리에게 시키는 말로 끝날 때만('…해 줘 · 해 주세요 · 줄래요 · 부탁해요') 가로챈다.
  * 규칙 시험: scripts/agent-chat.test.ts
  */
-const REQUEST_END = /(줘|줘요|주세요|주세용|줄래|줄래요|주라|주실래요|주시겠어요|줄\s*수\s*있(어|어요|나요|을까요|니)|주실\s*수\s*있(나요|을까요)|부탁(해|해요|드려요|합니다|드립니다)?)\s*[.!?~ㅎㅋ]*$/;
+/* 공백을 모두 뺀 글의 끝으로 견준다 — 띄어쓰기는 뜻을 바꾸지 않는다(2026-12-03 운영: '사업자등록 해줄수있어?' 를 놓쳐 대화 AI 가 "대신 해 드리지 않아요"라고 답했다) */
+const REQUEST_END = /(줘|줘요|주세요|주세용|줄래|줄래요|주라|주실래요|주시겠어요|줄수있(어|어요|나요|을까요|니|냐|음)|주실수있(나요|을까요|어요)|해주나요|해주냐|해주시나요|맡겨도(돼|돼요|되나요|될까요)|부탁(해|해요|드려요|합니다|드립니다)?)[.!?~ㅎㅋ]*$/;
+/** 할 수 있는지 묻는 꼴 — 답은 물음에 먼저 답하는 말로 시작한다 */
+const CAN_YOU = /(줄수있|주실수있|해주나|해주냐|해주시나|맡겨도)[가-힣]*[.!?~ㅎㅋ]*$/;
 const MAX_LENGTH = 80;
 
 export type AgentChatReply = { text: string; action: { label: string; href: string } | null; /** 서버에서 대신 진행할 수 있는 일이면 그 자리 표시(lib/agent/intent.ts) */ remote?: AgentRemoteTarget | null };
@@ -16,7 +19,10 @@ export type AgentChatReply = { text: string; action: { label: string; href: stri
 /** 실행 부탁이면 채팅에 띄울 답 한 줄 · 단추, 아니면(일 이름만 나온 질문 · 손님 답 · 다른 말) null — null 이면 예전 흐름 그대로 간다 */
 export function agentChatReply(text: string, planId: string): AgentChatReply | null {
   const said = text.replace(/\s+/g, " ").trim();
-  if (!said || said.length > MAX_LENGTH || !REQUEST_END.test(said)) return null;
+  const packed = compactSaid(said);
+  if (!said || said.length > MAX_LENGTH || !REQUEST_END.test(packed)) return null;
   const intent = detectAgentIntent(said);
-  return intent?.ask ? agentReply(intent, planId) : null;
+  if (!intent?.ask) return null;
+  const reply = agentReply(intent, planId);
+  return intent.recipe.status === "ready" && CAN_YOU.test(packed) ? { ...reply, text: reply.text.replace(`${intent.recipe.title}, `, `${intent.recipe.title}, 해 드릴 수 있어요. `) } : reply;
 }

@@ -27,8 +27,12 @@ const WORDS: Record<string, RegExp> = {
   "insurance": /4대\s*보험/,
   "gov-support": /지원\s*사업|정책\s*자금|정부\s*지원/,
 };
-/** 부탁하는 말 — '해 줘 · 해 주세요 · 하고 싶어 · 신청할래 · 대신 · 도와줘 · 진행해' */
-const ASK = /해\s*줘|해\s*주세요|해줄래|해\s*주라|하고\s*싶|할래|할게|하자|대신|도와|진행|시작해|신청|준비해|올려\s*줘|찾아\s*줘|만들어\s*줘|알아봐\s*줘/;
+/** 띄어쓰기는 뜻을 바꾸지 않는다 — 부탁하는 말은 공백을 모두 뺀 글로 견준다('해줄수있어?' = '해 줄 수 있어?', 2026-12-03 운영) */
+export const compactSaid = (text: string) => text.replace(/\s+/g, "");
+/** 부탁하는 말(공백 뺀 글 기준) — '해 줘 · 해 주세요 · 해 줄 수 있어? · 해 주나요 · 맡겨도 돼 · 하고 싶어 · 신청할래 · 대신 · 도와줘 · 진행해' */
+const ASK = /부탁|해줘|해주세요|해줄래|해주라|해줄수있|해주실수있|해주나|해주냐|해주시나|맡겨|맡길|하고싶|할래|할게|하자|대신|도와|진행|시작해|신청|준비해|올려줘|찾아줘|만들어줘|알아봐줘/;
+/** 우리에게 시키는 것이 분명한 말 — 묻는 꼴이어도 실행 부탁이다 */
+const DIRECT = /부탁|해줘|해주세요|해줄수있|해주실수있|해주나|해주냐|해주시나|맡겨|대신|도와/;
 /** 묻기만 하는 말 — 실행이 아니라 설명을 원한다 */
 const QUESTION_ONLY = /(뭐|무엇|뭔지|어떻게|언제|왜|얼마|꼭|필요).{0,12}(야|예요|인가요|나요|해요|돼요|되나요|죠|\?)\s*$/;
 
@@ -45,7 +49,8 @@ export function detectAgentIntent(text: string): AgentIntent | null {
   const hit = AGENT_RECIPES.filter((recipe) => WORDS[recipe.id]?.test(said));
   if (!hit.length) return null;
   const recipe = hit.find((item) => item.id === "office-contract") ?? hit[0];
-  const ask = ASK.test(said) && !(QUESTION_ONLY.test(said) && !/해\s*줘|해\s*주세요|대신|도와/.test(said));
+  const packed = compactSaid(said);
+  const ask = ASK.test(packed) && !(QUESTION_ONLY.test(said) && !DIRECT.test(packed));
   return { recipe, ask };
 }
 
