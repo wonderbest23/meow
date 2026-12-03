@@ -1,0 +1,70 @@
+import type { AgentField, AgentRecipe, AgentStage } from "./types";
+
+const f = (label: string, extra: Partial<AgentField> = {}): AgentField => ({ label, verified: false, ...extra });
+const me = (label: string, note?: string): AgentField => ({ label, customerOnly: true, note, verified: false });
+
+export const AGENT_STAGES: AgentStage[] = ["준비", "등록", "돈", "판매", "홍보", "세금", "사람", "지원"];
+export const MODE_LABEL = { remote: "알아서 해 드려요", screen: "화면을 띄워 채워 드려요", official: "연결해 두면 알아서 돌아요", guide: "직접 하셔야 해요 · 준비를 도와요" } as const;
+
+/** 작업 설명서 — 일마다 한 장. 새 일은 여기에 한 장을 더하고 시험을 통과시키면 된다 */
+export const AGENT_RECIPES: AgentRecipe[] = [
+  { id: "brand-search", stage: "준비", title: "상호 · 상표 겹침 찾기", summary: "같은 이름의 상표가 이미 있는지 찾아 정리해요.", mode: "remote",
+    site: { name: "키프리스", url: "https://www.kipris.or.kr/" }, customerActions: [], fields: [f("찾을 이름", { vaultKey: "brandName" }), f("업종", { vaultKey: "industry" })],
+    done: "겹치는 상표 목록과 쓸 수 있는지 판단을 받아요.", status: "soon" },
+  { id: "office-search", stage: "준비", title: "소호오피스 찾기 · 비교", summary: "지역과 예산에 맞는 곳을 찾아 가격 · 조건을 비교해요.", mode: "remote",
+    customerActions: [], fields: [f("찾을 지역", { vaultKey: "address" })], done: "후보 3곳의 비교표를 받아요.", status: "soon" },
+  { id: "office-contract", stage: "준비", title: "소호오피스 계약", summary: "고른 곳의 신청서를 채워 드려요.", mode: "screen",
+    customerActions: ["계약 서명", "결제"], fields: [f("상호", { vaultKey: "bizName" }), f("업종", { vaultKey: "industry" }), me("계약자 이름 · 연락처")],
+    done: "계약서와 사업장 주소를 받아요.", status: "soon" },
+  { id: "biz-registration", stage: "등록", title: "사업자등록", summary: "신청서에 넣을 내용을 칸 순서대로 준비해 드려요.", mode: "screen",
+    site: { name: "홈택스", url: "https://hometax.go.kr/" }, customerActions: ["간편인증 로그인", "내용 확인", "제출"],
+    fields: [
+      me("이름 · 주민등록번호 · 연락처", "로그인하면 홈택스가 채워요. 오늘창업은 받지 않아요."),
+      f("상호(단체명)", { vaultKey: "bizName" }),
+      f("개업일", { vaultKey: "openDate" }),
+      f("사업장 주소", { vaultKey: "address", note: "집에서 시작하면 집 주소를 넣어요." }),
+      f("업종(업태 · 종목)", { vaultKey: "industry", note: "홈택스에서 업종 코드를 검색해 고를 때 이 말로 찾아요." }),
+      f("사업자 유형", { vaultKey: "taxType", note: "간이 · 일반 · 면세 가운데 직접 고르셔야 해요." }),
+      f("사업장 구분(자가 · 임차)", { vaultKey: "premises", note: "빌린 곳이면 임대차계약서 사진이 필요해요." }),
+      f("종업원 수", { vaultKey: "employees" }),
+      f("온라인 판매처 이름", { vaultKey: "mallName", note: "온라인으로 팔 때만." }),
+      f("온라인 판매처 주소", { vaultKey: "mallUrl", note: "온라인으로 팔 때만." }),
+    ],
+    done: "접수 번호가 나오고, 보통 며칠 안에 사업자등록증이 나와요.", status: "ready" },
+  { id: "mail-order", stage: "등록", title: "통신판매업 신고", summary: "온라인으로 팔려면 필요한 신고예요. 넣을 내용을 준비해 드려요.", mode: "screen",
+    site: { name: "정부24", url: "https://www.gov.kr/" }, customerActions: ["본인 인증", "내용 확인", "제출"],
+    fields: [me("대표자 이름 · 주민등록번호 · 연락처"), f("상호", { vaultKey: "bizName" }), f("사업장 주소", { vaultKey: "address" }), f("파는 것", { vaultKey: "items" }), f("온라인 판매처 주소", { vaultKey: "mallUrl" }), me("구매안전서비스 이용 확인증", "결제사나 입점한 곳에서 내려받아요.")],
+    done: "신고증이 나와요.", law: "행정사", status: "soon" },
+  { id: "license-tax", stage: "등록", title: "등록면허세 내기", summary: "통신판매업 신고 뒤에 내는 세금이에요. 내는 화면까지 안내해요.", mode: "screen",
+    site: { name: "위택스", url: "https://www.wetax.go.kr/" }, customerActions: ["본인 인증", "납부"], fields: [me("납부자 정보")], done: "납부 확인증이 나와요.", status: "soon" },
+  { id: "food-permit", stage: "등록", title: "음식점 · 제조 영업신고", summary: "서류와 순서를 준비해 드려요. 위생교육과 현장 확인은 직접 하셔야 해요.", mode: "guide",
+    customerActions: ["위생교육 받기", "현장 확인", "제출"], fields: [f("상호", { vaultKey: "bizName" }), f("사업장 주소", { vaultKey: "address" }), f("업종", { vaultKey: "industry" })],
+    done: "영업신고증이 나와요.", law: "행정사", status: "soon" },
+  { id: "corp-setup", stage: "등록", title: "법인 설립", summary: "설립 서류에 넣을 내용을 준비해 드려요.", mode: "screen",
+    site: { name: "온라인법인설립", url: "https://www.startbiz.go.kr/" }, customerActions: ["인증서 서명", "출자금 입금", "제출"], fields: [f("상호", { vaultKey: "bizName" }), f("본점 주소", { vaultKey: "address" }), f("사업 목적", { vaultKey: "industry" }), me("임원 · 주주 정보")],
+    done: "법인 등기와 사업자등록증이 나와요.", law: "법무사", status: "soon" },
+  { id: "bank-account", stage: "돈", title: "사업자 통장", summary: "은행 앱에서만 만들 수 있어요. 준비물을 알려 드려요.", mode: "guide",
+    customerActions: ["은행 앱에서 본인 확인", "계좌 개설"], fields: [f("상호", { vaultKey: "bizName" })], done: "사업자 계좌 번호가 생겨요.", status: "soon" },
+  { id: "pg-signup", stage: "돈", title: "결제사(PG) 가입", summary: "가입 신청서와 서류를 준비해 드려요.", mode: "screen",
+    customerActions: ["서명", "심사 기다리기"], fields: [f("상호", { vaultKey: "bizName" }), f("파는 것", { vaultKey: "items" }), f("판매처 주소", { vaultKey: "mallUrl" }), me("대표자 정보 · 통장 사본")], done: "결제 연동 열쇠가 나와요.", status: "soon" },
+  { id: "domain", stage: "판매", title: "도메인 · 홈페이지", summary: "쓸 수 있는 주소를 찾고 신청 화면을 채워 드려요.", mode: "screen",
+    customerActions: ["로그인", "결제"], fields: [f("원하는 이름", { vaultKey: "brandName" })], done: "내 주소로 홈페이지가 열려요.", status: "soon" },
+  { id: "smartstore-join", stage: "판매", title: "스마트스토어 입점", summary: "입점 신청서에 넣을 내용을 준비해 드려요.", mode: "screen",
+    site: { name: "스마트스토어 판매자센터", url: "https://sell.smartstore.naver.com/" }, customerActions: ["네이버 로그인", "본인 인증", "제출"], fields: [f("스토어 이름", { vaultKey: "mallName" }), f("파는 것", { vaultKey: "items" }), f("상호", { vaultKey: "bizName" }), me("대표자 정보 · 정산 계좌")], done: "스토어 주소가 생겨요.", status: "soon" },
+  { id: "product-listing", stage: "판매", title: "상품 등록", summary: "상품 글과 사진을 만들어 판매처에 올려요.", mode: "official",
+    customerActions: ["처음 한 번 판매처 연결"], fields: [f("파는 것", { vaultKey: "items" })], done: "판매처에 상품이 보여요.", status: "soon" },
+  { id: "local-listing", stage: "판매", title: "네이버 플레이스 · 카카오 채널 · 당근 등록", summary: "가게 정보를 채워 드려요.", mode: "screen",
+    customerActions: ["로그인", "사업자 확인"], fields: [f("상호", { vaultKey: "bizName" }), f("주소", { vaultKey: "address" }), f("업종", { vaultKey: "industry" })], done: "지도와 채널에 가게가 보여요.", status: "soon" },
+  { id: "instagram-post", stage: "홍보", title: "인스타 글 · 예약 올리기", summary: "글과 이미지를 만들어 정한 시간에 올려요.", mode: "official",
+    customerActions: ["처음 한 번 계정 연결"], fields: [f("파는 것", { vaultKey: "items" }), f("상호", { vaultKey: "bizName" })], done: "정한 시간에 글이 올라가요.", status: "soon" },
+  { id: "tax-invoice", stage: "세금", title: "세금계산서 발행", summary: "발행 내용을 채워 드려요.", mode: "screen",
+    site: { name: "홈택스", url: "https://hometax.go.kr/" }, customerActions: ["간편인증 로그인", "발행"], fields: [me("거래처 정보 · 금액")], done: "발행 번호가 나와요.", law: "세무사", status: "soon" },
+  { id: "tax-filing", stage: "세금", title: "부가세 · 종합소득세 신고", summary: "신고서에 넣을 내용을 준비해 드려요. 세무사 확인이 끝난 뒤에 열어요.", mode: "screen",
+    site: { name: "홈택스", url: "https://hometax.go.kr/" }, customerActions: ["간편인증 로그인", "내용 확인", "제출"], fields: [me("매출 · 매입 자료")], done: "접수증이 나와요.", law: "세무사", status: "soon" },
+  { id: "insurance", stage: "사람", title: "직원 4대보험 신고", summary: "신고서에 넣을 내용을 준비해 드려요.", mode: "screen",
+    site: { name: "4대보험", url: "https://www.4insure.or.kr/" }, customerActions: ["인증서 로그인", "제출"], fields: [f("상호", { vaultKey: "bizName" }), f("직원 수", { vaultKey: "employees" }), me("직원 정보")], done: "접수 번호가 나와요.", status: "soon" },
+  { id: "gov-support", stage: "지원", title: "정부 지원사업 · 정책자금", summary: "맞는 공고를 찾고 신청서를 써 드려요.", mode: "screen",
+    site: { name: "K-스타트업", url: "https://www.k-startup.go.kr/" }, customerActions: ["로그인", "내용 확인", "제출"], fields: [f("상호", { vaultKey: "bizName" }), f("업종", { vaultKey: "industry" }), f("주소", { vaultKey: "address" }), me("대표자 정보")], done: "접수 번호가 나와요.", status: "soon" },
+];
+
+export const findRecipe = (id: string) => AGENT_RECIPES.find((recipe) => recipe.id === id);
