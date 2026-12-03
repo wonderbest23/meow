@@ -22,7 +22,7 @@ export function applyIntakeResources(plan: ServerPlan, coach: CoachState, intake
     if (previous && (previous.quote || String(previous.value ?? "")).trim() === raw) continue;
     const parsed = parseResourceLimit(raw, key), unknown = parsed.status === "missing" || parsed.status === "unknown";
     if (id === "budget" || id === "hoursPerWeek") applyIntakeAnswer(plan, coach, intake, { ...command, requestId: `${command.requestId}:${key}`, action: "answer", questionId: id, value: raw, unknown }, at);
-    else intake.answers[id] = { status: unknown ? "unknown" : "answered", value: raw, quote: raw, messageId: command.requestId, at };
+    else intake.answers[id] = { status: unknown ? "unknown" : "answered", value: raw, quote: raw, messageId: command.requestId, at, source: "user" };
     changed.push(`${RESOURCE_LABELS[key]} ${unknown ? "아직 미정" : raw}`);
   }
   // 질문·답 말풍선(applyIntakeAnswer 가 붙인 것)은 빼고, 고친 내용 한 줄만 남긴다

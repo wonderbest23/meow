@@ -1,3 +1,4 @@
+import { isHeard, isServiceFilled, type AnswerSource } from "./answer-source";
 import type { IntakeJob } from "./intake-types";
 
 export const IDEA_CALL_TIMEOUT_MS = 60_000;
@@ -53,9 +54,9 @@ export function understandSaveOnTime(startedAt: number, nowMs: number): boolean 
  * 바로 누른 '사업 방향 정리하기'가 '다른 화면에서 수정됐어요'(409)로 막혔다(2026-11-18 운영, 준비 자금 · 주당 시간까지 답한 손님).
  * 업종 기준값(:estimate · :guess:estimate)과 읽기가 넣은 값(:said)은 손님이 답한 것이 아니다. 사업 문장 · 업종 칸은 세지 않는다.
  */
-export function understandStillUseful(answers: Record<string, { messageId: string } | undefined>, hasDesign: boolean): boolean {
+export function understandStillUseful(answers: Record<string, { messageId: string; source?: AnswerSource } | undefined>, hasDesign: boolean): boolean {
   if (hasDesign) return false;
-  return !Object.entries(answers).some(([id, answer]) => answer && id !== "business" && id !== "industry" && !answer.messageId.endsWith(":estimate") && !answer.messageId.endsWith(":said"));
+  return !Object.entries(answers).some(([id, answer]) => answer && id !== "business" && id !== "industry" && !isServiceFilled(answer) && !isHeard(answer));
 }
 
 /*
@@ -63,6 +64,6 @@ export function understandStillUseful(answers: Record<string, { messageId: strin
  * 보통 사업 문장은 낱말 기준표가 먼저 칸을 채워(:estimate) 다음 질문이 준비 예산이다 — 읽기는 그 질문을 바꾸지 않으므로(intake-service understand 가 지킨다) 기다리지 않는다.
  * 기준표가 아무 칸도 못 채운 말('퇴사하고 싶다 돈 벌고 싶다')은 읽기가 사업을 새로 잡고 칸을 모두 채워 질문이 통째로 바뀐다 — 이때만 기다린다(예전과 같다).
  */
-export function understandHoldsQuestion(answers: Record<string, { messageId: string } | undefined>): boolean {
-  return !Object.values(answers).some(answer => answer?.messageId.endsWith(":estimate"));
+export function understandHoldsQuestion(answers: Record<string, { messageId: string; source?: AnswerSource } | undefined>): boolean {
+  return !Object.values(answers).some(answer => isServiceFilled(answer));
 }

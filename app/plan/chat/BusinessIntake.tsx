@@ -1,5 +1,6 @@
 "use client";
 
+import { isHeard, isServiceFilled } from "../../../lib/plan-builder/answer-source";
 import { koreanNumeralsToDigits } from "../../../lib/plan-builder/answer-number";
 import { chaptersForType } from "../../../lib/plan-builder/blueprint";
 import { PREVIEW_SECTION_COUNT } from "../../../lib/plan-builder/free-tier";
@@ -2105,22 +2106,23 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   // 작은 전환 하나로 고른다 — 첫 글을 보내기 전에는 시작 방식만 정하고(서버를 부르지 않는다), 시작한 뒤에는 서버가 채운 값을 걷거나 다시 채운다
   const depthPick = !studioRoute && !loginGate && !aiBusy && (plan ? !plan.hasDocuments && plan.intake.mode !== "operating" : coach && newEntry && !replyTurn);
   // 업종 기준값으로 채운 답(메시지 번호가 :estimate 로 끝난다)과 문장에서 읽은 답(:said) — 계획서를 만들기 전, 일반 모드에서만 보인다
-  const answerChips = (suffix: string) => plan && !plan.hasDocuments && plan.intake.depth !== "expert" ? plan.questions.flatMap(item => {
+  const answerChips = (kind: "filled" | "heard") => plan && !plan.hasDocuments && plan.intake.depth !== "expert" ? plan.questions.flatMap(item => {
     const answer = plan.intake.answers[item.id];
-    if (!answer?.messageId?.endsWith(suffix) || answer.status !== "answered") return [];
+    // 출처는 기록(answer-source)으로 본다 — 채운 값(기준값 · 짐작) / 알아들은 값(첫 말 읽기 · 낱말 규칙)
+    if (!answer || !(kind === "filled" ? isServiceFilled(answer) : isHeard(answer)) || answer.status !== "answered") return [];
     const option = item.options?.find(choice => choice.value === answer.value)?.label;
     const shown = option ?? (typeof answer.quote === "string" && answer.quote ? answer.quote : Array.isArray(answer.value) ? answer.value.join(", ") : `${answer.value ?? ""}`);
     // 숫자만 남은 값에는 질문의 단위를 붙인다('9000' → '9000원')
     // batch: 같은 번에 채운 답은 메시지 번호가 같다('요청번호:estimate') — 채움 상자 재생을 묶음 단위로 정한다(fill-thinking.ts)
     return [{ id: item.id, label: item.label, value: coachFieldDisplay(/^\d[\d,]*$/.test(shown) ? `${shown}${item.unit ?? ""}` : shown), batch: answer.messageId }];
   }) : [];
-  const filledAnswers = answerChips(":estimate");
+  const filledAnswers = answerChips("filled");
   /*
    * 일할 곳('상가 1층')은 질문의 답이 아니라 시작 준비가 읽는 기록이다(intake.workplace) — 손님이 적은 구절이 있으면 알아들은 줄 끝에 같이 보인다.
    * 고칠 질문이 없으니 누르는 단추가 아니라 표시만 한다(fixed). 손님 여정 2026-11-30 2회차 장면 04: '상가 1층'이 줄에 없었다
    */
   const workplaceSaid = plan && !plan.hasDocuments && plan.intake.depth !== "expert" && plan.intake.workplaceQuote ? [{ id: "__workplace", label: "일할 곳", value: plan.intake.workplaceQuote, batch: "", fixed: true }] : [];
-  const saidAnswers: Array<{ id: string; label: string; value: string; batch: string; fixed?: boolean }> = [...answerChips(":said"), ...workplaceSaid];
+  const saidAnswers: Array<{ id: string; label: string; value: string; batch: string; fixed?: boolean }> = [...answerChips("heard"), ...workplaceSaid];
   /*
    * 일반 모드: 사업 문장을 적으면 AI로 한 번 읽어 말한 값을 기준값 대신 넣는다(/api/plan/chat/understand, 약 15원 · 2~4초).
    * 기다리지 않는다 — 기준값으로 먼저 진행하고, 읽은 것이 오면 다시 불러와 '이렇게 알아들었어요'로 보인다. 실패하면 아무 일도 없다.
