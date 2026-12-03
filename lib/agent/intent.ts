@@ -1,0 +1,57 @@
+import { AGENT_RECIPES } from "./recipes";
+import type { AgentRecipe } from "./types";
+
+/*
+ * 손님 말에서 '이 일을 해 달라'는 부탁을 알아듣는다 — 실제 AI 없이 도는 규칙(가짜 AI · 값싼 1차 거름).
+ * 실제 AI(도구 호출)를 붙여도 이 규칙이 먼저 본다: 뻔한 부탁에 AI 비용을 쓰지 않는다.
+ * 규칙(scripts/agent-recipes.test.ts): 일 이름만 말한 것(설명 · 질문)은 실행 부탁이 아니다. 부탁하는 말이 함께 있어야 한다.
+ */
+const WORDS: Record<string, RegExp> = {
+  "brand-search": /상표|상호.{0,6}(겹|검색|중복)|이름.{0,6}(겹|중복)/,
+  "office-search": /(소호|공유)\s*(오피스|사무실).{0,8}(찾|비교|추천|알아)/,
+  "office-contract": /(소호|공유)\s*(오피스|사무실).{0,8}계약/,
+  "biz-registration": /사업자\s*(등록|신고|내)|사업자\s*등록증/,
+  "mail-order": /통신\s*판매(업)?/,
+  "license-tax": /등록\s*면허세/,
+  "food-permit": /영업\s*신고|위생\s*교육/,
+  "corp-setup": /법인.{0,4}(설립|만들|세우)/,
+  "bank-account": /사업자\s*(통장|계좌)/,
+  "pg-signup": /(결제사|PG|피지|카드\s*결제).{0,8}(가입|신청|붙|연동)/i,
+  "domain": /도메인/,
+  "smartstore-join": /스마트\s*스토어.{0,8}(입점|가입|열|개설|만들)/,
+  "product-listing": /상품.{0,4}(등록|올려)/,
+  "local-listing": /(플레이스|카카오\s*채널|당근).{0,8}(등록|만들|개설)/,
+  "instagram-post": /인스타.{0,10}(올려|예약|업로드|게시)/,
+  "tax-invoice": /세금\s*계산서/,
+  "tax-filing": /(부가세|부가가치세|종합\s*소득세|종소세).{0,8}(신고|내)/,
+  "insurance": /4대\s*보험/,
+  "gov-support": /지원\s*사업|정책\s*자금|정부\s*지원/,
+};
+/** 부탁하는 말 — '해 줘 · 해 주세요 · 하고 싶어 · 신청할래 · 대신 · 도와줘 · 진행해' */
+const ASK = /해\s*줘|해\s*주세요|해줄래|해\s*주라|하고\s*싶|할래|할게|하자|대신|도와|진행|시작해|신청|준비해|올려\s*줘|찾아\s*줘|만들어\s*줘|알아봐\s*줘/;
+/** 묻기만 하는 말 — 실행이 아니라 설명을 원한다 */
+const QUESTION_ONLY = /(뭐|무엇|뭔지|어떻게|언제|왜|얼마|꼭|필요).{0,12}(야|예요|인가요|나요|해요|돼요|되나요|죠|\?)\s*$/;
+
+/** 알아듣는 말이 있는 일 — 시험이 모든 일에 있는지 본다 */
+export const AGENT_INTENT_IDS = Object.keys(WORDS);
+
+export type AgentIntent = { recipe: AgentRecipe; ask: boolean };
+
+/** 손님 말이 가리키는 일. ask 가 참이면 실행 부탁, 거짓이면 일 이름만 나온 말(설명 · 질문) */
+export function detectAgentIntent(text: string): AgentIntent | null {
+  const said = text.replace(/\s+/g, " ").trim();
+  if (!said || said.length > 200) return null;
+  // 더 구체적인 일이 먼저다(소호오피스 계약 > 찾기, 스마트스토어 입점 > 상품 등록)
+  const hit = AGENT_RECIPES.filter((recipe) => WORDS[recipe.id]?.test(said));
+  if (!hit.length) return null;
+  const recipe = hit.find((item) => item.id === "office-contract") ?? hit[0];
+  const ask = ASK.test(said) && !(QUESTION_ONLY.test(said) && !/해\s*줘|해\s*주세요|대신|도와/.test(said));
+  return { recipe, ask };
+}
+
+/** 채팅에 띄울 한 줄과 버튼 — 준비된 일은 준비 화면으로, 준비 중인 일은 무엇을 해 줄지만 */
+export function agentReply(intent: AgentIntent, planId: string): { text: string; action: { label: string; href: string } | null } {
+  const { recipe } = intent;
+  if (recipe.status !== "ready") return { text: `${recipe.title}은(는) 준비하고 있어요. ${recipe.summary}`, action: { label: "할 수 있는 일 보기", href: `/plan/agent?planId=${encodeURIComponent(planId)}` } };
+  return { text: `${recipe.title}, 넣을 내용을 준비해 뒀어요. ${recipe.customerActions.join(" · ")}은 직접 하셔야 해요.`, action: { label: "넣을 내용 보기", href: `/plan/agent/${recipe.id}?planId=${encodeURIComponent(planId)}` } };
+}
