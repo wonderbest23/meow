@@ -171,6 +171,16 @@ function claimFailureReason(error: unknown) {
   };
 }
 
+/** DB 격리 장치가 거절한 오류인가 — 오류 자신이나 그 원인(cause)의 글에 PLAN_QUARANTINED 가 있다 */
+function isQuarantineRefusal(error: unknown): boolean {
+  for (let current: unknown = error, depth = 0; current && depth < 4; depth++) {
+    const record = current as { message?: unknown; cause?: unknown };
+    if (typeof record.message === "string" && record.message.includes("PLAN_QUARANTINED")) return true;
+    current = record.cause;
+  }
+  return false;
+}
+
 export async function claimGuestProjects(userId: string, previousGuestHash: string | null) {
   const supabase = getServerSupabase();
   if (!supabase) return;
@@ -199,6 +209,16 @@ export async function claimGuestProjects(userId: string, previousGuestHash: stri
     await claimLegacyProjects(userId, userHash, null);
   } catch (error) {
     // 예전엔 이유를 남기지 않아 운영에서 원인을 알 수 없었다
+    /*
+     * DB 가 '격리'로 거절한 경우(옮기기 함수 · 예전 자료 옮기기 어느 단계든): 옮기기만 미루고 로그인은 이어 간다.
+     * 격리는 잠깐의 오류가 아니라 풀릴 때까지 계속되는 상태다 — 예전처럼 막으면 격리된 옛 사업이 있는 계정은 로그인 전에 뭔가 적기만 하면
+     * 몇 번을 해도 로그인하지 못했다(2026-12-03 운영: 운영자 계정이 '작성한 사업을 계정에 연결하지 못했어요'로 잠김).
+     * 위의 profileBlocked 확인은 DB 의 owner_affected 보다 좁아서 이 경우를 놓친다. 손님 쪽 사업은 지우지도 옮기지도 않았으므로 잃는 것이 없다.
+     */
+    if (isQuarantineRefusal(error)) {
+      console.info("[account-link]", JSON.stringify({ event: "plan-claim-deferred-quarantine", reason: claimFailureReason(error) }));
+      return;
+    }
     console.error("[account-link]", JSON.stringify({ event: "plan-claim-failed", reason: claimFailureReason(error) }));
     // 손님 쪽에 옮길 것이 없으면 잃을 것도 없다 — 로그인은 이어 가고(계정의 사업은 그대로), 다음 로그인 때 다시 옮겨 본다
     if (!originalGuestHash || originalGuestHash === userHash || !(await guestHasWork(supabase, originalGuestHash))) {
