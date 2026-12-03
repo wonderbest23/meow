@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { agentChatReply } from "../lib/agent/chat-ask";
+import { AGENT_RECIPES } from "../lib/agent/recipes";
+import { dailyRunLimit, runnerConfig } from "../lib/agent/remote/config";
+import { agentRemoteAvailable, readAgentRun, remoteRecipe, renewAgentTicket, runnerVault, runnerViewport, startAgentRun, stopAgentRun, type AgentDeps, type AgentIdentity, type AgentPlan } from "../lib/agent/remote/service";
+import { agentRunKey, cleanSavedRun } from "../lib/agent/remote/storage";
+import { AGENT_KEY_HEADER, ownerAlias, verifyLiveToken } from "../lib/agent/remote/token";
+import { VAULT_INPUT } from "../lib/agent/vault";
+
+/*
+ * 서버 가상 브라우저 작업의 웹 쪽 규칙 — 진짜 AI 비용이 드는 기능이라 문이 먼저다. 작업 서버는 가짜(fetch 대역).
+ * 1) 문 걸기: 설정 없음 · 로그인 안 함 · 운영자 아님 · 열리지 않은 일 · 남의 사업 · 하루 상한 → 시작하지 못하고, 작업 서버를 부르지도 않는다
+ * 2) 작업 서버로 가는 것: 머리글 x-agent-key + 정해진 다섯 칸뿐. owner 는 가명, vault 는 '내 사업 정보' 칸만(개인정보 칸은 자리가 없다)
+ * 3) 손님에게 가는 것: 열쇠가 없다. 입장권은 그 작업 · 그 손님 것만 통한다
+ * 4) 남의 작업: 조회 · 입장권 · 중지 모두 없는 작업과 똑같이 404
+ * 5) 화면: 열쇠 · 작업 서버 주소를 모른다. 부르는 서버는 /api/agent/* 뿐. 기능이 꺼져 있으면 지금 화면 그대로
+ * 6) 이 기기에 적어 두는 것은 작업 번호와 그 말뿐 — 모양이 틀리거나 하루가 지나면 버린다
+ */
+const KEY = "k".repeat(40);
+const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY };
+const OPERATOR: AgentIdentity = { userId: "user-operator", email: "op@example.com", ownerHash: "hash-op" };
+const CUSTOMER: AgentIdentity = { userId: "user-customer", email: "someone@example.com", ownerHash: "hash-someone" };
+const OTHER_OPERATOR: AgentIdentity = { userId: "user-operator-2", email: "op2@example.com", ownerHash: "hash-op2" };
+const coach = { state: { version: "test", messages: [], business: { name: "달빛 반찬" }, fields: [{ key: "offer", value: "수제 반찬 세트" }] } };
+const PLANS: Record<string, AgentPlan[]> = { "hash-op": [{ id: "plan-1", title: "달빛 반찬", answers: { __business_coach: coach } }], "hash-op2": [{ id: "plan-2", title: "다른 가게", answers: {} }] };
+
+type Call = { url: string; method: string; headers: Record<string, string>; body: Record<string, unknown> | null };
+function world(overrides: Partial<{ env: Record<string, string | undefined>; limit: number; startStatus: number }> = {}) {
+  const calls: Call[] = [];
+  const runs = new Map<string, { owner: string; stopped: boolean }>();
+  const counts = new Map<string, number>();
+  const runner: typeof fetch = async (input, init) => {
+    const url = String(input), method = init?.method ?? "GET";
+    const headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>).map(([name, value]) => [name.toLowerCase(), value]));
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : null;
+    calls.push({ url, method, headers, body });
+    const reply = (status: number, json: unknown) => new Response(JSON.stringify(json), { status, headers: { "content-type": "application/json" } });
+    if (headers[AGENT_KEY_HEADER] !== KEY) return reply(401, { error: "unauthorized" });
+    const path = new URL(url).pathname.split("/").filter(Boolean);
+    if (method === "POST" && path.length === 1 && path[0] === "runs") {
+      if (overrides.startStatus) return reply(overrides.startStatus, { error: "no" });
+      const runId = `run-${runs.size + 1}`;
+      runs.set(runId, { owner: String(body?.owner), stopped: false });
+      return reply(200, { runId });
+    }
+    const run = runs.get(path[1] ?? "");
+    if (!run) return reply(404, { error: "not found" });
+    // 작업 서버가 실수로 다른 것을 실어 보내도(vault · 열쇠 같은 것) 손님에게 넘기지 않는지 보려고 일부러 섞는다
+    if (method === "GET" && path.length === 2) return reply(200, { id: path[1], owner: run.owner, recipeId: "biz-registration", status: run.stopped ? "stopped" : "running", steps: [{ n: 1, at: 1, by: "agent", text: "사이트를 열었어요", secret: "x" }], handoff: null, result: null, ended: null, startedAt: 1, endedAt: null, vault: { bizName: "새면 안 됨" }, key: KEY });
+    if (method === "POST" && path[2] === "stop") { run.stopped = true; return reply(200, { ok: true }); }
+    return reply(404, { error: "not found" });
+  };
+  const deps: AgentDeps = {
+    env: overrides.env ?? ENV, fetch: runner,
+    isOperator: (email) => email === "op@example.com" || email === "op2@example.com",
+    loadPlan: async (ownerHash, planId) => PLANS[ownerHash]?.find((plan) => plan.id === planId) ?? null,
+    countDailyStart: async (userId, limit) => { const next = (counts.get(userId) ?? 0) + 1; counts.set(userId, next); return next <= (overrides.limit ?? limit); },
+  };
+  return { calls, runs, deps };
+}
+const code = (result: { body: unknown }) => (result.body as { error?: { code?: string } }).error?.code;
+const START = { planId: "plan-1", recipeId: "biz-registration" };
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+(async () => {
+  // 설정 — 주소와 열쇠가 둘 다 있고 모양이 맞을 때만 켜진다
+  assert.equal(runnerConfig({}), null);
+  assert.equal(runnerConfig({ AGENT_RUNNER_URL: "https://runner.example" }), null, "열쇠 없음");
+  assert.equal(runnerConfig({ AGENT_RUNNER_KEY: KEY }), null, "주소 없음");
+  assert.equal(runnerConfig({ AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: "short" }), null, "짧은 열쇠");
+  assert.equal(runnerConfig({ AGENT_RUNNER_URL: "http://runner.example", AGENT_RUNNER_KEY: KEY }), null, "https 가 아닌 바깥 주소");
+  assert.equal(runnerConfig({ AGENT_RUNNER_URL: "http://127.0.0.1:60242", AGENT_RUNNER_KEY: KEY, NODE_ENV: "production" }), null, "운영 빌드는 내 컴퓨터 주소를 받지 않는다");
+  assert.equal(runnerConfig({ AGENT_RUNNER_URL: "https://user:pw@runner.example", AGENT_RUNNER_KEY: KEY }), null, "주소에 비밀값을 넣지 않는다");
+  assert.equal(runnerConfig({ AGENT_RUNNER_URL: "not a url", AGENT_RUNNER_KEY: KEY }), null);
+  assert.deepEqual(runnerConfig({ AGENT_RUNNER_URL: "https://runner.example/", AGENT_RUNNER_KEY: KEY }), { url: "https://runner.example", key: KEY, liveBase: "wss://runner.example" });
+  assert.equal(runnerConfig({ AGENT_RUNNER_URL: "http://127.0.0.1:60242", AGENT_RUNNER_KEY: KEY, NODE_ENV: "development" })?.liveBase, "ws://127.0.0.1:60242");
+  assert.equal(dailyRunLimit({}), 10); assert.equal(dailyRunLimit({ AGENT_DAILY_RUN_LIMIT: "3" }), 3); assert.equal(dailyRunLimit({ AGENT_DAILY_RUN_LIMIT: "0" }), 0);
+  assert.equal(dailyRunLimit({ AGENT_DAILY_RUN_LIMIT: "많이" }), 10); assert.equal(dailyRunLimit({ AGENT_DAILY_RUN_LIMIT: "-1" }), 10); assert.equal(dailyRunLimit({ AGENT_DAILY_RUN_LIMIT: "999" }), 100);
+
+  // 1) 문 걸기 — 어느 문에서 막혀도 작업 서버를 부르지 않는다
+  {
+    const off = world({ env: {} });
+    for (const call of [startAgentRun(OPERATOR, START, off.deps), readAgentRun(OPERATOR, "run-1", off.deps), renewAgentTicket(OPERATOR, "run-1", off.deps), stopAgentRun(OPERATOR, "run-1", off.deps)]) {
+      const result = await call; assert.equal(result.status, 503, "기능이 꺼져 있다"); assert.equal(code(result), "AGENT_NOT_READY");
+    }
+    assert.equal(agentRemoteAvailable(OPERATOR, off.deps), false);
+    assert.equal(off.calls.length, 0);
+
+    const on = world();
+    assert.equal(agentRemoteAvailable(OPERATOR, on.deps), true);
+    assert.equal(agentRemoteAvailable(CUSTOMER, on.deps), false, "운영자가 아니면 단추가 보이지 않는다");
+    assert.equal(agentRemoteAvailable(null, on.deps), false);
+    assert.equal((await startAgentRun(null, START, on.deps)).status, 401, "로그인 안 함");
+    for (const call of [startAgentRun(CUSTOMER, START, on.deps), readAgentRun(CUSTOMER, "run-1", on.deps), renewAgentTicket(CUSTOMER, "run-1", on.deps), stopAgentRun(CUSTOMER, "run-1", on.deps)]) {
+      const result = await call; assert.equal(result.status, 403, "운영자 계정이 아니다"); assert.equal(code(result), "AGENT_NOT_OPEN");
+    }
+    assert.equal((await startAgentRun(OPERATOR, { planId: "plan-2", recipeId: "biz-registration" }, on.deps)).status, 404, "남의 사업");
+    assert.equal((await startAgentRun(OPERATOR, { planId: "없는-사업", recipeId: "biz-registration" }, on.deps)).status, 404);
+    for (const bad of [{ recipeId: "biz-registration" }, { planId: 7, recipeId: "biz-registration" }, { planId: "", recipeId: "biz-registration" }, null, "x", []]) assert.ok([400, 404].includes((await startAgentRun(OPERATOR, bad, on.deps)).status), "모양이 틀린 요청");
+    // 열린(ready) 일이면서 화면 방식(screen)일 때만 — 일이 늘어도 같은 규칙
+    for (const recipe of AGENT_RECIPES) {
+      const open = recipe.status === "ready" && recipe.mode === "screen";
+      assert.equal(Boolean(remoteRecipe(recipe.id)), open, `${recipe.id}: 서버 진행은 열린 화면 방식 일만`);
+      if (!open) { const result = await startAgentRun(OPERATOR, { planId: "plan-1", recipeId: recipe.id }, on.deps); assert.equal(result.status, 400, `${recipe.id}: 열리지 않은 일`); assert.equal(code(result), "AGENT_RECIPE_CLOSED"); }
+    }
+    assert.equal((await startAgentRun(OPERATOR, { planId: "plan-1", recipeId: "없는-일" }, on.deps)).status, 400);
+    assert.equal(on.calls.length, 0, "문에서 막힌 요청은 작업 서버로 가지 않는다");
+
+    // 하루 상한 — 운영자라도
+    const capped = world({ limit: 2 });
+    assert.equal((await startAgentRun(OPERATOR, START, capped.deps)).status, 200);
+    assert.equal((await startAgentRun(OPERATOR, START, capped.deps)).status, 200);
+    const third = await startAgentRun(OPERATOR, START, capped.deps);
+    assert.equal(third.status, 429, "하루 상한"); assert.equal(code(third), "AGENT_DAILY_LIMIT");
+    assert.equal(capped.calls.length, 2, "상한을 넘은 시작은 작업 서버로 가지 않는다");
+    const zero = world({ env: { ...ENV, AGENT_DAILY_RUN_LIMIT: "0" } });
+    assert.equal((await startAgentRun(OPERATOR, START, zero.deps)).status, 429, "상한 0 이면 아무도 시작하지 못한다");
+    // 작업 서버가 스스로 거절(429)하면 그대로 전한다 · 작업 서버가 안 되면 502
+    assert.equal((await startAgentRun(OPERATOR, START, world({ startStatus: 429 }).deps)).status, 429);
+    assert.equal((await startAgentRun(OPERATOR, START, world({ startStatus: 500 }).deps)).status, 502);
+    const broken = world(); broken.deps.fetch = async () => { throw new Error("network"); };
+    assert.equal((await startAgentRun(OPERATOR, START, broken.deps)).status, 502);
+  }
+
+  // 2) 작업 서버로 가는 것 · 3) 손님에게 가는 것
+  const w = world();
+  const typed = { address: " 서울 마포구 시험로 12 ", taxType: "간이과세", premises: "castle", openDate: "2027-13-45", rrn: "900101-1234567", phone: "010-1234-5678", email: "op@example.com", name: "홍길동", bizName: "가".repeat(500) };
+  const started = await startAgentRun(OPERATOR, { ...START, typed, viewport: { width: 9999, height: 10 }, owner: "남의-가명", vault: { rrn: "900101-1234567" }, extra: "x" }, w.deps);
+  assert.equal(started.status, 200);
+  const { runId, live } = started.body as { runId: string; live: { url: string; token: string } };
+  assert.deepEqual(Object.keys(started.body).sort(), ["live", "runId"]);
+  assert.equal(live.url, `wss://runner.example/runs/${runId}/live`, "손님 기기는 작업 서버에 직접 붙는다");
+  const sent = w.calls[0];
+  assert.equal(sent.url, "https://runner.example/runs"); assert.equal(sent.method, "POST");
+  assert.equal(sent.headers[AGENT_KEY_HEADER], KEY, "작업 서버로 가는 요청에는 열쇠 머리글이 붙는다");
+  assert.deepEqual(Object.keys(sent.body!).sort(), ["owner", "planId", "recipeId", "vault", "viewport"], "작업 서버로 보내는 칸은 다섯 개뿐");
+  const alias = await ownerAlias(KEY, OPERATOR.userId);
+  assert.equal(sent.body!.owner, alias, "owner 는 가명");
+  assert.match(alias, /^[A-Za-z0-9_-]{32}$/);
+  assert.notEqual(alias, await ownerAlias(KEY, OTHER_OPERATOR.userId)); assert.notEqual(alias, await ownerAlias("x".repeat(40), OPERATOR.userId));
+  assert.deepEqual(sent.body!.viewport, { width: 480, height: 480 }, "화면 크기는 휴대폰 범위 안으로");
+  assert.deepEqual(runnerViewport(null), { width: 412, height: 640 });
+  const vault = sent.body!.vault as Record<string, string>;
+  for (const name of Object.keys(vault)) assert.ok(name in VAULT_INPUT, `vault 에 '내 사업 정보' 밖의 칸: ${name}`);
+  assert.deepEqual(vault, { bizName: "가".repeat(200), brandName: "달빛 반찬", industry: "반찬·도시락 가게", items: "수제 반찬 세트", address: "서울 마포구 시험로 12", taxType: "간이과세" }, "계획에서 뽑은 값 + 손님이 넣은 값(정해진 칸 · 모양만)");
+  const wire = JSON.stringify(sent.body);
+  for (const leak of [OPERATOR.userId, OPERATOR.email!, OPERATOR.ownerHash, "900101", "010-1234", "홍길동", "남의-가명", KEY]) assert.ok(!wire.includes(leak), `작업 서버로 개인정보 · 계정 정보가 갔다: ${leak}`);
+  assert.deepEqual(runnerVault({ id: "p", title: "", answers: {} }, { rrn: "1", phone: "2" }), {}, "모르는 칸은 버린다");
+  assert.ok(!JSON.stringify(started.body).includes(KEY), "손님 응답에 열쇠가 없다");
+  assert.deepEqual(await verifyLiveToken(KEY, live.token, { runId }).then((claims) => claims && { runId: claims.runId, owner: claims.owner }), { runId, owner: alias }, "입장권은 그 작업 · 그 손님 것");
+  assert.equal(await verifyLiveToken(KEY, live.token, { runId: "run-999" }), null, "다른 작업에는 통하지 않는다");
+
+  // 조회 · 새 입장권 · 중지 — 내 작업
+  const mine = await readAgentRun(OPERATOR, runId, w.deps);
+  assert.equal(mine.status, 200);
+  const shown = JSON.stringify(mine.body);
+  assert.ok(!shown.includes(KEY) && !shown.includes("새면 안 됨") && !shown.includes(alias) && !shown.includes("secret"), "상태는 아는 칸만 고른다 — 열쇠 · 사업 정보 · 가명 · 모르는 칸이 손님에게 가지 않는다");
+  assert.deepEqual((mine.body as { run: { status: string; steps: unknown[] } }).run.steps, [{ n: 1, at: 1, by: "agent", text: "사이트를 열었어요" }]);
+  const renewed = await renewAgentTicket(OPERATOR, runId, w.deps);
+  assert.equal(renewed.status, 200);
+  const again = (renewed.body as { live: { url: string; token: string } }).live;
+  assert.equal((await verifyLiveToken(KEY, again.token, { runId }))?.owner, alias);
+  assert.ok(!JSON.stringify(renewed.body).includes(KEY));
+  for (const call of w.calls) assert.equal(call.headers[AGENT_KEY_HEADER], KEY, `${call.method} ${call.url}: 열쇠 머리글`);
+
+  // 4) 남의 작업 — 다른 운영자 계정이어도 조회 · 입장권 · 중지 모두 404, 작업은 멈추지 않는다
+  for (const call of [readAgentRun(OTHER_OPERATOR, runId, w.deps), renewAgentTicket(OTHER_OPERATOR, runId, w.deps), stopAgentRun(OTHER_OPERATOR, runId, w.deps)]) {
+    const result = await call; assert.equal(result.status, 404, "남의 작업"); assert.equal(code(result), "AGENT_RUN_NOT_FOUND"); assert.ok(!JSON.stringify(result.body).includes("live"));
+  }
+  assert.equal(w.runs.get(runId)!.stopped, false, "남이 중지하지 못한다");
+  for (const bad of ["run-999", "../runs", "a b", "", "가".repeat(10), 7, null]) assert.equal((await readAgentRun(OPERATOR, bad, w.deps)).status, 404, `없는 작업 · 모양이 틀린 번호: ${String(bad)}`);
+  assert.equal((await stopAgentRun(OPERATOR, runId, w.deps)).status, 200);
+  assert.equal(w.runs.get(runId)!.stopped, true);
+
+  // 5) 화면 — 열쇠 · 작업 서버 주소를 모른다. 부르는 서버는 /api/agent/* 뿐
+  const clientFiles = ["../components/agent-remote.tsx", "../components/agent-run-card.tsx", "../lib/agent/remote/live.ts", "../lib/agent/remote/storage.ts", "../app/plan/chat/intake-ui/AgentTurn.tsx", "../app/plan/agent/AgentTask.tsx"];
+  for (const path of clientFiles) {
+    const source = uncomment(read(path));
+    assert.doesNotMatch(source, /AGENT_RUNNER|x-agent-key|AGENT_KEY_HEADER|signLiveToken|ownerAlias|remote\/(?:token|config|service|server)"/, `${path}: 손님 기기 코드가 열쇠 쪽 코드를 가져다 쓴다`);
+    for (const [, api] of source.matchAll(/["'`](\/api\/[^"'`$]*)/g)) assert.ok(api.startsWith("/api/agent/"), `${path}: /api/agent 밖의 서버를 부른다 — ${api}`);
+  }
+  const liveSource = uncomment(read("../lib/agent/remote/live.ts"));
+  assert.match(liveSource, /`\$\{api\}\/token`/, "끊기면 새 입장권을 받는다"); assert.match(liveSource, /\[401, 403, 404, 503\]\.includes\(res\.status\)/, "문이 닫혔으면 다시 붙지 않는다");
+  assert.doesNotMatch(liveSource, /localStorage|sessionStorage|console\./, "실시간 연결은 손님 입력 · 화면을 저장 · 기록하지 않는다");
+  for (const path of readdirSync(new URL("../app/api/agent", import.meta.url), { recursive: true }).map(String).filter((name) => name.endsWith("route.ts"))) {
+    const source = uncomment(read(`../app/api/agent/${path}`));
+    assert.match(source, /agentIdentity\(\)/, `${path}: 로그인한 계정으로 답한다`);
+    assert.doesNotMatch(source, /process\.env|AGENT_RUNNER|requireGuestIdentity|console\./, `${path}: 문 걸기는 lib/agent/remote 한 곳에서 — 손님 쿠키로는 열지 않는다`);
+    if (/export async function POST/.test(source)) assert.match(source, /crossSiteBlocked\(request\)/, `${path}: 다른 사이트의 화면이 부르지 못한다`);
+  }
+  const server = uncomment(read("../lib/agent/remote/server.ts"));
+  assert.match(server, /isOperator: \(email\) => isEditorPreviewAccount\(email\)/, "운영자 판별은 기존 운영자 계정 목록 한 곳");
+  for (const path of ["../lib/agent/remote/service.ts", "../lib/agent/remote/server.ts", "../lib/agent/remote/config.ts"]) assert.doesNotMatch(uncomment(read(path)), /console\./, `${path}: 열쇠 · 사업 정보가 로그에 남지 않게 기록하지 않는다`);
+  // 기능이 꺼져 있으면(기본) 지금 화면 그대로 — 단추 자리는 서버가 '된다'고 답했을 때만 바뀐다
+  const slot = uncomment(read("../components/agent-remote.tsx"));
+  assert.match(slot, /const \[available, setAvailable\] = useState\(false\);/, "답을 받기 전에는 꺼진 것으로 본다");
+  assert.match(slot, /if \(!run\.enabled\) return <>\{children\}<\/>;/, "꺼져 있으면 넘겨받은 것(지금의 단추)을 그대로 그린다");
+  assert.equal(slot.match(/<AppButton /g)?.length, 1, "한 상태에 단추 하나");
+  assert.match(slot, />서버에서 진행하기<\/AppButton>/);
+  const ready = agentChatReply("사업자등록 해 줘", "plan-1");
+  assert.deepEqual(ready?.remote, { planId: "plan-1", recipeId: "biz-registration", title: "사업자등록" }, "열린 화면 방식 일에만 서버 진행 자리가 붙는다");
+  assert.equal(agentChatReply("부가세 신고 해 줘", "plan-1")?.remote, null, "준비 중인 일에는 붙지 않는다");
+  for (const recipe of AGENT_RECIPES) assert.ok(!/금고|vault|recipe|작업 서버 열쇠/i.test(recipe.title));
+
+  // 6) 이 기기에 적어 두는 것
+  assert.equal(agentRunKey("p1"), "oneulstart.agent.run.p1");
+  const now = 1_800_000_000_000;
+  const turn = { id: "t1", said: "사업자등록 해 줘", text: "사업자등록에 넣을 내용을 준비해 뒀어요.", at: now - 1000, after: null, action: { label: "넣을 내용 보기", href: "/plan/agent/biz-registration?planId=p1" }, remote: { planId: "p1", recipeId: "biz-registration", title: "사업자등록" } };
+  assert.deepEqual(cleanSavedRun({ runId: "run-1", recipeId: "biz-registration", at: now - 1000, turn, token: "x", key: KEY }, "p1", now), { runId: "run-1", recipeId: "biz-registration", at: now - 1000, turn }, "아는 칸만 남긴다");
+  assert.equal(cleanSavedRun({ runId: "run-1", recipeId: "biz-registration", at: now - 25 * 60 * 60 * 1000 }, "p1", now), null, "하루가 지난 기록");
+  assert.equal(cleanSavedRun({ runId: "../x", recipeId: "biz-registration", at: now }, "p1", now), null, "모양이 틀린 작업 번호");
+  assert.equal(cleanSavedRun({ runId: "run-1", recipeId: "biz-registration", at: now, turn: { ...turn, remote: { ...turn.remote, planId: "p2" } } }, "p1", now)?.turn, undefined, "다른 사업의 말은 되살리지 않는다");
+  assert.equal(cleanSavedRun({ runId: "run-1", recipeId: "biz-registration", at: now, turn: { ...turn, action: { label: "x", href: "https://evil.example" } } }, "p1", now)?.turn?.action, null, "바깥 주소 단추는 버린다");
+  for (const bad of [null, "x", [], {}, { runId: 1 }]) assert.equal(cleanSavedRun(bad, "p1", now), null);
+
+  console.log("agent-api ok");
+})().catch((error) => { console.error(error); process.exit(1); });
