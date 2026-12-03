@@ -61,6 +61,8 @@ import { designLogItem, planLogItem } from "./intake-ui/work-log";
 import { editExamples } from "../../../lib/plan-builder/edit-examples";
 import { STUDIO_QUEUE_LIMIT, editTurnBusy, editTurnsKey, enqueueRequest, queuedRequestRoute, readRequestQueue, requestQueueKey, restoreEditTurns, sectionHint, studioEditAction, studioEditError, studioEditReducer, studioTargetChipText, type QueuedStudioRequest, type StudioEditTurn } from "./intake-ui/studio-edit";
 import { AppButton } from "../../../components/app-button";
+import { AgentTurn, type AgentChatTurn } from "./intake-ui/AgentTurn";
+import { agentChatReply } from "../../../lib/agent/chat-ask";
 
 type SaveStatus = "saved" | "draft" | "saving" | "failed" | "conflict";
 type CommandInput = Omit<IntakeCommand, "requestId" | "revision" | "planId">;
@@ -410,6 +412,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const [chatSent, setChatSent] = useState(false);
   const [editState, dispatchEdit] = useReducer(studioEditReducer, { planId: null, turns: [] });
   const [requestQueue, setRequestQueue] = useState<{ planId: string | null; items: QueuedStudioRequest[] }>({ planId: null, items: [] });
+  /* 실행 부탁('사업자등록 해 줘')에 대한 답 · 단추 — 화면 전용 말(저장하지 않는다, intake-ui/AgentTurn.tsx) */
+  const [agentTurns, setAgentTurns] = useState<{ planId: string | null; turns: AgentChatTurn[] }>({ planId: null, turns: [] });
   /* 결제 여부를 '사업계획서 만들기'·'전체 받기'가 보일 때 미리 알아 둔다 — 결제 전에 첫 항목을 이미 받았으면 누르는 즉시 결제 화면으로(서버 왕복 두 번을 건너뛴다). 작성 여부는 서버가 다시 막는다 */
   const [payAccess, setPayAccess] = useState<{ planId: string; paid: boolean; authenticated: boolean } | null>(null);
   const router = useRouter();
@@ -2007,6 +2011,27 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     } else sendSectionEdit(editTarget?.label ?? "", text, editTarget?.sectionId);
     setStudioText(""); setInputHint("");
   };
+  /*
+   * 보내기 직전 — 일을 해 달라는 부탁이면(lib/agent/chat-ask.ts 규칙) 사업 정보 읽기로 보내지 않고 화면에 답 한 줄 · 단추 하나만 남긴다.
+   * 서버 · AI 를 부르지 않는다(send · fetch 없음). 진행 중이던 질문 · 고르던 보기는 건드리지 않는다. 부탁이 아니면 false — 예전 흐름 그대로.
+   * 고칠 대상(홈페이지 · 계획서 한 장)을 정해 둔 입력, 보기와 함께 적은 덧붙임, 앞 답 고치기, 다른 사업 제안 요청은 가로채지 않는다.
+   */
+  const interceptAgentAsk = () => {
+    if (!plan || !loaded || loginGate || loadFailed || ownerChanged) return false;
+    if (studioRoute ? studioRoute !== "chat" : !!choiceSubmission || !!draft.editingId || draft.mode === "ideas") return false;
+    const said = studioRoute ? visibleComposerText(studioText) : composerVisible;
+    const reply = said ? agentChatReply(said, plan.planId) : null;
+    if (!reply) return false;
+    setAgentTurns(current => ({ planId: plan.planId, turns: [...(current.planId === plan.planId ? current.turns : []), { id: crypto.randomUUID(), said, ...reply, at: Date.now(), after: lastStoredId() }] }));
+    if (studioRoute) setStudioText("");
+    else if (questionComposer && question) editDraft({ ...draftRef.current, answers: { ...draftRef.current.answers, [question.id]: { ...questionDraft, text: "", label: question.label } } });
+    else editDraft({ ...draftRef.current, [draft.mode === "help" ? "help" : "memo"]: "" });
+    setInputHint(""); setIntentPrompt(null);
+    window.requestAnimationFrame(() => [...(conversation.current?.querySelectorAll<HTMLElement>("[data-agent-turn]") ?? [])].at(-1)?.scrollIntoView({ block: "nearest" }));
+    return true;
+  };
+  /* 입력창에 적어 보낸 말(보내기 단추 · 엔터)이 지나는 한 곳 — 실행 부탁이면 여기서 끝나고, 아니면 예전 길 그대로 */
+  const submitTyped = () => { if (interceptAgentAsk()) return; if (studioRoute) submitStudio(); else submitComposer(); };
   const cancelQueued = (id: string) => setRequestQueue(current => ({ ...current, items: current.items.filter(item => item.id !== id) }));
   /*
    * 계획서를 다 쓰면 기다리던 요청을 하나씩 보낸다 — 채팅 수정은 앞 요청의 "이렇게 바꿀게요"를 손님이 고르기 전에는 다음을 보내지 않는다
@@ -2403,6 +2428,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
             </div> },
               /* 작업실 3단계: 대화로 고치기 기록 · 쓰는 동안 보낸 요청 — 이 기기에서만 그리는 대화. 생길 때의 마지막 저장된 말(after) 뒤 */
               ...(embedded ? editTurns.map(turn => ({ key: `edit:${turn.id}`, place: { kind: "local" as const, after: turn.after, at: turn.at || null }, value: <StudioEditTurns pro={pro} turns={[turn]} disabled={editWorking} onApply={applyTurn} onDismiss={dismissTurn} onUndo={undoTurn} onRetry={retryTurn} onAction={navigate} /> })) : []),
+              /* 실행 부탁에 대한 답 · 단추 — 보낸 때의 마지막 저장된 말 뒤(이 기기 화면에만) */
+              ...(agentTurns.planId === plan.planId ? agentTurns.turns.map(turn => ({ key: `agent:${turn.id}`, place: { kind: "local" as const, after: turn.after, at: turn.at }, value: <AgentTurn turn={turn} /> })) : []),
               /* PC 에서는 기다리는 요청을 입력창 바로 위 '다음 요청' 줄로 옮긴다 */
               ...(embedded && !dockQueue ? queuedRequests.map(item => ({ key: `queued:${item.id}`, place: { kind: "local" as const, after: item.after, at: item.at || null }, value: <QueuedStudioRequests items={[item]} generating={generating} onCancel={cancelQueued} /> })) : []),
               /* 단계별 대화 세트 — 화면에만 있는 고정 안내(저장하지 않는다). 처음 보인 때의 마지막 저장된 말 뒤 */
@@ -2440,7 +2467,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
             {!plan.coreComplete ? <div className={styles.paneProgress} role="progressbar" aria-label="사업 방향 정하기" aria-valuemin={0} aria-valuemax={plan.coreTotal} aria-valuenow={plan.coreAnswered} aria-valuetext={`${questionNumber} / ${plan.coreTotal}`}><span style={{ width: `${plan.coreTotal ? Math.round(plan.coreAnswered / plan.coreTotal * 100) : 0}%` }} /></div> : <span className={styles.composerGrow} />}
             {decidedCount > 0 && <button ref={drawerPill} type="button" className={styles.focusPill} aria-expanded={drawerOpen} aria-controls="intake-decided-drawer" onClick={() => { if (drawerOpen) closeDrawer(); else setDrawerWanted(true); }}>정한 내용 {decidedCount}개</button>}
           </div>}
-          <form className={styles.composerShell} onSubmit={event => { event.preventDefault(); setGuideShown(null); if (shownGuide && plan) setGuideClosed(`${plan.planId}:${shownGuide.code}`); if (studioRoute) submitStudio(); else submitComposer(); }}>
+          <form className={styles.composerShell} onSubmit={event => { event.preventDefault(); setGuideShown(null); if (shownGuide && plan) setGuideClosed(`${plan.planId}:${shownGuide.code}`); submitTyped(); }}>
             {/* 작업실: 무엇을 고치는지 칩으로 — ✕ 로 그만두면 예전 입력창으로 돌아간다. 쓰는 중이면 다 쓴 뒤 반영한다고 알린다 */}
             {studioRoute && studioRoute !== "chat" && <div className={styles.composerTarget} data-studio-target={editTarget?.target ?? "queue"}>
               {editTarget && <span title={targetChip}>{pro && (editTarget.target === "homepage" ? <Home size={13} aria-hidden="true" /> : <FileText size={13} aria-hidden="true" />)}<span className={styles.composerTargetLabel}>{targetChip}</span><button type="button" aria-label={`${targetChip} 그만두기`} title="그만두기" onClick={() => leaveEditTarget()}><X size={14} aria-hidden="true" /></button></span>}
@@ -2476,7 +2503,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
                 if (event.key === "Escape" && editTarget && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); leaveEditTarget(!!visibleComposerText(studioText)); return; }
                 /* 휴대폰 업종 질문: Enter 는 줄바꿈 대신 찾기 — 자판을 내려 찾은 업종이 보이게 한다(찾기는 적는 동안 이미 돈다 · r37 휴대폰 점검) */
                 if (!studioRoute && question?.id === "industry" && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && window.matchMedia("(pointer: coarse)").matches) { event.preventDefault(); event.currentTarget.blur(); return; }
-                if (composerEnterSends({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.nativeEvent.keyCode }, window.matchMedia("(pointer: coarse)").matches)) { event.preventDefault(); if (studioRoute) submitStudio(); else submitComposer(); } }} />
+                if (composerEnterSends({ key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.nativeEvent.keyCode }, window.matchMedia("(pointer: coarse)").matches)) { event.preventDefault(); submitTyped(); } }} />
               {!embedded && sendButton}
             </div>
             {embedded && <div className={styles.composerBar} data-studio-bar>{depthControl}<span className={styles.composerGrow} />{modePill}{sendButton}</div>}

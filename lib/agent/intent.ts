@@ -52,6 +52,6 @@ export function detectAgentIntent(text: string): AgentIntent | null {
 /** 채팅에 띄울 한 줄과 버튼 — 준비된 일은 준비 화면으로, 준비 중인 일은 무엇을 해 줄지만 */
 export function agentReply(intent: AgentIntent, planId: string): { text: string; action: { label: string; href: string } | null } {
   const { recipe } = intent;
-  if (recipe.status !== "ready") return { text: `${recipe.title}은(는) 준비하고 있어요. ${recipe.summary}`, action: { label: "할 수 있는 일 보기", href: `/plan/agent?planId=${encodeURIComponent(planId)}` } };
-  return { text: `${recipe.title}, 넣을 내용을 준비해 뒀어요. ${recipe.customerActions.join(" · ")}은 직접 하셔야 해요.`, action: { label: "넣을 내용 보기", href: `/plan/agent/${recipe.id}?planId=${encodeURIComponent(planId)}` } };
+  if (recipe.status !== "ready") return { text: `${recipe.title}: 아직 준비하고 있어요. ${recipe.summary}`, action: { label: "할 수 있는 일 보기", href: `/plan/agent?planId=${encodeURIComponent(planId)}` } };
+  return { text: `${recipe.title}에 넣을 내용을 준비해 뒀어요. 직접 하실 일: ${recipe.customerActions.join(" · ")}.`, action: { label: "넣을 내용 보기", href: `/plan/agent/${recipe.id}?planId=${encodeURIComponent(planId)}` } };
 }

@@ -1278,7 +1278,9 @@ async function main() {
     assert.match(intake, /const HANDLER_WAIT_MS = 10_000;/);
     // 고치기 입력은 질문 답 임시 저장과 섞이지 않는다 · 한글 조합 중 Enter 는 그대로(같은 composerEnterSends)
     assert.match(intake, /if \(studioRoute\) \{ setInputHint\(""\); setStudioText\(event\.target\.value\);/);
-    assert.match(intake, /event\.preventDefault\(\); if \(studioRoute\) submitStudio\(\); else submitComposer\(\);/);
+    // 보내기 단추 · 엔터는 한 곳(submitTyped)을 지난다 — 실행 부탁 가로채기(agent-chat 시험) 뒤에 예전 두 길 그대로
+    assert.match(intake, /event\.preventDefault\(\); submitTyped\(\);/);
+    assert.match(intake, /if \(studioRoute\) submitStudio\(\); else submitComposer\(\); \};/);
     // 고치기 기록 · 대기열은 사업마다 세션 저장소에
     assert.match(intake, /writeSession\(editTurnsKey\(editState\.planId\)/);
     assert.match(intake, /writeSession\(requestQueueKey\(requestQueue\.planId\)/);
