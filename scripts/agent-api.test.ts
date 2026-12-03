@@ -3,7 +3,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { agentChatReply } from "../lib/agent/chat-ask";
 import { AGENT_RECIPES } from "../lib/agent/recipes";
 import { dailyRunLimit, runnerConfig } from "../lib/agent/remote/config";
-import { agentRemoteAvailable, readAgentRun, remoteRecipe, renewAgentTicket, runnerVault, runnerViewport, startAgentRun, stopAgentRun, type AgentDeps, type AgentIdentity, type AgentPlan } from "../lib/agent/remote/service";
+import { agentRemoteAvailable, agentRemoteStatus, readAgentRun, remoteRecipe, renewAgentTicket, runnerVault, runnerViewport, startAgentRun, stopAgentRun, type AgentDeps, type AgentIdentity, type AgentPlan } from "../lib/agent/remote/service";
+import { fitScreen } from "../lib/agent/remote/screen-fit";
 import { agentRunKey, cleanSavedRun } from "../lib/agent/remote/storage";
 import { AGENT_KEY_HEADER, ownerAlias, verifyLiveToken } from "../lib/agent/remote/token";
 import { VAULT_INPUT } from "../lib/agent/vault";
@@ -16,6 +17,9 @@ import { VAULT_INPUT } from "../lib/agent/vault";
  * 4) 남의 작업: 조회 · 입장권 · 중지 모두 없는 작업과 똑같이 404
  * 5) 화면: 열쇠 · 작업 서버 주소를 모른다. 부르는 서버는 /api/agent/* 뿐. 기능이 꺼져 있으면 지금 화면 그대로
  * 6) 이 기기에 적어 두는 것은 작업 번호와 그 말뿐 — 모양이 틀리거나 하루가 지나면 버린다
+ * 7) 단추가 왜 안 보이는지: /api/agent/status 가 까닭(ok · off · login · not_operator)을 함께 답한다 — 개인정보 없이
+ * 8) 작업 서버의 거절: 429 busy · 429 daily_limit 은 그 까닭의 말로, 409 owner_active 는 그 작업에 다시 붙는다
+ * 9) 진행 화면: 팝업은 dialog(초점 가두기 · Esc · 뒤로 가기 = 닫기, 닫아도 작업은 계속), 사람이 필요할 때 안내 단계가 보인다
  */
 const KEY = "k".repeat(40);
 const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY };
@@ -26,7 +30,7 @@ const coach = { state: { version: "test", messages: [], business: { name: "달�
 const PLANS: Record<string, AgentPlan[]> = { "hash-op": [{ id: "plan-1", title: "달빛 반찬", answers: { __business_coach: coach } }], "hash-op2": [{ id: "plan-2", title: "다른 가게", answers: {} }] };
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: Record<string, unknown> | null };
-function world(overrides: Partial<{ env: Record<string, string | undefined>; limit: number; startStatus: number }> = {}) {
+function world(overrides: Partial<{ env: Record<string, string | undefined>; limit: number; startStatus: number; startBody: Record<string, unknown> }> = {}) {
   const calls: Call[] = [];
   const runs = new Map<string, { owner: string; stopped: boolean }>();
   const counts = new Map<string, number>();
@@ -39,7 +43,7 @@ function world(overrides: Partial<{ env: Record<string, string | undefined>; lim
     if (headers[AGENT_KEY_HEADER] !== KEY) return reply(401, { error: "unauthorized" });
     const path = new URL(url).pathname.split("/").filter(Boolean);
     if (method === "POST" && path.length === 1 && path[0] === "runs") {
-      if (overrides.startStatus) return reply(overrides.startStatus, { error: "no" });
+      if (overrides.startStatus) { if (typeof overrides.startBody?.runId === "string") runs.set(overrides.startBody.runId, { owner: String(body?.owner), stopped: false }); return reply(overrides.startStatus, overrides.startBody ?? { error: "no" }); }
       const runId = `run-${runs.size + 1}`;
       runs.set(runId, { owner: String(body?.owner), stopped: false });
       return reply(200, { runId });
@@ -56,6 +60,7 @@ function world(overrides: Partial<{ env: Record<string, string | undefined>; lim
     isOperator: (email) => email === "op@example.com" || email === "op2@example.com",
     loadPlan: async (ownerHash, planId) => PLANS[ownerHash]?.find((plan) => plan.id === planId) ?? null,
     countDailyStart: async (userId, limit) => { const next = (counts.get(userId) ?? 0) + 1; counts.set(userId, next); return next <= (overrides.limit ?? limit); },
+    now: () => new Date("2026-12-03T03:00:00Z"),
   };
   return { calls, runs, deps };
 }
@@ -92,6 +97,15 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
     assert.equal(agentRemoteAvailable(OPERATOR, on.deps), true);
     assert.equal(agentRemoteAvailable(CUSTOMER, on.deps), false, "운영자가 아니면 단추가 보이지 않는다");
     assert.equal(agentRemoteAvailable(null, on.deps), false);
+    // 7) 단추가 왜 안 보이는지 — 까닭 네 가지, 개인정보 없음
+    assert.deepEqual(agentRemoteStatus(OPERATOR, on.deps), { remote: true, why: "ok" });
+    assert.deepEqual(agentRemoteStatus(OPERATOR, off.deps), { remote: false, why: "off" }, "주소 · 열쇠가 없다");
+    assert.deepEqual(agentRemoteStatus(null, off.deps), { remote: false, why: "off" }, "꺼져 있으면 로그인 여부보다 먼저");
+    assert.deepEqual(agentRemoteStatus(null, on.deps), { remote: false, why: "login" });
+    assert.deepEqual(agentRemoteStatus(CUSTOMER, on.deps), { remote: false, why: "not_operator" });
+    for (const who of [OPERATOR, CUSTOMER, null]) { const told = JSON.stringify(agentRemoteStatus(who, on.deps)); assert.ok(!/@|user-|hash-/.test(told), `상태 응답에 계정 정보: ${told}`); assert.deepEqual(Object.keys(agentRemoteStatus(who, on.deps)).sort(), ["remote", "why"]); }
+    const statusRoute = uncomment(read("../app/api/agent/status/route.ts"));
+    assert.match(statusRoute, /const \{ remote, why \} = agentRemoteStatus\(await agentIdentity\(\), agentDeps\);/); assert.match(statusRoute, /NextResponse\.json\(\{ remote, why \},/, "상태 응답은 두 칸뿐");
     assert.equal((await startAgentRun(null, START, on.deps)).status, 401, "로그인 안 함");
     for (const call of [startAgentRun(CUSTOMER, START, on.deps), readAgentRun(CUSTOMER, "run-1", on.deps), renewAgentTicket(CUSTOMER, "run-1", on.deps), stopAgentRun(CUSTOMER, "run-1", on.deps)]) {
       const result = await call; assert.equal(result.status, 403, "운영자 계정이 아니다"); assert.equal(code(result), "AGENT_NOT_OPEN");
@@ -117,8 +131,21 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
     assert.equal(capped.calls.length, 2, "상한을 넘은 시작은 작업 서버로 가지 않는다");
     const zero = world({ env: { ...ENV, AGENT_DAILY_RUN_LIMIT: "0" } });
     assert.equal((await startAgentRun(OPERATOR, START, zero.deps)).status, 429, "상한 0 이면 아무도 시작하지 못한다");
-    // 작업 서버가 스스로 거절(429)하면 그대로 전한다 · 작업 서버가 안 되면 502
-    assert.equal((await startAgentRun(OPERATOR, START, world({ startStatus: 429 }).deps)).status, 429);
+    // 8) 작업 서버가 스스로 거절하면 까닭에 맞는 말로 · 작업 서버가 안 되면 502
+    const message = (result: { body: unknown }) => (result.body as { error?: { message?: string } }).error?.message ?? "";
+    const busy = await startAgentRun(OPERATOR, START, world({ startStatus: 429, startBody: { reason: "busy" } }).deps);
+    assert.equal(busy.status, 429); assert.equal(code(busy), "AGENT_BUSY"); assert.match(message(busy), /^지금 다른 작업이 돌고 있어요\. 잠시 뒤 다시 눌러 주세요/);
+    const daily = await startAgentRun(OPERATOR, START, world({ startStatus: 429, startBody: { reason: "daily_limit" } }).deps);
+    assert.equal(daily.status, 429); assert.equal(code(daily), "AGENT_DAILY_LIMIT"); assert.match(message(daily), /^오늘은 더 시작할 수 없어요/);
+    assert.equal(code(await startAgentRun(OPERATOR, START, world({ startStatus: 429 }).deps)), "AGENT_DAILY_LIMIT", "까닭을 모르는 429 는 하루 상한으로");
+    // 이 손님의 작업이 이미 돌고 있으면(409 owner_active) 새로 만들지 않고 그 작업에 다시 붙는다 — 입장권은 그 작업 · 이 손님 것
+    const activeWorld = world({ startStatus: 409, startBody: { reason: "owner_active", runId: "run-active-1" } });
+    const active = await startAgentRun(OPERATOR, START, activeWorld.deps);
+    assert.equal(active.status, 200, "돌고 있는 작업에 다시 붙는다");
+    const attached = active.body as { runId: string; live: { url: string; token: string } };
+    assert.equal(attached.runId, "run-active-1"); assert.equal(attached.live.url, "wss://runner.example/runs/run-active-1/live");
+    assert.deepEqual(await verifyLiveToken(KEY, attached.live.token, { runId: "run-active-1" }).then((claims) => claims?.owner), await ownerAlias(KEY, OPERATOR.userId));
+    for (const bad of [{ reason: "owner_active" }, { reason: "owner_active", runId: "../x" }, { reason: "다른 까닭", runId: "run-1" }, {}]) assert.equal((await startAgentRun(OPERATOR, START, world({ startStatus: 409, startBody: bad }).deps)).status, 502, `409 인데 붙을 작업이 없다: ${JSON.stringify(bad)}`);
     assert.equal((await startAgentRun(OPERATOR, START, world({ startStatus: 500 }).deps)).status, 502);
     const broken = world(); broken.deps.fetch = async () => { throw new Error("network"); };
     assert.equal((await startAgentRun(OPERATOR, START, broken.deps)).status, 502);
@@ -144,10 +171,13 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.deepEqual(runnerViewport(null), { width: 412, height: 640 });
   const vault = sent.body!.vault as Record<string, string>;
   for (const name of Object.keys(vault)) assert.ok(name in VAULT_INPUT, `vault 에 '내 사업 정보' 밖의 칸: ${name}`);
-  assert.deepEqual(vault, { bizName: "가".repeat(200), brandName: "달빛 반찬", industry: "반찬·도시락 가게", items: "수제 반찬 세트", address: "서울 마포구 시험로 12", taxType: "간이과세" }, "계획에서 뽑은 값 + 손님이 넣은 값(정해진 칸 · 모양만)");
+  assert.deepEqual(vault, { bizName: "가".repeat(200), brandName: "달빛 반찬", industry: "반찬·도시락 가게", items: "수제 반찬 세트", address: "서울 마포구 시험로 12", taxType: "간이과세", premises: "home", openDate: "2026-12-03", employees: "0명(혼자)" }, "준비 화면과 같은 값 — 계획에서 알아서 채운 값(짐작 포함, 개업일은 한국 시간의 오늘) + 손님이 고친 값(정해진 칸 · 모양만)");
   const wire = JSON.stringify(sent.body);
   for (const leak of [OPERATOR.userId, OPERATOR.email!, OPERATOR.ownerHash, "900101", "010-1234", "홍길동", "남의-가명", KEY]) assert.ok(!wire.includes(leak), `작업 서버로 개인정보 · 계정 정보가 갔다: ${leak}`);
-  assert.deepEqual(runnerVault({ id: "p", title: "", answers: {} }, { rrn: "1", phone: "2" }), {}, "모르는 칸은 버린다");
+  assert.deepEqual(runnerVault({ id: "p", title: "", answers: {} }, { rrn: "1", phone: "2" }, new Date("2026-12-02T15:00:00Z")), { premises: "home", openDate: "2026-12-03", employees: "0명(혼자)", taxType: "간이과세" }, "모르는 칸은 버린다 — 이름 없는 계획에서 상호 · 주소를 지어내지 않는다");
+  assert.equal(runnerVault({ id: "p", title: "가", answers: {} }, { openDate: "2027-01-05", taxType: "일반과세" }).openDate, "2027-01-05", "손님이 고친 값이 짐작보다 먼저");
+  assert.match(uncomment(read("../lib/agent/remote/service.ts")), /withTyped\(autoVault\(plan, koreaToday\(now\)\), cleanTyped\(typed\)\)/, "서버 작업에도 준비 화면과 같은 채우기 함수를 쓴다");
+  assert.match(uncomment(read("../app/plan/agent/use-agent-plan.ts")), /withTyped\(autoVault\(plan, koreaToday\(\)\), typed\)/, "준비 화면도 같은 함수");
   assert.ok(!JSON.stringify(started.body).includes(KEY), "손님 응답에 열쇠가 없다");
   assert.deepEqual(await verifyLiveToken(KEY, live.token, { runId }).then((claims) => claims && { runId: claims.runId, owner: claims.owner }), { runId, owner: alias }, "입장권은 그 작업 · 그 손님 것");
   assert.equal(await verifyLiveToken(KEY, live.token, { runId: "run-999" }), null, "다른 작업에는 통하지 않는다");
@@ -175,7 +205,7 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.equal(w.runs.get(runId)!.stopped, true);
 
   // 5) 화면 — 열쇠 · 작업 서버 주소를 모른다. 부르는 서버는 /api/agent/* 뿐
-  const clientFiles = ["../components/agent-remote.tsx", "../components/agent-run-card.tsx", "../lib/agent/remote/live.ts", "../lib/agent/remote/storage.ts", "../app/plan/chat/intake-ui/AgentTurn.tsx", "../app/plan/agent/AgentTask.tsx"];
+  const clientFiles = ["../components/agent-remote.tsx", "../components/agent-run-card.tsx", "../lib/agent/remote/live.ts", "../lib/agent/remote/storage.ts", "../app/plan/chat/intake-ui/AgentTurn.tsx", "../app/plan/agent/AgentTask.tsx", "../app/plan/agent/AgentSummary.tsx", "../app/plan/agent/use-agent-plan.ts", "../lib/agent/guide.ts", "../lib/agent/vault.ts"];
   for (const path of clientFiles) {
     const source = uncomment(read(path));
     assert.doesNotMatch(source, /AGENT_RUNNER|x-agent-key|AGENT_KEY_HEADER|signLiveToken|ownerAlias|remote\/(?:token|config|service|server)"/, `${path}: 손님 기기 코드가 열쇠 쪽 코드를 가져다 쓴다`);
@@ -198,7 +228,39 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.match(slot, /const \[available, setAvailable\] = useState\(false\);/, "답을 받기 전에는 꺼진 것으로 본다");
   assert.match(slot, /if \(!run\.enabled\) return <>\{children\}<\/>;/, "꺼져 있으면 넘겨받은 것(지금의 단추)을 그대로 그린다");
   assert.equal(slot.match(/<AppButton /g)?.length, 1, "한 상태에 단추 하나");
-  assert.match(slot, />서버에서 진행하기<\/AppButton>/);
+  assert.match(slot, />시작하기<\/AppButton>/, "채팅의 시작 단추");
+  assert.match(slot, /defaultOpen=\{attached\?\.opened\}/, "시작을 누르면 팝업이 바로 뜬다 — 다시 붙은 작업은 작은 카드로만");
+  assert.match(slot, /setAttached\(\{ runId: body\.runId, ticket: body\.live, opened: true \}\)/);
+  assert.match(slot, /current \?\? \{ runId: saved\.runId, ticket: null, opened: false \}/, "화면을 새로 열면 작은 카드로 다시 붙는다");
+
+  // 9) 진행 화면 — 팝업은 dialog, 닫아도 작업은 계속, 사람이 필요할 때 안내 단계
+  const card = uncomment(read("../components/agent-run-card.tsx"));
+  assert.match(card, /<dialog ref=\{dialog\} role="dialog" aria-modal="true" aria-labelledby=\{titleId\}/, "팝업은 dialog 역할 · 이름이 붙어 있다");
+  assert.match(card, /node\.showModal\(\)/, "showModal — 초점을 팝업 안에 가두고 뒤 화면을 막는다");
+  assert.match(card, /onCancel=\{\(event\) => \{ event\.preventDefault\(\); close\(\); \}\}/, "Esc = 닫기");
+  assert.match(card, /window\.addEventListener\("popstate", onPop\)/, "뒤로 가기 = 닫기"); assert.match(card, /window\.history\.pushState\(/);
+  const closeBody = card.slice(card.indexOf("const close = useCallback"), card.indexOf("const measure"));
+  assert.ok(closeBody.includes("setOpen(false)") && !/\.stop\(|live\.close\(|link\.current/.test(closeBody), "닫기는 팝업만 닫는다 — 작업 · 연결은 그대로");
+  assert.match(card, /const guide = waiting && state\?\.handoff \? handoffGuide\(recipe, state\.handoff\.reason\) : null;/, "사람이 필요할 때 까닭별 안내");
+  assert.match(card, /<ol className=\{styles\.guideSteps\}>\{guide\.steps\.map\(/, "안내는 번호 붙은 단계로 보인다");
+  assert.match(card, /\{HANDOFF_PRIVACY\}/, "넣는 글자를 저장하지 않는다는 한 줄");
+  assert.match(card, />화면 보기<\/AppButton>/, "닫으면 작은 카드에 [화면 보기]"); assert.match(card, /"직접 하실 차례예요"/, "사람이 필요하면 작은 카드가 그렇게 말한다");
+  assert.match(card, /앱을 닫아도 이어져요/);
+  assert.doesNotMatch(card, /localStorage|sessionStorage|console\./, "카드는 손님 입력 · 화면을 저장 · 기록하지 않는다");
+  for (const text of [...card.matchAll(/>([^<>{}]*[가-힣][^<>{}]*)</g), ...card.matchAll(/"([^"\n]*[가-힣][^"\n]*)"/g)].map((match) => match[1])) assert.doesNotMatch(text, /금고|vault|recipe|handoff|설명서|습니다|합니다/i, `카드의 글: ${text}`);
+  // 누른 자리는 그림 상자 안의 0~1 비율 — 줄여 보여 줘도 같은 자리
+  assert.match(card, /x: Math\.min\(Math\.max\(\(event\.clientX - box\.left\) \/ box\.width, 0\), 1\), y: Math\.min\(Math\.max\(\(event\.clientY - box\.top\) \/ box\.height, 0\), 1\)/);
+  assert.match(card, /const box = \(image\.current \?\? event\.currentTarget\)\.getBoundingClientRect\(\);/, "비율은 그림(테두리 안쪽) 기준으로 잰다");
+  assert.deepEqual(fitScreen({ width: 412, height: 640 }, { width: 343, height: 420 }), { width: 270, height: 420 }, "세로가 모자라면 세로에 맞춘다");
+  assert.deepEqual(fitScreen({ width: 1200, height: 800 }, { width: 343, height: 420 }), { width: 343, height: 228 }, "넓은 창(홈택스 간편인증)은 폭에 맞춰 줄인다 — 옆으로 넘치지 않는다");
+  assert.deepEqual(fitScreen({ width: 412, height: 640 }, { width: 343, height: 420 }, 200), { width: 200, height: 310 }, "진행 중에는 작은 화면");
+  assert.deepEqual(fitScreen({ width: 300, height: 300 }, { width: 2000, height: 2000 }), { width: 450, height: 450 }, "키우는 것은 1.5배까지");
+  assert.deepEqual(fitScreen({ width: 0, height: 0 }, { width: 343, height: 420 }), { width: 0, height: 0 });
+  for (const [frame, room] of [[{ width: 412, height: 640 }, { width: 343, height: 420 }], [{ width: 1200, height: 800 }, { width: 343, height: 420 }], [{ width: 480, height: 900 }, { width: 672, height: 560 }]] as const) {
+    const size = fitScreen(frame, room);
+    assert.ok(size.width <= room.width && size.height <= room.height, "자리를 넘지 않는다");
+    assert.ok(Math.abs(size.width / size.height - frame.width / frame.height) < 0.02, "가로세로 비율이 그대로라 비율 좌표가 맞는다");
+  }
   const ready = agentChatReply("사업자등록 해 줘", "plan-1");
   assert.deepEqual(ready?.remote, { planId: "plan-1", recipeId: "biz-registration", title: "사업자등록" }, "열린 화면 방식 일에만 서버 진행 자리가 붙는다");
   assert.equal(agentChatReply("부가세 신고 해 줘", "plan-1")?.remote, null, "준비 중인 일에는 붙지 않는다");

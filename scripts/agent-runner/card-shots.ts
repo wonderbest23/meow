@@ -25,7 +25,8 @@ async function main() {
     await phone.goto(`${APP}/dev/agent-run`, { waitUntil: "networkidle2", timeout: 120_000 });
     const status = () => phone.$eval("[data-agent-run-card]", (el) => el.getAttribute("data-status")).catch(() => null);
     const waitStatus = async (want: string, ms = 60_000) => { const end = Date.now() + ms; while ((await status()) !== want) { if (Date.now() > end) throw new Error(`카드가 '${want}' 상태가 되지 않았어요(지금 ${await status()})`); await sleep(150); } };
-    const line = () => phone.$eval("[data-agent-run-card] [role=status]", (el) => el.textContent ?? "");
+    // 시제품 화면은 팝업을 열어 둔 채로 본다 — 지금 할 일 안내(제목 · 단계 · 지금 하는 일)는 팝업 안에 있다
+    const line = () => phone.$eval("[data-agent-run-card] [data-agent-run-guide]", (el) => el.textContent ?? "");
     const check = async (name: string) => {
       const problems = await phone.evaluate((width) => {
         const out: string[] = [];
@@ -34,7 +35,7 @@ async function main() {
         if (card) {
           const box = card.getBoundingClientRect();
           if (box.right > width + 0.5 || box.left < -0.5) out.push("카드가 화면 밖으로");
-          const kids = [...card.children].map((el) => el.getBoundingClientRect()).filter((rect) => rect.height > 0);
+          const kids = [...card.children].filter((el) => el.tagName !== "DIALOG").map((el) => el.getBoundingClientRect()).filter((rect) => rect.height > 0);
           kids.forEach((rect, index) => { if (rect.right > box.right + 0.5) out.push("카드 안 요소가 카드 밖으로"); if (index && rect.top < kids[index - 1].bottom - 0.5) out.push("카드 안 요소가 겹침"); });
         }
         return out;

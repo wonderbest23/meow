@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { AGENT_KEY_HEADER, runnerKeyMatches, usableRunnerKey, verifyLiveToken } from "../../lib/agent/remote/token";
+import type { AgentVault } from "../../lib/agent/types";
 import { startRunner } from "../agent-runner/server";
 
 /*
@@ -8,15 +9,19 @@ import { startRunner } from "../agent-runner/server";
  * 속에서는 개발용 작업 서버(scripts/agent-runner/server.ts — 가짜 두뇌 · 가짜 신청 사이트 · 이 Mac 의 크롬)를 그대로 띄우고, 겉만 약속 모양으로 바꾼다:
  *   POST /runs {owner, planId, recipeId, vault, viewport} → { runId }   · GET /runs/:id → 상태 + owner   · POST /runs/:id/stop      (머리글 x-agent-key 필수)
  *   WS   /runs/:id/live?token=<입장권>   작업 서버 → { event, data } · 손님 → { type: "input", input } | { type: "resume", saveLogin }
- * 알려진 차이: 속 서버가 받은 vault · viewport 를 쓰지 않는다(시연용 사업 정보 · 고정 화면 크기). 하루 상한은 AGENT_DAILY_RUN_LIMIT(없으면 세지 않는다).
+ * 받은 vault(글만) · viewport(휴대폰 범위)는 속 서버의 그 작업에 그대로 넘긴다 — 준비 화면에서 본 값이 신청서에 들어가는지 볼 수 있다.
+ * 거절도 약속대로: 손님의 작업이 이미 돌고 있으면 409 { reason: "owner_active", runId }, 하루 상한(AGENT_DAILY_RUN_LIMIT, 없으면 세지 않는다)을 넘으면 429 { reason: "daily_limit" }.
  * 열쇠는 환경값 AGENT_RUNNER_KEY 로만 받는다(파일 · 출력에 쓰지 않는다). 실제 AI · 유료 서비스를 부르지 않는다.
- *   AGENT_RUNNER_KEY=<32자 이상> node --import tsx scripts/agent-remote-preview/fake-runner.ts [포트=60242] [속 서버 포트=60243]
+ *   AGENT_RUNNER_KEY=<32자 이상> node --import tsx scripts/agent-remote-preview/fake-runner.ts [포트=60242] [속 서버 포트=60243] [가짜 사이트 포트=60312]
  */
-export async function startFakeRunner(options: { key: string; port?: number; innerPort?: number; dailyLimit?: number; stepDelayMs?: number }) {
+export async function startFakeRunner(options: { key: string; port?: number; innerPort?: number; fakeSitePort?: number; dailyLimit?: number; stepDelayMs?: number }) {
   const PORT = options.port ?? 60242, INNER_PORT = options.innerPort ?? 60243, KEY = options.key, LIMIT = options.dailyLimit ?? Infinity;
   const INNER = `http://127.0.0.1:${INNER_PORT}`;
   if (!usableRunnerKey(KEY)) throw new Error("AGENT_RUNNER_KEY(32자 이상)가 필요해요");
-  const inner = await startRunner({ port: INNER_PORT, stepDelayMs: options.stepDelayMs ?? 700 });
+  const inner = await startRunner({ port: INNER_PORT, stepDelayMs: options.stepDelayMs ?? 700, ...(options.fakeSitePort ? { fakeSitePort: options.fakeSitePort } : {}) });
+  const ENDED = new Set(["done", "failed", "stopped"]);
+  const textVault = (raw: unknown): AgentVault => Object.fromEntries(Object.entries(raw && typeof raw === "object" ? raw as Record<string, unknown> : {}).filter(([name, value]) => /^[a-zA-Z]{1,20}$/.test(name) && typeof value === "string" && value.length <= 200)) as AgentVault;
+  const size = (raw: unknown) => { const value = raw && typeof raw === "object" ? raw as Record<string, unknown> : {}; return typeof value.width === "number" && typeof value.height === "number" && value.width >= 320 && value.width <= 480 && value.height >= 480 && value.height <= 900 ? { width: Math.round(value.width), height: Math.round(value.height) } : undefined; };
   const owners = new Map<string, string>();
   const started = new Map<string, number>();
   const innerPost = (path: string, body: unknown = {}) => fetch(`${INNER}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -32,9 +37,11 @@ export async function startFakeRunner(options: { key: string; port?: number; inn
       if (req.method === "POST" && parts.length === 1 && parts[0] === "runs") {
         const owner = typeof body.owner === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.owner) ? body.owner : null;
         if (!owner || typeof body.planId !== "string" || body.recipeId !== "biz-registration") return reply(400, { error: "bad request" });
-        if ((started.get(owner) ?? 0) >= LIMIT) return reply(429, { error: "daily limit" });
+        const active = [...owners].find(([id, who]) => who === owner && !ENDED.has(inner.state(id)?.status ?? "done"))?.[0];
+        if (active) return reply(409, { reason: "owner_active", runId: active });
+        if ((started.get(owner) ?? 0) >= LIMIT) return reply(429, { reason: "daily_limit" });
         started.set(owner, (started.get(owner) ?? 0) + 1);
-        const { id } = await (await innerPost("/runs", { demo: "fake", customer: owner })).json() as { id: string };
+        const id = await inner.createRun("fake", owner, { vault: textVault(body.vault), viewport: size(body.viewport) });
         owners.set(id, owner);
         return reply(200, { runId: id });
       }
@@ -88,7 +95,7 @@ export async function startFakeRunner(options: { key: string; port?: number; inn
 // 직접 실행
 if (process.argv[1] && /agent-remote-preview\/fake-runner\.ts$/.test(process.argv[1])) {
   const limit = process.env.AGENT_DAILY_RUN_LIMIT ?? "";
-  startFakeRunner({ key: process.env.AGENT_RUNNER_KEY ?? "", port: Number(process.argv[2] || 60242), innerPort: Number(process.argv[3] || 60243), dailyLimit: /^\d+$/.test(limit) ? Number(limit) : undefined }).then((runner) => {
+  startFakeRunner({ key: process.env.AGENT_RUNNER_KEY ?? "", port: Number(process.argv[2] || 60242), innerPort: Number(process.argv[3] || 60243), ...(process.argv[4] ? { fakeSitePort: Number(process.argv[4]) } : {}), dailyLimit: /^\d+$/.test(limit) ? Number(limit) : undefined }).then((runner) => {
     console.log(`가짜 작업 서버(약속 모양): http://127.0.0.1:${runner.port}`);
     const bye = () => { void runner.close().then(() => process.exit(0)); };
     process.on("SIGINT", bye); process.on("SIGTERM", bye);

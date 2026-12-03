@@ -157,7 +157,7 @@ try {
     const planId = new URL(page.url()).searchParams.get("planId");
     if (planId) { await page.goto(`${BASE}/plan/pay?planId=${encodeURIComponent(planId)}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {}); await sleep(3000); await check(page, "결제 화면", width); }
     else violations.push(`${width}px · 결제 화면 · 검사 못 함: 사업 방향까지 가지 못했어요(${page.url().replace(BASE, "")})`);
-    // 실행판(대신 준비해 드리는 일) → 준비 화면(사업자등록) — 준비 중인 일을 하나 펼치고, 빈 칸에 글을 쓴 상태로 본다. 사업이 주소에 없으면 지금 고른 사업으로 열린다
+    // 실행판(대신 준비해 드리는 일) → 준비 화면(사업자등록) — 준비 중인 일을 하나 펼치고, 주소 줄을 열어 글을 쓴 상태로 본다. 사업이 주소에 없으면 지금 고른 사업으로 열린다
     const agentQuery = planId ? `?planId=${encodeURIComponent(planId)}` : "";
     await page.goto(`${BASE}/plan/agent${agentQuery}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
     await page.waitForSelector("[data-agent-task]", { timeout: 20000 }).catch(() => {});
@@ -169,7 +169,9 @@ try {
     await page.goto(`${BASE}/plan/agent/biz-registration${agentQuery}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
     await page.waitForSelector("[data-agent-open]", { timeout: 20000 }).catch(() => {});
     if (await page.$("[data-agent-open]")) {
-      const blank = await page.$("[data-field-state=missing] input[type=text]");
+      // 준비 화면은 확인 화면이라 처음에는 입력칸이 없다 — 주소 줄의 [넣기]를 눌러 그 줄에만 열리는 입력칸에 긴 주소를 쓴다
+      await page.evaluate(() => document.querySelector("[data-field-state=site] [data-field-edit]")?.click()); await sleep(300);
+      const blank = await page.$("[data-field-editing] input[type=text]");
       if (blank) { await blank.type("서울 마포구 월드컵북로 123456789길 12, 3층 301호"); await sleep(200); }
       await check(page, "준비 화면", width);
       // 저장하면 값 + 복사 단추 줄로 바뀐다 — 긴 주소가 그 줄을 넘치지 않는지

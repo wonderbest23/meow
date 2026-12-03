@@ -3,14 +3,15 @@ import { AGENT_RECIPES, AGENT_STAGES, findRecipe } from "../lib/agent/recipes";
 import { missingKeys, prepareFields, recipeProgress, VAULT_LABEL, vaultText } from "../lib/agent/fill";
 import { AGENT_INTENT_IDS, agentReply, detectAgentIntent } from "../lib/agent/intent";
 import type { AgentVault } from "../lib/agent/types";
-import { mergeVault, VAULT_INPUT, vaultFromPlan } from "../lib/agent/vault";
+import { autoVault, mergeVault, VAULT_INPUT } from "../lib/agent/vault";
 
 /*
  * 실행형 에이전트 규칙 — 일(작업 설명서)이 몇 장이 되어도 지켜야 하는 것.
  * 1) 로그인이 필요한 일(screen) · 공식 연결(official) · 안내(guide)는 손님이 직접 누르는 것이 하나 이상 적혀 있다.
  *    screen 은 그 안에 인증(로그인) 또는 서명 · 결제 · 제출 가운데 하나가 있다 — 인증 · 돈 · 서명 · 제출은 늘 손님 몫
  * 2) 개인 식별 정보(주민등록번호 · 연락처 · 계좌 · 대표자 정보)는 금고 값으로 채우지 않는다 — 손님만 넣는 칸
- * 3) 채울 값은 금고에서만 나온다 — 없는 값은 지어내지 않고 '없음'으로 남는다
+ * 3) 채울 값은 금고에서만 나온다 — 금고에 없는 값은 화면이 지어내지 않는다. 금고를 채우는 짐작 규칙은 scripts/agent-auto-fill.test.ts
+ *    '준비된 값 n/m'과 모자란 값은 꼭 필요한 칸만 센다(없어도 되는 칸 · 사이트에서 직접 고르는 칸 제외)
  * 4) 전문가 영역(세무사 · 행정사 · 법무사)은 확인 전까지 열지 않는다(status soon)
  * 5) 원격(remote)은 로그인이 없는 일뿐이다 — 손님이 누를 것도, 손님만 넣는 칸도 없다
  * 6) 설명서 모양: id 는 겹치지 않고, 단계는 정해진 여덟 가지, 사이트 주소는 https
@@ -59,16 +60,23 @@ for (const field of filled) {
   if (field.state === "customer") assert.equal(field.value, "", "손님만 넣는 칸에는 값을 만들지 않는다");
   if (field.state === "filled") assert.ok(Object.keys(vault).some((key) => vaultText(vault, key as keyof AgentVault) === field.value), `'${field.label}' 값이 금고에 없다`);
 }
-assert.deepEqual(missingKeys(reg, vault).sort(), ["employees", "mallName", "mallUrl"]);
-assert.deepEqual(recipeProgress(reg, vault), { ready: 6, total: 9 });
+assert.deepEqual(missingKeys(reg, vault), ["employees"], "없어도 되는 칸(온라인 판매처)은 모자란 값이 아니다");
+assert.deepEqual(recipeProgress(reg, vault), { ready: 5, total: 6 }, "꼭 필요한 칸만 센다");
+assert.deepEqual(recipeProgress(reg, { ...vault, address: undefined, employees: "0명(혼자)" }), { ready: 6, total: 6 }, "주소(사이트에서 직접 고르는 칸)가 없어도 다 준비된 것이다");
+assert.deepEqual(empty.filter((field) => field.state !== "customer").map((field) => field.state), ["missing", "missing", "site", "missing", "missing", "missing", "missing", "missing", "missing"], "값이 없는 주소는 '사이트에서 직접'");
+assert.deepEqual(prepareFields(reg, {}, { notApplicable: ["mallName", "mallUrl"] }).filter((field) => field.state === "na").map((field) => field.vaultKey), ["mallName", "mallUrl"]);
+for (const recipe of AGENT_RECIPES) for (const field of recipe.fields) {
+  if (field.optional || field.atSite) assert.ok(field.vaultKey && !field.customerOnly, `${recipe.id} '${field.label}': 없어도 되는 칸 · 사이트에서 하는 칸은 내 사업 정보 칸이다`);
+  assert.equal(typeof field.verified, "boolean", `${recipe.id} '${field.label}': 칸 이름 확인 여부는 데이터에 남긴다`);
+}
 assert.equal(vaultText({ premises: "none" }, "premises"), "");
 
 
-// 금고: 대화에서 뽑되 없는 값은 지어내지 않는다 · 손님이 넣은 값이 먼저
+// 금고: 주소는 지어내지 않는다 · 손님이 넣은 값이 먼저 (짐작 규칙 전체는 scripts/agent-auto-fill.test.ts)
 {
-  const bare = vaultFromPlan({ id: "p", title: "달빛 반찬", answers: {} });
+  const bare = autoVault({ id: "p", title: "달빛 반찬", answers: {} }, "2026-12-03").vault;
   assert.equal(bare.bizName, "달빛 반찬");
-  for (const key of ["address", "openDate", "taxType", "employees", "mallUrl"] as const) assert.equal(bare[key], undefined, `대화에 없는 '${key}' 를 지어냈다`);
+  for (const key of ["address", "mallUrl"] as const) assert.equal(bare[key], undefined, `대화에 없는 '${key}' 를 지어냈다`);
   assert.deepEqual(mergeVault({ bizName: "가", address: "나" }, { bizName: "  다 ", address: "  " }), { bizName: "다", address: "나" });
   assert.deepEqual(Object.keys(VAULT_INPUT).sort(), Object.keys(VAULT_LABEL).sort(), "금고 값마다 입력칸 모양이 있다");
   assert.ok(VAULT_INPUT.taxType.kind === "choice", "과세 유형은 손님이 고른다");
@@ -84,7 +92,7 @@ assert.equal(vaultText({ premises: "none" }, "premises"), "");
   assert.deepEqual([...AGENT_INTENT_IDS].sort(), AGENT_RECIPES.map((recipe) => recipe.id).sort(), "모든 일에 알아듣는 말이 있다");
   const ready = agentReply(detectAgentIntent("사업자등록 해 줘")!, "p 1");
   assert.equal(ready.action?.href, "/plan/agent/biz-registration?planId=p%201");
-  assert.match(ready.text, /직접 하실 일: .*제출/, "손님 몫을 말한다");
+  assert.equal(ready.text, "사업자등록, 계획서대로 준비했어요.", "계획서대로 준비했다고 한 줄로 말한다");
   for (const recipe of AGENT_RECIPES) assert.doesNotMatch(agentReply({ recipe, ask: true }, "p").text, /\(는\)|\(가\)|\(를\)|\(으\)/, `${recipe.id}: 조사를 괄호로 쓰지 않는다`);
   const soon = agentReply(detectAgentIntent("부가세 신고 해 줘")!, "p");
   assert.match(soon.text, /준비하고 있어요/); assert.ok(!soon.action?.href.includes("tax-filing"), "준비 중인 일은 실행 화면으로 보내지 않는다");

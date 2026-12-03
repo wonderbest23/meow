@@ -66,7 +66,8 @@ const LOCAL_HOST = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
 export function buildSystemPrompt(input: { goal: string; recipe: AgentRecipe; vault: AgentVault; allow: readonly string[]; start?: string }): string {
   const { recipe } = input;
   const start = input.start ?? recipe.site?.url ?? "";
-  const who = { filled: "you", missing: "customer (we have no value)", customer: "customer only" } as const;
+  const none = "customer (we have no value)";
+  const who = { filled: "you", missing: none, site: none, na: none, customer: "customer only" } as const;
   const rows = prepareFields(recipe, input.vault).map((field) => `| ${field.label} | ${field.state === "filled" ? field.value : "(none)"} | ${who[field.state]} |${field.note ? ` ${field.note}` : ""}`);
   const sites = input.allow.map((site) => (LOCAL_HOST.test(site) ? `http://${site}` : `https://${site} (and its subdomains)`));
   return [
