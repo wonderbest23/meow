@@ -1,0 +1,35 @@
+/* 사무실 주소 찾기 — 휴대폰 한 줄이 기준. 색은 --app-* 토큰만, 단추 모양은 공통 부품이 정한다 */
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; }
+.caution { margin:6px 0 14px; padding:12px 14px; border:1px solid var(--app-line); border-radius:12px; background:var(--app-raised); color:var(--app-body); font-size:.875rem; line-height:1.6; }
+.cards { display:grid; gap:8px; margin:14px 0 20px; padding:0; list-style:none; }
+.cards > li { min-width:0; }
+.card { border:1px solid var(--app-line); border-radius:12px; background:var(--app-surface); }
+.head { box-sizing:border-box; display:flex; align-items:flex-start; gap:12px; min-width:0; min-height:44px; padding:14px 14px 14px 16px; border-radius:12px; cursor:pointer; list-style:none; }
+.head::-webkit-details-marker { display:none; }
+.head:hover { background:var(--app-raised); }
+.head:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
+.headText { flex:1; min-width:0; display:grid; gap:3px; }
+.name { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; }
+.name b { font-size:1rem; font-weight:600; line-height:1.5; }
+.price { color:var(--app-text); font-size:.9375rem; font-weight:600; line-height:1.55; }
+.facts { color:var(--app-body); font-size:.875rem; line-height:1.55; }
+.reason { color:var(--app-muted); font-size:.8125rem; line-height:1.55; }
+.fold { flex:none; margin-top:4px; color:var(--app-muted); }
+.card[open] .fold { transform:rotate(180deg); }
+.body { display:grid; gap:12px; padding:2px 16px 16px; }
+.detail { display:grid; gap:10px; margin:0; padding:12px 0 0; border-top:1px solid var(--app-line); }
+.detail div { display:grid; gap:2px; min-width:0; }
+.detail dt { color:var(--app-muted); font-size:.8125rem; line-height:1.5; }
+.detail dd { margin:0; color:var(--app-text); font-size:.9375rem; line-height:1.6; }
+.sources { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:2px; }
+.sources a { display:inline-flex; align-items:center; min-height:44px; color:var(--app-text); font-size:.875rem; text-decoration:underline; text-underline-offset:3px; }
+.sources a:focus-visible { outline:3px solid var(--app-focus-ring); outline-offset:2px; }
+.warn { margin:0; padding:10px 12px; border:1px solid var(--app-line); border-radius:10px; background:var(--app-raised); color:var(--app-text); font-size:.875rem; line-height:1.6; }
+.open { width:100%; }
+.own { color:var(--app-muted); font-size:.8125rem; line-height:1.5; text-align:center; }
+.none { margin:20px 0; color:var(--app-body); font-size:.9375rem; line-height:1.6; text-align:center; }
+.chips :is(button), .card :is(b,span,dt,dd,p,small,a) { word-break:keep-all; overflow-wrap:anywhere; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fold { transition:transform .15s ease; }
+}
