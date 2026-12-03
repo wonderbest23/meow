@@ -84,7 +84,8 @@ assert.equal(vaultText({ premises: "none" }, "premises"), "");
   assert.deepEqual([...AGENT_INTENT_IDS].sort(), AGENT_RECIPES.map((recipe) => recipe.id).sort(), "모든 일에 알아듣는 말이 있다");
   const ready = agentReply(detectAgentIntent("사업자등록 해 줘")!, "p 1");
   assert.equal(ready.action?.href, "/plan/agent/biz-registration?planId=p%201");
-  assert.match(ready.text, /직접 하셔야 해요/, "손님 몫을 말한다");
+  assert.match(ready.text, /직접 하실 일: .*제출/, "손님 몫을 말한다");
+  for (const recipe of AGENT_RECIPES) assert.doesNotMatch(agentReply({ recipe, ask: true }, "p").text, /\(는\)|\(가\)|\(를\)|\(으\)/, `${recipe.id}: 조사를 괄호로 쓰지 않는다`);
   const soon = agentReply(detectAgentIntent("부가세 신고 해 줘")!, "p");
   assert.match(soon.text, /준비하고 있어요/); assert.ok(!soon.action?.href.includes("tax-filing"), "준비 중인 일은 실행 화면으로 보내지 않는다");
 }

@@ -3,7 +3,7 @@
  * 규칙 시험 ②③ — 화면 규칙(2026-12-02 사장님: "애초에 규칙을 걸면 생기지 않는 문제").
  *   ② 입력칸 글씨는 바탕과 대비가 4.5:1 이상(홈 검은 화면에서 쓴 글이 검게 보였다, #529)
  *   ③ 휴대폰 375px에서 옆으로 넘치는 것이 없다(휴대폰 '이렇게 알아들었어요' 줄이 화면 밖으로, #525)
- * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문) → 사업 방향 → 결제 화면 → 실행판 · 준비 화면(/plan/agent). 375px · 1440px 둘 다.
+ * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 준비 화면(/plan/agent). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
  * 위반이 하나라도 있으면 목록을 보이고 1로 끝난다(PR 검사가 막힌다).
@@ -118,6 +118,32 @@ try {
     if (box) { await box.click(); await box.type("아파트 단지 상가에서 혼자 수제 도시락 가게를 열고 싶어요. 도시락 하나 8,000원에 포장으로만 팔아요.", { delay: 2 }); await check(page, "대화(첫 말 입력)", width); await page.keyboard.press("Enter"); await clickText(page, "보내기"); }
     await sleep(8000);
     await check(page, "대화(질문)", width);
+    /*
+     * 질문 도중 실행 부탁('사업자등록 해 줘') — 답 한 줄과 단추 하나가 뜨고, 서버로 가지 않고, 진행 중이던 질문은 남는다(scripts/agent-chat.test.ts 의 화면 쪽).
+     * 이 뒤 반복문이 남은 질문에 계속 답해 사업 방향까지 가야 한다 — 부탁이 흐름을 끊지 않았다는 확인.
+     */
+    {
+      const posts = [];
+      const onRequest = request => { if (request.method() !== "GET" && /\/api\//.test(request.url())) posts.push(new URL(request.url()).pathname); };
+      const questions = () => page.evaluate(`document.querySelectorAll("[data-chat-question]").length`);
+      const before = await questions();
+      const input = await page.$("textarea");
+      page.on("request", onRequest);
+      if (input) { await input.click(); await input.type("사업자등록 해 줘", { delay: 2 }); await page.keyboard.press("Enter"); await clickText(page, "보내기"); }
+      await sleep(1500);
+      page.off("request", onRequest);
+      const shown = await page.evaluate(`(() => { const turn = [...document.querySelectorAll("[data-agent-turn]")].at(-1); if (!turn) return null; const links = [...turn.querySelectorAll("a")]; return { said: turn.querySelector("[data-coach-message=user]")?.innerText.trim(), lines: turn.querySelectorAll(":scope > section > p").length, links: links.map(a => a.getAttribute("href")), common: links.every(a => a.hasAttribute("data-variant")), inView: (() => { const r = turn.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; })(), box: document.querySelector("textarea")?.value ?? "" }; })()`);
+      if (!shown) violations.push(`${width}px · 대화(실행 부탁) · '사업자등록 해 줘'에 답이 뜨지 않았어요`);
+      else {
+        if (shown.said !== "사업자등록 해 줘" || shown.lines !== 1) violations.push(`${width}px · 대화(실행 부탁) · 손님 말 · 답 한 줄이 아니에요(${shown.said} · ${shown.lines}줄)`);
+        if (shown.links.length !== 1 || !/^\/plan\/agent\/biz-registration\?planId=/.test(shown.links[0]) || !shown.common) violations.push(`${width}px · 대화(실행 부탁) · 공통 단추 하나(준비 화면)가 아니에요(${shown.links.join(", ")})`);
+        if (!shown.inView) violations.push(`${width}px · 대화(실행 부탁) · 답이 화면 밖에 있어요`);
+        if (shown.box) violations.push(`${width}px · 대화(실행 부탁) · 보낸 말이 입력칸에 남았어요`);
+      }
+      if (posts.length) violations.push(`${width}px · 대화(실행 부탁) · 서버를 불렀어요(${posts.join(", ")})`);
+      if (before && await questions() !== before) violations.push(`${width}px · 대화(실행 부탁) · 진행 중이던 질문이 사라졌어요`);
+      await check(page, "대화(실행 부탁)", width);
+    }
     // 질문에 답해 사업 방향까지
     for (let step = 0; step < 10; step++) {
       if (await page.evaluate(`[...document.querySelectorAll("button, a")].some(e => e.getBoundingClientRect().width > 0 && /^사업계획서 만들기/.test((e.innerText || "").trim()))`)) break;
