@@ -1,0 +1,210 @@
+import puppeteer, { type Browser, type CDPSession, type Frame, type KeyInput, type Page } from "puppeteer-core";
+import { sensitiveField } from "../../lib/agent/run/guard";
+import type { BrowserDriver, HumanInput, ScreenElement, ScreenRead } from "../../lib/agent/run/types";
+
+/*
+ * 이 Mac 의 크롬을 띄우는 드라이버(개발용) — 나중에 클라우드 브라우저 드라이버로 갈아 끼운다(같은 BrowserDriver 모양).
+ *   · 손님별 분리 프로필 폴더(userDataDir). 사장님 크롬 · 손님 폰의 로그인 · 방문 기록과 섞이지 않는다
+ *   · 위장하지 않는다: 자동화 표시 숨기기 · 사용자 에이전트 바꾸기 · 스텔스 플러그인 없음. 창 없는(headless) 크롬 그대로
+ *   · 디버그 포트를 열지 않는다(pipe) — 다른 크롬(9333)과 겹치지 않는다
+ *   · 화면 프레임(JPEG)과 손님 입력은 메모리로만 흐른다. 디스크 · 로그에 쓰지 않는다
+ */
+export type Frame64 = { data: string; width: number; height: number };
+export type LocalChromeOptions = {
+  profileDir: string;
+  viewport?: { width: number; height: number };
+  chromePath?: string;
+  /** 화면이 바뀔 때마다 JPEG(base64) 한 장 — 받는 쪽도 메모리로만 다룬다 */
+  onFrame?: (frame: Frame64) => void;
+};
+
+export const CHROME_PATH = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
+const HUMAN_KEYS = new Set(["Backspace", "Enter", "Tab", "Delete", "Escape", "Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/* 화면 안에서 도는 읽기 — 글자와, 누르거나 입력할 수 있는 것들. 글로 넘긴다(번들러가 함수에 끼워 넣는 도우미가 화면에는 없다) */
+const READ = `(() => {
+  const vw = innerWidth, vh = innerHeight;
+  const clean = s => (s || "").replace(/\\s+/g, " ").trim().slice(0, 80);
+  const labelOf = el => {
+    const tag = el.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
+      if (["submit", "button", "image", "reset"].includes(el.type)) return clean(el.value || el.alt || el.getAttribute("aria-label") || el.title);
+      const own = el.labels && el.labels[0] ? el.labels[0].innerText : "";
+      const by = (el.getAttribute("aria-labelledby") || "").split(/\\s+/).map(id => { const n = document.getElementById(id); return n ? n.innerText : ""; }).join(" ");
+      let near = "";
+      const cell = el.closest("td");
+      if (cell && cell.previousElementSibling) near = cell.previousElementSibling.innerText;
+      return clean(own || el.getAttribute("aria-label") || by || el.placeholder || el.title || near);
+    }
+    const img = el.querySelector && el.querySelector("img[alt]");
+    return clean(el.innerText || el.getAttribute("aria-label") || el.title || (img ? img.alt : "") || el.value);
+  };
+  const out = [];
+  const nodes = new Set(document.querySelectorAll("a, button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=tab], [onclick]"));
+  // 누를 수 있게 꾸민 것(손가락 커서) 가운데 가장 바깥 것도 넣는다 — 링크 · 버튼 꼬리표 없이 만든 사이트가 많다
+  for (const el of document.body ? document.body.querySelectorAll("div, span, li, img, p, em, strong, label") : []) {
+    if (getComputedStyle(el).cursor !== "pointer" || (el.parentElement && getComputedStyle(el.parentElement).cursor === "pointer")) continue;
+    if (!el.closest("a, button, [role=button], [role=link], [onclick]")) nodes.add(el);
+  }
+  for (const el of nodes) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.right <= 0 || r.top >= vh || r.left >= vw) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0 || el.disabled) continue;
+    // 화면에 보이는 부분만 — 가운데를 누르면 늘 화면 안이다
+    const cx = (Math.max(r.left, 0) + Math.min(r.right, vw)) / 2, cy = (Math.max(r.top, 0) + Math.min(r.bottom, vh)) / 2;
+    const top = document.elementFromPoint(cx, cy);
+    if (top && top !== el && !el.contains(top) && !top.contains(el) && !(el.labels && [...el.labels].some(l => l.contains(top)))) continue;
+    const tag = el.tagName;
+    const isSubmit = (tag === "BUTTON" && el.form && (el.type === "submit" || !el.getAttribute("type"))) || (tag === "INPUT" && (el.type === "submit" || el.type === "image"));
+    const kind = tag === "A" || el.getAttribute("role") === "link" ? "link" : tag === "SELECT" ? "select" : tag === "TEXTAREA" ? "textarea"
+      : tag === "INPUT" ? (["submit", "button", "image", "reset"].includes(el.type) ? "button" : "input") : tag === "BUTTON" || el.getAttribute("role") === "button" ? "button" : "other";
+    const item = { label: labelOf(el), kind, rect: { x: Math.round(Math.max(r.left, 0)), y: Math.round(Math.max(r.top, 0)), w: Math.round(Math.min(r.right, vw) - Math.max(r.left, 0)), h: Math.round(Math.min(r.bottom, vh) - Math.max(r.top, 0)) } };
+    if (tag === "INPUT") item.inputType = el.type;
+    if (el.name) item.name = String(el.name).slice(0, 60);
+    if (el.autocomplete) item.autocomplete = el.autocomplete;
+    if (kind === "input" || kind === "textarea" || kind === "select") item.value = el.type === "password" ? "" : String(el.value || "").slice(0, 200);
+    if (isSubmit) item.submit = true;
+    if (el.form && el.form.querySelector("input[type=password]")) item.formSensitive = true;
+    if (document.activeElement === el) item.focusedHere = true;
+    out.push(item);
+  }
+  return { text: (document.body ? document.body.innerText : "").replace(/[ \\t]+/g, " ").slice(0, 6000), elements: out.slice(0, 400) };
+})()`;
+
+export class LocalChromeDriver implements BrowserDriver {
+  private browser: Browser | null = null;
+  private pages: Page[] = [];
+  private cast: { page: Page; client: CDPSession } | null = null;
+  private readonly viewport: { width: number; height: number };
+  /** 가장 최근 화면 — 뒤늦게 붙은 손님 화면에 바로 보여 주려고 메모리에만 한 장 */
+  lastFrame: Frame64 | null = null;
+
+  constructor(private readonly opts: LocalChromeOptions) { this.viewport = opts.viewport ?? { width: 412, height: 640 }; }
+
+  get size() { return this.viewport; }
+  private get page(): Page { const page = this.pages[this.pages.length - 1]; if (!page) throw new Error("브라우저가 열려 있지 않아요"); return page; }
+
+  async open() {
+    this.browser = await puppeteer.launch({
+      executablePath: this.opts.chromePath ?? CHROME_PATH, headless: true, pipe: true, userDataDir: this.opts.profileDir, defaultViewport: this.viewport,
+      args: ["--no-first-run", "--no-default-browser-check", "--disable-sync", `--window-size=${this.viewport.width},${this.viewport.height}`],
+    });
+    const [first] = await this.browser.pages();
+    this.pages = [first ?? await this.browser.newPage()];
+    // 사이트가 새 창(간편인증 창 등)을 띄우면 그 창을 본다. 닫히면 원래 창으로 돌아온다
+    this.browser.on("targetcreated", async (target) => {
+      if (target.type() !== "page") return;
+      const page = await target.page().catch(() => null);
+      if (!page || this.pages.includes(page)) return;
+      await page.setViewport(this.viewport).catch(() => {});
+      this.pages.push(page);
+      this.watchDialogs(page);
+      page.once("close", () => { this.pages = this.pages.filter((item) => item !== page); void this.startCast(); });
+      await this.startCast();
+    });
+    this.watchDialogs(this.pages[0]);
+    await this.startCast();
+  }
+
+  /** 사이트가 띄우는 알림창(alert)은 확인만 누른다. 확인/취소를 고르는 창(confirm)은 취소한다 — 되돌릴 수 없는 일에 에이전트가 동의하지 않는다 */
+  private watchDialogs(page: Page) {
+    page.on("dialog", (dialog) => { void (dialog.type() === "alert" ? dialog.accept() : dialog.dismiss()).catch(() => {}); });
+  }
+
+  /** 화면 실시간 보기 — 지금 보는 창의 프레임을 흘린다 */
+  private async startCast() {
+    const page = this.pages[this.pages.length - 1];
+    if (!page || this.cast?.page === page) return;
+    const old = this.cast; this.cast = null;
+    if (old) await old.client.send("Page.stopScreencast").catch(() => {});
+    try {
+      const client = await page.createCDPSession();
+      this.cast = { page, client };
+      client.on("Page.screencastFrame", (event) => {
+        void client.send("Page.screencastFrameAck", { sessionId: event.sessionId }).catch(() => {});
+        if (this.cast?.client !== client) return;
+        this.lastFrame = { data: event.data, width: this.viewport.width, height: this.viewport.height };
+        this.opts.onFrame?.(this.lastFrame);
+      });
+      await client.send("Page.startScreencast", { format: "jpeg", quality: 60, everyNthFrame: 1 });
+    } catch { /* 창이 바로 닫힌 경우 */ }
+  }
+
+  async goto(url: string) { await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); await this.settle(); }
+  async screenshot() { return this.page.screenshot({ type: "png" }); }
+  async click(x: number, y: number) { await this.page.mouse.click(x, y); await this.settle(); }
+  async type(text: string) { await this.page.keyboard.type(text); }
+  async key(key: string) { await this.page.keyboard.press(key as KeyInput); await this.settle(); }
+  async scroll(dy: number) { await this.page.mouse.wheel({ deltaY: dy }); await sleep(150); }
+  async url() { return this.page.url(); }
+  async title() { return this.page.title().catch(() => ""); }
+
+  /** 누른 뒤 화면이 바뀔 틈 — 이동이 시작됐으면 문서가 뜰 때까지 */
+  private async settle() {
+    await sleep(250);
+    await this.page.waitForFunction("document.readyState !== 'loading'", { timeout: 15_000 }).catch(() => {});
+  }
+
+  async read(): Promise<ScreenRead> {
+    const page = this.page;
+    const texts: string[] = [];
+    const elements: ScreenElement[] = [];
+    let focused: number | null = null;
+    const walk = async (frame: Frame, dx: number, dy: number, depth: number) => {
+      const part = await frame.evaluate(READ).catch(() => null) as { text: string; elements: Array<ScreenElement & { focusedHere?: boolean }> } | null;
+      if (!part) return;
+      texts.push(part.text);
+      for (const { focusedHere, ...el } of part.elements) {
+        el.rect = { ...el.rect, x: el.rect.x + dx, y: el.rect.y + dy };
+        // 민감한 칸의 값은 읽지 않는다
+        if (sensitiveField(el)) el.value = "";
+        if (focusedHere && (el.kind === "input" || el.kind === "textarea" || el.kind === "select")) focused = elements.length;
+        elements.push(el);
+      }
+      if (depth >= 2) return;
+      for (const child of frame.childFrames()) {
+        const host = await child.frameElement().catch(() => null);
+        const box = host ? await host.boundingBox().catch(() => null) : null;
+        if (box && box.width > 20 && box.height > 20) await walk(child, Math.round(box.x), Math.round(box.y), depth + 1);
+      }
+    };
+    await walk(page.mainFrame(), 0, 0, 0);
+    return { text: texts.join("\n").slice(0, 8000), elements, focused };
+  }
+
+  /** 손님 넘겨받기 — 받은 그대로 브라우저에 넣고 아무것도 남기지 않는다 */
+  async human(input: HumanInput) {
+    const page = this.page;
+    if (input.type === "tap") await page.mouse.click(input.x, input.y);
+    else if (input.type === "text") await page.keyboard.sendCharacter(input.text);
+    else if (input.type === "key") { if (HUMAN_KEYS.has(input.key)) await page.keyboard.press(input.key as KeyInput); }
+    else { if (input.x !== undefined && input.y !== undefined) await page.mouse.move(input.x, input.y); await page.mouse.wheel({ deltaY: input.dy, deltaX: input.dx ?? 0 }); }
+  }
+
+  private static host(site: string) { return site.replace(/:\d+$/, "").toLowerCase(); }
+  private static owns(domain: string, site: string) { const host = LocalChromeDriver.host(site), d = domain.replace(/^\./, "").toLowerCase(); return d === host || d.endsWith(`.${host}`); }
+
+  async exportSession(site: string) {
+    const cookies = (await this.browser!.cookies()).filter((cookie) => LocalChromeDriver.owns(cookie.domain, site));
+    return JSON.stringify(cookies.map(({ name, value, domain, path, expires, httpOnly, secure, sameSite }) => ({ name, value, domain, path, expires, httpOnly, secure, sameSite })));
+  }
+  async restoreSession(data: string, site: string) {
+    const cookies = (JSON.parse(data) as Array<{ name: string; value: string; domain: string; path?: string; expires?: number; httpOnly?: boolean; secure?: boolean; sameSite?: "Strict" | "Lax" | "None" }>).filter((cookie) => LocalChromeDriver.owns(cookie.domain, site));
+    if (cookies.length) await this.browser!.setCookie(...cookies);
+  }
+
+  /** 손님이 글자를 넣을 수 있는 칸의 자리(0~1 비율) — 카드가 휴대폰 키보드를 띄울 때 쓴다. 값은 없다 */
+  async editableRects(): Promise<Array<{ x: number; y: number; w: number; h: number; secret: boolean }>> {
+    const { elements } = await this.read().catch(() => ({ elements: [] as ScreenElement[] }));
+    const { width, height } = this.viewport;
+    return elements.filter((el) => (el.kind === "input" && !["checkbox", "radio", "file", "range", "color"].includes(el.inputType ?? "")) || el.kind === "textarea")
+      .map((el) => ({ x: el.rect.x / width, y: el.rect.y / height, w: el.rect.w / width, h: el.rect.h / height, secret: el.inputType === "password" }));
+  }
+
+  async close() {
+    const browser = this.browser; this.browser = null; this.pages = []; this.cast = null; this.lastFrame = null;
+    if (browser) await browser.close().catch(() => {});
+  }
+}

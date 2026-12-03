@@ -1,0 +1,140 @@
+import { prepareFields } from "../fill";
+import type { AgentRecipe } from "../types";
+import { irreversibleButton, sensitiveField, urlAllowed } from "./guard";
+import type { AgentAction, Brain, BrainInput, ScreenElement } from "./types";
+
+/*
+ * 가짜 두뇌 — 실제 AI 없이 대본대로 움직인다(비용 0원). 나중의 Claude 두뇌와 같은 Brain 모양이라 그대로 갈아 끼운다.
+ * 화면 그림은 보지 않고 드라이버가 읽어 준 글자와 요소로 판단한다:
+ *   보안문자가 보인다 → 손님에게(captcha) · 접수 번호가 보인다 → 끝(done)
+ *   로그인 화면이다 → 금고에 맡긴 로그인이 있으면 그것으로, 없으면 손님에게(login)
+ *   신청서다 → 손님 사업 정보(prepareFields)로 빈칸을 채운다. 값은 거기서만 나온다
+ *   다 채웠고 보내는 버튼이 있다 → 손님에게(submit · payment). 에이전트는 누르지 않는다
+ */
+
+/** 사이트마다의 대본 — 처음 열 주소와 로그인 화면까지 가는 길 */
+export type SiteScript = {
+  /** 처음 열 주소(없으면 작업 설명서의 사이트 주소) */
+  start?: string;
+  /** 로그인 화면까지 차례로 누를 글자 — 화면에 보이는 것 가운데 뒤쪽(더 깊은) 것을 먼저 누른다 */
+  loginPath?: RegExp[];
+  /** 로그인 화면임을 알리는 글자(비밀번호 칸이 없는 간편인증 창 등) */
+  loginScreen?: RegExp;
+  /** 로그인 화면에서 손님에게 할 말 */
+  loginMessage?: string;
+  /** 접수 번호를 읽는 규칙 — 첫 묶음이 번호 */
+  receipt?: RegExp;
+};
+
+const CAPTCHA = /보안\s*문자|자동\s*입력\s*방지|로봇이\s*아닙니다|captcha/i;
+const RECEIPT = /접수\s*번호\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9-]{3,})/;
+const norm = (text: string) => text.replace(/[\s·.,:：*()（）[\]/-]/g, "").toLowerCase();
+/** 칸 이름의 머리 — '상호(단체명)' → '상호' */
+const head = (label: string) => norm(label.split(/[(（]/)[0]);
+const center = (el: ScreenElement) => ({ x: Math.round(el.rect.x + el.rect.w / 2), y: Math.round(el.rect.y + el.rect.h / 2) });
+
+/** 신청서 칸 이름에 맞는 입력칸 — 이름이 같은 것 먼저, 다음은 이름이 들어 있는 것 */
+export function findField(elements: readonly ScreenElement[], label: string): number {
+  const want = head(label);
+  if (!want) return -1;
+  const inputs = elements.map((el, index) => ({ el, index })).filter(({ el }) => (el.kind === "input" || el.kind === "textarea" || el.kind === "select") && !el.submit);
+  const exact = inputs.find(({ el }) => head(el.label) === want || norm(el.label) === norm(label));
+  if (exact) return exact.index;
+  return inputs.find(({ el }) => norm(el.label).includes(want))?.index ?? -1;
+}
+
+export function createScriptedBrain(script: SiteScript = {}): Brain {
+  let waited = 0;
+  let scrolled = { url: "", times: 0 };
+  const wait = (note: string): AgentAction => (++waited > 10 ? { kind: "fail", reason: "화면을 알아보지 못해서 멈췄어요" } : { kind: "wait", ms: 800, note });
+
+  return {
+    wantsScreenshot: false,
+    async next({ recipe, vault, sealed, observation, history }: BrainInput): Promise<AgentAction> {
+      const elements = observation.elements ?? [];
+      const text = observation.text ?? "";
+      const start = script.start ?? recipe.site?.url;
+      if (!start) return { kind: "fail", reason: "접속할 사이트가 정해지지 않았어요" };
+      const used = (id: string) => history.some((item) => item.by === "agent" && item.action.kind === "use_secret" && item.action.ref === id && item.outcome !== "asked");
+      const here = (site: string) => urlAllowed(start, [site]);
+
+      // 0) 처음 — 맡겨 둔 로그인 상태가 있으면 먼저 되돌리고 접속한다
+      if (observation.url === "about:blank" || !history.some((item) => item.by === "agent" && item.action.kind === "navigate" && item.outcome === "ok")) {
+        const session = sealed.find((ref) => ref.kind === "session" && here(ref.site) && !used(ref.id));
+        if (session) return { kind: "use_secret", ref: session.id, part: "session" };
+        return { kind: "navigate", url: start, note: `${script.start ? "신청 사이트" : recipe.site?.name ?? "사이트"}에 접속했어요` };
+      }
+
+      // 1) 보안문자 · 접수 번호
+      if (CAPTCHA.test(text) || elements.some((el) => sensitiveField(el) === "captcha")) return { kind: "ask_human", reason: "captcha", message: "보안문자를 직접 입력해 주세요" };
+      const receipt = text.match(script.receipt ?? RECEIPT);
+      if (receipt) return { kind: "done", summary: `${recipe.title} 신청을 접수했어요`, result: { label: "접수 번호", value: receipt[1] } };
+
+      // 2) 로그인 화면
+      const passwordAt = elements.findIndex((el) => el.inputType === "password");
+      if (passwordAt >= 0 || (script.loginScreen && script.loginScreen.test(text))) {
+        const login = sealed.find((ref) => ref.kind === "login" && urlAllowed(observation.url, [ref.site]));
+        const message = script.loginMessage ?? "여기서 로그인해 주세요";
+        // 맡긴 아이디 · 비밀번호가 있고 아직 한 번도 넣지 않았으면: 아이디 칸 → 비밀번호 칸 → 로그인 버튼
+        if (login && passwordAt >= 0) {
+          const did = (part: string) => history.some((item) => item.by === "agent" && item.action.kind === "use_secret" && item.action.ref === login.id && item.action.part === part && item.outcome === "ok");
+          const userAt = elements.findIndex((el, index) => index < passwordAt && el.kind === "input" && !el.submit && !sensitiveField(el) && (!el.inputType || ["text", "email", "tel"].includes(el.inputType)));
+          if (!did("password")) {
+            if (userAt >= 0 && !did("username")) return observation.focused === userAt ? { kind: "use_secret", ref: login.id, part: "username" } : { kind: "click", ...center(elements[userAt]), note: "아이디 칸을 골랐어요" };
+            return observation.focused === passwordAt ? { kind: "use_secret", ref: login.id, part: "password" } : { kind: "click", ...center(elements[passwordAt]), note: "비밀번호 칸을 골랐어요" };
+          }
+          const button = elements.find((el) => irreversibleButton(el) === "login");
+          const pressed = history.filter((item) => item.by === "agent" && item.action.kind === "click" && item.outcome === "ok" && item.action.note === "로그인 버튼을 눌렀어요").length;
+          if (button && !pressed) return { kind: "click", ...center(button), note: "로그인 버튼을 눌렀어요" };
+          // 넣었는데도 로그인 화면이면(비밀번호가 바뀜 등) 손님에게
+        }
+        return { kind: "ask_human", reason: "login", message };
+      }
+      const loggedIn = history.some((item) => item.by === "human" && item.reason === "login");
+      if (script.loginPath?.length && !loggedIn) {
+        for (const pattern of [...script.loginPath].reverse()) {
+          const target = elements.find((el) => (el.kind === "link" || el.kind === "button" || el.kind === "other") && pattern.test(el.label));
+          if (target) return { kind: "click", ...center(target), note: `'${target.label.replace(/\s+/g, " ").trim().slice(0, 20)}'을(를) 눌렀어요` };
+        }
+      }
+
+      // 3) 신청서 — 사업 정보로 빈칸을 채운다
+      const fields = prepareFields(recipe, vault);
+      let formSeen = false;
+      for (const field of fields) {
+        const at = findField(elements, field.label);
+        if (at < 0) continue;
+        formSeen = true;
+        const el = elements[at];
+        if (field.state !== "filled" || el.kind === "select" || sensitiveField(el) || (el.value ?? "") !== "") continue;
+        waited = 0;
+        if (observation.focused === at) return { kind: "type", text: field.value, note: `'${field.label}' 칸을 채웠어요` };
+        return { kind: "click", ...center(el), note: `'${field.label}' 칸을 골랐어요` };
+      }
+      // 4) 보내는 버튼 앞 — 손님이 확인하고 직접 누른다
+      const send = elements.map((el) => ({ el, why: irreversibleButton(el) })).find(({ why }) => why === "payment" || why === "submit");
+      if (send && (formSeen || send.why === "payment")) {
+        const empty = fields.filter((field) => { const at = findField(elements, field.label); return at >= 0 && !(elements[at].value ?? "") && !sensitiveField(elements[at]) && (field.state !== "filled" || elements[at].kind === "select"); }).map((field) => field.label);
+        const tail = empty.length ? ` 빈칸(${empty.slice(0, 3).join(" · ")}${empty.length > 3 ? " 등" : ""})은 직접 채워 주세요.` : "";
+        return send.why === "payment"
+          ? { kind: "ask_human", reason: "payment", message: `결제는 직접 확인하고 눌러 주세요.${tail}` }
+          : { kind: "ask_human", reason: "submit", message: `내용을 확인하고 [${send.el.label.trim() || "제출"}]을 직접 눌러 주세요.${tail}` };
+      }
+      // 5) 신청서가 길면 아래로 내려 본다(화면에 보이는 것만 읽는다)
+      if (formSeen && scrolled.url !== observation.url) scrolled = { url: observation.url, times: 0 };
+      if (formSeen && scrolled.times < 12) { scrolled.times++; return { kind: "scroll", dy: 360, note: "신청서 아래쪽을 살펴봤어요" }; }
+      return wait("화면이 뜨기를 기다렸어요");
+    },
+  };
+}
+
+/** 대본 표 — 사이트마다. 없는 사이트는 기본 대본(접속 → 로그인 화면이면 손님에게). 화면 글자는 2026-12-03 에 로그인 앞 화면까지만 확인했다 */
+export const SITE_SCRIPTS: Record<string, SiteScript> = {
+  "hometax.go.kr": { loginPath: [/간편인증/], loginScreen: /간편인증창이 팝업|인증기관을 선택/, loginMessage: "간편인증으로 로그인해 주세요" },
+};
+export function scriptFor(recipe: AgentRecipe): SiteScript {
+  if (!recipe.site) return {};
+  let host = "";
+  try { host = new URL(recipe.site.url).hostname.replace(/^www\./, ""); } catch { return {}; }
+  return SITE_SCRIPTS[host] ?? {};
+}

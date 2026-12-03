@@ -1,0 +1,6 @@
+.page { box-sizing: border-box; min-height: 100dvh; padding: 16px; background: var(--app-bg); color: var(--app-text); }
+.thread { display: grid; gap: 12px; width: 100%; max-width: 480px; min-width: 0; margin: 0 auto; }
+.user { justify-self: end; max-width: 80%; margin: 0; padding: 10px 14px; border-radius: 16px; background: var(--app-fill); font-size: 1rem; line-height: 1.6; overflow-wrap: anywhere; }
+.assistant { margin: 0; font-size: 1rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.foot { display: flex; flex-wrap: wrap; gap: 4px; min-height: 36px; }
