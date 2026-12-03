@@ -8,8 +8,8 @@ import type { AgentRecipe } from "./types";
  */
 const WORDS: Record<string, RegExp> = {
   "brand-search": /상표|상호.{0,6}(겹|검색|중복)|이름.{0,6}(겹|중복)/,
-  "office-search": /(소호|공유)\s*(오피스|사무실).{0,8}(찾|비교|추천|알아)/,
-  "office-contract": /(소호|공유)\s*(오피스|사무실).{0,8}계약/,
+  "office-search": /(소호|공유|비상주)\s*(오피스|사무실).{0,8}(찾|비교|추천|알아)|가상\s*(오피스|사무실|주소)|(해외|미국|외국)\s*법인.{0,4}주소|사업장\s*주소.{0,6}(찾|구해|알아)/,
+  "office-contract": /(소호|공유|비상주)\s*(오피스|사무실).{0,8}계약/,
   "biz-registration": /사업자\s*(등록|신고|내)|사업자\s*등록증/,
   "mail-order": /통신\s*판매(업)?/,
   "license-tax": /등록\s*면허세/,
@@ -33,7 +33,7 @@ export const compactSaid = (text: string) => text.replace(/\s+/g, "");
 /* '해 주다'로 시키는 말끝은 낱말을 하나씩 늘어놓지 않고 한 꼴로 — 해줘 · 해줄래 · 해줄수있 · 해주세요 · 해주라 · 해주실래 · 해주실수있 · 해주시겠 · 해주나 · 해주냐 · 해주시나
  * ('해주는 · 해주고 · 해주면' 같은 서술은 아니다). 규칙 시험: scripts/agent-offer.test.ts(모든 일 × 말끝 표 × 띄어쓰기 변형) */
 const GIVE = "해(?:줘|줄|주(?:세|라|실|시|나|냐))";
-const ASK = new RegExp(`${GIVE}|부탁|맡겨|맡길|하고싶|할래|할게|하자|대신|도와|진행|시작해|신청|준비해|올려줘|찾아줘|만들어줘|알아봐줘`);
+const ASK = new RegExp(`${GIVE}|부탁|맡겨|맡길|하고싶|할래|할게|하자|대신|도와|진행|시작해|신청|준비해|(?:올려|찾아|만들어|알아봐)(?:줘|줄|주(?:세|라|실|시|나|냐))`);
 /** 우리에게 시키는 것이 분명한 말 — 묻는 꼴이어도 실행 부탁이다 */
 const DIRECT = new RegExp(`${GIVE}|부탁|맡겨|대신|도와`);
 /** 묻기만 하는 말 — 실행이 아니라 설명을 원한다 */
@@ -64,5 +64,5 @@ export type AgentRemoteTarget = { planId: string; recipeId: string; title: strin
 export function agentReply(intent: AgentIntent, planId: string): { text: string; action: { label: string; href: string } | null; remote: AgentRemoteTarget | null } {
   const { recipe } = intent;
   if (recipe.status !== "ready") return { text: `${recipe.title}: 아직 준비하고 있어요. ${recipe.summary}`, action: { label: "할 수 있는 일 보기", href: `/plan/agent?planId=${encodeURIComponent(planId)}` }, remote: null };
-  return { text: `${recipe.title}, 계획서대로 준비했어요.`, action: { label: "넣을 내용 보기", href: `/plan/agent/${recipe.id}?planId=${encodeURIComponent(planId)}` }, remote: recipe.mode === "screen" ? { planId, recipeId: recipe.id, title: recipe.title } : null };
+  return { text: `${recipe.title}, ${recipe.page?.reply ?? "계획서대로 준비했어요."}`, action: { label: recipe.page?.label ?? "넣을 내용 보기", href: `/plan/agent/${recipe.page?.path ?? recipe.id}?planId=${encodeURIComponent(planId)}` }, remote: recipe.mode === "screen" ? { planId, recipeId: recipe.id, title: recipe.title } : null };
 }

@@ -3,8 +3,8 @@ import type { AgentRecipe } from "./types";
 
 /** 실행판(일 목록) 주소 — 다른 /plan 화면처럼 planId 로 사업을 따른다 */
 export function agentBoardHref(planId: string) { return `/plan/agent?planId=${encodeURIComponent(planId)}`; }
-/** 준비 화면(일 한 장) 주소 */
-export function agentTaskHref(recipeId: string, planId: string) { return `/plan/agent/${encodeURIComponent(recipeId)}?planId=${encodeURIComponent(planId)}`; }
+/** 준비 화면(일 한 장) 주소 — 화면이 따로 있는 일(page)은 그 화면으로 */
+export function agentTaskHref(recipeId: string, planId: string) { return `/plan/agent/${encodeURIComponent(findRecipe(recipeId)?.page?.path ?? recipeId)}?planId=${encodeURIComponent(planId)}`; }
 
 /** 시작 준비 할 일(business-launch 의 단계 id) → 그 일을 대신 준비하는 작업 설명서 id */
 export const LAUNCH_STEP_RECIPE: Record<string, string> = { registration: "biz-registration", "mail-order": "mail-order" };

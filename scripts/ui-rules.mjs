@@ -3,7 +3,7 @@
  * 규칙 시험 ②③ — 화면 규칙(2026-12-02 사장님: "애초에 규칙을 걸면 생기지 않는 문제").
  *   ② 입력칸 글씨는 바탕과 대비가 4.5:1 이상(홈 검은 화면에서 쓴 글이 검게 보였다, #529)
  *   ③ 휴대폰 375px에서 옆으로 넘치는 것이 없다(휴대폰 '이렇게 알아들었어요' 줄이 화면 밖으로, #525)
- * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 준비 화면(/plan/agent). 375px · 1440px 둘 다.
+ * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 준비 화면 · 사무실 주소 찾기(/plan/agent). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
  * 위반이 하나라도 있으면 목록을 보이고 1로 끝난다(PR 검사가 막힌다).
@@ -201,6 +201,18 @@ try {
       // 저장하면 값 + 복사 단추 줄로 바뀐다 — 긴 주소가 그 줄을 넘치지 않는지
       if (blank) { await page.keyboard.press("Enter"); await sleep(400); await check(page, "준비 화면(값 저장 뒤)", width); }
     } else violations.push(`${width}px · 준비 화면 · 검사 못 함: 사업자등록 준비 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+    // 사무실 주소 찾기(/plan/agent/offices) — 카드를 모두 펼친 상태(긴 가격 글 · 출처 링크 · 단추)로, 한국 비상주 주소와 해외 법인 설립 둘 다 본다
+    await page.goto(`${BASE}/plan/agent/offices${agentQuery}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+    await page.waitForSelector("[data-office]", { timeout: 20000 }).catch(() => {});
+    if (await page.$("[data-office]")) {
+      const openAll = () => page.evaluate(() => document.querySelectorAll("details[data-office]").forEach(card => { card.open = true; }));
+      await openAll(); await sleep(300);
+      await check(page, "사무실 주소 찾기(한국)", width);
+      await page.evaluate(() => document.querySelector("[data-office-where=abroad]")?.click()); await sleep(300);
+      await page.evaluate(() => document.querySelector("[data-office-offer=incorp]")?.click()); await sleep(300);
+      await openAll(); await sleep(300);
+      await check(page, "사무실 주소 찾기(해외 법인 설립)", width);
+    } else violations.push(`${width}px · 사무실 주소 찾기 · 검사 못 함: 업체 카드가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
     await context.close();
   }
 } finally { await browser.close(); }
