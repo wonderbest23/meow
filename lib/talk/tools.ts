@@ -1,4 +1,4 @@
-import { displayValue, keyFields, prepareFields } from "../agent/fill";
+import { displayValue, keyFields, prepareFields, VAULT_LABEL } from "../agent/fill";
 import { agentBoardHref, agentTaskHref } from "../agent/links";
 import { AGENT_RECIPES } from "../agent/recipes";
 import { remoteRecipe } from "../agent/remote/service";
@@ -75,7 +75,7 @@ export function resultCard(what: TalkResultKind, planId: string, line: string, i
 export function taskCard(recipe: AgentRecipe, plan: Pick<ServerPlan, "id" | "title" | "answers">, today: string, remoteAvailable: boolean, id: string): Extract<TalkCard, { kind: "task" }> {
   const auto = autoVault(plan, today);
   const fields = prepareFields(recipe, auto.vault, { basis: auto.basis, notApplicable: auto.notApplicable });
-  const rows = keyFields(fields).map((field) => ({ label: field.label.replace(/\(.*\)$/, ""), value: displayValue(field), ...(field.basis === "guess" ? { guess: true } : {}) }));
+  const rows = keyFields(fields).map((field) => ({ label: field.vaultKey ? VAULT_LABEL[field.vaultKey] : field.label, value: displayValue(field), ...(field.basis === "guess" ? { guess: true } : {}) }));
   const startable = remoteAvailable && Boolean(remoteRecipe(recipe.id));
   return { kind: "task", id, planId: plan.id, recipeId: recipe.id, title: recipe.title, line: recipe.customerActions.length ? `${recipe.customerActions.join(" · ")}만 직접 하시면 돼요.` : recipe.summary, rows, startable, href: agentTaskHref(recipe.id, plan.id) };
 }
@@ -84,11 +84,12 @@ export const TALK_TOOLS: TalkTool[] = [
   {
     name: "save_facts", status: "ready",
     when: "the founder states a fact about their business (what it is, name, what they sell, to whom, price, where, budget, time, costs, goal)",
-    description: "Save business facts the founder actually said. The first time, pass `business`: the founder's own description of the business, copied from their message. After that pass `facts`: one item per fact with the field `key` (from the state block), the `value`, and `quote` - the exact words of the founder that state it. Only what the founder said: never pass a guess, a default or your own suggestion. Fields the founder did not mention are filled by the service with sensible defaults (shown as guessed). Never pass 주민등록번호, card numbers or passwords - they are rejected and not stored.",
+    description: "Save business facts the founder actually said. The first time, pass `business`: the founder's own description of the business, copied from their message. After that pass `facts`: one item per fact with the field `key` (from the state block), the `value`, and `quote` - the exact words of the founder that state it. If the founder says they do not know or tells you to decide, pass that field's key in `unknown` instead. Only what the founder said: never pass a guess, a default or your own suggestion. Fields the founder did not mention are filled by the service with sensible defaults (shown as guessed). Never pass 주민등록번호, card numbers or passwords - they are rejected and not stored.",
     input_schema: { type: "object", properties: {
       business: { type: "string", description: "First description of the business in the founder's own words (only when no business exists yet)." },
       name: { type: "string", description: "Business name, only if the founder said one." },
       facts: { type: "array", items: { type: "object", properties: { key: { type: "string" }, value: { type: "string" }, quote: { type: "string", description: "The founder's exact words." } }, required: ["key", "value", "quote"] } },
+      unknown: { type: "array", items: { type: "string" }, description: "Field keys the founder said they do not know or asked you to decide. The service keeps its default (or leaves it undecided) and the question is not asked again." },
     } },
     async run(context, input) {
       const rejected: Array<{ what: string; why: string }> = [];
@@ -111,14 +112,15 @@ export const TALK_TOOLS: TalkTool[] = [
         context.planId = started.business.planId;
         context.emit({ type: "plan", planId: started.business.planId, title: started.business.title });
       }
-      if (!facts.length && !name) {
+      const unknown = (Array.isArray(input.unknown) ? input.unknown : []).map((key) => text(key, 100)).filter(Boolean).slice(0, 12);
+      if (!facts.length && !name && !unknown.length) {
         const now = await loadBusiness(context.store, context.ownerHash, context.planId);
         return now ? { saved: business ? now.business.known.map((row) => `${row.label}: ${row.value}`) : [], rejected, business: compact(now.business) } : { error: "business not found", rejected };
       }
-      const outcome = await saveFacts(context.store, context.ownerHash, context.planId, facts, name || undefined);
+      const outcome = await saveFacts(context.store, context.ownerHash, context.planId, facts, name || undefined, unknown);
       if (!outcome.ok) return { error: outcome.message, rejected };
       if (name) context.emit({ type: "plan", planId: outcome.business.planId, title: outcome.business.title });
-      return { saved: outcome.saved.map((row) => `${row.label}: ${row.value}`), rejected: [...rejected, ...outcome.skipped.map((item) => ({ what: item.key, why: item.why }))], business: compact(outcome.business) };
+      return { saved: outcome.saved.map((row) => `${row.label}: ${row.value}`), ...(unknown.length ? { left_to_service: unknown } : {}), rejected: [...rejected, ...outcome.skipped.map((item) => ({ what: item.key, why: item.why }))], business: compact(outcome.business) };
     },
   },
   {

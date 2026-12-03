@@ -10,6 +10,9 @@ import { TALK_MESSAGES, type TalkEvent } from "../../../lib/talk/protocol";
 import { talkAdmissionDeps, talkIdentity, talkModelCall, talkModelConfig, talkRemoteAvailable, talkStore } from "../../../lib/talk/server";
 import { admitTalkTurn } from "../../../lib/talk/service";
 import { TALK_TOOLS, type TalkToolContext } from "../../../lib/talk/tools";
+import { talkGate } from "../../../lib/talk/gate";
+import { talkResume } from "../../../lib/talk/resume";
+import { agentDeps } from "../../../lib/agent/remote/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -60,4 +63,16 @@ export async function POST(request: Request) {
     cancel() { abort.abort(); },
   });
   return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE, "X-Accel-Buffering": "no" } });
+}
+
+/*
+ * 다시 들어왔을 때 — 지금 사업의 이름과 "여기까지 했어요 / 다음은 ○○" 한 줄(lib/talk/resume.ts). AI 를 부르지 않는다. 문은 POST 와 같다.
+ * 남의 사업 · 없는 사업 번호면 business 가 null(화면은 새 대화로 돌아간다).
+ */
+export async function GET(request: Request) {
+  const gate = talkGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
+  if (!gate.ok) return NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: gate.status, headers: NO_STORE });
+  const planId = new URL(request.url).searchParams.get("planId");
+  const current = planId && planId.length <= 120 ? await loadBusiness(talkStore, gate.identity.ownerHash, planId).catch(() => null) : null;
+  return NextResponse.json({ business: current ? { planId: current.business.planId, title: current.business.title, hasPlan: current.business.hasPlan, hasDirection: current.business.hasDirection } : null, resume: talkResume(current?.business ?? null) }, { headers: NO_STORE });
 }

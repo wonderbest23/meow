@@ -223,8 +223,12 @@ async function main() {
     assert.equal(JSON.stringify((await stored()).answers), before, "딴 질문은 사업 정보를 바꾸지 않는다");
 
     // 모른다고 하면 정해 두고 넘어간다
+    const openBefore = (await loadBusiness(store, OPERATOR.ownerHash, planId))!.business.open.map((ask) => ask.key);
     const unsure = await say("잘 모르겠어요");
     assert.ok(/정해 둘게요/.test(unsure.text), `모르면 "제가 정해 둘게요" — ${unsure.text}`);
+    assert.deepEqual(unsure.result.toolCalls.slice(0, 1), ["save_facts"], "모른다고 한 칸을 기존 저장 함수(read 의 unknown)로 남긴다");
+    const openAfter = (await loadBusiness(store, OPERATOR.ownerHash, planId))!.business.open.map((ask) => ask.key);
+    assert.deepEqual(openAfter, openBefore.slice(1), "모른다고 한 질문은 다시 묻지 않는다");
 
     // 사업자등록 해 줘 — 값 요약 카드만. 아무것도 시작하지 않는다
     const savesBefore = saves.length;

@@ -200,7 +200,7 @@ function talkScript(body, system) {
       if (refused) return { text: `그 번호는 받지 않아요. 저장하지 않았고, 필요할 때 공식 사이트에서 직접 넣으시면 돼요${mark}.`, calls: [] };
       if (saved.out.error) return { text: `지금은 적어 두지 못했어요. 어떤 사업을 하고 싶은지 한 문장으로 다시 말씀해 주세요${mark}.`, calls: [] };
       const next = ask((saved.out.business?.still_open ?? [])[0]);
-      const head = saved.input.business ? `${saved.out.business?.name ?? "새 사업"}, 좋아요. 말씀하신 내용은 적어 두고 나머지는 제가 먼저 정해 둘게요${mark}.` : (saved.out.saved ?? []).length ? `네, ${saved.out.saved.join(", ")}(으)로 적어 둘게요${mark}.` : `네, 그 부분은 제가 정해 둘게요${mark}.`;
+      const head = (saved.input.unknown ?? []).length ? `그럼 그 부분은 제가 정해 둘게요${mark}.` : saved.input.business ? `${saved.out.business?.name ?? "새 사업"}, 좋아요. 말씀하신 내용은 적어 두고 나머지는 제가 먼저 정해 둘게요${mark}.` : (saved.out.saved ?? []).length ? `네, ${saved.out.saved.join(", ")}(으)로 적어 둘게요${mark}.` : `네, 그 부분은 제가 정해 둘게요${mark}.`;
       return { text: head + next.text, calls: next.calls };
     }
     const task = done.find(item => item.name === "prepare_task");
@@ -209,6 +209,8 @@ function talkScript(body, system) {
     if (plan) return { text: plan.out.error ? `먼저 어떤 사업인지 한 문장으로 알려 주세요${mark}.` : `지금까지 정한 내용으로 사업계획서를 만들 수 있어요${mark}.`, calls: [] };
     const tasks = done.find(item => item.name === "list_tasks");
     if (tasks) return { text: `지금은 ${(tasks.out.open_now ?? []).map(item => item.name).join(", ")}을(를) 대신 해 드려요. ${(tasks.out.being_prepared ?? []).slice(0, 3).map(item => item.name).join(", ")} 같은 일은 준비하고 있어요${mark}.`, calls: [] };
+    const shown = done.find(item => item.name === "show_card");
+    if (shown?.out.error) return { text: `아직 만들어 둔 것이 없어요. 먼저 만들어 드릴까요${mark}?`, calls: [] };
     return { text: `여기에서 열어 볼 수 있어요${mark}.`, calls: [] };
   }
   const hasBusiness = !state.includes("아직 만든 사업이 없어요"), open = openFrom(state), packed = squash(said);
@@ -225,8 +227,12 @@ function talkScript(body, system) {
   if (/계획서/.test(said) && /만들|짜|써/.test(said)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
   if (/(뭘|무엇을|어떤일을?)해줄|할수있는일|해줄수있는일/.test(packed)) return { text: "", calls: [{ name: "list_tasks", input: {} }] };
   if (!hasBusiness) return { text: "", calls: [{ name: "save_facts", input: { business: said } }] };
-  if (open[0] && /모르|알아서|정해/.test(said)) { const next = ask(open[1]); return { text: `그럼 그 부분은 제가 정해 둘게요${mark}.` + next.text, calls: next.calls }; }
-  if (open[0]) return { text: "", calls: [{ name: "save_facts", input: { facts: [{ key: open[0].key, value: said, quote: said }] } }] };
+  if (/^이어서/.test(said)) { const next = ask(open[0]); return { text: `네, 이어서 할게요${mark}.` + next.text, calls: next.calls }; }
+  if (/보여|열어/.test(said)) return { text: "", calls: [{ name: "show_card", input: { what: /계획서/.test(said) ? "plan" : /방향/.test(said) ? "direction" : "tasks" } }] };
+  if (open[0] && /모르|알아서|정해/.test(said)) return { text: "", calls: [{ name: "save_facts", input: { unknown: [open[0].key] } }] };
+  // 비어 있는 질문의 답으로 보이는 말(보기 그대로 · 숫자가 든 말)만 저장한다 — 그 밖의 말 · 물음에는 짧게 답하고 그 질문으로 돌아온다
+  if (open[0] && (open[0].choices.includes(said) || /\d/.test(said)) && !/[?？]\s*$/.test(said)) return { text: "", calls: [{ name: "save_facts", input: { facts: [{ key: open[0].key, value: said, quote: said }] } }] };
+  if (open[0]) { const back = { text: `\n\n다시 돌아와서, ${open[0].question}`, calls: open[0].choices.length ? [{ name: "offer_choices", input: { options: open[0].choices, unsure: true } }] : [] }; return { text: `네, 편하게 말씀하세요. 그 부분은 진행하면서 같이 볼게요${mark}.` + back.text, calls: back.calls }; }
   return { text: `네, 알겠어요. 이어서 사업계획서를 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.`, calls: [] };
 }
 

@@ -78,7 +78,7 @@ export async function startBusiness(store: BusinessStore, ownerHash: string, sen
 }
 
 /** 손님이 말한 사실을 넣는다 — 들어간 칸과 들어가지 않은 칸(모르는 칸 · 형식이 안 맞음 · 계획서를 만든 뒤)을 나눠 돌려준다 */
-export async function saveFacts(store: BusinessStore, ownerHash: string, planId: string, facts: Array<{ key: string; value: string; quote: string }>, name?: string): Promise<SaveOutcome> {
+export async function saveFacts(store: BusinessStore, ownerHash: string, planId: string, facts: Array<{ key: string; value: string; quote: string }>, name?: string, unknown: string[] = []): Promise<SaveOutcome> {
   try {
     let current = await loadBusiness(store, ownerHash, planId);
     if (!current) return { ok: false, code: "not_found", message: "사업을 찾을 수 없어요" };
@@ -91,9 +91,11 @@ export async function saveFacts(store: BusinessStore, ownerHash: string, planId:
     const allowed = new Map(current.business.keys.map((item) => [item.key, item.label]));
     const answers = facts.filter((fact) => { if (allowed.has(fact.key)) return true; skipped.push({ key: fact.key, why: "unknown key" }); return false; });
     if (answers.length && current.business.hasPlan) for (const fact of answers.splice(0)) skipped.push({ key: fact.key, why: "the plan document already exists - values are changed in the document, not here" });
-    if (answers.length) {
+    // 손님이 모른다고 했거나 정해 달라고 한 칸 — 기존 규칙대로: 기준값이 있으면 그 값 그대로, 없으면 '아직 미정'으로 두고 다시 묻지 않는다
+    const left = current.business.hasPlan ? [] : unknown.filter((key) => allowed.has(key) && !answers.some((fact) => fact.key === key));
+    if (answers.length || left.length) {
       const requestId = crypto.randomUUID();
-      const { plan, snapshot } = await store.save(ownerHash, { action: "read", planId, revision: current.business.revision, requestId, read: { answers: answers.map((fact) => ({ questionId: fact.key, value: fact.value.slice(0, 1200), quote: fact.quote.slice(0, 1200) })), unknown: [] } });
+      const { plan, snapshot } = await store.save(ownerHash, { action: "read", planId, revision: current.business.revision, requestId, read: { answers: answers.map((fact) => ({ questionId: fact.key, value: fact.value.slice(0, 1200), quote: fact.quote.slice(0, 1200) })), unknown: left } });
       const business = talkBusiness(plan, snapshot);
       if (business) current = { plan, business };
       for (const fact of answers) {
