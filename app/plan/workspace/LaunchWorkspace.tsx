@@ -9,6 +9,7 @@ import { businessChatHref } from "../../../lib/plan-builder/business-hub";
 import { homepageHref, journeyNext } from "../../../lib/plan-builder/journey";
 import { isSamplePlan, loadState, pushToServer, saveAnswers, setActivePlan, type Plan } from "../../../lib/plan-builder/plan-store";
 import { newChatHref } from "../../../lib/plan-builder/studio";
+import { agentBoardHref, agentTaskHref, launchStepRecipe } from "../../../lib/agent/links";
 import styles from "./LaunchWorkspace.module.css";
 import { wonLabel } from "../../../lib/plan-builder/intake-options";
 import MarketingKitPanel from "./MarketingKit";
@@ -80,6 +81,7 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
   const remaining = steps.find(s => ["pending", "review"].includes(launchStatus(state, s)));
   const current = steps.find(s => s.id === selected);
   const record = current ? state.records[current.id] : undefined;
+  const agentRecipe = current ? launchStepRecipe(current.id) : null;
   const effectiveMaterial = material ?? record?.material ?? current?.material ?? "";
   const effectiveNote = note ?? record?.note ?? "";
   const effectiveChecked = checked ?? record?.checked ?? [];
@@ -210,6 +212,8 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
         <h3>빠뜨리기 쉬운 것</h3>
         <ul className={styles.pitfalls}>{current.checklist.pitfalls.map(item => <li key={item}>{item}</li>)}</ul>
       </div>}
+      {/* 대신 준비해 주는 일(사업자등록 등) — 적던 체크 · 메모를 먼저 저장하고 준비 화면으로. 설명서가 열린(ready) 단계에만 보인다 */}
+      {agentRecipe && <div className={styles.services}><AppButton variant="secondary" className={styles.secondary} href={agentTaskHref(agentRecipe.id, plan.id)} data-agent-entry={agentRecipe.id} onClick={async (e: { preventDefault(): void }) => { if (!drafting) return; e.preventDefault(); if (await saveStep(record?.status ?? "pending", false, true)) router.push(agentTaskHref(agentRecipe.id, plan.id)); }}>넣을 내용 준비하기<ChevronRight size={18} aria-hidden="true" /></AppButton></div>}
       {/* 확인 목록은 펼쳐 둔다 — 자료 글 안에 접혀 있으면 단계가 비어 보였다(2026-10-22 결제 단계) */}
       {!current.checklist && current.checks?.length ? <div className={styles.checklist} key={`checks-${current.id}`}>
         <h3>확인할 것</h3>
@@ -246,6 +250,7 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
             : <span className={styles.cardStatus} data-state={status}>{STEP_STATUS[status]}</span>}
         </button></li>;
       })}</ul></div>
+      <Link className={styles.textLink} href={agentBoardHref(plan.id)} data-agent-entry="board">대신 준비해 드리는 일 보기<ChevronRight size={18} aria-hidden="true" /></Link>
     </>}
     {message && <p role="status">{message}</p>}
     {syncFailed && <AppButton variant="secondary" className={styles.secondary} disabled={busy} onClick={() => void persist(state)}>서버 저장 다시 시도</AppButton>}

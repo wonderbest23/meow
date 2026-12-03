@@ -3,7 +3,7 @@
  * 규칙 시험 ②③ — 화면 규칙(2026-12-02 사장님: "애초에 규칙을 걸면 생기지 않는 문제").
  *   ② 입력칸 글씨는 바탕과 대비가 4.5:1 이상(홈 검은 화면에서 쓴 글이 검게 보였다, #529)
  *   ③ 휴대폰 375px에서 옆으로 넘치는 것이 없다(휴대폰 '이렇게 알아들었어요' 줄이 화면 밖으로, #525)
- * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문) → 사업 방향 → 결제 화면. 375px · 1440px 둘 다.
+ * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문) → 사업 방향 → 결제 화면 → 실행판 · 준비 화면(/plan/agent). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
  * 위반이 하나라도 있으면 목록을 보이고 1로 끝난다(PR 검사가 막힌다).
@@ -131,6 +131,24 @@ try {
     const planId = new URL(page.url()).searchParams.get("planId");
     if (planId) { await page.goto(`${BASE}/plan/pay?planId=${encodeURIComponent(planId)}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {}); await sleep(3000); await check(page, "결제 화면", width); }
     else violations.push(`${width}px · 결제 화면 · 검사 못 함: 사업 방향까지 가지 못했어요(${page.url().replace(BASE, "")})`);
+    // 실행판(대신 준비해 드리는 일) → 준비 화면(사업자등록) — 준비 중인 일을 하나 펼치고, 빈 칸에 글을 쓴 상태로 본다. 사업이 주소에 없으면 지금 고른 사업으로 열린다
+    const agentQuery = planId ? `?planId=${encodeURIComponent(planId)}` : "";
+    await page.goto(`${BASE}/plan/agent${agentQuery}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+    await page.waitForSelector("[data-agent-task]", { timeout: 20000 }).catch(() => {});
+    if (await page.$("[data-agent-task]")) {
+      await page.evaluate(() => { const soon = document.querySelector("details[data-agent-task]"); if (soon) { soon.open = true; soon.scrollIntoView({ block: "center" }); } });
+      await sleep(300);
+      await check(page, "실행판", width);
+    } else violations.push(`${width}px · 실행판 · 검사 못 함: 일 목록이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+    await page.goto(`${BASE}/plan/agent/biz-registration${agentQuery}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+    await page.waitForSelector("[data-agent-open]", { timeout: 20000 }).catch(() => {});
+    if (await page.$("[data-agent-open]")) {
+      const blank = await page.$("[data-field-state=missing] input[type=text]");
+      if (blank) { await blank.type("서울 마포구 월드컵북로 123456789길 12, 3층 301호"); await sleep(200); }
+      await check(page, "준비 화면", width);
+      // 저장하면 값 + 복사 단추 줄로 바뀐다 — 긴 주소가 그 줄을 넘치지 않는지
+      if (blank) { await page.keyboard.press("Enter"); await sleep(400); await check(page, "준비 화면(값 저장 뒤)", width); }
+    } else violations.push(`${width}px · 준비 화면 · 검사 못 함: 사업자등록 준비 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
     await context.close();
   }
 } finally { await browser.close(); }
