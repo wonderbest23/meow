@@ -1,0 +1,64 @@
+# 오늘창업 작업 서버(가상 브라우저 + 두뇌) — 서비스 하나. 쓰는 법은 README.md
+# 프로젝트 이름을 oneul-agent 로 고정한다: 이 파일로 하는 모든 명령은 이 이름이 붙은 컨테이너 · 네트워크만 건드린다.
+name: oneul-agent
+
+services:
+  runner:
+    build:
+      # 저장소 루트(서버에서는 /opt/oneul-agent/app) — 올린 묶음만 있으면 된다
+      context: ${AGENT_BUILD_CONTEXT:-../..}
+      dockerfile: ops/agent-runner/Dockerfile
+    image: oneul-agent-runner:${AGENT_IMAGE_TAG:-current}
+    container_name: oneul-agent-runner
+    # 서버의 전용 계정(oneulagent)으로 돈다 — deploy.sh 가 그 계정의 번호를 넣는다. 루트가 아니다
+    user: "${AGENT_UID:-10001}:${AGENT_GID:-10001}"
+    env_file:
+      - ${AGENT_ENV_FILE:-/opt/oneul-agent/.env}
+    # 서버 안(127.0.0.1)에서만 열린다 — 밖에서는 nginx(443)를 거쳐서만 들어온다
+    ports:
+      - "127.0.0.1:${AGENT_HOST_PORT:-18311}:18311"
+    volumes:
+      # /data: 비용 장부 · 끝난 작업 요약(24시간)   /work: 작업이 도는 동안만 있는 브라우저 프로필
+      - ${AGENT_DATA_SOURCE:-/opt/oneul-agent/work/data}:/data
+      - ${AGENT_WORK_SOURCE:-/opt/oneul-agent/work/profiles}:/work
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    shm_size: 512m
+    mem_limit: 2500m
+    memswap_limit: 2500m
+    cpus: 1.5
+    pids_limit: 800
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      # 도커 기본 프로필 + 크롬 샌드박스가 쓰는 호출 4개(README '크롬 샌드박스'). AppArmor 는 도커 기본 그대로 둔다
+      - seccomp=./seccomp-chrome.json
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    networks:
+      - agent
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:18311/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  # 다른 서비스의 컨테이너와 섞이지 않는 전용 네트워크
+  agent:
+    name: oneul-agent-net
+    driver: bridge
+
+volumes:
+  # 이 Mac 에서 검증할 때만 쓴다(verify-local.sh) — 서버에서는 위의 폴더(/opt/oneul-agent/work)를 쓴다
+  verify-data: {}
+  verify-work: {}

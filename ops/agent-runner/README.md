@@ -1,0 +1,178 @@
+# 오늘창업 작업 서버 — 서버에 올리기
+
+"작업 서버"는 손님 대신 사이트를 여는 **가상 브라우저(크롬)** 와 그것을 움직이는 **두뇌(Claude)** 가 도는 프로그램이다.
+오늘창업 사이트와 따로, 컨테이너 하나로 돈다. 이 폴더에는 그 컨테이너를 만들고 올리고 지우는 데 필요한 것이 다 있다.
+
+- 코드: `scripts/agent-runner/remote/`(잠금 · 상한) · `lib/agent/run/`(엔진 · 안전 규칙) · 설명: `docs/실행형-에이전트-가상브라우저-시제품-2026-12-03.md`
+- 운영 사이트(Cloudflare) 배포와 무관하다. `main` 에 병합해도 이 서버는 바뀌지 않는다 — 올리는 것은 아래 `deploy.sh` 뿐이다.
+
+| 파일 | 하는 일 |
+| --- | --- |
+| `Dockerfile` | node 22 + 크롬(chromium) + 한글 글꼴. 소스를 한 파일로 묶어 넣는다. 루트가 아닌 사용자로 돈다 |
+| `compose.yml` | 서비스 하나. `127.0.0.1:18311` 에만 열림 · 메모리 2.5GB · CPU 1.5 · 읽기 전용 · 전용 네트워크 |
+| `seccomp-chrome.json` | 도커 기본 보안 프로필 + 크롬 샌드박스가 쓰는 호출 4개(아래 '크롬 샌드박스') |
+| `nginx-site.conf.example` | 앞에 두는 nginx 설정 예시(독립 파일) |
+| `deploy.sh` · `rollback.sh` · `remove.sh` | 올리기 · 전 이미지로 되돌리기 · 지우기(이 Mac 에서 ssh 로) |
+| `stage.sh` | 올릴 소스만 모은다(deploy · 검증이 같이 쓴다) |
+| `smoke.mjs` · `verify-local.sh` | 약속을 전부 쳐 보는 점검 · 이 Mac 에서 컨테이너 통째로 검증(0원) |
+| `package.json` · `package-lock.json` | 이미지를 묶을 때만 쓰는 의존성(루트와 같은 버전) |
+
+## 1. 올리는 순서
+
+서버에는 이미 전용 계정 `oneulagent`, 폴더 `/opt/oneul-agent`(`app/` · `work/` · `.env`)가 있다.
+
+1. **환경값 넣기** — 서버의 `/opt/oneul-agent/.env` 에 아래 표의 "꼭" 항목을 넣는다(값은 서버에서 직접. 채팅 · 저장소에 붙이지 않는다).
+2. **올리기** — 이 Mac 의 저장소 폴더에서:
+   ```bash
+   bash ops/agent-runner/deploy.sh <ssh 호스트별칭>
+   ```
+   소스를 `/opt/oneul-agent/app` 에 올리고 → 이미지를 만들고 → 띄우고 → `{"ok":true}` 가 나오는지 본다. 첫 빌드는 몇 분 걸린다.
+   건드리는 것은 `/opt/oneul-agent/app` 과 이름이 `oneul-agent` 로 시작하는 컨테이너 · 이미지 · 네트워크뿐이다.
+3. **확인** — 서버에서:
+   ```bash
+   curl -s http://127.0.0.1:18311/healthz        # {"ok":true}
+   docker ps --filter name=oneul-agent-runner     # (healthy) · 127.0.0.1:18311
+   docker logs --tail 20 oneul-agent-runner       # 'agent runner up mode=server brain=claude …' 한 줄
+   ```
+4. **nginx** — `nginx-site.conf.example` 의 `AGENT_HOST` 를 실제 호스트 이름으로 바꿔 `/etc/nginx/sites-available/oneul-agent.conf` 로 두고:
+   ```bash
+   sudo ln -s /etc/nginx/sites-available/oneul-agent.conf /etc/nginx/sites-enabled/oneul-agent.conf
+   sudo nginx -t && sudo systemctl reload nginx
+   curl -s https://<호스트 이름>/healthz           # {"ok":true}
+   ```
+   인증서는 그 호스트 이름용을 먼저 받아 둔다. 다른 사이트의 설정 파일은 열지 않는다. `nginx -t` 가 실패하면 링크만 지우면 원래대로다.
+5. **오늘창업 쪽에 알려 줄 것** — 작업 서버 주소(`https://<호스트 이름>`)와 같은 `AGENT_RUNNER_KEY`.
+
+## 2. 환경값 (`/opt/oneul-agent/.env` — 이름과 뜻만, 값은 여기 적지 않는다)
+
+| 이름 | 뜻 | 기본값 |
+| --- | --- | --- |
+| `AGENT_RUNNER_KEY` | **꼭.** 오늘창업 서버와 나눠 갖는 열쇠(32자 이상). 없거나 짧으면 시작하지 않는다 | 없음 |
+| `ANTHROPIC_API_KEY` | **꼭.** Claude 두뇌(모델 `claude-sonnet-5-5`)를 부르는 열쇠. 없으면 시작하지 않는다 | 없음 |
+| `AGENT_ALLOWED_ORIGINS` | **꼭.** 손님 화면이 열리는 주소(쉼표로 여럿). 예: `https://oneulstart.com`. 비어 있으면 손님 기기가 붙지 못한다 | 비어 있음 |
+| `AGENT_VAULT_KEY` | 로그인 저장(금고) 열쇠. `v1:<base64 32바이트>` 모양, 또는 값만 넣고 버전은 아래에. 없으면 금고만 끄고 작업은 돈다 | 없음(금고 꺼짐) |
+| `AGENT_VAULT_KEY_VERSION` | 금고 열쇠의 버전(`v1` 또는 `1`) — 위 값에 `v1:` 이 안 붙어 있을 때만 쓴다 | 없음 |
+| `AGENT_MAX_CONCURRENT` | 동시에 도는 작업(브라우저) 수 | 2 |
+| `AGENT_HANDOFF_TIMEOUT_MINUTES` | 손님을 기다리는 시간(분). 넘으면 작업을 닫고 브라우저 프로필을 지운다 | 30 |
+| `AGENT_RUN_MAX_MINUTES` | 한 실행에서 에이전트가 움직이는 시간(분, 손님을 기다린 시간 제외) | 25 |
+| `AGENT_RUN_MAX_STEPS` | 한 실행의 걸음(= AI 호출) 수 | 45 |
+| `AGENT_RUN_USD_LIMIT` | 한 실행의 AI 비용 상한(달러) | 1.0 |
+| `AGENT_DAILY_USD_LIMIT` | 하루 AI 비용 총액 상한(달러, 한국 시간 자정에 새로 센다) | 5 |
+| `AGENT_DAILY_RUN_LIMIT` | 하루에 시작할 수 있는 작업 수 | 10 |
+| `AGENT_CHROME_SANDBOX` | `off` 로 두면 크롬 샌드박스를 끈다 — 샌드박스가 안 켜지는 서버에서만(아래) | 켜짐 |
+
+- 숫자가 틀린 모양이면 시작하지 않는다(로그에 어느 이름인지 나온다 — 값은 나오지 않는다).
+- 값에 `$` 가 들어 있으면 작은따옴표로 감싼다(`KEY='…'`).
+- **넣으면 안 되는 것**: `AGENT_VERIFY_FAKE_SITE`, `AGENT_BRAIN` — 검증 전용이다(가짜 사이트로만 간다). `deploy.sh` 가 `.env` 에 이 이름이 있으면 멈춘다. 켜진 채 뜨면 시작 로그에 `!!!` 로 크게 경고가 나온다.
+- 값을 바꾼 뒤에는 서버에서 `cd /opt/oneul-agent/app/ops/agent-runner && docker compose up -d --force-recreate`.
+
+## 3. 잠금과 상한 (코드가 지키는 것 — `scripts/agent-server.test.ts` 가 PR 마다 확인)
+
+**누가 부를 수 있나**
+
+| 길 | 조건 | 아니면 |
+| --- | --- | --- |
+| `GET /healthz` | 없음 — `{"ok":true}` 만 준다 | — |
+| `POST /runs` · `GET /runs/:id` · `POST /runs/:id/stop` | 머리글 `x-agent-key` 가 `AGENT_RUNNER_KEY` 와 같다 | 401 |
+| `WebSocket /runs/:id/live?token=…` | Origin 이 허용 목록에 있고, 입장권이 그 작업 것 · 만료 전 · 그 손님 것 | 403(Origin) · 401(입장권) |
+
+- `POST /runs` 본문 `{ owner, planId, recipeId, vault, viewport }` → `{ runId }`.
+  상한에 걸리면 `429 {reason:"busy"}`(동시 실행) · `429 {reason:"daily_limit"}`(하루 횟수 · 금액) · `409 {reason:"owner_active", runId}`(그 손님이 이미 돌리는 작업 — 그 번호를 돌려준다).
+- `GET /runs/:id` 는 상태 · 걸음 기록 · 결과 · `owner` · `planId`. 화면 그림과 입력 내용은 없다.
+- `owner` 는 오늘창업 서버가 만든 32글자 가명(`[A-Za-z0-9_-]{32}`)이다 — 계정 번호 · 이메일은 오지 않는다. `recipeId` 는 열렸고(`ready`) 화면을 띄우는 방식(`screen`)인 일만(아니면 400). `vault` 는 받은 사업 정보를 그대로 쓰고, `viewport` 는 없으면 412×640.
+- 화면 통로 메시지(웹 쪽 `lib/agent/remote/live.ts` 와 같은 모양): 서버 → 기기 `{event:"state"|"frame"|"fields", data}` — 붙자마자 지금 상태 · 마지막 화면 · 입력칸 자리를 보낸다. 기기 → 서버 `{type:"input", input:{type:"tap"|"text"|"key"|"scroll", …}}`(좌표는 0~1 비율) · `{type:"resume", saveLogin}`.
+  입장권이 만료되면 번호 `4401`(`token_expired`)로 끊는다 — 기기는 새 입장권으로 다시 붙는다. 작업이 끝나면 `4410`.
+- 개발용 길(가짜 사이트 · `/vault` · `/events` · `/input`)은 server 모드에 없다(401).
+
+**얼마나 돌 수 있나**
+
+| 상한 | 기본 | 넘으면 |
+| --- | --- | --- |
+| 동시 실행 | 2개 | 429 busy — 브라우저를 열지 않는다 |
+| 손님당 동시 | 1개 | 409 owner_active |
+| 넘겨받기 대기 | 30분 | 작업을 닫고 브라우저 · 프로필 삭제 |
+| 한 실행(움직이는 시간 · 걸음) | 25분 · 45걸음 | 그 작업만 멈춘다 |
+| 한 실행(기다린 시간 포함) | 25분 + 대기 상한 × 2 | 그 작업만 멈춘다 |
+| 한 실행 AI 비용 | 1달러 | 넘기 **직전에** 스스로 멈춘다(다음 한 번이 가장 비쌀 때를 더해 본다) |
+| 하루 AI 비용 | 5달러 | 도는 작업은 직전에 멈추고, 새 작업은 429 daily_limit |
+| 하루 시작 횟수 | 10번 | 429 daily_limit |
+| 컨테이너 | 메모리 2.5GB · CPU 1.5 · 프로세스 800개 | 도커가 막는다(다른 서비스에 번지지 않는다) |
+
+- 갈 수 있는 사이트는 작업 설명서(`lib/agent/recipes.ts`)에서 `ready` 인 일의 사이트뿐이다 — 지금은 사업자등록(홈택스) 하나.
+- **정부 사이트는 로그인을 저장하지 않는다.** `lib/agent/run/site-policy.ts` 의 표(`go.kr` · `gov.kr` · `4insure.or.kr`)에 있는 사이트에서는 "다음부터 자동으로 로그인"을 묻지 않고, 저장하라는 답이 와도 무시한다.
+- 제출 · 결제 · 로그인 · 비밀번호 칸은 에이전트가 하지 않고 손님에게 넘긴다(`lib/agent/run/guard.ts` — 두뇌가 무엇이든 같다).
+
+## 4. 디스크 · 로그에 남는 것
+
+| 자리 | 내용 | 얼마나 |
+| --- | --- | --- |
+| `/opt/oneul-agent/work/data/ledger/<날짜>.json` | 그날의 비용 장부(작업 번호 · 토큰 수 · 달러) | 35일 |
+| `/opt/oneul-agent/work/data/runs/<작업 번호>.json` | 작업 요약(쉬운 말 걸음 기록 · 결과 · 손님 번호) | 끝난 뒤 24시간 |
+| `/opt/oneul-agent/work/profiles/` | 작업이 도는 동안의 브라우저 프로필 | 작업이 끝나면 바로 삭제(작업이 없으면 비어 있다) |
+| `docker logs oneul-agent-runner` | 요청 한 줄(방법 · 경로 모양 · 상태 · 걸린 시간 · 작업 번호)과 작업 시작 · 끝 한 줄 | 10MB × 3 |
+
+- 화면 그림 · 손님이 친 글 · 열쇠 · 입장권 · 사업 정보 값 · 손님 번호 · AI 응답은 **로그에 쓰지 않는다**(시험이 표식 문자열 0번으로 고정).
+- nginx 예시는 접속 기록에 주소의 `?token=…` 을 남기지 않게 경로만 적는다.
+- 프로세스가 다시 뜨면: 끝난 작업의 결과는 그대로 조회되고, 돌던 작업은 "서버가 다시 시작돼 멈췄어요"로 보인다. 하루 상한은 이어서 센다.
+- 내려갈 때(`docker stop` · 재배포) 도는 작업을 닫고 크롬과 프로필을 정리한 뒤 내려간다.
+
+## 5. 금고(로그인 저장)
+
+- 지금 금고 저장소는 **메모리**다 — 컨테이너가 다시 뜨면 저장한 로그인은 사라진다(손님이 다시 로그인하면 된다).
+- 저장소를 갈아 끼우는 자리는 `scripts/agent-runner/remote/main.ts` 의 `createSealedStore()` 하나다.
+  **오늘창업 서버 API 를 거쳐 DB(`agent_sealed_vault`)에 두는 저장소는 다음 조각**이다 — 작업 서버가 운영 DB 열쇠를 직접 갖지 않게 하려는 것이다.
+- 지금 돌 수 있는 일은 홈택스 하나이고 정부 사이트는 저장을 받지 않으므로, 운영에서 금고에 들어가는 것은 아직 없다.
+
+## 6. 크롬 샌드박스 — 어떻게 했고 무엇을 타협했나
+
+크롬은 사이트 코드를 가두는 자체 샌드박스를 갖고 있다. 컨테이너 안에서는 이것이 기본으로는 켜지지 않는다(도커 기본 보안 프로필이 샌드박스가 쓰는 "사용자 이름공간" 호출을 막는다).
+이 Mac 의 도커(우분투 24.04 · AppArmor 켜짐 — 대상 서버와 같은 종류)에서 재 본 결과:
+
+| 구성 | 결과 |
+| --- | --- |
+| 도커 기본 그대로 + 권한 전부 뺌(`cap_drop: ALL`) + `no-new-privileges` | 크롬이 뜨지 않는다 |
+| 위 + **`seccomp-chrome.json`**(도커 기본 프로필에 호출 4개 `chroot · clone · setns · unshare` 만 더 연 것) | **샌드박스 켠 채 뜬다 ← 이 구성을 쓴다** |
+| 위 + AppArmor 끔 | 뜨지 않는다(우분투 24.04 는 AppArmor 밖의 프로세스에 사용자 이름공간을 막는다) — **AppArmor 는 도커 기본 그대로 둔다** |
+| 도커 기본 그대로 + `AGENT_CHROME_SANDBOX=off`(`--no-sandbox`) | 뜬다. 샌드박스는 꺼진다 |
+
+- 고른 것: `--cap-add=SYS_ADMIN` 없이, `--no-sandbox` 없이, **맞춤 seccomp 프로필 하나**로 샌드박스를 켠다. 컨테이너에 주는 권한(capability)은 0개다.
+- 타협: 도커 기본보다 호출 4개를 더 연다. 그 4개는 컨테이너 안에서 새 이름공간을 만드는 호출이라, 리눅스 커널의 이름공간 쪽 버그가 있으면 닿는 면이 조금 넓어진다. 대신 사이트 코드가 크롬 샌드박스 안에 갇힌다 — 낯선 사이트를 여는 프로그램에는 이쪽이 낫다고 봤다.
+- `seccomp-chrome.json` 은 도커 기본 프로필(moby `profiles/seccomp/default.json`, Apache-2.0)에 마지막 규칙 하나를 더한 것이다. 도커를 크게 올린 뒤에는 기본 프로필을 다시 받아 같은 규칙을 더해 갱신한다.
+- 시작할 때 크롬이 뜨는지 한 번 본다. **이 서버에서 샌드박스가 안 켜지면 시작하지 않고** 로그에 "크롬이 뜨지 않아요(샌드박스 켬 …)" 가 나온다(`deploy.sh` 가 그 로그를 보여 준다).
+  그때는 `.env` 에 `AGENT_CHROME_SANDBOX=off` 를 넣고 다시 띄우면 돈다 — 그 경우 가두는 것은 컨테이너(권한 0 · 읽기 전용 · 전용 네트워크 · 메모리 제한)뿐이라는 점을 알고 고른다.
+- 크롬은 위장하지 않는다. 주는 실행 옵션은 `--lang=ko-KR`(창 없는 크롬은 기본이 영어라서)와, 위에서 고른 경우의 `--no-sandbox` 뿐이다.
+
+## 7. 되돌리기 · 지우기
+
+```bash
+bash ops/agent-runner/rollback.sh <ssh 호스트별칭>           # 바로 전 이미지로(빌드 없이). deploy 가 매번 previous 로 남겨 둔다
+bash ops/agent-runner/remove.sh <ssh 호스트별칭>             # 컨테이너 · 네트워크 · 이미지 지우기
+bash ops/agent-runner/remove.sh <ssh 호스트별칭> --purge     # + 비용 장부 · 작업 요약 · 올린 소스까지
+```
+
+완전히 지우려면 그 뒤에 서버에서(직접):
+
+```bash
+sudo rm /etc/nginx/sites-enabled/oneul-agent.conf /etc/nginx/sites-available/oneul-agent.conf
+sudo nginx -t && sudo systemctl reload nginx
+sudo rm -rf /opt/oneul-agent        # .env(열쇠)까지 — 지운 뒤에는 오늘창업 쪽 열쇠도 바꾼다
+```
+
+잠깐 멈추기만: 서버에서 `docker stop oneul-agent-runner`(다시: `docker start oneul-agent-runner`). 다른 컨테이너 이름은 쓰지 않는다.
+
+## 8. 이 Mac 에서 통째로 검증 (0원)
+
+```bash
+bash ops/agent-runner/verify-local.sh <캡처를 둘 저장소 밖 폴더>
+```
+
+이미지를 만들고(서버에 올리는 것과 같은 묶음으로) → 시작 거부 4가지 → `127.0.0.1:60351` 에 띄워 `smoke.mjs` 로 약속 전부(열쇠 · 입장권 · Origin · 접속 → 로그인 넘겨받기 → 채움 → 제출 넘겨받기 → 완료 · 상한 · 다시 뜸 · 대기 상한 · 메모리 · 좀비) → 로그에 민감한 값 0번 → 홈택스 첫 화면 캡처 1장 → 컨테이너 · 볼륨 · 이미지 정리.
+실제 AI 는 부르지 않는다(검증 전용 스위치: 대본 두뇌 + 컨테이너 안 가짜 사이트). 홈택스는 첫 화면만 열고 아무것도 누르지 않는다.
+
+서버에 올린 뒤 같은 점검을 서버에 대고 돌리지는 않는다(검증 전용 스위치를 운영에 켜지 않는다). 서버에서는 1장의 `healthz` 와 로그 한 줄, 그리고 오늘창업 화면에서 실제 한 번(유료 — 사장님 허락 뒤)으로 확인한다.
+
+## 9. 2026-12-03 이 Mac 에서 잰 값
+
+- 메모리(`docker stats`, 가짜 신청 사이트 기준): 브라우저 0개 약 33MB · 1개 약 215MB · 2개 약 390MB. 홈택스 같은 무거운 사이트는 브라우저 하나에 더 든다 — 2개 동시에 2.5GB 안인지는 서버에서 실제로 돌려 봐야 안다.
+- 이미지: 풀린 크기 약 1.5GB(크롬과 그 라이브러리 약 0.9GB · 한글 글꼴 약 90MB · node), 내려받는 크기 약 430MB.
+- 내려가기: `docker stop` 뒤 1초 안에 스스로 정리하고 종료(종료 번호 0), 크롬 프로세스 · 좀비 0개.
