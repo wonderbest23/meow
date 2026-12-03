@@ -1,5 +1,6 @@
 import { agentReply, compactSaid, detectAgentIntent } from "./intent";
 import type { AgentRemoteTarget } from "./intent";
+import { asksForTelling } from "./ask-words";
 
 /*
  * 채팅 입력을 가로챌지 정하는 한 곳 — 가로챈 말은 사업 정보 읽기(서버 · AI)로 가지 않으므로 detectAgentIntent 의 ask 보다 좁게 본다.
@@ -21,6 +22,8 @@ export function agentChatReply(text: string, planId: string): AgentChatReply | n
   const said = text.replace(/\s+/g, " ").trim();
   const packed = compactSaid(said);
   if (!said || said.length > MAX_LENGTH || !REQUEST_END.test(packed)) return null;
+  // '설명해 줘 · 알려 주세요'는 일이 아니라 설명을 해 달라는 말 — 대화 AI 가 답한다(그 답 아래에 실행 제안이 붙는다, chat-offer.ts)
+  if (asksForTelling(packed)) return null;
   const intent = detectAgentIntent(said);
   if (!intent?.ask) return null;
   const reply = agentReply(intent, planId);
