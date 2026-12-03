@@ -60,6 +60,8 @@ globalThis.fetch = async (input, init) => {
   const system = Array.isArray(body.system) ? body.system.map(b => b.text).join("\n") : String(body.system ?? "");
   if (!schema) { const m = system.match(/출력 스키마: (\{[\s\S]*\})\s*$/); if (m) { try { schema = JSON.parse(m[1]); } catch {} } }
   const wantsJson = !!schema || /유효한 JSON 객체 하나만/.test(system);
+  // 자율 채팅(/api/talk — 도구를 쥔 대화): 도구 목록에 save_facts 가 있으면 대본대로 글 · 도구 부름을 흘려보낸다(아래 talkScript)
+  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts")) return talkStream(talkScript(body, system));
   /*
    * 흘려보내는 답(stream: true) — 첫 말의 AI 한마디(live-comment.ts)가 이 길로 온다. 예전엔 JSON 한 덩이를 돌려줘 스트림 읽기가 글을 못 찾았고,
    * 그래서 가짜 AI 미리보기에서는 한마디가 아예 나오지 않아 순서 버그(2026-11-30 '메이플')를 볼 수 없었다.
@@ -166,4 +168,93 @@ function servedTask(system, message) {
   const row = /[?？]|줘|주세요|있어|있나|가능|되나|돼/.test(message) ? rows.find(([title]) => title && squash(message).includes(squash(title))) : null;
   if (!row) return null;
   return `네, 대신 준비해 드려요. ${row[0]}에 넣을 내용은 오늘창업이 준비하고, ${(row[2] ?? "").replace("손님이 직접: ", "")}만 직접 하시면 돼요(미리보기 가짜 AI).`;
+}
+
+/*
+ * 자율 채팅 대본(lib/talk) — 실제 AI 없이 "첫 말 → save_facts → 한 줄 질문 + 보기 → … → '사업자등록 해 줘' → prepare_task 카드"를 0원으로 본다.
+ * 대화를 기억하지 않는다: 받은 요청(지침의 '대신 해 드리는 일' 표 · 손님 말 앞의 사업 상태 · 방금 받은 도구 결과)만 보고 다음 걸음을 정한다.
+ *   도구 결과를 받았으면   그 결과로 한두 문장을 말하고, 아직 비어 있는 것이 있으면 그 질문 + offer_choices
+ *   손님 말을 받았으면     가려진 개인 식별 번호 → 받지 않는다고 말한다 · 일 이름 + 부탁 → prepare_task · 일 이름 + 물음 → 답하고 '다시 돌아와서' ·
+ *                        계획서 만들기 → make_plan · 할 수 있는 일 → list_tasks · 사업이 없으면 그 말로 save_facts.business · 비어 있는 질문의 답이면 save_facts.facts
+ */
+function talkScript(body, system) {
+  const mark = "(미리보기 가짜 AI)";
+  const squash = text => String(text).replace(/\s+/g, "");
+  const blocksOf = message => Array.isArray(message?.content) ? message.content : [{ type: "text", text: String(message?.content ?? "") }];
+  const rows = (system.split("[지금 해 드리는 일]")[1] ?? "").split("[준비 중")[0].split("\n").filter(row => row.startsWith("- ")).map(row => row.slice(2).split(" | "));
+  const soon = (system.split("[준비 중 — 아직 열지 않은 일]")[1] ?? "").split("[지침]")[0].split("\n").filter(row => row.startsWith("- ")).map(row => row.slice(2).trim());
+  const last = blocksOf(body.messages?.at(-1));
+  const results = last.filter(block => block?.type === "tool_result");
+  // 사업 상태 블록은 이번 손님 말 앞에 붙어 온다 — 도구 결과를 받은 걸음에서는 그 앞의 손님 말에서 찾는다
+  const asked = [...(body.messages ?? [])].reverse().find(message => message.role === "user" && blocksOf(message).some(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태")));
+  const askedBlocks = blocksOf(asked), state = String(askedBlocks[0]?.text ?? ""), said = String(askedBlocks.at(-1)?.text ?? "").trim();
+  const openFrom = text => (text.split("[아직 비어 있는 것")[1] ?? "").split("\n[")[0].split("\n").filter(row => row.startsWith("- ")).map(row => { const [key, question, choices] = row.slice(2).split(" | "); return { key, question, choices: (choices ?? "").replace("보기: ", "").split(" / ").filter(Boolean) }; });
+  const ask = next => next ? { text: `\n\n${next.question}`, calls: next.choices.length ? [{ name: "offer_choices", input: { options: next.choices, unsure: true } }] : [] } : { text: "\n\n이제 필요한 건 다 알았어요. 사업계획서를 만들까요, 사업자등록부터 준비할까요?", calls: [{ name: "offer_choices", input: { options: ["사업계획서 만들어 줘", "사업자등록 해 줘"] } }] };
+  if (results.length) {
+    const uses = blocksOf(body.messages.at(-2)).filter(block => block?.type === "tool_use");
+    const read = result => { try { return JSON.parse(typeof result.content === "string" ? result.content : result.content?.[0]?.text ?? "{}"); } catch { return {}; } };
+    const done = results.map(result => ({ name: uses.find(use => use.id === result.tool_use_id)?.name ?? "", input: uses.find(use => use.id === result.tool_use_id)?.input ?? {}, out: read(result) }));
+    const saved = done.find(item => item.name === "save_facts");
+    if (saved) {
+      const refused = (saved.out.rejected ?? []).find(item => /never stored/.test(item.why));
+      if (refused) return { text: `그 번호는 받지 않아요. 저장하지 않았고, 필요할 때 공식 사이트에서 직접 넣으시면 돼요${mark}.`, calls: [] };
+      if (saved.out.error) return { text: `지금은 적어 두지 못했어요. 어떤 사업을 하고 싶은지 한 문장으로 다시 말씀해 주세요${mark}.`, calls: [] };
+      const next = ask((saved.out.business?.still_open ?? [])[0]);
+      const head = saved.input.business ? `${saved.out.business?.name ?? "새 사업"}, 좋아요. 말씀하신 내용은 적어 두고 나머지는 제가 먼저 정해 둘게요${mark}.` : (saved.out.saved ?? []).length ? `네, ${saved.out.saved.join(", ")}(으)로 적어 둘게요${mark}.` : `네, 그 부분은 제가 정해 둘게요${mark}.`;
+      return { text: head + next.text, calls: next.calls };
+    }
+    const task = done.find(item => item.name === "prepare_task");
+    if (task) return { text: task.out.status === "card_shown" ? `${task.out.name}, 지금 내용으로 준비했어요. ${(task.out.founder_does ?? []).join(" · ")}만 직접 하시면 돼요${mark}.` : task.out.status === "being_prepared" ? `${task.out.say} 준비되면 바로 해 드릴게요${mark}.` : `먼저 어떤 사업인지 한 문장으로 알려 주세요${mark}.`, calls: [] };
+    const plan = done.find(item => item.name === "make_plan");
+    if (plan) return { text: plan.out.error ? `먼저 어떤 사업인지 한 문장으로 알려 주세요${mark}.` : `지금까지 정한 내용으로 사업계획서를 만들 수 있어요${mark}.`, calls: [] };
+    const tasks = done.find(item => item.name === "list_tasks");
+    if (tasks) return { text: `지금은 ${(tasks.out.open_now ?? []).map(item => item.name).join(", ")}을(를) 대신 해 드려요. ${(tasks.out.being_prepared ?? []).slice(0, 3).map(item => item.name).join(", ")} 같은 일은 준비하고 있어요${mark}.`, calls: [] };
+    return { text: `여기에서 열어 볼 수 있어요${mark}.`, calls: [] };
+  }
+  const hasBusiness = !state.includes("아직 만든 사업이 없어요"), open = openFrom(state), packed = squash(said);
+  const named = rows.find(([title]) => title && packed.includes(squash(title))), namedSoon = soon.find(title => packed.includes(squash(title).slice(0, 5)));
+  const request = /해줘|해줄|해주|부탁|도와|대신|맡/.test(packed);
+  // 개인 식별 번호는 서버가 가려서 보낸다([가린 번호]) — 받지 않는다고 한 번 말한다. 가려지지 않은 번호가 오면 save_facts 로 넘겨 도구가 거절하는지 본다
+  if (said.includes("[가린 번호]") || said.includes("[가림]")) return { text: `그 번호는 받지 않아요. 저장하지 않았고, 필요할 때 공식 사이트에서 직접 넣으시면 돼요${mark}.`, calls: [] };
+  if (/\d{6}-?[1-8]\d{6}/.test(said)) return { text: "", calls: [{ name: "save_facts", input: { facts: [{ key: open[0]?.key ?? "customer", value: said, quote: said }] } }] };
+  if ((named || namedSoon) && request) return { text: "", calls: [{ name: "prepare_task", input: { task: named ? named[0] : namedSoon } }] };
+  if (named) {
+    const back = open[0] ? { text: `\n\n다시 돌아와서, ${open[0].question}`, calls: open[0].choices.length ? [{ name: "offer_choices", input: { options: open[0].choices, unsure: true } }] : [] } : { text: "", calls: [] };
+    return { text: `${named[0]}은 문을 열기 전에 해 두면 돼요. 준비되면 제가 대신 준비해 드리고, ${(named[2] ?? "").replace("손님이 직접: ", "")}만 직접 하시면 돼요${mark}.` + back.text, calls: back.calls };
+  }
+  if (/계획서/.test(said) && /만들|짜|써/.test(said)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
+  if (/(뭘|무엇을|어떤일을?)해줄|할수있는일|해줄수있는일/.test(packed)) return { text: "", calls: [{ name: "list_tasks", input: {} }] };
+  if (!hasBusiness) return { text: "", calls: [{ name: "save_facts", input: { business: said } }] };
+  if (open[0] && /모르|알아서|정해/.test(said)) { const next = ask(open[1]); return { text: `그럼 그 부분은 제가 정해 둘게요${mark}.` + next.text, calls: next.calls }; }
+  if (open[0]) return { text: "", calls: [{ name: "save_facts", input: { facts: [{ key: open[0].key, value: said, quote: said }] } }] };
+  return { text: `네, 알겠어요. 이어서 사업계획서를 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.`, calls: [] };
+}
+
+let talkCall = 0;
+function talkStream({ text, calls }) {
+  const encoder = new TextEncoder();
+  const sse = payload => encoder.encode(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
+  const gap = Number(process.env.SYNTHETIC_TALK_DELAY_MS ?? 20) || 0;
+  console.log(`[fake-anthropic] talk ${text.length}b tools=${calls.map(call => call.name).join(",") || "-"}`);
+  return new Response(new ReadableStream({
+    async start(controller) {
+      let index = 0;
+      controller.enqueue(sse({ type: "message_start", message: { id: "msg_synthetic", type: "message", role: "assistant", content: [], usage: { input_tokens: 0, output_tokens: 0 } } }));
+      if (text) {
+        controller.enqueue(sse({ type: "content_block_start", index, content_block: { type: "text", text: "" } }));
+        for (const piece of text.match(/.{1,5}/gsu) ?? [text]) { if (gap > 0) await new Promise(resolve => setTimeout(resolve, gap)); controller.enqueue(sse({ type: "content_block_delta", index, delta: { type: "text_delta", text: piece } })); }
+        controller.enqueue(sse({ type: "content_block_stop", index })); index++;
+      }
+      for (const call of calls) {
+        const raw = JSON.stringify(call.input ?? {});
+        controller.enqueue(sse({ type: "content_block_start", index, content_block: { type: "tool_use", id: `toolu_synthetic_${++talkCall}`, name: call.name, input: {} } }));
+        // 도구 입력은 조각으로 나뉘어 온다(input_json_delta) — 읽는 쪽이 이어 붙여 읽는지 본다
+        for (const piece of raw.match(/.{1,24}/gsu) ?? [raw]) controller.enqueue(sse({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: piece } }));
+        controller.enqueue(sse({ type: "content_block_stop", index })); index++;
+      }
+      controller.enqueue(sse({ type: "message_delta", delta: { stop_reason: calls.length ? "tool_use" : "end_turn" }, usage: { output_tokens: 0 } }));
+      controller.enqueue(sse({ type: "message_stop" }));
+      controller.close();
+    },
+  }), { status: 200, headers: { "content-type": "text/event-stream" } });
 }
