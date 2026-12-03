@@ -56,3 +56,13 @@ export function runnerKeyMatches(key: string, presented: string | null | undefin
   if (!usableRunnerKey(key) || typeof presented !== "string") return false;
   return sameBytes(encoder.encode(key), encoder.encode(presented));
 }
+
+/**
+ * 작업 서버가 손님을 구분하는 가명 — 계정 번호 · 이메일을 보내지 않고, 열쇠로 섞은 값의 앞 32글자만 보낸다.
+ * 같은 손님은 늘 같은 가명(저장한 로그인이 이어진다), 열쇠 없이는 계정 번호로 되돌릴 수 없다. 열쇠를 바꾸면 가명도 바뀐다.
+ */
+export async function ownerAlias(key: string, userId: string): Promise<string> {
+  if (!usableRunnerKey(key)) throw new Error("agent runner key missing or too short");
+  if (!userId) throw new Error("userId required");
+  return b64url(await hmac(key, `owner:${userId}`)).slice(0, 32);
+}

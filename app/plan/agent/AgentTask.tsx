@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useParams } from "next/navigation";
 import { Check, Copy, ExternalLink } from "lucide-react";
+import { useAgentRemoteRun } from "../../../components/agent-remote";
 import { AppButton } from "../../../components/app-button";
 import { FieldLabel, TextField } from "../../../components/app-field";
 import { StatusBadge } from "../../../components/status-badge";
@@ -20,6 +21,7 @@ import { useAgentPlan } from "./use-agent-plan";
 
 /*
  * 준비 화면 — 일 한 장. 오늘창업은 넣을 내용만 준비하고, 로그인 · 확인 · 제출은 손님이 그 사이트에서 직접 한다.
+ * 서버에서 대신 진행할 수 있는 계정에는 아래 고정 단추가 [서버에서 진행하기](주) · [사이트 열기](보조)로 바뀌고, 누르면 맨 위에 작업 카드가 붙는다.
  * 칸은 prepareFields 순서 그대로: 준비된 값(복사 · 고치기) / 빈 칸(그 자리에서 넣기) / 손님만 넣는 칸(입력칸 없음 — 받지도 저장하지도 않는다).
  */
 async function copyText(text: string) {
@@ -32,6 +34,9 @@ async function copyText(text: string) {
     probe.remove(); return ok;
   } catch { return false; }
 }
+
+/** 작업 카드가 붙으면 그 자리로 올린다(아래 고정 단추를 눌렀을 때 본문이 내려가 있을 수 있다). 같은 함수라 붙을 때 한 번만 불린다 */
+const reveal = (node: HTMLElement | null) => { node?.scrollIntoView({ block: "start" }); };
 
 /** 빈 칸 · 고치는 칸 — VAULT_INPUT 모양대로(글 · 날짜 · 고르기). 손님만 넣는 칸에는 쓰지 않는다 */
 function ValueEditor({ vaultKey, label, current, onSave, onCancel }: { vaultKey: VaultKey; label: string; current: string; onSave: (value: string) => void; onCancel?: () => void }) {
@@ -90,6 +95,8 @@ export default function AgentTask() {
   const params = useParams<{ id: string }>();
   const recipe = findRecipe(decodeURIComponent(String(params?.id ?? "")));
   const { plan, loaded, vault, save, saveFailed } = useAgentPlan();
+  /* 서버에서 대신 진행 — 기능이 켜져 있고 운영자 계정일 때만 단추가 생긴다(components/agent-remote.tsx). 그 밖에는 이 화면이 그대로다 */
+  const remote = useAgentRemoteRun(plan && recipe?.status === "ready" && recipe.mode === "screen" ? { planId: plan.id, recipeId: recipe.id, title: recipe.title } : null);
   if (!loaded) return <AgentLoading title={recipe?.title ?? BOARD_TITLE} />;
   if (!plan) return <AgentFrame title={recipe?.title ?? BOARD_TITLE}><AgentMissing title="사업을 찾지 못했어요" href="/plan?view=all" label="내 사업으로" /></AgentFrame>;
   const board = agentBoardHref(plan.id);
@@ -110,6 +117,7 @@ export default function AgentTask() {
   return <AgentFrame title={recipe.title} subtitle={subtitle} backHref={board}>
     <div className={styles.task}>
       <div className={styles.scroll}><div className={styles.content}>
+        {remote.card && <section className={styles.block} aria-label="서버에서 진행" data-agent-remote="run" ref={reveal}>{remote.card}</section>}
         <section className={styles.block} aria-labelledby="agent-how">
           <h2 id="agent-how">이렇게 진행돼요</h2>
           <ol className={styles.steps}>
@@ -131,7 +139,9 @@ export default function AgentTask() {
         </section>
       </div></div>
       {recipe.site && <div className={styles.bar}>
-        <AppButton as="a" variant="primary" className={styles.open} href={recipe.site.url} target="_blank" rel="noopener noreferrer" data-agent-open="">{siteName} 열기<ExternalLink size={16} aria-hidden="true" /></AppButton>
+        {remote.canStart && <AppButton variant="primary" className={styles.open} loading={remote.starting} onClick={() => void remote.start()} data-agent-remote="start">서버에서 진행하기</AppButton>}
+        <AppButton as="a" variant={remote.enabled ? "secondary" : "primary"} className={styles.open} href={recipe.site.url} target="_blank" rel="noopener noreferrer" data-agent-open="">{siteName} 열기<ExternalLink size={16} aria-hidden="true" /></AppButton>
+        {remote.error && <small role="alert">{remote.error}</small>}
         <small>제출은 {siteName}에서 직접 누르셔야 해요</small>
       </div>}
     </div>

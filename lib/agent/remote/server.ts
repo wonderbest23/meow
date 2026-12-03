@@ -1,0 +1,46 @@
+import { NextResponse } from "next/server";
+import { getAuthenticatedUser } from "../../account-auth";
+import { isSameOriginRequest } from "../../http/same-origin";
+import { hashIdentityToken, userProjectToken } from "../../identity-tokens";
+import { isEditorPreviewAccount } from "../../landing/editor-preview";
+import { loadPlanState } from "../../plan-builder/plan-server-store";
+import { checkRateLimit } from "../../rate-limit";
+import type { AgentDeps, AgentIdentity, AgentResult } from "./service";
+
+/*
+ * /api/agent/* 가 같이 쓰는 서버 쪽 연결 — 로그인(계정만, 손님 쿠키는 받지 않는다) · 운영자 계정 판별(결제 없이 여는 계정 목록과 같은 곳) ·
+ * 서버에 저장된 계획 · 하루 시작 횟수(기존 공유 한도 카운터, 안 되면 서버별 메모리).
+ */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export async function agentIdentity(): Promise<AgentIdentity | null> {
+  const user = await getAuthenticatedUser().catch(() => null);
+  if (!user) return null;
+  return { userId: user.id, email: user.email ?? null, ownerHash: hashIdentityToken(userProjectToken(user.id)) };
+}
+
+export const agentDeps: AgentDeps = {
+  isOperator: (email) => isEditorPreviewAccount(email),
+  async loadPlan(ownerHash, planId) {
+    const state = await loadPlanState(ownerHash);
+    return state.plans.find((plan) => plan.id === planId) ?? null;
+  },
+  async countDailyStart(userId, limit) {
+    if (limit <= 0) return false;
+    return (await checkRateLimit("agent-run-daily", userId, { limit, windowMs: DAY_MS })).ok;
+  },
+};
+
+const NO_STORE = { "Cache-Control": "private, no-store, max-age=0" };
+export const agentJson = <T,>(result: AgentResult<T>) => NextResponse.json(result.body, { status: result.status, headers: NO_STORE });
+
+/**
+ * 다른 사이트의 화면이 손님 로그인으로 작업을 시작 · 중지하지 못하게 — 브라우저가 붙인 Origin 이 이 요청이 온 주소(Host)와 같아야 한다.
+ * (개발 서버는 request.url 을 localhost 로 바꿔 주므로 Host 머리글로도 견준다. Origin 이 없으면 기존 검사 그대로)
+ */
+export function crossSiteBlocked(request: Request) {
+  const origin = request.headers.get("origin"), host = request.headers.get("host");
+  let same = isSameOriginRequest(request);
+  if (!same && origin && host) { try { same = new URL(origin).host === host; } catch { same = false; } }
+  return same ? null : NextResponse.json({ error: { code: "FORBIDDEN", message: "요청을 처리하지 못했어요." } }, { status: 403, headers: NO_STORE });
+}

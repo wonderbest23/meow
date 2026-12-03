@@ -441,3 +441,36 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - `scripts/business-facts.test.ts`: 자료 모양 · 공식 출처 · 다시 확인 · 초안/기간 제외 · 업종 찾기 · 꼭 지킬 문장 검사.
 - `scripts/business-facts-answer.test.ts`(가짜 AI): 질문 가르기, 실제 자료 찾기(업종별 · 엉뚱한 업종 막기), 자료 없을 때, 숫자 · 단정 · 빠진 경고, 출처 줄 쓰기·나누기 왕복, 실제 AI 답 18개로 막히는지(하이쿠 간이과세 → 원문, 하이쿠 타투 → 경고 덧붙임, 오퍼스 10개는 그대로).
 
+
+---
+
+## 13. 실행형 에이전트 — 서버 가상 브라우저 연결 (2026-12-03, 꺼져 있음)
+
+손님이 채팅에 "사업자등록 해 줘"라고 하면 서버의 가상 브라우저가 대신 진행하고, 손님 휴대폰에는 실시간 화면 카드가 뜬다(로그인 · 제출은 손님이 카드에서 직접). 엔진 설명은 [docs/실행형-에이전트-가상브라우저-시제품-2026-12-03.md](docs/실행형-에이전트-가상브라우저-시제품-2026-12-03.md). 이 장은 **오늘창업 서버 · 화면 쪽 연결**이다. 브라우저가 도는 작업 서버는 따로 있다.
+
+**지금 상태**: 운영에는 작업 서버 주소 · 열쇠가 없어서 **꺼져 있다**. 꺼져 있으면 화면은 예전 그대로다(답 한 줄 + '넣을 내용 보기').
+
+**켜는 법** (진짜 AI 비용이 드는 기능 — 사장님 허락 먼저)
+1. 작업 서버를 띄우고 주소(https)를 정한다.
+2. 워커 비밀값 두 개를 사장님이 직접 넣는다(값은 저장소 · 대화에 적지 않는다). 작업 서버에도 같은 열쇠를 넣는다.
+   - `npx wrangler secret put AGENT_RUNNER_URL --name today-startup`
+   - `npx wrangler secret put AGENT_RUNNER_KEY --name today-startup` (32자 이상 무작위 글)
+3. 하루 시작 횟수를 바꾸려면 `AGENT_DAILY_RUN_LIMIT`(기본 10, 0 이면 모두 막힘).
+4. 끄려면 둘 중 하나를 지운다: `npx wrangler secret delete AGENT_RUNNER_URL --name today-startup`.
+
+**문 걸기** (`lib/agent/remote/service.ts`, 시험 `scripts/agent-api.test.ts`)
+- 주소 · 열쇠가 없으면 503 '아직 준비 중'. 로그인하지 않으면 401.
+- **운영자 계정만** 시작할 수 있다 — 결제 없이 여는 계정 목록과 같은 곳(`lib/landing/editor-preview.ts`, 환경값 `HOMEPAGE_EDITOR_PREVIEW_EMAILS`). 다른 계정에는 단추가 보이지 않고, 주소를 직접 불러도 403.
+- 열린 일(ready)이면서 화면 방식(screen)일 때만(지금은 사업자등록 하나). 남의 사업 · 남의 작업은 404.
+- 운영자라도 하루 상한. 기존 공유 한도 카운터(`bump_rate_limit`)로 세고, 안 되면 서버별 메모리로 센다. 작업 서버가 429 로 거절하면 그대로 전한다.
+
+**오가는 것**
+- 오늘창업 서버 → 작업 서버: 머리글 `x-agent-key` + `{ owner, planId, recipeId, vault, viewport }` 뿐. `owner` 는 계정 번호가 아니라 열쇠로 섞은 가명, `vault` 는 '내 사업 정보' 칸(상호 · 업종 · 주소 …)만. 이름 · 주민번호 · 연락처 · 이메일은 보낼 자리가 없다.
+- 손님 기기 → 작업 서버: 5분짜리 입장권(작업 하나 · 손님 한 명)으로 `wss://작업서버/runs/:id/live` 에 직접 붙는다. 끊기면 `/api/agent/runs/:id/token` 에서 새로 받는다. 열쇠는 손님 기기로 가지 않는다.
+- 진행 중인 작업 번호는 손님 기기(localStorage `oneulstart.agent.run.<사업번호>`)에 둔다. 화면을 새로 열면 같은 작업에 다시 붙고, 끝나면 지운다. DB · 저장 모양은 바꾸지 않았다.
+
+**파일**
+- API: `app/api/agent/status`(단추를 보일지) · `runs`(시작) · `runs/[id]`(상태) · `runs/[id]/token`(새 입장권) · `runs/[id]/stop`(멈추기)
+- 서버: `lib/agent/remote/` — `config.ts`(환경값) · `service.ts`(문 걸기 · 보내는 것) · `server.ts`(로그인 · 운영자 · 계획 · 상한) · `token.ts`(열쇠 · 입장권 · 가명)
+- 화면: `components/agent-remote.tsx`([서버에서 진행하기] · 다시 붙기) · `components/agent-run-card.tsx`(카드) · `lib/agent/remote/live.ts`(실시간 연결) · `lib/agent/remote/storage.ts`(기기 저장)
+- 눌러 확인하기(이 Mac, 가짜 두뇌 · 가짜 신청 사이트, 실제 AI 0원): `SHOTS=<저장소 밖 폴더> node --import tsx scripts/agent-remote-preview/shots.ts` — 약속 모양의 가짜 작업 서버(`fake-runner.ts`)와 합성 미리보기를 띄워 375px 에서 시작부터 끝까지 누른다. `node_modules` 가 링크인 작업 폴더에서는 개발 서버가 뜨지 않는다(복제본 필요).

@@ -61,7 +61,7 @@ import { designLogItem, planLogItem } from "./intake-ui/work-log";
 import { editExamples } from "../../../lib/plan-builder/edit-examples";
 import { STUDIO_QUEUE_LIMIT, editTurnBusy, editTurnsKey, enqueueRequest, queuedRequestRoute, readRequestQueue, requestQueueKey, restoreEditTurns, sectionHint, studioEditAction, studioEditError, studioEditReducer, studioTargetChipText, type QueuedStudioRequest, type StudioEditTurn } from "./intake-ui/studio-edit";
 import { AppButton } from "../../../components/app-button";
-import { AgentTurn, type AgentChatTurn } from "./intake-ui/AgentTurn";
+import { AgentTurn, savedAgentTurn, type AgentChatTurn } from "./intake-ui/AgentTurn";
 import { agentChatReply } from "../../../lib/agent/chat-ask";
 
 type SaveStatus = "saved" | "draft" | "saving" | "failed" | "conflict";
@@ -414,6 +414,12 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const [requestQueue, setRequestQueue] = useState<{ planId: string | null; items: QueuedStudioRequest[] }>({ planId: null, items: [] });
   /* 실행 부탁('사업자등록 해 줘')에 대한 답 · 단추 — 화면 전용 말(저장하지 않는다, intake-ui/AgentTurn.tsx) */
   const [agentTurns, setAgentTurns] = useState<{ planId: string | null; turns: AgentChatTurn[] }>({ planId: null, turns: [] });
+  /* 화면을 새로 열었을 때 — 이 사업에서 채팅으로 시작한 서버 작업이 진행 중이면(이 기기에 적어 둔 작업 번호) 그 말과 카드를 되살린다. 없으면 아무것도 하지 않는다 */
+  const agentPlanId = plan?.planId ?? null;
+  useEffect(() => {
+    const saved = agentPlanId ? savedAgentTurn(agentPlanId) : null;
+    if (saved) setAgentTurns(current => (current.planId === agentPlanId && current.turns.length ? current : { planId: agentPlanId, turns: [saved] }));
+  }, [agentPlanId]);
   /* 결제 여부를 '사업계획서 만들기'·'전체 받기'가 보일 때 미리 알아 둔다 — 결제 전에 첫 항목을 이미 받았으면 누르는 즉시 결제 화면으로(서버 왕복 두 번을 건너뛴다). 작성 여부는 서버가 다시 막는다 */
   const [payAccess, setPayAccess] = useState<{ planId: string; paid: boolean; authenticated: boolean } | null>(null);
   const router = useRouter();
