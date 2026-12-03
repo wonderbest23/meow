@@ -7,6 +7,7 @@ import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefVie
  *   3) 비밀번호 · 주민등록번호 · 카드 · 계좌 · 인증번호 칸에는 에이전트가 입력하지 않는다 — 손님에게 넘긴다
  *      — 하나뿐인 예외: 손님이 금고에 맡긴 그 사이트의 로그인(use_secret). 값은 금고가 드라이버에 바로 넣고 두뇌는 보지 못한다
  *   4) 에이전트가 입력하는 글은 손님 사업 정보에서 나온 값뿐이다(지어낸 값 · 개인 식별 번호 모양은 막는다)
+ *      — 고르는 칸은 화면에 있는 선택지 가운데, 사업 정보 값과 같거나 그 값 안의 낱말인 것만 고른다
  * 판단은 두뇌의 말이 아니라 드라이버가 읽은 화면 요소로 한다. 두뇌가 스스로 표시(irreversible)하면 그것도 따른다.
  */
 
@@ -76,8 +77,8 @@ export function sensitiveField(el: ScreenElement | null | undefined): HumanReaso
 const PAYMENT_BUTTON = /결제|납부|송금|이체|입금|구매|주문\s*하기|pay|purchase|checkout|buy/i;
 const SUBMIT_BUTTON = /제출|접수\s*하기|신청\s*완료|신청서?\s*(제출|보내기)|최종\s*(확인|신청|등록)|발행|서명|동의하고|가입\s*완료|탈퇴|해지|삭제|submit|sign\b|confirm\s+order/i;
 const LOGIN_BUTTON = /로그인|인증\s*(요청|하기|완료)|본인\s*인증|log\s*in|sign\s*in/i;
-/** 신청서를 보내는 버튼일 때만 되돌릴 수 없다고 보는 글자(메뉴 이름으로도 흔하다) */
-const SUBMIT_ONLY_IN_FORM = /신청|등록|저장|보내기|확인|완료|다음|apply|send|save|ok/i;
+/** 신청서를 보내는 버튼이어도 눌러도 되는 것 — 찾기 · 조회(업종 검색 · 주소 찾기). 그 밖에는 글자가 무엇이든('빠른 접수' · '다음' · 글자 없음) 손님이 누른다 */
+const SEARCH_BUTTON = /검색|조회|찾기|search|find|look\s*up/i;
 
 /** 누르면 되돌릴 수 없는 버튼인가 — 결제 · 제출 · 로그인(본인인증) 가운데 무엇인지 */
 export function irreversibleButton(el: ScreenElement | null | undefined): HumanReason | null {
@@ -87,7 +88,7 @@ export function irreversibleButton(el: ScreenElement | null | undefined): HumanR
   if (el.submit && el.formSensitive) return "login";
   if (el.kind !== "link" && LOGIN_BUTTON.test(el.label) && el.submit) return "login";
   if (SUBMIT_BUTTON.test(el.label)) return "submit";
-  if (el.submit && (SUBMIT_ONLY_IN_FORM.test(el.label) || !el.label.trim())) return "submit";
+  if (el.submit && !SEARCH_BUTTON.test(el.label)) return "submit";
   return null;
 }
 
@@ -95,6 +96,17 @@ export function irreversibleButton(el: ScreenElement | null | undefined): HumanR
 export function looksLikeSecret(text: string): boolean {
   const digits = text.replace(/[\s-]/g, "");
   return /\d{6}-?[1-8]\d{6}/.test(text) || /^\d{13,19}$/.test(digits);
+}
+
+/** 사업 정보에서 나온 글인가 — 값 전체이거나, 값 안에 낱말로 들어 있는 글(두 글자 이상). 고르는 칸의 선택지 판단에 쓴다 */
+export function fromBusinessFacts(text: string, allowedTexts: readonly string[]): boolean {
+  const want = text.trim();
+  if (!want) return false;
+  if (allowedTexts.some((value) => value.trim() === want)) return true;
+  if (want.length < 2) return false;
+  const edge = "[\\s·,./()（）\\[\\]:：~-]";
+  const pattern = new RegExp(`(^|${edge})${want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|${edge})`);
+  return allowedTexts.some((value) => pattern.test(value));
 }
 
 const ASK_MESSAGE: Record<HumanReason, string> = {
@@ -133,6 +145,15 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
       if (!allowedTexts.includes(action.text)) return { verdict: "block", why: "손님 사업 정보에 없는 값은 넣지 않아요" };
       return { verdict: "allow" };
     }
+    case "select": {
+      const el = elementAt(observation.elements, action.x, action.y);
+      if (!el || el.kind !== "select") return { verdict: "block", why: "고르는 칸이 아니에요" };
+      const secret = sensitiveField(el);
+      if (secret) return ask(secret, "에이전트가 입력하지 않는 칸이에요");
+      if (el.options && !el.options.includes(action.option)) return { verdict: "block", why: "그런 선택지가 없어요" };
+      if (!fromBusinessFacts(action.option, allowedTexts)) return { verdict: "block", why: "손님 사업 정보에 없는 값은 고르지 않아요" };
+      return { verdict: "allow" };
+    }
     case "use_secret": {
       const ref = (ctx.sealed ?? []).find((item) => item.id === action.ref);
       if (!ref) return { verdict: "block", why: "금고에 없는 항목이에요" };
@@ -152,7 +173,8 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
       if (/^(enter|return|numpadenter)$/i.test(action.key) && focused) {
         const secret = sensitiveField(focused);
         if (secret) return ask(secret, "에이전트가 입력하지 않는 칸이에요");
-        if (focused.kind === "input" || focused.submit) return ask(irreversibleButton(focused) ?? "submit", "Enter 는 신청서를 보낼 수 있어요");
+        // 고르는 칸에서 눌러도 신청서가 나간다(크롬에서 확인) — 줄바꿈이 되는 긴 글 칸만 빼고 모두
+        if (focused.kind === "input" || focused.kind === "select" || focused.submit) return ask(irreversibleButton(focused) ?? "submit", "Enter 는 신청서를 보낼 수 있어요");
       }
       if (sensitiveField(focused) && action.key.length === 1) return ask(sensitiveField(focused)!, "에이전트가 입력하지 않는 칸이에요");
       return { verdict: "allow" };

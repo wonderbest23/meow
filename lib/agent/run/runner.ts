@@ -247,6 +247,7 @@ export class AgentRun {
       case "type": await driver.type(action.text); break;
       case "key": await driver.key(action.key); break;
       case "scroll": await driver.scroll(action.dy); break;
+      case "select": if (!await driver.select(action.x, action.y, action.option)) throw new Error("select"); break;
       case "wait": await this.sleep(Math.min(Math.max(action.ms, 0), 5000)); break;
       case "use_secret": {
         const ref = this.sealedRefs.find((item) => item.id === action.ref)!;
@@ -289,6 +290,7 @@ function describe(action: AgentAction, observation: Observation, sealed: SealedR
     case "click": { const el = elementAt(observation.elements, action.x, action.y); return el?.label ? `'${short(el.label)}'을(를) 눌렀어요` : "화면을 눌렀어요"; }
     case "type": return focused?.label ? `'${short(focused.label)}' 칸을 채웠어요` : "칸을 채웠어요";
     case "key": return "키를 눌렀어요";
+    case "select": return `'${short(action.option)}'을(를) 골랐어요`;
     case "scroll": return "화면을 내렸어요";
     case "wait": return "화면이 뜨기를 기다렸어요";
     case "use_secret": { const ref = sealed.find((item) => item.id === action.ref); return action.part === "session" ? `저장해 둔 ${ref?.label ?? "로그인"}을(를) 불러왔어요` : `저장해 둔 ${action.part === "username" ? "아이디" : "비밀번호"}를 넣었어요`; }

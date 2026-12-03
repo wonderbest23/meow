@@ -3,7 +3,7 @@ import type { AgentRecipe, AgentVault } from "../types";
 /*
  * 가상 브라우저 에이전트 엔진의 모양(docs/실행형-에이전트-가상브라우저-시제품-2026-12-03.md).
  * 갈아 끼우는 경계 세 곳이 여기서 정해진다:
- *   Brain          두뇌   — 지금은 대본(scripted-brain.ts), 나중은 Claude(computer use). 같은 next() 모양
+ *   Brain          두뇌   — 대본(scripted-brain.ts) 또는 Claude(claude-brain.ts · 유료라 개발용 실행에서만). 같은 next() 모양
  *   BrowserDriver  브라우저 — 지금은 이 Mac 의 크롬(scripts/agent-runner), 나중은 클라우드 브라우저
  *   SealedVault    금고   — vault-zones.ts (이번에는 규칙과 모양만)
  * 이 폴더(lib/agent/run)는 브라우저 · 네트워크 · node 전용 기능을 쓰지 않는다 — 시험이 가짜 드라이버로 전부 돈다.
@@ -19,6 +19,8 @@ export type AgentAction =
   | { kind: "click"; x: number; y: number; irreversible?: "submit" | "payment"; note?: string }
   | { kind: "type"; text: string; note?: string }
   | { kind: "key"; key: string; note?: string }
+  /** 고르는 칸(드롭다운)에서 선택지 하나를 고른다 — 선택지 목록은 화면 그림에 나오지 않는 브라우저가 많아(맥 크롬) 누르기 · 키로는 못 고른다 */
+  | { kind: "select"; x: number; y: number; option: string; note?: string }
   | { kind: "scroll"; dy: number; note?: string }
   | { kind: "wait"; ms: number; note?: string }
   /** 봉인된 금고의 값을 쓴다 — 두뇌는 손잡이(ref)만 말하고 값은 보지 못한다. 금고가 드라이버에 바로 넣는다 */
@@ -38,6 +40,8 @@ export type ScreenElement = {
   autocomplete?: string;
   /** 지금 들어 있는 값 — 민감한 칸은 드라이버가 읽지 않는다(늘 빈 글) */
   value?: string;
+  /** 고르는 칸의 선택지 글자(보이는 그대로) */
+  options?: string[];
   /** 화면 좌표(픽셀) */
   rect: { x: number; y: number; w: number; h: number };
   /** 신청서를 보내는 버튼인가(form 의 submit) */
@@ -73,6 +77,8 @@ export interface BrowserDriver {
   type(text: string): Promise<void>;
   key(key: string): Promise<void>;
   scroll(dy: number): Promise<void>;
+  /** 좌표에 있는 고르는 칸에서 글자가 같은 선택지를 고른다 — 골랐으면 true */
+  select(x: number, y: number, option: string): Promise<boolean>;
   url(): Promise<string>;
   title(): Promise<string>;
   /** 화면 글자와 요소 읽기 — 비밀번호 같은 민감한 칸의 값은 읽지 않는다 */
