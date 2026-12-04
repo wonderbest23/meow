@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Compass, FileText, ListChecks } from "lucide-react";
+import { CircleCheck, CircleDashed, Compass, FileText, ListChecks } from "lucide-react";
 import { AgentIdentityCard, agentIdentityAsk, IDENTITY_SAID } from "../../../components/agent-identity-card";
 import { AppButton } from "../../../components/app-button";
 import { useAgentWorkRun } from "../../../components/agent-remote";
+import type { AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
@@ -16,7 +17,9 @@ import styles from "./talk.module.css";
  *   결과물   [열기] → 시트(대화 위로 올라온다. 입력창은 남는다)
  *   확인     "사업계획서를 지금 만들까요?" [만들기] → 기존 작성 흐름을 시작한다(사업 방향 정리 → 작성 시작). 결제 · 무료 범위 규칙은 기존 그대로
  *   일       말 한마디로 시작한 서버 작업(도구 start_work). 시작 단추가 없다 — 카드가 나올 때 일은 이미 돌고 있다:
- *            상태 한 줄(지금 하는 일 — 쌓이지 않고 바뀐다 · 화면은 접혀 있다 · [화면 보기]) → 사람이 필요하면 승인 요청 카드(components/agent-request-card.tsx) → 끝나면 결과.
+ *            진행 중에는 대화 안에 아무것도 그리지 않고 상태 한 줄을 머리줄(이름 아래)로 올린다(onLine · [화면 보기]) → 사람이 필요하면 승인 요청 카드(components/agent-request-card.tsx)
+ *            → 끝나면 접힌 한 줄(끝났어요 · 멈췄어요)만 남고, 결과는 AI 가 말로 전한다(Talk 가 결과 차례를 보낸다 — lib/talk/report.ts). 결과 글 · 값을 카드에 다시 그리지 않는다.
+ *   지난 카드  마지막 일 · 값 요약 카드만 펼친다. 지난 것은 접힌 한 줄(단추 · 값 목록 없음) — 새 요청이 오면 옛 카드는 닫힌 모양(피클 명세 02 §4-4 superseded)
  *            본인확인이 있는 일만 먼저 입력 카드를 한 번 거친다(이름 · 생년월일 · 휴대폰 → 봉인 금고. 이미 맡겼으면 건너뛴다) — 맡기면 화면이 일을 시작하고
  *            "본인 정보를 맡겼어요" 한마디가 대화에 나가 AI 가 남은 질문을 잇는다. 본인확인 정보는 이 파일 · 대화에 오지 않는다(components/agent-identity-card.tsx 가 받아 바로 보낸다)
  *   (예전 대화에 남은 값 요약 카드는 내용만 보인다 — 시작은 말로 한다)
@@ -25,14 +28,15 @@ type Open = (sheet: { title: string; href: string }) => void;
 const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks };
 
 export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome };
-export function TalkCardView({ card, live, hasPlan, onOpen, onPlanReady, onWork, onSay }: { card: TalkCard; live: boolean; hasPlan: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void }) {
+export function TalkCardView({ card, live, hasPlan, onOpen, onPlanReady, onWork, onSay, onLine }: { card: TalkCard; live: boolean; hasPlan: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void }) {
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
     : <ConfirmPlanCard card={card} onOpen={onOpen} onPlanReady={onPlanReady} />;
-  if (card.kind === "documents") return <TalkDocumentsCard card={card} />;
-  if (card.kind === "work") return <WorkCard card={card} live={live} onWork={onWork} onSay={onSay} />;
-  return <ValuesCard card={card} onOpen={onOpen} />;
+  // 서류 카드도 지난 것은 접힌 한 줄(일 · 값 요약 카드와 같은 규칙 — 마지막 하나만 살아 있다)
+  if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={`준비 ${card.card.ready}/${card.card.total}`} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
+  if (card.kind === "work") return <WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} />;
+  return <ValuesCard card={card} live={live} onOpen={onOpen} />;
 }
 
 function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind; title: string; line: string; href: string; onOpen: Open }) {
@@ -102,18 +106,20 @@ function ConfirmPlanCard({ card, onOpen, onPlanReady }: { card: Extract<TalkCard
   </section>;
 }
 
-/* ── 일 카드: 말 한마디로 시작한 서버 작업 ── 시작 단추가 없다. 상태 한 줄 → (필요할 때만) 승인 요청 카드 → 결과 */
-function WorkCard({ card, live, onWork, onSay }: { card: Extract<TalkCard, { kind: "work" }>; live: boolean; onWork(cardId: string, patch: WorkPatch): void; onSay(text: string): void }) {
+/* ── 일 카드: 말 한마디로 시작한 서버 작업 ── 시작 단추가 없다. 진행 중 한 줄은 머리줄로 → (필요할 때만) 승인 요청 카드 → 접힌 한 줄(결과는 AI 가 말로) */
+function WorkCard({ card, live, onWork, onSay, onLine }: { card: Extract<TalkCard, { kind: "work" }>; live: boolean; onWork(cardId: string, patch: WorkPatch): void; onSay(text: string): void; onLine(line: AgentRunLine): void }) {
   // 끝난 일 · 지난 카드는 서버 작업에 붙지 않는다(서버 작업 하나에 화면 하나)
   const active = live && !card.outcome;
   const run = useAgentWorkRun(active ? { runId: card.runId, goal: card.goal, startUrl: card.startUrl, recipeId: card.recipeId, planId: card.planId, title: card.title } : null, {
     onStarted: (runId) => onWork(card.id, { runId, at: Date.now() }),
     onMoment: () => onWork(card.id, { at: Date.now() }),
+    // 결과 글은 기록(AI 에게 보내는 지난 대화 · 결과 차례가 실패했을 때의 한 줄)에만 적어 둔다 — 화면에는 다시 그리지 않는다
     onEnd: (state) => onWork(card.id, { at: Date.now(), outcome: { status: state.status === "done" ? "done" : state.status === "stopped" ? "stopped" : "failed", line: (state.status === "done" ? state.result?.summary : state.ended) || (state.status === "done" ? "끝났어요" : "멈췄어요"), ...(state.result?.label ? { label: state.result.label } : {}), ...(state.result?.value ? { value: state.result.value } : {}) } }),
+    onLine,
   });
   /*
    * 본인확인이 있는 일이고 아직 시작 전이면 — 먼저 '이미 맡겼는지'만 묻는다. 맡겼으면 곧바로 시작, 아니면 입력 카드를 한 번 보인다(누를 시작 단추는 없다).
-   * 맡긴 뒤에는 일을 시작하고, 손님 대신 한마디를 대화에 보낸다 — 서버 브라우저가 일하는 동안 AI 가 남은 질문을 잇는다.
+   * 맡긴 뒤에는 일을 시작하고, 손님 대신 한마디를 대화에 보낸다 — 서버 브라우저가 일하는 동안 AI 가 그 일에 필요한 것만 잇는다.
    */
   const needsForm = active && Boolean(card.identity) && !card.runId;
   const [form, setForm] = useState(false);
@@ -127,17 +133,24 @@ function WorkCard({ card, live, onWork, onSay }: { card: Extract<TalkCard, { kin
 
   if (run.card) return <div className={styles.run} data-talk-card="work" data-running>{run.card}</div>;
   if (form && card.identity && needsForm) return <AgentIdentityCard app={card.identity.app} onSaved={() => { setForm(false); void begin(); onSay(IDENTITY_SAID); }} onSkip={() => { setForm(false); void begin(); }} />;
-  const outcome = card.outcome;
-  return <section className={styles.card} data-talk-card="work" data-outcome={outcome?.status}>
-    <div className={styles.cardHead}><strong>{card.title}</strong>{outcome && <StatusBadge tone={outcome.status === "done" ? "success" : "neutral"}>{outcome.status === "done" ? "완료" : "멈춤"}</StatusBadge>}</div>
-    <p className={styles.cardLine}>{outcome ? outcome.line : !live ? "아래 카드에서 이어져요." : run.gone ? "이 일은 끝났어요. 다시 하려면 말씀해 주세요." : card.line}</p>
-    {outcome?.value && <dl className={styles.result}><dt>{outcome.label ?? "결과"}</dt><dd>{outcome.value}</dd></dl>}
+  const outcome = card.outcome?.status;
+  return <>
+    <FoldedLine kind="work" title={card.title} state={outcome === "done" ? "끝났어요" : outcome ? "멈췄어요" : !live ? "지난 일" : run.gone ? "이 일은 끝났어요" : "준비하는 중"} done={outcome === "done"} outcome={outcome} />
     {run.error && <p className={styles.cardError} role="alert">{run.error}</p>}
-  </section>;
+  </>;
+}
+
+/* ── 접힌 한 줄 ── 끝난 일 · 지난 카드. 아이콘 · 일 이름 · 상태(끝났어요 · 멈췄어요 · 지난 일)뿐 — 단추 · 값 목록 · 결과 글이 없다 */
+function FoldedLine({ kind, title, state, done = false, outcome }: { kind: "work" | "task" | "documents"; title: string; state: string; done?: boolean; outcome?: string }) {
+  const Icon = done ? CircleCheck : CircleDashed;
+  return <p className={styles.folded} data-talk-card={kind} data-folded="" data-outcome={outcome}>
+    <Icon size={16} aria-hidden="true" /><span>{title}</span><small>{state}</small>
+  </p>;
 }
 
 /* ── (예전 대화에 남은) 값 요약 카드 ── 내용만 보인다. 시작은 말로 한다("사업자등록 해 줘") */
-function ValuesCard({ card, onOpen }: { card: Extract<TalkCard, { kind: "task" }>; onOpen: Open }) {
+function ValuesCard({ card, live, onOpen }: { card: Extract<TalkCard, { kind: "task" }>; live: boolean; onOpen: Open }) {
+  if (!live) return <FoldedLine kind="task" title={card.title} state={card.outcome?.status === "done" ? "끝났어요" : "지난 일"} done={card.outcome?.status === "done"} outcome={card.outcome?.status} />;
   if (card.outcome?.status === "done") return <section className={styles.card} data-talk-card="task" data-outcome="done">
     <div className={styles.cardHead}><strong>{card.title}</strong><StatusBadge tone="success">완료</StatusBadge></div>
     <p className={styles.cardLine}>{card.outcome.line}</p>

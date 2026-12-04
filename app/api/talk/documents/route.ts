@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 const NO_STORE = { "Cache-Control": "private, no-store, max-age=0" };
 
 /*
- * 서류 카드의 [묶음 받기] — 준비된 서류 zip + 세무사에게 보낼 안내 글(00_안내.txt). 보내지는 않는다(손님이 직접 보낸다). AI 를 부르지 않는다.
+ * 서류 카드의 [보내기 · 저장] — 준비된 서류 zip + 세무사에게 보낼 안내 글(00_안내.txt). 보내지는 않는다(손님이 직접 보낸다). AI 를 부르지 않는다.
  * 문은 자율 채팅과 같다(꺼짐 404 · 로그인 401 · 운영자 403). 판은 그 계정의 것만(ownerHash) — 남의 판 번호는 없는 판과 같다.
  * 저장소는 /api/talk 와 같은 곳(lib/talk/server.ts talkWorkStore). 지금은 메모리라 서버가 다시 뜨면 사라진다 — 그때는 "다시 만들어야 해요".
  */

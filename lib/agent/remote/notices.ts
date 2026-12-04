@@ -3,8 +3,9 @@ import { standardChannels, type ChannelTarget } from "../../notify-work/channels
 import { flushDeferredNotices, memoryNoticeStore, type DispatchDeps, type FlushResult, type NoticeStore } from "../../notify-work/dispatch";
 import { noticeHandleSecret, openNoticeHandle, sealNoticeHandle } from "../../notify-work/handle";
 import { isWatching } from "../../notify-work/rules";
-import { fallbackNoticeStore, readWorkNoticePrefs, supabaseNoticeStore } from "../../notify-work/store-supabase";
+import { fallbackNoticeStore, supabaseNoticeStore } from "../../notify-work/store-supabase";
 import { getServerSupabase } from "../../persistence";
+import { serverWorkPrefsStore } from "../../prefs/work-notice-prefs-server";
 import { runnerConfig } from "./config";
 import { AGENT_KEY_HEADER } from "./token";
 
@@ -46,13 +47,13 @@ export async function runnerSeenAt(runId: string, owner: string, fetcher: typeof
 
 /** 알림 한 번에 쓰는 준비물 — userId 가 있으면(이벤트) 그 계정으로, 없으면(미뤄 둔 것) 봉인된 표를 열어 찾는다 */
 export function workNoticeDeps(input: { now?: number; userId?: string; seenAt?: number | null; store?: NoticeStore } = {}): DispatchDeps {
-  const db = getServerSupabase();
   const secret = noticeHandleSecret(process.env);
   const now = input.now ?? Date.now();
   return {
     store: input.store ?? workNoticeStore(),
     channels: standardChannels({ mail: landingEmailConfiguration() }),
-    prefsFor: (owner) => readWorkNoticePrefs(db, owner),
+    // 손님 알림 설정 — 내 설정 화면이 쓰는 것과 같은 저장(DB 표 · 표가 없으면 이 서버의 메모리, lib/prefs/work-notice-prefs.ts)
+    prefsFor: (owner) => serverWorkPrefsStore().read(owner),
     async targetFor(owner, route) {
       const userId = input.userId ?? (await openNoticeHandle(secret, route, owner));
       return userId ? accountTarget(userId) : {};

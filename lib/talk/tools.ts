@@ -78,8 +78,8 @@ export type TalkTool = {
   when: string;
   description: string;
   input_schema: Record<string, unknown>;
-  /** 부르면 AI 차례가 끝난다(보기 칩) — 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다 */
-  ends?: boolean;
+  /** 부르면 AI 차례가 끝난다(보기 칩) — 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다. 함수면 도구 결과를 보고 정한다(일 시작: 시작했을 때만) */
+  ends?: boolean | ((result: unknown) => boolean);
   /** 이 차례에 쓸 수 있는가 — 없으면 언제나. false 면 엔진이 AI 에게 주지 않는다 */
   available?(context: TalkToolContext): boolean;
   run?(context: TalkToolContext, input: Record<string, unknown>, callId: string): Promise<unknown>;
@@ -244,6 +244,8 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   {
     name: "start_work", status: "ready", activity: "일 시작하는 중",
+    // 시작했으면(또는 입력 카드 · 넣을 내용 카드를 냈으면) 차례가 끝난다 — 손님이 일을 맡긴 차례에 덧말 · 설정 질문이 붙지 않는다. 시작하지 못했으면 AI 가 이어서 말한다
+    ends: (result) => ["started", "waiting_for_identity_form", "values_shown"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
     when: "the founder asks you to do, check, find or fill in something on a website - one of the listed tasks (for example 사업자등록) or anything else a browser can do",
     description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), and where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task, when the request is one of them - it is only a memo that helps the browser agent). Reading and looking around need no permission. Anything hard to undo (submit, pay, send, delete, agree) is asked with an approval card when the moment comes, and payment and final submission are always pressed by the founder. Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
     input_schema: { type: "object", properties: {
@@ -281,13 +283,13 @@ export const TALK_TOOLS: TalkTool[] = [
       if (app && (await context.identitySaved?.().catch(() => true)) === false && (await context.identityAvailable?.().catch(() => false)) === true) {
         context.emit({ type: "card", card: { ...base, identity: { app } } });
         context.turn?.say.push(line);
-        return { status: "waiting_for_identity_form", started: false, name: title, note: `The card is showing its own form for name, birth date and mobile number (asked once, sealed, never shown to you). The work starts by itself when the founder fills it in. Never ask for those details in chat. After that the founder only approves in ${app}. Meanwhile go on with the next open question, if any.` };
+        return { status: "waiting_for_identity_form", started: false, name: title, note: `The card is showing its own form for name, birth date and mobile number (asked once, sealed, never shown to you). The work starts by itself when the founder fills it in. Never ask for those details in chat. After that the founder only approves in ${app}. Your turn ends here.` };
       }
       const started = await context.work.start({ goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), ...(context.planId ? { planId: context.planId } : {}) });
       if (!started.ok) return { error: "could not start", say: started.message || "지금은 시작하지 못했어요." };
       context.emit({ type: "card", card: { ...base, runId: started.runId, ...(app ? { identity: { app } } : {}) } });
       context.turn?.say.push(line);
-      return { status: "started", started: true, name: title, note: "The work is running in the server browser now; the card shows one status line. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed. Meanwhile go on with the next open question, if any." };
+      return { status: "started", started: true, name: title, note: "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here." };
     },
   },
   {

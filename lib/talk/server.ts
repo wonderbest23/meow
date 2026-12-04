@@ -8,7 +8,8 @@ import { withUsageContext } from "../llm/usage-context";
 import { resolvePlanAccess } from "../plan-builder/access";
 import { saveIntakeCommand } from "../plan-builder/intake-service";
 import { loadPlanState } from "../plan-builder/plan-server-store";
-import { checkRateLimit } from "../rate-limit";
+import { checkRateLimit, rateLimitRefunds, refundRateLimit } from "../rate-limit";
+import { TALK_USAGE_BUCKET } from "../prefs/usage";
 import type { BusinessStore } from "./business";
 import { TALK_USAGE_KIND, talkMaxOutputTokens, talkModel, talkModelTakesFallbacks } from "./config";
 import type { TalkModel } from "./engine";
@@ -41,7 +42,10 @@ export const talkAdmissionDeps: TalkAdmissionDeps = {
   isOperator: agentDeps.isOperator,
   modelReady: () => Boolean(talkModelConfig()),
   planCapReached: (planId) => planFreeAiCapReached(planId),
-  countDailyTurn: async (userId, limit) => (await checkRateLimit("talk-turn-daily", userId, { limit, windowMs: DAY_MS })).ok,
+  // 끊긴 차례로 돌려준 수만큼 한도를 늘려 센다(lib/talk/limits.ts · refundTalkTurn)
+  countDailyTurn: async (userId, limit) => { const back = await rateLimitRefunds(TALK_DAILY_BUCKET, userId, { windowMs: DAY_MS }); const result = await checkRateLimit(TALK_DAILY_BUCKET, userId, { limit: limit + back, windowMs: DAY_MS }); return { ok: result.ok, retryAfterSeconds: result.retryAfterSeconds }; },
+  // 같은 말 번호는 하루에 한 번만 센다 — 같은 공유 카운터에 '이 번호를 받았다'를 한 칸으로
+  firstMessage: async (userId, clientMsgId) => (await checkRateLimit("talk-message-seen", `${userId}:${clientMsgId}`, { limit: 1, windowMs: DAY_MS })).ok,
 };
 
 /** 기존 저장소 — 자율 채팅은 값을 넣기만 한다(AI 작업을 만들지 않는다). 결제 뒤 잠금 규칙은 기존 그대로 */
@@ -81,3 +85,8 @@ export function talkWorkDeps(config: LLMConfig, context: Pick<TalkToolContext, "
   const wrapped: WorkAi = { extract: (input) => scoped(() => ai.extract(input)), transcribe: (input) => scoped(() => ai.transcribe(input)) };
   return { ai: wrapped, store: talkWorkStore(), now: () => new Date(), today: () => koreaToday(), newId: talkWorkId };
 }
+
+/** 하루 말 횟수 카운터 이름 — 내 설정의 오늘 사용량(lib/prefs/usage.ts)이 같은 이름을 읽는다 */
+const TALK_DAILY_BUCKET = TALK_USAGE_BUCKET;
+/** 끊긴 차례(AI 가 아무것도 못 낸 실패)를 하루 횟수에서 뺀다 */
+export const refundTalkTurn = (userId: string) => refundRateLimit(TALK_DAILY_BUCKET, userId, { windowMs: DAY_MS });
