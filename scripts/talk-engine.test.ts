@@ -20,6 +20,7 @@ import { TALK_RULES, TALK_RULE_MARK, talkSystemPrompt, talkToolBrief } from "../
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkHistoryTurn } from "../lib/talk/protocol";
 import { admitTalkTurn, parseTalkRequest, type TalkAdmissionDeps } from "../lib/talk/service";
 import { TALK_TOOLS, readyTools, saidByFounder, toolDefinitions, type TalkTool, type TalkToolContext } from "../lib/talk/tools";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 자율 채팅(/plan/talk · /api/talk)의 규칙 — 실제 AI 0원. AI 는 가짜 대본(scripts/synthetic-e2e/fake-anthropic.mjs 의 talkScript)이고,
@@ -260,7 +261,7 @@ async function main() {
     const pii = await say("제 주민번호는 900101-1234567 이에요");
     assert.deepEqual(pii.result.toolCalls, []);
     assert.ok(/받지 않아요/.test(pii.text), `받지 않는다고 말한다 — ${pii.text}`);
-    assert.ok(!JSON.stringify(await stored()).includes("1234567"), "번호가 저장소 어디에도 없다");
+    assertNoSecrets(await stored(), ["1234567"], "번호가 저장소 어디에도 없다");
 
     // 사용량 기록 — 걸음마다 kind talk · 모델 이름과 함께 남는다
     assert.ok(usage.length >= 11 && usage.every((entry) => entry.kind === "talk" && entry.model === "claude-sonnet-5-5" && entry.ok), `걸음마다 사용량 기록(${usage.length}건)`);

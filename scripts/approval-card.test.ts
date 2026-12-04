@@ -9,6 +9,7 @@ import { cleanTalkMessages, talkHistory } from "../lib/talk/storage";
 import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
 import { FakeWeb } from "./agent-general-fake";
 import { FULL_VAULT } from "./agent-run-fake";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 승인 카드 규칙 — 참고 앱 화면을 재서 만든 명세(저장소 밖 명세 09 「승인 카드 실측 2026-12-04」)를 PR 마다 지킨다.
@@ -54,7 +55,7 @@ function filledWeb() {
   for (const [label, value] of [["예약자", "테스트 손님"], ["인원", "2명"], ["비밀번호", "Secret-pass1!"], ["인증번호", "123456"], ["연락처", "010-0000-0000"], ["메모", "4111 1111 1111 1111"]]) web.values.set(`${FORM}|${label}`, value);
   return web;
 }
-const SECRETS = /Secret-pass1|123456|010-0000-0000|4111/;
+const SECRET_VALUES = ["Secret-pass1", "123456", "010-0000-0000", "4111"];
 
 async function main() {
   await rule("1) 승인 카드에 상태 알약('답 기다리는 중') · '화면 보기' 글자 · 파란 테두리가 없다", () => {
@@ -103,7 +104,7 @@ async function main() {
     assert.equal(state.request?.verb, "제출");
     assert.equal(state.request?.site, "shop.example/form", "사이트 주소 한 줄 — 물음표 · # 뒤(손님 정보가 섞일 수 있다)는 버린다");
     assert.deepEqual(state.request?.pairs, [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }], "이름–값은 채워진 보통 칸만");
-    assert.ok(!SECRETS.test(JSON.stringify(state)), "작업 상태 어디에도 민감한 값이 없다");
+    assertNoSecrets(state, SECRET_VALUES, "작업 상태 어디에도 민감한 값이 없다");
   });
 
   await rule("3) 질문은 카드 안이 아니라 카드 다음 말풍선(대화의 AI 답 모양)", () => {
