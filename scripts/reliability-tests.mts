@@ -119,6 +119,7 @@ suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("talk-entry");
 suites.push("app-push", "phone-vault", "push-shared-table", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
+suites.push("push-room-fields");
 suites.push("no-competitor-name");
 suites.push("talk-schedules", "talk-offers", "web-push");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));

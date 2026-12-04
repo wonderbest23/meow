@@ -1,4 +1,6 @@
 import type { SendResult, WorkChannel } from "../notify-work/channels";
+import { roomResolver } from "./room-server";
+import { alreadyRead, cleanRoomFields, roomFieldsEnabled, type RoomFields } from "./room-fields";
 import { WORK_NOTICE_TEXT, isNeedKey, type WorkNotice } from "../notify-work/content";
 import { getServerSupabase } from "../persistence";
 import { apnsSender, type ApnsResult, type PushSender } from "./apns";
@@ -20,7 +22,7 @@ import { progressFromNotice } from "./progress";
  * 애플이 '죽은 토큰'이라 하면 그 기기를 끈다(다시 등록하면 켜진다).
  */
 
-export type AppPushDeps = { enabled(): boolean; sender: PushSender | null; fcm?: FcmSender | null; store: PushDeviceStore | null; topic: string; now(): number };
+export type AppPushDeps = { enabled(): boolean; sender: PushSender | null; fcm?: FcmSender | null; store: PushDeviceStore | null; topic: string; now(): number; /** 메시지 알림의 방 칸(room-fields.ts · PUSH_ROOM_FIELDS_ENABLED) — 그 일을 보고한 대화의 번호 · 읽은 번호. 없으면 방 칸 없이 */ room?: (userId: string, notice: WorkNotice) => Promise<RoomFields | null> };
 
 /** 기기의 '내용 숨김' — 표의 숨김 글로 바꾸고 사이트 · 세부 · 진행률을 뺀다 */
 export function hiddenNotice(notice: WorkNotice): WorkNotice {
@@ -44,6 +46,9 @@ export function appPushChannel(deps: AppPushDeps): WorkChannel {
       let devices: PushDevice[];
       try { devices = (await store.list(userId)).filter((device) => !device.disabledAt); } catch { return { status: "failed", retryable: true }; }
       const nowSec = Math.floor(deps.now() / 1000);
+      // 방 칸 — 이미 읽은 번호의 메시지는 알리지 않는다(진행 표시는 그대로). 못 읽으면 방 칸 없이 지금처럼
+      const room = roomFieldsEnabled() && deps.room ? cleanRoomFields(await deps.room(userId, notice).catch(() => null)) : null;
+      const tellMessage = (shown: WorkNotice) => messageNews(shown) && !(room && alreadyRead(room));
       let sent = 0, failed = 0, retryable = false;
       const note = async (device: PushDevice, result: ApnsResult) => {
         if (result.ok) { sent += 1; return; }
@@ -64,9 +69,9 @@ export function appPushChannel(deps: AppPushDeps): WorkChannel {
               await store.markDisplay(userId, device.deviceId, progress.displayId, progress.stamp, progress.content, progress.event === "end").catch(() => undefined);
             }
           }
-          if (messageNews(shown)) {
+          if (tellMessage(shown)) {
             let message;
-            try { message = androidAlertMessage(shown, { account: device.accountTag }); } catch { return { status: "failed", retryable: false }; }
+            try { message = androidAlertMessage(shown, { account: device.accountTag, room }); } catch { return { status: "failed", retryable: false }; }
             await note(device, await fcm.send(device.token, message));
           }
           continue;
@@ -81,9 +86,9 @@ export function appPushChannel(deps: AppPushDeps): WorkChannel {
             await store.markDisplay(userId, device.deviceId, progress.displayId, progress.stamp, progress.content, progress.event === "end").catch(() => undefined);
           }
         }
-        if (messageNews(shown)) {
+        if (tellMessage(shown)) {
           let message;
-          try { message = alertMessage(shown, { account: device.accountTag, topic: deps.topic }); } catch { return { status: "failed", retryable: false }; }
+          try { message = alertMessage(shown, { account: device.accountTag, topic: deps.topic, room }); } catch { return { status: "failed", retryable: false }; }
           await note(device, await sender.send(device.token, message));
         }
       }
@@ -106,5 +111,6 @@ export function appPushChannelFromEnv(): WorkChannel {
     store: db ? supabasePushStore(db) : null,
     topic: config?.topic ?? "com.oneulstart.app",
     now: () => Date.now(),
+    room: db ? roomResolver(db) : undefined,
   });
 }

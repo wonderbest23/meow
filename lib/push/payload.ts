@@ -1,4 +1,5 @@
 import { isNeedKey, type WorkNotice } from "../notify-work/content";
+import { apnsRoomFields, fcmRoomFields, type RoomFields } from "./room-fields";
 import { noticeViolations } from "../notify-work/rules";
 import type { ProgressEvent } from "./progress";
 import type { FcmMessage } from "./fcm";
@@ -20,14 +21,14 @@ export const PUSH_KINDS = [
 export type ApnsMessage = { pushType: "alert" | "liveactivity"; priority: 5 | 10; topic: string; collapseId?: string; body: Record<string, unknown> };
 
 /** 메시지 알림 — 표의 글 그대로, 단추(category) 없음. 규칙을 어긴 알림은 만들지 않는다(던진다) */
-export function alertMessage(notice: WorkNotice, input: { account: string; topic: string }): ApnsMessage {
+export function alertMessage(notice: WorkNotice, input: { account: string; topic: string; /** 방 칸(PUSH_ROOM_FIELDS_ENABLED — room-fields.ts) */ room?: RoomFields | null }): ApnsMessage {
   const bad = noticeViolations(notice);
   if (bad.length) throw new Error(`push 규칙 위반: ${bad.join(",")}`);
   const aps: Record<string, unknown> = { alert: { title: notice.title, body: notice.line }, "thread-id": notice.slot };
   if (notice.sound) aps.sound = "default";
   // 손님이 확인 · 입력해야 일이 이어지는 소식만 집중 모드를 뚫는다(명세 06 6-1 P8) — 끝 · 실패는 보통
   aps["interruption-level"] = isNeedKey(notice.key) ? "time-sensitive" : "active";
-  return { pushType: "alert", priority: 10, topic: input.topic, body: { aps, account: input.account, deeplink: notice.link, kind: "message", slot: notice.slot, stamp: notice.stamp } };
+  return { pushType: "alert", priority: 10, topic: input.topic, body: { aps, account: input.account, deeplink: notice.link, kind: "message", slot: notice.slot, stamp: notice.stamp, ...(input.room ? apnsRoomFields(input.room) : {}) } };
 }
 
 /** 진행 표시를 처음 띄우는 꾸러미(아이폰 17.2 이상, 시작 토큰으로) — 앱이 꺼져 있어도 잠금 화면에 생긴다. 이름 칸(attributes)은 일 하나의 자리 */
@@ -55,13 +56,13 @@ export function progressMessage(progress: ProgressEvent, input: { topic: string;
  * 내용은 아이폰과 같은 표의 글 · 같은 진행 9칸 · 같은 계정 꼬리표. 다른 것은 실어 나르는 모양뿐이다.
  */
 /** 메시지 알림 — 제목 · 본문은 서버가 완성(앱은 조립하지 않음). 묶음 이름 = 일 자리(slot). 단추 없음 */
-export function androidAlertMessage(notice: WorkNotice, input: { account: string }): FcmMessage {
+export function androidAlertMessage(notice: WorkNotice, input: { account: string; room?: RoomFields | null }): FcmMessage {
   const bad = noticeViolations(notice);
   if (bad.length) throw new Error(`push 규칙 위반: ${bad.join(",")}`);
   return {
     priority: "high",
     ttlS: 24 * 3600,
-    data: { type: "message", account: input.account, title: notice.title, body: notice.line, deeplink: notice.link, thread_id: notice.slot, stamp: String(notice.stamp), sound: notice.sound ? "1" : "0" },
+    data: { type: "message", account: input.account, title: notice.title, body: notice.line, deeplink: notice.link, thread_id: notice.slot, stamp: String(notice.stamp), sound: notice.sound ? "1" : "0", ...(input.room ? fcmRoomFields(input.room) : {}) },
   };
 }
 
