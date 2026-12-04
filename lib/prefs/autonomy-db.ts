@@ -17,26 +17,19 @@ export function layeredAutonomyStore(db: SupabaseClient | null, cookie: Autonomy
   let useDb = Boolean(db);
   // 요청 밖(러너가 부르는 자리 등)이면 쿠키를 못 읽는다 → 기본 단계
   const cookieRead = (owner: string): Promise<AutonomyLevel> => cookie.read(owner).catch(() => AUTONOMY_DEFAULT);
-  /** 표의 줄 — 없거나 못 읽으면 null(아래 쿠키로) */
-  const fromDb = async (owner: string): Promise<AutonomyLevel | null> => {
-    if (!useDb || !db) return null;
-    try {
-      const found = await db.from("account_prefs").select("autonomy").eq("owner_hash", owner).maybeSingle();
-      if (!found.error) {
-        const value = (found.data as { autonomy?: unknown } | null)?.autonomy;
-        if (isAutonomyLevel(value)) return value;
-      } else if (MISSING_TABLE.has(found.error.code ?? "")) useDb = false;
-    } catch { /* 아래 쿠키로 */ }
-    return null;
-  };
   return {
     mode: () => (useDb ? "db" : "cookie"),
     async read(owner) {
-      return (await fromDb(owner)) ?? cookieRead(owner);
-    },
-    // 손님이 실제로 고른 값 — 표에도 쿠키에도 없으면 null(한 번도 고르지 않았다)
-    async choice(owner) {
-      return (await fromDb(owner)) ?? (cookie.choice ? await cookie.choice(owner).catch(() => null) : null);
+      if (useDb && db) {
+        try {
+          const found = await db.from("account_prefs").select("autonomy").eq("owner_hash", owner).maybeSingle();
+          if (!found.error) {
+            const value = (found.data as { autonomy?: unknown } | null)?.autonomy;
+            if (isAutonomyLevel(value)) return value;
+          } else if (MISSING_TABLE.has(found.error.code ?? "")) useDb = false;
+        } catch { /* 아래 쿠키로 */ }
+      }
+      return cookieRead(owner);
     },
     async write(owner, level: AutonomyLevel) {
       if (useDb && db) {

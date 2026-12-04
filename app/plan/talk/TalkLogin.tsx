@@ -4,7 +4,7 @@ import styles from "./talk.module.css";
 
 /* 로그인 전 — 한 줄 + 단추 하나 */
 export function TalkLogin() {
-  return <TalkFrame title="새 대화" state="login">
+  return <TalkFrame title="대화" state="login">
     <div className={styles.gate}>
       <h1>로그인하면 이어서 이야기할 수 있어요</h1>
       <AppButton as="link" href="/account?next=%2Fplan%2Ftalk" variant="primary">로그인하기</AppButton>

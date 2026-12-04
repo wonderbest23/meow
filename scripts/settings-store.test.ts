@@ -139,13 +139,9 @@ async function main() {
     const store = layeredAutonomyStore(db.client, cookie);
     const identity = { userId: "user-a", email: null, ownerHash: HASH_A };
     assert.equal(await runnerAutonomy(identity, { readAutonomy: store.read }), "ask_irreversible", "아무것도 없으면 기본 단계");
-    // 고른 적이 있는가 — 자율 채팅이 첫 대화에서 '어디까지 알아서 할까요'를 물을지 이것으로 정한다(lib/talk/autonomy-choice.ts)
-    assert.equal(await store.choice!(HASH_A), null, "아무것도 없으면 아직 안 고름(기본 단계와 다르다)");
     for (const level of ["max_auto", "ask_all", "ask_irreversible"] as const) {
       assert.equal((await saveAutonomy(store, HASH_A, level)).status, 200);
       assert.equal(await store.read(HASH_A), level, `${level}: 왕복`);
-      assert.equal(await store.choice!(HASH_A), level, `${level}: 고른 값`);
-      assert.equal(await layeredAutonomyStore(db.client, new MemoryAutonomyStore()).choice!(HASH_A), level, `${level}: 쿠키 없는 다른 기기에서도 고른 것으로 읽힌다(표)`);
       assert.equal(await runnerAutonomy(identity, { readAutonomy: layeredAutonomyStore(db.client, new MemoryAutonomyStore()).read }), level, `${level}: 러너가 읽는 값이 같다(쿠키 없는 다른 자리에서도)`);
     }
     await saveAutonomy(store, HASH_A, "max_auto");
@@ -157,8 +153,6 @@ async function main() {
     // 표에 깨진 값이 있어도 기본 쪽(쿠키 → 기본)으로 읽는다
     db.tables.account_prefs[0].autonomy = "everything";
     assert.equal(await layeredAutonomyStore(db.client, new MemoryAutonomyStore()).read(HASH_A), "ask_irreversible", "깨진 값 → 기본 단계");
-    assert.equal(await layeredAutonomyStore(db.client, new MemoryAutonomyStore()).choice!(HASH_A), null, "깨진 값은 고른 것이 아니다(다시 묻는다)");
-    assert.equal(await layeredAutonomyStore(null, { read: async () => { throw new Error("no request"); }, write: async () => {}, choice: async () => { throw new Error("no request"); } }).choice!(HASH_A), null, "쿠키를 못 읽는 자리여도 던지지 않는다");
 
     // 표가 없으면 쿠키로 — 깨지지 않는다
     const cookie2 = new MemoryAutonomyStore();

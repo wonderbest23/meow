@@ -10,7 +10,7 @@ import styles from "./my.module.css";
  *   칸 ↔ 저장 값은 표의 함수(autonomyAt · autonomyIndex)로만 — 운영 표 account_prefs.autonomy 의 세 값과 같다(#570, scripts/prefs-autonomy.test.ts).
  *   움직이면 칸 이름 · 요약 카드가 바로 바뀌고, 멈추면(0.25초) 저장한다(PUT /api/prefs/autonomy). 저장이 안 되면 앞의 칸으로 되돌리고 한 줄로 알린다.
  *   진짜 입력은 투명한 range 하나(끌기 · 누르기 · 화살표 키 · 화면 읽기 프로그램) — 그림(채움 · 칸 점 · 손잡이)은 그 위치를 따라 그린다.
- *   아래 한 줄(결제 · 송금 · 최종 제출 · 삭제는 언제나 묻는다)은 늘 보인다. 세부는 대화에서 말로 — AI 가 보기를 다시 띄우고, 손님이 고른 것만 저장된다(lib/talk/autonomy-choice.ts).
+ *   아래 한 줄(결제 · 송금 · 최종 제출 · 삭제는 언제나 묻는다)은 늘 보인다. 첫 대화의 같은 세 단계 선택지(app/plan/talk/TalkFirst.tsx)도 같은 길로 저장한다.
  */
 const LAST = AUTONOMY_LEVELS.length - 1;
 const TITLE = "어디까지 알아서 할까요";

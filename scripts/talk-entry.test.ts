@@ -197,8 +197,13 @@ const ON = { TALK_ENABLED: "1" }, OPEN = { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: 
       for (const index of uses) assert.ok(/talk\?\.open && /.test(source.slice(Math.max(0, index - 120), index)), `${name}: '대화' 입구가 open 확인 없이 그려진다`);
       assert.ok(!/styles\.talk|menu\.talk|chrome\.talk/.test(source), `${name}: 새 모양(클래스)을 만들지 않았다`);
     }
-    // 대화 화면에서 '새 대화'가 아니라 '대화'가 켜진다
-    assert.match(read("app/plan/talk/TalkFrame.tsx"), /active="talk"/);
+    // 대화 화면(참고 앱 실측 2-1 틀 · 2-3 서랍)에서는 아래 탭 줄 · ☰ 서랍의 '대화' 칸이 켜진다. 대화 틀에는 기존 메뉴(BusinessAppChrome · 왼쪽 메뉴 · 프로필 시트)가 없어서
+    // '대화' 입구는 한 화면에 한 벌 — 대화 틀 안에서는 탭 줄 · 서랍, 기존 화면에서는 위 메뉴 첫 줄. 이름 · 주소는 둘 다 lib/talk/entry.ts 한 곳에서
+    const talkFrame = uncomment(read("app/plan/talk/TalkFrame.tsx")), talkNav = uncomment(read("app/plan/talk/TalkNav.tsx"));
+    assert.match(talkFrame, /<TalkTabBar current=\{current\} \/>/, "대화 틀에 아래 탭 줄");
+    assert.match(talkFrame, /"\/plan\/talk": "talk"/, "대화 화면에서는 '대화' 칸이 켜진다");
+    assert.ok(!/BusinessAppChrome|RailMenu|ProfileMenu/.test(talkFrame + talkNav), "대화 틀에는 기존 메뉴가 없다('대화' 입구가 두 벌 생기지 않게)");
+    assert.match(talkNav, /\{ id: "talk", label: TALK_ENTRY_LABEL, href: TALK_HOME \}/, "탭 줄 · 서랍의 '대화'도 같은 이름 · 주소");
   }
 
   console.log("talk-entry: 손님 열기 스위치 · 손님 한도 30 · 대행은 운영자만 · 상태 길 두 값 · 첫 화면 · 메뉴 첫 줄 통과");

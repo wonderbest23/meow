@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { ACTION_KINDS, ALWAYS_ASK, AUTONOMY_COOKIE, AUTONOMY_DEFAULT, AUTONOMY_LEVELS, MemoryAutonomyStore, autonomyAt, autonomyCookieValue, autonomyIndex, isAutonomyLevel, mustAsk, readAutonomyCookie, readAutonomyCookieChoice, saveAutonomy, type ActionKind, type AutonomyLevel } from "../lib/prefs/autonomy";
+import { ACTION_KINDS, ALWAYS_ASK, AUTONOMY_COOKIE, AUTONOMY_DEFAULT, AUTONOMY_LEVELS, MemoryAutonomyStore, autonomyAt, autonomyCookieValue, autonomyIndex, isAutonomyLevel, mustAsk, readAutonomyCookie, saveAutonomy, type ActionKind, type AutonomyLevel } from "../lib/prefs/autonomy";
 import { supportChatPhoneHide } from "../components/support-chat-visibility";
 import { PRIVACY_FACTS } from "../lib/prefs/privacy";
 import { TALK_USAGE_BUCKET, usageSummary, usageWindow, type TalkUsage } from "../lib/prefs/usage";
@@ -77,18 +77,11 @@ async function storeRules() {
   assert.equal(readAutonomyCookie(value, b), AUTONOMY_DEFAULT, "같은 기기의 다른 계정에는 기본 단계");
   for (const broken of [undefined, "", "max_auto", "max_auto.", `auto.${a.slice(0, 16)}`, `max_auto.${a.slice(0, 16)}.x`, "x".repeat(500)]) assert.equal(readAutonomyCookie(broken, a), AUTONOMY_DEFAULT, `깨진 값(${String(broken).slice(0, 20)})은 기본 단계`);
   assert.match(AUTONOMY_COOKIE, /^[a-z_]+$/);
-  // 고른 적이 있는가(첫 대화에서 물을지) — 기본 단계와 '아직 안 고름'을 가른다
-  assert.equal(readAutonomyCookieChoice(value, a), "max_auto");
-  assert.equal(readAutonomyCookieChoice(value, b), null, "남의 쿠키는 고른 것이 아니다");
-  assert.equal(readAutonomyCookieChoice(undefined, a), null, "쿠키가 없으면 아직 안 고름");
-  assert.equal(readAutonomyCookieChoice(autonomyCookieValue("ask_irreversible", a), a), "ask_irreversible", "기본 단계를 직접 고른 것도 고른 것");
 
   const store = new MemoryAutonomyStore();
-  assert.equal(await store.choice(a), null, "저장 전에는 고른 적이 없다");
   assert.equal(await store.read(a), AUTONOMY_DEFAULT, "저장 전에는 기본 단계");
   assert.deepEqual(await saveAutonomy(store, a, "ask_all"), { status: 200, body: { level: "ask_all" } });
   assert.equal(await store.read(a), "ask_all");
-  assert.equal(await store.choice(a), "ask_all", "고른 값");
   assert.equal(await store.read(b), AUTONOMY_DEFAULT, "남의 값은 읽히지 않는다");
   assert.equal((await saveAutonomy(store, a, "everything")).status, 400, "틀린 단계는 저장하지 않는다");
   assert.equal((await saveAutonomy(store, a, undefined)).status, 400);
@@ -201,7 +194,7 @@ async function storeRules() {
   assert.match(read("lib/prefs/autonomy.ts"), /export const ALWAYS_ASK_LINE = "[^"]*결제[^"]*송금[^"]*제출[^"]*삭제[^"]*"/, "그 한 줄에 네 가지가 모두 있다");
   // 본인 정보 지우기 — 지금은 준비 중 줄(누르면 '준비 중이에요. 지금은 …'만 열린다 · scripts/settings-menu.test.ts). 지우는 길이 생기기 전에 지웠다고 말하지 않는다
   assert.match(screen, /isSoon\(row\) \? <SoonRow/, "본인 정보 지우기는 준비 중 줄로 그린다");
-  for (const path of ["app/plan/my/My.tsx", "app/plan/my/AutonomySlider.tsx", "app/plan/my/autonomy/page.tsx", "app/plan/my/alerts/page.tsx", "app/plan/my/privacy/page.tsx", "app/plan/my/SubScreen.tsx", "lib/prefs/autonomy.ts", "lib/prefs/privacy.ts", "lib/prefs/settings-menu.ts", "lib/talk/autonomy-choice.ts"]) assert.ok(!/\uD53C\uD074|p[i]ckle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
+  for (const path of ["app/plan/my/My.tsx", "app/plan/my/AutonomySlider.tsx", "app/plan/my/autonomy/page.tsx", "app/plan/my/alerts/page.tsx", "app/plan/my/privacy/page.tsx", "app/plan/my/SubScreen.tsx", "lib/prefs/autonomy.ts", "lib/prefs/privacy.ts", "lib/prefs/settings-menu.ts"]) assert.ok(!/\uD53C\uD074|p[i]ckle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
   // 휴대폰에서 떠 있는 상담 단추가 카드 오른쪽의 [시작] · 상태 표시를 가리지 않는다(375px 캡처에서 겹쳤다) — 하위 화면도
   for (const path of ["/plan/explore", "/plan/my", "/plan/my/autonomy", "/plan/my/alerts", "/plan/my/privacy"]) assert.equal(supportChatPhoneHide(path), "", `${path}: 휴대폰에서 상담 단추를 숨긴다`);
   assert.equal(supportChatPhoneHide("/plan/me"), undefined, "기존 마이페이지는 그대로");

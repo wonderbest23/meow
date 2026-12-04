@@ -1,30 +1,19 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { TalkFrame } from "../app/plan/talk/TalkFrame";
+import type { TalkTabId } from "../app/plan/talk/TalkNav";
 import { AppButton } from "./app-button";
 import styles from "./talk-side-screen.module.css";
 
 /*
- * 자율 채팅 옆 화면(둘러보기 · 내 설정)의 틀 — 기존 채팅과 같은 화면 틀(TalkFrame: 왼쪽 좁은 줄 · 둥근 판 · 머리줄)을 그대로 쓰고,
- * 판 안쪽은 채팅과 같은 가운데 기둥(PC 704 · 휴대폰 640, 안쪽 여백도 같은 값)에 글을 놓는다. 여기서 새로 정하는 틀은 없다.
- * 맨 위 세 갈래(대화 · 둘러보기 · 내 설정)로 서로 오간다.
+ * 자율 채팅 옆 화면(둘러보기 · 내 설정)의 틀 — 대화와 같은 틀(TalkFrame: 떠 있는 머리줄 · 아래 탭 줄 · ☰ 서랍 — 참고 앱 실측 2-1)을 그대로 쓴다.
+ * 서로 오가는 길은 아래 탭 줄이다(예전의 맨 위 글자 탭은 없앴다). 판 안쪽은 머리줄 아래부터 글을 놓는다 — 안쪽 생김새는 각 화면이 정한다.
  */
-export const SIDE_SCREENS = [
-  { id: "talk", label: "대화", href: "/plan/talk" },
-  { id: "explore", label: "둘러보기", href: "/plan/explore" },
-  { id: "my", label: "내 설정", href: "/plan/my" },
-] as const;
-export type SideScreenId = (typeof SIDE_SCREENS)[number]["id"];
+export type SideScreenId = TalkTabId;
 
 export function TalkSideScreen({ title, current, children }: { title: string; current: SideScreenId; children: ReactNode }) {
   return <TalkFrame title={title} state="thread">
     <div className={styles.scroll} data-side-screen={current}>
-      <div className={styles.column}>
-        <nav className={styles.tabs} aria-label="자율 채팅 화면">
-          {SIDE_SCREENS.map((screen) => <Link key={screen.id} href={screen.href} className={styles.tab} aria-current={screen.id === current ? "page" : undefined}>{screen.label}</Link>)}
-        </nav>
-        {children}
-      </div>
+      <div className={styles.column}>{children}</div>
     </div>
   </TalkFrame>;
 }

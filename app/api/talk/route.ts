@@ -19,9 +19,6 @@ import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdent
 import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
-import { normalizeAutonomy, saveAutonomy } from "../../../lib/prefs/autonomy";
-import { autonomyStore } from "../../../lib/prefs/autonomy-server";
-import { autonomyAskedBefore, autonomyPicked, autonomyState } from "../../../lib/talk/autonomy-choice";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -46,14 +43,8 @@ export async function POST(request: Request) {
   const config = talkModelConfig();
   if (!config) return NextResponse.json({ error: { code: "TALK_NOT_READY", message: TALK_MESSAGES.closed } }, { status: 503, headers: NO_STORE });
   const { identity, request: turn } = admitted;
-  // '어디까지 알아서 할까요' — 쿠키는 요청 안에서 미리 읽어 둔다(답을 흘려보내는 중에는 읽지 않는다). AI 의 도구 입력으로는 바뀌지 않는다.
-  // 바로 앞에 단계 보기가 보였고 손님 말이 그 보기 글과 같으면 그 말로 서버가 저장한다 — AI 가 아니라 손님의 선택(lib/talk/autonomy-choice.ts)
-  const prefs = autonomyStore();
-  let picked = turn.report ? null : autonomyPicked(turn.message, turn.shown);
-  if (picked && (await saveAutonomy(prefs, identity.ownerHash, picked).catch(() => null))?.status !== 200) picked = null;
-  const chosen = picked ?? (await prefs.choice?.(identity.ownerHash).catch(() => null)) ?? null;
-  const autonomy = chosen ?? (await agentDeps.readAutonomy?.(identity.ownerHash).catch(() => null)) ?? null;
-  const autonomyLine = autonomyState({ level: normalizeAutonomy(autonomy), chosen: Boolean(chosen), picked, askedBefore: autonomyAskedBefore(turn.history) });
+  // '어디까지 알아서 할까요' — 쿠키는 요청 안에서 미리 읽어 둔다(답을 흘려보내는 중에는 읽지 않는다). AI 의 도구 입력으로는 바뀌지 않는다
+  const autonomy = await agentDeps.readAutonomy?.(identity.ownerHash).catch(() => null) ?? null;
   const startDeps = { ...agentDeps, readAutonomy: async () => autonomy };
   /*
    * 결과 차례 — 화면이 '이 작업이 끝났다'(작업 번호만)를 보냈다. 결과는 작업 서버에서 직접 읽는다(그 손님의 작업일 때만 — /api/agent/* 와 같은 문지기).
@@ -104,7 +95,7 @@ export async function POST(request: Request) {
           documents: talkDocuments({ operator: agentDeps.isOperator(identity.email), deps: talkWorkDeps(config, { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, abort.signal), message: turn.message, business: () => talkDocumentFacts(talkStore, identity.ownerHash, context.planId) }),
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
         };
-        const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${report ? "" : `\n${autonomyLine}`}`;
+        const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}`;
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}) },

@@ -106,7 +106,7 @@ function ConfirmPlanCard({ card, onOpen, onPlanReady }: { card: Extract<TalkCard
   </section>;
 }
 
-/* ── 일 카드: 말 한마디로 시작한 서버 작업 ── 시작 단추가 없다. 진행 중 한 줄은 머리줄로 → (필요할 때만) 승인 요청 카드 → 접힌 한 줄(결과는 AI 가 말로) */
+/* ── 일 카드: 말 한마디로 시작한 서버 작업 ── 시작 단추가 없다. 진행 중 한 줄은 머리줄로 → (필요할 때만) 승인 요청 카드 → 끝나면 대화에서 사라진다(결과는 AI 가 말로) */
 function WorkCard({ card, live, onWork, onSay, onLine }: { card: Extract<TalkCard, { kind: "work" }>; live: boolean; onWork(cardId: string, patch: WorkPatch): void; onSay(text: string): void; onLine(line: AgentRunLine): void }) {
   // 끝난 일 · 지난 카드는 서버 작업에 붙지 않는다(서버 작업 하나에 화면 하나)
   const active = live && !card.outcome;
@@ -133,11 +133,11 @@ function WorkCard({ card, live, onWork, onSay, onLine }: { card: Extract<TalkCar
 
   if (run.card) return <div className={styles.run} data-talk-card="work" data-running>{run.card}</div>;
   if (form && card.identity && needsForm) return <AgentIdentityCard app={card.identity.app} onSaved={() => { setForm(false); void begin(); onSay(IDENTITY_SAID); }} onSkip={() => { setForm(false); void begin(); }} />;
-  const outcome = card.outcome?.status;
-  return <>
-    <FoldedLine kind="work" title={card.title} state={outcome === "done" ? "끝났어요" : outcome ? "멈췄어요" : !live ? "지난 일" : run.gone ? "이 일은 끝났어요" : "준비하는 중"} done={outcome === "done"} outcome={outcome} />
-    {run.error && <p className={styles.cardError} role="alert">{run.error}</p>}
-  </>;
+  /*
+   * 끝난 일 · 지난 일 · 시작 전에는 대화에 아무것도 그리지 않는다 — 진행은 머리줄 한 줄, 결과는 AI 가 말로(참고 앱 실측 4-4 · R-STATUS-1).
+   * 일을 시작하지 못했을 때의 까닭 한 줄만 남긴다(말 없이 사라지지 않게).
+   */
+  return run.error ? <p className={styles.cardError} role="alert" data-talk-card="work">{run.error}</p> : null;
 }
 
 /* ── 접힌 한 줄 ── 끝난 일 · 지난 카드. 아이콘 · 일 이름 · 상태(끝났어요 · 멈췄어요 · 지난 일)뿐 — 단추 · 값 목록 · 결과 글이 없다 */

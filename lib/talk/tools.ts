@@ -12,7 +12,6 @@ import type { ServerPlan } from "../plan-builder/plan-server-store";
 import type { ToolDefinition } from "../llm/tool-turn";
 import { bundleDocuments, prepareDocuments, WORK_TOOL_SPECS } from "../work/tool";
 import { boardCard } from "../work/checklist";
-import { AUTONOMY_QUESTION, AUTONOMY_STATE_MARK, autonomyOptions } from "./autonomy-choice";
 import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBusiness } from "./business";
 import { documentsCard, type TalkDocuments } from "./documents";
 import { detectPii, PII_LABEL } from "./pii";
@@ -213,21 +212,6 @@ export const TALK_TOOLS: TalkTool[] = [
       if (context.turn) context.turn.question = text(input.question, 200);
       context.emit({ type: "choices", options });
       return { shown: options.length };
-    },
-  },
-  {
-    // 첫 대화에서 '어디까지 알아서 할까요'를 선택지로 묻는다(lib/talk/autonomy-choice.ts). 보기 글은 표에서만 — AI 는 단계를 바꾸지 못한다(고른 말을 서버가 저장한다)
-    name: "ask_autonomy", status: "ready", activity: "보기 고르는 중", ends: true,
-    when: `the ${AUTONOMY_STATE_MARK} line of the state block tells you to ask it, or the founder asks to change how much you do without asking`,
-    description: "Show the three autonomy levels (how much you do on your own before asking) as tappable options. First write one short line in this same response that ends with the question \"어디까지 알아서 할까요?\"; then call this. The options come from the service - you pass nothing. Tapping one is the founder's own choice and the service saves it; you cannot change the level yourself. Calling this ends your turn. Not shown when a card was shown in this turn, or when the same options were shown in your previous turn.",
-    input_schema: { type: "object", properties: {} },
-    async run(context) {
-      const options = autonomyOptions();
-      if (context.turn?.cards) return { shown: 0, note: "not shown: a card was shown in this turn - ask again next turn" };
-      if (sameChoices(options, context.lastChoices)) return { shown: 0, note: "not shown: the same options were shown in the previous turn" };
-      if (context.turn) context.turn.question = AUTONOMY_QUESTION;
-      context.emit({ type: "choices", options });
-      return { shown: options.length, note: "The founder's tap is saved by the service; say nothing about it being saved until the state block says so." };
     },
   },
   {

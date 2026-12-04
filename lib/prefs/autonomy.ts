@@ -79,14 +79,10 @@ export function mustAsk(level: AutonomyLevel, actionKind: ActionKind): boolean {
 }
 
 // ── 저장 ──
-/**
- * 계정 단위 읽기 · 쓰기. owner 는 계정을 가리키는 가명(계정 번호 원문 · 이메일이 아니다)
- * choice: 손님이 실제로 고른 값 — 한 번도 고르지 않았으면 null(read 는 그때 기본 단계를 준다). 자율 채팅이 첫 대화에서 물을지 정하는 데만 쓴다
- */
+/** 계정 단위 읽기 · 쓰기. owner 는 계정을 가리키는 가명(계정 번호 원문 · 이메일이 아니다) */
 export interface AutonomyStore {
   read(owner: string): Promise<AutonomyLevel>;
   write(owner: string, level: AutonomyLevel): Promise<void>;
-  choice?(owner: string): Promise<AutonomyLevel | null>;
 }
 
 /** 시험 · 미리보기용 — 서버 메모리 */
@@ -94,22 +90,17 @@ export class MemoryAutonomyStore implements AutonomyStore {
   private readonly rows = new Map<string, AutonomyLevel>();
   async read(owner: string) { return this.rows.get(owner) ?? AUTONOMY_DEFAULT; }
   async write(owner: string, level: AutonomyLevel) { this.rows.set(owner, level); }
-  async choice(owner: string) { return this.rows.get(owner) ?? null; }
 }
 
 export const AUTONOMY_COOKIE = "oneul_autonomy";
 const tag = (owner: string) => owner.replace(/[^a-f0-9]/gi, "").slice(0, 16).toLowerCase();
 /** 쿠키 값 — "<단계>.<계정 꼬리표 16자>". 같은 기기에서 계정을 바꾸면 앞 계정의 값이 읽히지 않는다 */
 export const autonomyCookieValue = (level: AutonomyLevel, owner: string) => `${level}.${tag(owner)}`;
-/** 쿠키에 이 계정이 고른 값이 있으면 그 값 — 없거나 남의 값 · 이상한 값이면 null */
-export function readAutonomyCookieChoice(raw: string | undefined | null, owner: string): AutonomyLevel | null {
-  if (!raw || raw.length > 64) return null;
-  const parts = raw.split(".");
-  if (parts.length !== 2 || !isAutonomyLevel(parts[0]) || tag(owner).length !== 16 || parts[1] !== tag(owner)) return null;
-  return parts[0];
-}
 export function readAutonomyCookie(raw: string | undefined | null, owner: string): AutonomyLevel {
-  return readAutonomyCookieChoice(raw, owner) ?? AUTONOMY_DEFAULT;
+  if (!raw || raw.length > 64) return AUTONOMY_DEFAULT;
+  const parts = raw.split(".");
+  if (parts.length !== 2 || !isAutonomyLevel(parts[0]) || tag(owner).length !== 16 || parts[1] !== tag(owner)) return AUTONOMY_DEFAULT;
+  return parts[0];
 }
 
 export type AutonomyReply = { status: 200; body: { level: AutonomyLevel } } | { status: 400 | 401 | 503; body: { error: { code: string; message: string } } };

@@ -1,0 +1,159 @@
+{
+  "_": "참고 앱 화면 실측값(저장소 밖 10-화면-전수-실측-2026-12-04.md). 단위 dp = CSS px(412px 폭 화면 = 411dp). 화면 · 시험(scripts/talk-frame-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑨)이 모두 이 표를 본다. 실측이 없는 값은 넣지 않는다.",
+  "frame": {
+    "section": "2-1",
+    "fade": 100,
+    "button": 44,
+    "buttonBorder": "#E1E1E1",
+    "buttonIcon": "#4C4C4C",
+    "side": 16,
+    "logo": 54,
+    "logoBorder": "#E5E5E5",
+    "pillBorder": "#E0E0E0",
+    "name": 16,
+    "background": "#FFFFFF"
+  },
+  "tabBar": {
+    "section": "2-1",
+    "height": 54,
+    "cell": 72,
+    "icon": 22,
+    "on": "#000000",
+    "off": "#B2B2B2",
+    "background": "#FFFFFF",
+    "cells": [
+      "talk",
+      "explore",
+      "my"
+    ]
+  },
+  "drawer": {
+    "section": "2-3",
+    "width": 328,
+    "scrim": 0.5,
+    "title": 24,
+    "label": 13,
+    "labelColor": "#999999",
+    "row": 48,
+    "rowSide": 14,
+    "rowIcon": 24,
+    "rowText": 17,
+    "selected": "#F2F2F2",
+    "selectedRadius": 18
+  },
+  "status": {
+    "section": "3-1",
+    "size": 13,
+    "color": "#B2B2B2",
+    "pillRadius": 20
+  },
+  "typing": {
+    "section": "3-2",
+    "width": 48,
+    "height": 33,
+    "background": "#F4F4F4",
+    "dot": 5,
+    "dotColor": "#AAAAAA"
+  },
+  "bubble": {
+    "section": "3-3 · 2-2",
+    "ai": "#F4F4F4",
+    "radius": 20,
+    "padX": 13,
+    "padY": 10,
+    "text": 16,
+    "line": 19,
+    "color": "#000000",
+    "side": 12,
+    "farSide": 42,
+    "sameGap": 2,
+    "turnGap": 12,
+    "toComposer": 15
+  },
+  "when": {
+    "section": "3-4",
+    "size": 12,
+    "color": "#B2B2B2",
+    "below": 16
+  },
+  "receipt": {
+    "section": "3-5",
+    "size": 12,
+    "color": "#B2B2B2",
+    "below": 8
+  },
+  "press": {
+    "section": "3-7",
+    "dim": 0.1,
+    "lift": 1.04,
+    "box": 170,
+    "radius": 20,
+    "row": 36,
+    "text": 16,
+    "textColor": "#4C4C4C",
+    "icon": 20,
+    "danger": "#F96E6E"
+  },
+  "rewind": {
+    "section": "3-8",
+    "width": 316,
+    "radius": 33,
+    "scrim": 0.24,
+    "title": 20,
+    "body": 16,
+    "bodyColor": "#666666",
+    "button": 45,
+    "buttonBackground": "#F0F0F0",
+    "gap": 8,
+    "danger": "#FF0000"
+  },
+  "fail": {
+    "section": "3-9",
+    "band": 37,
+    "background": "#F4F4F4",
+    "text": 14,
+    "color": "#7A7A7A"
+  },
+  "input": {
+    "section": "3-10 · 2-2",
+    "height": 48,
+    "background": "#EAEAEA",
+    "radius": 24,
+    "side": 16,
+    "plusLeft": 16,
+    "text": 16,
+    "placeholder": "#BBBBBB",
+    "circle": 35,
+    "circleInset": 6,
+    "circleColor": "#000000",
+    "toTabBar": 5
+  },
+  "choice": {
+    "section": "4-2 · 3-12",
+    "background": "#F4F4F4",
+    "width": 321,
+    "radius": 22,
+    "pad": 8,
+    "question": 16,
+    "row": 40,
+    "rowRadius": 14,
+    "rowGap": 4,
+    "number": 24,
+    "numberBackground": "#F2F2F2",
+    "numberText": 13,
+    "numberColor": "#A8A8A8"
+  },
+  "latest": {
+    "section": "3-12",
+    "size": 48
+  },
+  "attach": {
+    "section": "3-11",
+    "left": 16,
+    "box": 270,
+    "radius": 24,
+    "row": 58,
+    "tile": 40,
+    "text": 17
+  }
+}

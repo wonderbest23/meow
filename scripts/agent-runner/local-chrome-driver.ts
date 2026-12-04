@@ -1,5 +1,6 @@
 import puppeteer, { type Browser, type CDPSession, type Frame, type KeyInput, type Page } from "puppeteer-core";
 import { sensitiveField } from "../../lib/agent/run/guard";
+import { keyAllowed, PLAIN_KEYS } from "../../lib/agent/remote/input";
 import type { BrowserDriver, HumanInput, ScreenElement, ScreenRead } from "../../lib/agent/run/types";
 
 /*
@@ -28,10 +29,15 @@ export type LocalChromeOptions = {
    * 엔진(runner.ts)도 닿은 주소를 다시 보지만, 그것은 '읽지 않는다'까지다. 여기는 '보내지도 않는다'다.
    */
   allowRequest?: (url: string) => boolean | Promise<boolean>;
+  /** 브라우저가 스스로 죽었다(close 를 부르지 않았는데 끊김) — 작업 서버가 작업을 멈추고 기기에 4410 browser_gone 을 보낸다 */
+  onGone?: () => void;
 };
 
 export const CHROME_PATH = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
-const HUMAN_KEYS = new Set(["Backspace", "Enter", "Tab", "Delete", "Escape", "Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
+/** 넘겨받기 키 — 허용 표는 lib/agent/remote/input.ts(작업 서버가 받을 때 이미 걸렀다). 여기서도 한 번 더 본다 */
+const HUMAN_KEYS = new Set(PLAIN_KEYS);
+/** 화면 안 입력 자리가 비밀 칸(비밀번호)인가 — 값은 읽지 않는다. 틀(iframe) 안의 자리는 그 틀에서 본다 */
+const FOCUSED_SECRET = "(() => { const el = document.activeElement; return document.hasFocus() && !!el && el.tagName === 'INPUT' && String(el.type).toLowerCase() === 'password'; })()";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /* 화면 안에서 도는 읽기 — 글자와, 누르거나 입력할 수 있는 것들. 글로 넘긴다(번들러가 함수에 끼워 넣는 도우미가 화면에는 없다) */
@@ -104,6 +110,8 @@ export class LocalChromeDriver implements BrowserDriver {
   private browser: Browser | null = null;
   private pages: Page[] = [];
   private cast: { page: Page; client: CDPSession } | null = null;
+  /** 화면 중계를 켜 둘까 — 보는 손님 기기가 없으면 작업 서버(core.ts)가 끈다(서버 크롬이 JPEG 를 만들지 않게) */
+  private viewing = true;
   private readonly viewport: { width: number; height: number };
   /** 가장 최근 화면 — 뒤늦게 붙은 손님 화면에 바로 보여 주려고 메모리에만 한 장 */
   lastFrame: Frame64 | null = null;
@@ -118,6 +126,9 @@ export class LocalChromeDriver implements BrowserDriver {
       executablePath: this.opts.chromePath ?? CHROME_PATH, headless: this.opts.headless !== false, pipe: true, userDataDir: this.opts.profileDir, defaultViewport: this.viewport,
       args: ["--no-first-run", "--no-default-browser-check", "--disable-sync", `--window-size=${this.viewport.width},${this.viewport.height}`, ...(this.opts.extraArgs ?? [])],
     });
+    const browser = this.browser;
+    // 닫지 않았는데 끊기면(크롬이 죽음 · 메모리 부족) 알린다 — close() 는 먼저 this.browser 를 비우므로 여기 오지 않는다
+    browser.on("disconnected", () => { if (this.browser === browser) { this.browser = null; this.opts.onGone?.(); } });
     const [first] = await this.browser.pages();
     this.pages = [first ?? await this.browser.newPage()];
     // 사이트가 새 창(간편인증 창 등)을 띄우면 그 창을 본다. 닫히면 원래 창으로 돌아온다
@@ -171,8 +182,17 @@ export class LocalChromeDriver implements BrowserDriver {
         this.lastFrame = { data: event.data, width: this.viewport.width, height: this.viewport.height };
         this.opts.onFrame?.(this.lastFrame);
       });
-      await client.send("Page.startScreencast", { format: "jpeg", quality: 60, everyNthFrame: 1 });
+      if (this.viewing) await client.send("Page.startScreencast", { format: "jpeg", quality: 60, everyNthFrame: 1 });
     } catch { /* 창이 바로 닫힌 경우 */ }
+  }
+
+  /** 화면 중계 켬/끔 — 화면 중계 명령만 보낸다(페이지에는 아무것도 넣지 않는다). 다시 켜면 크롬이 지금 화면부터 보낸다 */
+  async setViewing(on: boolean) {
+    if (on === this.viewing) return;
+    this.viewing = on;
+    const cast = this.cast;
+    if (!cast) return;
+    await (on ? cast.client.send("Page.startScreencast", { format: "jpeg", quality: 60, everyNthFrame: 1 }) : cast.client.send("Page.stopScreencast")).catch(() => {});
   }
 
   /** 마지막으로 연 주소의 응답 번호(403 · 200 …) — 확인 도구(connect-probe.ts)가 '막혔는지'를 볼 때만 쓴다 */
@@ -273,13 +293,37 @@ export class LocalChromeDriver implements BrowserDriver {
     return { text: texts.join("\n").slice(0, 8000), elements, focused };
   }
 
-  /** 손님 넘겨받기 — 받은 그대로 브라우저에 넣고 아무것도 남기지 않는다 */
+  /**
+   * 손님 넘겨받기 — 받은 그대로 브라우저에 넣고 아무것도 남기지 않는다(진짜 입력 — 남의 페이지에 스크립트로 사건을 쏘지 않는다).
+   *   down · move · up = 마우스(왼쪽 단추) · scroll = 그 자리로 옮긴 뒤 휠 · text = 영문 · 숫자는 키 입력(keyboard.type), 그 밖(한글)은 Input.insertText
+   *   paste = Input.insertText 한 번(입력 자리에 그대로) · key = 허용 키, 조합은 누른 채로(Ctrl · Shift)
+   */
   async human(input: HumanInput) {
     const page = this.page;
-    if (input.type === "tap") await page.mouse.click(input.x, input.y);
-    else if (input.type === "text") await page.keyboard.sendCharacter(input.text);
-    else if (input.type === "key") { if (HUMAN_KEYS.has(input.key)) await page.keyboard.press(input.key as KeyInput); }
-    else { if (input.x !== undefined && input.y !== undefined) await page.mouse.move(input.x, input.y); await page.mouse.wheel({ deltaY: input.dy, deltaX: input.dx ?? 0 }); }
+    switch (input.type) {
+      case "tap": await page.mouse.click(input.x, input.y); break;
+      case "down": await page.mouse.move(input.x, input.y); await page.mouse.down({ button: "left" }); break;
+      case "move": await page.mouse.move(input.x, input.y); break;
+      case "up": await page.mouse.move(input.x, input.y); await page.mouse.up({ button: "left" }); break;
+      case "text": if (/^[\x20-\x7e]+$/.test(input.text)) await page.keyboard.type(input.text); else await page.keyboard.sendCharacter(input.text); break;
+      case "paste": await page.keyboard.sendCharacter(input.text); break;
+      case "key": {
+        const mods = input.mods ?? [];
+        if (!keyAllowed(input.key, mods) || (!mods.length && !HUMAN_KEYS.has(input.key))) break;
+        for (const mod of mods) await page.keyboard.down(mod);
+        // Ctrl+A 는 편집 명령(전체 선택)을 함께 실어 어느 운영체제의 크롬에서도 같은 일을 하게 한다(맥 크롬의 Ctrl+A 는 줄 앞으로 감)
+        const commands = input.key === "a" ? ["SelectAll"] : undefined;
+        try { await page.keyboard.press(input.key as KeyInput, commands ? { commands } : undefined); } finally { for (const mod of [...mods].reverse()) await page.keyboard.up(mod); }
+        break;
+      }
+      case "scroll": if (input.x !== undefined && input.y !== undefined) await page.mouse.move(input.x, input.y); await page.mouse.wheel({ deltaY: input.dy, deltaX: input.dx ?? 0 }); break;
+    }
+  }
+
+  /** 지금 입력 자리가 비밀 칸(비밀번호)인가 — 붙여넣기 상한(128자)에 쓴다. 값은 읽지 않는다 */
+  async focusedSecret(): Promise<boolean> {
+    for (const frame of this.frames()) if (await frame.evaluate(FOCUSED_SECRET).catch(() => false) === true) return true;
+    return false;
   }
 
   private static host(site: string) { return site.replace(/:\d+$/, "").toLowerCase(); }
