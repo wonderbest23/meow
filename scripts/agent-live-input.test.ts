@@ -18,7 +18,7 @@ import { BROWSER_GONE_REASON, CLOSE_RUN_ENDED, LIVE_HELLO, memorySummaries, read
  *    · 비밀 칸 붙여넣기는 128자까지 · 누른 채 끊기면 up · 서버 브라우저가 죽으면 작업을 멈추고 4410 browser_gone
  * 4) 기록 0: 붙여넣은 글 · 친 글이 로그 · 상태 · 요약 · 두뇌 입력 어디에도 없다
  * 5) 한 줄 상한 8192 바이트 안에 가장 긴 붙여넣기가 들어간다 · 드라이버는 진짜 입력(CDP)만 — 페이지에 사건을 쏘지 않는다
- * 6) 카드: 휠은 가리킨 자리 · 마우스는 누름/옮김/뗌 · 붙여넣기는 입력칸에 남지 않는다 · [붙여넣기]는 기존 단추 모양 · <video> 여백 계산(pointInMedia)
+ * 6) 카드: 휠은 가리킨 자리 · 마우스는 누름/옮김/뗌 · 붙여넣기는 입력칸에 남지 않는다 · [붙여넣기]는 실측 자리(전체 화면 아래 왼쪽) · <video> 여백 계산(pointInMedia)
  */
 const failures: string[] = [];
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -273,14 +273,15 @@ async function main() {
     assert.doesNotMatch(driver, /console\./);
   });
 
-  await rule("6) 카드 — 휠은 가리킨 자리 · 마우스는 누름/옮김/뗌 · 붙여넣기는 입력칸에 남지 않음 · [붙여넣기]는 기존 단추 모양", () => {
+  await rule("6) 카드 — 휠은 가리킨 자리 · 마우스는 누름/옮김/뗌 · 붙여넣기는 입력칸에 남지 않음 · [붙여넣기]는 실측 자리(전체 화면)", () => {
     const card = read("components/agent-run-card.tsx");
     assert.doesNotMatch(card, /x: 0\.5, y: 0\.5/, "휠을 화면 가운데로 보내지 않는다");
     assert.match(card, /const onWheelAt = .*const \{ x, y \} = where\(event\)/);
     assert.match(card, /event\.pointerType === "mouse" && supports\(caps\.current, "down"\)/, "마우스는 작업 서버가 받을 때만 누름/옮김/뗌");
     assert.match(card, /const onProxyPaste = [^;]*event\.preventDefault\(\); paste\(/, "붙여넣기는 입력칸에 넣지 않고 곧바로 보낸다");
     assert.match(card, /pasteInputs\(text, \{ secret: proxy\.current\?\.type === "password"/, "비밀 칸이면 128자");
-    assert.match(card, /className=\{styles\.zoom\}.*data-agent-run-paste=""/, "[붙여넣기]는 기존 [확대] 단추 모양");
+    assert.match(read("components/agent-handover-screen.tsx"), /onClick=\{\(\) => props\.paste\(\)\}[^>]*data-handover="paste"/, "[붙여넣기]는 넘겨받기 전체 화면 아래 왼쪽(화면 실측 2-9 자리)");
+    assert.match(card, /paste=\{\(\) => void pasteFromClipboard\(\)\}/);
     assert.doesNotMatch(card, /localStorage|sessionStorage|console\./);
   });
 

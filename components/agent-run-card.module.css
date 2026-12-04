@@ -96,7 +96,4 @@
 .peek { flex: none; min-height: 36px; margin: -4px -6px -4px 0; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--app-body); font: inherit; font-size: .875rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .peek:hover { background: var(--app-hover); }
 .peek:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: -3px; }
-/* [크게 보기] — 선택 사항. dialog 가 아니라 같은 카드를 화면 전체로 키운다(Esc · [작게 보기]로 돌아온다) */
-.inline[data-big] { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; max-width: none; padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)); border: 0; border-radius: 0; overflow: hidden; }
-.inline[data-big] .window { flex: 1; height: auto; min-height: 0; }
-.inline[data-big] > * { flex: none; }
+/* [크게 보기] — 넘겨받기 전체 화면(components/agent-handover-screen.tsx, 참고 앱 화면 실측 2-9)을 연다. dialog 가 아니다(← · Esc · 뒤로 가기로 돌아온다) */

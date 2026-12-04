@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import puppeteer, { type Page } from "puppeteer-core";
+import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
+
+/*
+ * 넘겨받기 전체 화면을 412px 휴대폰에서 실제로 눌러 보기(이 Mac · 실제 AI 0원 · 실제 사이트 0번) — PR 검사에는 넣지 않는다(크롬 필요).
+ * 진짜 작업 서버 코드(scripts/agent-runner/remote)를 검증 전용 스위치(대본 두뇌 + 가짜 사이트)로 띄우고, 대화에서 인증번호 화면 넘김을 받아 [크게 보기]로 전체 화면을 연다.
+ *   01 연결 중(화면 그림만 처음부터 막아 둔다 — 이 페이지 안의 WebSocket 을 감싸 frame 사건을 버린다) → 02 화면 → 03 더 보기 메뉴 → 04 트랙패드(손가락으로 포인터 옮김)
+ *   → 05 사용법 시트 → 06 키보드 보기 → [다 했어요] → 07 전체 화면이 닫히고 대화로
+ * 단추 자리는 화면 실측(10 문서 2-9)과 맞는지 잰다(1dp ≈ 1px — 위끝은 웹이라 상태줄 대신 안전 영역 + 16).
+ *   SHOTS=<저장소 밖 폴더> node --import tsx scripts/agent-remote-preview/handover-shots.ts     포트: PORT_BASE(기본 60431)부터 세 개
+ * .env.local 이 없고 node_modules 가 진짜 폴더인 작업 폴더(복제본)에서 돌린다.
+ */
+const BASE = Number(process.env.PORT_BASE || 60431);
+const APP_PORT = BASE, RUNNER_PORT = BASE + 1, FAKE_PORT = BASE + 2, W = 412, H = 915;
+const APP = `http://127.0.0.1:${APP_PORT}`;
+const SHOTS = process.env.SHOTS;
+const SHOP = "https://dalbit.example/";
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const until = async <T,>(what: string, probe: () => Promise<T | null | false | undefined>, ms = 60_000): Promise<T> => { const end = Date.now() + ms; for (;;) { const value = await probe().catch(() => null); if (value) return value; if (Date.now() > end) throw new Error(`기다림 끝: ${what}`); await sleep(250); } };
+
+/** 이 페이지의 WebSocket 을 감싼다 — window.__holdFrames 가 참이면 frame 사건을 버린다(연결 중 장면용) */
+const HOLD_FRAMES = `(() => {
+  const Native = window.WebSocket;
+  window.__holdFrames = false;
+  window.__sockets = [];
+  class Held extends Native {
+    constructor(...args) { super(...args); window.__sockets.push(this); }
+    set onmessage(fn) { super.onmessage = fn && ((event) => { if (window.__holdFrames && typeof event.data === "string" && event.data.includes('"event":"frame"')) return; fn.call(this, event); }); }
+    get onmessage() { return super.onmessage; }
+  }
+  window.WebSocket = Held;
+})();`;
+
+async function main() {
+  const key = randomBytes(32).toString("base64url");
+  const data = mkdtempSync(`${tmpdir()}/oneul-handover-preview-`);
+  process.env.AGENT_RUNNER_TMP = `${data}/work`;
+  const { startRemote } = await import("../agent-runner/remote/main");
+  const runner = await startRemote({
+    ...process.env, AGENT_RUNNER_KEY: key, AGENT_BRAIN: "scripted", AGENT_VERIFY_FAKE_SITE: "1", AGENT_FAKE_APPROVE: "manual", AGENT_ALLOWED_ORIGINS: APP, AGENT_PORT: String(RUNNER_PORT), AGENT_LISTEN_HOST: "127.0.0.1",
+    AGENT_DATA_DIR: `${data}/data`, AGENT_VAULT_KEY: `v1:${randomBytes(32).toString("base64")}`, AGENT_VAULT_API_URL: `${APP}/api/agent/vault`, AGENT_FAKE_SITE_PORT: String(FAKE_PORT), ANTHROPIC_API_KEY: undefined,
+  });
+  assert.ok(runner?.fake, "작업 서버(검증 전용)가 떴다");
+  const app = spawn("bash", ["-c", `source scripts/preview/env.sh && exec node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port ${APP_PORT}`], { env: { ...process.env, AGENT_RUNNER_URL: `http://127.0.0.1:${RUNNER_PORT}`, AGENT_RUNNER_KEY: key, TALK_ENABLED: "1", SYNTHETIC_TALK_DELAY_MS: "350" }, stdio: "ignore" });
+  const browser = await puppeteer.launch({ executablePath: CHROME_PATH, headless: true, pipe: true, args: ["--lang=ko-KR"] });
+  try {
+    await until("화면 서버가 뜬다", async () => (await fetch(`${APP}/api/agent/status`)).ok, 240_000);
+    const page = await (await browser.createBrowserContext()).newPage();
+    await page.evaluateOnNewDocument(HOLD_FRAMES);
+    await page.setViewport({ width: W, height: H, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    await page.goto(`${APP}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk?new=1")}`, { waitUntil: "networkidle2", timeout: 240_000 });
+    const shot = async (name: string) => {
+      await page.evaluate(() => document.querySelectorAll("nextjs-portal").forEach((el) => el.remove())).catch(() => undefined);
+      if (!SHOTS) return;
+      mkdirSync(SHOTS, { recursive: true });
+      await page.screenshot({ path: `${SHOTS}/${name}.png` });
+      console.log(`  캡처: ${SHOTS}/${name}.png`);
+    };
+    const type = async (text: string) => { const box = await until("입력칸", () => page.$("[data-talk-composer] textarea")); await box.click(); await box.type(text, { delay: 2 }); };
+    const send = () => page.evaluate(() => (document.querySelector("[data-talk-composer] button[type=submit]") as HTMLButtonElement).click());
+    const runCard = () => page.$$eval("[data-agent-run-card]", (els) => { const el = els.at(-1); return el ? { status: el.getAttribute("data-status"), open: el.hasAttribute("data-open"), request: el.querySelector("[data-agent-request]")?.getAttribute("data-agent-request") ?? "" } : null; });
+    const box = (selector: string) => page.$eval(selector, (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
+    const click = (selector: string) => page.evaluate((sel) => (document.querySelector(sel) as HTMLElement).click(), selector);
+
+    // 인증번호 화면 넘김을 받는다 — 연결 중 장면을 찍으려고 화면 그림은 처음부터 막아 둔다(전체 화면을 연 뒤 푼다)
+    await page.evaluate(() => { (window as unknown as { __holdFrames: boolean }).__holdFrames = true; });
+    await type(`${SHOP} 회원 가격 확인해 줘`); await send();
+    await until("인증번호 화면 넘김", async () => { const now = await runCard(); return now?.status === "needs_human" && now.request === "otp" && now.open ? now : null; }, 90_000);
+    await page.evaluate(() => document.querySelector("[data-agent-run-card][data-open]")?.scrollIntoView({ block: "center" }));
+    await click("[data-agent-run-big]");
+    await until("전체 화면", () => page.$("[data-agent-handover]"));
+    await until("연결 중 한 줄", async () => (await page.$eval("[data-handover-wait]", (el) => el.textContent ?? "").catch(() => "")).includes("연결하는 중"));
+    await sleep(300); await shot("2-9-01-연결중");
+    // 그림을 풀고 통로를 한 번 끊는다 — 다시 붙으면 작업 서버가 마지막 화면을 보낸다(가짜 페이지는 그대로라 새 그림이 저절로 오지 않는다)
+    await page.evaluate(() => { const w = window as unknown as { __holdFrames: boolean; __sockets: WebSocket[] }; w.__holdFrames = false; for (const ws of w.__sockets) if (ws.readyState === 1) ws.close(); });
+    await until("화면이 온다", async () => !(await page.$("[data-handover-wait]")) && (await page.$eval("[data-agent-handover] img", (el) => (el as HTMLImageElement).naturalWidth > 0)), 30_000);
+    await sleep(400); await shot("2-9-02-화면");
+
+    // 단추 자리 — 실측(2-9)과 맞는가
+    const measured = {
+      back: await box("[data-handover=back]"), help: await box("[data-handover=help]"), menu: await box("[data-handover=menu]"),
+      paste: await box("[data-handover=paste]"), done: await box("[data-handover=done]"), keyboard: await box("[data-handover=keyboard]"),
+      media: await box("[data-agent-handover] img"),
+    };
+    console.log("  자리:", JSON.stringify(measured));
+    assert.deepEqual([measured.back.w, measured.back.h, measured.back.x, measured.back.y], [44, 44, 16, 16], "← 44 · 왼쪽 16 · 위 16(안전 영역 0)");
+    assert.equal(measured.menu.x + measured.menu.w, W - 16, "더 보기 오른쪽 16"); assert.equal(measured.menu.x - (measured.help.x + measured.help.w), 10, "사용법 · 더 보기 사이 10");
+    assert.deepEqual([measured.paste.w, measured.paste.h, measured.paste.x], [48, 48, 16]); assert.deepEqual([measured.keyboard.w, measured.keyboard.x + measured.keyboard.w], [48, W - 16]);
+    assert.deepEqual([measured.done.w, measured.done.h], [135, 54]); assert.equal(measured.done.x + measured.done.w / 2, W / 2, "알약 가운데");
+    assert.equal(H - (measured.done.y + measured.done.h), 12, "알약 아래 12(안전 영역 0)");
+    assert.equal(measured.media.w, W, "서버 화면은 가로 꽉"); assert.ok(Math.abs(measured.media.y + measured.media.h / 2 - H / 2) < 1, "세로 가운데");
+
+    // 더 보기 메뉴
+    await click("[data-handover=menu]"); await until("메뉴", () => page.$("[role=menu]"));
+    const menuBox = await box("[role=menu]");
+    console.log("  메뉴:", JSON.stringify(menuBox));
+    await sleep(200); await shot("2-9-03-더보기메뉴");
+    // 트랙패드 켜기 → 손가락으로 포인터 옮기기
+    await click("[data-handover=trackpad]");
+    await until("트랙패드 모드", () => page.$("[data-agent-handover][data-mode=trackpad]"));
+    const media = measured.media;
+    const cdp = await page.createCDPSession();
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
+    await touch("touchStart", media.x + 100, media.y + 300);
+    for (let i = 1; i <= 12; i++) { await touch("touchMove", media.x + 100 + i * 6, media.y + 300 + i * 5); await sleep(16); }
+    await touch("touchEnd", 0, 0);
+    await until("포인터", () => page.$("[data-handover-cursor]"));
+    await sleep(300); await shot("2-9-04-트랙패드-포인터");
+    // 사용법
+    await click("[data-handover=help]"); await until("사용법 시트", () => page.$("[data-handover-help]"));
+    const sheet = await box("[data-handover-help]");
+    assert.ok(Math.abs(sheet.h - H / 2) < 1, `시트 높이 50% — ${sheet.h}`);
+    await sleep(300); await shot("2-9-05-사용법");
+    await click("[data-handover=help-close]");
+    // 키보드 보기
+    await page.click("[data-handover=keyboard]");
+    await until("키보드 숨기기로 바뀜", async () => (await page.$eval("[data-handover=keyboard]", (el) => el.getAttribute("aria-label"))) === "키보드 숨기기");
+    await sleep(200); await shot("2-9-06-키보드열림");
+    await page.click("[data-handover=keyboard]");
+    // [다 했어요] → 닫힌다
+    await page.click("[data-handover=done]");
+    await until("전체 화면이 닫힌다", async () => !(await page.$("[data-agent-handover]")), 30_000);
+    await sleep(800); await shot("2-9-07-다했어요-뒤");
+    console.log("handover-shots: 연결 중 · 화면 · 메뉴 · 트랙패드 · 사용법 · 키보드 · [다 했어요] 확인");
+  } finally {
+    await browser.close().catch(() => undefined);
+    app.kill("SIGTERM");
+    await runner.close().catch(() => undefined);
+    rmSync(data, { recursive: true, force: true });
+  }
+}
+
+main().then(() => process.exit(0), (error) => { console.error(error); process.exit(1); });

@@ -62,7 +62,7 @@ async function main() {
         if (document.querySelectorAll("[data-talk-activity]").length > 1) out.push("활동 줄이 둘 이상");
         const box = document.querySelector<HTMLTextAreaElement>("[data-talk-composer] textarea");
         if (!box) out.push("입력창이 없다");
-        else if (!document.querySelector("[data-agent-run-card][data-big]")) {
+        else if (!document.querySelector("[data-agent-handover]")) {
           const rect = box.getBoundingClientRect();
           if (box.disabled || box.readOnly) out.push("입력창이 막혀 있다");
           if (!rect.width || !rect.height || rect.bottom > innerHeight + 0.5 || rect.top < 0) out.push("입력창이 화면에 보이지 않는다");
