@@ -43,7 +43,9 @@ const STEP_VERBS = { open: verb("열기", "열지", "열어 주세요."), press:
 /** 버튼 글에서 동사를 찾지 못했을 때 — 까닭(reason)에서 */
 const REASON_VERBS: Record<string, ApprovalVerb> = { payment: VERB_TABLE[1].verb, submit: VERB_TABLE[0].verb, login: VERB_TABLE[13].verb };
 const FALLBACK_VERB = verb("진행", "진행하지", "진행해 주세요.");
-const ALL_VERBS: ApprovalVerb[] = [...VERB_TABLE.map((row) => row.verb), ...Object.values(STEP_VERBS), FALLBACK_VERB];
+/** 전화 대행의 승인 카드(lib/phone/tool.ts) — 버튼 글에서 고르는 동사가 아니라 카드가 직접 쓴다 */
+export const CALL_VERB = "걸기";
+const ALL_VERBS: ApprovalVerb[] = [...VERB_TABLE.map((row) => row.verb), ...Object.values(STEP_VERBS), verb(CALL_VERB, "걸지", "걸어 주세요."), FALLBACK_VERB];
 
 /** 되돌리기 어려운 버튼의 동사 한 단어 */
 export function verbForButton(label: string, reason?: string): string {

@@ -260,6 +260,8 @@ function talkScript(body, system) {
     // 말로 멈추기 — 멈췄으면 엔진이 차례를 끝낸다(여기 오지 않는다). 멈추지 못했으면 멈췄다고 말하지 않는다
     const stopped = done.find(item => item.name === "stop_work");
     if (stopped) return { text: `이미 끝난 일이라 멈출 것이 없어요${mark}.`, calls: [] };
+    const placed = done.find(item => item.name === "place_call");
+    if (placed) return { text: placed.out.error ? `그 번호로는 걸 수 없어요. 대화에 번호를 한 번 더 적어 주세요${mark}.` : `카드에서 [걸기]를 누르면 걸게요${mark}.`, calls: [] };
     const answered = done.find(item => item.name === "answer_request");
     if (answered) return { text: answered.out.passed ? (/decline|dismiss/.test(String(answered.input.answer)) ? `알겠어요. 그건 하지 않을게요${mark}.` : `알겠어요. 이어서 할게요${mark}.`) : `지금은 기다리고 있는 요청이 없어요${mark}.`, calls: [] };
     const plan = done.find(item => item.name === "make_plan");
@@ -294,6 +296,9 @@ function talkScript(body, system) {
     if (kind === "choice") { const picked = options.find(option => packed.includes(squash(option))); if (picked) return { text: "", calls: [{ name: "answer_request", input: { answer: "choose", option: picked } }] }; }
     if (kind !== "approve" && kind !== "choice" && /인증했|했어|다했|끝냈|완료|넣었/.test(packed)) return { text: "", calls: [{ name: "answer_request", input: { answer: "done" } }] };
   }
+  // 전화 대행 — 도구가 있고(운영자 + 스위치) 말에 전화번호 + '전화'가 있으면 place_call(승인 카드만 낸다 · 가짜 전화 업체)
+  const phoneNo = said.match(/0\d{1,3}[-\s]?\d{3,4}[-\s]?\d{4}/);
+  if ((body.tools ?? []).some(tool => tool?.name === "place_call") && phoneNo && /전화/.test(said)) return { text: "", calls: [{ name: "place_call", input: { purpose: "가격 문의", counterpart: said.trim().split(/\s+/)[0] || "가게", number: phoneNo[0], questions: ["가격이 얼마인지", "언제 받을 수 있는지"] } }] };
   // 서류 준비 — 세무사 글을 붙여 넣으면 목록을 만들고, 지난 대화의 서류 목록에 빈칸이 있고 이번 말에 날짜 · 금액 줄이 있으면 그 표를 넘긴다
   const docTools = (body.tools ?? []).some(tool => tool?.name === "prepare_documents");
   if (docTools && /세무/.test(said) && said.split("\n").length >= 3) return { text: "", calls: [{ name: "prepare_documents", input: {} }] };

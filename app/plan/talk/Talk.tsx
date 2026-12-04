@@ -30,6 +30,8 @@ import { TalkAttachMenu } from "./TalkAttachMenu";
 import { TalkLinkPreview } from "./TalkLinkPreview";
 import { readPicked, type PickedAttachment } from "./talk-attach";
 import frame from "./frame.module.css";
+import { TalkMic } from "./TalkVoice";
+import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
 import styles from "./talk.module.css";
 
 /*
@@ -378,6 +380,12 @@ function Conversation({ extras }: { extras: boolean }) {
    * 일 카드에 적어 둔다 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때(at) · 끝난 결과. 새로 열어도 같은 작업 · 같은 자리로 남는다.
    * 일이 막 끝났으면 숨은 결과 차례를 줄 세운다 — 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(작업 하나에 한 번 · 기기 기록에 남아 새로 열어도 다시 묻지 않는다)
    */
+  /* 전화 대행 카드의 답 · 진행 · 결과를 적어 둔다 — 끝났으면 결과 한 마디를 AI 말풍선으로(app/plan/talk/TalkCall.tsx) */
+  const saveCall = useCallback((cardId: string, change: CallPatch, say?: string) => {
+    update((current) => [...patchCallCard(current, cardId, change), ...(say ? [{ id: uid(), role: "assistant" as const, text: say, at: Date.now() }] : [])]);
+    pushServerTalk(plan.current, { messages: all.current.filter((message) => message.cards?.some((card) => card.id === cardId) || (say && message.text === say)) });
+    if (say) stick.current = true;
+  }, [update]);
   const saveWork = useCallback((cardId: string, change: WorkPatch) => {
     const before = all.current.flatMap((message) => message.cards ?? []).find((card) => card.id === cardId);
     update((current) => current.map((message) => (message.cards?.some((card) => card.id === cardId) ? { ...message, cards: message.cards.map((card) => (card.id === cardId && card.kind === "work" ? { ...card, ...change } : card)) } : message)));
@@ -450,7 +458,7 @@ function Conversation({ extras }: { extras: boolean }) {
     if (to !== index) { movedOut.add(card.id); moved.set(messages[to].id, [...(moved.get(messages[to].id) ?? []), card]); }
   } });
   const cardView = (card: TalkCard) => {
-    const view = <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} />;
+    const view = <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
     return card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
   };
   /** 손님 말에서 되돌리기를 고를 수 있는가 — 손님 말이면 늘(실측 3-7 · 보내기 실패한 말은 부르는 쪽이 뺀다), 답을 기다리는 중이 아닐 때. 확인 문구를 돌려준다 */
@@ -526,6 +534,7 @@ function Conversation({ extras }: { extras: boolean }) {
           <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send"
             placeholder={reply ? "답장 쓰기" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
             onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey} onFocus={() => setAttach(false)} />
+          <TalkMic draft={draft} onDraft={setDraft} onError={setBand} />
           <button type="submit" className={styles.send} aria-label="보내기" data-on={draft.trim() || tray.length ? "" : undefined}><ArrowUp aria-hidden="true" /></button>
         </form>
       </div>

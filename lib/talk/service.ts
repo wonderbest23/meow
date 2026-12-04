@@ -47,7 +47,7 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
   const clientMsgId = typeof input.clientMsgId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.clientMsgId) ? input.clientMsgId : "";
   const replied = (input.replyTo ?? {}) as Record<string, unknown>;
   const quote = typeof replied.text === "string" ? replied.text.replace(/\s+/g, " ").trim().slice(0, 200) : "";
-  return { ...(clientMsgId ? { clientMsgId } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}), ...(attached.items.length ? { attachments: attached.items } : {}) };
+  return { ...(clientMsgId ? { clientMsgId } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}), ...(attached.items.length ? { attachments: attached.items } : {}), ...(input.channel === "voice" ? { channel: "voice" as const } : {}) };
 }
 
 export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown, deps: TalkAdmissionDeps): Promise<TalkAdmission> {
