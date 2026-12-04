@@ -15,6 +15,7 @@ const covered = new Set([...loading.matchAll(/"(\/plan[^"]*)"/g)].map(match => m
 /* 일부러 따로 정하지 않은 화면 — 이유를 함께 적는다 */
 const EXEMPT: Record<string, string> = {
   "/plan/proposal": "앱 안에 들어오는 링크가 없다(주소를 직접 열 때만)",
+  "/plan/entry": "입장 제한 화면 — 머리(제목 · 뒤로)가 없는 가운데 한 줄 화면이고, 대화가 초대 코드를 요구할 때만 넘어온다(lib/entry/gate.ts · 스위치 기본 꺼짐)",
 };
 
 function pages(dir: string): string[] {

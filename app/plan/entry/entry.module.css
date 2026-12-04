@@ -1,0 +1,6 @@
+/* 초대 코드 넣기 — 첫 화면 실측 모양(가운데 한 줄 + 입력 한 칸 + 단추 하나). 글자 · 색은 앱 공통 값 */
+.page { display: grid; align-content: center; justify-items: center; gap: 16px; min-height: 100dvh; padding: 24px; box-sizing: border-box; }
+.line { margin: 0; max-width: 320px; color: var(--app-text); font-size: 1rem; font-weight: 700; line-height: 1.6; text-align: center; word-break: keep-all; }
+.form { display: grid; gap: 10px; width: 100%; max-width: 320px; }
+.input { width: 100%; min-width: 0; height: 48px; padding: 0 14px; box-sizing: border-box; border: 1px solid var(--app-border, #e5e5e5); border-radius: 12px; background: var(--app-surface, #fff); color: var(--app-text); font-size: 1rem; text-align: center; letter-spacing: .08em; }
+.why { margin: 0; max-width: 320px; color: var(--app-danger); font-size: .875rem; line-height: 1.6; text-align: center; word-break: keep-all; }

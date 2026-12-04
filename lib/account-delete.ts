@@ -1,5 +1,7 @@
 import { createServerAuthClient } from "./account-auth";
 import { removeSocialRows } from "./social/store";
+import { SupabaseHandoffStore } from "./handoff/store-supabase";
+import { SupabasePlayStore } from "./play/server";
 import { AGENT_RUNNER_KEY_ENV } from "./agent/remote/config";
 import { ownerAlias, usableRunnerKey } from "./agent/remote/token";
 import { removeAgentVaultFor } from "./agent/vault-api";
@@ -120,6 +122,10 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     result.deleted.schedules = await removeScheduleRows(supabase, ownerHash);
     // 4-4b) 앱 설정 문서(언어 · 탭 · 안내 · 대화방 · 신고 요약 — lib/app-prefs). 표가 없으면 건너뜀
     await optionalDelete("app_prefs_docs", "owner_hash", ownerHash);
+    // 4-4b) 이름 붙은 큰 일(lib/handoff) — 표가 없으면 건너뛴다
+    await new SupabaseHandoffStore(supabase).removeOwner(ownerHash);
+    // 4-4c) 놀이 요소 · 통화 통계(lib/play) — 표가 없으면 건너뛴다
+    await new SupabasePlayStore(supabase).removeOwner(ownerHash);
     // 4-5) 알림 받을 기기(웹 푸시) — 계정이 지워지면 표가 따라 지우지만, 계정 삭제가 실패해도 먼저 지운다(lib/push/devices.ts)
     result.deleted.pushDevices = await removePushDeviceRows(supabase, userId);
     // 4-5b) AI 캐릭터 문서(lib/character). 표가 없으면 건너뜀

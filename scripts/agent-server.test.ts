@@ -221,7 +221,7 @@ async function main() {
     assert.equal(again.status, 409); assert.deepEqual(again.body, { reason: "owner_active", runId: first }, "같은 손님은 돌고 있는 작업을 돌려받는다");
     const second = String((await h.start(OWNER_B)).json.runId);
     const third = await h.start(OWNER_C);
-    assert.equal(third.status, 429); assert.deepEqual(third.body, { reason: "busy" });
+    assert.equal(third.status, 429); assert.deepEqual(third.body, { reason: "busy", pollAfterS: 2 }, "바쁨에는 다시 물을 초(lib/agent/remote/session-ready.ts)");
     assert.equal(h.sites.length, 2, "상한에 걸린 요청은 브라우저를 열지 않는다");
     // 동시에 들어와도 상한을 넘지 못한다
     const burst = harness();

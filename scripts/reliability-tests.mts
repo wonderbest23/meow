@@ -150,6 +150,12 @@ suites.push("blocked-site-fallback");
 suites.push("compare-tasks");
 suites.push("migration-uniqueness");
 suites.push("device-browser");
+suites.push("talk-request-card");
+suites.push("agent-session-ready");
+suites.push("talk-live-events");
+suites.push("talk-handoff");
+suites.push("entry-gate");
+suites.push("play-stats");
 // 앱 자동 시험 장치(scripts/app-e2e/run.sh)의 규칙 — 아이폰 · 안드로이드 같은 단계, 결과 표, 시험 빌드는 복사본만 · 내려받기 없음
 suites.push("app-e2e");
 suites.push("talk-stream");

@@ -10,6 +10,7 @@ import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF
 import { approvalPairs, approvalSite, verbForButton } from "./approval";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
+import { defaultAnswerMessage, requestCardEnabled } from "./request-card";
 import { loginSaveAllowed } from "./site-policy";
 import { blockedLine, detectSiteBlock } from "./site-block";
 import { routeFor } from "../site-routes";
@@ -355,7 +356,9 @@ export class AgentRun {
   /** 승인 요청 카드를 연다 — 대기 중이던 옛 카드는 무효가 된다. 작업은 손님 답을 기다린다 */
   private open(spec: RequestSpec): AgentRequest {
     if (this.data.status === "running") this.activeMs += this.now() - this.segmentStart;
-    const request = this.book.open(spec);
+    // 넓힌 카드 칸(request-card.ts) — 작업 서버의 스위치 AGENT_REQUEST_CARD_ENABLED 가 켜졌을 때만: 서비스 이름 · 답한 뒤 대화에 남길 말
+    const service = this.hint?.site?.name?.slice(0, 20), answerMessage = defaultAnswerMessage(spec.kind, service);
+    const request = this.book.open(requestCardEnabled() ? { ...(service ? { service } : {}), ...(answerMessage ? { answerMessage } : {}), ...spec } : spec);
     this.data.status = "needs_human";
     this.data.activity = null;
     this.record("system", request.message);
@@ -651,7 +654,7 @@ export class AgentRun {
     // 금고형 로그인 카드 — 이 사이트(묶음)에 저장한 로그인이 없을 때만. 값은 카드 → 금고로 가고, 손님이 [로그인]을 누르면 엔진이 금고에서 채운다
     const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url)
       && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url))) ? scopeHost(siteOf(observation.url)) : "";
-    const request = this.open({ kind: ask.kind, reason, message: ask.message || askMessage(reason), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false } : {}), ...(retry ? { retry: true } : {}) });
+    const request = this.open({ kind: ask.kind, reason, message: ask.message || askMessage(reason), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
     if (ask.kind === "approve" && ask.autonomy && action) {
       // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다
       this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };

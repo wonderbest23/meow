@@ -12,6 +12,7 @@ import type { LiveConnect, LiveField, LiveLink } from "../lib/agent/remote/live"
 import { clampPan, fitScreen, panBy, zoomUseful, zoomView, type ScreenZoom } from "../lib/agent/remote/screen-fit";
 import { cleanApprovalSite, cleanApprovalVerb } from "../lib/agent/run/approval";
 import { requestFromHandoff, type RequestAnswer } from "../lib/agent/run/requests";
+import { freshAnswerMessages } from "../lib/agent/run/request-card";
 import { STATUS_WORDS } from "../lib/agent/status-words";
 import type { RunState } from "../lib/agent/run/types";
 import type { AgentRecipe } from "../lib/agent/types";
@@ -85,7 +86,8 @@ export type AgentApproved = ApprovalView & { chosen: ApprovalChoice };
 /** (채팅 안) 대화 기록에 남길 카드 — 답한 선택지 카드 · 끝난 서버 브라우저 카드. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
 export type AgentKept = { kind: "choice"; title: string; question: string; options: ChoiceOption[]; chosen: string } | { kind: "browser"; title: string; emoji?: string; line: string; thumb?: string }
   /** 금고형 로그인 카드 — 저장함(saved) · 새 카드에 대체됨(superseded). 값은 없다 */
-  | { kind: "vault_login"; title: string; site: string; state: "saved" | "superseded" };
+  | { kind: "vault_login"; title: string; site: string; state: "saved" | "superseded" }
+  | { /** 답한 뒤 남길 말(answerMessage — 넓힌 카드, 대화에 한 번만) */ kind: "said"; text: string };
 export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss, onLine, emoji, questionClassName, onApproved, onKept, onSay }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void; /** (채팅 안) 진행 중 한 줄을 위로 넘긴다 — 주면 진행 중에는 대화 안에 아무것도 그리지 않는다(사람이 필요할 때만 펼친 카드 · 승인 카드) */ onLine?: (line: AgentRunLine) => void; /** (채팅 안) 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** (채팅 안) 승인 카드 다음 말풍선(질문)의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string; /** (채팅 안) 답이 받아진 승인 카드 */ onApproved?: (card: AgentApproved) => void; /** (채팅 안) 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드 · 금고형 로그인 알약) */ onKept?: (card: AgentKept) => void; /** (채팅 안) 카드가 손님 대신 대화에 보낼 말 — 금고형 로그인 카드의 '기억나지 않나요' 메뉴 */ onSay?: (text: string) => void }) {
   const inline = layout === "inline";
   const [state, setState] = useState<RunState | null>(null);
@@ -206,6 +208,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     const noticeThenClose = (text: string) => { holding.current = true; setNotice(text); noticeTimer?.(); noticeTimer = realClock.after(finish, HANDOVER_TIMING.closeAfterMs); };
     /* 상태가 올 때마다 — 대기 중인 화면 요청이 새로 생기면 상태 기계를 열고, 지켜보던 요청이 대기에서 바뀌었으면 알린다 */
     const track = (next: RunState) => {
+      // 넓힌 카드의 answerMessage — 대화에 한 번만(이 탭 메모리에 붙였다고 적는다 · lib/agent/run/request-card.ts)
+      if (next.id && next.requests?.some((item) => item.rich && item.answerMessage)) for (const text of freshAnswerMessages(next.id, next.requests.filter((item) => item.rich))) notify.current.onKept?.({ kind: "said", text });
       const pending = next.request?.status === "pending" ? next.request : null;
       const current = handover.current;
       if (current && pending?.screen && pending.id && pending.id !== current.requestId) { current.dispose(); handover.current = null; }
@@ -485,7 +489,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     }
     return (await link.current?.answer(request.id, reply, save)) ?? { ok: false, why: "연결이 끊겼어요. 잠시 뒤 다시 눌러 주세요." };
   };
-  const requestCard = (showMessage: boolean) => request && <AgentRequestCard key={request.id || request.since} request={request} onAnswer={answerRequest} doneLabel={approve ? IDENTITY_APPROVED_LABEL : HANDOFF_DONE} showMessage={showMessage} />;
+  const requestCard = (showMessage: boolean) => request && <AgentRequestCard key={request.id || request.since} request={request} runId={state?.id} onAnswer={answerRequest} doneLabel={approve ? IDENTITY_APPROVED_LABEL : HANDOFF_DONE} showMessage={showMessage} />;
   const approveLine = approve ? (approve.retry ? `아직 승인 전이에요. ${approve.message}` : approve.message) : "";
   const guide = approve ? { title: approveLine, steps: [`${approve.approve!.app}에 온 인증 요청을 승인해요`, `여기로 돌아와 [${IDENTITY_APPROVED_LABEL}]를 눌러요`] } : request?.kind === "otp" ? OTP_GUIDE : waiting && state?.handoff ? handoffGuide(recipe, state.handoff.reason) : null;
   const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? "다시 연결 중" : retrying ? HANDOVER_TEXT.retrying : approve ? APPROVE_LABEL : quiet ? ANSWER_LABEL : status ? STATUS_LABEL[status] : "불러오는 중"}</span>;

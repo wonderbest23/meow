@@ -35,6 +35,8 @@ export type RunEventDeps = {
   /** 예약 실행 말고도 이벤트가 올 때 미뤄 둔 것을 같이 보내고 싶으면(예약 실행이 없는 환경) */
   afterDispatch?(): Promise<unknown>;
   dispatch?: typeof dispatchWorkNotice;
+  /** 작업이 끝났다(done · failed · stopped) — 이어 둔 큰 일의 결과를 채운다(lib/handoff · TALK_HANDOFF_ENABLED 일 때만 준다) */
+  onRunEnd?(runId: string, end: { status: "done" | "failed" | "stopped"; summary: string }): Promise<unknown>;
 };
 export type RunEventReply = { status: number; body: Record<string, unknown> };
 
@@ -70,6 +72,10 @@ export async function handleRunEvent(input: { key: string | null; runId: string;
   const seenAt = typeof body.seenAt === "number" && Number.isFinite(body.seenAt) ? body.seenAt : null;
   const result = await (deps.dispatch ?? dispatchWorkNotice)(fromRunState(run, body.owner, { siteName: siteHostOf(isObject(body.state) ? body.state.site : null) }), deps.dispatchDeps(userId, seenAt), { route: body.notify as string });
   if (deps.afterDispatch) await deps.afterDispatch().catch(() => {});
+  if (deps.onRunEnd && (run.status === "done" || run.status === "failed" || run.status === "stopped")) {
+    const raw = isObject(body.state) && isObject(body.state.result) && typeof body.state.result.summary === "string" ? body.state.result.summary : "";
+    await deps.onRunEnd(input.runId, { status: run.status, summary: raw }).catch(() => {});
+  }
   return { status: 200, body: { ok: true }, result };
 }
 

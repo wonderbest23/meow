@@ -1,4 +1,6 @@
 import { landingEmailConfiguration } from "../../landing/lead-email";
+import { finishHandoffRun, handoffEnabled } from "../../handoff/handoffs";
+import { handoffStoreServer } from "../../handoff/server";
 import { standardChannels, type ChannelTarget } from "../../notify-work/channels";
 import { flushDeferredNotices, memoryNoticeStore, type DispatchDeps, type FlushResult, type NoticeStore } from "../../notify-work/dispatch";
 import { noticeHandleSecret, openNoticeHandle, sealNoticeHandle } from "../../notify-work/handle";
@@ -77,7 +79,9 @@ export async function noticeHandleFor(userId: string, owner: string): Promise<st
 
 /** 이벤트 길의 준비물 — 열쇠 · 봉인 비밀값 · 이 계정에 보낼 알림 준비물 */
 export function runEventDeps() {
-  return { runnerKey: runnerConfig()?.key ?? null, handleSecret: noticeHandleSecret(process.env), dispatchDeps: (userId: string, seenAt: number | null) => workNoticeDeps({ userId, seenAt }) };
+  return { runnerKey: runnerConfig()?.key ?? null, handleSecret: noticeHandleSecret(process.env), dispatchDeps: (userId: string, seenAt: number | null) => workNoticeDeps({ userId, seenAt }),
+    // 이름 붙은 큰 일(TALK_HANDOFF_ENABLED) — 이어 둔 작업이 끝나면 결과 한 장
+    ...(handoffEnabled() ? { onRunEnd: (runId: string, end: { status: "done" | "failed" | "stopped"; summary: string }) => finishHandoffRun(handoffStoreServer(), runId, end, new Date()) } : {}) };
 }
 
 /** 5분 예약 실행 — 때가 된 미뤄 둔 알림을 보낸다. 던지지 않는다 */
