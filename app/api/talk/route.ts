@@ -22,6 +22,9 @@ import { talkHistoryServer } from "../../../lib/talk/history-server";
 import { talkMemoryTools } from "../../../lib/talk/memory";
 import { talkMemoryServer } from "../../../lib/talk/memory-server";
 import { talkPhone } from "../../../lib/talk/calls-server";
+import { talkCreditMeter } from "../../../lib/credits/server";
+import { chargeTalkTurn } from "../../../lib/credits/talk-turn";
+import { collectTurnCost } from "../../../lib/credits/turn-cost";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -62,6 +65,9 @@ export async function POST(request: Request) {
     if (!report) return NextResponse.json({ error: { code: "TALK_REPORT_NOT_READY", message: "아직 결과를 읽지 못했어요." } }, { status: 409, headers: NO_STORE });
   }
 
+  // 대화 크레딧 계량기(TALK_CREDITS_ENABLED · 숫자 설정 · 운영자만 — 아니면 null) · 이 차례의 열쇠(같은 말 번호 · 같은 결과 차례는 한 번만 깎는다)
+  const credits = talkCreditMeter(agentDeps.isOperator(identity.email));
+  const creditKey = turn.report ? `report:${turn.report.runId}` : `turn:${turn.clientMsgId ?? crypto.randomUUID()}`;
   // 서버 기록 — 같은 말 번호면 한 줄. 시작 기록은 AI 를 기다리게 하지 않고, 끝 기록은 답을 닫기 전에 적는다
   const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message);
   const encoder = new TextEncoder(), abort = new AbortController();
@@ -108,11 +114,16 @@ export async function POST(request: Request) {
         const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}`;
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
-        const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}) },
-          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ tools }), tools: report ? [] : tools, context, maxSteps: report ? 1 : talkMaxSteps() });
+        // 대화 크레딧 — 이 차례 안의 AI 호출 원가를 모은다(계량기가 꺼져 있어도 모으기만 하고 쓰지 않는다)
+        const measured = await collectTurnCost(() => runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}) },
+          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ tools }), tools: report ? [] : tools, context, maxSteps: report ? 1 : talkMaxSteps() }));
+        const result = measured.value;
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, shown)) await refundTalkTurn(identity.userId).catch(() => undefined);
+        const cutTurn = turnWasCut(result, shown);
+        // 끊긴 차례는 깎지 않는다(R-USE-5). 같은 말 번호는 한 번만 깎는다. 자동 사용이 일어나면 대화에 알림 한 줄(R-USE-4)
+        for (const notice of await chargeTalkTurn(credits, identity.userId, creditKey, cutTurn ? 0 : measured.krw)) emit({ type: "notice", code: notice.code, text: notice.text, ...(notice.action ? { action: notice.action } : {}) });
       } catch {
         cut = true;
         emit({ type: "error", code: "failed", message: TALK_MESSAGES.failed });

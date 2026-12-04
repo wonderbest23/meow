@@ -38,6 +38,11 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .usageNote { margin: 5px 0 0; color: var(--ui-usage-note); font-size: 13px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 .meter { height: 8px; margin-top: 10px; border-radius: 999px; background: var(--ui-meter); overflow: hidden; }
 .meter i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: var(--ui-ink); }
+/* 사용량 카드 아래 줄(대화 크레딧) — 실측 2-7-1: 구분선 · 파란 글 링크 16 #4797EF + 오른쪽 수량 + › */
+.usageRow { display: flex; align-items: center; gap: 6px; min-height: 48px; margin: 14px -16px -16px; padding: 0 16px; border-top: 1px solid var(--ui-meter); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.usageRow:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 0 0 20px 20px; }
+.usageLink { flex: 1; min-width: 0; color: #4797ef; font-size: 16px; line-height: 21px; }
+.usageCount { flex: none; color: var(--ui-usage-pct); font-size: 15px; line-height: 20px; }
 
 /* 연결 카드 — 제목 + 개수 / 연결한 서비스 이름, 오른쪽 가운데 › */
 .conn { display: grid; grid-template-columns: minmax(0, 1fr) 20px; column-gap: 8px; align-items: center; margin-top: 12px; padding: 16px; }

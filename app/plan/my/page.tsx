@@ -7,6 +7,10 @@ import { usageSummary } from "../../../lib/prefs/usage";
 import { readTalkUsage } from "../../../lib/prefs/usage-server";
 import { talkPageGate } from "../../../lib/talk/server";
 import My, { MY_TITLE } from "./My";
+import { creditConfig } from "../../../lib/credits/config";
+import { creditHeads } from "../../../lib/credits/heads";
+import { talkCreditMeter } from "../../../lib/credits/server";
+import { creditCardView } from "../../../lib/credits/view";
 
 export const metadata: Metadata = { title: "내 설정 | 오늘창업" };
 export const dynamic = "force-dynamic";
@@ -21,10 +25,17 @@ export default async function MyPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={MY_TITLE} next="/plan/my" />; notFound(); }
   const { identity } = gate;
+  const readCreditCard = async (operator: boolean) => {
+    const meter = talkCreditMeter(operator), config = creditConfig();
+    const loaded = meter && config ? await meter.state(identity.userId) : null;
+    return loaded && config ? creditCardView(creditHeads(loaded.state, loaded.settings, config, new Date())) : null;
+  };
   const [usage, connections] = await Promise.all([
     readTalkUsage(identity.userId, { operator: gate.operator }),
     // 금고를 읽지 못하면 목록을 지어내지 않는다(null → 이름 없이 '앱 · 서비스 연결' 카드만 보인다)
     listConnections(identity, { ...agentDeps, vault: agentVaultStore() }).then((result) => ("items" in result.body ? result.body.items.filter((item) => item.connected).map((item) => ({ id: item.id, name: item.name })) : null)).catch(() => null),
   ]);
-  return <My usage={usageSummary(usage, new Date())} connections={connections} email={identity.email} />;
+  // 대화 크레딧(TALK_CREDITS_ENABLED · 숫자 설정 · 운영자) — 켜져 있고 장부를 읽으면 카드가 크레딧 % + 쿠폰 줄(lib/credits/view.ts), 아니면 지금 카드 그대로
+  const credits = await readCreditCard(gate.operator).catch(() => null);
+  return <My usage={usageSummary(usage, new Date())} credits={credits} connections={connections} email={identity.email} />;
 }

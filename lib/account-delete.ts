@@ -9,6 +9,7 @@ import { getServerSupabase } from "./persistence";
 import { disconnectProjectDomains } from "./plan-builder/plan-homepage-cleanup";
 import { removeTalkHistoryRows } from "./talk/history-supabase";
 import { removeTalkMemoryRows } from "./talk/memory-supabase";
+import { removeTalkCreditRows } from "./credits/store-supabase";
 
 /**
  * 회원 탈퇴 — 개인정보처리방침의 기준을 그대로 따른다.
@@ -91,6 +92,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await removeTalkHistoryRows(supabase, ownerHash);
     // 4-3) 자율 채팅 기억(에피소드) — 그 계정 기억을 지운다. 표가 없으면(적용 전) 건너뛰고, 그 밖의 오류는 던진다
     await removeTalkMemoryRows(supabase, ownerHash);
+    // 4-4) 대화 크레딧 장부 · 자동 사용 설정 — 그 계정 줄을 지운다(산 주문은 아래 5)처럼 법정 보존). 표가 없으면 건너뛴다
+    await removeTalkCreditRows(supabase, userId);
 
     /*
      * 5) 결제·환불 — 법정 보존 대상이라 지우지 않는다.

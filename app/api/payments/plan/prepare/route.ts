@@ -10,6 +10,8 @@ import { normalizePurchaseDomain, validateRegistrant } from "../../../../../lib/
 import { checkDomainAvailability } from "../../../../../lib/landing/domain-availability";
 import { cloudflareSaasConfigured } from "../../../../../lib/landing/custom-domain";
 import { normalizeAlertPhone } from "../../../../../lib/notify/customer-sms";
+import { prepareTalkCreditOrder } from "../../../../../lib/credits/checkout";
+import { TALK_CREDIT_PRODUCT } from "../../../../../lib/credits/orders";
 
 export const runtime = "nodejs";
 
@@ -37,6 +39,8 @@ export async function POST(request: Request) {
    * 알 수 없는 상품을 계획서 값으로 받지 않게 여기서 끊는다(예전 화면이 product=regen 으로 와도 49,000원 계획서 결제로 바뀌지 않게).
    */
   if (body.product === "regen" || body.product === "tokens") return NextResponse.json({ error: "product_closed", message: body.product === "regen" ? "다시 생성 횟수는 더 이상 팔지 않아요. 결제한 사업계획서는 글을 직접 고칠 수 있어요." : "AI 수정 토큰은 지금 판매하지 않아요." }, { status: 410 });
+  // 대화 크레딧(요금제 · 충전 · 쿠폰) — 따로 떨어진 길(lib/credits/checkout.ts). 아래 계획서 · 홈페이지 · 도메인 길은 그대로
+  if (body.product === TALK_CREDIT_PRODUCT) return prepareTalkCreditOrder(body as Record<string, unknown>);
   const product: SellableProduct = sellableProduct(body.product) ?? "plan";
   const planId = typeof body.planId === "string" ? body.planId.slice(0, 60) : "";
   const planType = typeof body.planType === "string" ? body.planType.slice(0, 120) : "";

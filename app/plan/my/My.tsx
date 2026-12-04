@@ -8,6 +8,7 @@ import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
 import { MenuIcon } from "./MenuIcon";
 import { SoonRow } from "./SoonRow";
 import styles from "./my.module.css";
+import type { CreditCardView } from "../../../lib/credits/view";
 
 /*
  * 내 설정 화면 — 참고 앱 실측 구조(저장소 밖 명세 10 의 2-7 · 원본 캡처). 순서 · 묶음 · 줄은 lib/prefs/settings-menu.ts 의 표.
@@ -38,20 +39,32 @@ function MenuRows({ rows }: { rows: ReadonlyArray<MenuRow> }) {
   </div>;
 }
 
-export default function My({ usage, connections, email }: { usage: { percent: number | null; headline: string; detail: string }; connections: ReadonlyArray<MyConnection> | null; email: string | null }) {
+export default function My({ usage, credits, connections, email }: { usage: { percent: number | null; headline: string; detail: string }; /** 대화 크레딧이 켜졌을 때(lib/credits/view.ts) — 카드가 크레딧 % + 아래 쿠폰 줄로 바뀐다 */ credits?: CreditCardView | null; connections: ReadonlyArray<MyConnection> | null; email: string | null }) {
   const connected = connections?.length ?? null;
   return <TalkSideScreen title={MY_TITLE} current="my">
     <div className={styles.screen} data-my-screen="">
       <h1 className={styles.bigTitle}>{MY_TITLE}</h1>
 
-      <section className={`${styles.card} ${styles.usage}`} aria-labelledby="my-usage" data-my-section="usage">
+      {credits ? <section className={`${styles.card} ${styles.usage}`} aria-labelledby="my-usage" data-my-section="usage" data-my-credits="">
+        <div className={styles.usageHead}>
+          <h2 id="my-usage">사용량</h2>
+          <span className={styles.usagePct} data-my-usage-pct="">{credits.percent}% 사용</span>
+        </div>
+        <p className={styles.usageNote} data-my-usage-note="">{credits.note}</p>
+        <div className={styles.meter} role="progressbar" aria-label="사용량" aria-valuemin={0} aria-valuemax={100} aria-valuenow={credits.percent} data-my-meter=""><i style={{ width: `${credits.percent}%` }} /></div>
+        <Link className={styles.usageRow} href={credits.row.href} data-my-usage-row="">
+          <span className={styles.usageLink}>{credits.row.label}</span>
+          <span className={styles.usageCount}>{credits.row.count}</span>
+          <Chevron />
+        </Link>
+      </section> : <section className={`${styles.card} ${styles.usage}`} aria-labelledby="my-usage" data-my-section="usage">
         <div className={styles.usageHead}>
           <h2 id="my-usage">오늘 사용량</h2>
           {usage.percent !== null && <span className={styles.usagePct} data-my-usage-pct="">{usage.percent}% 사용</span>}
         </div>
         <p className={styles.usageNote} data-my-usage-note="">{usage.percent === null ? `${usage.headline}. ${usage.detail}` : usage.detail}</p>
         {usage.percent !== null && <div className={styles.meter} role="progressbar" aria-label="오늘 사용량" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usage.percent} data-my-meter=""><i style={{ width: `${usage.percent}%` }} /></div>}
-      </section>
+      </section>}
 
       <Link className={`${styles.card} ${styles.conn}`} href={agentConnectionsHref()} data-my-section="links" data-my-connections="">
         <span className={styles.connHead}><b>앱 · 서비스 연결</b>{connected !== null && <span className={styles.connCount}>{connected}개</span>}</span>

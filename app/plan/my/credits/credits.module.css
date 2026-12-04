@@ -1,0 +1,34 @@
+/*
+ * 사용량(대화 크레딧) 화면 — 값의 출처:
+ *   알약 줄 · 스위치 · 알약 아래 가운데 설명  대입: 실측 2-7-3 알림 설정(68 · r34 · #FAFAFA · 줄 사이 10 · 묶음 사이 32 · 설명 13 #B2B2B2) — my.module.css .pill 그대로 쓴다
+ *   줄 안 오른쪽 수량 · 파란 글 단추          대입: 실측 2-7-1 사용량 카드 아래 줄(파란 글 16 #4797EF + 수량)
+ *   요금제 시트                               실측 2-6 아래 시트(components/talk-sheet — 막 30% · 위 32 · 손잡이 28) · 고르는 줄은 2-6 만들기 시트 줄(88 · 사이 8 · #FAFAFA) ·
+ *                                             아래 결제 단추는 실측 2-4 상세 시트 아래 줄 검정 알약 48
+ */
+.count { flex: none; margin-left: auto; color: #999999; font-size: 15px; line-height: 20px; }
+.act { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: #4797ef; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.act:disabled { color: #b2b2b2; cursor: default; }
+.act:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; border-radius: 8px; }
+.group { display: grid; gap: 10px; min-width: 0; }
+.group + .group { margin-top: 32px; }
+.label { margin: 0 0 2px 22px; color: #949494; font-size: 14px; line-height: 18px; }
+.options { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.option { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 88px; padding: 14px 18px; border: 2px solid transparent; border-radius: 24px; background: #fafafa; color: #000000; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.option[aria-checked="true"] { border-color: #000000; }
+.option:disabled { cursor: default; opacity: .55; }
+.option:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.optionText { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.optionText b { font-size: 16px; line-height: 21px; font-weight: 600; overflow-wrap: anywhere; }
+.optionText span { color: #7d7d7d; font-size: 14px; line-height: 19px; word-break: keep-all; }
+.price { flex: none; font-size: 16px; font-weight: 700; line-height: 21px; }
+.agree { display: flex; align-items: flex-start; gap: 10px; margin: 16px 4px 0; color: #4d4d4d; font-size: 14px; line-height: 20px; word-break: keep-all; }
+.agree input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #000000; }
+.agree a { color: #4797ef; }
+.pay { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; margin-top: 16px; border: 0; border-radius: 999px; background: #000000; color: #ffffff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.pay:disabled { background: #b2b2b2; cursor: default; }
+.pay:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.note { margin: 12px 16px 0; color: #999999; font-size: 13px; line-height: 1.5; text-align: center; word-break: keep-all; }
+.note:empty { display: none; }
+.note[data-failed] { color: var(--app-danger); }
+.openRow { width: 100%; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.openRow:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
