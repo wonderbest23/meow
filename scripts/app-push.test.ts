@@ -417,13 +417,13 @@ const DEVICE_A = "11111111-2222-4333-8444-555555555555", DEVICE_B = "99999999-22
 
 /* ── 10) 탈퇴 · 길 표 · 마이그레이션 점검 · 연결 ── */
 {
-  const appSql = read("supabase/migrations/20261204150834_app_push_columns.sql");
+  const appSql = read("supabase/migrations/20261206140100_app_push_columns.sql");
   // 기기 표 push_devices 는 웹 푸시(#596)의 표 — 앱은 만들지 않고 칸만 더한다(NOT NULL 은 기본값과 함께)
   assert.ok(!/create table (if not exists )?public\.push_devices\b/.test(appSql.replace(/--[^\n]*/g, "")), "앱 마이그레이션은 push_devices 를 다시 만들지 않는다");
   for (const name of ["start_token", "task_progress", "account_tag"]) assert.match(appSql, new RegExp(`alter table public\\.push_devices add column if not exists ${name}\\b`), `push_devices.${name} 는 칸 더하기로`);
   for (const line of appSql.split("\n").filter((item) => /add column/.test(item) && /not null/.test(item))) assert.match(line, /default /, `NOT NULL 칸은 기본값과 함께 — ${line.trim()}`);
   assert.match(appSql, /to_regclass\('public\.push_devices'\) is null then\s*raise exception/, "push_devices 가 없으면 칸이 빠진 채 지나가지 않고 멈춘다");
-  const sql = appSql + read("supabase/migrations/20261204150835_vault_device_keys.sql");
+  const sql = appSql + read("supabase/migrations/20261206140200_vault_device_keys.sql");
   const created = [...sql.matchAll(/create table if not exists public\.(\w+)/g)].map((match) => match[1]).sort();
   assert.deepEqual(APP_DEVICE_TABLES.map((item) => item.table).sort(), created, "새 표는 모두 탈퇴 삭제 목록에");
   const rows: Record<string, Array<Record<string, string>>> = Object.fromEntries(created.map((table) => [table, [{ user_id: USER_A }, { user_id: USER_A }, { user_id: USER_B }]]));
@@ -440,7 +440,7 @@ const DEVICE_A = "11111111-2222-4333-8444-555555555555", DEVICE_B = "99999999-22
     assert.ok(!AI_CONSENT_ROUTES.some((item) => routePattern(item.path).test(path)), `${path}: AI 를 부르지 않는다`);
     assert.ok(existsSync(new URL(`../app${path}/route.ts`, import.meta.url)), `${path}: 길 파일`);
   }
-  const check = MIGRATION_CHECKS.find((item) => item.file === "20261204150834_app_push_columns.sql");
+  const check = MIGRATION_CHECKS.find((item) => item.file === "20261206140100_app_push_columns.sql");
   assert.deepEqual(check?.onlyWhen?.env, "PUSH_ENABLED", "스위치가 꺼져 있으면 운영 상태 '준비됨'이 그대로");
   assert.deepEqual(check?.tables, ["push_progress_displays"]);
   assert.deepEqual(check?.columns, [["push_devices", "start_token"], ["push_devices", "task_progress"], ["push_devices", "account_tag"]], "앱이 더한 칸도 운영 점검");
