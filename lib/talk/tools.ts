@@ -10,7 +10,10 @@ import { autoVault, koreaToday } from "../agent/vault";
 import { readCoach } from "../plan-builder/coach";
 import type { ServerPlan } from "../plan-builder/plan-server-store";
 import type { ToolDefinition } from "../llm/tool-turn";
+import { bundleDocuments, prepareDocuments, WORK_TOOL_SPECS } from "../work/tool";
+import { boardCard } from "../work/checklist";
 import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBusiness } from "./business";
+import { documentsCard, type TalkDocuments } from "./documents";
 import { detectPii, PII_LABEL } from "./pii";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
 
@@ -27,6 +30,7 @@ import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
  *   activity      도구마다 '지금 하는 일' 한 줄(쉬운 한국어 · 12자 이하 · "~는 중") — 엔진이 도구를 실행하기 직전에 화면으로 보낸다. 없는 도구가 있으면 시험이 떨어진다
  *   make_plan     확인 카드만 — 손님이 [만들기]를 눌러야 기존 작성 흐름이 시작된다
  *   카드 · 보기는 여기서만 만든다(AI 가 말로 지어내지 않는다). 카드마다 단추 하나
+ *   prepare_documents · bundle_documents  서류 부품(lib/work/tool.ts)을 그대로 — 운영자에게만(context.documents 가 있을 때만 AI 에게 준다). 목록은 붙여 넣은 글에서만, 값은 손님 말에서만(scripts/talk-work-tool.test.ts)
  *   본인확인 정보(이름 · 생년월일 · 휴대폰)  도구의 입력 · 결과 어디에도 값이 없다 — AI 가 아는 것은 '받았다 / 아직'뿐(context.identitySaved). 받는 것은 작업 카드의 전용 입력 카드
  */
 export type TalkToolContext = {
@@ -62,6 +66,8 @@ export type TalkToolContext = {
   };
   /** 본인확인 정보를 지금 맡을 수 있는가(작업 서버의 금고가 켜져 있는가) — 없으면 '모름'(입력 카드를 거치지 않고 화면에서 직접 인증) */
   identityAvailable?: () => Promise<boolean>;
+  /** 서류 준비(세무사 글 → 목록 · 초안 · 묶음) — 운영자이고 /api/talk 의 문을 지났을 때만 있다(lib/talk/documents.ts) */
+  documents?: TalkDocuments;
 };
 export type TalkTool = {
   name: string;
@@ -74,6 +80,8 @@ export type TalkTool = {
   input_schema: Record<string, unknown>;
   /** 부르면 AI 차례가 끝난다(보기 칩) — 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다 */
   ends?: boolean;
+  /** 이 차례에 쓸 수 있는가 — 없으면 언제나. false 면 엔진이 AI 에게 주지 않는다 */
+  available?(context: TalkToolContext): boolean;
   run?(context: TalkToolContext, input: Record<string, unknown>, callId: string): Promise<unknown>;
 };
 
@@ -335,10 +343,42 @@ export const TALK_TOOLS: TalkTool[] = [
       return { removed };
     },
   },
+  {
+    ...WORK_TOOL_SPECS.prepare_documents, status: "ready", activity: "서류 목록 만드는 중",
+    // 이 대화는 아직 붙여 넣은 글만 받는다(사진 · 파일 올리기 없음) — 언제 부르는지에 그것을 밝힌다
+    when: "the founder pastes a message from their tax accountant that asks for documents, or gives values for a document being prepared. Only pasted text can be read in this chat: if they mention a screenshot or a file, ask them to paste the text of the message",
+    available: (context) => Boolean(context.documents),
+    async run(context, input, callId) {
+      const documents = context.documents;
+      if (!documents) return { error: "not available right now" };
+      const board = text(input.board, 80);
+      const out = await prepareDocuments(documents.deps, { ownerHash: context.ownerHash, ...(board ? { board } : { uploads: documents.uploads }), business: await documents.business(), answers: input.answers, tables: input.tables, said: context.said });
+      if (out.ok) context.emit({ type: "card", card: documentsCard(callId, out.card) });
+      if (out.say) context.turn?.say.push(out.say);
+      return out.forAi;
+    },
+  },
+  {
+    ...WORK_TOOL_SPECS.bundle_documents, status: "ready", activity: "서류 묶는 중",
+    available: (context) => Boolean(context.documents),
+    async run(context, input, callId) {
+      const documents = context.documents;
+      if (!documents) return { error: "not available right now" };
+      const board = text(input.board, 80);
+      const out = await bundleDocuments(documents.deps, { ownerHash: context.ownerHash, board });
+      if (out.ok) {
+        const saved = await documents.deps.store.loadBoard(context.ownerHash, board);
+        if (saved) context.emit({ type: "card", card: documentsCard(callId, boardCard(saved), out.bundle.message.text) });
+      }
+      if (out.say) context.turn?.say.push(out.say);
+      return out.forAi;
+    },
+  },
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다
   { name: "connect_app", status: "soon", activity: "앱 연결하는 중", when: "the founder wants to connect an app or service (스마트스토어, 인스타그램 …)", description: "Connect one of the founder's apps or services so 오늘창업 can work with it.", input_schema: { type: "object", properties: { app: { type: "string" } }, required: ["app"] } },
   { name: "find_offices", status: "soon", activity: "사무실 찾는 중", when: "the founder wants a 소호오피스 / shared office found and compared", description: "Find and compare 소호오피스 options for the founder's area and budget.", input_schema: { type: "object", properties: { area: { type: "string" } }, required: ["area"] } },
 ];
 
-export const readyTools = (tools: readonly TalkTool[] = TALK_TOOLS) => tools.filter((tool) => tool.status === "ready" && tool.run);
+/** AI 에게 줄 도구 — context 를 주면 그 차례에 쓸 수 없는 도구(available false)는 뺀다 */
+export const readyTools = (tools: readonly TalkTool[] = TALK_TOOLS, context?: TalkToolContext) => tools.filter((tool) => tool.status === "ready" && tool.run && (!context || !tool.available || tool.available(context)));
 export const toolDefinitions = (tools: readonly TalkTool[] = TALK_TOOLS): ToolDefinition[] => readyTools(tools).map(({ name, description, input_schema }) => ({ name, description, input_schema }));

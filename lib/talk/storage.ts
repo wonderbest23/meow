@@ -1,3 +1,4 @@
+import type { WorkCard } from "../work/checklist";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkRow, TalkTaskOutcome } from "./protocol";
 
 /*
@@ -24,6 +25,23 @@ function cleanOutcome(raw: unknown): TalkTaskOutcome | null {
   return { status: outcome.status, line: outcome.line, ...(str(outcome.label, 40) && outcome.label ? { label: outcome.label } : {}), ...(str(outcome.value, 120) && outcome.value ? { value: outcome.value } : {}) };
 }
 
+/** 서류 카드의 목록 — 모양이 맞는 줄만(글은 길이를 자른다). 상태 · 색 이름은 정해진 것만 */
+const WORK_STATUSES = ["waiting", "working", "ready", "customer", "failed"] as const, WORK_TONES = ["success", "info", "warning", "danger", "neutral"] as const;
+const strings = (raw: unknown, max: number, count: number) => (Array.isArray(raw) ? raw : []).filter((item): item is string => str(item, max)).slice(0, count);
+const orNull = (value: unknown, max: number) => (str(value, max) && value ? value : null);
+function cleanWorkCard(raw: unknown): WorkCard | null {
+  const card = (raw ?? {}) as Record<string, unknown>;
+  if (!str(card.boardId, 120) || !card.boardId || !str(card.title, 80) || !str(card.line, 300)) return null;
+  const count = (value: unknown) => (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 200 ? value : 0);
+  const rows = (Array.isArray(card.rows) ? card.rows : []).flatMap((item): WorkCard["rows"] => {
+    const row = (item ?? {}) as Record<string, unknown>;
+    const status = WORK_STATUSES.find((value) => value === row.status), tone = WORK_TONES.find((value) => value === row.tone);
+    if (!status || !tone || !str(row.id, 40) || !str(row.name, 200) || !str(row.statusLabel, 20) || !str(row.source, 20) || !str(row.reason, 1000)) return [];
+    return [{ id: row.id, name: row.name, status, statusLabel: row.statusLabel, tone, source: row.source, reason: row.reason, due: orNull(row.due, 200), where: orNull(row.where, 200), condition: orNull(row.condition, 300), files: strings(row.files, 200, 10), blanks: strings(row.blanks, 60, 30) }];
+  }).slice(0, 60);
+  return { boardId: card.boardId, title: card.title, line: card.line, rows, unread: strings(card.unread, 1000, 20), transcribed: card.transcribed === true, ready: count(card.ready), total: count(card.total), makeable: count(card.makeable) };
+}
+
 export function cleanTalkCard(raw: unknown): TalkCard | null {
   const card = (raw ?? {}) as Record<string, unknown>;
   if (!str(card.id, 120) || !str(card.title, 80) || !str(card.line, 300)) return null;
@@ -36,6 +54,7 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
       ...(str(card.recipeId, 60) && /^[a-z0-9-]+$/.test(card.recipeId) ? { recipeId: card.recipeId } : {}), ...(str(card.runId, 80) && /^[A-Za-z0-9_-]+$/.test(card.runId) ? { runId: card.runId } : {}),
       ...(typeof app === "string" ? { identity: { app: app.slice(0, 20) } } : {}), ...(typeof card.at === "number" && Number.isFinite(card.at) ? { at: card.at } : {}), ...(outcome ? { outcome } : {}) };
   }
+  if (card.kind === "documents") { const work = cleanWorkCard(card.card); return work ? { kind: "documents", id: card.id, title: card.title, line: card.line, card: work, ...(str(card.note, 4000) && card.note ? { note: card.note } : {}) } : null; }
   if (!str(card.planId, 120)) return null;
   if (card.kind === "task") return str(card.recipeId, 60) && href(card.href) ? { kind: "task", id: card.id, planId: card.planId, recipeId: card.recipeId, title: card.title, line: card.line, rows: cleanRows(card.rows), startable: card.startable === true, href: card.href, ...(typeof (card.identity as { app?: unknown } | undefined)?.app === "string" ? { identity: { app: ((card.identity as { app: string }).app).slice(0, 20) } } : {}), ...(cleanOutcome(card.outcome) ? { outcome: cleanOutcome(card.outcome)! } : {}) } : null;
   if (card.kind === "confirm-plan") return { kind: "confirm-plan", id: card.id, planId: card.planId, title: card.title, line: card.line, revision: typeof card.revision === "number" ? card.revision : 0 };
@@ -73,12 +92,20 @@ export function clearNewTalk() {
   try { window.localStorage.removeItem(talkKey(null)); } catch { /* 없음 */ }
 }
 
+/** 서류 카드에서 손님이 알려 줄 칸이 남은 서류 — 다음 차례의 AI 가 그 서류 번호로 값을 넘길 수 있게(도구 결과는 차례를 넘어 남지 않는다) */
+const documentsAsk = (card: WorkCard) => {
+  const open = card.rows.filter((row) => row.blanks.length).slice(0, 8).map((row) => `${row.id} ${row.name}(빈칸: ${row.blanks.slice(0, 6).join(", ")})`);
+  return open.length ? ` · 알려 주실 것: ${open.join(" / ")}` : "";
+};
+
 /** AI 에게 다시 보낼 지난 대화 — 글만. 카드는 '무엇을 보여 줬는지' 한 줄로 적는다(AI 가 같은 카드를 또 내지 않게) */
 export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[] {
   return messages.flatMap((message): TalkHistoryTurn[] => {
     if (message.failed) return [];
     const shown = (message.cards ?? []).map((card) => card.kind === "work"
       ? (card.outcome ? `(맡은 일의 결과: ${card.title} — ${card.outcome.line}${card.outcome.value ? ` · ${card.outcome.label ?? "결과"} ${card.outcome.value}` : ""})` : `(서버에서 하고 있는 일: ${card.title} — ${card.line})`)
+      : card.kind === "documents"
+      ? `(서류 목록 board ${card.card.boardId}: ${card.title} — ${card.line}${documentsAsk(card.card)})`
       : card.kind === "task" && card.outcome
       ? `(작업 결과: ${card.title} — ${card.outcome.line}${card.outcome.value ? ` · ${card.outcome.label ?? "결과"} ${card.outcome.value}` : ""})`
       : `(화면에 보여 준 카드: ${card.title}${card.kind === "task" ? " 값 요약" : card.kind === "confirm-plan" ? " 만들기 확인" : " 열기"})`);

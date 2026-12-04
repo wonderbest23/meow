@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowUp, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
 import { TALK_LIMITS } from "../../../lib/talk/config";
+import { takeExploreStart } from "../../../lib/talk/explore-start";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage } from "../../../lib/talk/protocol";
 import type { TalkResume } from "../../../lib/talk/resume";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
@@ -56,6 +57,8 @@ function Conversation() {
   const thread = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const stick = useRef(true);
+  /** 둘러보기 [시작]으로 받은 문장 — 처음 열 때 주소에서 꺼내 두고, 지난 대화를 확인한 뒤 한 번 보낸다 */
+  const startSay = useRef<string | null>(null);
 
   const update = useCallback((change: (current: TalkMessage[]) => TalkMessage[]) => { all.current = change(all.current); setMessages(all.current); }, []);
   const patch = useCallback((id: string, change: (message: TalkMessage) => TalkMessage) => update((current) => current.map((message) => (message.id === id ? change(message) : message))), [update]);
@@ -65,6 +68,9 @@ function Conversation() {
    * 확인 전에는 지난 대화를 그리지 않는다(같은 기기를 쓰는 다른 계정의 대화가 잠깐이라도 보이지 않게). 없는 사업 · 남의 사업이면 그 기록을 지우고 새 대화로.
    */
   useEffect(() => {
+    // 둘러보기 [시작](?task=<번호>) — 다른 주소 바꾸기보다 먼저 꺼내고 주소에서 지운다(새로 고침 · 뒤로 가기로 두 번 보내지 않게)
+    const explored = takeExploreStart(window);
+    if (explored) startSay.current = explored;
     const fresh = params.get("new") === "1";
     const wanted = params.get("planId") ?? (fresh ? null : lastPlan());
     if (fresh) clearNewTalk();
@@ -168,6 +174,14 @@ function Conversation() {
     setResume(null); stick.current = true;
     void pump();
   }, [pump, update]);
+
+  /* 둘러보기 [시작]으로 들어왔으면 — 지난 대화를 확인한 뒤(ready) 그 일의 문장을 손님 말로 한 번 보낸다 */
+  useEffect(() => {
+    if (!ready || !startSay.current) return;
+    const say = startSay.current;
+    startSay.current = null;
+    send(say);
+  }, [ready, send]);
 
   const submit = () => { if (!draft.trim()) return; send(draft); setDraft(""); box.current?.focus(); };
   const onKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {

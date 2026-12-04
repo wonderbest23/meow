@@ -82,6 +82,7 @@
 - `POST /runs` 본문 `{ owner, kind: "connect", connectionId, viewport }` → `{ runId }` — 앱 · 서비스 연결(`lib/agent/connections.ts`). 열려 있고 로그인 상태를 받는 서비스만(아니면 400), 금고가 꺼져 있으면 503 `vault_off`. AI 를 부르지 않는다(장부에 0원 한 줄). 상한은 아래와 같이 센다.
 - `POST /runs` 본문 `{ owner, planId, recipeId, vault, viewport }` → `{ runId }`.
   상한에 걸리면 `429 {reason:"busy"}`(동시 실행) · `429 {reason:"daily_limit"}`(하루 횟수 · 금액) · `409 {reason:"owner_active", runId}`(그 손님이 이미 돌리는 작업 — 그 번호를 돌려준다).
+- 두 시작 모양 모두 `autonomy`(손님이 고른 '어디까지 알아서 할까요' — `ask_all` · `ask_irreversible` · `max_auto`)를 받는다. 없거나 이상하면 `ask_irreversible`(예전 동작)로 돌고 거절하지 않는다. 단계와 상관없이 결제 · 송금 · 최종 제출은 승인해도 누르지 않고, 비밀 칸 · 주소 규칙은 그대로다(`scripts/agent-autonomy.test.ts`). 시작 기록에 `autonomy=…` 가 남는다.
 - `GET /runs/:id` 는 상태 · 걸음 기록 · 결과 · `owner` · `planId`. 화면 그림과 입력 내용은 없다.
 - `owner` 는 오늘창업 서버가 만든 32글자 가명(`[A-Za-z0-9_-]{32}`)이다 — 계정 번호 · 이메일은 오지 않는다. `recipeId` 는 열렸고(`ready`) 화면을 띄우는 방식(`screen`)인 일만(아니면 400). `vault` 는 받은 사업 정보를 그대로 쓰고, `viewport` 는 없으면 412×640.
 - 화면 통로 메시지(웹 쪽 `lib/agent/remote/live.ts` 와 같은 모양): 서버 → 기기 `{event:"state"|"frame"|"fields", data}` — 붙자마자 지금 상태 · 마지막 화면 · 입력칸 자리를 보낸다. 기기 → 서버 `{type:"input", input:{type:"tap"|"text"|"key"|"scroll", …}}`(좌표는 0~1 비율) · `{type:"resume", saveLogin}`.
