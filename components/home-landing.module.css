@@ -36,6 +36,23 @@
   align-items: center;
 }
 
+/*
+ * 판(2026-12-04 참고 사이트 구조 — 실측 기록 7장): 머리말 + 본문이 한 장의 판에 올라가 둥근 아래 모서리(32px ~ 60px)와 겹 그림자로 끝나고,
+ * 그 뒤에 깔린 마지막 시작 단추(.reveal)가 판이 올라가며 드러난다.
+ * 판의 바탕은 위 .page 바탕을 그대로 물려받는다(background: inherit) — 바탕 색 · 빛 · 크기 값을 새로 적지 않는다(scripts/home-landing-rules.test.ts).
+ * overflow 는 건드리지 않는다(머리말 sticky 가 판 안에서 그대로 붙어 있게).
+ */
+.sheet {
+  position: relative;
+  z-index: 1;
+  background: inherit;
+  border-radius: 0 0 clamp(32px, 4.2vw, 60px) clamp(32px, 4.2vw, 60px);
+  padding-bottom: clamp(88px, 9.2vw, 132px);
+  box-shadow: 0 1px 2px rgba(25, 31, 40, .04), 0 10px 24px rgba(25, 31, 40, .05), 0 28px 64px rgba(25, 31, 40, .08);
+}
+/* 판 뒤 — 판 아래 끝에 붙어 있다가 판이 다 올라가면 제자리로(바닥글은 그 아래 그대로 흐른다) */
+.reveal { position: sticky; bottom: 0; z-index: 0; }
+
 /* 머리말 — 맨 위에서는 바탕이 비치고, 내리면(--frost 0→1) 흐린 밝은 띠가 깔린다 */
 .headerShell {
   --frost: 0;
@@ -47,6 +64,12 @@
   -webkit-backdrop-filter: blur(calc(var(--frost) * 14px));
   backdrop-filter: blur(calc(var(--frost) * 14px));
   box-shadow: 0 1px 0 rgba(201, 205, 210, var(--frost));
+  /* 내려 읽으면 위로 숨고 올리면 나온다 — 0.32초(참고 사이트 실측: 64px 머리말이 −77px 올라감) */
+  transition: transform .32s cubic-bezier(.32, .72, 0, 1);
+}
+.headerShell[data-hidden] { transform: translateY(calc(-100% - 13px)); }
+@media (prefers-reduced-motion: reduce) {
+  .headerShell { transition: none; }
 }
 .headerShell :global(.site-header) {
   height: 64px;
@@ -171,8 +194,9 @@
 }
 
 /* 바닥글 — 같은 구조(사업자 정보·이용 안내·출처)를 밝은 바탕 색으로 */
+/* 바닥글은 마지막 시작 단추(.reveal) 바로 아래 — 위 여백은 그 단추 구간이 맡는다 */
 .page :global(.home-footer) {
-  margin-top: 120px;
+  margin-top: 0;
   padding: 32px 20px calc(96px + env(safe-area-inset-bottom));
   border-top: 1px solid #c9cdd2;
   background: transparent;
@@ -215,7 +239,7 @@
   .page :global(.home-footer) { padding-inline: 84px; }
 }
 @media (max-width: 640px) {
-  .page :global(.home-footer) { margin-top: 88px; padding: 28px 16px calc(96px + env(safe-area-inset-bottom)); }
+  .page :global(.home-footer) { margin-top: 0; padding: 28px 16px calc(96px + env(safe-area-inset-bottom)); }
 }
 
 /*
