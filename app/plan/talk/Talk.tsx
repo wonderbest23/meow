@@ -28,6 +28,7 @@ import { TalkFrame } from "./TalkFrame";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
 import frame from "./frame.module.css";
 import { TalkMic } from "./TalkVoice";
+import { useScheduleEditOpen } from "./talk-profile";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
 import styles from "./talk.module.css";
 
@@ -97,6 +98,7 @@ function Conversation() {
   const [reply, setReply] = useState<TalkReply | null>(null);
   const [menu, setMenu] = useState<PressTarget | null>(null);
   const [openRun, setOpenRun] = useState<string | null>(null);
+  const [editSchedule, setEditSchedule] = useState<string | null>(null);
   const all = useRef<TalkMessage[]>([]);
   const plan = useRef<string | null>(null);
   const queue = useRef<string[]>([]);
@@ -138,6 +140,7 @@ function Conversation() {
     const opened = takeTalkOpen(window);
     if (opened.draft) setDraft(opened.draft);
     if (opened.runId) setOpenRun(opened.runId);
+    if (opened.scheduleEdit) setEditSchedule(opened.scheduleEdit);
     const fresh = params.get("new") === "1";
     const wanted = params.get("planId") ?? (fresh ? null : lastPlan());
     if (fresh) { clearNewTalk(); clearServerNewTalk(); }
@@ -325,6 +328,10 @@ function Conversation() {
     const timer = window.setTimeout(() => thread.current?.querySelector("[data-talk-open-run]")?.scrollIntoView({ block: "center" }), 120);
     return () => window.clearTimeout(timer);
   }, [ready, openRun, update]);
+
+  /* 프로필의 예약 고치기(?schedule-edit=)로 들어왔으면 — AI 가 먼저 말풍선 둘(지금 설정 · 말로 바꿔 달라, app/plan/talk/talk-profile.tsx) */
+  const addEdit = useCallback((message: TalkMessage) => { update((current) => [...current, message]); pushServerTalk(plan.current, { messages: [message] }); stick.current = true; }, [update]);
+  useScheduleEditOpen(ready, editSchedule, addEdit, uid);
 
   /* 초안이 들어왔으면(둘러보기 · 사례) 입력창에 커서를 둔다 — 보내는 것은 손님 */
   useEffect(() => { if (ready && draft) box.current?.focus(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ready]);

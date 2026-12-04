@@ -1,0 +1,73 @@
+/*
+ * 프로필 한 일 · 예약한 작업 칸 · 예약 상세 · ⋮ 메뉴 — 참고 앱 실측(저장소 밖 명세 10 의 12-2, 캡처 12-2-a ~ 12-2-d 픽셀을 다시 잼, 값 표 lib/talk/profile-measured.json). 1dp = 1px.
+ *   위치 기준은 ← 원 위끝(profile.module.css 와 같다) — 묶음 제목 끝 = 위끝 + 218.
+ *   한 일   그림 101×59(위끝 + 315 → 제목 끝에서 97) → 11.5 → 제목 17 #4D4D4D(줄 22) → 5.5 → 설명 14 #999999 두 줄(줄 16.6, 가운데) → 17 → 검정 알약 45 · 폭 158 이상 · 흰 글 17
+ *   예약    묶음 라벨 15 #808080(가운데 위끝 + 237) → 9 → 카드(위끝 + 256) #FAFAFA r20 좌우 16 높이 76 · 사이 12(추천 묶음에서 잰 값) · 안쪽 왼 16 ·
+ *           이름 17 굵게 #000(가운데 카드 위에서 25.5) · 둘째 줄 15 #7D7D7D(가운데 50) · 스위치 52×32(위 16 · 오른 16, 켜짐 #5693F0 · 꺼짐 #DCDCDC, 손잡이 흰 24 · 안쪽 4)
+ *   상세    ← 원 + 가운데 이름 19 굵게 + 오른쪽 ⋮ 원 44(오른 16). 흰 카드 테두리 1 #E5E5E5 r20 좌우 24(위끝 + 64) · 안쪽 14 16 16 ·
+ *           라벨 19 굵게 #000(줄 24) → 3 → 값 17 #7F7F7F(줄 20.2) → 21.4 → 다음 라벨. 단추 없음.
+ *   메뉴    흰 · r20 · 그림자, 폭 170 · 위끝 + 34 · 오른쪽 27, 위아래 7 · 줄 36 · 글 16 #4C4C4C(왼 10.7) — 두 줄(고치기 · 멈추기). 지우기 줄 없음(실측).
+ * 실측 없는 값: 카드 글과 스위치 사이(16 — 바깥 여백과 같게) · 메뉴 그림자 세기(가장자리 색으로 짐작하지 않고 옅게) · 한 일 제목 굵기(600).
+ */
+.done { display: flex; flex-direction: column; align-items: center; margin-top: 97px; text-align: center; }
+.doneArt { display: block; width: 101px; height: 59px; }
+.doneTitle { margin: 11.5px 0 0; color: #4d4d4d; font-size: 17px; font-weight: 600; line-height: 22px; }
+.doneText { margin: 5.5px 0 0; color: #999999; font-size: 14px; line-height: 16.6px; white-space: pre-line; word-break: keep-all; }
+.doneButton { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 158px; height: 45px; margin-top: 17px; padding: 0 22px; border-radius: 22.5px; background: #000000; color: #ffffff; font-size: 17px; font-weight: 600; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+
+.label { margin: 9px 0 0; color: #808080; font-size: 15px; line-height: 20px; }
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 9px 0 0; padding: 0; list-style: none; }
+.item { position: relative; min-width: 0; }
+.card { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; min-height: 76px; padding: 14px 84px 16px 16px; border-radius: 20px; background: #fafafa; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.name { overflow: hidden; color: #000000; font-size: 17px; font-weight: 700; line-height: 23px; text-overflow: ellipsis; white-space: nowrap; }
+.line { margin-top: 3px; overflow: hidden; color: #7d7d7d; font-size: 15px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.switch { position: absolute; top: 16px; right: 16px; box-sizing: border-box; width: 52px; height: 32px; padding: 4px; border: 0; border-radius: 16px; background: #dcdcdc; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.switch[aria-checked="true"] { background: #5693f0; }
+.switch > span { display: block; width: 24px; height: 24px; border-radius: 50%; background: #ffffff; transition: transform .15s ease; }
+.switch[aria-checked="true"] > span { transform: translateX(20px); }
+.switch:disabled { cursor: default; }
+.emoji { margin-right: 6px; font-weight: 400; }
+.cardWide { padding-right: 16px; }
+.group + .group > .label { margin-top: 16px; } /* 대입: 기억 날짜 묶음 사이 16(profile.module.css .cards + .day) */
+/* 추천 카드 — 실측 81(설명 두 줄이면 100) · 설명 15 #AFAFAF · 오른쪽 + #AFAFAF. 안쪽 위아래는 대입(81 = 15.5 + 이름 23 + 3 + 설명 19.5 + 20) */
+.rec { position: relative; min-height: 81px; padding: 15.5px 56px 20px 16px; }
+.recText { display: -webkit-box; margin-top: 3px; overflow: hidden; color: #afafaf; font-size: 15px; line-height: 19.5px; word-break: keep-all; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.recPlus { position: absolute; top: 50%; right: 16px; color: #afafaf; transform: translateY(-50%); }
+.status { margin: 12px 0 0; color: var(--ui-sub, #7f7f7f); font-size: 13px; line-height: 1.5; word-break: keep-all; }
+.card:focus-visible, .switch:focus-visible, .doneButton:focus-visible, .more:focus-visible, .menu button:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline-offset: 2px; }
+
+/* 프로필 머리 — 공유 원(← 원과 같은 44 · 오른 16, 실측 자리) · 로고 오른쪽 아래 ✎ 흰 원 32(실측) · 묶음 제목 오른쪽 아이콘 단추 48(실측 — 예약 + 28 #808080) */
+.share[class] { left: auto; right: 16px; cursor: pointer; padding: 0; }
+.avatarWrap { position: relative; display: block; width: 80px; height: 80px; }
+.pen { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; box-sizing: border-box; width: 32px; height: 32px; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 2px 6px rgb(0 0 0 / .08); color: #4c4c4c; -webkit-tap-highlight-color: transparent; }
+.panel { position: relative; }
+.tool { position: absolute; top: -12px; right: -10px; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; background: transparent; color: #808080; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.picker { position: absolute; top: 0; right: 0; width: 1px; height: 1px; border: 0; padding: 0; opacity: 0; pointer-events: none; }
+.inline { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.share:focus-visible, .pen:focus-visible, .tool:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline-offset: 2px; }
+
+/* 기억 고치기 화면 — 상세와 같은 글 크기(제목 22 굵게 · 본문 17, 대입) */
+.editor { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 20px) 16px calc(20px + env(safe-area-inset-bottom)); background: #ffffff; }
+.editorTitle { box-sizing: border-box; width: 100%; padding: 8px 0; border: 0; border-bottom: 1px solid #e5e5e5; color: #000000; font-size: 22px; font-weight: 700; line-height: 28px; outline: none; }
+.editorBody { flex: 1; box-sizing: border-box; width: 100%; margin-top: 12px; padding: 0; border: 0; color: #000000; font: inherit; font-size: 17px; line-height: 19.4px; resize: none; outline: none; }
+.editorButtons { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; }
+.editorCancel { height: 45px; padding: 0 18px; border: 0; background: transparent; color: #4c4c4c; font-size: 17px; cursor: pointer; }
+.editorTitle:focus-visible, .editorBody:focus-visible { box-shadow: inset 0 -2px 0 var(--app-focus-ring, #2563eb); }
+
+/* 예약 상세 */
+.head { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; }
+.title { margin: 0; padding-inline: 56px; overflow: hidden; color: #000000; font-size: 19px; font-weight: 700; line-height: 25px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.more { position: absolute; top: 0; right: 0; display: grid; place-items: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #4c4c4c; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.box { box-sizing: border-box; margin: 20px 8px 0; padding: 14px 16px 16px; border: 1px solid #e5e5e5; border-radius: 20px; background: #ffffff; }
+.boxLabel { margin: 0; color: #000000; font-size: 19px; font-weight: 700; line-height: 24px; }
+.boxValue { margin: 3px 0 0; color: #7f7f7f; font-size: 17px; line-height: 20.2px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.boxValue + .boxLabel { margin-top: 21.4px; }
+.veil { position: fixed; inset: 0; z-index: 20; border: 0; padding: 0; background: transparent; }
+.menu { position: absolute; top: 34px; right: 11px; z-index: 21; box-sizing: border-box; width: 170px; padding: 7px 0; border-radius: 20px; background: #ffffff; box-shadow: 0 4px 16px rgb(0 0 0 / .14); }
+.menu button { display: flex; align-items: center; width: 100%; height: 36px; padding: 0 0 0 10.7px; border: 0; background: transparent; color: #4c4c4c; font-size: 16px; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.menu button:disabled { cursor: default; opacity: .5; }
+
+:global(html[data-app-theme="dark"]) .card { background: var(--app-raised); }
+:global(html[data-app-theme="dark"]) :is(.name, .title, .boxLabel) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) :is(.box, .menu, .more) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .menu button { color: var(--app-text); }

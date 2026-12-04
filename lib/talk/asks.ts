@@ -17,6 +17,11 @@ export const TALK_ASKS = {
   document: "문서 만들어 줘",
   image: "이미지 만들어 줘",
   miniapp: "미니앱 만들어 줘",
+  // 프로필 예약 칸 '추천' 묶음의 + (lib/talk/profile-view.ts PROFILE_RECOMMENDED)
+  schedFunding: "매주 월요일 오전 9시에 새 창업 지원사업 공고를 찾아 정리해 줘",
+  schedSales: "매주 월요일 오전 8시에 지난주 매출과 지출을 정리해 줘",
+  schedCreate: "매일 오전 9시에 ",
+  schedWeekend: "매주 금요일 오후 6시에 주말에 해 볼 홍보 아이디어 세 가지를 정리해 줘",
 } as const;
 export type TalkAskKey = keyof typeof TALK_ASKS;
 export const TALK_PERSON_ASK = "person";
