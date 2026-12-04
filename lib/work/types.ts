@@ -26,6 +26,8 @@ export type WorkItem = {
   /** 받는 곳 — 원문에 적힌 말 그대로(홈택스 · 정부24 …). 없으면 null */
   where: string | null;
   source: WorkSource;
+  /** 해당하는 사람만 · 있을 때만 내는 서류의 조건 — 원문에 적힌 말 그대로("가족 인적공제 받으실 분" · "있으시면"). 모두 내는 서류는 null(예전에 저장한 판에는 칸이 없다) */
+  condition?: string | null;
 };
 
 export type WorkUpload =

@@ -16,11 +16,12 @@ export function WorkChecklistCard({ card, action, busy = false, children }: { ca
     {card.rows.length > 0 && <ul className={styles.rows}>{card.rows.map((row) => <li key={row.id}>
       <details className={styles.row} data-work-row={row.status}>
         <summary>
-          <span className={styles.name}>{row.name}<small>{[row.source, row.where, row.due].filter(Boolean).join(" · ")}</small></span>
+          <span className={styles.name}>{row.name}<small>{[row.condition ? "해당하실 때만" : null, row.source, row.where, row.due].filter(Boolean).join(" · ")}</small></span>
           <StatusBadge tone={row.tone} done={row.status === "ready"}>{row.statusLabel}</StatusBadge>
         </summary>
         <dl className={styles.detail}>
           <div><dt>요청 글</dt><dd>“{row.reason}”</dd></div>
+          {row.condition && <div><dt>조건</dt><dd>“{row.condition}”</dd></div>}
           {row.files.length > 0 && <div><dt>파일</dt><dd>{row.files.join(", ")}</dd></div>}
           {row.blanks.length > 0 && <div><dt>빈칸</dt><dd>{row.blanks.join(", ")}</dd></div>}
         </dl>

@@ -55,7 +55,7 @@ export type PrepareResult =
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const forAiBoard = (board: WorkBoard) => ({
   board: board.id, summary: sourceSummary(board),
-  documents: board.rows.map((row) => ({ id: row.item.id, name: row.item.name, how: row.item.source, status: row.status, ...(row.item.due ? { due: row.item.due } : {}), ...(row.item.where ? { where: row.item.where } : {}), asked_in: row.item.reason, ...(row.blanks.length ? { blank_fields: row.blanks } : {}) })),
+  documents: board.rows.map((row) => ({ id: row.item.id, name: row.item.name, how: row.item.source, status: row.status, ...(row.item.due ? { due: row.item.due } : {}), ...(row.item.where ? { where: row.item.where } : {}), ...(row.item.condition ? { only_if: row.item.condition } : {}), asked_in: row.item.reason, ...(row.blanks.length ? { blank_fields: row.blanks } : {}) })),
   ...(board.unread.length ? { could_not_read: board.unread } : {}),
 });
 
