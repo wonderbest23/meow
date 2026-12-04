@@ -122,7 +122,9 @@ export type HistoryItem =
   | { by: "customer"; said: "declined" | "handed"; label: string }
   | { by: "customer"; said: "chose"; option: string }
   /** 엔진이 주소 규칙 때문에 화면을 떠났다(리다이렉트로 내부 주소에 닿음) */
-  | { by: "engine"; did: "left"; reason: string };
+  | { by: "engine"; did: "left"; reason: string }
+  /** 이 사이트의 다른 페이지는 열렸는데 이 페이지만 막혔다 — 엔진이 마지막으로 열린 페이지로 돌려놓았다(lib/agent/run/site-block.ts) */
+  | { by: "engine"; did: "detour"; site: string };
 
 /**
  * 과제 — 작업 설명서가 없어도 되는 일의 모양. 두뇌는 목표를 보고 스스로 길을 찾는다. 작업 설명서는 '있으면 참고하는 메모'(BrainInput.recipe)일 뿐이다.
@@ -183,6 +185,8 @@ export type RunState = {
   ended: string | null;
   /** 사이트가 서버 브라우저를 막아서 끝났을 때만 — 대화가 이것을 보고 다음 길(lib/agent/site-routes.ts)로 넘어간다. 글 · 화면 내용은 없다 */
   blocked?: { site: string; kind: "blocked" | "install"; signal: string } | null;
+  /** 일부 페이지만 막혀 열리는 다른 페이지로 대신 본 사이트 — 결과를 전할 때 제한을 한 줄로 밝힌다(참고 앱 실측: 쿠팡 검색 결과) */
+  detours?: Array<{ site: string }>;
   startedAt: number;
   endedAt: number | null;
 };

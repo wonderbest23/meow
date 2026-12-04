@@ -142,7 +142,20 @@ export const SITE_ROUTES: readonly SiteRoute[] = [
     probe: { at: "2026-12-04", server: "open" },
   },
   {
-    id: "coupang-wing", name: "쿠팡 판매자센터", category: "sell", hosts: ["wing.coupang.com", "xauth.coupang.com", "coupang.com"], web: "https://wing.coupang.com/", app: { name: "쿠팡 윙", ios: "https://apps.apple.com/kr/app/id1569143887" },
+    id: "coupang", name: "쿠팡", category: "sell", hosts: ["coupang.com"], web: "https://www.coupang.com/",
+    order: ORDER, upload: [],
+    routes: {
+      official_api: NO_API("손님 쪽(장보기 · 검색) 공개 API 는 없어요 — 판매자 OPEN API 는 판매자센터 줄"),
+      server_browser: { ok: true, why: "첫 화면 · 목록은 열려요. 검색 결과 페이지는 403(2026-12-04) — 그때는 열리는 다른 목록으로 대신 보고 제한을 밝혀요", verified: true },
+      device_browser: DEVICE_UNSEEN("아직 열어 보지 않았어요"),
+      customer_step: { ok: true, why: "쿠팡 앱에서 손님이 직접 찾거나 주문해요(주문 · 결제는 언제나 손님)", verified: true },
+      guide: GUIDE_CELL,
+    },
+    guide: ["쿠팡 앱에서 찾을 물건을 검색해요", "가격 · 배송을 비교해요", "주문은 직접 해요"],
+    probe: { at: "2026-12-04", server: "open", signal: "검색 결과만 HTTP 403" },
+  },
+  {
+    id: "coupang-wing", name: "쿠팡 판매자센터", category: "sell", hosts: ["wing.coupang.com", "xauth.coupang.com"], web: "https://wing.coupang.com/", app: { name: "쿠팡 윙", ios: "https://apps.apple.com/kr/app/id1569143887" },
     order: ORDER, upload: ["정산 보고서(엑셀)", "부가세 보고서"],
     routes: {
       official_api: NO_API("공식 OPEN API 가 있지만 아직 붙이지 않았어요", "판매자 등록 · 사업자 인증, 판매자가 WING 에서 키를 받아 연동업체로 우리를 골라야 함(판매자ID 당 1곳)"),

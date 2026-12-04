@@ -10,7 +10,8 @@ import { FakeWeb, type FakePage } from "./agent-general-fake";
  *   2) 표 하나    사이트별 처리 순서는 데이터 표 하나(lib/agent/site-routes.ts) — 줄마다 길 다섯(공식 API · 서버 브라우저 · 손님 폰 안 브라우저 · 손님이 그 단계만 · 단계 안내)의
  *                 되나/안 되나 까닭, 순서는 공식 API → 서버 브라우저 → 손님 폰 안 브라우저 → 손님이 그 단계만 → 안내. 서버 브라우저 칸은 잰 값과 같다. 차단 우회는 길이 아니다
  *   3) 다음 길    해 본 길 · 손님 사정(앱 손님인가 · 서버 브라우저를 쓸 수 있나 · 붙인 공식 API)에 따라 순서대로. 다 해 보면 안내
- *   4) 엔진       막힌 화면을 만나면 그 자리에서 끝내고(blocked) 두뇌를 다시 부르지 않으며 막힌 화면을 손님에게 넘기지 않는다. 사람 확인 화면은 한 번 넘기고, 마친 뒤에도 그대로면 막힘
+ *   4) 엔진       막힌 화면을 만나면 그 자리에서 끝내고(blocked) 두뇌를 다시 부르지 않으며 막힌 화면을 손님에게 넘기지 않는다. 사람 확인 화면은 한 번 넘기고, 마친 뒤에도 그대로면 막힘.
+ *                 같은 사이트의 다른 페이지는 열렸는데 그 페이지만 막히면(참고 앱 실측: 쿠팡 검색 결과) 열린 페이지로 돌려놓고 열리는 다른 페이지로 대신 — 결과 끝에 제한을 한 줄로 밝힌다
  *   5) 대화       표에서 막힌 사이트는 일을 시작하지 않고 다음 길을 말한다. 도는 중에 막히면 결과 차례가 같은 표로 다음 길을 싣는다. 작업 서버 → 사이트로 blocked 가 넘어온다
  *   6) 문구       손님에게 가는 고정 문장에 내부 말(API · HTTP · 차단 장치 이름 · 크롬 · 프록시)이 없고 해요체로 끝난다
  */
@@ -53,7 +54,7 @@ async function main() {
     assert.deepEqual([...ROUTE_KINDS], ["official_api", "server_browser", "device_browser", "customer_step", "guide"]);
     const ids = SITE_ROUTES.map((item) => item.id);
     assert.equal(new Set(ids).size, ids.length, "id 가 겹친다");
-    for (const need of ["gov24", "hometax", "wetax", "insure4", "startbiz", "foodsafety", "sbiz24", "coupang-wing", "coupang-eats", "smartstore", "baemin", "yogiyo", "bank-kb", "bank-shinhan", "bank-ibk"]) assert.ok(ids.includes(need), `처음 표에 있어야 한다: ${need}`);
+    for (const need of ["gov24", "hometax", "coupang", "wetax", "insure4", "startbiz", "foodsafety", "sbiz24", "coupang-wing", "coupang-eats", "smartstore", "baemin", "yogiyo", "bank-kb", "bank-shinhan", "bank-ibk"]) assert.ok(ids.includes(need), `처음 표에 있어야 한다: ${need}`);
     const hosts = SITE_ROUTES.flatMap((item) => item.hosts);
     assert.equal(new Set(hosts).size, hosts.length, "주소 끝이 두 줄에 겹친다");
     for (const item of SITE_ROUTES) {
@@ -153,6 +154,33 @@ async function main() {
     assert.equal(done.status, "done", "지나가면 이어서 끝까지");
   });
 
+  await rule("4d) 엔진 — 같은 사이트의 다른 페이지가 열렸으면 그 페이지만 막힌 것: 열린 페이지로 돌려놓고 다른 페이지로 대신, 제한을 남긴다(한 번만)", async () => {
+    const SHOP = "https://www.shop.example/", SEARCH = "https://www.shop.example/search?q=생수", BEST = "https://www.shop.example/best";
+    const pages: Record<string, FakePage> = { [SHOP]: { text: "가게 첫 화면 · 베스트 · 검색" }, [SEARCH]: { text: "" }, [BEST]: { text: "베스트 목록 1위 생수 2L 12개 5,900원" } };
+    const web = new StatusWeb(pages, { [SEARCH]: 403 });
+    const seen: string[] = [];
+    let step = 0;
+    const brain: Brain = { wantsScreenshot: false, async next(input) {
+      const last = input.history.at(-1);
+      seen.push(`${last?.by ?? "-"}:${last && "did" in last ? last.did : ""}@${input.observation.url}`);
+      const plan: AgentAction[] = [{ kind: "navigate", url: SHOP }, { kind: "navigate", url: SEARCH }, { kind: "navigate", url: BEST }, { kind: "done", summary: "최저가는 생수 2L 12개 5,900원이에요" }];
+      return plan[Math.min(step++, plan.length - 1)];
+    } };
+    const state = await make(web, brain, SHOP).start();
+    assert.equal(state.status, "done", "그 페이지만 막힌 것 — 일은 끝까지");
+    assert.deepEqual(state.detours, [{ site: "shop.example" }], "제한을 남긴다(결과 차례가 한 줄로 밝힌다)");
+    assert.equal(state.blocked ?? null, null);
+    assert.equal(state.request ?? null, null, "손님에게 묻거나 화면을 넘기지 않는다");
+    assert.ok(state.steps.some((item) => item.text === "이 페이지는 막혀 있어서 열리는 다른 페이지로 볼게요"));
+    assert.ok(seen.includes(`engine:detour@${SHOP}`), `두뇌는 '막혀서 돌아왔다'를 알고, 마지막으로 열린 페이지에서 다음 걸음을 고른다 — ${seen.join(" | ")}`);
+    // 또 막히면 길 끝
+    const twice = new StatusWeb(pages, { [SEARCH]: 403, [BEST]: 403 });
+    let k = 0;
+    const again = await make(twice, { wantsScreenshot: false, async next() { const plan: AgentAction[] = [{ kind: "navigate", url: SHOP }, { kind: "navigate", url: SEARCH }, { kind: "navigate", url: BEST }, { kind: "done", summary: "끝" }]; return plan[Math.min(k++, plan.length - 1)]; } }, SHOP).start();
+    assert.equal(again.status, "failed", "한 실행에 한 번 — 또 막히면 막힘으로 끝");
+    assert.equal(again.blocked?.signal, "HTTP 403");
+  });
+
   await rule("5a) 대화 — 표에서 막힌 사이트는 일을 시작하지 않고 다음 길을 말한다(웹 손님 = 손님이 그 단계만 · 앱 손님 = 폰 안 브라우저)", async () => {
     const { TALK_TOOLS } = await import("../lib/talk/tools");
     const tool = TALK_TOOLS.find((item) => item.name === "start_work")!;
@@ -190,6 +218,12 @@ async function main() {
     assert.match(workReport(run, { deviceBrowser: true })!.state, /Next way: device_browser/);
     const plain = workReport({ status: "failed", result: null, ended: "사이트가 열리지 않았어요", goal: "x" })!;
     assert.ok(!plain.state.includes("Next way"), "막힘이 아닌 실패는 예전 그대로");
+    // 일부 페이지만 막혀 대신 본 일 — 결과 끝에 제한 한 줄(참고 앱 실측: 답 끝 괄호)
+    const detoured = workReport({ status: "done", result: { summary: "최저가는 생수 2L 12개 5,900원이에요" }, ended: null, goal: "생수 최저가", detours: [{ site: "coupang.com" }] })!;
+    assert.match(detoured.state, /제한: 쿠팡의 일부 페이지가 막혀 열리는 다른 페이지로 대신 봤어요/);
+    assert.match(detoured.state, /end your answer with this limit in one short line in brackets/);
+    assert.equal(detoured.say, "최저가는 생수 2L 12개 5,900원이에요 (쿠팡의 일부 페이지가 막혀 열리는 다른 페이지로 대신 봤어요)");
+    assert.ok(!workReport({ status: "done", result: { summary: "끝" }, ended: null, goal: "x" })!.state.includes("제한:"), "제한이 없으면 줄도 없다");
   });
 
   await rule("5c) 작업 서버 → 사이트 — blocked 는 사이트 이름 · 종류만 고른 모양으로 넘어온다", async () => {
@@ -197,14 +231,16 @@ async function main() {
     const { ownerAlias } = await import("../lib/agent/remote/token");
     const KEY = "k".repeat(40), identity = { userId: "user-op", email: "op@example.com", ownerHash: "hash-op" };
     const owner = await ownerAlias(KEY, identity.userId);
-    const reply = (blocked: unknown) => async () => new Response(JSON.stringify({ id: "run-1", owner, recipeId: "", status: "failed", steps: [], handoff: null, result: null, ended: "정부24가 서버 브라우저 접속을 막았어요", startedAt: 1, endedAt: 2, blocked }), { status: 200, headers: { "content-type": "application/json" } });
-    const deps = (blocked: unknown) => ({ env: { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY }, fetch: reply(blocked) as unknown as typeof fetch, isOperator: (email: string) => email === "op@example.com", loadPlan: async () => null, countDailyStart: async () => true, now: () => new Date("2026-12-04T03:00:00Z") });
+    const reply = (blocked: unknown, detours?: unknown) => async () => new Response(JSON.stringify({ id: "run-1", owner, recipeId: "", status: "failed", steps: [], handoff: null, result: null, ended: "정부24가 서버 브라우저 접속을 막았어요", startedAt: 1, endedAt: 2, blocked, detours }), { status: 200, headers: { "content-type": "application/json" } });
+    const deps = (blocked: unknown, detours?: unknown) => ({ env: { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY }, fetch: reply(blocked, detours) as unknown as typeof fetch, isOperator: (email: string) => email === "op@example.com", loadPlan: async () => null, countDailyStart: async () => true, now: () => new Date("2026-12-04T03:00:00Z") });
     const good = await readAgentRun(identity, "run-1", deps({ site: "plus.gov.kr", kind: "blocked", signal: "차단 주소" }) as never);
     assert.deepEqual((good.body as { run: RunState }).run.blocked, { site: "plus.gov.kr", kind: "blocked", signal: "차단 주소" });
     for (const bad of [{ site: "plus.gov.kr", kind: "nope" }, { site: "<script>", kind: "blocked" }, "blocked", null]) {
       const read = await readAgentRun(identity, "run-1", deps(bad) as never);
       assert.equal((read.body as { run: RunState }).run.blocked, undefined, `모양이 틀리면 싣지 않는다: ${JSON.stringify(bad)}`);
     }
+    const detoured = await readAgentRun(identity, "run-1", deps(null, [{ site: "coupang.com", text: "화면 글" }, { site: "<x>" }, "y"]) as never);
+    assert.deepEqual((detoured.body as { run: RunState }).run.detours, [{ site: "coupang.com" }], "대신 본 사이트도 이름만 고른다");
   });
 
   await rule("6) 손님에게 가는 고정 문장 — 내부 말 없음 · 해요체", async () => {
