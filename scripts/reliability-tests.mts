@@ -137,6 +137,7 @@ suites.push("blocked-site-fallback");
 suites.push("compare-tasks");
 suites.push("migration-uniqueness");
 suites.push("device-browser");
+suites.push("entry-gate");
 // 앱 자동 시험 장치(scripts/app-e2e/run.sh)의 규칙 — 아이폰 · 안드로이드 같은 단계, 결과 표, 시험 빌드는 복사본만 · 내려받기 없음
 suites.push("app-e2e");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));

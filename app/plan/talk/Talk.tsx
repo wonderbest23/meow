@@ -234,9 +234,10 @@ function Conversation({ extras }: { extras: boolean }) {
     try {
       const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
       if (!res.ok || !res.body) {
-        const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
+        const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
         const why = body?.error?.message;
         if (said.report) fail(why || TALK_MESSAGES.failed); else if (why) refused(why); else offline();
+        if (body?.error?.code === "ENTRY_INVITE_REQUIRED") window.location.assign("/plan/entry"); // 입장 제한 — 초대 코드 넣는 화면(lib/entry/gate.ts)
       } else {
         reached = true; attached.current.delete(said.id);
         pending.current.delete(said.id); if (!pending.current.size) setCut(false);
