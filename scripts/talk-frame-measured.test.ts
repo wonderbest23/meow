@@ -182,8 +182,8 @@ async function main() {
     assert.match(talk, /data-on=\{draft\.trim\(\) \? "" : undefined\}/, "글이 있을 때만 보내기 원이 켜진다");
     assert.match(talk, /data-multi=\{multi \? "" : undefined\}/, "여러 줄 상태");
     const multi = decl(talkCss, ".composer[data-multi]");
-    assert.equal(multi["grid-template-areas"], '"text text text" "plus . send"', "여러 줄이면 글은 위 칸 꽉, + · 보내기는 아래 줄");
-    assert.equal(decl(talkCss, ".composer")["grid-template-areas"], '"plus text send"');
+    assert.equal(multi["grid-template-areas"], '"text text text text" "plus . mic send"', "여러 줄이면 글은 위 칸 꽉, + · 🎤 · 보내기는 아래 줄");
+    assert.equal(decl(talkCss, ".composer")["grid-template-areas"], '"plus text mic send"', "[+] 글 🎤 ●(명세 10 §3-10 — 🎤 칸은 음성이 꺼진 계정에선 비어 폭 0)");
   });
 
   await rule("R-PRESS-1 길게 누르기 — 화면 10% 어둡게 · 말풍선 1.04 · 곁 상자 170 r20 · 줄 36 · 16 #4C4C4C · 아이콘 20 · 되돌리기 #F96E6E 손님 말에만", () => {

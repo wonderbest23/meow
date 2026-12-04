@@ -1,0 +1,36 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { talkMemoryServer } from "../../../../../../lib/talk/memory-server";
+import { memoryParagraphs, memoryWhen } from "../../../../../../lib/talk/memory-view";
+import { talkPageGate } from "../../../../../../lib/talk/server";
+import { TalkLogin } from "../../../TalkLogin";
+import styles from "../../profile.module.css";
+
+export const metadata: Metadata = { title: "기억 | 오늘창업" };
+export const dynamic = "force-dynamic";
+const PATH = /^[A-Za-z0-9_-]{8,64}$/;
+
+/*
+ * 기억 하나(에피소드 상세) — 참고 앱 실측(10 문서 12-2): 하위 화면(← 원) · 제목 22 굵게(두 줄) · 날짜 · 시각 15 회색 · 본문 17 문단들(`코드` 는 고정폭 회색 바탕).
+ * 참고 앱 오른쪽 위 ✎(고치기)는 누른 뒤 화면을 재지 못해 넣지 않았다(실측 대기). 고치기 · 지우기 길(PATCH · DELETE /api/talk/memories/[path])은 있다.
+ * 문: 프로필과 같다(자율 채팅 문 + 기억 스위치 + 운영자). 남의 기억 · 없는 번호면 404.
+ */
+export default async function TalkMemoryPage({ params }: { params: Promise<{ path: string }> }) {
+  const gate = await talkPageGate();
+  if (!gate.ok) { if (gate.why === "login") return <TalkLogin />; notFound(); }
+  const memory = talkMemoryServer({ operator: gate.operator });
+  const { path } = await params;
+  if (!memory || !PATH.test(path)) notFound();
+  const row = await memory.get(gate.identity.ownerHash, path);
+  if (!row) notFound();
+  return <main className={`${styles.page} ${styles.detail}`} data-talk-memory={row.path}>
+    <Link href="/plan/talk/profile" className={styles.back} aria-label="기억 목록으로 돌아가기" data-talk-profile-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
+    <h1 className={styles.detailTitle} data-memory-detail-title="">{row.title}</h1>
+    <p className={styles.detailDate} data-memory-detail-date=""><time dateTime={row.at}>{memoryWhen(row.at)}</time></p>
+    <div className={styles.body} data-memory-detail-body="">
+      {memoryParagraphs(row.content).map((parts, index) => <p key={index}>{parts.map((part, at) => part.code ? <code key={at}>{part.text}</code> : <span key={at}>{part.text}</span>)}</p>)}
+    </div>
+  </main>;
+}

@@ -11,7 +11,7 @@ import { FCM_SECRET_NAMES, fakeFcmSender, fcmAssertion, fcmConfig, fcmSender } f
 import { apnsJwt, apnsSender, fakeSender } from "../lib/push/apns";
 import { accountTagFor, cleanRegistration, memoryPushStore } from "../lib/push/app-devices";
 import { appPushChannel } from "../lib/push/app-channel";
-import { listPushDisplays, registerPushDevice, removePushDevice, savePushDisplay, type PushServiceDeps } from "../lib/push/service";
+import { isAppRegistration, listPushDisplays, registerPushDevice, removePushDevice, savePushDisplay, type PushServiceDeps } from "../lib/push/service";
 import { APP_DEVICE_TABLES, removeAppDeviceRows } from "../lib/push/rows-delete";
 import { AI_CONSENT_EXEMPT, AI_CONSENT_ROUTES, routePattern } from "../lib/consent/ai-routes";
 import { MIGRATION_CHECKS } from "../lib/schema-readiness";
@@ -417,7 +417,13 @@ const DEVICE_A = "11111111-2222-4333-8444-555555555555", DEVICE_B = "99999999-22
 
 /* ── 10) 탈퇴 · 길 표 · 마이그레이션 점검 · 연결 ── */
 {
-  const sql = read("supabase/migrations/20261206120000_app_push_devices.sql") + read("supabase/migrations/20261206130000_vault_device_keys.sql");
+  const appSql = read("supabase/migrations/20261204150834_app_push_columns.sql");
+  // 기기 표 push_devices 는 웹 푸시(#596)의 표 — 앱은 만들지 않고 칸만 더한다(NOT NULL 은 기본값과 함께)
+  assert.ok(!/create table (if not exists )?public\.push_devices\b/.test(appSql.replace(/--[^\n]*/g, "")), "앱 마이그레이션은 push_devices 를 다시 만들지 않는다");
+  for (const name of ["start_token", "task_progress", "account_tag"]) assert.match(appSql, new RegExp(`alter table public\\.push_devices add column if not exists ${name}\\b`), `push_devices.${name} 는 칸 더하기로`);
+  for (const line of appSql.split("\n").filter((item) => /add column/.test(item) && /not null/.test(item))) assert.match(line, /default /, `NOT NULL 칸은 기본값과 함께 — ${line.trim()}`);
+  assert.match(appSql, /to_regclass\('public\.push_devices'\) is null then\s*raise exception/, "push_devices 가 없으면 칸이 빠진 채 지나가지 않고 멈춘다");
+  const sql = appSql + read("supabase/migrations/20261204150835_vault_device_keys.sql");
   const created = [...sql.matchAll(/create table if not exists public\.(\w+)/g)].map((match) => match[1]).sort();
   assert.deepEqual(APP_DEVICE_TABLES.map((item) => item.table).sort(), created, "새 표는 모두 탈퇴 삭제 목록에");
   const rows: Record<string, Array<Record<string, string>>> = Object.fromEntries(created.map((table) => [table, [{ user_id: USER_A }, { user_id: USER_A }, { user_id: USER_B }]]));
@@ -425,17 +431,26 @@ const DEVICE_A = "11111111-2222-4333-8444-555555555555", DEVICE_B = "99999999-22
   const removed = await removeAppDeviceRows(fake as never, USER_A);
   for (const table of created) { assert.equal(removed[table], 2, `${table}: 그 계정 줄을 지운다`); assert.equal(rows[table].length, 1, `${table}: 남의 줄은 남는다`); }
   const missing = { from: () => ({ delete: () => ({ eq: async () => ({ error: { code: "PGRST205" }, count: null }) }) }) };
-  assert.equal((await removeAppDeviceRows(missing as never, USER_A)).push_devices, 0, "표가 없어도 탈퇴는 이어진다");
-  assert.match(read("lib/account-delete.ts"), /removeAppDeviceRows\(supabase, userId\)/, "회원 탈퇴가 기기 · 금고 열쇠 표를 지운다");
+  assert.equal((await removeAppDeviceRows(missing as never, USER_A)).push_progress_displays, 0, "표가 없어도 탈퇴는 이어진다");
+  assert.match(read("lib/account-delete.ts"), /removeAppDeviceRows\(supabase, userId\)/, "회원 탈퇴가 진행 표시 · 금고 열쇠 표를 지운다");
+  assert.match(read("lib/account-delete.ts"), /removePushDeviceRows\(supabase, userId\)/, "기기 표(웹 · 앱 줄 모두)는 웹 푸시 쪽 삭제가 지운다");
 
   for (const path of ["/api/push/devices", "/api/push/devices/[deviceId]", "/api/push/displays"]) {
     assert.ok(AI_CONSENT_EXEMPT.some((item) => item.path === path && item.why.length > 10), `${path}: AI 동의 표의 '막지 않는 길'에 까닭과 함께`);
     assert.ok(!AI_CONSENT_ROUTES.some((item) => routePattern(item.path).test(path)), `${path}: AI 를 부르지 않는다`);
     assert.ok(existsSync(new URL(`../app${path}/route.ts`, import.meta.url)), `${path}: 길 파일`);
   }
-  const check = MIGRATION_CHECKS.find((item) => item.file === "20261206120000_app_push_devices.sql");
+  const check = MIGRATION_CHECKS.find((item) => item.file === "20261204150834_app_push_columns.sql");
   assert.deepEqual(check?.onlyWhen?.env, "PUSH_ENABLED", "스위치가 꺼져 있으면 운영 상태 '준비됨'이 그대로");
-  assert.deepEqual(check?.tables?.sort(), ["push_devices", "push_progress_displays"]);
+  assert.deepEqual(check?.tables, ["push_progress_displays"]);
+  assert.deepEqual(check?.columns, [["push_devices", "start_token"], ["push_devices", "task_progress"], ["push_devices", "account_tag"]], "앱이 더한 칸도 운영 점검");
+  // 같은 POST 길을 웹 푸시와 나눠 쓴다 — 앱 몸통(platform ios · android)만 앱 길로
+  const route = read("app/api/push/devices/route.ts");
+  assert.match(route, /if \(isAppRegistration\(body\)\) return pushJson\(await registerPushDevice\(await agentIdentity\(\), body, pushServiceDeps\(\)\)\);/, "앱 등록은 앱 길로");
+  assert.equal(isAppRegistration({ platform: "ios" }), true);
+  assert.equal(isAppRegistration({ platform: "android" }), true);
+  assert.equal(isAppRegistration({ device_id: "x", endpoint: "https://fcm.googleapis.com/x", keys: {} }), false, "웹 푸시 몸통은 웹 길로");
+  assert.equal(isAppRegistration({ platform: "web" }), false);
   // 작업 알림 길에 끼워짐 · 받을 곳에 기기
   const notices = read("lib/agent/remote/notices.ts");
   assert.match(notices, /iosPush: appPushChannelFromEnv\(\)/, "작업 알림이 앱 푸시 길을 쓴다");

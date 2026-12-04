@@ -7,7 +7,8 @@ import type { TaskProgressContent } from "./progress";
  *       진행 표시를 보여 줄 수 있나(task_progress) · 내용 숨김(content_hidden). 로그아웃이면 그 기기 등록을 지운다.
  *       아이폰만: 진행 표시 시작 토큰(start_token) — 앱이 꺼져 있어도 서버가 잠금 화면 진행 표시를 띄울 수 있게.
  *       앱을 열면 서버의 진행 중 표시 목록과 맞춘다(명세 04 2-6) — 목록은 기기마다 마지막으로 보낸 내용 · 번호.
- * 저장: 운영 DB 표 push_devices · push_progress_displays(supabase/migrations/20261206120000_app_push_devices.sql, 서비스 열쇠로만).
+ * 저장: 운영 DB 표 push_devices(웹 푸시 #596 의 표 — 같은 표 · 다른 줄, provider 'apns' | 'fcm') · push_progress_displays
+ *   (앱 칸 · 진행 표시: supabase/migrations/20261204150834_app_push_columns.sql, 서비스 열쇠로만). 웹 푸시 줄(provider 'webpush')은 읽지도 고치지도 않는다.
  * 토큰은 답 · 로그에 싣지 않는다.
  */
 
@@ -16,6 +17,10 @@ export type PushRegistration = { deviceId: string; token: string; platform: "ios
   startToken: string | null };
 export type PushDevice = PushRegistration & { userId: string; accountTag: string; disabledAt: string | null };
 export type ProgressDisplay = { deviceId: string; displayId: string; userId: string; activityToken: string | null; stamp: number; content: TaskProgressContent | null; endedAt: string | null };
+
+/** 같은 표의 앱 줄 — 아이폰은 애플(APNs) 직접, 안드로이드는 파이어베이스(FCM). 웹 푸시 줄은 'webpush' */
+export const APP_PROVIDERS = ["apns", "fcm"] as const;
+export const providerFor = (platform: "ios" | "android") => (platform === "ios" ? "apns" : "fcm");
 
 const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TOKEN = /^[0-9a-f]{64,200}$/;
@@ -109,21 +114,21 @@ export function supabasePushStore(db: SupabaseClient): PushDeviceStore {
   const now = () => new Date().toISOString();
   return {
     async register(userId, accountTag, reg) {
-      check((await db.from("push_devices").upsert({ device_id: reg.deviceId, user_id: userId, platform: reg.platform, token: reg.token, start_token: reg.startToken, app_build: reg.appBuild, task_progress: reg.taskProgress, content_hidden: reg.contentHidden, account_tag: accountTag, last_seen_at: now(), disabled_at: null, disabled_why: null }, { onConflict: "device_id" })).error);
+      check((await db.from("push_devices").upsert({ device_id: reg.deviceId, user_id: userId, platform: reg.platform, provider: providerFor(reg.platform), token: reg.token, start_token: reg.startToken, app_build: reg.appBuild, task_progress: reg.taskProgress, content_hidden: reg.contentHidden, account_tag: accountTag, last_seen_at: now(), disabled_at: null, disabled_why: null }, { onConflict: "device_id" })).error);
     },
     async remove(userId, deviceId) {
-      const result = await db.from("push_devices").delete({ count: "exact" }).eq("user_id", userId).eq("device_id", deviceId);
+      const result = await db.from("push_devices").delete({ count: "exact" }).eq("user_id", userId).eq("device_id", deviceId).in("provider", [...APP_PROVIDERS]);
       check(result.error);
       return result.count ?? 0;
     },
     async list(userId) {
-      const result = await db.from("push_devices").select("device_id,user_id,platform,token,start_token,app_build,task_progress,content_hidden,account_tag,disabled_at").eq("user_id", userId);
+      const result = await db.from("push_devices").select("device_id,user_id,platform,token,start_token,app_build,task_progress,content_hidden,account_tag,disabled_at").eq("user_id", userId).in("provider", [...APP_PROVIDERS]);
       check(result.error);
       return ((result.data ?? []) as DeviceRow[]).map(device);
     },
     async disable(deviceId, why) { check((await db.from("push_devices").update({ disabled_at: now(), disabled_why: why.slice(0, 40) }).eq("device_id", deviceId)).error); },
     async saveActivity(userId, deviceId, displayId, token) {
-      const owned = await db.from("push_devices").select("device_id").eq("user_id", userId).eq("device_id", deviceId).maybeSingle();
+      const owned = await db.from("push_devices").select("device_id").eq("user_id", userId).eq("device_id", deviceId).in("provider", [...APP_PROVIDERS]).maybeSingle();
       check(owned.error);
       if (!owned.data) return false;
       check((await db.from("push_progress_displays").upsert({ device_id: deviceId, display_id: displayId, user_id: userId, activity_token: token, ended_at: null, updated_at: now() }, { onConflict: "device_id,display_id" })).error);
