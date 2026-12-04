@@ -32,6 +32,7 @@ rule("Y-35 · Y-36 둘러보기 칩 · [시작] 글 굵기 = 앱 글꼴 표(medi
   const css = read("app/plan/explore/explore.module.css");
   assert.equal(decl(css, ".chip")["font-weight"], WEIGHT[T.typography.typeCapsuleLabel.weight]);
   assert.equal(decl(css, ".start")["font-weight"], WEIGHT[T.typography.typeButtonLabel.weight]);
+  assert.equal(decl(read("app/plan/talk/talk.module.css"), ".chip")["font-weight"], WEIGHT[T.typography.typeCapsuleLabel.weight], "대화 보기 칩도 같은 칩");
 });
 
 rule("Y-34 아래 시트 움직임 = sheet-present · 막 = dim-fade", () => {
