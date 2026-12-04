@@ -30,8 +30,9 @@ export function fileItems(plans: FilePlan[], homepages: Record<string, HomepageS
 const KST = 9 * 3600_000;
 const koreaDay = (at: number) => Math.floor((at + KST) / 86400_000);
 
-export function fileGroups(items: FileItem[], now = Date.now()): Array<{ label: string; items: FileItem[] }> {
-  const groups: Array<{ label: string; items: FileItem[] }> = [];
+/** 날짜 묶음 — 새 것이 위로 정렬된 줄(보관함 파일 · 결과물 lib/artifacts/files.ts)을 오늘 · 어제 · M월 D일로 */
+export function fileGroups<T extends { at: number }>(items: T[], now = Date.now()): Array<{ label: string; items: T[] }> {
+  const groups: Array<{ label: string; items: T[] }> = [];
   for (const item of items) {
     const diff = koreaDay(now) - koreaDay(item.at);
     const day = new Date(item.at + KST);

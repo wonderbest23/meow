@@ -4,9 +4,14 @@ import { useState } from "react";
 import { AgentApprovalCard, type ApprovalView } from "../../../components/agent-approval-card";
 import { AgentBrowserCard } from "../../../components/agent-browser-card";
 import { AgentChoiceCard, type ChoiceView } from "../../../components/agent-choice-card";
+import { AgentIdentityCard } from "../../../components/agent-identity-card";
+import { TalkPill } from "../../../components/talk-pill";
+import { TalkCompareCard } from "../../../components/talk-compare-card";
 import theme from "../../../components/workspace-theme.module.css";
 import { approvalSaid } from "../../../lib/agent/run/approval";
+import type { TalkCompare } from "../../../lib/talk/compare";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
+import { TalkCardView } from "../../plan/talk/TalkCards";
 import { TalkFrame } from "../../plan/talk/TalkFrame";
 import styles from "../../plan/talk/talk.module.css";
 
@@ -20,6 +25,20 @@ const VIEW: ApprovalView = {
 };
 const CHOICE: ChoiceView = { question: "어느 것을 볼까요?", options: [{ id: "o1", label: "강남점 안내" }, { id: "o2", label: "홍대점 안내" }, { id: "o3", label: "회원 가격" }] };
 const pending = () => new Promise<never>(() => undefined);
+const none = () => undefined;
+/* 우리에게만 있는 카드(명세 10 §7) — 틀은 그대로, 단추만 잰 부품. 사업계획서 만들기 카드만 승인 카드 부품 그대로(09 §5-1). 누르지 않으면 아무 데도 묻지 않는다 */
+const ours = { live: true, hasPlan: false, onOpen: none, onPlanReady: none, onWork: none, onSay: none, onLine: none, onApproved: none, onKept: none };
+/* 비교 카드(명세 16 §2) — 가짜 상품 · 그린 그림. 셋째 이름은 길게 해 한 줄 … 자름을 본다 */
+const BOTTLES = (n: number) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="#fff"/>${Array.from({ length: n }, (_, i) => `<rect x="${22 + i * 22}" y="24" width="16" height="84" rx="6" fill="#bcd3e0"/>`).join("")}</svg>`)}`;
+const COMPARE: TalkCompare = {
+  emoji: "💧", title: "생수 2L × 12개 최저가 비교", line: "많이 팔린 목록 기준으로 확인한 2L 12개입 빠른 배송 최저가 3개예요.", columns: ["상품", "가격"],
+  rows: [{ name: "가람 생수 무라벨", value: "5,840원" }, { name: "나래 샘물", value: "5,990원" }, { name: "다솜 생수 무라벨", value: "6,020원" }],
+  items: [
+    { name: "가람 생수 무라벨 (2L × 12개)", sub: "5,840원 · 내일(토) 도착", url: "https://shop.example/p/1", image: BOTTLES(2) },
+    { name: "나래 샘물 (2L × 12개)", sub: "5,990원 · 내일(토) 도착", url: "https://shop.example/p/2", image: BOTTLES(3) },
+    { name: "다솜 생수 무라벨 큰 묶음 상품 이름이 아주 긴 경우 (2L × 12개)", sub: "6,020원 · 내일(토) 도착", url: "https://shop.example/p/3", image: BOTTLES(4) },
+  ],
+};
 
 /* /plan 화면과 같은 바깥 표식(app/plan/layout.tsx 의 plan-ui · 테마) — 없으면 globals.css 의 사이트 전역 단추 정규화(모서리 · 굵기 !important)가 카드 단추를 덮는다 */
 export default function TalkCardsFixture() {
@@ -42,6 +61,16 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-card-fixture="browser-live"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} since={Date.now() - 65_000} onOpen={() => undefined} /></div>
         <div className={styles.turn} data-card-fixture="browser-expired"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} expired onReopen={() => setSaid((list) => [...list, BROWSER_REOPEN_SAID])} reopened={said.length > 0} /></div>
         {said.map((text, index) => <div key={index} className={styles.mine}><p className={styles.me} data-talk-message="user" data-reopen-said="">{text}</p></div>)}
+        {/* 우리에게만 있는 카드 — 사업계획서 만들기(승인 카드 부품) · 결과물 · 본인확인 · 보기 칩 · 다시 들어왔을 때 줄 */}
+        <div className={styles.turn} data-card-fixture="plan-confirm"><TalkCardView {...ours} card={{ kind: "confirm-plan", id: "c1", planId: "p-preview", title: "사업계획서", line: "지금까지 정한 내용으로 만들어요.", revision: 1 }} /></div>
+        <div className={styles.turn} data-card-fixture="result"><TalkCardView {...ours} card={{ kind: "result", id: "r1", planId: "p-preview", what: "plan", title: "사업계획서", line: "만들어 둔 계획서가 있어요.", href: "/plan/document?planId=p-preview" }} /></div>
+        <div className={styles.turn} data-card-fixture="identity"><AgentIdentityCard app="정부24" onSaved={none} onSkip={none} /></div>
+        <div className={styles.chips} data-side="ai" data-card-fixture="chips"><button type="button" className={styles.chip}>강남점</button><button type="button" className={styles.chip}>홍대점</button><button type="button" className={styles.chip}>이어서 해 줘</button></div>
+        <div className={styles.resume} data-side="ai" data-card-fixture="resume"><p><span>여기까지 했어요</span>사업 내용을 적어 뒀어요. 다음은 <b>사업계획서 만들기</b>예요.</p><TalkPill onClick={none}>사업계획서 만들기</TalkPill></div>
+        {/* 비교 카드 — 맡긴 일의 결과(작업 서버 자료로 만든 카드) → 다음 말풍선이 요약. 단추 실측 규칙(⑰)과 따로 ⑲ 가 잰다 */}
+        <div className={styles.mine}><p className={styles.me} data-talk-message="user">생수 2L 12개 최저가 찾아 줘</p></div>
+        <div className={styles.turn} data-compare-fixture=""><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={COMPARE} /></div>
+          <p className={styles.ai}>가장 싼 건 가람 생수 무라벨 5,840원이에요.</p></div>
       </div>
     </div></div></div>
   </TalkFrame></div>;

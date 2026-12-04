@@ -9,7 +9,9 @@ export const PEOPLE_GROUPS = [
   { id: "partner", label: "거래처" },
 ] as const;
 export type PeopleGroupId = (typeof PEOPLE_GROUPS)[number]["id"];
-export type Person = { id: string; name: string; group: PeopleGroupId; at: number };
+/** 공개 범위 단계 — AI 가 이 사람과 이야기할 때 사장님에 대해 어디까지 말할지(참고 앱 실측 명세 10 §12-4: 4단계 · 채운 점 수 = 단계 · 기본 = 가장 적게). 없으면 1 */
+export type PersonLevel = 1 | 2 | 3 | 4;
+export type Person = { id: string; name: string; group: PeopleGroupId; at: number; level?: PersonLevel };
 export type PeopleStorage = Pick<Storage, "getItem" | "setItem">;
 export const PERSON_NAME_MAX = 40;
 
@@ -18,6 +20,24 @@ const isPerson = (value: unknown): value is Person => {
   const row = value as Partial<Person> | null;
   return !!row && typeof row.id === "string" && typeof row.name === "string" && row.name.trim().length > 0 && typeof row.group === "string" && groupIds.has(row.group) && typeof row.at === "number";
 };
+
+/**
+ * 단계 표 — 이름 · 한 줄(단계 줄) · 설명(자세히 시트) · 예시 대화(상대 → 내 AI). 문구는 우리 말(참고 앱 문구 원문은 쓰지 않는다 — 역할만 같다).
+ * 지금은 이 기기에만 적어 두는 설정이다. AI 가 사람에게 직접 연락하는 기능(직원 연결)이 생기면 그 길이 이 값을 읽는다.
+ */
+export const PERSON_LEVELS: ReadonlyArray<{ level: PersonLevel; dots: PersonLevel; name: string; line: string; detail: string; examples: ReadonlyArray<{ side: "them" | "mine"; text: string }> }> = [
+  { level: 1, dots: 1, name: "처음 만난 사이", line: "제 이야기는 빼고 용건만 전해요", detail: "맡긴 일에 필요한 말만 해요. 일정 · 근황 · 연락처는 말하지 않아요.",
+    examples: [{ side: "them", text: "사장님 요즘 바쁘세요?" }, { side: "mine", text: "그건 말씀드리기 어려워요. 견적서 건으로 연락드렸어요." }] },
+  { level: 2, dots: 2, name: "아는 사이", line: "안부 · 관심사까지 말해요", detail: "가벼운 안부와 요즘 관심 있는 일까지는 말해요. 일정과 위치는 말하지 않아요.",
+    examples: [{ side: "them", text: "사장님 요즘 어떠세요?" }, { side: "mine", text: "잘 지내세요. 요즘 새 메뉴 준비에 관심이 많으세요." }] },
+  { level: 3, dots: 3, name: "가까운 사이", line: "빈 시간 · 근황까지 말해요", detail: "언제 시간이 되는지와 요즘 근황까지 말해요. 자세한 일정과 위치는 말하지 않아요.",
+    examples: [{ side: "them", text: "이번 주에 잠깐 뵐 수 있을까요?" }, { side: "mine", text: "목요일 오후가 비어 있으세요." }] },
+  { level: 4, dots: 4, name: "모두 나누는 사이", line: "자세한 일정 · 위치까지 말해요", detail: "지금 어디서 무엇을 하는지, 일정에 무엇이 있는지까지 모두 말해요.",
+    examples: [{ side: "them", text: "사장님 지금 어디 계세요?" }, { side: "mine", text: "가게에서 재료 정리 중이세요. 6시에 끝나요." }, { side: "them", text: "화요일 3시에 볼 수 있을까요?" }, { side: "mine", text: "3시엔 거래처 미팅이 있어요. 4시 반 뒤면 돼요." }] },
+];
+const LEVELS = new Set<number>([1, 2, 3, 4]);
+/** 이 사람의 단계 — 없거나 망가졌으면 1 */
+export const personLevel = (person: Pick<Person, "level">): PersonLevel => (typeof person.level === "number" && LEVELS.has(person.level) ? person.level : 1);
 
 export function readPeople(storage: PeopleStorage): Person[] {
   try {
@@ -37,6 +57,20 @@ export function addPerson(storage: PeopleStorage, input: { name: string; group: 
   const person: Person = { id: `p_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`, name, group: input.group, at: now };
   write(storage, [...readPeople(storage), person]);
   return person;
+}
+
+/** 사람 프로필 주소(참고 앱 실측 명세 10 §12-4 — 사람을 누르면 프로필) */
+export const personHref = (id: string) => `/plan/people/${encodeURIComponent(id)}`;
+export const findPerson = (storage: PeopleStorage, id: string): Person | null => readPeople(storage).find((person) => person.id === id) ?? null;
+
+/** 단계를 바꾸고 그 사람을, 없는 사람 · 1~4 밖이면 null */
+export function setPersonLevel(storage: PeopleStorage, id: string, level: PersonLevel): Person | null {
+  if (!LEVELS.has(level)) return null;
+  const people = readPeople(storage), at = people.findIndex((person) => person.id === id);
+  if (at < 0) return null;
+  const next = { ...people[at], level };
+  write(storage, people.map((person, index) => (index === at ? next : person)));
+  return next;
 }
 
 export function removePerson(storage: PeopleStorage, id: string) {

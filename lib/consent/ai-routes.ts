@@ -98,6 +98,10 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/talk/offers/impressions", why: "제안이 보였다고 세기 — AI 를 부르지 않는다" },
   { path: "/api/talk/notification-settings", why: "알림 설정('에이전트가 스스로 한 일') 저장 — AI 를 부르지 않는다" },
   { path: "/api/push/devices", why: "알림 받을 기기(웹 푸시) 등록 · 지우기 — AI 를 부르지 않는다" },
+  { path: "/api/artifacts", why: "보관함 결과물 목록 읽기(GET) — AI 를 부르지 않는다. 결과물을 만드는 AI 는 /api/talk 에서 동의를 먼저 거친다" },
+  { path: "/api/artifacts/[id]", why: "결과물 한 개 · 판 읽기(GET) · 지우기(DELETE) — AI 를 부르지 않는다" },
+  { path: "/api/artifacts/[id]/file", why: "문서 파일 · 그림 받기(GET) — 저장된 내용으로 파일만 그린다, AI 를 부르지 않는다" },
+  { path: "/api/artifacts/[id]/state", why: "미니앱 저장 칸 읽기 · 쓰기 — AI 를 부르지 않는다" },
 ];
 
 const patternCache = new Map<string, RegExp>();

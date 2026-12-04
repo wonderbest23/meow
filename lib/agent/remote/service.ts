@@ -11,6 +11,7 @@ import { autoVault, koreaToday, VAULT_INPUT, withTyped } from "../vault";
 import { liveVaultRows } from "../vault-api";
 import type { SealedStore } from "../vault-sealed/store";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
+import { cleanCompare } from "../../talk/compare";
 import { dailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
 
@@ -149,9 +150,23 @@ function publicState(json: Record<string, unknown>, runId: string): PublicRunSta
     activity: cleanActivity(state.activity), request: cleanRequest(state.request), requests: Array.isArray(state.requests) ? state.requests.map(cleanRequest).filter((item): item is AgentRequest => item !== null).slice(-20) : [],
     steps: Array.isArray(state.steps) ? state.steps.map((step) => ({ n: Number(step.n), at: Number(step.at), by: step.by, text: String(step.text ?? "") })) : [],
     handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}), ...(state.handoff.approve && typeof state.handoff.approve.app === "string" ? { approve: { app: state.handoff.approve.app.slice(0, 20) } } : {}) } : null,
-    result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}) } : null,
+    result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}), ...(cleanCompare(state.result.compare) ? { compare: cleanCompare(state.result.compare) } : {}) } : null,
     ended: state.ended ? String(state.ended) : null, startedAt: Number(state.startedAt ?? 0), endedAt: state.endedAt == null ? null : Number(state.endedAt),
+    ...cleanBlocked(state.blocked), ...cleanDetours(state.detours),
   };
+}
+
+/** 일부 페이지만 막혀 다른 페이지로 대신 본 사이트 — 사이트 이름(주소 끝)만, 셋까지 */
+function cleanDetours(raw: unknown): { detours?: Array<{ site: string }> } {
+  const list = Array.isArray(raw) ? raw.flatMap((item) => (item && typeof item === "object" && typeof (item as { site?: unknown }).site === "string" && /^[a-z0-9.-]{1,100}$/.test((item as { site: string }).site) ? [{ site: (item as { site: string }).site }] : [])).slice(0, 3) : [];
+  return list.length ? { detours: list } : {};
+}
+
+/** 사이트가 서버 브라우저를 막아서 끝났다는 표시 — 사이트 이름(주소 끝) · 종류 둘만, 모양이 맞을 때만(대화가 다음 길을 고르는 데 쓴다 · lib/agent/site-routes.ts) */
+function cleanBlocked(raw: unknown): { blocked?: NonNullable<RunState["blocked"]> } {
+  const input = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
+  if (!input || (input.kind !== "blocked" && input.kind !== "install") || typeof input.site !== "string" || !/^[a-z0-9.-]{1,100}$/.test(input.site)) return {};
+  return { blocked: { site: input.site, kind: input.kind, signal: typeof input.signal === "string" ? input.signal.replace(/\s+/g, " ").slice(0, 40) : "" } };
 }
 
 const liveTicket = async (config: RunnerConfig, runId: string, owner: string): Promise<LiveTicket> =>

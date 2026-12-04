@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import type { WorkCard } from "../lib/work/checklist";
-import { AppButton } from "./app-button";
 import { StatusBadge } from "./status-badge";
+import { TalkPill } from "./talk-pill";
 import styles from "./work-checklist-card.module.css";
 
 /*
  * 서류 준비 상황판 카드 — 대화 안에 넣는다. 내용은 lib/work/checklist.ts 의 boardCard 가 만든 것만 그린다(여기서 판단하지 않는다).
  * 카드마다 단추 하나(자율 채팅 규칙): 부르는 쪽이 지금 할 일 하나를 action 으로 준다(예: 묶음 받기). 없으면 단추가 없다.
  * 줄을 누르면 그 서류를 요청한 원문 문장이 펼쳐진다(단추가 아니라 details — 근거를 늘 확인할 수 있게).
+ * 단추는 참고 앱에서 잰 부품(components/talk-pill — 검정 알약 42 가로 꽉). 카드 틀은 우리 것 그대로(명세 10 §7).
  */
 export function WorkChecklistCard({ card, action, busy = false, children }: { card: WorkCard; action?: { label: string; onClick(): void } | { label: string; href: string; download: string } | null; busy?: boolean; children?: ReactNode }) {
   return <section className={styles.card} data-talk-card="work" data-work-card={card.boardId}>
@@ -33,7 +34,7 @@ export function WorkChecklistCard({ card, action, busy = false, children }: { ca
     </details>}
     {children}
     {action && ("href" in action
-      ? <AppButton variant="secondary" size="small" as="a" href={action.href} download={action.download}>{action.label}</AppButton>
-      : <AppButton variant="secondary" size="small" loading={busy} onClick={action.onClick}>{action.label}</AppButton>)}
+      ? <TalkPill href={action.href} download={action.download}>{action.label}</TalkPill>
+      : <TalkPill loading={busy} onClick={action.onClick}>{action.label}</TalkPill>)}
   </section>;
 }

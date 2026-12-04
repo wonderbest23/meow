@@ -324,6 +324,11 @@ function talkScript(body, system) {
     const task = said.replace(/^.*?\d{1,2}시(?:에|마다)?\s*/, "").trim() || said;
     return { text: "", calls: [{ name: "draft_schedule", input: { name: task.replace(/\s*(해\s*줘|해\s*주세요|부탁해)\s*$/, "").slice(0, 20) || "예약한 일", task, rule } }] };
   }
+  // 결과물 만들기(lib/artifacts/talk.ts — 결과물 스위치를 켠 운영자에게만 도구가 온다): 미니앱 · 문서 · 그림 부탁이면 그 도구를 부른다(만들면 차례가 끝난다 — 결과 걸음이 없다)
+  const offered = name => (body.tools ?? []).some(tool => tool?.name === name);
+  if (offered("make_miniapp") && /미니앱|장부|대시보드|예약표/.test(packed)) return { text: "", calls: [{ name: "make_miniapp", input: { title: /장부/.test(packed) ? "매출 장부" : "할 일 목록", request: said, emoji: /장부/.test(packed) ? "📒" : "✅" } }] };
+  if (offered("make_document") && /문서|PPT|ppt|워드|엑셀|PDF|pdf/.test(packed)) return { text: "", calls: [{ name: "make_document", input: { title: "행사 안내", format: /PPT|ppt/.test(packed) ? "pptx" : /워드/.test(packed) ? "docx" : /엑셀/.test(packed) ? "xlsx" : "pdf", request: said } }] };
+  if (offered("make_image") && /이미지|그림|포스터/.test(packed)) return { text: "", calls: [{ name: "make_image", input: { title: "가게 포스터", request: said, shape: "portrait" } }] };
   if ((named || namedSoon) && request) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: named ? "신청서를 채우고 제출 앞에서 멈출게요." : "", title: `${named ? named[0] : namedSoon} 신청`, emoji: "📝", hint_recipe: named ? named[0] : namedSoon } }] };
   // 설명서 없는 자유 과제 — 말에 https 주소가 있고 부탁이면 그 주소에서 바로 시작한다
   const link = said.match(/https:\/\/[^\s]+/);
