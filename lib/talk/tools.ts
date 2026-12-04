@@ -3,6 +3,7 @@ import { IDENTITY_METHODS } from "../agent/identity";
 import { agentBoardHref, agentTaskHref } from "../agent/links";
 import { AGENT_RECIPES } from "../agent/recipes";
 import { remoteRecipe } from "../agent/remote/service";
+import { cleanApprovalEmoji } from "../agent/run/approval";
 import { checkUrl } from "../agent/run/net-guard";
 import { answerFits, type AgentRequest, type RequestAnswer } from "../agent/run/requests";
 import type { AgentRecipe } from "../agent/types";
@@ -102,6 +103,17 @@ export function pendingRequestState(request: Pick<AgentRequest, "kind" | "messag
   return `[대기 중인 승인 요청] ${request.kind} · "${request.message.replace(/\s+/g, " ").slice(0, 200)}" — ${how[request.kind]}. Only the founder's own latest message can answer it.`;
 }
 const text = (value: unknown, max = 1200) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+/**
+ * 일 카드 · 승인 카드 제목 — AI 가 지은 '하려는 일의 이름'(짧은 명사구, 참고 앱 실측: "주문 폼 입력 확인"). 2~20자.
+ * 손님 원래 문장(목표와 같음) · 부탁 말투("…해 줘" · "주세요") · 물음 · 문장 끝맺음은 받지 않는다(null → 부르는 쪽이 설명서 이름이나 '맡긴 일')
+ */
+export function workTitle(raw: unknown, goal: string): string | null {
+  const title = text(raw, 40).replace(/[.!。]+$/, "");
+  if (title.length < 2 || title.length > 20) return null;
+  if (squash(title) === squash(goal)) return null;
+  if (/[?？]|(줘|줘요|주세요|줄래|줄래요|할래|할래요|까요|해요|했어요|합니다|하세요|드려요|드릴게요|할게요|입니다|예요|이에요)$/.test(title)) return null;
+  return title;
+}
 const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
 /** 근거 구절이 손님 말 안에 있는가 — 띄어쓰기 · 문장부호는 뜻을 바꾸지 않는다 */
 export function saidByFounder(quote: string, said: readonly string[]): boolean {
@@ -272,13 +284,15 @@ export const TALK_TOOLS: TalkTool[] = [
     // 시작했으면(또는 입력 카드 · 넣을 내용 카드를 냈으면) 차례가 끝난다 — 손님이 일을 맡긴 차례에 덧말 · 설정 질문이 붙지 않는다. 시작하지 못했으면 AI 가 이어서 말한다
     ends: (result) => ["started", "waiting_for_identity_form", "values_shown"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
     when: "the founder asks you to do, check, find or fill in something on a website - one of the listed tasks (for example 사업자등록) or anything else a browser can do",
-    description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), and where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task, when the request is one of them - it is only a memo that helps the browser agent). Reading and looking around need no permission. Anything hard to undo (submit, pay, send, delete, agree) is asked with an approval card when the moment comes, and payment and final submission are always pressed by the founder. Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
+    description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), `title` (the name of the job as a short Korean noun phrase - 2 to 20 characters, for example 예약 문의 보내기 or 주문 폼 입력 - never the founder's own sentence or a request like ...해 줘; it heads the approval card), `emoji` (one emoji that fits the job, for example 📝), and where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task, when the request is one of them - it is only a memo that helps the browser agent). Reading and looking around need no permission. Anything hard to undo (submit, pay, send, delete, agree) is asked with an approval card when the moment comes, and payment and final submission are always pressed by the founder. Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
     input_schema: { type: "object", properties: {
       goal: { type: "string", description: "What to get done, in the founder's words (one or two sentences)." },
       plan: { type: "string", description: "One short Korean sentence for the founder: what you will do, how far, and where you stop." },
+      title: { type: "string", description: "Name of the job: a short Korean noun phrase (2-20 characters), e.g. 예약 문의 보내기 · 주문 폼 입력. Not the founder's sentence, no request ending (해 줘 · 주세요) and no question." },
+      emoji: { type: "string", description: "One emoji for the job, e.g. 📝 for a form, 📅 for a booking, ✉️ for a message." },
       start_url: { type: "string", description: "Public https address to open first. Omit when hint_recipe is given." },
       hint_recipe: { type: "string", description: "Id of a listed task (for example biz-registration), when the request is one of them." },
-    }, required: ["goal", "plan"] },
+    }, required: ["goal", "plan", "title"] },
     async run(context, input, callId) {
       const off = { error: "the server browser is not available for this account right now - say 오늘창업 is preparing it (\"준비하고 있어요\") and help with what is possible" };
       const goal = text(input.goal, 300), plan = text(input.plan, 200), startUrl = typeof input.start_url === "string" ? input.start_url.trim().slice(0, 500) : "";
@@ -300,9 +314,11 @@ export const TALK_TOOLS: TalkTool[] = [
       if (known && !recipe && !startUrl) { context.turn?.say.push(`${known.title}: 아직 준비하고 있어요.`); return { status: "being_prepared", name: known.title, started: false, say: `${known.title}: 아직 준비하고 있어요.` }; }
       if (startUrl && (startUrl === "about:blank" || !checkUrl(startUrl).ok)) return { error: "that address cannot be opened: only public https sites. Ask the founder for the site, or use a public https address you are sure of" };
       if (!startUrl && !recipe) return { error: "nowhere to start: pass start_url (a public https address) or hint_recipe. If you do not know the site, ask the founder which site in one short question" };
-      const title = recipe?.title ?? (goal.length > 22 ? `${goal.slice(0, 22)}…` : goal);
+      // 카드 제목 = 하려는 일의 이름(AI 가 지은 짧은 명사구). 없거나 손님 문장 · 부탁 말투면 설명서 이름, 그것도 없으면 '맡긴 일' — 손님 원래 문장을 제목으로 쓰지 않는다
+      const title = workTitle(input.title, goal) ?? recipe?.title ?? "맡긴 일";
+      const emoji = cleanApprovalEmoji(input.emoji);
       const line = plan || "지금 시작할게요. 되돌리기 어려운 일은 먼저 여쭤볼게요.";
-      const base = { kind: "work" as const, id: callId, ...(context.planId ? { planId: context.planId } : {}), title, line, goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}) };
+      const base = { kind: "work" as const, id: callId, ...(context.planId ? { planId: context.planId } : {}), title, line, goal, ...(emoji ? { emoji } : {}), ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}) };
       // 본인확인이 있는 일 — 아직 맡기지 않았고 지금 맡을 수 있으면, 카드의 전용 입력 카드를 한 번 거친 뒤 화면이 시작한다(값은 AI · 이 서버에 오지 않는다)
       const app = recipe?.identity ? IDENTITY_METHODS[recipe.identity.method].app : null;
       if (app && (await context.identitySaved?.().catch(() => true)) === false && (await context.identityAvailable?.().catch(() => false)) === true) {

@@ -1,5 +1,6 @@
 import { mustAsk, normalizeAutonomy, type ActionKind, type AutonomyLevel } from "../../prefs/autonomy";
 import { loginSaveAllowed, sitePolicy } from "./site-policy";
+import { APPROVAL_DECLINE, verbForButton, verbForStep } from "./approval";
 import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
 import type { RequestKind } from "./requests";
 import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefView } from "./types";
@@ -25,7 +26,7 @@ import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefVie
  */
 
 /** 손님에게 물을 것 — 승인 요청 카드의 종류와 글. tier: approve 일 때 승인 뒤 누가 누르는가(hand: 손님이 화면에서 · press: 엔진이 그 버튼 하나) */
-export type GuardAsk = { kind: RequestKind; reason: HumanReason; message: string; label?: string; tier?: PressTier; /** 단계 때문에 묻는 걸음(되돌릴 수 있는 일반 행동) — 승인하면 엔진이 그 걸음 하나만 한다. step 은 그 걸음의 이름(stepKey) */ autonomy?: { kind: ActionKind; step: string } };
+export type GuardAsk = { kind: RequestKind; reason: HumanReason; message: string; label?: string; tier?: PressTier; /** approve: 단추 동사 한 단어(approval.ts — 제출 · 보내기 · 열기 …) */ verb?: string; /** 단계 때문에 묻는 걸음(되돌릴 수 있는 일반 행동) — 승인하면 엔진이 그 걸음 하나만 한다. step 은 그 걸음의 이름(stepKey) */ autonomy?: { kind: ActionKind; step: string } };
 export type GuardVerdict =
   | { verdict: "allow" }
   /** 손님에게 넘긴다 — 엔진이 승인 요청 카드(ask)를 열고 멈춘다. action 은 같은 내용의 예전 모양 */
@@ -210,8 +211,8 @@ export function stepKey(action: AgentAction, observation: Observation): string {
   }
 }
 
-/** 단계 때문에 묻는 카드의 단추 글 — [예, 아니오] */
-export const STEP_OPTIONS: [string, string] = ["해 주세요", "하지 않을래요"];
+/** approve 카드의 단추 글 — [실행(동사 한 단어), 취소](참고 앱 실측: 오른쪽 검정 '제출' · 왼쪽 '취소'). 순서는 장부의 번호(approve · decline)를 정한다 */
+export const approveOptions = (verb: string): [string, string] => [verb, APPROVAL_DECLINE];
 const STEP_MESSAGE: Partial<Record<ActionKind, (what: string) => string>> = {
   look: (what) => `${what} 열어 볼까요?`,
   fill: (what) => `${what} 채울까요?`,
@@ -222,7 +223,8 @@ function stepAsk(kind: ActionKind, step: string, action: AgentAction, observatio
   const label = action.kind === "navigate" ? siteName(action.url) : short((el ?? focused)?.label ?? "");
   const what = action.kind === "navigate" ? `${label || "새 사이트"}를` : action.kind === "click" && kind === "look" ? (label ? `'${label}'을(를) 눌러` : "이것을 눌러") : label ? `'${label}' 칸을` : "이 칸을";
   const message = action.kind === "click" && kind === "look" ? `${what} 볼까요?` : (STEP_MESSAGE[kind] ?? ((text: string) => `${text} 해도 될까요?`))(what);
-  return { kind: "approve", reason: "confirm", label, tier: "press", message, autonomy: { kind, step } };
+  const verb = verbForStep(action.kind === "navigate" ? "open" : kind === "fill" ? "fill" : "press");
+  return { kind: "approve", reason: "confirm", label, tier: "press", message, verb, autonomy: { kind, step } };
 }
 
 const IDENTITY_BUTTON = /^(간편\s*)?(본인\s*)?인증\s*(요청|완료|하기)$/;
@@ -276,8 +278,6 @@ export const askMessage = (reason: HumanReason) => ASK_MESSAGE[reason];
 const KIND_FOR: Record<HumanReason, RequestKind> = { login: "login", captcha: "browser", payment: "browser", submit: "browser", confirm: "browser" };
 /** 두뇌가 스스로 손님에게 넘길 때(ask_human)의 카드 종류 */
 export const kindForReason = (reason: HumanReason): RequestKind => KIND_FOR[reason];
-/** approve 카드의 단추 글 — [예, 아니오] */
-export const APPROVE_OPTIONS: Record<PressTier, [string, string]> = { press: ["눌러 주세요", "하지 않을래요"], hand: ["화면에서 직접 누를게요", "하지 않을래요"] };
 
 const toVerdict = (ask: GuardAsk, why: string): GuardVerdict => ({ verdict: "ask", action: { kind: "ask_human", reason: ask.reason, message: ask.message }, ask, why });
 const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); return one.length > 20 ? `${one.slice(0, 20)}…` : one; };
@@ -285,7 +285,7 @@ const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); 
 function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, what?: string): GuardAsk {
   const tier = pressTier(el, reason, url), label = what ?? (el?.label.trim() ? short(el.label) : "");
   const name = label ? `'${label}' 버튼` : "이 버튼";
-  return { kind: "approve", reason, label, tier, message: tier === "press" ? `${name}을 누르려고 해요. 눌러도 될까요?` : `${name}을 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.` };
+  return { kind: "approve", reason, label, tier, verb: verbForButton(what ?? el?.label ?? "", reason), message: tier === "press" ? `${name}을 누르려고 해요. 눌러도 될까요?` : `${name}을 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.` };
 }
 
 /** 한 걸음 검사 */

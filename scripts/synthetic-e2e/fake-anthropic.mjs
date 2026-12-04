@@ -179,6 +179,9 @@ function servedTask(system, message) {
   return `네, 대신 준비해 드려요. ${row[0]}에 넣을 내용은 오늘창업이 준비하고, ${(row[2] ?? "").replace("손님이 직접: ", "")}만 직접 하시면 돼요(미리보기 가짜 AI).`;
 }
 
+/** 가짜 AI 가 짓는 일 이름 · 이모지(start_work 의 title · emoji — 짧은 명사구, 손님 문장이 아니다) */
+const workName = packed => /예약문의|문의보내/.test(packed) ? { title: "예약 문의 보내기", emoji: "📅" } : /회원가격/.test(packed) ? { title: "회원 가격 확인", emoji: "🔎" } : /주문내역/.test(packed) ? { title: "주문 내역 확인", emoji: "🧾" } : /영업시간/.test(packed) ? { title: "영업시간 확인", emoji: "🕘" } : { title: "사이트 확인", emoji: "🔎" };
+
 /*
  * 자율 채팅 대본(lib/talk) — 실제 AI 없이 "첫 말 → save_facts + make_plan(바로 계획서 확인 카드) → … → '사업자등록 해 줘' → start_work(바로 시작) → 승인 요청에 말로 답하기(answer_request)"를 0원으로 본다.
  * 접수 질문표는 없다(2026-12-04): 금액 · 시간 같은 값을 묻지 않고 보기 칩도 내지 않는다 — 말하지 않은 칸은 서비스의 짐작으로 두고 바로 일로 간다(scripts/talk-no-questionnaire.test.ts).
@@ -282,10 +285,10 @@ function talkScript(body, system) {
   if (docTools && boardHit && amounts.length) return { text: "", calls: [{ name: "prepare_documents", input: { board: boardHit[1], tables: [{ item: boardHit[2], columns: ["날짜", "쓴 곳", "금액"], rows: amounts }] } }] };
   const boardAny = [...history.matchAll(/서류 목록 board (\S+):/g)].at(-1);
   if (docTools && boardAny && /묶어/.test(packed)) return { text: "", calls: [{ name: "bundle_documents", input: { board: boardAny[1] } }] };
-  if ((named || namedSoon) && request) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: named ? "신청서를 채우고 제출 앞에서 멈출게요." : "", hint_recipe: named ? named[0] : namedSoon } }] };
+  if ((named || namedSoon) && request) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: named ? "신청서를 채우고 제출 앞에서 멈출게요." : "", title: `${named ? named[0] : namedSoon} 신청`, emoji: "📝", hint_recipe: named ? named[0] : namedSoon } }] };
   // 설명서 없는 자유 과제 — 말에 https 주소가 있고 부탁이면 그 주소에서 바로 시작한다
   const link = said.match(/https:\/\/[^\s]+/);
-  if (link && /줘|주세요|해주|확인|찾아|알려|읽어|부탁/.test(packed)) return { text: "", calls: [{ name: "start_work", input: { goal: said.replace(link[0], "").replace(/^\s*(에서|에)\s+/, "").trim() || said, plan: "읽기만 하고, 누르기 전에는 먼저 여쭤볼게요.", start_url: link[0] } }] };
+  if (link && /줘|주세요|해주|확인|찾아|알려|읽어|부탁/.test(packed)) return { text: "", calls: [{ name: "start_work", input: { goal: said.replace(link[0], "").replace(/^\s*(에서|에)\s+/, "").trim() || said, plan: "읽기만 하고, 누르기 전에는 먼저 여쭤볼게요.", ...workName(packed), start_url: link[0] } }] };
   if (named) return { text: `${named[0]}은 문을 열기 전에 해 두면 돼요. 준비되면 제가 대신 준비해 드리고, ${(named[2] ?? "").replace("손님이 직접: ", "")}만 직접 하시면 돼요${mark}.`, calls: [] };
   if (/계획서/.test(said) && /만들|짜|써/.test(said)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
   if (/(뭘|무엇을|어떤일을?)해줄|할수있는일|해줄수있는일/.test(packed)) return { text: "", calls: [{ name: "list_tasks", input: {} }] };
