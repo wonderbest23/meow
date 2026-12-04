@@ -1,15 +1,15 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent } from "react";
-import { AppButton } from "./app-button";
 import { FieldError, FieldLabel, TextField } from "./app-field";
 import styles from "./agent-identity-card.module.css";
+import { TalkPill } from "./talk-pill";
 
 /*
  * 본인확인 정보 입력 카드 — 채팅 안 작은 양식. 간편인증에 쓰는 이름 · 생년월일 · 휴대폰 번호를 한 번만 받는다(lib/agent/identity.ts).
  *   값이 가는 곳은 /api/agent/identity 하나 — 거기서 곧바로 작업 서버의 봉인 금고로 간다. 대화(AI) · 대화 기록 · 이 기기의 저장소 · 분석에는 가지 않는다.
  *   입력칸은 상태(state)에 값을 두지 않는다(비제어 입력) — 보내고 나면 칸을 비운다. 돌아오는 답은 '받았다'뿐이다.
- *   한 상태에 한 줄 + 단추 하나: [맡기고 시작하기]. 지우기는 채팅에 "본인 정보 지워 줘"(도구 forget_identity) 또는 DELETE /api/agent/identity.
+ *   한 상태에 한 줄 + 단추 하나: [맡기고 시작하기] — 대화 안 단추라 참고 앱에서 잰 부품(components/talk-pill 검정 알약 42 가로 꽉). 지우기는 채팅에 "본인 정보 지워 줘"(도구 forget_identity) 또는 DELETE /api/agent/identity.
  * 규칙 시험: scripts/agent-identity.test.ts (값이 새지 않는다) · scripts/talk-screen.test.ts (화면)
  */
 export const IDENTITY_SAID = "본인 정보를 맡겼어요";
@@ -61,7 +61,7 @@ export function AgentIdentityCard({ app, onSaved, onSkip }: { app: string; onSav
       <FieldLabel htmlFor={`${id}-phone`}>휴대폰 번호<TextField id={`${id}-phone`} name="phone" type="text" inputMode="numeric" maxLength={13} placeholder="01012345678" autoComplete="off" enterKeyHint="done" {...bad("phone")} /></FieldLabel>
     </div>
     {error && <FieldError id={`${id}-error`} role="alert">{error.message}</FieldError>}
-    <AppButton type="submit" variant="primary" size="small" loading={busy} data-agent-identity-save="">맡기고 시작하기</AppButton>
+    <TalkPill type="submit" loading={busy} data-agent-identity-save="">맡기고 시작하기</TalkPill>
     <small className={styles.note}>인증에 필요한 동의도 대신 눌러요. AI 는 이 값을 보지 못해요.</small>
   </form>;
 }

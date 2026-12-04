@@ -8,6 +8,9 @@
  */
 import type { WorkCard } from "../work/checklist";
 import type { TalkArtifactCard } from "../artifacts/types";
+import type { TalkCompare } from "./compare";
+import type { TalkAttachment, TalkFileMeta } from "./attach";
+import type { TalkReaction } from "./reactions";
 
 export type TalkRow = { label: string; value: string; guess?: boolean };
 export type TalkCard =
@@ -43,7 +46,9 @@ export type TalkCard =
   /** 예약 확인 카드 — AI 가 쓴 초안(draft_schedule). 손님이 [예약하기]를 눌러야 확정된다(lib/schedule/tool.ts · 실측 선택지 카드 모양) */
   | { kind: "schedule"; id: string; scheduleId: string; title: string; line: string; question: string; options: { id: string; label: string }[] }
   /** 결과물 카드 — 문서 · 그림 · 미니앱을 만들었거나 고쳤다(lib/artifacts/talk.ts). 생김새는 참고 앱 실측 대기 */
-  | TalkArtifactCard;
+  | TalkArtifactCard
+  /** 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것이면 작업 서버 자료로 코드가 만든다(AI 말이 아니다 — lib/talk/compare.ts · 참고 앱 실측 명세 16 §2) */
+  | { kind: "compare"; id: string; title: string; line: string; compare: TalkCompare };
 export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; ended?: { outcome: string; at: number } };
 export type TalkResultKind = "plan" | "direction" | "tasks" | "homepage" | "files";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
@@ -56,13 +61,15 @@ export type TalkEvent =
   | { type: "choices"; options: string[] }
   | { type: "plan"; planId: string; title: string }
   | { type: "done"; reason: TalkEndReason; steps: number }
-  | { type: "error"; code: string; message: string };
+  | { type: "error"; code: string; message: string }
+  /** 말로 멈춘 일 — 화면이 그 일 카드에 '멈춤' 결과를 바로 적는다(lib/talk/stop.ts) */
+  | { type: "stopped"; runId: string; line: string };
 /** end: 다 말함 · asked: 질문으로 끝남 · steps: 걸음 상한 · failed: AI 호출 실패 */
 export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 
 export type TalkHistoryTurn = { role: "user" | "assistant"; text: string };
 /** shown: 바로 앞 AI 차례에 화면에 보인 보기 칩(같은 보기를 잇달아 내지 않으려고 함께 보낸다) */
-export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다 */ report?: { runId: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply; /** 음성 대화에서 한 말(명세 02 사실: channel chat | voice) — voice 일 때만 */ channel?: "voice" };
+export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다 */ report?: { runId: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply; /** 이번 말에 붙인 사진 · 파일(lib/talk/attach.ts) */ attachments?: TalkAttachment[]; /** 음성 대화에서 한 말(명세 02 사실: channel chat | voice) — voice 일 때만 */ channel?: "voice" };
 /** 답장 — 길게 눌러 고른 말풍선 하나의 글과 누구의 말인지 */
 export type TalkReply = { text: string; role: "user" | "assistant" };
 
@@ -70,7 +77,7 @@ export type TalkReply = { text: string; role: "user" | "assistant" };
 /** report: 화면이 보낸 숨은 결과 차례(말풍선으로 그리지 않는다) — 같은 작업의 결과를 두 번 묻지 않게 기록에 남긴다 */
 /** sendError: 손님 말이 서버에 닿지 못했다(연결) — 말풍선은 남고 아래 '전송 안 됨', 연결되면 화면이 같은 번호로 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9). replyTo: 답장한 말풍선 */
 /** cut: 글이 조금 나오다 끊긴 AI 답(서버 기록의 '끊김') — 끝에 [이어서 해 줘] 칩. 글이 하나도 없이 끊겼으면 failed */
-export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice" };
+export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice" };
 
 export const TALK_MESSAGES = {
   closed: "아직 준비 중이에요.",

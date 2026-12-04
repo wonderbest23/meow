@@ -229,7 +229,7 @@ async function main() {
     for (const file of ["lib/talk/plan-optional.ts", "lib/talk/tools.ts", "app/plan/talk/Talk.tsx", "lib/talk/resume.ts"]) assert.ok(!/\/plan\/pay/.test(read(file)), `${file} 에는 결제 주소가 없다`);
     // 옵션 카드는 값을 먼저 보인다(앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다 — 기존 대화와 같은 문구)
     const confirm = cards.slice(from, to);
-    assert.match(confirm, /card\.optional/); assert.match(confirm, /첫 항목 먼저 보기 · 전체 \$\{PACKAGE_AMOUNT\.toLocaleString\("ko-KR"\)\}원/); assert.match(confirm, /nativePlatform\(\)/);
+    assert.match(confirm, /card\.optional/); assert.match(confirm, /\$\{PLAN_OFFER\} · 전체 \$\{PACKAGE_AMOUNT\.toLocaleString\("ko-KR"\)\}원/); assert.match(read("app/plan/talk/TalkCards.tsx"), /const PLAN_OFFER = "원하시면 만들어 드려요 · 첫 항목 먼저 보기";/); assert.match(confirm, /nativePlatform\(\)/);
   });
 
   await rule("g) 계획서 모델 — 기본 그대로, PLAN_ANTHROPIC_MODEL(요금표에 있는 Claude)만, 계획서 쓰기 길만", () => {
