@@ -39,6 +39,9 @@ export type HandoverScreenProps = {
   frame: { width: number; height: number };
   /** 서버 화면 그림 — 부르는 쪽이 받은 화면을 이 그림에 넣는다 */
   attachImage(node: HTMLImageElement | null): void;
+  /** 실시간 영상(WebRTC) 칸 — 그림 위에 겹친다. videoOn: 영상이 섰다(그때만 보인다) */
+  attachVideo(node: HTMLVideoElement | null): void;
+  videoOn: boolean;
   /** 아직 화면이 없음 · 다시 붙는 중 */
   connecting: boolean;
   /** 닫히기 전 안내 한 줄 · 다시 보내는 중 · 멈춘 까닭 */
@@ -184,6 +187,8 @@ function HandoverScreen(props: HandoverScreenProps) {
         onContextMenu={(event) => event.preventDefault()}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img ref={props.attachImage} className={styles.media} alt="서버 브라우저 화면" draggable={false}
+          style={{ width: box.width, height: box.height, transform: `translate(${-view.pan.x}px, ${-view.pan.y}px) scale(${view.zoom})` }} />
+        <video ref={props.attachVideo} className={styles.media} playsInline muted autoPlay aria-hidden="true" data-on={props.videoOn ? "" : undefined}
           style={{ width: box.width, height: box.height, transform: `translate(${-view.pan.x}px, ${-view.pan.y}px) scale(${view.zoom})` }} />
         {cursorAt && !props.connecting && <svg className={styles.cursor} style={{ left: cursorAt.x, top: cursorAt.y }} data-pressing={view.pressing ? "" : undefined} viewBox="0 0 12 19" aria-hidden="true" data-handover-cursor="">
           <path d="M0.5 0.5v16.2l3.9-3.8 2.5 5.6 2.4-1.1-2.4-5.5h5.5z" fill="#000000" stroke="#ffffff" strokeWidth="1" strokeLinejoin="round" />

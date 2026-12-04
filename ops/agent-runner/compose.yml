@@ -17,6 +17,9 @@ services:
     # 서버 안(127.0.0.1)에서만 열린다 — 밖에서는 nginx(443)를 거쳐서만 들어온다
     ports:
       - "127.0.0.1:${AGENT_HOST_PORT:-18311}:18311"
+      # 실시간 영상(WebRTC) — AGENT_LIVE_WEBRTC=1 일 때만 쓰인다(꺼져 있으면 아무도 듣지 않는다). 손님 기기가 직접 붙으므로 밖으로 열린다:
+      # 서버 방화벽(Lightsail 네트워킹)에서 이 UDP 범위를 열어야 영상이 선다 — 열지 않으면 기기는 5초 뒤 JPEG 로 본다. 바꾸면 AGENT_RTC_PORTS 도 같게
+      - "50000-50019:50000-50019/udp"
     volumes:
       # /data: 비용 장부 · 끝난 작업 요약(24시간)   /work: 작업이 도는 동안만 있는 브라우저 프로필
       - ${AGENT_DATA_SOURCE:-/opt/oneul-agent/work/data}:/data
