@@ -2,6 +2,7 @@ import { exploreSentence } from "../explore/tasks";
 import { showcaseSentence } from "../explore/showcase-data";
 import { findPerson, type PeopleStorage } from "../people/store";
 import { TALK_ASK_PARAM, TALK_PERSON_ASK, TALK_PERSON_PARAM, personAskSentence, talkAskSentence } from "./asks";
+import { SCHEDULE_ID, TALK_SCHEDULE_EDIT_PARAM } from "./profile-view";
 
 /*
  * 둘러보기(/plan/explore)의 [시작] → 자율 채팅(/plan/talk?task=<번호>). 주소에는 일감 번호만 있고 보낼 문장은 일감 표(lib/explore/tasks.ts)에서 찾는다.
@@ -25,7 +26,8 @@ export const TALK_RUN_PARAM = "run";
 export const TALK_SHOWCASE_PARAM = "showcase";
 const RUN_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
-export type TalkOpen = { draft: string | null; runId: string | null };
+/** scheduleEdit = 프로필의 예약 고치기(?schedule-edit=) — 대화 끝에 고치기 첫 말을 더할 예약 번호(app/plan/talk/talk-profile.tsx) */
+export type TalkOpen = { draft: string | null; runId: string | null; scheduleEdit?: string | null };
 
 /**
  * 대화 화면을 열 때 주소에서 꺼내는 것 — task · showcase · ask(사람 · 보관함 탭 — lib/talk/asks.ts) 는 입력창 초안, run 은 열 작업. 모두 꺼낸 뒤 주소에서 지운다(새로 고침 · 뒤로 가기로 다시 넣지 않게).
@@ -41,14 +43,14 @@ const localPeople = (): PeopleStorage | null => { try { return typeof window ===
 
 export function takeTalkOpen(win: ExploreStartWindow, sentences: { showcase(id: string | null): string | null } = { showcase: showcaseSentence }, people: PeopleStorage | null = localPeople()): TalkOpen {
   const params = new URLSearchParams(win.location.search);
-  const keys = [EXPLORE_TASK_PARAM, TALK_SHOWCASE_PARAM, TALK_ASK_PARAM, TALK_PERSON_PARAM, TALK_RUN_PARAM].filter((key) => params.has(key));
+  const keys = [EXPLORE_TASK_PARAM, TALK_SHOWCASE_PARAM, TALK_ASK_PARAM, TALK_PERSON_PARAM, TALK_RUN_PARAM, TALK_SCHEDULE_EDIT_PARAM].filter((key) => params.has(key));
   if (!keys.length) return { draft: null, runId: null };
-  const task = params.get(EXPLORE_TASK_PARAM), showcase = params.get(TALK_SHOWCASE_PARAM), ask = params.get(TALK_ASK_PARAM), person = params.get(TALK_PERSON_PARAM), run = params.get(TALK_RUN_PARAM) ?? "";
+  const task = params.get(EXPLORE_TASK_PARAM), showcase = params.get(TALK_SHOWCASE_PARAM), ask = params.get(TALK_ASK_PARAM), person = params.get(TALK_PERSON_PARAM), run = params.get(TALK_RUN_PARAM) ?? "", edit = params.get(TALK_SCHEDULE_EDIT_PARAM) ?? "";
   for (const key of keys) params.delete(key);
   const query = params.toString();
   win.history.replaceState(null, "", `${win.location.pathname}${query ? `?${query}` : ""}${win.location.hash}`);
   const draft = (task !== null ? exploreSentence(task) : null) ?? (showcase !== null ? sentences.showcase(showcase) : null) ?? (ask === TALK_PERSON_ASK ? personSentence(person, people) : talkAskSentence(ask));
-  return { draft, runId: RUN_ID.test(run) ? run : null };
+  return { draft, runId: RUN_ID.test(run) ? run : null, ...(SCHEDULE_ID.test(edit) ? { scheduleEdit: edit } : {}) };
 }
 
 /** 주소의 task 를 꺼내 지우고, 초안 문장을 돌려준다. task 가 없으면 아무것도 바꾸지 않고 null */

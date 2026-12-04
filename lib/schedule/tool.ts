@@ -14,7 +14,7 @@ export const SCHEDULE_CANCEL = { id: "cancel", label: "그만두기" } as const;
 export type ScheduleCard = Extract<TalkCard, { kind: "schedule" }>;
 export type ScheduleToolDeps = {
   /** 초안 저장 — 이름 · 할 일 · 하는 때를 검사하고 draft 로 둔다. 실패면 AI 에게 돌려줄 까닭 */
-  draft(input: { name: unknown; task: unknown; rule: unknown }): Promise<{ ok: true; scheduleId: string; name: string; line: string } | { ok: false; why: string }>;
+  draft(input: { name: unknown; task: unknown; rule: unknown; replaces?: unknown; emoji?: unknown }): Promise<{ ok: true; scheduleId: string; name: string; line: string } | { ok: false; why: string }>;
 };
 
 /** 확인 카드 — 질문 한 줄 + 선택지 두 줄(이름 · 하는 때는 질문 안에) */
@@ -41,11 +41,11 @@ export const SCHEDULE_TOOLS: TalkTool[] = [{
   ends: (result) => (result as { status?: unknown } | null)?.status === "drafted",
   available: (context) => Boolean(context.schedule),
   when: "the founder asks you to do something at a set time or repeatedly (매주 월요일 9시에 ..., 매일 아침 8시에 ..., 매달 1일에 ..., 다음 주 수요일 3시에 한 번 ...)",
-  description: "Write a DRAFT schedule and show a confirmation card. You cannot confirm, pause or delete schedules: the founder confirms by tapping the card, and nothing runs before that. Pass `name` (a short Korean noun phrase naming the job, 2-30 characters, e.g. 주간 매출 정리), `task` (what to do each time, in the founder's own words without the time part, e.g. 지난주 매출 정리해 줘) and `rule` (when). If the day or time is unclear, ask one short question instead of guessing. After this, say in one short sentence that it runs once they tap 예약하기. Never say it is already scheduled.",
-  input_schema: { type: "object", properties: { name: { type: "string" }, task: { type: "string" }, rule: RULE_SCHEMA }, required: ["name", "task", "rule"] },
+  description: "Write a DRAFT schedule and show a confirmation card. You cannot confirm, pause or delete schedules: the founder confirms by tapping the card, and nothing runs before that. Pass `name` (a short Korean noun phrase naming the job, 2-30 characters, e.g. 주간 매출 정리), `task` (what to do each time, in the founder's own words without the time part, e.g. 지난주 매출 정리해 줘) and `rule` (when). If the day or time is unclear, ask one short question instead of guessing. After this, say in one short sentence that it runs once they tap 예약하기. Never say it is already scheduled. When the founder is changing an existing schedule (you just told them its current setting), pass `replaces` with that schedule's exact name and write the whole new version; the old one is removed only when they tap 예약하기. Also pass `emoji`: one emoji that fits the job (shown before its name in the schedule list).",
+  input_schema: { type: "object", properties: { name: { type: "string" }, task: { type: "string" }, rule: RULE_SCHEMA, replaces: { type: "string", description: "Exact name of the existing schedule this draft changes (only when editing)" }, emoji: { type: "string", description: "One emoji for the list card" } }, required: ["name", "task", "rule"] },
   async run(context, input, callId) {
     if (!context.schedule) return { error: "scheduling is not available for this account" };
-    const saved = await context.schedule.draft({ name: input.name, task: input.task, rule: input.rule });
+    const saved = await context.schedule.draft({ name: input.name, task: input.task, rule: input.rule, ...(input.replaces !== undefined ? { replaces: input.replaces } : {}), ...(input.emoji !== undefined ? { emoji: input.emoji } : {}) });
     if (!saved.ok) return { status: "refused", error: saved.why };
     const card = scheduleCard({ callId, scheduleId: saved.scheduleId, name: saved.name, line: saved.line });
     context.emit({ type: "card", card });

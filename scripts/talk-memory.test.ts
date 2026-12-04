@@ -410,12 +410,14 @@ async function main() {
     assert.match(beacon, /visibilitychange/); assert.match(beacon, /sendBeacon/);
     const frame = read("app/plan/talk/TalkFrame.tsx");
     assert.match(frame, /useMemoryArchiveBeacon\(memory && current === "talk"/, "대화 화면에서만 · 기억이 켜졌을 때만");
-    assert.match(frame, /memory \? <Link href=\{TALK_PROFILE_HREF\}/, "가운데 로고 · 이름 → 프로필(기억이 켜졌을 때만, 실측 12-2 들어가는 길)");
+    assert.match(frame, /profile \? <Link href=\{TALK_PROFILE_HREF\}/, "가운데 로고 · 이름 → 프로필(프로필이 켜졌을 때만 — 기억 또는 예약 스위치, 실측 12-2 들어가는 길 · scripts/talk-profile-tabs.test.ts a)");
     assert.match(read("app/plan/talk/page.tsx"), /TalkMemoryProvider on=\{Boolean\(talkMemoryServer\(\{ operator: gate\.operator \}\)\)\}/, "켜짐은 서버가 정한다(스위치 + 운영자)");
     for (const page of ["app/plan/talk/profile/page.tsx", "app/plan/talk/profile/memory/[path]/page.tsx"]) {
       const source = read(page);
       assert.match(source, /talkPageGate\(\)/, `${page}: 자율 채팅 문`); assert.match(source, /talkMemoryServer\(\{ operator: gate\.operator \}\)/, `${page}: 기억 스위치 + 운영자`); assert.match(source, /notFound\(\)/, `${page}: 아니면 404`);
     }
+    // 프로필 틀은 기억 또는 예약 스위치로 열리고(lib/talk/profile-server.ts), 기억 칸 자료는 기억 스위치가 켜졌을 때만 읽는다
+    assert.match(read("app/plan/talk/profile/page.tsx"), /on\.memory \? talkMemoryServer\(/, "기억 칸 자료는 기억 스위치일 때만");
   });
 
   await rule("k) 화면 글 — 날짜 묶음(오늘 · 어제 · yyyy. M. d, 한국 날짜) · 날짜 시각 · 요약 한 줄 · 문단 · `코드` 조각", () => {
@@ -460,11 +462,10 @@ async function main() {
     has(".body p", `font-size: ${M.detail.bodySize}px`, `line-height: ${M.detail.bodyLine}px`);
     has(".body p + p", `margin-top: ${M.detail.paragraphGap}px`);
     has(".body code", `background: ${M.detail.code}`, "monospace");
-    // 참고 앱의 공유 원 · 로고 위 ✎ · 달력 단추 · 상세 ✎ 는 누른 뒤 화면을 재지 못했다 — 넣지 않는다(실측 대기)
-    for (const file of ["app/plan/talk/profile/TalkProfile.tsx", "app/plan/talk/profile/memory/[path]/page.tsx"]) {
-      const source = read(file);
-      assert.ok(!/Share|Pencil|Calendar|공유|달력/.test(source.replace(/\/\*[\s\S]*?\*\//g, "")), `${file}: 재지 못한 단추가 들어갔다`);
-    }
+    // 참고 앱의 공유 원 · 로고 위 ✎ · 달력 단추 · 상세 ✎ — 실측 자리에 다 있다(2026-12-05 사장님: 비워 두지 않는다 · 동작은 scripts/talk-profile-tabs.test.ts g)
+    const profileSource = read("app/plan/talk/profile/TalkProfile.tsx");
+    for (const mark of ["data-talk-profile-share", "data-talk-profile-edit", 'data-talk-profile-tool="calendar"']) assert.ok(profileSource.includes(mark), `프로필에 ${mark} 가 없다`);
+    assert.match(read("app/plan/talk/profile/memory/[path]/page.tsx"), /<MemoryEdit path=\{row\.path\}/, "기억 상세 ✎ = 고치기");
   });
 
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }

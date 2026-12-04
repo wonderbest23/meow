@@ -17,6 +17,8 @@ import { TALK_LIMITS } from "./config";
  */
 export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void }) => Promise<ToolTurnResult>;
 /** fallback: AI 가 아무 말도 하지 않고 끝났을 때 대화에 나갈 한 줄(결과 차례 — lib/talk/report.ts). 말했으면 붙이지 않는다 */
+/** AI 먼저 말 앞에 두는 손님 자리 — 앱 화면에서 대화를 연 것(손님이 한 말이 아니다) */
+export const TALK_OPENED_BY_APP = "(앱 화면에서 대화를 열었어요)";
 export type TalkTurnInput = { message: string; history: TalkHistoryTurn[]; state: string; fallback?: string };
 export type TalkTurnDeps = { model: TalkModel; system: string; tools: readonly TalkTool[]; context: TalkToolContext; maxSteps: number };
 export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: string[] };
@@ -24,7 +26,8 @@ export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: 
 /** 지난 대화를 AI 에게 줄 모양으로 — 글만, 길이 제한, 손님 말로 시작, 개인 식별 정보 모양은 가린다 */
 export function talkMessages(input: TalkTurnInput): TurnMessage[] {
   const turns = input.history.filter((turn) => (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim()).slice(-TALK_LIMITS.historyTurns);
-  while (turns.length && turns[0].role !== "user") turns.shift();
+  // AI 가 먼저 한 말로 시작하면(예: 프로필 ⋮ → 고치기의 먼저 말 — 지금 예약 설정) 버리지 않고 앞에 손님 자리 한 줄을 둔다(모델은 손님 말로 시작해야 한다)
+  if (turns.length && turns[0].role !== "user") turns.unshift({ role: "user", text: TALK_OPENED_BY_APP });
   const past: TurnMessage[] = turns.map((turn) => ({ role: turn.role, content: maskPii(turn.text.trim().slice(0, TALK_LIMITS.historyText)) }));
   // 사업 상태(서버가 만든 자료)는 손님 말 앞 블록에 — 지침(캐시)에는 넣지 않는다
   return [...past, { role: "user", content: [{ type: "text", text: input.state }, { type: "text", text: maskPii(input.message) }] }];
