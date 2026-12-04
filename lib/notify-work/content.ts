@@ -46,6 +46,12 @@ export const WORK_NOTICE_TEXT: Record<NoticeKey, { title: string; line: string; 
   stopped: { title: "일을 멈췄어요", line: "다시 시작하려면 화면에서 눌러 주세요.", hiddenTitle: "일을 멈췄어요", hiddenLine: "화면에서 확인해 주세요." },
 };
 
+/** 상태 4가지 색 · 단추(명세 04 ② — needs_human 눈에 띄는 색 + [확인하기] · failed 경고색 · done · running 기본). 화면 카드(components/agent-run-card.tsx STATUS_LABEL)와 같은 상태 한 벌 */
+export const NOTICE_TONE: Record<NoticeKey, { tone: "attention" | "warning" | "plain"; action?: "확인하기" }> = {
+  running: { tone: "plain" }, need_approval: { tone: "attention", action: "확인하기" }, need_input: { tone: "attention", action: "확인하기" }, need_login: { tone: "attention", action: "확인하기" },
+  need_code: { tone: "attention", action: "확인하기" }, need_takeover: { tone: "attention", action: "확인하기" }, done: { tone: "plain" }, failed: { tone: "warning" }, stopped: { tone: "plain" },
+};
+
 /** 알림 내용 한 벌 — 어느 길로 보내든 이것 하나를 쓴다 */
 export type WorkNotice = {
   key: NoticeKey;

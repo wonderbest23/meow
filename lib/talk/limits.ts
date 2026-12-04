@@ -18,7 +18,7 @@ export function refillAt(seconds: number, now: number): string {
 
 /** 하루 한도 문구 — 다시 차는 시각을 넣는다 */
 export function dailyLimitLine(seconds: number, now: number): string {
-  return `오늘 쓸 수 있는 대화를 다 썼어요. ${refillAt(seconds, now)}에 다시 채워져요.`;
+  return `오늘 쓸 수 있는 대화를 다 써서 보내지 못했어요. ${refillAt(seconds, now)}에 다시 채워지니 그때 보내 주세요.`;
 }
 
 /** 이 차례를 하루 횟수에서 뺄까 — AI 호출이 실패했고 손님에게 보인 글 · 카드가 하나도 없을 때만 */

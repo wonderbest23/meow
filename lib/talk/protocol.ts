@@ -70,13 +70,13 @@ export type TalkReply = { text: string; role: "user" | "assistant" };
 export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice" };
 
 export const TALK_MESSAGES = {
-  closed: "아직 준비 중이에요.",
-  login: "로그인이 필요해요.",
-  dailyLimit: "오늘 쓸 수 있는 대화를 다 썼어요. 내일 다시 채워져요.",
-  planCap: "이 사업에서 쓸 수 있는 AI 대화 한도에 닿았어요. 오늘은 여기까지예요.",
+  closed: "아직 준비 중이라 대화를 열지 못했어요. 잠시 뒤에 다시 와 주세요.",
+  login: "로그인하지 않아 대화를 열지 못했어요. 로그인해 주세요.",
+  dailyLimit: "오늘 쓸 수 있는 대화를 다 써서 보내지 못했어요. 내일 다시 보내 주세요.",
+  planCap: "이 사업의 대화 한도에 닿아 답하지 못했어요. 내일 다시 보내 주세요.",
   busy: "말이 너무 빨리 이어졌어요. 잠시 뒤에 다시 보내 주세요.",
   failed: "지금은 답하지 못했어요. 잠시 뒤에 다시 보내 주세요.",
   /** 손님 말이 서버에 닿지 못했다(연결) — 입력창 위 회색 띠. 말풍선은 남고 연결되면 저절로 보낸다 */
-  unsent: "연결이 끊겨 보내지 못했어요. 연결되면 바로 보낼게요.",
+  unsent: "연결이 끊겨 보내지 못했어요. 보낸 말은 그대로 있어요. 연결되면 바로 보내니 잠시 기다려 주세요.",
   steps: "여기까지 하고 잠깐 멈출게요. 이어서 할 일을 말씀해 주세요.",
 } as const;

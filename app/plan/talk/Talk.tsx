@@ -217,7 +217,8 @@ function Conversation() {
     /* 서버가 거절했다(한도 · 동의 안 함 등) — 다시 보내도 같다. 말풍선을 거두고 쓴 말은 입력창으로(비어 있을 때), 까닭은 입력창 위 띠에 */
     const refused = (why: string) => {
       pending.current.delete(said.id);
-      update((current) => current.filter((message) => message.id !== reply.id && message.id !== said.id));
+      // 거절돼도 보낸 말은 지우지 않는다(명세 02 §2-2 failed 로 남김 · ou6:64 '입력창에 그대로') — 말풍선을 '전송 안 됨'으로 남기고, 입력창이 비었으면 글도 돌려준다. 까닭은 띠
+      update((current) => current.filter((message) => message.id !== reply.id).map((message) => (message.id === said.id ? { ...message, sendError: why } : message)));
       setDraft((current) => (current.trim() ? current : said.text)); setBand(why);
     };
     const fail = (text: string) => patch(reply.id, (message) => ({ ...message, text: message.text ? `${message.text}\n\n${text}` : backup ?? text, failed: !backup && !message.text && !message.cards?.length }));

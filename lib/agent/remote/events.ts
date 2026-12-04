@@ -48,7 +48,9 @@ export function cleanEventRun(raw: unknown, runId: string): RunLike | null {
   const handoff = isObject(raw.handoff) ? { reason: typeof raw.handoff.reason === "string" && REASON.test(raw.handoff.reason) ? raw.handoff.reason : "takeover", message: "", since: num(raw.handoff.since) } : null;
   return {
     id: runId, status, steps, handoff: status === "needs_human" ? handoff ?? { reason: "takeover", message: "", since: 0 } : null,
-    result: status === "done" ? { summary: "" } : null, ended: null, startedAt: num(raw.startedAt), endedAt: raw.endedAt == null ? null : num(raw.endedAt),
+    result: status === "done" ? { summary: "" } : null,
+    // 실패 · 멈춤의 끝 문장(작업이 남긴 쉬운 말 — 명세 04 ② 실패는 손님 말로)만 남긴다. 알림이 기술 글을 거른다(lib/notify-work/content.ts plainLine)
+    ended: (status === "failed" || status === "stopped") && typeof raw.ended === "string" ? raw.ended.slice(0, 200) : null, startedAt: num(raw.startedAt), endedAt: raw.endedAt == null ? null : num(raw.endedAt),
   };
 }
 
