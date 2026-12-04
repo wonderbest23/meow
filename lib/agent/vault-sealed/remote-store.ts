@@ -23,8 +23,9 @@ export class RemoteSealedStore implements SealedStore {
     const search = new URLSearchParams(query).toString();
     const res = await (this.opts.fetch ?? fetch)(`${this.base}${search ? `?${search}` : ""}`, {
       method, headers: { "x-agent-key": this.opts.key, accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(this.opts.timeoutMs ?? 10_000),
+      body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual", signal: AbortSignal.timeout(this.opts.timeoutMs ?? 10_000),
     });
+    if (res.status >= 300 && res.status < 400) throw new Error("vault api redirected");
     const parsed: unknown = await res.json().catch(() => ({}));
     return { status: res.status, json: parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {} };
   }

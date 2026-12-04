@@ -100,8 +100,10 @@ async function callRunner(config: RunnerConfig, deps: AgentDeps, path: string, i
       method: init.method,
       headers: { [AGENT_KEY_HEADER]: config.key, accept: "application/json", ...(init.body === undefined ? {} : { "content-type": "application/json" }) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS),
+      // 넘겨 보내기(redirect)를 오류로 받는 옵션은 Cloudflare Workers 가 받지 않는다(호출 전에 오류) — "manual" 로 받고 3xx 를 실패로 본다
+      cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    if (res.status >= 300 && res.status < 400) return null;
     const parsed: unknown = await res.json().catch(() => ({}));
     return { status: res.status, json: parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {} };
   } catch { return null; }
