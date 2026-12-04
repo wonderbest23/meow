@@ -13,7 +13,7 @@ import { PLAN_BLUEPRINT } from "./blueprint";
 import { generateSection } from "./section-generator";
 import { buildSectionOutline, OUTLINE_MAX_CHARS } from "./section-outline";
 import { renderPlanMarkdown } from "./markdown";
-import { resolveLLMConfig, resolvePlanningLLMConfig } from "../llm/config";
+import { resolveLLMConfig, resolvePlanWritingLLMConfig } from "../llm/config";
 import { readCoach, coachContext, coachDocumentRevision, type CoachState } from "./coach";
 import type { ServerPlan } from "./plan-server-store";
 import { confirmedIntakeContext } from "./intake-context";
@@ -98,7 +98,7 @@ export async function generatePlanOutline(job: PlanOutlineJob): Promise<{ ok: bo
   const plan = state.plans.find((item) => item.id === job.planId);
   if (!plan) return { ok: false };
   const coach = readCoach(plan.answers);
-  const config = coach ? resolvePlanningLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
+  const config = coach ? resolvePlanWritingLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
   if (!config) return { ok: false };
   const context = coach ? coachContext(coach, planFinancialReference(coach, plan.answers)) : JSON.stringify(state.business ?? {});
   const outline = await buildSectionOutline(config, { planTitle: plan.title, planType: plan.planType, context, keys: job.sections.map(s => `${s.chapterId}/${s.sectionId}`) });
@@ -193,7 +193,7 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
     : [];
 
   const coach = readCoach(plan.answers);
-  const config = coach ? resolvePlanningLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
+  const config = coach ? resolvePlanWritingLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
   const { markdown: written, source } = await generateSection(config, {
     chapter,
     section,

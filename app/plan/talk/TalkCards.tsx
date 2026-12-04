@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CircleCheck, CircleDashed, Compass, FileText, ListChecks } from "lucide-react";
+import { CircleCheck, CircleDashed, Compass, FileText, Globe, Inbox, ListChecks } from "lucide-react";
 import { AgentApprovalCard } from "../../../components/agent-approval-card";
 import { AgentBrowserCard } from "../../../components/agent-browser-card";
 import { AgentChoiceCard } from "../../../components/agent-choice-card";
@@ -10,6 +10,8 @@ import { AppButton } from "../../../components/app-button";
 import { useAgentWorkRun } from "../../../components/agent-remote";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
+import { nativePlatform } from "../../../lib/native-app";
+import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
@@ -35,7 +37,7 @@ import styles from "./talk.module.css";
  *   (예전 대화에 남은 값 요약 카드는 내용만 보인다 — 시작은 말로 한다)
  */
 type Open = (sheet: { title: string; href: string }) => void;
-const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks };
+const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks, homepage: Globe, files: Inbox };
 
 export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome };
 /** 답한 승인 카드의 썸네일 — 이 기기 메모리에만 둔다(대화 기록 · 저장소에 넣지 않는다. 새로 열면 썸네일 없이 보인다) */
@@ -65,7 +67,8 @@ function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind;
   return <section className={styles.card} data-talk-card="result" data-row>
     <span className={styles.cardIcon}><Icon size={20} aria-hidden="true" /></span>
     <span className={styles.cardText}><strong>{title}</strong><small>{line}</small></span>
-    <AppButton variant="secondary" size="small" onClick={() => onOpen({ title, href })}>열기 →</AppButton>
+    {/* 보관함은 아래 탭 줄의 한 화면이라 시트가 아니라 그 탭으로 간다(시트 안에 탭 줄이 겹치지 않게) */}
+    <AppButton variant="secondary" size="small" {...(what === "files" ? { as: "link" as const, href } : { onClick: () => onOpen({ title, href }) })}>열기 →</AppButton>
   </section>;
 }
 
@@ -76,7 +79,14 @@ const INTAKE = { "content-type": "application/json", "x-business-intake": "2" };
 const requestId = () => crypto.randomUUID();
 
 function ConfirmPlanCard({ card, onOpen, onPlanReady }: { card: Extract<TalkCard, { kind: "confirm-plan" }>; onOpen: Open; onPlanReady(): void }) {
-  const [state, setState] = useState<PlanState>({ step: "idle", line: "사업계획서를 지금 만들까요?" });
+  /*
+   * 고르는 옵션 카드(card.optional — lib/talk/plan-optional.ts)는 값을 먼저 보인다. 문구는 기존 대화의 '사업계획서 만들기' 아래 줄과 같다(app/plan/chat/BusinessIntake.tsx payNote).
+   * 앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다. 결제 화면은 [만들기]를 고른 뒤에만(아래 make — 기존 길 그대로).
+   */
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => { setInApp(nativePlatform() !== null); }, []);
+  const idle = card.optional ? (inApp ? "원하시면 만들어 드려요 · 첫 항목 먼저 보기" : `원하시면 만들어 드려요 · 첫 항목 먼저 보기 · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원`) : "사업계획서를 지금 만들까요?";
+  const [state, setState] = useState<PlanState>({ step: "idle", line: idle });
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const set = (next: PlanState) => { if (alive.current) setState(next); };
@@ -119,7 +129,7 @@ function ConfirmPlanCard({ card, onOpen, onPlanReady }: { card: Extract<TalkCard
   const working = state.step === "direction" || state.step === "starting";
   return <section className={styles.card} data-talk-card="confirm-plan" data-step={state.step}>
     <strong>{card.title}</strong>
-    <p className={styles.cardLine} role="status">{state.line}</p>
+    <p className={styles.cardLine} role="status">{state.step === "idle" ? idle : state.line}</p>
     {state.step === "started" ? <AppButton variant="secondary" size="small" onClick={() => onOpen({ title: "사업계획서", href: `/plan/document?${query}` })}>열기 →</AppButton>
       : state.step === "pay" ? <AppButton as="link" href={`/plan/pay?${query}`} variant="primary" size="small">결제하러 가기 →</AppButton>
       : state.step === "login" ? <AppButton as="link" href={`/account?next=${encodeURIComponent(`/plan/talk?${query}`)}`} variant="primary" size="small">로그인하기</AppButton>

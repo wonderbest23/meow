@@ -199,6 +199,8 @@ const workName = packed => /예약문의|문의보내/.test(packed) ? { title: "
  */
 function talkScript(body, system) {
   const mark = "(미리보기 가짜 AI)";
+  // 계획서 옵션 모드(운영자 + TALK_PLAN_OPTIONAL=1) — 도구 목록에 make_homepage 가 있을 때
+  const optional = (body.tools ?? []).some(tool => tool?.name === "make_homepage");
   const squash = text => String(text).replace(/\s+/g, "");
   const blocksOf = message => Array.isArray(message?.content) ? message.content : [{ type: "text", text: String(message?.content ?? "") }];
   const rows = (system.split("[지금 해 드리는 일]")[1] ?? "").split("[준비 중")[0].split("\n").filter(row => row.startsWith("- ")).map(row => row.slice(2).split(" | "));
@@ -229,6 +231,15 @@ function talkScript(body, system) {
       const plan = done.find(item => item.name === "make_plan");
       if (saved.input.business) {
         const name = saved.out.business?.name ?? "새 사업";
+        // 계획서 옵션 모드(lib/talk/plan-optional.ts) — 첫 말 뒤에는 계획서를 권하지 않고 지금 할 수 있는 일을 말한다(손님이 원했으면 옵션 카드 한 줄)
+        if (optional) {
+          // 저장된 이름이 손님 문장 그대로(…요 · …다)면 이름을 되풀이하지 않는다 — '향초 팔고 싶어요, 좋아요' 같은 말이 되지 않게
+          const nameLead = /(?:요|다|죠|까)[.!?]?$/.test(name) ? "좋아요" : `${name}, 좋아요`;
+          if (plan?.out.shown === "option card") return { text: `${nameLead}. 말씀하신 내용은 적어 두고, 나머지는 업종 기준으로 짐작해 뒀어요. 원하시면 이 내용으로 사업계획서를 만들어 드려요. 필요 없으면 그냥 이어서 말씀하셔도 돼요${mark}.`, calls: [] };
+          const home = done.find(item => item.name === "make_homepage");
+          if (home && !home.out.error) return { text: `${nameLead}. 말씀하신 내용은 적어 두고, 나머지는 업종 기준으로 짐작해 뒀어요. 홈페이지 초안을 열어 볼 수 있어요${mark}.`, calls: [] };
+          return { text: `${nameLead}. 말씀하신 내용은 적어 두고, 나머지는 업종 기준으로 짐작해 뒀어요. 언제든 바꿀 수 있어요.\n\n지금 바로 홈페이지 초안을 만들거나 사업자등록을 준비해 드릴 수 있어요. 무엇부터 할까요?${mark}`, calls: [] };
+        }
         if (plan && !plan.out.error) return { text: `${name}, 좋아요. 말씀하신 내용은 적어 두고, 나머지는 업종 기준으로 짐작해 뒀어요. 언제든 바꿀 수 있어요. 이대로 사업계획서를 만들 수 있어요${mark}.`, calls: [] };
         return { text: `${name}, 적어 뒀어요. 무엇을 누구에게 팔지 한 줄만 더 알려 주시면 바로 계획서를 만들 수 있어요${mark}.`, calls: [] };
       }
@@ -255,7 +266,10 @@ function talkScript(body, system) {
     if (placed) return { text: placed.out.error ? `그 번호로는 걸 수 없어요. 대화에 번호를 한 번 더 적어 주세요${mark}.` : `카드에서 [걸기]를 누르면 걸게요${mark}.`, calls: [] };
     const answered = done.find(item => item.name === "answer_request");
     if (answered) return { text: answered.out.passed ? (/decline|dismiss/.test(String(answered.input.answer)) ? `알겠어요. 그건 하지 않을게요${mark}.` : `알겠어요. 이어서 할게요${mark}.`) : `지금은 기다리고 있는 요청이 없어요${mark}.`, calls: [] };
+    const home = done.find(item => item.name === "make_homepage");
+    if (home) return { text: home.out.error ? `홈페이지에 실을 ${(home.out.missing ?? ["내용"]).join(", ")}을(를) 한 줄로 알려 주세요${mark}.` : `홈페이지 초안을 열어 볼 수 있어요. 디자인과 글은 그 화면에서 바꿀 수 있어요${mark}.`, calls: [] };
     const plan = done.find(item => item.name === "make_plan");
+    if (plan && optional) return { text: plan.out.refused ? `네, 그 이야기도 계속 도와 드릴게요. 필요한 서류나 할 일을 말씀해 주시면 바로 할게요${mark}.` : plan.out.shown === "option card" ? (/계획서/.test(said) ? `네, 지금까지 이야기한 내용으로 사업계획서를 만들어 드릴 수 있어요${mark}.` : `그런 자리에는 사업계획서가 있으면 도움이 돼요. 원하시면 만들어 드리고, 필요 없으면 그냥 이어서 말씀하셔도 돼요${mark}.`) : `만들어 둔 계획서가 있어요${mark}.`, calls: [] };
     if (plan) return { text: plan.out.error ? `먼저 어떤 사업인지 한 문장으로 알려 주세요${mark}.` : `지금까지 정한 내용으로 사업계획서를 만들 수 있어요${mark}.`, calls: [] };
     const tasks = done.find(item => item.name === "list_tasks");
     if (tasks) return { text: `지금은 ${(tasks.out.open_now ?? []).map(item => item.name).join(", ")}을(를) 대신 해 드려요. ${(tasks.out.being_prepared ?? []).slice(0, 3).map(item => item.name).join(", ")} 같은 일은 준비하고 있어요${mark}.`, calls: [] };
@@ -269,6 +283,18 @@ function talkScript(body, system) {
     return { text: `여기에서 열어 볼 수 있어요${mark}.`, calls: [] };
   }
   const hasBusiness = !state.includes("아직 만든 사업이 없어요"), keys = keysFrom(state), packed = squash(said);
+  // 계획서 옵션 모드 — 거절 · 홈페이지(디자인) · 보관함 · 계획서가 도움이 될 이야기(지원사업 · 대출 · 투자 · 동업)
+  if (optional) {
+    const lastAi = blocksOf([...(body.messages ?? [])].reverse().find(message => message.role === "assistant")).map(block => block?.text ?? "").join("\n");
+    const refuse = /괜찮|됐어|필요없|안만들|말고|싫|아니|패스/.test(packed) && (/계획서/.test(packed) || lastAi.includes("만들기 확인"));
+    if (refuse) return { text: `알겠어요, 계획서는 빼고 할게요. 홈페이지 초안이나 사업자등록 중에 무엇부터 할까요?${mark}`, calls: [] };
+    // 홈페이지 · 디자인을 해 달라는 부탁일 때만("로고 디자인을 해 주고 싶어요" 같은 사업 설명은 아니다)
+    const wantHome = /홈페이지|웹사이트|디자인/.test(packed) && /해줘|해주세요|만들어줘|만들어주세요|부탁|보여줘|열어줘/.test(packed);
+    if (!hasBusiness) return { text: "", calls: [{ name: "save_facts", input: { business: said } }, ...(/계획서/.test(said) ? [{ name: "make_plan", input: {} }] : []), ...(wantHome ? [{ name: "make_homepage", input: {} }] : [])] };
+    if (wantHome) return { text: "", calls: [{ name: "make_homepage", input: {} }] };
+    if (/보관함/.test(packed)) return { text: "", calls: [{ name: "show_card", input: { what: "files" } }] };
+    if (/지원사업|대출|투자|동업|정책자금/.test(packed) && !/계획서/.test(packed)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
+  }
   const named = rows.find(([title]) => title && packed.includes(squash(title))), namedSoon = soon.find(title => packed.includes(squash(title).slice(0, 5)));
   const request = /해줘|해줄|해주|부탁|도와|대신|맡/.test(packed);
   // 개인 식별 번호는 서버가 가려서 보낸다([가린 번호]) — 받지 않는다고 한 번 말한다. 가려지지 않은 번호가 오면 save_facts 로 넘겨 도구가 거절하는지 본다
@@ -326,7 +352,7 @@ function talkScript(body, system) {
   // 손님이 스스로 말한 사실(칸 이름의 낱말이 든 말)만 그 말의 값으로 넣는다
   const fact = factOf(said, keys);
   if (fact) return { text: "", calls: [{ name: "save_facts", input: { facts: [fact] } }] };
-  return { text: `네, 알겠어요. 이어서 사업계획서를 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.`, calls: [] };
+  return { text: optional ? `네, 알겠어요. 홈페이지 초안을 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.` : `네, 알겠어요. 이어서 사업계획서를 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.`, calls: [] };
 }
 
 /*

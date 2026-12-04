@@ -99,6 +99,7 @@ suites.push("rule-chip-roundtrip");
 suites.push("talk-engine", "talk-screen", "talk-no-questionnaire");
 suites.push("talk-history");
 suites.push("talk-memory");
+suites.push("talk-plan-optional");
 suites.push("approval-card");
 suites.push("talk-cards");
 suites.push("voice-core", "talk-voice-phone");

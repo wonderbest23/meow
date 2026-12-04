@@ -81,7 +81,9 @@ async function main() {
     assert.match(route, /TALK_REPORT_SAID/, "결과 차례의 손님 쪽 말은 서버가 정한 문장(화면이 보낸 글을 쓰지 않는다)");
     // 기억이 켜진 운영자 차례는 TALK_TOOLS 에 기억 도구 셋을 더한 목록(tools) — 결과 차례는 그래도 도구 없이(scripts/talk-memory.test.ts g)
     assert.match(route, /tools: report \? \[\] : (?:TALK_TOOLS|tools)\b/, "결과 차례는 도구 없이");
-    assert.match(route, /const tools = memory \? \[\.\.\.TALK_TOOLS, [^\n]*\] : TALK_TOOLS;/, "도구 목록은 TALK_TOOLS(기억이 켜졌을 때만 기억 도구를 더한다)");
+    // 계획서 옵션 모드(운영자 + TALK_PLAN_OPTIONAL — lib/talk/plan-optional.ts)는 TALK_TOOLS 를 바꿔 끼운 base(scripts/talk-plan-optional.test.ts)
+    assert.match(route, /const base = planOptional \? planOptionalTools\(TALK_TOOLS, [^\n]*\) : TALK_TOOLS;/, "도구 바탕은 TALK_TOOLS(옵션 모드만 바꿔 끼운다)");
+    assert.match(route, /const tools = memory \? \[\.\.\.base, [^\n]*\] : base;/, "도구 목록은 바탕(기억이 켜졌을 때만 기억 도구를 더한다)");
   });
 
   await rule("a) 화면 — 끝나면 숨은 결과 차례를 보내고, 카드는 결과 본문을 다시 그리지 않는다", async () => {
