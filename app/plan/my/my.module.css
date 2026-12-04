@@ -192,6 +192,11 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .appAct > .blackPill { width: 100%; }
 .appFail { margin: 12px 12px 0; color: var(--app-danger); font-size: 13px; line-height: 1.5; }
 .facts + .group { margin-top: 24px; }
+/* 주소로 연결(MCP · 운영자) — 실측 없음, 기존 부품 조합: 흰 카드 안 검색 알약 모양 입력 + 검정 알약 48(카드 안쪽 16 · 사이 12 — 사람 탭 카드 사이 값) */
+.mcpUrl { display: grid; gap: 12px; padding: 16px; }
+.mcpUrl > .blackPill { width: 100%; }
+.mcpUrl > .appFail { margin: 0 4px; }
+.connectError { margin: 0 12px 12px; color: var(--app-danger); font-size: 13px; line-height: 1.5; }
 /* 나 탭 연결 카드의 앱 원 줄 + (+) — 카드 전체가 연결된 앱으로 가는 링크(제목 링크가 카드를 덮는다), (+) 만 연결 추가로 */
 .connLink { grid-column: 1; grid-row: 1; min-width: 0; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .connLink:focus-visible { outline: none; }
