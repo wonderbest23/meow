@@ -1225,7 +1225,7 @@ try {
         if (await page.evaluate(`document.querySelector("[data-my-soon=erase]")?.closest("[data-my-group-rows]")?.querySelectorAll("a[data-my-row=erase], [data-my-erase] a").length`)) violations.push(`${at}px · 내 설정 · 맡긴 정보 지우기에 준비 중 줄 말고 누를 것이 있어요(아직 지우는 길이 없어요)`);
         /* 죽은 줄 없음(scripts/settings-menu.test.ts 의 화면 쪽) — 주소 줄 · 안내 카드 · 계정 카드는 열어 보면 화면이 뜨고, 준비 중 줄은 누르면 '준비 중이에요. 지금은 …'이 보인다 */
         const rowLinks = await page.evaluate(`[...new Set([...document.querySelectorAll("[data-my-screen] a[href]")].map(a => a.getAttribute("href")))]`);
-        if (!(await page.waitForFunction(`!!document.querySelector("[data-my-section=privacy] [data-my-control=ai-consent] button")`, { timeout: 10000 }).then(() => true).catch(() => false))) violations.push(`${at}px · 내 설정 · 개인정보 · 보안에 AI 동의 철회 줄이 없어요`);
+        if (!(await page.waitForFunction(`!!document.querySelector("[data-my-section=privacy] a[data-my-control=ai-consent][href='/plan/my/ai-consent']")`, { timeout: 10000 }).then(() => true).catch(() => false))) violations.push(`${at}px · 내 설정 · 개인정보 · 보안에 AI 동의 줄(→ 하위 화면 스위치)이 없어요`);
         if (rowLinks.length < 8) violations.push(`${at}px · 내 설정 · 누르는 줄이 ${rowLinks.length}개뿐이에요(8개 이상이어야 해요)`);
         for (const href of rowLinks) {
           const status = await page.evaluate(`fetch(${JSON.stringify(href)}, { credentials: "include", redirect: "follow" }).then(res => res.status).catch(() => 0)`);
@@ -1308,6 +1308,7 @@ try {
       if (await page.evaluate(`document.querySelector("[data-my-back]")?.getAttribute("href")`) !== "/plan/my") violations.push(`${at}px · 내 설정 › 하위 화면 · ← 가 내 설정으로 가지 않아요`);
     }
     if (mobile) await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
+    await (await import("./ui-rules-measured-values-2.mjs")).measuredValues2(page, BASE, width, mobile, violations); // 내 설정 · AI 동의 실측 값(14 X-09 · X-17 · Y-42)
     // 규칙 ⑬ — 375(또는 틀 안 430) 화면으로 돌린 뒤 한 번. 412 는 함수 안에서 따로 잰다(위 375 · 412 반복 안에 두면 412 화면을 375 로 잰다)
     await peopleAndFiles(page, width, mobile);
     await context.close();

@@ -103,6 +103,7 @@ suites.push("talk-cards");
 suites.push("voice-core");
 suites.push("notify-work", "notify-work-wired");
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
+suites.push("measured-values-2"); // 내 설정 · AI 동의 실측 값(14 X-09 · X-17 · Y-42)
 suites.push("explore-showcase", "explore-crowdfund");
 suites.push("work-parts");
 suites.push("talk-explore-start", "talk-work-tool");
