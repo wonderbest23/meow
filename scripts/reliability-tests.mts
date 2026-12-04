@@ -38,7 +38,7 @@ suites.push("schema-readiness");
 suites.push("launch-scope");
 suites.push("synthetic-preview");
 suites.push("business-design");
-suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-connect-run", "agent-offices", "agent-identity");
+suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-vault-log", "agent-connect-run", "agent-offices", "agent-identity");
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
 suites.push("consult-reply", "homepage-design-carry");
@@ -107,15 +107,19 @@ suites.push("talk-builtin-tools");
 suites.push("notify-work", "notify-work-wired");
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
 suites.push("usage-period");
+suites.push("measured-values-2"); // 내 설정 · AI 동의 실측 값(14 X-09 · X-17 · Y-42)
 suites.push("explore-showcase", "explore-crowdfund");
+suites.push("measured-values-4"); // 로그인 안내 · 사람 탭 실측 값(14 X-20 · X-21 · Y-47 · Y-55)
 suites.push("work-parts");
 suites.push("talk-explore-start", "talk-work-tool");
 suites.push("agent-general", "talk-general", "talk-flow", "talk-send");
 suites.push("talk-frame-measured", "five-tabs-measured", "person-profile");
 suites.push("talk-compare-card");
 suites.push("talk-extras");
+suites.push("status-words"); // 상태 한 줄 = 참고 앱 실측 다섯 가지(명세 16)
 suites.push("talk-frame-measured", "five-tabs-measured");
 suites.push("bidi-names");
+suites.push("measured-values");
 suites.push("agent-autonomy");
 suites.push("agent-handover");
 suites.push("agent-live-input");

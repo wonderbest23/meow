@@ -1,0 +1,54 @@
+{
+  "_": "실측 값 맞추기 2 — 내 설정 · AI 국외 이전 동의(14 문서 3장 X-09 · X-17 · Y-42). 참고 앱에서 잰 값만(저장소 밖 10 문서 [실측] · 09 문서 5-1 · 우리 코드에 기록된 원본 캡처 픽셀 값). 단위 dp = CSS px. 시험: scripts/measured-values-2.test.ts(소스) · scripts/ui-rules-measured-values-2.mjs(화면).",
+  "switch": {
+    "section": "10 §12-3(앱 잠금 스위치) · §2-7-3",
+    "on": "#5693F0",
+    "off": "#DCDCDC",
+    "width": 52
+  },
+  "valueRow": {
+    "section": "10 §12-3-a(설정 줄 오른쪽 회색 값 + ›) · §12-4-b(줄 값 ≈15sp #7D7D7D)",
+    "value": 15,
+    "valueColor": "#7D7D7D"
+  },
+  "switchRow": {
+    "section": "10 §12-3-b(흰 카드 스위치 줄: 제목 ≈17 #000 + 설명 ≈14 #7F7F7F) · 내 설정 안내 카드(원본 캡처: 왼 20 · 위아래 14 · 제목 → 설명 3 · 설명 줄 16) · 알림 알약(스위치 오른 20)",
+    "title": 17,
+    "titleColor": "#000000",
+    "text": 14,
+    "textColor": "#7F7F7F",
+    "padX": 20,
+    "padY": 14,
+    "textGap": 3
+  },
+  "consentSheet": {
+    "section": "10 §2-4 상세 시트(위 r32 · 손잡이 · 막 30% · 제목 ≈21 굵게 · 설명 회색 · 구분선 · 번호 단계 · 아래 검정 알약 48) + 09 §5-1 승인 카드(이름–값 · 단추 줄)",
+    "radius": 32,
+    "scrim": 0.3,
+    "handleWidth": 28,
+    "handleHeight": 6,
+    "handleTop": 7,
+    "side": 16,
+    "title": 21,
+    "titleTop": 16,
+    "lead": 14,
+    "leadColor": "#7F7F7F",
+    "rule": "#F2F2F2",
+    "pairName": 15,
+    "pairNameColor": "#7F7F7F",
+    "pairValue": 16,
+    "pairValueColor": "#000000",
+    "pairGap": 10,
+    "link": "#7B7B7B",
+    "buttonsTop": 26,
+    "button": 44,
+    "buttonGap": 8,
+    "buttonText": 17,
+    "no": { "background": "#F4F4F4", "color": "#DB1A1D", "weight": 400 },
+    "yes": { "background": "#000000", "color": "#FFFFFF", "weight": 700 },
+    "single": 48,
+    "step": 20,
+    "stepBackground": "#F2F2F2",
+    "stepGap": 8
+  }
+}

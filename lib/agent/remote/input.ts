@@ -5,6 +5,7 @@ import type { HandoverClock, Cancel } from "./handover";
  * 넘겨받기 입력의 약속 — 손님 기기(카드)와 작업 서버(scripts/agent-runner/remote/core.ts)가 같은 표를 쓴다. 규칙 시험 scripts/agent-live-input.test.ts.
  *   좌표는 0~1 비율(서버 화면 안). 작업 서버가 화면 픽셀로 바꾼다
  *   tap {x,y}                         누르기(손가락)
+ *   context {x,y}                     오른쪽 클릭(두 손가락 톡 — 참고 앱 웹 도움말 tasks/take-over-browser)
  *   down · move · up {x,y}            마우스 누름 · 옮김 · 뗌 — 끌기 · 글자 고르기 · 트랙패드. move 는 기기에서 초당 60번까지(최신 것만) 합쳐 보낸다
  *   scroll {dy, dx?, x?, y?}          휠 — 누른(가리킨) 자리에서 굴린다(화면 가운데 고정이 아니다)
  *   text {text ≤200}                  휴대폰 키보드에서 온 글자
@@ -15,7 +16,7 @@ import type { HandoverClock, Cancel } from "./handover";
  */
 export const LIVE_INPUT_LIMITS = { text: 200, paste: 1000, pasteSecret: 128, scroll: 5000, moveHz: 60 } as const;
 /** 작업 서버가 hello 로 알리는 입력 종류 — 'key+mods' 는 조합 키를 받는다는 뜻 */
-export const LIVE_INPUTS = ["tap", "text", "key", "key+mods", "scroll", "down", "move", "up", "paste"] as const;
+export const LIVE_INPUTS = ["tap", "text", "key", "key+mods", "scroll", "down", "move", "up", "paste", "context"] as const;
 export const LEGACY_INPUTS = ["tap", "text", "key", "scroll"] as const;
 
 /** 혼자 누르는 키(조합 없이) — 예전 작업 서버와 같은 목록 */
@@ -40,7 +41,7 @@ export function parseHumanInput(raw: unknown, size: { width: number; height: num
   const at = () => { const x = unit(raw.x), y = unit(raw.y); return x === null || y === null ? null : { x: Math.round(x * size.width), y: Math.round(y * size.height) }; };
   switch (raw.type) {
     case "tap": { const point = at(); return point && { type: "tap", ...point }; }
-    case "down": case "move": case "up": { const point = at(); return point && { type: raw.type, ...point }; }
+    case "down": case "move": case "up": case "context": { const point = at(); return point && { type: raw.type, ...point }; }
     case "text": return typeof raw.text === "string" && raw.text.length > 0 && raw.text.length <= LIVE_INPUT_LIMITS.text ? { type: "text", text: raw.text } : null;
     case "paste": return typeof raw.text === "string" && raw.text.length > 0 && raw.text.length <= LIVE_INPUT_LIMITS.paste ? { type: "paste", text: raw.text } : null;
     case "key": {
