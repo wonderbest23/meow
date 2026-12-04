@@ -6,6 +6,7 @@ import { deviceBrowserEnabled } from "../device/protocol";
 import { STATUS_LINES, STATUS_WORDS } from "../status-words";
 import { checkUrl } from "../run/net-guard";
 import { cleanAnswer, cleanRequest, requestFromHandoff, type AgentRequest, type RequestAnswer } from "../run/requests";
+import { requestCardEnabled } from "../run/request-card";
 import type { RunActivity, RunState } from "../run/types";
 import { cleanTyped, TYPED_MAX } from "../typed";
 import type { AgentRecipe, AgentVault, VaultKey } from "../types";
@@ -19,6 +20,7 @@ import type { ConnectionPermissionTable } from "../connection-settings";
 import { cleanCompare } from "../../talk/compare";
 import { dailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
+import { agentQueueEnabled, cleanEstablishment, DEFAULT_POLL_AFTER_S, withStartingRetry, type Establishment } from "./session-ready";
 
 /*
  * 서버 가상 브라우저 작업의 문지기 — /api/agent/* 가 부르는 한 곳. next 전용 기능을 쓰지 않아 시험이 가짜 작업 서버(fetch 대역)로 전부 돈다.
@@ -45,6 +47,8 @@ export type AgentIdentity = { userId: string; email: string | null; ownerHash: s
 export type AgentPlan = { id: string; title: string; answers: Record<string, Record<string, unknown>> };
 export type AgentDeps = {
   env?: Record<string, string | undefined>;
+  /** 준비 중 자동 재시도의 기다림(시험에서 바꾼다) — 없으면 진짜 시간 */
+  sleep?: (ms: number) => Promise<void>;
   fetch?: typeof fetch;
   isOperator(email: string | null): boolean;
   loadPlan(ownerHash: string, planId: string): Promise<AgentPlan | null>;
@@ -98,6 +102,22 @@ async function gate(identity: AgentIdentity | null, deps: AgentDeps): Promise<{ 
   return { config, owner: await ownerAlias(config.key, identity.userId) };
 }
 const blocked = (value: unknown): value is AgentResult<never> => typeof value === "object" && value !== null && "status" in value;
+const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** 줄 섰다 — 거절이 아니라 기다림. 화면은 establishment.pollAfterS 뒤에 GET /api/agent/session/establishment 로 다시 묻는다 */
+const queued = (raw: unknown): AgentResult<never> => ({ status: 429, body: { error: { code: "AGENT_QUEUED", message: "앞 작업이 끝나면 바로 시작해요." }, establishment: cleanEstablishment(raw) ?? { state: "core_queued", pollAfterS: DEFAULT_POLL_AFTER_S } } as unknown as never });
+
+/**
+ * 세션 세우기 상태 — 화면이 줄 서 있는 동안 묻는다(스위치 AGENT_QUEUE_ENABLED · 운영자만). 작업 서버가 이 길을 모르면(예전 작업 서버 404) 준비됨으로 본다
+ */
+export async function agentEstablishment(identity: AgentIdentity | null, deps: AgentDeps): Promise<AgentResult<{ establishment: Establishment }>> {
+  if (!agentQueueEnabled(deps.env)) return NOT_OPEN();
+  const pass = await gate(identity, deps);
+  if (blocked(pass)) return pass;
+  const res = await withStartingRetry(() => callRunner(pass.config, deps, "/establishment", { method: "POST", body: { owner: pass.owner } }), { sleep: deps.sleep ?? realSleep });
+  if (res?.status === 404) return { status: 200, body: { establishment: { state: "core_ready" } } };
+  const establishment = res?.status === 200 ? cleanEstablishment(res.json) : null;
+  return { status: 200, body: { establishment: establishment ?? { state: "failed", retryAfterS: DEFAULT_POLL_AFTER_S } } };
+}
 
 /**
  * 화면이 단추를 보일지 묻는다 — 켜져 있고 운영자 계정일 때만 remote 가 true.
@@ -159,13 +179,15 @@ function cleanActivity(raw: unknown): RunActivity | null {
   return { state, label };
 }
 
-function publicState(json: Record<string, unknown>, runId: string): PublicRunState {
+function publicState(json: Record<string, unknown>, runId: string, env?: Record<string, string | undefined>): PublicRunState {
   const state = json as Partial<RunState>;
+  // 넓힌 카드 칸(추천 · 여러 개 · 제목 · 답한 뒤 말 · 표에 없는 kind) — 스위치 AGENT_REQUEST_CARD_ENABLED 일 때만(lib/agent/run/request-card.ts)
+  const rich = requestCardEnabled(env);
   return {
     id: runId, recipeId: String(state.recipeId ?? ""), status: state.status ?? "failed",
     ...(typeof state.title === "string" ? { title: state.title.slice(0, 60) } : {}), ...(typeof state.goal === "string" ? { goal: state.goal.slice(0, 300) } : {}),
     ...(state.where === "device" ? { where: "device" as const } : {}),
-    activity: cleanActivity(state.activity), request: cleanRequest(state.request), requests: Array.isArray(state.requests) ? state.requests.map(cleanRequest).filter((item): item is AgentRequest => item !== null).slice(-20) : [],
+    activity: cleanActivity(state.activity), request: cleanRequest(state.request, rich), requests: Array.isArray(state.requests) ? state.requests.map((item) => cleanRequest(item, rich)).filter((item): item is AgentRequest => item !== null).slice(-20) : [],
     steps: Array.isArray(state.steps) ? state.steps.map((step) => ({ n: Number(step.n), at: Number(step.at), by: step.by, text: String(step.text ?? "") })) : [],
     handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}), ...(state.handoff.approve && typeof state.handoff.approve.app === "string" ? { approve: { app: state.handoff.approve.app.slice(0, 20) } } : {}) } : null,
     result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}), ...(cleanCompare(state.result.compare) ? { compare: cleanCompare(state.result.compare) } : {}) } : null,
@@ -258,7 +280,11 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   const muted = deps.roomMuted ? await deps.roomMuted(identity!.ownerHash, typeof send.planId === "string" ? send.planId : null).catch(() => false) : false;
   const notify = deps.noticeHandle && !muted ? await deps.noticeHandle(identity!.userId, pass.owner).catch(() => null) : null;
   if (notify) send = { ...send, notify };
-  const res = await callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
+  // 대기열 스위치(AGENT_QUEUE_ENABLED — lib/agent/remote/session-ready.ts): 작업 서버가 다시 켜지는 중이면 1·2·4·8초(×0.8~1.2)로 다시 부르고, 바쁘면 거절 대신 줄을 세운다
+  const queue = agentQueueEnabled(deps.env);
+  const call = () => callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
+  const res = queue ? await withStartingRetry(call, { sleep: deps.sleep ?? realSleep }) : await call();
+  if (queue && res?.status === 429 && res.json.reason === "busy") return queued({ state: "core_queued", pollAfterS: typeof res.json.pollAfterS === "number" ? res.json.pollAfterS : DEFAULT_POLL_AFTER_S });
   // 작업 서버가 스스로 거절했을 때 — 까닭(reason)에 맞는 말로. 모르는 429 는 하루 상한으로 본다
   if (res?.status === 429) return res.json.reason === "busy" ? fail(429, "AGENT_BUSY", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요.") : DAILY();
   // 작업 서버의 금고가 꺼져 있다 — 로그인 상태를 맡아 둘 곳이 없어 연결을 시작하지 않는다
@@ -332,7 +358,7 @@ export async function removeAgentIdentity(identity: AgentIdentity | null, deps: 
 export async function readAgentRun(identity: AgentIdentity | null, runId: unknown, deps: AgentDeps): Promise<AgentResult<{ run: PublicRunState }>> {
   const own = await ownRun(runId, identity, deps);
   if (blocked(own)) return own;
-  return { status: 200, body: { run: publicState(own.json, own.runId) } };
+  return { status: 200, body: { run: publicState(own.json, own.runId, deps.env) } };
 }
 
 /** 새 입장권 — 끊기거나 만료됐을 때. 그 작업이 이 손님 것일 때만 */
@@ -354,7 +380,7 @@ export async function stopAgentRun(identity: AgentIdentity | null, runId: unknow
 export async function pendingAgentRequest(identity: AgentIdentity | null, runId: unknown, deps: AgentDeps): Promise<{ runId: string; status: RunState["status"]; request: AgentRequest | null } | null> {
   const own = await ownRun(runId, identity, deps);
   if (blocked(own)) return null;
-  const run = publicState(own.json, own.runId);
+  const run = publicState(own.json, own.runId, deps.env);
   const request = run.status !== "needs_human" ? null : run.request?.status === "pending" ? run.request : requestFromHandoff(run.handoff);
   return { runId: own.runId, status: run.status, request };
 }

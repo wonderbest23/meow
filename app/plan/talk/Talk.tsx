@@ -41,6 +41,7 @@ import { TalkVoiceCall } from "./TalkVoiceCall";
 import type { CallScreenAction } from "../../../lib/voice/call-screen";
 import type { VoiceReply } from "../../../lib/voice/session";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
+import { useTalkLiveEvents } from "../../../lib/talk/live-events-client";
 import styles from "./talk.module.css";
 
 /*
@@ -149,6 +150,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     // 서버가 끝까지(명세 10 §12-5 강제 종료) — 앱을 껐다 연 사이 아직 만드는 중인 답은 끝날 때까지 다시 받아 채운다(lib/talk/finish-turn.ts)
     for (const id of server.sending ?? []) void recoverTalkAnswer({ answerId: id, read: () => fetchServerTalk(key), sleep: wakeableSleep, now: Date.now }).then((got) => { if (got && plan.current === key) update((current) => current.map((message) => (message.id === id ? got : message))); });
   }, [update]);
+  // 실시간 통로(TALK_EVENTS_ENABLED · 운영자 — lib/talk/live-events.ts): 다른 기기 · 서버에서 대화가 바뀌면 서버 기록과 다시 합친다(꺼져 있으면 요청 한 번 뒤 그만)
+  useTalkLiveEvents(ready ? planId ?? "new" : null, () => { if (!busy.current) void syncServer(plan.current, all.current); });
   const patch = useCallback((id: string, change: (message: TalkMessage) => TalkMessage) => update((current) => current.map((message) => (message.id === id ? change(message) : message))), [update]);
 
   /*
@@ -258,9 +261,10 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     try {
       const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
       if (!res.ok || !res.body) {
-        const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
+        const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
         const why = body?.error?.message;
         if (said.report) fail(why || TALK_MESSAGES.failed); else if (why) refused(why); else offline();
+        if (body?.error?.code === "ENTRY_INVITE_REQUIRED") window.location.assign("/plan/entry"); // 입장 제한 — 초대 코드 넣는 화면(lib/entry/gate.ts)
       } else {
         reached = true; attached.current.delete(said.id); finish = res.headers.get(TALK_FINISH_HEADER) === "1";
         pending.current.delete(said.id); if (!pending.current.size) setCut(false);
@@ -470,6 +474,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
    */
   const kept = useCallback((card: AgentKept) => {
     const at = Date.now(), cardId = uid();
+    if (card.kind === "said") { update((current) => [...current, { id: uid(), role: "assistant", text: card.text, at }]); stick.current = true; return; }
     const said: TalkMessage | null = card.kind === "choice" ? { id: uid(), role: "user", text: card.options.find((option) => option.id === card.chosen)?.label ?? "", at: at + 1 } : null;
     if (card.kind === "browser" && card.thumb) rememberApprovalThumb(cardId, card.thumb);
     if (shots.current && card.kind === "browser" && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });

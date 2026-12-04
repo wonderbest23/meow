@@ -1,5 +1,6 @@
 /* 승인 요청 카드 — 작업 카드 안에 놓인다. 글자 · 색은 작업 카드(agent-run-card.module.css)와 같은 값 */
 .request { display: grid; justify-items: start; gap: 10px; width: 100%; min-width: 0; }
+.title { margin: 0; color: var(--app-muted); font-size: .8125rem; font-weight: 600; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 .message { margin: 0; color: var(--app-text); font-size: .9375rem; font-weight: 700; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
 .buttons > * { min-width: 0; max-width: 100%; }

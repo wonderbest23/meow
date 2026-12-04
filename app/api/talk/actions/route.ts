@@ -7,6 +7,9 @@ import { runTalkAction } from "../../../../lib/schedule/actions";
 import { apiFail, featureGate, NO_STORE } from "../../../../lib/schedule/api";
 import { routeFor, scheduleStoreServer } from "../../../../lib/schedule/server";
 import { offerStoreServer } from "../../../../lib/suggest/server";
+import { handoffStoreServer } from "../../../../lib/handoff/server";
+import { HANDOFF_START } from "../../../../lib/handoff/handoffs";
+import { agentRemoteAvailable, startAgentRun, stopAgentRun } from "../../../../lib/agent/remote/service";
 
 export const runtime = "nodejs";
 
@@ -25,6 +28,8 @@ export async function POST(request: Request) {
   try {
     const result = await runTalkAction(body, {
       ownerHash: gate.identity.ownerHash, now: new Date(), scheduleOn: gate.schedule, suggestOn: gate.suggest,
+      // 이름 붙은 큰 일 — 서버 브라우저를 쓸 수 있으면 목표 한 문장으로 일 카드와 같은 작업을 시작 · 멈춤(같은 문 · 하루 상한)
+      handoffOn: gate.handoff, handoff: () => ({ store: handoffStoreServer(), ...(agentRemoteAvailable(gate.identity, agentDeps) ? { startRun: async (goal: string) => { const result = await startAgentRun(gate.identity, { goal, startUrl: HANDOFF_START }, agentDeps); return "runId" in result.body ? { ok: true as const, runId: result.body.runId } : { ok: false as const, message: result.body.error.message }; }, stopRun: async (runId: string) => { await stopAgentRun(gate.identity, runId, agentDeps); } } : {}) }),
       schedules: scheduleStoreServer, offers: offerStoreServer,
       confirmInput: async () => ({ autonomy: normalizeAutonomy(await agentDeps.readAutonomy?.(gate.identity.ownerHash).catch(() => null)), route: await routeFor(gate.identity) }),
     });

@@ -120,6 +120,7 @@ export function pendingRequestState(request: Pick<AgentRequest, "kind" | "messag
     browser: "the founder does this on the screen themselves; when their message says it is done, answer_request done",
     approve: "when their message agrees, answer_request approve; when it refuses, answer_request decline",
     choice: `when their message picks one, answer_request choose with that option (${(request.options ?? []).map((option) => `"${option.label}"`).join(", ")})`,
+    other: "this card only lets the founder close it; when their message says no or to skip, answer_request dismiss",
   };
   return `[대기 중인 승인 요청] ${request.kind} · "${request.message.replace(/\s+/g, " ").slice(0, 200)}" — ${how[request.kind]}. Only the founder's own latest message can answer it.`;
 }
