@@ -38,7 +38,9 @@ export type TalkCard =
   /** 끝난 서버 브라우저 카드(화면 넘겨받기) — 화면이 남긴다. '만료' 모양(흐린 썸네일 · 흰 알약)으로 남는다(명세 10 §4-3). 썸네일은 저장하지 않는다. line = 넘겨받을 때의 안내 한 줄 */
   | { kind: "browser"; id: string; title: string; line: string; emoji?: string }
   /** 전화 대행 카드 — 도구 place_call 이 낸다(lib/phone/tool.ts). 승인 카드로 그리고, 답과 통화 진행은 화면이 적어 둔다(lib/talk/call-card.ts — chosen · live · ended) */
-  | TalkCallCard;
+  | TalkCallCard
+  /** 예약 확인 카드 — AI 가 쓴 초안(draft_schedule). 손님이 [예약하기]를 눌러야 확정된다(lib/schedule/tool.ts · 실측 선택지 카드 모양) */
+  | { kind: "schedule"; id: string; scheduleId: string; title: string; line: string; question: string; options: { id: string; label: string }[] };
 export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; ended?: { outcome: string; at: number } };
 export type TalkResultKind = "plan" | "direction" | "tasks";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
