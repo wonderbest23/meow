@@ -37,6 +37,9 @@ export async function POST(request: Request) {
   const config = talkModelConfig();
   if (!config) return NextResponse.json({ error: { code: "TALK_NOT_READY", message: TALK_MESSAGES.closed } }, { status: 503, headers: NO_STORE });
   const { identity, request: turn } = admitted;
+  // '어디까지 알아서 할까요' — 쿠키는 요청 안에서 미리 읽어 둔다(답을 흘려보내는 중에는 읽지 않는다). AI 의 도구 입력으로는 바뀌지 않는다
+  const autonomy = await agentDeps.readAutonomy?.(identity.ownerHash).catch(() => null) ?? null;
+  const startDeps = { ...agentDeps, readAutonomy: async () => autonomy };
 
   const encoder = new TextEncoder(), abort = new AbortController();
   request.signal.addEventListener("abort", () => abort.abort(), { once: true });
@@ -61,7 +64,7 @@ export async function POST(request: Request) {
           identityAvailable: async () => { const result = await readAgentIdentity(identity, agentDeps); return "available" in result.body && result.body.available === true; },
           // 서버 브라우저 일 — 문 걸기 · 하루 상한 · 남의 작업 막기는 /api/agent/* 와 같은 함수(lib/agent/remote/service.ts)
           ...(remote ? { work: {
-            start: async (spec) => { const result = await startAgentRun(identity, spec, agentDeps); return "runId" in result.body ? { ok: true as const, runId: result.body.runId } : { ok: false as const, message: result.body.error.message }; },
+            start: async (spec) => { const result = await startAgentRun(identity, spec, startDeps); return "runId" in result.body ? { ok: true as const, runId: result.body.runId } : { ok: false as const, message: result.body.error.message }; },
             // 이번 차례에 이미 답한 요청을 또 넘기지 않게, 차례 안에서는 다시 묻는다
             pending: async () => { if (!turn.runId) return null; const now = await pendingAgentRequest(identity, turn.runId, agentDeps).catch(() => null); return now?.request ? { runId: now.runId, request: now.request } : null; },
             answer: async (runId, requestId, answer) => { const result = await answerAgentRun(identity, runId, { requestId, answer }, agentDeps); return "ok" in result.body && result.body.ok === true; },
