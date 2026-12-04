@@ -16,8 +16,11 @@
  *      아래 탭 줄 54 · 아이콘만 · 3칸(고른 칸 #000 / 나머지 #B2B2B2) · 머리줄 44 원 · 로고 원 54 · 새 대화 단추 없음 · AI 말풍선 #F4F4F4 r20 최대 = 화면 − 54 ·
  *      손님 말풍선 그림자 없음 · 입력창 48 알약 #EAEAEA · 보내기 원 35 은 글이 있을 때만 보낸다 · 대화 안 진행 카드 · '끝났어요' 줄 · [화면 보기] 없음 ·
  *      보내기 실패(연결 끊김)에 [다시 보내기] 없이 회색 띠 + '전송 안 됨', 연결되면 저절로 보낸다 · 첫 대화는 인사 → 할 수 있는 일 → 자율 단계 선택지(칩 없음).
+ *      접수 질문표 없음(2026-12-04 사장님: "자율채팅으로 가야 해 100%") — 사업 문장 한 번이면 금액 질문 · 보기 칩 없이 다음 단계(계획서 확인 카드)가 나온다(scripts/talk-no-questionnaire.test.ts 의 화면 쪽).
  *      '대화' 입구는 한 화면에 한 벌 — 대화 틀(탭 줄 · ☰ 서랍)에는 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 없고, 기존 화면에서는 ⑧ 의 프로필 시트 줄이 입구다.
  *      375px 에 더해 412px(참고 앱과 같은 폭)에서도 넘침을 본다.
+ *   ⑪ 대화 카드(자율 채팅) — 참고 앱 화면을 픽셀로 잰 값과 실제 계산된 값이 같다(확인 화면 /dev/talk-cards · scripts/approval-card.test.ts · scripts/talk-cards.test.ts).
+ *      승인 카드: 모서리 28 · 단추 높이 44 · 사이 8 · 색 / 선택지 카드: 회색 묶음 r22 · 흰 줄 40 r14 · 사이 4 · 번호 칸 24 / 서버 브라우저 카드: 회색 r22 · 썸네일 321:158 · 검정 [열기] 42 · 만료 모양
  *   ⑬ 나 탭 › 연결된 앱(2026-12-04 · 설계 13 의 PR-A1) — 참고 앱 화면은 못 봤다(명세 10 의 2-7-5). 그래서 잰 부품만 쓰는지를 잰다:
  *      나 탭 카드(연결된 앱 → /plan/my/apps · (+) → 연결 추가) · 하위 머리줄 · 빈 상태(굵은 제목 · 회색 설명 · 검정 알약 48) · 검색 알약 46 #EDEDED ·
  *      앱 줄 56 · 얼굴 원 40(사람 탭 2-5) · 우리 서비스 표에 없는 검색어 → '○○ 연결하고 싶어'가 대화 입력창 초안(보내지 않음) · 목록에 없는 키는 404 ·
@@ -689,7 +692,7 @@ try {
       await check(page, "사무실 주소 찾기(해외 법인 설립)", width);
     } else violations.push(`${width}px · 사무실 주소 찾기 · 검사 못 함: 업체 카드가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
     /*
-     * 자율 채팅(/plan/talk) — 운영자 계정(syn-1 · 미리보기에서만 켜져 있다)으로: 첫 대화 → 첫 말(질문 + 보기 칩) → 작업 카드 → 결과물 시트 → (휴대폰) 연결 끊김 · 저절로 다시 보내기 → 412px.
+     * 자율 채팅(/plan/talk) — 운영자 계정(syn-1 · 미리보기에서만 켜져 있다)으로: 첫 대화 → 첫 말(질문 · 보기 칩 없이 계획서 확인 카드) → 작업 카드 → 결과물 시트 → (휴대폰) 연결 끊김 · 저절로 다시 보내기 → 412px.
      * 입력칸 대비 · 375px 넘침에 더해, 장면마다 입력창이 열려 있는지(막히거나 가려지지 않는지) · 규칙 ⑨ 실측값을 본다(scripts/talk-screen.test.ts · scripts/talk-frame-measured.test.ts 의 화면 쪽).
      */
     {
@@ -721,12 +724,16 @@ try {
          */
         if (mobile) await consentCard(page, width, "자율 채팅(첫 말)");
         else { await sleep(2500); if (await page.$("dialog[data-ai-consent=ask]")) violations.push(`${width}px · 자율 채팅(첫 말) · 다른 기기에서 이미 동의한 계정인데 다시 물었어요`); }
-        await page.waitForSelector("[data-talk-choices] button", { timeout: 30000 }).catch(() => {});
-        if (!(await page.$("[data-talk-choices] button"))) violations.push(`${width}px · 자율 채팅(질문) · 첫 말 뒤에 질문과 보기 칩이 나오지 않았어요`);
+        // R-NOQ-1 — 접수 질문표 없음: 사업 문장 한 번 → 금액 질문 · 보기 칩 없이 다음 단계(계획서 확인 카드)
+        await page.waitForSelector("[data-talk-card=confirm-plan]", { timeout: 30000 }).catch(() => {});
+        await sleep(800);
+        const firstTurn = await page.evaluate(`({ plan: !!document.querySelector("[data-talk-card=confirm-plan]"), chips: document.querySelectorAll("[data-talk-choices] button").length, said: [...document.querySelectorAll("[data-talk-message=assistant]")].map(el => el.innerText).join(" ") })`);
+        if (!firstTurn.plan) violations.push(`${width}px · 자율 채팅(첫 말) · 사업 문장 뒤에 바로 다음 단계(계획서 확인 카드)가 나오지 않았어요`);
+        if (firstTurn.chips || /(얼마|예산|금액|몇\s*시간)[^.?!]*\?/.test(firstTurn.said)) violations.push(`${width}px · 자율 채팅(첫 말) · 금액 질문이나 보기 칩이 나왔어요(접수 질문표는 없어요)`);
         // 규칙 ⑨ — 실측값(빈 입력창일 때 잰다)
         await measured(page, width, "자율 채팅(대화 중)");
         await talkSay("이 말은 아직 보내지 않은 글이에요");
-        await talkCheck("자율 채팅(질문 + 보기 칩)");
+        await talkCheck("자율 채팅(첫 말 → 계획서 카드)");
         await talkClear();
         await talkSay("사업자등록 해 줘"); await talkSend();
         await page.waitForSelector("[data-talk-card=task]", { timeout: 30000 }).catch(() => {});
@@ -829,6 +836,117 @@ try {
           await page.evaluate(`[...document.querySelectorAll('[aria-label="프로필 메뉴 목록"] a')].find(e => e.innerText.trim() === "대화")?.click()`).catch(() => {});
           if (rows?.[0] === "대화" && !(await waitPath("/plan/talk", 12000))) violations.push(`${width}px · 대화 입구(운영자) · 프로필 시트의 '대화'를 눌러도 대화가 열리지 않았어요(${here()})`);
         }
+      }
+    }
+    /*
+     * 대화 카드(자율 채팅) — 참고 앱 화면을 픽셀로 잰 값(저장소 밖 명세 09 §5-1 · 명세 10 §4)과 실제 계산된 값(getComputedStyle)이 같은가. 확인 화면 /dev/talk-cards(합성 미리보기 전용)는
+     * 자율 채팅과 같은 화면 틀 안에 승인 · 선택지 · 서버 브라우저 카드를 상태마다 놓는다(틀의 버튼 규칙이 카드 색 · 굵기를 덮으면 여기서 걸린다 — 미리보기에서 #777 이 흐려 보였다).
+     * 소스 쪽 규칙은 scripts/approval-card.test.ts · scripts/talk-cards.test.ts.
+     * 휴대폰 폭에서만 본다 — 손님은 늘 휴대폰 폭으로 본다(PC 는 430 틀 안). /dev 는 휴대폰 틀에서 빠지는 주소라(lib/client/phone-frame.ts PHONE_FRAME_SKIP) 1440 에서는 틀 없는 넓은 화면이 된다.
+     */
+    if (width < WIDE) {
+      await page.goto(`${BASE}/dev/talk-cards`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-card-fixture] [data-agent-approval]", { timeout: 20000 }).catch(() => {});
+      const measured = await page.evaluate(() => {
+        const rgb = (value) => value.replace(/\s+/g, "");
+        const one = (which) => {
+          const card = document.querySelector(`[data-card-fixture=approval-${which}] [data-agent-approval]`);
+          if (!card) return null;
+          const cs = getComputedStyle(card), box = card.getBoundingClientRect(), lane = card.parentElement.getBoundingClientRect();
+          const [no, yes] = [...card.querySelectorAll("button")], thumb = card.querySelector("[data-agent-approval-thumb]"), next = card.nextElementSibling;
+          const look = (el) => { const s = getComputedStyle(el), b = el.getBoundingClientRect(); return { bg: rgb(s.backgroundColor), color: rgb(s.color), weight: Number(s.fontWeight), opacity: s.opacity, radius: parseFloat(s.borderTopLeftRadius), height: Math.round(b.height * 10) / 10, left: b.left, right: b.right, touch: getComputedStyle(el, "::after").top, disabled: el.disabled, text: (el.textContent || "").trim() }; };
+          return { radius: cs.borderTopLeftRadius, border: cs.borderTopWidth, pad: cs.paddingLeft, bg: rgb(cs.backgroundColor), shadow: cs.boxShadow, width: box.width, lane: lane.width, right: box.right,
+            title: rgb(getComputedStyle(card.querySelector("strong")).color), titleWeight: Number(getComputedStyle(card.querySelector("strong")).fontWeight),
+            site: rgb(getComputedStyle(card.querySelector("[data-agent-approval-site]")).color), label: rgb(getComputedStyle(card.querySelector("dt")).color), value: rgb(getComputedStyle(card.querySelector("dd")).color),
+            thumb: thumb ? { w: thumb.getBoundingClientRect().width, h: thumb.getBoundingClientRect().height, border: getComputedStyle(thumb).borderTopWidth } : null,
+            no: look(no), yes: look(yes), text: card.textContent || "",
+            question: next && next.hasAttribute("data-agent-approval-question") && !card.contains(next) ? { size: getComputedStyle(next).fontSize, color: rgb(getComputedStyle(next).color) } : null };
+        };
+        const ai = document.querySelector("[data-talk-message=assistant] p");
+        /* 선택지 카드(명세 10 §4-2) */
+        const choiceOf = (which) => {
+          const card = document.querySelector(`[data-card-fixture=choice-${which}] [data-agent-choice]`);
+          if (!card) return null;
+          const cs = getComputedStyle(card), question = card.querySelector("p"), rows = [...card.querySelectorAll("li button")];
+          const row = (el) => { const s = getComputedStyle(el), b = el.getBoundingClientRect(), no = el.querySelector("span"), ns = getComputedStyle(no), nb = no.getBoundingClientRect(); return { bg: rgb(s.backgroundColor), color: rgb(s.color), size: s.fontSize, radius: s.borderTopLeftRadius, height: Math.round(b.height * 10) / 10, top: b.top, bottom: b.bottom, opacity: s.opacity, disabled: el.disabled, chosen: el.hasAttribute("data-chosen"), check: Boolean(el.querySelector("svg")), no: { w: Math.round(nb.width), h: Math.round(nb.height), bg: rgb(ns.backgroundColor), color: rgb(ns.color), size: ns.fontSize } }; };
+          return { bg: rgb(cs.backgroundColor), radius: cs.borderTopLeftRadius, pad: cs.paddingLeft, border: cs.borderTopWidth, shadow: cs.boxShadow, width: card.getBoundingClientRect().width, right: card.getBoundingClientRect().right,
+            question: question && card.contains(question) ? { size: getComputedStyle(question).fontSize, color: rgb(getComputedStyle(question).color), inset: Math.round(question.firstChild ? (() => { const r = document.createRange(); r.selectNodeContents(question); return r.getBoundingClientRect().left - card.getBoundingClientRect().left; })() : 0) } : null,
+            rows: rows.map(row) };
+        };
+        /* 서버 브라우저 카드(명세 10 §4-3) */
+        const browserOf = (which) => {
+          const card = document.querySelector(`[data-card-fixture=browser-${which}] [data-agent-browser]`);
+          if (!card) return null;
+          const cs = getComputedStyle(card), box = card.getBoundingClientRect(), lane = card.parentElement.getBoundingClientRect(), title = card.querySelector("strong"), line = card.querySelector("[data-agent-browser-line]"), thumb = card.querySelector("[data-agent-browser-thumb]"), open = card.querySelector("[data-agent-browser-open]"), expired = card.querySelector("[data-agent-browser-expired]");
+          const ts = getComputedStyle(thumb), tb = thumb.getBoundingClientRect();
+          const pill = (el) => { if (!el) return null; const s = getComputedStyle(el), b = el.getBoundingClientRect(); return { bg: rgb(s.backgroundColor), color: rgb(s.color), weight: Number(s.fontWeight), height: Math.round(b.height * 10) / 10, radius: parseFloat(s.borderTopLeftRadius), opacity: s.opacity, text: (el.textContent || "").trim() }; };
+          return { bg: rgb(cs.backgroundColor), radius: cs.borderTopLeftRadius, pad: cs.paddingLeft, border: cs.borderTopWidth, shadow: cs.boxShadow, width: box.width, lane: lane.width, right: box.right,
+            title: { size: getComputedStyle(title).fontSize, weight: Number(getComputedStyle(title).fontWeight), color: rgb(getComputedStyle(title).color) },
+            line: { size: getComputedStyle(line).fontSize, color: rgb(getComputedStyle(line).color), oneLine: line.getBoundingClientRect().height < 30, time: Boolean(card.querySelector("[data-agent-browser-time]")), text: line.textContent || "" },
+            thumb: { ratio: Math.round((tb.width / tb.height) * 100) / 100, border: `${ts.borderTopWidth} ${rgb(ts.borderTopColor)}`, radius: ts.borderTopLeftRadius, opacity: ts.opacity, inner: Math.round(box.width - tb.width) },
+            open: pill(open), expired: pill(expired) };
+        };
+        return { waiting: one("waiting"), answered: one("answered"), choice: { waiting: choiceOf("waiting"), answered: choiceOf("answered") }, browser: { live: browserOf("live"), expired: browserOf("expired") }, ai: ai ? { size: getComputedStyle(ai).fontSize, color: rgb(getComputedStyle(ai).color) } : null, page: document.body.innerText };
+      }).catch(() => null);
+      const at = `${width}px · 대화 카드`;
+      if (!measured?.waiting || !measured.answered || !measured.choice.waiting || !measured.choice.answered || !measured.browser.live || !measured.browser.expired) violations.push(`${at} · 검사 못 함: /dev/talk-cards 가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        const want = (ok, what) => { if (!ok) violations.push(`${at} · ${what}`); };
+        for (const [name, card] of [["답 기다릴 때", measured.waiting], ["답한 뒤", measured.answered]]) {
+          want(card.radius === "28px", `${name}: 모서리 ${card.radius} ≠ 28px`);
+          want(card.border === "0px", `${name}: 테두리 ${card.border} ≠ 없음`);
+          want(card.pad === "18px", `${name}: 안쪽 여백 ${card.pad} ≠ 18px`);
+          want(/rgba\(0, 0, 0, 0\.1\)/.test(card.shadow) && /12px/.test(card.shadow), `${name}: 그림자 ${card.shadow} ≠ 12px 번짐 · 약 5% 검정`);
+          want(Math.abs(card.lane - 30 - card.width) <= 1, `${name}: 너비 ${Math.round(card.width)}px ≠ 말풍선 줄 ${Math.round(card.lane)}px − 30(오른쪽을 비운다)`);
+          want(card.right <= width, `${name}: 오른쪽 끝 ${Math.round(card.right)}px 이 화면 밖`);
+          want(card.title === "rgb(0,0,0)" && card.titleWeight >= 700, `${name}: 제목 ${card.title} · ${card.titleWeight}`);
+          want(card.site === "rgb(127,127,127)" && card.label === "rgb(127,127,127)" && card.value === "rgb(0,0,0)", `${name}: 주소 ${card.site} · 이름 ${card.label} · 값 ${card.value} ≠ #7F7F7F · #7F7F7F · #000`);
+          want(card.thumb && Math.round(card.thumb.w) === 94 && Math.round(card.thumb.h) === 94 && card.thumb.border === "0px", `${name}: 썸네일 ${JSON.stringify(card.thumb)} ≠ 94×94 · 테두리 없음`);
+          want(card.no.left < card.yes.left, `${name}: [취소]가 왼쪽 · 실행이 오른쪽이 아니에요`);
+          want(card.no.height === 44 && card.yes.height === 44 && card.no.touch === "-2px" && card.yes.touch === "-2px", `${name}: 단추 높이 ${card.no.height}/${card.yes.height} ≠ 44(누르는 자리 48)`);
+          want(Math.abs(card.yes.left - card.no.right - 8) <= 0.5, `${name}: 단추 사이 ${Math.round((card.yes.left - card.no.right) * 10) / 10}px ≠ 8px`);
+          want(card.no.radius >= 22 && card.yes.radius >= 22, `${name}: 단추가 알약이 아니에요(모서리 ${card.no.radius}/${card.yes.radius}px)`);
+          want(card.no.opacity === "1" && card.yes.opacity === "1", `${name}: 단추가 흐려요(opacity ${card.no.opacity} · ${card.yes.opacity})`);
+          want(!/답 기다리는 중|승인 기다리는 중|화면 보기/.test(card.text), `${name}: 상태 알약 · [화면 보기]가 있어요`);
+          want(/상태보내기 전 대기 중 \(아직 보내지 않았어요\)/.test(card.text), `${name}: 끝 줄 '상태'가 없어요`);
+          want(card.question && measured.ai && card.question.size === measured.ai.size && card.question.color === measured.ai.color, `${name}: 질문이 카드 다음 말풍선(AI 답 모양)이 아니에요 — ${JSON.stringify(card.question)}`);
+        }
+        const { waiting, answered } = measured;
+        want(waiting.bg === "rgb(255,255,255)", `답 기다릴 때: 카드 바탕 ${waiting.bg} ≠ #FFF`);
+        want(waiting.no.bg === "rgb(244,244,244)" && waiting.no.color === "rgb(219,26,29)" && waiting.no.weight === 400 && waiting.no.text === "취소", `[취소] ${JSON.stringify(waiting.no)} ≠ #F4F4F4 · #DB1A1D · 보통 굵기`);
+        want(waiting.yes.bg === "rgb(0,0,0)" && waiting.yes.color === "rgb(255,255,255)" && waiting.yes.weight >= 700 && /^[가-힣]{2,3}$/.test(waiting.yes.text), `[실행] ${JSON.stringify(waiting.yes)} ≠ #000 · #FFF · 굵게 · 동사 한 단어`);
+        want(!waiting.no.disabled && !waiting.yes.disabled, "답 기다릴 때: 단추가 눌려야 해요");
+        want(answered.bg === "rgb(244,244,244)", `답한 뒤: 카드 바탕 ${answered.bg} ≠ #F4F4F4`);
+        want(answered.no.disabled && answered.yes.disabled, "답한 뒤: 두 단추 모두 못 눌러야 해요");
+        want(answered.no.bg === "rgb(249,249,249)" && answered.no.color === "rgb(232,135,137)" && answered.no.text.startsWith("✓"), `답한 뒤 고른 [취소] ${JSON.stringify(answered.no)} ≠ #F9F9F9 · ✓ · #E88789`);
+        want(answered.yes.bg === "rgb(122,122,122)" && answered.yes.color === "rgb(249,249,249)", `답한 뒤 안 고른 단추 ${JSON.stringify(answered.yes)} ≠ #7A7A7A · #F9F9F9`);
+        want(!/123456|010-0000-0000|4111/.test(measured.page), "민감한 값(인증번호 · 전화 · 카드 모양)이 화면에 보여요");
+        /* 선택지 카드 — 명세 10 §4-2 */
+        for (const [name, card] of [["선택지 고르기 전", measured.choice.waiting], ["선택지 고른 뒤", measured.choice.answered]]) {
+          want(card.bg === "rgb(244,244,244)" && card.radius === "22px" && card.pad === "8px" && card.border === "0px" && card.shadow === "none", `${name}: 묶음 ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ #F4F4F4 · 22 · 8 · 없음 · 없음`);
+          want(card.width <= 321 + 0.5 && card.right <= width, `${name}: 너비 ${Math.round(card.width)}px > 321 또는 화면 밖`);
+          want(card.question && card.question.size === "16px" && card.question.color === "rgb(0,0,0)" && card.question.inset === 16, `${name}: 질문이 카드 안 16 #000 · 가장자리 16 이 아니에요 — ${JSON.stringify(card.question)}`);
+          want(card.rows.length === 3 && card.rows.every((row) => row.height >= 40 && row.radius === "14px" && row.size === "16px" && row.no.w === 24 && row.no.h === 24 && row.no.bg === "rgb(242,242,242)" && row.no.color === "rgb(168,168,168)" && row.no.size === "13px"), `${name}: 줄 · 번호 칸 ${JSON.stringify(card.rows.map((row) => [row.height, row.radius, row.size, row.no]))} ≠ 40 · 14 · 16 · 24 #F2F2F2 13 #A8A8A8`);
+          want(card.rows.slice(1).every((row, index) => Math.abs(row.top - card.rows[index].bottom - 4) <= 0.5), `${name}: 줄 사이가 4px 이 아니에요`);
+        }
+        const chosenRows = measured.choice.answered.rows, openRows = measured.choice.waiting.rows;
+        want(openRows.every((row) => row.bg === "rgb(255,255,255)" && row.color === "rgb(0,0,0)" && row.opacity === "1" && !row.disabled && !row.check), `선택지 고르기 전: 흰 줄 · 검정 글 · 눌림 — ${JSON.stringify(openRows.map((row) => [row.bg, row.opacity, row.disabled]))}`);
+        want(chosenRows.every((row) => row.disabled) && chosenRows.filter((row) => row.chosen).length === 1, "선택지 고른 뒤: 모든 줄을 못 누르고 고른 줄은 하나");
+        want(chosenRows.every((row) => (row.chosen ? row.bg === "rgb(255,255,255)" && row.opacity === "1" && row.check : row.opacity === "0.46" && !row.check)), `선택지 고른 뒤: 고른 줄만 흰 + ✓, 나머지 흐림 — ${JSON.stringify(chosenRows.map((row) => [row.chosen, row.opacity, row.check]))}`);
+        /* 서버 브라우저 카드 — 명세 10 §4-3 */
+        for (const [name, card] of [["브라우저 카드", measured.browser.live], ["브라우저 카드 만료", measured.browser.expired]]) {
+          want(card.bg === "rgb(244,244,244)" && card.radius === "22px" && card.pad === "18px" && card.border === "0px" && card.shadow === "none", `${name}: ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ #F4F4F4 · 22 · 18 · 없음 · 없음`);
+          want(Math.abs(card.lane - 30 - card.width) <= 1 && card.right <= width, `${name}: 너비 ${Math.round(card.width)}px ≠ 말풍선 줄 ${Math.round(card.lane)}px − 30`);
+          want(card.title.size === "16px" && card.title.weight >= 700 && card.title.color === "rgb(0,0,0)", `${name}: 제목 ${JSON.stringify(card.title)} ≠ 16 굵게 #000`);
+          want(card.line.size === "16px" && card.line.color === "rgb(154,154,154)" && card.line.oneLine, `${name}: 안내 ${JSON.stringify(card.line)} ≠ 16 #9A9A9A 한 줄`);
+          want(Math.abs(card.thumb.ratio - 321 / 158) <= 0.03 && card.thumb.border === "1px rgb(216,216,212)" && card.thumb.radius === "0px" && card.thumb.inner === 36, `${name}: 썸네일 ${JSON.stringify(card.thumb)} ≠ 가로 꽉(안쪽 18×2) · 321:158 · 1px #D8D8D4 · 모서리 없음`);
+        }
+        const { live, expired } = measured.browser;
+        want(live.open && live.open.text === "열기" && live.open.bg === "rgb(0,0,0)" && live.open.color === "rgb(255,255,255)" && live.open.weight >= 700 && live.open.height === 42 && live.open.radius >= 21 && live.open.opacity === "1", `브라우저 카드: [열기] ${JSON.stringify(live.open)} ≠ 검정 알약 42 · 흰 굵은 글`);
+        want(live.line.time && /[^\s]\u00a0· \d+:\d{2}$/.test(live.line.text) && live.thumb.opacity === "1", `브라우저 카드: 경과 시간 m:ss 가 없거나 썸네일이 흐려요 — ${live.line.text}`);
+        want(!expired.open && expired.expired && expired.expired.text === "만료됨" && expired.expired.bg === "rgb(255,255,255)" && expired.expired.height === 42 && expired.expired.radius >= 21, `브라우저 카드 만료: 흰 알약 '만료됨' 42 가 아니에요 — ${JSON.stringify(expired.expired)}`);
+        want(!expired.line.time && expired.thumb.opacity === "0.46", `브라우저 카드 만료: 경과 시간이 남았거나 썸네일이 흐리지 않아요(${expired.thumb.opacity})`);
+        await check(page, "대화 카드(승인 · 선택지 · 서버 브라우저)", width);
       }
     }
     /*

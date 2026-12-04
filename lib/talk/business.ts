@@ -1,7 +1,5 @@
 import { readCoach } from "../plan-builder/coach";
-import { createIntake, deferredIntakeQuestionIds, IntakeError, intakeChipSector, intakeSnapshot, readIntake, READ_SUFFIX } from "../plan-builder/intake-core";
-import { amountRanges, numberPresetLabel, numberPresets } from "../plan-builder/intake-options";
-import type { IntakeQuestion } from "../plan-builder/intake-questions";
+import { createIntake, IntakeError, intakeSnapshot, readIntake, READ_SUFFIX } from "../plan-builder/intake-core";
 import type { IntakeCommand, IntakeSnapshot } from "../plan-builder/intake-types";
 import type { ServerPlan } from "../plan-builder/plan-server-store";
 import type { TalkRow } from "./protocol";
@@ -13,14 +11,15 @@ import type { TalkRow } from "./protocol";
  *   말한 사실      action "read" — 손님이 말한 값만 근거 구절(quote)과 함께 넣는다. 기준값 칸을 덮고 basis 가 user 가 된다
  *   사업 이름      action "name"
  * 계획서를 만든 뒤에는 read 가 값을 넣지 않는다(기존 규칙 — 계획서에서 고친다). 규칙 시험: scripts/talk-engine.test.ts
+ * 접수 질문표는 없다(2026-12-04 사장님: "자율채팅으로 가야 해 100%") — AI 에게 묻는 차례 · 질문 문장 · 보기(금액 구간 등)를 주지 않는다.
+ *   말하지 않은 칸은 업종 기준값(짐작) 그대로 두고 일을 한다. 기준값이 없는 칸(예산 · 시간)은 비워 둔다 — 지어내지도 묻지도 않는다(말하면 그때 넣는다).
+ *   AI 가 받는 것은 말한 것 · 짐작 · 칸 이름표(읽어 넣는 길의 이름일 뿐)뿐이다. 규칙 시험: scripts/talk-no-questionnaire.test.ts
  */
-export type TalkAsk = { key: string; label: string; question: string; choices: string[] };
 export type TalkBusiness = {
   planId: string; title: string; revision: number;
   /** 손님이 말한 값 */ known: TalkRow[];
   /** 서비스가 먼저 정해 둔 값(짐작) */ guessed: TalkRow[];
-  /** 아직 비어 있어 물어볼 만한 것 — 차례대로 */ open: TalkAsk[];
-  /** save_facts 가 받는 칸 이름 */ keys: Array<{ key: string; label: string }>;
+  /** save_facts 가 받는 칸 이름 — 손님이 말한 사실을 읽어 넣을 자리(묻는 목록이 아니다) */ keys: Array<{ key: string; label: string }>;
   hasDirection: boolean; hasPlan: boolean; ready: boolean;
 };
 export type SaveCommand = (ownerHash: string, command: IntakeCommand) => Promise<{ plan: ServerPlan; snapshot: IntakeSnapshot }>;
@@ -36,24 +35,15 @@ function snapshotOf(plan: ServerPlan): IntakeSnapshot | null {
   return intakeSnapshot(plan, coach, intake);
 }
 
-/** 질문 하나의 가벼운 보기(칩) — 기존 화면의 보기(업종별 보기 · 금액 구간 · 숫자 보기)에서 네 개까지 */
-export function askChoices(snapshot: IntakeSnapshot, question: IntakeQuestion): string[] {
-  if (question.options?.length) return question.options.slice(0, 4).map((option) => option.label);
-  if (question.unit === "원") return amountRanges(intakeChipSector(snapshot.intake, snapshot.coach), question.id, snapshot.intake.mode, question.period).slice(0, 4).map((range) => range.label);
-  return numberPresets(question).slice(0, 4).map((value) => numberPresetLabel(question, value));
-}
-
 export function talkBusiness(plan: ServerPlan, snapshot: IntakeSnapshot | null = snapshotOf(plan)): TalkBusiness | null {
   if (!snapshot) return null;
-  const { coach, intake, questions } = snapshot;
+  const { coach, questions } = snapshot;
   const row = (item: IntakeSnapshot["summary"][number]): TalkRow => ({ label: item.label, value: item.value, ...(item.basis === "user" ? {} : { guess: true }) });
-  const deferred = deferredIntakeQuestionIds(intake, coach, questions);
-  const answered = (question: IntakeQuestion) => Boolean(intake.answers[question.id]) || (Boolean(question.fieldKey) && coach.fields.some((field) => field.key === question.fieldKey && field.basis === "user"));
   return {
     planId: plan.id, title: plan.title, revision: coach.revision,
     known: snapshot.summary.filter((item) => item.basis === "user").map(row),
     guessed: snapshot.summary.filter((item) => item.basis !== "user").map(row),
-    open: questions.filter((question) => !NOT_FACT_KEYS.has(question.id) && !deferred.has(question.id) && !answered(question)).map((question) => ({ key: question.id, label: question.label, question: question.prompt, choices: askChoices(snapshot, question) })),
+    // 칸 이름표 — 읽어 넣는 길(read)의 이름과 칸 이름만. 질문 문장 · 묻는 차례 · 보기는 싣지 않는다
     keys: questions.filter((question) => !NOT_FACT_KEYS.has(question.id)).map((question) => ({ key: question.id, label: question.label })),
     hasDirection: Boolean(coach.design), hasPlan: snapshot.hasDocuments, ready: coach.ready,
   };
@@ -117,7 +107,6 @@ export function businessState(business: TalkBusiness | null): string {
     `사업 이름: ${business.title}`,
     `[손님이 말한 것]\n${rows(business.known)}`,
     `[서비스가 먼저 정해 둔 것(짐작)]\n${rows(business.guessed)}`,
-    `[아직 비어 있는 것 — 물어볼 만한 순서]\n${business.open.length ? business.open.slice(0, 3).map((ask) => `- ${ask.key} | ${ask.question}${ask.choices.length ? ` | 보기: ${ask.choices.join(" / ")}` : ""}`).join("\n") : "(none)"}`,
     `[save_facts 칸 이름]\n${business.keys.map((item) => `${item.key}=${item.label}`).join(", ")}`,
     `[진행] 사업 방향 정리: ${business.hasDirection ? "했어요" : "아직"} · 사업계획서: ${business.hasPlan ? "있어요" : "아직"}`,
   ].join("\n");

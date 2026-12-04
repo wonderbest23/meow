@@ -60,7 +60,8 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(/<dialog ref=\{dialog\} role="dialog" aria-modal="true"/.test(popup), "기존 팝업 모드는 그대로(dialog)");
   assert.ok(/layout = "popup"/.test(runCard) && /layout: AgentRunLayout = "popup"/.test(remote), "기본은 팝업 — 다른 화면은 바뀌지 않는다");
   assert.ok(/scrollIntoView\(\{ behavior: "smooth", block: "end" \}\)/.test(runCard), "사람 차례가 되면 대화가 그 카드로 스크롤된다");
-  assert.ok(/const expanded = inline && active && !gone && \(\(waiting && !quiet\) \|\| peek\)/.test(runCard) && /const quiet = Boolean\(request && !request\.screen\)/.test(runCard), "화면을 직접 만져야 하는 차례에만 저절로 펼친다 — 진행 중 · 앱 승인 · 버튼 승인 · 선택을 기다리는 동안은 접혀 있다(손님이 펼쳐 볼 수 있다)");
+  // 로그인 · 화면 넘겨받기는 2026-12-04 부터 서버 브라우저 카드가 먼저다(참고 앱 실측 명세 10 §4-3 — scripts/talk-cards.test.ts). [열기]를 눌러야 펼친다. 인증번호는 지금처럼 저절로 펼친다
+  assert.ok(/const expanded = inline && active && !gone && \(\(waiting && !quiet && \(!browser \|\| opened\)\) \|\| peek\)/.test(runCard) && /const quiet = Boolean\(request && !request\.screen\)/.test(runCard), "화면을 직접 만져야 하는 차례에만 펼친다(로그인 · 넘겨받기는 브라우저 카드의 [열기]로) — 진행 중 · 앱 승인 · 버튼 승인 · 선택을 기다리는 동안은 접혀 있다(손님이 펼쳐 볼 수 있다)");
   // 화면 위에 얹은 단추가 그 아래 칸을 가리지 않는다 — [확대] 토글은 서버 화면 창 밖에
   const windowStart = inline.indexOf("<div className={styles.window}"), windowEnd = inline.indexOf("</div>", windowStart);
   assert.ok(windowStart > 0 && !/<button/.test(inline.slice(windowStart, windowEnd)), "서버 화면 창 안에는 단추를 얹지 않는다");
@@ -138,10 +139,10 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.deepEqual(talkHistory(messages), [{ role: "user", text: "사업자등록 해 줘" }, { role: "assistant", text: "준비했어요.\n(화면에 보여 준 카드: 사업자등록 값 요약)" }], "AI 에게는 글만 — 카드는 한 줄로, 실패 안내는 빼고");
   assert.ok(talkHistory([{ id: "4", role: "assistant", text: "", at: 4, cards: [cleanTalkCard({ ...task, outcome: { status: "done", line: "접수했어요", label: "접수 번호", value: "OS-1" } })!] }])[0].text.includes("작업 결과: 사업자등록 — 접수했어요 · 접수 번호 OS-1"), "끝난 작업은 결과를 적어 보낸다");
 
-  const business = (over: Partial<TalkBusiness>): TalkBusiness => ({ planId: "p", title: "달빛", revision: 1, known: [], guessed: [], open: [], keys: [], hasDirection: false, hasPlan: false, ready: true, ...over });
+  const business = (over: Partial<TalkBusiness>): TalkBusiness => ({ planId: "p", title: "달빛", revision: 1, known: [], guessed: [], keys: [], hasDirection: false, hasPlan: false, ready: true, ...over });
   assert.equal(talkResume(null), null);
-  assert.deepEqual(talkResume(business({ open: [{ key: "budget", label: "준비 예산", question: "?", choices: [] }] })), { done: "사업 내용을 적어 뒀어요", next: "준비 예산 정하기", say: "이어서 정할게요" });
-  assert.deepEqual(talkResume(business({})), { done: "사업 내용을 다 정했어요", next: "사업계획서 만들기", say: "사업계획서 만들어 줘" });
+  // 질문 차례('이어서 정할게요')는 없다 — 사업을 적었으면 다음은 계획서(말하지 않은 칸은 짐작으로 둔다)
+  assert.deepEqual(talkResume(business({ guessed: [{ label: "주요 고객", value: "직장인", guess: true }] })), { done: "사업 내용을 적어 뒀어요", next: "사업계획서 만들기", say: "사업계획서 만들어 줘" });
   assert.deepEqual(talkResume(business({ hasPlan: true })), { done: "사업계획서까지 만들었어요", next: "사업자등록", say: "사업자등록 해 줘" });
   assert.ok(/data-talk-resume/.test(talk) && talk.split("<AppButton").length - 1 === 1, "다시 들어왔을 때: 한 줄 + 단추 하나");
   assert.ok(!/STARTERS|data-talk-starters/.test(talk) && /\[\.\.\.introMessages\(introAt\), \.\.\.messages\]/.test(talk), "빈 화면 · 예시 칩 대신 첫 대화(인사 · 할 수 있는 일 · 자율 단계 선택지 — 참고 앱 실측 3-12)");
