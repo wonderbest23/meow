@@ -5,6 +5,9 @@
  *   ③ 휴대폰 375px에서 옆으로 넘치는 것이 없다(휴대폰 '이렇게 알아들었어요' 줄이 화면 밖으로, #525)
  *   ④ 자율 채팅(/plan/talk)은 기존 채팅(/plan/studio)과 생김새가 같다 — 가운데 기둥(왼쪽 · 오른쪽 끝) · 입력창 · 말풍선 · AI 답 글자가 같은 값이고,
  *      자율 채팅의 글 · 칩 · 카드 · 입력창은 그 기둥을 넘지 않는다(2026-12-04 사장님: "UIUX가 왜 기존 채팅이랑 달라?")
+ *   ⑤ 휴대폰 틀(2026-12-04 사장님: "PC버전 다 없애고 … 모바일로 그냥 가자") — 1440px(PC)에서 손님 화면은 맨 위 문서가 틀만 그리고 그 안의 내용 폭이 휴대폰 폭(430px 이하)이며
+ *      가로 넘침이 없고, 바깥 주소창이 안쪽 주소와 같다. 375px(휴대폰)에는 틀 · iframe 이 없다. /admin 은 틀이 없다. 다른 출처가 우리 화면을 iframe 에 넣으면 거절된다.
+ *      카카오 로그인 단추는 맨 위 창에서 이동한다. 그래서 1440px 의 ②③④ 는 '틀 안 430px' 화면을 본다(lib/client/phone-frame.ts · scripts/phone-frame.test.ts).
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -47,7 +50,7 @@ const CHECK = W => `((W) => {
     const [hi, lo] = [lum(text), lum(bg)].sort((a, b) => b - a), ratio = (hi + 0.05) / (lo + 0.05);
     if (ratio < 4.5) out.push({ rule: "대비", what: (el.getAttribute("aria-label") || el.id || el.placeholder || el.tagName).slice(0, 40), detail: "글씨 " + cs.color + " · 바탕 rgb(" + [bg.r, bg.g, bg.b].map(Math.round).join(",") + ") · " + ratio.toFixed(2) + ":1" });
   }
-  if (W <= 420) {
+  if (W <= 440) {
     // 휴대폰은 내용이 넘치면 화면을 축소해 폭이 늘어난다 — 설정한 폭(W)을 기준으로 본다
     const docWidth = Math.max(document.scrollingElement.scrollWidth, innerWidth);
     if (docWidth > W + 1) out.push({ rule: "넘침", what: "화면 전체", detail: "가로 " + docWidth + "px > " + W + "px(화면이 축소돼 보여요)" });
@@ -78,11 +81,52 @@ const CHECK = W => `((W) => {
   return out;
 })(${W})`;
 
-async function check(page, screen, width) {
+/* 규칙 ⑤ — 손님 화면이 실제로 도는 곳: 휴대폰 틀이 있으면 그 안(iframe), 없으면 맨 위 문서 */
+const PHONE_FRAME = "oneul-phone", PHONE_WIDTH = 430, WIDE = 700;
+const viewOf = top => top.frames().find(frame => frame.name() === PHONE_FRAME) ?? top.mainFrame();
+const IN_VIEW = new Set(["evaluate", "$", "$$", "type", "waitForSelector", "addStyleTag", "url"]);
+/** 맨 위 화면을 감싼다 — 화면 안을 보는 일(evaluate · $ · type …)은 틀 안으로, 나머지(goto · keyboard · on …)는 맨 위로. 기존 장면 코드를 그대로 쓴다 */
+function inPhoneFrame(top) {
+  const settle = async () => {
+    if (await top.evaluate(`window.__oneulPhoneFrame === "shell"`).catch(() => false)) {
+      for (let i = 0; i < 100 && viewOf(top) === top.mainFrame(); i++) await sleep(100);
+      await viewOf(top).waitForFunction(`document.readyState === "complete"`, { timeout: 30000 }).catch(() => {});
+    }
+  };
+  return new Proxy(top, { get(target, key) {
+    if (key === "top") return target;
+    if (key === "goto") return async (...args) => { const response = await target.goto(...args); await settle(); return response; };
+    const owner = IN_VIEW.has(key) ? viewOf(target) : target, value = owner[key];
+    return typeof value === "function" ? value.bind(owner) : value;
+  } });
+}
+const pathOf = frame => { try { const url = new URL(frame.url()); return url.pathname + url.search; } catch { return frame.url(); } };
+/** 규칙 ⑤ — 넓은 화면은 틀 안 휴대폰 폭, 휴대폰은 틀 없음 */
+async function checkPhoneFrame(page, screen, width) {
+  const top = page.top, view = viewOf(top);
+  const outer = await top.evaluate(`({ frames: document.querySelectorAll("iframe[name=${PHONE_FRAME}]").length, frameWidth: document.querySelector("iframe[name=${PHONE_FRAME}]")?.getBoundingClientRect().width ?? 0, overflow: document.scrollingElement.scrollWidth - innerWidth, booted: !!window.next, mode: window.__oneulPhoneFrame })`).catch(() => null);
+  const inner = await view.evaluate(`({ width: innerWidth, overflow: document.scrollingElement.scrollWidth - innerWidth })`).catch(() => null);
+  if (!outer || !inner) { violations.push(`${width}px · ${screen} · 휴대폰 틀: 검사 못 함`); return width; }
+  if (width < WIDE) {
+    if (outer.frames || view !== top.mainFrame() || outer.mode !== "off") violations.push(`${width}px · ${screen} · 휴대폰 틀: 휴대폰 폭인데 틀(iframe ${outer.frames}개 · ${outer.mode})이 있어요`);
+    return width;
+  }
+  if (outer.frames !== 1 || view === top.mainFrame()) { violations.push(`${width}px · ${screen} · 휴대폰 틀: PC 폭인데 틀이 없어요(iframe ${outer.frames}개) — 내용 폭 ${inner.width}px`); return inner.width; }
+  if (inner.width > PHONE_WIDTH || outer.frameWidth > PHONE_WIDTH) violations.push(`${width}px · ${screen} · 휴대폰 틀: 내용 폭 ${inner.width}px > ${PHONE_WIDTH}px`);
+  if (outer.overflow > 0 || inner.overflow > 1) violations.push(`${width}px · ${screen} · 휴대폰 틀: 가로 넘침(바깥 ${outer.overflow}px · 안 ${inner.overflow}px)`);
+  if (outer.booted || outer.mode !== "shell") violations.push(`${width}px · ${screen} · 휴대폰 틀: 맨 위 문서가 앱을 띄웠어요(같은 화면이 두 번 돌아요)`);
+  if (pathOf(top.mainFrame()) !== pathOf(view)) violations.push(`${width}px · ${screen} · 휴대폰 틀: 바깥 주소(${pathOf(top.mainFrame())}) ≠ 안쪽 주소(${pathOf(view)})`);
+  if (/__frame|[?&]frame=/.test(top.url())) violations.push(`${width}px · ${screen} · 휴대폰 틀: 주소에 '틀 안' 표시가 새어 나왔어요(${top.url()})`);
+  return inner.width;
+}
+
+async function check(page, screen, viewport) {
+  // 1440px 에서는 틀 안(430px)이 손님이 보는 화면이다 — 넘침은 그 폭을 기준으로 본다
+  const width = await checkPhoneFrame(page, screen, viewport);
   await page.evaluate(() => document.querySelectorAll("nextjs-portal").forEach(el => el.remove())).catch(() => {});
   const found = await page.evaluate(CHECK(width)).catch(error => [{ rule: "검사 실패", what: screen, detail: String(error).slice(0, 120) }]);
-  seenScreens.push(`${screen}@${width}`);
-  for (const item of found) violations.push(`${width}px · ${screen} · ${item.rule}: ${item.what} — ${item.detail}`);
+  seenScreens.push(`${screen}@${viewport}`);
+  for (const item of found) violations.push(`${viewport}px · ${screen} · ${item.rule}: ${item.what} — ${item.detail}`);
 }
 
 /* 규칙 ④ — 채팅 화면의 생김새를 잰다(기둥 끝 · 글자 · 말풍선 · 입력창). 기존 채팅에서 잰 값과 자율 채팅에서 잰 값이 같아야 한다 */
@@ -110,7 +154,7 @@ try {
   for (const width of [375, 1440]) {
     const mobile = width < 800;
     const context = await browser.createBrowserContext();
-    const page = await context.newPage();
+    const page = inPhoneFrame(await context.newPage());
     if (mobile) await page.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
     await page.setViewport({ width, height: mobile ? 812 : 900, isMobile: mobile, hasTouch: mobile });
     await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.97.${width % 250}.1` });
@@ -127,8 +171,62 @@ try {
       await check(page, "검사기 확인", width);
       const caught = violations.splice(before);
       if (!caught.some(line => line.includes("대비"))) violations.push(`${width}px · 검사기 확인 · 검은 글씨를 넣었는데 대비 위반을 못 잡았어요`);
-      if (mobile && !caught.some(line => line.includes("넘침"))) violations.push(`${width}px · 검사기 확인 · 넘친 줄을 넣었는데 넘침 위반을 못 잡았어요`);
+      if (!caught.some(line => line.includes("넘침"))) violations.push(`${width}px · 검사기 확인 · 넘친 줄을 넣었는데 넘침 위반을 못 잡았어요`);
       seenScreens.pop();
+    }
+    /*
+     * 규칙 ⑤ 의 나머지 — 주소 따라가기 · 뒤로 가기 · 새로 고침 · 카카오 단추(맨 위 창 이동) · /admin(틀 없음) · 다른 출처의 iframe 삽입(거절).
+     * 실제 카카오 화면은 열지 않는다(미리보기에는 카카오 설정이 없어 우리 로그인 화면으로 되돌아온다).
+     */
+    {
+      const top = page.top, where = () => pathOf(viewOf(top));
+      await page.goto(`${BASE}/account?next=%2Fplan`, { waitUntil: "networkidle2", timeout: 120000 }); await sleep(1500);
+      await check(page, "로그인 화면", width);
+      if (!mobile) {
+        // 틀 안에서 다른 화면으로(전체 이동 · 앱 안 이동 둘 다) → 바깥 주소가 따라오고, 뒤로 가기 · 새로 고침이 자연스럽다
+        await page.evaluate(`location.assign("/terms")`); await sleep(2500);
+        if (where() !== "/terms" || pathOf(top.mainFrame()) !== "/terms") violations.push(`${width}px · 휴대폰 틀(주소) · 안에서 /terms 로 갔는데 바깥 ${pathOf(top.mainFrame())} · 안 ${where()}`);
+        await page.evaluate(`history.pushState(null, "", "/terms?from=rule#a")`); await sleep(300);
+        if (top.url().replace(BASE, "") !== "/terms?from=rule#a") violations.push(`${width}px · 휴대폰 틀(주소) · 안쪽 pushState 를 바깥 주소가 따라오지 않았어요(${top.url().replace(BASE, "")})`);
+        await top.goBack().catch(() => {}); await sleep(800);
+        await top.goBack().catch(() => {}); await sleep(2500);
+        if (viewOf(top) === top.mainFrame() || !where().startsWith("/account") || pathOf(top.mainFrame()) !== where()) violations.push(`${width}px · 휴대폰 틀(뒤로 가기) · 틀 안의 앞 화면(로그인)으로 돌아오지 않았어요(바깥 ${pathOf(top.mainFrame())} · 안 ${where()})`);
+        await top.reload({ waitUntil: "networkidle2" }).catch(() => {}); await sleep(2000);
+        if (viewOf(top) === top.mainFrame() || !where().startsWith("/account")) violations.push(`${width}px · 휴대폰 틀(새로 고침) · 같은 화면이 틀 안에 다시 뜨지 않았어요(${where()})`);
+        // 카카오 단추 — 요청이 맨 위 창의 이동이어야 한다
+        const seen = [];
+        const onRequest = request => { if (/\/api\/auth\/kakao/.test(request.url())) seen.push(request.frame() === top.mainFrame() && request.isNavigationRequest() ? "top" : "inner"); };
+        top.on("request", onRequest);
+        const pressed = await clickText(page, "카카오");
+        await sleep(4000);
+        top.off("request", onRequest);
+        if (!pressed) violations.push(`${width}px · 휴대폰 틀(카카오) · 검사 못 함: 로그인 화면에 카카오 단추가 없어요`);
+        else if (seen[0] !== "top") violations.push(`${width}px · 휴대폰 틀(카카오) · 카카오 로그인이 맨 위 창에서 이동하지 않았어요(${seen.join(",") || "요청 없음"})`);
+        await check(page, "로그인 화면(카카오에서 돌아옴)", width);
+      }
+      // 관리자는 틀이 없다(PC 그대로)
+      await top.goto(`${BASE}/admin`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {}); await sleep(800);
+      const admin = await top.evaluate(`({ frames: document.querySelectorAll("iframe[name=${PHONE_FRAME}]").length, mode: window.__oneulPhoneFrame, width: innerWidth })`).catch(() => null);
+      if (!admin || admin.frames || admin.mode !== "off" || admin.width !== width) violations.push(`${width}px · 관리자(/admin) · 틀이 없어야 해요(${JSON.stringify(admin)})`);
+      seenScreens.push(`관리자(틀 없음)@${width}`);
+      // 다른 출처가 우리 화면을 iframe 에 넣으면 거절된다(클릭재킹 방지) — 헤더와 실제 크롬 동작 둘 다
+      for (const path of ["/", "/account", "/plan", "/terms", "/api/health/persistence"]) {
+        const headers = await fetch(`${BASE}${path}`, { redirect: "manual" }).then(response => response.headers).catch(() => null);
+        const csp = headers?.get("content-security-policy") ?? "", xfo = headers?.get("x-frame-options") ?? "";
+        if (!/frame-ancestors 'self'\s*(;|$)/.test(csp) || xfo.toUpperCase() !== "SAMEORIGIN") violations.push(`${width}px · 프레임 헤더 · ${path}: 같은 출처만 허용해야 해요(CSP "${csp}" · X-Frame-Options "${xfo}")`);
+      }
+      const other = await context.newPage();
+      await other.goto(`data:text/html,<iframe name="embed" src="${BASE}/" width="600" height="400"></iframe>`, { waitUntil: "load" }).catch(() => {});
+      await sleep(2500);
+      const shown = async tab => { const embedded = tab.frames().find(frame => frame.name() === "embed"); return embedded ? await embedded.evaluate(`!!document.querySelector("#home-idea, main")`).catch(() => false) : false; };
+      if (await shown(other)) violations.push(`${width}px · 프레임 헤더 · 다른 출처의 iframe 안에 우리 화면이 떴어요`);
+      // 검사기 자체 확인 — 같은 출처(우리 화면)의 iframe 에는 뜬다(위 검사가 '아무것도 못 봐서' 통과한 것이 아니다)
+      await other.goto(`${BASE}/admin`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await other.evaluate(`(() => { const frame = document.createElement("iframe"); frame.name = "embed"; frame.src = "/"; frame.width = 600; frame.height = 400; document.body.appendChild(frame); })()`).catch(() => {});
+      await sleep(3500);
+      if (!(await shown(other))) violations.push(`${width}px · 프레임 헤더 · 검사기 확인: 같은 출처의 iframe 에도 우리 화면이 안 떴어요(어드민 홈 편집기가 깨져요)`);
+      await other.close();
+      seenScreens.push(`다른 출처 iframe(거절)@${width}`);
     }
     // 대화 — 합성 로그인 뒤 첫 말
     await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-ui-${width}&next=%2Fplan%2Fstudio%3Fnew%3D1`, { waitUntil: "networkidle2", timeout: 120000 });
@@ -200,7 +298,7 @@ try {
     // 결제 화면
     if (await clickText(page, "사업계획서 만들기")) { await sleep(6000); }
     const planId = new URL(page.url()).searchParams.get("planId");
-    if (planId) { await page.goto(`${BASE}/plan/pay?planId=${encodeURIComponent(planId)}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {}); await sleep(3000); await check(page, "결제 화면", width); }
+    if (planId) { await page.goto(`${BASE}/plan/pay?planId=${encodeURIComponent(planId)}&planType=${encodeURIComponent("창업 초기 · 사업계획서")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {}); await sleep(3000); await check(page, "결제 화면", width); }
     else violations.push(`${width}px · 결제 화면 · 검사 못 함: 사업 방향까지 가지 못했어요(${page.url().replace(BASE, "")})`);
     // 실행판(대신 준비해 드리는 일) → 준비 화면(사업자등록) — 준비 중인 일을 하나 펼치고, 주소 줄을 열어 글을 쓴 상태로 본다. 사업이 주소에 없으면 지금 고른 사업으로 열린다
     const agentQuery = planId ? `?planId=${encodeURIComponent(planId)}` : "";
@@ -294,4 +392,4 @@ try {
 
 console.log(`본 화면: ${seenScreens.join(", ")}`);
 if (violations.length) { console.error(`화면 규칙 위반 ${violations.length}개:\n  ${violations.join("\n  ")}`); process.exit(1); }
-console.log("ui rules: 대비 · 375px 넘침 · 자율 채팅 생김새 위반 없음");
+console.log("ui rules: 대비 · 휴대폰 폭 넘침 · 자율 채팅 생김새 · 휴대폰 틀 위반 없음");
