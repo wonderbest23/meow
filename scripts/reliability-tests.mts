@@ -100,6 +100,7 @@ suites.push("voice-core");
 suites.push("notify-work");
 suites.push("explore-tasks", "prefs-autonomy");
 suites.push("work-parts");
+suites.push("talk-explore-start", "talk-work-tool");
 suites.push("agent-general", "talk-general");
 suites.push("phone-frame");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));

@@ -6,6 +6,8 @@
  *                 화면은 글 조각이 오거나 차례가 끝나면 지운다. 모르는 state 가 오면 지운다
  * 카드는 도구 결과로만 생긴다(AI 가 말로 단추를 지어내지 않는다). 카드마다 제목 · 한 줄 · 단추 하나.
  */
+import type { WorkCard } from "../work/checklist";
+
 export type TalkRow = { label: string; value: string; guess?: boolean };
 export type TalkCard =
   /**
@@ -20,7 +22,12 @@ export type TalkCard =
   /** 확인 카드 — 비용이 큰 일은 손님이 단추를 눌러야 시작한다 */
   | { kind: "confirm-plan"; id: string; planId: string; title: string; line: string; revision: number }
   /** 결과물 카드 — [열기]를 누르면 아래에서 시트가 올라온다(입력창은 남는다) */
-  | { kind: "result"; id: string; planId: string; what: TalkResultKind; title: string; line: string; href: string };
+  | { kind: "result"; id: string; planId: string; what: TalkResultKind; title: string; line: string; href: string }
+  /**
+   * 서류 카드 — 세무사 글에서 뽑은 준비할 서류 목록(도구 prepare_documents · bundle_documents, lib/talk/documents.ts). 내용은 lib/work/checklist.ts boardCard 그대로.
+   * 단추는 많아야 하나(준비된 서류가 있을 때만 [묶음 받기]). note: 묶었을 때 세무사에게 보낼 안내 글(손님이 직접 보낸다)
+   */
+  | { kind: "documents"; id: string; title: string; line: string; card: WorkCard; note?: string };
 export type TalkResultKind = "plan" | "direction" | "tasks";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
 

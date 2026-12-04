@@ -7,6 +7,7 @@ import { AppButton } from "../../../components/app-button";
 import { useAgentWorkRun } from "../../../components/agent-remote";
 import { StatusBadge } from "../../../components/status-badge";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
+import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import styles from "./talk.module.css";
 
 /*
@@ -29,6 +30,7 @@ export function TalkCardView({ card, live, hasPlan, onOpen, onPlanReady, onWork,
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
     : <ConfirmPlanCard card={card} onOpen={onOpen} onPlanReady={onPlanReady} />;
+  if (card.kind === "documents") return <TalkDocumentsCard card={card} />;
   if (card.kind === "work") return <WorkCard card={card} live={live} onWork={onWork} onSay={onSay} />;
   return <ValuesCard card={card} onOpen={onOpen} />;
 }

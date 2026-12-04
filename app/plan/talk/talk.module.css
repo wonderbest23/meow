@@ -73,6 +73,10 @@
 .result dd { min-width: 0; margin: 0; font-size: .9375rem; font-weight: 600; text-align: right; }
 .cardLine { margin: 0; color: var(--app-body); font-size: .875rem; line-height: 1.6; }
 .cardError { margin: 0; color: var(--app-danger); font-size: .875rem; line-height: 1.6; }
+/* 서류 카드의 '세무사에게 보낼 글'(묶었을 때) — 접힌 글. 읽지 못한 부분(work-checklist-card .unread)과 같은 값 */
+.docNote { justify-self: stretch; min-width: 0; }
+.docNote > summary { min-height: 32px; color: var(--app-muted); font-size: .8125rem; line-height: 32px; cursor: pointer; }
+.docNote p { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--app-raised); color: var(--app-body); font-size: .875rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rows { display: grid; gap: 6px; margin: 0; }
 .rows > div { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; align-items: baseline; min-width: 0; }
 .rows dt { color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
