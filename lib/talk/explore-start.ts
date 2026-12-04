@@ -5,7 +5,7 @@ import { TALK_ASK_PARAM, TALK_PERSON_ASK, TALK_PERSON_PARAM, personAskSentence, 
 
 /*
  * 둘러보기(/plan/explore)의 [시작] → 자율 채팅(/plan/talk?task=<번호>). 주소에는 일감 번호만 있고 보낼 문장은 일감 표(lib/explore/tasks.ts)에서 찾는다.
- * 보내지 않고 입력창에 초안으로 넣는다(손님이 보낸다 · 2026-12-04 피클 동등 재점검 14). 한 번만 넣는다: 문장을 꺼내기 전에 주소에서 task 를 먼저 지운다(history.replaceState — 기록 줄을 바꾼다). 그래서 새로 고침 · 뒤로 가기 · 앞으로 가기로
+ * 보내지 않고 입력창에 초안으로 넣는다(손님이 보낸다 · 2026-12-04 참고 앱 동등 재점검 14). 한 번만 넣는다: 문장을 꺼내기 전에 주소에서 task 를 먼저 지운다(history.replaceState — 기록 줄을 바꾼다). 그래서 새로 고침 · 뒤로 가기 · 앞으로 가기로
  * 같은 주소에 다시 와도 task 가 없어 두 번 보내지 않는다. 표에 없는 번호 · 준비 중인 일은 주소에서 지우기만 하고 보내지 않는다.
  * 규칙 시험: scripts/talk-explore-start.test.ts
  */
@@ -29,7 +29,7 @@ export type TalkOpen = { draft: string | null; runId: string | null };
 
 /**
  * 대화 화면을 열 때 주소에서 꺼내는 것 — task · showcase · ask(사람 · 보관함 탭 — lib/talk/asks.ts) 는 입력창 초안, run 은 열 작업. 모두 꺼낸 뒤 주소에서 지운다(새로 고침 · 뒤로 가기로 다시 넣지 않게).
- * 초안은 보내지 않는다 — 손님이 보내야 시작한다(피클: 추천 일감을 누르면 대화창에 초안을 넣고 연다 · open_character_room_with_draft, 명세 05 [확인]).
+ * 초안은 보내지 않는다 — 손님이 보내야 시작한다(참고 앱: 추천 일감을 누르면 대화창에 초안을 넣고 연다 · open_character_room_with_draft, 명세 05 [확인]).
  * 문장은 주소가 아니라 표에서 찾는다(남이 만든 링크로 손님 말을 지어 넣지 못하게). 작업 번호는 모양만 본다 — 그 손님의 작업인지는 작업 카드가 서버에 물을 때 문지기가 본다.
  */
 /** 사람 프로필의 [AI에게 부탁하기](?ask=person&person=<번호>) — 이름은 이 기기의 사람 목록에서만 찾는다(주소에는 번호만) */
