@@ -99,7 +99,7 @@ suites.push("rule-chip-roundtrip");
 suites.push("talk-engine", "talk-screen", "talk-no-questionnaire");
 suites.push("talk-history");
 suites.push("approval-card");
-suites.push("talk-cards");
+suites.push("talk-cards", "talk-card-parts");
 suites.push("voice-core");
 suites.push("notify-work", "notify-work-wired");
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");

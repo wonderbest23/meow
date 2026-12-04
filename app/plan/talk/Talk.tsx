@@ -19,7 +19,7 @@ import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../.
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { approvalSaid } from "../../../lib/agent/run/approval";
-import { AppButton } from "../../../components/app-button";
+import { TalkPill } from "../../../components/talk-pill";
 import { rememberApprovalThumb, TalkCardView, type WorkPatch } from "./TalkCards";
 import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
@@ -472,10 +472,10 @@ function Conversation() {
                 </div>,
               message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={pick} onPicked={picked} /> : null,
               after(message)]; })}
-            {chips && <div className={styles.chips} data-side="ai" data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} data-ghost={/모르겠/.test(text) ? "" : undefined} onClick={() => send(text)}>{text}</button>)}</div>}
+            {chips && <div className={styles.chips} data-side="ai" data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} onClick={() => send(text)}>{text}</button>)}</div>}
             {resume && <div className={styles.resume} data-side="ai" data-talk-resume>
               <p><span>여기까지 했어요</span>{resume.done}. 다음은 <b>{resume.next}</b>예요.</p>
-              <AppButton variant="primary" size="small" onClick={() => send(resume.say)}>{resume.next} →</AppButton>
+              <TalkPill onClick={() => send(resume.say)}>{resume.next}</TalkPill>
             </div>}
           </div>
         </div>

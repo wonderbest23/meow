@@ -3,8 +3,11 @@
 import { AgentApprovalCard, type ApprovalView } from "../../../components/agent-approval-card";
 import { AgentBrowserCard } from "../../../components/agent-browser-card";
 import { AgentChoiceCard, type ChoiceView } from "../../../components/agent-choice-card";
+import { AgentIdentityCard } from "../../../components/agent-identity-card";
+import { TalkPill } from "../../../components/talk-pill";
 import theme from "../../../components/workspace-theme.module.css";
 import { approvalSaid } from "../../../lib/agent/run/approval";
+import { TalkCardView } from "../../plan/talk/TalkCards";
 import { TalkFrame } from "../../plan/talk/TalkFrame";
 import styles from "../../plan/talk/talk.module.css";
 
@@ -18,6 +21,9 @@ const VIEW: ApprovalView = {
 };
 const CHOICE: ChoiceView = { question: "어느 것을 볼까요?", options: [{ id: "o1", label: "강남점 안내" }, { id: "o2", label: "홍대점 안내" }, { id: "o3", label: "회원 가격" }] };
 const pending = () => new Promise<never>(() => undefined);
+const none = () => undefined;
+/* 우리에게만 있는 카드(명세 10 §7) — 틀은 그대로, 단추만 잰 부품. 사업계획서 만들기 카드만 승인 카드 부품 그대로(09 §5-1). 누르지 않으면 아무 데도 묻지 않는다 */
+const ours = { live: true, hasPlan: false, onOpen: none, onPlanReady: none, onWork: none, onSay: none, onLine: none, onApproved: none, onKept: none };
 
 /* /plan 화면과 같은 바깥 표식(app/plan/layout.tsx 의 plan-ui · 테마) — 없으면 globals.css 의 사이트 전역 단추 정규화(모서리 · 굵기 !important)가 카드 단추를 덮는다 */
 export default function TalkCardsFixture() {
@@ -37,6 +43,12 @@ export default function TalkCardsFixture() {
         {/* 4-3 서버 브라우저 카드 — 넘겨받는 중 · 끝(만료) */}
         <div className={styles.turn} data-card-fixture="browser-live"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} since={Date.now() - 65_000} onOpen={() => undefined} /></div>
         <div className={styles.turn} data-card-fixture="browser-expired"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} expired /></div>
+        {/* 우리에게만 있는 카드 — 사업계획서 만들기(승인 카드 부품) · 결과물 · 본인확인 · 보기 칩 · 다시 들어왔을 때 줄 */}
+        <div className={styles.turn} data-card-fixture="plan-confirm"><TalkCardView {...ours} card={{ kind: "confirm-plan", id: "c1", planId: "p-preview", title: "사업계획서", line: "지금까지 정한 내용으로 만들어요.", revision: 1 }} /></div>
+        <div className={styles.turn} data-card-fixture="result"><TalkCardView {...ours} card={{ kind: "result", id: "r1", planId: "p-preview", what: "plan", title: "사업계획서", line: "만들어 둔 계획서가 있어요.", href: "/plan/document?planId=p-preview" }} /></div>
+        <div className={styles.turn} data-card-fixture="identity"><AgentIdentityCard app="정부24" onSaved={none} onSkip={none} /></div>
+        <div className={styles.chips} data-side="ai" data-card-fixture="chips"><button type="button" className={styles.chip}>강남점</button><button type="button" className={styles.chip}>홍대점</button><button type="button" className={styles.chip}>이어서 해 줘</button></div>
+        <div className={styles.resume} data-side="ai" data-card-fixture="resume"><p><span>여기까지 했어요</span>사업 내용을 적어 뒀어요. 다음은 <b>사업계획서 만들기</b>예요.</p><TalkPill onClick={none}>사업계획서 만들기</TalkPill></div>
       </div>
     </div></div></div>
   </TalkFrame></div>;
