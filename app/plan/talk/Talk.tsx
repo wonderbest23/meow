@@ -421,6 +421,7 @@ function Conversation({ extras }: { extras: boolean }) {
    */
   const kept = useCallback((card: AgentKept) => {
     const at = Date.now(), cardId = uid();
+    if (card.kind === "said") { update((current) => [...current, { id: uid(), role: "assistant", text: card.text, at }]); stick.current = true; return; }
     const said: TalkMessage | null = card.kind === "choice" ? { id: uid(), role: "user", text: card.options.find((option) => option.id === card.chosen)?.label ?? "", at: at + 1 } : null;
     if (card.kind === "browser" && card.thumb) rememberApprovalThumb(cardId, card.thumb);
     const view: TalkCard = card.kind === "choice" ? { kind: "choice", id: cardId, title: card.title, line: "", question: card.question, options: card.options, chosen: card.chosen } : { kind: "browser", id: cardId, title: card.title, line: card.line, ...(card.emoji ? { emoji: card.emoji } : {}) };

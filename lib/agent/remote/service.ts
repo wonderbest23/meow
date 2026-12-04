@@ -6,6 +6,7 @@ import { deviceBrowserEnabled } from "../device/protocol";
 import { STATUS_LINES, STATUS_WORDS } from "../status-words";
 import { checkUrl } from "../run/net-guard";
 import { cleanAnswer, cleanRequest, requestFromHandoff, type AgentRequest, type RequestAnswer } from "../run/requests";
+import { requestCardEnabled } from "../run/request-card";
 import type { RunActivity, RunState } from "../run/types";
 import { cleanTyped, TYPED_MAX } from "../typed";
 import type { AgentRecipe, AgentVault, VaultKey } from "../types";
@@ -154,13 +155,15 @@ function cleanActivity(raw: unknown): RunActivity | null {
   return { state, label };
 }
 
-function publicState(json: Record<string, unknown>, runId: string): PublicRunState {
+function publicState(json: Record<string, unknown>, runId: string, env?: Record<string, string | undefined>): PublicRunState {
   const state = json as Partial<RunState>;
+  // 넓힌 카드 칸(추천 · 여러 개 · 제목 · 답한 뒤 말 · 표에 없는 kind) — 스위치 AGENT_REQUEST_CARD_ENABLED 일 때만(lib/agent/run/request-card.ts)
+  const rich = requestCardEnabled(env);
   return {
     id: runId, recipeId: String(state.recipeId ?? ""), status: state.status ?? "failed",
     ...(typeof state.title === "string" ? { title: state.title.slice(0, 60) } : {}), ...(typeof state.goal === "string" ? { goal: state.goal.slice(0, 300) } : {}),
     ...(state.where === "device" ? { where: "device" as const } : {}),
-    activity: cleanActivity(state.activity), request: cleanRequest(state.request), requests: Array.isArray(state.requests) ? state.requests.map(cleanRequest).filter((item): item is AgentRequest => item !== null).slice(-20) : [],
+    activity: cleanActivity(state.activity), request: cleanRequest(state.request, rich), requests: Array.isArray(state.requests) ? state.requests.map((item) => cleanRequest(item, rich)).filter((item): item is AgentRequest => item !== null).slice(-20) : [],
     steps: Array.isArray(state.steps) ? state.steps.map((step) => ({ n: Number(step.n), at: Number(step.at), by: step.by, text: String(step.text ?? "") })) : [],
     handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}), ...(state.handoff.approve && typeof state.handoff.approve.app === "string" ? { approve: { app: state.handoff.approve.app.slice(0, 20) } } : {}) } : null,
     result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}), ...(cleanCompare(state.result.compare) ? { compare: cleanCompare(state.result.compare) } : {}) } : null,
@@ -321,7 +324,7 @@ export async function removeAgentIdentity(identity: AgentIdentity | null, deps: 
 export async function readAgentRun(identity: AgentIdentity | null, runId: unknown, deps: AgentDeps): Promise<AgentResult<{ run: PublicRunState }>> {
   const own = await ownRun(runId, identity, deps);
   if (blocked(own)) return own;
-  return { status: 200, body: { run: publicState(own.json, own.runId) } };
+  return { status: 200, body: { run: publicState(own.json, own.runId, deps.env) } };
 }
 
 /** 새 입장권 — 끊기거나 만료됐을 때. 그 작업이 이 손님 것일 때만 */
@@ -343,7 +346,7 @@ export async function stopAgentRun(identity: AgentIdentity | null, runId: unknow
 export async function pendingAgentRequest(identity: AgentIdentity | null, runId: unknown, deps: AgentDeps): Promise<{ runId: string; status: RunState["status"]; request: AgentRequest | null } | null> {
   const own = await ownRun(runId, identity, deps);
   if (blocked(own)) return null;
-  const run = publicState(own.json, own.runId);
+  const run = publicState(own.json, own.runId, deps.env);
   const request = run.status !== "needs_human" ? null : run.request?.status === "pending" ? run.request : requestFromHandoff(run.handoff);
   return { runId: own.runId, status: run.status, request };
 }
