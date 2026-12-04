@@ -1,0 +1,37 @@
+import type { LLMConfig } from "../llm/complete";
+import { withUsageContext } from "../llm/usage-context";
+import { getServerSupabase } from "../persistence";
+import { syntheticPreviewEnabled } from "../synthetic-preview";
+import { aiArtifactAuthor, fakeArtifactAuthor, type ArtifactAuthor } from "./author";
+import { artifactsEnabled } from "./config";
+import { imageEngineFrom } from "./image";
+import { MemoryArtifactStore, SupabaseArtifactStore, type ArtifactStore } from "./store";
+import type { TalkArtifacts } from "./talk";
+
+/*
+ * 결과물 서버 쪽 연결 — /api/talk(도구) · /api/artifacts/*(보관함 읽기 · 내려받기 · 저장 칸)가 같이 쓴다.
+ *   문        스위치(TALK_ARTIFACTS_ENABLED) + 운영자 계정. 하나라도 아니면 도구를 AI 에게 주지 않고, 보관함 길은 404
+ *   저장소    운영 DB 가 있으면 표(talk_artifacts · talk_artifact_versions), 없으면(개발 · 미리보기) 프로세스 메모리 하나
+ *   내용      AI(기존 Anthropic 열쇠 · 자율 채팅 모델) — 사용량 기록에 지금 사업을 붙인다(사업별 AI 비용 상한이 이 길도 센다). 합성 미리보기는 정해진 가짜 내용(0원)
+ *   그림      lib/artifacts/image.ts imageEngineFrom — 실제 엔진이 없으면 null('준비 중')
+ */
+const MEMORY_KEY = "__oneulstartArtifactMemory";
+
+export function artifactStore(): ArtifactStore {
+  const supabase = getServerSupabase();
+  if (supabase) return new SupabaseArtifactStore(supabase);
+  const holder = globalThis as typeof globalThis & { [MEMORY_KEY]?: MemoryArtifactStore };
+  return (holder[MEMORY_KEY] ??= new MemoryArtifactStore());
+}
+
+/** 이 계정이 결과물을 쓸 수 있는가 — 스위치 + 운영자(손님에게 여는 것은 약관 검토 뒤) */
+export const artifactsOpen = (operator: boolean, env: Record<string, string | undefined> = process.env) => operator && artifactsEnabled(env);
+
+/** 대화 도구에 넘길 것 — 문을 지나지 못하면 undefined(엔진이 도구를 AI 에게 주지 않는다) */
+export function talkArtifacts(input: { operator: boolean; config: LLMConfig; context: { ownerHash: string; readonly planId: string | null }; signal: AbortSignal; business(): Promise<string>; env?: Record<string, string | undefined> }): TalkArtifacts | undefined {
+  if (!artifactsOpen(input.operator, input.env)) return undefined;
+  const ai = aiArtifactAuthor(input.config, { signal: input.signal });
+  const scoped = <T>(work: () => Promise<T>) => withUsageContext({ planId: input.context.planId ?? undefined, ownerHash: input.context.ownerHash }, work);
+  const author: ArtifactAuthor = syntheticPreviewEnabled() ? fakeArtifactAuthor : { miniapp: (ask) => scoped(() => ai.miniapp(ask)), document: (ask) => scoped(() => ai.document(ask)) };
+  return { store: artifactStore(), author, image: imageEngineFrom(input.env ?? process.env, syntheticPreviewEnabled()), business: input.business };
+}

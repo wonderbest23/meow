@@ -1,0 +1,30 @@
+/*
+ * 사람 프로필 — 참고 앱 실측(명세 10 §12-4 · 원본 캡처 12-4-b · c 를 픽셀로 잰 값, 1dp = 1px). 머리줄 원 단추는 내 설정 하위 화면과 같은 부품 값(실측 2-1).
+ *   흰 바탕 · 아래 탭 줄 없음 · 왼쪽 ← · 오른쪽 ⋯ 원 44
+ *   얼굴 원 100(테두리 1 #F2F2F2) — 단추 아래 20 · 이름 21 굵게 #000(얼굴과 글자 사이 16) · 설명 15 #7F7F7F 가운데 2줄(줄 20)
+ *   검정 알약 48(좌우 20 · 흰 글 16) — 설명 아래 27 · 카드 #FAFAFA r24 좌우 20 — 알약 아래 32 · 줄 52(안쪽 20) · 구분선 1 #E1E1E1(좌우 안쪽 20)
+ *   줄: 이름 17 #000 · 값 15 #7D7D7D · › #AFAFAF(값과 10) · 공개 범위 값 앞 점 아이콘 8(글과 8)
+ *   ⋯ 메뉴: 흰 r20 · 너비 170 · 위아래 안쪽 7 · 줄 36 · 글 17 · 왼쪽 10 · ⋯ 원 위에서 33 아래 · 오른쪽 끝은 원 오른쪽에서 12 안 · 빨간 줄 #F96E6E
+ * 실측 없는 값: 얼굴 안(참고 앱 캐릭터 그림 대신 사람 탭 줄과 같은 첫 글자, 크기는 줄 얼굴 40 : 글 16 비율) · 알약 글 굵기(사람 탭 빈 상태 검정 알약 600) · 메뉴 그림자(승인 카드 실측 그림자).
+ */
+.screen { box-sizing: border-box; min-height: 100dvh; padding: 12px 16px calc(32px + env(safe-area-inset-bottom)); background: #ffffff; color: #000000; }
+.head { position: relative; min-height: 44px; }
+.more { position: absolute; right: 0; top: 0; display: grid; place-items: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ui-ring); border-radius: 50%; background: var(--ui-card); box-shadow: var(--ui-lift); color: var(--ui-icon); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.more:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.menu { position: absolute; top: 33px; right: 12px; z-index: 5; box-sizing: border-box; width: 170px; margin: 0; padding: 7px 0; border-radius: 20px; background: #ffffff; box-shadow: 0 2px 12px rgb(0 0 0 / .1); list-style: none; }
+.menu button { display: flex; align-items: center; width: 100%; height: 36px; margin: 0; padding: 0 10px; border: 0; background: none; color: #4c4c4c; font-family: inherit; font-size: 17px; text-align: left; cursor: pointer; }
+.menu button[data-danger] { color: #f96e6e; }
+.menuScrim { position: fixed; inset: 0; z-index: 4; padding: 0; border: 0; background: transparent; cursor: default; }
+.top { display: flex; flex-direction: column; align-items: center; }
+.face { display: grid; place-items: center; box-sizing: border-box; width: 100px; height: 100px; margin-top: 20px; border: 1px solid #f2f2f2; border-radius: 50%; background: #ffffff; color: #4c4c4c; font-size: 40px; font-weight: 700; }
+.name { max-width: 100%; margin: 12px 0 0; overflow: hidden; color: #000000; font-size: 21px; font-weight: 700; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
+.line { max-width: 240px; margin: 12px 0 0; color: #7f7f7f; font-size: 15px; line-height: 20px; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.ask { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 48px; margin-top: 24px; padding: 0 20px; border-radius: 999px; background: #000000; color: #ffffff; font-size: 16px; font-weight: 600; text-decoration: none; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.ask:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+.card { margin: 32px 4px 0; overflow: hidden; border-radius: 24px; background: #fafafa; }
+.row { position: relative; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 52px; padding: 0 20px; color: #000000; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px; height: 1px; background: #e1e1e1; }
+a.row:active { background: #f2f2f2; }
+.label { flex: 1; min-width: 0; overflow: hidden; color: #000000; font-size: 17px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.value { display: inline-flex; flex: none; align-items: center; gap: 8px; color: #7d7d7d; font-size: 15px; line-height: 20px; }
+.chevron { flex: none; width: 20px; height: 20px; color: #afafaf; }

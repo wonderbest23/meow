@@ -11,6 +11,7 @@ import { removeTalkHistoryRows } from "./talk/history-supabase";
 import { removeTalkMemoryRows } from "./talk/memory-supabase";
 import { removeScheduleRows } from "./schedule/delete";
 import { removePushDeviceRows } from "./push/devices";
+import { removeArtifactRows } from "./artifacts/store";
 
 /**
  * 회원 탈퇴 — 개인정보처리방침의 기준을 그대로 따른다.
@@ -100,6 +101,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     result.deleted.schedules = await removeScheduleRows(supabase, ownerHash);
     // 4-5) 알림 받을 기기(웹 푸시) — 계정이 지워지면 표가 따라 지우지만, 계정 삭제가 실패해도 먼저 지운다(lib/push/devices.ts)
     result.deleted.pushDevices = await removePushDeviceRows(supabase, userId);
+
+    // 4-6) 보관함 결과물(문서 · 그림 · 미니앱 — 판 · 미니앱 저장 칸). 표가 없으면(적용 전) 건너뛰고, 그 밖의 오류는 던진다
+    await removeArtifactRows(supabase, ownerHash);
 
     /*
      * 5) 결제·환불 — 법정 보존 대상이라 지우지 않는다.

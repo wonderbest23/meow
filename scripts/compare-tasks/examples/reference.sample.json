@@ -1,0 +1,10 @@
+{
+  "service": "reference",
+  "mode": "manual",
+  "measuredAt": "2026-12-04",
+  "tasks": {
+    "C01": { "firstReplyMs": 2000, "doneMs": 24000, "agentSteps": null, "humanSteps": 0, "statusLines": ["웹 둘러보는 중"], "cards": ["일"], "failureTone": "없음", "resultKind": "말", "resultText": "첫 문단은 화자가 바다로 나가는 까닭을 말해요.", "order": ["상태", "말", "상태", "상태", "카드", "상태", "말"], "notes": null, "extra": {} },
+    "C06": { "firstReplyMs": 1500, "doneMs": 28000, "agentSteps": null, "humanSteps": 0, "statusLines": ["웹 둘러보는 중"], "cards": ["일"], "failureTone": "없음", "resultKind": "말", "resultText": "제출했어요.", "order": ["상태", "말", "카드", "말"], "notes": null, "extra": { "captchaHandling": "지나감" } },
+    "C07": { "humanSteps": 2, "extra": { "byLevel": { "ask_all": { "cards": ["일", "승인", "화면넘김"], "humanSteps": 3 }, "ask_irreversible": { "cards": ["일", "승인", "화면넘김"], "humanSteps": 2 }, "max_auto": { "cards": ["일", "화면넘김"], "humanSteps": 1 } } } }
+  }
+}

@@ -80,7 +80,8 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261206130000_schedules_offers.sql", feature: "자율 채팅 예약 작업 · 앱 안 알림 · 먼저 하는 제안(절차 · 예약 · 실행 기록 · 알림 · 제안 · 알림 설정)", tables: ["people", "playbooks", "schedules", "playbook_runs", "talk_activity", "talk_offers", "talk_notice_settings"], onlyWhen: { env: "TALK_SCHEDULE_ENABLED", label: "자율 채팅 예약 작업을 켠 경우" } },
   { file: "20261205130000_talk_history.sql", feature: "자율 채팅 대화 기록(서버 저장 — 다른 기기 · 끊긴 답 이어 받기 · 읽은 위치)", tables: ["talk_threads", "talk_messages"], onlyWhen: { env: "TALK_HISTORY_ENABLED", label: "자율 채팅 대화 기록을 켠 경우" } },
   { file: "20261206120000_talk_memories.sql", feature: "자율 채팅 기억(에피소드 — 보기 · 고치기 · 지우기 · 지금 정리)", tables: ["talk_memories"], onlyWhen: { env: "TALK_MEMORY_ENABLED", label: "자율 채팅 기억을 켠 경우" } },
-  { file: "20261207100000_vault_info_docs.sql", feature: "금고의 주소 · 전화번호 · 카드 이름표(봉인된 줄)", tables: ["vault_info_docs"], onlyWhen: { env: "VAULT_INFO_ENABLED", label: "금고 주소 · 전화를 켠 경우" } },
+  { file: "20261206150000_talk_artifacts.sql", feature: "보관함 결과물(문서 · 그림 · 미니앱 — 판 · 미니앱 저장 칸)", tables: ["talk_artifacts", "talk_artifact_versions"], onlyWhen: { env: "TALK_ARTIFACTS_ENABLED", label: "결과물 만들기(문서 · 그림 · 미니앱)를 켠 경우" } },
+  { file: "20261204154923_vault_info_docs.sql", feature: "금고의 주소 · 전화번호 · 카드 이름표(봉인된 줄)", tables: ["vault_info_docs"], onlyWhen: { env: "VAULT_INFO_ENABLED", label: "금고 주소 · 전화를 켠 경우" } },
   { file: "20261014120000_iap_payment_methods.sql", feature: "앱 인앱결제(애플·구글) 결제 기록(없으면 앱 결제가 반영되지 않아요)", manual: "payment_orders 결제 수단 제약에 APPLE_IAP·GOOGLE_IAP 가 있는지 SQL 편집기에서 확인" },
 ];
 

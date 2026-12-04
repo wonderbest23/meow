@@ -9,6 +9,8 @@ import { approvalPairs, approvalSite, verbForButton } from "./approval";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
 import { loginSaveAllowed } from "./site-policy";
+import { blockedLine, detectSiteBlock } from "./site-block";
+import { routeFor } from "../site-routes";
 import type { AgentAction, AgentTask, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunActivity, RunState, ScreenElement, ScreenRead, SealedAccess, SealedRefView } from "./types";
 
 /*
@@ -96,6 +98,8 @@ export type RunOptions = {
 };
 
 const LOCAL_TEST = /^(127\.0\.0\.1|localhost):\d{2,5}$/;
+/** 일부 페이지가 막혔을 때 열리는 다른 페이지로 돌아가는 횟수(한 실행) */
+const MAX_DETOURS = 1;
 /** 카드 제목 — 목표 문장을 한 줄로 줄인다 */
 export function taskTitle(goal: string): string {
   const one = goal.replace(/\s+/g, " ").trim();
@@ -143,6 +147,12 @@ export class AgentRun {
   private restored: { site: string; label: string; cookieSite: string } | null = null;
   /** 본인확인 단계 — tried: 이번 실행에서 이미 시도했다(한 번만) · opened: 이미 누른 '여는 길' · poured: 값을 넣은 화면이 아직 떠 있다(두뇌에게 그림 · 값을 주지 않는다) · retries: 승인을 다시 기다린 횟수 */
   private identity = { tried: false, opened: new Set<string>(), poured: false, retries: 0 };
+  /** 바로 앞 걸음이 주소 열기였으면 그 첫 문서의 HTTP 번호(site-block.ts) · 사람 확인 화면을 손님에게 넘긴 횟수(잇달아 두 번째면 막힘) */
+  private navStatus: number | null = null;
+  private gateChecks = 0;
+  /** 막히지 않고 열린 사이트(주소의 호스트)와 그 사이트에서 마지막으로 열린 주소 · 일부 페이지가 막혀 다른 페이지로 돌아간 횟수 */
+  private readonly openedSites = new Map<string, string>();
+  private detoursUsed = 0;
 
   constructor(opts: RunOptions) {
     this.opts = opts;
@@ -440,6 +450,39 @@ export class AgentRun {
 
   private running() { return this.data.status === "running"; }
 
+  /**
+   * 사이트가 서버 브라우저를 막았는가(lib/agent/run/site-block.ts) — 뚫지 않는다(위장 · 주소 바꾸기 · 캡차 풀이 없음).
+   *   blocked · install  이 길은 여기서 끝: blocked 를 적고 '○○가 서버 브라우저 접속을 막았어요'로 끝낸다 → 대화가 다음 길(site-routes.ts)로 넘어간다
+   *   check              사람 확인 화면 — 손님에게 그 화면을 넘긴다. 손님이 마쳤다고 한 뒤에도 같은 화면이면 막힌 것으로 본다
+   */
+  private async siteWall(observation: Observation): Promise<"go" | "stop" | "paused" | "detour"> {
+    const found = detectSiteBlock({ url: observation.url, title: observation.title, text: observation.text ?? "", status: this.navStatus });
+    this.navStatus = null;
+    const site = siteName(observation.url);
+    if (!found) { this.gateChecks = 0; if (site && /^https?:\/\//i.test(observation.url)) this.openedSites.set(site, observation.url); return "go"; }
+    if (found.kind === "check" && this.gateChecks++ < 1) {
+      this.pause({ kind: "browser", reason: "captcha", message: "사람인지 확인하는 화면이에요. 화면에서 직접 확인해 주세요" }, observation);
+      return "paused";
+    }
+    const kind = found.kind === "install" ? "install" : "blocked";
+    /*
+     * 같은 사이트의 다른 페이지는 이미 열렸다 — 그 페이지만 막힌 것(참고 앱 실측: 쿠팡 검색 결과가 막히자 열리는 베스트셀러 목록으로 대신 모으고, 답 끝에 제한을 한 줄로 밝힘).
+     * 마지막으로 열린 페이지로 돌려놓고 두뇌에게 '그 페이지는 막혔으니 열리는 다른 페이지로'라고 알린다. 한 실행에 한 번 — 또 막히면 길 끝
+     */
+    const back = this.openedSites.get(site);
+    if (kind === "blocked" && back && this.detoursUsed < MAX_DETOURS) {
+      this.detoursUsed++;
+      if (!(this.data.detours ?? []).some((item) => item.site === site)) this.data.detours = [...(this.data.detours ?? []), { site }];
+      this.record("system", "이 페이지는 막혀 있어서 열리는 다른 페이지로 볼게요");
+      this.history.push({ by: "engine", did: "detour", site });
+      try { await this.opts.driver.goto(back); } catch { /* 못 돌아가도 다음 걸음에서 주소부터 다시 본다 */ }
+      return "detour";
+    }
+    this.data.blocked = { site, kind, signal: found.kind === "check" ? "사람 확인이 계속됨" : found.signal };
+    await this.finish("failed", blockedLine(routeFor(observation.url)?.name ?? site, kind));
+    return "stop";
+  }
+
   private async observe(known?: string): Promise<Observation> {
     const { driver, brain } = this.opts;
     const [url, title, read] = [known ?? await driver.url(), await driver.title(), await driver.read()];
@@ -476,6 +519,10 @@ export class AgentRun {
         }
         const observation = await this.observe(here);
         if (!this.running()) break;
+        // 사이트가 서버 브라우저를 막았는가 — 막았으면 다음 길로 넘기게 끝내고, 사람 확인 화면이면 손님에게 넘긴다(site-block.ts)
+        const wall = await this.siteWall(observation);
+        if (wall === "detour") continue;
+        if (wall !== "go") break;
         if (this.pouredLoginUrl && this.pouredLoginUrl !== observation.url) this.pouredLoginUrl = null;
         this.sealedRefs = await this.refs();
 
@@ -498,7 +545,7 @@ export class AgentRun {
             if (saved === "skipped") summary = "이 사이트는 로그인 상태를 저장하지 않아요. 쓸 때마다 직접 로그인해 주세요";
             else this.record("system", "로그인 상태를 안전하게 저장했어요");
           }
-          this.data.result = { summary, label: action.result?.label, value: action.result?.value };
+          this.data.result = { summary, label: action.result?.label, value: action.result?.value, ...(action.compare ? { compare: action.compare } : {}) };
           await this.finish("done", null); break;
         }
         if (action.kind === "fail") { await this.finish("failed", action.reason); break; }
@@ -715,8 +762,9 @@ export class AgentRun {
 
   private async execute(action: AgentAction, observation: Observation) {
     const { driver } = this.opts;
+    this.navStatus = null;
     switch (action.kind) {
-      case "navigate": await driver.goto(action.url); break;
+      case "navigate": await driver.goto(action.url); this.navStatus = typeof driver.lastStatus === "number" ? driver.lastStatus : null; break;
       case "click": await driver.click(action.x, action.y); break;
       case "type": await driver.type(action.text); break;
       case "key": await driver.key(action.key); break;

@@ -86,7 +86,7 @@ async function main() {
     assert.match(read("lib/consent/ai-routes.ts"), /path: "\/api\/vault-info"/);
     assert.match(read("lib/schema-readiness.ts"), /vault_info_docs.*onlyWhen: \{ env: "VAULT_INFO_ENABLED"/);
     assert.match(read("lib/account-delete.ts"), /optionalDelete\("vault_info_docs", "owner_hash", ownerHash\)/);
-    const sql = read("supabase/migrations/20261207100000_vault_info_docs.sql");
+    const sql = read("supabase/migrations/20261204154923_vault_info_docs.sql");
     assert.match(sql, /create table if not exists/); assert.match(sql, /enable row level security/); assert.match(sql, /revoke all .* from public, anon, authenticated/);
   });
 
