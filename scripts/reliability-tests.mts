@@ -96,6 +96,7 @@ suites.push("food-sector-guess");
 suites.push("guess-refit");
 suites.push("rule-chip-roundtrip");
 suites.push("talk-engine", "talk-screen");
+suites.push("work-parts");
 suites.push("agent-general", "talk-general");
 suites.push("phone-frame");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
