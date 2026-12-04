@@ -20,6 +20,7 @@ import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
 import { talkPhone } from "../../../lib/talk/calls-server";
+import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -49,6 +50,9 @@ export async function POST(request: Request) {
   const startDeps = { ...agentDeps, readAutonomy: async () => autonomy };
   // 전화 대행(place_call) — 운영자 + TALK_PHONE_ENABLED 일 때만(lib/talk/calls-server.ts). 쿠키를 읽으므로 답을 흘려보내기 전에
   const phone = await talkPhone(identity).catch(() => undefined);
+  // 내장 도구(날씨 · 길찾기 · X 검색 · 당근 매물 · 주차장) — 운영자 + 스위치 + 업체가 있을 때만. 없으면 도구 표 · 지침이 예전 그대로(lib/talk/builtin/server.ts)
+  const builtin = talkBuiltinTools({ operator: agentDeps.isOperator(identity.email) });
+  const tools = talkToolsWith(builtin);
   /*
    * 결과 차례 — 화면이 '이 작업이 끝났다'(작업 번호만)를 보냈다. 결과는 작업 서버에서 직접 읽는다(그 손님의 작업일 때만 — /api/agent/* 와 같은 문지기).
    * 화면이 보낸 글은 쓰지 않고, 손님 쪽 말은 정해진 한 줄. AI 는 도구 없이 한 걸음으로 결과를 말로 전한다(lib/talk/report.ts · scripts/talk-flow.test.ts)
@@ -103,7 +107,7 @@ export async function POST(request: Request) {
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}) },
-          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(), tools: report ? [] : TALK_TOOLS, context, maxSteps: report ? 1 : talkMaxSteps() });
+          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(tools === TALK_TOOLS ? {} : { tools }), tools: report ? [] : tools, context, maxSteps: report ? 1 : talkMaxSteps() });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, shown)) await refundTalkTurn(identity.userId).catch(() => undefined);

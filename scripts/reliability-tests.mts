@@ -101,6 +101,7 @@ suites.push("talk-history");
 suites.push("approval-card");
 suites.push("talk-cards");
 suites.push("voice-core", "talk-voice-phone");
+suites.push("talk-builtin-tools");
 suites.push("notify-work", "notify-work-wired");
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
 suites.push("explore-showcase", "explore-crowdfund");

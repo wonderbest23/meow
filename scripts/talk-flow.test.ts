@@ -79,7 +79,7 @@ async function main() {
     assert.match(route, /readAgentRun\(/, "결과는 작업 서버에서 읽는다(그 손님의 작업일 때만 — 같은 문지기)");
     assert.match(route, /workReport\(/);
     assert.match(route, /TALK_REPORT_SAID/, "결과 차례의 손님 쪽 말은 서버가 정한 문장(화면이 보낸 글을 쓰지 않는다)");
-    assert.match(route, /tools: report \? \[\] : TALK_TOOLS/, "결과 차례는 도구 없이");
+    assert.match(route, /tools: report \? \[\] : tools/, "결과 차례는 도구 없이(tools = 도구 표 · 켜진 내장 도구, scripts/talk-builtin-tools.test.ts 5)");
   });
 
   await rule("a) 화면 — 끝나면 숨은 결과 차례를 보내고, 카드는 결과 본문을 다시 그리지 않는다", async () => {
