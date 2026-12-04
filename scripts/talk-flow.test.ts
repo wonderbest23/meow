@@ -173,7 +173,7 @@ async function main() {
     assert.deepEqual(aiBubbles(""), []);
     assert.equal(aiBubbles("오늘은 맑아요.(미리보기 가짜 AI)").at(-1), "오늘은 맑아요.(미리보기 가짜 AI)", "끝난 답의 마지막 글자가 잘리지 않는다(괄호로 끝나도)");
     assert.equal(aiBubbles("알려 드릴게요 [가린 번호] 는 받지 않아요").join(""), "알려 드릴게요 [가린 번호] 는 받지 않아요", "다 쓴 답은 꼬리표 숨김을 거치지 않는다");
-    assert.match(read("app/plan/talk/Talk.tsx"), /talkBubbles\(streaming === message\.id \? holdPartial\(message\.text\) : message\.text, streaming === message\.id \? undefined : message\.parts\)\.flatMap/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
+    assert.match(read("app/plan/talk/Talk.tsx"), /talkBubbles\(streaming === message\.id \? holdPartial\(message\.text\) : message\.text, streaming === message\.id \? undefined : message\.parts, \{ keepBold: true \}\)\.map/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
   });
 
   await rule("g) 머리줄 — 가운데는 대화 상대 이름(사업 이름 아님) + 그 아래 상태 한 줄", async () => {

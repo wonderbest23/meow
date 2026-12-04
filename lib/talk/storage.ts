@@ -6,6 +6,7 @@ import { cleanScheduleCard, scheduleCardLine } from "../schedule/card";
 import type { WorkCard } from "../work/checklist";
 import { cleanArtifactCard } from "../artifacts/card";
 import { compareCard } from "./compare";
+import { cleanRestCard, isRestCard, restHistoryLine } from "./cards-rest";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkRow, TalkTaskOutcome } from "./protocol";
 import { cleanAttachName, filesLine, type TalkFileMeta } from "./attach";
 import { cleanReactions } from "./reactions";
@@ -58,6 +59,7 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
   if (card.kind === "compare") return compareCard(card.compare, card.id);
   // 설정 여는 카드 — 주소는 표에서만 다시 만든다(저장된 주소를 믿지 않는다)
   if (card.kind === "settings") return cleanSettingsLinkCard(card);
+  if (typeof card.kind === "string" && isRestCard({ kind: card.kind })) return cleanRestCard(card);
   if (card.kind === "work") {
     // 일 카드 — 시작 주소는 https 만, 작업 번호 · 설명서 이름은 글자 모양만 받는다(저장소의 값으로 다른 곳에 붙지 않게)
     if (!str(card.goal, 300) || !card.goal) return null;
@@ -162,6 +164,8 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       ? scheduleCardLine(card)
       : card.kind === "settings"
       ? `(설정 여는 카드: ${card.title} — 손님이 직접 바꾼다)`
+      : isRestCard(card)
+      ? restHistoryLine(card)
       : card.kind === "compare"
       ? `(비교 카드: ${card.title} — ${card.compare.rows.map((row) => `${row.name} ${row.value}`).join(" · ") || card.compare.items.map((item) => item.name).join(" · ")})`
       : card.kind === "documents"

@@ -1,3 +1,4 @@
+import { reusedNote } from "./reply-style";
 import type { ToolDefinition, ToolTurnResult, TurnBlock, TurnMessage } from "../llm/tool-turn";
 import { maskPii } from "./pii";
 import { TALK_MESSAGES, type TalkEndReason, type TalkEvent, type TalkHistoryTurn } from "./protocol";
@@ -36,7 +37,7 @@ export function talkMessages(input: TalkTurnInput): TurnMessage[] {
 }
 
 export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Promise<TalkTurnResult> {
-  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0, tail: [] as string[] });
+  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0, tail: [] as string[], reused: [] as string[], message: input.message });
   // 카드를 냈는지 센다(보기 칩이 카드와 겹치지 않게) — 도구는 context.emit 으로 낸다
   const send = context.emit, said = talkStreamText();
   let final = "", toolUsed = false;
@@ -57,6 +58,9 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       const line = [[...new Set(turn.say.filter(Boolean))].join(" "), turn.question].filter(Boolean).join("\n\n");
       if (line) { spoke = true; emit({ type: "text", text: line, seg: seg || 1 }); }
     }
+    // 예전 값을 다시 썼는데 AI 가 밝히지 않았으면 한 줄(lib/talk/reply-style.ts · 명세 01 ② C-13)
+    const note = reusedNote(turn.reused ?? [], final);
+    if (note) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${note}`, seg: seg || 1 }); spoke = true; }
     // 늘 붙는 줄 — 멈춤 답의 완료형(도구가 '멈췄다'를 돌려줄 때만 생긴다 · lib/talk/stop.ts). AI 가 말을 했어도 그 뒤 새 문단으로
     const tail = turn.tail.filter(Boolean).join(" ");
     if (tail) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${tail}`, seg: seg || 1 }); spoke = true; turn.tail = []; }

@@ -38,7 +38,8 @@ export type TalkOpen = { draft: string | null; runId: string | null };
 /** 사람 프로필의 [AI에게 부탁하기](?ask=person&person=<번호>) — 이름은 이 기기의 사람 목록에서만 찾는다(주소에는 번호만) */
 const personSentence = (id: string | null, storage: PeopleStorage | null) => {
   const person = id && storage ? findPerson(storage, id) : null;
-  return person ? personAskSentence(person.name) : null;
+  // 차단한 사람(lib/people/store.ts blocked)은 초안을 만들지 않는다 — 프로필에도 [AI에게 부탁하기]가 없다
+  return person && !person.blocked ? personAskSentence(person.name) : null;
 };
 const localPeople = (): PeopleStorage | null => { try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; } };
 

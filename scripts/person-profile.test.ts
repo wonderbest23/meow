@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 /*
  * 사람 프로필(사람 탭 → 사람 누름) — 참고 앱 실측 그대로(저장소 밖 명세 10 §12-4 · 원본 캡처 12-4-b~e 를 픽셀로 잰 값, 1dp = 1px).
- * 2026-12-04 23시 사장님: "스스로 추측하거나 임의로 하지 말고 그대로 학습해". 다음 화면을 재지 못한 줄(나와의 관계 고치기 · 연락처 그룹 · 당부 · 이름 바꾸기 · 차단)은 만들지 않는다(실측 대기).
+ * 2026-12-04 23시 사장님: "스스로 추측하거나 임의로 하지 말고 그대로 학습해". 2026-12-05 01:10 새 규칙으로 나머지 줄(연락처 그룹 · 당부)과 메뉴(이름 바꾸기 · 차단)도 구현 — 고치는 시트는 구현(대입), lib/talk/cards-rest-values.json person.
  *   1) 사람 줄을 누르면 프로필(/plan/people/<번호>) — 지우기 시트가 아니다. 지우기는 프로필 ⋯ 메뉴 '연락처 삭제'
  *   2) 공개 범위 단계 — 이 기기에만 저장(1~4, 기본 1), 망가진 값은 기본으로 읽는다
  *   3) [AI에게 부탁하기] — 주소에는 사람 번호만(이름은 이 기기에서 찾아 초안으로), 모르는 번호면 초안 없음
@@ -35,7 +35,7 @@ async function main() {
     const profile = code(read("app/plan/people/[id]/PersonProfile.tsx"));
     assert.match(profile, /data-person-menu=""/, "⋯ 메뉴");
     assert.match(profile, /removePerson\(window\.localStorage, person\.id\)[\s\S]*router\.replace\("\/plan\/people"\)/, "'연락처 삭제' → 지우고 사람 탭으로");
-    assert.ok(!/이름 바꾸기|차단/.test(profile), "다음 화면을 재지 못한 메뉴(이름 바꾸기 · 차단)는 없다 — 실측 대기");
+    assert.match(profile, /data-person-rename=""[\s\S]*data-person-block=""[\s\S]*data-person-remove=""/, "⋯ 메뉴 셋(실측 12-4-c): 이름 바꾸기 · 차단 · 연락처 삭제 — 고치는 시트는 scripts/talk-cards-rest.test.ts 7");
   });
 
   await rule("2) 공개 범위 단계 — 이 기기에만 1~4(기본 1), 망가진 값은 기본", async () => {
