@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { clearAppPush } from "../../../lib/native-push";
 import { useRouter } from "next/navigation";
 import { clearLocalState } from "../../../lib/plan-builder/plan-store";
 import { askConfirm } from "../../../components/confirm-dialog";
@@ -34,6 +35,8 @@ export function LogoutRow({ size = "compact" }: { size?: AppButtonSize }) {
      * 예전에는 응답을 보지 않고 화면만 정리했다 — 통신이 실패하면
      * 로그아웃된 것처럼 보이지만 세션은 살아 있다(공용 PC에서 위험하다).
      */
+    // 앱이면 그 기기의 알림 등록을 먼저 지운다(세션이 살아 있을 때 — 명세 04 1-8)
+    await clearAppPush().catch(() => undefined);
     const res = await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
     if (!res || !res.ok) {
       /* 예전엔 탈퇴 칸 안에 적어서(열려 있을 때만 보임) 실패해도 아무 안내가 없었다 */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { askPushAfterWork } from "../lib/native-push";
 import { findRecipe } from "../lib/agent/recipes";
 import { remoteLive, type LiveTicket } from "../lib/agent/remote/live";
 import { clearSavedRun, readSavedRun, writeSavedRun, type SavedAgentTurn } from "../lib/agent/remote/storage";
@@ -69,6 +70,7 @@ export function useAgentRemoteRun(target: Target, origin?: SavedAgentTurn, layou
       const body = await res.json().catch(() => null) as { runId?: string; live?: LiveTicket; error?: { message?: string } } | null;
       if (res.ok && body?.runId && body.live) {
         writeSavedRun(planId, { runId: body.runId, recipeId, at: Date.now(), ...(origin ? { turn: origin } : {}) });
+        void askPushAfterWork(); // 처음 일을 맡긴 직후 한 번 — 앱 알림 권한(앱 안에서만)
         setAttached({ runId: body.runId, ticket: body.live, opened: true });
       } else if (res.status === 401 || res.status === 403 || res.status === 503) setClosed(true); // 문이 닫혀 있다 — 지금의 안내로 돌아간다
       else setError(body?.error?.message || "지금은 시작하지 못했어요. 잠시 후 다시 눌러 주세요.");
@@ -112,6 +114,8 @@ export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(r
   const [gone, setGone] = useState(false);
   const [asked, setAsked] = useState("");
   const runId = attached?.runId ?? given, ticket = attached?.ticket ?? null;
+  // 대화가 시작한 일에 붙었을 때도 — 처음 일을 맡긴 직후 한 번 앱 알림 권한(앱 안에서만)
+  useEffect(() => { if (given) void askPushAfterWork(); }, [given]);
 
   const start = useCallback(async () => {
     if (!work || runId || starting) return;
@@ -119,7 +123,7 @@ export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(r
     try {
       const res = await fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: work.goal, ...(work.startUrl ? { startUrl: work.startUrl } : {}), ...(work.recipeId ? { recipeId: work.recipeId } : {}), ...(work.planId ? { planId: work.planId, typed: readTyped(work.planId) } : {}), viewport: viewport("inline") }) });
       const body = await res.json().catch(() => null) as { runId?: string; live?: LiveTicket; error?: { message?: string } } | null;
-      if (res.ok && body?.runId && body.live) { setAttached({ runId: body.runId, ticket: body.live }); handlers.onStarted?.(body.runId); }
+      if (res.ok && body?.runId && body.live) { setAttached({ runId: body.runId, ticket: body.live }); handlers.onStarted?.(body.runId); void askPushAfterWork(); }
       else setError(body?.error?.message || "지금은 시작하지 못했어요. 잠시 뒤 다시 말씀해 주세요.");
     } catch { setError("지금은 시작하지 못했어요. 잠시 뒤 다시 말씀해 주세요."); } finally { setStarting(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps

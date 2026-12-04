@@ -1,6 +1,7 @@
 import { IDENTITY_LABEL, IDENTITY_PARTS, IDENTITY_SITE, type IdentityFacts, type IdentityPart } from "../identity";
 import type { SealedAccess, SealedRefView, SecretPart } from "../run/types";
-import { open, rewrap, seal, type KeyRing } from "./crypto";
+import type { VaultCustody } from "../vault-phone/runner-keys";
+import { open, rewrap, seal, type Binding, type Envelope, type KeyRing } from "./crypto";
 import type { SealedKind, SealedRow, SealedStore } from "./store";
 
 /*
@@ -12,17 +13,29 @@ import type { SealedKind, SealedRow, SealedStore } from "./store";
  *   · 본인확인 정보(이름 · 생년월일 · 휴대폰)는 손님마다 한 줄(자리 IDENTITY_SITE). use 는 그 가운데 한 가지씩만 sink 에 준다.
  *   · 지우면 암호문 줄이 실제로 사라진다.
  *   · 오류 글 · 직렬화(JSON) · 글로 바꾸기에 평문이 나오지 않는다.
+ * 보관처 둘(2026-12-06): 서버 금고(작업 서버 열쇠 AGENT_VAULT_KEY — 웹 손님) · 휴대폰 금고(phone — 휴대폰이 빌려준 열쇠, lib/agent/vault-phone/runner-keys.ts).
+ *   휴대폰 금고 손님의 새 항목은 휴대폰 열쇠로만 잠근다(허락이 없으면 만들지 않는다). 줄의 keyVersion 이 p 로 시작하면 휴대폰 금고 줄.
  */
 
 type LoginSecret = { username: string; password: string };
 
+// 보관처 고르기 — 금고 겉(클래스)에는 평문을 돌려주는 함수를 두지 않는다(이 파일 안에서만 쓰는 함수, 내보내지 않음)
+function sealWith(ring: KeyRing, phone: VaultCustody | null, binding: Binding, plain: string): Promise<Envelope> {
+  return phone?.custodyOf(binding.customerId) === "phone" ? phone.seal(binding, plain) : seal(ring, binding, plain);
+}
+function unsealWith(ring: KeyRing, phone: VaultCustody | null, binding: Binding, envelope: Envelope): Promise<string> {
+  if (!envelope.keyVersion.startsWith("p")) return open(ring, binding, envelope);
+  if (!phone) throw new Error("금고를 열지 못했어요");
+  return phone.open(binding, envelope);
+}
+
 export class SealedVault {
-  constructor(private readonly store: SealedStore, private readonly ring: KeyRing, private readonly now: () => Date = () => new Date()) {}
+  constructor(private readonly store: SealedStore, private readonly ring: KeyRing, private readonly now: () => Date = () => new Date(), private readonly phone: VaultCustody | null = null) {}
 
   private async sealInto(customerId: string, site: string, kind: SealedKind, label: string, plain: string): Promise<SealedRefView> {
     if (!customerId || !site) throw new Error("금고에 넣을 자리가 올바르지 않아요");
     const id = crypto.randomUUID();
-    const envelope = await seal(this.ring, { id, customerId, site, kind }, plain);
+    const envelope = await sealWith(this.ring, this.phone, { id, customerId, site, kind }, plain);
     await this.store.put({ ...envelope, id, customerId, site, kind, label, createdAt: this.now().toISOString(), lastUsedAt: null });
     return { id, site, kind, label };
   }
@@ -55,7 +68,7 @@ export class SealedVault {
     // 종류와 부분이 맞아야 한다 — 로그인 상태는 session, 로그인은 username · password, 본인확인 정보는 name · birth · phone 만
     const fits = row.kind === "session" ? part === "session" : row.kind === "login" ? part === "username" || part === "password" : identityPart;
     if (!fits) throw new Error("금고 항목의 종류가 맞지 않아요");
-    const plain = await open(this.ring, { id: row.id, customerId: row.customerId, site: row.site, kind: row.kind }, row);
+    const plain = await unsealWith(this.ring, this.phone, { id: row.id, customerId: row.customerId, site: row.site, kind: row.kind }, row);
     let value = plain;
     if (row.kind === "login") {
       let login: LoginSecret;
@@ -84,7 +97,8 @@ export class SealedVault {
     for (const listed of await this.store.list(customerId)) {
       // 목록에는 암호문이 없을 수 있다(원격 저장소) — 한 줄씩 다시 읽는다
       const row = await this.store.get(customerId, listed.id);
-      if (!row) continue;
+      // 휴대폰 금고 줄은 휴대폰 열쇠 몫 — 서버 열쇠로 다시 감싸지 않는다
+      if (!row || row.keyVersion.startsWith("p")) continue;
       const next = await rewrap(this.ring, { id: row.id, customerId: row.customerId, site: row.site, kind: row.kind }, row);
       if (next.keyVersion !== row.keyVersion) { await this.store.put({ ...row, ...next }); changed++; }
     }

@@ -26,7 +26,8 @@ const OWNER = /^[A-Za-z0-9_-]{32}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SITE = /^[a-z0-9.-]{1,100}(:\d{2,5})?$/;
 const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
-const KEY_VERSION = /^v[0-9]{1,6}$/;
+/** v… 서버 금고 열쇠 판 · p<key_id> 휴대폰 금고(항목 열쇠를 빌린 열쇠에서 뽑으므로 감싼 열쇠 칸이 비어 있다) */
+const KEY_VERSION = /^(v[0-9]{1,6}|p[0-9a-f]{16})$/;
 
 export type VaultApiDeps = { env?: Record<string, string | undefined>; store: SealedStore | null; now?: () => Date };
 export type VaultApiRequest = { method: string; key: string | null; query: URLSearchParams; body?: unknown; tooLarge?: boolean };
@@ -64,10 +65,12 @@ function cleanItem(raw: unknown, now: Date): SealedRow | string {
   if (!kind) return "kind_not_allowed";
   if (kind === "session" && !loginSaveAllowed(item.site)) return "site_not_saved";
   if (typeof item.keyVersion !== "string" || !KEY_VERSION.test(item.keyVersion)) return "bad_item";
-  if (!b64(item.wrappedKey, 200) || !b64(item.wrapNonce, 40) || !b64(item.nonce, 40) || !b64(item.ciphertext, VAULT_BODY_MAX_BYTES * 2)) return "bad_item";
+  const phone = item.keyVersion.startsWith("p");
+  const wrapOk = phone ? item.wrappedKey === "" && item.wrapNonce === "" : b64(item.wrappedKey, 200) && b64(item.wrapNonce, 40);
+  if (!wrapOk || !b64(item.nonce, 40) || !b64(item.ciphertext, VAULT_BODY_MAX_BYTES * 2)) return "bad_item";
   const label = typeof item.label === "string" ? item.label.replace(/[\u0000-\u001f]/g, "").slice(0, 80) : "";
   // 만든 때는 이 서버의 시계로 적는다(작업 서버가 보낸 시각을 믿지 않는다)
-  return { id: item.id, customerId: item.owner, site: item.site, kind, label, keyVersion: item.keyVersion, wrappedKey: item.wrappedKey, wrapNonce: item.wrapNonce, ciphertext: item.ciphertext, nonce: item.nonce, createdAt: now.toISOString(), lastUsedAt: null };
+  return { id: item.id, customerId: item.owner, site: item.site, kind, label, keyVersion: item.keyVersion, wrappedKey: String(item.wrappedKey), wrapNonce: String(item.wrapNonce), ciphertext: item.ciphertext, nonce: item.nonce, createdAt: now.toISOString(), lastUsedAt: null };
 }
 
 export async function vaultApi(request: VaultApiRequest, deps: VaultApiDeps): Promise<VaultApiReply> {

@@ -3,6 +3,7 @@ import { AGENT_RUNNER_KEY_ENV } from "./agent/remote/config";
 import { ownerAlias, usableRunnerKey } from "./agent/remote/token";
 import { removeAgentVaultFor } from "./agent/vault-api";
 import { removeAgentWorkRows } from "./agent/work-rows-delete";
+import { removeAppDeviceRows } from "./push/rows-delete";
 import { SupabaseSealedStore } from "./agent/vault-sealed/store";
 import { hashIdentityToken, userProjectToken } from "./identity-tokens";
 import { getServerSupabase } from "./persistence";
@@ -18,7 +19,7 @@ import { removeTalkHistoryRows } from "./talk/history-supabase";
  *   대신 계정 식별자(owner_id)를 끊어 사람과 연결되지 않게 분리한다.
  */
 export interface AccountDeleteResult {
-  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentWork?: Record<string, number> };
+  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentWork?: Record<string, number>; appDevices?: Record<string, number> };
   keptForLegalRetention: { paymentOrders: number; refundRequests: number };
 }
 
@@ -81,6 +82,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     // 3-4) 실행형 에이전트 계정별 표 6개 — 자율 단계 · 서류 상황판(계정 해시) · 작업 알림(작업 서버 가명, 열쇠가 없으면 보낸 적이 없다). 실패하면 던진다
     const runnerKey = process.env[AGENT_RUNNER_KEY_ENV]?.trim();
     result.deleted.agentWork = await removeAgentWorkRows(supabase, { ownerHash, alias: usableRunnerKey(runnerKey) ? await ownerAlias(runnerKey, userId) : null });
+
+    // 3-5) 앱 기기 표 — 푸시 기기 · 진행 표시 · 휴대폰 금고 공개키 · 허락 상태(표가 없으면 건너뜀, 그 밖의 오류는 던진다)
+    result.deleted.appDevices = await removeAppDeviceRows(supabase, userId);
 
     // 4) 추천 선호
     const prefs = checked(await supabase.from("opportunity_preferences").delete({ count: "exact" }).eq("owner_id", userId), "opportunity_preferences");

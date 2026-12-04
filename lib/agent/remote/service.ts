@@ -52,6 +52,8 @@ export type AgentDeps = {
   vaultStore?: () => SealedStore | null;
   /** 알림 받을 손님을 다시 찾는 봉인된 표(lib/notify-work/handle.ts) — 작업 서버는 열지 못하고 상태가 바뀔 때 그대로 돌려준다. 없으면 알림 없이 돈다 */
   noticeHandle?: (userId: string, owner: string) => Promise<string | null>;
+  /** 이 손님의 금고 보관처 — "phone"(휴대폰 금고 열쇠를 등록한 손님)이면 작업 서버에 알려 서버 열쇠로 새 항목을 만들지 않게 한다(lib/agent/vault-phone) */
+  vaultCustody?: (userId: string) => Promise<"phone" | "server">;
   /** 작업을 시작(또는 이미 돌던 작업에 다시 붙음)했을 때 — AI 동의 기록에 작업 번호를 남겨 철회하면 멈춘다(lib/consent/ai-consent-service.ts) */
   onRunStarted?: (identity: AgentIdentity, runId: string) => Promise<void>;
 };
@@ -214,6 +216,8 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   // 알림 받을 손님의 봉인된 표 — 작업 서버가 상태가 바뀔 때 POST /api/agent/runs/:id/event 로 돌려준다(계정 번호는 봉인 안에만)
   const notify = deps.noticeHandle ? await deps.noticeHandle(identity!.userId, pass.owner).catch(() => null) : null;
   if (notify) send = { ...send, notify };
+  // 휴대폰 금고 손님 — 작업 서버가 재시작한 뒤에도 서버 열쇠로 새 항목을 만들지 않게(허락이 오기 전에는 만들지 않는다)
+  if (deps.vaultCustody && (await deps.vaultCustody(identity!.userId).catch(() => "server" as const)) === "phone") send = { ...send, custody: "phone" };
   const res = await callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
   // 작업 서버가 스스로 거절했을 때 — 까닭(reason)에 맞는 말로. 모르는 429 는 하루 상한으로 본다
   if (res?.status === 429) return res.json.reason === "busy" ? fail(429, "AGENT_BUSY", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요.") : DAILY();
