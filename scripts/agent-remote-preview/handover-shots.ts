@@ -10,7 +10,7 @@ import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
  * 넘겨받기 전체 화면을 412px 휴대폰에서 실제로 눌러 보기(이 Mac · 실제 AI 0원 · 실제 사이트 0번) — PR 검사에는 넣지 않는다(크롬 필요).
  * 진짜 작업 서버 코드(scripts/agent-runner/remote)를 검증 전용 스위치(대본 두뇌 + 가짜 사이트)로 띄우고, 대화에서 인증번호 화면 넘김을 받아 [크게 보기]로 전체 화면을 연다.
  *   01 연결 중(화면 그림만 처음부터 막아 둔다 — 이 페이지 안의 WebSocket 을 감싸 frame 사건을 버린다) → 02 화면 → 03 더 보기 메뉴 → 04 트랙패드(손가락으로 포인터 옮김)
- *   → 05 사용법 시트 → 06 키보드 보기 → [다 했어요] → 07 전체 화면이 닫히고 대화로
+ *   → 05 사용법 시트 → (375 · 412 × 812 에서 더 보기 판 · 사용법 시트 자리 재기 + 끝까지 스크롤) → 06 키보드 보기 → [다 했어요] → 07 전체 화면이 닫히고 대화로
  * 단추 자리는 화면 실측(10 문서 2-9)과 맞는지 잰다(1dp ≈ 1px — 위끝은 웹이라 상태줄 대신 안전 영역 + 16).
  *   SHOTS=<저장소 밖 폴더> node --import tsx scripts/agent-remote-preview/handover-shots.ts     포트: PORT_BASE(기본 60431)부터 세 개
  *   RTC=1 이면 실시간 영상(AGENT_LIVE_WEBRTC=1 · ffmpeg 필요)도 켠다 — 영상이 서는지(readyState ≥ 2) · 선 뒤 JPEG 0장 · 뒤로 가면 영상도 멈춤 · 화면을 떠나면 ffmpeg 0개
@@ -200,6 +200,55 @@ async function main() {
     assert.ok(Math.abs(sheet.h - H / 2) < 1, `시트 높이 50% — ${sheet.h}`);
     await sleep(300); await shot("2-9-05-사용법");
     await click("[data-handover=help-close]");
+    await until("시트 닫힘", async () => !(await page.$("[data-handover-help]")), 5_000);
+    // 375 · 412 × 812 — 더 보기 판 · 사용법 시트가 참고 앱 경계 그대로(scripts/agent-trackpad.test.ts 10 의 화면 쪽)
+    //   판: 원 위끝 + 32.4 · 오른쪽 27.8 · 169.9 × 86.5 → ? · ··· 원 아래 11.6 을 가린다(참고 앱도 11.8 — 0 이 아니다) · ← 원 · 메뉴 글은 안 가린다 · 화면 안
+    //   시트: 높이 50% · 처음 보이는 줄은 참고 앱 간격대로 · 나머지는 시트 안 스크롤로 마지막 줄까지 다 보인다 · 글이 옆으로 넘치지 않는다
+    for (const [w, h] of [[375, 812], [412, 812]] as const) {
+      await page.setViewport({ width: w, height: h, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+      await sleep(400);
+      const wide = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth));
+      assert.ok(wide <= w, `${w}×${h}: 가로 넘침 0 — ${wide}`);
+      await click("[data-handover=menu]"); await until("메뉴", () => page.$("[role=menu]"));
+      const dots = await box("[data-handover=menu]"), helpRound = await box("[data-handover=help]"), back = await box("[data-handover=back]"), panel = await box("[role=menu]");
+      const rows = await page.$$eval("[role=menu] button", (els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }));
+      console.log(`  ${w}×${h} 판:`, JSON.stringify(panel), "줄:", JSON.stringify(rows.map((r) => Math.round((r.y + r.h / 2 - dots.y) * 10) / 10)));
+      const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 0.6, `${w}×${h}: ${what} ${b} — ${a}`);
+      near(panel.y - dots.y, 32.4, "판 위끝 = 원 위끝 +"); near(w - (panel.x + panel.w), 27.8, "판 오른쪽"); near(panel.w, 169.9, "판 폭"); near(panel.h, 86.5, "판 높이");
+      near(dots.y + dots.h - panel.y, 11.6, "원 아래를 가리는 양(참고 앱 11.8)"); near(helpRound.y + helpRound.h - panel.y, 11.6, "? 원 아래를 가리는 양");
+      assert.ok(panel.x >= 0 && panel.x + panel.w <= w, `${w}×${h}: 판이 화면 안`);
+      assert.ok(panel.x > back.x + back.w, `${w}×${h}: ← 원은 가리지 않는다`);
+      assert.equal(rows.length, 2); near(rows[0].y + rows[0].h / 2 - dots.y, 57.5, "첫 줄 가운데 = 원 위끝 +"); near(rows[1].y + rows[1].h / 2 - dots.y, 93.5, "둘째 줄 가운데 = 원 위끝 +");
+      assert.ok(rows[0].y + rows[0].h / 2 - 8 > dots.y + dots.h, `${w}×${h}: 첫 줄 글은 원 아래에 다 보인다`);
+      await sleep(200); await shot(`2-9-03-더보기메뉴-${w}x${h}`);
+      await click("[data-handover=menu]"); await until("메뉴 닫힘", async () => !(await page.$("[role=menu]")), 5_000);
+
+      await click("[data-handover=help]"); await until("사용법 시트", () => page.$("[data-handover-help]"));
+      const sheetBox = await box("[data-handover-help]");
+      near(sheetBox.h, h / 2, "시트 높이 50%");
+      const lines = () => page.$eval("[data-handover-help]", (sheet) => {
+        const s = sheet.getBoundingClientRect();
+        const items = [...sheet.querySelectorAll("p")].map((p) => { const r = p.getBoundingClientRect(); return { top: r.top - s.top, bottom: r.bottom - s.top, right: r.right, overflows: p.scrollWidth > p.clientWidth }; });
+        return { items, sheetBottom: s.height, sheetRight: s.right, scrollTop: sheet.scrollTop, room: sheet.scrollHeight - sheet.clientHeight };
+      });
+      const start = await lines();
+      assert.equal(start.items.length, 14, "몸짓 7가지(이름 + 설명)");
+      assert.ok(start.items.every((it) => !it.overflows && it.right <= start.sheetRight - 24 + 0.5), `${w}×${h}: 사용법 글이 옆으로 넘치지 않는다`);
+      const shownAtStart = start.items.filter((it, i) => i % 2 === 1 && it.bottom <= start.sheetBottom).length;
+      console.log(`  ${w}×${h} 시트: 처음 다 보이는 항목 ${shownAtStart}개 · 스크롤 여유 ${Math.round(start.room)}`);
+      await sleep(300); await shot(`2-9-05-사용법-${w}x${h}`);
+      // 끝까지 내리면 마지막 줄까지 다 보인다(처음 안 보이던 줄은 모두 이 사이에 지나간다 — 내용이 이어져 있다)
+      await page.$eval("[data-handover-help]", (sheet) => { sheet.scrollTop = sheet.scrollHeight; });
+      await sleep(300);
+      const end = await lines();
+      const last = end.items.at(-1)!;
+      assert.ok(shownAtStart === 7 || end.scrollTop > 0, `${w}×${h}: 다 안 보이면 시트가 스크롤된다`);
+      assert.ok(last.top >= 0 && last.bottom <= end.sheetBottom, `${w}×${h}: 끝까지 내리면 7번째 설명이 시트 안에 다 보인다 — ${Math.round(last.bottom)} / ${Math.round(end.sheetBottom)}`);
+      await shot(`2-9-05b-사용법-끝까지-${w}x${h}`);
+      await click("[data-handover=help-close]"); await until("시트 닫힘", async () => !(await page.$("[data-handover-help]")), 5_000);
+    }
+    await page.setViewport({ width: W, height: H, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    await sleep(300);
     // 키보드 보기
     await page.click("[data-handover=keyboard]");
     await until("키보드 숨기기로 바뀜", async () => (await page.$eval("[data-handover=keyboard]", (el) => el.getAttribute("aria-label"))) === "키보드 숨기기");
