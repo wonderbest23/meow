@@ -86,7 +86,8 @@ const CHECK = W => `((W) => {
 /* 규칙 ⑤ — 손님 화면이 실제로 도는 곳: 휴대폰 틀이 있으면 그 안(iframe), 없으면 맨 위 문서 */
 const PHONE_FRAME = "oneul-phone", PHONE_WIDTH = 430, WIDE = 700;
 const viewOf = top => top.frames().find(frame => frame.name() === PHONE_FRAME) ?? top.mainFrame();
-const IN_VIEW = new Set(["evaluate", "$", "$$", "type", "waitForSelector", "addStyleTag", "url"]);
+// 화면 안을 보는 것은 모두 틀 안으로 — waitForFunction 도(빠지면 넓은 화면에서 바깥 틀을 기다리다 조용히 시간만 넘긴다)
+const IN_VIEW = new Set(["evaluate", "$", "$$", "type", "waitForSelector", "waitForFunction", "addStyleTag", "url"]);
 /** 맨 위 화면을 감싼다 — 화면 안을 보는 일(evaluate · $ · type …)은 틀 안으로, 나머지(goto · keyboard · on …)는 맨 위로. 기존 장면 코드를 그대로 쓴다 */
 function inPhoneFrame(top) {
   const settle = async () => {
