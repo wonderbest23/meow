@@ -8,7 +8,7 @@ import type { TaskProgressContent } from "./progress";
  *       아이폰만: 진행 표시 시작 토큰(start_token) — 앱이 꺼져 있어도 서버가 잠금 화면 진행 표시를 띄울 수 있게.
  *       앱을 열면 서버의 진행 중 표시 목록과 맞춘다(명세 04 2-6) — 목록은 기기마다 마지막으로 보낸 내용 · 번호.
  * 저장: 운영 DB 표 push_devices(웹 푸시 #596 의 표 — 같은 표 · 다른 줄, provider 'apns' | 'fcm') · push_progress_displays
- *   (앱 칸 · 진행 표시: supabase/migrations/20261204150834_app_push_columns.sql, 서비스 열쇠로만). 웹 푸시 줄(provider 'webpush')은 읽지도 고치지도 않는다.
+ *   (앱 칸 · 진행 표시: supabase/migrations/20261206140100_app_push_columns.sql, 서비스 열쇠로만). 웹 푸시 줄(provider 'webpush')은 읽지도 고치지도 않는다.
  * 토큰은 답 · 로그에 싣지 않는다.
  */
 

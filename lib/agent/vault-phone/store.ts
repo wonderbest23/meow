@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 /*
  * 휴대폰 금고 — 계정 공개키 · 허락 상태 저장(2026-12-06). 비밀이 없다(공개키 · 시각 · 일수).
- * 운영 DB 표 agent_vault_account_keys · agent_vault_delegation(supabase/migrations/20261204150835_vault_device_keys.sql, 서비스 열쇠로만).
+ * 운영 DB 표 agent_vault_account_keys · agent_vault_delegation(supabase/migrations/20261206140200_vault_device_keys.sql, 서비스 열쇠로만).
  */
 export type AccountKeyRow = { keyId: string; signPk: string; logPk: string };
 export type DelegationRow = { days: number; offAt: string | null; resumedAt: string | null; grantedAt: string | null; notAfter: string | null };

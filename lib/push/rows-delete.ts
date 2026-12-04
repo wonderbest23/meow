@@ -7,9 +7,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * 표가 아직 없으면(운영 적용 전) 0 으로 지나간다. 시험: scripts/app-push.test.ts
  */
 export const APP_DEVICE_TABLES = [
-  { table: "push_progress_displays", migration: "20261204150834_app_push_columns.sql" },
-  { table: "agent_vault_account_keys", migration: "20261204150835_vault_device_keys.sql" },
-  { table: "agent_vault_delegation", migration: "20261204150835_vault_device_keys.sql" },
+  { table: "push_progress_displays", migration: "20261206140100_app_push_columns.sql" },
+  { table: "agent_vault_account_keys", migration: "20261206140200_vault_device_keys.sql" },
+  { table: "agent_vault_delegation", migration: "20261206140200_vault_device_keys.sql" },
 ] as const;
 
 const MISSING = new Set(["PGRST205", "42P01"]);
