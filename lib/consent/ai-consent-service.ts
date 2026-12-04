@@ -1,0 +1,63 @@
+import { readConsent, signConsent } from "./ai-consent-gate";
+import { AI_CONSENT_VERSION } from "./ai-routes";
+
+/*
+ * AI 국외 이전 동의 — 상태 · 동의 · 철회의 규칙(next 를 가져오지 않아 시험이 그대로 돈다). 연결은 app/api/consent/ai/route.ts.
+ * 저장 두 곳:
+ *   1) 서명 쿠키(oneul_ai_consent) — 서버 문지기가 보는 것. 계정 · 손님 모두
+ *   2) 계정 메타데이터(로그인 서버의 app_metadata.ai_transfer_consent — 손님이 직접 고칠 수 없는 칸) — 계정이 있을 때만.
+ *      다른 기기에서 열면 이 기록으로 쿠키를 다시 만들어 준다(다시 묻지 않는다). 새 DB 표는 만들지 않았다.
+ * 계정이 없는 손님(로그인 전)은 이 브라우저의 쿠키만 기록이다 — 서버 쪽 동의 기록 표는 표 승인 뒤(PR 설명의 마이그레이션 초안).
+ */
+export type AccountConsent = { version: string; agreedAt: string } | null;
+export type AccountConsentStore = { read(userId: string): Promise<AccountConsent>; write(userId: string, value: AccountConsent): Promise<boolean> };
+export type ConsentWho = { subject: string | null; userId: string | null };
+export type ConsentStatus = { agreed: boolean; version: string; agreedAt: string | null; account: boolean };
+type Env = Record<string, string | undefined>;
+
+export async function consentStatus(who: ConsentWho, cookieValue: string | undefined, store: AccountConsentStore, env?: Env): Promise<{ status: ConsentStatus; setCookie: string | null }> {
+  const read = await readConsent(cookieValue, who.subject, env);
+  if (read.ok) return { status: { agreed: true, version: AI_CONSENT_VERSION, agreedAt: new Date(read.agreedAt).toISOString(), account: Boolean(who.userId) }, setCookie: null };
+  // 다른 기기에서 동의한 계정 — 지금 문구 버전일 때만 쿠키를 다시 만든다(버전이 바뀌었으면 다시 묻는다)
+  if (who.userId && who.subject) {
+    const saved = await store.read(who.userId).catch(() => null);
+    if (saved && saved.version === AI_CONSENT_VERSION) {
+      const at = Date.parse(saved.agreedAt);
+      const cookie = await signConsent(who.subject, Number.isFinite(at) ? at : Date.now(), env);
+      if (cookie) return { status: { agreed: true, version: AI_CONSENT_VERSION, agreedAt: saved.agreedAt, account: true }, setCookie: cookie };
+    }
+  }
+  return { status: { agreed: false, version: AI_CONSENT_VERSION, agreedAt: null, account: Boolean(who.userId) }, setCookie: null };
+}
+
+export type AgreeResult = { ok: true; status: ConsentStatus; setCookie: string } | { ok: false; status: 409 | 503; code: string; message: string };
+
+/** 동의 — 화면이 보여 준 문구 버전이 지금 버전과 같아야 한다(낡은 카드로 동의하지 않게) */
+export async function agreeConsent(who: ConsentWho, shownVersion: unknown, store: AccountConsentStore, now: Date, env?: Env): Promise<AgreeResult> {
+  if (shownVersion !== AI_CONSENT_VERSION) return { ok: false, status: 409, code: "AI_CONSENT_VERSION_CHANGED", message: "안내 문구가 바뀌었어요. 새 안내를 보고 다시 눌러 주세요." };
+  if (!who.subject) return { ok: false, status: 503, code: "AI_CONSENT_UNAVAILABLE", message: "지금은 동의를 저장하지 못했어요. 잠시 후 다시 눌러 주세요." };
+  const cookie = await signConsent(who.subject, now.getTime(), env);
+  if (!cookie) return { ok: false, status: 503, code: "AI_CONSENT_UNAVAILABLE", message: "지금은 동의를 저장하지 못했어요. 잠시 후 다시 눌러 주세요." };
+  const agreedAt = now.toISOString();
+  if (who.userId) await store.write(who.userId, { version: AI_CONSENT_VERSION, agreedAt }).catch(() => false);
+  return { ok: true, status: { agreed: true, version: AI_CONSENT_VERSION, agreedAt, account: Boolean(who.userId) }, setCookie: cookie };
+}
+
+/** 철회 — 쿠키를 지우고 계정 기록도 지운다. 그 뒤 AI 길은 다시 막힌다 */
+export async function withdrawConsent(who: ConsentWho, store: AccountConsentStore): Promise<{ status: ConsentStatus; accountCleared: boolean }> {
+  const accountCleared = who.userId ? await store.write(who.userId, null).catch(() => false) : true;
+  return { status: { agreed: false, version: AI_CONSENT_VERSION, agreedAt: null, account: Boolean(who.userId) }, accountCleared };
+}
+
+/** 메모리 저장(시험 · 합성 미리보기) */
+export function memoryConsentStore(map = new Map<string, AccountConsent>()): AccountConsentStore {
+  return {
+    async read(userId) { return map.get(userId) ?? null; },
+    async write(userId, value) { map.set(userId, value); return true; },
+  };
+}
+
+export function readAccountConsent(appMetadata: unknown): AccountConsent {
+  const value = (appMetadata as { ai_transfer_consent?: unknown } | null | undefined)?.ai_transfer_consent as { version?: unknown; agreedAt?: unknown } | null | undefined;
+  return value && typeof value.version === "string" && typeof value.agreedAt === "string" ? { version: value.version, agreedAt: value.agreedAt } : null;
+}

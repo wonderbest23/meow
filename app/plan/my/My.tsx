@@ -6,6 +6,7 @@ import { agentConnectionsHref } from "../../../lib/agent/links";
 import type { AutonomyLevel } from "../../../lib/prefs/autonomy";
 import { PRIVACY_FACTS } from "../../../lib/prefs/privacy";
 import { AutonomyPicker } from "./AutonomyPicker";
+import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
 import styles from "./my.module.css";
 
 /*
@@ -13,7 +14,7 @@ import styles from "./my.module.css";
  *   오늘 사용량            % · 막대 · 초기화 시각. 쓴 양을 읽지 못하면 %와 막대 없이 한도만(지어내지 않는다)
  *   어디까지 알아서 할까요   세 단계(AutonomyPicker) + '어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요'
  *   연결                  기존 '앱 · 서비스 연결' 화면으로 가는 한 줄 + 연결 수 · 기존 마이페이지(계정 · 결제)로 가는 한 줄
- *   개인정보 · 보안        금고가 무엇을 어떻게 두는지(lib/prefs/privacy.ts — 구현과 맞는 말만)
+ *   개인정보 · 보안        금고가 무엇을 어떻게 두는지(lib/prefs/privacy.ts — 구현과 맞는 말만) + AI 국외 이전 동의 철회 줄
  *   본인 정보 지우기       자리만(준비 중) — 지우는 길이 붙으면 이 묶음에 단추를 단다
  * 규칙 시험: scripts/prefs-autonomy.test.ts
  */
@@ -54,6 +55,8 @@ export default function My({ usage, level, connected }: { usage: { percent: numb
       <dl className={styles.facts}>
         {PRIVACY_FACTS.map((fact) => <div key={fact.id} data-my-fact={fact.id}><dt>{fact.title}</dt><dd>{fact.line}</dd></div>)}
       </dl>
+      {/* AI 국외 이전 동의 — 상태 · 철회(components/ai-consent/AiConsentRow.tsx). PR #570 의 메뉴 표(lib/prefs/settings-menu.ts)가 들어오면 '개인정보 · 보안' 묶음의 줄로 옮긴다 */}
+      <AiConsentRow />
     </section>
 
     <section className={styles.block} aria-labelledby="my-erase" data-my-section="erase" data-my-erase="">

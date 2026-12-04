@@ -1,0 +1,34 @@
+/*
+ * AI 국외 이전 동의 카드 — 휴대폰은 아래에서 올라오는 시트, 넓으면 가운데 카드. 화면 틀 밖(body 바로 아래)에 붙어 --app-* 값이 없을 수 있어 기본값을 같이 적는다.
+ * 375px 에서 옆으로 넘치지 않는다(긴 업체 이름 · 항목도 줄을 바꾼다) — scripts/ui-rules.mjs 'AI 동의 카드' 장면이 본다.
+ */
+.sheet { box-sizing: border-box; width: min(440px, 100%); max-width: 100%; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: var(--app-surface, #fff); color: var(--app-text, #191f28); box-shadow: 0 -8px 40px rgb(0 0 0 / .18); overflow: auto; overscroll-behavior: contain; }
+.sheet::backdrop { background: rgb(0 0 0 / .45); }
+.sheet[open] { animation: ai-consent-up .2s ease-out; }
+@media (min-width: 520px) { .sheet { margin: auto; border-radius: 16px; width: min(440px, calc(100% - 48px)); } }
+
+.body { display: grid; gap: 10px; min-width: 0; padding: 22px 20px calc(16px + env(safe-area-inset-bottom, 0px)); }
+.title { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+.lead { margin: -4px 0 0; color: var(--app-muted, #4e5968); font-size: .875rem; line-height: 1.5; word-break: keep-all; }
+
+.rows { display: grid; gap: 0; min-width: 0; margin: 0; padding: 2px 14px; border: 1px solid var(--app-line, #e5e8eb); border-radius: 12px; }
+.rows > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; min-width: 0; padding: 9px 0; }
+.rows > div + div { border-top: 1px solid var(--app-line, #e5e8eb); }
+.rows dt { color: var(--app-muted, #4e5968); font-size: .8125rem; font-weight: 600; line-height: 1.55; }
+.rows dd { min-width: 0; margin: 0; color: var(--app-text, #191f28); font-size: .875rem; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+
+.small { margin: 0; color: var(--app-muted, #4e5968); font-size: .8125rem; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.more { justify-self: start; color: var(--app-primary, #1b64da); font-size: .875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.failed { margin: 0; color: var(--app-danger, #d22030); font-size: .8125rem; line-height: 1.5; }
+.list { margin: 0; padding: 12px 14px 12px 32px; border-radius: 10px; background: var(--app-raised, #f2f4f6); font-size: .90625rem; line-height: 1.6; word-break: keep-all; }
+.list li + li { margin-top: 2px; }
+
+.actions { display: grid; gap: 8px; margin-top: 4px; }
+.primary, .secondary { min-height: 48px; padding: 0 16px; border-radius: 12px; font: inherit; font-size: 1rem; font-weight: 650; cursor: pointer; }
+.primary { border: 0; background: linear-gradient(135deg, #3182f6, #1b64da); color: #fff; }
+.secondary { border: 1px solid var(--app-line, #e5e8eb); background: var(--app-surface, #fff); color: var(--app-text, #191f28); }
+.primary:disabled, .secondary:disabled { opacity: .6; cursor: default; }
+.primary:focus-visible, .secondary:focus-visible, .more:focus-visible { outline: 2px solid #1b64da; outline-offset: 2px; }
+
+@keyframes ai-consent-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
