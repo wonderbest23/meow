@@ -6,6 +6,10 @@ import { getPaymentOrder, markStoreOrderRefunded, recordPaymentEvent } from "./r
 import { getServerSupabase } from "../persistence";
 import { notifyOperator } from "../ops-alerts";
 import type { PaymentOrder } from "./domain";
+import { subEnabled, subProductByStoreId } from "./subscription-config";
+import { appleSubscriptionNotice, type AppleSubTransaction } from "./subscription-service";
+import type { SubscriptionStore } from "./subscription-store";
+import { subscriptionStoreFromEnv } from "./subscription-server";
 
 /*
  * App Store 서버 알림(Version 2) 처리 — 애플이 환불·취소 등을 우리 서버에 알려 온다.
@@ -22,6 +26,7 @@ import type { PaymentOrder } from "./domain";
  *    상품이 알림과 다르면 바꾸지 않고 운영자에게 알린다.
  *  - CONSUMPTION_REQUEST: 애플이 소모성 상품 사용 정보를 묻는다 — 답하려면 App Store Server API 열쇠가 필요해 지금은 기록·알림만.
  *  - REFUND_REVERSED: 자동으로 다시 열지 않는다(운영자가 확인) — 기록·알림만.
+ *  - 구독 상품(IAP_SUB_PRODUCTS 의 apple id)의 알림: 갱신 · 만료 · 유예 · 환불을 app_subscriptions 줄에 반영(subscription-service.ts appleSubscriptionNotice). IAP_SUB_ENABLED 꺼짐이면 기록만.
  *  - TEST·그 밖: 기록만.
  *  - 주문을 찾지 못하면: 기록·알림 후 200(다시 보내도 결과가 같으므로 애플이 계속 재시도하지 않게).
  *
@@ -68,6 +73,9 @@ export type AppleNotificationOptions = {
   bundleId?: string;
   /** 시험용 — 운영자 알림을 가로챈다 */
   notify?: (subject: string, lines: string[]) => Promise<void>;
+  /** 구독 줄 저장소(기본: 운영 DB, IAP_SUB_ENABLED 일 때만) */
+  subscriptions?: SubscriptionStore | null;
+  subEnabled?: boolean;
 };
 
 const MAX_SIGNED_PAYLOAD = 100_000;
@@ -175,6 +183,13 @@ export async function handleAppleNotification(signedPayload: unknown, options: A
       revocationReason: transaction?.revocationReason ?? null,
       consumptionRequestReason: text(data?.consumptionRequestReason, 60) || null,
     });
+
+    // 구독 상품 — 한 번 사는 주문이 아니라 구독 줄을 고친다(갱신 · 만료 · 유예 · 환불)
+    if (transaction && (options.subEnabled ?? subEnabled()) && subProductByStoreId("ios", transaction.productId)) {
+      const store = options.subscriptions !== undefined ? options.subscriptions : subscriptionStoreFromEnv();
+      if (!store) return { status: 500, body: { ok: false, error: "APPLE_NOTIFICATION_FAILED" } };
+      return accepted(await appleSubscriptionNotice(transaction as AppleSubTransaction, type, subtype, store, now.getTime()));
+    }
 
     if (REVOKING_TYPES.has(type)) {
       if (!transaction) {

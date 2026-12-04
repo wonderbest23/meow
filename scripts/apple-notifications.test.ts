@@ -274,6 +274,31 @@ async function main() {
   ], [{ order_id: "B", admin_note: "30,000원 카드 부분 취소" }, { order_id: "C", admin_note: "99,000원 카드 전액 취소" }, { order_id: "X", admin_note: "70,000원 카드 전액 취소" }]),
   { gross: 227900, refunded: 168900, storeRefunded: 68900, net: 59000 });
 
+  // 구독 상품 알림(IAP_SUB_PRODUCTS) — 갱신 · 유예 · 만료 · 환불이 구독 줄을 고치고, 한 번 사는 주문은 건드리지 않는다
+  {
+    process.env.IAP_SUB_PRODUCTS = JSON.stringify([{ id: "monthly", label: "월 구독", apple: "oneulstart.sub.monthly", google: "oneul_sub", googleBasePlan: "monthly", period: "P1M" }]);
+    const { memorySubStore } = await import("../lib/payments/subscription-store");
+    const subs = memorySubStore();
+    const base = { platform: "ios" as const, originalId: "7001", userId: "user-sub", productId: "monthly", storeProduct: "oneulstart.sub.monthly", status: "active" as const, expiresAt: "2026-12-01T00:00:00.000Z", autoRenew: true, environment: "Production", updatedAt: "" };
+    await subs.save(base);
+    const subNote = (type: string, subtype: string, extra: Row = {}) => notification(type, { signedTransactionInfo: jws(tx("7002", "oneulstart.sub.monthly", { originalTransactionId: "7001", type: "Auto-Renewable Subscription", revocationDate: undefined, revocationReason: undefined, expiresDate: Date.parse("2027-01-01T00:00:00Z"), ...extra })) }, subtype ? { subtype } : {});
+    const handleSub = (payload: unknown) => handleAppleNotification(payload, { rootFingerprint: rootFp, notify, subscriptions: subs, subEnabled: true });
+    const before = JSON.stringify(db.payment_orders);
+    assert.equal((await handleSub(subNote("DID_RENEW", ""))).body.result, "subscription_active");
+    assert.equal(subs.rows[0].expiresAt, "2027-01-01T00:00:00.000Z", "갱신하면 새 만료 시각");
+    assert.equal((await handleSub(subNote("DID_FAIL_TO_RENEW", "GRACE_PERIOD"))).body.result, "subscription_grace");
+    assert.equal((await handleSub(subNote("DID_FAIL_TO_RENEW", ""))).body.result, "subscription_retry");
+    assert.equal((await handleSub(subNote("DID_CHANGE_RENEWAL_STATUS", "AUTO_RENEW_DISABLED"))).body.result, "subscription_retry");
+    assert.equal(subs.rows[0].autoRenew, false, "자동 갱신 끔");
+    assert.equal((await handleSub(subNote("EXPIRED", "VOLUNTARY"))).body.result, "subscription_expired");
+    assert.equal((await handleSub(subNote("REFUND", "", { revocationDate: Date.now() }))).body.result, "subscription_revoked", "구독 환불은 구독 줄을 닫는다");
+    assert.equal(JSON.stringify(db.payment_orders), before, "한 번 사는 주문은 그대로");
+    assert.equal((await handleSub(notification("DID_RENEW", { signedTransactionInfo: jws(tx("9001", "oneulstart.sub.monthly", { originalTransactionId: "9001", type: "Auto-Renewable Subscription", revocationDate: undefined })) }))).body.result, "subscription_unknown", "완료 전에 온 알림은 기록만");
+    const off = await handleAppleNotification(subNote("DID_RENEW", ""), { rootFingerprint: rootFp, notify, subscriptions: subs, subEnabled: false });
+    assert.equal(off.status, 200, "스위치 꺼짐이면 구독 줄을 고치지 않고 기록만");
+    delete process.env.IAP_SUB_PRODUCTS;
+  }
+
   console.log("apple-notifications: signed REFUND/REVOKE revoke once (plan·regen·bundle), forged/wrong-app/env-mismatch rejected, unknown order alerts once, TEST/CONSUMPTION_REQUEST recorded, admin revenue subtracts app and web refunds");
 }
 
