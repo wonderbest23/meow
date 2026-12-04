@@ -28,7 +28,7 @@ export const agentDeps: AgentDeps = {
   isOperator: (email) => isEditorPreviewAccount(email),
   vaultStore: () => agentVaultStore(),
   noticeHandle: (userId, owner) => noticeHandleFor(userId, owner),
-  // '어디까지 알아서 할까요' — 계정에 묶인 쿠키(lib/prefs/autonomy-server.ts). 요청 안에서만 읽힌다(밖이면 오류 → 기본 단계)
+  // '어디까지 알아서 할까요' — 운영 표 account_prefs, 표가 없으면 계정에 묶인 쿠키(lib/prefs/autonomy-server.ts · autonomy-db.ts). 둘 다 못 읽으면 기본 단계
   readAutonomy: (ownerHash) => autonomyStore().read(ownerHash),
   async loadPlan(ownerHash, planId) {
     const state = await loadPlanState(ownerHash);

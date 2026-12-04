@@ -23,7 +23,7 @@ import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
  *   자유 과제           { goal, startUrl?, recipeId?(참고 메모), planId? } 로 시작한다 — 작업 설명서가 없어도 된다. 시작 주소는 https 공개 주소만(lib/agent/run/net-guard.ts — 여기서도, 작업 서버에서도 본다).
  *                        작업 서버로 가는 것은 { owner, planId?, goal, startUrl?, recipeId?, vault, viewport }. 문 걸기 · 하루 상한은 같다
  *   단계(autonomy)       손님이 고른 '어디까지 알아서 할까요'를 POST /runs 에 { autonomy } 로 싣는다(작업 · 자유 과제 모두, 연결하기는 빼고).
- *                        서버가 읽는다(deps.readAutonomy — 계정에 묶인 쿠키). 시작 몸통(손님 기기 · 대화 도구)에 실린 autonomy 는 쓰지 않는다 — AI 가 도구 입력으로 단계를 올리지 못한다.
+ *                        서버가 읽는다(deps.readAutonomy — 운영 표 account_prefs, 표가 없으면 계정에 묶인 쿠키). 시작 몸통(손님 기기 · 대화 도구)에 실린 autonomy 는 쓰지 않는다 — AI 가 도구 입력으로 단계를 올리지 못한다.
  *                        읽은 값도 세 값 가운데 하나일 때만, 아니면(없음 · 이상함 · 읽기 실패) 기본 ask_irreversible
  *   승인 요청의 답       answerAgentRun — 그 손님의 작업일 때만, 대기 중인 그 카드에만 먹는다(작업 서버가 확인). 대화에서 말로 답했을 때 대화 엔진이 부른다(lib/talk/tools.ts answer_request)
  *   연결하기             { kind: "connect", connectionId } 로 시작한다 — 열려 있고 로그인 상태를 받는 서비스만(lib/agent/connections.ts). 문 걸기 · 하루 상한은 같다.
