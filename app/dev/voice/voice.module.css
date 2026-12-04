@@ -1,5 +1,5 @@
 /* 음성 대화 시연(개발 전용) — 휴대폰 한 화면. 색은 --app-* 토큰만 */
-.page { box-sizing: border-box; height: 100dvh; display: flex; justify-content: center; background: var(--app-bg); color: var(--app-text); font-size: 1rem; line-height: 1.6; word-break: keep-all; }
+.page { box-sizing: border-box; height: 100dvh; display: flex; justify-content: center; background: var(--app-bg, #ffffff); color: var(--app-text); font-size: 1rem; line-height: 1.6; word-break: keep-all; }
 .phone { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 430px; min-width: 0; height: 100%; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); }
 .idle { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .startButton { display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: var(--app-inverse); color: var(--app-on-inverse); cursor: pointer; }

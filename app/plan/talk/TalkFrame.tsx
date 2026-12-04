@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { TalkDrawer, TalkTabBar, type TalkTabId } from "./TalkNav";
 import { TALK_PARTNER } from "./talk-partner";
 import { TALK_PROFILE_HREF, useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
+import { ScreenBackdrop } from "../../../components/screen-backdrop";
 import styles from "./frame.module.css";
 
 export { TALK_PARTNER };
@@ -24,27 +25,31 @@ const TAB_OF: Record<string, TalkTabId> = { "/plan/talk": "talk", "/plan/explore
 /** 머리줄 오른쪽 원 하나(실측 2-1 · 12-2: 화면에 따라 초대 · 사람 추가 · 없음) — 왼쪽 ☰ 원과 같은 44 원. data 는 화면 규칙이 찾는 이름표(data-<data>) */
 export type TalkHeadAction = { label: string; icon: ReactNode; onClick(): void; data: string };
 
-export function TalkFrame({ title, state, sheet, busy, status, planId, background, action, children }: {
+export function TalkFrame({ title, state, sheet, busy, status, planId, tone = "white", action, variant, right, children }: {
   /** 이 화면의 이름(문서 제목 · 낭독용) — 머리줄에는 대화 상대 이름이 놓인다 */
   title: string; state: "empty" | "thread" | "loading" | "login"; sheet?: boolean; busy?: boolean;
   /** 이름 아래 상태 한 줄(없으면 이름만) */ status?: ReactNode;
   /** 지금 대화의 사업 — 서랍의 계획서 · 홈페이지 줄 */ planId?: string | null;
-  /** 화면 바탕(위 흐림도 이 색) — 기본 흰색 */ background?: string;
+  /** 화면 바탕(위 흐림 · 앱 상태 표시줄 · 홈 막대 자리도 이 색) — 실측 흰(대화 · 둘러보기 · 보관함) / 회색 #F7F7F7(사람 · 나) */ tone?: "white" | "gray";
   /** 머리줄 오른쪽 원(없으면 없음) */ action?: TalkHeadAction;
+  /** 미니앱 화면(참고 앱 실측 12-8): 아래 탭 줄 없음 · 가운데 캐릭터 44(이름 알약 없음) · 오른쪽 원 단추(right) */ variant?: "miniapp";
+  /** 머리줄 오른쪽 단추(미니앱 화면의 ⋯ 원 44) */ right?: ReactNode;
   children?: ReactNode;
 }) {
   const path = (usePathname() || "").replace(/\/$/, "");
   const current = TAB_OF[path] ?? null;
   const [drawer, setDrawer] = useState(false);
+  const mini = variant === "miniapp";
   useEffect(() => { setDrawer(false); }, [path]);
   // 기억이 켜진 계정만(talk-memory.tsx): 가운데 로고 · 이름 → 대화 상대 프로필(기억) · 대화 화면을 떠날 때 한 덩어리 정리
   const memory = useTalkMemory();
   useMemoryArchiveBeacon(memory && current === "talk" && state === "thread", planId);
   const who = <>
-    <span className={styles.logo} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span>
-    <p className={styles.pill} data-status={status ? "" : undefined}><b>{TALK_PARTNER}</b>{status}</p>
+    <span className={mini ? `${styles.logo} ${styles.logoMini}` : styles.logo} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span>
+    {!mini && <p className={styles.pill} data-status={status ? "" : undefined}><b>{TALK_PARTNER}</b>{status}</p>}
   </>;
-  return <main className={styles.page} data-talk={state} data-talk-frame="" data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} style={background ? { "--talk-bg": background } as CSSProperties : undefined}>
+  return <main className={styles.page} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone}>
+    <ScreenBackdrop tone={tone} />
     <div className={styles.body} inert={drawer}>{children}</div>
     <div className={styles.fade} aria-hidden="true" />
     <header className={styles.head} data-talk-head="" inert={drawer}>
@@ -54,8 +59,9 @@ export function TalkFrame({ title, state, sheet, busy, status, planId, backgroun
       </button>
       {memory ? <Link href={TALK_PROFILE_HREF} className={styles.who} aria-label={`${TALK_PARTNER} 프로필 · 기억`} data-talk-profile-link="">{who}</Link> : <div className={styles.who}>{who}</div>}
       {action && <button type="button" className={`${styles.round} ${styles.roundRight}`} aria-label={action.label} onClick={action.onClick} {...{ [`data-${action.data}`]: "" }}>{action.icon}</button>}
+      {right && <div className={styles.right}>{right}</div>}
     </header>
-    <TalkTabBar current={current} />
+    {!mini && <TalkTabBar current={current} />}
     <TalkDrawer open={drawer} current={current} planId={planId} onClose={() => setDrawer(false)} />
   </main>;
 }

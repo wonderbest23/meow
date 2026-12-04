@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Clock3, List, NotebookText } from "lucide-react";
 import { memoryDayLabel, memorySummary, type MemoryItem } from "../../../../lib/talk/memory-view";
 import { TALK_PARTNER } from "../talk-partner";
+import { ScreenBackdrop } from "../../../../components/screen-backdrop";
 import styles from "./profile.module.css";
 
 /*
@@ -58,7 +59,8 @@ export function TalkProfile({ initial, now }: { initial: { items: MemoryItem[]; 
   }
   const current = TABS.find((item) => item.id === tab)!;
 
-  return <main className={styles.page} data-talk-profile="">
+  return <main className={styles.page} data-talk-profile="" data-screen-bg="white">
+    <ScreenBackdrop />
     <Link href="/plan/talk" className={styles.back} aria-label="대화로 돌아가기" data-talk-profile-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
     <div className={styles.who}>
       <span className={styles.avatar} data-talk-profile-avatar=""><img src="/today-startup-mark-2026-128.webp" width="44" height="44" alt="" /></span>

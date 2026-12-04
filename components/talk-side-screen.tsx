@@ -10,14 +10,14 @@ import styles from "./talk-side-screen.module.css";
  */
 export type SideScreenId = TalkTabId;
 
-export function TalkSideScreen({ title, current, background, side, action, children }: {
+export function TalkSideScreen({ title, current, tone, side, action, children }: {
   title: string; current: SideScreenId;
   /** 머리줄 오른쪽 원(실측 2-1 — 사람 탭은 사람 추가) */ action?: TalkHeadAction;
-  /** 화면 바탕(위 흐림도 이 색) — 사람 탭은 회색 #F7F7F7(실측 2-5) */ background?: string;
+  /** 화면 바탕(위 흐림 · 앱 상태 표시줄 · 홈 막대 자리도 이 색) — 사람 · 나는 회색 #F7F7F7(실측 2-1 · 2-5) */ tone?: "white" | "gray";
   /** 판 좌우 여백 — 기본 20(예전 값). 사람 · 보관함은 실측 16 */ side?: number;
   children: ReactNode;
 }) {
-  return <TalkFrame title={title} state="thread" background={background} action={action}>
+  return <TalkFrame title={title} state="thread" tone={tone} action={action}>
     <div className={styles.scroll} data-side-screen={current}>
       <div className={styles.column} style={side === undefined ? undefined : { paddingLeft: side, paddingRight: side } as CSSProperties}>{children}</div>
     </div>

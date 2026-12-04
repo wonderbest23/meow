@@ -1,35 +1,51 @@
 import type { TalkAskKey } from "../talk/asks";
-import { DOC_FORMAT_INFO, type ArtifactKind, type ArtifactSummary } from "./types";
+import { archiveLinks } from "./archive-actions";
+import { DOC_FORMAT_INFO, type ArtifactKind, type ArtifactSummary, type MadeKind } from "./types";
 
 /*
  * 보관함 화면의 결과물 부분 — 결과물 스위치(TALK_ARTIFACTS_ENABLED)를 켠 운영자에게만 보인다(app/plan/files/page.tsx 가 artifactsOpen 으로 넘긴다).
  *   만들기 시트  참고 앱 실측 2-6 의 종류 줄 순서 그대로 문서 · 이미지 · 미니앱 — 그다음 우리 세 줄(사업계획서 · 홈페이지 · 서류)은 지우지 않고 그대로.
  *               줄 모양은 우리 줄과 같다(files.module.css .kind — 실측 88 · 사이 8 · #FAFAFA · 타일 48). 누르면 대화 초안(lib/talk/asks.ts — 우리 줄과 같은 길)
  *               설명 글은 우리 말로 썼다(참고 앱 문구를 옮기지 않는다)
- *   파일 목록    만든 결과물을 기존 파일 줄(files.module.css .item)에 날짜 묶음으로 함께 — 문서 · 그림은 누르면 파일 받기(/api/artifacts/[id]/file),
- *               미니앱은 미니앱 화면이 실측 대기라 아직 누를 수 없다(aria-disabled)
+ *   파일 목록    만든 결과물 · 대화의 서류 묶음을 기존 파일 줄(files.module.css .item)에 날짜 묶음으로 함께 — 누르면 열기(미니앱은 미니앱 화면 — 실측 12-8),
+ *               길게 누르면 동작 메뉴(lib/artifacts/archive-actions.ts). 화면 캡처는 '미디어' 칸
  * 규칙 시험: scripts/artifacts.test.ts · scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs ⑬
  */
-export const ARTIFACT_SHEET_ROWS: ReadonlyArray<{ key: Extract<TalkAskKey, ArtifactKind>; title: string; text: string }> = [
+export const ARTIFACT_SHEET_ROWS: ReadonlyArray<{ key: Extract<TalkAskKey, MadeKind>; title: string; text: string }> = [
   { key: "document", title: "문서", text: "PPT · 워드 · 엑셀 · PDF 파일을 말로 만들어 드려요" },
   { key: "image", title: "이미지", text: "포스터 · 메뉴판 · SNS 그림을 말로 그려 드려요" },
   { key: "miniapp", title: "미니앱", text: "장부 · 예약표 · 대시보드 같은 작은 앱을 만들어요" },
 ];
 
-export type ArtifactFileItem = { key: string; kind: ArtifactKind; title: string; label: string; href: string | null; at: number };
+/** 보관함 줄 하나 — summary 는 동작 메뉴(app/plan/files/FileMenu.tsx)가 쓴다 */
+export type ArtifactFileItem = { key: string; kind: ArtifactKind; title: string; label: string; href: string; at: number; summary: ArtifactSummary };
 
-const KIND_LABEL: Record<ArtifactKind, string> = { document: "문서", image: "이미지", miniapp: "미니앱" };
+const KIND_LABEL: Record<ArtifactKind, string> = { document: "문서", image: "이미지", miniapp: "미니앱", bundle: "서류 묶음", capture: "화면 캡처" };
 
-/** /api/artifacts 목록 → 파일 줄. 고친 때가 새 것이 위. 판이 둘 이상이면 'N판'을 붙인다 */
+/**
+ * /api/artifacts 목록 → 줄. 고친 때가 새 것이 위. 판이 둘 이상이면 'N판'을 붙인다.
+ * 누르면 열기(lib/artifacts/archive-actions.ts archiveLinks — 미니앱은 미니앱 화면, 나머지는 파일 길). 화면 캡처는 '미디어' 칸(artifactMediaItems), 나머지는 '파일' 칸
+ */
 export function artifactFileItems(items: ArtifactSummary[]): ArtifactFileItem[] {
   return items
+    .filter((item) => item.kind !== "capture")
     .map((item) => ({
       key: `artifact-${item.id}`,
       kind: item.kind,
       title: item.title,
       label: [item.kind === "document" && item.format ? `${DOC_FORMAT_INFO[item.format].label} 문서` : KIND_LABEL[item.kind], ...(item.version > 1 ? [`${item.version}판`] : [])].join(" · "),
-      href: item.kind === "miniapp" ? null : `/api/artifacts/${encodeURIComponent(item.id)}/file?download=1`,
+      href: archiveLinks(item).open,
       at: Date.parse(item.updatedAt) || 0,
+      summary: item,
     }))
+    .sort((a, b) => b.at - a.at);
+}
+
+/** 화면 캡처 → '미디어' 칸의 그림(새 것이 앞). src 는 파일 길(그 계정만 — 문이 본다) */
+export type ArtifactMediaItem = { key: string; title: string; src: string; at: number; summary: ArtifactSummary };
+export function artifactMediaItems(items: ArtifactSummary[]): ArtifactMediaItem[] {
+  return items
+    .filter((item) => item.kind === "capture")
+    .map((item) => ({ key: `artifact-${item.id}`, title: item.title, src: archiveLinks(item).open, at: Date.parse(item.updatedAt) || 0, summary: item }))
     .sort((a, b) => b.at - a.at);
 }
