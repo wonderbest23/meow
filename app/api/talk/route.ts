@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { addTurn, playStatsEnabled, updateStats } from "../../../lib/play/stats";
+import { playStoreServer } from "../../../lib/play/server";
 import { crossSiteBlocked } from "../../../lib/agent/remote/server";
 import { readBoundedJson } from "../../../lib/http/bounded-json";
 import { enforceRateLimit } from "../../../lib/rate-limit";
@@ -53,6 +55,8 @@ export async function POST(request: Request) {
   const config = talkModelConfig();
   if (!config) return NextResponse.json({ error: { code: "TALK_NOT_READY", message: TALK_MESSAGES.closed } }, { status: 503, headers: NO_STORE });
   const { identity, request: turn } = admitted;
+  // 놀이 요소(PLAY_STATS_ENABLED · 운영자 — lib/play/stats.ts): 대화 한 차례 XP · 오늘 말 수. 기다리지 않는다(실패해도 대화는 그대로)
+  if (playStatsEnabled() && agentDeps.isOperator(identity.email)) void updateStats(playStoreServer(), identity.ownerHash, new Date(), (stats) => addTurn(stats, new Date())).catch(() => undefined);
   // '어디까지 알아서 할까요' — 쿠키는 요청 안에서 미리 읽어 둔다(답을 흘려보내는 중에는 읽지 않는다). AI 의 도구 입력으로는 바뀌지 않는다
   const autonomy = await agentDeps.readAutonomy?.(identity.ownerHash).catch(() => null) ?? null;
   const startDeps = { ...agentDeps, readAutonomy: async () => autonomy };
