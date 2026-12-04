@@ -1,5 +1,5 @@
 {
-  "_": "참고 앱 화면 실측값(저장소 밖 10-화면-전수-실측-2026-12-04.md). 단위 dp = CSS px(412px 폭 화면 = 411dp). 화면 · 시험(scripts/talk-frame-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑨)이 모두 이 표를 본다. 실측이 없는 값은 넣지 않는다.",
+  "_": "참고 앱 화면 실측값(저장소 밖 10-화면-전수-실측-2026-12-04.md). 단위 dp = CSS px(412px 폭 화면 = 411dp). 화면 · 시험(scripts/talk-frame-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑨ · ⑫ · ⑬ · scripts/five-tabs-measured.test.ts)이 모두 이 표를 본다. 실측이 없는 값은 넣지 않는다.",
   "frame": {
     "section": "2-1",
     "fade": 100,
@@ -24,8 +24,11 @@
     "cells": [
       "talk",
       "explore",
+      "people",
+      "files",
       "my"
-    ]
+    ],
+    "sideAt411": 25
   },
   "drawer": {
     "section": "2-3",
@@ -155,5 +158,77 @@
     "row": 58,
     "tile": 40,
     "text": 17
+  },
+  "pageTitle": {
+    "section": "2-4 · 2-5 · 2-6",
+    "size": 22,
+    "weight": 700,
+    "left": 16,
+    "top": 139
+  },
+  "people": {
+    "section": "2-5",
+    "background": "#F7F7F7",
+    "action": "#4797EF",
+    "search": 46,
+    "searchBackground": "#EDEDED",
+    "searchSide": 16,
+    "searchTop": 175,
+    "card": "#FFFFFF",
+    "cardRadius": 21,
+    "cardGap": 12,
+    "cardTop": 233,
+    "cardInset": 8,
+    "groupRow": 48,
+    "groupText": 17,
+    "groupTextLeft": 16,
+    "fold": 48,
+    "row": 56,
+    "face": 40,
+    "faceBox": 44,
+    "nameLeft": 72,
+    "nameText": 16,
+    "chip": 32,
+    "chipGap": 8,
+    "chipOn": "#000000",
+    "chipOff": "#F4F4F4",
+    "emptyArt": 78,
+    "emptyTitle": 18,
+    "emptyText": 14,
+    "emptyButton": 43,
+    "emptyButtonColor": "#000000"
+  },
+  "files": {
+    "section": "2-6",
+    "background": "#FFFFFF",
+    "segment": 42,
+    "segmentBackground": "#F3F3F3",
+    "segmentOn": "#FFFFFF",
+    "segmentOnHeight": 34,
+    "segmentInset": 4,
+    "segmentTop": 179,
+    "emptyIcon": 54,
+    "emptyTitle": 17,
+    "emptyTitleColor": "#000000",
+    "emptyText": 14,
+    "emptyTextColor": "#B2B2B2",
+    "plus": 44,
+    "plusBorder": "#E1E1E1",
+    "plusRight": 16,
+    "plusAboveTabs": 15
+  },
+  "createSheet": {
+    "section": "2-6",
+    "scrim": "#B2B2B2",
+    "row": 88,
+    "rowGap": 8,
+    "rowSide": 16,
+    "rowBackground": "#FAFAFA",
+    "tile": 48,
+    "tileBackground": "#FFFFFF",
+    "title": 16,
+    "text": 14,
+    "textLines": 2,
+    "handle": 28
   }
 }

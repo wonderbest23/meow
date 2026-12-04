@@ -10,7 +10,7 @@ import { inPhoneFrame } from "../phone-frame-preview/view";
 /*
  * 자율 채팅(/plan/talk)을 처음부터 끝까지 진짜로 누른다(크롬 필요 · PR 검사에는 넣지 않는다) — 합성 미리보기(가짜 로그인 · 가짜 AI · 메모리 DB)와
  * 약속 모양의 가짜 작업 서버(scripts/agent-remote-preview/fake-runner.ts — 가짜 두뇌 · 가짜 신청 사이트)를 띄우고 375px 휴대폰 화면에서:
- *   빈 화면 → 사업을 한 문장으로 → (답을 기다리는 동안 딴 질문을 보내 줄 세우기) → AI 답 + 보기 칩 → 답하고 '다시 돌아와서' → 칩으로 답 →
+ *   빈 화면 → 사업을 한 문장으로 → (답을 기다리는 동안 딴 질문을 보내 줄 세우기) → AI 답 + 계획서 확인 카드(질문 · 보기 칩 없음) → 딴 질문에는 답만 → 스스로 말한 예산은 그 말만 저장 →
  *   "사업자등록 해줄수있어?" → (시작 단추 없이) 대화 안에서 브라우저 카드가 펼쳐짐(팝업 없음) → 카드 안에서 터치 · 글자 입력으로 로그인 →
  *   [다 했어요] → 진행 중 접힘(상태 한 줄 · [화면 보기]) → 제출 차례에 다시 펼침 → 제출 → 완료 카드 → 새로 열어도 이어짐 → 계획서 확인 카드 → 결과물 시트.
  *   그동안 입력창이 계속 쓸 수 있는지(막히거나 가려지지 않는지) 장면마다 본다. 작은 휴대폰(340px)에서는 [확대](1배) 상태로 눌러 좌표가 맞는지, 1440px 도 한 번.
@@ -129,21 +129,20 @@ async function main() {
     const planUrl = page.url();
     assert.match(planUrl, /\/plan\/talk\?planId=plan_/, "사업이 생기면 주소에 사업 번호가 붙는다(대화방을 떠나지 않고)");
     const [firstAnswer, aside] = await turns(page);
-    assert.ok(/\?/.test(firstAnswer) && /정해 둘게요/.test(firstAnswer), `첫 답: 알아들은 것 + 질문 하나 — ${firstAnswer}`);
-    assert.ok(aside.includes("다시 돌아와서"), `딴 질문에 답하고 돌아온다 — ${aside}`);
-    const asked = await choices(page);
-    assert.ok(asked.length >= 3 && asked.at(-1) === "잘 모르겠어요", `질문 아래 보기 칩 — ${asked.join(" / ")}`);
-    assert.equal(await page.$$eval("[data-talk-card]", (els) => els.length), 0, "질문은 카드가 아니다(막는 카드 없음)");
-    await check(page, "03-question-chips-after-side-question");
+    // 접수 질문표 없음 — 금액 · 시간을 묻지 않고 바로 다음 단계(계획서 확인 카드). 말하지 않은 칸은 짐작
+    assert.ok(!/\?/.test(firstAnswer) && /짐작/.test(firstAnswer), `첫 답: 알아들은 것 + 짐작으로 둔다(질문 없음) — ${firstAnswer}`);
+    assert.ok(!aside.includes("다시 돌아와서"), `딴 질문에는 답만 — ${aside}`);
+    assert.deepEqual(await choices(page), [], "보기 칩이 없다");
+    assert.deepEqual(await page.$$eval("[data-talk-card]", (els) => els.map((el) => el.getAttribute("data-talk-card"))), ["confirm-plan"], "다음 단계 카드 하나(계획서 확인)");
+    await check(page, "03-first-next-step-no-question");
 
-    // 칩으로 답 → 다음 질문 → 모르겠어요
-    await clickText(page, asked[1], "[data-talk-choices]");
+    // 손님이 스스로 말한 예산 — 그 말만 저장하고 다시 묻지 않는다
+    await say(page, "준비 예산은 3천만 원 정도예요");
     await settled(page, 3);
-    assert.ok((await turns(page))[2].includes("적어 둘게요"), "칩으로 답하면 그 말이 보내지고 저장된다");
-    await check(page, "04-answered-by-chip");
-    await clickText(page, "잘 모르겠어요", "[data-talk-choices]");
+    assert.ok((await turns(page))[2].includes("적어 둘게요") && !(await choices(page)).length, "말한 값만 저장 · 보기 없음");
+    await check(page, "04-said-budget-saved");
+    await say(page, "잘 모르겠어요");
     await settled(page, 4);
-    assert.ok(/정해 둘게요/.test((await turns(page))[3]));
 
     // 사업자등록 해줄수있어? → 시작 단추 없이 바로 대화 안에서 브라우저 카드가 돈다(팝업 없음)
     await say(page, "사업자등록 해줄수있어?");
