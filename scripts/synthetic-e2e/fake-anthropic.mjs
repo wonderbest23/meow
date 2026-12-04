@@ -148,7 +148,7 @@ globalThis.fetch = async (input, init) => {
     menu: { title: "상품 안내", intro: "지금 준비된 상품이에요(합성).", items: [{ name: "기본 구성", price: "22,000원" }, { name: "선물 포장 구성", price: "문의" }] },
     faq: [{ question: "주문은 어디서 하나요?", answer: "스토어에서 주문하실 수 있어요(합성)." }, { question: "선물 포장도 되나요?", answer: "문의 주시면 안내해 드려요(합성)." }],
   }) : null;
-  const text = homepageCopy ?? (schema ? JSON.stringify(gen(schema)) : wantsJson ? "{}" : markdown(userText(body.messages?.[0]?.content)));
+  const text = homepageCopy ?? workIntakeJson(system, body) ?? (schema ? JSON.stringify(gen(schema)) : wantsJson ? "{}" : markdown(userText(body.messages?.[0]?.content)));
   console.log(`[fake-anthropic] ${schema ? "json" : wantsJson ? "json-noschema" : "text"} ${text.length}b`);
   // Optional pause so waiting screens (typing bubble, "정리 중") stay visible long enough to check.
   const delay = Number(process.env.SYNTHETIC_AI_DELAY_MS) || 0;
@@ -214,6 +214,14 @@ function talkScript(body, system) {
       if (out.status === "being_prepared") return { text: `${out.say} 준비되면 바로 해 드릴게요${mark}.`, calls: [] };
       return { text: `${out.say ?? "지금은 시작하지 못했어요."} 어느 사이트에서 할지 알려 주시면 다시 해 볼게요${mark}.`, calls: [] };
     }
+    const docs = done.find(item => item.name === "prepare_documents" || item.name === "bundle_documents");
+    if (docs) {
+      if (docs.out.error) return { text: `${/nothing is ready/.test(docs.out.error) ? "아직 준비된 서류가 없어요." : "올려 주신 글에서 준비할 서류를 찾지 못했어요. 세무사님 글을 그대로 붙여 넣어 주세요."}${mark}`, calls: [] };
+      if (docs.name === "bundle_documents") return { text: `준비된 ${docs.out.ready}개를 묶었어요. 카드에서 받아 세무사님께 직접 보내 주세요${mark}.`, calls: [] };
+      const need = docs.out.needs_content_from_founder ?? [];
+      if (docs.input.board) return { text: (docs.out.made_now ?? []).length ? `${docs.out.made_now.join(", ")}, 알려 주신 값으로 만들었어요. 카드에서 묶음을 받을 수 있어요${mark}.` : `아직 바뀐 것이 없어요${mark}.`, calls: [] };
+      return { text: `요청 글에서 서류 ${(docs.out.documents ?? []).length}개를 찾았어요.${need.length ? ` ${need.join(", ")}은(는) 내용을 알려 주시면 만들어 드릴게요.` : ""}${mark}`, calls: [] };
+    }
     const answered = done.find(item => item.name === "answer_request");
     if (answered) return { text: answered.out.passed ? (/decline|dismiss/.test(String(answered.input.answer)) ? `알겠어요. 그건 하지 않을게요${mark}.` : `알겠어요. 이어서 할게요${mark}.`) : `지금은 기다리고 있는 요청이 없어요${mark}.`, calls: [] };
     const plan = done.find(item => item.name === "make_plan");
@@ -244,6 +252,17 @@ function talkScript(body, system) {
     if (kind === "choice") { const picked = options.find(option => packed.includes(squash(option))); if (picked) return { text: "", calls: [{ name: "answer_request", input: { answer: "choose", option: picked } }] }; }
     if (kind !== "approve" && kind !== "choice" && /인증했|했어|다했|끝냈|완료|넣었/.test(packed)) return { text: "", calls: [{ name: "answer_request", input: { answer: "done" } }] };
   }
+  // 서류 준비 — 세무사 글을 붙여 넣으면 목록을 만들고, 지난 대화의 서류 목록에 빈칸이 있고 이번 말에 날짜 · 금액 줄이 있으면 그 표를 넘긴다
+  const docTools = (body.tools ?? []).some(tool => tool?.name === "prepare_documents");
+  if (docTools && /세무/.test(said) && said.split("\n").length >= 3) return { text: "", calls: [{ name: "prepare_documents", input: {} }] };
+  const history = (body.messages ?? []).map(message => blocksOf(message).map(block => block?.text ?? "").join("\n")).join("\n");
+  const boardLine = [...history.matchAll(/서류 목록 board (\S+): [^\n]*?알려 주실 것: ([^\n]*)\)/g)].at(-1);
+  const tableItem = boardLine?.[2].split(" / ").find(entry => /빈칸: [^)]*표 내용/.test(entry))?.split(" ")[0];
+  const boardHit = boardLine && tableItem ? [null, boardLine[1], tableItem] : null;
+  const amounts = [...said.matchAll(/(\d+월 \d+일) (\S+) ([\d,]+원)/g)].map(hit => [hit[1], hit[2], hit[3]]);
+  if (docTools && boardHit && amounts.length) return { text: "", calls: [{ name: "prepare_documents", input: { board: boardHit[1], tables: [{ item: boardHit[2], columns: ["날짜", "쓴 곳", "금액"], rows: amounts }] } }] };
+  const boardAny = [...history.matchAll(/서류 목록 board (\S+):/g)].at(-1);
+  if (docTools && boardAny && /묶어/.test(packed)) return { text: "", calls: [{ name: "bundle_documents", input: { board: boardAny[1] } }] };
   if ((named || namedSoon) && request) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: named ? "신청서를 채우고 제출 앞에서 멈출게요." : "", hint_recipe: named ? named[0] : namedSoon } }] };
   // 설명서 없는 자유 과제 — 말에 https 주소가 있고 부탁이면 그 주소에서 바로 시작한다
   const link = said.match(/https:\/\/[^\s]+/);
@@ -262,6 +281,29 @@ function talkScript(body, system) {
   if (open[0] && (open[0].choices.includes(said) || /\d/.test(said)) && !/[?？]\s*$/.test(said)) return { text: "", calls: [{ name: "save_facts", input: { facts: [{ key: open[0].key, value: said, quote: said }] } }] };
   if (open[0]) { const back = { text: `\n\n다시 돌아와서, ${open[0].question}`, calls: open[0].choices.length ? [{ name: "offer_choices", input: { question: open[0].question, options: open[0].choices, unsure: true } }] : [] }; return { text: `네, 편하게 말씀하세요. 그 부분은 진행하면서 같이 볼게요${mark}.` + back.text, calls: back.calls }; }
   return { text: `네, 알겠어요. 이어서 사업계획서를 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.`, calls: [] };
+}
+
+/*
+ * 서류 준비(lib/work/intake.ts)의 목록 읽기 — 붙여 넣은 글의 번호 · 줄표 줄을 서류 하나로 읽는다. 이름 · 근거 · 기한 · 받는 곳 · 조건은 글에서 그대로 베낀다(코드의 원문 대조를 지난다).
+ * '해 주세요 · 동의' 처럼 서류가 아닌 줄은 읽지 못한 부분으로 둔다. 진짜 AI 의 품질을 흉내 내지 않는다 — 화면 · 흐름을 0원으로 보는 용도다.
+ */
+function workIntakeJson(system, body) {
+  if (!/list the documents the message asks the owner to prepare/.test(system)) return null;
+  const source = (userText(body.messages?.at(-1)?.content).split("<uploaded>")[1] ?? "").split("</uploaded>")[0];
+  const due = source.match(/\d+월\s*\d+일까지|이번 주 \S+까지/)?.[0] ?? null;
+  const items = [], unread = [];
+  for (const line of source.split("\n").map(row => row.trim())) {
+    const hit = line.match(/^(?:\d+[.)]|[-•])\s*(.+)$/);
+    if (!hit) continue;
+    if (/해\s*주세요|동의/.test(hit[1])) { unread.push(line); continue; }
+    const condition = hit[1].match(/^.+?(?:분은|경우)\s/)?.[0].trim() ?? null;
+    const name = hit[1].slice(condition ? hit[1].indexOf(condition) + condition.length : 0).trim().split(/\s*[(:（]/)[0].replace(/^(홈택스|정부24|카드사 홈페이지)에서\s*/, "").replace(/\s*발급$/, "").trim();
+    if (!name) continue;
+    const where = line.match(/홈택스|정부24|카드사 홈페이지/)?.[0] ?? null;
+    const source_ = /표$|명세|계획서/.test(name) ? "make" : /발급|증명/.test(line) ? "issue" : /사본|영수증|계약서|통장/.test(name) ? "own" : "check";
+    items.push({ name, reason: line, due, where, source: source_, condition });
+  }
+  return JSON.stringify({ items, unread });
 }
 
 let talkCall = 0;

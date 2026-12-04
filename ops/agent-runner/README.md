@@ -61,6 +61,7 @@
 | `AGENT_DAILY_RUN_LIMIT` | 하루에 시작할 수 있는 작업 수 | 10 |
 | `AGENT_CHROME_SANDBOX` | `off` 로 두면 크롬 샌드박스를 끈다 — 샌드박스가 안 켜지는 서버에서만(아래) | 켜짐 |
 | `AGENT_VAULT_API_URL` | 금고를 운영 DB 에 두는 길 — 오늘창업 서버의 금고 API 주소(`https://oneulstart.com/api/agent/vault`). 없으면 메모리(다시 뜨면 사라진다). https 가 아니면 시작하지 않는다 | 없음(메모리) |
+| `AGENT_EVENT_API_URL` | 작업 상태가 바뀌면(사람 필요 · 끝 · 실패) 오늘창업 서버에 알리는 길 — `https://oneulstart.com/api/agent/runs`(작업 서버가 `POST <주소>/<작업 번호>/event`, 머리글 `x-agent-key` = `AGENT_RUNNER_KEY`). 손님이 앱을 닫아도 메일이 가게 한다. 글(화면 글 · 안내 · 요약)은 보내지 않는다. 없으면 알리지 않는다 · 모양이 틀리면 경고만 하고 알리지 않는다 | 없음(알림 꺼짐) |
 | `AGENT_CHROME_HEADLESS` | `0` 이면 화면 있는 보통 크롬을 가상 화면(Xvfb) 위에 띄운다 — 창 없는 크롬을 막는 사이트(쿠팡 판매자센터)용. 그 밖의 값 · 없음은 창 없는 크롬 | 창 없는 크롬 |
 
 - 숫자가 틀린 모양이면 시작하지 않는다(로그에 어느 이름인지 나온다 — 값은 나오지 않는다).
@@ -81,6 +82,7 @@
 - `POST /runs` 본문 `{ owner, kind: "connect", connectionId, viewport }` → `{ runId }` — 앱 · 서비스 연결(`lib/agent/connections.ts`). 열려 있고 로그인 상태를 받는 서비스만(아니면 400), 금고가 꺼져 있으면 503 `vault_off`. AI 를 부르지 않는다(장부에 0원 한 줄). 상한은 아래와 같이 센다.
 - `POST /runs` 본문 `{ owner, planId, recipeId, vault, viewport }` → `{ runId }`.
   상한에 걸리면 `429 {reason:"busy"}`(동시 실행) · `429 {reason:"daily_limit"}`(하루 횟수 · 금액) · `409 {reason:"owner_active", runId}`(그 손님이 이미 돌리는 작업 — 그 번호를 돌려준다).
+- 두 시작 모양 모두 `autonomy`(손님이 고른 '어디까지 알아서 할까요' — `ask_all` · `ask_irreversible` · `max_auto`)를 받는다. 없거나 이상하면 `ask_irreversible`(예전 동작)로 돌고 거절하지 않는다. 단계와 상관없이 결제 · 송금 · 최종 제출은 승인해도 누르지 않고, 비밀 칸 · 주소 규칙은 그대로다(`scripts/agent-autonomy.test.ts`). 시작 기록에 `autonomy=…` 가 남는다.
 - `GET /runs/:id` 는 상태 · 걸음 기록 · 결과 · `owner` · `planId`. 화면 그림과 입력 내용은 없다.
 - `owner` 는 오늘창업 서버가 만든 32글자 가명(`[A-Za-z0-9_-]{32}`)이다 — 계정 번호 · 이메일은 오지 않는다. `recipeId` 는 열렸고(`ready`) 화면을 띄우는 방식(`screen`)인 일만(아니면 400). `vault` 는 받은 사업 정보를 그대로 쓰고, `viewport` 는 없으면 412×640.
 - 화면 통로 메시지(웹 쪽 `lib/agent/remote/live.ts` 와 같은 모양): 서버 → 기기 `{event:"state"|"frame"|"fields", data}` — 붙자마자 지금 상태 · 마지막 화면 · 입력칸 자리를 보낸다. 기기 → 서버 `{type:"input", input:{type:"tap"|"text"|"key"|"scroll", …}}`(좌표는 0~1 비율) · `{type:"resume", saveLogin}`.
