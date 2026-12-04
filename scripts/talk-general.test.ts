@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { TalkEvent } from "../lib/talk/protocol";
 import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 자율 채팅 쪽의 범용 에이전트 규칙 — 도구 표와 화면 소스로 본다(실제 AI 0 · 작업 서버 0).
@@ -76,7 +77,7 @@ async function main() {
     assert.equal(waiting.started.length, 0, "본인확인 정보를 받기 전에는 시작하지 않는다");
     const [card] = cardsOf(waiting.events);
     assert.ok(card.kind === "work" && !card.runId && (card.identity as { app?: string })?.app === "카카오톡", "입력 카드를 띄울 카드");
-    assert.ok(!/홍길동|19900101|0100/.test(JSON.stringify([held, card])), "도구 결과 · 카드에 본인 정보 값이 없다");
+    assertNoSecrets([held, card], ["홍길동", "19900101", /0100/], "도구 결과 · 카드에 본인 정보 값이 없다");
     const unknown = context();
     const loose = await tool("start_work").run!(unknown.ctx, { goal: "가게 소개 글 확인", plan: "볼게요", start_url: "https://example.com/", hint_recipe: "no-such-recipe" }, "c") as Record<string, unknown>;
     assert.equal(loose.status, "started", "모르는 설명서 이름은 무시한다(설명서는 메모일 뿐)");

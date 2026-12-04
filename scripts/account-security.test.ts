@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 계정 보호 규칙(실제 AI 0 · 운영 DB 0 · 실제 문자 0 — 메모리 저장 · 가짜 문자 · 가짜 기기 · 임시 열쇠).
@@ -119,7 +120,7 @@ async function main() {
     assert.equal(ok.status, 200);
     const doc = await store.read("o-b");
     assert.equal(doc.phone?.masked, "010-••••-5678");
-    assert.ok(!JSON.stringify(doc).includes("01012345678"), "번호 원문은 저장에 없다");
+    assertNoSecrets(doc, ["01012345678"], "번호 원문은 저장에 없다");
     clock = new Date(clock.getTime() + 31_000);
     await run("o-b", "profile_phone_request", { phone: "01055556666" });
     clock = new Date(clock.getTime() + 5 * 60_000 + 1);

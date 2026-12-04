@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 금고 주소 · 전화번호 · 카드 이름표 규칙(실제 AI 0 · 운영 DB 0 — 메모리 저장 · 임시 열쇠).
@@ -60,9 +61,7 @@ async function main() {
     const doc = await store.read("owner-a");
     const card = doc.items.find((item) => item.kind === "payment_card")!;
     const plain = await sealerFor(ring, "owner-a").open("payment_card", card.name, card.envelope);
-    // 저장 문서는 봉인된 글(envelope — 무작위 base64)과 저장 시각(updatedAt — 밀리초가 .123 이면)을 빼고 본다 — 우연히 '123' 이 섞여 PR 검사가 가끔 떨어졌다
-    const visible = JSON.stringify(doc, (key, value) => (key === "envelope" || key === "updatedAt" ? undefined : value));
-    for (const leak of ["4111111111111111", "123", "12/30"]) assert.ok(!plain.includes(leak) && !visible.includes(leak), leak);
+    assertNoSecrets(plain, ["4111111111111111", "123", "12/30"], "봉인 안 카드 값"); assertNoSecrets({ ...doc, items: doc.items.map(({ envelope: _sealed, ...rest }) => rest) }, ["4111111111111111", "123", "12/30"], "저장 문서의 보이는 칸");
     assert.equal((await run("owner-a", "vault_delete_payment_card", { name: card.name })).status, 200);
   });
 
