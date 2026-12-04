@@ -81,13 +81,14 @@ export function AiConsentHost() {
     {view && notice && (view.step === "ask" ? <div className={styles.body}>
       <h2 id="ai-consent-title" className={styles.title}>AI에 보내기 전에 동의해 주세요</h2>
       <p className={styles.lead}>동의하기 전에는 아무것도 AI에 보내지 않아요.</p>
-      {notice.rows.map((row) => <dl key={row.to} className={styles.rows} data-ai-consent-row="">
-        <div><dt>받는 곳</dt><dd data-ai-consent-to="">{row.to}</dd></div>
-        <div><dt>나라</dt><dd data-ai-consent-country="">{row.country}</dd></div>
-        <div><dt>보내는 것</dt><dd data-ai-consent-items="">{row.items}</dd></div>
-        <div><dt>쓰는 곳</dt><dd>{row.purpose}</dd></div>
-        <div><dt>보관</dt><dd>{row.retention}</dd></div>
-      </dl>)}
+      <dl className={styles.rows} data-ai-consent-row="">
+        <div><dt>받는 곳</dt><dd><ul className={styles.vendors}>{notice.rows.map((row) => <li key={row.id}>
+          <b data-ai-consent-to="">{row.to}</b> · <span data-ai-consent-country="">{row.country}</span><span className={styles.when}>{row.when}</span>
+        </li>)}</ul></dd></div>
+        <div><dt>보내는 것</dt><dd data-ai-consent-items="">{notice.rows[0]?.items}</dd></div>
+        <div><dt>쓰는 곳</dt><dd>{notice.rows[0]?.purpose}</dd></div>
+        <div><dt>보관</dt><dd>{notice.rows[0]?.retention}</dd></div>
+      </dl>
       <p className={styles.small} data-ai-consent-server="">{notice.workServer.to} · {notice.workServer.country}: {notice.workServer.line}</p>
       <a className={styles.more} href={notice.policyHref} target="_blank" rel="noopener">자세히 보기</a>
       {view.failed && <p className={styles.failed} role="alert">{view.failed}</p>}

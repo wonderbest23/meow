@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getAuthenticatedUser } from "../../../../lib/account-auth";
-import { crossSiteBlocked } from "../../../../lib/agent/remote/server";
+import { agentDeps, agentIdentity, crossSiteBlocked } from "../../../../lib/agent/remote/server";
+import { stopAgentRun } from "../../../../lib/agent/remote/service";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { consentSubject } from "../../../../lib/consent/ai-consent-gate";
 import { accountConsentStore } from "../../../../lib/consent/ai-consent-server";
@@ -62,8 +63,10 @@ export async function DELETE(request: Request) {
   const cross = crossSiteBlocked(request);
   if (cross) return cross;
   const { user, subject } = await who();
-  const { status, accountCleared } = await withdrawConsent({ subject, userId: user?.id ?? null }, accountConsentStore());
-  console.info("[ai-consent]", JSON.stringify({ event: "withdrawn", account: status.account, accountCleared }));
+  // 돌고 있는 대행 작업은 기존 멈추기 길로 멈춘다(그 손님의 작업일 때만 멈춘다)
+  const identity = user ? await agentIdentity() : null;
+  const { status, accountCleared, stopped } = await withdrawConsent({ subject, userId: user?.id ?? null }, accountConsentStore(), identity ? (runId) => stopAgentRun(identity, runId, agentDeps) : undefined);
+  console.info("[ai-consent]", JSON.stringify({ event: "withdrawn", account: status.account, accountCleared, stoppedRuns: stopped.length }));
   // 계정 기록을 못 지웠으면 철회된 것처럼 보이지 않게 실패로 답한다(다음에 열면 기록에서 쿠키가 다시 생기므로)
   if (!accountCleared) return setConsentCookie(NextResponse.json({ error: { code: "AI_CONSENT_WITHDRAW_FAILED", message: "지금은 철회를 저장하지 못했어요. 잠시 후 다시 눌러 주세요." } }, { status: 503, headers: NO_STORE }), null);
   return setConsentCookie(NextResponse.json(status, { headers: NO_STORE }), null);

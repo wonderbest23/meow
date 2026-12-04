@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 import { middleware } from "../middleware";
 import { ACCESS_COOKIE_NAME, GUEST_COOKIE_NAME, SYNTHETIC_COOKIE_NAME, aiConsentBlocks, consentSubject, readConsent, signConsent } from "../lib/consent/ai-consent-gate";
 import { createConsentFetch, DECLINE_QUIET_MS } from "../lib/consent/ai-consent-client";
-import { agreeConsent, consentStatus, memoryConsentStore, readAccountConsent, withdrawConsent } from "../lib/consent/ai-consent-service";
+import { agreeConsent, consentStatus, memoryConsentStore, readAccountConsent, rememberConsentRun, withdrawConsent } from "../lib/consent/ai-consent-service";
 import { AI_CONSENT_COOKIE, AI_CONSENT_DECLINED_CODE, AI_CONSENT_EXEMPT, AI_CONSENT_REQUIRED_CODE, AI_CONSENT_ROUTES, AI_CONSENT_VERSION, aiConsentRoute, routePattern } from "../lib/consent/ai-routes";
 import { aiTransferNotice, createLegalDocument, defaultPlatformLegalSettings, type PlatformLegalSettings } from "../lib/platform-legal/domain";
 import { AUTH_ACCESS_COOKIE, GUEST_COOKIE } from "../lib/identity-tokens";
@@ -111,7 +111,7 @@ for (const [who, cookies] of Object.entries(people)) {
 }
 assert.equal(aiCalls, 0, `동의 전에 AI 를 ${aiCalls}번 불렀어요`);
 // AI 가 아닌 길 · 읽기는 동의 없이도 지나간다(거부해도 앱이 깨지지 않는다)
-for (const [route, method] of [["/api/plan/chat", "GET"], ["/api/consent/ai", "GET"], ["/api/consent/ai", "POST"], ["/api/consent/ai", "DELETE"], ["/api/plan/state", "GET"], ["/api/talk", "GET"], ["/api/consult", "DELETE"], ["/api/agent/runs/x1/stop", "POST"]] as const)
+for (const [route, method] of [["/api/agent/runs/x1/event", "POST"], ["/api/talk/documents", "GET"], ["/api/plan/chat", "GET"], ["/api/consent/ai", "GET"], ["/api/consent/ai", "POST"], ["/api/consent/ai", "DELETE"], ["/api/plan/state", "GET"], ["/api/talk", "GET"], ["/api/consult", "DELETE"], ["/api/agent/runs/x1/stop", "POST"]] as const)
   assert.equal((await pipeline(route, method, people.guest)).passed, true, `AI 가 아닌 ${method} ${route} 가 막혔어요`);
 // 동의한 사람은 지나간다 — 계정 · 손님 · 운영자 모두 같은 규칙
 const signedFor = async (subject: string, version?: string) => (await signConsent(subject, Date.UTC(2026, 11, 4), ENV, version))!;
@@ -136,6 +136,8 @@ assert.equal(await aiConsentBlocks({ pathname: "/api/talk", method: "POST", cook
 assert.equal(consentSubject((name) => ({ [SYNTHETIC_COOKIE_NAME]: "syn-1" } as Record<string, string>)[name], { SYNTHETIC_AUTH: "1", PERSISTENCE_MODE: "demo-memory", APP_ENV: "prelaunch" }), "u:syn-1");
 assert.equal(consentSubject((name) => ({ [SYNTHETIC_COOKIE_NAME]: "syn-1" } as Record<string, string>)[name], {}), null);
 assert.equal(aiCalls, AI_CONSENT_ROUTES.length * 3, "동의한 요청만 AI 까지 가야 해요");
+// 철회 뒤(쿠키가 지워짐) 새 대행 · 대화 안 대행 · 승인 답하기는 시작하지 않는다
+for (const [route, method] of [["/api/agent/runs", "POST"], ["/api/talk", "POST"], ["/api/agent/runs/x1/answer", "POST"]] as const) assert.equal((await pipeline(route, method, people.customer)).passed, false, `철회 뒤 ${route} 가 지나갔어요`);
 console.log("b) c) 동의 전 서버 길 전부 AI 호출 0 · 직접 불러도 403 · 다른 사람/예전 버전/지어낸 서명 무효");
 
 /* ---------- 서비스 — 동의 · 다른 기기 · 철회 ---------- */
@@ -158,6 +160,16 @@ console.log("b) c) 동의 전 서버 길 전부 AI 호출 0 · 직접 불러도 
   const withdrawn = await withdrawConsent({ subject: "u:a", userId: "a" }, store);
   assert.equal(withdrawn.accountCleared, true); assert.equal(await store.read("a"), null);
   assert.equal((await consentStatus({ subject: "u:a", userId: "a" }, undefined, store, ENV)).status.agreed, false);
+  // 철회하면 그 계정이 돌리는 대행 작업을 멈춘다(기존 멈추기 길) — 동의 뒤 시작한 작업 번호를 계정 기록에 남겨 둔다
+  const runStore = memoryConsentStore();
+  await rememberConsentRun(runStore, "c", "run-before");
+  assert.equal(await runStore.read("c"), null, "동의 전 작업 번호를 기록했어요");
+  assert.ok((await agreeConsent({ subject: "u:c", userId: "c" }, AI_CONSENT_VERSION, runStore, now, ENV)).ok);
+  await rememberConsentRun(runStore, "c", "run-1"); await rememberConsentRun(runStore, "c", "run-2"); await rememberConsentRun(runStore, "c", "run-2");
+  const stopCalls: string[] = [];
+  const off = await withdrawConsent({ subject: "u:c", userId: "c" }, runStore, async (runId) => { stopCalls.push(runId); });
+  assert.deepEqual(stopCalls, ["run-1", "run-2"], "철회했는데 돌던 대행 작업을 멈추지 않았어요");
+  assert.deepEqual(off.stopped, ["run-1", "run-2"]); assert.equal(await runStore.read("c"), null);
   // 손님(계정 없음)은 쿠키만 — 계정 기록을 만들지 않는다
   const guest = await agreeConsent({ subject: "g:t", userId: null }, AI_CONSENT_VERSION, store, now, ENV);
   assert.ok(guest.ok && !guest.status.account);
@@ -167,9 +179,12 @@ console.log("b) c) 동의 전 서버 길 전부 AI 호출 0 · 직접 불러도 
 const route = read("app/api/consent/ai/route.ts");
 assert.ok(!/lib\/llm|talkModel|streamToolTurn|completeText/.test(route), "동의 길이 AI 를 불러요");
 assert.match(route, /accountCleared\) return/, "철회 실패를 성공처럼 보이면 안 돼요");
+assert.match(route, /stopAgentRun\(identity, runId, agentDeps\)/, "철회가 기존 멈추기 길(stopAgentRun)로 대행을 멈추지 않아요");
+assert.match(read("lib/agent/remote/service.ts"), /await deps\.onRunStarted\?\.\(identity!, runId\)/, "대행을 시작해도 동의 기록에 작업 번호가 남지 않아요");
+assert.match(read("lib/agent/remote/server.ts"), /onRunStarted: \(identity, runId\) => rememberConsentRun\(/, "운영 연결(agentDeps)이 작업 번호를 남기지 않아요");
 
 /* ---------- d) 카드 문구 = 처리방침(한 자료) ---------- */
-const NOTICE_FINGERPRINTS: Record<string, string> = { "2026-12-04": "06be8add0c46d3e0" };
+const NOTICE_FINGERPRINTS: Record<string, string> = { "2026-12-04": "628457fa6cb66b5d" };
 const sha = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 assert.equal(sha(aiTransferNotice(defaultPlatformLegalSettings)), NOTICE_FINGERPRINTS[AI_CONSENT_VERSION], "동의 카드 문구가 바뀌었어요 — lib/consent/ai-routes.ts 의 AI_CONSENT_VERSION 을 올리고(손님에게 다시 물어요) 이 표에 새 지문을 적어 주세요");
 const variants: PlatformLegalSettings[] = [defaultPlatformLegalSettings, { ...defaultPlatformLegalSettings, overseasCountries: "usa, singapore", overseasRecipient: "Anthropic, PBC", overseasTransferredData: "대화 내용" }];
@@ -179,6 +194,7 @@ for (const settings of variants) {
   assert.ok(policy?.items, "AI 안내 문서에 '인공지능 국외 처리' 절(#ai-transfer)이 없어요 — '자세히 보기'가 갈 곳이 없어요");
   const text = policy.items.join("\n");
   for (const row of notice.rows) {
+    assert.ok(row.country.trim().length > 1, `받는 곳 '${row.to}' 의 나라가 비었어요 — 확인된 나라를 업체 표(AI_TRANSFER_RECIPIENTS)에 적어 주세요(기본값으로 채우지 않아요)`);
     assert.ok(text.includes(`이전받는 자: ${row.to}`), `카드의 받는 곳 '${row.to}' 이 처리방침에 없어요`);
     assert.ok(text.includes(`처리 국가: ${row.country}`), `카드의 나라 '${row.country}' 가 처리방침에 없어요`);
     assert.ok(text.includes(`이전 항목: ${row.items}`), "카드의 항목이 처리방침과 달라요");
@@ -188,14 +204,23 @@ for (const settings of variants) {
   assert.ok(text.includes(notice.workServer.country), "작업 서버 나라가 처리방침에 없어요");
   assert.ok(text.includes(settings.overseasRefusalImpact), "거부 방법과 불이익이 처리방침에 없어요");
   const privacy = createLegalDocument("privacy", settings).sections.map((section) => (section.items ?? []).join("\n")).join("\n");
-  assert.ok(privacy.includes(`국가 ${notice.rows[0].country}`), "개인정보처리방침 5절의 AI 나라가 카드와 달라요");
+  for (const row of notice.rows) assert.ok(privacy.includes(row.to) && privacy.includes(`국가 `) && privacy.includes(row.country), `개인정보처리방침 국외 이전 절에 ${row.to}(${row.country}) 가 없어요 — 같은 자료를 읽어야 해요`);
 }
-assert.equal(aiTransferNotice(variants[1]).rows[0].country, "미국, 싱가포르");
+// 나라는 업체 표의 확인된 값만 — 운영 설정의 나라 칸이 비어도 · 바뀌어도 기본값으로 채우거나 섞지 않는다
+assert.deepEqual(aiTransferNotice(variants[1]).rows.map((row) => row.country), aiTransferNotice({ ...defaultPlatformLegalSettings, overseasCountries: "" }).rows.map((row) => row.country));
+assert.ok(!/AI_TRANSFER_DEFAULT_COUNTRY|\|\| "미국"/.test(read("lib/platform-legal/domain.ts")), "빈 나라 칸을 '미국'으로 채우는 기본값이 남아 있어요");
+// 받는 곳 = 운영에서 손님 자료가 갈 수 있는 업체 전부(코드 근거) — OpenAI 를 부르는 코드가 있으면 OpenAI 도 적는다
+const vendors = aiTransferNotice(defaultPlatformLegalSettings).rows.map((row) => row.to).join(" ");
+const callsOpenAi = ["lib/llm/complete.ts", "app/api/brand/logo/route.ts", "lib/market/openai-research.ts"].some((file) => read(file).includes("api.openai.com"));
+const callsAnthropic = ["lib/llm/complete.ts", "lib/llm/tool-turn.ts"].some((file) => read(file).includes("api.anthropic.com"));
+if (callsOpenAi) assert.match(vendors, /OpenAI/, "OpenAI 로 손님 자료가 갈 수 있는 길(대체 호출 · 로고 그림)이 있는데 동의 카드 받는 곳에 OpenAI 가 없어요");
+if (callsAnthropic) assert.match(vendors, /Anthropic/, "동의 카드 받는 곳에 Anthropic 이 없어요");
+assert.match(read("lib/llm/complete.ts"), /function envAlternate/, "대체 호출 함수가 바뀌었어요 — 받는 곳 근거(lib/platform-legal/domain.ts 머리 주석)를 다시 보세요");
 assert.equal(aiTransferNotice(defaultPlatformLegalSettings).policyHref, "/ai-notice#ai-transfer");
 assert.match(read("components/platform-legal-page.tsx"), /id=\{section\.id\}/, "'자세히 보기'가 해당 절로 가지 않아요");
 const host = read("components/ai-consent/AiConsentHost.tsx");
 assert.ok(!/Anthropic|OpenAI|미국|서울/.test(host), "동의 카드가 받는 곳 · 나라를 직접 적었어요 — 처리방침 자료(aiTransferNotice)에서만 가져와요");
-for (const need of ["data-ai-consent-to", "data-ai-consent-country", "data-ai-consent-items", "row.purpose", "row.retention", "notice.policyHref", "동의하고 시작", "동의하지 않음", "notice.freeActions"]) assert.ok(host.includes(need), `동의 카드에 ${need} 가 없어요`);
+for (const need of ["data-ai-consent-to", "data-ai-consent-country", "data-ai-consent-items", "rows[0]?.purpose", "rows[0]?.retention", "notice.policyHref", "동의하고 시작", "동의하지 않음", "notice.freeActions"]) assert.ok(host.includes(need), `동의 카드에 ${need} 가 없어요`);
 assert.ok(defaultPlatformLegalSettings.overseasRefusalImpact.length > 10 && aiTransferNotice(defaultPlatformLegalSettings).freeActions.length >= 2, "거부해도 할 수 있는 것 안내가 없어요");
 console.log("d) 카드의 받는 곳 · 나라 · 항목 · 목적 · 보관 = 처리방침(한 자료) · 문구 지문");
 
@@ -262,6 +287,11 @@ assert.match(read("app/plan/my/My.tsx"), /<AiConsentRow \/>/, "내 설정(/plan/
 assert.match(read("app/plan/me/page.tsx"), /<AiConsentRow \/>/, "마이페이지(/plan/me — 모든 손님)에 동의 철회 줄이 없어요");
 assert.match(read("components/ai-consent/AiConsentRow.tsx"), /method: "DELETE"/);
 assert.ok(!/isOperator|operator/i.test(read("lib/consent/ai-consent-gate.ts")), "운영자 예외가 있으면 안 돼요");
+// 쓴 말 보존 — 동의하지 않아 보내지 않은 말(둘러보기 [시작]으로 넘어온 문장 포함)은 입력창으로 돌아온다
+const talk = read("app/plan/talk/Talk.tsx");
+assert.match(talk, /consentRefused\(body\?\.error\?\.code\)/, "자율 채팅이 '동의 안 함' 답을 알아보지 못해요");
+assert.match(talk, /setDraft\(\(current\) => \(current\.trim\(\) \? `[^`]*\$\{said\.text\}` : said\.text\)\)/, "동의하지 않아 보내지 못한 말을 입력창으로 돌려놓지 않아요");
+assert.match(talk, /startSay\.current = null;\s*\n\s*send\(say\)/, "둘러보기 문장이 일반 보내기 길(send)을 지나지 않아요 — 돌려놓기가 적용되지 않아요");
 console.log("f) 미들웨어 · 모든 화면 카드 · 설정 철회 줄 · 운영자 예외 없음");
 }
 main().catch((error) => { console.error(error); process.exit(1); });

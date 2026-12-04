@@ -9,7 +9,9 @@ import { AI_CONSENT_VERSION } from "./ai-routes";
  *      다른 기기에서 열면 이 기록으로 쿠키를 다시 만들어 준다(다시 묻지 않는다). 새 DB 표는 만들지 않았다.
  * 계정이 없는 손님(로그인 전)은 이 브라우저의 쿠키만 기록이다 — 서버 쪽 동의 기록 표는 표 승인 뒤(PR 설명의 마이그레이션 초안).
  */
-export type AccountConsent = { version: string; agreedAt: string } | null;
+/** runs: 이 계정이 동의 뒤 시작한 대행 작업 번호(최근 몇 개) — 철회하면 이 작업들을 멈춘다(작업 서버는 계정마다 한 번에 하나만 돌린다) */
+export type AccountConsent = { version: string; agreedAt: string; runs?: string[] } | null;
+export const CONSENT_RUNS_KEPT = 8;
 export type AccountConsentStore = { read(userId: string): Promise<AccountConsent>; write(userId: string, value: AccountConsent): Promise<boolean> };
 export type ConsentWho = { subject: string | null; userId: string | null };
 export type ConsentStatus = { agreed: boolean; version: string; agreedAt: string | null; account: boolean };
@@ -43,10 +45,26 @@ export async function agreeConsent(who: ConsentWho, shownVersion: unknown, store
   return { ok: true, status: { agreed: true, version: AI_CONSENT_VERSION, agreedAt, account: Boolean(who.userId) }, setCookie: cookie };
 }
 
-/** 철회 — 쿠키를 지우고 계정 기록도 지운다. 그 뒤 AI 길은 다시 막힌다 */
-export async function withdrawConsent(who: ConsentWho, store: AccountConsentStore): Promise<{ status: ConsentStatus; accountCleared: boolean }> {
+/** 대행 작업을 시작했을 때 — 계정 기록에 작업 번호를 남긴다(철회할 때 멈출 목록). 기록이 없으면(동의 전) 남기지 않는다 */
+export async function rememberConsentRun(store: AccountConsentStore, userId: string, runId: string): Promise<void> {
+  const saved = await store.read(userId).catch(() => null);
+  if (!saved) return;
+  const runs = [...(saved.runs ?? []).filter((id) => id !== runId), runId].slice(-CONSENT_RUNS_KEPT);
+  await store.write(userId, { ...saved, runs }).catch(() => false);
+}
+
+/**
+ * 철회 — 이 계정이 돌리는 대행 작업을 기존 멈추기 길(stopAgentRun)로 멈추고, 계정 기록을 지운다. 쿠키는 라우트가 지운다.
+ * 그 뒤 AI 길(대화 · 새 대행 시작 · 승인 답하기)은 서버 문에서 다시 막힌다. 이미 끝난 작업은 멈추기가 실패해도 괜찮다.
+ */
+export async function withdrawConsent(who: ConsentWho, store: AccountConsentStore, stopRun?: (runId: string) => Promise<unknown>): Promise<{ status: ConsentStatus; accountCleared: boolean; stopped: string[] }> {
+  const stopped: string[] = [];
+  if (who.userId) {
+    const saved = await store.read(who.userId).catch(() => null);
+    for (const runId of saved?.runs ?? []) { await stopRun?.(runId).catch(() => null); stopped.push(runId); }
+  }
   const accountCleared = who.userId ? await store.write(who.userId, null).catch(() => false) : true;
-  return { status: { agreed: false, version: AI_CONSENT_VERSION, agreedAt: null, account: Boolean(who.userId) }, accountCleared };
+  return { status: { agreed: false, version: AI_CONSENT_VERSION, agreedAt: null, account: Boolean(who.userId) }, accountCleared, stopped };
 }
 
 /** 메모리 저장(시험 · 합성 미리보기) */
@@ -59,5 +77,7 @@ export function memoryConsentStore(map = new Map<string, AccountConsent>()): Acc
 
 export function readAccountConsent(appMetadata: unknown): AccountConsent {
   const value = (appMetadata as { ai_transfer_consent?: unknown } | null | undefined)?.ai_transfer_consent as { version?: unknown; agreedAt?: unknown } | null | undefined;
-  return value && typeof value.version === "string" && typeof value.agreedAt === "string" ? { version: value.version, agreedAt: value.agreedAt } : null;
+  if (!value || typeof value.version !== "string" || typeof value.agreedAt !== "string") return null;
+  const runs = Array.isArray((value as { runs?: unknown }).runs) ? ((value as { runs: unknown[] }).runs).filter((id): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(id)).slice(-CONSENT_RUNS_KEPT) : [];
+  return { version: value.version, agreedAt: value.agreedAt, ...(runs.length ? { runs } : {}) };
 }

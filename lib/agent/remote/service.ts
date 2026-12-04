@@ -52,6 +52,8 @@ export type AgentDeps = {
   vaultStore?: () => SealedStore | null;
   /** 알림 받을 손님을 다시 찾는 봉인된 표(lib/notify-work/handle.ts) — 작업 서버는 열지 못하고 상태가 바뀔 때 그대로 돌려준다. 없으면 알림 없이 돈다 */
   noticeHandle?: (userId: string, owner: string) => Promise<string | null>;
+  /** 작업을 시작(또는 이미 돌던 작업에 다시 붙음)했을 때 — AI 동의 기록에 작업 번호를 남겨 철회하면 멈춘다(lib/consent/ai-consent-service.ts) */
+  onRunStarted?: (identity: AgentIdentity, runId: string) => Promise<void>;
 };
 export type AgentError = { error: { code: string; message: string } };
 export type AgentResult<T> = { status: number; body: T | AgentError };
@@ -223,6 +225,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   const active = res?.status === 409 && res.json.reason === "owner_active";
   const runId = res?.status === 200 || res?.status === 201 || active ? res.json.runId : null;
   if (typeof runId !== "string" || !RUN_ID.test(runId)) return RUNNER_DOWN();
+  await deps.onRunStarted?.(identity!, runId).catch(() => undefined);
   return { status: 200, body: { runId, live: await liveTicket(pass.config, runId, pass.owner) } };
 }
 

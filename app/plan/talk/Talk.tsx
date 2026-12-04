@@ -6,6 +6,7 @@ import { ArrowUp, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
 import { TALK_LIMITS } from "../../../lib/talk/config";
 import { takeExploreStart } from "../../../lib/talk/explore-start";
+import { consentRefused } from "../../../lib/consent/ai-routes";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage } from "../../../lib/talk/protocol";
 import type { TalkResume } from "../../../lib/talk/resume";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
@@ -136,8 +137,12 @@ function Conversation() {
     try {
       const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}) }) });
       if (!res.ok || !res.body) {
-        const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
-        fail(body?.error?.message || TALK_MESSAGES.failed);
+        const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
+        if (consentRefused(body?.error?.code)) {
+          // AI 동의를 하지 않아 보내지 않았다 — 쓴 말(둘러보기에서 넘어온 문장 포함)을 입력창으로 돌려놓는다(쓴 말 보존 규칙). 말풍선은 남기지 않는다
+          update((current) => current.filter((message) => message.id !== said.id && message.id !== reply.id));
+          setDraft((current) => (current.trim() ? `${current.replace(/\s+$/, "")}\n${said.text}` : said.text));
+        } else fail(body?.error?.message || TALK_MESSAGES.failed);
       } else {
         const reader = res.body.getReader(), decoder = new TextDecoder();
         let buffer = "";
