@@ -103,6 +103,7 @@ suites.push("talk-cards");
 suites.push("voice-core", "talk-voice-phone");
 suites.push("notify-work", "notify-work-wired");
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
+suites.push("usage-period");
 suites.push("explore-showcase", "explore-crowdfund");
 suites.push("work-parts");
 suites.push("talk-explore-start", "talk-work-tool");

@@ -67,7 +67,7 @@ export async function POST(request: Request) {
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let closed = false;
-      // 손님에게 보인 글 · 카드 — 하나도 없이 실패한 차례는 하루 횟수에서 뺀다(lib/talk/limits.ts)
+      // 손님에게 보인 글 · 카드 — 하나도 없이 실패한 차례 · 우리 쪽 오류로 끊긴 차례는 하루 횟수에서 뺀다(lib/talk/limits.ts)
       const shown = { text: 0, cards: 0 };
       void recorder?.begin();
       let cut = false;
@@ -106,12 +106,12 @@ export async function POST(request: Request) {
           { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(), tools: report ? [] : TALK_TOOLS, context, maxSteps: report ? 1 : talkMaxSteps() });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
-        if (turnWasCut(result, shown)) await refundTalkTurn(identity.userId).catch(() => undefined);
+        if (turnWasCut(result, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
       } catch {
         cut = true;
         emit({ type: "error", code: "failed", message: TALK_MESSAGES.failed });
         emit({ type: "done", reason: "failed", steps: 0 });
-        if (turnWasCut({ reason: "failed" }, shown)) await refundTalkTurn(identity.userId).catch(() => undefined);
+        if (turnWasCut({ reason: "failed" }, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
       }
       await recorder?.finish(cut || abort.signal.aborted).catch(() => undefined);
       closed = true;

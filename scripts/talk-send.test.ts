@@ -90,19 +90,19 @@ async function main() {
     const { refillAt, dailyLimitLine } = await import("../lib/talk/limits");
     const now = Date.UTC(2026, 11, 4, 5, 0); // 한국 14:00
     const untilMidnightUtc = (Date.UTC(2026, 11, 5) - now) / 1000; // 공유 카운터의 하루 창 끝 = 한국 다음 날 09:00
-    assert.equal(refillAt(untilMidnightUtc, now), "내일 오전 9:00");
-    assert.equal(refillAt(80 * 60, now), "오늘 오후 3:20");
-    assert.equal(refillAt(3 * 86400, now), "12월 7일 오후 2:00");
-    assert.match(dailyLimitLine(untilMidnightUtc, now), /내일 오전 9:00에 다시 채워져요/);
+    assert.equal(refillAt(untilMidnightUtc, now), "내일 오전 9시");
+    assert.equal(refillAt(80 * 60, now), "오늘 오후 3시 20분");
+    assert.equal(refillAt(3 * 86400, now), "12월 7일 오후 2시");
+    assert.match(dailyLimitLine(untilMidnightUtc, now), /내일 오전 9시에 다시 채워져요/);
     const { admitTalkTurn } = await import("../lib/talk/service");
     const refused = await admitTalkTurn({ userId: "u", email: "op@example.com", ownerHash: "h" }, { message: "안녕", history: [] }, { env: { TALK_ENABLED: "1", TALK_OPERATOR_ONLY: "0" }, isOperator: () => true, modelReady: () => true, planCapReached: async () => false, countDailyTurn: async () => ({ ok: false, retryAfterSeconds: untilMidnightUtc }), now: () => now });
-    assert.ok(!refused.ok && refused.code === "TALK_DAILY_LIMIT" && /내일 오전 9:00/.test(refused.message), `거절 문구에 시각 (${!refused.ok ? refused.message : ""})`);
+    assert.ok(!refused.ok && refused.code === "TALK_DAILY_LIMIT" && /내일 오전 9시/.test(refused.message), `거절 문구에 시각 (${!refused.ok ? refused.message : ""})`);
   });
 
   await rule("b) 끊긴 차례(AI 가 글 · 카드를 하나도 못 내고 실패)는 하루 횟수에서 뺀다 — 메모리 카운터는 바로 돌아온다", async () => {
     const { turnWasCut } = await import("../lib/talk/limits");
     assert.equal(turnWasCut({ reason: "failed" }, { text: 0, cards: 0 }), true);
-    assert.equal(turnWasCut({ reason: "failed" }, { text: 1, cards: 0 }), false, "글이 나갔으면 센다");
+    assert.equal(turnWasCut({ reason: "failed" }, { text: 1, cards: 0 }), false, "글이 나갔고 손님이 끊었는지 모르면 센다(우리 쪽 오류 규칙은 scripts/usage-period.test.ts 4)");
     assert.equal(turnWasCut({ reason: "failed" }, { text: 0, cards: 1 }), false);
     assert.equal(turnWasCut({ reason: "end" }, { text: 0, cards: 0 }), false);
     const { rateLimit, refundRateLimit } = await import("../lib/rate-limit");
@@ -112,7 +112,7 @@ async function main() {
     await refundRateLimit("talk-send-test", key, { windowMs: 60_000 });
     assert.ok(rateLimit("talk-send-test", key, { limit: 1, windowMs: 60_000 }).ok, "돌려받은 만큼 다시 쓴다");
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /if \(turnWasCut\(result, shown\)\) await refundTalkTurn\(identity\.userId\)/, "차례 끝에 돌려준다");
+    assert.match(route, /if \(turnWasCut\(result, shown, \{ aborted: abort\.signal\.aborted \}\)\) await refundTalkTurn\(identity\.userId\)/, "차례 끝에 돌려준다(우리 쪽 오류로 끊긴 차례 — scripts/usage-period.test.ts 4)");
     assert.match(route, /if \(event\.type === "text" && event\.text\.trim\(\)\) shown\.text \+= 1; if \(event\.type === "card"\) shown\.cards \+= 1;/, "보인 글 · 카드를 센다");
     assert.match(read("lib/talk/server.ts"), /rateLimitRefunds\(TALK_DAILY_BUCKET, userId[\s\S]{0,120}limit: limit \+ back/, "공유 카운터는 돌려준 수만큼 한도에 더한다");
   });
