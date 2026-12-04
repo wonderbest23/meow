@@ -28,7 +28,7 @@ export const AI_CONSENT_ROUTES: readonly AiRoute[] = [
   { path: "/api/talk/memory-archive", methods: ["POST"], what: "자율 채팅 기억 정리(대화 한 덩어리 → 기억 하나)" },
   { path: "/api/talk/call", methods: ["POST"], what: "전화 대행(업체의 AI 가 상대와 통화)" },
   { path: "/api/talk/voice", methods: ["POST"], what: "음성 대화 시작 · 끝(말은 /api/talk 로)" },
-  { path: "/api/talk/offers", methods: ["POST"], what: "먼저 하는 제안 만들기(하루 한 번 AI)" },
+  { path: "/api/talk/offers", methods: ["POST"], what: "먼저 하는 제안 만들기(하루 한 번 AI)", plain: { DELETE: "지난 제안 기록 지우기 — AI 없음" } },
   { path: "/api/plan/chat", methods: ["POST"], what: "사업 기획 대화" },
   { path: "/api/plan/chat/comment", methods: ["POST"], what: "대화 보조(첫 설명 의견)" },
   { path: "/api/plan/chat/read", methods: ["POST"], what: "첫 문장 읽기" },

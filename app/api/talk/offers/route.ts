@@ -5,6 +5,8 @@ import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { apiFail, featureGate, NO_STORE } from "../../../../lib/schedule/api";
 import { ensureOffers, publicOffer } from "../../../../lib/suggest/offers";
 import { ensureDepsServer } from "../../../../lib/suggest/server";
+import { getServerSupabase } from "../../../../lib/persistence";
+import { koreaDay } from "../../../../lib/schedule/rule";
 
 export const runtime = "nodejs";
 
@@ -27,4 +29,20 @@ export async function POST(request: Request) {
   } catch {
     return apiFail(503, "OFFERS_FAILED", "지금은 제안을 불러오지 못했어요.");
   }
+}
+
+/*
+ * 지난 제안 기록 지우기 — 오늘 전(한국 날짜)의 제안을 그 계정 안에서 지운다. 오늘 제안은 남긴다(지우면 다음 열기에 AI 를 다시 불러 비용이 든다 —
+ * 오늘 것은 거절로 닫고, 내일 이 길이나 보관 기간 청소(365일, lib/retention/rules.ts offers)가 지운다). 규칙 시험: scripts/retention-purge.test.ts
+ */
+export async function DELETE(request: Request) {
+  const cross = crossSiteBlocked(request);
+  if (cross) return cross;
+  const gate = await featureGate("suggest");
+  if (!gate.ok) return gate.response;
+  const db = getServerSupabase();
+  if (!db) return NextResponse.json({ deleted: 0 }, { headers: NO_STORE });
+  const { error, count } = await db.from("talk_offers").delete({ count: "exact" }).eq("owner_hash", gate.identity.ownerHash).lt("day", koreaDay(new Date()));
+  if (error) return apiFail(503, "OFFERS_DELETE_FAILED", "지금은 지우지 못했어요.");
+  return NextResponse.json({ deleted: count ?? 0 }, { headers: NO_STORE });
 }
