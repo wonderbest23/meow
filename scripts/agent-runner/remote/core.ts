@@ -10,6 +10,7 @@ import { answerFits, cleanAnswer } from "../../../lib/agent/run/requests";
 import { AgentRun } from "../../../lib/agent/run/runner";
 import type { AgentTask, Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
 import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types";
+import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 
 /*
  * 작업 서버(server 모드)의 규칙 — 누가 무엇을 부를 수 있는지, 얼마나 돌 수 있는지. 네트워크 · 브라우저 · 파일을 직접 쓰지 않는다
@@ -19,6 +20,8 @@ import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types
  *   서버끼리 — 머리글 x-agent-key 가 맞아야 한다. 없거나 틀리면 401
  *     POST /runs {owner, planId, recipeId, vault, viewport} → {runId} · 429 {reason:"busy"} · 429 {reason:"daily_limit"} · 409 {reason:"owner_active", runId}
  *     POST /runs {owner, planId?, goal, startUrl?, recipeId?, vault?, viewport} → {runId} — 자유 과제: 작업 설명서 없이 목표 문장으로 시작한다(recipeId 는 참고 메모).
+ *       두 모양 모두 autonomy?(손님이 고른 '어디까지 알아서 할까요' — ask_all | ask_irreversible | max_auto)를 받는다. 없거나 이상하면 기본(ask_irreversible)으로 돌고 거절하지 않는다(예전 사이트와 섞여도 같은 동작).
+ *       연결하기에는 쓰지 않는다(로그인 화면을 열고 손님에게 넘길 뿐)
  *       시작 주소는 주소 규칙(lib/agent/run/net-guard.ts)을 지나야 한다 — 내부 주소 · https 가 아닌 주소는 400. 시작할 곳도 메모도 없으면 400
  *     POST /runs/:id/answer {requestId, answer, saveLogin?} → {ok:true} | {ok:false, error:"not_pending"} — 승인 요청 카드의 답. answer 는 {action, optionId?, optionIds?, value?} 한 모양(대화에서 말로 답했을 때 오늘창업 서버가 부른다). 대기 중인 그 카드가 아니면 ok:false
  *     POST /runs {owner, kind:"connect", connectionId, viewport} → {runId} — 앱 · 서비스 연결(lib/agent/connections.ts). 로그인 화면을 열고 손님에게 넘긴 뒤,
@@ -358,6 +361,8 @@ export class RunnerCore {
     }
     const { recipe, vault } = plan;
     const target = { allow: plan.allow };
+    // 단계 — 세 값 가운데 하나만 받고, 아니면 기본 단계(lib/prefs/autonomy.ts normalizeAutonomy). 결제 · 제출 · 비밀 칸 · 주소 규칙은 단계와 상관없이 guard 가 지킨다
+    const autonomy = normalizeAutonomy(raw.autonomy);
 
     // 손님당 동시 1개 → 동시 실행 상한 → 하루 횟수 · 금액 상한. 여기부터 자리를 잡을 때까지 기다림(await)이 없다
     for (const [id, who] of this.slots) if (who === owner) return { status: 409, body: { reason: "owner_active", runId: id } };
@@ -377,7 +382,7 @@ export class RunnerCore {
       live.run = new AgentRun({
         id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now,
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
-        ...(connect ? { pin: true } : {}), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
+        ...(connect ? { pin: true } : { autonomy }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
         // 연결하기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
         brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
@@ -402,7 +407,7 @@ export class RunnerCore {
       this.deps.summaries.put(this.publicState(live));
       // 손님을 기다린 시간까지 합친 절대 상한 — 넘겨받기가 여러 번이어도 브라우저를 끝없이 잡고 있지 않는다
       live.wallTimer = this.schedule(() => { void live.run.stop("시간이 너무 오래 걸려서 멈췄어요"); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
-      this.deps.log(`run start run=${id} ${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}`);
+      this.deps.log(`run start run=${id} ${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}${connect ? "" : ` autonomy=${autonomy}`}`);
       void live.run.start();
       return { status: 200, body: { runId: id } };
     } catch {

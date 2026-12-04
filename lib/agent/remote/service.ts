@@ -10,6 +10,7 @@ import type { AgentRecipe, AgentVault, VaultKey } from "../types";
 import { autoVault, koreaToday, VAULT_INPUT, withTyped } from "../vault";
 import { liveVaultRows } from "../vault-api";
 import type { SealedStore } from "../vault-sealed/store";
+import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import { dailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
 
@@ -18,9 +19,12 @@ import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
  * 규칙(scripts/agent-api.test.ts):
  *   문 걸기   설정(주소 · 열쇠) 없음 → 503 · 로그인 안 함 → 401 · 운영자 계정 아님 → 403 · 열리지 않은 일 → 400 · 남의 사업 → 404 · 하루 상한 → 429
  *   작업 서버의 거절   429 busy → '다른 작업이 돌고 있어요' · 429 daily_limit → '오늘은 더 시작할 수 없어요' · 409 owner_active → 그 작업에 다시 붙는다
- *   작업 서버로 가는 것   머리글 x-agent-key 와 { owner, planId, recipeId, vault, viewport } 뿐. owner 는 가명, vault 는 '내 사업 정보' 칸만
+ *   작업 서버로 가는 것   머리글 x-agent-key 와 { owner, planId, recipeId, vault, viewport, autonomy } 뿐. owner 는 가명, vault 는 '내 사업 정보' 칸만
  *   자유 과제           { goal, startUrl?, recipeId?(참고 메모), planId? } 로 시작한다 — 작업 설명서가 없어도 된다. 시작 주소는 https 공개 주소만(lib/agent/run/net-guard.ts — 여기서도, 작업 서버에서도 본다).
  *                        작업 서버로 가는 것은 { owner, planId?, goal, startUrl?, recipeId?, vault, viewport }. 문 걸기 · 하루 상한은 같다
+ *   단계(autonomy)       손님이 고른 '어디까지 알아서 할까요'를 POST /runs 에 { autonomy } 로 싣는다(작업 · 자유 과제 모두, 연결하기는 빼고).
+ *                        서버가 읽는다(deps.readAutonomy — 계정에 묶인 쿠키). 시작 몸통(손님 기기 · 대화 도구)에 실린 autonomy 는 쓰지 않는다 — AI 가 도구 입력으로 단계를 올리지 못한다.
+ *                        읽은 값도 세 값 가운데 하나일 때만, 아니면(없음 · 이상함 · 읽기 실패) 기본 ask_irreversible
  *   승인 요청의 답       answerAgentRun — 그 손님의 작업일 때만, 대기 중인 그 카드에만 먹는다(작업 서버가 확인). 대화에서 말로 답했을 때 대화 엔진이 부른다(lib/talk/tools.ts answer_request)
  *   연결하기             { kind: "connect", connectionId } 로 시작한다 — 열려 있고 로그인 상태를 받는 서비스만(lib/agent/connections.ts). 문 걸기 · 하루 상한은 같다.
  *                        작업 서버로 가는 것은 { owner, kind, connectionId, viewport } 뿐(사업 정보는 가지 않는다)
@@ -41,6 +45,8 @@ export type AgentDeps = {
   countDailyStart(userId: string, limit: number): Promise<boolean>;
   /** 지금 시각 — 개업일 짐작(신청하는 날, 한국 시간)에 쓴다. 없으면 서버 시계 */
   now?: () => Date;
+  /** 손님이 고른 단계(계정에 묶인 쿠키) — 없거나 이상한 값 · 오류면 기본 단계로 간다 */
+  readAutonomy?(ownerHash: string): Promise<AutonomyLevel | string | null>;
   /** 금고 저장소(암호문만) — 본인확인 정보를 받았는지 보고 · 지우는 데 쓴다. 없으면 '받지 않음' */
   vaultStore?: () => SealedStore | null;
 };
@@ -157,6 +163,11 @@ async function ownRun(runId: unknown, identity: AgentIdentity | null, deps: Agen
   return { ...pass, runId, json: res.json };
 }
 
+/** 이 손님의 단계 — 서버가 읽은 값만, 세 값 가운데 하나일 때만. 아니면 기본(ask_irreversible) */
+export async function runnerAutonomy(identity: AgentIdentity, deps: Pick<AgentDeps, "readAutonomy">): Promise<AutonomyLevel> {
+  try { return normalizeAutonomy(await deps.readAutonomy?.(identity.ownerHash)); } catch { return normalizeAutonomy(null); }
+}
+
 export async function startAgentRun(identity: AgentIdentity | null, body: unknown, deps: AgentDeps): Promise<AgentResult<{ runId: string; live: LiveTicket }>> {
   const pass = await gate(identity, deps);
   if (blocked(pass)) return pass;
@@ -185,7 +196,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
       if (!plan) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
     }
     if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
-    send = { owner: pass.owner, ...(plan ? { planId: plan.id } : {}), goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), vault: plan ? runnerVault(plan, input.typed, deps.now?.()) : {}, viewport: runnerViewport(input.viewport) };
+    send = { owner: pass.owner, ...(plan ? { planId: plan.id } : {}), goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), vault: plan ? runnerVault(plan, input.typed, deps.now?.()) : {}, viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps) };
   } else {
     const recipe = remoteRecipe(input.recipeId);
     if (!recipe) return fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요.");
@@ -193,7 +204,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     const plan = await deps.loadPlan(identity!.ownerHash, input.planId);
     if (!plan) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
     if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
-    send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport) };
+    send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps) };
   }
   const res = await callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
   // 작업 서버가 스스로 거절했을 때 — 까닭(reason)에 맞는 말로. 모르는 429 는 하루 상한으로 본다
