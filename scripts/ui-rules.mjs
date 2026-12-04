@@ -1183,7 +1183,7 @@ try {
         const chosenRows = measured.choice.answered.rows, openRows = measured.choice.waiting.rows;
         want(openRows.every((row) => row.bg === "rgb(255,255,255)" && row.color === "rgb(0,0,0)" && row.opacity === "1" && !row.disabled && !row.check), `선택지 고르기 전: 흰 줄 · 검정 글 · 눌림 — ${JSON.stringify(openRows.map((row) => [row.bg, row.opacity, row.disabled]))}`);
         want(chosenRows.every((row) => row.disabled) && chosenRows.filter((row) => row.chosen).length === 1, "선택지 고른 뒤: 모든 줄을 못 누르고 고른 줄은 하나");
-        want(chosenRows.every((row) => (row.chosen ? row.bg === "rgb(255,255,255)" && row.opacity === "1" && row.check : row.opacity === "0.46" && !row.check)), `선택지 고른 뒤: 고른 줄만 흰 + ✓, 나머지 흐림 — ${JSON.stringify(chosenRows.map((row) => [row.chosen, row.opacity, row.check]))}`);
+        want(chosenRows.every((row) => (row.chosen ? row.bg === "rgb(255,255,255)" && row.opacity === "1" && row.check : row.opacity === "0.5" && !row.check)), `선택지 고른 뒤: 고른 줄만 흰 + ✓, 나머지 흐림 — ${JSON.stringify(chosenRows.map((row) => [row.chosen, row.opacity, row.check]))}`);
         /* 서버 브라우저 카드 — 명세 10 §4-3 */
         for (const [name, card] of [["브라우저 카드", measured.browser.live], ["브라우저 카드 만료", measured.browser.expired]]) {
           want(card.bg === "rgb(244,244,244)" && card.radius === "22px" && card.pad === "18px" && card.border === "0px" && card.shadow === "none", `${name}: ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ #F4F4F4 · 22 · 18 · 없음 · 없음`);
@@ -1197,7 +1197,7 @@ try {
         want(live.line.time && /[^\s]\u00a0· \d+:\d{2}$/.test(live.line.text) && live.thumb.opacity === "1", `브라우저 카드: 경과 시간 m:ss 가 없거나 썸네일이 흐려요 — ${live.line.text}`);
         want(!expired.open && expired.expired && expired.expired.text === "만료됨 · 다시 열기" && expired.expired.bg === "rgb(255,255,255)" && expired.expired.color === "rgb(122,122,122)" && expired.expired.height === 42 && expired.expired.radius >= 21, `브라우저 카드 만료: 흰 알약 '만료됨 · 다시 열기' 42 가 아니에요 — ${JSON.stringify(expired.expired)}`);
         want(expired.reopen && expired.reopen.text === "다시 열기" && expired.reopen.color === "rgb(0,0,0)" && expired.reopen.weight >= 700 && expired.reopen.height === 42 && expired.reopen.top === expired.expired.top && expired.reopen.opacity === "1" && !expired.reopen.disabled, `브라우저 카드 만료: [다시 열기]가 알약 안 한 줄 · 검정 굵게 · 누를 수 있는 42 가 아니에요 — ${JSON.stringify(expired.reopen)}`);
-        want(!expired.line.time && expired.thumb.opacity === "0.46", `브라우저 카드 만료: 경과 시간이 남았거나 썸네일이 흐리지 않아요(${expired.thumb.opacity})`);
+        want(!expired.line.time && expired.thumb.opacity === "0.5", `브라우저 카드 만료: 경과 시간이 남았거나 썸네일이 흐리지 않아요(${expired.thumb.opacity})`);
         await check(page, "대화 카드(승인 · 선택지 · 서버 브라우저)", width);
         /* 만료 카드 [다시 열기] — 누르면 손님 말 하나. 같은 순간 두 번(그려지기 전) · 그린 뒤 한 번 더 눌러도 하나이고, 누른 뒤에는 못 누른다(확인 화면의 손님 말 = 카드가 부른 onReopen 횟수) */
         const pressed = await page.evaluate(async () => {
