@@ -7,7 +7,7 @@ import puppeteer from "puppeteer-core";
 import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
 
 /*
- * 자율 채팅의 진행 방식(피클 명세 01 · 02 의 구조)을 375px 에서 눌러 보기 — 이 Mac · 실제 AI 0원 · 실제 사이트 0번. PR 검사에는 넣지 않는다(크롬 필요).
+ * 자율 채팅의 진행 방식(참고 앱 명세 01 · 02 의 구조)을 375px 에서 눌러 보기 — 이 Mac · 실제 AI 0원 · 실제 사이트 0번. PR 검사에는 넣지 않는다(크롬 필요).
  * 진짜 작업 서버 코드를 검증 전용 스위치(대본 두뇌 + 가짜 가게)로 띄우고, 대화 AI 는 미리보기 가짜 AI(scripts/synthetic-e2e/fake-anthropic.mjs).
  *   1 한 문장 → AI 한 문장(같은 말 두 번 없음 · 설정 질문 없음) → 머리줄 이름 아래 진행 한 줄(대화 안 큰 카드 없음)
  *   2 사람이 필요할 때만 승인 카드(선택 · 승인)가 대화에 나온다
