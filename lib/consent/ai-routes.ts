@@ -83,6 +83,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/agent/runs/[id]/token", why: "화면 보기 열쇠 — AI 없음" },
   { path: "/api/agent/runs/[id]/event", why: "작업 서버 → 사이트 상태 알림(서버끼리, x-agent-key) — 손님 브라우저 요청이 아니라 동의 쿠키가 없고 AI 를 부르지 않는다. 막으면 작업 알림 메일이 끊긴다. 철회한 계정의 작업은 철회할 때 멈춘다" },
   { path: "/api/consent/ai", why: "동의 · 철회 자체 — AI 를 부르지 않는다(철회 때 대행 작업을 멈추려고 같은 파일의 stopAgentRun 을 가져올 뿐)" },
+  { path: "/api/talk/history", why: "대화 기록 받기 · 기기에만 있던 말 올리기(서버 저장소 — AI 를 부르지 않는다). AI 로 가는 말은 /api/talk 에서 동의를 먼저 거친다" },
   { path: "/api/talk/documents", why: "서류 묶음(zip) 내려받기(GET) — AI 를 부르지 않는다" },
 ];
 
