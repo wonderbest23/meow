@@ -199,7 +199,7 @@ await rule("연결: 마이그레이션 · 준비 상태(꺼져 있으면 선택)
   assert.match(read("lib/schema-readiness.ts"), /talk_credits\.sql.*TALK_CREDITS_ENABLED/);
   assert.match(read("lib/account-delete.ts"), /removeTalkCreditRows/);
   assert.match(read("lib/consent/ai-routes.ts"), /\/api\/talk\/credits"/);
-  assert.match(read("app/plan/my/My.tsx"), /data-my-usage-row/);
+  assert.match(read("app/plan/my/My.tsx"), /<CreditUsage credits=\{credits\} \/>/); assert.match(read("app/plan/my/CreditUsage.tsx"), /data-my-usage-row/);
   assert.match(read("app/plan/talk/Talk.tsx"), /"notice"/);
 });
 
