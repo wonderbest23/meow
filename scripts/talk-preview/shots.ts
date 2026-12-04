@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import puppeteer, { type Page } from "puppeteer-core";
 import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
 import { startFakeRunner } from "../agent-remote-preview/fake-runner";
+import { inPhoneFrame } from "../phone-frame-preview/view";
 
 /*
  * 자율 채팅(/plan/talk)을 처음부터 끝까지 진짜로 누른다(크롬 필요 · PR 검사에는 넣지 않는다) — 합성 미리보기(가짜 로그인 · 가짜 AI · 메모리 DB)와
@@ -45,7 +46,8 @@ async function main() {
       }
       if (dark) await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
       await page.goto(`${APP}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent(next)}`, { waitUntil: "networkidle2", timeout: 240_000 });
-      return page;
+      // PC(넓은 화면)에서는 손님 화면이 휴대폰 틀 안(iframe)에서 돈다 — 화면 안을 보는 일은 그 안으로 보낸다
+      return size.width > 800 ? inPhoneFrame(page) : page;
     };
     /** 장면마다 보는 화면 규칙 — 옆으로 넘치지 않고, 입력창이 보이고 쓸 수 있고(막히거나 가려지지 않음), 팝업(dialog)이 없고, 카드마다 단추가 하나다 */
     const check = async (page: Page, name: string, width = W) => {

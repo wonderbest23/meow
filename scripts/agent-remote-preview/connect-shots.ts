@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import puppeteer, { type Page } from "puppeteer-core";
+import { inPhoneFrame } from "../phone-frame-preview/view";
 import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
 
 /*
@@ -48,7 +49,8 @@ async function main() {
       }
       await page.goto(`${APP}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent(next)}`, { waitUntil: "networkidle2", timeout: 240_000 });
       pages.push(page);
-      return page;
+      // PC(넓은 화면)에서는 손님 화면이 휴대폰 틀 안(iframe)에서 돈다 — 화면 안을 보는 일은 그 안으로 보낸다
+      return wide ? inPhoneFrame(page) : page;
     };
     /** 화면 규칙 — 옆으로 넘치지 않고, 줄 · 칩 · 단추 · 카드 · 팝업이 화면 안에 있고, 누르는 것은 높이 32px 이상, 팝업 안 덩어리가 겹치지 않는다 */
     const check = async (page: Page, name: string, width = W) => {
