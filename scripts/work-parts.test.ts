@@ -323,8 +323,8 @@ async function main() {
     assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(body), "색은 --app-* 토큰만");
     assert.ok(!/animation|transition|transform/.test(body), "움직임 없음");
     assert.ok(/min-height: 44px/.test(rule(cardCss, ".row > summary")), "줄은 손가락 높이 44 이상");
-    assert.equal((cardTsx.match(/<AppButton /g) ?? []).length, 2, "단추는 한 자리(링크 · 단추 둘 중 하나)");
-    assert.ok(/\? <AppButton [^>]*as="a"[\s\S]*: <AppButton /.test(cardTsx) && !/<button|<a /.test(cardTsx), "카드마다 단추 하나");
+    assert.equal((cardTsx.match(/<TalkPill /g) ?? []).length, 2, "단추는 한 자리(링크 · 단추 둘 중 하나 — 대화 카드 잰 알약, scripts/talk-card-parts.test.ts)");
+    assert.ok(/\? <TalkPill href=[\s\S]*: <TalkPill /.test(cardTsx) && !/<button|<a /.test(cardTsx), "카드마다 단추 하나");
     assert.match(cardTsx, /data-talk-card="work"/);
     assert.match(read("app/dev/work-docs/page.tsx"), /if \(process\.env\.NODE_ENV !== "development"\) notFound\(\);/, "시연 화면은 운영에서 열리지 않는다");
   }

@@ -128,7 +128,7 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
     assert.match(page, new RegExp(`<SubScreen id="${id}" title=\\{MY_SUB_SCREENS\\.${id}\\.title\\}`), `${id}: 하위 화면 틀 + 표의 제목`);
     assert.ok(existsSync(join(ROOT, `app${sub.href}/loading.tsx`)), `${id}: 로딩 모양이 있다`);
   }
-  assert.match(read("app/plan/my/alerts/page.tsx"), /<WorkAlerts initial=\{workAlerts\} \/>/, "알림 화면에 작업 알림 스위치");
+  assert.match(read("app/plan/my/alerts/page.tsx"), /<WorkAlerts initial=\{workAlerts\}(?: \/>|>)/, "알림 화면에 작업 알림 스위치(같은 묶음의 다른 줄은 안쪽에 — 예약한 일 알림)");
   assert.match(read("app/plan/my/alerts/page.tsx"), /ALERT_LINKS\.map/, "알림 화면의 둘째 묶음은 표에서");
   assert.match(read("app/plan/my/privacy/page.tsx"), /PRIVACY_FACTS\.map/, "개인정보 안내 화면은 안내 표에서");
   const alerts = read("app/plan/my/WorkAlerts.tsx");
