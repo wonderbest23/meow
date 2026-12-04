@@ -42,7 +42,7 @@ export default function People() {
     setPeople(readPeople(window.localStorage)); setPicked(null);
   };
 
-  return <TalkSideScreen title={PEOPLE_TITLE} current="people" background="#F7F7F7" side={16}>
+  return <TalkSideScreen title={PEOPLE_TITLE} current="people" tone="gray" side={16}>
     <div className={styles.screen} data-people="">
       <div className={styles.top}>
         <h1 className={styles.title} data-page-title="">{PEOPLE_TITLE}</h1>

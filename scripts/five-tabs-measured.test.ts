@@ -90,7 +90,8 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
   await rule("2-5 사람 화면 값 — 회색 바탕 · 제목 22 · 파란 글 · 검색 46 · 카드 r21 사이 12 · 묶음 머리 48 · 사람 줄 56 · 얼굴 40 · 빈 상태 카드", () => {
     const css = read("app/plan/people/people.module.css"), view = read("app/plan/people/People.tsx");
     const P = M.people;
-    assert.match(view, new RegExp(`background="${P.background}"`), "틀 바탕(위 흐림도) #F7F7F7");
+    // 틀 바탕(위 흐림 · 앱 상태 표시줄 · 홈 막대 자리도) — 회색 tone 의 값이 실측과 같은지는 scripts/screen-backdrop.test.ts
+    assert.match(view, /<TalkSideScreen [^>]*tone="gray"/, `틀 바탕(위 흐림도) ${P.background}`);
     const title = decl(css, ".title"); assert.equal(title["font-size"], px(M.pageTitle.size)); assert.equal(title["font-weight"], String(M.pageTitle.weight));
     assert.equal(hex(decl(css, ".action").color), hex(P.action));
     const search = decl(css, ".search"); assert.equal(search.height, px(P.search)); assert.equal(hex(search.background), hex(P.searchBackground)); assert.equal(search["border-radius"], px(P.search / 2));

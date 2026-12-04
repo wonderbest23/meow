@@ -119,6 +119,8 @@ suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("talk-entry");
 suites.push("no-competitor-name");
+// 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(lib/client/screen-backdrop.ts)
+suites.push("screen-backdrop");
 suites.push("talk-schedules", "talk-offers", "web-push");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });

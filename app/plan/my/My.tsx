@@ -40,7 +40,7 @@ function MenuRows({ rows }: { rows: ReadonlyArray<MenuRow> }) {
 
 export default function My({ usage, connections, email }: { usage: { percent: number | null; headline: string; detail: string }; connections: ReadonlyArray<MyConnection> | null; email: string | null }) {
   const connected = connections?.length ?? null;
-  return <TalkSideScreen title={MY_TITLE} current="my">
+  return <TalkSideScreen title={MY_TITLE} current="my" tone="gray">
     <div className={styles.screen} data-my-screen="">
       <h1 className={styles.bigTitle}>{MY_TITLE}</h1>
 

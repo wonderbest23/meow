@@ -34,6 +34,7 @@
  *              묶음 제목 18 굵게 · 날짜 줄 14 #999999 + 개수 12 #CCCCCC · 카드 #FAFAFA r20 좌우 16 사이 6 · 높이 78(제목 한 줄)/98(두 줄) · 제목 17 굵게 · 요약 14 #969696 한 줄
  *              (위끝에서 이름 가운데 103 · 나눔 단추 130 · 묶음 제목 가운데 206 · 날짜 줄 가운데 237 · 첫 카드 254, ±2)
  *      상세    ← 원 = 기억 목록 · 제목 22 굵게 · 날짜 · 시각 15 #7F7F7F · 본문 17(줄 19.4 · 문단 사이 12). 375 · 412px 넘침 없음.
+ *   ⑯ 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕 — 손님 화면마다 계산된 html 바탕 = 화면 맨 바깥(data-screen-bg) 바탕 = 실측(scripts/ui-rules-safe-area.mjs · 휴대폰 폭)
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -42,6 +43,7 @@
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
+import { safeAreaRule } from "./ui-rules-safe-area.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -1034,6 +1036,8 @@ try {
         }
         // 규칙 ⑭ — 받아쓰기 🎤 · 전화 대행(휴대폰 폭)
         if (mobile) await voicePhoneRule({ page, BASE, width, check, violations, sleep });
+        // 규칙 ⑯ — 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(scripts/ui-rules-safe-area.mjs)
+        if (mobile) await safeAreaRule({ page, BASE, width, violations, sleep });
       }
     }
     /*

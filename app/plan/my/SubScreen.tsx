@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
+import { ScreenBackdrop } from "../../../components/screen-backdrop";
 import styles from "./my.module.css";
 
 /*
@@ -10,7 +11,8 @@ import styles from "./my.module.css";
  * ← 는 내 설정(/plan/my)으로 돌아간다. 대화 화면 틀(머리줄 · 아래 탭)은 다른 가지가 맡는다 — 이 틀은 하위 화면에만 쓴다.
  */
 export function SubScreen({ id, title, tone, children }: { id: string; title: string; tone: "gray" | "white"; children?: ReactNode }) {
-  return <main className={styles.sub} data-my-sub={id} data-tone={tone}>
+  return <main className={styles.sub} data-my-sub={id} data-tone={tone} data-screen-bg={tone}>
+    <ScreenBackdrop tone={tone} />
     <header className={styles.subHead}>
       <Link href="/plan/my" className={styles.subBack} aria-label="내 설정으로 돌아가기" data-my-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
       <h1 className={styles.subTitle}>{title}</h1>

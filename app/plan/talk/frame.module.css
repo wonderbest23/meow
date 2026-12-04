@@ -12,6 +12,7 @@
  * 규칙 시험: scripts/talk-frame-measured.test.ts(값) · scripts/ui-rules.mjs 규칙 ⑨(계산된 값 · 375 · 412)
  */
 .page { --talk-bg: #ffffff; --talk-top: calc(env(safe-area-inset-top) + 94px); position: relative; box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: var(--talk-bg); color: #000000; font-size: 1rem; letter-spacing: 0; word-break: keep-all; }
+.page[data-screen-bg="gray"] { --talk-bg: #f7f7f7; }
 .page * { box-sizing: border-box; }
 .page :is(button, a, textarea) { -webkit-tap-highlight-color: transparent; }
 .page :is(button, a, summary):focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }

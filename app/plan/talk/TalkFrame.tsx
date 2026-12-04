@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { TalkDrawer, TalkTabBar, type TalkTabId } from "./TalkNav";
 import { TALK_PARTNER } from "./talk-partner";
 import { TALK_PROFILE_HREF, useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
+import { ScreenBackdrop } from "../../../components/screen-backdrop";
 import styles from "./frame.module.css";
 
 export { TALK_PARTNER };
@@ -21,12 +22,12 @@ export { TALK_PARTNER };
  */
 const TAB_OF: Record<string, TalkTabId> = { "/plan/talk": "talk", "/plan/explore": "explore", "/plan/people": "people", "/plan/files": "files", "/plan/my": "my" };
 
-export function TalkFrame({ title, state, sheet, busy, status, planId, background, children }: {
+export function TalkFrame({ title, state, sheet, busy, status, planId, tone = "white", children }: {
   /** 이 화면의 이름(문서 제목 · 낭독용) — 머리줄에는 대화 상대 이름이 놓인다 */
   title: string; state: "empty" | "thread" | "loading" | "login"; sheet?: boolean; busy?: boolean;
   /** 이름 아래 상태 한 줄(없으면 이름만) */ status?: ReactNode;
   /** 지금 대화의 사업 — 서랍의 계획서 · 홈페이지 줄 */ planId?: string | null;
-  /** 화면 바탕(위 흐림도 이 색) — 기본 흰색 */ background?: string;
+  /** 화면 바탕(위 흐림 · 앱 상태 표시줄 · 홈 막대 자리도 이 색) — 실측 흰(대화 · 둘러보기 · 보관함) / 회색 #F7F7F7(사람 · 나) */ tone?: "white" | "gray";
   children?: ReactNode;
 }) {
   const path = (usePathname() || "").replace(/\/$/, "");
@@ -40,7 +41,8 @@ export function TalkFrame({ title, state, sheet, busy, status, planId, backgroun
     <span className={styles.logo} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span>
     <p className={styles.pill} data-status={status ? "" : undefined}><b>{TALK_PARTNER}</b>{status}</p>
   </>;
-  return <main className={styles.page} data-talk={state} data-talk-frame="" data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} style={background ? { "--talk-bg": background } as CSSProperties : undefined}>
+  return <main className={styles.page} data-talk={state} data-talk-frame="" data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone}>
+    <ScreenBackdrop tone={tone} />
     <div className={styles.body} inert={drawer}>{children}</div>
     <div className={styles.fade} aria-hidden="true" />
     <header className={styles.head} data-talk-head="" inert={drawer}>
