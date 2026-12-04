@@ -39,11 +39,14 @@ const walk = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.
   const path = `${dir}/${name}`;
   return statSync(new URL(`../${path}`, import.meta.url)).isDirectory() ? walk(path) : /\.tsx$/.test(name) ? [path] : [];
 });
-const files = [...SCREEN_DIRS.flatMap(walk), "components/agent-handover-screen.tsx"];
+// 검정 전체 화면(넘겨받기 · 기기 안 브라우저) — handover.screen 바탕을 쓰는 부품은 모두
+const fullScreens = readdirSync(new URL("../components", import.meta.url)).filter((name) => /\.tsx$/.test(name) && /className=\{(styles|handover)\.screen\}/.test(read(`components/${name}`)) && /agent-handover-screen\.module\.css/.test(read(`components/${name}`))).map((name) => `components/${name}`);
+assert.ok(fullScreens.includes("components/agent-handover-screen.tsx") && fullScreens.includes("components/agent-device-screen.tsx"), `검정 전체 화면 부품을 찾았다(${fullScreens.join(", ")})`);
+const files = [...SCREEN_DIRS.flatMap(walk), ...fullScreens];
 let roots = 0;
 for (const file of files) {
   const source = read(file);
-  const opens = [...source.matchAll(/<main\b[^>]*>|<section className=\{styles\.screen\}[^>]*>/g)].map((m) => m[0]);
+  const opens = [...source.matchAll(/<main\b[^>]*>|<section className=\{(?:styles|handover)\.screen\}[^>]*>/g)].map((m) => m[0]);
   if (!opens.length) continue;
   for (const open of opens) {
     roots++;

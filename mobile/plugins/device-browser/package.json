@@ -1,0 +1,11 @@
+{
+  "name": "oneulstart-device-browser",
+  "private": true,
+  "version": "1.0.0",
+  "description": "오늘창업 앱 부품 — 기기 안 브라우저(서버 브라우저를 막는 사이트를 손님 휴대폰 안에서 열고, 같은 엔진의 걸음을 실행한다)",
+  "files": ["ios/Sources", "android/src/main/", "android/build.gradle", "Package.swift"],
+  "capacitor": {
+    "ios": { "src": "ios" },
+    "android": { "src": "android" }
+  }
+}
