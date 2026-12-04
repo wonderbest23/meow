@@ -15,7 +15,7 @@ import type { TaskProgressContent } from "./progress";
 export type PushRegistration = { deviceId: string; token: string; platform: "ios" | "android"; appBuild: string | null; taskProgress: boolean; contentHidden: boolean;
   /** 아이폰 17.2 이상: 서버가 진행 표시를 새로 띄우는 토큰(참고 앱은 푸시를 받은 앱이 진행 알림을 만든다 — 아이폰에서 같은 일을 하는 길) */
   startToken: string | null };
-export type PushDevice = PushRegistration & { userId: string; accountTag: string; disabledAt: string | null };
+export type PushDevice = PushRegistration & { userId: string; accountTag: string; disabledAt: string | null; lastSeenAt?: string | null };
 export type ProgressDisplay = { deviceId: string; displayId: string; userId: string; activityToken: string | null; stamp: number; content: TaskProgressContent | null; endedAt: string | null };
 
 /** 같은 표의 앱 줄 — 아이폰은 애플(APNs) 직접, 안드로이드는 파이어베이스(FCM). 웹 푸시 줄은 'webpush' */
@@ -75,7 +75,7 @@ export function memoryPushStore(): PushDeviceStore {
   return {
     async register(userId, accountTag, reg) {
       devices = devices.filter((device) => device.deviceId !== reg.deviceId);
-      devices.push({ ...reg, userId, accountTag, disabledAt: null });
+      devices.push({ ...reg, userId, accountTag, disabledAt: null, lastSeenAt: new Date().toISOString() });
     },
     async remove(userId, deviceId) {
       const before = devices.length;
@@ -104,9 +104,9 @@ export function memoryPushStore(): PushDeviceStore {
 
 type DbError = { code?: string } | null;
 function check(error: DbError) { if (error) throw new Error(`push db ${error.code ?? "error"}`); }
-type DeviceRow = { device_id: string; user_id: string; platform: "ios" | "android"; token: string; start_token: string | null; app_build: string | null; task_progress: boolean; content_hidden: boolean; account_tag: string; disabled_at: string | null };
+type DeviceRow = { device_id: string; user_id: string; platform: "ios" | "android"; token: string; start_token: string | null; app_build: string | null; task_progress: boolean; content_hidden: boolean; account_tag: string; disabled_at: string | null; last_seen_at?: string | null };
 type DisplayRow = { device_id: string; display_id: string; user_id: string; activity_token: string | null; stamp: number | string; content: TaskProgressContent | null; ended_at: string | null };
-const device = (row: DeviceRow): PushDevice => ({ deviceId: row.device_id, userId: row.user_id, platform: row.platform, token: row.token, startToken: row.start_token, appBuild: row.app_build, taskProgress: row.task_progress, contentHidden: row.content_hidden, accountTag: row.account_tag, disabledAt: row.disabled_at });
+const device = (row: DeviceRow): PushDevice => ({ deviceId: row.device_id, userId: row.user_id, platform: row.platform, token: row.token, startToken: row.start_token, appBuild: row.app_build, taskProgress: row.task_progress, contentHidden: row.content_hidden, accountTag: row.account_tag, disabledAt: row.disabled_at, lastSeenAt: row.last_seen_at ?? null });
 const display = (row: DisplayRow): ProgressDisplay => ({ deviceId: row.device_id, displayId: row.display_id, userId: row.user_id, activityToken: row.activity_token, stamp: Number(row.stamp) || 0, content: row.content, endedAt: row.ended_at });
 
 /** 운영 DB 구현 — 표가 없거나 DB 오류면 던진다(부르는 쪽이 '알림 없음'으로 끝낸다) */
@@ -122,7 +122,7 @@ export function supabasePushStore(db: SupabaseClient): PushDeviceStore {
       return result.count ?? 0;
     },
     async list(userId) {
-      const result = await db.from("push_devices").select("device_id,user_id,platform,token,start_token,app_build,task_progress,content_hidden,account_tag,disabled_at").eq("user_id", userId).in("provider", [...APP_PROVIDERS]);
+      const result = await db.from("push_devices").select("device_id,user_id,platform,token,start_token,app_build,task_progress,content_hidden,account_tag,disabled_at,last_seen_at").eq("user_id", userId).in("provider", [...APP_PROVIDERS]);
       check(result.error);
       return ((result.data ?? []) as DeviceRow[]).map(device);
     },

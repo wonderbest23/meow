@@ -1,0 +1,49 @@
+/*
+ * 휴대폰 금고 줄 · 설정 시트 · 옮기기 카드. 색은 --ui-* 토큰이 맞으면 토큰, 없으면 23 문서 값을 그대로(이 파일에만).
+ * 대입: 23 문서 C-11(설정 줄 묶음 — 묶음 배경 #000 5% · 모서리 20 · 줄 52 · 좌우 24 · 이름 16 중간 · 값 16 #000 50% · 묶음 이름 14 중간 · 아래 단추 328×62)
+ * 대입: 23 문서 A-8(옮기기 카드 — 가운데 너비 300 · 모서리 33 · 배경 흰 70% · 뒤 막 검정 20% · 열쇠 칸 #000 5% · 아이콘 #000 40% · 코드 칸 #000 3% · 0.2초 0.95 배에서)
+ */
+.line { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 52px; margin: 0 0 16px; padding: 0 24px; border: 0; border-radius: 20px; background: rgb(0 0 0 / 0.05); color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; }
+.line:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.lineIcon { flex: none; width: 20px; height: 20px; color: rgb(0 0 0 / 0.4); }
+.lineText { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 22px; word-break: keep-all; }
+.chev { flex: none; width: 18px; height: 18px; color: rgb(0 0 0 / 0.5); }
+
+.group { display: grid; gap: 8px; margin: 0 0 20px; }
+.groupLabel { margin: 0; padding-inline: 8px; color: var(--ui-ink); font-size: 14px; font-weight: 500; line-height: 18px; }
+.rows { display: grid; overflow: hidden; border-radius: 20px; background: rgb(0 0 0 / 0.05); }
+.rows > * + * { border-top: 1px solid var(--ui-hair); }
+.row { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 52px; margin: 0; padding: 6px 24px; border: 0; background: transparent; color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 500; line-height: 22px; text-align: left; }
+button.row { cursor: pointer; }
+button.row:disabled { cursor: default; opacity: 0.5; }
+.row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 20px; }
+.rowText { display: grid; flex: 1; min-width: 0; }
+.rowSub { color: rgb(0 0 0 / 0.5); font-size: 14px; font-weight: 400; line-height: 18px; }
+.value { flex: none; color: rgb(0 0 0 / 0.5); font-size: 16px; font-weight: 400; }
+.danger { color: #e5484d; }
+.mine { flex: none; padding: 2px 8px; border-radius: 999px; background: rgb(0 0 0 / 0.05); color: rgb(0 0 0 / 0.5); font-size: 12px; font-weight: 500; }
+.small { flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgb(0 0 0 / 0.05); color: #e5484d; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+
+.days { display: flex; gap: 8px; padding: 12px 16px; }
+.day { flex: 1; min-height: 40px; border: 0; border-radius: 999px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.day[aria-pressed="true"] { background: #000000; color: #ffffff; }
+.day:disabled { cursor: default; opacity: 0.5; }
+.note { margin: 0; padding: 0 24px 12px; color: rgb(0 0 0 / 0.5); font-size: 14px; line-height: 20px; word-break: keep-all; }
+.alert { margin: 0 0 12px; padding: 0 8px; color: #e5484d; font-size: 14px; line-height: 20px; word-break: keep-all; }
+
+.bottom { display: block; box-sizing: border-box; width: 100%; max-width: 328px; min-height: 62px; margin: 8px auto 0; border: 0; border-radius: 31px; background: rgb(0 0 0 / 0.05); color: #e5484d; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+
+/* 옮기기 카드(A-8) */
+.dim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 0.2); }
+.card { box-sizing: border-box; width: 300px; max-width: 100%; padding: 28px 20px 20px; border-radius: 33px; background: rgb(255 255 255 / 0.7); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); color: #000000; text-align: center; animation: vault-card-in .2s ease-out; }
+.keyTile { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 16px; background: rgb(0 0 0 / 0.05); color: rgb(0 0 0 / 0.4); }
+.cardTitle { margin: 0 0 8px; font-size: 20px; font-weight: 700; line-height: 26px; word-break: keep-all; }
+.cardText { margin: 0 0 16px; color: rgb(0 0 0 / 0.5); font-size: 15px; line-height: 21px; word-break: keep-all; }
+.code { display: flex; justify-content: center; gap: 6px; margin: 0 0 12px; }
+.code span { display: grid; place-items: center; width: 36px; height: 48px; border-radius: 12px; background: rgb(0 0 0 / 0.03); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.warn { margin: 0 0 16px; color: rgb(0 0 0 / 0.5); font-size: 13px; line-height: 18px; word-break: keep-all; }
+.primary { display: block; width: 100%; min-height: 50px; margin: 0 0 8px; border: 0; border-radius: 25px; background: #000000; color: #ffffff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.secondary { display: block; width: 100%; min-height: 44px; border: 0; background: transparent; color: rgb(0 0 0 / 0.5); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+@keyframes vault-card-in { from { transform: scale(0.95); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+/* 어두운 모양(23 문서 A-8 #424651 74% · 막 40%)은 사이트가 밝은 모양 하나라 쓰지 않는다 */

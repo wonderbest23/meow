@@ -189,6 +189,15 @@ export class PhoneKeyManager {
     return true;
   }
 
+  /** 웹의 '모든 기기 금고 접근 끄기'(명세 06 7-3 분실) — 서명 없이 끈다. 끄기는 접근을 줄이기만 해서 기기 서명이 필요 없다(켜기는 늘 휴대폰 서명).
+   *  Workers 만 부른다(x-agent-key). 끈 시각은 이 서버 시계 — 그 전에 받은 도전값으로 만든 허락은 받지 않는다 */
+  async forceOff(userId: string): Promise<void> {
+    const alias = await this.aliasOf(userId);
+    this.#forget(alias);
+    this.#offAt.set(alias, this.now());
+    this.#phoneOwners.add(alias);
+  }
+
   /** 작업 시작 때 Workers 가 '이 손님은 휴대폰 금고' 라고 알려 준다(재시작 뒤에도 서버 금고로 새 항목을 만들지 않게) */
   markPhone(alias: string) { this.#phoneOwners.add(alias); }
   custodyOf(alias: string): "phone" | "server" { return this.#phoneOwners.has(alias) ? "phone" : "server"; }

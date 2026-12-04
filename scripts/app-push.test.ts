@@ -423,7 +423,7 @@ const DEVICE_A = "11111111-2222-4333-8444-555555555555", DEVICE_B = "99999999-22
   for (const name of ["start_token", "task_progress", "account_tag"]) assert.match(appSql, new RegExp(`alter table public\\.push_devices add column if not exists ${name}\\b`), `push_devices.${name} 는 칸 더하기로`);
   for (const line of appSql.split("\n").filter((item) => /add column/.test(item) && /not null/.test(item))) assert.match(line, /default /, `NOT NULL 칸은 기본값과 함께 — ${line.trim()}`);
   assert.match(appSql, /to_regclass\('public\.push_devices'\) is null then\s*raise exception/, "push_devices 가 없으면 칸이 빠진 채 지나가지 않고 멈춘다");
-  const sql = appSql + read("supabase/migrations/20261206140200_vault_device_keys.sql");
+  const sql = appSql + read("supabase/migrations/20261206140200_vault_device_keys.sql") + read("supabase/migrations/20261207150000_vault_transfers.sql");
   const created = [...sql.matchAll(/create table if not exists public\.(\w+)/g)].map((match) => match[1]).sort();
   assert.deepEqual(APP_DEVICE_TABLES.map((item) => item.table).sort(), created, "새 표는 모두 탈퇴 삭제 목록에");
   const rows: Record<string, Array<Record<string, string>>> = Object.fromEntries(created.map((table) => [table, [{ user_id: USER_A }, { user_id: USER_A }, { user_id: USER_B }]]));

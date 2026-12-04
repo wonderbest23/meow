@@ -99,6 +99,7 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261206140100_app_push_columns.sql", feature: "앱 알림(아이폰 · 안드로이드) — 기기 칸(push_devices 에 더함) · 진행 표시", tables: ["push_progress_displays"], columns: [["push_devices", "start_token"], ["push_devices", "task_progress"], ["push_devices", "account_tag"]], onlyWhen: { env: "PUSH_ENABLED", label: "앱 알림을 켠 경우" } },
   { file: "20261206140200_vault_device_keys.sql", feature: "휴대폰 금고 열쇠 — 계정 공개키 · 허락 기간", tables: ["agent_vault_account_keys", "agent_vault_delegation"], onlyWhen: { env: "PHONE_VAULT_ENABLED", label: "휴대폰 금고 열쇠를 켠 경우" } },
   { file: "20261207130000_vault_server_access.sql", feature: "서버 금고 접근 허락(기간 · 끄기 · 오늘창업을 열면 갱신 — 없으면 허락을 켠 금고 API 가 서버 금고 줄을 내주지 않아요)", columns: [["agent_vault_delegation", "owner_alias"], ["agent_vault_delegation", "server_renewed_at"], ["agent_vault_delegation", "server_not_after"]], onlyWhen: { env: "AGENT_VAULT_ACCESS_ENABLED", label: "서버 금고 접근 허락을 켠 경우" } },
+  { file: "20261207150000_vault_transfers.sql", feature: "휴대폰 금고 — 새 휴대폰으로 열쇠 옮기기(6자리 숫자 확인, 10분)", tables: ["agent_vault_transfers"], onlyWhen: { env: "PHONE_VAULT_ENABLED", label: "휴대폰 금고 열쇠를 켠 경우" } },
   { file: "20261014120000_iap_payment_methods.sql", feature: "앱 인앱결제(애플·구글) 결제 기록(없으면 앱 결제가 반영되지 않아요)", manual: "payment_orders 결제 수단 제약에 APPLE_IAP·GOOGLE_IAP 가 있는지 SQL 편집기에서 확인" },
 ];
 

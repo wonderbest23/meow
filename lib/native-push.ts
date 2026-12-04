@@ -26,7 +26,7 @@ type VaultPlugin = {
 };
 type CapacitorLike = { Plugins?: Record<string, unknown>; registerPlugin?: (name: string) => unknown };
 
-function plugin<T>(name: string): T | null {
+export function plugin<T>(name: string): T | null {
   if (typeof window === "undefined" || !nativePlatform()) return null;
   // 앱이 거절할 화면(우리 사이트가 아닌 곳)에서는 부르지 않는다 — 거절은 console.error 로 남는다(lib/native-caller.ts)
   if (!trustedNativeCaller(window.location)) return null;
@@ -35,6 +35,11 @@ function plugin<T>(name: string): T | null {
 }
 const SYNCED = "oneul.push.synced", ASKED = "oneul.push.asked", RENEWED = "oneul.vault.renewedAt";
 const store = { get: (key: string) => { try { return localStorage.getItem(key); } catch { return null; } }, set: (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* 사생활 모드 */ } }, del: (key: string) => { try { localStorage.removeItem(key); } catch { /* 없음 */ } } };
+/** 이 앱 기기 번호(앱 알림 등록 때 적어 둔 것) — 옮기기에서 새 휴대폰 자신에게 알림을 보내지 않게 */
+export function appDeviceId(): string | null {
+  const last = store.get(SYNCED);
+  try { return last ? (JSON.parse(last) as { deviceId?: string }).deviceId ?? null : null; } catch { return null; }
+}
 const post = (url: string, body: unknown, method = "POST") => fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
 
 export async function saveActivityToken(deviceId: string, displayId: string, token: string) {
