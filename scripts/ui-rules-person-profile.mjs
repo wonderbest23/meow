@@ -13,7 +13,7 @@ async function profileLook(page) {
     const q = (s) => document.querySelector(s), cs = (el) => getComputedStyle(el), box = (el) => el.getBoundingClientRect();
     const screen = q("[data-person-profile]"), face = q("[data-person-big-face]"), name = q("[data-person-profile] h1"), ask = q("[data-person-ask]"), card = q("[data-person-card]"), more = q("[data-person-more]"), back = q("[data-person-back]");
     if (!screen || !face || !name || !ask || !card || !more || !back) return null;
-    const rows = [...card.querySelectorAll("[data-person-row]")].map((row) => { const label = row.querySelector("span"), value = row.querySelectorAll(":scope > span")[1]; return { height: Math.round(box(row).height), label: { size: cs(label).fontSize, color: rgb(cs(label).color) }, value: value ? { size: cs(value).fontSize, color: rgb(cs(value).color) } : null, chevron: row.querySelector("svg") ? rgb(cs(row.querySelector("svg")).color) : null, divider: getComputedStyle(row, "::before").content !== "none" ? rgb(getComputedStyle(row, "::before").backgroundColor) : null }; });
+    const rows = [...card.querySelectorAll("[data-person-row]")].map((row) => { const label = row.querySelector("span"), value = row.querySelectorAll(":scope > span")[1]; return { text: label?.innerText.trim(), height: Math.round(box(row).height), label: { size: cs(label).fontSize, color: rgb(cs(label).color) }, value: value ? { size: cs(value).fontSize, color: rgb(cs(value).color) } : null, chevron: row.querySelector("svg") ? rgb(cs(row.querySelector("svg")).color) : null, divider: getComputedStyle(row, "::before").content !== "none" ? rgb(getComputedStyle(row, "::before").backgroundColor) : null }; });
     const dots = card.querySelector("[data-person-dots]");
     return { bg: rgb(cs(screen).backgroundColor), width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, tabs: Boolean(q("[data-talk-tabs]")),
       back: { w: Math.round(box(back).width), left: Math.round(box(back).left) }, more: { w: Math.round(box(more).width), right: Math.round(document.documentElement.clientWidth - box(more).right) },
@@ -69,16 +69,17 @@ export async function personProfile(page, base, width, who, violations, check, s
   want(p.line.size === "15px" && p.line.color === "rgb(127,127,127)" && p.line.align === "center", `설명 ${JSON.stringify(p.line)} ≠ 15 #7F7F7F 가운데`);
   want(p.ask.h === 48 && p.ask.bg === "rgb(0,0,0)" && p.ask.color === "rgb(255,255,255)" && p.ask.size === "16px" && p.ask.pill, `[AI에게 부탁하기] ${JSON.stringify(p.ask)} ≠ 검정 알약 48 · 흰 16`);
   want(p.card.bg === "rgb(250,250,250)" && p.card.radius === "24px" && p.card.left === 20 && p.card.right === 20 && Math.abs(p.card.gap - 32) <= 1, `카드 ${JSON.stringify(p.card)} ≠ #FAFAFA r24 · 좌우 20 · 알약 아래 32`);
-  want(p.rows.length === 2 && p.rows.every((row) => row.height === 52 && row.label.size === "17px" && row.label.color === "rgb(0,0,0)" && row.value?.size === "15px" && row.value?.color === "rgb(125,125,125)"), `줄 ${JSON.stringify(p.rows)} ≠ 52 · 이름 17 #000 · 값 15 #7D7D7D`);
-  want(p.rows[1]?.divider === "rgb(225,225,225)" && p.rows[1]?.chevron === "rgb(175,175,175)", `둘째 줄 구분선 #E1E1E1 · › #AFAFAF 가 아니에요(${JSON.stringify(p.rows[1])})`);
+  want(p.rows.length === 4 && p.rows.every((row) => row.height === 52 && row.label.size === "17px" && row.label.color === "rgb(0,0,0)" && row.value?.size === "15px" && row.value?.color === "rgb(125,125,125)"), `줄 ${JSON.stringify(p.rows)} ≠ 52 · 이름 17 #000 · 값 15 #7D7D7D`);
+  want(p.rows.slice(1).every((row) => row.divider === "rgb(225,225,225)" && row.chevron === "rgb(175,175,175)"), `둘째 줄부터 구분선 #E1E1E1 · › #AFAFAF 가 아니에요(${JSON.stringify(p.rows.slice(1))})`);
+  want(JSON.stringify(p.rows.map((row) => row.text)) === JSON.stringify(["나와의 관계", "정보 공개 범위", "연락처 그룹", "AI에게 당부"]), `줄 순서 ${JSON.stringify(p.rows.map((row) => row.text))} ≠ 관계 · 공개 범위 · 연락처 그룹 · 당부(실측 12-4-b)`);
   want(p.dots?.w === 8 && p.dots?.on === "1", `공개 범위 점 아이콘 8 · 기본 1단계가 아니에요(${JSON.stringify(p.dots)})`);
   want(p.scroll <= p.width, `가로 넘침(${p.scroll} > ${p.width})`);
   await check(page, `사람 프로필(${who})`, width);
   // ⋯ 메뉴
   await tap(page, "[data-person-more]"); await sleep(200);
-  const menu = await page.evaluate(() => { const m = document.querySelector("[data-person-menu]"); if (!m) return null; const s = getComputedStyle(m), b = m.getBoundingClientRect(), item = m.querySelector("button"); return { w: Math.round(b.width), radius: s.borderTopLeftRadius, items: [...m.querySelectorAll("button")].map((el) => el.innerText.trim()), color: getComputedStyle(item).color.replace(/\s+/g, ""), h: Math.round(item.getBoundingClientRect().height), right: Math.round(document.documentElement.clientWidth - b.right) }; });
+  const menu = await page.evaluate(() => { const m = document.querySelector("[data-person-menu]"); if (!m) return null; const s = getComputedStyle(m), b = m.getBoundingClientRect(), item = m.querySelector("[data-person-remove]"), first = m.querySelector("button"); return { first: getComputedStyle(first).color.replace(/\s+/g, ""), w: Math.round(b.width), radius: s.borderTopLeftRadius, items: [...m.querySelectorAll("button")].map((el) => el.innerText.trim()), color: getComputedStyle(item).color.replace(/\s+/g, ""), h: Math.round(item.getBoundingClientRect().height), right: Math.round(document.documentElement.clientWidth - b.right) }; });
   if (shot) await shot("12-4-c-메뉴");
-  want(menu && menu.w === 170 && menu.radius === "20px" && menu.h === 36 && menu.right === 28 && menu.color === "rgb(249,110,110)" && JSON.stringify(menu.items) === JSON.stringify(["연락처 삭제"]), `⋯ 메뉴 ${JSON.stringify(menu)} ≠ 너비 170 · r20 · 줄 36 · 오른쪽 28 · 빨간 '연락처 삭제' 하나`);
+  want(menu && menu.w === 170 && menu.radius === "20px" && menu.h === 36 && menu.right === 28 && menu.color === "rgb(249,110,110)" && menu.first === "rgb(76,76,76)" && JSON.stringify(menu.items) === JSON.stringify(["이름 바꾸기", "차단", "연락처 삭제"]), `⋯ 메뉴 ${JSON.stringify(menu)} ≠ 너비 170 · r20 · 줄 36 · 오른쪽 28 · 이름 바꾸기 · 차단 · 빨간 연락처 삭제(실측 12-4-c)`);
   await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))); await sleep(150);
   want(!(await page.$("[data-person-menu]")), "Esc 로 메뉴가 닫히지 않아요");
   // 공개 범위 단계
@@ -112,6 +113,48 @@ export async function personProfile(page, base, width, who, violations, check, s
   await page.waitForSelector("[data-person-ask]", { timeout: 15000 }).catch(() => {});
   await sleep(250);
   want((await profileLook(page))?.dots?.on === "4", "고른 단계(4)가 프로필 값에 보이지 않아요");
+  // 줄 ①③④ · 이름 바꾸기 · 차단 — 고치는 시트(구현(대입) 공개 범위 '자세히' 시트 틀)에서 저장하면 줄 값이 바뀐다
+  const type = (text) => page.evaluate((value) => { const el = document.querySelector("[data-person-edit-input]"); if (!el) return false; const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); return true; }, text);
+  const rowValue = (id) => page.evaluate((key) => document.querySelector(`[data-person-row=${key}]`)?.querySelectorAll(":scope > span")[1]?.innerText.trim() ?? null, id);
+  want((await rowValue("relation")) === "없음" && (await rowValue("note")) === "없음", "적지 않은 관계 · 당부 값이 '없음'이 아니에요");
+  await tap(page, "[data-person-row=group]"); await sleep(250);
+  const sheet = await page.evaluate(() => { const f = document.querySelector("[data-person-edit=group]"), save = document.querySelector("[data-person-edit-save]"); return f && save ? { save: Math.round(save.getBoundingClientRect().height), color: getComputedStyle(save).color.replace(/\s+/g, "") } : null; });
+  const chip = await page.evaluate(() => { const c = document.querySelector("[data-person-edit-group=staff]"); return c ? { h: Math.round(c.getBoundingClientRect().height), bg: getComputedStyle(c).backgroundColor.replace(/\s+/g, "") } : null; });
+  want(sheet && sheet.save === 48 && sheet.color === "rgb(71,151,239)", `연락처 그룹 시트 '완료' ${JSON.stringify(sheet)} ≠ 파랑 #4797EF 글 단추(실측 12-16-a)`);
+  want(chip && chip.h === 31 && chip.bg === "rgb(0,0,0)", `고른 그룹 칩 ${JSON.stringify(chip)} ≠ 31 검정(앱 코드 23 C-11)`);
+  if (shot) await shot("12-4-f-연락처그룹-시트");
+  await tap(page, "[data-person-edit-group=partner]"); await tap(page, "[data-person-edit-save]"); await sleep(250);
+  want((await rowValue("group")) === "거래처", `연락처 그룹을 거래처로 저장해도 줄 값이 ${await rowValue("group")} 이에요`);
+  await tap(page, "[data-person-row=relation]"); await sleep(250);
+  want(await type("홀 매니저"), "관계 시트에 글 칸이 없어요");
+  await tap(page, "[data-person-edit-save]"); await sleep(250);
+  want((await rowValue("relation")) === "홀 매니저", "관계를 저장해도 줄 값이 바뀌지 않아요");
+  await tap(page, "[data-person-row=note]"); await sleep(250);
+  want(await type("오후에만 연락해 줘"), "당부 시트에 글 칸이 없어요");
+  const note = await page.evaluate(() => { const el = document.querySelector("[data-person-edit=note] textarea"); if (!el) return null; const cs = getComputedStyle(el); return { h: Math.round(el.getBoundingClientRect().height), bg: cs.backgroundColor.replace(/\s+/g, ""), radius: cs.borderTopLeftRadius, size: cs.fontSize }; });
+  want(note && note.h === 283 && note.bg === "rgb(239,239,239)" && note.radius === "20px" && note.size === "18px", `당부 상자 ${JSON.stringify(note)} ≠ #EFEFEF 283 r20 · 18(실측 12-16-c)`);
+  if (shot) await shot("12-4-g-당부-시트");
+  await tap(page, "[data-person-edit-save]"); await sleep(250);
+  want((await rowValue("note")) === "오후에만 연락해 줘", "당부를 저장해도 줄 값이 바뀌지 않아요");
+  const renamed = `${who} 님`;
+  await tap(page, "[data-person-more]"); await sleep(200); await tap(page, "[data-person-rename]"); await sleep(250);
+  want(await type(renamed), "이름 바꾸기 시트에 글 칸이 없어요");
+  const rename = await page.evaluate(() => { const i = document.querySelector("[data-person-edit=name] [data-person-edit-input]"), s = document.querySelector("[data-person-edit=name] [data-person-edit-save]"), c = document.querySelector("[data-person-edit=name] [data-person-edit-cancel]"); if (!i || !s || !c) return null; const cs = (el) => getComputedStyle(el), r = (el) => el.getBoundingClientRect(); return { h: Math.round(r(i).height), bg: cs(i).backgroundColor.replace(/\s+/g, ""), radius: cs(i).borderTopLeftRadius, save: [Math.round(r(s).width) >= 70, Math.round(r(s).height), cs(s).backgroundColor.replace(/\s+/g, "")], cancel: cs(c).color.replace(/\s+/g, ""), right: r(s).left > r(c).left }; });
+  want(rename && rename.h === 48 && rename.bg === "rgb(247,247,247)" && rename.radius === "16px" && rename.save[0] && rename.save[1] === 48 && rename.save[2] === "rgb(0,0,0)" && rename.cancel === "rgb(127,127,127)" && rename.right, `이름 바꾸기 시트 ${JSON.stringify(rename)} ≠ 칸 #F7F7F7 48 r16 · 취소 #7F7F7F · 저장 검정 알약 70×48 오른쪽(실측 12-16-d)`);
+  if (shot) await shot("12-16-d-이름바꾸기");
+  await tap(page, "[data-person-edit-save]"); await sleep(250);
+  want((await page.evaluate(() => document.querySelector("[data-person-profile] h1")?.innerText.trim())) === renamed, "이름 바꾸기가 프로필 이름에 보이지 않아요");
+  await tap(page, "[data-person-more]"); await sleep(200); await tap(page, "[data-person-block]"); await sleep(250);
+  want(await page.evaluate(() => Boolean(document.querySelector("[data-person-edit=block]")) && Boolean(document.querySelector("[data-person-ask]"))), "차단은 확인 시트를 먼저 띄워야 해요(앱 코드 confirm_destructive)");
+  await tap(page, "[data-person-edit-save]"); await sleep(250);
+  want(await page.evaluate(() => Boolean(document.querySelector("[data-person-blocked]")) && !document.querySelector("[data-person-ask]")), "차단해도 [AI에게 부탁하기]가 남아 있어요");
+  if (shot) await shot("12-4-h-차단");
+  await tap(page, "[data-person-more]"); await sleep(200);
+  want((await page.evaluate(() => document.querySelector("[data-person-block]")?.innerText.trim())) === "차단 풀기", "차단한 뒤 메뉴가 '차단 풀기'가 아니에요");
+  await tap(page, "[data-person-block]"); await sleep(250);
+  want(await page.evaluate(() => Boolean(document.querySelector("[data-person-ask]"))), "차단을 풀어도 [AI에게 부탁하기]가 돌아오지 않아요");
+  await check(page, `사람 프로필 고친 뒤(${who})`, width);
+  who = renamed;
   await tap(page, "[data-person-more]"); await sleep(200);
   await tap(page, "[data-person-remove]");
   await page.waitForSelector("[data-people]", { timeout: 15000 }).catch(() => {});

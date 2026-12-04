@@ -24,7 +24,29 @@
 .card { margin: 32px 4px 0; overflow: hidden; border-radius: 24px; background: #fafafa; }
 .row { position: relative; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 52px; padding: 0 20px; color: #000000; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .row + .row::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px; height: 1px; background: #e1e1e1; }
-a.row:active { background: #f2f2f2; }
+a.row:active, button.row:active { background: #f2f2f2; }
+button.row { margin: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+button.row:focus-visible, a.row:focus-visible { outline: 2px solid #000000; outline-offset: -2px; }
+.noteValue { display: block; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 고치는 시트(PersonEdit) — 값은 lib/talk/cards-rest-values.json person(앱 코드 23 C-11). 글 칸 · 칩은 좌우 4(시트 안쪽 16 + 4 = 실측 큰 단추 좌우 20) */
+.editTitle { margin: 16px 0 16px calc(var(--rc-p-sheet-left) - 16px); color: #000000; font-size: var(--rc-p-sheet-title); font-weight: 700; }
+.editHead { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin: 8px 0 12px calc(var(--rc-p-group-left) - 16px); }
+.editGroupTitle { margin: 0; color: #000000; font-size: var(--rc-p-done); font-weight: 700; }
+.editDone { min-width: 48px; height: 48px; padding: 0 4px; border: 0; background: none; color: var(--rc-p-done-color); font: inherit; font-size: var(--rc-p-done); cursor: pointer; }
+.editInput { display: block; box-sizing: border-box; width: 100%; height: var(--rc-p-input-h); margin: 0; padding: 0 var(--rc-p-input-pad); border: 0; border-radius: var(--rc-p-input-radius); background: var(--rc-p-input-bg); color: #000000; font: inherit; font-size: var(--rc-p-input-size); outline: 0; }
+.editInput::placeholder { color: var(--rc-p-hint); opacity: 1; }
+.editInput:focus-visible { box-shadow: inset 0 0 0 1px #000000; }
+.editNote { height: var(--rc-p-note-h); padding-top: 14px; padding-bottom: 14px; border-radius: var(--rc-p-note-radius); background: var(--rc-p-note-bg); font-size: var(--rc-p-note-size) !important; line-height: 1.45; resize: none; }
+.editChips { display: flex; flex-wrap: wrap; gap: var(--rc-p-chip-gap); margin: 0 4px 16px; }
+.editChip { box-sizing: border-box; height: var(--rc-p-chip-h); margin: 0; padding: 0 14px; border: 0; border-radius: 999px; background: var(--rc-p-chip-off-bg); color: var(--rc-p-chip-off-fg); font: inherit; font-size: var(--rc-p-chip-size); font-weight: 500; cursor: pointer; }
+.editChip[aria-checked=true] { background: var(--rc-p-chip-on-bg); color: var(--rc-p-chip-on-fg); }
+.editChip:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+.editLine { margin: 0 4px; color: #7f7f7f; font-size: 16px; line-height: 23px; word-break: keep-all; }
+.editActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.editCancel { height: var(--rc-p-save-h); padding: 0 12px; border: 0; background: none; color: var(--rc-p-cancel-color); font: inherit; font-size: var(--rc-p-cancel); cursor: pointer; }
+.editSave { min-width: var(--rc-p-save-w); height: var(--rc-p-save-h); padding: 0 18px; border: 0; border-radius: 999px; background: var(--rc-p-save-bg); color: var(--rc-p-save-fg); font: inherit; font-size: var(--rc-p-cancel); font-weight: 600; cursor: pointer; }
+.editSave:disabled { opacity: 0.4; cursor: default; }
+.editDanger.editDanger { background: var(--rc-p-danger); }
 .label { flex: 1; min-width: 0; overflow: hidden; color: #000000; font-size: 17px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .value { display: inline-flex; flex: none; align-items: center; gap: 8px; color: #7d7d7d; font-size: 15px; line-height: 20px; }
 .chevron { flex: none; width: 20px; height: 20px; color: #afafaf; }

@@ -14,6 +14,8 @@ import { StatusBadge } from "../../../components/status-badge";
 import { TalkPill } from "../../../components/talk-pill";
 import { APPROVAL_DECLINE } from "../../../lib/agent/run/approval";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
+import { TalkRestCard } from "../../../components/talk-rest-cards";
+import { isRestCard, type RestState } from "../../../lib/talk/cards-rest";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
@@ -49,7 +51,7 @@ export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome
 /** 답한 승인 카드의 썸네일 — 이 기기 메모리에만 둔다(대화 기록 · 저장소에 넣지 않는다. 새로 열면 썸네일 없이 보인다) */
 const APPROVAL_THUMBS = new Map<string, string>();
 export const rememberApprovalThumb = (cardId: string, thumb: string) => { APPROVAL_THUMBS.set(cardId, thumb); if (APPROVAL_THUMBS.size > 20) APPROVAL_THUMBS.delete(APPROVAL_THUMBS.keys().next().value!); };
-export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onCall }: { /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; /** (끝난 브라우저 카드) 이 카드 뒤에 손님이 이미 다시 열어 달라고 했다 — 대화 기록에서(lib/talk/reopen.ts reopenAsked) */ reopened?: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void }) {
+export function TalkCardView({ rest, onRestOpened, card, live, hasPlan, reopened = false, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onCall }: { /** 대화 카드 나머지의 상태(lib/talk/cards-rest.ts restStates) */ rest?: RestState; onRestOpened?(id: string): void; /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; /** (끝난 브라우저 카드) 이 카드 뒤에 손님이 이미 다시 열어 달라고 했다 — 대화 기록에서(lib/talk/reopen.ts reopenAsked) */ reopened?: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void }) {
   // 답한 승인 카드 — 단추 없이 답한 모양(회색 + ✓). 질문 말풍선도 그 아래 그대로
   if (card.kind === "approval") return <div className={styles.run} data-talk-card="approval">
     <AgentApprovalCard view={{ title: card.title, ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), ...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {}), pairs: card.pairs, verb: card.verb, question: card.question }} chosen={card.chosen} questionClassName={styles.ai} />
@@ -63,6 +65,8 @@ export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, on
   if (card.kind === "artifact") return <ArtifactCard card={card} />;
   // 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것(작업 서버 자료로 코드가 만든 카드, 참고 앱 실측 명세 16 §2). 단추 없음 · 상품 줄은 새 창 링크
   if (card.kind === "compare") return <div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={card.compare} /></div>;
+  // 대화 카드 나머지(lib/talk/cards-rest.ts) — 답함 · 대체 상태는 Talk 가 대화 기록에서 계산해 rest 로 준다
+  if (isRestCard(card)) return <div className={styles.run} data-talk-card={card.kind}><TalkRestCard card={card} state={rest ?? { state: "waiting" }} onSay={onSay} {...(onRestOpened ? { onOpened: onRestOpened } : {})} /></div>;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />

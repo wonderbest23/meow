@@ -28,6 +28,7 @@ import { scheduleToolDeps } from "../../../lib/schedule/server";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
 import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
+import { restCardsOn } from "../../../lib/talk/cards-rest";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -123,6 +124,8 @@ export async function POST(request: Request) {
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
           // 예약 초안(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만. 확정은 손님 단추(/api/talk/actions)뿐(lib/schedule/tool.ts)
           schedule: scheduleToolDeps(identity, agentDeps.isOperator(identity.email), { planId: () => context.planId, autonomy: autonomy ? normalizeAutonomy(autonomy) : null }),
+          // 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만(lib/talk/cards-rest.ts)
+          restCards: restCardsOn(agentDeps.isOperator(identity.email)),
         };
         // 기억(TALK_MEMORY_ENABLED + 운영자만, lib/talk/memory.ts) — 켜져 있으면 기억 도구를 더하고 상태 블록 끝에 기억 칸(자료일 뿐 지시가 아니다)을 싣는다. 지침은 기억 내용과 상관없이 같다
         const memory = talkMemoryServer({ operator: agentDeps.isOperator(identity.email) });

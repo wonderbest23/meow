@@ -14,7 +14,10 @@ export const PEOPLE_GROUPS = [
 export type PeopleGroupId = (typeof PEOPLE_GROUPS)[number]["id"];
 /** 공개 범위 단계 — AI 가 이 사람과 이야기할 때 사장님에 대해 어디까지 말할지(참고 앱 실측 명세 10 §12-4: 4단계 · 채운 점 수 = 단계 · 기본 = 가장 적게). 없으면 1 */
 export type PersonLevel = 1 | 2 | 3 | 4;
-export type Person = { id: string; name: string; group: PeopleGroupId; at: number; level?: PersonLevel };
+/** relation: 나와의 관계(손님이 적은 말, 예: 거래처 사장님) · note: 이 사람과 관련해 AI 에게 주는 당부 · blocked: 차단(AI 가 이 사람 일을 맡지 않는다) */
+export type Person = { id: string; name: string; group: PeopleGroupId; at: number; level?: PersonLevel; relation?: string; note?: string; blocked?: boolean };
+export const PERSON_RELATION_MAX = 30;
+export const PERSON_NOTE_MAX = 300;
 export type PeopleStorage = Pick<Storage, "getItem" | "setItem">;
 export const PERSON_NAME_MAX = 40;
 
@@ -86,4 +89,22 @@ export function searchPeople(people: Person[], query: string): Person[] {
   if (!words) return people;
   const label = (group: PeopleGroupId) => PEOPLE_GROUPS.find((item) => item.id === group)?.label ?? "";
   return people.filter((person) => person.name.toLowerCase().includes(words) || label(person.group).includes(words));
+}
+
+/**
+ * 이름 · 관계 · 묶음(연락처 그룹) · 당부 · 차단을 바꾸고 그 사람을(참고 앱 실측 명세 10 §12-4 의 줄 ①③④ · ⋯ 메뉴 이름 바꾸기 · 차단).
+ * 이름은 1~40자(빈 이름이면 null), 관계 30자 · 당부 300자까지(빈 글이면 지움), 묶음은 둘 중 하나. 없는 사람이면 null. 이 기기에만 적는다.
+ */
+export function updatePerson(storage: PeopleStorage, id: string, patch: { name?: string; relation?: string; note?: string; group?: PeopleGroupId; blocked?: boolean }): Person | null {
+  const people = readPeople(storage), at = people.findIndex((person) => person.id === id);
+  if (at < 0) return null;
+  const next: Person = { ...people[at] };
+  const tidy = (text: string, max: number) => text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  if (patch.name !== undefined) { const name = tidy(patch.name, PERSON_NAME_MAX + 1); if (!name || name.length > PERSON_NAME_MAX) return null; next.name = name; }
+  if (patch.relation !== undefined) { const relation = tidy(patch.relation, PERSON_RELATION_MAX); if (relation) next.relation = relation; else delete next.relation; }
+  if (patch.note !== undefined) { const note = patch.note.replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, " ").trim().slice(0, PERSON_NOTE_MAX); if (note) next.note = note; else delete next.note; }
+  if (patch.group !== undefined) { if (!groupIds.has(patch.group)) return null; next.group = patch.group; }
+  if (patch.blocked !== undefined) { if (patch.blocked) next.blocked = true; else delete next.blocked; }
+  write(storage, people.map((person, index) => (index === at ? next : person)));
+  return next;
 }

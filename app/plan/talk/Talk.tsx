@@ -25,6 +25,8 @@ import { TalkPill } from "../../../components/talk-pill";
 import { STATUS_WORDS } from "../../../lib/agent/status-words";
 import { rememberApprovalThumb, TalkCardView, type WorkPatch } from "./TalkCards";
 import { cardBeforeWords } from "../../../lib/talk/compare";
+import { restStates } from "../../../lib/talk/cards-rest";
+import { usePayOpened } from "./pay-opened";
 import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
@@ -430,6 +432,7 @@ function Conversation({ extras }: { extras: boolean }) {
     stick.current = true;
   }, [update]);
 
+  const payOpened = usePayOpened();
   const empty = ready && !messages.length;
   const last = messages.at(-1);
   // 다시 들어와 이어 하기 줄이 보일 때는 그 단추 하나만(보기 칩은 이어 하면 다시 나온다)
@@ -460,8 +463,9 @@ function Conversation({ extras }: { extras: boolean }) {
     for (let next = index + 1; next < messages.length && messages[next].at <= card.at; next++) to = next;
     if (to !== index) { movedOut.add(card.id); moved.set(messages[to].id, [...(moved.get(messages[to].id) ?? []), card]); }
   } });
+  const rest = restStates(messages, payOpened.ids);
   const cardView = (card: TalkCard) => {
-    const view = <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
+    const view = <TalkCardView key={card.id} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
     return card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
   };
   /** 손님 말에서 되돌리기를 고를 수 있는가 — 손님 말이면 늘(실측 3-7 · 보내기 실패한 말은 부르는 쪽이 뺀다), 답을 기다리는 중이 아닐 때. 확인 문구를 돌려준다 */

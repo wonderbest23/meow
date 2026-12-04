@@ -120,6 +120,7 @@ suites.push("status-words"); // 상태 한 줄 = 참고 앱 실측 다섯 가지
 suites.push("talk-frame-measured", "five-tabs-measured");
 suites.push("bidi-names");
 suites.push("measured-values");
+suites.push("talk-cards-rest");
 suites.push("agent-autonomy");
 suites.push("agent-handover");
 suites.push("agent-live-input");

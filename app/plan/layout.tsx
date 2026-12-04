@@ -3,6 +3,7 @@ import PlanShell from "./PlanShell";
 import SkipLink from "./SkipLink";
 import theme from "../../components/workspace-theme.module.css";
 import { AppThemeBoot, AppThemeSync } from "../../components/app-theme";
+import { AppLockGate } from "../../components/app-lock-gate";
 
 /* 로그인한 사람의 작업 화면 — 홈과 다른 제목, 검색에는 올리지 않는다(app/robots.ts 도 /plan 을 막는다) */
 export const metadata: Metadata = { title: "내 사업 | 오늘창업", robots: { index: false, follow: false } };
@@ -22,6 +23,8 @@ export default function PlanLayout({ children }: { children: React.ReactNode }) 
       <AppThemeSync />
       <SkipLink />
       <PlanShell>{children}</PlanShell>
+      {/* 앱 잠금을 켠 기기에서만 잠긴 화면(lib/app-lock.ts) — 켜지 않았으면 아무것도 그리지 않는다 */}
+      <AppLockGate />
     </div>
   );
 }

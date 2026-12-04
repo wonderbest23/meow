@@ -23,6 +23,7 @@ import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
 import { stopWorkTool, type StopOutcome } from "./stop";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
+import { REST_CARD_TOOLS } from "./cards-rest";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -88,6 +89,8 @@ export type TalkToolContext = {
   artifacts?: TalkArtifacts;
   /** 손님 휴대폰 안 앱 브라우저를 쓸 수 있는가 — 앱 손님만(웹은 없음 = false). 사이트별 처리 순서 표(lib/agent/site-routes.ts)의 device_browser 길 */
   deviceBrowser?: boolean;
+  /** 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만 true(lib/talk/cards-rest.ts) */
+  restCards?: boolean;
 };
 export type TalkTool = {
   name: string;
@@ -442,6 +445,7 @@ export const TALK_TOOLS: TalkTool[] = [
   ...SCHEDULE_TOOLS,
   // 결과물 만들기(문서 · 그림 · 미니앱 · 목록) — lib/artifacts/talk.ts. context.artifacts 가 있을 때만 AI 에게 준다
   ...ARTIFACT_TOOLS,
+  ...REST_CARD_TOOLS,
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다
   { name: "connect_app", status: "soon", activity: STATUS_WORDS.command, when: "the founder wants to connect an app or service (스마트스토어, 인스타그램 …)", description: "Connect one of the founder's apps or services so 오늘창업 can work with it.", input_schema: { type: "object", properties: { app: { type: "string" } }, required: ["app"] } },
   { name: "find_offices", status: "soon", activity: STATUS_WORDS.command, when: "the founder wants a 소호오피스 / shared office found and compared", description: "Find and compare 소호오피스 options for the founder's area and budget.", input_schema: { type: "object", properties: { area: { type: "string" } }, required: ["area"] } },

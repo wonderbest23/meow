@@ -88,8 +88,9 @@ await check("2) 자료 거르기 — 길이 · https 주소만 · 상한 · 줄�
     { ...SAMPLE.items[0], url: "https://user:pw@shop.example/p/9" },
     { ...SAMPLE.items[0], name: "줄\n바꿈 이름" },
   ] })!;
-  assert.equal(bad.items.length, 1, "https 가 아닌 주소 · 그림, 사용자 정보가 든 주소는 버린다");
-  assert.equal(bad.items[0].name, "줄 바꿈 이름", "줄바꿈은 띄어쓰기 하나로");
+  assert.equal(bad.items.length, 2, "https 가 아닌 주소 · 사용자 정보가 든 주소는 줄을 버린다");
+  assert.equal(bad.items[0].image, undefined, "https 가 아닌 그림은 버리고 줄은 사진 없이 남는다(번호 이모지 칸)");
+  assert.equal(bad.items[1].name, "줄 바꿈 이름", "줄바꿈은 띄어쓰기 하나로");
   const many = cleanCompare({ ...SAMPLE, rows: Array.from({ length: 30 }, (_, i) => ({ name: `상품 ${i}`, value: `${i}원` })), items: Array.from({ length: 30 }, () => SAMPLE.items[0]) })!;
   assert.equal(many.rows.length, COMPARE_LIMITS.rows, "표 줄 상한"); assert.equal(many.items.length, COMPARE_LIMITS.items, "상품 줄 상한");
   const long = cleanCompare({ ...SAMPLE, title: "가".repeat(500) })!;
