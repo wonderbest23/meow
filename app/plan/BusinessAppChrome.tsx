@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronLeft, LayoutGrid, Menu, PanelLeft, SquarePen, UserRound, X } from "lucide-react";
+import { ChevronLeft, LayoutGrid, Menu, MessageCircle, PanelLeft, SquarePen, UserRound, X } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import drawer from "./AppDrawer.module.css";
 import styles from "./chat/page.module.css";
@@ -20,6 +20,8 @@ import ProfileMenu from "./ProfileMenu";
 import MobileTabBar from "./MobileTabBar";
 import { accountInitial, useAccount } from "./use-account";
 import { unansweredCount, useInquiries } from "./inquiries/use-inquiries";
+import { TALK_ENTRY_LABEL, TALK_HOME } from "../../lib/talk/entry";
+import { useTalkEntry } from "./use-talk-entry";
 
 /*
  * 휴대폰 아래 3탭 막대를 그리는 화면 — 입력칸·아래 단추가 있는 작업 화면(대화·계획서·홈페이지·사업 관리·작업실·결제·손님 문의)은 빼서
@@ -53,7 +55,7 @@ function StudioEntryLink({ withActions }: { withActions: boolean }) {
 export type ChromeMenu = { button: (className: string, size?: number) => ReactNode; open: () => void; isOpen: boolean };
 
 export default function BusinessAppChrome({ children, title, subtitle, actions, active, backHref = "/plan", onBack, showRail = true, documentToc, titleHeading = true, topBar, home = false, bare = false, hero = false, rail, settings }: {
-  children: ReactNode; title: string; subtitle?: string; actions?: ReactNode; active?: "plans" | "chat" | "new" | "inquiries"; backHref?: string; showRail?: boolean;
+  children: ReactNode; title: string; subtitle?: string; actions?: ReactNode; active?: "plans" | "chat" | "new" | "inquiries" | "talk"; backHref?: string; showRail?: boolean;
   /** 화면 안에서 한 단계 되돌리기(예: 내 문의 상세 → 목록) — 있으면 머리말 뒤로 단추가 주소 이동 대신 이것을 부른다 */
   onBack?: () => void;
   /** 문서 화면의 목차 — 왼쪽 메뉴의 그 사업 아래에 붙는다 */
@@ -90,6 +92,8 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
   const collapseRail = (value: boolean) => { setRailCollapsed(value); setRailProfile(false); try { localStorage.setItem("oneulstart:rail-collapsed", value ? "1" : "0"); } catch { /* 이번 화면에서만 */ } };
   const narrowRail = home && railCollapsed;
   const account = useAccount(pathname ?? "");
+  /* 대화 입구(lib/talk/entry.ts) — 접은 왼쪽 줄의 첫 칸. 왼쪽 메뉴 · 서랍(RailMenu) · 프로필 시트(ProfileMenu)는 각자 같은 값을 읽는다 */
+  const talk = useTalkEntry(account);
   const inquiries = useInquiries(account?.authenticated === true);
   const unanswered = inquiries.items ? unansweredCount(inquiries.items) : 0;
   const tabBar = showsTabBar(pathname || "");
@@ -137,6 +141,7 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
     */}
     {narrowRail && <aside className={`${chrome.side} ${chrome.railSide} ${drawer.wideOnly}`} aria-label="작업 메뉴" inert={open || profile} data-app-side="">
       <button type="button" className={chrome.railTool} aria-label="메뉴 펴기" title="메뉴 펴기" aria-expanded={false} onClick={() => collapseRail(false)}><PanelLeft size={20} aria-hidden="true" /></button>
+      {talk?.open && <Link className={chrome.railTool} href={TALK_HOME} aria-label={TALK_ENTRY_LABEL} title={TALK_ENTRY_LABEL} aria-current={active === "talk" ? "page" : undefined} data-talk-entry=""><MessageCircle size={20} aria-hidden="true" /></Link>}
       <Link className={chrome.railTool} href="/plan" aria-label="새 대화" title="새 대화" aria-current={active === "new" ? "page" : undefined}><SquarePen size={20} aria-hidden="true" /></Link>
       <Link className={chrome.railTool} href="/plan?view=all" aria-label="내 사업" title="내 사업" aria-current={active === "plans" ? "page" : undefined}><LayoutGrid size={20} aria-hidden="true" /></Link>
       <span className={chrome.railSpring} />

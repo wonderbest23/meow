@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronRight, ChevronsUpDown, LayoutGrid, SquarePen } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsUpDown, LayoutGrid, MessageCircle, SquarePen } from "lucide-react";
 import { unansweredCount, useInquiries } from "./inquiries/use-inquiries";
 import menu from "./RailMenu.module.css";
 import { DEFAULT_LOGO } from "../../components/site-header";
@@ -12,16 +12,20 @@ import ProfileMenu, { type ProfileAnchor } from "./ProfileMenu";
 import { accountInitial, accountName, useAccount } from "./use-account";
 import { PLAN_VIEW_ALL } from "./MobileTabBar";
 import { newChatHref } from "../../lib/plan-builder/studio";
+import { onTalkScreen, TALK_ENTRY_LABEL, TALK_HOME } from "../../lib/talk/entry";
+import { useTalkEntry } from "./use-talk-entry";
 
 /*
  * 왼쪽 메뉴 하나(시안 Main.dc.html — lovable 배치) — 대화·내 사업 화면(BusinessAppChrome)과 예전 문서 화면(PlanShell)이 같이 쓴다.
  * 256px(안쪽 8) · 로고 줄 32 → 계정 단추 240×32 → 메뉴 칸 240×32 r8 14px 아이콘 20(새 대화 · 검색 · 내 사업 · 손님 문의)
  * → '내 사업' 묶음(사업 → 목차) → 맨 아래 고객센터 카드 + 아바타(알림 점) · 받은 알림.
+ * 대화를 쓸 수 있는 계정(지금은 운영자 — lib/talk/entry.ts)이면 메뉴 칸 맨 위에 '대화'(같은 칸 모양, 2026-12-04 사장님: "대화 기능도 API는 다 추가해 놓고 왜 없냐").
  * 예전 아래쪽 줄(약관·정책 · 고객센터 · 내 계정)은 프로필 메뉴(아바타·계정 단추)로 모았다 — 주소는 예전 그대로.
  */
-export type RailActive = "new" | "chat" | "plans" | "info" | "support" | "me" | "inquiries";
+export type RailActive = "new" | "chat" | "plans" | "info" | "support" | "me" | "inquiries" | "talk";
 
 function activeFor(pathname: string, view: string | null): RailActive | undefined {
+  if (onTalkScreen(pathname)) return "talk";
   if (pathname.startsWith("/plan/info")) return "info";
   if (pathname.startsWith("/plan/me")) return "me";
   if (pathname.startsWith("/plan/inquiries")) return "inquiries";
@@ -49,6 +53,8 @@ export default function RailMenu({ active, children, documentToc }: { active?: R
    * 로그인 여부는 로그인 전용 주소로 확인한다(사이트 머리말과 같은 곳). 확인하지 못했으면 직전 상태를 둔다.
    */
   const account = useAccount(pathname);
+  /* 대화 입구(lib/talk/entry.ts) — 대화를 쓸 수 있는 계정(지금은 운영자)에게만 첫 줄 '대화'. 모르는 동안 · 손님은 그리지 않는다 */
+  const talk = useTalkEntry(account);
   const here = (key: RailActive) => (current === key ? "page" as const : undefined);
   const loginNext = encodeURIComponent(pathname || "/plan");
   /* 손님 문의 — 답할 문의 수(로그인했을 때만 센다) */
@@ -77,6 +83,9 @@ export default function RailMenu({ active, children, documentToc }: { active?: R
     </Link>
     {/* 위쪽 계정 단추는 뺐다(2026-11-15 사장님) — 아래 동그라미 하나로 프로필 메뉴를 연다 */}
     <div className={menu.nav}>
+      {talk?.open && <Link href={TALK_HOME} className={menu.item} title={TALK_ENTRY_LABEL} aria-current={here("talk")} data-talk-entry="">
+        <MessageCircle aria-hidden="true" /><span>{TALK_ENTRY_LABEL}</span>
+      </Link>}
       <Link href="/plan" className={menu.item} title="새 대화" aria-current={here("new")}>
         <SquarePen aria-hidden="true" /><span>새 대화</span>
       </Link>

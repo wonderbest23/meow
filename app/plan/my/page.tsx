@@ -23,7 +23,7 @@ export default async function MyPage() {
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={MY_TITLE} next="/plan/my" />; notFound(); }
   const { identity } = gate;
   const [usage, level, connections, workAlerts] = await Promise.all([
-    readTalkUsage(identity.userId),
+    readTalkUsage(identity.userId, { operator: gate.operator }),
     autonomyStore().read(identity.ownerHash),
     // 금고를 읽지 못하면 목록을 지어내지 않는다(null → 이름 없이 '앱 · 서비스 연결' 줄만 보인다)
     listConnections(identity, { ...agentDeps, vault: agentVaultStore() }).then((result) => ("items" in result.body ? result.body.items.filter((item) => item.connected).map((item) => ({ id: item.id, name: item.name })) : null)).catch(() => null),

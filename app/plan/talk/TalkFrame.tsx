@@ -35,7 +35,7 @@ export function TalkFrame({ title, state, sheet, busy, status, children }: { tit
     </header>
   </>;
   return <main className={`${frame.page} ${styles.page}`} data-talk={state} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined}>
-    <BusinessAppChrome title={title} showRail={false} hero rail={rail} backHref="/plan" active="new" topBar={bar}>
+    <BusinessAppChrome title={title} showRail={false} hero rail={rail} backHref="/plan" active="talk" topBar={bar}>
       <div className={styles.body}>{children}</div>
     </BusinessAppChrome>
   </main>;
