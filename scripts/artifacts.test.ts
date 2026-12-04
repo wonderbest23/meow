@@ -170,7 +170,7 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
     assert.equal(out.status, "made"); assert.equal(out.version, 1);
     const cards = events.filter((event) => event.type === "card");
     assert.equal(cards.length, 1);
-    assert.deepEqual((cards[0] as { card: unknown }).card, { kind: "artifact", id: "call-1", artifactId: out.artifact_id, what: "miniapp", title: "매출 장부", line: "미니앱을 만들었어요.", version: 1, icon: "📒" });
+    assert.deepEqual((cards[0] as { card: unknown }).card, { kind: "artifact", id: "call-1", artifactId: out.artifact_id, what: "miniapp", title: "매출 장부", line: "미니앱을 만들었어요.", version: 1, icon: "📒", at: (cards[0] as { card: { at: number } }).card.at });
     assert.equal(tool("make_miniapp").ends instanceof Function && (tool("make_miniapp").ends as (r: unknown) => boolean)(out), true, "만들면 차례가 끝난다");
     const edit = await tool("make_miniapp").run(ctx, { title: "매출 장부", request: "합계를 위에", artifact_id: out.artifact_id, emoji: "📒" }, "call-2") as { version: number };
     assert.equal(edit.version, 2);
@@ -284,13 +284,13 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
     assert.match(view, /\{artifacts && ARTIFACT_SHEET_ROWS\.map/, "스위치를 켠 운영자에게만");
     assert.match(read("app/plan/files/page.tsx"), /<Files artifacts=\{artifactsOpen\(gate\.operator\)\} \/>/);
     const items = artifactFileItems([
-      { id: "a", kind: "document", title: "메뉴판", icon: null, planId: null, format: "pdf", version: 2, createdAt: "2026-12-03T00:00:00Z", updatedAt: "2026-12-04T00:00:00Z", deletable: true },
-      { id: "b", kind: "miniapp", title: "장부", icon: "📒", planId: null, format: null, version: 1, createdAt: "2026-12-03T00:00:00Z", updatedAt: "2026-12-03T00:00:00Z", deletable: true },
+      { id: "a", kind: "document", title: "메뉴판", icon: null, planId: null, format: "pdf", version: 2, createdAt: "2026-12-03T00:00:00Z", updatedAt: "2026-12-04T00:00:00Z", deletable: true, chatKey: null, inTab: true },
+      { id: "b", kind: "miniapp", title: "장부", icon: "📒", planId: null, format: null, version: 1, createdAt: "2026-12-03T00:00:00Z", updatedAt: "2026-12-03T00:00:00Z", deletable: true, chatKey: null, inTab: true },
     ]);
-    assert.deepEqual(items.map((item) => [item.title, item.label, item.href]), [["메뉴판", "PDF 문서 · 2판", "/api/artifacts/a/file?download=1"], ["장부", "미니앱", null]], "새 것이 위 · 미니앱 화면은 실측 대기라 아직 누를 곳이 없다");
+    assert.deepEqual(items.map((item) => [item.title, item.label, item.href]), [["메뉴판", "PDF 문서 · 2판", "/api/artifacts/a/file"], ["장부", "미니앱", "/plan/miniapp/b"]], "새 것이 위 · 누르면 열기(미니앱은 미니앱 화면 — 실측 12-8, scripts/artifacts-archive.test.ts)");
   });
 
-  await rule("대화 안 미니앱 카드 = 참고 앱 실측 12-1-f(#F4F4F4 · 56 · 알약 28 · 말풍선 최대 폭 · 이모지 24 · 이름 16 · › #7A7A7A 안쪽 20) · 문서 · 그림 카드는 실측 대기(그리지 않는다)", () => {
+  await rule("대화 안 미니앱 카드 = 참고 앱 실측 12-1-f(#F4F4F4 · 56 · 알약 28 · 말풍선 최대 폭 · 이모지 24 · 이름 16 · › #7A7A7A 안쪽 20) · 문서 카드(대입: 같은 알약) · 그림 카드(대입: 12-11 캡처 그림) — scripts/artifacts-archive.test.ts", () => {
     const M = ARTIFACT_MEASURED.miniappCard, css = read("app/plan/talk/artifact-card.module.css").replace(/\/\*[\s\S]*?\*\//g, ""), view = read("app/plan/talk/ArtifactCard.tsx");
     const card = /\.card \{([^}]*)\}/.exec(css)?.[1] ?? "";
     assert.match(card, /background: #f4f4f4/i); assert.match(card, new RegExp(`height: ${M.height}px`)); assert.match(card, new RegExp(`border-radius: ${M.radius}px`));
@@ -299,9 +299,9 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
     assert.match(css, new RegExp(`\\.icon \\{[^}]*width: ${M.icon}px`)); assert.match(css, new RegExp(`\\.title \\{[^}]*margin-left: ${M.iconGap}px[^}]*font-size: ${M.title}px; font-weight: ${M.titleWeight}`));
     assert.match(css, new RegExp(`\\.chevron \\{[^}]*width: ${M.chevronWidth}px; height: ${M.chevronHeight}px[^}]*stroke: ${M.chevronColor.toLowerCase()}`));
     assert.match(read("app/plan/talk/talk.module.css"), /\.turn > :not\(p\):not\(\[data-artifact-card\]\):not\(:first-child\) \{ margin-top: 8px; \}/, "앞뒤 말풍선과 2(카드 위 8 띄움을 받지 않는다)");
-    assert.match(view, /if \(card\.what !== "miniapp"\) return null;/);
-    assert.match(view, /aria-disabled="true"/, "미니앱 화면은 실측 대기 — 아직 이동하지 않는다");
-    assert.ok(!/<a |href=|Link/.test(view));
+    assert.match(view, /if \(card\.what === "miniapp"\) return <Link/);
+    // 누르면 미니앱 화면(실측 12-8 — 규칙은 scripts/artifacts-archive.test.ts)
+    assert.ok(!/aria-disabled/.test(view));
     assert.match(read("app/plan/talk/TalkCards.tsx"), /if \(card\.kind === "artifact"\) return <ArtifactCard card=\{card\} \/>;/);
   });
 

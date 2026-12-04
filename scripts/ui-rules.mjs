@@ -41,6 +41,8 @@
  *      (확인 화면 /dev/talk-cards · scripts/ui-rules-talk-card-parts.mjs · 소스 쪽 scripts/talk-card-parts.test.ts). 375 · 412px 넘침 없음.
  *   ⑱ 사람 프로필(사람 줄을 누르면 — 참고 앱 실측 12-4): 흰 바탕 · ← ⋯ 44 · 얼굴 100 · 이름 21 · 검정 알약 48 · #FAFAFA r24 카드 줄 52 · ⋯ 메뉴 '연락처 삭제' /
  *      공개 범위 단계 화면 줄 69 · 라디오 20 · 고르면 저장 / '자세히' 시트 넘기기 · 예시 상자 · 검정 63(scripts/ui-rules-person-profile.mjs · 소스 쪽 scripts/person-profile.test.ts). 375 · 412px.
+ *   ⑳ 미니앱 화면 · 보관함 동작(scripts/ui-rules-archive.mjs) — 보관함 '미니앱' 줄이 손님 말을 바로 보내고 AI 답이 말풍선 3개 · 미니앱 카드 → 미니앱 화면(탭 줄 없음 · ☰ · 캐릭터 · ⋯ 44) · ⋯ 시트 4줄 40 · 17 ·
+ *      보관함 길게 누르기 메뉴(종류별 동작 · 170 · r20) · 대화에서 보기 → 그 카드 · 지우기는 한 번 묻는다(실측 12-8 · R-FILE-1 · R-FILE-2)
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -52,6 +54,7 @@ import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
 import { talkCardParts } from "./ui-rules-talk-card-parts.mjs";
 import { personProfile } from "./ui-rules-person-profile.mjs";
 import { compareCardRule } from "./ui-rules-compare-card.mjs";
+import { ruleArchive } from "./ui-rules-archive.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -361,7 +364,7 @@ const SCREEN = (kind) => `((M, kind) => {
       else {
         const rows = [...sheet.querySelectorAll("[data-files-kind]")];
         // 결과물 스위치를 켠 운영자: 참고 앱 세 줄(문서 · 이미지 · 미니앱 — 실측 2-6 순서)이 우리 세 줄 앞에(lib/artifacts/sheet.ts)
-        const own = "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents", want = sheet.querySelector("[data-files-artifacts]") ? "/plan/talk?ask=document /plan/talk?ask=image /plan/talk?ask=miniapp " + own : own;
+        const own = "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents", want = sheet.querySelector("[data-files-artifacts]") ? "/plan/talk /plan/talk /plan/talk " + own : own; // 문서 · 이미지 · 미니앱 줄 = 대화로 가서 바로 보내기(실측 12-8 · 대입 — ⑳)
         if (rows.map(a => a.getAttribute("href")).join(" ") !== want) out.push("만들기 시트 줄이 " + (want === own ? "" : "문서 · 이미지 · 미니앱 · ") + "사업계획서 · 홈페이지 · 서류(대화 초안)가 아니에요(" + rows.map(a => a.getAttribute("href")).join(", ") + ")");
         for (const row of rows) {
           if (!near(box(row).height, S.row)) out.push("만들기 줄 높이 " + box(row).height + " ≠ 88");
@@ -1282,6 +1285,8 @@ try {
         await check(page, "결과물(미니앱 카드 · 틀)", width);
       }
     }
+    // ⑳ 미니앱 화면 · 보관함 동작(참고 앱 실측 12-8 · R-FILE-1 · R-FILE-2 — scripts/ui-rules-archive.mjs)
+    if (width < WIDE) await ruleArchive({ page, base: BASE, width, violations, check });
     /*
      * 둘러보기(/plan/explore) · 내 설정(/plan/my) · 그 하위 화면 — 자율 채팅과 같은 문(운영자 계정 syn-1). 휴대폰은 375 · 412px 둘 다, PC 는 틀 안 430px. 넘침에 더해:
      *   실측 치수 — 참고 앱 실측(저장소 밖 명세 10 의 2-4 · 2-7 · 9장)의 줄 높이 · 글자 크기 · 모서리 · 색 · 간격을 getComputedStyle 로 견준다(MEASURED_* · GAPS_* 표)

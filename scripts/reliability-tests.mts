@@ -121,7 +121,7 @@ suites.push("ai-transfer-consent");
 suites.push("talk-entry");
 suites.push("no-competitor-name");
 suites.push("talk-schedules", "talk-offers", "web-push");
-suites.push("artifacts");
+suites.push("artifacts", "artifacts-archive");
 suites.push("blocked-site-fallback");
 suites.push("compare-tasks");
 suites.push("migration-uniqueness");

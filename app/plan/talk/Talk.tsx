@@ -26,6 +26,8 @@ import { cardBeforeWords } from "../../../lib/talk/compare";
 import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
+import { useTalkFind, useTalkSendOnce } from "./use-talk-extras";
+import { keepCapture } from "../../../lib/artifacts/capture-client";
 import frame from "./frame.module.css";
 import { TalkMic } from "./TalkVoice";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
@@ -61,11 +63,12 @@ const lastPlan = () => { try { return window.localStorage.getItem(LAST_KEY); } c
 const rememberPlan = (planId: string | null) => { try { if (planId) window.localStorage.setItem(LAST_KEY, planId); else window.localStorage.removeItem(LAST_KEY); } catch { /* 없음 */ } };
 const spoke = (message: TalkMessage) => message.role === "assistant" && Boolean(message.text.trim() || message.cards?.length);
 
-export default function Talk() {
-  return <Suspense fallback={<TalkFrame title="대화" state="loading" busy />}><Conversation /></Suspense>;
+export default function Talk({ artifacts = false }: { /** 결과물 스위치를 켠 운영자 — 화면 캡처를 보관함에(lib/artifacts/capture-client.ts) */ artifacts?: boolean }) {
+  return <Suspense fallback={<TalkFrame title="대화" state="loading" busy />}><Conversation artifacts={artifacts} /></Suspense>;
 }
 
-function Conversation() {
+function Conversation({ artifacts }: { artifacts: boolean }) {
+  const shots = useRef(artifacts);
   const params = useSearchParams();
   const [planId, setPlanId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -271,6 +274,9 @@ function Conversation() {
     setResume(null); setBand(""); stick.current = true;
     void pump();
   }, [backlog, pump, update]);
+  // 보관함 '미니앱' 줄 → 저절로 보내기 · 보관함 '대화에서 보기' → 그 카드까지(실측 12-8 · R-FILE-1 — use-talk-extras.ts)
+  useTalkSendOnce(ready, send);
+  useTalkFind(ready, messages);
 
   /* 연결이 돌아오면 · 몇 초마다(화면이 보일 때) — 끊겨서 못 보낸 말을 같은 번호로 다시 보낸다. 누를 단추는 없다 */
   const retry = useCallback(() => {
@@ -394,6 +400,7 @@ function Conversation() {
   const approved = useCallback((card: AgentApproved) => {
     const at = Date.now(), cardId = uid(), said: TalkMessage = { id: uid(), role: "user", text: approvalSaid(card.verb, card.chosen), at: at + 1 };
     if (card.thumb) rememberApprovalThumb(cardId, card.thumb);
+    if (shots.current && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });
     const kept: TalkCard = { kind: "approval", id: cardId, title: card.title, line: "", ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), pairs: card.pairs ?? [], verb: card.verb, question: card.question, chosen: card.chosen };
     update((current) => [...current, { id: uid(), role: "assistant", text: "", at, cards: [kept] }, said]);
     setSeen(said.id); stick.current = true;
@@ -406,6 +413,7 @@ function Conversation() {
     const at = Date.now(), cardId = uid();
     const said: TalkMessage | null = card.kind === "choice" ? { id: uid(), role: "user", text: card.options.find((option) => option.id === card.chosen)?.label ?? "", at: at + 1 } : null;
     if (card.kind === "browser" && card.thumb) rememberApprovalThumb(cardId, card.thumb);
+    if (shots.current && card.kind === "browser" && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });
     const view: TalkCard = card.kind === "choice" ? { kind: "choice", id: cardId, title: card.title, line: "", question: card.question, options: card.options, chosen: card.chosen } : { kind: "browser", id: cardId, title: card.title, line: card.line, ...(card.emoji ? { emoji: card.emoji } : {}) };
     // 넘겨받기가 끝난 그 순간 결과 차례가 먼저 줄을 섰을 수 있다 — 카드는 그 앞에(카드 → AI 의 결과 말 순서, lib/talk/kept-place.ts)
     update((current) => { const place = keptPlace(current); return [...current.slice(0, place), { id: uid(), role: "assistant", text: "", at, cards: [view] }, ...(said?.text ? [said] : []), ...current.slice(place)]; });
@@ -475,7 +483,7 @@ function Conversation() {
                   </p>
                   {said && <p className={styles.receipt} data-talk-receipt>{said}</p>}
                 </div>
-              : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined}>
+              : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-id={message.id} data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined}>
                   {(message.cards ?? []).filter(cardBeforeWords).map(cardView)}
                   {aiBubbles(plainText(streaming === message.id ? holdPartial(message.text) : message.text)).map((text, n) => <p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant" }))}>{text}</p>)}
                   {typing && <p className={styles.typing} data-talk-typing aria-label="답을 쓰는 중"><i /><i /><i /></p>}

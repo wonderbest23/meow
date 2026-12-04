@@ -18,6 +18,7 @@ import { documentsCard, type TalkDocuments } from "./documents";
 import { closedSiteAnswer } from "./blocked";
 import { detectPii, PII_LABEL } from "./pii";
 import { ARTIFACT_TOOLS, type TalkArtifacts } from "../artifacts/talk";
+import { archiveBundle } from "../artifacts/archive";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
@@ -427,6 +428,8 @@ export const TALK_TOOLS: TalkTool[] = [
       if (out.ok) {
         const saved = await documents.deps.store.loadBoard(context.ownerHash, board);
         if (saved) context.emit({ type: "card", card: documentsCard(callId, boardCard(saved), out.bundle.message.text) });
+        // 보관함에도 같은 줄(R-FILE-1 — lib/artifacts/archive.ts). 결과물 스위치를 켠 운영자일 때만(context.artifacts). 실패해도 대화는 이어진다
+        if (context.artifacts) await archiveBundle(context.artifacts, { ownerHash: context.ownerHash, planId: context.planId, board, title: saved ? boardCard(saved).title : "", name: out.bundle.filename, zip: out.bundle.zip });
       }
       if (out.say) context.turn?.say.push(out.say);
       return out.forAi;

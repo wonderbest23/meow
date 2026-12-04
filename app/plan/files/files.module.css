@@ -37,3 +37,5 @@
 .kindTitle { font-size: 16px; font-weight: 700; line-height: 19px; }
 .kindText { color: #7a7a7a; font-size: 14px; line-height: 19px; word-break: keep-all; }
 .kindArrow { flex: none; width: 20px; height: 20px; color: #b2b2b2; }
+/* 결과물 줄 · 캡처 그림은 길게 누르면 동작 메뉴(FileMenu) — 휴대폰 기본 링크 메뉴 · 글 고르기가 끼어들지 않게(대화 말풍선 .lines [data-talk-press] 와 같게) */
+.screen [data-talk-press] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
