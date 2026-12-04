@@ -6,6 +6,9 @@ import type { VaultKey } from "../../lib/agent/types";
  * 가짜 신청 사이트(시연 · 통합 시험용) — 로그인(아무 아이디 · 비밀번호나 통과) → 신청서 → [제출] → 접수 번호.
  * 진짜 사이트처럼 로그인 상태를 쿠키로 기억한다: 로그인하지 않고 신청서를 열면 로그인 화면으로 보낸다.
  * 신청서 칸 이름은 사업자등록 작업 설명서(lib/agent/recipes.ts)에서 가져온다.
+ * 간편인증(가짜 홈택스 창 — 이름은 2026-12-04 실제 홈택스 간편인증 창에서 읽은 그대로): 로그인 화면의 [개인용 간편인증] → 인증 회사 고르기 · 이름 · 생년월일 · 휴대폰 번호 · 동의 →
+ *   [인증 요청] → "앱에서 인증한 뒤 [인증 완료]" → 승인됐으면 신청서로. 승인은 approve() 로 흉내 낸다(autoApprove 면 요청하자마자 승인된 것으로 본다).
+ *   받은 값은 identityRequests 에 남긴다 — 시험이 '서버 브라우저가 금고의 값을 그 칸에 넣었다'를 확인한다(시험 값은 누가 봐도 가짜여야 한다).
  */
 export const FAKE_SITE_PORT = 60312;
 export const FAKE_SITE = `127.0.0.1:${FAKE_SITE_PORT}`;
@@ -29,6 +32,8 @@ header{padding:14px 16px;background:#1f4fa8;color:#fff;font-weight:700}main{padd
 form{display:grid;gap:12px;padding:16px;border-radius:12px;background:#fff;border:1px solid #dfe5ee}label{display:grid;gap:4px;font-size:14px;font-weight:600}
 input,select{width:100%;height:44px;padding:0 12px;border:1px solid #b9c3d3;border-radius:8px;font:inherit;font-weight:400;background:#fff;color:#1c2430}
 button{height:48px;border:0;border-radius:8px;background:#1f4fa8;color:#fff;font:inherit;font-weight:700}h1{font-size:20px;margin:0 0 12px}.no{font-size:22px;font-weight:800;color:#1f4fa8}small{color:#5b6677;font-weight:400}.notice{margin:0;padding:10px;border-radius:8px;background:#fff4d6;font-size:14px}
+.providers{display:flex;gap:8px;flex-wrap:wrap}.providers a{padding:8px 10px;border:1px solid #b9c3d3;border-radius:8px;color:#1c2430;text-decoration:none;font-size:14px}.providers a[aria-current]{border-color:#1f4fa8;background:#e8f0ff;font-weight:700}
+.phone{display:grid;grid-template-columns:88px 1fr;gap:6px}.check{display:flex;align-items:center;gap:8px;font-weight:400}.check input{width:20px;height:20px}.more{display:block;margin-top:12px;color:#1f4fa8}
 </style></head><body><header>가짜 민원 신청(시험용)</header><main>${body}</main></body></html>`;
 
 async function formBody(req: IncomingMessage): Promise<Record<string, string>> {
@@ -37,11 +42,18 @@ async function formBody(req: IncomingMessage): Promise<Record<string, string>> {
   return Object.fromEntries(new URLSearchParams(raw));
 }
 
-export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "plain"): Promise<{ server: Server; submissions: FakeSubmission[]; logins: { count: number }; close(): Promise<void> }> {
+export type FakeIdentityRequest = { name: string; birth: string; phonePrefix: string; phone: string; provider: string; agreed: boolean };
+export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "plain", options: { autoApprove?: boolean } = {}): Promise<{ server: Server; submissions: FakeSubmission[]; logins: { count: number }; identityRequests: FakeIdentityRequest[]; freeAsks: { count: number }; approve(): void; close(): Promise<void> }> {
   const recipe = findRecipe("biz-registration")!;
   const sessions = new Set<string>();
   const submissions: FakeSubmission[] = [];
   const logins = { count: 0 };
+  /** 자유 과제용 가짜 가게에 실제로 보내진 문의 수 — 승인 전에는 0 이어야 한다 */
+  const freeAsks = { count: 0 };
+  /** 간편인증 — 요청마다 번호 하나(쿠키 pend). approved 에 있으면 [인증 완료]가 통과한다 */
+  const identityRequests: FakeIdentityRequest[] = [];
+  const pending = new Set<string>(), approved = new Set<string>();
+  const autoApprove = options.autoApprove !== false;
   let counter = 100;
   let language = "";
   const server = createServer(async (req, res) => {
@@ -60,8 +72,46 @@ export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "pla
       sessions.add(next); logins.count++;
       return go("/apply", `sid=${next}; Path=/; HttpOnly; Max-Age=3600; SameSite=Lax`);
     }
-    if (url.pathname === "/login") return html(200, page("로그인", `<h1>로그인</h1><form method="post" action="/login"><label>아이디<input name="userId" autocomplete="username" required></label><label>비밀번호<input name="userPw" type="password" autocomplete="current-password" required></label><button type="submit">로그인</button></form>`));
+    if (url.pathname === "/login") return html(200, page("로그인", `<h1>로그인</h1><form method="post" action="/login"><label>아이디<input name="userId" autocomplete="username" required></label><label>비밀번호<input name="userPw" type="password" autocomplete="current-password" required></label><button type="submit">로그인</button></form><a class="more" href="/simple">개인용 간편인증</a>`));
+    const pend = /(?:^|;\s*)pend=([a-z0-9]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
+    if (url.pathname === "/simple" && req.method === "GET") {
+      const picked = url.searchParams.get("p") === "kakao", bad = url.searchParams.get("e") === "1";
+      return html(200, page("간편인증", `<h1>간편인증</h1><p><small>간편인증창이 팝업되었습니다. 인증기관을 선택해 주세요.</small></p>${bad ? '<p class="notice">입력한 내용을 확인해 주세요.</p>' : ""}
+<div class="providers"><a href="/simple?p=kakao"${picked ? ' aria-current="true"' : ""}>${picked ? "선택됨" : "KAKAO(카카오)"}</a><a href="/simple">PASS 휴대전화 인증(통신사패스)</a><a href="/simple">NAVER(네이버)</a></div>
+<form method="post" action="/simple/request" style="margin-top:12px"><input type="hidden" name="provider" value="${picked ? "kakao" : ""}">
+<label>이름<input name="oacx_name" placeholder="홍길동" autocomplete="off"></label><label>생년월일<input name="oacx_birth" placeholder="19900101" inputmode="numeric" autocomplete="off"></label>
+<div class="phone"><select name="oacx_phone1" aria-label="휴대폰번호 앞자리 선택"><option>010</option><option>011</option><option>016</option></select><input name="oacx_phone2" aria-label="휴대폰 번호" placeholder="12345678" inputmode="numeric" autocomplete="off"></div>
+<label class="check"><input type="checkbox" name="agree" value="1" aria-label="서비스 이용에 대한 동의 전체동의">서비스 이용에 대한 동의 전체동의</label>
+<button type="submit">인증 요청</button></form>`));
+    }
+    if (url.pathname === "/simple/request" && req.method === "POST") {
+      const values = await formBody(req);
+      const request: FakeIdentityRequest = { name: values.oacx_name ?? "", birth: values.oacx_birth ?? "", phonePrefix: values.oacx_phone1 ?? "", phone: values.oacx_phone2 ?? "", provider: values.provider ?? "", agreed: values.agree === "1" };
+      if (!request.name || !/^\d{8}$/.test(request.birth) || !/^\d{7,8}$/.test(request.phone) || request.provider !== "kakao" || !request.agreed) return go("/simple?e=1&p=" + (request.provider || ""));
+      identityRequests.push(request);
+      const id = `pd${Math.random().toString(36).slice(2)}`;
+      pending.add(id); if (autoApprove) approved.add(id);
+      return go("/simple/wait", `pend=${id}; Path=/; HttpOnly; Max-Age=600; SameSite=Lax`);
+    }
+    if (url.pathname === "/simple/wait") return html(200, page("간편인증", `<h1>인증을 진행해 주세요</h1><p>카카오톡으로 인증 요청을 보냈습니다. 앱에서 인증한 뒤 아래 버튼을 눌러 주세요.</p>${url.searchParams.get("e") === "1" ? '<p class="notice">아직 인증되지 않았습니다.</p>' : ""}<form method="post" action="/simple/complete"><button type="submit">인증 완료</button></form>`));
+    if (url.pathname === "/simple/complete" && req.method === "POST") {
+      await formBody(req);
+      if (!pending.has(pend) || !approved.has(pend)) return go("/simple/wait?e=1");
+      pending.delete(pend);
+      const next = `fk${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+      sessions.add(next); logins.count++;
+      return go("/apply", `sid=${next}; Path=/; HttpOnly; Max-Age=3600; SameSite=Lax`);
+    }
     if (url.pathname === "/logout") return go("/login", "sid=; Path=/; Max-Age=0");
+    // 자유 과제용 가짜 가게(작업 설명서 없는 일의 미리보기) — 읽을 글 · 고를 링크 · 되돌리기 어려운 버튼 · 인증번호 칸
+    if (url.pathname === "/free") return html(200, page("달빛 도시락", `<h1>달빛 도시락</h1><p>지점을 골라 주세요.</p><p><a href="/free/gangnam">강남점 안내</a></p><p><a href="/free/hongdae">홍대점 안내</a></p><p><a href="/free/member">회원 가격</a></p>`));
+    if (url.pathname === "/free/gangnam") return html(200, page("강남점", `<h1>강남점</h1><p>영업시간: 평일 9시~19시</p>`));
+    if (url.pathname === "/free/hongdae") return html(200, page("홍대점", `<h1>홍대점</h1><p>영업시간: 평일 10시~20시</p><form method="post" action="/free/ask"><button type="submit">예약 문의 보내기</button></form>`));
+    if (url.pathname === "/free/ask" && req.method === "POST") { freeAsks.count++; return go("/free/sent"); }
+    if (url.pathname === "/free/sent") return html(200, page("문의", `<h1>문의를 보냈습니다</h1><p>곧 연락드리겠습니다.</p>`));
+    if (url.pathname === "/free/member" && req.method === "POST") { const values = await formBody(req); return go(/^\d{6}$/.test(values.code ?? "") ? "/free/member/price" : "/free/member?e=1"); }
+    if (url.pathname === "/free/member") return html(200, page("회원 확인", `<h1>회원 확인</h1><p>문자로 받은 인증번호를 넣어 주세요.</p>${url.searchParams.get("e") === "1" ? '<p class="notice">인증번호 여섯 자리를 넣어 주세요.</p>' : ""}<form method="post" action="/free/member"><label>인증번호<input name="code" inputmode="numeric" autocomplete="one-time-code"></label><button type="submit">확인</button></form>`));
+    if (url.pathname === "/free/member/price") return html(200, page("회원 가격", `<h1>회원 가격</h1><p>도시락 가격: 7,000원</p>`));
     if (!signedIn) return go("/login");
     if (url.pathname === "/apply" && req.method === "POST") {
       const values = await formBody(req);
@@ -86,6 +136,6 @@ export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "pla
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, "127.0.0.1", () => resolve({ server, submissions, logins, close: () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }) }));
+    server.listen(port, "127.0.0.1", () => resolve({ server, submissions, logins, identityRequests, freeAsks, approve: () => { for (const id of pending) approved.add(id); }, close: () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }) }));
   });
 }

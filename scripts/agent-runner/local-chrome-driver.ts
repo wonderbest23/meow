@@ -22,6 +22,12 @@ export type LocalChromeOptions = {
   extraArgs?: readonly string[];
   /** 화면이 바뀔 때마다 JPEG(base64) 한 장 — 받는 쪽도 메모리로만 다룬다 */
   onFrame?: (frame: Frame64) => void;
+  /**
+   * 문서(페이지 · 페이지 안의 틀)를 가지러 가도 되는 주소인가 — 있으면 브라우저가 요청을 보내기 전에 묻고, 아니면 그 요청을 끊는다.
+   * 리다이렉트는 걸음마다 다시 묻는다 — 공개 사이트가 내부 주소로 넘겨도 그 주소에는 요청이 나가지 않는다(lib/agent/run/net-guard.ts).
+   * 엔진(runner.ts)도 닿은 주소를 다시 보지만, 그것은 '읽지 않는다'까지다. 여기는 '보내지도 않는다'다.
+   */
+  allowRequest?: (url: string) => boolean | Promise<boolean>;
 };
 
 export const CHROME_PATH = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -29,7 +35,12 @@ const HUMAN_KEYS = new Set(["Backspace", "Enter", "Tab", "Delete", "Escape", "Sp
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /* 화면 안에서 도는 읽기 — 글자와, 누르거나 입력할 수 있는 것들. 글로 넘긴다(번들러가 함수에 끼워 넣는 도우미가 화면에는 없다) */
-const READ = `(() => {
+/*
+ * MODE: "visible" 화면에 보이는 것만(기본) · "all" 화면 밖(옆 · 아래로 넘친 곳)에 있는 것까지 — 그런 것은 offscreen 표시와 손잡이(at: 차례 번호)가 붙는다 ·
+ *       { act, at } 은 '차례 번호 at 인 것을 화면 안으로 데려오기(reveal)' 또는 '데려와서 입력 자리로 삼기(focus)' — 값을 넣거나 누르지 않는다
+ */
+const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus"; at: number }) => `(() => {
+  const MODE = ${JSON.stringify(mode)};
   const vw = innerWidth, vh = innerHeight;
   const clean = s => (s || "").replace(/\\s+/g, " ").trim().slice(0, 80);
   const labelOf = el => {
@@ -53,15 +64,21 @@ const READ = `(() => {
     if (getComputedStyle(el).cursor !== "pointer" || (el.parentElement && getComputedStyle(el.parentElement).cursor === "pointer")) continue;
     if (!el.closest("a, button, [role=button], [role=link], [onclick]")) nodes.add(el);
   }
+  let at = -1;
   for (const el of nodes) {
+    at++;
+    if (typeof MODE === "object") { if (at === MODE.at) { el.scrollIntoView({ block: "center", inline: "center" }); if (MODE.act === "focus") el.focus(); return { text: "", elements: [], revealed: MODE.act === "reveal" || document.activeElement === el }; } continue; }
     const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.right <= 0 || r.top >= vh || r.left >= vw) continue;
+    const outside = r.bottom <= 0 || r.right <= 0 || r.top >= vh || r.left >= vw;
+    if (r.width < 4 || r.height < 4 || (outside && MODE !== "all")) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0 || el.disabled) continue;
     // 화면에 보이는 부분만 — 가운데를 누르면 늘 화면 안이다
     const cx = (Math.max(r.left, 0) + Math.min(r.right, vw)) / 2, cy = (Math.max(r.top, 0) + Math.min(r.bottom, vh)) / 2;
-    const top = document.elementFromPoint(cx, cy);
-    if (top && top !== el && !el.contains(top) && !top.contains(el) && !(el.labels && [...el.labels].some(l => l.contains(top)))) continue;
+    const top = outside ? null : document.elementFromPoint(cx, cy);
+    const covered = !!(top && top !== el && !el.contains(top) && !top.contains(el) && !(el.labels && [...el.labels].some(l => l.contains(top))));
+    // 다른 것에 가려진 것은 건너뛴다 — 'all' 에서는 화면 밖에 있는 것처럼 다룬다(데려오면 보일 수 있다)
+    if (covered && MODE !== "all") continue;
     const tag = el.tagName;
     const isSubmit = (tag === "BUTTON" && el.form && (el.type === "submit" || !el.getAttribute("type"))) || (tag === "INPUT" && (el.type === "submit" || el.type === "image"));
     const kind = tag === "A" || el.getAttribute("role") === "link" ? "link" : tag === "SELECT" ? "select" : tag === "TEXTAREA" ? "textarea"
@@ -73,12 +90,15 @@ const READ = `(() => {
     if (kind === "input" || kind === "textarea" || kind === "select") item.value = el.type === "password" ? "" : String(el.value || "").slice(0, 200);
     if (tag === "SELECT") item.options = [...el.options].map(o => clean(o.text)).filter(Boolean).slice(0, 40);
     if (isSubmit) item.submit = true;
+    if (tag === "INPUT" && (el.type === "checkbox" || el.type === "radio")) item.checked = !!el.checked;
+    if (MODE === "all") { item.at = at; if (outside || covered) item.offscreen = true; }
     if (el.form && el.form.querySelector("input[type=password]")) item.formSensitive = true;
     if (document.activeElement === el) item.focusedHere = true;
     out.push(item);
   }
   return { text: (document.body ? document.body.innerText : "").replace(/[ \\t]+/g, " ").slice(0, 6000), elements: out.slice(0, 400) };
 })()`;
+const READ = READ_SCRIPT("visible");
 
 export class LocalChromeDriver implements BrowserDriver {
   private browser: Browser | null = null;
@@ -118,6 +138,22 @@ export class LocalChromeDriver implements BrowserDriver {
   /** 사이트가 띄우는 알림창(alert)은 확인만 누른다. 확인/취소를 고르는 창(confirm)은 취소한다 — 되돌릴 수 없는 일에 에이전트가 동의하지 않는다 */
   private watchDialogs(page: Page) {
     page.on("dialog", (dialog) => { void (dialog.type() === "alert" ? dialog.accept() : dialog.dismiss()).catch(() => {}); });
+    void this.gateRequests(page);
+  }
+
+  /** 문서 요청(페이지 이동 · 틀)마다 주소 규칙을 묻는다 — 그림 · 글꼴 같은 딸린 요청은 그대로 둔다 */
+  private async gateRequests(page: Page) {
+    const allow = this.opts.allowRequest;
+    if (!allow) return;
+    try {
+      await page.setRequestInterception(true);
+      page.on("request", (request) => {
+        if (request.isInterceptResolutionHandled()) return;
+        const url = request.url();
+        if (request.resourceType() !== "document" || url === "about:blank") { void request.continue().catch(() => {}); return; }
+        void Promise.resolve().then(() => allow(url)).catch(() => false).then((ok) => (ok ? request.continue() : request.abort("blockedbyclient"))).catch(() => {});
+      });
+    } catch { /* 창이 바로 닫힌 경우 */ }
   }
 
   /** 화면 실시간 보기 — 지금 보는 창의 프레임을 흘린다 */
@@ -141,7 +177,14 @@ export class LocalChromeDriver implements BrowserDriver {
 
   /** 마지막으로 연 주소의 응답 번호(403 · 200 …) — 확인 도구(connect-probe.ts)가 '막혔는지'를 볼 때만 쓴다 */
   lastStatus: number | null = null;
-  async goto(url: string) { const response = await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); this.lastStatus = response?.status() ?? null; await this.settle(); }
+  async goto(url: string) {
+    // 주소 규칙이 끊은 이동(리다이렉트가 내부 주소로 감)은 오류가 아니다 — 빈 화면에 남고, 엔진이 '막혔다'고 두뇌에게 알린다
+    try { const response = await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); this.lastStatus = response?.status() ?? null; }
+    catch (error) { if (!this.opts.allowRequest || !/ERR_BLOCKED_BY_CLIENT/.test(String(error))) throw error; this.lastStatus = null; this.blockedGoto = url; }
+    await this.settle();
+  }
+  /** 주소 규칙이 끊은 마지막 이동 — 확인용 */
+  blockedGoto: string | null = null;
   async screenshot() { return this.page.screenshot({ type: "png" }); }
   /** 페이지 전체 그림 — 개발 확인용 캡처에만 쓴다(두뇌에게 가지 않는다) */
   async screenshotFull() { return this.page.screenshot({ type: "png", fullPage: true }); }
@@ -176,16 +219,41 @@ export class LocalChromeDriver implements BrowserDriver {
     await this.page.waitForFunction("document.readyState !== 'loading'", { timeout: 15_000 }).catch(() => {});
   }
 
-  async read(): Promise<ScreenRead> {
+  async read(): Promise<ScreenRead> { return this.readWith("visible"); }
+  /** 화면 밖(옆 · 아래로 넘친 곳)에 있는 것까지 읽는다 — 그런 것에는 offscreen 과 손잡이(handle)가 붙는다. reveal(handle) 로 화면 안으로 데려온 뒤 다시 read 한다 */
+  async readAll(): Promise<ScreenRead> { return this.readWith("all"); }
+  /** 손잡이가 가리키는 것을 화면 안으로 데려온다(스크롤만 — 누르거나 값을 넣지 않는다) */
+  async reveal(handle: string): Promise<boolean> { return this.bring("reveal", handle); }
+  /** 손잡이가 가리키는 칸을 화면 안으로 데려와 입력 자리로 삼는다 — 다른 것에 가려져 누를 수 없는 칸(좁은 화면에서 겹친 창)에 쓴다. 값은 넣지 않는다 */
+  async focus(handle: string): Promise<boolean> { return this.bring("focus", handle); }
+  private async bring(act: "reveal" | "focus", handle: string): Promise<boolean> {
+    const [frameAt, at] = handle.split(":").map(Number);
+    const frame = this.frames()[frameAt];
+    if (!frame || !Number.isInteger(at)) return false;
+    const done = await frame.evaluate(READ_SCRIPT({ act, at })).catch(() => null) as { revealed?: boolean } | null;
+    await sleep(250);
+    return done?.revealed === true;
+  }
+  /** 읽는 차례대로의 프레임 목록 — 손잡이의 앞 숫자 */
+  private frames(): Frame[] {
+    const out: Frame[] = [];
+    const walk = (frame: Frame, depth: number) => { out.push(frame); if (depth < 2) for (const child of frame.childFrames()) walk(child, depth + 1); };
+    walk(this.page.mainFrame(), 0);
+    return out;
+  }
+
+  private async readWith(mode: "visible" | "all"): Promise<ScreenRead> {
     const page = this.page;
+    const order = mode === "all" ? this.frames() : [];
     const texts: string[] = [];
     const elements: ScreenElement[] = [];
     let focused: number | null = null;
     const walk = async (frame: Frame, dx: number, dy: number, depth: number) => {
-      const part = await frame.evaluate(READ).catch(() => null) as { text: string; elements: Array<ScreenElement & { focusedHere?: boolean }> } | null;
+      const part = await frame.evaluate(mode === "all" ? READ_SCRIPT("all") : READ).catch(() => null) as { text: string; elements: Array<ScreenElement & { focusedHere?: boolean; at?: number }> } | null;
       if (!part) return;
       texts.push(part.text);
-      for (const { focusedHere, ...el } of part.elements) {
+      for (const { focusedHere, at, ...el } of part.elements) {
+        if (at !== undefined) el.handle = `${order.indexOf(frame)}:${at}`;
         el.rect = { ...el.rect, x: el.rect.x + dx, y: el.rect.y + dy };
         // 민감한 칸의 값은 읽지 않는다
         if (sensitiveField(el)) el.value = "";
@@ -196,7 +264,9 @@ export class LocalChromeDriver implements BrowserDriver {
       for (const child of frame.childFrames()) {
         const host = await child.frameElement().catch(() => null);
         const box = host ? await host.boundingBox().catch(() => null) : null;
+        // 화면 밖 프레임은 boundingBox 가 없을 수 있다 — 'all' 에서는 자리 없이도 읽는다(그 안의 것은 모두 offscreen)
         if (box && box.width > 20 && box.height > 20) await walk(child, Math.round(box.x), Math.round(box.y), depth + 1);
+        else if (mode === "all" && host) await walk(child, 100_000, 100_000, depth + 1);
       }
     };
     await walk(page.mainFrame(), 0, 0, 0);

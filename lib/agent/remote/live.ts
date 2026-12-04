@@ -1,3 +1,4 @@
+import type { RequestAnswer } from "../run/requests";
 import type { RunState } from "../run/types";
 
 /*
@@ -7,7 +8,8 @@ import type { RunState } from "../run/types";
  *   devSseLive  개발용 작업 서버(scripts/agent-runner/server.ts · 127.0.0.1) — 잠금 없는 SSE + POST. 운영 화면은 쓰지 않는다.
  * 오가는 말(웹소켓, JSON 한 줄씩) — 개발용 서버의 SSE 이벤트 · POST 본문과 같은 모양:
  *   작업 서버 → 손님   { event: "state", data: RunState } · { event: "frame", data: { data(base64 jpeg), width, height } } · { event: "fields", data: [{ x, y, w, h, secret }] }
- *   손님 → 작업 서버   { type: "input", input: { type: "tap" | "text" | "key" | "scroll", … } } · { type: "resume", saveLogin }   (좌표는 0~1 비율)
+ *   손님 → 작업 서버   { type: "input", input: { type: "tap" | "text" | "key" | "scroll", … } } · { type: "resume", saveLogin }(요청 장부를 모르는 예전 작업 서버)   (좌표는 0~1 비율)
+ *   승인 요청 카드의 답은 웹소켓이 아니라 오늘창업 서버를 거친다 — POST /api/agent/runs/:id/answer { requestId, answer: { action, optionId? }, saveLogin }. 먹었는지가 돌아와야 화면이 '답함'을 확정한다
  * 멈추기는 오늘창업 서버를 거친다(/api/agent/runs/:id/stop). 손님이 누르고 입력한 것은 이 파일 어디에도(변수 · 저장소 · 기록) 남기지 않는다.
  */
 export type LiveFrame = { data: string; width: number; height: number };
@@ -15,7 +17,18 @@ export type LiveField = { x: number; y: number; w: number; h: number; secret: bo
 export type LiveTicket = { url: string; token: string };
 /** lost: 연결이 끊겨 다시 붙는 중 · gone: 작업을 찾지 못함(없음 · 남의 것 · 기능 꺼짐) */
 export type LiveHandlers = { onState(state: RunState): void; onFrame(frame: LiveFrame): void; onFields(fields: LiveField[]): void; onLost(): void; onGone(): void };
-export type LiveLink = { input(input: unknown): void; resume(saveLogin: boolean): void; stop(): void; close(): void };
+/** answer: 승인 요청 카드의 답 — 한 길(/api/agent/runs/:id/answer)로 가고, 먹었는지(ok) · 아니면 까닭 한 줄(why)이 돌아온다 */
+export type LiveAnswer = { ok: true } | { ok: false; why: string };
+export type LiveLink = { input(input: unknown): void; resume(saveLogin: boolean): void; answer(requestId: string, answer: RequestAnswer, saveLogin?: boolean): Promise<LiveAnswer>; stop(): void; close(): void };
+const ANSWER_FAILED = "지금은 답을 전하지 못했어요. 다시 눌러 주세요.";
+async function sendAnswer(url: string, requestId: string, answer: RequestAnswer, saveLogin: boolean): Promise<LiveAnswer> {
+  try {
+    const res = await post(url, { requestId, answer, saveLogin });
+    if (res.ok) return { ok: true };
+    const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
+    return { ok: false, why: body?.error?.message || ANSWER_FAILED };
+  } catch { return { ok: false, why: ANSWER_FAILED }; }
+}
 export type LiveConnect = (handlers: LiveHandlers) => LiveLink;
 
 const ENDED = new Set(["done", "failed", "stopped"]);
@@ -66,6 +79,7 @@ export function remoteLive(runId: string, first?: LiveTicket | null): LiveConnec
     return {
       input: (input) => say({ type: "input", input }),
       resume: (saveLogin) => say({ type: "resume", saveLogin }),
+      answer: (requestId, answer, saveLogin) => sendAnswer(`${api}/answer`, requestId, answer, saveLogin === true),
       stop: () => { void post(`${api}/stop`).catch(() => undefined); },
       close: () => { closed = true; document.removeEventListener("visibilitychange", wake); if (timer !== null) window.clearTimeout(timer); const ws = socket; socket = null; if (ws) { ws.onclose = null; ws.close(); } },
     };
@@ -85,6 +99,6 @@ export function devSseLive(server: string, runId: string): LiveConnect {
     // 보낸 순서대로 닿게 한 줄로 세운다
     let queue: Promise<unknown> = Promise.resolve();
     const send = (path: string, body: unknown = {}) => { queue = queue.then(() => post(`${base}/${path}`, body).catch(() => undefined)); };
-    return { input: (input) => send("input", input), resume: (saveLogin) => send("resume", { saveLogin }), stop: () => send("stop"), close: () => source.close() };
+    return { input: (input) => send("input", input), resume: (saveLogin) => send("resume", { saveLogin }), answer: (requestId, answer, saveLogin) => sendAnswer(`${base}/answer`, requestId, answer, saveLogin === true), stop: () => send("stop"), close: () => source.close() };
   };
 }

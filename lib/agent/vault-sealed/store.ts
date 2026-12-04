@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { IDENTITY_SITE } from "../identity";
 import type { Envelope } from "./crypto";
 
 /*
@@ -8,8 +9,11 @@ import type { Envelope } from "./crypto";
  * 지우기는 줄을 실제로 지운다(지웠다는 표시만 하는 방식이 아니다).
  */
 
-/** 금고 종류 — 사이트 로그인(아이디 · 비밀번호) · 로그인 상태(쿠키 묶음). 카드 번호 원문은 종류에 없다 */
-export type SealedKind = "login" | "session";
+/**
+ * 금고 종류 — 사이트 로그인(아이디 · 비밀번호) · 로그인 상태(쿠키 묶음) · 본인확인 정보(이름 · 생년월일 · 휴대폰 — lib/agent/identity.ts).
+ * 카드 번호 · 주민등록번호 원문은 종류에 없다. 본인확인 정보는 자리 이름이 IDENTITY_SITE 인 한 줄뿐이다(손님마다 하나).
+ */
+export type SealedKind = "login" | "session" | "identity";
 
 export type SealedRow = Envelope & {
   id: string;
@@ -49,10 +53,17 @@ export class MemorySealedStore implements SealedStore {
 }
 
 const TABLE = "agent_sealed_items";
-type DbRow = { id: string; owner_id: string; site: string; kind: SealedKind; label: string; key_version: string; wrapped_key: string; wrap_nonce: string; ciphertext: string; nonce: string; created_at: string; last_used_at: string | null };
+/*
+ * DB 표의 kind 칸은 'login' · 'session' 만 받는다(마이그레이션 20261203120000 의 제약). 표를 바꾸지 않으려고 본인확인 줄은 DB 에 kind='session' 으로 적고,
+ * 자리 이름(site = IDENTITY_SITE)으로 구별한다 — 읽을 때 되돌린다. 암호문은 종류 identity 에 묶여 있어(AAD) 로그인 상태로는 열리지 않는다.
+ */
+type DbKind = "login" | "session";
+const dbKind = (row: Pick<SealedRow, "kind">): DbKind => (row.kind === "identity" ? "session" : row.kind);
+const rowKind = (row: { site: string; kind: DbKind }): SealedKind => (row.site === IDENTITY_SITE ? "identity" : row.kind);
+type DbRow = { id: string; owner_id: string; site: string; kind: DbKind; label: string; key_version: string; wrapped_key: string; wrap_nonce: string; ciphertext: string; nonce: string; created_at: string; last_used_at: string | null };
 const COLUMNS = "id,owner_id,site,kind,label,key_version,wrapped_key,wrap_nonce,ciphertext,nonce,created_at,last_used_at";
-const fromDb = (row: DbRow): SealedRow => ({ id: row.id, customerId: row.owner_id, site: row.site, kind: row.kind, label: row.label, keyVersion: row.key_version, wrappedKey: row.wrapped_key, wrapNonce: row.wrap_nonce, ciphertext: row.ciphertext, nonce: row.nonce, createdAt: row.created_at, lastUsedAt: row.last_used_at });
-const toDb = (row: SealedRow): DbRow => ({ id: row.id, owner_id: row.customerId, site: row.site, kind: row.kind, label: row.label, key_version: row.keyVersion, wrapped_key: row.wrappedKey, wrap_nonce: row.wrapNonce, ciphertext: row.ciphertext, nonce: row.nonce, created_at: row.createdAt, last_used_at: row.lastUsedAt });
+const fromDb = (row: DbRow): SealedRow => ({ id: row.id, customerId: row.owner_id, site: row.site, kind: rowKind(row), label: row.label, keyVersion: row.key_version, wrappedKey: row.wrapped_key, wrapNonce: row.wrap_nonce, ciphertext: row.ciphertext, nonce: row.nonce, createdAt: row.created_at, lastUsedAt: row.last_used_at });
+const toDb = (row: SealedRow): DbRow => ({ id: row.id, owner_id: row.customerId, site: row.site, kind: dbKind(row), label: row.label, key_version: row.keyVersion, wrapped_key: row.wrappedKey, wrap_nonce: row.wrapNonce, ciphertext: row.ciphertext, nonce: row.nonce, created_at: row.createdAt, last_used_at: row.lastUsedAt });
 /** DB 오류 글에는 줄 내용이 섞일 수 있어 그대로 내보내지 않는다 */
 const fail = (what: string) => new Error(`금고 저장소: ${what}에 실패했어요`);
 

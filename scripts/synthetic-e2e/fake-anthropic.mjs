@@ -171,10 +171,10 @@ function servedTask(system, message) {
 }
 
 /*
- * 자율 채팅 대본(lib/talk) — 실제 AI 없이 "첫 말 → save_facts → 한 줄 질문 + 보기 → … → '사업자등록 해 줘' → prepare_task 카드"를 0원으로 본다.
+ * 자율 채팅 대본(lib/talk) — 실제 AI 없이 "첫 말 → save_facts → 한 줄 질문 + 보기 → … → '사업자등록 해 줘' → start_work(바로 시작) → 승인 요청에 말로 답하기(answer_request)"를 0원으로 본다.
  * 대화를 기억하지 않는다: 받은 요청(지침의 '대신 해 드리는 일' 표 · 손님 말 앞의 사업 상태 · 방금 받은 도구 결과)만 보고 다음 걸음을 정한다.
  *   도구 결과를 받았으면   그 결과로 한두 문장을 말하고, 아직 비어 있는 것이 있으면 그 질문 + offer_choices
- *   손님 말을 받았으면     가려진 개인 식별 번호 → 받지 않는다고 말한다 · 일 이름 + 부탁 → prepare_task · 일 이름 + 물음 → 답하고 '다시 돌아와서' ·
+ *   손님 말을 받았으면     가려진 개인 식별 번호 → 받지 않는다고 말한다 · 일 이름 + 부탁 → start_work(hint_recipe) · https 주소 + 부탁 → start_work(start_url, 설명서 없는 자유 과제) · 대기 중인 승인 요청에 맞는 말 → answer_request · 일 이름 + 물음 → 답하고 '다시 돌아와서' ·
  *                        계획서 만들기 → make_plan · 할 수 있는 일 → list_tasks · 사업이 없으면 그 말로 save_facts.business · 비어 있는 질문의 답이면 save_facts.facts
  */
 function talkScript(body, system) {
@@ -189,6 +189,8 @@ function talkScript(body, system) {
   const asked = [...(body.messages ?? [])].reverse().find(message => message.role === "user" && blocksOf(message).some(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태")));
   const askedBlocks = blocksOf(asked), state = String(askedBlocks[0]?.text ?? ""), said = String(askedBlocks.at(-1)?.text ?? "").trim();
   const openFrom = text => (text.split("[아직 비어 있는 것")[1] ?? "").split("\n[")[0].split("\n").filter(row => row.startsWith("- ")).map(row => { const [key, question, choices] = row.slice(2).split(" | "); return { key, question, choices: (choices ?? "").replace("보기: ", "").split(" / ").filter(Boolean) }; });
+  const hasOpen = text => openFrom(text).length > 0;
+  const askBack = next => ({ text: `\n\n그동안 하나만 여쭤볼게요. ${next.question}`, calls: next.choices.length ? [{ name: "offer_choices", input: { question: next.question, options: next.choices, unsure: true } }] : [] });
   const ask = next => next ? { text: `\n\n${next.question}`, calls: next.choices.length ? [{ name: "offer_choices", input: { question: next.question, options: next.choices, unsure: true } }] : [] } : { text: "\n\n이제 필요한 건 다 알았어요. 사업계획서를 만들까요, 사업자등록부터 준비할까요?", calls: [{ name: "offer_choices", input: { question: "사업계획서를 만들까요, 사업자등록부터 준비할까요?", options: ["사업계획서 만들어 줘", "사업자등록 해 줘"] } }] };
   if (results.length) {
     const uses = blocksOf(body.messages.at(-2)).filter(block => block?.type === "tool_use");
@@ -203,12 +205,23 @@ function talkScript(body, system) {
       const head = (saved.input.unknown ?? []).length ? `그럼 그 부분은 제가 정해 둘게요${mark}.` : saved.input.business ? `${saved.out.business?.name ?? "새 사업"}, 좋아요. 말씀하신 내용은 적어 두고 나머지는 제가 먼저 정해 둘게요${mark}.` : (saved.out.saved ?? []).length ? `네, ${saved.out.saved.join(", ")}(으)로 적어 둘게요${mark}.` : `네, 그 부분은 제가 정해 둘게요${mark}.`;
       return { text: head + next.text, calls: next.calls };
     }
-    const task = done.find(item => item.name === "prepare_task");
-    if (task) return { text: task.out.status === "card_shown" ? `${task.out.name}, 지금 내용으로 준비했어요. ${(task.out.founder_does ?? []).join(" · ")}만 직접 하시면 돼요${mark}.` : task.out.status === "being_prepared" ? `${task.out.say} 준비되면 바로 해 드릴게요${mark}.` : `먼저 어떤 사업인지 한 문장으로 알려 주세요${mark}.`, calls: [] };
+    const work = done.find(item => item.name === "start_work");
+    if (work) {
+      const out = work.out, plan = String(work.input.plan ?? "");
+      if (out.status === "started") { const next = hasOpen(state) ? askBack(openFrom(state)[0]) : { text: "", calls: [] }; return { text: `네, 맡을게요. ${plan} 지금 시작했어요${mark}.` + next.text, calls: next.calls }; }
+      if (out.status === "waiting_for_identity_form") return { text: `네, 맡을게요. ${plan} 본인 정보는 아래 카드에서 한 번만 적어 주세요${mark}.`, calls: [] };
+      if (out.status === "values_shown") return { text: `${out.name}: 대신 해 드리는 건 아직 준비하고 있어요. 넣을 내용은 정리해 뒀어요${mark}.`, calls: [] };
+      if (out.status === "being_prepared") return { text: `${out.say} 준비되면 바로 해 드릴게요${mark}.`, calls: [] };
+      return { text: `${out.say ?? "지금은 시작하지 못했어요."} 어느 사이트에서 할지 알려 주시면 다시 해 볼게요${mark}.`, calls: [] };
+    }
+    const answered = done.find(item => item.name === "answer_request");
+    if (answered) return { text: answered.out.passed ? (/decline|dismiss/.test(String(answered.input.answer)) ? `알겠어요. 그건 하지 않을게요${mark}.` : `알겠어요. 이어서 할게요${mark}.`) : `지금은 기다리고 있는 요청이 없어요${mark}.`, calls: [] };
     const plan = done.find(item => item.name === "make_plan");
     if (plan) return { text: plan.out.error ? `먼저 어떤 사업인지 한 문장으로 알려 주세요${mark}.` : `지금까지 정한 내용으로 사업계획서를 만들 수 있어요${mark}.`, calls: [] };
     const tasks = done.find(item => item.name === "list_tasks");
     if (tasks) return { text: `지금은 ${(tasks.out.open_now ?? []).map(item => item.name).join(", ")}을(를) 대신 해 드려요. ${(tasks.out.being_prepared ?? []).slice(0, 3).map(item => item.name).join(", ")} 같은 일은 준비하고 있어요${mark}.`, calls: [] };
+    const forgot = done.find(item => item.name === "forget_identity");
+    if (forgot) return { text: forgot.out.removed ? `맡겨 두신 본인 정보를 지웠어요. 다음에 필요하면 다시 여쭤볼게요${mark}.` : `맡겨 두신 본인 정보가 없어요${mark}.`, calls: [] };
     const shown = done.find(item => item.name === "show_card");
     if (shown?.out.error) return { text: `아직 만들어 둔 것이 없어요. 먼저 만들어 드릴까요${mark}?`, calls: [] };
     return { text: `여기에서 열어 볼 수 있어요${mark}.`, calls: [] };
@@ -219,7 +232,22 @@ function talkScript(body, system) {
   // 개인 식별 번호는 서버가 가려서 보낸다([가린 번호]) — 받지 않는다고 한 번 말한다. 가려지지 않은 번호가 오면 save_facts 로 넘겨 도구가 거절하는지 본다
   if (said.includes("[가린 번호]") || said.includes("[가림]")) return { text: `그 번호는 받지 않아요. 저장하지 않았고, 필요할 때 공식 사이트에서 직접 넣으시면 돼요${mark}.`, calls: [] };
   if (/\d{6}-?[1-8]\d{6}/.test(said)) return { text: "", calls: [{ name: "save_facts", input: { facts: [{ key: open[0]?.key ?? "customer", value: said, quote: said }] } }] };
-  if ((named || namedSoon) && request) return { text: "", calls: [{ name: "prepare_task", input: { task: named ? named[0] : namedSoon } }] };
+  // 본인확인 정보 — 값은 대화에 오지 않는다. 맡겼다는 말이면 서버가 일하는 동안 남은 질문을 잇고, 지워 달라면 지운다
+  if (/^본인정보를맡겼어요/.test(packed)) { const next = open[0] ? ask(open[0]) : { text: "", calls: [] }; return { text: `네, 받았어요. 서버에서 진행할게요. 카카오톡 알림이 오면 승인만 해 주세요${mark}.` + next.text, calls: next.calls }; }
+  if (/본인정보/.test(packed) && /지워|삭제/.test(packed)) return { text: "", calls: [{ name: "forget_identity", input: {} }] };
+  // 대기 중인 승인 요청 — 손님 말이 그 요청의 답이면 넘긴다(요청이 없으면 넘기지 않는다)
+  const waiting = (state.match(/\[대기 중인 승인 요청\] (login|otp|browser|approve|choice) · "([^"]*)"/) ?? []).slice(1);
+  if (waiting.length) {
+    const [kind] = waiting, options = [...(state.split("[대기 중인 승인 요청]")[1] ?? "").matchAll(/choose with that option \(([^)]*)\)/g)].flatMap(hit => [...hit[1].matchAll(/"([^"]+)"/g)].map(item => item[1]));
+    if (kind === "approve" && /하지마|하지말|아니|싫|안돼|취소/.test(packed)) return { text: "", calls: [{ name: "answer_request", input: { answer: "decline" } }] };
+    if (kind === "approve" && /^(응|네|예|좋아|그래)|해줘|해주세요|승인|눌러/.test(packed)) return { text: "", calls: [{ name: "answer_request", input: { answer: "approve" } }] };
+    if (kind === "choice") { const picked = options.find(option => packed.includes(squash(option))); if (picked) return { text: "", calls: [{ name: "answer_request", input: { answer: "choose", option: picked } }] }; }
+    if (kind !== "approve" && kind !== "choice" && /인증했|했어|다했|끝냈|완료|넣었/.test(packed)) return { text: "", calls: [{ name: "answer_request", input: { answer: "done" } }] };
+  }
+  if ((named || namedSoon) && request) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: named ? "신청서를 채우고 제출 앞에서 멈출게요." : "", hint_recipe: named ? named[0] : namedSoon } }] };
+  // 설명서 없는 자유 과제 — 말에 https 주소가 있고 부탁이면 그 주소에서 바로 시작한다
+  const link = said.match(/https:\/\/[^\s]+/);
+  if (link && /줘|주세요|해주|확인|찾아|알려|읽어|부탁/.test(packed)) return { text: "", calls: [{ name: "start_work", input: { goal: said.replace(link[0], "").replace(/^\s*(에서|에)\s+/, "").trim() || said, plan: "읽기만 하고, 누르기 전에는 먼저 여쭤볼게요.", start_url: link[0] } }] };
   if (named) {
     const back = open[0] ? { text: `\n\n다시 돌아와서, ${open[0].question}`, calls: open[0].choices.length ? [{ name: "offer_choices", input: { question: open[0].question, options: open[0].choices, unsure: true } }] : [] } : { text: "", calls: [] };
     return { text: `${named[0]}은 문을 열기 전에 해 두면 돼요. 준비되면 제가 대신 준비해 드리고, ${(named[2] ?? "").replace("손님이 직접: ", "")}만 직접 하시면 돼요${mark}.` + back.text, calls: back.calls };

@@ -1,3 +1,5 @@
+import type { IdentityStep } from "./identity";
+
 /*
  * 실행형 에이전트 뼈대 — 채팅 하나에서 일의 종류에 따라 실행 방식이 바뀐다(docs/실행형-에이전트-검토-2026-12-03.md).
  *   remote   : 로그인 없는 일. 우리 서버에서 대신 찾고 정리한다
@@ -61,6 +63,8 @@ export type AgentRecipe = {
   law?: "세무사" | "행정사" | "법무사";
   /** 손님이 넘겨받는 순간의 안내 — 까닭별로 번호 붙은 짧은 단계(사이트마다 다르다). 없으면 까닭별 기본 문구(lib/agent/guide.ts) */
   guide?: Partial<Record<HandoffReason, string[]>>;
+  /** 본인확인 단계 — 어떤 칸에 금고의 어떤 값을 넣고 어떤 버튼이 인증 요청인지(lib/agent/identity.ts). 있으면 엔진이 대신 넣고 손님은 앱에서 승인만 한다 */
+  identity?: IdentityStep;
   /** 이 일의 화면이 따로 있을 때(찾기 · 비교처럼 넣을 값을 준비하는 일이 아닌 것) — 주소 조각 · 채팅 답 뒷말 · 단추 글 */
   page?: { path: string; reply: string; label: string };
   /** ready: 지금 쓸 수 있다 · soon: 준비 중(화면에 보이되 누르면 안내만) */

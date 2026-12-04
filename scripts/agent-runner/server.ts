@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { findRecipe } from "../../lib/agent/recipes";
 import { AgentRun, type RunLimits } from "../../lib/agent/run/runner";
+import { cleanAnswer } from "../../lib/agent/run/requests";
 import { createScriptedBrain, scriptFor } from "../../lib/agent/run/scripted-brain";
 import type { Brain, HumanInput, RunState } from "../../lib/agent/run/types";
 import type { AgentVault } from "../../lib/agent/types";
@@ -150,6 +151,7 @@ export async function startRunner(options: RunnerOptions = {}) {
         if (!input) return reply(400, { error: "bad input" });
         return (await live.run.humanInput(input)) ? reply(200, { ok: true }) : reply(409, { error: "not waiting" });
       }
+      if (req.method === "POST" && parts[2] === "answer") { const body = await json(req); const answer = cleanAnswer(body.answer); if (typeof body.requestId === "string" && answer) void live.run.answer(body.requestId, answer, { saveLogin: body.saveLogin === true }); return reply(200, { ok: true }); }
       if (req.method === "POST" && parts[2] === "resume") { const body = await json(req); void live.run.resume({ saveLogin: body.saveLogin === true }); return reply(200, { ok: true }); }
       if (req.method === "POST" && parts[2] === "stop") { void live.run.stop(); return reply(200, { ok: true }); }
       reply(404, { error: "not found" });

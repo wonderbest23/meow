@@ -1,0 +1,90 @@
+/*
+ * 어디까지 알아서 할까요 — 자율 채팅 · 실행형 에이전트가 손님에게 묻지 않고 해도 되는 범위. 순수 모듈(next · react · 환경값을 쓰지 않는다 — 작업 서버 러너도 그대로 가져다 쓴다).
+ *   ask_all           다 물어보기              찾아보기 · 칸 채우기 · 저장 전에도 묻는다(대화 안에서 글을 쓰는 것만 그냥 한다)
+ *   ask_irreversible  되돌리기 어려운 것만 묻기  찾아보기 · 초안 · 칸 채우기 · 저장은 알아서. 남에게 나가는 것(메시지 · 예약 · 전화)은 묻는다   ← 기본
+ *   max_auto          최대한 알아서            메시지 · 예약 · 전화까지 알아서
+ * 어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제(그리고 본인 인증)는 묻는다 — mustAsk 가 단계와 상관없이 true 를 돌려준다.
+ * 단계 값이 틀렸거나 모르는 행동이면 묻는 쪽으로 간다(닫힌 쪽이 기본).
+ * 이 판정은 기존 안전 규칙(lib/agent/run/guard.ts — 제출 · 결제 버튼과 비밀 칸은 손님에게 넘긴다)을 풀지 않는다. 가드가 '허용'한 걸음에 한 번 더 거는 검사다.
+ * 저장: AutonomyStore(읽기 · 쓰기). 계정 설정을 두는 DB 표가 아직 없어 지금 구현은 계정에 묶인 쿠키(lib/prefs/autonomy-server.ts) · 시험은 메모리.
+ * 규칙 시험: scripts/prefs-autonomy.test.ts
+ */
+export type AutonomyLevel = "ask_all" | "ask_irreversible" | "max_auto";
+export type ActionKind = "draft" | "look" | "fill" | "save" | "send" | "book" | "call" | "auth" | "pay" | "transfer" | "submit_final" | "delete";
+
+export const AUTONOMY_DEFAULT: AutonomyLevel = "ask_irreversible";
+
+/** 화면에 보이는 세 단계 — 이름 + 한 줄(무엇을 묻고 무엇을 알아서 하는지) */
+export const AUTONOMY_LEVELS: ReadonlyArray<{ id: AutonomyLevel; label: string; line: string }> = [
+  { id: "ask_all", label: "다 물어보기", line: "사이트를 열거나 칸을 채우기 전에도 먼저 물어요." },
+  { id: "ask_irreversible", label: "되돌리기 어려운 것만 묻기", line: "찾아보기와 초안은 알아서 하고, 남에게 보내는 것은 물어요." },
+  { id: "max_auto", label: "최대한 알아서", line: "메시지 보내기 · 예약 · 전화까지 알아서 해요." },
+];
+/** 세 단계 아래에 늘 보이는 한 줄 */
+export const ALWAYS_ASK_LINE = "어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요.";
+
+const RANK: Record<AutonomyLevel, number> = { ask_all: 0, ask_irreversible: 1, max_auto: 2 };
+
+/**
+ * 행동 종류 표 — auto 는 '이 단계부터 묻지 않고 한다'(null 이면 어느 단계에서도 묻는다).
+ * 행동을 더할 때: 되돌릴 수 없거나 돈 · 남의 것이 걸리면 null 로 둔다.
+ */
+export const ACTION_KINDS: Record<ActionKind, { label: string; auto: AutonomyLevel | null }> = {
+  draft: { label: "대화 안에서 글 · 표 쓰기", auto: "ask_all" },
+  look: { label: "사이트 열어 찾아보기 · 읽기", auto: "ask_irreversible" },
+  fill: { label: "신청서 칸 채우기(보내기 전)", auto: "ask_irreversible" },
+  save: { label: "내 사업 정보 · 초안 저장", auto: "ask_irreversible" },
+  send: { label: "남에게 메시지 · 메일 보내기", auto: "max_auto" },
+  book: { label: "예약 잡기(돈이 들지 않는 것)", auto: "max_auto" },
+  call: { label: "전화 걸기", auto: "max_auto" },
+  auth: { label: "로그인 · 본인 인증", auto: null },
+  pay: { label: "결제", auto: null },
+  transfer: { label: "송금 · 이체", auto: null },
+  submit_final: { label: "기관 · 업체에 최종 제출", auto: null },
+  delete: { label: "삭제 · 해지 · 탈퇴", auto: null },
+};
+/** 어느 단계에서도 묻는 일 */
+export const ALWAYS_ASK = (Object.keys(ACTION_KINDS) as ActionKind[]).filter((kind) => ACTION_KINDS[kind].auto === null);
+
+export const isAutonomyLevel = (value: unknown): value is AutonomyLevel => typeof value === "string" && Object.hasOwn(RANK, value);
+
+/** 이 행동을 하기 전에 손님에게 물어야 하는가 — 순수 함수. 단계가 틀렸으면 '다 물어보기'로, 모르는 행동이면 묻는다 */
+export function mustAsk(level: AutonomyLevel, actionKind: ActionKind): boolean {
+  const kind = typeof actionKind === "string" && Object.hasOwn(ACTION_KINDS, actionKind) ? ACTION_KINDS[actionKind] : null;
+  if (!kind || kind.auto === null) return true;
+  return RANK[isAutonomyLevel(level) ? level : "ask_all"] < RANK[kind.auto];
+}
+
+// ── 저장 ──
+/** 계정 단위 읽기 · 쓰기. owner 는 계정을 가리키는 가명(계정 번호 원문 · 이메일이 아니다) */
+export interface AutonomyStore {
+  read(owner: string): Promise<AutonomyLevel>;
+  write(owner: string, level: AutonomyLevel): Promise<void>;
+}
+
+/** 시험 · 미리보기용 — 서버 메모리 */
+export class MemoryAutonomyStore implements AutonomyStore {
+  private readonly rows = new Map<string, AutonomyLevel>();
+  async read(owner: string) { return this.rows.get(owner) ?? AUTONOMY_DEFAULT; }
+  async write(owner: string, level: AutonomyLevel) { this.rows.set(owner, level); }
+}
+
+export const AUTONOMY_COOKIE = "oneul_autonomy";
+const tag = (owner: string) => owner.replace(/[^a-f0-9]/gi, "").slice(0, 16).toLowerCase();
+/** 쿠키 값 — "<단계>.<계정 꼬리표 16자>". 같은 기기에서 계정을 바꾸면 앞 계정의 값이 읽히지 않는다 */
+export const autonomyCookieValue = (level: AutonomyLevel, owner: string) => `${level}.${tag(owner)}`;
+export function readAutonomyCookie(raw: string | undefined | null, owner: string): AutonomyLevel {
+  if (!raw || raw.length > 64) return AUTONOMY_DEFAULT;
+  const parts = raw.split(".");
+  if (parts.length !== 2 || !isAutonomyLevel(parts[0]) || tag(owner).length !== 16 || parts[1] !== tag(owner)) return AUTONOMY_DEFAULT;
+  return parts[0];
+}
+
+export type AutonomyReply = { status: 200; body: { level: AutonomyLevel } } | { status: 400 | 401 | 503; body: { error: { code: string; message: string } } };
+/** 저장 규칙 한 곳 — /api/prefs/autonomy 가 부른다. 로그인한 본인 것만 · 세 단계 가운데 하나만 · 저장이 안 되면 됐다고 말하지 않는다 */
+export async function saveAutonomy(store: AutonomyStore, owner: string | null, level: unknown): Promise<AutonomyReply> {
+  if (!owner) return { status: 401, body: { error: { code: "ACCOUNT_LOGIN_REQUIRED", message: "로그인이 필요해요." } } };
+  if (!isAutonomyLevel(level)) return { status: 400, body: { error: { code: "PREFS_BAD_LEVEL", message: "고를 수 없는 단계예요." } } };
+  try { await store.write(owner, level); } catch { return { status: 503, body: { error: { code: "PREFS_NOT_SAVED", message: "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요." } } }; }
+  return { status: 200, body: { level } };
+}

@@ -96,3 +96,45 @@ export function AgentRemoteSlot({ target, origin, children }: { target: Target; 
     {run.error && <p className={styles.error} role="alert">{run.error}</p>}
   </div>;
 }
+
+/**
+ * 말 한마디로 시작한 서버 일(자율 채팅의 일 카드 — lib/talk/tools.ts start_work). 일은 대화 서버가 이미 시작했다 — 이 화면은 그 작업(runId)에 붙기만 한다.
+ * runId 가 없으면(본인확인 입력 카드를 먼저 거치는 일) start() 가 같은 목표로 시작한다. 시작 단추는 없다.
+ * onStarted: 화면이 시작했을 때 그 작업 번호(카드에 적어 둔다) · onMoment: 손님에게 새로 물을 것이 생겼을 때(대화를 시간 순서대로 놓는 데 쓴다) · onEnd: 끝났을 때
+ */
+export type AgentWork = { runId?: string; goal: string; startUrl?: string; recipeId?: string; planId?: string; title: string };
+export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(runId: string): void; onMoment?(): void; onEnd?(state: RunState): void } = {}) {
+  const available = useAgentRemoteAvailable(Boolean(work));
+  const given = work?.runId ?? null;
+  const [attached, setAttached] = useState<{ runId: string; ticket: LiveTicket | null } | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+  const [gone, setGone] = useState(false);
+  const [asked, setAsked] = useState("");
+  const runId = attached?.runId ?? given, ticket = attached?.ticket ?? null;
+
+  const start = useCallback(async () => {
+    if (!work || runId || starting) return;
+    setStarting(true); setError("");
+    try {
+      const res = await fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: work.goal, ...(work.startUrl ? { startUrl: work.startUrl } : {}), ...(work.recipeId ? { recipeId: work.recipeId } : {}), ...(work.planId ? { planId: work.planId, typed: readTyped(work.planId) } : {}), viewport: viewport("inline") }) });
+      const body = await res.json().catch(() => null) as { runId?: string; live?: LiveTicket; error?: { message?: string } } | null;
+      if (res.ok && body?.runId && body.live) { setAttached({ runId: body.runId, ticket: body.live }); handlers.onStarted?.(body.runId); }
+      else setError(body?.error?.message || "지금은 시작하지 못했어요. 잠시 뒤 다시 말씀해 주세요.");
+    } catch { setError("지금은 시작하지 못했어요. 잠시 뒤 다시 말씀해 주세요."); } finally { setStarting(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [work?.goal, work?.startUrl, work?.recipeId, work?.planId, runId, starting]);
+
+  const connect = useMemo(() => (runId ? remoteLive(runId, ticket) : null), [runId, ticket]);
+  const card = available && connect && runId && work && !gone
+    ? <AgentRunCard key={runId} connect={connect} title={work.title} recipe={work.recipeId ? findRecipe(work.recipeId) : null} layout="inline"
+        onStatus={(status, state) => {
+          // 새 승인 요청이 왔다 — 이 카드에서 손님에게 새 일이 생긴 때를 알린다(같은 요청으로 두 번 알리지 않는다)
+          const mark = status === "needs_human" ? `${state.request?.id ?? ""}:${state.request?.since ?? state.handoff?.since ?? ""}` : "";
+          if (mark && mark !== asked) { setAsked(mark); handlers.onMoment?.(); }
+          if (status === "done" || status === "failed" || status === "stopped") handlers.onEnd?.(state);
+        }}
+        onGone={() => setGone(true)} />
+    : null;
+  return { enabled: available, card, starting, error, gone, start };
+}

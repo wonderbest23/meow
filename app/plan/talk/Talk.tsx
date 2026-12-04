@@ -5,11 +5,11 @@ import { useSearchParams } from "next/navigation";
 import { ArrowUp, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
 import { TALK_LIMITS } from "../../../lib/talk/config";
-import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkTaskOutcome } from "../../../lib/talk/protocol";
+import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage } from "../../../lib/talk/protocol";
 import type { TalkResume } from "../../../lib/talk/resume";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
 import { AppButton } from "../../../components/app-button";
-import { TalkCardView } from "./TalkCards";
+import { TalkCardView, type WorkPatch } from "./TalkCards";
 import { TalkFrame } from "./TalkFrame";
 import styles from "./talk.module.css";
 
@@ -18,7 +18,9 @@ import styles from "./talk.module.css";
  *   입력창은 언제나 열려 있다: 답을 기다리는 동안에도 다음 말을 쓸 수 있고, 보내면 줄을 선다(차례대로 보낸다). 어떤 상태에서도 막거나 숨기지 않는다.
  *   AI 답은 글자가 흘러나온다. 질문은 말 한 줄 + 가벼운 보기 칩(누르면 그 말이 보내진다 · 무시하고 다른 말을 해도 된다). 막는 카드가 없다.
  *   카드(결과물 · 확인 · 작업)는 대화 사이에 낀다 — 제목 · 한 줄 · 단추 하나. 결과물은 아래에서 올라오는 시트로 열리고 입력창은 남는다.
- *   작업 카드는 대화 안에서 펼쳐지는 서버 브라우저다(팝업 없음, components/agent-run-card.tsx 의 inline).
+ *   일 카드는 말 한마디로 시작한 서버 작업이다 — 시작 단추가 없고, 상태 한 줄이 바뀌다가 사람이 필요할 때만 승인 요청 카드가 된다(팝업 없음, components/agent-run-card.tsx 의 inline).
+ *   지금 하는 일 한 줄: AI 가 답을 준비하는 동안 "생각하는 중" · "일 시작하는 중" 같은 한 줄이 바뀐다(쌓이지 않는다). 글 조각이 오거나 차례가 끝나면 지운다.
+ *   시간 순서: 일 카드에서 손님에게 새 일이 생기면(승인 요청 · 끝) 그 카드는 그때까지의 말 아래로 내려온다 — 나중에 온 요청이 먼저 한 말 위에 놓이지 않는다.
  *   다시 들어오면: 지난 대화(이 기기) + "여기까지 했어요 / 다음은 ○○" 한 줄 + 단추 하나.
  * 생김새는 기존 채팅(/plan/studio)과 같다 — 화면 틀은 TalkFrame(기존 채팅과 같은 BusinessAppChrome · 머리줄), 기둥 폭 · 글자 · 말풍선 · 입력창 값은 talk.module.css 머리 주석의 표.
  * 대화 기록은 이 기기에 사업별로 둔다(lib/talk/storage.ts). 서버는 /api/talk 하나만 부른다. 화면 규칙 시험: scripts/talk-screen.test.ts · scripts/ui-rules.mjs 규칙 ④
@@ -42,6 +44,8 @@ function Conversation() {
   const [ready, setReady] = useState(false);
   const [waiting, setWaiting] = useState<string[]>([]);
   const [streaming, setStreaming] = useState<string | null>(null);
+  /** 지금 하는 일 한 줄 — 쌓지 않는다. 글 조각이 오거나 차례가 끝나면 지운다 */
+  const [activity, setActivity] = useState("");
   const [resume, setResume] = useState<TalkResume | null>(null);
   const [sheet, setSheet] = useState<{ title: string; href: string } | null>(null);
   const [draft, setDraft] = useState("");
@@ -118,10 +122,13 @@ function Conversation() {
     // 바로 앞 AI 차례에 보인 보기 칩 — 서버가 같은 보기를 잇달아 내지 않게 함께 보낸다
     const shown = all.current.slice(0, index).filter((message) => message.role === "assistant").at(-1)?.choices;
     update((current) => [...current.slice(0, index + 1), reply, ...current.slice(index + 1)]);
-    setStreaming(reply.id);
+    setStreaming(reply.id); setActivity("");
+    // 지금 돌고 있는 서버 일 — 대기 중인 승인 요청에 손님이 말로 답할 수 있게 함께 보낸다
+    const working = all.current.flatMap((message) => message.cards ?? []).filter((card) => card.kind === "work" && card.runId && !card.outcome).at(-1);
+    const runId = working?.kind === "work" ? working.runId : undefined;
     const fail = (text: string) => patch(reply.id, (message) => ({ ...message, text: message.text ? `${message.text}\n\n${text}` : text, failed: !message.text && !message.cards?.length }));
     try {
-      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}) }) });
+      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}) }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
         fail(body?.error?.message || TALK_MESSAGES.failed);
@@ -129,7 +136,8 @@ function Conversation() {
         const reader = res.body.getReader(), decoder = new TextDecoder();
         let buffer = "";
         const handle = (event: TalkEvent) => {
-          if (event.type === "text") patch(reply.id, (message) => ({ ...message, text: message.text + event.text }));
+          if (event.type === "activity") setActivity(event.state === "thinking" || event.state === "tool" || event.state === "retrying" ? String(event.label ?? "").slice(0, 20) : "");
+          else if (event.type === "text") { setActivity(""); patch(reply.id, (message) => ({ ...message, text: message.text + event.text })); }
           else if (event.type === "card") patch(reply.id, (message) => ({ ...message, cards: [...(message.cards ?? []), event.card] }));
           else if (event.type === "choices") patch(reply.id, (message) => ({ ...message, choices: event.options }));
           else if (event.type === "plan") adoptPlan(event.planId, event.title);
@@ -147,7 +155,7 @@ function Conversation() {
     } catch { fail(TALK_MESSAGES.failed); }
     // 아무 말도 카드도 없이 끝났으면(드문 일) 빈 말풍선을 남기지 않는다
     update((current) => current.filter((message) => message.id !== reply.id || message.text.trim() || message.cards?.length));
-    busy.current = false; setStreaming(null);
+    busy.current = false; setStreaming(null); setActivity("");
     void pump();
   }, [adoptPlan, patch, update]);
 
@@ -180,16 +188,29 @@ function Conversation() {
     return () => window.removeEventListener("keydown", onEscape);
   }, [sheet]);
 
-  const saveOutcome = useCallback((cardId: string, outcome: TalkTaskOutcome) => update((current) => current.map((message) => (message.cards?.some((card) => card.id === cardId) ? { ...message, cards: message.cards.map((card) => (card.id === cardId && card.kind === "task" ? { ...card, outcome } : card)) } : message))), [update]);
+  /* 일 카드에 적어 둔다 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때(at) · 끝난 결과. 새로 열어도 같은 작업 · 같은 자리 · 완료 카드로 남는다 */
+  const saveWork = useCallback((cardId: string, change: WorkPatch) => update((current) => current.map((message) => (message.cards?.some((card) => card.id === cardId) ? { ...message, cards: message.cards.map((card) => (card.id === cardId && card.kind === "work" ? { ...card, ...change } : card)) } : message))), [update]);
 
   const empty = ready && !messages.length;
   const last = messages.at(-1);
   // 다시 들어와 이어 하기 줄이 보일 때는 그 단추 하나만(보기 칩은 이어 하면 다시 나온다)
   const chips = last && last.role === "assistant" && last.choices?.length && !streaming && !waiting.length && !resume ? last.choices : null;
-  /** 같은 일의 작업 카드가 여럿이면 마지막 것만 살아 있다(서버 작업 하나에 화면 하나) */
-  const liveTask = new Map<string, string>();
-  for (const message of messages) for (const card of message.cards ?? []) if (card.kind === "task") liveTask.set(`${card.planId}:${card.recipeId}`, card.id);
-  const isLive = (card: TalkCard) => card.kind !== "task" || liveTask.get(`${card.planId}:${card.recipeId}`) === card.id;
+  /** 일 카드가 여럿이면 마지막 것만 살아 있다(서버 작업 하나에 화면 하나) */
+  const lastWork = messages.flatMap((message) => message.cards ?? []).filter((card) => card.kind === "work").at(-1)?.id;
+  const isLive = (card: TalkCard) => card.kind !== "work" || card.id === lastWork;
+  /*
+   * 시간 순서 — 일 카드에서 손님에게 새 일이 생겼으면(at: 승인 요청 · 끝) 그 카드는 그때까지 나온 말 아래에 놓는다.
+   * 카드를 낸 말보다 뒤에 손님이 한 말(예: "본인 정보를 맡겼어요")이 있고 요청이 그 뒤에 왔다면, 요청 카드는 그 말 아래다.
+   */
+  const moved = new Map<string, TalkCard[]>(), away = new Set<string>();
+  messages.forEach((message, index) => { for (const card of message.cards ?? []) {
+    if (card.kind !== "work" || !card.at) continue;
+    let to = index;
+    for (let next = index + 1; next < messages.length && messages[next].at <= card.at; next++) to = next;
+    if (to !== index) { away.add(card.id); moved.set(messages[to].id, [...(moved.get(messages[to].id) ?? []), card]); }
+  } });
+  const cardView = (card: TalkCard) => <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} />;
+  const after = (message: TalkMessage) => { const cards = moved.get(message.id); return cards ? <div key={`${message.id}-moved`} className={styles.turn} data-talk-moved>{cards.map(cardView)}</div> : null; };
 
   return <TalkFrame title={title || "새 대화"} state={empty ? "empty" : "thread"} sheet={!!sheet}>
     <div className={styles.stage}>
@@ -200,12 +221,13 @@ function Conversation() {
           <div className={styles.starters} data-talk-starters>{STARTERS.map((text) => <button key={text} type="button" className={styles.starter} onClick={() => send(text)}>{text}</button>)}</div>
         </div> : <div className={styles.thread} ref={thread} onScroll={onScroll} data-talk-thread>
           <div className={styles.lines} aria-live="polite">
-            {messages.map((message) => message.role === "user"
+            {messages.flatMap((message) => [message.role === "user"
               ? <p key={message.id} className={styles.me} data-talk-message="user" data-queued={waiting.includes(message.id) ? "" : undefined}>{message.text}{waiting.includes(message.id) && <small>차례를 기다려요</small>}</p>
               : <div key={message.id} className={styles.turn} data-talk-message="assistant" data-failed={message.failed ? "" : undefined}>
-                  {message.text ? <p className={styles.ai}>{message.text}</p> : streaming === message.id && !message.cards?.length ? <p className={styles.dots} aria-label="답을 쓰고 있어요"><i /><i /><i /></p> : null}
-                  {(message.cards ?? []).map((card) => <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onOutcome={saveOutcome} />)}
-                </div>)}
+                  {message.text ? <p className={styles.ai}>{message.text}</p> : null}
+                  {(message.cards ?? []).filter((card) => !away.has(card.id)).map(cardView)}
+                  {streaming === message.id && (activity || (!message.text && !message.cards?.length)) ? <p className={styles.dots} role="status" data-talk-activity={activity ? "" : undefined} aria-label={activity ? undefined : "답을 쓰고 있어요"}><i /><i /><i />{activity && <span>{activity}…</span>}</p> : null}
+                </div>, after(message)])}
             {chips && <div className={styles.chips} data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} data-ghost={/모르겠/.test(text) ? "" : undefined} onClick={() => send(text)}>{text}</button>)}</div>}
             {resume && <div className={styles.resume} data-talk-resume>
               <p><span>여기까지 했어요</span>{resume.done}. 다음은 <b>{resume.next}</b>예요.</p>
