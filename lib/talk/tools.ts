@@ -1,4 +1,5 @@
 import { displayValue, keyFields, prepareFields, VAULT_LABEL } from "../agent/fill";
+import { IDENTITY_METHODS } from "../agent/identity";
 import { agentBoardHref, agentTaskHref } from "../agent/links";
 import { AGENT_RECIPES } from "../agent/recipes";
 import { remoteRecipe } from "../agent/remote/service";
@@ -21,6 +22,7 @@ import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
  *   prepare_task  아무것도 시작하지 않는다 — 값 요약 카드만. 준비 중인 일에는 카드가 없다
  *   make_plan     확인 카드만 — 손님이 [만들기]를 눌러야 기존 작성 흐름이 시작된다
  *   카드 · 보기는 여기서만 만든다(AI 가 말로 지어내지 않는다). 카드마다 단추 하나
+ *   본인확인 정보(이름 · 생년월일 · 휴대폰)  도구의 입력 · 결과 어디에도 값이 없다 — AI 가 아는 것은 '받았다 / 아직'뿐(context.identitySaved). 받는 것은 작업 카드의 전용 입력 카드
  */
 export type TalkToolContext = {
   ownerHash: string;
@@ -33,6 +35,10 @@ export type TalkToolContext = {
   remoteAvailable: boolean;
   now: () => Date;
   emit(event: TalkEvent): void;
+  /** 본인확인 정보를 받았는가 — 값은 오지 않는다(금고에 줄이 있는지만). 없으면 '모름' */
+  identitySaved?: () => Promise<boolean>;
+  /** 손님이 맡긴 본인확인 정보를 지운다 — 지웠으면 true */
+  forgetIdentity?: () => Promise<boolean>;
   /** 바로 앞 AI 차례에 화면에 보인 보기 칩 — 같은 보기를 잇달아 두 번 내지 않는다 */
   lastChoices?: string[];
   /**
@@ -81,6 +87,8 @@ export function resultCard(what: TalkResultKind, planId: string, line: string, i
 }
 
 /** 일 하나의 값 요약 카드 — 준비 화면 · 작업 서버로 가는 값과 같은 함수(autoVault + prepareFields)에서 나온다 */
+/** 손님이 직접 하는 것 — 본인확인을 서버가 대신 하는 일이면 '로그인'이 '앱에서 승인'으로 바뀐다 */
+const founderActions = (recipe: AgentRecipe, app: string | null | undefined) => (app ? recipe.customerActions.map((action) => (/로그인|인증/.test(action) ? `${app} 승인` : action)) : recipe.customerActions);
 export function taskCard(recipe: AgentRecipe, plan: Pick<ServerPlan, "id" | "title" | "answers">, today: string, remoteAvailable: boolean, id: string): Extract<TalkCard, { kind: "task" }> {
   const auto = autoVault(plan, today);
   const fields = prepareFields(recipe, auto.vault, { basis: auto.basis, notApplicable: auto.notApplicable });
@@ -88,7 +96,10 @@ export function taskCard(recipe: AgentRecipe, plan: Pick<ServerPlan, "id" | "tit
   const nameGuessed = readCoach(plan.answers)?.business.nameConfirmed !== true;
   const rows = keyFields(fields).map((field) => ({ label: field.vaultKey ? VAULT_LABEL[field.vaultKey] : field.label, value: displayValue(field), ...(field.basis === "guess" || (nameGuessed && field.basis !== "typed" && (field.vaultKey === "bizName" || field.vaultKey === "brandName")) ? { guess: true } : {}) }));
   const startable = remoteAvailable && Boolean(remoteRecipe(recipe.id));
-  return { kind: "task", id, planId: plan.id, recipeId: recipe.id, title: recipe.title, line: recipe.customerActions.length ? `${recipe.customerActions.join(" · ")}만 직접 하시면 돼요.` : recipe.summary, rows, startable, href: agentTaskHref(recipe.id, plan.id) };
+  // 본인확인을 서버가 대신 하는 일 — 손님 몫의 '로그인'은 '앱에서 승인'으로 바뀐다
+  const app = startable && recipe.identity ? IDENTITY_METHODS[recipe.identity.method].app : null;
+  const actions = founderActions(recipe, app);
+  return { kind: "task", id, planId: plan.id, recipeId: recipe.id, title: recipe.title, line: actions.length ? `${actions.join(" · ")}만 직접 하시면 돼요.` : recipe.summary, rows, startable, href: agentTaskHref(recipe.id, plan.id), ...(app ? { identity: { app } } : {}) };
 }
 
 export const TALK_TOOLS: TalkTool[] = [
@@ -206,7 +217,9 @@ export const TALK_TOOLS: TalkTool[] = [
       const card = taskCard(recipe, now.plan, koreaToday(context.now()), context.remoteAvailable, callId);
       context.emit({ type: "card", card });
       context.turn?.say.push(`${recipe.title}, 지금 내용으로 준비했어요. ${card.line}`);
-      return { status: "card_shown", started: false, name: recipe.title, values: card.rows.map((row) => `${row.label}: ${row.value}${row.guess ? " (guess)" : ""}`), founder_does: recipe.customerActions, note: "Nothing has started. The founder presses the button on the card to start." };
+      // 본인확인 정보 — AI 에게는 받았는지만 알려 준다(값은 이 서버에도 없다)
+      const identity = card.identity ? { identity_details: (await context.identitySaved?.().catch(() => false)) ? "received" : "not_received", identity_note: `The card's own form collects name, birth date and mobile number once when the founder presses start (skipped if already received). Never ask for them in chat. The founder only approves in ${card.identity.app}.` } : {};
+      return { status: "card_shown", started: false, name: recipe.title, values: card.rows.map((row) => `${row.label}: ${row.value}${row.guess ? " (guess)" : ""}`), founder_does: founderActions(recipe, card.identity?.app), ...identity, note: "Nothing has started. The founder presses the button on the card to start." };
     },
   },
   {
@@ -224,6 +237,18 @@ export const TALK_TOOLS: TalkTool[] = [
       context.emit({ type: "card", card: resultCard(what, now.business.planId, what === "tasks" ? "지금 해 드리는 일과 준비 중인 일이에요." : `${now.business.title}`, callId) });
       context.turn?.say.push("여기에서 열어 볼 수 있어요.");
       return { shown: what };
+    },
+  },
+  {
+    name: "forget_identity", status: "ready",
+    when: "the founder asks to delete the identity details (name, birth date, mobile number) they handed over for 간편인증",
+    description: "Delete the founder's stored identity details (the sealed name, birth date and mobile number used for 간편인증). You never see the values. After this the task card asks for them again next time.",
+    input_schema: { type: "object", properties: {} },
+    async run(context) {
+      if (!context.forgetIdentity) return { error: "not available right now" };
+      const removed = await context.forgetIdentity();
+      context.turn?.say.push(removed ? "맡겨 두신 본인 정보를 지웠어요." : "맡겨 두신 본인 정보가 없어요.");
+      return { removed };
     },
   },
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다

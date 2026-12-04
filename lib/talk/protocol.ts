@@ -7,7 +7,7 @@
 export type TalkRow = { label: string; value: string; guess?: boolean };
 export type TalkCard =
   /** 작업 카드 — 대신 해 드리는 일의 값 요약. startable 이면 [시작하기](채팅 안에서 서버 브라우저가 펼쳐진다), 아니면 [넣을 내용 보기] */
-  | { kind: "task"; id: string; planId: string; recipeId: string; title: string; line: string; rows: TalkRow[]; startable: boolean; href: string; /** 서버 작업이 끝난 뒤의 결과 — 화면이 적어 둔다(새로 열어도 완료 카드로 남는다) */ outcome?: TalkTaskOutcome }
+  | { kind: "task"; id: string; planId: string; recipeId: string; title: string; line: string; rows: TalkRow[]; startable: boolean; href: string; /** 본인확인이 있는 일 — [시작하기]를 누르면 전용 입력 카드가 이름 · 생년월일 · 휴대폰 번호를 한 번 받는다(이미 맡겼으면 건너뛴다). 값은 이 카드 · 대화에 없다 */ identity?: { app: string }; /** 서버 작업이 끝난 뒤의 결과 — 화면이 적어 둔다(새로 열어도 완료 카드로 남는다) */ outcome?: TalkTaskOutcome }
   /** 확인 카드 — 비용이 큰 일은 손님이 단추를 눌러야 시작한다 */
   | { kind: "confirm-plan"; id: string; planId: string; title: string; line: string; revision: number }
   /** 결과물 카드 — [열기]를 누르면 아래에서 시트가 올라온다(입력창은 남는다) */

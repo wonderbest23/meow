@@ -204,7 +204,7 @@ function Conversation() {
               ? <p key={message.id} className={styles.me} data-talk-message="user" data-queued={waiting.includes(message.id) ? "" : undefined}>{message.text}{waiting.includes(message.id) && <small>차례를 기다려요</small>}</p>
               : <div key={message.id} className={styles.turn} data-talk-message="assistant" data-failed={message.failed ? "" : undefined}>
                   {message.text ? <p className={styles.ai}>{message.text}</p> : streaming === message.id && !message.cards?.length ? <p className={styles.dots} aria-label="답을 쓰고 있어요"><i /><i /><i /></p> : null}
-                  {(message.cards ?? []).map((card) => <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onOutcome={saveOutcome} />)}
+                  {(message.cards ?? []).map((card) => <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onOutcome={saveOutcome} onSay={send} />)}
                 </div>)}
             {chips && <div className={styles.chips} data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} data-ghost={/모르겠/.test(text) ? "" : undefined} onClick={() => send(text)}>{text}</button>)}</div>}
             {resume && <div className={styles.resume} data-talk-resume>

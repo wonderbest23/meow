@@ -2,6 +2,7 @@ import { mkdir, readdir, rm, rmdir } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
+import type { IdentityFacts } from "../../../lib/agent/identity";
 import { createClaudeBrain } from "../../../lib/agent/run/claude-brain";
 import { createScriptedBrain, scriptFor } from "../../../lib/agent/run/scripted-brain";
 import type { SealedAccess } from "../../../lib/agent/run/types";
@@ -110,12 +111,15 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   // 검증 전용 가짜 사이트의 포트 — 이 Mac 에서 다른 작업과 겹치지 않게 바꿀 수 있다(컨테이너 안에서는 기본값)
   const fakePort = config.verify && /^\d{4,5}$/.test(env.AGENT_FAKE_SITE_PORT ?? "") ? Number(env.AGENT_FAKE_SITE_PORT) : FAKE_SITE_PORT;
   const fakeHost = `127.0.0.1:${fakePort}`;
-  const fake = config.verify ? await startFakeSite(fakePort) : null;
+  // 검증 전용: AGENT_FAKE_APPROVE=manual 이면 가짜 간편인증이 저절로 승인되지 않는다(시험이 fake.approve() 로 승인한다)
+  const fake = config.verify ? await startFakeSite(fakePort, "plain", { autoApprove: env.AGENT_FAKE_APPROVE !== "manual" }) : null;
   const call = config.brain === "claude" ? claudeCall() : null;
   const sealedFor = vault ? (owner: string): SealedAccess => vault.forCustomer(owner) : undefined;
 
   const core = new RunnerCore({
     config, log, ledgerFor: dayLedgers(dataDir), summaries: fileSummaries(dataDir), sealedFor,
+    // 본인확인 정보 — 금고가 켜져 있을 때만 받는다(잠그는 열쇠는 이 서버에만 있다)
+    ...(vault ? { saveIdentity: async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); } } : {}),
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     async createDriver({ runId, viewport, onFrame }) {
       const workspace = await runWorkspace(workRoot, runId);

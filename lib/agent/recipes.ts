@@ -31,6 +31,8 @@ export const AGENT_RECIPES: AgentRecipe[] = [
       f("온라인 판매처 이름", { vaultKey: "mallName", optional: true }),
       f("온라인 판매처 주소", { vaultKey: "mallUrl", optional: true }),
     ],
+    // 홈택스 간편인증 창(2026-12-04 실제 화면을 열어 이름만 읽었다 — 값 입력 · 인증 요청은 해 보지 않았다. 승인 뒤의 [인증 완료]는 보지 못한 화면이라 짐작)
+    identity: { method: "kakao", open: ["^개인용 간편인증$"], provider: "^KAKAO\\(카카오\\)$", fields: [{ part: "name", label: "^이름$" }, { part: "birth", label: "^생년월일$", format: "yyyymmdd" }, { part: "phone", label: "^휴대폰 ?번호$", prefix: "^휴대폰 ?번호 앞자리" }], agree: ["전체 ?동의"], request: "^인증 ?요청$", complete: "^인증 ?완료$", verified: true },
     guide: { login: ["아래 화면에서 인증 회사(카카오톡 · PASS 등)를 골라요", "이름 · 생년월일 · 휴대폰 번호를 넣고 [인증 요청]을 눌러요", "휴대폰의 그 앱에서 승인해요", "화면에서 [인증 완료]를 누른 뒤, 아래 [다 했어요]를 눌러요"] },
     done: "접수 번호가 나오고, 보통 며칠 안에 사업자등록증이 나와요.", status: "ready" },
   { id: "mail-order", stage: "등록", title: "통신판매업 신고", summary: "온라인으로 팔려면 필요한 신고예요. 넣을 내용을 준비해 드려요.", mode: "screen",

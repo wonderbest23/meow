@@ -1,9 +1,10 @@
 import type { AgentRecipe, AgentVault } from "../types";
 import { connectionForSite } from "../connections";
 import { prepareFields } from "../fill";
-import { askMessage, checkAction, elementAt, HANDOFF_STEP, urlAllowed } from "./guard";
+import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, identityScreenShown, type IdentityStep } from "../identity";
+import { askMessage, checkAction, elementAt, HANDOFF_STEP, identityButton, irreversibleButton, urlAllowed } from "./guard";
 import { loginSaveAllowed } from "./site-policy";
-import type { AgentAction, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunState, ScreenElement, SealedAccess, SealedRefView } from "./types";
+import type { AgentAction, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunState, ScreenElement, ScreenRead, SealedAccess, SealedRefView } from "./types";
 
 /*
  * 한 걸음씩 도는 상태 기계: 화면 읽기 → 두뇌에게 묻기 → 안전 검사(guard) → 드라이버로 실행 → 기록.
@@ -16,7 +17,18 @@ import type { AgentAction, Brain, BrowserDriver, HistoryItem, HumanInput, HumanR
  *   되돌렸는데도 로그인 화면이라 손님이 다시 로그인했으면, 이어 갈 때 새 로그인 상태로 갈아 넣는다(이미 맡기기로 한 사이트라 다시 묻지 않는다)
  *   연결하기 작업(connect)은 끝날 때(done) 로그인 상태를 금고에 넣는다 — 연결이 곧 동의라 '다음부터 자동으로 로그인'을 따로 묻지 않는다
  *   금고 저장소가 잠깐 안 돼도 작업은 이어진다('저장하지 못했어요' 한 줄)
+ *
+ * 본인확인 단계(작업 설명서의 identity — lib/agent/identity.ts):
+ *   금고에 본인확인 정보가 있고 본인확인 화면이 보이면, 두뇌에게 묻지 않고 엔진이 금고 → 브라우저로 값을 넣고 [인증 요청]까지 누른다.
+ *   그다음은 손님 차례(handoff.approve) — 화면에서 할 일은 없고, 휴대폰 앱에서 승인한 뒤 [인증했어요]를 누른다. 이어 갈 때 [인증 완료]가 있으면 누른다.
+ *   그 화면에 있는 동안 두뇌는 화면 그림과 그 칸의 값을 받지 않는다. 기록 · 상태에는 '넣었어요 · 요청을 보냈어요'만 남는다.
+ *   엔진이 누르는 버튼은 인증 요청 · 인증 완료 모양뿐(guard.ts identityButton) — 제출 · 결제는 이 길로도 누르지 않는다.
+ *   화면을 못 찾거나 넣다가 막히면(금고 오류 · 칸이 없음 · 사이트가 막음) 손님에게 화면을 넘긴다. 한 실행에 한 번만 시도한다.
  */
+export const IDENTITY_APPROVED_STEP = IDENTITY_APPROVED_LABEL;
+export const IDENTITY_FALLBACK = "본인 정보를 대신 넣지 못했어요. 화면에서 직접 인증해 주세요";
+/** [인증했어요]를 눌렀는데 아직 승인 전이면 다시 기다리는 횟수 — 넘으면 화면을 넘긴다 */
+export const IDENTITY_MAX_RETRY = 2;
 
 export type RunLimits = {
   /** 걸음 수 상한 */
@@ -50,6 +62,8 @@ export type RunOptions = {
   sleep?: (ms: number) => Promise<void>;
   /** 걸음 사이 쉬는 시간 — 손님이 화면을 따라 볼 수 있게(시험은 0) */
   stepDelayMs?: number;
+  /** [인증 완료]를 누른 뒤 사이트가 넘어갈 틈(시험은 0) */
+  identityWaitMs?: number;
   /** 상태가 바뀔 때마다 */
   onChange?: (state: RunState) => void;
   /** 끝난 뒤 정리(프로필 폴더 · 파일 작업 공간 지우기) */
@@ -82,6 +96,8 @@ export class AgentRun {
   private sealedRefs: SealedRefView[] = [];
   /** 시작할 때 되돌린 로그인 상태의 자리 — 손님이 다시 로그인하면 이 자리에 새로 넣는다 */
   private restored: { site: string; label: string; cookieSite: string } | null = null;
+  /** 본인확인 단계 — tried: 이번 실행에서 이미 시도했다(한 번만) · opened: 이미 누른 '여는 길' · poured: 값을 넣은 화면이 아직 떠 있다(두뇌에게 그림 · 값을 주지 않는다) · retries: 승인을 다시 기다린 횟수 */
+  private identity = { tried: false, opened: new Set<string>(), poured: false, retries: 0 };
 
   constructor(opts: RunOptions) {
     this.opts = opts;
@@ -112,6 +128,7 @@ export class AgentRun {
   /** 손님이 넘겨받은 일을 마쳤다 — 이어 간다. saveLogin: '다음부터 자동으로 로그인'에 동의했을 때만 true */
   async resume(choice: { saveLogin?: boolean } = {}): Promise<RunState> {
     if (this.data.status !== "needs_human" || !this.data.handoff) return this.state;
+    if (this.data.handoff.approve) return this.resumeApproved();
     const { reason, offerSave } = this.data.handoff;
     let url = "";
     try { url = await this.opts.driver.url(); } catch { /* 아래에서 실패 처리 */ }
@@ -222,10 +239,14 @@ export class AgentRun {
     const [url, title, read] = [await driver.url(), await driver.title(), await driver.read()];
     if (this.tainted && this.tainted.url !== url) this.tainted = null;
     const keys = this.tainted?.keys;
-    const elements = keys ? read.elements.map((el) => keys.has(elementKey(el)) ? { ...el, value: "" } : el) : read.elements;
+    // 본인확인 정보를 넣은 화면이 아직 떠 있는가(화면 밖으로 넘친 칸까지 본다) — 떠 있는 동안 그 칸의 값과 화면 그림을 두뇌에게 주지 않는다
+    const step = this.opts.recipe.identity;
+    if (this.identity.poured && step) { const all = await this.everything(); if (!step.fields.some((field) => findIdentityElement(all.elements, field.label, "field"))) this.identity.poured = false; }
+    const hidden = this.identity.poured && step ? new Set(step.fields.map((field) => findIdentityElement(read.elements, field.label, "field")).filter(Boolean)) : null;
+    const elements = keys || hidden ? read.elements.map((el) => keys?.has(elementKey(el)) || hidden?.has(el) ? { ...el, value: "" } : el) : read.elements;
     const observation: Observation = { url, title, text: read.text, elements, focused: read.focused };
     // 금고 값을 가려지지 않는 칸에 넣은 화면이면 그림을 주지 않는다
-    if (brain.wantsScreenshot && !this.tainted) observation.screenshot = await driver.screenshot();
+    if (brain.wantsScreenshot && !this.tainted && !this.identity.poured) observation.screenshot = await driver.screenshot();
     return observation;
   }
 
@@ -244,6 +265,12 @@ export class AgentRun {
         if (!urlAllowed(observation.url, this.opts.allow)) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); break; }
         if (this.pouredLoginUrl && this.pouredLoginUrl !== observation.url) this.pouredLoginUrl = null;
         this.sealedRefs = await this.refs();
+
+        // 본인확인 단계 — 두뇌에게 묻기 전에 엔진이 한다(두뇌는 그 값을 보지 못한다)
+        const did = await this.identityStep(observation);
+        if (did === "paused") break;
+        if (did === "acted") { if (this.opts.stepDelayMs) await this.sleep(this.opts.stepDelayMs); continue; }
+        if (!this.running()) break;
 
         const action = await this.opts.brain.next({ goal: this.opts.goal ?? this.opts.recipe.title, recipe: this.opts.recipe, vault: this.opts.vault, sealed: this.sealedRefs, observation, history: this.history.slice(-40) });
         if (!this.running()) break;
@@ -310,6 +337,135 @@ export class AgentRun {
     this.record("system", this.data.handoff.message);
   }
 
+  /* ── 본인확인 단계 ── */
+
+  /** 화면 밖으로 넘친 것까지 읽는다(드라이버가 할 수 있으면) */
+  private async everything(): Promise<ScreenRead> {
+    const { driver } = this.opts;
+    return driver.readAll ? driver.readAll() : driver.read();
+  }
+
+  /** 누르거나 고를 것을 화면 안에서 찾는다 — 화면 밖에 있으면 데려온 뒤 다시 읽는다. 없으면 null */
+  private async bring(source: string, what: "select" | "check" | "press"): Promise<ScreenElement | null> {
+    const { driver } = this.opts;
+    const seen = findIdentityElement((await driver.read()).elements, source, what);
+    if (seen || !driver.readAll || !driver.reveal) return seen;
+    const off = findIdentityElement((await driver.readAll()).elements, source, what);
+    if (!off?.handle || !await driver.reveal(off.handle)) return null;
+    return findIdentityElement((await driver.read()).elements, source, what);
+  }
+
+  /** 글자 칸을 입력 자리로 삼는다 — 보이면 누르고, 가려졌거나 화면 밖이면 드라이버의 focus 로. 그 칸에 입력 자리가 온 것을 확인하지 못하면 던진다 */
+  private async focusField(source: string): Promise<void> {
+    const { driver } = this.opts;
+    const on = (read: ScreenRead) => { const el = read.focused === null ? null : read.elements[read.focused]; return Boolean(el && findIdentityElement([el], source, "field")); };
+    const seen = findIdentityElement((await driver.read()).elements, source, "field");
+    if (seen) { await driver.click(center(seen).x, center(seen).y); if (on(await driver.read())) return; }
+    if (driver.readAll && driver.focus) {
+      const off = findIdentityElement((await driver.readAll()).elements, source, "field");
+      if (off?.handle && await driver.focus(off.handle) && on(await driver.readAll())) return;
+    }
+    throw new Error("field");
+  }
+
+  /**
+   * none: 할 일 없음(두뇌에게 묻는다) · acted: 한 걸음 했다(화면을 다시 본다) · paused: 손님 차례(앱 승인 또는 화면 넘김)
+   * 값은 금고 → 드라이버로만 흐른다(sealed.use 의 sink). 이 함수의 변수 · 기록 · 오류에는 값이 없다.
+   */
+  private async identityStep(observation: Observation): Promise<"none" | "acted" | "paused"> {
+    const { driver, sealed, recipe } = this.opts, step = recipe.identity;
+    if (!step || !sealed || this.opts.connect || this.identity.tried) return "none";
+    const ref = this.sealedRefs.find((item) => item.kind === "identity");
+    if (!ref) return "none";
+    const site = recipe.site?.name ?? "사이트";
+    if (!identityScreenShown(step, (await this.everything()).elements)) {
+      // 본인확인 화면을 여는 길 — 이동일 뿐인 것만 누른다(같은 것을 두 번 누르지 않는다)
+      for (const source of step.open ?? []) {
+        if (this.identity.opened.has(source)) continue;
+        const el = findIdentityElement(observation.elements ?? [], source, "press");
+        if (!el || irreversibleButton(el)) continue;
+        this.identity.opened.add(source);
+        await driver.click(center(el).x, center(el).y);
+        this.actions++;
+        this.record("agent", `${site} 본인확인 화면을 여는 중이에요`);
+        return "acted";
+      }
+      return "none";
+    }
+    this.identity.tried = true;
+    this.actions++;
+    this.record("agent", `${site}에 본인 정보를 넣는 중이에요`);
+    try {
+      this.identity.poured = true;
+      if (step.provider) { const pick = await this.bring(step.provider, "press"); if (pick && !irreversibleButton(pick)) await driver.click(center(pick).x, center(pick).y); }
+      for (const field of step.fields) {
+        if (field.prefix) {
+          // 휴대폰 앞자리(010 …)를 고르는 칸 — 이미 맞으면 그대로 둔다
+          const select = await this.bring(field.prefix, "select");
+          if (select) await sealed.use(ref.id, field.part, async (plain) => { const prefix = plain.slice(0, 3); if ((select.value ?? "") !== prefix && !await driver.select(center(select).x, center(select).y, prefix)) throw new Error("prefix"); });
+        }
+        await this.focusField(field.label);
+        // 평문은 이 콜백 안, 드라이버에 넣는 순간에만 있다
+        await sealed.use(ref.id, field.part, (plain) => driver.type(formatIdentity(field, plain)));
+      }
+      for (const source of step.agree ?? []) { const box = await this.bring(source, "check"); if (box && box.checked !== true) await driver.click(center(box).x, center(box).y); }
+      // 넣은 칸이 비어 있지 않은지만 본다(값은 견주지 않는다)
+      const filled = (await this.everything()).elements;
+      if (step.fields.some((field) => !(findIdentityElement(filled, field.label, "field")?.value ?? ""))) throw new Error("empty");
+      const button = await this.bring(step.request, "press");
+      if (!button || !identityButton(button)) throw new Error("button");
+      await driver.click(center(button).x, center(button).y);
+    } catch {
+      // 오류 내용은 버린다(값이 섞였을 수 있다) — 손님에게 화면을 넘긴다
+      this.pause("login", IDENTITY_FALLBACK, observation);
+      return "paused";
+    }
+    this.record("agent", "인증 요청을 보냈어요");
+    this.pauseApprove(step, false);
+    return "paused";
+  }
+
+  /** 손님 차례 — 화면에서 할 일은 없다. 휴대폰 앱에서 승인하고 [인증했어요] */
+  private pauseApprove(step: IdentityStep, retry: boolean) {
+    this.activeMs += this.now() - this.segmentStart;
+    const method = IDENTITY_METHODS[step.method];
+    this.data.status = "needs_human";
+    this.data.handoff = { reason: "login", message: method.approve, since: this.now(), offerSave: false, approve: { app: method.app }, ...(retry ? { retry: true } : {}) };
+    this.record("system", method.approve);
+  }
+
+  /** 손님이 [인증했어요]를 눌렀다 — [인증 완료]가 있으면 누르고, 아직 본인확인 화면이면(승인 전) 다시 기다린다 */
+  private async resumeApproved(): Promise<RunState> {
+    const { driver, recipe } = this.opts, step = recipe.identity!;
+    let url = "";
+    try { url = await driver.url(); } catch { /* 아래에서 실패 처리 */ }
+    if (!urlAllowed(url, this.opts.allow)) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); return this.state; }
+    this.record("human", IDENTITY_APPROVED_STEP);
+    this.data.handoff = null;
+    this.data.status = "running";
+    this.lastSignature = ""; this.repeats = 0;
+    this.segmentStart = this.now();
+    this.changed();
+    let still = false;
+    try {
+      if (step.complete) {
+        const button = await this.bring(step.complete, "press");
+        if (button && identityButton(button)) { await driver.click(center(button).x, center(button).y); this.actions++; this.record("agent", "인증 완료를 눌렀어요"); await this.sleep(this.opts.identityWaitMs ?? 1500); }
+      }
+      still = identityScreenShown(step, (await this.everything()).elements) || Boolean(step.complete && findIdentityElement((await this.everything()).elements, step.complete, "press"));
+    } catch { still = true; }
+    if (!this.running()) return this.state;
+    if (still) {
+      // 아직 승인 전 — 몇 번은 다시 기다리고, 그래도 안 되면 화면을 넘긴다(손님이 직접 마친다)
+      if (++this.identity.retries <= IDENTITY_MAX_RETRY) this.pauseApprove(step, true);
+      else { const observation = await this.observe(); this.pause("login", "인증을 확인하지 못했어요. 화면에서 직접 마쳐 주세요", observation); }
+      return this.state;
+    }
+    this.history.push({ by: "engine", did: "identity" });
+    await this.pump();
+    return this.state;
+  }
+
   private async execute(action: AgentAction, observation: Observation) {
     const { driver } = this.opts;
     switch (action.kind) {
@@ -339,6 +495,8 @@ export class AgentRun {
     }
   }
 }
+
+const center = (el: ScreenElement) => ({ x: Math.round(el.rect.x + el.rect.w / 2), y: Math.round(el.rect.y + el.rect.h / 2) });
 
 /** 주소에서 금고에 적을 사이트 이름(포트가 있으면 포트까지) */
 export function siteOf(url: string): string {

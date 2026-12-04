@@ -92,6 +92,19 @@ export function irreversibleButton(el: ScreenElement | null | undefined): HumanR
   return null;
 }
 
+const IDENTITY_BUTTON = /^(간편\s*)?(본인\s*)?인증\s*(요청|완료|하기)$/;
+/**
+ * 본인확인 단계(lib/agent/identity.ts)에서 엔진이 눌러도 되는 버튼인가 — '인증 요청 · 인증 완료' 모양뿐이다.
+ * 작업 설명서가 무엇을 적든(잘못 적어 [제출]을 가리켜도) 결제 · 제출 · 신청 완료 버튼은 여기서 걸러진다.
+ */
+export function identityButton(el: ScreenElement | null | undefined): boolean {
+  if (!el) return false;
+  const label = el.label.replace(/\s+/g, " ").trim();
+  if (!IDENTITY_BUTTON.test(label) || PAYMENT_BUTTON.test(label) || SUBMIT_BUTTON.test(label)) return false;
+  const why = irreversibleButton(el);
+  return why === null || why === "login";
+}
+
 /** 개인 식별 번호처럼 생긴 글 — 주민등록번호 · 카드 번호 · 긴 숫자 */
 export function looksLikeSecret(text: string): boolean {
   const digits = text.replace(/[\s-]/g, "");
@@ -159,7 +172,8 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
       if (!ref) return { verdict: "block", why: "금고에 없는 항목이에요" };
       if (!urlAllowed(`https://${ref.site}/`, allow) && !urlAllowed(`http://${ref.site}/`, allow)) return { verdict: "block", why: "허용된 사이트의 로그인이 아니에요" };
       if (action.part === "session") return ref.kind === "session" ? { verdict: "allow" } : { verdict: "block", why: "로그인 상태가 아닌 항목이에요" };
-      if (ref.kind !== "login") return { verdict: "block", why: "아이디 · 비밀번호가 아닌 항목이에요" };
+      // 두뇌가 쓸 수 있는 것은 아이디 · 비밀번호 · 로그인 상태뿐 — 본인확인 정보(이름 · 생년월일 · 휴대폰)는 엔진의 본인확인 단계만 넣는다
+      if (ref.kind !== "login" || (action.part !== "username" && action.part !== "password")) return { verdict: "block", why: "아이디 · 비밀번호가 아닌 항목이에요" };
       // 맡긴 그 사이트의 화면에서만 — 닮은 가짜 사이트에 넣지 않는다
       if (!urlAllowed(observation.url, [ref.site])) return { verdict: "block", why: "이 로그인을 맡긴 사이트가 아니에요" };
       if (!focused || focused.kind !== "input") return { verdict: "block", why: "어느 칸에 넣는지 알 수 없어요" };

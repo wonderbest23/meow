@@ -1,4 +1,5 @@
 import { connectionGuide, connectionStartable, findConnection, type AgentConnection } from "../../../lib/agent/connections";
+import { cleanIdentity, type IdentityFacts } from "../../../lib/agent/identity";
 import { findRecipe } from "../../../lib/agent/recipes";
 import { AGENT_KEY_HEADER, runnerKeyMatches, usableRunnerKey, verifyLiveToken } from "../../../lib/agent/remote/token";
 import { CLAUDE_BRAIN_MODEL } from "../../../lib/agent/run/claude-brain";
@@ -19,6 +20,8 @@ import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types
  *     POST /runs {owner, kind:"connect", connectionId, viewport} → {runId} — 앱 · 서비스 연결(lib/agent/connections.ts). 로그인 화면을 열고 손님에게 넘긴 뒤,
  *          로그인이 확인되면 로그인 상태를 금고에 넣고 끝난다. AI 를 부르지 않는다(장부에 0원으로 남는다). 금고가 꺼져 있으면 503 {error:"vault_off"}
  *     GET  /runs/:id → 상태(owner 포함 · 화면 그림과 입력 내용 없음)   POST /runs/:id/stop
+ *     POST /identity {owner, identity:{name, birth, phone}} → {ok:true} — 본인확인 정보를 금고에 잠가 둔다(lib/agent/identity.ts). 이 서버만 금고 열쇠를 갖는다.
+ *          받은 값은 금고에 넣는 것 말고 어디에도(로그 · 요약 · 상태) 쓰지 않는다. 금고가 꺼져 있으면 503 {error:"vault_off"} · 모양이 틀리면 400(어느 칸인지만)
  *     GET  /healthz → 열쇠 없이 {ok:true} 만
  *   손님 기기 — WebSocket /runs/:id/live?token=<입장권>. 입장권이 그 작업 것이고 owner 가 같을 때만. Origin 은 허용 목록에 있어야 한다
  *     서버 → 기기: {event:"state"|"frame"|"fields", data} — 붙자마자 지금 상태 · 마지막 화면 · 입력칸 자리
@@ -125,6 +128,8 @@ export type CoreDeps = {
   createBrain: (input: { runId: string; recipe: AgentRecipe; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
   /** 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
   sealedFor?: (owner: string) => SealedAccess;
+  /** 본인확인 정보를 금고에 넣는 길 — 없으면(금고 꺼짐) 받지 않는다 */
+  saveIdentity?: (owner: string, facts: IdentityFacts) => Promise<void>;
   /** 검증 전용 스위치가 켜졌을 때 갈 곳(컨테이너 안 가짜 사이트) — 연결하기도 그 사이트의 로그인 화면(start + "login")으로 간다 */
   verifyTarget?: { allow: readonly string[]; start: string };
   recipes?: (id: string) => AgentRecipe | undefined;
@@ -133,6 +138,8 @@ export type CoreDeps = {
   /** 나중에 한 번 부르기 — 시험이 시간을 직접 넘긴다 */
   schedule?: (fn: () => void, ms: number) => Cancel;
   stepDelayMs?: number;
+  /** [인증 완료]를 누른 뒤 화면이 바뀌기를 기다리는 시간 — 시험이 0 으로 둔다 */
+  identityWaitMs?: number;
 };
 
 export type HttpRequest = { method: string; path: string; headers: Record<string, string | string[] | undefined>; body: () => Promise<unknown> };
@@ -241,6 +248,9 @@ export class RunnerCore {
       if (req.method === "GET" && req.path === "/healthz") { route = "/healthz"; reply = { status: 200, body: { ok: true } }; }
       else if (!runnerKeyMatches(this.deps.config.runnerKey, header(req.headers, AGENT_KEY_HEADER))) reply = { status: 401, body: { error: "unauthorized" } };
       else if (req.method === "POST" && req.path === "/runs") { route = "/runs"; reply = await this.startRun(await req.body()); runId = isObject(reply.body) && typeof reply.body.runId === "string" && reply.status === 200 ? reply.body.runId : ""; }
+      // 본인확인 정보를 맡을 수 있는가(금고가 켜져 있는가) — 값은 오가지 않는다
+      else if (req.method === "GET" && req.path === "/identity") { route = "/identity"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveIdentity) } }; }
+      else if (req.method === "POST" && req.path === "/identity") { route = "/identity"; reply = await this.saveIdentity(await req.body()); }
       else if (req.method === "GET" && id && parts.length === 2) { route = "/runs/:id"; runId = id; const found = this.lookup(id); reply = found ? { status: 200, body: found } : { status: 404, body: { error: "not_found" } }; }
       else if (req.method === "POST" && id && parts.length === 3 && parts[2] === "stop") {
         route = "/runs/:id/stop"; runId = id;
@@ -255,6 +265,16 @@ export class RunnerCore {
     }
     this.deps.log(`${/^[A-Z]{3,7}$/.test(req.method) ? req.method : "?"} ${route} ${reply.status} ${this.now() - started}ms${runId ? ` run=${runId}` : ""}`);
     return reply;
+  }
+
+  /** 본인확인 정보 받기 — 금고에 넣고 끝. 값은 이 함수 밖으로 나가지 않는다(답 · 로그에 없음) */
+  private async saveIdentity(raw: unknown): Promise<HttpReply> {
+    if (!isObject(raw) || typeof raw.owner !== "string" || !OWNER.test(raw.owner)) return { status: 400, body: { error: "bad_request" } };
+    if (!this.deps.saveIdentity) return { status: 503, body: { error: "vault_off" } };
+    const clean = cleanIdentity(raw.identity);
+    if (!clean.ok) return { status: 400, body: { error: "bad_identity", field: clean.field } };
+    try { await this.deps.saveIdentity(raw.owner, clean.facts); } catch { return { status: 502, body: { error: "vault_unavailable" } }; }
+    return { status: 200, body: { ok: true } };
   }
 
   private async startRun(raw: unknown): Promise<HttpReply> {
@@ -310,7 +330,7 @@ export class RunnerCore {
         // 연결하기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
         brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, recipe, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
-        sealed: this.deps.sealedFor?.(owner), stepDelayMs: this.deps.stepDelayMs ?? 700,
+        sealed: this.deps.sealedFor?.(owner), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
         ...(connect ? { connect: { site: connect.site, label: `${connect.connection.name} 로그인`, cookieSite: connect.cookieSite } } : {}),
         // 저장해 둔 로그인 상태 — 이 일의 사이트에 속한 것만 되돌린다. 검증 전용 스위치에서는 모든 일이 가짜 사이트로 가므로 저장된 로그인도 모두 그 사이트 것이다
         sessions: verify ? { matches: () => true, cookieSite: () => verify.allow[0] } : { matches: (ref) => Boolean(recipe.site) && urlAllowed(recipe.site!.url, [ref.site]) },

@@ -1,3 +1,4 @@
+import { IDENTITY_LABEL, IDENTITY_PARTS, IDENTITY_SITE, type IdentityFacts, type IdentityPart } from "../identity";
 import type { SealedAccess, SealedRefView, SecretPart } from "../run/types";
 import { open, rewrap, seal, type KeyRing } from "./crypto";
 import type { SealedKind, SealedRow, SealedStore } from "./store";
@@ -7,7 +8,8 @@ import type { SealedKind, SealedRow, SealedStore } from "./store";
  * 규칙(scripts/agent-vault-sealed.test.ts 가 고정):
  *   · 꺼내는 함수가 없다. use(…, sink) 는 값을 돌려주지 않고, sink(드라이버에 넣는 일) 안에서만 평문이 있다.
  *   · 목록(refs)은 겉모습(이름 · 사이트 · 종류)만 준다.
- *   · 카드 번호 원문은 받지 않는다 — 넣는 함수가 둘(putLogin · putSession)뿐이고 카드 자리가 없다.
+ *   · 카드 번호 · 주민등록번호 원문은 받지 않는다 — 넣는 함수가 셋(putLogin · putSession · putIdentity)뿐이고 그 자리가 없다.
+ *   · 본인확인 정보(이름 · 생년월일 · 휴대폰)는 손님마다 한 줄(자리 IDENTITY_SITE). use 는 그 가운데 한 가지씩만 sink 에 준다.
  *   · 지우면 암호문 줄이 실제로 사라진다.
  *   · 오류 글 · 직렬화(JSON) · 글로 바꾸기에 평문이 나오지 않는다.
  */
@@ -35,6 +37,11 @@ export class SealedVault {
     return this.sealInto(customerId, site, "session", label, data);
   }
 
+  /** 본인확인 정보 맡기기 — 손님이 전용 입력 카드에 직접 넣은 값만. 다시 맡기면 바뀐다 */
+  putIdentity(customerId: string, facts: IdentityFacts): Promise<SealedRefView> {
+    return this.sealInto(customerId, IDENTITY_SITE, "identity", IDENTITY_LABEL, JSON.stringify({ name: facts.name, birth: facts.birth, phone: facts.phone }));
+  }
+
   /** 겉모습 목록 — 값은 없다 */
   async refs(customerId: string): Promise<SealedRefView[]> {
     return (await this.store.list(customerId)).map((row) => ({ id: row.id, site: row.site, kind: row.kind, label: row.label }));
@@ -44,13 +51,21 @@ export class SealedVault {
   async use(customerId: string, refId: string, part: SecretPart, sink: (plain: string) => Promise<void>): Promise<void> {
     const row = await this.store.get(customerId, refId);
     if (!row) throw new Error("금고에 없는 항목이에요");
-    if ((part === "session") !== (row.kind === "session")) throw new Error("금고 항목의 종류가 맞지 않아요");
+    const identityPart = (IDENTITY_PARTS as readonly string[]).includes(part);
+    // 종류와 부분이 맞아야 한다 — 로그인 상태는 session, 로그인은 username · password, 본인확인 정보는 name · birth · phone 만
+    const fits = row.kind === "session" ? part === "session" : row.kind === "login" ? part === "username" || part === "password" : identityPart;
+    if (!fits) throw new Error("금고 항목의 종류가 맞지 않아요");
     const plain = await open(this.ring, { id: row.id, customerId: row.customerId, site: row.site, kind: row.kind }, row);
     let value = plain;
     if (row.kind === "login") {
       let login: LoginSecret;
       try { login = JSON.parse(plain) as LoginSecret; } catch { throw new Error("금고를 열지 못했어요"); }
       value = part === "username" ? login.username : login.password;
+    } else if (row.kind === "identity") {
+      let facts: Partial<IdentityFacts>;
+      try { facts = JSON.parse(plain) as Partial<IdentityFacts>; } catch { throw new Error("금고를 열지 못했어요"); }
+      value = facts[part as IdentityPart] ?? "";
+      if (!value) throw new Error("금고를 열지 못했어요");
     }
     // sink 가 던진 오류에는 값이 섞였을 수 있다 — 내용을 버리고 새 오류로 바꾼다
     try { await sink(value); } catch { throw new Error("금고 값을 넣지 못했어요"); }

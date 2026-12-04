@@ -12,7 +12,7 @@ import { inPhoneFrame } from "../phone-frame-preview/view";
  * 약속 모양의 가짜 작업 서버(scripts/agent-remote-preview/fake-runner.ts — 가짜 두뇌 · 가짜 신청 사이트)를 띄우고 375px 휴대폰 화면에서:
  *   빈 화면 → 사업을 한 문장으로 → (답을 기다리는 동안 딴 질문을 보내 줄 세우기) → AI 답 + 보기 칩 → 답하고 '다시 돌아와서' → 칩으로 답 →
  *   "사업자등록 해줄수있어?" → 값 요약 카드 → [시작하기] → 대화 안에서 브라우저 카드가 펼쳐짐(팝업 없음) → 카드 안에서 터치 · 글자 입력으로 로그인 →
- *   [다 했어요] → 진행 중 접힘 → 제출 차례에 다시 펼침 → 제출 → 완료 카드 → 새로 열어도 이어짐 → 계획서 확인 카드 → 결과물 시트.
+ *   [다 했어요] → 진행 중 접힘(상태 한 줄 · [화면 보기]) → 제출 차례에 다시 펼침 → 제출 → 완료 카드 → 새로 열어도 이어짐 → 계획서 확인 카드 → 결과물 시트.
  *   그동안 입력창이 계속 쓸 수 있는지(막히거나 가려지지 않는지) 장면마다 본다. 작은 휴대폰(340px)에서는 [확대](1배) 상태로 눌러 좌표가 맞는지, 1440px 도 한 번.
  * 열쇠는 실행할 때마다 새로 만든 일회용 값을 자식 프로세스 환경으로만 넘긴다. 실제 AI · 유료 서비스 · 운영 서버를 부르지 않는다.
  *   SHOTS=<저장소 밖 폴더> [APP_MODE=start] node --import tsx scripts/talk-preview/shots.ts        (포트: 화면 60321 · 작업 서버 60322 · 속 서버 60323 · 가짜 사이트 60324, PORT_BASE 로 바꾼다)
@@ -190,7 +190,7 @@ async function main() {
     await waitStatus(page, "running"); await sleep(1200);
     const running = await cardShape(page);
     assert.ok(!running.open && running.ratio < 0.25, `진행 중에는 작게 접힌다(${Math.round(running.ratio * 100)}%)`);
-    assert.ok(await page.$("[data-agent-run-card] [data-agent-run-open] img"), "작은 미리보기");
+    assert.ok(await page.$("[data-agent-run-card] [data-agent-run-open]") && !(await page.$("[data-agent-run-card] img")), "접힌 카드: 상태 한 줄 + [화면 보기](서버 화면 그림은 없다)");
     await check(page, "08-running-collapsed");
 
     // 제출 차례 — 다시 펼쳐지고 대화가 그 카드로 스크롤된다
