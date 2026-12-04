@@ -53,9 +53,8 @@ async function main() {
     assert.match(read("app/plan/explore/builtin-tiles.module.css"), /width: 56px; height: 56px; border-radius: 16px;/);
     assert.match(read("app/plan/explore/ReferenceExplore.tsx"), /data-builtin-tile=\{tile\.ref\}/);
   });
-  await rule("d) 문구 — 경쟁사 이름 없음 · 길이 · 말투", () => {
+  await rule("d) 문구 — 길이 · 말투(경쟁 제품 이름은 저장소 전체 시험 no-competitor-name)", () => {
     const source = read("lib/explore/reference-board.ts") + read("app/plan/explore/ReferenceExplore.tsx");
-    assert.ok(!/pickle|피클/i.test(source));
     for (const task of B.REFERENCE_TASKS) { assert.ok(task.line.length <= 34, `${task.id} 설명 길이 ${task.line.length}`); assert.match(task.say, /줘$/, task.id); assert.ok(task.title.length <= 14, task.id); }
   });
   await rule("e) 기본 꺼짐 · 운영자 + 스위치", () => {
