@@ -58,7 +58,7 @@ async function main() {
   });
 
   await rule("R-LAYOUT-1 탭은 실측 다섯 칸(대화 · 둘러보기 · 사람 · 보관함 · 나) · 글자 없음 · 고른 칸은 채운 아이콘", () => {
-    const tabs = [...nav.matchAll(/\{ id: "(\w+)", label: (?:"[^"]+"|TALK_ENTRY_LABEL), href: (?:"([^"]+)"|TALK_HOME)/g)].map((hit) => [hit[1], hit[2] ?? TALK_HOME]);
+    const tabs = [...nav.matchAll(/\{ id: "(\w+)", label: (?:"[^"]+"|TALK_ENTRY_LABEL|MY_LABEL), href: (?:"([^"]+)"|TALK_HOME)/g)].map((hit) => [hit[1], hit[2] ?? TALK_HOME]);
     // '대화' 칸은 대화 입구(lib/talk/entry.ts — 기존 화면에서는 프로필 시트 첫 줄 '대화')와 같은 이름 · 주소를 한 곳에서 쓴다
     assert.match(nav, /\{ id: "talk", label: TALK_ENTRY_LABEL, href: TALK_HOME \}/, "'대화' 칸 = 대화 입구와 같은 이름 · 주소");
     assert.equal(TALK_ENTRY_LABEL, "대화");
@@ -226,20 +226,23 @@ async function main() {
     assert.match(talk, /messages\.flatMap|view\.flatMap/);
     assert.match(talk, /view\.flatMap\(\(message, index\)/, "말풍선은 첫 대화 + 기록 순서로 그린다");
     assert.match(talk, /<AutonomyChoice /, "할 수 있는 일 다음에 자율 단계 선택지");
-    const choice = decl(talkCss, ".choice"), row = decl(talkCss, ".choice button"), no = decl(talkCss, ".choiceNo");
+    // 4-2 생김새는 선택지 카드 한 벌(components/agent-choice-card — 서버 일의 선택지와 같은 부품, scripts/talk-cards.test.ts)이 그린다. 값은 이 표(M.choice)와 같아야 한다
+    const choiceCss = read("components/agent-choice-card.module.css"), choiceTsx = read("components/agent-choice-card.tsx");
+    const choice = decl(choiceCss, ".card"), row = decl(choiceCss, ".card .rows button"), no = decl(choiceCss, ".no");
     assert.equal(hex(choice.background), hex(M.choice.background)); assert.equal(choice["border-radius"], px(M.choice.radius)); assert.equal(choice.padding, px(M.choice.pad));
-    assert.equal(choice["max-width"], `calc(100% - ${px(411 - 24 - M.choice.width)})`, "411 폭에서 321");
+    assert.equal(choice["max-width"], px(M.choice.width), "최대 321");
+    assert.equal(decl(choiceCss, ".question")["font-size"], px(M.choice.question));
     assert.equal(row["min-height"], px(M.choice.row)); assert.equal(row["border-radius"], px(M.choice.rowRadius)); assert.equal(hex(row.background), "#ffffff");
-    assert.equal(decl(talkCss, ".choiceRows").gap, px(M.choice.rowGap));
+    assert.equal(decl(choiceCss, ".rows").gap, px(M.choice.rowGap));
     assert.equal(no.width, px(M.choice.number)); assert.equal(hex(no.background), hex(M.choice.numberBackground)); assert.equal(no["font-size"], px(M.choice.numberText)); assert.equal(hex(no.color), hex(M.choice.numberColor));
     const pick = part(first, "AutonomyChoice");
-    assert.match(pick, /AUTONOMY_LEVELS\.map/, "보기는 내 설정과 같은 세 단계");
+    assert.match(pick, /<AgentChoiceCard view=\{\{ question: INTRO_QUESTION, options: OPTIONS \}\}/, "첫 대화 선택지도 같은 부품");
+    assert.match(first, /const OPTIONS = AUTONOMY_LEVELS\.map/, "보기는 내 설정과 같은 세 단계");
     assert.match(pick, /fetch\("\/api\/prefs\/autonomy", \{ method: "PUT"/, "고르면 내 설정과 같은 곳에 저장");
-    assert.match(pick, /disabled=\{Boolean\(picked\)/, "고른 뒤에는 더 못 누른다");
+    assert.match(choiceTsx, /disabled=\{Boolean\(picked\)\}/, "고른 뒤에는 더 못 누른다");
     // 4-2 고른 뒤: 고른 줄만 흰 + 오른쪽 ✓(다른 줄은 흐려짐) — 전역의 '못 누르는 단추 흐림'이 고른 줄까지 흐리게 했다(미리보기에서 opacity 0.46 으로 잼)
-    const chosen = decl(talkCss, '.choice button[aria-pressed="true"]');
-    assert.equal(chosen.opacity, "1 !important", "고른 줄은 흐리지 않는다(전역 button:disabled 의 !important 를 이긴다)"); assert.equal(hex(chosen.background), "#ffffff");
-    assert.match(pick, /\{answered === level\.label && <Check className=\{styles\.choiceCheck\} aria-hidden="true" \/>\}/, "고른 줄 오른쪽에 ✓");
+    assert.equal(decl(choiceCss, ".card .rows button:disabled").opacity, "1 !important", "고른 줄은 흐리지 않는다(전역 button:disabled 의 !important 를 이긴다)");
+    assert.match(choiceTsx, /\{picked === option\.id && <Check className=\{styles\.check\}/, "고른 줄 오른쪽에 ✓");
   });
 
   await rule("3-11 첨부(+) — 입력창 위 작은 상자(왼쪽 16 · 270 · r24 · 줄 58 · 아이콘 타일 40 · 글 17) · 우리에 있는 줄만(연결된 앱)", () => {

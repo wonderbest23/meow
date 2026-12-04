@@ -6,7 +6,7 @@ import { remoteLive, type LiveTicket } from "../lib/agent/remote/live";
 import { clearSavedRun, readSavedRun, writeSavedRun, type SavedAgentTurn } from "../lib/agent/remote/storage";
 import type { RunState } from "../lib/agent/run/types";
 import { readTyped } from "../lib/agent/typed";
-import { AgentRunCard, type AgentRunLayout, type AgentRunLine } from "./agent-run-card";
+import { AgentRunCard, type AgentApproved, type AgentKept, type AgentRunLayout, type AgentRunLine } from "./agent-run-card";
 import { AppButton } from "./app-button";
 import styles from "./agent-remote.module.css";
 
@@ -102,8 +102,8 @@ export function AgentRemoteSlot({ target, origin, children }: { target: Target; 
  * runId 가 없으면(본인확인 입력 카드를 먼저 거치는 일) start() 가 같은 목표로 시작한다. 시작 단추는 없다.
  * onStarted: 화면이 시작했을 때 그 작업 번호(카드에 적어 둔다) · onMoment: 손님에게 새로 물을 것이 생겼을 때(대화를 시간 순서대로 놓는 데 쓴다) · onEnd: 끝났을 때
  */
-export type AgentWork = { runId?: string; goal: string; startUrl?: string; recipeId?: string; planId?: string; title: string };
-export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(runId: string): void; onMoment?(): void; onEnd?(state: RunState): void; /** 진행 중 한 줄을 위로(대화 머리줄) — 주면 진행 중에는 대화 안에 카드를 그리지 않는다 */ onLine?(line: AgentRunLine): void } = {}) {
+export type AgentWork = { runId?: string; goal: string; startUrl?: string; recipeId?: string; planId?: string; title: string; /** 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string };
+export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(runId: string): void; onMoment?(): void; onEnd?(state: RunState): void; /** 진행 중 한 줄을 위로(대화 머리줄) — 주면 진행 중에는 대화 안에 카드를 그리지 않는다 */ onLine?(line: AgentRunLine): void; /** 답이 받아진 승인 카드 — 대화 기록에 남긴다 */ onApproved?(card: AgentApproved): void; /** 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드) */ onKept?(card: AgentKept): void; /** 승인 카드 다음 말풍선(질문)의 모양 */ questionClassName?: string } = {}) {
   const available = useAgentRemoteAvailable(Boolean(work));
   const given = work?.runId ?? null;
   const [attached, setAttached] = useState<{ runId: string; ticket: LiveTicket | null } | null>(null);
@@ -134,7 +134,8 @@ export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(r
           if (mark && mark !== asked) { setAsked(mark); handlers.onMoment?.(); }
           if (status === "done" || status === "failed" || status === "stopped") handlers.onEnd?.(state);
         }}
-        onGone={() => setGone(true)} {...(handlers.onLine ? { onLine: handlers.onLine } : {})} />
+        onGone={() => setGone(true)} {...(handlers.onLine ? { onLine: handlers.onLine } : {})}
+        {...(work.emoji ? { emoji: work.emoji } : {})} {...(handlers.questionClassName ? { questionClassName: handlers.questionClassName } : {})} {...(handlers.onApproved ? { onApproved: handlers.onApproved } : {})} {...(handlers.onKept ? { onKept: handlers.onKept } : {})} />
     : null;
   return { enabled: available, card, starting, error, gone, start };
 }

@@ -33,11 +33,15 @@ const hex = (value: string) => value.toLowerCase();
 const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return { win: { location: { pathname: "/plan/talk", search, hash: "" }, history: { replaceState: (_d: unknown, _u: string, next: string) => { url = next; } } }, url: () => url }; };
 
 (async () => {
-  await rule("2-1 탭 줄 5칸 — 대화 · 둘러보기 · 사람 · 보관함 · 나(실측 순서) · 칸 72 · 틀이 다섯 화면을 안다", () => {
+  await rule("2-1 탭 줄 5칸 — 대화 · 둘러보기 · 사람 · 보관함 · 나(실측 순서) · 칸 72 · 틀이 다섯 화면을 안다", async () => {
     const nav = read("app/plan/talk/TalkNav.tsx"), frame = read("app/plan/talk/TalkFrame.tsx");
-    const tabs = [...nav.matchAll(/\{ id: "(\w+)", label: (?:"([^"]+)"|TALK_ENTRY_LABEL), href: (?:"([^"]+)"|TALK_HOME)/g)].map((hit) => [hit[1], hit[2] ?? "대화", hit[3] ?? "/plan/talk"]);
+    const { MY_LABEL } = await import("../lib/talk/entry");
+    const tabs = [...nav.matchAll(/\{ id: "(\w+)", label: (?:"([^"]+)"|(TALK_ENTRY_LABEL|MY_LABEL)), href: (?:"([^"]+)"|TALK_HOME)/g)].map((hit) => [hit[1], hit[2] ?? (hit[3] === "MY_LABEL" ? MY_LABEL : "대화"), hit[4] ?? "/plan/talk"]);
     assert.deepEqual(tabs.map(([id]) => id), M.tabBar.cells, "칸 순서 = 실측");
-    assert.deepEqual(tabs, [["talk", "대화", "/plan/talk"], ["explore", "둘러보기", "/plan/explore"], ["people", "사람", "/plan/people"], ["files", "보관함", "/plan/files"], ["my", "나", "/plan/my"]]);
+    assert.deepEqual(tabs, [["talk", "대화", "/plan/talk"], ["explore", "둘러보기", "/plan/explore"], ["people", "사람", "/plan/people"], ["files", "보관함", "/plan/files"], ["my", "내 설정", "/plan/my"]]);
+    // 다섯째 칸(참고 앱의 '나')은 내 설정 화면 — 칸 이름 · 서랍 줄 · 화면 제목이 한 이름(두 벌 금지)
+    assert.match(nav, /\{ id: "my", label: MY_LABEL, href: "\/plan\/my" \}/, "탭은 이름 표(MY_LABEL)를 쓴다");
+    assert.match(read("app/plan/my/My.tsx"), /export const MY_TITLE = MY_LABEL;/, "내 설정 화면 제목도 같은 이름 표");
     for (const [id, , href] of tabs) assert.match(frame, new RegExp(`"${href}": "${id}"`), `틀이 ${href} 를 ${id} 칸으로 켠다`);
     assert.equal(M.tabBar.cell * M.tabBar.cells.length + M.tabBar.sideAt411 * 2, 410, "72 × 5 + 좌우 25 = 411 폭");
     assert.ok(!/<img|\.png|\.webp/.test(nav), "탭 아이콘은 직접 그린 선 아이콘(참고 앱 그림 파일을 쓰지 않는다)");
@@ -159,7 +163,7 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     const { TALK_FRAME_PATHS, onTalkFrame } = await import("../lib/talk/entry");
     const { supportChatPhoneHide } = await import("../components/support-chat-visibility");
     const nav = read("app/plan/talk/TalkNav.tsx"), shell = read("app/plan/PlanShell.tsx");
-    const hrefs = [...nav.matchAll(/\{ id: "\w+", label: (?:"[^"]+"|TALK_ENTRY_LABEL), href: (?:"([^"]+)"|TALK_HOME)/g)].map((hit) => hit[1] ?? "/plan/talk");
+    const hrefs = [...nav.matchAll(/\{ id: "\w+", label: (?:"[^"]+"|TALK_ENTRY_LABEL|MY_LABEL), href: (?:"([^"]+)"|TALK_HOME)/g)].map((hit) => hit[1] ?? "/plan/talk");
     assert.deepEqual([...TALK_FRAME_PATHS], hrefs, "탭 칸 주소 = 대화 틀 주소 표");
     for (const path of [...TALK_FRAME_PATHS, "/plan/explore/showcase/x"]) {
       assert.equal(onTalkFrame(path), true, path);

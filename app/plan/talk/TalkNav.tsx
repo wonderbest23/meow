@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { CreditCard, FileText, Globe, LayoutGrid } from "lucide-react";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
-import { TALK_ENTRY_LABEL, TALK_HOME } from "../../../lib/talk/entry";
+import { MY_LABEL, TALK_ENTRY_LABEL, TALK_HOME } from "../../../lib/talk/entry";
 import { TALK_PARTNER } from "./talk-partner";
 import styles from "./frame.module.css";
 
@@ -23,7 +23,7 @@ export const TALK_TABS = [
   { id: "explore", label: "둘러보기", href: "/plan/explore" },
   { id: "people", label: "사람", href: "/plan/people" },
   { id: "files", label: "보관함", href: "/plan/files" },
-  { id: "my", label: "나", href: "/plan/my" },
+  { id: "my", label: MY_LABEL, href: "/plan/my" },
 ] as const;
 export type TalkTabId = (typeof TALK_TABS)[number]["id"];
 

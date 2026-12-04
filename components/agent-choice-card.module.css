@@ -1,0 +1,25 @@
+/*
+ * 선택지 카드 — 값은 참고 앱 실측(저장소 밖 명세 10 §4-2, 1dp ≈ 1px · sp ≈ px).
+ *   묶음   #F4F4F4 · 최대 321 · r22 · 안쪽 8 · 테두리 · 그림자 없음
+ *   질문   카드 안 16 #000 · 가장자리에서 16(묶음 안쪽 8 + 질문 안쪽 8)
+ *   줄     흰 · 높이 40 · r14 · 줄 사이 4 · 보기 16 #000 / 번호 칸 24 #F2F2F2 둥근 네모 · 번호 13 #A8A8A8
+ *   고른 뒤 고른 줄만 흰 그대로 + 오른쪽 ✓, 나머지는 흐림 — 흐림 정도는 실측이 없어 사이트 전역의 못 누르는 단추 값(.46, app/globals.css)을 그대로 쓴다
+ * 실측 없는 값(새로 정한 것): 번호 칸 모서리 6 · 줄 안 좌우 8 · 번호 칸과 글 사이 8 · 질문 위아래 8 · ✓ 크기 18 — 보고에 적었다.
+ * 위아래 간격은 카드가 갖지 않는다 — 대화 줄의 같은 쪽 2 · 쪽 바뀜 12(lib/talk/measured.json bubble.sameGap · turnGap, app/plan/talk/talk.module.css)를 그대로 받는다.
+ * 단추 규칙은 '.card .rows' 아래에 둔다 — app/globals.css 의 'button:disabled { opacity: .46 !important }' · 화면 틀의 버튼 규칙보다 늘 앞서게.
+ */
+.card { box-sizing: border-box; width: 100%; max-width: 321px; min-width: 0; margin: 0; padding: 8px; border: 0; border-radius: 22px; background: #f4f4f4; color: #000000; }
+.question { margin: 0; padding: 8px; color: #000000; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; }
+.rows { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.card .rows button { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 8px; border: 0; border-radius: 14px; background: #ffffff; color: #000000; font-family: inherit; font-size: 16px; font-weight: 400; line-height: 1.35; text-align: left; opacity: 1; cursor: pointer; }
+.card .rows button:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+.no { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #f2f2f2; color: #a8a8a8; font-size: 13px; line-height: 1; }
+.label { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.check { flex: none; color: #000000; }
+.card .rows button:disabled { opacity: 1 !important; cursor: default !important; }
+.card[data-answered] .rows button:not([data-chosen]) { opacity: .46 !important; }
+.why { margin: 8px 8px 0; color: #db1a1d; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; word-break: keep-all; }
+/* 어두운 화면 — 대화 틀의 어두운 값(app/plan/talk/talk.module.css 의 말풍선 · 칩과 같은 변수). 첫 대화 선택지가 쓰던 값 그대로 */
+:global(html[data-app-theme="dark"]) .card { background: var(--app-raised); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .card .question { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .card .rows button { background: var(--app-surface); color: var(--app-text); }

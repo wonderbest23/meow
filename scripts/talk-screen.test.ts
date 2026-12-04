@@ -60,7 +60,8 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(/<dialog ref=\{dialog\} role="dialog" aria-modal="true"/.test(popup), "기존 팝업 모드는 그대로(dialog)");
   assert.ok(/layout = "popup"/.test(runCard) && /layout: AgentRunLayout = "popup"/.test(remote), "기본은 팝업 — 다른 화면은 바뀌지 않는다");
   assert.ok(/scrollIntoView\(\{ behavior: "smooth", block: "end" \}\)/.test(runCard), "사람 차례가 되면 대화가 그 카드로 스크롤된다");
-  assert.ok(/const expanded = inline && active && !gone && \(\(waiting && !quiet\) \|\| peek\)/.test(runCard) && /const quiet = Boolean\(request && !request\.screen\)/.test(runCard), "화면을 직접 만져야 하는 차례에만 저절로 펼친다 — 진행 중 · 앱 승인 · 버튼 승인 · 선택을 기다리는 동안은 접혀 있다(손님이 펼쳐 볼 수 있다)");
+  // 로그인 · 화면 넘겨받기는 2026-12-04 부터 서버 브라우저 카드가 먼저다(참고 앱 실측 명세 10 §4-3 — scripts/talk-cards.test.ts). [열기]를 눌러야 펼친다. 인증번호는 지금처럼 저절로 펼친다
+  assert.ok(/const expanded = inline && active && !gone && \(\(waiting && !quiet && \(!browser \|\| opened\)\) \|\| peek\)/.test(runCard) && /const quiet = Boolean\(request && !request\.screen\)/.test(runCard), "화면을 직접 만져야 하는 차례에만 펼친다(로그인 · 넘겨받기는 브라우저 카드의 [열기]로) — 진행 중 · 앱 승인 · 버튼 승인 · 선택을 기다리는 동안은 접혀 있다(손님이 펼쳐 볼 수 있다)");
   // 화면 위에 얹은 단추가 그 아래 칸을 가리지 않는다 — [확대] 토글은 서버 화면 창 밖에
   const windowStart = inline.indexOf("<div className={styles.window}"), windowEnd = inline.indexOf("</div>", windowStart);
   assert.ok(windowStart > 0 && !/<button/.test(inline.slice(windowStart, windowEnd)), "서버 화면 창 안에는 단추를 얹지 않는다");

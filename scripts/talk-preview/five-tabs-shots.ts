@@ -64,7 +64,7 @@ async function main() {
     await go("/plan/files", "[data-files]");
     await page.click("[data-talk-menu-button]"); await page.waitForSelector("[data-talk-drawer]"); await shot("2-3-서랍-결제내역");
     await page.keyboard.press("Escape"); await sleep(200);
-    await go("/plan/my", "[data-my-autonomy]"); await shot("2-7-나");
+    await go("/plan/my", "[data-my-row]"); await shot("2-7-나");
   } finally { await browser.close(); }
   if (problems.length) { console.log(`문제 ${problems.length}개:\n  ${problems.join("\n  ")}`); process.exitCode = 1; }
   else console.log("넘침 없음(375 · 412) · 초안 둘 맞음");
