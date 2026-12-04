@@ -9,6 +9,7 @@ import type { RunState } from "../lib/agent/run/types";
 import { readTyped } from "../lib/agent/typed";
 import { AgentRunCard, type AgentApproved, type AgentKept, type AgentRunLayout, type AgentRunLine } from "./agent-run-card";
 import { AppButton } from "./app-button";
+import { cleanEstablishment, QUEUE_LINE, waitUntilReady } from "../lib/agent/remote/session-ready";
 import styles from "./agent-remote.module.css";
 
 /*
@@ -104,6 +105,7 @@ export function AgentRemoteSlot({ target, origin, children }: { target: Target; 
  * runId 가 없으면(본인확인 입력 카드를 먼저 거치는 일) start() 가 같은 목표로 시작한다. 시작 단추는 없다.
  * onStarted: 화면이 시작했을 때 그 작업 번호(카드에 적어 둔다) · onMoment: 손님에게 새로 물을 것이 생겼을 때(대화를 시간 순서대로 놓는 데 쓴다) · onEnd: 끝났을 때
  */
+type StartReply = { runId?: string; live?: LiveTicket; error?: { code?: string; message?: string }; establishment?: unknown };
 export type AgentWork = { runId?: string; goal: string; startUrl?: string; recipeId?: string; planId?: string; title: string; /** 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** device: 손님 휴대폰 안 브라우저로(앱에서만 · 스위치 DEVICE_BROWSER_ENABLED) */ where?: "device" };
 export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(runId: string): void; onMoment?(): void; onEnd?(state: RunState): void; /** 진행 중 한 줄을 위로(대화 머리줄) — 주면 진행 중에는 대화 안에 카드를 그리지 않는다 */ onLine?(line: AgentRunLine): void; /** 답이 받아진 승인 카드 — 대화 기록에 남긴다 */ onApproved?(card: AgentApproved): void; /** 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드) */ onKept?(card: AgentKept): void; /** 승인 카드 다음 말풍선(질문)의 모양 */ questionClassName?: string } = {}) {
   const available = useAgentRemoteAvailable(Boolean(work));
@@ -119,8 +121,17 @@ export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(r
     if (!work || runId || starting) return;
     setStarting(true); setError("");
     try {
-      const res = await fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: work.goal, ...(work.where ? { where: work.where } : {}), ...(work.startUrl ? { startUrl: work.startUrl } : {}), ...(work.recipeId ? { recipeId: work.recipeId } : {}), ...(work.planId ? { planId: work.planId, typed: readTyped(work.planId) } : {}), viewport: viewport("inline") }) });
-      const body = await res.json().catch(() => null) as { runId?: string; live?: LiveTicket; error?: { message?: string } } | null;
+      const ask = () => fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: work.goal, ...(work.where ? { where: work.where } : {}), ...(work.startUrl ? { startUrl: work.startUrl } : {}), ...(work.recipeId ? { recipeId: work.recipeId } : {}), ...(work.planId ? { planId: work.planId, typed: readTyped(work.planId) } : {}), viewport: viewport("inline") }) });
+      let res = await ask();
+      let body = await res.json().catch(() => null) as StartReply | null;
+      // 줄 섰다(대기열 스위치 AGENT_QUEUE_ENABLED — lib/agent/remote/session-ready.ts) — 거절이 아니다. '준비하는 중' 한 줄로 기다렸다가 준비되면 같은 일을 다시 시작한다
+      const first = body?.error?.code === "AGENT_QUEUED" ? cleanEstablishment(body.establishment) : null;
+      if (first) {
+        handlers.onLine?.({ text: QUEUE_LINE, open: () => undefined });
+        const ready = await waitUntilReady(first, { ask: async () => cleanEstablishment(((await (await fetch("/api/agent/session/establishment", { cache: "no-store" })).json().catch(() => null)) as { establishment?: unknown } | null)?.establishment), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now: Date.now });
+        handlers.onLine?.(null);
+        if (ready) { res = await ask(); body = await res.json().catch(() => null) as StartReply | null; }
+      }
       if (res.ok && body?.runId && body.live) { setAttached({ runId: body.runId, ticket: body.live }); handlers.onStarted?.(body.runId); }
       else setError(body?.error?.message || "지금은 시작하지 못했어요. 잠시 뒤 다시 말씀해 주세요.");
     } catch { setError("지금은 시작하지 못했어요. 잠시 뒤 다시 말씀해 주세요."); } finally { setStarting(false); }

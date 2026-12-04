@@ -9,6 +9,7 @@ import { createConnectBrain } from "../../../lib/agent/run/connect-brain";
 import { BudgetError, CostMeter, type LedgerStore } from "../../../lib/agent/run/cost-meter";
 import { checkUrl, type UrlGate } from "../../../lib/agent/run/net-guard";
 import { answerFits, cleanAnswer } from "../../../lib/agent/run/requests";
+import { DEFAULT_POLL_AFTER_S, runnerEstablishment } from "../../../lib/agent/remote/session-ready";
 import { AgentRun } from "../../../lib/agent/run/runner";
 import { DeviceBrowserDriver } from "../../../lib/agent/device/driver";
 import { createFrameGate, type FrameGate } from "./frame-gate";
@@ -23,7 +24,8 @@ import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
  *
  * 약속(오늘창업 서버 · 화면과 공유):
  *   서버끼리 — 머리글 x-agent-key 가 맞아야 한다. 없거나 틀리면 401
- *     POST /runs {owner, planId, recipeId, vault, viewport} → {runId} · 429 {reason:"busy"} · 429 {reason:"daily_limit"} · 409 {reason:"owner_active", runId}
+ *     POST /establishment {owner} → {state, pollAfterS?, retryAfterS?} — 세션 세우기 상태(lib/agent/remote/session-ready.ts)
+ *     POST /runs {owner, planId, recipeId, vault, viewport} → {runId} · 429 {reason:"busy", pollAfterS} · 429 {reason:"daily_limit"} · 409 {reason:"owner_active", runId}
  *     POST /runs {owner, planId?, goal, startUrl?, recipeId?, vault?, viewport} → {runId} — 자유 과제: 작업 설명서 없이 목표 문장으로 시작한다(recipeId 는 참고 메모).
  *       두 모양 모두 autonomy?(손님이 고른 '어디까지 알아서 할까요' — ask_all | ask_irreversible | max_auto)를 받는다. 없거나 이상하면 기본(ask_irreversible)으로 돌고 거절하지 않는다(예전 사이트와 섞여도 같은 동작).
  *       연결하기에는 쓰지 않는다(로그인 화면을 열고 손님에게 넘길 뿐)
@@ -313,6 +315,8 @@ export class RunnerCore {
       else if (!runnerKeyMatches(this.deps.config.runnerKey, header(req.headers, AGENT_KEY_HEADER))) reply = { status: 401, body: { error: "unauthorized" } };
       else if (req.method === "POST" && req.path === "/runs") { route = "/runs"; reply = await this.startRun(await req.body()); runId = isObject(reply.body) && typeof reply.body.runId === "string" && reply.status === 200 ? reply.body.runId : ""; }
       // 본인확인 정보를 맡을 수 있는가(금고가 켜져 있는가) — 값은 오가지 않는다
+      // 세션 세우기 상태(lib/agent/remote/session-ready.ts) — 이 손님이 지금 시작할 수 있는가 · 줄 서야 하는가. 값은 상태 이름과 다시 물을 초만
+      else if (req.method === "POST" && req.path === "/establishment") { route = "/establishment"; const body = await req.body(); reply = isObject(body) && typeof body.owner === "string" && OWNER.test(body.owner) ? { status: 200, body: runnerEstablishment({ closing: this.closing, ownerActive: [...this.slots.values()].includes(body.owner), busy: this.slots.size >= this.deps.config.maxConcurrent, pollAfterS: DEFAULT_POLL_AFTER_S }) } : { status: 400, body: { error: "bad_request" } }; }
       else if (req.method === "GET" && req.path === "/identity") { route = "/identity"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveIdentity) } }; }
       else if (req.method === "POST" && req.path === "/identity") { route = "/identity"; reply = await this.saveIdentity(await req.body()); }
       else if (req.method === "GET" && id && parts.length === 2) { route = "/runs/:id"; runId = id; const found = this.lookup(id); reply = found ? { status: 200, body: { ...found, seenAt: this.seenAt(id) } } : { status: 404, body: { error: "not_found" } }; }
@@ -422,7 +426,7 @@ export class RunnerCore {
 
     // 손님당 동시 1개 → 동시 실행 상한 → 하루 횟수 · 금액 상한. 여기부터 자리를 잡을 때까지 기다림(await)이 없다
     for (const [id, who] of this.slots) if (who === owner) return { status: 409, body: { reason: "owner_active", runId: id } };
-    if (this.slots.size >= this.deps.config.maxConcurrent) return { status: 429, body: { reason: "busy" } };
+    if (this.slots.size >= this.deps.config.maxConcurrent) return { status: 429, body: { reason: "busy", pollAfterS: DEFAULT_POLL_AFTER_S } };
     const id = `run-${[...crypto.getRandomValues(new Uint8Array(10))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
     const { config } = this.deps;
     const meter = new CostMeter({ store: this.deps.ledgerFor(kstDay(this.now())), model: CLAUDE_BRAIN_MODEL, now: this.now, limits: { runUsd: config.runUsd, totalUsd: config.dailyUsd, maxRuns: config.dailyRuns, maxCalls: config.runMaxSteps } });

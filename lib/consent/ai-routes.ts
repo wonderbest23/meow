@@ -86,6 +86,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/connect/mcp", why: "앱 연결(MCP) 목록 · 연결 시작(OAuth) — AI 를 부르지 않는다(도구 목록만 받아 고정본으로 저장)" },
   { path: "/api/connect/mcp/[id]", why: "앱 연결(MCP) 끊기 — 철회 · 삭제만, AI 없음" },
   { path: "/api/connect/callback", why: "OAuth 가 돌아오는 길 — 코드를 열쇠로 바꿔 봉인할 뿐 AI 없음" },
+  { path: "/api/agent/session/establishment", why: "세션 세우기 상태 읽기(줄 서 있는 동안) — AI 를 부르지 않는다" },
   { path: "/api/agent/status", why: "서버 브라우저 준비 상태 읽기" },
   { path: "/api/agent/runs/[id]", why: "대행 상태 읽기(GET)" },
   { path: "/api/agent/runs/[id]/stop", why: "대행 멈추기 — AI 없음" },
