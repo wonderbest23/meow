@@ -168,6 +168,8 @@ export type RunState = {
   id: string;
   /** 참고한 작업 설명서 — 없으면 빈 글(자유 과제) */
   recipeId: string;
+  /** 어디서 열렸는가 — device: 손님 휴대폰 안 브라우저(lib/agent/device). 없으면 서버 브라우저 */
+  where?: "device";
   /** 카드 제목(목표 요약 — 메모가 있으면 그 일의 이름) · 손님이 맡긴 목표 */
   title?: string;
   goal?: string;

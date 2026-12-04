@@ -45,6 +45,8 @@ export const IDENTITY_APPROVED_STEP = IDENTITY_APPROVED_LABEL;
 export const IDENTITY_FALLBACK = "본인 정보를 대신 넣지 못했어요. 화면에서 직접 인증해 주세요";
 /** [인증했어요]를 눌렀는데 아직 승인 전이면 다시 기다리는 횟수 — 넘으면 화면을 넘긴다 */
 export const IDENTITY_MAX_RETRY = 2;
+/** 손님이 기기 안 브라우저를 직접 만져 에이전트가 멈췄을 때 — 카드 · 화면 한 줄 */
+export const HUMAN_TOOK_MESSAGE = "직접 하시는 동안 멈췄어요. 다 하시면 [다 했어요]를 눌러 주세요";
 
 export type RunLimits = {
   /** 걸음 수 상한 */
@@ -78,6 +80,8 @@ export type RunOptions = {
   resolveHost?: (host: string) => Promise<string[]>;
   /** 손님이 고른 단계(lib/prefs/autonomy.ts) — 없거나 이상하면 기본(ask_irreversible = 이 기능 전과 같은 동작) */
   autonomy?: AutonomyLevel | string | null;
+  /** 어디서 열렸는가 — device: 손님 휴대폰 안 브라우저(lib/agent/device). 엔진은 이것으로 아무것도 바꾸지 않고 상태에만 싣는다(손님 화면이 넘겨받기 대신 기기 화면을 연다) */
+  where?: "device";
   /** 봉인된 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
   sealed?: SealedAccess;
   /** 연결하기 작업 — 끝날 때 로그인 상태를 금고의 이 자리(site)에 넣는다. cookieSite 는 쿠키가 속한 주소(없으면 site) */
@@ -168,7 +172,7 @@ export class AgentRun {
     this.gate = { ...opts.gate, local: [...(opts.gate?.local ?? []), ...local] };
     this.sites = [...new Set([...(opts.allow ?? []), ...(opts.task?.sites ?? []), this.task.start ? siteName(this.task.start) : "", this.hint?.site ? siteName(this.hint.site.url) : ""].map((item) => item.trim().toLowerCase()).filter(Boolean))];
     this.book = new RequestBook(this.now);
-    this.data = { id: opts.id, recipeId: this.hint?.id ?? "", title: this.title, goal, status: "running", activity: null, request: null, requests: [], steps: [], handoff: null, result: null, ended: null, startedAt: this.now(), endedAt: null };
+    this.data = { id: opts.id, recipeId: this.hint?.id ?? "", title: this.title, goal, ...(opts.where ? { where: opts.where } : {}), status: "running", activity: null, request: null, requests: [], steps: [], handoff: null, result: null, ended: null, startedAt: this.now(), endedAt: null };
   }
 
   /** 요청 장부 → 상태. handoff 는 대기 중인 카드에서 만든다(요청 장부를 모르는 예전 화면이 읽는다) */
@@ -310,6 +314,8 @@ export class AgentRun {
         pressed = true;
       }
     } catch { /* 누르지 못했다 — 아래에서 두뇌에게 알린다 */ }
+    // 누르는 그 순간 손님이 화면을 넘겨받았다(기기 안 브라우저를 만짐) — 누르지 않은 것을 '눌렀어요'라고 적지 않는다. 이어 가기는 손님의 [다 했어요] 뒤에
+    if (!this.running()) return;
     if (pressed) { this.record("agent", `승인받고 '${press.label}' 버튼을 눌렀어요`); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
     else { this.record("system", "화면이 바뀌어서 누르지 않았어요"); this.history.push({ by: "agent", action: { kind: "click", x: press.x, y: press.y }, outcome: "blocked", reason: "the screen changed after the customer approved, so nothing was pressed - look at the screen again" }); }
     await this.carryOn();
@@ -327,6 +333,8 @@ export class AgentRun {
         if (stepKey(step.action, observation) === step.key && checkAction(step.action, { ...this.guardContext(observation), approved: step.key }).verdict === "allow") {
           if (step.action.kind === "navigate" && !(await this.addressOk(step.action.url)).ok) throw new Error("address");
           await this.execute(step.action, observation);
+          // 그 순간 손님이 넘겨받았다 — 한 것으로 적지 않는다(pressApproved · 걸음 고리와 같다)
+          if (!this.running()) return;
           this.actions++;
           this.history.push({ by: "agent", action: step.action, outcome: "ok" });
           this.record("agent", describe(step.action, observation, this.sealedRefs));
@@ -352,6 +360,17 @@ export class AgentRun {
   async stop(reason = "멈췄어요"): Promise<RunState> {
     if (this.data.status === "running" || this.data.status === "needs_human") await this.finish("stopped", reason);
     return this.state;
+  }
+
+  /**
+   * 손님이 에이전트 차례에 화면을 직접 만졌다(기기 안 브라우저) — 곧바로 멈추고 손님 차례로 넘긴다(화면 넘겨받기 요청 하나). 손님이 [다 했어요]면 이어서 한다.
+   * 돌던 걸음은 다음 확인(running)에서 멈춘다. 손님 차례 · 끝난 작업이면 아무것도 하지 않는다(false)
+   */
+  humanTook(message = HUMAN_TOOK_MESSAGE): boolean {
+    if (this.data.status !== "running") return false;
+    this.press = null;
+    this.open({ kind: "browser", reason: "confirm", message });
+    return true;
   }
 
   /** 넘겨받기 입력 — 사람이 필요한 순간에만 받는다. 아무것도 기록하지 않는다 */
@@ -807,7 +826,8 @@ const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); 
 
 /** 손님에게 보일 쉬운 말 한 줄 */
 function describe(action: AgentAction, observation: Observation, sealed: SealedRefView[]): string {
-  if ("note" in action && action.note) return action.note;
+  // 넣은 글은 기록에 남기지 않는다 — 두뇌의 말(note)에 그 글이 섞여 있을 수 있어 채우기는 늘 칸 이름만(규칙 시험 scripts/device-browser.test.ts '기록에 값 없음')
+  if ("note" in action && action.note && action.kind !== "type") return action.note;
   const focused = observation.focused === null || observation.focused === undefined ? null : observation.elements?.[observation.focused];
   switch (action.kind) {
     case "navigate": return "사이트에 접속했어요";

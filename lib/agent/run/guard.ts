@@ -93,7 +93,9 @@ export function elementAt(elements: readonly ScreenElement[] | undefined, x: num
   return best;
 }
 
-const SECRET_WORDS = /비밀\s*번호|패스워드|암호|주민\s*(등록)?\s*번호|외국인\s*등록\s*번호|카드\s*번호|유효\s*기간|cvc|cvv|계좌|인증\s*번호|인증\s*코드|보안\s*(문자|코드|카드)|otp|password|passwd|pwd|pin\b|ssn|card|account|captcha|one-time/i;
+/** 비밀 칸의 이름 · 자동 완성 표시 — 손님 휴대폰 안 브라우저의 화면 스크립트(lib/agent/device/page-agent.ts)도 이 두 규칙을 그대로 쓴다 */
+export const SECRET_WORDS = /비밀\s*번호|패스워드|암호|주민\s*(등록)?\s*번호|외국인\s*등록\s*번호|카드\s*번호|유효\s*기간|cvc|cvv|계좌|인증\s*번호|인증\s*코드|보안\s*(문자|코드|카드)|otp|password|passwd|pwd|pin\b|ssn|card|account|captcha|one-time/i;
+export const SECRET_AUTOCOMPLETE = /^(cc-|one-time-code|current-password|new-password)/;
 const PAYMENT_FIELD = /카드|유효\s*기간|cvc|cvv|계좌|card|account/i;
 const CAPTCHA_FIELD = /보안\s*문자|자동\s*입력\s*방지|captcha/i;
 const OTP_FIELD = /인증\s*(번호|코드)|otp|one-time|보안\s*코드/i;
@@ -102,7 +104,7 @@ const OTP_FIELD = /인증\s*(번호|코드)|otp|one-time|보안\s*코드/i;
 export function sensitiveField(el: ScreenElement | null | undefined): HumanReason | null {
   if (!el || !["input", "textarea", "select"].includes(el.kind)) return null;
   const words = `${el.label} ${el.name ?? ""} ${el.autocomplete ?? ""}`;
-  const secret = el.inputType === "password" || /^(cc-|one-time-code|current-password|new-password)/.test(el.autocomplete ?? "") || SECRET_WORDS.test(words);
+  const secret = el.inputType === "password" || SECRET_AUTOCOMPLETE.test(el.autocomplete ?? "") || SECRET_WORDS.test(words);
   if (!secret) return null;
   if (CAPTCHA_FIELD.test(words)) return "captcha";
   if (PAYMENT_FIELD.test(words) || /^cc-/.test(el.autocomplete ?? "")) return "payment";

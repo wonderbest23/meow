@@ -30,12 +30,12 @@ export type LiveHello = { v?: number; tick?: number; inputs?: string[]; /** 실�
  * lost: 연결이 끊겨 다시 붙는 중 · gone: 작업을 찾지 못함(없음 · 남의 것 · 기능 꺼짐) · browserGone: 작업 서버가 서버 브라우저를 잃었다(4410 browser_gone — 다시 붙지 않는다)
  * flush: 감시 고리가 '못 보낸 답이 있으면 지금 보내라'고 알린다(lib/agent/remote/handover.ts)
  */
-export type LiveHandlers = { onState(state: RunState): void; onFrame(frame: LiveFrame): void; onFields(fields: LiveField[]): void; onLost(): void; onGone(): void; onBrowserGone?(): void; onHello?(hello: LiveHello): void; onFlush?(): void; /** 실시간 영상 신호(작업 서버 → 기기: offer · closed) — lib/agent/remote/rtc.ts 가 받는다 */ onRtc?(data: unknown): void };
+export type LiveHandlers = { onState(state: RunState): void; onFrame(frame: LiveFrame): void; onFields(fields: LiveField[]): void; onLost(): void; onGone(): void; onBrowserGone?(): void; onHello?(hello: LiveHello): void; onFlush?(): void; /** 실시간 영상 신호(작업 서버 → 기기: offer · closed) — lib/agent/remote/rtc.ts 가 받는다 */ onRtc?(data: unknown): void; /** 기기 안 브라우저 걸음(작업 서버 → 기기) — lib/agent/device/bridge.ts 가 받는다 */ onDevice?(data: unknown): void };
 /** answer: 승인 요청 카드의 답 — 한 길(/api/agent/runs/:id/answer)로 가고, 먹었는지(ok) · 아니면 까닭 한 줄(why)이 돌아온다 */
 export type LiveAnswer = { ok: true } | { ok: false; why: string; /** 연결 문제로 못 보냈다 — 같은 답을 다시 보내면 된다 */ retry?: boolean };
 /** 답 한 번 — 서버 답(상태 번호 · 까닭) 또는 null(통신 실패). 다시 보내기는 부르는 쪽(넘겨받기 상태 기계)이 정한다 */
 export type LiveAnswerOnce = { status: number; message?: string } | null;
-export type LiveLink = { /** 실시간 영상 신호(기기 → 작업 서버: start · answer · playing · stop) */ rtc?(message: { op: string; sdp?: string }): void; /** 화면 그림 칸이 지금 손님 눈에 보이는가 — 안 보이면 작업 서버가 그림을 보내지 않는다(바뀔 때만 알린다) */ view?(on: boolean): void; input(input: unknown): void; resume(saveLogin: boolean): void; answer(requestId: string, answer: RequestAnswer, saveLogin?: boolean): Promise<LiveAnswer>; answerOnce?(requestId: string, answer: RequestAnswer, saveLogin?: boolean): Promise<LiveAnswerOnce>; /** 지금 한 번 통로 검사(죽었으면 다시 붙기) */ check?(): void; stop(): void; close(): void };
+export type LiveLink = { /** 실시간 영상 신호(기기 → 작업 서버: start · answer · playing · stop) */ rtc?(message: { op: string; sdp?: string }): void; /** 기기 안 브라우저의 답 · 알림(기기 → 작업 서버) */ device?(message: object): void; /** 화면 그림 칸이 지금 손님 눈에 보이는가 — 안 보이면 작업 서버가 그림을 보내지 않는다(바뀔 때만 알린다) */ view?(on: boolean): void; input(input: unknown): void; resume(saveLogin: boolean): void; answer(requestId: string, answer: RequestAnswer, saveLogin?: boolean): Promise<LiveAnswer>; answerOnce?(requestId: string, answer: RequestAnswer, saveLogin?: boolean): Promise<LiveAnswerOnce>; /** 지금 한 번 통로 검사(죽었으면 다시 붙기) */ check?(): void; stop(): void; close(): void };
 const ANSWER_FAILED = "연결이 고르지 않아 답을 전하지 못했어요. 다시 보내 주세요.";
 /**
  * 답 보내기 — 연결이 끊기거나 서버가 잠깐 못 받으면(던짐 · 5xx) 두 번 더 저절로 다시 보낸다(0.7초 · 2초 뒤). 같은 답이 두 번 실행되지는 않는다:
@@ -77,7 +77,7 @@ const post = (url: string, body: unknown = {}, request: typeof fetch = fetch) =>
 
 /** 바깥(브라우저)에 기대는 것 — 시험이 가짜로 갈아 끼운다(scripts/agent-handover.test.ts) */
 type SocketLike = { readyState: number; binaryType?: string; onmessage: ((event: { data: unknown }) => void) | null; onclose: ((event: { code: number; reason: string }) => void) | null; onerror: (() => void) | null; send(data: string): void; close(): void };
-export type LiveEnv = { clock: HandoverClock; socket(url: string): SocketLike; fetch: typeof fetch; document: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">; /** 그림 → blob 주소 만들기 · 지우기(없으면 브라우저 URL.createObjectURL) */ objectUrl?: { create(jpeg: Uint8Array): string; revoke(url: string): void } };
+export type LiveEnv = { /** 이 기기가 기기 안 브라우저를 돌릴 수 있다(앱의 DeviceBrowser 부품) — 붙을 때 device=1. 기기 작업이 아니면 작업 서버가 무시한다 */ device?: boolean; clock: HandoverClock; socket(url: string): SocketLike; fetch: typeof fetch; document: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">; /** 그림 → blob 주소 만들기 · 지우기(없으면 브라우저 URL.createObjectURL) */ objectUrl?: { create(jpeg: Uint8Array): string; revoke(url: string): void } };
 const blobUrls: NonNullable<LiveEnv["objectUrl"]> = { create: (jpeg) => URL.createObjectURL(new Blob([jpeg.slice()], { type: "image/jpeg" })), revoke: (url) => URL.revokeObjectURL(url) };
 const OPEN = 1;
 
@@ -119,7 +119,7 @@ export function remoteLive(runId: string, first?: LiveTicket | null, env: Partia
         }
         const used = ticket; ticket = null; // 입장권은 한 번 붙을 때만 쓴다 — 끊기면 새로 받는다
         // 입장권은 맨 끝에 — 앞에 이진 그림 · 지금 화면이 보이는지(예전 작업 서버는 모르는 칸이라 무시한다)
-        const ws = open(`${used.url}?frames=bin&view=${viewing ? 1 : 0}&token=${encodeURIComponent(used.token)}`);
+        const ws = open(`${used.url}?frames=bin&view=${viewing ? 1 : 0}${env.device ? "&device=1" : ""}&token=${encodeURIComponent(used.token)}`);
         ws.binaryType = "arraybuffer";
         socket = ws; heartbeat = false; lastMessageAt = clock.now(); told = viewing;
         ws.onmessage = (event) => {
@@ -144,6 +144,7 @@ export function remoteLive(runId: string, first?: LiveTicket | null, env: Partia
             if (told !== viewing) { told = viewing; say({ type: "view", on: viewing }); }
           }
           else if (message.event === "rtc") handlers.onRtc?.(message.data);
+          else if (message.event === "device") handlers.onDevice?.(message.data);
           // tick: 살아 있음 신호 — 위에서 시각만 적는다
         };
         ws.onclose = (event) => {
@@ -185,6 +186,7 @@ export function remoteLive(runId: string, first?: LiveTicket | null, env: Partia
     return {
       view: (on) => { if (on === viewing) return; viewing = on; if (socket?.readyState === OPEN && told !== on) { told = on; say({ type: "view", on }); } },
       rtc: (message) => say({ type: "rtc", ...message }),
+      device: (message) => say({ ...message, type: "device" }),
       input: (input) => say({ type: "input", input }),
       resume: (saveLogin) => say({ type: "resume", saveLogin }),
       answer: (requestId, answer, saveLogin) => sendAnswer(`${api}/answer`, requestId, answer, saveLogin === true, request),

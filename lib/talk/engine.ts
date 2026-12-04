@@ -18,7 +18,7 @@ import { TALK_LIMITS } from "./config";
  */
 export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void }) => Promise<ToolTurnResult>;
 /** fallback: AI 가 아무 말도 하지 않고 끝났을 때 대화에 나갈 한 줄(결과 차례 — lib/talk/report.ts). 말했으면 붙이지 않는다 */
-export type TalkTurnInput = { message: string; history: TalkHistoryTurn[]; state: string; fallback?: string };
+export type TalkTurnInput = { message: string; history: TalkHistoryTurn[]; state: string; fallback?: string; /** 이번 말에 붙인 사진 · 파일 블록(lib/talk/attach.ts attachmentBlocks) — 손님 말 앞에 놓인다 */ attachments?: TurnBlock[] };
 export type TalkTurnDeps = { model: TalkModel; system: string; tools: readonly TalkTool[]; context: TalkToolContext; maxSteps: number };
 export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: string[] };
 
@@ -28,11 +28,13 @@ export function talkMessages(input: TalkTurnInput): TurnMessage[] {
   while (turns.length && turns[0].role !== "user") turns.shift();
   const past: TurnMessage[] = turns.map((turn) => ({ role: turn.role, content: maskPii(turn.text.trim().slice(0, TALK_LIMITS.historyText)) }));
   // 사업 상태(서버가 만든 자료)는 손님 말 앞 블록에 — 지침(캐시)에는 넣지 않는다
-  return [...past, { role: "user", content: [{ type: "text", text: input.state }, { type: "text", text: maskPii(input.message) }] }];
+  // 첨부(그림 · 문서)는 맨 앞, 사업 상태 · 손님 말은 그 뒤 글 블록 — 캐시 꼬리는 글 블록에 걸린다. 첨부만 보낸 말이면 손님 말 블록이 없다
+  const said = maskPii(input.message);
+  return [...past, { role: "user", content: [...(input.attachments ?? []), { type: "text", text: input.state }, ...(said.trim() ? [{ type: "text", text: said }] : [])] }];
 }
 
 export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Promise<TalkTurnResult> {
-  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0, reused: [] as string[], message: input.message });
+  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0, tail: [] as string[], reused: [] as string[], message: input.message });
   // 카드를 냈는지 센다(보기 칩이 카드와 겹치지 않게) — 도구는 context.emit 으로 낸다
   const send = context.emit;
   const emit = (context.emit = (event) => { if (event.type === "card") turn.cards += 1; send(event); });
@@ -48,6 +50,9 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 예전 값을 다시 썼는데 AI 가 밝히지 않았으면 한 줄(lib/talk/reply-style.ts · 명세 01 ② C-13)
     const note = reusedNote(turn.reused ?? [], said);
     if (note) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${note}` }); spoke = true; said += note; }
+    // 늘 붙는 줄 — 멈춤 답의 완료형(도구가 '멈췄다'를 돌려줄 때만 생긴다 · lib/talk/stop.ts). AI 가 말을 했어도 그 뒤 새 문단으로
+    const tail = turn.tail.filter(Boolean).join(" ");
+    if (tail) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${tail}` }); spoke = true; said += tail; turn.tail = []; }
   };
   const tools = readyTools(deps.tools, context), definitions = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
   const messages = talkMessages(input), toolCalls: string[] = [];

@@ -79,9 +79,9 @@ async function main() {
     assert.match(route, /readAgentRun\(/, "결과는 작업 서버에서 읽는다(그 손님의 작업일 때만 — 같은 문지기)");
     assert.match(route, /workReport\(/);
     assert.match(route, /TALK_REPORT_SAID/, "결과 차례의 손님 쪽 말은 서버가 정한 문장(화면이 보낸 글을 쓰지 않는다)");
-    // 기억이 켜진 운영자 차례는 TALK_TOOLS 에 기억 도구 셋을 더한 목록(tools) — 결과 차례는 그래도 도구 없이(scripts/talk-memory.test.ts g)
-    assert.match(route, /tools: report \? \[\] : (?:TALK_TOOLS|tools)\b/, "결과 차례는 도구 없이");
-    assert.match(route, /const tools = memory \? \[\.\.\.TALK_TOOLS, [^\n]*\] : TALK_TOOLS;/, "도구 목록은 TALK_TOOLS(기억이 켜졌을 때만 기억 도구를 더한다)");
+    // 차례의 도구 = 도구 표(TALK_TOOLS + 켜진 내장 도구 — tools) + 기억이 켜진 운영자만 기억 도구 셋(turnTools) — 결과 차례는 그래도 도구 없이(scripts/talk-memory.test.ts g · scripts/talk-builtin-tools.test.ts 5)
+    assert.match(route, /tools: report \? \[\] : turnTools\b/, "결과 차례는 도구 없이");
+    assert.match(route, /const turnTools = memory \? \[\.\.\.tools, [^\n]*\] : tools;/, "도구 목록은 도구 표(기억이 켜졌을 때만 기억 도구를 더한다)");
   });
 
   await rule("a) 화면 — 끝나면 숨은 결과 차례를 보내고, 카드는 결과 본문을 다시 그리지 않는다", async () => {
