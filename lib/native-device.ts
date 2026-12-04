@@ -16,7 +16,7 @@ type DevicePlugin = {
   microphone(): Promise<{ granted: boolean }>;
   callShow(input: { name: string; connectedAt?: number; muted: boolean }): Promise<void>;
   callHide(): Promise<void>;
-  openSettings(): Promise<void>;
+  openSettings(input?: { target?: "notifications" }): Promise<void>;
   addListener?(event: "callHangUp", callback: () => void): Promise<{ remove(): void }> | { remove(): void };
 };
 type CapacitorLike = { Plugins?: Record<string, unknown>; isPluginAvailable?: (name: string) => boolean; registerPlugin?: (name: string) => unknown };
@@ -65,9 +65,10 @@ export async function onCallHangUp(callback: () => void): Promise<() => void> {
   return () => handle?.remove();
 }
 
-/** 이 앱의 휴대폰 설정 화면(알림 · 마이크를 거절한 뒤) — 옛 앱 · 웹은 false */
-export async function openAppSettings(): Promise<boolean> {
+/** 이 앱의 휴대폰 설정 화면(알림 · 마이크를 거절한 뒤) — 옛 앱 · 웹은 false.
+ *  target "notifications" = 참고 앱 코드 `os_settings: notifications` — 앱 부품이 운영체제의 이 앱 '알림' 설정 화면을 연다(옛 앱은 target 을 모르고 앱 설정 화면) */
+export async function openAppSettings(target?: "notifications"): Promise<boolean> {
   const plugin = device();
   if (!plugin) return false;
-  return plugin.openSettings().then(() => true, () => false);
+  return plugin.openSettings(target ? { target } : undefined).then(() => true, () => false);
 }

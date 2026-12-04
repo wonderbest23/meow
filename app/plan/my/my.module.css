@@ -144,6 +144,11 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .pillLabel { min-width: 0; color: var(--ui-ink); font-size: 17px; line-height: 22px; overflow-wrap: anywhere; }
 .pillNote { margin: 4px 16px 0; color: var(--ui-faint); font-size: 13px; line-height: 17px; text-align: center; word-break: keep-all; }
+/* 알림 꺼짐 안내 줄(AlertsOffNotice) — 같은 알약을 단추로. 오른쪽 값 = 23 문서 C-11 줄 값(16 · textSecondary) 대입. 다음 묶음과 32 */
+.pillButton { width: 100%; border: 0; font: inherit; text-align: left; }
+.pillButton:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.pillValue { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--ui-sub); font-size: 16px; line-height: 22px; white-space: nowrap; }
+.alertsOff { margin-bottom: 32px; }
 .switch { position: relative; flex: none; box-sizing: border-box; width: 52px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: var(--ui-switch-off); cursor: pointer; appearance: none; -webkit-appearance: none; transition: background-color .15s; }
 .switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--ui-card); transition: transform .15s; }
 .switch:checked { background: var(--ui-switch-on); }
