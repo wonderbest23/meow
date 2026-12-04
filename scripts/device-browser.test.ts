@@ -513,7 +513,8 @@ async function main() {
     assert.match(card, /const deviceShown = deviceRun && !gone && deviceOpen && \(status === "running" \|\| Boolean\(deviceTurn\)\);/, "AI 차례 · 화면을 만지는 손님 차례에만");
     assert.match(card, /const deviceScreen = deviceShown \? <AgentDeviceScreen /);
     assert.match(card, /const shown = open && !gone && state\?\.where !== "device";/, "기기 작업은 서버 화면 팝업을 열지 않는다");
-    assert.match(card, /const expanded = !deviceRun && /, "기기 작업은 서버 화면 창을 펼치지 않는다");
+    assert.match(card, /const expanded = inline && [^;\n]* && !deviceRun;/, "기기 작업은 서버 화면 창 · 넘겨받기 전체 화면을 펼치지 않는다");
+    assert.match(card, /useEffect\(\(\) => \{ if \(deviceRun && opened\) setDeviceOpen\(true\); \}, \[deviceRun, opened\]\);/, "브라우저 카드 [열기]는 기기 작업이면 기기 화면을 연다");
     assert.match(card, /const bridge = plugin \? createDeviceBridge\(plugin, /, "앱 부품이 있을 때만 다리를 놓는다");
     const remote = uncomment(readFileSync(new URL("../components/agent-remote.tsx", import.meta.url), "utf8"));
     assert.equal((remote.match(/remoteLive\(runId, ticket, \{ device: deviceBrowserPlugin\(\) !== null \}\)/g) ?? []).length, 2, "앱 부품이 있는 앱만 device=1 로 붙는다");

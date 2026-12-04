@@ -1,0 +1,77 @@
+/*
+ * 화면 규칙 ⑭ — 받아쓰기 🎤 · 전화 대행(scripts/ui-rules.mjs 가 부른다. 소스 쪽은 scripts/talk-voice-phone.test.ts).
+ *   🎤   음성 스위치가 꺼진 계정(기본)에는 없다. 시험 표시(쿠키 syn_calls=1 — 합성 미리보기에서만 듣는다)를 단 운영자에게는
+ *        참고 앱 실측 자리 · 크기(lib/talk/measured-voice.json): 누르는 자리 44×48 · 선 마이크 24 · 보내기 원 바로 왼쪽 5 · 이름 '받아쓰기'.
+ *        누르면 받아쓰기(미리보기는 가짜 대본) — 듣는 동안 이름 '받아쓰기 중지', 말이 입력창에 들어가고 보내지는 않는다
+ *   전화  번호와 함께 부탁하면 승인 카드 한 장(📞 · 번호 줄 · [취소] [걸기] · 상태 '걸기 전 대기 중') → [걸기] → 답한 승인 카드 + '걸어 주세요.'
+ *        → 대화 안에는 아무것도 없이 머리줄 상태 한 줄(전화 거는 중 · 통화하는 중) → 끝나면 결과 AI 말풍선 하나(가짜 전화 업체 — 아무 데도 걸지 않는다)
+ *   375 · 412 넘침 없음 · 입력칸 대비(check)
+ */
+const MEASURED = JSON.parse((await import("node:fs")).readFileSync(new URL("../lib/talk/measured-voice.json", import.meta.url), "utf8"));
+
+export async function voicePhoneRule({ page, BASE, width, check, violations, sleep }) {
+  const at = `${width}px · 받아쓰기 · 전화 대행`;
+  // 스위치가 꺼진 계정(쿠키 없음)에는 🎤 가 없다
+  if (await page.$("[data-talk-mic]")) violations.push(`${at} · 음성이 꺼진 계정인데 🎤 가 보여요`);
+  await page.evaluate(`document.cookie = "syn_calls=1; path=/; max-age=900"`);
+  await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  await page.waitForSelector("[data-talk-mic]", { timeout: 20000 }).catch(() => {});
+  try {
+    if (!(await page.$("[data-talk-mic]"))) { violations.push(`${at} · 검사 못 함: 시험 표시를 달아도 🎤 가 없어요`); return; }
+    const box = await page.evaluate(`(() => { const mic = document.querySelector("[data-talk-mic]"), send = document.querySelector("[data-talk-composer] button[type=submit]"), svg = mic.querySelector("svg"); const a = mic.getBoundingClientRect(), b = send.getBoundingClientRect(), s = svg.getBoundingClientRect(); return { w: a.width, h: a.height, gap: b.left - a.right, svg: s.width, label: mic.getAttribute("aria-label"), color: getComputedStyle(mic).color }; })()`);
+    if (Math.abs(box.w - MEASURED.mic.touchWidth) > 1 || Math.abs(box.h - MEASURED.mic.touchHeight) > 1) violations.push(`${at} · 🎤 누르는 자리가 ${MEASURED.mic.touchWidth}×${MEASURED.mic.touchHeight} 이 아니에요(${box.w}×${box.h})`);
+    if (Math.abs(box.gap - MEASURED.mic.gapToCircle) > 1) violations.push(`${at} · 🎤 와 보내기 원 사이가 ${MEASURED.mic.gapToCircle} 이 아니에요(${box.gap})`);
+    if (Math.abs(box.svg - MEASURED.mic.icon) > 1) violations.push(`${at} · 🎤 아이콘이 ${MEASURED.mic.icon} 이 아니에요(${box.svg})`);
+    if (box.label !== MEASURED.labels.mic) violations.push(`${at} · 🎤 이름이 '${MEASURED.labels.mic}'가 아니에요(${box.label})`);
+    if (box.color !== "rgb(0, 0, 0)") violations.push(`${at} · 🎤 색이 검정이 아니에요(${box.color})`);
+    await check(page, "자율 채팅(🎤 있음)", width);
+    // 받아쓰기 — 누르면 '받아쓰기 중지', 가짜 대본이 입력창에 들어가고(보내지 않는다) 끝나면 다시 '받아쓰기'
+    const sent = await page.evaluate(`document.querySelectorAll("[data-talk-message=user]").length`);
+    await page.evaluate(`document.querySelector("[data-talk-mic]").click()`); await sleep(300);
+    const listening = await page.evaluate(`document.querySelector("[data-talk-mic]")?.getAttribute("aria-label")`);
+    if (listening !== MEASURED.labels.micStop) violations.push(`${at} · 듣는 동안 이름이 '${MEASURED.labels.micStop}'가 아니에요(${listening})`);
+    await page.waitForFunction(`document.querySelector("[data-talk-mic]")?.getAttribute("aria-label") === "받아쓰기"`, { timeout: 8000 }).catch(() => {});
+    const typed = await page.evaluate(`({ box: document.querySelector("[data-talk-composer] textarea")?.value ?? "", sent: document.querySelectorAll("[data-talk-message=user]").length })`);
+    if (!/사업자등록 하려면 뭐가 필요해요\?/.test(typed.box)) violations.push(`${at} · 받아쓴 말이 입력창에 들어가지 않았어요(${typed.box})`);
+    if (typed.sent !== sent) violations.push(`${at} · 받아쓰기가 말을 보내 버렸어요(보내기는 손님이)`);
+    await check(page, "자율 채팅(받아쓴 뒤)", width);
+    await page.evaluate(`(() => { const box = document.querySelector("[data-talk-composer] textarea"); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; set.call(box, ""); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    // 전화 대행 — 번호와 함께 부탁 → 승인 카드 한 장
+    const input = await page.$("[data-talk-composer] textarea");
+    await input.click(); await input.type("한빛인쇄 02-1234-5678 에 전화해서 명함 200장 얼마인지 물어봐 줘", { delay: 2 });
+    await page.evaluate(`document.querySelector("[data-talk-composer] button[type=submit]").click()`);
+    await page.waitForSelector("[data-talk-card=call] [data-agent-approval]", { timeout: 30000 }).catch(() => {});
+    const card = await page.evaluate(`(() => { const c = document.querySelector("[data-talk-card=call] [data-agent-approval]"); if (!c) return null; return { site: c.querySelector("[data-agent-approval-site]")?.innerText.trim() ?? "", pairs: [...c.querySelectorAll("[data-agent-approval-pairs] dt")].map(e => e.innerText.trim()), yes: c.querySelector("[data-agent-answer=approve]")?.innerText.trim() ?? "", no: c.querySelector("[data-agent-answer=decline]")?.innerText.trim() ?? "", status: [...c.querySelectorAll("[data-agent-approval-pairs] dd")].at(-1)?.innerText.trim() ?? "", question: !!document.querySelector("[data-talk-card=call] [data-agent-approval-question]") }; })()`);
+    if (!card) { violations.push(`${at} · 번호와 함께 전화를 부탁했는데 승인 카드가 나오지 않았어요`); return; }
+    if (card.site !== "02-1234-5678") violations.push(`${at} · 승인 카드 주소 줄에 번호가 없어요(${card.site})`);
+    for (const name of ["상대", "물을 것", "첫마디", "상태"]) if (!card.pairs.includes(name)) violations.push(`${at} · 승인 카드에 '${name}' 줄이 없어요(${card.pairs.join(", ")})`);
+    if (card.yes !== "걸기" || card.no !== "취소") violations.push(`${at} · 승인 카드 단추가 [취소] [걸기]가 아니에요(${card.no} · ${card.yes})`);
+    if (!/걸기 전 대기 중/.test(card.status)) violations.push(`${at} · 승인 카드 상태 줄이 '걸기 전 대기 중'이 아니에요(${card.status})`);
+    if (!card.question) violations.push(`${at} · 승인 카드 다음 말풍선(질문)이 없어요`);
+    await check(page, "전화 대행(승인 카드)", width);
+    // [걸기] → 답한 승인 카드 + 손님 말풍선, 대화 안 진행 카드 없이 머리줄 한 줄
+    await page.evaluate(`document.querySelector("[data-talk-card=call] [data-agent-answer=approve]").click()`);
+    await page.waitForSelector("[data-talk-card=approval] [data-answered]", { timeout: 15000 }).catch(() => {});
+    const after = await page.evaluate(`({ kept: !!document.querySelector("[data-talk-card=approval] [data-answered]"), said: [...document.querySelectorAll("[data-talk-message=user]")].at(-1)?.innerText.trim() ?? "", live: !!document.querySelector("[data-talk-card=call] [data-agent-approval]") })`);
+    if (!after.kept) violations.push(`${at} · [걸기] 뒤에 답한 승인 카드(회색 + ✓)가 남지 않았어요`);
+    if (!/^걸어 주세요\./.test(after.said)) violations.push(`${at} · [걸기] 뒤 손님 말풍선이 '걸어 주세요.'가 아니에요(${after.said})`);
+    if (after.live) violations.push(`${at} · [걸기] 뒤에도 답하지 않은 승인 카드가 남아 있어요`);
+    const status = await page.waitForFunction(`/전화 거는 중|통화하는 중/.test(document.querySelector("[data-talk-activity]")?.innerText ?? "")`, { timeout: 15000 }).then(() => true).catch(() => false);
+    if (!status) violations.push(`${at} · 통화하는 동안 머리줄 상태 한 줄(전화 거는 중 · 통화하는 중)이 없어요`);
+    await check(page, "전화 대행(통화 중 — 머리줄 한 줄)", width);
+    // 끝 — 결과 AI 말풍선 하나(가짜 통화: 받음 → 질문 둘 → 끝, 약 35초)
+    const ended = await page.waitForFunction(`[...document.querySelectorAll("[data-talk-message=assistant]")].some(el => /한빛인쇄에 건 전화를 마쳤어요/.test(el.innerText))`, { timeout: 70000 }).then(() => true).catch(() => false);
+    if (!ended) violations.push(`${at} · 통화가 끝났는데 결과 말풍선이 없어요`);
+    else {
+      const result = await page.evaluate(`({ text: [...document.querySelectorAll("[data-talk-message=assistant]")].map(el => el.innerText).find(t => /한빛인쇄에 건 전화를 마쳤어요/.test(t)) ?? "", status: document.querySelector("[data-talk-activity]")?.innerText ?? "" })`);
+      if (!/알아낸 것/.test(result.text)) violations.push(`${at} · 결과 말풍선에 '알아낸 것'이 없어요`);
+      if (/전화 거는 중|통화하는 중/.test(result.status)) violations.push(`${at} · 통화가 끝났는데 머리줄 상태 한 줄이 남아 있어요`);
+      await check(page, "전화 대행(통화 끝 — 결과 말풍선)", width);
+      await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(800);
+      await check(page, "전화 대행(412 · 통화 끝)", 412);
+      await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(500);
+    }
+  } finally {
+    await page.evaluate(`document.cookie = "syn_calls=; path=/; max-age=0"`).catch(() => {});
+  }
+}

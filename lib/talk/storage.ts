@@ -1,3 +1,4 @@
+import { callCardHistory, cleanCallCard } from "./call-card";
 import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
 import type { WorkCard } from "../work/checklist";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkRow, TalkTaskOutcome } from "./protocol";
@@ -68,6 +69,7 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
     if (!str(card.question, 300) || !card.question || !options.some((option) => option.id === card.chosen)) return null;
     return { kind: "choice", id: card.id, title: card.title, line: card.line, question: card.question, options, chosen: card.chosen as string };
   }
+  if (card.kind === "call") return cleanCallCard(card);
   if (card.kind === "browser") { const emoji = cleanApprovalEmoji(card.emoji); return { kind: "browser", id: card.id, title: card.title, line: card.line, ...(emoji ? { emoji } : {}) }; }
   if (card.kind === "documents") { const work = cleanWorkCard(card.card); return work ? { kind: "documents", id: card.id, title: card.title, line: card.line, card: work, ...(str(card.note, 4000) && card.note ? { note: card.note } : {}) } : null; }
   if (!str(card.planId, 120)) return null;
@@ -89,7 +91,7 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const sendError = message.role === "user" && str(message.sendError, 200) && message.sendError.trim() ? message.sendError : null;
     const replied = (message.replyTo ?? {}) as Record<string, unknown>;
     const replyTo = str(replied.text, 200) && replied.text.trim() ? { text: replied.text, role: replied.role === "user" ? "user" as const : "assistant" as const } : null;
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}) }];
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}) }];
   }).slice(-TALK_KEEP);
 }
 
@@ -130,6 +132,8 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       ? `(선택 카드: ${card.question} → 손님 답: ${card.options.find((option) => option.id === card.chosen)?.label ?? ""})`
       : card.kind === "browser"
       ? `(화면 넘겨받기 카드: ${card.title} — 끝남)`
+      : card.kind === "call"
+      ? callCardHistory(card)
       : card.kind === "documents"
       ? `(서류 목록 board ${card.card.boardId}: ${card.title} — ${card.line}${documentsAsk(card.card)})`
       : card.kind === "task" && card.outcome
