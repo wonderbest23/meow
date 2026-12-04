@@ -137,6 +137,18 @@ async function main() {
   assert.deepEqual(browser.webpush_keys, keys, "웹 줄의 열쇠 그대로");
   assert.equal(browser.disabled_at, null);
 
+  // 광고 받기 동의(promo_ok, 20261207150100) — 기본 꺼짐 · 계정 단위 · 웹 줄은 건드리지 않음 · 광고는 동의한 앱 기기에만
+  assert.equal(devicesSpec.defaults.promo_ok, false, "promo_ok 기본은 받지 않음");
+  assert.equal(byId(IOS).promo_ok, false, "새 기기는 동의 없이 꺼짐");
+  assert.equal(await app.promoOf(USER), false);
+  await app.setPromo(USER, true);
+  assert.equal(await app.promoOf(USER), true);
+  assert.equal(byId("browser_device_0002").promo_ok, false, "웹 줄에는 광고 동의를 적지 않는다");
+  assert.deepEqual((await app.everyone({ promoOnly: true, limit: 50 })).map((device) => device.deviceId), [IOS], "광고는 동의한 계정의 꺼지지 않은 앱 기기에만");
+  assert.equal((await app.everyone({ promoOnly: false, limit: 50 })).length, 2, "공지는 꺼지지 않은 앱 기기 전부(웹 줄 · 꺼진 기기 빼고)");
+  await app.setPromo(USER, false);
+  assert.equal(await app.promoOf(USER), false, "끄기는 늘 된다");
+
   // 지우기는 제 줄만
   assert.equal(await app.remove(USER, "browser_device_0002"), 0, "앱 로그아웃은 웹 줄을 지우지 않는다");
   assert.equal(await web.remove(USER, IOS), true, "웹 쪽 지우기(그 계정 그 기기)는 기기 번호로 — 앱 줄도 계정 것이면 지울 수 있다(로그아웃 쿠키는 웹 기기 번호만)");

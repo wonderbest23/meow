@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ChevronUp, Search } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { TalkSheet } from "../../../components/talk-sheet";
+import { peopleAdded } from "../../../lib/native-push";
 import { PEOPLE_GROUPS, PERSON_NAME_MAX, addPerson, readPeople, removePerson, searchPeople, type PeopleGroupId, type Person } from "../../../lib/people/store";
 import { talkAskHref } from "../../../lib/talk/asks";
 import styles from "./people.module.css";
@@ -32,6 +33,7 @@ export default function People() {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!addPerson(window.localStorage, { name, group })) return;
+    void peopleAdded(name.trim());
     setPeople(readPeople(window.localStorage));
     setName(""); setAdding(false);
     setFolded((value) => ({ ...value, [group]: false }));

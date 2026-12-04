@@ -37,7 +37,11 @@ export async function registerPushDevice(identity: PushIdentity, raw: unknown, d
   const reg = cleanRegistration(raw);
   if (!reg) return reply(400, "BAD_REQUEST", "기기 정보를 읽지 못했어요.");
   const account = await accountTagFor(open.userId);
-  try { await open.store.register(open.userId, account, reg); } catch { return trouble(); }
+  try {
+    await open.store.register(open.userId, account, reg);
+    // 광고 받기 동의는 계정 단위 — 새 기기도 같은 값을 잇는다
+    if (await open.store.promoOf(open.userId).catch(() => false)) await open.store.setPromo(open.userId, true).catch(() => 0);
+  } catch { return trouble(); }
   return { status: 200, body: { ok: true, account } };
 }
 

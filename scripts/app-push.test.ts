@@ -93,7 +93,7 @@ async function main() {
 
 /* ── 1 · 6) 꾸러미 모양 — 메시지 알림 · 진행 표시 ── */
 {
-  assert.deepEqual(PUSH_KINDS.map((kind) => kind.id), ["message", "task_progress"], "보내는 종류는 둘(그 밖 종류는 근거 기능이 생길 때)");
+  assert.deepEqual(PUSH_KINDS.map((kind) => kind.id).slice(0, 2), ["message", "task_progress"], "작업 알림이 보내는 종류는 둘 — 그 밖 종류(읽음 · 금고 · 사람 · 공지 · 광고)는 scripts/push-kinds.test.ts");
   const need = buildWorkNotice(event({ kind: "needs_human", need: "approval" }, 20));
   const message = alertMessage(need, { account: "tagA", topic: "com.oneulstart.app" });
   assert.equal(message.pushType, "alert");
@@ -372,9 +372,9 @@ const DEVICE_A = "11111111-2222-4333-8444-555555555555", DEVICE_B = "99999999-22
   // 앱 코드(코틀린) — 데이터 칸만 읽고, 계정이 다르면 버리고, 앱이 앞에 있으면 메시지 알림을 띄우지 않는다
   const service = read("mobile/android/app/src/main/java/com/oneulstart/app/push/OneulMessagingService.kt");
   assert.match(service, /remoteMessage\.data/, "데이터 칸만 읽는다");
-  assert.match(service, /task_progress/, "type=task_progress 면 진행 알림, 그 밖은 메시지 알림");
+  assert.match(service + read("mobile/android/app/src/main/java/com/oneulstart/app/push/PushKinds.kt"), /data\["type"\] == "task_progress" -> Kind\.PROGRESS/, "type=task_progress 면 진행 알림, 그 밖은 종류 고르기(PushKinds)");
   const notices = read("mobile/android/app/src/main/java/com/oneulstart/app/push/OneulNotices.kt");
-  assert.equal((notices.match(/data\["account"\] != account\(context\)/g) ?? []).length, 2, "메시지 · 진행 알림 모두 계정 꼬리표가 다르면 버린다");
+  assert.equal((notices.match(/data\["account"\] != account\(context\)/g) ?? []).length, 3, "메시지 · 진행 알림 · 읽음 지우기 모두 계정 꼬리표가 다르면 버린다");
   assert.match(notices, /if \(foreground \|\| !canPost\(context\)\) return/, "앱이 앞에 있으면 메시지 알림을 띄우지 않는다");
   assert.match(notices, /"messages"/);
   assert.match(notices, /"task_progress"/);

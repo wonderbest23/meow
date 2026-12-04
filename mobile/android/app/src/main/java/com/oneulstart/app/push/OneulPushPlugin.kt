@@ -39,6 +39,8 @@ class OneulPushPlugin : Plugin() {
         private const val PREFS = "oneul.push.device"
         @Volatile private var instance: OneulPushPlugin? = null
         fun tokenChanged(token: String) { instance?.notifyListeners("token", JSObject().put("changed", true)) }
+        /** 금고 사건 푸시 — 웹 화면이 금고 상태를 다시 읽는다(앱 코드: secure 칸을 금고로 넘김) */
+        fun vaultChanged(event: String) { instance?.notifyListeners("vault", JSObject().put("event", event)) }
 
         fun deviceId(context: Context): String {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -110,6 +112,14 @@ class OneulPushPlugin : Plugin() {
     fun reconcile(call: PluginCall) = trusted(call) {
         val displays = call.getArray("displays") ?: JSArray()
         OneulNotices.reconcile(context, JSONArray(displays.toString()))
+        call.resolve()
+    }
+
+    /** 이 기기에서 작업 대화를 열었다 — 그 대화의 알림을 지운다 */
+    @PluginMethod
+    fun clearThread(call: PluginCall) = trusted(call) {
+        val thread = call.getString("threadId")
+        if (thread != null && PushKinds.readThread(mapOf("thread_id" to thread)) != null) OneulNotices.clearThread(context, thread)
         call.resolve()
     }
 
