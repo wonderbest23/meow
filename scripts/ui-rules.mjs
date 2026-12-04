@@ -27,6 +27,13 @@
  *             사람을 더하면 그 묶음에 줄이 생기고 새로 열어도 남는다(이 기기 저장) · 검색이 걸러진다 · 지울 수 있다
  *      보관함 흰 바탕 · 나눔 단추 42(#F3F3F3) · 고른 칸 흰 34 · [미디어]를 누르면 바뀐다 · + 원 44(오른쪽 16 · 탭 줄 위 15) → 만들기 시트 3줄(88 · 타일 48) = 대화 초안 주소(?ask=)
  *      둘 다 375 · 412px 넘침 없음.
+ *   ⑭ 받아쓰기 🎤 · 전화 대행 — 실측 자리 · 크기의 🎤(음성이 꺼진 계정엔 없음), 번호와 부탁 → 승인 카드 → [걸기] → 머리줄 한 줄 → 결과 말풍선(scripts/ui-rules-voice-phone.mjs · 휴대폰 폭에서)
+ *   ⑮ 기억(대화 상대 프로필 · 기억 하나)은 참고 앱 실측값 그대로(lib/talk/memory-measured.json — 엔진 · 문 · 탈퇴는 scripts/talk-memory.test.ts):
+ *      대화 머리줄 가운데(로고 · 이름) = 프로필 링크 · 대화에서 '…기억해' → 그 차례에 '기억해 둘게요' → 프로필 기억 칸에 카드 · '…잊어' → 카드가 사라진다.
+ *      프로필  아래 탭 줄 없음 · ← 원 44(왼 16) · 로고 원 80(← 와 같은 위끝) · 이름 19 굵게 · 나눔 단추 42 #F3F3F3(고른 칸 흰 34 · 아이콘만 셋, 기억 칸이 골라져 열림) ·
+ *              묶음 제목 18 굵게 · 날짜 줄 14 #999999 + 개수 12 #CCCCCC · 카드 #FAFAFA r20 좌우 16 사이 6 · 높이 78(제목 한 줄)/98(두 줄) · 제목 17 굵게 · 요약 14 #969696 한 줄
+ *              (위끝에서 이름 가운데 103 · 나눔 단추 130 · 묶음 제목 가운데 206 · 날짜 줄 가운데 237 · 첫 카드 254, ±2)
+ *      상세    ← 원 = 기억 목록 · 제목 22 굵게 · 날짜 · 시각 15 #7F7F7F · 본문 17(줄 19.4 · 문단 사이 12). 375 · 412px 넘침 없음.
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -34,6 +41,7 @@
  */
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
+import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -365,6 +373,112 @@ async function at412(page, width, mobile, body) {
   await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(600);
   await body();
   await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(400);
+}
+/*
+ * 규칙 ⑮ — 기억(참고 앱 실측 10 문서 12-2). 운영자 계정(syn-1 · 미리보기에서 TALK_MEMORY_ENABLED 켜짐)으로 대화 → 프로필 → 상세 → 잊어.
+ */
+const MEMORY_MEASURED = JSON.parse(readFileSync(new URL("../lib/talk/memory-measured.json", import.meta.url), "utf8"));
+const PROFILE_SCREEN = (kind, title) => `((M, kind, title) => {
+  const out = [], W = innerWidth, near = (a, b, d = 1) => Math.abs(a - b) <= d, cs = el => getComputedStyle(el), q = s => document.querySelector(s), box = el => el.getBoundingClientRect();
+  const rgb = hex => { const n = parseInt(hex.slice(1), 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
+  const F = M.frame, back = q("[data-talk-profile-back]");
+  if (q("[data-talk-tabs]")) out.push("아래 탭 줄이 있어요(참고 앱 프로필에는 없다)");
+  if (!back) { out.push("← 원이 없어요"); return out; }
+  const b = box(back);
+  if (!near(b.width, F.back) || !near(b.height, F.back) || !near(b.left, F.backLeft) || cs(back).borderTopLeftRadius !== "50%" && !near(parseFloat(cs(back).borderTopLeftRadius), F.back / 2)) out.push("← 원 " + b.width + "×" + b.height + " · 왼쪽 " + b.left + " ≠ 44 · 16");
+  if (kind === "detail") {
+    const D = M.detail, t = q("[data-memory-detail-title]"), d = q("[data-memory-detail-date]"), body = q("[data-memory-detail-body]");
+    if (back.getAttribute("href") !== "/plan/talk/profile") out.push("← 가 기억 목록으로 가지 않아요");
+    if (!t || cs(t).fontSize !== D.titleSize + "px" || cs(t).fontWeight !== "700" || cs(t).color !== rgb(D.titleColor)) out.push("제목이 22 · 굵게 · 검정이 아니에요");
+    else if ((t.innerText || "").trim() !== title) out.push("제목 '" + (t.innerText || "").trim() + "' ≠ '" + title + "'");
+    if (!d || cs(d).fontSize !== D.dateSize + "px" || cs(d).color !== rgb(D.dateColor) || !/^\\d{4}\\. \\d{1,2}\\. \\d{1,2} 오[전후] \\d{1,2}:\\d{2}$/.test((d.innerText || "").trim())) out.push("날짜 · 시각이 15 · #7F7F7F · 'yyyy. M. d a h:mm' 이 아니에요(" + (d ? d.innerText : "없음") + ")");
+    const ps = body ? [...body.querySelectorAll("p")] : [];
+    if (!ps.length) out.push("본문 문단이 없어요");
+    for (const p of ps) if (cs(p).fontSize !== D.bodySize + "px" || !near(parseFloat(cs(p).lineHeight), D.bodyLine, 0.2) || cs(p).color !== rgb(D.bodyColor)) { out.push("본문 " + cs(p).fontSize + " / 줄 " + cs(p).lineHeight + " ≠ 17 / 19.4"); break; }
+    if (ps.length > 1 && !near(box(ps[1]).top - box(ps[0]).bottom, D.paragraphGap)) out.push("문단 사이 " + Math.round(box(ps[1]).top - box(ps[0]).bottom) + " ≠ 12");
+    return out;
+  }
+  if (back.getAttribute("href") !== "/plan/talk") out.push("← 가 대화로 가지 않아요");
+  const avatar = q("[data-talk-profile-avatar]"), name = q("[data-talk-profile-name]"), seg = q("[data-talk-profile-segment]"), section = q("[data-talk-profile-section]");
+  if (!avatar || !name || !seg || !section) { out.push("로고 · 이름 · 나눔 단추 · 묶음 제목 중 없는 것이 있어요"); return out; }
+  const a = box(avatar), top = a.top, mid = el => { const r = box(el); return r.top + r.height / 2 - top; };
+  if (!near(a.width, F.avatar) || !near(a.height, F.avatar) || !near(a.left + a.width / 2, W / 2) || !near(a.top, b.top)) out.push("로고 원 " + a.width + " · 가운데에서 " + Math.round(a.left + a.width / 2 - W / 2) + " · 위끝 " + a.top + "(← " + b.top + ")");
+  if (cs(name).fontSize !== F.nameSize + "px" || cs(name).fontWeight !== "700" || !near(mid(name), F.nameCenterFromTop, 2)) out.push("이름 " + cs(name).fontSize + " · 가운데 " + Math.round(mid(name)) + " ≠ 19 굵게 · 103");
+  const s = box(seg), tabs = [...seg.querySelectorAll("[role=tab]")], on = tabs.find(x => x.getAttribute("aria-selected") === "true");
+  if (!near(s.height, F.segment) || cs(seg).backgroundColor !== rgb(F.segmentBackground) || !near(s.left, F.segmentSide) || !near(s.right, W - F.segmentSide) || !near(s.top - top, F.segmentTopFromTop, 2)) out.push("나눔 단추 " + s.height + " · " + cs(seg).backgroundColor + " · 좌우 " + s.left + "~" + s.right + " · 위 " + Math.round(s.top - top) + " ≠ 42 · #F3F3F3 · 16 · 130");
+  if (tabs.length !== 3 || tabs.some(x => (x.innerText || "").trim() || !x.querySelector("svg") || !x.getAttribute("aria-label"))) out.push("나눔 단추가 아이콘만 셋(이름은 aria-label)이 아니에요");
+  if (!on || on.getAttribute("data-talk-profile-tab") !== kind || !near(box(on).height, F.segment - F.segmentInset * 2) || cs(on).backgroundColor !== rgb(F.segmentOn)) out.push("고른 칸 " + (on ? on.getAttribute("data-talk-profile-tab") + " · " + box(on).height + " · " + cs(on).backgroundColor : "없음") + " ≠ " + kind + " · 34 · 흰");
+  const icon = tabs[0]?.querySelector("svg");
+  if (icon && !near(box(icon).width, F.segmentIcon)) out.push("나눔 아이콘 " + box(icon).width + " ≠ 18");
+  if (cs(section).fontSize !== F.sectionTitleSize + "px" || cs(section).fontWeight !== "700" || !near(mid(section), F.sectionTitleCenterFromTop, 2)) out.push("묶음 제목 " + cs(section).fontSize + " · 가운데 " + Math.round(mid(section)) + " ≠ 18 굵게 · 206");
+  if (kind !== "memory") return out;
+  const R = M.memory, day = q("[data-memory-day]"), cards = [...document.querySelectorAll("[data-memory-card]")];
+  if (!day || !cards.length) { out.push("날짜 줄 · 기억 카드가 없어요"); return out; }
+  const label = day.querySelector("b"), count = day.querySelector("[data-memory-count]");
+  if (!label || cs(label).fontSize !== R.labelSize + "px" || cs(label).color !== rgb(R.labelColor) || !near(mid(day), R.labelCenterFromTop, 2)) out.push("날짜 줄 " + (label ? cs(label).fontSize + " · " + cs(label).color : "없음") + " · 가운데 " + Math.round(mid(day)) + " ≠ 14 · #999999 · 237");
+  if (!count || cs(count).fontSize !== R.countSize + "px" || cs(count).color !== rgb(R.countColor)) out.push("개수가 12 · #CCCCCC 가 아니에요");
+  if (label && label.innerText.trim() !== "오늘") out.push("방금 적은 기억의 날짜 줄이 '오늘'이 아니에요(" + label.innerText + ")");
+  if (!near(box(cards[0]).top - top, R.cardTopFromTop, 2)) out.push("첫 카드 위 " + Math.round(box(cards[0]).top - top) + " ≠ 254");
+  for (const card of cards.slice(0, 6)) {
+    const r = box(card), t = card.querySelector("[data-memory-title]"), sm = card.querySelector("[data-memory-summary]");
+    const lines = t ? Math.round(box(t).height / R.titleLine) : 0;
+    if (cs(card).backgroundColor !== rgb(R.card) || cs(card).borderTopLeftRadius !== R.cardRadius + "px" || !near(r.left, R.cardSide) || !near(r.right, W - R.cardSide)) out.push("카드 " + cs(card).backgroundColor + " · r" + cs(card).borderTopLeftRadius + " · 좌우 " + r.left + "~" + r.right);
+    if (!t || cs(t).fontSize !== R.titleSize + "px" || cs(t).fontWeight !== "700" || lines < 1 || lines > 2) out.push("카드 제목이 17 · 굵게 · 두 줄까지가 아니에요(" + (t ? cs(t).fontSize + " · " + lines + "줄" : "없음") + ")");
+    else if (!near(r.height, lines === 1 ? R.cardOneLine : R.cardTwoLines, 1.5)) out.push("카드 높이 " + r.height + " ≠ " + (lines === 1 ? 78 : 98) + "(제목 " + lines + "줄)");
+    if (!sm || cs(sm).fontSize !== R.summarySize + "px" || cs(sm).color !== rgb(R.summaryColor) || cs(sm).whiteSpace !== "nowrap" || cs(sm).textOverflow !== "ellipsis") out.push("요약이 14 · #969696 · 한 줄 … 이 아니에요");
+  }
+  const same = cards.filter(c => c.parentElement?.parentElement === cards[0].parentElement?.parentElement);
+  if (same.length > 1 && !near(box(same[1]).top - box(same[0]).bottom, R.cardGap)) out.push("카드 사이 " + Math.round(box(same[1]).top - box(same[0]).bottom) + " ≠ 6");
+  if (title && !cards.some(c => (c.querySelector("[data-memory-title]")?.innerText || "").trim() === title)) out.push("대화에서 적은 기억('" + title + "') 카드가 없어요");
+  return out;
+})(${JSON.stringify(MEMORY_MEASURED)}, ${JSON.stringify(kind)}, ${JSON.stringify(title ?? "")})`;
+async function profileRule(page, width, name, kind, title) {
+  const found = await page.evaluate(PROFILE_SCREEN(kind, title)).catch(error => [`검사 실패 ${String(error).slice(0, 100)}`]);
+  for (const line of found) violations.push(`${width}px · ${name} · 실측: ${line}`);
+}
+async function talkMemory(page, width, mobile) {
+  const word = `봄날꽃집${width}`;
+  await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
+  const link = await page.evaluate(`document.querySelector("[data-talk-head] [data-talk-profile-link]")?.getAttribute("href") ?? null`).catch(() => null);
+  if (link !== "/plan/talk/profile") { violations.push(`${width}px · 기억 · 검사 못 함: 대화 머리줄 가운데가 프로필 링크가 아니에요(${link})`); return; }
+  const say = async (text, expect) => {
+    const before = await page.evaluate(`document.querySelectorAll("[data-talk-message=assistant]").length`);
+    const input = await page.$("[data-talk-composer] textarea"); await input.click(); await input.type(text, { delay: 2 });
+    await page.evaluate(`document.querySelector("[data-talk-composer] button[type=submit]").click()`);
+    await page.waitForFunction(`[...document.querySelectorAll("[data-talk-message=assistant]")].slice(${before}).some(el => el.innerText.includes(${JSON.stringify(expect)}))`, { timeout: 30000 }).catch(() => {});
+    const got = await page.evaluate(`[...document.querySelectorAll("[data-talk-message=assistant]")].slice(${before}).map(el => el.innerText).join(" ")`);
+    if (!got.includes(expect)) violations.push(`${width}px · 기억 · '${text}' 뒤에 '${expect}'가 나오지 않았어요(${got.slice(0, 80)})`);
+  };
+  const openProfile = async () => {
+    await page.evaluate(`document.querySelector("[data-talk-profile-link]").click()`);
+    await page.waitForSelector("[data-talk-profile] [data-memory-card], [data-talk-profile] [role=status]", { timeout: 20000 }).catch(() => {});
+  };
+  const titles = () => page.evaluate(`[...document.querySelectorAll("[data-memory-card] [data-memory-title]")].map(el => el.innerText.trim())`);
+  await say(`${word} 기억해`, "기억해 둘게요");
+  await openProfile();
+  if (!(await page.$("[data-talk-profile]"))) { violations.push(`${width}px · 기억 · 검사 못 함: 프로필이 뜨지 않았어요(${page.url().replace(BASE, "")})`); return; }
+  await check(page, "기억 · 프로필", width); await profileRule(page, width, "기억 · 프로필", "memory", word);
+  await at412(page, width, mobile, async () => { await check(page, "기억 · 프로필(412)", 412); await profileRule(page, 412, "기억 · 프로필(412)", "memory", word); });
+  // 한 일 · 예약한 작업 칸 — 아직 없는 기능이라 준비 중 한 줄. 고른 칸이 바뀐다
+  await page.evaluate(`document.querySelector("[data-talk-profile-tab=done]").click()`); await sleep(200);
+  await profileRule(page, width, "기억 · 프로필(한 일 칸)", "done", "");
+  if (!(await page.$("[data-talk-profile-panel=done] [role=status]"))) violations.push(`${width}px · 기억 · 한 일 칸에 준비 중 줄이 없어요`);
+  await page.evaluate(`document.querySelector("[data-talk-profile-tab=memory]").click()`); await sleep(200);
+  // 상세 — 대화에서 적은 기억 카드를 누른다
+  await page.evaluate(`[...document.querySelectorAll("[data-memory-card]")].find(el => el.querySelector("[data-memory-title]")?.innerText.trim() === ${JSON.stringify(word)})?.click()`);
+  await page.waitForSelector("[data-talk-memory] [data-memory-detail-title]", { timeout: 20000 }).catch(() => {});
+  if (!(await page.$("[data-talk-memory]"))) violations.push(`${width}px · 기억 · 카드를 눌러도 상세가 뜨지 않았어요`);
+  else {
+    await check(page, "기억 · 상세", width); await profileRule(page, width, "기억 · 상세", "detail", word);
+    await at412(page, width, mobile, async () => { await check(page, "기억 · 상세(412)", 412); await profileRule(page, 412, "기억 · 상세(412)", "detail", word); });
+  }
+  // '잊어' — 그 차례에 지우고, 프로필에서 사라진다
+  await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
+  await say(`${word} 잊어`, "기억에서 지웠어요");
+  await openProfile();
+  if ((await titles()).includes(word)) violations.push(`${width}px · 기억 · '잊어' 뒤에도 '${word}' 카드가 남아 있어요`);
 }
 async function peopleAndFiles(page, width, mobile) {
   // 사람 — 이 기기 저장이라 이 브라우저 칸(context)에서 처음 열면 비어 있다
@@ -918,6 +1032,8 @@ try {
           // 다음 장면을 위해 다시 동의해 둔다
           await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }))`).catch(() => {});
         }
+        // 규칙 ⑭ — 받아쓰기 🎤 · 전화 대행(휴대폰 폭)
+        if (mobile) await voicePhoneRule({ page, BASE, width, check, violations, sleep });
       }
     }
     /*
@@ -1310,10 +1426,12 @@ try {
     if (mobile) await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
     // 규칙 ⑬ — 375(또는 틀 안 430) 화면으로 돌린 뒤 한 번. 412 는 함수 안에서 따로 잰다(위 375 · 412 반복 안에 두면 412 화면을 375 로 잰다)
     await peopleAndFiles(page, width, mobile);
+    // 규칙 ⑮ — 기억(대화 → 프로필 → 상세 → 잊어). 412 는 함수 안에서 따로 잰다
+    await talkMemory(page, width, mobile);
     await context.close();
   }
 } finally { await browser.close(); }
 
 console.log(`본 화면: ${seenScreens.join(", ")}`);
 if (violations.length) { console.error(`화면 규칙 위반 ${violations.length}개:\n  ${violations.join("\n  ")}`); process.exit(1); }
-console.log("ui rules: 대비 · 휴대폰 폭 넘침(375 · 412) · 자율 채팅 실측 · 휴대폰 틀 · 둘러보기 · 내 설정 실측 치수 위반 없음");
+console.log("ui rules: 대비 · 휴대폰 폭 넘침(375 · 412) · 자율 채팅 실측 · 휴대폰 틀 · 둘러보기 · 내 설정 · 기억 실측 치수 위반 없음");

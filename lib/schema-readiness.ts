@@ -76,9 +76,12 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261117103100_nicepay_bundle_overlap.sql", feature: "묶음(계획서+홈페이지) 중복 카드 결제 막기(없으면 묶음 결제창을 두 탭에 열면 둘 다 승인돼요)", manual: "claim_nicepay_plan_order 함수 본문만 바꾸는 파일이에요 — SQL 편집기에서 함수 본문에 'bundle' 겹침 검사가 있는지 확인" },
   { file: "20261203120000_agent_sealed_items.sql", feature: "실행형 에이전트의 봉인된 금고(저장한 사이트 로그인)", tables: ["agent_sealed_items"], onlyWhen: { env: "AGENT_VAULT_KEY", label: "실행형 에이전트 금고를 켠 경우" } },
   { file: "20261204120000_agent_work_tables.sql", feature: "실행형 에이전트 계정별 저장(자율 단계 · 서류 상황판 · 작업 알림) — 아직 저장 코드가 쓰지 않아요", tables: ["account_prefs", "work_boards", "work_notice_slots", "work_notice_sends", "work_notice_deferred", "work_notice_prefs"] },
+  { file: "20261206140000_push_devices.sql", feature: "웹 푸시(브라우저 알림) 받을 기기", tables: ["push_devices"], onlyWhen: { env: "WEB_PUSH_ENABLED", label: "웹 푸시를 켠 경우" } },
+  { file: "20261206130000_schedules_offers.sql", feature: "자율 채팅 예약 작업 · 앱 안 알림 · 먼저 하는 제안(절차 · 예약 · 실행 기록 · 알림 · 제안 · 알림 설정)", tables: ["people", "playbooks", "schedules", "playbook_runs", "talk_activity", "talk_offers", "talk_notice_settings"], onlyWhen: { env: "TALK_SCHEDULE_ENABLED", label: "자율 채팅 예약 작업을 켠 경우" } },
   { file: "20261205130000_talk_history.sql", feature: "자율 채팅 대화 기록(서버 저장 — 다른 기기 · 끊긴 답 이어 받기 · 읽은 위치)", tables: ["talk_threads", "talk_messages"], onlyWhen: { env: "TALK_HISTORY_ENABLED", label: "자율 채팅 대화 기록을 켠 경우" } },
-  { file: "20261206120000_app_push_devices.sql", feature: "앱 알림(아이폰) — 기기 등록 · 진행 표시", tables: ["push_devices", "push_progress_displays"], onlyWhen: { env: "PUSH_ENABLED", label: "앱 알림을 켠 경우" } },
-  { file: "20261206130000_vault_device_keys.sql", feature: "휴대폰 금고 열쇠 — 계정 공개키 · 허락 기간", tables: ["agent_vault_account_keys", "agent_vault_delegation"], onlyWhen: { env: "PHONE_VAULT_ENABLED", label: "휴대폰 금고 열쇠를 켠 경우" } },
+  { file: "20261206120000_talk_memories.sql", feature: "자율 채팅 기억(에피소드 — 보기 · 고치기 · 지우기 · 지금 정리)", tables: ["talk_memories"], onlyWhen: { env: "TALK_MEMORY_ENABLED", label: "자율 채팅 기억을 켠 경우" } },
+  { file: "20261204150834_app_push_columns.sql", feature: "앱 알림(아이폰 · 안드로이드) — 기기 칸(push_devices 에 더함) · 진행 표시", tables: ["push_progress_displays"], columns: [["push_devices", "start_token"], ["push_devices", "task_progress"], ["push_devices", "account_tag"]], onlyWhen: { env: "PUSH_ENABLED", label: "앱 알림을 켠 경우" } },
+  { file: "20261204150835_vault_device_keys.sql", feature: "휴대폰 금고 열쇠 — 계정 공개키 · 허락 기간", tables: ["agent_vault_account_keys", "agent_vault_delegation"], onlyWhen: { env: "PHONE_VAULT_ENABLED", label: "휴대폰 금고 열쇠를 켠 경우" } },
   { file: "20261014120000_iap_payment_methods.sql", feature: "앱 인앱결제(애플·구글) 결제 기록(없으면 앱 결제가 반영되지 않아요)", manual: "payment_orders 결제 수단 제약에 APPLE_IAP·GOOGLE_IAP 가 있는지 SQL 편집기에서 확인" },
 ];
 
