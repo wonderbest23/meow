@@ -23,6 +23,9 @@ import { talkMemoryTools } from "../../../lib/talk/memory";
 import { talkMemoryServer } from "../../../lib/talk/memory-server";
 import { talkPhone } from "../../../lib/talk/calls-server";
 import { planOfferState, planOptionalResume, planOptionalRules, planOptionalTools, talkPlanOptional } from "../../../lib/talk/plan-optional";
+import { scheduleToolDeps } from "../../../lib/schedule/server";
+import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
+import { talkArtifacts } from "../../../lib/artifacts/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -100,7 +103,11 @@ export async function POST(request: Request) {
           // 서류 준비 — 운영자에게만. 이번 말에 붙여 넣은 글을 읽는다(사진 · 파일 올리기는 대화에 아직 없다). 저장 위치는 lib/talk/server.ts talkWorkStore 한 곳
           documents: talkDocuments({ operator: agentDeps.isOperator(identity.email), deps: talkWorkDeps(config, { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, abort.signal), message: turn.message, business: () => talkDocumentFacts(talkStore, identity.ownerHash, context.planId) }),
           ...(phone ? { phone } : {}),
+          // 결과물(문서 · 그림 · 미니앱) — 스위치 + 운영자에게만. 사업 메모는 손님이 말한 값만(서류와 같은 함수)
+          artifacts: talkArtifacts({ operator: agentDeps.isOperator(identity.email), config, context: { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, signal: abort.signal, business: async () => (await talkDocumentFacts(talkStore, identity.ownerHash, context.planId)).map((fact) => `${fact.label}: ${fact.value}`).join("\n") }),
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
+          // 예약 초안(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만. 확정은 손님 단추(/api/talk/actions)뿐(lib/schedule/tool.ts)
+          schedule: scheduleToolDeps(identity, agentDeps.isOperator(identity.email), { planId: () => context.planId, autonomy: autonomy ? normalizeAutonomy(autonomy) : null }),
         };
         // 기억(TALK_MEMORY_ENABLED + 운영자만, lib/talk/memory.ts) — 켜져 있으면 기억 도구를 더하고 상태 블록 끝에 기억 칸(자료일 뿐 지시가 아니다)을 싣는다. 지침은 기억 내용과 상관없이 같다
         const memory = talkMemoryServer({ operator: agentDeps.isOperator(identity.email) });
