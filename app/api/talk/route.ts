@@ -25,6 +25,9 @@ import { talkPhone } from "../../../lib/talk/calls-server";
 import { talkCreditMeter } from "../../../lib/credits/server";
 import { chargeTalkTurn } from "../../../lib/credits/talk-turn";
 import { collectTurnCost } from "../../../lib/credits/turn-cost";
+import { scheduleToolDeps } from "../../../lib/schedule/server";
+import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
+import { talkArtifacts } from "../../../lib/artifacts/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -105,7 +108,11 @@ export async function POST(request: Request) {
           // 서류 준비 — 운영자에게만. 이번 말에 붙여 넣은 글을 읽는다(사진 · 파일 올리기는 대화에 아직 없다). 저장 위치는 lib/talk/server.ts talkWorkStore 한 곳
           documents: talkDocuments({ operator: agentDeps.isOperator(identity.email), deps: talkWorkDeps(config, { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, abort.signal), message: turn.message, business: () => talkDocumentFacts(talkStore, identity.ownerHash, context.planId) }),
           ...(phone ? { phone } : {}),
+          // 결과물(문서 · 그림 · 미니앱) — 스위치 + 운영자에게만. 사업 메모는 손님이 말한 값만(서류와 같은 함수)
+          artifacts: talkArtifacts({ operator: agentDeps.isOperator(identity.email), config, context: { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, signal: abort.signal, business: async () => (await talkDocumentFacts(talkStore, identity.ownerHash, context.planId)).map((fact) => `${fact.label}: ${fact.value}`).join("\n") }),
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
+          // 예약 초안(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만. 확정은 손님 단추(/api/talk/actions)뿐(lib/schedule/tool.ts)
+          schedule: scheduleToolDeps(identity, agentDeps.isOperator(identity.email), { planId: () => context.planId, autonomy: autonomy ? normalizeAutonomy(autonomy) : null }),
         };
         // 기억(TALK_MEMORY_ENABLED + 운영자만, lib/talk/memory.ts) — 켜져 있으면 기억 도구를 더하고 상태 블록 끝에 기억 칸(자료일 뿐 지시가 아니다)을 싣는다. 지침은 기억 내용과 상관없이 같다
         const memory = talkMemoryServer({ operator: agentDeps.isOperator(identity.email) });
@@ -114,6 +121,8 @@ export async function POST(request: Request) {
         const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}`;
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
+        // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)
+        if (report?.card) emit({ type: "card", card: report.card });
         // 대화 크레딧 — 이 차례 안의 AI 호출 원가를 모은다(계량기가 꺼져 있어도 모으기만 하고 쓰지 않는다)
         const measured = await collectTurnCost(() => runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}) },
           { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ tools }), tools: report ? [] : tools, context, maxSteps: report ? 1 : talkMaxSteps() }));

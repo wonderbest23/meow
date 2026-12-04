@@ -9,6 +9,7 @@ import { MenuIcon } from "./MenuIcon";
 import { SoonRow } from "./SoonRow";
 import styles from "./my.module.css";
 import type { CreditCardView } from "../../../lib/credits/view";
+import { CreditUsage } from "./CreditUsage";
 
 /*
  * 내 설정 화면 — 참고 앱 실측 구조(저장소 밖 명세 10 의 2-7 · 원본 캡처). 순서 · 묶음 · 줄은 lib/prefs/settings-menu.ts 의 표.
@@ -45,19 +46,7 @@ export default function My({ usage, credits, connections, email }: { usage: { pe
     <div className={styles.screen} data-my-screen="">
       <h1 className={styles.bigTitle}>{MY_TITLE}</h1>
 
-      {credits ? <section className={`${styles.card} ${styles.usage}`} aria-labelledby="my-usage" data-my-section="usage" data-my-credits="">
-        <div className={styles.usageHead}>
-          <h2 id="my-usage">사용량</h2>
-          <span className={styles.usagePct} data-my-usage-pct="">{credits.percent}% 사용</span>
-        </div>
-        <p className={styles.usageNote} data-my-usage-note="">{credits.note}</p>
-        <div className={styles.meter} role="progressbar" aria-label="사용량" aria-valuemin={0} aria-valuemax={100} aria-valuenow={credits.percent} data-my-meter=""><i style={{ width: `${credits.percent}%` }} /></div>
-        <Link className={styles.usageRow} href={credits.row.href} data-my-usage-row="">
-          <span className={styles.usageLink}>{credits.row.label}</span>
-          <span className={styles.usageCount}>{credits.row.count}</span>
-          <Chevron />
-        </Link>
-      </section> : <section className={`${styles.card} ${styles.usage}`} aria-labelledby="my-usage" data-my-section="usage">
+      {credits ? <CreditUsage credits={credits} /> : <section className={`${styles.card} ${styles.usage}`} aria-labelledby="my-usage" data-my-section="usage">
         <div className={styles.usageHead}>
           <h2 id="my-usage">오늘 사용량</h2>
           {usage.percent !== null && <span className={styles.usagePct} data-my-usage-pct="">{usage.percent}% 사용</span>}

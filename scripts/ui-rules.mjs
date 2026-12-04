@@ -20,13 +20,14 @@
  *      '대화' 입구는 한 화면에 한 벌 — 대화 틀(탭 줄 · ☰ 서랍)에는 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 없고, 기존 화면에서는 ⑧ 의 프로필 시트 줄이 입구다.
  *      375px 에 더해 412px(참고 앱과 같은 폭)에서도 넘침을 본다.
  *   ⑪ 대화 카드(자율 채팅) — 참고 앱 화면을 픽셀로 잰 값과 실제 계산된 값이 같다(확인 화면 /dev/talk-cards · scripts/approval-card.test.ts · scripts/talk-cards.test.ts).
+ *   ⑲ 비교 카드 — 참고 앱 캡처 16-3 의 값(묶음 · 표 · 상품 줄 64 · 74 · › 18)과 계산된 값이 같다(/dev/talk-cards · scripts/ui-rules-compare-card.mjs · scripts/talk-compare-card.test.ts). 375 · 412px.
  *      승인 카드: 모서리 28 · 단추 높이 44 · 사이 8 · 색 / 선택지 카드: 회색 묶음 r22 · 흰 줄 40 r14 · 사이 4 · 번호 칸 24 / 서버 브라우저 카드: 회색 r22 · 썸네일 321:158 · 검정 [열기] 42 · 만료 모양
  *   ⑫ 아래 탭 줄 5칸(2026-12-04 21시 사장님: "… 구조 하단바도 그렇고 다 가져와") — 대화 · 둘러보기 · 사람 · 보관함 · 나 순서 · 칸 72 × 5 가운데 · 지금 화면 칸만 검정(⑨ 의 탭 검사가 다섯 화면 모두에서).
  *   ⑬ 사람(/plan/people) · 보관함(/plan/files) 화면은 참고 앱 실측값 그대로(lib/talk/measured.json people · files · createSheet — 소스 쪽은 scripts/five-tabs-measured.test.ts):
  *      사람   회색 바탕 #F7F7F7 · 제목 22 · 검색 알약 46 #EDEDED · 흰 카드 r21 · 묶음 머리 48(접으면 줄이 숨는다) · 사람 줄 56 · 얼굴 40 · 빈 상태 검정 알약 [직원 연결] = /plan/talk?ask=staff
  *             사람을 더하면 그 묶음에 줄이 생기고 새로 열어도 남는다(이 기기 저장) · 검색이 걸러진다 · 지울 수 있다
  *      보관함 흰 바탕 · 나눔 단추 42(#F3F3F3) · 고른 칸 흰 34 · [미디어]를 누르면 바뀐다 · + 원 44(오른쪽 16 · 탭 줄 위 15) → 만들기 시트 3줄(88 · 타일 48) = 대화 초안 주소(?ask=)
- *      둘 다 375 · 412px 넘침 없음.
+ *      둘 다 375 · 412px 넘침 없음. 결과물 스위치를 켠 운영자면 만들기 시트 맨 위에 참고 앱 세 줄(문서 · 이미지 · 미니앱)이 먼저.
  *   ⑭ 받아쓰기 🎤 · 전화 대행 — 실측 자리 · 크기의 🎤(음성이 꺼진 계정엔 없음), 번호와 부탁 → 승인 카드 → [걸기] → 머리줄 한 줄 → 결과 말풍선(scripts/ui-rules-voice-phone.mjs · 휴대폰 폭에서)
  *   ⑮ 기억(대화 상대 프로필 · 기억 하나)은 참고 앱 실측값 그대로(lib/talk/memory-measured.json — 엔진 · 문 · 탈퇴는 scripts/talk-memory.test.ts):
  *      대화 머리줄 가운데(로고 · 이름) = 프로필 링크 · 대화에서 '…기억해' → 그 차례에 '기억해 둘게요' → 프로필 기억 칸에 카드 · '…잊어' → 카드가 사라진다.
@@ -34,6 +35,12 @@
  *              묶음 제목 18 굵게 · 날짜 줄 14 #999999 + 개수 12 #CCCCCC · 카드 #FAFAFA r20 좌우 16 사이 6 · 높이 78(제목 한 줄)/98(두 줄) · 제목 17 굵게 · 요약 14 #969696 한 줄
  *              (위끝에서 이름 가운데 103 · 나눔 단추 130 · 묶음 제목 가운데 206 · 날짜 줄 가운데 237 · 첫 카드 254, ±2)
  *      상세    ← 원 = 기억 목록 · 제목 22 굵게 · 날짜 · 시각 15 #7F7F7F · 본문 17(줄 19.4 · 문단 사이 12). 375 · 412px 넘침 없음.
+ *   ⑯ 결과물(미니앱 — 확인 화면 /dev/artifacts) — 대화 안 미니앱 카드가 참고 앱 실측 12-1-f 값 그대로, 미니앱 틀은 두 겹 sandbox(allow-same-origin 없음)라
+ *      시험 앱이 쿠키 · 부모 문서 · indexedDB 에 닿지 못하고 바깥 요청 · 이동이 0건, 저장 칸 쓰기만 넘어온다(lib/artifacts/miniapp.ts · scripts/artifacts.test.ts).
+ *   ⑰ 대화 카드 안 단추는 참고 앱에서 잰 부품만 — 승인 카드 단추 44 · 서버 브라우저 카드 [열기] 42 · 선택지 줄 · 둘러보기 칩 32 중 하나, 그라데이션 없음, '사업계획서 만들기' 카드는 승인 카드 모양
+ *      (확인 화면 /dev/talk-cards · scripts/ui-rules-talk-card-parts.mjs · 소스 쪽 scripts/talk-card-parts.test.ts). 375 · 412px 넘침 없음.
+ *   ⑱ 사람 프로필(사람 줄을 누르면 — 참고 앱 실측 12-4): 흰 바탕 · ← ⋯ 44 · 얼굴 100 · 이름 21 · 검정 알약 48 · #FAFAFA r24 카드 줄 52 · ⋯ 메뉴 '연락처 삭제' /
+ *      공개 범위 단계 화면 줄 69 · 라디오 20 · 고르면 저장 / '자세히' 시트 넘기기 · 예시 상자 · 검정 63(scripts/ui-rules-person-profile.mjs · 소스 쪽 scripts/person-profile.test.ts). 375 · 412px.
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -42,6 +49,9 @@
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
+import { talkCardParts } from "./ui-rules-talk-card-parts.mjs";
+import { personProfile } from "./ui-rules-person-profile.mjs";
+import { compareCardRule } from "./ui-rules-compare-card.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -350,7 +360,9 @@ const SCREEN = (kind) => `((M, kind) => {
       if (!sheet) out.push("+ 를 눌러도 만들기 시트가 열리지 않았어요");
       else {
         const rows = [...sheet.querySelectorAll("[data-files-kind]")];
-        if (rows.map(a => a.getAttribute("href")).join(" ") !== "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents") out.push("만들기 시트 줄이 사업계획서 · 홈페이지 · 서류(대화 초안)가 아니에요(" + rows.map(a => a.getAttribute("href")).join(", ") + ")");
+        // 결과물 스위치를 켠 운영자: 참고 앱 세 줄(문서 · 이미지 · 미니앱 — 실측 2-6 순서)이 우리 세 줄 앞에(lib/artifacts/sheet.ts)
+        const own = "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents", want = sheet.querySelector("[data-files-artifacts]") ? "/plan/talk?ask=document /plan/talk?ask=image /plan/talk?ask=miniapp " + own : own;
+        if (rows.map(a => a.getAttribute("href")).join(" ") !== want) out.push("만들기 시트 줄이 " + (want === own ? "" : "문서 · 이미지 · 미니앱 · ") + "사업계획서 · 홈페이지 · 서류(대화 초안)가 아니에요(" + rows.map(a => a.getAttribute("href")).join(", ") + ")");
         for (const row of rows) {
           if (!near(box(row).height, S.row)) out.push("만들기 줄 높이 " + box(row).height + " ≠ 88");
           const tile = row.querySelector("[data-files-tile]");
@@ -510,12 +522,12 @@ async function peopleAndFiles(page, width, mobile) {
     await page.evaluate(() => document.querySelector("[data-people-group=staff] [data-people-fold]")?.click()); await sleep(200);
     if ((await names()).staff.length || (await page.evaluate(() => document.querySelector("[data-people-group=staff] [data-people-fold]")?.getAttribute("aria-expanded"))) !== "false") violations.push(`${width}px · 사람 · 직원 묶음을 접어도 줄이 남아 있어요`);
     await page.evaluate(() => document.querySelector("[data-people-group=staff] [data-people-fold]")?.click()); await sleep(200);
-    for (const who of ["김민지", "한빛상회"]) {
-      await page.evaluate((n) => [...document.querySelectorAll("[data-person]")].find(row => row.querySelector("[data-person-name]")?.innerText.trim() === n)?.click(), who); await sleep(250);
-      await check(page, "사람(지우기 확인)", width);
-      await page.evaluate(() => document.querySelector("[data-people-remove]")?.click()); await sleep(300);
-    }
-    if (await page.$("[data-person]")) violations.push(`${width}px · 사람 · [지우기]를 눌러도 줄이 남아 있어요`);
+    // 규칙 ⑱ — 사람을 누르면 프로필(실측 12-4) → 공개 범위 → 자세히 → ⋯ '연락처 삭제'(scripts/ui-rules-person-profile.mjs). 둘째 사람은 412px 에서
+    await personProfile(page, BASE, width, "김민지", violations, check);
+    if (mobile) { await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(400); }
+    await personProfile(page, BASE, mobile ? 412 : width, "한빛상회", violations, check);
+    if (mobile) { await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(300); }
+    if (await page.$("[data-person]")) violations.push(`${width}px · 사람 · '연락처 삭제'를 눌러도 줄이 남아 있어요`);
   }
   // 보관함 — 합성 미리보기의 운영자 계정은 사업이 없어 '파일'이 빈 상태로 열린다
   await page.goto(`${BASE}/plan/files`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
@@ -1200,6 +1212,74 @@ try {
           return { before, after: said(), disabled: button.disabled };
         }).catch(() => null);
         want(pressed && pressed.before === 0 && pressed.after.length === 1 && pressed.after[0] === "브라우저를 다시 열어 줘" && pressed.disabled, `브라우저 카드 만료: [다시 열기]를 세 번 눌러 손님 말이 하나('브라우저를 다시 열어 줘')가 아니거나 누른 뒤에도 눌려요 — ${JSON.stringify(pressed)}`);
+      }
+      await talkCardParts(page, BASE, width, mobile, violations); // 규칙 ⑰
+      await compareCardRule(page, BASE, width, mobile, violations, check); // 규칙 ⑲ 비교 카드(scripts/ui-rules-compare-card.mjs)
+    }
+    /*
+     * ⑯ 결과물(미니앱) — 확인 화면 /dev/artifacts(합성 미리보기 전용 · 값은 lib/artifacts/measured.ts · 소스 쪽은 scripts/artifacts.test.ts):
+     *   대화 안 미니앱 카드 = 참고 앱 실측 12-1-f — #F4F4F4 · 높이 56 · 완전 알약 28 · 폭 = 말풍선 최대(줄 − 30) · 앞뒤 말풍선과 2 · 왼 16 → 이모지 24 → 8 → 이름 16 #000 · › #7A7A7A 안쪽 20
+     *   미니앱 틀 = 두 겹 sandbox(allow-scripts allow-forms · allow-same-origin 없음 · srcdoc) — '빠져나가 보는' 시험 앱이 쿠키 · 부모 문서 · 맨 위 문서 · indexedDB 에 닿지 못하고,
+     *   바깥 요청(fetch · 그림)은 정책에 막히며(네트워크까지 가지 않는다), 바깥 주소로 옮겨 가지 못하고(앱 틀이 about:srcdoc 그대로), 저장 칸 쓰기만 우리 화면에 넘어온다
+     */
+    if (width < WIDE) {
+      // 네트워크까지 간 요청 = 응답이 왔거나, 정책(CSP)이 아닌 까닭으로 실패한 것(.invalid 는 어디에도 닿지 않아 나갔다면 이름 찾기 실패가 곧 온다).
+      // 정책에 막힌 그림 요청은 puppeteer 실패 글이 비어 온다 — 크롬 개발자 도구(CDP)의 blockedReason "csp" 로 가린다(미리보기에서 잰 사실)
+      const at = `${width}px · 결과물(미니앱)`, sent = [], failed = new Map(), answered = new Set(), byCsp = new Set(), ids = new Map();
+      const cdp = await page.createCDPSession().catch(() => null);
+      if (cdp) {
+        await cdp.send("Network.enable").catch(() => {});
+        cdp.on("Network.requestWillBeSent", event => { if (/oneul-miniapp-leak\.invalid/.test(event.request.url)) ids.set(event.requestId, event.request.url); });
+        cdp.on("Network.loadingFailed", event => { if (ids.has(event.requestId) && event.blockedReason === "csp") byCsp.add(ids.get(event.requestId)); });
+      }
+      const onSent = request => { if (/oneul-miniapp-leak\.invalid/.test(request.url())) sent.push(request.url()); };
+      const onFailed = request => failed.set(request.url(), request.failure()?.errorText || "");
+      const onAnswered = response => answered.add(response.url());
+      page.on("request", onSent); page.on("requestfailed", onFailed); page.on("response", onAnswered);
+      await page.goto(`${BASE}/dev/artifacts`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-artifact-card]", { timeout: 20000 }).catch(() => {});
+      await page.waitForFunction(() => /probe-result/.test(document.querySelector("[data-fixture-state]")?.getAttribute("data-fixture-state") || ""), { timeout: 15000 }).catch(() => {});
+      await sleep(1500);
+      page.off("request", onSent); page.off("requestfailed", onFailed); page.off("response", onAnswered); await cdp?.detach().catch(() => {});
+      const got = await page.evaluate(() => {
+        const card = document.querySelector("[data-artifact-card]"), frame = document.querySelector("[data-miniapp-frame]");
+        if (!card || !frame) return null;
+        const cs = getComputedStyle(card), box = card.getBoundingClientRect(), lane = card.parentElement.getBoundingClientRect();
+        const prev = card.previousElementSibling?.getBoundingClientRect(), next = card.nextElementSibling?.getBoundingClientRect();
+        const icon = card.querySelector("[data-artifact-card-icon]").getBoundingClientRect(), title = card.querySelector("[data-artifact-card-title]"), tcs = getComputedStyle(title);
+        const chev = card.querySelector("[data-artifact-card-chevron]"), cb = chev.getBoundingClientRect();
+        let outerDoc = "open"; try { outerDoc = frame.contentDocument === null ? "null" : "open"; } catch { outerDoc = "blocked"; }
+        return { bg: cs.backgroundColor, h: box.height, radius: parseFloat(cs.borderTopLeftRadius), w: box.width, lane: lane.width, right: box.right, gapTop: prev ? box.top - prev.bottom : -1, gapBottom: next ? next.top - box.bottom : -1,
+          iconLeft: icon.left - box.left, iconW: icon.width, titleSize: tcs.fontSize, titleColor: tcs.color, titleGap: title.getBoundingClientRect().left - icon.right, chevColor: getComputedStyle(chev).stroke, chevRight: box.right - cb.right, chevW: cb.width, chevH: cb.height,
+          sandbox: frame.getAttribute("sandbox"), srcdoc: frame.hasAttribute("srcdoc") && !frame.getAttribute("src"), outerDoc, state: JSON.parse(document.querySelector("[data-fixture-state]")?.getAttribute("data-fixture-state") || "{}") };
+      }).catch(() => null);
+      if (!got) violations.push(`${at} · 검사 못 함: /dev/artifacts 가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        const want = (ok, what) => { if (!ok) violations.push(`${at} · ${what}`); };
+        const near1 = (a, b, tol = 1) => Math.abs(a - b) <= tol;
+        want(got.bg === "rgb(244, 244, 244)", `카드 바탕 ${got.bg} ≠ #F4F4F4`);
+        want(near1(got.h, 56) && got.radius >= 28, `카드 ${Math.round(got.h)} · 모서리 ${got.radius} ≠ 56 · 완전 알약 28`);
+        want(near1(got.w, got.lane - 30) && got.right <= width, `카드 폭 ${Math.round(got.w)} ≠ 말풍선 최대(${Math.round(got.lane)} − 30)`);
+        want(near1(got.gapTop, 2, 0.5) && near1(got.gapBottom, 2, 0.5), `앞뒤 말풍선과 ${Math.round(got.gapTop * 10) / 10} · ${Math.round(got.gapBottom * 10) / 10} ≠ 2`);
+        want(near1(got.iconLeft, 16) && near1(got.iconW, 24), `이모지 왼 ${Math.round(got.iconLeft)} · 폭 ${Math.round(got.iconW)} ≠ 16 · 24`);
+        want(got.titleSize === "16px" && got.titleColor === "rgb(0, 0, 0)" && near1(got.titleGap, 8), `이름 ${got.titleSize} · ${got.titleColor} · 이모지와 ${Math.round(got.titleGap)} ≠ 16 · 검정 · 8`);
+        want(got.chevColor === "rgb(122, 122, 122)" && near1(got.chevRight, 20) && near1(got.chevW, 4) && near1(got.chevH, 6), `› ${got.chevColor} · 안쪽 ${Math.round(got.chevRight)} · ${got.chevW}×${got.chevH} ≠ #7A7A7A · 20 · 4×6`);
+        want(got.sandbox === "allow-scripts allow-forms" && got.srcdoc, `틀 sandbox="${got.sandbox}" · srcdoc ${got.srcdoc} ≠ "allow-scripts allow-forms" · srcdoc`);
+        want(got.outerDoc !== "open", "우리 화면에서 틀 문서가 열려요(출처가 같아요)");
+        let probe = null; try { probe = JSON.parse(got.state["probe-result"] || "null"); } catch { probe = null; }
+        if (!probe) violations.push(`${at} · 시험 앱의 저장 칸 쓰기가 넘어오지 않았어요(${Object.keys(got.state).join(", ") || "없음"})`);
+        else {
+          for (const key of ["cookie", "parent", "top", "storage", "fetch"]) want(probe[key] === "blocked", `시험 앱이 ${key} 에 닿았어요(${String(probe[key]).slice(0, 60)})`);
+          want(probe.v.includes("img-src") && probe.v.includes("connect-src"), `바깥 그림 · 요청이 정책에 걸리지 않았어요(${probe.v.join(", ")})`);
+          want(got.state.seed === "처음 값" && got.state.probe === "1", "처음 값 · 저장 칸 쓰기가 화면 사본에 없어요");
+        }
+        const outer = page.frames().find(f => f.parentFrame() === page.mainFrame() && f.url() === "about:srcdoc"), app = outer && page.frames().find(f => f.parentFrame() === outer);
+        const inner = outer ? await outer.evaluate(() => document.getElementById("app")?.getAttribute("sandbox")).catch(() => null) : null;
+        want(inner === "allow-scripts allow-forms", `앱 틀 sandbox="${inner}" ≠ "allow-scripts allow-forms"`);
+        want(app && app.url() === "about:srcdoc", `앱 틀이 바깥 주소로 옮겨 갔어요(${app ? app.url() : "앱 틀 없음"})`);
+        const out = sent.filter(url => answered.has(url) || (failed.has(url) && !byCsp.has(url) && !/BLOCKED_BY_CSP|ERR_ABORTED/.test(failed.get(url))));
+        want(!out.length, `바깥 요청이 네트워크로 나갔어요(${out.map(url => `${url} — ${answered.has(url) ? "응답 받음" : failed.get(url) || "실패(까닭 없음)"}`).join(", ")})`);
+        await check(page, "결과물(미니앱 카드 · 틀)", width);
       }
     }
     /*

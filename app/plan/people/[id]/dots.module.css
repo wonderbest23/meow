@@ -1,0 +1,8 @@
+/*
+ * 공개 범위 점 아이콘 — 점 4개(2 × 2), 채운 점 수 = 단계(왼 위 → 오른 위 → 왼 아래 → 오른 아래). 참고 앱 실측 명세 10 §12-4 · 캡처 12-4-b · d · e:
+ *   크기  프로필 값 8 · 단계 화면 10 · 시트 제목 12(--dots-size)
+ *   색    채운 점 #000 · 빈 점 프로필 #AFAFAF / 단계 화면 · 시트 #CCCCCC(--dots-off)
+ */
+.dots { display: inline-grid; flex: none; grid-template-columns: 1fr 1fr; gap: calc(var(--dots-size) * .2); width: var(--dots-size); height: var(--dots-size); }
+.dots span { border-radius: 50%; background: var(--dots-off); }
+.dots span[data-on] { background: #000000; }
