@@ -549,6 +549,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **생김새(2026-12-04)**: 기존 채팅(`/plan/studio` 한 칸 대화)과 같다 — 화면 틀은 `app/plan/talk/TalkFrame.tsx` 가 기존 채팅과 같은 `BusinessAppChrome`(왼쪽 좁은 줄 · 둥근 판 · 배경) · 작업실 머리줄 클래스를 그대로 쓰고, 기둥 폭 · 말풍선 · AI 답 · 칩 · 카드 · 입력창 값은 `talk.module.css` 머리 주석의 표(기존 채팅에서 잰 값). 기존 채팅의 값을 바꾸면 자율 채팅도 같이 바꾼다 — 어긋나면 `scripts/ui-rules.mjs` 규칙 ④ 가 PR 에서 막는다.
 - **규칙 시험**: `talk-engine`(문 · 상한 · 지침 조립 · 도구 규칙 · 가짜 AI 대화) · `talk-screen`(입력창 · 팝업 아님 · 카드 단추 · 확대 좌표 · 기존 채팅과 같은 틀 · 기둥 폭) · `scripts/ui-rules.mjs`(자율 채팅 장면 + 규칙 ④: 두 채팅의 기둥 끝 · 입력창 · 말풍선 · AI 답 글자가 같다). 눌러 확인하기: `SHOTS=<저장소 밖 폴더> node --import tsx scripts/talk-preview/shots.ts`(포트 60321~60324, `node_modules` 가 진짜 폴더인 작업 폴더에서).
 - **미리보기**: `scripts/preview/env.sh` 가 켜 준다. 운영자 계정 `syn-1` — `/api/dev/synthetic-login?uid=syn-1&next=/plan/talk?new=1`.
+- **진행 방식 — 피클 구조(2026-12-04)**: 한 차례 = 손님 말 → AI 말(빈 줄마다 말풍선) → 진행 중은 **머리줄 이름('오늘창업') 아래 상태 한 줄**(대화 안 큰 카드 · 점 셋 없음, 15초 소식 없으면 지움) → 사람이 필요할 때만 승인 카드 → 끝나면 카드는 접힌 한 줄, **결과는 AI 가 말로**(화면이 숨은 결과 차례 `report{runId}` 를 보내고, 서버가 작업 서버에서 결과를 직접 읽어 도구 없이 한 걸음 — `lib/talk/report.ts`). `start_work` 가 시작되면 그 차례가 끝난다(덧말 · 설정 질문 걸음 없음). 남은 질문은 승인 요청이 대기 중일 때 그 일에 필요한 것만. 머리줄에서 사업 이름을 뺐다. 지난 일 · 값 요약 카드는 접힌 한 줄. 날짜 · 시각 줄 · 받은 뒤 '읽음' · 끊긴 답에 '이어서 해 줘'. 규칙 시험 `scripts/talk-flow.test.ts`, 눌러 보기 `scripts/talk-preview/flow-shots.ts`(포트 60451~). 근거 명세는 저장소 밖(`ClaudeWork/2026-12-04-pickle-spec/01 · 02`).
 
 ## 15. 휴대폰 틀 — 손님 화면은 휴대폰 모양 하나 (2026-12-04, PR 확인 대기)
 

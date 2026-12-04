@@ -50,7 +50,9 @@ const SMALL_SCREEN = 200;
  * onStatus 는 상태가 바뀔 때, onGone 은 작업을 찾지 못했을 때 — 부르는 쪽이 이 기기에 적어 둔 작업 번호를 지운다.
  */
 export type AgentRunLayout = "popup" | "inline";
-export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void }) {
+/** 진행 중 한 줄 — 부르는 쪽이 대화 머리줄(이름 아래)에 놓는다. open 은 [화면 보기](이 카드를 대화 안에서 펼친다). null 이면 지운다 */
+export type AgentRunLine = { text: string; open(): void } | null;
+export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss, onLine }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void; /** (채팅 안) 진행 중 한 줄을 위로 넘긴다 — 주면 진행 중에는 대화 안에 아무것도 그리지 않는다(사람이 필요할 때만 펼친 카드 · 승인 카드) */ onLine?: (line: AgentRunLine) => void }) {
   const inline = layout === "inline";
   const [state, setState] = useState<RunState | null>(null);
   const [lost, setLost] = useState<"" | "lost" | "gone">("");
@@ -75,9 +77,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const link = useRef<LiveLink | null>(null);
   const pushed = useRef(false);
-  const notify = useRef({ onStatus, onGone, onDismiss });
+  const notify = useRef({ onStatus, onGone, onDismiss, onLine });
   const endedNow = useRef(false);
-  useEffect(() => { notify.current = { onStatus, onGone, onDismiss }; });
+  useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onLine }; });
 
   useEffect(() => {
     const live = connect({
@@ -217,6 +219,18 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     const next = clampPan(panNow.current, { maxX: view.maxX, maxY: view.maxY });
     if (next.x !== panNow.current.x || next.y !== panNow.current.y) { panNow.current = next; setPan(next); }
   }, [view.maxX, view.maxY]);
+  /*
+   * 진행 중 한 줄을 위로(onLine) — 피클처럼 진행 중에는 대화 안에 카드가 없고 머리줄 이름 아래 상태 한 줄만 바뀐다(명세 01 §2-3 · 02 §5).
+   * 사람이 필요하면(승인 요청) · [화면 보기]를 누르면 · 끝나면 이 한 줄을 지우고 카드가 대화 안에 나온다
+   */
+  const lifted = inline && Boolean(onLine) && !expanded && !gone && (!state || status === "running");
+  const liftedText = !state ? (lost ? loadingLine : "일 시작하는 중") : foldedLine;
+  useEffect(() => {
+    const send = notify.current.onLine;
+    if (!send) return;
+    send(lifted ? { text: liftedText, open: () => { setPeek(true); window.setTimeout(() => section.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60); } } : null);
+  }, [lifted, liftedText]);
+  useEffect(() => () => notify.current.onLine?.(null), []);
   const resultBlock = state && status === "done" ? <>
     {state.result?.value && <dl className={styles.result}><dt>{state.result.label ?? "결과"}</dt><dd>{state.result.value}</dd></dl>}
     <details className={styles.steps}><summary>한 일 {state.steps.length}가지</summary><ol>{state.steps.map((step) => <li key={step.n}>{step.text}</li>)}</ol></details>
@@ -252,6 +266,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
    * 채팅 안 펼침 — dialog(팝업)를 쓰지 않는다. 카드가 대화 흐름 안에서 펼쳐지고 접힌다(입력창 · 대화는 그대로).
    * 펼친 카드: 이름 · 상태 → 안내(번호 붙은 단계) → 서버 화면 창 → 주 단추 하나([다 했어요] · [멈추기]). 접힌 카드: 상태 한 줄(서버 화면은 그리지 않는다) + [화면 보기]. 앱 승인 차례에는 [인증했어요] 하나.
    */
+  if (inline && onLine && !expanded && (!state || status === "running") && !gone) return <section ref={section} hidden data-agent-run-card data-layout="inline" data-status={status ?? "starting"} data-lifted="" />;
   if (inline) return <section ref={section} className={`${styles.card} ${styles.inline}`} data-agent-run-card data-layout="inline" data-status={gone ? "gone" : status ?? undefined} data-turn={waiting && !gone ? "" : undefined} data-open={expanded ? "" : undefined} data-big={expanded && big ? "" : undefined} aria-busy={!state && !gone ? true : undefined}>
     <header className={styles.head}>
       <strong>{title}</strong>

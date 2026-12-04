@@ -50,7 +50,9 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const cards = (Array.isArray(message.cards) ? message.cards : []).map(cleanTalkCard).filter((card): card is TalkCard => Boolean(card)).slice(0, 4);
     const choices = (Array.isArray(message.choices) ? message.choices : []).filter((choice): choice is string => str(choice, 60) && choice.length > 0).slice(0, 5);
     if (!message.text.trim() && !cards.length) return [];
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}) }];
+    const reported = (message.report ?? {}) as Record<string, unknown>;
+    const report = message.role === "user" && str(reported.runId, 80) && /^[A-Za-z0-9_-]+$/.test(reported.runId) ? { runId: reported.runId } : null;
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(report ? { report } : {}) }];
   }).slice(-TALK_KEEP);
 }
 

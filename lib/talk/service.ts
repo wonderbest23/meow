@@ -34,7 +34,9 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
   }).slice(-TALK_LIMITS.historyTurns);
   const shown = (Array.isArray(input.shown) ? input.shown : []).filter((choice): choice is string => typeof choice === "string" && choice.length > 0 && choice.length <= 60).slice(0, 6);
   const runId = typeof input.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.runId) ? input.runId : "";
-  return { ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}) };
+  const reported = (input.report ?? {}) as Record<string, unknown>;
+  const report = typeof reported.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(reported.runId) ? { runId: reported.runId } : null;
+  return { ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}) };
 }
 
 export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown, deps: TalkAdmissionDeps): Promise<TalkAdmission> {
