@@ -1,0 +1,39 @@
+import { artifactApiGate, NO_STORE, notFound, versionParam } from "../../../../../lib/artifacts/api";
+import { isDocFormat } from "../../../../../lib/artifacts/document";
+import { renderDocFile } from "../../../../../lib/artifacts/document-render";
+import { artifactStore } from "../../../../../lib/artifacts/server";
+import { isArtifactId } from "../../../../../lib/artifacts/store";
+import { koreaToday } from "../../../../../lib/agent/vault";
+
+export const runtime = "nodejs";
+
+/*
+ * 결과물 파일 받기 — 문서는 저장된 내용(DocSpec)으로 그때 그린다(?format=pptx|docx|xlsx|pdf, 없으면 만든 형식 · ?v=판). 그림은 저장된 바이트 그대로.
+ * 우리 주소에서 스크립트가 돌 수 있는 것은 화면에 띄우지 않는다: SVG 그림은 늘 내려받기(attachment — <img> 로는 그대로 보인다) · 문서도 내려받기 · nosniff.
+ *   (응답마다 붙는 공통 정책은 middleware.ts 가 덮어써서 여기서 정책을 따로 걸 수 없다 — 그래서 '띄우지 않기'로 막는다. SVG 는 가짜 엔진만 만든다 — lib/artifacts/service.ts)
+ * 미니앱 HTML 은 이 길로 내보내지 않는다. AI 를 부르지 않는다. 문은 lib/artifacts/api.ts.
+ */
+const disposition = (kind: "attachment" | "inline", name: string) => `${kind}; filename="file"; filename*=UTF-8''${encodeURIComponent(name)}`;
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  const gate = await artifactApiGate();
+  if (!gate.ok) return gate.response;
+  const { id } = await context.params;
+  if (!isArtifactId(id)) return notFound();
+  const url = new URL(request.url);
+  const version = await artifactStore().version(gate.ownerHash, id, versionParam(url.searchParams.get("v"))).catch(() => null);
+  if (!version || version.content.kind === "miniapp") return notFound();
+  const content = version.content;
+  if (content.kind === "image") {
+    const bytes = Uint8Array.from(atob(content.base64), (char) => char.charCodeAt(0));
+    const ext = content.mime === "image/svg+xml" ? "svg" : content.mime.split("/")[1];
+    const inline = content.mime !== "image/svg+xml" && url.searchParams.get("download") !== "1";
+    return new Response(new Blob([bytes as BlobPart], { type: content.mime }), { headers: { ...NO_STORE, "Content-Type": content.mime, "Content-Disposition": disposition(inline ? "inline" : "attachment", `image.${ext}`) } });
+  }
+  const wanted = url.searchParams.get("format");
+  const format = wanted === null ? content.format : isDocFormat(wanted) ? wanted : null;
+  if (!format) return notFound();
+  const file = await renderDocFile(content.spec, format, { today: koreaToday(), font: async () => { const response = await fetch(new URL("/fonts/NanumGothic-Regular.ttf", request.url)); if (!response.ok) throw new Error("ARTIFACT_FONT_UNAVAILABLE"); return new Uint8Array(await response.arrayBuffer()); } }).catch(() => null);
+  if (!file) return new Response(JSON.stringify({ error: { code: "ARTIFACT_RENDER_FAILED", message: "파일을 만들지 못했어요. 다시 시도해 주세요." } }), { status: 503, headers: { ...NO_STORE, "Content-Type": "application/json" } });
+  return new Response(new Blob([file.bytes as BlobPart], { type: file.mime }), { headers: { ...NO_STORE, "Content-Type": file.mime, "Content-Disposition": disposition("attachment", file.name) } });
+}
