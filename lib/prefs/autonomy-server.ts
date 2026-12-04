@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { getServerSupabase } from "../persistence";
 import { layeredAutonomyStore } from "./autonomy-db";
-import { AUTONOMY_COOKIE, autonomyCookieValue, readAutonomyCookie, type AutonomyLevel, type AutonomyStore } from "./autonomy";
+import { AUTONOMY_COOKIE, autonomyCookieValue, readAutonomyCookie, readAutonomyCookieChoice, type AutonomyLevel, type AutonomyStore } from "./autonomy";
 
 /*
  * '어디까지 알아서 할까요' 저장 — 운영 표 account_prefs 가 먼저(계정에 묶여 다른 기기에서도 같다, lib/prefs/autonomy-db.ts),
@@ -13,6 +13,7 @@ const YEAR_SECONDS = 365 * 24 * 60 * 60;
 
 export const cookieAutonomyStore: AutonomyStore = {
   async read(owner) { return readAutonomyCookie((await cookies()).get(AUTONOMY_COOKIE)?.value, owner); },
+  async choice(owner) { return readAutonomyCookieChoice((await cookies()).get(AUTONOMY_COOKIE)?.value, owner); },
   async write(owner, level: AutonomyLevel) {
     (await cookies()).set(AUTONOMY_COOKIE, autonomyCookieValue(level, owner), { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: YEAR_SECONDS });
   },

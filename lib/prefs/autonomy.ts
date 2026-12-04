@@ -18,12 +18,25 @@ export type ActionKind = "draft" | "look" | "fill" | "save" | "send" | "book" | 
 
 export const AUTONOMY_DEFAULT: AutonomyLevel = "ask_irreversible";
 
-/** 화면에 보이는 세 단계 — 이름 + 한 줄(무엇을 묻고 무엇을 알아서 하는지) */
-export const AUTONOMY_LEVELS: ReadonlyArray<{ id: AutonomyLevel; label: string; line: string }> = [
-  { id: "ask_all", label: "다 물어보기", line: "사이트를 열거나 칸을 채우기 전에도 먼저 물어요." },
-  { id: "ask_irreversible", label: "되돌리기 어려운 것만 묻기", line: "찾아보기와 초안은 알아서 하고, 남에게 보내는 것은 물어요." },
-  { id: "max_auto", label: "최대한 알아서", line: "메시지 보내기 · 예약 · 전화까지 알아서 해요." },
+/**
+ * 화면에 보이는 세 단계 — 이름 + 한 줄(무엇을 묻고 무엇을 알아서 하는지) + 슬라이더 칸 아래 짧은 이름(short).
+ * 표의 순서가 곧 슬라이더 칸 순서다(왼쪽 0 = 다 물어보기 → 오른쪽 2 = 최대한 알아서) — autonomyAt · autonomyIndex.
+ */
+export const AUTONOMY_LEVELS: ReadonlyArray<{ id: AutonomyLevel; label: string; short: string; line: string }> = [
+  { id: "ask_all", label: "다 물어보기", short: "다 물어보기", line: "사이트를 열거나 칸을 채우기 전에도 먼저 물어요." },
+  { id: "ask_irreversible", label: "되돌리기 어려운 것만 묻기", short: "어려운 것만 묻기", line: "찾아보기와 초안은 알아서 하고, 남에게 보내는 것은 물어요." },
+  { id: "max_auto", label: "최대한 알아서", short: "최대한 알아서", line: "메시지 보내기 · 예약 · 전화까지 알아서 해요." },
 ];
+/** 슬라이더 칸 번호 → 저장 값(운영 표 account_prefs.autonomy 의 세 값). 숫자가 아니면 기본 단계, 칸 밖이면 가까운 끝 칸 */
+export function autonomyAt(index: number): AutonomyLevel {
+  if (!Number.isFinite(index)) return AUTONOMY_DEFAULT;
+  return AUTONOMY_LEVELS[Math.min(AUTONOMY_LEVELS.length - 1, Math.max(0, Math.round(index)))].id;
+}
+/** 저장 값 → 슬라이더 칸 번호. 모르는 값이면 기본 단계(ask_irreversible)의 칸 */
+export function autonomyIndex(level: unknown): number {
+  const at = AUTONOMY_LEVELS.findIndex((item) => item.id === level);
+  return at >= 0 ? at : AUTONOMY_LEVELS.findIndex((item) => item.id === AUTONOMY_DEFAULT);
+}
 /** 세 단계 아래에 늘 보이는 한 줄 */
 export const ALWAYS_ASK_LINE = "어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요.";
 
@@ -66,10 +79,14 @@ export function mustAsk(level: AutonomyLevel, actionKind: ActionKind): boolean {
 }
 
 // ── 저장 ──
-/** 계정 단위 읽기 · 쓰기. owner 는 계정을 가리키는 가명(계정 번호 원문 · 이메일이 아니다) */
+/**
+ * 계정 단위 읽기 · 쓰기. owner 는 계정을 가리키는 가명(계정 번호 원문 · 이메일이 아니다)
+ * choice: 손님이 실제로 고른 값 — 한 번도 고르지 않았으면 null(read 는 그때 기본 단계를 준다). 자율 채팅이 첫 대화에서 물을지 정하는 데만 쓴다
+ */
 export interface AutonomyStore {
   read(owner: string): Promise<AutonomyLevel>;
   write(owner: string, level: AutonomyLevel): Promise<void>;
+  choice?(owner: string): Promise<AutonomyLevel | null>;
 }
 
 /** 시험 · 미리보기용 — 서버 메모리 */
@@ -77,17 +94,22 @@ export class MemoryAutonomyStore implements AutonomyStore {
   private readonly rows = new Map<string, AutonomyLevel>();
   async read(owner: string) { return this.rows.get(owner) ?? AUTONOMY_DEFAULT; }
   async write(owner: string, level: AutonomyLevel) { this.rows.set(owner, level); }
+  async choice(owner: string) { return this.rows.get(owner) ?? null; }
 }
 
 export const AUTONOMY_COOKIE = "oneul_autonomy";
 const tag = (owner: string) => owner.replace(/[^a-f0-9]/gi, "").slice(0, 16).toLowerCase();
 /** 쿠키 값 — "<단계>.<계정 꼬리표 16자>". 같은 기기에서 계정을 바꾸면 앞 계정의 값이 읽히지 않는다 */
 export const autonomyCookieValue = (level: AutonomyLevel, owner: string) => `${level}.${tag(owner)}`;
-export function readAutonomyCookie(raw: string | undefined | null, owner: string): AutonomyLevel {
-  if (!raw || raw.length > 64) return AUTONOMY_DEFAULT;
+/** 쿠키에 이 계정이 고른 값이 있으면 그 값 — 없거나 남의 값 · 이상한 값이면 null */
+export function readAutonomyCookieChoice(raw: string | undefined | null, owner: string): AutonomyLevel | null {
+  if (!raw || raw.length > 64) return null;
   const parts = raw.split(".");
-  if (parts.length !== 2 || !isAutonomyLevel(parts[0]) || tag(owner).length !== 16 || parts[1] !== tag(owner)) return AUTONOMY_DEFAULT;
+  if (parts.length !== 2 || !isAutonomyLevel(parts[0]) || tag(owner).length !== 16 || parts[1] !== tag(owner)) return null;
   return parts[0];
+}
+export function readAutonomyCookie(raw: string | undefined | null, owner: string): AutonomyLevel {
+  return readAutonomyCookieChoice(raw, owner) ?? AUTONOMY_DEFAULT;
 }
 
 export type AutonomyReply = { status: 200; body: { level: AutonomyLevel } } | { status: 400 | 401 | 503; body: { error: { code: string; message: string } } };

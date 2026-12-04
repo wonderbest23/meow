@@ -2,89 +2,78 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { agentConnectionsHref } from "../../../lib/agent/links";
-import type { AutonomyLevel } from "../../../lib/prefs/autonomy";
-import { PRIVACY_FACTS } from "../../../lib/prefs/privacy";
-import { ERASE_ROW, isControl, isSoon, MY_MENU_SECTIONS, PRIVACY_ROWS, type MenuRow, type WorkAlertSwitch } from "../../../lib/prefs/settings-menu";
+import { ACCOUNT_CARD, isControl, isSoon, MY_MENU_GROUPS, type MenuRow } from "../../../lib/prefs/settings-menu";
 import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
-import { AutonomyPicker } from "./AutonomyPicker";
+import { MenuIcon } from "./MenuIcon";
 import { SoonRow } from "./SoonRow";
-import { WorkAlerts } from "./WorkAlerts";
 import styles from "./my.module.css";
 
 /*
- * 내 설정 화면 — 묶음마다 제목 한 줄 + 내용. 글은 짧게. 묶음 순서와 '알림 · 계정 · 도움' 줄은 lib/prefs/settings-menu.ts 의 표.
- *   오늘 사용량            % · 막대 · 초기화 시각. 쓴 양을 읽지 못하면 %와 막대 없이 한도만(지어내지 않는다)
- *   어디까지 알아서 할까요   세 단계(AutonomyPicker) + '어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요'
- *   연결                  연결한 서비스 이름마다 한 줄 + 기존 '앱 · 서비스 연결' 화면으로 가는 한 줄(연결 추가 · 끊기는 그 화면에서)
- *   알림                  대신 하는 일 알림 스위치 셋(WorkAlerts — 바로 저장) + 표의 줄
- *   알림 · 계정 · 도움      표의 줄 — 지금 있는 화면으로 가는 줄 또는 '준비 중' 줄(SoonRow)
- *   개인정보 · 보안        금고가 무엇을 어떻게 두는지(lib/prefs/privacy.ts — 구현과 맞는 말만) + 표의 PRIVACY_ROWS(AI 국외 이전 동의 철회)
- *   본인 정보 지우기       준비 중 줄 — 지우는 길이 붙으면 표의 ERASE_ROW 를 주소 줄로 바꾼다
- * 규칙 시험: scripts/prefs-autonomy.test.ts · scripts/settings-menu.test.ts
+ * 내 설정 화면 — 참고 앱 실측 구조(저장소 밖 명세 10 의 2-7 · 원본 캡처). 순서 · 묶음 · 줄은 lib/prefs/settings-menu.ts 의 표.
+ *   회색 바탕 #F7F7F7 + 흰 카드 r20 · 카드 사이 12 · 큰 제목 22
+ *   사용량 카드   제목 17 #111 + 오른쪽 'n% 사용' 13 #999 / 안내 13 #B7B7B7 / 막대 8(검정 / #EEE). 쓴 양을 읽지 못하면 %와 막대 없이 한도만(지어내지 않는다)
+ *                 참고 앱의 아래 줄(초기화 표 링크)은 우리에게 그 기능이 없어 만들지 않는다
+ *   연결 카드     제목 + 개수(#7F7F7F) / 연결한 서비스 이름 + › → 기존 '앱 · 서비스 연결' 화면(연결 추가 · 끊기는 그 화면에서)
+ *   묶음          라벨 14 #949494(카드 안쪽 글과 같은 자리) + (안내 카드) + 줄 카드: 줄 53 = 아이콘 + 이름 17 #000 + › #B2B2B2, 줄 사이 구분선은 글 시작점부터
+ *   계정 카드     얼굴 아이콘 + 이메일(없으면 '내 계정') + 회색 한 줄 + ›
+ * 규칙 시험: scripts/settings-menu.test.ts · scripts/prefs-autonomy.test.ts · scripts/ui-rules.mjs('내 설정' — 실측 치수를 getComputedStyle 로)
  */
 export const MY_TITLE = "내 설정";
 
 export type MyConnection = { id: string; name: string };
 
+const Chevron = () => <ChevronRight className={styles.chev} size={20} aria-hidden="true" data-my-chev="" />;
+
 function MenuRows({ rows }: { rows: ReadonlyArray<MenuRow> }) {
-  return <div className={styles.rows}>
-    {rows.map((row) => isControl(row) ? <div key={row.id} data-my-control={row.id}>{row.control === "ai-consent" && <AiConsentRow />}</div>
-      : isSoon(row) ? <SoonRow key={row.id} id={row.id} label={row.label} line={row.line} now={row.now} />
+  return <div className={`${styles.card} ${styles.rows}`} data-my-group-rows="">
+    {rows.map((row) => isControl(row) ? <div key={row.id} className={styles.controlRow} data-my-control={row.id}><MenuIcon name={row.icon} className={styles.rowIcon} />{row.control === "ai-consent" && <AiConsentRow />}</div>
+      : isSoon(row) ? <SoonRow key={row.id} id={row.id} label={row.label} icon={row.icon} now={row.now} />
       : <Link key={row.id} className={styles.row} href={row.href} data-my-row={row.id}>
-        <span className={styles.rowText}><b>{row.label}</b><span>{row.line}</span></span>
-        <ChevronRight size={18} aria-hidden="true" />
+        <MenuIcon name={row.icon} className={styles.rowIcon} />
+        <span className={styles.rowLabel} data-my-row-label="">{row.label}</span>
+        <Chevron />
       </Link>)}
   </div>;
 }
 
-export default function My({ usage, level, connections, workAlerts }: { usage: { percent: number | null; headline: string; detail: string }; level: AutonomyLevel; connections: ReadonlyArray<MyConnection> | null; workAlerts: Record<WorkAlertSwitch, boolean> | null }) {
+export default function My({ usage, connections, email }: { usage: { percent: number | null; headline: string; detail: string }; connections: ReadonlyArray<MyConnection> | null; email: string | null }) {
   const connected = connections?.length ?? null;
   return <TalkSideScreen title={MY_TITLE} current="my">
-    <section className={styles.block} aria-labelledby="my-usage" data-my-section="usage">
-      <h2 id="my-usage">오늘 사용량</h2>
-      <div className={styles.panel}>
-        <p className={styles.big}>{usage.headline}</p>
-        {usage.percent !== null && <div className={styles.meter} role="progressbar" aria-label="오늘 사용량" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usage.percent}><i style={{ width: `${usage.percent}%` }} /></div>}
-        <p className={styles.small}>{usage.detail}</p>
-      </div>
-    </section>
+    <div className={styles.screen} data-my-screen="">
+      <h1 className={styles.bigTitle}>{MY_TITLE}</h1>
 
-    <section className={styles.block} aria-labelledby="my-autonomy" data-my-section="autonomy">
-      <h2 id="my-autonomy">어디까지 알아서 할까요</h2>
-      <AutonomyPicker initial={level} />
-    </section>
+      <section className={`${styles.card} ${styles.usage}`} aria-labelledby="my-usage" data-my-section="usage">
+        <div className={styles.usageHead}>
+          <h2 id="my-usage">오늘 사용량</h2>
+          {usage.percent !== null && <span className={styles.usagePct} data-my-usage-pct="">{usage.percent}% 사용</span>}
+        </div>
+        <p className={styles.usageNote} data-my-usage-note="">{usage.percent === null ? `${usage.headline}. ${usage.detail}` : usage.detail}</p>
+        {usage.percent !== null && <div className={styles.meter} role="progressbar" aria-label="오늘 사용량" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usage.percent} data-my-meter=""><i style={{ width: `${usage.percent}%` }} /></div>}
+      </section>
 
-    <section className={styles.block} aria-labelledby="my-links" data-my-section="links">
-      <h2 id="my-links">연결</h2>
-      <div className={styles.rows}>
-        {connections?.map((item) => <Link key={item.id} className={styles.row} href={agentConnectionsHref()} data-my-row={`connection-${item.id}`} data-my-connection={item.id}>
-          <span className={styles.rowText}><b>{item.name}</b><span>연결됨</span></span>
-          <ChevronRight size={18} aria-hidden="true" />
-        </Link>)}
-        <Link className={styles.row} href={agentConnectionsHref()} data-my-row="connections" data-my-connections="">
-          <span className={styles.rowText}><b>{connected ? "연결 추가 · 끊기" : "앱 · 서비스 연결"}</b><span>{connected === null ? "연결한 서비스를 보고 끊을 수 있어요" : connected > 0 ? `${connected}개 연결됨` : "아직 연결한 서비스가 없어요"}</span></span>
-          <ChevronRight size={18} aria-hidden="true" />
-        </Link>
-      </div>
-    </section>
+      <Link className={`${styles.card} ${styles.conn}`} href={agentConnectionsHref()} data-my-section="links" data-my-connections="">
+        <span className={styles.connHead}><b>앱 · 서비스 연결</b>{connected !== null && <span className={styles.connCount}>{connected}개</span>}</span>
+        <span className={styles.connNames}>{connections?.length
+          ? connections.map((item, index) => <span key={item.id} data-my-connection={item.id}>{index ? " · " : ""}{item.name}</span>)
+          : connected === 0 ? "아직 연결한 서비스가 없어요" : "연결한 서비스를 보고 끊을 수 있어요"}</span>
+        <Chevron />
+      </Link>
 
-    {MY_MENU_SECTIONS.map((section) => <section key={section.id} className={styles.block} aria-labelledby={`my-${section.id}`} data-my-section={section.id}>
-      <h2 id={`my-${section.id}`}>{section.title}</h2>
-      {section.id === "alerts" && <WorkAlerts initial={workAlerts} />}
-      <MenuRows rows={section.rows} />
-    </section>)}
+      {MY_MENU_GROUPS.map((group) => <section key={group.id} className={styles.group} aria-labelledby={`my-${group.id}`} data-my-section={group.id}>
+        <h2 id={`my-${group.id}`} className={styles.groupLabel} data-my-group-label="">{group.title}</h2>
+        {group.note && <Link className={`${styles.card} ${styles.note}`} href={group.note.href} data-my-note={group.note.id}>
+          <MenuIcon name={group.note.icon} className={styles.noteIcon} />
+          <span className={styles.noteText} data-my-note-text=""><b>{group.note.title}</b><span>{group.note.line}</span></span>
+          <Chevron />
+        </Link>}
+        <MenuRows rows={group.rows} />
+      </section>)}
 
-    <section className={styles.block} aria-labelledby="my-privacy" data-my-section="privacy">
-      <h2 id="my-privacy">개인정보 · 보안</h2>
-      <dl className={styles.facts}>
-        {PRIVACY_FACTS.map((fact) => <div key={fact.id} data-my-fact={fact.id}><dt>{fact.title}</dt><dd>{fact.line}</dd></div>)}
-      </dl>
-      <MenuRows rows={PRIVACY_ROWS} />
-    </section>
-
-    <section className={styles.block} aria-labelledby="my-erase" data-my-section="erase" data-my-erase="">
-      <h2 id="my-erase">본인 정보 지우기</h2>
-      <MenuRows rows={[ERASE_ROW]} />
-    </section>
+      <Link className={`${styles.card} ${styles.account}`} href={ACCOUNT_CARD.href} data-my-section="account" data-my-row={ACCOUNT_CARD.id}>
+        <MenuIcon name={ACCOUNT_CARD.icon} className={styles.accountIcon} />
+        <span className={styles.accountText}><b>{email ?? ACCOUNT_CARD.fallback}</b><span>{ACCOUNT_CARD.line}</span></span>
+        <Chevron />
+      </Link>
+    </div>
   </TalkSideScreen>;
 }

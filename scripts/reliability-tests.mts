@@ -105,7 +105,7 @@ suites.push("explore-showcase", "explore-crowdfund");
 suites.push("work-parts");
 suites.push("talk-explore-start", "talk-work-tool");
 suites.push("agent-general", "talk-general", "talk-flow", "talk-send");
-suites.push("agent-autonomy");
+suites.push("agent-autonomy", "talk-autonomy-choice");
 suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("talk-entry");
