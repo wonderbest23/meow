@@ -10,6 +10,7 @@ import { BudgetError, CostMeter, type LedgerStore } from "../../../lib/agent/run
 import { checkUrl, type UrlGate } from "../../../lib/agent/run/net-guard";
 import { answerFits, cleanAnswer } from "../../../lib/agent/run/requests";
 import { AgentRun } from "../../../lib/agent/run/runner";
+import { createFrameGate, type FrameGate } from "./frame-gate";
 import type { AgentTask, Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
 import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
@@ -37,7 +38,9 @@ import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
  *     state 에는 글이 없다(걸음 글 · 넘김 안내 · 결과 요약을 싣지 않는다 — 시각 · 상태 · 까닭 이름뿐). seenAt 은 손님 화면이 마지막으로 붙어 있던 시각(지금 붙어 있으면 지금).
  *     GET /runs/:id 답에도 seenAt 이 있다(미뤄 둔 알림을 보내기 직전에 오늘창업 서버가 다시 묻는다).
  *   손님 기기 — WebSocket /runs/:id/live?token=<입장권>. 입장권이 그 작업 것이고 owner 가 같을 때만. Origin 은 허용 목록에 있어야 한다
- *     서버 → 기기: {event:"hello", data:{v, tick, inputs}} 를 맨 먼저(예전 화면은 모르는 사건이라 버린다) → {event:"state"|"frame"|"fields", data} — 지금 상태 · 마지막 화면 · 입력칸 자리
+ *     서버 → 기기: {event:"hello", data:{v, tick, inputs, frames}} 를 맨 먼저(예전 화면은 모르는 사건이라 버린다) → {event:"state"|"frame"|"fields", data} — 지금 상태 · 마지막 화면 · 입력칸 자리
+ *                  주소에 frames=bin 을 붙인 기기는 그림을 이진으로 받는다(lib/agent/remote/frame-wire.ts — 받은 그림마다 {type:"ack", seq}, 확인 안 된 64KB 넘으면 최신 한 장만,
+ *                  {type:"view", on} 으로 화면이 안 보이면 0장 · view=0 이면 처음부터 끔). 화면을 보는 기기가 하나도 없으면 서버 브라우저 화면 중계를 멈춘다
  *                  {event:"tick"} 20초마다(살아 있음 — 정지 화면이라 프레임이 없어도 기기가 통로를 검사할 수 있다)
  *     기기 → 서버: {type:"input", input:{type:"tap"|"down"|"move"|"up"|"text"|"key"|"scroll"|"paste", …}}(좌표는 0~1 비율 · 표는 lib/agent/remote/input.ts) · {type:"answer", requestId, answer:{action, …}, saveLogin} · {type:"resume", saveLogin}(예전 화면)
  *       입력은 한 줄로 차례대로 브라우저에 넣는다 — 밀린 move 는 최신 하나만. 붙여넣기는 비밀 칸(비밀번호)이면 128자까지. 누른 채 끊긴 기기는 뗀 것으로 마무리한다(up)
@@ -131,7 +134,7 @@ export function memorySummaries(): SummaryStore {
 
 export type Frame = { data: string; width: number; height: number };
 export type FieldRect = { x: number; y: number; w: number; h: number; secret: boolean };
-export type RemoteDriver = BrowserDriver & { size?: { width: number; height: number }; lastFrame?: Frame | null; editableRects?: () => Promise<FieldRect[]>; /** 지금 입력 자리가 비밀 칸(비밀번호)인가 — 붙여넣기 128자 상한에 쓴다. 모르면 비밀 칸으로 본다 */ focusedSecret?: () => Promise<boolean> };
+export type RemoteDriver = BrowserDriver & { size?: { width: number; height: number }; lastFrame?: Frame | null; /** 화면 중계 켬/끔 — 보는 기기가 하나도 없으면 끈다(서버 크롬이 JPEG 를 만들지 않게) */ setViewing?: (on: boolean) => void | Promise<void>; editableRects?: () => Promise<FieldRect[]>; /** 지금 입력 자리가 비밀 칸(비밀번호)인가 — 붙여넣기 128자 상한에 쓴다. 모르면 비밀 칸으로 본다 */ focusedSecret?: () => Promise<boolean> };
 export type Viewport = { width: number; height: number };
 export type Cancel = () => void;
 
@@ -179,11 +182,14 @@ const NOTICE_HANDLE = /^n1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{20,360}$/;
 export type HttpRequest = { method: string; path: string; headers: Record<string, string | string[] | undefined>; body: () => Promise<unknown> };
 export type HttpReply = { status: number; body: unknown };
 /** 손님 기기로 가는 통로 하나(WebSocket) */
-export type LiveSink = { send(message: { event: "state" | "frame" | "fields" | "hello" | "tick"; data: unknown }): void; close(code: number, reason: string): void };
+/** binary: 이진 그림(lib/agent/remote/frame-wire.ts)을 받는 기기만 — 붙을 때 frames=bin 을 알린 기기 */
+export type LiveSink = { send(message: { event: "state" | "frame" | "fields" | "hello" | "tick"; data: unknown }): void; close(code: number, reason: string): void; binary?(bytes: Uint8Array): void };
+/** 붙을 때 기기가 알리는 것 — bin: 이진 그림을 받는다(흐름 조절 · 켬/끔을 따른다) · view: 지금 화면이 보이는가. 없으면 예전 기기(JSON 그림 · 늘 보는 것으로) */
+export type LiveAttach = { bin: boolean; view: boolean };
 
 export { CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED };
 /** 붙자마자 기기에 알리는 것 — 받는 입력 · 살아 있음 신호 간격. 예전 작업 서버는 보내지 않는다(기기는 그때 예전 입력만 쓴다) */
-export const LIVE_HELLO = { v: 2, tick: HANDOVER_TIMING.heartbeatMs, inputs: [...LIVE_INPUTS] };
+export const LIVE_HELLO = { v: 3, tick: HANDOVER_TIMING.heartbeatMs, inputs: [...LIVE_INPUTS], frames: ["bin"] };
 export const BROWSER_GONE_REASON = "서버 브라우저가 닫혀서 멈췄어요";
 export const RESTART_REASON = "서버가 다시 시작돼 멈췄어요";
 export const HANDOFF_TIMEOUT_REASON = "기다리는 시간이 지나서 닫았어요. 다시 시작해 주세요";
@@ -206,6 +212,8 @@ type Live = {
   gone: boolean;
   /** 손님 입력 줄 — 차례대로 넣는다. moveSlot: 아직 넣지 않은 move(새 move 가 오면 이것을 바꾼다) · pressed: 누른 채인 기기와 마지막 자리 */
   inputs: Promise<void>; moveSlot: { input: HumanInput } | null; pressed: { sink: LiveSink; x: number; y: number } | null;
+  /** 이진 그림 기기의 그림 문(흐름 조절 · 켬/끔) · 서버 브라우저 화면 중계를 켜 두었는가(보는 기기가 하나라도 있으면) */
+  gates: Map<LiveSink, FrameGate>; casting: boolean;
 };
 
 const header = (headers: HttpRequest["headers"], name: string) => { const value = headers[name]; return Array.isArray(value) ? value[0] : value; };
@@ -399,9 +407,10 @@ export class RunnerCore {
     this.slots.set(id, owner);
 
     try {
-      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null } as unknown as Live;
-      const made = await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.broadcast(live, { event: "frame", data: frame }), onGone: () => this.browserGone(live) });
+      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true } as unknown as Live;
+      const made = await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.castFrame(live, frame), onGone: () => this.browserGone(live) });
       live.driver = made.driver;
+      this.castWhenSeen(live); // 아직 붙은 기기가 없다 — 화면 중계를 멈춰 둔다
       const { connect } = plan;
       live.run = new AgentRun({
         id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now,
@@ -423,6 +432,8 @@ export class RunnerCore {
           this.emit(live, state);
           for (const sink of live.sinks) sink.close(CLOSE_RUN_ENDED, live.gone ? BROWSER_GONE : "ended");
           live.sinks.clear();
+          for (const gate of live.gates.values()) gate.dispose();
+          live.gates.clear();
           await made.dispose().catch(() => {});
           const usd = meter.current?.usd ?? 0;
           this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)}`);
@@ -506,6 +517,19 @@ export class RunnerCore {
   }
 
   private broadcast(live: Live, message: Parameters<LiveSink["send"]>[0]) { for (const sink of live.sinks) { try { sink.send(message); } catch { /* 끊긴 통로 */ } } }
+  /** 화면 그림 한 장 — 이진 기기는 그림 문(흐름 조절 · 켬/끔)으로, 예전 기기는 JSON 그대로 */
+  private castFrame(live: Live, frame: Frame) {
+    for (const sink of live.sinks) {
+      try { const gate = live.gates.get(sink); if (gate) gate.offer(frame); else sink.send({ event: "frame", data: frame }); } catch { /* 끊긴 통로 */ }
+    }
+  }
+  /** 보는 기기(화면을 켠 이진 기기 · 예전 기기)가 하나라도 있으면 서버 브라우저 화면 중계를 켜고, 없으면 끈다 — 바뀔 때만 */
+  private castWhenSeen(live: Live) {
+    const seen = [...live.sinks].some((sink) => live.gates.get(sink)?.viewing ?? true);
+    if (seen === live.casting) return;
+    live.casting = seen;
+    try { const done = live.driver.setViewing?.(seen); if (done) void done.catch(() => {}); } catch { /* 닫히는 브라우저 */ }
+  }
 
   private onChange(live: Live, state: RunState) {
     const publicState = this.publicState(live, state);
@@ -553,7 +577,7 @@ export class RunnerCore {
   }
 
   /** 붙은 뒤 — 지금 상태 · 마지막 화면부터 보내고, 입장권이 만료되면 끊는다. 받은 입력은 넘겨받기 통로로만 간다 */
-  attach(runId: string, exp: number, sink: LiveSink): { onMessage(raw: unknown): void; detach(): void } {
+  attach(runId: string, exp: number, sink: LiveSink, wants?: LiveAttach): { onMessage(raw: unknown): void; detach(): void } {
     const live = this.live.get(runId);
     if (!live) {
       const ended = this.stored(runId);
@@ -563,10 +587,15 @@ export class RunnerCore {
     }
     live.sinks.add(sink);
     live.seenAt = this.now();
+    // 이진 그림 기기 — 그림 문을 단다(확인 안 된 64KB 넘으면 최신 한 장만 · 화면을 끄면 0장)
+    const bin = sink.binary;
+    const gate = wants?.bin && bin ? createFrameGate({ send: (bytes) => bin.call(sink, bytes), clock: { now: () => this.now(), after: (fn, ms) => this.schedule(fn, ms) }, viewing: wants.view }) : null;
+    if (gate) live.gates.set(sink, gate);
     // 맨 먼저 이 서버가 받는 입력 · 살아 있음 간격을 알린다 — 예전 화면은 모르는 사건이라 버린다
     sink.send({ event: "hello", data: LIVE_HELLO });
     sink.send({ event: "state", data: this.publicState(live) });
-    if (live.driver.lastFrame) sink.send({ event: "frame", data: live.driver.lastFrame });
+    if (live.driver.lastFrame) { if (gate) gate.offer(live.driver.lastFrame); else sink.send({ event: "frame", data: live.driver.lastFrame }); }
+    this.castWhenSeen(live);
     if (live.lastFields) sink.send({ event: "fields", data: JSON.parse(live.lastFields) as unknown });
     // 살아 있음 신호 — 20초마다(화면이 멈춰 있어 프레임이 없어도 기기가 통로를 검사할 수 있다)
     let beat: Cancel | null = null;
@@ -577,6 +606,8 @@ export class RunnerCore {
       beat?.(); beat = null;
       if (live.pressed?.sink === sink) { const { x, y } = live.pressed; this.enqueue(live, { type: "up", x, y }, sink); }
       if (live.sinks.delete(sink)) live.seenAt = this.now();
+      gate?.dispose(); live.gates.delete(sink);
+      this.castWhenSeen(live);
     };
     const cancel = this.schedule(() => { leave(); sink.close(CLOSE_TOKEN_EXPIRED, "token_expired"); }, Math.max(exp * 1000 - this.now(), 0));
     return {
@@ -584,6 +615,9 @@ export class RunnerCore {
         if (!live.sinks.has(sink) || !isObject(raw)) return;
         if (raw.type === "answer") { const answer = cleanAnswer(raw.answer); if (typeof raw.requestId === "string" && answer) void live.run.answer(raw.requestId, answer, { saveLogin: raw.saveLogin === true }).catch(() => {}); return; }
         if (raw.type === "resume") { void live.run.resume({ saveLogin: raw.saveLogin === true }); return; }
+        // 이진 그림 기기 — 받은 그림 확인 · 화면이 보이는지(안 보이면 0장, 아무도 안 보면 화면 중계를 멈춘다)
+        if (raw.type === "ack") { gate?.ack(raw.seq); return; }
+        if (raw.type === "view") { if (gate && typeof raw.on === "boolean") { gate.view(raw.on); this.castWhenSeen(live); } return; }
         if (raw.type !== "input" || !isObject(raw.input)) return;
         const input = toHumanInput(raw.input, live.driver.size ?? { width: 412, height: 640 });
         // 사람이 필요한 순간에만 받는다(엔진이 확인) — 내용은 어디에도 남기지 않는다

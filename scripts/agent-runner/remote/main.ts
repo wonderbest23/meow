@@ -210,8 +210,11 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
             ws.send(JSON.stringify(message));
           },
           close(code, reason) { if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) ws.close(code, reason); },
+          // 이진 그림(frames=bin 을 알린 기기) — 흐름 조절은 core 의 그림 문이 한다(확인 안 된 64KB 넘으면 최신 한 장만)
+          binary(bytes) { if (ws.readyState === ws.OPEN) ws.send(bytes, { binary: true }); },
         };
-        const session = core.attach(auth.runId, auth.exp, sink);
+        const wants = { frames: url.searchParams.get("frames"), view: url.searchParams.get("view") };
+        const session = core.attach(auth.runId, auth.exp, sink, wants.frames === "bin" ? { bin: true, view: wants.view !== "0" } : undefined);
         ws.on("message", (data, isBinary) => {
           if (isBinary) return;
           let parsed: unknown = null;

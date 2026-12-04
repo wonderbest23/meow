@@ -23,18 +23,32 @@ const SHOP = "https://dalbit.example/";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const until = async <T,>(what: string, probe: () => Promise<T | null | false | undefined>, ms = 60_000): Promise<T> => { const end = Date.now() + ms; for (;;) { const value = await probe().catch(() => null); if (value) return value; if (Date.now() > end) throw new Error(`기다림 끝: ${what}`); await sleep(250); } };
 
-/** 이 페이지의 WebSocket 을 감싼다 — window.__holdFrames 가 참이면 frame 사건을 버린다(연결 중 장면용) */
+/**
+ * 이 페이지의 WebSocket 을 감싼다 — window.__holdFrames 가 참이면 화면 그림(이진 · 예전 JSON)을 버린다(연결 중 장면용).
+ * 받은 그림 수 · 바이트(__frames)와 기기가 보낸 화면 켬/끔(__views)을 센다 — 그림 내용은 보지 않는다
+ */
 const HOLD_FRAMES = `(() => {
   const Native = window.WebSocket;
   window.__holdFrames = false;
   window.__sockets = [];
+  window.__frames = { bin: 0, json: 0, bytes: 0 };
+  window.__views = [];
   class Held extends Native {
     constructor(...args) { super(...args); window.__sockets.push(this); }
-    set onmessage(fn) { super.onmessage = fn && ((event) => { if (window.__holdFrames && typeof event.data === "string" && event.data.includes('"event":"frame"')) return; fn.call(this, event); }); }
+    send(data) { try { const message = JSON.parse(data); if (message.type === "view") window.__views.push(message.on); } catch {} return super.send(data); }
+    set onmessage(fn) {
+      super.onmessage = fn && ((event) => {
+        const bin = typeof event.data !== "string", frame = bin || event.data.includes('"event":"frame"');
+        if (frame && window.__holdFrames) return;
+        if (bin) { window.__frames.bin++; window.__frames.bytes += event.data.byteLength; } else if (frame) window.__frames.json++;
+        fn.call(this, event);
+      });
+    }
     get onmessage() { return super.onmessage; }
   }
   window.WebSocket = Held;
 })();`;
+type Counts = { bin: number; json: number; bytes: number };
 
 async function main() {
   const key = randomBytes(32).toString("base64url");
@@ -103,6 +117,31 @@ async function main() {
     await page.keyboard.type("4829", { delay: 40 });
     await sleep(1200); await shot("2-9-02b-입력칸-누름");
     await page.click("[data-handover=keyboard]");
+
+    // 화면 그림 길(이진) — 앱이 뒤로 가면 view 끔 → 서버 화면이 바뀌어도 0장, 앞으로 오면 가장 최근 한 장
+    const counts = () => page.evaluate(() => ({ ...(window as unknown as { __frames: Counts }).__frames }));
+    const views = () => page.evaluate(() => [...(window as unknown as { __views: boolean[] }).__views]);
+    const setFront = (front: boolean) => page.evaluate(`Object.defineProperty(document, "visibilityState", { configurable: true, get() { return ${JSON.stringify(front ? "visible" : "hidden")}; } }); document.dispatchEvent(new Event("visibilitychange"));`);
+    {
+      const first = await counts();
+      assert.ok(first.bin > 0 && first.json === 0, `이진 그림만 받는다 — ${JSON.stringify(first)}`);
+      await setFront(false);
+      await until("view 끔을 보냄", async () => (await views()).at(-1) === false, 5_000);
+      await sleep(300);
+      const hidden = await counts();
+      // 뒤에 있는 동안 서버 화면을 바꾼다 — 인증번호 칸을 다시 눌러 글자를 더 넣는다(진짜 입력 길)
+      await page.touchscreen.tap(media.x + media.w / 2, media.y + media.h * 0.34); await sleep(300);
+      await page.keyboard.type("13", { delay: 40 }); await sleep(1500);
+      const still = await counts();
+      assert.equal(still.bin, hidden.bin, `뒤에 있는 동안 서버 화면이 바뀌어도 그림 0장 — ${hidden.bin} → ${still.bin}`);
+      await setFront(true);
+      await until("앞으로 오면 view 켬", async () => (await views()).at(-1) === true, 5_000);
+      await until("가장 최근 그림이 온다", async () => (await counts()).bin > still.bin, 5_000);
+      const back = await counts();
+      console.log(`  그림: 이진 ${back.bin}장 · 평균 ${Math.round(back.bytes / back.bin / 1024)}KB · JSON ${back.json}장 · 뒤에 있는 동안 ${still.bin - hidden.bin}장 · 앞으로 온 뒤 ${back.bin - still.bin}장 · 켬/끔 ${JSON.stringify(await views())}`);
+      await sleep(600); await shot("2-9-02c-뒤에서-입력한-뒤");
+      await page.click("[data-handover=keyboard]");
+    }
 
     // 더 보기 메뉴
     await click("[data-handover=menu]"); await until("메뉴", () => page.$("[role=menu]"));

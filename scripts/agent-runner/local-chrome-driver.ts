@@ -110,6 +110,8 @@ export class LocalChromeDriver implements BrowserDriver {
   private browser: Browser | null = null;
   private pages: Page[] = [];
   private cast: { page: Page; client: CDPSession } | null = null;
+  /** 화면 중계를 켜 둘까 — 보는 손님 기기가 없으면 작업 서버(core.ts)가 끈다(서버 크롬이 JPEG 를 만들지 않게) */
+  private viewing = true;
   private readonly viewport: { width: number; height: number };
   /** 가장 최근 화면 — 뒤늦게 붙은 손님 화면에 바로 보여 주려고 메모리에만 한 장 */
   lastFrame: Frame64 | null = null;
@@ -180,8 +182,17 @@ export class LocalChromeDriver implements BrowserDriver {
         this.lastFrame = { data: event.data, width: this.viewport.width, height: this.viewport.height };
         this.opts.onFrame?.(this.lastFrame);
       });
-      await client.send("Page.startScreencast", { format: "jpeg", quality: 60, everyNthFrame: 1 });
+      if (this.viewing) await client.send("Page.startScreencast", { format: "jpeg", quality: 60, everyNthFrame: 1 });
     } catch { /* 창이 바로 닫힌 경우 */ }
+  }
+
+  /** 화면 중계 켬/끔 — 화면 중계 명령만 보낸다(페이지에는 아무것도 넣지 않는다). 다시 켜면 크롬이 지금 화면부터 보낸다 */
+  async setViewing(on: boolean) {
+    if (on === this.viewing) return;
+    this.viewing = on;
+    const cast = this.cast;
+    if (!cast) return;
+    await (on ? cast.client.send("Page.startScreencast", { format: "jpeg", quality: 60, everyNthFrame: 1 }) : cast.client.send("Page.stopScreencast")).catch(() => {});
   }
 
   /** 마지막으로 연 주소의 응답 번호(403 · 200 …) — 확인 도구(connect-probe.ts)가 '막혔는지'를 볼 때만 쓴다 */

@@ -105,6 +105,27 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [doneSending, setDoneSending] = useState(false);
   const [screenWhy, setScreenWhy] = useState("");
+  /*
+   * 화면 그림 칸이 지금 손님 눈에 보이는가 — 그림 칸이 있고 · 화면 안에 들어와 있고 · 앱이 앞에 있을 때만 켬. 꺼지면 작업 서버가 그림을 0장 보낸다(lib/agent/remote/frame-wire.ts)
+   * 같은 순간의 바뀜(펼친 카드 ↔ 전체 화면: 그림 칸이 빠졌다 곧바로 생김)은 한 번으로 합쳐 알린다
+   */
+  const lookRef = useRef({ node: null as HTMLImageElement | null, inView: false, front: true, observer: null as IntersectionObserver | null, queued: false });
+  const tellView = useCallback(() => {
+    if (lookRef.current.queued) return;
+    lookRef.current.queued = true;
+    queueMicrotask(() => {
+      const look = lookRef.current;
+      look.queued = false;
+      const on = Boolean(look.node) && look.inView && look.front;
+      link.current?.view?.(on);
+    });
+  }, []);
+  useEffect(() => {
+    const onShow = () => { lookRef.current.front = document.visibilityState === "visible"; tellView(); };
+    onShow();
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [tellView]);
 
   useEffect(() => {
     let noticeTimer: Cancel | null = null;
@@ -130,7 +151,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     const live = connect({
       onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; setLost(""); setState(next); setBusy(false); track(next); notify.current.onStatus?.(next.status, next); },
       onFrame: (next) => {
-        lastFrame.current = `data:image/jpeg;base64,${next.data}`;
+        lastFrame.current = next.src;
         if (image.current) image.current.src = lastFrame.current;
         if (!seenNow.current) { seenNow.current = true; setSeen(true); }
         setFrame((current) => (current.width === next.width && current.height === next.height ? current : { width: next.width, height: next.height }));
@@ -145,9 +166,10 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       onFlush: () => handover.current?.flush(),
     });
     link.current = live;
+    tellView(); // 새 연결에 지금 보이는지부터
     mover.current = moveCoalescer((input) => live.input(input), realClock);
     return () => { link.current = null; mover.current?.stop(); mover.current = null; caps.current = null; live.close(); handover.current?.dispose(); handover.current = null; noticeTimer?.(); };
-  }, [connect]);
+  }, [connect, tellView]);
 
   const gone = lost === "gone";
   const shown = open && !gone;
@@ -189,7 +211,20 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     return () => watcher.disconnect();
   }, []);
 
-  const attach = useCallback((node: HTMLImageElement | null) => { image.current = node; if (node && lastFrame.current) node.src = lastFrame.current; }, []);
+  /* 화면 그림 칸이 붙고 떨어질 때 — 마지막 그림을 넣고, 화면 안에 들어와 있는지 지켜본다(처음엔 보이는 것으로, 지켜보기가 고친다) */
+  const attach = useCallback((node: HTMLImageElement | null) => {
+    image.current = node;
+    if (node && lastFrame.current) node.src = lastFrame.current;
+    const look = lookRef.current;
+    look.observer?.disconnect(); look.observer = null;
+    look.node = node; look.inView = Boolean(node);
+    if (node && typeof IntersectionObserver !== "undefined") {
+      const observer = new IntersectionObserver((entries) => { if (look.observer !== observer) return; look.inView = entries.some((entry) => entry.isIntersecting); tellView(); });
+      look.observer = observer;
+      observer.observe(node);
+    }
+    tellView();
+  }, [tellView]);
   const sendInput = (input: unknown) => link.current?.input(input);
   /** 마우스 누름 · 옮김 · 뗌 — 옮김은 합쳐서, 누름 · 뗌은 남은 옮김을 먼저 보낸 뒤 */
   const sendPointer = (input: { type: "down" | "move" | "up"; x: number; y: number }) => { if (mover.current) mover.current.push(input); else sendInput(input); };

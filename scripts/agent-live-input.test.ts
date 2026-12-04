@@ -164,7 +164,7 @@ async function main() {
     const a = await h.attach(id);
     assert.equal(a.got[0].event, "hello");
     assert.deepEqual(a.got[0].data, LIVE_HELLO);
-    assert.deepEqual(LIVE_HELLO, { v: 2, tick: 20_000, inputs: [...LIVE_INPUTS] });
+    assert.deepEqual(LIVE_HELLO, { v: 3, tick: 20_000, inputs: [...LIVE_INPUTS], frames: ["bin"] }, "v3 = 이진 그림(scripts/agent-live-frames.test.ts)");
     assert.equal(HANDOVER_TIMING.heartbeatMs, 20_000);
     const ticksSeen = () => a.got.filter((message) => message.event === "tick").length;
     await h.advance(19_999);
