@@ -5,7 +5,7 @@ import { inQuietHours, nextQuietEnd, noticeViolations } from "./rules";
 /*
  * 작업 알림을 '보내는 길' — 수단마다 같은 모양(send(내용, 받을 곳))이라 나중 수단을 끼우기만 하면 된다. 시험: scripts/notify-work.test.ts
  *   메일      지금 쓸 수 있다(기존 메일 발송 lib/landing/lead-email.ts 그대로)
- *   아이폰 알림  lib/push/channel.ts(앱 푸시 · 진행 표시) — PUSH_ENABLED 를 켜고 애플 열쇠가 있을 때만
+ *   아이폰 알림  lib/push/app-channel.ts(앱 푸시 · 진행 표시) — PUSH_ENABLED 를 켜고 애플 열쇠가 있을 때만
  *   문자 · 카카오 알림톡 · 브라우저 알림   아직 없음 — '아직 없음'을 돌려주는 자리만
  * 어느 길로 보낼지는 chooseChannels 가 고른다(손님 설정 · 수단 가능 여부 · 밤 금지 시간).
  */
@@ -89,7 +89,7 @@ export function pendingChannel(id: Exclude<ChannelId, "mail">): WorkChannel {
   return { id, ...SHAPE[id], ready: () => false, send: async () => ({ status: "not_ready" }) };
 }
 /** 수단 다섯 개 — 순서가 곧 고르는 차례(알림톡이 문자보다 먼저) */
-/** iosPush: 아이폰 알림 길(lib/push/channel.ts) — 주지 않으면 '아직 없음' 자리 */
+/** iosPush: 아이폰 알림 길(lib/push/app-channel.ts) — 주지 않으면 '아직 없음' 자리 */
 export function standardChannels(deps: { mail: MailChannelDeps["config"]; send?: MailChannelDeps["send"]; transport?: typeof fetch; iosPush?: WorkChannel }): WorkChannel[] {
   return [mailChannel({ config: deps.mail, send: deps.send, transport: deps.transport }), pendingChannel("alimtalk"), pendingChannel("sms"), pendingChannel("web_push"), deps.iosPush ?? pendingChannel("ios_push")];
 }

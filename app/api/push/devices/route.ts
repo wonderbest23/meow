@@ -1,7 +1,7 @@
 import { readBoundedJson } from "../../../../lib/http/bounded-json";
 import { agentIdentity, crossSiteBlocked } from "../../../../lib/agent/remote/server";
 import { registerPushDevice } from "../../../../lib/push/service";
-import { pushJson, pushServiceDeps } from "../../../../lib/push/server";
+import { pushJson, pushServiceDeps } from "../../../../lib/push/app-server";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 
 export const runtime = "nodejs";

@@ -1,4 +1,4 @@
-import { accountTagFor, cleanRegistration, isDeviceId, isDisplayId, isActivityToken, type PushDeviceStore } from "./devices";
+import { accountTagFor, cleanRegistration, isDeviceId, isDisplayId, isActivityToken, type PushDeviceStore } from "./app-devices";
 import { hideProgressContent } from "./progress";
 
 /*
