@@ -52,6 +52,7 @@ import styles from "./talk.module.css";
 const CONTINUE = "이어서 해 줘";
 const LAST_KEY = "oneulstart.talk.last";
 /** 연결이 끊겨 못 보낸 말을 다시 보내 보는 간격(연결이 돌아왔다는 신호가 오면 바로) */
+/* 끊긴 말 저절로 재전송 — 실측 12-5: 연결이 돌아오면 바로 다시 보낸다(우리도 online 이벤트에서 바로). 5초 간격은 online 이벤트를 놓친 경우의 보조 확인(손님 눈에 안 보임) */
 const RETRY_MS = 5_000;
 /** 입력창 글 한 줄 · 최대 5줄 높이(talk.module.css 와 같은 값) */
 const ONE_LINE = 48, MAX_LINES_HEIGHT = 110;
@@ -195,8 +196,8 @@ function Conversation() {
     flying.current = id;
     // 답의 번호는 손님 말 번호 + '-a' — 서버 기록의 AI 답 줄과 같은 번호(다시 열 때 한 줄로 합쳐진다)
     const reply: TalkMessage = { id: talkAnswerId(said.id), role: "assistant", text: "", at: Date.now() };
-    // 서버에 닿지 못한 말(sendError) · 첫 대화에서 고른 단계는 AI 가 본 적이 없다 — 기록에 넣지 않는다
-    const history = talkHistory(all.current.slice(0, index).filter((message) => !message.sendError && !isIntro(message.id))).slice(-TALK_LIMITS.historyTurns);
+    // 서버에 닿지 못한 말(sendError) · 첫 대화 고정 글 · 답을 못 받은 고른 단계는 AI 가 본 적이 없다 — 기록에 넣지 않는다(답을 받은 고른 단계는 넣는다)
+    const history = talkHistory(all.current.slice(0, index).filter((message) => !message.sendError && !(isIntro(message.id) && !all.current.some((answer) => answer.id === talkAnswerId(message.id))))).slice(-TALK_LIMITS.historyTurns);
     // 바로 앞 AI 차례에 보인 보기 칩 — 서버가 같은 보기를 잇달아 내지 않게 함께 보낸다
     const shown = all.current.slice(0, index).filter((message) => message.role === "assistant").at(-1)?.choices;
     // 다시 보내는 말이면 '전송 안 됨'을 거두고 '전송됨'으로
@@ -303,12 +304,14 @@ function Conversation() {
     pushServerTalk(plan.current, { rewind: id });
   }, []);
 
-  /* 첫 대화 선택지에서 고른 단계 — 손님 말풍선으로 남긴다(AI 에게는 보내지 않는다) */
+  /* 첫 대화 선택지에서 고른 단계 — 손님 말풍선으로 남기고 AI 가 이어서 일한다(참고 앱 실측 4-2: 고르면 손님 말풍선 + AI 가 이어 말함). 보내는 길은 손님 말과 같은 줄(queue → pump) */
   const picked = useCallback((label: string) => {
     if (all.current.some((message) => message.id === INTRO_PICK_ID)) return;
     update((current) => [...current, { id: INTRO_PICK_ID, role: "user", text: label, at: Date.now() }]);
+    queue.current.push(...backlog(), INTRO_PICK_ID); setWaiting([...queue.current]);
     stick.current = true;
-  }, [update]);
+    void pump();
+  }, [backlog, pump, update]);
 
   /* 알림 [확인하기](?run=)로 들어왔으면 — 이 기기 대화에 그 작업 카드가 있으면 그 카드를 펼쳐 보이고, 없으면(다른 기기 · 지운 대화) 그 작업 카드를 하나 더한다.
      그 손님의 작업인지는 카드가 작업 서버에 물을 때 문지기(/api/agent/*)가 본다 — 남의 작업이면 '작업을 찾지 못했어요' */

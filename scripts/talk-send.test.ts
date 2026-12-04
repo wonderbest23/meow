@@ -83,7 +83,8 @@ async function main() {
     assert.match(talk, /if \(said\.report\) fail\(why \|\| TALK_MESSAGES\.failed\); else if \(why\) refused\(why\); else offline\(\);/, "서버가 까닭을 주면 거절, 아니면(연결 · 관문) 끊김");
     assert.match(talk, /catch \{ if \(reached \|\| said\.report\) fail\(TALK_MESSAGES\.failed\); else offline\(\); \}/, "연결이 끊겨도 끊김으로(답을 받기 시작한 뒤면 답 실패)");
     assert.ok(!/다시 보내기|data-talk-resend|data-talk-unsent/.test(talk), "[다시 보내기] · 빨간 까닭 줄이 없다");
-    assert.match(talk, /filter\(\(message\) => !message\.sendError && !isIntro\(message\.id\)\)/, "닿지 못한 말 · 첫 대화 고정 글은 기록에서 뺀다");
+    assert.match(talk, /filter\(\(message\) => !message\.sendError && !\(isIntro\(message\.id\) && !all\.current\.some\(\(answer\) => answer\.id === talkAnswerId\(message\.id\)\)\)\)/, "닿지 못한 말 · 첫 대화 고정 글 · 답 못 받은 고른 단계는 기록에서 뺀다");
+    assert.match(talk, /const picked = useCallback[\s\S]{0,400}queue\.current\.push\(\.\.\.backlog\(\), INTRO_PICK_ID\)[\s\S]{0,120}void pump\(\);/, "Y-70 첫 대화 선택지를 고르면 AI 가 이어서 일한다(참고 앱 4-2)");
   });
 
   await rule("b) 한도 문구에 다시 차는 시각 — 한국 시각 · 오늘/내일", async () => {

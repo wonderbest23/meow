@@ -17,7 +17,8 @@
  *   선택지(첫 대화)     회색 묶음 #F4F4F4 321(411 폭) r22 안쪽 8 · 질문 16 · 흰 줄 40 r14 사이 4 · 번호 칸 24 #F2F2F2 13 #A8A8A8  [실측 4-2 · 3-12]
  *   최신으로            48 흰 원(위로 올렸을 때만)                                                                  [실측 3-12]
  * 실측 없는 값(지금 값 · 이웃 실측값을 빌림): 말풍선과 카드 사이 8 · 보기 칩 바탕(흰 + 알약 테두리 #E0E0E0) · 띠와 입력창 사이 8 · 상자 그림자 ·
- *   '최신으로' 원의 자리(오른쪽 16 · 아래 12)와 테두리(머리줄 원과 같은 값) · 첨부 상자 안쪽 6 · 번호 칸 모서리 8 · 타자 중 모서리 20.
+ *   [실측 12-5-b 픽셀] 끊김 띠 → 입력창 10(26px) · [앱 코드 — 23-앱코드값 C-4 · 더보기 판] 길게 누르기 판 그림자 = shadowMenu(0 2 6 #000 25%) · 상자 안쪽 6 = insetPressRowListX · 첨부 판 그림자 = shadowMenuPanel(0 2 12 #000 12%) · 첨부 판 안쪽 위아래 12 · 좌우 10 · 줄 사이 2 · '최신으로' 원 오른쪽 16 = insetScreenX
+ *   [대입] '최신으로' 원 아래 12 · 테두리(머리줄 원 실측 2-1) · 상자 ↔ 말풍선 8(gapHeaderBody 8) · 화면 가장자리 12(R-BUBBLE-3 좌우 12) · 타자 중 모서리 20(말풍선 r20).
  * 카드(결과물 · 확인 · 값 요약 · 서류)의 생김새는 카드 담당 작업이 정한다 — 여기 카드 칸은 예전 값 그대로(--app-* 토큰).
  * 값이 표와 같은지는 scripts/talk-frame-measured.test.ts(소스) · scripts/ui-rules.mjs 규칙 ⑨(실제 화면 · 375 · 412)가 PR 마다 본다.
  */
@@ -73,7 +74,7 @@
 .latest svg { width: 22px; height: 22px; }
 
 /* 보내기 실패 · 거절 띠 — 입력창 바로 위, 가로 꽉 */
-.band { box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 37px; margin: 0 0 8px; padding: 8px 16px; background: #f4f4f4; color: #7a7a7a; font-size: 14px; line-height: 18px; text-align: center; }
+.band { box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 37px; margin: 0 0 10px; padding: 8px 16px; background: #f4f4f4; color: #7a7a7a; font-size: 14px; line-height: 18px; text-align: center; }
 .band svg { flex: none; width: 16px; height: 16px; color: #7a7a7a; }
 
 /* 입력창 — 언제나 열려 있다 */
@@ -105,7 +106,7 @@
 
 /* 첨부(+) — 입력창 위 작은 상자 */
 .attachScrim { position: fixed; inset: 0; z-index: 6; width: 100%; padding: 0; border: 0; background: transparent; cursor: default; }
-.attach { position: absolute; left: 16px; bottom: calc(100% + 8px); z-index: 7; box-sizing: border-box; display: grid; width: min(270px, calc(100% - 32px)); padding: 6px 0; border-radius: 24px; background: #ffffff; box-shadow: 0 8px 28px rgb(0 0 0 / .12); }
+.attach { position: absolute; left: 16px; bottom: calc(100% + 8px); z-index: 7; box-sizing: border-box; display: grid; gap: 2px; width: min(270px, calc(100% - 32px)); padding: 12px 10px; border-radius: 24px; background: #ffffff; box-shadow: 0 2px 12px rgb(0 0 0 / .12); }
 .attach a { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0 12px; color: #000000; font-size: 17px; line-height: 1.3; text-decoration: none; }
 .attach a:active { background: #f4f4f4; }
 .attachTile { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: #f4f4f4; color: #000000; }
@@ -114,7 +115,7 @@
 /* 길게 누르기 — 어둡게 · 떠오른 말풍선 · 곁 상자 */
 .pressDim { position: fixed; inset: 0; z-index: 20; width: 100%; padding: 0; border: 0; background: rgb(0 0 0 / 0.1); cursor: default; }
 .lifted { position: fixed; z-index: 21; max-width: none; margin: 0; transform: scale(1.04); box-shadow: 0 6px 20px rgb(0 0 0 / .12); pointer-events: none; }
-.menu { position: fixed; z-index: 22; box-sizing: border-box; display: grid; width: 170px; padding: 6px; border-radius: 20px; background: #ffffff; box-shadow: 0 8px 28px rgb(0 0 0 / .14); }
+.menu { position: fixed; z-index: 22; box-sizing: border-box; display: grid; width: 170px; padding: 6px; border-radius: 20px; background: #ffffff; box-shadow: 0 2px 6px rgb(0 0 0 / .25); }
 .menu button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: #4c4c4c; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
 .menu button:active { background: #f2f2f2; }
 .menu svg { flex: none; width: 20px; height: 20px; }

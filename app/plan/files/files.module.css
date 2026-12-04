@@ -5,7 +5,8 @@
  *   빈 상태 가운데: 회색 아이콘 54 · 제목 17 #000 · 설명 두 줄 14 #B2B2B2
  *   + 원 44 흰 · 테두리 #E1E1E1 · 오른쪽 16 · 탭 줄 위 15
  *   만들기 시트 줄 88 · 사이 8 · 바탕 #FAFAFA · 아이콘 타일 48 흰 원 · 제목 16 굵게 · 설명 14 두 줄
- * 실측 없는 값(이웃 실측에서): 나눔 모서리(알약) · 고른 칸 그림자 없음 · 파일 줄(56 · 타일 40 — 사람 줄 실측) · 날짜 라벨 13 #999(서랍 라벨) · 시트 줄 모서리 20 · 설명 회색 #7A7A7A.
+ * 날짜 라벨 14 #ACACAC 굵기 500 — 실측 12-1-d(검색 결과 날짜 14 #ACACAC) + 앱 코드 typeDateLabel(14 medium). 시트 줄 모서리 20 = 앱 코드 radiusCard.
+ * 대입: 나눔 모서리(알약) · 고른 칸 그림자 없음 · 파일 줄(56 · 타일 40 — 사람 줄 실측) · 설명 회색 #7A7A7A(3-6 실측색).
  */
 .screen { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: calc(100dvh - var(--talk-top) - 54px - 28px - env(safe-area-inset-bottom)); }
 .title { margin: 0; color: #000000; font-size: 22px; font-weight: 700; line-height: 28px; }
@@ -17,7 +18,7 @@
 .emptyTitle { margin: 12px 0 0; color: #000000; font-size: 17px; font-weight: 700; line-height: 20px; }
 .emptyText { margin: 8px 0 0; color: #b2b2b2; font-size: 14px; line-height: 18px; white-space: pre-line; word-break: keep-all; }
 .groups { display: grid; gap: 8px; padding-bottom: 72px; }
-.day { margin: 8px 0 4px; color: #999999; font-size: 13px; font-weight: 400; }
+.day { margin: 8px 0 4px; color: #acacac; font-size: 14px; font-weight: 500; }
 .item { display: flex; align-items: center; gap: 12px; min-height: 56px; min-width: 0; color: #000000; text-decoration: none; }
 .itemTile { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #f4f4f4; color: #4c4c4c; }
 .itemTile svg { width: 20px; height: 20px; }

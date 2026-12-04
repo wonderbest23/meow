@@ -64,6 +64,7 @@ suites.push("landing-layout-seo-s3");
 suites.push("font-scale-s1");
 suites.push("plan-quality-q2");
 suites.push("plan-quality-q3");
+suites.push("measured-values-6");
 suites.push("plan-quality-q4");
 suites.push("plan-quality-q5");
 suites.push("plan-quality-q6");

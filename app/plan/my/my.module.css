@@ -14,8 +14,9 @@
  *           단계 카드 r33(문서 ≈24 는 픽셀 맞춤으로 33) · 안쪽 위 24 · 좌우 16(슬라이더는 24) · 아래 12 · 칸 끝 → 첫 칸 27.5 · 칸 이름 위 8
  *           요약 카드 위 20 · r19 · 안쪽 17 16 18 · 제목 → 설명 10 · 설명 줄 19 · 단계 아래 안내 14 #ACACAC 줄 1.26(왼 12 · 위 16) · 밑줄 링크 #7B7B7B · 연결 줄 카드 위 24
  *           알림 알약: 글 왼 22 · 스위치 52×32(손잡이 24, 안쪽 4) 오른 20 · 설명은 알약 아래 4 · 하위 화면: 원 단추 끝 → 첫 카드 21
- *   [실측 없음 — 지금 값 유지 · 고른 값] 웹에는 상태줄이 없어 하위 머리줄 위 여백 12 · 카드 제목 굵기 600(캡처 눈대중) · 사용량 카드 아래 안쪽 16(참고 앱은 그 자리에 링크 줄)
- *           스위치 꺼짐 색(--app-line-strong) · 어두운 화면 · 개인정보 안내 하위 화면(참고 앱 화면을 못 봄 — 내 설정 카드 · 줄 값을 그대로 씀)
+ *   [앱 코드] 카드 제목 굵기 500 = typeRowTitle(medium) · 어두운 화면 = 토큰표 각 색의 어두운 값(--ui-* 어두운 줄이 같은 자리) — lib/talk/app-code-tokens.json
+ *   [대입] 하위 머리줄 위 여백 12(머리줄 원 실측 2-1 의 위 여백) · 사용량 카드 아래 안쪽 16(같은 카드 위 · 좌우 안쪽 16 실측) · 스위치 꺼짐 색(--app-line-strong)
+ *           개인정보 안내 하위 화면 = 내 설정 카드 · 줄 실측값(2-7) 그대로
  */
 
 /* ── 내 설정(주 화면) ── */
@@ -33,7 +34,9 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 /* 사용량 카드 — 눌러도 열리지 않는다(실측: 별도 화면 없음) */
 .usage { padding: 16px; }
 .usageHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
-.usageHead h2 { margin: 0; min-width: 0; color: var(--ui-usage-title); font-size: 17px; font-weight: 600; line-height: 22px; }
+.usageHead h2 { margin: 0; min-width: 0; color: var(--ui-usage-title); font-size: 17px; font-weight: 500; line-height: 22px; }
+/* 카드 제목 굵기 500 = 앱 코드 typeRowTitle(16 medium) — 연결 카드 제목에도(아래 .connHead b 보다 앞서게 한 단계 더 좁힌 선택자) */
+.conn .connHead b { font-weight: 500; }
 .usagePct { flex: none; color: var(--ui-usage-pct); font-size: 13px; line-height: 17px; }
 .usageNote { margin: 5px 0 0; color: var(--ui-usage-note); font-size: 13px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 .meter { height: 8px; margin-top: 10px; border-radius: 999px; background: var(--ui-meter); overflow: hidden; }
@@ -85,7 +88,7 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .account { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; column-gap: 13px; align-items: center; min-height: 63px; margin-top: 24px; padding: 10px 16px 10px 20px; }
 .accountIcon { width: 20px; height: 20px; color: var(--ui-sub); }
 .accountText { display: grid; min-width: 0; }
-.accountText b { overflow: hidden; color: var(--ui-ink); font-size: 17px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.accountText b { overflow: hidden; color: var(--ui-ink); font-size: 17px; font-weight: 500; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .accountText span { color: var(--ui-sub); font-size: 15px; line-height: 20px; }
 
 /* ── 하위 화면(단계 · 알림 · 개인정보 안내) — 아래 탭 없음 ── */
