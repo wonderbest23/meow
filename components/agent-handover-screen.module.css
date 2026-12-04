@@ -1,0 +1,52 @@
+/*
+ * 넘겨받기 전체 화면 — 값은 참고 앱 화면 실측(저장소 밖 명세 10 문서 2-9 + 그 캡처의 uiautomator 경계 · PNG 픽셀, 1dp ≈ 1px · sp ≈ px).
+ *   바탕     검정 #000000 전체 화면. 서버 화면은 가로 꽉 · 비율 그대로 · 세로 가운데(lib/agent/remote/trackpad.ts fullscreenBox)
+ *   위       흰 원 44(누르는 자리 48) · 검정 아이콘 — 왼쪽 ← / 오른쪽 사용법 · 더 보기(사이 10). 좌우 16.
+ *            위끝 = 참고 앱 58dp(상태줄을 숨긴 전체 화면에서 대화 머리줄 원과 같은 높이) → 우리 앱 머리줄과 같은 환산: 안전 영역 + 16
+ *   아래     흰 원 48 붙여넣기(왼쪽 16) · 흰 알약 135×54 [다 했어요](가운데, 17 굵게 #000) · 흰 원 48 키보드 숨기기/보기(오른쪽 16)
+ *            알약 아래끝 = 몸짓 막대(24) 위 12 → 안전 영역 + 12, 원은 알약과 가운데 맞춤
+ *   연결 중  흰 빙글이 37(굵기 4) + 16 #B2B2B2 한 줄, 서버 화면 상자 가운데. (닫힘 안내 · '다시 보내는 중'도 이 자리 — 실측 없음, 자리만 재사용)
+ *   더 보기  검정 바탕 메뉴 폭 154, 줄 간격 36(누르는 자리 48), 글 16 #B3B3B3 · 아이콘 #B2B2B2(가운데 x 15) · 글 시작 32. 원 위끝에서 39.5 아래, 오른쪽에서 35.8
+ *   사용법   가림막 검정 30% · 시트 #1C1C1E 높이 50% 위 반지름 32 · 손잡이 28×6 #333335(위 7) · 제목 19 굵게 #E8E8E8(위 48.4) ·
+ *            닫기 원 44 #333335 · ✕ #EBEBEB(위 30.9 · 오른쪽 24) · 목록 위 93 · 좌우 24 · 이름 16 굵게 #E8E8E8 · 설명 14 #99999A(이름 아래 2) · 항목 사이 18
+ * 실측 없는 것: 포인터(커서) 그림(서버 화면 속 기본 화살표를 그림), 트랙패드 켜짐 표시, 닫힘 안내 자리 — 보고에 '실측 대기'.
+ */
+.screen { position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: #000000; color: #ffffff; overscroll-behavior: contain; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.stage { position: absolute; inset: 0; }
+.box { position: absolute; overflow: hidden; touch-action: none; }
+.media { position: absolute; left: 0; top: 0; display: block; max-width: none; transform-origin: 0 0; pointer-events: none; }
+.media:not([src]) { visibility: hidden; }
+.cursor { position: absolute; width: 12px; height: 19px; margin: 0; pointer-events: none; }
+.cursor[data-pressing] { transform: scale(.9); transform-origin: 0 0; }
+
+.wait { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 16px; transform: translate(-50%, -50%); pointer-events: none; }
+/* 도는 표시는 앱 공통 하나(PlanLoading 의 .spin — 키프레임을 따로 두지 않는다). 크기 · 굵기 · 색만 실측 값 */
+.spinner { composes: spin from "../app/plan/PlanLoading.module.css"; box-sizing: border-box; width: 37px; height: 37px; border: 4px solid #ffffff; border-right-color: transparent; border-radius: 50%; }
+.waitText { margin: 0; color: #b2b2b2; font-size: 16px; line-height: 1.2; text-align: center; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+
+.top { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 16px); display: flex; align-items: flex-start; justify-content: space-between; padding: 0 16px; pointer-events: none; }
+.topRight { display: flex; gap: 10px; }
+.round { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #ffffff; color: #000000; cursor: pointer; pointer-events: auto; }
+.round::after, .roundBig::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; }
+.round:focus-visible, .roundBig:focus-visible, .done:focus-visible, .menuItem:focus-visible, .sheetClose:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
+
+.dock { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); display: flex; align-items: center; justify-content: space-between; height: 54px; padding: 0 16px; pointer-events: none; }
+.roundBig { position: relative; display: inline-grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: #ffffff; color: #000000; cursor: pointer; pointer-events: auto; }
+.roundBig:disabled, .done:disabled { opacity: 1 !important; cursor: default; }
+.done { box-sizing: border-box; width: 135px; height: 54px; padding: 0; border: 0; border-radius: 27px; background: #ffffff; color: #000000; font: inherit; font-size: 17px; font-weight: 700; line-height: 1; cursor: pointer; pointer-events: auto; }
+.doneSpace { width: 135px; height: 54px; }
+
+.menu { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 16px + 39.5px); right: 35.8px; display: grid; width: 154px; margin: 0; padding: 0; background: #000000; }
+.menuItem { position: relative; display: flex; align-items: center; height: 36px; padding: 0; padding-left: 32px; border: 0; background: transparent; color: #b3b3b3; font: inherit; font-size: 16px; font-weight: 400; line-height: 1.15; text-align: left; white-space: nowrap; cursor: pointer; }
+.menuItem::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
+.menuIcon { position: absolute; left: 15px; top: 50%; color: #b2b2b2; transform: translate(-50%, -50%); }
+
+.scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .3); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; height: 50%; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: 32px 32px 0 0; background: #1c1c1e; }
+.handle { position: absolute; left: 50%; top: 7px; width: 28px; height: 6px; border-radius: 3px; background: #333335; transform: translateX(-50%); }
+.sheetTitle { margin: 0; padding-top: 48.4px; color: #e8e8e8; font-size: 19px; font-weight: 700; line-height: 1.15; text-align: center; }
+.sheetClose { position: absolute; top: 30.9px; right: 24px; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #333335; color: #ebebeb; cursor: pointer; }
+.helpList { display: grid; gap: 18px; margin: 0; padding: 0 24px; padding-top: calc(93px - 48.4px - 21.85px); padding-bottom: 24px; }
+.helpName { margin: 0; color: #e8e8e8; font-size: 16px; font-weight: 700; line-height: 1.15; }
+.helpLine { margin: 2px 0 0; color: #99999a; font-size: 14px; line-height: 1.12; }

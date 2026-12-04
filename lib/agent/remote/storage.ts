@@ -41,3 +41,14 @@ export function clearSavedRun(planId: string, runId: string) {
   if (typeof window === "undefined") return;
   try { if (readSavedRun(planId)?.runId === runId) window.localStorage.removeItem(agentRunKey(planId)); } catch { /* 없음 */ }
 }
+
+/** 넘겨받기 화면의 트랙패드 모드 — 켜고 끈 것을 이 기기에 기억한다(참고 앱도 기기에 둔다). 글 · 화면은 담지 않는다 */
+export const TRACKPAD_KEY = "oneulstart.agent.trackpad";
+export function readTrackpadMode(): boolean {
+  if (typeof window === "undefined") return false;
+  try { return window.localStorage.getItem(TRACKPAD_KEY) === "1"; } catch { return false; }
+}
+export function writeTrackpadMode(on: boolean) {
+  if (typeof window === "undefined") return;
+  try { window.localStorage.setItem(TRACKPAD_KEY, on ? "1" : "0"); } catch { /* 저장소가 막혀 있으면 이번 화면에서만 */ }
+}
