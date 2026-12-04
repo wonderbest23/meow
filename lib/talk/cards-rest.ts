@@ -1,3 +1,4 @@
+import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkMessage } from "./protocol";
 import type { TalkTool } from "./tools";
 
@@ -129,7 +130,7 @@ export function restHistoryLine(card: RestCard): string {
 
 /** 도구 — 카드를 낸다. 값은 위의 cleanRestCard 를 거친 것만 */
 export const REST_CARD_TOOLS: TalkTool[] = [{
-  name: "show_request_card", status: "ready", activity: "카드 띄우는 중",
+  name: "show_request_card", status: "ready", activity: STATUS_WORDS.command,
   available: (context) => Boolean(context.restCards),
   ends: (result) => (result as { shown?: unknown } | null)?.shown === "login" || (result as { shown?: unknown } | null)?.shown === "otp",
   when: "a site needs the founder's login or a verification code, the founder must register a payment method, the founder wants to see connected apps, or you want to offer 2-4 next things they can tap",
