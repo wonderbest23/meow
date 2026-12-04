@@ -126,11 +126,15 @@ public class OneulDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
     ]
 
-    /// 이 앱의 설정 화면 열기 — 알림을 거절한 뒤 '설정 열기'(23 문서 C-11 알림 묻기 전 화면 틀)
+    /// 이 앱의 설정 화면 열기 — 알림을 거절한 뒤 '설정 열기'(23 문서 C-11 알림 묻기 전 화면 틀).
+    /// target "notifications"(참고 앱 코드 os_settings: notifications · 내 설정 › 알림의 꺼짐 안내 줄) — iOS 16 부터는 이 앱의 알림 설정 화면, 그 전은 앱 설정 화면
     @objc func openSettings(_ call: CAPPluginCall) {
         guard trusted(call) else { return }
+        let notifications = call.getString("target") == "notifications"
         DispatchQueue.main.async {
-            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            var link = UIApplication.openSettingsURLString
+            if notifications, #available(iOS 16.0, *) { link = UIApplication.openNotificationSettingsURLString }
+            if let url = URL(string: link) { UIApplication.shared.open(url) }
             call.resolve()
         }
     }

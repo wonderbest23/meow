@@ -81,6 +81,12 @@ class OneulDevicePlugin : Plugin() {
     @PluginMethod
     fun openSettings(call: PluginCall) {
         if (!trusted(call)) return
+        // target "notifications"(참고 앱 코드 os_settings: notifications · 내 설정 › 알림의 꺼짐 안내 줄) — 이 앱의 알림 설정 화면(안드로이드 8 이상 = 최소 버전 26)
+        if (call.getString("target") == "notifications") {
+            activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            call.resolve()
+            return
+        }
         activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         call.resolve()
     }

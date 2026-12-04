@@ -88,6 +88,14 @@ export async function enableAppPush(): Promise<{ ok: true } | { ok: false; why: 
   return result.granted ? { ok: true } : { ok: false, why: "알림이 꺼져 있어요. 휴대폰 설정 › 오늘창업에서 켤 수 있어요. 메일로는 계속 알려 드려요." };
 }
 
+/** 운영체제 알림 권한(granted · denied · prompt)과 이미 물었는지 — 앱 밖이면 null. 권한 창은 띄우지 않는다(내 설정 › 알림의 꺼짐 안내 줄, lib/push/os-settings.ts) */
+export async function appPushPermission(): Promise<{ permission: string; asked: boolean } | null> {
+  const push = plugin<PushPlugin>("OneulPush");
+  if (!push) return null;
+  const reg = await push.registration().catch(() => null);
+  return reg ? { permission: reg.permission, asked: Boolean(store.get(ASKED)) } : null;
+}
+
 /** 로그아웃 직전(세션이 살아 있을 때) — 그 기기 등록만 지운다 */
 export async function clearAppPush() {
   const push = plugin<PushPlugin>("OneulPush");
