@@ -1,5 +1,6 @@
 "use client";
 
+import { clearAllShownNotices } from "../../../lib/push/web-client";
 import { useState, type ReactNode } from "react";
 import { WORK_ALERT_SWITCHES, type WorkAlertSwitch } from "../../../lib/prefs/settings-menu";
 import styles from "./my.module.css";
@@ -26,6 +27,8 @@ export function WorkAlerts({ initial, children }: { initial: Values | null; /** 
       .then(async (res) => (res.ok ? ((await res.json()) as { prefs?: Values }).prefs ?? null : null)).catch(() => null);
     setValues(saved ? { enabled: saved.enabled, progress: saved.progress, hidden: saved.hidden } : before);
     setBusy(false); setNote(saved ? "saved" : "failed");
+    // 내용 숨김을 켜면 이미 뜬 알림을 모두 닫는다(참고 앱 3절 — lib/push/web-client.ts)
+    if (saved?.hidden && key === "hidden") void clearAllShownNotices();
   };
 
   return <div data-my-work-alerts={values ? "" : "off"} aria-busy={busy || undefined}>

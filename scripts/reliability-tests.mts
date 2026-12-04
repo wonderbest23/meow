@@ -104,7 +104,7 @@ suites.push("approval-card");
 suites.push("talk-cards", "talk-card-parts");
 suites.push("voice-core", "talk-voice-phone");
 suites.push("talk-builtin-tools");
-suites.push("notify-work", "notify-work-wired");
+suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
 suites.push("usage-period");
 suites.push("explore-showcase", "explore-crowdfund");

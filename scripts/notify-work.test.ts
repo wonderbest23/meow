@@ -182,8 +182,8 @@ async function main() {
     assert.equal(doneNight.sms.action, "skip", "울리는 수단은 하나만 — 알림톡이 가면 문자는 가지 않는다");
     assert.equal(doneNight.web_push.action === "send" && doneNight.web_push.sound, false, "밤의 끝 소식은 소리 없이");
     const needNight = plan({ kind: "needs_human", need: "login" }, night);
-    assert.equal(needNight.alimtalk.action, "skip", "밤의 '직접 하실 일'은 아침이면 늦은 소식 — 문자 · 알림톡은 건너뛴다");
-    assert.equal(needNight.sms.action, "skip");
+    assert.equal(needNight.alimtalk.action, "send", "밤의 '직접 하실 일'은 손님이 맡긴 일이 기다리는 것 — 울리는 수단도 바로(명세 04 규칙 17)");
+    assert.equal(needNight.sms.action, "skip", "울리는 수단은 하나만");
     assert.equal(needNight.ios_push.action === "send" && needNight.ios_push.sound, true, "손님이 방금 시킨 일의 '직접 하실 일'은 밤에도 바로");
     const doneDay = plan({ kind: "done" }, NOON);
     assert.equal(doneDay.alimtalk.action, "send");

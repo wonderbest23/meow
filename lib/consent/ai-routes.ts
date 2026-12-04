@@ -106,6 +106,10 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/artifacts/[id]/file", why: "문서 파일 · 그림 받기(GET) — 저장된 내용으로 파일만 그린다, AI 를 부르지 않는다" },
   { path: "/api/artifacts/[id]/state", why: "미니앱 저장 칸 읽기 · 쓰기 — AI 를 부르지 않는다" },
   { path: "/api/talk/link-preview", why: "링크 미리보기(GET) — 말 안 주소 하나의 제목 · 대표 그림 주소만 읽는다(사설 · 내부 주소 막기). AI 를 부르지 않는다" },
+  { path: "/api/push/web-read", why: "(웹) 작업 화면을 열었다 · 내용 숨김 — 다른 기기 알림 닫기, AI 를 부르지 않는다" },
+  { path: "/api/push/dismiss", why: "밀어 지운 알림 기억(48시간) — AI 를 부르지 않는다" },
+  { path: "/api/push/announce", why: "운영자 공지 · 광고 알림(운영자만) — AI 를 부르지 않는다" },
+  { path: "/api/agent/runs/active", why: "진행 중 작업 목록(알림 맞추기) — AI 를 부르지 않는다" },
 ];
 
 const patternCache = new Map<string, RegExp>();
