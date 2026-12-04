@@ -14,10 +14,11 @@ import { cleanTalkCard, cleanTalkMessages, talkHistory, talkKey } from "../lib/t
  * 3) 카드마다 단추 하나
  * 4) 서버 화면을 확대 · 밀어 옮겨도 누른 좌표가 정확하다
  * 5) 이 기기에 적는 대화 기록 — 모양이 틀린 것 · 바깥 주소는 버린다. 다시 들어왔을 때의 한 줄
+ * 6) 생김새는 기존 채팅(/plan/studio)과 같다 — 같은 화면 틀(BusinessAppChrome) · 같은 가운데 기둥 폭 · 색은 토큰만. 값을 실제로 견주는 것은 scripts/ui-rules.mjs 규칙 ④
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const talk = read("app/plan/talk/Talk.tsx"), cards = read("app/plan/talk/TalkCards.tsx"), css = read("app/plan/talk/talk.module.css");
-const runCard = read("components/agent-run-card.tsx"), remote = read("components/agent-remote.tsx"), page = read("app/plan/talk/page.tsx");
+const runCard = read("components/agent-run-card.tsx"), remote = read("components/agent-remote.tsx"), page = read("app/plan/talk/page.tsx"), frameSource = read("app/plan/talk/TalkFrame.tsx");
 /** 여는 중괄호에서 짝이 맞는 닫는 중괄호까지 */
 const braces = (source: string, from: number) => { let depth = 0; for (let i = from; i < source.length; i++) { if (source[i] === "{") depth++; else if (source[i] === "}" && --depth === 0) return source.slice(from, i + 1); } return ""; };
 
@@ -38,7 +39,7 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(!/busy|streaming|waiting/.test(composer.replace(/placeholder=\{[^}]*\}/, "")), "입력창은 답을 기다리는 상태를 보지 않는다");
   // 스타일로도 숨기지 않는다
   for (const rule of css.match(/[^{}]*\.composer[^{}]*\{[^}]*\}/g) ?? []) assert.ok(!/display:\s*none|visibility:\s*hidden|pointer-events:\s*none|opacity:\s*0[;\s}]/.test(rule), `입력창을 숨기는 스타일이 없다 — ${rule.slice(0, 60)}`);
-  assert.ok(/\.composer \{[^}]*z-index: 5/.test(css) && /\.sheet \{[^}]*z-index: 4/.test(css) && /\.sheet \{[^}]*bottom: calc\(76px/.test(css), "시트는 입력창 위에서 끝나고 입력창이 그 위에 있다");
+  assert.ok(/\.composer \{[^}]*z-index: 5/.test(css) && /\.sheet \{[^}]*z-index: 4/.test(css), "입력창이 시트보다 위에 있다(시트가 입력창 위에서 끝나는 것은 6번 — 시트는 대화 칸 안, 입력창은 그 아래)");
   // 고객센터 단추가 보내기 단추를 덮지 않는다(미리보기에서 덮였다)
   assert.equal(supportChatHidden("/plan/talk", false), true, "자율 채팅에서는 떠 있는 고객센터 단추를 숨긴다");
   assert.ok(/aria-label="메시지"/.test(composer) && /aria-label="보내기"/.test(composer));
@@ -137,4 +138,37 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(/어떤 사업을 하고 싶으세요\? 대충 말해도 돼요\./.test(talk) && /const STARTERS = \[[^\]]*\]/.test(talk) && talk.match(/const STARTERS = \[([^\]]*)\]/)![1].split('", "').length === 4, "빈 화면: 한 줄 + 예시 칩 네 개");
 }
 
-console.log("talk-screen: 입력창 · 채팅 안 작업 카드 · 카드 단추 · 확대 좌표 · 기기 기록 통과");
+// ── 6) 생김새는 기존 채팅과 같다(2026-12-04 사장님: "UIUX가 왜 기존 채팅이랑 달라?") ──
+{
+  const intakeCss = read("app/plan/chat/intake.module.css");
+  // 기존 채팅(한 칸 대화)의 가운데 기둥 — 그 숫자를 여기서 읽어 견준다(한쪽만 바뀌면 여기서 걸린다)
+  const studioColumn = intakeCss.match(/\[data-focus\] \.inputContent \{ width: 100%; max-width: (\d+px); padding: \d+px (\d+px)/);
+  const studioComposer = intakeCss.match(/\[data-focus\] \.composer \{ width: 100%; max-width: (\d+px); margin-inline: auto; padding: 0 (\d+px)/);
+  assert.ok(studioColumn && studioComposer && studioColumn[1] === studioComposer[1], "기존 채팅의 기둥 폭을 읽었다");
+  const rule = (selector: string) => { const hit = css.match(new RegExp(`(?:^|\\n)\\.${selector} \\{([^}]*)\\}`)); assert.ok(hit, `자율 채팅 스타일에 .${selector} 가 있다`); return hit![1]; };
+  for (const selector of ["lines", "empty", "dock"]) {
+    assert.ok(new RegExp(`max-width: ${studioColumn![1]};`).test(rule(selector)) && /margin(-inline)?: (0 )?auto/.test(rule(selector)), `.${selector} 는 기존 채팅과 같은 가운데 기둥(${studioColumn![1]}) 안에 있다`);
+    assert.ok(new RegExp(`padding(-inline)?: [^;]*\\b${studioColumn![2]}\\b`).test(rule(selector)), `.${selector} 의 좌우 여백은 기존 채팅과 같다(${studioColumn![2]})`);
+  }
+  // 기둥보다 넓은 max-width 를 어디에도 두지 않는다(옆 창인 시트는 뺀다)
+  for (const [, selector, body] of css.matchAll(/(?:^|\n)\s*([^{}@\n]+) \{([^}]*)\}/g)) {
+    if (/\.sheet\b/.test(selector)) continue;
+    for (const [, value] of body.matchAll(/max-width: (\d+)px/g)) assert.ok(Number(value) <= parseInt(studioColumn![1], 10), `${selector.trim()} 의 max-width ${value}px 가 기둥(${studioColumn![1]})보다 넓다`);
+  }
+  // 같은 화면 틀 — 왼쪽 좁은 줄 · 둥근 판 · 배경 · 서랍은 기존 채팅과 같은 컴포넌트가 그린다(따로 그리지 않는다)
+  assert.ok(/import BusinessAppChrome, \{ type ChromeMenu \} from "\.\.\/BusinessAppChrome"/.test(frameSource) && /<BusinessAppChrome [^>]*showRail=\{false\}[^>]*\bhero\b[^>]*rail=\{/.test(frameSource.replace(/\n\s*/g, " ")), "화면 틀은 기존 채팅과 같은 BusinessAppChrome(좁은 줄 + 그라데이션 판)");
+  assert.ok(/className=\{`\$\{frame\.page\} \$\{styles\.page\}`\}/.test(frameSource) && /import frame from "\.\.\/chat\/page\.module\.css"/.test(frameSource), "바깥 틀(main)도 기존 채팅과 같은 것");
+  assert.ok(/import studio from "\.\.\/studio\/Studio\.module\.css"/.test(frameSource) && ["mHead", "round44", "namePill", "topBar", "chatHead", "bizName", "bizTitle", "tool"].every((name) => frameSource.includes(`studio.${name}`)), "머리줄은 기존 채팅의 머리줄 모양(휴대폰 44 원 · 이름 알약, PC 48 막대)을 그대로 쓴다");
+  // 진짜 화면 · 들어가는 동안 · 로그인 안내가 모두 같은 틀
+  for (const [name, source] of [["Talk.tsx", talk], ["loading.tsx", read("app/plan/talk/loading.tsx")], ["TalkLogin.tsx", read("app/plan/talk/TalkLogin.tsx")]]) assert.ok(/<TalkFrame /.test(source) && !/<main/.test(source), `${name} 는 TalkFrame 안에 그린다`);
+  // 색은 토큰만 · 공용 단추의 글자를 덮지 않는다(운영 빌드에서 단추 글자가 가늘어졌다)
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(bare), "자율 채팅 스타일에 날 색이 없다(--app-* 토큰만)");
+  assert.ok(!/\.page :is\([^)]*button[^)]*\) \{[^}]*font:/.test(bare) && !/\.page button \{[^}]*font/.test(bare), "화면 전체의 단추 글자를 덮어쓰지 않는다(AppButton 글자가 바뀐다)");
+  assert.ok(!/\.page::before/.test(bare), "배경은 화면 틀(AppChrome .hero)이 맡는다 — 따로 그리지 않는다");
+  // 결과물 시트는 대화 칸 안에서 열린다 — 입력창은 그 칸 밖(아래)이라 가려질 수 없다
+  const room = talk.indexOf("className={styles.room}"), sheetAt = talk.indexOf("data-talk-sheet"), dock = talk.indexOf("className={styles.dock}");
+  assert.ok(room > 0 && room < sheetAt && sheetAt < dock && /\.room \{[^}]*position: relative/.test(css), "시트는 대화 칸(.room) 안, 입력창(.dock)은 그 아래");
+}
+
+console.log("talk-screen: 입력창 · 채팅 안 작업 카드 · 카드 단추 · 확대 좌표 · 기기 기록 · 기존 채팅과 같은 생김새 통과");
