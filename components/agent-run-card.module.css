@@ -67,6 +67,8 @@
  * 휴대폰에서 카드 전체가 화면의 55~65%쯤 되게 창 높이를 잡는다(대화 위쪽과 입력창이 남는다).
  */
 .inline { max-width: none; gap: 10px; padding: 12px; scroll-margin: 12px 0 12px; }
+/* 승인 카드 차례 — 틀(테두리 · 바탕 · 상태 알약)이 없다. 카드 한 장(agent-approval-card) + 다음 말풍선의 질문만 */
+.approval { display: grid; width: 100%; min-width: 0; scroll-margin: 12px 0 12px; }
 /* 대화 안에서는 바탕을 대화 카드와 같은 색으로 두고(뒤 배경 빛이 비치지 않게), 손님 차례는 테두리로 알린다 */
 .inline[data-turn] { background: var(--app-surface); border-color: var(--app-accent); box-shadow: 0 0 0 1px var(--app-accent); }
 .inline .screen[data-live] { border-color: var(--app-line-strong); border-width: 1px; }

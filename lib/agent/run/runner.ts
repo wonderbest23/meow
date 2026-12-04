@@ -4,7 +4,8 @@ import { prepareFields } from "../fill";
 import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, identityScreenShown, type IdentityStep } from "../identity";
 import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
-import { APPROVE_OPTIONS, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, STEP_OPTIONS, stepKey, urlAllowed, type GuardAsk } from "./guard";
+import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
+import { approvalPairs, approvalSite, verbForButton } from "./approval";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
 import { loginSaveAllowed } from "./site-policy";
@@ -569,7 +570,13 @@ export class AgentRun {
     const retry = last?.by === "human" && last.reason === reason && ask.kind !== "approve";
     // 연결하기 작업은 저장을 따로 묻지 않는다(연결이 곧 동의) — 끝날 때 넣는다
     const offerSave = ask.kind === "login" && Boolean(this.opts.sealed) && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url);
-    const request = this.open({ kind: ask.kind, reason, message: ask.message || askMessage(reason), ...(ask.kind === "approve" ? { options: [...(ask.autonomy ? STEP_OPTIONS : APPROVE_OPTIONS[ask.tier ?? "hand"])] } : {}), ...(offerSave ? { offerSave: true } : {}), ...(retry ? { retry: true } : {}) });
+    /*
+     * 승인 카드의 자료(참고 앱 실측 — 저장소 밖 명세 09 §3): 사이트 주소 한 줄 · 지금 화면에 채워진 칸의 이름–값 · 단추 동사 한 단어.
+     * 이름–값은 두뇌가 본 화면(observe — 금고 값 · 본인확인 칸은 이미 비워 둔 것)에서 읽고, 민감한 칸 · 값은 approval.ts 가 뺀다. 다른 사이트를 여는 걸음이면 그 사이트의 주소
+     */
+    const verb = ask.kind === "approve" ? ask.verb ?? verbForButton(ask.label ?? "", reason) : "";
+    const approval = ask.kind === "approve" ? { options: approveOptions(verb), verb, site: approvalSite(action?.kind === "navigate" && ask.autonomy ? action.url : observation.url), pairs: action?.kind === "navigate" && ask.autonomy ? [] : approvalPairs(observation.elements) } : {};
+    const request = this.open({ kind: ask.kind, reason, message: ask.message || askMessage(reason), ...approval, ...(offerSave ? { offerSave: true } : {}), ...(retry ? { retry: true } : {}) });
     if (ask.kind === "approve" && ask.autonomy && action) {
       // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다
       this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };

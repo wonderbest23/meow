@@ -250,7 +250,8 @@ async function main() {
     assert.match(card, /new IntersectionObserver\(/, "그림 칸이 화면 안에 들어와 있는가");
     assert.match(card, /document\.visibilityState === "visible"/, "앱이 앞에 있는가");
     assert.match(card, /link\.current\?\.view\?\.\(on\)/, "바뀐 보임을 연결에 알린다");
-    assert.match(card, /const on = Boolean\(look\.node\) && look\.inView && look\.front;/, "세 가지가 모두 참일 때만 켬");
+    // 승인 · 열기 전 서버 브라우저 카드가 화면 안에 있으면 그 썸네일이 서버 화면이다(명세 09 §5-1 · 10 §4-3) — 그림 칸이 없어도 보이는 것으로(scripts/talk-cards.test.ts 4-1)
+    assert.match(card, /const on = \(\(Boolean\(look\.node\) && look\.inView\) \|\| look\.card\) && look\.front;/, "(그림 칸이 화면 안 또는 썸네일 카드가 화면 안) 이고 앱이 앞일 때만 켬");
     const live = read("lib/agent/remote/live.ts");
     assert.match(live, /ws\.binaryType = "arraybuffer"/);
     assert.match(live, /say\(\{ type: "ack", seq: wire\.seq \}\)/);

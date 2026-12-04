@@ -1,0 +1,43 @@
+"use client";
+
+import { AgentApprovalCard, type ApprovalView } from "../../../components/agent-approval-card";
+import { AgentBrowserCard } from "../../../components/agent-browser-card";
+import { AgentChoiceCard, type ChoiceView } from "../../../components/agent-choice-card";
+import theme from "../../../components/workspace-theme.module.css";
+import { approvalSaid } from "../../../lib/agent/run/approval";
+import { TalkFrame } from "../../plan/talk/TalkFrame";
+import styles from "../../plan/talk/talk.module.css";
+
+/* 가짜 신청서 화면(썸네일 자리) — 실제 화면 캡처 대신 그린 그림 */
+const THUMB = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="390" height="390"><rect width="390" height="390" fill="#fff"/><rect width="390" height="40" fill="#1f4fb3"/><rect x="20" y="70" width="350" height="36" rx="6" fill="#f1f3f5"/><rect x="20" y="126" width="350" height="36" rx="6" fill="#f1f3f5"/><rect x="20" y="300" width="350" height="44" rx="8" fill="#1f4fb3"/></svg>')}`;
+/* 이름–값에는 민감한 값(인증번호 · 연락처 · 카드 모양)을 일부러 섞는다 — 화면에 보이면 PR 검사가 막는다 */
+const VIEW: ApprovalView = {
+  title: "예약 문의 보내기", emoji: "📅", site: "dalbit.example/free/hongdae", thumb: THUMB, verb: "보내기",
+  pairs: [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }, { name: "인증번호", value: "123456" }, { name: "메모", value: "010-0000-0000" }, { name: "요청", value: "4111 1111 1111 1111" }],
+  question: "'예약 문의 보내기' 버튼을 누르려고 해요. 눌러도 될까요?",
+};
+const CHOICE: ChoiceView = { question: "어느 것을 볼까요?", options: [{ id: "o1", label: "강남점 안내" }, { id: "o2", label: "홍대점 안내" }, { id: "o3", label: "회원 가격" }] };
+const pending = () => new Promise<never>(() => undefined);
+
+/* /plan 화면과 같은 바깥 표식(app/plan/layout.tsx 의 plan-ui · 테마) — 없으면 globals.css 의 사이트 전역 단추 정규화(모서리 · 굵기 !important)가 카드 단추를 덮는다 */
+export default function TalkCardsFixture() {
+  return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light" data-talk-cards-preview><style>{"body:has([data-talk-cards-preview]) .support-chat-widget { display: none; }"}</style><TalkFrame title="대화 카드 확인" state="thread">
+    <div className={styles.stage}><div className={styles.room}><div className={styles.thread} data-talk-thread>
+      <div className={styles.lines}>
+        <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점에 예약 문의 보내 줘</p></div>
+        <div className={styles.turn} data-talk-message="assistant"><p className={styles.ai}>네, 맡을게요. 문의를 채우고 보내기 전에 여쭤볼게요.</p></div>
+        {/* 4-1 승인 카드 — 답 기다릴 때 · 답한 뒤 */}
+        <div className={styles.turn} data-card-fixture="approval-waiting"><AgentApprovalCard view={VIEW} questionClassName={styles.ai} onAnswer={pending} /></div>
+        <div className={styles.turn} data-card-fixture="approval-answered"><AgentApprovalCard view={VIEW} chosen="decline" questionClassName={styles.ai} /></div>
+        <div className={styles.mine}><p className={styles.me} data-talk-message="user">{approvalSaid(VIEW.verb, "decline")}</p></div>
+        {/* 4-2 선택지 카드 — 고르기 전 · 고른 뒤 */}
+        <div className={styles.turn} data-card-fixture="choice-waiting"><AgentChoiceCard view={CHOICE} onChoose={pending} /></div>
+        <div className={styles.turn} data-card-fixture="choice-answered"><AgentChoiceCard view={CHOICE} chosen="o2" /></div>
+        <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점 안내</p></div>
+        {/* 4-3 서버 브라우저 카드 — 넘겨받는 중 · 끝(만료) */}
+        <div className={styles.turn} data-card-fixture="browser-live"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} since={Date.now() - 65_000} onOpen={() => undefined} /></div>
+        <div className={styles.turn} data-card-fixture="browser-expired"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} expired /></div>
+      </div>
+    </div></div></div>
+  </TalkFrame></div>;
+}
