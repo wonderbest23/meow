@@ -1,5 +1,6 @@
 import { callCardHistory, cleanCallCard } from "./call-card";
 import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
+import { cleanScheduleCard, scheduleCardLine } from "../schedule/card";
 import type { WorkCard } from "../work/checklist";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkRow, TalkTaskOutcome } from "./protocol";
 
@@ -71,6 +72,7 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
   }
   if (card.kind === "call") return cleanCallCard(card);
   if (card.kind === "browser") { const emoji = cleanApprovalEmoji(card.emoji); return { kind: "browser", id: card.id, title: card.title, line: card.line, ...(emoji ? { emoji } : {}) }; }
+  if (card.kind === "schedule") return cleanScheduleCard(card);
   if (card.kind === "documents") { const work = cleanWorkCard(card.card); return work ? { kind: "documents", id: card.id, title: card.title, line: card.line, card: work, ...(str(card.note, 4000) && card.note ? { note: card.note } : {}) } : null; }
   if (!str(card.planId, 120)) return null;
   if (card.kind === "task") return str(card.recipeId, 60) && href(card.href) ? { kind: "task", id: card.id, planId: card.planId, recipeId: card.recipeId, title: card.title, line: card.line, rows: cleanRows(card.rows), startable: card.startable === true, href: card.href, ...(typeof (card.identity as { app?: unknown } | undefined)?.app === "string" ? { identity: { app: ((card.identity as { app: string }).app).slice(0, 20) } } : {}), ...(cleanOutcome(card.outcome) ? { outcome: cleanOutcome(card.outcome)! } : {}) } : null;
@@ -134,6 +136,8 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       ? `(화면 넘겨받기 카드: ${card.title} — 끝남)`
       : card.kind === "call"
       ? callCardHistory(card)
+      : card.kind === "schedule"
+      ? scheduleCardLine(card)
       : card.kind === "documents"
       ? `(서류 목록 board ${card.card.boardId}: ${card.title} — ${card.line}${documentsAsk(card.card)})`
       : card.kind === "task" && card.outcome

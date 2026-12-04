@@ -14,6 +14,8 @@ import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/tal
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import { TalkCallCard, type CallSave } from "./TalkCall";
+import { TalkScheduleCard } from "./TalkScheduleCard";
+import { TalkPushAsk } from "./TalkPushAsk";
 import styles from "./talk.module.css";
 
 /*
@@ -48,6 +50,7 @@ export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, on
   </div>;
   // 답한 선택지 카드 — 고른 줄 ✓ · 나머지 흐림(못 누름). 끝난 서버 브라우저 카드 — 흐린 썸네일(이 기기 메모리의 썸네일이 있으면) · 흰 '만료됨 · 다시 열기'
   if (card.kind === "choice") return <div className={styles.run} data-talk-card="choice"><AgentChoiceCard view={{ question: card.question, options: card.options }} chosen={card.chosen} /></div>;
+  if (card.kind === "schedule") return <TalkScheduleCard card={card} onKept={onKept} />;
   if (card.kind === "browser") return <div className={styles.run} data-talk-card="browser"><AgentBrowserCard title={card.title} {...(card.emoji ? { emoji: card.emoji } : {})} line={card.line} {...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {})} expired onReopen={() => onSay(BROWSER_REOPEN_SAID)} reopened={reopened} /></div>;
   if (card.kind === "call") return onCall ? <TalkCallCard card={card} onCall={onCall} onApproved={onApproved} onLine={onLine} /> : null;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
@@ -56,7 +59,8 @@ export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, on
     : <ConfirmPlanCard card={card} onOpen={onOpen} onPlanReady={onPlanReady} />;
   // 서류 카드도 지난 것은 접힌 한 줄(일 · 값 요약 카드와 같은 규칙 — 마지막 하나만 살아 있다)
   if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={`준비 ${card.card.ready}/${card.card.total}`} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
-  if (card.kind === "work") return <WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} />;
+  // 서버 작업이 시작된 일 카드 아래 — 처음 한 번 브라우저 알림 켜기 질문(TalkPushAsk — 꺼져 있으면 아무것도 안 그림)
+  if (card.kind === "work") return <><WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} />{live && card.runId && !card.outcome ? <TalkPushAsk /> : null}</>;
   return <ValuesCard card={card} live={live} onOpen={onOpen} />;
 }
 
