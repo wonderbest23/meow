@@ -172,7 +172,8 @@ async function main() {
     assert.ok(auth.ok);
     const a = h.sink();
     const session = h.core.attach(id, auth.exp, a.out);
-    assert.equal(a.got[0].event, "state"); assert.equal((a.got[0].data as PublicRun).status, "needs_human");
+    assert.equal(a.got[0].event, "hello", "맨 먼저 받는 입력 · 살아 있음 간격을 알린다(예전 화면은 모르는 사건이라 버린다)");
+    assert.equal(a.got[1].event, "state"); assert.equal((a.got[1].data as PublicRun).status, "needs_human");
     // 손님이 넘겨받아 로그인한다
     session.onMessage(await h.tapMessage(site, "아이디")); await tick();
     session.onMessage({ type: "input", input: { type: "text", text: HUMAN_TEXT } }); await tick();

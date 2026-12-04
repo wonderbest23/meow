@@ -1,25 +1,25 @@
 "use client";
 
 /*
- * 첫 화면(2026-10-23 승인 디자인) — 큰 제목, 내 말로 적는 입력 카드, 결과물 진열 띠.
+ * 첫 화면(2026-12-04 참고 사이트 구조로 다시 짬 · 배경은 2026-11-20 우주 시안 그대로) — 화면 가득한 영상 판 위에 큰 제목 · 부제, 아래 끝에 입력 카드, 맨 아래 화살표.
+ * 실측 기록: 저장소 밖 실측 기록 「11-소개사이트-실측-2026-12-04」 3장.
+ *   판: 좌우 12~23px 띄우고(화면 폭의 1.6%) 아래 모서리만 40~81px 둥글게(5.6%), 높이는 화면 − 16~32px.
+ *   제목 36~56px · 줄높이 1.3 · 자간 −0.03em, 부제 18~24px 굵게 · 제목 아래 9~13px.
+ *   움직임: 제목 · 부제 0.9초 동안 24px 아래에서 떠오름(cubic-bezier(.22,1,.36,1)), 화살표 0.6초 나타남 + 2.4초마다 4px 끄덕임. 움직임 줄이기면 모두 멈춘다.
+ * 배경(영상 · 포스터 · 가림막 그라데이션 · 바탕색)은 바꾸지 않는다 — 규칙 시험 scripts/home-landing-rules.test.ts 가 값을 지킨다.
+ * 참고 사이트에는 첫 화면에 입력칸이 없지만, 우리 첫 화면의 시작 입력(적고 보내면 새 대화로)은 그대로 둔다.
  *
  * 입력 카드는 진짜 입력칸이다. 적고 보내면 새 대화(작업실이 켜져 있으면 /plan/studio?new=1&idea=…, 아니면 /plan/chat?new=1&idea=…)로 가서 적은 말이 첫 메시지로 이어진다.
  * 로그인 화면을 거치며 주소의 idea 가 빠질 수 있어 같은 글을 sessionStorage('oneul-landing-idea', {text, at})에도 잠깐 맡긴다.
  * 비어 있으면 지금처럼 새 대화만 연다.
- *
- * 움직임 값은 base44 첫 화면에서 잰 것: 글자 치기 45ms·지우기 25ms·다 친 뒤 2초 쉼·다음 예시 전 0.4초·시작 0.5초 뒤,
- * 진열 띠는 7초마다 다음 탭, 화면(브라우저 틀·휴대폰 틀)마다 90ms 차이로 '끊어 바꾸기'(사라짐 60ms → 나타남 160ms).
- * 탭마다 화면 안 그림이 움직인다(2026-10-24 사장님: 그림이 가만히 있어 무엇을 보여 주는지 안 보인다) —
- * 맨 위를 0.8초 보여 주고 → 3초 동안 천천히 아래로 내려 강조할 곳까지 → 그곳으로 살짝 당겨 보며(1.16배) 작은 이름표를 띄우고 → 잠깐 머문 뒤 다음 탭.
- * 움직임 줄이기 설정이면 예시 문장을 그대로 두고, 띠도 저절로 넘기지 않으며, 그림은 맨 위에 둔 채 이름표만 보여 준다.
- * 입력칸에 초점이 있는 동안에는 그 자리에 멈춘다(글을 쓰는 중에 바뀌지 않게). 마우스 올림으로는 멈추지 않는다 — PC 에서 진열을 보려고 내리면 마우스가 늘 그 위에 있어 '안 움직인다'고 보였다(2026-11-02 사장님).
+ * 예시 문장 치기 값은 base44 첫 화면에서 잰 것: 글자 치기 45ms · 지우기 25ms · 다 친 뒤 2초 쉼 · 다음 예시 전 0.4초 · 시작 0.5초 뒤.
+ * 입력칸에 초점이 있는 동안에는 예시를 멈춘다(글을 쓰는 중에 바뀌지 않게).
  */
-import { Children, cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { composerEnterSends } from "../app/plan/chat/intake-ui/guidance";
 import { newChatEntryHref, newChatHref } from "../lib/plan-builder/studio";
 import { LANDING_IDEA_MAX, normalizeLandingIdea, stashLandingIdea } from "../lib/plan-builder/landing-idea";
-import { IphoneMockup } from "./iphone-mockup";
 import styles from "./home-prompt-hero.module.css";
 import { meaninglessText, NOT_A_BUSINESS_HINT } from "../lib/plan-builder/meaningless-text";
 
@@ -35,7 +35,7 @@ const PROMPTS = [
 
 /*
  * 입력 카드 아래 작은 단추 — 누르면 바로 대화를 시작한다(보내기를 한 번 더 누르지 않게, 2026-11-21 사장님).
- * 앞의 둘은 예시 문장을 첫 말로 보내고, '아직 없어요'는 아래 구간의 '아이디어가 아직 없어요' 카드와 같은 입구(사업안 추천받기)로 간다.
+ * 앞의 둘은 예시 문장을 첫 말로 보내고, '아직 없어요'는 아래 구간의 '아이디어가 아직 없어요'와 같은 입구(사업안 추천받기)로 간다.
  */
 const STARTERS: Array<{ label: string; idea?: string }> = [
   { label: "동네 가게", idea: PROMPTS[0] },
@@ -47,117 +47,14 @@ const STARTERS: Array<{ label: string; idea?: string }> = [
  * 첫 화면 배경 영상(2026-11-20) — 블랙홀 주위를 도는 시각화. 출처 NASA/JPL-Caltech/R. Hurt (IPAC), svs.gsfc.nasa.gov/14619.
  * JPL 이용 정책: 출처를 적고, NASA·JPL·Caltech 이 우리를 보증하는 것처럼 보이게 쓰지 않는다. 원본 4K 를 1080p(3.9MB)·720p(1.6MB)로 줄였다.
  */
-const SPACE_VIDEO = { wide: "/home/blackhole-1080.mp4", narrow: "/home/blackhole-720.mp4", poster: "/home/blackhole-poster.jpg" };
-
-/** 강조할 곳 — 그림 높이에 대한 위·아래 끝(%)과 가로 가운데(%, 기본 50) */
-type ShowcaseFocus = { top: number; bottom: number; x?: number };
-type ShowcaseItem = { src: string; alt: string; width: number; height: number; focus: ShowcaseFocus };
-/* 화면 두 칸 — 컴퓨터 화면(브라우저 틀)과 휴대폰 화면(아이폰 틀). 휴대폰 너비에서는 아이폰 틀 한 장만 크게 */
-type ShowcaseSlot = "screen" | "phone";
-const SLOTS: ShowcaseSlot[] = ["screen", "phone"];
-const S = "/home-media/showcase";
-/*
- * 그림은 한 화면보다 길게(아래로 내려 볼 수 있게) 찍었다 — 앱 머리줄이 맨 위에 있다.
- * 컴퓨터 화면: 1280×2000 화면을 찍어 1600×2500 으로. 틀 안에는 위 16:10(1280×800)만 보이고 아래로 내려 간다.
- * 휴대폰 화면: 390×(1720~2400) 화면을 찍어 너비 780 으로. 틀 안에는 상태 표시줄 아래 390×790 만 보인다. 컴퓨터 화면을 줄여 넣지 않는다.
- */
-const screen = (name: string, alt: string, focus: ShowcaseFocus, height = 2500): ShowcaseItem => ({ src: `${S}/${name}.webp`, alt, width: 1600, height, focus });
-const phone = (name: string, cssHeight: number, alt: string, focus: ShowcaseFocus): ShowcaseItem => ({ src: `${S}/${name}.webp`, alt, width: 780, height: cssHeight * 2, focus });
-/** 보이는 칸의 높이 ÷ 너비 — 컴퓨터 화면 16:10, 휴대폰 화면 390×790 */
-const VIEW_RATIO: Record<ShowcaseSlot, number> = { screen: 10 / 16, phone: 790 / 390 };
-
-/*
- * 진열 띠 — 실제 AI로 만든 예시 사업('퇴근필라', 동네 직장인을 위한 4인 소그룹 기구 필라테스 · lib/plan-builder/samples/pilates.ts)의 실제 화면만 쓴다.
- * lovable 구조 7단계(2026-11-01)에 새 작업실 화면(라이트)으로 다시 찍음 — 합성 개발 서버(scripts/preview/dev.sh), AI 비용 0원.
- * 대화로 답한 주 2회 정기권 월 220,000원·회원 1명당 변동비 15,000원·월 고정비 450만 원·예산 4,000만 원으로 만든 계획서·한 장 요약·홈페이지·시작 준비 그대로다.
- * 한 장 요약 두 장은 2026-11-13에 예시 화면(sample_pilates)에서 다시 찍었다 — 첫 달 가정 문구가 바뀌어서. 컴퓨터 화면은 1280×1248(왼쪽 '예시 사업이에요'가 첫 화면에 보이게).
- * 탭마다 컴퓨터 화면과 '같은 탭'의 휴대폰 화면(390 너비로 따로 찍은 것)을 함께 보여 준다.
- * focus 는 찍을 때 강조할 요소의 실제 위치를 재서 넣었다(그림 높이·너비에 대한 %).
- * note 는 강조할 곳에 띄우는 작은 이름표(14자 안) — 그림 대체 글에도 같은 내용이 들어 있어 낭독기에는 읽히지 않게 둔다.
- * 설명 문장·출처 안내 줄은 두지 않는다(2026-10-23 사장님: 군더더기).
- * 발표 자료(PPT)는 결제 제공 범위가 아니라서 탭에 두지 않는다(lib/plan-builder/deck-availability.ts).
- */
-const EXAMPLE = "실제 AI로 만든 예시 사업 ‘퇴근필라’";
-const SHOWCASE: Array<{ label: string; note: string } & Record<ShowcaseSlot, ShowcaseItem>> = [
-  {
-    label: "계획서",
-    note: "회원 22명이면 본전",
-    screen: screen("pilates-plan-tall", `${EXAMPLE}의 사업계획서 작업실 — 왼쪽 대화에는 '정기권 가격을 240,000원으로 올려 줘' 요청과 판매 가격 220,000원을 240,000원으로 바꾸는 확인 카드, 오른쪽 1장 사업 개요에는 4인 기구 필라테스 주 2회 정기권(월 220,000원) 표와 '숫자로 본 시작 조건': 회원 1명당 공헌이익 205,000원, 손익분기 월 정기 회원 22명(매출 4,840,000원)`, { top: 82.5, bottom: 85.6, x: 67 }),
-    phone: phone("pilates-plan-tall-m", 2400, `${EXAMPLE}의 사업계획서를 휴대폰으로 본 화면 — 제공가치(대형 센터와 1:1 레슨 사이), 경쟁우위(정원 4명·퇴근 시간 고정 타임), '숫자로 본 시작 조건': 회원 1명당 공헌이익 205,000원, 손익분기 월 정기 회원 22명(매출 4,840,000원), 전 타임 만석 시 약 72명`, { top: 56, bottom: 60.1 }),
-  },
-  {
-    label: "한 장 요약",
-    note: "첫 달·본전 계산",
-    screen: screen("pilates-summary-tall", `${EXAMPLE}의 한 장 요약 — 사업과 고객, 제공안과 판매(4인 소그룹 주 2회 정기권 220,000원), 수익 구조와 계획 계산(첫 달 조심스러운 경우(본전의 절반만 팔릴 때) 11명 등록 / 한 달 -2,245,000원, 손익분기 월 22명 / 매출 4,840,000원), 다음 행동과 확인 기준`, { top: 35.9, bottom: 51.3, x: 67 }, 1560),
-    phone: phone("pilates-summary-tall-m", 1720, `${EXAMPLE}의 한 장 요약을 휴대폰으로 본 화면 — '퇴근 후, 붐비지 않는 4인 기구 필라테스', 첫 달 가정(조심스러운 경우(본전의 절반만 팔릴 때) 11명 등록 / 한 달 -2,245,000원), 손익분기 월 22명 / 매출 4,840,000원, 다음 행동과 확인 기준`, { top: 38.6, bottom: 59.3 }),
-  },
-  {
-    label: "홈페이지",
-    note: "손님이 고르는 수업",
-    screen: screen("pilates-homepage-tall", `계획서로 만든 ${EXAMPLE} 홈페이지 — '퇴근 후, 붐비지 않는 4인 기구 필라테스' 제목과 수업·날짜 고르기·체험 예약, 한 타임 최대 4명·50분 수업·하루 6타임, 고를 수 있는 수업(저녁 소그룹·낮 소그룹·첫 체험 수업)`, { top: 59.2, bottom: 83, x: 50 }),
-    phone: phone("pilates-homepage-tall-m", 2400, `손님이 휴대폰으로 보는 ${EXAMPLE} 홈페이지 — 체험 예약 단추, 스튜디오 둘러보기, 한 타임 최대 4명·50분·하루 6타임, 고를 수 있는 수업(저녁 소그룹·낮 소그룹·첫 체험 수업), '대형 센터보다 한산하고 1:1보다 부담 없는 수업'`, { top: 48.5, bottom: 64 }),
-  },
-  {
-    label: "시작 준비",
-    note: "할 일 10단계",
-    screen: screen("pilates-launch-tall", `${EXAMPLE}의 시작 준비 — 2/10 '작게 시작할 범위를 정해요'와 전체 과정 10단계: 팔고 싶은 상품 정하기(마침), 작게 시작할 범위, 체육시설업 시작 준비와 신고 순서, 사업장 계약 조건, 사업자등록, 세금 관리, 홈페이지 공개, 주문·결제 점검, 첫 홍보, 운영 결과로 개선`, { top: 34.3, bottom: 58, x: 67 }),
-    phone: phone("pilates-launch-tall-m", 1720, `${EXAMPLE}의 시작 준비를 휴대폰으로 본 화면 — 2/10 '작게 시작할 범위를 정해요'와 전체 과정 10단계: 체육시설업 시작 준비와 신고 순서, 사업장 계약 조건, 사업자등록, 세금 관리, 홈페이지 공개, 주문·결제 점검, 첫 홍보`, { top: 36.4, bottom: 66 }),
-  },
-];
-
-type Slot = { set: number; phase: "hold" | "gone" | "enter" };
-
-/** 진열 띠가 다음 탭으로 넘어가는 간격 — 화면 안 움직임과 진행 막대가 이 한 번에 맞춰 돈다(박자는 home-prompt-hero.module.css 의 @keyframes showcase-move) */
-const ADVANCE_MS = 7000;
-/** 강조할 곳으로 당겨 보는 배율 */
-const ZOOM = 1.16;
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-
-/*
- * 화면 안 움직임 값 — 모두 그림 크기에 대한 비율이라 틀 크기가 달라도 같다.
- * --ty: 아래로 내리는 거리(그림 높이의 %), 강조할 곳의 가운데가 보이는 칸의 56% 높이에 오게(끝을 넘지 않게).
- * --ox/--oy: 당겨 보는 중심 = 강조할 곳의 가운데. 내린 뒤 그 점을 중심으로 키우므로 강조할 곳이 제자리에서 커진다.
- * --chip-x/--chip-y: 이름표 자리(보이는 칸의 %) — 키운 뒤 강조할 곳의 위 끝 바로 위.
- */
-function motionVars(item: ShowcaseItem, kind: ShowcaseSlot): CSSProperties {
-  const view = Math.min(1, VIEW_RATIO[kind] / (item.height / item.width));
-  const top = item.focus.top / 100, bottom = item.focus.bottom / 100, x = item.focus.x ?? 50;
-  const center = (top + bottom) / 2;
-  const ty = clamp(0.56 * view - center, -(1 - view), 0);
-  const centerInView = (center + ty) / view;
-  /*
-   * 휴대폰 화면은 당겨 보지 않는다 — 390 너비 화면을 1.16배로 키우면 양옆 여백과 머리줄 끝('대화로 고치기')이 잘렸다(모바일 점검 r37).
-   * 컴퓨터 화면(넓은 그림)만 강조할 곳을 당겨 본다.
-   */
-  const zoom = kind === "phone" ? 1 : ZOOM;
-  const chipY = clamp(centerInView - ((bottom - top) / 2) * zoom / view, 0.14, 0.8);
-  return {
-    "--ty": `${(ty * 100).toFixed(2)}%`,
-    "--zoom": zoom,
-    "--ox": `${x}%`,
-    "--oy": `${(center * 100).toFixed(2)}%`,
-    "--chip-x": `${clamp(x, 22, 78)}%`,
-    "--chip-y": `${(chipY * 100).toFixed(2)}%`,
-    "--showcase-ms": `${ADVANCE_MS}ms`,
-  } as CSSProperties;
-}
-
-/** 틀 안의 보이는 칸 — 긴 그림이 그 안에서 내려가고 커진다. 움직이는 것은 transform·opacity 뿐이라 둘레가 밀리지 않는다 */
-function ShowcaseView({ item, kind, note, loading }: { item: ShowcaseItem; kind: ShowcaseSlot; note: string; loading: "eager" | "lazy" }) {
-  return <>
-    <div className={styles.track} style={motionVars(item, kind)}>
-      <img src={item.src} alt={item.alt} width={item.width} height={item.height} loading={loading} decoding="async" />
-    </div>
-    <span className={styles.chip} style={motionVars(item, kind)} aria-hidden="true">{note}</span>
-  </>;
-}
+export const SPACE_VIDEO = { wide: "/home/blackhole-1080.mp4", narrow: "/home/blackhole-720.mp4", poster: "/home/blackhole-poster.jpg" };
 
 /*
  * 가운뎃점(·)으로 이은 낱말('계획서·홈페이지·개업')은 한 덩어리로 — 휴대폰에서 '·개업'처럼 점부터 새 줄이 시작됐다(2026-10-24).
  * 점 앞뒤에 줄바꿈 금지 문자(U+2060)를 넣는다. 관리자 문구(글·<br/> 조각)도 같은 규칙으로.
  */
 function glueDots(node: ReactNode): ReactNode {
-  if (typeof node === "string") return node.replace(/·/g, "\u2060·\u2060");
+  if (typeof node === "string") return node.replace(/·/g, "⁠·⁠");
   if (Array.isArray(node)) return Children.map(node, glueDots);
   if (isValidElement<{ children?: ReactNode }>(node) && node.props.children !== undefined) return cloneElement(node as ReactElement<{ children?: ReactNode }>, undefined, glueDots(node.props.children));
   return node;
@@ -176,14 +73,6 @@ export function rememberLandingIdea(text: string) {
 }
 
 /** signedIn — 예전 '로그인해도 이어져요' 안내용(2026-10-24 군더더기라 걷음). 부르는 쪽 호환을 위해 받기만 한다 */
-/* 제목에서 처음 나오는 '사업'에만 옅은 파랑 그라데이션을 천천히 흘린다(대표 요청 2026-10-23, 토스처럼 모던하게) — 문구는 운영 화면에서 바뀔 수 있어 낱말을 찾아 감싼다 */
-const ACCENT_WORD = "사업";
-function accentLine(line: string, active: boolean): ReactNode {
-  const at = active ? line.indexOf(ACCENT_WORD) : -1;
-  if (at < 0) return line;
-  return <>{line.slice(0, at)}<span className={styles.accent}>{ACCENT_WORD}</span>{line.slice(at + ACCENT_WORD.length)}</>;
-}
-
 export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string; subtitle: ReactNode; hidden?: string[]; signedIn?: boolean | null }) {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
@@ -194,24 +83,10 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
   const [typed, setTyped] = useState("");
   /* 배경 영상 주소 — 화면이 붙은 뒤에만 정한다(서버 화면·움직임 줄이기·데이터 절약에서는 멈춘 그림만) */
   const [spaceVideo, setSpaceVideo] = useState("");
-  const [tab, setTab] = useState(0);
-  /* 탭을 직접 고른 뒤 — 저절로 넘기지 않고 그 탭의 움직임만 한 번 보여 준 뒤 끝 장면에 머문다 */
-  const [manual, setManual] = useState(false);
-  /* 움직임을 처음부터 다시 돌릴 때마다 하나씩 — 화면 안 움직임과 진행 막대를 같은 순간에 새로 시작한다 */
-  const [run, setRun] = useState(0);
-  const [slots, setSlots] = useState<Slot[]>(() => SLOTS.map(() => ({ set: 0, phase: "hold" })));
   const textarea = useRef<HTMLTextAreaElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const timers = useRef(new Set<number>());
   /** 마지막으로 친 예시 번호 — 입력칸을 비우고 나가면 처음이 아니라 다음 예시부터 친다 */
   const promptIndex = useRef(0);
-  const tabRef = useRef(0);
-  tabRef.current = tab;
-
-  const later = useCallback((ms: number, fn: () => void) => {
-    const id = window.setTimeout(() => { timers.current.delete(id); fn(); }, ms);
-    timers.current.add(id);
-  }, []);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -221,8 +96,7 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
     if (!media.matches && !saveData) setSpaceVideo(window.innerWidth < 700 ? SPACE_VIDEO.narrow : SPACE_VIDEO.wide);
     const onChange = () => setReduced(media.matches);
     media.addEventListener("change", onChange);
-    const pending = timers.current;
-    return () => { media.removeEventListener("change", onChange); pending.forEach(id => window.clearTimeout(id)); pending.clear(); };
+    return () => media.removeEventListener("change", onChange);
   }, []);
 
   /*
@@ -238,10 +112,8 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
       frame = 0;
       const widget = document.querySelector<HTMLElement>(".support-chat-widget:not(.open)");
       const b = widget?.getBoundingClientRect();
-      const hits = (a: DOMRect) => !!b && b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-      /* 휴대폰(480px 이하)에서는 아이폰 진열(#home-showcase)을 덮는 동안에도 비켜 둔다 — 화면 속 글을 가렸다(모바일 점검 r37) */
-      const showcase = window.matchMedia("(max-width: 480px)").matches ? document.getElementById("home-showcase") : null;
-      const covered = hits(card.getBoundingClientRect()) || (!!showcase && hits(showcase.getBoundingClientRect()));
+      const a = card.getBoundingClientRect();
+      const covered = !!b && b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
       if (covered) root.setAttribute("data-compose-covered", ""); else root.removeAttribute("data-compose-covered");
     };
     const schedule = () => { if (!frame) frame = window.requestAnimationFrame(check); };
@@ -259,16 +131,6 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
   }, []);
 
   /* 휴대폰에서 아래로 읽는 동안 상담 단추를 비켜 두는 일은 이제 모든 화면에서 상담 단추가 스스로 한다(components/support-chat-launcher useSupportTuck) */
-
-  /* 다른 탭 사진을 미리 받아 둔다 — 바꾸는 순간 빈 칸이 보이지 않게. 휴대폰 너비에서는 보이는 휴대폰 화면만 받는다 */
-  useEffect(() => {
-    if (!mounted) return;
-    const id = window.setTimeout(() => {
-      const kinds: ShowcaseSlot[] = window.matchMedia("(max-width: 640px)").matches ? ["phone"] : SLOTS;
-      for (const set of SHOWCASE.slice(1)) for (const kind of kinds) { const image = new Image(); image.src = set[kind].src; }
-    }, 1200);
-    return () => window.clearTimeout(id);
-  }, [mounted]);
 
   /* 예시 문장 치기 — 손님이 입력칸을 누르거나 글을 적으면 멈추고, 비우고 나가면 다음 예시부터 다시 친다 */
   const overlay = mounted && !text && !focused;
@@ -290,28 +152,6 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
     return () => { window.clearTimeout(timer); promptIndex.current = (index + (length > 0 ? 1 : 0)) % PROMPTS.length; };
   }, [overlay, reduced]);
 
-  const cutTo = useCallback((next: number) => {
-    if (next === tabRef.current) return;
-    setTab(next);
-    if (reduced) { setSlots(SLOTS.map(() => ({ set: next, phase: "hold" }))); return; }
-    const setSlot = (index: number, patch: Partial<Slot>) => setSlots(current => current.map((slot, k) => k === index ? { ...slot, ...patch } : slot));
-    SLOTS.forEach((_, index) => {
-      const at = index * 90;
-      later(at, () => setSlot(index, { phase: "gone" }));
-      later(at + 60, () => setSlot(index, { set: next, phase: "enter" }));
-      later(at + 60 + 160, () => setSlot(index, { phase: "hold" }));
-    });
-  }, [later, reduced]);
-
-  /*
-   * 한 탭의 움직임(화면 안 내리기·당겨 보기·이름표)과 진행 막대는 같은 길이(ADVANCE_MS)의 CSS 움직임이고, 멈출 때는 함께 그 자리에 선다(animation-play-state).
-   * 저절로 넘길 때는 진행 막대가 다 찬 순간(animationend) 다음 탭으로 — 시계를 따로 두지 않아 멈췄다 이어도 어긋나지 않는다.
-   * 숨은 창에서는 브라우저가 움직임을 멈추므로 그동안 넘어가지도 않는다.
-   */
-  const moving = mounted && !reduced && !focused;
-  const motion = !mounted ? "idle" : reduced ? "static" : moving ? "run" : "pause";
-  const advance = () => { if (!reduced) cutTo((tabRef.current + 1) % SHOWCASE.length); };
-
   /* value — 시작 단추가 고른 문장. 없으면 입력칸에 적은 글 */
   const submit = (value: string = text) => {
     const idea = normalizeLandingIdea(value);
@@ -328,27 +168,28 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
     }
   };
 
-  const pickTab = (index: number) => { setManual(true); if (index === tabRef.current) setRun(value => value + 1); cutTo(index); };
-  const onTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (!delta) return;
+  /* 아래 화살표 — 다음 구간(소개)으로. 움직임 줄이기면 바로 뛴다 */
+  const scrollDown = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const target = document.getElementById("intro");
+    if (!target) return;
     event.preventDefault();
-    const next = (index + delta + SHOWCASE.length) % SHOWCASE.length;
-    pickTab(next);
-    document.getElementById(`home-showcase-tab-${next}`)?.focus();
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   };
 
   const titleLines = title.split("\n");
   return <section className={styles.hero} data-sc-section="promptHome" aria-labelledby="home-hero-title">
-    {/* 제목·입력 카드 묶음 — 휴대폰에서는 이 묶음만 첫 화면에 가운데 오고, 탭·진열은 내려야 보인다(lovable 휴대폰 홈과 같게, 2026-11-02) */}
+    {/* 영상 판 — 제목 · 부제는 블랙홀 위, 입력 카드 묶음은 원반 아래(우주 시안의 자리), 맨 아래 화살표 */}
     <div className={styles.lead} data-home-space="">
     {/* key — 주소가 정해지면 영상 요소를 새로 만들어 바로 재생한다(src 만 바꾸면 일부 브라우저가 다시 읽지 않는다) */}
     <video key={spaceVideo} className={styles.space} src={spaceVideo || undefined} poster={SPACE_VIDEO.poster} autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} />
     <div className={styles.spaceVeil} aria-hidden="true" />
-    {/* 어드민에서 제목을 숨겨도 문서 제목(h1)은 화면 낭독기에 남긴다 */}
-    <h1 id="home-hero-title" className={hidden.includes("promptHome.title") ? styles.srOnly : styles.title} data-sc-field="promptHome.title">
-      {titleLines.map((line, index) => <span key={index}>{accentLine(line, index === titleLines.findIndex(text => text.includes(ACCENT_WORD)))}{index < titleLines.length - 1 ? <><br />{" "}</> : null}</span>)}
-    </h1>
+    <div className={styles.heading}>
+      {/* 어드민에서 제목을 숨겨도 문서 제목(h1)은 화면 낭독기에 남긴다 */}
+      <h1 id="home-hero-title" className={hidden.includes("promptHome.title") ? styles.srOnly : styles.title} data-sc-field="promptHome.title">
+        {titleLines.map((line, index) => <span key={index}>{line}{index < titleLines.length - 1 ? <><br />{" "}</> : null}</span>)}
+      </h1>
+      {hidden.includes("promptHome.subtitle") ? null : <p className={styles.subtitle} data-sc-field="promptHome.subtitle">{glueDots(subtitle)}</p>}
+    </div>
 
     <div className={styles.below}>
     <form ref={form} className={styles.card} aria-label="사업 아이디어로 대화 시작" onSubmit={event => { event.preventDefault(); submit(); }}>
@@ -371,6 +212,7 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
         />
         {overlay && <p className={styles.typing} aria-hidden="true">{typed}<span className={styles.caret} /></p>}
       </div>
+      {junkHint && <p className={styles.junk} role="status">{NOT_A_BUSINESS_HINT}</p>}
       <div className={styles.actions}>
         <div className={styles.starters}>
           {STARTERS.map(({ label, idea }) => <button key={label} type="button" className={styles.starter} onClick={() => { if (idea) { setText(idea); submit(idea); } else router.push(newChatEntryHref("exploring")); }}>{label}</button>)}
@@ -381,55 +223,11 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
         </button>
       </div>
     </form>
-    {hidden.includes("promptHome.subtitle") ? null : <p className={styles.subtitle} data-sc-field="promptHome.subtitle">{glueDots(subtitle)}</p>}
+    <a className={styles.chevron} href="#intro" aria-label="아래로" onClick={scrollDown}>
+      <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+    </a>
     </div>
     <p className={styles.credit}>영상 NASA/JPL-Caltech/R. Hurt (IPAC)</p>
-    </div>
-
-    <div className={styles.tabsRow}>
-      {/*
-        * 알약 모양 탭(2026-10-23 사장님: base44 의 [괄호]·네모 점 말고 우리 모양으로) — 옅은 회색 통 안에서 고른 탭만 흰 알약으로 떠오른다.
-        * 고른 탭 안의 .progress 는 보이지 않는 시계다 — 7초 CSS 움직임이 끝나면(animationend) 다음 탭으로. 파란 막대·멈춤 단추는 뺐다(2026-11-02 사장님: 디자인과 안 어울림).
-        */}
-      <div role="tablist" aria-label="만들어지는 결과물" className={styles.tabs}>
-        {SHOWCASE.map((set, index) => <button
-          key={set.label}
-          type="button"
-          role="tab"
-          id={`home-showcase-tab-${index}`}
-          aria-selected={index === tab}
-          aria-controls="home-showcase"
-          tabIndex={index === tab ? 0 : -1}
-          className={styles.tab}
-          onClick={() => pickTab(index)}
-          onKeyDown={event => onTabKey(event, index)}
-        >
-          {/* 굵은 글자 폭을 늘 잡아 두어 고른 탭이 바뀌어도 탭 줄이 옆으로 밀리지 않는다 */}
-          <span className={styles.tabText} data-text={set.label}>{set.label}</span>
-          {index === tab && mounted && !reduced && !manual && <span key={`${tab}-${run}`} className={styles.progress} style={{ animationDuration: `${ADVANCE_MS}ms`, animationPlayState: moving ? "running" : "paused" }} onAnimationEnd={advance} aria-hidden="true" />}
-        </button>)}
-      </div>
-    </div>
-
-    {/*
-      * 컴퓨터: 큰 브라우저 틀(컴퓨터 화면) + 오른쪽 아래에 걸친 아이폰 틀(같은 탭의 휴대폰 화면). 휴대폰 너비: 아이폰 틀 한 장만 가운데 크게.
-      * 자리는 보이는 칸의 비율(aspect-ratio)로 미리 잡아 두어 넘길 때도 움직이는 동안에도 아래가 밀리지 않는다.
-      * 브라우저 틀 그림은 휴대폰 너비에서 숨겨지므로 늦게 받기(lazy) — 숨긴 그림은 받지 않는다.
-      * data-motion: idle(화면이 붙기 전 — 맨 위) · run · pause(그 자리에 멈춤) · static(움직임 줄이기 — 맨 위 + 이름표).
-      */}
-    <div id="home-showcase" role="tabpanel" aria-labelledby={`home-showcase-tab-${tab}`} className={styles.showcase}>
-      <div className={styles.stage} data-motion={motion}>
-        {SLOTS.map((kind, index) => {
-          const slot = slots[index];
-          const set = SHOWCASE[slot.set];
-          const view = <ShowcaseView key={`${slot.set}-${run}`} item={set[kind]} kind={kind} note={set.note} loading={kind === "phone" ? "eager" : "lazy"} />;
-          if (kind === "phone") return <IphoneMockup key={kind} className={styles.phone} data-phase={slot.phase}>{view}</IphoneMockup>;
-          return <figure key={kind} className={styles.browser} data-phase={slot.phase}>
-            <span className={styles.browserBar} aria-hidden="true"><i /><i /><i /></span>
-            <div className={styles.browserView}>{view}</div>
-          </figure>;
-        })}
-      </div>
     </div>
   </section>;
 }

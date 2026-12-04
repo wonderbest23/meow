@@ -45,14 +45,14 @@ async function waitFor(id, test, ms = 60_000) {
   return last;
 }
 
-/** 손님 기기처럼 붙는다 — 붙으면 {ws, events, closed}, 거절되면 {status} */
-function connect(runId, token, origin = ORIGIN) {
+/** 손님 기기처럼 붙는다 — 붙으면 {ws, events, closed}, 거절되면 {status}. bin: 새 화면처럼 이진 그림을 받는다(frames=bin · 받은 그림은 {event:"bin", data:Buffer}) */
+function connect(runId, token, origin = ORIGIN, bin = false) {
   return new Promise((resolve) => {
-    const ws = new WebSocket(`${URL_BASE.replace(/^http/, "ws")}/runs/${runId}/live${token === null ? "" : `?token=${encodeURIComponent(token)}`}`, { headers: origin ? { origin } : {} });
+    const ws = new WebSocket(`${URL_BASE.replace(/^http/, "ws")}/runs/${runId}/live${token === null ? "" : `?${bin ? "frames=bin&view=1&" : ""}token=${encodeURIComponent(token)}`}`, { headers: origin ? { origin } : {} });
     const events = [];
     let close;
     const closed = new Promise((done) => { close = done; });
-    ws.on("message", (data) => { try { events.push(JSON.parse(String(data))); } catch { /* 버림 */ } });
+    ws.on("message", (data, isBinary) => { if (isBinary) { events.push({ event: "bin", data: Buffer.from(data) }); return; } try { events.push(JSON.parse(String(data))); } catch { /* 버림 */ } });
     ws.on("close", (code, reason) => close({ code, reason: String(reason) }));
     ws.on("unexpected-response", (_req, res) => { resolve({ status: res.statusCode }); res.resume(); });
     ws.on("open", () => resolve({ ws, events, closed }));
@@ -114,6 +114,15 @@ async function main() {
   await waitEvent(a.events, () => lastOf(a.events, "frame") && (lastOf(a.events, "fields")?.length ?? 0) >= 2);
   const frame = lastOf(a.events, "frame");
   check("화면 프레임(JPEG)이 온다", Boolean(frame?.data) && frame.width === 412 && Buffer.from(frame.data, "base64").subarray(0, 2).toString("hex") === "ffd8", frame ? `${Math.round(frame.data.length * 0.75 / 1024)}KB` : "없음");
+  // 새 화면(frames=bin) — 이진 그림 [종류 1][폭][높이][차례][JPEG](lib/agent/remote/frame-wire.ts)
+  const b = await connect(r1, await signLiveToken(KEY, { runId: r1, owner: owner("a") }), ORIGIN, true);
+  if (b.ws) {
+    await waitEvent(b.events, () => lastOf(b.events, "bin"), 10_000);
+    const bin = lastOf(b.events, "bin");
+    check("이진 화면 그림(frames=bin)이 온다 — 종류 1 · 412×640 · JPEG", Boolean(bin) && bin[0] === 1 && bin.readUInt16BE(1) === 412 && bin.readUInt16BE(3) === 640 && bin.subarray(9, 11).toString("hex") === "ffd8", bin ? `${Math.round(bin.length / 1024)}KB` : "없음");
+    check("이진 기기에는 JSON 그림이 없다", !lastOf(b.events, "frame"));
+    b.ws.close();
+  } else check("이진 화면 그림(frames=bin)이 온다", false, `${b.status}`);
   const mem1 = memory();
 
   console.log("[3] 상한 — 손님당 1개 · 동시 2개");

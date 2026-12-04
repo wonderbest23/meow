@@ -8,7 +8,7 @@ import type { RankedOpportunity } from "../lib/opportunity-engine";
 import type { ProjectRecord } from "../lib/service-domain";
 import { SiteHeader, SiteLogo, useSignedIn } from "../components/site-header";
 import { HomePromptHero } from "../components/home-prompt-hero";
-import { HomePromptSections } from "../components/home-prompt-sections";
+import { HomeClosing, HomePromptSections } from "../components/home-prompt-sections";
 import { HomeCopyChrome } from "../components/home-copy-chrome";
 import homeLanding from "../components/home-landing.module.css";
 import { formatRoadAddress, LEGAL_PENDING_TEXT, mailOrderStatusLabels } from "../lib/platform-legal/domain";
@@ -112,17 +112,30 @@ function Home({
     const shell = headerShell.current;
     if (!shell) return;
     let frame = 0;
+    let lastY = window.scrollY;
     const apply = () => {
       frame = 0;
       /* 우주 첫 화면(data-home-space) 위에서는 머리말이 투명·흰 글자다 — 그 아래 끝이 머리말(64px)에 닿기 전 120px 동안 밝은 띠로 바뀐다 */
       const space = document.querySelector<HTMLElement>("[data-home-space]");
       const frost = space ? 1 - (space.getBoundingClientRect().bottom - 64) / 120 : window.scrollY / 120;
       shell.style.setProperty("--frost", Math.min(1, Math.max(0, frost)).toFixed(3));
+      /*
+       * 내려 읽는 동안은 머리말이 위로 숨고, 조금이라도 올리면 다시 나온다(2026-12-04 참고 사이트 구조 — 실측 기록 3장).
+       * 맨 위 200px 안 · 메뉴가 열려 있을 때 · 머리말 안에 커서가 있을 때는 숨기지 않는다.
+       */
+      const y = window.scrollY;
+      const busy = !!shell.querySelector('[aria-expanded="true"]') || shell.contains(document.activeElement);
+      if (y < 200 || busy || y < lastY - 4) delete shell.dataset.hidden;
+      else if (y > lastY + 4) shell.dataset.hidden = "";
+      if (Math.abs(y - lastY) > 4) lastY = y;
     };
     const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(apply); };
+    /* 숨은 머리말로 키보드 초점이 들어가면 바로 보인다 */
+    const onFocus = () => { delete shell.dataset.hidden; };
     apply();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => { window.removeEventListener("scroll", onScroll); if (frame) window.cancelAnimationFrame(frame); };
+    shell.addEventListener("focusin", onFocus);
+    return () => { window.removeEventListener("scroll", onScroll); shell.removeEventListener("focusin", onFocus); if (frame) window.cancelAnimationFrame(frame); };
   }, []);
   /* 기본 문구는 lib/site-copy/domain.ts 의 def 와 같다 — 어드민이 고친 값이 있으면 그것으로 */
   const copyDefault = (id: string) => SITE_COPY_FIELDS.find((field) => field.id === id)?.def ?? "";
@@ -131,17 +144,23 @@ function Home({
   const scBr = (id: string) => sc(id).split("\n").map((line, i, all) => <Fragment key={i}>{line}{i < all.length - 1 ? <br /> : null}</Fragment>);
 
   /*
-   * 2026-10-23 새 첫 화면 — 밝은 점 무늬 바탕 위에 '내 말로 적는 입력 카드'와 결과물 진열 띠, 그 아래 안내 구간.
+   * 2026-12-04 참고 사이트 구조 — 머리말과 본문을 한 장의 판(.sheet, 바탕은 .page 바탕을 그대로 물려받음)에 올리고,
+   * 판이 둥근 아래 모서리로 끝나면 그 뒤에 깔려 있던 마지막 시작 단추(HomeClosing)가 드러난다. 바닥글(법정 표기)은 그 아래 그대로.
    * 예전 검정 첫 화면(HomeOpening·HomeServiceOverview)은 여기서 그리지 않는다(다른 시험 화면이 아직 쓴다).
    */
   return (
     <main className={homeLanding.page}>
-      <div className={homeLanding.headerShell} ref={headerShell}>
-        <Header homeNav logo={HOME_LOGO} onStart={onStart} onHome={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
+      <div className={homeLanding.sheet}>
+        <div className={homeLanding.headerShell} ref={headerShell}>
+          <Header homeNav logo={HOME_LOGO} onStart={onStart} onHome={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
+        </div>
+        <div className={homeLanding.content}>
+          <HomePromptHero title={sc("promptHome.title")} subtitle={scBr("promptHome.subtitle")} hidden={siteCopy.hidden} signedIn={signedIn} />
+          <HomePromptSections signedIn={signedIn} />
+        </div>
       </div>
-      <div className={homeLanding.content}>
-        <HomePromptHero title={sc("promptHome.title")} subtitle={scBr("promptHome.subtitle")} hidden={siteCopy.hidden} signedIn={signedIn} />
-        <HomePromptSections signedIn={signedIn} />
+      <div className={homeLanding.reveal}>
+        <HomeClosing />
       </div>
       {copyEdit ? <HomeCopyChrome hidden={siteCopy.hidden} selected={copySelected} /> : null}
 

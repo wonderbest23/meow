@@ -73,7 +73,7 @@ const users = [
   "app/account/support/SupportCenter.tsx", "app/plan/PlanList.tsx", "app/plan/chat/BriefEditor.tsx", "app/plan/chat/intake-ui/IntakePanels.tsx",
   "app/plan/chat/intake-ui/ResourcePanel.tsx", "app/plan/document/FactEdit.tsx", "app/plan/me/page.tsx", "app/plan/pay/PlanCheckout.tsx",
   "app/plan/proposal/BusinessConditionsPanel.tsx", "app/plan/proposal/ProposalContentControls.tsx", "app/plan/proposal/page.tsx",
-  "app/plan/workspace/ArtifactUpdatePanel.tsx", "app/plan/workspace/ExpertEditor.tsx", "app/plan/workspace/LaunchWorkspace.tsx",
+  "app/plan/workspace/ArtifactUpdatePanel.tsx", "app/plan/workspace/LaunchWorkspace.tsx",
   "app/plan/workspace/OperatingAnalysisPanel.tsx", "app/plan/workspace/OperatingWorkspace.tsx", "components/account-auth-form.tsx",
   "components/confirm-dialog.tsx", "components/homepage-alert-settings.tsx", "components/homepage-expert-consult.tsx", "components/homepage-kit-panel.tsx",
   "components/landing-domain-connector.tsx", "components/landing-image-crop.tsx", "components/next-services.tsx",

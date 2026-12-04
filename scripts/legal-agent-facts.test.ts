@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { createLegalDocument, defaultPlatformLegalSettings, LEGAL_IMPLEMENTATION_FIRST, LEGAL_OWNER_INPUTS, LEGAL_PENDING_TEXT } from "../lib/platform-legal/domain";
+import { AI_TRANSFER_AGENT_ITEMS, aiTransferPolicyLines, createLegalDocument, defaultPlatformLegalSettings, LEGAL_IMPLEMENTATION_FIRST, LEGAL_OWNER_INPUTS, LEGAL_PENDING_TEXT } from "../lib/platform-legal/domain";
 import { ADMIN_SESSION_TTL_MS } from "../lib/support-chat/admin-session";
-import { ERASE_ROW, isSoon, MY_MENU_SECTIONS, WORK_ALERT_SWITCHES } from "../lib/prefs/settings-menu";
+import { ALERT_LINKS, ERASE_ROW, isSoon, MY_MENU_GROUPS, WORK_ALERT_SWITCHES } from "../lib/prefs/settings-menu";
 import { CONNECTION_KEEP_DAYS } from "../lib/agent/connections";
 import { SITE_POLICIES } from "../lib/agent/run/site-policy";
 import { VOICE_VENDOR_LIST } from "../lib/voice/providers";
@@ -132,16 +132,14 @@ assert.ok(!/localStorage|clearTalk/.test(read("app/plan/me/AccountActions.tsx"))
 assert.ok(privacy.includes("남는 것 — 이 기기의 대화 기록"));
 
 // 17) 직접 하는 곳 — 처리방침에 적은 메뉴 이름이 실제 메뉴에 있다
-const menuLabels = MY_MENU_SECTIONS.flatMap((section) => section.rows.map((row) => row.label));
-for (const label of ["계정 · 결제 내역", "로그아웃 · 회원 탈퇴", "진행 단계 안내 문자"]) {
+const menuLabels = [...MY_MENU_GROUPS.flatMap((group) => group.rows.map((row) => row.label)), ...ALERT_LINKS.map((link) => link.label)];
+for (const label of ["결제 내역", "로그아웃 · 회원 탈퇴", "AI 국외 이전 동의", "어디까지 알아서 할까요", "알림", "진행 단계 안내 문자"]) {
   assert.ok(menuLabels.includes(label), `메뉴에 '${label}'가 없다`);
   assert.ok(privacy.includes(`내 설정 › ${label}`) || privacy.includes(`› ${label}`), `privacy: '${label}'`);
 }
-assert.ok(WORK_ALERT_SWITCHES.some((item) => item.label === "대신 하는 일 알림") && WORK_ALERT_SWITCHES.some((item) => item.label === "알림에 내용 숨기기"));
-const myScreen = read("app/plan/my/My.tsx");
-assert.match(myScreen, />어디까지 알아서 할까요</);
-assert.match(myScreen, /<h2 id="my-links">연결<\/h2>/);
-assert.match(read("lib/prefs/settings-menu.ts"), /title: "알림"/);
+assert.ok(["대신 하는 일 알림", "진행 중 알림", "알림에 내용 숨기기"].every((label) => WORK_ALERT_SWITCHES.some((item) => item.label === label)));
+assert.match(read("app/plan/my/My.tsx"), /<b>앱 · 서비스 연결<\/b>/);
+assert.ok(privacy.includes("내 설정 › 앱 · 서비스 연결"));
 // 맡긴 정보 한 번에 지우기는 아직 준비 중 — 처리방침이 있는 것처럼 말하지 않는다
 if (isSoon(ERASE_ROW)) assert.ok(!privacy.includes("한 번에 지우"), "준비 중인 '한 번에 지우기'를 처리방침에 적었다");
 
@@ -157,9 +155,9 @@ assert.match(sectionTitle("terms", 9), /AI 수정 토큰/);
 assert.match(sectionTitle("terms", 24), /책임과 분쟁/);
 assert.ok(terms.includes("이 약관 24조의 문의처"));
 
-// 19) PR #572(AI 국외 이전 동의)와 같은 말 — 병합 전까지 대행 항목 문장이 글자까지 같다
-const AGENT_AI_ITEMS_572 = "대화 내용, 맡긴 일의 목표, 신청서에 넣을 사업 정보, 작업 중 서버 브라우저 화면 그림(그 사이트 화면에 보이는 이용자 정보 포함, 본인확인 정보를 넣은 화면은 제외)";
-assert.ok(privacy.includes(AGENT_AI_ITEMS_572), "privacy: #572 의 AI_TRANSFER_AGENT_ITEMS 와 같은 문장");
+// 19) AI 국외 이전 — #572(병합됨)의 한 자료(aiTransferPolicyLines)에서 나온다. 처리방침 5절은 요약 줄, AI 안내 3절은 항목 전부
+assert.ok(ai.includes(AI_TRANSFER_AGENT_ITEMS), "ai: 대행 항목 문장(AI_TRANSFER_AGENT_ITEMS)");
+assert.ok(privacy.includes(aiTransferPolicyLines(defaultPlatformLegalSettings).overview.replace(/"/g, '\\"')), "privacy: 국외 이전 AI 줄은 한 자료의 요약 줄");
 
 // 20) 약관 보강 절이 있다
 for (const needle of ["대화 · 대행 인공지능이 이 약관이나 안전 규칙을 어기도록 속이거나 유도하는 행위", "Apple 과 Google 은 당사자가 아닙니다", "대한민국 법을 적용합니다", "자신의 책임 있는 사유로 생긴 범위에서", "오픈 소스 소프트웨어"]) {

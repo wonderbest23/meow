@@ -140,7 +140,7 @@ async function runPersona(p: Persona, index: number) {
   /* 화면이 하는 일 — 첫 문장 읽기 · 사업 방향 자동 정리 */
   const settle = async () => {
     await waitJob();
-    const understandable = plan && !plan.hasDocuments && plan.intake.mode === "startup" && plan.intake.depth !== "expert" && plan.coach?.depth !== "expert" && !plan.intake.understood && plan.intake.answers.business?.status === "answered";
+    const understandable = plan && !plan.hasDocuments && plan.intake.mode === "startup" && !plan.intake.understood && plan.intake.answers.business?.status === "answered";
     if (understandable && !understandAsked) {
       understandAsked = true;
       const u = await req("POST", "/api/plan/chat/understand", { planId: plan.planId }, {}, 8_000);
@@ -167,7 +167,7 @@ async function runPersona(p: Persona, index: number) {
   const directionShown = () => !!plan?.coach?.design && ["prepare", "open"].includes(model.intakeNextStep(plan));
   /* 화면(readTypedAnswer)처럼 — 규칙이 깔끔하게 못 읽은 질문 답은 작은 AI가 읽는다. 넣었으면 true(다음 행동으로), 아니면 false(예전 규칙 처리로) */
   const readTyped = async (q: any, text: string, route: any): Promise<boolean> => {
-    const readable = READER_KEYS.has(q.fieldKey ?? q.id) && plan.intake.depth !== "expert" && plan.coach?.depth !== "expert" && !plan.hasDocuments && !(route.kind === "clarify" && !route.suggested && model.looseUnknownReply(text));
+    const readable = READER_KEYS.has(q.fieldKey ?? q.id) && !plan.hasDocuments && !(route.kind === "clarify" && !route.suggested && model.looseUnknownReply(text));
     const periodTyped = route.kind === "answer" && q.id === "period" && !/^\s*\d{4}-\d{2}-\d{2}\s*\/\s*\d{4}-\d{2}-\d{2}\s*$/.test(text);
     if (!readable || !(periodTyped || route.kind === "invalid" || route.kind === "clarify" || route.kind === "note" && route.intent === "question")) return false;
     const r = await req("POST", "/api/plan/chat/read", { planId: plan.planId, message: text, asking: q.fieldKey ?? q.id, show: true }, {}, 9_000);
@@ -265,7 +265,7 @@ async function runPersona(p: Persona, index: number) {
       if (!target) { transcript.push(`[도구] 고칠 칸 '${a.field}'을 찾지 못함`); continue; }
       const text = target.kind === "number" || target.id === "budget" || target.id === "hoursPerWeek" ? koreanNumeralsToDigits(a.text) : a.text;
       /* 업종 고치기도 화면처럼 — 적은 말로 업종을 찾아 가장 가까운 것을 넣는다(2026-11-18: 이 길이 빠져 있어 '고쳤는데 저장이 안 된다'는 거짓 지적이 9번 나왔다) */
-      if (target.id === "industry" && plan.coach?.depth !== "expert" && a.text.trim()) {
+      if (target.id === "industry" && a.text.trim()) {
         const k = await req("GET", `/api/plan/chat?ksic=${encodeURIComponent(a.text.trim())}`);
         const first = Array.isArray(k.json?.ksicCandidates) ? k.json.ksicCandidates[0] : null;
         const other = target.options?.find((o: any) => o.label.includes("기타"));
@@ -294,7 +294,7 @@ async function runPersona(p: Persona, index: number) {
       }
       const text = a.text.trim(); if (!text) continue;
       if (answeredIds.has(q.id)) mech.repeatedQuestions.push(q.id);
-      if (q.id === "industry" && plan.coach?.depth !== "expert") {
+      if (q.id === "industry") {
         const k = await req("GET", `/api/plan/chat?ksic=${encodeURIComponent(text)}`);
         const first = Array.isArray(k.json?.ksicCandidates) ? k.json.ksicCandidates[0] : null;
         const other = q.options?.find((o: any) => o.label.includes("기타"));

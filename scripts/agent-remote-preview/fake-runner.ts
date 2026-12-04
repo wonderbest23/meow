@@ -7,7 +7,7 @@ import { startRunner } from "../agent-runner/server";
 /*
  * 약속대로 답하는 얇은 가짜 작업 서버(시험 도구 · 이 Mac 에서만) — 웹 쪽 연결(/api/agent/* · 작업 카드)을 눌러 확인할 때 쓴다. 운영에 배포되지 않는다.
  * 속에서는 개발용 작업 서버(scripts/agent-runner/server.ts — 가짜 두뇌 · 가짜 신청 사이트 · 이 Mac 의 크롬)를 그대로 띄우고, 겉만 약속 모양으로 바꾼다:
- *   POST /runs {owner, planId, recipeId, vault, viewport} → { runId }   · GET /runs/:id → 상태 + owner   · POST /runs/:id/stop      (머리글 x-agent-key 필수)
+ *   POST /runs {owner, planId, recipeId, vault, viewport} → { runId }   · GET /runs/:id → 상태 + owner   · POST /runs/:id/stop · POST /runs/:id/answer {requestId, answer}      (머리글 x-agent-key 필수)
  *   WS   /runs/:id/live?token=<입장권>   작업 서버 → { event, data } · 손님 → { type: "input", input } | { type: "resume", saveLogin }
  * 받은 vault(글만) · viewport(휴대폰 범위)는 속 서버의 그 작업에 그대로 넘긴다 — 준비 화면에서 본 값이 신청서에 들어가는지 볼 수 있다.
  * 거절도 약속대로: 손님의 작업이 이미 돌고 있으면 409 { reason: "owner_active", runId }, 하루 상한(AGENT_DAILY_RUN_LIMIT, 없으면 세지 않는다)을 넘으면 429 { reason: "daily_limit" }.
@@ -49,6 +49,13 @@ export async function startFakeRunner(options: { key: string; port?: number; inn
       if (!owner) return reply(404, { error: "not found" });
       if (req.method === "GET" && parts.length === 2) return reply(200, { ...inner.state(runId), owner });
       if (req.method === "POST" && parts[2] === "stop") { await innerPost(`/runs/${runId}/stop`); return reply(200, { ok: true }); }
+      // 승인 요청 카드의 답 — 대기 중인 그 요청일 때만 먹고, 아니면 not_pending(작업 서버 core.ts 와 같은 약속)
+      if (req.method === "POST" && parts[2] === "answer") {
+        const pending = inner.state(runId)?.request;
+        if (!pending || pending.status !== "pending" || pending.id !== body.requestId) return reply(200, { ok: false, error: "not_pending" });
+        await innerPost(`/runs/${runId}/answer`, body);
+        return reply(200, { ok: true });
+      }
       reply(404, { error: "not found" });
     } catch { if (!res.headersSent) reply(500, { error: "server error" }); else res.end(); }
   });

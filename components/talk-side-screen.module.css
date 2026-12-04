@@ -1,24 +1,12 @@
 /*
- * 자율 채팅 옆 화면(둘러보기 · 내 설정)의 판 안쪽 — 값은 자율 채팅(app/plan/talk/talk.module.css 머리 주석의 표)과 같다.
- *                    PC(1024px~)                    휴대폰(~1023px)
- *   가운데 기둥       폭 704 · 안쪽 20 16             폭 640 · 안쪽 24 20
- *   글                16/1.6 · --app-body            16/1.5625
- *   카드              안쪽 12 14 · r12 · 1px 선 · --app-surface
- * 색은 --app-* 토큰만. 새로 지은 값은 없다.
+ * 자율 채팅 옆 화면(둘러보기 · 내 설정)의 판 안쪽 — 틀(머리줄 · 탭 줄)은 app/plan/talk/frame.module.css.
+ * 맨 위 여백 = 떠 있는 머리줄 높이(--talk-top). 좌우 20 · 아래 28 은 예전 휴대폰 값 그대로(안쪽 화면이 이 값에 맞춰 있다 — 둘러보기 칩 줄). 안쪽 글 · 카드 값은 각 화면 몫.
  */
-.scroll { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--app-scrollbar) transparent; }
-.column { box-sizing: border-box; display: grid; align-content: start; gap: 16px; width: 100%; min-width: 0; max-width: 704px; margin: 0 auto; padding: 20px 16px 32px; color: var(--app-text); font-size: 1rem; line-height: 1.6; word-break: keep-all; }
+.scroll { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.scroll::-webkit-scrollbar { display: none; }
+.column { box-sizing: border-box; display: grid; align-content: start; gap: 16px; width: 100%; min-width: 0; padding: var(--talk-top) 20px 28px; color: var(--app-text); font-size: 1rem; line-height: 1.5625; word-break: keep-all; }
 .column > * { min-width: 0; }
-
-.tabs { display: flex; gap: 4px; min-width: 0; }
-.tab { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; color: var(--app-muted); font-size: .9375rem; line-height: 1.43; text-decoration: none; }
-.tab:hover { color: var(--app-text); }
-.tab[aria-current] { background: var(--app-surface); color: var(--app-text); font-weight: 650; }
 
 /* 로그인 안내 — 자율 채팅의 로그인 안내와 같은 값: 가운데 한 줄 + 단추 하나 */
 .gate { margin: auto; max-width: 420px; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
 .gate h1 { margin: 0; color: var(--app-body); font-size: 1rem; font-weight: 400; line-height: 1.7; }
-
-@media (max-width: 1023px) {
-  .column { max-width: 640px; padding: 24px 20px 28px; line-height: 1.5625; }
-}

@@ -26,6 +26,11 @@ export function detectPii(text: string): PiiKind | null {
 }
 
 /** 대화 기록을 AI 에게 다시 보낼 때 — 개인 식별 정보로 보이는 자리를 가린다(손님 화면의 글은 그대로) */
+/** 서버 대화 기록(lib/talk/history.ts)도 손님 말은 이 가리기를 거친 뒤에 적는다 */
 export function maskPii(text: string): string {
-  return text.replace(new RegExp(RESIDENT, "g"), "[가린 번호]").replace(new RegExp(CARD, "g"), (hit) => { const digits = hit.replace(/\D/g, ""); return digits.length >= 13 && luhn(digits) ? "[가린 번호]" : hit; }).replace(new RegExp(PASSWORD, "gi"), "$1 [가림]");
+  return maskPiiNumbers(text).replace(new RegExp(PASSWORD, "gi"), "$1 [가림]");
+}
+/** 번호 모양만 가린다(주민등록번호 · 카드 번호) — 오늘창업이 한 말 · 카드 글을 서버에 적을 때. '비밀번호는 알려 주지 마세요' 같은 안내 글은 그대로 둔다 */
+export function maskPiiNumbers(text: string): string {
+  return text.replace(new RegExp(RESIDENT, "g"), "[가린 번호]").replace(new RegExp(CARD, "g"), (hit) => { const digits = hit.replace(/\D/g, ""); return digits.length >= 13 && luhn(digits) ? "[가린 번호]" : hit; });
 }

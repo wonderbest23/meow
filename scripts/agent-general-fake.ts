@@ -53,8 +53,8 @@ export class FakeWeb implements BrowserDriver {
   }
   async human(input: HumanInput) {
     if (input.type === "tap") this.press("human", input.x, input.y);
-    else if (input.type === "text") this.put("human", input.text);
-    else this.log.push({ by: "human", what: input.type === "key" ? "key" : "scroll", url: this.at });
+    else if (input.type === "text" || input.type === "paste") this.put("human", input.text);
+    else if (input.type === "key" || input.type === "scroll") this.log.push({ by: "human", what: input.type, url: this.at });
   }
   async exportSession() { return "{}"; }
   async restoreSession() { this.log.push({ by: "agent", what: "session", url: this.at }); }

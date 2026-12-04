@@ -10,7 +10,7 @@ import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
  * 범용 에이전트 1단계를 375px 에서 실제로 눌러 보기(이 Mac · 실제 AI 0원 · 실제 사이트 0번 · 실제 사람 정보 0건) — PR 검사에는 넣지 않는다(크롬 필요).
  * 진짜 작업 서버 코드(scripts/agent-runner/remote)를 검증 전용 스위치(대본 두뇌 + 가짜 사이트)로 띄운다. 작업 설명서 없는 일은 가짜 가게(/free)에서 돈다.
  *   A 자유 과제(읽기)   한 문장 → 계획 한 문장 + 상태 한 줄(시작 단추 없음) → 선택 카드 → 말로 답("홍대점 안내로 해 줘") → 결과
- *   B 자유 과제(누르기) 되돌리기 어려운 버튼 → 승인 카드(승인 전에는 눌리지 않는다) → [승인] → 곧바로 '답함' → 끝
+ *   B 자유 과제(누르기) 되돌리기 어려운 버튼 → 승인 카드(참고 앱 실측 모양 · 승인 전에는 눌리지 않는다) → [보내기] → 카드 회색 + ✓ + 손님 말풍선 → 끝
  *   C 인증번호          인증번호 칸 → 화면을 넘긴다(에이전트는 넣지 않는다)
  *   D 사업자등록        "사업자등록 해 줘" → 본인확인 입력 카드 한 번 → 상태 한 줄 → 앱 승인 카드 → 말로 답("인증했어요") → 제출 앞에서 화면 넘김(시간 순서대로 놓인다)
  * 넣는 값은 누가 봐도 가짜다(홍길동 · 19900101 · 01000000000).
@@ -62,7 +62,7 @@ async function main() {
         if (document.querySelectorAll("[data-talk-activity]").length > 1) out.push("활동 줄이 둘 이상");
         const box = document.querySelector<HTMLTextAreaElement>("[data-talk-composer] textarea");
         if (!box) out.push("입력창이 없다");
-        else if (!document.querySelector("[data-agent-run-card][data-big]")) {
+        else if (!document.querySelector("[data-agent-handover]")) {
           const rect = box.getBoundingClientRect();
           if (box.disabled || box.readOnly) out.push("입력창이 막혀 있다");
           if (!rect.width || !rect.height || rect.bottom > innerHeight + 0.5 || rect.top < 0) out.push("입력창이 화면에 보이지 않는다");
@@ -111,13 +111,36 @@ async function main() {
     await say(`${SHOP} 홍대점에 예약 문의 보내 줘`);
     const approve = await waitRequest("approve");
     assert.equal(fake.freeAsks.count, 0, "승인 전에는 보내지 않았다"); assert.equal(approve.open, false);
-    assert.ok(approve.buttons.includes("눌러 주세요") && approve.buttons.includes("하지 않을래요"), approve.buttons.join(","));
-    await settle(); await end(); await check("06-승인카드");
-    await page.evaluate(() => { const all = document.querySelectorAll<HTMLElement>("[data-agent-answer=approve]"); all[all.length - 1].click(); });
-    await until("곧바로 답함", async () => (await runCard())?.answered || (await page.$("[data-talk-card=work][data-outcome]")), 5_000).catch(() => undefined);
+    // 승인 카드(참고 앱 실측 — scripts/approval-card.test.ts): 왼쪽 [취소] · 오른쪽 [동사] · 상태 알약 · [화면 보기] 없음 · 질문은 카드 다음 말풍선 · 이름–값 · 사이트 주소
+    assert.deepEqual(approve.buttons, ["취소", "보내기"], approve.buttons.join(","));
+    const look = await page.evaluate(() => {
+      const card = [...document.querySelectorAll<HTMLElement>("[data-agent-approval]")].at(-1)!;
+      const next = card.nextElementSibling as HTMLElement | null, [no, yes] = [...card.querySelectorAll<HTMLButtonElement>("button")];
+      // 이 안에서는 이름 붙은 함수를 만들지 않는다(묶는 도구가 끼우는 __name 이 브라우저에 없다)
+      const [noBox, yesBox, cardBox, noStyle, yesStyle, cardStyle] = [no.getBoundingClientRect(), yes.getBoundingClientRect(), card.getBoundingClientRect(), getComputedStyle(no), getComputedStyle(yes), getComputedStyle(card)];
+      return { text: card.textContent ?? "", border: cardStyle.borderTopWidth, question: next?.hasAttribute("data-agent-approval-question") ? next.textContent ?? "" : "", site: card.querySelector("[data-agent-approval-site]")?.textContent ?? "", thumb: Boolean(card.querySelector("[data-agent-approval-thumb]")),
+        noLeft: noBox.left < yesBox.left, yesBg: yesStyle.backgroundColor, yesColor: yesStyle.color, yesWeight: yesStyle.fontWeight, noBg: noStyle.backgroundColor, noColor: noStyle.color, height: yesBox.height, right: cardBox.right };
+    });
+    assert.ok(!/답 기다리는 중|화면 보기/.test(look.text), `상태 알약 · [화면 보기] 없음 — ${look.text}`);
+    assert.equal(look.border, "0px", "카드 테두리 없음");
+    assert.match(look.question, /눌러도 될까요/, "질문은 카드 다음 말풍선");
+    assert.match(look.text, /예약자테스트 손님/, "이름–값"); assert.match(look.text, /상태보내기 전 대기 중/, "상태 줄");
+    assert.match(look.site, /^dalbit\.example\/free\/hongdae$|^127\.0\.0\.1:\d+\/free\/hongdae$/, `사이트 주소 한 줄 — ${look.site}`);
+    assert.ok(look.thumb, "그 순간의 서버 화면 썸네일");
+    assert.ok(look.noLeft && look.yesBg === "rgb(0, 0, 0)" && look.yesColor === "rgb(255, 255, 255)" && Number(look.yesWeight) >= 700 && look.noBg === "rgb(244, 244, 244)" && look.noColor === "rgb(219, 26, 29)" && look.height === 44, JSON.stringify(look));
+    assert.ok(look.right <= W, `375px 안 — 오른쪽 끝 ${look.right}`);
+    await settle(); await end(); await check("06-승인카드-답기다릴때");
+    await page.evaluate(() => { const all = document.querySelectorAll<HTMLElement>("[data-agent-approval] [data-agent-answer=approve]"); all[all.length - 1].click(); });
+    const answered = await until("답한 승인 카드 + 손님 말풍선", () => page.evaluate(() => {
+      const card = [...document.querySelectorAll<HTMLElement>("[data-talk-card=approval] [data-agent-approval][data-answered]")].at(-1);
+      const buttons = card ? [...card.querySelectorAll<HTMLButtonElement>("button")] : [];
+      const mine = [...document.querySelectorAll("[data-talk-message=user]")].at(-1)?.textContent ?? "";
+      return card && buttons.every((button) => button.disabled) && /보내 주세요/.test(mine) ? { chosen: buttons.find((button) => button.hasAttribute("data-chosen"))?.textContent ?? "", bg: getComputedStyle(card).backgroundColor, mine } : null;
+    }), 10_000);
+    assert.equal(answered.chosen, "✓ 보내기"); assert.equal(answered.bg, "rgb(244, 244, 244)", "답한 카드는 #F4F4F4");
     await waitEnd();
     assert.equal(fake.freeAsks.count, 1, "승인한 그 버튼만 한 번 눌렸다");
-    await end(); await check("07-승인뒤-끝");
+    await end(); await check("07-승인카드-답한뒤");
 
     // ── C) 인증번호: 에이전트는 넣지 않고 화면을 넘긴다
     await say(`${SHOP} 회원 가격 확인해 줘`);
@@ -129,7 +152,7 @@ async function main() {
 
     // ── D) 사업자등록: 본인확인 입력 카드 한 번 → 앱 승인 카드 → 말로 답 → 제출 앞에서 화면 넘김
     await say(FIRST);
-    await until("첫 질문과 보기 칩", () => page.$("[data-talk-choices] button")); await settle();
+    await until("계획서 확인 카드(질문 · 보기 칩 없음)", () => page.$("[data-talk-card=confirm-plan]")); await settle();
     await say("사업자등록 해 줘");
     await until("본인확인 입력 카드(시작 단추 없이)", () => page.$("[data-agent-identity-card]"), 60_000); await settle();
     await bottom(); await check("09-사업자등록-본인확인카드");

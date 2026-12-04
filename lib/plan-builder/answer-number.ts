@@ -35,7 +35,7 @@ export function parseWonAmount(text: string | undefined | null): number | undefi
 
 /**
  * 준비 예산은 만원 단위로 말하는 일이 많다 — 단위 없이 적은 1만 미만의 정수('예산 300')는 만원으로 본다(300 → 3,000,000원).
- * 일반 모드 입력창의 한글 숫자 규칙('한 삼백' → 300만원)과 같은 기준이다. 단위가 있거나 큰 수면 undefined — 원래 규칙으로 읽는다.
+ * 대화 입력창의 한글 숫자 규칙('한 삼백' → 300만원)과 같은 기준이다. 단위가 있거나 큰 수면 undefined — 원래 규칙으로 읽는다.
  */
 export function bareBudgetManwon(text: string | undefined | null): number | undefined {
   const plain = (text ?? "").replace(/\s/g, "");
@@ -75,7 +75,7 @@ export function stripAnswerPeriod(text: string, period: string | undefined): str
 }
 
 /*
- * 한글로 쓴 숫자를 아라비아 숫자로 — '삼백' → 300 · '이천만원' → 20000000원 · '만오천원' → 15000원(2026-11-15 사장님: 일반 모드는 말하듯 적는다).
+ * 한글로 쓴 숫자를 아라비아 숫자로 — '삼백' → 300 · '이천만원' → 20000000원 · '만오천원' → 15000원(2026-11-15 사장님: 대화는 말하듯 적는다).
  * 숫자를 묻는 질문에서만 쓴다. 두 글자 이상이고 십·백·천·만·억이 들어 있으며, 앞이 한글이 아니고 뒤가 단위·띄어쓰기·끝일 때만 바꾼다('이천 시'·'사이'는 건드리지 않는다).
  */
 const KO_DIGIT: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };

@@ -1,4 +1,5 @@
 import type { HandoffReason } from "../types";
+import { cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb, type ApprovalPair } from "./approval";
 
 /*
  * 승인 요청 카드 — 에이전트가 손님에게 넘기는 일은 모두 이 한 틀이다(로그인 · 인증번호 · 화면 넘겨받기 · 되돌리기 어려운 행동 승인 · 선택지).
@@ -8,7 +9,7 @@ import type { HandoffReason } from "../types";
  *     login    로그인 · 본인인증. screen 이 true 면 화면에서 직접, false 면 휴대폰 앱에서 승인만(app 에 앱 이름)
  *     otp      문자 · 앱으로 온 인증번호를 화면에 직접 넣는다(에이전트는 그 칸에 입력하지 않는다)
  *     browser  화면 넘겨받기 — 보안문자 · 자동화 차단 · 결제 · 최종 제출처럼 손님이 화면에서 직접 해야 하는 것
- *     approve  되돌리기 어려운 행동을 해도 되는지 — 답은 예/아니오
+ *     approve  되돌리기 어려운 행동을 해도 되는지 — 답은 예/아니오. 카드 자료(사이트 주소 · 단추 동사 · 이름–값)는 approval.ts 가 만들고 거른다
  *     choice   선택지 — 답은 보기 가운데 하나
  *   상태(status)  pending → answered(답함) | dismissed(손님이 닫음) | superseded(새 요청이 와서 무효) | expired(기다리다 작업이 끝남) — 이 길로만 바뀐다
  *
@@ -49,9 +50,15 @@ export type AgentRequest = {
   offerSave?: boolean;
   /** 방금 마쳤다고 했는데 아직 끝나지 않아 다시 물었다 */
   retry?: boolean;
+  /** approve: 카드의 사이트 주소 한 줄(호스트 + 경로 — approval.ts approvalSite) */
+  site?: string;
+  /** approve: 단추 동사 한 단어(제출 · 보내기 · 예약 …) */
+  verb?: string;
+  /** approve: 화면에 채워진 칸의 이름–값(민감한 칸 · 값은 뺀 것 — approval.ts approvalPairs) */
+  pairs?: ApprovalPair[];
   closedAt?: number;
 };
-export type RequestSpec = Pick<AgentRequest, "kind" | "reason" | "message"> & Partial<Pick<AgentRequest, "screen" | "app" | "offerSave" | "retry">> & { /** 보기의 글 — 번호(id)는 장부가 붙인다 */ options?: readonly string[] };
+export type RequestSpec = Pick<AgentRequest, "kind" | "reason" | "message"> & Partial<Pick<AgentRequest, "screen" | "app" | "offerSave" | "retry" | "site" | "verb" | "pairs">> & { /** 보기의 글 — 번호(id)는 장부가 붙인다 */ options?: readonly string[] };
 
 /** 종류마다 받는 답 — 표에 없는 답은 버린다 */
 const ACCEPTS: Record<RequestKind, ReadonlyArray<RequestAction>> = {
@@ -98,9 +105,12 @@ export function cleanRequest(raw: unknown): AgentRequest | null {
   const reason = (["login", "captcha", "payment", "submit", "confirm"] as const).find((item) => item === input.reason);
   if (!kind || !status || !reason) return null;
   const options = cleanOptions(input.options);
+  // 승인 카드의 자료(사이트 · 동사 · 이름–값) — 작업 서버가 걸러 보냈어도 여기서 한 번 더 거른다(민감한 값은 손님 화면으로도 가지 않는다)
+  const site = kind === "approve" ? cleanApprovalSite(input.site) : undefined, verb = kind === "approve" ? cleanApprovalVerb(input.verb) : undefined, pairs = kind === "approve" ? cleanApprovalPairs(input.pairs) : [];
   return {
     id: input.id, kind, status, reason, message: String(input.message ?? "").slice(0, 300), since: Number(input.since) || 0, screen: input.screen === true,
     ...(options.length ? { options } : {}), ...(typeof input.app === "string" ? { app: input.app.slice(0, 20) } : {}), ...(input.offerSave === true ? { offerSave: true } : {}), ...(input.retry === true ? { retry: true } : {}),
+    ...(site ? { site } : {}), ...(verb ? { verb } : {}), ...(pairs.length ? { pairs } : {}),
     ...(typeof input.closedAt === "number" ? { closedAt: input.closedAt } : {}),
   };
 }
@@ -119,6 +129,7 @@ export class RequestBook {
       id: `req-${++this.seq}`, kind: spec.kind, status: "pending", reason: spec.reason, message: spec.message, since: at, screen: spec.screen ?? SCREEN[spec.kind],
       // approve 는 [승인, 거절] 두 단추(id 가 곧 답) · choice 는 보기마다 번호
       ...(spec.options?.length ? { options: spec.options.slice(0, 6).map((label, index) => ({ id: spec.kind === "approve" ? (index === 0 ? "approve" : "decline") : `o${index + 1}`, label })) } : {}), ...(spec.app ? { app: spec.app } : {}), ...(spec.offerSave ? { offerSave: true } : {}), ...(spec.retry ? { retry: true } : {}),
+      ...(spec.kind === "approve" && spec.site ? { site: spec.site } : {}), ...(spec.kind === "approve" && spec.verb ? { verb: spec.verb } : {}), ...(spec.kind === "approve" && spec.pairs?.length ? { pairs: spec.pairs.map((pair) => ({ ...pair })) } : {}),
     };
     this.items.push(request);
     return request;
@@ -138,7 +149,7 @@ export class RequestBook {
 
   get pending(): AgentRequest | null { return this.items.find((item) => item.status === "pending") ?? null; }
   /** 지난 카드까지(최근 20장) — 사본 */
-  list(): AgentRequest[] { return this.items.slice(-20).map((item) => ({ ...item, ...(item.options ? { options: item.options.map((option) => ({ ...option })) } : {}) })); }
+  list(): AgentRequest[] { return this.items.slice(-20).map((item) => ({ ...item, ...(item.options ? { options: item.options.map((option) => ({ ...option })) } : {}), ...(item.pairs ? { pairs: item.pairs.map((pair) => ({ ...pair })) } : {}) })); }
 }
 
 /** 예전 작업 서버(요청 장부가 없던 때)의 handoff 를 같은 틀로 읽는다 — 화면이 한 가지 모양만 그리게 */

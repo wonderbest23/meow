@@ -1,0 +1,305 @@
+import { maskPii, maskPiiNumbers } from "./pii";
+import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "./protocol";
+import { cleanTalkCard, TALK_KEEP } from "./storage";
+import { talkAnswerId } from "./history-sync";
+
+/*
+ * 자율 채팅 대화 기록 — 서버 저장(표 talk_threads · talk_messages, 마이그레이션 20261205130000_talk_history.sql).
+ * 기기 저장(lib/talk/storage.ts)은 그대로 두고, 서버 기록을 더한다: 다른 기기 · 끊긴 답 이어 받기 · 읽은 위치.
+ *   켜기     TALK_HISTORY_ENABLED=1 일 때만 서버에 쓴다. 꺼져 있거나 표가 없으면 아무것도 하지 않고(null) 지금처럼 기기 저장만.
+ *   대화     계정(owner_hash) × 사업(plan_key — 사업이 생기기 전은 'new'). 사업이 생기면 'new' 대화가 그 사업으로 옮겨 간다(adopt).
+ *   말       화면이 붙인 말 번호(clientMsgId)가 계정 안에서 하나뿐 — 같은 말을 두 번 보내도 한 줄. AI 답의 번호는 '<손님 말 번호>-a'.
+ *            seq 는 서버가 매기는 순서 번호(늘어나기만 한다). 상태: sending(AI 답이 만들어지는 중) · received(손님 말) · cut(끊김) · done(완료).
+ *   가리기   적기 전에 손님 말은 maskPii(주민등록번호 · 카드 번호 · 비밀번호 모양), 오늘창업 말 · 카드 글은 번호 모양만 가린다(lib/talk/pii.ts).
+ *   상한     말 글 12,000자 · 카드 64KB(넘으면 카드 없이 글만) · 보기 칩 5개 · 대화당 말 200개(넘으면 오래된 것부터 지운다) · 한 번에 올리는 말 200개.
+ *   보관     마지막 말 뒤 180일 지난 대화는 지운다(새 차례를 적을 때 가끔 · 표 전체에서). 회원 탈퇴 때는 그 계정 줄을 모두 지운다.
+ * 저장소: TalkHistoryStore — 메모리(시험 · 개발) · Supabase(lib/talk/history-supabase.ts). 문지기는 /api/talk · /api/talk/history 가 talkGate 로.
+ * 규칙 시험: scripts/talk-history.test.ts
+ */
+export const TALK_HISTORY_ENV = "TALK_HISTORY_ENABLED";
+export const TALK_HISTORY_LIMITS = { text: 12_000, cardsBytes: 64_000, choices: 5, choice: 60, perThread: TALK_KEEP, upload: TALK_KEEP, keepDays: 180, staleSendingMs: 3 * 60_000, pruneChance: 0.02 } as const;
+export const talkHistoryEnabled = (env: Record<string, string | undefined> = process.env) => env[TALK_HISTORY_ENV]?.trim() === "1";
+/** 사업이 생기기 전의 대화 자리 */
+export const NEW_THREAD = "new";
+export const planKeyOf = (planId: string | null | undefined) => (planId && planId.trim() ? planId : NEW_THREAD);
+/** AI 답의 말 번호 — 손님 말 번호에 붙인다(화면도 같은 함수를 쓴다) */
+export { talkAnswerId };
+
+export type TalkHistoryRole = "user" | "assistant";
+export type TalkHistoryKind = "said" | "answer" | "report" | "server";
+export type TalkHistoryStatus = "sending" | "received" | "cut" | "done";
+export type TalkHistoryMeta = { replyTo?: TalkReply; report?: { runId: string } };
+export type TalkHistoryRow = { seq: number; clientMsgId: string; role: TalkHistoryRole; kind: TalkHistoryKind; status: TalkHistoryStatus; text: string; cards: TalkCard[] | null; choices: string[] | null; meta: TalkHistoryMeta | null; at: string };
+export type TalkHistoryPut = Omit<TalkHistoryRow, "seq">;
+export type TalkHistoryChange = Partial<Pick<TalkHistoryRow, "status" | "text" | "cards" | "choices">>;
+
+/** 저장소 — 모든 일은 계정(ownerHash) 안에서만. 남의 대화 · 남의 말은 읽지도 바꾸지도 못한다 */
+export interface TalkHistoryStore {
+  /** 그 대화의 말(순서 번호 차례) · 읽은 위치. 대화가 없으면 빈 목록 */
+  list(ownerHash: string, planKey: string, after?: number): Promise<{ rows: TalkHistoryRow[]; readSeq: number; lastSeq: number }>;
+  /** 새 말이면 넣고(대화가 없으면 만든다), 같은 번호가 이미 있으면 그대로 둔다 — 그 줄과 새로 넣었는지 */
+  put(ownerHash: string, planKey: string, row: TalkHistoryPut): Promise<{ row: TalkHistoryRow; created: boolean }>;
+  /** 있는 말을 바꾼다(AI 답 끝 · 카드 상태). 없으면 null */
+  update(ownerHash: string, clientMsgId: string, change: TalkHistoryChange): Promise<TalkHistoryRow | null>;
+  /** 'new' 대화가 사업 대화가 됐다 */
+  adopt(ownerHash: string, fromKey: string, toKey: string): Promise<void>;
+  /** 고른 말 뒤의 말을 지운다(고른 말은 남는다). 지운 수 */
+  rewind(ownerHash: string, planKey: string, clientMsgId: string): Promise<number>;
+  /** 대화 하나를 통째로 지운다. 지운 말 수 */
+  clear(ownerHash: string, planKey: string): Promise<number>;
+  markRead(ownerHash: string, planKey: string, seq: number): Promise<void>;
+  /** 대화당 말을 keep 개만 남긴다(오래된 것부터 지운다). 지운 수 */
+  trim(ownerHash: string, planKey: string, keep: number): Promise<number>;
+  /** before 뒤로 말이 없는 대화를 지운다(모든 계정). 지운 대화 수 */
+  prune(before: Date): Promise<number>;
+  /** 회원 탈퇴 — 그 계정의 대화 · 말을 모두 지운다. 지운 줄 수 */
+  removeOwner(ownerHash: string): Promise<number>;
+}
+
+/* ───────── 가리기 · 상한 ───────── */
+const KEEP_AS_IS = new Set(["id", "runId", "href", "startUrl", "boardId", "planId", "recipeId", "kind", "what", "status", "tone", "app"]);
+function maskDeep(value: unknown, key = ""): unknown {
+  if (typeof value === "string") return KEEP_AS_IS.has(key) ? value : maskPiiNumbers(value);
+  if (Array.isArray(value)) return value.map((item) => maskDeep(item));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, maskDeep(item, name)]));
+  return value;
+}
+function safeCards(cards: TalkCard[] | null | undefined): TalkCard[] | null {
+  const clean = (cards ?? []).map((card) => cleanTalkCard(maskDeep(card))).filter((card): card is TalkCard => Boolean(card)).slice(0, 4);
+  if (!clean.length) return null;
+  return new TextEncoder().encode(JSON.stringify(clean)).length <= TALK_HISTORY_LIMITS.cardsBytes ? clean : null;
+}
+const safeChoices = (choices: string[] | null | undefined) => { const clean = (choices ?? []).filter((item) => typeof item === "string" && item.trim()).map((item) => maskPii(item).slice(0, TALK_HISTORY_LIMITS.choice)).slice(0, TALK_HISTORY_LIMITS.choices); return clean.length ? clean : null; };
+const safeText = (text: string, role: TalkHistoryRole) => (role === "user" ? maskPii(text) : maskPiiNumbers(text)).slice(0, TALK_HISTORY_LIMITS.text);
+function safeMeta(meta: TalkHistoryMeta | null | undefined): TalkHistoryMeta | null {
+  const replyTo = meta?.replyTo && typeof meta.replyTo.text === "string" && meta.replyTo.text.trim() ? { text: maskPii(meta.replyTo.text).slice(0, 200), role: meta.replyTo.role === "user" ? "user" as const : "assistant" as const } : null;
+  const report = meta?.report && /^[A-Za-z0-9_-]{1,80}$/.test(meta.report.runId) ? { runId: meta.report.runId } : null;
+  return replyTo || report ? { ...(replyTo ? { replyTo } : {}), ...(report ? { report } : {}) } : null;
+}
+const CLIENT_ID = /^[A-Za-z0-9_-]{1,100}$/;
+/** 서버에 적기 전에 반드시 거친다 — 가리기 · 길이 · 모양. 모양이 틀린 말은 null(적지 않는다) */
+export function safeTalkRow(row: TalkHistoryPut): TalkHistoryPut | null {
+  if (!CLIENT_ID.test(row.clientMsgId) || (row.role !== "user" && row.role !== "assistant")) return null;
+  return { ...row, text: safeText(row.text ?? "", row.role), cards: safeCards(row.cards), choices: safeChoices(row.choices), meta: safeMeta(row.meta) };
+}
+function safeChange(change: TalkHistoryChange, role: TalkHistoryRole): TalkHistoryChange {
+  return { ...(change.status ? { status: change.status } : {}), ...(change.text !== undefined ? { text: safeText(change.text, role) } : {}), ...("cards" in change ? { cards: safeCards(change.cards) } : {}), ...("choices" in change ? { choices: safeChoices(change.choices) } : {}) };
+}
+
+/* ───────── 서버 기록 ↔ 화면의 말 ───────── */
+/** 서버 기록 한 줄을 화면의 말로 — 오래 '보내는 중'인 답(서버가 중간에 멈춤)은 끊김으로 본다 */
+export function rowToMessage(row: TalkHistoryRow, now = Date.now()): TalkMessage {
+  const at = Date.parse(row.at) || now;
+  const cut = row.status === "cut" || (row.status === "sending" && now - at > TALK_HISTORY_LIMITS.staleSendingMs);
+  const empty = !row.text.trim() && !row.cards?.length;
+  return {
+    // 글 없이 끊긴 답은 화면이 지금 쓰는 실패 한 줄과 같게(빈 말풍선은 기록에서 버려진다)
+    id: row.clientMsgId, role: row.role, text: row.role === "assistant" && cut && empty ? TALK_MESSAGES.failed : row.text, at,
+    ...(row.cards?.length ? { cards: row.cards } : {}), ...(row.choices?.length ? { choices: row.choices } : {}),
+    ...(row.role === "assistant" && cut ? (empty ? { failed: true } : { cut: true }) : {}),
+    ...(row.kind === "report" && row.meta?.report ? { report: row.meta.report } : {}),
+    ...(row.meta?.replyTo ? { replyTo: row.meta.replyTo } : {}),
+  };
+}
+/** 기기에만 있는 말을 서버 기록으로 — 보내지 못한 말(sendError)은 올리지 않는다(서버도 AI 도 본 적이 없다) */
+export function messageToRow(message: TalkMessage): TalkHistoryPut | null {
+  if (message.sendError || !CLIENT_ID.test(message.id)) return null;
+  const kind: TalkHistoryKind = message.role === "user" ? (message.report ? "report" : "said") : message.id.endsWith("-a") ? "answer" : "server";
+  const status: TalkHistoryStatus = message.role === "user" ? "received" : message.failed || message.cut ? "cut" : "done";
+  return { clientMsgId: message.id, role: message.role, kind, status, text: message.text, cards: message.cards ?? null, choices: message.choices ?? null, meta: { ...(message.replyTo ? { replyTo: message.replyTo } : {}), ...(message.report ? { report: message.report } : {}) }, at: new Date(Number.isFinite(message.at) ? message.at : Date.now()).toISOString() };
+}
+
+/* ───────── 메모리 저장소(시험 · 개발) ───────── */
+type MemoryThread = { id: number; ownerHash: string; planKey: string; readSeq: number; lastSeq: number; updatedAt: number };
+export class MemoryTalkHistoryStore implements TalkHistoryStore {
+  private threads: MemoryThread[] = [];
+  private rows: Array<TalkHistoryRow & { ownerHash: string; threadId: number }> = [];
+  private seq = 0;
+  private threadIds = 0;
+  constructor(private readonly now: () => number = Date.now) {}
+  private thread(ownerHash: string, planKey: string) { return this.threads.find((item) => item.ownerHash === ownerHash && item.planKey === planKey); }
+  private plain = ({ ownerHash: _owner, threadId: _thread, ...row }: TalkHistoryRow & { ownerHash: string; threadId: number }): TalkHistoryRow => structuredClone(row);
+  async list(ownerHash: string, planKey: string, after = 0) {
+    const thread = this.thread(ownerHash, planKey);
+    if (!thread) return { rows: [], readSeq: 0, lastSeq: 0 };
+    return { rows: this.rows.filter((row) => row.threadId === thread.id && row.seq > after).sort((a, b) => a.seq - b.seq).map(this.plain), readSeq: thread.readSeq, lastSeq: thread.lastSeq };
+  }
+  async put(ownerHash: string, planKey: string, row: TalkHistoryPut) {
+    const existing = this.rows.find((item) => item.ownerHash === ownerHash && item.clientMsgId === row.clientMsgId);
+    if (existing) return { row: this.plain(existing), created: false };
+    let thread = this.thread(ownerHash, planKey);
+    if (!thread) { thread = { id: ++this.threadIds, ownerHash, planKey, readSeq: 0, lastSeq: 0, updatedAt: this.now() }; this.threads.push(thread); }
+    const saved = { ...structuredClone(row), seq: ++this.seq, ownerHash, threadId: thread.id };
+    this.rows.push(saved);
+    thread.lastSeq = saved.seq; thread.updatedAt = this.now();
+    return { row: this.plain(saved), created: true };
+  }
+  async update(ownerHash: string, clientMsgId: string, change: TalkHistoryChange) {
+    const row = this.rows.find((item) => item.ownerHash === ownerHash && item.clientMsgId === clientMsgId);
+    if (!row) return null;
+    Object.assign(row, structuredClone(change));
+    const thread = this.threads.find((item) => item.id === row.threadId);
+    if (thread) thread.updatedAt = this.now();
+    return this.plain(row);
+  }
+  async adopt(ownerHash: string, fromKey: string, toKey: string) {
+    const from = this.thread(ownerHash, fromKey);
+    if (!from || fromKey === toKey) return;
+    const to = this.thread(ownerHash, toKey);
+    if (!to) { from.planKey = toKey; return; }
+    for (const row of this.rows) if (row.threadId === from.id) row.threadId = to.id;
+    to.lastSeq = Math.max(to.lastSeq, from.lastSeq); to.updatedAt = this.now();
+    this.threads = this.threads.filter((item) => item !== from);
+  }
+  async rewind(ownerHash: string, planKey: string, clientMsgId: string) {
+    const thread = this.thread(ownerHash, planKey), target = this.rows.find((item) => item.ownerHash === ownerHash && item.clientMsgId === clientMsgId);
+    if (!thread || !target || target.threadId !== thread.id) return 0;
+    const before = this.rows.length;
+    this.rows = this.rows.filter((row) => !(row.threadId === thread.id && row.seq > target.seq));
+    return before - this.rows.length;
+  }
+  async clear(ownerHash: string, planKey: string) {
+    const thread = this.thread(ownerHash, planKey);
+    if (!thread) return 0;
+    const before = this.rows.length;
+    this.rows = this.rows.filter((row) => row.threadId !== thread.id);
+    this.threads = this.threads.filter((item) => item !== thread);
+    return before - this.rows.length;
+  }
+  async markRead(ownerHash: string, planKey: string, seq: number) { const thread = this.thread(ownerHash, planKey); if (thread && seq > thread.readSeq) thread.readSeq = Math.min(seq, thread.lastSeq); }
+  async trim(ownerHash: string, planKey: string, keep: number) {
+    const thread = this.thread(ownerHash, planKey);
+    if (!thread) return 0;
+    const mine = this.rows.filter((row) => row.threadId === thread.id).sort((a, b) => b.seq - a.seq);
+    const drop = new Set(mine.slice(keep));
+    this.rows = this.rows.filter((row) => !drop.has(row));
+    return drop.size;
+  }
+  async prune(before: Date) {
+    const old = this.threads.filter((item) => item.updatedAt < before.getTime());
+    const ids = new Set(old.map((item) => item.id));
+    this.rows = this.rows.filter((row) => !ids.has(row.threadId));
+    this.threads = this.threads.filter((item) => !ids.has(item.id));
+    return old.length;
+  }
+  async removeOwner(ownerHash: string) {
+    const before = this.rows.length + this.threads.length;
+    this.rows = this.rows.filter((row) => row.ownerHash !== ownerHash);
+    this.threads = this.threads.filter((item) => item.ownerHash !== ownerHash);
+    return before - this.rows.length - this.threads.length;
+  }
+  /** 시험용 — 적힌 줄 그대로(가리기 확인) */
+  dump() { return this.rows.map((row) => structuredClone(row)); }
+}
+
+/* ───────── 서비스 — 가리기 · 상한 · 보관 · 고장 나도 대화는 계속 ───────── */
+/** 표가 없다 · 칸이 없다는 오류 — 이때는 잠깐 서버 기록을 쉰다(지금처럼 기기 저장만) */
+const MISSING = new Set(["PGRST205", "42P01", "42703", "PGRST204"]);
+export type TalkHistoryOptions = { now?: () => number; random?: () => number; log?: (line: string) => void; /** '표 없음'으로 쉬는 시각 — 요청마다 새로 만드는 서버에서도 같이 쓰게 밖에서 넘길 수 있다 */ down?: { until: number } };
+
+/**
+ * 서버 기록을 쓰는 곳은 모두 이것을 거친다. 실패하면 던지지 않고 null — 대화(/api/talk)는 서버 기록 없이 그대로 이어진다.
+ * 표가 없으면 5분 동안 다시 묻지 않는다(적용 전에 켜도 대화 · 운영 상태가 깨지지 않게).
+ */
+export class TalkHistory {
+  private readonly down: { until: number };
+  private readonly now: () => number;
+  private readonly random: () => number;
+  private readonly log: (line: string) => void;
+  constructor(private readonly store: TalkHistoryStore, options: TalkHistoryOptions = {}) {
+    this.now = options.now ?? Date.now; this.random = options.random ?? Math.random; this.log = options.log ?? ((line) => console.warn(line)); this.down = options.down ?? { until: 0 };
+  }
+  private async safe<T>(what: string, work: () => Promise<T>): Promise<T | null> {
+    if (this.now() < this.down.until) return null;
+    try { return await work(); } catch (error) {
+      const code = (error as { code?: string } | null)?.code ?? "";
+      if (MISSING.has(code)) this.down.until = this.now() + 5 * 60_000;
+      // 오류 글에는 줄 내용이 섞일 수 있어 코드만 남긴다
+      this.log(`[talk-history] ${what} failed ${code || "unknown"}`);
+      return null;
+    }
+  }
+  read(ownerHash: string, planId: string | null) {
+    return this.safe("read", async () => {
+      const listed = await this.store.list(ownerHash, planKeyOf(planId));
+      return { messages: listed.rows.map((row) => rowToMessage(row, this.now())), readSeq: listed.readSeq, lastSeq: listed.lastSeq };
+    });
+  }
+  /** 말 하나를 적는다(같은 번호면 그대로). 손님 차례가 새로 생기면 대화당 상한을 맞추고, 가끔 오래된 대화를 지운다 */
+  record(ownerHash: string, planId: string | null, row: TalkHistoryPut) {
+    return this.safe("record", async () => {
+      const clean = safeTalkRow(row);
+      if (!clean) return null;
+      const planKey = planKeyOf(planId);
+      const saved = await this.store.put(ownerHash, planKey, clean);
+      if (saved.created && clean.role === "user") {
+        await this.store.trim(ownerHash, planKey, TALK_HISTORY_LIMITS.perThread);
+        if (this.random() < TALK_HISTORY_LIMITS.pruneChance) await this.store.prune(new Date(this.now() - TALK_HISTORY_LIMITS.keepDays * 86_400_000));
+      }
+      return saved;
+    });
+  }
+  change(ownerHash: string, clientMsgId: string, role: TalkHistoryRole, change: TalkHistoryChange) {
+    return this.safe("change", () => this.store.update(ownerHash, clientMsgId, safeChange(change, role)));
+  }
+  /**
+   * 기기에만 있던 말을 올린다(서버가 기준 — 이미 있는 말의 글 · 상태는 바꾸지 않는다). 이미 있는 오늘창업 말은 카드만 바꾼다
+   * (일 카드의 작업 번호 · 결과는 화면이 작업 서버에서 받아 적는다). 한 번에 200개까지. 적은 수
+   */
+  upload(ownerHash: string, planId: string | null, messages: readonly TalkMessage[]) {
+    return this.safe("upload", async () => {
+      const planKey = planKeyOf(planId);
+      let saved = 0;
+      for (const message of messages.slice(0, TALK_HISTORY_LIMITS.upload)) {
+        const row = messageToRow(message);
+        const clean = row && safeTalkRow(row);
+        if (!clean) continue;
+        const put = await this.store.put(ownerHash, planKey, clean);
+        if (put.created) saved += 1;
+        else if (put.row.role === "assistant" && clean.cards && JSON.stringify(put.row.cards) !== JSON.stringify(clean.cards)) { await this.store.update(ownerHash, clean.clientMsgId, { cards: clean.cards }); saved += 1; }
+      }
+      if (saved) await this.store.trim(ownerHash, planKey, TALK_HISTORY_LIMITS.perThread);
+      return saved;
+    });
+  }
+  adopt(ownerHash: string, planId: string) { return this.safe("adopt", () => this.store.adopt(ownerHash, NEW_THREAD, planKeyOf(planId))); }
+  rewind(ownerHash: string, planId: string | null, clientMsgId: string) { return this.safe("rewind", () => this.store.rewind(ownerHash, planKeyOf(planId), clientMsgId)); }
+  clear(ownerHash: string, planId: string | null) { return this.safe("clear", () => this.store.clear(ownerHash, planKeyOf(planId))); }
+  markRead(ownerHash: string, planId: string | null, seq: number) { return this.safe("read-mark", () => this.store.markRead(ownerHash, planKeyOf(planId), Math.max(0, Math.floor(seq)))); }
+}
+
+/* ───────── /api/talk 의 한 차례를 적는다 ───────── */
+export type TalkTurnInput = { planId?: string; clientMsgId?: string; message: string; replyTo?: TalkReply; report?: { runId: string } };
+/**
+ * 차례 하나 — 시작하면 손님 말(받음) + AI 답(보내는 중)을 적고, 흘려보낸 글 · 카드 · 보기 칩을 모았다가 끝에 완료 · 끊김으로 바꾼다.
+ * 서버 기록이 꺼져 있거나 말 번호가 없으면 null(아무것도 적지 않는다). 시작 기록은 AI 를 기다리게 하지 않는다(finish 가 기다린다).
+ * 손님 쪽 글: 결과 차례는 화면과 같은 정해진 한 줄(saidText), 보통은 손님이 쓴 말.
+ */
+export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string, turn: TalkTurnInput, saidText: string, now: () => number = Date.now) {
+  if (!history || !turn.clientMsgId) return null;
+  const clientMsgId = turn.clientMsgId, answerId = talkAnswerId(clientMsgId), startPlan = turn.planId ?? null;
+  const got = { text: "", cards: [] as TalkCard[], choices: null as string[] | null, planId: startPlan };
+  let begun: Promise<unknown> | null = null;
+  const begin = () => (begun ??= (async () => {
+    const at = new Date(now()).toISOString();
+    await history.record(ownerHash, startPlan, { clientMsgId, role: "user", kind: turn.report ? "report" : "said", status: "received", text: saidText, cards: null, choices: null, meta: { ...(turn.replyTo ? { replyTo: turn.replyTo } : {}), ...(turn.report ? { report: turn.report } : {}) }, at });
+    const answer = await history.record(ownerHash, startPlan, { clientMsgId: answerId, role: "assistant", kind: "answer", status: "sending", text: "", cards: null, choices: null, meta: null, at: new Date(now() + 1).toISOString() });
+    // 같은 말을 다시 보냈다(앞 답이 끊겼거나 닿지 못했다) — 앞 답 줄을 다시 '보내는 중'으로
+    if (answer && !answer.created) await history.change(ownerHash, answerId, "assistant", { status: "sending", text: "", cards: null, choices: null });
+  })());
+  return {
+    begin,
+    see(event: TalkEvent) {
+      if (event.type === "text") got.text += event.text;
+      else if (event.type === "card") got.cards.push(event.card);
+      else if (event.type === "choices") got.choices = event.options;
+      else if (event.type === "plan") got.planId = event.planId;
+    },
+    /** 끝 — cut: AI 가 실패했거나 손님 쪽 연결이 끊겼다 */
+    async finish(cut: boolean) {
+      await begin();
+      if (!startPlan && got.planId) await history.adopt(ownerHash, got.planId);
+      await history.change(ownerHash, answerId, "assistant", { status: cut ? "cut" : "done", text: got.text, cards: got.cards.length ? got.cards : null, choices: got.choices });
+    },
+  };
+}

@@ -1,14 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Maximize2, Minimize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { HANDOFF_DONE, HANDOFF_PRIVACY, OTP_GUIDE, handoffGuide } from "../lib/agent/guide";
 import { IDENTITY_APPROVED_LABEL } from "../lib/agent/identity";
+import { HANDOVER_TEXT, HANDOVER_TIMING, realClock, RequestHandover, type Cancel } from "../lib/agent/remote/handover";
+import { createRtcClient, type RtcClient, type VideoLike } from "../lib/agent/remote/rtc";
+import { keyInput, moveCoalescer, pasteInputs, supports, type LiveCaps } from "../lib/agent/remote/input";
 import type { LiveConnect, LiveField, LiveLink } from "../lib/agent/remote/live";
 import { clampPan, fitScreen, panBy, zoomUseful, zoomView, type ScreenZoom } from "../lib/agent/remote/screen-fit";
+import { cleanApprovalSite, cleanApprovalVerb } from "../lib/agent/run/approval";
 import { requestFromHandoff, type RequestAnswer } from "../lib/agent/run/requests";
 import type { RunState } from "../lib/agent/run/types";
 import type { AgentRecipe } from "../lib/agent/types";
+import { AgentApprovalCard, type ApprovalChoice, type ApprovalView } from "./agent-approval-card";
+import { AgentBrowserCard } from "./agent-browser-card";
+import { AgentChoiceCard, type ChoiceOption } from "./agent-choice-card";
+import { AgentHandoverScreen } from "./agent-handover-screen";
+import { stillFrame } from "../lib/agent/remote/still";
 import { AgentRequestCard, type AnswerResult } from "./agent-request-card";
 import { AppButton } from "./app-button";
 import styles from "./agent-run-card.module.css";
@@ -29,9 +38,21 @@ import theme from "./workspace-theme.module.css";
  *     사람 필요  펼침 — 안내(번호 붙은 단계) · 서버 화면 창(폭 맞춤, 넘치는 만큼 한 손가락으로 밀어 본다 · [확대]로 1배) · [다 했어요]. 대화가 이 카드로 스크롤된다
  *     진행 중    접힘 — 상태 한 줄(지금 하는 일)뿐, 서버 화면은 그리지 않는다. [화면 보기]로 펼친다. [크게 보기]는 선택(화면 전체, dialog 아님)
  *     앱 승인    접힘 — 서버가 본인 정보를 넣고 인증 요청까지 보낸 뒤(handoff.approve): "카카오톡에서 [인증하기]를 눌러 주세요" 한 줄 + [인증했어요]. 화면을 만질 일이 없어 펼치지 않는다
- *     승인 · 선택  접힘 — 되돌리기 어려운 버튼을 눌러도 되는지 · 보기 가운데 하나. 화면을 만질 일이 없어 펼치지 않는다
+ *     승인        승인 카드 한 장(components/agent-approval-card.tsx — 참고 앱 실측: 이모지 + 일 이름 · 사이트 주소 · 화면 썸네일 + 이름–값 · [취소] [동사]) + 카드 다음 말풍선의 질문.
+ *                 상태 알약 · [화면 보기] 글자 · 테두리 틀이 없다. 답이 받아지면 그 카드를 대화 기록으로 넘긴다(onApproved — 회색 + ✓ 로 남고 손님 말풍선이 붙는다)
+ *     선택        선택지 카드 한 장(components/agent-choice-card.tsx — 참고 앱 실측 명세 10 §4-2: 회색 묶음 안 질문 + 번호 칸 붙은 흰 줄). 고르면 그 카드를 대화 기록으로 넘긴다(onKept — 고른 줄 ✓ 로 남고 손님 말풍선이 붙는다)
+ *     로그인 · 넘겨받기  서버 브라우저 카드(components/agent-browser-card.tsx — 명세 10 §4-3: 썸네일 · 경과 시간 · 검정 [열기]). [열기] = 넘겨받기 전체 화면(components/agent-handover-screen.tsx — 명세 10 §2-9). [← 대화로]면 이 카드로 돌아온다(넘겨받기는 계속).
+ *                 넘겨받기가 끝나면(마침 · 일 끝) 그 카드를 '만료' 모양으로 대화 기록에 넘긴다(onKept). 인증번호 · 앱 승인(명세 10 §4-5 실측 없음)은 지금 모양 그대로
+ *     끝          그리지 않는다(명세 10 §4-4 — 대화 안 끝 줄 · ✓ 줄이 없다. 결과는 AI 가 말로)
  *   손님에게 넘기는 일(로그인 · 인증번호 · 화면 넘겨받기 · 승인 · 선택)은 모두 승인 요청 카드 한 부품이 그린다(components/agent-request-card.tsx ← lib/agent/run/requests.ts).
  *   진행 중의 한 줄은 작업 상태의 activity(지금 하는 일 — 생각하는 중 · 웹 둘러보는 중 …)다. 쌓이지 않고 바뀐다
+ *   넘겨받기의 끝(lib/agent/remote/handover.ts — 참고 앱 실측 수치): 화면을 직접 만지는 요청의 [다 했어요]는 통신 실패면 '다시 보내는 중' + 5초마다 다시(4xx 면 멈춤),
+ *   요청이 대기에서 바뀌면 내가 눌렀으면 곧바로 닫고, 아니면 안내 한 줄 뒤 1.4초에 닫는다. 서버 브라우저가 닫히면(4410 browser_gone) 안내 뒤 닫고 다시 붙지 않는다
+ *   넘겨받기 입력(lib/agent/remote/input.ts): 손가락은 누르기 · 밀기(누른 자리에서 휠), 마우스는 누름 · 옮김 · 뗌(초당 60번까지 합침) · 휠은 가리킨 자리.
+ *   붙인 키보드의 방향키 · Ctrl+A 등은 허용 표대로. 붙여넣기(입력칸에 붙여넣기 · [붙여넣기])는 서버 브라우저의 입력 자리에 그대로 — 비밀 칸이면 128자, 이 화면에는 글자가 남지 않는다.
+ *   예전 작업 서버(hello 없음)에는 누르기 · 글자 · 키 · 휠만 보낸다
+ *   [크게 보기](채팅 안 펼침의 ⤢)는 넘겨받기 전체 화면을 연다(components/agent-handover-screen.tsx — 참고 앱 화면 실측 2-9: 검정 전체 화면 · 위 ← / 사용법 / 더 보기 · 아래 붙여넣기 / [다 했어요] / 키보드).
+ *   전체 화면에서는 손짓이 트랙패드 상태 기계(lib/agent/remote/trackpad.ts)로 간다. 넘겨받기가 끝나면 전체 화면도 닫힌다
  * 작업은 서버에서 돈다. 이 부품은 상태를 구독할 뿐이라 화면을 껐다 켜도 지금 상태와 지난 걸음이 다시 보인다.
  * 손님이 넘겨받아 누르고 입력한 것은 서버 브라우저로 바로 보내고, 이 화면 어디에도(상태 · 저장소) 남기지 않는다.
  */
@@ -52,7 +73,11 @@ const SMALL_SCREEN = 200;
 export type AgentRunLayout = "popup" | "inline";
 /** 진행 중 한 줄 — 부르는 쪽이 대화 머리줄(이름 아래)에 놓는다. open 은 [화면 보기](이 카드를 대화 안에서 펼친다). null 이면 지운다 */
 export type AgentRunLine = { text: string; open(): void } | null;
-export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss, onLine }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void; /** (채팅 안) 진행 중 한 줄을 위로 넘긴다 — 주면 진행 중에는 대화 안에 아무것도 그리지 않는다(사람이 필요할 때만 펼친 카드 · 승인 카드) */ onLine?: (line: AgentRunLine) => void }) {
+/** (채팅 안) 답이 받아진 승인 카드 — 부르는 쪽이 대화 기록에 남긴다. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
+export type AgentApproved = ApprovalView & { chosen: ApprovalChoice };
+/** (채팅 안) 대화 기록에 남길 카드 — 답한 선택지 카드 · 끝난 서버 브라우저 카드. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
+export type AgentKept = { kind: "choice"; title: string; question: string; options: ChoiceOption[]; chosen: string } | { kind: "browser"; title: string; emoji?: string; line: string; thumb?: string };
+export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss, onLine, emoji, questionClassName, onApproved, onKept }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void; /** (채팅 안) 진행 중 한 줄을 위로 넘긴다 — 주면 진행 중에는 대화 안에 아무것도 그리지 않는다(사람이 필요할 때만 펼친 카드 · 승인 카드) */ onLine?: (line: AgentRunLine) => void; /** (채팅 안) 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** (채팅 안) 승인 카드 다음 말풍선(질문)의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string; /** (채팅 안) 답이 받아진 승인 카드 */ onApproved?: (card: AgentApproved) => void; /** (채팅 안) 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드) */ onKept?: (card: AgentKept) => void }) {
   const inline = layout === "inline";
   const [state, setState] = useState<RunState | null>(null);
   const [lost, setLost] = useState<"" | "lost" | "gone">("");
@@ -65,6 +90,31 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [peek, setPeek] = useState(false);
   const [big, setBig] = useState(false);
+  /* 승인 카드의 썸네일 — 그 순간의 서버 화면(이미 받는 화면 그림을 작게). 카드를 대화 기록으로 넘긴 요청 번호 */
+  const [thumb, setThumb] = useState("");
+  const [handed, setHanded] = useState("");
+  /* (채팅 안) 서버 브라우저 카드의 [열기]를 눌렀다 — 전체 화면을 띄운다(돌아오면 다시 카드). 지금 떠 있는 넘겨받기(끝나면 대화 기록으로 넘긴다) */
+  const [opened, setOpened] = useState(false);
+  const liveBrowser = useRef<{ title: string; emoji?: string; line: string } | null>(null);
+  const wantThumb = useRef(false);
+  /*
+   * 썸네일 사본 — 승인 · 브라우저 카드가 떠 있는 동안 받은 그림을 data 주소로 옮겨 둔다(한 번에 하나 · 1초에 한 번 · 마지막 그림은 꼭).
+   * blob 주소는 그림 두 장 뒤 · 통로가 닫히면 지워져서, 일이 끝나는 순간에 읽으면 늦는다(2026-12-04 flow-shots — 만료 카드 썸네일이 비었다)
+   */
+  const still = useRef({ src: "", dirty: false, busy: false, timer: 0 });
+  const copyStill = useCallback(() => {
+    const copy = still.current;
+    copy.dirty = true;
+    if (copy.busy || copy.timer) return;
+    const run = () => {
+      copy.timer = 0;
+      if (!copy.dirty || !lastFrame.current) return;
+      copy.dirty = false; copy.busy = true;
+      void stillFrame(lastFrame.current).then((data) => { copy.busy = false; if (data) copy.src = data; if (copy.dirty) copy.timer = window.setTimeout(run, 1000); });
+    };
+    run();
+  }, []);
+  useEffect(() => () => { if (still.current.timer) window.clearTimeout(still.current.timer); }, []);
   const panNow = useRef({ x: 0, y: 0 });
   const section = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -77,25 +127,114 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const link = useRef<LiveLink | null>(null);
   const pushed = useRef(false);
-  const notify = useRef({ onStatus, onGone, onDismiss, onLine });
+  const notify = useRef({ onStatus, onGone, onDismiss, onLine, onApproved, onKept });
   const endedNow = useRef(false);
-  useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onLine }; });
+  useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onLine, onApproved, onKept }; });
+  /* 넘겨받기 상태 기계 — 화면을 직접 만지는 대기 요청 하나에 하나. notice: 닫히기 전 안내 한 줄 · retrying: [다 했어요]를 다시 보내는 중 */
+  const handover = useRef<RequestHandover | null>(null);
+  const [notice, setNotice] = useState("");
+  const [retrying, setRetrying] = useState(false);
+  const holding = useRef(false);
+  const shut = useRef<() => void>(() => {});
+  /* 작업 서버가 받는 입력(hello) — 없으면 예전 작업 서버. 마우스 옮김은 초당 60번까지 합쳐 보낸다 */
+  const caps = useRef<LiveCaps | null>(null);
+  const mover = useRef<ReturnType<typeof moveCoalescer> | null>(null);
+  /* 전체 화면 — 화면을 한 장이라도 받았는지 · 휴대폰 키보드가 열렸는지 · [다 했어요]를 보내는 중인지 · 멈춘 까닭 */
+  const [seen, setSeen] = useState(false);
+  const seenNow = useRef(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [doneSending, setDoneSending] = useState(false);
+  const [screenWhy, setScreenWhy] = useState("");
+  /*
+   * 화면 그림 칸이 지금 손님 눈에 보이는가 — 그림 칸이 있고 · 화면 안에 들어와 있고 · 앱이 앞에 있을 때만 켬. 꺼지면 작업 서버가 그림을 0장 보낸다(lib/agent/remote/frame-wire.ts)
+   * 같은 순간의 바뀜(펼친 카드 ↔ 전체 화면: 그림 칸이 빠졌다 곧바로 생김)은 한 번으로 합쳐 알린다
+   */
+  const lookRef = useRef({ node: null as HTMLImageElement | null, inView: false, front: true, observer: null as IntersectionObserver | null, queued: false, card: false });
+  /*
+   * 실시간 영상(WebRTC) — 작업 서버가 hello 에 rtc 를 실었고 · 사람 차례이고 · 앱이 앞일 때만, 그림 칸 위에 겹친 <video> 가 붙어 있으면 시작한다(lib/agent/remote/rtc.ts).
+   * 5초 안에 영상이 서지 않으면 그림(JPEG) 그대로. 영상이 서면 그림 칸 위에 보이고 작업 서버는 이 기기에 JPEG 를 그만 보낸다
+   */
+  const rtcRef = useRef<RtcClient | null>(null);
+  const videoNode = useRef<HTMLVideoElement | null>(null);
+  const waitingNow = useRef(false);
+  const [videoOn, setVideoOn] = useState(false);
+  const syncRtc = useCallback(() => {
+    const look = lookRef.current, rtc = rtcRef.current;
+    if (!rtc) return;
+    // 앱이 뒤로 가면 영상 검사를 쉰다(돌아오면 다시 붙인다)
+    rtc.attach(look.front ? (videoNode.current as VideoLike | null) : null);
+    // 영상 칸이 없으면(승인 · 서버 브라우저 카드의 썸네일만 보일 때) 영상을 멈춘다 — 작업 서버가 JPEG 를 다시 보내 썸네일이 산다
+    if (!videoNode.current) { rtc.end(); return; }
+    if (!caps.current?.rtc || !waitingNow.current || !look.front) return;
+    rtc.start();
+  }, []);
+  const tellView = useCallback(() => {
+    if (lookRef.current.queued) return;
+    lookRef.current.queued = true;
+    queueMicrotask(() => {
+      const look = lookRef.current;
+      look.queued = false;
+      // 승인 · 서버 브라우저 카드가 화면에 있으면 그 썸네일이 서버 화면이다(명세 09 §5-1 · 10 §4-3) — 그림 칸이 없어도 받는다
+      const on = ((Boolean(look.node) && look.inView) || look.card) && look.front;
+      link.current?.view?.(on);
+      syncRtc();
+    });
+  }, [syncRtc]);
+  useEffect(() => {
+    const onShow = () => { lookRef.current.front = document.visibilityState === "visible"; tellView(); };
+    onShow();
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [tellView]);
 
   useEffect(() => {
+    let noticeTimer: Cancel | null = null;
+    const finish = () => { noticeTimer?.(); noticeTimer = null; holding.current = false; setNotice(""); setRetrying(false); shut.current(); };
+    /* 안내 한 줄을 보이고 1.4초 뒤 닫는다(넘겨받는 요청이 없을 때 서버 브라우저가 닫힌 경우) */
+    const noticeThenClose = (text: string) => { holding.current = true; setNotice(text); noticeTimer?.(); noticeTimer = realClock.after(finish, HANDOVER_TIMING.closeAfterMs); };
+    /* 상태가 올 때마다 — 대기 중인 화면 요청이 새로 생기면 상태 기계를 열고, 지켜보던 요청이 대기에서 바뀌었으면 알린다 */
+    const track = (next: RunState) => {
+      const pending = next.request?.status === "pending" ? next.request : null;
+      const current = handover.current;
+      if (current && pending?.screen && pending.id && pending.id !== current.requestId) { current.dispose(); handover.current = null; }
+      else if (current) current.update({ pendingId: pending?.id ?? null, status: next.requests?.find((item) => item.id === current.requestId)?.status ?? null });
+      if (pending?.screen && pending.id && !handover.current) {
+        const machine = new RequestHandover(pending.id, {
+          clock: realClock,
+          onView: (view) => { setRetrying(view.phase === "retrying"); if (view.phase === "closing") { holding.current = true; setNotice(view.notice); setPeek(true); } },
+          onClose: () => { if (handover.current === machine) handover.current = null; finish(); },
+        });
+        handover.current = machine;
+        machine.open(pending.id);
+      }
+    };
+    const rtc = createRtcClient({ send: (message) => link.current?.rtc?.(message), onState: (next) => setVideoOn(next === "playing") });
+    rtcRef.current = rtc;
     const live = connect({
-      onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; setLost(""); setState(next); setBusy(false); notify.current.onStatus?.(next.status, next); },
+      onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; setLost(""); setState(next); setBusy(false); track(next); notify.current.onStatus?.(next.status, next); },
       onFrame: (next) => {
-        lastFrame.current = `data:image/jpeg;base64,${next.data}`;
+        lastFrame.current = next.src;
         if (image.current) image.current.src = lastFrame.current;
+        if (!seenNow.current) { seenNow.current = true; setSeen(true); }
+        if (wantThumb.current) { setThumb(lastFrame.current); copyStill(); }
         setFrame((current) => (current.width === next.width && current.height === next.height ? current : { width: next.width, height: next.height }));
       },
       onFields: (next) => { fields.current = next; },
+      onHello: (hello) => { caps.current = { inputs: Array.isArray(hello.inputs) ? hello.inputs.filter((item): item is string => typeof item === "string") : [], rtc: hello.rtc === true }; rtc.reset(); syncRtc(); },
+      // 영상 신호 — 작업 서버의 제안(offer)에 답하고, 닫혔으면(꺼짐 · 상한 · 세션이 죽음) 그림(JPEG) 그대로
+      onRtc: (data) => { const message = (data ?? {}) as { op?: unknown; sdp?: unknown; turn?: unknown }; if (message.op === "offer" && typeof message.sdp === "string") void rtc.offer(message.sdp); else if (message.op === "closed") rtc.closed(message.turn === true); },
       onLost: () => { setLost("lost"); setBusy(false); },
       onGone: () => { setLost("gone"); setBusy(false); notify.current.onGone?.(); },
+      // 서버 브라우저가 닫혔다(4410 browser_gone) — 안내 뒤 1.4초에 닫고 다시 붙지 않는다(연결은 live.ts 가 끊는다)
+      onBrowserGone: () => { setBusy(false); if (handover.current) handover.current.browserGone(); else noticeThenClose(HANDOVER_TEXT.browserGone); },
+      // 감시 고리가 '못 보낸 답이 있으면 지금' — [다 했어요]를 다시 보내는 중이면 기다리지 않고 보낸다
+      onFlush: () => handover.current?.flush(),
     });
     link.current = live;
-    return () => { link.current = null; live.close(); };
-  }, [connect]);
+    tellView(); // 새 연결에 지금 보이는지부터
+    mover.current = moveCoalescer((input) => live.input(input), realClock);
+    return () => { link.current = null; mover.current?.stop(); mover.current = null; caps.current = null; rtc.dispose(); rtcRef.current = null; setVideoOn(false); live.close(); handover.current?.dispose(); handover.current = null; noticeTimer?.(); };
+  }, [connect, tellView, syncRtc]);
 
   const gone = lost === "gone";
   const shown = open && !gone;
@@ -119,6 +258,13 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     if (pushed.current) { pushed.current = false; window.history.back(); }
     if (endedNow.current) notify.current.onDismiss?.();
   }, []);
+  /* 넘겨받기가 끝나 닫힘 — 채팅 안 펼침은 접고, 팝업은 열려 있을 때만 닫는다(손님이 닫은 카드를 치우지는 않는다) */
+  useEffect(() => {
+    shut.current = () => {
+      setBig(false); setPeek(false);
+      if (!inline && dialog.current?.open) { proxy.current?.blur(); setOpen(false); if (pushed.current) { pushed.current = false; window.history.back(); } }
+    };
+  }, [inline]);
 
   /* 서버 화면이 놓일 자리의 크기 — 바뀔 때마다 다시 잰다(안내 줄 수 · 키보드 · 화면 돌리기) */
   const measure = useCallback((node: HTMLDivElement | null) => {
@@ -130,14 +276,64 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     return () => watcher.disconnect();
   }, []);
 
-  const attach = useCallback((node: HTMLImageElement | null) => { image.current = node; if (node && lastFrame.current) node.src = lastFrame.current; }, []);
+  /* 화면 그림 칸이 붙고 떨어질 때 — 마지막 그림을 넣고, 화면 안에 들어와 있는지 지켜본다(처음엔 보이는 것으로, 지켜보기가 고친다) */
+  const attach = useCallback((node: HTMLImageElement | null) => {
+    image.current = node;
+    if (node && lastFrame.current) node.src = lastFrame.current;
+    const look = lookRef.current;
+    look.observer?.disconnect(); look.observer = null;
+    look.node = node; look.inView = Boolean(node);
+    if (node && typeof IntersectionObserver !== "undefined") {
+      const observer = new IntersectionObserver((entries) => { if (look.observer !== observer) return; look.inView = entries.some((entry) => entry.isIntersecting); tellView(); });
+      look.observer = observer;
+      observer.observe(node);
+    }
+    tellView();
+  }, [tellView]);
+  /* 영상 칸(<video>, 그림 칸 위에 겹침)이 붙고 떨어질 때 — 같은 영상을 새 칸에 붙인다. 펼친 카드 ↔ 전체 화면처럼 같은 순간 빠졌다 생기면 한 번으로(tellView) */
+  const attachVideo = useCallback((node: HTMLVideoElement | null) => { videoNode.current = node; tellView(); }, [tellView]);
+  /* 영상이 서 있는 동안은 JPEG 가 오지 않는다 — 1초마다 영상의 지금 화면을 떠서 썸네일 · 대화에 남기는 카드(lastFrame)에 쓴다 */
+  useEffect(() => {
+    if (!videoOn) return;
+    const canvas = document.createElement("canvas");
+    const timer = window.setInterval(() => {
+      const video = videoNode.current;
+      const g = video && video.readyState >= 2 && video.videoWidth ? canvas.getContext("2d") : null;
+      if (!video || !g) return;
+      canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+      g.drawImage(video, 0, 0);
+      lastFrame.current = canvas.toDataURL("image/jpeg", 0.8);
+      if (wantThumb.current) { setThumb(lastFrame.current); copyStill(); }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [videoOn, copyStill]);
   const sendInput = (input: unknown) => link.current?.input(input);
+  /** 마우스 누름 · 옮김 · 뗌 — 옮김은 합쳐서, 누름 · 뗌은 남은 옮김을 먼저 보낸 뒤 */
+  const sendPointer = (input: { type: "down" | "move" | "up"; x: number; y: number }) => { if (mover.current) mover.current.push(input); else sendInput(input); };
+  /** 붙여넣기 — 서버 브라우저의 입력 자리에 그대로. 비밀 칸(입력칸이 password)이면 128자까지. 글은 보내고 버린다(이 화면 · 저장소에 남기지 않는다) */
+  const paste = (text: string) => { for (const input of pasteInputs(text, { secret: proxy.current?.type === "password", caps: caps.current })) sendInput(input); };
+  /** [붙여넣기] — 휴대폰 클립보드를 읽어 보낸다. 읽을 수 없으면(권한 · 브라우저) 입력칸에 초점을 줘 손님이 길게 눌러 붙여넣게 한다 */
+  const pasteFromClipboard = async () => {
+    const reader = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    if (!reader?.readText) { proxy.current?.focus({ preventScroll: true }); return; }
+    try { paste(await reader.readText()); } catch { proxy.current?.focus({ preventScroll: true }); }
+  };
 
   const waiting = state?.status === "needs_human";
+  /* 영상은 사람 차례일 때만 — 차례가 끝나면 작업 서버의 세션을 닫는다 */
+  useEffect(() => { waitingNow.current = waiting; if (waiting) syncRtc(); else rtcRef.current?.end(); }, [waiting, syncRtc]);
   /** 누른 자리 — 그림(테두리 안쪽) 안의 0~1 비율. 그림을 줄여 보여 줘도 서버 화면의 같은 자리를 가리킨다 */
-  const where = (event: ReactPointerEvent<HTMLDivElement>) => { const box = (image.current ?? event.currentTarget).getBoundingClientRect(); return { x: Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1), y: Math.min(Math.max((event.clientY - box.top) / box.height, 0), 1), box }; };
-  const onDown = (event: ReactPointerEvent<HTMLDivElement>) => { if (!waiting) return; drag.current = { x: event.clientX, y: event.clientY, moved: false }; event.currentTarget.setPointerCapture(event.pointerId); };
+  const where = (event: { clientX: number; clientY: number; currentTarget: Element }) => { const box = (image.current ?? event.currentTarget).getBoundingClientRect(); return { x: Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1), y: Math.min(Math.max((event.clientY - box.top) / box.height, 0), 1), box }; };
+  /** 마우스(붙인 마우스 · PC)이고 작업 서버가 누름 · 옮김 · 뗌을 받으면 진짜 마우스처럼 보낸다(끌어서 고르기 · 밀어 맞추기). 손가락은 누르기 · 밀기 */
+  const mouse = (event: ReactPointerEvent<HTMLDivElement>) => event.pointerType === "mouse" && supports(caps.current, "down");
+  const onDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!waiting) return;
+    drag.current = { x: event.clientX, y: event.clientY, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (mouse(event) && event.button === 0) { const { x, y } = where(event); sendPointer({ type: "down", x, y }); }
+  };
   const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (waiting && mouse(event)) { const { x, y } = where(event); sendPointer({ type: "move", x, y }); return; }
     const start = drag.current;
     if (!waiting || !start) return;
     const dx = event.clientX - start.x, dy = event.clientY - start.y;
@@ -157,17 +353,44 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   };
   const onUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = drag.current; drag.current = null;
-    if (!waiting || !start || start.moved) return;
+    const pointer = waiting && mouse(event) && start ? where(event) : null;
+    if (pointer) sendPointer({ type: "up", x: pointer.x, y: pointer.y });
+    if (!waiting || !start || (start.moved && !pointer)) return;
     const { x, y } = where(event);
-    // 입력칸을 눌렀으면 이 손짓 안에서 바로 키보드를 띄운다(휴대폰은 손짓 밖에서 띄울 수 없다)
+    // 마우스는 누름 · 뗌이 이미 갔다(그것이 누르기다)
+    if (pointer) focusField(x, y); else tapAt(x, y);
+  };
+  /** 입력칸을 눌렀으면 이 손짓 안에서 바로 키보드를 띄운다(휴대폰은 손짓 밖에서 띄울 수 없다) */
+  const focusField = (x: number, y: number) => {
     const hit = fields.current.find((field) => x >= field.x && x <= field.x + field.w && y >= field.y && y <= field.y + field.h);
     const input = proxy.current;
-    if (input) {
-      if (hit) { input.type = hit.secret ? "password" : "text"; input.value = SENTINEL; input.style.top = `${Math.min(hit.y * 100, 92)}%`; input.focus({ preventScroll: true }); }
-      else input.blur();
-    }
-    void sendInput({ type: "tap", x, y });
+    if (!input) return;
+    if (hit) { input.type = hit.secret ? "password" : "text"; input.value = SENTINEL; input.style.top = `${Math.min(hit.y * 100, 92)}%`; input.focus({ preventScroll: true }); }
+    else input.blur();
   };
+  /** 누르기 — 입력칸이면 키보드부터, 그리고 서버 브라우저로 */
+  const tapAt = (x: number, y: number) => { focusField(x, y); void sendInput({ type: "tap", x, y }); };
+  /** 키보드 숨기기 · 보기(전체 화면 아래 오른쪽) — 보이지 않는 입력칸에 초점을 주거나 뺀다. 서버 브라우저의 입력 자리는 그대로 */
+  const toggleKeyboard = () => {
+    const input = proxy.current;
+    if (!input) return;
+    if (document.activeElement === input) { input.blur(); return; }
+    input.value = SENTINEL; input.focus({ preventScroll: true });
+  };
+  /** 휠 — 가리킨 자리에서 굴린다(화면 가운데가 아니다) */
+  const onWheelAt = (event: { deltaX: number; deltaY: number; clientX: number; clientY: number; currentTarget: Element }) => { if (!waiting) return; const { x, y } = where(event); void sendInput({ type: "scroll", dy: Math.round(event.deltaY), dx: Math.round(event.deltaX), x, y }); };
+  /** 손을 떼지 못하고 끊긴 손짓(취소) — 마우스를 누른 채였으면 뗀다 */
+  const onCancelPointer = (event: ReactPointerEvent<HTMLDivElement>) => { const start = drag.current; drag.current = null; if (start && waiting && mouse(event)) { const { x, y } = where(event); sendPointer({ type: "up", x, y }); } };
+  /** 붙인 키보드의 키 — 허용 표(방향키 · Delete · Ctrl+A …)만. Esc 는 팝업 닫기로 남긴다. Backspace 는 지움 알아채기로 간다 */
+  const onProxyKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") return;
+    const key = keyInput({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey, isComposing: composing.current || event.nativeEvent.isComposing }, caps.current);
+    if (!key) return;
+    event.preventDefault();
+    void sendInput(key);
+  };
+  /** 입력칸에 붙여넣기 — 이 칸에는 글자를 넣지 않고(비밀 칸이면 화면에 글자 0) 곧바로 서버 브라우저로 */
+  const onProxyPaste = (event: ReactClipboardEvent<HTMLInputElement>) => { event.preventDefault(); paste(event.clipboardData.getData("text/plain")); };
   /** 휴대폰 키보드에서 온 글자 — 서버 브라우저로 보내고 이 칸은 곧바로 비운다 */
   const flush = (input: HTMLInputElement) => {
     const value = input.value;
@@ -180,14 +403,10 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   useEffect(() => {
     if (!inline) return;
     if (waiting) { const node = section.current; const timer = window.setTimeout(() => node?.scrollIntoView({ behavior: "smooth", block: "end" }), 60); return () => window.clearTimeout(timer); }
-    setPeek(false); setBig(false);
+    // 넘겨받기 끝 안내(1.4초)를 보이는 동안은 펼친 채로 둔다 — 닫힘은 상태 기계가 정한다
+    if (holding.current) return;
+    setPeek(false); setBig(false); setOpened(false);
   }, [inline, waiting]);
-  useEffect(() => {
-    if (!inline || !big) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setBig(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [inline, big]);
   const status = state?.status ?? null;
   const active = status === "running" || status === "needs_human";
   const lastStep = state ? [...state.steps].reverse().find((step) => step.by !== "system")?.text ?? state.steps.at(-1)?.text ?? "" : "";
@@ -197,15 +416,52 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const request = waiting && !gone ? (state?.request?.status === "pending" ? state.request : requestFromHandoff(state?.handoff)) : null;
   /* 화면을 만질 일이 없는 요청(앱 승인 · 버튼 승인 · 선택) — 카드를 펼치지 않는다 */
   const quiet = Boolean(request && !request.screen);
+  /* (채팅 안) 승인 카드 차례 — 썸네일은 그 순간의 서버 화면 */
+  const approval = inline && request?.kind === "approve" && request.id ? request : null;
+  /* (채팅 안) 선택지 카드 차례 · 서버 브라우저 카드 차례(로그인 · 화면 넘겨받기 — 인증번호 · 앱 승인은 빼고) */
+  const choice = inline && request?.kind === "choice" && request.id ? request : null;
+  const browser = inline && Boolean(onLine) && request && request.screen && !approve && (request.kind === "login" || request.kind === "browser") ? request : null;
+  useEffect(() => { wantThumb.current = Boolean(approval || browser); if ((approval || browser) && lastFrame.current) { setThumb(lastFrame.current); copyStill(); } }, [approval, browser, copyStill]);
+  /* 넘겨받기가 끝나면(손님이 마침 · 일이 끝남 · 작업을 못 찾음) 그 카드를 '만료' 모양으로 대화 기록에 넘긴다. 일이 끝나 이 카드가 바로 사라질 때도(아래 정리) 한 번 */
+  const keepBrowser = useCallback(() => {
+    const ended = liveBrowser.current;
+    if (!ended) return;
+    liveBrowser.current = null;
+    // 썸네일은 그 순간 그림을 data 주소로 옮겨 남긴다(blob 주소는 곧 지워진다 — lib/agent/remote/still.ts). 일이 끝나 통로가 먼저 닫혔으면(주소가 이미 지워짐) 떠 있는 동안 떠 둔 사본
+    const copy = still.current.src;
+    void stillFrame(lastFrame.current).then((exact) => exact || copy).then((thumb) => notify.current.onKept?.({ kind: "browser", ...ended, ...(thumb ? { thumb } : {}) }));
+  }, []);
+  useEffect(() => {
+    if (browser) { liveBrowser.current = { title, ...(emoji ? { emoji } : {}), line: browser.message }; return; }
+    keepBrowser();
+  }, [browser, title, emoji, keepBrowser]);
+  useEffect(() => () => { if (endedNow.current) keepBrowser(); }, [keepBrowser]);
+  /* 승인 카드 · 열기 전 브라우저 카드가 화면 안에 있는 동안은 '보이는 중'으로 알린다 — 안 보이면 작업 서버가 그림을 0장 보내 썸네일이 비었다(2026-12-04 flow-shots 가 잡음) */
+  const cardLook = approval ? `a:${approval.id}` : browser && !opened ? `b:${browser.id || browser.since}` : "";
+  useEffect(() => {
+    const look = lookRef.current, node = section.current;
+    if (!cardLook || !node) { look.card = false; tellView(); return; }
+    look.card = true; tellView();
+    if (typeof IntersectionObserver === "undefined") return () => { look.card = false; tellView(); };
+    const observer = new IntersectionObserver((entries) => { look.card = entries.some((entry) => entry.isIntersecting); tellView(); });
+    observer.observe(node);
+    return () => { observer.disconnect(); look.card = false; tellView(); };
+  }, [cardLook, tellView]);
   const answerRequest = async (reply: RequestAnswer, save = false): Promise<AnswerResult> => {
     proxy.current?.blur();
     if (!request?.id) { link.current?.resume(save); return { ok: true }; }
+    // 화면을 직접 만지는 요청의 [다 했어요] — 넘겨받기 상태 기계가 보낸다(통신 실패면 5초마다 다시 · 4xx 면 멈춤 · 성공하면 곧바로 닫힘)
+    const machine = handover.current, live = link.current;
+    if (request.screen && reply.action === "done" && machine?.requestId === request.id && live?.answerOnce) {
+      const id = request.id;
+      return machine.done(() => live.answerOnce!(id, reply, save));
+    }
     return (await link.current?.answer(request.id, reply, save)) ?? { ok: false, why: "연결이 끊겼어요. 잠시 뒤 다시 눌러 주세요." };
   };
   const requestCard = (showMessage: boolean) => request && <AgentRequestCard key={request.id || request.since} request={request} onAnswer={answerRequest} doneLabel={approve ? IDENTITY_APPROVED_LABEL : HANDOFF_DONE} showMessage={showMessage} />;
   const approveLine = approve ? (approve.retry ? `아직 승인 전이에요. ${approve.message}` : approve.message) : "";
   const guide = approve ? { title: approveLine, steps: [`${approve.approve!.app}에 온 인증 요청을 승인해요`, `여기로 돌아와 [${IDENTITY_APPROVED_LABEL}]를 눌러요`] } : request?.kind === "otp" ? OTP_GUIDE : waiting && state?.handoff ? handoffGuide(recipe, state.handoff.reason) : null;
-  const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? "다시 연결 중" : approve ? APPROVE_LABEL : quiet ? ANSWER_LABEL : status ? STATUS_LABEL[status] : "불러오는 중"}</span>;
+  const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? "다시 연결 중" : retrying ? HANDOVER_TEXT.retrying : approve ? APPROVE_LABEL : quiet ? ANSWER_LABEL : status ? STATUS_LABEL[status] : "불러오는 중"}</span>;
   const loadingLine = lost ? "작업 서버에 다시 연결하고 있어요" : "작업을 불러오고 있어요";
   const endLine = state ? (status === "done" ? state.result?.summary ?? "" : state.ended ?? "") : "";
   const cardLine = gone ? "작업을 찾지 못했어요" : !state ? loadingLine : status === "running" ? RUNNING_LINE : approve ? approveLine : quiet && request ? request.message : waiting ? "직접 하실 차례예요" : endLine;
@@ -214,13 +470,13 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const size = fitScreen(frame, room, waiting ? Infinity : SMALL_SCREEN);
   /* 채팅 안 펼침: 높이가 정해진 창으로 들여다본다 — 그림은 폭 맞춤(또는 1배), 넘치는 만큼은 밀어 본다 */
   const view = zoomView(frame, room, zoom);
-  const expanded = inline && active && !gone && ((waiting && !quiet) || peek);
+  const expanded = inline && active && !gone && ((waiting && !quiet && (!browser || opened)) || peek);
   useEffect(() => {
     const next = clampPan(panNow.current, { maxX: view.maxX, maxY: view.maxY });
     if (next.x !== panNow.current.x || next.y !== panNow.current.y) { panNow.current = next; setPan(next); }
   }, [view.maxX, view.maxY]);
   /*
-   * 진행 중 한 줄을 위로(onLine) — 피클처럼 진행 중에는 대화 안에 카드가 없고 머리줄 이름 아래 상태 한 줄만 바뀐다(명세 01 §2-3 · 02 §5).
+   * 진행 중 한 줄을 위로(onLine) — 참고 앱처럼 진행 중에는 대화 안에 카드가 없고 머리줄 이름 아래 상태 한 줄만 바뀐다(명세 01 §2-3 · 02 §5).
    * 사람이 필요하면(승인 요청) · [화면 보기]를 누르면 · 끝나면 이 한 줄을 지우고 카드가 대화 안에 나온다
    */
   const lifted = inline && Boolean(onLine) && !expanded && !gone && (!state || status === "running");
@@ -236,22 +492,40 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     <details className={styles.steps}><summary>한 일 {state.steps.length}가지</summary><ol>{state.steps.map((step) => <li key={step.n}>{step.text}</li>)}</ol></details>
   </> : null;
 
+  /* 보이지 않는 입력칸(휴대폰 키보드) — 채팅 안 펼침과 전체 화면이 같은 것을 쓴다(한 번에 하나만 그린다) */
+  const proxyInput = waiting && <input ref={proxy} className={styles.proxy} aria-label="화면에 입력" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" defaultValue={SENTINEL}
+    onFocus={() => setKeyboardOpen(true)} onBlur={() => setKeyboardOpen(false)}
+    onCompositionStart={() => { composing.current = true; }}
+    onCompositionEnd={(event) => { composing.current = false; flush(event.currentTarget); }}
+    onInput={(event) => { if (!composing.current) flush(event.currentTarget); }}
+    onKeyDown={onProxyKey} onPaste={onProxyPaste} />;
+  /* 전체 화면의 [다 했어요] — 펼친 카드와 같은 길(넘겨받기 상태 기계). 로그인 저장은 묻지 않는다(기본값 그대로 저장 안 함) */
+  const doneFromScreen = async () => {
+    if (!request || doneSending) return;
+    setDoneSending(true); setScreenWhy("");
+    const result = await answerRequest({ action: "done" }).catch((): AnswerResult => ({ ok: false, why: "연결이 고르지 않아 답을 전하지 못했어요. 다시 눌러 주세요." }));
+    setDoneSending(false);
+    if (!result.ok) setScreenWhy(result.why);
+  };
+  const fullScreen = expanded && big && <AgentHandoverScreen frame={frame} attachImage={attach} attachVideo={attachVideo} videoOn={videoOn} connecting={!seen || lost !== ""} notice={notice || screenWhy} retrying={retrying}
+    canAct={waiting && !quiet && !gone} doneLabel={HANDOFF_DONE} doneBusy={doneSending} onDone={() => void doneFromScreen()} onBack={() => { proxy.current?.blur(); setBig(false); if (browser) setOpened(false); }}
+    caps={() => caps.current} sendPointer={sendPointer} sendScroll={(input) => void sendInput(input)} tapAt={tapAt} focusAt={focusField} paste={() => void pasteFromClipboard()}
+    keyboardOpen={keyboardOpen} toggleKeyboard={toggleKeyboard} onRecenter={() => link.current?.check?.()} proxy={proxyInput} />;
+
   /* 서버 화면 — 팝업과 채팅 안 펼침이 같은 손짓 처리(누르기 · 밀기 · 휴대폰 키보드)를 쓴다. 채팅 안에서는 창(screen) 안에서 그림(img)을 옮겨 본다 */
   const liveScreen = (frameStyle: { width: number; height: number }, imageStyle?: { width: number; height: number; transform: string }) => <div className={styles.screen} style={frameStyle} data-live={waiting ? "" : undefined} data-small={waiting ? undefined : ""} data-zoom={inline ? zoom : undefined}
-    onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; }}
+    onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancelPointer}
     /* 누른 뒤 따라오는 마우스 이벤트가 키보드 초점을 빼앗지 않게 */
     onMouseDown={(event) => { if (waiting) event.preventDefault(); }}
-    onWheel={(event) => { if (waiting) void sendInput({ type: "scroll", dy: Math.round(event.deltaY), dx: Math.round(event.deltaX), x: 0.5, y: 0.5 }); }}>
+    onWheel={onWheelAt}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img ref={attach} alt={waiting ? "서버 브라우저 화면" : ""} draggable={false} style={imageStyle} />
-    {waiting && <input ref={proxy} className={styles.proxy} aria-label="화면에 입력" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" defaultValue={SENTINEL}
-      onCompositionStart={() => { composing.current = true; }}
-      onCompositionEnd={(event) => { composing.current = false; flush(event.currentTarget); }}
-      onInput={(event) => { if (!composing.current) flush(event.currentTarget); }}
-      onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); if (!composing.current) void sendInput({ type: "key", key: event.key }); } }} />}
+    <video ref={attachVideo} playsInline muted autoPlay aria-hidden="true" data-on={videoOn ? "" : undefined} style={imageStyle} />
+    {proxyInput}
   </div>;
   const guideBlock = <div className={styles.guide} data-agent-run-guide={status ?? "loading"}>
-    {!state ? <p className={styles.guideTitle}>{loadingLine}</p>
+    {notice ? <p className={styles.guideTitle} data-agent-run-notice="">{notice}</p>
+      : !state ? <p className={styles.guideTitle}>{loadingLine}</p>
       : guide ? <>
           <p className={styles.guideTitle}>{guide.title}</p>
           <ol className={styles.guideSteps}>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
@@ -266,8 +540,34 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
    * 채팅 안 펼침 — dialog(팝업)를 쓰지 않는다. 카드가 대화 흐름 안에서 펼쳐지고 접힌다(입력창 · 대화는 그대로).
    * 펼친 카드: 이름 · 상태 → 안내(번호 붙은 단계) → 서버 화면 창 → 주 단추 하나([다 했어요] · [멈추기]). 접힌 카드: 상태 한 줄(서버 화면은 그리지 않는다) + [화면 보기]. 앱 승인 차례에는 [인증했어요] 하나.
    */
+  /*
+   * 승인 카드(참고 앱 실측) — 틀(테두리 · 상태 알약 · [화면 보기])없이 카드 한 장 + 다음 말풍선의 질문. 답이 받아지면 대화 기록으로 넘기고 여기서는 그리지 않는다
+   */
+  if (approval) {
+    const view: ApprovalView = { title, ...(emoji ? { emoji } : {}), ...(cleanApprovalSite(approval.site) ? { site: cleanApprovalSite(approval.site) } : {}), ...(thumb ? { thumb } : {}), pairs: approval.pairs ?? [], /* 동사는 표에 있는 한 단어만(예전 작업 서버는 동사를 싣지 않는다 — 그때는 '진행') */ verb: cleanApprovalVerb(approval.verb) ?? "진행", question: approval.message };
+    return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-approval="" hidden={handed === approval.id || undefined}>
+      {handed !== approval.id && <AgentApprovalCard key={approval.id} view={view} questionClassName={questionClassName}
+        onAnswer={(choice) => answerRequest({ action: choice })}
+        onDone={(choice) => { setHanded(approval.id); const { thumb: live, ...rest } = view; const copy = still.current.src; void stillFrame(live ?? "").then((exact) => exact || copy).then((thumb) => notify.current.onApproved?.({ ...rest, ...(thumb ? { thumb } : {}), chosen: choice })); }} />}
+    </section>;
+  }
+  if (choice) {
+    const view = { question: choice.message, options: choice.options ?? [] };
+    return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-choice="" hidden={handed === choice.id || undefined}>
+      {handed !== choice.id && <AgentChoiceCard key={choice.id} view={view}
+        onChoose={(optionId) => answerRequest({ action: "choose", optionId })}
+        onDone={(optionId) => { setHanded(choice.id); notify.current.onKept?.({ kind: "choice", title, ...view, chosen: optionId }); }} />}
+    </section>;
+  }
+  /* 서버 브라우저 카드 — [열기]를 누르기 전 · 전체 화면에서 [← 대화로]로 돌아온 뒤(누르면 넘겨받기 전체 화면이 body 위로 뜬다) */
+  if (browser && !opened) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-browser="">
+    <AgentBrowserCard title={title} {...(emoji ? { emoji } : {})} line={browser.retry ? `아직 끝나지 않은 것 같아요. ${browser.message}` : browser.message} {...(thumb ? { thumb } : {})} since={browser.since}
+      onOpen={() => { setOpened(true); setBig(true); }} />
+  </section>;
+  /* 끝난 일은 대화 안에 그리지 않는다(명세 10 §4-4) — 결과는 AI 가 말로 전한다 */
+  if (inline && onLine && (gone || status === "done" || status === "failed" || status === "stopped")) return <section ref={section} hidden data-agent-run-card data-layout="inline" data-status={gone ? "gone" : status ?? undefined} data-ended="" />;
   if (inline && onLine && !expanded && (!state || status === "running") && !gone) return <section ref={section} hidden data-agent-run-card data-layout="inline" data-status={status ?? "starting"} data-lifted="" />;
-  if (inline) return <section ref={section} className={`${styles.card} ${styles.inline}`} data-agent-run-card data-layout="inline" data-status={gone ? "gone" : status ?? undefined} data-turn={waiting && !gone ? "" : undefined} data-open={expanded ? "" : undefined} data-big={expanded && big ? "" : undefined} aria-busy={!state && !gone ? true : undefined}>
+  if (inline) return <section ref={section} className={`${styles.card} ${styles.inline}`} data-agent-run-card data-layout="inline" data-status={gone ? "gone" : status ?? undefined} data-turn={waiting && !gone ? "" : undefined} data-open={expanded ? "" : undefined} data-full={expanded && big ? "" : undefined} aria-busy={!state && !gone ? true : undefined}>
     <header className={styles.head}>
       <strong>{title}</strong>
       <span className={styles.headTools}>
@@ -283,8 +583,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       {zoomUseful(frame, room) && <div className={styles.zoomRow}><button type="button" className={styles.zoom} onClick={() => { setZoom((value) => (value === "fit" ? "actual" : "fit")); panNow.current = { x: 0, y: 0 }; setPan({ x: 0, y: 0 }); }} aria-pressed={zoom === "actual"} data-agent-run-zoom="">{zoom === "fit" ? <><ZoomIn size={16} aria-hidden="true" />확대</> : <><ZoomOut size={16} aria-hidden="true" />폭 맞춤</>}</button></div>}
       <div className={styles.window} ref={measure} data-live-room>
         {/* 그림이 창보다 좁으면(1.5배까지만 키운다) 가운데에 둔다 — 누른 자리는 그림 상자에서 재므로 그대로 맞다 */}
-        {liveScreen({ width: room.width, height: room.height }, { width: view.width, height: view.height, transform: `translate(${Math.max(0, Math.round((room.width - view.width) / 2)) - pan.x}px, ${-pan.y}px)` })}
+        {!big && liveScreen({ width: room.width, height: room.height }, { width: view.width, height: view.height, transform: `translate(${Math.max(0, Math.round((room.width - view.width) / 2)) - pan.x}px, ${-pan.y}px)` })}
       </div>
+      {fullScreen}
       <footer className={styles.inlineFoot}>
         {requestCard(quiet)}
         {stopButton}
@@ -312,7 +613,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
           <button type="button" className={styles.close} onClick={close}><X size={18} aria-hidden="true" />닫기</button>
         </header>
         <div className={styles.guide} data-agent-run-guide={status ?? "loading"}>
-          {!state ? <p className={styles.guideTitle}>{loadingLine}</p>
+          {notice ? <p className={styles.guideTitle} data-agent-run-notice="">{notice}</p>
+            : !state ? <p className={styles.guideTitle}>{loadingLine}</p>
             : guide ? <>
                 {state.handoff?.retry && !approve && <p className={styles.retry} role="alert">{state.handoff.reason === "login" ? "아직 로그인되지 않은 것 같아요" : "아직 끝나지 않은 것 같아요"}. 끝까지 마친 뒤 다시 눌러 주세요.</p>}
                 <p className={styles.guideTitle}>{guide.title}</p>
@@ -323,17 +625,17 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
         </div>
         <div className={styles.stage} ref={measure} data-live-room>
           {active && <div className={styles.screen} style={{ width: size.width, height: size.height }} data-live={waiting ? "" : undefined} data-small={waiting ? undefined : ""}
-            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; }}
+            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancelPointer}
             /* 누른 뒤 따라오는 마우스 이벤트가 키보드 초점을 빼앗지 않게 */
             onMouseDown={(event) => { if (waiting) event.preventDefault(); }}
-            onWheel={(event) => { if (waiting) void sendInput({ type: "scroll", dy: Math.round(event.deltaY), dx: Math.round(event.deltaX), x: 0.5, y: 0.5 }); }}>
+            onWheel={onWheelAt}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img ref={attach} alt={waiting ? "서버 브라우저 화면" : ""} draggable={false} />
             {waiting && <input ref={proxy} className={styles.proxy} aria-label="화면에 입력" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" defaultValue={SENTINEL}
               onCompositionStart={() => { composing.current = true; }}
               onCompositionEnd={(event) => { composing.current = false; flush(event.currentTarget); }}
               onInput={(event) => { if (!composing.current) flush(event.currentTarget); }}
-              onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); if (!composing.current) void sendInput({ type: "key", key: event.key }); } }} />}
+              onKeyDown={onProxyKey} onPaste={onProxyPaste} />}
           </div>}
           {!active && <div className={styles.after}>{resultBlock}</div>}
         </div>

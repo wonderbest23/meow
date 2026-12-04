@@ -202,6 +202,74 @@
   --app-choice-accent-bg: rgb(65 84 255 / .2);
   --app-on-choice: #10132a;
 }
+/*
+ * 참고 앱 실측 색(저장소 밖 명세 10 — 2-4 둘러보기 · 2-7 나 · 9장 R-COLOR-1, 원본 캡처 픽셀). 둘러보기 · 내 설정 · 그 하위 화면이 쓴다.
+ * 밝은 화면만 실측이다. 어두운 화면은 실측이 없어 기존 어두운 토큰으로 잇는다(아래 dark 묶음).
+ *   글 3단계  본문 #000 · 설명 #7F7F7F · 흐림(라벨 · 맡긴 수 · ›) #B2B2B2
+ *   바탕      회색 화면 #F7F7F7 · 흰 카드 #FFF · 칩 · 회색 단추 #F4F4F4 · 구분선 · 손잡이 #E5E5E5 · 안쪽 카드 · 알림 알약 #FAFAFA
+ *   나        묶음 라벨 #949494 · 사용량 제목 #111 · % #999 · 안내 #B7B7B7 · 막대 바탕 #EEE · 카드 안 구분선 #F2F2F2
+ *   파랑      #4797EF — 슬라이더 채움 · 개인정보 안내 카드의 방패 아이콘
+ *   단계      슬라이더 나머지 #F2F2F2 · 칸 점 #BDBDBD(채운 쪽 #6FAEF3) · 옆 라벨 #999 · 설명 #7D7D7D · 아래 안내 #ACACAC · 밑줄 링크 #7B7B7B
+ *   알림      스위치 켜짐 #5693F0
+ *   하위 화면 ← 원 단추 테두리 #E1E1E1 · 아이콘 #4C4C4C · 아래로 옅은 그림자(약 8, #FAFAFA→#FEFEFE)
+ */
+.tokens, .theme {
+  --ui-ink: #000000;
+  --ui-on-ink: #ffffff;
+  --ui-sub: #7f7f7f;
+  --ui-faint: #b2b2b2;
+  --ui-page: #f7f7f7;
+  --ui-card: #ffffff;
+  --ui-chip: #f4f4f4;
+  --ui-hair: #e5e5e5;
+  --ui-soft: #fafafa;
+  --ui-scrim: rgb(0 0 0 / .3);
+  --ui-group: #949494;
+  --ui-usage-title: #111111;
+  --ui-usage-pct: #999999;
+  --ui-usage-note: #b7b7b7;
+  --ui-meter: #eeeeee;
+  --ui-card-line: #f2f2f2;
+  --ui-blue: #4797ef;
+  --ui-slider-track: #f2f2f2;
+  --ui-slider-dot: #bdbdbd;
+  --ui-slider-dot-on: #6faef3;
+  --ui-slider-side: #999999;
+  --ui-level-line: #7d7d7d;
+  --ui-level-note: #acacac;
+  --ui-level-link: #7b7b7b;
+  --ui-switch-on: #5693f0;
+  --ui-ring: #e1e1e1;
+  --ui-icon: #4c4c4c;
+  --ui-lift: 0 4px 8px rgb(0 0 0 / .04);
+}
+:global(html[data-app-theme="dark"]) :where(.tokens, .theme) {
+  --ui-ink: var(--app-text);
+  --ui-on-ink: var(--app-bg);
+  --ui-ring: var(--app-line);
+  --ui-icon: var(--app-body);
+  --ui-lift: none;
+  --ui-sub: var(--app-muted);
+  --ui-faint: var(--app-faint);
+  --ui-page: var(--app-bg);
+  --ui-card: var(--app-surface);
+  --ui-chip: var(--app-raised);
+  --ui-hair: var(--app-line);
+  --ui-soft: var(--app-raised);
+  --ui-scrim: var(--app-scrim);
+  --ui-group: var(--app-muted);
+  --ui-usage-title: var(--app-text);
+  --ui-usage-pct: var(--app-muted);
+  --ui-usage-note: var(--app-faint);
+  --ui-meter: var(--app-raised);
+  --ui-card-line: var(--app-line);
+  --ui-slider-track: var(--app-raised);
+  --ui-slider-dot: var(--app-faint);
+  --ui-slider-side: var(--app-muted);
+  --ui-level-line: var(--app-muted);
+  --ui-level-note: var(--app-faint);
+  --ui-level-link: var(--app-muted);
+}
 :global(html[data-app-theme="dark"]) .theme :is(input, textarea, select) { color-scheme: dark; }
 :global(html[data-app-theme]) .theme :is(main, aside, nav, article, section, div) { scrollbar-color: var(--app-scrollbar) transparent; }
 :global(html[data-app-theme]) .theme ::selection { background: var(--app-primary); color: #fff; }

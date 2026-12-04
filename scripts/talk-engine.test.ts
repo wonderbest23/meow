@@ -131,7 +131,7 @@ async function main() {
     const [readyPart, soonPart] = brief.split("[준비 중인 도구");
     for (const tool of TALK_TOOLS) assert.ok((tool.status === "ready" ? readyPart : soonPart).includes(`- ${tool.name} | `), `${tool.name} 은 ${tool.status} 쪽에`);
     assert.deepEqual(TALK_TOOLS.filter((tool) => tool.status === "soon").map((tool) => tool.name), ["connect_app", "find_offices"], "자리만 있는 도구");
-    assert.deepEqual(toolDefinitions().map((tool) => tool.name), ["save_facts", "get_business", "offer_choices", "make_plan", "list_tasks", "start_work", "answer_request", "show_card", "forget_identity", "prepare_documents", "bundle_documents"], "AI 에게 주는 도구는 열린 것만");
+    assert.deepEqual(toolDefinitions().map((tool) => tool.name), ["save_facts", "get_business", "offer_choices", "make_plan", "list_tasks", "start_work", "answer_request", "show_card", "forget_identity", "prepare_documents", "bundle_documents", "place_call"], "AI 에게 주는 도구는 열린 것만(place_call 은 운영자 + 스위치일 때만 차례에 붙는다 — talk-voice-phone P2)");
     const openedTool = TALK_TOOLS.map((tool): TalkTool => (tool.name === "find_offices" ? { ...tool, status: "ready", run: async () => ({}) } : tool));
     assert.ok(toolDefinitions(openedTool).some((tool) => tool.name === "find_offices") && talkToolBrief(openedTool).split("[준비 중인 도구")[0].includes("- find_offices | "), "도구를 열면(run + ready) 한 줄로 붙는다");
     for (const tool of readyTools()) assert.ok(tool.description.length > 40 && tool.input_schema.type === "object", `${tool.name}: 설명과 입력 모양`);
@@ -165,7 +165,7 @@ async function main() {
     assert.equal(USAGE_KIND_LABELS[TALK_USAGE_KIND], "자율 채팅", "관리자 화면 사용량에 이름이 있다");
   }
 
-  // ── 4) 가짜 AI 로 처음부터: 첫 말 → 질문 → 답 → 딴 질문 → 사업자등록 → 준비 중인 일 → 계획서 → 개인 식별 번호 ──
+  // ── 4) 가짜 AI 로 처음부터: 첫 말 → (질문 없이) 계획서 확인 카드 → 스스로 말한 예산 → 딴 질문 → 사업자등록 → 준비 중인 일 → 계획서 → 개인 식별 번호 ──
   const CONFIG: LLMConfig = { provider: "anthropic", apiKey: "synthetic-not-a-real-key", model: talkModel({}) };
   const usage: Array<{ kind: string; model: string | null; ok: boolean }> = [];
   setLlmUsageListener((entry) => usage.push({ kind: entry.kind, model: entry.model, ok: entry.ok }));
@@ -194,8 +194,8 @@ async function main() {
   {
     // 첫 말 — 사업이 생기고(기존 저장 모양), 말한 것은 user, 말하지 않은 칸은 기존 규칙대로 짐작(proposal)
     const first = await say(FIRST);
-    assert.deepEqual(first.result.toolCalls, ["save_facts", "offer_choices"], "첫 말 → 저장 → 질문 + 보기");
-    assert.equal(first.result.reason, "asked", "보기를 내면 AI 를 한 번 더 부르지 않고 차례가 끝난다");
+    assert.deepEqual(first.result.toolCalls, ["save_facts", "make_plan"], "첫 말 → 저장 + 계획서 확인 카드(접수 질문 · 보기 없음 — scripts/talk-no-questionnaire.test.ts)");
+    assert.equal(first.result.reason, "end");
     assert.equal(first.result.steps, 2, "첫 말에 AI 두 걸음");
     assert.ok(planId && first.events.some((event) => event.type === "plan" && event.planId === planId), "사업이 생기면 화면에 알린다");
     const plan = await stored(), coach = readCoach(plan.answers)!;
@@ -204,31 +204,29 @@ async function main() {
     assert.equal(coach.fields.find((field) => field.key === "price")?.basis, "user", "말한 가격은 말한 값");
     assert.ok(coach.fields.some((field) => field.basis === "proposal"), "말하지 않은 칸은 기존 규칙대로 짐작(proposal)으로 구분된다");
     assert.deepEqual(saves, ["start"], "기존 저장 함수의 start 한 번");
-    assert.ok(/\?/.test(first.text) && first.text.split("\n").filter(Boolean).length <= 3, `말은 짧게, 질문 하나 — ${first.text}`);
-    assert.ok(first.choices.length >= 2 && first.choices.length <= 5 && first.choices.at(-1) === "잘 모르겠어요", `보기 칩 — ${first.choices.join(" / ")}`);
-    assert.equal(first.cards.length, 0, "질문은 카드가 아니다(막는 카드 금지)");
+    assert.ok(!/\?/.test(first.text) && first.text.split("\n").filter(Boolean).length <= 3, `말은 짧게, 질문 없이 — ${first.text}`);
+    assert.equal(first.choices.length, 0, "보기 칩이 없다(금액 · 시간을 묻지 않는다)");
+    assert.deepEqual(first.cards.map((card) => card.kind), ["confirm-plan"], "다음 단계 카드 하나 — 계획서 확인([만들기]를 누르기 전에는 아무것도 시작하지 않는다)");
 
-    // 보기 칩을 누른 답 — 말한 값으로 저장
-    const budget = first.choices[1];
-    const second = await say(budget);
+    // 손님이 스스로 말한 예산 — 그 말만 기존 저장 함수의 read 로 넣는다
+    const second = await say("준비 예산은 3천만 원 정도예요");
     assert.deepEqual(second.result.toolCalls.slice(0, 1), ["save_facts"]);
-    assert.equal(readCoach((await stored()).answers)!.fields.find((field) => field.key === "budget")?.basis, "user", "답한 예산은 말한 값");
+    assert.equal(readCoach((await stored()).answers)!.fields.find((field) => field.key === "budget")?.basis, "user", "말한 예산은 말한 값");
     assert.equal(saves.at(-1), "read", "말한 사실은 기존 저장 함수의 read 로");
+    assert.equal(second.choices.length, 0, "다음 질문 · 보기를 붙이지 않는다");
 
-    // 보기 대신 딴 질문 — 답하고 '다시 돌아와서' 같은 질문으로
+    // 딴 질문 — 답만 한다(되돌아가 묻는 질문이 없다)
     const before = JSON.stringify((await stored()).answers);
     const aside = await say("근데 사업자등록은 언제 해요?");
-    assert.ok(aside.text.includes("다시 돌아와서") && aside.choices.length > 0, `딴 질문에 답하고 돌아온다 — ${aside.text}`);
+    assert.ok(/문을 열기 전/.test(aside.text) && !aside.text.includes("다시 돌아와서") && aside.choices.length === 0, `물음에는 답만 — ${aside.text}`);
     assert.equal(aside.cards.length, 0, "설명을 원하는 물음에는 카드를 내지 않는다");
     assert.equal(JSON.stringify((await stored()).answers), before, "딴 질문은 사업 정보를 바꾸지 않는다");
 
-    // 모른다고 하면 정해 두고 넘어간다
-    const openBefore = (await loadBusiness(store, OPERATOR.ownerHash, planId))!.business.open.map((ask) => ask.key);
+    // 사실이 아닌 말 — 아무것도 저장하지 않고, 묻지도 않는다
     const unsure = await say("잘 모르겠어요");
-    assert.ok(/정해 둘게요/.test(unsure.text), `모르면 "제가 정해 둘게요" — ${unsure.text}`);
-    assert.deepEqual(unsure.result.toolCalls.slice(0, 1), ["save_facts"], "모른다고 한 칸을 기존 저장 함수(read 의 unknown)로 남긴다");
-    const openAfter = (await loadBusiness(store, OPERATOR.ownerHash, planId))!.business.open.map((ask) => ask.key);
-    assert.deepEqual(openAfter, openBefore.slice(1), "모른다고 한 질문은 다시 묻지 않는다");
+    assert.deepEqual(unsure.result.toolCalls, [], "사실이 없는 말은 저장하지 않는다");
+    assert.equal(unsure.choices.length, 0);
+    assert.equal(JSON.stringify((await stored()).answers), before);
 
     // 사업자등록 해 줘 — 서버 브라우저를 쓸 수 없는 계정: 넣을 내용 카드만. 아무것도 시작하지 않는다(시작하는 길은 scripts/talk-general.test.ts)
     const savesBefore = saves.length;
@@ -344,16 +342,22 @@ async function main() {
     const script = (...steps: ToolTurnResult[]): TalkModel => async () => steps.shift() ?? silent([]);
     const savedPlan = planId, savedHistory = history.splice(0);
     planId = null;
-    // 첫 말: 저장 + 보기만(말 없음) → 한 일 한 줄 + 질문 문장이 말로 나온다. AI 를 더 부르지 않는다
+    // 첫 말: 저장 + 보기만(말 없음) → 한 일 한 줄 + 질문 문장이 말로 나온다. AI 를 더 부르지 않는다(보기는 갈림길 — 금액 보기는 아래)
     const before = n;
-    const first = await say("꽃집을 하고 싶어요", { model: script(silent([{ name: "save_facts", input: { business: "꽃집을 하고 싶어요" } }, { name: "offer_choices", input: { question: "준비에 쓸 수 있는 돈은 얼마인가요?", options: ["100만원 미만", "300만원쯤"] } }])) });
+    const first = await say("꽃집을 하고 싶어요", { model: script(silent([{ name: "save_facts", input: { business: "꽃집을 하고 싶어요" } }, { name: "offer_choices", input: { question: "어느 동네에서 열까요?", options: ["망원동", "연남동"] } }])) });
     assert.equal(n - before, 1, "말을 채우려고 AI 를 한 번 더 부르지 않는다");
-    assert.equal(first.text, "말씀하신 내용은 적어 뒀어요. 나머지는 제가 먼저 정해 둘게요.\n\n준비에 쓸 수 있는 돈은 얼마인가요?", `말 없이 도구만 불러도 한 줄 + 질문이 나온다 — ${first.text}`);
-    assert.deepEqual(first.choices, ["100만원 미만", "300만원쯤"]);
+    assert.equal(first.text, "말씀하신 내용은 적어 뒀어요. 나머지는 제가 먼저 정해 둘게요.\n\n어느 동네에서 열까요?", `말 없이 도구만 불러도 한 줄 + 질문이 나온다 — ${first.text}`);
+    assert.deepEqual(first.choices, ["망원동", "연남동"]);
+    // 금액 보기 — 내지 않고, 차례도 끝내지 않는다(AI 가 짐작으로 둔 채 이어 간다). 질문 문장도 말로 붙지 않는다
+    const steps = n;
+    const money = await say("예산은 아직 몰라요", { model: script(silent([{ name: "offer_choices", input: { question: "준비에 쓸 수 있는 돈은 얼마인가요?", options: ["100만원 미만", "300만원쯤"] } }])) });
+    assert.deepEqual(money.choices, [], "금액 보기는 화면에 나가지 않는다");
+    assert.equal(n - steps, 2, "막힌 보기 뒤에 AI 가 한 걸음 더 이어 간다");
+    assert.ok(!money.text.includes("얼마인가요"), `막힌 질문 문장은 말로 붙지 않는다 — ${money.text}`);
     // 물음 + 부탁: 저장 → 작업 카드 → 보기(말 없음) → 카드의 한 줄이 말로 나오고, 보기 칩은 카드와 겹쳐 내지 않는다
-    const asked = await say("사업자등록 해 줄 수 있어요?", { model: script(silent([{ name: "save_facts", input: {} }, { name: "start_work", input: { goal: "사업자등록 해 줘", plan: "", hint_recipe: "biz-registration" } }, { name: "offer_choices", input: { question: "준비에 쓸 수 있는 돈은 얼마인가요?", options: ["100만원 미만", "300만원쯤"] } }])) });
+    const asked = await say("사업자등록 해 줄 수 있어요?", { model: script(silent([{ name: "save_facts", input: {} }, { name: "start_work", input: { goal: "사업자등록 해 줘", plan: "", hint_recipe: "biz-registration" } }, { name: "offer_choices", input: { question: "어느 지점부터 할까요?", options: ["강남점", "홍대점"] } }])) });
     assert.equal(asked.cards.length, 1);
-    assert.ok(asked.text.startsWith("사업자등록: 대신 해 드리는 건 아직 준비하고 있어요.") && !asked.text.includes("얼마인가요"), `카드에 한 줄이 따라온다(진행 질문은 미룬다) — ${asked.text}`);
+    assert.ok(asked.text.startsWith("사업자등록: 대신 해 드리는 건 아직 준비하고 있어요.") && !asked.text.includes("어느 지점"), `카드에 한 줄이 따라온다(진행 질문은 미룬다) — ${asked.text}`);
     assert.deepEqual(asked.choices, [], "카드를 낸 차례에는 보기 칩을 내지 않는다(한 상태에 한 가지)");
     // 손님이 정하지 않은 이름은 상호 줄에 '짐작' — 이름을 말하면 사라진다
     const nameRow = (asked.cards[0] as Extract<TalkCard, { kind: "task" }>).rows.find((row) => row.label === "상호")!;
@@ -363,10 +367,10 @@ async function main() {
     assert.ok(namedRow.value === "봄날꽃집" && !namedRow.guess, "손님이 말한 이름은 짐작이 아니다");
     // 같은 보기를 잇달아 내지 않는다
     const tool = TALK_TOOLS.find((item) => item.name === "offer_choices")!, shown: TalkEvent[] = [];
-    const base: TalkToolContext = { ownerHash: OPERATOR.ownerHash, planId, said: [], store, remoteAvailable: false, now: () => new Date(), emit: (event) => shown.push(event), lastChoices: ["100만원 미만", "300만원쯤"], turn: { say: [], question: "", cards: 0 } };
-    assert.equal((await tool.run!(base, { question: "?", options: ["300만원쯤", "100만원  미만"] }, "x") as { shown: number }).shown, 0, "바로 앞 차례와 같은 보기는 생략");
-    assert.equal((await tool.run!(base, { question: "일주일에 몇 시간 쓸 수 있나요?", options: ["5시간", "10시간"] }, "y") as { shown: number }).shown, 2, "다른 보기는 낸다");
-    assert.equal(shown.length, 1); assert.equal(base.turn!.question, "일주일에 몇 시간 쓸 수 있나요?");
+    const base: TalkToolContext = { ownerHash: OPERATOR.ownerHash, planId, said: [], store, remoteAvailable: false, now: () => new Date(), emit: (event) => shown.push(event), lastChoices: ["강남점", "홍대점"], turn: { say: [], question: "", cards: 0 } };
+    assert.equal((await tool.run!(base, { question: "?", options: ["홍대점", "강남 점"] }, "x") as { shown: number }).shown, 0, "바로 앞 차례와 같은 보기는 생략");
+    assert.equal((await tool.run!(base, { question: "언제 열까요?", options: ["12월 5일", "12월 6일"] }, "y") as { shown: number }).shown, 2, "다른 보기는 낸다");
+    assert.equal(shown.length, 1); assert.equal(base.turn!.question, "언제 열까요?");
     // 걸음이 바뀌면 문단도 바뀐다 — 도구를 부르기 전의 말과 그 뒤의 말이 한 줄로 붙지 않는다(2026-12-04 실제 AI: "…확인해 보세요.사업자등록 준비 카드를…")
     {
       const lines = [["네, 대신 준비해 드려요."], ["카드를 띄워 ", "뒀어요."], ["\n\n이어서 볼까요?"]];
@@ -381,7 +385,7 @@ async function main() {
     assert.deepEqual(parseTalkRequest({ message: "안녕", history: [], shown: ["가", 3, "", "나"] })?.shown, ["가", "나"], "앞 차례의 보기는 글만 받는다");
     const speak = TALK_RULES.find((rule) => rule.id === "speak")!.text, askRule = TALK_RULES.find((rule) => rule.id === "ask")!.text;
     assert.ok(/begins with text for the founder/.test(speak) && /never appear without your words/.test(speak), "규칙 표: 말 먼저");
-    assert.ok(/do not open a new set-up question in that turn/.test(askRule) && /never show the same reply options two turns in a row/.test(askRule) && /never show reply options together with a card/.test(askRule), "규칙 표: 물음에는 답으로 끝내고, 같은 보기를 되풀이하지 않는다");
+    assert.ok(/do not open a new set-up question in that turn/.test(askRule) && /never show the same reply options two turns in a row/i.test(askRule) && /never show reply options together with a card/.test(askRule), "규칙 표: 물음에는 답으로 끝내고, 같은 보기를 되풀이하지 않는다");
     assert.ok(/First write your reply to the founder as text/.test(tool.description) && (tool.input_schema.required as string[]).includes("question"), "보기 도구: 말 먼저 + 질문 문장");
   }
 

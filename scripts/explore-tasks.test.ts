@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { AGENT_RECIPES } from "../lib/agent/recipes";
-import { EXPLORE_CATEGORIES, EXPLORE_TASKS, EXPLORE_TOOLS, exploreSentence, exploreStartHref, exploreTasksIn, type ExploreTask } from "../lib/explore/tasks";
+import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_TASK_EMOJI, EXPLORE_TASKS, EXPLORE_TOOLS, exploreSentence, exploreStartHref, exploreTasksIn, type ExploreTask } from "../lib/explore/tasks";
 
 /*
  * 둘러보기(/plan/explore)의 규칙 — 일감 표(lib/explore/tasks.ts)와 화면 소스로 본다(크롬 없이 PR 마다 돈다).
@@ -10,6 +10,7 @@ import { EXPLORE_CATEGORIES, EXPLORE_TASKS, EXPLORE_TOOLS, exploreSentence, expl
  *   (c) 지어낸 숫자 · 후기가 없다 — 일감 표에 집계 칸(몇 명 · 별점 · 후기 · 인기)이 없고, 손님이 읽는 글에 숫자 자랑이 없다
  *   (d) 표시가 실제와 맞는다 — 지금 되는 일은 열린 도구만 쓰고, 서버 브라우저를 쓰는 일 · 작업 설명서가 있는 일은 그 설명서가 열려 있을 때만 '지금 되는 일'
  *   (e) 기관 제출 · 결제가 들어가는 일은 "제출 · 결제는 직접"을 글로 밝힌다
+ *   (f) 참고 앱 실측 구조(명세 10 의 2-4) — 칩 · 줄마다 이모지, 줄 몸통 → 상세 시트, [시작] → 대화 초안. 시트의 번호 목록은 작업 설명서에 있을 때만
  * 진짜로 눌러 보는 확인(375px 넘침)은 scripts/ui-rules.mjs 의 '둘러보기' 장면.
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -70,12 +71,31 @@ for (const task of ready) {
   assert.equal(exploreStartHref({ ...soon[0], status: "soon", say: "해 줘" } as ExploreTask), null, "준비 중은 문장이 있어도 주소가 없다");
   assert.equal(exploreStartHref({ ...ready[0], say: "   " } as ExploreTask), null, "문장이 비면 주소가 없다");
   // 화면 — [시작]은 주소가 있을 때만 링크로, 없으면 눌리지 않는 '준비 중'(링크 · 단추가 아니다)
-  const screen = read("app/plan/explore/Explore.tsx");
+  const screen = read("app/plan/explore/Explore.tsx"), sheet = read("app/plan/explore/ExploreSheet.tsx");
   assert.match(screen, /exploreStartHref\(task\)/, "화면은 표의 함수로 주소를 정한다");
-  assert.match(screen, /href \? <AppButton[^>]*href=\{href\}[^>]*>시작/, "주소가 있을 때만 [시작] 링크");
+  assert.match(screen, /href \? <a href=\{href\} className=\{styles\.start\}[^>]*>시작<\/a>/, "주소가 있을 때만 [시작] 링크(검정 알약)");
   assert.match(screen, /: <StatusBadge tone="neutral">준비 중<\/StatusBadge>/, "없으면 '준비 중' 표시(눌리지 않는다)");
-  assert.equal(screen.split("/plan/talk").length, 1, "화면이 채팅 주소를 직접 만들지 않는다");
-  assert.ok(!/onClick=\{[^}]*task/.test(screen), "카드에 따로 누르는 길이 없다");
+  for (const [name, source] of [["목록", screen], ["상세 시트", sheet]] as const) assert.equal(source.split("/plan/talk").length, 1, `${name}이 채팅 주소를 직접 만들지 않는다`);
+  // 줄 몸통 = 상세 시트를 여는 것뿐(실측 2-4: 몸통 → 상세 시트, [시작] → 대화). 몸통으로 일이 시작되지 않는다
+  assert.deepEqual([...screen.matchAll(/onClick=\{[^}]*\}/g)].map((match) => match[0]).filter((handler) => /task/.test(handler)), ["onClick={() => setOpen(task)}"], "줄을 누르면 상세 시트만 연다");
+  assert.match(sheet, /const href = exploreStartHref\(task\);/, "시트의 [시작하기]도 같은 함수 — 목록의 [시작]과 같은 주소");
+  assert.match(sheet, /href \? <a href=\{href\}[^>]*>시작하기<\/a> : <span[^>]*>준비 중<\/span>/, "준비 중인 일은 시트에서도 눌리지 않는다");
+  assert.match(sheet, /<dialog /, "시트는 dialog(초점이 안에서 돌고 Esc 로 닫힌다)");
+  assert.match(sheet, /showModal\(\)/, "막(바깥) 위에 뜬다");
+  assert.match(sheet, /if \(event\.target === event\.currentTarget\) onClose\(\)/, "바깥(막)을 누르면 닫힌다(실측)");
+  assert.match(sheet, /onCancel=\{\(event\) => \{ event\.preventDefault\(\); onClose\(\); \}\}/, "Esc 로도 닫힌다");
+}
+
+// ── (f) 실측 구조 — 칩 · 줄마다 이모지, 시트의 번호 목록은 작업 설명서에서만 ──
+{
+  for (const chip of EXPLORE_CHIPS) assert.ok(chip.emoji && [...chip.emoji].length <= 3, `칩 '${chip.label}': 앞에 이모지 하나(실측 2-4)`);
+  for (const task of EXPLORE_TASKS) assert.ok(EXPLORE_TASK_EMOJI[task.id], `${task.id}: 목록 줄 왼쪽 이모지(40 칸)가 있다 — 일감을 더하면 EXPLORE_TASK_EMOJI 에도 더한다`);
+  for (const id of Object.keys(EXPLORE_TASK_EMOJI)) assert.ok(EXPLORE_TASKS.some((task) => task.id === id), `이모지 표에 없는 일감(${id})이 없다`);
+  const page = read("app/plan/explore/page.tsx");
+  assert.match(page, /AGENT_RECIPES\.find\(\(recipe\) => recipe\.id === task\.recipeId\)\?\.customerActions/, "시트의 '직접 하실 일'은 작업 설명서의 손님 몫 그대로(지어내지 않는다)");
+  assert.match(read("app/plan/explore/Explore.tsx"), /steps=\{selfSteps\[open\.id\] \?\? \[\]\}/, "설명서가 없는 일은 번호 목록이 없다");
+  // 참고 앱의 집계 · 인기 묶음('n명이 맡겼어요' · '실시간 인기')은 실제 집계가 없어 만들지 않는다 — (c) 와 같은 규칙
+  assert.ok(!/맡겼어요|실시간|인기/.test(read("app/plan/explore/Explore.tsx").replace(/\/\*[\s\S]*?\*\//g, "")), "집계 · 인기 묶음 글이 없다");
 }
 
 // ── (c) 지어낸 숫자 · 후기가 없다 ──
@@ -129,8 +149,8 @@ for (const task of ready) {
   assert.match(shell, /import \{ TalkFrame \} from "..\/app\/plan\/talk\/TalkFrame"/, "기존 채팅과 같은 화면 틀(TalkFrame)을 그대로 쓴다");
   const css = read("components/talk-side-screen.module.css") + read("app/plan/explore/explore.module.css");
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "색은 토큰(--app-*)만 쓴다");
-  // 피클(경쟁 제품)의 이름 · 문구를 가져오지 않는다
-  for (const path of ["lib/explore/tasks.ts", "app/plan/explore/Explore.tsx", "app/plan/explore/page.tsx", "components/talk-side-screen.tsx"]) assert.ok(!/피클|pickle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
+  // 경쟁 제품의 이름 · 문구를 가져오지 않는다
+  for (const path of ["lib/explore/tasks.ts", "app/plan/explore/Explore.tsx", "app/plan/explore/ExploreSheet.tsx", "app/plan/explore/explore.module.css", "app/plan/explore/page.tsx", "components/talk-side-screen.tsx"]) assert.ok(!/\uD53C\uD074|p[i]ckle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
 }
 
 console.log(`explore-tasks: ok (일감 ${EXPLORE_TASKS.length}개 — 지금 되는 일 ${ready.length} · 준비 중 ${soon.length})`);

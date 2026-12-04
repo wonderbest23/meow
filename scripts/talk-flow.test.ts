@@ -4,7 +4,7 @@ import type { TalkEvent } from "../lib/talk/protocol";
 import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
 
 /*
- * 자율 채팅의 진행 방식 — 피클 명세(저장소 밖: 01 화면문법 · 02 대화통신)의 [확인] 줄을 우리 규칙으로(실제 AI 0 · 작업 서버 0, 가짜 AI 대본).
+ * 자율 채팅의 진행 방식 — 참고 앱 명세(저장소 밖: 01 화면문법 · 02 대화통신)의 [확인] 줄을 우리 규칙으로(실제 AI 0 · 작업 서버 0, 가짜 AI 대본).
  *   a) 결과는 AI 의 말로   서버 일이 끝나면(done · failed · stopped) 결과 글이 AI 답으로 대화에 들어온다. 결과 글은 작업 서버가 준 자료(손님 말 아님)이고
  *                         AI 가 말하지 않아도 그 글이 나온다. 카드는 결과 본문을 다시 그리지 않는다(접힌 한 줄).
  *   b) 끼어드는 질문 없음  승인 요청이 대기 중이 아닌 차례에 웹 일을 시작한 답은 사업 설정 질문 · 보기 칩을 열지 않는다(지침 + 가짜 AI — start_work 가 시작되면 그 차례가 끝난다)
@@ -129,10 +129,10 @@ async function main() {
     assert.equal(retry.calls(), 2, "시작하지 못한 결과에는 AI 가 이어서 말한다");
   });
 
-  await rule("c) 진행 중 — 머리줄 이름 아래 상태 한 줄 하나 · 대화 안에 큰 일 카드 · 점 셋 말풍선이 없다", async () => {
+  await rule("c) 진행 중 — 머리줄 이름 아래 상태 한 줄 하나 · 대화 안에 큰 일 카드가 없다", async () => {
     const talk = read("app/plan/talk/Talk.tsx"), cards = read("app/plan/talk/TalkCards.tsx"), frame = read("app/plan/talk/TalkFrame.tsx"), runCard = read("components/agent-run-card.tsx");
     assert.equal(talk.split("data-talk-activity").length - 1, 1, "상태 한 줄은 하나");
-    assert.ok(!/styles\.dots/.test(talk), "점 셋만 있는 말풍선은 없다(상태 한 줄이 대신한다)");
+    assert.ok(!/styles\.dots/.test(talk), "점 셋과 한 줄을 섞은 진행 말풍선은 없다(상태 한 줄은 머리줄 — 답 글이 오기 전 점 셋 말풍선은 참고 앱 실측 3-2 · scripts/talk-frame-measured.test.ts)");
     assert.match(talk, /status=\{statusLine\}/, "상태 한 줄은 머리줄(TalkFrame)에 놓인다");
     assert.match(frame, /status\?: ReactNode/);
     assert.match(talk, /onLine=\{setWorkLine\}|onLine=\{onWorkLine\}/, "돌고 있는 일의 한 줄도 같은 자리로 올라간다(대화 안에 따로 그리지 않는다)");
@@ -195,8 +195,8 @@ async function main() {
     assert.match(talk, /holdPartial\(message\.text\)/, "흘러나오는 중인 답에만 반쪽 꼬리표를 숨긴다");
     const sent = talk.indexOf("setSeen(said.id)"), ok = talk.indexOf("if (!res.ok || !res.body)");
     assert.ok(sent > ok && ok > 0, "'읽음'은 서버가 받은 뒤(응답이 온 뒤)에만");
-    assert.match(talk, /data-talk-seen/); assert.match(talk, /data-talk-when/);
-    assert.match(talk, /last\.failed \? \[CONTINUE\]/, "끊긴 답 아래에는 '이어서 해 줘' 칩 하나(누르면 그 말이 손님 말로 간다)");
+    assert.match(talk, /message\.id === seen \? "읽음"/, "'읽음'은 서버가 받은 말에만"); assert.match(talk, /data-talk-receipt/); assert.match(talk, /data-talk-when/);
+    assert.match(talk, /last\.failed(?: \|\| last\.cut)? \? \[CONTINUE\]/, "끊긴 답 아래에는 '이어서 해 줘' 칩 하나(누르면 그 말이 손님 말로 간다)");
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙이 지켜지지 않아요`); process.exitCode = 1; }

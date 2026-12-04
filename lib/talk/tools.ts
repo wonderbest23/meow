@@ -3,6 +3,7 @@ import { IDENTITY_METHODS } from "../agent/identity";
 import { agentBoardHref, agentTaskHref } from "../agent/links";
 import { AGENT_RECIPES } from "../agent/recipes";
 import { remoteRecipe } from "../agent/remote/service";
+import { cleanApprovalEmoji } from "../agent/run/approval";
 import { checkUrl } from "../agent/run/net-guard";
 import { answerFits, type AgentRequest, type RequestAnswer } from "../agent/run/requests";
 import type { AgentRecipe } from "../agent/types";
@@ -16,6 +17,7 @@ import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBu
 import { documentsCard, type TalkDocuments } from "./documents";
 import { detectPii, PII_LABEL } from "./pii";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
+import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -29,6 +31,8 @@ import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
  *   answer_request  대기 중인 승인 요청 카드에 손님이 말로 답했을 때 그 답을 넘긴다 — 대기 중인 카드가 없거나 종류에 맞지 않는 답이면 넘기지 않는다(scripts/talk-general.test.ts)
  *   activity      도구마다 '지금 하는 일' 한 줄(쉬운 한국어 · 12자 이하 · "~는 중") — 엔진이 도구를 실행하기 직전에 화면으로 보낸다. 없는 도구가 있으면 시험이 떨어진다
  *   make_plan     확인 카드만 — 손님이 [만들기]를 눌러야 기존 작성 흐름이 시작된다
+ *   offer_choices 손님이 실제로 골라야 하는 갈림길(어느 지점 · 어느 날짜)에만 — 금액 · 숫자 범위 보기(예산 · 가격 · 시간 · 개수)는 내지 않는다(numberChoice).
+ *                 접수 질문표는 없다: 그런 값은 서비스의 짐작으로 두고 일을 잇는다(scripts/talk-no-questionnaire.test.ts)
  *   카드 · 보기는 여기서만 만든다(AI 가 말로 지어내지 않는다). 카드마다 단추 하나
  *   prepare_documents · bundle_documents  서류 부품(lib/work/tool.ts)을 그대로 — 운영자에게만(context.documents 가 있을 때만 AI 에게 준다). 목록은 붙여 넣은 글에서만, 값은 손님 말에서만(scripts/talk-work-tool.test.ts)
  *   본인확인 정보(이름 · 생년월일 · 휴대폰)  도구의 입력 · 결과 어디에도 값이 없다 — AI 가 아는 것은 '받았다 / 아직'뿐(context.identitySaved). 받는 것은 작업 카드의 전용 입력 카드
@@ -68,6 +72,8 @@ export type TalkToolContext = {
   identityAvailable?: () => Promise<boolean>;
   /** 서류 준비(세무사 글 → 목록 · 초안 · 묶음) — 운영자이고 /api/talk 의 문을 지났을 때만 있다(lib/talk/documents.ts) */
   documents?: TalkDocuments;
+  /** 전화 대행(place_call) — 운영자 + TALK_PHONE_ENABLED 일 때만 있다(lib/talk/calls-server.ts) */
+  phone?: TalkPhone;
 };
 export type TalkTool = {
   name: string;
@@ -100,6 +106,17 @@ export function pendingRequestState(request: Pick<AgentRequest, "kind" | "messag
   return `[대기 중인 승인 요청] ${request.kind} · "${request.message.replace(/\s+/g, " ").slice(0, 200)}" — ${how[request.kind]}. Only the founder's own latest message can answer it.`;
 }
 const text = (value: unknown, max = 1200) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+/**
+ * 일 카드 · 승인 카드 제목 — AI 가 지은 '하려는 일의 이름'(짧은 명사구, 참고 앱 실측: "주문 폼 입력 확인"). 2~20자.
+ * 손님 원래 문장(목표와 같음) · 부탁 말투("…해 줘" · "주세요") · 물음 · 문장 끝맺음은 받지 않는다(null → 부르는 쪽이 설명서 이름이나 '맡긴 일')
+ */
+export function workTitle(raw: unknown, goal: string): string | null {
+  const title = text(raw, 40).replace(/[.!。]+$/, "");
+  if (title.length < 2 || title.length > 20) return null;
+  if (squash(title) === squash(goal)) return null;
+  if (/[?？]|(줘|줘요|주세요|줄래|줄래요|할래|할래요|까요|해요|했어요|합니다|하세요|드려요|드릴게요|할게요|입니다|예요|이에요)$/.test(title)) return null;
+  return title;
+}
 const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
 /** 근거 구절이 손님 말 안에 있는가 — 띄어쓰기 · 문장부호는 뜻을 바꾸지 않는다 */
 export function saidByFounder(quote: string, said: readonly string[]): boolean {
@@ -111,7 +128,6 @@ const compact = (business: TalkBusiness) => ({
   planId: business.planId, name: business.title,
   said: business.known.map((row) => `${row.label}: ${row.value}`),
   guessed_by_service: business.guessed.map((row) => `${row.label}: ${row.value}`),
-  still_open: business.open.slice(0, 3).map((ask) => ({ key: ask.key, question: ask.question, choices: ask.choices })),
   direction_ready: business.hasDirection, plan_exists: business.hasPlan,
 });
 const resultHref: Record<TalkResultKind, (planId: string) => string> = {
@@ -121,6 +137,25 @@ const resultHref: Record<TalkResultKind, (planId: string) => string> = {
 };
 const RESULT_TITLE: Record<TalkResultKind, string> = { plan: "사업계획서", direction: "사업 방향", tasks: "대신 해 드리는 일" };
 const noBusiness = { error: "no business yet - ask the founder what business they want and save it with save_facts.business first" };
+
+/*
+ * 금액 · 숫자 범위 보기인가 — 예산 · 가격 · 시간 · 개수 · 비율을 보기로 고르게 하지 않는다(서비스의 짐작으로 두고 일을 한다).
+ * 날짜 · 시각(12월 5일 · 2026-12-05 · 오후 3시)은 먼저 지우고 본다 — 어느 날 · 어느 지점(2호점) 같은 갈림길은 낼 수 있다.
+ */
+const DATE_TIME = /\d{4}\s*[-./년]\s*\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*\/\s*\d{1,2}|\d{1,2}:\d{2}|(?:오전|오후|아침|낮|저녁|밤|새벽)?\s*\d{1,2}\s*시(?:\s*\d{1,2}\s*분|\s*반)?(?!간)/g;
+const MONEY_OR_RANGE = /\d\s*(?:원|만|천|억|%|퍼센트)|[십백천만억]\s*원|\d\s*[~∼〜–—-]\s*\d|\d[^가-힣\d]*(?:미만|이상|이하|초과|넘게|안팎|내외|가량|정도|쯤)/;
+const QUANTITY = /\d\s*(?:시간|개월|개|명|평|회|건|잔|그릇|인분|박스|세트|달|년|주|일|분|kg|㎏|ml|㎡)/i;
+const AMOUNT_QUESTION = /얼마|예산|금액|몇\s*(?:시간|개월|개|명|평|회|건|잔|그릇|분|달|년|주|살|원)/;
+export function numberChoice(option: string): boolean {
+  const rest = option.replace(DATE_TIME, " ");
+  return MONEY_OR_RANGE.test(rest) || QUANTITY.test(rest) || /^\s*[\d.,]+\s*$/.test(rest);
+}
+/** 보기를 막는 까닭(없으면 null) — 보기 하나라도 금액 · 숫자 범위이거나, 질문이 금액 · 개수를 묻는다 */
+export function numberChoiceRefusal(question: string, options: readonly string[]): string | null {
+  const numeric = options.filter(numberChoice);
+  if (numeric.length) return `amounts or number ranges (${numeric.slice(0, 3).join(", ")})`;
+  return AMOUNT_QUESTION.test(question) ? "a question about an amount or a count" : null;
+}
 
 export function resultCard(what: TalkResultKind, planId: string, line: string, id: string): TalkCard {
   return { kind: "result", id, planId, what, title: RESULT_TITLE[what], line, href: resultHref[what](planId) };
@@ -190,7 +225,7 @@ export const TALK_TOOLS: TalkTool[] = [
   {
     name: "get_business", status: "ready", activity: "사업 정보 보는 중",
     when: "you need the full current picture of the business (the state block at the top of the founder's message is usually enough)",
-    description: "Read what is known about the business now: what the founder said, what the service filled in as a guess, what is still open, and how far the plan has come.",
+    description: "Read what is known about the business now: what the founder said, what the service filled in as a guess, and how far the plan has come.",
     input_schema: { type: "object", properties: {} },
     async run(context) {
       const now = await loadBusiness(context.store, context.ownerHash, context.planId);
@@ -198,14 +233,19 @@ export const TALK_TOOLS: TalkTool[] = [
     },
   },
   {
-    name: "offer_choices", status: "ready", activity: "보기 고르는 중", ends: true,
-    when: "you end your turn with a question that has a few likely answers",
-    description: "Show 2-4 short tappable reply options under a question. First write your reply to the founder as text in this same response (what you understood or did, then the question); then call this with the same `question` sentence and the options. Tapping one sends it as the founder's reply; they can ignore them and type anything. Calling this ends your turn. Options are answers in the founder's voice (for example \"100만~300만원\"), never actions or buttons. Not shown when a card was shown in this turn, or when the same options were shown in your previous turn.",
+    name: "offer_choices", status: "ready", activity: "보기 고르는 중",
+    // 낸 보기는 차례를 끝낸다. 금액 · 숫자 범위라 막힌 보기는 끝내지 않는다 — AI 가 결과를 보고 짐작으로 둔 채 일을 잇는다
+    ends: (result) => (result as { refused?: unknown } | null)?.refused === undefined,
+    when: "the founder must pick one of a few real alternatives before you can go on (which branch, which date, which of two documents) - never for amounts of money, prices, budgets, hours, counts or number ranges",
+    description: "Show 2-4 short tappable reply options under a question. First write your reply to the founder as text in this same response (what you understood or did, then the question); then call this with the same `question` sentence and the options. Tapping one sends it as the founder's reply; they can ignore them and type anything. Calling this ends your turn. Options are answers in the founder's voice (for example \"강남점\"), never actions or buttons. Never offer amounts of money or number ranges (budget, price, hours, counts): those stay with the service's guesses and such options are refused. Not shown when a card was shown in this turn, or when the same options were shown in your previous turn.",
     input_schema: { type: "object", properties: { question: { type: "string", description: "The one question these options answer, as a short Korean sentence." }, options: { type: "array", items: { type: "string" } }, unsure: { type: "boolean", description: "Add a '잘 모르겠어요' option." } }, required: ["question", "options"] },
     async run(context, input) {
       const options = [...new Set((Array.isArray(input.options) ? input.options : []).map((option) => text(option, 40)).filter(Boolean))].slice(0, 4);
       if (input.unsure === true && options.length) options.push("잘 모르겠어요");
       if (!options.length) return { shown: 0 };
+      // 금액 · 숫자 범위 보기는 내지 않는다 — 접수 질문표가 없다. 그 값은 서비스의 짐작(화면에 '짐작')으로 두고 일을 잇는다
+      const refused = numberChoiceRefusal(text(input.question, 200), options);
+      if (refused) return { shown: 0, refused, note: "not shown: amounts and number ranges are never offered as choices. Do not ask for this value - the service keeps its guess (shown to the founder as 짐작) and the founder can change it any time. Carry on with the work (for example offer the plan with make_plan)." };
       // 한 상태에 한 가지만 묻는다 — 이번 차례에 카드를 냈으면(단추가 이미 있다) 보기를 겹쳐 내지 않고, 바로 앞 차례와 같은 보기를 또 내지 않는다
       if (context.turn?.cards) return { shown: 0, note: "not shown: a card was shown in this turn - ask again next turn" };
       if (sameChoices(options, context.lastChoices)) return { shown: 0, note: "not shown: the same options were shown in the previous turn" };
@@ -247,13 +287,15 @@ export const TALK_TOOLS: TalkTool[] = [
     // 시작했으면(또는 입력 카드 · 넣을 내용 카드를 냈으면) 차례가 끝난다 — 손님이 일을 맡긴 차례에 덧말 · 설정 질문이 붙지 않는다. 시작하지 못했으면 AI 가 이어서 말한다
     ends: (result) => ["started", "waiting_for_identity_form", "values_shown"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
     when: "the founder asks you to do, check, find or fill in something on a website - one of the listed tasks (for example 사업자등록) or anything else a browser can do",
-    description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), and where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task, when the request is one of them - it is only a memo that helps the browser agent). Reading and looking around need no permission. Anything hard to undo (submit, pay, send, delete, agree) is asked with an approval card when the moment comes, and payment and final submission are always pressed by the founder. Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
+    description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), `title` (the name of the job as a short Korean noun phrase - 2 to 20 characters, for example 예약 문의 보내기 or 주문 폼 입력 - never the founder's own sentence or a request like ...해 줘; it heads the approval card), `emoji` (one emoji that fits the job, for example 📝), and where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task, when the request is one of them - it is only a memo that helps the browser agent). Reading and looking around need no permission. Anything hard to undo (submit, pay, send, delete, agree) is asked with an approval card when the moment comes, and payment and final submission are always pressed by the founder. Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
     input_schema: { type: "object", properties: {
       goal: { type: "string", description: "What to get done, in the founder's words (one or two sentences)." },
       plan: { type: "string", description: "One short Korean sentence for the founder: what you will do, how far, and where you stop." },
+      title: { type: "string", description: "Name of the job: a short Korean noun phrase (2-20 characters), e.g. 예약 문의 보내기 · 주문 폼 입력. Not the founder's sentence, no request ending (해 줘 · 주세요) and no question." },
+      emoji: { type: "string", description: "One emoji for the job, e.g. 📝 for a form, 📅 for a booking, ✉️ for a message." },
       start_url: { type: "string", description: "Public https address to open first. Omit when hint_recipe is given." },
       hint_recipe: { type: "string", description: "Id of a listed task (for example biz-registration), when the request is one of them." },
-    }, required: ["goal", "plan"] },
+    }, required: ["goal", "plan", "title"] },
     async run(context, input, callId) {
       const off = { error: "the server browser is not available for this account right now - say 오늘창업 is preparing it (\"준비하고 있어요\") and help with what is possible" };
       const goal = text(input.goal, 300), plan = text(input.plan, 200), startUrl = typeof input.start_url === "string" ? input.start_url.trim().slice(0, 500) : "";
@@ -275,9 +317,11 @@ export const TALK_TOOLS: TalkTool[] = [
       if (known && !recipe && !startUrl) { context.turn?.say.push(`${known.title}: 아직 준비하고 있어요.`); return { status: "being_prepared", name: known.title, started: false, say: `${known.title}: 아직 준비하고 있어요.` }; }
       if (startUrl && (startUrl === "about:blank" || !checkUrl(startUrl).ok)) return { error: "that address cannot be opened: only public https sites. Ask the founder for the site, or use a public https address you are sure of" };
       if (!startUrl && !recipe) return { error: "nowhere to start: pass start_url (a public https address) or hint_recipe. If you do not know the site, ask the founder which site in one short question" };
-      const title = recipe?.title ?? (goal.length > 22 ? `${goal.slice(0, 22)}…` : goal);
+      // 카드 제목 = 하려는 일의 이름(AI 가 지은 짧은 명사구). 없거나 손님 문장 · 부탁 말투면 설명서 이름, 그것도 없으면 '맡긴 일' — 손님 원래 문장을 제목으로 쓰지 않는다
+      const title = workTitle(input.title, goal) ?? recipe?.title ?? "맡긴 일";
+      const emoji = cleanApprovalEmoji(input.emoji);
       const line = plan || "지금 시작할게요. 되돌리기 어려운 일은 먼저 여쭤볼게요.";
-      const base = { kind: "work" as const, id: callId, ...(context.planId ? { planId: context.planId } : {}), title, line, goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}) };
+      const base = { kind: "work" as const, id: callId, ...(context.planId ? { planId: context.planId } : {}), title, line, goal, ...(emoji ? { emoji } : {}), ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}) };
       // 본인확인이 있는 일 — 아직 맡기지 않았고 지금 맡을 수 있으면, 카드의 전용 입력 카드를 한 번 거친 뒤 화면이 시작한다(값은 AI · 이 서버에 오지 않는다)
       const app = recipe?.identity ? IDENTITY_METHODS[recipe.identity.method].app : null;
       if (app && (await context.identitySaved?.().catch(() => true)) === false && (await context.identityAvailable?.().catch(() => false)) === true) {
@@ -376,6 +420,7 @@ export const TALK_TOOLS: TalkTool[] = [
       return out.forAi;
     },
   },
+  PLACE_CALL_TOOL,
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다
   { name: "connect_app", status: "soon", activity: "앱 연결하는 중", when: "the founder wants to connect an app or service (스마트스토어, 인스타그램 …)", description: "Connect one of the founder's apps or services so 오늘창업 can work with it.", input_schema: { type: "object", properties: { app: { type: "string" } }, required: ["app"] } },
   { name: "find_offices", status: "soon", activity: "사무실 찾는 중", when: "the founder wants a 소호오피스 / shared office found and compared", description: "Find and compare 소호오피스 options for the founder's area and budget.", input_schema: { type: "object", properties: { area: { type: "string" } }, required: ["area"] } },
