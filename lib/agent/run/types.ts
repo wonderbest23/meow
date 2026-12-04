@@ -107,6 +107,8 @@ export interface BrowserDriver {
   /** 금고에서 꺼낸 로그인 상태를 되돌린다 — site 에 속한 쿠키만 받아들인다 */
   restoreSession(data: string, site: string): Promise<void>;
   close(): Promise<void>;
+  /** (있으면) 바로 앞 goto 의 첫 문서 HTTP 번호 — 사이트가 막았는지 알아채는 데만 쓴다(site-block.ts). 모르면 null */
+  readonly lastStatus?: number | null;
 }
 
 /** 두뇌에게 건네는 지난 걸음 — 손님이 넘겨받은 동안의 일은 '넘겨받았다'는 사실만 있다 */
@@ -179,6 +181,8 @@ export type RunState = {
   result: { summary: string; label?: string; value?: string } | null;
   /** 실패 · 중지 까닭(쉬운 말) */
   ended: string | null;
+  /** 사이트가 서버 브라우저를 막아서 끝났을 때만 — 대화가 이것을 보고 다음 길(lib/agent/site-routes.ts)로 넘어간다. 글 · 화면 내용은 없다 */
+  blocked?: { site: string; kind: "blocked" | "install"; signal: string } | null;
   startedAt: number;
   endedAt: number | null;
 };

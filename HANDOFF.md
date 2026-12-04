@@ -555,6 +555,16 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **규칙 시험**: `scripts/notify-work-wired.test.ts`(401 · 404 · 400 · 같은 상태 두 번 = 한 통 · 진행 없음 · 보고 있으면 안 보냄 · 메일에 화면 글 · 개인정보 · 비밀값 없음 · DB 한 번만 · 표 없으면 메모리 · 작업 서버가 상태 바뀔 때만 보냄(가짜 서버)).
 - **운영에 반영하려면**: ① PR 병합(사장님 OK — 운영 DB 표에 쓴다) ② 작업 서버 `.env` 에 `AGENT_EVENT_API_URL=https://oneulstart.com/api/agent/runs` ③ **작업 서버 다시 배포**(`bash ops/agent-runner/deploy.sh <ssh 별칭>`). 메일은 워커의 `RESEND_API_KEY` · `NOTIFY_FROM_EMAIL`(이미 쓰는 값)이 있어야 간다. 순서가 어긋나도 알림만 안 갈 뿐 작업은 그대로다.
 
+### 13-5. 막힌 사이트 → 다음 길 (2026-12-04, PR 만 열림 · 작업 서버 다시 배포 필요)
+
+사이트가 서버 브라우저를 막으면 뚫지 않고(위장 · 주소(IP) 바꾸기 · 캡차 풀이 없음) 다음 길로 넘어간다. 근거 문서는 저장소 밖 `ClaudeWork/2026-12-04-pickle-spec/17-확실하지-않은-부분-처리-2026-12-04.md`.
+
+- **사이트별 처리 순서 표**: `lib/agent/site-routes.ts` 의 `SITE_ROUTES`(데이터 하나 — 사업 · 사이트마다 코드에 조건을 덧붙이지 않는다). 줄마다 길 다섯(`official_api` 공식 API → `server_browser` 서버 브라우저 → `device_browser` 손님 폰 안 앱 브라우저(앱 손님만) → `customer_step` 손님이 그 단계만(공식 앱 · 사이트, 받은 서류는 올려 주면 읽기) → `guide` 단계 안내)의 되나/안 되나 까닭 · 조건. 다음 길은 `nextRoute(줄, 해 본 길, { serverBrowser, deviceBrowser, officialReady })` 하나.
+- **알아채기**: `lib/agent/run/site-block.ts` `detectSiteBlock` — 403 · 429 · 451, 차단 주소(`/mbuster/` …), 차단 문구('접속이 불가능' …), 보안 프로그램 설치 요구, 사람 확인 화면. 엔진(`runner.ts` `siteWall`)은 막히면 그 자리에서 `failed` + `blocked {site, kind}` 로 끝낸다(두뇌를 다시 부르지 않고 막힌 화면을 손님에게 넘기지 않는다). 사람 확인 화면은 한 번 넘기고, 마친 뒤에도 그대로면 막힘.
+- **대화**: 표에서 서버 브라우저가 닫힌 사이트(지금은 정부24)는 `start_work` 가 시작하지 않고 다음 길을 말한다(`lib/talk/blocked.ts`). 도는 중에 막히면 결과 차례(`lib/talk/report.ts`)가 같은 표로 다음 길을 싣는다. `TalkToolContext.deviceBrowser` · `workReport(run, { deviceBrowser })` 는 앱 손님일 때 true(`feat/device-browser` 가 채운다 — 없으면 false).
+- **2026-12-04 작업 서버에서 첫 화면만 연 값**(화면 있는 크롬 · 위장 없음): 정부24만 막힘(HTTP 200 + `/mbuster/` + "현재 접속하신 단말에서는 접속이 불가능합니다"). 홈택스 · 위택스 · 4대보험 · 온라인법인설립 · 식품안전나라 · 소상공인24 · 쿠팡 · 쿠팡 윙(로그인 화면) · 쿠팡이츠 · 스마트스토어센터 · 배민(로그인 화면) · 요기요 · KB · 신한 · IBK 는 첫 화면이 열림.
+- **규칙 시험**: `scripts/blocked-site-fallback.test.ts`(알아채기 · 표 모양 · 순서 · 엔진 · 대화 · 작업 서버 → 사이트 · 문구). **운영 반영**: PR 병합 뒤 `bash ops/agent-runner/deploy.sh <ssh 별칭>`(엔진이 작업 서버 쪽 코드). 사이트만 새것이면 정부24 시작 전 거름만 돈다.
+
 ---
 
 ## 14. 자율 채팅 — /plan/talk (2026-12-04, 꺼져 있음)

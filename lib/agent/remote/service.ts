@@ -151,7 +151,15 @@ function publicState(json: Record<string, unknown>, runId: string): PublicRunSta
     handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}), ...(state.handoff.approve && typeof state.handoff.approve.app === "string" ? { approve: { app: state.handoff.approve.app.slice(0, 20) } } : {}) } : null,
     result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}) } : null,
     ended: state.ended ? String(state.ended) : null, startedAt: Number(state.startedAt ?? 0), endedAt: state.endedAt == null ? null : Number(state.endedAt),
+    ...cleanBlocked(state.blocked),
   };
+}
+
+/** 사이트가 서버 브라우저를 막아서 끝났다는 표시 — 사이트 이름(주소 끝) · 종류 둘만, 모양이 맞을 때만(대화가 다음 길을 고르는 데 쓴다 · lib/agent/site-routes.ts) */
+function cleanBlocked(raw: unknown): { blocked?: NonNullable<RunState["blocked"]> } {
+  const input = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
+  if (!input || (input.kind !== "blocked" && input.kind !== "install") || typeof input.site !== "string" || !/^[a-z0-9.-]{1,100}$/.test(input.site)) return {};
+  return { blocked: { site: input.site, kind: input.kind, signal: typeof input.signal === "string" ? input.signal.replace(/\s+/g, " ").slice(0, 40) : "" } };
 }
 
 const liveTicket = async (config: RunnerConfig, runId: string, owner: string): Promise<LiveTicket> =>
