@@ -6,7 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { ArrowUp, ChevronDown, CircleAlert, Plug, Plus, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
 import { agentConnectionsHref } from "../../../lib/agent/links";
-import { aiBubbles, holdPartial, plainText, whenLine } from "../../../lib/talk/bubbles";
+import { holdPartial, whenLine } from "../../../lib/talk/bubbles";
+import { talkBubbles, talkStreamText } from "../../../lib/talk/stream-events";
 import { TALK_LIMITS } from "../../../lib/talk/config";
 import { takeTalkOpen } from "../../../lib/talk/explore-start";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
@@ -231,12 +232,12 @@ function Conversation() {
         reached = true;
         pending.current.delete(said.id); if (!pending.current.size) setCut(false);
         setSeen(said.id); setBand("");
-        const reader = res.body.getReader(), decoder = new TextDecoder();
+        const reader = res.body.getReader(), decoder = new TextDecoder(), stream = talkStreamText();
         let buffer = "";
         const handle = (event: TalkEvent) => {
           if (event.type === "activity") setActivityTick((tick) => tick + 1);
           if (event.type === "activity") setActivity(event.state === "thinking" || event.state === "tool" || event.state === "retrying" ? String(event.label ?? "").slice(0, 20) : "");
-          else if (event.type === "text") { setActivity(""); patch(reply.id, (message) => ({ ...message, text: message.text + event.text })); }
+          else if (event.type === "text" || event.type === "retract" || event.type === "assistant" || event.type === "system") { if (event.type === "text") setActivity(""); patch(reply.id, (message) => talkStreamText.message(message, event, stream)); }
           else if (event.type === "card") patch(reply.id, (message) => ({ ...message, cards: [...(message.cards ?? []), event.card] }));
           else if (event.type === "choices") patch(reply.id, (message) => ({ ...message, choices: event.options }));
           else if (event.type === "plan") adoptPlan(event.planId, event.title);
@@ -475,7 +476,7 @@ function Conversation() {
                   {said && <p className={styles.receipt} data-talk-receipt>{said}</p>}
                 </div>
               : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined}>
-                  {aiBubbles(plainText(streaming === message.id ? holdPartial(message.text) : message.text)).map((text, n) => <p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant" }))}>{text}</p>)}
+                  {talkBubbles(streaming === message.id ? holdPartial(message.text) : message.text, streaming === message.id ? undefined : message.parts).map((text, n) => <p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant" }))}>{text}</p>)}
                   {typing && <p className={styles.typing} data-talk-typing aria-label="답을 쓰는 중"><i /><i /><i /></p>}
                   {(message.cards ?? []).filter((card) => !movedOut.has(card.id)).map(cardView)}
                 </div>,

@@ -20,6 +20,7 @@ import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
 import { talkPhone } from "../../../lib/talk/calls-server";
+import { talkModelRetryEnabled } from "../../../lib/talk/stream-events";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -103,13 +104,15 @@ export async function POST(request: Request) {
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}) },
-          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(), tools: report ? [] : TALK_TOOLS, context, maxSteps: report ? 1 : talkMaxSteps() });
+          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(), tools: report ? [] : TALK_TOOLS, context, maxSteps: report ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled() });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, shown)) await refundTalkTurn(identity.userId).catch(() => undefined);
       } catch {
         cut = true;
         emit({ type: "error", code: "failed", message: TALK_MESSAGES.failed });
+        // 글이 나오다 끊겼다(명세 02 §2-1 system chat_response_interrupted)
+        if (shown.text) emit({ type: "system", event: "chat_response_interrupted" });
         emit({ type: "done", reason: "failed", steps: 0 });
         if (turnWasCut({ reason: "failed" }, shown)) await refundTalkTurn(identity.userId).catch(() => undefined);
       }

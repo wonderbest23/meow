@@ -7,6 +7,7 @@
  * 카드는 도구 결과로만 생긴다(AI 가 말로 단추를 지어내지 않는다). 카드마다 제목 · 한 줄 · 단추 하나.
  */
 import type { WorkCard } from "../work/checklist";
+import type { TalkStreamEvent } from "./stream-events";
 
 export type TalkRow = { label: string; value: string; guess?: boolean };
 export type TalkCard =
@@ -45,13 +46,15 @@ export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: str
 
 export type TalkActivityState = "thinking" | "tool" | "retrying";
 export type TalkEvent =
-  | { type: "activity"; state: TalkActivityState; label: string }
-  | { type: "text"; text: string }
+  /** typing · toolUsed · seg · retract · assistant · system — lib/talk/stream-events.ts */
+  | { type: "activity"; state: TalkActivityState; label: string; typing?: boolean; toolUsed?: boolean }
+  | { type: "text"; text: string; seg?: number }
   | { type: "card"; card: TalkCard }
   | { type: "choices"; options: string[] }
   | { type: "plan"; planId: string; title: string }
   | { type: "done"; reason: TalkEndReason; steps: number }
-  | { type: "error"; code: string; message: string };
+  | { type: "error"; code: string; message: string }
+  | TalkStreamEvent;
 /** end: 다 말함 · asked: 질문으로 끝남 · steps: 걸음 상한 · failed: AI 호출 실패 */
 export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 
@@ -65,7 +68,7 @@ export type TalkReply = { text: string; role: "user" | "assistant" };
 /** report: 화면이 보낸 숨은 결과 차례(말풍선으로 그리지 않는다) — 같은 작업의 결과를 두 번 묻지 않게 기록에 남긴다 */
 /** sendError: 손님 말이 서버에 닿지 못했다(연결) — 말풍선은 남고 아래 '전송 안 됨', 연결되면 화면이 같은 번호로 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9). replyTo: 답장한 말풍선 */
 /** cut: 글이 조금 나오다 끊긴 AI 답(서버 기록의 '끊김') — 끝에 [이어서 해 줘] 칩. 글이 하나도 없이 끊겼으면 failed */
-export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice" };
+export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice"; /** 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) */ parts?: number[] };
 
 export const TALK_MESSAGES = {
   closed: "아직 준비 중이에요.",

@@ -2,6 +2,7 @@ import { maskPii, maskPiiNumbers } from "./pii";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "./protocol";
 import { cleanTalkCard, TALK_KEEP } from "./storage";
 import { talkAnswerId } from "./history-sync";
+import { talkStreamText } from "./stream-events";
 
 /*
  * 자율 채팅 대화 기록 — 서버 저장(표 talk_threads · talk_messages, 마이그레이션 20261205130000_talk_history.sql).
@@ -278,7 +279,7 @@ export type TalkTurnInput = { planId?: string; clientMsgId?: string; message: st
 export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string, turn: TalkTurnInput, saidText: string, now: () => number = Date.now) {
   if (!history || !turn.clientMsgId) return null;
   const clientMsgId = turn.clientMsgId, answerId = talkAnswerId(clientMsgId), startPlan = turn.planId ?? null;
-  const got = { text: "", cards: [] as TalkCard[], choices: null as string[] | null, planId: startPlan };
+  const got = { text: "", cards: [] as TalkCard[], choices: null as string[] | null, planId: startPlan }, reader = talkStreamText();
   let begun: Promise<unknown> | null = null;
   const begin = () => (begun ??= (async () => {
     const at = new Date(now()).toISOString();
@@ -290,7 +291,8 @@ export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string,
   return {
     begin,
     see(event: TalkEvent) {
-      if (event.type === "text") got.text += event.text;
+      // 글 조각 · 거둠(retract) · 확정 답 — 화면과 같은 규칙(lib/talk/stream-events.ts)
+      if (event.type === "text" || event.type === "retract" || event.type === "assistant") got.text = reader.apply(got.text, event);
       else if (event.type === "card") got.cards.push(event.card);
       else if (event.type === "choices") got.choices = event.options;
       else if (event.type === "plan") got.planId = event.planId;

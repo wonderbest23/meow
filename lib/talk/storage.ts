@@ -91,7 +91,10 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const sendError = message.role === "user" && str(message.sendError, 200) && message.sendError.trim() ? message.sendError : null;
     const replied = (message.replyTo ?? {}) as Record<string, unknown>;
     const replyTo = str(replied.text, 200) && replied.text.trim() ? { text: replied.text, role: replied.role === "user" ? "user" as const : "assistant" as const } : null;
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}) }];
+    // 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) — 정수 · 글 길이 안 · 64개까지
+    const length = message.text.length;
+    const parts = message.role === "assistant" && Array.isArray(message.parts) && message.parts.length <= 64 && message.parts.every((value) => Number.isInteger(value) && value >= 0 && value <= length) ? message.parts as number[] : null;
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}) }];
   }).slice(-TALK_KEEP);
 }
 

@@ -143,7 +143,7 @@ async function main() {
     const { TALK_RULES } = await import("../lib/talk/prompt");
     const format = TALK_RULES.find((item) => item.id === "format");
     assert.ok(format && /no Markdown/.test(format.text) && /\*\*bold\*\*/.test(format.text) && /# headings/.test(format.text), "지침");
-    assert.match(talk, /aiBubbles\(plainText\(/, "AI 말풍선은 서식을 지운 글");
+    assert.ok(/talkBubbles\(/.test(talk) && /plainText\(piece\)/.test(readFileSync(new URL("../lib/talk/stream-events.ts", import.meta.url), "utf8")), "AI 말풍선은 서식을 지운 글(말풍선마다 plainText)");
   });
 
   await rule("e) 길게 누르기 — 곁 상자에 [답장] [복사] (손님 말 · 뒤에 대화가 있을 때) [되돌리기] · 답장은 그 말풍선 글을 싣는다", async () => {
