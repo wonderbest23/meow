@@ -222,8 +222,9 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
           // 이진 그림(frames=bin 을 알린 기기) — 흐름 조절은 core 의 그림 문이 한다(확인 안 된 64KB 넘으면 최신 한 장만)
           binary(bytes) { if (ws.readyState === ws.OPEN) ws.send(bytes, { binary: true }); },
         };
-        const wants = { frames: url.searchParams.get("frames"), view: url.searchParams.get("view") };
-        const session = core.attach(auth.runId, auth.exp, sink, wants.frames === "bin" ? { bin: true, view: wants.view !== "0" } : undefined);
+        // device=1: 기기 안 브라우저를 돌릴 수 있는 앱(lib/agent/device) — 기기 작업이면 엔진의 걸음을 이 기기가 실행한다
+        const wants = { frames: url.searchParams.get("frames"), view: url.searchParams.get("view"), device: url.searchParams.get("device") === "1" };
+        const session = core.attach(auth.runId, auth.exp, sink, wants.frames === "bin" ? { bin: true, view: wants.view !== "0", device: wants.device } : wants.device ? { bin: false, view: true, device: true } : undefined);
         ws.on("message", (data, isBinary) => {
           if (isBinary) return;
           let parsed: unknown = null;

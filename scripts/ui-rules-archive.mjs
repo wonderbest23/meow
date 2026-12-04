@@ -1,5 +1,5 @@
 /*
- * 화면 규칙 ⑳ — 미니앱 화면 · 보관함 동작(참고 앱 실측 12-8 · R-FILE-1 · R-FILE-2, 값은 lib/artifacts/measured.ts · 소스 쪽은 scripts/artifacts-archive.test.ts).
+ * 화면 규칙 ㉒ — 미니앱 화면 · 보관함 동작(참고 앱 실측 12-8 · R-FILE-1 · R-FILE-2, 값은 lib/artifacts/measured.ts · 소스 쪽은 scripts/artifacts-archive.test.ts).
  * scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다(합성 미리보기 · 가짜 AI · 운영자 syn-1 · 결과물 스위치 켬 — scripts/preview/env.sh). 따로 돌릴 수도 있다:
  *   node scripts/ui-rules-archive.mjs http://127.0.0.1:<포트> [캡처 폴더]
  * 흐름(손님이 하는 그대로):
@@ -20,7 +20,7 @@ async function waitFor(page, fn, arg, timeout = 20000) {
 const agree = page => page.evaluate(() => document.querySelector("[data-ai-consent-agree]")?.click()).catch(() => {});
 
 export async function ruleArchive({ page, base, width, violations, check, shots, shot }) {
-  const at = `${width}px · ⑳ 미니앱 · 보관함`;
+  const at = `${width}px · ㉒ 미니앱 · 보관함`;
   const want = (ok, what) => { if (!ok) violations.push(`${at} · ${what}`); };
   const snap = async name => { if (shots && shot) await shot(page, `${shots}/${name}-${width}.png`).catch(() => {}); };
   const say = async text => {
@@ -50,7 +50,7 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
     want(!sent.cards && !sent.chips, `주제를 묻는 답에 카드 ${sent.cards} · 보기 칩 ${sent.chips}`);
     want(!sent.draft, `입력창에 초안이 남았어요("${sent.draft}")`);
     await snap("12-8-b-바로보낸말-답3개");
-    await check(page, "⑳ 미니앱 줄 → 바로 보내기", width);
+    await check(page, "㉒ 미니앱 줄 → 바로 보내기", width);
   }
   // 2. 미니앱 만들기 → 카드 → 미니앱 화면
   await say("매출 장부 미니앱 만들어 줘");
@@ -76,7 +76,7 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
   want(screen.frameTop >= screen.moreBottom - 1, "미니앱 본문이 머리줄 밑에 깔려요");
   await sleep(800);
   await snap("12-8-d-미니앱화면");
-  await check(page, "⑳ 미니앱 화면", width);
+  await check(page, "㉒ 미니앱 화면", width);
   // 3. ⋯ 시트
   await page.evaluate(() => document.querySelector("[data-miniapp-more]")?.click());
   await page.waitForSelector("[data-miniapp-menu-sheet]", { timeout: 8000 }).catch(() => {});
@@ -91,7 +91,7 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
   want(sheet.rows.at(-1)?.color === "rgb(249, 110, 110)", `삭제 줄 색 ${sheet.rows.at(-1)?.color} ≠ 빨강`);
   want(sheet.name && sheet.name.size === "19px" && Number(sheet.name.weight) >= 700 && sheet.kind === "미니앱", `⋯ 시트 머리 ${JSON.stringify(sheet.name)} · ${sheet.kind}`);
   await snap("12-8-e-점점점시트");
-  await check(page, "⑳ 미니앱 ⋯ 시트", width);
+  await check(page, "㉒ 미니앱 ⋯ 시트", width);
   await page.keyboard.press("Escape"); await sleep(300);
   // 4. 문서 하나 더 → 보관함 메뉴
   await page.goto(`${base}/plan/talk`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
@@ -133,7 +133,7 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
   want(mini && mini.items.join(",") === "open,chat,delete", `보관함 미니앱 메뉴 ${mini?.items.join(",")} ≠ 열기 · 대화에서 보기 · 지우기`);
   want(mini && near(mini.width, 170) && mini.radius === "20px" && mini.inView, `보관함 메뉴 상자 ${mini ? `${mini.width} · ${mini.radius} · 화면 안 ${mini.inView}` : "없음"} ≠ 170 · r20(말풍선 메뉴 실측)`);
   await snap("R-FILE-1-보관함메뉴-미니앱");
-  await check(page, "⑳ 보관함 메뉴(미니앱)", width);
+  await check(page, "㉒ 보관함 메뉴(미니앱)", width);
   const doc = await menuOf("document");
   want(doc && ["open", "save", "copy", "chat", "delete"].every(item => doc.items.includes(item)) && doc.items.filter(item => item !== "share").join(",") === "open,save,copy,chat,delete", `보관함 문서 메뉴 ${doc?.items.join(",")} ≠ 열기 · (공유) · 저장 · 복사 · 대화에서 보기 · 지우기`);
   await snap("R-FILE-1-보관함메뉴-문서");
@@ -151,7 +151,7 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
   const ask = await page.evaluate(() => document.querySelector("[data-files-delete-ask] strong")?.innerText ?? null);
   want(ask === "이 파일을 지울까요?", `지우기를 누르면 한 번 묻지 않아요(${ask})`);
   await snap("R-FILE-2-지우기묻기");
-  await check(page, "⑳ 지우기 묻기", width);
+  await check(page, "㉒ 지우기 묻기", width);
   await page.evaluate(() => document.querySelector("[data-files-delete-yes]")?.click());
   const after = await waitFor(page, n => { const now = document.querySelectorAll('[data-files-item="miniapp"]').length; return now < n && !document.querySelector("[data-files-delete-ask]") ? String(now) : null; }, before, 8000);
   want(after !== null, `[지우기] 뒤에도 미니앱 줄이 그대로예요(${before}개)`);
@@ -174,6 +174,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       await context.close();
     }
   } finally { await browser.close(); }
-  console.log(violations.length ? `⑳ 위반 ${violations.length}개\n${violations.join("\n")}` : "⑳ 미니앱 화면 · 보관함 동작 통과");
+  console.log(violations.length ? `㉒ 위반 ${violations.length}개\n${violations.join("\n")}` : "㉒ 미니앱 화면 · 보관함 동작 통과");
   process.exitCode = violations.length ? 1 : 0;
 }

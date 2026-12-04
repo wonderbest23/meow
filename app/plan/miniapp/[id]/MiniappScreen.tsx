@@ -22,7 +22,7 @@ import styles from "./miniapp-screen.module.css";
  *           이름 바꾸기 = 가운데 창(대입: 되돌리기 확인창 실측 3-8 모양 + 입력칸은 대화 입력창 실측 값) → PATCH /api/artifacts/[id] { title }
  *           탭에서 빼기 = 서랍의 미니앱 줄(실측 12-1-a)에서 뺀다(PATCH { inTab: false }) · 빠져 있으면 같은 자리 '탭에 넣기'(대입: 같은 줄 모양)
  * 대입 값: 본문이 머리줄 아래에서 시작하는 틈 12(머리줄 위 여백과 같게).
- * 규칙 시험: scripts/artifacts-archive.test.ts · scripts/ui-rules.mjs ⑳(scripts/ui-rules-archive.mjs)
+ * 규칙 시험: scripts/artifacts-archive.test.ts · scripts/ui-rules.mjs ㉒(scripts/ui-rules-archive.mjs)
  */
 export const MINIAPP_MENU_ROWS = [
   { key: "rename", label: "이름 바꾸기", icon: PencilLine },

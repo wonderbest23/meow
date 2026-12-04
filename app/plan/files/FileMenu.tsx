@@ -15,7 +15,7 @@ import talk from "../talk/talk.module.css";
  * 보관함에서 뜨는 모양 = 구현(대입: 말풍선 길게 누르기 실측 부품 — 참고 앱 보관함에서 길게 누르기는 재지 않았다).
  *   공유  휴대폰 공유 시트(navigator.share) — 파일을 넘길 수 없는 기기면 줄을 그리지 않는다. 누르는 순간 바로 열리게 메뉴가 뜰 때 파일을 미리 받아 둔다
  *   복사  문서만 — 글로(docSpecMarkdown). 받는 동안 누른 몸짓이 끊기지 않게 ClipboardItem 에 약속을 넘긴다
- * 규칙 시험: scripts/artifacts-archive.test.ts · scripts/ui-rules.mjs ⑳
+ * 규칙 시험: scripts/artifacts-archive.test.ts · scripts/ui-rules.mjs ㉒
  */
 type Box = { top: number; bottom: number; left: number; right: number };
 export type FileMenuTarget = { summary: ArtifactSummary; rect: Box };

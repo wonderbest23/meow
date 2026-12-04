@@ -14,7 +14,7 @@ import styles from "./artifact-card.module.css";
  *   문서    구현(대입: 미니앱 카드 12-1-f 알약 그대로, 이모지 자리에 문서 아이콘 24) — 누르면 파일 열기(/api/artifacts/[id]/file)
  *   그림    구현(대입: AI 가 붙이는 페이지 캡처 그림 12-11 — 왼쪽 정렬 185×150 · 1 #E5E5E5 테두리 · 둥근 모서리 20(말풍선 실측)) — 누르면 그림 보기 화면(12-11-b)
  *           그림 보기의 썸네일 줄 = 이 대화의 그림 카드들(화면에 그려진 차례)
- * 규칙 시험: scripts/artifacts.test.ts · scripts/artifacts-archive.test.ts · scripts/ui-rules.mjs ⑯ ⑳
+ * 규칙 시험: scripts/artifacts.test.ts · scripts/artifacts-archive.test.ts · scripts/ui-rules.mjs ⑯ ㉒
  */
 const fileOf = (card: TalkArtifactCard) => `/api/artifacts/${encodeURIComponent(card.artifactId)}/file?v=${card.version}`;
 

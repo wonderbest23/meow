@@ -9,7 +9,7 @@ import { takeTalkSend } from "../../../lib/talk/send-once";
  * 대화 화면에 붙는 두 길 — Talk.tsx 에는 부르는 두 줄만 둔다.
  *   useTalkSendOnce  보관함 만들기 시트 '미니앱' 줄(참고 앱 실측 12-8) — 열 때 세션 저장소의 열쇠를 한 번 꺼내(lib/talk/send-once.ts), 대화가 준비되면 손님 말로 한 번 보낸다
  *   useTalkFind      보관함 '대화에서 보기'(R-FILE-1 · open_chat_file_message) — 주소의 ?find= 카드가 든 말풍선까지 내린다. 이 기기 대화에 없으면 그냥 대화를 연다
- * 규칙 시험: scripts/artifacts-archive.test.ts · scripts/ui-rules-archive.mjs(규칙 ⑳)
+ * 규칙 시험: scripts/artifacts-archive.test.ts · scripts/ui-rules-archive.mjs(규칙 ㉒)
  */
 const session = () => { try { return window.sessionStorage; } catch { return null; } };
 

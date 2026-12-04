@@ -16,7 +16,7 @@ import { queueTalkSend, SEND_KEYS, SEND_TTL_MS, takeTalkSend, TALK_SEND_STORAGE 
 
 /*
  * 미니앱 화면 · 보관함 동작 — 참고 앱 실측 12-8(10 문서) · 앱 코드 사실(명세 05 §6) · 우리 규칙 R-FILE-1 · R-FILE-2(명세 05 437 · 438행). 크롬 없이 PR 마다.
- * 실제 화면 쪽은 scripts/ui-rules.mjs ⑳(scripts/ui-rules-archive.mjs).
+ * 실제 화면 쪽은 scripts/ui-rules.mjs ㉒(scripts/ui-rules-archive.mjs).
  *   12-8   만들기 시트 '미니앱' = 대화로 가서 바로 보내기(주소로는 못 보낸다) · 주제 없으면 만들지 않고 말풍선 3개 · 미니앱 화면(탭 줄 없음 · 캐릭터 44 · ⋯ 44) · ⋯ 시트 4줄
  *          대화 안 미니앱 카드 · 보관함 미니앱 줄 → 그 화면
  *   R-FILE 대화의 서류 묶음 · 화면 캡처도 보관함에 · 줄마다 열기 · 공유 · 저장 · 복사(글이면) · 대화에서 보기 · 지우기(지울 수 있을 때만) · 지우기는 한 번 묻는다
@@ -201,7 +201,7 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
     assert.match(talk, /const shots = useRef\(artifacts\);/);
     assert.match(talk, /if \(shots\.current && card\.thumb\) keepCapture\(\{ cardId, title: card\.title, image: card\.thumb, planId: plan\.current \}\);/, "답한 승인 카드");
     assert.match(talk, /if \(shots\.current && card\.kind === "browser" && card\.thumb\) keepCapture\(/, "끝난 브라우저 카드");
-    assert.match(code("app/plan/talk/page.tsx"), /<Talk artifacts=\{artifactsOpen\(gate\.operator\)\} \/>/, "스위치를 켠 운영자만 보낸다");
+    assert.match(code("app/plan/talk/page.tsx"), /<Talk [^>]*artifacts=\{artifactsOpen\(gate\.operator\)\}[^>]*\/>/, "스위치를 켠 운영자만 보낸다");
     const route = code("app/api/artifacts/captures/route.ts");
     for (const need of [/crossSiteBlocked\(request\)/, /enforceRateLimit\("artifact-capture"/, /artifactApiGate\(\)/, /readBoundedJson\(request, /, /archiveCapture\(/]) assert.match(route, need);
     const file = code("app/api/artifacts/[id]/file/route.ts");
