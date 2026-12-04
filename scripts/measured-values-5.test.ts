@@ -107,7 +107,13 @@ async function main() {
     assert.ok(!/\.me[^{]*border-(top|bottom)-right-radius/.test(css), "손님 쪽 연달아는 실측 대기(캡처 없음) — 지어내지 않는다");
   });
 
-  if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }
+  rule("손님 말풍선 연달아 — 이은 쪽 모서리 6(대입: AI 쪽 16-3 실측)", () => {
+  const css = readFileSync(new URL("../app/plan/talk/talk.module.css", import.meta.url), "utf8");
+  assert.match(css, /\.lines > \.mine \+ \.mine > \.me \{ border-top-right-radius: 6px; \}/);
+  assert.match(css, /\.lines > \.mine:has\(\+ \.mine\) > \.me \{ border-bottom-right-radius: 6px; \}/);
+});
+
+if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }
   console.log("\nall measured-values-5 rules passed");
 }
 

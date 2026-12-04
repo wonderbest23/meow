@@ -47,6 +47,9 @@
 .turn > .ai:not(:last-child) { border-bottom-left-radius: 6px; }
 .lines > .turn:has(+ [data-side="ai"]:not(.chips):not([data-typing])) > .ai:last-child { border-bottom-left-radius: 6px; }
 .lines > [data-side="ai"] + [data-typing] { margin-top: 12px; }
+/* 손님 쪽 연달아 — AI 쪽 실측(이은 모서리 6 · 바깥 20)을 오른쪽에 그대로. 대입: 16-3 AI 말풍선 실측(손님 말 연달아 캡처 없음) */
+.lines > .mine + .mine > .me { border-top-right-radius: 6px; }
+.lines > .mine:has(+ .mine) > .me { border-bottom-right-radius: 6px; }
 .mine { display: grid; justify-items: end; min-width: 0; }
 .me { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: var(--talk-me); box-shadow: none; color: var(--talk-me-text); font-size: 16px; line-height: 19px; white-space: pre-wrap; }
 .quote { display: block; max-width: 100%; margin: 0 0 4px; padding: 0 0 0 8px; border-left: 2px solid rgb(255 255 255 / .6); color: rgb(255 255 255 / .86); font-size: 13px; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
