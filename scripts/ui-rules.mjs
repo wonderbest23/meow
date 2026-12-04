@@ -19,7 +19,7 @@
  *      '대화' 입구는 한 화면에 한 벌 — 대화 틀(탭 줄 · ☰ 서랍)에는 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 없고, 기존 화면에서는 ⑧ 의 프로필 시트 줄이 입구다.
  *      375px 에 더해 412px(참고 앱과 같은 폭)에서도 넘침을 본다.
  *   ⑪ 대화 카드(자율 채팅) — 참고 앱 화면을 픽셀로 잰 값과 실제 계산된 값이 같다(확인 화면 /dev/talk-cards · scripts/approval-card.test.ts · scripts/talk-cards.test.ts).
- *      승인 카드: 모서리 28 · 단추 높이 44 · 사이 8 · 색 / 선택지 카드: 회색 묶음 r22 · 흰 줄 40 r14 · 사이 4 · 번호 칸 24 / 서버 브라우저 카드: 회색 r22 · 썸네일 321:158 · 검정 [열기] 42 · 만료 모양
+ *      승인 카드: 모서리 28 · 단추 높이 44 · 사이 8 · 색 / 선택지 카드: 회색 묶음 r22 · 흰 줄 40 r14 · 사이 4 · 번호 칸 24 / 서버 브라우저 카드: 회색 r22 · 썸네일 321:158 · 검정 [열기] 42 · 만료 모양('만료됨 · 다시 열기' — 눌러도 · 두 번 눌러도 손님 말 하나)
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -840,13 +840,13 @@ try {
           const card = document.querySelector(`[data-card-fixture=browser-${which}] [data-agent-browser]`);
           if (!card) return null;
           const cs = getComputedStyle(card), box = card.getBoundingClientRect(), lane = card.parentElement.getBoundingClientRect(), title = card.querySelector("strong"), line = card.querySelector("[data-agent-browser-line]"), thumb = card.querySelector("[data-agent-browser-thumb]"), open = card.querySelector("[data-agent-browser-open]"), expired = card.querySelector("[data-agent-browser-expired]");
-          const ts = getComputedStyle(thumb), tb = thumb.getBoundingClientRect();
-          const pill = (el) => { if (!el) return null; const s = getComputedStyle(el), b = el.getBoundingClientRect(); return { bg: rgb(s.backgroundColor), color: rgb(s.color), weight: Number(s.fontWeight), height: Math.round(b.height * 10) / 10, radius: parseFloat(s.borderTopLeftRadius), opacity: s.opacity, text: (el.textContent || "").trim() }; };
+          const ts = getComputedStyle(thumb), tb = thumb.getBoundingClientRect(), reopen = card.querySelector("[data-agent-browser-reopen]");
+          const pill = (el) => { if (!el) return null; const s = getComputedStyle(el), b = el.getBoundingClientRect(); return { bg: rgb(s.backgroundColor), color: rgb(s.color), weight: Number(s.fontWeight), height: Math.round(b.height * 10) / 10, radius: parseFloat(s.borderTopLeftRadius), opacity: s.opacity, text: (el.textContent || "").replace(/\s+/g, " ").trim(), top: Math.round(b.top), disabled: el.disabled }; };
           return { bg: rgb(cs.backgroundColor), radius: cs.borderTopLeftRadius, pad: cs.paddingLeft, border: cs.borderTopWidth, shadow: cs.boxShadow, width: box.width, lane: lane.width, right: box.right,
             title: { size: getComputedStyle(title).fontSize, weight: Number(getComputedStyle(title).fontWeight), color: rgb(getComputedStyle(title).color) },
             line: { size: getComputedStyle(line).fontSize, color: rgb(getComputedStyle(line).color), oneLine: line.getBoundingClientRect().height < 30, time: Boolean(card.querySelector("[data-agent-browser-time]")), text: line.textContent || "" },
             thumb: { ratio: Math.round((tb.width / tb.height) * 100) / 100, border: `${ts.borderTopWidth} ${rgb(ts.borderTopColor)}`, radius: ts.borderTopLeftRadius, opacity: ts.opacity, inner: Math.round(box.width - tb.width) },
-            open: pill(open), expired: pill(expired) };
+            open: pill(open), expired: pill(expired), reopen: pill(reopen) };
         };
         return { waiting: one("waiting"), answered: one("answered"), choice: { waiting: choiceOf("waiting"), answered: choiceOf("answered") }, browser: { live: browserOf("live"), expired: browserOf("expired") }, ai: ai ? { size: getComputedStyle(ai).fontSize, color: rgb(getComputedStyle(ai).color) } : null, page: document.body.innerText };
       }).catch(() => null);
@@ -906,9 +906,23 @@ try {
         const { live, expired } = measured.browser;
         want(live.open && live.open.text === "열기" && live.open.bg === "rgb(0,0,0)" && live.open.color === "rgb(255,255,255)" && live.open.weight >= 700 && live.open.height === 42 && live.open.radius >= 21 && live.open.opacity === "1", `브라우저 카드: [열기] ${JSON.stringify(live.open)} ≠ 검정 알약 42 · 흰 굵은 글`);
         want(live.line.time && /[^\s]\u00a0· \d+:\d{2}$/.test(live.line.text) && live.thumb.opacity === "1", `브라우저 카드: 경과 시간 m:ss 가 없거나 썸네일이 흐려요 — ${live.line.text}`);
-        want(!expired.open && expired.expired && expired.expired.text === "만료됨" && expired.expired.bg === "rgb(255,255,255)" && expired.expired.height === 42 && expired.expired.radius >= 21, `브라우저 카드 만료: 흰 알약 '만료됨' 42 가 아니에요 — ${JSON.stringify(expired.expired)}`);
+        want(!expired.open && expired.expired && expired.expired.text === "만료됨 · 다시 열기" && expired.expired.bg === "rgb(255,255,255)" && expired.expired.color === "rgb(122,122,122)" && expired.expired.height === 42 && expired.expired.radius >= 21, `브라우저 카드 만료: 흰 알약 '만료됨 · 다시 열기' 42 가 아니에요 — ${JSON.stringify(expired.expired)}`);
+        want(expired.reopen && expired.reopen.text === "다시 열기" && expired.reopen.color === "rgb(0,0,0)" && expired.reopen.weight >= 700 && expired.reopen.height === 42 && expired.reopen.top === expired.expired.top && expired.reopen.opacity === "1" && !expired.reopen.disabled, `브라우저 카드 만료: [다시 열기]가 알약 안 한 줄 · 검정 굵게 · 누를 수 있는 42 가 아니에요 — ${JSON.stringify(expired.reopen)}`);
         want(!expired.line.time && expired.thumb.opacity === "0.46", `브라우저 카드 만료: 경과 시간이 남았거나 썸네일이 흐리지 않아요(${expired.thumb.opacity})`);
         await check(page, "대화 카드(승인 · 선택지 · 서버 브라우저)", width);
+        /* 만료 카드 [다시 열기] — 누르면 손님 말 하나. 같은 순간 두 번(그려지기 전) · 그린 뒤 한 번 더 눌러도 하나이고, 누른 뒤에는 못 누른다(확인 화면의 손님 말 = 카드가 부른 onReopen 횟수) */
+        const pressed = await page.evaluate(async () => {
+          const button = document.querySelector("[data-card-fixture=browser-expired] [data-agent-browser-reopen]");
+          if (!button) return null;
+          const said = () => [...document.querySelectorAll("[data-reopen-said]")].map((el) => (el.textContent || "").trim());
+          const before = said().length;
+          button.click(); button.click();
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          button.click();
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          return { before, after: said(), disabled: button.disabled };
+        }).catch(() => null);
+        want(pressed && pressed.before === 0 && pressed.after.length === 1 && pressed.after[0] === "브라우저를 다시 열어 줘" && pressed.disabled, `브라우저 카드 만료: [다시 열기]를 세 번 눌러 손님 말이 하나('브라우저를 다시 열어 줘')가 아니거나 누른 뒤에도 눌려요 — ${JSON.stringify(pressed)}`);
       }
     }
     /*

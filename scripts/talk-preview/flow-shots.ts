@@ -177,23 +177,48 @@ async function main() {
     await shot("4-3-브라우저-열기후");
     await page.click("[data-handover=back]");
     await until("브라우저 카드로 돌아옴", async () => (!(await page.$("[data-agent-handover]")) && (await page.$("[data-agent-run-card]:not([hidden]) [data-agent-browser]"))) || null, 8_000);
-    // 끝 — 일을 멈추면(손님이 그만둠) 카드가 '만료' 모양(흐린 썸네일 · 흰 '만료됨', 경과 시간 없음)으로 대화에 남는다
+    // 끝 — 일을 멈추면(손님이 그만둠) 카드가 '만료' 모양(흐린 썸네일 · 흰 '만료됨 · 다시 열기', 경과 시간 없음)으로 대화에 남는다
     const stopTold = async () => (await aiTexts()).filter((text) => /하지 못했어요/.test(text) && /\(미리보기 가짜 AI\)\.?$/.test(text));
     const toldBefore = (await stopTold()).length;
     const stopped = await page.evaluate(`fetch("/api/agent/runs/${runIds.at(-1)}/stop", { method: "POST" }).then((res) => res.status)`);
     assert.ok(Number(stopped) < 300, `작업을 멈췄다(${stopped})`);
     const expired = await until("만료 카드", () => page.evaluate(() => {
       const card = [...document.querySelectorAll<HTMLElement>("[data-talk-card=browser] [data-agent-browser][data-expired]")].at(-1);
-      return card && !document.querySelector("[data-agent-run-card]:not([hidden]) [data-agent-browser]") ? { pill: card.querySelector("[data-agent-browser-expired]")?.textContent ?? "", time: Boolean(card.querySelector("[data-agent-browser-time]")), open: Boolean(card.querySelector("[data-agent-browser-open]")), thumb: getComputedStyle(card.querySelector("[data-agent-browser-thumb]")!).opacity, still: (() => { const img = card.querySelector("img[data-agent-browser-thumb]") as HTMLImageElement | null; return Boolean(img && img.complete && img.naturalWidth > 0 && img.src.startsWith("data:")); })() } : null;
+      return card && !document.querySelector("[data-agent-run-card]:not([hidden]) [data-agent-browser]") ? { pill: (card.querySelector("[data-agent-browser-expired]")?.textContent ?? "").replace(/\s+/g, " "), time: Boolean(card.querySelector("[data-agent-browser-time]")), open: Boolean(card.querySelector("[data-agent-browser-open]")), thumb: getComputedStyle(card.querySelector("[data-agent-browser-thumb]")!).opacity, still: (() => { const img = card.querySelector("img[data-agent-browser-thumb]") as HTMLImageElement | null; return Boolean(img && img.complete && img.naturalWidth > 0 && img.src.startsWith("data:")); })() } : null;
     }), 30_000);
     console.log("  브라우저 카드 만료:", JSON.stringify(expired));
-    assert.deepEqual(expired, { pill: "만료됨", time: false, open: false, thumb: "0.46", still: true }, "만료 모양(흐린 썸네일 — 지워지지 않는 그림으로)");
+    assert.deepEqual(expired, { pill: "만료됨 · 다시 열기", time: false, open: false, thumb: "0.46", still: true }, "만료 모양(흐린 썸네일 — 지워지지 않는 그림으로)");
     // 멈춘 결과도 AI 가 말로 전한다(카드에 끝 줄을 그리지 않는다 — 명세 10 §4-4)
     const toldStop = await until("멈춘 결과를 말로", async () => { const told = await stopTold(); return told.length > toldBefore && !(await page.$("[data-talk-activity]")) ? told : null; }, 60_000);
     console.log("  멈춘 뒤 AI:", toldStop.at(-1));
     const order = (await page.evaluate(`(() => { const lines = [...document.querySelectorAll("[data-talk-message]")]; return [lines.findLastIndex((el) => el.querySelector("[data-agent-browser][data-expired]")), lines.findLastIndex((el) => /끝까지 하지 못했어요/.test(el.textContent || ""))]; })()`)) as number[];
     assert.ok(order[0] >= 0 && order[0] < order[1], `만료 카드 → AI 의 결과 말 순서가 아니에요(${order})`);
     await sleep(800); await end(); await shot("4-3-브라우저-만료");
+    // 4-3' — 만료 알약의 [다시 열기](참고 앱 도움말 "만료됨. 다시 열어 달라고 하기" — scripts/talk-cards.test.ts 2-1): 진짜 대화 길(onSay = send)로 손님 말 하나. 같은 순간 두 번 · 한 번 더 눌러도 하나
+    const reopenLook = await page.evaluate(() => {
+      const button = [...document.querySelectorAll<HTMLButtonElement>("[data-talk-card=browser] [data-agent-browser-reopen]")].at(-1)!, pill = button.parentElement!, [b, p] = [getComputedStyle(button), getComputedStyle(pill)];
+      return { text: button.textContent, color: b.color, weight: b.fontWeight, height: button.getBoundingClientRect().height, pill: [p.backgroundColor, p.color], disabled: button.disabled };
+    });
+    console.log("  [다시 열기]:", JSON.stringify(reopenLook));
+    assert.deepEqual(reopenLook, { text: "다시 열기", color: "rgb(0, 0, 0)", weight: "700", height: 42, pill: ["rgb(255, 255, 255)", "rgb(122, 122, 122)"], disabled: false }, "흰 알약 안 '만료됨'(회색) · '다시 열기'(검정 굵게 · 누르는 자리 42)");
+    await shot("4-3-브라우저-만료-다시열기");
+    const reopenSaid = () => page.$$eval("[data-talk-message=user]", (els) => els.filter((el) => (el.textContent ?? "").includes("브라우저를 다시 열어 줘")).length);
+    await page.evaluate(() => { const button = [...document.querySelectorAll<HTMLButtonElement>("[data-talk-card=browser] [data-agent-browser-reopen]")].at(-1)!; button.click(); button.click(); });
+    await until("다시 열어 달라는 손님 말", async () => (await reopenSaid()) >= 1, 10_000);
+    await sleep(600);
+    await page.evaluate(() => [...document.querySelectorAll<HTMLButtonElement>("[data-talk-card=browser] [data-agent-browser-reopen]")].at(-1)!.click());
+    await sleep(400);
+    assert.equal(await reopenSaid(), 1, "세 번 눌러도 손님 말은 하나");
+    assert.ok(await page.$eval("[data-talk-card=browser] [data-agent-browser-reopen]", (el) => (el as HTMLButtonElement).disabled), "누른 뒤에는 못 누른다");
+    const posted = await until("손님 말이 AI 에게 갔다(읽음)", async () => !(await page.$("[data-talk-activity]")) && (await page.evaluate(() => [...document.querySelectorAll("[data-talk-message=user]")].some((el) => (el.textContent ?? "").includes("브라우저를 다시 열어 줘") && !el.hasAttribute("data-unsent")))), 60_000);
+    assert.ok(posted);
+    // 그 말의 AI 답이 끝까지 흘러나온 뒤 다음 장면으로(답이 흐르는 동안은 되돌리기를 고를 수 없다) — 대화 글이 1.5초 그대로이고 상태 줄 · 타자 점이 없을 때
+    let lastText = "", still = 0;
+    await until("다시 열기 뒤 AI 답이 끝까지", async () => {
+      const now = await page.evaluate(() => document.querySelector("[data-talk-thread]")?.textContent ?? "");
+      if (now === lastText && !(await page.$("[data-talk-activity]")) && !(await page.$("[data-talk-typing]"))) still += 1; else { still = 0; lastText = now; }
+      return still >= 6;
+    }, 60_000, 250);
     // 7 — 말풍선 길게 누르기(손가락 0.45초) → [답장] [복사] [여기로 되돌리기]
     // 진짜 마우스는 먼저 화면 구석(고정 머리줄)으로 — 앞 장면의 클릭 자리에 남아 있으면 대화가 밀릴 때 그 아래 말풍선에 '떠남'이 가서
     // 말풍선들이 함께 쓰는 길게 누르기 시계가 끊긴다(손가락만 있는 휴대폰에서는 생기지 않는 일)

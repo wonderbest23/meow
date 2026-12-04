@@ -13,6 +13,7 @@ import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/t
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "../../../lib/talk/protocol";
 import { rewindTo } from "../../../lib/talk/rewind";
 import { keptPlace } from "../../../lib/talk/kept-place";
+import { reopenAsked } from "../../../lib/talk/reopen";
 import type { TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
@@ -434,7 +435,7 @@ function Conversation() {
     if (to !== index) { movedOut.add(card.id); moved.set(messages[to].id, [...(moved.get(messages[to].id) ?? []), card]); }
   } });
   const cardView = (card: TalkCard) => {
-    const view = <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} />;
+    const view = <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} />;
     return card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
   };
   /** 손님 말에서 되돌리기를 고를 수 있는가 — 그 뒤에 대화가 있고 답을 기다리는 중이 아닐 때. 확인 문구를 돌려준다 */
