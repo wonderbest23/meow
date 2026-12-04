@@ -7,6 +7,7 @@
  *   renewPhoneVault  앱이 앞으로 올 때 — 휴대폰 금고가 켜져 있으면 갱신 간격(min(24시간, 기간/2))마다 새 허락(명세 03 3-4)
  */
 import { nativePlatform } from "./native-app";
+import { trustedNativeCaller } from "./native-caller";
 
 type Registration = { deviceId: string; token: string; platform: "ios" | "android"; appBuild: string; taskProgress: boolean; contentHidden: boolean; startToken?: string; permission: string };
 type PushPlugin = {
@@ -26,6 +27,8 @@ type CapacitorLike = { Plugins?: Record<string, unknown>; registerPlugin?: (name
 
 function plugin<T>(name: string): T | null {
   if (typeof window === "undefined" || !nativePlatform()) return null;
+  // 앱이 거절할 화면(우리 사이트가 아닌 곳)에서는 부르지 않는다 — 거절은 console.error 로 남는다(lib/native-caller.ts)
+  if (!trustedNativeCaller(window.location)) return null;
   const cap = (window as unknown as { Capacitor?: CapacitorLike }).Capacitor;
   return ((cap?.Plugins?.[name] as T | undefined) ?? (cap?.registerPlugin?.(name) as T | undefined)) ?? null;
 }
