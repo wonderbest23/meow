@@ -6,6 +6,7 @@ import { isWatching } from "../../notify-work/rules";
 import { fallbackNoticeStore, supabaseNoticeStore } from "../../notify-work/store-supabase";
 import { getServerSupabase } from "../../persistence";
 import { serverWorkPrefsStore } from "../../prefs/work-notice-prefs-server";
+import { webPushChannelServer, webPushTarget } from "../../push/server";
 import { runnerConfig } from "./config";
 import { AGENT_KEY_HEADER } from "./token";
 
@@ -51,12 +52,13 @@ export function workNoticeDeps(input: { now?: number; userId?: string; seenAt?: 
   const now = input.now ?? Date.now();
   return {
     store: input.store ?? workNoticeStore(),
-    channels: standardChannels({ mail: landingEmailConfiguration() }),
+    channels: standardChannels({ mail: landingEmailConfiguration(), webPush: webPushChannelServer() }),
     // 손님 알림 설정 — 내 설정 화면이 쓰는 것과 같은 저장(DB 표 · 표가 없으면 이 서버의 메모리, lib/prefs/work-notice-prefs.ts)
     prefsFor: (owner) => serverWorkPrefsStore().read(owner),
     async targetFor(owner, route) {
       const userId = input.userId ?? (await openNoticeHandle(secret, route, owner));
-      return userId ? accountTarget(userId) : {};
+      // 메일 주소 + 켜 둔 브라우저(웹 푸시 — 스위치가 꺼져 있으면 비어 있다)
+      return userId ? { ...(await accountTarget(userId)), ...(await webPushTarget(userId)) } : {};
     },
     async watching(owner, runId, at) {
       // 이벤트: 작업 서버가 실어 보낸 시각. 미뤄 둔 것: 보내기 직전에 작업 서버에 다시 묻는다
