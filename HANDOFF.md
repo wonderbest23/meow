@@ -555,6 +555,16 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **규칙 시험**: `scripts/notify-work-wired.test.ts`(401 · 404 · 400 · 같은 상태 두 번 = 한 통 · 진행 없음 · 보고 있으면 안 보냄 · 메일에 화면 글 · 개인정보 · 비밀값 없음 · DB 한 번만 · 표 없으면 메모리 · 작업 서버가 상태 바뀔 때만 보냄(가짜 서버)).
 - **운영에 반영하려면**: ① PR 병합(사장님 OK — 운영 DB 표에 쓴다) ② 작업 서버 `.env` 에 `AGENT_EVENT_API_URL=https://oneulstart.com/api/agent/runs` ③ **작업 서버 다시 배포**(`bash ops/agent-runner/deploy.sh <ssh 별칭>`). 메일은 워커의 `RESEND_API_KEY` · `NOTIFY_FROM_EMAIL`(이미 쓰는 값)이 있어야 간다. 순서가 어긋나도 알림만 안 갈 뿐 작업은 그대로다.
 
+### 13-6. 기기 안 브라우저 — 서버 브라우저를 막는 사이트는 손님 휴대폰(앱) 안 브라우저에서 (2026-12-04, PR 만 열림 · 스위치 `DEVICE_BROWSER_ENABLED` 기본 꺼짐 · 운영자만 · 앱 전용)
+
+- **흐름**: 엔진 · 안전 검사 · 승인 카드는 서버 브라우저와 같다. 다른 것은 드라이버 하나 — `lib/agent/device/driver.ts`(`DeviceBrowserDriver`)가 걸음(goto · click · type · read …)을 기존 실시간 통로(`/runs/:id/live?…&device=1`)로 앱에 보내고, 앱 부품(`mobile/plugins/device-browser` — iOS WKWebView · Android WebView)이 화면 스크립트(`lib/agent/device/page-agent.ts`, 서버와 같은 `READ_SCRIPT` · 비밀 칸 규칙)로 한다. 약속은 `lib/agent/device/protocol.ts`.
+- **손님 몫**: 화면을 만지면 곧바로 멈춤(`runner.humanTook` → [다 했어요]). 로그인 · 본인확인 · 인증번호 · 카드 칸은 앱 부품이 글을 넣지 않는다(시험이 지킨다). 로그인 상태는 휴대폰에만 남고 금고로 오지 않는다. 기록은 걸음 이름만(화면 요약 · 넣은 값 · 승인 카드의 값 없음).
+- **숨기지 않음**: 지문 바꾸기 · 사람 흉내 · 캡차 풀기 · 탐지 스크립트 막기 없음(시험이 소스를 검사). 그래도 막히면 손님에게 단계 안내.
+- **화면**: 넘겨받기 틀(10 §2-9) 그대로 — `components/agent-device-screen.tsx`. 규칙 ⑭(`scripts/ui-rules.mjs`). 확인 화면 `/dev/device-browser?fixture=agent|human`(합성 전용), 앱에서 `?auto=1` 은 시뮬레이터용 자동 손님.
+- **켜기**: 워커 `DEVICE_BROWSER_ENABLED=1`(꺼져 있으면 `where:"device"` 는 403, 하루 횟수도 안 셈). 앱 새 버전이 있어야 한다(부품이 들어간 빌드). 화면 스크립트를 고치면 `node --import tsx scripts/device-browser-page.mts` 로 두 앱 복사본을 다시 만든다(시험이 같은지 본다).
+- **아직**: 막힌 사이트 처리 순서 표(#600)가 main 에 들어오면 그 표에 '기기' 단계를 한 줄 더하고 대화의 일 시작(`lib/talk/tools.ts` → `work.start({ … where: "device" })`)에 잇는다. iframe 안은 못 다룸 · 기기 작업 승인 카드에 화면 그림 없음 · Android 는 코드만(앱 프로젝트 없음 · 빌드 안 해 봄).
+- **시뮬레이터 한 바퀴**: 작업 서버 `AGENT_RUNNER_MODE=server AGENT_BRAIN=scripted AGENT_VERIFY_FAKE_SITE=1` + `bash scripts/preview/dev.sh`(워커 env `AGENT_RUNNER_URL` · `AGENT_RUNNER_KEY` · `DEVICE_BROWSER_ENABLED=1`) + 만들어진 `mobile/ios/App/App/capacitor.config.json` 의 `server.url` 을 `…/api/dev/synthetic-login?uid=syn-1&next=/dev/device-browser?auto=1` 로(커밋 안 되는 파일, 끝나면 `npx cap copy ios`). Turbopack 은 node_modules 링크를 못 읽으니 작업 폴더에 진짜 node_modules 가 있어야 한다.
+
 ---
 
 ## 14. 자율 채팅 — /plan/talk (2026-12-04, 꺼져 있음)

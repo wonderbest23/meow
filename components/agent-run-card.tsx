@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Maximize2, Minimize2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { createDeviceBridge, deviceBrowserPlugin, type DeviceBridge } from "../lib/agent/device/bridge";
 import { HANDOFF_DONE, HANDOFF_PRIVACY, OTP_GUIDE, handoffGuide } from "../lib/agent/guide";
 import { IDENTITY_APPROVED_LABEL } from "../lib/agent/identity";
 import { HANDOVER_TEXT, HANDOVER_TIMING, realClock, RequestHandover, type Cancel } from "../lib/agent/remote/handover";
@@ -16,6 +17,7 @@ import type { AgentRecipe } from "../lib/agent/types";
 import { AgentApprovalCard, type ApprovalChoice, type ApprovalView } from "./agent-approval-card";
 import { AgentBrowserCard } from "./agent-browser-card";
 import { AgentChoiceCard, type ChoiceOption } from "./agent-choice-card";
+import { AgentDeviceScreen } from "./agent-device-screen";
 import { AgentHandoverScreen } from "./agent-handover-screen";
 import { stillFrame } from "../lib/agent/remote/still";
 import { AgentRequestCard, type AnswerResult } from "./agent-request-card";
@@ -53,6 +55,8 @@ import theme from "./workspace-theme.module.css";
  *   예전 작업 서버(hello 없음)에는 누르기 · 글자 · 키 · 휠만 보낸다
  *   [크게 보기](채팅 안 펼침의 ⤢)는 넘겨받기 전체 화면을 연다(components/agent-handover-screen.tsx — 참고 앱 화면 실측 2-9: 검정 전체 화면 · 위 ← / 사용법 / 더 보기 · 아래 붙여넣기 / [다 했어요] / 키보드).
  *   전체 화면에서는 손짓이 트랙패드 상태 기계(lib/agent/remote/trackpad.ts)로 간다. 넘겨받기가 끝나면 전체 화면도 닫힌다
+ * 기기 안 브라우저 작업(state.where === "device" — lib/agent/device): 서버 화면 · 팝업 대신 앱 안 브라우저 화면(components/agent-device-screen.tsx)을 띄운다.
+ *   AI 차례 · 화면을 만지는 손님 차례에 저절로 열리고, 승인 · 선택 카드 차례에는 숨는다. [화면 보기] · 브라우저 카드의 [열기]가 다시 연다. 걸음은 앱 부품이 실행한다(lib/agent/device/bridge.ts)
  * 작업은 서버에서 돈다. 이 부품은 상태를 구독할 뿐이라 화면을 껐다 켜도 지금 상태와 지난 걸음이 다시 보인다.
  * 손님이 넘겨받아 누르고 입력한 것은 서버 브라우저로 바로 보내고, 이 화면 어디에도(상태 · 저장소) 남기지 않는다.
  */
@@ -145,6 +149,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [doneSending, setDoneSending] = useState(false);
   const [screenWhy, setScreenWhy] = useState("");
+  /* 기기 안 브라우저 — 앱 부품과 잇는 다리(앱 안에서만) · 손님이 ← 로 숨겼는지 */
+  const deviceBridge = useRef<DeviceBridge | null>(null);
+  const [deviceOpen, setDeviceOpen] = useState(true);
   /*
    * 화면 그림 칸이 지금 손님 눈에 보이는가 — 그림 칸이 있고 · 화면 안에 들어와 있고 · 앱이 앞에 있을 때만 켬. 꺼지면 작업 서버가 그림을 0장 보낸다(lib/agent/remote/frame-wire.ts)
    * 같은 순간의 바뀜(펼친 카드 ↔ 전체 화면: 그림 칸이 빠졌다 곧바로 생김)은 한 번으로 합쳐 알린다
@@ -210,6 +217,10 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     };
     const rtc = createRtcClient({ send: (message) => link.current?.rtc?.(message), onState: (next) => setVideoOn(next === "playing") });
     rtcRef.current = rtc;
+    // 기기 안 브라우저 작업이면 작업 서버가 걸음을 보낸다 — 앱 부품이 있을 때만 다리를 놓는다(웹 · 예전 앱은 없음)
+    const plugin = deviceBrowserPlugin();
+    const bridge = plugin ? createDeviceBridge(plugin, (message) => link.current?.device?.(message)) : null;
+    deviceBridge.current = bridge;
     const live = connect({
       onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; setLost(""); setState(next); setBusy(false); track(next); notify.current.onStatus?.(next.status, next); },
       onFrame: (next) => {
@@ -229,15 +240,16 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       onBrowserGone: () => { setBusy(false); if (handover.current) handover.current.browserGone(); else noticeThenClose(HANDOVER_TEXT.browserGone); },
       // 감시 고리가 '못 보낸 답이 있으면 지금' — [다 했어요]를 다시 보내는 중이면 기다리지 않고 보낸다
       onFlush: () => handover.current?.flush(),
+      onDevice: (data) => bridge?.handle(data),
     });
     link.current = live;
     tellView(); // 새 연결에 지금 보이는지부터
     mover.current = moveCoalescer((input) => live.input(input), realClock);
-    return () => { link.current = null; mover.current?.stop(); mover.current = null; caps.current = null; rtc.dispose(); rtcRef.current = null; setVideoOn(false); live.close(); handover.current?.dispose(); handover.current = null; noticeTimer?.(); };
+    return () => { bridge?.dispose(); deviceBridge.current = null; link.current = null; mover.current?.stop(); mover.current = null; caps.current = null; rtc.dispose(); rtcRef.current = null; setVideoOn(false); live.close(); handover.current?.dispose(); handover.current = null; noticeTimer?.(); };
   }, [connect, tellView, syncRtc]);
 
   const gone = lost === "gone";
-  const shown = open && !gone;
+  const shown = open && !gone && state?.where !== "device";
   /*
    * 팝업 열고 닫기 — showModal 이 초점을 팝업 안에 가두고 뒤 화면을 막는다. 열 때 뒤로 가기 한 칸을 만들어 두어 휴대폰의 뒤로 가기가 팝업만 닫는다.
    * 닫아도 연결(위의 connect)은 그대로라 작업은 계속되고 작은 카드가 상태를 이어서 보여 준다.
@@ -409,6 +421,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   }, [inline, waiting]);
   const status = state?.status ?? null;
   const active = status === "running" || status === "needs_human";
+  const deviceRun = state?.where === "device";
   const lastStep = state ? [...state.steps].reverse().find((step) => step.by !== "system")?.text ?? state.steps.at(-1)?.text ?? "" : "";
   /* 앱 승인 차례 — 서버가 인증 요청까지 보냈고 손님은 앱에서 승인만 한다. 화면을 만질 일이 없다 */
   const approve = waiting && !gone && state?.handoff?.approve ? state.handoff : null;
@@ -470,7 +483,11 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const size = fitScreen(frame, room, waiting ? Infinity : SMALL_SCREEN);
   /* 채팅 안 펼침: 높이가 정해진 창으로 들여다본다 — 그림은 폭 맞춤(또는 1배), 넘치는 만큼은 밀어 본다 */
   const view = zoomView(frame, room, zoom);
-  const expanded = inline && active && !gone && ((waiting && !quiet && (!browser || opened)) || peek);
+  const expanded = !deviceRun && inline && active && !gone && ((waiting && !quiet && (!browser || opened)) || peek);
+  /* 기기 안 브라우저 화면 — 화면을 만지는 새 손님 차례가 오면 다시 연다. AI 차례 · 그 손님 차례에만 보인다(승인 · 선택 카드 차례에는 숨는다) */
+  const deviceTurn = deviceRun && request?.screen ? request.id || String(request.since ?? "") : "";
+  useEffect(() => { if (deviceTurn) setDeviceOpen(true); }, [deviceTurn]);
+  const deviceShown = deviceRun && !gone && deviceOpen && (status === "running" || Boolean(deviceTurn));
   useEffect(() => {
     const next = clampPan(panNow.current, { maxX: view.maxX, maxY: view.maxY });
     if (next.x !== panNow.current.x || next.y !== panNow.current.y) { panNow.current = next; setPan(next); }
@@ -479,12 +496,14 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
    * 진행 중 한 줄을 위로(onLine) — 참고 앱처럼 진행 중에는 대화 안에 카드가 없고 머리줄 이름 아래 상태 한 줄만 바뀐다(명세 01 §2-3 · 02 §5).
    * 사람이 필요하면(승인 요청) · [화면 보기]를 누르면 · 끝나면 이 한 줄을 지우고 카드가 대화 안에 나온다
    */
+  const deviceRunNow = useRef(false);
+  useEffect(() => { deviceRunNow.current = deviceRun; }, [deviceRun]);
   const lifted = inline && Boolean(onLine) && !expanded && !gone && (!state || status === "running");
   const liftedText = !state ? (lost ? loadingLine : "일 시작하는 중") : foldedLine;
   useEffect(() => {
     const send = notify.current.onLine;
     if (!send) return;
-    send(lifted ? { text: liftedText, open: () => { setPeek(true); window.setTimeout(() => section.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60); } } : null);
+    send(lifted ? { text: liftedText, open: () => { if (deviceRunNow.current) { setDeviceOpen(true); return; } setPeek(true); window.setTimeout(() => section.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60); } } : null);
   }, [lifted, liftedText]);
   useEffect(() => () => notify.current.onLine?.(null), []);
   const resultBlock = state && status === "done" ? <>
@@ -507,6 +526,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     setDoneSending(false);
     if (!result.ok) setScreenWhy(result.why);
   };
+  const deviceScreen = deviceShown ? <AgentDeviceScreen bridge={deviceBridge.current} canAct={Boolean(waiting && request?.screen)} line={request?.message ?? ""} notice={notice || screenWhy}
+    doneLabel={HANDOFF_DONE} doneBusy={doneSending} onDone={() => void doneFromScreen()} onBack={() => setDeviceOpen(false)} /> : null;
   const fullScreen = expanded && big && <AgentHandoverScreen frame={frame} attachImage={attach} attachVideo={attachVideo} videoOn={videoOn} connecting={!seen || lost !== ""} notice={notice || screenWhy} retrying={retrying}
     canAct={waiting && !quiet && !gone} doneLabel={HANDOFF_DONE} doneBusy={doneSending} onDone={() => void doneFromScreen()} onBack={() => { proxy.current?.blur(); setBig(false); if (browser) setOpened(false); }}
     caps={() => caps.current} sendPointer={sendPointer} sendScroll={(input) => void sendInput(input)} tapAt={tapAt} focusAt={focusField} paste={() => void pasteFromClipboard()}
@@ -533,7 +554,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       : status === "running" ? <><p className={styles.guideTitle}>{RUNNING_LINE}. 앱을 닫아도 이어져요</p>{lastStep && <p className={styles.now}>{lastStep}</p>}</>
       : <p className={styles.guideTitle}>{endLine}</p>}
   </div>;
-  const peekButton = <button type="button" className={styles.peek} onClick={() => setPeek(true)} data-agent-run-open="">화면 보기</button>;
+  const peekButton = <button type="button" className={styles.peek} onClick={() => (deviceRun ? setDeviceOpen(true) : setPeek(true))} data-agent-run-open="">화면 보기</button>;
   const stopButton = status === "running" && <AppButton variant="secondary" className={styles.action} loading={busy} onClick={() => { setBusy(true); link.current?.stop(); }}>멈추기</AppButton>;
 
   /*
@@ -543,6 +564,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   /*
    * 승인 카드(참고 앱 실측) — 틀(테두리 · 상태 알약 · [화면 보기])없이 카드 한 장 + 다음 말풍선의 질문. 답이 받아지면 대화 기록으로 넘기고 여기서는 그리지 않는다
    */
+  // 기기 안 브라우저 화면은 어느 모양 옆에나 함께 그린다(body 로 뜨는 전체 화면)
+  const body = (() => {
   if (approval) {
     const view: ApprovalView = { title, ...(emoji ? { emoji } : {}), ...(cleanApprovalSite(approval.site) ? { site: cleanApprovalSite(approval.site) } : {}), ...(thumb ? { thumb } : {}), pairs: approval.pairs ?? [], /* 동사는 표에 있는 한 단어만(예전 작업 서버는 동사를 싣지 않는다 — 그때는 '진행') */ verb: cleanApprovalVerb(approval.verb) ?? "진행", question: approval.message };
     return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-approval="" hidden={handed === approval.id || undefined}>
@@ -562,7 +585,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   /* 서버 브라우저 카드 — [열기]를 누르기 전 · 전체 화면에서 [← 대화로]로 돌아온 뒤(누르면 넘겨받기 전체 화면이 body 위로 뜬다) */
   if (browser && !opened) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-browser="">
     <AgentBrowserCard title={title} {...(emoji ? { emoji } : {})} line={browser.retry ? `아직 끝나지 않은 것 같아요. ${browser.message}` : browser.message} {...(thumb ? { thumb } : {})} since={browser.since}
-      onOpen={() => { setOpened(true); setBig(true); }} />
+      onOpen={() => { if (deviceRun) { setDeviceOpen(true); return; } setOpened(true); setBig(true); }} />
   </section>;
   /* 끝난 일은 대화 안에 그리지 않는다(명세 10 §4-4) — 결과는 AI 가 말로 전한다 */
   if (inline && onLine && (gone || status === "done" || status === "failed" || status === "stopped")) return <section ref={section} hidden data-agent-run-card data-layout="inline" data-status={gone ? "gone" : status ?? undefined} data-ended="" />;
@@ -603,7 +626,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     {state && !gone && <header className={styles.head}><strong>{title}</strong>{!waiting && badge}</header>}
     <p className={styles.line} role="status">{cardLine}</p>
     {!shown && resultBlock}
-    {active && !gone && <AppButton variant={waiting ? "primary" : "secondary"} className={styles.action} onClick={() => setOpen(true)} data-agent-run-open="">화면 보기</AppButton>}
+    {active && !gone && <AppButton variant={waiting ? "primary" : "secondary"} className={styles.action} onClick={() => (deviceRun ? setDeviceOpen(true) : setOpen(true))} data-agent-run-open="">화면 보기</AppButton>}
 
     <dialog ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`${theme.tokens} ${styles.sheet}`} data-agent-run-dialog data-status={status ?? undefined}
       onCancel={(event) => { event.preventDefault(); close(); }}>
@@ -648,4 +671,6 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       </>}
     </dialog>
   </section>;
+  })();
+  return <>{body}{deviceScreen}</>;
 }

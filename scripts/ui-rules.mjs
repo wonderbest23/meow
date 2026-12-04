@@ -27,6 +27,9 @@
  *             사람을 더하면 그 묶음에 줄이 생기고 새로 열어도 남는다(이 기기 저장) · 검색이 걸러진다 · 지울 수 있다
  *      보관함 흰 바탕 · 나눔 단추 42(#F3F3F3) · 고른 칸 흰 34 · [미디어]를 누르면 바뀐다 · + 원 44(오른쪽 16 · 탭 줄 위 15) → 만들기 시트 3줄(88 · 타일 48) = 대화 초안 주소(?ask=)
  *      둘 다 375 · 412px 넘침 없음.
+ *   ⑭ 기기 안 브라우저 화면(2026-12-04 사장님: 막는 사이트는 "사용자 내부 브라우저 직접 켜서 컨트롤하고 다시 앱으로") — 넘겨받기 화면(명세 10 §2-9) 틀 · 값 그대로:
+ *      검정 전체 화면 · 위 흰 원 44(← · AI 차례에만 [멈추기]) · 손님 차례에만 흰 알약 [다 했어요] 135×54 r27 17 굵게 · 앱 안 브라우저 자리는 위 원 아래 12 ~ 아래 알약 위 12.
+ *      확인 화면 /dev/device-browser?fixture=agent|human(합성 미리보기 전용) · 375 · 412px 넘침 없음. 소스 · 동작 규칙은 scripts/device-browser.test.ts
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -580,6 +583,42 @@ async function measure(page, at, screen, props, gaps) {
     return out;
   })(${JSON.stringify(props)}, ${JSON.stringify(gaps)})`).catch(error => [`재기 실패: ${String(error).slice(0, 120)}`]);
   for (const item of found) violations.push(`${at}px · ${screen} · 실측: ${item}`);
+}
+
+/*
+ * 규칙 ⑭ — 기기 안 브라우저 화면. 넘겨받기 화면(agent-handover-screen.module.css 실측값)의 틀을 그대로 쓰는지 계산된 값으로 잰다. 휴대폰 폭에서만(375 · 412)
+ */
+async function deviceScreen(page, width, mobile) {
+  if (!mobile) return;
+  for (const at of [375, 412]) {
+    await page.setViewport({ width: at, height: 812, isMobile: true, hasTouch: true });
+    for (const turn of ["agent", "human"]) {
+      const screen = `기기 안 브라우저(${turn === "agent" ? "AI 차례" : "손님 차례"})`;
+      await page.goto(`${BASE}/dev/device-browser?fixture=${turn}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-agent-device-screen]", { timeout: 20000 }).catch(() => {});
+      const got = await page.evaluate(() => {
+        const box = (el) => { if (!el) return null; const b = el.getBoundingClientRect(), s = getComputedStyle(el); return { w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10, top: b.top, bottom: b.bottom, left: b.left, right: b.right, bg: s.backgroundColor, color: s.color, radius: s.borderTopLeftRadius, size: s.fontSize, weight: Number(s.fontWeight) }; };
+        const root = document.querySelector("[data-agent-device-screen]");
+        return { root: box(root), back: box(document.querySelector("[data-agent-device=back]")), stop: box(document.querySelector("[data-agent-device=stop]")), done: box(document.querySelector("[data-agent-device=done]")), stage: box(document.querySelector("[data-agent-device-stage]")), line: (document.querySelector("[data-agent-device-line]")?.textContent ?? "").trim(), H: innerHeight, W: innerWidth };
+      }).catch(() => null);
+      const want = (ok, what) => { if (!ok) violations.push(`${at}px · ${screen} · ${what}`); };
+      if (!got?.root) { violations.push(`${at}px · ${screen} · 검사 못 함: /dev/device-browser 가 뜨지 않았어요`); continue; }
+      want(got.root.bg === "rgb(0, 0, 0)" && got.root.w === got.W && got.root.h === got.H, `바탕 ${got.root.bg} · ${got.root.w}×${got.root.h} ≠ 검정 전체 화면`);
+      want(got.back && got.back.w === 44 && got.back.h === 44 && got.back.bg === "rgb(255, 255, 255)" && got.back.radius === "50%" && Math.abs(got.back.top - 16) <= 0.5 && Math.abs(got.back.left - 16) <= 0.5, `← 원 ${JSON.stringify(got.back)} ≠ 흰 원 44 · 위 16 · 왼쪽 16`);
+      if (turn === "agent") {
+        want(got.stop && got.stop.w === 44 && got.stop.h === 44 && got.stop.bg === "rgb(255, 255, 255)" && Math.abs(got.W - got.stop.right - 16) <= 0.5, `[멈추기] ${JSON.stringify(got.stop)} ≠ 흰 원 44 · 오른쪽 16`);
+        want(!got.done, "AI 차례인데 [다 했어요]가 보여요");
+        want(got.line === "AI가 이 화면에서 일하는 중", `AI 차례 줄 '${got.line}'`);
+      } else {
+        want(!got.stop, "손님 차례인데 [멈추기]가 보여요");
+        want(got.done && got.done.w === 135 && got.done.h === 54 && got.done.radius === "27px" && got.done.bg === "rgb(255, 255, 255)" && got.done.color === "rgb(0, 0, 0)" && got.done.size === "17px" && got.done.weight >= 700, `[다 했어요] ${JSON.stringify(got.done)} ≠ 135×54 r27 흰 바탕 · 검정 17 굵게`);
+        want(got.done && Math.abs(got.H - got.done.bottom - 12) <= 0.5 && Math.abs((got.done.left + got.done.right) / 2 - got.W / 2) <= 0.5, `[다 했어요] 자리 ≠ 가운데 · 아래 12`);
+      }
+      want(got.stage && Math.abs(got.stage.top - (got.back.bottom + 12)) <= 0.5 && Math.abs(got.stage.bottom - (got.H - 12 - 54 - 12)) <= 0.5 && got.stage.w === got.W, `브라우저 자리 ${JSON.stringify(got.stage)} ≠ 위 원 아래 12 ~ 아래 알약 위 12 · 가로 꽉`);
+      await check(page, screen, at);
+    }
+  }
+  await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
 }
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox", "--lang=ko-KR", "--disable-dev-shm-usage"] });
@@ -1310,10 +1349,12 @@ try {
     if (mobile) await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
     // 규칙 ⑬ — 375(또는 틀 안 430) 화면으로 돌린 뒤 한 번. 412 는 함수 안에서 따로 잰다(위 375 · 412 반복 안에 두면 412 화면을 375 로 잰다)
     await peopleAndFiles(page, width, mobile);
+    // 규칙 ⑭ — 기기 안 브라우저 화면(휴대폰 폭에서만, 375 · 412 를 함수 안에서)
+    await deviceScreen(page, width, mobile);
     await context.close();
   }
 } finally { await browser.close(); }
 
 console.log(`본 화면: ${seenScreens.join(", ")}`);
 if (violations.length) { console.error(`화면 규칙 위반 ${violations.length}개:\n  ${violations.join("\n  ")}`); process.exit(1); }
-console.log("ui rules: 대비 · 휴대폰 폭 넘침(375 · 412) · 자율 채팅 실측 · 휴대폰 틀 · 둘러보기 · 내 설정 실측 치수 위반 없음");
+console.log("ui rules: 대비 · 휴대폰 폭 넘침(375 · 412) · 자율 채팅 실측 · 휴대폰 틀 · 둘러보기 · 내 설정 실측 치수 · 기기 안 브라우저 위반 없음");

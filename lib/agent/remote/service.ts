@@ -2,6 +2,7 @@ import { connectionStartable, findConnection } from "../connections";
 import { cleanIdentity, type IdentityPart } from "../identity";
 import { findRecipe } from "../recipes";
 import { ACTIVITY_LABELS } from "../run/activity";
+import { deviceBrowserEnabled } from "../device/protocol";
 import { checkUrl } from "../run/net-guard";
 import { cleanAnswer, cleanRequest, requestFromHandoff, type AgentRequest, type RequestAnswer } from "../run/requests";
 import type { RunActivity, RunState } from "../run/types";
@@ -146,6 +147,7 @@ function publicState(json: Record<string, unknown>, runId: string): PublicRunSta
   return {
     id: runId, recipeId: String(state.recipeId ?? ""), status: state.status ?? "failed",
     ...(typeof state.title === "string" ? { title: state.title.slice(0, 60) } : {}), ...(typeof state.goal === "string" ? { goal: state.goal.slice(0, 300) } : {}),
+    ...(state.where === "device" ? { where: "device" as const } : {}),
     activity: cleanActivity(state.activity), request: cleanRequest(state.request), requests: Array.isArray(state.requests) ? state.requests.map(cleanRequest).filter((item): item is AgentRequest => item !== null).slice(-20) : [],
     steps: Array.isArray(state.steps) ? state.steps.map((step) => ({ n: Number(step.n), at: Number(step.at), by: step.by, text: String(step.text ?? "") })) : [],
     handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}), ...(state.handoff.approve && typeof state.handoff.approve.app === "string" ? { approve: { app: state.handoff.approve.app.slice(0, 20) } } : {}) } : null,
@@ -178,6 +180,10 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   if (blocked(pass)) return pass;
   const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
   const DAILY = () => fail(429, "AGENT_DAILY_LIMIT", "오늘은 더 시작할 수 없어요. 내일 다시 눌러 주세요.");
+  // 어디서 열까 — device: 손님 휴대폰 안 브라우저(lib/agent/device). 스위치(DEVICE_BROWSER_ENABLED=1)가 켜져 있을 때만 · 연결하기에는 쓰지 않는다. 하루 횟수를 세기 전에 거른다
+  const device = input.where === "device";
+  if (input.where !== undefined && (!device || input.kind === "connect")) return fail(400, "AGENT_BAD_WHERE", "그 방법으로는 열 수 없어요.");
+  if (device && !deviceBrowserEnabled(deps.env)) return NOT_OPEN();
   let send: Record<string, unknown>;
   if (input.kind === "connect") {
     // 앱 · 서비스 연결 — 사업을 고르지 않는다(계정에 붙는다). 사업 정보는 보내지 않는다
@@ -211,6 +217,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
     send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps) };
   }
+  if (device) send = { ...send, where: "device" };
   // 알림 받을 손님의 봉인된 표 — 작업 서버가 상태가 바뀔 때 POST /api/agent/runs/:id/event 로 돌려준다(계정 번호는 봉인 안에만)
   const notify = deps.noticeHandle ? await deps.noticeHandle(identity!.userId, pass.owner).catch(() => null) : null;
   if (notify) send = { ...send, notify };
