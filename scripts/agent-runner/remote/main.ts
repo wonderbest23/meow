@@ -20,6 +20,7 @@ import { createWorkspace, WORKSPACE_ROOT } from "../workspace";
 import { kstDay, readConfig, RunnerCore, VERIFY_ENV, type Env, type LiveSink, type RunEventOut } from "./core";
 import { startDisplay, wantsHeaded } from "./display";
 import { createRtcFactory, readRtcConfig } from "./rtc";
+import { readPaymentSwitch } from "../../../lib/agent/run/payment-guard";
 import { dayLedgers, fileSummaries, pruneLedgers } from "./files";
 
 /*
@@ -177,6 +178,8 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     ...(events.notify ? { notify: events.notify } : {}),
     ...(createRtc ? { createRtc } : {}),
+    // 결제 지킴이 — 기본 꺼짐(AGENT_PAYMENT_GUARD=1 만 켬)
+    ...(readPaymentSwitch(env) ? { paymentGuard: true } : {}),
     async createDriver({ runId, viewport, onFrame, onGone }) {
       const workspace = await runWorkspace(workRoot, runId);
       return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, onGone, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };

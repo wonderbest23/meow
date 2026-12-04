@@ -116,6 +116,7 @@ suites.push("agent-live-input");
 suites.push("agent-trackpad");
 suites.push("agent-live-frames");
 suites.push("agent-live-rtc");
+suites.push("agent-payment-guard");
 suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("talk-entry");
