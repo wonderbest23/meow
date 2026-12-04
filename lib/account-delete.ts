@@ -12,6 +12,7 @@ import { connectDeps } from "./connect/server";
 import { removeOwnerConnections } from "./connect/service";
 import { SupabaseConnectStore } from "./connect/store";
 import { removeTalkMemoryRows } from "./talk/memory-supabase";
+import { removeTalkCreditRows } from "./credits/store-supabase";
 import { removeScheduleRows } from "./schedule/delete";
 import { removePushDeviceRows } from "./push/devices";
 import { removeArtifactRows } from "./artifacts/store";
@@ -99,6 +100,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await removeTalkHistoryRows(supabase, ownerHash);
     // 4-3) 자율 채팅 기억(에피소드) — 그 계정 기억을 지운다. 표가 없으면(적용 전) 건너뛰고, 그 밖의 오류는 던진다
     await removeTalkMemoryRows(supabase, ownerHash);
+    // 4-4) 대화 크레딧 장부 · 자동 사용 설정 — 그 계정 줄을 지운다(산 주문은 아래 5)처럼 법정 보존). 표가 없으면 건너뛴다
+    await removeTalkCreditRows(supabase, userId);
     // 4-4) 예약 작업 · 앱 안 알림 · 먼저 하는 제안(실행 기록 → 예약 → 절차 순서) — 표가 없으면 건너뛰고, 그 밖의 오류는 던진다(lib/schedule/delete.ts)
     result.deleted.schedules = await removeScheduleRows(supabase, ownerHash);
     // 4-5) 알림 받을 기기(웹 푸시) — 계정이 지워지면 표가 따라 지우지만, 계정 삭제가 실패해도 먼저 지운다(lib/push/devices.ts)

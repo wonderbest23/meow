@@ -22,6 +22,8 @@ export type TalkAdmissionDeps = {
   /** 이 말 번호(clientMsgId)를 오늘 처음 받는가 — 같은 말을 다시 보낸 것이면 false(하루 횟수를 두 번 세지 않는다). 없으면 언제나 처음 */
   firstMessage?(userId: string, clientMsgId: string): Promise<boolean>;
   now?(): number;
+  /** 대화 크레딧(TALK_CREDITS_ENABLED · 운영자 — lib/credits/server.ts). null 이면 계량기 없음(하루 말 횟수만). 다 썼으면 기간 문구로 거절 — AI 를 부르지 않는다 */
+  creditGate?(identity: TalkIdentity, operator: boolean): Promise<{ ok: true } | { ok: false; line: string } | null>;
 };
 export type TalkRefusal = { ok: false; status: number; code: string; message: string };
 export type TalkAdmission = { ok: true; identity: TalkIdentity; request: TalkRequest } | TalkRefusal;
@@ -61,6 +63,11 @@ export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown
   if (!request) return refuse(400, "TALK_BAD_REQUEST", "보낸 말을 읽지 못했어요. 조금 짧게 다시 보내 주세요.");
   if (!deps.modelReady()) return refuse(503, "TALK_NOT_READY", TALK_MESSAGES.closed);
   if (await deps.planCapReached(request.planId).catch(() => false)) return refuse(429, "TALK_PLAN_CAP", TALK_MESSAGES.planCap);
+  // 대화 크레딧 — 다 썼으면 여기서 멈춘다(말 횟수도 세지 않는다). 진행 중인 일의 결과 차례(report)는 막지 않는다(명세 05 R-USE-3)
+  if (!request.report && deps.creditGate) {
+    const credit = await deps.creditGate(gate.identity, gate.operator).catch(() => null);
+    if (credit && !credit.ok) return refuse(429, "TALK_CREDITS_EXHAUSTED", credit.line);
+  }
   // 운영자는 TALK_DAILY_TURN_LIMIT, 손님(TALK_OPEN_TO_ALL 로 열었을 때)은 TALK_CUSTOMER_DAILY_TURNS
   const limit = talkTurnLimitFor(gate.operator, deps.env);
   if (limit <= 0) return refuse(429, "TALK_DAILY_LIMIT", TALK_MESSAGES.dailyLimit);

@@ -41,7 +41,7 @@ MAX_LMS_BYTES = 2000
 LMS_TITLE = "오늘창업 알림"
 # 상품 이름은 요청에서 받지 않는다 — 열쇠만 받고 짧은 이름은 여기서 붙인다
 PRODUCTS = {"plan": "사업계획서", "homepage": "홈페이지", "bundle": "계획서+홈페이지", "regen": "다시 생성 10회",
-            "domain": "도메인 연결", "domain-purchase": "도메인 구매", "tokens": "AI 수정 토큰"}
+            "domain": "도메인 연결", "domain-purchase": "도메인 구매", "tokens": "AI 수정 토큰", "talk-credits": "대화 크레딧"}
 TAX_KINDS = {"income": "종합소득세", "vat": "부가세"}
 # 진행 단계 안내 — 단계 이름만 받고 글은 여기 고정 문구(앱의 lib/notify/journey-alerts.ts JOURNEY_SMS_TEXT 와 같은 글, 모두 90바이트 안)
 JOURNEY_TEXT = {

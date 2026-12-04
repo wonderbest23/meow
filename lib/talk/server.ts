@@ -21,6 +21,7 @@ import { memoryWorkStore, type WorkStore } from "../work/checklist";
 import type { WorkDeps } from "../work/tool";
 import type { WorkAi } from "../work/types";
 import { koreaToday } from "../agent/vault";
+import { talkCreditMeter } from "../credits/server";
 import { talkWorkId } from "./documents";
 
 /*
@@ -42,6 +43,8 @@ export const talkAdmissionDeps: TalkAdmissionDeps = {
   isOperator: agentDeps.isOperator,
   modelReady: () => Boolean(talkModelConfig()),
   planCapReached: (planId) => planFreeAiCapReached(planId),
+  // 대화 크레딧(lib/credits/server.ts) — 스위치 · 숫자 설정 · 운영자일 때만, 아니면 null
+  creditGate: async (identity, operator) => { const meter = talkCreditMeter(operator); const gate = meter ? await meter.gate(identity.userId) : null; return gate ? (gate.ok ? { ok: true as const } : { ok: false as const, line: gate.line }) : null; },
   // 끊긴 차례로 돌려준 수만큼 한도를 늘려 센다(lib/talk/limits.ts · refundTalkTurn)
   countDailyTurn: async (userId, limit) => { const back = await rateLimitRefunds(TALK_DAILY_BUCKET, userId, { windowMs: DAY_MS }); const result = await checkRateLimit(TALK_DAILY_BUCKET, userId, { limit: limit + back, windowMs: DAY_MS }); return { ok: result.ok, retryAfterSeconds: result.retryAfterSeconds }; },
   // 같은 말 번호는 하루에 한 번만 센다 — 같은 공유 카운터에 '이 번호를 받았다'를 한 칸으로

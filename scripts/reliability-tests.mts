@@ -117,6 +117,7 @@ suites.push("talk-extras");
 suites.push("talk-frame-measured", "five-tabs-measured");
 suites.push("bidi-names");
 suites.push("agent-autonomy");
+suites.push("talk-credits");
 suites.push("agent-handover");
 suites.push("agent-live-input");
 suites.push("agent-trackpad");

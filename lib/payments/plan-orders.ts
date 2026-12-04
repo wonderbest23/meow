@@ -12,7 +12,8 @@ import { PACKAGE_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_AMOUNT, BUNDLE_
  * 주문에 적히는 상품 — 계획서 / 홈페이지 / 묶음 / 도메인 연결+호스팅 / 도메인 구매+연결.
  * "regen"(다시 생성 10회) · "tokens"(AI 수정 토큰)은 판매를 마친 예전 상품이다(2026-11-30). 예전 주문을 읽고(내 계정 결제 내역 · 환불) 이름을 보이려고만 남긴다.
  */
-export type PlanProduct = "plan" | "homepage" | "bundle" | "regen" | "domain" | "domain-purchase" | "tokens";
+/* "talk-credits"(대화 요금제 · 충전 · 쿠폰)는 결제 준비 · 주문 만들기가 따로(lib/credits/checkout.ts) — 여기서는 주문을 읽을 때(결과 화면 · 결제 알림 · 환불) 이름만 */
+export type PlanProduct = "plan" | "homepage" | "bundle" | "regen" | "domain" | "domain-purchase" | "tokens" | "talk-credits";
 /** 지금 파는 상품 — 결제 화면 · 서버 결제 준비 · 앱 결제가 이 목록만 받는다 */
 export const SELLABLE_PRODUCTS = ["plan", "homepage", "bundle", "domain", "domain-purchase"] as const satisfies readonly PlanProduct[];
 export type SellableProduct = (typeof SELLABLE_PRODUCTS)[number];
@@ -28,6 +29,7 @@ export function productAmount(product: PlanProduct, planType: string): number {
     case "domain": return DOMAIN_PRODUCT_AMOUNT;
     case "domain-purchase": return DOMAIN_PURCHASE_PRODUCT_AMOUNT;
     case "tokens": return TOKEN_PACK_AMOUNT;
+    case "talk-credits": return 0; // 금액은 주문에 적힌 값(설정값) — 이 함수로 만들지 않는다
     default: return planPrice(planType);
   }
 }
@@ -39,10 +41,13 @@ export function productName(product: PlanProduct): string {
     case "domain": return DOMAIN_PRODUCT_NAME;
     case "domain-purchase": return DOMAIN_PURCHASE_PRODUCT_NAME;
     case "tokens": return TOKEN_PACK_NAME;
+    case "talk-credits": return TALK_CREDITS_PRODUCT_NAME;
     default: return PLAN_PRODUCT_NAME;
   }
 }
 
+/** 대화 크레딧 묶음 이름(결제 알림 · 환불 화면) — 주문 하나하나의 이름은 lib/credits/orders.ts creditOrderName */
+export const TALK_CREDITS_PRODUCT_NAME = "대화 크레딧";
 /** 플랜 빌더 상품명 — 이 값으로 권한을 판정하므로 바꾸면 기존 구매자가 잠긴다 */
 export const PLAN_PRODUCT_NAME = "사업계획서 플랜 빌더";
 /*
