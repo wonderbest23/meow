@@ -7,7 +7,7 @@
  */
 
 /** 동의 문구 버전 — 카드 문구(lib/platform-legal/domain.ts 의 aiTransferNotice)를 바꾸면 올린다. 올리면 모두에게 다시 묻는다 */
-export const AI_CONSENT_VERSION = "2026-12-04";
+export const AI_CONSENT_VERSION = "2026-12-05";
 export const AI_CONSENT_COOKIE = "oneul_ai_consent";
 export const AI_CONSENT_REQUIRED_CODE = "AI_CONSENT_REQUIRED";
 export const AI_CONSENT_DECLINED_CODE = "AI_CONSENT_DECLINED";
