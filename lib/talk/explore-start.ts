@@ -1,4 +1,5 @@
 import { exploreSentence } from "../explore/tasks";
+import { showcaseSentence } from "../explore/showcase-data";
 
 /*
  * 둘러보기(/plan/explore)의 [시작] → 자율 채팅(/plan/talk?task=<번호>). 주소에는 일감 번호만 있고 보낼 문장은 일감 표(lib/explore/tasks.ts)에서 찾는다.
@@ -15,15 +16,12 @@ export type ExploreStartWindow = {
 
 /** 알림 메일 [확인하기](lib/notify-work/content.ts workLink) — /plan/talk?run=<작업 번호> */
 export const TALK_RUN_PARAM = "run";
-/** 사례 둘러보기의 '이 사업처럼 시작하기' — /plan/talk?showcase=<사례 번호> */
+/**
+ * 사업 구경의 '이 사업처럼 시작하기'(lib/explore/showcase-data.ts showcaseStartHref) — /plan/talk?showcase=<사업 번호>.
+ * 문장은 사업 표의 showcaseSentence 로 찾는다(표에 없는 번호 · 주소에 실린 아무 글은 지우기만 하고 초안을 넣지 않는다)
+ */
 export const TALK_SHOWCASE_PARAM = "showcase";
 const RUN_ID = /^[A-Za-z0-9_-]{1,80}$/;
-
-/**
- * 사례 번호 → 초안 문장. 사례 표(lib/explore/showcase-data.ts showcaseSentence)는 PR #571 에 있고 아직 main 에 없다 —
- * 그 PR 이 들어오면 여기서 그 함수를 넘긴다. 그전에는 주소에서 지우기만 하고 초안을 넣지 않는다(주소의 글을 그대로 쓰지 않는다)
- */
-export const showcaseSentenceOrNull = (_id: string | null): string | null => null;
 
 export type TalkOpen = { draft: string | null; runId: string | null };
 
@@ -32,7 +30,7 @@ export type TalkOpen = { draft: string | null; runId: string | null };
  * 초안은 보내지 않는다 — 손님이 보내야 시작한다(피클: 추천 일감을 누르면 대화창에 초안을 넣고 연다 · open_character_room_with_draft, 명세 05 [확인]).
  * 문장은 주소가 아니라 표에서 찾는다(남이 만든 링크로 손님 말을 지어 넣지 못하게). 작업 번호는 모양만 본다 — 그 손님의 작업인지는 작업 카드가 서버에 물을 때 문지기가 본다.
  */
-export function takeTalkOpen(win: ExploreStartWindow, sentences: { showcase(id: string | null): string | null } = { showcase: showcaseSentenceOrNull }): TalkOpen {
+export function takeTalkOpen(win: ExploreStartWindow, sentences: { showcase(id: string | null): string | null } = { showcase: showcaseSentence }): TalkOpen {
   const params = new URLSearchParams(win.location.search);
   const keys = [EXPLORE_TASK_PARAM, TALK_SHOWCASE_PARAM, TALK_RUN_PARAM].filter((key) => params.has(key));
   if (!keys.length) return { draft: null, runId: null };

@@ -100,6 +100,7 @@ suites.push("talk-history");
 suites.push("voice-core");
 suites.push("notify-work", "notify-work-wired");
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
+suites.push("explore-showcase", "explore-crowdfund");
 suites.push("work-parts");
 suites.push("talk-explore-start", "talk-work-tool");
 suites.push("agent-general", "talk-general", "talk-flow", "talk-send");

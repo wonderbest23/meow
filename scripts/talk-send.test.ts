@@ -43,13 +43,23 @@ async function main() {
     assert.ok(!/send\(opened|startSay/.test(talk), "열 때 저절로 보내지 않는다");
   });
 
-  await rule("a) ?showcase= 는 사례 표에서 찾은 문장만 초안(주소의 글은 쓰지 않는다) · 표가 없으면 지우기만", () => {
-    const page = browser("/plan/talk?showcase=cafe-1");
-    assert.deepEqual(takeTalkOpen(page.win, { showcase: (id) => (id === "cafe-1" ? "동네 카페처럼 시작하고 싶어요" : null) }), { draft: "동네 카페처럼 시작하고 싶어요", runId: null });
-    assert.equal(page.url(), "/plan/talk");
-    const raw = browser("/plan/talk?showcase=%EC%95%84%EB%AC%B4%20%EB%A7%90");
-    assert.deepEqual(takeTalkOpen(raw.win), { draft: null, runId: null }, "사례 표가 아직 없으면(PR #571 전) 초안 없음");
-    assert.equal(raw.url(), "/plan/talk");
+  await rule("a) ?showcase= — 사업 구경 [이 사업처럼 시작하기] 주소를 열면 사업 표의 문장이 초안(보내지 않는다) · 표에 없는 글은 지우기만", async () => {
+    const { SHOWCASE_BUSINESSES, showcaseStartHref, showcaseSentence } = await import("../lib/explore/showcase-data");
+    for (const business of SHOWCASE_BUSINESSES) {
+      const href = new URL(showcaseStartHref(business.id)!, "https://oneulstart.com");
+      const page = browser(`${href.pathname}${href.search}`);
+      const opened = takeTalkOpen(page.win);
+      assert.equal(opened.draft, showcaseSentence(business.id), `${business.id}: 상세의 시작 주소 → 그 사업 문장이 초안`);
+      assert.ok(opened.draft && opened.draft.includes(business.line), `${business.id}: 초안에 그 사업 한 줄이 들어간다`);
+      assert.equal(page.url(), "/plan/talk", `${business.id}: showcase 를 주소에서 지운다`);
+      assert.deepEqual(takeTalkOpen(page.win), { draft: null, runId: null }, `${business.id}: 새로 고침해도 다시 넣지 않는다`);
+    }
+    for (const bad of ["%EC%95%84%EB%AC%B4%20%EB%A7%90", "%3Cscript%3E", "", "없는-사업"]) {
+      const raw = browser(`/plan/talk?planId=p1&showcase=${bad}`);
+      assert.deepEqual(takeTalkOpen(raw.win), { draft: null, runId: null }, `"${bad}" — 주소의 글을 초안으로 쓰지 않는다`);
+      assert.equal(raw.url(), "/plan/talk?planId=p1", `"${bad}" — showcase 만 지운다`);
+    }
+    assert.match(talk, /const opened = takeTalkOpen\(window\);\s*if \(opened\.draft\) setDraft\(opened\.draft\);/, "화면은 초안을 입력창에만 넣는다(보내기는 손님)");
   });
 
   await rule("a) ?run= — 알림 메일 [확인하기] 주소(lib/notify-work workLink)를 열면 그 작업 번호가 나온다 · 모양이 아니면 버린다", async () => {
