@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 /*
  * 상태 한 줄 문구 = 참고 앱 실측 다섯 가지뿐(저장소 밖 명세 16 '정리' · 10 §3-1 · §12-5 · §12-9).
@@ -52,6 +52,11 @@ async function main() {
     assert.match(talk, /data-talk-activity="">\{statusText\}<\/small>/, "상태 줄 = 표의 글 그대로");
     const typed = [...talk.matchAll(/setActivity\("([^"]+)"\)/g)].map((match) => match[1]);
     assert.deepEqual(typed, [], `대화 화면이 상태 글을 손으로 적었어요(표에서만): ${typed.join(" · ")}`);
+    // 머리줄로 올리는 한 줄(onLine)도 표에서만 — 대화 · 통화 · 작업 카드 모두
+    for (const file of readdirSync(new URL("../app/plan/talk/", import.meta.url)).filter((name) => name.endsWith(".tsx")).map((name) => `app/plan/talk/${name}`).concat("components/agent-run-card.tsx")) {
+      const literal = [...read(file).matchAll(/onLine\(\{ text: (?:[^,]*\? )?"([^"]+)"/g)].map((match) => match[1]);
+      assert.deepEqual(literal, [], `${file}: 머리줄 상태 한 줄을 손으로 적었어요(표에서만): ${literal.join(" · ")}`);
+    }
     assert.match(talk, /event\.type === "text"\) \{ setActivity\(STATUS_WORDS\.typing\);/, "답 글이 오는 동안 '입력 중…'");
     assert.match(talk, /event\.type === "card"\) \{ setActivity\(""\);/, "카드가 뜨면 상태 줄이 사라진다(12-9)");
     assert.ok(!/label\}…`/.test(card), "작업 카드가 상태 글 뒤에 '…'를 덧붙여요");
