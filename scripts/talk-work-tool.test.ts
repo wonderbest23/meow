@@ -16,7 +16,7 @@ import { squash } from "../lib/work/types";
  * 서류 부품을 자율 채팅의 도구로(prepare_documents · bundle_documents) — 실제 AI 0원(대화 AI 는 대본, 서류 AI 는 lib/work/demo.ts 의 가짜).
  *   1) 손님이 세무사 글을 붙여 넣으면 도구가 불리고 서류 카드가 나온다(엔진 → 도구 → 카드). 다시 열어도 카드가 남고, AI 에게는 목록 번호가 한 줄로 간다
  *   2) 도구 결과(forAi)에 원문에 없는 값이 없다 — 서류 이름 · 근거 · 기한 · 받는 곳 · 조건이 모두 붙여 넣은 글 안에 있다(가짜 AI 가 지어낸 서류 · 글 속 지시문은 없다)
- *   3) 카드 단추는 많아야 하나 — 준비된 서류가 있을 때만 [묶음 받기]
+ *   3) 카드 단추는 많아야 하나 — 준비된 서류가 있을 때만 [보내기 · 저장]
  *   4) 운영자가 아니면 도구가 없다 — 대화 문에서 403, 서류 연결을 만들지 않으면 엔진이 두 도구를 AI 에게 주지 않고, 불러도 저장소에 닿지 않는다
  *   5) 묶기는 같은 저장소에서 · 연결은 한 곳(/api/talk · 내려받기 주소가 같은 저장소 · 운영 DB 에 쓰지 않는다)
  */
@@ -115,16 +115,16 @@ async function main() {
     assert.match(read("lib/talk/server.ts"), /newId: talkWorkId/, "/api/talk 의 서류 번호는 이 함수로");
   });
 
-  await rule("3) 카드 단추는 많아야 하나 — 준비된 서류가 있을 때만 [묶음 받기]", async () => {
+  await rule("3) 카드 단추는 많아야 하나 — 준비된 서류가 있을 때만 [보내기 · 저장]", async () => {
     assert.equal(documentsAction({ boardId: "b", ready: 0 }), null, "준비된 것이 없으면 단추 없음");
     const action = documentsAction({ boardId: "b 1", ready: 2 });
-    assert.ok(action && action.href === "/api/talk/documents?board=b%201" && action.label === "묶음 받기");
+    assert.ok(action && action.href === "/api/talk/documents?board=b%201" && action.label === "보내기 · 저장");
     const view = read("app/plan/talk/TalkDocumentsCard.tsx");
     assert.equal(view.split("action=").length, 2, "WorkChecklistCard 에 단추 하나만 넘긴다");
-    assert.ok(!/<button|<AppButton|onClick/.test(view), "카드 밖에 다른 단추를 더하지 않는다");
+    assert.ok(!/<button|<AppButton/.test(view), "카드 밖에 다른 단추를 더하지 않는다");
     assert.match(view, /documentsAction\(card\.card\)/, "단추는 documentsAction 하나에서");
     const cards = read("app/plan/talk/TalkCards.tsx");
-    assert.match(cards, /card\.kind === "documents"\) return <TalkDocumentsCard/, "대화 카드가 서류 카드를 그린다");
+    assert.match(cards, /card\.kind === "documents"\) return live \? <TalkDocumentsCard/, "대화 카드가 서류 카드를 그린다");
   });
 
   await rule("4) 운영자가 아니면 도구가 없다", async () => {

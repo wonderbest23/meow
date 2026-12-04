@@ -33,12 +33,12 @@ function browser(start: string) {
   sync();
   return win;
 }
-/** 채팅 화면이 열릴 때마다 한 번 도는 일 — 꺼낸 문장을 보낸다 */
+/** 채팅 화면이 열릴 때마다 한 번 도는 일 — 꺼낸 문장을 입력창 초안으로 넣는다(손님이 보낸다 — 여기서는 넣은 초안을 모은다) */
 function openTalk(win: ReturnType<typeof browser>, sent: string[]) { const say = takeExploreStart(win); if (say) sent.push(say); }
 
 const ready = EXPLORE_TASKS.filter((task) => task.status === "ready"), soon = EXPLORE_TASKS.filter((task) => task.status === "soon");
 
-rule("1) ready 일 전부 — [시작]을 누르면 그 문장이 정확히 한 번 보내지고, 새로 고침 · 뒤로 · 앞으로 가기로 다시 보내지 않는다", () => {
+rule("1) ready 일 전부 — [시작]을 누르면 그 문장이 정확히 한 번 초안으로 들어가고, 새로 고침 · 뒤로 · 앞으로 가기로 다시 넣지 않는다", () => {
   assert.ok(ready.length >= 5, "지금 되는 일이 있다");
   for (const task of ready) {
     const href = exploreStartHref(task);
@@ -88,15 +88,15 @@ rule("3) 모르는 번호 · 빈 번호는 무시 · task 없는 주소는 그�
   assert.equal(kept.url(), "/plan/talk?planId=p1&new=1#end", "planId · new · 해시는 남긴다");
 });
 
-rule("4) Talk.tsx — 처음 열 때 다른 주소 바꾸기보다 먼저 task 를 꺼내고, 지난 대화 확인 뒤 한 번만 보낸다", () => {
+rule("4) Talk.tsx — 처음 열 때 다른 주소 바꾸기보다 먼저 꺼내고, 입력창 초안으로만 넣는다(저절로 보내지 않는다 — 피클 open_character_room_with_draft)", () => {
   const talk = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
-  assert.match(talk, /import \{ takeExploreStart \} from "..\/..\/..\/lib\/talk\/explore-start"/, "같은 함수를 쓴다");
+  assert.match(talk, /import \{ takeTalkOpen \} from "..\/..\/..\/lib\/talk\/explore-start"/, "같은 함수를 쓴다");
   assert.ok(!/exploreSentence|params\.get\("task"\)/.test(talk), "화면이 주소의 task 를 직접 읽지 않는다");
-  const take = talk.indexOf("takeExploreStart(window)"), fresh = talk.indexOf('const fresh = params.get("new")'), replace = talk.indexOf("window.history.replaceState");
+  const take = talk.indexOf("takeTalkOpen(window)"), fresh = talk.indexOf('const fresh = params.get("new")'), replace = talk.indexOf("window.history.replaceState");
   assert.ok(take > 0 && fresh > 0 && take < fresh && take < replace, "처음 여는 일의 맨 앞에서 꺼낸다(planId 로 주소를 바꾸기 전)");
-  assert.match(talk, /if \(!ready \|\| !startSay\.current\) return;/, "지난 대화를 확인한 뒤(ready)에 보낸다");
-  assert.match(talk, /startSay\.current = null;\s*send\(say\)/, "꺼낸 문장은 보내기 전에 비운다(한 번만)");
-  assert.equal(talk.split("takeExploreStart(window)").length, 2, "꺼내는 곳은 한 곳");
+  assert.match(talk, /if \(opened\.draft\) setDraft\(opened\.draft\);/, "입력창 초안");
+  assert.ok(!/startSay|send\(opened/.test(talk), "보내지 않는다");
+  assert.equal(talk.split("takeTalkOpen(window)").length, 2, "꺼내는 곳은 한 곳");
 });
 
 if (failures.length) { console.log(`\n${failures.length} rule(s) failed`); process.exit(1); }

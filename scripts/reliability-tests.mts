@@ -101,7 +101,7 @@ suites.push("notify-work", "notify-work-wired");
 suites.push("explore-tasks", "prefs-autonomy");
 suites.push("work-parts");
 suites.push("talk-explore-start", "talk-work-tool");
-suites.push("agent-general", "talk-general");
+suites.push("agent-general", "talk-general", "talk-flow", "talk-send");
 suites.push("agent-autonomy");
 suites.push("phone-frame");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));

@@ -18,7 +18,10 @@ export const counterUsageReader: UsageReader = async (userId, window) => {
     const { data, error } = await supabase.from("rate_limits").select("count").eq("bucket", TALK_USAGE_BUCKET).eq("key", userId).eq("window_start", window.start.toISOString()).maybeSingle();
     if (error) return null;
     const count = (data as { count?: unknown } | null)?.count;
-    return typeof count === "number" ? count : 0;
+    // 끊긴 차례로 돌려준 수(lib/rate-limit.ts refundRateLimit — '<이름>:refund' 줄)는 쓴 양에서 뺀다
+    const back = await supabase.from("rate_limits").select("count").eq("bucket", `${TALK_USAGE_BUCKET}:refund`).eq("key", userId).eq("window_start", window.start.toISOString()).maybeSingle();
+    const refunds = (back.data as { count?: unknown } | null)?.count;
+    return Math.max(0, (typeof count === "number" ? count : 0) - (!back.error && typeof refunds === "number" ? refunds : 0));
   } catch { return null; }
 };
 

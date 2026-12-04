@@ -86,7 +86,7 @@ async function main() {
     assert.equal(ok.seen.counted, 1, "통과한 말은 하루 횟수에 한 번 센다");
     const spent = admission({ limitLeft: 0 });
     const over = await admitTalkTurn(OPERATOR, body, spent.deps);
-    assert.ok(!over.ok && over.status === 429 && over.code === "TALK_DAILY_LIMIT" && over.message === TALK_MESSAGES.dailyLimit && /오늘은 여기까지/.test(over.message), "하루 상한 → 정직하게 '오늘은 여기까지'");
+    assert.ok(!over.ok && over.status === 429 && over.code === "TALK_DAILY_LIMIT" && over.message === TALK_MESSAGES.dailyLimit && /다 썼어요/.test(over.message), "하루 상한 → 정직하게 '다 썼어요'");
     const zero = admission({ env: { ...ON, TALK_DAILY_TURN_LIMIT: "0" } });
     const blocked = await admitTalkTurn(OPERATOR, body, zero.deps);
     assert.ok(!blocked.ok && blocked.code === "TALK_DAILY_LIMIT" && zero.seen.counted === 0, "상한 0 이면 아무도 보내지 못한다");
@@ -112,7 +112,7 @@ async function main() {
     const system = talkSystemPrompt();
     assert.ok(system.startsWith(TALK_RULE_MARK), "규칙 표가 맨 앞");
     for (const rule of TALK_RULES) assert.ok(system.includes(rule.text), `규칙 ${rule.id}`);
-    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "ask", "cards", "work", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서");
+    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "format", "reply", "ask", "cards", "work", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서");
     assert.ok(system.includes(AGENT_SERVICE_MARK) && system.includes(REQUEST_FIRST_RULE), "할 수 있는 일 표와 '부탁 먼저'는 기존 것을 그대로 쓴다");
     assert.ok(system.indexOf(REQUEST_FIRST_RULE) > system.indexOf(AGENT_SERVICE_MARK), "'부탁 먼저'는 표 다음");
     assert.equal(system, talkSystemPrompt(), "같은 표면 글자까지 같다(캐시가 걸린다)");
@@ -392,7 +392,7 @@ async function main() {
     assert.ok(/admitTalkTurn\(/.test(route) && route.indexOf("admitTalkTurn(") < route.indexOf("runTalkTurn("), "문 · 상한이 AI 호출보다 먼저");
     assert.ok(/crossSiteBlocked\(request\)/.test(route), "다른 사이트의 화면이 부르지 못한다");
     assert.ok(!/savePlanState|getServerSupabase|\.from\(/.test(route + server + business), "자율 채팅은 저장소를 직접 만지지 않는다 — 기존 저장 함수(saveIntakeCommand)로만");
-    assert.ok(/saveIntakeCommand\(/.test(server) && /agentDeps\.isOperator/.test(server) && /checkRateLimit\("talk-turn-daily"/.test(server) && /planFreeAiCapReached/.test(server), "기존 저장 · 운영자 판별 · 한도 카운터 · 비용 상한을 재사용한다");
+    assert.ok(/saveIntakeCommand\(/.test(server) && /agentDeps\.isOperator/.test(server) && /checkRateLimit\(TALK_DAILY_BUCKET/.test(server) && /const TALK_DAILY_BUCKET = TALK_USAGE_BUCKET;/.test(server) && /planFreeAiCapReached/.test(server), "기존 저장 · 운영자 판별 · 한도 카운터 · 비용 상한을 재사용한다");
     assert.ok(/recordLlmUsage\(/.test(turn) && /api\.anthropic\.com\/v1\/messages/.test(turn) && !/@anthropic-ai\/sdk/.test(turn), "AI 호출은 기존 호출 계층과 같은 길(사용량 기록 포함)");
     assert.ok(!/TALK_ENABLED/.test(read("wrangler.jsonc")), "운영 설정에는 켜는 값이 없다(꺼져 있다)");
   }

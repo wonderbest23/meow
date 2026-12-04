@@ -6,7 +6,7 @@ import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
 import { DEMO_CASES } from "../../lib/work/demo";
 
 /*
- * 둘러보기 [시작] → 대화, 세무사 글 붙여 넣기 → 서류 카드 → 빈칸 답 → [묶음 받기]를 375px 에서 실제로 눌러 본다(크롬 필요 · PR 검사에는 넣지 않는다).
+ * 둘러보기 [시작] → 대화, 세무사 글 붙여 넣기 → 서류 카드 → 빈칸 답 → [보내기 · 저장]을 375px 에서 실제로 눌러 본다(크롬 필요 · PR 검사에는 넣지 않는다).
  * 합성 미리보기(가짜 로그인 · 가짜 AI · 메모리 DB). 실제 AI · 운영 서버 · 운영 DB 를 부르지 않는다. 세무사 글은 lib/work/demo.ts 의 가짜 글.
  *   SHOTS=<저장소 밖 폴더> node --import tsx scripts/talk-preview/documents-shots.ts      포트: PORT_BASE(기본 60401)
  * .env.local 이 없고 node_modules 가 진짜 폴더인 작업 폴더(복제본)에서 돌린다.
@@ -38,7 +38,10 @@ async function main() {
     await shot("01-explore"); await noOverflow("둘러보기");
     const first = await page.$eval("[data-explore-task][data-state=ready]", (el) => el.getAttribute("data-explore-task"));
     await Promise.all([page.waitForNavigation({ waitUntil: "networkidle2", timeout: 120_000 }), page.click(`[data-explore-task="${first}"] [data-explore-start]`)]);
-    // ② 대화에 그 일의 문장이 손님 말로 들어가고, 주소에서 task 가 지워진다
+    // ② 그 일의 문장이 입력창에 초안으로 들어가고(보내지 않는다), 주소에서 task 가 지워진다 → 손님이 보낸다
+    await until("초안이 입력창에", async () => Boolean(await page.$eval("[data-talk-composer] textarea", (el) => (el as HTMLTextAreaElement).value.trim()).catch(() => "")));
+    assert.equal(posts.length, 0, "초안만 넣고 보내지 않는다");
+    await page.click("[data-talk-composer] button[type=submit]");
     await page.waitForSelector("[data-talk-message=user]", { timeout: 60_000 });
     await until("AI 답이 끝난다", async () => !(await page.$("[data-talk-activity], [role=status][aria-label]")) && (await page.$$("[data-talk-message=assistant]")).length > 0);
     await sleep(600);
@@ -65,17 +68,19 @@ async function main() {
     await sleep(300);
     await shot("04-documents-row-open");
 
-    // ④ 빈칸(표 내용) 답 → 초안 만들기 → [묶음 받기] 하나
+    // ④ 빈칸(표 내용) 답 → 초안 만들기 → [보내기 · 저장] 하나
     await type("카드로 안 쓴 것: 3월 2일 가짜시장 12,300원, 3월 9일 시험마트 45,600원이에요");
     await until("두 번째 서류 카드", async () => (await page.$$("[data-work-card]")).length >= 2);
     await sleep(800);
     const last = (await page.$$("[data-work-card]")).at(-1)!;
-    const after = await last.evaluate((el) => ({ ready: el.querySelectorAll("[data-work-row=ready]").length, links: [...el.querySelectorAll("a")].map((a) => a.getAttribute("href")), buttons: el.querySelectorAll("button").length }));
+    const after = await last.evaluate((el) => ({ ready: el.querySelectorAll("[data-work-row=ready]").length, links: [...el.querySelectorAll("a")].map((a) => a.getAttribute("href")), buttons: el.querySelectorAll("button:not(summary button)").length }));
     assert.ok(after.ready >= 1, "초안이 준비됨");
     assert.equal(after.links.length + after.buttons, 1, "단추 하나");
     await last.evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot("05-documents-ready"); await noOverflow("준비됨 카드");
-    const zip = await page.evaluate(async (href) => { const res = await fetch(href!); return { status: res.status, type: res.headers.get("content-type"), size: (await res.arrayBuffer()).byteLength }; }, after.links[0]);
+    // 단추를 누르면 묶음을 받아 공유 시트로(헤드리스 크롬은 공유 시트가 없어 내려받기로) — 받은 응답을 본다
+    const [res] = await Promise.all([page.waitForResponse((r) => r.url().includes("/api/talk/documents"), { timeout: 30_000 }), last.evaluate((el) => (el.querySelector("button") as HTMLButtonElement).click())]);
+    const zip = { status: res.status(), type: res.headers()["content-type"], size: (await res.buffer()).byteLength };
     assert.ok(zip.status === 200 && zip.type === "application/zip" && zip.size > 200, `묶음을 받는다 ${JSON.stringify(zip)}`);
     console.log("ok — 캡처:", SHOTS, JSON.stringify({ posts: posts.length, rows: card.rows, zip }));
   } finally {

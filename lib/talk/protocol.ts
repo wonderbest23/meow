@@ -1,6 +1,6 @@
 /*
  * 자율 채팅 화면 ↔ 서버가 주고받는 모양(둘 다 이 파일만 본다). 서버는 상태를 두지 않는다 — 대화 기록은 손님 기기에 사업별로 둔다(lib/talk/storage.ts).
- *   화면 → 서버   POST /api/talk { planId?, message, history: [{ role, text }], shown?: [바로 앞 차례의 보기 칩], runId?: 지금 돌고 있는 서버 작업 }
+ *   화면 → 서버   POST /api/talk { planId?, clientMsgId?: 말 번호(다시 보내도 한 번만 센다), replyTo?: { text, role } 답장한 말풍선, message, history: [{ role, text }], shown?: [바로 앞 차례의 보기 칩], runId?: 지금 돌고 있는 서버 작업, report?: { runId } 끝난 작업의 결과 차례 }
  *   서버 → 화면   한 줄에 JSON 하나(NDJSON): activity(지금 하는 일 한 줄) · text(글 조각) · card(카드) · choices(보기 칩) · plan(사업이 생겼거나 이름이 바뀜) · done(끝) · error
  *   activity      { state: thinking | tool | retrying, label } — 쌓이지 않고 바뀌는 한 줄. label 은 도구 표의 쉬운 한국어(lib/talk/tools.ts 의 activity)뿐이다.
  *                 화면은 글 조각이 오거나 차례가 끝나면 지운다. 모르는 state 가 오면 지운다
@@ -25,7 +25,7 @@ export type TalkCard =
   | { kind: "result"; id: string; planId: string; what: TalkResultKind; title: string; line: string; href: string }
   /**
    * 서류 카드 — 세무사 글에서 뽑은 준비할 서류 목록(도구 prepare_documents · bundle_documents, lib/talk/documents.ts). 내용은 lib/work/checklist.ts boardCard 그대로.
-   * 단추는 많아야 하나(준비된 서류가 있을 때만 [묶음 받기]). note: 묶었을 때 세무사에게 보낼 안내 글(손님이 직접 보낸다)
+   * 단추는 많아야 하나(준비된 서류가 있을 때만 [보내기 · 저장]). note: 묶었을 때 세무사에게 보낼 안내 글(손님이 직접 보낸다)
    */
   | { kind: "documents"; id: string; title: string; line: string; card: WorkCard; note?: string };
 export type TalkResultKind = "plan" | "direction" | "tasks";
@@ -45,17 +45,23 @@ export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 
 export type TalkHistoryTurn = { role: "user" | "assistant"; text: string };
 /** shown: 바로 앞 AI 차례에 화면에 보인 보기 칩(같은 보기를 잇달아 내지 않으려고 함께 보낸다) */
-export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string };
+export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다 */ report?: { runId: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply };
+/** 답장 — 길게 눌러 고른 말풍선 하나의 글과 누구의 말인지 */
+export type TalkReply = { text: string; role: "user" | "assistant" };
 
 /** 손님 기기에 남기는 말 하나 */
-export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean };
+/** report: 화면이 보낸 숨은 결과 차례(말풍선으로 그리지 않는다) — 같은 작업의 결과를 두 번 묻지 않게 기록에 남긴다 */
+/** sendError: 손님 말이 서버에 닿지 못했다(연결 · 거절) — 그 까닭 한 줄. 말풍선 아래 [다시 보내기]가 같은 번호로 다시 보낸다. replyTo: 답장한 말풍선 */
+export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply };
 
 export const TALK_MESSAGES = {
   closed: "아직 준비 중이에요.",
   login: "로그인이 필요해요.",
-  dailyLimit: "오늘은 여기까지예요. 내일 다시 이어서 이야기해요.",
+  dailyLimit: "오늘 쓸 수 있는 대화를 다 썼어요. 내일 다시 채워져요.",
   planCap: "이 사업에서 쓸 수 있는 AI 대화 한도에 닿았어요. 오늘은 여기까지예요.",
   busy: "말이 너무 빨리 이어졌어요. 잠시 뒤에 다시 보내 주세요.",
   failed: "지금은 답하지 못했어요. 잠시 뒤에 다시 보내 주세요.",
+  /** 손님 말이 서버에 닿지 못했다(연결) — 쓴 말은 입력창에 남겨 둔다 */
+  unsent: "보내지 못했어요. 쓴 말은 입력창에 남겨 두었어요.",
   steps: "여기까지 하고 잠깐 멈출게요. 이어서 할 일을 말씀해 주세요.",
 } as const;

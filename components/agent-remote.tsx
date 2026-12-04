@@ -6,7 +6,7 @@ import { remoteLive, type LiveTicket } from "../lib/agent/remote/live";
 import { clearSavedRun, readSavedRun, writeSavedRun, type SavedAgentTurn } from "../lib/agent/remote/storage";
 import type { RunState } from "../lib/agent/run/types";
 import { readTyped } from "../lib/agent/typed";
-import { AgentRunCard, type AgentRunLayout } from "./agent-run-card";
+import { AgentRunCard, type AgentRunLayout, type AgentRunLine } from "./agent-run-card";
 import { AppButton } from "./app-button";
 import styles from "./agent-remote.module.css";
 
@@ -103,7 +103,7 @@ export function AgentRemoteSlot({ target, origin, children }: { target: Target; 
  * onStarted: 화면이 시작했을 때 그 작업 번호(카드에 적어 둔다) · onMoment: 손님에게 새로 물을 것이 생겼을 때(대화를 시간 순서대로 놓는 데 쓴다) · onEnd: 끝났을 때
  */
 export type AgentWork = { runId?: string; goal: string; startUrl?: string; recipeId?: string; planId?: string; title: string };
-export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(runId: string): void; onMoment?(): void; onEnd?(state: RunState): void } = {}) {
+export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(runId: string): void; onMoment?(): void; onEnd?(state: RunState): void; /** 진행 중 한 줄을 위로(대화 머리줄) — 주면 진행 중에는 대화 안에 카드를 그리지 않는다 */ onLine?(line: AgentRunLine): void } = {}) {
   const available = useAgentRemoteAvailable(Boolean(work));
   const given = work?.runId ?? null;
   const [attached, setAttached] = useState<{ runId: string; ticket: LiveTicket | null } | null>(null);
@@ -134,7 +134,7 @@ export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(r
           if (mark && mark !== asked) { setAsked(mark); handlers.onMoment?.(); }
           if (status === "done" || status === "failed" || status === "stopped") handlers.onEnd?.(state);
         }}
-        onGone={() => setGone(true)} />
+        onGone={() => setGone(true)} {...(handlers.onLine ? { onLine: handlers.onLine } : {})} />
     : null;
   return { enabled: available, card, starting, error, gone, start };
 }

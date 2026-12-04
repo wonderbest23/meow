@@ -62,6 +62,15 @@ globalThis.fetch = async (input, init) => {
   const wantsJson = !!schema || /유효한 JSON 객체 하나만/.test(system);
   // 자율 채팅(/api/talk — 도구를 쥔 대화): 도구 목록에 save_facts 가 있으면 대본대로 글 · 도구 부름을 흘려보낸다(아래 talkScript)
   if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts")) return talkStream(talkScript(body, system));
+  // 자율 채팅의 결과 차례(lib/talk/report.ts — 도구 없음): 작업 서버가 준 '요약' 줄만 써서 한두 문장으로 전한다(지어내지 않는다)
+  if (body.stream === true && system.includes("[자율 채팅 규칙]") && JSON.stringify(body.messages?.at(-1) ?? "").includes("[맡긴 일의 결과")) {
+    const block = JSON.stringify(body.messages.at(-1)).split("[맡긴 일의 결과")[1] ?? "";
+    const pick = name => (block.match(new RegExp(`\\\\n${name}: ([^\\\\\\\\]*)`)) ?? [])[1] ?? "";
+    const summary = pick("요약"), why = pick("까닭"), finished = /상태: 끝남/.test(block);
+    // 요약 다음 줄이 '이름: 값'이면(접수 번호 · 영업시간 같은 결과 값) 함께 전한다
+    const rows = block.split("\\n").slice(1), at = rows.findIndex(row => row.startsWith("요약: ")), extra = at >= 0 && rows[at + 1] && !/^(This|까닭|Tell)/.test(rows[at + 1]) ? ` ${rows[at + 1].replace(/\\.*$/, "")}.` : "";
+    return talkStream({ text: finished ? `${summary || "맡기신 일을 끝냈어요"}.${extra}(미리보기 가짜 AI)` : `끝까지 하지 못했어요. ${why} 다시 하려면 말씀해 주세요(미리보기 가짜 AI).`, calls: [] });
+  }
   /*
    * 흘려보내는 답(stream: true) — 첫 말의 AI 한마디(live-comment.ts)가 이 길로 온다. 예전엔 JSON 한 덩이를 돌려줘 스트림 읽기가 글을 못 찾았고,
    * 그래서 가짜 AI 미리보기에서는 한마디가 아예 나오지 않아 순서 버그(2026-11-30 '메이플')를 볼 수 없었다.

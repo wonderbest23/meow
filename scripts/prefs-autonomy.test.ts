@@ -106,7 +106,9 @@ async function storeRules() {
   assert.equal(window.resetAt.toISOString(), "2026-12-05T00:00:00.000Z");
   assert.equal(window.resetAt.getTime() - window.start.getTime(), DAY);
   assert.equal(TALK_USAGE_BUCKET, "talk-turn-daily", "자율 채팅이 세는 카운터 이름과 같다");
-  assert.match(read("lib/talk/server.ts"), /checkRateLimit\("talk-turn-daily", userId, \{ limit, windowMs: DAY_MS \}\)/, "자율 채팅이 실제로 그 이름 · 하루 창으로 센다(바뀌면 여기도 바꾼다)");
+  assert.match(read("lib/talk/server.ts"), /const TALK_DAILY_BUCKET = TALK_USAGE_BUCKET;/, "자율 채팅이 실제로 그 이름으로 센다(바뀌면 여기도 바꾼다)");
+  assert.match(read("lib/talk/server.ts"), /checkRateLimit\(TALK_DAILY_BUCKET, userId, \{ limit: limit \+ back, windowMs: DAY_MS \}\)/, "하루 창으로 센다(끊긴 차례로 돌려준 수만큼 한도에 더한다)");
+  assert.match(read("lib/prefs/usage-server.ts"), /`\$\{TALK_USAGE_BUCKET\}:refund`/, "내 설정의 쓴 양도 돌려준 수를 뺀다");
 
   const known: TalkUsage = { limit: 150, used: 18, resetAt: window.resetAt, source: "counter" };
   const summary = usageSummary(known, now);
