@@ -11,6 +11,7 @@ import { checkUrl, type UrlGate } from "../../../lib/agent/run/net-guard";
 import { answerFits, cleanAnswer } from "../../../lib/agent/run/requests";
 import { AgentRun } from "../../../lib/agent/run/runner";
 import { createFrameGate, type FrameGate } from "./frame-gate";
+import { RTC_LIMITS, type RtcFactory, type RtcSession } from "./rtc";
 import type { AgentTask, Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
 import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
@@ -41,6 +42,9 @@ import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
  *     서버 → 기기: {event:"hello", data:{v, tick, inputs, frames}} 를 맨 먼저(예전 화면은 모르는 사건이라 버린다) → {event:"state"|"frame"|"fields", data} — 지금 상태 · 마지막 화면 · 입력칸 자리
  *                  주소에 frames=bin 을 붙인 기기는 그림을 이진으로 받는다(lib/agent/remote/frame-wire.ts — 받은 그림마다 {type:"ack", seq}, 확인 안 된 64KB 넘으면 최신 한 장만,
  *                  {type:"view", on} 으로 화면이 안 보이면 0장 · view=0 이면 처음부터 끔). 화면을 보는 기기가 하나도 없으면 서버 브라우저 화면 중계를 멈춘다
+ *     실시간 영상(AGENT_LIVE_WEBRTC=1 · rtc.ts): hello 에 rtc:true. 이진 기기가 {type:"rtc", op:"start"} → {event:"rtc", data:{op:"offer", sdp}} → {type:"rtc", op:"answer", sdp}
+ *                  → 영상이 서면 {op:"playing"}(그 기기에 JPEG 0장) · {op:"stop"} 이나 세션이 죽으면 {event:"rtc", data:{op:"closed"}} 와 함께 JPEG 로
+ *                  · 영상은 사람 차례(needs_human)일 때만 — 차례가 끝나면 서버가 닫고 {op:"closed", turn:true}
  *                  {event:"tick"} 20초마다(살아 있음 — 정지 화면이라 프레임이 없어도 기기가 통로를 검사할 수 있다)
  *     기기 → 서버: {type:"input", input:{type:"tap"|"down"|"move"|"up"|"text"|"key"|"scroll"|"paste", …}}(좌표는 0~1 비율 · 표는 lib/agent/remote/input.ts) · {type:"answer", requestId, answer:{action, …}, saveLogin} · {type:"resume", saveLogin}(예전 화면)
  *       입력은 한 줄로 차례대로 브라우저에 넣는다 — 밀린 move 는 최신 하나만. 붙여넣기는 비밀 칸(비밀번호)이면 128자까지. 누른 채 끊긴 기기는 뗀 것으로 마무리한다(up)
@@ -145,6 +149,8 @@ export type CoreDeps = {
   ledgerFor: (day: string) => LedgerStore;
   summaries: SummaryStore;
   /** 브라우저 하나 — dispose 는 프로필 · 작업 폴더를 지운다 */
+  /** 실시간 영상(WebRTC) 세션 — AGENT_LIVE_WEBRTC=1 일 때만(rtc.ts). 없으면 hello 에 rtc 를 싣지 않고 기기는 JPEG 만 쓴다 */
+  createRtc?: RtcFactory;
   createDriver: (input: { runId: string; owner: string; viewport: Viewport; onFrame: (frame: Frame) => void; /** 브라우저가 스스로 죽었다(닫지 않았는데 끊김) — 작업을 멈추고 기기에 4410 browser_gone */ onGone: () => void }) => Promise<{ driver: RemoteDriver; dispose: () => Promise<void> }>;
   /** recipe 는 참고 메모 — 자유 과제에는 없다. allow 는 과제의 사이트 */
   createBrain: (input: { runId: string; recipe?: AgentRecipe; task: AgentTask; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
@@ -183,7 +189,7 @@ export type HttpRequest = { method: string; path: string; headers: Record<string
 export type HttpReply = { status: number; body: unknown };
 /** 손님 기기로 가는 통로 하나(WebSocket) */
 /** binary: 이진 그림(lib/agent/remote/frame-wire.ts)을 받는 기기만 — 붙을 때 frames=bin 을 알린 기기 */
-export type LiveSink = { send(message: { event: "state" | "frame" | "fields" | "hello" | "tick"; data: unknown }): void; close(code: number, reason: string): void; binary?(bytes: Uint8Array): void };
+export type LiveSink = { send(message: { event: "state" | "frame" | "fields" | "hello" | "tick" | "rtc"; data: unknown }): void; close(code: number, reason: string): void; binary?(bytes: Uint8Array): void };
 /** 붙을 때 기기가 알리는 것 — bin: 이진 그림을 받는다(흐름 조절 · 켬/끔을 따른다) · view: 지금 화면이 보이는가. 없으면 예전 기기(JSON 그림 · 늘 보는 것으로) */
 export type LiveAttach = { bin: boolean; view: boolean };
 
@@ -214,6 +220,8 @@ type Live = {
   inputs: Promise<void>; moveSlot: { input: HumanInput } | null; pressed: { sink: LiveSink; x: number; y: number } | null;
   /** 이진 그림 기기의 그림 문(흐름 조절 · 켬/끔) · 서버 브라우저 화면 중계를 켜 두었는가(보는 기기가 하나라도 있으면) */
   gates: Map<LiveSink, FrameGate>; casting: boolean;
+  /** 영상 세션(기기마다 하나) — playing: 기기에서 영상이 섰다(그 기기에는 JPEG 를 보내지 않는다) */
+  rtcs: Map<LiveSink, { session: RtcSession; playing: boolean }>;
 };
 
 const header = (headers: HttpRequest["headers"], name: string) => { const value = headers[name]; return Array.isArray(value) ? value[0] : value; };
@@ -407,7 +415,7 @@ export class RunnerCore {
     this.slots.set(id, owner);
 
     try {
-      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true } as unknown as Live;
+      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map() } as unknown as Live;
       const made = await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.castFrame(live, frame), onGone: () => this.browserGone(live) });
       live.driver = made.driver;
       this.castWhenSeen(live); // 아직 붙은 기기가 없다 — 화면 중계를 멈춰 둔다
@@ -434,6 +442,8 @@ export class RunnerCore {
           live.sinks.clear();
           for (const gate of live.gates.values()) gate.dispose();
           live.gates.clear();
+          const rtcs = [...live.rtcs.values()]; live.rtcs.clear();
+          for (const rtc of rtcs) rtc.session.close();
           await made.dispose().catch(() => {});
           const usd = meter.current?.usd ?? 0;
           this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)}`);
@@ -520,8 +530,54 @@ export class RunnerCore {
   /** 화면 그림 한 장 — 이진 기기는 그림 문(흐름 조절 · 켬/끔)으로, 예전 기기는 JSON 그대로 */
   private castFrame(live: Live, frame: Frame) {
     for (const sink of live.sinks) {
-      try { const gate = live.gates.get(sink); if (gate) gate.offer(frame); else sink.send({ event: "frame", data: frame }); } catch { /* 끊긴 통로 */ }
+      try {
+        const gate = live.gates.get(sink), rtc = live.rtcs.get(sink);
+        // 영상 세션에는 화면이 보일 때만 · 영상이 선 기기에는 JPEG 를 보내지 않는다
+        if (rtc && (gate?.viewing ?? true)) rtc.session.push(frame);
+        if (gate) { if (!rtc?.playing) gate.offer(frame); } else sink.send({ event: "frame", data: frame });
+      } catch { /* 끊긴 통로 */ }
     }
+  }
+  /**
+   * 영상(WebRTC) 신호 — 기존 입장권 통로로만. start: 이진 기기 · 켜져 있음 · 동시 세션 상한(동시 작업 수) 안에서만, 아니면 곧바로 closed(기기는 JPEG 그대로)
+   * answer: 기기의 답(글 · 7,000자 이하 — 통로 한 줄 상한 8KB 안) · playing: 기기에서 영상이 섰다 → 그 기기에 JPEG 0장 · stop: 기기가 그만둠 → JPEG 최신 한 장부터
+   * 세션이 스스로 끝나면(ffmpeg 끝 · 연결 실패) 기기에 closed 를 알리고 JPEG 로 돌린다. SDP 는 어디에도 기록하지 않는다
+   */
+  private rtcMessage(live: Live, sink: LiveSink, gate: FrameGate | null, raw: Record<string, unknown>) {
+    const closed = (turn = false) => { try { sink.send({ event: "rtc", data: turn ? { op: "closed", turn: true } : { op: "closed" } }); } catch { /* 끊긴 통로 */ } };
+    const current = live.rtcs.get(sink);
+    if (raw.op === "start") {
+      if (current) return;
+      // 영상은 사람 차례일 때만(ffmpeg 를 놀리지 않는다) — 차례가 아니면 turn:true(기기는 다음 차례에 다시 시작할 수 있다)
+      if (live.run.state.status !== "needs_human") { closed(true); return; }
+      const open = [...this.live.values()].reduce((sum, item) => sum + item.rtcs.size, 0);
+      const create = this.deps.createRtc;
+      if (!create || !gate || open >= this.deps.config.maxConcurrent) { closed(); return; }
+      const entry = { session: null as unknown as RtcSession, playing: false };
+      live.rtcs.set(sink, entry);
+      try {
+        entry.session = create({
+          onOffer: (sdp) => { if (live.rtcs.get(sink) === entry) { try { sink.send({ event: "rtc", data: { op: "offer", sdp } }); } catch { /* 끊긴 통로 */ } } },
+          onClose: () => { if (live.rtcs.get(sink) !== entry) return; live.rtcs.delete(sink); closed(); if (live.driver.lastFrame) gate.offer(live.driver.lastFrame); },
+        });
+      } catch { live.rtcs.delete(sink); closed(); return; }
+      entry.session.active(gate.viewing);
+      if (gate.viewing && live.driver.lastFrame) entry.session.push(live.driver.lastFrame);
+      return;
+    }
+    if (!current) return;
+    if (raw.op === "answer") { if (typeof raw.sdp === "string" && raw.sdp.length <= RTC_LIMITS.answerMax) void current.session.answer(raw.sdp).catch(() => this.rtcStop(live, sink)); return; }
+    if (raw.op === "playing") { current.playing = true; return; }
+    if (raw.op === "stop") this.rtcStop(live, sink);
+  }
+  /** 영상 세션을 닫고 그 기기를 JPEG 로 — 최신 한 장부터 */
+  private rtcStop(live: Live, sink: LiveSink) {
+    const entry = live.rtcs.get(sink);
+    if (!entry) return;
+    live.rtcs.delete(sink);
+    entry.session.close();
+    const gate = live.gates.get(sink);
+    if (gate && live.driver.lastFrame) gate.offer(live.driver.lastFrame);
   }
   /** 보는 기기(화면을 켠 이진 기기 · 예전 기기)가 하나라도 있으면 서버 브라우저 화면 중계를 켜고, 없으면 끈다 — 바뀔 때만 */
   private castWhenSeen(live: Live) {
@@ -537,6 +593,8 @@ export class RunnerCore {
     this.broadcast(live, { event: "state", data: publicState });
     this.emit(live, state);
     const waiting = state.status === "needs_human";
+    // 사람 차례가 끝나면 영상 세션을 모두 닫는다(기기가 먼저 멈추지 않아도) — 기기에는 turn:true, 화면은 JPEG 최신 한 장부터
+    if (!waiting && live.rtcs.size) for (const sink of [...live.rtcs.keys()]) { this.rtcStop(live, sink); try { sink.send({ event: "rtc", data: { op: "closed", turn: true } }); } catch { /* 끊긴 통로 */ } }
     // 넘겨받기 대기 상한 — 넘으면 작업을 닫는다(닫히면 브라우저와 프로필이 지워진다)
     if (waiting && !live.handoffTimer) live.handoffTimer = this.schedule(() => { void live.run.stop(HANDOFF_TIMEOUT_REASON); }, this.deps.config.handoffTimeoutMs);
     else if (!waiting && live.handoffTimer) { live.handoffTimer(); live.handoffTimer = null; }
@@ -592,7 +650,7 @@ export class RunnerCore {
     const gate = wants?.bin && bin ? createFrameGate({ send: (bytes) => bin.call(sink, bytes), clock: { now: () => this.now(), after: (fn, ms) => this.schedule(fn, ms) }, viewing: wants.view }) : null;
     if (gate) live.gates.set(sink, gate);
     // 맨 먼저 이 서버가 받는 입력 · 살아 있음 간격을 알린다 — 예전 화면은 모르는 사건이라 버린다
-    sink.send({ event: "hello", data: LIVE_HELLO });
+    sink.send({ event: "hello", data: this.deps.createRtc ? { ...LIVE_HELLO, rtc: true } : LIVE_HELLO });
     sink.send({ event: "state", data: this.publicState(live) });
     if (live.driver.lastFrame) { if (gate) gate.offer(live.driver.lastFrame); else sink.send({ event: "frame", data: live.driver.lastFrame }); }
     this.castWhenSeen(live);
@@ -607,6 +665,8 @@ export class RunnerCore {
       if (live.pressed?.sink === sink) { const { x, y } = live.pressed; this.enqueue(live, { type: "up", x, y }, sink); }
       if (live.sinks.delete(sink)) live.seenAt = this.now();
       gate?.dispose(); live.gates.delete(sink);
+      const rtc = live.rtcs.get(sink);
+      if (rtc) { live.rtcs.delete(sink); rtc.session.close(); }
       this.castWhenSeen(live);
     };
     const cancel = this.schedule(() => { leave(); sink.close(CLOSE_TOKEN_EXPIRED, "token_expired"); }, Math.max(exp * 1000 - this.now(), 0));
@@ -617,7 +677,8 @@ export class RunnerCore {
         if (raw.type === "resume") { void live.run.resume({ saveLogin: raw.saveLogin === true }); return; }
         // 이진 그림 기기 — 받은 그림 확인 · 화면이 보이는지(안 보이면 0장, 아무도 안 보면 화면 중계를 멈춘다)
         if (raw.type === "ack") { gate?.ack(raw.seq); return; }
-        if (raw.type === "view") { if (gate && typeof raw.on === "boolean") { gate.view(raw.on); this.castWhenSeen(live); } return; }
+        if (raw.type === "view") { if (gate && typeof raw.on === "boolean") { gate.view(raw.on); live.rtcs.get(sink)?.session.active(raw.on); this.castWhenSeen(live); } return; }
+        if (raw.type === "rtc") { this.rtcMessage(live, sink, gate, raw); return; }
         if (raw.type !== "input" || !isObject(raw.input)) return;
         const input = toHumanInput(raw.input, live.driver.size ?? { width: 412, height: 640 });
         // 사람이 필요한 순간에만 받는다(엔진이 확인) — 내용은 어디에도 남기지 않는다
