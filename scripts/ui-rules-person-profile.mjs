@@ -119,7 +119,7 @@ export async function personProfile(page, base, width, who, violations, check, s
   want((await rowValue("relation")) === "없음" && (await rowValue("note")) === "없음", "적지 않은 관계 · 당부 값이 '없음'이 아니에요");
   await tap(page, "[data-person-row=group]"); await sleep(250);
   const sheet = await page.evaluate(() => { const f = document.querySelector("[data-person-edit=group]"), save = document.querySelector("[data-person-edit-save]"); return f && save ? { save: Math.round(save.getBoundingClientRect().height), color: getComputedStyle(save).color.replace(/\s+/g, "") } : null; });
-  const chip = await page.evaluate(() => { const c = document.querySelector("[data-person-edit-group=staff]"); return c ? { h: Math.round(c.getBoundingClientRect().height), bg: getComputedStyle(c).backgroundColor.replace(/\s+/g, "") } : null; });
+  const chip = await page.evaluate(() => { const c = document.querySelector("[data-person-edit-group][aria-checked=true]"); return c ? { h: Math.round(c.getBoundingClientRect().height), bg: getComputedStyle(c).backgroundColor.replace(/\s+/g, "") } : null; });
   want(sheet && sheet.save === 48 && sheet.color === "rgb(71,151,239)", `연락처 그룹 시트 '완료' ${JSON.stringify(sheet)} ≠ 파랑 #4797EF 글 단추(실측 12-16-a)`);
   want(chip && chip.h === 31 && chip.bg === "rgb(0,0,0)", `고른 그룹 칩 ${JSON.stringify(chip)} ≠ 31 검정(앱 코드 23 C-11)`);
   if (shot) await shot("12-4-f-연락처그룹-시트");

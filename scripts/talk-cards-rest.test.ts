@@ -35,6 +35,7 @@ async function main() {
     const sheet = read("components/talk-rest-cards.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
     const literals = [...sheet.matchAll(/(#[0-9a-f]{3,8}\b|\b\d+(?:\.\d+)?px\b)/gi)].map((match) => match[1]).filter((value) => !["999px", "1px", "30px"].includes(value));
     assert.deepEqual(literals, [], "부품 CSS 에 색 · 크기 글자를 직접 쓰지 않는다(999px 알약 · 1px 선 · 말풍선 최대 폭 30px 만)");
+    assert.match(read("components/agent-approval-card.module.css"), /^\.card \{[^}]*margin: 2px 0;/m, "승인 카드 바깥 위아래 여백 = 실측 2(10 아님)");
     const view = code(read("components/talk-rest-cards.tsx"));
     assert.match(view, /restVars\("login", "payment", "connections", "suggestions", "answered", "superseded"\)/, "부품이 JSON 의 값을 CSS 변수로 받는다");
     assert.ok(!/style=\{\{/.test(view), "부품이 값을 따로 적지 않는다");
