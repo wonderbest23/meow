@@ -17,8 +17,6 @@ import { businessDisplayName } from "../../../lib/plan-builder/business-name";
 import frame from "../chat/page.module.css";
 import styles from "../BusinessHub.module.css";
 import LaunchWorkspace from "./LaunchWorkspace";
-import ExpertEditor from "./ExpertEditor";
-import launchStyles from "./LaunchWorkspace.module.css";
 import OperatingWorkspace, { chatRecordFrom } from "./OperatingWorkspace";
 import OperationsHub, { type OpsApp } from "./OperationsHub";
 import { useHomepage } from "../use-homepage";
@@ -53,8 +51,6 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
   const [runStatus, setRunStatus] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
-  const [expert, setExpert] = useState(false);
-  const [expertDirty, setExpertDirty] = useState(false);
   const [operatingDirty, setOperatingDirty] = useState(false);
   /* 주소에 사업이 있었는지 — 지운 사업 주소로 들어오면 '먼저 선택해 주세요'가 아니라 '찾지 못했어요' */
   const [requested, setRequested] = useState(false);
@@ -112,7 +108,7 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
         }
         if (paneViewRef.current) setResumeChat(null);
         // 서버 목록을 못 불러왔는데 이 사업도 없으면 '선택해 주세요'가 아니라 '불러오지 못했어요'
-        // 전문가 저장 직후 먼저 출발한 새로고침이 늦게 오면 옛 사업으로 되돌리지 않는다
+        // 저장 직후 먼저 출발한 새로고침이 늦게 오면 옛 사업으로 되돌리지 않는다
         setPlan(current => current && found && current.id === found.id && found.updatedAt.localeCompare(current.updatedAt) < 0 ? current : found);
         setLoaded(true); setLoadError(lastHydrationFailed());
         let status: string | null = null;
@@ -138,17 +134,14 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
     if (!was && paneActive && resumeChat) void refreshRef.current?.();
   }, [paneActive, resumeChat]);
 
-  /* 저장하지 않고 떠날 때 묻는 창 — 유지보수 기록·전문가 수정안 모두 같은 모양으로(예전엔 세 가지 모양이었다) */
+  /* 저장하지 않고 떠날 때 묻는 창 — 유지보수 기록. 사업 요약의 '기본 | 전문가' 전환과 그 수정안은 없앴다(2026-12-04 사장님: 모드 하나) */
   const confirmLeave = (message: string) => askConfirm({ title: "저장하지 않고 이동할까요?", message, cancelLabel: "계속 작성", confirmLabel: "저장하지 않고 이동" });
   const OPERATING_LEAVE = "입력 중인 기록이 사라져요. 저장 중이라면 끝날 때까지 기다려 주세요.";
-  const EXPERT_LEAVE = "저장하지 않은 수정안이 사라져요.";
   /* 작업실 칸 — 링크마다 묻는 대신(onClickCapture) 작업실에 알리고, 작업실 밖으로 나갈 때 작업실이 한 번 묻는다 */
-  useStudioDirty(`workspace-${paneView ?? "page"}`, embedded && (operatingDirty || expertDirty), operatingDirty ? OPERATING_LEAVE : EXPERT_LEAVE);
+  useStudioDirty(`workspace-${paneView ?? "page"}`, embedded && operatingDirty, OPERATING_LEAVE);
 
-  const leavingExpert = useRef(false);
   async function tab(next: View) {
     if (next !== view && operatingDirty) { if (!await confirmLeave(OPERATING_LEAVE)) return; setOperatingDirty(false); }
-    else if (next !== view && expertDirty && !await confirmLeave(EXPERT_LEAVE)) return;
     setView(next);
     /* 작업실 칸에서는 주소를 /plan/workspace 로 덮어쓰지 않는다(작업실 주소가 망가진다) — 칸 안에서만 바꾼다 */
     if (!embedded) {
@@ -230,18 +223,15 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
   /* 작업실 칸이면 main 대신 칸 본문(div) — 작업실 루트가 페이지의 유일한 main 이다 */
   const Root = embedded ? "div" : "main";
   return <Root className={embedded ? `${frame.page} ${styles.embeddedRoot}` : frame.page} data-embedded={embedded ? "" : undefined} onClickCapture={embedded ? paneLinkCapture(nav, plan?.id) : event => {
-    if (!operatingDirty && !expertDirty) return;
+    if (!operatingDirty) return;
     const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
     if (!anchor || anchor.hasAttribute("download") || anchor.target === "_blank") return;
-    if (leavingExpert.current) { leavingExpert.current = false; return; }
     /* 왼쪽 목록의 같은 사업 탭 링크(개업 준비·유지보수)는 탭 바꾸기 신호로 오고, tab() 이 한 번만 묻는다 — 여기서 또 물으면 두 번 떴다 */
     const target = new URL(anchor.href);
     if (target.pathname === "/plan/workspace" && target.searchParams.get("planId") === new URLSearchParams(window.location.search).get("planId")) return;
     event.preventDefault(); event.stopPropagation();
     const href = anchor.href;
-    if (operatingDirty) { void confirmLeave(OPERATING_LEAVE).then(ok => { if (ok) { setOperatingDirty(false); router.push(href); } }); return; }
-    /* 전체 문서 수정안 — 탭 이동·'기본'에서는 물었지만 '대화 이어가기'·메뉴·뒤로 링크로는 그냥 사라졌다 */
-    void confirmLeave(EXPERT_LEAVE).then(ok => { if (ok) { leavingExpert.current = true; anchor.click(); } });
+    void confirmLeave(OPERATING_LEAVE).then(ok => { if (ok) { setOperatingDirty(false); router.push(href); } });
   }}><BusinessAppChrome title="내 사업" titleHeading={false}>
     {!loaded ? <PlanLoading fill variant="compact" note="사업을 불러오고 있어요" /> : embedded && resumeChat ? <div className={styles.scroll}><div className={styles.content}>
       <section className={styles.empty}><EmptyIcon icon={MessageSquareText} /><h2>사업 이야기를 먼저 마쳐 주세요</h2><AppButton variant="primary" className={styles.primary} href={resumeChat}>대화로 가기<ChevronRight size={18} aria-hidden="true" /></AppButton></section>
@@ -253,7 +243,6 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
         {/* 탭 줄은 유지보수에서도 그대로 둔다 — 유지보수로 오면 탭 줄이 사라지고 제목까지 바뀌어 다른 화면으로 넘어간 줄 알았다(여정 점검 2026-10-22) */}
         {/* 작업실 칸에는 탭 줄·사업명 줄이 없다(작업실 탭이 대신한다). 칸 안에서 다른 화면으로 가는 길도 없다 */}
         {!embedded && <WorkspaceNavigation view={view} onChange={tab} operating={hub.coach?.stage === "operating"} />}
-        {view==="summary" && hub.coach && <div className={launchStyles.mode} role="group" aria-label="사업 편집 모드"><button aria-pressed={!expert} onClick={async ()=>{ if (!expertDirty || await askConfirm({ title: "기본 모드로 돌아갈까요?", message: EXPERT_LEAVE, cancelLabel: "계속 작성", confirmLabel: "저장하지 않고 돌아가기" })) setExpert(false); }}>기본</button><button aria-pressed={expert} onClick={()=>setExpert(true)}>전문가</button></div>}
         <section key={view} className={styles.section} aria-label={view==="summary" ? "사업 요약" : view==="documents" ? JOURNEY_LABELS.document : view==="operations" ? (embedded && (!careOpen || launchFront) ? journeyLabel("launch", hub.coach?.stage === "operating") : "유지보수") : view==="launch" ? journeyLabel("launch", hub.coach?.stage === "operating") : "다음 할 일"}>
           {/* 작업실 유지보수 칸 — 공개 전에는 시작 준비 할 일만 보여 주고, 공개한 뒤에는 점검·실적 아래에 접어 둔다(2026-11-10 4쪽 → 3쪽) */}
           {view==="operations" && embedded && !careOpen && launchBlock}
@@ -270,8 +259,7 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
           {view==="operations" && careOpen && (app==="periods" || app==="reports") && <OperatingWorkspace key={`${plan.id}-${app}`} initialMode={app} planId={plan.id} onDirtyChange={setOperatingDirty} chatRecord={hub.coach?.stage === "operating" ? chatRecordFrom(plan.answers as Record<string, Record<string, unknown>>) : null} />}
           {view==="operations" && careOpen && app==="marketing" && <NextServices key={`services-${plan.id}`} plan={plan} homepagePublished={homepage.status === "published"} hasHomepage={homepage.status === "draft" || homepage.status === "published"} />}
           {view==="operations" && embedded && careOpen && !launchFront && !app && <details open={new URLSearchParams(window.location.search).has("step")}>{/* 접는 줄에 화면 이름(시작 준비)을 또 적지 않는다 — 탭 · 알약에 이미 있다(이름은 한 번 · 2026-11-30) */}<summary>준비한 일 다시 보기</summary>{launchBlock}</details>}
-          {view==="summary" && expert && hub.coach && <ExpertEditor key={plan.id} plan={plan} onSaved={setPlan} onDirtyChange={setExpertDirty} />}
-          {view==="summary" && (!expert || !hub.coach) && <WorkspaceSummary headingRef={heading} description={design?.startingPlan.scope || hub.coach?.business.description || "만들어 둔 사업계획서를 이어서 볼 수 있어요."} stale={hub.stale} fields={hub.coach?.fields}>
+          {view==="summary" && <WorkspaceSummary headingRef={heading} description={design?.startingPlan.scope || hub.coach?.business.description || "만들어 둔 사업계획서를 이어서 볼 수 있어요."} stale={hub.stale} fields={hub.coach?.fields}>
             {hub.coach ? <>{/* 결제한 계획서는 대화로 바뀌지 않는다 — 계획서를 열어 '직접 고치기'로(손님 여정 3회차 디자인 점검 1위) */}{paidPlan ? <AppButton variant="primary" className={styles.primary} onClick={openDocument}>계획서 보기<ChevronRight size={18} aria-hidden="true" /></AppButton> : <AppButton variant="primary" className={styles.primary} href={chat}>{hub.coach.ready ? "대화로 수정하기" : "이어서 이야기하기"}<ChevronRight size={18} aria-hidden="true" /></AppButton>}{design && <details><summary>이렇게 제안한 이유</summary><p>{design.startingPlan.whyThis}</p><p>{design.startingPlan.connectionToVision}</p></details>}</> : <AppButton variant="primary" className={styles.primary} onClick={openLegacy}>사업계획서 이어보기</AppButton>}
           </WorkspaceSummary>}
           {view==="documents" && <>

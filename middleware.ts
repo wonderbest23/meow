@@ -4,6 +4,7 @@ import { adminCookieName, resolveScope, verifyAdminSessionToken } from "./lib/su
 import { STUDIO_REDIRECT, studioRedirectHref } from "./lib/plan-builder/studio";
 import { aiConsentBlocks } from "./lib/consent/ai-consent-gate";
 import { AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE } from "./lib/consent/ai-routes";
+import { retiredSampleHref } from "./lib/plan-builder/sample-id";
 
 // Admin API endpoints that must stay reachable without an existing admin session:
 // the session endpoint is how an operator logs in, checks status, and logs out.
@@ -80,6 +81,12 @@ export async function middleware(request: NextRequest) {
     /* 페이지로 다시 보내면(rewrite) 또 로딩 화면이 먼저 나가 200 이 된다 — 같은 문구의 작은 화면을 여기서 바로 404 로 */
     const missing = new NextResponse(LAUNCH_MISSING_HTML, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
     return withSecurityHeaders(missing);
+  }
+
+  /* 뺀 예시의 옛 주소(공유 링크 · 즐겨찾기)는 같은 가게의 남은 예시로 — 예시는 화면에만 있어 없는 id 면 빈 화면이 된다(lib/plan-builder/sample-id) */
+  if (!pathname.startsWith("/api/") && request.nextUrl.searchParams.has("planId")) {
+    const sample = retiredSampleHref(`${pathname}${request.nextUrl.search}`);
+    if (sample) return withSecurityHeaders(NextResponse.redirect(new URL(sample, request.url)));
   }
 
   /*

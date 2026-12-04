@@ -170,7 +170,7 @@ async function main() {
     unsubscribeOwner();
     api.clearLocalState();
     assert.equal(ownerNotifications, finalNotifications, "unmounted editor subscriptions are removed");
-    for (const path of ["app/plan/chat/BriefEditor.tsx", "app/plan/workspace/ExpertEditor.tsx", "app/plan/document/use-document-edits.ts"]) {
+    for (const path of ["app/plan/chat/BriefEditor.tsx", "app/plan/document/use-document-edits.ts"]) {
       const source = readFileSync(path, "utf8");
       assert.match(source, /=== planOwnerEpoch\(\).*event\.preventDefault\(\)/, `${path}: dirty-state protection must not prevent an account-change reload`);
     }

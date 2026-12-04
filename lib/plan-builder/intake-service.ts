@@ -14,7 +14,7 @@ import { enforceDesignStepOrder, playbookStepOrder } from "./design-step-order";
 import { businessProfile } from "./business-launch";
 import { loadPlanState, savePlanState, type ServerPlan } from "./plan-server-store";
 import { INTAKE_KEY, type IntakeCommand, type IntakeJob, type IntakeJobRequest, type IntakeState } from "./intake-types";
-import { answeredIntakeQuestion, applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, refitFounder, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, clearIntakeEstimates, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX } from "./intake-core";
+import { answeredIntakeQuestion, applyIntakeAnswer, applyIntakeEstimates, nameFromKind, applyUnderstood, applyGuessed, refitFounder, applyGuessedSector, applyShapedBusiness, applyRunning, applyRead, assertAmountConfirmed, assertSectorChecked, planFinancialReference, applyIntakeCandidates, applyIntakeStructure, createIntake, finishIntakeMutation, IntakeError, intakeBusinessFingerprint, intakeFieldRevision, intakeSnapshot, readIntake, storeIntakeNote as storeDeferredNote, intakeQuestions, displayIntakeValue, READ_SUFFIX } from "./intake-core";
 import { REFIT_FIELDS, refitAnswers, refitGuess, RUNNING_SIGNAL, SHAPED_SIGNAL, understandIdea, understoodAnswers } from "./idea-understanding";
 import { resolveTextLLMConfig } from "../llm/config";
 import { suggestionConfig } from "./answer-suggestions";
@@ -159,11 +159,10 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
         // Persist the first typed answer and new conversation in the same CAS write.
         applyIntakeAnswer(plan, coach, intake, { ...command, action: "answer" }, at);
         // 한 문장 → 바로 초안(시험 기능, INTAKE_ESTIMATE=1): 나머지 핵심 질문을 자체 기준표로 채운다
-        if (command.depth === "expert") intake.depth = "expert";
-        if (process.env.INTAKE_ESTIMATE === "1" && intake.depth !== "expert") applyIntakeEstimates(plan, coach, intake, command.requestId, at, ruleKind);
-        // 전문가 모드는 기준값을 채우지 않지만 제목만은 찾은 이름으로(긴 문장이 중간에서 잘린 제목이 되던 문제)
+        if (process.env.INTAKE_ESTIMATE === "1") applyIntakeEstimates(plan, coach, intake, command.requestId, at, ruleKind);
+        // 기준값을 채우지 않을 때도 제목만은 찾은 이름으로(긴 문장이 중간에서 잘린 제목이 되던 문제)
         else if (intake.mode === "startup" && typeof command.value === "string") { const guess = estimateIntake(command.value, undefined, ruleKind); nameFromKind(coach, command.value.trim(), guess.word, guess.answers.offer); }
-      } else if (!savedIntake && command.depth === "expert") intake.depth = "expert";
+      }
       if (command.message) storeDeferredNote(coach, intake, command, at);
       coach.stage = intake.mode === "operating" ? "operating" : intake.mode === "exploring" && !coach.fields.some(field => field.key === "business") ? "exploring" : "startup";
       coach.business.stage = coach.stage === "operating" ? "운영 중" : "사업 기획";
@@ -178,13 +177,13 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       applyIntakeAnswer(plan, coach, intake, command, at);
       /*
        * 적은 말을 읽지 못해 화면이 '아직 미정'으로 넘긴 답(적은 말이 함께 온다, BusinessIntake repeatOrMoveOn) — 말없이 다음 질문으로 가지 않고 한 줄로 알린다.
-       * '잘 모르겠어요'를 직접 누른 답(적은 말 없음)과 전문가 모드에는 붙이지 않는다.
+       * '잘 모르겠어요'를 직접 누른 답(적은 말 없음)에는 붙이지 않는다.
        */
-      if (command.unknown && command.message?.trim() && intake.depth !== "expert") {
+      if (command.unknown && command.message?.trim()) {
         const label = intakeQuestions(intake, coach).find(question => question.id === command.questionId)?.label;
         if (label) coach.messages.push({ id: `${command.requestId}:moved-on`, role: "assistant", text: movedOnNotice(label), at });
       }
-      if (process.env.INTAKE_ESTIMATE === "1" && intake.depth !== "expert" && (command.questionId === "business" || command.questionId === "industry" || command.questionId === "candidate") && !command.unknown) applyIntakeEstimates(plan, coach, intake, command.requestId, at, ruleKind);
+      if (process.env.INTAKE_ESTIMATE === "1" && (command.questionId === "business" || command.questionId === "industry" || command.questionId === "candidate") && !command.unknown) applyIntakeEstimates(plan, coach, intake, command.requestId, at, ruleKind);
       // 계획서가 있으면 고친 금액을 본문에 바로 바꿔 넣는다(AI 없음). 계산된 다른 값은 다시 작성하기로 맞춘다.
       patchDocumentAmounts(plan, beforeAnswers, intake.answers, at);
     }
@@ -260,9 +259,9 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
     else if (command.action === "resources") applyIntakeResources(plan, coach, intake, command, at);
     else if (command.action === "details") intake.detailsRequested = true;
     else if (command.action === "understand") {
-      // 문장에서 읽은 답 — 계획서를 만든 뒤나 전문가 모드에서는 넣지 않는다(그때는 사용자가 직접 정한다)
+      // 문장에서 읽은 답 — 계획서를 만든 뒤에는 넣지 않는다(그때는 계획서에서 고친다)
       // 말한 값을 먼저 넣고, 적히지 않은 칸은 이 사업에 맞춘 짐작으로 기준표 값을 바꾼다(말한 값 · 직접 답한 값은 그대로)
-      if (!Object.keys(plan.sections).length && intake.depth !== "expert") {
+      if (!Object.keys(plan.sections).length) {
         /*
          * 2026-11-30: 화면은 이제 읽기를 기다리지 않고 다음 질문을 바로 보인다(예전엔 2~4초, 운영에서 3초 넘게 막혀 있었다).
          * 그래서 읽은 값이 도착할 때 손님은 이미 질문을 보고 있거나 답을 적는 중이다 — 2026-11-14 에 질문이 바뀌며 적던 답이 사라진 일이 다시 없게:
@@ -320,17 +319,9 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       }
     }
     else if (command.action === "depth") {
-      // 대화 방식 바꾸기 — 계획서를 만든 뒤에는 질문이 아니라 계획서에서 고친다
-      if (Object.keys(plan.sections).length) throw new IntakeError("depth_locked", "계획서를 만든 뒤에는 계획서에서 고칠 수 있어요", 409);
-      if (command.depth === "expert") {
-        intake.depth = "expert"; clearIntakeEstimates(coach, intake);
-      } else {
-        delete intake.depth;
-        if (process.env.INTAKE_ESTIMATE === "1") applyIntakeEstimates(plan, coach, intake, command.requestId, at, ruleKind);
-      }
       /*
-       * 방식을 바꿨다는 말('일반 모드로 바꿨어요…')은 대화에 쌓지 않는다(2026-11-30 사장님: 화면이 달라져 이미 알고, 말풍선만 하나 더 생겨 여백이 버그처럼 보였다).
-       * 화면 상태가 바뀐 것은 화면이 보여 준다 — 대화 기록에는 손님 말과 AI 답만 남긴다(scripts/chat-state-notices.test.ts 가 지킨다).
+       * 예전 화면의 '대화 방식 바꾸기' — 대화 방식은 하나뿐이라(2026-12-04 사장님 지시로 방식 고르기를 없앴다) 아무것도 바꾸지 않는다.
+       * 배포 직후 열려 있던 창이나 기기에 남은 보내기 대기가 보내도 오류 없이 지나가게 받기만 한다. 대화에 말도 쌓지 않는다(scripts/chat-state-notices.test.ts).
        */
     }
     else if (command.action === "start-option") {
@@ -484,7 +475,7 @@ export function intakeDailyAllowance(shared: { error: unknown; data: unknown } |
 async function rereadFirstMessage<T extends { plan: ServerPlan; coach: CoachState; intake: IntakeState }>(request: IntakeJobRequest, claimed: T, jobId: string): Promise<T> {
   const { plan, coach, intake } = claimed;
   if (process.env.INTAKE_UNDERSTAND === "0" || process.env.INTAKE_BETA_SAFETY === "1") return claimed;
-  if (intake.understood || intake.mode !== "startup" || intake.depth === "expert" || Object.keys(plan.sections).length) return claimed;
+  if (intake.understood || intake.mode !== "startup" || Object.keys(plan.sections).length) return claimed;
   const business = coach.fields.find(field => field.key === "business" && field.basis === "user")?.value.trim();
   const config = suggestionConfig(resolveTextLLMConfig(request.ownerHash));
   if (!business || !config) return claimed;
@@ -511,7 +502,7 @@ async function rereadFirstMessage<T extends { plan: ServerPlan; coach: CoachStat
 async function refitGuesses<T extends { plan: ServerPlan; coach: CoachState; intake: IntakeState }>(request: IntakeJobRequest, claimed: T, jobId: string): Promise<T> {
   const { plan, coach, intake } = claimed;
   if (process.env.INTAKE_UNDERSTAND === "0" || process.env.INTAKE_BETA_SAFETY === "1") return claimed;
-  if (intake.mode !== "startup" || intake.depth === "expert" || coach.design || Object.keys(plan.sections).length) return claimed;
+  if (intake.mode !== "startup" || coach.design || Object.keys(plan.sections).length) return claimed;
   const business = coach.fields.find(field => field.key === "business" && field.basis === "user")?.value.trim();
   const founder = refitFounder(coach, intake, REFIT_FIELDS);
   const config = suggestionConfig(resolveTextLLMConfig(request.ownerHash));

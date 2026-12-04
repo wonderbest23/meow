@@ -1017,7 +1017,7 @@ export function applyIntakeEstimates(plan: ServerPlan, coach: CoachState, intake
   if (!notice) coach.messages.push({ id: messageId, role: "assistant", text: ESTIMATE_NOTICE, at });
   else if (notice.id !== messageId) notice.text = label && intake.sector !== "general" ? `나머지는 고른 업종(${label}) 기준값으로 다시 채웠어요. ${FILL_NOTICE_TAIL}` : ESTIMATE_NOTICE;
 }
-/** 먼저 채운 값 안내의 끝말 — 일반 모드 대화 중에는 채운 값을 보이지 않으니(2026-11-28) '눌러서 고치기' 대신 언제 보여 주는지 말한다(2026-11-29) */
+/** 먼저 채운 값 안내의 끝말 — 대화 중에는 채운 값을 보이지 않으니(2026-11-28) '눌러서 고치기' 대신 언제 보여 주는지 말한다(2026-11-29) */
 export const FILL_NOTICE_TAIL = "계획서를 만들기 전에 한 번 보여 드려요.";
 export const ESTIMATE_NOTICE = `나머지는 같은 업종 기준값으로 먼저 채웠어요. ${FILL_NOTICE_TAIL}`;
 
@@ -1100,7 +1100,7 @@ export function shapedNoticeBusiness(text: string): string | null {
 export function applyShapedBusiness(plan: ServerPlan, coach: CoachState, intake: IntakeState, value: IntakeValue | undefined, requestId: string, at: string, rules?: KindRules): boolean {
   const shaped = typeof value === "string" ? value.trim() : "", now = intake.answers.business;
   const field = coach.fields.find(item => item.key === "business" && item.basis === "user");
-  if (shaped.length < 2 || shaped.length > 60 || /[\n\r]/.test(shaped) || intake.mode !== "startup" || intake.depth === "expert" || Object.keys(plan.sections).length) return false;
+  if (shaped.length < 2 || shaped.length > 60 || /[\n\r]/.test(shaped) || intake.mode !== "startup" || Object.keys(plan.sections).length) return false;
   if (!field || now?.status !== "answered" || typeof now.value !== "string" || intake.shaped) return false;
   const original = field.value.trim();
   if (!original || original === shaped) return false;
@@ -1232,7 +1232,7 @@ export function applyRead(coach: CoachState, intake: IntakeState, items: NonNull
   return applied;
 }
 
-/** 전문가 방식으로 바꿀 때 — 기준값으로 채운 답(제안)을 걷어 하나씩 다시 묻게 한다. 업종은 질문 묶음을 정하므로 그대로 두고, 사용자가 직접 답한 것은 건드리지 않는다 */
+/** 기준값으로 채운 답(제안)을 걷어 다시 채울 수 있게 한다(사업 · 업종이 바뀔 때). 업종은 질문 묶음을 정하므로 그대로 두고, 사용자가 직접 답한 것은 건드리지 않는다 */
 export function clearIntakeEstimates(coach: CoachState, intake: IntakeState) {
   for (const question of intakeQuestions(intake, coach)) {
     if (question.id === "industry" || question.id === "business" || !intake.answers[question.id]?.messageId.endsWith(ESTIMATE_SUFFIX)) continue;
