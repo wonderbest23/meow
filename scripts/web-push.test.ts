@@ -164,7 +164,7 @@ async function main() {
     const noDevice = plan(on, notice, { email: "a@b.co" });
     assert.equal(noDevice.find((item) => item.channel.id === "mail")?.action, "send", "메일은 그대로");
     assert.equal(await on.send(notice, { webPush: [device] }).then((r) => r.status), "sent");
-    assert.match(read("lib/agent/remote/notices.ts"), /standardChannels\(\{ mail: landingEmailConfiguration\(\), webPush: webPushChannelServer\(\) \}\)/, "작업 알림이 이 길을 쓴다");
+    assert.match(read("lib/agent/remote/notices.ts"), /standardChannels\(\{ mail: landingEmailConfiguration\(\), webPush: webPushChannelServer\(\)(, iosPush: appPushChannelFromEnv\(\))? \}\)/, "작업 알림이 이 길을 쓴다(앱 푸시 길과 나란히)");
     assert.match(read("lib/agent/remote/notices.ts"), /\.\.\.\(await webPushTarget\(userId\)\)/, "받을 곳에 켜 둔 브라우저");
   });
 

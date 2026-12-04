@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 알림 줄 작은 아이콘(한 가지 색) — 오늘창업 표시를 단순하게 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M9,3h10a2,2 0,0 1,2 2v10c0,3 -2,5.5 -4.5,6.3c-0.8,0.3 -1.5,-0.3 -1.5,-1.1V9.2c0,-0.7 -0.5,-1.2 -1.2,-1.2h-0.6c-0.3,0 -0.6,0.1 -0.8,0.3L6.3,12.1c-1,0.7 -2.3,0 -2.3,-1.2V8c0,-2.8 2.2,-5 5,-5z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M10.8,12.1c0.6,-0.4 1.2,0 1.2,0.7v6.7c0,0.8 -0.7,1.5 -1.5,1.5H6.2c-1.4,0 -1.9,-1.8 -0.8,-2.6z" />
+</vector>

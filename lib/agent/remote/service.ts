@@ -68,6 +68,8 @@ export type AgentDeps = {
   noticeHandle?: (userId: string, owner: string) => Promise<string | null>;
   /** 사업(대화)별 알림 끄기 — 끈 사업이면 true(봉인 표를 싣지 않아 작업 서버가 알릴 길이 없다). 없으면 언제나 켜짐 */
   roomMuted?: (ownerHash: string, planId: string | null) => Promise<boolean>;
+  /** 이 손님의 금고 보관처 — "phone"(휴대폰 금고 열쇠를 등록한 손님)이면 작업 서버에 알려 서버 열쇠로 새 항목을 만들지 않게 한다(lib/agent/vault-phone) */
+  vaultCustody?: (userId: string) => Promise<"phone" | "server">;
   /** 작업을 시작(또는 이미 돌던 작업에 다시 붙음)했을 때 — AI 동의 기록에 작업 번호를 남겨 철회하면 멈춘다(lib/consent/ai-consent-service.ts) */
   onRunStarted?: (identity: AgentIdentity, runId: string) => Promise<void>;
 };
@@ -280,6 +282,8 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   const muted = deps.roomMuted ? await deps.roomMuted(identity!.ownerHash, typeof send.planId === "string" ? send.planId : null).catch(() => false) : false;
   const notify = deps.noticeHandle && !muted ? await deps.noticeHandle(identity!.userId, pass.owner).catch(() => null) : null;
   if (notify) send = { ...send, notify };
+  // 휴대폰 금고 손님 — 작업 서버가 재시작한 뒤에도 서버 열쇠로 새 항목을 만들지 않게(허락이 오기 전에는 만들지 않는다)
+  if (deps.vaultCustody && (await deps.vaultCustody(identity!.userId).catch(() => "server" as const)) === "phone") send = { ...send, custody: "phone" };
   // 대기열 스위치(AGENT_QUEUE_ENABLED — lib/agent/remote/session-ready.ts): 작업 서버가 다시 켜지는 중이면 1·2·4·8초(×0.8~1.2)로 다시 부르고, 바쁘면 거절 대신 줄을 세운다
   const queue = agentQueueEnabled(deps.env);
   const call = () => callRunner(pass.config, deps, "/runs", { method: "POST", body: send });

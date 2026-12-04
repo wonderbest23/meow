@@ -2,6 +2,7 @@ import { connectionGuide, connectionStartable, findConnection, type AgentConnect
 import { cleanIdentity, type IdentityFacts } from "../../../lib/agent/identity";
 import type { RunnerSaveResult } from "../../../lib/agent/vault-login/runner-save";
 import { findRecipe } from "../../../lib/agent/recipes";
+import type { PhoneKeyManager } from "../../../lib/agent/vault-phone/runner-keys";
 import { BROWSER_GONE, CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, HANDOVER_TIMING } from "../../../lib/agent/remote/handover";
 import { LIVE_INPUT_LIMITS, LIVE_INPUTS, parseHumanInput } from "../../../lib/agent/remote/input";
 import { AGENT_KEY_HEADER, runnerKeyMatches, usableRunnerKey, verifyLiveToken } from "../../../lib/agent/remote/token";
@@ -169,6 +170,8 @@ export type CoreDeps = {
   resolveHost?: (host: string) => Promise<string[]>;
   /** 금고 창구(손님 한 명) — 없으면 금고 없이 돈다. runId 는 사용 기록의 '어느 작업'(lib/agent/vault-log-access.ts) */
   sealedFor?: (owner: string, runId?: string) => SealedAccess;
+  /** 휴대폰 금고 열쇠 관리자(빌린 열쇠는 메모리에만) — 없으면 휴대폰 금고 길(/vault/*)이 없다. lib/agent/vault-phone/runner-keys.ts */
+  phoneKeys?: PhoneKeyManager;
   /** 본인확인 정보를 금고에 넣는 길 — 없으면(금고 꺼짐) 받지 않는다 */
   saveIdentity?: (owner: string, facts: IdentityFacts) => Promise<void>;
   /** 금고형 로그인 항목을 여는 · 넣는 길(lib/agent/vault-login/runner-save.ts) — 없으면(스위치 꺼짐 · 열쇠 없음) 받지 않는다 */
@@ -313,6 +316,21 @@ export class RunnerCore {
   private stored(id: string): PublicRun | null { return this.deps.summaries.all().find((item) => item.id === id) ?? null; }
   private lookup(id: string): PublicRun | null { const live = this.live.get(id); return live ? this.publicState(live) : this.stored(id); }
 
+  /** 휴대폰 금고 길 — 열쇠 관리자가 없으면 없는 길 */
+  private async phoneVault(method: string, path: string, raw: unknown): Promise<HttpReply> {
+    const keys = this.deps.phoneKeys;
+    if (!keys) return { status: 404, body: { error: "phone_vault_off" } };
+    if (method === "GET" && path === "/vault/challenge") return { status: 200, body: keys.challenge() };
+    if (method !== "POST" || !isObject(raw) || typeof raw.userId !== "string" || typeof raw.registeredSignPk !== "string") return { status: 400, body: { error: "bad_request" } };
+    if (path === "/vault/grant") {
+      const sealed = isObject(raw.sealed) ? { enc: raw.sealed.enc, ct: raw.sealed.ct } : { enc: null, ct: null };
+      const result = await keys.acceptGrant({ sealed, registeredSignPk: raw.registeredSignPk, userId: raw.userId });
+      return result.ok ? { status: 200, body: { ok: true, notAfterMs: result.notAfterMs } } : { status: 409, body: { error: "grant_rejected", reason: result.reason } };
+    }
+    if (path === "/vault/revoke") return (await keys.acceptRevoke({ revoke: raw.revoke, sig: raw.sig, registeredSignPk: raw.registeredSignPk, userId: raw.userId })) ? { status: 200, body: { ok: true } } : { status: 409, body: { error: "revoke_rejected" } };
+    return { status: 404, body: { error: "not_found" } };
+  }
+
   /** 서버끼리 부르는 길 — 한 줄 로그를 남긴다 */
   async handle(req: HttpRequest): Promise<HttpReply> {
     const started = this.now();
@@ -333,6 +351,8 @@ export class RunnerCore {
       else if (req.method === "POST" && req.path === "/identity") { route = "/identity"; reply = await this.saveIdentity(await req.body()); }
       else if (req.method === "GET" && req.path === "/vault/item") { route = "/vault/item"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveVaultItem) } }; }
       else if (req.method === "POST" && req.path === "/vault/item") { route = "/vault/item"; reply = await this.saveVaultItem(await req.body()); }
+      // 휴대폰 금고 — 도전값 · 봉인된 허락 · 서명된 끄기(Workers 는 봉인된 채 넘기기만). 값은 로그에 없다
+      else if (req.path.startsWith("/vault/")) { route = req.path; reply = await this.phoneVault(req.method, req.path, req.method === "POST" ? await req.body() : null); }
       else if (req.method === "GET" && id && parts.length === 2) { route = "/runs/:id"; runId = id; const found = this.lookup(id); reply = found ? { status: 200, body: { ...found, seenAt: this.seenAt(id) } } : { status: 404, body: { error: "not_found" } }; }
       else if (req.method === "POST" && id && parts.length === 3 && parts[2] === "answer") {
         // 승인 요청 카드의 답 — 대기 중인 그 카드이고 종류에 맞는 답일 때만 먹는다(엔진이 확인)
@@ -393,6 +413,8 @@ export class RunnerCore {
     if (typeof owner !== "string" || !OWNER.test(owner)) return bad;
     // 알림 받을 손님의 봉인된 표 — 모양이 맞을 때만 맡아 둔다(틀리면 알림 없이 돈다)
     const notify = typeof raw.notify === "string" && NOTICE_HANDLE.test(raw.notify) ? raw.notify : null;
+    // 휴대폰 금고 손님 — 허락이 오기 전에는 서버 열쇠로 새 항목을 만들지 않게 표시한다
+    if (raw.custody === "phone") this.deps.phoneKeys?.markPhone(owner);
     const verify = this.deps.config.verify && this.deps.verifyTarget ? this.deps.verifyTarget : null;
     const viewport = cleanViewport(raw.viewport);
     // 주소 규칙에 더할 것 — 검증 전용 스위치의 가짜 사이트(내 컴퓨터) · 우리 자신의 주소(오늘창업 사이트 · 이 서버)

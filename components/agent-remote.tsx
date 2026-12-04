@@ -116,6 +116,7 @@ export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(r
   const [gone, setGone] = useState(false);
   const [asked, setAsked] = useState("");
   const runId = attached?.runId ?? given, ticket = attached?.ticket ?? null;
+  // 대화가 시작한 일에 붙었을 때도 — 처음 일을 맡긴 직후 한 번 앱 알림 권한(앱 안에서만)
 
   const start = useCallback(async () => {
     if (!work || runId || starting) return;

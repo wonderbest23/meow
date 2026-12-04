@@ -82,6 +82,8 @@ final class AppFlowTests: E2ECase {
                 try wait(text("로그인해 주세요"), "카드 안내 한 줄", 10)
             },
             E2EStep(id: "15", title: "넘겨받기 전체 화면") { [self] in
+                // 앱 첫 작업이면 알림 묻기 전 화면(전체 화면 · PushAskScreen)이 먼저 뜬다 — 손님처럼 [나중에]
+                if button("나중에").waitForExistence(timeout: 5) { try tap(button("나중에"), "알림 묻기 [나중에]"); try waitGone(button("나중에"), "알림 묻기 화면") }
                 try tap(button("열기"), "[열기]")
                 try wait(button("대화로 돌아가기"), "넘겨받기 화면의 ← 대화로", 15)
                 settle(2.0) // 서버 화면 첫 장이 그려질 때까지

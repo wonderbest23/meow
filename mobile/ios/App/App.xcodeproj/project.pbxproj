@@ -16,7 +16,43 @@
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		B7A100022FF1000100B7A1EE /* OneulPushPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100012FF1000100B7A1EE /* OneulPushPlugin.swift */; };
+		B7A100042FF1000100B7A1EE /* OneulVaultPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100032FF1000100B7A1EE /* OneulVaultPlugin.swift */; };
+		B7A100912FF1000100B7A1EE /* OneulDevicePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100902FF1000100B7A1EE /* OneulDevicePlugin.swift */; };
+		B7A100062FF1000100B7A1EE /* WorkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100052FF1000100B7A1EE /* WorkActivityAttributes.swift */; };
+		B7A100072FF1000100B7A1EE /* WorkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100052FF1000100B7A1EE /* WorkActivityAttributes.swift */; };
+		B7A100092FF1000100B7A1EE /* OneulWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100082FF1000100B7A1EE /* OneulWidgetsBundle.swift */; };
+		B7A100112FF1000100B7A1EE /* HomeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100102FF1000100B7A1EE /* HomeWidget.swift */; };
+		B7A100132FF1000100B7A1EE /* WorkActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100122FF1000100B7A1EE /* WorkActivityWidget.swift */; };
+		B7A100172FF1000100B7A1EE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B7A100162FF1000100B7A1EE /* Assets.xcassets */; };
+		B7A100192FF1000100B7A1EE /* OneulWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B7A100182FF1000100B7A1EE /* OneulWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B7A100322FF1000100B7A1EE /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B7A100312FF1000100B7A1EE /* WidgetKit.framework */; };
+		B7A100342FF1000100B7A1EE /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B7A100332FF1000100B7A1EE /* SwiftUI.framework */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B7A100262FF1000100B7A1EE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B7A100242FF1000100B7A1EE;
+			remoteInfo = OneulWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B7A100252FF1000100B7A1EE /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B7A100192FF1000100B7A1EE /* OneulWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -30,6 +66,19 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		B7A100012FF1000100B7A1EE /* OneulPushPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneulPushPlugin.swift; sourceTree = "<group>"; };
+		B7A100032FF1000100B7A1EE /* OneulVaultPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneulVaultPlugin.swift; sourceTree = "<group>"; };
+		B7A100902FF1000100B7A1EE /* OneulDevicePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneulDevicePlugin.swift; sourceTree = "<group>"; };
+		B7A100052FF1000100B7A1EE /* WorkActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkActivityAttributes.swift; sourceTree = "<group>"; };
+		B7A100082FF1000100B7A1EE /* OneulWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneulWidgetsBundle.swift; sourceTree = "<group>"; };
+		B7A100102FF1000100B7A1EE /* HomeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidget.swift; sourceTree = "<group>"; };
+		B7A100122FF1000100B7A1EE /* WorkActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkActivityWidget.swift; sourceTree = "<group>"; };
+		B7A100142FF1000100B7A1EE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B7A100152FF1000100B7A1EE /* OneulWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OneulWidgets.entitlements; sourceTree = "<group>"; };
+		B7A100162FF1000100B7A1EE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B7A100182FF1000100B7A1EE /* OneulWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OneulWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B7A100312FF1000100B7A1EE /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		B7A100332FF1000100B7A1EE /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -41,6 +90,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B7A100222FF1000100B7A1EE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B7A100322FF1000100B7A1EE /* WidgetKit.framework in Frameworks */,
+				B7A100342FF1000100B7A1EE /* SwiftUI.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -49,6 +107,7 @@
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
+				B7A100202FF1000100B7A1EE /* OneulWidgets */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -57,6 +116,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				B7A100182FF1000100B7A1EE /* OneulWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -65,6 +125,9 @@
 			isa = PBXGroup;
 			children = (
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
+				B7A100012FF1000100B7A1EE /* OneulPushPlugin.swift */,
+				B7A100032FF1000100B7A1EE /* OneulVaultPlugin.swift */,
+				B7A100902FF1000100B7A1EE /* OneulDevicePlugin.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -77,6 +140,20 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		B7A100202FF1000100B7A1EE /* OneulWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				B7A100052FF1000100B7A1EE /* WorkActivityAttributes.swift */,
+				B7A100082FF1000100B7A1EE /* OneulWidgetsBundle.swift */,
+				B7A100102FF1000100B7A1EE /* HomeWidget.swift */,
+				B7A100122FF1000100B7A1EE /* WorkActivityWidget.swift */,
+				B7A100162FF1000100B7A1EE /* Assets.xcassets */,
+				B7A100142FF1000100B7A1EE /* Info.plist */,
+				B7A100152FF1000100B7A1EE /* OneulWidgets.entitlements */,
+			);
+			path = OneulWidgets;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -87,10 +164,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				B7A100252FF1000100B7A1EE /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B7A100272FF1000100B7A1EE /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -99,6 +178,23 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B7A100242FF1000100B7A1EE /* OneulWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B7A100282FF1000100B7A1EE /* Build configuration list for PBXNativeTarget "OneulWidgets" */;
+			buildPhases = (
+				B7A100212FF1000100B7A1EE /* Sources */,
+				B7A100222FF1000100B7A1EE /* Frameworks */,
+				B7A100232FF1000100B7A1EE /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = OneulWidgets;
+			productName = OneulWidgets;
+			productReference = B7A100182FF1000100B7A1EE /* OneulWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -109,6 +205,9 @@
 				LastSwiftUpdateCheck = 0920;
 				LastUpgradeCheck = 0920;
 				TargetAttributes = {
+					B7A100242FF1000100B7A1EE = {
+						CreatedOnToolsVersion = 16.0;
+					};
 					504EC3031FED79650016851F = {
 						CreatedOnToolsVersion = 9.2;
 						LastSwiftMigration = 1100;
@@ -133,6 +232,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				B7A100242FF1000100B7A1EE /* OneulWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -151,6 +251,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B7A100232FF1000100B7A1EE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B7A100172FF1000100B7A1EE /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -160,10 +268,33 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
+				B7A100022FF1000100B7A1EE /* OneulPushPlugin.swift in Sources */,
+				B7A100042FF1000100B7A1EE /* OneulVaultPlugin.swift in Sources */,
+				B7A100912FF1000100B7A1EE /* OneulDevicePlugin.swift in Sources */,
+				B7A100062FF1000100B7A1EE /* WorkActivityAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B7A100212FF1000100B7A1EE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B7A100072FF1000100B7A1EE /* WorkActivityAttributes.swift in Sources */,
+				B7A100092FF1000100B7A1EE /* OneulWidgetsBundle.swift in Sources */,
+				B7A100112FF1000100B7A1EE /* HomeWidget.swift in Sources */,
+				B7A100132FF1000100B7A1EE /* WorkActivityWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B7A100272FF1000100B7A1EE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B7A100242FF1000100B7A1EE /* OneulWidgets */;
+			targetProxy = B7A100262FF1000100B7A1EE /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -301,14 +432,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 79LFPKSH3X;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.3;
+				MARKETING_VERSION = 1.1.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.oneulstart.app;
@@ -325,18 +456,64 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 79LFPKSH3X;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.3;
+				MARKETING_VERSION = 1.1.0;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = com.oneulstart.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		B7A100292FF1000100B7A1EE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = OneulWidgets/OneulWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 7;
+				DEVELOPMENT_TEAM = 79LFPKSH3X;
+				INFOPLIST_FILE = OneulWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneulstart.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B7A100302FF1000100B7A1EE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = OneulWidgets/OneulWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 7;
+				DEVELOPMENT_TEAM = 79LFPKSH3X;
+				INFOPLIST_FILE = OneulWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneulstart.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -359,6 +536,15 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B7A100282FF1000100B7A1EE /* Build configuration list for PBXNativeTarget "OneulWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B7A100292FF1000100B7A1EE /* Debug */,
+				B7A100302FF1000100B7A1EE /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
