@@ -29,6 +29,8 @@ import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
  *   answer_request  대기 중인 승인 요청 카드에 손님이 말로 답했을 때 그 답을 넘긴다 — 대기 중인 카드가 없거나 종류에 맞지 않는 답이면 넘기지 않는다(scripts/talk-general.test.ts)
  *   activity      도구마다 '지금 하는 일' 한 줄(쉬운 한국어 · 12자 이하 · "~는 중") — 엔진이 도구를 실행하기 직전에 화면으로 보낸다. 없는 도구가 있으면 시험이 떨어진다
  *   make_plan     확인 카드만 — 손님이 [만들기]를 눌러야 기존 작성 흐름이 시작된다
+ *   offer_choices 손님이 실제로 골라야 하는 갈림길(어느 지점 · 어느 날짜)에만 — 금액 · 숫자 범위 보기(예산 · 가격 · 시간 · 개수)는 내지 않는다(numberChoice).
+ *                 접수 질문표는 없다: 그런 값은 서비스의 짐작으로 두고 일을 잇는다(scripts/talk-no-questionnaire.test.ts)
  *   카드 · 보기는 여기서만 만든다(AI 가 말로 지어내지 않는다). 카드마다 단추 하나
  *   prepare_documents · bundle_documents  서류 부품(lib/work/tool.ts)을 그대로 — 운영자에게만(context.documents 가 있을 때만 AI 에게 준다). 목록은 붙여 넣은 글에서만, 값은 손님 말에서만(scripts/talk-work-tool.test.ts)
  *   본인확인 정보(이름 · 생년월일 · 휴대폰)  도구의 입력 · 결과 어디에도 값이 없다 — AI 가 아는 것은 '받았다 / 아직'뿐(context.identitySaved). 받는 것은 작업 카드의 전용 입력 카드
@@ -111,7 +113,6 @@ const compact = (business: TalkBusiness) => ({
   planId: business.planId, name: business.title,
   said: business.known.map((row) => `${row.label}: ${row.value}`),
   guessed_by_service: business.guessed.map((row) => `${row.label}: ${row.value}`),
-  still_open: business.open.slice(0, 3).map((ask) => ({ key: ask.key, question: ask.question, choices: ask.choices })),
   direction_ready: business.hasDirection, plan_exists: business.hasPlan,
 });
 const resultHref: Record<TalkResultKind, (planId: string) => string> = {
@@ -121,6 +122,25 @@ const resultHref: Record<TalkResultKind, (planId: string) => string> = {
 };
 const RESULT_TITLE: Record<TalkResultKind, string> = { plan: "사업계획서", direction: "사업 방향", tasks: "대신 해 드리는 일" };
 const noBusiness = { error: "no business yet - ask the founder what business they want and save it with save_facts.business first" };
+
+/*
+ * 금액 · 숫자 범위 보기인가 — 예산 · 가격 · 시간 · 개수 · 비율을 보기로 고르게 하지 않는다(서비스의 짐작으로 두고 일을 한다).
+ * 날짜 · 시각(12월 5일 · 2026-12-05 · 오후 3시)은 먼저 지우고 본다 — 어느 날 · 어느 지점(2호점) 같은 갈림길은 낼 수 있다.
+ */
+const DATE_TIME = /\d{4}\s*[-./년]\s*\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*\/\s*\d{1,2}|\d{1,2}:\d{2}|(?:오전|오후|아침|낮|저녁|밤|새벽)?\s*\d{1,2}\s*시(?:\s*\d{1,2}\s*분|\s*반)?(?!간)/g;
+const MONEY_OR_RANGE = /\d\s*(?:원|만|천|억|%|퍼센트)|[십백천만억]\s*원|\d\s*[~∼〜–—-]\s*\d|\d[^가-힣\d]*(?:미만|이상|이하|초과|넘게|안팎|내외|가량|정도|쯤)/;
+const QUANTITY = /\d\s*(?:시간|개월|개|명|평|회|건|잔|그릇|인분|박스|세트|달|년|주|일|분|kg|㎏|ml|㎡)/i;
+const AMOUNT_QUESTION = /얼마|예산|금액|몇\s*(?:시간|개월|개|명|평|회|건|잔|그릇|분|달|년|주|살|원)/;
+export function numberChoice(option: string): boolean {
+  const rest = option.replace(DATE_TIME, " ");
+  return MONEY_OR_RANGE.test(rest) || QUANTITY.test(rest) || /^\s*[\d.,]+\s*$/.test(rest);
+}
+/** 보기를 막는 까닭(없으면 null) — 보기 하나라도 금액 · 숫자 범위이거나, 질문이 금액 · 개수를 묻는다 */
+export function numberChoiceRefusal(question: string, options: readonly string[]): string | null {
+  const numeric = options.filter(numberChoice);
+  if (numeric.length) return `amounts or number ranges (${numeric.slice(0, 3).join(", ")})`;
+  return AMOUNT_QUESTION.test(question) ? "a question about an amount or a count" : null;
+}
 
 export function resultCard(what: TalkResultKind, planId: string, line: string, id: string): TalkCard {
   return { kind: "result", id, planId, what, title: RESULT_TITLE[what], line, href: resultHref[what](planId) };
@@ -190,7 +210,7 @@ export const TALK_TOOLS: TalkTool[] = [
   {
     name: "get_business", status: "ready", activity: "사업 정보 보는 중",
     when: "you need the full current picture of the business (the state block at the top of the founder's message is usually enough)",
-    description: "Read what is known about the business now: what the founder said, what the service filled in as a guess, what is still open, and how far the plan has come.",
+    description: "Read what is known about the business now: what the founder said, what the service filled in as a guess, and how far the plan has come.",
     input_schema: { type: "object", properties: {} },
     async run(context) {
       const now = await loadBusiness(context.store, context.ownerHash, context.planId);
@@ -198,14 +218,19 @@ export const TALK_TOOLS: TalkTool[] = [
     },
   },
   {
-    name: "offer_choices", status: "ready", activity: "보기 고르는 중", ends: true,
-    when: "you end your turn with a question that has a few likely answers",
-    description: "Show 2-4 short tappable reply options under a question. First write your reply to the founder as text in this same response (what you understood or did, then the question); then call this with the same `question` sentence and the options. Tapping one sends it as the founder's reply; they can ignore them and type anything. Calling this ends your turn. Options are answers in the founder's voice (for example \"100만~300만원\"), never actions or buttons. Not shown when a card was shown in this turn, or when the same options were shown in your previous turn.",
+    name: "offer_choices", status: "ready", activity: "보기 고르는 중",
+    // 낸 보기는 차례를 끝낸다. 금액 · 숫자 범위라 막힌 보기는 끝내지 않는다 — AI 가 결과를 보고 짐작으로 둔 채 일을 잇는다
+    ends: (result) => (result as { refused?: unknown } | null)?.refused === undefined,
+    when: "the founder must pick one of a few real alternatives before you can go on (which branch, which date, which of two documents) - never for amounts of money, prices, budgets, hours, counts or number ranges",
+    description: "Show 2-4 short tappable reply options under a question. First write your reply to the founder as text in this same response (what you understood or did, then the question); then call this with the same `question` sentence and the options. Tapping one sends it as the founder's reply; they can ignore them and type anything. Calling this ends your turn. Options are answers in the founder's voice (for example \"강남점\"), never actions or buttons. Never offer amounts of money or number ranges (budget, price, hours, counts): those stay with the service's guesses and such options are refused. Not shown when a card was shown in this turn, or when the same options were shown in your previous turn.",
     input_schema: { type: "object", properties: { question: { type: "string", description: "The one question these options answer, as a short Korean sentence." }, options: { type: "array", items: { type: "string" } }, unsure: { type: "boolean", description: "Add a '잘 모르겠어요' option." } }, required: ["question", "options"] },
     async run(context, input) {
       const options = [...new Set((Array.isArray(input.options) ? input.options : []).map((option) => text(option, 40)).filter(Boolean))].slice(0, 4);
       if (input.unsure === true && options.length) options.push("잘 모르겠어요");
       if (!options.length) return { shown: 0 };
+      // 금액 · 숫자 범위 보기는 내지 않는다 — 접수 질문표가 없다. 그 값은 서비스의 짐작(화면에 '짐작')으로 두고 일을 잇는다
+      const refused = numberChoiceRefusal(text(input.question, 200), options);
+      if (refused) return { shown: 0, refused, note: "not shown: amounts and number ranges are never offered as choices. Do not ask for this value - the service keeps its guess (shown to the founder as 짐작) and the founder can change it any time. Carry on with the work (for example offer the plan with make_plan)." };
       // 한 상태에 한 가지만 묻는다 — 이번 차례에 카드를 냈으면(단추가 이미 있다) 보기를 겹쳐 내지 않고, 바로 앞 차례와 같은 보기를 또 내지 않는다
       if (context.turn?.cards) return { shown: 0, note: "not shown: a card was shown in this turn - ask again next turn" };
       if (sameChoices(options, context.lastChoices)) return { shown: 0, note: "not shown: the same options were shown in the previous turn" };

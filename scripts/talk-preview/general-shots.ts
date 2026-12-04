@@ -129,7 +129,7 @@ async function main() {
 
     // ── D) 사업자등록: 본인확인 입력 카드 한 번 → 앱 승인 카드 → 말로 답 → 제출 앞에서 화면 넘김
     await say(FIRST);
-    await until("첫 질문과 보기 칩", () => page.$("[data-talk-choices] button")); await settle();
+    await until("계획서 확인 카드(질문 · 보기 칩 없음)", () => page.$("[data-talk-card=confirm-plan]")); await settle();
     await say("사업자등록 해 줘");
     await until("본인확인 입력 카드(시작 단추 없이)", () => page.$("[data-agent-identity-card]"), 60_000); await settle();
     await bottom(); await check("09-사업자등록-본인확인카드");
