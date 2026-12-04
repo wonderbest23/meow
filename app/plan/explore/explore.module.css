@@ -1,0 +1,27 @@
+/*
+ * 둘러보기 — 틀 · 기둥은 components/talk-side-screen.module.css. 여기는 칩 줄과 일감 카드만.
+ * 카드는 자율 채팅의 카드와 같은 판(안쪽 12 14 · r12 · 1px 선 · --app-surface), 단추 · 배지는 공통 부품(app-button small · status-badge).
+ * 휴대폰에서 설명이 좁아지지 않게 [시작]은 제목 줄 오른쪽에만 두고 설명은 카드 폭을 다 쓴다.
+ */
+.lead { margin: 0; color: var(--app-text); font-size: 1rem; font-weight: 400; line-height: 1.6; }
+
+/* 칩 줄 — 한 줄로 두고 옆으로 민다(줄이 바뀌면 목록이 아래로 밀린다). 기둥 여백까지 넓혀 끝이 잘려 보이지 않게 */
+.chips { display: flex; gap: 6px; min-width: 0; margin: 0 -16px; padding: 4px 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; white-space: nowrap; }
+
+.list { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); color: var(--app-text); }
+.title { min-width: 0; font-size: .9375rem; font-weight: 650; line-height: 1.45; }
+.side { display: inline-flex; align-items: center; justify-content: flex-end; min-height: 36px; }
+.line { grid-column: 1 / -1; margin: 0; color: var(--app-body); font-size: .875rem; line-height: 1.6; }
+.tools { grid-column: 1 / -1; color: var(--app-muted); font-size: .75rem; line-height: 1.5; }
+.card[data-state=soon] .title { color: var(--app-body); }
+.card[data-state=soon] .line { color: var(--app-muted); }
+
+/* 빈 상태 — 가운데 한 줄 */
+.empty { margin: 0; padding: 48px 0; color: var(--app-muted); font-size: .9375rem; text-align: center; }
+
+@media (max-width: 1023px) {
+  .chips { margin: 0 -20px; padding: 4px 20px; }
+}

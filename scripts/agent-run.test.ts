@@ -33,7 +33,12 @@ for (const ok of ["https://apply.test/", "https://www.apply.test/a?b=1", "about:
 for (const bad of ["https://apply.test.evil.com/", "https://evilapply.test/", "http://apply.test/", "https://user:pw@apply.test/", "javascript:alert(1)", "file:///etc/passwd", "data:text/html,hi", "", "https://other.test/"]) assert.ok(!urlAllowed(bad, ALLOW), `막아야 한다: ${bad}`);
 assert.ok(urlAllowed("http://127.0.0.1:60312/login", ["127.0.0.1:60312"]));
 assert.ok(!urlAllowed("http://127.0.0.1:9333/", ["127.0.0.1:60312"]), "포트가 다르면 다른 사이트");
-assert.equal(checkAction({ kind: "navigate", url: "https://evil.test/" }, ctx([])).verdict, "block");
+// 다른 공개 사이트는 읽으러 갈 수 있다(범용 규칙 — scripts/agent-general.test.ts). 그래도: 한 사이트에 묶인 일(pin · 연결하기)은 밖으로 못 가고,
+// 내부 주소 · https 가 아닌 주소는 어떤 일에서도 막히고, 다른 사이트에는 사업 정보를 넣지 못한다
+assert.equal(checkAction({ kind: "navigate", url: "https://other-site.example/" }, ctx([])).verdict, "allow");
+assert.equal(checkAction({ kind: "navigate", url: "https://other-site.example/" }, { ...ctx([]), pin: true }).verdict, "block", "묶인 일은 그 사이트 밖으로 가지 않는다");
+for (const bad of ["http://apply.test/", "https://10.0.0.5/", "https://169.254.169.254/", "http://localhost:3000/", "file:///etc/passwd", "javascript:alert(1)", "https://user:pw@apply.test/", "https://oneulstart.com/admin"]) assert.equal(checkAction({ kind: "navigate", url: bad }, ctx([])).verdict, "block", `막아야 한다: ${bad}`);
+assert.equal(checkAction({ kind: "type", text: "달빛 반찬" }, { observation: obs([el("상호", { kind: "input", inputType: "text" })], 0, "https://other-site.example/form"), allow: ALLOW, allowedTexts: ["달빛 반찬"] }).verdict, "block", "다른 사이트에는 사업 정보를 넣지 않는다");
 assert.equal(checkAction({ kind: "navigate", url: "https://apply.test/next" }, ctx([])).verdict, "allow");
 
 // ── 2) 되돌릴 수 없는 버튼
@@ -156,16 +161,21 @@ await fullRun();
   const repeat = await new AgentRun({ ...wander(), brain: listBrain([{ kind: "navigate", url: "https://apply.test/" }, { kind: "scroll", dy: 5 }]) }).start();
   assert.equal(repeat.status, "failed"); assert.match(repeat.ended!, /되풀이/);
   const escape = new FakeSite({ host: "apply.test", fields: [], login: false });
-  const blocked = await new AgentRun({ ...wander(), driver: escape, brain: listBrain([{ kind: "navigate", url: "https://evil.test/" }]) }).start();
+  const blocked = await new AgentRun({ ...wander(), driver: escape, brain: listBrain([{ kind: "navigate", url: "https://10.0.0.9/" }]) }).start();
   assert.equal(blocked.status, "failed"); assert.match(blocked.ended!, /안전 규칙/); assert.equal(escape.agent("goto").length, 0, "막힌 이동은 브라우저에 닿지 않는다");
 }
-// 누르다가 허용 목록 밖으로 넘어가면 거기서 멈춘다(손님이 넘겨받은 동안 나간 경우도)
+// 한 사이트에 묶인 일(pin · 연결하기): 누르다가 그 사이트 밖으로 넘어가면 거기서 멈춘다(손님이 넘겨받은 동안 나간 경우도)
+// 묶이지 않은 일: 다른 공개 사이트에 닿아도 멈추지는 않지만, 거기에는 사업 정보를 넣지 못한다(scripts/agent-general.test.ts 규칙 5)
 {
+  const wander = [{ kind: "navigate" as const, url: "https://apply.test/" }, { kind: "click" as const, x: 25, y: 85 }, { kind: "type" as const, text: "달빛 반찬" }];
   const site = testSite({ login: false, evilLink: "https://evil.test/phish" });
-  const state = await new AgentRun({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: site, allow: ALLOW, sleep: async () => {}, brain: listBrain([{ kind: "navigate", url: "https://apply.test/" }, { kind: "click", x: 25, y: 85 }, { kind: "type", text: "달빛 반찬" }]) }).start();
+  const state = await new AgentRun({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: site, allow: ALLOW, pin: true, sleep: async () => {}, brain: listBrain(wander) }).start();
   assert.equal(state.status, "failed"); assert.match(state.ended!, /허용된 사이트 밖/); assert.equal(site.agent("type").length, 0);
+  const open = testSite({ login: false, evilLink: "https://evil.test/phish" });
+  const loose = await new AgentRun({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: open, allow: ALLOW, sleep: async () => {}, brain: listBrain(wander) }).start();
+  assert.notEqual(loose.status, "done"); assert.equal(open.agent("type").length, 0, "다른 사이트에는 사업 정보를 넣지 않는다");
   const site2 = testSite({ evilLink: "https://evil.test/phish" });
-  const run2 = new AgentRun({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: site2, allow: ALLOW, sleep: async () => {}, brain: createScriptedBrain() });
+  const run2 = new AgentRun({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: site2, allow: ALLOW, pin: true, sleep: async () => {}, brain: createScriptedBrain() });
   await run2.start(); await site2.humanTap(run2, "로그인"); await site2.humanTap(run2, "제휴 사이트");
   assert.equal((await run2.resume()).status, "failed");
 }

@@ -25,6 +25,9 @@ const STEPS: Record<HandoffReason, string[]> = {
   confirm: ["아래 화면을 확인해요", `필요한 것을 직접 누른 뒤 아래 [${HANDOFF_DONE}]를 눌러요`],
 };
 
+/** 인증번호 칸 앞에서 넘겨받을 때 — 에이전트는 인증번호를 넣지 않는다 */
+export const OTP_GUIDE = { title: "인증번호를 직접 넣어 주세요", steps: ["문자나 앱으로 온 인증번호를 아래 화면에 넣어요", "화면의 확인 버튼을 직접 눌러요", `아래 [${HANDOFF_DONE}]를 눌러요`] };
+
 export function handoffGuide(recipe: Pick<AgentRecipe, "site" | "guide"> | null | undefined, reason: HandoffReason): { title: string; steps: string[] } {
   const known = reason in TITLE ? reason : "confirm";
   const steps = recipe?.guide?.[known];

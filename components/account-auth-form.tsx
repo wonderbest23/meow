@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ConsentList } from "./consent-list";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { googleClientId } from "../lib/google-client-id";
+import { leavePhoneFrame } from "../lib/client/phone-frame";
 import { nativeIdToken, nativePlatform } from "../lib/native-app";
 import { prepareAccountSignIn } from "../lib/plan-builder/plan-store";
 import { Spinner } from "../app/plan/PlanLoading";
@@ -318,7 +319,8 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
   };
 
   const entry = mode === "login" || mode === "register";
-  const kakao = () => window.location.assign(`/api/auth/kakao${next ? `?next=${encodeURIComponent(next)}` : ""}`);
+  /* 카카오 로그인 화면은 iframe 안에서 열리지 않는다 — 휴대폰 틀 안이면 맨 위 창에서 이동한다(돌아온 화면은 다시 틀이 감싼다) */
+  const kakao = () => leavePhoneFrame(`/api/auth/kakao${next ? `?next=${encodeURIComponent(next)}` : ""}`);
   /* 보내는 동안 칸·로그인 단추는 disabled 대신 readOnly·aria-disabled로 둔다 — disabled면 누른 자리의 초점이 body로 떨어졌다(접근성 점검 2026-10-22). 다시 보내기는 submit의 busy가 막는다 */
   const mismatch = Boolean(passwordConfirm) && password !== passwordConfirm;
   const mismatchId = useId();

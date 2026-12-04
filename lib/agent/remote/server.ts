@@ -24,6 +24,7 @@ export async function agentIdentity(): Promise<AgentIdentity | null> {
 
 export const agentDeps: AgentDeps = {
   isOperator: (email) => isEditorPreviewAccount(email),
+  vaultStore: () => agentVaultStore(),
   async loadPlan(ownerHash, planId) {
     const state = await loadPlanState(ownerHash);
     return state.plans.find((plan) => plan.id === planId) ?? null;

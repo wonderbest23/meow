@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { AGENT_RECIPES } from "../lib/agent/recipes";
+import { EXPLORE_CATEGORIES, EXPLORE_TASKS, EXPLORE_TOOLS, exploreSentence, exploreStartHref, exploreTasksIn, type ExploreTask } from "../lib/explore/tasks";
+
+/*
+ * 둘러보기(/plan/explore)의 규칙 — 일감 표(lib/explore/tasks.ts)와 화면 소스로 본다(크롬 없이 PR 마다 돈다).
+ *   (a) '지금 되는 일'은 모두 [시작]이 자율 채팅(/plan/talk)으로 이어지고, 보낼 문장이 비어 있지 않다
+ *   (b) '준비 중'인 일은 시작되지 않는다 — 주소도 문장도 나오지 않고, 화면은 링크 대신 눌리지 않는 '준비 중'을 그린다
+ *   (c) 지어낸 숫자 · 후기가 없다 — 일감 표에 집계 칸(몇 명 · 별점 · 후기 · 인기)이 없고, 손님이 읽는 글에 숫자 자랑이 없다
+ *   (d) 표시가 실제와 맞는다 — 지금 되는 일은 열린 도구만 쓰고, 서버 브라우저를 쓰는 일 · 작업 설명서가 있는 일은 그 설명서가 열려 있을 때만 '지금 되는 일'
+ *   (e) 기관 제출 · 결제가 들어가는 일은 "제출 · 결제는 직접"을 글로 밝힌다
+ * 진짜로 눌러 보는 확인(375px 넘침)은 scripts/ui-rules.mjs 의 '둘러보기' 장면.
+ */
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const ready = EXPLORE_TASKS.filter((task) => task.status === "ready"), soon = EXPLORE_TASKS.filter((task) => task.status === "soon");
+
+// ── 표의 모양 ──
+{
+  assert.ok(EXPLORE_TASKS.length >= 24, `일감은 24개 이상(${EXPLORE_TASKS.length}개)`);
+  assert.equal(new Set(EXPLORE_TASKS.map((task) => task.id)).size, EXPLORE_TASKS.length, "일감 id 가 겹치지 않는다");
+  assert.equal(new Set(EXPLORE_TASKS.map((task) => task.title)).size, EXPLORE_TASKS.length, "일감 제목이 겹치지 않는다");
+  const categoryIds = new Set(EXPLORE_CATEGORIES.map((category) => category.id));
+  for (const task of EXPLORE_TASKS) {
+    assert.match(task.id, /^[a-z0-9-]{3,40}$/, `${task.id}: id 는 주소에 그대로 쓸 수 있는 글자만`);
+    assert.ok(categoryIds.has(task.category), `${task.id}: 분류(${task.category})가 분류 표에 있다`);
+    assert.ok(task.title.trim().length >= 4 && task.title.length <= 24 && !task.title.includes("\n"), `${task.id}: 제목은 한 줄(24자까지)`);
+    assert.ok(task.line.trim().length >= 8 && task.line.length <= 44 && !task.line.includes("\n"), `${task.id}: 설명은 한 줄(44자까지) — ${task.line.length}자`);
+    assert.ok(task.tools.length > 0 && task.tools.every((tool) => tool in EXPLORE_TOOLS), `${task.id}: 필요한 도구가 도구 표에 있다`);
+    assert.equal(new Set(task.tools).size, task.tools.length, `${task.id}: 도구가 겹치지 않는다`);
+  }
+  // 분류마다 일감이 있고, '추천'은 지금 되는 일만 보인다
+  for (const category of EXPLORE_CATEGORIES) assert.ok(exploreTasksIn(category.id).length >= 3, `${category.label}: 일감이 3개 이상`);
+  const featured = exploreTasksIn("featured");
+  assert.ok(featured.length >= 4 && featured.every((task) => task.status === "ready"), "추천에는 지금 되는 일만");
+  assert.deepEqual(exploreTasksIn("all").map((task) => task.id).sort(), EXPLORE_TASKS.map((task) => task.id).sort(), "전체에는 모든 일감");
+  // 어느 분류에서도 지금 되는 일이 준비 중인 일보다 앞에 온다
+  for (const id of ["all", "featured", ...categoryIds] as const) {
+    const order = exploreTasksIn(id).map((task) => task.status);
+    assert.ok(order.lastIndexOf("ready") < (order.indexOf("soon") === -1 ? Infinity : order.indexOf("soon")), `${id}: 지금 되는 일이 먼저`);
+  }
+  assert.ok(ready.length >= 8, `지금 되는 일이 8개 이상(${ready.length}개)`);
+}
+
+// ── (a) 지금 되는 일은 채팅으로 이어진다 · 문장이 비어 있지 않다 ──
+for (const task of ready) {
+  const sentence = exploreSentence(task.id), href = exploreStartHref(task);
+  assert.ok(sentence && sentence.trim().length >= 6, `${task.id}: 채팅에 보낼 문장이 있다`);
+  assert.equal(sentence, task.say, `${task.id}: 주소의 일감 번호로 같은 문장을 찾는다`);
+  assert.ok(sentence!.length <= 200 && !sentence!.includes("\n"), `${task.id}: 문장은 한 줄`);
+  assert.ok(href, `${task.id}: [시작] 주소가 있다`);
+  const url = new URL(href!, "https://oneulstart.com");
+  assert.equal(url.pathname, "/plan/talk", `${task.id}: [시작]은 자율 채팅으로 간다`);
+  assert.equal(url.searchParams.get("task"), task.id, `${task.id}: 주소에는 일감 번호만 싣는다`);
+  // 주소에 아무 글이나 실어 보낼 수 없다 — 문장은 표에서만 나온다(남이 만든 링크로 손님 계정이 말을 보내지 않게)
+  assert.deepEqual([...url.searchParams.keys()], ["task"], `${task.id}: 주소에 다른 값이 없다`);
+}
+
+// ── (b) 준비 중인 일은 시작되지 않는다 ──
+{
+  assert.ok(soon.length > 0, "준비 중인 일이 있다(이 규칙이 실제로 돈다)");
+  for (const task of soon) {
+    assert.equal(exploreStartHref(task), null, `${task.id}: 준비 중이면 [시작] 주소가 없다`);
+    assert.equal(exploreSentence(task.id), null, `${task.id}: 준비 중이면 일감 번호로도 문장이 나오지 않는다(주소를 직접 쳐도 시작되지 않는다)`);
+  }
+  assert.equal(exploreSentence("없는-일"), null, "표에 없는 번호");
+  assert.equal(exploreSentence(""), null, "빈 번호");
+  assert.equal(exploreSentence(null), null, "번호 없음");
+  // 상태를 속인 값이 들어와도(표 밖에서 만든 일감) 주소가 나오지 않는다
+  assert.equal(exploreStartHref({ ...soon[0], status: "soon", say: "해 줘" } as ExploreTask), null, "준비 중은 문장이 있어도 주소가 없다");
+  assert.equal(exploreStartHref({ ...ready[0], say: "   " } as ExploreTask), null, "문장이 비면 주소가 없다");
+  // 화면 — [시작]은 주소가 있을 때만 링크로, 없으면 눌리지 않는 '준비 중'(링크 · 단추가 아니다)
+  const screen = read("app/plan/explore/Explore.tsx");
+  assert.match(screen, /exploreStartHref\(task\)/, "화면은 표의 함수로 주소를 정한다");
+  assert.match(screen, /href \? <AppButton[^>]*href=\{href\}[^>]*>시작/, "주소가 있을 때만 [시작] 링크");
+  assert.match(screen, /: <StatusBadge tone="neutral">준비 중<\/StatusBadge>/, "없으면 '준비 중' 표시(눌리지 않는다)");
+  assert.equal(screen.split("/plan/talk").length, 1, "화면이 채팅 주소를 직접 만들지 않는다");
+  assert.ok(!/onClick=\{[^}]*task/.test(screen), "카드에 따로 누르는 길이 없다");
+}
+
+// ── (c) 지어낸 숫자 · 후기가 없다 ──
+{
+  const ALLOWED = ["id", "category", "title", "line", "say", "status", "tools", "featured", "recipeId", "selfSubmit"];
+  for (const task of EXPLORE_TASKS) for (const key of Object.keys(task)) assert.ok(ALLOWED.includes(key), `${task.id}: 표에 없는 칸 '${key}' — 집계 · 후기 칸은 실제 집계가 생기기 전에는 넣지 않는다`);
+  const source = read("lib/explore/tasks.ts").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.ok(!/\b(count|users|requests|requested|rating|stars|reviews?|popular|rank|likes|uses)\b\s*[:?]/i.test(source), "일감 표에 집계 · 별점 · 후기 · 순위 칸이 없다");
+  const BRAG = /\d[\d,.]*\s*(명|분|건|회|곳|개 사|%|만)|요청했|이용했|사용했|후기|별점|인기|많이 찾|1위|베스트|만족도|★|⭐/;
+  for (const task of EXPLORE_TASKS) assert.ok(!BRAG.test(`${task.title} ${task.line}`), `${task.id}: 글에 숫자 자랑 · 후기 말이 없다 — ${task.title} / ${task.line}`);
+  const screen = read("app/plan/explore/Explore.tsx").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.ok(!BRAG.test(screen), "화면 글에 숫자 자랑 · 후기 말이 없다");
+  assert.ok(!/toLocaleString|Math\.random|\.length\}\s*(명|건)/.test(screen), "화면이 숫자를 만들어 내지 않는다");
+}
+
+// ── (d) 표시가 실제와 맞는다 ──
+{
+  for (const task of ready) {
+    for (const tool of task.tools) assert.ok(EXPLORE_TOOLS[tool].open, `${task.id}: 지금 되는 일인데 아직 열리지 않은 도구(${EXPLORE_TOOLS[tool].label})가 필요하다`);
+    // 서버 브라우저는 지금 정해진 일(작업 설명서)에서만 돈다
+    if (task.tools.includes("browser")) assert.ok(task.recipeId, `${task.id}: 서버 브라우저를 쓰는 '지금 되는 일'은 열린 작업 설명서가 있어야 한다`);
+  }
+  for (const task of EXPLORE_TASKS) {
+    if (!task.recipeId) continue;
+    const recipe = AGENT_RECIPES.find((item) => item.id === task.recipeId);
+    assert.ok(recipe, `${task.id}: 작업 설명서 ${task.recipeId} 가 있다`);
+    assert.equal(task.status, recipe!.status === "ready" ? "ready" : "soon", `${task.id}: 작업 설명서(${recipe!.status})와 표시가 같다 — 설명서가 열리면 여기도 '지금 되는 일'로 바꾼다`);
+  }
+  assert.ok(Object.values(EXPLORE_TOOLS).some((tool) => !tool.open), "아직 열리지 않은 도구가 표에 있다(전화 · 예약 · 첨부 읽기)");
+}
+
+// ── (e) 제출 · 결제는 직접 ──
+{
+  const SELF = /제출|결제|신고|신청|납부|발행|계약|주문|예약|송금/;
+  for (const task of EXPLORE_TASKS) {
+    if (task.selfSubmit) assert.match(task.line, /직접/, `${task.id}: 제출 · 결제가 들어가는 일은 설명에 '직접'을 밝힌다 — ${task.line}`);
+    // 거꾸로 — 작업 설명서에 손님이 직접 하는 제출 · 결제가 적힌 일은 표시가 붙어 있어야 한다(표시는 설명서에서 나온다)
+    const actions = AGENT_RECIPES.find((item) => item.id === task.recipeId)?.customerActions ?? [];
+    if (actions.some((action) => /제출|결제|납부|발행|서명|계약|신고/.test(action))) assert.ok(task.selfSubmit, `${task.id}: 작업 설명서에 손님이 직접 하는 일(${actions.join(" · ")})이 있다 — selfSubmit 을 붙이고 설명에 '직접'을 밝힌다`);
+  }
+  assert.ok(EXPLORE_TASKS.filter((task) => task.selfSubmit).length >= 5 && EXPLORE_TASKS.some((task) => task.selfSubmit && SELF.test(task.line)), "제출 · 결제가 들어가는 일이 표에 있다(이 규칙이 실제로 돈다)");
+}
+
+// ── 화면 틀 — 기존 채팅과 같은 틀 · 로딩 모양 · 문 ──
+{
+  const page = read("app/plan/explore/page.tsx");
+  assert.match(page, /talkPageGate\(\)/, "자율 채팅과 같은 문을 쓴다(꺼져 있거나 운영자가 아니면 없는 화면)");
+  assert.match(page, /notFound\(\)/, "문이 닫혀 있으면 404");
+  assert.ok(existsSync(new URL("../app/plan/explore/loading.tsx", import.meta.url)), "로딩 모양이 있다");
+  const shell = read("components/talk-side-screen.tsx");
+  assert.match(shell, /import \{ TalkFrame \} from "..\/app\/plan\/talk\/TalkFrame"/, "기존 채팅과 같은 화면 틀(TalkFrame)을 그대로 쓴다");
+  const css = read("components/talk-side-screen.module.css") + read("app/plan/explore/explore.module.css");
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "색은 토큰(--app-*)만 쓴다");
+  // 피클(경쟁 제품)의 이름 · 문구를 가져오지 않는다
+  for (const path of ["lib/explore/tasks.ts", "app/plan/explore/Explore.tsx", "app/plan/explore/page.tsx", "components/talk-side-screen.tsx"]) assert.ok(!/피클|pickle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
+}
+
+console.log(`explore-tasks: ok (일감 ${EXPLORE_TASKS.length}개 — 지금 되는 일 ${ready.length} · 준비 중 ${soon.length})`);

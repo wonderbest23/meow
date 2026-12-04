@@ -73,7 +73,7 @@ async function main() {
   for (const text of [JSON.stringify({ vault }), String(vault), `${vault}`]) assert.ok(!text.includes(MARK_PASS) && /봉인된 금고/.test(text));
   const methods = Object.getOwnPropertyNames(SealedVault.prototype);
   assert.ok(!methods.some((name) => /^(get|read|reveal|open|decrypt|export|plain)/i.test(name)), `평문을 돌려주는 함수가 없다: ${methods.join(",")}`);
-  assert.deepEqual(methods.filter((name) => /^put/.test(name)).sort(), ["putLogin", "putSession"], "넣는 자리는 로그인 · 로그인 상태뿐(카드 번호 원문 자리 없음)");
+  assert.deepEqual(methods.filter((name) => /^put/.test(name)).sort(), ["putIdentity", "putLogin", "putSession"], "넣는 자리는 로그인 · 로그인 상태 · 본인확인 정보(이름 · 생년월일 · 휴대폰)뿐(카드 번호 · 주민등록번호 원문 자리 없음)");
   // 같은 사이트 · 종류는 하나 — 다시 넣으면 바뀐다
   await vault.putLogin("c1", "apply.test", "시험 사이트 로그인", { username: MARK_USER, password: MARK_PASS });
   assert.equal((await vault.refs("c1")).length, 1);

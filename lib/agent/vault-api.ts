@@ -1,4 +1,5 @@
 import { keepDaysFor } from "./connections";
+import { IDENTITY_SITE } from "./identity";
 import { AGENT_RUNNER_KEY_ENV } from "./remote/config";
 import { ownerAlias, runnerKeyMatches, usableRunnerKey } from "./remote/token";
 import { loginSaveAllowed } from "./run/site-policy";
@@ -11,7 +12,8 @@ import type { SealedRow, SealedStore } from "./vault-sealed/store";
  * 규칙:
  *   잠금       머리글 x-agent-key 가 AGENT_RUNNER_KEY 와 같아야 한다(없거나 틀리면 401). 열쇠 · 저장소가 없으면 503
  *   암호문만   이 서버에는 금고 열쇠(AGENT_VAULT_KEY)가 없다 — 받는 칸은 정해진 암호문 칸(base64)뿐이고, 다른 칸은 버린다
- *   종류       로그인 상태(session)만 받는다. 아이디 · 비밀번호(login)는 받지 않는다 — 비밀번호 원문은 암호문으로도 두지 않는다
+ *   종류       로그인 상태(session)와 본인확인 정보(identity — 자리 이름이 IDENTITY_SITE 인 한 줄, lib/agent/identity.ts)만 받는다.
+ *              아이디 · 비밀번호(login)는 받지 않는다 — 비밀번호 원문은 암호문으로도 두지 않는다
  *   사이트     로그인 상태를 받지 않는 사이트(정부 — site-policy.ts)의 줄은 거절한다
  *   남의 것    모든 읽기 · 쓰기 · 지우기는 owner(가명)로 좁힌다 — 남의 줄 번호를 대도 없는 줄(404)이다
  *   크기       요청 본문 256KB 까지(쿠키 묶음이 클 수 있다). 넘으면 413
@@ -57,13 +59,15 @@ function cleanItem(raw: unknown, now: Date): SealedRow | string {
   const item = raw as Record<string, unknown>;
   if (typeof item.id !== "string" || !UUID.test(item.id) || typeof item.owner !== "string" || !OWNER.test(item.owner)) return "bad_item";
   if (typeof item.site !== "string" || !SITE.test(item.site)) return "bad_item";
-  if (item.kind !== "session") return "kind_not_allowed";
-  if (!loginSaveAllowed(item.site)) return "site_not_saved";
+  // 본인확인 정보는 정해진 자리에만, 그 자리에는 본인확인 정보만 — 로그인 상태가 그 자리를 쓰거나 본인확인 정보가 사이트 자리를 쓰지 못한다
+  const kind = item.kind === "identity" && item.site === IDENTITY_SITE ? "identity" : item.kind === "session" && item.site !== IDENTITY_SITE ? "session" : null;
+  if (!kind) return "kind_not_allowed";
+  if (kind === "session" && !loginSaveAllowed(item.site)) return "site_not_saved";
   if (typeof item.keyVersion !== "string" || !KEY_VERSION.test(item.keyVersion)) return "bad_item";
   if (!b64(item.wrappedKey, 200) || !b64(item.wrapNonce, 40) || !b64(item.nonce, 40) || !b64(item.ciphertext, VAULT_BODY_MAX_BYTES * 2)) return "bad_item";
   const label = typeof item.label === "string" ? item.label.replace(/[\u0000-\u001f]/g, "").slice(0, 80) : "";
   // 만든 때는 이 서버의 시계로 적는다(작업 서버가 보낸 시각을 믿지 않는다)
-  return { id: item.id, customerId: item.owner, site: item.site, kind: "session", label, keyVersion: item.keyVersion, wrappedKey: item.wrappedKey, wrapNonce: item.wrapNonce, ciphertext: item.ciphertext, nonce: item.nonce, createdAt: now.toISOString(), lastUsedAt: null };
+  return { id: item.id, customerId: item.owner, site: item.site, kind, label, keyVersion: item.keyVersion, wrappedKey: item.wrappedKey, wrapNonce: item.wrapNonce, ciphertext: item.ciphertext, nonce: item.nonce, createdAt: now.toISOString(), lastUsedAt: null };
 }
 
 export async function vaultApi(request: VaultApiRequest, deps: VaultApiDeps): Promise<VaultApiReply> {
