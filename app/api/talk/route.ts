@@ -20,6 +20,7 @@ import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
 import { talkPhone } from "../../../lib/talk/calls-server";
+import { keepTurnAlive, talkFinishOnServerEnabled, TALK_FINISH_HEADER } from "../../../lib/talk/finish-turn";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -63,9 +64,10 @@ export async function POST(request: Request) {
   // 서버 기록 — 같은 말 번호면 한 줄. 시작 기록은 AI 를 기다리게 하지 않고, 끝 기록은 답을 닫기 전에 적는다
   const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message);
   const encoder = new TextEncoder(), abort = new AbortController();
-  request.signal.addEventListener("abort", () => abort.abort(), { once: true });
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
+  // 서버가 끝까지(명세 10 §12-5) — 스위치 + 서버 기록이 있으면 손님 연결이 끊겨도 AI 차례를 멈추지 않고 기록을 끝까지 적는다(lib/talk/finish-turn.ts)
+  const finishOnServer = talkFinishOnServerEnabled() && Boolean(recorder);
+  request.signal.addEventListener("abort", () => { if (!finishOnServer) abort.abort(); }, { once: true });
+  const turnWork = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
       let closed = false;
       // 손님에게 보인 글 · 카드 — 하나도 없이 실패한 차례는 하루 횟수에서 뺀다(lib/talk/limits.ts)
       const shown = { text: 0, cards: 0 };
@@ -116,10 +118,16 @@ export async function POST(request: Request) {
       await recorder?.finish(cut || abort.signal.aborted).catch(() => undefined);
       closed = true;
       try { controller.close(); } catch { /* 이미 닫힘 */ }
+  };
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const work = turnWork(controller);
+      if (finishOnServer) void keepTurnAlive(work);
+      return work;
     },
-    cancel() { abort.abort(); },
+    cancel() { if (!finishOnServer) abort.abort(); },
   });
-  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE, "X-Accel-Buffering": "no" } });
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE, "X-Accel-Buffering": "no", ...(finishOnServer ? { [TALK_FINISH_HEADER]: "1" } : {}) } });
 }
 
 /*

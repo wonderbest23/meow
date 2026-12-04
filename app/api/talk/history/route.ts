@@ -5,6 +5,7 @@ import { cleanTalkMessages } from "../../../../lib/talk/storage";
 import { talkGate } from "../../../../lib/talk/gate";
 import { talkHistoryServer } from "../../../../lib/talk/history-server";
 import { talkIdentity } from "../../../../lib/talk/server";
+import { talkFinishOnServerEnabled } from "../../../../lib/talk/finish-turn";
 
 export const runtime = "nodejs";
 
@@ -32,7 +33,8 @@ export async function GET(request: Request) {
   const history = talkHistoryServer();
   if (!history) return OFF();
   const read = await history.read(checked.ownerHash, planOf(new URL(request.url).searchParams.get("planId")));
-  return read ? NextResponse.json({ enabled: true, ...read }, { headers: NO_STORE }) : OFF();
+  // 만드는 중인 답 번호는 '서버가 끝까지' 스위치가 켜졌을 때만 준다(lib/talk/finish-turn.ts)
+  return read ? NextResponse.json({ enabled: true, ...read, ...(talkFinishOnServerEnabled() ? {} : { sending: [] }) }, { headers: NO_STORE }) : OFF();
 }
 
 export async function POST(request: Request) {

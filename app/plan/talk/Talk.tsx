@@ -18,6 +18,7 @@ import type { TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
+import { recoverTalkAnswer, TALK_FINISH_BAND, TALK_FINISH_HEADER, wakeableSleep } from "../../../lib/talk/finish-turn";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { approvalSaid } from "../../../lib/agent/run/approval";
 import { AppButton } from "../../../components/app-button";
@@ -125,7 +126,9 @@ function Conversation() {
     pushServerTalk(key, { messages: upload, ...(server.lastSeq ? { read: server.lastSeq } : {}) });
     // 다른 기기에서 한 대화를 처음 받았다 — 이어 하기 한 줄을 이제 보인다
     if (!saved.length && merged.length && resumeLine && !busy.current && !queue.current.length) setResume(resumeLine);
-  }, []);
+    // 서버가 끝까지(명세 10 §12-5 강제 종료) — 앱을 껐다 연 사이 아직 만드는 중인 답은 끝날 때까지 다시 받아 채운다(lib/talk/finish-turn.ts)
+    for (const id of server.sending ?? []) void recoverTalkAnswer({ answerId: id, read: () => fetchServerTalk(key), sleep: wakeableSleep, now: Date.now }).then((got) => { if (got && plan.current === key) update((current) => current.map((message) => (message.id === id ? got : message))); });
+  }, [update]);
   const patch = useCallback((id: string, change: (message: TalkMessage) => TalkMessage) => update((current) => current.map((message) => (message.id === id ? change(message) : message))), [update]);
 
   /*
@@ -221,6 +224,16 @@ function Conversation() {
       setDraft((current) => (current.trim() ? current : said.text)); setBand(why);
     };
     const fail = (text: string) => patch(reply.id, (message) => ({ ...message, text: message.text ? `${message.text}\n\n${text}` : backup ?? text, failed: !backup && !message.text && !message.cards?.length }));
+    /* 서버가 끝까지(명세 10 §12-5) — 흐름이 도중에 끊겨도 서버는 답을 마저 만든다. 실패 문구 · 칩 대신 띠를 띄우고 서버 기록에서 끝난 답을 받아 채운다(lib/talk/finish-turn.ts) */
+    let finish = false;
+    const recover = async () => {
+      setBand(TALK_FINISH_BAND);
+      // 끊긴 뒤 약 11초에 상태 줄 · 타자 중만 걷는다(10 §12-5 [실측] — 띠는 남는다)
+      const quiet = window.setTimeout(() => { setStreaming(null); setActivity(""); }, 11_000);
+      const got = await recoverTalkAnswer({ answerId: reply.id, read: () => fetchServerTalk(plan.current), sleep: wakeableSleep, now: Date.now });
+      window.clearTimeout(quiet); setBand("");
+      if (got) patch(reply.id, () => got); else fail(TALK_MESSAGES.failed);
+    };
     try {
       const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}) }) });
       if (!res.ok || !res.body) {
@@ -228,7 +241,7 @@ function Conversation() {
         const why = body?.error?.message;
         if (said.report) fail(why || TALK_MESSAGES.failed); else if (why) refused(why); else offline();
       } else {
-        reached = true;
+        reached = true; finish = res.headers.get(TALK_FINISH_HEADER) === "1";
         pending.current.delete(said.id); if (!pending.current.size) setCut(false);
         setSeen(said.id); setBand("");
         const reader = res.body.getReader(), decoder = new TextDecoder();
@@ -251,7 +264,7 @@ function Conversation() {
           for (const line of lines) { if (!line.trim()) continue; try { handle(JSON.parse(line) as TalkEvent); } catch { /* 읽지 못한 줄은 건너뛴다 */ } }
         }
       }
-    } catch { if (reached || said.report) fail(TALK_MESSAGES.failed); else offline(); }
+    } catch { if (reached && finish) await recover(); else if (reached || said.report) fail(TALK_MESSAGES.failed); else offline(); }
     // 아무 말도 카드도 없이 끝났으면(드문 일) 빈 말풍선을 남기지 않는다
     update((current) => current.filter((message) => message.id !== reply.id || message.text.trim() || message.cards?.length));
     busy.current = false; flying.current = null; setStreaming(null); setActivity(""); setSending(null);

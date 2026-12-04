@@ -222,7 +222,10 @@ export class TalkHistory {
   read(ownerHash: string, planId: string | null) {
     return this.safe("read", async () => {
       const listed = await this.store.list(ownerHash, planKeyOf(planId));
-      return { messages: listed.rows.map((row) => rowToMessage(row, this.now())), readSeq: listed.readSeq, lastSeq: listed.lastSeq };
+      const now = this.now();
+      // 아직 만드는 중인 AI 답(3분 안) — 흐름이 끊긴 화면이 끝날 때까지 다시 묻는다(lib/talk/finish-turn.ts)
+      const sending = listed.rows.filter((row) => row.role === "assistant" && row.status === "sending" && now - (Date.parse(row.at) || now) <= TALK_HISTORY_LIMITS.staleSendingMs).map((row) => row.clientMsgId);
+      return { messages: listed.rows.map((row) => rowToMessage(row, now)), readSeq: listed.readSeq, lastSeq: listed.lastSeq, sending };
     });
   }
   /** 말 하나를 적는다(같은 번호면 그대로). 손님 차례가 새로 생기면 대화당 상한을 맞추고, 가끔 오래된 대화를 지운다 */

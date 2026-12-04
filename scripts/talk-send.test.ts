@@ -81,7 +81,7 @@ async function main() {
     assert.ok(!/const offline = \(\) => \{[^}]*setDraft/.test(talk), "끊긴 말은 입력창에 되돌리지 않는다(말풍선이 남고 저절로 보낸다)");
     assert.match(talk, /const refused = \(why: string\) => \{[\s\S]*?message\.id !== said\.id[\s\S]*?setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\); setBand\(why\);/, "거절은 말풍선을 거두고 쓴 말을 입력창에, 까닭은 띠에");
     assert.match(talk, /if \(said\.report\) fail\(why \|\| TALK_MESSAGES\.failed\); else if \(why\) refused\(why\); else offline\(\);/, "서버가 까닭을 주면 거절, 아니면(연결 · 관문) 끊김");
-    assert.match(talk, /catch \{ if \(reached \|\| said\.report\) fail\(TALK_MESSAGES\.failed\); else offline\(\); \}/, "연결이 끊겨도 끊김으로(답을 받기 시작한 뒤면 답 실패)");
+    assert.match(talk, /catch \{ if \(reached && finish\) await recover\(\); else if \(reached \|\| said\.report\) fail\(TALK_MESSAGES\.failed\); else offline\(\); \}/, "연결이 끊겨도 끊김으로(답을 받기 시작한 뒤면 답 실패 — 서버가 끝까지 하는 차례면 서버 기록에서 채움, scripts/talk-finish.test.ts)");
     assert.ok(!/다시 보내기|data-talk-resend|data-talk-unsent/.test(talk), "[다시 보내기] · 빨간 까닭 줄이 없다");
     assert.match(talk, /filter\(\(message\) => !message\.sendError && !isIntro\(message\.id\)\)/, "닿지 못한 말 · 첫 대화 고정 글은 기록에서 뺀다");
   });
