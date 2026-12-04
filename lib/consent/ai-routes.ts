@@ -86,6 +86,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/talk/history", why: "대화 기록 받기 · 기기에만 있던 말 올리기(서버 저장소 — AI 를 부르지 않는다). AI 로 가는 말은 /api/talk 에서 동의를 먼저 거친다" },
   { path: "/api/talk/documents", why: "서류 묶음(zip) 내려받기(GET) — AI 를 부르지 않는다" },
   { path: "/api/talk/status", why: "대화 입구를 보일지 읽기(GET · 두 값) — AI 를 부르지 않는다" },
+  { path: "/api/talk/link-preview", why: "링크 미리보기(GET) — 말 안 주소 하나의 제목 · 대표 그림 주소만 읽는다(사설 · 내부 주소 막기). AI 를 부르지 않는다" },
 ];
 
 const patternCache = new Map<string, RegExp>();
