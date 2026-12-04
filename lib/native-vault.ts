@@ -4,6 +4,7 @@
  * 웹 브라우저(앱이 아님)에서는 끄기(offAll) · 기기 빼기만 된다 — 켜기 · 기간 바꾸기 · 새 열쇠 · 옮기기는 앱 부품이 서명 · 봉인해야 한다.
  */
 import { nativePlatform } from "./native-app";
+import { trustedNativeCaller } from "./native-caller";
 import { appDeviceId, plugin } from "./native-push";
 import { receiveOnNewPhone, sendFromOldPhone, type TransferNative, type TransferStep, type TransferView } from "./agent/vault-phone/transfer-flow";
 
@@ -21,7 +22,8 @@ export type VaultDevice = { deviceId: string; platform: "ios" | "android"; lastS
 export type VaultStatus = { userId: string; keyId: string | null; days: number; notAfter: string | null; line: "on" | "off" | "server"; deviceKeyId: string | null; waiting: boolean; inApp: boolean };
 
 const API = "/api/agent/phone-vault";
-const vault = () => plugin<VaultPlugin>("OneulVault");
+// 앱이 받아 주는 출처(우리 사이트)에서만 앱 부품을 부른다 — plugin() 도 거르지만 이 파일에서 문을 한 번 더 보이게(native-caller-gate)
+const vault = () => (typeof window !== "undefined" && trustedNativeCaller(window.location) ? plugin<VaultPlugin>("OneulVault") : null);
 async function send(url: string, body: unknown, method = "POST") {
   const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   return { status: res?.status ?? 0, body: (await res?.json().catch(() => ({}))) as Record<string, unknown> ?? {} };

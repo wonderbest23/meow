@@ -20,7 +20,7 @@ import styles from "./phone-vault.module.css";
  *   시트   허락 기간 1 · 3 · 7 · 14 · 30일(앱만 — 확인 창 + 생체) · 접근 끄기 · 기기 목록 [이 기기 빼기] · 새 열쇠 만들기(경고) · [모든 기기 금고 접근 끄기](웹에서도)
  *   단추는 공통 AppButton(agent-board 규칙) — className 은 자리 · 줄 배치만, 모양 값(C-11 · A-8)은 phone-vault.module.css 의 자리 규칙으로
  *   옮기기 새 휴대폰: 코드를 보여 준다 · 옛 휴대폰: 알림을 누르거나 앱을 열면 승인 카드 → 앱 확인 창 + 생체 → 코드 입력 창(앱)
- * 대입: 23 문서 C-11(시트 줄 묶음) · A-8(옮기기 카드) · C-8(문구, 피클 → 오늘창업). 스위치(PHONE_VAULT_ENABLED)가 꺼져 있으면 줄이 없다.
+ * 대입: 23 문서 C-11(시트 줄 묶음) · A-8(옮기기 카드) · C-8(문구, 참고 앱 → 오늘창업). 스위치(PHONE_VAULT_ENABLED)가 꺼져 있으면 줄이 없다.
  */
 type Card = { kind: "approve"; transfer: TransferView } | { kind: "step"; id: string; title: string; body?: string; code?: string } | { kind: "end"; title: string; body?: string };
 
