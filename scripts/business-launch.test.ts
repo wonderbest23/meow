@@ -98,17 +98,7 @@ async function main() {
       void request.continue();
     });
     await page.goto(`http://localhost:8083/plan/workspace?planId=${plan.id}`, { waitUntil: "networkidle0", timeout: 90000 });
-    await page.waitForSelector('[aria-label="사업 편집 모드"]');
-    await click(page, "전문가");
-    const priceGroup = await page.$$("summary"); for (const el of priceGroup) if (await el.evaluate(e => e.textContent === "가격과 비용")) await el.click();
-    await type(page, 'textarea[aria-label="판매 가격"]', "120,000원");
-    await click(page, "변경 내용 확인");
-    assert.ok(await page.$eval('[aria-label="사업 요약"]', el => el.textContent?.includes("99,000원") && el.textContent.includes("120,000원")));
-    await click(page, "변경 내용 저장");
-    await page.waitForFunction(() => document.body.textContent?.includes("사업 정보를 저장했어요"));
-    assert.equal(server.plans[0].sections["overview/summary"].markdown, "기존에 직접 수정한 본문");
-    assert.equal(readCoach(server.plans[0].answers)!.fields.find(f => f.key === "price")!.value, "120,000원");
-    await page.screenshot({ path: `artifacts/business-launch/expert-${width}.png` });
+    /* 사업 요약의 '기본 | 전문가' 전환과 그 수정 화면은 없앴다(2026-12-04 사장님: 모드 하나) — 사업 정보 직접 고치기는 계획서 화면의 공통 조건(BusinessConditionsPanel)에 남아 있다 */
     await click(page, "시작 준비");
     await click(page, "아니요, 고칠게요"); // 처음에는 대화에서 들은 내용으로 채운 확인 화면이 먼저 뜬다
     await click(page, "새로 사업을 시작해요"); await click(page, "다음");
@@ -135,7 +125,7 @@ async function main() {
     assert.equal(launch.records.operations.status, "skipped");
     assert.equal(Object.keys(server.plans[0].sections).length, 1);
     assert.deepEqual(errors, []);
-    console.log(`launch and expert UI ${width}: passed (mock APIs)`);
+    console.log(`launch UI ${width}: passed (mock APIs)`);
     await context.close();
   } } finally { await browser.close(); }
 }

@@ -269,15 +269,11 @@
 /* 지금 보는 예시는 흰 카드 없이 배경 위에 바로 — 새 대화 화면과 같은 느낌 */
 .sampleGroup[data-current] .sampleItem { border-color:transparent; background:transparent; box-shadow:none; padding-inline:4px; }
 .studio .chatCol { background:transparent; }
-.sampleItem em { margin-bottom:4px; padding:4px 12px; border-radius:999px; font-style:normal; font-size:.9375rem; font-weight:700; line-height:1.4; }
-.sampleItem em[data-kind="일반 모드"] { background:var(--app-hover); color:var(--app-text); }
-.sampleItem em[data-kind="전문가 모드"] { background:var(--app-text); color:var(--app-surface); }
 .sampleItem strong { font-size:1.0625rem; font-weight:700; line-height:1.5; }
 .sampleItem span { font-size:.9375rem; font-weight:500; line-height:1.5; color:var(--app-text); }
 .sampleItem small { font-size:.8125rem; line-height:1.5; color:var(--app-body); }
 .sampleGroup { display:grid; }
-.sampleGroup:not([data-open]) .sampleItem { grid-template-columns:auto 1fr auto; align-items:center; gap:10px; padding:12px 16px; }
-.sampleGroup:not([data-open]) .sampleItem em { margin:0; }
+.sampleGroup:not([data-open]) .sampleItem { grid-template-columns:1fr auto; align-items:center; gap:10px; padding:12px 16px; }
 .sampleGroup:not([data-open]) .sampleItem strong { font-size:.9375rem; font-weight:600; color:var(--app-body); }
 .sampleMore { width:20px; height:20px; color:var(--app-body); transition:transform .25s ease; }
 .sampleMore[data-open] { position:absolute; top:16px; right:16px; transform:rotate(180deg); }

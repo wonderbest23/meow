@@ -38,7 +38,6 @@ import { splitSectionEditMessage } from "../../../../lib/plan-builder/studio-pla
 
 /* 첫 인사는 세 길(아이디어 찾기 · 생각한 사업 · 이미 운영 중) 모두에 맞는 말로 — '새로 시작해볼까요?'는 운영 중인 사장님께 맞지 않았다(2026-11-16 점검) */
 export const ENTRY_GREETING = "안녕하세요! 오늘은 어떤 사업 이야기를 나눠 볼까요?";
-export const ENTRY_QUESTION = "지금 어느 단계세요?";
 const GREETING_TYPING_MS = 600;
 const GREETING_CHAR_MS = 28;
 
@@ -63,9 +62,8 @@ function CoachGreeting({ onReady }: { onReady: () => void }) {
   </div>;
 }
 
-export function EntryChoices({ disabled, onStart, initialMessage, coach = false, depth = "easy", aiReply }: { disabled: boolean; onStart: (mode: IntakeMode) => void; initialMessage?: string | null; coach?: boolean; aiReply?: ReactNode;
-  /** 대화 방식 — 입력창 안 작은 전환(일반 | 전문가)이 고른다. 예전의 큰 카드 두 장과 입력창 잠금은 없앴다(대표 승인 2026-11-14) — 처음부터 일반 모드로 바로 적는다 */
-  depth?: "easy" | "expert" }) {
+/* 대화 방식은 하나뿐이다(2026-12-04 사장님: 모드 고르기 없앰) — 처음부터 바로 적는다. 예전의 큰 카드 두 장 · 입력창 안 전환은 없앴다 */
+export function EntryChoices({ disabled, onStart, initialMessage, coach = false, aiReply }: { disabled: boolean; onStart: (mode: IntakeMode) => void; initialMessage?: string | null; coach?: boolean; aiReply?: ReactNode }) {
   const [greeted, setGreeted] = useState(false);
   const choices = [
     { mode: "exploring" as const, label: "아이디어를 찾고 있어요", Icon: Lightbulb },
@@ -82,20 +80,16 @@ export function EntryChoices({ disabled, onStart, initialMessage, coach = false,
       {initialMessage.split("\n").filter(line => line.trim()).map((line, index, lines) => <Fragment key={index}>
         <article className={styles.userMessage} data-coach-message="user"><p>{line}</p></article>
         {index === lines.length - 1 && <p className={styles.messageStatus}>이 기기에 보관 중</p>}
-        {depth === "easy" && (index === lines.length - 1 && aiReply ? aiReply : <div className={styles.assistantMessage}><ChatSpeaker /><p>{isGreetingOnly(line) ? <>안녕하세요! 오늘은 어떤 사업을 해 볼까요?<br />생각하고 있는 사업을 편하게 적어 주세요.</> : <>네, 이어서 도와드릴게요.<br />어떤 사업인지 한 줄로 적어 주시면 바로 시작할게요.</>}</p></div>)}
+        {index === lines.length - 1 && aiReply ? aiReply : <div className={styles.assistantMessage}><ChatSpeaker /><p>{isGreetingOnly(line) ? <>안녕하세요! 오늘은 어떤 사업을 해 볼까요?<br />생각하고 있는 사업을 편하게 적어 주세요.</> : <>네, 이어서 도와드릴게요.<br />어떤 사업인지 한 줄로 적어 주시면 바로 시작할게요.</>}</p></div>}
       </Fragment>)}</> : <CoachGreeting onReady={() => setGreeted(true)} />}
     {/*
-      * 일반 모드는 단계 · 업종을 고르게 하지 않고 하고 싶은 말을 바로 적게 한다(대표 결정 2026-11-14) — 적은 문장에서 업종을 찾고 나머지를 채우는 길은
+      * 단계 · 업종을 고르게 하지 않고 하고 싶은 말을 바로 적게 한다(대표 결정 2026-11-14) — 적은 문장에서 업종을 찾고 나머지를 채우는 길은
       * 이미 있다(입력창에 적으면 '생각한 사업이 있어요'로 시작). 정한 사업이 없거나 이미 운영 중인 사람을 위한 길만 작은 단추로 남긴다.
       */}
-    {(initialMessage || greeted) && depth === "easy" && <div className={`${styles.question} ${styles.chatQuestion}`}>
+    {(initialMessage || greeted) && <div className={`${styles.question} ${styles.chatQuestion}`}>
       {/* 인사 한 줄 + 입력칸만(2026-11-15 사장님: 적으라는 건지 고르라는 건지 헷갈린다) — 같은 말을 되풀이하던 질문 줄과 예시 줄은 빼고(예시는 입력칸 안내 글로), 다른 길 두 개는 작은 글 링크로 낮췄다 */}
       <h2 id="intake-entry-heading" className={styles.srOnly}>어떤 사업을 하고 싶으세요? 편하게 적어 주세요.</h2>
       <div className={styles.entryOther} role="group" aria-label="다른 시작"><button type="button" disabled={disabled} onClick={() => onStart("exploring")}>아직 정한 사업이 없어요</button><button type="button" disabled={disabled} onClick={() => onStart("operating")}>이미 운영 중이에요</button></div>
-    </div>}
-    {(initialMessage || greeted) && depth === "expert" && <div className={`${styles.question} ${styles.chatQuestion}`}>
-      <h2 id="intake-entry-heading">{ENTRY_QUESTION}</h2>
-      <div className={styles.chipRow} role="group" aria-label="대화 시작 선택지">{choices.map(({ mode, label }) => <button type="button" key={mode} className={styles.chip} disabled={disabled} onClick={() => onStart(mode)}>{label}</button>)}</div>
     </div>}
   </section>;
   return <section className={styles.entry} aria-labelledby="intake-entry-heading">
@@ -779,7 +773,7 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
       if (snapshot.intake.job?.kind === "design" && message.id === `${snapshot.intake.job.id}:reply` && snapshot.coach.design?.sourceRevision === (snapshot.coach.documentRevision ?? snapshot.coach.revision)) return null;
       // 사업 방향 요약 글(businessDesignReply)은 대화에 쌓지 않는다 — 앞 답을 고칠 때마다 한 벌씩 늘었다. 최신 방향은 아래 카드 한 곳에만 보인다.
       if (message.role === "assistant" && isDesignReplyText(message.text)) return null;
-      // 대화 방식 바꿈('일반 모드로 바꿨어요…') — 예전에 저장된 것도 숨긴다. 화면 상태는 대화 기록에 쌓지 않는다(2026-11-30)
+      // 예전 대화 방식 바꿈 말(id 끝이 ':depth') — 예전에 저장된 것도 숨긴다. 화면 상태는 대화 기록에 쌓지 않는다(2026-11-30)
       if (message.role === "assistant" && message.id.endsWith(":depth")) return null;
       if (replacedIndustry.has(message.id) || replacedAnswers.has(message.id)) return null;
       /*
@@ -863,7 +857,7 @@ export const FIRST_USER = "@first-user";
 export const FIRST_REPLY = "@first-reply";
 
 /**
- * 먼저 채운 값 안내의 '다르면 눌러서 고칠 수 있어요' — 일반 모드 대화 중에는 채운 값을 보이지 않아(2026-11-28) 누를 곳이 없었다.
+ * 먼저 채운 값 안내의 '다르면 눌러서 고칠 수 있어요' — 대화 중에는 채운 값을 보이지 않아(2026-11-28) 누를 곳이 없었다.
  * 예전에 저장된 대화도 같은 말로 보이게 화면에서 바꾼다(서버 문구는 intake-core 의 GUESS_NOTICE · ESTIMATE_NOTICE).
  */
 /** 먼저 채운 값 안내('나머지는 … 채웠어요') — 서버 문구는 intake-core 의 GUESS_NOTICE · ESTIMATE_NOTICE */

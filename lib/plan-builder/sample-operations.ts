@@ -53,8 +53,7 @@ const coffeeOperations = () => twoMonths("새벽커피", COFFEE_PERIODS, REPORT,
 
 /*
  * 퇴근길 반찬가게 예시 둘 — 결제한 사람이 두 달 쓴 모습(대표 요청 2026-11-14: 예시의 유지보수 칸이 '아직 기간 기록이 없어요'로 비어 보였다).
- * 수치는 지어낸 예시 값이고 각 예시 계획서의 값에 맞췄다: 일반 모드 15,000원 · 한 묶음 비용 7,500원 · 월 고정비 280만원(본전 약 457묶음),
- * 전문가 모드 17,000원 · 7,000원 · 330만원. 나간 돈 = 판 묶음 × 한 묶음 비용 + 월 고정비.
+ * 수치는 지어낸 예시 값이고 예시 계획서의 값에 맞췄다: 15,000원 · 한 묶음 비용 7,500원 · 월 고정비 280만원(본전 약 457묶음). 나간 돈 = 판 묶음 × 한 묶음 비용 + 월 고정비.
  */
 const banchanPeriods = (prefix: string, months: [orders: number, inquiries: number][], price: number, unitCost: number, fixed: number): Array<{ id: string; at: string; input: PeriodInput }> => [
   {
@@ -84,7 +83,6 @@ const banchanPeriods = (prefix: string, months: [orders: number, inquiries: numb
 ];
 const BANCHAN: Record<string, () => OperatingState> = {
   sample_banchan_easy: () => twoMonths("퇴근길 반찬가게", banchanPeriods("5b2e7c10-9a4d-4e31-b7f2-1c6d8e0a2f", [[380, 24], [470, 41]], 15_000, 7_500, 2_800_000), "5b2e7c10-9a4d-4e31-b7f2-1c6d8e0a2f03", "2026-11-02T09:10:00.000Z"),
-  sample_banchan_expert: () => twoMonths("퇴근길 반찬가게", banchanPeriods("5b2e7c10-9a4d-4e31-b7f2-1c6d8e0a3f", [[350, 21], [430, 37]], 17_000, 7_000, 3_300_000), "5b2e7c10-9a4d-4e31-b7f2-1c6d8e0a3f03", "2026-11-02T09:10:00.000Z"),
 };
 
 /** 예시 사업의 운영 기록 — 새벽커피와 퇴근길 반찬가게 둘은 두 달 기록과 리포트 하나, 다른 예시는 빈 기록 */

@@ -10,7 +10,7 @@ import chatUi from "../../../components/coach-chat-ui.module.css";
 
 /*
  * 완성 예시의 대화 기록(읽기 전용) — 이 계획서를 만들 때 실제로 오간 질문과 답을 대화 칸과 같은 모양으로 보인다(대표 요청 2026-11-14).
- * 일반 모드는 질문 몇 개와 '나머지는 채웠어요', 전문가 모드는 질문을 하나씩 다 답한 것이 그대로 보여 두 모드의 차이가 여기서 드러난다.
+ * 질문 몇 개와 '나머지는 채웠어요'가 그대로 보여, 몇 마디만 적어도 계획서가 나온다는 것이 여기서 드러난다.
  * 대화 상태가 없는 예전 예시는 그리지 않는다.
  */
 export default function SampleConversation({ planId }: { planId: string }) {

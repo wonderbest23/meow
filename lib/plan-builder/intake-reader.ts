@@ -4,7 +4,7 @@ import type { IntakeQuestion } from "./intake-questions";
 import type { IntakeValue } from "./intake-types";
 
 /*
- * 일반 모드 — 사용자가 적은 말 하나를 작은 AI가 읽어 사업 정보 표에서 고칠 칸을 알려 준다("AI가 읽고, 코드가 계산한다", 2026-11-16).
+ * 사용자가 적은 말 하나를 작은 AI가 읽어 사업 정보 표에서 고칠 칸을 알려 준다("AI가 읽고, 코드가 계산한다", 2026-11-16).
  * 설계 · 시험: docs/일반모드-AI읽기-설계-2026-11-16.md · docs/일반모드-AI읽기-시험-2026-11-16.md (Haiku 5.5, 60문제 중 59, 한 번 0.6원 · 평균 1.8초).
  * 여기는 읽기와 검사만 한다. 저장은 intake-core 의 applyRead, 스위치는 INTAKE_AI_READER(기본 꺼짐).
  */

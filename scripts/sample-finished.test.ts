@@ -5,8 +5,8 @@ import { launchStatus, launchSteps, readLaunch } from "../lib/plan-builder/busin
 import { sampleOperatingState } from "../lib/plan-builder/sample-operations";
 import type { Plan } from "../lib/plan-builder/plan-store";
 
-// 예시(퇴근길 반찬가게 둘)는 '결제한 사람이 두 달 쓴 모습' — 개업 준비는 끝난 단계와 남은 단계가 섞여 있고, 유지보수는 두 달 기록과 리포트 하나
-for (const id of ["sample_banchan_easy", "sample_banchan_expert"]) {
+// 예시(퇴근길 반찬가게)는 '결제한 사람이 두 달 쓴 모습' — 개업 준비는 끝난 단계와 남은 단계가 섞여 있고, 유지보수는 두 달 기록과 리포트 하나
+for (const id of ["sample_banchan_easy"]) {
   const doc = SAMPLE_DOCS.find(sample => sample.id === id)!;
   const plan = { id, title: doc.title, planType: doc.planType, createdAt: "", updatedAt: "", sections: {}, answers: sampleLaunchAnswers(id, doc.answers) } as unknown as Plan;
   const state = readLaunch(plan), statuses = Object.fromEntries(launchSteps(plan, state).map(step => [step.id, launchStatus(state, step)]));
