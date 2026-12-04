@@ -84,7 +84,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>말한 내용을 글자로 바꿔 입력칸에 넣을 때 사용해요.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>휴대폰 금고를 켜거나 허락 기간을 늘릴 때 본인인지 확인해요.</string>
+	<string>앱 잠금을 풀거나, 휴대폰 금고를 켜고 허락 기간을 늘릴 때 본인인지 확인해요.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 </dict>

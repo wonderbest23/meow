@@ -30,6 +30,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="oneulstart" android:host="chat" />
             </intent-filter>
+
+            <!-- 앱 링크 — oneulstart.com/plan/talk 주소(작업 알림 · 메일이 가리키는 대화)를 앱이 받는다. 확인 파일: /.well-known/assetlinks.json -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="oneulstart.com" android:pathPrefix="/plan/talk" />
+            </intent-filter>
         </activity>
 
         <!-- 파이어베이스 푸시 받는 곳(데이터 메시지만 — 화면 알림은 앱이 만든다) -->

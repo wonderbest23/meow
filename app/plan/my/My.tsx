@@ -7,6 +7,7 @@ import { ACCOUNT_CARD, isControl, isSoon, MY_MENU_GROUPS, type MenuRow } from ".
 import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
 import { MenuIcon } from "./MenuIcon";
 import { SoonRow } from "./SoonRow";
+import { AppOnlyRow } from "./AppOnlyRow";
 import styles from "./my.module.css";
 
 /*
@@ -26,15 +27,20 @@ export type MyConnection = { id: string; name: string };
 
 const Chevron = () => <ChevronRight className={styles.chev} size={20} aria-hidden="true" data-my-chev="" />;
 
+function RowLink({ row }: { row: Extract<MenuRow, { href: string }> }) {
+  return <Link className={styles.row} href={row.href} data-my-row={row.id}>
+    <MenuIcon name={row.icon} className={styles.rowIcon} />
+    <span className={styles.rowLabel} data-my-row-label="">{row.label}</span>
+    <Chevron />
+  </Link>;
+}
+
 function MenuRows({ rows }: { rows: ReadonlyArray<MenuRow> }) {
   return <div className={`${styles.card} ${styles.rows}`} data-my-group-rows="">
     {rows.map((row) => isControl(row) ? <div key={row.id} className={styles.controlRow} data-my-control={row.id}><MenuIcon name={row.icon} className={styles.rowIcon} />{row.control === "ai-consent" && <AiConsentRow />}</div>
       : isSoon(row) ? <SoonRow key={row.id} id={row.id} label={row.label} icon={row.icon} now={row.now} />
-      : <Link key={row.id} className={styles.row} href={row.href} data-my-row={row.id}>
-        <MenuIcon name={row.icon} className={styles.rowIcon} />
-        <span className={styles.rowLabel} data-my-row-label="">{row.label}</span>
-        <Chevron />
-      </Link>)}
+      : row.app ? <AppOnlyRow key={row.id}><RowLink row={row} /></AppOnlyRow>
+      : <RowLink key={row.id} row={row} />)}
   </div>;
 }
 

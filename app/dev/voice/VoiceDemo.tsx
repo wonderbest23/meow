@@ -6,6 +6,7 @@ import { createFakeSink, createFakeVoice, fakeAudio } from "../../../lib/voice/p
 import { createVoiceSession, type VoiceLine, type VoiceReply, type VoiceSession, type VoiceView } from "../../../lib/voice/session";
 import type { VoiceFailure } from "../../../lib/voice/types";
 import { VoiceButton } from "./VoiceButton";
+import { ensureMicrophone } from "../../../lib/native-device";
 import styles from "./voice.module.css";
 
 /*
@@ -43,6 +44,8 @@ export default function VoiceDemo({ live }: { live: { enabled: boolean; line: st
 
   async function start() {
     if (!scene || session.current) return;
+    // 📞 를 누른 직후 — 앱 안이면 마이크 권한(앱 설명 없이 곧바로 시스템 창, 실측 12-6). 웹 · 옛 앱은 그대로 지나간다
+    if (!(await ensureMicrophone())) return;
     const failures: VoiceFailure[] = scene.fail ? ["unreachable", "unreachable", "unreachable", "unreachable"] : ["unreachable"];
     const fake = createFakeVoice({ joinFailures: failures, pause: () => wait(110), charsPerChunk: 4 });
     const sink = createFakeSink(() => setLevel((value) => value + 1));
