@@ -1,0 +1,39 @@
+/*
+ * 보관함 탭 — 참고 앱 실측 2-6(lib/talk/measured.json files · createSheet · 1dp = 1px):
+ *   흰 바탕 · 좌우 16 · 제목 22 굵게
+ *   나눔 단추: 바탕 #F3F3F3 높이 42 · 안쪽 4 · 고른 칸 흰 34
+ *   빈 상태 가운데: 회색 아이콘 54 · 제목 17 #000 · 설명 두 줄 14 #B2B2B2
+ *   + 원 44 흰 · 테두리 #E1E1E1 · 오른쪽 16 · 탭 줄 위 15
+ *   만들기 시트 줄 88 · 사이 8 · 바탕 #FAFAFA · 아이콘 타일 48 흰 원 · 제목 16 굵게 · 설명 14 두 줄
+ * 실측 없는 값(이웃 실측에서): 나눔 모서리(알약) · 고른 칸 그림자 없음 · 파일 줄(56 · 타일 40 — 사람 줄 실측) · 날짜 라벨 13 #999(서랍 라벨) · 시트 줄 모서리 20 · 설명 회색 #7A7A7A.
+ */
+.screen { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: calc(100dvh - var(--talk-top) - 54px - 28px - env(safe-area-inset-bottom)); }
+.title { margin: 0; color: #000000; font-size: 22px; font-weight: 700; line-height: 28px; }
+.segment { box-sizing: border-box; display: flex; gap: 2px; height: 42px; padding: 4px; border-radius: 21px; background: #f3f3f3; }
+.segment button { flex: 1; height: 34px; padding: 0; border: 0; border-radius: 17px; background: transparent; color: #7a7a7a; font-size: 15px; font-weight: 600; cursor: pointer; }
+.segment button[aria-selected="true"] { background: #ffffff; color: #000000; }
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 0 72px; text-align: center; }
+.emptyIcon { width: 54px; height: 54px; color: #b2b2b2; }
+.emptyTitle { margin: 12px 0 0; color: #000000; font-size: 17px; font-weight: 700; line-height: 20px; }
+.emptyText { margin: 8px 0 0; color: #b2b2b2; font-size: 14px; line-height: 18px; white-space: pre-line; word-break: keep-all; }
+.groups { display: grid; gap: 8px; padding-bottom: 72px; }
+.day { margin: 8px 0 4px; color: #999999; font-size: 13px; font-weight: 400; }
+.item { display: flex; align-items: center; gap: 12px; min-height: 56px; min-width: 0; color: #000000; text-decoration: none; }
+.itemTile { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #f4f4f4; color: #4c4c4c; }
+.itemTile svg { width: 20px; height: 20px; }
+.itemText { display: grid; min-width: 0; }
+.itemText b { overflow: hidden; font-size: 16px; font-weight: 600; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.itemText small { color: #999999; font-size: 13px; line-height: 17px; }
+.media { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding-bottom: 72px; }
+.photo { display: block; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: #f4f4f4; }
+.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.plus { position: absolute; right: 16px; bottom: 15px; z-index: 13; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #000000; cursor: pointer; }
+.plus svg { width: 22px; height: 22px; }
+.kinds { display: grid; gap: 8px; }
+.kind { display: flex; align-items: center; gap: 12px; min-height: 88px; padding: 0 8px 0 14px; border-radius: 20px; background: #fafafa; color: #000000; text-decoration: none; }
+.kindTile { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #ffffff; color: #000000; }
+.kindTile svg { width: 22px; height: 22px; }
+.kindBody { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.kindTitle { font-size: 16px; font-weight: 700; line-height: 19px; }
+.kindText { color: #7a7a7a; font-size: 14px; line-height: 19px; word-break: keep-all; }
+.kindArrow { flex: none; width: 20px; height: 20px; color: #b2b2b2; }

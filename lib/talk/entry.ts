@@ -44,4 +44,10 @@ export function talkHomeRedirect(input: { entry: TalkEntry | null; pathname: str
 }
 
 /** 메뉴의 '대화' 줄이 지금 화면인가 */
+/**
+ * 대화 틀(TalkFrame — 아래 탭 줄 · ☰ 서랍)로 그리는 화면 = 아래 탭 줄의 다섯 칸(실측 순서). 이 표 하나를 탭 줄(TalkNav) · 기존 머리줄 끄기(PlanShell) · 휴대폰 상담 단추 끄기가 같이 본다.
+ * 새 칸을 더하면 여기에 한 줄 — 화면마다 주소를 따로 늘어놓다 사람 · 보관함에 기존 머리줄 · 상담 단추가 겹쳤다(2026-12-04). 규칙 시험: scripts/five-tabs-measured.test.ts
+ */
+export const TALK_FRAME_PATHS = [TALK_HOME, "/plan/explore", "/plan/people", "/plan/files", "/plan/my"] as const;
+export const onTalkFrame = (pathname: string) => TALK_FRAME_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 export const onTalkScreen = (pathname: string) => pathname === TALK_HOME || pathname.startsWith(`${TALK_HOME}/`) || pathname.startsWith(`${TALK_HOME}?`);

@@ -67,7 +67,7 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(/useAgentWorkRun\(/.test(cards) && /export function useAgentWorkRun\(/.test(remote) && /layout="inline"/.test(remote.slice(remote.indexOf("export function useAgentWorkRun("))), "자율 채팅의 일 카드는 채팅 안 펼침으로 연다");
   assert.ok(!/<dialog|showModal/.test(talk + cards), "자율 채팅 화면에는 dialog 가 없다(시트도 대화 위에 올라오는 영역)");
   assert.ok(/talkPageGate\(\)/.test(page) && /notFound\(\)/.test(page), "화면도 같은 문을 지난다(꺼져 있으면 없는 화면)");
-  assert.ok(/pathname\.startsWith\("\/plan\/talk"\)/.test(read("app/plan/PlanShell.tsx")), "자율 채팅은 화면 틀을 스스로 그린다");
+  assert.ok(/onTalkFrame\(pathname\)/.test(read("app/plan/PlanShell.tsx")), "자율 채팅은 화면 틀을 스스로 그린다(대화 틀 주소 표 — lib/talk/entry.ts)");
 }
 
 // ── 3) 카드마다 단추 하나 ──

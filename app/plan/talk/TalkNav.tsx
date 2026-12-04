@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FileText, Globe, LayoutGrid } from "lucide-react";
+import { CreditCard, FileText, Globe, LayoutGrid } from "lucide-react";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
 import { TALK_ENTRY_LABEL, TALK_HOME } from "../../../lib/talk/entry";
 import { TALK_PARTNER } from "./talk-partner";
@@ -9,18 +9,21 @@ import styles from "./frame.module.css";
 
 /*
  * 아래 탭 줄 · ☰ 서랍 — 참고 앱 실측(10 문서 2-1 · 2-3, 값은 lib/talk/measured.json · frame.module.css).
- *   탭 줄  우리에 있는 주 화면 셋만(대화 · 둘러보기 · 내 설정). 참고 앱의 사람 · 보관함은 우리에 없어 만들지 않는다.
- *          아이콘만(글자 없음 — 이름은 aria-label), 고른 칸은 검정 채운 아이콘 · 나머지는 회색 선 아이콘. 아이콘은 직접 그렸다(남의 아이콘을 쓰지 않는다).
+ *   탭 줄  참고 앱과 같은 다섯 칸 · 같은 순서(대화 · 둘러보기 · 사람 · 보관함 · 나 — 2026-12-04 21시 사장님 "하단바도 그렇고 다 가져와").
+ *          아이콘만(글자 없음 — 이름은 aria-label), 고른 칸은 검정 채운 아이콘 · 나머지는 회색 선 아이콘. 아이콘은 직접 그린 선 아이콘(사람 · 보관함은 lucide 의 users · inbox 모양 — ISC), 참고 앱 그림 파일은 쓰지 않는다.
  *   서랍   탭 목록이 먼저(고른 줄 회색 바탕). 새로 시작하기 · 대화 목록은 없다 — 대화는 하나로 이어진다.
- *          우리에게만 있는 화면(내 사업 · 사업계획서 · 홈페이지)은 그 아래 묶음으로 — 계획서 · 홈페이지는 지금 대화의 사업이 있을 때만.
+ *          우리에게만 있는 화면(사업 목록 · 사업계획서 · 홈페이지 · 결제 내역)은 그 아래 '내 사업' 묶음으로 — 계획서 · 홈페이지는 지금 대화의 사업이 있을 때만.
  * '대화' 입구는 한 화면에 한 벌: 대화 틀 안에서는 이 탭 줄 · 서랍, 기존 화면(BusinessAppChrome)에서는 위 메뉴 · 프로필 시트 첫 줄 '대화'(#579).
  *   대화 틀에는 기존 메뉴가 없어 둘이 같이 나오지 않는다. 이름 · 주소는 둘 다 lib/talk/entry.ts 한 곳에서 쓴다.
- * 규칙 시험: scripts/talk-frame-measured.test.ts · scripts/talk-entry.test.ts · scripts/ui-rules.mjs 규칙 ⑨
+ * 규칙 시험: scripts/talk-frame-measured.test.ts · scripts/five-tabs-measured.test.ts · scripts/talk-entry.test.ts · scripts/ui-rules.mjs 규칙 ⑨ · ⑫
  */
+/** 칸 주소는 lib/talk/entry.ts TALK_FRAME_PATHS 와 같은 순서(규칙 시험이 맞춰 본다) */
 export const TALK_TABS = [
   { id: "talk", label: TALK_ENTRY_LABEL, href: TALK_HOME },
   { id: "explore", label: "둘러보기", href: "/plan/explore" },
-  { id: "my", label: "내 설정", href: "/plan/my" },
+  { id: "people", label: "사람", href: "/plan/people" },
+  { id: "files", label: "보관함", href: "/plan/files" },
+  { id: "my", label: "나", href: "/plan/my" },
 ] as const;
 export type TalkTabId = (typeof TALK_TABS)[number]["id"];
 
@@ -29,6 +32,8 @@ function TabIcon({ id, on }: { id: TalkTabId; on: boolean }) {
   const common = { viewBox: "0 0 24 24", "aria-hidden": true, fill: on ? "currentColor" : "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   if (id === "talk") return <svg {...common}><path d="M12 3.5c4.97 0 9 3.36 9 7.5s-4.03 7.5-9 7.5c-.93 0-1.83-.12-2.67-.33L4.5 20l1.2-3.6C4.03 15.03 3 13.1 3 11c0-4.14 4.03-7.5 9-7.5z" /></svg>;
   if (id === "explore") return <svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5z" fill={on ? "#ffffff" : "none"} stroke={on ? "#ffffff" : "currentColor"} /></svg>;
+  if (id === "people") return <svg {...common}><circle cx="9" cy="8" r="3.6" /><path d="M2.6 20c.6-3.4 3.2-5.4 6.4-5.4s5.8 2 6.4 5.4z" /><path d="M15.6 4.7a3.4 3.4 0 0 1 0 6.6M18.2 14.8c1.8.8 3 2.6 3.2 5.2" fill="none" /></svg>;
+  if (id === "files") return <svg {...common}><path d="M5.6 5.2 2.8 12v6a2 2 0 0 0 2 2h14.4a2 2 0 0 0 2-2v-6l-2.8-6.8A2 2 0 0 0 16.6 4H7.4a2 2 0 0 0-1.8 1.2z" /><path d="M2.8 12h5l1.8 3h4.8l1.8-3h5" fill="none" stroke={on ? "#ffffff" : "currentColor"} /></svg>;
   return <svg {...common}><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.7-3.6 3.8-5.8 7.5-5.8s6.8 2.2 7.5 5.8z" /></svg>;
 }
 
@@ -58,6 +63,7 @@ export function TalkDrawer({ open, current, planId, onClose }: { open: boolean; 
         <Link href="/plan?view=all" className={styles.drawerRow}><LayoutGrid aria-hidden="true" />사업 목록</Link>
         {planId && <Link href={`/plan/document${query}`} className={styles.drawerRow}><FileText aria-hidden="true" />사업계획서</Link>}
         {planId && <Link href={`/plan/homepage${query}`} className={styles.drawerRow}><Globe aria-hidden="true" />홈페이지</Link>}
+        <Link href="/plan/me#me-payments" className={styles.drawerRow}><CreditCard aria-hidden="true" />결제 내역</Link>
       </nav>
     </aside>
   </>;

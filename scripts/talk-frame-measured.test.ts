@@ -6,7 +6,7 @@ import { TALK_ENTRY_LABEL, TALK_HOME } from "../lib/talk/entry";
  * 자율 채팅 화면의 틀과 부품은 참고 앱 실측값 그대로(2026-12-04 사장님: "추측으로 구현하면 절대 안 돼", "레이아웃도 그대로 따라가고, 없는 건 냅두고").
  * 실측 표: lib/talk/measured.json(저장소 밖 10 문서의 [실측] 값만). 이 시험은 소스 · CSS 가 그 표와 같은지 본다(크롬 없이 PR 마다).
  * 실제 화면에서 계산된 값(getComputedStyle)으로 다시 재는 것은 scripts/ui-rules.mjs 규칙 ⑨(375px · 412px).
- *   R-LAYOUT-1  아래 탭 줄: 높이 54 · 흰 바탕 · 위 경계선 없음 · 아이콘만 · 고른 칸 #000 채움 / 나머지 #B2B2B2 선 · 칸 72 · 우리에 있는 화면 셋(대화 · 둘러보기 · 내 설정)
+ *   R-LAYOUT-1  아래 탭 줄: 높이 54 · 흰 바탕 · 위 경계선 없음 · 아이콘만 · 고른 칸 #000 채움 / 나머지 #B2B2B2 선 · 칸 72 · 실측과 같은 다섯 칸(대화 · 둘러보기 · 사람 · 보관함 · 나 — scripts/five-tabs-measured.test.ts)
  *   R-LAYOUT-2  머리줄: 막대 바탕 없이 떠 있다 — 왼쪽 44 원(☰ → 서랍) · 가운데 로고 원 54 + 이름 알약 · 위 100 흰→투명 흐림. '새 대화' 단추 없음
  *   2-3         ☰ 서랍: 328 · 막 50% 검정 · 줄 48 · 고른 줄 #F2F2F2 r18 — 새 대화 · 대화 목록 없음. 우리에게만 있는 화면(내 사업 · 계획서 · 홈페이지)은 여기로
  *   R-BUBBLE-1~4  AI 말풍선 #F4F4F4 r20 안쪽 13/10 · 손님 말풍선 그림자 없음 r20(색은 우리 색) · 최대 너비 = 화면 − 12 − 42 · 같은 쪽 2 · 쪽 바뀜 12
@@ -57,12 +57,12 @@ async function main() {
     assert.equal(icon.width, px(M.tabBar.icon)); assert.equal(icon.height, px(M.tabBar.icon));
   });
 
-  await rule("R-LAYOUT-1 탭은 우리에 있는 화면 셋(대화 · 둘러보기 · 내 설정) · 글자 없음 · 고른 칸은 채운 아이콘", () => {
+  await rule("R-LAYOUT-1 탭은 실측 다섯 칸(대화 · 둘러보기 · 사람 · 보관함 · 나) · 글자 없음 · 고른 칸은 채운 아이콘", () => {
     const tabs = [...nav.matchAll(/\{ id: "(\w+)", label: (?:"[^"]+"|TALK_ENTRY_LABEL), href: (?:"([^"]+)"|TALK_HOME)/g)].map((hit) => [hit[1], hit[2] ?? TALK_HOME]);
     // '대화' 칸은 대화 입구(lib/talk/entry.ts — 기존 화면에서는 프로필 시트 첫 줄 '대화')와 같은 이름 · 주소를 한 곳에서 쓴다
     assert.match(nav, /\{ id: "talk", label: TALK_ENTRY_LABEL, href: TALK_HOME \}/, "'대화' 칸 = 대화 입구와 같은 이름 · 주소");
     assert.equal(TALK_ENTRY_LABEL, "대화");
-    assert.deepEqual(tabs, [["talk", "/plan/talk"], ["explore", "/plan/explore"], ["my", "/plan/my"]], "탭 셋 — 사람 · 보관함은 우리에 없어 만들지 않는다");
+    assert.deepEqual(tabs, [["talk", "/plan/talk"], ["explore", "/plan/explore"], ["people", "/plan/people"], ["files", "/plan/files"], ["my", "/plan/my"]], "탭 다섯 — 참고 앱 실측 순서(2026-12-04 21시 사장님 \"하단바도 그렇고 다 가져와\")");
     assert.deepEqual(M.tabBar.cells, tabs.map(([id]) => id));
     const bar = part(nav, "TalkTabBar");
     assert.match(bar, /aria-label=\{tab\.label\}/, "글자 대신 aria-label");
