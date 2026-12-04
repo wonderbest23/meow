@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
+import { cookies, headers } from "next/headers";
 import HomePage from "./home-page";
+import { getAuthenticatedUser } from "../lib/account-auth";
+import { isEditorPreviewAccount } from "../lib/landing/editor-preview";
+import { deviceOf, isAppRequest, playStoreUrl, webAppOnlyEnabled } from "../lib/landing/app-download";
+import { INTRO_SITE_PREVIEW_COOKIE, introSiteChoice, introSiteEnabled, type IntroSiteChoice } from "../lib/landing/intro-site";
 import { getPlatformLegalSettings } from "../lib/platform-legal/repository";
 import { homeFooterBusiness, type HomeFooterBusiness } from "../lib/platform-legal/footer";
+import { syntheticPreviewEnabled } from "../lib/synthetic-preview";
 
 /*
  * 첫 화면 — 서버 파일은 대표 주소(canonical)·구조화 데이터만 붙이고, 화면은 app/home-page.tsx(클라이언트)가 그린다.
@@ -33,12 +39,33 @@ async function footerBusiness(): Promise<HomeFooterBusiness | null> {
   }
 }
 
+/*
+ * 새 소개 화면 스위치(lib/landing/intro-site.ts) — 꺼져 있으면(기본) 로그인을 읽지도 않고 지금 첫 화면 그대로.
+ * 켜졌을 때만 운영자인지 본다. 합성 미리보기의 시험 쿠키(syn_intro=1)는 운영에서 보지 않는다.
+ * 웹은 앱으로만(WEB_APP_ONLY)이 켜지면 웹 브라우저는 모두 이 화면(앱 내려받기). 앱 안은 언제나 지금 첫 화면.
+ */
+async function introSite(): Promise<IntroSiteChoice> {
+  const off = { on: false, keepSignedIn: false };
+  try {
+    const preview = syntheticPreviewEnabled() && (await cookies()).get(INTRO_SITE_PREVIEW_COOKIE)?.value === "1";
+    if (!preview && !introSiteEnabled() && !webAppOnlyEnabled()) return off;
+    const userAgent = (await headers()).get("user-agent");
+    const inApp = isAppRequest(userAgent);
+    // 운영자 판별은 그것이 결과를 바꿀 때만(미리보기 · 웹은 앱으로만 · 앱 안이면 묻지 않는다)
+    const user = preview || inApp || webAppOnlyEnabled() ? null : await getAuthenticatedUser().catch(() => null);
+    const choice = introSiteChoice({ operator: isEditorPreviewAccount(user?.email), preview, inApp });
+    return { ...choice, device: deviceOf(userAgent), play: playStoreUrl() };
+  } catch {
+    return off;
+  }
+}
+
 export default async function Page() {
-  const business = await footerBusiness();
+  const [business, intro] = await Promise.all([footerBusiness(), introSite()]);
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ORGANIZATION_JSON_LD) }} />
-      <HomePage business={business} />
+      <HomePage business={business} intro={intro} />
     </>
   );
 }
