@@ -11,10 +11,10 @@ import styles from "./talk.module.css";
  *   마이크 권한(실측 §12-6): 앱 설명 없이 곧바로 브라우저 권한 창 · 처음 거절하면 아무 안내 없이 돌아옴 · 이미 막혀 있으면(denied) 시스템 알림창 하나(MIC_OFF_ALERT)
  *   누르면 듣기 시작 → 말한 글이 입력창에 들어간다(원래 글 뒤에). 다시 누르면 멈춤(받아쓰기 중지), Esc 는 취소(받아쓰기 취소 — 원래 글로). 보내는 것은 손님이 보내기 원으로
  *   단추 이름은 앱 코드 문자열 역할(명세 01 §2-5: 받아쓰기 · 받아쓰기 중지 · 받아쓰기 취소). 받아쓰는 동안의 화면 모양은 참고 앱 실측이 없어 바꾸지 않는다('실측 대기')
- *   빈 칸의 검정 원 = 음성 대화(📞)도 실측 대기 — 누른 뒤의 음성 대화 화면을 아직 재지 않았다. 그래서 원은 지금 그대로 보내기다
+ *   빈 칸의 검정 원 = 음성 대화(📞) — 음성 대화 화면 스위치(TALK_VOICE_CALL_ENABLED)가 켜진 운영자에게만(Talk.tsx · TalkVoiceCall.tsx, 화면 값은 23 C-10 대입). 꺼져 있으면 보내기 원 그대로
  * 소리는 어디에도 남지 않는다(브라우저가 처리하고 글만 받는다). 규칙 시험: scripts/talk-voice-phone.test.ts · scripts/ui-rules.mjs ⑭
  */
-export type TalkCallFeatures = { phone: boolean; voice: boolean; preview: boolean };
+export type TalkCallFeatures = { phone: boolean; voice: boolean; voiceCall?: boolean; preview: boolean };
 let cached: Promise<TalkCallFeatures> | null = null;
 /** 이 계정의 음성 · 전화 스위치(한 화면에서 한 번만 묻는다) */
 export function talkCallFeatures(): Promise<TalkCallFeatures> {

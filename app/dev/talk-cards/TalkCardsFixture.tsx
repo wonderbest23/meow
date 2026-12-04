@@ -5,6 +5,7 @@ import { AgentApprovalCard, type ApprovalView } from "../../../components/agent-
 import { AgentBrowserCard } from "../../../components/agent-browser-card";
 import { AgentChoiceCard, type ChoiceView } from "../../../components/agent-choice-card";
 import { AgentIdentityCard } from "../../../components/agent-identity-card";
+import { AgentVaultLoginCard } from "../../../components/agent-vault-login-card";
 import { TalkPill } from "../../../components/talk-pill";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
 import theme from "../../../components/workspace-theme.module.css";
@@ -61,6 +62,11 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-card-fixture="browser-live"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} since={Date.now() - 65_000} onOpen={() => undefined} /></div>
         <div className={styles.turn} data-card-fixture="browser-expired"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} expired onReopen={() => setSaid((list) => [...list, BROWSER_REOPEN_SAID])} reopened={said.length > 0} /></div>
         {said.map((text, index) => <div key={index} className={styles.mine}><p className={styles.me} data-talk-message="user" data-reopen-said="">{text}</p></div>)}
+        {/* 12-10 · 12-13 · 12-1 금고형 로그인 카드 — 대체된 옛 카드 · 펼침(대기) · 접힘 · 답한 뒤. 시험 사이트 · 저장은 가짜(어디에도 보내지 않는다) */}
+        <div className={styles.turn} data-card-fixture="vault-login-superseded"><AgentVaultLoginCard site="the-internet.herokuapp.com" state="superseded" /></div>
+        <div className={styles.turn} data-card-fixture="vault-login-pending"><AgentVaultLoginCard site="the-internet.herokuapp.com" onSave={pending} /></div>
+        <div className={styles.turn} data-card-fixture="vault-login-folded"><AgentVaultLoginCard site="the-internet.herokuapp.com" defaultFolded onSave={pending} /></div>
+        <div className={styles.turn} data-card-fixture="vault-login-saved"><AgentVaultLoginCard site="the-internet.herokuapp.com" state="saved" /><p className={styles.ai}>로그인 정보를 확인했어요. 바로 로그인해 볼게요.</p></div>
         {/* 우리에게만 있는 카드 — 사업계획서 만들기(승인 카드 부품) · 결과물 · 본인확인 · 보기 칩 · 다시 들어왔을 때 줄 */}
         <div className={styles.turn} data-card-fixture="plan-confirm"><TalkCardView {...ours} card={{ kind: "confirm-plan", id: "c1", planId: "p-preview", title: "사업계획서", line: "지금까지 정한 내용으로 만들어요.", revision: 1 }} /></div>
         <div className={styles.turn} data-card-fixture="result"><TalkCardView {...ours} card={{ kind: "result", id: "r1", planId: "p-preview", what: "plan", title: "사업계획서", line: "만들어 둔 계획서가 있어요.", href: "/plan/document?planId=p-preview" }} /></div>

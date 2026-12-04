@@ -13,6 +13,9 @@ import { readPlanQuarantine } from "./plan-builder/quarantine.server";
 import { projectReadTable } from "./plan-builder/quarantine-tables";
 import { planAccountLinkingEnabled } from "./plan-builder/account-linking";
 import { SYNTHETIC_UID_COOKIE, syntheticPreviewEnabled, syntheticPreviewUser } from "./synthetic-preview";
+import { PENDING_COOKIE, PENDING_MINUTES, accountProtectionEnabled, secondFactorNeeded, tokenClaims } from "./account-protection";
+import { loginSessionStore } from "./account-protection-store";
+import { isEditorPreviewAccount } from "./landing/editor-preview";
 
 function authConfiguration() {
   const url = process.env.SUPABASE_URL?.trim();
@@ -65,8 +68,18 @@ const SESSION_DAYS = 30;
  */
 const REMEMBER_COOKIE = "venture_remember";
 
-export async function setAccountSession(session: Session, remember = true) {
+/**
+ * 로그인 쿠키를 넣는다. 계정 보호(ACCOUNT_PROTECTION_ENABLED · 운영자)에서 2단계 인증을 켜 둔 계정의 aal1 세션이면 쿠키를 넣지 않고
+ * 10분짜리 '코드 대기' 쿠키에만 두고 "second_factor" 를 돌려준다 — 부른 쪽은 손님을 코드 화면(SECOND_FACTOR_PATH)으로 보낸다(lib/account-protection.ts)
+ */
+export async function setAccountSession(session: Session, remember = true): Promise<"ok" | "second_factor"> {
   const cookieStore = await cookies();
+  const config = authConfiguration();
+  if (config && accountProtectionEnabled() && isEditorPreviewAccount(session.user?.email) && await secondFactorNeeded({ url: config.url, apikey: config.key }, session.access_token)) {
+    cookieStore.set(PENDING_COOKIE, JSON.stringify({ a: session.access_token, r: session.refresh_token, m: remember ? 1 : 0 }), { ...cookieOptions, maxAge: PENDING_MINUTES * 60 });
+    return "second_factor";
+  }
+  cookieStore.delete(PENDING_COOKIE);
   // 유지를 끄면 만료를 주지 않는다 — 브라우저를 닫으면 사라지는 세션 쿠키가 된다
   const life = remember ? { maxAge: 60 * 60 * 24 * SESSION_DAYS } : {};
   /*
@@ -83,6 +96,7 @@ export async function setAccountSession(session: Session, remember = true) {
   } else {
     cookieStore.delete(REMEMBER_COOKIE);
   }
+  return "ok";
 }
 
 /** 이 브라우저가 '로그인 상태 유지'로 로그인했는지 */
@@ -112,7 +126,7 @@ export async function getAuthenticatedUser(): Promise<User | null> {
 
   if (accessToken) {
     const { data } = await auth.auth.getUser(accessToken);
-    if (data.user) return data.user;
+    if (data.user) return (await sessionRevoked(accessToken, data.user.email)) ? null : data.user;
   }
 
   /*
@@ -127,9 +141,22 @@ export async function getAuthenticatedUser(): Promise<User | null> {
     console.warn("[auth] session_refresh_failed", JSON.stringify({ code: failure?.code ?? "no_session", status: failure?.status ?? null, hadAccessCookie: !!accessToken }));
     return null;
   }
-  // 갱신할 때도 처음 선택한 유지 여부를 그대로 따른다
-  await setAccountSession(refreshed.data.session, await sessionRemembered());
-  return refreshed.data.user;
+  // 갱신할 때도 처음 선택한 유지 여부를 그대로 따른다(2단계 인증을 켠 뒤의 aal1 세션이면 코드 대기로 — 로그인되지 않은 것으로 본다)
+  if ((await setAccountSession(refreshed.data.session, await sessionRemembered())) === "second_factor") return null;
+  return (await sessionRevoked(refreshed.data.session.access_token, refreshed.data.user.email)) ? null : refreshed.data.user;
+}
+
+/**
+ * 로그인된 기기에서 '끊기'한 세션인가(계정 보호 스위치 + 운영자만 본다 — 아니면 표를 읽지 않는다).
+ * 끊긴 세션이면 로그인 서버에서도 이 세션을 끝내고 쿠키를 지운다
+ */
+async function sessionRevoked(accessToken: string, email: string | null | undefined): Promise<boolean> {
+  if (!accountProtectionEnabled() || !isEditorPreviewAccount(email)) return false;
+  const { sessionId } = tokenClaims(accessToken);
+  if (!sessionId || !(await loginSessionStore().revoked(sessionId).catch(() => false))) return false;
+  await createServerAuthClient().auth.admin.signOut(accessToken, "local").catch(() => undefined);
+  await clearAccountSession().catch(() => undefined);
+  return true;
 }
 
 export async function currentGuestHash() {

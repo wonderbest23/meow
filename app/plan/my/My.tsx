@@ -44,7 +44,7 @@ function MenuRows({ rows }: { rows: ReadonlyArray<MenuRow> }) {
   </div>;
 }
 
-export default function My({ usage, connections, email }: { usage: { percent: number | null; headline: string; detail: string }; connections: ReadonlyArray<MyConnection> | null; email: string | null }) {
+export default function My({ usage, connections, email, operatorRows = [] }: { usage: { percent: number | null; headline: string; detail: string }; connections: ReadonlyArray<MyConnection> | null; email: string | null; /** 운영자 + 새 스위치일 때만 개인정보 · 보안 묶음 끝에 붙는 줄(연결 권한 · 공유 · 금고 사용 기록 · 계정 보호) */ operatorRows?: ReadonlyArray<MenuRow> }) {
   const connected = connections?.length ?? null;
   return <TalkSideScreen title={MY_TITLE} current="my" tone="gray">
     <div className={styles.screen} data-my-screen="">
@@ -74,7 +74,7 @@ export default function My({ usage, connections, email }: { usage: { percent: nu
           <span className={styles.noteText} data-my-note-text=""><b>{group.note.title}</b><span>{group.note.line}</span></span>
           <Chevron />
         </Link>}
-        <MenuRows rows={group.rows} />
+        <MenuRows rows={group.id === "privacy" ? [...group.rows, ...operatorRows] : group.rows} />
       </section>)}
 
       <Link className={`${styles.card} ${styles.account}`} href={ACCOUNT_CARD.href} data-my-section="account" data-my-row={ACCOUNT_CARD.id}>

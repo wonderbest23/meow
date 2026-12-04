@@ -303,9 +303,11 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
           setMessage(result.message ?? "계정을 만들었어요. 로그인해 주세요.");
         }
       } else {
-        await payload(await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, remember }) }));
+        const login = await payload<{ secondFactor?: boolean; next?: string }>(await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, remember }) }));
         setPassword("");
         rememberLocally(remember, email);
+        // 2단계 인증을 켠 계정 — 코드 화면에서 6자리를 넣으면 로그인이 끝난다(lib/account-protection.ts)
+        if (login.secondFactor && login.next === "/account/second-factor") { window.location.assign(`${login.next}${next ? `?next=${encodeURIComponent(next)}` : ""}`); return; }
         // 하던 작업으로 돌려보낸다 — 로그인만 하고 갇히지 않게
         goNext();
         return;

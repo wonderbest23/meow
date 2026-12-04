@@ -1,5 +1,6 @@
 import { connectionGuide, connectionStartable, findConnection, type AgentConnection } from "../../../lib/agent/connections";
 import { cleanIdentity, type IdentityFacts } from "../../../lib/agent/identity";
+import type { RunnerSaveResult } from "../../../lib/agent/vault-login/runner-save";
 import { findRecipe } from "../../../lib/agent/recipes";
 import { BROWSER_GONE, CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, HANDOVER_TIMING } from "../../../lib/agent/remote/handover";
 import { LIVE_INPUT_LIMITS, LIVE_INPUTS, parseHumanInput } from "../../../lib/agent/remote/input";
@@ -17,6 +18,7 @@ import { RTC_LIMITS, type RtcFactory, type RtcSession } from "./rtc";
 import type { AgentTask, Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
 import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
+import { cleanPermissionTable } from "../../../lib/agent/connection-settings";
 
 /*
  * 작업 서버(server 모드)의 규칙 — 누가 무엇을 부를 수 있는지, 얼마나 돌 수 있는지. 네트워크 · 브라우저 · 파일을 직접 쓰지 않는다
@@ -35,6 +37,9 @@ import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
  *     GET  /runs/:id → 상태(owner 포함 · 화면 그림과 입력 내용 없음)   POST /runs/:id/stop
  *     POST /identity {owner, identity:{name, birth, phone}} → {ok:true} — 본인확인 정보를 금고에 잠가 둔다(lib/agent/identity.ts). 이 서버만 금고 열쇠를 갖는다.
  *          받은 값은 금고에 넣는 것 말고 어디에도(로그 · 요약 · 상태) 쓰지 않는다. 금고가 꺼져 있으면 503 {error:"vault_off"} · 모양이 틀리면 400(어느 칸인지만)
+ *     GET  /vault/item → {ok:true, vault} — 금고형 로그인을 맡을 수 있는가(값은 오가지 않는다)
+ *     POST /vault/item {owner, item} → {ok:true, saved:[겉모습]} — 금고형 로그인(사이트 아이디 · 비밀번호 · 2단계 키 · 앱 비밀번호 · API 키 · 주소 · 전화 — lib/agent/vault-login).
+ *          비밀 칸은 손님 브라우저가 이 서버 공개키로 잠근 상자다 — 이 서버가 열어 곧바로 금고에 봉인한다. 스위치 · 열쇠가 없으면 503 {error:"vault_off"} · 모양이 틀리면 400(어느 칸인지만)
  *     GET  /healthz → 열쇠 없이 {ok:true} 만
  *     where:"device"(작업 · 자유 과제) — 손님 휴대폰 안 브라우저로 연다(lib/agent/device). 서버 크롬을 띄우지 않고, 엔진의 걸음은 device=1 로 붙은 손님 기기가 실행한다.
  *          금고(로그인 상태 · 본인확인)를 쓰지 않는다 — 로그인 · 인증은 손님이 자기 휴대폰에서 직접. 연결하기에는 쓰지 않는다(400)
@@ -164,6 +169,8 @@ export type CoreDeps = {
   sealedFor?: (owner: string, runId?: string) => SealedAccess;
   /** 본인확인 정보를 금고에 넣는 길 — 없으면(금고 꺼짐) 받지 않는다 */
   saveIdentity?: (owner: string, facts: IdentityFacts) => Promise<void>;
+  /** 금고형 로그인 항목을 여는 · 넣는 길(lib/agent/vault-login/runner-save.ts) — 없으면(스위치 꺼짐 · 열쇠 없음) 받지 않는다 */
+  saveVaultItem?: (owner: string, item: unknown) => Promise<RunnerSaveResult>;
   /** 검증 전용 스위치가 켜졌을 때 갈 곳(컨테이너 안 가짜 사이트) — 연결하기도 그 사이트의 로그인 화면(start + "login")으로 간다 */
   verifyTarget?: { allow: readonly string[]; start: string };
   recipes?: (id: string) => AgentRecipe | undefined;
@@ -320,6 +327,8 @@ export class RunnerCore {
       // 본인확인 정보를 맡을 수 있는가(금고가 켜져 있는가) — 값은 오가지 않는다
       else if (req.method === "GET" && req.path === "/identity") { route = "/identity"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveIdentity) } }; }
       else if (req.method === "POST" && req.path === "/identity") { route = "/identity"; reply = await this.saveIdentity(await req.body()); }
+      else if (req.method === "GET" && req.path === "/vault/item") { route = "/vault/item"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveVaultItem) } }; }
+      else if (req.method === "POST" && req.path === "/vault/item") { route = "/vault/item"; reply = await this.saveVaultItem(await req.body()); }
       else if (req.method === "GET" && id && parts.length === 2) { route = "/runs/:id"; runId = id; const found = this.lookup(id); reply = found ? { status: 200, body: { ...found, seenAt: this.seenAt(id) } } : { status: 404, body: { error: "not_found" } }; }
       else if (req.method === "POST" && id && parts.length === 3 && parts[2] === "answer") {
         // 승인 요청 카드의 답 — 대기 중인 그 카드이고 종류에 맞는 답일 때만 먹는다(엔진이 확인)
@@ -360,6 +369,16 @@ export class RunnerCore {
     if (!clean.ok) return { status: 400, body: { error: "bad_identity", field: clean.field } };
     try { await this.deps.saveIdentity(raw.owner, clean.facts); } catch { return { status: 502, body: { error: "vault_unavailable" } }; }
     return { status: 200, body: { ok: true } };
+  }
+
+  /** 금고형 로그인 항목 받기 — 열어서 금고에 넣고 끝. 값은 이 함수 밖으로 나가지 않는다(답 · 로그에 없음) */
+  private async saveVaultItem(raw: unknown): Promise<HttpReply> {
+    if (!isObject(raw) || typeof raw.owner !== "string" || !OWNER.test(raw.owner)) return { status: 400, body: { error: "bad_request" } };
+    if (!this.deps.saveVaultItem) return { status: 503, body: { error: "vault_off" } };
+    let result: RunnerSaveResult;
+    try { result = await this.deps.saveVaultItem(raw.owner, raw.item); } catch { return { status: 502, body: { error: "vault_unavailable" } }; }
+    if (!result.ok) return { status: 400, body: { error: "bad_item", field: result.field } };
+    return { status: 200, body: { ok: true, saved: result.saved } };
   }
 
   private async startRun(raw: unknown): Promise<HttpReply> {
@@ -421,6 +440,8 @@ export class RunnerCore {
     const target = { allow: plan.allow };
     // 단계 — 세 값 가운데 하나만 받고, 아니면 기본 단계(lib/prefs/autonomy.ts normalizeAutonomy). 결제 · 제출 · 비밀 칸 · 주소 규칙은 단계와 상관없이 guard 가 지킨다
     const autonomy = normalizeAutonomy(raw.autonomy);
+    // 연결별 권한 표 — 있을 때만(스위치 꺼짐 · 예전 사이트는 싣지 않는다). 모르는 칸은 버리고, 버린 칸은 기본 '묻기'(lib/agent/connection-settings.ts)
+    const connectionModes = raw.permissions === undefined || raw.permissions === null ? null : cleanPermissionTable(raw.permissions);
     // 어디서 열까 — device 면 서버 크롬 대신 손님 휴대폰 안 브라우저(같은 엔진 · 같은 걸음). 모르는 값 · 연결하기는 거절
     if (raw.where !== undefined && (raw.where !== "device" || plan.connect)) return { status: 400, body: { error: "bad_where" } };
     const device = raw.where === "device";
@@ -447,12 +468,12 @@ export class RunnerCore {
       live.run = new AgentRun({
         id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now, ...(device ? { where: "device" as const } : {}),
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
-        ...(connect ? { pin: true } : { autonomy }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
+        ...(connect ? { pin: true } : { autonomy, ...(connectionModes ? { connectionModes } : {}) }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
         // 연결하기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
         brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
         // 기기 안 브라우저는 금고를 쓰지 않는다 — 로그인 상태는 손님 휴대폰에 남고, 본인확인 · 인증번호는 손님이 직접
-        ...(device ? {} : { sealed: this.deps.sealedFor?.(owner, id) }), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
+        ...(device ? {} : { sealed: this.deps.sealedFor?.(owner, id) }), ...(this.deps.saveVaultItem && !connect && !device ? { vaultLogin: true } : {}), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
         ...(connect ? { connect: { site: connect.site, label: `${connect.connection.name} 로그인`, cookieSite: connect.cookieSite } } : {}),
         // 저장해 둔 로그인 상태 — 이 일의 사이트에 속한 것만 되돌린다. 검증 전용 스위치에서는 모든 일이 가짜 사이트로 가므로 저장된 로그인도 모두 그 사이트 것이다
         ...(verify ? { sessions: { matches: () => true, cookieSite: () => verify.allow[0] } } : {}),

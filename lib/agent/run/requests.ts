@@ -1,4 +1,5 @@
 import type { HandoffReason } from "../types";
+import { scopeHost } from "../vault-login/scope";
 import { cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb, type ApprovalPair } from "./approval";
 
 /*
@@ -56,9 +57,11 @@ export type AgentRequest = {
   verb?: string;
   /** approve: 화면에 채워진 칸의 이름–값(민감한 칸 · 값은 뺀 것 — approval.ts approvalPairs) */
   pairs?: ApprovalPair[];
+  /** login: 금고형 로그인 카드로 받는다 — 그 사이트(호스트). 손님이 카드에 넣은 값은 이 장부를 지나지 않고 금고로 간다(lib/agent/vault-login) */
+  vault?: string;
   closedAt?: number;
 };
-export type RequestSpec = Pick<AgentRequest, "kind" | "reason" | "message"> & Partial<Pick<AgentRequest, "screen" | "app" | "offerSave" | "retry" | "site" | "verb" | "pairs">> & { /** 보기의 글 — 번호(id)는 장부가 붙인다 */ options?: readonly string[] };
+export type RequestSpec = Pick<AgentRequest, "kind" | "reason" | "message"> & Partial<Pick<AgentRequest, "screen" | "app" | "offerSave" | "retry" | "site" | "verb" | "pairs" | "vault">> & { /** 보기의 글 — 번호(id)는 장부가 붙인다 */ options?: readonly string[] };
 
 /** 종류마다 받는 답 — 표에 없는 답은 버린다 */
 const ACCEPTS: Record<RequestKind, ReadonlyArray<RequestAction>> = {
@@ -111,6 +114,7 @@ export function cleanRequest(raw: unknown): AgentRequest | null {
     id: input.id, kind, status, reason, message: String(input.message ?? "").slice(0, 300), since: Number(input.since) || 0, screen: input.screen === true,
     ...(options.length ? { options } : {}), ...(typeof input.app === "string" ? { app: input.app.slice(0, 20) } : {}), ...(input.offerSave === true ? { offerSave: true } : {}), ...(input.retry === true ? { retry: true } : {}),
     ...(site ? { site } : {}), ...(verb ? { verb } : {}), ...(pairs.length ? { pairs } : {}),
+    ...(kind === "login" && typeof input.vault === "string" && scopeHost(input.vault) ? { vault: scopeHost(input.vault) } : {}),
     ...(typeof input.closedAt === "number" ? { closedAt: input.closedAt } : {}),
   };
 }
@@ -129,6 +133,7 @@ export class RequestBook {
       id: `req-${++this.seq}`, kind: spec.kind, status: "pending", reason: spec.reason, message: spec.message, since: at, screen: spec.screen ?? SCREEN[spec.kind],
       // approve 는 [승인, 거절] 두 단추(id 가 곧 답) · choice 는 보기마다 번호
       ...(spec.options?.length ? { options: spec.options.slice(0, 6).map((label, index) => ({ id: spec.kind === "approve" ? (index === 0 ? "approve" : "decline") : `o${index + 1}`, label })) } : {}), ...(spec.app ? { app: spec.app } : {}), ...(spec.offerSave ? { offerSave: true } : {}), ...(spec.retry ? { retry: true } : {}),
+      ...(spec.kind === "login" && spec.vault ? { vault: spec.vault } : {}),
       ...(spec.kind === "approve" && spec.site ? { site: spec.site } : {}), ...(spec.kind === "approve" && spec.verb ? { verb: spec.verb } : {}), ...(spec.kind === "approve" && spec.pairs?.length ? { pairs: spec.pairs.map((pair) => ({ ...pair })) } : {}),
     };
     this.items.push(request);

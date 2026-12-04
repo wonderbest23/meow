@@ -4,7 +4,8 @@ import { AGENT_RUNNER_KEY_ENV } from "./remote/config";
 import { ownerAlias, runnerKeyMatches, usableRunnerKey } from "./remote/token";
 import { loginSaveAllowed } from "./run/site-policy";
 import type { VaultWireItem, VaultWireMeta } from "./vault-sealed/remote-store";
-import type { SealedRow, SealedStore } from "./vault-sealed/store";
+import { ADDRESS_SITE, PHONE_SITE, vaultLoginEnabled } from "./vault-login/items";
+import type { SealedKind, SealedRow, SealedStore } from "./vault-sealed/store";
 
 /*
  * 금고 API(서버끼리) — 작업 서버가 로그인 상태의 암호문 한 줄을 읽고 · 쓰고 · 지우는 길. /api/agent/vault/items 가 부르는 한 곳.
@@ -13,7 +14,9 @@ import type { SealedRow, SealedStore } from "./vault-sealed/store";
  *   잠금       머리글 x-agent-key 가 AGENT_RUNNER_KEY 와 같아야 한다(없거나 틀리면 401). 열쇠 · 저장소가 없으면 503
  *   암호문만   이 서버에는 금고 열쇠(AGENT_VAULT_KEY)가 없다 — 받는 칸은 정해진 암호문 칸(base64)뿐이고, 다른 칸은 버린다
  *   종류       로그인 상태(session)와 본인확인 정보(identity — 자리 이름이 IDENTITY_SITE 인 한 줄, lib/agent/identity.ts)만 받는다.
- *              아이디 · 비밀번호(login)는 받지 않는다 — 비밀번호 원문은 암호문으로도 두지 않는다
+ *              아이디 · 비밀번호(login)는 받지 않는다 — 비밀번호 원문은 암호문으로도 두지 않는다.
+ *              단 금고형 로그인 스위치(AGENT_VAULT_LOGIN_ENABLED="1" — lib/agent/vault-login/items.ts)가 켜지면 login · totp · app_password · api_key · address · phone 도 받는다
+ *              (손님이 로그인 카드에 직접 넣고 [로그인]을 누른 값 — 작업 서버가 잠근 암호문만). 주소 · 전화는 정해진 자리에만
  *   사이트     로그인 상태를 받지 않는 사이트(정부 — site-policy.ts)의 줄은 거절한다
  *   남의 것    모든 읽기 · 쓰기 · 지우기는 owner(가명)로 좁힌다 — 남의 줄 번호를 대도 없는 줄(404)이다
  *   크기       요청 본문 256KB 까지(쿠키 묶음이 클 수 있다). 넘으면 413
@@ -53,16 +56,25 @@ export async function liveVaultRows(store: SealedStore, owner: string, now: Date
   return kept;
 }
 
+/** 금고형 로그인 종류(스위치가 켜졌을 때만) — 주소 · 전화는 정해진 자리, 나머지는 본인확인 · 주소 · 전화 자리가 아닌 곳 */
+function loginKind(kind: unknown, site: string, env: Record<string, string | undefined>): SealedKind | null {
+  if (!vaultLoginEnabled(env)) return null;
+  if (kind === "address") return site === ADDRESS_SITE ? "address" : null;
+  if (kind === "phone") return site === PHONE_SITE ? "phone" : null;
+  if (site === IDENTITY_SITE || site === ADDRESS_SITE || site === PHONE_SITE) return null;
+  return kind === "login" || kind === "totp" || kind === "app_password" || kind === "api_key" ? kind : null;
+}
+
 /** 받은 줄에서 아는 칸만 고른다 — 모양이 틀리면 까닭(코드) */
-function cleanItem(raw: unknown, now: Date): SealedRow | string {
+function cleanItem(raw: unknown, now: Date, env: Record<string, string | undefined> = process.env): SealedRow | string {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "bad_item";
   const item = raw as Record<string, unknown>;
   if (typeof item.id !== "string" || !UUID.test(item.id) || typeof item.owner !== "string" || !OWNER.test(item.owner)) return "bad_item";
   if (typeof item.site !== "string" || !SITE.test(item.site)) return "bad_item";
   // 본인확인 정보는 정해진 자리에만, 그 자리에는 본인확인 정보만 — 로그인 상태가 그 자리를 쓰거나 본인확인 정보가 사이트 자리를 쓰지 못한다
-  const kind = item.kind === "identity" && item.site === IDENTITY_SITE ? "identity" : item.kind === "session" && item.site !== IDENTITY_SITE ? "session" : null;
+  const kind = item.kind === "identity" && item.site === IDENTITY_SITE ? "identity" : item.kind === "session" && item.site !== IDENTITY_SITE ? "session" : loginKind(item.kind, item.site, env);
   if (!kind) return "kind_not_allowed";
-  if (kind === "session" && !loginSaveAllowed(item.site)) return "site_not_saved";
+  if ((kind === "session" || kind === "login" || kind === "totp") && !loginSaveAllowed(item.site)) return "site_not_saved";
   if (typeof item.keyVersion !== "string" || !KEY_VERSION.test(item.keyVersion)) return "bad_item";
   if (!b64(item.wrappedKey, 200) || !b64(item.wrapNonce, 40) || !b64(item.nonce, 40) || !b64(item.ciphertext, VAULT_BODY_MAX_BYTES * 2)) return "bad_item";
   const label = typeof item.label === "string" ? item.label.replace(/[\u0000-\u001f]/g, "").slice(0, 80) : "";
@@ -99,7 +111,7 @@ export async function vaultApi(request: VaultApiRequest, deps: VaultApiDeps): Pr
         await store.touch(touch.owner, touch.id, now.toISOString());
         return reply(200, { ok: true });
       }
-      const row = cleanItem(body.item, now);
+      const row = cleanItem(body.item, now, deps.env ?? process.env);
       if (typeof row === "string") return reply(400, { error: row });
       await store.put(row);
       return reply(200, { ok: true });
