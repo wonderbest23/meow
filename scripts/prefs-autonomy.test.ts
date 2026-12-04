@@ -188,7 +188,7 @@ async function storeRules() {
   const page = read("app/plan/my/page.tsx"), screen = read("app/plan/my/My.tsx"), autonomyPage = read("app/plan/my/autonomy/page.tsx");
   assert.match(page, /talkPageGate\(\)/, "자율 채팅과 같은 문");
   assert.ok(existsSync(new URL("../app/plan/my/loading.tsx", import.meta.url)), "로딩 모양이 있다");
-  assert.match(screen, /agentConnectionsHref\(/, "연결 목록은 기존 '앱 · 서비스 연결' 화면으로 간다(주소는 기존 함수)");
+  assert.match(screen, /href=\{APPS_HREF\}/, "연결 카드는 나 탭 '연결된 앱' 화면으로 간다(주소는 lib/connect/apps.ts 의 이름 — 2026-12-04 PR-A1, 시험 scripts/connect-apps.test.ts)");
   assert.match(autonomyPage, /autonomyStore\(\)\.read\(identity\.ownerHash\)/, "단계 화면은 같은 저장(표 먼저 · 없으면 쿠키)에서 읽는다");
   assert.match(autonomyPage, /<AutonomySlider initial=\{level\} \/>/, "단계 화면은 슬라이더");
   assert.match(read("lib/prefs/autonomy.ts"), /export const ALWAYS_ASK_LINE = "[^"]*결제[^"]*송금[^"]*제출[^"]*삭제[^"]*"/, "그 한 줄에 네 가지가 모두 있다");

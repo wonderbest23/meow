@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowUp, ChevronDown, CircleAlert, Plug, Plus, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
-import { agentConnectionsHref } from "../../../lib/agent/links";
+import { APPS_HREF } from "../../../lib/connect/apps";
 import { aiBubbles, holdPartial, plainText, whenLine } from "../../../lib/talk/bubbles";
 import { TALK_LIMITS } from "../../../lib/talk/config";
 import { takeTalkOpen } from "../../../lib/talk/explore-start";
@@ -471,11 +471,11 @@ function Conversation() {
       {/* 입력창 — 어떤 상태에서도 열려 있다(막거나 숨기지 않는다). 답을 기다리는 동안 보낸 말은 줄을 선다 */}
       <div className={styles.dock}>
         {reply && <p className={styles.replying} data-talk-replying><span>{reply.role === "user" ? "내 말" : "오늘창업"}에 답장 · {reply.text}</span><button type="button" aria-label="답장 취소" onClick={() => setReply(null)}><X size={16} aria-hidden="true" /></button></p>}
-        {/* 첨부(+) — 입력창 위 작은 상자. 우리에 받는 길이 있는 줄만(참고 앱의 다른 세 줄은 받는 길이 없어 만들지 않는다) */}
+        {/* 첨부(+) — 입력창 위 작은 상자. 우리에 받는 길이 있는 줄만(참고 앱의 다른 세 줄은 받는 길이 없어 만들지 않는다). '연결된 앱' → 나 탭 › 연결된 앱(lib/connect/apps.ts) */}
         {attach && <>
           <button type="button" className={styles.attachScrim} aria-label="닫기" onClick={() => setAttach(false)} />
           <nav className={styles.attach} aria-label="첨부" data-talk-attach>
-            <Link href={agentConnectionsHref(planId)} onClick={() => setAttach(false)}><span className={styles.attachTile}><Plug aria-hidden="true" /></span>연결된 앱</Link>
+            <Link href={APPS_HREF} onClick={() => setAttach(false)} data-talk-attach-apps=""><span className={styles.attachTile}><Plug aria-hidden="true" /></span>연결된 앱</Link>
           </nav>
         </>}
         <form className={styles.composer} data-talk-composer data-multi={multi ? "" : undefined} onSubmit={(event) => { event.preventDefault(); submit(); }}>

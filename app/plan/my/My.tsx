@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
-import { agentConnectionsHref } from "../../../lib/agent/links";
+import { APPS_ADD_HREF, APPS_HREF, APPS_TITLE } from "../../../lib/connect/apps";
 import { ACCOUNT_CARD, isControl, isSoon, MY_MENU_GROUPS, type MenuRow } from "../../../lib/prefs/settings-menu";
 import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
 import { MenuIcon } from "./MenuIcon";
 import { SoonRow } from "./SoonRow";
+import { AppFace } from "./apps/AppParts";
 import styles from "./my.module.css";
 
 /*
@@ -13,7 +14,8 @@ import styles from "./my.module.css";
  *   회색 바탕 #F7F7F7 + 흰 카드 r20 · 카드 사이 12 · 큰 제목 22
  *   사용량 카드   제목 17 #111 + 오른쪽 'n% 사용' 13 #999 / 안내 13 #B7B7B7 / 막대 8(검정 / #EEE). 쓴 양을 읽지 못하면 %와 막대 없이 한도만(지어내지 않는다)
  *                 참고 앱의 아래 줄(초기화 표 링크)은 우리에게 그 기능이 없어 만들지 않는다
- *   연결 카드     제목 + 개수(#7F7F7F) / 연결한 서비스 이름 + › → 기존 '앱 · 서비스 연결' 화면(연결 추가 · 끊기는 그 화면에서)
+ *   연결 카드     '연결된 앱' 제목 + 개수(#7F7F7F) / 앱 원(이름 첫 글자 — 로고 그림을 가져오지 않는다) + (+) › (실측 2-7). 카드 → 연결된 앱(/plan/my/apps), (+) → 연결 추가
+ *                 앱 원 크기는 사람 탭 얼굴 원 40(실측 2-5)을 빌렸다 — 이 카드의 원 크기는 실측이 없다(PR 본문 '실측 없음')
  *   묶음          라벨 14 #949494(카드 안쪽 글과 같은 자리) + (안내 카드) + 줄 카드: 줄 53 = 아이콘 + 이름 17 #000 + › #B2B2B2, 줄 사이 구분선은 글 시작점부터
  *   계정 카드     얼굴 아이콘 + 이메일(없으면 '내 계정') + 회색 한 줄 + ›
  * 규칙 시험: scripts/settings-menu.test.ts · scripts/prefs-autonomy.test.ts · scripts/ui-rules.mjs('내 설정' — 실측 치수를 getComputedStyle 로)
@@ -51,13 +53,16 @@ export default function My({ usage, connections, email }: { usage: { percent: nu
         {usage.percent !== null && <div className={styles.meter} role="progressbar" aria-label="오늘 사용량" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usage.percent} data-my-meter=""><i style={{ width: `${usage.percent}%` }} /></div>}
       </section>
 
-      <Link className={`${styles.card} ${styles.conn}`} href={agentConnectionsHref()} data-my-section="links" data-my-connections="">
-        <span className={styles.connHead}><b>앱 · 서비스 연결</b>{connected !== null && <span className={styles.connCount}>{connected}개</span>}</span>
-        <span className={styles.connNames}>{connections?.length
-          ? connections.map((item, index) => <span key={item.id} data-my-connection={item.id}>{index ? " · " : ""}{item.name}</span>)
-          : connected === 0 ? "아직 연결한 서비스가 없어요" : "연결한 서비스를 보고 끊을 수 있어요"}</span>
+      <div className={`${styles.card} ${styles.conn}`} data-my-section="links">
+        <Link className={styles.connLink} href={APPS_HREF} data-my-connections="">
+          <span className={styles.connHead}><b>{APPS_TITLE}</b>{connected !== null && <span className={styles.connCount}>{connected}개</span>}</span>
+        </Link>
+        <span className={styles.connFaces}>
+          {connections?.slice(0, 5).map((item) => <span key={item.id} title={item.name} data-my-connection={item.id}><AppFace name={item.name} /></span>)}
+          <Link className={styles.appsPlus} href={APPS_ADD_HREF} aria-label="연결 추가" data-my-apps-plus=""><Plus size={20} strokeWidth={1.75} aria-hidden="true" /></Link>
+        </span>
         <Chevron />
-      </Link>
+      </div>
 
       {MY_MENU_GROUPS.map((group) => <section key={group.id} className={styles.group} aria-labelledby={`my-${group.id}`} data-my-section={group.id}>
         <h2 id={`my-${group.id}`} className={styles.groupLabel} data-my-group-label="">{group.title}</h2>

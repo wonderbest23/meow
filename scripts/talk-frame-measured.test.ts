@@ -247,7 +247,7 @@ async function main() {
     assert.equal(box.left, px(M.attach.left)); assert.equal(box.width, `min(${px(M.attach.box)}, calc(100% - 32px))`); assert.equal(box["border-radius"], px(M.attach.radius)); assert.equal(hex(box.background), "#ffffff");
     assert.equal(row["min-height"], px(M.attach.row)); assert.equal(row["font-size"], px(M.attach.text)); assert.equal(tile.width, px(M.attach.tile)); assert.equal(tile.height, px(M.attach.tile));
     assert.match(talk, /<button type="button" className=\{styles\.plus\} aria-label="첨부"/, "입력창 왼쪽 +");
-    assert.match(talk, /href=\{agentConnectionsHref\(planId\)\}/, "연결된 앱 → 기존 '앱 · 서비스 연결' 화면");
+    assert.match(talk, /href=\{APPS_HREF\}/, "연결된 앱 → 나 탭 › 연결된 앱 화면(scripts/connect-apps.test.ts)");
     assert.ok(!/type="file"|사진 · 동영상|카메라/.test(talk), "사진 · 카메라 · 파일은 받는 길이 없어 줄을 만들지 않는다(없는 건 냅둔다)");
   });
 

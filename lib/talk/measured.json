@@ -155,5 +155,15 @@
     "row": 58,
     "tile": 40,
     "text": 17
+  },
+  "people": {
+    "section": "2-5",
+    "background": "#F7F7F7",
+    "search": 46,
+    "searchBackground": "#EDEDED",
+    "cardRadius": 21,
+    "row": 56,
+    "face": 40,
+    "cardGap": 12
   }
 }

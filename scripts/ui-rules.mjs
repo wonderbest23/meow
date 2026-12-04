@@ -18,6 +18,10 @@
  *      보내기 실패(연결 끊김)에 [다시 보내기] 없이 회색 띠 + '전송 안 됨', 연결되면 저절로 보낸다 · 첫 대화는 인사 → 할 수 있는 일 → 자율 단계 선택지(칩 없음).
  *      '대화' 입구는 한 화면에 한 벌 — 대화 틀(탭 줄 · ☰ 서랍)에는 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 없고, 기존 화면에서는 ⑧ 의 프로필 시트 줄이 입구다.
  *      375px 에 더해 412px(참고 앱과 같은 폭)에서도 넘침을 본다.
+ *   ⑬ 나 탭 › 연결된 앱(2026-12-04 · 설계 13 의 PR-A1) — 참고 앱 화면은 못 봤다(명세 10 의 2-7-5). 그래서 잰 부품만 쓰는지를 잰다:
+ *      나 탭 카드(연결된 앱 → /plan/my/apps · (+) → 연결 추가) · 하위 머리줄 · 빈 상태(굵은 제목 · 회색 설명 · 검정 알약 48) · 검색 알약 46 #EDEDED ·
+ *      앱 줄 56 · 얼굴 원 40(사람 탭 2-5) · 우리 서비스 표에 없는 검색어 → '○○ 연결하고 싶어'가 대화 입력창 초안(보내지 않음) · 목록에 없는 키는 404 ·
+ *      지금 시작할 수 없는 서비스에는 [연결하기]가 없다 · [+] 메뉴 '연결된 앱' 줄이 이 화면으로 간다(scripts/connect-apps.test.ts 의 화면 쪽). 375 · 412px.
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -272,6 +276,7 @@ const C = {
   hair: "rgb(229, 229, 229)", soft: "rgb(250, 250, 250)", group: "rgb(148, 148, 148)", usageTitle: "rgb(17, 17, 17)", usagePct: "rgb(153, 153, 153)", usageNote: "rgb(183, 183, 183)",
   meter: "rgb(238, 238, 238)", cardLine: "rgb(242, 242, 242)", blue: "rgb(71, 151, 239)", sliderSide: "rgb(153, 153, 153)", levelLine: "rgb(125, 125, 125)", levelNote: "rgb(172, 172, 172)",
   levelLink: "rgb(123, 123, 123)", switchOn: "rgb(86, 147, 240)", ring: "rgb(225, 225, 225)", icon: "rgb(76, 76, 76)",
+  search: "rgb(237, 237, 237)", danger: "rgb(249, 110, 110)",
 };
 const MEASURED_EXPLORE = [
   ["큰 제목", "[data-explore-screen] h1", { fontSize: "22px", fontWeight: "700", color: C.ink }],
@@ -393,6 +398,34 @@ const GAPS_ALERTS = [
   ["설명 → 다음 알약", "[data-my-switch=enabled] + p", "bottom", "[data-my-switch=progress]", "top", 32],
   ["스위치 오른 20", "[data-my-switch=enabled] input", "right", "[data-my-switch=enabled]", "right", 20],
 ];
+/* 규칙 ⑬ — 연결된 앱. 실측 부품만(2-1 하위 머리줄 · 2-7 카드 · 라벨 · 2-5 검색 알약 · 줄 56 · 얼굴 원 40 · 2-4 검정 알약 48). 실측 없는 값(원 바탕 · 원 안 글자 · 상태 글)은 넣지 않는다 */
+const MEASURED_APPS_EMPTY = [
+  ["회색 바탕", "[data-my-sub=apps]", { backgroundColor: C.page }],
+  ["빈 상태 카드", "[data-my-apps-empty]", { borderTopLeftRadius: "20px", backgroundColor: C.white }],
+  ["빈 상태 제목", "[data-my-apps-empty] h2", { fontSize: "17px", fontWeight: "700", color: C.ink }],
+  ["빈 상태 설명", "[data-my-apps-empty] p", { fontSize: "14px", color: C.sub }],
+  ["[연결 추가] 검정 알약", "[data-my-apps-empty] [data-my-apps-add]", { h: 48, pill: true, backgroundColor: C.ink, color: C.white }],
+];
+const MEASURED_APPS_ADD = [
+  ["회색 바탕", "[data-my-sub=apps-add]", { backgroundColor: C.page }],
+  ["검색 알약", "[data-my-search]", { h: 46, pill: true, backgroundColor: C.search }],
+  ["결과 카드", "[data-my-apps-results]", { borderTopLeftRadius: "20px", backgroundColor: C.white }],
+  ["앱 줄", "[data-my-add]", { h: 56 }],
+  ["얼굴 원", "[data-my-add] [data-my-app-face]", { w: 40, h: 40, borderTopLeftRadius: "50%" }],
+  ["앱 이름", "[data-my-add] [data-my-app-name]", { fontSize: "17px", fontWeight: "400", color: C.ink }],
+  ["줄 ›", "[data-my-add] [data-my-chev]", { w: 20, color: C.faint }],
+  ["줄 구분선", "[data-my-apps-results] > :nth-child(2)", { pseudo: "::before", height: "1px", backgroundColor: C.hair }],
+];
+const GAPS_APPS_ADD = [
+  ["검색 좌우 16(왼)", "@view", "left", "[data-my-search]", "left", 16],
+  ["검색 좌우 16(오른)", "[data-my-search]", "right", "@view", "right", 16],
+  ["검색 → 결과 카드(카드 사이 12)", "[data-my-search]", "bottom", "[data-my-apps-results]", "top", 12],
+];
+const MEASURED_APP_DETAIL = [
+  ["회색 바탕", "[data-my-sub=app]", { backgroundColor: C.page }],
+  ["설명 카드", "[data-my-app-facts]", { borderTopLeftRadius: "20px", backgroundColor: C.white }],
+];
+
 /** 실측 표를 화면에서 잰다(틀 안이면 틀 안) — 어긋난 것은 '실측: 이름 지금 ≠ 실측' 으로 남긴다 */
 async function measure(page, at, screen, props, gaps) {
   const found = await page.evaluate(`((props, gaps) => {
@@ -948,7 +981,10 @@ try {
           if (!/^준비 중이에요\. 지금은 /.test(await page.evaluate(`document.querySelector("[data-my-soon-note=${id}]")?.textContent ?? ""`))) violations.push(`${at}px · 내 설정 · 준비 중 줄 '${id}'을 눌러도 '준비 중이에요. 지금은 …'이 안 보여요`);
         }
         await check(page, "내 설정(준비 중 줄 연 뒤)", at);
-        if (!/^\/plan\/agent\/connections/.test(await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`))) violations.push(`${at}px · 내 설정 · 연결 카드가 '앱 · 서비스 연결' 화면으로 가지 않아요`);
+        // 규칙 ⑬ — 연결 카드: 카드 → 연결된 앱, (+) → 연결 추가
+        if (await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`) !== "/plan/my/apps") violations.push(`${at}px · 내 설정 · 연결 카드가 '연결된 앱' 화면으로 가지 않아요`);
+        if (await page.evaluate(`document.querySelector("[data-my-apps-plus]")?.getAttribute("href") ?? ""`) !== "/plan/my/apps/add") violations.push(`${at}px · 내 설정 · 연결 카드의 (+) 가 '연결 추가'로 가지 않아요`);
+        await measure(page, at, "내 설정(연결 카드)", [["연결 카드 (+) 원", "[data-my-apps-plus]", { w: 40, h: 40, borderTopLeftRadius: "50%" }]], []);
         for (const [row, sub] of [["autonomy", "/plan/my/autonomy"], ["alerts", "/plan/my/alerts"]]) if (await page.evaluate(`document.querySelector("[data-my-row=${row}]")?.getAttribute("href")`) !== sub) violations.push(`${at}px · 내 설정 · '${row}' 줄이 하위 화면(${sub})으로 가지 않아요`);
       }
 
@@ -1018,6 +1054,71 @@ try {
       else { await check(page, "내 설정 › 개인정보 안내", at); await measure(page, at, "내 설정 › 개인정보 안내", MEASURED_SUB, GAPS_SUB("[data-my-privacy]")); }
       // ← 는 내 설정으로 돌아간다
       if (await page.evaluate(`document.querySelector("[data-my-back]")?.getAttribute("href")`) !== "/plan/my") violations.push(`${at}px · 내 설정 › 하위 화면 · ← 가 내 설정으로 가지 않아요`);
+
+      /*
+       * 규칙 ⑬ — 나 탭 › 연결된 앱 · 연결 추가 · 연결 상세(합성 미리보기에는 작업 서버가 없어 연결한 것 0 · [연결하기] 0 — 빈 상태와 '준비 중' 줄을 본다)
+       */
+      await page.goto(`${BASE}/plan/my/apps`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-my-apps]", { timeout: 20000 }).catch(() => {});
+      if (!(await page.$("[data-my-apps]"))) violations.push(`${at}px · 연결된 앱 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        await check(page, "연결된 앱", at);
+        const empty = await page.$("[data-my-apps-empty]");
+        await measure(page, at, "연결된 앱", [...MEASURED_SUB, ...(empty ? MEASURED_APPS_EMPTY : [])], GAPS_SUB(empty ? "[data-my-apps-empty]" : "[data-my-app-group]"));
+        if (await page.evaluate(`document.querySelector("[data-my-back]")?.getAttribute("href")`) !== "/plan/my") violations.push(`${at}px · 연결된 앱 · ← 가 내 설정으로 가지 않아요`);
+        if (await page.evaluate(`document.querySelector("[data-my-apps-add]")?.getAttribute("href")`) !== "/plan/my/apps/add") violations.push(`${at}px · 연결된 앱 · [연결 추가]가 연결 추가 화면으로 가지 않아요`);
+      }
+      await page.goto(`${BASE}/plan/my/apps/add`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-my-search] input", { timeout: 20000 }).catch(() => {});
+      if (!(await page.$("[data-my-search] input"))) violations.push(`${at}px · 연결 추가 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        await check(page, "연결 추가", at);
+        await measure(page, at, "연결 추가", [...MEASURED_SUB, ...MEASURED_APPS_ADD], [...GAPS_SUB("[data-my-search]"), ...GAPS_APPS_ADD]);
+        if (await page.evaluate(`document.querySelector("[data-my-back]")?.getAttribute("href")`) !== "/plan/my/apps") violations.push(`${at}px · 연결 추가 · ← 가 연결된 앱으로 가지 않아요`);
+        const rows = await page.evaluate(`[...document.querySelectorAll("[data-my-add]")].map(a => ({ key: a.getAttribute("data-my-add"), state: a.getAttribute("data-state"), href: a.getAttribute("href") }))`);
+        if (rows.length < 10) violations.push(`${at}px · 연결 추가 · 서비스 표 줄이 ${rows.length}개뿐이에요`);
+        for (const item of rows) if (item.href !== "/plan/my/apps/" + item.key) violations.push(`${at}px · 연결 추가 · ${item.key}: 줄이 그 서비스 화면으로 가지 않아요(${item.href})`);
+        await page.type("[data-my-search] input", "네이버"); await sleep(250);
+        const naver = await page.evaluate(`[...document.querySelectorAll("[data-my-add]")].map(a => a.getAttribute("data-my-add")).join(",")`);
+        if (naver !== "naver") violations.push(`${at}px · 연결 추가 · '네이버'를 찾으면 네이버 한 줄이어야 해요(${naver})`);
+        await page.evaluate(`(() => { const input = document.querySelector("[data-my-search] input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ""); input.dispatchEvent(new Event("input", { bubbles: true })); })()`); await sleep(150);
+        await page.type("[data-my-search] input", "카페24"); await sleep(250);
+        if (await page.$("[data-my-add]")) violations.push(`${at}px · 연결 추가 · 목록에 없는 '카페24'에 서비스 줄이 보여요`);
+        if (!(await page.$("[data-my-apps-ask]"))) violations.push(`${at}px · 연결 추가 · 목록에 없는 검색어에 '연결 추가' 줄(대화로 넘기기)이 없어요`);
+        else {
+          await check(page, "연결 추가(목록에 없음)", at);
+          const sent = [];
+          const watch = request => { if (request.method() === "POST" && /\/api\/talk(\?|$)/.test(request.url())) sent.push(request.url()); };
+          page.top.on("request", watch);
+          await page.evaluate(`document.querySelector("[data-my-apps-ask]").click()`);
+          await page.waitForFunction(`location.pathname === "/plan/talk" && !!document.querySelector("[data-talk-composer] textarea")`, { timeout: 20000 }).catch(() => {});
+          await page.waitForFunction(`document.querySelector("[data-talk-composer] textarea")?.value === "카페24 연결하고 싶어"`, { timeout: 10000 }).catch(() => {});
+          const value = await page.evaluate(`document.querySelector("[data-talk-composer] textarea")?.value ?? null`);
+          if (value !== "카페24 연결하고 싶어") violations.push(`${at}px · 연결 추가 → 대화 · 입력창 초안이 '카페24 연결하고 싶어'가 아니에요(${value})`);
+          if (/[?&]connect=/.test(await page.evaluate(`location.search`))) violations.push(`${at}px · 연결 추가 → 대화 · 주소에 connect 가 남았어요`);
+          await sleep(500);
+          if (sent.length) violations.push(`${at}px · 연결 추가 → 대화 · 초안을 넣기만 해야 하는데 보냈어요`);
+          page.top.off("request", watch);
+          // [+] 메뉴의 '연결된 앱' 줄(실측 3-11) → 이 화면
+          await page.evaluate(`document.querySelector("[data-talk-composer] button[aria-label='첨부']")?.click()`); await sleep(200);
+          if (await page.evaluate(`document.querySelector("[data-talk-attach-apps]")?.getAttribute("href") ?? ""`) !== "/plan/my/apps") violations.push(`${at}px · 대화 [+] 메뉴 · '연결된 앱' 줄이 연결된 앱 화면으로 가지 않아요`);
+        }
+      }
+      await page.goto(`${BASE}/plan/my/apps/naver`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-my-app-detail]", { timeout: 20000 }).catch(() => {});
+      if (!(await page.$("[data-my-app-detail]"))) violations.push(`${at}px · 연결 상세 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        await check(page, "연결 상세(네이버)", at);
+        await measure(page, at, "연결 상세", [...MEASURED_SUB, ...MEASURED_APP_DETAIL], GAPS_SUB("[data-my-app-facts]"));
+        const detail = await page.evaluate(`({ state: document.querySelector("[data-my-app-detail]")?.getAttribute("data-state"), connect: !!document.querySelector("[data-my-app-connect]"), back: document.querySelector("[data-my-back]")?.getAttribute("href") })`);
+        if (detail.state !== "ready" && detail.connect) violations.push(`${at}px · 연결 상세 · 지금 시작할 수 없는데(${detail.state}) [연결하기]가 있어요`);
+        if (detail.back !== "/plan/my/apps") violations.push(`${at}px · 연결 상세 · ← 가 연결된 앱으로 가지 않아요`);
+        // 목록에 없는 키 → '찾을 수 없어요'(로딩 화면이 먼저 흐르면 상태 번호는 200 이라 화면 내용으로 본다 — Next 의 흐름 응답)
+        await page.goto(`${BASE}/plan/my/apps/no-such-app`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await page.waitForSelector("#not-found-title", { timeout: 15000 }).catch(() => {});
+        const missing = await page.evaluate(`({ title: !!document.querySelector("#not-found-title"), detail: !!document.querySelector("[data-my-app-detail]") })`);
+        if (!missing.title || missing.detail) violations.push(`${at}px · 연결 상세 · 목록에 없는 키가 '찾을 수 없어요'가 아니에요`);
+      }
     }
     if (mobile) await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
     await context.close();

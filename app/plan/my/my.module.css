@@ -39,13 +39,12 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .meter { height: 8px; margin-top: 10px; border-radius: 999px; background: var(--ui-meter); overflow: hidden; }
 .meter i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: var(--ui-ink); }
 
-/* 연결 카드 — 제목 + 개수 / 연결한 서비스 이름, 오른쪽 가운데 › */
+/* 연결 카드 — 제목 + 개수 / 앱 원 + (+), 오른쪽 가운데 › */
 .conn { display: grid; grid-template-columns: minmax(0, 1fr) 20px; column-gap: 8px; align-items: center; margin-top: 12px; padding: 16px; }
 .connHead { display: flex; align-items: baseline; gap: 10px; min-width: 0; grid-column: 1; }
 .connHead b { min-width: 0; color: var(--ui-ink); font-size: 17px; font-weight: 600; line-height: 22px; }
 .connCount { flex: none; color: var(--ui-sub); font-size: 17px; line-height: 22px; }
-.connNames { grid-column: 1; margin-top: 7px; min-width: 0; color: var(--ui-sub); font-size: 14px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
-.conn > .chev { grid-column: 2; grid-row: 1 / span 2; }
+.conn > .chev { grid-column: 2; grid-row: 1 / span 2; pointer-events: none; }
 
 /* 묶음 — 라벨(카드 안쪽 글과 같은 자리) + (안내 카드) + 줄 카드 */
 .group { display: grid; min-width: 0; margin-top: 24px; }
@@ -153,3 +152,51 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .facts > div + div { border-top: 1px solid var(--ui-hair); }
 .facts dt { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 20px; }
 .facts dd { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+
+/*
+ * ── 연결된 앱(/plan/my/apps · 연결 추가 · 연결 상세) — 참고 앱 화면을 못 봤다(명세 10 의 2-7-5): 잰 부품만 잇는다(설계 13 의 2-3) ──
+ *   [실측] 묶음 라벨 14 #949494 · 흰 카드 r20 · 줄 53(2-7) · 앱 줄 56 · 얼굴 원 40(2-5 사람 탭) · 검색 알약 46 #EDEDED(2-5) · 검정 알약 48(2-4) · 끊기 빨강 #F96E6E(3-7)
+ *   [실측 없음 — 고른 값] 얼굴 원 바탕(칩 #F4F4F4) · 원 안 글자 17 · 앱 줄 안쪽 왼 16 · 얼굴 → 이름 13(설정 줄 아이콘 → 글 값) · 줄 오른쪽 상태 글 14 #7F7F7F ·
+ *     카드 사이 12(사람 탭 2-5 값) · 빈 상태 카드 안쪽 24 16 · 아래 안내 글(단계 화면 아래 안내 14 #ACACAC 값) · 나 탭 카드의 앱 원 사이 8
+ */
+.apps { display: grid; align-content: start; min-width: 0; }
+.apps > .group:first-child { margin-top: 0; }
+.appsAddCard, .appsList { margin-top: 12px; }
+.apps > .appsList:first-child, .apps > .search + .appsList { margin-top: 12px; }
+.appRow { display: flex; align-items: center; gap: 13px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 56px; margin: 0; padding: 0 16px; border: 0; background: transparent; color: var(--ui-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.appRow:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 20px; }
+/* 앱 줄 사이 구분선은 이름 시작점부터(16 + 40 + 13) */
+.rows > .appRow + .appRow::before { left: 69px; }
+.appFace { display: grid; place-items: center; flex: none; box-sizing: border-box; width: 40px; height: 40px; border-radius: 50%; background: var(--ui-chip); color: var(--ui-ink); font-size: 17px; font-weight: 600; line-height: 1; }
+.appName { flex: 1; min-width: 0; overflow: hidden; color: var(--ui-ink); font-size: 17px; font-weight: 400; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.appSide { flex: none; color: var(--ui-sub); font-size: 14px; line-height: 18px; }
+.appsEmpty { display: grid; justify-items: center; gap: 8px; padding: 24px 16px; text-align: center; }
+.appsEmptyIcon { width: 28px; height: 28px; color: var(--ui-faint); }
+.appsEmpty h2 { margin: 0; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 22px; }
+.appsEmpty p { margin: 0 0 8px; color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; }
+.blackPill { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 0; height: 48px; padding: 0 24px; border: 0; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font: inherit; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.blackPill:disabled { opacity: .5; cursor: default; }
+.blackPill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.appsNote { margin: 16px 12px 0; color: var(--ui-level-note); font-size: 14px; line-height: 1.26; word-break: keep-all; overflow-wrap: anywhere; }
+/* 검색 알약 — 사람 탭 실측(2-5): 46 · #EDEDED · 완전 알약 */
+.search { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-width: 0; height: 46px; padding: 0 16px; border-radius: 999px; background: var(--ui-search); color: var(--ui-sub); cursor: text; }
+.search:focus-within { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.searchIcon { flex: none; width: 20px; height: 20px; color: var(--ui-sub); }
+.search input { flex: 1; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ui-ink); font: inherit; font-size: 16px; outline: none; -webkit-appearance: none; appearance: none; }
+.search input::placeholder { color: var(--ui-sub); opacity: 1; }
+.search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+/* 연결 상세 — 끊기 줄(빨강) · 연결하기 알약 */
+.appCut, .appCut .rowIcon, .appCut .rowLabel { color: var(--ui-danger); }
+.appCut:disabled { opacity: .6; cursor: default; }
+.appAct { display: grid; gap: 12px; margin-top: 12px; }
+.appAct > .blackPill { width: 100%; }
+.appFail { margin: 12px 12px 0; color: var(--app-danger); font-size: 13px; line-height: 1.5; }
+.facts + .group { margin-top: 24px; }
+/* 나 탭 연결 카드의 앱 원 줄 + (+) — 카드 전체가 연결된 앱으로 가는 링크(제목 링크가 카드를 덮는다), (+) 만 연결 추가로 */
+.connLink { grid-column: 1; grid-row: 1; min-width: 0; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.connLink:focus-visible { outline: none; }
+.connLink::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.connLink:focus-visible::after { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.connFaces { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; min-width: 0; }
+.appsPlus { position: relative; z-index: 1; display: grid; place-items: center; box-sizing: border-box; width: 40px; height: 40px; border: 1px solid var(--ui-ring); border-radius: 50%; background: var(--ui-card); color: var(--ui-icon); -webkit-tap-highlight-color: transparent; }
+.appsPlus:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
