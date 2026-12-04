@@ -82,6 +82,8 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/agent/connections/[id]", why: "연결 끊기 — AI 없음" },
   { path: "/api/agent/access-log", why: "금고 사용 기록 읽기(GET · 본인 것) — AI 를 부르지 않는다" },
   { path: "/api/agent/vault/log", why: "작업 서버 → 금고 사용 기록 한 줄(서버끼리, x-agent-key) — 손님 브라우저 요청이 아니고 AI 를 부르지 않는다" },
+  { path: "/api/talk/rooms", why: "대화 목록의 알림 꺼짐(muted) 읽기(GET) — AI 를 부르지 않는다" },
+  { path: "/api/talk/rooms/[id]/notifications", why: "사업(대화)별 알림 끄기 · 켜기 저장 — AI 를 부르지 않는다" },
   { path: "/api/agent/identity", why: "본인확인 정보 금고 — AI 에 보내지 않는다" },
   { path: "/api/connect/mcp", why: "앱 연결(MCP) 목록 · 연결 시작(OAuth) — AI 를 부르지 않는다(도구 목록만 받아 고정본으로 저장)" },
   { path: "/api/connect/mcp/[id]", why: "앱 연결(MCP) 끊기 — 철회 · 삭제만, AI 없음" },

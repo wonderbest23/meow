@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowUp, ChevronDown, CircleAlert, Plus, X } from "lucide-react";
+import { ArrowUp, AudioLines, ChevronDown, CircleAlert, Plus, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
 import { aiBubbles, holdPartial, plainText, whenLine } from "../../../lib/talk/bubbles";
 import { TALK_LIMITS } from "../../../lib/talk/config";
@@ -32,7 +32,10 @@ import { TalkAttachMenu } from "./TalkAttachMenu";
 import { TalkLinkPreview } from "./TalkLinkPreview";
 import { readPicked, type PickedAttachment } from "./talk-attach";
 import frame from "./frame.module.css";
-import { TalkMic } from "./TalkVoice";
+import { TalkMic, talkCallFeatures } from "./TalkVoice";
+import { TalkVoiceCall } from "./TalkVoiceCall";
+import type { CallScreenAction } from "../../../lib/voice/call-screen";
+import type { VoiceReply } from "../../../lib/voice/session";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
 import styles from "./talk.module.css";
 
@@ -274,16 +277,35 @@ function Conversation({ extras }: { extras: boolean }) {
   /** 끊겨서 못 보낸 말 가운데 아직 줄에 없는 것 — 새 말보다 먼저 줄 세운다(말한 차례대로 가게) */
   const backlog = useCallback(() => all.current.filter((message) => message.sendError && pending.current.has(message.id) && !queue.current.includes(message.id) && message.id !== flying.current).map((message) => message.id), []);
 
-  const send = useCallback((text: string, replyTo?: TalkReply | null, files: PickedAttachment[] = []) => {
+  const send = useCallback((text: string, replyTo?: TalkReply | null, files: PickedAttachment[] = []): string | null => {
     const said = text.replace(/\s+$/g, "").trim().slice(0, TALK_LIMITS.message);
-    if (!said && !files.length) return;
+    if (!said && !files.length) return null;
     const message: TalkMessage = { id: uid(), role: "user", text: said, at: Date.now(), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files: fileMetaOf(files) } : {}) };
     if (files.length) attached.current.set(message.id, files);
     update((current) => [...current, message]);
     queue.current.push(...backlog(), message.id); setWaiting([...queue.current]);
     setResume(null); setBand(""); stick.current = true;
     void pump();
+    return message.id;
   }, [backlog, pump, update]);
+
+  /* 음성 대화(TalkVoiceCall) — 확정된 손님 말은 위 보내기 길 그대로(말풍선 · 하루 횟수 · 동의가 채팅과 같다). 답 말풍선이 자라는 만큼 글 조각을 돌려준다 */
+  const [voiceCall, setVoiceCall] = useState<{ preview: boolean } | null>(null);
+  const [callAction, setCallAction] = useState<{ id: number; act: CallScreenAction } | null>(null);
+  useEffect(() => { let alive = true; void talkCallFeatures().then((features) => { if (alive && features.voiceCall) setVoiceCall({ preview: features.preview }); }); return () => { alive = false; }; }, []);
+  const voiceAsk = useCallback<VoiceReply>(async function* (text, signal) {
+    const id = send(text);
+    if (!id) return;
+    let given = 0;
+    while (!signal.aborted) {
+      const answer = all.current.find((message) => message.id === talkAnswerId(id));
+      const grown = answer?.text ?? "";
+      if (grown.length > given) { yield grown.slice(given); given = grown.length; }
+      // 이 말의 차례가 끝났다(답이 다 왔거나 거절 · 끊김으로 말풍선이 거둬졌다)
+      if (flying.current !== id && !queue.current.includes(id)) return;
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+  }, [send]);
 
   /* 연결이 돌아오면 · 몇 초마다(화면이 보일 때) — 끊겨서 못 보낸 말을 같은 번호로 다시 보낸다. 누를 단추는 없다 */
   const retry = useCallback(() => {
@@ -540,9 +562,13 @@ function Conversation({ extras }: { extras: boolean }) {
             placeholder={reply ? "답장 쓰기" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
             onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey} onFocus={() => setAttach(false)} />
           <TalkMic draft={draft} onDraft={setDraft} onError={setBand} />
-          <button type="submit" className={styles.send} aria-label="보내기" data-on={draft.trim() || tray.length ? "" : undefined}><ArrowUp aria-hidden="true" /></button>
+          {/* 빈 칸의 검정 원 = 음성 대화(enter_voice_call) — 음성 대화 스위치가 켜진 운영자만. 글을 쓰면 보내기 원으로 돌아간다 */}
+          {voiceCall && !draft.trim() && !tray.length
+            ? <button type="button" className={styles.send} aria-label="음성 대화" data-on="" data-call-action="enter_voice_call" onClick={() => setCallAction((last) => ({ id: (last?.id ?? 0) + 1, act: { kind: "enter_voice_call", with_video: false } }))}><AudioLines aria-hidden="true" /></button>
+            : <button type="submit" className={styles.send} aria-label="보내기" data-on={draft.trim() || tray.length ? "" : undefined}><ArrowUp aria-hidden="true" /></button>}
         </form>
       </div>
     </div>
+    {voiceCall && <TalkVoiceCall preview={voiceCall.preview} ask={voiceAsk} action={callAction} />}
   </TalkFrame>;
 }

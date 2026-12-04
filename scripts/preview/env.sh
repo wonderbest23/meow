@@ -47,6 +47,8 @@ export TALK_ENABLED="${TALK_ENABLED:-1}"
 export TALK_MEMORY_ENABLED="${TALK_MEMORY_ENABLED:-1}"
 # 결과물 만들기(문서 · 이미지 · 미니앱 — lib/artifacts) — 합성 미리보기에서만 켠다(운영 기본값은 꺼짐). 내용은 가짜 AI, 그림은 가짜 엔진
 export TALK_ARTIFACTS_ENABLED="${TALK_ARTIFACTS_ENABLED:-1}"
+# 사업(대화)별 알림 끄기 — 미리보기에서만 켠다(운영 기본값은 꺼짐). 음성 대화 화면은 미리보기 쿠키(syn_calls=1)를 단 운영자에게 켜진다(lib/talk/calls-server.ts)
+export TALK_ROOM_MUTE_ENABLED="${TALK_ROOM_MUTE_ENABLED:-1}"
 # 셸에 남아 있을지 모르는 운영 DB·다른 AI 키를 지운다
 unset SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY OPENAI_API_KEY
 

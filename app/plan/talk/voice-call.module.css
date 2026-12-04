@@ -1,0 +1,32 @@
+/*
+ * 음성 대화 화면 — 대입: 23-앱코드값 C-10 '음성 · 통화 화면 틀'
+ *   단추   유리 callControl 원 48(glass_circle_button 48×48) #FFF · 글 #000 · 그림자 shadowControlSurface(대입: C-9 카드 그림자 0 1px 8px rgba(0,0,0,.1))
+ *   끊기   accentCallEnd #EE1717 원 48 · 아이콘 흰색
+ *   막대   유리 callBar #000@0.9 · 글 #FFF(접었을 때 위에 떠 있는 막대 — 높이 44 · 캡슐, 대입: 머리줄 이름 알약 높이)
+ *   글     이름 22 medium(typeTitle) · 상태 16 textSecondary · 받아쓰기 14(C-10 받아쓰기 줄 글 14)
+ */
+.screen { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: 1fr auto; background: #ffffff; padding: max(24px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom)); }
+.who { display: grid; align-content: center; justify-items: center; gap: 10px; text-align: center; }
+.mark { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: #f3f3f3; overflow: hidden; transition: box-shadow .3s; }
+.mark img { width: 96px; height: 96px; }
+.mark[data-live] { box-shadow: 0 0 0 8px rgba(71, 151, 239, .12); }
+.who strong { font-size: 22px; font-weight: 500; letter-spacing: -.4px; color: #000000; }
+.status { margin: 0; font-size: 16px; color: rgba(0, 0, 0, .5); }
+.clock { font-variant-numeric: tabular-nums; }
+.why { margin: 0; max-width: 300px; font-size: 14px; color: rgba(0, 0, 0, .5); }
+.words { margin: 12px 0 0; max-width: 300px; font-size: 14px; line-height: 1.5; color: rgba(0, 0, 0, .7); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.controls { display: flex; justify-content: center; gap: 20px; }
+.control, .end { position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
+.control { background: #ffffff; color: #000000; box-shadow: 0 1px 8px rgba(0, 0, 0, .1); }
+.control[aria-pressed="true"] { background: #000000; color: #ffffff; }
+.control:disabled { opacity: .35; cursor: default; }
+.end { background: #ee1717; color: #ffffff; }
+.control svg, .end svg { width: 22px; height: 22px; }
+.control::after, .end::after { content: ""; position: absolute; inset: -4px; }
+.bar { position: fixed; z-index: 60; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 16px; border-radius: 22px; background: rgba(0, 0, 0, .9); color: #ffffff; box-shadow: 0 4px 16px rgba(0, 0, 0, .2); }
+.barOpen { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 44px; padding: 0; border: 0; background: none; color: inherit; font-size: 15px; font-weight: 500; cursor: pointer; text-align: left; }
+.barOpen svg { width: 16px; height: 16px; color: #4797ef; flex: none; }
+.barStatus { margin-left: auto; color: rgba(255, 255, 255, .7); font-variant-numeric: tabular-nums; font-weight: 400; }
+.barEnd { display: grid; place-items: center; width: 32px; height: 32px; flex: none; padding: 0; border: 0; border-radius: 50%; background: #ee1717; color: #ffffff; cursor: pointer; position: relative; }
+.barEnd svg { width: 16px; height: 16px; }
+.barEnd::after { content: ""; position: absolute; inset: -6px; }

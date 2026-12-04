@@ -85,6 +85,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     // 진행 단계 안내 번호 · 동의 기록(표가 없으면 건너뜀)
     result.deleted.alertContacts = await optionalDelete("account_alert_contacts", "owner_id", userId);
     await optionalDelete("journey_notifications", "owner_id", userId);
+    // 사업(대화)별 알림 끄기(표가 없으면 건너뜀)
+    await optionalDelete("talk_room_prefs", "owner_hash", ownerHash);
 
     // 3-3) 실행형 에이전트 금고 — 저장한 사이트 로그인 상태(암호문 줄)를 실제로 지운다. 실패해도 탈퇴는 이어진다(남은 줄은 쓰지 않으면 보관 기간 뒤 지워진다)
     result.deleted.agentVault = await removeAgentVaultFor(userId, new SupabaseSealedStore(supabase)).catch((error) => { console.error("[account-delete] agent vault delete failed", error instanceof Error ? error.message : "unknown"); return 0; });

@@ -59,6 +59,8 @@ export type AgentDeps = {
   vaultLog?: () => VaultLogStore | null;
   /** 알림 받을 손님을 다시 찾는 봉인된 표(lib/notify-work/handle.ts) — 작업 서버는 열지 못하고 상태가 바뀔 때 그대로 돌려준다. 없으면 알림 없이 돈다 */
   noticeHandle?: (userId: string, owner: string) => Promise<string | null>;
+  /** 사업(대화)별 알림 끄기 — 끈 사업이면 true(봉인 표를 싣지 않아 작업 서버가 알릴 길이 없다). 없으면 언제나 켜짐 */
+  roomMuted?: (ownerHash: string, planId: string | null) => Promise<boolean>;
   /** 작업을 시작(또는 이미 돌던 작업에 다시 붙음)했을 때 — AI 동의 기록에 작업 번호를 남겨 철회하면 멈춘다(lib/consent/ai-consent-service.ts) */
   onRunStarted?: (identity: AgentIdentity, runId: string) => Promise<void>;
 };
@@ -245,7 +247,8 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   }
   if (device) send = { ...send, where: "device" };
   // 알림 받을 손님의 봉인된 표 — 작업 서버가 상태가 바뀔 때 POST /api/agent/runs/:id/event 로 돌려준다(계정 번호는 봉인 안에만)
-  const notify = deps.noticeHandle ? await deps.noticeHandle(identity!.userId, pass.owner).catch(() => null) : null;
+  const muted = deps.roomMuted ? await deps.roomMuted(identity!.ownerHash, typeof send.planId === "string" ? send.planId : null).catch(() => false) : false;
+  const notify = deps.noticeHandle && !muted ? await deps.noticeHandle(identity!.userId, pass.owner).catch(() => null) : null;
   if (notify) send = { ...send, notify };
   const res = await callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
   // 작업 서버가 스스로 거절했을 때 — 까닭(reason)에 맞는 말로. 모르는 429 는 하루 상한으로 본다
