@@ -28,6 +28,13 @@
 				<string>com.googleusercontent.apps.1003888311201-fqk9j2bafl1gqfpdgfeq3nrf7ji5joab</string>
 			</array>
 		</dict>
+		<dict>
+			<!-- 위젯 · 진행 표시가 여는 앱 안 주소(oneulstart://chat → 대화) -->
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>oneulstart</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
@@ -76,5 +83,9 @@
 	<string>말로 사업 이야기를 입력할 때 마이크를 사용해요.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>말한 내용을 글자로 바꿔 입력칸에 넣을 때 사용해요.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>휴대폰 금고를 켜거나 허락 기간을 늘릴 때 본인인지 확인해요.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 </dict>
 </plist>

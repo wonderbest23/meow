@@ -1,6 +1,10 @@
 import UIKit
 import Capacitor
 import WebKit
+import UserNotifications
+#if canImport(ActivityKit)
+import ActivityKit
+#endif
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -8,8 +12,29 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // 받은 알림 다루기(다른 계정 것 · 앱이 앞에 있을 때는 띄우지 않음, 누르면 우리 사이트 주소만) — OneulPushPlugin.swift
+        UNUserNotificationCenter.current().delegate = OneulPushCenter.shared
+        // 홈 화면 위젯이 읽는 스냅숏(대화 상대 이름 · 얼굴)
+        OneulPushPlugin.writeWidgetSnapshot()
+        #if DEBUG
+        // 시뮬레이터 캡처용(개발 빌드만): 실행 인자 -OneulDemoActivity 면 예시 진행 표시 하나를 띄운다
+        if #available(iOS 16.1, *), ProcessInfo.processInfo.arguments.contains("-OneulDemoActivity") {
+            let state = WorkActivityAttributes.ContentState(headline: "계속해도 되는지 확인해 주세요", detail: "예시 가게몰 · 주문서", tone: "attention", badge: "2/4", glyph: "approval", siteHost: "예시 가게몰", progress: 0.5, marks: [0.25, 0.5, 0.75], complete: false, stamp: 1, account: "")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                do { _ = try Activity.request(attributes: WorkActivityAttributes(displayId: "work:demo"), contentState: state, pushType: nil); NSLog("OneulDemo activity started") }
+                catch { NSLog("OneulDemo activity failed: \(error)") }
+            }
+        }
+        #endif
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        NotificationCenter.default.post(name: .oneulPushToken, object: deviceToken.map { String(format: "%02x", $0) }.joined())
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NotificationCenter.default.post(name: .oneulPushToken, object: nil)
     }
 
     func applicationWillResignActive(_ application: UIApplication) {
@@ -59,8 +84,20 @@ class MainViewController: CAPBridgeViewController {
     /// 지금 페이지 바탕에 맞는 상태바 글자색 — 로고 덮개가 걷히면 이 색으로 돌아간다
     private var pageStatusBarStyle: UIStatusBarStyle = .darkContent
 
+    private var linkObserver: NSObjectProtocol?
+
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        // 앱 알림 · 진행 표시(OneulPushPlugin.swift) · 휴대폰 금고 열쇠(OneulVaultPlugin.swift)
+        bridge?.registerPluginInstance(OneulPushPlugin())
+        bridge?.registerPluginInstance(OneulVaultPlugin())
+        // 알림 · 위젯을 누르면 그 주소(우리 사이트만)를 연다 — 앱이 꺼져 있다가 열렸으면 처음 화면 대신
+        linkObserver = NotificationCenter.default.addObserver(forName: .oneulOpenLink, object: nil, queue: .main) { [weak self] note in
+            guard let url = note.object as? URL else { return }
+            OneulLinks.pending = nil
+            self?.webView?.load(URLRequest(url: url))
+        }
+        if let pending = OneulLinks.pending { OneulLinks.pending = nil; webView?.load(URLRequest(url: pending)) }
         guard let webView = webView else { return }
         webView.underPageBackgroundColor = nil
         pageColorObservation = webView.observe(\.underPageBackgroundColor, options: [.initial, .new]) { [weak self] webView, _ in

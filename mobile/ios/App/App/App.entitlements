@@ -7,5 +7,16 @@
 	<array>
 		<string>Default</string>
 	</array>
+	<!-- 앱 알림(푸시) — 애플 개발자 화면 App ID 에서 Push Notifications 를 켜야 한다 -->
+	<key>aps-environment</key>
+	<string>production</string>
+	<!-- '확인이 필요해요' 알림만 집중 모드를 뚫는다(명세 06 6-1 P8) — App ID 에서 Time Sensitive Notifications 를 켜야 한다 -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
+	<!-- 앱과 홈 화면 위젯이 함께 쓰는 폴더 — App ID 에서 App Groups 를 켜고 group.com.oneulstart.app 을 만들어야 한다 -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.oneulstart.app</string>
+	</array>
 </dict>
 </plist>

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">오늘창업</string>
+    <string name="title_activity_main">오늘창업</string>
+    <string name="package_name">com.oneulstart.app</string>
+    <string name="custom_url_scheme">com.oneulstart.app</string>
+    <string name="widget_chat">대화</string>
+    <string name="widget_description">누르면 바로 대화가 열려요</string>
+</resources>

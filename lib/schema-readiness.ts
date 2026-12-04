@@ -77,6 +77,8 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261203120000_agent_sealed_items.sql", feature: "실행형 에이전트의 봉인된 금고(저장한 사이트 로그인)", tables: ["agent_sealed_items"], onlyWhen: { env: "AGENT_VAULT_KEY", label: "실행형 에이전트 금고를 켠 경우" } },
   { file: "20261204120000_agent_work_tables.sql", feature: "실행형 에이전트 계정별 저장(자율 단계 · 서류 상황판 · 작업 알림) — 아직 저장 코드가 쓰지 않아요", tables: ["account_prefs", "work_boards", "work_notice_slots", "work_notice_sends", "work_notice_deferred", "work_notice_prefs"] },
   { file: "20261205130000_talk_history.sql", feature: "자율 채팅 대화 기록(서버 저장 — 다른 기기 · 끊긴 답 이어 받기 · 읽은 위치)", tables: ["talk_threads", "talk_messages"], onlyWhen: { env: "TALK_HISTORY_ENABLED", label: "자율 채팅 대화 기록을 켠 경우" } },
+  { file: "20261206120000_app_push_devices.sql", feature: "앱 알림(아이폰) — 기기 등록 · 진행 표시", tables: ["push_devices", "push_progress_displays"], onlyWhen: { env: "PUSH_ENABLED", label: "앱 알림을 켠 경우" } },
+  { file: "20261206130000_vault_device_keys.sql", feature: "휴대폰 금고 열쇠 — 계정 공개키 · 허락 기간", tables: ["agent_vault_account_keys", "agent_vault_delegation"], onlyWhen: { env: "PHONE_VAULT_ENABLED", label: "휴대폰 금고 열쇠를 켠 경우" } },
   { file: "20261014120000_iap_payment_methods.sql", feature: "앱 인앱결제(애플·구글) 결제 기록(없으면 앱 결제가 반영되지 않아요)", manual: "payment_orders 결제 수단 제약에 APPLE_IAP·GOOGLE_IAP 가 있는지 SQL 편집기에서 확인" },
 ];
 
