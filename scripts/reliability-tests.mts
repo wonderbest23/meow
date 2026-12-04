@@ -128,6 +128,7 @@ suites.push("talk-entry");
 suites.push("connect-mcp");
 suites.push("no-competitor-name");
 suites.push("talk-schedules", "talk-offers", "web-push");
+suites.push("explore-reference-board");
 suites.push("artifacts");
 suites.push("blocked-site-fallback");
 suites.push("compare-tasks");
