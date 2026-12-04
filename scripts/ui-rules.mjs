@@ -27,7 +27,8 @@
  *             사람을 더하면 그 묶음에 줄이 생기고 새로 열어도 남는다(이 기기 저장) · 검색이 걸러진다 · 지울 수 있다
  *      보관함 흰 바탕 · 나눔 단추 42(#F3F3F3) · 고른 칸 흰 34 · [미디어]를 누르면 바뀐다 · + 원 44(오른쪽 16 · 탭 줄 위 15) → 만들기 시트 3줄(88 · 타일 48) = 대화 초안 주소(?ask=)
  *      둘 다 375 · 412px 넘침 없음.
- *   ⑭ 자율 채팅에 더한 화면(길게 누르기 반응 줄 · 선택 · 링크 미리보기 · 첨부 줄)은 참고 앱 실측값 그대로 — scripts/ui-rules-talk-extras.mjs(375 · 412px). UI_RULES_SHOTS=폴더 이면 장면 캡처를 남긴다.
+ *   ⑭ 받아쓰기 🎤 · 전화 대행 — 실측 자리 · 크기의 🎤(음성이 꺼진 계정엔 없음), 번호와 부탁 → 승인 카드 → [걸기] → 머리줄 한 줄 → 결과 말풍선(scripts/ui-rules-voice-phone.mjs · 휴대폰 폭에서)
+ *   ⑮ 자율 채팅에 더한 화면(길게 누르기 반응 줄 · 선택 · 링크 미리보기 · 첨부 줄)은 참고 앱 실측값 그대로 — scripts/ui-rules-talk-extras.mjs(375 · 412px). UI_RULES_SHOTS=폴더 이면 장면 캡처를 남긴다.
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -35,6 +36,7 @@
  */
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
+import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
 import { talkExtras } from "./ui-rules-talk-extras.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
@@ -876,7 +878,7 @@ try {
         if (!(await page.$("[data-talk-sheet]"))) violations.push(`${width}px · 자율 채팅(시트) · [열기]를 눌러도 시트가 열리지 않았어요`);
         await talkCheck("자율 채팅(결과물 시트)");
         await page.evaluate(`document.querySelector("[data-talk-sheet] header button")?.click()`); await sleep(400);
-        // 규칙 ⑭ — 길게 누르기 · 링크 미리보기 · 첨부 줄(휴대폰 폭)
+        // 규칙 ⑮ — 길게 누르기 · 링크 미리보기 · 첨부 줄(휴대폰 폭)
         const shot = w => (process.env.UI_RULES_SHOTS ? name => page.screenshot({ path: `${process.env.UI_RULES_SHOTS}/${name}-${w}.png` }) : null);
         if (mobile) await talkExtras({ page, width, violations, talkSay, talkSend, check, sleep, shot: shot(width) });
         /*
@@ -924,6 +926,8 @@ try {
           // 다음 장면을 위해 다시 동의해 둔다
           await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }))`).catch(() => {});
         }
+        // 규칙 ⑭ — 받아쓰기 🎤 · 전화 대행(휴대폰 폭)
+        if (mobile) await voicePhoneRule({ page, BASE, width, check, violations, sleep });
       }
     }
     /*
