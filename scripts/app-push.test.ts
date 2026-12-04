@@ -9,8 +9,8 @@ import { END_DISMISS_AFTER_S, HIDDEN_PROGRESS_SLOTS, hiddenProgressSlot, hidePro
 import { PUSH_KINDS, alertMessage, androidAlertMessage, androidProgressMessage, progressMessage, progressStartMessage } from "../lib/push/payload";
 import { FCM_SECRET_NAMES, fakeFcmSender, fcmAssertion, fcmConfig, fcmSender } from "../lib/push/fcm";
 import { apnsJwt, apnsSender, fakeSender } from "../lib/push/apns";
-import { accountTagFor, cleanRegistration, memoryPushStore } from "../lib/push/devices";
-import { appPushChannel } from "../lib/push/channel";
+import { accountTagFor, cleanRegistration, memoryPushStore } from "../lib/push/app-devices";
+import { appPushChannel } from "../lib/push/app-channel";
 import { listPushDisplays, registerPushDevice, removePushDevice, savePushDisplay, type PushServiceDeps } from "../lib/push/service";
 import { APP_DEVICE_TABLES, removeAppDeviceRows } from "../lib/push/rows-delete";
 import { AI_CONSENT_EXEMPT, AI_CONSENT_ROUTES, routePattern } from "../lib/consent/ai-routes";

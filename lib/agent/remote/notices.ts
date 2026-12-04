@@ -5,7 +5,7 @@ import { noticeHandleSecret, openNoticeHandle, sealNoticeHandle } from "../../no
 import { isWatching } from "../../notify-work/rules";
 import { fallbackNoticeStore, supabaseNoticeStore } from "../../notify-work/store-supabase";
 import { getServerSupabase } from "../../persistence";
-import { appPushChannelFromEnv } from "../../push/channel";
+import { appPushChannelFromEnv } from "../../push/app-channel";
 import { pushEnabled } from "../../push/config";
 import { serverWorkPrefsStore } from "../../prefs/work-notice-prefs-server";
 import { runnerConfig } from "./config";
@@ -26,7 +26,7 @@ export function workNoticeStore(): NoticeStore {
   return fallbackNoticeStore(db ? supabaseNoticeStore(db) : null, fallback);
 }
 
-/** 계정의 확인된 메일 주소 · 앱 알림(계정만 — 기기 · 토큰은 보내는 순간 lib/push/channel.ts 가 찾는다) — 없으면 받을 곳 없음 */
+/** 계정의 확인된 메일 주소 · 앱 알림(계정만 — 기기 · 토큰은 보내는 순간 lib/push/app-channel.ts 가 찾는다) — 없으면 받을 곳 없음 */
 export async function accountTarget(userId: string): Promise<ChannelTarget> {
   const db = getServerSupabase();
   if (!db) return {};

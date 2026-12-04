@@ -4,7 +4,7 @@ import { getServerSupabase } from "../persistence";
 import { apnsSender, type ApnsResult, type PushSender } from "./apns";
 import { apnsConfig, pushEnabled } from "./config";
 import { fcmConfig, fcmSender, type FcmSender } from "./fcm";
-import { supabasePushStore, type PushDevice, type PushDeviceStore } from "./devices";
+import { supabasePushStore, type PushDevice, type PushDeviceStore } from "./app-devices";
 import { alertMessage, androidAlertMessage, androidProgressMessage, progressMessage, progressStartMessage } from "./payload";
 import { progressFromNotice } from "./progress";
 
