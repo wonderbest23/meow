@@ -3,7 +3,7 @@ import { open, seal, type Binding, type Envelope, type KeyRing } from "../agent/
 import type { PinnedTool } from "./mcp-client";
 
 /*
- * 연결 저장소 — 표 셋(supabase/migrations/20261206120000_connections.sql). 서비스 역할로만 닿는다.
+ * 연결 저장소 — 표 셋(supabase/migrations/20261204150230_connections.sql). 서비스 역할로만 닿는다.
  *   connections         이름 · 서버 주소 · 상태 · 도구 고정본 · OAuth 정보(공개 값만: 권한 서버 · 토큰 주소 · 철회 주소 · 클라이언트 번호 · 자원)
  *   connection_secrets  접근 · 갱신 열쇠와 클라이언트 비밀을 **통째로** 봉인한 봉투(CONNECT_VAULT_KEY). 평문 칸이 없다
  *   connection_events   사용 기록 — 시각 · 연결 · 행동 · 도구 이름 · 결과. 열쇠 · 입력값 · 결과 내용은 없다

@@ -346,7 +346,7 @@ await rule("10) 도구 고정본 — 검토표 밖 · 결제/송금/최종 제�
 });
 
 await rule("11) 표 · 길 등록 — 마이그레이션(RLS · 서비스 역할 · 평문 열쇠 칸 없음) · 운영 상태 onlyWhen · AI 동의 표 · console 없음", () => {
-  const sql = read("supabase/migrations/20261206120000_connections.sql");
+  const sql = read("supabase/migrations/20261204150230_connections.sql");
   for (const table of ["connections", "connection_secrets", "connection_events"]) {
     assert.match(sql, new RegExp(`create table if not exists public\\.${table} \\(`)); assert.match(sql, new RegExp(`alter table public\\.${table} enable row level security`));
   }
@@ -354,7 +354,7 @@ await rule("11) 표 · 길 등록 — 마이그레이션(RLS · 서비스 역할
   assert.match(sql, /grant all on public\.connections, public\.connection_secrets, public\.connection_events to service_role/);
   assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /access_token|refresh_token|client_secret|\btoken text/i, "평문 열쇠 칸 없음");
   assert.match(sql, /references public\.connections \(id\) on delete cascade/);
-  const check = MIGRATION_CHECKS.find((item) => item.file === "20261206120000_connections.sql");
+  const check = MIGRATION_CHECKS.find((item) => item.file === "20261204150230_connections.sql");
   assert.ok(check, "운영 상태 점검표에 있다");
   assert.deepEqual(check!.tables, ["connections", "connection_secrets", "connection_events"]);
   assert.equal(check!.onlyWhen?.env, "MCP_CONNECT_ENABLED", "켜기 전에는 '선택'(ready 를 깨지 않는다)");
