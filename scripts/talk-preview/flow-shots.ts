@@ -68,7 +68,7 @@ async function main() {
 
     // 1 — 한 문장 → AI 한 문장 → 진행 중 한 줄은 머리줄에
     await say(`${SHOP} 에서 지점 안내 보고 영업시간 알려 줘`);
-    await until("생각하는 중(머리줄)", async () => /생각하는 중|일 시작하는 중/.test(await header()), 20_000, 40).then(() => shot("01-머리줄-생각하는중")).catch(() => console.log("  (생각하는 중은 너무 빨라 캡처하지 못했어요)"));
+    await until("생각 중…(머리줄)", async () => /생각 중…/.test(await header()), 20_000, 40).then(() => shot("01-머리줄-생각중")).catch(() => console.log("  (생각 중…은 너무 빨라 캡처하지 못했어요)"));
     await until("AI 첫 답", async () => (await aiTexts()).some((text) => /읽기만 하고/.test(text)), 30_000);
     const first = (await aiTexts()).find((text) => /읽기만 하고/.test(text))!;
     assert.equal(first.split("읽기만 하고").length - 1, 1, `같은 말 두 번 없음: ${first}`);

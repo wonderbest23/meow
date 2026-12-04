@@ -45,6 +45,7 @@
  *   ㉑ 기기 안 브라우저 화면(2026-12-04 사장님: 막는 사이트는 "사용자 내부 브라우저 직접 켜서 컨트롤하고 다시 앱으로") — 넘겨받기 화면(명세 10 §2-9) 틀 · 값 그대로:
  *      검정 전체 화면 · 위 흰 원 44(← · AI 차례에만 [멈추기]) · 손님 차례에만 흰 알약 [다 했어요] 135×54 r27 17 굵게 · 앱 안 브라우저 자리는 위 원 아래 12 ~ 아래 알약 위 12.
  *      확인 화면 /dev/device-browser?fixture=agent|human(합성 미리보기 전용) · 375 · 412px 넘침 없음. 소스 · 동작 규칙은 scripts/device-browser.test.ts
+ *   실측 값 맞추기(14 문서 3장 X- · Y- 행 — 표 lib/talk/measured-values.json · scripts/ui-rules-measured-values.mjs · 소스 쪽 scripts/measured-values.test.ts) — 말풍선 → 카드 2 · 결과물 시트 · 아래 시트 손잡이 · 제목
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -57,6 +58,7 @@ import { talkCardParts } from "./ui-rules-talk-card-parts.mjs";
 import { personProfile } from "./ui-rules-person-profile.mjs";
 import { compareCardRule } from "./ui-rules-compare-card.mjs";
 import { talkExtras } from "./ui-rules-talk-extras.mjs";
+import { measuredValues } from "./ui-rules-measured-values.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -310,8 +312,9 @@ const SCREEN = (kind) => `((M, kind) => {
   if (kind === "people") {
     const P = M.people;
     if (frame && cs(frame).backgroundColor !== rgb(P.background)) out.push("바탕 " + cs(frame).backgroundColor + " ≠ #F7F7F7");
-    const action = q("[data-people-add]");
-    if (!action || cs(action).color !== rgb(P.action)) out.push("오른쪽 파란 글 단추가 없어요");
+    // 사람 추가 = 머리줄 오른쪽 원 44(2-1 · 12-2) — 참고 앱 제목 줄 파란 글 단추는 '새 묶음'(우리에게 없는 기능)
+    const action = q("[data-talk-head] button[data-people-add]");
+    if (!action || !near(box(action).width, 44) || !near(box(action).height, 44) || cs(action).borderTopLeftRadius !== "50%" && parseFloat(cs(action).borderTopLeftRadius) < 21.5) out.push("머리줄 오른쪽 사람 추가 원(44)이 없어요");
     const search = q("[data-people-search]");
     if (!search) out.push("검색 알약이 없어요");
     else { const r = box(search); if (!near(r.height, P.search) || cs(search).backgroundColor !== rgb(P.searchBackground)) out.push("검색 알약 " + r.height + " · " + cs(search).backgroundColor + " ≠ 46 · #EDEDED"); if (!near(r.left, P.searchSide) || !near(r.right, W - P.searchSide)) out.push("검색 알약 좌우 " + r.left + "~" + r.right); }
@@ -758,6 +761,7 @@ try {
     if (mobile) await page.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
     await page.setViewport({ width, height: mobile ? 812 : 900, isMobile: mobile, hasTouch: mobile });
     await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.97.${width % 250}.1` });
+    await (await import("./ui-rules-measured-values-4.mjs")).measuredValues4(page, BASE, width, mobile, violations); // 로그인 안내 · 사람 탭 실측 값(14 X-20 · X-21 · Y-47 · Y-55) — 따로 연 맥락에서
     // 홈(로그인 전) — 입력칸에 글을 쓴 상태로 본다
     await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 });
     await sleep(1500);
@@ -1007,6 +1011,9 @@ try {
         if (await userCount() !== before) violations.push(`${width}px · 자율 채팅(빈 칸 보내기) · 글이 없는데 보내졌어요`);
         await talkSay("아파트 단지 상가에서 혼자 수제 도시락 가게를 열고 싶어요. 도시락 하나 8,000원에 포장으로만 팔아요.");
         await talkCheck("자율 채팅(입력 중)");
+        // 상태 한 줄 = 참고 앱 실측 다섯 가지 글만(lib/agent/status-words.ts · 명세 16) — 보내는 순간부터 머리줄 상태 글을 모두 모은다
+        const statusLines = [...readFileSync(new URL("../lib/agent/status-words.ts", import.meta.url), "utf8").matchAll(/^\s+\w+: "([^"]+)",$/gm)].map((match) => match[1]);
+        await page.evaluate(`(() => { window.__statusSeen = []; const note = () => { const t = (document.querySelector("[data-talk-activity]")?.textContent || "").trim(); if (t && window.__statusSeen.at(-1) !== t) window.__statusSeen.push(t); }; window.__statusWatch?.disconnect(); window.__statusWatch = new MutationObserver(note); window.__statusWatch.observe(document.body, { subtree: true, childList: true, characterData: true }); })()`);
         await talkSend();
         /*
          * 규칙 ⑥ — 375px: 다른 계정(syn-1)이라 다시 묻는다(같은 기기에서 계정을 바꾸면 다시 묻는다).
@@ -1020,6 +1027,13 @@ try {
         const firstTurn = await page.evaluate(`({ plan: !!document.querySelector("[data-talk-card=confirm-plan]"), chips: document.querySelectorAll("[data-talk-choices] button").length, said: [...document.querySelectorAll("[data-talk-message=assistant]")].map(el => el.innerText).join(" ") })`);
         if (!firstTurn.plan) violations.push(`${width}px · 자율 채팅(첫 말) · 사업 문장 뒤에 바로 다음 단계(계획서 확인 카드)가 나오지 않았어요`);
         if (firstTurn.chips || /(얼마|예산|금액|몇\s*시간)[^.?!]*\?/.test(firstTurn.said)) violations.push(`${width}px · 자율 채팅(첫 말) · 금액 질문이나 보기 칩이 나왔어요(접수 질문표는 없어요)`);
+        {
+          const seen = await page.evaluate(`window.__statusSeen || []`), left = await page.evaluate(`(document.querySelector("[data-talk-activity]")?.textContent || "").trim()`);
+          const odd = seen.filter((line) => !statusLines.includes(line));
+          if (statusLines.length !== 5 || odd.length) violations.push(`${width}px · 자율 채팅(첫 말) · 상태 줄에 실측 다섯 가지가 아닌 글이 떴어요(${odd.join(" · ") || "표를 읽지 못함"})`);
+          if (!seen.includes(statusLines[0])) violations.push(`${width}px · 자율 채팅(첫 말) · 보낸 뒤 상태 줄이 '${statusLines[0]}'로 시작하지 않았어요(${seen.join(" → ") || "없음"})`);
+          if (firstTurn.plan && left) violations.push(`${width}px · 자율 채팅(첫 말) · 카드가 떴는데 상태 줄 '${left}'이 남아 있어요(실측: 카드가 뜨면 사라짐)`);
+        }
         // 규칙 ⑨ — 실측값(빈 입력창일 때 잰다)
         await measured(page, width, "자율 채팅(대화 중)");
         await talkSay("이 말은 아직 보내지 않은 글이에요");
@@ -1466,7 +1480,7 @@ try {
         if (await page.evaluate(`document.querySelector("[data-my-soon=erase]")?.closest("[data-my-group-rows]")?.querySelectorAll("a[data-my-row=erase], [data-my-erase] a").length`)) violations.push(`${at}px · 내 설정 · 맡긴 정보 지우기에 준비 중 줄 말고 누를 것이 있어요(아직 지우는 길이 없어요)`);
         /* 죽은 줄 없음(scripts/settings-menu.test.ts 의 화면 쪽) — 주소 줄 · 안내 카드 · 계정 카드는 열어 보면 화면이 뜨고, 준비 중 줄은 누르면 '준비 중이에요. 지금은 …'이 보인다 */
         const rowLinks = await page.evaluate(`[...new Set([...document.querySelectorAll("[data-my-screen] a[href]")].map(a => a.getAttribute("href")))]`);
-        if (!(await page.waitForFunction(`!!document.querySelector("[data-my-section=privacy] [data-my-control=ai-consent] button")`, { timeout: 10000 }).then(() => true).catch(() => false))) violations.push(`${at}px · 내 설정 · 개인정보 · 보안에 AI 동의 철회 줄이 없어요`);
+        if (!(await page.waitForFunction(`!!document.querySelector("[data-my-section=privacy] a[data-my-control=ai-consent][href='/plan/my/ai-consent']")`, { timeout: 10000 }).then(() => true).catch(() => false))) violations.push(`${at}px · 내 설정 · 개인정보 · 보안에 AI 동의 줄(→ 하위 화면 스위치)이 없어요`);
         if (rowLinks.length < 8) violations.push(`${at}px · 내 설정 · 누르는 줄이 ${rowLinks.length}개뿐이에요(8개 이상이어야 해요)`);
         for (const href of rowLinks) {
           const status = await page.evaluate(`fetch(${JSON.stringify(href)}, { credentials: "include", redirect: "follow" }).then(res => res.status).catch(() => 0)`);
@@ -1549,12 +1563,14 @@ try {
       if (await page.evaluate(`document.querySelector("[data-my-back]")?.getAttribute("href")`) !== "/plan/my") violations.push(`${at}px · 내 설정 › 하위 화면 · ← 가 내 설정으로 가지 않아요`);
     }
     if (mobile) await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
+    await (await import("./ui-rules-measured-values-2.mjs")).measuredValues2(page, BASE, width, mobile, violations); // 내 설정 · AI 동의 실측 값(14 X-09 · X-17 · Y-42)
     // 규칙 ⑬ — 375(또는 틀 안 430) 화면으로 돌린 뒤 한 번. 412 는 함수 안에서 따로 잰다(위 375 · 412 반복 안에 두면 412 화면을 375 로 잰다)
     await peopleAndFiles(page, width, mobile);
     // 규칙 ⑮ — 기억(대화 → 프로필 → 상세 → 잊어). 412 는 함수 안에서 따로 잰다
     await talkMemory(page, width, mobile);
     // 규칙 ㉑ — 기기 안 브라우저 화면(휴대폰 폭에서만, 375 · 412 를 함수 안에서)
     await deviceScreen(page, width, mobile);
+    await measuredValues(page, BASE, width, mobile, violations); // 실측 값 맞추기(14 X- · Y-) — scripts/ui-rules-measured-values.mjs
     await context.close();
   }
 

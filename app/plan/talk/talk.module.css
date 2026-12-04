@@ -35,8 +35,7 @@
 .lines > .chips[data-side], .lines > .resume[data-side] { margin-top: 8px; }
 
 /* 말풍선 */
-.turn { display: grid; justify-items: start; gap: 2px; min-width: 0; }
-.turn > :not(p):not([data-artifact-card]):not(:first-child) { margin-top: 8px; }
+.turn { display: grid; justify-items: start; gap: 2px; min-width: 0; } /* 말풍선 → 카드도 2(같은 쪽 이어짐 — 10 §4-1 · §12-1, lib/talk/measured-values.json cardGap) */
 .turn:empty { display: none; }
 .ai { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: #f4f4f4; color: #000000; font-size: 16px; font-weight: 400; line-height: 19px; white-space: pre-wrap; text-wrap: pretty; }
 .turn[data-failed] .ai { color: #7a7a7a; }
@@ -187,19 +186,20 @@
 .folded small { flex: none; font-size: inherit; }
 .folded small::before { content: "· "; }
 
-/* 시트 — 결과물은 대화 칸 위에 열린다(머리줄 아래부터). 입력창은 대화 칸 밖(아래)이라 그대로 남는다 */
-.scrim { position: absolute; inset: 0; z-index: 3; width: 100%; padding: 0; border: 0; background: var(--app-scrim); cursor: pointer; }
-.sheet { position: absolute; z-index: 4; top: var(--talk-top); left: 0; right: 0; bottom: 8px; display: flex; flex-direction: column; border-radius: 20px 20px 16px 16px; background: var(--app-surface); box-shadow: var(--app-pop-shadow); overflow: hidden; animation: talk-sheet .24s ease-out; }
-.sheet header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 6px 8px 6px 20px; border-bottom: 1px solid var(--app-line); }
-.sheet header strong { min-width: 0; font-size: 1.0625rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+/* 시트 — 결과물은 대화 칸 위에 열린다(머리줄 아래부터). 입력창은 대화 칸 밖(아래)이라 그대로 남는다.
+ * 생김새는 참고 앱 아래 시트 실측(lib/talk/measured-values.json sheet · sheetHead): 막 30% 검정 · 위 r32 · 손잡이 28×6 #E5E5E5(위 7) · 그림자 없음(10 §2-4 · 2-6)
+ * 머리 = 사용법 시트 머리(10 §2-9 픽셀): 제목 19 굵게 가운데(위 48.4) · ✕ 원 44(위 30.9 · 오른쪽 24) · 내용 위 93. 밝은 시트의 원 = #F4F4F4(§2-4) · 아이콘 #4C4C4C(§2-1 원 단추) */
+.scrim { position: absolute; inset: 0; z-index: 3; width: 100%; padding: 0; border: 0; background: rgb(0 0 0 / .3); cursor: pointer; }
+.sheet { position: absolute; z-index: 4; top: var(--talk-top); left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; border-radius: 32px 32px 0 0; background: var(--app-surface); box-shadow: none; overflow: hidden; animation: talk-sheet .24s ease-out; }
+.sheetHandle { position: absolute; top: 7px; left: 50%; z-index: 1; width: 28px; height: 6px; border-radius: 999px; background: #e5e5e5; transform: translateX(-50%); }
+.sheet header { position: relative; flex: none; box-sizing: border-box; height: 93px; min-width: 0; padding: 0 76px; }
+.sheet header strong { display: block; min-width: 0; padding-top: 48.4px; color: #000000; font-size: 19px; font-weight: 700; line-height: 1.15; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .sheet iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--app-surface); }
-.close { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--app-body); font: inherit; font-size: .9375rem; font-weight: 600; cursor: pointer; }
-.close:hover { background: var(--app-hover); }
+.close { position: absolute; top: 30.9px; right: 24px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #f4f4f4; color: #4c4c4c; cursor: pointer; }
+.close svg { width: 20px; height: 20px; }
 @keyframes talk-sheet { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-/* 로그인 안내 — 가운데 한 줄 + 단추 하나 */
-.gate { margin: auto; max-width: 420px; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
-.gate h1 { margin: 0; color: var(--app-body); font-size: 1rem; font-weight: 400; line-height: 1.7; }
+/* 로그인 안내는 옆 화면과 같은 부품(components/talk-side-screen.tsx TalkLoginGate) */
 
 /* 시연 화면(app/dev/work-docs)의 빈 화면 — 손님 화면에는 쓰지 않는다(손님 대화는 첫 대화로 시작한다) */
 .empty { box-sizing: border-box; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; width: 100%; padding: var(--talk-top) 16px 16px; }
@@ -213,5 +213,7 @@
 :global(html[data-app-theme="dark"]) .stage :is(.chip, .menu, .rewind, .attach, .latest) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .rewindRow button { background: var(--app-raised); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .send { background: var(--app-inverse); color: var(--app-on-inverse); }
+:global(html[data-app-theme="dark"]) .stage :is(.sheet header strong, .close) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage :is(.close, .sheetHandle) { background: var(--app-raised); }
 
 @media (prefers-reduced-motion: reduce) { .typing i, .sheet { animation: none; } }

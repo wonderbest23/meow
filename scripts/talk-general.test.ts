@@ -133,10 +133,12 @@ async function main() {
     assert.equal(talk.split("data-talk-activity").length - 1, 1, "활동 한 줄은 하나");
   });
 
-  await rule("5) 활동 한 줄 — AI 를 부르기 전 thinking · 도구 직전 tool(표의 쉬운 한국어) · done 뒤에는 없다", async () => {
+  await rule("5) 활동 한 줄 — AI 를 부르기 전 thinking · 도구 직전 tool(실측 다섯 가지 표) · done 뒤에는 없다", async () => {
     const { runTalkTurn } = await import("../lib/talk/engine");
     const { TALK_THINKING } = await import("../lib/talk/tools") as unknown as { TALK_THINKING: string };
-    for (const item of TALK_TOOLS) { const label = (item as unknown as { activity?: string }).activity ?? ""; assert.ok(label && [...label].length <= 12 && /는 중$/.test(label) && !/[A-Za-z_]/.test(label), `도구 ${item.name} 의 활동 한 줄: '${label}'`); }
+    // 도구 줄은 참고 앱 실측 다섯 가지 가운데 검색 · 둘러보기 · 명령 실행(lib/agent/status-words.ts — scripts/status-words.test.ts)
+    const { STATUS_WORDS } = await import("../lib/agent/status-words") as unknown as { STATUS_WORDS: Record<string, string> };
+    for (const item of TALK_TOOLS) { const label = (item as unknown as { activity?: string }).activity ?? ""; assert.ok([STATUS_WORDS.search, STATUS_WORDS.browse, STATUS_WORDS.command].includes(label), `도구 ${item.name} 의 활동 한 줄: '${label}'`); }
     const { ctx, events } = context();
     let step = 0;
     const model = async (request: { onText(chunk: string): void }) => {

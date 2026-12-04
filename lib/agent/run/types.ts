@@ -76,6 +76,8 @@ export type SealedRefView = { id: string; site: string; kind: "login" | "session
 export type HumanInput =
   | { type: "tap"; x: number; y: number }
   | { type: "down" | "move" | "up"; x: number; y: number }
+  /** 오른쪽 클릭(두 손가락 톡) */
+  | { type: "context"; x: number; y: number }
   | { type: "text"; text: string }
   | { type: "paste"; text: string }
   | { type: "key"; key: string; mods?: Array<"Control" | "Shift"> }

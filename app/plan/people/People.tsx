@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ChevronUp, Search } from "lucide-react";
+import { ChevronUp, Search, UserPlus } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { TalkSheet } from "../../../components/talk-sheet";
 import { PEOPLE_GROUPS, PERSON_NAME_MAX, addPerson, personHref, readPeople, searchPeople, type PeopleGroupId, type Person } from "../../../lib/people/store";
@@ -13,7 +13,8 @@ export const PEOPLE_TITLE = "사람";
 
 /*
  * 사람 탭 — 참고 앱 실측 2-5(값은 lib/talk/measured.json people · people.module.css):
- *   회색 바탕 · 큰 제목 + 오른쪽 파란 글 단추 · 검색 알약 · 접히는 흰 카드 묶음(직원 · 거래처) · 사람 줄(얼굴 + 이름) · 빈 상태 카드(그림 + 굵은 제목 + 회색 설명 + 검정 알약).
+ *   회색 바탕 · 머리줄 오른쪽 사람 추가 원 44(2-1 · 12-2) · 큰 제목 · 검색 알약 · 접히는 흰 카드 묶음(직원 · 거래처) · 사람 줄(얼굴 + 이름) · 빈 상태 카드(그림 + 굵은 제목 + 회색 설명 + 검정 알약).
+ *   참고 앱 큰 제목 줄 오른쪽의 파란 글 단추는 '새 묶음'이다 — 우리 묶음은 정해져 있어(직원 · 거래처) 그 단추를 두지 않는다(lib/talk/measured-values-4.json).
  *   사람은 이 기기에만 저장한다(lib/people/store.ts). 줄을 누르면 사람 프로필(/plan/people/<번호> — 실측 12-4, 지우기는 프로필 ⋯ 메뉴).
  *   [직원 연결]은 대화 초안만 넣는다(직원 업무 이어받기는 따로 설계 중) — 표의 열쇠 ?ask=staff(lib/talk/asks.ts).
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
@@ -36,11 +37,10 @@ export default function People() {
     setFolded((value) => ({ ...value, [group]: false }));
   };
 
-  return <TalkSideScreen title={PEOPLE_TITLE} current="people" background="#F7F7F7" side={16}>
+  return <TalkSideScreen title={PEOPLE_TITLE} current="people" background="#F7F7F7" side={16} action={{ label: "사람 추가", icon: <UserPlus aria-hidden="true" />, onClick: () => setAdding(true), data: "people-add" }}>
     <div className={styles.screen} data-people="">
       <div className={styles.top}>
         <h1 className={styles.title} data-page-title="">{PEOPLE_TITLE}</h1>
-        <button type="button" className={styles.action} onClick={() => setAdding(true)} data-people-add="">+ 사람 추가</button>
       </div>
       <label className={styles.search} data-people-search="">
         <Search aria-hidden="true" />
