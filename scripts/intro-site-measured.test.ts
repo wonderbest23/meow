@@ -346,6 +346,8 @@ rule("앱 내려받기 전용 — 시작 단추는 모두 앱 받기, 웹 대화
   assert.match(tsx, /if \(onPhone\(stores\.device\)\) \{[\s\S]*?target="_blank"/, "휴대폰은 가게 링크(새 창)");
   assert.match(tsx, /<QrCard id=\{id\} play=\{stores\.play\} \/>/, "PC 는 QR 카드");
   expect(".heroTitle", "color", "#fff");
+  expect(".heroText::before", "background", "rgba(4, 4, 8, .58)"); expect(".heroText::before", "inset", "-56px"); expect(".heroText::before", "filter", "blur(24px)");
+  assert.match(read("components/support-chat-launcher.tsx"), /querySelector\("\.public-landing, \[data-intro-site\]"\)/, "새 소개 화면에서는 떠 있는 상담 단추를 숨긴다");
   expect(".qrPanel", "width", "358px"); expect(".qrPanel", "padding", "38px 30px 41px"); expect(".qrPanel", "border-radius", "35px");
   expect(".qrPanel", "box-shadow", "0 1px 24px rgba(0, 0, 0, .12)"); expect(".qr", "width", "223px"); expect(".qrCaption", "font-size", "14px");
   expect(".langMenu", "width", "168px"); expect(".langMenu", "border-radius", "18px"); expect(".langItem", "height", "40px");

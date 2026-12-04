@@ -2,6 +2,7 @@
  * 화면 규칙 intro-site(scripts/ui-rules.d) — 새 소개 화면(참고 앱 소개 사이트 실측판, components/intro-site). 폴더 규칙 scripts/ui-rules.d/intro-site.mjs 가 휴대폰 폭(375)에서 부르고, 함수 안에서 412 도 잰다.
  * 소스 쪽(CSS 값 = 실측 표, 스위치 · 링크)은 scripts/intro-site-measured.test.ts. 여기서는 실제로 계산된 값 · 상자 · 스크롤 움직임을 잰다.
  *   스위치  시험 쿠키가 없으면(기본) 첫 화면은 지금 그대로 — 새 소개 화면이 없다. 쿠키 syn_intro=1(합성 미리보기에서만 듣는다)이면 새 소개 화면
+ *   첫 화면 제목 · 부제는 영상이 흰색이어도 대비 4.5 이상(글 뒤 어둠 판) · 떠 있는 상담 단추 없음
  *   첫 화면 판 좌우 12 · 높이 화면 − 16 · 아래 40 둥글게 · 글 묶음 위 30% · 제목 36 590 줄높이 46.8 두 줄 · 부제 18 한 줄 · 사이 9 · 화살표 29 판 아래 16 · 단추 · 입력칸 없음
  *   머리줄  고정 68 · 맨 위 투명 · 흰 구간 흰 .78 · 어두운 구간 검정 .62(알약은 흰색) · 내리면 −77 위로 숨고 조금 올리면 나옴 · ☰ → ✕ · 흰 판 메뉴 3줄(56 · 57 · 57) · Esc 로 닫힘
  *   앱 받기 머리줄 · 가게 · 바닥 단추는 모두 앱 받기(웹 대화로 가는 링크 없음). 휴대폰 표시면 가게 링크(새 창), PC 표시면 단추 → QR 카드 358 · r35 · QR 223(안의 그림이 실제로 뜸) · Esc 로 닫힘
@@ -47,6 +48,25 @@ const MEASURE = (m) => {
     // 화살표는 위아래로 까딱인다(움직임 중 상자가 4px 안팎 움직임) — 자리는 계산된 bottom 값으로 본다
     else { const c = box(chevron), bottom = cs(chevron).bottom; if (!near(c.width, 29) || !near(c.height, 29) || bottom !== m.hero.chevron.bottom.m + "px") out.push(`화살표 ${c.width} × ${c.height} · 판 아래 ${bottom} ≠ 29 × 29 · ${m.hero.chevron.bottom.m}px`); }
     if (frame.querySelector("button, input, textarea, form")) out.push("첫 화면에 단추 · 입력칸이 있어요(실측: 화살표만)");
+    /*
+     * 제목 · 부제 대비 — 영상이 가장 밝을 때(흰색)를 기준으로 4.5 이상. 글 묶음 뒤 어둠 판(::before)의 진하기 a 로 보면
+     * 바탕은 흰색 × (1 − a) 회색이 된다(가림막 그라데이션은 더 어둡게만 하므로 빼고 본다). 번짐(blur)이 글자까지 오지 않게 판이 글 묶음보다 번짐 × 2 이상 넓어야 한다.
+     */
+    if (text) {
+      const before = getComputedStyle(text, "::before"), rgba = (before.backgroundColor.match(/[\d.]+/g) || []).map(Number);
+      const a = before.content === "none" ? 0 : rgba.length === 4 ? rgba[3] : rgba.length === 3 ? 1 : 0;
+      const blur = Number((before.filter.match(/blur\(([\d.]+)px\)/) || [0, 0])[1]);
+      const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const lum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      const bg = 255 * (1 - a) + (rgba[0] || 0) * a, bgL = lum(bg, bg, bg);
+      for (const el of [h1, sub].filter(Boolean)) {
+        const c = (getComputedStyle(el).color.match(/[\d.]+/g) || []).map(Number), fg = lum(c[0], c[1], c[2]);
+        const ratio = (Math.max(fg, bgL) + 0.05) / (Math.min(fg, bgL) + 0.05);
+        if (ratio < 4.5) out.push(`첫 화면 ${el === h1 ? "제목" : "부제"} 대비 ${ratio.toFixed(2)}:1 < 4.5(영상이 흰색일 때 · 글 뒤 어둠 판 진하기 ${a})`);
+      }
+      const reach = Math.min(...["top", "right", "bottom", "left"].map(side => -parseFloat(before[side]) || 0));
+      if (a > 0 && reach < blur * 2) out.push(`글 뒤 어둠 판이 번짐(${blur}px) × 2 만큼 넓지 않아 글자 가장자리가 옅어요(${reach}px)`);
+    }
   }
   const intro = need("#intro", "소개");
   if (intro) {
@@ -101,6 +121,9 @@ const MEASURE = (m) => {
   }
   const white = hero?.parentElement;
   if (white) { const s = cs(white); if (s.borderBottomLeftRadius !== m.white.round.m + "px" || !/418px 167px/.test(s.boxShadow) || (s.boxShadow.match(/rgba/g) || []).length !== 4) out.push(`흰 판 아래 ${s.borderBottomLeftRadius} · 그림자 ${s.boxShadow.slice(0, 60)}… ≠ ${m.white.round.m}px · 4겹`); }
+  // 참고 앱 소개 화면에는 떠 있는 상담 단추가 없다 — 이 화면에서는 숨긴다(앱 · 다른 화면은 그대로)
+  const support = q(".support-chat-toggle, .support-chat-widget");
+  if (support && support.getBoundingClientRect().width > 0 && cs(support).visibility !== "hidden") out.push("떠 있는 상담 단추가 보여요(참고 앱 소개 화면에는 없음)");
   const bottom = q("#intro-bottom-title");
   if (bottom && cs(bottom).fontSize !== "28px") out.push(`바닥 제목 ${cs(bottom).fontSize} ≠ 28px`);
   const bottomPill = q("[data-get-app=bottom]");
