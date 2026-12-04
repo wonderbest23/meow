@@ -251,7 +251,7 @@ async function main() {
   assert.equal((await phoneVaultAction(op, { op: "revoke", revoke: off2, sig: b64(signWithSeed(keys.signSeed, `${REVOKE_PREFIX}${off2}`)) }, deps())).body.ok, true, "다시 보내면 작업 서버도 끈다");
 
   /* ── 마이그레이션 · 연결 ── */
-  const check = MIGRATION_CHECKS.find((item) => item.file === "20261206130000_vault_device_keys.sql");
+  const check = MIGRATION_CHECKS.find((item) => item.file === "20261204150835_vault_device_keys.sql");
   assert.equal(check?.onlyWhen?.env, "PHONE_VAULT_ENABLED");
   assert.match(read("lib/agent/remote/service.ts"), /custody: "phone"/, "작업 시작 때 휴대폰 금고 손님임을 알린다");
   assert.match(read("scripts/agent-runner/remote/core.ts"), /raw\.custody === "phone"\) this\.deps\.phoneKeys\?\.markPhone\(owner\)/);

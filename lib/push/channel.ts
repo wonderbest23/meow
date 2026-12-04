@@ -1,110 +1,52 @@
-import type { SendResult, WorkChannel } from "../notify-work/channels";
-import { WORK_NOTICE_TEXT, isNeedKey, type WorkNotice } from "../notify-work/content";
-import { getServerSupabase } from "../persistence";
-import { apnsSender, type ApnsResult, type PushSender } from "./apns";
-import { apnsConfig, pushEnabled } from "./config";
-import { fcmConfig, fcmSender, type FcmSender } from "./fcm";
-import { supabasePushStore, type PushDevice, type PushDeviceStore } from "./devices";
-import { alertMessage, androidAlertMessage, androidProgressMessage, progressMessage, progressStartMessage } from "./payload";
-import { progressFromNotice } from "./progress";
+import type { ChannelTarget, SendResult, WorkChannel } from "../notify-work/channels";
+import type { WorkNotice } from "../notify-work/content";
+import { noticeViolations } from "../notify-work/rules";
+import { pushAccount, pushMessage, sendWebPush, type PushDeviceTarget, type PushMessage, type PushSendResult, type VapidConfig } from "./web-push";
 
 /*
- * 작업 알림의 '앱 알림' 길(2026-12-06) — lib/notify-work/channels.ts 의 ios_push 자리를 채운다(이름은 DB 제약 때문에 그대로 — app_push 로 바꾸려면 운영 DB 변경). 시험: scripts/app-push.test.ts
- * 아이폰은 애플(APNs)로, 안드로이드는 파이어베이스(FCM 데이터 칸)로 — 고르는 규칙 · 내용 · 번호는 같다.
- * 기기마다(그 계정에 등록된, 꺼지지 않은 기기):
- *   진행 표시   진행 표시를 보여 줄 수 있는 기기에만(task_progress). 같은 일은 한 자리, 번호가 같거나 작은 소식은 버린다.
- *               그 기기에 진행 표시가 이미 있으면 고치고(update · end), 없으면 진행 중일 때만 새로 띄운다(아이폰 17.2 이상 · 시작 토큰 / 안드로이드는 앱이 만든다).
- *               끝 소식인데 그 기기에 진행 표시가 없었으면 새로 띄우지 않는다(명세 04 2-4).
- *   메시지 알림 사람이 필요 · 끝 · 실패 — 모든 기기에(단추 없음, 누르면 그 작업의 대화)
- *   내용 숨김 기기에는 표의 숨김 글만(사이트 · 세부 없음)
- * 애플이 '죽은 토큰'이라 하면 그 기기를 끈다(다시 등록하면 켜진다).
+ * 웹 푸시를 작업 알림의 '보내는 길' 하나로 — lib/notify-work/channels.ts 의 web_push 자리(모양 · 고르기 규칙은 그대로: 소리 · 밤 · 진행 중 안 보냄).
+ * 앱 푸시(app_push)도 같은 WorkChannel 모양 · 같은 내용 한 벌(WorkNotice)을 쓴다 — 기기마다 글을 다시 만들지 않는다.
+ *   받을 곳  ChannelTarget.webPush = 그 계정의 켜진 기기들(lib/push/devices.ts)
+ *   내용     제목 · 한 줄(문구 표 그대로) + 기기 알림이라 세부 한 줄(그 기기가 '내용 숨김'이면 뺀다)
+ *   사라진 구독 → disable(기기 줄 끄기). 한 기기라도 받으면 'sent'
  */
+export type WebPushChannelDeps = {
+  config: VapidConfig | null;
+  enabled: boolean;
+  disable(deviceId: string, why: string): Promise<void>;
+  fetcher?: typeof fetch;
+  now?: () => number;
+};
+export const devicesOf = (target: ChannelTarget): PushDeviceTarget[] => (Array.isArray(target.webPush) ? (target.webPush as PushDeviceTarget[]) : []);
 
-export type AppPushDeps = { enabled(): boolean; sender: PushSender | null; fcm?: FcmSender | null; store: PushDeviceStore | null; topic: string; now(): number };
-
-/** 기기의 '내용 숨김' — 표의 숨김 글로 바꾸고 사이트 · 세부 · 진행률을 뺀다 */
-export function hiddenNotice(notice: WorkNotice): WorkNotice {
-  if (notice.hidden) return notice;
-  const row = WORK_NOTICE_TEXT[notice.key];
-  return { ...notice, title: row.hiddenTitle, line: row.hiddenLine, detail: null, siteName: null, progress: null, hidden: true };
+/** 기기들에 같은 꾸러미 — 기기마다 계정 표 · 내용 숨김만 다르다 */
+export async function pushToDevices(devices: readonly PushDeviceTarget[], build: (device: PushDeviceTarget, account: string) => PushMessage, deps: WebPushChannelDeps): Promise<SendResult> {
+  if (!deps.enabled || !deps.config) return { status: "not_ready" };
+  if (!devices.length) return { status: "no_target" };
+  const results: PushSendResult[] = [];
+  for (const device of devices.slice(0, 10)) {
+    const result = await sendWebPush(device, build(device, await pushAccount(device.userId)), deps.config, { fetcher: deps.fetcher, now: deps.now?.() });
+    if (result.status === "gone") await deps.disable(device.deviceId, "gone").catch(() => undefined);
+    results.push(result);
+  }
+  if (results.some((result) => result.status === "sent")) return { status: "sent" };
+  if (results.every((result) => result.status === "gone")) return { status: "no_target" };
+  return { status: "failed", retryable: results.some((result) => result.status === "failed" && result.retryable) };
 }
-/** 메시지 알림으로도 알리는 소식 — 사람이 필요 · 끝 · 실패(진행 중 걸음 · 손님이 멈춘 일은 진행 표시만) */
-const messageNews = (notice: WorkNotice) => isNeedKey(notice.key) || notice.key === "done" || notice.key === "failed";
 
-export function appPushChannel(deps: AppPushDeps): WorkChannel {
+/** 작업 알림 한 벌 → 꾸러미 */
+export function workPushMessage(notice: WorkNotice, account: string, contentHidden: boolean, sound: boolean): PushMessage {
+  const detail = !contentHidden && !notice.hidden ? notice.detail : null;
+  return pushMessage({ account, kind: "work", tag: notice.slot, stamp: notice.stamp, title: notice.title, body: detail ? `${notice.line} ${detail}` : notice.line, deeplink: notice.link, silent: !sound });
+}
+
+export function webPushChannel(deps: WebPushChannelDeps): WorkChannel {
   return {
-    id: "ios_push", loud: false, canProgress: true, carries: "full", patient: false, wants: "iosPush",
-    ready: () => deps.enabled() && Boolean((deps.sender || deps.fcm) && deps.store),
-    async send(notice, target): Promise<SendResult> {
-      const { sender, store } = deps;
-      const fcm = deps.fcm ?? null;
-      if (!deps.enabled() || (!sender && !fcm) || !store) return { status: "not_ready" };
-      const userId = (target.iosPush as { userId?: unknown } | null | undefined)?.userId;
-      if (typeof userId !== "string" || !userId) return { status: "no_target" };
-      let devices: PushDevice[];
-      try { devices = (await store.list(userId)).filter((device) => !device.disabledAt); } catch { return { status: "failed", retryable: true }; }
-      const nowSec = Math.floor(deps.now() / 1000);
-      let sent = 0, failed = 0, retryable = false;
-      const note = async (device: PushDevice, result: ApnsResult) => {
-        if (result.ok) { sent += 1; return; }
-        failed += 1;
-        retryable ||= result.retryable;
-        if (result.gone) await store.disable(device.deviceId, `${device.platform === "android" ? "fcm" : "apns"}_${result.status}`).catch(() => undefined);
-      };
-      for (const device of devices) {
-        const shown = device.contentHidden ? hiddenNotice(notice) : notice;
-        if (device.platform === "android") {
-          if (!fcm) continue;
-          if (device.taskProgress) {
-            const progress = progressFromNotice(shown, device.accountTag);
-            const display = (await store.displaysFor(userId, progress.displayId).catch(() => [])).find((item) => item.deviceId === device.deviceId);
-            if (!display || display.stamp < progress.stamp) {
-              // 끝 소식인데 이 기기에 진행 알림이 없었으면 보내지 않는다(앱도 새로 띄우지 않는다 — 명세 04 2-4)
-              if (display || progress.event === "update") await note(device, await fcm.send(device.token, androidProgressMessage(progress)));
-              await store.markDisplay(userId, device.deviceId, progress.displayId, progress.stamp, progress.content, progress.event === "end").catch(() => undefined);
-            }
-          }
-          if (messageNews(shown)) {
-            let message;
-            try { message = androidAlertMessage(shown, { account: device.accountTag }); } catch { return { status: "failed", retryable: false }; }
-            await note(device, await fcm.send(device.token, message));
-          }
-          continue;
-        }
-        if (!sender) continue;
-        if (device.taskProgress) {
-          const progress = progressFromNotice(shown, device.accountTag);
-          const display = (await store.displaysFor(userId, progress.displayId).catch(() => [])).find((item) => item.deviceId === device.deviceId);
-          if (!display || display.stamp < progress.stamp) {
-            if (display?.activityToken) await note(device, await sender.send(display.activityToken, progressMessage(progress, { topic: deps.topic, nowSec })));
-            else if (progress.event === "update" && device.startToken) await note(device, await sender.send(device.startToken, progressStartMessage(progress, { topic: deps.topic, nowSec })));
-            await store.markDisplay(userId, device.deviceId, progress.displayId, progress.stamp, progress.content, progress.event === "end").catch(() => undefined);
-          }
-        }
-        if (messageNews(shown)) {
-          let message;
-          try { message = alertMessage(shown, { account: device.accountTag, topic: deps.topic }); } catch { return { status: "failed", retryable: false }; }
-          await note(device, await sender.send(device.token, message));
-        }
-      }
-      if (sent > 0) return { status: "sent" };
-      if (failed > 0) return { status: "failed", retryable };
-      return { status: "no_target" };
+    id: "web_push", loud: false, canProgress: false, carries: "full", patient: false, wants: "webPush",
+    ready: () => deps.enabled && Boolean(deps.config),
+    async send(notice, target) {
+      if (noticeViolations(notice).length) return { status: "failed", retryable: false };
+      return pushToDevices(devicesOf(target), (device, account) => workPushMessage(notice, account, device.contentHidden, notice.sound), deps);
     },
   };
-}
-
-/** 운영 연결 — 스위치(PUSH_ENABLED) · DB · 열쇠(애플 또는 파이어베이스)가 있을 때만 준비됨. 열쇠가 없는 쪽 기기는 건너뛴다 */
-export function appPushChannelFromEnv(): WorkChannel {
-  const config = apnsConfig();
-  const firebase = fcmConfig();
-  const db = getServerSupabase();
-  return appPushChannel({
-    enabled: () => pushEnabled(),
-    sender: config ? apnsSender(config) : null,
-    fcm: firebase ? fcmSender(firebase) : null,
-    store: db ? supabasePushStore(db) : null,
-    topic: config?.topic ?? "com.oneulstart.app",
-    now: () => Date.now(),
-  });
 }

@@ -1,6 +1,6 @@
 import { agentIdentity, crossSiteBlocked } from "../../../../../lib/agent/remote/server";
 import { removePushDevice } from "../../../../../lib/push/service";
-import { pushJson, pushServiceDeps } from "../../../../../lib/push/server";
+import { pushJson, pushServiceDeps } from "../../../../../lib/push/app-server";
 
 export const runtime = "nodejs";
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { authConfigured, clearAccountSession, createServerAuthClient } from "../../../../lib/account-auth";
 import { AUTH_ACCESS_COOKIE } from "../../../../lib/identity-tokens";
+import { forgetPushDeviceOnLogout } from "../../../../lib/push/logout";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,8 @@ export async function POST() {
   } catch {
     // 만료된 토큰 등 — 폐기 실패는 무시하고 쿠키 정리로 진행
   }
+  // 이 브라우저의 알림 받을 기기 줄을 지운다(웹 푸시 — 다른 계정의 알림이 이 브라우저에 오지 않게). 실패해도 로그아웃은 진행
+  await forgetPushDeviceOnLogout().catch(() => undefined);
   await clearAccountSession();
   return NextResponse.json({ authenticated: false });
 }

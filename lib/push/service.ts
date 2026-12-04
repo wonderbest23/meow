@@ -1,4 +1,4 @@
-import { accountTagFor, cleanRegistration, isDeviceId, isDisplayId, isActivityToken, type PushDeviceStore } from "./devices";
+import { accountTagFor, cleanRegistration, isDeviceId, isDisplayId, isActivityToken, type PushDeviceStore } from "./app-devices";
 import { hideProgressContent } from "./progress";
 
 /*
@@ -25,6 +25,11 @@ function gate(identity: PushIdentity, deps: PushServiceDeps): PushReply | { user
   return { userId: identity.userId, store: deps.store };
 }
 const trouble = () => reply(503, "UNAVAILABLE", "지금은 알림을 켤 수 없어요. 잠시 뒤 다시 해 주세요.");
+
+/** 앱 등록 몸통인가 — 같은 POST /api/push/devices 를 웹 푸시(endpoint · keys)와 나눠 쓴다 */
+export function isAppRegistration(raw: unknown): boolean {
+  return Boolean(raw && typeof raw === "object" && !Array.isArray(raw) && ((raw as { platform?: unknown }).platform === "ios" || (raw as { platform?: unknown }).platform === "android"));
+}
 
 export async function registerPushDevice(identity: PushIdentity, raw: unknown, deps: PushServiceDeps): Promise<PushReply> {
   const open = gate(identity, deps);

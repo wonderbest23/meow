@@ -294,23 +294,23 @@ async function main() {
 // ── (g) 열쇠가 없으면 음성 단추는 꺼진 것으로 — 오류 없이 ──
 {
   const keyed = { transport: { ...FAKE_VENDORS.transport, keys: ["T_URL", "T_KEY"] }, transcriber: { ...FAKE_VENDORS.transcriber, keys: ["S_KEY"] }, speaker: { ...FAKE_VENDORS.speaker, keys: ["V_KEY"] } };
-  const all = { VOICE_ENABLED: "1", T_URL: "x", T_KEY: "x", S_KEY: "x", V_KEY: "x" };
+  const all = { TALK_VOICE_ENABLED: "1", T_URL: "x", T_KEY: "x", S_KEY: "x", V_KEY: "x" };
   assert.equal(voiceStatus(all, keyed).enabled, true);
   for (const missing of Object.keys(all)) {
     const status = voiceStatus({ ...all, [missing]: missing === "T_KEY" ? "  " : undefined }, keyed);
     assert.equal(status.enabled, false, `${missing} 가 없으면 꺼짐`); assert.equal(status.line, VOICE_OFF_LINE);
-    if (missing !== "VOICE_ENABLED") assert.deepEqual(status.slots.flatMap((slot) => slot.missing), [missing], "빠진 열쇠는 이름만 알려 준다");
+    if (missing !== "TALK_VOICE_ENABLED") assert.deepEqual(status.slots.flatMap((slot) => slot.missing), [missing], "빠진 열쇠는 이름만 알려 준다");
   }
-  assert.equal(voiceStatus({ ...all, VOICE_ENABLED: "0" }, keyed).enabled, false);
+  assert.equal(voiceStatus({ ...all, TALK_VOICE_ENABLED: "0" }, keyed).enabled, false);
   assert.equal(voiceStatus(all, { ...keyed, speaker: { ...keyed.speaker, wired: false } }).enabled, false, "연결 코드가 없는 업체면 꺼짐");
   assert.equal(voiceStatus(all, { transport: keyed.transport }).enabled, false, "자리가 비어 있으면 꺼짐");
   // 어떤 입력에도 오류를 내지 않는다. 열쇠 값은 결과에 없다
-  for (const bad of [undefined, null, {}, { VOICE_ENABLED: "1" }] as const) for (const vendors of [undefined, null, {}, keyed, { transport: null }] as const)
+  for (const bad of [undefined, null, {}, { TALK_VOICE_ENABLED: "1" }] as const) for (const vendors of [undefined, null, {}, keyed, { transport: null }] as const)
     assert.doesNotThrow(() => assert.equal(voiceStatus(bad, vendors as never).enabled, false));
   assert.ok(!JSON.stringify(voiceStatus({ ...all, T_KEY: "secret-value-1" }, keyed)).includes("secret-value-1"));
   // 지금의 실제 업체: 열쇠가 없으면 꺼짐. 아직 자리만 있어서 열쇠를 다 넣어도 꺼짐
   assert.equal(liveVoiceStatus({}).enabled, false); assert.equal(liveVoiceStatus(undefined).enabled, false);
-  const everyKey = Object.fromEntries([["VOICE_ENABLED", "1"], ...VOICE_VENDOR_LIST.flatMap((vendor) => vendor.keys.map((key) => [key, "x"]))]);
+  const everyKey = Object.fromEntries([["TALK_VOICE_ENABLED", "1"], ...VOICE_VENDOR_LIST.flatMap((vendor) => vendor.keys.map((key) => [key, "x"]))]);
   assert.equal(liveVoiceStatus(everyKey).enabled, false);
   assert.deepEqual(Object.values(VOICE_VENDORS).map((vendor) => vendor.slot), ["transport", "transcriber", "speaker"]);
   for (const vendor of VOICE_VENDOR_LIST) assert.ok(vendor.keys.length > 0 && vendor.keys.every((key) => /^[A-Z_]+$/.test(key)) && vendor.docs.startsWith("https://") && vendor.wired === false, vendor.id);

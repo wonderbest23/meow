@@ -128,7 +128,7 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
     assert.match(page, new RegExp(`<SubScreen id="${id}" title=\\{MY_SUB_SCREENS\\.${id}\\.title\\}`), `${id}: 하위 화면 틀 + 표의 제목`);
     assert.ok(existsSync(join(ROOT, `app${sub.href}/loading.tsx`)), `${id}: 로딩 모양이 있다`);
   }
-  assert.match(read("app/plan/my/alerts/page.tsx"), /<WorkAlerts initial=\{workAlerts\} \/>/, "알림 화면에 작업 알림 스위치");
+  assert.match(read("app/plan/my/alerts/page.tsx"), /<WorkAlerts initial=\{workAlerts\}(?: \/>|>)/, "알림 화면에 작업 알림 스위치(같은 묶음의 다른 줄은 안쪽에 — 예약한 일 알림)");
   // 앱에서만 보이는 줄(app: true) — 기기 부품이 있는 새 앱에서만 그린다(웹 · 옛 앱에는 눌러도 할 수 없는 줄이 없다)
   const appRows = rows.filter(({ row }) => !isSoon(row) && !isControl(row) && row.app === true).map(({ row }) => row.id);
   assert.deepEqual(appRows, ["app-lock"], "앱에서만 보이는 줄은 앱 잠금 하나");
