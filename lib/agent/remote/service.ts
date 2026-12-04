@@ -362,3 +362,6 @@ export async function answerAgentRun(identity: AgentIdentity | null, runId: unkn
   // 대기 중인 그 카드가 아니다(이미 답함 · 새 요청에 밀림 · 시간이 지남) — 같은 답이 두 번 실행되지 않는다
   return fail(409, "AGENT_REQUEST_NOT_PENDING", "이 요청은 이미 끝났어요.");
 }
+
+/** 다른 기능(금고형 로그인 — lib/agent/vault-login/service.ts)이 같은 문 걸기 · 작업 서버 부르기를 쓰도록 */
+export { gate as agentGate, blocked as agentBlocked, callRunner as agentCallRunner, fail as agentFail };

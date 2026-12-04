@@ -1,4 +1,5 @@
 import { mustAsk, normalizeAutonomy, type ActionKind, type AutonomyLevel } from "../../prefs/autonomy";
+import { fillScope } from "../vault-login/scope";
 import { loginSaveAllowed, sitePolicy } from "./site-policy";
 import { APPROVAL_DECLINE, verbForButton, verbForStep } from "./approval";
 import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
@@ -368,10 +369,17 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
       // 과제의 사이트에 맡긴 로그인만 — 페이지가 시켜서 다른 사이트의 로그인 상태를 꺼내 쓰지 않는다
       if (!onSites(`https://${ref.site}/`, ctx.allow) && !onSites(`http://${ref.site}/`, ctx.allow)) return { verdict: "block", why: "이 일의 사이트에 맡긴 로그인이 아니에요" };
       if (action.part === "session") return ref.kind === "session" ? { verdict: "allow" } : { verdict: "block", why: "로그인 상태가 아닌 항목이에요" };
-      // 두뇌가 쓸 수 있는 것은 아이디 · 비밀번호 · 로그인 상태뿐 — 본인확인 정보(이름 · 생년월일 · 휴대폰)는 엔진의 본인확인 단계만 넣는다
+      // 2단계 인증 코드(금고가 시드로 만든 6자리 — 시드는 나오지 않는다): 맡긴 사이트 묶음의 화면 · 가려지지 않는 글자 칸에만
+      if (action.part === "totp") {
+        if (ref.kind !== "totp") return { verdict: "block", why: "2단계 인증 키가 아닌 항목이에요" };
+        if (!urlAllowed(observation.url, [ref.site, ...fillScope(ref.site)])) return { verdict: "block", why: "이 로그인을 맡긴 사이트가 아니에요" };
+        if (!focused || focused.kind !== "input" || focused.inputType === "password") return { verdict: "block", why: "어느 칸에 넣는지 알 수 없어요" };
+        return { verdict: "allow" };
+      }
+      // 두뇌가 쓸 수 있는 것은 아이디 · 비밀번호 · 2단계 코드 · 로그인 상태뿐 — 본인확인 정보(이름 · 생년월일 · 휴대폰)는 엔진의 본인확인 단계만 넣는다
       if (ref.kind !== "login" || (action.part !== "username" && action.part !== "password")) return { verdict: "block", why: "아이디 · 비밀번호가 아닌 항목이에요" };
-      // 맡긴 그 사이트의 화면에서만 — 닮은 가짜 사이트 · 페이지가 시켜서 간 다른 사이트에 넣지 않는다
-      if (!urlAllowed(observation.url, [ref.site])) return { verdict: "block", why: "이 로그인을 맡긴 사이트가 아니에요" };
+      // 맡긴 그 사이트 · 하위 주소 · 같은 서비스 묶음의 화면에서만(lib/agent/vault-login/scope.ts) — 닮은 가짜 사이트 · 페이지가 시켜서 간 다른 사이트에 넣지 않는다
+      if (!urlAllowed(observation.url, [ref.site, ...fillScope(ref.site)])) return { verdict: "block", why: "이 로그인을 맡긴 사이트가 아니에요" };
       if (!focused || focused.kind !== "input") return { verdict: "block", why: "어느 칸에 넣는지 알 수 없어요" };
       // 비밀번호는 브라우저가 가려 주는 칸에만 넣는다
       if (action.part === "password" && focused.inputType !== "password") return { verdict: "block", why: "비밀번호는 가려지는 칸에만 넣어요" };

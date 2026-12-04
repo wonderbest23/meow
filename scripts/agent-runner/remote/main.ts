@@ -13,6 +13,9 @@ import { keyRingFrom, VAULT_KEY_ENV } from "../../../lib/agent/vault-sealed/cryp
 import { RemoteSealedStore, vaultApiUrl } from "../../../lib/agent/vault-sealed/remote-store";
 import { MemorySealedStore, type SealedStore } from "../../../lib/agent/vault-sealed/store";
 import { SealedVault } from "../../../lib/agent/vault-sealed/vault";
+import { VAULT_LOGIN_ENV, vaultLoginEnabled } from "../../../lib/agent/vault-login/items";
+import { saveVaultItemOnRunner } from "../../../lib/agent/vault-login/runner-save";
+import { TRANSIT_PRIVATE_ENV, transitPrivateKey } from "../../../lib/agent/vault-login/transit";
 import { VAULT_LOG_ENV, vaultLogEnabled } from "../../../lib/agent/vault-log";
 import { loggedAccess, loggedSaveIdentity, remoteVaultLog, type VaultLogSink } from "../../../lib/agent/vault-log-access";
 import { claudeCall } from "../claude-client";
@@ -166,6 +169,12 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
     if (!vaultLogEnabled(env)) return access;
     return loggedAccess(access, vaultLog ?? (async () => { throw new Error("no log"); }), { owner, runId: runId ?? null });
   } : undefined;
+  // 금고형 로그인 — 스위치(AGENT_VAULT_LOGIN_ENABLED=1) · 금고 · 상자 여는 개인키(AGENT_VAULT_TRANSIT_KEY)가 모두 있을 때만 받는다
+  let transitKey: CryptoKey | null = null;
+  if (vault && vaultLoginEnabled(env)) {
+    try { transitKey = await transitPrivateKey(env[TRANSIT_PRIVATE_ENV]); }
+    catch { console.warn(`${TRANSIT_PRIVATE_ENV} 가 없거나 모양이 올바르지 않아요 — ${VAULT_LOGIN_ENV} 를 켰지만 금고형 로그인은 받지 않아요`); }
+  }
 
   // 주소 규칙 — 글자(https 공개 주소만) + 이름 풀이(내부 주소로 풀리는 이름은 막는다). 검증 전용 스위치에서는 가짜 사이트(내 컴퓨터)만 더 열린다
   const gate = { local: fake ? [fakeHost] : [], self: [...(config.selfHosts ?? []), ...config.allowedOrigins.map((origin) => origin.replace(/^https?:\/\//, "").replace(/:\d+$/, "")).filter((host) => host.includes(".") && !/^[\d.]+$/.test(host))] };
@@ -192,6 +201,7 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
       const save = async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); };
       return vaultLogEnabled(env) ? loggedSaveIdentity(save, vaultLog ?? (async () => { throw new Error("no log"); })) : save;
     })() } : {}),
+    ...(vault && transitKey ? { saveVaultItem: (owner: string, item: unknown) => saveVaultItemOnRunner(vault, transitKey!, owner, item) } : {}),
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     ...(events.notify ? { notify: events.notify } : {}),
     ...(createRtc ? { createRtc } : {}),

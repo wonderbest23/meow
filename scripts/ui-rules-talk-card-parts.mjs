@@ -6,6 +6,8 @@
  *   선택지 줄(§4-2)                흰 줄 40 이상 · r14 · 16
  *   둘러보기 칩(§2-4)              32 알약 · #F4F4F4/#000 · 15 · 600
  *   만료 알약 안 [다시 열기](#588)  흰 '만료됨' 알약(§4-3) 안의 글 단추 — 바탕 없음 · #000 굵게 16
+ *   금고형 로그인 카드(명세 10 §12-10 · §12-1, [data-vault-login-card] 안에서만) — 접기 48 · 눈 44 #929292 · '기억나지 않나요?' 14 #4C4C4C ·
+ *     [로그인] 44 알약(#000 / 칸 빔 #C0C0C0) · 보호 안내 줄 흰 r12 13 #999 · 접힌 알약 흰 52
  * 그리고: 단추에 그라데이션 바탕이 없다 · '사업계획서 만들기' 카드는 승인 카드 모양(흰 r28 · [취소] 왼쪽 · 끝 줄 '상태' · 질문은 다음 말풍선) · 칩 사이 8 · 375 · 412px 가로 넘침 없음.
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
  */
@@ -20,6 +22,12 @@ const PROFILES = {
   "서버 브라우저 카드 [열기]": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 42 && b.size === "16px" && b.pill,
   "선택지 줄": (b) => b.choiceRow && b.height >= 40 && b.radius === 14 && b.size === "16px",
   "만료 알약 안 [다시 열기]": (b) => b.inExpired && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.weight >= 700 && b.size === "16px",
+  "금고 로그인 접기": (b) => b.vault === "pending" && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.height === 48 && b.pill,
+  "금고 로그인 눈": (b) => b.vault === "pending" && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(146,146,146)" && b.height === 44,
+  "금고 로그인 기억나지 않나요": (b) => b.vault === "pending" && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(76,76,76)" && b.size === "14px" && b.height >= 32,
+  "금고 로그인 [로그인]": (b) => b.vault === "pending" && (b.bg === "rgb(0,0,0)" || b.bg === "rgb(192,192,192)") && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 44 && b.pill,
+  "금고 로그인 보호 안내 줄": (b) => b.vault === "pending" && b.bg === "rgb(255,255,255)" && b.color === "rgb(153,153,153)" && b.size === "13px" && b.radius === 12 && b.height >= 50,
+  "금고 로그인 접힌 알약": (b) => b.vault === "folded" && b.bg === "rgb(255,255,255)" && b.color === "rgb(0,0,0)" && b.height === 52 && b.pill,
   "둘러보기 칩": (b) => b.bg === "rgb(244,244,244)" && b.color === "rgb(0,0,0)" && b.height === 32 && b.size === "15px" && b.weight === 600 && b.pill,
 };
 
@@ -29,7 +37,7 @@ async function measure(page) {
     const look = (el) => {
       const s = getComputedStyle(el), b = el.getBoundingClientRect();
       return { where: el.closest("[data-card-fixture]")?.getAttribute("data-card-fixture") ?? "?", text: (el.textContent || "").trim().slice(0, 20), bg: rgb(s.backgroundColor), image: s.backgroundImage, color: rgb(s.color), weight: Number(s.fontWeight), size: s.fontSize,
-        height: Math.round(b.height * 10) / 10, radius: parseFloat(s.borderTopLeftRadius), pill: parseFloat(s.borderTopLeftRadius) >= b.height / 2 - 0.5, opacity: s.opacity, choiceRow: Boolean(el.closest("[data-agent-choice] li")), inExpired: Boolean(el.closest("[data-agent-browser-expired]")), right: b.right };
+        height: Math.round(b.height * 10) / 10, radius: parseFloat(s.borderTopLeftRadius), pill: parseFloat(s.borderTopLeftRadius) >= b.height / 2 - 0.5, opacity: s.opacity, choiceRow: Boolean(el.closest("[data-agent-choice] li")), inExpired: Boolean(el.closest("[data-agent-browser-expired]")), vault: el.closest("[data-vault-login-card]")?.getAttribute("data-vault-login-card") ?? "", right: b.right };
     };
     const buttons = [...document.querySelectorAll("[data-card-fixture] :is(button, a[href])")].filter((el) => el.getBoundingClientRect().height > 0).map(look);
     const plan = document.querySelector("[data-card-fixture=plan-confirm] [data-talk-card=confirm-plan]");

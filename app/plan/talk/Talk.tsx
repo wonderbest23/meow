@@ -423,7 +423,7 @@ function Conversation({ extras }: { extras: boolean }) {
     const at = Date.now(), cardId = uid();
     const said: TalkMessage | null = card.kind === "choice" ? { id: uid(), role: "user", text: card.options.find((option) => option.id === card.chosen)?.label ?? "", at: at + 1 } : null;
     if (card.kind === "browser" && card.thumb) rememberApprovalThumb(cardId, card.thumb);
-    const view: TalkCard = card.kind === "choice" ? { kind: "choice", id: cardId, title: card.title, line: "", question: card.question, options: card.options, chosen: card.chosen } : { kind: "browser", id: cardId, title: card.title, line: card.line, ...(card.emoji ? { emoji: card.emoji } : {}) };
+    const view: TalkCard = card.kind === "choice" ? { kind: "choice", id: cardId, title: card.title, line: "", question: card.question, options: card.options, chosen: card.chosen } : card.kind === "vault_login" ? { kind: "vault_login", id: cardId, title: card.title, line: "", site: card.site, state: card.state } : { kind: "browser", id: cardId, title: card.title, line: card.line, ...(card.emoji ? { emoji: card.emoji } : {}) };
     // 넘겨받기가 끝난 그 순간 결과 차례가 먼저 줄을 섰을 수 있다 — 카드는 그 앞에(카드 → AI 의 결과 말 순서, lib/talk/kept-place.ts)
     update((current) => { const place = keptPlace(current); return [...current.slice(0, place), { id: uid(), role: "assistant", text: "", at, cards: [view] }, ...(said?.text ? [said] : []), ...current.slice(place)]; });
     if (said?.text) setSeen(said.id);

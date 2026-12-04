@@ -67,9 +67,13 @@ export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 �
 export type Observation = { url: string; title: string; screenshot?: Uint8Array; text?: string; elements?: ScreenElement[]; focused?: number | null };
 
 /** 금고 값의 어느 부분 — 아이디 · 비밀번호(칸에 입력) · 로그인 상태(쿠키 묶음을 브라우저에 되돌림) */
-export type SecretPart = "username" | "password" | "session" | IdentityPart;
-/** 두뇌 · 기록이 볼 수 있는 금고 항목의 겉모습 — 값은 없다. identity: 본인확인 정보(이름 · 생년월일 · 휴대폰 — lib/agent/identity.ts) */
-export type SealedRefView = { id: string; site: string; kind: "login" | "session" | "identity"; label: string };
+/** totp: 사이트 2단계 키로 만든 6자리 코드(시드가 아니다 — lib/agent/vault-login/totp.ts). 이름은 금고 사용 기록의 칸 이름(username · password · totp)과 같다 */
+export type SecretPart = "username" | "password" | "totp" | "session" | IdentityPart;
+/**
+ * 두뇌 · 기록이 볼 수 있는 금고 항목의 겉모습 — 값은 없다. identity: 본인확인 정보(이름 · 생년월일 · 휴대폰 — lib/agent/identity.ts).
+ * 금고형 로그인 종류(totp · app_password · api_key · address · phone — lib/agent/vault-login/items.ts). text: 읽어도 되는 종류(주소 · 전화)만 한 줄
+ */
+export type SealedRefView = { id: string; site: string; kind: "login" | "session" | "identity" | "totp" | "app_password" | "api_key" | "address" | "phone"; label: string; text?: string };
 
 /** 손님이 넘겨받아 하는 입력 — 좌표는 화면 픽셀. 엔진은 이것을 기록하지 않는다 */
 /** 넘겨받기 입력(화면 픽셀) — 약속과 허용 표는 lib/agent/remote/input.ts. paste · text 의 글은 브라우저에 넣고 버린다(어디에도 남기지 않는다) */
@@ -146,7 +150,8 @@ export type BrainInput = { goal: string; task?: AgentTask; recipe?: AgentRecipe;
  */
 export interface SealedAccess {
   refs(): Promise<SealedRefView[]>;
-  use(refId: string, part: SecretPart, sink: (plain: string) => Promise<void>): Promise<void>;
+  /** at: 지금 페이지 — 주면 저장한 로그인은 그 사이트 · 하위 주소 · 같은 서비스 묶음에서만 열린다(lib/agent/vault-login/scope.ts) */
+  use(refId: string, part: SecretPart, sink: (plain: string) => Promise<void>, at?: { host: string }): Promise<void>;
   /** 손님이 동의했을 때만 부른다 — 로그인 상태를 금고에 넣는다 */
   saveSession(site: string, label: string, data: string): Promise<void>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { AgentVaultLoginCard } from "../../../components/agent-vault-login-card";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CircleCheck, CircleDashed, Compass, FileText, ListChecks } from "lucide-react";
@@ -58,6 +59,8 @@ export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, on
   if (card.kind === "choice") return <div className={styles.run} data-talk-card="choice"><AgentChoiceCard view={{ question: card.question, options: card.options }} chosen={card.chosen} /></div>;
   if (card.kind === "schedule") return <TalkScheduleCard card={card} onKept={onKept} />;
   if (card.kind === "browser") return <div className={styles.run} data-talk-card="browser"><AgentBrowserCard title={card.title} {...(card.emoji ? { emoji: card.emoji } : {})} line={card.line} {...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {})} expired onReopen={() => onSay(BROWSER_REOPEN_SAID)} reopened={reopened} /></div>;
+  // 금고형 로그인 카드가 남긴 알약(답한 뒤 · 대체된 옛 카드 — 명세 10 §12-1 · §12-13)
+  if (card.kind === "vault_login") return <AgentVaultLoginCard site={card.site} state={card.state} />;
   if (card.kind === "call") return onCall ? <TalkCallCard card={card} onCall={onCall} onApproved={onApproved} onLine={onLine} /> : null;
   // 결과물 카드(lib/artifacts/talk.ts) — 미니앱만 참고 앱 실측 12-1-f 대로. 문서 · 그림은 실측 대기(그리지 않는다)
   if (card.kind === "artifact") return <ArtifactCard card={card} />;
@@ -178,6 +181,7 @@ function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept }: { c
     onLine,
     onApproved,
     onKept,
+    onSay,
     questionClassName: styles.ai,
   });
   /*
