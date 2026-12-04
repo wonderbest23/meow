@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import { officialDate } from "./official-date";
+import { stripBidiControls } from "../text/bidi";
 import {
   AlignmentType,
   BorderStyle,
@@ -541,7 +542,7 @@ export async function renderPdf(
 }
 
 function safeFileName(value: string) {
-  return value.replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, "-").slice(0, 80);
+  return stripBidiControls(value).replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, "-").slice(0, 80);
 }
 
 export async function renderDeliveryZip(

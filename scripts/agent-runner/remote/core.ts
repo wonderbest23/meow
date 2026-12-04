@@ -10,6 +10,7 @@ import { BudgetError, CostMeter, type LedgerStore } from "../../../lib/agent/run
 import { checkUrl, type UrlGate } from "../../../lib/agent/run/net-guard";
 import { answerFits, cleanAnswer } from "../../../lib/agent/run/requests";
 import { AgentRun } from "../../../lib/agent/run/runner";
+import { DeviceBrowserDriver } from "../../../lib/agent/device/driver";
 import { createFrameGate, type FrameGate } from "./frame-gate";
 import { RTC_LIMITS, type RtcFactory, type RtcSession } from "./rtc";
 import type { AgentTask, Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
@@ -34,6 +35,8 @@ import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
  *     POST /identity {owner, identity:{name, birth, phone}} → {ok:true} — 본인확인 정보를 금고에 잠가 둔다(lib/agent/identity.ts). 이 서버만 금고 열쇠를 갖는다.
  *          받은 값은 금고에 넣는 것 말고 어디에도(로그 · 요약 · 상태) 쓰지 않는다. 금고가 꺼져 있으면 503 {error:"vault_off"} · 모양이 틀리면 400(어느 칸인지만)
  *     GET  /healthz → 열쇠 없이 {ok:true} 만
+ *     where:"device"(작업 · 자유 과제) — 손님 휴대폰 안 브라우저로 연다(lib/agent/device). 서버 크롬을 띄우지 않고, 엔진의 걸음은 device=1 로 붙은 손님 기기가 실행한다.
+ *          금고(로그인 상태 · 본인확인)를 쓰지 않는다 — 로그인 · 인증은 손님이 자기 휴대폰에서 직접. 연결하기에는 쓰지 않는다(400)
  *   작업 서버 → 오늘창업 서버(알림) — POST /runs 에 notify(봉인된 표, lib/notify-work/handle.ts — 이 서버는 열지 못한다)가 왔으면,
  *     상태가 바뀔 때마다(진행 → 사람 필요 → 끝 · 새 넘김) deps.notify 로 { owner, notify, seenAt, state } 를 보낸다(main.ts 가 POST <AGENT_EVENT_API_URL>/:id/event 로 잇는다).
  *     state 에는 글이 없다(걸음 글 · 넘김 안내 · 결과 요약을 싣지 않는다 — 시각 · 상태 · 까닭 이름뿐). seenAt 은 손님 화면이 마지막으로 붙어 있던 시각(지금 붙어 있으면 지금).
@@ -170,6 +173,8 @@ export type CoreDeps = {
   stepDelayMs?: number;
   /** [인증 완료]를 누른 뒤 화면이 바뀌기를 기다리는 시간 — 시험이 0 으로 둔다 */
   identityWaitMs?: number;
+  /** 기기 안 브라우저 걸음 · 다시 붙기를 기다리는 시간 — 시험이 줄인다(없으면 lib/agent/device/protocol.ts DEVICE_LIMITS) */
+  deviceLimits?: { stepMs?: number; gotoMs?: number; connectMs?: number };
   /** 상태가 바뀌었다고 오늘창업 서버에 알리는 길 — 없으면 알리지 않는다. 기다리지 않고 던지지 않는다(main.ts 가 끼운다) */
   notify?: (event: RunEventOut) => void;
 };
@@ -189,9 +194,9 @@ export type HttpRequest = { method: string; path: string; headers: Record<string
 export type HttpReply = { status: number; body: unknown };
 /** 손님 기기로 가는 통로 하나(WebSocket) */
 /** binary: 이진 그림(lib/agent/remote/frame-wire.ts)을 받는 기기만 — 붙을 때 frames=bin 을 알린 기기 */
-export type LiveSink = { send(message: { event: "state" | "frame" | "fields" | "hello" | "tick" | "rtc"; data: unknown }): void; close(code: number, reason: string): void; binary?(bytes: Uint8Array): void };
+export type LiveSink = { send(message: { event: "state" | "frame" | "fields" | "hello" | "tick" | "rtc" | "device"; data: unknown }): void; close(code: number, reason: string): void; binary?(bytes: Uint8Array): void };
 /** 붙을 때 기기가 알리는 것 — bin: 이진 그림을 받는다(흐름 조절 · 켬/끔을 따른다) · view: 지금 화면이 보이는가. 없으면 예전 기기(JSON 그림 · 늘 보는 것으로) */
-export type LiveAttach = { bin: boolean; view: boolean };
+export type LiveAttach = { bin: boolean; view: boolean; /** 기기 안 브라우저를 돌릴 수 있는 앱(device=1) — 기기 작업이면 엔진의 걸음을 이 기기가 실행한다 */ device?: boolean };
 
 export { CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED };
 /** 붙자마자 기기에 알리는 것 — 받는 입력 · 살아 있음 신호 간격. 예전 작업 서버는 보내지 않는다(기기는 그때 예전 입력만 쓴다) */
@@ -222,6 +227,8 @@ type Live = {
   gates: Map<LiveSink, FrameGate>; casting: boolean;
   /** 영상 세션(기기마다 하나) — playing: 기기에서 영상이 섰다(그 기기에는 JPEG 를 보내지 않는다) */
   rtcs: Map<LiveSink, { session: RtcSession; playing: boolean }>;
+  /** 기기 안 브라우저 작업 — 드라이버와 걸음을 실행하는 기기 통로(가장 나중에 붙은 device=1 기기 하나) */
+  device: { driver: DeviceBrowserDriver; sink: LiveSink | null } | null;
 };
 
 const header = (headers: HttpRequest["headers"], name: string) => { const value = headers[name]; return Array.isArray(value) ? value[0] : value; };
@@ -285,6 +292,12 @@ export class RunnerCore {
   }
 
   private publicState(live: Live, state: RunState = live.run.state): PublicRun { return { ...state, owner: live.owner, planId: live.planId }; }
+  /** 남겨 두는 요약 — 기기 안 브라우저 작업은 승인 카드의 이름–값(화면에 채워진 값)도 남기지 않는다(손님 화면에는 실시간 상태로만 간다) */
+  private kept(live: Live, run: PublicRun): PublicRun {
+    if (!live.device) return run;
+    const bare = <T extends { pairs?: unknown }>(request: T): T => { const { pairs, ...rest } = request; void pairs; return rest as T; };
+    return { ...run, request: run.request ? bare(run.request) : run.request, requests: run.requests?.map(bare) };
+  }
   private stored(id: string): PublicRun | null { return this.deps.summaries.all().find((item) => item.id === id) ?? null; }
   private lookup(id: string): PublicRun | null { const live = this.live.get(id); return live ? this.publicState(live) : this.stored(id); }
 
@@ -403,6 +416,9 @@ export class RunnerCore {
     const target = { allow: plan.allow };
     // 단계 — 세 값 가운데 하나만 받고, 아니면 기본 단계(lib/prefs/autonomy.ts normalizeAutonomy). 결제 · 제출 · 비밀 칸 · 주소 규칙은 단계와 상관없이 guard 가 지킨다
     const autonomy = normalizeAutonomy(raw.autonomy);
+    // 어디서 열까 — device 면 서버 크롬 대신 손님 휴대폰 안 브라우저(같은 엔진 · 같은 걸음). 모르는 값 · 연결하기는 거절
+    if (raw.where !== undefined && (raw.where !== "device" || plan.connect)) return { status: 400, body: { error: "bad_where" } };
+    const device = raw.where === "device";
 
     // 손님당 동시 1개 → 동시 실행 상한 → 하루 횟수 · 금액 상한. 여기부터 자리를 잡을 때까지 기다림(await)이 없다
     for (const [id, who] of this.slots) if (who === owner) return { status: 409, body: { reason: "owner_active", runId: id } };
@@ -415,19 +431,23 @@ export class RunnerCore {
     this.slots.set(id, owner);
 
     try {
-      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map() } as unknown as Live;
-      const made = await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.castFrame(live, frame), onGone: () => this.browserGone(live) });
+      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map(), device: null } as unknown as Live;
+      // 기기 안 브라우저 — 서버 크롬을 띄우지 않는다. 손님이 에이전트 차례에 화면을 만지면 엔진이 곧바로 멈추고 손님 차례로(runner.humanTook)
+      const deviceDriver = device ? new DeviceBrowserDriver({ size: viewport, schedule: this.schedule, turnNow: () => (live.run?.state.status === "running" ? "agent" : "human"), ...(this.deps.deviceLimits ? { limits: this.deps.deviceLimits } : {}) }) : null;
+      if (deviceDriver) { live.device = { driver: deviceDriver, sink: null }; deviceDriver.onTouched = () => { live.run?.humanTook(); }; }
+      const made = deviceDriver ? { driver: deviceDriver as RemoteDriver, dispose: async () => {} } : await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.castFrame(live, frame), onGone: () => this.browserGone(live) });
       live.driver = made.driver;
       this.castWhenSeen(live); // 아직 붙은 기기가 없다 — 화면 중계를 멈춰 둔다
       const { connect } = plan;
       live.run = new AgentRun({
-        id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now,
+        id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now, ...(device ? { where: "device" as const } : {}),
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
         ...(connect ? { pin: true } : { autonomy }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
         // 연결하기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
         brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
-        sealed: this.deps.sealedFor?.(owner), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
+        // 기기 안 브라우저는 금고를 쓰지 않는다 — 로그인 상태는 손님 휴대폰에 남고, 본인확인 · 인증번호는 손님이 직접
+        ...(device ? {} : { sealed: this.deps.sealedFor?.(owner) }), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
         ...(connect ? { connect: { site: connect.site, label: `${connect.connection.name} 로그인`, cookieSite: connect.cookieSite } } : {}),
         // 저장해 둔 로그인 상태 — 이 일의 사이트에 속한 것만 되돌린다. 검증 전용 스위치에서는 모든 일이 가짜 사이트로 가므로 저장된 로그인도 모두 그 사이트 것이다
         ...(verify ? { sessions: { matches: () => true, cookieSite: () => verify.allow[0] } } : {}),
@@ -436,7 +456,7 @@ export class RunnerCore {
           this.clearTimers(live);
           meter.end();
           this.live.delete(id); this.slots.delete(id);
-          this.deps.summaries.put(this.publicState(live, state));
+          this.deps.summaries.put(this.kept(live, this.publicState(live, state)));
           this.emit(live, state);
           for (const sink of live.sinks) sink.close(CLOSE_RUN_ENDED, live.gone ? BROWSER_GONE : "ended");
           live.sinks.clear();
@@ -450,10 +470,10 @@ export class RunnerCore {
         },
       });
       this.live.set(id, live);
-      this.deps.summaries.put(this.publicState(live));
+      this.deps.summaries.put(this.kept(live, this.publicState(live)));
       // 손님을 기다린 시간까지 합친 절대 상한 — 넘겨받기가 여러 번이어도 브라우저를 끝없이 잡고 있지 않는다
       live.wallTimer = this.schedule(() => { void live.run.stop("시간이 너무 오래 걸려서 멈췄어요"); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
-      this.deps.log(`run start run=${id} ${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}${connect ? "" : ` autonomy=${autonomy}`}`);
+      this.deps.log(`run start run=${id} ${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}${connect ? "" : ` autonomy=${autonomy}`}${device ? " where=device" : ""}`);
       void live.run.start();
       return { status: 200, body: { runId: id } };
     } catch {
@@ -589,10 +609,12 @@ export class RunnerCore {
 
   private onChange(live: Live, state: RunState) {
     const publicState = this.publicState(live, state);
-    this.deps.summaries.put(publicState);
+    this.deps.summaries.put(this.kept(live, publicState));
     this.broadcast(live, { event: "state", data: publicState });
     this.emit(live, state);
     const waiting = state.status === "needs_human";
+    // 기기 안 브라우저 — 지금 누구 차례인지 기기에 알린다(에이전트 차례에만 '손님이 만지면 멈춤')
+    if (live.device) live.device.driver.setTurn(state.status === "running" ? "agent" : "human");
     // 사람 차례가 끝나면 영상 세션을 모두 닫는다(기기가 먼저 멈추지 않아도) — 기기에는 turn:true, 화면은 JPEG 최신 한 장부터
     if (!waiting && live.rtcs.size) for (const sink of [...live.rtcs.keys()]) { this.rtcStop(live, sink); try { sink.send({ event: "rtc", data: { op: "closed", turn: true } }); } catch { /* 끊긴 통로 */ } }
     // 넘겨받기 대기 상한 — 넘으면 작업을 닫는다(닫히면 브라우저와 프로필이 지워진다)
@@ -655,6 +677,8 @@ export class RunnerCore {
     if (live.driver.lastFrame) { if (gate) gate.offer(live.driver.lastFrame); else sink.send({ event: "frame", data: live.driver.lastFrame }); }
     this.castWhenSeen(live);
     if (live.lastFields) sink.send({ event: "fields", data: JSON.parse(live.lastFields) as unknown });
+    // 기기 안 브라우저 작업에 그것을 돌릴 수 있는 앱이 붙었다 — 엔진의 걸음을 이 기기로(가장 나중에 붙은 기기 하나)
+    if (wants?.device && live.device) { const device = live.device; device.sink = sink; device.driver.link((command) => { try { sink.send({ event: "device", data: command }); } catch { /* 끊긴 통로 */ } }); }
     // 살아 있음 신호 — 20초마다(화면이 멈춰 있어 프레임이 없어도 기기가 통로를 검사할 수 있다)
     let beat: Cancel | null = null;
     const pulse = () => { beat = this.schedule(() => { if (!live.sinks.has(sink)) return; try { sink.send({ event: "tick", data: {} }); } catch { /* 끊긴 통로 */ } pulse(); }, HANDOVER_TIMING.heartbeatMs); };
@@ -664,6 +688,7 @@ export class RunnerCore {
       beat?.(); beat = null;
       if (live.pressed?.sink === sink) { const { x, y } = live.pressed; this.enqueue(live, { type: "up", x, y }, sink); }
       if (live.sinks.delete(sink)) live.seenAt = this.now();
+      if (live.device?.sink === sink) { live.device.sink = null; live.device.driver.link(null); }
       gate?.dispose(); live.gates.delete(sink);
       const rtc = live.rtcs.get(sink);
       if (rtc) { live.rtcs.delete(sink); rtc.session.close(); }
@@ -675,6 +700,8 @@ export class RunnerCore {
         if (!live.sinks.has(sink) || !isObject(raw)) return;
         if (raw.type === "answer") { const answer = cleanAnswer(raw.answer); if (typeof raw.requestId === "string" && answer) void live.run.answer(raw.requestId, answer, { saveLogin: raw.saveLogin === true }).catch(() => {}); return; }
         if (raw.type === "resume") { void live.run.resume({ saveLogin: raw.saveLogin === true }); return; }
+        // 기기 안 브라우저의 답 · 알림 — 걸음을 실행하는 그 기기에서 온 것만(lib/agent/device/protocol.ts 가 모양을 본다)
+        if (raw.type === "device") { if (live.device?.sink === sink) live.device.driver.receive(raw); return; }
         // 이진 그림 기기 — 받은 그림 확인 · 화면이 보이는지(안 보이면 0장, 아무도 안 보면 화면 중계를 멈춘다)
         if (raw.type === "ack") { gate?.ack(raw.seq); return; }
         if (raw.type === "view") { if (gate && typeof raw.on === "boolean") { gate.view(raw.on); live.rtcs.get(sink)?.session.active(raw.on); this.castWhenSeen(live); } return; }
