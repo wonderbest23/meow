@@ -36,7 +36,9 @@ export type TalkCard =
   /** 답한 선택지 카드 — 화면이 남긴다. 고른 줄 ✓ · 나머지 흐림으로 대화에 남고 손님 말풍선(고른 보기 글)이 붙는다(참고 앱 실측 명세 10 §4-2) */
   | { kind: "choice"; id: string; title: string; line: string; question: string; options: { id: string; label: string }[]; chosen: string }
   /** 끝난 서버 브라우저 카드(화면 넘겨받기) — 화면이 남긴다. '만료' 모양(흐린 썸네일 · 흰 알약)으로 남는다(명세 10 §4-3). 썸네일은 저장하지 않는다. line = 넘겨받을 때의 안내 한 줄 */
-  | { kind: "browser"; id: string; title: string; line: string; emoji?: string };
+  | { kind: "browser"; id: string; title: string; line: string; emoji?: string }
+  /** 예약 확인 카드 — AI 가 쓴 초안(draft_schedule). 손님이 [예약하기]를 눌러야 확정된다(lib/schedule/tool.ts · 실측 선택지 카드 모양) */
+  | { kind: "schedule"; id: string; scheduleId: string; title: string; line: string; question: string; options: { id: string; label: string }[] };
 export type TalkResultKind = "plan" | "direction" | "tasks";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
 

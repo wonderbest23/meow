@@ -187,7 +187,7 @@ const workName = packed => /예약문의|문의보내/.test(packed) ? { title: "
  * 접수 질문표는 없다(2026-12-04): 금액 · 시간 같은 값을 묻지 않고 보기 칩도 내지 않는다 — 말하지 않은 칸은 서비스의 짐작으로 두고 바로 일로 간다(scripts/talk-no-questionnaire.test.ts).
  * 대화를 기억하지 않는다: 받은 요청(지침의 '대신 해 드리는 일' 표 · 손님 말 앞의 사업 상태 · 방금 받은 도구 결과)만 보고 다음 걸음을 정한다.
  *   도구 결과를 받았으면   그 결과로 한두 문장을 말한다(질문 · 보기 없음)
- *   손님 말을 받았으면     가려진 개인 식별 번호 → 받지 않는다고 말한다 · 일 이름 + 부탁 → start_work(hint_recipe) · https 주소 + 부탁 → start_work(start_url, 설명서 없는 자유 과제) · 대기 중인 승인 요청에 맞는 말 → answer_request · 일 이름 + 물음 → 답만 ·
+ *   손님 말을 받았으면     가려진 개인 식별 번호 → 받지 않는다고 말한다 · '매주 월요일 9시에 … 해 줘'(예약 도구가 열렸을 때) → draft_schedule(초안만) · 일 이름 + 부탁 → start_work(hint_recipe) · https 주소 + 부탁 → start_work(start_url, 설명서 없는 자유 과제) · 대기 중인 승인 요청에 맞는 말 → answer_request · 일 이름 + 물음 → 답만 ·
  *                        계획서 만들기 → make_plan · 할 수 있는 일 → list_tasks · 사업이 없으면 그 말로 save_facts.business + make_plan · 칸 이름표의 낱말이 든 사실(예산은 3천만 원) → 그 말만 save_facts.facts
  */
 function talkScript(body, system) {
@@ -285,6 +285,17 @@ function talkScript(body, system) {
   if (docTools && boardHit && amounts.length) return { text: "", calls: [{ name: "prepare_documents", input: { board: boardHit[1], tables: [{ item: boardHit[2], columns: ["날짜", "쓴 곳", "금액"], rows: amounts }] } }] };
   const boardAny = [...history.matchAll(/서류 목록 board (\S+):/g)].at(-1);
   if (docTools && boardAny && /묶어/.test(packed)) return { text: "", calls: [{ name: "bundle_documents", input: { board: boardAny[1] } }] };
+  // 예약 — '매주 월요일 9시에 … 해 줘' 같은 말이고 예약 초안 도구가 열려 있으면(운영자 + TALK_SCHEDULE_ENABLED) 초안만 쓴다. 확정은 손님의 [예약하기] 단추
+  const scheduleTool = (body.tools ?? []).some(tool => tool?.name === "draft_schedule");
+  const when = packed.match(/(매일|매주|매달)(?:([월화수목금토일])요일)?(?:(\d{1,2})일)?(오전|오후)?(\d{1,2})시/);
+  if (scheduleTool && when && request) {
+    const [, every, day, monthday, half, hourText] = when;
+    const hour = (Number(hourText) % 12) + (half === "오후" ? 12 : 0) || (half === "오전" ? 0 : Number(hourText));
+    const at = `${String(hour).padStart(2, "0")}:00`;
+    const rule = every === "매일" ? { freq: "daily", at } : every === "매달" ? { freq: "monthly", monthday: Number(monthday ?? 1), at } : { freq: "weekly", days: [1 + "월화수목금토일".indexOf(day ?? "월")], at };
+    const task = said.replace(/^.*?\d{1,2}시(?:에|마다)?\s*/, "").trim() || said;
+    return { text: "", calls: [{ name: "draft_schedule", input: { name: task.replace(/\s*(해\s*줘|해\s*주세요|부탁해)\s*$/, "").slice(0, 20) || "예약한 일", task, rule } }] };
+  }
   if ((named || namedSoon) && request) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: named ? "신청서를 채우고 제출 앞에서 멈출게요." : "", title: `${named ? named[0] : namedSoon} 신청`, emoji: "📝", hint_recipe: named ? named[0] : namedSoon } }] };
   // 설명서 없는 자유 과제 — 말에 https 주소가 있고 부탁이면 그 주소에서 바로 시작한다
   const link = said.match(/https:\/\/[^\s]+/);
