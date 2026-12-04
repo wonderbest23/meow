@@ -1,17 +1,19 @@
 import { ChevronRight } from "lucide-react";
 import { COMPARE_KEYCAPS, type TalkCompare } from "../lib/talk/compare";
+import { restVars } from "../lib/talk/cards-rest-vars";
 import styles from "./talk-compare-card.module.css";
 
 /*
  * 비교 카드 — 참고 앱 실측(명세 16 §2 · 캡처 16-3, 값은 talk-compare-card.module.css). 자료는 이미 거른 것(lib/talk/compare.ts cleanCompare)만 받는다.
  *   이모지 + 제목 · 'n개 항목' · 설명 · 표(머리 둘 · 줄마다 이름 | 값, 첫 줄 = 1등만 굵게) · 상품 줄(사진 · 번호 이모지 + 이름 / 가격 · 배송 · ›)
  *   상품 줄을 누르면 상품 페이지를 새 창으로(noopener · noreferrer). 상품 그림은 referrer 없이 불러온다.
+ *   누를 때 = 0.96배 · 0.15초 · 사진 없는 줄 = 사진 자리 없이 글이 가로 가득(둘 다 구현(앱 코드) 23 C-9 — 값은 lib/talk/cards-rest-values.json compare)
  * 규칙 시험: scripts/talk-compare-card.test.ts · 화면 규칙 ⑲(scripts/ui-rules-compare-card.mjs)
  */
 export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
   const count = compare.items.length || compare.rows.length;
   const [left, right] = compare.columns;
-  return <section className={styles.card} aria-label={compare.title} data-talk-compare="">
+  return <section className={styles.card} style={restVars("compare")} aria-label={compare.title} data-talk-compare="">
     <p className={styles.title}>{compare.emoji && <span aria-hidden="true">{compare.emoji} </span>}{compare.title}</p>
     <p className={styles.count}>{count}개 항목</p>
     {compare.line && <p className={styles.line}>{compare.line}</p>}
@@ -25,8 +27,8 @@ export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
     </div>}
     {compare.items.length > 0 && <ol className={styles.items} data-talk-compare-items="">
       {compare.items.map((item, index) => <li key={index}>
-        <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-item="">
-          <img src={item.image} alt="" width={64} height={64} loading="lazy" referrerPolicy="no-referrer" className={styles.photo} />
+        <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-item="" data-photo={item.image ? "" : undefined}>
+          {item.image && <img src={item.image} alt="" width={64} height={64} loading="lazy" referrerPolicy="no-referrer" className={styles.photo} />}
           <span className={styles.text}>
             <span className={styles.name}>{COMPARE_KEYCAPS[index]} {item.name}</span>
             {item.sub && <span className={styles.sub}>{item.sub}</span>}

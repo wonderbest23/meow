@@ -122,6 +122,7 @@ suites.push("status-words"); // 상태 한 줄 = 참고 앱 실측 다섯 가지
 suites.push("talk-frame-measured", "five-tabs-measured");
 suites.push("bidi-names");
 suites.push("measured-values");
+suites.push("talk-cards-rest");
 suites.push("agent-autonomy");
 suites.push("connection-settings", "account-protection");
 suites.push("agent-handover");
@@ -138,6 +139,7 @@ suites.push("no-competitor-name");
 // 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(lib/client/screen-backdrop.ts)
 suites.push("screen-backdrop");
 suites.push("talk-error-shape");
+suites.push("talk-reply-style");
 suites.push("talk-schedules", "talk-offers", "web-push");
 suites.push("artifacts", "artifacts-archive");
 suites.push("account-security");

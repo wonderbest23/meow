@@ -8,7 +8,8 @@ import type { TalkCard } from "./protocol";
  * 화면: components/talk-compare-card.tsx · 규칙 시험: scripts/talk-compare-card.test.ts · 화면 규칙 ⑲
  */
 export type TalkCompareRow = { name: string; value: string };
-export type TalkCompareItem = { name: string; sub: string; url: string; image: string };
+/** image 가 없으면(https 그림이 아니면) 사진 자리에 번호 이모지 칸(components/talk-compare-card — 값은 lib/talk/cards-rest-values.json compare) */
+export type TalkCompareItem = { name: string; sub: string; url: string; image?: string };
 export type TalkCompare = { emoji?: string; title: string; line: string; columns: [string, string]; rows: TalkCompareRow[]; items: TalkCompareItem[] };
 
 export const COMPARE_LIMITS = { title: 60, line: 200, column: 12, rows: 10, items: 5, name: 80, value: 30, sub: 60, url: 500 } as const;
@@ -34,7 +35,7 @@ export function cleanCompare(input: unknown): TalkCompare | null {
   const items = list(raw.items).flatMap((item): TalkCompareItem[] => {
     const one = (item ?? {}) as Record<string, unknown>;
     const name = flat(one.name, COMPARE_LIMITS.name), url = httpsUrl(one.url), image = httpsUrl(one.image);
-    return name && url && image ? [{ name, sub: flat(one.sub, COMPARE_LIMITS.sub), url, image }] : [];
+    return name && url ? [{ name, sub: flat(one.sub, COMPARE_LIMITS.sub), url, ...(image ? { image } : {}) }] : [];
   }).slice(0, COMPARE_LIMITS.items);
   if (!rows.length && !items.length) return null;
   const emoji = typeof raw.emoji === "string" && raw.emoji.length <= 16 && EMOJI.test(raw.emoji) ? raw.emoji : undefined;

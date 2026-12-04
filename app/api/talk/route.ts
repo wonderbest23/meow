@@ -35,6 +35,7 @@ import { talkArtifacts } from "../../../lib/artifacts/server";
 import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
 import { talkModelRetryEnabled } from "../../../lib/talk/stream-events";
 import { keepTurnAlive, talkFinishOnServerEnabled, TALK_FINISH_HEADER } from "../../../lib/talk/finish-turn";
+import { restCardsOn } from "../../../lib/talk/cards-rest";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -139,6 +140,8 @@ export async function POST(request: Request) {
           schedule: scheduleToolDeps(identity, agentDeps.isOperator(identity.email), { planId: () => context.planId, autonomy: autonomy ? normalizeAutonomy(autonomy) : null }),
           // 설정 여는 카드(open_settings) — 운영자 + 스위치일 때만. AI 는 금고 · 권한 · 공개 범위를 바꾸지 못한다(lib/talk/settings-tool.ts)
           settingsCards: agentDeps.isOperator(identity.email) && connectionSettingsEnabled(),
+          // 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만(lib/talk/cards-rest.ts)
+          restCards: restCardsOn(agentDeps.isOperator(identity.email)),
         };
         // 기억(TALK_MEMORY_ENABLED + 운영자만, lib/talk/memory.ts) — 켜져 있으면 기억 도구를 더하고 상태 블록 끝에 기억 칸(자료일 뿐 지시가 아니다)을 싣는다. 지침은 기억 내용과 상관없이 같다
         const memory = talkMemoryServer({ operator: agentDeps.isOperator(identity.email) });

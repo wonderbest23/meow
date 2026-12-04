@@ -1,3 +1,4 @@
+import { reusedFromRows } from "./reply-style";
 import { displayValue, keyFields, prepareFields, VAULT_LABEL } from "../agent/fill";
 import { IDENTITY_METHODS } from "../agent/identity";
 import { agentBoardHref, agentTaskHref } from "../agent/links";
@@ -25,6 +26,7 @@ import { stopWorkTool, type StopOutcome } from "./stop";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
 import { SETTINGS_TOOLS } from "./settings-tool";
+import { REST_CARD_TOOLS } from "./cards-rest";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -66,7 +68,7 @@ export type TalkToolContext = {
    * 이번 차례의 기록(엔진이 만든다) — AI 가 말 없이 도구만 불렀을 때 화면에 보일 한 줄을 도구 결과에서 조립한다.
    * say: 도구가 한 일의 한 줄(저장했어요 · 카드의 한 줄 …) · question: 보기 칩에 딸린 질문 문장 · cards: 이번 차례에 낸 카드 수
    */
-  turn?: { say: string[]; question: string; cards: number; /** 차례 끝에 늘 붙는 줄(멈춤 답의 완료형 — lib/talk/stop.ts) */ tail?: string[] };
+  turn?: { say: string[]; question: string; cards: number; /** 차례 끝에 늘 붙는 줄(멈춤 답의 완료형 — lib/talk/stop.ts) */ tail?: string[]; /** 손님이 이번 말에 말하지 않은 예전 값을 쓴 이름(lib/talk/reply-style.ts) */ reused?: string[]; message?: string };
   /**
    * 서버 브라우저 일(작업 서버) — 이 계정이 쓸 수 있을 때만 있다. start: 목표로 시작 · pending: 지금 돌고 있는 일의 대기 중인 승인 요청 · answer: 그 요청에 답을 넘긴다(먹었으면 true)
    * 어느 것도 본인확인 정보 · 금고 값을 주고받지 않는다
@@ -92,6 +94,8 @@ export type TalkToolContext = {
   deviceBrowser?: boolean;
   /** 설정 여는 카드(open_settings) — 운영자 + AGENT_CONNECTION_SETTINGS_ENABLED 일 때만 true(lib/talk/settings-tool.ts). AI 는 설정을 바꾸지 못하고 여는 카드만 낸다 */
   settingsCards?: boolean;
+  /** 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만 true(lib/talk/cards-rest.ts) */
+  restCards?: boolean;
 };
 export type TalkTool = {
   name: string;
@@ -329,6 +333,7 @@ export const TALK_TOOLS: TalkTool[] = [
         if (!known || !now) return off;
         const card = taskCard(known, now.plan, koreaToday(context.now()), false, callId);
         context.emit({ type: "card", card });
+        if (context.turn) (context.turn.reused ??= []).push(...reusedFromRows(card.rows, context.turn.message ?? ""));
         context.turn?.say.push(`${known.title}: 대신 해 드리는 건 아직 준비하고 있어요. 넣을 내용은 정리해 뒀어요.`);
         return { status: "values_shown", started: false, name: known.title, values: card.rows.map((row) => `${row.label}: ${row.value}${row.guess ? " (guess)" : ""}`), note: "Nothing has started and nothing can be started from here yet. The card only shows what to fill in. Do not say it started." };
       }
@@ -450,6 +455,7 @@ export const TALK_TOOLS: TalkTool[] = [
   ...SETTINGS_TOOLS,
   // 결과물 만들기(문서 · 그림 · 미니앱 · 목록) — lib/artifacts/talk.ts. context.artifacts 가 있을 때만 AI 에게 준다
   ...ARTIFACT_TOOLS,
+  ...REST_CARD_TOOLS,
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다
   { name: "connect_app", status: "soon", activity: STATUS_WORDS.command, when: "the founder wants to connect an app or service (스마트스토어, 인스타그램 …)", description: "Connect one of the founder's apps or services so 오늘창업 can work with it.", input_schema: { type: "object", properties: { app: { type: "string" } }, required: ["app"] } },
   { name: "find_offices", status: "soon", activity: STATUS_WORDS.command, when: "the founder wants a 소호오피스 / shared office found and compared", description: "Find and compare 소호오피스 options for the founder's area and budget.", input_schema: { type: "object", properties: { area: { type: "string" } }, required: ["area"] } },

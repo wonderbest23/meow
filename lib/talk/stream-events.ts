@@ -94,9 +94,10 @@ export function bubbleParts(text: string): number[] {
 }
 
 /** 화면의 말풍선 — parts 가 있으면 그 위치로, 없으면(예전 기록) 같은 규칙으로 계산. 서식 표시는 말풍선마다 지운다 */
-export function talkBubbles(text: string, parts: readonly number[] | undefined): string[] {
+export function talkBubbles(text: string, parts: readonly number[] | undefined, options: { keepBold?: boolean } = {}): string[] {
   const pieces = parts ? splitByParts(text, parts) : splitByParts(text, bubbleParts(text));
-  return pieces.map((piece) => plainText(piece).trim()).filter(Boolean);
+  // keepBold: **굵게** 표시를 남긴다 — 화면이 말풍선마다 첫 한 번만 굵게(lib/talk/reply-style.ts boldOnce)
+  return pieces.map((piece) => plainText(piece, options).trim()).filter(Boolean);
 }
 
 /**
