@@ -78,6 +78,7 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261204120000_agent_work_tables.sql", feature: "실행형 에이전트 계정별 저장(자율 단계 · 서류 상황판 · 작업 알림) — 아직 저장 코드가 쓰지 않아요", tables: ["account_prefs", "work_boards", "work_notice_slots", "work_notice_sends", "work_notice_deferred", "work_notice_prefs"] },
   { file: "20261205130000_talk_history.sql", feature: "자율 채팅 대화 기록(서버 저장 — 다른 기기 · 끊긴 답 이어 받기 · 읽은 위치)", tables: ["talk_threads", "talk_messages"], onlyWhen: { env: "TALK_HISTORY_ENABLED", label: "자율 채팅 대화 기록을 켠 경우" } },
   { file: "20261206120000_talk_memories.sql", feature: "자율 채팅 기억(에피소드 — 보기 · 고치기 · 지우기 · 지금 정리)", tables: ["talk_memories"], onlyWhen: { env: "TALK_MEMORY_ENABLED", label: "자율 채팅 기억을 켠 경우" } },
+  { file: "20261204152203_talk_credits.sql", feature: "자율 채팅 대화 크레딧(장부 · 자동 사용 설정 — 요금제 · 충전 · 쿠폰)", tables: ["talk_credit_ledger", "talk_credit_settings"], onlyWhen: { env: "TALK_CREDITS_ENABLED", label: "대화 크레딧을 켠 경우" } },
   { file: "20261014120000_iap_payment_methods.sql", feature: "앱 인앱결제(애플·구글) 결제 기록(없으면 앱 결제가 반영되지 않아요)", manual: "payment_orders 결제 수단 제약에 APPLE_IAP·GOOGLE_IAP 가 있는지 SQL 편집기에서 확인" },
 ];
 

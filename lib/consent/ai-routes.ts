@@ -89,6 +89,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/talk/history", why: "대화 기록 받기 · 기기에만 있던 말 올리기(서버 저장소 — AI 를 부르지 않는다). AI 로 가는 말은 /api/talk 에서 동의를 먼저 거친다" },
   { path: "/api/talk/documents", why: "서류 묶음(zip) 내려받기(GET) — AI 를 부르지 않는다" },
   { path: "/api/talk/calls", why: "음성 단추 · 전화 대행을 보일지 읽기(GET · 세 값) — AI 를 부르지 않는다" },
+  { path: "/api/talk/credits", why: "대화 크레딧 읽기 · 자동 사용 설정 · 쿠폰 쓰기(장부 저장소 — AI 를 부르지 않는다). 크레딧을 깎는 AI 차례는 /api/talk 에서 동의를 먼저 거친다" },
   { path: "/api/talk/status", why: "대화 입구를 보일지 읽기(GET · 두 값) — AI 를 부르지 않는다" },
   { path: "/api/talk/memories", why: "기억 목록 · 날짜별 개수 읽기(GET — 서버 저장소, AI 를 부르지 않는다). 기억을 만드는 AI 는 /api/talk 안에서 동의를 먼저 거친다" },
   { path: "/api/talk/memories/[path]", why: "기억 하나 보기 · 고치기 · 지우기(손님이 직접 — 서버 저장소, AI 를 부르지 않는다)" },

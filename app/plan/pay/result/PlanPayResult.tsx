@@ -46,7 +46,7 @@ export default function PlanPayResult() {
   const planType = params.get("planType");
   const product = params.get("product") ?? "plan";
   const domain = params.get("domain");
-  const retryHref = planId
+  const retryHref = product === "talk-credits" ? "/plan/my/credits?sheet=plans" : planId
     ? `/plan/pay?planId=${encodeURIComponent(planId)}${planType ? `&planType=${encodeURIComponent(planType)}` : ""}${product !== "plan" ? `&product=${product}` : ""}${domain ? `&domain=${encodeURIComponent(domain)}` : ""}`
     : "/plan";
   /*
@@ -63,7 +63,9 @@ export default function PlanPayResult() {
    * 작업실만 켜져 있으면 작업실이 예전 대화로 되돌려 보내니, 처음부터 예전 대화 화면의 start=1 로 간다.
    */
   const startHref = startsDocument ? (STUDIO_REDIRECT ? studioHref(planId!, "chat", { start: "1", paid: "1" }) : `/plan/chat?${new URLSearchParams({ planId: planId!, start: "1" }).toString()}`) : null;
-  const doneHref = startHref ?? (homepageProduct ? siteHref : planHref);
+  // 대화 크레딧(요금제 · 충전 · 쿠폰, lib/credits/checkout.ts) — 사업이 없는 결제. 끝나면 사용량 화면으로
+  const creditProduct = product === "talk-credits";
+  const doneHref = creditProduct ? "/plan/my/credits" : startHref ?? (homepageProduct ? siteHref : planHref);
   /*
    * 계획서·묶음 결제가 승인되면 누르지 않아도 작성 화면으로 넘어간다(거기서 ?start=1 이 작성을 시작한다).
    * 예전엔 '사업계획서 작성 시작하기'를 한 번 더 눌러야 해서, 이 화면에서 창을 닫으면 결제만 되고 계획서는 안 써졌다 —
@@ -78,8 +80,8 @@ export default function PlanPayResult() {
     const timer = window.setTimeout(() => router.replace(startHref), STUDIO_REDIRECT ? 150 : 1500);
     return () => window.clearTimeout(timer);
   }, [autoStart, startHref, router]);
-  const doneLabel = startsDocument ? "사업계획서 작성 시작하기" : product === "homepage" ? "홈페이지 고치러 가기" : product === "domain" ? "도메인 연결하러 가기" : product === "domain-purchase" ? "진행 상황 보기" : "사업계획서로 가기";
-  const doneDesc = product === "homepage" ? "홈페이지 편집과 공개가 열렸어요." : product === "domain" ? "1년 동안 내 도메인을 연결해 쓸 수 있어요." : product === "domain-purchase" ? ".com 주소는 몇 분 안에 사장님 명의로 등록하고 홈페이지 연결까지 자동으로 해 드려요(끝나면 문자·메일). .kr·.co.kr\u00a0은 영업일 1~2일 안에 등록하고 연결 준비를 마쳐 드려요." : product === "bundle" ? "사업계획서 작성과 홈페이지 편집·공개가 함께 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요)." : "사업계획서 전체 항목이 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요).";
+  const doneLabel = creditProduct ? "사용량 보기" : startsDocument ? "사업계획서 작성 시작하기" : product === "homepage" ? "홈페이지 고치러 가기" : product === "domain" ? "도메인 연결하러 가기" : product === "domain-purchase" ? "진행 상황 보기" : "사업계획서로 가기";
+  const doneDesc = creditProduct ? "대화 크레딧이 들어왔어요. 바로 대화에서 쓸 수 있어요." : product === "homepage" ? "홈페이지 편집과 공개가 열렸어요." : product === "domain" ? "1년 동안 내 도메인을 연결해 쓸 수 있어요." : product === "domain-purchase" ? ".com 주소는 몇 분 안에 사장님 명의로 등록하고 홈페이지 연결까지 자동으로 해 드려요(끝나면 문자·메일). .kr·.co.kr\u00a0은 영업일 1~2일 안에 등록하고 연결 준비를 마쳐 드려요." : product === "bundle" ? "사업계획서 작성과 홈페이지 편집·공개가 함께 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요)." : "사업계획서 전체 항목이 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요).";
 
   return (
     <div className={styles.page}>

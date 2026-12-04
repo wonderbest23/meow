@@ -6,7 +6,9 @@
  * 서버 입구가 가져오는 usage-context.ts 에만 두고, 여기서는 그 파일이 전역에 걸어 둔
  * 읽기 함수만 부른다. 아무도 걸어 두지 않았으면(브라우저·입구 밖) 문맥 없음.
  */
-export type UsageContext = { planId?: string; ownerHash?: string };
+/** onUsage: 이 문맥 안의 AI 호출 한 건마다 불린다(대화 크레딧 계량기가 차례 원가를 모은다 — lib/credits/turn-cost.ts) */
+export type UsageEntryForMeter = { kind: string; ok: boolean; model: string | null; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number };
+export type UsageContext = { planId?: string; ownerHash?: string; onUsage?: (entry: UsageEntryForMeter) => void };
 
 export const USAGE_CONTEXT_KEY = Symbol.for("oneulstart.llm.usageContext");
 

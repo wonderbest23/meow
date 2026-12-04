@@ -75,6 +75,8 @@
 /* 보내기 실패 · 거절 띠 — 입력창 바로 위, 가로 꽉 */
 .band { box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 37px; margin: 0 0 8px; padding: 8px 16px; background: #f4f4f4; color: #7a7a7a; font-size: 14px; line-height: 18px; text-align: center; }
 .band svg { flex: none; width: 16px; height: 16px; color: #7a7a7a; }
+/* 띠 안 단추(대화 크레딧) — 대입: 실측 2-7-1 사용량 카드 아래 줄 파란 글 #4797EF(띠 글 크기 14 에 맞춤) */
+.band a { flex: none; margin-left: 4px; color: #4797ef; font-weight: 600; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 
 /* 입력창 — 언제나 열려 있다 */
 .dock { position: relative; flex: none; box-sizing: border-box; width: 100%; padding: 0 16px 5px; }

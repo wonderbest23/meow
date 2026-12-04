@@ -18,6 +18,12 @@ export async function recordLlmUsage(kind: string, provider: string, ok: boolean
     // 집계용 — 무시
   }
   try {
+    // 대화 크레딧 계량기(lib/credits/turn-cost.ts) — 차례 문맥 안의 호출만 모은다
+    currentUsageContext()?.onUsage?.({ kind, ok, model: metadata?.model ?? null, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, cacheReadTokens: usage?.cacheReadTokens ?? 0, cacheWriteTokens: usage?.cacheWriteTokens ?? 0 });
+  } catch {
+    // 계량 — 무시
+  }
+  try {
     const supabase = getServerSupabase();
     if (!supabase) return;
     const row = { kind, provider, ok, ...(usage ? { input_tokens: usage.inputTokens, output_tokens: usage.outputTokens } : {}) };

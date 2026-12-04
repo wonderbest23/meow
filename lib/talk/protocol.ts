@@ -51,7 +51,9 @@ export type TalkEvent =
   | { type: "choices"; options: string[] }
   | { type: "plan"; planId: string; title: string }
   | { type: "done"; reason: TalkEndReason; steps: number }
-  | { type: "error"; code: string; message: string };
+  | { type: "error"; code: string; message: string }
+  /** 대화 크레딧 알림 한 줄(자동 사용 — 앱 코드 사실 credit_ticket_auto_used · credit_balance_auto_used, lib/credits/copy.ts) + [자동 사용 설정] */
+  | { type: "notice"; code: string; text: string; action?: { id: "auto_use_settings"; label: string } };
 /** end: 다 말함 · asked: 질문으로 끝남 · steps: 걸음 상한 · failed: AI 호출 실패 */
 export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 

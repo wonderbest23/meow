@@ -21,7 +21,7 @@ import { notifyOperator } from "../ops-alerts";
  * 절대 던지지 않는다 — 결제 경로가 알림 때문에 실패하면 안 된다.
  */
 
-const PRODUCTS: PlanProduct[] = ["plan", "homepage", "bundle", "regen", "domain", "domain-purchase", "tokens"];
+const PRODUCTS: PlanProduct[] = ["plan", "homepage", "bundle", "regen", "domain", "domain-purchase", "tokens", "talk-credits"];
 const COLUMNS = "order_id, amount, order_name, opportunity, customer_email, confirmed_at, method, provider_status";
 const NOTICE_WINDOW_MS = 24 * 60 * 60_000;
 
