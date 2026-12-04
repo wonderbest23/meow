@@ -17,6 +17,8 @@ import { createGestures, fullscreenBox, GESTURE, type GestureMode, type GestureO
  * 7) 트랙패드 켜짐은 기기에 기억(글 · 화면은 담지 않음)
  * 8) 전체 화면 생김새: 실측 값 그대로 · 단추는 실측된 것만 · 붙여넣은 글 · 화면 그림을 남기지 않음
  * 9) 키보드 초점: 서버 화면을 누르는 손짓은 키보드 초점을 빼앗지 않는다 · 입력칸을 누르면 손가락 · 마우스 모두 키보드가 뜬다
+ * 10) 375 · 412 × 812: 더 보기 판 · 사용법 시트가 참고 앱 경계(캡처 uiautomator · PNG 픽셀) 그대로 — 판이 ? · ··· 원 아래를 가리는 양도 참고 앱 그대로,
+ *     시트는 높이 50% · 줄 간격 실측 · 다 안 보이는 줄은 스크롤로 본다(참고 앱도 914dp 에서 7번째 줄이 잘린다). 실제 화면 확인은 handover-shots(375 · 412 × 812)
  */
 const failures: string[] = [];
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -247,7 +249,7 @@ async function main() {
     const pill = block(".done"); assert.match(pill, /width: 135px/); assert.match(pill, /height: 54px/); assert.match(pill, /font-size: 17px/); assert.match(pill, /font-weight: 700/); assert.match(pill, /background: #ffffff/); assert.match(pill, /color: #000000/);
     const wait = block(".waitText"); assert.match(wait, /font-size: 16px/); assert.match(wait, /color: #b2b2b2/);
     assert.match(block(".spinner"), /width: 37px/);
-    const menu = block(".menu"); assert.match(menu, /width: 154px/); assert.match(menu, /background: #000000/);
+    const menu = block(".menu"); assert.match(menu, /width: 169\.9px/); assert.match(menu, /background: #000000/);
     const item = block(".menuItem"); assert.match(item, /height: 36px/); assert.match(item, /color: #b3b3b3/); assert.match(item, /font-size: 16px/); assert.match(item, /padding-left: 32px/);
     assert.match(block(".scrim"), /rgb\(0 0 0 \/ \.3\)/);
     const sheet = block(".sheet"); assert.match(sheet, /background: #1c1c1e/); assert.match(sheet, /border-radius: 32px 32px 0 0/); assert.match(sheet, /height: 50%/);
@@ -290,8 +292,77 @@ async function main() {
     assert.match(card, /tapAt=\{tapAt\} focusAt=\{focusField\}/, "카드는 같은 입력칸 판단(focusField)을 넘긴다");
   });
 
+  await rule("10) 375 · 412 × 812 — 더 보기 판 · 사용법 시트는 참고 앱 경계 그대로(가리는 양도 · 스크롤도 참고 앱 그대로)", () => {
+    const { css, tsx } = ui!;
+    const block = (selector: string) => { const at = css.indexOf(`${selector} {`); assert.ok(at >= 0, `${selector} 규칙`); return css.slice(at, css.indexOf("}", at)); };
+    const prop = (selector: string, name: string) => { const hit = block(selector).match(new RegExp(`[{;]\\s*${name}: ([^;]+);`)); assert.ok(hit, `${selector} { ${name} }`); return hit![1].trim(); };
+    const px = (value: string) => { assert.match(value, /^-?[\d.]+px$/, `px 값 — ${value}`); return Number(value.slice(0, -2)); };
+    // 참고 앱 캡처(1080×2400, 1dp = 2.625px) — 메뉴 연 화면(tk_opt) · 사용법 시트(tk_help) · 닫은 화면(tk1)
+    //   ··· 원 보이는 테두리 위 152 · 아래 268 / 메뉴 판 = ScrollView 경계 561..1007 × 237..464 — 픽셀로도 237 에서 검정이 ? 원(닫은 화면에선 258까지 흰색)을 자른다
+    //   판 오른쪽 위 모서리 41px(경계 따라 맞춤) · 판 그림자: 원 위 흰색이 판 끝으로 갈수록 어두워짐 = 가우스 σ 13.9px · 진하기 .18
+    //   줄(누르는 자리) 582..986 · 글 가운데 303 · 398 / 시트 위 1200 = 2400 의 50% · 첫 이름 위 1444 · 이름 48 · 이름→설명 5 · 설명 41 · 설명→다음 이름 47
+    const dp = (v: number) => v / 2.625;
+    const REF = {
+      screenW: dp(1080), screenH: dp(2400), circleTop: dp(152), circleBottom: dp(268), panelTop: dp(237), panelBottom: dp(464), panelLeft: dp(561), panelRight: dp(1007),
+      rowLeft: dp(582), rowRight: dp(986), text1: dp(303), text2: dp(398), corner: dp(41), shadowSigma: dp(13.9),
+      sheetTop: 1200 / 2400, firstName: dp(1444 - 1200), name: dp(48), nameToLine: dp(5), line: dp(41), gap: dp(47),
+    };
+    // 더 보기 판 — 원 위끝(안전 영역 + 16)에서 잰 자리 · 오른쪽 · 폭 · 안쪽 여백 · 모서리 · 그림자
+    const top = prop(".menu", "top").match(/^calc\(env\(safe-area-inset-top, 0px\) \+ 16px \+ ([\d.]+)px\)$/);
+    assert.ok(top, `.menu top 은 원 위끝(안전 영역 + 16) + 실측 거리 — ${prop(".menu", "top")}`);
+    const fromCircle = Number(top![1]), right = px(prop(".menu", "right")), width = px(prop(".menu", "width"));
+    const pad = prop(".menu", "padding").split(/\s+/).map(px); assert.equal(pad.length, 3, "padding 위 · 좌우 · 아래");
+    const [padTop, padSide, padBottom] = pad, row = px(prop(".menuItem", "height"));
+    assert.equal(prop(".menu", "box-sizing"), "border-box", "폭 안에 여백");
+    assert.ok(Math.abs(fromCircle - (REF.panelTop - REF.circleTop)) < 0.1, `판 위끝 = 원 위끝 + ${(REF.panelTop - REF.circleTop).toFixed(2)} — ${fromCircle}`);
+    assert.ok(Math.abs(right - (REF.screenW - REF.panelRight)) < 0.1, `판 오른쪽 ${(REF.screenW - REF.panelRight).toFixed(2)} — ${right}`);
+    assert.ok(Math.abs(width - (REF.panelRight - REF.panelLeft)) < 0.1, `판 폭 ${(REF.panelRight - REF.panelLeft).toFixed(2)} — ${width}`);
+    assert.ok(Math.abs(padSide - (REF.rowLeft - REF.panelLeft)) < 0.1 && Math.abs(padSide - (REF.panelRight - REF.rowRight)) < 0.1, `줄 좌우 여백 8 — ${padSide}`);
+    const panelH = padTop + 2 * row + padBottom;
+    assert.ok(Math.abs(panelH - (REF.panelBottom - REF.panelTop)) < 0.1, `판 높이 ${(REF.panelBottom - REF.panelTop).toFixed(2)} — ${panelH}`);
+    assert.ok(Math.abs(fromCircle + padTop + row / 2 - (REF.text1 - REF.circleTop)) < 0.1, "첫 줄 글 가운데 = 원 위끝 + 57.5(실측 자리 그대로)");
+    assert.ok(Math.abs(fromCircle + padTop + row * 1.5 - (REF.text2 - REF.circleTop)) < 0.3, "둘째 줄 글 가운데 = 원 위끝 + 93.7");
+    assert.ok(Math.abs(px(prop(".menu", "border-radius")) - REF.corner) < 0.1, `판 모서리 ${REF.corner.toFixed(2)}`);
+    const shadow = prop(".menu", "box-shadow").match(/^0 0 ([\d.]+)px rgb\(0 0 0 \/ (\.\d+)\)$/);
+    assert.ok(shadow && Math.abs(Number(shadow[1]) - 2 * REF.shadowSigma) < 0.1 && Number(shadow[2]) === 0.18, `판 그림자 0 0 ${(2 * REF.shadowSigma).toFixed(1)}px .18 — ${prop(".menu", "box-shadow")}`);
+    // 375 · 412 폭에서 자리 계산 — 화면 밖으로 안 나가고, ← 원 · 메뉴 글은 안 가리고, ? · ··· 원 아래는 참고 앱만큼만 가린다
+    for (const W of [375, 412]) {
+      const circle = { top: 16, bottom: 60 }, back = { right: 16 + 44 }, help = { left: W - 16 - 44 - 10 - 44 };
+      const panel = { left: W - right - width, right: W - right, top: 16 + fromCircle, bottom: 16 + fromCircle + panelH };
+      assert.ok(panel.left >= 0 && panel.right <= W, `${W}: 판이 화면 안 — ${panel.left}..${panel.right}`);
+      assert.ok(panel.left > back.right, `${W}: ← 원은 가리지 않는다`);
+      assert.ok(panel.left <= help.left, `${W}: ? 원 폭 전체가 판 아래(참고 앱도 561 < 780)`);
+      const covered = circle.bottom - panel.top, refCovered = REF.circleBottom - REF.panelTop;
+      assert.ok(Math.abs(covered - refCovered) < 0.3, `${W}: 원 아래를 ${refCovered.toFixed(1)} 가린다(참고 앱 그대로, 0 이 아니다) — ${covered.toFixed(1)}`);
+      assert.ok(panel.top + padTop + row / 2 - 8 > circle.bottom, `${W}: 첫 줄 글(16)은 원 아래에 다 보인다`);
+    }
+    // 사용법 시트 — 높이 50% · 스크롤(참고 앱 ScrollView) · 첫 이름 93 · 항목 간격 53.7
+    assert.equal(prop(".sheet", "height"), "50%", `시트 높이 = 화면의 ${REF.sheetTop * 100}%`);
+    assert.equal(prop(".sheet", "overflow"), "auto", "다 안 보이면 시트 안에서 스크롤");
+    assert.match(prop(".sheet", "touch-action"), /pan-y/, "시트 안 손가락 스크롤");
+    const nameH = px(prop(".helpName", "line-height")), lineH = px(prop(".helpLine", "line-height"));
+    const nameToLine = px(prop(".helpLine", "margin").split(/\s+/)[0]), gap = px(prop(".helpList", "gap"));
+    const titleTop = px(prop(".sheetTitle", "padding-top")), titleH = 19 * Number(prop(".sheetTitle", "line-height"));
+    const listPad = prop(".helpList", "padding-top").match(/^calc\(([\d.]+)px - ([\d.]+)px - ([\d.]+)px\)$/);
+    assert.ok(listPad && Number(listPad[2]) === titleTop && Math.abs(Number(listPad[3]) - titleH) < 0.01, "목록 위 = 93 − 제목 위 − 제목 줄");
+    const firstName = Number(listPad![1]);
+    assert.ok(Math.abs(firstName - REF.firstName) < 0.1, `첫 이름 위 ${REF.firstName.toFixed(2)}`);
+    for (const [label, ours, ref] of [["이름 줄", nameH, REF.name], ["이름→설명", nameToLine, REF.nameToLine], ["설명 줄", lineH, REF.line], ["항목 사이", gap, REF.gap]] as const) {
+      assert.ok(Math.abs(ours - ref) < 0.02, `${label} ${ref.toFixed(2)} — ${ours}`);
+    }
+    const items = (tsx.match(/^\s*\{ name: "[^"]+", line: "[^"]+" \},?$/gm) ?? []).length;
+    assert.equal(items, 7, "몸짓 7가지");
+    // 812 높이: 시트 406 — 참고 앱 간격대로면 처음 6개가 다 보이고 7번째 이름(위 415.3)은 시트 밖이라 스크롤로 본다
+    //   (참고 앱도 914dp 에서 7번째 설명 둘째 줄이 화면 끝에 잘린다 — 글이 몇 줄로 접히는지는 화면에서 handover-shots 가 본다)
+    const pitch = nameH + nameToLine + lineH + gap, sheetH = 812 * REF.sheetTop;
+    const shown = [...Array(items).keys()].filter((i) => firstName + i * pitch + nameH + nameToLine + lineH <= sheetH).length;
+    assert.equal(shown, 6, `812: 처음 다 보이는 항목 6개(한 줄 설명 기준) — ${shown}`);
+    assert.ok(firstName + 6 * pitch > sheetH, "812: 7번째는 스크롤해서 본다(참고 앱 50% 시트 그대로)");
+    assert.ok(px(prop(".helpList", "padding-bottom")) > 0, "목록 끝 여백 — 끝까지 스크롤하면 마지막 줄이 다 보인다");
+  });
+
   if (failures.length) { console.error(`\n${failures.length} rule(s) failed`); process.exit(1); }
-  console.log("agent-trackpad: 숫자 · 보통 · 두 손가락 · 트랙패드 · 48px · down/up 짝 · 예전 서버 · 가운데로 · 기억 · 생김새 통과");
+  console.log("agent-trackpad: 숫자 · 보통 · 두 손가락 · 트랙패드 · 48px · down/up 짝 · 예전 서버 · 가운데로 · 기억 · 생김새 · 375/412×812 판 · 시트 통과");
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });
