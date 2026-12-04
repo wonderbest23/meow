@@ -6,10 +6,13 @@
  *   아래     흰 원 48 붙여넣기(왼쪽 16) · 흰 알약 135×54 [다 했어요](가운데, 17 굵게 #000) · 흰 원 48 키보드 숨기기/보기(오른쪽 16)
  *            알약 아래끝 = 몸짓 막대(24) 위 12 → 안전 영역 + 12, 원은 알약과 가운데 맞춤
  *   연결 중  흰 빙글이 37(굵기 4) + 16 #B2B2B2 한 줄, 서버 화면 상자 가운데. (닫힘 안내 · '다시 보내는 중'도 이 자리 — 실측 없음, 자리만 재사용)
- *   더 보기  검정 바탕 메뉴 폭 154, 줄 간격 36(누르는 자리 48), 글 16 #B3B3B3 · 아이콘 #B2B2B2(가운데 x 15) · 글 시작 32. 원 위끝에서 39.5 아래, 오른쪽에서 35.8
+ *   더 보기  검정 판 = 참고 앱 메뉴 경계(561..1007 × 237..464px): 원 위끝에서 32.4 아래 · 오른쪽 27.8 · 폭 169.9 · 높이 86.5(위 7.1 + 줄 36 × 2 + 아래 7.4) ·
+ *            좌우 여백 8 · 모서리 15.6 · 그림자(가우스 σ 5.3 · .18 — 원 위 흰색이 판 끝으로 갈수록 어두워짐). 판은 ? · ··· 원 아래 11.6 을 가린다(참고 앱도 11.8 가림).
+ *            줄 간격 36(누르는 자리 48), 글 16 #B3B3B3 · 아이콘 #B2B2B2(가운데 x 15) · 글 시작 32 — 글 · 아이콘 자리는 원 위끝 + 57.5 · 오른쪽 35.8 그대로
  *   사용법   가림막 검정 30% · 시트 #1C1C1E 높이 50% 위 반지름 32 · 손잡이 28×6 #333335(위 7) · 제목 19 굵게 #E8E8E8(위 48.4) ·
- *            닫기 원 44 #333335 · ✕ #EBEBEB(위 30.9 · 오른쪽 24) · 목록 위 93 · 좌우 24 · 이름 16 굵게 #E8E8E8 · 설명 14 #99999A(이름 아래 2) · 항목 사이 18
- * 실측 없는 것: 포인터(커서) 그림(서버 화면 속 기본 화살표를 그림), 트랙패드 켜짐 표시, 닫힘 안내 자리 — 보고에 '실측 대기'.
+ *            닫기 원 44 #333335 · ✕ #EBEBEB(위 30.9 · 오른쪽 24) · 목록 위 93 · 좌우 24 · 이름 16 굵게 #E8E8E8(줄 48px = 18.29) ·
+ *            설명 14 #99999A(줄 41px = 15.62, 이름 아래 5px = 1.9) · 항목 사이 47px = 17.9 → 항목 간격 141px = 53.71. 다 안 보이면 시트 안 스크롤(참고 앱도 914dp 에서 7번째가 잘림)
+ * 실측 없는 것: 포인터(커서) 그림(서버 화면 속 기본 화살표를 그림), 트랙패드 켜짐 표시, 닫힘 안내 자리, 사용법 목록 끝 여백(24 — 참고 앱 끝까지 내린 화면 없음) — 보고에 '실측 대기'.
  */
 .screen { position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: #000000; color: #ffffff; overscroll-behavior: contain; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .stage { position: absolute; inset: 0; }
@@ -40,7 +43,7 @@ video.media:not([data-on]) { visibility: hidden; }
 .done { box-sizing: border-box; width: 135px; height: 54px; padding: 0; border: 0; border-radius: 27px; background: #ffffff; color: #000000; font: inherit; font-size: 17px; font-weight: 700; line-height: 1; cursor: pointer; pointer-events: auto; }
 .doneSpace { width: 135px; height: 54px; }
 
-.menu { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 16px + 39.5px); right: 35.8px; display: grid; width: 154px; margin: 0; padding: 0; background: #000000; }
+.menu { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 16px + 32.4px); right: 27.8px; display: grid; box-sizing: border-box; width: 169.9px; margin: 0; padding: 7.1px 8px 7.4px; border-radius: 15.6px; background: #000000; box-shadow: 0 0 10.6px rgb(0 0 0 / .18); }
 .menuItem { position: relative; display: flex; align-items: center; height: 36px; padding: 0; padding-left: 32px; border: 0; background: transparent; color: #b3b3b3; font: inherit; font-size: 16px; font-weight: 400; line-height: 1.15; text-align: left; white-space: nowrap; cursor: pointer; }
 .menuItem::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
 .menuIcon { position: absolute; left: 15px; top: 50%; color: #b2b2b2; transform: translate(-50%, -50%); }
@@ -50,6 +53,6 @@ video.media:not([data-on]) { visibility: hidden; }
 .handle { position: absolute; left: 50%; top: 7px; width: 28px; height: 6px; border-radius: 3px; background: #333335; transform: translateX(-50%); }
 .sheetTitle { margin: 0; padding-top: 48.4px; color: #e8e8e8; font-size: 19px; font-weight: 700; line-height: 1.15; text-align: center; }
 .sheetClose { position: absolute; top: 30.9px; right: 24px; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #333335; color: #ebebeb; cursor: pointer; }
-.helpList { display: grid; gap: 18px; margin: 0; padding: 0 24px; padding-top: calc(93px - 48.4px - 21.85px); padding-bottom: 24px; }
-.helpName { margin: 0; color: #e8e8e8; font-size: 16px; font-weight: 700; line-height: 1.15; }
-.helpLine { margin: 2px 0 0; color: #99999a; font-size: 14px; line-height: 1.12; }
+.helpList { display: grid; gap: 17.9px; margin: 0; padding: 0 24px; padding-top: calc(93px - 48.4px - 21.85px); padding-bottom: 24px; }
+.helpName { margin: 0; color: #e8e8e8; font-size: 16px; font-weight: 700; line-height: 18.29px; }
+.helpLine { margin: 1.9px 0 0; color: #99999a; font-size: 14px; line-height: 15.62px; }
