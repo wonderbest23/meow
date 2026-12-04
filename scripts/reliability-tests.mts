@@ -139,6 +139,7 @@ suites.push("app-push", "phone-vault", "push-shared-table", "app-device", "nativ
 suites.push("portal-tokens"); // 포털 화면은 색 토큰을 입는다(앱 알림 묻기 화면이 투명하게 떴던 일)
 suites.push("app-push", "phone-vault", "push-shared-table", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
 suites.push("push-room-fields");
+suites.push("phone-vault-transfer");
 suites.push("no-competitor-name");
 // 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(lib/client/screen-backdrop.ts)
 suites.push("screen-backdrop");

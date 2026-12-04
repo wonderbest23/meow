@@ -14,7 +14,10 @@ import Security
  *               신원 공개키는 앱 안 허용 목록(RUNNER_SEAL_KEYS)에 있을 때만. 켜기 · 기간 늘리기는 앱이 그린 확인 창 + Face ID
  *   revoke      끄기 — 비밀이 없는 서명된 명령(확인 없이 바로)
  * 마스터 키 · 빌린 열쇠 · 비밀 열쇠는 웹으로 돌려주지 않는다. 우리 사이트에서 온 호출만 받는다.
- * 아직 없는 것: 새 기기로 옮기기(6자리 코드) · 잃었을 때 화면 — 실측 대기.
+ *   resetKey    새 열쇠 만들기(명세 06 7-1 · 7-3) — 앱이 그린 경고 창 + Face ID 뒤 메모리에, 계정 replace 등록 뒤 commitKey 가 바꿔 쓴다
+ *   transfer*   새 기기로 옮기기(명세 06 7-2 · 03 3-7) — 구현(다른 길): 해시 약속 + X25519 + 6자리 코드(VaultTransfer.swift).
+ *               새 휴대폰이 코드를 보여 주고 열쇠를 가진 옛 휴대폰이 입력 · 확인한 뒤에만 봉인한다.
+ *               문구 대입: 23 문서 C-8 · 생체 창 제목 '본인 확인'. 창 모양은 운영체제 확인 창(A-8 카드에 가장 가까운 네이티브 부품).
  */
 
 /// 작업 서버 신원 공개키 허용 목록(X25519, base64) — 사장님이 작업 서버 릴리스마다 만든 공개키를 여기에 올린다. 비어 있으면 허락을 보내지 않는다
@@ -67,6 +70,13 @@ enum VaultKeychain {
         return attrs[kSecAttrAccount as String] as? String
     }
 
+    /// 새 열쇠 만들기 · 옮겨 받기 전에 그 계정의 예전 항목을 지운다(SecItemAdd 는 덮어쓰지 않는다)
+    static func delete(user: String) {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: user,
+                                    kSecAttrSynchronizable as String: kSecAttrSynchronizableAny]
+        SecItemDelete(query as CFDictionary)
+    }
+
     static func write(user: String, master: SymmetricKey) -> Bool {
         let data = master.withUnsafeBytes { Data($0) }
         let add: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: user,
@@ -84,9 +94,19 @@ public class OneulVaultPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "commitKey", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "grant", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "revoke", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "resetKey", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "transferStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "transferCode", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "transferAccept", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "transferApprove", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "transferSeal", returnType: CAPPluginReturnPromise),
     ]
     /// 등록을 기다리는 새 마스터 키(메모리에만) — 계정 등록이 성공해야 키체인에 쓴다
-    private var pendingMaster: (user: String, key: SymmetricKey, keyId: String)?
+    private var pendingMaster: (user: String, key: SymmetricKey, keyId: String, replace: Bool)?
+    /// 새 휴대폰 쪽 옮기기(메모리에만) — 임시 X25519 비밀키 · 받은 옛 휴대폰 공개키
+    private var receiving: (user: String, sk: Curve25519.KeyAgreement.PrivateKey, id: String?, commit: String?, pkA: String?)?
+    /// 옛 휴대폰 쪽 옮기기(메모리에만) — 승인한 옮기기 번호 · 임시 비밀키. 숫자 입력은 한 번만(틀리면 지운다)
+    private var sending: (user: String, id: String, sk: Curve25519.KeyAgreement.PrivateKey)?
     private static let daysKey = "oneul.vault.days"
     private static let offKey = "oneul.vault.off"
 
@@ -115,7 +135,7 @@ public class OneulVaultPlugin: CAPPlugin, CAPBridgedPlugin {
             let master = SymmetricKey(size: .bits256)
             let keys = try VaultKeys(master: master)
             let proof = try keys.sign.signature(for: Data((VaultInfo.proofPrefix + user).utf8))
-            pendingMaster = (user, master, keys.keyId)
+            pendingMaster = (user, master, keys.keyId, false)
             call.resolve(["keyId": keys.keyId, "signPk": keys.sign.publicKey.rawRepresentation.base64EncodedString(), "logPk": keys.logPk.base64EncodedString(), "proof": proof.base64EncodedString()])
         } catch { call.reject("key_failed") }
     }
@@ -123,7 +143,108 @@ public class OneulVaultPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func commitKey(_ call: CAPPluginCall) {
         guard trusted(call), let user = Self.user(call), let pending = pendingMaster, pending.user == user, pending.keyId == call.getString("keyId") else { call.reject("nothing_pending"); return }
         pendingMaster = nil
+        if pending.replace {
+            VaultKeychain.delete(user: user)
+            // 새 열쇠 — 예전 허락은 서버가 껐다. 다음 허락은 확인 창 + Face ID 를 다시 거친다
+            UserDefaults.standard.set(true, forKey: Self.offKey)
+        }
         VaultKeychain.write(user: user, master: pending.key) ? call.resolve(["keyId": pending.keyId]) : call.reject("keychain_failed")
+    }
+
+    /// 새 열쇠 만들기(명세 06 7-1 · 7-3) — 앱이 그린 경고 창 + Face ID 뒤에 새 마스터 키를 메모리에. 웹이 계정에 replace 로 등록한 뒤 commitKey 가 바꿔 쓴다
+    @objc func resetKey(_ call: CAPPluginCall) {
+        guard trusted(call), let user = Self.user(call) else { call.reject("bad_request"); return }
+        if let other = VaultKeychain.anyUser(), other != user { call.reject("account_mismatch"); return }
+        DispatchQueue.main.async {
+            self.ask(title: "새 열쇠 만들기", message: "새 열쇠를 만들면 저장된 연결을 다시 하셔야 해요. 오늘창업도 되살릴 수 없어요.", yes: "새 열쇠 만들기", reason: "본인 확인") { ok in
+                guard ok else { call.reject("cancelled"); return }
+                do {
+                    let master = SymmetricKey(size: .bits256)
+                    let keys = try VaultKeys(master: master)
+                    let proof = try keys.sign.signature(for: Data((VaultInfo.proofPrefix + user).utf8))
+                    self.pendingMaster = (user, master, keys.keyId, true)
+                    call.resolve(["keyId": keys.keyId, "signPk": keys.sign.publicKey.rawRepresentation.base64EncodedString(), "logPk": keys.logPk.base64EncodedString(), "proof": proof.base64EncodedString(), "replace": true])
+                } catch { call.reject("key_failed") }
+            }
+        }
+    }
+
+    /* 새 기기로 옮기기(명세 06 7-2) — 차례는 lib/agent/vault-phone/transfer.ts, 암호는 VaultTransfer.swift */
+
+    /// 새 휴대폰 1 — 이 휴대폰에 열쇠가 없을 때만 임시 키를 만들고 약속(공개키 해시)만 돌려준다
+    @objc func transferStart(_ call: CAPPluginCall) {
+        guard trusted(call), let user = Self.user(call) else { call.reject("bad_request"); return }
+        guard VaultKeychain.read(user: user) == nil else { call.reject("key_present"); return }
+        if let other = VaultKeychain.anyUser(), other != user { call.reject("account_mismatch"); return }
+        let sk = Curve25519.KeyAgreement.PrivateKey()
+        receiving = (user, sk, nil, nil, nil)
+        call.resolve(["commit": VaultTransfer.commit(sk.publicKey.rawRepresentation)])
+    }
+
+    /// 새 휴대폰 2 — 옛 휴대폰 공개키를 받은 뒤에야 내 공개키를 열고, 화면에 보여 줄 6자리 숫자를 계산한다
+    @objc func transferCode(_ call: CAPPluginCall) {
+        guard trusted(call), let user = Self.user(call), let id = call.getString("id"), let commit = call.getString("commit"), let pkA = call.getString("pkA"),
+              let pending = receiving, pending.user == user, VaultTransfer.commit(pending.sk.publicKey.rawRepresentation) == commit,
+              Data(base64Encoded: pkA)?.count == 32 else { call.reject("nothing_pending"); return }
+        let pkB = pending.sk.publicKey.rawRepresentation.base64EncodedString()
+        receiving = (user, pending.sk, id, commit, pkA)
+        call.resolve(["pkB": pkB, "code": VaultTransfer.code(VaultTransfer.transcriptHash(id: id, commit: commit, pkA: pkA, pkB: pkB))])
+    }
+
+    /// 새 휴대폰 3 — 봉인을 열어, 열쇠의 key_id 가 계정에 등록된 key_id 와 같을 때만 키체인에 쓴다
+    @objc func transferAccept(_ call: CAPPluginCall) {
+        guard trusted(call), let user = Self.user(call), let nonce = call.getString("nonce"), let ct = call.getString("ct"), let accountKeyId = call.getString("accountKeyId"),
+              let pending = receiving, pending.user == user, let id = pending.id, let commit = pending.commit, let pkA = pending.pkA else { call.reject("nothing_pending"); return }
+        receiving = nil
+        guard let master = try? VaultTransfer.open(id: id, commit: commit, skB: pending.sk, pkA: pkA, nonce: nonce, ct: ct), let keys = try? VaultKeys(master: SymmetricKey(data: master)) else { call.reject("open_failed"); return }
+        guard keys.keyId == accountKeyId else { call.reject("key_mismatch"); return }
+        VaultKeychain.delete(user: user)
+        UserDefaults.standard.set(true, forKey: Self.offKey)
+        VaultKeychain.write(user: user, master: SymmetricKey(data: master)) ? call.resolve(["keyId": keys.keyId]) : call.reject("keychain_failed")
+    }
+
+    /// 옛 휴대폰 1 — 앱이 그린 확인 창 + Face ID. 승인하면 임시 공개키를 돌려준다
+    @objc func transferApprove(_ call: CAPPluginCall) {
+        guard trusted(call), let user = Self.user(call), let id = call.getString("id"), id.range(of: "^[0-9a-f-]{36}$", options: .regularExpression) != nil else { call.reject("bad_request"); return }
+        guard VaultKeychain.read(user: user) != nil else { call.reject("key_absent"); return }
+        DispatchQueue.main.async {
+            self.ask(title: "새 기기를 승인할까요?", message: "지금 직접 설정하고 있는 내 휴대폰일 때만 승인해 주세요.", yes: "승인", reason: "본인 확인") { ok in
+                guard ok else { call.reject("declined"); return }
+                let sk = Curve25519.KeyAgreement.PrivateKey()
+                self.sending = (user, id, sk)
+                call.resolve(["pkA": sk.publicKey.rawRepresentation.base64EncodedString()])
+            }
+        }
+    }
+
+    /// 옛 휴대폰 2 — 새 휴대폰 화면의 6자리 숫자를 앱이 그린 창에 입력받아, 같을 때만 봉인을 만든다(한 번만 — 틀리면 처음부터)
+    @objc func transferSeal(_ call: CAPPluginCall) {
+        guard trusted(call), let user = Self.user(call), let id = call.getString("id"), let commit = call.getString("commit"), let pkB = call.getString("pkB"),
+              let pending = sending, pending.user == user, pending.id == id else { call.reject("nothing_pending"); return }
+        guard let master = VaultKeychain.read(user: user) else { call.reject("key_absent"); return }
+        DispatchQueue.main.async {
+            let alert = UIAlertController(title: "6자리 코드", message: "다른 기기에 표시된 코드를 입력하세요.\n이 코드는 누구에게도 알리지 마세요. 오늘창업은 이 코드를 묻지 않아요.", preferredStyle: .alert)
+            alert.addTextField { field in field.keyboardType = .numberPad; field.textContentType = .oneTimeCode; field.placeholder = "6자리 코드" }
+            alert.addAction(UIAlertAction(title: "취소", style: .cancel) { _ in self.sending = nil; call.reject("cancelled") })
+            alert.addAction(UIAlertAction(title: "보내기", style: .default) { _ in
+                self.sending = nil
+                let typed = (alert.textFields?.first?.text ?? "").filter(\.isNumber)
+                let sealed = try? VaultTransfer.seal(id: id, commit: commit, skA: pending.sk, pkB: pkB, typed: typed, master: master.withUnsafeBytes { Data($0) })
+                guard let result = sealed ?? nil else { call.reject("wrong_code"); return }
+                call.resolve(["sealed": ["nonce": result.nonce, "ct": result.ct]])
+            })
+            self.bridge?.viewController?.present(alert, animated: true)
+        }
+    }
+
+    /// 앱이 그린 확인 창 → Face ID(또는 기기 암호)
+    private func ask(title: String, message: String, yes: String, reason: String, done: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "취소", style: .cancel) { _ in done(false) })
+        alert.addAction(UIAlertAction(title: yes, style: .default) { _ in
+            LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { ok, _ in DispatchQueue.main.async { done(ok) } }
+        })
+        bridge?.viewController?.present(alert, animated: true)
     }
 
     static func hpkeAvailable() -> Bool {

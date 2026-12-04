@@ -327,6 +327,7 @@ export class RunnerCore {
       const result = await keys.acceptGrant({ sealed, registeredSignPk: raw.registeredSignPk, userId: raw.userId });
       return result.ok ? { status: 200, body: { ok: true, notAfterMs: result.notAfterMs } } : { status: 409, body: { error: "grant_rejected", reason: result.reason } };
     }
+    if (path === "/vault/off") { await keys.forceOff(raw.userId); return { status: 200, body: { ok: true } }; }
     if (path === "/vault/revoke") return (await keys.acceptRevoke({ revoke: raw.revoke, sig: raw.sig, registeredSignPk: raw.registeredSignPk, userId: raw.userId })) ? { status: 200, body: { ok: true } } : { status: 409, body: { error: "revoke_rejected" } };
     return { status: 404, body: { error: "not_found" } };
   }

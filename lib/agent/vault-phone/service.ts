@@ -1,5 +1,6 @@
 import { accountProofMessage, keyIdOf, unb64, verifyEd25519 } from "./proof";
 import { delegationState, grantDays } from "./rules";
+import type { PushDeviceStore } from "../../push/app-devices";
 import type { PhoneVaultStore } from "./store";
 
 /*
@@ -11,6 +12,11 @@ import type { PhoneVaultStore } from "./store";
  *   POST  {op:"challenge"}  작업 서버 도전값(+ 작업 서버 신원 공개키 — 앱이 자기 허용 목록과 대조한다)
  *         {op:"grant", sealed, days}  봉인된 허락을 작업 서버로 — 등록된 서명 공개키를 함께 실어 보낸다
  *         {op:"revoke", revoke, sig}  끄기 — 이 서버 표에 먼저 '꺼짐'을 적고 작업 서버로. 못 받으면 revoke_incomplete
+ *         {op:"devices"}  기기 목록(앱 줄 push_devices — 종류 · 마지막으로 연 때) — 설정 시트(명세 06 7-1)
+ *         {op:"removeDevice", deviceId}  이 기기 빼기 — 그 기기로 알림 · 옮기기 요청이 가지 않는다
+ *         {op:"offAll"}  모든 기기 금고 접근 끄기(웹에서도 — 분실, 명세 06 7-3). 끄기는 접근을 줄이기만 해서 기기 서명이 없어도 된다.
+ *                        켜는 길은 이 서버에 없다 — 켜기 · 기간 바꾸기는 늘 휴대폰이 서명 · 봉인한 허락(grant)뿐
+ *   PUT replace 로 열쇠를 바꾸면(새 열쇠 만들기) 예전 열쇠로 한 허락은 끈다
  * 스위치(PHONE_VAULT_ENABLED)가 꺼져 있으면 없는 길. 켜져 있어도 운영자 계정만.
  */
 export type PhoneVaultIdentity = { userId: string; email: string | null } | null;
@@ -18,8 +24,10 @@ export type RunnerVaultLink = {
   challenge(): Promise<{ node: string; challenge: string; issuedAtMs: number; sealPk: string } | null>;
   grant(body: { sealed: { enc: unknown; ct: unknown }; registeredSignPk: string; userId: string }): Promise<{ ok: true; notAfterMs: number } | { ok: false; reason: string } | null>;
   revoke(body: { revoke: unknown; sig: unknown; registeredSignPk: string; userId: string }): Promise<boolean | null>;
+  /** 서명 없는 끄기(웹의 모든 기기 끄기 · 열쇠 바꾸기) — 끄기만 한다 */
+  off?(body: { registeredSignPk: string; userId: string }): Promise<boolean | null>;
 };
-export type PhoneVaultDeps = { enabled: boolean; isOperator(email: string | null): boolean; store: PhoneVaultStore | null; runner: RunnerVaultLink | null; now?: () => number };
+export type PhoneVaultDeps = { enabled: boolean; isOperator(email: string | null): boolean; store: PhoneVaultStore | null; runner: RunnerVaultLink | null; devices?: PushDeviceStore | null; now?: () => number };
 export type PhoneVaultReply = { status: number; body: Record<string, unknown> };
 
 const fail = (status: number, code: string, message: string): PhoneVaultReply => ({ status, body: { error: { code, message } } });
@@ -58,7 +66,14 @@ export async function registerAccountKey(identity: PhoneVaultIdentity, raw: unkn
     if (existing && existing.keyId === body.keyId) return { status: 200, body: { ok: true, keyId: body.keyId } };
     if (existing && body.replace !== true) return { status: 409, body: { error: { code: "KEY_EXISTS", message: "이미 다른 열쇠가 등록돼 있어요." }, keyId: existing.keyId } };
     await open.store.saveKey(open.userId, { keyId: body.keyId, signPk: body.signPk as string, logPk: body.logPk as string }, Boolean(existing));
-    return { status: 200, body: { ok: true, keyId: body.keyId } };
+    if (existing) {
+      // 새 열쇠 만들기 — 예전 열쇠로 한 허락은 끈다(새 열쇠로 다시 허락해야 작업 서버가 쓴다)
+      const now = deps.now?.() ?? Date.now();
+      const base = await open.store.delegation(open.userId);
+      await open.store.saveDelegation(open.userId, { days: base?.days ?? grantDays(undefined), offAt: new Date(now).toISOString(), resumedAt: base?.resumedAt ?? null, grantedAt: base?.grantedAt ?? null, notAfter: null });
+      await deps.runner?.off?.({ registeredSignPk: existing.signPk, userId: open.userId }).catch(() => null);
+    }
+    return { status: 200, body: { ok: true, keyId: body.keyId, ...(existing ? { replaced: true, state: "off" } : {}) } };
   } catch { return TROUBLE; }
 }
 
@@ -67,11 +82,29 @@ export async function phoneVaultAction(identity: PhoneVaultIdentity, raw: unknow
   if ("status" in open) return open;
   const body = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   const now = deps.now?.() ?? Date.now();
+  if (body.op === "devices") {
+    if (!deps.devices) return { status: 200, body: { devices: [] } };
+    try {
+      const rows = (await deps.devices.list(open.userId)).filter((row) => !row.disabledAt);
+      return { status: 200, body: { devices: rows.map((row) => ({ deviceId: row.deviceId, platform: row.platform, lastSeenAt: row.lastSeenAt ?? null })).sort((a, b) => String(b.lastSeenAt).localeCompare(String(a.lastSeenAt))) } };
+    } catch { return TROUBLE; }
+  }
+  if (body.op === "removeDevice") {
+    if (!deps.devices || typeof body.deviceId !== "string" || !/^[0-9a-f-]{36}$/.test(body.deviceId)) return fail(400, "BAD_REQUEST", "기기를 읽지 못했어요.");
+    try { return { status: 200, body: { ok: true, removed: await deps.devices.remove(open.userId, body.deviceId) } }; } catch { return TROUBLE; }
+  }
   let key, delegation;
   try { [key, delegation] = await Promise.all([open.store.key(open.userId), open.store.delegation(open.userId)]); } catch { return TROUBLE; }
   if (!key) return fail(409, "KEY_ABSENT", "휴대폰 금고 열쇠가 아직 없어요.");
-  if (!deps.runner) return TROUBLE;
   const base = delegation ?? { days: grantDays(undefined), offAt: null, resumedAt: null, grantedAt: null, notAfter: null };
+
+  if (body.op === "offAll") {
+    // 웹에서도 된다 — 이 서버 표에 먼저 '꺼짐', 그다음 작업 서버가 빌린 열쇠를 버린다(서명 없이 · 끄기만)
+    try { await open.store.saveDelegation(open.userId, { ...base, offAt: new Date(now).toISOString(), notAfter: null }); } catch { return TROUBLE; }
+    const done = await deps.runner?.off?.({ registeredSignPk: key.signPk, userId: open.userId }).catch(() => null);
+    return { status: 200, body: done ? { ok: true, state: "off" } : { ok: false, state: "off", error: { code: "REVOKE_INCOMPLETE", message: "작업 서버에 아직 전하지 못했어요. 잠시 뒤 다시 눌러 주세요." } } };
+  }
+  if (!deps.runner) return TROUBLE;
 
   if (body.op === "challenge") {
     const challenge = await deps.runner.challenge().catch(() => null);

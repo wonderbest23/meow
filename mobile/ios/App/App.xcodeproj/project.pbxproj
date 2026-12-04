@@ -18,6 +18,7 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		B7A100022FF1000100B7A1EE /* OneulPushPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100012FF1000100B7A1EE /* OneulPushPlugin.swift */; };
 		B7A100042FF1000100B7A1EE /* OneulVaultPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100032FF1000100B7A1EE /* OneulVaultPlugin.swift */; };
+		B7A100932FF1000100B7A1EE /* VaultTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100922FF1000100B7A1EE /* VaultTransfer.swift */; };
 		B7A100912FF1000100B7A1EE /* OneulDevicePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100902FF1000100B7A1EE /* OneulDevicePlugin.swift */; };
 		B7A100062FF1000100B7A1EE /* WorkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100052FF1000100B7A1EE /* WorkActivityAttributes.swift */; };
 		B7A100072FF1000100B7A1EE /* WorkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100052FF1000100B7A1EE /* WorkActivityAttributes.swift */; };
@@ -68,6 +69,7 @@
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		B7A100012FF1000100B7A1EE /* OneulPushPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneulPushPlugin.swift; sourceTree = "<group>"; };
 		B7A100032FF1000100B7A1EE /* OneulVaultPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneulVaultPlugin.swift; sourceTree = "<group>"; };
+		B7A100922FF1000100B7A1EE /* VaultTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultTransfer.swift; sourceTree = "<group>"; };
 		B7A100902FF1000100B7A1EE /* OneulDevicePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneulDevicePlugin.swift; sourceTree = "<group>"; };
 		B7A100052FF1000100B7A1EE /* WorkActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkActivityAttributes.swift; sourceTree = "<group>"; };
 		B7A100082FF1000100B7A1EE /* OneulWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneulWidgetsBundle.swift; sourceTree = "<group>"; };
@@ -128,6 +130,7 @@
 				B7A100012FF1000100B7A1EE /* OneulPushPlugin.swift */,
 				B7A100032FF1000100B7A1EE /* OneulVaultPlugin.swift */,
 				B7A100902FF1000100B7A1EE /* OneulDevicePlugin.swift */,
+				B7A100922FF1000100B7A1EE /* VaultTransfer.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -271,6 +274,7 @@
 				B7A100022FF1000100B7A1EE /* OneulPushPlugin.swift in Sources */,
 				B7A100042FF1000100B7A1EE /* OneulVaultPlugin.swift in Sources */,
 				B7A100912FF1000100B7A1EE /* OneulDevicePlugin.swift in Sources */,
+				B7A100932FF1000100B7A1EE /* VaultTransfer.swift in Sources */,
 				B7A100062FF1000100B7A1EE /* WorkActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

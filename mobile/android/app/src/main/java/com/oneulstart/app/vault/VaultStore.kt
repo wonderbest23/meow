@@ -82,9 +82,11 @@ class VaultStore(private val context: Context) {
 
     private fun keepLocal(user: String, master: ByteArray) { prefs.edit().putString("user", user).putString("master", seal(master)).apply() }
 
-    /** 등록이 끝난 뒤에만 쓴다(먼저 쓴 기기가 있으면 쓰지 않는다) — cloudBackup: 구글 계정 기기로 옮겨지나 */
-    fun write(user: String, master: ByteArray): Pair<Boolean, Boolean> {
-        if (deviceUser() != null) return false to false
+    /** 등록이 끝난 뒤에만 쓴다(먼저 쓴 기기가 있으면 쓰지 않는다) — cloudBackup: 구글 계정 기기로 옮겨지나.
+     *  replace: 같은 계정의 새 열쇠 만들기 · 옮겨 받기만 — 다른 계정의 열쇠는 덮지 않는다 */
+    fun write(user: String, master: ByteArray, replace: Boolean = false): Pair<Boolean, Boolean> {
+        val current = deviceUser()
+        if (current != null && !(replace && current == user)) return false to false
         keepLocal(user, master)
         val e2e = try { Tasks.await(blockStore.isEndToEndEncryptionAvailable, 5, TimeUnit.SECONDS) } catch (_: Exception) { false }
         val payload = JSONObject().put("u", user).put("m", Base64.getEncoder().encodeToString(master)).toString().toByteArray(Charsets.UTF_8)
