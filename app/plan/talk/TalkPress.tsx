@@ -17,7 +17,7 @@ import styles from "./talk.module.css";
  *   줄: AI 말 = 답장 · 복사 · 선택 / 손님 말 = 답장 · 복사 · 선택 · 되돌리기(빨강) — 보내기 실패한 말에는 되돌리기가 없다(실측 3-7).
  *       선택: 상자를 닫고 그 말풍선 글을 브라우저 글 선택으로 고른다(선택 뒤 화면은 실측 대기 — 지금은 기기의 기본 선택 손잡이).
  *   되돌리기를 누르면 가운데 확인창(316 · r33 · 막 24%): 제목 · 본문(lib/talk/rewind.ts — 시작한 서버 일은 계속된다고 말한다) · 왼쪽 취소(검정) · 오른쪽 되돌리기(빨강).
- * 실측 없는 값: 상자와 말풍선 사이 8 · 상자 안쪽 6 · 화면 가장자리 여백 12 · 위에 자리가 없을 때 반응 줄 자리(상자 위로).
+ * 실측 없는 값: 상자와 말풍선 사이 8 · 상자 안쪽 6 · 화면 가장자리 여백 12 · 아래에 자리가 없을 때 상자 자리(반응 줄 위로).
  * 규칙 시험: scripts/talk-frame-measured.test.ts(R-PRESS-1 · 3-8) · scripts/talk-send.test.ts
  */
 type Box = { top: number; bottom: number; left: number; right: number; width: number; height: number };
@@ -70,11 +70,10 @@ export function TalkMenu({ target, onReply, onRewind, onReact, onClose }: { targ
     if (!node || asking) return;
     const tall = node.offsetHeight;
     if (!rect) { setPlace({ bottom: EDGE }); setReactTop(null); return; }
-    const below = rect.bottom + GAP + tall <= window.innerHeight - EDGE;
-    setPlace(below ? { top: rect.bottom + GAP } : { bottom: Math.max(EDGE, window.innerHeight - rect.top + GAP) });
-    // 반응 줄은 말풍선 바로 위 — 상자가 위로 갔으면 상자 위
-    const over = below ? rect.top - rect.height * 0.02 : Math.min(rect.top, window.innerHeight - Math.max(EDGE, window.innerHeight - rect.top + GAP) - tall);
-    setReactTop(Math.max(EDGE, over - REACT_GAP - REACT_HEIGHT));
+    // 반응 줄은 늘 떠오른 말풍선(1.04배) 바로 위 7(실측) — 상자는 아래에 자리가 있으면 아래, 없으면 반응 줄 위
+    const pill = Math.max(EDGE, rect.top - rect.height * 0.02 - REACT_GAP - REACT_HEIGHT);
+    setReactTop(pill);
+    setPlace(rect.bottom + GAP + tall <= window.innerHeight - EDGE ? { top: rect.bottom + GAP } : { bottom: Math.max(EDGE, window.innerHeight - pill + GAP) });
   }, [menu, rect, asking]);
   if (asking) return <RewindDialog text={target.rewind ?? ""} onYes={() => { onRewind(target.id); onClose(); }} onNo={onClose} />;
   const side = rect ? (target.role === "user" ? { right: Math.max(EDGE, window.innerWidth - rect.right) } : { left: Math.max(EDGE, rect.left) }) : { left: EDGE };

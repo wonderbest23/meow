@@ -267,12 +267,12 @@ async function main() {
     assert.equal((await fetchLinkPreview("https://good.example/h", { resolve: dns, fetch: site({ "https://good.example/h": html(huge) }) }))?.title, "앞", "앞 256KB 만 읽는다");
   });
 
-  await rule("d) /api/talk/link-preview — 자율 채팅 문 · 새 기능 스위치 · 1분 30번 · 같은 출처 · AI 를 부르지 않는 길로 표에 적힘", () => {
+  await rule("d) /api/talk/link-preview — 자율 채팅 문 · 새 기능 스위치 · 1분 30번 · 다른 사이트 요청 막기 · AI 를 부르지 않는 길로 표에 적힘", () => {
     const route = read("app/api/talk/link-preview/route.ts");
     assert.match(route, /talkGate\(await agentIdentity\(\), \{ isOperator: agentDeps\.isOperator \}\)/);
     assert.match(route, /if \(!talkExtrasOn\(gate\.operator\)\)/);
     assert.match(route, /enforceRateLimit\("talk-link-preview", request, \{ limit: 30, windowMs: 60_000/);
-    assert.match(route, /crossSiteBlocked\(request\)/);
+    assert.match(route, /request\.headers\.get\("sec-fetch-site"\) === "cross-site"/, "다른 사이트에서 온 요청은 막는다");
     assert.match(route, /fetchLinkPreview\(url, \{ fetch, resolve: dohResolve\(\) \}\)/);
     assert.ok(AI_CONSENT_EXEMPT.some((item) => item.path === "/api/talk/link-preview" && /AI 를 부르지 않는다/.test(item.why)));
   });
