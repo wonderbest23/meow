@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { mkdir, readdir, rm, rmdir } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
@@ -20,6 +21,7 @@ import { LocalChromeDriver } from "../local-chrome-driver";
 import { createWorkspace, WORKSPACE_ROOT } from "../workspace";
 import { kstDay, readConfig, RunnerCore, VERIFY_ENV, type Env, type LiveSink, type RunEventOut } from "./core";
 import { startDisplay, wantsHeaded } from "./display";
+import { createRtcFactory, readRtcConfig } from "./rtc";
 import { dayLedgers, fileSummaries, pruneLedgers } from "./files";
 
 /*
@@ -131,6 +133,12 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   if (warning) warnings.push(warning);
   const events = createEventPoster(env, log);
   if (events.warning) warnings.push(events.warning);
+  // 실시간 영상(WebRTC) — 기본 꺼짐. 켜도 모양이 틀리거나 ffmpeg 가 없으면 끄고 경고만(손님 기기는 JPEG 로 본다)
+  const rtcConfig = readRtcConfig(env);
+  if (rtcConfig.why) warnings.push(`${rtcConfig.why} 모양이 올바르지 않아 실시간 영상을 껐어요(JPEG 화면만)`);
+  if (rtcConfig.enabled && spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status !== 0) { rtcConfig.enabled = false; warnings.push("ffmpeg 가 없어 실시간 영상을 껐어요(JPEG 화면만)"); }
+  if (rtcConfig.enabled && !rtcConfig.publicIp) warnings.push("AGENT_RTC_PUBLIC_IP 가 없어요 — 서버 밖의 손님 기기는 실시간 영상이 서지 않고 JPEG 로 봐요");
+  const createRtc = createRtcFactory(rtcConfig);
   if (vault && sealedStore.kind === "memory") warnings.push(`${VAULT_API_URL_ENV} 가 없어요 — 저장한 로그인은 메모리에만 있고 다시 뜨면 사라져요`);
   // 화면 있는 보통 크롬(AGENT_CHROME_HEADLESS=0) — 서버에는 모니터가 없으니 가상 화면을 먼저 띄운다
   const headed = wantsHeaded(env);
@@ -184,6 +192,7 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
     ...(vault ? { saveIdentity: async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); } } : {}),
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     ...(events.notify ? { notify: events.notify } : {}),
+    ...(createRtc ? { createRtc } : {}),
     async createDriver({ runId, viewport, onFrame, onGone }) {
       const workspace = await runWorkspace(workRoot, runId);
       return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, onGone, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
@@ -246,7 +255,7 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   await new Promise<void>((resolve, rejectListen) => { server.once("error", rejectListen); server.listen(config.port, config.host, resolve); });
   const sweeper = setInterval(() => { core.sweep(); pruneLedgers(dataDir, kstDay(Date.now())); }, 3_600_000);
   sweeper.unref();
-  log(`agent runner up mode=server brain=${config.brain} port=${config.port} max=${config.maxConcurrent} vault=${vault ? sealedStore.kind : "off"} events=${events.notify ? "on" : "off"} chrome=${headed ? "headed" : "headless"} sandbox=${env.AGENT_CHROME_SANDBOX === "off" ? "off" : "on"} verify=${config.verify ? "ON" : "off"} interrupted=${recovered.interrupted}`);
+  log(`agent runner up mode=server brain=${config.brain} port=${config.port} max=${config.maxConcurrent} vault=${vault ? sealedStore.kind : "off"} events=${events.notify ? "on" : "off"} chrome=${headed ? "headed" : "headless"} sandbox=${env.AGENT_CHROME_SANDBOX === "off" ? "off" : "on"} verify=${config.verify ? "ON" : "off"} rtc=${createRtc ? `on ports=${rtcConfig.ports.join("-")}` : "off"} interrupted=${recovered.interrupted}`);
 
   return {
     port: config.port, fake,
