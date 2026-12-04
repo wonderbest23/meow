@@ -18,12 +18,25 @@ export type ActionKind = "draft" | "look" | "fill" | "save" | "send" | "book" | 
 
 export const AUTONOMY_DEFAULT: AutonomyLevel = "ask_irreversible";
 
-/** 화면에 보이는 세 단계 — 이름 + 한 줄(무엇을 묻고 무엇을 알아서 하는지) */
-export const AUTONOMY_LEVELS: ReadonlyArray<{ id: AutonomyLevel; label: string; line: string }> = [
-  { id: "ask_all", label: "다 물어보기", line: "사이트를 열거나 칸을 채우기 전에도 먼저 물어요." },
-  { id: "ask_irreversible", label: "되돌리기 어려운 것만 묻기", line: "찾아보기와 초안은 알아서 하고, 남에게 보내는 것은 물어요." },
-  { id: "max_auto", label: "최대한 알아서", line: "메시지 보내기 · 예약 · 전화까지 알아서 해요." },
+/**
+ * 화면에 보이는 세 단계 — 이름 + 한 줄(무엇을 묻고 무엇을 알아서 하는지) + 슬라이더 칸 아래 짧은 이름(short).
+ * 표의 순서가 곧 슬라이더 칸 순서다(왼쪽 0 = 다 물어보기 → 오른쪽 2 = 최대한 알아서) — autonomyAt · autonomyIndex.
+ */
+export const AUTONOMY_LEVELS: ReadonlyArray<{ id: AutonomyLevel; label: string; short: string; line: string }> = [
+  { id: "ask_all", label: "다 물어보기", short: "다 물어보기", line: "사이트를 열거나 칸을 채우기 전에도 먼저 물어요." },
+  { id: "ask_irreversible", label: "되돌리기 어려운 것만 묻기", short: "어려운 것만 묻기", line: "찾아보기와 초안은 알아서 하고, 남에게 보내는 것은 물어요." },
+  { id: "max_auto", label: "최대한 알아서", short: "최대한 알아서", line: "메시지 보내기 · 예약 · 전화까지 알아서 해요." },
 ];
+/** 슬라이더 칸 번호 → 저장 값(운영 표 account_prefs.autonomy 의 세 값). 숫자가 아니면 기본 단계, 칸 밖이면 가까운 끝 칸 */
+export function autonomyAt(index: number): AutonomyLevel {
+  if (!Number.isFinite(index)) return AUTONOMY_DEFAULT;
+  return AUTONOMY_LEVELS[Math.min(AUTONOMY_LEVELS.length - 1, Math.max(0, Math.round(index)))].id;
+}
+/** 저장 값 → 슬라이더 칸 번호. 모르는 값이면 기본 단계(ask_irreversible)의 칸 */
+export function autonomyIndex(level: unknown): number {
+  const at = AUTONOMY_LEVELS.findIndex((item) => item.id === level);
+  return at >= 0 ? at : AUTONOMY_LEVELS.findIndex((item) => item.id === AUTONOMY_DEFAULT);
+}
 /** 세 단계 아래에 늘 보이는 한 줄 */
 export const ALWAYS_ASK_LINE = "어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요.";
 

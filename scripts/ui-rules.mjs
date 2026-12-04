@@ -261,6 +261,168 @@ async function consentCard(page, width, screen, { decline = false } = {}) {
   return true;
 }
 
+/*
+ * 규칙 ⑩ — 실측 치수. 둘러보기 · 내 설정 · 그 하위 화면은 참고 앱 화면을 잰 값(저장소 밖 명세 10 의 2-4 · 2-7 · 9장, 1dp = 1px)대로 그린다.
+ *   MEASURED_*: [이름, 선택자, { 계산된 스타일 이름: 값 · w/h: 상자 폭/높이(±1) · minH · pill: 완전 둥근 끝 · pseudo · optional }]
+ *   GAPS_*:     [이름, 앞 선택자, 앞 모서리, 뒤 선택자, 뒤 모서리, 거리(±1), optional] — '@view' 는 화면(틀 안이면 틀 안) 가장자리
+ * 실측이 없는 값(글 굵기 일부 · 어두운 화면)은 여기 넣지 않는다 — 고른 값을 실측처럼 묶지 않는다.
+ */
+const C = {
+  ink: "rgb(0, 0, 0)", white: "rgb(255, 255, 255)", sub: "rgb(127, 127, 127)", faint: "rgb(178, 178, 178)", page: "rgb(247, 247, 247)", chip: "rgb(244, 244, 244)",
+  hair: "rgb(229, 229, 229)", soft: "rgb(250, 250, 250)", group: "rgb(148, 148, 148)", usageTitle: "rgb(17, 17, 17)", usagePct: "rgb(153, 153, 153)", usageNote: "rgb(183, 183, 183)",
+  meter: "rgb(238, 238, 238)", cardLine: "rgb(242, 242, 242)", blue: "rgb(71, 151, 239)", sliderSide: "rgb(153, 153, 153)", levelLine: "rgb(125, 125, 125)", levelNote: "rgb(172, 172, 172)",
+  levelLink: "rgb(123, 123, 123)", switchOn: "rgb(86, 147, 240)", ring: "rgb(225, 225, 225)", icon: "rgb(76, 76, 76)",
+};
+const MEASURED_EXPLORE = [
+  ["큰 제목", "[data-explore-screen] h1", { fontSize: "22px", fontWeight: "700", color: C.ink }],
+  ["고른 칩", "[data-explore-chip][aria-pressed=true]", { h: 32, pill: true, fontSize: "15px", backgroundColor: C.ink, color: C.white, paddingLeft: "10px", paddingRight: "12px", columnGap: "6px" }],
+  ["안 고른 칩", "[data-explore-chip][aria-pressed=false]", { h: 32, pill: true, backgroundColor: C.chip, color: C.ink }],
+  ["이모지 칸", "[data-explore-icon]", { w: 40, h: 40 }],
+  ["일감 제목", "[data-explore-task][data-state=ready] [data-explore-title]", { fontSize: "18px", fontWeight: "700", lineHeight: "21px", color: C.ink }],
+  ["일감 설명", "[data-explore-line]", { fontSize: "14px", color: C.sub }],
+  ["도구 줄", "[data-explore-tools]", { fontSize: "14px", color: C.faint }],
+  ["[시작]", "[data-explore-start]", { w: 50, h: 29, pill: true, fontSize: "16px", backgroundColor: C.ink, color: C.white }],
+  ["줄 · 구분선", "[data-explore-task] + [data-explore-task]", { paddingTop: "16px", paddingBottom: "16px", borderTopWidth: "1px", borderTopColor: C.hair }],
+];
+const GAPS_EXPLORE = [
+  ["좌우 16(제목)", "@view", "left", "[data-explore-screen] h1", "left", 16],
+  ["좌우 16(첫 칩)", "@view", "left", "[data-explore-chip]", "left", 16],
+  ["제목 → 칩", "[data-explore-screen] h1", "bottom", "[data-explore-chip]", "top", 16],
+  ["칩 → 첫 줄 위", "[data-explore-chip]", "bottom", "[data-explore-task]", "top", 9],
+  ["이모지 칸 → 글", "[data-explore-icon]", "right", "[data-explore-title]", "left", 15],
+  ["제목 → 설명", "[data-explore-title]", "bottom", "[data-explore-line]", "top", 7],
+  ["설명 → 아래 줄", "[data-explore-line]", "bottom", "[data-explore-start]", "top", 7],
+];
+const MEASURED_SHEET = [
+  ["시트", "dialog[data-explore-sheet]", { borderTopLeftRadius: "32px", borderTopRightRadius: "32px", backgroundColor: C.white }],
+  ["손잡이", "[data-explore-handle]", { w: 28, h: 6, backgroundColor: C.hair }],
+  ["시트 제목", "dialog[data-explore-sheet] h2", { fontSize: "21px", fontWeight: "700" }],
+  // 구분선 · 소제목은 직접 하실 일이 있는 일감에만 있다
+  ["시트 구분선", "dialog[data-explore-sheet] hr", { backgroundColor: C.cardLine, optional: true }],
+  ["시트 소제목", "dialog[data-explore-sheet] h3", { fontSize: "16px", fontWeight: "700", optional: true }],
+  ["시트 [시작하기]", "[data-explore-sheet-start]", { h: 48, pill: true, backgroundColor: C.ink, color: C.white }],
+];
+const GAPS_SHEET = [
+  ["시트 위 → 손잡이", "dialog[data-explore-sheet]", "top", "[data-explore-handle]", "top", 7],
+  ["이모지 → 제목", "[data-explore-sheet-icon]", "right", "dialog[data-explore-sheet] h2", "left", 10],
+  ["시트 좌우 16", "dialog[data-explore-sheet]", "left", "[data-explore-sheet-start]", "left", 16],
+];
+const MEASURED_MY = [
+  ["회색 바탕", "[data-side-screen]", { backgroundColor: C.page }],
+  ["큰 제목", "[data-my-screen] h1", { fontSize: "22px", fontWeight: "700", color: C.ink }],
+  ["사용량 카드", "[data-my-section=usage]", { borderTopLeftRadius: "20px", backgroundColor: C.white, paddingTop: "16px", paddingLeft: "16px" }],
+  ["사용량 제목", "[data-my-section=usage] h2", { fontSize: "17px", color: C.usageTitle }],
+  ["사용량 %", "[data-my-usage-pct]", { fontSize: "13px", color: C.usagePct, optional: true }],
+  ["사용량 안내", "[data-my-usage-note]", { fontSize: "13px", lineHeight: "17px", color: C.usageNote }],
+  ["사용량 막대", "[data-my-meter]", { h: 8, pill: true, backgroundColor: C.meter, optional: true }],
+  ["사용량 막대 채움", "[data-my-meter] i", { backgroundColor: C.ink, optional: true }],
+  ["연결 카드 개수", "[data-my-connections] b + span", { fontSize: "17px", color: C.sub }],
+  ["묶음 라벨", "[data-my-group-label]", { fontSize: "14px", color: C.group, paddingLeft: "16px" }],
+  ["안내 카드", "[data-my-note]", { borderTopLeftRadius: "20px", paddingLeft: "20px", paddingTop: "14px" }],
+  ["안내 카드 방패", "[data-my-note] svg", { color: C.blue }],
+  ["안내 카드 제목", "[data-my-note-text] b", { fontSize: "16px", fontWeight: "700", lineHeight: "20px" }],
+  ["안내 카드 설명", "[data-my-note-text] span", { fontSize: "14px", lineHeight: "16px", color: C.sub }],
+  ["줄 카드", "[data-my-section=app] [data-my-group-rows]", { borderTopLeftRadius: "20px", backgroundColor: C.white }],
+  ["줄", "[data-my-row=autonomy]", { h: 53, paddingLeft: "18px", paddingRight: "16px", columnGap: "13px" }],
+  ["줄 글", "[data-my-row=autonomy] [data-my-row-label]", { fontSize: "17px", fontWeight: "400", color: C.ink }],
+  ["줄 아이콘", "[data-my-row=autonomy] svg", { w: 20, h: 20, color: C.ink }],
+  ["줄 ›", "[data-my-row=autonomy] [data-my-chev]", { w: 20, color: C.faint }],
+  ["줄 구분선", "[data-my-section=app] [data-my-group-rows] > :nth-child(2)", { pseudo: "::before", left: "50px", right: "20px", height: "1px", backgroundColor: C.hair }],
+  ["계정 카드", "[data-my-section=account]", { minH: 63, borderTopLeftRadius: "20px", paddingLeft: "20px" }],
+];
+const GAPS_MY = [
+  ["좌우 16(왼)", "@view", "left", "[data-my-section=usage]", "left", 16],
+  ["좌우 16(오른)", "[data-my-section=usage]", "right", "@view", "right", 16],
+  ["큰 제목 → 사용량 카드", "[data-my-screen] h1", "bottom", "[data-my-section=usage]", "top", 20],
+  ["사용량 제목 → 안내", "[data-my-section=usage] h2", "bottom", "[data-my-usage-note]", "top", 5],
+  ["안내 → 막대", "[data-my-usage-note]", "bottom", "[data-my-meter]", "top", 10, true],
+  ["사용량 막대 좌우 16", "[data-my-section=usage]", "left", "[data-my-meter]", "left", 16, true],
+  ["사용량 → 연결 카드", "[data-my-section=usage]", "bottom", "[data-my-section=links]", "top", 12],
+  ["연결 제목 → 개수", "[data-my-connections] b", "right", "[data-my-connections] b + span", "left", 10],
+  ["연결 카드 → 묶음 라벨", "[data-my-section=links]", "bottom", "[data-my-section=privacy] [data-my-group-label]", "top", 24],
+  ["묶음 라벨 → 카드", "[data-my-section=privacy] [data-my-group-label]", "bottom", "[data-my-note]", "top", 8],
+  ["안내 카드 → 줄 카드", "[data-my-note]", "bottom", "[data-my-section=privacy] [data-my-group-rows]", "top", 8],
+  // 라벨 글은 왼 32 = 상자 왼 16 + 안쪽 16(위 표의 paddingLeft)
+  ["묶음 라벨 상자 왼 16", "@view", "left", "[data-my-section=app] [data-my-group-label]", "left", 16],
+  ["줄 아이콘 왼 18", "[data-my-row=autonomy]", "left", "[data-my-row=autonomy] svg", "left", 18],
+  ["줄 아이콘 → 글", "[data-my-row=autonomy] svg", "right", "[data-my-row=autonomy] [data-my-row-label]", "left", 13],
+  ["줄 › 오른 16", "[data-my-row=autonomy] [data-my-chev]", "right", "[data-my-row=autonomy]", "right", 16],
+  ["마지막 묶음 → 계정 카드", "[data-my-section=support]", "bottom", "[data-my-section=account]", "top", 24],
+];
+const MEASURED_SUB = [
+  ["← 단추", "[data-my-back]", { w: 44, h: 44, borderTopLeftRadius: "50%", borderTopColor: C.ring, backgroundColor: C.white, color: C.icon }],
+  ["하위 제목", "[data-my-sub] h1", { fontSize: "19px", fontWeight: "700", color: C.ink, textAlign: "center" }],
+];
+const GAPS_SUB = first => [
+  ["← 왼 16", "@view", "left", "[data-my-back]", "left", 16],
+  ["← 끝 → 첫 카드", "[data-my-back]", "bottom", first, "top", 21],
+  ["좌우 16", "@view", "left", first, "left", 16],
+];
+const MEASURED_AUTONOMY = [
+  ["회색 바탕", "[data-my-sub=autonomy]", { backgroundColor: C.page }],
+  ["단계 카드", "[data-my-autonomy-card]", { borderTopLeftRadius: "33px", backgroundColor: C.white, paddingTop: "24px", paddingBottom: "12px" }],
+  ["슬라이더 판", "[data-my-autonomy-track]", { h: 40, pill: true, backgroundColor: C.cardLine }],
+  ["슬라이더 채움", "[data-my-autonomy-fill]", { backgroundColor: C.blue }],
+  ["손잡이", "[data-my-autonomy-thumb]", { w: 31, h: 31, backgroundColor: C.white }],
+  ["칸 점", "[data-my-autonomy-dot]", { w: 5, h: 5 }],
+  ["고른 칸 이름", "[data-autonomy-option][data-on]", { fontSize: "13px", fontWeight: "700", color: C.ink }],
+  ["다른 칸 이름", "[data-autonomy-option]:not([data-on])", { fontSize: "13px", color: C.sliderSide }],
+  ["요약 카드", "[data-my-autonomy-summary]", { borderTopLeftRadius: "19px", backgroundColor: C.soft, paddingTop: "17px", paddingBottom: "18px", paddingLeft: "16px" }],
+  ["요약 제목", "[data-my-autonomy-summary] b", { fontSize: "17px", fontWeight: "700", color: C.ink }],
+  ["요약 설명", "[data-my-autonomy-summary] p", { fontSize: "16px", lineHeight: "19px", color: C.levelLine }],
+  ["아래 안내", "[data-my-autonomy-note]", { fontSize: "14px", color: C.levelNote }],
+  ["말로 조정 링크", "[data-my-autonomy-talk]", { color: C.levelLink, textDecorationLine: "underline" }],
+];
+const GAPS_AUTONOMY = [
+  ["슬라이더 → 칸 이름", "[data-my-autonomy-track]", "bottom", "[data-autonomy-option]", "top", 8],
+  ["칸 이름 → 요약 카드", "[data-autonomy-option]", "bottom", "[data-my-autonomy-summary]", "top", 20],
+  ["카드 → 슬라이더 좌우 24", "[data-my-autonomy-card]", "left", "[data-my-autonomy-track]", "left", 24],
+  ["요약 제목 → 설명", "[data-my-autonomy-summary] b", "bottom", "[data-my-autonomy-summary] p", "top", 10],
+  ["단계 카드 → 아래 안내", "[data-my-autonomy-card]", "bottom", "[data-my-autonomy-note]", "top", 16],
+];
+const MEASURED_ALERTS = [
+  ["흰 바탕", "[data-my-sub=alerts]", { backgroundColor: C.white }],
+  ["알약", "[data-my-switch=enabled]", { h: 68, borderTopLeftRadius: "34px", backgroundColor: C.soft, paddingLeft: "22px", paddingRight: "20px" }],
+  ["알약 글", "[data-my-switch=enabled] span", { fontSize: "17px", color: C.ink }],
+  ["스위치", "[data-my-switch=enabled] input", { w: 52, h: 32, pill: true }],
+  ["켜진 스위치", "[data-my-switch] input:checked:not(:disabled)", { backgroundColor: C.switchOn, optional: true }],
+  ["알약 아래 설명", "[data-my-switch=enabled] + p", { fontSize: "13px", color: C.faint, textAlign: "center" }],
+];
+const GAPS_ALERTS = [
+  ["알약 → 설명", "[data-my-switch=enabled]", "bottom", "[data-my-switch=enabled] + p", "top", 4],
+  ["설명 → 다음 알약", "[data-my-switch=enabled] + p", "bottom", "[data-my-switch=progress]", "top", 32],
+  ["스위치 오른 20", "[data-my-switch=enabled] input", "right", "[data-my-switch=enabled]", "right", 20],
+];
+/** 실측 표를 화면에서 잰다(틀 안이면 틀 안) — 어긋난 것은 '실측: 이름 지금 ≠ 실측' 으로 남긴다 */
+async function measure(page, at, screen, props, gaps) {
+  const found = await page.evaluate(`((props, gaps) => {
+    const out = [], px = v => parseFloat(v), view = { left: 0, top: 0, right: document.documentElement.clientWidth, bottom: innerHeight };
+    const rect = sel => sel === "@view" ? view : document.querySelector(sel)?.getBoundingClientRect() ?? null;
+    for (const [name, sel, want] of props) {
+      const el = document.querySelector(sel);
+      if (!el) { if (!want.optional) out.push(name + ": 없어요(" + sel + ")"); continue; }
+      const cs = getComputedStyle(el, want.pseudo ?? null), box = el.getBoundingClientRect();
+      for (const [key, value] of Object.entries(want)) {
+        if (key === "optional" || key === "pseudo") continue;
+        if (key === "w" || key === "h") { const got = key === "w" ? box.width : box.height; if (Math.abs(got - value) > 1) out.push(name + " " + (key === "w" ? "폭" : "높이") + " " + Math.round(got * 10) / 10 + " ≠ " + value); continue; }
+        if (key === "minH") { if (box.height < value - 1) out.push(name + " 높이 " + Math.round(box.height) + " < " + value); continue; }
+        if (key === "pill") { if (px(cs.borderTopLeftRadius) < box.height / 2 - 0.5 && cs.borderTopLeftRadius !== "50%") out.push(name + " 끝이 완전히 둥글지 않아요(" + cs.borderTopLeftRadius + ")"); continue; }
+        const got = cs[key];
+        const same = /px$/.test(value) && /px$/.test(got) ? Math.abs(px(got) - px(value)) <= 0.5 : got === value;
+        if (!same) out.push(name + " " + key + " " + got + " ≠ " + value);
+      }
+    }
+    for (const [name, a, edgeA, b, edgeB, want, optional] of gaps) {
+      const ra = rect(a), rb = rect(b);
+      if (!ra || !rb) { if (!optional) out.push(name + ": 잴 것이 없어요(" + (ra ? b : a) + ")"); continue; }
+      const got = rb[edgeB] - ra[edgeA];
+      if (Math.abs(got - want) > 1) out.push(name + " " + Math.round(got * 10) / 10 + " ≠ " + want);
+    }
+    return out;
+  })(${JSON.stringify(props)}, ${JSON.stringify(gaps)})`).catch(error => [`재기 실패: ${String(error).slice(0, 120)}`]);
+  for (const item of found) violations.push(`${at}px · ${screen} · 실측: ${item}`);
+}
+
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox", "--lang=ko-KR", "--disable-dev-shm-usage"] });
 try {
   for (const width of [375, 1440]) {
@@ -637,28 +799,53 @@ try {
       }
     }
     /*
-     * 둘러보기(/plan/explore) · 내 설정(/plan/my) — 자율 채팅과 같은 문(운영자 계정 syn-1). 375px 넘침에 더해:
-     *   둘러보기  지금 되는 일의 [시작]은 채팅 주소(일감 번호만) 하나 · 준비 중인 일에는 누를 것이 없다(scripts/explore-tasks.test.ts 의 화면 쪽)
-     *   내 설정   단계를 고르면 저장되고 새로 열어도 남는다 · 본인 정보 지우기는 아직 눌리지 않는다(scripts/prefs-autonomy.test.ts 의 화면 쪽)
+     * 둘러보기(/plan/explore) · 내 설정(/plan/my) · 그 하위 화면 — 자율 채팅과 같은 문(운영자 계정 syn-1). 휴대폰은 375 · 412px 둘 다, PC 는 틀 안 430px. 넘침에 더해:
+     *   실측 치수 — 참고 앱 실측(저장소 밖 명세 10 의 2-4 · 2-7 · 9장)의 줄 높이 · 글자 크기 · 모서리 · 색 · 간격을 getComputedStyle 로 견준다(MEASURED_* · GAPS_* 표)
+     *   둘러보기  지금 되는 일의 [시작]은 채팅 주소(일감 번호만) 하나 · 준비 중인 일에는 누를 것이 없다 · 줄을 누르면 상세 시트(같은 주소의 [시작하기] · 바깥 · Esc 로 닫힘)
+     *   내 설정   순서(사용량 → 연결 → 묶음 → 계정) · 줄마다 열어 보기 · 준비 중 줄 · 알림 스위치 저장 · 3칸 슬라이더 왕복(칸 = 저장 값, 새로 열어도 남는다)
      */
-    {
+    for (const at of mobile ? [375, 412] : [width]) {
+      if (mobile) await page.setViewport({ width: at, height: 812, isMobile: true, hasTouch: true });
       await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/explore")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
       await page.waitForSelector("[data-explore-task]", { timeout: 20000 }).catch(() => {});
-      if (!(await page.$("[data-explore-task]"))) violations.push(`${width}px · 둘러보기 · 검사 못 함: 일감 목록이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      if (!(await page.$("[data-explore-task]"))) violations.push(`${at}px · 둘러보기 · 검사 못 함: 일감 목록이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
       else {
-        await check(page, "둘러보기(추천)", width);
-        await measured(page, width, "둘러보기", "side", "/plan/explore");
-        if (mobile) { await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(600); await check(page, "둘러보기(412)", 412); await measured(page, 412, "둘러보기(412)", "side", "/plan/explore"); await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(400); }
+        await check(page, "둘러보기(추천)", at);
+        await measured(page, at, "둘러보기", "side", "/plan/explore");
+        await measure(page, at, "둘러보기", MEASURED_EXPLORE, GAPS_EXPLORE);
         await page.evaluate(() => document.querySelector("[data-explore-chip=all]")?.click()); await sleep(300);
+        await measure(page, at, "둘러보기(전체)", [["묶음 라벨", "[data-explore-group]", { fontSize: "14px", color: C.faint }]], []);
         const cards = await page.evaluate(`[...document.querySelectorAll("[data-explore-task]")].map(card => ({ id: card.getAttribute("data-explore-task"), state: card.getAttribute("data-state"), links: [...card.querySelectorAll("a")].map(a => a.getAttribute("href")), buttons: card.querySelectorAll("button").length, text: card.innerText }))`);
-        if (cards.length < 24) violations.push(`${width}px · 둘러보기(전체) · 일감이 ${cards.length}개뿐이에요(24개 이상이어야 해요)`);
+        if (cards.length < 24) violations.push(`${at}px · 둘러보기(전체) · 일감이 ${cards.length}개뿐이에요(24개 이상이어야 해요)`);
         for (const card of cards) {
-          if (card.state === "ready" && !(card.links.length === 1 && card.links[0] === "/plan/talk?task=" + card.id && card.buttons === 0)) violations.push(`${width}px · 둘러보기(전체) · ${card.id}: [시작]이 채팅으로 가는 링크 하나가 아니에요(${card.links.join(", ")})`);
-          if (card.state !== "ready" && (card.links.length || card.buttons || !/준비 중/.test(card.text))) violations.push(`${width}px · 둘러보기(전체) · ${card.id}: 준비 중인 일에 누를 것이 있거나 '준비 중' 표시가 없어요`);
-          if (/\d[\d,]*\s*명|요청했|후기|별점/.test(card.text)) violations.push(`${width}px · 둘러보기(전체) · ${card.id}: 집계 숫자 · 후기 글이 보여요`);
+          // 줄마다 단추 하나(몸통 → 상세 시트). 지금 되는 일은 그 위에 [시작] 링크 하나
+          if (card.state === "ready" && !(card.links.length === 1 && card.links[0] === "/plan/talk?task=" + card.id && card.buttons === 1)) violations.push(`${at}px · 둘러보기(전체) · ${card.id}: [시작]이 채팅으로 가는 링크 하나 + 상세 시트 단추 하나가 아니에요(${card.links.join(", ")} · 단추 ${card.buttons})`);
+          if (card.state !== "ready" && (card.links.length || card.buttons !== 1 || !/준비 중/.test(card.text))) violations.push(`${at}px · 둘러보기(전체) · ${card.id}: 준비 중인 일에 시작할 것이 있거나 '준비 중' 표시가 없어요`);
+          if (/\d[\d,]*\s*명|요청했|맡겼어요|후기|별점/.test(card.text)) violations.push(`${at}px · 둘러보기(전체) · ${card.id}: 집계 숫자 · 후기 글이 보여요`);
         }
-        if (!cards.some(card => card.state === "ready") || !cards.some(card => card.state === "soon")) violations.push(`${width}px · 둘러보기(전체) · 지금 되는 일과 준비 중인 일이 둘 다 보여야 해요`);
-        await check(page, "둘러보기(전체)", width);
+        if (!cards.some(card => card.state === "ready") || !cards.some(card => card.state === "soon")) violations.push(`${at}px · 둘러보기(전체) · 지금 되는 일과 준비 중인 일이 둘 다 보여야 해요`);
+        await check(page, "둘러보기(전체)", at);
+        // 상세 시트 — 지금 되는 일: 같은 주소의 [시작하기] · 준비 중인 일: 누를 것 없음. 바깥(막)을 누르거나 Esc 로 닫힌다
+        for (const card of [cards.find(item => item.state === "ready"), cards.find(item => item.state === "soon")].filter(Boolean)) {
+          await page.evaluate(`document.querySelector("[data-explore-open=${card.id}]")?.click()`); await sleep(400);
+          const sheet = await page.evaluate(`(() => { const d = document.querySelector("dialog[data-explore-sheet]"); return d ? { open: d.open, id: d.getAttribute("data-explore-sheet"), links: [...d.querySelectorAll("a")].map(a => a.getAttribute("href")), soon: !!d.querySelector("[data-explore-sheet-soon]"), backdrop: getComputedStyle(d, "::backdrop").backgroundColor } : null; })()`);
+          if (!sheet?.open || sheet.id !== card.id) { violations.push(`${at}px · 둘러보기(상세 시트) · ${card.id}: 줄을 눌러도 시트가 열리지 않았어요`); continue; }
+          if (card.state === "ready" && !(sheet.links.length === 1 && sheet.links[0] === "/plan/talk?task=" + card.id)) violations.push(`${at}px · 둘러보기(상세 시트) · ${card.id}: [시작하기]가 목록의 [시작]과 같은 주소 하나가 아니에요(${sheet.links.join(", ")})`);
+          if (card.state !== "ready" && (sheet.links.length || !sheet.soon)) violations.push(`${at}px · 둘러보기(상세 시트) · ${card.id}: 준비 중인 일인데 시작할 것이 있어요`);
+          if (sheet.backdrop !== "rgba(0, 0, 0, 0.3)") violations.push(`${at}px · 둘러보기(상세 시트) · 실측: 막 ${sheet.backdrop} ≠ rgba(0, 0, 0, 0.3)`);
+          if (card.state === "ready") await measure(page, at, "둘러보기(상세 시트)", MEASURED_SHEET, GAPS_SHEET);
+          await check(page, `둘러보기(상세 시트 · ${card.state})`, at);
+          // 바깥을 누르면 닫힌다 — 휴대폰은 진짜 손가락 자리(화면 맨 위 = 막), 틀 안(PC)은 막 자리의 클릭
+          if (mobile) await page.mouse.click(Math.round(at / 2), 6);
+          else await page.evaluate(`document.querySelector("dialog[data-explore-sheet]")?.dispatchEvent(new MouseEvent("click", { bubbles: true }))`);
+          await sleep(300);
+          if (await page.evaluate(`!!document.querySelector("dialog[data-explore-sheet]")?.open`)) violations.push(`${at}px · 둘러보기(상세 시트) · 바깥을 눌러도 닫히지 않았어요`);
+        }
+        if (mobile) {
+          await page.evaluate(`document.querySelector("[data-explore-open]")?.click()`); await sleep(300);
+          await page.keyboard.press("Escape"); await sleep(300);
+          if (await page.evaluate(`!!document.querySelector("dialog[data-explore-sheet]")?.open`)) violations.push(`${at}px · 둘러보기(상세 시트) · Esc 로 닫히지 않았어요`);
+        }
       }
       /*
        * 사업 구경(둘러보기 아래 '이런 사업은 어때요' · 목업) — scripts/explore-showcase.test.ts 의 화면 쪽.
@@ -666,7 +853,8 @@ try {
        *   죽은 단추 없음: 상세의 모든 단추를 하나씩 눌러 화면(글 · aria-pressed · aria-expanded)이 바뀌는지 본다(이미 고른 보기 칩은 빼고)
        *   조각투자(모의): 안내 줄 '모의 투자예요 · 실제 돈이 오가지 않아요' · 입력칸 없음 · 금액을 고르면 계산이 바뀐다 · 모의 투자가 남는다
        */
-      {
+      // 한 폭에서 한 번(휴대폰은 375 — 넘침 기준 폭이 그 폭이다)
+      if (at === width) {
         await page.goto(`${BASE}/plan/explore`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
         await page.waitForSelector("[data-showcase-card]", { timeout: 20000 }).catch(() => {});
         if (!(await page.$("[data-showcase-card]"))) violations.push(`${width}px · 사업 구경 · 검사 못 함: 카드가 뜨지 않았어요`);
@@ -736,62 +924,106 @@ try {
           await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300);
         }
       }
+
       await page.goto(`${BASE}/plan/my`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-      await page.waitForSelector("[data-my-autonomy]", { timeout: 20000 }).catch(() => {});
-      if (!(await page.$("[data-my-autonomy]"))) violations.push(`${width}px · 내 설정 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      await page.waitForSelector("[data-my-screen]", { timeout: 20000 }).catch(() => {});
+      if (!(await page.$("[data-my-screen]"))) violations.push(`${at}px · 내 설정 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
       else {
-        await check(page, "내 설정", width);
-        await measured(page, width, "내 설정", "side", "/plan/my");
-        if (mobile) { await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(600); await check(page, "내 설정(412)", 412); await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(400); }
-        const level = () => page.evaluate(`document.querySelector("[data-my-autonomy]")?.getAttribute("data-my-autonomy")`);
-        const pick = async id => { await page.evaluate(`document.querySelector("[data-autonomy-option=${id}] input")?.click()`); await page.waitForFunction(`!document.querySelector("[data-my-autonomy]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-autonomy] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {}); };
+        await check(page, "내 설정", at);
+        await measured(page, at, "내 설정", "side", "/plan/my");
+        await measure(page, at, "내 설정", MEASURED_MY, GAPS_MY);
         const sections = await page.evaluate(`[...document.querySelectorAll("[data-my-section]")].map(el => el.getAttribute("data-my-section"))`);
-        for (const need of ["usage", "autonomy", "links", "alerts", "account", "help", "privacy", "erase"]) if (!sections.includes(need)) violations.push(`${width}px · 내 설정 · '${need}' 묶음이 없어요`);
-        if (!(await page.evaluate(`/결제.*송금.*제출.*삭제/.test(document.querySelector("[data-my-autonomy]")?.innerText ?? "")`))) violations.push(`${width}px · 내 설정 · '결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요' 줄이 없어요`);
-        if (await page.evaluate(`document.querySelector("[data-my-erase]")?.querySelectorAll("a, button:not([data-my-soon])").length`)) violations.push(`${width}px · 내 설정 · 본인 정보 지우기에 준비 중 줄 말고 누를 것이 있어요(아직 지우는 길이 없어요)`);
-        /* 죽은 줄 없음(scripts/settings-menu.test.ts 의 화면 쪽) — 주소 줄은 열어 보면 화면이 뜨고, 준비 중 줄은 누르면 '준비 중이에요. 지금은 …'이 보인다 */
-        const rowLinks = await page.evaluate(`[...new Set([...document.querySelectorAll("[data-my-row]")].map(a => a.getAttribute("href")))]`);
-        /* AI 국외 이전 동의 줄 — 개인정보 · 보안 묶음 안에서 표(PRIVACY_ROWS)로 그리고, 철회 · 다시 동의 단추가 보인다 */
-        if (!(await page.waitForFunction(`!!document.querySelector("[data-my-section=privacy] [data-my-control=ai-consent] button")`, { timeout: 10000 }).then(() => true).catch(() => false))) violations.push(`${width}px · 내 설정 · 개인정보 · 보안에 AI 동의 철회 줄이 없어요`);
-        if (rowLinks.length < 8) violations.push(`${width}px · 내 설정 · 메뉴 줄이 ${rowLinks.length}개뿐이에요(8개 이상이어야 해요)`);
+        if (sections.join(",") !== "usage,links,privacy,app,support,account") violations.push(`${at}px · 내 설정 · 순서가 실측(사용량 → 연결 → 개인정보 · 보안 → 앱 사용 → 고객 지원 → 계정)과 달라요(${sections.join(" → ")})`);
+        if (await page.evaluate(`document.querySelector("[data-my-soon=erase]")?.closest("[data-my-group-rows]")?.querySelectorAll("a[data-my-row=erase], [data-my-erase] a").length`)) violations.push(`${at}px · 내 설정 · 맡긴 정보 지우기에 준비 중 줄 말고 누를 것이 있어요(아직 지우는 길이 없어요)`);
+        /* 죽은 줄 없음(scripts/settings-menu.test.ts 의 화면 쪽) — 주소 줄 · 안내 카드 · 계정 카드는 열어 보면 화면이 뜨고, 준비 중 줄은 누르면 '준비 중이에요. 지금은 …'이 보인다 */
+        const rowLinks = await page.evaluate(`[...new Set([...document.querySelectorAll("[data-my-screen] a[href]")].map(a => a.getAttribute("href")))]`);
+        if (!(await page.waitForFunction(`!!document.querySelector("[data-my-section=privacy] [data-my-control=ai-consent] button")`, { timeout: 10000 }).then(() => true).catch(() => false))) violations.push(`${at}px · 내 설정 · 개인정보 · 보안에 AI 동의 철회 줄이 없어요`);
+        if (rowLinks.length < 8) violations.push(`${at}px · 내 설정 · 누르는 줄이 ${rowLinks.length}개뿐이에요(8개 이상이어야 해요)`);
         for (const href of rowLinks) {
           const status = await page.evaluate(`fetch(${JSON.stringify(href)}, { credentials: "include", redirect: "follow" }).then(res => res.status).catch(() => 0)`);
-          if (!(status >= 200 && status < 400)) violations.push(`${width}px · 내 설정 · '${href}' 줄을 열면 화면이 뜨지 않아요(${status})`);
+          if (!(status >= 200 && status < 400)) violations.push(`${at}px · 내 설정 · '${href}' 줄을 열면 화면이 뜨지 않아요(${status})`);
         }
         for (const id of await page.evaluate(`[...document.querySelectorAll("[data-my-soon]")].map(b => b.getAttribute("data-my-soon"))`)) {
           await page.evaluate(`document.querySelector("[data-my-soon=${id}]")?.click()`); await sleep(150);
-          if (!/^준비 중이에요\. 지금은 /.test(await page.evaluate(`document.querySelector("[data-my-soon-note=${id}]")?.textContent ?? ""`))) violations.push(`${width}px · 내 설정 · 준비 중 줄 '${id}'을 눌러도 '준비 중이에요. 지금은 …'이 안 보여요`);
+          if (!/^준비 중이에요\. 지금은 /.test(await page.evaluate(`document.querySelector("[data-my-soon-note=${id}]")?.textContent ?? ""`))) violations.push(`${at}px · 내 설정 · 준비 중 줄 '${id}'을 눌러도 '준비 중이에요. 지금은 …'이 안 보여요`);
         }
-        await check(page, "내 설정(준비 중 줄 연 뒤)", width);
-        /* 대신 하는 일 알림 스위치 — 누르면 저장되고 새로 열어도 남는다(scripts/settings-store.test.ts 의 화면 쪽) */
+        await check(page, "내 설정(준비 중 줄 연 뒤)", at);
+        if (!/^\/plan\/agent\/connections/.test(await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`))) violations.push(`${at}px · 내 설정 · 연결 카드가 '앱 · 서비스 연결' 화면으로 가지 않아요`);
+        for (const [row, sub] of [["autonomy", "/plan/my/autonomy"], ["alerts", "/plan/my/alerts"]]) if (await page.evaluate(`document.querySelector("[data-my-row=${row}]")?.getAttribute("href")`) !== sub) violations.push(`${at}px · 내 설정 · '${row}' 줄이 하위 화면(${sub})으로 가지 않아요`);
+      }
+
+      /* 하위 화면 — 알림(작업 알림 스위치: 누르면 저장되고 새로 열어도 남는다 · scripts/settings-store.test.ts 의 화면 쪽) */
+      await page.goto(`${BASE}/plan/my/alerts`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-my-switch]", { timeout: 20000 }).catch(() => {});
+      if (!(await page.$("[data-my-switch]"))) violations.push(`${at}px · 내 설정 › 알림 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        await check(page, "내 설정 › 알림", at);
+        await measure(page, at, "내 설정 › 알림", [...MEASURED_SUB, ...MEASURED_ALERTS], [...GAPS_SUB("[data-my-switch=enabled]"), ...GAPS_ALERTS]);
         const switchOn = () => page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.checked`);
-        if (await page.evaluate(`document.querySelectorAll("[data-my-switch] input[role=switch]").length`) !== 3) violations.push(`${width}px · 내 설정 · 작업 알림 스위치가 세 개가 아니에요`);
+        const settled = () => page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
+        if (await page.evaluate(`document.querySelectorAll("[data-my-switch] input[role=switch]").length`) !== 3) violations.push(`${at}px · 내 설정 › 알림 · 작업 알림 스위치가 세 개가 아니에요`);
         else {
           const before = await switchOn();
-          await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`);
-          await page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
-          if (await switchOn() === before) violations.push(`${width}px · 내 설정 · '알림에 내용 숨기기'를 눌러도 바뀌지 않았어요`);
+          await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`); await settled();
+          if (await switchOn() === before) violations.push(`${at}px · 내 설정 › 알림 · '알림에 내용 숨기기'를 눌러도 바뀌지 않았어요`);
           await page.reload({ waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
           await page.waitForSelector("[data-my-switch=hidden] input", { timeout: 20000 }).catch(() => {});
-          if (await switchOn() === before) violations.push(`${width}px · 내 설정 · 바꾼 알림 설정이 새로 연 뒤에 남지 않았어요`);
-          await check(page, "내 설정(알림 스위치 바꾼 뒤)", width);
-          await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`);
-          await page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
+          if (await switchOn() === before) violations.push(`${at}px · 내 설정 › 알림 · 바꾼 알림 설정이 새로 연 뒤에 남지 않았어요`);
+          await check(page, "내 설정 › 알림(스위치 바꾼 뒤)", at);
+          await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`); await settled();
         }
-        if (!/^\/plan\/agent\/connections/.test(await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`))) violations.push(`${width}px · 내 설정 · 연결 줄이 '앱 · 서비스 연결' 화면으로 가지 않아요`);
-        await pick("max_auto");
-        if (await level() !== "max_auto") violations.push(`${width}px · 내 설정 · '최대한 알아서'를 눌러도 바뀌지 않았어요(${await level()})`);
-        await check(page, "내 설정(단계 바꾼 뒤)", width);
-        await page.reload({ waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-        await page.waitForSelector("[data-my-autonomy]", { timeout: 20000 }).catch(() => {});
-        if (await level() !== "max_auto") violations.push(`${width}px · 내 설정 · 고른 단계가 새로 연 뒤에 남지 않았어요(${await level()})`);
-        await pick("ask_irreversible");
       }
+
+      /* 하위 화면 — 어디까지 알아서 할까요(3칸 슬라이더 왕복: 칸 → 저장 값(account_prefs 의 세 값) → 새로 열어도 같은 칸 · 손잡이가 그 칸에) */
+      await page.goto(`${BASE}/plan/my/autonomy`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-my-autonomy-range]", { timeout: 20000 }).catch(() => {});
+      if (!(await page.$("[data-my-autonomy-range]"))) violations.push(`${at}px · 내 설정 › 단계 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        await check(page, "내 설정 › 단계", at);
+        await measure(page, at, "내 설정 › 단계", [...MEASURED_SUB, ...MEASURED_AUTONOMY], [...GAPS_SUB("[data-my-autonomy-card]"), ...GAPS_AUTONOMY]);
+        const LEVELS = ["ask_all", "ask_irreversible", "max_auto"];
+        const level = () => page.evaluate(`document.querySelector("[data-my-autonomy]")?.getAttribute("data-my-autonomy")`);
+        const settled = () => page.waitForFunction(`!document.querySelector("[data-my-autonomy]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-autonomy] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
+        const slide = async id => { await page.evaluate(`(() => { const input = document.querySelector("[data-my-autonomy-range]"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "${LEVELS.indexOf(id)}"); input.dispatchEvent(new Event("input", { bubbles: true })); })()`); await settled(); };
+        // 손잡이 가운데 = 그 칸(칸 끝에서 27.5 안쪽부터 같은 간격) · 고른 칸 이름만 굵게 검정 · 요약 카드가 그 단계
+        const thumbAt = () => page.evaluate(`(() => { const t = document.querySelector("[data-my-autonomy-track]").getBoundingClientRect(), h = document.querySelector("[data-my-autonomy-thumb]").getBoundingClientRect(), i = Number(document.querySelector("[data-my-autonomy-range]").value); const want = t.left + 27.5 + i * (t.width - 55) / 2; return { off: Math.round(((h.left + h.right) / 2 - want) * 10) / 10, on: document.querySelector("[data-autonomy-option][data-on]")?.getAttribute("data-autonomy-option"), summary: document.querySelector("[data-my-autonomy-summary] b")?.textContent }; })()`);
+        for (const id of ["max_auto", "ask_all", "ask_irreversible"]) {
+          await slide(id);
+          if (await level() !== id) violations.push(`${at}px · 내 설정 › 단계 · '${id}' 칸으로 옮겨도 바뀌지 않았어요(${await level()})`);
+          const thumb = await thumbAt();
+          if (Math.abs(thumb.off) > 1 || thumb.on !== id) violations.push(`${at}px · 내 설정 › 단계 · '${id}' 칸: 손잡이가 칸에서 ${thumb.off}px 벗어났거나 굵은 칸 이름이 ${thumb.on} 이에요`);
+          const saved = await page.evaluate(`fetch("/api/prefs/autonomy", { credentials: "include" }).then(r => r.json()).then(b => b.level).catch(() => null)`);
+          if (saved !== id) violations.push(`${at}px · 내 설정 › 단계 · 칸(${id})과 저장 값(${saved})이 달라요`);
+        }
+        // 진짜 손가락 — 오른쪽 끝 칸을 누르면 '최대한 알아서'(휴대폰만: PC 는 틀 안 좌표라 위의 값 넣기로 본다)
+        if (mobile) {
+          const point = await page.evaluate(`(() => { const t = document.querySelector("[data-my-autonomy-track]"); t.scrollIntoView({ block: "center" }); const r = t.getBoundingClientRect(); return { x: r.right - 27.5, y: r.top + r.height / 2 }; })()`);
+          await page.mouse.click(point.x, point.y); await settled();
+          if (await level() !== "max_auto") violations.push(`${at}px · 내 설정 › 단계 · 오른쪽 끝 칸을 눌러도 '최대한 알아서'가 되지 않았어요(${await level()})`);
+          await page.keyboard.press("ArrowLeft"); await settled();
+          if (await level() !== "ask_irreversible") violations.push(`${at}px · 내 설정 › 단계 · 왼쪽 화살표로 한 칸 내려가지 않았어요(${await level()})`);
+        }
+        await slide("max_auto");
+        await check(page, "내 설정 › 단계(바꾼 뒤)", at);
+        await page.reload({ waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await page.waitForSelector("[data-my-autonomy-range]", { timeout: 20000 }).catch(() => {});
+        if (await level() !== "max_auto" || (await page.evaluate(`document.querySelector("[data-my-autonomy-range]")?.value`)) !== "2") violations.push(`${at}px · 내 설정 › 단계 · 고른 칸이 새로 연 뒤에 남지 않았어요(${await level()})`);
+        await slide("ask_irreversible");
+      }
+
+      /* 하위 화면 — 개인정보 · 보안 안내 */
+      await page.goto(`${BASE}/plan/my/privacy`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-my-privacy]", { timeout: 20000 }).catch(() => {});
+      if (!(await page.$("[data-my-privacy]"))) violations.push(`${at}px · 내 설정 › 개인정보 안내 · 검사 못 함: 화면이 뜨지 않았어요`);
+      else { await check(page, "내 설정 › 개인정보 안내", at); await measure(page, at, "내 설정 › 개인정보 안내", MEASURED_SUB, GAPS_SUB("[data-my-privacy]")); }
+      // ← 는 내 설정으로 돌아간다
+      if (await page.evaluate(`document.querySelector("[data-my-back]")?.getAttribute("href")`) !== "/plan/my") violations.push(`${at}px · 내 설정 › 하위 화면 · ← 가 내 설정으로 가지 않아요`);
     }
+    if (mobile) await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
     await context.close();
   }
 } finally { await browser.close(); }
 
 console.log(`본 화면: ${seenScreens.join(", ")}`);
 if (violations.length) { console.error(`화면 규칙 위반 ${violations.length}개:\n  ${violations.join("\n  ")}`); process.exit(1); }
-console.log("ui rules: 대비 · 휴대폰 폭 넘침(375 · 412) · 자율 채팅 실측 · 휴대폰 틀 위반 없음");
+console.log("ui rules: 대비 · 휴대폰 폭 넘침(375 · 412) · 자율 채팅 실측 · 휴대폰 틀 · 둘러보기 · 내 설정 실측 치수 위반 없음");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { ACTION_KINDS, ALWAYS_ASK, AUTONOMY_COOKIE, AUTONOMY_DEFAULT, AUTONOMY_LEVELS, MemoryAutonomyStore, autonomyCookieValue, isAutonomyLevel, mustAsk, readAutonomyCookie, saveAutonomy, type ActionKind, type AutonomyLevel } from "../lib/prefs/autonomy";
+import { ACTION_KINDS, ALWAYS_ASK, AUTONOMY_COOKIE, AUTONOMY_DEFAULT, AUTONOMY_LEVELS, MemoryAutonomyStore, autonomyAt, autonomyCookieValue, autonomyIndex, isAutonomyLevel, mustAsk, readAutonomyCookie, saveAutonomy, type ActionKind, type AutonomyLevel } from "../lib/prefs/autonomy";
 import { supportChatPhoneHide } from "../components/support-chat-visibility";
 import { PRIVACY_FACTS } from "../lib/prefs/privacy";
 import { TALK_USAGE_BUCKET, usageSummary, usageWindow, type TalkUsage } from "../lib/prefs/usage";
@@ -12,6 +12,7 @@ import { TALK_USAGE_BUCKET, usageSummary, usageWindow, type TalkUsage } from "..
  *   (c) 저장 — 계정에 묶인다(같은 기기의 다른 계정 값은 읽히지 않는다) · 틀린 값은 저장되지 않고 기본 단계로 읽힌다
  *   (d) 사용량 — 하루 한도 대비 %와 초기화 시각. 쓴 양을 모르면 %를 지어내지 않는다
  *   (e) 개인정보 · 보안 안내 — 저장소의 실제 구현과 맞는 말만(과장하는 낱말이 없다 · 근거 파일이 있다)
+ *   (f) 3칸 슬라이더 — 칸 번호 ↔ 저장 값 왕복이 운영 표(account_prefs.autonomy)의 세 값과 같고, 칸 밖 값은 더 알아서 하는 쪽으로 미끄러지지 않는다
  * 진짜로 눌러 보는 확인(375px 넘침)은 scripts/ui-rules.mjs 의 '내 설정' 장면.
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -153,27 +154,55 @@ async function storeRules() {
   for (const need of ["no-password", "sealed", "gov", "expire", "disconnect"]) assert.ok(ids.includes(need), `안내에 '${need}' 줄이 있다`);
 }
 
+// ── (f) 3칸 슬라이더 — 칸 번호 ↔ 저장 값 왕복이 운영 표 account_prefs.autonomy 의 세 값과 같다(참고 앱 실측 2-7-2 · 명세 6-0 의 10번) ──
+{
+  const migration = read("supabase/migrations/20261204120000_agent_work_tables.sql");
+  const allowed = [...(migration.match(/account_prefs_autonomy check \(autonomy in \(([^)]+)\)\)/)?.[1] ?? "").matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+  assert.deepEqual(allowed, LEVELS, "운영 표가 받는 세 값 = 슬라이더 세 칸(왼쪽부터 같은 순서)");
+  for (let index = 0; index < LEVELS.length; index++) {
+    assert.equal(autonomyAt(index), LEVELS[index], `칸 ${index} → ${LEVELS[index]}`);
+    assert.equal(autonomyIndex(autonomyAt(index)), index, `칸 ${index} 왕복`);
+  }
+  for (const level of LEVELS) assert.equal(autonomyAt(autonomyIndex(level)), level, `${level} 왕복`);
+  // 칸 밖 · 이상한 값은 가까운 끝 칸 · 기본 단계(더 알아서 하는 쪽으로 미끄러지지 않는다)
+  assert.equal(autonomyAt(-1), "ask_all");
+  assert.equal(autonomyAt(9), "max_auto");
+  assert.equal(autonomyAt(Number.NaN), AUTONOMY_DEFAULT);
+  assert.equal(autonomyAt(1.4), "ask_irreversible");
+  for (const broken of ["everything", undefined, null, 2, "MAX_AUTO"]) assert.equal(autonomyIndex(broken), LEVELS.indexOf(AUTONOMY_DEFAULT), `모르는 값(${String(broken)}) → 기본 단계 칸`);
+  for (const level of AUTONOMY_LEVELS) assert.ok(level.short.length >= 4 && level.short.length <= 9, `${level.id}: 칸 아래 짧은 이름(9자 안 — 375px 에서 세 이름이 겹치지 않게) — ${level.short}`);
+  const slider = read("app/plan/my/AutonomySlider.tsx");
+  assert.match(slider, /type="range"/, "라디오 줄이 아니라 슬라이더(실측: 3칸 슬라이더)");
+  assert.match(slider, /min=\{0\} max=\{LAST\} step=\{1\}/, "세 칸에만 멈춘다");
+  assert.match(slider, /autonomyAt\(/, "칸 → 저장 값은 표의 함수로");
+  assert.match(slider, /autonomyIndex\(/, "저장 값 → 칸도 표의 함수로");
+  assert.match(slider, /fetch\("\/api\/prefs\/autonomy", \{ method: "PUT"/, "고르면 바로 저장한다(#570 과 같은 길 — account_prefs)");
+  assert.match(slider, /const shown = ok \? target : before;/, "저장이 안 되면 앞의 칸으로 되돌린다");
+  assert.match(slider, /ALWAYS_ASK_LINE/, "'어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요'가 늘 보인다");
+  assert.match(slider, /AUTONOMY_LEVELS\[index\]\.line/, "고른 칸의 설명이 요약 카드에 보인다");
+  assert.ok(!existsSync(new URL("../app/plan/my/AutonomyPicker.tsx", import.meta.url)), "옛 라디오 줄 부품은 남기지 않는다");
+}
+
 // ── 화면 ──
 {
-  const page = read("app/plan/my/page.tsx"), screen = read("app/plan/my/My.tsx"), picker = read("app/plan/my/AutonomyPicker.tsx");
+  const page = read("app/plan/my/page.tsx"), screen = read("app/plan/my/My.tsx"), autonomyPage = read("app/plan/my/autonomy/page.tsx");
   assert.match(page, /talkPageGate\(\)/, "자율 채팅과 같은 문");
   assert.ok(existsSync(new URL("../app/plan/my/loading.tsx", import.meta.url)), "로딩 모양이 있다");
   assert.match(screen, /agentConnectionsHref\(/, "연결 목록은 기존 '앱 · 서비스 연결' 화면으로 간다(주소는 기존 함수)");
-  assert.match(picker, /AUTONOMY_LEVELS\.map/, "세 단계는 표에서 그린다");
-  assert.match(picker, /ALWAYS_ASK_LINE/, "'어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요'가 늘 보인다");
+  assert.match(autonomyPage, /autonomyStore\(\)\.read\(identity\.ownerHash\)/, "단계 화면은 같은 저장(표 먼저 · 없으면 쿠키)에서 읽는다");
+  assert.match(autonomyPage, /<AutonomySlider initial=\{level\} \/>/, "단계 화면은 슬라이더");
   assert.match(read("lib/prefs/autonomy.ts"), /export const ALWAYS_ASK_LINE = "[^"]*결제[^"]*송금[^"]*제출[^"]*삭제[^"]*"/, "그 한 줄에 네 가지가 모두 있다");
   // 본인 정보 지우기 — 지금은 준비 중 줄(누르면 '준비 중이에요. 지금은 …'만 열린다 · scripts/settings-menu.test.ts). 지우는 길이 생기기 전에 지웠다고 말하지 않는다
-  assert.match(screen, /data-my-erase/, "본인 정보 지우기 자리");
-  const erase = screen.slice(screen.indexOf("data-my-erase"), screen.indexOf("</section>", screen.indexOf("data-my-erase")));
-  assert.ok(/<MenuRows rows=\{\[ERASE_ROW\]\} \/>/.test(erase) && !/<AppButton|onClick|href=/.test(erase), "지우기는 아직 지우는 단추가 없는 '준비 중' 줄");
-  for (const path of ["app/plan/my/My.tsx", "app/plan/my/AutonomyPicker.tsx", "lib/prefs/autonomy.ts", "lib/prefs/privacy.ts"]) assert.ok(!/피클|pickle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
-  // 휴대폰에서 떠 있는 상담 단추가 카드 오른쪽의 [시작] · 상태 표시를 가리지 않는다(375px 캡처에서 겹쳤다)
-  for (const path of ["/plan/explore", "/plan/my"]) assert.equal(supportChatPhoneHide(path), "", `${path}: 휴대폰에서 상담 단추를 숨긴다`);
+  assert.match(screen, /isSoon\(row\) \? <SoonRow/, "본인 정보 지우기는 준비 중 줄로 그린다");
+  for (const path of ["app/plan/my/My.tsx", "app/plan/my/AutonomySlider.tsx", "app/plan/my/autonomy/page.tsx", "app/plan/my/alerts/page.tsx", "app/plan/my/privacy/page.tsx", "app/plan/my/SubScreen.tsx", "lib/prefs/autonomy.ts", "lib/prefs/privacy.ts", "lib/prefs/settings-menu.ts"]) assert.ok(!/\uD53C\uD074|p[i]ckle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
+  // 휴대폰에서 떠 있는 상담 단추가 카드 오른쪽의 [시작] · 상태 표시를 가리지 않는다(375px 캡처에서 겹쳤다) — 하위 화면도
+  for (const path of ["/plan/explore", "/plan/my", "/plan/my/autonomy", "/plan/my/alerts", "/plan/my/privacy"]) assert.equal(supportChatPhoneHide(path), "", `${path}: 휴대폰에서 상담 단추를 숨긴다`);
   assert.equal(supportChatPhoneHide("/plan/me"), undefined, "기존 마이페이지는 그대로");
-  // 기존 채팅과 같은 틀 — 옛 사이트 머리줄(PlanShell)이 두 화면 위에 한 겹 더 붙지 않는다(375px 캡처에서 머리줄이 두 개였다)
-  assert.match(read("app/plan/PlanShell.tsx"), /pathname\.startsWith\("\/plan\/explore"\) \|\| pathname === "\/plan\/my"/, "둘러보기 · 내 설정은 자율 채팅처럼 자기 틀만 쓴다");
+  assert.equal(supportChatPhoneHide("/plan/myplan"), undefined, "비슷한 이름의 다른 주소는 그대로");
+  // 기존 채팅과 같은 틀 — 옛 사이트 머리줄(PlanShell)이 화면 위에 한 겹 더 붙지 않는다(375px 캡처에서 머리줄이 두 개였다). 하위 화면도
+  assert.match(read("app/plan/PlanShell.tsx"), /pathname\.startsWith\("\/plan\/explore"\) \|\| pathname === "\/plan\/my" \|\| pathname\.startsWith\("\/plan\/my\/"\)/, "둘러보기 · 내 설정 · 그 하위 화면은 자율 채팅처럼 자기 틀만 쓴다");
   const css = read("app/plan/my/my.module.css");
-  assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "색은 토큰(--app-*)만 쓴다");
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "색은 토큰(--ui-* 실측 색 · --app-*)만 쓴다");
 }
 
 storeRules().then(() => console.log(`prefs-autonomy: ok (행동 ${KINDS.length}가지 × 단계 ${LEVELS.length} · 언제나 묻는 일 ${ALWAYS_ASK.length}가지)`)).catch((error) => { console.error(error); process.exit(1); });
