@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CATALOG_SOON_REASON, CONNECTION_CATALOG, catalogConnections } from "../lib/agent/connection-catalog";
 import { readFileSync } from "node:fs";
 import { agentChatReply } from "../lib/agent/chat-ask";
 import { AGENT_CONNECTIONS, blockedScreen, CONNECTION_CATEGORIES, connectionForSite, connectionGuide, connectionSaves, connectionSignedIn, connectionStartable, findConnection, keepDaysFor, publicConnection, withObject } from "../lib/agent/connections";
@@ -117,5 +118,20 @@ for (const said of ["네이버 연결 끊어 줘", "인스타에 올려 줘", "�
   assert.ok(!reply?.connect && !/연결 보기/.test(reply?.action?.label ?? ""), `연결 부탁이 아니다: ${said}`);
 }
 assert.equal(agentChatReply("사업자등록 해 줘", "plan-1")?.remote?.recipeId, "biz-registration", "일 부탁은 그대로");
+
+// 참고 앱 목록의 나머지 = '준비 중' 줄(명세 03 사이트 목록 표 · lib/agent/connection-catalog.ts) — 시작할 수 없고, 이미 있는 서비스와 겹치지 않고, 카드사는 없다
+{
+  const soon = catalogConnections();
+  const total = CONNECTION_CATALOG.reduce((sum, group) => sum + group.items.length, 0);
+  assert.ok(total >= 180, `참고 앱 목록(카드사 빼고) — ${total}`);
+  assert.ok(soon.every((item) => item.status === "soon" && item.reason === CATALOG_SOON_REASON), "모두 준비 중");
+  assert.ok(soon.every((item) => !findConnection(item.id)), "있는 연결과 겹치지 않음");
+  assert.equal(new Set(soon.map((item) => item.id)).size, soon.length, "같은 id 한 번");
+  assert.ok(!soon.some((item) => /card$/.test(item.id)), "카드사 묶음은 넣지 않는다(명세 03 ④-5)");
+  assert.ok(soon.filter((item) => item.category === "gov").every((item) => !item.saves), "공공기관은 로그인 상태를 저장하지 않는다");
+  assert.ok(soon.some((item) => item.id === "yogiyo") && soon.some((item) => item.id === "airbnb"));
+  for (const item of soon) assert.equal(connectionStartable(findConnection(item.id)), false, `${item.id} 은 시작할 수 없다`);
+  assert.match(readFileSync("lib/agent/connections-service.ts", "utf8"), /items: \[\.\.\.items, \.\.\.soon\]/, "연결 목록 뒤에 붙는다");
+}
 
 console.log(`agent-connections ok — ${AGENT_CONNECTIONS.length}개(연결 가능 ${AGENT_CONNECTIONS.filter((item) => connectionStartable(item)).length} · 쓸 때마다 인증 ${AGENT_CONNECTIONS.filter((item) => item.status === "ready" && !connectionSaves(item)).length} · 준비 중 ${AGENT_CONNECTIONS.filter((item) => item.status === "soon").length} · 연결 불가 ${AGENT_CONNECTIONS.filter((item) => item.status === "blocked").length})`);

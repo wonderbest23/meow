@@ -1,4 +1,5 @@
 import { AGENT_CONNECTIONS, connectionForSite, findConnection, publicConnection, type PublicConnection } from "./connections";
+import { catalogConnections } from "./connection-catalog";
 import { runnerConfig } from "./remote/config";
 import { agentRemoteStatus, type AgentDeps, type AgentIdentity, type AgentResult } from "./remote/service";
 import { ownerAlias } from "./remote/token";
@@ -32,7 +33,9 @@ export async function listConnections(identity: AgentIdentity | null, deps: Conn
     const row = own?.rows.find((candidate) => connectionForSite(candidate.site)?.id === item.id);
     return { ...publicConnection(item), connected: Boolean(row), connectedAt: row?.createdAt ?? null, lastUsedAt: row?.lastUsedAt ?? null };
   });
-  return { status: 200, body: { canConnect, items } };
+  // 참고 앱 목록의 나머지는 '준비 중' 줄로 뒤에(lib/agent/connection-catalog.ts — 시작할 수 없다)
+  const soon = catalogConnections().map((item): ConnectionRow => ({ ...item, connected: false, connectedAt: null, lastUsedAt: null }));
+  return { status: 200, body: { canConnect, items: [...items, ...soon] } };
 }
 
 export async function disconnectConnection(identity: AgentIdentity | null, connectionId: unknown, deps: ConnectionDeps): Promise<AgentResult<{ ok: true; removed: number }>> {
