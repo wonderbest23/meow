@@ -8,13 +8,20 @@ import { withUsageContext } from "../llm/usage-context";
 import { resolvePlanAccess } from "../plan-builder/access";
 import { saveIntakeCommand } from "../plan-builder/intake-service";
 import { loadPlanState } from "../plan-builder/plan-server-store";
-import { checkRateLimit } from "../rate-limit";
+import { checkRateLimit, rateLimitRefunds, refundRateLimit } from "../rate-limit";
+import { TALK_USAGE_BUCKET } from "../prefs/usage";
 import type { BusinessStore } from "./business";
 import { TALK_USAGE_KIND, talkMaxOutputTokens, talkModel, talkModelTakesFallbacks } from "./config";
 import type { TalkModel } from "./engine";
 import { talkGate, type TalkIdentity } from "./gate";
 import type { TalkAdmissionDeps } from "./service";
 import type { TalkToolContext } from "./tools";
+import { workAi } from "../work/ai";
+import { memoryWorkStore, type WorkStore } from "../work/checklist";
+import type { WorkDeps } from "../work/tool";
+import type { WorkAi } from "../work/types";
+import { koreaToday } from "../agent/vault";
+import { talkWorkId } from "./documents";
 
 /*
  * /api/talk · /plan/talk 가 같이 쓰는 서버 쪽 연결 — 로그인 · 운영자 판별은 실행형 에이전트와 같은 곳(lib/agent/remote/server.ts),
@@ -35,7 +42,10 @@ export const talkAdmissionDeps: TalkAdmissionDeps = {
   isOperator: agentDeps.isOperator,
   modelReady: () => Boolean(talkModelConfig()),
   planCapReached: (planId) => planFreeAiCapReached(planId),
-  countDailyTurn: async (userId, limit) => (await checkRateLimit("talk-turn-daily", userId, { limit, windowMs: DAY_MS })).ok,
+  // 끊긴 차례로 돌려준 수만큼 한도를 늘려 센다(lib/talk/limits.ts · refundTalkTurn)
+  countDailyTurn: async (userId, limit) => { const back = await rateLimitRefunds(TALK_DAILY_BUCKET, userId, { windowMs: DAY_MS }); const result = await checkRateLimit(TALK_DAILY_BUCKET, userId, { limit: limit + back, windowMs: DAY_MS }); return { ok: result.ok, retryAfterSeconds: result.retryAfterSeconds }; },
+  // 같은 말 번호는 하루에 한 번만 센다 — 같은 공유 카운터에 '이 번호를 받았다'를 한 칸으로
+  firstMessage: async (userId, clientMsgId) => (await checkRateLimit("talk-message-seen", `${userId}:${clientMsgId}`, { limit: 1, windowMs: DAY_MS })).ok,
 };
 
 /** 기존 저장소 — 자율 채팅은 값을 넣기만 한다(AI 작업을 만들지 않는다). 결제 뒤 잠금 규칙은 기존 그대로 */
@@ -56,3 +66,27 @@ export function talkModelCall(config: LLMConfig, context: Pick<TalkToolContext, 
 }
 
 export const talkRemoteAvailable = (identity: TalkIdentity) => agentRemoteStatus(identity, agentDeps).remote;
+
+/*
+ * 서류 준비(prepare_documents · bundle_documents)의 저장 위치 — 이 함수 한 곳에서 고른다. /api/talk 와 내려받기(/api/talk/documents)가 같은 것을 쓴다.
+ * 지금은 메모리뿐이다(서버 인스턴스가 바뀌거나 다시 뜨면 사라진다 — 운영자 시험용). 운영 DB 표 work_boards 로 바꾸는 것은 사장님 승인 PR 로 따로:
+ * WorkStore(lib/work/checklist.ts)를 구현한 것을 여기서 돌려주면 끝이다. 같은 프로세스 안의 다른 경로가 같은 저장소를 보도록 globalThis 에 하나만 둔다.
+ */
+const WORK_STORE_KEY = "__oneulstartTalkWorkStore";
+export function talkWorkStore(): WorkStore {
+  const holder = globalThis as typeof globalThis & { [WORK_STORE_KEY]?: WorkStore };
+  return (holder[WORK_STORE_KEY] ??= memoryWorkStore());
+}
+
+/** 서류 부품이 쓰는 것 — AI 는 기존 공통 호출(lib/work/ai.ts)이고, 사용량 기록에 지금 사업을 붙인다(사업별 비용 상한이 이 길도 센다) */
+export function talkWorkDeps(config: LLMConfig, context: Pick<TalkToolContext, "ownerHash" | "planId">, signal: AbortSignal): WorkDeps {
+  const ai = workAi(config, { signal });
+  const scoped = <T>(work: () => Promise<T>) => withUsageContext({ planId: context.planId ?? undefined, ownerHash: context.ownerHash }, work);
+  const wrapped: WorkAi = { extract: (input) => scoped(() => ai.extract(input)), transcribe: (input) => scoped(() => ai.transcribe(input)) };
+  return { ai: wrapped, store: talkWorkStore(), now: () => new Date(), today: () => koreaToday(), newId: talkWorkId };
+}
+
+/** 하루 말 횟수 카운터 이름 — 내 설정의 오늘 사용량(lib/prefs/usage.ts)이 같은 이름을 읽는다 */
+const TALK_DAILY_BUCKET = TALK_USAGE_BUCKET;
+/** 끊긴 차례(AI 가 아무것도 못 낸 실패)를 하루 횟수에서 뺀다 */
+export const refundTalkTurn = (userId: string) => refundRateLimit(TALK_DAILY_BUCKET, userId, { windowMs: DAY_MS });

@@ -1,5 +1,6 @@
+import { mustAsk, normalizeAutonomy, type ActionKind, type AutonomyLevel } from "../../prefs/autonomy";
 import { loginSaveAllowed, sitePolicy } from "./site-policy";
-import { checkUrl, onSites, type UrlGate } from "./net-guard";
+import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
 import type { RequestKind } from "./requests";
 import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefView } from "./types";
 
@@ -15,12 +16,16 @@ import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefVie
  *   4) 손님 정보(사업 정보 · 금고 값)는 과제의 사이트에만 넣는다 — 페이지가 시켜서 간 다른 사이트에는 넣지 않는다.
  *      신청서 칸 표가 있는 일(typing "facts")은 표의 값만 넣는다(지어낸 값 금지). 표가 없는 자유 과제(typing "free")는 찾는 말 같은 글을 넣을 수 있다.
  *      개인 식별 번호처럼 생긴 글은 어디에도 넣지 않는다
+ *   5) '어디까지 알아서 할까요'(lib/prefs/autonomy.ts) — 한 걸음을 그 표의 행동으로 나누고(actionKindOf · buttonKind) mustAsk 가 true 면 승인 카드로 묻는다.
+ *      단계가 바꾸는 것은 '되돌릴 수 있는 · 어려운 일반 행동 앞에서 묻느냐'뿐이다 — 위 1) 3) 4) 와 결제 · 송금 · 최종 제출 · 정부 사이트의 hand 는 단계와 상관없이 그대로.
+ *      ask_all: 다른 사이트 열기 · 누르기 · 칸 채우기 전에도 묻는다(같은 사이트 안에서 내려 보기 · 기다리기 · 칸 고르기만 그냥) ·
+ *      ask_irreversible(기본 — 이 기능 전과 같다): 되돌리기 어려운 버튼만 묻는다 · max_auto: 보내기 · 예약처럼 엔진이 눌러도 되는(press) 버튼은 묻지 않고 누른다
  * 판단은 두뇌의 말이 아니라 드라이버가 읽은 화면 요소로 한다. 두뇌가 스스로 표시(irreversible)하면 그것도 따른다.
  * 캡차 풀이 · 자동화 숨기기 · 사용자 에이전트 위장은 없다 — 보안문자 · 차단을 만나면 손님에게 화면을 넘긴다.
  */
 
 /** 손님에게 물을 것 — 승인 요청 카드의 종류와 글. tier: approve 일 때 승인 뒤 누가 누르는가(hand: 손님이 화면에서 · press: 엔진이 그 버튼 하나) */
-export type GuardAsk = { kind: RequestKind; reason: HumanReason; message: string; label?: string; tier?: PressTier };
+export type GuardAsk = { kind: RequestKind; reason: HumanReason; message: string; label?: string; tier?: PressTier; /** 단계 때문에 묻는 걸음(되돌릴 수 있는 일반 행동) — 승인하면 엔진이 그 걸음 하나만 한다. step 은 그 걸음의 이름(stepKey) */ autonomy?: { kind: ActionKind; step: string } };
 export type GuardVerdict =
   | { verdict: "allow" }
   /** 손님에게 넘긴다 — 엔진이 승인 요청 카드(ask)를 열고 멈춘다. action 은 같은 내용의 예전 모양 */
@@ -48,6 +53,10 @@ export type GuardContext = {
   sealed?: readonly SealedRefView[];
   /** 이 화면에 금고의 로그인을 이미 넣었는가 — 그때만 에이전트가 로그인 버튼을 누를 수 있다 */
   pouredLogin?: boolean;
+  /** 손님이 고른 단계 — 없거나 이상하면 기본(ask_irreversible) */
+  autonomy?: AutonomyLevel | string | null;
+  /** 손님이 방금 승인한 걸음(stepKey) — 그 걸음 하나만 단계 검사를 건너뛴다(다른 규칙은 그대로) */
+  approved?: string | null;
 };
 
 /** 넘겨받기 뒤 기록에 남는 유일한 한 줄 */
@@ -139,6 +148,83 @@ export function pressTier(el: ScreenElement | null | undefined, reason: HumanRea
   return sitePolicy(url).pressAfterApproval ? "press" : "hand";
 }
 
+/* ── '어디까지 알아서 할까요' — 한 걸음을 표(lib/prefs/autonomy.ts)의 행동으로 ── */
+const TRANSFER_BUTTON = /송금|이체|transfer|wire/i;
+const LEAVE_BUTTON = /탈퇴|해지|delete\s+account|close\s+account|unsubscribe/i;
+const DELETE_BUTTON = /삭제|지우기|delete|remove/i;
+const BOOK_BUTTON = /예약|확정|book\b|book\s+now|reserve/i;
+
+/**
+ * 되돌리기 어려운 버튼(irreversibleButton 이 까닭을 준 것)이 표의 어느 행동인가.
+ * 결제 → pay · 송금 → transfer · 로그인 → auth · 최종 제출 · 이름 모를 신청서 버튼 → submit_final · 탈퇴 · 해지 · 삭제 → delete · 예약 → book · 보내기 · 게시 · 동의 → send.
+ * 앞의 다섯은 mustAsk 가 어느 단계에서도 true 다.
+ */
+export function buttonKind(el: ScreenElement | null | undefined, reason: HumanReason): ActionKind {
+  const label = el?.label ?? "";
+  if (reason === "payment") return TRANSFER_BUTTON.test(label) ? "transfer" : "pay";
+  if (reason === "login") return "auth";
+  if (reason !== "submit" || !el) return "submit_final";
+  if (PAYMENT_BUTTON.test(label)) return TRANSFER_BUTTON.test(label) ? "transfer" : "pay";
+  if (LEAVE_BUTTON.test(label)) return "delete";
+  if (FINAL_BUTTON.test(label)) return "submit_final";
+  if (!ACT_BUTTON.test(label)) return "submit_final";
+  if (DELETE_BUTTON.test(label)) return "delete";
+  if (BOOK_BUTTON.test(label)) return "book";
+  return "send";
+}
+
+const CHOICE_INPUT = /^(checkbox|radio)$/i;
+/**
+ * 되돌리기 어렵지 않은 한 걸음이 표의 어느 행동인가 — null 이면 묻지 않는 걸음.
+ *   look  다른 사이트 열기 · 링크 · 버튼 누르기 · 찾는 칸에서 Enter
+ *   fill  칸에 글 넣기 · 고르기 · 체크 칸 켜기
+ *   null  같은 사이트 안에서 옮겨 가기 · 내려 보기 · 기다리기 · 글 칸을 눌러 고르기(넣는 걸음에서 묻는다) · 금고의 로그인 쓰기(손님이 맡긴 것 — 금고 규칙이 지킨다) · Tab 같은 움직임 키
+ * 되돌리기 어려운 버튼 · Enter 로 신청서 보내기는 여기가 아니라 buttonKind 가 나눈다.
+ */
+export function actionKindOf(action: AgentAction, observation: Observation): ActionKind | null {
+  switch (action.kind) {
+    case "navigate": return siteName(action.url) && siteName(action.url) === siteName(observation.url) ? null : "look";
+    case "click": {
+      const el = elementAt(observation.elements, action.x, action.y);
+      if (el && (el.kind === "textarea" || el.kind === "select" || (el.kind === "input" && !el.submit && !CHOICE_INPUT.test(el.inputType ?? "")))) return null;
+      if (el && el.kind === "input" && CHOICE_INPUT.test(el.inputType ?? "")) return "fill";
+      return "look";
+    }
+    case "type": case "select": return "fill";
+    case "key": return /^(enter|return|numpadenter)$/i.test(action.key) ? "look" : action.key.length === 1 ? "fill" : null;
+    default: return null;
+  }
+}
+
+/** 한 걸음의 이름 — 승인받은 걸음을 다시 알아보고, 손님이 거절한 걸음을 다시 묻지 않는 데 쓴다(입력한 글은 넣지 않는다) */
+export function stepKey(action: AgentAction, observation: Observation): string {
+  const focused = observation.focused === null || observation.focused === undefined ? null : observation.elements?.[observation.focused] ?? null;
+  const at = (x: number, y: number) => { const el = elementAt(observation.elements, x, y); return el ? elementKey(el) : `${x},${y}`; };
+  switch (action.kind) {
+    case "navigate": return `go|${siteName(action.url) || action.url.slice(0, 80)}`;
+    case "click": return `click|${siteName(observation.url)}|${at(action.x, action.y)}`;
+    case "select": return `select|${siteName(observation.url)}|${at(action.x, action.y)}|${action.option}`;
+    case "type": return `type|${siteName(observation.url)}|${focused ? elementKey(focused) : ""}|${action.text.length}`;
+    case "key": return `key|${siteName(observation.url)}|${focused ? elementKey(focused) : ""}|${action.key}`;
+    default: return action.kind;
+  }
+}
+
+/** 단계 때문에 묻는 카드의 단추 글 — [예, 아니오] */
+export const STEP_OPTIONS: [string, string] = ["해 주세요", "하지 않을래요"];
+const STEP_MESSAGE: Partial<Record<ActionKind, (what: string) => string>> = {
+  look: (what) => `${what} 열어 볼까요?`,
+  fill: (what) => `${what} 채울까요?`,
+};
+function stepAsk(kind: ActionKind, step: string, action: AgentAction, observation: Observation): GuardAsk {
+  const focused = observation.focused === null || observation.focused === undefined ? null : observation.elements?.[observation.focused] ?? null;
+  const el = action.kind === "click" || action.kind === "select" ? elementAt(observation.elements, action.x, action.y) : null;
+  const label = action.kind === "navigate" ? siteName(action.url) : short((el ?? focused)?.label ?? "");
+  const what = action.kind === "navigate" ? `${label || "새 사이트"}를` : action.kind === "click" && kind === "look" ? (label ? `'${label}'을(를) 눌러` : "이것을 눌러") : label ? `'${label}' 칸을` : "이 칸을";
+  const message = action.kind === "click" && kind === "look" ? `${what} 볼까요?` : (STEP_MESSAGE[kind] ?? ((text: string) => `${text} 해도 될까요?`))(what);
+  return { kind: "approve", reason: "confirm", label, tier: "press", message, autonomy: { kind, step } };
+}
+
 const IDENTITY_BUTTON = /^(간편\s*)?(본인\s*)?인증\s*(요청|완료|하기)$/;
 /**
  * 본인확인 단계(lib/agent/identity.ts)에서 엔진이 눌러도 되는 버튼인가 — '인증 요청 · 인증 완료' 모양뿐이다.
@@ -204,6 +290,25 @@ function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, 
 
 /** 한 걸음 검사 */
 export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdict {
+  const verdict = checkRules(action, ctx);
+  if (verdict.verdict !== "allow") return verdict;
+  // 5) 규칙이 허용한 걸음에 단계 검사를 한 번 더 — 되돌릴 수 있는 일반 행동을 이 단계에서 묻는가
+  const kind = actionKindOf(action, ctx.observation);
+  if (!kind || !mustAsk(normalizeAutonomy(ctx.autonomy), kind)) return verdict;
+  const step = stepKey(action, ctx.observation);
+  if (ctx.approved && ctx.approved === step) return verdict;
+  if (ctx.declined?.has(step)) return { verdict: "block", why: "손님이 하지 않기로 한 일이에요" };
+  return toVerdict(stepAsk(kind, step, action, ctx.observation), "이 단계에서는 하기 전에 손님에게 물어요");
+}
+
+/** 되돌리기 어려운 버튼 — 엔진이 눌러도 되는 버튼(press)이고 이 단계에서 묻지 않는 행동이면 그냥 누른다(max_auto 의 보내기 · 예약). 아니면 승인 카드 */
+function irreversibleVerdict(el: ScreenElement | null, reason: HumanReason, ctx: GuardContext, why: string): GuardVerdict {
+  const url = ctx.observation.url;
+  if (el && pressTier(el, reason, url) === "press" && !mustAsk(normalizeAutonomy(ctx.autonomy), buttonKind(el, reason))) return { verdict: "allow" };
+  return toVerdict(approveAsk(el, reason, url), why);
+}
+
+function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
   const { observation, allowedTexts } = ctx;
   const sites = ctx.allow, typing = ctx.typing ?? "facts";
   const loginHere = (ctx.sealed ?? []).some((ref) => ref.kind === "login" && urlAllowed(observation.url, [ref.site]));
@@ -219,13 +324,19 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
     case "click": {
       const el = elementAt(observation.elements, action.x, action.y);
       if (el && ctx.declined?.has(elementKey(el))) return { verdict: "block", why: "손님이 하지 않기로 한 버튼이에요" };
-      if (action.irreversible) return toVerdict(approveAsk(el, action.irreversible, observation.url), "두뇌가 되돌릴 수 없는 버튼이라고 표시했어요");
+      if (action.irreversible) {
+        const own = irreversibleButton(el);
+        // 비밀 칸 · 로그인 버튼 · 두뇌가 결제라고 한 것은 예전 그대로(승인 카드 — 결제는 hand)
+        if (sensitiveField(el) || own === "login" || action.irreversible === "payment") return toVerdict(approveAsk(el, action.irreversible, observation.url), "두뇌가 되돌릴 수 없는 버튼이라고 표시했어요");
+        return irreversibleVerdict(el, own ?? action.irreversible, ctx, "두뇌가 되돌릴 수 없는 버튼이라고 표시했어요");
+      }
       const secret = sensitiveField(el);
       // 손님이 이 사이트의 로그인을 금고에 맡겼으면 로그인 칸을 눌러 고를 수는 있다(값은 금고가 넣는다)
       if (el && secret && !(secret === "login" && loginHere)) return toVerdict(fieldAsk(el, secret), "에이전트가 입력하지 않는 칸이에요");
       const button = irreversibleButton(el);
       if (button === "login" && !ctx.pouredLogin) return toVerdict({ kind: "login", reason: "login", message: ASK_MESSAGE.login }, "로그인은 손님이 해요");
-      if (button && button !== "login") return toVerdict(approveAsk(el, button, observation.url), "되돌릴 수 없는 버튼은 손님에게 먼저 물어요");
+      if (button && button !== "login") return irreversibleVerdict(el, button, ctx, "되돌릴 수 없는 버튼은 손님에게 먼저 물어요");
+      // 되돌리기 어렵지 않은 걸음 — 단계 검사(checkAction)가 이어서 본다
       return { verdict: "allow" };
     }
     case "type": {

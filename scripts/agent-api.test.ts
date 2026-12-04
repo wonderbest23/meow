@@ -12,7 +12,7 @@ import { VAULT_INPUT } from "../lib/agent/vault";
 /*
  * 서버 가상 브라우저 작업의 웹 쪽 규칙 — 진짜 AI 비용이 드는 기능이라 문이 먼저다. 작업 서버는 가짜(fetch 대역).
  * 1) 문 걸기: 설정 없음 · 로그인 안 함 · 운영자 아님 · 열리지 않은 일 · 남의 사업 · 하루 상한 → 시작하지 못하고, 작업 서버를 부르지도 않는다
- * 2) 작업 서버로 가는 것: 머리글 x-agent-key + 정해진 다섯 칸뿐. owner 는 가명, vault 는 '내 사업 정보' 칸만(개인정보 칸은 자리가 없다)
+ * 2) 작업 서버로 가는 것: 머리글 x-agent-key + 정해진 여섯 칸뿐(단계 autonomy 포함). owner 는 가명, vault 는 '내 사업 정보' 칸만(개인정보 칸은 자리가 없다)
  * 3) 손님에게 가는 것: 열쇠가 없다. 입장권은 그 작업 · 그 손님 것만 통한다
  * 4) 남의 작업: 조회 · 입장권 · 중지 모두 없는 작업과 똑같이 404
  * 5) 화면: 열쇠 · 작업 서버 주소를 모른다. 부르는 서버는 /api/agent/* 뿐. 기능이 꺼져 있으면 지금 화면 그대로
@@ -164,7 +164,8 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   const sent = w.calls[0];
   assert.equal(sent.url, "https://runner.example/runs"); assert.equal(sent.method, "POST");
   assert.equal(sent.headers[AGENT_KEY_HEADER], KEY, "작업 서버로 가는 요청에는 열쇠 머리글이 붙는다");
-  assert.deepEqual(Object.keys(sent.body!).sort(), ["owner", "planId", "recipeId", "vault", "viewport"], "작업 서버로 보내는 칸은 다섯 개뿐");
+  assert.deepEqual(Object.keys(sent.body!).sort(), ["autonomy", "owner", "planId", "recipeId", "vault", "viewport"], "작업 서버로 보내는 칸은 여섯 개뿐(단계 autonomy — scripts/agent-autonomy.test.ts)");
+  assert.equal(sent.body!.autonomy, "ask_irreversible", "단계를 읽지 못하면 기본 단계");
   const alias = await ownerAlias(KEY, OPERATOR.userId);
   assert.equal(sent.body!.owner, alias, "owner 는 가명");
   assert.match(alias, /^[A-Za-z0-9_-]{32}$/);
@@ -235,6 +236,8 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
     assert.doesNotMatch(source, /process\.env|AGENT_RUNNER|requireGuestIdentity|console\./, `${path}: 문 걸기는 lib/agent/remote 한 곳에서 — 손님 쿠키로는 열지 않는다`);
     // 금고 API 는 서버끼리의 길이다 — 손님 로그인이 아니라 머리글 x-agent-key 로 잠근다(규칙은 scripts/agent-vault-api.test.ts)
     if (path.startsWith("vault/")) { assert.match(source, /key: request\.headers\.get\(AGENT_KEY_HEADER\)/, `${path}: 서버끼리 열쇠로 잠근다`); assert.match(source, /vaultApi\(/); assert.doesNotMatch(source, /agentIdentity|getAuthenticatedUser/, `${path}: 손님 로그인으로 열지 않는다`); continue; }
+    // 작업 상태 알림도 서버끼리의 길이다 — 작업 서버만 부른다(머리글 x-agent-key · 규칙은 scripts/notify-work-wired.test.ts)
+    if (path.replace(/\\/g, "/").endsWith("/event/route.ts")) { assert.match(source, /key: request\.headers\.get\(AGENT_KEY_HEADER\)/, `${path}: 서버끼리 열쇠로 잠근다`); assert.match(source, /handleRunEvent\(/); assert.doesNotMatch(source, /agentIdentity|getAuthenticatedUser/, `${path}: 손님 로그인으로 열지 않는다`); continue; }
     assert.match(source, /agentIdentity\(\)/, `${path}: 로그인한 계정으로 답한다`);
     if (/export async function (POST|DELETE|PUT)/.test(source)) assert.match(source, /crossSiteBlocked\(request\)/, `${path}: 다른 사이트의 화면이 부르지 못한다`);
   }
