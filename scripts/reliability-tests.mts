@@ -38,7 +38,7 @@ suites.push("schema-readiness");
 suites.push("launch-scope");
 suites.push("synthetic-preview");
 suites.push("business-design");
-suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-vault-log", "agent-connect-run", "agent-offices", "agent-identity");
+suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
 suites.push("consult-reply", "homepage-design-carry");
@@ -135,6 +135,10 @@ suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("talk-entry");
 suites.push("connect-mcp");
+suites.push("app-push", "phone-vault", "push-shared-table", "app-device", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
+suites.push("portal-tokens"); // 포털 화면은 색 토큰을 입는다(앱 알림 묻기 화면이 투명하게 떴던 일)
+suites.push("app-push", "phone-vault", "push-shared-table", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
+suites.push("push-room-fields");
 suites.push("no-competitor-name");
 // 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(lib/client/screen-backdrop.ts)
 suites.push("screen-backdrop");

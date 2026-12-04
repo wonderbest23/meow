@@ -34,8 +34,10 @@
 .send[data-on] { opacity: 1; }
 .send svg { width: 20px; height: 20px; }
 .controls { display: flex; justify-content: center; gap: 24px; }
-.round { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--app-fill); color: var(--app-text); cursor: pointer; }
+/* 통화 단추 = 유리 원 48(23 문서 C-10 callControl: #FFF/#161719 · 글 #000/#F4F5F7 · 그림자) · 끊기 = accentCallEnd #EE1717/#F96E6E */
+.round { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--app-surface, #fff); color: var(--app-text); box-shadow: 0 2px 10px rgb(0 0 0 / 0.12); cursor: pointer; }
 .round svg { width: 24px; height: 24px; }
 .round[aria-pressed="true"] { background: var(--app-inverse); color: var(--app-on-inverse); }
-.hangup { background: var(--app-danger-fill, var(--app-danger)); color: var(--app-on-primary, #fff); }
+.hangup { background: #ee1717; color: #fff; }
+@media (prefers-color-scheme: dark) { .hangup { background: #f96e6e; } }
 .again { align-self: center; min-height: 44px; padding: 0 20px; border: 1px solid var(--app-line-strong); border-radius: 12px; background: transparent; color: var(--app-text); font: inherit; font-weight: 600; cursor: pointer; }

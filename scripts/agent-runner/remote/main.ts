@@ -18,6 +18,8 @@ import { saveVaultItemOnRunner } from "../../../lib/agent/vault-login/runner-sav
 import { TRANSIT_PRIVATE_ENV, transitPrivateKey } from "../../../lib/agent/vault-login/transit";
 import { VAULT_LOG_ENV, vaultLogEnabled } from "../../../lib/agent/vault-log";
 import { loggedAccess, loggedSaveIdentity, remoteVaultLog, type VaultLogSink } from "../../../lib/agent/vault-log-access";
+import { PhoneKeyManager, phoneCustody } from "../../../lib/agent/vault-phone/runner-keys";
+import { ownerAlias } from "../../../lib/agent/remote/token";
 import { claudeCall } from "../claude-client";
 import { FAKE_SITE_PORT, startFakeSite } from "../fake-site";
 import { LocalChromeDriver } from "../local-chrome-driver";
@@ -84,13 +86,25 @@ export function chromeArgs(env: Env): string[] {
   return ["--lang=ko-KR", ...(env.AGENT_CHROME_SANDBOX === "off" ? ["--no-sandbox"] : [])];
 }
 
+/**
+ * 휴대폰 금고 열쇠 관리자 — PHONE_VAULT_ENABLED 와 신원 키(AGENT_RUNNER_IDENTITY_KEY, X25519 비밀키 32바이트 base64)가 있을 때만.
+ * 신원 키의 공개키는 앱 안 허용 목록(mobile/ios/App/App/OneulVaultPlugin.swift RUNNER_SEAL_KEYS)에 올라가야 앱이 허락을 보낸다.
+ */
+export function phoneKeysFrom(env: Env, runnerKey: string | undefined): { keys: PhoneKeyManager | null; warning?: string } {
+  if (!env.PHONE_VAULT_ENABLED?.trim() || env.PHONE_VAULT_ENABLED.trim() === "0") return { keys: null };
+  const raw = env.AGENT_RUNNER_IDENTITY_KEY?.trim();
+  const bytes = raw && /^[A-Za-z0-9+/]{43}=$/.test(raw) ? Buffer.from(raw, "base64") : null;
+  if (!bytes || bytes.length !== 32 || !runnerKey) return { keys: null, warning: "AGENT_RUNNER_IDENTITY_KEY 모양이 올바르지 않아요 — 휴대폰 금고는 꺼 두고 돌아요" };
+  return { keys: new PhoneKeyManager(bytes, env.AGENT_RUNNER_NODE_ID?.trim() || "seoul-1", (userId) => ownerAlias(runnerKey, userId)) };
+}
+
 /** 금고 열쇠 — 'v1:<base64>' 모양, 또는 값만 있고 버전이 AGENT_VAULT_KEY_VERSION 에 따로 있는 모양 */
-async function vaultFrom(env: Env, store: SealedStore): Promise<{ vault: SealedVault | null; warning?: string }> {
+async function vaultFrom(env: Env, store: SealedStore, phone: PhoneKeyManager | null = null): Promise<{ vault: SealedVault | null; warning?: string }> {
   const raw = env[VAULT_KEY_ENV];
   if (!raw) return { vault: null };
   const version = env.AGENT_VAULT_KEY_VERSION;
   const text = /^v[0-9]{1,6}:/.test(raw) || !version ? raw : `${/^v/.test(version) ? version : `v${version}`}:${raw}`;
-  try { return { vault: new SealedVault(store, await keyRingFrom(text)) }; }
+  try { return { vault: new SealedVault(store, await keyRingFrom(text), undefined, phone ? phoneCustody(phone) : null) }; }
   catch { return { vault: null, warning: `${VAULT_KEY_ENV} 모양이 올바르지 않아요 — 로그인 저장(금고)은 꺼 두고 작업만 돌아요` }; }
 }
 
@@ -124,7 +138,9 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   const warnings = [...read.warnings];
   const sealedStore = createSealedStore(env);
   if (!sealedStore) { console.error(`시작하지 않아요: ${VAULT_API_URL_ENV} 모양이 올바르지 않아요(https 주소 — 예: https://oneulstart.com/api/agent/vault)`); return null; }
-  const { vault, warning } = await vaultFrom(env, sealedStore.store);
+  const phone = phoneKeysFrom(env, config.runnerKey);
+  if (phone.warning) warnings.push(phone.warning);
+  const { vault, warning } = await vaultFrom(env, sealedStore.store, phone.keys);
   if (warning) warnings.push(warning);
   const events = createEventPoster(env, log);
   if (events.warning) warnings.push(events.warning);
@@ -195,7 +211,7 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   };
 
   const core = new RunnerCore({
-    config, log, ledgerFor: dayLedgers(dataDir), summaries: fileSummaries(dataDir), sealedFor, resolveHost,
+    config, log, ledgerFor: dayLedgers(dataDir), summaries: fileSummaries(dataDir), sealedFor, ...(phone.keys ? { phoneKeys: phone.keys } : {}), resolveHost,
     // 본인확인 정보 — 금고가 켜져 있을 때만 받는다(잠그는 열쇠는 이 서버에만 있다)
     ...(vault ? { saveIdentity: (() => {
       const save = async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); };

@@ -42,8 +42,8 @@ const rows: Array<{ row: MenuRow; where: string }> = MY_MENU_GROUPS.flatMap((gro
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.id), MY_LAYOUT.filter((id) => MY_MENU_GROUPS.some((group) => group.id === id)), "묶음 표의 순서가 화면 순서와 같다");
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.title), ["개인정보 · 보안", "앱 사용", "고객 지원"], "묶음 이름");
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.rows.map((row) => row.id)), [
-    ["payments", "autonomy", "ai-consent", "security", "erase"],
-    ["alerts", "theme"],
+    ["payments", "autonomy", "app-lock", "ai-consent", "security", "erase"],
+    ["alerts", "theme", "widget"],
     ["support", "policy"],
   ], "묶음마다 줄 순서 — 참고 앱 순서(결제 수단 → 권한 → 계정 보호 · 알림 → 화면 · 도움말 → 약관)에 우리에게만 있는 줄을 가장 가까운 자리에");
   // 결제 내역(우리에게만 있는 줄)은 참고 앱 '결제 수단' 자리 — 개인정보 · 보안 묶음 맨 위, 기존 내 계정 화면의 결제 내역 칸으로 간다(2026-12-04 지시: 결제 내역처럼 우리에게만 있는 줄은 알맞은 묶음에)
@@ -57,7 +57,7 @@ const rows: Array<{ row: MenuRow; where: string }> = MY_MENU_GROUPS.flatMap((gro
   assert.ok(rows.some(({ row }) => row.id === "alerts" && !isSoon(row) && !isControl(row) && row.href === MY_SUB_SCREENS.alerts.href), "알림 줄 → 알림 하위 화면");
   // 참고 앱에만 있는 줄은 만들지 않는다
   const labels = rows.map(({ row }) => row.label).join(" ");
-  assert.ok(!/결제 수단|공개 범위|차단|위젯|언어|의견|버전/.test(labels), "참고 앱에만 있는 줄이 없다");
+  assert.ok(!/결제 수단|공개 범위|차단|언어|의견|버전/.test(labels), "참고 앱에만 있는 줄이 없다");
   const ids = [...rows.map(({ row }) => row.id), ACCOUNT_CARD.id, ...MY_MENU_GROUPS.flatMap((group) => (group.note ? [group.note.id] : []))];
   assert.equal(new Set(ids).size, ids.length, "줄 id 가 겹치지 않는다");
   for (const { row, where } of rows) {
@@ -130,6 +130,19 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
     assert.ok(existsSync(join(ROOT, `app${sub.href}/loading.tsx`)), `${id}: 로딩 모양이 있다`);
   }
   assert.match(read("app/plan/my/alerts/page.tsx"), /<WorkAlerts initial=\{workAlerts\}(?: \/>|>)/, "알림 화면에 작업 알림 스위치(같은 묶음의 다른 줄은 안쪽에 — 예약한 일 알림)");
+  // 앱에서만 보이는 줄(app: true) — 기기 부품이 있는 새 앱에서만 그린다(웹 · 옛 앱에는 눌러도 할 수 없는 줄이 없다)
+  const appRows = rows.filter(({ row }) => !isSoon(row) && !isControl(row) && row.app === true).map(({ row }) => row.id);
+  assert.deepEqual(appRows, ["app-lock", "widget"], "앱에서만 보이는 줄은 앱 잠금 · 위젯");
+  assert.match(screen, /row\.app \? <AppOnlyRow key=\{row\.id\}><RowLink row=\{row\} \/><\/AppOnlyRow>/, "앱 줄은 AppOnlyRow 로 감싼다");
+  const appOnly = read("app/plan/my/AppOnlyRow.tsx");
+  assert.match(appOnly, /setShow\(deviceAvailable\(\)\)/, "기기 부품이 있을 때만 보인다");
+  assert.match(read("lib/native-device.ts"), /isPluginAvailable\?\.\(DEVICE_PLUGIN\) === true/, "옛 앱(부품 없음)을 isPluginAvailable 로 가린다 — registerPlugin 의 빈 껍데기로 판단하지 않는다");
+  const lock = read("app/plan/my/AppLockSwitches.tsx");
+  assert.match(lock, /APP_LOCK_SWITCHES/, "앱 잠금 스위치는 표에서");
+  assert.match(lock, /result\.reason === NO_DEVICE_LOCK\) showToast\(APP_LOCK_TOAST\)/, "기기 잠금이 없으면 켜지지 않고 토스트(실측 12-3-c)");
+  assert.match(lock, /fetch\("\/api\/prefs\/work-notices", \{ method: "PUT"[^\n]*hidden: next/, "알림에서 내용 가리기 = 작업 알림 내용 숨김과 같은 값");
+  assert.match(lock, /앱 잠금은 앱에서만 켤 수 있어요/, "웹에서는 왜 못 켜는지 보인다(죽은 스위치가 아니다)");
+  assert.ok(!/type="password"|inputMode="numeric"/.test(lock), "앱 자체 비밀번호가 없다 — 기기 잠금을 빌려 쓴다");
   assert.match(read("app/plan/my/alerts/page.tsx"), /ALERT_LINKS\.map/, "알림 화면의 둘째 묶음은 표에서");
   assert.match(read("app/plan/my/privacy/page.tsx"), /PRIVACY_FACTS\.map/, "개인정보 안내 화면은 안내 표에서");
   const alerts = read("app/plan/my/WorkAlerts.tsx");

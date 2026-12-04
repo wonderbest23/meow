@@ -64,7 +64,17 @@ assert.ok(!/cap (copy|sync)[^\n]*\$REPO/.test(run) && !/cd "\$REPO\/mobile" && n
 assert.match(run, /npm ci --offline/, "npm 은 캐시에서만");
 assert.match(run, /gradlew --offline/, "gradle 도 캐시에서만");
 assert.ok(!/avdmanager|sdkmanager|brew install|curl |wget /.test(run), "새 AVD · 내려받기 없음");
-assert.match(run, /PRODUCT_BUNDLE_IDENTIFIER="\$IOS_BUNDLE"/, "아이폰 시험 빌드는 다른 번들 이름(진짜 앱 위에 깔지 않는다)");
+// 아이폰 시험 빌드는 다른 번들 이름(진짜 앱 위에 깔지 않는다). 위젯 같은 확장도 같이 바꾼다 — 확장 이름은 앱 이름 아래여야 깔린다
+// (명령줄 PRODUCT_BUNDLE_IDENTIFIER 한 값은 확장까지 앱과 같은 이름으로 덮어써 'Mismatched bundle IDs' 로 설치가 실패했다 — #602 위젯 뒤)
+assert.ok(!/PRODUCT_BUNDLE_IDENTIFIER="\$IOS_BUNDLE"/.test(run), "번들 이름을 명령줄 한 값으로 모든 대상에 덮어쓰지 않는다");
+assert.match(run, /\$src\/ios\/App\/App\.xcodeproj\/project\.pbxproj/, "번들 이름은 복사본의 Xcode 프로젝트에서만 바꾼다");
+{
+  const pbx = read("mobile/ios/App/App.xcodeproj/project.pbxproj");
+  const ids = [...pbx.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g)].map((m) => m[1].replace(/"/g, ""));
+  assert.ok(ids.length > 0 && ids.every((id) => id === "com.oneulstart.app" || id.startsWith("com.oneulstart.app.")), `앱 · 확장 번들 이름은 모두 com.oneulstart.app 아래: ${ids.join(", ")}`);
+  const e2e = ids.map((id) => id.replace(/^com\.oneulstart\.app/, "com.oneulstart.app.e2e"));
+  assert.ok(e2e.every((id) => id === "com.oneulstart.app.e2e" || id.startsWith("com.oneulstart.app.e2e.")), "시험 빌드의 확장 이름은 시험 앱 이름 아래");
+}
 assert.match(run, /simctl shutdown/, "시뮬레이터는 쓰고 나면 끈다(한 번에 한 대)");
 assert.match(run, /case "\$name" in oneul-e2e-\*\) xcrun simctl erase/, "처음 상태로 지우기(erase)는 이 시험이 만든 시뮬레이터(oneul-e2e-*)만");
 const server = read("scripts/app-e2e/server.ts");

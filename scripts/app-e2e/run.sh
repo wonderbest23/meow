@@ -139,10 +139,13 @@ run_ios() {
   stage_mobile 127.0.0.1
   local src="$WORK/mobile-src"
   ( cd "$src" && npx cap copy ios >/dev/null ) || die "capacitor 복사(cap copy ios)가 실패했어요"
+  # 번들 이름은 복사본의 Xcode 프로젝트에서만 바꾼다 — 앱 com.oneulstart.app → $IOS_BUNDLE, 확장(위젯 등) com.oneulstart.app.X → $IOS_BUNDLE.X
+  # (명령줄 PRODUCT_BUNDLE_IDENTIFIER 한 값은 확장까지 앱과 같은 이름으로 덮어써 설치가 'Mismatched bundle IDs' 로 실패한다)
+  sed -i '' -E "s/(PRODUCT_BUNDLE_IDENTIFIER = \"?)com\.oneulstart\.app([.;\"])/\1$IOS_BUNDLE\2/" "$src/ios/App/App.xcodeproj/project.pbxproj"
   say "앱 시험 빌드 만드는 중(xcodebuild · 시뮬레이터용)"
   ( cd "$src/ios/App" && xcodebuild build -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
       -destination 'generic/platform=iOS Simulator' -derivedDataPath "$WORK/DerivedData-app" \
-      -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates PRODUCT_BUNDLE_IDENTIFIER="$IOS_BUNDLE" ) > "$WORK/build-ios-app.log" 2>&1 \
+      -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates ) > "$WORK/build-ios-app.log" 2>&1 \
     || { tail -30 "$WORK/build-ios-app.log" >&2; die "앱 빌드 실패(기록: $WORK/build-ios-app.log)"; }
   local app_path="$WORK/DerivedData-app/Build/Products/Debug-iphonesimulator/App.app"
   say "UI 시험 묶음 만드는 중(mobile/e2e-ios)"

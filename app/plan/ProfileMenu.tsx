@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { clearAppPush } from "../../lib/native-push";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, CircleHelp, CreditCard, LogIn, LogOut, MessageCircle, Settings, UserPlus } from "lucide-react";
@@ -35,6 +36,8 @@ export default function ProfileMenu({ open, onClose, account, unanswered, inquir
   /* 내 계정 화면의 로그아웃과 같은 순서 — 서버 세션이 끊긴 걸 확인한 뒤에만 이 기기 저장본을 비운다 */
   async function logout() {
     setLeaving(true); setLogoutError("");
+    // 앱이면 그 기기의 알림 등록을 먼저 지운다(세션이 살아 있을 때 — 명세 04 1-8)
+    await clearAppPush().catch(() => undefined);
     const res = await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
     if (!res || !res.ok) { setLeaving(false); setLogoutError("로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요."); return; }
     clearLocalState();

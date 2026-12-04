@@ -28,17 +28,18 @@ export const VOICE_RETRY_MS: readonly number[] = [1000, 2000, 4000];
 /** 다시 해 볼 만한 실패 — 꺼짐 · 마이크 · 거절은 다시 해도 같으므로 바로 멈춘다 */
 const RETRYABLE: readonly VoiceFailure[] = ["unreachable", "starting"];
 
+/** 통화 상태 글 — 연결 중 · 종료 · 음소거 · 연결 불가는 23 문서 C-10(앱 코드 그대로: "연결 중…" · "통화 중" · "음소거됨" · "통화 종료" · "통화를 연결할 수 없어요") */
 export const VOICE_LINES = {
-  state: { ready: "", connecting: "연결하고 있어요", listening: "듣고 있어요", thinking: "생각하고 있어요", speaking: "말하고 있어요", ended: "통화가 끝났어요" } satisfies Record<VoiceState, string>,
+  state: { ready: "", connecting: "연결 중…", listening: "듣고 있어요", thinking: "생각하고 있어요", speaking: "말하고 있어요", ended: "통화 종료" } satisfies Record<VoiceState, string>,
   retry: (seconds: number) => `연결이 잘 안 돼요. ${seconds}초 뒤에 다시 해 볼게요`,
-  muted: "마이크를 꺼 두었어요",
+  muted: "음소거됨",
   replyFailed: "지금은 답하지 못했어요. 다시 말씀해 주세요.",
   failure: {
     off: "음성 대화는 아직 준비 중이에요.",
     unreachable: "연결이 잘 안 돼요. 잠시 뒤에 다시 걸어 주세요.",
     starting: "준비가 늦어지고 있어요. 잠시 뒤에 다시 걸어 주세요.",
     mic: "마이크를 쓸 수 없어요. 설정에서 마이크 사용을 켜 주세요.",
-    refused: "지금은 통화를 시작할 수 없어요.",
+    refused: "통화를 연결할 수 없어요",
   } satisfies Record<VoiceFailure, string>,
 } as const;
 
