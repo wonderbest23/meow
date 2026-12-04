@@ -2,10 +2,10 @@ import type { WorkCard } from "../work/checklist";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkRow, TalkTaskOutcome } from "./protocol";
 
 /*
- * 자율 채팅의 대화 기록 — 이번 조각에서는 이 기기(localStorage)에 사업별로 둔다. 서버는 대화를 저장하지 않는다(DB · 저장 모양을 바꾸지 않았다).
+ * 자율 채팅의 대화 기록 — 이 기기(localStorage)에 사업별로 둔다. 서버 기록(TALK_HISTORY_ENABLED=1 · lib/talk/history.ts)이 켜져 있으면 화면이 열 때 서버 기록과 합친다(서버가 기준 — lib/talk/history-sync.ts).
  *   oneulstart.talk.new          아직 사업이 없는 대화(첫 말을 보내 사업이 생기면 그 사업 자리로 옮긴다)
  *   oneulstart.talk.<사업번호>    그 사업의 대화
- * 그래서 다른 기기 · 브라우저에서는 지난 대화가 보이지 않는다(사업 정보는 서버에 있어 그대로다). DB 저장은 다음 조각(마이그레이션 필요, docs/자율-채팅-2026-12-04.md).
+ * 서버 기록이 꺼져 있으면 다른 기기 · 브라우저에서는 지난 대화가 보이지 않는다(사업 정보는 서버에 있어 그대로다).
  * 저장소에서 읽은 것은 믿지 않는다 — 모양이 틀린 말 · 카드는 버리고, 카드의 주소는 이 사이트의 /plan 아래만 받는다.
  * 규칙 시험: scripts/talk-screen.test.ts
  */
@@ -74,7 +74,7 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const sendError = message.role === "user" && str(message.sendError, 200) && message.sendError.trim() ? message.sendError : null;
     const replied = (message.replyTo ?? {}) as Record<string, unknown>;
     const replyTo = str(replied.text, 200) && replied.text.trim() ? { text: replied.text, role: replied.role === "user" ? "user" as const : "assistant" as const } : null;
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}) }];
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}) }];
   }).slice(-TALK_KEEP);
 }
 

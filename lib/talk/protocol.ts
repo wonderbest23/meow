@@ -52,7 +52,8 @@ export type TalkReply = { text: string; role: "user" | "assistant" };
 /** 손님 기기에 남기는 말 하나 */
 /** report: 화면이 보낸 숨은 결과 차례(말풍선으로 그리지 않는다) — 같은 작업의 결과를 두 번 묻지 않게 기록에 남긴다 */
 /** sendError: 손님 말이 서버에 닿지 못했다(연결 · 거절) — 그 까닭 한 줄. 말풍선 아래 [다시 보내기]가 같은 번호로 다시 보낸다. replyTo: 답장한 말풍선 */
-export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply };
+/** cut: 글이 조금 나오다 끊긴 AI 답(서버 기록의 '끊김') — 끝에 [이어서 해 줘] 칩. 글이 하나도 없이 끊겼으면 failed */
+export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply };
 
 export const TALK_MESSAGES = {
   closed: "아직 준비 중이에요.",

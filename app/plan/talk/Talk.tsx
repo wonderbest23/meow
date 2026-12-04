@@ -12,6 +12,7 @@ import { rewindTo } from "../../../lib/talk/rewind";
 import type { TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
+import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
 import type { AgentRunLine } from "../../../components/agent-run-card";
 import { AppButton } from "../../../components/app-button";
 import { TalkCardView, type WorkPatch } from "./TalkCards";
@@ -31,7 +32,8 @@ import styles from "./talk.module.css";
  *   시간 순서: 일 카드에서 손님에게 새 일이 생기면(승인 요청 · 끝) 그 카드는 그때까지의 말 아래로 내려온다 — 나중에 온 요청이 먼저 한 말 위에 놓이지 않는다.
  *   다시 들어오면: 지난 대화(이 기기) + "여기까지 했어요 / 다음은 ○○" 한 줄 + 단추 하나.
  * 생김새는 기존 채팅(/plan/studio)과 같다 — 화면 틀은 TalkFrame(기존 채팅과 같은 BusinessAppChrome · 머리줄), 기둥 폭 · 글자 · 말풍선 · 입력창 값은 talk.module.css 머리 주석의 표.
- * 대화 기록은 이 기기에 사업별로 둔다(lib/talk/storage.ts). 서버는 /api/talk 하나만 부른다. 화면 규칙 시험: scripts/talk-screen.test.ts · scripts/ui-rules.mjs 규칙 ④
+ * 대화 기록은 이 기기에 사업별로 둔다(lib/talk/storage.ts). 서버 기록이 켜져 있으면(/api/talk/history) 열 때 받아 합친다 — 서버가 기준, 기기에만 있는 말 · 더 나아간 일 카드는 올린다(lib/talk/history-sync.ts).
+ * 꺼져 있으면 지금처럼 기기 기록만. 화면 규칙 시험: scripts/talk-screen.test.ts · scripts/talk-history.test.ts · scripts/ui-rules.mjs 규칙 ④
  */
 /** 답이 끊겼을 때 붙는 칩 — 누르면 이 말이 손님 말로 보내진다(명세 01 §5 '답변이 중단됐어요 + 계속해 달라는 단추' [확인] · 우리 말로) */
 const CONTINUE = "이어서 해 줘";
@@ -80,6 +82,21 @@ function Conversation() {
   const press = usePress(setMenu);
 
   const update = useCallback((change: (current: TalkMessage[]) => TalkMessage[]) => { all.current = change(all.current); setMessages(all.current); }, []);
+
+  /*
+   * 서버 기록과 합친다 — 서버가 기준(같은 번호의 글 · 상태는 서버 것), 기기에만 있는 말 · 더 나아간 일 카드는 서버에 올린다. 읽은 위치도 함께.
+   * 받는 동안 이 화면에서 새로 생긴 말(보내는 중 · 줄 선 말)은 뒤에 그대로 잇는다. 꺼져 있거나 못 받으면 아무것도 바꾸지 않는다(기기 기록 그대로)
+   */
+  const syncServer = useCallback(async (key: string | null, saved: TalkMessage[], resumeLine?: TalkResume | null) => {
+    const server = await fetchServerTalk(key);
+    if (!server.enabled || plan.current !== key) return;
+    const { merged, upload } = mergeTalk(server.messages, saved);
+    const fresh = all.current.filter((message) => !saved.some((item) => item.id === message.id) && !merged.some((item) => item.id === message.id));
+    all.current = [...merged, ...fresh]; setMessages(all.current);
+    pushServerTalk(key, { messages: upload, ...(server.lastSeq ? { read: server.lastSeq } : {}) });
+    // 다른 기기에서 한 대화를 처음 받았다 — 이어 하기 한 줄을 이제 보인다
+    if (!saved.length && merged.length && resumeLine && !busy.current && !queue.current.length) setResume(resumeLine);
+  }, []);
   const patch = useCallback((id: string, change: (message: TalkMessage) => TalkMessage) => update((current) => current.map((message) => (message.id === id ? change(message) : message))), [update]);
 
   /*
@@ -93,8 +110,8 @@ function Conversation() {
     if (opened.runId) setOpenRun(opened.runId);
     const fresh = params.get("new") === "1";
     const wanted = params.get("planId") ?? (fresh ? null : lastPlan());
-    if (fresh) clearNewTalk();
-    if (!wanted) { all.current = readTalk(null); setMessages(all.current); setReady(true); return; }
+    if (fresh) { clearNewTalk(); clearServerNewTalk(); }
+    if (!wanted) { all.current = readTalk(null); setMessages(all.current); setReady(true); if (!fresh) void syncServer(null, all.current); return; }
     plan.current = wanted; setPlanId(wanted);
     if (params.get("planId") !== wanted) window.history.replaceState(null, "", `/plan/talk?planId=${encodeURIComponent(wanted)}`);
     let alive = true;
@@ -112,6 +129,7 @@ function Conversation() {
       if (body?.business) { setTitle(body.business.title); setHasPlan(body.business.hasPlan); rememberPlan(wanted); }
       if (saved.length && body?.resume && !busy.current && !queue.current.length) setResume(body.resume);
       setReady(true);
+      if (body?.business) void syncServer(wanted, saved, body.resume);
     };
     void fetch(`/api/talk?planId=${encodeURIComponent(wanted)}`, { cache: "no-store" }).then((res) => (res.ok ? res.json() : null)).then(show).catch(() => show(null));
     return () => { alive = false; };
@@ -143,7 +161,8 @@ function Conversation() {
     if (!id) return;
     busy.current = true; setWaiting([...queue.current]);
     const index = all.current.findIndex((message) => message.id === id), said = all.current[index];
-    const reply: TalkMessage = { id: uid(), role: "assistant", text: "", at: Date.now() };
+    // 답의 번호는 손님 말 번호 + '-a' — 서버 기록의 AI 답 줄과 같은 번호(다시 열 때 한 줄로 합쳐진다)
+    const reply: TalkMessage = { id: talkAnswerId(said.id), role: "assistant", text: "", at: Date.now() };
     // 서버에 닿지 못한 말(sendError)은 AI 가 본 적이 없다 — 기록에 넣지 않는다
     const history = talkHistory(all.current.slice(0, index).filter((message) => !message.sendError)).slice(-TALK_LIMITS.historyTurns);
     // 바로 앞 AI 차례에 보인 보기 칩 — 서버가 같은 보기를 잇달아 내지 않게 함께 보낸다
@@ -227,6 +246,7 @@ function Conversation() {
     const cut = rewindTo(all.current, id);
     if (!cut) return;
     all.current = cut.kept; setMessages(cut.kept); setResume(null);
+    pushServerTalk(plan.current, { rewind: id });
   }, []);
 
   /* 알림 [확인하기](?run=)로 들어왔으면 — 이 기기 대화에 그 작업 카드가 있으면 그 카드를 펼쳐 보이고, 없으면(다른 기기 · 지운 대화) 그 작업 카드를 하나 더한다.
@@ -234,7 +254,11 @@ function Conversation() {
   useEffect(() => {
     if (!ready || !openRun) return;
     const known = all.current.some((message) => message.cards?.some((card) => card.kind === "work" && card.runId === openRun));
-    if (!known) update((current) => [...current, { id: uid(), role: "assistant", text: "", at: Date.now(), cards: [{ kind: "work", id: uid(), title: "맡긴 일", line: "", goal: "", runId: openRun, at: Date.now() }] }]);
+    if (!known) {
+      const opened: TalkMessage = { id: uid(), role: "assistant", text: "", at: Date.now(), cards: [{ kind: "work", id: uid(), title: "맡긴 일", line: "", goal: "", runId: openRun, at: Date.now() }] };
+      update((current) => [...current, opened]);
+      pushServerTalk(plan.current, { messages: [opened] });
+    }
     stick.current = false;
     const timer = window.setTimeout(() => thread.current?.querySelector("[data-talk-open-run]")?.scrollIntoView({ block: "center" }), 120);
     return () => window.clearTimeout(timer);
@@ -271,6 +295,9 @@ function Conversation() {
   const saveWork = useCallback((cardId: string, change: WorkPatch) => {
     const before = all.current.flatMap((message) => message.cards ?? []).find((card) => card.id === cardId);
     update((current) => current.map((message) => (message.cards?.some((card) => card.id === cardId) ? { ...message, cards: message.cards.map((card) => (card.id === cardId && card.kind === "work" ? { ...card, ...change } : card)) } : message)));
+    // 서버 기록에도 — 일 카드의 작업 번호 · 결과는 화면이 작업 서버에서 받는다(다른 기기에서도 같은 카드로)
+    const holder = all.current.find((message) => message.cards?.some((card) => card.id === cardId));
+    if (holder) pushServerTalk(plan.current, { messages: [holder] });
     const runId = change.runId ?? (before?.kind === "work" ? before.runId : undefined);
     if (!change.outcome || before?.kind !== "work" || before.outcome || !runId || all.current.some((message) => message.report?.runId === runId)) return;
     const notice: TalkMessage = { id: uid(), role: "user", text: TALK_REPORT_SAID, at: Math.max(Date.now(), change.at ?? 0) + 1, report: { runId } };
@@ -282,7 +309,7 @@ function Conversation() {
   const empty = ready && !messages.length;
   const last = messages.at(-1);
   // 다시 들어와 이어 하기 줄이 보일 때는 그 단추 하나만(보기 칩은 이어 하면 다시 나온다)
-  const chips = last && last.role === "assistant" && !streaming && !waiting.length && !resume ? (last.failed ? [CONTINUE] : last.choices?.length ? last.choices : null) : null;
+  const chips = last && last.role === "assistant" && !streaming && !waiting.length && !resume ? (last.failed || last.cut ? [CONTINUE] : last.choices?.length ? last.choices : null) : null;
   const lastSaid = messages.filter((message) => message.role === "user" && !message.report).at(-1)?.id;
   /* 날짜 · 시각 줄 — 보이는 말(숨은 결과 차례 제외) 사이가 30분 넘게 비거나 날짜가 바뀌면 그 무리 맨 위에 한 번 */
   const shownAt = messages.filter((message) => !message.report);
