@@ -54,6 +54,16 @@ function markdown(text = "") {
 const userText = content => (Array.isArray(content) ? content.map(block => block?.text ?? "").join("") : content);
 globalThis.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input?.url ?? String(input);
+  // 링크 미리보기(lib/talk/link-preview.ts) — 미리보기에서는 바깥에 나가지 않는다: 시험 이름 두 개의 공개 DNS 물음(공개 주소 · 사설 주소)과 시험 페이지만 가짜로 답한다
+  if (url.startsWith("https://cloudflare-dns.com/dns-query")) {
+    const ask = new URL(url), name = ask.searchParams.get("name"), type = ask.searchParams.get("type");
+    const address = { "link.preview.example": "93.184.215.14", "inside.preview.example": "10.0.0.8" }[name ?? ""];
+    if (address) return new Response(JSON.stringify({ Answer: type === "A" ? [{ type: 1, data: address }] : [] }), { headers: { "content-type": "application/dns-json" } });
+  }
+  if (url.startsWith("https://link.preview.example/")) {
+    const picture = url.includes("/with-image") ? `<meta property="og:image" content="https://link.preview.example/og.png">` : "";
+    return new Response(`<!doctype html><html><head><title>시험 페이지</title><meta property="og:title" content="링크 미리보기 시험 페이지(합성)">${picture}</head><body></body></html>`, { headers: { "content-type": "text/html; charset=utf-8" } });
+  }
   if (!url.startsWith("https://api.anthropic.com/")) return real(input, init);
   let body = {}; try { body = JSON.parse(init?.body ?? "{}"); } catch {}
   let schema = body.output_config?.format?.schema;
@@ -110,6 +120,13 @@ globalThis.fetch = async (input, init) => {
     const fake = { price: pick(/\d+[만천]\s?원/), unitCost: "", monthlyCost: "", budget: "", hoursPerWeek: "", channel: pick(/스마트스토어|인스타|플리마켓|아이디어스/), channel2: source.match(/스마트스토어|인스타|플리마켓|아이디어스/g)?.[1] ?? "", channel3: source.match(/스마트스토어|인스타|플리마켓|아이디어스/g)?.[2] ?? "", customer: "", offer: "", goal: "",
       staff: /혼자/.test(source) ? "solo" : "none", staffQuote: pick(/혼자[^.,]*/), days: /평일만/.test(source) ? "weekdays" : "none", daysQuote: pick(/평일만/), place: /상가|매장|점포/.test(source) ? "shop" : /집에서/.test(source) ? "home" : "none", placeQuote: pick(/[가-힣]*\s?(?:상가|매장|점포)(?:\s?\d+층)?|집에서/), countPeriod: "none", countNumber: 0, countUnit: "", countQuote: "" };
     await readDelay();
+    return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(fake) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+  // 기억 정리(lib/talk/memory-archive.ts — 대화 한 덩어리 → 기억 하나): 대화 글의 손님 말만으로 제목 · 문단 셋(한 일 · 다음 · 열린 일)을 만든다. 없는 사실을 보태지 않는다
+  if (system.startsWith("[기억 정리]")) {
+    const transcript = (userText(body.messages?.[0]?.content).split("<transcript>")[1] ?? "").split("</transcript>")[0].trim().split("\n").filter(Boolean);
+    const said = transcript.filter(line => / 손님: /.test(line)), first = said[0] ?? "", time = first.slice(0, 5), words = first.replace(/^\d\d:\d\d 손님: /, "");
+    const fake = { title: `${words.slice(0, 24)}${words.length > 24 ? "…" : ""}`, content: `${time}에 손님이 "${words.slice(0, 80)}"라고 말했고, 오늘창업이 답했다(미리보기 가짜 AI · 손님 말 ${said.length}개).\n\n다음 단계는 대화에서 이어 간다.\n\n열린 일: 없음` };
     return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(fake) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
   }
   // 질문 답 읽기(intake-reader)는 '읽은 것 없음'으로 답한다 — 예전엔 틀에 맞춘 합성 답이 '사업 설명 모름' 같은 엉뚱한 값을 넣었다. 못 읽은 답의 화면 흐름(다시 묻기 → 넘어가기)을 0원으로 본다
@@ -187,7 +204,7 @@ const workName = packed => /예약문의|문의보내/.test(packed) ? { title: "
  * 접수 질문표는 없다(2026-12-04): 금액 · 시간 같은 값을 묻지 않고 보기 칩도 내지 않는다 — 말하지 않은 칸은 서비스의 짐작으로 두고 바로 일로 간다(scripts/talk-no-questionnaire.test.ts).
  * 대화를 기억하지 않는다: 받은 요청(지침의 '대신 해 드리는 일' 표 · 손님 말 앞의 사업 상태 · 방금 받은 도구 결과)만 보고 다음 걸음을 정한다.
  *   도구 결과를 받았으면   그 결과로 한두 문장을 말한다(질문 · 보기 없음)
- *   손님 말을 받았으면     가려진 개인 식별 번호 → 받지 않는다고 말한다 · 일 이름 + 부탁 → start_work(hint_recipe) · https 주소 + 부탁 → start_work(start_url, 설명서 없는 자유 과제) · 대기 중인 승인 요청에 맞는 말 → answer_request · 일 이름 + 물음 → 답만 ·
+ *   손님 말을 받았으면     가려진 개인 식별 번호 → 받지 않는다고 말한다 · '매주 월요일 9시에 … 해 줘'(예약 도구가 열렸을 때) → draft_schedule(초안만) · 일 이름 + 부탁 → start_work(hint_recipe) · https 주소 + 부탁 → start_work(start_url, 설명서 없는 자유 과제) · 대기 중인 승인 요청에 맞는 말 → answer_request · 일 이름 + 물음 → 답만 ·
  *                        계획서 만들기 → make_plan · 할 수 있는 일 → list_tasks · 사업이 없으면 그 말로 save_facts.business + make_plan · 칸 이름표의 낱말이 든 사실(예산은 3천만 원) → 그 말만 save_facts.facts
  */
 function talkScript(body, system) {
@@ -200,7 +217,10 @@ function talkScript(body, system) {
   const results = last.filter(block => block?.type === "tool_result");
   // 사업 상태 블록은 이번 손님 말 앞에 붙어 온다 — 도구 결과를 받은 걸음에서는 그 앞의 손님 말에서 찾는다
   const asked = [...(body.messages ?? [])].reverse().find(message => message.role === "user" && blocksOf(message).some(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태")));
-  const askedBlocks = blocksOf(asked), state = String(askedBlocks[0]?.text ?? ""), said = String(askedBlocks.at(-1)?.text ?? "").trim();
+  // 사진 · 파일 블록(lib/talk/attach.ts)이 사업 상태 앞에 올 수 있다 — 상태는 그 글 블록, 손님 말은 그 뒤 글 블록(첨부만 보낸 말이면 없다)
+  const askedBlocks = blocksOf(asked), stateAt = askedBlocks.findIndex(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태"));
+  const state = String(askedBlocks[stateAt]?.text ?? askedBlocks[0]?.text ?? ""), said = String(askedBlocks.slice(stateAt + 1).filter(block => block?.type === "text").at(-1)?.text ?? "").trim();
+  const sentFiles = askedBlocks.slice(0, Math.max(0, stateAt)).filter(block => block?.type === "image" || block?.type === "document" || block?.type === "text");
   // 칸 이름표(읽어 넣는 자리) — 손님 말에 그 칸 이름의 낱말이 가장 많이 든 칸에 그 말의 값만 넣는다. 묻는 목록이 아니다
   const keysFrom = text => ((text.split("[save_facts 칸 이름]\n")[1] ?? "").split("\n")[0]).split(", ").map(pair => pair.split("=")).filter(([key, label]) => key && label).map(([key, label]) => ({ key, words: label.split(/\s+/).filter(word => word.length >= 2) }));
   const factOf = (text, keys) => {
@@ -244,6 +264,9 @@ function talkScript(body, system) {
       if (docs.input.board) return { text: (docs.out.made_now ?? []).length ? `${docs.out.made_now.join(", ")}, 알려 주신 값으로 만들었어요. 카드에서 묶음을 받을 수 있어요${mark}.` : `아직 바뀐 것이 없어요${mark}.`, calls: [] };
       return { text: `요청 글에서 서류 ${(docs.out.documents ?? []).length}개를 찾았어요.${need.length ? ` ${need.join(", ")}은(는) 내용을 알려 주시면 만들어 드릴게요.` : ""}${mark}`, calls: [] };
     }
+    // 말로 멈추기 — 멈췄으면 엔진이 차례를 끝낸다(여기 오지 않는다). 멈추지 못했으면 멈췄다고 말하지 않는다
+    const stopped = done.find(item => item.name === "stop_work");
+    if (stopped) return { text: `이미 끝난 일이라 멈출 것이 없어요${mark}.`, calls: [] };
     const placed = done.find(item => item.name === "place_call");
     if (placed) return { text: placed.out.error ? `그 번호로는 걸 수 없어요. 대화에 번호를 한 번 더 적어 주세요${mark}.` : `카드에서 [걸기]를 누르면 걸게요${mark}.`, calls: [] };
     const answered = done.find(item => item.name === "answer_request");
@@ -254,6 +277,9 @@ function talkScript(body, system) {
     if (tasks) return { text: `지금은 ${(tasks.out.open_now ?? []).map(item => item.name).join(", ")}을(를) 대신 해 드려요. ${(tasks.out.being_prepared ?? []).slice(0, 3).map(item => item.name).join(", ")} 같은 일은 준비하고 있어요${mark}.`, calls: [] };
     const forgot = done.find(item => item.name === "forget_identity");
     if (forgot) return { text: forgot.out.removed ? `맡겨 두신 본인 정보를 지웠어요. 다음에 필요하면 다시 여쭤볼게요${mark}.` : `맡겨 두신 본인 정보가 없어요${mark}.`, calls: [] };
+    // 기억(lib/talk/memory.ts — 기억이 켜진 운영자 차례에만 도구가 있다)
+    const memo = done.find(item => ["memory_archive_now", "edit_episode", "delete_episode"].includes(item.name));
+    if (memo) return { text: memo.out.error ? `지금은 기억에 적지 못했어요${mark}.` : memo.name === "delete_episode" ? (memo.out.removed ? `기억에서 지웠어요${mark}.` : `그 기억은 없어요${mark}.`) : memo.name === "edit_episode" ? `기억을 고쳤어요${mark}.` : `기억해 둘게요${mark}.`, calls: [] };
     const shown = done.find(item => item.name === "show_card");
     if (shown?.out.error) return { text: `아직 만들어 둔 것이 없어요. 먼저 만들어 드릴까요${mark}?`, calls: [] };
     return { text: `여기에서 열어 볼 수 있어요${mark}.`, calls: [] };
@@ -264,9 +290,26 @@ function talkScript(body, system) {
   // 개인 식별 번호는 서버가 가려서 보낸다([가린 번호]) — 받지 않는다고 한 번 말한다. 가려지지 않은 번호가 오면 save_facts 로 넘겨 도구가 거절하는지 본다
   if (said.includes("[가린 번호]") || said.includes("[가림]")) return { text: `그 번호는 받지 않아요. 저장하지 않았고, 필요할 때 공식 사이트에서 직접 넣으시면 돼요${mark}.`, calls: [] };
   if (/\d{6}-?[1-8]\d{6}/.test(said)) return { text: "", calls: [{ name: "save_facts", input: { facts: [{ key: "customer", value: said, quote: said }] } }] };
+  // 기억 — '기억해'는 그 말을 바로 기억에(근거 = 손님 말 그대로), '잊어'는 상태 블록 [기억] 칸에서 낱말이 겹치는 기억을 바로 지운다(근거 = 이번 손님 말)
+  if ((body.tools ?? []).some(tool => tool?.name === "memory_archive_now")) {
+    const forget = packed.match(/잊어/)?.[0] ?? (/기억/.test(packed) ? packed.match(/지워|삭제/)?.[0] : null);
+    const kept = [...state.matchAll(/^- path=(\S+) · \S+ · ([^:\n]*): ([^\n]*)$/gm)].map(hit => ({ path: hit[1], words: `${hit[2]} ${hit[3]}`.split(/\s+/).filter(word => word.length >= 2) }));
+    if (forget && kept.length) {
+      // 손님 말의 낱말(2자 이상, '잊어' · '얘기' 같은 말 빼고)이 기억 낱말 안에 있으면 그 기억 — 없으면 아무것도 지우지 않고 되묻는다
+      const asked = said.split(/[\s.,!?]+/).filter(word => word.length >= 2 && !/잊어|지워|삭제|기억|얘기|이야기/.test(word));
+      const hit = kept.find(item => item.words.some(word => asked.some(token => word.includes(token))));
+      if (!hit) return { text: `어떤 기억을 지울지 한 번만 더 알려 주세요${mark}.`, calls: [] };
+      return { text: "", calls: [{ name: "delete_episode", input: { path: hit.path, quote: forget } }] };
+    }
+    if (/기억해/.test(packed)) { const content = said.replace(/[.,!?\s]*기억해\s*(?:줘|둬|주세요|줄래)?[.!?\s]*$/, "").trim(); if (content) return { text: "", calls: [{ name: "memory_archive_now", input: { title: content.slice(0, 20), content, quotes: [content] } }] }; }
+  }
   // 본인확인 정보 — 값은 대화에 오지 않는다. 맡겼다는 말이면 서버가 일하는 동안 남은 질문을 잇고, 지워 달라면 지운다
   if (/^본인정보를맡겼어요/.test(packed)) return { text: `네, 받았어요. 서버에서 진행할게요. 카카오톡 알림이 오면 승인만 해 주세요${mark}.`, calls: [] };
   if (/본인정보/.test(packed) && /지워|삭제/.test(packed)) return { text: "", calls: [{ name: "forget_identity", input: {} }] };
+  // 말로 멈추기 — 돌고 있는 일이 있고 멈춰 달라는 말이면 한 줄(앞으로 할 일) 뒤 stop_work. 멈춘 것 · 닫은 것 · 안 할 것은 서비스가 붙인다
+  if (state.includes("[돌고 있는 일]") && /멈춰|그만|중단|취소해/.test(packed)) return { text: `네, 바로 멈출게요${mark}.`, calls: [{ name: "stop_work", input: {} }] };
+  // 사진 · 파일을 받았다 — 무엇을 받았는지만 말한다(가짜 AI 는 그림을 읽지 못한다)
+  if (sentFiles.length) { const images = sentFiles.filter(block => block.type === "image").length, files = sentFiles.length - images; return { text: `${[images ? `사진 ${images}장` : "", files ? `파일 ${files}개` : ""].filter(Boolean).join(", ")}을 받았어요${mark}.`, calls: [] }; }
   // 대기 중인 승인 요청 — 손님 말이 그 요청의 답이면 넘긴다(요청이 없으면 넘기지 않는다)
   const waiting = (state.match(/\[대기 중인 승인 요청\] (login|otp|browser|approve|choice) · "([^"]*)"/) ?? []).slice(1);
   if (waiting.length) {
@@ -290,6 +333,22 @@ function talkScript(body, system) {
   if (docTools && boardHit && amounts.length) return { text: "", calls: [{ name: "prepare_documents", input: { board: boardHit[1], tables: [{ item: boardHit[2], columns: ["날짜", "쓴 곳", "금액"], rows: amounts }] } }] };
   const boardAny = [...history.matchAll(/서류 목록 board (\S+):/g)].at(-1);
   if (docTools && boardAny && /묶어/.test(packed)) return { text: "", calls: [{ name: "bundle_documents", input: { board: boardAny[1] } }] };
+  // 예약 — '매주 월요일 9시에 … 해 줘' 같은 말이고 예약 초안 도구가 열려 있으면(운영자 + TALK_SCHEDULE_ENABLED) 초안만 쓴다. 확정은 손님의 [예약하기] 단추
+  const scheduleTool = (body.tools ?? []).some(tool => tool?.name === "draft_schedule");
+  const when = packed.match(/(매일|매주|매달)(?:([월화수목금토일])요일)?(?:(\d{1,2})일)?(오전|오후)?(\d{1,2})시/);
+  if (scheduleTool && when && request) {
+    const [, every, day, monthday, half, hourText] = when;
+    const hour = (Number(hourText) % 12) + (half === "오후" ? 12 : 0) || (half === "오전" ? 0 : Number(hourText));
+    const at = `${String(hour).padStart(2, "0")}:00`;
+    const rule = every === "매일" ? { freq: "daily", at } : every === "매달" ? { freq: "monthly", monthday: Number(monthday ?? 1), at } : { freq: "weekly", days: [1 + "월화수목금토일".indexOf(day ?? "월")], at };
+    const task = said.replace(/^.*?\d{1,2}시(?:에|마다)?\s*/, "").trim() || said;
+    return { text: "", calls: [{ name: "draft_schedule", input: { name: task.replace(/\s*(해\s*줘|해\s*주세요|부탁해)\s*$/, "").slice(0, 20) || "예약한 일", task, rule } }] };
+  }
+  // 결과물 만들기(lib/artifacts/talk.ts — 결과물 스위치를 켠 운영자에게만 도구가 온다): 미니앱 · 문서 · 그림 부탁이면 그 도구를 부른다(만들면 차례가 끝난다 — 결과 걸음이 없다)
+  const offered = name => (body.tools ?? []).some(tool => tool?.name === name);
+  if (offered("make_miniapp") && /미니앱|장부|대시보드|예약표/.test(packed)) return { text: "", calls: [{ name: "make_miniapp", input: { title: /장부/.test(packed) ? "매출 장부" : "할 일 목록", request: said, emoji: /장부/.test(packed) ? "📒" : "✅" } }] };
+  if (offered("make_document") && /문서|PPT|ppt|워드|엑셀|PDF|pdf/.test(packed)) return { text: "", calls: [{ name: "make_document", input: { title: "행사 안내", format: /PPT|ppt/.test(packed) ? "pptx" : /워드/.test(packed) ? "docx" : /엑셀/.test(packed) ? "xlsx" : "pdf", request: said } }] };
+  if (offered("make_image") && /이미지|그림|포스터/.test(packed)) return { text: "", calls: [{ name: "make_image", input: { title: "가게 포스터", request: said, shape: "portrait" } }] };
   if ((named || namedSoon) && request) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: named ? "신청서를 채우고 제출 앞에서 멈출게요." : "", title: `${named ? named[0] : namedSoon} 신청`, emoji: "📝", hint_recipe: named ? named[0] : namedSoon } }] };
   // 설명서 없는 자유 과제 — 말에 https 주소가 있고 부탁이면 그 주소에서 바로 시작한다
   const link = said.match(/https:\/\/[^\s]+/);

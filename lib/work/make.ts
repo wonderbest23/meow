@@ -2,6 +2,7 @@ import { detectPii } from "../talk/pii";
 import { canMake } from "./intake";
 import { squash, type Fact, type WorkItem, type WorkTable } from "./types";
 import { buildXlsx, type XlsxCell } from "./xlsx";
+import { stripBidiControls } from "../text/bidi";
 
 /*
  * 서류 만들기 — '작성' 항목을 실제 파일(엑셀 · 워드)로 만든다. AI 를 부르지 않는 순수 조립이다.
@@ -48,7 +49,7 @@ export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordproc
 const tidy = (value: string, max = 300) => value.replace(/\s+/g, " ").trim().slice(0, max);
 /** 넣어도 되는 값 — 개인 식별 정보 모양이면 비운다(확인 필요로 남는다) */
 const safe = (value: string, max = 300) => { const text = tidy(value, max); return text && !detectPii(text) ? text : ""; };
-export const safeFileName = (value: string) => value.replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "서류";
+export const safeFileName = (value: string) => stripBidiControls(value).replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "서류";
 export const templateFor = (name: string): WorkTemplate => (/확인서|사유서|소명|경위서|설명서|계획서/.test(name) ? "statement" : "table");
 
 /** 서류의 내용(칸과 값) — 파일 형식과 상관없는 한 벌. 엑셀 · 워드 · PDF 가 같은 것을 그린다 */

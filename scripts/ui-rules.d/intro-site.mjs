@@ -6,6 +6,8 @@ import { introSiteRule } from "../ui-rules-intro-site.mjs";
 
 export default async function introSite({ page, BASE, width, mobile, check, violations, sleep }) {
   if (!mobile) return;
+  // 스크롤 · 키보드 · 기다리기가 있는 진짜 브라우저 창에서만 잰다(폴더 시험 scripts/ui-rules-folder.test.ts 의 가짜 창은 goto · $ · evaluate 뿐)
+  if (typeof page.waitForSelector !== "function" || !page.keyboard) return;
   await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await introSiteRule({ page, BASE, width, check, violations, sleep });
 }
