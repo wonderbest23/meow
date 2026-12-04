@@ -1097,8 +1097,15 @@ try {
      *   바깥 요청(fetch · 그림)은 정책에 막히며(네트워크까지 가지 않는다), 바깥 주소로 옮겨 가지 못하고(앱 틀이 about:srcdoc 그대로), 저장 칸 쓰기만 우리 화면에 넘어온다
      */
     if (width < WIDE) {
-      // 네트워크까지 간 요청 = 응답이 왔거나, 정책(CSP)이 아닌 까닭으로 실패한 것(.invalid 는 어디에도 닿지 않아 나갔다면 이름 찾기 실패가 곧 온다)
-      const at = `${width}px · 결과물(미니앱)`, sent = [], failed = new Map(), answered = new Set();
+      // 네트워크까지 간 요청 = 응답이 왔거나, 정책(CSP)이 아닌 까닭으로 실패한 것(.invalid 는 어디에도 닿지 않아 나갔다면 이름 찾기 실패가 곧 온다).
+      // 정책에 막힌 그림 요청은 puppeteer 실패 글이 비어 온다 — 크롬 개발자 도구(CDP)의 blockedReason "csp" 로 가린다(미리보기에서 잰 사실)
+      const at = `${width}px · 결과물(미니앱)`, sent = [], failed = new Map(), answered = new Set(), byCsp = new Set(), ids = new Map();
+      const cdp = await page.createCDPSession().catch(() => null);
+      if (cdp) {
+        await cdp.send("Network.enable").catch(() => {});
+        cdp.on("Network.requestWillBeSent", event => { if (/oneul-miniapp-leak\.invalid/.test(event.request.url)) ids.set(event.requestId, event.request.url); });
+        cdp.on("Network.loadingFailed", event => { if (ids.has(event.requestId) && event.blockedReason === "csp") byCsp.add(ids.get(event.requestId)); });
+      }
       const onSent = request => { if (/oneul-miniapp-leak\.invalid/.test(request.url())) sent.push(request.url()); };
       const onFailed = request => failed.set(request.url(), request.failure()?.errorText || "");
       const onAnswered = response => answered.add(response.url());
@@ -1107,7 +1114,7 @@ try {
       await page.waitForSelector("[data-artifact-card]", { timeout: 20000 }).catch(() => {});
       await page.waitForFunction(() => /probe-result/.test(document.querySelector("[data-fixture-state]")?.getAttribute("data-fixture-state") || ""), { timeout: 15000 }).catch(() => {});
       await sleep(1500);
-      page.off("request", onSent); page.off("requestfailed", onFailed); page.off("response", onAnswered);
+      page.off("request", onSent); page.off("requestfailed", onFailed); page.off("response", onAnswered); await cdp?.detach().catch(() => {});
       const got = await page.evaluate(() => {
         const card = document.querySelector("[data-artifact-card]"), frame = document.querySelector("[data-miniapp-frame]");
         if (!card || !frame) return null;
@@ -1144,8 +1151,8 @@ try {
         const inner = outer ? await outer.evaluate(() => document.getElementById("app")?.getAttribute("sandbox")).catch(() => null) : null;
         want(inner === "allow-scripts allow-forms", `앱 틀 sandbox="${inner}" ≠ "allow-scripts allow-forms"`);
         want(app && app.url() === "about:srcdoc", `앱 틀이 바깥 주소로 옮겨 갔어요(${app ? app.url() : "앱 틀 없음"})`);
-        const out = sent.filter(url => answered.has(url) || (failed.has(url) && !/BLOCKED_BY_CSP|ERR_ABORTED/.test(failed.get(url))));
-        want(!out.length, `바깥 요청이 네트워크로 나갔어요(${out.join(", ")} — ${out.map(url => failed.get(url) || "응답 받음").join(", ")})`);
+        const out = sent.filter(url => answered.has(url) || (failed.has(url) && !byCsp.has(url) && !/BLOCKED_BY_CSP|ERR_ABORTED/.test(failed.get(url))));
+        want(!out.length, `바깥 요청이 네트워크로 나갔어요(${out.map(url => `${url} — ${answered.has(url) ? "응답 받음" : failed.get(url) || "실패(까닭 없음)"}`).join(", ")})`);
         await check(page, "결과물(미니앱 카드 · 틀)", width);
       }
     }
