@@ -1,0 +1,32 @@
+import { getServerSupabase } from "../persistence";
+import { syntheticPreviewEnabled } from "../synthetic-preview";
+import { talkDailyTurnLimit } from "../talk/config";
+import { TALK_USAGE_BUCKET, usageWindow, type TalkUsage, type UsageReader } from "./usage";
+
+/*
+ * 오늘 사용량을 읽는 서버 쪽 길 — 내 설정(/plan/my)이 부른다.
+ *   한도    talkDailyTurnLimit() — 자율 채팅이 쓰는 값 그대로
+ *   쓴 양   공유 카운터 표(rate_limits)에서 이 계정의 오늘 줄을 읽기만 한다(횟수를 올리지 않는다 · 표를 새로 만들지 않았다).
+ *           공유 카운터가 꺼져 있으면(RATE_LIMIT_BACKEND 가 supabase 가 아님) 자율 채팅은 서버마다 따로 메모리로 세는데, 그 값은 밖에서 읽을 길이 없다 → null
+ *   미리보기 합성 미리보기(이 Mac · DB 없음)에서만 보기 값을 돌려준다(화면 모양 확인용 · source 가 "preview"). 운영에서는 나오지 않는다
+ */
+export const counterUsageReader: UsageReader = async (userId, window) => {
+  if (process.env.RATE_LIMIT_BACKEND?.trim() !== "supabase") return null;
+  const supabase = getServerSupabase();
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.from("rate_limits").select("count").eq("bucket", TALK_USAGE_BUCKET).eq("key", userId).eq("window_start", window.start.toISOString()).maybeSingle();
+    if (error) return null;
+    const count = (data as { count?: unknown } | null)?.count;
+    return typeof count === "number" ? count : 0;
+  } catch { return null; }
+};
+
+const PREVIEW_USED = 18;
+
+export async function readTalkUsage(userId: string, options: { now?: Date; reader?: UsageReader } = {}): Promise<TalkUsage> {
+  const now = options.now ?? new Date(), limit = talkDailyTurnLimit(), window = usageWindow(now);
+  if (!options.reader && syntheticPreviewEnabled()) return { limit, used: Math.min(PREVIEW_USED, limit), resetAt: window.resetAt, source: "preview" };
+  const used = await (options.reader ?? counterUsageReader)(userId, window).catch(() => null);
+  return used === null ? { limit, used: null, resetAt: null, source: "none" } : { limit, used, resetAt: window.resetAt, source: "counter" };
+}
