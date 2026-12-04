@@ -27,7 +27,8 @@
  *             사람을 더하면 그 묶음에 줄이 생기고 새로 열어도 남는다(이 기기 저장) · 검색이 걸러진다 · 지울 수 있다
  *      보관함 흰 바탕 · 나눔 단추 42(#F3F3F3) · 고른 칸 흰 34 · [미디어]를 누르면 바뀐다 · + 원 44(오른쪽 16 · 탭 줄 위 15) → 만들기 시트 3줄(88 · 타일 48) = 대화 초안 주소(?ask=)
  *      둘 다 375 · 412px 넘침 없음.
- *   ⑭ 기억(대화 상대 프로필 · 기억 하나)은 참고 앱 실측값 그대로(lib/talk/memory-measured.json — 엔진 · 문 · 탈퇴는 scripts/talk-memory.test.ts):
+ *   ⑭ 받아쓰기 🎤 · 전화 대행 — 실측 자리 · 크기의 🎤(음성이 꺼진 계정엔 없음), 번호와 부탁 → 승인 카드 → [걸기] → 머리줄 한 줄 → 결과 말풍선(scripts/ui-rules-voice-phone.mjs · 휴대폰 폭에서)
+ *   ⑮ 기억(대화 상대 프로필 · 기억 하나)은 참고 앱 실측값 그대로(lib/talk/memory-measured.json — 엔진 · 문 · 탈퇴는 scripts/talk-memory.test.ts):
  *      대화 머리줄 가운데(로고 · 이름) = 프로필 링크 · 대화에서 '…기억해' → 그 차례에 '기억해 둘게요' → 프로필 기억 칸에 카드 · '…잊어' → 카드가 사라진다.
  *      프로필  아래 탭 줄 없음 · ← 원 44(왼 16) · 로고 원 80(← 와 같은 위끝) · 이름 19 굵게 · 나눔 단추 42 #F3F3F3(고른 칸 흰 34 · 아이콘만 셋, 기억 칸이 골라져 열림) ·
  *              묶음 제목 18 굵게 · 날짜 줄 14 #999999 + 개수 12 #CCCCCC · 카드 #FAFAFA r20 좌우 16 사이 6 · 높이 78(제목 한 줄)/98(두 줄) · 제목 17 굵게 · 요약 14 #969696 한 줄
@@ -40,6 +41,7 @@
  */
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
+import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -373,7 +375,7 @@ async function at412(page, width, mobile, body) {
   await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(400);
 }
 /*
- * 규칙 ⑭ — 기억(참고 앱 실측 10 문서 12-2). 운영자 계정(syn-1 · 미리보기에서 TALK_MEMORY_ENABLED 켜짐)으로 대화 → 프로필 → 상세 → 잊어.
+ * 규칙 ⑮ — 기억(참고 앱 실측 10 문서 12-2). 운영자 계정(syn-1 · 미리보기에서 TALK_MEMORY_ENABLED 켜짐)으로 대화 → 프로필 → 상세 → 잊어.
  */
 const MEMORY_MEASURED = JSON.parse(readFileSync(new URL("../lib/talk/memory-measured.json", import.meta.url), "utf8"));
 const PROFILE_SCREEN = (kind, title) => `((M, kind, title) => {
@@ -1030,6 +1032,8 @@ try {
           // 다음 장면을 위해 다시 동의해 둔다
           await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }))`).catch(() => {});
         }
+        // 규칙 ⑭ — 받아쓰기 🎤 · 전화 대행(휴대폰 폭)
+        if (mobile) await voicePhoneRule({ page, BASE, width, check, violations, sleep });
       }
     }
     /*
@@ -1422,7 +1426,7 @@ try {
     if (mobile) await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
     // 규칙 ⑬ — 375(또는 틀 안 430) 화면으로 돌린 뒤 한 번. 412 는 함수 안에서 따로 잰다(위 375 · 412 반복 안에 두면 412 화면을 375 로 잰다)
     await peopleAndFiles(page, width, mobile);
-    // 규칙 ⑭ — 기억(대화 → 프로필 → 상세 → 잊어). 412 는 함수 안에서 따로 잰다
+    // 규칙 ⑮ — 기억(대화 → 프로필 → 상세 → 잊어). 412 는 함수 안에서 따로 잰다
     await talkMemory(page, width, mobile);
     await context.close();
   }

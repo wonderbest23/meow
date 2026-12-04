@@ -26,6 +26,8 @@ export type AiExempt = { path: string; why: string };
 export const AI_CONSENT_ROUTES: readonly AiRoute[] = [
   { path: "/api/talk", methods: ["POST"], what: "자율 채팅 한 마디" },
   { path: "/api/talk/memory-archive", methods: ["POST"], what: "자율 채팅 기억 정리(대화 한 덩어리 → 기억 하나)" },
+  { path: "/api/talk/call", methods: ["POST"], what: "전화 대행(업체의 AI 가 상대와 통화)" },
+  { path: "/api/talk/voice", methods: ["POST"], what: "음성 대화 시작 · 끝(말은 /api/talk 로)" },
   { path: "/api/plan/chat", methods: ["POST"], what: "사업 기획 대화" },
   { path: "/api/plan/chat/comment", methods: ["POST"], what: "대화 보조(첫 설명 의견)" },
   { path: "/api/plan/chat/read", methods: ["POST"], what: "첫 문장 읽기" },
@@ -86,6 +88,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/consent/ai", why: "동의 · 철회 자체 — AI 를 부르지 않는다(철회 때 대행 작업을 멈추려고 같은 파일의 stopAgentRun 을 가져올 뿐)" },
   { path: "/api/talk/history", why: "대화 기록 받기 · 기기에만 있던 말 올리기(서버 저장소 — AI 를 부르지 않는다). AI 로 가는 말은 /api/talk 에서 동의를 먼저 거친다" },
   { path: "/api/talk/documents", why: "서류 묶음(zip) 내려받기(GET) — AI 를 부르지 않는다" },
+  { path: "/api/talk/calls", why: "음성 단추 · 전화 대행을 보일지 읽기(GET · 세 값) — AI 를 부르지 않는다" },
   { path: "/api/talk/status", why: "대화 입구를 보일지 읽기(GET · 두 값) — AI 를 부르지 않는다" },
   { path: "/api/talk/memories", why: "기억 목록 · 날짜별 개수 읽기(GET — 서버 저장소, AI 를 부르지 않는다). 기억을 만드는 AI 는 /api/talk 안에서 동의를 먼저 거친다" },
   { path: "/api/talk/memories/[path]", why: "기억 하나 보기 · 고치기 · 지우기(손님이 직접 — 서버 저장소, AI 를 부르지 않는다)" },

@@ -436,7 +436,7 @@ async function main() {
     for (const line of store.match(/^import .*$/gm) ?? []) assert.ok(/^import type /.test(line) || /from "(\.\/memory-view|@supabase\/supabase-js)"/.test(line), `memory-supabase 가 값을 가져오는 줄: ${line}`);
   });
 
-  await rule("l) 화면 값 = 실측 표(lib/talk/memory-measured.json) — 계산된 값은 ui-rules ⑭ 가 미리보기에서 잰다 · 재지 못한 단추는 넣지 않는다", () => {
+  await rule("l) 화면 값 = 실측 표(lib/talk/memory-measured.json) — 계산된 값은 ui-rules ⑮ 가 미리보기에서 잰다 · 재지 못한 단추는 넣지 않는다", () => {
     const M = JSON.parse(read("lib/talk/memory-measured.json"));
     const css = read("app/plan/talk/profile/profile.module.css").toLowerCase();
     const rule = (selector: string) => { const at = css.indexOf(`\n${selector} {`); assert.ok(at >= 0, `${selector} 규칙이 없다`); return css.slice(at, css.indexOf("}", at)); };

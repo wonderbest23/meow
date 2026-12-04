@@ -78,8 +78,8 @@
 
 /* 입력창 — 언제나 열려 있다 */
 .dock { position: relative; flex: none; box-sizing: border-box; width: 100%; padding: 0 16px 5px; }
-.composer { position: relative; z-index: 5; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "plus text send"; align-items: center; min-height: 48px; margin: 0; padding-left: 0; padding-right: 6px; border: 0; border-radius: 24px; background: #eaeaea; }
-.composer[data-multi] { grid-template-areas: "text text text" "plus . send"; align-items: end; padding-top: 2px; padding-bottom: 6px; }
+.composer { position: relative; z-index: 5; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "plus text mic send"; align-items: center; min-height: 48px; margin: 0; padding-left: 0; padding-right: 6px; border: 0; border-radius: 24px; background: #eaeaea; }
+.composer[data-multi] { grid-template-areas: "text text text text" "plus . mic send"; align-items: end; padding-top: 2px; padding-bottom: 6px; }
 .plus { grid-area: plus; display: grid; place-items: center; height: 48px; padding-left: 16px; padding-right: 10px; border: 0; background: none; color: #000000; cursor: pointer; }
 .plus svg { width: 22px; height: 22px; }
 .composer[data-multi] .plus { height: 35px; }
@@ -88,6 +88,10 @@
 .composer > textarea:first-child { padding-left: 16px; }
 .stage .composer textarea:is(:focus, :focus-visible) { border: 0; outline: 0; background: transparent; box-shadow: none; }
 .composer textarea::placeholder { color: #bbbbbb; }
+/* 받아쓰기 🎤 — 참고 앱 실측(lib/talk/measured-voice.json): 누르는 자리 44×48 · 검정 선 마이크 24 · 원 왼쪽 5. 음성이 꺼진 계정에는 없다(app/plan/talk/TalkVoice.tsx) */
+.mic { grid-area: mic; display: grid; place-items: center; width: 44px; height: 48px; margin-right: 5px; padding: 0; border: 0; background: none; color: #000000; cursor: pointer; }
+.mic svg { width: 24px; height: 24px; }
+.composer[data-multi] .mic { height: 35px; }
 .send { grid-area: send; position: relative; display: grid; place-items: center; width: 35px; height: 35px; padding: 0; border: 0; border-radius: 50%; background: #000000; color: #ffffff; cursor: pointer; }
 .send svg { width: 20px; height: 20px; }
 .send:not([data-on]) { opacity: .35; cursor: default; }
@@ -182,7 +186,7 @@
 
 /* 어두운 화면 테마 — 참고 앱 실측은 밝은 화면만이라, 어두운 테마에서는 같은 자리에 --app-* 토큰을 쓴다 */
 :global(html[data-app-theme="dark"]) .stage :is(.ai, .typing, .band, .composer) { background: var(--app-raised); color: var(--app-text); }
-:global(html[data-app-theme="dark"]) .stage :is(.composer textarea, .plus, .receipt, .when) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage :is(.composer textarea, .plus, .mic, .receipt, .when) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage :is(.chip, .menu, .rewind, .attach, .latest) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .rewindRow button { background: var(--app-raised); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .send { background: var(--app-inverse); color: var(--app-on-inverse); }
