@@ -3,6 +3,7 @@ import { runnerConfig } from "./remote/config";
 import { agentRemoteStatus, type AgentDeps, type AgentIdentity, type AgentResult } from "./remote/service";
 import { ownerAlias } from "./remote/token";
 import { liveVaultRows } from "./vault-api";
+import { noteDisconnect } from "./vault-log-api";
 import type { SealedStore } from "./vault-sealed/store";
 
 /*
@@ -12,7 +13,8 @@ import type { SealedStore } from "./vault-sealed/store";
  *   끊기     로그인한 본인의 그 서비스 줄을 실제로 지운다 — 내 것을 지우는 일이라 운영자 문은 걸지 않는다
  * 손님에게 가는 것은 서비스 이름 · 설명 · 상태와 연결한 때 · 마지막으로 쓴 때뿐이다. 암호문 · 가명 · 줄 번호 · 로그인 주소는 가지 않는다.
  */
-export type ConnectionDeps = Pick<AgentDeps, "env" | "isOperator"> & { vault: SealedStore | null; now?: () => Date };
+/** vaultLog: 금고 사용 기록 — 끊으면 '끊음' 한 줄(없으면 적지 않는다) */
+export type ConnectionDeps = Pick<AgentDeps, "env" | "isOperator" | "vaultLog"> & { vault: SealedStore | null; now?: () => Date };
 export type ConnectionRow = PublicConnection & { connected: boolean; connectedAt: string | null; lastUsedAt: string | null };
 
 const fail = (status: number, code: string, message: string): AgentResult<never> => ({ status, body: { error: { code, message } } });
@@ -43,7 +45,13 @@ export async function disconnectConnection(identity: AgentIdentity | null, conne
   try {
     const own = await ownRows(identity, deps);
     let removed = 0;
-    for (const row of own?.rows ?? []) if (connectionForSite(row.site)?.id === connection.id) removed += await deps.vault.remove(own!.owner, row.id);
+    for (const row of own?.rows ?? []) {
+      if (connectionForSite(row.site)?.id !== connection.id) continue;
+      const gone = await deps.vault.remove(own!.owner, row.id);
+      removed += gone;
+      // 끊음 한 줄 — 지운 뒤에 적는다(기록 실패로 끊기를 막지 않는다)
+      if (gone > 0) await noteDisconnect(deps.vaultLog?.(), deps.env, own!.owner, row.site, deps.now?.() ?? new Date());
+    }
     return { status: 200, body: { ok: true, removed } };
   } catch { return fail(502, "AGENT_VAULT_UNAVAILABLE", "지금은 끊지 못했어요. 잠시 후 다시 눌러 주세요."); }
 }

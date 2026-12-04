@@ -1,5 +1,5 @@
 import { connectionStartable, findConnection } from "../connections";
-import { cleanIdentity, type IdentityPart } from "../identity";
+import { cleanIdentity, IDENTITY_SITE, type IdentityPart } from "../identity";
 import { findRecipe } from "../recipes";
 import { ACTIVITY_LABELS } from "../run/activity";
 import { checkUrl } from "../run/net-guard";
@@ -10,6 +10,8 @@ import type { AgentRecipe, AgentVault, VaultKey } from "../types";
 import { autoVault, koreaToday, VAULT_INPUT, withTyped } from "../vault";
 import { liveVaultRows } from "../vault-api";
 import type { SealedStore } from "../vault-sealed/store";
+import { noteDisconnect } from "../vault-log-api";
+import type { VaultLogStore } from "../vault-log-store";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import { dailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
@@ -50,6 +52,8 @@ export type AgentDeps = {
   readAutonomy?(ownerHash: string): Promise<AutonomyLevel | string | null>;
   /** 금고 저장소(암호문만) — 본인확인 정보를 받았는지 보고 · 지우는 데 쓴다. 없으면 '받지 않음' */
   vaultStore?: () => SealedStore | null;
+  /** 금고 사용 기록(끊음 한 줄 — lib/agent/vault-log-api.ts noteDisconnect). 없으면 적지 않는다 */
+  vaultLog?: () => VaultLogStore | null;
   /** 알림 받을 손님을 다시 찾는 봉인된 표(lib/notify-work/handle.ts) — 작업 서버는 열지 못하고 상태가 바뀔 때 그대로 돌려준다. 없으면 알림 없이 돈다 */
   noticeHandle?: (userId: string, owner: string) => Promise<string | null>;
   /** 작업을 시작(또는 이미 돌던 작업에 다시 붙음)했을 때 — AI 동의 기록에 작업 번호를 남겨 철회하면 멈춘다(lib/consent/ai-consent-service.ts) */
@@ -280,6 +284,7 @@ export async function removeAgentIdentity(identity: AgentIdentity | null, deps: 
   try {
     let removed = 0;
     for (const row of await identityRows(store, pass.owner, deps.now?.() ?? new Date())) removed += await store.remove(pass.owner, row.id);
+    if (removed > 0) await noteDisconnect(deps.vaultLog?.(), deps.env, pass.owner, IDENTITY_SITE, deps.now?.() ?? new Date());
     return { status: 200, body: { removed: removed > 0 } };
   } catch { return fail(502, "AGENT_VAULT_UNAVAILABLE", "지금은 지우지 못했어요. 잠시 후 다시 해 주세요."); }
 }

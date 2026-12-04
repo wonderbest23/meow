@@ -13,6 +13,8 @@ import { keyRingFrom, VAULT_KEY_ENV } from "../../../lib/agent/vault-sealed/cryp
 import { RemoteSealedStore, vaultApiUrl } from "../../../lib/agent/vault-sealed/remote-store";
 import { MemorySealedStore, type SealedStore } from "../../../lib/agent/vault-sealed/store";
 import { SealedVault } from "../../../lib/agent/vault-sealed/vault";
+import { VAULT_LOG_ENV, vaultLogEnabled } from "../../../lib/agent/vault-log";
+import { loggedAccess, loggedSaveIdentity, remoteVaultLog, type VaultLogSink } from "../../../lib/agent/vault-log-access";
 import { claudeCall } from "../claude-client";
 import { FAKE_SITE_PORT, startFakeSite } from "../fake-site";
 import { LocalChromeDriver } from "../local-chrome-driver";
@@ -43,6 +45,12 @@ export function createSealedStore(env: Env = {}): { store: SealedStore; kind: "r
   if (!raw) return { store: new MemorySealedStore(), kind: "memory" };
   const url = vaultApiUrl(raw, env[VERIFY_ENV] === "1");
   return url && env.AGENT_RUNNER_KEY ? { store: new RemoteSealedStore({ url, key: env.AGENT_RUNNER_KEY }), kind: "remote" } : null;
+}
+
+/** 금고 사용 기록을 보낼 곳 — 금고 API 와 같은 주소 아래 /log(AGENT_VAULT_API_URL + 같은 열쇠). 주소가 없으면 null */
+export function createVaultLogSink(env: Env = {}, fetcher?: typeof fetch): VaultLogSink | null {
+  const url = vaultApiUrl(env[VAULT_API_URL_ENV], env[VERIFY_ENV] === "1");
+  return url && env.AGENT_RUNNER_KEY ? remoteVaultLog({ url, key: env.AGENT_RUNNER_KEY, ...(fetcher ? { fetch: fetcher } : {}) }) : null;
 }
 
 export const EVENT_API_URL_ENV = "AGENT_EVENT_API_URL";
@@ -150,7 +158,14 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   // 검증 전용: AGENT_FAKE_APPROVE=manual 이면 가짜 간편인증이 저절로 승인되지 않는다(시험이 fake.approve() 로 승인한다)
   const fake = config.verify ? await startFakeSite(fakePort, "plain", { autoApprove: env.AGENT_FAKE_APPROVE !== "manual" }) : null;
   const call = config.brain === "claude" ? claudeCall() : null;
-  const sealedFor = vault ? (owner: string): SealedAccess => vault.forCustomer(owner) : undefined;
+  // 금고 사용 기록(AGENT_VAULT_LOG_ENABLED=1 · 기본 꺼짐) — 값을 쓰기 전에 오늘창업 서버에 한 줄, 못 남기면 금고를 쓰지 않는다(lib/agent/vault-log-access.ts)
+  const vaultLog = vault ? createVaultLogSink(env) : null;
+  if (vault && vaultLogEnabled(env) && !vaultLog) console.warn(`주의: ${VAULT_LOG_ENV}=1 인데 ${VAULT_API_URL_ENV} 가 없어요 — 사용 기록을 남길 곳이 없어 금고를 쓰지 않아요`);
+  const sealedFor = vault ? (owner: string, runId?: string): SealedAccess => {
+    const access = vault.forCustomer(owner);
+    if (!vaultLogEnabled(env)) return access;
+    return loggedAccess(access, vaultLog ?? (async () => { throw new Error("no log"); }), { owner, runId: runId ?? null });
+  } : undefined;
 
   // 주소 규칙 — 글자(https 공개 주소만) + 이름 풀이(내부 주소로 풀리는 이름은 막는다). 검증 전용 스위치에서는 가짜 사이트(내 컴퓨터)만 더 열린다
   const gate = { local: fake ? [fakeHost] : [], self: [...(config.selfHosts ?? []), ...config.allowedOrigins.map((origin) => origin.replace(/^https?:\/\//, "").replace(/:\d+$/, "")).filter((host) => host.includes(".") && !/^[\d.]+$/.test(host))] };
@@ -173,7 +188,10 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   const core = new RunnerCore({
     config, log, ledgerFor: dayLedgers(dataDir), summaries: fileSummaries(dataDir), sealedFor, resolveHost,
     // 본인확인 정보 — 금고가 켜져 있을 때만 받는다(잠그는 열쇠는 이 서버에만 있다)
-    ...(vault ? { saveIdentity: async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); } } : {}),
+    ...(vault ? { saveIdentity: (() => {
+      const save = async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); };
+      return vaultLogEnabled(env) ? loggedSaveIdentity(save, vaultLog ?? (async () => { throw new Error("no log"); })) : save;
+    })() } : {}),
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     ...(events.notify ? { notify: events.notify } : {}),
     ...(createRtc ? { createRtc } : {}),
