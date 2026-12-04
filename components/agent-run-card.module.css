@@ -84,7 +84,7 @@
 .window { position: relative; width: 100%; height: clamp(200px, calc(64dvh - 320px), 460px); min-width: 0; overflow: hidden; border-radius: 8px; }
 .window .screen { position: relative; max-width: 100%; }
 .window .screen img { position: absolute; left: 0; top: 0; max-width: none; object-fit: fill; will-change: transform; }
-.zoomRow { display: flex; justify-content: flex-end; margin: -4px 0; }
+.zoomRow { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: -4px 0; }
 .zoom { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 1px solid var(--app-line-strong); border-radius: 999px; background: var(--app-surface); color: var(--app-text); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
 .zoom::after { content: ""; position: absolute; inset: -4px; }
 .zoom:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }

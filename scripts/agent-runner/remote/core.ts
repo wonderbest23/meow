@@ -1,6 +1,8 @@
 import { connectionGuide, connectionStartable, findConnection, type AgentConnection } from "../../../lib/agent/connections";
 import { cleanIdentity, type IdentityFacts } from "../../../lib/agent/identity";
 import { findRecipe } from "../../../lib/agent/recipes";
+import { BROWSER_GONE, CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, HANDOVER_TIMING } from "../../../lib/agent/remote/handover";
+import { LIVE_INPUT_LIMITS, LIVE_INPUTS, parseHumanInput } from "../../../lib/agent/remote/input";
 import { AGENT_KEY_HEADER, runnerKeyMatches, usableRunnerKey, verifyLiveToken } from "../../../lib/agent/remote/token";
 import { CLAUDE_BRAIN_MODEL } from "../../../lib/agent/run/claude-brain";
 import { createConnectBrain } from "../../../lib/agent/run/connect-brain";
@@ -35,10 +37,12 @@ import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
  *     state 에는 글이 없다(걸음 글 · 넘김 안내 · 결과 요약을 싣지 않는다 — 시각 · 상태 · 까닭 이름뿐). seenAt 은 손님 화면이 마지막으로 붙어 있던 시각(지금 붙어 있으면 지금).
  *     GET /runs/:id 답에도 seenAt 이 있다(미뤄 둔 알림을 보내기 직전에 오늘창업 서버가 다시 묻는다).
  *   손님 기기 — WebSocket /runs/:id/live?token=<입장권>. 입장권이 그 작업 것이고 owner 가 같을 때만. Origin 은 허용 목록에 있어야 한다
- *     서버 → 기기: {event:"state"|"frame"|"fields", data} — 붙자마자 지금 상태 · 마지막 화면 · 입력칸 자리
- *     기기 → 서버: {type:"input", input:{type:"tap"|"text"|"key"|"scroll", …}}(좌표는 0~1 비율) · {type:"answer", requestId, answer:{action, …}, saveLogin} · {type:"resume", saveLogin}(예전 화면)
+ *     서버 → 기기: {event:"hello", data:{v, tick, inputs}} 를 맨 먼저(예전 화면은 모르는 사건이라 버린다) → {event:"state"|"frame"|"fields", data} — 지금 상태 · 마지막 화면 · 입력칸 자리
+ *                  {event:"tick"} 20초마다(살아 있음 — 정지 화면이라 프레임이 없어도 기기가 통로를 검사할 수 있다)
+ *     기기 → 서버: {type:"input", input:{type:"tap"|"down"|"move"|"up"|"text"|"key"|"scroll"|"paste", …}}(좌표는 0~1 비율 · 표는 lib/agent/remote/input.ts) · {type:"answer", requestId, answer:{action, …}, saveLogin} · {type:"resume", saveLogin}(예전 화면)
+ *       입력은 한 줄로 차례대로 브라우저에 넣는다 — 밀린 move 는 최신 하나만. 붙여넣기는 비밀 칸(비밀번호)이면 128자까지. 누른 채 끊긴 기기는 뗀 것으로 마무리한다(up)
  *     (웹 쪽 lib/agent/remote/live.ts 의 remoteLive 와 같은 모양)
- *     입장권이 만료되면 4401 로 끊는다 — 기기는 새 입장권으로 다시 붙는다
+ *     입장권이 만료되면 4401 로 끊는다 — 기기는 새 입장권으로 다시 붙는다. 작업이 끝나면 4410 "ended", 서버 브라우저가 죽으면 작업을 멈추고 4410 "browser_gone"(기기는 다시 붙지 않는다)
  *
  * 로그는 요청 한 줄(방법 · 경로 모양 · 상태 · 걸린 시간 · runId)과 작업 시작 · 끝 한 줄뿐이다.
  * 화면 프레임 · 키 입력 · 열쇠 · 입장권 · 사업 정보 값 · 손님 번호 · AI 응답은 로그에 쓰지 않는다.
@@ -127,7 +131,7 @@ export function memorySummaries(): SummaryStore {
 
 export type Frame = { data: string; width: number; height: number };
 export type FieldRect = { x: number; y: number; w: number; h: number; secret: boolean };
-export type RemoteDriver = BrowserDriver & { size?: { width: number; height: number }; lastFrame?: Frame | null; editableRects?: () => Promise<FieldRect[]> };
+export type RemoteDriver = BrowserDriver & { size?: { width: number; height: number }; lastFrame?: Frame | null; editableRects?: () => Promise<FieldRect[]>; /** 지금 입력 자리가 비밀 칸(비밀번호)인가 — 붙여넣기 128자 상한에 쓴다. 모르면 비밀 칸으로 본다 */ focusedSecret?: () => Promise<boolean> };
 export type Viewport = { width: number; height: number };
 export type Cancel = () => void;
 
@@ -138,7 +142,7 @@ export type CoreDeps = {
   ledgerFor: (day: string) => LedgerStore;
   summaries: SummaryStore;
   /** 브라우저 하나 — dispose 는 프로필 · 작업 폴더를 지운다 */
-  createDriver: (input: { runId: string; owner: string; viewport: Viewport; onFrame: (frame: Frame) => void }) => Promise<{ driver: RemoteDriver; dispose: () => Promise<void> }>;
+  createDriver: (input: { runId: string; owner: string; viewport: Viewport; onFrame: (frame: Frame) => void; /** 브라우저가 스스로 죽었다(닫지 않았는데 끊김) — 작업을 멈추고 기기에 4410 browser_gone */ onGone: () => void }) => Promise<{ driver: RemoteDriver; dispose: () => Promise<void> }>;
   /** recipe 는 참고 메모 — 자유 과제에는 없다. allow 는 과제의 사이트 */
   createBrain: (input: { runId: string; recipe?: AgentRecipe; task: AgentTask; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
   /** 이름이 어느 주소로 풀리는지(DNS) — 내부 주소로 풀리는 이름을 막는 데 쓴다. 없으면 글자 규칙만 본다(시험) */
@@ -175,10 +179,12 @@ const NOTICE_HANDLE = /^n1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{20,360}$/;
 export type HttpRequest = { method: string; path: string; headers: Record<string, string | string[] | undefined>; body: () => Promise<unknown> };
 export type HttpReply = { status: number; body: unknown };
 /** 손님 기기로 가는 통로 하나(WebSocket) */
-export type LiveSink = { send(message: { event: "state" | "frame" | "fields"; data: unknown }): void; close(code: number, reason: string): void };
+export type LiveSink = { send(message: { event: "state" | "frame" | "fields" | "hello" | "tick"; data: unknown }): void; close(code: number, reason: string): void };
 
-export const CLOSE_TOKEN_EXPIRED = 4401;
-export const CLOSE_RUN_ENDED = 4410;
+export { CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED };
+/** 붙자마자 기기에 알리는 것 — 받는 입력 · 살아 있음 신호 간격. 예전 작업 서버는 보내지 않는다(기기는 그때 예전 입력만 쓴다) */
+export const LIVE_HELLO = { v: 2, tick: HANDOVER_TIMING.heartbeatMs, inputs: [...LIVE_INPUTS] };
+export const BROWSER_GONE_REASON = "서버 브라우저가 닫혀서 멈췄어요";
 export const RESTART_REASON = "서버가 다시 시작돼 멈췄어요";
 export const HANDOFF_TIMEOUT_REASON = "기다리는 시간이 지나서 닫았어요. 다시 시작해 주세요";
 const RUN_ID = /^run-[0-9a-f]{20}$/;
@@ -196,6 +202,10 @@ type Live = {
   sinks: Set<LiveSink>; handoffTimer: Cancel | null; wallTimer: Cancel | null; fieldsTimer: ReturnType<typeof setInterval> | null; lastFields: string;
   /** 알림 — 봉인된 표(없으면 알리지 않는다) · 마지막으로 알린 상태 · 손님 화면이 마지막으로 붙어 있던 시각 */
   notify: string | null; notified: string; seenAt: number | null;
+  /** 서버 브라우저가 스스로 죽었다 — 통로를 4410 browser_gone 으로 끊는다 */
+  gone: boolean;
+  /** 손님 입력 줄 — 차례대로 넣는다. moveSlot: 아직 넣지 않은 move(새 move 가 오면 이것을 바꾼다) · pressed: 누른 채인 기기와 마지막 자리 */
+  inputs: Promise<void>; moveSlot: { input: HumanInput } | null; pressed: { sink: LiveSink; x: number; y: number } | null;
 };
 
 const header = (headers: HttpRequest["headers"], name: string) => { const value = headers[name]; return Array.isArray(value) ? value[0] : value; };
@@ -221,15 +231,8 @@ export function cleanViewport(raw: unknown): Viewport {
   return { width: side(input.width, 320, 1280, 412), height: side(input.height, 480, 1600, 640) };
 }
 
-/** 비율 좌표(0~1)를 화면 픽셀로 — 모양이 틀린 입력은 버린다(개발용 server.ts 와 같은 모양) */
-export function toHumanInput(body: Record<string, unknown>, size: Viewport): HumanInput | null {
-  const unit = (value: unknown) => (typeof value === "number" && value >= 0 && value <= 1 ? value : null);
-  if (body.type === "tap") { const x = unit(body.x), y = unit(body.y); return x === null || y === null ? null : { type: "tap", x: Math.round(x * size.width), y: Math.round(y * size.height) }; }
-  if (body.type === "text") return typeof body.text === "string" && body.text.length > 0 && body.text.length <= 200 ? { type: "text", text: body.text } : null;
-  if (body.type === "key") return typeof body.key === "string" && body.key.length <= 20 ? { type: "key", key: body.key } : null;
-  if (body.type === "scroll") { const x = unit(body.x) ?? 0.5, y = unit(body.y) ?? 0.5; const dx = typeof body.dx === "number" && Math.abs(body.dx) <= 5000 ? body.dx : 0; return typeof body.dy === "number" && Math.abs(body.dy) <= 5000 ? { type: "scroll", dy: body.dy, dx, x: Math.round(x * size.width), y: Math.round(y * size.height) } : null; }
-  return null;
-}
+/** 비율 좌표(0~1)를 화면 픽셀로 — 모양이 틀린 입력은 버린다(표는 lib/agent/remote/input.ts — 개발용 server.ts 도 같은 것을 쓴다) */
+export function toHumanInput(body: Record<string, unknown>, size: Viewport): HumanInput | null { return parseHumanInput(body, size); }
 
 export class RunnerCore {
   private readonly live = new Map<string, Live>();
@@ -396,8 +399,8 @@ export class RunnerCore {
     this.slots.set(id, owner);
 
     try {
-      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null } as unknown as Live;
-      const made = await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.broadcast(live, { event: "frame", data: frame }) });
+      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null } as unknown as Live;
+      const made = await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.broadcast(live, { event: "frame", data: frame }), onGone: () => this.browserGone(live) });
       live.driver = made.driver;
       const { connect } = plan;
       live.run = new AgentRun({
@@ -418,7 +421,7 @@ export class RunnerCore {
           this.live.delete(id); this.slots.delete(id);
           this.deps.summaries.put(this.publicState(live, state));
           this.emit(live, state);
-          for (const sink of live.sinks) sink.close(CLOSE_RUN_ENDED, "ended");
+          for (const sink of live.sinks) sink.close(CLOSE_RUN_ENDED, live.gone ? BROWSER_GONE : "ended");
           live.sinks.clear();
           await made.dispose().catch(() => {});
           const usd = meter.current?.usd ?? 0;
@@ -436,6 +439,40 @@ export class RunnerCore {
       this.slots.delete(id); this.live.delete(id); meter.end();
       return { status: 500, body: { error: "server_error" } };
     }
+  }
+
+  /** 서버 브라우저가 스스로 죽었다 — 작업을 멈춘다(통로는 onEnd 가 4410 browser_gone 으로 끊는다). 기기는 다시 붙지 않는다 */
+  private browserGone(live: Live) {
+    if (live.gone || !this.live.has(live.id)) return;
+    live.gone = true;
+    this.deps.log(`browser gone run=${live.id}`);
+    void live.run.stop(BROWSER_GONE_REASON);
+  }
+
+  /**
+   * 손님 입력을 한 줄로 — 앞 입력이 브라우저에 다 들어간 뒤 다음 것. 밀린 move 는 최신 하나만 남긴다(브라우저가 따라오는 만큼만).
+   * 붙여넣기는 비밀 칸이면 128자까지 — 넘으면 넣지 않는다. 글은 브라우저에 넣고 버린다(로그 · 상태 · 기록에 없다)
+   */
+  private enqueue(live: Live, input: HumanInput, sink: LiveSink) {
+    if (input.type === "down") live.pressed = { sink, x: input.x, y: input.y };
+    else if (input.type === "up") live.pressed = null;
+    else if (input.type === "move" && live.pressed) live.pressed = { sink, x: input.x, y: input.y };
+    if (input.type === "move") {
+      if (live.moveSlot) { live.moveSlot.input = input; return; }
+      const slot = { input };
+      live.moveSlot = slot;
+      live.inputs = live.inputs.then(async () => { if (live.moveSlot === slot) live.moveSlot = null; await this.applyInput(live, slot.input); });
+      return;
+    }
+    live.moveSlot = null;
+    live.inputs = live.inputs.then(() => this.applyInput(live, input));
+  }
+  private async applyInput(live: Live, input: HumanInput) {
+    try {
+      if (input.type === "paste" && input.text.length > LIVE_INPUT_LIMITS.pasteSecret && await (live.driver.focusedSecret?.() ?? Promise.resolve(false)).catch(() => true)) return;
+      // 사람이 필요한 순간에만 받는다(엔진이 확인)
+      await live.run.humanInput(input);
+    } catch { /* 브라우저가 바쁘거나 닫힘 — 입력 하나를 버린다 */ }
   }
 
   private clearTimers(live: Live) {
@@ -526,10 +563,22 @@ export class RunnerCore {
     }
     live.sinks.add(sink);
     live.seenAt = this.now();
+    // 맨 먼저 이 서버가 받는 입력 · 살아 있음 간격을 알린다 — 예전 화면은 모르는 사건이라 버린다
+    sink.send({ event: "hello", data: LIVE_HELLO });
     sink.send({ event: "state", data: this.publicState(live) });
     if (live.driver.lastFrame) sink.send({ event: "frame", data: live.driver.lastFrame });
     if (live.lastFields) sink.send({ event: "fields", data: JSON.parse(live.lastFields) as unknown });
-    const cancel = this.schedule(() => { if (live.sinks.delete(sink)) live.seenAt = this.now(); sink.close(CLOSE_TOKEN_EXPIRED, "token_expired"); }, Math.max(exp * 1000 - this.now(), 0));
+    // 살아 있음 신호 — 20초마다(화면이 멈춰 있어 프레임이 없어도 기기가 통로를 검사할 수 있다)
+    let beat: Cancel | null = null;
+    const pulse = () => { beat = this.schedule(() => { if (!live.sinks.has(sink)) return; try { sink.send({ event: "tick", data: {} }); } catch { /* 끊긴 통로 */ } pulse(); }, HANDOVER_TIMING.heartbeatMs); };
+    pulse();
+    /* 떨어질 때 — 누른 채였으면 뗀 것으로 마무리한다(서버 브라우저에 마우스가 눌린 채 남지 않게) */
+    const leave = () => {
+      beat?.(); beat = null;
+      if (live.pressed?.sink === sink) { const { x, y } = live.pressed; this.enqueue(live, { type: "up", x, y }, sink); }
+      if (live.sinks.delete(sink)) live.seenAt = this.now();
+    };
+    const cancel = this.schedule(() => { leave(); sink.close(CLOSE_TOKEN_EXPIRED, "token_expired"); }, Math.max(exp * 1000 - this.now(), 0));
     return {
       onMessage: (raw) => {
         if (!live.sinks.has(sink) || !isObject(raw)) return;
@@ -538,9 +587,9 @@ export class RunnerCore {
         if (raw.type !== "input" || !isObject(raw.input)) return;
         const input = toHumanInput(raw.input, live.driver.size ?? { width: 412, height: 640 });
         // 사람이 필요한 순간에만 받는다(엔진이 확인) — 내용은 어디에도 남기지 않는다
-        if (input) void live.run.humanInput(input).catch(() => {});
+        if (input) this.enqueue(live, input, sink);
       },
-      detach: () => { cancel(); if (live.sinks.delete(sink)) live.seenAt = this.now(); },
+      detach: () => { cancel(); leave(); },
     };
   }
 

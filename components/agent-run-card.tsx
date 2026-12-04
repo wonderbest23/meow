@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Maximize2, Minimize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { HANDOFF_DONE, HANDOFF_PRIVACY, OTP_GUIDE, handoffGuide } from "../lib/agent/guide";
 import { IDENTITY_APPROVED_LABEL } from "../lib/agent/identity";
 import { HANDOVER_TEXT, HANDOVER_TIMING, realClock, RequestHandover, type Cancel } from "../lib/agent/remote/handover";
+import { keyInput, moveCoalescer, pasteInputs, supports, type LiveCaps } from "../lib/agent/remote/input";
 import type { LiveConnect, LiveField, LiveLink } from "../lib/agent/remote/live";
 import { clampPan, fitScreen, panBy, zoomUseful, zoomView, type ScreenZoom } from "../lib/agent/remote/screen-fit";
 import { requestFromHandoff, type RequestAnswer } from "../lib/agent/run/requests";
@@ -35,6 +36,9 @@ import theme from "./workspace-theme.module.css";
  *   진행 중의 한 줄은 작업 상태의 activity(지금 하는 일 — 생각하는 중 · 웹 둘러보는 중 …)다. 쌓이지 않고 바뀐다
  *   넘겨받기의 끝(lib/agent/remote/handover.ts — 참고 앱 실측 수치): 화면을 직접 만지는 요청의 [다 했어요]는 통신 실패면 '다시 보내는 중' + 5초마다 다시(4xx 면 멈춤),
  *   요청이 대기에서 바뀌면 내가 눌렀으면 곧바로 닫고, 아니면 안내 한 줄 뒤 1.4초에 닫는다. 서버 브라우저가 닫히면(4410 browser_gone) 안내 뒤 닫고 다시 붙지 않는다
+ *   넘겨받기 입력(lib/agent/remote/input.ts): 손가락은 누르기 · 밀기(누른 자리에서 휠), 마우스는 누름 · 옮김 · 뗌(초당 60번까지 합침) · 휠은 가리킨 자리.
+ *   붙인 키보드의 방향키 · Ctrl+A 등은 허용 표대로. 붙여넣기(입력칸에 붙여넣기 · [붙여넣기])는 서버 브라우저의 입력 자리에 그대로 — 비밀 칸이면 128자, 이 화면에는 글자가 남지 않는다.
+ *   예전 작업 서버(hello 없음)에는 누르기 · 글자 · 키 · 휠만 보낸다
  * 작업은 서버에서 돈다. 이 부품은 상태를 구독할 뿐이라 화면을 껐다 켜도 지금 상태와 지난 걸음이 다시 보인다.
  * 손님이 넘겨받아 누르고 입력한 것은 서버 브라우저로 바로 보내고, 이 화면 어디에도(상태 · 저장소) 남기지 않는다.
  */
@@ -89,6 +93,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const [retrying, setRetrying] = useState(false);
   const holding = useRef(false);
   const shut = useRef<() => void>(() => {});
+  /* 작업 서버가 받는 입력(hello) — 없으면 예전 작업 서버. 마우스 옮김은 초당 60번까지 합쳐 보낸다 */
+  const caps = useRef<LiveCaps | null>(null);
+  const mover = useRef<ReturnType<typeof moveCoalescer> | null>(null);
 
   useEffect(() => {
     let noticeTimer: Cancel | null = null;
@@ -119,6 +126,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
         setFrame((current) => (current.width === next.width && current.height === next.height ? current : { width: next.width, height: next.height }));
       },
       onFields: (next) => { fields.current = next; },
+      onHello: (hello) => { caps.current = { inputs: Array.isArray(hello.inputs) ? hello.inputs.filter((item): item is string => typeof item === "string") : [] }; },
       onLost: () => { setLost("lost"); setBusy(false); },
       onGone: () => { setLost("gone"); setBusy(false); notify.current.onGone?.(); },
       // 서버 브라우저가 닫혔다(4410 browser_gone) — 안내 뒤 1.4초에 닫고 다시 붙지 않는다(연결은 live.ts 가 끊는다)
@@ -127,7 +135,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       onFlush: () => handover.current?.flush(),
     });
     link.current = live;
-    return () => { link.current = null; live.close(); handover.current?.dispose(); handover.current = null; noticeTimer?.(); };
+    mover.current = moveCoalescer((input) => live.input(input), realClock);
+    return () => { link.current = null; mover.current?.stop(); mover.current = null; caps.current = null; live.close(); handover.current?.dispose(); handover.current = null; noticeTimer?.(); };
   }, [connect]);
 
   const gone = lost === "gone";
@@ -172,12 +181,30 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
 
   const attach = useCallback((node: HTMLImageElement | null) => { image.current = node; if (node && lastFrame.current) node.src = lastFrame.current; }, []);
   const sendInput = (input: unknown) => link.current?.input(input);
+  /** 마우스 누름 · 옮김 · 뗌 — 옮김은 합쳐서, 누름 · 뗌은 남은 옮김을 먼저 보낸 뒤 */
+  const sendPointer = (input: { type: "down" | "move" | "up"; x: number; y: number }) => { if (mover.current) mover.current.push(input); else sendInput(input); };
+  /** 붙여넣기 — 서버 브라우저의 입력 자리에 그대로. 비밀 칸(입력칸이 password)이면 128자까지. 글은 보내고 버린다(이 화면 · 저장소에 남기지 않는다) */
+  const paste = (text: string) => { for (const input of pasteInputs(text, { secret: proxy.current?.type === "password", caps: caps.current })) sendInput(input); };
+  /** [붙여넣기] — 휴대폰 클립보드를 읽어 보낸다. 읽을 수 없으면(권한 · 브라우저) 입력칸에 초점을 줘 손님이 길게 눌러 붙여넣게 한다 */
+  const pasteFromClipboard = async () => {
+    const reader = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    if (!reader?.readText) { proxy.current?.focus({ preventScroll: true }); return; }
+    try { paste(await reader.readText()); } catch { proxy.current?.focus({ preventScroll: true }); }
+  };
 
   const waiting = state?.status === "needs_human";
   /** 누른 자리 — 그림(테두리 안쪽) 안의 0~1 비율. 그림을 줄여 보여 줘도 서버 화면의 같은 자리를 가리킨다 */
-  const where = (event: ReactPointerEvent<HTMLDivElement>) => { const box = (image.current ?? event.currentTarget).getBoundingClientRect(); return { x: Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1), y: Math.min(Math.max((event.clientY - box.top) / box.height, 0), 1), box }; };
-  const onDown = (event: ReactPointerEvent<HTMLDivElement>) => { if (!waiting) return; drag.current = { x: event.clientX, y: event.clientY, moved: false }; event.currentTarget.setPointerCapture(event.pointerId); };
+  const where = (event: { clientX: number; clientY: number; currentTarget: Element }) => { const box = (image.current ?? event.currentTarget).getBoundingClientRect(); return { x: Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1), y: Math.min(Math.max((event.clientY - box.top) / box.height, 0), 1), box }; };
+  /** 마우스(붙인 마우스 · PC)이고 작업 서버가 누름 · 옮김 · 뗌을 받으면 진짜 마우스처럼 보낸다(끌어서 고르기 · 밀어 맞추기). 손가락은 누르기 · 밀기 */
+  const mouse = (event: ReactPointerEvent<HTMLDivElement>) => event.pointerType === "mouse" && supports(caps.current, "down");
+  const onDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!waiting) return;
+    drag.current = { x: event.clientX, y: event.clientY, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (mouse(event) && event.button === 0) { const { x, y } = where(event); sendPointer({ type: "down", x, y }); }
+  };
   const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (waiting && mouse(event)) { const { x, y } = where(event); sendPointer({ type: "move", x, y }); return; }
     const start = drag.current;
     if (!waiting || !start) return;
     const dx = event.clientX - start.x, dy = event.clientY - start.y;
@@ -197,7 +224,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   };
   const onUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = drag.current; drag.current = null;
-    if (!waiting || !start || start.moved) return;
+    const pointer = waiting && mouse(event) && start ? where(event) : null;
+    if (pointer) sendPointer({ type: "up", x: pointer.x, y: pointer.y });
+    if (!waiting || !start || (start.moved && !pointer)) return;
     const { x, y } = where(event);
     // 입력칸을 눌렀으면 이 손짓 안에서 바로 키보드를 띄운다(휴대폰은 손짓 밖에서 띄울 수 없다)
     const hit = fields.current.find((field) => x >= field.x && x <= field.x + field.w && y >= field.y && y <= field.y + field.h);
@@ -206,8 +235,23 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       if (hit) { input.type = hit.secret ? "password" : "text"; input.value = SENTINEL; input.style.top = `${Math.min(hit.y * 100, 92)}%`; input.focus({ preventScroll: true }); }
       else input.blur();
     }
-    void sendInput({ type: "tap", x, y });
+    // 마우스는 누름 · 뗌이 이미 갔다(그것이 누르기다)
+    if (!pointer) void sendInput({ type: "tap", x, y });
   };
+  /** 휠 — 가리킨 자리에서 굴린다(화면 가운데가 아니다) */
+  const onWheelAt = (event: { deltaX: number; deltaY: number; clientX: number; clientY: number; currentTarget: Element }) => { if (!waiting) return; const { x, y } = where(event); void sendInput({ type: "scroll", dy: Math.round(event.deltaY), dx: Math.round(event.deltaX), x, y }); };
+  /** 손을 떼지 못하고 끊긴 손짓(취소) — 마우스를 누른 채였으면 뗀다 */
+  const onCancelPointer = (event: ReactPointerEvent<HTMLDivElement>) => { const start = drag.current; drag.current = null; if (start && waiting && mouse(event)) { const { x, y } = where(event); sendPointer({ type: "up", x, y }); } };
+  /** 붙인 키보드의 키 — 허용 표(방향키 · Delete · Ctrl+A …)만. Esc 는 팝업 닫기로 남긴다. Backspace 는 지움 알아채기로 간다 */
+  const onProxyKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") return;
+    const key = keyInput({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey, isComposing: composing.current || event.nativeEvent.isComposing }, caps.current);
+    if (!key) return;
+    event.preventDefault();
+    void sendInput(key);
+  };
+  /** 입력칸에 붙여넣기 — 이 칸에는 글자를 넣지 않고(비밀 칸이면 화면에 글자 0) 곧바로 서버 브라우저로 */
+  const onProxyPaste = (event: ReactClipboardEvent<HTMLInputElement>) => { event.preventDefault(); paste(event.clipboardData.getData("text/plain")); };
   /** 휴대폰 키보드에서 온 글자 — 서버 브라우저로 보내고 이 칸은 곧바로 비운다 */
   const flush = (input: HTMLInputElement) => {
     const value = input.value;
@@ -286,17 +330,17 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
 
   /* 서버 화면 — 팝업과 채팅 안 펼침이 같은 손짓 처리(누르기 · 밀기 · 휴대폰 키보드)를 쓴다. 채팅 안에서는 창(screen) 안에서 그림(img)을 옮겨 본다 */
   const liveScreen = (frameStyle: { width: number; height: number }, imageStyle?: { width: number; height: number; transform: string }) => <div className={styles.screen} style={frameStyle} data-live={waiting ? "" : undefined} data-small={waiting ? undefined : ""} data-zoom={inline ? zoom : undefined}
-    onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; }}
+    onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancelPointer}
     /* 누른 뒤 따라오는 마우스 이벤트가 키보드 초점을 빼앗지 않게 */
     onMouseDown={(event) => { if (waiting) event.preventDefault(); }}
-    onWheel={(event) => { if (waiting) void sendInput({ type: "scroll", dy: Math.round(event.deltaY), dx: Math.round(event.deltaX), x: 0.5, y: 0.5 }); }}>
+    onWheel={onWheelAt}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img ref={attach} alt={waiting ? "서버 브라우저 화면" : ""} draggable={false} style={imageStyle} />
     {waiting && <input ref={proxy} className={styles.proxy} aria-label="화면에 입력" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" defaultValue={SENTINEL}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={(event) => { composing.current = false; flush(event.currentTarget); }}
       onInput={(event) => { if (!composing.current) flush(event.currentTarget); }}
-      onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); if (!composing.current) void sendInput({ type: "key", key: event.key }); } }} />}
+      onKeyDown={onProxyKey} onPaste={onProxyPaste} />}
   </div>;
   const guideBlock = <div className={styles.guide} data-agent-run-guide={status ?? "loading"}>
     {notice ? <p className={styles.guideTitle} data-agent-run-notice="">{notice}</p>
@@ -308,6 +352,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       : status === "running" ? <><p className={styles.guideTitle}>{RUNNING_LINE}. 앱을 닫아도 이어져요</p>{lastStep && <p className={styles.now}>{lastStep}</p>}</>
       : <p className={styles.guideTitle}>{endLine}</p>}
   </div>;
+  /* 화면 밖 도구 줄 — 기존 [확대] 단추 모양(styles.zoom)을 그대로 쓴다. 자리 · 생김새는 실측 대기(화면 전수 실측의 '넘겨받기' 절이 생기면 맞춘다) */
+  const pasteButton = waiting && <button type="button" className={styles.zoom} onMouseDown={(event) => event.preventDefault()} onClick={() => void pasteFromClipboard()} data-agent-run-paste="">붙여넣기</button>;
   const peekButton = <button type="button" className={styles.peek} onClick={() => setPeek(true)} data-agent-run-open="">화면 보기</button>;
   const stopButton = status === "running" && <AppButton variant="secondary" className={styles.action} loading={busy} onClick={() => { setBusy(true); link.current?.stop(); }}>멈추기</AppButton>;
 
@@ -329,7 +375,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     {expanded ? <>
       {guideBlock}
       {/* [확대] 토글은 서버 화면 밖(창 위)에 둔다 — 화면 위에 얹으면 그 아래 칸을 누를 수 없다 */}
-      {zoomUseful(frame, room) && <div className={styles.zoomRow}><button type="button" className={styles.zoom} onClick={() => { setZoom((value) => (value === "fit" ? "actual" : "fit")); panNow.current = { x: 0, y: 0 }; setPan({ x: 0, y: 0 }); }} aria-pressed={zoom === "actual"} data-agent-run-zoom="">{zoom === "fit" ? <><ZoomIn size={16} aria-hidden="true" />확대</> : <><ZoomOut size={16} aria-hidden="true" />폭 맞춤</>}</button></div>}
+      {(zoomUseful(frame, room) || waiting) && <div className={styles.zoomRow}>{pasteButton}{zoomUseful(frame, room) && <button type="button" className={styles.zoom} onClick={() => { setZoom((value) => (value === "fit" ? "actual" : "fit")); panNow.current = { x: 0, y: 0 }; setPan({ x: 0, y: 0 }); }} aria-pressed={zoom === "actual"} data-agent-run-zoom="">{zoom === "fit" ? <><ZoomIn size={16} aria-hidden="true" />확대</> : <><ZoomOut size={16} aria-hidden="true" />폭 맞춤</>}</button>}</div>}
       <div className={styles.window} ref={measure} data-live-room>
         {/* 그림이 창보다 좁으면(1.5배까지만 키운다) 가운데에 둔다 — 누른 자리는 그림 상자에서 재므로 그대로 맞다 */}
         {liveScreen({ width: room.width, height: room.height }, { width: view.width, height: view.height, transform: `translate(${Math.max(0, Math.round((room.width - view.width) / 2)) - pan.x}px, ${-pan.y}px)` })}
@@ -371,19 +417,20 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
             : status === "running" ? <><p className={styles.guideTitle}>{RUNNING_LINE}. 앱을 닫아도 이어져요</p>{lastStep && <p className={styles.now}>{lastStep}</p>}</>
             : <p className={styles.guideTitle}>{endLine}</p>}
         </div>
+        {waiting && <div className={styles.zoomRow}>{pasteButton}</div>}
         <div className={styles.stage} ref={measure} data-live-room>
           {active && <div className={styles.screen} style={{ width: size.width, height: size.height }} data-live={waiting ? "" : undefined} data-small={waiting ? undefined : ""}
-            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; }}
+            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancelPointer}
             /* 누른 뒤 따라오는 마우스 이벤트가 키보드 초점을 빼앗지 않게 */
             onMouseDown={(event) => { if (waiting) event.preventDefault(); }}
-            onWheel={(event) => { if (waiting) void sendInput({ type: "scroll", dy: Math.round(event.deltaY), dx: Math.round(event.deltaX), x: 0.5, y: 0.5 }); }}>
+            onWheel={onWheelAt}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img ref={attach} alt={waiting ? "서버 브라우저 화면" : ""} draggable={false} />
             {waiting && <input ref={proxy} className={styles.proxy} aria-label="화면에 입력" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" defaultValue={SENTINEL}
               onCompositionStart={() => { composing.current = true; }}
               onCompositionEnd={(event) => { composing.current = false; flush(event.currentTarget); }}
               onInput={(event) => { if (!composing.current) flush(event.currentTarget); }}
-              onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); if (!composing.current) void sendInput({ type: "key", key: event.key }); } }} />}
+              onKeyDown={onProxyKey} onPaste={onProxyPaste} />}
           </div>}
           {!active && <div className={styles.after}>{resultBlock}</div>}
         </div>
