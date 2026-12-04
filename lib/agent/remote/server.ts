@@ -7,6 +7,7 @@ import { getServerSupabase, serverPersistenceMode } from "../../persistence";
 import { loadPlanState } from "../../plan-builder/plan-server-store";
 import { checkRateLimit } from "../../rate-limit";
 import { syntheticPreviewEnabled } from "../../synthetic-preview";
+import { noticeHandleFor } from "./notices";
 import { MemorySealedStore, SupabaseSealedStore, type SealedStore } from "../vault-sealed/store";
 import type { AgentDeps, AgentIdentity, AgentResult } from "./service";
 
@@ -25,6 +26,7 @@ export async function agentIdentity(): Promise<AgentIdentity | null> {
 export const agentDeps: AgentDeps = {
   isOperator: (email) => isEditorPreviewAccount(email),
   vaultStore: () => agentVaultStore(),
+  noticeHandle: (userId, owner) => noticeHandleFor(userId, owner),
   async loadPlan(ownerHash, planId) {
     const state = await loadPlanState(ownerHash);
     return state.plans.find((plan) => plan.id === planId) ?? null;

@@ -97,7 +97,7 @@ suites.push("guess-refit");
 suites.push("rule-chip-roundtrip");
 suites.push("talk-engine", "talk-screen");
 suites.push("voice-core");
-suites.push("notify-work");
+suites.push("notify-work", "notify-work-wired");
 suites.push("explore-tasks", "prefs-autonomy");
 suites.push("work-parts");
 suites.push("agent-general", "talk-general");
