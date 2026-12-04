@@ -4,6 +4,8 @@
  * → ⋯ → '연락처 삭제' → 사람 탭에 그 줄이 없다. 휴대폰은 375 · 412px 둘 다 넘침 없음. scripts/ui-rules.mjs 의 ⑬ 이 사람마다 부른다.
  */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** 누르기는 화면 안 문서에서 — ui-rules.mjs 의 page 는 1440px 에서 evaluate 만 휴대폰 틀(iframe) 안으로 보내고 click · keyboard 는 맨 위 문서로 보낸다 */
+const tap = (page, selector) => page.evaluate((s) => document.querySelector(s)?.click(), selector);
 
 async function profileLook(page) {
   return page.evaluate(() => {
@@ -73,14 +75,14 @@ export async function personProfile(page, base, width, who, violations, check, s
   want(p.scroll <= p.width, `가로 넘침(${p.scroll} > ${p.width})`);
   await check(page, `사람 프로필(${who})`, width);
   // ⋯ 메뉴
-  await page.click("[data-person-more]").catch(() => {}); await sleep(200);
+  await tap(page, "[data-person-more]"); await sleep(200);
   const menu = await page.evaluate(() => { const m = document.querySelector("[data-person-menu]"); if (!m) return null; const s = getComputedStyle(m), b = m.getBoundingClientRect(), item = m.querySelector("button"); return { w: Math.round(b.width), radius: s.borderTopLeftRadius, items: [...m.querySelectorAll("button")].map((el) => el.innerText.trim()), color: getComputedStyle(item).color.replace(/\s+/g, ""), h: Math.round(item.getBoundingClientRect().height), right: Math.round(document.documentElement.clientWidth - b.right) }; });
   if (shot) await shot("12-4-c-메뉴");
   want(menu && menu.w === 170 && menu.radius === "20px" && menu.h === 36 && menu.right === 28 && menu.color === "rgb(249,110,110)" && JSON.stringify(menu.items) === JSON.stringify(["연락처 삭제"]), `⋯ 메뉴 ${JSON.stringify(menu)} ≠ 너비 170 · r20 · 줄 36 · 오른쪽 28 · 빨간 '연락처 삭제' 하나`);
-  await page.keyboard.press("Escape"); await sleep(150);
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))); await sleep(150);
   want(!(await page.$("[data-person-menu]")), "Esc 로 메뉴가 닫히지 않아요");
   // 공개 범위 단계
-  await page.click("[data-person-row=level]").catch(() => {});
+  await tap(page, "[data-person-row=level]");
   await page.waitForSelector("[data-person-level-card]", { timeout: 15000 }).catch(() => {});
   await sleep(300);
   const l = await levelLook(page).catch(() => null);
@@ -91,27 +93,27 @@ export async function personProfile(page, base, width, who, violations, check, s
   want(l.rows[0]?.checked && l.rows[0].radio.bg === "rgb(0,0,0)" && l.rows.slice(1).every((row) => !row.checked && row.radio.border === "rgb(178,178,178)"), "기본 1단계만 검정 라디오 · 나머지 테두리 #B2B2B2 가 아니에요");
   want(l.scroll <= l.width, `단계 화면 가로 넘침(${l.scroll} > ${l.width})`);
   await check(page, `공개 범위 단계(${who})`, width);
-  await page.click("[data-person-level-row='3']").catch(() => {}); await sleep(200);
+  await tap(page, "[data-person-level-row='3']"); await sleep(200);
   want((await levelLook(page))?.rows[2]?.checked, "셋째 단계를 눌러도 골라지지 않았어요");
   // '자세히' 시트 — 4단계로 넘겨 보고 [이 단계로 고르기]
-  await page.click("[data-person-level-more='3']").catch(() => {});
+  await tap(page, "[data-person-level-more='3']");
   await page.waitForSelector("[data-person-level-sheet]", { timeout: 8000 }).catch(() => {});
-  await page.click("[data-person-level-next]").catch(() => {}); await sleep(250);
+  await tap(page, "[data-person-level-next]"); await sleep(250);
   const s = await sheetLook(page).catch(() => null);
   if (shot) await shot("12-4-e-자세히");
   want(s && s.title.size === "19px" && s.title.weight >= 700 && s.next && !s.prev, `시트 제목 · 넘기기 ${JSON.stringify(s && { title: s.title, prev: s.prev, next: s.next })} ≠ 19 굵게 · 마지막 단계에서 › 못 누름`);
   want(s && s.examples.bg === "rgb(250,250,250)" && s.examples.left === 20 && s.examples.right === 20 && s.them === "rgb(235,235,235)" && s.mine === "rgb(230,238,249)", `예시 상자 · 말풍선 ${JSON.stringify(s && { examples: s.examples, them: s.them, mine: s.mine })} ≠ #FAFAFA 좌우 20 · #EBEBEB · #E6EEF9`);
   want(s && s.pick.h === 63 && s.pick.bg === "rgb(0,0,0)" && s.pick.left === 20 && s.pick.right === 20, `[이 단계로 고르기] ${JSON.stringify(s?.pick)} ≠ 검정 63 · 좌우 20`);
   await check(page, `공개 범위 자세히(${who})`, width);
-  await page.click("[data-person-level-pick]").catch(() => {}); await sleep(250);
+  await tap(page, "[data-person-level-pick]"); await sleep(250);
   want(!(await page.$("[data-person-level-sheet]")) && (await levelLook(page))?.rows[3]?.checked, "[이 단계로 고르기]를 눌러도 닫히지 않았거나 넷째 단계가 골라지지 않았어요");
   // 프로필로 돌아가 값 확인 → 지우기
-  await page.click("[data-person-level-back]").catch(() => {});
+  await tap(page, "[data-person-level-back]");
   await page.waitForSelector("[data-person-ask]", { timeout: 15000 }).catch(() => {});
   await sleep(250);
   want((await profileLook(page))?.dots?.on === "4", "고른 단계(4)가 프로필 값에 보이지 않아요");
-  await page.click("[data-person-more]").catch(() => {}); await sleep(200);
-  await page.click("[data-person-remove]").catch(() => {});
+  await tap(page, "[data-person-more]"); await sleep(200);
+  await tap(page, "[data-person-remove]");
   await page.waitForSelector("[data-people]", { timeout: 15000 }).catch(() => {});
   await sleep(300);
   want(!(await page.evaluate((n) => [...document.querySelectorAll("[data-person] [data-person-name]")].some((el) => el.innerText.trim() === n), who)), "'연락처 삭제' 뒤에도 사람 탭에 줄이 남아 있어요");
