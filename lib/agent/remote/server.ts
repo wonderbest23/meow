@@ -7,6 +7,8 @@ import { getServerSupabase, serverPersistenceMode } from "../../persistence";
 import { loadPlanState } from "../../plan-builder/plan-server-store";
 import { checkRateLimit } from "../../rate-limit";
 import { syntheticPreviewEnabled } from "../../synthetic-preview";
+import { noticeHandleFor } from "./notices";
+import { autonomyStore } from "../../prefs/autonomy-server";
 import { MemorySealedStore, SupabaseSealedStore, type SealedStore } from "../vault-sealed/store";
 import type { AgentDeps, AgentIdentity, AgentResult } from "./service";
 
@@ -25,6 +27,9 @@ export async function agentIdentity(): Promise<AgentIdentity | null> {
 export const agentDeps: AgentDeps = {
   isOperator: (email) => isEditorPreviewAccount(email),
   vaultStore: () => agentVaultStore(),
+  noticeHandle: (userId, owner) => noticeHandleFor(userId, owner),
+  // '어디까지 알아서 할까요' — 운영 표 account_prefs, 표가 없으면 계정에 묶인 쿠키(lib/prefs/autonomy-server.ts · autonomy-db.ts). 둘 다 못 읽으면 기본 단계
+  readAutonomy: (ownerHash) => autonomyStore().read(ownerHash),
   async loadPlan(ownerHash, planId) {
     const state = await loadPlanState(ownerHash);
     return state.plans.find((plan) => plan.id === planId) ?? null;

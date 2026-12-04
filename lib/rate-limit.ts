@@ -104,7 +104,8 @@ async function rateLimitDistributed(
     }
     const count = data;
     if (count > options.limit) {
-      return { ok: false, remaining: 0, retryAfterSeconds: Math.max(1, Math.ceil(options.windowMs / 1000)) };
+      // 공유 카운터의 창은 시각 기준으로 잘린다(0018_rate_limits.sql — 창 시작 = 지금을 창 길이로 내림) → 다시 차는 때는 이번 창의 끝
+      return { ok: false, remaining: 0, retryAfterSeconds: Math.max(1, Math.ceil((options.windowMs - (Date.now() % options.windowMs)) / 1000)) };
     }
     return { ok: true, remaining: Math.max(0, options.limit - count), retryAfterSeconds: 0 };
   } catch (error) {
@@ -142,4 +143,27 @@ export async function enforceRateLimit(
   const result = (await rateLimitDistributed(name, key, options)) ?? rateLimit(name, key, options);
   if (result.ok) return null;
   return tooManyRequests(result.retryAfterSeconds, options.message);
+}
+
+/*
+ * 센 것을 하나 돌려준다(끊긴 차례 등) — 메모리 카운터는 바로 하나 줄이고, 공유 카운터는 같은 표에 '<이름>:refund' 칸을 하나 올린다(표 · 함수는 그대로).
+ * 공유 카운터를 쓸 때는 rateLimitRefunds 로 돌려준 수를 읽어 한도에 더한다. 규칙 시험: scripts/talk-send.test.ts
+ */
+export async function refundRateLimit(name: string, key: string, options: { windowMs: number }): Promise<void> {
+  const existing = bucketFor(name).get(key);
+  if (existing && existing.resetAt > Date.now() && existing.count > 0) existing.count -= 1;
+  if (!distributedEnabled()) return;
+  await rateLimitDistributed(`${name}:refund`, key, { limit: Number.MAX_SAFE_INTEGER, windowMs: options.windowMs }).catch(() => null);
+}
+
+/** 이번 창에 돌려준 수 — 공유 카운터일 때만(메모리는 이미 줄였다). 읽지 못하면 0 */
+export async function rateLimitRefunds(name: string, key: string, options: { windowMs: number }): Promise<number> {
+  if (!distributedEnabled()) return 0;
+  const supabase = getServerSupabase();
+  if (!supabase) return 0;
+  try {
+    const now = Date.now(), start = new Date(now - (now % options.windowMs)).toISOString();
+    const { data, error } = await supabase.from("rate_limits").select("count").eq("bucket", `${name}:refund`).eq("key", key).eq("window_start", start).maybeSingle();
+    return !error && data && typeof (data as { count?: unknown }).count === "number" ? (data as { count: number }).count : 0;
+  } catch { return 0; }
 }

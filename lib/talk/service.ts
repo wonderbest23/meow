@@ -1,11 +1,12 @@
 import { talkDailyTurnLimit, TALK_LIMITS } from "./config";
 import { talkGate, type TalkGate, type TalkIdentity } from "./gate";
+import { dailyLimitLine } from "./limits";
 import { TALK_MESSAGES, type TalkHistoryTurn, type TalkRequest } from "./protocol";
 
 /*
  * /api/talk 가 AI 를 부르기 전에 거치는 문과 상한 — next 전용 기능을 쓰지 않아 시험이 그대로 돈다(scripts/talk-engine.test.ts).
  * 순서: 문(꺼짐 404 · 로그인 401 · 운영자 403) → 요청 모양(400) → AI 연결 없음(503) → 사업별 AI 비용 상한(429) → 하루 말 횟수(429, 여기서 한 번 센다).
- * 거절된 말은 하루 횟수에 세지 않는다. 상한에 닿으면 "오늘은 여기까지"라고 정직하게 답한다.
+ * 거절된 말 · 같은 번호로 다시 보낸 말은 하루 횟수에 세지 않는다. 한도 문구에는 다시 차는 시각을 넣는다(lib/talk/limits.ts). 상한에 닿으면 "오늘은 여기까지"라고 정직하게 답한다.
  */
 export type TalkAdmissionDeps = {
   env?: Record<string, string | undefined>;
@@ -14,8 +15,11 @@ export type TalkAdmissionDeps = {
   modelReady(): boolean;
   /** 이 사업의 무료 AI 비용 상한에 닿았는가(lib/llm/plan-cost-cap.ts) */
   planCapReached(planId: string | undefined): Promise<boolean>;
-  /** 오늘 말 횟수를 하나 올리고, 상한 안이면 true(기존 공유 한도 카운터) */
-  countDailyTurn(userId: string, limit: number): Promise<boolean>;
+  /** 오늘 말 횟수를 하나 올리고, 상한 안이면 true(기존 공유 한도 카운터). 넘었으면 다시 차기까지 남은 초를 함께 */
+  countDailyTurn(userId: string, limit: number): Promise<boolean | { ok: boolean; retryAfterSeconds: number }>;
+  /** 이 말 번호(clientMsgId)를 오늘 처음 받는가 — 같은 말을 다시 보낸 것이면 false(하루 횟수를 두 번 세지 않는다). 없으면 언제나 처음 */
+  firstMessage?(userId: string, clientMsgId: string): Promise<boolean>;
+  now?(): number;
 };
 export type TalkRefusal = { ok: false; status: number; code: string; message: string };
 export type TalkAdmission = { ok: true; identity: TalkIdentity; request: TalkRequest } | TalkRefusal;
@@ -34,7 +38,12 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
   }).slice(-TALK_LIMITS.historyTurns);
   const shown = (Array.isArray(input.shown) ? input.shown : []).filter((choice): choice is string => typeof choice === "string" && choice.length > 0 && choice.length <= 60).slice(0, 6);
   const runId = typeof input.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.runId) ? input.runId : "";
-  return { ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}) };
+  const reported = (input.report ?? {}) as Record<string, unknown>;
+  const report = typeof reported.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(reported.runId) ? { runId: reported.runId } : null;
+  const clientMsgId = typeof input.clientMsgId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.clientMsgId) ? input.clientMsgId : "";
+  const replied = (input.replyTo ?? {}) as Record<string, unknown>;
+  const quote = typeof replied.text === "string" ? replied.text.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+  return { ...(clientMsgId ? { clientMsgId } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}) };
 }
 
 export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown, deps: TalkAdmissionDeps): Promise<TalkAdmission> {
@@ -45,6 +54,13 @@ export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown
   if (!deps.modelReady()) return refuse(503, "TALK_NOT_READY", TALK_MESSAGES.closed);
   if (await deps.planCapReached(request.planId).catch(() => false)) return refuse(429, "TALK_PLAN_CAP", TALK_MESSAGES.planCap);
   const limit = talkDailyTurnLimit(deps.env);
-  if (limit <= 0 || !(await deps.countDailyTurn(gate.identity.userId, limit))) return refuse(429, "TALK_DAILY_LIMIT", TALK_MESSAGES.dailyLimit);
+  if (limit <= 0) return refuse(429, "TALK_DAILY_LIMIT", TALK_MESSAGES.dailyLimit);
+  // 같은 말을 다시 보낸 것(보내기 실패 뒤 [다시 보내기])이면 세지 않는다
+  const first = request.clientMsgId && deps.firstMessage ? await deps.firstMessage(gate.identity.userId, request.clientMsgId).catch(() => true) : true;
+  if (first) {
+    const counted = await deps.countDailyTurn(gate.identity.userId, limit);
+    const ok = typeof counted === "boolean" ? counted : counted.ok;
+    if (!ok) return refuse(429, "TALK_DAILY_LIMIT", typeof counted === "boolean" || !counted.retryAfterSeconds ? TALK_MESSAGES.dailyLimit : dailyLimitLine(counted.retryAfterSeconds, deps.now?.() ?? Date.now()));
+  }
   return { ok: true, identity: gate.identity, request };
 }

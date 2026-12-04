@@ -416,9 +416,36 @@ try {
         const level = () => page.evaluate(`document.querySelector("[data-my-autonomy]")?.getAttribute("data-my-autonomy")`);
         const pick = async id => { await page.evaluate(`document.querySelector("[data-autonomy-option=${id}] input")?.click()`); await page.waitForFunction(`!document.querySelector("[data-my-autonomy]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-autonomy] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {}); };
         const sections = await page.evaluate(`[...document.querySelectorAll("[data-my-section]")].map(el => el.getAttribute("data-my-section"))`);
-        for (const need of ["usage", "autonomy", "links", "privacy", "erase"]) if (!sections.includes(need)) violations.push(`${width}px · 내 설정 · '${need}' 묶음이 없어요`);
+        for (const need of ["usage", "autonomy", "links", "alerts", "account", "help", "privacy", "erase"]) if (!sections.includes(need)) violations.push(`${width}px · 내 설정 · '${need}' 묶음이 없어요`);
         if (!(await page.evaluate(`/결제.*송금.*제출.*삭제/.test(document.querySelector("[data-my-autonomy]")?.innerText ?? "")`))) violations.push(`${width}px · 내 설정 · '결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요' 줄이 없어요`);
-        if (await page.evaluate(`document.querySelector("[data-my-erase]")?.querySelectorAll("a, button").length`)) violations.push(`${width}px · 내 설정 · 본인 정보 지우기에 누를 것이 있어요(아직 자리만이에요)`);
+        if (await page.evaluate(`document.querySelector("[data-my-erase]")?.querySelectorAll("a, button:not([data-my-soon])").length`)) violations.push(`${width}px · 내 설정 · 본인 정보 지우기에 준비 중 줄 말고 누를 것이 있어요(아직 지우는 길이 없어요)`);
+        /* 죽은 줄 없음(scripts/settings-menu.test.ts 의 화면 쪽) — 주소 줄은 열어 보면 화면이 뜨고, 준비 중 줄은 누르면 '준비 중이에요. 지금은 …'이 보인다 */
+        const rowLinks = await page.evaluate(`[...new Set([...document.querySelectorAll("[data-my-row]")].map(a => a.getAttribute("href")))]`);
+        if (rowLinks.length < 8) violations.push(`${width}px · 내 설정 · 메뉴 줄이 ${rowLinks.length}개뿐이에요(8개 이상이어야 해요)`);
+        for (const href of rowLinks) {
+          const status = await page.evaluate(`fetch(${JSON.stringify(href)}, { credentials: "include", redirect: "follow" }).then(res => res.status).catch(() => 0)`);
+          if (!(status >= 200 && status < 400)) violations.push(`${width}px · 내 설정 · '${href}' 줄을 열면 화면이 뜨지 않아요(${status})`);
+        }
+        for (const id of await page.evaluate(`[...document.querySelectorAll("[data-my-soon]")].map(b => b.getAttribute("data-my-soon"))`)) {
+          await page.evaluate(`document.querySelector("[data-my-soon=${id}]")?.click()`); await sleep(150);
+          if (!/^준비 중이에요\. 지금은 /.test(await page.evaluate(`document.querySelector("[data-my-soon-note=${id}]")?.textContent ?? ""`))) violations.push(`${width}px · 내 설정 · 준비 중 줄 '${id}'을 눌러도 '준비 중이에요. 지금은 …'이 안 보여요`);
+        }
+        await check(page, "내 설정(준비 중 줄 연 뒤)", width);
+        /* 대신 하는 일 알림 스위치 — 누르면 저장되고 새로 열어도 남는다(scripts/settings-store.test.ts 의 화면 쪽) */
+        const switchOn = () => page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.checked`);
+        if (await page.evaluate(`document.querySelectorAll("[data-my-switch] input[role=switch]").length`) !== 3) violations.push(`${width}px · 내 설정 · 작업 알림 스위치가 세 개가 아니에요`);
+        else {
+          const before = await switchOn();
+          await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`);
+          await page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
+          if (await switchOn() === before) violations.push(`${width}px · 내 설정 · '알림에 내용 숨기기'를 눌러도 바뀌지 않았어요`);
+          await page.reload({ waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+          await page.waitForSelector("[data-my-switch=hidden] input", { timeout: 20000 }).catch(() => {});
+          if (await switchOn() === before) violations.push(`${width}px · 내 설정 · 바꾼 알림 설정이 새로 연 뒤에 남지 않았어요`);
+          await check(page, "내 설정(알림 스위치 바꾼 뒤)", width);
+          await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`);
+          await page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
+        }
         if (!/^\/plan\/agent\/connections/.test(await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`))) violations.push(`${width}px · 내 설정 · 연결 줄이 '앱 · 서비스 연결' 화면으로 가지 않아요`);
         await pick("max_auto");
         if (await level() !== "max_auto") violations.push(`${width}px · 내 설정 · '최대한 알아서'를 눌러도 바뀌지 않았어요(${await level()})`);

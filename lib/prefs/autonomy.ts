@@ -5,7 +5,11 @@
  *   max_auto          최대한 알아서            메시지 · 예약 · 전화까지 알아서
  * 어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제(그리고 본인 인증)는 묻는다 — mustAsk 가 단계와 상관없이 true 를 돌려준다.
  * 단계 값이 틀렸거나 모르는 행동이면 묻는 쪽으로 간다(닫힌 쪽이 기본).
- * 이 판정은 기존 안전 규칙(lib/agent/run/guard.ts — 제출 · 결제 버튼과 비밀 칸은 손님에게 넘긴다)을 풀지 않는다. 가드가 '허용'한 걸음에 한 번 더 거는 검사다.
+ * 서버 브라우저에서 쓰는 곳: lib/agent/run/guard.ts — actionKindOf · buttonKind 가 한 걸음을 이 표의 행동으로 나누고 checkAction 이 mustAsk 로 승인 카드를 띄울지 정한다.
+ *   단계가 바꾸는 것은 '되돌릴 수 있는 · 어려운 일반 행동(찾아보기 · 칸 채우기 · 보내기 · 예약) 앞에서 묻느냐'뿐이다.
+ *   단계와 상관없이 늘 그대로인 선: 결제 · 송금 · 최종 제출은 승인해도 누르지 않고 화면을 넘긴다 · 비밀번호 · 카드 · 인증번호 칸은 AI 가 넣지 않는다 ·
+ *   주소 규칙(net-guard.ts) · 정부 사이트는 승인해도 누르지 않는다(site-policy.ts).
+ *   시작 길: 대화 도구 start_work → lib/agent/remote/service.ts(서버가 쿠키에서 읽는다) → 작업 서버 POST /runs { autonomy } → AgentRun. 규칙 시험: scripts/agent-autonomy.test.ts
  * 저장: AutonomyStore(읽기 · 쓰기). 계정 설정을 두는 DB 표가 아직 없어 지금 구현은 계정에 묶인 쿠키(lib/prefs/autonomy-server.ts) · 시험은 메모리.
  * 규칙 시험: scripts/prefs-autonomy.test.ts
  */
@@ -47,6 +51,12 @@ export const ACTION_KINDS: Record<ActionKind, { label: string; auto: AutonomyLev
 export const ALWAYS_ASK = (Object.keys(ACTION_KINDS) as ActionKind[]).filter((kind) => ACTION_KINDS[kind].auto === null);
 
 export const isAutonomyLevel = (value: unknown): value is AutonomyLevel => typeof value === "string" && Object.hasOwn(RANK, value);
+/**
+ * 밖에서 온 단계 값(쿠키 · 작업 서버로 온 몸통) → 세 단계 가운데 하나. 없거나 이상하면 기본 단계(ask_irreversible).
+ * 기본 단계는 이 기능이 생기기 전 서버 브라우저의 동작과 같다 — 예전 사이트(값을 안 보냄) · 예전 작업 서버(값을 모름)와 섞여도 동작이 바뀌지 않는다.
+ * (mustAsk 에 이상한 값이 직접 들어가면 '다 물어보기'로 가지만, 시작 길은 늘 이 함수를 먼저 지난다)
+ */
+export const normalizeAutonomy = (value: unknown): AutonomyLevel => (isAutonomyLevel(value) ? value : AUTONOMY_DEFAULT);
 
 /** 이 행동을 하기 전에 손님에게 물어야 하는가 — 순수 함수. 단계가 틀렸으면 '다 물어보기'로, 모르는 행동이면 묻는다 */
 export function mustAsk(level: AutonomyLevel, actionKind: ActionKind): boolean {
