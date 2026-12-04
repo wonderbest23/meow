@@ -7,6 +7,7 @@ import "./release-20260916.css";
 import { LoginDialogHost } from "../components/login-dialog-host";
 import { AuthLinkRescue } from "../components/auth-link-rescue";
 import { SupportChatLauncher } from "../components/support-chat-launcher";
+import { PHONE_FRAME_BOOT_SCRIPT } from "../lib/client/phone-frame";
 import { sharedOpenGraph } from "./site-metadata";
 
 const HOME_TITLE = "오늘창업 | 대화로 만드는 사업계획서와 홈페이지";
@@ -29,6 +30,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     /* 로그인 뒤 화면은 그리기 전에 <html data-app-theme> 를 붙인다(components/app-theme.tsx) — 이 한 단계의 속성 차이만 넘긴다 */
     <html lang="ko" suppressHydrationWarning>
+      {/*
+        * 휴대폰 틀(lib/client/phone-frame.ts) — PC 로 열면 맨 위 문서는 틀만 그리고 같은 주소를 폭 430px iframe 으로 띄운다. 휴대폰 · 앱은 그대로.
+        * 본문보다 먼저 돌아야 한다(틀을 그릴 때 맨 위 문서의 앱을 띄우지 않는다) — 그래서 <head> 에 둔다.
+        */}
+      <head><script dangerouslySetInnerHTML={{ __html: PHONE_FRAME_BOOT_SCRIPT }} /></head>
       <body>{children}<SupportChatLauncher /><LoginDialogHost /><AuthLinkRescue /></body>
     </html>
   );

@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import puppeteer, { type Page } from "puppeteer-core";
+import { inPhoneFrame } from "../phone-frame-preview/view";
 import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
 import { startFakeRunner } from "./fake-runner";
 
@@ -13,7 +14,7 @@ import { startFakeRunner } from "./fake-runner";
  *   운영자 계정         채팅 '사업자등록 해 줘' → [시작하기] → 팝업(로그인 안내 단계) → 넘겨받아 로그인 → 진행 중 → [닫기] → 작은 카드
  *                     → 화면 새로 열기 → [화면 보기] → Esc · 뒤로 가기로 닫기 → 제출 안내 → 제출 → 완료
  *   준비 화면           [서버에서 진행하기] → 팝업 → 닫기 → 작은 카드 → (기기 기록을 지우고 다시 눌러도) 돌고 있는 작업에 다시 붙는다 → 멈추기
- *   PC(1440px)         같은 팝업이 가운데 큰 창으로
+ *   PC(1440px)         휴대폰 틀 안에서 같은 팝업(휴대폰과 같은 모양)
  * 열쇠는 실행할 때마다 새로 만든 일회용 값을 자식 프로세스 환경으로만 넘긴다(파일 · 출력에 쓰지 않는다). 실제 AI · 유료 서비스를 부르지 않는다.
  *   SHOTS=<저장소 밖 폴더> node --import tsx scripts/agent-remote-preview/shots.ts
  *   포트: 화면 60241 · 작업 서버 60242 · 속 서버 60243 · 가짜 사이트 60312. 다른 작업과 겹치면 PORT_BASE=60251 처럼 바꾼다(그 번호부터 네 개를 쓴다).
@@ -49,7 +50,8 @@ async function main() {
       }
       await page.goto(`${APP}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent(next)}`, { waitUntil: "networkidle2", timeout: 240_000 });
       pages.push(page);
-      return page;
+      // PC(넓은 화면)에서는 손님 화면이 휴대폰 틀 안(iframe)에서 돈다 — 화면 안을 보는 일은 그 안으로 보낸다
+      return wide ? inPhoneFrame(page) : page;
     };
     const phone = (uid: string) => open(uid, "/plan/studio?new=1");
     /** 화면 규칙 — 옆으로 넘치지 않고, 카드 · 팝업 · 단추가 화면 안에 있고, 팝업 안 덩어리(이름 · 안내 · 화면 · 단추)가 겹치지 않는다 */
@@ -282,7 +284,7 @@ async function main() {
     assert.deepEqual(await savedRun(page), [], "멈춘 작업 번호도 지운다");
     assert.deepEqual(keyLeaks, [], "손님에게 온 응답에 열쇠가 없다");
 
-    // ④ PC(1440px) — 같은 팝업이 가운데 큰 창으로
+    // ④ PC(1440px) — 휴대폰 틀 안에서 같은 팝업
     {
       const wide = await open("syn-1", `/plan/agent/biz-registration?planId=${saved.planId}`, true);
       await until("준비 화면의 서버 단추", () => wide.$("button[data-agent-remote=start]"));
@@ -290,7 +292,8 @@ async function main() {
       await clickButton(wide, "서버에서 진행하기");
       await waitPopup(wide, true); await waitStatus(wide, "needs_human"); await sleep(1200);
       const box = await wide.$eval("dialog[open]", (el) => { const rect = el.getBoundingClientRect(); return { w: rect.width, left: rect.left, right: innerWidth - rect.right, top: rect.top, bottom: innerHeight - rect.bottom }; });
-      assert.ok(box.w >= 640 && Math.abs(box.left - box.right) < 2 && Math.abs(box.top - box.bottom) < 2 && box.top >= 20, `PC 에서는 가운데 큰 창 — ${JSON.stringify(box)}`);
+      // PC 도 휴대폰 틀 안(폭 430px 이하)이라 팝업이 휴대폰과 같은 모양이다(2026-12-04 — 가운데 큰 창은 없앴다)
+      assert.ok(box.w <= 430 && box.left >= -0.5 && box.right >= -0.5, `PC 도 틀 안 휴대폰 폭 팝업 — ${JSON.stringify(box)}`);
       await check(wide, "13-pc-popup-login", 1440);
       await wide.keyboard.press("Escape"); await waitPopup(wide, false);
       const id = JSON.parse((await savedRun(wide))[0].raw).runId as string;

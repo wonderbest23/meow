@@ -20,6 +20,7 @@ import { DocLink } from "../../../components/doc-sheet";
 import { hydrateFromServer, isSamplePlan, lastHydrationFailed } from "../../../lib/plan-builder/plan-store";
 import { MISSING_BUSINESS_TITLE } from "../../../lib/plan-builder/missing-business";
 import { fetchWithTimeout, koreanText } from "../../../lib/client/user-error";
+import { phoneFrameHost } from "../../../lib/client/phone-frame";
 import { AppButton } from "../../../components/app-button";
 import { FieldError, FieldHelp, FieldLabel, TextField } from "../../../components/app-field";
 
@@ -190,10 +191,12 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
       }
 
       await loadNicepaySdk(data.sdkUrl);
-      if (!window.AUTHNICE) throw new Error("SDK_LOAD_FAILED");
+      /* 휴대폰 틀 안이면 맨 위 창의 결제창을 부른다(lib/payments/nicepay-sdk.ts 가 거기에 실었다) — 결제 뒤 돌아오는 주소도 맨 위 창에서 열린다 */
+      const host = phoneFrameHost();
+      if (!host.AUTHNICE) throw new Error("SDK_LOAD_FAILED");
 
       setPhase("opening");
-      window.AUTHNICE.requestPay({
+      host.AUTHNICE.requestPay({
         clientId: data.clientId,
         method: "card",
         orderId: data.orderId,

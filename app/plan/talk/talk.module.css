@@ -142,3 +142,5 @@
   .page[data-sheet] .stage { margin-right: min(600px, 46vw); }
 }
 @media (prefers-reduced-motion: reduce) { .dots i, .sheet { animation: none; } .chip { transition: none; } }
+/* 지금 하는 일 한 줄 — 점 셋 옆에 한 줄(쌓이지 않고 바뀐다). 375px 에서 한 줄을 넘지 않는다 */
+.dots span { min-width: 0; margin-left: 4px; overflow: hidden; color: var(--app-muted); font-size: .875rem; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }

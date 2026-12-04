@@ -90,13 +90,12 @@
 .zoom:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
 .inlineFoot { display: grid; justify-items: center; gap: 6px; }
 .inlineFoot:empty { display: none; }
-.mini { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
-.mini .line { display: grid; gap: 2px; min-width: 0; font-size: .9375rem; }
-.mini .line small { color: var(--app-muted); font-size: .8125rem; font-weight: 400; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thumb { flex: none; position: relative; width: 64px; height: 64px; padding: 0; border: 1px solid var(--app-line-strong); border-radius: 8px; background: var(--app-raised); overflow: hidden; cursor: pointer; }
-.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; pointer-events: none; }
-.thumb img:not([src]) { visibility: hidden; }
-.thumb:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
+.mini { display: grid; justify-items: start; gap: 10px; min-width: 0; }
+.mini .line { min-width: 0; font-size: .9375rem; }
+.mini .action { width: auto; min-width: 140px; }
+.peek { flex: none; min-height: 36px; margin: -4px -6px -4px 0; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--app-body); font: inherit; font-size: .875rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.peek:hover { background: var(--app-hover); }
+.peek:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: -3px; }
 /* [크게 보기] — 선택 사항. dialog 가 아니라 같은 카드를 화면 전체로 키운다(Esc · [작게 보기]로 돌아온다) */
 .inline[data-big] { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; max-width: none; padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)); border: 0; border-radius: 0; overflow: hidden; }
 .inline[data-big] .window { flex: 1; height: auto; min-height: 0; }

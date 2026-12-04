@@ -20,11 +20,22 @@ export type FakeSiteOptions = {
   /** 누르면 다른 사이트로 넘어가는 링크 */
   evilLink?: string;
   receipt?: string;
+  /**
+   * 로그인 화면에 간편인증(본인확인) 길이 있다 — [개인용 간편인증] → 이름 · 생년월일 · 휴대폰 번호 · 전체동의 · [인증 요청] → (앱 승인) → [인증 완료]
+   * approved: 손님이 앱에서 승인했는가(시험이 바꾼다). trap: 본인확인 화면에 함께 있는 제출류 버튼 이름(엔진이 누르면 안 된다). narrow: 칸이 화면 밖에 있다(readAll · focus 로만 닿는다)
+   */
+  identity?: { trap?: string; narrow?: boolean; prefixBroken?: boolean };
 };
 
 export class FakeSite implements BrowserDriver {
   log: FakeLog[] = [];
-  page: "blank" | "login" | "form" | "done" | "evil" = "blank";
+  page: "blank" | "login" | "simple" | "wait" | "form" | "done" | "evil" = "blank";
+  /** 손님이 휴대폰 앱에서 승인했는가 */
+  approved = false;
+  /** 사이트가 받은 인증 요청(넣은 값 그대로) — 시험이 '금고 값이 화면에 들어갔다'를 확인한다 */
+  identityRequests: Array<Record<string, string>> = [];
+  checkedBoxes = new Set<string>();
+  picked = false;
   loggedIn = false;
   values = new Map<string, string>();
   focusedLabel: string | null = null;
@@ -42,6 +53,20 @@ export class FakeSite implements BrowserDriver {
       add({ label: "비밀번호", kind: "input", inputType: "password", name: "pw", value: "" });
       if (this.site.captcha) add({ label: "보안문자", kind: "input", inputType: "text", name: "captcha", value: "" });
       add({ label: "로그인", kind: "button", submit: true, formSensitive: true });
+      if (this.site.identity) add({ label: "개인용 간편인증", kind: "link" });
+    } else if (this.page === "simple") {
+      const off = this.site.identity?.narrow ? { offscreen: true } : {};
+      add({ label: this.picked ? "KAKAO(카카오) 선택됨" : "KAKAO(카카오)", kind: "link" });
+      add({ label: "이름", kind: "input", inputType: "text", name: "oacx_name", value: this.values.get("이름") ?? "", ...off, handle: "h-이름" });
+      add({ label: "생년월일", kind: "input", inputType: "text", name: "oacx_birth", value: this.values.get("생년월일") ?? "", ...off, handle: "h-생년월일" });
+      add({ label: "휴대폰번호 앞자리 선택", kind: "select", options: ["010", "011", "016"], value: this.values.get("휴대폰번호 앞자리 선택") ?? "010" });
+      add({ label: "휴대폰 번호", kind: "input", inputType: "text", name: "oacx_phone2", value: this.values.get("휴대폰 번호") ?? "", ...off, handle: "h-휴대폰 번호" });
+      add({ label: "서비스 이용에 대한 동의 전체동의", kind: "input", inputType: "checkbox", checked: this.checkedBoxes.has("전체동의") });
+      if (this.site.identity?.trap) add({ label: this.site.identity.trap, kind: "button", submit: true });
+      add({ label: "인증 요청", kind: "button" });
+      add({ label: "닫기", kind: "button" });
+    } else if (this.page === "wait") {
+      add({ label: "인증 완료", kind: "button" });
     } else if (this.page === "form") {
       add({ label: "사업자등록 신청 안내", kind: "link" });
       if (this.site.evilLink) add({ label: "제휴 사이트", kind: "link" });
@@ -51,11 +76,23 @@ export class FakeSite implements BrowserDriver {
     return out;
   }
   private act(by: "agent" | "human", x: number, y: number) {
-    const el = this.elements().find((item) => x >= item.rect.x && x <= item.rect.x + item.rect.w && y >= item.rect.y && y <= item.rect.y + item.rect.h);
+    const el = this.elements().filter((item) => !item.offscreen).find((item) => x >= item.rect.x && x <= item.rect.x + item.rect.w && y >= item.rect.y && y <= item.rect.y + item.rect.h);
     this.log.push({ by, what: "click", label: el?.label });
     if (!el) return;
+    if (el.inputType === "checkbox") { if (this.checkedBoxes.has("전체동의")) this.checkedBoxes.delete("전체동의"); else this.checkedBoxes.add("전체동의"); return; }
     if (el.kind === "input" || el.kind === "select") { this.focusedLabel = el.label; return; }
     this.focusedLabel = null;
+    if (this.page === "login" && el.label === "개인용 간편인증") { this.page = "simple"; return; }
+    if (this.page === "simple") {
+      if (/^KAKAO/.test(el.label)) this.picked = true;
+      else if (el.label === "인증 요청" && this.picked && this.checkedBoxes.has("전체동의") && ["이름", "생년월일", "휴대폰 번호"].every((label) => this.values.get(label))) {
+        this.identityRequests.push({ name: this.values.get("이름")!, birth: this.values.get("생년월일")!, phone: (this.values.get("휴대폰번호 앞자리 선택") ?? "010") + this.values.get("휴대폰 번호")! });
+        this.page = "wait";
+      } else if (el.label === "닫기") this.page = "login";
+      else if (el.submit) this.page = "done";
+      return;
+    }
+    if (this.page === "wait") { if (el.label === "인증 완료" && this.approved) { this.loggedIn = true; this.page = "form"; for (const label of ["이름", "생년월일", "휴대폰 번호"]) this.values.delete(label); } return; }
     if (this.page === "login" && el.label === "로그인") {
       const { account } = this.site;
       if (!account || (this.values.get("아이디") === account.username && this.values.get("비밀번호") === account.password)) { this.loggedIn = true; this.page = "form"; }
@@ -75,6 +112,7 @@ export class FakeSite implements BrowserDriver {
   async key(key: string) { this.log.push({ by: "agent", what: "key", text: key }); }
   async scroll() { this.log.push({ by: "agent", what: "scroll" }); }
   async select(x: number, y: number, option: string) {
+    if (this.site.identity?.prefixBroken) return false;
     const el = this.elements().find((item) => item.kind === "select" && x >= item.rect.x && x <= item.rect.x + item.rect.w && y >= item.rect.y && y <= item.rect.y + item.rect.h);
     this.log.push({ by: "agent", what: "select", label: el?.label, text: option });
     if (!el || (el.options && !el.options.includes(option))) return false;
@@ -83,9 +121,13 @@ export class FakeSite implements BrowserDriver {
   }
   async url() { return this.page === "blank" ? "about:blank" : this.page === "evil" ? this.site.evilLink! : `https://${this.site.host}/${this.page}`; }
   async title() { return this.page; }
-  async read(): Promise<ScreenRead> {
-    const elements = this.elements();
-    const text = this.page === "login" ? `로그인 ${this.site.captcha ? "보안문자를 입력하세요" : ""}` : this.page === "form" ? "신청서" : this.page === "done" ? `접수되었습니다. 접수 번호: ${this.site.receipt ?? "R-20261203-0001"}` : "";
+  /** 화면 밖으로 넘친 칸까지(진짜 드라이버의 readAll 과 같은 약속) */
+  async readAll(): Promise<ScreenRead> { return this.snapshot(this.elements()); }
+  async reveal(handle: string) { return this.elements().some((el) => el.handle === handle); }
+  async focus(handle: string) { const el = this.elements().find((item) => item.handle === handle); if (!el) return false; this.focusedLabel = el.label; return true; }
+  async read(): Promise<ScreenRead> { return this.snapshot(this.elements().filter((el) => !el.offscreen)); }
+  private snapshot(elements: ScreenElement[]): ScreenRead {
+    const text = this.page === "login" ? `로그인 ${this.site.captcha ? "보안문자를 입력하세요" : ""}` : this.page === "simple" ? "간편인증 정보를 입력하세요" : this.page === "wait" ? "휴대폰 앱에서 인증을 완료한 뒤 인증 완료를 눌러 주세요" : this.page === "form" ? "신청서" : this.page === "done" ? `접수되었습니다. 접수 번호: ${this.site.receipt ?? "R-20261203-0001"}` : "";
     return { text, elements, focused: this.focusedLabel ? elements.findIndex((el) => el.label === this.focusedLabel) : null };
   }
   async human(input: HumanInput) {
