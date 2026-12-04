@@ -82,6 +82,7 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261206120000_talk_memories.sql", feature: "자율 채팅 기억(에피소드 — 보기 · 고치기 · 지우기 · 지금 정리)", tables: ["talk_memories"], onlyWhen: { env: "TALK_MEMORY_ENABLED", label: "자율 채팅 기억을 켠 경우" } },
   { file: "20261204152203_talk_credits.sql", feature: "자율 채팅 대화 크레딧(장부 · 자동 사용 설정 — 요금제 · 충전 · 쿠폰)", tables: ["talk_credit_ledger", "talk_credit_settings"], onlyWhen: { env: "TALK_CREDITS_ENABLED", label: "대화 크레딧을 켠 경우" } },
   { file: "20261206150000_talk_artifacts.sql", feature: "보관함 결과물(문서 · 그림 · 미니앱 — 판 · 미니앱 저장 칸)", tables: ["talk_artifacts", "talk_artifact_versions"], onlyWhen: { env: "TALK_ARTIFACTS_ENABLED", label: "결과물 만들기(문서 · 그림 · 미니앱)를 켠 경우" } },
+  { file: "20261204150230_connections.sql", feature: "앱 연결(MCP) — 연결 · 봉인한 연결 열쇠 · 사용 기록", tables: ["connections", "connection_secrets", "connection_events"], onlyWhen: { env: "MCP_CONNECT_ENABLED", label: "앱 연결(MCP)을 켠 경우" } },
   { file: "20261014120000_iap_payment_methods.sql", feature: "앱 인앱결제(애플·구글) 결제 기록(없으면 앱 결제가 반영되지 않아요)", manual: "payment_orders 결제 수단 제약에 APPLE_IAP·GOOGLE_IAP 가 있는지 SQL 편집기에서 확인" },
 ];
 

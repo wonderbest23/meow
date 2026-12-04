@@ -15,7 +15,9 @@ import { pendingRequestState, TALK_TOOLS, type TalkToolContext } from "../../../
 import { talkGate } from "../../../lib/talk/gate";
 import { talkResume } from "../../../lib/talk/resume";
 import { agentDeps } from "../../../lib/agent/remote/server";
-import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdentity, readAgentRun, removeAgentIdentity, startAgentRun } from "../../../lib/agent/remote/service";
+import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdentity, readAgentRun, removeAgentIdentity, startAgentRun, stopAgentRun } from "../../../lib/agent/remote/service";
+import { attachmentBlocks, attachmentUploads, fileMetaOf, filesLine, TALK_BODY_BYTES } from "../../../lib/talk/attach";
+import { runningWorkState } from "../../../lib/talk/stop";
 import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
@@ -28,6 +30,7 @@ import { collectTurnCost } from "../../../lib/credits/turn-cost";
 import { scheduleToolDeps } from "../../../lib/schedule/server";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
+import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -46,7 +49,8 @@ export async function POST(request: Request) {
   if (cross) return cross;
   const limited = await enforceRateLimit("talk-turn", request, { limit: 20, windowMs: 60_000, message: TALK_MESSAGES.busy });
   if (limited) return limited;
-  const body = await readBoundedJson(request, 160_000).catch(() => null);
+  // 사진 · 파일을 실은 말까지 받는다(첨부 모두 6MB — lib/talk/attach.ts)
+  const body = await readBoundedJson(request, TALK_BODY_BYTES).catch(() => null);
   const admitted = await admitTalkTurn(await talkIdentity(), body, talkAdmissionDeps);
   if (!admitted.ok) return NextResponse.json({ error: { code: admitted.code, message: admitted.message } }, { status: admitted.status, headers: NO_STORE });
   const config = talkModelConfig();
@@ -57,6 +61,9 @@ export async function POST(request: Request) {
   const startDeps = { ...agentDeps, readAutonomy: async () => autonomy };
   // 전화 대행(place_call) — 운영자 + TALK_PHONE_ENABLED 일 때만(lib/talk/calls-server.ts). 쿠키를 읽으므로 답을 흘려보내기 전에
   const phone = await talkPhone(identity).catch(() => undefined);
+  // 내장 도구(날씨 · 길찾기 · X 검색 · 당근 매물 · 주차장) — 운영자 + 스위치 + 업체가 있을 때만. 없으면 도구 표 · 지침이 예전 그대로(lib/talk/builtin/server.ts)
+  const builtin = talkBuiltinTools({ operator: agentDeps.isOperator(identity.email) });
+  const tools = talkToolsWith(builtin);
   /*
    * 결과 차례 — 화면이 '이 작업이 끝났다'(작업 번호만)를 보냈다. 결과는 작업 서버에서 직접 읽는다(그 손님의 작업일 때만 — /api/agent/* 와 같은 문지기).
    * 화면이 보낸 글은 쓰지 않고, 손님 쪽 말은 정해진 한 줄. AI 는 도구 없이 한 걸음으로 결과를 말로 전한다(lib/talk/report.ts · scripts/talk-flow.test.ts)
@@ -72,13 +79,13 @@ export async function POST(request: Request) {
   const credits = talkCreditMeter(agentDeps.isOperator(identity.email));
   const creditKey = turn.report ? `report:${turn.report.runId}` : `turn:${turn.clientMsgId ?? crypto.randomUUID()}`;
   // 서버 기록 — 같은 말 번호면 한 줄. 시작 기록은 AI 를 기다리게 하지 않고, 끝 기록은 답을 닫기 전에 적는다
-  const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message);
+  const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message || filesLine(fileMetaOf(turn.attachments ?? [])));
   const encoder = new TextEncoder(), abort = new AbortController();
   request.signal.addEventListener("abort", () => abort.abort(), { once: true });
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let closed = false;
-      // 손님에게 보인 글 · 카드 — 하나도 없이 실패한 차례는 하루 횟수에서 뺀다(lib/talk/limits.ts)
+      // 손님에게 보인 글 · 카드 — 하나도 없이 실패한 차례 · 우리 쪽 오류로 끊긴 차례는 하루 횟수에서 뺀다(lib/talk/limits.ts)
       const shown = { text: 0, cards: 0 };
       void recorder?.begin();
       let cut = false;
@@ -92,6 +99,8 @@ export async function POST(request: Request) {
         // 지금 돌고 있는 서버 작업의 대기 중인 승인 요청 — 손님이 말로 답할 수 있게 상태 블록에 한 줄로 싣는다(값 · 화면 내용은 없다)
         const waiting = remote && turn.runId ? await pendingAgentRequest(identity, turn.runId, agentDeps).catch(() => null) : null;
         const pending = waiting?.request ? { runId: waiting.runId, request: waiting.request } : null;
+        // 지금 도는 일 — 있으면 손님이 말로 멈출 수 있다(stop_work · lib/talk/stop.ts)
+        const running = Boolean(waiting && (waiting.status === "running" || waiting.status === "needs_human"));
         const context: TalkToolContext = {
           ownerHash: identity.ownerHash, planId: current?.business.planId ?? null,
           said: [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message],
@@ -104,9 +113,16 @@ export async function POST(request: Request) {
             // 이번 차례에 이미 답한 요청을 또 넘기지 않게, 차례 안에서는 다시 묻는다
             pending: async () => { if (!turn.runId) return null; const now = await pendingAgentRequest(identity, turn.runId, agentDeps).catch(() => null); return now?.request ? { runId: now.runId, request: now.request } : null; },
             answer: async (runId, requestId, answer) => { const result = await answerAgentRun(identity, runId, { requestId, answer }, agentDeps); return "ok" in result.body && result.body.ok === true; },
+            // 말로 멈추기 — 작업 카드 [멈추기]와 같은 함수(남의 작업은 못 멈춘다). 멈추기 직전 상태를 다시 읽어 이미 끝난 일은 멈췄다고 하지 않는다
+            ...(running && turn.runId ? { stop: async () => {
+              const now = await pendingAgentRequest(identity, turn.runId, agentDeps).catch(() => null);
+              if (!now || (now.status !== "running" && now.status !== "needs_human")) return { ok: false as const, why: "not_running" as const };
+              const result = await stopAgentRun(identity, now.runId, agentDeps);
+              return "ok" in result.body && result.body.ok === true ? { ok: true as const, runId: now.runId, closedRequest: Boolean(now.request) } : { ok: false as const, why: "failed" as const };
+            } } : {}),
           } } : {}),
-          // 서류 준비 — 운영자에게만. 이번 말에 붙여 넣은 글을 읽는다(사진 · 파일 올리기는 대화에 아직 없다). 저장 위치는 lib/talk/server.ts talkWorkStore 한 곳
-          documents: talkDocuments({ operator: agentDeps.isOperator(identity.email), deps: talkWorkDeps(config, { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, abort.signal), message: turn.message, business: () => talkDocumentFacts(talkStore, identity.ownerHash, context.planId) }),
+          // 서류 준비 — 운영자에게만. 이번 말에 붙여 넣은 글 · 첨부한 사진 · 파일을 읽는다(lib/talk/attach.ts). 저장 위치는 lib/talk/server.ts talkWorkStore 한 곳
+          documents: talkDocuments({ operator: agentDeps.isOperator(identity.email), deps: talkWorkDeps(config, { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, abort.signal), message: turn.message, files: attachmentUploads(turn.attachments ?? []), business: () => talkDocumentFacts(talkStore, identity.ownerHash, context.planId) }),
           ...(phone ? { phone } : {}),
           // 결과물(문서 · 그림 · 미니앱) — 스위치 + 운영자에게만. 사업 메모는 손님이 말한 값만(서류와 같은 함수)
           artifacts: talkArtifacts({ operator: agentDeps.isOperator(identity.email), config, context: { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, signal: abort.signal, business: async () => (await talkDocumentFacts(talkStore, identity.ownerHash, context.planId)).map((fact) => `${fact.label}: ${fact.value}`).join("\n") }),
@@ -116,28 +132,30 @@ export async function POST(request: Request) {
         };
         // 기억(TALK_MEMORY_ENABLED + 운영자만, lib/talk/memory.ts) — 켜져 있으면 기억 도구를 더하고 상태 블록 끝에 기억 칸(자료일 뿐 지시가 아니다)을 싣는다. 지침은 기억 내용과 상관없이 같다
         const memory = talkMemoryServer({ operator: agentDeps.isOperator(identity.email) });
-        const tools = memory ? [...TALK_TOOLS, ...talkMemoryTools(memory, { sourceMsg: turn.clientMsgId ?? `turn-${crypto.randomUUID()}` })] : TALK_TOOLS;
+        const turnTools = memory ? [...tools, ...talkMemoryTools(memory, { sourceMsg: turn.clientMsgId ?? `turn-${crypto.randomUUID()}` })] : tools;
         const memoryState = memory && !report ? await memory.state(identity.ownerHash) : null;
-        const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}`;
+        const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true)}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}`;
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)
         if (report?.card) emit({ type: "card", card: report.card });
+        // 이번 말에 붙인 사진 · 파일 — 그 차례 AI 에게만(어디에도 남기지 않는다)
+        const attachments = !report && turn.attachments?.length ? await attachmentBlocks(turn.attachments) : undefined;
         // 대화 크레딧 — 이 차례 안의 AI 호출 원가를 모은다(계량기가 꺼져 있어도 모으기만 하고 쓰지 않는다)
-        const measured = await collectTurnCost(() => runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}) },
-          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ tools }), tools: report ? [] : tools, context, maxSteps: report ? 1 : talkMaxSteps() }));
+        const measured = await collectTurnCost(() => runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(attachments ? { attachments } : {}) },
+          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), tools: report ? [] : turnTools, context, maxSteps: report ? 1 : talkMaxSteps() }));
         const result = measured.value;
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
-        if (turnWasCut(result, shown)) await refundTalkTurn(identity.userId).catch(() => undefined);
-        const cutTurn = turnWasCut(result, shown);
+        if (turnWasCut(result, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
+        const cutTurn = turnWasCut(result, shown, { aborted: abort.signal.aborted });
         // 끊긴 차례는 깎지 않는다(R-USE-5). 같은 말 번호는 한 번만 깎는다. 자동 사용이 일어나면 대화에 알림 한 줄(R-USE-4)
         for (const notice of await chargeTalkTurn(credits, identity.userId, creditKey, cutTurn ? 0 : measured.krw)) emit({ type: "notice", code: notice.code, text: notice.text, ...(notice.action ? { action: notice.action } : {}) });
       } catch {
         cut = true;
         emit({ type: "error", code: "failed", message: TALK_MESSAGES.failed });
         emit({ type: "done", reason: "failed", steps: 0 });
-        if (turnWasCut({ reason: "failed" }, shown)) await refundTalkTurn(identity.userId).catch(() => undefined);
+        if (turnWasCut({ reason: "failed" }, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
       }
       await recorder?.finish(cut || abort.signal.aborted).catch(() => undefined);
       closed = true;
