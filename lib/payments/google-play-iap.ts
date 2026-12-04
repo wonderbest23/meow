@@ -72,3 +72,35 @@ export async function consumeGooglePurchase(input: { packageName: string; produc
   const response = await fetcher(`${base(input.packageName, input.productId, input.purchaseToken)}:consume`, { method: "POST", headers: { Authorization: `Bearer ${input.accessToken}` } });
   if (!response.ok) console.error("[iap-google] 소모 처리 실패:", response.status);
 }
+
+/*
+ * 구독(자동 갱신) 확인 — purchases.subscriptionsv2.get(구매 토큰 하나로 상태 · 만료 · 구매자 표시를 읽는다). 대입: 위 한 번 사는 상품 확인과 같은 서비스 계정 · 같은 접근 토큰.
+ * 상태(subscriptionState): ACTIVE · IN_GRACE_PERIOD(이용 이어 줌) · ON_HOLD · PAUSED · CANCELED(만료 전까지 이용) · EXPIRED · PENDING
+ * 3일 안에 확인(acknowledge)하지 않으면 구글이 환불한다 — 반영 뒤 acknowledgeGoogleSubscription.
+ */
+export type PlaySubscription = {
+  subscriptionState?: string;
+  acknowledgementState?: string;
+  latestOrderId?: string;
+  testPurchase?: Record<string, never>;
+  externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string };
+  lineItems?: Array<{ productId?: string; expiryTime?: string; autoRenewingPlan?: { autoRenewEnabled?: boolean }; offerDetails?: { basePlanId?: string } }>;
+};
+
+export async function verifyGoogleSubscription(input: { packageName: string; purchaseToken: string; accountId: string }, fetcher: typeof fetch = fetch): Promise<PlaySubscription & { token: string }> {
+  const account = serviceAccount();
+  if (!account) throw new GooglePlayIapError("PLAY_NOT_CONFIGURED", "구글 결제 확인 준비가 아직 끝나지 않았습니다. 잠시 후 다시 시도해 주세요.", 503);
+  const token = await accessToken(account, fetcher);
+  const response = await fetcher(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(input.packageName)}/purchases/subscriptionsv2/tokens/${encodeURIComponent(input.purchaseToken)}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (response.status === 404 || response.status === 400) throw new GooglePlayIapError("PLAY_PURCHASE_NOT_FOUND", "구글 구독 기록을 찾지 못했습니다.");
+  if (!response.ok) throw new GooglePlayIapError("PLAY_LOOKUP_FAILED", "구글 구독을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.", 502);
+  const subscription = (await response.json()) as PlaySubscription;
+  if ((subscription.externalAccountIdentifiers?.obfuscatedExternalAccountId ?? "") !== input.accountId) throw new GooglePlayIapError("PLAY_ACCOUNT_MISMATCH", "다른 계정으로 결제한 영수증입니다.");
+  return { ...subscription, token };
+}
+
+export async function acknowledgeGoogleSubscription(input: { packageName: string; subscriptionId: string; purchaseToken: string; accessToken: string; acknowledgementState?: string }, fetcher: typeof fetch = fetch): Promise<void> {
+  if (input.acknowledgementState === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED") return;
+  const response = await fetcher(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(input.packageName)}/purchases/subscriptions/${encodeURIComponent(input.subscriptionId)}/tokens/${encodeURIComponent(input.purchaseToken)}:acknowledge`, { method: "POST", headers: { Authorization: `Bearer ${input.accessToken}`, "Content-Type": "application/json" }, body: "{}" });
+  if (!response.ok) console.error("[iap-google] 구독 확인 처리 실패:", response.status);
+}

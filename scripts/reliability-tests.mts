@@ -119,6 +119,7 @@ suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("talk-entry");
 suites.push("app-push", "phone-vault", "push-shared-table", "app-device");
+suites.push("app-subscription");
 suites.push("no-competitor-name");
 suites.push("talk-schedules", "talk-offers", "web-push");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));

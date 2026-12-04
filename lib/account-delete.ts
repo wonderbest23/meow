@@ -4,6 +4,7 @@ import { ownerAlias, usableRunnerKey } from "./agent/remote/token";
 import { removeAgentVaultFor } from "./agent/vault-api";
 import { removeAgentWorkRows } from "./agent/work-rows-delete";
 import { removeAppDeviceRows } from "./push/rows-delete";
+import { removeSubscriptionRows } from "./payments/subscription-store";
 import { SupabaseSealedStore } from "./agent/vault-sealed/store";
 import { hashIdentityToken, userProjectToken } from "./identity-tokens";
 import { getServerSupabase } from "./persistence";
@@ -23,7 +24,7 @@ import { removePushDeviceRows } from "./push/devices";
  *   대신 계정 식별자(owner_id)를 끊어 사람과 연결되지 않게 분리한다.
  */
 export interface AccountDeleteResult {
-  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentWork?: Record<string, number>; schedules?: Record<string, number>; pushDevices?: number; appDevices?: Record<string, number> };
+  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentWork?: Record<string, number>; schedules?: Record<string, number>; pushDevices?: number; appDevices?: Record<string, number>; appSubscriptions?: number };
   keptForLegalRetention: { paymentOrders: number; refundRequests: number };
 }
 
@@ -89,6 +90,7 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
 
     // 3-5) 앱 기기 표 — 푸시 기기 · 진행 표시 · 휴대폰 금고 공개키 · 허락 상태(표가 없으면 건너뜀, 그 밖의 오류는 던진다)
     result.deleted.appDevices = await removeAppDeviceRows(supabase, userId);
+    result.deleted.appSubscriptions = await removeSubscriptionRows(supabase, userId);
 
     // 4) 추천 선호
     const prefs = checked(await supabase.from("opportunity_preferences").delete({ count: "exact" }).eq("owner_id", userId), "opportunity_preferences");
