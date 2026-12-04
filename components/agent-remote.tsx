@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { deviceBrowserPlugin } from "../lib/agent/device/bridge";
 import { findRecipe } from "../lib/agent/recipes";
 import { remoteLive, type LiveTicket } from "../lib/agent/remote/live";
 import { clearSavedRun, readSavedRun, writeSavedRun, type SavedAgentTurn } from "../lib/agent/remote/storage";
@@ -76,7 +77,8 @@ export function useAgentRemoteRun(target: Target, origin?: SavedAgentTurn, layou
   }, [planId, recipeId, starting, origin, layout]);
 
   const runId = attached?.runId ?? null, ticket = attached?.ticket ?? null;
-  const connect = useMemo(() => (runId ? remoteLive(runId, ticket) : null), [runId, ticket]);
+  // 기기 안 브라우저를 돌릴 수 있는 앱이면 붙을 때 알린다(device=1 — 기기 작업일 때만 작업 서버가 걸음을 보낸다)
+  const connect = useMemo(() => (runId ? remoteLive(runId, ticket, { device: deviceBrowserPlugin() !== null }) : null), [runId, ticket]);
   const enabled = available && !closed;
   const card = enabled && connect && runId && planId && target
     ? <AgentRunCard key={runId} connect={connect} title={target.title} recipe={findRecipe(target.recipeId)} defaultOpen={attached?.opened} layout={layout}
@@ -102,7 +104,7 @@ export function AgentRemoteSlot({ target, origin, children }: { target: Target; 
  * runId 가 없으면(본인확인 입력 카드를 먼저 거치는 일) start() 가 같은 목표로 시작한다. 시작 단추는 없다.
  * onStarted: 화면이 시작했을 때 그 작업 번호(카드에 적어 둔다) · onMoment: 손님에게 새로 물을 것이 생겼을 때(대화를 시간 순서대로 놓는 데 쓴다) · onEnd: 끝났을 때
  */
-export type AgentWork = { runId?: string; goal: string; startUrl?: string; recipeId?: string; planId?: string; title: string; /** 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string };
+export type AgentWork = { runId?: string; goal: string; startUrl?: string; recipeId?: string; planId?: string; title: string; /** 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** device: 손님 휴대폰 안 브라우저로(앱에서만 · 스위치 DEVICE_BROWSER_ENABLED) */ where?: "device" };
 export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(runId: string): void; onMoment?(): void; onEnd?(state: RunState): void; /** 진행 중 한 줄을 위로(대화 머리줄) — 주면 진행 중에는 대화 안에 카드를 그리지 않는다 */ onLine?(line: AgentRunLine): void; /** 답이 받아진 승인 카드 — 대화 기록에 남긴다 */ onApproved?(card: AgentApproved): void; /** 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드) */ onKept?(card: AgentKept): void; /** 승인 카드 다음 말풍선(질문)의 모양 */ questionClassName?: string } = {}) {
   const available = useAgentRemoteAvailable(Boolean(work));
   const given = work?.runId ?? null;
@@ -117,7 +119,7 @@ export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(r
     if (!work || runId || starting) return;
     setStarting(true); setError("");
     try {
-      const res = await fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: work.goal, ...(work.startUrl ? { startUrl: work.startUrl } : {}), ...(work.recipeId ? { recipeId: work.recipeId } : {}), ...(work.planId ? { planId: work.planId, typed: readTyped(work.planId) } : {}), viewport: viewport("inline") }) });
+      const res = await fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: work.goal, ...(work.where ? { where: work.where } : {}), ...(work.startUrl ? { startUrl: work.startUrl } : {}), ...(work.recipeId ? { recipeId: work.recipeId } : {}), ...(work.planId ? { planId: work.planId, typed: readTyped(work.planId) } : {}), viewport: viewport("inline") }) });
       const body = await res.json().catch(() => null) as { runId?: string; live?: LiveTicket; error?: { message?: string } } | null;
       if (res.ok && body?.runId && body.live) { setAttached({ runId: body.runId, ticket: body.live }); handlers.onStarted?.(body.runId); }
       else setError(body?.error?.message || "지금은 시작하지 못했어요. 잠시 뒤 다시 말씀해 주세요.");
@@ -125,7 +127,8 @@ export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(r
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [work?.goal, work?.startUrl, work?.recipeId, work?.planId, runId, starting]);
 
-  const connect = useMemo(() => (runId ? remoteLive(runId, ticket) : null), [runId, ticket]);
+  // 기기 안 브라우저를 돌릴 수 있는 앱이면 붙을 때 알린다(device=1 — 기기 작업일 때만 작업 서버가 걸음을 보낸다)
+  const connect = useMemo(() => (runId ? remoteLive(runId, ticket, { device: deviceBrowserPlugin() !== null }) : null), [runId, ticket]);
   const card = available && connect && runId && work && !gone
     ? <AgentRunCard key={runId} connect={connect} title={work.title} recipe={work.recipeId ? findRecipe(work.recipeId) : null} layout="inline"
         onStatus={(status, state) => {

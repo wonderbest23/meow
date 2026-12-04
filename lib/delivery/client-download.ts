@@ -1,9 +1,10 @@
 import type { BusinessDocument, DocumentProjectMeta } from "./document-renderer";
+import { stripBidiControls } from "../text/bidi";
 
 export type DownloadFormat = "pdf" | "docx" | "zip";
 
 function safeFileName(value: string) {
-  return value.replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, "-").slice(0, 100);
+  return stripBidiControls(value).replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, "-").slice(0, 100);
 }
 
 export async function createBusinessDocumentsBlob({
