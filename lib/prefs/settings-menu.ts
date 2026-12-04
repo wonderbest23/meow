@@ -15,7 +15,7 @@
 export const MENU_CONTROLS = ["ai-consent"] as const;
 export type MenuControl = (typeof MENU_CONTROLS)[number];
 /** 줄 아이콘 — 화면이 이름으로 선 아이콘을 고른다(app/plan/my/MenuIcon.tsx) */
-export const MENU_ICONS = ["sliders", "consent", "lock", "trash", "bell", "palette", "help", "doc", "shield", "user", "plug"] as const;
+export const MENU_ICONS = ["card", "sliders", "consent", "lock", "trash", "bell", "palette", "help", "doc", "shield", "user", "plug"] as const;
 export type MenuIcon = (typeof MENU_ICONS)[number];
 export type MenuRow =
   | { id: string; label: string; icon: MenuIcon; href: string }
@@ -42,6 +42,8 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
   { id: "privacy", title: "개인정보 · 보안",
     note: { id: "privacy-facts", title: "맡긴 정보는 이렇게 다뤄요", line: "비밀번호는 받지 않고, 연결한 로그인은 잠가서 둬요.", icon: "shield", href: MY_SUB_SCREENS.privacy.href },
     rows: [
+      // 결제 내역(우리에게만 있는 줄)은 참고 앱 '결제 수단' 자리 — 기존 내 계정 화면의 결제 내역 칸
+      { id: "payments", label: "결제 내역", icon: "card", href: "/plan/me#me-payments" },
       { id: "autonomy", label: MY_SUB_SCREENS.autonomy.title, icon: "sliders", href: MY_SUB_SCREENS.autonomy.href },
       { id: "ai-consent", label: "AI 국외 이전 동의", icon: "consent", control: "ai-consent" },
       { id: "security", label: "로그아웃 · 회원 탈퇴", icon: "lock", href: "/plan/settings/security" },
@@ -58,7 +60,7 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
 ];
 
 /** 맨 아래 계정 카드 — 얼굴 아이콘 + 이메일(없으면 '내 계정') + 회색 한 줄 + ›(실측 2-7) */
-export const ACCOUNT_CARD: { id: string; fallback: string; line: string; icon: MenuIcon; href: string } = { id: "me", fallback: "내 계정", line: "내 계정 · 결제 내역", icon: "user", href: "/plan/me" };
+export const ACCOUNT_CARD: { id: string; fallback: string; line: string; icon: MenuIcon; href: string } = { id: "me", fallback: "내 계정", line: "내 계정", icon: "user", href: "/plan/me" };
 
 /** 대신 하는 일 알림 — 켜고 끄는 단위 셋(운영 표 work_notice_prefs 의 enabled · progress · hidden). 끈 종류는 서버가 아예 보내지 않는다. 설명(line)은 알약 아래 가운데 회색 한 줄 */
 export type WorkAlertSwitch = "enabled" | "progress" | "hidden";

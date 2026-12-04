@@ -42,10 +42,13 @@ const rows: Array<{ row: MenuRow; where: string }> = MY_MENU_GROUPS.flatMap((gro
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.id), MY_LAYOUT.filter((id) => MY_MENU_GROUPS.some((group) => group.id === id)), "묶음 표의 순서가 화면 순서와 같다");
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.title), ["개인정보 · 보안", "앱 사용", "고객 지원"], "묶음 이름");
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.rows.map((row) => row.id)), [
-    ["autonomy", "ai-consent", "security", "erase"],
+    ["payments", "autonomy", "ai-consent", "security", "erase"],
     ["alerts", "theme"],
     ["support", "policy"],
-  ], "묶음마다 줄 순서 — 참고 앱 순서(권한 → 계정 보호 · 알림 → 화면 · 도움말 → 약관)에 우리에게만 있는 줄을 가장 가까운 자리에");
+  ], "묶음마다 줄 순서 — 참고 앱 순서(결제 수단 → 권한 → 계정 보호 · 알림 → 화면 · 도움말 → 약관)에 우리에게만 있는 줄을 가장 가까운 자리에");
+  // 결제 내역(우리에게만 있는 줄)은 참고 앱 '결제 수단' 자리 — 개인정보 · 보안 묶음 맨 위, 기존 내 계정 화면의 결제 내역 칸으로 간다(2026-12-04 지시: 결제 내역처럼 우리에게만 있는 줄은 알맞은 묶음에)
+  assert.ok(rows.some(({ row }) => row.id === "payments" && !isSoon(row) && !isControl(row) && row.href === "/plan/me#me-payments" && row.label === "결제 내역"), "결제 내역 줄 → 내 계정 화면의 결제 내역 칸");
+  assert.equal(ACCOUNT_CARD.line, "내 계정", "계정 카드 회색 줄은 '내 계정'(실측) — 결제 내역은 줄이 따로 있다");
   // 개인정보 · 보안 묶음만 맨 위에 안내 카드(실측) — 누르면 안내 하위 화면
   assert.deepEqual(MY_MENU_GROUPS.map((group) => Boolean(group.note)), [true, false, false], "안내 카드는 개인정보 · 보안 묶음에만");
   assert.equal(MY_MENU_GROUPS[0].note?.href, MY_SUB_SCREENS.privacy.href, "안내 카드 → 개인정보 · 보안 안내 화면");

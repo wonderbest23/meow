@@ -1,4 +1,4 @@
-import { Bell, CircleHelp, FileText, Globe, Lock, Palette, Plug, ShieldCheck, SlidersHorizontal, Trash2, User, type LucideIcon } from "lucide-react";
+import { Bell, CircleHelp, CreditCard, FileText, Globe, Lock, Palette, Plug, ShieldCheck, SlidersHorizontal, Trash2, User, type LucideIcon } from "lucide-react";
 import type { MenuIcon as MenuIconName } from "../../../lib/prefs/settings-menu";
 
 /*
@@ -6,7 +6,7 @@ import type { MenuIcon as MenuIconName } from "../../../lib/prefs/settings-menu"
  * 아이콘 모양은 우리 것(공개 아이콘 묶음 lucide) — 참고 앱 그림을 가져오지 않는다.
  */
 const ICONS: Record<MenuIconName, LucideIcon> = {
-  sliders: SlidersHorizontal, consent: Globe, lock: Lock, trash: Trash2, bell: Bell, palette: Palette,
+  card: CreditCard, sliders: SlidersHorizontal, consent: Globe, lock: Lock, trash: Trash2, bell: Bell, palette: Palette,
   help: CircleHelp, doc: FileText, shield: ShieldCheck, user: User, plug: Plug,
 };
 
