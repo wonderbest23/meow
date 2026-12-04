@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, CircleHelp, CreditCard, LogIn, LogOut, Settings, UserPlus } from "lucide-react";
+import { ChevronRight, CircleHelp, CreditCard, LogIn, LogOut, MessageCircle, Settings, UserPlus } from "lucide-react";
 import { clearLocalState } from "../../lib/plan-builder/plan-store";
 import { openSupportChat } from "../../lib/client/open-support-chat";
 import { useDialogFocus } from "../../components/use-dialog-focus";
 import { accountInitial, accountName, type Account } from "./use-account";
 import styles from "./ProfileMenu.module.css";
+import { TALK_ENTRY_LABEL, TALK_HOME } from "../../lib/talk/entry";
+import { useTalkEntry } from "./use-talk-entry";
 
 /*
  * 프로필 메뉴 — 휴대폰은 아래서 올라오는 시트(r24), PC 는 왼쪽 메뉴의 계정 단추·아바타 옆에 뜨는 같은 모양의 창.
@@ -40,6 +42,8 @@ export default function ProfileMenu({ open, onClose, account, unanswered, inquir
   }
   const [pending, setPending] = useState<string | null>(null);
   useEffect(() => { if (!open) setPending(null); }, [open]);
+  /* 대화 입구(lib/talk/entry.ts) — 휴대폰 머리줄의 아바타가 여는 이 시트가 휴대폰의 메뉴라 여기 첫 줄에 둔다(PC 창은 왼쪽 메뉴에 이미 있다) */
+  const talk = useTalkEntry(account);
   if (!open) return null;
   const signedIn = account?.authenticated === true;
   const name = accountName(account);
@@ -79,6 +83,8 @@ export default function ProfileMenu({ open, onClose, account, unanswered, inquir
         {/* '내 사업 메뉴' 줄도 뺐다 — 아래 탭 '내 사업'과 같은 곳이다 */}
         {!signedIn && <div className={styles.hr} />}
         {/* 네 줄만(2026-11-15 사장님: 복잡한 것은 자른다) — 프로필 · 이용 안내 · 화면 설정은 '계정 설정' 안에 있다 */}
+        {/* 대화를 쓸 수 있는 계정(지금은 운영자)의 휴대폰 시트에만 맨 위 '대화' 한 줄 — 손님 시트는 그대로 네 줄 */}
+        {signedIn && anchor === "sheet" && talk?.open && row(TALK_HOME, <MessageCircle aria-hidden="true" />, TALK_ENTRY_LABEL, null, true)}
         {signedIn && <>
           {/* 계정 설정 — 휴대폰은 전체 화면 목록(시안 MSettings: 내 계정 · 환경설정 · 보안 · 기기 및 앱), PC 는 설정 메뉴가 있는 내 계정 화면 */}
           {row(anchor === "sheet" ? "/plan/settings" : "/plan/me#me-info", <Settings aria-hidden="true" />, "계정 설정", null, anchor === "sheet")}

@@ -131,7 +131,8 @@ async function storeRules() {
   // 미리보기 값은 합성 미리보기에서만 — 운영에서 지어낸 값이 보이지 않게
   const server = read("lib/prefs/usage-server.ts");
   assert.match(server, /syntheticPreviewEnabled\(\)/, "미리보기 값은 합성 미리보기일 때만");
-  assert.match(server, /talkDailyTurnLimit\(\)/, "한도는 자율 채팅의 설정을 그대로 읽는다");
+  // 운영자 · 손님 한도가 따로다(TALK_DAILY_TURN_LIMIT · TALK_CUSTOMER_DAILY_TURNS) — 값 비교는 scripts/talk-entry.test.ts 2번
+  assert.match(server, /talkTurnLimitFor\(options\.operator === true\)/, "한도는 자율 채팅의 설정을 그대로 읽는다(운영자/손님 한도)");
   assert.ok(!/bump_rate_limit|checkRateLimit\(/.test(server.replace(/\/\*[\s\S]*?\*\//g, "")), "읽기는 횟수를 올리지 않는다(카운터를 부르지 않고 표를 읽기만 한다)");
 }
 

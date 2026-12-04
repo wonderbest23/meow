@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { TALK_ENTRY_LABEL, TALK_HOME } from "../lib/talk/entry";
 
 /*
  * 자율 채팅 화면의 틀과 부품은 참고 앱 실측값 그대로(2026-12-04 사장님: "추측으로 구현하면 절대 안 돼", "레이아웃도 그대로 따라가고, 없는 건 냅두고").
@@ -57,7 +58,10 @@ async function main() {
   });
 
   await rule("R-LAYOUT-1 탭은 우리에 있는 화면 셋(대화 · 둘러보기 · 내 설정) · 글자 없음 · 고른 칸은 채운 아이콘", () => {
-    const tabs = [...nav.matchAll(/\{ id: "(\w+)", label: "([^"]+)", href: "([^"]+)"/g)].map((hit) => [hit[1], hit[3]]);
+    const tabs = [...nav.matchAll(/\{ id: "(\w+)", label: (?:"[^"]+"|TALK_ENTRY_LABEL), href: (?:"([^"]+)"|TALK_HOME)/g)].map((hit) => [hit[1], hit[2] ?? TALK_HOME]);
+    // '대화' 칸은 대화 입구(lib/talk/entry.ts — 기존 화면에서는 프로필 시트 첫 줄 '대화')와 같은 이름 · 주소를 한 곳에서 쓴다
+    assert.match(nav, /\{ id: "talk", label: TALK_ENTRY_LABEL, href: TALK_HOME \}/, "'대화' 칸 = 대화 입구와 같은 이름 · 주소");
+    assert.equal(TALK_ENTRY_LABEL, "대화");
     assert.deepEqual(tabs, [["talk", "/plan/talk"], ["explore", "/plan/explore"], ["my", "/plan/my"]], "탭 셋 — 사람 · 보관함은 우리에 없어 만들지 않는다");
     assert.deepEqual(M.tabBar.cells, tabs.map(([id]) => id));
     const bar = part(nav, "TalkTabBar");
@@ -232,6 +236,10 @@ async function main() {
     assert.match(pick, /AUTONOMY_LEVELS\.map/, "보기는 내 설정과 같은 세 단계");
     assert.match(pick, /fetch\("\/api\/prefs\/autonomy", \{ method: "PUT"/, "고르면 내 설정과 같은 곳에 저장");
     assert.match(pick, /disabled=\{Boolean\(picked\)/, "고른 뒤에는 더 못 누른다");
+    // 4-2 고른 뒤: 고른 줄만 흰 + 오른쪽 ✓(다른 줄은 흐려짐) — 전역의 '못 누르는 단추 흐림'이 고른 줄까지 흐리게 했다(미리보기에서 opacity 0.46 으로 잼)
+    const chosen = decl(talkCss, '.choice button[aria-pressed="true"]');
+    assert.equal(chosen.opacity, "1 !important", "고른 줄은 흐리지 않는다(전역 button:disabled 의 !important 를 이긴다)"); assert.equal(hex(chosen.background), "#ffffff");
+    assert.match(pick, /\{answered === level\.label && <Check className=\{styles\.choiceCheck\} aria-hidden="true" \/>\}/, "고른 줄 오른쪽에 ✓");
   });
 
   await rule("3-11 첨부(+) — 입력창 위 작은 상자(왼쪽 16 · 270 · r24 · 줄 58 · 아이콘 타일 40 · 글 17) · 우리에 있는 줄만(연결된 앱)", () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Check } from "lucide-react";
 import { INTRO_QUESTION } from "../../../lib/talk/intro";
 import { AUTONOMY_LEVELS, type AutonomyLevel } from "../../../lib/prefs/autonomy";
 import styles from "./talk.module.css";
@@ -27,6 +28,7 @@ export function AutonomyChoice({ answered, onPicked }: { answered: string | null
     <div className={styles.choiceRows} role="group" aria-label={INTRO_QUESTION}>
       {AUTONOMY_LEVELS.map((level, index) => <button key={level.id} type="button" disabled={Boolean(picked)} aria-pressed={answered === level.label || saving === level.id} onClick={() => void pick(level.id, level.label)}>
         <span className={styles.choiceNo} aria-hidden="true">{index + 1}</span>{level.label}
+        {answered === level.label && <Check className={styles.choiceCheck} aria-hidden="true" />}
       </button>)}
     </div>
     {note && <p className={styles.choiceNote} role="status">{note}</p>}

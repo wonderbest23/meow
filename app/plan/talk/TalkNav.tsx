@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FileText, Globe, LayoutGrid } from "lucide-react";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
+import { TALK_ENTRY_LABEL, TALK_HOME } from "../../../lib/talk/entry";
 import { TALK_PARTNER } from "./talk-partner";
 import styles from "./frame.module.css";
 
@@ -12,10 +13,12 @@ import styles from "./frame.module.css";
  *          아이콘만(글자 없음 — 이름은 aria-label), 고른 칸은 검정 채운 아이콘 · 나머지는 회색 선 아이콘. 아이콘은 직접 그렸다(남의 아이콘을 쓰지 않는다).
  *   서랍   탭 목록이 먼저(고른 줄 회색 바탕). 새로 시작하기 · 대화 목록은 없다 — 대화는 하나로 이어진다.
  *          우리에게만 있는 화면(내 사업 · 사업계획서 · 홈페이지)은 그 아래 묶음으로 — 계획서 · 홈페이지는 지금 대화의 사업이 있을 때만.
- * 규칙 시험: scripts/talk-frame-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑨
+ * '대화' 입구는 한 화면에 한 벌: 대화 틀 안에서는 이 탭 줄 · 서랍, 기존 화면(BusinessAppChrome)에서는 위 메뉴 · 프로필 시트 첫 줄 '대화'(#579).
+ *   대화 틀에는 기존 메뉴가 없어 둘이 같이 나오지 않는다. 이름 · 주소는 둘 다 lib/talk/entry.ts 한 곳에서 쓴다.
+ * 규칙 시험: scripts/talk-frame-measured.test.ts · scripts/talk-entry.test.ts · scripts/ui-rules.mjs 규칙 ⑨
  */
 export const TALK_TABS = [
-  { id: "talk", label: "대화", href: "/plan/talk" },
+  { id: "talk", label: TALK_ENTRY_LABEL, href: TALK_HOME },
   { id: "explore", label: "둘러보기", href: "/plan/explore" },
   { id: "my", label: "내 설정", href: "/plan/my" },
 ] as const;

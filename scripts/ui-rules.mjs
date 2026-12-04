@@ -4,11 +4,6 @@
  *   ② 입력칸 글씨는 바탕과 대비가 4.5:1 이상(홈 검은 화면에서 쓴 글이 검게 보였다, #529)
  *   ③ 휴대폰 375px에서 옆으로 넘치는 것이 없다(휴대폰 '이렇게 알아들었어요' 줄이 화면 밖으로, #525)
  *   ④ (비움) 자율 채팅을 기존 채팅과 같은 생김새로 맞추던 규칙 — 2026-12-04 사장님 지시("추측으로 구현하면 절대 안 돼")로 ⑨ 실측 규칙이 대신한다.
- *   ⑨ 자율 채팅(/plan/talk) · 둘러보기 · 내 설정의 틀과 대화 부품은 참고 앱 실측값 그대로(표는 lib/talk/measured.json):
- *      아래 탭 줄 54 · 아이콘만 · 3칸(고른 칸 #000 / 나머지 #B2B2B2) · 머리줄 44 원 · 로고 원 54 · 새 대화 단추 없음 · AI 말풍선 #F4F4F4 r20 최대 = 화면 − 54 ·
- *      손님 말풍선 그림자 없음 · 입력창 48 알약 #EAEAEA · 보내기 원 35 은 글이 있을 때만 보낸다 · 대화 안 진행 카드 · '끝났어요' 줄 · [화면 보기] 없음 ·
- *      보내기 실패(연결 끊김)에 [다시 보내기] 없이 회색 띠 + '전송 안 됨', 연결되면 저절로 보낸다 · 첫 대화는 인사 → 할 수 있는 일 → 자율 단계 선택지(칩 없음).
- *      375px 에 더해 412px(참고 앱과 같은 폭)에서도 넘침을 본다.
  *   ⑤ 휴대폰 틀(2026-12-04 사장님: "PC버전 다 없애고 … 모바일로 그냥 가자") — 1440px(PC)에서 손님 화면은 맨 위 문서가 틀만 그리고 그 안의 내용 폭이 휴대폰 폭(430px 이하)이며
  *      가로 넘침이 없고, 바깥 주소창이 안쪽 주소와 같다. 375px(휴대폰)에는 틀 · iframe 이 없다. /admin 은 틀이 없다. 다른 출처가 우리 화면을 iframe 에 넣으면 거절된다.
  *      카카오 로그인 단추는 맨 위 창에서 이동한다. 그래서 1440px 의 ②③⑨ 는 '틀 안 430px' 화면을 본다(lib/client/phone-frame.ts · scripts/phone-frame.test.ts).
@@ -16,6 +11,13 @@
  *      받는 곳 · 나라 · 항목이 보인다. [동의하지 않음]을 눌러도 화면이 깨지지 않는다(입력창이 남는다). 철회하면 다시 묻는다(scripts/ai-transfer-consent.test.ts 의 화면 쪽).
  *   ⑦ 첫 화면(2026-12-04 참고 사이트 구조) — 바닥글 법정 표기가 펼쳐져 다 보이고, 본문 링크는 열리는 화면 · 있는 구간으로만 가며, 틀 없이 연 1440px 넓은 화면도 넘침이 없다.
  *      배경 값 그대로 · 링크 경로 파일은 scripts/home-landing-rules.test.ts(신뢰성 시험)가 본다.
+ *   ⑧ 대화 입구(2026-12-04 사장님: "대화 기능도 API는 다 추가해 놓고 왜 없냐") — 운영자는 /plan 을 처음 열면 대화로 가고 휴대폰 프로필 시트 첫 줄이 '대화', 손님은 /plan · 시트가 그대로(scripts/talk-entry.test.ts 의 화면 쪽).
+ *   ⑨ 자율 채팅(/plan/talk) · 둘러보기 · 내 설정의 틀과 대화 부품은 참고 앱 실측값 그대로(표는 lib/talk/measured.json):
+ *      아래 탭 줄 54 · 아이콘만 · 3칸(고른 칸 #000 / 나머지 #B2B2B2) · 머리줄 44 원 · 로고 원 54 · 새 대화 단추 없음 · AI 말풍선 #F4F4F4 r20 최대 = 화면 − 54 ·
+ *      손님 말풍선 그림자 없음 · 입력창 48 알약 #EAEAEA · 보내기 원 35 은 글이 있을 때만 보낸다 · 대화 안 진행 카드 · '끝났어요' 줄 · [화면 보기] 없음 ·
+ *      보내기 실패(연결 끊김)에 [다시 보내기] 없이 회색 띠 + '전송 안 됨', 연결되면 저절로 보낸다 · 첫 대화는 인사 → 할 수 있는 일 → 자율 단계 선택지(칩 없음).
+ *      '대화' 입구는 한 화면에 한 벌 — 대화 틀(탭 줄 · ☰ 서랍)에는 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 없고, 기존 화면에서는 ⑧ 의 프로필 시트 줄이 입구다.
+ *      375px 에 더해 412px(참고 앱과 같은 폭)에서도 넘침을 본다.
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -175,6 +177,12 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
     if (!near(l.width, M.frame.logo) || !near(l.left + l.width / 2, W / 2)) out.push("로고 원 " + l.width + " · 가운데에서 " + Math.round(l.left + l.width / 2 - W / 2) + "px");
   }
   if (document.querySelector("a[href*='new=1'], [aria-label='새 대화']")) out.push("새 대화 단추가 있어요");
+  // '대화' 입구는 한 화면에 한 벌 — 대화 틀 안에 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 같이 있으면 '대화' 줄이 두 군데(탭 줄 · 프로필 시트)가 된다
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  if ([...document.querySelectorAll("button[aria-label^='프로필 메뉴 열기'], [aria-label='프로필 메뉴 목록']")].some(shown)) out.push("대화 틀에 기존 프로필 메뉴가 있어요('대화' 입구가 두 벌)");
+  // 둘러보기 [시작](/plan/talk?task=)은 입구가 아니다 — 이름이 '대화'인 링크만 센다(서랍은 닫혀 있으면 그리지 않는다)
+  const talkLinks = [...document.querySelectorAll("a[href^='/plan/talk']")].filter(a => shown(a) && !a.closest("[data-talk-tabs]") && (a.innerText || a.getAttribute("aria-label") || "").trim() === "대화");
+  if (talkLinks.length) out.push("탭 줄 밖에 '대화' 링크가 " + talkLinks.length + "개 보여요");
   if (screen === "talk") {
     const ai = document.querySelector("[data-talk-message=assistant] [data-talk-bubble]");
     if (!ai) out.push("AI 말풍선이 없어요");
@@ -584,6 +592,47 @@ try {
           }
           // 다음 장면을 위해 다시 동의해 둔다
           await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }))`).catch(() => {});
+        }
+      }
+    }
+    /*
+     * 대화 입구(scripts/talk-entry.test.ts 의 화면 쪽) — 손님(syn-ui-*): /plan 은 그대로 · 휴대폰 머리줄의 프로필 시트에 '대화' 없음.
+     * 운영자(syn-1): 이 탭에서 /plan 을 처음 열면 /plan/talk · 두 번째 /plan 은 기존 첫 화면 그대로 · 프로필 시트 첫 줄이 '대화'이고 누르면 /plan/talk. 375px 넘침 없음.
+     */
+    {
+      const here = () => pathOf(viewOf(page.top));
+      const openSheet = () => page.evaluate(`(() => { const b = [...document.querySelectorAll('button[aria-label^="프로필 메뉴 열기"]')].find(e => e.getBoundingClientRect().width > 0); if (b) b.click(); return !!b; })()`).catch(() => false);
+      const sheetRows = () => page.evaluate(`[...document.querySelectorAll('[aria-label="프로필 메뉴 목록"] a, [aria-label="프로필 메뉴 목록"] button')].filter(e => e.getBoundingClientRect().width > 0).map(e => e.innerText.replace(/\\s+/g, " ").trim())`).catch(() => null);
+      // 주소 뒤 꼬리(?planId= — 대화 화면이 지금 사업을 붙인다)는 보지 않는다
+      const herePath = () => here().split("?")[0];
+      const waitPath = async (path, ms) => { for (let i = 0; i < ms / 250 && herePath() !== path; i++) await sleep(250); return herePath() === path; };
+      await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-ui-${width}&next=${encodeURIComponent("/plan")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await sleep(3000);
+      if (here() !== "/plan") violations.push(`${width}px · 대화 입구(손님) · 손님의 /plan 이 ${here()} 로 바뀌었어요`);
+      else if (!(await openSheet())) violations.push(`${width}px · 대화 입구(손님) · 검사 못 함: 머리줄에 프로필 단추가 없어요`);
+      else {
+        await sleep(600);
+        const rows = await sheetRows();
+        if (!rows?.length) violations.push(`${width}px · 대화 입구(손님) · 검사 못 함: 프로필 시트가 열리지 않았어요`);
+        else if (rows.includes("대화")) violations.push(`${width}px · 대화 입구(손님) · 손님 프로필 시트에 '대화'가 보여요(${rows.join(", ")})`);
+        await check(page, "첫 화면(손님 · 프로필 시트)", width);
+      }
+      await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      if (!(await waitPath("/plan/talk", 12000))) violations.push(`${width}px · 대화 입구(운영자) · /plan 을 처음 열었는데 대화로 가지 않았어요(${here()})`);
+      else {
+        await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
+        await check(page, "대화 입구(첫 화면 → 대화)", width);
+        await page.goto(`${BASE}/plan`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await sleep(3000);
+        if (here() !== "/plan") violations.push(`${width}px · 대화 입구(운영자) · 두 번째 /plan 도 대화로 보냈어요(${here()}) — 대화 화면의 왼쪽 단추 · '새 대화'가 되돌아와요`);
+        else if (!(await openSheet())) violations.push(`${width}px · 대화 입구(운영자) · 검사 못 함: 머리줄에 프로필 단추가 없어요`);
+        else {
+          await sleep(600);
+          const rows = await sheetRows();
+          if (rows?.[0] !== "대화") violations.push(`${width}px · 대화 입구(운영자) · 프로필 시트 첫 줄이 '대화'가 아니에요(${(rows ?? []).join(", ")})`);
+          await check(page, "대화 입구(운영자 프로필 시트)", width);
+          await page.evaluate(`[...document.querySelectorAll('[aria-label="프로필 메뉴 목록"] a')].find(e => e.innerText.trim() === "대화")?.click()`).catch(() => {});
+          if (rows?.[0] === "대화" && !(await waitPath("/plan/talk", 12000))) violations.push(`${width}px · 대화 입구(운영자) · 프로필 시트의 '대화'를 눌러도 대화가 열리지 않았어요(${here()})`);
         }
       }
     }
