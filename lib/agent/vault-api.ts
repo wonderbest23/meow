@@ -5,6 +5,7 @@ import { ownerAlias, runnerKeyMatches, usableRunnerKey } from "./remote/token";
 import { loginSaveAllowed } from "./run/site-policy";
 import type { VaultWireItem, VaultWireMeta } from "./vault-sealed/remote-store";
 import type { SealedRow, SealedStore } from "./vault-sealed/store";
+import type { AccessVerdict } from "./vault-access";
 
 /*
  * 금고 API(서버끼리) — 작업 서버가 로그인 상태의 암호문 한 줄을 읽고 · 쓰고 · 지우는 길. /api/agent/vault/items 가 부르는 한 곳.
@@ -29,7 +30,8 @@ const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 /** v… 서버 금고 열쇠 판 · p<key_id> 휴대폰 금고(항목 열쇠를 빌린 열쇠에서 뽑으므로 감싼 열쇠 칸이 비어 있다) */
 const KEY_VERSION = /^(v[0-9]{1,6}|p[0-9a-f]{16})$/;
 
-export type VaultApiDeps = { env?: Record<string, string | undefined>; store: SealedStore | null; now?: () => Date };
+/** access: 서버 금고 접근 허락(lib/agent/vault-access.ts — 스위치가 켜졌을 때만 있다). 서버 열쇠 줄(v…)을 내주거나 받기 전에 묻는다 */
+export type VaultApiDeps = { env?: Record<string, string | undefined>; store: SealedStore | null; now?: () => Date; access?: (owner: string, now: number) => Promise<AccessVerdict> };
 export type VaultApiRequest = { method: string; key: string | null; query: URLSearchParams; body?: unknown; tooLarge?: boolean };
 export type VaultApiReply = { status: number; body: Record<string, unknown> };
 
@@ -73,6 +75,13 @@ function cleanItem(raw: unknown, now: Date): SealedRow | string {
   return { id: item.id, customerId: item.owner, site: item.site, kind, label, keyVersion: item.keyVersion, wrappedKey: String(item.wrappedKey), wrapNonce: String(item.wrapNonce), ciphertext: item.ciphertext, nonce: item.nonce, createdAt: now.toISOString(), lastUsedAt: null };
 }
 
+/** 서버 금고 접근 — 허락이 없으면 403 { error: delegation_off | grant_required } */
+async function accessDenied(deps: VaultApiDeps, owner: string, keyVersion: string, now: Date): Promise<VaultApiReply | null> {
+  if (!deps.access || !keyVersion.startsWith("v")) return null;
+  const verdict = await deps.access(owner, now.getTime());
+  return verdict === "open" ? null : reply(403, { error: verdict });
+}
+
 export async function vaultApi(request: VaultApiRequest, deps: VaultApiDeps): Promise<VaultApiReply> {
   const key = (deps.env ?? process.env)[AGENT_RUNNER_KEY_ENV]?.trim();
   if (!usableRunnerKey(key)) return reply(503, { error: "not_ready" });
@@ -92,7 +101,10 @@ export async function vaultApi(request: VaultApiRequest, deps: VaultApiDeps): Pr
       if (!id) return reply(200, { items: rows.map(meta) });
       // 목록에는 암호문이 없을 수 있다(저장소에 따라) — 한 줄은 번호로 다시 읽는다
       const row = rows.some((item) => item.id === id) ? await store.get(owner, id) : null;
-      return row ? reply(200, { item: wire(row) }) : reply(404, { error: "not_found" });
+      if (!row) return reply(404, { error: "not_found" });
+      // 서버 금고 줄은 허락이 살아 있을 때만 내준다(꺼짐 · 기한 지남이면 403 — 휴대폰 금고 줄 p… 은 휴대폰 허락이 따로 지킨다)
+      const denied = await accessDenied(deps, owner, row.keyVersion, now);
+      return denied ?? reply(200, { item: wire(row) });
     }
     if (request.method === "PUT") {
       const body = request.body && typeof request.body === "object" && !Array.isArray(request.body) ? request.body as Record<string, unknown> : {};
@@ -104,6 +116,9 @@ export async function vaultApi(request: VaultApiRequest, deps: VaultApiDeps): Pr
       }
       const row = cleanItem(body.item, now);
       if (typeof row === "string") return reply(400, { error: row });
+      // 꺼짐 · 허락 없음이면 새 서버 금고 줄을 받지 않는다(R9 · R10)
+      const denied = await accessDenied(deps, row.customerId, row.keyVersion, now);
+      if (denied) return denied;
       await store.put(row);
       return reply(200, { ok: true });
     }

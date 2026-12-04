@@ -14,6 +14,8 @@ export type VaultWireItem = { id: string; owner: string; site: string; kind: Sea
 export type VaultWireMeta = Pick<VaultWireItem, "id" | "site" | "kind" | "label" | "createdAt" | "lastUsedAt">;
 
 const fail = (what: string) => new Error(`금고 저장소: ${what}에 실패했어요`);
+/** 금고 API 가 403(접근 꺼짐 · 기한 지남)을 줄 때 */
+export const VAULT_ACCESS_CLOSED = "금고 접근이 꺼져 있어요. 계속하려면 오늘창업을 열어 접근을 켜 주세요.";
 
 export class RemoteSealedStore implements SealedStore {
   private readonly base: string;
@@ -33,11 +35,14 @@ export class RemoteSealedStore implements SealedStore {
   async put(row: SealedRow) {
     const { customerId, ...rest } = row;
     const res = await this.call("PUT", {}, { item: { ...rest, owner: customerId } satisfies VaultWireItem }).catch(() => null);
+    if (res?.status === 403) throw new Error(VAULT_ACCESS_CLOSED);
     if (res?.status !== 200) throw fail("넣기");
   }
   async get(customerId: string, id: string) {
     const res = await this.call("GET", { owner: customerId, id }).catch(() => null);
     if (res?.status === 404) return null;
+    // 서버 금고 접근이 꺼졌거나 기한이 지났다(lib/agent/vault-access.ts) — 손님이 할 일을 알 수 있게
+    if (res?.status === 403) throw new Error(VAULT_ACCESS_CLOSED);
     const item = res?.status === 200 ? res.json.item as VaultWireItem | undefined : undefined;
     if (!item || item.owner !== customerId || item.id !== id) throw fail("읽기");
     const { owner, ...rest } = item;
