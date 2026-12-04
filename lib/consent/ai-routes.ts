@@ -97,6 +97,8 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/talk/memories", why: "기억 목록 · 날짜별 개수 읽기(GET — 서버 저장소, AI 를 부르지 않는다). 기억을 만드는 AI 는 /api/talk 안에서 동의를 먼저 거친다" },
   { path: "/api/talk/memories/[path]", why: "기억 하나 보기 · 고치기 · 지우기(손님이 직접 — 서버 저장소, AI 를 부르지 않는다)" },
   { path: "/api/talk/actions", why: "예약 확정 · 멈춤 · 지우기 · 제안 받기 · 거절(저장소만 — AI 를 부르지 않는다). 예약 실행의 AI 는 5분 예약 실행(서버끼리)이 확정한 예약만 부른다" },
+  { path: "/api/app-prefs", why: "앱 설정(언어 · 탭 · 안내 · 대화방 · 신고 · 복사 · 공유) — AI 를 부르지 않는다" },
+  { path: "/api/app-prefs/share-card", why: "공유 그림 카드 만들기(GET) — AI 를 부르지 않는다" },
   { path: "/api/talk/screen-data", why: "예약 목록 · 실행 기록 · 알림 설정 · 오늘 제안 읽기(GET) — AI 를 부르지 않는다(제안 만들기는 POST /api/talk/offers)" },
   { path: "/api/talk/offers/impressions", why: "제안이 보였다고 세기 — AI 를 부르지 않는다" },
   { path: "/api/talk/notification-settings", why: "알림 설정('에이전트가 스스로 한 일') 저장 — AI 를 부르지 않는다" },
