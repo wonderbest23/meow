@@ -289,8 +289,9 @@ const SCREEN = (kind) => `((M, kind) => {
   if (kind === "people") {
     const P = M.people;
     if (frame && cs(frame).backgroundColor !== rgb(P.background)) out.push("바탕 " + cs(frame).backgroundColor + " ≠ #F7F7F7");
-    const action = q("[data-people-add]");
-    if (!action || cs(action).color !== rgb(P.action)) out.push("오른쪽 파란 글 단추가 없어요");
+    // 사람 추가 = 머리줄 오른쪽 원 44(2-1 · 12-2) — 참고 앱 제목 줄 파란 글 단추는 '새 묶음'(우리에게 없는 기능)
+    const action = q("[data-talk-head] button[data-people-add]");
+    if (!action || !near(box(action).width, 44) || !near(box(action).height, 44) || cs(action).borderTopLeftRadius !== "50%" && parseFloat(cs(action).borderTopLeftRadius) < 21.5) out.push("머리줄 오른쪽 사람 추가 원(44)이 없어요");
     const search = q("[data-people-search]");
     if (!search) out.push("검색 알약이 없어요");
     else { const r = box(search); if (!near(r.height, P.search) || cs(search).backgroundColor !== rgb(P.searchBackground)) out.push("검색 알약 " + r.height + " · " + cs(search).backgroundColor + " ≠ 46 · #EDEDED"); if (!near(r.left, P.searchSide) || !near(r.right, W - P.searchSide)) out.push("검색 알약 좌우 " + r.left + "~" + r.right); }
@@ -593,6 +594,7 @@ try {
     if (mobile) await page.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
     await page.setViewport({ width, height: mobile ? 812 : 900, isMobile: mobile, hasTouch: mobile });
     await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.97.${width % 250}.1` });
+    await (await import("./ui-rules-measured-values-4.mjs")).measuredValues4(page, BASE, width, mobile, violations); // 로그인 안내 · 사람 탭 실측 값(14 X-20 · X-21 · Y-47 · Y-55) — 따로 연 맥락에서
     // 홈(로그인 전) — 입력칸에 글을 쓴 상태로 본다
     await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 });
     await sleep(1500);

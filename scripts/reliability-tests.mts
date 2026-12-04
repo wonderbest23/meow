@@ -104,6 +104,7 @@ suites.push("voice-core", "talk-voice-phone");
 suites.push("notify-work", "notify-work-wired");
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
 suites.push("explore-showcase", "explore-crowdfund");
+suites.push("measured-values-4"); // 로그인 안내 · 사람 탭 실측 값(14 X-20 · X-21 · Y-47 · Y-55)
 suites.push("work-parts");
 suites.push("talk-explore-start", "talk-work-tool");
 suites.push("agent-general", "talk-general", "talk-flow", "talk-send");

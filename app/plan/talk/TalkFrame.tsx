@@ -19,12 +19,16 @@ export { TALK_PARTNER };
  */
 const TAB_OF: Record<string, TalkTabId> = { "/plan/talk": "talk", "/plan/explore": "explore", "/plan/people": "people", "/plan/files": "files", "/plan/my": "my" };
 
-export function TalkFrame({ title, state, sheet, busy, status, planId, background, children }: {
+/** 머리줄 오른쪽 원 하나(실측 2-1 · 12-2: 화면에 따라 초대 · 사람 추가 · 없음) — 왼쪽 ☰ 원과 같은 44 원. data 는 화면 규칙이 찾는 이름표(data-<data>) */
+export type TalkHeadAction = { label: string; icon: ReactNode; onClick(): void; data: string };
+
+export function TalkFrame({ title, state, sheet, busy, status, planId, background, action, children }: {
   /** 이 화면의 이름(문서 제목 · 낭독용) — 머리줄에는 대화 상대 이름이 놓인다 */
   title: string; state: "empty" | "thread" | "loading" | "login"; sheet?: boolean; busy?: boolean;
   /** 이름 아래 상태 한 줄(없으면 이름만) */ status?: ReactNode;
   /** 지금 대화의 사업 — 서랍의 계획서 · 홈페이지 줄 */ planId?: string | null;
   /** 화면 바탕(위 흐림도 이 색) — 기본 흰색 */ background?: string;
+  /** 머리줄 오른쪽 원(없으면 없음) */ action?: TalkHeadAction;
   children?: ReactNode;
 }) {
   const path = (usePathname() || "").replace(/\/$/, "");
@@ -43,6 +47,7 @@ export function TalkFrame({ title, state, sheet, busy, status, planId, backgroun
         <span className={styles.logo} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span>
         <p className={styles.pill} data-status={status ? "" : undefined}><b>{TALK_PARTNER}</b>{status}</p>
       </div>
+      {action && <button type="button" className={`${styles.round} ${styles.roundRight}`} aria-label={action.label} onClick={action.onClick} {...{ [`data-${action.data}`]: "" }}>{action.icon}</button>}
     </header>
     <TalkTabBar current={current} />
     <TalkDrawer open={drawer} current={current} planId={planId} onClose={() => setDrawer(false)} />

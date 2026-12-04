@@ -174,9 +174,7 @@
 .close:hover { background: var(--app-hover); }
 @keyframes talk-sheet { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-/* 로그인 안내 — 가운데 한 줄 + 단추 하나 */
-.gate { margin: auto; max-width: 420px; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
-.gate h1 { margin: 0; color: var(--app-body); font-size: 1rem; font-weight: 400; line-height: 1.7; }
+/* 로그인 안내는 옆 화면과 같은 부품(components/talk-side-screen.tsx TalkLoginGate) */
 
 /* 시연 화면(app/dev/work-docs)의 빈 화면 — 손님 화면에는 쓰지 않는다(손님 대화는 첫 대화로 시작한다) */
 .empty { box-sizing: border-box; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; width: 100%; padding: var(--talk-top) 16px 16px; }

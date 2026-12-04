@@ -21,6 +21,8 @@
 .head { position: absolute; top: 0; left: 0; right: 0; z-index: 12; display: flex; align-items: flex-start; padding-top: calc(env(safe-area-inset-top) + 12px); padding-left: 16px; padding-right: 16px; pointer-events: none; }
 .round { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #4c4c4c; cursor: pointer; pointer-events: auto; }
 .round svg { width: 22px; height: 22px; }
+/* 머리줄 오른쪽 원(실측 2-1 · 12-2: 44 원, 오른쪽 16) — 왼쪽 ☰ 원과 같은 모양 */
+.roundRight { margin-left: auto; }
 .who { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 50%; display: flex; flex-direction: column; align-items: center; max-width: calc(100% - 136px); transform: translateX(-50%); }
 .logo { display: grid; place-items: center; flex: none; width: 54px; height: 54px; border: 1px solid #e5e5e5; border-radius: 50%; background: #ffffff; overflow: hidden; }
 .logo img { display: block; width: 30px; height: 30px; }
