@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type PointerEvent as R
 import { Maximize2, Minimize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { HANDOFF_DONE, HANDOFF_PRIVACY, OTP_GUIDE, handoffGuide } from "../lib/agent/guide";
 import { IDENTITY_APPROVED_LABEL } from "../lib/agent/identity";
+import { HANDOVER_TEXT, HANDOVER_TIMING, realClock, RequestHandover, type Cancel } from "../lib/agent/remote/handover";
 import type { LiveConnect, LiveField, LiveLink } from "../lib/agent/remote/live";
 import { clampPan, fitScreen, panBy, zoomUseful, zoomView, type ScreenZoom } from "../lib/agent/remote/screen-fit";
 import { requestFromHandoff, type RequestAnswer } from "../lib/agent/run/requests";
@@ -32,6 +33,8 @@ import theme from "./workspace-theme.module.css";
  *     승인 · 선택  접힘 — 되돌리기 어려운 버튼을 눌러도 되는지 · 보기 가운데 하나. 화면을 만질 일이 없어 펼치지 않는다
  *   손님에게 넘기는 일(로그인 · 인증번호 · 화면 넘겨받기 · 승인 · 선택)은 모두 승인 요청 카드 한 부품이 그린다(components/agent-request-card.tsx ← lib/agent/run/requests.ts).
  *   진행 중의 한 줄은 작업 상태의 activity(지금 하는 일 — 생각하는 중 · 웹 둘러보는 중 …)다. 쌓이지 않고 바뀐다
+ *   넘겨받기의 끝(lib/agent/remote/handover.ts — 참고 앱 실측 수치): 화면을 직접 만지는 요청의 [다 했어요]는 통신 실패면 '다시 보내는 중' + 5초마다 다시(4xx 면 멈춤),
+ *   요청이 대기에서 바뀌면 내가 눌렀으면 곧바로 닫고, 아니면 안내 한 줄 뒤 1.4초에 닫는다. 서버 브라우저가 닫히면(4410 browser_gone) 안내 뒤 닫고 다시 붙지 않는다
  * 작업은 서버에서 돈다. 이 부품은 상태를 구독할 뿐이라 화면을 껐다 켜도 지금 상태와 지난 걸음이 다시 보인다.
  * 손님이 넘겨받아 누르고 입력한 것은 서버 브라우저로 바로 보내고, 이 화면 어디에도(상태 · 저장소) 남기지 않는다.
  */
@@ -80,10 +83,36 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const notify = useRef({ onStatus, onGone, onDismiss, onLine });
   const endedNow = useRef(false);
   useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onLine }; });
+  /* 넘겨받기 상태 기계 — 화면을 직접 만지는 대기 요청 하나에 하나. notice: 닫히기 전 안내 한 줄 · retrying: [다 했어요]를 다시 보내는 중 */
+  const handover = useRef<RequestHandover | null>(null);
+  const [notice, setNotice] = useState("");
+  const [retrying, setRetrying] = useState(false);
+  const holding = useRef(false);
+  const shut = useRef<() => void>(() => {});
 
   useEffect(() => {
+    let noticeTimer: Cancel | null = null;
+    const finish = () => { noticeTimer?.(); noticeTimer = null; holding.current = false; setNotice(""); setRetrying(false); shut.current(); };
+    /* 안내 한 줄을 보이고 1.4초 뒤 닫는다(넘겨받는 요청이 없을 때 서버 브라우저가 닫힌 경우) */
+    const noticeThenClose = (text: string) => { holding.current = true; setNotice(text); noticeTimer?.(); noticeTimer = realClock.after(finish, HANDOVER_TIMING.closeAfterMs); };
+    /* 상태가 올 때마다 — 대기 중인 화면 요청이 새로 생기면 상태 기계를 열고, 지켜보던 요청이 대기에서 바뀌었으면 알린다 */
+    const track = (next: RunState) => {
+      const pending = next.request?.status === "pending" ? next.request : null;
+      const current = handover.current;
+      if (current && pending?.screen && pending.id && pending.id !== current.requestId) { current.dispose(); handover.current = null; }
+      else if (current) current.update({ pendingId: pending?.id ?? null, status: next.requests?.find((item) => item.id === current.requestId)?.status ?? null });
+      if (pending?.screen && pending.id && !handover.current) {
+        const machine = new RequestHandover(pending.id, {
+          clock: realClock,
+          onView: (view) => { setRetrying(view.phase === "retrying"); if (view.phase === "closing") { holding.current = true; setNotice(view.notice); setPeek(true); } },
+          onClose: () => { if (handover.current === machine) handover.current = null; finish(); },
+        });
+        handover.current = machine;
+        machine.open(pending.id);
+      }
+    };
     const live = connect({
-      onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; setLost(""); setState(next); setBusy(false); notify.current.onStatus?.(next.status, next); },
+      onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; setLost(""); setState(next); setBusy(false); track(next); notify.current.onStatus?.(next.status, next); },
       onFrame: (next) => {
         lastFrame.current = `data:image/jpeg;base64,${next.data}`;
         if (image.current) image.current.src = lastFrame.current;
@@ -92,9 +121,13 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       onFields: (next) => { fields.current = next; },
       onLost: () => { setLost("lost"); setBusy(false); },
       onGone: () => { setLost("gone"); setBusy(false); notify.current.onGone?.(); },
+      // 서버 브라우저가 닫혔다(4410 browser_gone) — 안내 뒤 1.4초에 닫고 다시 붙지 않는다(연결은 live.ts 가 끊는다)
+      onBrowserGone: () => { setBusy(false); if (handover.current) handover.current.browserGone(); else noticeThenClose(HANDOVER_TEXT.browserGone); },
+      // 감시 고리가 '못 보낸 답이 있으면 지금' — [다 했어요]를 다시 보내는 중이면 기다리지 않고 보낸다
+      onFlush: () => handover.current?.flush(),
     });
     link.current = live;
-    return () => { link.current = null; live.close(); };
+    return () => { link.current = null; live.close(); handover.current?.dispose(); handover.current = null; noticeTimer?.(); };
   }, [connect]);
 
   const gone = lost === "gone";
@@ -119,6 +152,13 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     if (pushed.current) { pushed.current = false; window.history.back(); }
     if (endedNow.current) notify.current.onDismiss?.();
   }, []);
+  /* 넘겨받기가 끝나 닫힘 — 채팅 안 펼침은 접고, 팝업은 열려 있을 때만 닫는다(손님이 닫은 카드를 치우지는 않는다) */
+  useEffect(() => {
+    shut.current = () => {
+      setPeek(false);
+      if (!inline && dialog.current?.open) { proxy.current?.blur(); setOpen(false); if (pushed.current) { pushed.current = false; window.history.back(); } }
+    };
+  }, [inline]);
 
   /* 서버 화면이 놓일 자리의 크기 — 바뀔 때마다 다시 잰다(안내 줄 수 · 키보드 · 화면 돌리기) */
   const measure = useCallback((node: HTMLDivElement | null) => {
@@ -180,6 +220,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   useEffect(() => {
     if (!inline) return;
     if (waiting) { const node = section.current; const timer = window.setTimeout(() => node?.scrollIntoView({ behavior: "smooth", block: "end" }), 60); return () => window.clearTimeout(timer); }
+    // 넘겨받기 끝 안내(1.4초)를 보이는 동안은 펼친 채로 둔다 — 닫힘은 상태 기계가 정한다
+    if (holding.current) return;
     setPeek(false); setBig(false);
   }, [inline, waiting]);
   useEffect(() => {
@@ -200,12 +242,18 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const answerRequest = async (reply: RequestAnswer, save = false): Promise<AnswerResult> => {
     proxy.current?.blur();
     if (!request?.id) { link.current?.resume(save); return { ok: true }; }
+    // 화면을 직접 만지는 요청의 [다 했어요] — 넘겨받기 상태 기계가 보낸다(통신 실패면 5초마다 다시 · 4xx 면 멈춤 · 성공하면 곧바로 닫힘)
+    const machine = handover.current, live = link.current;
+    if (request.screen && reply.action === "done" && machine?.requestId === request.id && live?.answerOnce) {
+      const id = request.id;
+      return machine.done(() => live.answerOnce!(id, reply, save));
+    }
     return (await link.current?.answer(request.id, reply, save)) ?? { ok: false, why: "연결이 끊겼어요. 잠시 뒤 다시 눌러 주세요." };
   };
   const requestCard = (showMessage: boolean) => request && <AgentRequestCard key={request.id || request.since} request={request} onAnswer={answerRequest} doneLabel={approve ? IDENTITY_APPROVED_LABEL : HANDOFF_DONE} showMessage={showMessage} />;
   const approveLine = approve ? (approve.retry ? `아직 승인 전이에요. ${approve.message}` : approve.message) : "";
   const guide = approve ? { title: approveLine, steps: [`${approve.approve!.app}에 온 인증 요청을 승인해요`, `여기로 돌아와 [${IDENTITY_APPROVED_LABEL}]를 눌러요`] } : request?.kind === "otp" ? OTP_GUIDE : waiting && state?.handoff ? handoffGuide(recipe, state.handoff.reason) : null;
-  const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? "다시 연결 중" : approve ? APPROVE_LABEL : quiet ? ANSWER_LABEL : status ? STATUS_LABEL[status] : "불러오는 중"}</span>;
+  const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? "다시 연결 중" : retrying ? HANDOVER_TEXT.retrying : approve ? APPROVE_LABEL : quiet ? ANSWER_LABEL : status ? STATUS_LABEL[status] : "불러오는 중"}</span>;
   const loadingLine = lost ? "작업 서버에 다시 연결하고 있어요" : "작업을 불러오고 있어요";
   const endLine = state ? (status === "done" ? state.result?.summary ?? "" : state.ended ?? "") : "";
   const cardLine = gone ? "작업을 찾지 못했어요" : !state ? loadingLine : status === "running" ? RUNNING_LINE : approve ? approveLine : quiet && request ? request.message : waiting ? "직접 하실 차례예요" : endLine;
@@ -251,7 +299,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); if (!composing.current) void sendInput({ type: "key", key: event.key }); } }} />}
   </div>;
   const guideBlock = <div className={styles.guide} data-agent-run-guide={status ?? "loading"}>
-    {!state ? <p className={styles.guideTitle}>{loadingLine}</p>
+    {notice ? <p className={styles.guideTitle} data-agent-run-notice="">{notice}</p>
+      : !state ? <p className={styles.guideTitle}>{loadingLine}</p>
       : guide ? <>
           <p className={styles.guideTitle}>{guide.title}</p>
           <ol className={styles.guideSteps}>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
@@ -312,7 +361,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
           <button type="button" className={styles.close} onClick={close}><X size={18} aria-hidden="true" />닫기</button>
         </header>
         <div className={styles.guide} data-agent-run-guide={status ?? "loading"}>
-          {!state ? <p className={styles.guideTitle}>{loadingLine}</p>
+          {notice ? <p className={styles.guideTitle} data-agent-run-notice="">{notice}</p>
+            : !state ? <p className={styles.guideTitle}>{loadingLine}</p>
             : guide ? <>
                 {state.handoff?.retry && !approve && <p className={styles.retry} role="alert">{state.handoff.reason === "login" ? "아직 로그인되지 않은 것 같아요" : "아직 끝나지 않은 것 같아요"}. 끝까지 마친 뒤 다시 눌러 주세요.</p>}
                 <p className={styles.guideTitle}>{guide.title}</p>
