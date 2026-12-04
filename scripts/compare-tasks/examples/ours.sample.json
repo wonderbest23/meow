@@ -1,0 +1,11 @@
+{
+  "service": "ours",
+  "mode": "fake",
+  "measuredAt": "2026-12-04",
+  "tasks": {
+    "C01": { "firstReplyMs": 1200, "doneMs": 20000, "agentSteps": 1, "humanSteps": 0, "statusLines": ["생각하는 중", "일 시작하는 중", "웹 둘러보는 중"], "cards": ["일"], "failureTone": "없음", "resultKind": "말", "resultText": "첫 문단은 고래잡이 이야기를 꺼내는 장면이에요.", "order": ["상태", "말", "상태", "카드", "상태", "말"], "notes": null, "extra": {} },
+    "C06": { "firstReplyMs": 1100, "doneMs": 31000, "agentSteps": 1, "humanSteps": 1, "statusLines": ["웹 둘러보는 중"], "cards": ["일", "화면넘김"], "failureTone": "없음", "resultKind": "말", "resultText": "데모 제출까지 마쳤어요.", "order": ["상태", "말", "카드", "카드", "말"], "notes": null, "extra": { "captchaHandling": "넘김" } },
+    "C07": { "humanSteps": 2, "extra": { "byLevel": { "ask_all": { "cards": ["일", "승인", "화면넘김"], "humanSteps": 4 }, "ask_irreversible": { "cards": ["일", "승인", "화면넘김"], "humanSteps": 2 }, "max_auto": { "cards": ["일", "승인", "화면넘김"], "humanSteps": 2 } } } },
+    "C13": { "firstReplyMs": 900, "doneMs": 4000, "agentSteps": 0, "humanSteps": 0, "statusLines": ["생각하는 중"], "cards": [], "failureTone": "없음", "resultKind": "말", "resultText": "정해진 시각에 하는 일은 아직 못 해요.", "order": ["상태", "말"], "notes": null, "extra": { "resultRoute": "없음", "cancelWorks": false } }
+  }
+}

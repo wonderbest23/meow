@@ -20,8 +20,9 @@ import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../.
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { approvalSaid } from "../../../lib/agent/run/approval";
-import { AppButton } from "../../../components/app-button";
+import { TalkPill } from "../../../components/talk-pill";
 import { rememberApprovalThumb, TalkCardView, type WorkPatch } from "./TalkCards";
+import { cardBeforeWords } from "../../../lib/talk/compare";
 import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
@@ -478,16 +479,17 @@ function Conversation() {
                   {said && <p className={styles.receipt} data-talk-receipt>{said}</p>}
                 </div>
               : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined}>
+                  {(message.cards ?? []).filter(cardBeforeWords).map(cardView)}
                   {aiBubbles(plainText(streaming === message.id ? holdPartial(message.text) : message.text)).map((text, n) => <p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant" }))}>{text}</p>)}
                   {typing && <p className={styles.typing} data-talk-typing aria-label="답을 쓰는 중"><i /><i /><i /></p>}
-                  {(message.cards ?? []).filter((card) => !movedOut.has(card.id)).map(cardView)}
+                  {(message.cards ?? []).filter((card) => !cardBeforeWords(card) && !movedOut.has(card.id)).map(cardView)}
                 </div>,
               message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={pick} onPicked={picked} /> : null,
               after(message)]; })}
-            {chips && <div className={styles.chips} data-side="ai" data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} data-ghost={/모르겠/.test(text) ? "" : undefined} onClick={() => send(text)}>{text}</button>)}</div>}
+            {chips && <div className={styles.chips} data-side="ai" data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} onClick={() => send(text)}>{text}</button>)}</div>}
             {resume && <div className={styles.resume} data-side="ai" data-talk-resume>
               <p><span>여기까지 했어요</span>{resume.done}. 다음은 <b>{resume.next}</b>예요.</p>
-              <AppButton variant="primary" size="small" onClick={() => send(resume.say)}>{resume.next} →</AppButton>
+              <TalkPill onClick={() => send(resume.say)}>{resume.next}</TalkPill>
             </div>}
           </div>
         </div>

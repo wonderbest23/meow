@@ -131,7 +131,7 @@ async function main() {
     const [readyPart, soonPart] = brief.split("[준비 중인 도구");
     for (const tool of TALK_TOOLS) assert.ok((tool.status === "ready" ? readyPart : soonPart).includes(`- ${tool.name} | `), `${tool.name} 은 ${tool.status} 쪽에`);
     assert.deepEqual(TALK_TOOLS.filter((tool) => tool.status === "soon").map((tool) => tool.name), ["connect_app", "find_offices"], "자리만 있는 도구");
-    assert.deepEqual(toolDefinitions().map((tool) => tool.name), ["save_facts", "get_business", "offer_choices", "make_plan", "list_tasks", "start_work", "answer_request", "show_card", "forget_identity", "prepare_documents", "bundle_documents", "place_call", "draft_schedule"], "AI 에게 주는 도구는 열린 것만(place_call · draft_schedule 은 운영자 + 스위치일 때만 차례에 붙는다 — talk-voice-phone P2)");
+    assert.deepEqual(toolDefinitions().map((tool) => tool.name), ["save_facts", "get_business", "offer_choices", "make_plan", "list_tasks", "start_work", "answer_request", "show_card", "forget_identity", "prepare_documents", "bundle_documents", "place_call", "draft_schedule", "make_document", "make_image", "make_miniapp", "list_artifacts"], "AI 에게 주는 도구는 열린 것만(place_call · draft_schedule · 결과물 도구는 운영자 + 스위치일 때만 차례에 붙는다 — talk-voice-phone P2)");
     const openedTool = TALK_TOOLS.map((tool): TalkTool => (tool.name === "find_offices" ? { ...tool, status: "ready", run: async () => ({}) } : tool));
     assert.ok(toolDefinitions(openedTool).some((tool) => tool.name === "find_offices") && talkToolBrief(openedTool).split("[준비 중인 도구")[0].includes("- find_offices | "), "도구를 열면(run + ready) 한 줄로 붙는다");
     for (const tool of readyTools()) assert.ok(tool.description.length > 40 && tool.input_schema.type === "object", `${tool.name}: 설명과 입력 모양`);

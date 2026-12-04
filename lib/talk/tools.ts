@@ -15,7 +15,9 @@ import { bundleDocuments, prepareDocuments, WORK_TOOL_SPECS } from "../work/tool
 import { boardCard } from "../work/checklist";
 import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBusiness } from "./business";
 import { documentsCard, type TalkDocuments } from "./documents";
+import { closedSiteAnswer } from "./blocked";
 import { detectPii, PII_LABEL } from "./pii";
+import { ARTIFACT_TOOLS, type TalkArtifacts } from "../artifacts/talk";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
@@ -77,6 +79,10 @@ export type TalkToolContext = {
   phone?: TalkPhone;
   /** 예약 초안 쓰기(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만 있다(lib/schedule/tool.ts). 확정은 손님 단추뿐 */
   schedule?: ScheduleToolDeps;
+  /** 결과물(문서 · 그림 · 미니앱) 만들기 — 스위치 TALK_ARTIFACTS_ENABLED + 운영자일 때만 있다(lib/artifacts/server.ts talkArtifacts) */
+  artifacts?: TalkArtifacts;
+  /** 손님 휴대폰 안 앱 브라우저를 쓸 수 있는가 — 앱 손님만(웹은 없음 = false). 사이트별 처리 순서 표(lib/agent/site-routes.ts)의 device_browser 길 */
+  deviceBrowser?: boolean;
 };
 export type TalkTool = {
   name: string;
@@ -332,6 +338,9 @@ export const TALK_TOOLS: TalkTool[] = [
         context.turn?.say.push(line);
         return { status: "waiting_for_identity_form", started: false, name: title, note: `The card is showing its own form for name, birth date and mobile number (asked once, sealed, never shown to you). The work starts by itself when the founder fills it in. Never ask for those details in chat. After that the founder only approves in ${app}. Your turn ends here.` };
       }
+      // 서버 브라우저를 막는 것을 이미 아는 사이트(표) — 시작하지 않고 다음 길을 알려 준다(lib/agent/site-routes.ts · scripts/blocked-site-fallback.test.ts)
+      const closed = closedSiteAnswer(startUrl || recipe?.site?.url || "", context);
+      if (closed) return closed;
       const started = await context.work.start({ goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), ...(context.planId ? { planId: context.planId } : {}) });
       if (!started.ok) return { error: "could not start", say: started.message || "지금은 시작하지 못했어요." };
       context.emit({ type: "card", card: { ...base, runId: started.runId, ...(app ? { identity: { app } } : {}) } });
@@ -425,6 +434,8 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   PLACE_CALL_TOOL,
   ...SCHEDULE_TOOLS,
+  // 결과물 만들기(문서 · 그림 · 미니앱 · 목록) — lib/artifacts/talk.ts. context.artifacts 가 있을 때만 AI 에게 준다
+  ...ARTIFACT_TOOLS,
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다
   { name: "connect_app", status: "soon", activity: "앱 연결하는 중", when: "the founder wants to connect an app or service (스마트스토어, 인스타그램 …)", description: "Connect one of the founder's apps or services so 오늘창업 can work with it.", input_schema: { type: "object", properties: { app: { type: "string" } }, required: ["app"] } },
   { name: "find_offices", status: "soon", activity: "사무실 찾는 중", when: "the founder wants a 소호오피스 / shared office found and compared", description: "Find and compare 소호오피스 options for the founder's area and budget.", input_schema: { type: "object", properties: { area: { type: "string" } }, required: ["area"] } },

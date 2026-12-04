@@ -37,7 +37,7 @@
 
 /* 말풍선 */
 .turn { display: grid; justify-items: start; gap: 2px; min-width: 0; }
-.turn > :not(p):not(:first-child) { margin-top: 8px; }
+.turn > :not(p):not([data-artifact-card]):not(:first-child) { margin-top: 8px; }
 .turn:empty { display: none; }
 .ai { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: #f4f4f4; color: #000000; font-size: 16px; font-weight: 400; line-height: 19px; white-space: pre-wrap; text-wrap: pretty; }
 .turn[data-failed] .ai { color: #7a7a7a; }
@@ -58,11 +58,11 @@
 /* 첫 대화의 선택지는 4-2 선택지 카드 한 벌(components/agent-choice-card.tsx — 서버 일의 선택지와 같은 부품)이 그린다 */
 
 /* 보기 칩 — AI 가 낸 짧은 보기(누르면 그 말이 보내진다). 생김새 실측은 카드 담당 작업 몫이라 흰 바탕 + 알약 테두리(머리줄 알약 값)만 */
-.chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.chip { position: relative; display: inline-flex; align-items: center; min-height: 40px; max-width: 100%; padding: 8px 14px; border: 1px solid #e0e0e0; border-radius: 20px; background: #ffffff; color: #000000; font: inherit; font-size: 15px; line-height: 1.35; text-align: left; cursor: pointer; }
-.chip:active { background: #f4f4f4; }
-.chip[data-ghost] { border-style: dashed; color: #7a7a7a; }
-@media (pointer: coarse) { .chip::before { content: ""; position: absolute; inset: -4px 0; } }
+/* 보기 칩 · '이어서 해 줘' 칩 — 둘러보기 칩 실측 그대로(명세 10 §2-4: 알약 32 · #F4F4F4 바탕 · #000 글 15 · 굵기 600 · 위아래 누르는 자리 6씩 · 칩 사이 8). 누르는 동안은 고른 칩 모양(검정 · 흰 글) */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.chip { position: relative; display: inline-flex; align-items: center; box-sizing: border-box; height: 32px; max-width: 100%; margin: 0; padding: 0 12px; border: 0; border-radius: 999px; background: #f4f4f4; color: #000000; font: inherit; font-size: 15px; font-weight: 600; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.chip::before { content: ""; position: absolute; inset: -6px 0; }
+.chip:active { background: #000000; color: #ffffff; }
 
 .resume { display: grid; justify-items: start; gap: 8px; padding-top: 14px; border-top: 1px solid var(--app-line); }
 .resume p { margin: 0; color: var(--app-body); font-size: .9375rem; line-height: 1.6; }

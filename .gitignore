@@ -9,6 +9,10 @@ node_modules/
 .node_modules-offloaded-*/
 *.tsbuildinfo
 artifacts/
+# 위 줄은 맨 위 결과 폴더용 — 결과물(문서 · 이미지 · 미니앱) 코드 폴더는 올린다
+!lib/artifacts/
+!app/api/artifacts/
+!app/dev/artifacts/
 tmp/
 supabase/.branches/
 supabase/.temp/

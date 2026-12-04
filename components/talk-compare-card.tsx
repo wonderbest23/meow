@@ -1,0 +1,39 @@
+import { ChevronRight } from "lucide-react";
+import { COMPARE_KEYCAPS, type TalkCompare } from "../lib/talk/compare";
+import styles from "./talk-compare-card.module.css";
+
+/*
+ * 비교 카드 — 참고 앱 실측(명세 16 §2 · 캡처 16-3, 값은 talk-compare-card.module.css). 자료는 이미 거른 것(lib/talk/compare.ts cleanCompare)만 받는다.
+ *   이모지 + 제목 · 'n개 항목' · 설명 · 표(머리 둘 · 줄마다 이름 | 값, 첫 줄 = 1등만 굵게) · 상품 줄(사진 · 번호 이모지 + 이름 / 가격 · 배송 · ›)
+ *   상품 줄을 누르면 상품 페이지를 새 창으로(noopener · noreferrer). 상품 그림은 referrer 없이 불러온다.
+ * 규칙 시험: scripts/talk-compare-card.test.ts · 화면 규칙 ⑲(scripts/ui-rules-compare-card.mjs)
+ */
+export function TalkCompareCard({ compare }: { compare: TalkCompare }) {
+  const count = compare.items.length || compare.rows.length;
+  const [left, right] = compare.columns;
+  return <section className={styles.card} aria-label={compare.title} data-talk-compare="">
+    <p className={styles.title}>{compare.emoji && <span aria-hidden="true">{compare.emoji} </span>}{compare.title}</p>
+    <p className={styles.count}>{count}개 항목</p>
+    {compare.line && <p className={styles.line}>{compare.line}</p>}
+    {compare.rows.length > 0 && <div className={styles.table} role="table" aria-label={compare.title} data-talk-compare-table="">
+      <div className={styles.head} role="row"><span role="columnheader">{left}</span><span role="columnheader">{right}</span></div>
+      <div className={styles.rows} role="rowgroup">
+        {compare.rows.map((row, index) => <div key={index} className={styles.row} role="row" data-best={index === 0 ? "" : undefined} data-talk-compare-row="">
+          <span className={styles.key} role="cell">{row.name}</span><span className={styles.value} role="cell">{row.value}</span>
+        </div>)}
+      </div>
+    </div>}
+    {compare.items.length > 0 && <ol className={styles.items} data-talk-compare-items="">
+      {compare.items.map((item, index) => <li key={index}>
+        <a href={item.url} target="_blank" rel="noopener noreferrer" className={styles.item} data-talk-compare-item="">
+          <img src={item.image} alt="" width={64} height={64} loading="lazy" referrerPolicy="no-referrer" className={styles.photo} />
+          <span className={styles.text}>
+            <span className={styles.name}>{COMPARE_KEYCAPS[index]} {item.name}</span>
+            {item.sub && <span className={styles.sub}>{item.sub}</span>}
+          </span>
+          <ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
+        </a>
+      </li>)}
+    </ol>}
+  </section>;
+}
