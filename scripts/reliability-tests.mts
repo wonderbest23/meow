@@ -113,6 +113,7 @@ suites.push("agent-handover");
 suites.push("agent-live-input");
 suites.push("agent-trackpad");
 suites.push("agent-live-frames");
+suites.push("measured-values-5"); // 사업 구경 실측 값(14 X-14 · X-15 · X-16)
 suites.push("agent-live-rtc");
 suites.push("phone-frame");
 suites.push("ai-transfer-consent");

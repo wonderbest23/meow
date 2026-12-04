@@ -598,6 +598,7 @@ try {
     await sleep(1500);
     if (await page.$("#home-idea")) { await page.type("#home-idea", "동네 반찬가게 하고 싶어요"); await sleep(300); }
     await check(page, "홈", width);
+    await (await import("./ui-rules-measured-values-5.mjs")).measuredValues5(page, BASE, width, mobile, violations); // 사업 구경 실측 값(14 X-14 · X-15 · X-16) — 따로 연 맥락에서
     // 검사기 자체 확인 — 오늘 실제로 있었던 두 버그(검은 화면에 검은 글씨 #529, 화면 밖으로 넘친 줄 #525)를 일부러 넣으면 잡아야 한다
     if (await page.$("#home-idea")) {
       const before = violations.length;
@@ -1172,14 +1173,14 @@ try {
           await check(page, "사업 구경(걸러 보기)", width);
         }
         // 상세 — 죽은 단추 없음
-        const shot = () => page.evaluate(() => { const root = document.querySelector("[data-side-screen]"); return root ? root.innerText + "|" + [...root.querySelectorAll("[aria-pressed],[aria-expanded]")].map(el => `${el.getAttribute("aria-pressed")}${el.getAttribute("aria-expanded")}`).join("") : ""; });
-        const liveButtons = "[data-side-screen] button:not([disabled])";
+        const shot = () => page.evaluate(() => { const root = document.querySelector("[data-showcase-screen]"); return root ? root.innerText + "|" + [...root.querySelectorAll("[aria-pressed],[aria-expanded]")].map(el => `${el.getAttribute("aria-pressed")}${el.getAttribute("aria-expanded")}`).join("") : ""; });
+        const liveButtons = "[data-showcase-screen] button:not([disabled])"; // 상세는 하위 화면 틀(실측 값 5) — 판 = [data-showcase-screen]
         for (const id of ["sodam-banchan", "turns-on-again", "wheel-bunsik"]) {
           await page.goto(`${BASE}/plan/explore/showcase/${id}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
           await page.waitForSelector(`[data-showcase-detail="${id}"]`, { timeout: 20000 }).catch(() => {});
           if (!(await page.$(`[data-showcase-detail="${id}"]`))) { violations.push(`${width}px · 사업 구경 상세 · ${id}: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`); continue; }
           if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-example]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 상세 · ${id}: 맨 위에 '예시로 만든 사업이에요'가 없어요`);
-          for (const href of await page.evaluate(() => [...document.querySelectorAll("[data-side-screen] a")].map(a => a.getAttribute("href") || ""))) if (!href || href === "#" || /^javascript:/i.test(href)) violations.push(`${width}px · 사업 구경 상세 · ${id}: 갈 곳 없는 링크(${href})`);
+          for (const href of await page.evaluate(() => [...document.querySelectorAll("[data-showcase-screen] a, [data-my-back]")].map(a => a.getAttribute("href") || ""))) if (!href || href === "#" || /^javascript:/i.test(href)) violations.push(`${width}px · 사업 구경 상세 · ${id}: 갈 곳 없는 링크(${href})`);
           const start = await page.evaluate(() => document.querySelector("[data-showcase-action=start]")?.getAttribute("href"));
           if (start !== `/plan/talk?showcase=${id}`) violations.push(`${width}px · 사업 구경 상세 · ${id}: [이 사업처럼 시작하기]가 사업 번호만 싣고 채팅으로 가지 않아요(${start})`);
           await check(page, `사업 구경 상세(${id})`, width);

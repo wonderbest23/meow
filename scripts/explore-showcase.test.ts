@@ -177,9 +177,9 @@ const storeChecks = (async () => {
   assert.ok(!/<input|<TextField|<TextArea|<Select|<textarea|<select|contentEditable/i.test(invest), "투자 화면에 입력칸이 없다(금액은 단추로만)");
   assert.ok(!/계좌|카드 ?번호|송금하|입금|주민|본인 ?확인|휴대폰 ?번호|전화번호|이메일|연락처|비밀번호|결제하기|nicepay|\/api\/payments/i.test(invest + detail), "결제 · 계좌 · 송금 · 본인확인 · 연락처 말과 길이 없다");
   assert.ok(!/fetch\(|\/api\//.test(invest + detail + section), "사업 구경 화면은 서버로 아무것도 보내지 않는다(이 기기 저장)");
-  // 죽은 단추 없음(소스) — 모든 단추는 onClick 이 있거나 href(링크)
+  // 죽은 단추 없음(소스) — 모든 단추(AppButton · 칩 · 검정 알약 button)는 onClick 이 있거나 href(링크)
   for (const [name, src] of [["목록", section], ["상세", detail], ["투자", invest]] as const) {
-    const buttons = src.match(/<AppButton\b[^>]*>/g) ?? [];
+    const buttons = src.match(/<(?:AppButton|button)\b[^>]*>/g) ?? [];
     assert.ok(buttons.length > 0, `${name}: 단추가 있다`);
     for (const tag of buttons) assert.ok(/onClick=|href=/.test(tag), `${name}: 누를 데가 없는 단추 — ${tag.slice(0, 80)}`);
     assert.ok(!/href="#"|href=\{"#"\}/.test(src), `${name}: '#' 링크가 없다`);
