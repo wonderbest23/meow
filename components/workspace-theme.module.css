@@ -242,6 +242,7 @@
   --ui-ring: #e1e1e1;
   --ui-icon: #4c4c4c;
   --ui-lift: 0 4px 8px rgb(0 0 0 / .04);
+  --ui-empty-title: #4d4d4d; /* 빈 상태 제목(12-2-a — 로그인 안내 TalkLoginGate) */
 }
 :global(html[data-app-theme="dark"]) :where(.tokens, .theme) {
   --ui-ink: var(--app-text);
@@ -249,6 +250,7 @@
   --ui-ring: var(--app-line);
   --ui-icon: var(--app-body);
   --ui-lift: none;
+  --ui-empty-title: var(--app-body);
   --ui-sub: var(--app-muted);
   --ui-faint: var(--app-faint);
   --ui-page: var(--app-bg);

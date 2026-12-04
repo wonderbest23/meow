@@ -8,9 +8,8 @@
 .column > * { min-width: 0; }
 
 /* 로그인 안내(대화 · 옆 화면 같은 부품 TalkLoginGate) — 참고 앱 빈 상태 실측(10 §12-2-a): 제목 17 #4D4D4D · 검정 알약 45 × 158 · 흰 글 17
-   실측 대기: 제목 → 단추 간격(지금 18 — 참고 앱은 사이에 설명 줄이 있다) · 제목 · 단추 글 굵기(지금 400 · 600) · 어두운 화면 */
+   색은 토큰(--ui-empty-title #4D4D4D · --ui-ink #000 · --ui-on-ink #FFF, 어두운 화면은 토큰이 잇는다). 실측 대기: 제목 → 단추 간격(지금 18 — 참고 앱은 사이에 설명 줄이 있다) · 제목 · 단추 글 굵기(지금 400 · 600) · 어두운 화면 */
 .gate { margin: auto; max-width: 420px; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
-.gate h1 { margin: 0; color: #4d4d4d; font-size: 17px; font-weight: 400; line-height: 1.5; word-break: keep-all; }
-.gateButton { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 158px; max-width: 100%; height: 45px; border-radius: 999px; background: #000000; color: #ffffff; font-size: 17px; font-weight: 600; line-height: 1; text-decoration: none; }
-.gateButton:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
-:global(html[data-app-theme="dark"]) .gate h1 { color: var(--app-body); }
+.gate h1 { margin: 0; color: var(--ui-empty-title); font-size: 17px; font-weight: 400; line-height: 1.5; word-break: keep-all; }
+.gateButton { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 158px; max-width: 100%; height: 45px; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 17px; font-weight: 600; line-height: 1; text-decoration: none; }
+.gateButton:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 2px; }

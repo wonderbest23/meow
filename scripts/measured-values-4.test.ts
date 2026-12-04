@@ -25,6 +25,13 @@ function find(css: string, selector: string): Record<string, string> | null {
   }
   return null;
 }
+/** 같은 선택자 블록이 여럿이면(토큰 파일) 모두 합친다 */
+function merged(css: string, selector: string): Record<string, string> {
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const out: Record<string, string> = {};
+  for (const [, sel, inner] of bare.matchAll(/([^{}]+?)\s*\{([^}]*)\}/g)) if (sel.trim() === selector) for (const part of inner.split(";").map((item) => item.trim()).filter(Boolean)) { const at = part.indexOf(":"); out[part.slice(0, at).trim()] = part.slice(at + 1).trim(); }
+  return out;
+}
 function decl(css: string, selector: string): Record<string, string> { const found = find(css, selector); if (!found) throw new Error(`CSS 에 '${selector}' 규칙이 없어요`); return found; }
 const px = (value: number) => `${value}px`;
 const low = (value: string | undefined) => (value ?? "").toLowerCase();
@@ -42,9 +49,12 @@ async function main() {
   await rule("X-20 로그인 안내 값 — 제목 17 #4D4D4D · 검정 알약 45 × 158 · 흰 글 17", () => {
     const css = read("components/talk-side-screen.module.css"), G = V.loginGate;
     const title = decl(css, ".gate h1"), button = decl(css, ".gateButton");
-    assert.equal(title["font-size"], px(G.title)); assert.equal(low(title.color), low(G.titleColor));
+    // 이 CSS 는 색을 토큰으로만 쓴다(explore-tasks 규칙) — 토큰 값이 실측인지 같이 본다
+    const theme = merged(read("components/workspace-theme.module.css"), ".tokens, .theme");
+    assert.equal(title["font-size"], px(G.title)); assert.equal(title.color, "var(--ui-empty-title)"); assert.equal(low(theme["--ui-empty-title"]), low(G.titleColor));
     assert.equal(button.height, px(G.button)); assert.equal(button.width, px(G.buttonWidth)); assert.equal(button["border-radius"], "999px");
-    assert.equal(low(button.background), low(G.buttonBackground)); assert.equal(low(button.color), low(G.buttonColor)); assert.equal(button["font-size"], px(G.buttonText));
+    assert.equal(button.background, "var(--ui-ink)"); assert.equal(low(theme["--ui-ink"]), low(G.buttonBackground));
+    assert.equal(button.color, "var(--ui-on-ink)"); assert.equal(low(theme["--ui-on-ink"]), low(G.buttonColor)); assert.equal(button["font-size"], px(G.buttonText));
   });
 
   await rule("X-21 · Y-47 사람 추가 시트 입력칸 — #F4F4F4 · 44 · r12 · 글 17 · 자리글 #929292", () => {
