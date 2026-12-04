@@ -14,7 +14,8 @@ import { cleanTalkCard, cleanTalkMessages, talkHistory, talkKey } from "../lib/t
  * 3) 카드마다 단추 하나
  * 4) 서버 화면을 확대 · 밀어 옮겨도 누른 좌표가 정확하다
  * 5) 이 기기에 적는 대화 기록 — 모양이 틀린 것 · 바깥 주소는 버린다. 다시 들어왔을 때의 한 줄
- * 6) 생김새는 기존 채팅(/plan/studio)과 같다 — 같은 화면 틀(BusinessAppChrome) · 같은 가운데 기둥 폭 · 색은 토큰만. 값을 실제로 견주는 것은 scripts/ui-rules.mjs 규칙 ④
+ * 6) 생김새는 참고 앱 실측 그대로(2026-12-04 사장님: "추측으로 구현하면 절대 안 돼") — 자기 틀(TalkFrame)을 진짜 화면 · 들어가는 동안 · 로그인 안내가 함께 쓴다.
+ *    실측값 자체는 scripts/talk-frame-measured.test.ts(소스) · scripts/ui-rules.mjs 규칙 ⑨(실제 화면)가 본다. (예전 6번 '기존 채팅과 같은 생김새'는 사장님 지시로 실측 규칙이 대신한다)
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const talk = read("app/plan/talk/Talk.tsx"), cards = read("app/plan/talk/TalkCards.tsx"), css = read("app/plan/talk/talk.module.css");
@@ -35,7 +36,7 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(!/(&&|\?|:)$/.test(before), `입력창은 조건 없이 그려진다 — 앞: ${before.slice(-30)}`);
   assert.equal(talk.split("<form className={styles.composer}").length, 2, "입력창은 하나");
   // 답을 기다리는 동안 보낸 말은 줄을 선다(막지 않는다)
-  assert.ok(/queue\.current\.push\(message\.id\)/.test(talk) && /if \(busy\.current\) return;/.test(talk), "기다리는 동안 보낸 말은 줄을 선다");
+  assert.ok(/queue\.current\.push\((\.\.\.backlog\(\), )?message\.id\)/.test(talk) && /if \(busy\.current\) return;/.test(talk), "기다리는 동안 보낸 말은 줄을 선다(끊겨 못 보낸 말이 있으면 그 말들 뒤에)");
   assert.ok(!/busy|streaming|waiting/.test(composer.replace(/placeholder=\{[^}]*\}/, "")), "입력창은 답을 기다리는 상태를 보지 않는다");
   // 스타일로도 숨기지 않는다
   for (const rule of css.match(/[^{}]*\.composer[^{}]*\{[^}]*\}/g) ?? []) assert.ok(!/display:\s*none|visibility:\s*hidden|pointer-events:\s*none|opacity:\s*0[;\s}]/.test(rule), `입력창을 숨기는 스타일이 없다 — ${rule.slice(0, 60)}`);
@@ -59,14 +60,15 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(/<dialog ref=\{dialog\} role="dialog" aria-modal="true"/.test(popup), "기존 팝업 모드는 그대로(dialog)");
   assert.ok(/layout = "popup"/.test(runCard) && /layout: AgentRunLayout = "popup"/.test(remote), "기본은 팝업 — 다른 화면은 바뀌지 않는다");
   assert.ok(/scrollIntoView\(\{ behavior: "smooth", block: "end" \}\)/.test(runCard), "사람 차례가 되면 대화가 그 카드로 스크롤된다");
-  assert.ok(/const expanded = inline && active && !gone && \(\(waiting && !quiet\) \|\| peek\)/.test(runCard) && /const quiet = Boolean\(request && !request\.screen\)/.test(runCard), "화면을 직접 만져야 하는 차례에만 저절로 펼친다 — 진행 중 · 앱 승인 · 버튼 승인 · 선택을 기다리는 동안은 접혀 있다(손님이 펼쳐 볼 수 있다)");
+  // 로그인 · 화면 넘겨받기는 2026-12-04 부터 서버 브라우저 카드가 먼저다(참고 앱 실측 명세 10 §4-3 — scripts/talk-cards.test.ts). [열기]를 눌러야 펼친다. 인증번호는 지금처럼 저절로 펼친다
+  assert.ok(/const expanded = inline && active && !gone && \(\(waiting && !quiet && \(!browser \|\| opened\)\) \|\| peek\)/.test(runCard) && /const quiet = Boolean\(request && !request\.screen\)/.test(runCard), "화면을 직접 만져야 하는 차례에만 펼친다(로그인 · 넘겨받기는 브라우저 카드의 [열기]로) — 진행 중 · 앱 승인 · 버튼 승인 · 선택을 기다리는 동안은 접혀 있다(손님이 펼쳐 볼 수 있다)");
   // 화면 위에 얹은 단추가 그 아래 칸을 가리지 않는다 — [확대] 토글은 서버 화면 창 밖에
   const windowStart = inline.indexOf("<div className={styles.window}"), windowEnd = inline.indexOf("</div>", windowStart);
   assert.ok(windowStart > 0 && !/<button/.test(inline.slice(windowStart, windowEnd)), "서버 화면 창 안에는 단추를 얹지 않는다");
   assert.ok(/useAgentWorkRun\(/.test(cards) && /export function useAgentWorkRun\(/.test(remote) && /layout="inline"/.test(remote.slice(remote.indexOf("export function useAgentWorkRun("))), "자율 채팅의 일 카드는 채팅 안 펼침으로 연다");
   assert.ok(!/<dialog|showModal/.test(talk + cards), "자율 채팅 화면에는 dialog 가 없다(시트도 대화 위에 올라오는 영역)");
   assert.ok(/talkPageGate\(\)/.test(page) && /notFound\(\)/.test(page), "화면도 같은 문을 지난다(꺼져 있으면 없는 화면)");
-  assert.ok(/pathname\.startsWith\("\/plan\/talk"\)/.test(read("app/plan/PlanShell.tsx")), "자율 채팅은 화면 틀을 스스로 그린다");
+  assert.ok(/onTalkFrame\(pathname\)/.test(read("app/plan/PlanShell.tsx")), "자율 채팅은 화면 틀을 스스로 그린다(대화 틀 주소 표 — lib/talk/entry.ts)");
 }
 
 // ── 3) 카드마다 단추 하나 ──
@@ -137,43 +139,24 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.deepEqual(talkHistory(messages), [{ role: "user", text: "사업자등록 해 줘" }, { role: "assistant", text: "준비했어요.\n(화면에 보여 준 카드: 사업자등록 값 요약)" }], "AI 에게는 글만 — 카드는 한 줄로, 실패 안내는 빼고");
   assert.ok(talkHistory([{ id: "4", role: "assistant", text: "", at: 4, cards: [cleanTalkCard({ ...task, outcome: { status: "done", line: "접수했어요", label: "접수 번호", value: "OS-1" } })!] }])[0].text.includes("작업 결과: 사업자등록 — 접수했어요 · 접수 번호 OS-1"), "끝난 작업은 결과를 적어 보낸다");
 
-  const business = (over: Partial<TalkBusiness>): TalkBusiness => ({ planId: "p", title: "달빛", revision: 1, known: [], guessed: [], open: [], keys: [], hasDirection: false, hasPlan: false, ready: true, ...over });
+  const business = (over: Partial<TalkBusiness>): TalkBusiness => ({ planId: "p", title: "달빛", revision: 1, known: [], guessed: [], keys: [], hasDirection: false, hasPlan: false, ready: true, ...over });
   assert.equal(talkResume(null), null);
-  assert.deepEqual(talkResume(business({ open: [{ key: "budget", label: "준비 예산", question: "?", choices: [] }] })), { done: "사업 내용을 적어 뒀어요", next: "준비 예산 정하기", say: "이어서 정할게요" });
-  assert.deepEqual(talkResume(business({})), { done: "사업 내용을 다 정했어요", next: "사업계획서 만들기", say: "사업계획서 만들어 줘" });
+  // 질문 차례('이어서 정할게요')는 없다 — 사업을 적었으면 다음은 계획서(말하지 않은 칸은 짐작으로 둔다)
+  assert.deepEqual(talkResume(business({ guessed: [{ label: "주요 고객", value: "직장인", guess: true }] })), { done: "사업 내용을 적어 뒀어요", next: "사업계획서 만들기", say: "사업계획서 만들어 줘" });
   assert.deepEqual(talkResume(business({ hasPlan: true })), { done: "사업계획서까지 만들었어요", next: "사업자등록", say: "사업자등록 해 줘" });
   assert.ok(/data-talk-resume/.test(talk) && talk.split("<AppButton").length - 1 === 1, "다시 들어왔을 때: 한 줄 + 단추 하나");
-  assert.ok(/어떤 사업을 하고 싶으세요\? 대충 말해도 돼요\./.test(talk) && /const STARTERS = \[[^\]]*\]/.test(talk) && talk.match(/const STARTERS = \[([^\]]*)\]/)![1].split('", "').length === 4, "빈 화면: 한 줄 + 예시 칩 네 개");
+  assert.ok(!/STARTERS|data-talk-starters/.test(talk) && /\[\.\.\.introMessages\(introAt\), \.\.\.messages\]/.test(talk), "빈 화면 · 예시 칩 대신 첫 대화(인사 · 할 수 있는 일 · 자율 단계 선택지 — 참고 앱 실측 3-12)");
 }
 
-// ── 6) 생김새는 기존 채팅과 같다(2026-12-04 사장님: "UIUX가 왜 기존 채팅이랑 달라?") ──
+// ── 6) 생김새는 참고 앱 실측 그대로 — 틀은 TalkFrame 하나(기존 채팅의 틀 · 기둥을 쓰지 않는다) ──
 {
-  const intakeCss = read("app/plan/chat/intake.module.css");
-  // 기존 채팅(한 칸 대화)의 가운데 기둥 — 그 숫자를 여기서 읽어 견준다(한쪽만 바뀌면 여기서 걸린다)
-  const studioColumn = intakeCss.match(/\[data-focus\] \.inputContent \{ width: 100%; max-width: (\d+px); padding: \d+px (\d+px)/);
-  const studioComposer = intakeCss.match(/\[data-focus\] \.composer \{ width: 100%; max-width: (\d+px); margin-inline: auto; padding: 0 (\d+px)/);
-  assert.ok(studioColumn && studioComposer && studioColumn[1] === studioComposer[1], "기존 채팅의 기둥 폭을 읽었다");
-  const rule = (selector: string) => { const hit = css.match(new RegExp(`(?:^|\\n)\\.${selector} \\{([^}]*)\\}`)); assert.ok(hit, `자율 채팅 스타일에 .${selector} 가 있다`); return hit![1]; };
-  for (const selector of ["lines", "empty", "dock"]) {
-    assert.ok(new RegExp(`max-width: ${studioColumn![1]};`).test(rule(selector)) && /margin(-inline)?: (0 )?auto/.test(rule(selector)), `.${selector} 는 기존 채팅과 같은 가운데 기둥(${studioColumn![1]}) 안에 있다`);
-    assert.ok(new RegExp(`padding(-inline)?: [^;]*\\b${studioColumn![2]}\\b`).test(rule(selector)), `.${selector} 의 좌우 여백은 기존 채팅과 같다(${studioColumn![2]})`);
-  }
-  // 기둥보다 넓은 max-width 를 어디에도 두지 않는다(옆 창인 시트는 뺀다)
-  for (const [, selector, body] of css.matchAll(/(?:^|\n)\s*([^{}@\n]+) \{([^}]*)\}/g)) {
-    if (/\.sheet\b/.test(selector)) continue;
-    for (const [, value] of body.matchAll(/max-width: (\d+)px/g)) assert.ok(Number(value) <= parseInt(studioColumn![1], 10), `${selector.trim()} 의 max-width ${value}px 가 기둥(${studioColumn![1]})보다 넓다`);
-  }
-  // 같은 화면 틀 — 왼쪽 좁은 줄 · 둥근 판 · 배경 · 서랍은 기존 채팅과 같은 컴포넌트가 그린다(따로 그리지 않는다)
-  assert.ok(/import BusinessAppChrome, \{ type ChromeMenu \} from "\.\.\/BusinessAppChrome"/.test(frameSource) && /<BusinessAppChrome [^>]*showRail=\{false\}[^>]*\bhero\b[^>]*rail=\{/.test(frameSource.replace(/\n\s*/g, " ")), "화면 틀은 기존 채팅과 같은 BusinessAppChrome(좁은 줄 + 그라데이션 판)");
-  assert.ok(/className=\{`\$\{frame\.page\} \$\{styles\.page\}`\}/.test(frameSource) && /import frame from "\.\.\/chat\/page\.module\.css"/.test(frameSource), "바깥 틀(main)도 기존 채팅과 같은 것");
-  assert.ok(/import studio from "\.\.\/studio\/Studio\.module\.css"/.test(frameSource) && ["mHead", "round44", "namePill", "topBar", "chatHead", "bizName", "bizTitle", "tool"].every((name) => frameSource.includes(`studio.${name}`)), "머리줄은 기존 채팅의 머리줄 모양(휴대폰 44 원 · 이름 알약, PC 48 막대)을 그대로 쓴다");
+  assert.ok(!/BusinessAppChrome|studio\/Studio\.module\.css|chat\/page\.module\.css/.test(frameSource), "기존 채팅의 틀(왼쪽 줄 · 둥근 판 · 그라데이션 · 머리줄 막대)을 쓰지 않는다");
+  assert.ok(/<TalkTabBar current=\{current\} \/>/.test(frameSource) && /data-talk-head/.test(frameSource), "틀 = 떠 있는 머리줄 + 아래 탭 줄");
   // 진짜 화면 · 들어가는 동안 · 로그인 안내가 모두 같은 틀
   for (const [name, source] of [["Talk.tsx", talk], ["loading.tsx", read("app/plan/talk/loading.tsx")], ["TalkLogin.tsx", read("app/plan/talk/TalkLogin.tsx")]]) assert.ok(/<TalkFrame /.test(source) && !/<main/.test(source), `${name} 는 TalkFrame 안에 그린다`);
-  // 색은 토큰만 · 공용 단추의 글자를 덮지 않는다(운영 빌드에서 단추 글자가 가늘어졌다)
+  // 공용 단추의 글자를 덮지 않는다(운영 빌드에서 단추 글자가 가늘어졌다)
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(bare), "자율 채팅 스타일에 날 색이 없다(--app-* 토큰만)");
-  assert.ok(!/\.page :is\([^)]*button[^)]*\) \{[^}]*font:/.test(bare) && !/\.page button \{[^}]*font/.test(bare), "화면 전체의 단추 글자를 덮어쓰지 않는다(AppButton 글자가 바뀐다)");
-  assert.ok(!/\.page::before/.test(bare), "배경은 화면 틀(AppChrome .hero)이 맡는다 — 따로 그리지 않는다");
+  assert.ok(!/\.(page|stage) :is\([^)]*button[^)]*\) \{[^}]*font:/.test(bare) && !/\.(page|stage) button \{[^}]*font/.test(bare), "화면 전체의 단추 글자를 덮어쓰지 않는다(AppButton 글자가 바뀐다)");
   // 결과물 시트는 대화 칸 안에서 열린다 — 입력창은 그 칸 밖(아래)이라 가려질 수 없다
   const room = talk.indexOf("className={styles.room}"), sheetAt = talk.indexOf("data-talk-sheet"), dock = talk.indexOf("className={styles.dock}");
   assert.ok(room > 0 && room < sheetAt && sheetAt < dock && /\.room \{[^}]*position: relative/.test(css), "시트는 대화 칸(.room) 안, 입력창(.dock)은 그 아래");
@@ -216,4 +199,4 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   for (const rule of runCss.match(/[^{}]*\.inline(?!\[data-big\])[^{}]*\{[^}]*\}/g) ?? []) assert.ok(!/position:\s*fixed/.test(rule), `접힌 · 펼친 작업 카드는 대화를 덮지 않는다 — ${rule.slice(0, 50)}`);
 }
 
-console.log("talk-screen: 입력창 · 채팅 안 작업 카드 · 카드 단추 · 확대 좌표 · 기기 기록 · 기존 채팅과 같은 생김새 · 접힌 대행 화면과 본인확인 카드 통과");
+console.log("talk-screen: 입력창 · 채팅 안 작업 카드 · 카드 단추 · 확대 좌표 · 기기 기록 · 첫 대화 · 한 틀 · 접힌 대행 화면과 본인확인 카드 통과");

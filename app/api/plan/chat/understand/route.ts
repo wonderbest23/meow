@@ -22,7 +22,7 @@ const noStore = { "Cache-Control": "private, no-store" };
 const nothing = () => new Response(null, { status: 204, headers: noStore });
 
 /*
- * 일반 모드: 사용자가 적은 사업 문장을 AI로 읽어 말한 값(가격 · 판매 경로 · 준비금 · 처리량 · 혼자인지 · 평일만인지 …)을 기준값 대신 넣는다.
+ * 사용자가 적은 사업 문장을 AI로 읽어 말한 값(가격 · 판매 경로 · 준비금 · 처리량 · 혼자인지 · 평일만인지 …)을 기준값 대신 넣는다.
  * 적히지 않은 칸(고객 · 문제 · 대표 상품 · 가격 · 한 번 비용 · 월 고정비 · 경로)도 같은 호출에서 이 사업에 맞게 짐작해 기준표 값 대신 넣는다(2026-11-17).
  * 저장된 내 사업의 문장만 읽고(화면이 보낸 글은 쓰지 않는다), 사업마다 한 번만 한다(intake.understood).
  * AI 연결이 없거나 실패하거나 늦으면 204로 조용히 끝난다 — 대화는 기준값으로 그대로 진행된다. INTAKE_UNDERSTAND=0 또는 INTAKE_BETA_SAFETY=1 로 끈다.
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   const first = await read();
   const business = first?.coach.fields.find(field => field.key === "business" && field.basis === "user")?.value.trim();
   const config = suggestionConfig(resolveTextLLMConfig(identity.hash));
-  if (!first || !business || !config || first.intake.understood || first.intake.mode !== "startup" || first.intake.depth === "expert" || Object.keys(first.plan.sections).length || !understandStillUseful(first.intake.answers, !!first.coach.design)) return nothing();
+  if (!first || !business || !config || first.intake.understood || first.intake.mode !== "startup" || Object.keys(first.plan.sections).length || !understandStillUseful(first.intake.answers, !!first.coach.design)) return nothing();
   // 여기까지 오래 걸려 저장 시한 안에 AI를 마칠 수 없으면 부르지 않는다(손님 AI 한도도 쓰지 않는다)
   if (!understandAiBudget(startedAt, Date.now())) return nothing();
   // 손님 AI 하루 한도(guest-ai-budget.ts) — AI를 부르기 바로 앞에서 센다. 한도에 닿으면 로그인 필요일 때처럼 조용히 끝난다

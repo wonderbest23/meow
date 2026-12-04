@@ -21,11 +21,11 @@ const nothing = () => new Response(null, { status: 204, headers: noStore });
 const READER_MODEL = "claude-haiku-5-5";
 
 /*
- * 일반 모드: 대화 중 사용자가 적은 말 하나를 AI로 읽어 사업 정보 표를 고친다("AI가 읽고, 코드가 계산한다" — docs/일반모드-AI읽기-설계-2026-11-16.md).
+ * 대화 중 사용자가 적은 말 하나를 AI로 읽어 사업 정보 표를 고친다("AI가 읽고, 코드가 계산한다" — docs/일반모드-AI읽기-설계-2026-11-16.md).
  * 스위치(INTAKE_AI_READER=1)가 꺼져 있으면 아무것도 하지 않고 204.
  * 화면은 질문에 적은 글을 규칙이 못 읽을 때('하루8시간 주6일 48시간' · '1억 2천이요. 보증금 3000…') 이 길을 부른다(show: 손님 글을 대화에 남기고 넣은 값을 알린다 — 2026-11-17 AI 손님 점검).
  * AI 연결이 없거나 실패하거나 늦으면 204 로 조용히 끝난다 — 화면은 지금의 규칙으로 처리한다.
- * 전문가 모드와 계획서를 만든 뒤에는 읽지 않는다.
+ * 계획서를 만든 뒤에는 읽지 않는다.
  */
 export async function POST(request: Request) {
   if (!intakeReaderEnabled()) return nothing();
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   const first = await read();
   const base = resolveTextLLMConfig(identity.hash);
   const config = base && base.provider === "anthropic" ? { ...base, model: process.env.INTAKE_READER_MODEL?.trim() || READER_MODEL } : null;
-  if (!first || !config || first.intake.depth === "expert" || Object.keys(first.plan.sections).length) return nothing();
+  if (!first || !config || Object.keys(first.plan.sections).length) return nothing();
   const period = first.intake.answers.period;
   // 실적 기간(운영 중)은 사업 정보 표에 없는 답이라 따로 얹는다 — 월 매출 × 개월 수로 기간 매출을 구할 때 쓴다
   const table = { ...Object.fromEntries(first.coach.fields.map(field => [field.key, field.value.slice(0, 200)])), ...(period?.status === "answered" && typeof period.value === "string" ? { period: period.value } : {}) };

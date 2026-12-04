@@ -192,14 +192,10 @@ async function main() {
     await tapInScreen(page, (label, kind) => kind === "button" && label === "로그인");
     await sleep(700);
     assert.equal(runner.inner.fake!.logins.count, 1, "팝업에서 누르고 친 것이 입장권 연결로 작업 서버에 닿아 로그인됐다(누른 자리 비율이 맞다)");
+    // [다 했어요] — 답이 먹으면 팝업은 곧바로 닫힌다(참고 앱 실측 · lib/agent/remote/handover.ts). 작업은 계속되고 채팅에는 작은 카드가 남는다
     await clickButton(page, "다 했어요");
-    await waitStatus(page, "running"); await sleep(1200);
-    assert.match((await guide(page)).title, /서버에서 진행하고 있어요\. 앱을 닫아도 이어져요/);
-    assert.deepEqual(await page.$$eval("dialog[open] footer button", (els) => els.map((el) => el.textContent?.trim())), ["멈추기"]);
-    await check(page, "03-popup-running");
-    // 닫기 — 작업은 계속되고 채팅에는 작은 카드가 남는다
-    await clickButton(page, "닫기");
-    await waitPopup(page, false); await sleep(400);
+    await waitPopup(page, false); await waitStatus(page, "running"); await sleep(400);
+    await check(page, "03-popup-closed-after-done");
     assert.equal(page.url(), address, "닫아도 주소는 그대로");
     assert.ok(["running", "needs_human"].includes((await status(page)) ?? ""), "닫아도 작업은 계속된다");
     assert.ok(await page.$("[data-agent-turn] [data-agent-run-card] [data-agent-run-open]"), "작은 카드에 [화면 보기]");
@@ -241,10 +237,7 @@ async function main() {
     assert.equal(sent.f7, "0명(혼자)", "신청서의 종업원 수가 준비한 값이다"); assert.ok(sent.f1, "상호가 들어갔다");
     assert.equal(sent.f3 ?? "", "", "주소는 지어내 넣지 않는다");
     await clickButton(page, "다 했어요");
-    await waitStatus(page, "done"); await sleep(600);
-    assert.ok((await page.$eval("dialog[open]", (el) => el.textContent ?? "")).includes(runner.inner.fake!.submissions[0].receipt), "접수 번호가 팝업에 보인다");
-    await check(page, "07-popup-done");
-    await clickButton(page, "확인"); await waitPopup(page, false); await sleep(400);
+    await waitPopup(page, false); await waitStatus(page, "done"); await sleep(600);
     assert.ok((await cardText(page)).includes(runner.inner.fake!.submissions[0].receipt), "접수 번호가 작은 카드에 남는다");
     await page.$eval("[data-agent-turn]:last-of-type", (el) => el.scrollIntoView({ block: "center" })); await sleep(300);
     await check(page, "08-chat-done");

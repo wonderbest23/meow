@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { mkdir, readdir, rm, rmdir } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
@@ -18,6 +19,7 @@ import { LocalChromeDriver } from "../local-chrome-driver";
 import { createWorkspace, WORKSPACE_ROOT } from "../workspace";
 import { kstDay, readConfig, RunnerCore, VERIFY_ENV, type Env, type LiveSink, type RunEventOut } from "./core";
 import { startDisplay, wantsHeaded } from "./display";
+import { createRtcFactory, readRtcConfig } from "./rtc";
 import { dayLedgers, fileSummaries, pruneLedgers } from "./files";
 
 /*
@@ -27,6 +29,8 @@ import { dayLedgers, fileSummaries, pruneLedgers } from "./files";
  */
 
 export const VAULT_API_URL_ENV = "AGENT_VAULT_API_URL";
+/** 손님 기기 → 작업 서버 웹소켓 한 줄의 상한(바이트) */
+export const LIVE_MAX_PAYLOAD = 8192;
 /**
  * 금고 저장소를 만드는 자리 — 갈아 끼우는 곳은 여기 하나다.
  *   AGENT_VAULT_API_URL 이 있으면  오늘창업 서버의 금고 API(예: https://oneulstart.com/api/agent/vault)를 거쳐 운영 DB 에 둔다 — 다시 떠도 남는다.
@@ -113,6 +117,12 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   if (warning) warnings.push(warning);
   const events = createEventPoster(env, log);
   if (events.warning) warnings.push(events.warning);
+  // 실시간 영상(WebRTC) — 기본 꺼짐. 켜도 모양이 틀리거나 ffmpeg 가 없으면 끄고 경고만(손님 기기는 JPEG 로 본다)
+  const rtcConfig = readRtcConfig(env);
+  if (rtcConfig.why) warnings.push(`${rtcConfig.why} 모양이 올바르지 않아 실시간 영상을 껐어요(JPEG 화면만)`);
+  if (rtcConfig.enabled && spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status !== 0) { rtcConfig.enabled = false; warnings.push("ffmpeg 가 없어 실시간 영상을 껐어요(JPEG 화면만)"); }
+  if (rtcConfig.enabled && !rtcConfig.publicIp) warnings.push("AGENT_RTC_PUBLIC_IP 가 없어요 — 서버 밖의 손님 기기는 실시간 영상이 서지 않고 JPEG 로 봐요");
+  const createRtc = createRtcFactory(rtcConfig);
   if (vault && sealedStore.kind === "memory") warnings.push(`${VAULT_API_URL_ENV} 가 없어요 — 저장한 로그인은 메모리에만 있고 다시 뜨면 사라져요`);
   // 화면 있는 보통 크롬(AGENT_CHROME_HEADLESS=0) — 서버에는 모니터가 없으니 가상 화면을 먼저 띄운다
   const headed = wantsHeaded(env);
@@ -166,9 +176,10 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
     ...(vault ? { saveIdentity: async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); } } : {}),
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     ...(events.notify ? { notify: events.notify } : {}),
-    async createDriver({ runId, viewport, onFrame }) {
+    ...(createRtc ? { createRtc } : {}),
+    async createDriver({ runId, viewport, onFrame, onGone }) {
       const workspace = await runWorkspace(workRoot, runId);
-      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
+      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, onGone, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
     },
     // 작업 설명서는 참고 메모 — 자유 과제에는 없다(두뇌는 목표와 시작 주소로 돈다)
     createBrain: ({ recipe, allow, start, screen, meter }) => call
@@ -192,7 +203,8 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   });
   server.headersTimeout = 10_000; server.requestTimeout = 15_000; server.keepAliveTimeout = 5_000; server.maxHeadersCount = 60;
 
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
+  // 손님 기기에서 오는 한 줄의 상한 — 붙여넣기 1000자(한글 3바이트) + 모양이 들어가는 크기(lib/agent/remote/input.ts)
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: LIVE_MAX_PAYLOAD, perMessageDeflate: false });
   server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     void (async () => {
       const url = new URL(req.url ?? "/", "http://runner");
@@ -207,8 +219,11 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
             ws.send(JSON.stringify(message));
           },
           close(code, reason) { if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) ws.close(code, reason); },
+          // 이진 그림(frames=bin 을 알린 기기) — 흐름 조절은 core 의 그림 문이 한다(확인 안 된 64KB 넘으면 최신 한 장만)
+          binary(bytes) { if (ws.readyState === ws.OPEN) ws.send(bytes, { binary: true }); },
         };
-        const session = core.attach(auth.runId, auth.exp, sink);
+        const wants = { frames: url.searchParams.get("frames"), view: url.searchParams.get("view") };
+        const session = core.attach(auth.runId, auth.exp, sink, wants.frames === "bin" ? { bin: true, view: wants.view !== "0" } : undefined);
         ws.on("message", (data, isBinary) => {
           if (isBinary) return;
           let parsed: unknown = null;
@@ -224,7 +239,7 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   await new Promise<void>((resolve, rejectListen) => { server.once("error", rejectListen); server.listen(config.port, config.host, resolve); });
   const sweeper = setInterval(() => { core.sweep(); pruneLedgers(dataDir, kstDay(Date.now())); }, 3_600_000);
   sweeper.unref();
-  log(`agent runner up mode=server brain=${config.brain} port=${config.port} max=${config.maxConcurrent} vault=${vault ? sealedStore.kind : "off"} events=${events.notify ? "on" : "off"} chrome=${headed ? "headed" : "headless"} sandbox=${env.AGENT_CHROME_SANDBOX === "off" ? "off" : "on"} verify=${config.verify ? "ON" : "off"} interrupted=${recovered.interrupted}`);
+  log(`agent runner up mode=server brain=${config.brain} port=${config.port} max=${config.maxConcurrent} vault=${vault ? sealedStore.kind : "off"} events=${events.notify ? "on" : "off"} chrome=${headed ? "headed" : "headless"} sandbox=${env.AGENT_CHROME_SANDBOX === "off" ? "off" : "on"} verify=${config.verify ? "ON" : "off"} rtc=${createRtc ? `on ports=${rtcConfig.ports.join("-")}` : "off"} interrupted=${recovered.interrupted}`);
 
   return {
     port: config.port, fake,

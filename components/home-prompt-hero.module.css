@@ -1,20 +1,18 @@
 /*
- * 첫 화면 — 큰 제목, 입력 카드, 결과물 진열 띠(2026-10-23 승인 목업 Main.dc.html).
- * 색: 글자 #191f28, 본문 #333d4b, 보조 #4e5968·#6b7684(밝은 바탕에서 4.5:1 이상).
- * 보내기 단추는 앱 화면과 같은 주 색(--brand-primary, globals.css) — 예전엔 첫 화면만 다른 파랑(#1b64da)이었다(점검 2026-10-23).
+ * 첫 화면 — 영상 판 위 큰 제목 · 부제, 아래 끝에 입력 카드, 맨 아래 화살표(2026-12-04 참고 사이트 구조).
+ * 배경 값(바탕 #06060a · 블랙홀 영상 · 가림막 그라데이션)은 2026-11-20 우주 시안 그대로다 — scripts/home-landing-rules.test.ts 가 지킨다.
+ * 치수는 참고 사이트 실측(저장소 밖 실측 기록 「11-소개사이트-실측-2026-12-04」 3장):
+ *   판 좌우 12px(375) ~ 23px(1440) = 화면 폭의 1.6% · 아래 모서리 40px ~ 81px = 5.6% · 높이 = 화면 − 16px ~ 32px(2.2%).
+ *   제목 36px ~ 56px · 줄높이 1.3 · 자간 −0.03em, 부제 18px ~ 24px 굵게 · 제목 아래 9px ~ 13px.
+ * 보내기 단추는 흰 동그라미(우주 시안). 글자 크기는 rem(글자 크기 설정을 따른다 — scripts/font-scale-s1.test.ts).
  */
 .hero {
   width: 100%;
-  padding: 48px 0 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
   text-align: center;
 }
-
-/* 제목·부제·입력 카드 묶음 — 컴퓨터에서는 그냥 세로 묶음(간격은 .hero 와 같게) */
-.lead { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 20px; }
 
 .srOnly {
   position: absolute !important;
@@ -28,61 +26,100 @@
   border: 0;
 }
 
+/* 영상 판 */
+.lead {
+  --inset: clamp(12px, 1.6vw, 23px);
+  --round: clamp(40px, 5.6vw, 81px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: calc(100vw - var(--inset) * 2);
+  max-width: none;
+  /* 머리말(64px) 뒤까지 올라가 화면 맨 위부터 채운다 */
+  margin: calc(-64px - env(safe-area-inset-top, 0px)) calc(50% - 50vw + var(--inset)) 0;
+  min-height: calc(100vh - clamp(16px, 2.2vw, 32px));
+  min-height: calc(100svh - clamp(16px, 2.2vw, 32px));
+  padding: calc(64px + env(safe-area-inset-top, 0px) + clamp(36px, 9vh, 96px)) max(20px, env(safe-area-inset-right, 0px)) clamp(20px, 4vh, 40px) max(20px, env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* 제목은 위, 입력 카드 묶음(.below)은 아래 끝으로(margin-top:auto) — 그 사이로 블랙홀이 보인다 */
+  justify-content: flex-start;
+  gap: 24px;
+  border-radius: 0 0 var(--round) var(--round);
+  background: #06060a;
+  color: #fff;
+}
+.space { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 46%; pointer-events: none; }
+/* 글자 자리(위·아래)만 살짝 어둡게 — 블랙홀이 있는 가운데는 그대로 */
+.spaceVeil { position: absolute; z-index: -1; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(4, 4, 8, .62) 0%, rgba(4, 4, 8, .18) 30%, rgba(4, 4, 8, 0) 44%, rgba(4, 4, 8, .2) 60%, rgba(4, 4, 8, .7) 100%); }
+
+/* 제목 · 부제 묶음 */
+.heading { display: flex; flex-direction: column; align-items: center; gap: clamp(9px, .9vw, 13px); }
 .title {
   margin: 0;
-  color: #191f28;
-  font-size: clamp(2.875rem, 7.4vw, 6.5rem);
-  line-height: 1.12;
-  font-weight: 900;
-  letter-spacing: -0.04em;
+  color: #fff;
+  font-size: clamp(2.25rem, 3.9vw, 3.5rem);
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.03em;
   word-break: keep-all;
   text-wrap: balance;
+  text-shadow: 0 2px 22px rgba(0, 0, 0, .3);
 }
-
+/* 넓은 화면에서는 제목을 한 줄로(줄바꿈 뒤의 빈칸이 낱말을 띄운다) */
+.title br { display: none; }
 .subtitle {
   margin: 0;
   max-width: 640px;
-  color: #333d4b;
-  font-size: clamp(1.125rem, 1.7vw, 1.3125rem);
-  line-height: 1.6;
+  color: rgba(255, 255, 255, .86);
+  font-size: clamp(1.125rem, 1.7vw, 1.5rem);
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   word-break: keep-all;
-  /* 마지막 줄에 한 낱말만 남지 않게 */
   text-wrap: balance;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, .35);
 }
+/* 처음 뜰 때 — 24px 아래에서 0.9초 동안 떠오른다(참고 사이트 riseIn) */
+.title, .subtitle { animation: hero-rise .9s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes hero-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 
-/* 입력 카드 */
+.below { width: 100%; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+
+/* 입력 카드 — 어두운 유리 */
 .card {
   position: relative;
   width: 100%;
-  max-width: 760px;
-  margin-top: 10px;
-  padding: 20px 16px 14px 22px;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 28px rgba(25, 31, 40, .06);
+  max-width: 800px;
+  padding: 24px 16px 14px 26px;
+  border-radius: 24px;
+  background: rgba(26, 25, 28, .78);
+  -webkit-backdrop-filter: blur(26px) saturate(112%);
+  backdrop-filter: blur(26px) saturate(112%);
+  box-shadow: inset 0 0 0 1px rgba(214, 228, 255, .14), 0 22px 60px rgba(0, 0, 0, .3);
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 10px;
   text-align: left;
   transition: box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.card:focus-within { box-shadow: 0 0 0 2px var(--brand-primary, #3182f6), 0 8px 28px rgba(25, 31, 40, .08); }
+.card:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), 0 22px 60px rgba(0, 0, 0, .3); }
 
-.field { position: relative; min-height: 62px; }
+.field { position: relative; min-height: 88px; }
 
 .textarea {
   position: relative;
   z-index: 1;
   display: block;
   width: 100%;
-  min-height: 62px;
+  min-height: 88px;
   max-height: 220px;
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent !important;
   box-shadow: none !important;
-  color: #191f28;
   font: inherit;
   font-size: 1.1875rem;
   line-height: 1.55;
@@ -90,7 +127,9 @@
   outline: none;
   field-sizing: content;
 }
-.textarea::placeholder { color: #6b7684; opacity: 1; }
+/* 사이트 전체 입력칸 규칙(globals.css :where(input, textarea) — 진한 글씨 · 밝은 바탕, !important)이 이 검은 화면에서도 이겨 쓴 글이 검게 보였다(2026-12-02 사장님) */
+.hero .lead .textarea.textarea { color: #f1f1f3 !important; -webkit-text-fill-color: #f1f1f3; background: transparent !important; caret-color: #fff; }
+.textarea::placeholder { color: #a3a4a8; opacity: 1; }
 
 /* 예시 문장 — 입력칸 위에 겹쳐 그리고 눌러도 입력칸이 받는다 */
 .typing {
@@ -98,7 +137,7 @@
   z-index: 2;
   inset: 0;
   margin: 0;
-  color: #6b7684;
+  color: #a3a4a8;
   font-size: 1.1875rem;
   line-height: 1.55;
   pointer-events: none;
@@ -110,296 +149,16 @@
   height: 1.1em;
   margin-left: 2px;
   vertical-align: -0.15em;
-  background: #191f28;
+  background: #fff;
   animation: caret-blink 1s steps(1) infinite;
 }
 @keyframes caret-blink { 50% { opacity: 0; } }
 
+/* 뜻 없는 글을 보냈을 때 한 줄 */
+.junk { margin: 0; color: #ffd27a; font-size: .875rem; line-height: 1.45; }
+
 .actions { display: flex; align-items: center; gap: 6px; min-height: 48px; }
 .spacer { flex: 1 1 auto; }
-
-.send {
-  width: 48px;
-  height: 48px;
-  flex: 0 0 auto;
-  border: 0;
-  border-radius: var(--brand-radius, 10px);
-  background: var(--brand-primary, #1b64da);
-  color: #fff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 160ms ease;
-}
-.send:hover { background: var(--brand-primary-hover, #1957c2); }
-
-/* 전역 'button svg 숨김'(globals.css) 때문에 아이콘 단추가 빈칸이 됐다 — 이 화면의 아이콘은 되살린다 */
-.hero .send svg { display: block !important; flex: 0 0 auto; }
-
-.send:focus-visible,
-.tab:focus-visible,
-
-
-/*
- * 탭 줄 — 알약 모양 묶음 탭(2026-10-23 사장님: base44 식 [괄호]·네모 점 대신 우리 모양).
- * 옅은 회색 통(#eef1f4, 얇은 테두리) 안에 탭을 나란히 두고, 고른 탭만 흰 알약 + 옅은 그림자 + 진한 글자(#191f28).
- * 안 고른 탭 글자 #4e5968 은 통 바탕 위에서 약 6.4:1. 고른 탭 아래 파란 막대가 7초(ADVANCE_MS)에 걸쳐 찬다 — 멈추면 그 자리에 선다(animation-play-state, 화면 안 움직임과 같이).
- */
-.tabsRow { margin-top: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }
-/* flex-wrap — 한 줄에 들어가면 그대로, 글자 크기 설정을 키워 안 들어가면 탭이 다음 줄로(화면 밖으로 밀리지 않게) */
-.tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  padding: 4px;
-  border: 1px solid #e5e8eb;
-  border-radius: 999px;
-  background: #eef1f4;
-  white-space: nowrap;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.tab {
-  position: relative;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: #4e5968;
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1), color 160ms ease;
-}
-/*
- * 전역 단추 규칙(globals.css 'button:not(.brand)…' — 모서리·굵기·그림자를 !important 로 고정)이 알약 모양을 덮어서
- * 이 화면 안에서만 더 구체적인 선택자 + !important 로 되돌린다.
- */
-.hero .tabs .tab.tab { border-radius: 999px !important; font-weight: 500 !important; }
-.tab:hover { color: #191f28; }
-.hero .tabs .tab.tab[aria-selected="true"] {
-  background: #fff;
-  color: #191f28;
-  font-weight: 700 !important;
-  box-shadow: 0 1px 2px rgba(25, 31, 40, .08), 0 2px 8px rgba(25, 31, 40, .06) !important;
-}
-/* 굵은 글자 폭을 미리 잡아 두는 보이지 않는 사본 — 낭독기에는 읽히지 않게 대체 글을 비운다 */
-.tabText { display: inline-flex; flex-direction: column; align-items: center; }
-.tabText::after {
-  content: attr(data-text);
-  content: attr(data-text) / "";
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-  font-weight: 700;
-  pointer-events: none;
-  user-select: none;
-}
-/* 보이지 않는 시계 — 7초 움직임이 끝나는 순간(animationend) 다음 탭으로 넘긴다. 예전엔 고른 알약 아래 파란 막대였다(2026-11-02 뺌) */
-.progress { position: absolute; width: 0; height: 0; opacity: 0; animation: tab-progress linear forwards; pointer-events: none; }
-@keyframes tab-progress { to { transform: scaleX(1); } }
-
-/*
- * 진열 띠 — 한 번에 한 화면을 크게(2026-10-23 사장님: 작은 카드 여러 장은 휴대폰에서 글자가 안 읽힌다).
- * 컴퓨터: 브라우저 틀 한 장(그림 16:10) + 오른쪽 아래에 걸친 아이폰 틀 한 장(components/iphone-mockup — 화면 390:844).
- * 휴대폰 너비(640px 이하): 브라우저 틀은 숨기고 아이폰 틀 한 장을 가운데 크게 — 화면 너비 약 300~313px라 390px 화면의 글자가 읽힌다.
- * 자리는 aspect-ratio 로 미리 잡아 탭이 넘어가도 아래가 밀리지 않는다. 설명 문장·출처 줄은 두지 않는다(2026-10-23 사장님: 군더더기).
- */
-.showcase { width: 100%; max-width: 980px; margin-top: 4px; display: flex; flex-direction: column; align-items: center; }
-.stage { position: relative; width: 100%; padding: 0 168px 28px 0; }
-.browser, .phone {
-  margin: 0;
-  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.browser[data-phase="gone"], .phone[data-phase="gone"] { opacity: 0; transform: scale(.98); }
-.browser[data-phase="enter"], .phone[data-phase="enter"] { opacity: 1; transform: scale(1.01); }
-.browser {
-  overflow: hidden;
-  border: 1px solid #d1d6db;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 14px 36px rgba(25, 31, 40, .08);
-}
-.browserBar { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; border-bottom: 1px solid #e5e8eb; background: #f2f4f6; }
-.browserBar i { width: 10px; height: 10px; border-radius: 50%; background: #d1d6db; }
-/* 브라우저 틀의 보이는 칸 — 16:10(1280×800 화면 한 장). 긴 그림이 이 안에서 움직인다 */
-.browserView { position: relative; overflow: hidden; aspect-ratio: 16 / 10; background: #f2f4f6; container-type: inline-size; }
-/* 아이폰 틀 — 너비만 정하면 틀이 비율대로 높이를 잡는다(iphone-mockup.module.css 의 .device 너비 100%보다 앞서게 두 단계 선택자) */
-.stage .phone { position: absolute; right: 8px; bottom: 0; width: 228px; }
-
-/*
- * 화면 안 움직임(탭 한 번 = 7초, ADVANCE_MS) — 0~0.8초 맨 위에 머묾 → 0.8~3.8초 천천히 내려감(ease-in-out) →
- * 3.8~5.2초 강조할 곳을 중심으로 1.16배 당겨 봄 → 4.4~4.9초 이름표가 떠오름 → 다음 탭까지 머묾.
- * 움직이는 것은 transform·opacity 뿐(GPU) — 둘레 자리는 보이는 칸의 비율로 고정돼 밀리지 않는다.
- * 값(--ty 내릴 거리, --ox/--oy 당겨 볼 중심, --chip-x/--chip-y 이름표 자리)은 그림마다 home-prompt-hero.tsx 의 motionVars 가 정한다.
- */
-.track {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  transform-origin: var(--ox, 50%) var(--oy, 0%);
-  will-change: transform;
-  backface-visibility: hidden;
-}
-.track img { display: block; width: 100%; height: auto; background: #fff; }
-/* 강조할 곳의 이름표 — 그림 밖(크기가 바뀌지 않는 칸)에 있어 늘 같은 크기로 읽힌다. 흰 글자 / #1b64da 약 5.3:1 */
-.chip {
-  position: absolute;
-  z-index: 3;
-  left: var(--chip-x, 50%);
-  top: var(--chip-y, 20%);
-  max-width: 92%;
-  padding: 0.42em 0.95em;
-  border-radius: 999px;
-  background: #1b64da;
-  color: #fff;
-  font-size: clamp(.6875rem, 4.4cqw, .9375rem);
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  box-shadow: 0 2px 10px rgba(16, 24, 40, .24);
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, calc(-100% + 4px));
-  will-change: opacity, transform;
-}
-.browserView .chip { font-size: clamp(.75rem, 1.9cqw, 1rem); }
-.stage[data-motion="run"] .track,
-.stage[data-motion="pause"] .track { animation: showcase-move var(--showcase-ms, 7000ms) both; }
-.stage[data-motion="run"] .chip,
-.stage[data-motion="pause"] .chip { animation: showcase-chip var(--showcase-ms, 7000ms) ease-out both; }
-/* 멈춤(입력칸 초점) — 그 자리에 선다 */
-.stage[data-motion="pause"] .track,
-.stage[data-motion="pause"] .chip { animation-play-state: paused; }
-/* 움직임 줄이기 — 맨 위 그대로, 이름표만 화면 아래쪽에 */
-.stage[data-motion="static"] .chip { opacity: 1; top: auto; bottom: 5%; left: 50%; transform: translateX(-50%); }
-@keyframes showcase-move {
-  0%, 11.43% { transform: translate3d(0, 0, 0) scale(1); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
-  54.29% { transform: translate3d(0, var(--ty, 0%), 0) scale(1); animation-timing-function: cubic-bezier(.33, 0, .25, 1); }
-  74.29%, 100% { transform: translate3d(0, var(--ty, 0%), 0) scale(var(--zoom, 1.16)); }
-}
-@keyframes showcase-chip {
-  0%, 62.86% { opacity: 0; transform: translate(-50%, calc(-100% + 4px)); }
-  70%, 100% { opacity: 1; transform: translate(-50%, calc(-100% - 6px)); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card, .browser, .phone, .send, .tab { transition: none; }
-  /* 화면이 붙기 전(스크립트가 움직임 줄이기를 알기 전)에도 움직이지 않게 */
-  .stage .track { animation: none !important; transform: none; }
-  .stage .chip { animation: none !important; opacity: 1; top: auto; bottom: 5%; left: 50%; transform: translateX(-50%); }
-  .caret { animation: none; }
-  /* 움직임 줄이기 — 띠도 저절로 넘기지 않으니 차오르는 막대도 그리지 않는다 */
-  .progress { display: none; }
-}
-
-@media (max-width: 900px) {
-  .stage { padding: 0 120px 24px 0; }
-  .stage .phone { width: 172px; right: 4px; }
-}
-
-@media (max-width: 640px) {
-  .hero { padding-top: 28px; gap: 16px; }
-  /* 휴대폰: 제목·입력 카드만 첫 화면(머리말 64px 아래)에 가운데 — 탭·진열은 내려야 보인다(lovable 휴대폰 홈) */
-  .lead { min-height: calc(100svh - 64px - env(safe-area-inset-top, 0px) - 28px); justify-content: center; gap: 16px; }
-  .subtitle { font-size: 1.0625rem; }
-  .card { padding: 16px 12px 12px 16px; gap: 18px; }
-  .textarea, .typing { font-size: 1.0625rem; }
-  .tabsRow { margin-top: 14px; gap: 4px; }
-  .tab { font-size: .9375rem; padding: 0 12px; }
-  /* 아이폰 틀 한 장만 가운데 크게 — 틀 너비 340px(화면 약 313px), 좁으면 남는 너비만큼(옆 단추 자리 3px씩 남김) */
-  .stage { padding: 0 0 4px; display: flex; justify-content: center; }
-  .browser { display: none; }
-  .stage .phone { position: relative; right: auto; bottom: auto; width: min(340px, calc(100% - 6px)); }
-}
-
-/* 400px 이하 — 탭 넷이 360px 에서도 한 줄에 들어가게 글자와 안쪽 여백을 줄인다 */
-@media (max-width: 400px) {
-  .tabsRow { gap: 4px; }
-  .tabs { padding: 3px; gap: 0; }
-  .tab { font-size: .875rem; padding: 0 9px; }
-}
-/* 글자 크기 설정을 키워 탭 넷이 한 줄에 안 들어가면 3+1 로 흩어지지 않게 2×2 로(기본 16px 에서는 358px 이하에서만 켜짐) */
-@media (max-width: 22.4em) {
-  .tabs { display: grid; grid-template-columns: repeat(2, auto); border-radius: 24px; }
-}
-@media (max-width: 340px) {
-  .tab { padding: 0 6px; }
-}
-
-/* 제목의 '사업' — 진한 파랑에서 밝은 파랑으로 옅게 흐르는 글자색. 큰 글씨라 가장 밝은 쪽도 바탕과 3:1 이상 */
-.accent {
-  background: linear-gradient(100deg, #1b64da 0%, #3182f6 35%, #4d94ff 50%, #3182f6 65%, #1b64da 100%);
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  animation: accentFlow 7s ease-in-out infinite;
-}
-@keyframes accentFlow {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .accent { animation: none; background-position: 30% 50%; }
-}
-
-/*
- * 우주 첫 화면(2026-11-20 사장님 승인 시안) — 제목·입력 카드 묶음(.lead)을 화면 가득한 어두운 판으로 바꾸고 블랙홀 영상을 깐다.
- * 제목은 블랙홀 위, 입력 카드는 원반 아래. 탭·진열 띠는 그 아래 밝은 바탕에 그대로 둔다.
- * 규칙을 파일 끝에 둔 것은 위의 밝은 화면 규칙(휴대폰 포함)을 한꺼번에 덮기 위해서다.
- */
-.hero { padding-top: 0; }
-.hero .lead {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  width: 100vw;
-  max-width: none;
-  /* 머리말(64px) 뒤까지 올라가 화면 맨 위부터 채운다 */
-  margin: calc(-64px - env(safe-area-inset-top, 0px)) calc(50% - 50vw) 0;
-  min-height: 100vh;
-  min-height: 100svh;
-  padding: calc(64px + env(safe-area-inset-top, 0px) + clamp(36px, 9vh, 96px)) max(20px, env(safe-area-inset-right, 0px)) clamp(28px, 5vh, 56px) max(20px, env(safe-area-inset-left, 0px));
-  /* 제목은 위, 입력 카드 묶음(.below)은 아래 끝으로(margin-top:auto) — 그 사이로 블랙홀이 보인다 */
-  justify-content: flex-start;
-  gap: 24px;
-  background: #06060a;
-  color: #fff;
-}
-.space { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 46%; pointer-events: none; }
-/* 글자 자리(위·아래)만 살짝 어둡게 — 블랙홀이 있는 가운데는 그대로 */
-.spaceVeil { position: absolute; z-index: -1; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(4, 4, 8, .62) 0%, rgba(4, 4, 8, .18) 30%, rgba(4, 4, 8, 0) 44%, rgba(4, 4, 8, .2) 60%, rgba(4, 4, 8, .7) 100%); }
-.hero .lead .title { color: #fff; font-size: clamp(2rem, 3.7vw, 3.5rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.14; text-shadow: 0 2px 22px rgba(0, 0, 0, .3); }
-/* 넓은 화면에서는 제목을 한 줄로(줄바꿈 뒤의 빈칸이 낱말을 띄운다) */
-.hero .lead .title br { display: none; }
-.hero .lead .accent { background: none; color: inherit; -webkit-text-fill-color: currentColor; animation: none; }
-.below { width: 100%; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 18px; }
-.hero .lead .card {
-  max-width: 800px;
-  margin-top: 0;
-  padding: 24px 16px 14px 26px;
-  gap: 10px;
-  border-radius: 24px;
-  background: rgba(26, 25, 28, .78);
-  -webkit-backdrop-filter: blur(26px) saturate(112%);
-  backdrop-filter: blur(26px) saturate(112%);
-  box-shadow: inset 0 0 0 1px rgba(214, 228, 255, .14), 0 22px 60px rgba(0, 0, 0, .3);
-}
-.hero .lead .card:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), 0 22px 60px rgba(0, 0, 0, .3); }
-.hero .lead .field, .hero .lead .textarea { min-height: 88px; }
-/* 사이트 전체 입력칸 규칙(globals.css :where(input, textarea) — 진한 글씨 · 밝은 바탕, !important)이 이 검은 화면에서도 이겨 쓴 글이 검게 보였다(2026-12-02 사장님) */
-.hero .lead .textarea.textarea { color: #f1f1f3 !important; -webkit-text-fill-color: #f1f1f3; background: transparent !important; caret-color: #fff; }
-.hero .lead .textarea::placeholder, .hero .lead .typing { color: #a3a4a8; }
-.hero .lead .caret { background: #fff; }
 .starters { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .hero .lead .starter.starter {
   flex: 0 0 auto;
@@ -418,29 +177,60 @@
 }
 .hero .lead .starter.starter:hover { background: rgba(255, 255, 255, .13) !important; color: #e3e3e6 !important; }
 .hero .lead .starter:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
 /* 보내기 — 흰 동그라미에 검은 화살표(단색) */
-.hero .lead .send.send { width: 44px; height: 44px; border-radius: 50% !important; background: #fff !important; color: #0b0b0d !important; }
+.send {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.hero .lead .send.send { border-radius: 50% !important; background: #fff !important; color: #0b0b0d !important; }
 .hero .lead .send.send:hover { background: #e9e9ec !important; }
 .hero .lead .send:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.hero .lead .subtitle { max-width: 640px; color: rgba(255, 255, 255, .78); font-size: .9375rem; line-height: 1.5; text-shadow: 0 1px 12px rgba(0, 0, 0, .35); }
-/* 왼쪽 아래 — 오른쪽 아래에는 상담 단추가 떠 있다 */
-.credit { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 8px; margin: 0; color: rgba(255, 255, 255, .5); font-size: .625rem; }
-/* 우주 판과 아래 탭 줄 사이 숨 */
-.hero .tabsRow { margin-top: 36px; }
+/* 전역 'button svg 숨김'(globals.css) 때문에 아이콘 단추가 빈칸이 됐다 — 이 화면의 아이콘은 되살린다 */
+.hero .send svg { display: block !important; flex: 0 0 auto; }
+
+/* 아래 화살표 — 0.6초 나타난 뒤 2.4초마다 4px 끄덕인다(참고 사이트 chevronBob). 누르는 자리는 44px */
+.chevron {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, .86);
+  animation: chevron-in .6s ease both, chevron-bob 2.4s ease-in-out .6s infinite;
+}
+.chevron:hover { color: #fff; }
+.chevron:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 50%; }
+@keyframes chevron-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes chevron-bob { 0%, 100% { transform: none; } 50% { transform: translateY(4px); } }
+
+/* 왼쪽 아래 — 오른쪽 아래에는 상담 단추가 떠 있다. 둥근 모서리 안으로 들여 둔다 */
+.credit { position: absolute; left: calc(max(12px, env(safe-area-inset-left, 0px)) + var(--round) / 2); bottom: 10px; margin: 0; color: rgba(255, 255, 255, .5); font-size: .625rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .send { transition: none; }
+  .title, .subtitle, .chevron { animation: none; }
+  .caret { animation: none; }
+}
+
 @media (max-width: 640px) {
-  .hero { padding-top: 0; }
-  .hero .lead { padding-top: calc(64px + env(safe-area-inset-top, 0px) + clamp(28px, 8vh, 72px)); padding-bottom: 20px; gap: 16px; }
-  .hero .lead .title { font-size: clamp(1.9375rem, 8.6vw, 3.125rem); line-height: 1.16; }
-  .hero .lead .title br { display: inline; }
-  .hero .lead .card { padding: 18px 12px 12px 18px; border-radius: 22px; gap: 10px; }
+  .lead { padding-top: calc(64px + env(safe-area-inset-top, 0px) + clamp(28px, 8vh, 72px)); padding-bottom: 12px; gap: 16px; }
+  .title br { display: inline; }
+  .card { padding: 18px 12px 12px 18px; border-radius: 22px; gap: 10px; }
   .hero .lead .field, .hero .lead .textarea { min-height: 100px; }
+  .textarea, .typing { font-size: 1.0625rem; }
   /* 단추 셋이 360px 폭에서도 보내기 단추와 한 줄에 들어가게 */
   .starters { gap: 5px; }
   .hero .lead .starter.starter { height: 30px; padding: 0 9px; font-size: .75rem !important; }
-  .hero .lead .spacer { flex: 1 1 0; min-width: 0; }
-  .below { gap: 12px; }
-  /* 오른쪽 아래 상담 단추에 글 끝이 가리지 않게 폭을 줄여 두 줄로 */
-  .hero .lead .subtitle { max-width: calc(100% - 112px); font-size: .8125rem; }
+  .spacer { flex: 1 1 0; min-width: 0; }
+  .below { gap: 6px; }
+  /* 오른쪽 아래 상담 단추와 겹치지 않게 출처는 화살표 아래 가운데 한 줄로 */
   .credit { position: static; margin: 0; text-align: center; }
-  .hero .tabsRow { margin-top: 24px; }
 }

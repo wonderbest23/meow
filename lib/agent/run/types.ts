@@ -71,10 +71,13 @@ export type SecretPart = "username" | "password" | "session" | IdentityPart;
 export type SealedRefView = { id: string; site: string; kind: "login" | "session" | "identity"; label: string };
 
 /** 손님이 넘겨받아 하는 입력 — 좌표는 화면 픽셀. 엔진은 이것을 기록하지 않는다 */
+/** 넘겨받기 입력(화면 픽셀) — 약속과 허용 표는 lib/agent/remote/input.ts. paste · text 의 글은 브라우저에 넣고 버린다(어디에도 남기지 않는다) */
 export type HumanInput =
   | { type: "tap"; x: number; y: number }
+  | { type: "down" | "move" | "up"; x: number; y: number }
   | { type: "text"; text: string }
-  | { type: "key"; key: string }
+  | { type: "paste"; text: string }
+  | { type: "key"; key: string; mods?: Array<"Control" | "Shift"> }
   | { type: "scroll"; dy: number; dx?: number; x?: number; y?: number };
 
 /** 브라우저 — 구현을 갈아 끼운다(이 Mac 의 크롬 → 클라우드 브라우저) */

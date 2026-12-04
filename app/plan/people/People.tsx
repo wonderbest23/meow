@@ -1,0 +1,97 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { ChevronUp, Search } from "lucide-react";
+import { TalkSideScreen } from "../../../components/talk-side-screen";
+import { TalkSheet } from "../../../components/talk-sheet";
+import { PEOPLE_GROUPS, PERSON_NAME_MAX, addPerson, readPeople, removePerson, searchPeople, type PeopleGroupId, type Person } from "../../../lib/people/store";
+import { talkAskHref } from "../../../lib/talk/asks";
+import styles from "./people.module.css";
+
+export const PEOPLE_TITLE = "사람";
+
+/*
+ * 사람 탭 — 참고 앱 실측 2-5(값은 lib/talk/measured.json people · people.module.css):
+ *   회색 바탕 · 큰 제목 + 오른쪽 파란 글 단추 · 검색 알약 · 접히는 흰 카드 묶음(직원 · 거래처) · 사람 줄(얼굴 + 이름) · 빈 상태 카드(그림 + 굵은 제목 + 회색 설명 + 검정 알약).
+ *   사람은 이 기기에만 저장한다(lib/people/store.ts). 줄을 누르면 지우기 시트.
+ *   [직원 연결]은 대화 초안만 넣는다(직원 업무 이어받기는 따로 설계 중) — 표의 열쇠 ?ask=staff(lib/talk/asks.ts).
+ * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
+ */
+export default function People() {
+  const [people, setPeople] = useState<Person[]>([]);
+  const [query, setQuery] = useState("");
+  const [folded, setFolded] = useState<Record<PeopleGroupId, boolean>>({ staff: false, partner: false });
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [group, setGroup] = useState<PeopleGroupId>("staff");
+  const [picked, setPicked] = useState<Person | null>(null);
+  useEffect(() => { setPeople(readPeople(window.localStorage)); }, []);
+  const shown = useMemo(() => searchPeople(people, query), [people, query]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!addPerson(window.localStorage, { name, group })) return;
+    setPeople(readPeople(window.localStorage));
+    setName(""); setAdding(false);
+    setFolded((value) => ({ ...value, [group]: false }));
+  };
+  const remove = () => {
+    if (!picked) return;
+    removePerson(window.localStorage, picked.id);
+    setPeople(readPeople(window.localStorage)); setPicked(null);
+  };
+
+  return <TalkSideScreen title={PEOPLE_TITLE} current="people" background="#F7F7F7" side={16}>
+    <div className={styles.screen} data-people="">
+      <div className={styles.top}>
+        <h1 className={styles.title} data-page-title="">{PEOPLE_TITLE}</h1>
+        <button type="button" className={styles.action} onClick={() => setAdding(true)} data-people-add="">+ 사람 추가</button>
+      </div>
+      <label className={styles.search} data-people-search="">
+        <Search aria-hidden="true" />
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름, 묶음 검색" aria-label="사람 찾기" enterKeyHint="search" />
+      </label>
+      <div className={styles.list}>
+        {PEOPLE_GROUPS.map((item) => {
+          const rows = shown.filter((person) => person.group === item.id), closed = folded[item.id];
+          return <section key={item.id} className={styles.card} data-people-group={item.id} aria-label={item.label}>
+            <button type="button" className={styles.groupHead} aria-expanded={!closed} onClick={() => setFolded((value) => ({ ...value, [item.id]: !value[item.id] }))} data-people-fold="">
+              <span>{item.label}</span><span className={styles.count}>{rows.length}</span>
+              <span className={styles.fold} aria-hidden="true"><ChevronUp /></span>
+            </button>
+            {!closed && rows.map((person) => <button key={person.id} type="button" className={styles.row} onClick={() => setPicked(person)} data-person="">
+              <span className={styles.face} data-person-face="" aria-hidden="true">{person.name.slice(0, 1)}</span>
+              <span className={styles.name} data-person-name="">{person.name}</span>
+            </button>)}
+          </section>;
+        })}
+        <section className={`${styles.card} ${styles.empty}`} data-people-empty="">
+          <svg className={styles.emptyArt} viewBox="0 0 78 78" aria-hidden="true">
+            <circle cx="39" cy="39" r="39" fill="#F4F4F4" />
+            <circle cx="32" cy="32" r="8" fill="#4C4C4C" />
+            <path d="M18 56c1.4-8 7-12.5 14-12.5S44.6 48 46 56z" fill="#4C4C4C" />
+            <circle cx="50" cy="34" r="6.5" fill="#B2B2B2" />
+            <path d="M44.5 46.6c1.7-.8 3.6-1.2 5.5-1.2 6 0 10.6 3.8 11.8 10.6H49.6" fill="#B2B2B2" />
+          </svg>
+          <h2 className={styles.emptyTitle}>직원을 연결해 보세요</h2>
+          <p className={styles.emptyText}>직원이 하던 업무를 대화에서 이어받을 수 있어요.</p>
+          <Link href={talkAskHref("staff")} className={styles.emptyButton}>직원 연결</Link>
+        </section>
+      </div>
+    </div>
+    <TalkSheet name="people" title="사람 추가" open={adding} onClose={() => setAdding(false)}>
+      <form className={styles.form} onSubmit={submit} data-people-form="">
+        <input name="name" className={styles.field} value={name} onChange={(event) => setName(event.target.value)} maxLength={PERSON_NAME_MAX} placeholder="이름 또는 상호" aria-label="이름 또는 상호" autoComplete="off" />
+        <div className={styles.picks} role="group" aria-label="묶음">
+          {PEOPLE_GROUPS.map((item) => <button key={item.id} type="button" aria-pressed={group === item.id} onClick={() => setGroup(item.id)} data-people-pick={item.id}>{item.label}</button>)}
+        </div>
+        <button type="submit" className={styles.submit} disabled={!name.trim()}>추가</button>
+      </form>
+    </TalkSheet>
+    <TalkSheet name="people-remove" title={picked ? picked.name : "사람"} open={picked !== null} onClose={() => setPicked(null)}>
+      <p className={styles.sheetNote}>{picked ? PEOPLE_GROUPS.find((item) => item.id === picked.group)?.label : ""} · 이 기기에만 저장돼 있어요</p>
+      <button type="button" className={styles.remove} onClick={remove} data-people-remove="">지우기</button>
+    </TalkSheet>
+  </TalkSideScreen>;
+}

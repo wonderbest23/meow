@@ -27,16 +27,26 @@ export const EXPLORE_TOOLS: Record<ExploreTool, { label: string; open: boolean }
   booking: { label: "예약", open: false },
 };
 
-export const EXPLORE_CATEGORIES: ReadonlyArray<{ id: ExploreCategoryId; label: string }> = [
-  { id: "start", label: "창업 준비" },
-  { id: "money", label: "돈 · 혜택" },
-  { id: "shop", label: "가게 운영" },
-  { id: "paper", label: "서류 · 세금" },
-  { id: "promo", label: "홍보" },
-  { id: "buy", label: "장보기 · 주문" },
+export const EXPLORE_CATEGORIES: ReadonlyArray<{ id: ExploreCategoryId; label: string; emoji: string }> = [
+  { id: "start", label: "창업 준비", emoji: "🚀" },
+  { id: "money", label: "돈 · 혜택", emoji: "💰" },
+  { id: "shop", label: "가게 운영", emoji: "🏪" },
+  { id: "paper", label: "서류 · 세금", emoji: "📄" },
+  { id: "promo", label: "홍보", emoji: "📣" },
+  { id: "buy", label: "장보기 · 주문", emoji: "🛒" },
 ];
-/** 화면의 칩 — 추천(지금 되는 일 가운데 고른 것) · 전체 · 분류 */
-export const EXPLORE_CHIPS: ReadonlyArray<{ id: "featured" | "all" | ExploreCategoryId; label: string }> = [{ id: "featured", label: "추천" }, ...EXPLORE_CATEGORIES, { id: "all", label: "전체" }];
+/** 화면의 칩 — 추천(지금 되는 일 가운데 고른 것) · 전체 · 분류. 칩마다 앞에 이모지 하나(참고 앱 실측 구조 — 이모지는 우리 것) */
+export const EXPLORE_CHIPS: ReadonlyArray<{ id: "featured" | "all" | ExploreCategoryId; label: string; emoji: string }> = [{ id: "featured", label: "추천", emoji: "👍" }, ...EXPLORE_CATEGORIES, { id: "all", label: "전체", emoji: "🗂️" }];
+
+/** 목록 줄 왼쪽의 이모지(40 칸) — 일감마다 하나. 일감을 더하면 여기도 더한다(scripts/explore-tasks.test.ts 가 빠진 것을 잡는다) */
+export const EXPLORE_TASK_EMOJI: Readonly<Record<string, string>> = {
+  "idea-shape": "💡", "plan-write": "📝", "todo-order": "✅", "biz-registration": "🏛️", "office-compare": "🏢", "brand-search": "🔎", "mail-order": "📦", "food-permit": "🍳",
+  "profit-check": "🧮", "price-setting": "🏷️", "startup-budget": "💵", "gov-support": "🎁", "policy-loan": "🏦", "pg-compare": "💳",
+  "review-reply": "💬", "menu-board": "📋", "notice-text": "📢", "hiring-post": "🙋", "rival-price": "🔍", "visit-booking": "🔧", "phone-ask": "📞",
+  "quote-draft": "🧾", "tax-papers": "🗂️", "contract-read": "📑", "tax-invoice": "📃", "vat-filing": "📊", "insurance": "🛡️",
+  "insta-text": "📸", "shop-intro": "🗺️", "event-notice": "🎉", "local-listing": "📍", "insta-schedule": "⏰",
+  "supplier-mail": "✉️", "order-list": "🛒", "quote-compare": "⚖️", "low-price": "💸", "reorder": "🔁",
+};
 
 const doc = ["doc"] as const, web = ["browser"] as const;
 

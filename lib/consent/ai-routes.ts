@@ -1,0 +1,110 @@
+/*
+ * AI 국외 이전 동의 — 어느 길이 AI 를 부르는가(한 표). 서버 문지기(middleware.ts → lib/consent/ai-consent-gate.ts)와
+ * 화면의 요청 붙잡기(lib/consent/ai-consent-client.ts)가 같은 표를 본다. 아무것도 가져오지 않는다(엣지 · 브라우저 · 시험에서 그대로 돈다).
+ *
+ * 새 API 길이 AI(lib/llm · 작업 흐름 · 서버 브라우저 작업)에 닿으면 여기 '막는 길'에 넣거나 '막지 않는 길'에 까닭을 적는다.
+ * 안 적으면 규칙 시험(scripts/ai-transfer-consent.test.ts)이 가져오기 그래프를 따라가 찾아내고 PR 을 막는다.
+ */
+
+/** 동의 문구 버전 — 카드 문구(lib/platform-legal/domain.ts 의 aiTransferNotice)를 바꾸면 올린다. 올리면 모두에게 다시 묻는다 */
+export const AI_CONSENT_VERSION = "2026-12-04";
+export const AI_CONSENT_COOKIE = "oneul_ai_consent";
+export const AI_CONSENT_REQUIRED_CODE = "AI_CONSENT_REQUIRED";
+export const AI_CONSENT_DECLINED_CODE = "AI_CONSENT_DECLINED";
+/** 동의가 없어 보내지 않았다는 답인가 — 화면은 이때 쓴 말을 입력창으로 돌려놓는다(쓴 말 보존) */
+export const consentRefused = (code: unknown) => code === AI_CONSENT_REQUIRED_CODE || code === AI_CONSENT_DECLINED_CODE;
+export const AI_CONSENT_MESSAGES = {
+  required: "AI 사용에 동의해야 이 기능을 쓸 수 있어요. 동의하기 전에는 아무것도 AI에 보내지 않아요.",
+  declined: "AI에 동의하지 않아 이 기능은 쉬어요. 직접 쓰고 고치는 것은 그대로 할 수 있고, 동의는 내 설정에서 언제든 할 수 있어요.",
+} as const;
+
+type Method = "POST" | "PUT" | "PATCH" | "DELETE" | "GET";
+export type AiRoute = { path: string; methods: readonly Method[]; what: string; /** 같은 길의 다른 메서드 중 AI 를 안 부르는 것(GET 은 적지 않아도 읽기로 본다) */ plain?: Partial<Record<Method, string>> };
+export type AiExempt = { path: string; why: string };
+
+/** 막는 길 — 동의 기록이 없으면 서버가 AI 를 부르지 않고 403 AI_CONSENT_REQUIRED 로 답한다 */
+export const AI_CONSENT_ROUTES: readonly AiRoute[] = [
+  { path: "/api/talk", methods: ["POST"], what: "자율 채팅 한 마디" },
+  { path: "/api/talk/call", methods: ["POST"], what: "전화 대행(업체의 AI 가 상대와 통화)" },
+  { path: "/api/talk/voice", methods: ["POST"], what: "음성 대화 시작 · 끝(말은 /api/talk 로)" },
+  { path: "/api/plan/chat", methods: ["POST"], what: "사업 기획 대화" },
+  { path: "/api/plan/chat/comment", methods: ["POST"], what: "대화 보조(첫 설명 의견)" },
+  { path: "/api/plan/chat/read", methods: ["POST"], what: "첫 문장 읽기" },
+  { path: "/api/plan/chat/reply-suggestion", methods: ["POST"], what: "답변 추천" },
+  { path: "/api/plan/chat/suggestions", methods: ["POST"], what: "보기 추천" },
+  { path: "/api/plan/chat/understand", methods: ["POST"], what: "말 알아듣기" },
+  { path: "/api/plan/questions/next", methods: ["POST"], what: "다음 질문" },
+  { path: "/api/plan/suggest", methods: ["POST"], what: "제안" },
+  { path: "/api/plan/analyze", methods: ["POST"], what: "분석" },
+  { path: "/api/plan/review", methods: ["POST"], what: "검토" },
+  { path: "/api/plan/generate", methods: ["POST"], what: "계획서 작성" },
+  { path: "/api/plan/queue", methods: ["POST"], what: "계획서 항목 작성 대기열(작업 흐름)" },
+  { path: "/api/plan/deck", methods: ["POST"], what: "발표 자료" },
+  { path: "/api/plan/proposal", methods: ["POST"], what: "제안서" },
+  { path: "/api/plan/operations", methods: ["POST"], what: "운영 자료" },
+  { path: "/api/plan/operations/analysis", methods: ["POST"], what: "운영 분석" },
+  { path: "/api/plan/marketing-kit", methods: ["POST"], what: "마케팅 자료" },
+  { path: "/api/plan/market-research", methods: ["POST"], what: "시장 조사" },
+  { path: "/api/plan/artifact-updates", methods: ["POST"], what: "결과물 갱신" },
+  { path: "/api/consult", methods: ["POST"], what: "상담", plain: { DELETE: "상담 기록 지우기 — AI 없음" } },
+  { path: "/api/support/assistant", methods: ["POST"], what: "고객센터 AI 도우미" },
+  { path: "/api/delivery/deck", methods: ["POST"], what: "발표 자료 만들기" },
+  { path: "/api/presentations/assist", methods: ["POST"], what: "발표 자료 다듬기" },
+  { path: "/api/opportunities/discover", methods: ["POST"], what: "사업 기회 찾기" },
+  { path: "/api/opportunities/direct-plan", methods: ["POST"], what: "바로 계획" },
+  { path: "/api/brand/logo", methods: ["POST"], what: "로고 그림 만들기" },
+  { path: "/api/agent/runs", methods: ["POST"], what: "서버 브라우저 대행 시작" },
+  { path: "/api/agent/runs/[id]/answer", methods: ["POST"], what: "대행 중 승인 요청에 답하기" },
+  { path: "/api/projects/[projectId]/business-plan", methods: ["POST"], what: "사업계획서" },
+  { path: "/api/projects/[projectId]/documents/assist", methods: ["POST"], what: "문서 도우미" },
+  { path: "/api/projects/[projectId]/draft-package", methods: ["POST"], what: "초안 묶음" },
+  { path: "/api/projects/[projectId]/grants", methods: ["PUT"], what: "지원사업 문서 다듬기" },
+  { path: "/api/projects/[projectId]/operations", methods: ["PUT"], what: "운영 문서 다듬기" },
+  { path: "/api/projects/[projectId]/landing/ai-edit", methods: ["POST"], what: "홈페이지 AI 고치기" },
+  { path: "/api/projects/[projectId]/landing/ai-fill", methods: ["POST"], what: "홈페이지 AI 채우기" },
+  { path: "/api/projects/[projectId]/market/research", methods: ["POST"], what: "시장 조사" },
+  { path: "/api/projects/[projectId]/refinements/review", methods: ["POST"], what: "다듬기 검토" },
+  { path: "/api/projects/[projectId]/stages/[stageIndex]/generate", methods: ["POST"], what: "단계 작성" },
+  { path: "/api/projects/[projectId]/stages/[stageIndex]/jobs", methods: ["POST"], what: "단계 작성 작업" },
+  { path: "/api/projects/[projectId]/stages/[stageIndex]/revise", methods: ["POST"], what: "단계 고치기" },
+];
+
+/** 막지 않는 길 — AI 모듈을 가져오기는 하지만 손님 요청으로 AI 를 부르지 않거나, 손님 입구가 아닌 길 */
+export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
+  { path: "/api/admin/*", why: "운영자 도구 — 손님 화면이 아니고 관리자 세션으로만 열린다" },
+  { path: "/api/dev/*", why: "합성 미리보기 전용 — 운영에서는 404" },
+  { path: "/api/internal/plan-section", why: "서버끼리 부르는 길 — 손님 입구(/api/plan/queue · generate)에서 이미 막는다" },
+  { path: "/api/plan/generation", why: "작성 상태 읽기만(GET)" },
+  { path: "/api/plan/landing/source", why: "최신 사업 정보 미리 보기(GET) — AI 를 부르지 않는다" },
+  { path: "/api/agent/connections", why: "연결 목록 · 끊기 — AI 없음(같은 파일의 다른 함수가 대행을 시작할 뿐)" },
+  { path: "/api/agent/connections/[id]", why: "연결 끊기 — AI 없음" },
+  { path: "/api/agent/identity", why: "본인확인 정보 금고 — AI 에 보내지 않는다" },
+  { path: "/api/agent/status", why: "서버 브라우저 준비 상태 읽기" },
+  { path: "/api/agent/runs/[id]", why: "대행 상태 읽기(GET)" },
+  { path: "/api/agent/runs/[id]/stop", why: "대행 멈추기 — AI 없음" },
+  { path: "/api/agent/runs/[id]/token", why: "화면 보기 열쇠 — AI 없음" },
+  { path: "/api/agent/runs/[id]/event", why: "작업 서버 → 사이트 상태 알림(서버끼리, x-agent-key) — 손님 브라우저 요청이 아니라 동의 쿠키가 없고 AI 를 부르지 않는다. 막으면 작업 알림 메일이 끊긴다. 철회한 계정의 작업은 철회할 때 멈춘다" },
+  { path: "/api/consent/ai", why: "동의 · 철회 자체 — AI 를 부르지 않는다(철회 때 대행 작업을 멈추려고 같은 파일의 stopAgentRun 을 가져올 뿐)" },
+  { path: "/api/talk/history", why: "대화 기록 받기 · 기기에만 있던 말 올리기(서버 저장소 — AI 를 부르지 않는다). AI 로 가는 말은 /api/talk 에서 동의를 먼저 거친다" },
+  { path: "/api/talk/documents", why: "서류 묶음(zip) 내려받기(GET) — AI 를 부르지 않는다" },
+  { path: "/api/talk/calls", why: "음성 단추 · 전화 대행을 보일지 읽기(GET · 세 값) — AI 를 부르지 않는다" },
+  { path: "/api/talk/status", why: "대화 입구를 보일지 읽기(GET · 두 값) — AI 를 부르지 않는다" },
+];
+
+const patternCache = new Map<string, RegExp>();
+export function routePattern(path: string): RegExp {
+  let re = patternCache.get(path);
+  if (!re) {
+    const body = path.split("/").map((part) => part === "*" ? ".+" : /^\[.+\]$/.test(part) ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("/");
+    re = new RegExp(`^${body}/?$`);
+    patternCache.set(path, re);
+  }
+  return re;
+}
+
+/** 이 요청이 AI 를 부르는 길인가 — 맞으면 그 줄을 돌려준다 */
+export function aiConsentRoute(pathname: string, method: string): AiRoute | null {
+  const verb = method.toUpperCase();
+  for (const route of AI_CONSENT_ROUTES) if ((route.methods as readonly string[]).includes(verb) && routePattern(route.path).test(pathname)) return route;
+  return null;
+}

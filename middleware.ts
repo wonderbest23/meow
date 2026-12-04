@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { adminClosedOnHost, closedForLaunch } from "./lib/launch-scope";
 import { adminCookieName, resolveScope, verifyAdminSessionToken } from "./lib/support-chat/admin-session";
 import { STUDIO_REDIRECT, studioRedirectHref } from "./lib/plan-builder/studio";
+import { aiConsentBlocks } from "./lib/consent/ai-consent-gate";
+import { AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE } from "./lib/consent/ai-routes";
+import { retiredSampleHref } from "./lib/plan-builder/sample-id";
 
 // Admin API endpoints that must stay reachable without an existing admin session:
 // the session endpoint is how an operator logs in, checks status, and logs out.
@@ -80,6 +83,12 @@ export async function middleware(request: NextRequest) {
     return withSecurityHeaders(missing);
   }
 
+  /* 뺀 예시의 옛 주소(공유 링크 · 즐겨찾기)는 같은 가게의 남은 예시로 — 예시는 화면에만 있어 없는 id 면 빈 화면이 된다(lib/plan-builder/sample-id) */
+  if (!pathname.startsWith("/api/") && request.nextUrl.searchParams.has("planId")) {
+    const sample = retiredSampleHref(`${pathname}${request.nextUrl.search}`);
+    if (sample) return withSecurityHeaders(NextResponse.redirect(new URL(sample, request.url)));
+  }
+
   /*
    * 예전 화면 주소(대화 · 계획서 · 홈페이지 · 사업 관리의 시작하기/유지보수)는 서버에서 바로 작업실로 보낸다.
    * 화면(StudioRedirect)에서 보내면 예전 머리줄이 잠깐 보였다가 작업실로 바뀌었다(2026-11-08 사장님). 판단은 화면과 같은 studioRedirectHref.
@@ -119,6 +128,16 @@ export async function middleware(request: NextRequest) {
       denied.headers.set("Cache-Control", "private, no-store, max-age=0");
       return withSecurityHeaders(denied);
     }
+  }
+
+  /*
+   * AI 국외 이전 동의 문(2026-12-04) — AI 를 부르는 길(lib/consent/ai-routes.ts 의 표)은 동의 기록(서명 쿠키)이 없으면 여기서 끝난다.
+   * 라우트까지 가지 않으니 AI 호출이 0 이다. 화면을 건너뛰고 API 를 직접 불러도 같다. 운영자 계정도 같다.
+   */
+  if (pathname.startsWith("/api/") && await aiConsentBlocks({ pathname, method: request.method, cookie: (name) => request.cookies.get(name)?.value })) {
+    const needed = NextResponse.json({ code: AI_CONSENT_REQUIRED_CODE, message: AI_CONSENT_MESSAGES.required, error: { code: AI_CONSENT_REQUIRED_CODE, message: AI_CONSENT_MESSAGES.required } }, { status: 403 });
+    needed.headers.set("Cache-Control", "private, no-store, max-age=0");
+    return withSecurityHeaders(needed);
   }
 
   return withSecurityHeaders(NextResponse.next());

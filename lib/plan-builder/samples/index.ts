@@ -7,7 +7,6 @@ import { SAMPLE as FLOWER_PSST } from "./flower-psst";
 import { SAMPLE as FLOWER_FM } from "./flower-fm";
 import { SAMPLE as PILATES, SAMPLE_ANSWERS as PILATES_ANSWERS } from "./pilates";
 import { SAMPLE as BANCHAN_EASY, SAMPLE_ANSWERS as BANCHAN_EASY_ANSWERS } from "./banchan-easy";
-import { SAMPLE as BANCHAN_EXPERT, SAMPLE_ANSWERS as BANCHAN_EXPERT_ANSWERS } from "./banchan-expert";
 import { SAMPLE_ANSWERS as COFFEE_ANSWERS } from "../sample-answers";
 import { FLOWER_ANSWERS } from "../sample-answers-flower";
 
@@ -29,9 +28,8 @@ export interface SampleDoc {
 
 const SAMPLE_ANSWER_SETS: Record<string, Record<string, Record<string, unknown>>> = {
   sample_pilates: PILATES_ANSWERS,
-  /* 같은 반찬가게를 일반 · 전문가 두 대화 방식으로 만든 것(2026-11-14) — 비로그인 화면에서 구경하는 예시 */
+  /* 비로그인 화면에서 구경하는 예시(2026-11-14). 같은 가게를 다른 대화 방식으로 만든 예시는 방식이 하나가 되며 뺐다(2026-12-04, sample-id RETIRED_SAMPLES) */
   sample_banchan_easy: BANCHAN_EASY_ANSWERS,
-  sample_banchan_expert: BANCHAN_EXPERT_ANSWERS,
   sample_coffee: COFFEE_ANSWERS,
   /* 꽃집 둘은 같은 사업을 다른 양식으로 쓴 것이라 답변을 공유한다 */
   sample_flower_psst: FLOWER_ANSWERS,
@@ -41,13 +39,12 @@ const SAMPLE_ANSWER_SETS: Record<string, Record<string, Record<string, unknown>>
 const SAMPLE_INDUSTRIES: Record<string, string> = {
   sample_pilates: "수업·예약",
   sample_banchan_easy: "카페·음식점",
-  sample_banchan_expert: "카페·음식점",
   sample_coffee: "카페·음식점",
   sample_flower_psst: "매장·소매",
   sample_flower_fm: "매장·소매",
 };
 
-export const SAMPLE_DOCS: SampleDoc[] = [BANCHAN_EASY, BANCHAN_EXPERT, PILATES, COFFEE, FLOWER_PSST, FLOWER_FM].map((s) => ({
+export const SAMPLE_DOCS: SampleDoc[] = [BANCHAN_EASY, PILATES, COFFEE, FLOWER_PSST, FLOWER_FM].map((s) => ({
   id: s.id,
   title: s.title,
   planType: s.planType,

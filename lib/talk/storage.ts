@@ -1,11 +1,13 @@
+import { callCardHistory, cleanCallCard } from "./call-card";
+import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
 import type { WorkCard } from "../work/checklist";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkRow, TalkTaskOutcome } from "./protocol";
 
 /*
- * 자율 채팅의 대화 기록 — 이번 조각에서는 이 기기(localStorage)에 사업별로 둔다. 서버는 대화를 저장하지 않는다(DB · 저장 모양을 바꾸지 않았다).
+ * 자율 채팅의 대화 기록 — 이 기기(localStorage)에 사업별로 둔다. 서버 기록(TALK_HISTORY_ENABLED=1 · lib/talk/history.ts)이 켜져 있으면 화면이 열 때 서버 기록과 합친다(서버가 기준 — lib/talk/history-sync.ts).
  *   oneulstart.talk.new          아직 사업이 없는 대화(첫 말을 보내 사업이 생기면 그 사업 자리로 옮긴다)
  *   oneulstart.talk.<사업번호>    그 사업의 대화
- * 그래서 다른 기기 · 브라우저에서는 지난 대화가 보이지 않는다(사업 정보는 서버에 있어 그대로다). DB 저장은 다음 조각(마이그레이션 필요, docs/자율-채팅-2026-12-04.md).
+ * 서버 기록이 꺼져 있으면 다른 기기 · 브라우저에서는 지난 대화가 보이지 않는다(사업 정보는 서버에 있어 그대로다).
  * 저장소에서 읽은 것은 믿지 않는다 — 모양이 틀린 말 · 카드는 버리고, 카드의 주소는 이 사이트의 /plan 아래만 받는다.
  * 규칙 시험: scripts/talk-screen.test.ts
  */
@@ -52,8 +54,23 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
     return { kind: "work", id: card.id, title: card.title, line: card.line, goal: card.goal,
       ...(str(card.planId, 120) && card.planId ? { planId: card.planId } : {}), ...(str(card.startUrl, 500) && /^https:\/\//.test(card.startUrl) ? { startUrl: card.startUrl } : {}),
       ...(str(card.recipeId, 60) && /^[a-z0-9-]+$/.test(card.recipeId) ? { recipeId: card.recipeId } : {}), ...(str(card.runId, 80) && /^[A-Za-z0-9_-]+$/.test(card.runId) ? { runId: card.runId } : {}),
-      ...(typeof app === "string" ? { identity: { app: app.slice(0, 20) } } : {}), ...(typeof card.at === "number" && Number.isFinite(card.at) ? { at: card.at } : {}), ...(outcome ? { outcome } : {}) };
+      ...(typeof app === "string" ? { identity: { app: app.slice(0, 20) } } : {}), ...(typeof card.at === "number" && Number.isFinite(card.at) ? { at: card.at } : {}), ...(outcome ? { outcome } : {}),
+      ...(cleanApprovalEmoji(card.emoji) ? { emoji: cleanApprovalEmoji(card.emoji) } : {}) };
   }
+  if (card.kind === "approval") {
+    // 답한 승인 카드 — 이름–값은 저장할 때도 다시 거른다(민감한 값은 이 기기에도 남기지 않는다). 썸네일 칸은 없다
+    const verb = cleanApprovalVerb(card.verb), site = cleanApprovalSite(card.site), emoji = cleanApprovalEmoji(card.emoji);
+    if (!verb || !str(card.question, 300) || (card.chosen !== "approve" && card.chosen !== "decline")) return null;
+    return { kind: "approval", id: card.id, title: card.title, line: card.line, ...(emoji ? { emoji } : {}), ...(site ? { site } : {}), pairs: cleanApprovalPairs(card.pairs), verb, question: card.question, chosen: card.chosen };
+  }
+  if (card.kind === "choice") {
+    // 답한 선택지 카드 — 보기는 여섯 개 · 글 80자까지, 고른 것은 그 가운데 하나여야 한다
+    const options = (Array.isArray(card.options) ? card.options : []).flatMap((item): { id: string; label: string }[] => { const option = (item ?? {}) as Record<string, unknown>; return str(option.id, 40) && option.id && str(option.label, 80) && option.label ? [{ id: option.id, label: option.label }] : []; }).slice(0, 6);
+    if (!str(card.question, 300) || !card.question || !options.some((option) => option.id === card.chosen)) return null;
+    return { kind: "choice", id: card.id, title: card.title, line: card.line, question: card.question, options, chosen: card.chosen as string };
+  }
+  if (card.kind === "call") return cleanCallCard(card);
+  if (card.kind === "browser") { const emoji = cleanApprovalEmoji(card.emoji); return { kind: "browser", id: card.id, title: card.title, line: card.line, ...(emoji ? { emoji } : {}) }; }
   if (card.kind === "documents") { const work = cleanWorkCard(card.card); return work ? { kind: "documents", id: card.id, title: card.title, line: card.line, card: work, ...(str(card.note, 4000) && card.note ? { note: card.note } : {}) } : null; }
   if (!str(card.planId, 120)) return null;
   if (card.kind === "task") return str(card.recipeId, 60) && href(card.href) ? { kind: "task", id: card.id, planId: card.planId, recipeId: card.recipeId, title: card.title, line: card.line, rows: cleanRows(card.rows), startable: card.startable === true, href: card.href, ...(typeof (card.identity as { app?: unknown } | undefined)?.app === "string" ? { identity: { app: ((card.identity as { app: string }).app).slice(0, 20) } } : {}), ...(cleanOutcome(card.outcome) ? { outcome: cleanOutcome(card.outcome)! } : {}) } : null;
@@ -74,7 +91,7 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const sendError = message.role === "user" && str(message.sendError, 200) && message.sendError.trim() ? message.sendError : null;
     const replied = (message.replyTo ?? {}) as Record<string, unknown>;
     const replyTo = str(replied.text, 200) && replied.text.trim() ? { text: replied.text, role: replied.role === "user" ? "user" as const : "assistant" as const } : null;
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}) }];
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}) }];
   }).slice(-TALK_KEEP);
 }
 
@@ -109,6 +126,14 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
     if (message.failed) return [];
     const shown = (message.cards ?? []).map((card) => card.kind === "work"
       ? (card.outcome ? `(맡은 일의 결과: ${card.title} — ${card.outcome.line}${card.outcome.value ? ` · ${card.outcome.label ?? "결과"} ${card.outcome.value}` : ""})` : `(서버에서 하고 있는 일: ${card.title} — ${card.line})`)
+      : card.kind === "approval"
+      ? `(승인 카드: ${card.title} — ${card.question} → 손님 답: ${card.chosen === "approve" ? card.verb : "취소"})`
+      : card.kind === "choice"
+      ? `(선택 카드: ${card.question} → 손님 답: ${card.options.find((option) => option.id === card.chosen)?.label ?? ""})`
+      : card.kind === "browser"
+      ? `(화면 넘겨받기 카드: ${card.title} — 끝남)`
+      : card.kind === "call"
+      ? callCardHistory(card)
       : card.kind === "documents"
       ? `(서류 목록 board ${card.card.boardId}: ${card.title} — ${card.line}${documentsAsk(card.card)})`
       : card.kind === "task" && card.outcome

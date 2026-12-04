@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 /*
- * 자율 채팅 — 보내기 · 열기 · 말풍선 다루기 규칙(실제 AI 0 · 작업 서버 0). 피클 동등 재점검(2026-12-04, 저장소 밖 07 문서 4장)의 대화 화면 항목.
+ * 자율 채팅 — 보내기 · 열기 · 말풍선 다루기 규칙(실제 AI 0 · 작업 서버 0). 참고 앱 동등 재점검(2026-12-04, 저장소 밖 07 문서 4장)의 대화 화면 항목.
  *   a) 주소로 열기      ?task= · ?showcase= 는 입력창 초안(보내지 않는다) · ?run= 은 그 작업을 연다(알림 메일 [확인하기] 주소와 같은 모양) · 꺼낸 뒤 주소에서 지운다
- *   b) 보내기 실패      서버에 닿지 못한 말은 말풍선에 까닭 + [다시 보내기], 쓴 말은 입력창에 · 끊긴 차례는 하루 횟수에서 뺀다 · 한도 문구에 다시 차는 시각
- *   c) 같은 말 번호     화면은 말마다 번호(clientMsgId)를 싣고, 다시 보내기는 같은 번호 · 서버는 같은 번호를 하루 횟수에 두 번 세지 않는다
+ *   b) 보내기 실패      연결이 끊겨 못 보낸 말은 말풍선이 남고 '전송 안 됨' + 입력창 위 띠, 연결되면 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9) ·
+ *                       서버가 거절한 말은 말풍선을 거두고 쓴 말을 입력창에, 까닭은 띠에 · 끊긴 차례는 하루 횟수에서 뺀다 · 한도 문구에 다시 차는 시각
+ *   c) 같은 말 번호     화면은 말마다 번호(clientMsgId)를 싣고, 저절로 다시 보낼 때도 같은 번호 · 서버는 같은 번호를 하루 횟수에 두 번 세지 않는다
  *   d) 서식 없음        지침이 Markdown 을 금지하고, 화면은 ** · # · ` · [글](주소) 표시를 글자로 보이지 않는다
- *   e) 길게 누르기      말풍선을 길게 누르면 [답장] [복사] (손님 말이면) [여기로 되돌리기] · 답장은 그 말풍선 글을 싣는다
+ *   e) 길게 누르기      말풍선을 길게 누르면 곁 상자에 [답장] [복사] (손님 말이면) [되돌리기] · 답장은 그 말풍선 글을 싣는다(상자 모양은 scripts/talk-frame-measured.test.ts)
  *   f) 넘겨받기 답      [다 했어요] 등 답이 연결 문제로 안 가면 저절로 다시 보내고, 끝내 안 되면 [다시 보내기] · 같은 답이 두 번 실행되지 않는다
- *   g) 되돌리기         고른 손님 말 뒤의 대화를 지운다(고른 말은 남는다) · 확인을 거친다 · 서버 일은 계속된다고 말한다
+ *   g) 되돌리기         고른 손님 말 뒤의 대화를 지운다(고른 말은 남는다) · 가운데 확인창을 거친다 · 서버 일은 계속된다고 말한다
  *   h) 공유             대화 안 결과물(서류 묶음)은 휴대폰 공유 시트로, 안 되면 내려받기 · 글은 공유 시트, 안 되면 복사
  *   i) 지난 서류 카드   서류 카드도 일 · 값 요약 카드와 같은 무리 — 마지막 하나만 살아 있고 지난 것은 접힌 한 줄
  */
@@ -43,13 +44,23 @@ async function main() {
     assert.ok(!/send\(opened|startSay/.test(talk), "열 때 저절로 보내지 않는다");
   });
 
-  await rule("a) ?showcase= 는 사례 표에서 찾은 문장만 초안(주소의 글은 쓰지 않는다) · 표가 없으면 지우기만", () => {
-    const page = browser("/plan/talk?showcase=cafe-1");
-    assert.deepEqual(takeTalkOpen(page.win, { showcase: (id) => (id === "cafe-1" ? "동네 카페처럼 시작하고 싶어요" : null) }), { draft: "동네 카페처럼 시작하고 싶어요", runId: null });
-    assert.equal(page.url(), "/plan/talk");
-    const raw = browser("/plan/talk?showcase=%EC%95%84%EB%AC%B4%20%EB%A7%90");
-    assert.deepEqual(takeTalkOpen(raw.win), { draft: null, runId: null }, "사례 표가 아직 없으면(PR #571 전) 초안 없음");
-    assert.equal(raw.url(), "/plan/talk");
+  await rule("a) ?showcase= — 사업 구경 [이 사업처럼 시작하기] 주소를 열면 사업 표의 문장이 초안(보내지 않는다) · 표에 없는 글은 지우기만", async () => {
+    const { SHOWCASE_BUSINESSES, showcaseStartHref, showcaseSentence } = await import("../lib/explore/showcase-data");
+    for (const business of SHOWCASE_BUSINESSES) {
+      const href = new URL(showcaseStartHref(business.id)!, "https://oneulstart.com");
+      const page = browser(`${href.pathname}${href.search}`);
+      const opened = takeTalkOpen(page.win);
+      assert.equal(opened.draft, showcaseSentence(business.id), `${business.id}: 상세의 시작 주소 → 그 사업 문장이 초안`);
+      assert.ok(opened.draft && opened.draft.includes(business.line), `${business.id}: 초안에 그 사업 한 줄이 들어간다`);
+      assert.equal(page.url(), "/plan/talk", `${business.id}: showcase 를 주소에서 지운다`);
+      assert.deepEqual(takeTalkOpen(page.win), { draft: null, runId: null }, `${business.id}: 새로 고침해도 다시 넣지 않는다`);
+    }
+    for (const bad of ["%EC%95%84%EB%AC%B4%20%EB%A7%90", "%3Cscript%3E", "", "없는-사업"]) {
+      const raw = browser(`/plan/talk?planId=p1&showcase=${bad}`);
+      assert.deepEqual(takeTalkOpen(raw.win), { draft: null, runId: null }, `"${bad}" — 주소의 글을 초안으로 쓰지 않는다`);
+      assert.equal(raw.url(), "/plan/talk?planId=p1", `"${bad}" — showcase 만 지운다`);
+    }
+    assert.match(talk, /const opened = takeTalkOpen\(window\);\s*if \(opened\.draft\) setDraft\(opened\.draft\);/, "화면은 초안을 입력창에만 넣는다(보내기는 손님)");
   });
 
   await rule("a) ?run= — 알림 메일 [확인하기] 주소(lib/notify-work workLink)를 열면 그 작업 번호가 나온다 · 모양이 아니면 버린다", async () => {
@@ -65,12 +76,14 @@ async function main() {
     assert.match(talk, /\(card\.kind === "work" && !!openRun && card\.runId === openRun\)/, "연 작업은 지난 카드여도 펼친다");
   });
 
-  await rule("b) 서버에 닿지 못한 말 — 말풍선에 까닭 + [다시 보내기], 쓴 말은 입력창에(비어 있을 때) · 그 말은 AI 기록에 넣지 않는다", () => {
-    assert.match(talk, /const unsent = \(why: string\) => \{[\s\S]*?sendError: why[\s\S]*?setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\)/, "까닭을 적고 입력창에 되돌린다");
-    assert.match(talk, /if \(said\.report\) fail\([^;]*\); else unsent\(/, "거절(한도 등)도 보내기 실패로");
-    assert.match(talk, /catch \{ if \(reached \|\| said\.report\) fail\(TALK_MESSAGES\.failed\); else unsent\(TALK_MESSAGES\.unsent\); \}/, "연결이 끊겨도 보내기 실패로(답을 받기 시작한 뒤면 답 실패)");
-    assert.match(talk, /data-talk-unsent[\s\S]{0,200}onClick=\{\(\) => resend\(message\.id\)\} data-talk-resend>다시 보내기</, "[다시 보내기]");
-    assert.match(talk, /filter\(\(message\) => !message\.sendError\)/, "닿지 못한 말은 기록에서 뺀다");
+  await rule("b) 보내기 실패 — 끊기면 말풍선은 남고 '전송 안 됨' · 띠 · 저절로 다시(단추 없음) · 거절이면 말풍선을 거두고 쓴 말은 입력창에 · 그 말은 AI 기록에 넣지 않는다", () => {
+    assert.match(talk, /const offline = \(\) => \{[\s\S]*?pending\.current\.add\(said\.id\); setCut\(true\);[\s\S]*?sendError: TALK_MESSAGES\.unsent/, "끊기면 말풍선에 '전송 안 됨' 표시를 달고 다시 보낼 말로 둔다");
+    assert.ok(!/const offline = \(\) => \{[^}]*setDraft/.test(talk), "끊긴 말은 입력창에 되돌리지 않는다(말풍선이 남고 저절로 보낸다)");
+    assert.match(talk, /const refused = \(why: string\) => \{[\s\S]*?message\.id !== said\.id[\s\S]*?setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\); setBand\(why\);/, "거절은 말풍선을 거두고 쓴 말을 입력창에, 까닭은 띠에");
+    assert.match(talk, /if \(said\.report\) fail\(why \|\| TALK_MESSAGES\.failed\); else if \(why\) refused\(why\); else offline\(\);/, "서버가 까닭을 주면 거절, 아니면(연결 · 관문) 끊김");
+    assert.match(talk, /catch \{ if \(reached \|\| said\.report\) fail\(TALK_MESSAGES\.failed\); else offline\(\); \}/, "연결이 끊겨도 끊김으로(답을 받기 시작한 뒤면 답 실패)");
+    assert.ok(!/다시 보내기|data-talk-resend|data-talk-unsent/.test(talk), "[다시 보내기] · 빨간 까닭 줄이 없다");
+    assert.match(talk, /filter\(\(message\) => !message\.sendError && !isIntro\(message\.id\)\)/, "닿지 못한 말 · 첫 대화 고정 글은 기록에서 뺀다");
   });
 
   await rule("b) 한도 문구에 다시 차는 시각 — 한국 시각 · 오늘/내일", async () => {
@@ -106,7 +119,7 @@ async function main() {
 
   await rule("c) 같은 말 번호 — 화면이 번호를 싣고, 다시 보내기는 같은 번호 · 서버는 두 번 세지 않는다", async () => {
     assert.match(talk, /clientMsgId: said\.id/, "말 번호를 싣는다");
-    assert.match(talk, /const resend = useCallback\(\(id: string\) => \{[\s\S]*?queue\.current\.push\(id\)/, "다시 보내기는 같은 말(같은 번호)을 다시 줄 세운다");
+    assert.match(talk, /const retry = useCallback\(\(\) => \{[\s\S]*?const ids = backlog\(\);[\s\S]*?queue\.current\.push\(\.\.\.ids\)/, "저절로 다시 보낼 때는 같은 말(같은 번호)을 다시 줄 세운다");
     const { parseTalkRequest, admitTalkTurn } = await import("../lib/talk/service");
     assert.equal(parseTalkRequest({ message: "a", history: [], clientMsgId: "3f2a-11" })?.clientMsgId, "3f2a-11");
     assert.equal(parseTalkRequest({ message: "a", history: [], clientMsgId: "a b" })?.clientMsgId, undefined, "모양이 아니면 버린다");
@@ -133,14 +146,14 @@ async function main() {
     assert.match(talk, /aiBubbles\(plainText\(/, "AI 말풍선은 서식을 지운 글");
   });
 
-  await rule("e) 길게 누르기 — [답장] [복사] (손님 말 · 뒤에 대화가 있을 때) [여기로 되돌리기] · 답장은 그 말풍선 글을 싣는다", async () => {
+  await rule("e) 길게 누르기 — 곁 상자에 [답장] [복사] (손님 말 · 뒤에 대화가 있을 때) [되돌리기] · 답장은 그 말풍선 글을 싣는다", async () => {
     const menu = read("app/plan/talk/TalkPress.tsx");
     for (const item of ["reply", "copy", "rewind"]) assert.match(menu, new RegExp(`data-talk-menu-item="${item}"`), item);
     assert.match(menu, /target\.rewind && <button/, "되돌리기는 고를 수 있을 때만");
     assert.match(menu, /onContextMenu/, "PC 오른쪽 클릭");
     assert.match(menu, /HOLD_MS = 450/, "휴대폰 길게 누르기");
     assert.match(menu, /> 8\) clear\(\)/, "스크롤은 길게 누르기가 아니다");
-    assert.match(talk, /role: "user", rewind: rewindAsk\(message\.id\)/, "손님 말에만 되돌리기");
+    assert.match(talk, /role: "user", rewind: message\.sendError \? undefined : rewindAsk\(message\.id\)/, "손님 말에만 되돌리기(못 보낸 말은 빼고)");
     assert.match(talk, /press\(\{ id: message\.id, text, role: "assistant" \}\)/, "AI 말풍선 하나하나(말풍선 단위)");
     assert.match(talk, /send\(draft, reply\)/, "답장을 실어 보낸다");
     assert.match(talk, /data-talk-replying[\s\S]{0,300}aria-label="답장 취소"/, "답장 중 표시와 취소");
@@ -148,7 +161,7 @@ async function main() {
     const parsed = parseTalkRequest({ message: "이거요", history: [], replyTo: { text: `가${" 나".repeat(300)}`, role: "assistant" } });
     assert.ok(parsed?.replyTo && parsed.replyTo.text.length === 200 && parsed.replyTo.role === "assistant", "답장 글은 200자까지");
     assert.match(read("app/api/talk/route.ts"), /에 답장: "\$\{turn\.replyTo\.text\}"\]\\n\$\{turn\.message\}/, "AI 에게 무엇에 대한 답장인지");
-    assert.match(read("app/plan/talk/talk.module.css"), /\.menu \{ position: absolute; left: 12px; right: 12px;/, "메뉴는 화면 폭 안(375px)");
+    assert.match(menu, /Math\.max\(EDGE, window\.innerWidth - rect\.right\)/, "상자는 화면 폭 안(375px) — 가장자리에서 12 안쪽");
   });
 
   await rule("f) 넘겨받기 답 — 연결 문제면 저절로 두 번 더, 끝내 안 되면 [다시 보내기] · 앞 시도가 닿았으면(409) 성공으로", async () => {
@@ -184,9 +197,9 @@ async function main() {
     assert.equal(rewindTo(list, "a1"), null, "AI 말은 고를 수 없다");
     assert.equal(rewindTo(list, "u3"), null, "숨은 결과 차례는 고를 수 없다");
     assert.equal(rewindTo(list.slice(0, 1), "u1"), null, "뒤에 대화가 없으면 없다");
-    assert.match(talk, /const cut = rewindTo\(all\.current, id\);\s*if \(!cut\) return;\s*all\.current = cut\.kept; setMessages\(cut\.kept\);/, "기기 기록에서 지운다");
+    assert.match(talk, /const back = rewindTo\(all\.current, id\);\s*if \(!back\) return;\s*all\.current = back\.kept; setMessages\(back\.kept\);/, "기기 기록에서 지운다");
     assert.match(talk, /if \(busy\.current \|\| queue\.current\.length\) return;/, "답을 기다리는 중에는 하지 않는다");
-    assert.match(read("app/plan/talk/TalkPress.tsx"), /asking \? <>[\s\S]*?\{target\.rewind\}[\s\S]*?data-talk-rewind-yes/, "확인을 거친다");
+    assert.match(read("app/plan/talk/TalkPress.tsx"), /if \(asking\) return <RewindDialog text=\{target\.rewind \?\? ""\}/, "가운데 확인창을 거친다(본문 = 확인 문구)");
   });
 
   await rule("h) 공유 — 파일은 공유 시트, 안 되면 내려받기 · 취소는 아무 일 없음 · 글은 공유 시트, 안 되면 복사", async () => {

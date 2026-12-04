@@ -15,7 +15,7 @@ export type TalkCard =
    * 본인확인이 필요한 일만 runId 없이 나와 전용 입력 카드를 한 번 거친 뒤 화면이 시작한다(identity). 값은 이 카드 · 대화에 없다.
    * at: 이 카드에서 손님에게 마지막으로 무슨 일이 있었던 때(새 승인 요청 · 끝) — 화면이 대화를 시간 순서대로 놓는 데 쓴다
    */
-  | { kind: "work"; id: string; planId?: string; title: string; line: string; goal: string; startUrl?: string; recipeId?: string; runId?: string; identity?: { app: string }; at?: number; outcome?: TalkTaskOutcome }
+  | { kind: "work"; id: string; planId?: string; title: string; line: string; goal: string; startUrl?: string; recipeId?: string; runId?: string; identity?: { app: string }; at?: number; outcome?: TalkTaskOutcome; /** 승인 카드 제목 앞의 이모지(AI 가 고른 것 — start_work emoji) */ emoji?: string }
   /** (예전 대화에 남은 카드) 값 요약 — 지금은 만들지 않는다. 화면은 시작 단추 없이 내용만 보인다 */
   /** 작업 카드 — 대신 해 드리는 일의 값 요약. startable 이면 [시작하기](채팅 안에서 서버 브라우저가 펼쳐진다), 아니면 [넣을 내용 보기] */
   | { kind: "task"; id: string; planId: string; recipeId: string; title: string; line: string; rows: TalkRow[]; startable: boolean; href: string; /** 본인확인이 있는 일 — [시작하기]를 누르면 전용 입력 카드가 이름 · 생년월일 · 휴대폰 번호를 한 번 받는다(이미 맡겼으면 건너뛴다). 값은 이 카드 · 대화에 없다 */ identity?: { app: string }; /** 서버 작업이 끝난 뒤의 결과 — 화면이 적어 둔다(새로 열어도 완료 카드로 남는다) */ outcome?: TalkTaskOutcome }
@@ -27,7 +27,19 @@ export type TalkCard =
    * 서류 카드 — 세무사 글에서 뽑은 준비할 서류 목록(도구 prepare_documents · bundle_documents, lib/talk/documents.ts). 내용은 lib/work/checklist.ts boardCard 그대로.
    * 단추는 많아야 하나(준비된 서류가 있을 때만 [보내기 · 저장]). note: 묶었을 때 세무사에게 보낼 안내 글(손님이 직접 보낸다)
    */
-  | { kind: "documents"; id: string; title: string; line: string; card: WorkCard; note?: string };
+  | { kind: "documents"; id: string; title: string; line: string; card: WorkCard; note?: string }
+  /**
+   * 답한 승인 카드 — 화면이 남긴다(서버가 만들지 않는다). 손님이 승인 카드에 답하면 그 카드가 회색 + ✓ 로 대화에 남고 손님 말풍선이 붙는다(참고 앱 실측 §4).
+   * 화면 썸네일은 저장하지 않는다(이 기기 메모리에서만 보인다). pairs 는 민감한 값을 뺀 이름–값(lib/agent/run/approval.ts)
+   */
+  | { kind: "approval"; id: string; title: string; line: string; emoji?: string; site?: string; pairs: { name: string; value: string }[]; verb: string; question: string; chosen: "approve" | "decline" }
+  /** 답한 선택지 카드 — 화면이 남긴다. 고른 줄 ✓ · 나머지 흐림으로 대화에 남고 손님 말풍선(고른 보기 글)이 붙는다(참고 앱 실측 명세 10 §4-2) */
+  | { kind: "choice"; id: string; title: string; line: string; question: string; options: { id: string; label: string }[]; chosen: string }
+  /** 끝난 서버 브라우저 카드(화면 넘겨받기) — 화면이 남긴다. '만료' 모양(흐린 썸네일 · 흰 알약)으로 남는다(명세 10 §4-3). 썸네일은 저장하지 않는다. line = 넘겨받을 때의 안내 한 줄 */
+  | { kind: "browser"; id: string; title: string; line: string; emoji?: string }
+  /** 전화 대행 카드 — 도구 place_call 이 낸다(lib/phone/tool.ts). 승인 카드로 그리고, 답과 통화 진행은 화면이 적어 둔다(lib/talk/call-card.ts — chosen · live · ended) */
+  | TalkCallCard;
+export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; ended?: { outcome: string; at: number } };
 export type TalkResultKind = "plan" | "direction" | "tasks";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
 
@@ -45,14 +57,15 @@ export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 
 export type TalkHistoryTurn = { role: "user" | "assistant"; text: string };
 /** shown: 바로 앞 AI 차례에 화면에 보인 보기 칩(같은 보기를 잇달아 내지 않으려고 함께 보낸다) */
-export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다 */ report?: { runId: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply };
+export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다 */ report?: { runId: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply; /** 음성 대화에서 한 말(명세 02 사실: channel chat | voice) — voice 일 때만 */ channel?: "voice" };
 /** 답장 — 길게 눌러 고른 말풍선 하나의 글과 누구의 말인지 */
 export type TalkReply = { text: string; role: "user" | "assistant" };
 
 /** 손님 기기에 남기는 말 하나 */
 /** report: 화면이 보낸 숨은 결과 차례(말풍선으로 그리지 않는다) — 같은 작업의 결과를 두 번 묻지 않게 기록에 남긴다 */
-/** sendError: 손님 말이 서버에 닿지 못했다(연결 · 거절) — 그 까닭 한 줄. 말풍선 아래 [다시 보내기]가 같은 번호로 다시 보낸다. replyTo: 답장한 말풍선 */
-export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply };
+/** sendError: 손님 말이 서버에 닿지 못했다(연결) — 말풍선은 남고 아래 '전송 안 됨', 연결되면 화면이 같은 번호로 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9). replyTo: 답장한 말풍선 */
+/** cut: 글이 조금 나오다 끊긴 AI 답(서버 기록의 '끊김') — 끝에 [이어서 해 줘] 칩. 글이 하나도 없이 끊겼으면 failed */
+export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice" };
 
 export const TALK_MESSAGES = {
   closed: "아직 준비 중이에요.",
@@ -61,7 +74,7 @@ export const TALK_MESSAGES = {
   planCap: "이 사업에서 쓸 수 있는 AI 대화 한도에 닿았어요. 오늘은 여기까지예요.",
   busy: "말이 너무 빨리 이어졌어요. 잠시 뒤에 다시 보내 주세요.",
   failed: "지금은 답하지 못했어요. 잠시 뒤에 다시 보내 주세요.",
-  /** 손님 말이 서버에 닿지 못했다(연결) — 쓴 말은 입력창에 남겨 둔다 */
-  unsent: "보내지 못했어요. 쓴 말은 입력창에 남겨 두었어요.",
+  /** 손님 말이 서버에 닿지 못했다(연결) — 입력창 위 회색 띠. 말풍선은 남고 연결되면 저절로 보낸다 */
+  unsent: "연결이 끊겨 보내지 못했어요. 연결되면 바로 보낼게요.",
   steps: "여기까지 하고 잠깐 멈출게요. 이어서 할 일을 말씀해 주세요.",
 } as const;

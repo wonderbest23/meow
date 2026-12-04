@@ -45,3 +45,18 @@ export function pointInScreen(point: { x: number; y: number }, pan: ScreenPan, v
   if (!(view.width > 0 && view.height > 0)) return { x: 0, y: 0 };
   return { x: Math.min(Math.max((point.x + pan.x) / view.width, 0), 1), y: Math.min(Math.max((point.y + pan.y) / view.height, 0), 1) };
 }
+
+/**
+ * 손가락(또는 커서)이 가리키는 화면 점 → 서버 화면 안의 0~1 비율. <video> 처럼 그림이 상자 안에 비율을 지켜 들어가면(object-fit: contain) 위아래 · 옆에 여백이 생긴다 — 그 여백을 뺀다.
+ *   box   그림 상자(getBoundingClientRect)  media  서버 화면의 원래 크기(videoWidth · videoHeight)
+ *   fit   contain(여백) · fill(상자에 꽉)   pan · zoom  상자 안에서 그림을 옮긴 거리(화면 점) · 키운 배율(트랙패드 확대 1~4배) — 그림의 왼쪽 위를 기준으로 키우고 pan 만큼 옮긴다
+ * inside: 그림 안을 가리켰는가(여백 · 바깥이면 false — 좌표는 가장자리로 붙인다)
+ */
+export function pointInMedia(client: { x: number; y: number }, box: { left: number; top: number; width: number; height: number }, media: { width: number; height: number }, fit: "contain" | "fill" = "contain", pan: ScreenPan = { x: 0, y: 0 }, zoom = 1): { x: number; y: number; inside: boolean } {
+  if (!(box.width > 0 && box.height > 0 && media.width > 0 && media.height > 0 && zoom > 0)) return { x: 0, y: 0, inside: false };
+  const scale = fit === "contain" ? Math.min(box.width / media.width, box.height / media.height) : 1;
+  const width = fit === "contain" ? media.width * scale : box.width, height = fit === "contain" ? media.height * scale : box.height;
+  const left = (box.width - width) / 2, top = (box.height - height) / 2;
+  const u = (client.x - box.left - left + pan.x) / (width * zoom), v = (client.y - box.top - top + pan.y) / (height * zoom);
+  return { x: Math.min(Math.max(u, 0), 1), y: Math.min(Math.max(v, 0), 1), inside: u >= 0 && u <= 1 && v >= 0 && v <= 1 };
+}

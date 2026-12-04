@@ -1,11 +1,11 @@
-import { talkDailyTurnLimit, TALK_LIMITS } from "./config";
+import { talkTurnLimitFor, TALK_LIMITS } from "./config";
 import { talkGate, type TalkGate, type TalkIdentity } from "./gate";
 import { dailyLimitLine } from "./limits";
 import { TALK_MESSAGES, type TalkHistoryTurn, type TalkRequest } from "./protocol";
 
 /*
  * /api/talk 가 AI 를 부르기 전에 거치는 문과 상한 — next 전용 기능을 쓰지 않아 시험이 그대로 돈다(scripts/talk-engine.test.ts).
- * 순서: 문(꺼짐 404 · 로그인 401 · 운영자 403) → 요청 모양(400) → AI 연결 없음(503) → 사업별 AI 비용 상한(429) → 하루 말 횟수(429, 여기서 한 번 센다).
+ * 순서: 문(꺼짐 404 · 로그인 401 · 운영자 403 — 손님에게 열기를 켜면 손님도 통과) → 요청 모양(400) → AI 연결 없음(503) → 사업별 AI 비용 상한(429) → 하루 말 횟수(429, 여기서 한 번 센다 · 운영자/손님 한도가 다르다).
  * 거절된 말 · 같은 번호로 다시 보낸 말은 하루 횟수에 세지 않는다. 한도 문구에는 다시 차는 시각을 넣는다(lib/talk/limits.ts). 상한에 닿으면 "오늘은 여기까지"라고 정직하게 답한다.
  */
 export type TalkAdmissionDeps = {
@@ -43,7 +43,7 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
   const clientMsgId = typeof input.clientMsgId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.clientMsgId) ? input.clientMsgId : "";
   const replied = (input.replyTo ?? {}) as Record<string, unknown>;
   const quote = typeof replied.text === "string" ? replied.text.replace(/\s+/g, " ").trim().slice(0, 200) : "";
-  return { ...(clientMsgId ? { clientMsgId } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}) };
+  return { ...(clientMsgId ? { clientMsgId } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}), ...(input.channel === "voice" ? { channel: "voice" as const } : {}) };
 }
 
 export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown, deps: TalkAdmissionDeps): Promise<TalkAdmission> {
@@ -53,7 +53,8 @@ export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown
   if (!request) return refuse(400, "TALK_BAD_REQUEST", "보낸 말을 읽지 못했어요. 조금 짧게 다시 보내 주세요.");
   if (!deps.modelReady()) return refuse(503, "TALK_NOT_READY", TALK_MESSAGES.closed);
   if (await deps.planCapReached(request.planId).catch(() => false)) return refuse(429, "TALK_PLAN_CAP", TALK_MESSAGES.planCap);
-  const limit = talkDailyTurnLimit(deps.env);
+  // 운영자는 TALK_DAILY_TURN_LIMIT, 손님(TALK_OPEN_TO_ALL 로 열었을 때)은 TALK_CUSTOMER_DAILY_TURNS
+  const limit = talkTurnLimitFor(gate.operator, deps.env);
   if (limit <= 0) return refuse(429, "TALK_DAILY_LIMIT", TALK_MESSAGES.dailyLimit);
   // 같은 말을 다시 보낸 것(보내기 실패 뒤 [다시 보내기])이면 세지 않는다
   const first = request.clientMsgId && deps.firstMessage ? await deps.firstMessage(gate.identity.userId, request.clientMsgId).catch(() => true) : true;
