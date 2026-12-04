@@ -1,8 +1,9 @@
 import { connectionStartable, findConnection } from "../connections";
-import { cleanIdentity, type IdentityPart } from "../identity";
+import { cleanIdentity, IDENTITY_SITE, type IdentityPart } from "../identity";
 import { findRecipe } from "../recipes";
 import { ACTIVITY_LABELS } from "../run/activity";
 import { deviceBrowserEnabled } from "../device/protocol";
+import { STATUS_LINES, STATUS_WORDS } from "../status-words";
 import { checkUrl } from "../run/net-guard";
 import { cleanAnswer, cleanRequest, requestFromHandoff, type AgentRequest, type RequestAnswer } from "../run/requests";
 import type { RunActivity, RunState } from "../run/types";
@@ -11,6 +12,8 @@ import type { AgentRecipe, AgentVault, VaultKey } from "../types";
 import { autoVault, koreaToday, VAULT_INPUT, withTyped } from "../vault";
 import { liveVaultRows } from "../vault-api";
 import type { SealedStore } from "../vault-sealed/store";
+import { noteDisconnect } from "../vault-log-api";
+import type { VaultLogStore } from "../vault-log-store";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import { cleanCompare } from "../../talk/compare";
 import { dailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
@@ -52,6 +55,8 @@ export type AgentDeps = {
   readAutonomy?(ownerHash: string): Promise<AutonomyLevel | string | null>;
   /** 금고 저장소(암호문만) — 본인확인 정보를 받았는지 보고 · 지우는 데 쓴다. 없으면 '받지 않음' */
   vaultStore?: () => SealedStore | null;
+  /** 금고 사용 기록(끊음 한 줄 — lib/agent/vault-log-api.ts noteDisconnect). 없으면 적지 않는다 */
+  vaultLog?: () => VaultLogStore | null;
   /** 알림 받을 손님을 다시 찾는 봉인된 표(lib/notify-work/handle.ts) — 작업 서버는 열지 못하고 상태가 바뀔 때 그대로 돌려준다. 없으면 알림 없이 돈다 */
   noticeHandle?: (userId: string, owner: string) => Promise<string | null>;
   /** 작업을 시작(또는 이미 돌던 작업에 다시 붙음)했을 때 — AI 동의 기록에 작업 번호를 남겨 철회하면 멈춘다(lib/consent/ai-consent-service.ts) */
@@ -136,11 +141,17 @@ async function callRunner(config: RunnerConfig, deps: AgentDeps, path: string, i
   } catch { return null; }
 }
 
-/** 상태 한 줄 — 글은 작업 서버의 표(lib/agent/run/activity.ts)에 있는 것만 넘긴다. 모르는 state · 글은 지운다 */
+/**
+ * 상태 한 줄 — 글은 실측 다섯 가지 표(lib/talk/status-words.ts)에 있는 것만 그대로 넘긴다. 모르는 state 는 지운다.
+ * 표에 없는 글(옛 작업 서버의 '생각하는 중' · '페이지 읽는 중' …)은 state 로 고른다 — 도구 걸음 → '웹 둘러보는 중', 그 밖 → '생각 중…'.
+ * 웹과 작업 서버의 배포 시점이 달라도 상태 줄이 사라지거나 옛 글이 보이지 않는다(scripts/status-words.test.ts)
+ */
 function cleanActivity(raw: unknown): RunActivity | null {
   const input = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
   const state = input ? (["thinking", "tool", "retrying"] as const).find((item) => item === input.state) : undefined;
-  return state && typeof input!.label === "string" && ACTIVITY_LABELS.includes(input!.label) ? { state, label: input!.label } : null;
+  if (!state) return null;
+  const label = typeof input!.label === "string" && STATUS_LINES.includes(input!.label) ? input!.label : state === "tool" ? STATUS_WORDS.browse : STATUS_WORDS.thinking;
+  return { state, label };
 }
 
 function publicState(json: Record<string, unknown>, runId: string): PublicRunState {
@@ -302,6 +313,7 @@ export async function removeAgentIdentity(identity: AgentIdentity | null, deps: 
   try {
     let removed = 0;
     for (const row of await identityRows(store, pass.owner, deps.now?.() ?? new Date())) removed += await store.remove(pass.owner, row.id);
+    if (removed > 0) await noteDisconnect(deps.vaultLog?.(), deps.env, pass.owner, IDENTITY_SITE, deps.now?.() ?? new Date());
     return { status: 200, body: { removed: removed > 0 } };
   } catch { return fail(502, "AGENT_VAULT_UNAVAILABLE", "지금은 지우지 못했어요. 잠시 후 다시 해 주세요."); }
 }

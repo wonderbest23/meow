@@ -21,12 +21,16 @@ export { TALK_PARTNER };
  */
 const TAB_OF: Record<string, TalkTabId> = { "/plan/talk": "talk", "/plan/explore": "explore", "/plan/people": "people", "/plan/files": "files", "/plan/my": "my" };
 
-export function TalkFrame({ title, state, sheet, busy, status, planId, background, children }: {
+/** 머리줄 오른쪽 원 하나(실측 2-1 · 12-2: 화면에 따라 초대 · 사람 추가 · 없음) — 왼쪽 ☰ 원과 같은 44 원. data 는 화면 규칙이 찾는 이름표(data-<data>) */
+export type TalkHeadAction = { label: string; icon: ReactNode; onClick(): void; data: string };
+
+export function TalkFrame({ title, state, sheet, busy, status, planId, background, action, children }: {
   /** 이 화면의 이름(문서 제목 · 낭독용) — 머리줄에는 대화 상대 이름이 놓인다 */
   title: string; state: "empty" | "thread" | "loading" | "login"; sheet?: boolean; busy?: boolean;
   /** 이름 아래 상태 한 줄(없으면 이름만) */ status?: ReactNode;
   /** 지금 대화의 사업 — 서랍의 계획서 · 홈페이지 줄 */ planId?: string | null;
   /** 화면 바탕(위 흐림도 이 색) — 기본 흰색 */ background?: string;
+  /** 머리줄 오른쪽 원(없으면 없음) */ action?: TalkHeadAction;
   children?: ReactNode;
 }) {
   const path = (usePathname() || "").replace(/\/$/, "");
@@ -49,6 +53,7 @@ export function TalkFrame({ title, state, sheet, busy, status, planId, backgroun
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 9h14M5 15h14" /></svg>
       </button>
       {memory ? <Link href={TALK_PROFILE_HREF} className={styles.who} aria-label={`${TALK_PARTNER} 프로필 · 기억`} data-talk-profile-link="">{who}</Link> : <div className={styles.who}>{who}</div>}
+      {action && <button type="button" className={`${styles.round} ${styles.roundRight}`} aria-label={action.label} onClick={action.onClick} {...{ [`data-${action.data}`]: "" }}>{action.icon}</button>}
     </header>
     <TalkTabBar current={current} />
     <TalkDrawer open={drawer} current={current} planId={planId} onClose={() => setDrawer(false)} />
