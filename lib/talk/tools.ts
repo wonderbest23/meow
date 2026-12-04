@@ -18,6 +18,7 @@ import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBu
 import { documentsCard, type TalkDocuments } from "./documents";
 import { detectPii, PII_LABEL } from "./pii";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
+import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -73,6 +74,8 @@ export type TalkToolContext = {
   identityAvailable?: () => Promise<boolean>;
   /** 서류 준비(세무사 글 → 목록 · 초안 · 묶음) — 운영자이고 /api/talk 의 문을 지났을 때만 있다(lib/talk/documents.ts) */
   documents?: TalkDocuments;
+  /** 전화 대행(place_call) — 운영자 + TALK_PHONE_ENABLED 일 때만 있다(lib/talk/calls-server.ts) */
+  phone?: TalkPhone;
 };
 export type TalkTool = {
   name: string;
@@ -419,6 +422,7 @@ export const TALK_TOOLS: TalkTool[] = [
       return out.forAi;
     },
   },
+  PLACE_CALL_TOOL,
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다
   { name: "connect_app", status: "soon", activity: STATUS_WORDS.command, when: "the founder wants to connect an app or service (스마트스토어, 인스타그램 …)", description: "Connect one of the founder's apps or services so 오늘창업 can work with it.", input_schema: { type: "object", properties: { app: { type: "string" } }, required: ["app"] } },
   { name: "find_offices", status: "soon", activity: STATUS_WORDS.command, when: "the founder wants a 소호오피스 / shared office found and compared", description: "Find and compare 소호오피스 options for the founder's area and budget.", input_schema: { type: "object", properties: { area: { type: "string" } }, required: ["area"] } },
