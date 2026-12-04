@@ -302,6 +302,7 @@ export class LocalChromeDriver implements BrowserDriver {
     const page = this.page;
     switch (input.type) {
       case "tap": await page.mouse.click(input.x, input.y); break;
+      case "context": await page.mouse.click(input.x, input.y, { button: "right" }); break;
       case "down": await page.mouse.move(input.x, input.y); await page.mouse.down({ button: "left" }); break;
       case "move": await page.mouse.move(input.x, input.y); break;
       case "up": await page.mouse.move(input.x, input.y); await page.mouse.up({ button: "left" }); break;

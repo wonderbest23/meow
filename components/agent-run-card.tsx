@@ -309,7 +309,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   }, [videoOn, copyStill]);
   const sendInput = (input: unknown) => link.current?.input(input);
   /** 마우스 누름 · 옮김 · 뗌 — 옮김은 합쳐서, 누름 · 뗌은 남은 옮김을 먼저 보낸 뒤 */
-  const sendPointer = (input: { type: "down" | "move" | "up"; x: number; y: number }) => { if (mover.current) mover.current.push(input); else sendInput(input); };
+  const sendPointer = (input: { type: "down" | "move" | "up" | "context"; x: number; y: number }) => { if (mover.current) mover.current.push(input); else sendInput(input); };
   /** 붙여넣기 — 서버 브라우저의 입력 자리에 그대로. 비밀 칸(입력칸이 password)이면 128자까지. 글은 보내고 버린다(이 화면 · 저장소에 남기지 않는다) */
   const paste = (text: string) => { for (const input of pasteInputs(text, { secret: proxy.current?.type === "password", caps: caps.current })) sendInput(input); };
   /** [붙여넣기] — 휴대폰 클립보드를 읽어 보낸다. 읽을 수 없으면(권한 · 브라우저) 입력칸에 초점을 줘 손님이 길게 눌러 붙여넣게 한다 */
