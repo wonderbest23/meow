@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
-import { TalkFrame } from "../app/plan/talk/TalkFrame";
+import Link from "next/link";
+import { TalkFrame, type TalkHeadAction } from "../app/plan/talk/TalkFrame";
 import type { TalkTabId } from "../app/plan/talk/TalkNav";
-import { AppButton } from "./app-button";
 import styles from "./talk-side-screen.module.css";
 
 /*
@@ -10,13 +10,14 @@ import styles from "./talk-side-screen.module.css";
  */
 export type SideScreenId = TalkTabId;
 
-export function TalkSideScreen({ title, current, background, side, children }: {
+export function TalkSideScreen({ title, current, background, side, action, children }: {
   title: string; current: SideScreenId;
+  /** 머리줄 오른쪽 원(실측 2-1 — 사람 탭은 사람 추가) */ action?: TalkHeadAction;
   /** 화면 바탕(위 흐림도 이 색) — 사람 탭은 회색 #F7F7F7(실측 2-5) */ background?: string;
   /** 판 좌우 여백 — 기본 20(예전 값). 사람 · 보관함은 실측 16 */ side?: number;
   children: ReactNode;
 }) {
-  return <TalkFrame title={title} state="thread" background={background}>
+  return <TalkFrame title={title} state="thread" background={background} action={action}>
     <div className={styles.scroll} data-side-screen={current}>
       <div className={styles.column} style={side === undefined ? undefined : { paddingLeft: side, paddingRight: side } as CSSProperties}>{children}</div>
     </div>
@@ -28,12 +29,20 @@ export function TalkSideLoading({ title }: { title: string }) {
   return <TalkFrame title={title} state="loading" busy />;
 }
 
+/**
+ * 로그인 전 안내 — 대화 · 옆 화면이 같이 쓰는 한 부품. 참고 앱 빈 상태 실측(10 §12-2-a): 가운데 제목 17 #4D4D4D + 검정 알약 45 × 158 · 흰 글 17.
+ * 참고 앱의 그림 · 설명 줄은 두지 않는다(그림은 가져오지 않고, 우리 안내는 한 줄). 값: lib/talk/measured-values-4.json · 시험 scripts/measured-values-4.test.ts
+ */
+export function TalkLoginGate({ line, next }: { line: string; next: string }) {
+  return <div className={styles.gate} data-talk-login-gate="">
+    <h1>{line}</h1>
+    <Link className={styles.gateButton} href={`/account?next=${encodeURIComponent(next)}`}>로그인하기</Link>
+  </div>;
+}
+
 /** 로그인 전 — 한 줄 + 단추 하나 */
 export function TalkSideLogin({ title, next }: { title: string; next: string }) {
   return <TalkFrame title={title} state="login">
-    <div className={styles.gate}>
-      <h1>로그인하면 볼 수 있어요</h1>
-      <AppButton as="link" href={`/account?next=${encodeURIComponent(next)}`} variant="primary">로그인하기</AppButton>
-    </div>
+    <TalkLoginGate line="로그인하면 볼 수 있어요" next={next} />
   </TalkFrame>;
 }

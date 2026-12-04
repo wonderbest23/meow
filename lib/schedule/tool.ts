@@ -1,3 +1,4 @@
+import { STATUS_WORDS } from "../agent/status-words";
 import { withEul } from "../josa";
 import type { TalkCard } from "../talk/protocol";
 import type { TalkTool } from "../talk/tools";
@@ -36,7 +37,7 @@ const RULE_SCHEMA = {
 } as const;
 
 export const SCHEDULE_TOOLS: TalkTool[] = [{
-  name: "draft_schedule", status: "ready", activity: "예약 초안 쓰는 중",
+  name: "draft_schedule", status: "ready", activity: STATUS_WORDS.command,
   // 카드를 냈으면 차례가 끝난다 — 확정은 손님 단추. 검사에 걸렸으면 AI 가 이어서 묻는다
   ends: (result) => (result as { status?: unknown } | null)?.status === "drafted",
   available: (context) => Boolean(context.schedule),

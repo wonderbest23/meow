@@ -298,7 +298,7 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
     assert.match(read("app/plan/talk/talk.module.css"), /\.ai \{[^}]*max-width: calc\(100% - 30px\)/);
     assert.match(css, new RegExp(`\\.icon \\{[^}]*width: ${M.icon}px`)); assert.match(css, new RegExp(`\\.title \\{[^}]*margin-left: ${M.iconGap}px[^}]*font-size: ${M.title}px; font-weight: ${M.titleWeight}`));
     assert.match(css, new RegExp(`\\.chevron \\{[^}]*width: ${M.chevronWidth}px; height: ${M.chevronHeight}px[^}]*stroke: ${M.chevronColor.toLowerCase()}`));
-    assert.match(read("app/plan/talk/talk.module.css"), /\.turn > :not\(p\):not\(\[data-artifact-card\]\):not\(:first-child\) \{ margin-top: 8px; \}/, "앞뒤 말풍선과 2(카드 위 8 띄움을 받지 않는다)");
+    assert.doesNotMatch(read("app/plan/talk/talk.module.css"), /\.turn > [^{]*\{ margin-top: 8px; \}/, "앞뒤 말풍선과 2(카드 위 8 띄움이 없다 — 말풍선 → 카드 2, 실측 값 맞추기 Y-01)");
     assert.match(view, /if \(card\.what !== "miniapp"\) return null;/);
     assert.match(view, /aria-disabled="true"/, "미니앱 화면은 실측 대기 — 아직 이동하지 않는다");
     assert.ok(!/<a |href=|Link/.test(view));

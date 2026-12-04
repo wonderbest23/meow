@@ -54,7 +54,7 @@ export type HandoverScreenProps = {
   onDone(): void;
   onBack(): void;
   caps(): LiveCaps | null;
-  sendPointer(input: { type: "down" | "move" | "up"; x: number; y: number }): void;
+  sendPointer(input: { type: "down" | "move" | "up" | "context"; x: number; y: number }): void;
   sendScroll(input: { type: "scroll"; dx: number; dy: number; x: number; y: number }): void;
   /** 누르기 — 입력칸이면 키보드를 띄우고 보낸다(손짓 안에서 곧바로 불린다) */
   tapAt(x: number, y: number): void;

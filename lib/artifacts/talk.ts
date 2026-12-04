@@ -1,3 +1,4 @@
+import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { isDocFormat } from "./document";
 import type { ImageShape } from "./image";
@@ -58,7 +59,7 @@ const PREPARING = "if this tool is not in your tool list this turn, say 오늘�
 
 export const ARTIFACT_TOOLS: TalkTool[] = [
   {
-    name: "make_document", status: "ready", activity: "문서 만드는 중", ends: made,
+    name: "make_document", status: "ready", activity: STATUS_WORDS.command, ends: made,
     when: `the founder asks for a document file - a PPT, Word, Excel or PDF (for example 메뉴판 PDF, 행사 안내 PPT, 매출 정리 엑셀), or a change to one already made; ${PREPARING}`,
     description: "Make a document file and save it in 보관함 (a card appears). Pass `title`, `format` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and `request`. To change one already made, also pass `artifact_id`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요.",
     input_schema: { type: "object", properties: { ...COMMON, format: { type: "string", enum: [...DOC_FORMATS] } }, required: ["title", "format", "request"] },
@@ -71,7 +72,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
     },
   },
   {
-    name: "make_image", status: "ready", activity: "그림 그리는 중", ends: made,
+    name: "make_image", status: "ready", activity: STATUS_WORDS.command, ends: made,
     when: `the founder asks for a picture - a poster, thumbnail, menu image or SNS image - or a change to one already made; ${PREPARING}`,
     description: "Draw one image and save it in 보관함 (a card appears). Pass `title`, `request` (what to draw: subject, words on it, style, colors) and `shape` (square for SNS posts, portrait for posters, landscape for banners). To change one already made, also pass `artifact_id`: a new version is saved and the old one stays.",
     input_schema: { type: "object", properties: { ...COMMON, shape: { type: "string", enum: ["square", "portrait", "landscape"] } }, required: ["title", "request"] },
@@ -84,7 +85,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
     },
   },
   {
-    name: "make_miniapp", status: "ready", activity: "미니앱 만드는 중", ends: made,
+    name: "make_miniapp", status: "ready", activity: STATUS_WORDS.command, ends: made,
     when: `the founder asks for a small app or dashboard they can use (for example 매출 장부, 예약표, 재고 관리, 할 일 목록, 매출 대시보드), or a change to one already made; ${PREPARING}`,
     description: "Make a small web app or dashboard and save it in 보관함 (a card appears; it opens full screen). It runs locked in a frame on the founder's phone: no internet, its data is saved for the founder. Pass `title`, `emoji` and `request` (what it should do, what to enter and see). To change one already made, also pass `artifact_id`: a new version is saved, the old one stays, and the saved data is kept.",
     input_schema: { type: "object", properties: { ...COMMON, emoji: { type: "string", description: "One emoji that stands for it - shown as its icon on the card (for example 📒 for a sales book, 📅 for a booking sheet)." } }, required: ["title", "request", "emoji"] },
@@ -96,7 +97,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
     },
   },
   {
-    name: "list_artifacts", status: "ready", activity: "보관함 보는 중",
+    name: "list_artifacts", status: "ready", activity: STATUS_WORDS.command,
     when: "the founder wants to change or find a document, image or mini app made before and you need its artifact_id",
     description: "List what was made for this founder (newest first, up to 20): id, kind, title, current version and file format.",
     input_schema: { type: "object", properties: {} },

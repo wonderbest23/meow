@@ -11,7 +11,8 @@ import styles from "./ai-consent.module.css";
  * 카드 문구(받는 곳 · 나라 · 항목 · 목적 · 보관)는 서버가 처리방침과 같은 자료(aiTransferNotice)에서 만들어 준다 — 여기서 쓰지 않는다.
  *   [동의하고 시작] → 서버에 동의 기록 → 붙잡아 둔 요청을 보낸다
  *   [동의하지 않음] → 요청을 보내지 않는다. AI 없이 할 수 있는 것을 보여 준다(화면은 그대로 쓸 수 있다)
- * 규칙 시험: scripts/ai-transfer-consent.test.ts · scripts/ui-rules.mjs(375px 넘침 · 동의 · 거부)
+ * 모양은 참고 앱 실측 부품 그대로(상세 시트 틀 + 승인 카드 이름–값 · 단추 줄 — components/ai-consent/ai-consent.module.css 머리 주석).
+ * 규칙 시험: scripts/ai-transfer-consent.test.ts · scripts/ui-rules.mjs(375px 넘침 · 동의 · 거부) · scripts/measured-values-2.test.ts · scripts/ui-rules-measured-values-2.mjs(실측 값)
  */
 type Status = { agreed: boolean; version: string; notice: AiTransferNotice };
 type View = { step: "ask" | "declined"; status: Status; saving: boolean; failed: string | null };
@@ -47,7 +48,8 @@ export function AiConsentHost() {
   useEffect(() => {
     const node = dialog.current;
     if (!node) return;
-    if (view && !node.open) node.showModal?.();
+    // 열 때 첫 링크로 초점이 가며 시트가 몇 px 내려간 채 열리지 않게 — 손잡이 · 제목부터 보인다
+    if (view && !node.open) { node.showModal?.(); node.scrollTop = 0; }
     if (!view && node.open) node.close();
   }, [view]);
 
@@ -79,8 +81,10 @@ export function AiConsentHost() {
   return <dialog ref={dialog} className={styles.sheet} aria-labelledby="ai-consent-title" data-ai-consent={view?.step ?? undefined}
     onCancel={(event) => { event.preventDefault(); if (view?.step === "ask") decline(); else close(); }}>
     {view && notice && (view.step === "ask" ? <div className={styles.body}>
+      <span className={styles.handle} aria-hidden="true" data-ai-consent-handle="" />
       <h2 id="ai-consent-title" className={styles.title}>AI에 보내기 전에 동의해 주세요</h2>
       <p className={styles.lead}>동의하기 전에는 아무것도 AI에 보내지 않아요.</p>
+      <hr className={styles.rule} />
       <dl className={styles.rows} data-ai-consent-row="">
         <div><dt>받는 곳</dt><dd><ul className={styles.vendors}>{notice.rows.map((row) => <li key={row.id}>
           <b data-ai-consent-to="">{row.to}</b> · <span data-ai-consent-country="">{row.country}</span><span className={styles.when}>{row.when}</span>
@@ -93,16 +97,16 @@ export function AiConsentHost() {
       <a className={styles.more} href={notice.policyHref} target="_blank" rel="noopener">자세히 보기</a>
       {view.failed && <p className={styles.failed} role="alert">{view.failed}</p>}
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={() => void agree()} disabled={view.saving} data-ai-consent-agree="">{view.saving ? "저장하는 중" : "동의하고 시작"}</button>
-        <button type="button" className={styles.secondary} onClick={decline} disabled={view.saving} data-ai-consent-decline="">동의하지 않음</button>
+        <button type="button" className={styles.no} onClick={decline} disabled={view.saving} data-ai-consent-decline="">동의하지 않음</button>
+        <button type="button" className={styles.yes} onClick={() => void agree()} disabled={view.saving} data-ai-consent-agree="">{view.saving ? "저장하는 중" : "동의하고 시작"}</button>
       </div>
     </div> : <div className={styles.body}>
+      <span className={styles.handle} aria-hidden="true" data-ai-consent-handle="" />
       <h2 id="ai-consent-title" className={styles.title}>AI 없이 할 수 있어요</h2>
-      <ul className={styles.list}>{notice.freeActions.map((line) => <li key={line}>{line}</li>)}</ul>
-      <p className={styles.small}>{notice.refusal} 내 설정에서 언제든 동의할 수 있어요.</p>
-      <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={close} data-ai-consent-close="">확인</button>
-      </div>
+      <p className={styles.lead}>{notice.refusal} 내 설정에서 언제든 동의할 수 있어요.</p>
+      <hr className={styles.rule} />
+      <ol className={styles.steps}>{notice.freeActions.map((line, index) => <li key={line}><span className={styles.stepNo} aria-hidden="true">{index + 1}</span><span>{line}</span></li>)}</ol>
+      <button type="button" className={styles.single} onClick={close} data-ai-consent-close="">확인</button>
     </div>)}
   </dialog>;
 }

@@ -3,6 +3,8 @@ import { removeSocialRows } from "./social/store";
 import { AGENT_RUNNER_KEY_ENV } from "./agent/remote/config";
 import { ownerAlias, usableRunnerKey } from "./agent/remote/token";
 import { removeAgentVaultFor } from "./agent/vault-api";
+import { forgetVaultLogFor } from "./agent/vault-log-api";
+import { SupabaseVaultLogStore } from "./agent/vault-log-store";
 import { removeAgentWorkRows } from "./agent/work-rows-delete";
 import { SupabaseSealedStore } from "./agent/vault-sealed/store";
 import { hashIdentityToken, userProjectToken } from "./identity-tokens";
@@ -28,7 +30,7 @@ import { removeArtifactRows } from "./artifacts/store";
  *   대신 계정 식별자(owner_id)를 끊어 사람과 연결되지 않게 분리한다.
  */
 export interface AccountDeleteResult {
-  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentWork?: Record<string, number>; schedules?: Record<string, number>; pushDevices?: number };
+  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentVaultLog?: number; agentWork?: Record<string, number>; schedules?: Record<string, number>; pushDevices?: number };
   keptForLegalRetention: { paymentOrders: number; refundRequests: number };
 }
 
@@ -87,6 +89,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
 
     // 3-3) 실행형 에이전트 금고 — 저장한 사이트 로그인 상태(암호문 줄)를 실제로 지운다. 실패해도 탈퇴는 이어진다(남은 줄은 쓰지 않으면 보관 기간 뒤 지워진다)
     result.deleted.agentVault = await removeAgentVaultFor(userId, new SupabaseSealedStore(supabase)).catch((error) => { console.error("[account-delete] agent vault delete failed", error instanceof Error ? error.message : "unknown"); return 0; });
+
+    // 3-3b) 금고 사용 기록 — 탈퇴하면 지운다(1단계는 보관 약속을 하지 않는다 · 명세 03 R17). 표가 없거나 실패해도 탈퇴는 이어진다
+    result.deleted.agentVaultLog = await forgetVaultLogFor(userId, new SupabaseVaultLogStore(supabase)).catch((error) => { console.error("[account-delete] agent vault log delete failed", error instanceof Error ? error.message : "unknown"); return 0; });
 
     // 3-4) 실행형 에이전트 계정별 표 6개 — 자율 단계 · 서류 상황판(계정 해시) · 작업 알림(작업 서버 가명, 열쇠가 없으면 보낸 적이 없다). 실패하면 던진다
     const runnerKey = process.env[AGENT_RUNNER_KEY_ENV]?.trim();

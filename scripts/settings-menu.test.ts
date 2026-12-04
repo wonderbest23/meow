@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ACCOUNT_CARD, ALERT_LINKS, ERASE_ROW, isControl, isSoon, MENU_CONTROLS, MENU_ICONS, MY_LAYOUT, MY_MENU_GROUPS, MY_SUB_SCREENS, SOON_LABEL, WORK_ALERT_SWITCHES, type MenuRow } from "../lib/prefs/settings-menu";
+import { ACCOUNT_CARD, ALERT_LINKS, CONTROL_SCREENS, ERASE_ROW, isControl, isSoon, MENU_CONTROLS, MENU_ICONS, MY_LAYOUT, MY_MENU_GROUPS, MY_SUB_SCREENS, SOON_LABEL, WORK_ALERT_SWITCHES, type MenuRow } from "../lib/prefs/settings-menu";
 
 /*
  * 설정 메뉴의 일반 규칙 — '죽은 줄이 없다' + '순서 · 묶음 · 줄 모양은 참고 앱 실측대로'(저장소 밖 명세 10 의 2-7 · 9장 R-LAYOUT-4).
@@ -64,7 +64,7 @@ const rows: Array<{ row: MenuRow; where: string }> = MY_MENU_GROUPS.flatMap((gro
     assert.ok(!("line" in row), `${where}: 줄 모양은 아이콘 + 이름 + › — 설명 줄이 없다(실측)`);
     assert.ok(row.label.length <= 16, `${where}: 이름은 짧게(16자 안 — 375px 에서 한 줄) — ${row.label}`);
     assert.ok((MENU_ICONS as readonly string[]).includes(row.icon), `${where}: 아이콘은 정해진 표에서 — ${row.icon}`);
-    if (isControl(row)) assert.ok((MENU_CONTROLS as readonly string[]).includes(row.control), `${where}: 바로 바꾸는 줄은 정해진 부품만 — ${row.control}`);
+    if (isControl(row)) { assert.ok((MENU_CONTROLS as readonly string[]).includes(row.control), `${where}: 바꾸는 설정 줄은 정해진 부품만 — ${row.control}`); checkHref(CONTROL_SCREENS[row.control], `${where} · 하위 화면`); }
     else if (isSoon(row)) assert.ok(/^지금은 /.test(row.now) && row.now.length <= 60, `${where}: 준비 중 줄은 '지금은 …' 으로 지금 할 수 있는 길을 말한다 — ${row.now}`);
     else checkHref(row.href, where);
   }
@@ -106,15 +106,16 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
   const screen = read("app/plan/my/My.tsx");
   assert.match(screen, /MY_MENU_GROUPS\.map/, "묶음은 표에서 그린다");
   assert.match(screen, /group\.note && <Link/, "안내 카드도 표에서");
-  assert.match(screen, /row\.control === "ai-consent" && <AiConsentRow \/>/, "AI 동의 줄은 동의 부품(AiConsentRow)으로");
-  assert.equal((screen.match(/<AiConsentRow \/>/g) ?? []).length, 1, "AI 동의 줄은 표를 거쳐 한 번만 그린다");
+  assert.match(screen, /row\.control === "ai-consent" && <AiConsentValue className=\{styles\.rowValue\} \/>/, "AI 동의 줄은 다른 줄과 같은 줄 + 오른쪽 회색 값(AiConsentValue) — 실측 12-3-a");
+  assert.equal((screen.match(/<AiConsentValue /g) ?? []).length, 1, "AI 동의 줄은 표를 거쳐 한 번만 그린다");
+  assert.ok(!/<AiConsentRow/.test(screen), "내 설정 줄 안에 알약 단추 부품(AiConsentRow)이 없다 — 바꾸기는 하위 화면 스위치에서(실측 12-3-b)");
   assert.match(screen, /isSoon\(row\) \? <SoonRow/, "준비 중 줄은 SoonRow 로");
   // 화면 순서 = 표의 순서(사용량 → 연결 → 묶음 → 계정)
   const at = (needle: string) => { const index = screen.indexOf(needle); assert.ok(index > 0, `화면에 ${needle} 이 있다`); return index; };
   const order = [at('data-my-section="usage"'), at('data-my-section="links"'), at("MY_MENU_GROUPS.map"), at('data-my-section="account"')];
   assert.deepEqual([...order].sort((a, b) => a - b), order, "화면 순서가 MY_LAYOUT 과 같다");
   const hrefs = [...screen.matchAll(/href=\{([^}]+\)?)\}/g)].map((match) => match[1]);
-  for (const href of hrefs) assert.ok(["row.href", "agentConnectionsHref()", "group.note.href", "ACCOUNT_CARD.href"].includes(href), `화면에 손으로 적은 주소가 없다(표 또는 기존 주소 함수만) — ${href}`);
+  for (const href of hrefs) assert.ok(["row.href", "agentConnectionsHref()", "group.note.href", "ACCOUNT_CARD.href", "CONTROL_SCREENS[row.control]"].includes(href), `화면에 손으로 적은 주소가 없다(표 또는 기존 주소 함수만) — ${href}`);
   assert.ok(!/href="/.test(screen), "화면에 글자 그대로 적은 주소가 없다");
   assert.ok(!/href="#"|onClick=\{\(\) => \{\}\}|onClick=\{undefined\}/.test(screen), "빈 링크 · 빈 onClick 이 없다");
   // 연결 카드 — 연결한 서비스 이름 + 개수, 누르면 기존 '앱 · 서비스 연결' 화면(연결 추가 · 끊기는 거기서)

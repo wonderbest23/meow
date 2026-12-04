@@ -361,6 +361,29 @@ async function main() {
     assert.ok(px(prop(".helpList", "padding-bottom")) > 0, "목록 끝 여백 — 끝까지 스크롤하면 마지막 줄이 다 보인다");
   });
 
+  await rule("13) 두 손가락 톡 = 오른쪽 클릭(참고 앱 웹 도움말 tasks/take-over-browser) — 움직이지 않고 400ms 안에 떼면 한 번 · 밀거나 오므리거나 오래 대면 없음 · 예전 서버면 없음", () => {
+    const r = rig({});
+    r.g.down(1, r.p(0.4, 0.5)); r.g.down(2, r.p(0.6, 0.5)); r.advance(120);
+    r.g.up(1, r.p(0.4, 0.5)); r.g.up(2, r.p(0.6, 0.5));
+    const context = r.sent.filter((item) => item.type === "context");
+    assert.equal(context.length, 1, "한 번");
+    assert.ok(context[0].type === "context" && near(context[0].x, 0.5, 0.01) && near(context[0].y, 0.5, 0.01), "보통은 손가락 사이 점");
+    assert.equal(r.taps.length, 0, "누르기(tap)는 아니다");
+    const slow = rig({});
+    slow.g.down(1, slow.p(0.4, 0.5)); slow.g.down(2, slow.p(0.6, 0.5)); slow.advance(GESTURE.longPressMs + 1);
+    slow.g.up(1, slow.p(0.4, 0.5)); slow.g.up(2, slow.p(0.6, 0.5));
+    assert.ok(!slow.types().includes("context"), "오래 대면 아님");
+    const slid = rig({});
+    slid.g.down(1, slid.p(0.4, 0.5)); slid.g.down(2, slid.p(0.6, 0.5)); slid.g.move(1, slid.p(0.4, 0.3)); slid.g.move(2, slid.p(0.6, 0.3));
+    slid.g.up(1, slid.p(0.4, 0.3)); slid.g.up(2, slid.p(0.6, 0.3));
+    assert.ok(!slid.types().includes("context"), "밀면 스크롤");
+    const old = rig({ caps: LEGACY_INPUTS });
+    old.g.down(1, old.p(0.4, 0.5)); old.g.down(2, old.p(0.6, 0.5)); old.g.up(1, old.p(0.4, 0.5)); old.g.up(2, old.p(0.6, 0.5));
+    assert.ok(!old.types().includes("context"), "예전 작업 서버에는 보내지 않는다");
+    assert.ok((LIVE_INPUTS as readonly string[]).includes("context"));
+    assert.match(read("scripts/agent-runner/local-chrome-driver.ts"), /case "context": await page\.mouse\.click\(input\.x, input\.y, \{ button: "right" \}\)/, "작업 서버는 오른쪽 단추로 누른다");
+  });
+
   if (failures.length) { console.error(`\n${failures.length} rule(s) failed`); process.exit(1); }
   console.log("agent-trackpad: 숫자 · 보통 · 두 손가락 · 트랙패드 · 48px · down/up 짝 · 예전 서버 · 가운데로 · 기억 · 생김새 · 375/412×812 판 · 시트 통과");
 }
