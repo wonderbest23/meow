@@ -489,7 +489,8 @@ function Conversation() {
         {sheet && <>
           <button type="button" className={styles.scrim} aria-label="닫기" onClick={() => setSheet(null)} />
           <section className={styles.sheet} aria-label={sheet.title} data-talk-sheet>
-            <header><strong>{sheet.title}</strong><button type="button" className={styles.close} onClick={() => setSheet(null)}><X size={18} aria-hidden="true" />닫기</button></header>
+            <span className={styles.sheetHandle} aria-hidden="true" data-talk-sheet-handle />
+            <header><strong>{sheet.title}</strong><button type="button" className={styles.close} aria-label="닫기" onClick={() => setSheet(null)}><X aria-hidden="true" /></button></header>
             <iframe src={sheet.href} title={sheet.title} />
           </section>
         </>}
