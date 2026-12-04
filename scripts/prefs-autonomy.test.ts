@@ -199,8 +199,8 @@ async function storeRules() {
   for (const path of ["/plan/explore", "/plan/my", "/plan/my/autonomy", "/plan/my/alerts", "/plan/my/privacy"]) assert.equal(supportChatPhoneHide(path), "", `${path}: 휴대폰에서 상담 단추를 숨긴다`);
   assert.equal(supportChatPhoneHide("/plan/me"), undefined, "기존 마이페이지는 그대로");
   assert.equal(supportChatPhoneHide("/plan/myplan"), undefined, "비슷한 이름의 다른 주소는 그대로");
-  // 기존 채팅과 같은 틀 — 옛 사이트 머리줄(PlanShell)이 화면 위에 한 겹 더 붙지 않는다(375px 캡처에서 머리줄이 두 개였다). 하위 화면도
-  assert.match(read("app/plan/PlanShell.tsx"), /pathname\.startsWith\("\/plan\/explore"\) \|\| pathname === "\/plan\/my" \|\| pathname\.startsWith\("\/plan\/my\/"\)/, "둘러보기 · 내 설정 · 그 하위 화면은 자율 채팅처럼 자기 틀만 쓴다");
+  // 기존 채팅과 같은 틀 — 옛 사이트 머리줄(PlanShell)이 화면 위에 한 겹 더 붙지 않는다(375px 캡처에서 머리줄이 두 개였다). 하위 화면도 — 대화 틀 주소 표(lib/talk/entry.ts TALK_FRAME_PATHS)가 '/plan/my/…'까지 덮는다
+  assert.match(read("app/plan/PlanShell.tsx"), /onTalkFrame\(pathname\)/, "둘러보기 · 내 설정 · 그 하위 화면은 자율 채팅처럼 자기 틀만 쓴다");
   const css = read("app/plan/my/my.module.css");
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "색은 토큰(--ui-* 실측 색 · --app-*)만 쓴다");
 }

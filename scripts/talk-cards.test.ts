@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { cleanTalkMessages, talkHistory } from "../lib/talk/storage";
 import { browserElapsed } from "../lib/agent/elapsed";
 import { keptPlace } from "../lib/talk/kept-place";
+import { BROWSER_REOPEN_SAID, pressOnce, reopenAsked } from "../lib/talk/reopen";
 import { stillFrame } from "../lib/agent/remote/still";
 
 /*
@@ -11,7 +12,9 @@ import { stillFrame } from "../lib/agent/remote/still";
  *   1) 4-2 선택지 카드 — 회색 #F4F4F4 묶음(최대 321 · r22 · 안쪽 8), 질문은 카드 안 16 #000(가장자리에서 16), 흰 줄 40(r14 · 사이 4) + 번호 칸 24 #F2F2F2 · 번호 13 #A8A8A8.
  *      누르면 곧바로 손님 말풍선(고른 보기 글)이 붙고, 카드는 그대로 남아 고른 줄만 흰 + ✓, 나머지는 흐려지고 더는 못 누른다. 확인 단추가 없다
  *   2) 4-3 서버 브라우저 카드 — 회색 #F4F4F4 말풍선(r22 · 안쪽 18 · 너비 = AI 말풍선 최대), 제목 16 굵게 #000, 안내 한 줄 16 #9A9A9A(… 로 자름) · 경과 시간 m:ss,
- *      썸네일 가로 꽉 321:158 · 테두리 1px #D8D8D4(모서리 없음), 검정 알약 42 · 흰 굵은 글 '열기'. 끝나면 썸네일 흐림 · 흰 알약 '만료됨' · 경과 시간 없음
+ *      썸네일 가로 꽉 321:158 · 테두리 1px #D8D8D4(모서리 없음), 검정 알약 42 · 흰 굵은 글 '열기'. 끝나면 썸네일 흐림 · 흰 알약 '만료됨 · 다시 열기' · 경과 시간 없음
+ *   2-1) 만료 알약의 [다시 열기](참고 앱 도움말 "카드가 만료되면 '만료됨. 다시 열어 달라고 하기'") — 누르면 손님 말 '브라우저를 다시 열어 줘' 하나가 대화에 간다.
+ *      카드가 손님 대신 말하는 기존 길(onSay = Talk 의 send — 본인확인 카드 · 보기 칩과 같은 길)로만. 두 번 눌러도 · 새로 열어도 하나(대화 기록에 그 말이 있으면 더 못 누른다)
  *   3) 4-4 작업 진행/끝 — 대화 안에 진행 카드도, 끝났어요 · ✓ 줄도 없다(진행은 머리줄 상태 한 줄, 결과는 AI 의 말)
  *   4) 답한 카드 · 끝난 브라우저 카드는 이 기기 기록에 남는다(썸네일은 저장하지 않는다). AI 에게 보내는 지난 대화에는 한 줄로
  *   5) 4-5(인증 코드 · 앱 승인 · 결제 카드)는 실측이 없어 지금 모양 그대로 — 이 파일은 그 갈래를 바꾸지 않았는지 본다
@@ -82,7 +85,6 @@ async function main() {
     assert.match(browserTsx, />만료됨</, "'만료됨'");
     assert.match(browserTsx, /!expired && since \? <span className=\{styles\.time\}/, "끝나면 경과 시간이 사라진다");
     assert.match(browserTsx, /\{`\\u00a0· \$\{browserElapsed\(since, now\)\}`\}/, "'안내 · m:ss' 사이 띄어쓰기는 줄 안(flex)에서 사라지지 않는 빈칸으로(2026-12-04 캡처에서 '주세요· 0:02'로 붙어 보였다)");
-    assert.ok(!/다시 열기/.test(browserTsx), "누르면 무엇이 되는지 실측이 없는 [다시 열기]는 만들지 않는다");
     // 경과 시간 m:ss
     assert.equal(browserElapsed(1_000, 1_000), "0:00"); assert.equal(browserElapsed(1_000, 66_500), "1:05"); assert.equal(browserElapsed(0, 3_725_000), "62:05"); assert.equal(browserElapsed(5_000, 1_000), "0:00", "시계가 뒤로 가도 음수가 아니다");
     // 채팅 안: 로그인 · 화면 넘겨받기 요청 = 이 카드. [열기]는 넘겨받기 전체 화면(명세 10 §2-9 — components/agent-handover-screen.tsx, body 위로 뜬다)을 띄운다.
@@ -92,6 +94,38 @@ async function main() {
     assert.match(runCard, /const fullScreen = expanded && big && <AgentHandoverScreen/, "전체 화면은 펼친 상태 + 크게");
     assert.match(runCard, /onBack=\{\(\) => \{ proxy\.current\?\.blur\(\); setBig\(false\); if \(browser\) setOpened\(false\); \}\}/, "[← 대화로]는 브라우저 카드로 돌아온다");
     assert.match(runCard, /\(waiting && !quiet && \(!browser \|\| opened\)\)/, "열기 전에는 펼친 카드(안내 단계 · 창)를 그리지 않는다");
+  });
+
+  await rule("2-1) 만료 알약 = '만료됨 · 다시 열기'(다시 열기 검정 굵게) — 누르면 손님 말 '브라우저를 다시 열어 줘' 하나, 두 번 눌러도 · 새로 열어도 하나", () => {
+    assert.equal(BROWSER_REOPEN_SAID, "브라우저를 다시 열어 줘");
+    // 모양 — 한 알약 안 한 줄: '만료됨'(회색) · '다시 열기'(검정 굵게). 명세 10 §4-3
+    const pill = block(browserCss, ".expired");
+    has(pill, "display", /flex/, "글과 단추가 한 줄(grid 면 두 줄로 쌓인다)"); has(pill, "color", /#7a7a7a/, "'만료됨' · 가운뎃점은 회색");
+    const again = block(browserCss, ".card .reopen");
+    has(again, "color", /#000000/, "'다시 열기' 검정"); has(again, "font-weight", /700/, "'다시 열기' 굵게"); has(again, "height", /100%/, "누르는 자리 = 알약 높이 42");
+    assert.match(browserTsx, /<p className=\{styles\.expired\} data-agent-browser-expired=""><span>만료됨<\/span>\{onReopen \? <>\{"\\u00a0·\\u00a0"\}<button type="button" className=\{styles\.reopen\} onClick=\{reopen\} disabled=\{asked \|\| reopened\} data-agent-browser-reopen="">다시 열기<\/button><\/> : null\}<\/p>/, "만료 알약 안: 만료됨 · [다시 열기]");
+    // 누르는 손 — 그려지기 전에 두 번 닿아도(같은 순간 두 번) 한 번. 대화 기록에 이미 그 말이 있으면(새로 열어도 · 다른 기기에서도) 못 누른다
+    assert.match(browserTsx, /const reopen = \(\) => \{ if \(pressOnce\(pressed, reopened, \(\) => onReopen\?\.\(\)\)\) setAsked\(true\); \};/, "누르면 pressOnce 로 한 번만");
+    // 기존 길로만 — 카드가 손님 대신 말하는 onSay(= Talk 의 send: 손님 말풍선 + AI 에게 보냄). 새 보내기 길을 만들지 않는다
+    assert.match(cards, /card\.kind === "browser"\) return <div className=\{styles\.run\} data-talk-card="browser"><AgentBrowserCard[^>]*expired onReopen=\{\(\) => onSay\(BROWSER_REOPEN_SAID\)\} reopened=\{reopened\} \/>/, "만료 카드 [다시 열기] → onSay(BROWSER_REOPEN_SAID)");
+    assert.match(talk, /onSay=\{send\}[^\n]*reopened=\{card\.kind === "browser" && reopenAsked\(messages, card\.id\)\}/, "Talk: onSay 는 send, 이미 말했는지는 대화 기록에서");
+    assert.ok(!/fetch\(|\/api\//.test(code(read("lib/talk/reopen.ts"))), "reopen 은 보내는 길을 따로 갖지 않는다");
+    // 흉내: Talk 의 send 처럼 손님 말을 대화 끝에 붙인다 → 두 번 눌러도 하나, 새로 그려도(ref 새로) 하나
+    const browserCard = { kind: "browser" as const, id: "b1", title: "사업자등록 신청", line: "여기서 로그인해 주세요" };
+    const messages: { id: string; role: "user" | "assistant"; text: string; at: number; cards?: typeof browserCard[] }[] = [
+      { id: "u0", role: "user", text: "사업자등록 해 줘", at: 1 }, { id: "a0", role: "assistant", text: "", at: 2, cards: [browserCard] }];
+    const say = (text: string) => { messages.push({ id: `u${messages.length}`, role: "user", text, at: messages.length + 10 }); };
+    const userSaid = () => messages.filter((message) => message.role === "user" && message.text === BROWSER_REOPEN_SAID).length;
+    assert.equal(reopenAsked(messages, "b1"), false, "누르기 전에는 누를 수 있다");
+    const pressed = { current: false };
+    assert.equal(pressOnce(pressed, reopenAsked(messages, "b1"), () => say(BROWSER_REOPEN_SAID)), true);
+    assert.equal(pressOnce(pressed, reopenAsked(messages, "b1"), () => say(BROWSER_REOPEN_SAID)), false, "같은 순간 두 번째 손가락");
+    assert.equal(userSaid(), 1, "누르면 손님 말 하나");
+    assert.equal(reopenAsked(messages, "b1"), true, "말한 뒤에는 못 누른다");
+    assert.equal(pressOnce({ current: false }, reopenAsked(messages, "b1"), () => say(BROWSER_REOPEN_SAID)), false, "새로 열어도(새 부품) 대화 기록에 말이 있으면 못 누른다");
+    assert.equal(userSaid(), 1, "두 번 눌러도 · 새로 열어도 하나");
+    assert.equal(reopenAsked(messages, "b9"), false, "다른 카드는 따로");
+    assert.equal(reopenAsked([{ id: "u", role: "user", text: BROWSER_REOPEN_SAID, at: 0 }, ...messages.slice(0, 2)], "b1"), false, "카드보다 앞선 말은 세지 않는다");
   });
 
   await rule("3) 4-4 작업 진행/끝 — 대화 안에 진행 카드도, 끝났어요 · ✓ 줄도 없다", () => {
@@ -170,7 +204,7 @@ async function main() {
   });
 
   if (failures.length) { console.log(`\ntalk-cards: ${failures.length}개 실패`); process.exit(1); }
-  console.log("\ntalk-cards: 대화 카드 실측 규칙 7개 통과");
+  console.log("\ntalk-cards: 대화 카드 실측 규칙 8개 통과");
 }
 
 void main();

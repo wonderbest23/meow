@@ -11,6 +11,7 @@ import { useAgentWorkRun } from "../../../components/agent-remote";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
+import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import { TalkCallCard, type CallSave } from "./TalkCall";
 import styles from "./talk.module.css";
@@ -24,6 +25,7 @@ import styles from "./talk.module.css";
  *            진행 중에는 대화 안에 아무것도 그리지 않고 상태 한 줄을 머리줄(이름 아래)로 올린다(onLine · [화면 보기]) → 사람이 필요하면 승인 요청 카드(components/agent-request-card.tsx).
  *            선택이면 선택지 카드(components/agent-choice-card.tsx), 로그인 · 화면 넘겨받기면 서버 브라우저 카드(components/agent-browser-card.tsx) — 참고 앱 실측 명세 10 §4-2 · §4-3.
  *            답한 선택지 카드 · 끝난 브라우저 카드도 대화 기록에 남는다(Talk 의 onKept — 고른 줄 ✓ + 손님 말풍선 / '만료' 모양)
+ *            끝난 브라우저 카드의 [다시 열기]는 손님 대신 '브라우저를 다시 열어 줘'를 onSay 로 보낸다(본인확인 카드 · 보기 칩과 같은 길 — lib/talk/reopen.ts). 이미 말했으면(reopened) 못 누른다
  *            승인 요청이 '되돌리기 어려운 일을 해도 될까요'(approve)면 승인 카드 한 장(components/agent-approval-card.tsx — 참고 앱 실측) + 카드 다음 말풍선의 질문.
  *            답이 받아지면 그 카드는 대화 기록의 '답한 승인 카드'(회색 + ✓)로 남고 손님 말풍선이 붙는다(Talk 의 onApproved)
  *            → 끝나면 대화 안에 아무것도 남기지 않는다(명세 10 §4-4 — 끝났어요 · ✓ 줄이 없다). 결과는 AI 가 말로 전한다(Talk 가 결과 차례를 보낸다 — lib/talk/report.ts).
@@ -39,14 +41,14 @@ export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome
 /** 답한 승인 카드의 썸네일 — 이 기기 메모리에만 둔다(대화 기록 · 저장소에 넣지 않는다. 새로 열면 썸네일 없이 보인다) */
 const APPROVAL_THUMBS = new Map<string, string>();
 export const rememberApprovalThumb = (cardId: string, thumb: string) => { APPROVAL_THUMBS.set(cardId, thumb); if (APPROVAL_THUMBS.size > 20) APPROVAL_THUMBS.delete(APPROVAL_THUMBS.keys().next().value!); };
-export function TalkCardView({ card, live, hasPlan, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onCall }: { /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void }) {
+export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onCall }: { /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; /** (끝난 브라우저 카드) 이 카드 뒤에 손님이 이미 다시 열어 달라고 했다 — 대화 기록에서(lib/talk/reopen.ts reopenAsked) */ reopened?: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void }) {
   // 답한 승인 카드 — 단추 없이 답한 모양(회색 + ✓). 질문 말풍선도 그 아래 그대로
   if (card.kind === "approval") return <div className={styles.run} data-talk-card="approval">
     <AgentApprovalCard view={{ title: card.title, ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), ...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {}), pairs: card.pairs, verb: card.verb, question: card.question }} chosen={card.chosen} questionClassName={styles.ai} />
   </div>;
-  // 답한 선택지 카드 — 고른 줄 ✓ · 나머지 흐림(못 누름). 끝난 서버 브라우저 카드 — 흐린 썸네일 · 흰 '만료됨'(이 기기 메모리의 썸네일이 있으면)
+  // 답한 선택지 카드 — 고른 줄 ✓ · 나머지 흐림(못 누름). 끝난 서버 브라우저 카드 — 흐린 썸네일(이 기기 메모리의 썸네일이 있으면) · 흰 '만료됨 · 다시 열기'
   if (card.kind === "choice") return <div className={styles.run} data-talk-card="choice"><AgentChoiceCard view={{ question: card.question, options: card.options }} chosen={card.chosen} /></div>;
-  if (card.kind === "browser") return <div className={styles.run} data-talk-card="browser"><AgentBrowserCard title={card.title} {...(card.emoji ? { emoji: card.emoji } : {})} line={card.line} {...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {})} expired /></div>;
+  if (card.kind === "browser") return <div className={styles.run} data-talk-card="browser"><AgentBrowserCard title={card.title} {...(card.emoji ? { emoji: card.emoji } : {})} line={card.line} {...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {})} expired onReopen={() => onSay(BROWSER_REOPEN_SAID)} reopened={reopened} /></div>;
   if (card.kind === "call") return onCall ? <TalkCallCard card={card} onCall={onCall} onApproved={onApproved} onLine={onLine} /> : null;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan

@@ -9,7 +9,7 @@
 | 파일 | 하는 일 |
 | --- | --- |
 | `Dockerfile` | node 22 + 크롬(chromium · 한국어 꾸러미) + 한글 글꼴 + 가상 화면(xvfb). 소스를 한 파일로 묶어 넣는다. 루트가 아닌 사용자로 돈다 |
-| `compose.yml` | 서비스 하나. `127.0.0.1:18311` 에만 열림 · 메모리 2.5GB · CPU 1.5 · 읽기 전용 · 전용 네트워크 |
+| `compose.yml` | 서비스 하나. `127.0.0.1:18311` 에만 열림(+ 실시간 영상을 켰을 때만 쓰이는 UDP `50000-50019/udp`) · 메모리 2.5GB · CPU 1.5 · 읽기 전용 · 전용 네트워크 |
 | `seccomp-chrome.json` | 도커 기본 보안 프로필 + 크롬 샌드박스가 쓰는 호출 4개(아래 '크롬 샌드박스') |
 | `nginx-site.conf.example` | 앞에 두는 nginx 설정 예시(독립 파일) |
 | `deploy.sh` · `rollback.sh` · `remove.sh` | 올리기 · 전 이미지로 되돌리기 · 지우기(이 Mac 에서 ssh 로) |
@@ -62,12 +62,28 @@
 | `AGENT_CHROME_SANDBOX` | `off` 로 두면 크롬 샌드박스를 끈다 — 샌드박스가 안 켜지는 서버에서만(아래) | 켜짐 |
 | `AGENT_VAULT_API_URL` | 금고를 운영 DB 에 두는 길 — 오늘창업 서버의 금고 API 주소(`https://oneulstart.com/api/agent/vault`). 없으면 메모리(다시 뜨면 사라진다). https 가 아니면 시작하지 않는다 | 없음(메모리) |
 | `AGENT_EVENT_API_URL` | 작업 상태가 바뀌면(사람 필요 · 끝 · 실패) 오늘창업 서버에 알리는 길 — `https://oneulstart.com/api/agent/runs`(작업 서버가 `POST <주소>/<작업 번호>/event`, 머리글 `x-agent-key` = `AGENT_RUNNER_KEY`). 손님이 앱을 닫아도 메일이 가게 한다. 글(화면 글 · 안내 · 요약)은 보내지 않는다. 없으면 알리지 않는다 · 모양이 틀리면 경고만 하고 알리지 않는다 | 없음(알림 꺼짐) |
+| `AGENT_LIVE_WEBRTC` | `AGENT_LIVE_WEBRTC=1` 이면 손님 기기에 서버 화면을 실시간 영상(WebRTC · H.264)으로 보낸다. 5초 안에 영상이 안 서면 기기는 JPEG 화면 그대로. 그 밖의 값 · 없음은 꺼짐(JPEG 만) | 꺼짐 |
+| `AGENT_RTC_PUBLIC_IP` | 실시간 영상용 — 서버의 **공인 IPv4 숫자**(Lightsail 고정 IP). 없으면 서버 밖의 기기는 영상이 서지 않는다. 이름(도메인) · 틀린 모양이면 영상을 끄고 경고만 | 없음 |
+| `AGENT_RTC_PORTS` | 실시간 영상이 쓰는 UDP 포트 범위(`시작-끝`, 1024~65535, 100개까지). 바꾸면 `compose.yml` 의 포트 줄과 서버 방화벽도 같게 | `50000-50019` |
 | `AGENT_CHROME_HEADLESS` | `0` 이면 화면 있는 보통 크롬을 가상 화면(Xvfb) 위에 띄운다 — 창 없는 크롬을 막는 사이트(쿠팡 판매자센터)용. 그 밖의 값 · 없음은 창 없는 크롬 | 창 없는 크롬 |
 
 - 숫자가 틀린 모양이면 시작하지 않는다(로그에 어느 이름인지 나온다 — 값은 나오지 않는다).
 - 값에 `$` 가 들어 있으면 작은따옴표로 감싼다(`KEY='…'`).
 - **넣으면 안 되는 것**: `AGENT_VERIFY_FAKE_SITE`, `AGENT_BRAIN` — 검증 전용이다(가짜 사이트로만 간다). `deploy.sh` 가 `.env` 에 이 이름이 있으면 멈춘다. 켜진 채 뜨면 시작 로그에 `!!!` 로 크게 경고가 나온다.
 - 값을 바꾼 뒤에는 서버에서 `cd /opt/oneul-agent/app/ops/agent-runner && docker compose up -d --force-recreate`.
+
+### 실시간 영상(WebRTC) 켜기 — 사장님 확인 뒤에만
+
+기본은 꺼짐이고, 꺼져 있으면 손님 기기는 지금처럼 JPEG 화면을 본다. 켜는 순서:
+
+1. **방화벽** — Lightsail 콘솔 → 인스턴스 → 네트워킹 → IPv4 방화벽에 규칙 추가: 사용자 지정 · **UDP** · `50000-50019`. (열지 않으면 영상이 서지 않고 기기는 5초 뒤 JPEG 로 본다 — 망가지지는 않는다)
+2. **환경값** — `/opt/oneul-agent/.env` 에 `AGENT_LIVE_WEBRTC=1` 과 `AGENT_RTC_PUBLIC_IP=<고정 IP 숫자>`.
+3. **다시 띄우기** — `docker compose up -d --force-recreate` 뒤 `docker logs --tail 5 oneul-agent-runner` 에 `rtc=on ports=50000-50019` 가 보이면 켜진 것.
+4. **끄기** — `.env` 에서 `AGENT_LIVE_WEBRTC` 줄을 지우고 다시 띄우면 JPEG 만. 방화벽 규칙도 지운다.
+
+- 영상은 손님 기기가 서버의 UDP 포트로 **직접** 붙는다(TURN 중계 없음). 회사 · 학교 망처럼 UDP 를 막는 곳에서는 JPEG 로 본다.
+- 영상 하나에 ffmpeg 하나가 돈다 — 동시 영상 수는 `AGENT_MAX_CONCURRENT`(기본 2)까지. 넘으면 그 기기는 JPEG.
+- 신호(SDP)는 기존 입장권 통로로만 오가고, SDP · 화면 그림 · ffmpeg 출력은 로그에 남지 않는다.
 
 ## 3. 잠금과 상한 (코드가 지키는 것 — `scripts/agent-server.test.ts` 가 PR 마다 확인)
 
@@ -198,3 +214,10 @@ bash ops/agent-runner/verify-local.sh <캡처를 둘 저장소 밖 폴더>
 - 화면 있는 크롬(가상 화면)일 때: 브라우저 0개 약 56MB · 1개 약 259MB · 2개 약 449MB.
 - 이미지: 풀린 크기 약 1.67GB(크롬과 그 라이브러리 · 한국어 꾸러미 · 한글 글꼴 약 90MB · 가상 화면 · node). xvfb · 한국어 꾸러미를 넣기 전에는 약 1.5GB(내려받는 크기 약 430MB)였다.
 - 내려가기: `docker stop` 뒤 1초 안에 스스로 정리하고 종료(종료 번호 0), 크롬 프로세스 · 좀비 0개.
+
+### 2026-12-04 실시간 영상(WebRTC)
+
+- 이미지: ffmpeg(데비안 5.1) + werift(묶음 +1.8MB)를 넣어 풀린 크기 약 1.67GB → 약 1.89GB(+약 220MB).
+- 화면 나이(서버 페이지가 그린 때 → 손님 크롬이 푼 때, `scripts/agent-remote-preview/rtc-latency.ts`): 이 Mac — 계속 바뀌는 화면 p50 66ms · p95 85ms(25fps · 1.7Mbps, 같은 조건의 JPEG 는 17Mbps) · 가끔 바뀌는 화면(글자 입력처럼) p50 20ms · p95 23ms. 영상이 서기까지 0.4~0.8초.
+- CPU(이 Mac, 영상 하나): node 약 5% · ffmpeg 약 6%. 컨테이너(colima · CPU 1.5)에서는 node 약 10% · ffmpeg 약 13% — 서버(Lightsail)에서는 다시 잰다.
+- 컨테이너 안(데비안 크롬 · ffmpeg 5.1)에서도 영상이 선다(0.2~0.7초). 서버 밖 휴대폰에서 UDP 로 붙는지는 방화벽을 연 뒤 실제로 봐야 안다.

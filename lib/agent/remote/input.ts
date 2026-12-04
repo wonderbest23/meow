@@ -62,7 +62,7 @@ export function parseHumanInput(raw: unknown, size: { width: number; height: num
 /* ── 손님 기기 쪽 ── */
 
 /** 작업 서버가 받는 입력(hello) — 없으면 예전 작업 서버 */
-export type LiveCaps = { inputs: readonly string[] };
+export type LiveCaps = { inputs: readonly string[]; /** 실시간 영상(WebRTC)을 받는 작업 서버(hello.rtc) */ rtc?: boolean };
 export const supports = (caps: LiveCaps | null | undefined, input: (typeof LIVE_INPUTS)[number]) => Boolean(caps?.inputs.includes(input));
 
 /**

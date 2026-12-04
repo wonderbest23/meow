@@ -18,9 +18,10 @@ LABEL oneul-agent.image=runner
 
 # ── 2) 실행: node 22 + 크롬(데비안 chromium) + 한글 글꼴 + 가상 화면(xvfb). 루트가 아닌 사용자로 돈다
 # xvfb 는 AGENT_CHROME_HEADLESS=0 일 때만 쓴다(화면 있는 보통 크롬 — scripts/agent-runner/remote/display.ts). 기본은 창 없는 크롬 그대로
+# ffmpeg 는 AGENT_LIVE_WEBRTC=1 일 때만 쓴다(화면 그림 → H.264 실시간 영상 — scripts/agent-runner/remote/rtc.ts). WebRTC(werift)는 순수 JS 라 위의 한 파일에 묶인다
 FROM node:22-bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends chromium chromium-l10n fonts-noto-cjk ca-certificates tini xvfb \
+ && apt-get install -y --no-install-recommends chromium chromium-l10n fonts-noto-cjk ca-certificates tini xvfb ffmpeg \
  && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man \
  && groupadd --gid 10001 agent && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin agent \
  && mkdir -p /app /data /work && chown 10001:10001 /data /work
@@ -41,6 +42,8 @@ LABEL oneul-agent.image=runner
 USER 10001:10001
 WORKDIR /app
 EXPOSE 18311
+# 실시간 영상(WebRTC, 켰을 때만) — 손님 기기가 직접 붙는 UDP 포트(AGENT_RTC_PORTS 와 같게)
+EXPOSE 50000-50019/udp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:18311/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 # tini 가 1번 프로세스 — 끝난 크롬 자식 프로세스를 거둬 좀비가 남지 않는다

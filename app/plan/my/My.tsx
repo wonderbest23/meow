@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { agentConnectionsHref } from "../../../lib/agent/links";
+import { MY_LABEL } from "../../../lib/talk/entry";
 import { ACCOUNT_CARD, isControl, isSoon, MY_MENU_GROUPS, type MenuRow } from "../../../lib/prefs/settings-menu";
 import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
 import { MenuIcon } from "./MenuIcon";
@@ -18,7 +19,8 @@ import styles from "./my.module.css";
  *   계정 카드     얼굴 아이콘 + 이메일(없으면 '내 계정') + 회색 한 줄 + ›
  * 규칙 시험: scripts/settings-menu.test.ts · scripts/prefs-autonomy.test.ts · scripts/ui-rules.mjs('내 설정' — 실측 치수를 getComputedStyle 로)
  */
-export const MY_TITLE = "내 설정";
+/** 화면 제목 = 아래 탭 줄 다섯째 칸 · 서랍 줄 이름(lib/talk/entry.ts 한 곳) */
+export const MY_TITLE = MY_LABEL;
 
 export type MyConnection = { id: string; name: string };
 
