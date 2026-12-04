@@ -184,7 +184,7 @@ export type RunEventOut = {
   runId: string;
   body: {
     owner: string; notify: string; seenAt: number | null;
-    state: { id: string; status: RunState["status"]; steps: Array<{ at: number; by: string }>; handoff: { reason: string; since: number } | null; startedAt: number; endedAt: number | null };
+    state: { id: string; status: RunState["status"]; steps: Array<{ at: number; by: string }>; handoff: { reason: string; since: number } | null; startedAt: number; endedAt: number | null; /** 실패 · 멈춤의 끝 문장(쉬운 말) — 알림 세부(명세 04 ②) */ ended?: string | null };
   };
 };
 /** 봉인된 표의 모양 — 이 서버는 열지 않고 모양만 본다(lib/notify-work/handle.ts NOTICE_HANDLE_PATTERN 과 같다) */
@@ -540,7 +540,7 @@ export class RunnerCore {
         runId: live.id,
         body: {
           owner: live.owner, notify: live.notify, seenAt: live.sinks.size > 0 ? this.now() : live.seenAt,
-          state: { id: live.id, status: state.status, steps: state.steps.map((step) => ({ at: step.at, by: step.by === "system" ? "system" : "agent" })), handoff: state.handoff ? { reason: state.handoff.reason, since: state.handoff.since } : null, startedAt: state.startedAt, endedAt: state.endedAt },
+          state: { id: live.id, status: state.status, steps: state.steps.map((step) => ({ at: step.at, by: step.by === "system" ? "system" : "agent" })), handoff: state.handoff ? { reason: state.handoff.reason, since: state.handoff.since } : null, startedAt: state.startedAt, endedAt: state.endedAt, ended: state.status === "failed" || state.status === "stopped" ? state.ended : null },
         },
       });
     } catch { /* 알림이 안 되어도 작업은 그대로 */ }

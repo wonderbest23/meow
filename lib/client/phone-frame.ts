@@ -20,6 +20,11 @@ export const PHONE_FRAME_MIN_WIDTH = 700;
 export const PHONE_FRAME_WIDTH = 430;
 /** 틀 안 화면의 최대 높이 */
 export const PHONE_FRAME_MAX_HEIGHT = 932;
+/**
+ * 첫 화면을 넓게 — 새 소개 화면(앱 내려받기 · components/intro-site)이 틀 안에서 열리면 이 탭에 표시를 남기고 맨 위를 다시 부른다.
+ * 표시가 있으면 '/' 에는 틀을 그리지 않는다(참고 앱 소개 사이트는 PC 에서 넓은 배치). 다른 주소는 그대로 틀.
+ */
+export const PHONE_FRAME_WIDE_HOME = "oneul-wide-home";
 /** 틀을 그리지 않는 주소 — 관리자 · API · 손님의 공개 홈페이지 · 개발용 화면 */
 export const PHONE_FRAME_SKIP = "^/(admin|api|launch|dev|customer-site)(/|$)";
 /** 틀 안에서 누르면 맨 위 창으로 나가야 하는 우리 주소(바깥 로그인으로 넘기는 주소 포함) */
@@ -52,7 +57,7 @@ const INNER_CSS = "html[data-phone-frame],html[data-phone-frame] *{scrollbar-wid
  */
 export const PHONE_FRAME_BOOT_SCRIPT = `(function(w,d){try{
 var NAME=${JSON.stringify(PHONE_FRAME_NAME)},MIN=${PHONE_FRAME_MIN_WIDTH},loc=w.location,root=d.documentElement;
-var skip=new RegExp(${JSON.stringify(PHONE_FRAME_SKIP)}).test(loc.pathname);
+var skip=new RegExp(${JSON.stringify(PHONE_FRAME_SKIP)}).test(loc.pathname)||(loc.pathname==="/"&&w.sessionStorage&&w.sessionStorage.getItem(${JSON.stringify(PHONE_FRAME_WIDE_HOME)})==="1");
 var here=function(){return loc.pathname+loc.search+loc.hash};
 w.__oneulPhoneFrame="off";
 var inner=false;

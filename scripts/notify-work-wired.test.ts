@@ -237,7 +237,7 @@ async function main() {
     for (const event of events) {
       assert.equal(event.runId, id); assert.equal(event.body.owner, ownerA); assert.equal(event.body.notify, handleA);
       assert.deepEqual(Object.keys(event.body).sort(), ["notify", "owner", "seenAt", "state"]);
-      assert.deepEqual(Object.keys(event.body.state).sort(), ["endedAt", "handoff", "id", "startedAt", "status", "steps"]);
+      assert.deepEqual(Object.keys(event.body.state).sort(), ["ended", "endedAt", "handoff", "id", "startedAt", "status", "steps"]);
       const text = JSON.stringify(event);
       for (const bad of ["text", "message", "summary", FULL_VAULT.bizName!, FULL_VAULT.address!, RUNNER_KEY]) assert.ok(!text.includes(bad), `이벤트에 '${bad}'`);
     }

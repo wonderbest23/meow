@@ -154,7 +154,7 @@ async function main() {
     const recorder = talkTurnRecorder(history, "A", { clientMsgId: "m9", message: "x" }, "x", now)!;
     await recorder.begin(); recorder.see({ type: "text", text: "답" }); await recorder.finish(false);
     const route = read("app/api/talk/history/route.ts");
-    assert.match(route, /return read \? NextResponse\.json\(\{ enabled: true, \.\.\.read \}[^)]*\) : OFF\(\)/, "못 읽으면 { enabled: false }");
+    assert.match(route, /return read \? NextResponse\.json\(\{ enabled: true, \.\.\.read(?:, \.\.\.\(talkFinishOnServerEnabled\(\) \? \{\} : \{ sending: \[\] \}\))? \}[^)]*\) : OFF\(\)/, "못 읽으면 { enabled: false }(만드는 중 목록은 끝까지 스위치일 때만 — scripts/talk-finish.test.ts)");
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async () => new Response(JSON.stringify({ enabled: false }), { status: 200 })) as typeof fetch;
     try { assert.deepEqual(await fetchServerTalk("p1"), { enabled: false }); } finally { globalThis.fetch = realFetch; }

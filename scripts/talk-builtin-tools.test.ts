@@ -55,7 +55,7 @@ async function main() {
     const { TALK_TOOLS } = await import("../lib/talk/tools");
     const { talkSystemPrompt } = await import("../lib/talk/prompt");
     const tools = talkBuiltinTools({ operator: true, env: { TALK_BUILTIN_TOOLS_ENABLED: "1" }, provider: FAKE_BUILTIN_PROVIDER });
-    assert.deepEqual(tools.map((tool) => tool.name), ["weather", "directions", "x_search", "karrot_search", "find_parking"]);
+    assert.deepEqual(tools.map((tool) => tool.name), ["weather", "directions", "x_search", "karrot_search", "find_parking", "web_search"]);
     for (const tool of tools) {
       assert.ok(!TALK_TOOLS.some((other) => other.name === tool.name), `${tool.name} 이 기존 도구와 겹침`);
       assert.equal(tool.status, "ready");
@@ -64,7 +64,7 @@ async function main() {
       assert.ok(!tool.ends, "결과를 받아 말로 전한다(차례를 끝내지 않음)");
     }
     const all = talkToolsWith(tools);
-    assert.equal(all.length, TALK_TOOLS.length + 5);
+    assert.equal(all.length, TALK_TOOLS.length + 6, "5종 + 웹 검색(scripts/talk-web-search.test.ts)");
     const prompt = talkSystemPrompt({ tools: all });
     for (const tool of tools) assert.ok(prompt.includes(`- ${tool.name} | call when`), `지침에 ${tool.name}`);
   });

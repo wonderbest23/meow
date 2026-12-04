@@ -1,4 +1,4 @@
-import { exhaustedLine, resetLabel } from "../prefs/usage-period";
+import { exhaustedErrorLine, resetLabel } from "../prefs/usage-period";
 
 /*
  * 하루 대화 횟수 — 한도 문구와 '끊긴 차례'.
@@ -17,7 +17,7 @@ export function refillAt(seconds: number, now: number): string {
 
 /** 하루 한도 문구 — 다시 차는 시각을 넣는다 */
 export function dailyLimitLine(seconds: number, now: number): string {
-  return exhaustedLine("day", new Date(now + Math.max(0, seconds) * 1000), new Date(now));
+  return exhaustedErrorLine("day", new Date(now + Math.max(0, seconds) * 1000), new Date(now));
 }
 
 /**

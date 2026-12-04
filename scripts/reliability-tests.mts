@@ -135,6 +135,7 @@ suites.push("connect-mcp");
 suites.push("no-competitor-name");
 // 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(lib/client/screen-backdrop.ts)
 suites.push("screen-backdrop");
+suites.push("talk-error-shape");
 suites.push("talk-schedules", "talk-offers", "web-push");
 suites.push("artifacts", "artifacts-archive");
 suites.push("blocked-site-fallback");
@@ -143,6 +144,11 @@ suites.push("migration-uniqueness");
 suites.push("device-browser");
 // 앱 자동 시험 장치(scripts/app-e2e/run.sh)의 규칙 — 아이폰 · 안드로이드 같은 단계, 결과 표, 시험 빌드는 복사본만 · 내려받기 없음
 suites.push("app-e2e");
+suites.push("talk-stream");
+suites.push("talk-finish");
+suites.push("talk-web-search");
+suites.push("intro-site-measured");
+suites.push("web-app-only");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 let failures = 0;
