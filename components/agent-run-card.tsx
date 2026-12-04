@@ -5,6 +5,7 @@ import { Maximize2, Minimize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { HANDOFF_DONE, HANDOFF_PRIVACY, OTP_GUIDE, handoffGuide } from "../lib/agent/guide";
 import { IDENTITY_APPROVED_LABEL } from "../lib/agent/identity";
 import { HANDOVER_TEXT, HANDOVER_TIMING, realClock, RequestHandover, type Cancel } from "../lib/agent/remote/handover";
+import { createRtcClient, type RtcClient, type VideoLike } from "../lib/agent/remote/rtc";
 import { keyInput, moveCoalescer, pasteInputs, supports, type LiveCaps } from "../lib/agent/remote/input";
 import type { LiveConnect, LiveField, LiveLink } from "../lib/agent/remote/live";
 import { clampPan, fitScreen, panBy, zoomUseful, zoomView, type ScreenZoom } from "../lib/agent/remote/screen-fit";
@@ -149,6 +150,24 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
    * 같은 순간의 바뀜(펼친 카드 ↔ 전체 화면: 그림 칸이 빠졌다 곧바로 생김)은 한 번으로 합쳐 알린다
    */
   const lookRef = useRef({ node: null as HTMLImageElement | null, inView: false, front: true, observer: null as IntersectionObserver | null, queued: false, card: false });
+  /*
+   * 실시간 영상(WebRTC) — 작업 서버가 hello 에 rtc 를 실었고 · 사람 차례이고 · 앱이 앞일 때만, 그림 칸 위에 겹친 <video> 가 붙어 있으면 시작한다(lib/agent/remote/rtc.ts).
+   * 5초 안에 영상이 서지 않으면 그림(JPEG) 그대로. 영상이 서면 그림 칸 위에 보이고 작업 서버는 이 기기에 JPEG 를 그만 보낸다
+   */
+  const rtcRef = useRef<RtcClient | null>(null);
+  const videoNode = useRef<HTMLVideoElement | null>(null);
+  const waitingNow = useRef(false);
+  const [videoOn, setVideoOn] = useState(false);
+  const syncRtc = useCallback(() => {
+    const look = lookRef.current, rtc = rtcRef.current;
+    if (!rtc) return;
+    // 앱이 뒤로 가면 영상 검사를 쉰다(돌아오면 다시 붙인다)
+    rtc.attach(look.front ? (videoNode.current as VideoLike | null) : null);
+    // 영상 칸이 없으면(승인 · 서버 브라우저 카드의 썸네일만 보일 때) 영상을 멈춘다 — 작업 서버가 JPEG 를 다시 보내 썸네일이 산다
+    if (!videoNode.current) { rtc.end(); return; }
+    if (!caps.current?.rtc || !waitingNow.current || !look.front) return;
+    rtc.start();
+  }, []);
   const tellView = useCallback(() => {
     if (lookRef.current.queued) return;
     lookRef.current.queued = true;
@@ -158,8 +177,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       // 승인 · 서버 브라우저 카드가 화면에 있으면 그 썸네일이 서버 화면이다(명세 09 §5-1 · 10 §4-3) — 그림 칸이 없어도 받는다
       const on = ((Boolean(look.node) && look.inView) || look.card) && look.front;
       link.current?.view?.(on);
+      syncRtc();
     });
-  }, []);
+  }, [syncRtc]);
   useEffect(() => {
     const onShow = () => { lookRef.current.front = document.visibilityState === "visible"; tellView(); };
     onShow();
@@ -188,6 +208,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
         machine.open(pending.id);
       }
     };
+    const rtc = createRtcClient({ send: (message) => link.current?.rtc?.(message), onState: (next) => setVideoOn(next === "playing") });
+    rtcRef.current = rtc;
     const live = connect({
       onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; setLost(""); setState(next); setBusy(false); track(next); notify.current.onStatus?.(next.status, next); },
       onFrame: (next) => {
@@ -198,7 +220,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
         setFrame((current) => (current.width === next.width && current.height === next.height ? current : { width: next.width, height: next.height }));
       },
       onFields: (next) => { fields.current = next; },
-      onHello: (hello) => { caps.current = { inputs: Array.isArray(hello.inputs) ? hello.inputs.filter((item): item is string => typeof item === "string") : [] }; },
+      onHello: (hello) => { caps.current = { inputs: Array.isArray(hello.inputs) ? hello.inputs.filter((item): item is string => typeof item === "string") : [], rtc: hello.rtc === true }; rtc.reset(); syncRtc(); },
+      // 영상 신호 — 작업 서버의 제안(offer)에 답하고, 닫혔으면(꺼짐 · 상한 · 세션이 죽음) 그림(JPEG) 그대로
+      onRtc: (data) => { const message = (data ?? {}) as { op?: unknown; sdp?: unknown; turn?: unknown }; if (message.op === "offer" && typeof message.sdp === "string") void rtc.offer(message.sdp); else if (message.op === "closed") rtc.closed(message.turn === true); },
       onLost: () => { setLost("lost"); setBusy(false); },
       onGone: () => { setLost("gone"); setBusy(false); notify.current.onGone?.(); },
       // 서버 브라우저가 닫혔다(4410 browser_gone) — 안내 뒤 1.4초에 닫고 다시 붙지 않는다(연결은 live.ts 가 끊는다)
@@ -209,8 +233,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     link.current = live;
     tellView(); // 새 연결에 지금 보이는지부터
     mover.current = moveCoalescer((input) => live.input(input), realClock);
-    return () => { link.current = null; mover.current?.stop(); mover.current = null; caps.current = null; live.close(); handover.current?.dispose(); handover.current = null; noticeTimer?.(); };
-  }, [connect, tellView]);
+    return () => { link.current = null; mover.current?.stop(); mover.current = null; caps.current = null; rtc.dispose(); rtcRef.current = null; setVideoOn(false); live.close(); handover.current?.dispose(); handover.current = null; noticeTimer?.(); };
+  }, [connect, tellView, syncRtc]);
 
   const gone = lost === "gone";
   const shown = open && !gone;
@@ -266,6 +290,23 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     }
     tellView();
   }, [tellView]);
+  /* 영상 칸(<video>, 그림 칸 위에 겹침)이 붙고 떨어질 때 — 같은 영상을 새 칸에 붙인다. 펼친 카드 ↔ 전체 화면처럼 같은 순간 빠졌다 생기면 한 번으로(tellView) */
+  const attachVideo = useCallback((node: HTMLVideoElement | null) => { videoNode.current = node; tellView(); }, [tellView]);
+  /* 영상이 서 있는 동안은 JPEG 가 오지 않는다 — 1초마다 영상의 지금 화면을 떠서 썸네일 · 대화에 남기는 카드(lastFrame)에 쓴다 */
+  useEffect(() => {
+    if (!videoOn) return;
+    const canvas = document.createElement("canvas");
+    const timer = window.setInterval(() => {
+      const video = videoNode.current;
+      const g = video && video.readyState >= 2 && video.videoWidth ? canvas.getContext("2d") : null;
+      if (!video || !g) return;
+      canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+      g.drawImage(video, 0, 0);
+      lastFrame.current = canvas.toDataURL("image/jpeg", 0.8);
+      if (wantThumb.current) { setThumb(lastFrame.current); copyStill(); }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [videoOn, copyStill]);
   const sendInput = (input: unknown) => link.current?.input(input);
   /** 마우스 누름 · 옮김 · 뗌 — 옮김은 합쳐서, 누름 · 뗌은 남은 옮김을 먼저 보낸 뒤 */
   const sendPointer = (input: { type: "down" | "move" | "up"; x: number; y: number }) => { if (mover.current) mover.current.push(input); else sendInput(input); };
@@ -279,6 +320,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   };
 
   const waiting = state?.status === "needs_human";
+  /* 영상은 사람 차례일 때만 — 차례가 끝나면 작업 서버의 세션을 닫는다 */
+  useEffect(() => { waitingNow.current = waiting; if (waiting) syncRtc(); else rtcRef.current?.end(); }, [waiting, syncRtc]);
   /** 누른 자리 — 그림(테두리 안쪽) 안의 0~1 비율. 그림을 줄여 보여 줘도 서버 화면의 같은 자리를 가리킨다 */
   const where = (event: { clientX: number; clientY: number; currentTarget: Element }) => { const box = (image.current ?? event.currentTarget).getBoundingClientRect(); return { x: Math.min(Math.max((event.clientX - box.left) / box.width, 0), 1), y: Math.min(Math.max((event.clientY - box.top) / box.height, 0), 1), box }; };
   /** 마우스(붙인 마우스 · PC)이고 작업 서버가 누름 · 옮김 · 뗌을 받으면 진짜 마우스처럼 보낸다(끌어서 고르기 · 밀어 맞추기). 손가락은 누르기 · 밀기 */
@@ -464,7 +507,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     setDoneSending(false);
     if (!result.ok) setScreenWhy(result.why);
   };
-  const fullScreen = expanded && big && <AgentHandoverScreen frame={frame} attachImage={attach} connecting={!seen || lost !== ""} notice={notice || screenWhy} retrying={retrying}
+  const fullScreen = expanded && big && <AgentHandoverScreen frame={frame} attachImage={attach} attachVideo={attachVideo} videoOn={videoOn} connecting={!seen || lost !== ""} notice={notice || screenWhy} retrying={retrying}
     canAct={waiting && !quiet && !gone} doneLabel={HANDOFF_DONE} doneBusy={doneSending} onDone={() => void doneFromScreen()} onBack={() => { proxy.current?.blur(); setBig(false); if (browser) setOpened(false); }}
     caps={() => caps.current} sendPointer={sendPointer} sendScroll={(input) => void sendInput(input)} tapAt={tapAt} focusAt={focusField} paste={() => void pasteFromClipboard()}
     keyboardOpen={keyboardOpen} toggleKeyboard={toggleKeyboard} onRecenter={() => link.current?.check?.()} proxy={proxyInput} />;
@@ -477,6 +520,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     onWheel={onWheelAt}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
     <img ref={attach} alt={waiting ? "서버 브라우저 화면" : ""} draggable={false} style={imageStyle} />
+    <video ref={attachVideo} playsInline muted autoPlay aria-hidden="true" data-on={videoOn ? "" : undefined} style={imageStyle} />
     {proxyInput}
   </div>;
   const guideBlock = <div className={styles.guide} data-agent-run-guide={status ?? "loading"}>
