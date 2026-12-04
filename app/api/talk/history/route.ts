@@ -18,7 +18,7 @@ const CLIENT_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
 /*
  * 자율 채팅 대화 기록(서버) — 대화 화면이 열릴 때 받고(GET), 기기에만 있던 말 · 일 카드 상태 · 읽은 위치 · 되돌리기를 올리고(POST),
- * 새 대화(?new=1)에서 '사업 전' 대화를 비운다(DELETE). 문은 /api/talk 와 같다(talkGate). 모든 일은 로그인한 계정(ownerHash) 안에서만.
+ * 새 대화(?new=1)에서 '사업 전' 대화를, ?planId= 로 그 사업 대화 전체를 비운다(DELETE). 문은 /api/talk 와 같다(talkGate). 모든 일은 로그인한 계정(ownerHash) 안에서만.
  * 서버 기록이 꺼져 있거나(TALK_HISTORY_ENABLED) 표가 없으면 { enabled: false } — 화면은 지금처럼 기기 기록만 쓴다.
  * 손님 말 · 차례 기록은 /api/talk 가 적는다(lib/talk/history.ts talkTurnRecorder). 규칙 시험: scripts/talk-history.test.ts
  */
@@ -64,7 +64,8 @@ export async function DELETE(request: Request) {
   if ("refused" in checked) return checked.refused;
   const history = talkHistoryServer();
   if (!history) return OFF();
-  // 지우는 것은 '사업 전' 대화 하나뿐 — 사업 대화는 탈퇴 · 보관 기간(180일)이 지운다
-  const cleared = await history.clear(checked.ownerHash, null);
+  // ?planId= 가 있으면 그 사업 대화 전체를, 없으면 '사업 전' 대화를 지운다 — 모두 로그인한 계정(ownerHash) 안에서만.
+  // 예전엔 사업 대화를 손님이 지울 길이 없었다(탈퇴 · 180일 보관 기간만). 규칙 시험: scripts/retention-purge.test.ts
+  const cleared = await history.clear(checked.ownerHash, planOf(new URL(request.url).searchParams.get("planId")));
   return cleared === null ? OFF() : NextResponse.json({ enabled: true, cleared }, { headers: NO_STORE });
 }
