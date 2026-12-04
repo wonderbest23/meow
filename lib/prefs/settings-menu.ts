@@ -3,6 +3,7 @@
  * 순서 · 묶음은 참고 앱 실측(저장소 밖 명세 10 의 2-7 · 원본 캡처)을 따른다:
  *   사용량 카드 → 연결 카드 → [개인정보 · 보안] 안내 카드 + 줄 카드 → [앱 사용] 줄 카드 → [고객 지원] 줄 카드 → 계정 카드
  *   참고 앱에만 있는 줄(결제 수단 · 공개 범위 · 계정 보호 · 차단 · 위젯 · 언어 · 의견 · 앱 버전)은 만들지 않는다.
+ *   앱에서만 보이는 줄(app: true)은 기기 부품이 있는 새 앱에서만 그린다 — 앱 잠금(참고 앱 '계정 보호 › 앱 잠금', 실측 12-3). 웹 · 옛 앱에는 없다(components 쪽 AppOnlyRow).
  *   우리에게만 있는 줄(AI 국외 이전 동의 · 맡긴 정보 한 번에 지우기 · 로그아웃 · 회원 탈퇴)은 가장 가까운 묶음에 그대로 둔다.
  *   '어디까지 알아서 할까요'는 참고 앱 '권한' 자리 — 줄을 누르면 하위 화면(3칸 슬라이더)으로 간다. '알림'도 하위 화면(따로 떨어진 알약 줄).
  * 줄은 세 가지뿐이다(줄 모양: 아이콘 + 이름 + ›, 설명 없음 — 실측).
@@ -18,7 +19,7 @@ export type MenuControl = (typeof MENU_CONTROLS)[number];
 export const MENU_ICONS = ["card", "sliders", "consent", "lock", "trash", "bell", "palette", "help", "doc", "shield", "user", "plug"] as const;
 export type MenuIcon = (typeof MENU_ICONS)[number];
 export type MenuRow =
-  | { id: string; label: string; icon: MenuIcon; href: string }
+  | { id: string; label: string; icon: MenuIcon; href: string; app?: true }
   | { id: string; label: string; icon: MenuIcon; soon: true; now: string }
   | { id: string; label: string; icon: MenuIcon; control: MenuControl };
 /** 묶음 맨 위의 안내 카드 — 아이콘 + 굵은 제목 + 회색 설명 + ›(실측: 개인정보 · 보안 묶음) */
@@ -33,6 +34,7 @@ export const MY_SUB_SCREENS = {
   autonomy: { href: "/plan/my/autonomy", title: "어디까지 알아서 할까요" },
   alerts: { href: "/plan/my/alerts", title: "알림" },
   privacy: { href: "/plan/my/privacy", title: "개인정보 · 보안 안내" },
+  appLock: { href: "/plan/my/app-lock", title: "앱 잠금" },
 } as const;
 
 /** 본인 정보 지우기 줄 — 회원 탈퇴와 다르다(계정 · 결제 기록은 남기고 맡긴 정보만 지운다). 지우는 길이 생기기 전까지 준비 중 */
@@ -45,6 +47,8 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
       // 결제 내역(우리에게만 있는 줄)은 참고 앱 '결제 수단' 자리 — 기존 내 계정 화면의 결제 내역 칸
       { id: "payments", label: "결제 내역", icon: "card", href: "/plan/me#me-payments" },
       { id: "autonomy", label: MY_SUB_SCREENS.autonomy.title, icon: "sliders", href: MY_SUB_SCREENS.autonomy.href },
+      // 참고 앱 자리: 권한 다음 '계정 보호'(그 안의 앱 잠금). 우리에게 2단계 인증 · 기기 목록이 없어 앱 잠금 줄 하나로 바로 간다
+      { id: "app-lock", label: MY_SUB_SCREENS.appLock.title, icon: "lock", href: MY_SUB_SCREENS.appLock.href, app: true },
       { id: "ai-consent", label: "AI 국외 이전 동의", icon: "consent", control: "ai-consent" },
       { id: "security", label: "로그아웃 · 회원 탈퇴", icon: "lock", href: "/plan/settings/security" },
       ERASE_ROW,
@@ -78,3 +82,10 @@ export const ALERT_LINKS: ReadonlyArray<{ id: string; label: string; line: strin
 export const SOON_LABEL = "준비 중";
 export const isSoon = (row: MenuRow): row is Extract<MenuRow, { soon: true }> => "soon" in row;
 export const isControl = (row: MenuRow): row is Extract<MenuRow, { control: MenuControl }> => "control" in row;
+
+/** 앱 잠금 화면의 스위치 둘(실측 12-3-b) — ① 앱 잠금 켜기(제목 + 설명) ② 알림에서 내용 가리기(제목만, 작업 알림의 '내용 숨김'과 같은 값) */
+export const APP_LOCK_SWITCHES = [
+  { id: "lock", label: "앱 잠금 켜기", line: "앱을 열 때 휴대폰 잠금으로 확인해요" },
+  { id: "hidden", label: "알림에서 내용 가리기" },
+] as const;
+export const APP_LOCK_TOAST = "휴대폰 화면 잠금을 먼저 설정해 주세요";

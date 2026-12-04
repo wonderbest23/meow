@@ -91,6 +91,7 @@ class MainViewController: CAPBridgeViewController {
         // 앱 알림 · 진행 표시(OneulPushPlugin.swift) · 휴대폰 금고 열쇠(OneulVaultPlugin.swift)
         bridge?.registerPluginInstance(OneulPushPlugin())
         bridge?.registerPluginInstance(OneulVaultPlugin())
+        bridge?.registerPluginInstance(OneulDevicePlugin())
         // 알림 · 위젯을 누르면 그 주소(우리 사이트만)를 연다 — 앱이 꺼져 있다가 열렸으면 처음 화면 대신
         linkObserver = NotificationCenter.default.addObserver(forName: .oneulOpenLink, object: nil, queue: .main) { [weak self] note in
             guard let url = note.object as? URL else { return }

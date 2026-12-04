@@ -7,6 +7,11 @@
 	<array>
 		<string>Default</string>
 	</array>
+	<!-- 유니버설 링크 — oneulstart.com/plan/talk 주소를 앱이 받는다. App ID 에서 Associated Domains 를 켜야 한다 -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:oneulstart.com</string>
+	</array>
 	<!-- 앱 알림(푸시) — 애플 개발자 화면 App ID 에서 Push Notifications 를 켜야 한다 -->
 	<key>aps-environment</key>
 	<string>production</string>

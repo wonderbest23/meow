@@ -153,3 +153,14 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .facts > div + div { border-top: 1px solid var(--ui-hair); }
 .facts dt { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 20px; }
 .facts dd { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 앱 잠금(실측 12-3-b) — 흰 카드 하나 · 스위치 줄 둘 · 줄 사이 구분선. 제목 17 검정 · 설명 14 회색(--ui-sub) · 스위치는 알림 화면과 같은 .switch */
+.lockCard { display: grid; min-width: 0; padding: 0 16px; border-radius: 20px; background: var(--ui-card); }
+.lockRow { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 14px 0; cursor: pointer; }
+.lockRow + .lockRow { border-top: 1px solid var(--ui-hair); }
+.lockText { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.lockTitle { color: var(--ui-ink); font-size: 17px; line-height: 1.35; }
+.lockLine { color: var(--ui-sub); font-size: 14px; line-height: 1.4; }
+/* 기기 잠금이 없을 때 — 화면 아래 검정 토스트 한 줄(실측 12-3-c) */
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 50; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 14px; line-height: 1.4; text-align: center; transform: translateX(-50%); }
+.toast:empty { display: none; }
