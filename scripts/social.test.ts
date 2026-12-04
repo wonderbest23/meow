@@ -39,7 +39,7 @@ async function main() {
   for (const [owner, handle, name] of [["owner-a", "kim", "김사장"], ["owner-b", "lee", "이사장"], ["owner-c", "park", "박사장"]]) assert.equal((await run(owner!, "profile_update", { handle, display_name: name })).status, 200);
 
   await rule("a) 이름 · 값 · 가입 단계 · 방 종류", async () => {
-    const reference = ["chat_request_accept", "chat_request_decline", "user_chat_request_send", "contact_phone_lookup", "contact_group_save", "contact_group_delete", "contact_group_move", "contacts_match", "contacts_candidate_query", "dismiss_contact_candidate", "dismiss_contact_match", "friend_block", "friend_unblock", "friend_remove", "friend_request_accept", "friend_request_decline", "friend_request_send", "invite_contact", "meet_pickle", "cancel_meeting", "open_character_direct_room", "open_direct_room", "save_character_settings", "save_clone_brief", "save_friend_settings", "scan_friend_qr", "share_invite_link", "share_profile_link", "user_lookup", "user_report", "user_search", "invite_code_use", "invite_waitlist_join", "invite_code_claim", "onboarding_complete", "onboarding_bio_continue", "onboarding_region_check", "bio_generate", "x_bio_read", "profile_photo_choose", "profile_photo_delete", "profile_photo_take", "profile_link_update", "profile_update", "region_waitlist_join"];
+    const reference = ["chat_request_accept", "chat_request_decline", "user_chat_request_send", "contact_phone_lookup", "contact_group_save", "contact_group_delete", "contact_group_move", "contacts_match", "contacts_candidate_query", "dismiss_contact_candidate", "dismiss_contact_match", "friend_block", "friend_unblock", "friend_remove", "friend_request_accept", "friend_request_decline", "friend_request_send", "invite_contact", "meet_ai", "cancel_meeting", "open_character_direct_room", "open_direct_room", "save_character_settings", "save_clone_brief", "save_friend_settings", "scan_friend_qr", "share_invite_link", "share_profile_link", "user_lookup", "user_report", "user_search", "invite_code_use", "invite_waitlist_join", "invite_code_claim", "onboarding_complete", "onboarding_bio_continue", "onboarding_region_check", "bio_generate", "x_bio_read", "profile_photo_choose", "profile_photo_delete", "profile_photo_take", "profile_link_update", "profile_update", "region_waitlist_join"];
     assert.deepEqual(Object.keys(A.ALL_TABLE).sort(), reference.sort());
     assert.deepEqual([...A.SOCIAL_ACTIONS, ...A.PROFILE_ACTIONS].sort(), reference.sort());
     assert.deepEqual(Object.keys(A.SOCIAL_TABLE.save_character_settings!.params), ["share_strangers", "share_friends", "share_plans_free_only", "map_visibility", "roam_radius_m", "disclosure_default_invited", "disclosure_default_address_book", "disclosure_default_unknown"]);
@@ -73,8 +73,8 @@ async function main() {
     assert.equal(okOf(await run("owner-c", "open_character_direct_room", { user_id: "@kim" })), false, "친구 아니고 모르는 사람 공유 꺼짐");
     await run("owner-a", "save_character_settings", { share_strangers: true });
     assert.equal(data(await run("owner-c", "open_character_direct_room", { user_id: "@kim" })).kind, "character_direct");
-    assert.equal(okOf(await run("owner-c", "meet_pickle", { user_id: "@kim" })), false, "AI 끼리는 친구만");
-    const meet = await run("owner-a", "meet_pickle", { user_id: "@lee", mode: "plan" });
+    assert.equal(okOf(await run("owner-c", "meet_ai", { user_id: "@kim" })), false, "AI 끼리는 친구만");
+    const meet = await run("owner-a", "meet_ai", { user_id: "@lee", mode: "plan" });
     assert.equal(data(meet).kind, "character_pair");
     assert.equal((await run("owner-b", "cancel_meeting", { meeting_id: data(meet).meeting_id })).status, 200);
   });

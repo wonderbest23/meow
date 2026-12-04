@@ -6,6 +6,7 @@ import { HandleTaken, type Edge, type Profile, type SocialStore } from "./store"
  * 사람끼리 · 가입 · 프로필 동작 — 참고 앱 이름 · 값 그대로(명세 05 의 7장 D · J, 23 문서 C-11 '사람 프로필' · '사람끼리' · '가입').
  * 가입 단계는 앱 코드 그대로(ND15 onboarding_scene_signup): login → phone → invite_waitlist → name → birthday → consent → jaum → character_name → character_voice
  *   → model_training_consent → contacts → guide → guide_privacy. 우리 가입은 이메일 계정이 먼저라, 이 판은 '가입 뒤 프로필 채우기'로 같은 순서를 따른다(대입).
+ * 예외 하나: AI 끼리 만나기는 참고 앱 이름에 제품 이름이 들어 있어 우리 이름 meet_ai 로 쓴다(값은 그대로).
  * 대화방 종류는 앱 코드 그대로: direct(사람끼리) · character_direct(남의 AI 와) · character_pair(AI 끼리 — 주인은 지켜보기) · group.
  * user_id 값은 남에게 보이는 공개 번호(public_id) 또는 '@핸들' — 가명(owner_hash)은 어디에도 내보내지 않는다.
  * 대입: 받는 쪽 하루 상한 20(share-rule.ts) · 검색 10명 · 그룹 20개 · 신고 글 1000자 · 사진 200KB · 소개 150자 · 핸들 3~20자(영문 소문자 · 숫자 · _ . ) · 지역은 한국만 열림.
@@ -15,7 +16,7 @@ import { HandleTaken, type Edge, type Profile, type SocialStore } from "./store"
 export const SOCIAL_ACTIONS = [
   "chat_request_accept", "chat_request_decline", "user_chat_request_send", "contact_phone_lookup", "contact_group_save", "contact_group_delete", "contact_group_move",
   "contacts_match", "contacts_candidate_query", "dismiss_contact_candidate", "dismiss_contact_match", "friend_block", "friend_unblock", "friend_remove",
-  "friend_request_accept", "friend_request_decline", "friend_request_send", "invite_contact", "meet_pickle", "cancel_meeting", "open_character_direct_room",
+  "friend_request_accept", "friend_request_decline", "friend_request_send", "invite_contact", "meet_ai", "cancel_meeting", "open_character_direct_room",
   "open_direct_room", "save_character_settings", "save_clone_brief", "save_friend_settings", "scan_friend_qr", "share_invite_link", "share_profile_link",
   "user_lookup", "user_report", "user_search",
 ] as const;
@@ -131,7 +132,7 @@ export const SOCIAL_TABLE: ActionTable<SocialCtx> = {
     if (!other.doc.sharing.shareStrangers && !(await isFriend(ctx, other.owner))) return fail("NOT_SHARED", "이 사람의 AI 는 친구에게만 열려 있어요.");
     return openRoom(ctx, other, "character_direct");
   }) },
-  meet_pickle: { params: { user_id: USER, mode: { kind: "enum", values: ["chat", "plan", "intro"] }, message: { kind: "text", max: 300 } }, run: (v, ctx) => withOther(ctx, v.user_id as string, async (other) => {
+  meet_ai: { params: { user_id: USER, mode: { kind: "enum", values: ["chat", "plan", "intro"] }, message: { kind: "text", max: 300 } }, run: (v, ctx) => withOther(ctx, v.user_id as string, async (other) => {
     if (!(await isFriend(ctx, other.owner))) return fail("NOT_FRIENDS", "AI 끼리 만나기는 친구 사이에서만 돼요.");
     const meeting = await ctx.store.put({ from: ctx.owner, to: other.owner, kind: "meeting", data: { mode: v.mode ?? "chat", message: v.message ?? null, status: "open" } });
     const room = await openRoom(ctx, other, "character_pair", { observers: "owners" });
@@ -346,7 +347,7 @@ export async function socialScreen(ctx: SocialCtx): Promise<ScreenSection[]> {
       ...await rows(all.filter((e) => e.to === ctx.owner && e.kind === "chat_request"), (e, who) => ({ id: e.id, label: who.label, value: `대화 요청 · ${String(e.data.message ?? "").slice(0, 40)}`, note: "요청을 수락하면 답장할 수 있어요.", buttons: [{ label: "요청 수락", action: "chat_request_accept", params: { request_id: e.id } }, { label: "요청 거절", action: "chat_request_decline", params: { request_id: e.id }, danger: true }] })),
     ] },
     { id: "friends", title: "친구", empty: "아직 친구가 없어요.", rows: await rows(all.filter((e) => e.kind === "friend"), (e, who) => ({ id: e.id, label: who.label, value: profile.doc.friendSettings[who.id]?.relation ?? undefined, buttons: [
-      { label: "대화", action: "open_direct_room", params: { user_id: who.id } }, { label: "AI 와 대화", action: "open_character_direct_room", params: { user_id: who.id } }, { label: "AI 끼리 만나기", action: "meet_pickle", params: { user_id: who.id, mode: "chat" } },
+      { label: "대화", action: "open_direct_room", params: { user_id: who.id } }, { label: "AI 와 대화", action: "open_character_direct_room", params: { user_id: who.id } }, { label: "AI 끼리 만나기", action: "meet_ai", params: { user_id: who.id, mode: "chat" } },
       { label: "호칭 · 말투", action: "save_friend_settings", params: { user_id: who.id }, fields: [{ name: "relation_label", label: "호칭(예: 동생)", max: 20 }] },
       { label: "말하지 말 것", action: "save_clone_brief", params: { user_id: who.id }, fields: [{ name: "text", label: "이런 이야기는 이 사람에게 말하지 않기", required: true, max: 200 }] },
       { label: "친구 끊기", action: "friend_remove", params: { user_id: who.id }, danger: true, confirm: "친구를 끊을까요?" }, { label: "차단", action: "friend_block", params: { user_id: who.id }, danger: true, confirm: "차단할까요? 서로 메시지를 보낼 수 없어요." },
