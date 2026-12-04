@@ -1,4 +1,5 @@
 import { createServerAuthClient } from "./account-auth";
+import { removeSocialRows } from "./social/store";
 import { AGENT_RUNNER_KEY_ENV } from "./agent/remote/config";
 import { ownerAlias, usableRunnerKey } from "./agent/remote/token";
 import { removeAgentVaultFor } from "./agent/vault-api";
@@ -88,6 +89,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
 
     // 3-3) 실행형 에이전트 금고 — 저장한 사이트 로그인 상태(암호문 줄)를 실제로 지운다. 실패해도 탈퇴는 이어진다(남은 줄은 쓰지 않으면 보관 기간 뒤 지워진다)
     result.deleted.agentVault = await removeAgentVaultFor(userId, new SupabaseSealedStore(supabase)).catch((error) => { console.error("[account-delete] agent vault delete failed", error instanceof Error ? error.message : "unknown"); return 0; });
+    // 3-3b) 금고의 주소 · 전화번호 · 카드 이름표(lib/vault-info — 봉인된 줄 문서). 표가 없으면 건너뜀
+    await optionalDelete("vault_info_docs", "owner_hash", ownerHash);
 
     // 3-3b) 금고 사용 기록 — 탈퇴하면 지운다(1단계는 보관 약속을 하지 않는다 · 명세 03 R17). 표가 없거나 실패해도 탈퇴는 이어진다
     result.deleted.agentVaultLog = await forgetVaultLogFor(userId, new SupabaseVaultLogStore(supabase)).catch((error) => { console.error("[account-delete] agent vault log delete failed", error instanceof Error ? error.message : "unknown"); return 0; });
@@ -99,15 +102,23 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     // 4) 추천 선호
     const prefs = checked(await supabase.from("opportunity_preferences").delete({ count: "exact" }).eq("owner_id", userId), "opportunity_preferences");
     result.deleted.preferences = prefs.count ?? 0;
+    // 4-1b) 사람끼리 프로필 · 친구 줄(lib/social). 표가 없으면 0
+    await removeSocialRows(supabase, ownerHash);
 
     // 4-2) 자율 채팅 대화 기록(서버) — 말 · 대화를 지운다. 표가 없으면(적용 전) 건너뛰고, 그 밖의 오류는 던진다
     await removeTalkHistoryRows(supabase, ownerHash);
     // 4-3) 자율 채팅 기억(에피소드) — 그 계정 기억을 지운다. 표가 없으면(적용 전) 건너뛰고, 그 밖의 오류는 던진다
     await removeTalkMemoryRows(supabase, ownerHash);
+    // 4-3b) 계정 보호 문서(확인한 전화 · 인증 앱 · 나라 — lib/account-security). 표가 없으면 건너뜀
+    await optionalDelete("account_security_docs", "owner_hash", ownerHash);
     // 4-4) 예약 작업 · 앱 안 알림 · 먼저 하는 제안(실행 기록 → 예약 → 절차 순서) — 표가 없으면 건너뛰고, 그 밖의 오류는 던진다(lib/schedule/delete.ts)
     result.deleted.schedules = await removeScheduleRows(supabase, ownerHash);
+    // 4-4b) 앱 설정 문서(언어 · 탭 · 안내 · 대화방 · 신고 요약 — lib/app-prefs). 표가 없으면 건너뜀
+    await optionalDelete("app_prefs_docs", "owner_hash", ownerHash);
     // 4-5) 알림 받을 기기(웹 푸시) — 계정이 지워지면 표가 따라 지우지만, 계정 삭제가 실패해도 먼저 지운다(lib/push/devices.ts)
     result.deleted.pushDevices = await removePushDeviceRows(supabase, userId);
+    // 4-5b) AI 캐릭터 문서(lib/character). 표가 없으면 건너뜀
+    await optionalDelete("character_docs", "owner_hash", ownerHash);
 
     // 4-6) 보관함 결과물(문서 · 그림 · 미니앱 — 판 · 미니앱 저장 칸). 표가 없으면(적용 전) 건너뛰고, 그 밖의 오류는 던진다
     await removeArtifactRows(supabase, ownerHash);

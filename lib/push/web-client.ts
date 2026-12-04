@@ -65,3 +65,41 @@ export async function enableWebPush(publicKey: string): Promise<PushEnableResult
     return { ok: false, why: "알림을 켜지 못했어요. 잠시 후 다시 해 주세요." };
   }
 }
+
+/* ── 알림 남은 규칙의 화면 쪽(lib/push/notice-sync.ts) ── */
+async function pushRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (!webPushSupported()) return null;
+  return (await navigator.serviceWorker.getRegistration("/").catch(() => undefined)) ?? null;
+}
+/** 이 기기에 떠 있는 알림 닫기 — tag 가 없으면 전부. 닫은 수 */
+export async function closeShownNotices(tag?: string): Promise<number> {
+  const registration = await pushRegistration();
+  if (!registration) return 0;
+  const shown = await registration.getNotifications(tag ? { tag } : {}).catch(() => [] as Notification[]);
+  shown.forEach((item) => item.close());
+  return shown.length;
+}
+/** 그 작업 화면을 열었다 — 이 기기 알림은 바로 닫고, 서버가 미뤄 둔 것을 버리고 다른 기기 알림을 닫는다 */
+export async function markRunSeen(runId: string): Promise<void> {
+  await closeShownNotices(`work:${runId}`);
+  await fetch("/api/push/web-read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ run: runId }) }).catch(() => undefined);
+}
+/** '내용 숨김'을 켰다 — 모든 기기의 떠 있는 알림을 닫는다 */
+export async function clearAllShownNotices(): Promise<void> {
+  await closeShownNotices();
+  await fetch("/api/push/web-read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hidden: true }) }).catch(() => undefined);
+}
+/** 화면을 열 때 진행 중 작업 목록과 맞추기 — 목록에 없는 작업 알림(유령)을 닫는다. 목록을 못 받으면 아무것도 닫지 않는다 */
+export async function syncShownNotices(ghosts: (shown: string[], active: string[]) => string[]): Promise<number> {
+  const registration = await pushRegistration();
+  if (!registration) return 0;
+  const res = await fetch("/api/agent/runs/active", { cache: "no-store" }).catch(() => null);
+  if (!res?.ok) return 0;
+  const body = await res.json().catch(() => null) as { runs?: Array<{ id: string }> } | null;
+  if (!Array.isArray(body?.runs)) return 0;
+  const shown = await registration.getNotifications().catch(() => [] as Notification[]);
+  const close = new Set(ghosts(shown.map((item) => item.tag), body.runs.map((run) => run.id)));
+  let closed = 0;
+  for (const item of shown) if (close.has(item.tag)) { item.close(); closed += 1; }
+  return closed;
+}

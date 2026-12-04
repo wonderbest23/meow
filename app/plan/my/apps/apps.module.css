@@ -1,0 +1,89 @@
+/*
+ * 앱 · 서비스 연결 · 연결 상세 — 값은 모두 lib/connect/apps-measured.json 의 CSS 변수(--apps-<묶음>-<이름>, 화면 맨 바깥에 appsLookVars() 로 건다).
+ * 여기에는 그 값끼리의 계산만 둔다(예: 머리 가운데 → 첫 아이콘 위끝 29 = 머리 줄 반 + 사이 + 줄 안 위 여백). 새 실측이 오면 JSON 만 고친다.
+ */
+.screen { box-sizing: border-box; min-height: 100dvh; padding: var(--apps-head-top) 0 calc(var(--apps-search-bottom) + var(--apps-search-height) + var(--apps-search-bottom) + env(safe-area-inset-bottom)); background: var(--apps-page-background); color: var(--apps-head-titleColor); }
+
+/* 머리줄 — ← · 가운데 제목 · + (원 44, 좌우 16) */
+.head { display: grid; grid-template-columns: var(--apps-head-circle) minmax(0, 1fr) var(--apps-head-circle); align-items: center; column-gap: var(--apps-head-titleGap); padding: 0 var(--apps-head-side); }
+.circle { display: grid; place-items: center; box-sizing: border-box; width: var(--apps-head-circle); height: var(--apps-head-circle); margin: 0; padding: 0; border: 1px solid var(--apps-head-ring); border-radius: 50%; background: var(--apps-page-background); color: var(--apps-head-iconColor); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.circle:focus-visible, .box:focus-visible, .pill:focus-visible, .row:focus-visible, .connected:focus-visible, .all:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.headIcon { width: var(--apps-head-icon); height: var(--apps-head-icon); }
+.title { overflow: hidden; margin: 0; color: var(--apps-head-titleColor); font-size: var(--apps-head-titleSize); font-weight: var(--apps-head-titleWeight); line-height: 1.3; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 보안 안내 상자 — 60 · r20 · 자물쇠 타일 36 */
+.box { display: flex; align-items: center; box-sizing: border-box; height: var(--apps-box-height); margin: var(--apps-box-top) var(--apps-box-side) 0; padding: 0 var(--apps-box-tileLeft); border-radius: var(--apps-box-radius); background: var(--apps-box-background); color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.boxTile { display: grid; flex: none; place-items: center; width: var(--apps-box-tile); height: var(--apps-box-tile); border-radius: var(--apps-box-tileRadius); background: var(--apps-box-tileBackground); color: var(--apps-box-tileIconColor); }
+.boxIcon { width: var(--apps-box-tileIcon); height: var(--apps-box-tileIcon); }
+.boxText { display: grid; min-width: 0; margin-left: calc(var(--apps-box-textLeft) - var(--apps-box-tileLeft) - var(--apps-box-tile)); }
+.boxText b, .boxText span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.boxText b { color: var(--apps-box-titleColor); font-size: var(--apps-box-titleSize); font-weight: 600; line-height: 1.3; }
+.boxText span { color: var(--apps-box-lineColor); font-size: var(--apps-box-lineSize); line-height: 1.3; }
+
+/* 분류 알약 줄 — 높이 29 · 사이 8 · 가로로 넘김 */
+.pills { display: flex; gap: var(--apps-pills-gap); margin-top: var(--apps-pills-top); padding: 0 var(--apps-pills-side); overflow-x: auto; scrollbar-width: none; }
+.pills::-webkit-scrollbar { display: none; }
+.pill { flex: none; box-sizing: border-box; height: var(--apps-pills-height); margin: 0; padding: 0 var(--apps-pills-pad); border: 0; border-radius: 999px; background: var(--apps-pills-off); color: var(--apps-pills-offText); font: inherit; font-size: var(--apps-pills-size); line-height: var(--apps-pills-height); white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pill[aria-selected=true] { background: var(--apps-pills-on); color: var(--apps-pills-onText); }
+
+/* '연결됨' 한 줄 · 묶음 머리 — 줄 높이 24, 가운데 맞춤 자리는 실측(알약 → 가운데 30 · 연결됨 → 다음 머리 57 · 마지막 아이콘 → 머리 42) */
+.connected, .groupHead { display: flex; align-items: center; box-sizing: border-box; width: 100%; height: var(--apps-group-headLine); margin: 0; padding: 0 var(--apps-group-headSide); }
+.connected { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.groupTitle { color: var(--apps-group-headColor); font-size: var(--apps-group-headSize); font-weight: 700; line-height: var(--apps-group-headLine); white-space: nowrap; }
+.faces { display: flex; margin-left: var(--apps-group-faceGap); }
+.faces > * + * { margin-left: calc(-1 * var(--apps-group-faceOverlap)); }
+.chevron { flex: none; width: var(--apps-group-chevron); height: var(--apps-group-chevron); color: var(--apps-group-allColor); }
+.connected .chevron { margin-left: auto; }
+.all { display: flex; align-items: center; margin: 0 0 0 auto; padding: 0; border: 0; background: none; color: var(--apps-group-allColor); font: inherit; font-size: var(--apps-group-allSize); line-height: var(--apps-group-headLine); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pills + .connected, .pills + .group { margin-top: calc(var(--apps-group-connectedCenter) - var(--apps-group-headLine) / 2); }
+.connected + .group { margin-top: calc(var(--apps-group-connectedToNext) - var(--apps-group-headLine)); }
+.group + .group { margin-top: calc(var(--apps-group-lastToHead) - (var(--apps-row-pitch) - var(--apps-row-icon)) / 2 - var(--apps-group-headLine) / 2); }
+.group { display: grid; margin: 0; }
+.groupHead + .row { margin-top: calc(var(--apps-group-headToIcon) - var(--apps-group-headLine) / 2 - (var(--apps-row-pitch) - var(--apps-row-icon)) / 2); }
+
+/* 앱 줄 — 59 간격 · 아이콘 40 r10 · 글 68 에서 · 오른쪽 + 24 · 구분선 없음 */
+.row { display: grid; grid-template-columns: var(--apps-row-icon) minmax(0, 1fr) var(--apps-row-plus); align-items: center; column-gap: calc(var(--apps-row-textLeft) - var(--apps-row-side) - var(--apps-row-icon)); box-sizing: border-box; width: 100%; height: var(--apps-row-pitch); margin: 0; padding: 0 var(--apps-row-plusRight) 0 var(--apps-row-side); border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rowText { display: grid; min-width: 0; }
+.rowText b, .rowText span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowText b { color: var(--apps-row-nameColor); font-size: var(--apps-row-nameSize); font-weight: 400; line-height: 1.3; }
+.rowText span { color: var(--apps-row-lineColor); font-size: var(--apps-row-lineSize); line-height: 1.3; }
+.rowPlus, .rowChevron { width: var(--apps-row-plus); height: var(--apps-row-plus); color: var(--apps-row-plusColor); }
+.row > .tileAsk { grid-column: 1; }
+
+/* 앱 칸 — 이름 첫 글자 */
+.tile_row, .tile_detail, .tileAsk { display: grid; place-items: center; width: var(--apps-row-icon); height: var(--apps-row-icon); border-radius: var(--apps-row-iconRadius); background: var(--apps-row-iconBackground); color: var(--apps-row-nameColor); font-size: var(--apps-row-iconText); font-weight: var(--apps-row-iconWeight); line-height: 1; }
+.tile_detail { width: var(--apps-detail-head); height: var(--apps-detail-head); }
+.tileAsk svg { width: var(--apps-row-plus); height: var(--apps-row-plus); }
+.tile_face { display: grid; place-items: center; box-sizing: border-box; width: var(--apps-group-face); height: var(--apps-group-face); border: var(--apps-group-faceRingWidth) solid var(--apps-group-faceRing); border-radius: 50%; background: var(--apps-row-iconBackground); color: var(--apps-row-nameColor); font-size: var(--apps-group-faceText); font-weight: var(--apps-row-iconWeight); line-height: 1; }
+
+/* 떠 있는 검색 — 56 알약 · 좌우 32 · 아래 40 */
+.search { position: fixed; right: var(--apps-search-side); bottom: calc(var(--apps-search-bottom) + env(safe-area-inset-bottom)); left: var(--apps-search-side); z-index: 5; display: flex; align-items: center; box-sizing: border-box; height: var(--apps-search-height); padding: 0 var(--apps-search-iconLeft); border-radius: 999px; background: var(--apps-search-background); box-shadow: var(--apps-search-shadow); }
+.searchIcon { flex: none; width: var(--apps-search-icon); height: var(--apps-search-icon); color: var(--apps-search-iconColor); }
+/* 글 17(실측) — 전역 휴대폰 입력칸 16 고정(확대 방지, app/globals.css)보다 크니 확대 없이 실측 값을 지킨다 */
+.search input { flex: 1; min-width: 0; height: 100%; margin: 0 0 0 calc(var(--apps-search-textLeft) - var(--apps-search-iconLeft) - var(--apps-search-icon)); padding: 0; border: 0; outline: 0; background: transparent; color: var(--apps-row-nameColor); font: inherit; font-size: max(var(--apps-search-size), 1rem) !important; -webkit-appearance: none; appearance: none; }
+.search input::placeholder { color: var(--apps-search-placeholder); opacity: 1; }
+.search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.search:focus-within { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+
+/* 연결 상세(대입 — 못 본 화면: 값의 출처는 JSON 의 detail · dialog) */
+.detailTop { display: grid; grid-template-columns: var(--apps-detail-head) minmax(0, 1fr); align-items: center; column-gap: calc(var(--apps-row-textLeft) - var(--apps-row-side) - var(--apps-row-icon)); margin: var(--apps-detail-headTop) var(--apps-row-side) 0; }
+.detailTop > div b { display: block; color: var(--apps-head-titleColor); font-size: var(--apps-detail-nameSize); font-weight: 700; line-height: 1.3; word-break: keep-all; }
+.detailTop > div span { display: block; color: var(--apps-row-lineColor); font-size: var(--apps-detail-kindSize); line-height: 1.3; }
+.detailFacts { display: grid; margin: var(--apps-detail-sectionTop) 0 0; }
+.detailFacts > div { display: grid; align-content: center; min-height: var(--apps-detail-rowHeight); padding: var(--apps-detail-factPad) var(--apps-row-side); box-sizing: border-box; }
+.detailFacts dt { color: var(--apps-row-nameColor); font-size: var(--apps-row-nameSize); line-height: 1.3; }
+.detailFacts dd { margin: 0; color: var(--apps-row-lineColor); font-size: var(--apps-row-lineSize); line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.detailAct { display: grid; justify-items: center; gap: var(--apps-detail-factPad); margin: var(--apps-detail-sectionTop) var(--apps-row-side) 0; }
+.blackPill { box-sizing: border-box; width: min(100%, var(--apps-dialog-pillWidth)); height: var(--apps-detail-pill); margin: 0; padding: 0 var(--apps-dialog-side); border: 0; border-radius: 999px; background: var(--apps-pills-on); color: var(--apps-pills-onText); font: inherit; font-size: var(--apps-detail-pillText); font-weight: 600; cursor: pointer; }
+.blackPill:disabled { opacity: .6; cursor: default; }
+.cut { display: flex; align-items: center; gap: calc(var(--apps-row-textLeft) - var(--apps-row-side) - var(--apps-row-icon)); box-sizing: border-box; width: 100%; min-height: var(--apps-detail-cutRow); margin: var(--apps-detail-sectionTop) 0 0; padding: 0 var(--apps-row-side); border: 0; background: none; color: var(--apps-detail-cutColor); font: inherit; font-size: var(--apps-detail-cutSize); text-align: left; cursor: pointer; }
+.cut svg { width: var(--apps-head-icon); height: var(--apps-head-icon); }
+.fail { margin: calc(var(--apps-row-textLeft) - var(--apps-row-side) - var(--apps-row-icon)) var(--apps-row-side) 0; color: var(--apps-detail-cutColor); font-size: var(--apps-row-lineSize); line-height: 1.4; }
+
+/* 끊기 확인 창 — 열쇠 안내창 실측(12-12): 가림막 72% · 340 · r27 · 제목 19 굵게 · 본문 16 #7F7F7F · 검정 알약 300×48 · 글 단추 #333 */
+.scrim { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--apps-row-side); background: var(--apps-dialog-scrim); }
+.dialog { box-sizing: border-box; width: min(100%, var(--apps-dialog-width)); padding: var(--apps-dialog-padTop) var(--apps-dialog-side) var(--apps-dialog-padBottom); border-radius: var(--apps-dialog-radius); background: var(--apps-page-background); text-align: center; }
+.dialog h2 { margin: 0; color: var(--apps-head-titleColor); font-size: var(--apps-dialog-titleSize); font-weight: 700; line-height: 1.3; word-break: keep-all; }
+.dialog p { margin: var(--apps-dialog-titleToBody) 0 var(--apps-dialog-bodyToPill); color: var(--apps-dialog-bodyColor); font-size: var(--apps-dialog-bodySize); line-height: 1.45; word-break: keep-all; }
+.dialog .blackPill { height: var(--apps-dialog-pill); margin-bottom: var(--apps-dialog-pillToText); }
+.textButton { display: block; width: 100%; height: var(--apps-dialog-textButtonHeight); margin: 0; padding: 0; border: 0; background: none; color: var(--apps-dialog-textButton); font: inherit; font-size: var(--apps-dialog-bodySize); cursor: pointer; }

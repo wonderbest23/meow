@@ -1,5 +1,5 @@
-import { JOURNEY_SEND_HOUR_KST, inJourneySendWindow } from "../notify/journey-alerts";
-import { NOTICE_ACTION_LABEL, WORK_NOTICE_TEXT, safeDeepLink, soundFor, type WorkNotice } from "./content";
+import { JOURNEY_SEND_HOUR_KST, inJourneySendWindow } from "../notify/quiet-hours";
+import { NOTICE_ACTION_LABEL, NOTICE_TONE, WORK_NOTICE_TEXT, safeDeepLink, soundFor, type WorkNotice } from "./content";
 
 /*
  * 작업 알림의 규칙 — 보내기 전에 여기를 거친다. 시험: scripts/notify-work.test.ts
@@ -33,7 +33,7 @@ export function nextQuietEnd(now: number): number {
   return now < open ? open : open + DAY;
 }
 
-const NOTICE_FIELDS = ["key", "title", "line", "detail", "siteName", "progress", "sound", "slot", "stamp", "link", "action", "owner", "hidden"];
+const NOTICE_FIELDS = ["key", "title", "line", "detail", "siteName", "progress", "sound", "tone", "slot", "stamp", "link", "action", "owner", "hidden"];
 /**
  * 4 · 5 와 문구 규칙을 한 번에 본다 — 어긴 것이 있으면 그 알림은 어떤 길로도 보내지 않는다(dispatch.ts · 각 길이 부른다).
  * 돌려주는 것은 어긴 규칙 이름(개발용). 빈 목록이면 통과.
@@ -50,6 +50,7 @@ export function noticeViolations(notice: WorkNotice): string[] {
   if (Object.keys(notice).some((field) => !NOTICE_FIELDS.includes(field))) bad.push("extra_field");
   if (notice.hidden && (notice.detail !== null || notice.siteName !== null || notice.progress !== null)) bad.push("hidden_leak");
   if (notice.sound && !soundFor(notice.key)) bad.push("sound_on_quiet_news");
+  if (notice.tone !== NOTICE_TONE[notice.key].tone) bad.push("tone_outside_table");
   if (!Number.isFinite(notice.stamp)) bad.push("stamp");
   return bad;
 }
