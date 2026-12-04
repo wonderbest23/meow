@@ -369,6 +369,13 @@ async function main() {
     assert.equal((await tool.run!(base, { question: "?", options: ["300만원쯤", "100만원  미만"] }, "x") as { shown: number }).shown, 0, "바로 앞 차례와 같은 보기는 생략");
     assert.equal((await tool.run!(base, { question: "일주일에 몇 시간 쓸 수 있나요?", options: ["5시간", "10시간"] }, "y") as { shown: number }).shown, 2, "다른 보기는 낸다");
     assert.equal(shown.length, 1); assert.equal(base.turn!.question, "일주일에 몇 시간 쓸 수 있나요?");
+    // 걸음이 바뀌면 문단도 바뀐다 — 도구를 부르기 전의 말과 그 뒤의 말이 한 줄로 붙지 않는다(2026-12-04 실제 AI: "…확인해 보세요.사업자등록 준비 카드를…")
+    {
+      const lines = [["네, 대신 준비해 드려요."], ["카드를 띄워 ", "뒀어요."], ["\n\n이어서 볼까요?"]];
+      const stepped: TalkModel = async (request) => { const mine = lines.shift() ?? []; mine.forEach((chunk) => request.onText?.(chunk)); return lines.length ? { ...silent([{ name: "save_facts", input: {} }]), text: mine.join("") } : { ...silent([]), text: mine.join("") }; };
+      const spoken = await say("사업자등록 해 줄 수 있어요?", { model: stepped });
+      assert.equal(spoken.text, "네, 대신 준비해 드려요.\n\n카드를 띄워 뒀어요.\n\n이어서 볼까요?", `걸음 사이는 빈 줄 하나 — ${JSON.stringify(spoken.text)}`);
+    }
     // 아무 도구도 말도 없으면 지어내지 않는다
     const nothing = await say("음", { model: script(silent([])) });
     assert.equal(nothing.text, "");

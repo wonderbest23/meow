@@ -46,7 +46,14 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   const messages = talkMessages(input), toolCalls: string[] = [];
   let spoke = false;
   for (let step = 1; step <= deps.maxSteps; step++) {
-    const answer = await deps.model({ system: deps.system, tools: definitions, messages, onText: (chunk) => { if (chunk) { spoke = true; emit({ type: "text", text: chunk }); } } });
+    // 걸음이 바뀌면 문단도 바뀐다 — 도구를 부르기 전의 말과 그 뒤의 말이 한 줄로 붙지 않게, 이 걸음의 첫 글 앞에 빈 줄 하나
+    let gap = spoke;
+    const answer = await deps.model({ system: deps.system, tools: definitions, messages, onText: (chunk) => {
+      if (!chunk) return;
+      const text = gap ? `\n\n${chunk.replace(/^\s+/, "")}` : chunk;
+      if (gap && !chunk.trim()) return;
+      gap = false; spoke = true; emit({ type: "text", text });
+    } });
     if (!answer.ok) {
       // 거절 · 잘림 · 호출 실패 — 그 걸음의 도구는 실행하지 않는다
       emit({ type: "error", code: answer.failure ?? "failed", message: TALK_MESSAGES.failed });
