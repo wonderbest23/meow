@@ -50,9 +50,14 @@ export async function nativeIdToken(provider: "google" | "apple", ids: { googleW
   return token;
 }
 
+type NativeTransaction = { transactionId: string; jwsRepresentation?: string; purchaseToken?: string; productIdentifier?: string };
 type NativePurchasesPlugin = {
-  purchaseProduct: (options: { productIdentifier: string; productType: "inapp"; quantity: number; appAccountToken: string; isConsumable: boolean; autoAcknowledgePurchases: boolean }) => Promise<{ transactionId: string; jwsRepresentation?: string; purchaseToken?: string }>;
+  purchaseProduct: (options: { productIdentifier: string; productType: "inapp" | "subs"; planIdentifier?: string; quantity: number; appAccountToken: string; isConsumable: boolean; autoAcknowledgePurchases: boolean }) => Promise<NativeTransaction>;
   acknowledgePurchase: (options: { purchaseToken: string }) => Promise<void>;
+  getProducts?: (options: { productIdentifiers: string[]; productType?: "inapp" | "subs" }) => Promise<{ products: Array<{ identifier: string; priceString?: string }> }>;
+  getPurchases?: (options: { productType?: "inapp" | "subs"; appAccountToken?: string; onlyCurrentEntitlements?: boolean }) => Promise<{ purchases: NativeTransaction[] }>;
+  restorePurchases?: () => Promise<void>;
+  manageSubscriptions?: () => Promise<void>;
 };
 
 function purchasesPlugin(): NativePurchasesPlugin {
@@ -74,4 +79,34 @@ export async function nativePurchase(productId: string, appAccountToken: string)
 /** 아이폰: 서버가 반영한 거래를 마무리한다(마무리하지 않은 거래는 앱을 열 때마다 다시 온다) */
 export async function finishNativePurchase(transactionId: string): Promise<void> {
   await purchasesPlugin().acknowledgePurchase({ purchaseToken: transactionId });
+}
+
+/*
+ * 구독(자동 갱신) — 같은 결제 부품(@capgo/native-purchases)에 상품 종류 'subs'. 안드로이드는 기본 요금제(planIdentifier)가 꼭 있어야 한다.
+ * 대입: 위 한 번 사는 상품(nativePurchase)과 같은 순서 — 서버가 반영한 뒤에 finishNativePurchase(아이폰) · 안드로이드 확인은 서버가 한다.
+ */
+export async function nativeSubscribe(product: { apple: string; google: string; googleBasePlan: string }, appAccountToken: string): Promise<{ transactionId: string; jws?: string; purchaseToken?: string }> {
+  const ios = nativePlatform() === "ios";
+  const transaction = await purchasesPlugin().purchaseProduct({ productIdentifier: ios ? product.apple : product.google, productType: "subs", planIdentifier: ios ? undefined : product.googleBasePlan, quantity: 1, appAccountToken, isConsumable: false, autoAcknowledgePurchases: false });
+  return { transactionId: transaction.transactionId, jws: transaction.jwsRepresentation, purchaseToken: transaction.purchaseToken };
+}
+
+/** 스토어가 알려 주는 현지 가격 글(예: ₩9,900) — 못 읽으면 빈 객체(화면은 설정의 자리 표시 가격) */
+export async function nativeSubPrices(ids: string[]): Promise<Record<string, string>> {
+  const plugin = purchasesPlugin();
+  const result = await plugin.getProducts?.({ productIdentifiers: ids, productType: "subs" }).catch(() => null);
+  return Object.fromEntries((result?.products ?? []).filter((item) => item.priceString).map((item) => [item.identifier, item.priceString!]));
+}
+
+/** 구매 복원 — 스토어의 지금 구독 영수증들(서버가 다시 확인해 이 계정에 잇는다) */
+export async function nativeRestoreSubs(appAccountToken: string): Promise<Array<{ transactionId: string; jws?: string; purchaseToken?: string }>> {
+  const plugin = purchasesPlugin();
+  await plugin.restorePurchases?.().catch(() => undefined);
+  const result = await plugin.getPurchases?.({ productType: "subs", appAccountToken, onlyCurrentEntitlements: true }).catch(() => null);
+  return (result?.purchases ?? []).map((item) => ({ transactionId: item.transactionId, jws: item.jwsRepresentation, purchaseToken: item.purchaseToken }));
+}
+
+/** 스토어 구독 관리(해지 · 바꾸기)를 연다 */
+export async function nativeManageSubs(): Promise<void> {
+  await purchasesPlugin().manageSubscriptions?.();
 }
