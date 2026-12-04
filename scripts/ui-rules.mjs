@@ -27,6 +27,8 @@
  *             사람을 더하면 그 묶음에 줄이 생기고 새로 열어도 남는다(이 기기 저장) · 검색이 걸러진다 · 지울 수 있다
  *      보관함 흰 바탕 · 나눔 단추 42(#F3F3F3) · 고른 칸 흰 34 · [미디어]를 누르면 바뀐다 · + 원 44(오른쪽 16 · 탭 줄 위 15) → 만들기 시트 3줄(88 · 타일 48) = 대화 초안 주소(?ask=)
  *      둘 다 375 · 412px 넘침 없음.
+ *   ⑮ 사람 프로필(사람 줄을 누르면 — 참고 앱 실측 12-4): 흰 바탕 · ← ⋯ 44 · 얼굴 100 · 이름 21 · 검정 알약 48 · #FAFAFA r24 카드 줄 52 · ⋯ 메뉴 '연락처 삭제' /
+ *      공개 범위 단계 화면 줄 69 · 라디오 20 · 고르면 저장 / '자세히' 시트 넘기기 · 예시 상자 · 검정 63(scripts/ui-rules-person-profile.mjs · 소스 쪽 scripts/person-profile.test.ts). 375 · 412px.
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -34,6 +36,7 @@
  */
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
+import { personProfile } from "./ui-rules-person-profile.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -396,12 +399,12 @@ async function peopleAndFiles(page, width, mobile) {
     await page.evaluate(() => document.querySelector("[data-people-group=staff] [data-people-fold]")?.click()); await sleep(200);
     if ((await names()).staff.length || (await page.evaluate(() => document.querySelector("[data-people-group=staff] [data-people-fold]")?.getAttribute("aria-expanded"))) !== "false") violations.push(`${width}px · 사람 · 직원 묶음을 접어도 줄이 남아 있어요`);
     await page.evaluate(() => document.querySelector("[data-people-group=staff] [data-people-fold]")?.click()); await sleep(200);
-    for (const who of ["김민지", "한빛상회"]) {
-      await page.evaluate((n) => [...document.querySelectorAll("[data-person]")].find(row => row.querySelector("[data-person-name]")?.innerText.trim() === n)?.click(), who); await sleep(250);
-      await check(page, "사람(지우기 확인)", width);
-      await page.evaluate(() => document.querySelector("[data-people-remove]")?.click()); await sleep(300);
-    }
-    if (await page.$("[data-person]")) violations.push(`${width}px · 사람 · [지우기]를 눌러도 줄이 남아 있어요`);
+    // 규칙 ⑮ — 사람을 누르면 프로필(실측 12-4) → 공개 범위 → 자세히 → ⋯ '연락처 삭제'(scripts/ui-rules-person-profile.mjs). 둘째 사람은 412px 에서
+    await personProfile(page, BASE, width, "김민지", violations, check);
+    if (mobile) { await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(400); }
+    await personProfile(page, BASE, mobile ? 412 : width, "한빛상회", violations, check);
+    if (mobile) { await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(300); }
+    if (await page.$("[data-person]")) violations.push(`${width}px · 사람 · '연락처 삭제'를 눌러도 줄이 남아 있어요`);
   }
   // 보관함 — 합성 미리보기의 운영자 계정은 사업이 없어 '파일'이 빈 상태로 열린다
   await page.goto(`${BASE}/plan/files`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});

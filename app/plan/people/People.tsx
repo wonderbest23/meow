@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ChevronUp, Search } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { TalkSheet } from "../../../components/talk-sheet";
-import { PEOPLE_GROUPS, PERSON_NAME_MAX, addPerson, readPeople, removePerson, searchPeople, type PeopleGroupId, type Person } from "../../../lib/people/store";
+import { PEOPLE_GROUPS, PERSON_NAME_MAX, addPerson, personHref, readPeople, searchPeople, type PeopleGroupId, type Person } from "../../../lib/people/store";
 import { talkAskHref } from "../../../lib/talk/asks";
 import styles from "./people.module.css";
 
@@ -14,7 +14,7 @@ export const PEOPLE_TITLE = "사람";
 /*
  * 사람 탭 — 참고 앱 실측 2-5(값은 lib/talk/measured.json people · people.module.css):
  *   회색 바탕 · 큰 제목 + 오른쪽 파란 글 단추 · 검색 알약 · 접히는 흰 카드 묶음(직원 · 거래처) · 사람 줄(얼굴 + 이름) · 빈 상태 카드(그림 + 굵은 제목 + 회색 설명 + 검정 알약).
- *   사람은 이 기기에만 저장한다(lib/people/store.ts). 줄을 누르면 지우기 시트.
+ *   사람은 이 기기에만 저장한다(lib/people/store.ts). 줄을 누르면 사람 프로필(/plan/people/<번호> — 실측 12-4, 지우기는 프로필 ⋯ 메뉴).
  *   [직원 연결]은 대화 초안만 넣는다(직원 업무 이어받기는 따로 설계 중) — 표의 열쇠 ?ask=staff(lib/talk/asks.ts).
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
  */
@@ -25,7 +25,6 @@ export default function People() {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [group, setGroup] = useState<PeopleGroupId>("staff");
-  const [picked, setPicked] = useState<Person | null>(null);
   useEffect(() => { setPeople(readPeople(window.localStorage)); }, []);
   const shown = useMemo(() => searchPeople(people, query), [people, query]);
 
@@ -35,11 +34,6 @@ export default function People() {
     setPeople(readPeople(window.localStorage));
     setName(""); setAdding(false);
     setFolded((value) => ({ ...value, [group]: false }));
-  };
-  const remove = () => {
-    if (!picked) return;
-    removePerson(window.localStorage, picked.id);
-    setPeople(readPeople(window.localStorage)); setPicked(null);
   };
 
   return <TalkSideScreen title={PEOPLE_TITLE} current="people" background="#F7F7F7" side={16}>
@@ -60,10 +54,10 @@ export default function People() {
               <span>{item.label}</span><span className={styles.count}>{rows.length}</span>
               <span className={styles.fold} aria-hidden="true"><ChevronUp /></span>
             </button>
-            {!closed && rows.map((person) => <button key={person.id} type="button" className={styles.row} onClick={() => setPicked(person)} data-person="">
+            {!closed && rows.map((person) => <Link key={person.id} href={personHref(person.id)} className={styles.row} data-person="">
               <span className={styles.face} data-person-face="" aria-hidden="true">{person.name.slice(0, 1)}</span>
               <span className={styles.name} data-person-name="">{person.name}</span>
-            </button>)}
+            </Link>)}
           </section>;
         })}
         <section className={`${styles.card} ${styles.empty}`} data-people-empty="">
@@ -88,10 +82,6 @@ export default function People() {
         </div>
         <button type="submit" className={styles.submit} disabled={!name.trim()}>추가</button>
       </form>
-    </TalkSheet>
-    <TalkSheet name="people-remove" title={picked ? picked.name : "사람"} open={picked !== null} onClose={() => setPicked(null)}>
-      <p className={styles.sheetNote}>{picked ? PEOPLE_GROUPS.find((item) => item.id === picked.group)?.label : ""} · 이 기기에만 저장돼 있어요</p>
-      <button type="button" className={styles.remove} onClick={remove} data-people-remove="">지우기</button>
     </TalkSheet>
   </TalkSideScreen>;
 }

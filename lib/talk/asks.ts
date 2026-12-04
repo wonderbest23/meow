@@ -2,6 +2,7 @@
  * 다른 화면에서 대화로 넘길 때 입력창에 넣는 초안 — 주소에는 열쇠(?ask=)만 싣고 문장은 이 표에서 찾는다(남이 만든 링크로 손님 말을 지어 넣지 못하게).
  *   staff      사람 탭 빈 상태 [직원 연결] — 직원 연결 기능은 따로 설계 중이라 지금은 대화로 이어 주기만 한다
  *   plan · homepage · documents   보관함 [+] 만들기 시트의 세 줄
+ *   person     사람 프로필 [AI에게 부탁하기] — 주소에는 사람 번호(&person=)만 싣고, 이름은 이 기기의 사람 목록에서 찾아 초안 말머리로(personAskSentence)
  * 꺼내는 곳: lib/talk/explore-start.ts takeTalkOpen(보내지 않고 초안으로 · 주소에서 지운다). 규칙 시험: scripts/five-tabs-measured.test.ts
  */
 export const TALK_ASK_PARAM = "ask";
@@ -13,6 +14,15 @@ export const TALK_ASKS = {
   documents: "필요한 서류 챙겨 줘",
 } as const;
 export type TalkAskKey = keyof typeof TALK_ASKS;
+export const TALK_PERSON_ASK = "person";
+export const TALK_PERSON_PARAM = "person";
+
+/** 사람 프로필에서 대화로 — 번호만(이름은 주소에 싣지 않는다) */
+export function personAskHref(id: string): string {
+  return `/plan/talk?${TALK_ASK_PARAM}=${TALK_PERSON_ASK}&${TALK_PERSON_PARAM}=${encodeURIComponent(id)}`;
+}
+/** 초안 말머리 — 뒤에 이어 쓰도록 빈칸으로 끝난다 */
+export const personAskSentence = (name: string) => `${name}님 관련해서 부탁할게 `;
 
 export function talkAskHref(key: TalkAskKey): string {
   return `/plan/talk?${TALK_ASK_PARAM}=${key}`;
