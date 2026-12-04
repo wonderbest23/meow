@@ -17,7 +17,7 @@ export { TALK_PARTNER };
  * 진짜 화면(Talk) · 들어가는 동안(loading) · 로그인 안내(TalkLogin) · 둘러보기 · 내 설정(components/talk-side-screen.tsx)이 같은 틀을 쓴다.
  * 규칙 시험: scripts/talk-frame-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑨
  */
-const TAB_OF: Record<string, TalkTabId> = { "/plan/talk": "talk", "/plan/explore": "explore", "/plan/my": "my" };
+const TAB_OF: Record<string, TalkTabId> = { "/plan/talk": "talk", "/plan/explore": "explore", "/plan/people": "people", "/plan/files": "files", "/plan/my": "my" };
 
 export function TalkFrame({ title, state, sheet, busy, status, planId, background, children }: {
   /** 이 화면의 이름(문서 제목 · 낭독용) — 머리줄에는 대화 상대 이름이 놓인다 */

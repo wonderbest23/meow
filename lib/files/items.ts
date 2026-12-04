@@ -1,0 +1,61 @@
+/*
+ * 보관함(/plan/files) '파일' 칸의 목록 — 이 계정의 사업마다 이미 있는 결과물만, 누르면 그 결과 화면으로.
+ *   사업계획서  본문이 있는 장이 하나라도 있으면(/plan/document)
+ *   홈페이지    만든 홈페이지가 있으면(초안 · 공개 — /api/plan/landing 이 알려 준 상태, /plan/homepage)
+ *   시작 준비   계획서가 있으면(실행판은 계획서에서 나온다 — /plan/agent)
+ * 서류 묶음은 아직 서버 메모리에만 있어(lib/talk/server.ts) 목록에 넣지 않는다.
+ * 날짜 묶음은 한국 시각으로 오늘 · 어제 · M월 D일, 새 사업이 위. 규칙 시험: scripts/five-tabs-measured.test.ts
+ */
+export type FilePlan = { id: string; title: string; updatedAt: string; sections: Record<string, { markdown?: string } | undefined> };
+export type FileKind = "plan" | "homepage" | "prep";
+export type FileItem = { key: string; kind: FileKind; title: string; href: string; at: number };
+export type HomepageState = "published" | "draft" | "none" | null | undefined;
+
+const KIND_TITLE: Record<FileKind, string> = { plan: "사업계획서", homepage: "홈페이지", prep: "시작 준비" };
+const KIND_PATH: Record<FileKind, string> = { plan: "/plan/document", homepage: "/plan/homepage", prep: "/plan/agent" };
+
+export function fileItems(plans: FilePlan[], homepages: Record<string, HomepageState>): FileItem[] {
+  const items: FileItem[] = [];
+  const sorted = [...plans].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  for (const plan of sorted) {
+    const hasPlan = Object.values(plan.sections ?? {}).some((section) => Boolean(section?.markdown?.trim()));
+    const hasHomepage = homepages[plan.id] === "published" || homepages[plan.id] === "draft";
+    const kinds: FileKind[] = [...(hasPlan ? ["plan" as const] : []), ...(hasHomepage ? ["homepage" as const] : []), ...(hasPlan ? ["prep" as const] : [])];
+    const name = plan.title.trim() || "내 사업";
+    for (const kind of kinds) items.push({ key: `${plan.id}:${kind}`, kind, title: `${name} ${KIND_TITLE[kind]}`, href: `${KIND_PATH[kind]}?planId=${encodeURIComponent(plan.id)}`, at: Date.parse(plan.updatedAt) || 0 });
+  }
+  return items;
+}
+
+const KST = 9 * 3600_000;
+const koreaDay = (at: number) => Math.floor((at + KST) / 86400_000);
+
+export function fileGroups(items: FileItem[], now = Date.now()): Array<{ label: string; items: FileItem[] }> {
+  const groups: Array<{ label: string; items: FileItem[] }> = [];
+  for (const item of items) {
+    const diff = koreaDay(now) - koreaDay(item.at);
+    const day = new Date(item.at + KST);
+    const label = diff <= 0 ? "오늘" : diff === 1 ? "어제" : `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일`;
+    const last = groups[groups.length - 1];
+    if (last?.label === label) last.items.push(item); else groups.push({ label, items: [item] });
+  }
+  return groups;
+}
+
+/** /api/plan/landing 이 돌려준 홈페이지(없으면 null) — 상태와 가장 최근 판의 사진만 본다 */
+export type FileSite = { status?: string; versions?: Array<{ config?: { heroImageUrl?: unknown; images?: unknown } | null }> } | null | undefined;
+export type MediaItem = { key: string; src: string; title: string; href: string };
+
+export function siteState(site: FileSite): HomepageState {
+  return site ? (site.status === "published" ? "published" : "draft") : "none";
+}
+
+/** '미디어' 칸 — 홈페이지에 넣은 사진(첫 화면 사진 + 칸별 사진). 예시 사진 · 빈 값 · 같은 사진은 뺀다 */
+export function siteMedia(planId: string, title: string, site: FileSite, placeholder: (url: string) => boolean): MediaItem[] {
+  const config = site?.versions?.[0]?.config;
+  if (!config) return [];
+  const images = config.images && typeof config.images === "object" ? Object.values(config.images as Record<string, unknown>) : [];
+  const urls = [config.heroImageUrl, ...images].filter((url): url is string => typeof url === "string" && /^(https:\/\/|\/(?!\/))/.test(url) && !placeholder(url));
+  const name = title.trim() || "내 사업";
+  return [...new Set(urls)].map((src, index) => ({ key: `${planId}:${index}`, src, title: `${name} 홈페이지 사진`, href: `/plan/homepage?planId=${encodeURIComponent(planId)}` }));
+}

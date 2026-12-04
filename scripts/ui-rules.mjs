@@ -13,13 +13,20 @@
  *      배경 값 그대로 · 링크 경로 파일은 scripts/home-landing-rules.test.ts(신뢰성 시험)가 본다.
  *   ⑧ 대화 입구(2026-12-04 사장님: "대화 기능도 API는 다 추가해 놓고 왜 없냐") — 운영자는 /plan 을 처음 열면 대화로 가고 휴대폰 프로필 시트 첫 줄이 '대화', 손님은 /plan · 시트가 그대로(scripts/talk-entry.test.ts 의 화면 쪽).
  *   ⑨ 자율 채팅(/plan/talk) · 둘러보기 · 내 설정의 틀과 대화 부품은 참고 앱 실측값 그대로(표는 lib/talk/measured.json):
- *      아래 탭 줄 54 · 아이콘만 · 3칸(고른 칸 #000 / 나머지 #B2B2B2) · 머리줄 44 원 · 로고 원 54 · 새 대화 단추 없음 · AI 말풍선 #F4F4F4 r20 최대 = 화면 − 54 ·
+ *      아래 탭 줄 54 · 아이콘만 · 5칸 ⑫(고른 칸 #000 / 나머지 #B2B2B2) · 머리줄 44 원 · 로고 원 54 · 새 대화 단추 없음 · AI 말풍선 #F4F4F4 r20 최대 = 화면 − 54 ·
  *      손님 말풍선 그림자 없음 · 입력창 48 알약 #EAEAEA · 보내기 원 35 은 글이 있을 때만 보낸다 · 대화 안 진행 카드 · '끝났어요' 줄 · [화면 보기] 없음 ·
  *      보내기 실패(연결 끊김)에 [다시 보내기] 없이 회색 띠 + '전송 안 됨', 연결되면 저절로 보낸다 · 첫 대화는 인사 → 할 수 있는 일 → 자율 단계 선택지(칩 없음).
+ *      접수 질문표 없음(2026-12-04 사장님: "자율채팅으로 가야 해 100%") — 사업 문장 한 번이면 금액 질문 · 보기 칩 없이 다음 단계(계획서 확인 카드)가 나온다(scripts/talk-no-questionnaire.test.ts 의 화면 쪽).
  *      '대화' 입구는 한 화면에 한 벌 — 대화 틀(탭 줄 · ☰ 서랍)에는 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 없고, 기존 화면에서는 ⑧ 의 프로필 시트 줄이 입구다.
  *      375px 에 더해 412px(참고 앱과 같은 폭)에서도 넘침을 본다.
  *   ⑪ 대화 카드(자율 채팅) — 참고 앱 화면을 픽셀로 잰 값과 실제 계산된 값이 같다(확인 화면 /dev/talk-cards · scripts/approval-card.test.ts · scripts/talk-cards.test.ts).
- *      승인 카드: 모서리 28 · 단추 높이 44 · 사이 8 · 색 / 선택지 카드: 회색 묶음 r22 · 흰 줄 40 r14 · 사이 4 · 번호 칸 24 / 서버 브라우저 카드: 회색 r22 · 썸네일 321:158 · 검정 [열기] 42 · 만료 모양('만료됨 · 다시 열기' — 눌러도 · 두 번 눌러도 손님 말 하나)
+ *      승인 카드: 모서리 28 · 단추 높이 44 · 사이 8 · 색 / 선택지 카드: 회색 묶음 r22 · 흰 줄 40 r14 · 사이 4 · 번호 칸 24 / 서버 브라우저 카드: 회색 r22 · 썸네일 321:158 · 검정 [열기] 42 · 만료 모양
+ *   ⑫ 아래 탭 줄 5칸(2026-12-04 21시 사장님: "… 구조 하단바도 그렇고 다 가져와") — 대화 · 둘러보기 · 사람 · 보관함 · 나 순서 · 칸 72 × 5 가운데 · 지금 화면 칸만 검정(⑨ 의 탭 검사가 다섯 화면 모두에서).
+ *   ⑬ 사람(/plan/people) · 보관함(/plan/files) 화면은 참고 앱 실측값 그대로(lib/talk/measured.json people · files · createSheet — 소스 쪽은 scripts/five-tabs-measured.test.ts):
+ *      사람   회색 바탕 #F7F7F7 · 제목 22 · 검색 알약 46 #EDEDED · 흰 카드 r21 · 묶음 머리 48(접으면 줄이 숨는다) · 사람 줄 56 · 얼굴 40 · 빈 상태 검정 알약 [직원 연결] = /plan/talk?ask=staff
+ *             사람을 더하면 그 묶음에 줄이 생기고 새로 열어도 남는다(이 기기 저장) · 검색이 걸러진다 · 지울 수 있다
+ *      보관함 흰 바탕 · 나눔 단추 42(#F3F3F3) · 고른 칸 흰 34 · [미디어]를 누르면 바뀐다 · + 원 44(오른쪽 16 · 탭 줄 위 15) → 만들기 시트 3줄(88 · 타일 48) = 대화 초안 주소(?ask=)
+ *      둘 다 375 · 412px 넘침 없음.
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -159,7 +166,11 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
     if (s.backgroundColor !== rgb(M.tabBar.background)) out.push("탭 줄 바탕 " + s.backgroundColor + " ≠ 흰색");
     if (parseFloat(s.borderTopWidth) !== 0 || s.boxShadow !== "none") out.push("탭 줄 위 경계선 · 그림자가 있어요");
     if (!near(box.bottom, innerHeight)) out.push("탭 줄이 화면 맨 아래가 아니에요(" + Math.round(box.bottom) + ")");
-    if (links.map(a => a.getAttribute("href")).join(" ") !== "/plan/talk /plan/explore /plan/my") out.push("탭 칸이 대화 · 둘러보기 · 내 설정 셋이 아니에요(" + links.map(a => a.getAttribute("href")).join(", ") + ")");
+    // 규칙 ⑫ — 다섯 칸 · 실측 순서 · 가운데(72 × 5)
+    const HREF = { talk: "/plan/talk", explore: "/plan/explore", people: "/plan/people", files: "/plan/files", my: "/plan/my" };
+    const want = M.tabBar.cells.map(id => HREF[id]).join(" ");
+    if (links.map(a => a.getAttribute("href")).join(" ") !== want) out.push("탭 칸이 대화 · 둘러보기 · 사람 · 보관함 · 나 다섯이 아니에요(" + links.map(a => a.getAttribute("href")).join(", ") + ")");
+    if (links.length && !near(links[0].getBoundingClientRect().left, (W - M.tabBar.cell * links.length) / 2)) out.push("탭 칸이 가운데가 아니에요(첫 칸 왼쪽 " + Math.round(links[0].getBoundingClientRect().left) + ")");
     for (const a of links) {
       const r = a.getBoundingClientRect(), svg = a.querySelector("svg"), on = a.getAttribute("aria-current") === "page";
       if ((a.innerText || "").trim()) out.push("탭에 글자가 있어요(" + a.innerText.trim() + ")");
@@ -261,6 +272,152 @@ async function consentCard(page, width, screen, { decline = false } = {}) {
   // 카드가 떠 있던 동안(동의 전) AI 길 요청은 0 — 동의했으면 그 뒤에 나간 것만 있다
   if (decline && leaked.length) violations.push(`${width}px · ${screen} · 동의하지 않았는데 AI 길 요청이 나갔어요(${leaked.join(", ")})`);
   return true;
+}
+
+/*
+ * 규칙 ⑬ — 사람 · 보관함(참고 앱 실측 2-5 · 2-6). 운영자 계정(syn-1)으로 연 화면에서 잰다. 틀(탭 줄 · 머리줄)은 ⑨ 의 MEASURE 가 본다.
+ */
+const SCREEN = (kind) => `((M, kind) => {
+  const out = [], W = innerWidth, near = (a, b, d = 1) => Math.abs(a - b) <= d, cs = el => getComputedStyle(el);
+  const rgb = hex => { const n = parseInt(hex.slice(1), 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
+  const q = s => document.querySelector(s), box = el => el.getBoundingClientRect();
+  const frame = q("[data-talk-frame]"), title = q("[data-page-title]");
+  if (!title) out.push("큰 제목이 없어요");
+  else { if (cs(title).fontSize !== M.pageTitle.size + "px") out.push("제목 글자 " + cs(title).fontSize + " ≠ " + M.pageTitle.size); if (!near(box(title).left, M.pageTitle.left)) out.push("제목 왼쪽 " + box(title).left + " ≠ 16"); }
+  if (kind === "people") {
+    const P = M.people;
+    if (frame && cs(frame).backgroundColor !== rgb(P.background)) out.push("바탕 " + cs(frame).backgroundColor + " ≠ #F7F7F7");
+    const action = q("[data-people-add]");
+    if (!action || cs(action).color !== rgb(P.action)) out.push("오른쪽 파란 글 단추가 없어요");
+    const search = q("[data-people-search]");
+    if (!search) out.push("검색 알약이 없어요");
+    else { const r = box(search); if (!near(r.height, P.search) || cs(search).backgroundColor !== rgb(P.searchBackground)) out.push("검색 알약 " + r.height + " · " + cs(search).backgroundColor + " ≠ 46 · #EDEDED"); if (!near(r.left, P.searchSide) || !near(r.right, W - P.searchSide)) out.push("검색 알약 좌우 " + r.left + "~" + r.right); }
+    const cards = [...document.querySelectorAll("[data-people-group]")];
+    if (cards.map(c => c.getAttribute("data-people-group")).join(" ") !== "staff partner") out.push("묶음 카드가 직원 · 거래처 둘이 아니에요");
+    for (const card of cards) {
+      if (cs(card).backgroundColor !== rgb(P.card) || cs(card).borderTopLeftRadius !== P.cardRadius + "px") out.push("묶음 카드 " + cs(card).backgroundColor + " · r" + cs(card).borderTopLeftRadius);
+      const head = card.querySelector("[data-people-fold]");
+      if (!head || !near(box(head).height, P.groupRow, 2)) out.push("묶음 머리 높이 " + (head ? box(head).height : "없음") + " ≠ 48");
+      for (const row of card.querySelectorAll("[data-person]")) {
+        if (!near(box(row).height, P.row)) out.push("사람 줄 " + box(row).height + " ≠ 56");
+        const face = row.querySelector("[data-person-face]");
+        if (!face || !near(box(face).width, P.face)) out.push("얼굴 " + (face ? box(face).width : "없음") + " ≠ 40");
+      }
+    }
+    if (cards.length > 1 && !near(box(cards[1]).top - box(cards[0]).bottom, P.cardGap)) out.push("카드 사이 " + Math.round(box(cards[1]).top - box(cards[0]).bottom) + " ≠ 12");
+    const empty = q("[data-people-empty]");
+    if (empty) {
+      const button = empty.querySelector("a");
+      if (!button || button.getAttribute("href") !== "/plan/talk?ask=staff" || (button.innerText || "").trim() !== "직원 연결") out.push("빈 상태 단추가 [직원 연결] → /plan/talk?ask=staff 가 아니에요");
+      else if (cs(button).backgroundColor !== rgb(P.emptyButtonColor) || !near(box(button).height, P.emptyButton)) out.push("빈 상태 단추 " + cs(button).backgroundColor + " · " + box(button).height + " ≠ 검정 · 43");
+    }
+  } else {
+    const F = M.files, S = M.createSheet;
+    if (frame && cs(frame).backgroundColor !== rgb(F.background)) out.push("바탕 " + cs(frame).backgroundColor + " ≠ 흰색");
+    const seg = q("[data-files-segment]");
+    if (!seg) out.push("나눔 단추가 없어요");
+    else {
+      const tabs = [...seg.querySelectorAll("button")], on = tabs.find(b => b.getAttribute("aria-selected") === "true");
+      if (tabs.map(b => b.innerText.trim()).join(" ") !== "파일 미디어") out.push("나눔 단추가 파일 · 미디어 둘이 아니에요");
+      if (!near(box(seg).height, F.segment) || cs(seg).backgroundColor !== rgb(F.segmentBackground)) out.push("나눔 단추 " + box(seg).height + " · " + cs(seg).backgroundColor + " ≠ 42 · #F3F3F3");
+      if (!on || !near(box(on).height, F.segmentOnHeight) || cs(on).backgroundColor !== rgb(F.segmentOn)) out.push("고른 칸 " + (on ? box(on).height + " · " + cs(on).backgroundColor : "없음") + " ≠ 34 · 흰");
+    }
+    const empty = q("[data-files-empty]");
+    if (empty) {
+      const t = empty.querySelector("[data-files-empty-title]"), d = empty.querySelector("[data-files-empty-text]");
+      if (!t || cs(t).fontSize !== F.emptyTitle + "px" || cs(t).color !== rgb(F.emptyTitleColor)) out.push("빈 상태 제목이 17 · 검정이 아니에요");
+      if (!d || cs(d).fontSize !== F.emptyText + "px" || cs(d).color !== rgb(F.emptyTextColor)) out.push("빈 상태 설명이 14 · #B2B2B2 가 아니에요");
+      const r = box(empty); if (!near(r.left + r.width / 2, W / 2, 2)) out.push("빈 상태가 가운데가 아니에요");
+    }
+    const plus = q("[data-files-plus]"), bar = q("[data-talk-tabs]");
+    if (!plus) out.push("+ 원이 없어요");
+    else {
+      const r = box(plus);
+      if (!near(r.width, F.plus) || !near(r.height, F.plus) || cs(plus).borderTopLeftRadius !== "50%") out.push("+ 원 " + r.width + "×" + r.height + " ≠ 44 원");
+      if (!near(W - r.right, F.plusRight)) out.push("+ 원 오른쪽 " + Math.round(W - r.right) + " ≠ 16");
+      if (bar && !near(box(bar).top - r.bottom, F.plusAboveTabs)) out.push("+ 원 → 탭 줄 " + Math.round(box(bar).top - r.bottom) + " ≠ 15");
+    }
+    const sheet = q("[data-files-sheet]");
+    if (kind === "sheet") {
+      if (!sheet) out.push("+ 를 눌러도 만들기 시트가 열리지 않았어요");
+      else {
+        const rows = [...sheet.querySelectorAll("[data-files-kind]")];
+        if (rows.map(a => a.getAttribute("href")).join(" ") !== "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents") out.push("만들기 시트 줄이 사업계획서 · 홈페이지 · 서류(대화 초안)가 아니에요(" + rows.map(a => a.getAttribute("href")).join(", ") + ")");
+        for (const row of rows) {
+          if (!near(box(row).height, S.row)) out.push("만들기 줄 높이 " + box(row).height + " ≠ 88");
+          const tile = row.querySelector("[data-files-tile]");
+          if (!tile || !near(box(tile).width, S.tile)) out.push("아이콘 타일 " + (tile ? box(tile).width : "없음") + " ≠ 48");
+        }
+        if (rows.length > 1 && !near(box(rows[1]).top - box(rows[0]).bottom, S.rowGap)) out.push("만들기 줄 사이 " + Math.round(box(rows[1]).top - box(rows[0]).bottom) + " ≠ 8");
+        const scrim = q("[data-files-scrim]");
+        if (!scrim || cs(scrim).backgroundColor !== "rgba(0, 0, 0, 0.3)") out.push("시트 막이 30% 검정이 아니에요(" + (scrim ? cs(scrim).backgroundColor : "없음") + ")");
+      }
+    } else if (sheet) out.push("누르지 않았는데 만들기 시트가 열려 있어요");
+  }
+  return out;
+})(${JSON.stringify(MEASURED)}, ${JSON.stringify(kind)})`;
+async function screenRule(page, width, name, kind) {
+  const found = await page.evaluate(SCREEN(kind)).catch(error => [`검사 실패 ${String(error).slice(0, 100)}`]);
+  for (const line of found) violations.push(`${width}px · ${name} · 실측: ${line}`);
+}
+async function at412(page, width, mobile, body) {
+  if (!mobile) return;
+  await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(600);
+  await body();
+  await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(400);
+}
+async function peopleAndFiles(page, width, mobile) {
+  // 사람 — 이 기기 저장이라 이 브라우저 칸(context)에서 처음 열면 비어 있다
+  await page.goto(`${BASE}/plan/people`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  await page.waitForSelector("[data-people]", { timeout: 20000 }).catch(() => {});
+  if (!(await page.$("[data-people]"))) violations.push(`${width}px · 사람 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+  else {
+    if (!(await page.$("[data-people-empty]"))) violations.push(`${width}px · 사람 · 처음 열었는데 빈 상태 카드가 없어요`);
+    await check(page, "사람(빈 상태)", width); await measured(page, width, "사람", "side", "/plan/people"); await screenRule(page, width, "사람(빈 상태)", "people");
+    await at412(page, width, mobile, async () => { await check(page, "사람(412)", 412); await measured(page, 412, "사람(412)", "side", "/plan/people"); await screenRule(page, 412, "사람(412)", "people"); });
+    const add = async (name, group) => {
+      await page.evaluate(() => document.querySelector("[data-people-add]")?.click()); await sleep(300);
+      await page.evaluate((n) => { const el = document.querySelector("[data-people-form] input[name=name]"); if (!el) return; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, n); el.dispatchEvent(new Event("input", { bubbles: true })); }, name);
+      await page.evaluate((g) => document.querySelector(`[data-people-form] [data-people-pick=${g}]`)?.click(), group); await sleep(100);
+      await page.evaluate(() => document.querySelector("[data-people-form] button[type=submit]")?.click()); await sleep(400);
+    };
+    await add("김민지", "staff"); await add("한빛상회", "partner");
+    const names = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("[data-people-group]")].map(card => [card.getAttribute("data-people-group"), [...card.querySelectorAll("[data-person] [data-person-name]")].map(name => name.innerText.trim())])));
+    const got = await names();
+    if (JSON.stringify(got) !== JSON.stringify({ staff: ["김민지"], partner: ["한빛상회"] })) violations.push(`${width}px · 사람 · 더한 사람이 그 묶음에 보이지 않아요(${JSON.stringify(got)})`);
+    await check(page, "사람(두 명)", width); await screenRule(page, width, "사람(두 명)", "people");
+    await page.reload({ waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+    await page.waitForSelector("[data-person]", { timeout: 20000 }).catch(() => {});
+    if (JSON.stringify(await names()) !== JSON.stringify(got)) violations.push(`${width}px · 사람 · 새로 연 뒤에 사람이 남지 않았어요`);
+    await at412(page, width, mobile, async () => { await check(page, "사람(두 명 · 412)", 412); await screenRule(page, 412, "사람(두 명 · 412)", "people"); });
+    await page.evaluate(() => { const el = document.querySelector("[data-people-search] input"); if (!el) return; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "한빛"); el.dispatchEvent(new Event("input", { bubbles: true })); }); await sleep(300);
+    if (JSON.stringify(await names()) !== JSON.stringify({ staff: [], partner: ["한빛상회"] })) violations.push(`${width}px · 사람 · '한빛'으로 찾아도 걸러지지 않아요(${JSON.stringify(await names())})`);
+    await page.evaluate(() => { const el = document.querySelector("[data-people-search] input"); if (!el) return; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ""); el.dispatchEvent(new Event("input", { bubbles: true })); }); await sleep(300);
+    await page.evaluate(() => document.querySelector("[data-people-group=staff] [data-people-fold]")?.click()); await sleep(200);
+    if ((await names()).staff.length || (await page.evaluate(() => document.querySelector("[data-people-group=staff] [data-people-fold]")?.getAttribute("aria-expanded"))) !== "false") violations.push(`${width}px · 사람 · 직원 묶음을 접어도 줄이 남아 있어요`);
+    await page.evaluate(() => document.querySelector("[data-people-group=staff] [data-people-fold]")?.click()); await sleep(200);
+    for (const who of ["김민지", "한빛상회"]) {
+      await page.evaluate((n) => [...document.querySelectorAll("[data-person]")].find(row => row.querySelector("[data-person-name]")?.innerText.trim() === n)?.click(), who); await sleep(250);
+      await check(page, "사람(지우기 확인)", width);
+      await page.evaluate(() => document.querySelector("[data-people-remove]")?.click()); await sleep(300);
+    }
+    if (await page.$("[data-person]")) violations.push(`${width}px · 사람 · [지우기]를 눌러도 줄이 남아 있어요`);
+  }
+  // 보관함 — 합성 미리보기의 운영자 계정은 사업이 없어 '파일'이 빈 상태로 열린다
+  await page.goto(`${BASE}/plan/files`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  await page.waitForSelector("[data-files]", { timeout: 20000 }).catch(() => {});
+  if (!(await page.$("[data-files]"))) { violations.push(`${width}px · 보관함 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`); return; }
+  await page.waitForFunction(() => !document.querySelector("[data-files][aria-busy]"), { timeout: 15000 }).catch(() => {});
+  await check(page, "보관함(파일)", width); await measured(page, width, "보관함", "side", "/plan/files"); await screenRule(page, width, "보관함(파일)", "files");
+  await at412(page, width, mobile, async () => { await check(page, "보관함(412)", 412); await measured(page, 412, "보관함(412)", "side", "/plan/files"); await screenRule(page, 412, "보관함(412)", "files"); });
+  await page.evaluate(() => [...document.querySelectorAll("[data-files-segment] button")].find(b => b.innerText.trim() === "미디어")?.click()); await sleep(250);
+  if ((await page.evaluate(() => [...document.querySelectorAll("[data-files-segment] button")].find(b => b.getAttribute("aria-selected") === "true")?.innerText.trim())) !== "미디어") violations.push(`${width}px · 보관함 · [미디어]를 눌러도 바뀌지 않아요`);
+  await check(page, "보관함(미디어)", width); await screenRule(page, width, "보관함(미디어)", "files");
+  await page.evaluate(() => document.querySelector("[data-files-plus]")?.click()); await sleep(400);
+  await check(page, "보관함(만들기 시트)", width); await screenRule(page, width, "보관함(만들기 시트)", "sheet");
+  await at412(page, width, mobile, async () => { await check(page, "보관함(만들기 시트 · 412)", 412); await screenRule(page, 412, "보관함(만들기 시트 · 412)", "sheet"); });
+  await page.evaluate(() => document.querySelector("[data-files-scrim]")?.click()); await sleep(300);
+  if (await page.$("[data-files-sheet]")) violations.push(`${width}px · 보관함 · 막을 눌러도 만들기 시트가 닫히지 않아요`);
 }
 
 /*
@@ -658,7 +815,7 @@ try {
       await check(page, "사무실 주소 찾기(해외 법인 설립)", width);
     } else violations.push(`${width}px · 사무실 주소 찾기 · 검사 못 함: 업체 카드가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
     /*
-     * 자율 채팅(/plan/talk) — 운영자 계정(syn-1 · 미리보기에서만 켜져 있다)으로: 첫 대화 → 첫 말(질문 + 보기 칩) → 작업 카드 → 결과물 시트 → (휴대폰) 연결 끊김 · 저절로 다시 보내기 → 412px.
+     * 자율 채팅(/plan/talk) — 운영자 계정(syn-1 · 미리보기에서만 켜져 있다)으로: 첫 대화 → 첫 말(질문 · 보기 칩 없이 계획서 확인 카드) → 작업 카드 → 결과물 시트 → (휴대폰) 연결 끊김 · 저절로 다시 보내기 → 412px.
      * 입력칸 대비 · 375px 넘침에 더해, 장면마다 입력창이 열려 있는지(막히거나 가려지지 않는지) · 규칙 ⑨ 실측값을 본다(scripts/talk-screen.test.ts · scripts/talk-frame-measured.test.ts 의 화면 쪽).
      */
     {
@@ -690,12 +847,16 @@ try {
          */
         if (mobile) await consentCard(page, width, "자율 채팅(첫 말)");
         else { await sleep(2500); if (await page.$("dialog[data-ai-consent=ask]")) violations.push(`${width}px · 자율 채팅(첫 말) · 다른 기기에서 이미 동의한 계정인데 다시 물었어요`); }
-        await page.waitForSelector("[data-talk-choices] button", { timeout: 30000 }).catch(() => {});
-        if (!(await page.$("[data-talk-choices] button"))) violations.push(`${width}px · 자율 채팅(질문) · 첫 말 뒤에 질문과 보기 칩이 나오지 않았어요`);
+        // R-NOQ-1 — 접수 질문표 없음: 사업 문장 한 번 → 금액 질문 · 보기 칩 없이 다음 단계(계획서 확인 카드)
+        await page.waitForSelector("[data-talk-card=confirm-plan]", { timeout: 30000 }).catch(() => {});
+        await sleep(800);
+        const firstTurn = await page.evaluate(`({ plan: !!document.querySelector("[data-talk-card=confirm-plan]"), chips: document.querySelectorAll("[data-talk-choices] button").length, said: [...document.querySelectorAll("[data-talk-message=assistant]")].map(el => el.innerText).join(" ") })`);
+        if (!firstTurn.plan) violations.push(`${width}px · 자율 채팅(첫 말) · 사업 문장 뒤에 바로 다음 단계(계획서 확인 카드)가 나오지 않았어요`);
+        if (firstTurn.chips || /(얼마|예산|금액|몇\s*시간)[^.?!]*\?/.test(firstTurn.said)) violations.push(`${width}px · 자율 채팅(첫 말) · 금액 질문이나 보기 칩이 나왔어요(접수 질문표는 없어요)`);
         // 규칙 ⑨ — 실측값(빈 입력창일 때 잰다)
         await measured(page, width, "자율 채팅(대화 중)");
         await talkSay("이 말은 아직 보내지 않은 글이에요");
-        await talkCheck("자율 채팅(질문 + 보기 칩)");
+        await talkCheck("자율 채팅(첫 말 → 계획서 카드)");
         await talkClear();
         await talkSay("사업자등록 해 줘"); await talkSend();
         await page.waitForSelector("[data-talk-card=task]", { timeout: 30000 }).catch(() => {});
@@ -1147,6 +1308,8 @@ try {
       if (await page.evaluate(`document.querySelector("[data-my-back]")?.getAttribute("href")`) !== "/plan/my") violations.push(`${at}px · 내 설정 › 하위 화면 · ← 가 내 설정으로 가지 않아요`);
     }
     if (mobile) await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
+    // 규칙 ⑬ — 375(또는 틀 안 430) 화면으로 돌린 뒤 한 번. 412 는 함수 안에서 따로 잰다(위 375 · 412 반복 안에 두면 412 화면을 375 로 잰다)
+    await peopleAndFiles(page, width, mobile);
     await context.close();
   }
 } finally { await browser.close(); }

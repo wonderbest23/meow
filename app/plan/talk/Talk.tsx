@@ -131,7 +131,7 @@ function Conversation() {
    * 확인 전에는 지난 대화를 그리지 않는다(같은 기기를 쓰는 다른 계정의 대화가 잠깐이라도 보이지 않게). 없는 사업 · 남의 사업이면 그 기록을 지우고 새 대화로.
    */
   useEffect(() => {
-    // 둘러보기 [시작](?task=) · 사례(?showcase=)는 입력창 초안, 알림 [확인하기](?run=)는 그 작업 — 다른 주소 바꾸기보다 먼저 꺼내고 주소에서 지운다(새로 고침 · 뒤로 가기로 다시 넣지 않게)
+    // 둘러보기 [시작](?task=) · 사례(?showcase=) · 사람 · 보관함 탭(?ask=)은 입력창 초안, 알림 [확인하기](?run=)는 그 작업 — 다른 주소 바꾸기보다 먼저 꺼내고 주소에서 지운다(새로 고침 · 뒤로 가기로 다시 넣지 않게)
     const opened = takeTalkOpen(window);
     if (opened.draft) setDraft(opened.draft);
     if (opened.runId) setOpenRun(opened.runId);

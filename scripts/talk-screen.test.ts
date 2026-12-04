@@ -68,7 +68,7 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(/useAgentWorkRun\(/.test(cards) && /export function useAgentWorkRun\(/.test(remote) && /layout="inline"/.test(remote.slice(remote.indexOf("export function useAgentWorkRun("))), "자율 채팅의 일 카드는 채팅 안 펼침으로 연다");
   assert.ok(!/<dialog|showModal/.test(talk + cards), "자율 채팅 화면에는 dialog 가 없다(시트도 대화 위에 올라오는 영역)");
   assert.ok(/talkPageGate\(\)/.test(page) && /notFound\(\)/.test(page), "화면도 같은 문을 지난다(꺼져 있으면 없는 화면)");
-  assert.ok(/pathname\.startsWith\("\/plan\/talk"\)/.test(read("app/plan/PlanShell.tsx")), "자율 채팅은 화면 틀을 스스로 그린다");
+  assert.ok(/onTalkFrame\(pathname\)/.test(read("app/plan/PlanShell.tsx")), "자율 채팅은 화면 틀을 스스로 그린다(대화 틀 주소 표 — lib/talk/entry.ts)");
 }
 
 // ── 3) 카드마다 단추 하나 ──
@@ -139,10 +139,10 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.deepEqual(talkHistory(messages), [{ role: "user", text: "사업자등록 해 줘" }, { role: "assistant", text: "준비했어요.\n(화면에 보여 준 카드: 사업자등록 값 요약)" }], "AI 에게는 글만 — 카드는 한 줄로, 실패 안내는 빼고");
   assert.ok(talkHistory([{ id: "4", role: "assistant", text: "", at: 4, cards: [cleanTalkCard({ ...task, outcome: { status: "done", line: "접수했어요", label: "접수 번호", value: "OS-1" } })!] }])[0].text.includes("작업 결과: 사업자등록 — 접수했어요 · 접수 번호 OS-1"), "끝난 작업은 결과를 적어 보낸다");
 
-  const business = (over: Partial<TalkBusiness>): TalkBusiness => ({ planId: "p", title: "달빛", revision: 1, known: [], guessed: [], open: [], keys: [], hasDirection: false, hasPlan: false, ready: true, ...over });
+  const business = (over: Partial<TalkBusiness>): TalkBusiness => ({ planId: "p", title: "달빛", revision: 1, known: [], guessed: [], keys: [], hasDirection: false, hasPlan: false, ready: true, ...over });
   assert.equal(talkResume(null), null);
-  assert.deepEqual(talkResume(business({ open: [{ key: "budget", label: "준비 예산", question: "?", choices: [] }] })), { done: "사업 내용을 적어 뒀어요", next: "준비 예산 정하기", say: "이어서 정할게요" });
-  assert.deepEqual(talkResume(business({})), { done: "사업 내용을 다 정했어요", next: "사업계획서 만들기", say: "사업계획서 만들어 줘" });
+  // 질문 차례('이어서 정할게요')는 없다 — 사업을 적었으면 다음은 계획서(말하지 않은 칸은 짐작으로 둔다)
+  assert.deepEqual(talkResume(business({ guessed: [{ label: "주요 고객", value: "직장인", guess: true }] })), { done: "사업 내용을 적어 뒀어요", next: "사업계획서 만들기", say: "사업계획서 만들어 줘" });
   assert.deepEqual(talkResume(business({ hasPlan: true })), { done: "사업계획서까지 만들었어요", next: "사업자등록", say: "사업자등록 해 줘" });
   assert.ok(/data-talk-resume/.test(talk) && talk.split("<AppButton").length - 1 === 1, "다시 들어왔을 때: 한 줄 + 단추 하나");
   assert.ok(!/STARTERS|data-talk-starters/.test(talk) && /\[\.\.\.introMessages\(introAt\), \.\.\.messages\]/.test(talk), "빈 화면 · 예시 칩 대신 첫 대화(인사 · 할 수 있는 일 · 자율 단계 선택지 — 참고 앱 실측 3-12)");
