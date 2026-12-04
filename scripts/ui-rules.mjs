@@ -10,7 +10,9 @@
  *      카카오 로그인 단추는 맨 위 창에서 이동한다. 그래서 1440px 의 ②③④ 는 '틀 안 430px' 화면을 본다(lib/client/phone-frame.ts · scripts/phone-frame.test.ts).
  *   ⑥ 첫 대화 전 AI 국외 이전 동의 카드(2026-12-04) — 첫 말을 보내면 AI 로 가기 전에 카드가 뜨고, 그동안 AI 길 요청은 나가지 않는다. 375px 넘침 없음.
  *      받는 곳 · 나라 · 항목이 보인다. [동의하지 않음]을 눌러도 화면이 깨지지 않는다(입력창이 남는다). 철회하면 다시 묻는다(scripts/ai-transfer-consent.test.ts 의 화면 쪽).
- *   ⑦ 대화 입구(2026-12-04 사장님: "대화 기능도 API는 다 추가해 놓고 왜 없냐") — 운영자는 /plan 을 처음 열면 대화로 가고 휴대폰 프로필 시트 첫 줄이 '대화', 손님은 /plan · 시트가 그대로(scripts/talk-entry.test.ts 의 화면 쪽).
+ *   ⑦ 첫 화면(2026-12-04 참고 사이트 구조) — 바닥글 법정 표기가 펼쳐져 다 보이고, 본문 링크는 열리는 화면 · 있는 구간으로만 가며, 틀 없이 연 1440px 넓은 화면도 넘침이 없다.
+ *      배경 값 그대로 · 링크 경로 파일은 scripts/home-landing-rules.test.ts(신뢰성 시험)가 본다.
+ *   ⑧ 대화 입구(2026-12-04 사장님: "대화 기능도 API는 다 추가해 놓고 왜 없냐") — 운영자는 /plan 을 처음 열면 대화로 가고 휴대폰 프로필 시트 첫 줄이 '대화', 손님은 /plan · 시트가 그대로(scripts/talk-entry.test.ts 의 화면 쪽).
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -206,6 +208,47 @@ try {
       if (!caught.some(line => line.includes("대비"))) violations.push(`${width}px · 검사기 확인 · 검은 글씨를 넣었는데 대비 위반을 못 잡았어요`);
       if (!caught.some(line => line.includes("넘침"))) violations.push(`${width}px · 검사기 확인 · 넘친 줄을 넣었는데 넘침 위반을 못 잡았어요`);
       seenScreens.pop();
+    }
+    /*
+     * 규칙 ⑦ 첫 화면(2026-12-04 참고 사이트 구조로 다시 짬) — 바닥글 법정 표기(사업자 정보 항목 · 통신판매업 · 약관 링크 · 저작권)가 실제 화면에 펼쳐져 있고,
+     * 첫 화면 본문의 링크는 있는 화면으로 가며(404 없음) 같은 쪽 구간(#intro 등)이 있다. 1440px 은 틀 안(430px) 화면을 본다.
+     * 넓은 화면을 틀 없이 여는 경우(아이폰 표시 · 1440px 그대로)도 가로 넘침을 따로 본다.
+     */
+    {
+      const home = await page.evaluate(`(() => {
+        const footer = document.querySelector("footer.home-footer");
+        const links = [...document.querySelectorAll("main a[href]")].filter(a => !a.closest("footer") && !a.closest(".site-header")).map(a => a.getAttribute("href"));
+        return { text: footer ? footer.innerText : "", open: !!document.querySelector("details.home-footer-details[open]"), footerLinks: footer ? [...footer.querySelectorAll("a[href]")].map(a => a.getAttribute("href")) : [], links, ids: [...document.querySelectorAll("[id]")].map(el => el.id) };
+      })()`).catch(() => null);
+      if (!home) violations.push(`${width}px · 첫 화면 · 검사 못 함`);
+      else {
+        for (const label of ["상호", "대표", "사업자등록번호", "통신판매업", "주소", "사이트", "호스팅", "© 2026 오늘창업"]) if (!home.text.includes(label)) violations.push(`${width}px · 첫 화면 바닥글 · '${label}' 이 안 보여요`);
+        if (!home.open) violations.push(`${width}px · 첫 화면 바닥글 · 사업자 정보가 접혀 있어요(처음부터 펼쳐 둔다)`);
+        for (const href of ["/business-info", "/privacy", "/ai-notice", "/terms", "/refund"]) if (!home.footerLinks.includes(href)) violations.push(`${width}px · 첫 화면 바닥글 · ${href} 링크가 없어요`);
+        if (home.links.length < 8) violations.push(`${width}px · 첫 화면 · 본문 링크가 너무 적어요(${home.links.length}개) — 구간이 안 그려졌을 수 있어요`);
+        for (const href of new Set(home.links)) {
+          if (href.startsWith("#")) { if (!home.ids.includes(href.slice(1))) violations.push(`${width}px · 첫 화면 · ${href} 구간이 없어요`); continue; }
+          if (/^https:\/\/apps\.apple\.com\//.test(href)) continue;
+          if (!href.startsWith("/")) { violations.push(`${width}px · 첫 화면 · 모르는 바깥 링크 ${href}`); continue; }
+          const status = await fetch(`${BASE}${href}`, { redirect: "manual" }).then(response => response.status).catch(() => 0);
+          if (!status || status >= 400) violations.push(`${width}px · 첫 화면 · ${href} 가 열리지 않아요(${status})`);
+        }
+      }
+      seenScreens.push(`첫 화면 바닥글 · 링크@${width}`);
+      if (!mobile) {
+        const wide = await context.newPage();
+        await wide.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
+        await wide.setViewport({ width, height: 900 });
+        await wide.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await sleep(1500);
+        // 틀 검사(⑤)는 빼고 화면 안 검사(대비 · 넘침)만 — 아이폰 표시라 틀이 없는 것이 맞다
+        const screen = "첫 화면(틀 없는 넓은 화면)";
+        await wide.evaluate(() => document.querySelectorAll("nextjs-portal").forEach(el => el.remove())).catch(() => {});
+        const found = await wide.evaluate(CHECK(width)).catch(error => [{ rule: "검사 실패", what: screen, detail: String(error).slice(0, 120) }]);
+        for (const item of found) violations.push(`${width}px · ${screen} · ${item.rule}: ${item.what} — ${item.detail}`);
+        seenScreens.push(`${screen}@${width}`);
+        await wide.close();
+      }
     }
     /*
      * 규칙 ⑤ 의 나머지 — 주소 따라가기 · 뒤로 가기 · 새로 고침 · 카카오 단추(맨 위 창 이동) · /admin(틀 없음) · 다른 출처의 iframe 삽입(거절).
