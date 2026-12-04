@@ -34,6 +34,7 @@ import { readPicked, type PickedAttachment } from "./talk-attach";
 import frame from "./frame.module.css";
 import { TalkMic } from "./TalkVoice";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
+import { useTalkLiveEvents } from "../../../lib/talk/live-events-client";
 import styles from "./talk.module.css";
 
 /*
@@ -136,6 +137,8 @@ function Conversation({ extras }: { extras: boolean }) {
     // 다른 기기에서 한 대화를 처음 받았다 — 이어 하기 한 줄을 이제 보인다
     if (!saved.length && merged.length && resumeLine && !busy.current && !queue.current.length) setResume(resumeLine);
   }, []);
+  // 실시간 통로(TALK_EVENTS_ENABLED · 운영자 — lib/talk/live-events.ts): 다른 기기 · 서버에서 대화가 바뀌면 서버 기록과 다시 합친다(꺼져 있으면 요청 한 번 뒤 그만)
+  useTalkLiveEvents(ready ? planId ?? "new" : null, () => { if (!busy.current) void syncServer(plan.current, all.current); });
   const patch = useCallback((id: string, change: (message: TalkMessage) => TalkMessage) => update((current) => current.map((message) => (message.id === id ? change(message) : message))), [update]);
 
   /*
