@@ -123,11 +123,13 @@ assert.equal(agentChatReply("사업자등록 해 줘", "plan-1")?.remote?.recipe
 {
   const soon = catalogConnections();
   const total = CONNECTION_CATALOG.reduce((sum, group) => sum + group.items.length, 0);
-  assert.ok(total >= 180, `참고 앱 목록(카드사 빼고) — ${total}`);
-  assert.ok(soon.every((item) => item.status === "soon" && item.reason === CATALOG_SOON_REASON), "모두 준비 중");
+  assert.ok(total >= 186, `참고 앱 목록 — ${total}`);
+  const cards = soon.filter((item) => /card$/.test(item.id));
+  assert.equal(cards.length, 6, "카드사 6곳");
+  assert.ok(cards.every((item) => item.status === "blocked" && !item.saves && /맡지 않아요/.test(item.reason ?? "")), "카드사는 연결 불가 줄(명세 03 ④-5)");
+  assert.ok(soon.filter((item) => !/card$/.test(item.id)).every((item) => item.status === "soon" && item.reason === CATALOG_SOON_REASON), "나머지는 준비 중");
   assert.ok(soon.every((item) => !findConnection(item.id)), "있는 연결과 겹치지 않음");
   assert.equal(new Set(soon.map((item) => item.id)).size, soon.length, "같은 id 한 번");
-  assert.ok(!soon.some((item) => /card$/.test(item.id)), "카드사 묶음은 넣지 않는다(명세 03 ④-5)");
   assert.ok(soon.filter((item) => item.category === "gov").every((item) => !item.saves), "공공기관은 로그인 상태를 저장하지 않는다");
   assert.ok(soon.some((item) => item.id === "yogiyo") && soon.some((item) => item.id === "airbnb"));
   for (const item of soon) assert.equal(connectionStartable(findConnection(item.id)), false, `${item.id} 은 시작할 수 없다`);
