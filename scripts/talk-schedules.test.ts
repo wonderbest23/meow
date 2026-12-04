@@ -515,7 +515,7 @@ async function main() {
     assert.deepEqual([...SCHEDULE_ACTIONS], ["create_scheduled_action", "toggle_scheduled_action", "delete_scheduled_action"]);
     const page = read("app/plan/my/alerts/page.tsx");
     assert.match(page, /gate\.operator && scheduleEnabled\(\) \? await noticeSettingsServer\(\)\.read\(identity\.ownerHash\)/);
-    assert.match(page, /<WorkAlerts initial=\{workAlerts\}>\{scheduleAlerts !== null \? <ScheduleAlertSwitch initial=\{scheduleAlerts\} \/> : null\}<\/WorkAlerts>/, "같은 묶음 안의 한 줄(묶음 사이 간격이 실측대로)");
+    assert.match(page, /<WorkAlerts initial=\{workAlerts\}>\{scheduleAlerts !== null \? <ScheduleAlertSwitch initial=\{scheduleAlerts\} \/> : null\}(\{promo !== null \? <PromoAlertSwitch initial=\{promo\} \/> : null\})?<\/WorkAlerts>/, "같은 묶음 안의 한 줄(묶음 사이 간격이 실측대로)");
     const row = read("app/plan/my/ScheduleAlertSwitch.tsx");
     assert.match(row, /className=\{styles\.pill\}/, "같은 화면의 실측 알약 줄 모양");
     assert.match(row, /JSON\.stringify\(\{ system_owned_actions: next \}\)/);

@@ -14,6 +14,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // 받은 알림 다루기(다른 계정 것 · 앱이 앞에 있을 때는 띄우지 않음, 누르면 우리 사이트 주소만) — OneulPushPlugin.swift
         UNUserNotificationCenter.current().delegate = OneulPushCenter.shared
+        // 광고 알림의 [광고성 정보 수신거부] 단추(참고 앱 category=ad_notice — 구현(앱 코드: n10.java:478–480))
+        OneulPushCenter.registerCategories()
         // 홈 화면 위젯이 읽는 스냅숏(대화 상대 이름 · 얼굴)
         OneulPushPlugin.writeWidgetSnapshot()
         #if DEBUG
@@ -35,6 +37,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         NotificationCenter.default.post(name: .oneulPushToken, object: nil)
+    }
+
+    /// 조용한 푸시(content-available) — 다른 기기에서 읽음(그 대화 알림 지우기) · 금고 사건(웹 화면이 금고를 다시 읽음). 서버 꾸러미: lib/push/payload.ts
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        OneulPushCenter.handleSilent(userInfo) { completionHandler($0 ? .newData : .noData) }
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

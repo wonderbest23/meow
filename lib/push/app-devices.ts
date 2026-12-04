@@ -66,10 +66,16 @@ export interface PushDeviceStore {
   markDisplay(userId: string, deviceId: string, displayId: string, stamp: number, content: TaskProgressContent, ended: boolean): Promise<void>;
   /** 그 기기의 진행 중 표시(끝나지 않은 것) */
   openDisplays(userId: string, deviceId: string): Promise<ProgressDisplay[]>;
+  /** 운영자 공지 · 광고 — 꺼지지 않은 앱 기기 전부(광고는 promo_ok 인 기기만). 한 번에 최대 limit 대 */
+  everyone(filter: { promoOnly: boolean; limit: number }): Promise<PushDevice[]>;
+  /** 광고 받기 동의 — 그 계정의 앱 기기 전부(동의는 계정 단위로 받는다) */
+  setPromo(userId: string, ok: boolean): Promise<number>;
+  promoOf(userId: string): Promise<boolean>;
 }
 
 export function memoryPushStore(): PushDeviceStore {
   let devices: PushDevice[] = [];
+  const promo = new Set<string>();
   let displays: ProgressDisplay[] = [];
   const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   return {
@@ -99,6 +105,9 @@ export function memoryPushStore(): PushDeviceStore {
       found.stamp = stamp; found.content = copy(content); found.endedAt = ended ? new Date().toISOString() : null;
     },
     async openDisplays(userId, deviceId) { return copy(displays.filter((item) => item.userId === userId && item.deviceId === deviceId && !item.endedAt && item.content)); },
+    async everyone({ promoOnly, limit }) { return copy(devices.filter((device) => !device.disabledAt && (!promoOnly || promo.has(device.userId))).slice(0, limit)); },
+    async setPromo(userId, ok) { if (ok) promo.add(userId); else promo.delete(userId); return devices.filter((device) => device.userId === userId).length; },
+    async promoOf(userId) { return promo.has(userId); },
   };
 }
 
@@ -147,6 +156,23 @@ export function supabasePushStore(db: SupabaseClient): PushDeviceStore {
       const result = await db.from("push_progress_displays").select("device_id,display_id,user_id,activity_token,stamp,content,ended_at").eq("user_id", userId).eq("device_id", deviceId).is("ended_at", null).not("content", "is", null);
       check(result.error);
       return ((result.data ?? []) as DisplayRow[]).map(display);
+    },
+    async everyone({ promoOnly, limit }) {
+      let query = db.from("push_devices").select("device_id,user_id,platform,token,start_token,app_build,task_progress,content_hidden,account_tag,disabled_at").in("provider", [...APP_PROVIDERS]).is("disabled_at", null);
+      if (promoOnly) query = query.eq("promo_ok", true);
+      const result = await query.limit(limit);
+      check(result.error);
+      return ((result.data ?? []) as DeviceRow[]).map(device);
+    },
+    async setPromo(userId, ok) {
+      const result = await db.from("push_devices").update({ promo_ok: ok }, { count: "exact" }).eq("user_id", userId).in("provider", [...APP_PROVIDERS]);
+      check(result.error);
+      return result.count ?? 0;
+    },
+    async promoOf(userId) {
+      const result = await db.from("push_devices").select("promo_ok").eq("user_id", userId).in("provider", [...APP_PROVIDERS]).eq("promo_ok", true).limit(1);
+      check(result.error);
+      return (result.data ?? []).length > 0;
     },
   };
 }
