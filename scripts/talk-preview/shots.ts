@@ -11,7 +11,7 @@ import { inPhoneFrame } from "../phone-frame-preview/view";
  * 자율 채팅(/plan/talk)을 처음부터 끝까지 진짜로 누른다(크롬 필요 · PR 검사에는 넣지 않는다) — 합성 미리보기(가짜 로그인 · 가짜 AI · 메모리 DB)와
  * 약속 모양의 가짜 작업 서버(scripts/agent-remote-preview/fake-runner.ts — 가짜 두뇌 · 가짜 신청 사이트)를 띄우고 375px 휴대폰 화면에서:
  *   빈 화면 → 사업을 한 문장으로 → (답을 기다리는 동안 딴 질문을 보내 줄 세우기) → AI 답 + 보기 칩 → 답하고 '다시 돌아와서' → 칩으로 답 →
- *   "사업자등록 해줄수있어?" → 값 요약 카드 → [시작하기] → 대화 안에서 브라우저 카드가 펼쳐짐(팝업 없음) → 카드 안에서 터치 · 글자 입력으로 로그인 →
+ *   "사업자등록 해줄수있어?" → (시작 단추 없이) 대화 안에서 브라우저 카드가 펼쳐짐(팝업 없음) → 카드 안에서 터치 · 글자 입력으로 로그인 →
  *   [다 했어요] → 진행 중 접힘(상태 한 줄 · [화면 보기]) → 제출 차례에 다시 펼침 → 제출 → 완료 카드 → 새로 열어도 이어짐 → 계획서 확인 카드 → 결과물 시트.
  *   그동안 입력창이 계속 쓸 수 있는지(막히거나 가려지지 않는지) 장면마다 본다. 작은 휴대폰(340px)에서는 [확대](1배) 상태로 눌러 좌표가 맞는지, 1440px 도 한 번.
  * 열쇠는 실행할 때마다 새로 만든 일회용 값을 자식 프로세스 환경으로만 넘긴다. 실제 AI · 유료 서비스 · 운영 서버를 부르지 않는다.
@@ -144,18 +144,10 @@ async function main() {
     await settled(page, 4);
     assert.ok(/정해 둘게요/.test((await turns(page))[3]));
 
-    // 사업자등록 해줄수있어? → 값 요약 카드 + [시작하기]
+    // 사업자등록 해줄수있어? → 시작 단추 없이 바로 대화 안에서 브라우저 카드가 돈다(팝업 없음)
     await say(page, "사업자등록 해줄수있어?");
-    await until("작업 카드", () => page.$("[data-talk-card=task] [data-talk-start]"));
-    await settled(page, 5);
-    const rows = await page.$$eval("[data-talk-card=task] dl > div", (els) => els.map((el) => ({ name: el.querySelector("dt")?.textContent ?? "", value: el.querySelector("dd")?.textContent ?? "" })));
-    assert.deepEqual(rows.map((row) => row.name), ["상호", "업종", "개업일"], "값 요약 세 줄");
-    assert.ok(rows[2].value.includes("짐작"), "짐작한 값에 표시");
-    assert.equal(runner.inner.runs.size, 0, "카드를 보여 준 것만으로는 아무 작업도 시작되지 않는다");
+    await until("일 카드", () => page.$("[data-talk-card=work]"));
     await check(page, "05-task-card");
-
-    // [시작하기] → 팝업이 아니라 대화 안에서 브라우저 카드가 펼쳐진다
-    await clickText(page, "시작하기", "[data-talk-card=task]");
     await waitStatus(page, "needs_human"); await sleep(1500);
     const shape = await cardShape(page);
     assert.equal(shape.layout, "inline"); assert.ok(shape.open && shape.inThread, "카드가 대화 흐름 안에서 펼쳐진다");
@@ -219,7 +211,7 @@ async function main() {
     await until("지난 대화", () => page.$("[data-talk-message=user]"));
     assert.equal(page.url(), planUrl, "사업 번호 없이 들어와도 이야기하던 사업으로 이어진다");
     assert.ok((await turns(page)).length >= 6, "지난 대화가 그대로");
-    const kept = await page.$eval("[data-talk-card=task][data-outcome=done]", (el) => ({ text: (el as HTMLElement).innerText, buttons: el.querySelectorAll("button").length }));
+    const kept = await page.$eval("[data-talk-card=work][data-outcome=done]", (el) => ({ text: (el as HTMLElement).innerText, buttons: el.querySelectorAll("button").length }));
     assert.ok(kept.text.includes(runner.inner.fake!.submissions[0].receipt) && kept.text.includes("완료") && kept.buttons === 0, `끝난 작업은 완료 카드로 남는다(접수 번호 포함, 다시 시작 단추 없음) — ${kept.text}`);
     const resume = await until("이어 하기 줄", () => page.$eval("[data-talk-resume]", (el) => ({ text: (el as HTMLElement).innerText, buttons: el.querySelectorAll("button").length })));
     assert.ok(resume.text.includes("여기까지 했어요") && resume.text.includes("다음은") && resume.buttons === 1, `여기까지 / 다음 + 단추 하나 — ${resume.text}`);
@@ -260,8 +252,7 @@ async function main() {
       await until("빈 화면", () => small.$("[data-talk=empty] h1"));
       await say(small, "동네 반찬가게를 하고 싶어요"); await settled(small, 1);
       await say(small, "사업자등록 해 줘");
-      await until("작업 카드", () => small.$("[data-talk-card=task] [data-talk-start]"));
-      await clickText(small, "시작하기", "[data-talk-card=task]");
+      await until("작업 카드", () => small.$("[data-talk-card=work]"));
       await waitStatus(small, "needs_human"); await sleep(1500);
       const zoom = await until("[확대] 토글", () => small.$("[data-agent-run-zoom]"), 10_000);
       const before = await small.$eval("[data-agent-run-card] [data-live] img", (el) => el.getBoundingClientRect().width);
@@ -279,7 +270,7 @@ async function main() {
       assert.equal(runner.inner.fake!.logins.count, logins + 1, "확대하고 밀어 옮긴 상태에서도 누른 좌표가 정확하다(로그인 성공)");
       await small.$eval("[data-agent-run-zoom]", (el) => (el as HTMLElement).click()); await sleep(200);
       assert.equal(await small.$eval("[data-agent-run-zoom]", (el) => el.textContent?.trim()), "확대");
-      // 이 작업을 멈춘다 — 같은 계정의 작업이 돌고 있으면 다음 [시작하기]는 그 작업에 다시 붙는다(한 계정에 작업 하나)
+      // 이 작업을 멈춘다 — 같은 계정의 작업이 돌고 있으면 다음 일은 그 작업에 다시 붙는다(한 계정에 작업 하나)
       await fetch(`http://127.0.0.1:${INNER_PORT}/runs/${[...runner.inner.runs.keys()].at(-1)}/stop`, { method: "POST" });
       await waitStatus(small, "stopped");
       await small.browserContext().close();
@@ -301,9 +292,8 @@ async function main() {
       await check(wide, "40-pc-empty", 1440);
       await say(wide, FIRST); await settled(wide, 1);
       await say(wide, "사업자등록 해 줘");
-      await until("작업 카드", () => wide.$("[data-talk-card=task] [data-talk-start]"));
+      await until("작업 카드", () => wide.$("[data-talk-card=work]"));
       await check(wide, "41-pc-task-card", 1440);
-      await clickText(wide, "시작하기", "[data-talk-card=task]");
       await waitStatus(wide, "needs_human"); await sleep(1500);
       assert.equal((await cardShape(wide)).dialogs, 0, "PC 에서도 팝업 없이 대화 안에서");
       const fill = await wide.$eval("[data-agent-run-card] [data-live] img", (el) => { const image = el.getBoundingClientRect(), room = el.closest("[data-live-room]")!.getBoundingClientRect(); return { image: Math.round(image.width), room: Math.round(room.width), natural: (el as HTMLImageElement).naturalWidth }; });
@@ -317,7 +307,7 @@ async function main() {
       await check(dark, "50-dark-empty");
       await say(dark, FIRST); await settled(dark, 1);
       await say(dark, "사업자등록 해 줘");
-      await until("작업 카드", () => dark.$("[data-talk-card=task] [data-talk-start]")); await settled(dark, 2);
+      await until("작업 카드", () => dark.$("[data-talk-card=work]")); await settled(dark, 2);
       await check(dark, "51-dark-thread");
       await dark.browserContext().close();
     }

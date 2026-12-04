@@ -1,11 +1,20 @@
 /*
  * 자율 채팅 화면 ↔ 서버가 주고받는 모양(둘 다 이 파일만 본다). 서버는 상태를 두지 않는다 — 대화 기록은 손님 기기에 사업별로 둔다(lib/talk/storage.ts).
- *   화면 → 서버   POST /api/talk { planId?, message, history: [{ role, text }], shown?: [바로 앞 차례의 보기 칩] }
- *   서버 → 화면   한 줄에 JSON 하나(NDJSON): text(글 조각) · card(카드) · choices(보기 칩) · plan(사업이 생겼거나 이름이 바뀜) · done(끝) · error
+ *   화면 → 서버   POST /api/talk { planId?, message, history: [{ role, text }], shown?: [바로 앞 차례의 보기 칩], runId?: 지금 돌고 있는 서버 작업 }
+ *   서버 → 화면   한 줄에 JSON 하나(NDJSON): activity(지금 하는 일 한 줄) · text(글 조각) · card(카드) · choices(보기 칩) · plan(사업이 생겼거나 이름이 바뀜) · done(끝) · error
+ *   activity      { state: thinking | tool | retrying, label } — 쌓이지 않고 바뀌는 한 줄. label 은 도구 표의 쉬운 한국어(lib/talk/tools.ts 의 activity)뿐이다.
+ *                 화면은 글 조각이 오거나 차례가 끝나면 지운다. 모르는 state 가 오면 지운다
  * 카드는 도구 결과로만 생긴다(AI 가 말로 단추를 지어내지 않는다). 카드마다 제목 · 한 줄 · 단추 하나.
  */
 export type TalkRow = { label: string; value: string; guess?: boolean };
 export type TalkCard =
+  /**
+   * 일 카드 — 말 한마디로 시작한 서버 작업(lib/talk/tools.ts start_work). 시작 단추가 없다: 카드가 나올 때 일은 이미 시작됐다(runId).
+   * 본인확인이 필요한 일만 runId 없이 나와 전용 입력 카드를 한 번 거친 뒤 화면이 시작한다(identity). 값은 이 카드 · 대화에 없다.
+   * at: 이 카드에서 손님에게 마지막으로 무슨 일이 있었던 때(새 승인 요청 · 끝) — 화면이 대화를 시간 순서대로 놓는 데 쓴다
+   */
+  | { kind: "work"; id: string; planId?: string; title: string; line: string; goal: string; startUrl?: string; recipeId?: string; runId?: string; identity?: { app: string }; at?: number; outcome?: TalkTaskOutcome }
+  /** (예전 대화에 남은 카드) 값 요약 — 지금은 만들지 않는다. 화면은 시작 단추 없이 내용만 보인다 */
   /** 작업 카드 — 대신 해 드리는 일의 값 요약. startable 이면 [시작하기](채팅 안에서 서버 브라우저가 펼쳐진다), 아니면 [넣을 내용 보기] */
   | { kind: "task"; id: string; planId: string; recipeId: string; title: string; line: string; rows: TalkRow[]; startable: boolean; href: string; /** 본인확인이 있는 일 — [시작하기]를 누르면 전용 입력 카드가 이름 · 생년월일 · 휴대폰 번호를 한 번 받는다(이미 맡겼으면 건너뛴다). 값은 이 카드 · 대화에 없다 */ identity?: { app: string }; /** 서버 작업이 끝난 뒤의 결과 — 화면이 적어 둔다(새로 열어도 완료 카드로 남는다) */ outcome?: TalkTaskOutcome }
   /** 확인 카드 — 비용이 큰 일은 손님이 단추를 눌러야 시작한다 */
@@ -15,7 +24,9 @@ export type TalkCard =
 export type TalkResultKind = "plan" | "direction" | "tasks";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
 
+export type TalkActivityState = "thinking" | "tool" | "retrying";
 export type TalkEvent =
+  | { type: "activity"; state: TalkActivityState; label: string }
   | { type: "text"; text: string }
   | { type: "card"; card: TalkCard }
   | { type: "choices"; options: string[] }
@@ -27,7 +38,7 @@ export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 
 export type TalkHistoryTurn = { role: "user" | "assistant"; text: string };
 /** shown: 바로 앞 AI 차례에 화면에 보인 보기 칩(같은 보기를 잇달아 내지 않으려고 함께 보낸다) */
-export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[] };
+export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string };
 
 /** 손님 기기에 남기는 말 하나 */
 export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean };

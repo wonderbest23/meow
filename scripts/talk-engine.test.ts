@@ -27,7 +27,7 @@ import { TALK_TOOLS, readyTools, saidByFounder, toolDefinitions, type TalkTool, 
  * 1) 문 걸기: 꺼짐 404 · 로그인 안 함 401 · 운영자 아님 403 — AI 연결 · 한도 카운터를 건드리기 전에
  * 2) 비용 안전장치: 하루 말 횟수 · 사업별 비용 상한 · 걸음 상한 · 사용량 기록(llm_usage 에 kind talk)
  * 3) 지침은 표에서 조립된다: 일을 하나 더하면 · 도구를 하나 열면 따라 바뀐다. 규칙 문장에 일 이름이 없다
- * 4) 도구: save_facts 는 손님이 말한 것만(근거 구절) · 개인 식별 정보 거절 · prepare_task 는 카드만(시작 없음) · 준비 중인 일은 카드 없음 ·
+ * 4) 도구: save_facts 는 손님이 말한 것만(근거 구절) · 개인 식별 정보 거절 · start_work 는 서버 브라우저가 꺼진 계정에서 아무것도 시작하지 않는다(넣을 내용 카드만) · 준비 중인 일은 카드 없음 ·
  *         make_plan 은 확인 카드만(작성 시작 없음) · 자리만 있는 도구는 AI 에게 주지 않고, 불러도 실행하지 않는다
  * 5) 요청 모양: 지침 끝과 대화 끝에 캐시 표시 · 도구 입력 조각 받기 · 대화 기록은 글만(개인 식별 정보 모양은 가린다)
  */
@@ -112,7 +112,7 @@ async function main() {
     const system = talkSystemPrompt();
     assert.ok(system.startsWith(TALK_RULE_MARK), "규칙 표가 맨 앞");
     for (const rule of TALK_RULES) assert.ok(system.includes(rule.text), `규칙 ${rule.id}`);
-    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "ask", "cards", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서");
+    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "ask", "cards", "work", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서");
     assert.ok(system.includes(AGENT_SERVICE_MARK) && system.includes(REQUEST_FIRST_RULE), "할 수 있는 일 표와 '부탁 먼저'는 기존 것을 그대로 쓴다");
     assert.ok(system.indexOf(REQUEST_FIRST_RULE) > system.indexOf(AGENT_SERVICE_MARK), "'부탁 먼저'는 표 다음");
     assert.equal(system, talkSystemPrompt(), "같은 표면 글자까지 같다(캐시가 걸린다)");
@@ -131,7 +131,7 @@ async function main() {
     const [readyPart, soonPart] = brief.split("[준비 중인 도구");
     for (const tool of TALK_TOOLS) assert.ok((tool.status === "ready" ? readyPart : soonPart).includes(`- ${tool.name} | `), `${tool.name} 은 ${tool.status} 쪽에`);
     assert.deepEqual(TALK_TOOLS.filter((tool) => tool.status === "soon").map((tool) => tool.name), ["connect_app", "find_offices"], "자리만 있는 도구");
-    assert.deepEqual(toolDefinitions().map((tool) => tool.name), ["save_facts", "get_business", "offer_choices", "make_plan", "list_tasks", "prepare_task", "show_card", "forget_identity"], "AI 에게 주는 도구는 열린 것만");
+    assert.deepEqual(toolDefinitions().map((tool) => tool.name), ["save_facts", "get_business", "offer_choices", "make_plan", "list_tasks", "start_work", "answer_request", "show_card", "forget_identity"], "AI 에게 주는 도구는 열린 것만");
     const openedTool = TALK_TOOLS.map((tool): TalkTool => (tool.name === "find_offices" ? { ...tool, status: "ready", run: async () => ({}) } : tool));
     assert.ok(toolDefinitions(openedTool).some((tool) => tool.name === "find_offices") && talkToolBrief(openedTool).split("[준비 중인 도구")[0].includes("- find_offices | "), "도구를 열면(run + ready) 한 줄로 붙는다");
     for (const tool of readyTools()) assert.ok(tool.description.length > 40 && tool.input_schema.type === "object", `${tool.name}: 설명과 입력 모양`);
@@ -230,25 +230,23 @@ async function main() {
     const openAfter = (await loadBusiness(store, OPERATOR.ownerHash, planId))!.business.open.map((ask) => ask.key);
     assert.deepEqual(openAfter, openBefore.slice(1), "모른다고 한 질문은 다시 묻지 않는다");
 
-    // 사업자등록 해 줘 — 값 요약 카드만. 아무것도 시작하지 않는다
+    // 사업자등록 해 줘 — 서버 브라우저를 쓸 수 없는 계정: 넣을 내용 카드만. 아무것도 시작하지 않는다(시작하는 길은 scripts/talk-general.test.ts)
     const savesBefore = saves.length;
     const task = await say("사업자등록 해줄수있어?");
-    assert.deepEqual(task.result.toolCalls, ["prepare_task"]);
+    assert.deepEqual(task.result.toolCalls, ["start_work"]);
     assert.equal(task.cards.length, 1, "작업 카드 하나");
     const card = task.cards[0] as Extract<TalkCard, { kind: "task" }>;
     assert.equal(card.kind, "task"); assert.equal(card.recipeId, "biz-registration"); assert.equal(card.planId, planId);
     assert.deepEqual(card.rows.map((row) => row.label), ["상호", "업종", "개업일"], "값 요약 세 줄");
     assert.ok(card.rows[2].guess && card.rows[2].value === "2026년 12월 4일", `개업일은 신청하는 날(한국 시간) · 짐작 — ${card.rows[2].value}`);
-    assert.equal(card.startable, false, "작업 서버가 꺼져 있으면 [시작하기]가 아니라 준비 화면으로");
+    assert.equal(card.startable, false, "작업 서버가 꺼져 있으면 넣을 내용만 보인다");
     assert.ok(card.href.startsWith("/plan/agent/biz-registration?planId="));
-    assert.equal(saves.length, savesBefore, "prepare_task 는 아무것도 저장하지 않는다");
+    assert.equal(saves.length, savesBefore, "start_work 는 아무것도 저장하지 않는다");
     assert.ok(!/시작했|접수했|제출했|신청했/.test(task.text), `시작했다고 말하지 않는다 — ${task.text}`);
-    const startable = await say("사업자등록 해 줘", { remote: true });
-    assert.equal((startable.cards[0] as Extract<TalkCard, { kind: "task" }>).startable, true, "작업 서버가 켜져 있고 운영자면 [시작하기]");
 
     // 준비 중인 일 — 실행 카드가 없다
     const soon = await say("통신판매업 신고 해 줘");
-    assert.deepEqual(soon.result.toolCalls, ["prepare_task"]);
+    assert.deepEqual(soon.result.toolCalls, ["start_work"]);
     assert.equal(soon.cards.length, 0, "준비 중인 일에는 카드가 없다");
     assert.ok(/준비하고 있어요/.test(soon.text), `준비 중이라고 말한다 — ${soon.text}`);
 
@@ -289,7 +287,7 @@ async function main() {
     const fresh: TalkToolContext = { ...context, planId: null, said: ["꽃집 하고 싶어요"] };
     const invented = await tool("save_facts").run!(fresh, { business: "프리미엄 플라워 구독 서비스" }, "t4") as { error?: string };
     assert.ok(invented.error && fresh.planId === null, "AI 가 지어낸 사업 문장으로는 사업을 만들지 않는다");
-    for (const name of ["get_business", "make_plan", "prepare_task", "show_card"]) {
+    for (const name of ["get_business", "make_plan", "show_card"]) {
       const out = await tool(name).run!({ ...fresh, emit: (event) => events.push(event) }, { task: "biz-registration", what: "plan" }, "t5") as { error?: string };
       assert.ok(out.error, `${name}: 사업이 없으면 카드 없이 먼저 사업을 묻게 한다`);
     }
@@ -353,14 +351,14 @@ async function main() {
     assert.equal(first.text, "말씀하신 내용은 적어 뒀어요. 나머지는 제가 먼저 정해 둘게요.\n\n준비에 쓸 수 있는 돈은 얼마인가요?", `말 없이 도구만 불러도 한 줄 + 질문이 나온다 — ${first.text}`);
     assert.deepEqual(first.choices, ["100만원 미만", "300만원쯤"]);
     // 물음 + 부탁: 저장 → 작업 카드 → 보기(말 없음) → 카드의 한 줄이 말로 나오고, 보기 칩은 카드와 겹쳐 내지 않는다
-    const asked = await say("사업자등록 해 줄 수 있어요?", { model: script(silent([{ name: "save_facts", input: {} }, { name: "prepare_task", input: { task: "biz-registration" } }, { name: "offer_choices", input: { question: "준비에 쓸 수 있는 돈은 얼마인가요?", options: ["100만원 미만", "300만원쯤"] } }])) });
+    const asked = await say("사업자등록 해 줄 수 있어요?", { model: script(silent([{ name: "save_facts", input: {} }, { name: "start_work", input: { goal: "사업자등록 해 줘", plan: "", hint_recipe: "biz-registration" } }, { name: "offer_choices", input: { question: "준비에 쓸 수 있는 돈은 얼마인가요?", options: ["100만원 미만", "300만원쯤"] } }])) });
     assert.equal(asked.cards.length, 1);
-    assert.ok(asked.text.startsWith("사업자등록, 지금 내용으로 준비했어요.") && !asked.text.includes("얼마인가요"), `카드에 한 줄이 따라온다(진행 질문은 미룬다) — ${asked.text}`);
+    assert.ok(asked.text.startsWith("사업자등록: 대신 해 드리는 건 아직 준비하고 있어요.") && !asked.text.includes("얼마인가요"), `카드에 한 줄이 따라온다(진행 질문은 미룬다) — ${asked.text}`);
     assert.deepEqual(asked.choices, [], "카드를 낸 차례에는 보기 칩을 내지 않는다(한 상태에 한 가지)");
     // 손님이 정하지 않은 이름은 상호 줄에 '짐작' — 이름을 말하면 사라진다
     const nameRow = (asked.cards[0] as Extract<TalkCard, { kind: "task" }>).rows.find((row) => row.label === "상호")!;
     assert.equal(nameRow.guess, true, `서비스가 지은 이름(${nameRow.value})은 짐작 표시`);
-    const named = await say("가게 이름은 봄날꽃집으로 할게요", { model: script(silent([{ name: "save_facts", input: { name: "봄날꽃집" } }, { name: "prepare_task", input: { task: "biz-registration" } }])) });
+    const named = await say("가게 이름은 봄날꽃집으로 할게요", { model: script(silent([{ name: "save_facts", input: { name: "봄날꽃집" } }, { name: "start_work", input: { goal: "사업자등록 해 줘", plan: "", hint_recipe: "biz-registration" } }])) });
     const namedRow = (named.cards[0] as Extract<TalkCard, { kind: "task" }>).rows.find((row) => row.label === "상호")!;
     assert.ok(namedRow.value === "봄날꽃집" && !namedRow.guess, "손님이 말한 이름은 짐작이 아니다");
     // 같은 보기를 잇달아 내지 않는다

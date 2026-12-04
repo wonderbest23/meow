@@ -1,7 +1,10 @@
 import { connectionStartable, findConnection } from "../connections";
 import { cleanIdentity, type IdentityPart } from "../identity";
 import { findRecipe } from "../recipes";
-import type { RunState } from "../run/types";
+import { ACTIVITY_LABELS } from "../run/activity";
+import { checkUrl } from "../run/net-guard";
+import { cleanAnswer, cleanRequest, requestFromHandoff, type AgentRequest, type RequestAnswer } from "../run/requests";
+import type { RunActivity, RunState } from "../run/types";
 import { cleanTyped, TYPED_MAX } from "../typed";
 import type { AgentRecipe, AgentVault, VaultKey } from "../types";
 import { autoVault, koreaToday, VAULT_INPUT, withTyped } from "../vault";
@@ -16,6 +19,9 @@ import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
  *   문 걸기   설정(주소 · 열쇠) 없음 → 503 · 로그인 안 함 → 401 · 운영자 계정 아님 → 403 · 열리지 않은 일 → 400 · 남의 사업 → 404 · 하루 상한 → 429
  *   작업 서버의 거절   429 busy → '다른 작업이 돌고 있어요' · 429 daily_limit → '오늘은 더 시작할 수 없어요' · 409 owner_active → 그 작업에 다시 붙는다
  *   작업 서버로 가는 것   머리글 x-agent-key 와 { owner, planId, recipeId, vault, viewport } 뿐. owner 는 가명, vault 는 '내 사업 정보' 칸만
+ *   자유 과제           { goal, startUrl?, recipeId?(참고 메모), planId? } 로 시작한다 — 작업 설명서가 없어도 된다. 시작 주소는 https 공개 주소만(lib/agent/run/net-guard.ts — 여기서도, 작업 서버에서도 본다).
+ *                        작업 서버로 가는 것은 { owner, planId?, goal, startUrl?, recipeId?, vault, viewport }. 문 걸기 · 하루 상한은 같다
+ *   승인 요청의 답       answerAgentRun — 그 손님의 작업일 때만, 대기 중인 그 카드에만 먹는다(작업 서버가 확인). 대화에서 말로 답했을 때 대화 엔진이 부른다(lib/talk/tools.ts answer_request)
  *   연결하기             { kind: "connect", connectionId } 로 시작한다 — 열려 있고 로그인 상태를 받는 서비스만(lib/agent/connections.ts). 문 걸기 · 하루 상한은 같다.
  *                        작업 서버로 가는 것은 { owner, kind, connectionId, viewport } 뿐(사업 정보는 가지 않는다)
  *   손님에게 가는 것     작업 번호 · 화면 주소 · 5분 입장권(그 작업 · 그 손님) · 작업 상태. 열쇠와 작업 서버 주소(https)는 가지 않는다
@@ -117,10 +123,19 @@ async function callRunner(config: RunnerConfig, deps: AgentDeps, path: string, i
   } catch { return null; }
 }
 
+/** 상태 한 줄 — 글은 작업 서버의 표(lib/agent/run/activity.ts)에 있는 것만 넘긴다. 모르는 state · 글은 지운다 */
+function cleanActivity(raw: unknown): RunActivity | null {
+  const input = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
+  const state = input ? (["thinking", "tool", "retrying"] as const).find((item) => item === input.state) : undefined;
+  return state && typeof input!.label === "string" && ACTIVITY_LABELS.includes(input!.label) ? { state, label: input!.label } : null;
+}
+
 function publicState(json: Record<string, unknown>, runId: string): PublicRunState {
   const state = json as Partial<RunState>;
   return {
     id: runId, recipeId: String(state.recipeId ?? ""), status: state.status ?? "failed",
+    ...(typeof state.title === "string" ? { title: state.title.slice(0, 60) } : {}), ...(typeof state.goal === "string" ? { goal: state.goal.slice(0, 300) } : {}),
+    activity: cleanActivity(state.activity), request: cleanRequest(state.request), requests: Array.isArray(state.requests) ? state.requests.map(cleanRequest).filter((item): item is AgentRequest => item !== null).slice(-20) : [],
     steps: Array.isArray(state.steps) ? state.steps.map((step) => ({ n: Number(step.n), at: Number(step.at), by: step.by, text: String(step.text ?? "") })) : [],
     handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}), ...(state.handoff.approve && typeof state.handoff.approve.app === "string" ? { approve: { app: state.handoff.approve.app.slice(0, 20) } } : {}) } : null,
     result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}) } : null,
@@ -154,6 +169,23 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     if (!connection || !connectionStartable(connection)) return fail(400, "AGENT_CONNECTION_CLOSED", "이 서비스는 아직 연결할 수 없어요.");
     if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
     send = { owner: pass.owner, kind: "connect", connectionId: connection.id, viewport: runnerViewport(input.viewport) };
+  } else if (input.goal !== undefined) {
+    // 자유 과제 — 목표 문장으로 시작한다. 작업 설명서는 있으면 참고 메모, 사업은 있으면 그 정보를 함께 보낸다
+    const goal = typeof input.goal === "string" ? input.goal.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+    if (!goal) return fail(400, "AGENT_GOAL_EMPTY", "무엇을 할지 한 문장으로 알려 주세요.");
+    const recipe = input.recipeId === undefined ? null : remoteRecipe(input.recipeId);
+    if (input.recipeId !== undefined && !recipe) return fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요.");
+    const startUrl = typeof input.startUrl === "string" ? input.startUrl.trim() : "";
+    if (startUrl && (startUrl.length > 500 || startUrl === "about:blank" || !checkUrl(startUrl).ok)) return fail(400, "AGENT_BAD_START", "그 주소는 열 수 없어요. https 로 시작하는 공개 사이트만 열어요.");
+    if (!startUrl && !recipe) return fail(400, "AGENT_NO_START", "어느 사이트에서 시작할지 알려 주세요.");
+    let plan: AgentPlan | null = null;
+    if (input.planId !== undefined) {
+      if (typeof input.planId !== "string" || !PLAN_ID.test(input.planId)) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
+      plan = await deps.loadPlan(identity!.ownerHash, input.planId);
+      if (!plan) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
+    }
+    if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
+    send = { owner: pass.owner, ...(plan ? { planId: plan.id } : {}), goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), vault: plan ? runnerVault(plan, input.typed, deps.now?.()) : {}, viewport: runnerViewport(input.viewport) };
   } else {
     const recipe = remoteRecipe(input.recipeId);
     if (!recipe) return fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요.");
@@ -168,6 +200,8 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   if (res?.status === 429) return res.json.reason === "busy" ? fail(429, "AGENT_BUSY", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요.") : DAILY();
   // 작업 서버의 금고가 꺼져 있다 — 로그인 상태를 맡아 둘 곳이 없어 연결을 시작하지 않는다
   if (res?.status === 503 && res.json.error === "vault_off") return NOT_READY();
+  // 작업 서버가 받지 않은 시작(열 수 없는 주소 · 자유 과제를 아직 모르는 예전 작업 서버)
+  if (res?.status === 400) return res.json.error === "bad_start" ? fail(400, "AGENT_BAD_START", "그 주소는 열 수 없어요. https 로 시작하는 공개 사이트만 열어요.") : fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요.");
   // 이 손님의 작업이 이미 돌고 있다 — 새로 만들지 않고 그 작업에 다시 붙는다(입장권은 이 손님 · 그 작업 것)
   const active = res?.status === 409 && res.json.reason === "owner_active";
   const runId = res?.status === 200 || res?.status === 201 || active ? res.json.runId : null;
@@ -249,4 +283,28 @@ export async function stopAgentRun(identity: AgentIdentity | null, runId: unknow
   const res = await callRunner(own.config, deps, `/runs/${encodeURIComponent(own.runId)}/stop`, { method: "POST", body: {} });
   if (!res || res.status >= 400) return RUNNER_DOWN();
   return { status: 200, body: { ok: true } };
+}
+
+/** 대기 중인 승인 요청 카드 — 그 손님의 작업일 때만. 요청 장부를 모르는 예전 작업 서버면 handoff 를 같은 틀로 읽는다(그때는 id 가 비어 말로 답할 수 없다) */
+export async function pendingAgentRequest(identity: AgentIdentity | null, runId: unknown, deps: AgentDeps): Promise<{ runId: string; status: RunState["status"]; request: AgentRequest | null } | null> {
+  const own = await ownRun(runId, identity, deps);
+  if (blocked(own)) return null;
+  const run = publicState(own.json, own.runId);
+  const request = run.status !== "needs_human" ? null : run.request?.status === "pending" ? run.request : requestFromHandoff(run.handoff);
+  return { runId: own.runId, status: run.status, request };
+}
+
+/** 승인 요청 카드의 답 — 그 손님의 작업일 때만 작업 서버에 넘긴다. ok 는 '대기 중인 그 카드에 먹었는가' */
+export async function answerAgentRun(identity: AgentIdentity | null, runId: unknown, body: unknown, deps: AgentDeps): Promise<AgentResult<{ ok: true }>> {
+  const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
+  const answer: RequestAnswer | null = cleanAnswer(input.answer);
+  // 모양이 틀린 답 · 비밀번호 · 카드 · 주민등록번호처럼 생긴 값은 작업 서버로 보내지도 남기지도 않는다
+  if (typeof input.requestId !== "string" || !/^req-\d{1,6}$/.test(input.requestId) || !answer) return fail(400, "AGENT_BAD_ANSWER", "이 답은 받을 수 없어요. 비밀번호나 카드 번호는 화면에서 직접 넣어 주세요.");
+  const own = await ownRun(runId, identity, deps);
+  if (blocked(own)) return own;
+  const res = await callRunner(own.config, deps, `/runs/${encodeURIComponent(own.runId)}/answer`, { method: "POST", body: { requestId: input.requestId, answer, saveLogin: input.saveLogin === true } });
+  if (!res || res.status >= 500) return fail(502, "AGENT_RUNNER_UNAVAILABLE", "지금은 답을 전하지 못했어요. 잠시 후 다시 눌러 주세요.");
+  if (res.status === 200 && res.json.ok === true) return { status: 200, body: { ok: true } };
+  // 대기 중인 그 카드가 아니다(이미 답함 · 새 요청에 밀림 · 시간이 지남) — 같은 답이 두 번 실행되지 않는다
+  return fail(409, "AGENT_REQUEST_NOT_PENDING", "이 요청은 이미 끝났어요.");
 }

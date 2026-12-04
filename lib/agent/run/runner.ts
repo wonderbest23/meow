@@ -2,13 +2,23 @@ import type { AgentRecipe, AgentVault } from "../types";
 import { connectionForSite } from "../connections";
 import { prepareFields } from "../fill";
 import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, identityScreenShown, type IdentityStep } from "../identity";
-import { askMessage, checkAction, elementAt, HANDOFF_STEP, identityButton, irreversibleButton, urlAllowed } from "./guard";
+import { activityFor, thinking } from "./activity";
+import { APPROVE_OPTIONS, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, urlAllowed, type GuardAsk } from "./guard";
+import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
+import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
 import { loginSaveAllowed } from "./site-policy";
-import type { AgentAction, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunState, ScreenElement, ScreenRead, SealedAccess, SealedRefView } from "./types";
+import type { AgentAction, AgentTask, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunActivity, RunState, ScreenElement, ScreenRead, SealedAccess, SealedRefView } from "./types";
 
 /*
- * 한 걸음씩 도는 상태 기계: 화면 읽기 → 두뇌에게 묻기 → 안전 검사(guard) → 드라이버로 실행 → 기록.
- *   running → needs_human(사람이 필요한 순간) → resume() → running → … → done | failed | stopped
+ * 한 걸음씩 도는 상태 기계: 주소 확인 → 화면 읽기 → 두뇌에게 묻기 → 안전 검사(guard) → 드라이버로 실행 → 기록.
+ *   running → needs_human(승인 요청 카드가 대기 중) → answer() → running → … → done | failed | stopped
+ *
+ * 과제(task): 일은 미리 적어 둔 작업 설명서가 없어도 된다 — 목표 문장과 처음 열 주소만 있으면 돈다. 작업 설명서(recipe)는 있으면 참고하는 메모다
+ *   (칸 표 · 손님 몫 · 본인확인 단계). 안전은 설명서의 허용 사이트 목록이 아니라 일반 규칙이 지킨다(guard.ts · net-guard.ts · scripts/agent-general.test.ts).
+ *   주소        가기 전(이동) · 닿은 뒤(누르다가 넘어감 · 리다이렉트) 모두 본다. 내부 주소에 닿았으면 화면을 읽지 않고 떠난다. 이름이 내부 주소로 풀리는지도 묻는다(resolveHost)
+ *   승인 요청   손님에게 넘기는 일은 모두 한 틀(requests.ts)이다 — login · otp · browser · approve · choice. 새 요청이 오면 옛 카드는 무효, 답은 대기 중인 카드에만 먹는다
+ *   되돌리기 어려운 버튼   approve 카드로 묻는다. 승인하면: 결제 · 제출은 화면을 넘기고(browser), 그 밖은 엔진이 그 버튼 하나만 누른다. 거절하면 다시 묻지 않는다
+ *   상태 한 줄   지금 하는 일(activity)이 걸음마다 바뀐다 — 손님 화면은 서버 화면 대신 이 한 줄을 보여 준다
  * 손님이 앱을 꺼도 이 기계는 서버에서 계속 돈다 — 화면(카드)은 상태를 구독할 뿐이다.
  * 넘겨받기 중의 입력(humanInput)은 드라이버로 바로 가고 어디에도 남지 않는다. 기록에는 '직접 처리했어요' 한 줄만.
  *
@@ -20,7 +30,7 @@ import type { AgentAction, Brain, BrowserDriver, HistoryItem, HumanInput, HumanR
  *
  * 본인확인 단계(작업 설명서의 identity — lib/agent/identity.ts):
  *   금고에 본인확인 정보가 있고 본인확인 화면이 보이면, 두뇌에게 묻지 않고 엔진이 금고 → 브라우저로 값을 넣고 [인증 요청]까지 누른다.
- *   그다음은 손님 차례(handoff.approve) — 화면에서 할 일은 없고, 휴대폰 앱에서 승인한 뒤 [인증했어요]를 누른다. 이어 갈 때 [인증 완료]가 있으면 누른다.
+ *   그다음은 손님 차례(승인 요청 카드 login · 앱 승인) — 화면에서 할 일은 없고, 휴대폰 앱에서 승인한 뒤 [인증했어요]를 누른다. 이어 갈 때 [인증 완료]가 있으면 누른다.
  *   그 화면에 있는 동안 두뇌는 화면 그림과 그 칸의 값을 받지 않는다. 기록 · 상태에는 '넣었어요 · 요청을 보냈어요'만 남는다.
  *   엔진이 누르는 버튼은 인증 요청 · 인증 완료 모양뿐(guard.ts identityButton) — 제출 · 결제는 이 길로도 누르지 않는다.
  *   화면을 못 찾거나 넣다가 막히면(금고 오류 · 칸이 없음 · 사이트가 막음) 손님에게 화면을 넘긴다. 한 실행에 한 번만 시도한다.
@@ -44,13 +54,22 @@ export const DEFAULT_LIMITS: RunLimits = { maxSteps: 60, maxActiveMs: 5 * 60_000
 
 export type RunOptions = {
   id: string;
+  /** 과제 — 없으면 작업 설명서(recipe)에서 만든다(목표 = 그 일의 이름) */
+  task?: AgentTask;
   goal?: string;
-  recipe: AgentRecipe;
+  /** 참고 메모(작업 설명서) — 없어도 된다 */
+  recipe?: AgentRecipe;
   vault: AgentVault;
   brain: Brain;
   driver: BrowserDriver;
-  /** 띄울 수 있는 사이트 목록 */
-  allow: readonly string[];
+  /** 과제의 사이트(손님 정보를 넣어도 되는 곳)에 더할 것 — '127.0.0.1:포트' 모양은 내 컴퓨터의 시험 사이트로도 열린다 */
+  allow?: readonly string[];
+  /** 주소 규칙에 더할 것(우리 주소 · 시험 사이트) */
+  gate?: UrlGate;
+  /** 한 사이트에 묶인 일(연결하기) — 과제의 사이트 밖으로 나가면 멈춘다 */
+  pin?: boolean;
+  /** 이름이 어느 주소로 풀리는지 — 있으면 가기 전에 묻고, 내부 주소로 풀리는 이름은 막는다(작업 서버는 DNS 로 답한다) */
+  resolveHost?: (host: string) => Promise<string[]>;
   /** 봉인된 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
   sealed?: SealedAccess;
   /** 연결하기 작업 — 끝날 때 로그인 상태를 금고의 이 자리(site)에 넣는다. cookieSite 는 쿠키가 속한 주소(없으면 site) */
@@ -70,10 +89,29 @@ export type RunOptions = {
   onEnd?: (state: RunState) => void | Promise<void>;
 };
 
-const elementKey = (el: ScreenElement) => `${el.kind}|${el.name ?? ""}|${el.label}`;
+const LOCAL_TEST = /^(127\.0\.0\.1|localhost):\d{2,5}$/;
+/** 카드 제목 — 목표 문장을 한 줄로 줄인다 */
+export function taskTitle(goal: string): string {
+  const one = goal.replace(/\s+/g, " ").trim();
+  return one.length > 22 ? `${one.slice(0, 22)}…` : one || "맡긴 일";
+}
+/** 승인받은 버튼 — 엔진이 그 버튼 하나만 누를 수 있게 어디의 무엇인지 적어 둔다(손님 화면으로 가지 않는다) */
+type PendingPress = { requestId: string; url: string; x: number; y: number; key: string | null; reason: HumanReason; tier: "hand" | "press"; label: string };
 
 export class AgentRun {
   private readonly opts: RunOptions;
+  private readonly task: AgentTask;
+  private readonly hint: AgentRecipe | null;
+  private readonly title: string;
+  /** 과제의 사이트 — 손님 정보(사업 정보 · 금고 값)를 넣어도 되는 곳 */
+  private readonly sites: string[];
+  private readonly gate: UrlGate;
+  private readonly book: RequestBook;
+  private press: PendingPress | null = null;
+  /** 손님이 누르지 말라고 한 버튼 */
+  private readonly declined = new Set<string>();
+  /** 이름 풀이 결과(이 실행 동안) */
+  private readonly hosts = new Map<string, boolean>();
   private readonly limits: RunLimits;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -104,11 +142,30 @@ export class AgentRun {
     this.limits = { ...DEFAULT_LIMITS, ...opts.limits };
     this.now = opts.now ?? Date.now;
     this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-    this.data = { id: opts.id, recipeId: opts.recipe.id, status: "running", steps: [], handoff: null, result: null, ended: null, startedAt: this.now(), endedAt: null };
+    this.hint = opts.recipe ?? null;
+    const goal = (opts.task?.goal ?? opts.goal ?? this.hint?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+    this.task = { ...opts.task, goal, ...(opts.task?.start ?? this.hint?.site?.url ? { start: opts.task?.start ?? this.hint!.site!.url } : {}) };
+    this.title = opts.task?.title ?? this.hint?.title ?? taskTitle(goal);
+    const local = (opts.allow ?? []).filter((item) => LOCAL_TEST.test(item.trim().toLowerCase()));
+    this.gate = { ...opts.gate, local: [...(opts.gate?.local ?? []), ...local] };
+    this.sites = [...new Set([...(opts.allow ?? []), ...(opts.task?.sites ?? []), this.task.start ? siteName(this.task.start) : "", this.hint?.site ? siteName(this.hint.site.url) : ""].map((item) => item.trim().toLowerCase()).filter(Boolean))];
+    this.book = new RequestBook(this.now);
+    this.data = { id: opts.id, recipeId: this.hint?.id ?? "", title: this.title, goal, status: "running", activity: null, request: null, requests: [], steps: [], handoff: null, result: null, ended: null, startedAt: this.now(), endedAt: null };
+  }
+
+  /** 요청 장부 → 상태. handoff 는 대기 중인 카드에서 만든다(요청 장부를 모르는 예전 화면이 읽는다) */
+  private sync() {
+    const pending = this.book.pending;
+    this.data.request = pending ? { ...pending } : null;
+    this.data.requests = this.book.list();
+    this.data.handoff = pending && this.data.status === "needs_human"
+      ? { reason: pending.reason, message: pending.message, since: pending.since, offerSave: pending.offerSave === true, ...(pending.retry ? { retry: true } : {}), ...(pending.kind === "login" && pending.app ? { approve: { app: pending.app } } : {}) }
+      : null;
   }
 
   /** 지금 상태의 사본 — 그대로 직렬화해 손님 화면에 보낸다 */
   get state(): RunState {
+    this.sync();
     return JSON.parse(JSON.stringify(this.data)) as RunState;
   }
 
@@ -118,31 +175,94 @@ export class AgentRun {
       this.opened = true;
       this.segmentStart = this.now();
       try { await this.opts.driver.open(); } catch { await this.finish("failed", "브라우저를 열지 못했어요"); return this.state; }
-      this.record("system", `${this.opts.recipe.title} 작업을 시작했어요`);
+      this.record("system", `${this.title} 작업을 시작했어요`);
       await this.restoreSaved();
     }
     await this.pump();
     return this.state;
   }
 
-  /** 손님이 넘겨받은 일을 마쳤다 — 이어 간다. saveLogin: '다음부터 자동으로 로그인'에 동의했을 때만 true */
+  /**
+   * 손님이 승인 요청 카드에 답했다(단추든 채팅 말이든 같은 길) — 대기 중인 그 카드이고 종류에 맞는 답일 때만 먹는다(true). 아니면 아무것도 바뀌지 않는다(false).
+   * saveLogin: '다음부터 자동으로 로그인'에 동의했을 때만 true.
+   */
+  async answer(requestId: string, answer: RequestAnswer, choice: { saveLogin?: boolean } = {}): Promise<boolean> {
+    if (this.data.status !== "needs_human") return false;
+    const pending = this.book.pending;
+    if (!pending || pending.id !== requestId) return false;
+    const request = this.book.answer(requestId, answer);
+    if (!request) return false;
+    const press = this.press?.requestId === request.id ? this.press : null;
+    this.press = null;
+    // 답을 받은 순간부터 다시 에이전트 차례다 — 이어 가기 전의 확인(주소 · 저장)이 도는 동안 '카드 없는 대기'로 보이지 않게
+    this.data.status = "running"; this.segmentStart = this.now();
+    if (answer.action === "dismiss" && request.kind !== "approve" && request.kind !== "choice") { await this.finish("stopped", "하지 않기로 하셔서 멈췄어요"); return true; }
+    if (request.kind === "approve") {
+      const label = press?.label || "그 버튼";
+      if (answer.action !== "approve" || !press) {
+        // 거절 — 누르지 않고, 같은 버튼을 다시 묻지도 않는다
+        if (press?.key) this.declined.add(press.key);
+        this.record("human", `'${label}'은(는) 누르지 않기로 했어요`);
+        this.history.push({ by: "customer", said: "declined", label });
+        await this.carryOn();
+      } else if (press.tier === "hand") {
+        // 승인했지만 이 단계에서는 에이전트가 누르지 않는다 — 화면을 넘긴다
+        this.history.push({ by: "customer", said: "handed", label });
+        this.open({ kind: "browser", reason: press.reason, message: `화면에서 '${label}' 버튼을 직접 눌러 주세요` });
+      } else await this.pressApproved(press);
+      return true;
+    }
+    if (request.kind === "choice") {
+      const option = answer.action === "choose" ? chosenLabel(request, answer) || "(고르지 않음)" : "(고르지 않음)";
+      this.record("human", answer.action === "choose" ? `'${option}'을(를) 골랐어요` : "고르지 않았어요");
+      this.history.push({ by: "customer", said: "chose", option });
+      await this.carryOn();
+      return true;
+    }
+    if (request.kind === "login" && request.app) { await this.resumeApproved(); return true; }
+    await this.handedBack(request, choice);
+    return true;
+  }
+
+  /** 예전 화면의 [다 했어요] — 대기 중인 카드를 '직접 마쳤어요'로 닫는다. 승인 · 선택 카드였으면 손님이 화면에서 직접 한 것으로 본다(에이전트는 누르지 않는다) */
   async resume(choice: { saveLogin?: boolean } = {}): Promise<RunState> {
-    if (this.data.status !== "needs_human" || !this.data.handoff) return this.state;
-    if (this.data.handoff.approve) return this.resumeApproved();
-    const { reason, offerSave } = this.data.handoff;
+    const pending = this.data.status === "needs_human" ? this.book.pending : null;
+    if (!pending) return this.state;
+    if (pending.kind === "approve" || pending.kind === "choice") {
+      this.book.answer(pending.id, { action: "dismiss" });
+      this.press = null;
+      this.data.status = "running"; this.segmentStart = this.now();
+      await this.handedBack(pending, choice);
+    } else await this.answer(pending.id, { action: "done" }, choice);
+    return this.state;
+  }
+
+  /** 다시 돌기 시작한다 */
+  private async carryOn() {
+    this.data.status = "running";
+    this.humanTouched = false;
+    this.lastSignature = ""; this.repeats = 0;
+    this.segmentStart = this.now();
+    this.changed();
+    await this.pump();
+  }
+
+  /** 손님이 화면에서 직접 마치고 돌려줬다(login · otp · browser) */
+  private async handedBack(request: AgentRequest, choice: { saveLogin?: boolean }) {
+    const { reason } = request, offerSave = request.offerSave === true;
     let url = "";
     try { url = await this.opts.driver.url(); } catch { /* 아래에서 실패 처리 */ }
-    if (!urlAllowed(url, this.opts.allow)) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); return this.state; }
+    if (!(await this.addressOk(url)).ok) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); return; }
     this.record("human", HANDOFF_STEP);
     this.history.push({ by: "human", reason });
     // 사이트별 표(site-policy.ts)가 받지 않는 사이트면 저장하라는 답이 와도 무시한다
-    if (choice.saveLogin && offerSave && loginSaveAllowed(url) && this.opts.sealed && this.opts.recipe.site) {
+    if (choice.saveLogin && offerSave && loginSaveAllowed(url) && this.opts.sealed) {
       // 동의한 경우에만 — 로그인 상태(쿠키 묶음)를 드라이버에서 금고로 바로 옮긴다. 엔진은 내용을 보관하지 않는다
       // 연결 목록에 있는 서비스면 그 자리 이름으로 넣는다 — '앱 · 서비스 연결' 화면에 연결됨으로 보인다
       const site = connectionForSite(url)?.site ?? siteOf(url);
       try {
-        const own = urlAllowed(url, [siteOf(this.opts.recipe.site.url).replace(/^www\./, "")]);
-        await this.opts.sealed.saveSession(site, `${own ? this.opts.recipe.site.name : site} 로그인`, await this.opts.driver.exportSession(site));
+        const own = Boolean(this.hint?.site) && urlAllowed(url, [siteOf(this.hint!.site!.url).replace(/^www\./, "")]);
+        await this.opts.sealed.saveSession(site, `${own ? this.hint!.site!.name : site} 로그인`, await this.opts.driver.exportSession(site));
         this.record("system", "다음부터 자동으로 로그인하도록 저장했어요");
       } catch { this.record("system", "로그인을 저장하지 못했어요. 다음에도 직접 로그인해 주세요"); }
     }
@@ -152,14 +272,37 @@ export class AgentRun {
       try { await this.opts.sealed.saveSession(site, label, await this.opts.driver.exportSession(cookieSite)); this.record("system", "로그인 상태를 새로 저장했어요"); }
       catch { this.record("system", "로그인을 저장하지 못했어요. 다음에도 직접 로그인해 주세요"); }
     }
-    this.data.handoff = null;
+    await this.carryOn();
+  }
+
+  /** 손님이 승인한 그 버튼 하나를 엔진이 누른다 — 같은 화면 · 같은 자리 · 같은 버튼일 때만. 아니면 누르지 않고 두뇌가 화면을 다시 본다 */
+  private async pressApproved(press: PendingPress) {
+    const { driver } = this.opts;
     this.data.status = "running";
-    this.humanTouched = false;
-    this.lastSignature = ""; this.repeats = 0;
     this.segmentStart = this.now();
-    this.changed();
-    await this.pump();
-    return this.state;
+    let pressed = false;
+    try {
+      const url = await driver.url();
+      const el = url === press.url ? elementAt((await driver.read()).elements, press.x, press.y) : null;
+      if (el && elementKey(el) === press.key && irreversibleButton(el) === press.reason && pressTier(el, press.reason, url) === "press") {
+        await driver.click(press.x, press.y);
+        this.actions++;
+        pressed = true;
+      }
+    } catch { /* 누르지 못했다 — 아래에서 두뇌에게 알린다 */ }
+    if (pressed) { this.record("agent", `승인받고 '${press.label}' 버튼을 눌렀어요`); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
+    else { this.record("system", "화면이 바뀌어서 누르지 않았어요"); this.history.push({ by: "agent", action: { kind: "click", x: press.x, y: press.y }, outcome: "blocked", reason: "the screen changed after the customer approved, so nothing was pressed - look at the screen again" }); }
+    await this.carryOn();
+  }
+
+  /** 승인 요청 카드를 연다 — 대기 중이던 옛 카드는 무효가 된다. 작업은 손님 답을 기다린다 */
+  private open(spec: RequestSpec): AgentRequest {
+    if (this.data.status === "running") this.activeMs += this.now() - this.segmentStart;
+    const request = this.book.open(spec);
+    this.data.status = "needs_human";
+    this.data.activity = null;
+    this.record("system", request.message);
+    return request;
   }
 
   /** 손님이 멈췄다 — 서버가 닫을 때(기다림 상한 · 다시 시작)는 까닭을 넘긴다 */
@@ -177,6 +320,34 @@ export class AgentRun {
   }
 
   private changed() { this.opts.onChange?.(this.state); }
+  private doing(next: RunActivity | null) { if (!next || this.data.activity?.label === next.label) return; this.data.activity = next; this.changed(); }
+
+  /** 이 주소에 있어도 되는가 — 주소 규칙(글자) → 묶인 일이면 그 사이트 안 → 이름이 내부 주소로 풀리지 않는가 */
+  private async addressOk(url: string): Promise<{ ok: true } | { ok: false; why: string }> {
+    const verdict = checkUrl(url, this.gate);
+    if (!verdict.ok) return verdict;
+    if (this.opts.pin && !urlAllowed(url, this.sites)) return { ok: false, why: "이 일의 사이트가 아니에요" };
+    const resolve = this.opts.resolveHost;
+    if (!resolve || url === "about:blank") return { ok: true };
+    let host = "";
+    try { const parsed = new URL(url); if (parsed.protocol === "http:") return { ok: true }; host = parsed.hostname.toLowerCase(); } catch { return { ok: false, why: "주소를 읽지 못했어요" }; }
+    if (/^[\d.]+$/.test(host) || host.startsWith("[")) return { ok: true }; // 숫자 주소는 위에서 이미 봤다
+    let fine = this.hosts.get(host);
+    if (fine === undefined) {
+      // 풀지 못한 이름도 막는다(가장 엄격하게)
+      try { const found = await resolve(host); fine = found.length > 0 && !found.some((ip) => privateAddress(ip)); } catch { fine = false; }
+      this.hosts.set(host, fine);
+    }
+    return fine ? { ok: true } : { ok: false, why: "내부 주소는 열지 않아요" };
+  }
+
+  /** 닿으면 안 되는 주소에 닿았다(누르다가 넘어감 · 리다이렉트) — 화면을 읽지 않고 떠난다 */
+  private async leave(why: string) {
+    try { await this.opts.driver.goto("about:blank"); } catch { /* 떠나지 못해도 아래에서 멈출 수 있다 */ }
+    this.history.push({ by: "engine", did: "left", reason: why });
+    this.record("system", "열면 안 되는 주소로 넘어가서 돌아왔어요");
+    if (++this.blocked >= this.limits.maxBlocked) await this.finish("failed", `안전 규칙에 막혀서 멈췄어요: ${why}`);
+  }
 
   /** 금고 목록 — 저장소가 잠깐 안 되면 빈 목록으로 이어 간다(작업을 멈추지 않는다) */
   private async refs(): Promise<SealedRefView[]> {
@@ -186,9 +357,10 @@ export class AgentRun {
 
   /** 시작할 때 — 이 일의 사이트에 속한 로그인 상태가 있으면 되돌린다. 못 되돌리면 손님이 직접 로그인하면 된다 */
   private async restoreSaved() {
-    const { sealed, recipe, driver, sessions } = this.opts;
+    const { sealed, driver, sessions } = this.opts, start = this.task.start;
     if (!sealed || this.opts.connect) return;
-    const matches = sessions?.matches ?? ((ref: SealedRefView) => Boolean(recipe.site) && urlAllowed(recipe.site!.url, [ref.site]));
+    // 이 일이 시작하는 사이트에 속한 로그인 상태만 — 쿠키는 그 사이트에만 되돌려진다
+    const matches = sessions?.matches ?? ((ref: SealedRefView) => Boolean(start) && urlAllowed(start!, [ref.site]));
     const ref = (await this.refs()).find((item) => item.kind === "session" && matches(item));
     if (!ref) return;
     const cookieSite = sessions?.cookieSite?.(ref.site) ?? ref.site;
@@ -223,7 +395,8 @@ export class AgentRun {
   private async finish(status: "done" | "failed" | "stopped", ended: string | null) {
     if (this.data.endedAt) return;
     this.data.status = status;
-    this.data.handoff = null;
+    this.book.closeAll(); this.press = null;
+    this.data.activity = null;
     this.data.ended = ended;
     this.data.endedAt = this.now();
     if (ended) this.data.steps.push({ n: this.data.steps.length + 1, at: this.now(), by: "system", text: ended });
@@ -234,13 +407,13 @@ export class AgentRun {
 
   private running() { return this.data.status === "running"; }
 
-  private async observe(): Promise<Observation> {
+  private async observe(known?: string): Promise<Observation> {
     const { driver, brain } = this.opts;
-    const [url, title, read] = [await driver.url(), await driver.title(), await driver.read()];
+    const [url, title, read] = [known ?? await driver.url(), await driver.title(), await driver.read()];
     if (this.tainted && this.tainted.url !== url) this.tainted = null;
     const keys = this.tainted?.keys;
     // 본인확인 정보를 넣은 화면이 아직 떠 있는가(화면 밖으로 넘친 칸까지 본다) — 떠 있는 동안 그 칸의 값과 화면 그림을 두뇌에게 주지 않는다
-    const step = this.opts.recipe.identity;
+    const step = this.hint?.identity;
     if (this.identity.poured && step) { const all = await this.everything(); if (!step.fields.some((field) => findIdentityElement(all.elements, field.label, "field"))) this.identity.poured = false; }
     const hidden = this.identity.poured && step ? new Set(step.fields.map((field) => findIdentityElement(read.elements, field.label, "field")).filter(Boolean)) : null;
     const elements = keys || hidden ? read.elements.map((el) => keys?.has(elementKey(el)) || hidden?.has(el) ? { ...el, value: "" } : el) : read.elements;
@@ -259,10 +432,17 @@ export class AgentRun {
         if (this.actions >= this.limits.maxSteps) { await this.finish("failed", "걸음이 너무 많아져서 멈췄어요"); break; }
         if (spent >= this.limits.maxActiveMs) { await this.finish("failed", "시간이 너무 오래 걸려서 멈췄어요"); break; }
 
-        const observation = await this.observe();
+        // 화면을 읽기 전에 주소부터 — 누르다가(또는 리다이렉트로) 닿으면 안 되는 곳에 닿았으면 그 화면은 읽지도 않는다
+        const here = await this.opts.driver.url();
+        const address = await this.addressOk(here);
         if (!this.running()) break;
-        // 누르다가 허용 목록 밖으로 넘어갔으면 거기서 아무것도 하지 않는다
-        if (!urlAllowed(observation.url, this.opts.allow)) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); break; }
+        if (!address.ok) {
+          if (this.opts.pin) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); break; }
+          await this.leave(address.why);
+          continue;
+        }
+        const observation = await this.observe(here);
+        if (!this.running()) break;
         if (this.pouredLoginUrl && this.pouredLoginUrl !== observation.url) this.pouredLoginUrl = null;
         this.sealedRefs = await this.refs();
 
@@ -272,7 +452,8 @@ export class AgentRun {
         if (did === "acted") { if (this.opts.stepDelayMs) await this.sleep(this.opts.stepDelayMs); continue; }
         if (!this.running()) break;
 
-        const action = await this.opts.brain.next({ goal: this.opts.goal ?? this.opts.recipe.title, recipe: this.opts.recipe, vault: this.opts.vault, sealed: this.sealedRefs, observation, history: this.history.slice(-40) });
+        this.doing(thinking());
+        const action = await this.opts.brain.next({ goal: this.task.goal, task: this.task, ...(this.hint ? { recipe: this.hint } : {}), vault: this.opts.vault, sealed: this.sealedRefs, observation, history: this.history.slice(-40) });
         if (!this.running()) break;
         this.actions++;
 
@@ -288,20 +469,32 @@ export class AgentRun {
           await this.finish("done", null); break;
         }
         if (action.kind === "fail") { await this.finish("failed", action.reason); break; }
-        if (action.kind === "ask_human") { this.pause(action.reason, action.message, observation); break; }
-
-        const allowedTexts = prepareFields(this.opts.recipe, this.opts.vault).filter((field) => field.state === "filled").map((field) => field.value);
-        const verdict = checkAction(action, { observation, allow: this.opts.allow, allowedTexts, sealed: this.sealedRefs, pouredLogin: this.pouredLoginUrl === observation.url });
-        if (verdict.verdict === "ask") {
-          this.history.push({ by: "agent", action, outcome: "asked", reason: verdict.why });
-          this.pause(verdict.action.reason, verdict.action.message, observation);
+        if (action.kind === "ask_human") { this.pause({ kind: kindForReason(action.reason), reason: action.reason, message: action.message || askMessage(action.reason) }, observation); break; }
+        if (action.kind === "ask_choice") {
+          const options = [...new Set(action.options.map((option) => option.replace(/\s+/g, " ").trim().slice(0, 40)).filter(Boolean))].slice(0, 5);
+          const question = action.question.replace(/\s+/g, " ").trim().slice(0, 200);
+          if (options.length < 2 || !question) { this.history.push({ by: "agent", action, outcome: "blocked", reason: "a choice needs a question and at least two options" }); if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", "안전 규칙에 막혀서 멈췄어요: 물어볼 보기가 없어요"); break; } continue; }
+          this.history.push({ by: "agent", action, outcome: "asked" });
+          this.open({ kind: "choice", reason: "confirm", message: question, options });
           break;
         }
-        if (verdict.verdict === "block") {
+
+        const verdict = checkAction(action, this.guardContext(observation));
+        if (verdict.verdict === "ask") {
+          this.history.push({ by: "agent", action, outcome: "asked", reason: verdict.why });
+          this.pause(verdict.ask, observation, action);
+          break;
+        }
+        // 이름이 내부 주소로 풀리는 곳으로는 가지 않는다
+        const resolved = verdict.verdict === "allow" && action.kind === "navigate" ? await this.addressOk(action.url) : null;
+        if (!this.running()) break;
+        const stop = verdict.verdict === "block" ? verdict : resolved && !resolved.ok ? { verdict: "block" as const, why: resolved.why } : null;
+        if (stop) { const verdict = stop;
           this.history.push({ by: "agent", action: scrub(action), outcome: "blocked", reason: verdict.why });
           if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", `안전 규칙에 막혀서 멈췄어요: ${verdict.why}`); break; }
           continue;
         }
+        this.doing(activityFor(action));
 
         // 같은 화면에서 같은 행동만 되풀이하면 멈춘다
         const screen = (observation.elements ?? []).map((item) => `${item.label}@${item.rect.x},${item.rect.y}=${(item.value ?? "").length}`).join(";");
@@ -325,16 +518,30 @@ export class AgentRun {
     }
   }
 
-  private pause(reason: HumanReason, message: string, observation: Observation) {
-    this.activeMs += this.now() - this.segmentStart;
+  /** 안전 검사에 넘길 것 — 과제의 사이트 · 넣어도 되는 값 · 손님이 거절한 버튼 */
+  private guardContext(observation: Observation) {
+    const { vault } = this.opts;
+    // 칸 표가 있는 일(메모)은 표의 값만 넣는다. 표가 없는 자유 과제는 사업 정보 값 그대로 + 찾는 말 같은 글
+    const table = this.hint && this.hint.fields.length > 0;
+    const allowedTexts = table ? prepareFields(this.hint!, vault).filter((field) => field.state === "filled").map((field) => field.value) : Object.values(vault).filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+    const privateTexts = [vault.bizName, vault.brandName, vault.address, vault.mallName, vault.mallUrl].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+    return { observation, allow: this.sites, gate: this.gate, pin: this.opts.pin, allowedTexts, privateTexts, typing: table ? "facts" as const : "free" as const, sealed: this.sealedRefs, pouredLogin: this.pouredLoginUrl === observation.url, declined: this.declined };
+  }
+
+  /** 손님에게 넘긴다 — 승인 요청 카드 하나를 연다. approve 면 어느 버튼이었는지 적어 둔다(승인하면 그 버튼 하나만 누른다) */
+  private pause(ask: GuardAsk, observation: Observation, action?: AgentAction) {
+    const { reason } = ask;
     const hasSession = Boolean(this.restored) || this.sealedRefs.some((ref) => ref.kind === "session" && urlAllowed(observation.url, [ref.site]));
     // 손님이 방금 같은 까닭으로 넘겨받았는데 곧바로 다시 넘어왔다 — 화면이 '아직 끝나지 않은 것 같아요'를 보여 준다
     const last = this.history[this.history.length - 1];
-    const retry = last?.by === "human" && last.reason === reason;
-    this.data.status = "needs_human";
+    const retry = last?.by === "human" && last.reason === reason && ask.kind !== "approve";
     // 연결하기 작업은 저장을 따로 묻지 않는다(연결이 곧 동의) — 끝날 때 넣는다
-    this.data.handoff = { reason, message: message || askMessage(reason), since: this.now(), offerSave: reason === "login" && Boolean(this.opts.sealed) && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url), ...(retry ? { retry: true } : {}) };
-    this.record("system", this.data.handoff.message);
+    const offerSave = ask.kind === "login" && Boolean(this.opts.sealed) && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url);
+    const request = this.open({ kind: ask.kind, reason, message: ask.message || askMessage(reason), ...(ask.kind === "approve" ? { options: [...APPROVE_OPTIONS[ask.tier ?? "hand"]] } : {}), ...(offerSave ? { offerSave: true } : {}), ...(retry ? { retry: true } : {}) });
+    if (ask.kind === "approve") {
+      const el = action?.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null;
+      this.press = { requestId: request.id, url: observation.url, x: action?.kind === "click" ? action.x : 0, y: action?.kind === "click" ? action.y : 0, key: el ? elementKey(el) : null, reason, tier: el ? ask.tier ?? "hand" : "hand", label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "" };
+    }
   }
 
   /* ── 본인확인 단계 ── */
@@ -373,11 +580,13 @@ export class AgentRun {
    * 값은 금고 → 드라이버로만 흐른다(sealed.use 의 sink). 이 함수의 변수 · 기록 · 오류에는 값이 없다.
    */
   private async identityStep(observation: Observation): Promise<"none" | "acted" | "paused"> {
-    const { driver, sealed, recipe } = this.opts, step = recipe.identity;
+    const { driver, sealed } = this.opts, step = this.hint?.identity;
     if (!step || !sealed || this.opts.connect || this.identity.tried) return "none";
+    // 본인확인 정보는 과제의 사이트에만 넣는다 — 다른 사이트에 닮은 화면이 떠도 넣지 않는다
+    if (!onSites(observation.url, this.sites)) return "none";
     const ref = this.sealedRefs.find((item) => item.kind === "identity");
     if (!ref) return "none";
-    const site = recipe.site?.name ?? "사이트";
+    const site = this.hint?.site?.name ?? "사이트";
     if (!identityScreenShown(step, (await this.everything()).elements)) {
       // 본인확인 화면을 여는 길 — 이동일 뿐인 것만 누른다(같은 것을 두 번 누르지 않는다)
       for (const source of step.open ?? []) {
@@ -417,7 +626,7 @@ export class AgentRun {
       await driver.click(center(button).x, center(button).y);
     } catch {
       // 오류 내용은 버린다(값이 섞였을 수 있다) — 손님에게 화면을 넘긴다
-      this.pause("login", IDENTITY_FALLBACK, observation);
+      this.pause({ kind: "login", reason: "login", message: IDENTITY_FALLBACK }, observation);
       return "paused";
     }
     this.record("agent", "인증 요청을 보냈어요");
@@ -427,21 +636,17 @@ export class AgentRun {
 
   /** 손님 차례 — 화면에서 할 일은 없다. 휴대폰 앱에서 승인하고 [인증했어요] */
   private pauseApprove(step: IdentityStep, retry: boolean) {
-    this.activeMs += this.now() - this.segmentStart;
     const method = IDENTITY_METHODS[step.method];
-    this.data.status = "needs_human";
-    this.data.handoff = { reason: "login", message: method.approve, since: this.now(), offerSave: false, approve: { app: method.app }, ...(retry ? { retry: true } : {}) };
-    this.record("system", method.approve);
+    this.open({ kind: "login", reason: "login", message: method.approve, screen: false, app: method.app, ...(retry ? { retry: true } : {}) });
   }
 
   /** 손님이 [인증했어요]를 눌렀다 — [인증 완료]가 있으면 누르고, 아직 본인확인 화면이면(승인 전) 다시 기다린다 */
   private async resumeApproved(): Promise<RunState> {
-    const { driver, recipe } = this.opts, step = recipe.identity!;
+    const { driver } = this.opts, step = this.hint!.identity!;
     let url = "";
     try { url = await driver.url(); } catch { /* 아래에서 실패 처리 */ }
-    if (!urlAllowed(url, this.opts.allow)) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); return this.state; }
+    if (!(await this.addressOk(url)).ok) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); return this.state; }
     this.record("human", IDENTITY_APPROVED_STEP);
-    this.data.handoff = null;
     this.data.status = "running";
     this.lastSignature = ""; this.repeats = 0;
     this.segmentStart = this.now();
@@ -458,7 +663,7 @@ export class AgentRun {
     if (still) {
       // 아직 승인 전 — 몇 번은 다시 기다리고, 그래도 안 되면 화면을 넘긴다(손님이 직접 마친다)
       if (++this.identity.retries <= IDENTITY_MAX_RETRY) this.pauseApprove(step, true);
-      else { const observation = await this.observe(); this.pause("login", "인증을 확인하지 못했어요. 화면에서 직접 마쳐 주세요", observation); }
+      else { const observation = await this.observe(); this.pause({ kind: "login", reason: "login", message: "인증을 확인하지 못했어요. 화면에서 직접 마쳐 주세요" }, observation); }
       return this.state;
     }
     this.history.push({ by: "engine", did: "identity" });

@@ -54,16 +54,16 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(inlineStart > 0 && popupStart > inlineStart, "채팅 안 펼침이 따로 그려진다");
   const inline = runCard.slice(inlineStart, popupStart), popup = runCard.slice(popupStart);
   assert.ok(!/<dialog|showModal|aria-modal|role="dialog"/.test(inline), "채팅 안 펼침에는 dialog(팝업)가 없다");
-  assert.ok(/data-layout="inline"/.test(inline) && /data-agent-run-guide/.test(runCard) && /\{guideBlock\}/.test(inline) && /\{doneButton\}/.test(inline), "펼친 카드: 안내 · 서버 화면 · [다 했어요]");
-  assert.ok(inline.indexOf("{guideBlock}") < inline.indexOf("data-live-room") && inline.indexOf("data-live-room") < inline.indexOf("{doneButton}"), "순서: 안내(맨 위) → 화면 → [다 했어요](아래)");
+  assert.ok(/data-layout="inline"/.test(inline) && /data-agent-run-guide/.test(runCard) && /\{guideBlock\}/.test(inline) && /\{requestCard\(quiet\)\}/.test(inline), "펼친 카드: 안내 · 서버 화면 · 승인 요청 카드([다 했어요])");
+  assert.ok(inline.indexOf("{guideBlock}") < inline.indexOf("data-live-room") && inline.indexOf("data-live-room") < inline.indexOf("{requestCard(quiet)}"), "순서: 안내(맨 위) → 화면 → [다 했어요](아래)");
   assert.ok(/<dialog ref=\{dialog\} role="dialog" aria-modal="true"/.test(popup), "기존 팝업 모드는 그대로(dialog)");
   assert.ok(/layout = "popup"/.test(runCard) && /layout: AgentRunLayout = "popup"/.test(remote), "기본은 팝업 — 다른 화면은 바뀌지 않는다");
   assert.ok(/scrollIntoView\(\{ behavior: "smooth", block: "end" \}\)/.test(runCard), "사람 차례가 되면 대화가 그 카드로 스크롤된다");
-  assert.ok(/const expanded = inline && active && !gone && \(\(waiting && !approve\) \|\| peek\)/.test(runCard), "화면을 직접 만져야 하는 차례에만 저절로 펼친다 — 진행 중 · 앱 승인을 기다리는 동안은 접혀 있다(손님이 펼쳐 볼 수 있다)");
+  assert.ok(/const expanded = inline && active && !gone && \(\(waiting && !quiet\) \|\| peek\)/.test(runCard) && /const quiet = Boolean\(request && !request\.screen\)/.test(runCard), "화면을 직접 만져야 하는 차례에만 저절로 펼친다 — 진행 중 · 앱 승인 · 버튼 승인 · 선택을 기다리는 동안은 접혀 있다(손님이 펼쳐 볼 수 있다)");
   // 화면 위에 얹은 단추가 그 아래 칸을 가리지 않는다 — [확대] 토글은 서버 화면 창 밖에
   const windowStart = inline.indexOf("<div className={styles.window}"), windowEnd = inline.indexOf("</div>", windowStart);
   assert.ok(windowStart > 0 && !/<button/.test(inline.slice(windowStart, windowEnd)), "서버 화면 창 안에는 단추를 얹지 않는다");
-  assert.ok(/useAgentRemoteRun\([^)]*undefined, "inline"/.test(cards.replace(/\n\s*/g, " ")), "자율 채팅의 작업 카드는 채팅 안 펼침으로 연다");
+  assert.ok(/useAgentWorkRun\(/.test(cards) && /export function useAgentWorkRun\(/.test(remote) && /layout="inline"/.test(remote.slice(remote.indexOf("export function useAgentWorkRun("))), "자율 채팅의 일 카드는 채팅 안 펼침으로 연다");
   assert.ok(!/<dialog|showModal/.test(talk + cards), "자율 채팅 화면에는 dialog 가 없다(시트도 대화 위에 올라오는 영역)");
   assert.ok(/talkPageGate\(\)/.test(page) && /notFound\(\)/.test(page), "화면도 같은 문을 지난다(꺼져 있으면 없는 화면)");
   assert.ok(/pathname\.startsWith\("\/plan\/talk"\)/.test(read("app/plan/PlanShell.tsx")), "자율 채팅은 화면 틀을 스스로 그린다");
@@ -77,9 +77,11 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   const confirm = part("ConfirmPlanCard"), confirmChain = braces(confirm, confirm.indexOf("{state.step === \"started\" ?"));
   assert.equal(confirm.split("<AppButton").length, confirmChain.split("<AppButton").length, "확인 카드의 단추는 모두 한 조건 사슬 안에");
   assert.ok(/사업계획서를 지금 만들까요\?/.test(confirm) && />\{state\.step === "failed" \? "다시 만들기" : "만들기"\}</.test(confirm), "확인 카드 문구");
-  const task = part("TaskCard"), taskChain = braces(task, task.indexOf("{!live ? null"));
-  assert.equal(task.split("<AppButton").length, taskChain.split("<AppButton").length, "작업 카드의 단추는 모두 한 조건 사슬 안에");
-  assert.ok(/data-outcome="done"/.test(task) && !/<AppButton/.test(task.slice(task.indexOf('data-outcome="done"'), task.indexOf("</section>", task.indexOf('data-outcome="done"')))), "끝난 작업 카드에는 단추가 없다");
+  // 일 카드에는 단추가 없다 — 말 한마디로 이미 시작했다(시작 단추 없음). 손님이 누를 것은 승인 요청 카드(작업 카드 안)뿐이다
+  const task = part("WorkCard");
+  assert.equal(task.split("<AppButton").length - 1, 0, "일 카드에는 단추가 없다(시작 단추 · 끝난 뒤 단추 모두)");
+  assert.ok(!/시작하기|data-talk-start/.test(cards), "대화 카드 어디에도 [시작하기]가 없다");
+  assert.equal(part("ValuesCard").split("<AppButton").length - 1, 1, "(예전 대화의) 값 요약 카드: [넣을 내용 보기] 하나");
   // 손님 문구에 내부 말(영어 낱말)이 없다
   for (const [key, text] of Object.entries(TALK_MESSAGES)) assert.ok(!/[A-Za-z]{2,}/.test(text.replace(/AI/g, "")) && /요\.$|요$/.test(text.replace(/\.$/, "요")), `안내 문구는 쉬운 해요체 — ${key}`);
 }
@@ -120,6 +122,12 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   for (const href of ["https://evil.example/x", "//evil.example", "javascript:alert(1)", "/admin", "/plan/../admin?x=<script>"]) assert.equal(cleanTalkCard({ ...task, href }), null, `바깥 · 이상한 주소의 카드는 버린다 — ${href}`);
   assert.equal(cleanTalkCard({ ...task, kind: "popup" }), null);
   assert.deepEqual((cleanTalkCard({ ...task, outcome: { status: "done", line: "접수했어요", label: "접수 번호", value: "OS-1", extra: "x" } }) as { outcome?: unknown }).outcome, { status: "done", line: "접수했어요", label: "접수 번호", value: "OS-1" });
+  // 일 카드 — 시작 주소는 https 만, 작업 번호 · 설명서 이름은 글자 모양만. 모르는 칸은 버린다
+  const work = { kind: "work", id: "w1", title: "가게 영업시간 확인", line: "영업시간만 읽어 올게요.", goal: "가게 영업시간 확인", startUrl: "https://shop.example/", runId: "run-0123456789abcdef0123", at: 5, extra: "x" };
+  assert.deepEqual(cleanTalkCard(work), { kind: "work", id: "w1", title: "가게 영업시간 확인", line: "영업시간만 읽어 올게요.", goal: "가게 영업시간 확인", startUrl: "https://shop.example/", runId: "run-0123456789abcdef0123", at: 5 });
+  assert.equal((cleanTalkCard({ ...work, startUrl: "http://10.0.0.1/", runId: "../x", recipeId: "A B" }) as Record<string, unknown>).startUrl, undefined, "이상한 주소 · 번호는 버린다");
+  assert.equal(cleanTalkCard({ ...work, goal: "" }), null);
+  assert.ok(talkHistory([{ id: "5", role: "assistant", text: "", at: 5, cards: [cleanTalkCard({ ...work, outcome: { status: "done", line: "평일 10시~20시예요" } })!] }])[0].text.includes("맡은 일의 결과: 가게 영업시간 확인 — 평일 10시~20시예요"), "끝난 일은 결과를 적어 보낸다");
   const raw = [{ id: "a", role: "user", text: "안녕", at: 1 }, { id: "b", role: "assistant", text: "", at: 2 }, { id: "c", role: "system", text: "x", at: 3 }, { id: "d", role: "assistant", text: "", at: 4, cards: [task], choices: ["가", "", 3] }, "junk", { id: "e", role: "assistant", text: "답", at: "어제" }];
   const kept = cleanTalkMessages(raw);
   assert.deepEqual(kept.map((message) => message.id), ["a", "d"], "모양이 틀린 말 · 빈 말은 버린다");
@@ -182,7 +190,7 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(/const \[peek, setPeek\] = useState\(false\)/.test(runCard), "처음에는 접혀 있다");
   // 앱 승인을 기다리는 차례 — 한 줄 + [인증했어요]. 화면은 펼치지 않는다
   assert.ok(/const approve = waiting && !gone && state\?\.handoff\?\.approve \? state\.handoff : null/.test(runCard), "앱 승인 차례는 작업 상태(handoff.approve)에서 읽는다");
-  assert.ok(/\{approve && doneButton\}/.test(folded) && /approve \? IDENTITY_APPROVED_LABEL : HANDOFF_DONE/.test(runCard), "승인 차례: 접힌 카드에 [인증했어요] 하나");
+  assert.ok(/\{quiet \? requestCard\(true\) : /.test(folded) && /approve \? IDENTITY_APPROVED_LABEL : HANDOFF_DONE/.test(runCard), "승인 차례: 접힌 카드에 승인 요청 카드 하나([인증했어요])");
   assert.equal(folded.split("<AppButton").length - 1, 0, "접힌 카드의 주 단추는 그것 하나(따로 그리는 AppButton 없음)");
   // 본인확인 입력 카드 — 값이 가는 곳은 한 곳, 이 기기 · 대화 · 분석에 남기지 않는다
   const idCard = read("components/agent-identity-card.tsx");
@@ -195,10 +203,10 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(/onSaved\(\): void/.test(idCard) && !/onSaved\([a-z]/.test(idCard), "맡겼다는 사실만 위로 알린다(값은 넘기지 않는다)");
   // 대화 쪽은 값을 모른다 — 카드가 대신 보내는 말은 정해진 한마디
   const part = (name: string) => { const from = cards.indexOf(`function ${name}(`); const next = cards.indexOf("\nfunction ", from + 10); return cards.slice(from, next < 0 ? undefined : next); };
-  const task = part("TaskCard");
+  const task = part("WorkCard");
   assert.ok(/onSay\(IDENTITY_SAID\)/.test(task) && !/onSay\((?!IDENTITY_SAID\))/.test(task.replace("onSay(text: string): void", "")), "작업 카드가 대화에 보내는 말은 정해진 한마디뿐");
   assert.ok(/<AgentIdentityCard app=\{card\.identity\.app\} onSaved=\{\(\) =>/.test(task), "본인확인이 있는 일은 입력 카드를 거친다(값을 받지 않는 콜백)");
-  assert.ok(/if \(await agentIdentityAsk\(\) === "ask"\) \{ setAsking\("form"\)/.test(task) && /body\.saved !== true && body\.available === true \? "ask" : "go"/.test(idCard), "이미 맡겼으면 다시 묻지 않고, 맡을 수 없으면(금고 꺼짐) 묻지 않고 지금 방식으로 시작한다");
+  assert.ok(/agentIdentityAsk\(\)\.then\(\(answer\) => \{ if \(answer === "ask"\) setForm\(true\); else void begin\(\); \}\)/.test(task) && /body\.saved !== true && body\.available === true \? "ask" : "go"/.test(idCard), "이미 맡겼으면 다시 묻지 않고, 맡을 수 없으면(금고 꺼짐) 묻지 않고 지금 방식으로 시작한다");
   assert.ok(!/name="(name|birth|phone)"/.test(talk + cards), "대화 화면 · 카드 파일에는 본인확인 입력칸이 없다");
   // 대행이 도는 동안에도 입력창은 그대로 — 입력창은 작업 상태를 보지 않고, 작업 카드는 대화 줄 안에 있다
   const start = talk.indexOf("<form className={styles.composer}"), composer = talk.slice(start, talk.indexOf("</form>", start));
