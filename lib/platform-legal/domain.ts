@@ -7,6 +7,7 @@ import { FREE_PLAN_LIMIT } from "../plan-builder/free-tier";
 import { CONNECTION_KEEP_DAYS } from "../agent/connections";
 import { SITE_POLICIES } from "../agent/run/site-policy";
 import { featureFacts, featureSection, TALK_HISTORY_KEEP_DAYS } from "./feature-facts";
+import { RETENTION_DAYS } from "../retention/rules";
 
 export const PLATFORM_POLICY_VERSION = "2026-07-23";
 
@@ -458,10 +459,10 @@ const AGENT_TERMS_SECTIONS: LegalSection[] = [
     items: [
       "이용자는 서버 브라우저에서 직접 로그인한 사이트의 로그인 상태를 오늘창업에 맡겨, 다음 일부터 로그인 없이 이어서 하게 할 수 있습니다. 오늘창업은 비밀번호를 받거나 저장하지 않습니다.", // vault-api.ts login 거절 · connections.ts
       `정부·공공기관 사이트(${NO_SAVE_SITES})의 로그인 상태는 맡지 않으며, 그런 사이트는 쓸 때마다 이용자가 직접 인증합니다.`, // site-policy.ts saveLogin: false
-      // vault-api.ts liveVaultRows — 기간이 지난 줄은 읽을 때 지운다(정해진 시각에 도는 정리는 없다 · LEGAL_IMPLEMENTATION_FIRST)
-      `맡긴 정보는 이용자가 맡긴 일에만 씁니다. ${CONNECTION_KEEP_DAYS}일 동안 쓰지 않으면 더는 쓰지 않고 그 뒤 처음 읽는 때 지우며, 이용자가 연결을 끊거나 지워 달라고 하거나 회원 탈퇴를 하면 지웁니다. 보관과 보호 방법은 개인정보처리방침에서 안내합니다.`, // vault-api.ts vaultRowExpired · account-delete.ts
+      // vault-api.ts liveVaultRows(읽을 때) + lib/retention/purge.ts 하루 한 번 청소(vault-used · vault-unused, #622)
+      `맡긴 정보는 이용자가 맡긴 일에만 씁니다. ${CONNECTION_KEEP_DAYS}일 동안 쓰지 않으면 지우며(매일 한 번 정리합니다), 이용자가 연결을 끊거나 지워 달라고 하거나 회원 탈퇴를 하면 지웁니다. 보관과 보호 방법은 개인정보처리방침에서 안내합니다.`, // vault-api.ts vaultRowExpired · account-delete.ts
       // #602 휴대폰 금고 — rules.ts DEFAULT_GRANT_DAYS=30(1~30일) · runner-keys.ts(메모리에만) · PHONE_VAULT_ENABLED
-      // [확인 필요: 허락을 끄는 화면이 없다(API 만) — 화면이 생기면 '언제든 끌 수 있습니다'를 더한다. 열쇠를 잃었을 때의 동작]
+      // 허락 끄기는 API(op:"revoke")만 — 끄는 화면이 생기면(#602 차례) '언제든 끌 수 있습니다'를 더한다. 열쇠를 잃으면 다시 맡김(rules.ts)
       "앱에서 휴대폰 금고를 켜면, 맡긴 정보를 여는 열쇠를 이용자 휴대폰에서 만들고 이용자가 정한 기간(1~30일) 동안만 작업 서버에 빌려줍니다. 기간이 끝나면 작업 서버는 빌린 열쇠를 지우며, 휴대폰의 열쇠를 잃으면 정보를 다시 맡겨야 할 수 있습니다.",
       // [검토 필요: 공동대표·직원 계정처럼 본인 명의가 아닌 사업용 계정을 맡기는 경우의 허용 범위]
       "이용자는 본인 명의의 계정과 본인의 정보만 맡겨야 하며, 다른 사람의 계정이나 정보를 맡겨서는 안 됩니다.",
@@ -619,8 +620,8 @@ const AGENT_VAULT_SECTION: LegalSection = {
     "암호화: 항목마다 다른 열쇠로 암호화(AES-256-GCM)하고 그 열쇠를 작업 서버의 열쇠로 한 번 더 잠급니다. 데이터베이스에는 암호문만 있고, 암호문을 여는 열쇠는 작업 서버에만, 데이터베이스에 접근하는 열쇠는 오늘창업 서버에만 있습니다.", // vault-sealed/crypto.ts · vault-api.ts · remote-store.ts
     "쓰는 곳: 맡긴 일의 사이트 입력칸에만 넣습니다. 넣는 순간 그 값은 작업 서버의 브라우저를 거쳐 그 사이트로 전달됩니다. 로그인 상태와 본인확인 정보는 대화 인공지능과 작업 인공지능에 보내지 않고, 작업 기록과 서버 로그에 남기지 않습니다. 본인확인 정보를 넣은 화면이 떠 있는 동안에는 그 화면 그림도 인공지능에 보내지 않습니다.", // identity.ts · ops/agent-runner/README.md 4장
     `정부·공공기관 사이트(${NO_SAVE_SITES})의 로그인 상태는 저장하지 않습니다. 그런 사이트는 쓸 때마다 이용자가 직접 인증합니다. 본인확인 정보는 이용자가 맡긴 경우 이 인증 화면에 입력하는 데 씁니다.`, // site-policy.ts · vault-api.ts site_not_saved
-    // vault-api.ts liveVaultRows — 정해진 시각에 도는 정리는 없고 읽을 때 지운다(LEGAL_IMPLEMENTATION_FIRST)
-    `보관 기간: 마지막으로 쓴 때(쓴 적이 없으면 맡긴 때)부터 ${CONNECTION_KEEP_DAYS}일이 지나면 더는 쓰지 않고, 그 뒤 처음 그 정보를 읽는 때 지웁니다. 이용자가 연결을 끊거나, 대화에서 본인 정보를 지워 달라고 하거나, 회원 탈퇴를 하면 바로 지웁니다. 다만 이미 신청서 · 대화에 들어간 내용은 그곳의 기준에 따라 남습니다.`, // vault-api.ts vaultRowExpired · connections-service.ts · talk/tools.ts forget_identity · account-delete.ts
+    // vault-api.ts liveVaultRows(읽을 때) + lib/retention/purge.ts 하루 한 번 청소(KST 4시, #622) — 판정이 같은지 retention-purge 시험이 본다
+    `보관 기간: 마지막으로 쓴 때(쓴 적이 없으면 맡긴 때)부터 ${CONNECTION_KEEP_DAYS}일이 지나면 지웁니다(매일 한 번 정리하며, 그 전에 그 정보를 읽을 때도 지웁니다). 이용자가 연결을 끊거나, 대화에서 본인 정보를 지워 달라고 하거나, 회원 탈퇴를 하면 바로 지웁니다. 다만 이미 신청서 · 대화에 들어간 내용은 그곳의 기준에 따라 남습니다.`, // vault-api.ts vaultRowExpired · connections-service.ts · talk/tools.ts forget_identity · account-delete.ts
     "받지 않는 정보: 비밀번호, 인증번호, 주민등록번호, 카드번호와 계좌 비밀번호는 맡지 않습니다. 이런 칸은 이용자가 화면을 넘겨받아 직접 입력하고, 오늘창업은 그 입력 내용을 기록하지 않습니다.", // vault-api.ts · guard.ts 규칙 3 · requests.ts cleanAnswer
     // [검토 필요: 작업 서버 운영 설정에서 화면 그림을 파일로 남기지 않는지 운영자 확인]
     "작업 중 기록: 서버 브라우저 화면은 이용자 기기에 실시간으로 보여 주며 따로 파일로 남기지 않습니다. 작업에 쓴 브라우저 프로필은 작업이 끝나면 바로 지우고, 쉬운 말로 적은 진행 기록과 결과는 작업이 끝난 뒤 24시간 보관합니다.", // ops/agent-runner/README.md 4장
@@ -684,7 +685,7 @@ const accountDeleteSection = (pending: string): LegalSection => ({
     `대화 비서 기능에서 지우는 것(제공하는 경우): ${featureFacts(pending).filter((fact) => fact.onAccountDelete === true).map((fact) => fact.name).join(", ")}`, // feature-facts.ts onAccountDelete
     ...featureFacts(pending).filter((fact) => fact.onAccountDelete !== true && fact.onAccountDelete !== "none").map((fact) => `남는 것 — ${fact.name}: ${fact.onAccountDelete}`),
     "남는 것 — 결제 · 환불 기록: 전자상거래법의 보존 의무 때문에 금액 · 상품 · 일시 · 주문번호를 5년 동안 남깁니다. 계정과의 연결은 끊고, 이메일 · 결제 안내 휴대폰 번호 · 도메인 명의자 정보는 지웁니다.", // account-delete.ts 5)
-    `남는 것 — AI 사용량 기록: 내용 없이 토큰 수 · 모델 · 걸린 시간과 가명 식별값만 있는 기록이며, 보관 기간은 ${LEGAL_PENDING_TEXT}입니다.`, // llm_usage 는 탈퇴 때 지우지 않는다 — LEGAL_IMPLEMENTATION_FIRST
+    `남는 것 — AI 사용량 기록: 내용 없이 토큰 수 · 모델 · 걸린 시간과 가명 식별값만 있는 기록이며, 만든 때부터 ${RETENTION_DAYS.usage}일이 지나면 지웁니다.`, // llm_usage 는 탈퇴 때 지우지 않는다(rules.ts ai-usage keptOnAccountDelete)
     "남는 것 — 이 기기의 대화 기록: 대화 기록은 이용자의 브라우저 · 앱 저장소에 있어 탈퇴 뒤에도 그 기기에 남습니다. 브라우저의 사이트 데이터를 지우면 사라집니다.", // talk/storage.ts — 탈퇴가 기기 저장소를 지우지 않는다
     "남는 것 — 이미 보낸 것: 대행으로 이미 제출한 신청서 · 게시물은 그 기관 · 사이트에, 이미 보낸 이메일 · 문자는 받은 사람에게 남습니다.",
   ],
@@ -735,9 +736,6 @@ export const LEGAL_OWNER_INPUTS: ReadonlyArray<{ label: string; key?: keyof Plat
   { label: "Supabase · Cloudflare 실제 처리 국가(데이터 저장 위치)", key: "infrastructureCountries" },
   { label: "Anthropic · OpenAI 실제 처리 국가", key: "overseasCountries" },
   { label: "대행 작업 서버 호스팅 업체명 · 연락처" },
-  { label: "데이터베이스 백업 보관 기간" },
-  { label: "서버 오류 기록(Cloudflare) 보관 기간" },
-  { label: "AI 사용량 기록(내용 없음) 보관 기간" },
 ];
 
 /*
@@ -746,13 +744,10 @@ export const LEGAL_OWNER_INPUTS: ReadonlyArray<{ label: string; key?: keyof Plat
  */
 export const LEGAL_IMPLEMENTATION_FIRST: readonly string[] = [
   "맡긴 정보 사용 기록 — 쓰기 전에 기록하고 기록이 실패하면 쓰지 않기, 손님이 내 설정에서 그 기록을 보는 화면",
-  "맡긴 정보 30일 만료를 정해진 시각에 지우기 — 지금은 그 손님의 줄을 읽을 때만 지운다(처리방침 7절 · 약관 15조에 사실대로 적음)",
-  "서버 대화 기록 180일 정리를 정해진 시각에 — 지금은 새 말을 적을 때 가끔 돈다(처리방침 8절 '정리할 때')",
-  "예약 실행 기록 · 활동 기록 · 먼저 하는 제안 · 알림 기록 · 연결 사용 기록 · 이용 한도 기록(rate_limits)의 보관 기간과 자동 삭제 — 정하면 처리방침 2절 · 8절의 '입력 예정'을 바꾼다",
-  "기억 · 보관함 지우기 단추, 예약 목록(지우기) 화면, 사업 대화 전체 지우기, 휴대폰 금고 허락 끄기 화면과 기기 열쇠 지우기, 앱 알림의 '내용 숨기기' 적용",
+  "보관 기간 청소 켜기 — #622(lib/retention/purge.ts)를 병합하고 RETENTION_PURGE_ENABLED=1(사장님 차례). 끄인 동안은 금고 · 대화 기록만 읽을 때 지운다",
+  "보관함 지우기 단추(#595), 휴대폰 금고 허락 끄기 화면과 기기 열쇠 지우기 · 앱 알림의 '내용 숨기기' 적용(#602), 사업 대화 전체 지우기 화면 단추(API 는 #622)",
   "탈퇴 · 로그아웃 때 기기에 남는 것(휴대폰 금고 열쇠 · 앱 안 브라우저 쿠키 · 사람 목록) 지우기",
   "운영자 열람 기록 — 관리자 화면 · 데이터베이스 도구로 손님 자료를 본 기록을 남기기",
-  "탈퇴 때 AI 사용량 기록(llm_usage 의 owner_hash) 정리 — 지금은 탈퇴 뒤에도 남는다(처리방침 9절에 사실대로 적음)",
   "탈퇴 때 기기에 남은 대화 기록 지우기 — 지금은 브라우저 저장소에 남는다(처리방침 9절에 사실대로 적음)",
   "맡긴 정보 한 번에 지우기(내 설정 ERASE_ROW 준비 중)",
   "앱 증명 키(App Attest · Play Integrity) — 앱 새 버전에 들어가면 8절 표에 더한다(#602 에는 아직 없다)",
@@ -826,9 +821,9 @@ function overseasTransferItems(settings: PlatformLegalSettings) {
     // [검토 필요: 대행 기능의 화면 그림 전송이 Anthropic 의 실제 처리 지역·보관 조건(computer use 포함)과 맞는지]
     aiTransferPolicyLines(settings).overview,
     // #602 payload.ts(FCM TTL 알림 24시간 · 진행 8시간) · config.ts(api.push.apple.com) · #596 web-push.ts(TTL 12시간)
-    // [확인 필요: 각 알림 서버의 실제 처리 국가 — Mozilla · Microsoft 는 공개 문서 확인 전]
+    // 대입: 브라우저 알림 서버 국가는 각 회사 본사국(미국)으로 적음 — Google FCM · Apple APNs · Mozilla autopush · Microsoft WNS 모두 미국 회사
     "Apple Inc. · Google LLC(앱 알림, 앱 알림을 켠 경우) / 국가: 미국 / 항목: 알림 토큰, 알림 제목 · 본문 · 앱 안 주소, 진행 표시(작업 제목 · 사이트 이름 · 진행 정도) / 시기·방법: 알림을 보낼 때 암호화된 통신망으로 전송 / 목적: 앱 알림 전달 / 보유: 전달될 때까지(Google 은 최대 24시간)",
-    "브라우저 회사의 알림 서버(웹 알림을 켠 경우 — Google · Mozilla · Apple · Microsoft) / 국가: 각 회사의 알림 서버 소재지 / 항목: 알림 받을 주소와 암호화한 알림 / 시기·방법: 알림을 보낼 때 내용을 암호화해 전송 / 목적: 웹 알림 전달 / 보유: 전달될 때까지 최대 12시간",
+    "브라우저 회사의 알림 서버(웹 알림을 켠 경우 — Google · Mozilla · Apple · Microsoft) / 국가: 미국 등 각 회사의 알림 서버 소재지 / 항목: 알림 받을 주소와 암호화한 알림 / 시기·방법: 알림을 보낼 때 내용을 암호화해 전송 / 목적: 웹 알림 전달 / 보유: 전달될 때까지 최대 12시간",
     "국외 이전을 원하지 않으면 회원 탈퇴나 해당 기능 미사용으로 이전을 거부할 수 있습니다. 다만 Supabase·Cloudflare는 서비스 운영에 꼭 필요하므로 거부하면 서비스를 이용할 수 없고, 인공지능 생성을 거부하면 맞춤 문장·이미지 생성이 제한됩니다.",
   ];
 }
@@ -870,9 +865,9 @@ function privacyDocument(settings: PlatformLegalSettings): LegalDocument {
           "대행 작업의 진행 기록과 결과: 작업이 끝난 뒤 24시간",
           ...featureFacts(LEGAL_PENDING_TEXT).map((fact) => `${fact.name}(이용하는 경우): ${fact.keep}`),
           "1:1 상담 내역: 회원 탈퇴 때까지(탈퇴하면 지웁니다)",
-          `AI 사용량 기록(내용 없이 토큰 수 · 모델 · 걸린 시간 · 실패 코드와 가명 식별값): ${LEGAL_PENDING_TEXT}`, // [사장님 입력 필요: 보관 기간] llm_usage 에는 요청 원문 칸이 없다(0029 마이그레이션)
-          `서버 오류 기록(Cloudflare): ${LEGAL_PENDING_TEXT}`, // [사장님 입력 필요: 운영 계정의 Workers 로그 보관 기간]
-          `데이터베이스 백업: ${LEGAL_PENDING_TEXT}`, // [사장님 입력 필요: Supabase 요금제의 백업 보관 기간]
+          `AI 사용량 기록(내용 없이 토큰 수 · 모델 · 걸린 시간 · 실패 코드와 가명 식별값): ${RETENTION_DAYS.usage}일`, // 구현(대입): lib/retention/rules.ts ai-usage — llm_usage 에는 요청 원문 칸이 없다(0029 마이그레이션)
+          "서버 오류 기록(Cloudflare): 서버 업체의 기본 보관 기간(최대 7일)", // 구현(대입): wrangler.jsonc observability.enabled — Cloudflare Workers 로그 기본 보관(유료 7일 · 무료 3일)
+          "데이터베이스 백업: 데이터베이스 업체의 기본 보관 기간(최대 7일)", // 구현(대입): Supabase 요금제별 일일 백업(유료 7일, 무료는 사용자 백업 없음) — 요금제를 바꾸면 이 줄을 고친다
           ...LEGAL_RETENTION_ITEMS,
         ],
       },
@@ -901,7 +896,7 @@ function privacyDocument(settings: PlatformLegalSettings): LegalDocument {
           "Anthropic, PBC·OpenAI: 인공지능 생성",
           "Anthropic, PBC: 대화 답변, 대행 중 서버 브라우저 화면을 보고 다음 동작 고르기",
           AGENT_RUNNER_HOST_ITEM,
-          // [확인 필요: 알림 서버(브라우저 회사 · APNs · FCM)를 수탁자로 적을지 — 웹 알림은 암호화해 보내 알림 서버가 내용을 볼 수 없다(web-push.ts)]
+          // [검토 필요: 알림 서버(브라우저 회사 · APNs · FCM)를 수탁자로 적을지 — 웹 알림은 암호화해 보내 알림 서버가 내용을 볼 수 없다(web-push.ts). 지금은 수탁자로 적음]
           "Apple Inc.(APNs) · Google LLC(FCM): 앱 알림을 켠 경우 알림 전송 — 8절",
           "브라우저 회사의 알림 서버(Google · Mozilla · Apple · Microsoft): 웹 알림을 켠 경우 암호화한 알림 전달 — 8절",
           "연결 예정(아직 정보를 보내지 않음): 음성 대화 도입 시 LiveKit(실시간 음성 전송), Soniox 또는 Deepgram(받아쓰기), ElevenLabs(말소리 만들기), 전화 대행 도입 시 Vapi 또는 Retell AI(전화 걸기 · 통화 받아쓰기)와 Twilio(전화망) — 9절",
@@ -953,7 +948,7 @@ function privacyDocument(settings: PlatformLegalSettings): LegalDocument {
           // lib/talk/storage.ts · #597 lib/people/store.ts · lib/consent/ai-routes.ts AI_CONSENT_COOKIE · #596 web-client.ts · 쿠키 oneul_push_device · feat/device-browser(WKWebView 기본 저장소)
           "이용자 기기(브라우저 · 앱 저장소)에 두는 것: 대화 기록, 사람 목록과 공개 범위, 인공지능 국외 이전 동의 쿠키(1년), 웹 알림을 받는 기기 표시(1년), 앱 안 브라우저의 쿠키와 로그인",
           "이런 기기 저장소는 회원 탈퇴로 지워지지 않으며, 브라우저의 사이트 데이터를 지우거나 앱을 지우면 사라집니다.",
-          "앱은 광고 식별자를 받지 않습니다.", // [확인 필요: 앱 새 버전(#602)에 광고 식별자 · 추적 코드가 없는지 출시 전 다시 확인]
+          "앱은 광고 식별자를 받지 않습니다.", // #602 · #605 AndroidManifest AD_ID · ACCESS_ADSERVICES_AD_ID tools:node="remove", iOS AdSupport · ATTrackingManager 없음(2026-12-05 확인)
         ],
       },
       {

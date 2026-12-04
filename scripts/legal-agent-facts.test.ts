@@ -10,6 +10,7 @@ import { SITE_POLICIES } from "../lib/agent/run/site-policy";
 import { VOICE_VENDOR_LIST } from "../lib/voice/providers";
 import { PHONE_VENDOR_LIST } from "../lib/phone/providers";
 import { TALK_HISTORY_LIMITS, talkHistoryEnabled } from "../lib/talk/history";
+import { RETENTION_DAYS, RETENTION_RULES } from "../lib/retention/rules";
 import { featureFacts, TALK_HISTORY_KEEP_DAYS } from "../lib/platform-legal/feature-facts";
 
 /*
@@ -38,11 +39,13 @@ assert.match(read("lib/agent/vault-api.ts"), /"site_not_saved"/, "금고 API 가
 
 // 3) 보관 기간 — 금고가 실제로 지우는 날 수와 문서의 날 수가 같다
 assert.ok(terms.includes(`${CONNECTION_KEEP_DAYS}일 동안 쓰지 않으면`), "terms: 보관 일수");
-assert.ok(privacy.includes(`${CONNECTION_KEEP_DAYS}일이 지나면 더는 쓰지 않고, 그 뒤 처음 그 정보를 읽는 때 지웁니다`), "privacy: 보관 일수");
+assert.ok(privacy.includes(`${CONNECTION_KEEP_DAYS}일이 지나면 지웁니다(매일 한 번 정리하며, 그 전에 그 정보를 읽을 때도 지웁니다)`), "privacy: 보관 일수");
 assert.match(read("lib/agent/vault-api.ts"), /export function vaultRowExpired/);
-// 기간이 지난 줄은 '읽을 때' 지운다 — 정해진 시각에 도는 정리가 생기면 문서의 '그 뒤 처음 읽는 때'를 '지나면 지웁니다'로 바꾼다
+// 기간이 지난 줄은 읽을 때 지우고(liveVaultRows), 하루 한 번 청소가 아무도 읽지 않은 줄까지 지운다(lib/retention — '매일 한 번 정리')
 assert.match(read("lib/agent/vault-api.ts"), /if \(vaultRowExpired\(row, now\)\) await store\.remove\(owner, row\.id\)/);
-assert.ok(!terms.includes("자동으로 지우고") && !privacy.includes(`${CONNECTION_KEEP_DAYS}일이 지나면 지웁니다`), "정해진 시각 정리가 없는데 '자동으로 지운다'고 쓰지 않는다");
+assert.equal(RETENTION_DAYS.vault, CONNECTION_KEEP_DAYS, "청소 표의 금고 날 수 = 문서의 날 수");
+assert.deepEqual(RETENTION_RULES.filter((rule) => rule.table === "agent_sealed_items").map((rule) => rule.days), [CONNECTION_KEEP_DAYS, CONNECTION_KEEP_DAYS], "금고 청소 두 줄(쓴 때 · 맡긴 때)");
+assert.match(read("lib/plan-builder/section-service.ts"), /step\("retention_purge"/, "매일 한 번 정리 — 5분 예약 실행의 청소 단계");
 assert.match(read("lib/account-delete.ts"), /removeAgentVaultFor\(/, "탈퇴 때 금고를 지운다");
 assert.match(read("lib/talk/tools.ts"), /name: "forget_identity"/, "대화로 본인 정보를 지운다");
 
@@ -77,7 +80,8 @@ assert.match(read("lib/talk/storage.ts"), /window\.localStorage\.setItem\(talkKe
 assert.equal(TALK_HISTORY_LIMITS.keepDays, TALK_HISTORY_KEEP_DAYS, "서버 대화 기록 보관 일수가 바뀌었다 — feature-facts.ts 의 TALK_HISTORY_KEEP_DAYS 도 고친다");
 assert.equal(talkHistoryEnabled({}), false, "서버 대화 기록이 기본으로 켜졌다 — 처리방침 8절의 '단계적으로 제공'을 다시 본다");
 assert.ok(privacy.includes("서버 대화 기록을 쓰는 경우에만 서버에도 저장합니다(8절)"));
-assert.ok(privacy.includes(`마지막 말로부터 ${TALK_HISTORY_LIMITS.keepDays}일이 지난 대화는 정리할 때 지웁니다`));
+assert.ok(privacy.includes(`마지막 말로부터 ${TALK_HISTORY_LIMITS.keepDays}일이 지난 대화는 매일 한 번 지웁니다`));
+assert.equal(RETENTION_DAYS.talkHistory, TALK_HISTORY_LIMITS.keepDays);
 assert.ok(!privacy.includes("대화 기록은 서버에 저장하지 않고"), "서버 대화 기록이 있는데 '서버에 저장하지 않는다'고 쓰지 않는다");
 
 // 8) 본인확인 정보는 AI 에 가지 않는다 · 캡차를 풀지 않는다
@@ -101,7 +105,7 @@ const sectionTitle = (type: "privacy" | "terms" | "ai", no: number) => createLeg
 
 // 10) 값을 모르는 칸은 지어내지 않는다 — 내부 표시('사장님')는 공개 문서에 새지 않고, 비어 있는 칸은 '입력 예정'으로 나간다
 for (const [name, text] of docs) assert.ok(!text.includes("사장님"), `${name}: 내부 표시가 공개 문서에 나왔다`);
-assert.ok(LEGAL_OWNER_INPUTS.length >= 9);
+assert.ok(LEGAL_OWNER_INPUTS.length >= 7);
 for (const input of LEGAL_OWNER_INPUTS) {
   if (input.key && defaultPlatformLegalSettings[input.key] === "") assert.ok(docs.some(([, text]) => text.includes(LEGAL_PENDING_TEXT)), `${input.label}: 비어 있는데 입력 예정 표시가 없다`);
 }
@@ -204,7 +208,12 @@ assert.match(accountDelete, /removeTalkHistoryRows\(/, "탈퇴가 서버 대화 
 assert.match(read("lib/talk/memory.ts"), /TALK_MEMORY_ENV = "TALK_MEMORY_ENABLED"/);
 assert.match(read("lib/talk/memory.ts"), /name: "delete_episode"/, "기억 — 대화에서 지워 달라고 하면 지우는 도구");
 assert.match(accountDelete, /removeTalkMemoryRows\(/, "탈퇴가 기억을 지운다");
-assert.ok(!/keepDays|expire|prune/.test(read("lib/talk/memory.ts")), "기억에 보관 기간이 생겼다 — feature-facts.ts 기억 줄의 '지우거나 탈퇴할 때까지'를 고친다");
+// 8절 · 2절의 보관 기간은 청소 표(lib/retention/rules.ts)에서 온다 — 표의 기능마다 문서에 그 날 수가 있다
+for (const rule of RETENTION_RULES) assert.ok(privacy.includes(`${rule.days}일`) || rule.days === 1, `${rule.id}: 처리방침에 ${rule.days}일이 없다`);
+for (const [id, days] of [["memory", RETENTION_DAYS.usage], ["schedule", RETENTION_DAYS.usage], ["suggest", RETENTION_DAYS.usage], ["work-notice", RETENTION_DAYS.notices], ["web-push", RETENTION_DAYS.inactive], ["connected-apps", RETENTION_DAYS.usage]] as const) {
+  assert.ok(facts.find((fact) => fact.id === id)?.keep.includes(`${days}일`), `기능 표 ${id}: 보관 칸에 청소 표의 ${days}일이 없다`);
+}
+assert.ok(!facts.some((fact) => fact.keep.includes(LEGAL_PENDING_TEXT)), "기능 표에 '입력 예정' 보관 칸이 남았다 — 청소 표에 줄을 더하고 그 날 수를 쓴다");
 assert.match(read("scripts/agent-runner/remote/rtc.ts"), /iceServers: \[\]/, "실시간 화면은 중계(TURN) 업체를 거치지 않는다");
 assert.match(read("scripts/agent-runner/remote/rtc.ts"), /어디에도 쓰지 않는다/, "실시간 화면은 파일로 남기지 않는다");
 assert.match(read("lib/voice/dictation.ts"), /소리/, "받아쓰기 — 소리를 저장하지 않는다는 근거");

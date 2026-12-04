@@ -1,10 +1,11 @@
 import type { LegalSection } from "./domain";
+import { RETENTION_DAYS as D } from "../retention/rules";
 
 /*
  * ── 대화 비서 기능별 처리 사실 — 한 표(2026-12-04 초안, 시행 전 전문가 검토 필요) ─────────────────────────────
  * 처리방침 1절(항목) · 2절(보유 기간) · 8절(기능별 처리) · 10절(탈퇴)이 모두 이 표에서 나온다. 기능마다 문장을 따로 쓰지 않는다.
- * 줄마다 근거(어느 가지 · 파일)를 주석으로 단다. 코드에서 못 찾은 칸은 '[확인 필요: …]' 주석을 달고, 공개 문서에는 지어낸 값 대신
- * '정식 출시 전 입력 예정'(pending)을 쓴다. '[확인 필요' · '[검토 필요' 표시는 주석에만 — 공개 문서에 새면 규칙 시험이 떨어진다.
+ * 줄마다 근거(어느 가지 · 파일)를 주석으로 단다. 보관 기간은 청소 표 lib/retention/rules.ts(RETENTION_DAYS)에서 그대로 가져온다 — 문서와 청소가 한 벌.
+ * 값의 근거는 '구현(앱 코드)' · '구현(대입)'. '[검토 필요' 표시는 주석에만 — 공개 문서에 새면 규칙 시험이 떨어진다.
  * 규칙 시험 scripts/legal-agent-facts.test.ts 가 main 에 있는 기능의 숫자(대화 기록 보관 일수 등)를 코드 상수와 맞대 본다.
  * since 가 '#000' 인 줄은 아직 병합 전인 PR 의 코드다 — 그 PR 이 병합되면 시험에 상수 대조를 더한다.
  * 모든 기능은 지금 운영자 계정 + 스위치(기본 꺼짐) 뒤에 있다. 손님에게 여는 것은 이 초안의 전문가 검토 뒤.
@@ -38,22 +39,21 @@ export function featureFacts(pending: string): FeatureFact[] {
   return [
     {
       // main: lib/talk/history.ts · history-supabase.ts · supabase/migrations/20261205130000_talk_history.sql — 스위치 TALK_HISTORY_ENABLED(기본 꺼짐)
-      // [확인 필요: 180일 정리는 정해진 시각이 아니라 새 말을 적을 때 2% 확률로 표 전체에서 돈다(history.ts pruneChance) — 정해진 시각 정리를 만들면 '정리할 때' 문구를 뺀다]
-      // [확인 필요: 사업 대화 전체를 한 번에 지우는 길이 없다 — 되돌리기 · 새 대화(사업 전 대화)만]
+      // 구현(앱 코드): 180일 — 쓸 때 확률 정리(history.ts pruneChance) + 하루 한 번 청소(lib/retention/rules.ts(#622) talk-history, KST 4시). 사업 대화 전체 지우기 DELETE /api/talk/history?planId=(#622)
       id: "talk-history",
       name: "서버 대화 기록",
       since: "main",
       items: "대화창에 쓴 말과 답, 대화 안의 카드(승인 요청 · 선택지 · 전화 결과 등), 말한 시각. 저장하기 전에 주민등록번호 · 카드번호 · 비밀번호 모양의 글은 가립니다",
       purpose: "다른 기기에서 대화 이어 보기",
       where: "데이터베이스(이용자 기기에도 최근 200개까지 저장)",
-      keep: `마지막 말로부터 ${TALK_HISTORY_KEEP_DAYS}일이 지난 대화는 정리할 때 지웁니다. 대화 하나에 200개가 넘으면 오래된 말부터 지웁니다`,
+      keep: `마지막 말로부터 ${TALK_HISTORY_KEEP_DAYS}일이 지난 대화는 매일 한 번 지웁니다. 대화 하나에 200개가 넘으면 오래된 말부터 지웁니다`,
       sendsTo: "대화할 때 지난 대화 일부를 인공지능 사업자에게 함께 보냅니다",
-      erase: "대화를 되돌리면 고른 말 뒤를 지우고, 사업을 만들기 전 대화는 새 대화를 시작하면 지웁니다. 사업 대화 전체는 회원 탈퇴로 지울 수 있습니다",
+      erase: "대화를 되돌리면 고른 말 뒤를 지우고, 사업을 만들기 전 대화는 새 대화를 시작하면 지웁니다. 사업 대화 전체를 지워 달라고 요청하면 그 대화를 모두 지웁니다",
       onAccountDelete: true, // lib/account-delete.ts removeTalkHistoryRows
     },
     {
       // main #593(병합됨): 표 talk_memories(title 60자 · content 1000자 · quotes) — lib/talk/memory.ts · memory-archive.ts · app/api/talk/route.ts — 스위치 TALK_MEMORY_ENABLED
-      // [확인 필요: 보관 기간 · 자동 삭제 없음(계정당 300개 상한만). 기억 화면에 고치기 · 지우기 단추 없음 — 대화 도구 delete_episode 와 API 만]
+      // 구현(대입): 마지막으로 고친 때부터 365일 — 참고 앱 '대화 · 사용 기록 365일'(lib/retention/rules.ts(#622) memory). 지우기: 대화 도구 delete_episode · DELETE /api/talk/memories/[path]
       // [검토 필요: 기억을 기간 없이 두는 것이 최소 보관 원칙에 맞는지, 기간(예: 마지막 사용 뒤 1년)을 정할지]
       id: "memory",
       name: "기억",
@@ -61,7 +61,7 @@ export function featureFacts(pending: string): FeatureFact[] {
       items: "대화에서 정리한 기억의 제목과 내용, 그 근거가 된 이용자 말 일부",
       purpose: "다음 대화에서 같은 것을 다시 묻지 않고 이어서 돕기",
       where: "데이터베이스",
-      keep: "이용자가 지우거나 회원 탈퇴할 때까지",
+      keep: `마지막으로 고친 때부터 ${D.usage}일이 지나면 지웁니다. 그 전에 이용자가 지우거나 회원 탈퇴하면 바로 지웁니다`,
       sendsTo: "대화할 때 최근 기억을 인공지능 사업자에게 함께 보내고, 지난 대화를 기억으로 정리할 때 그 대화(가린 뒤)를 인공지능 사업자가 요약합니다",
       erase: "대화에서 그 기억을 지워 달라고 말하기, 대화를 되돌리면 그 뒤에 생긴 기억도 지웁니다",
       onAccountDelete: true, // lib/account-delete.ts removeTalkMemoryRows
@@ -69,43 +69,43 @@ export function featureFacts(pending: string): FeatureFact[] {
     {
       // #596 feat/schedules-suggestions: 표 playbooks · schedules · playbook_runs · talk_activity · talk_notice_settings — lib/schedule/* — 스위치 TALK_SCHEDULE_ENABLED
       // 예약 차례는 기본 도구만 쓰고, 서버 브라우저 일은 min(계정, 절차) 자율 단계로 시작 — 되돌리기 어려운 걸음은 승인 카드로 멈춘다(lib/schedule/turn.ts 머리 주석)
-      // [확인 필요: 실행 기록 · 활동 기록 '1년 보관'은 마이그레이션 주석뿐, 지우는 코드 없음. 예약을 지워도 실행 기록은 남는다(set null)]
+      // 구현(대입): 실행 기록 · 앱 안 알림 기록 365일 — 참고 앱 '사용 기록 365일'(lib/retention/rules.ts(#622) schedule-runs · activity). 예약을 지워도 실행 기록은 그 기간까지 남는다(set null)
       id: "schedule",
       name: "예약 작업",
       since: "#596",
       items: "예약한 일의 내용(이용자가 한 말), 반복 시각, 실행할 때마다의 진행 기록 · 쓴 비용, 결과 알림의 제목과 한 줄",
       purpose: "정한 시각에 맡긴 일을 대신 하고 결과 알리기",
       where: "데이터베이스",
-      keep: `예약은 이용자가 지울 때까지, 실행 기록과 알림 기록은 ${pending}`,
+      keep: `예약은 이용자가 지울 때까지, 실행 기록과 알림 기록은 ${D.usage}일이 지나면 지웁니다`,
       sendsTo: "정한 시각마다 예약한 일의 내용을 인공지능 사업자에게 보내 진행합니다(인공지능 국외 이전에 동의하지 않았으면 진행하지 않습니다). 결과는 이메일 발송 업체와 알림으로 알립니다",
-      // [확인 필요: 예약 목록 화면은 미뤄졌다(coverage) — 지우기는 /api/talk/actions delete_scheduled_action. 손님이 누르는 자리가 어디인지 #596 병합 전 확인]
-      erase: "예약 지우기(지운 예약의 실행 기록은 남습니다)",
+      // 지우기: 대화에서 '그 예약 지워 줘' → 대화 도구 delete_scheduled_action(/api/talk/actions) — 대화로 하는 것이 버튼과 같은 길(works-like-claude-gpt)
+      erase: `대화에서 예약을 지워 달라고 말하기(지운 예약의 실행 기록은 ${D.usage}일까지 남습니다)`,
       onAccountDelete: true, // #596 lib/account-delete.ts → lib/schedule/delete.ts 7개 표
     },
     {
       // #596: 표 talk_offers(label · quote · state · liked) — lib/suggest/offers.ts(SUGGEST_AI_TRIES_PER_DAY=2) — 스위치 TALK_SUGGEST_ENABLED
-      // [확인 필요: 제안의 보관 기간 · 지우는 길 없음(거절은 상태만 바꾼다)]
+      // 구현(대입): 365일 — 참고 앱 '사용 기록 365일'(lib/retention/rules.ts(#622) offers). 지난 제안 지우기 DELETE /api/talk/offers(#622, 오늘 제안은 AI 를 다시 부르지 않게 남김)
       id: "suggest",
       name: "먼저 하는 제안",
       since: "#596",
       items: "제안 글과 근거가 된 이용자 말 인용, 받아들임 · 거절 · 좋아요 상태",
       purpose: "이용자가 묻기 전에 할 만한 일을 제안",
       where: "데이터베이스",
-      keep: pending,
+      keep: `만든 때부터 ${D.usage}일이 지나면 지웁니다`,
       sendsTo: "하루 몇 번까지 사업 정보와 최근 대화 일부(가린 뒤)를 인공지능 사업자에게 보내 제안을 만듭니다",
-      erase: "제안을 거절할 수 있고, 제안 기록은 회원 탈퇴로 지웁니다",
+      erase: "제안을 거절할 수 있고, 지난 날의 제안 기록은 지워 달라고 하면 지웁니다. 회원 탈퇴하면 모두 지웁니다",
       onAccountDelete: true, // #596 lib/schedule/delete.ts 에 talk_offers 포함
     },
     {
       // main: supabase/migrations/20261204120000_agent_work_tables.sql work_notice_* · lib/agent/remote/notices.ts(받는 주소는 보내는 순간 계정에서 읽고 저장하지 않는다) · Resend
-      // [확인 필요: 알림 기록(slots · sends)의 보관 기간 · 자동 삭제 없음 — 미뤄 둔 알림(deferred)만 보낼 때 지운다]
+      // 구현(대입): 보낸 알림 기록 90일 — 참고 앱 '진단 · 서버 로그 90일'(lib/retention/rules.ts(#622) notice-sends · notice-slots). 미뤄 둔 알림은 보낼 때 지운다
       id: "work-notice",
       name: "작업 알림 메일",
       since: "main",
       items: "알림 설정(받기 · 진행 중 알림 · 내용 숨기기), 보낸 알림 기록(작업 서버 가명으로 구분), 보내기를 미룬 알림",
       purpose: "앱을 닫아도 대신 하는 일의 '직접 하실 일 · 끝 · 실패'를 알리기",
       where: "데이터베이스(받는 이메일 주소는 보낼 때 계정에서 읽고 따로 저장하지 않습니다)",
-      keep: `설정은 바꾸거나 회원 탈퇴할 때까지, 보낸 알림 기록은 ${pending}`,
+      keep: `설정은 바꾸거나 회원 탈퇴할 때까지, 보낸 알림 기록은 ${D.notices}일이 지나면 지웁니다`,
       sendsTo: "이메일 발송 업체(Resend)",
       erase: "내 설정 › 알림에서 끄기",
       onAccountDelete: true, // lib/agent/work-rows-delete.ts
@@ -113,15 +113,15 @@ export function featureFacts(pending: string): FeatureFact[] {
     {
       // #596: 표 push_devices(endpoint · webpush_keys) — lib/push/web-push.ts(받는 곳: fcm.googleapis.com · Mozilla · web.push.apple.com · notify.windows.com, TTL 12시간) — 스위치 WEB_PUSH_ENABLED
       // 기기: localStorage oneul.push.device.v1 · 쿠키 oneul_push_device(1년)
-      // [확인 필요: 시간 만료 없음 — 404/410 이면 disabled_at 만 적고 지우지 않는다]
-      // [확인 필요: #602 도 같은 이름의 표 push_devices 를 다른 칸으로 만든다 — 두 PR 을 합칠 때 표 하나로 정한 뒤 이 줄과 앱 알림 줄을 맞춘다]
+      // 구현(대입): 꺼진(무효 · 로그아웃) 주소 30일 · 365일 접속 없는 기기 — 참고 앱 '백그라운드 작업 30일' · '사용 기록 365일'(lib/retention/rules.ts(#622) push-disabled · push-stale)
+      // #596 이 main 에 들어오며 push_devices 는 main 의 칸(created_at · last_seen_at · disabled_at)이 기준 — #602 는 같은 칸으로 맞춘다
       id: "web-push",
       name: "웹 알림",
       since: "#596",
       items: "브라우저가 만든 알림 받을 주소와 암호화 열쇠, 이 기기를 알아보는 표시(브라우저 저장소 · 쿠키 1년)",
       purpose: "대신 하는 일과 예약 작업의 소식을 브라우저 알림으로 보내기",
       where: "데이터베이스와 이용자 기기",
-      keep: "알림을 끄거나 로그아웃하거나 회원 탈퇴할 때까지",
+      keep: `알림을 끄거나 로그아웃하면 ${D.inactive}일 뒤, ${D.usage}일 동안 접속하지 않은 기기는 그때 지웁니다. 회원 탈퇴하면 바로 지웁니다`,
       sendsTo: "브라우저 회사의 알림 서버(Google · Mozilla · Apple · Microsoft)에 암호화한 알림(제목 · 짧은 본문)을 보내며, 알림 서버는 전달될 때까지 최대 12시간 보관합니다",
       erase: "알림 끄기, 로그아웃하면 그 기기의 알림 주소를 지웁니다",
       onAccountDelete: true, // #596 lib/account-delete.ts + 계정 삭제 cascade
@@ -129,14 +129,14 @@ export function featureFacts(pending: string): FeatureFact[] {
     {
       // #602 feat/app-push-vault-widget: 표 push_devices(device_id · token · platform · app_build · task_progress · content_hidden · account_tag · last_seen_at) · push_progress_displays(content) — 스위치 PUSH_ENABLED
       // 받는 곳: APNs api.push.apple.com, FCM fcm.googleapis.com(TTL 알림 24시간 · 진행 8시간) — payload.ts · progress.ts
-      // [확인 필요: 시간 만료 없음 — 죽은 토큰은 disabled_at 만. 앱이 contentHidden:false 를 고정으로 보내 '내용 숨기기'가 앱 알림에 아직 안 걸린다]
+      // 구현(대입): 웹 알림과 같은 표 · 같은 기간(lib/retention/rules.ts(#622) push-disabled · push-stale), 진행 표시 기록 30일(progress-displays — #602 표가 들어오면). '내용 숨기기'를 앱 알림에 거는 일은 #602 차례
       id: "app-push",
       name: "앱 알림",
       since: "#602",
       items: "앱이 만든 기기 번호, 알림 토큰, 기기 종류 · 앱 버전, 진행 알림 설정, 마지막 접속 시각, 마지막으로 보낸 진행 표시 내용",
       purpose: "앱 알림과 대신 하는 일의 진행 표시(잠금 화면 포함) 보내기",
       where: "데이터베이스와 이용자 기기",
-      keep: "로그아웃하거나 회원 탈퇴할 때까지",
+      keep: `로그아웃하면 ${D.inactive}일 뒤, ${D.usage}일 동안 접속하지 않은 기기는 그때 지웁니다. 잠금 화면 진행 표시 기록은 ${D.inactive}일. 회원 탈퇴하면 바로 지웁니다`,
       sendsTo: "Apple(APNs) · Google(FCM)에 알림 제목 · 본문 · 앱 안 주소와 진행 표시(작업 제목 · 사이트 이름 · 진행 정도)를 보냅니다",
       erase: "휴대폰 설정에서 알림 끄기, 로그아웃하면 그 기기의 알림 토큰을 지웁니다",
       onAccountDelete: true, // #602 lib/account-delete.ts removeAppDeviceRows
@@ -144,14 +144,14 @@ export function featureFacts(pending: string): FeatureFact[] {
     {
       // #587 feat/connect-mcp: 표 connections(server_url · scopes · oauth 공개값) · connection_secrets(AES-256-GCM 봉투) · connection_events(시각 · 행동 · 도구 이름 · 결과 — 입력 · 결과 내용 없음) — 스위치 MCP_CONNECT_ENABLED, 열쇠 CONNECT_VAULT_KEY
       // tools/call 코드가 없다 — 도구 실행 결과가 AI 로 가는 길이 아직 없다(mcp-client.ts · service.ts)
-      // [확인 필요: grant_days(기본 30) · access_expires_at 로 만료시키는 코드 없음, 토큰 갱신 호출 없음. 사용 기록(events)은 끊은 뒤에도 남고 보관 기간 없음]
+      // 구현(앱 코드 · 대입): 이용자가 정한 허락 기간(grant_days 1~30일)이 지나면 연결 · 토큰을 지움, 사용 기록 365일(lib/retention/rules.ts(#622) connection-expired · connection-events — 표가 main 에 들어오면 그날부터)
       id: "connected-apps",
       name: "연결된 앱",
       since: "#587",
       items: "연결한 서비스 이름 · 주소 · 허락한 권한, 그 서비스가 준 접근 토큰(암호화 보관), 연결과 사용 기록(시각 · 동작 · 기능 이름 · 성공 여부 — 주고받은 내용은 남기지 않음)",
       purpose: "이용자가 연결한 서비스의 기능을 맡긴 일에 쓰기",
       where: "데이터베이스(토큰은 암호문)",
-      keep: `연결은 끊거나 회원 탈퇴할 때까지, 사용 기록은 ${pending}`,
+      keep: `연결은 이용자가 정한 허락 기간(1~${D.vault}일)이 지나거나 끊거나 회원 탈퇴할 때까지, 사용 기록은 ${D.usage}일이 지나면 지웁니다`,
       sendsTo: "이용자가 연결한 서비스에 오늘창업의 등록 정보와 이용자가 허락한 권한으로 요청을 보냅니다. 연결한 서비스에서 가져온 내용을 인공지능 사업자에게 보내는 기능은 아직 없으며, 만들 때 이 방침을 먼저 고칩니다",
       erase: "연결된 앱에서 연결 끊기(그 서비스에 권한 철회를 요청한 뒤 토큰을 지웁니다)",
       onAccountDelete: true, // #587 lib/account-delete.ts removeOwnerConnections
@@ -159,7 +159,7 @@ export function featureFacts(pending: string): FeatureFact[] {
     {
       // #602: 표 agent_vault_account_keys(sign_pk · log_pk) · agent_vault_delegation(days · off_at · not_after) — 비밀값 칸 없음. 기기: iOS 키체인(kSecAttrSynchronizable — iCloud 키체인 동기화) · Android Keystore(Block Store 백업은 종단간 암호화일 때만)
       // 작업 서버는 빌린 열쇠를 메모리에만(runner-keys.ts), DEFAULT_GRANT_DAYS=30 · 1~30일(rules.ts) — 스위치 PHONE_VAULT_ENABLED
-      // [확인 필요: 허락 끄기 화면 없음(API op:"revoke" 만), 탈퇴 · 로그아웃 때 기기 열쇠를 지우는 코드 없음]
+      // 끄기: API op:"revoke"(#602). 허락 끄기 화면 · 기기 열쇠 지우기 단추는 #602 차례 — 문서는 지금 있는 길(탈퇴 · 앱 삭제 · 키체인)만 적었다
       id: "phone-vault",
       name: "휴대폰 금고",
       since: "#602",
@@ -175,7 +175,7 @@ export function featureFacts(pending: string): FeatureFact[] {
     {
       // 진행 중 작업 폴더 feat/device-browser(커밋 전): 기기 → 작업 서버 wss(device=1) — protocol.ts(페이지 글 8000자 · 요소 400개 · 그림 base64) · page-agent.ts(비밀 칸 값 지움) — 스위치 DEVICE_BROWSER_ENABLED
       // 서버에 그림 · 요약을 저장하지 않는다(protocol.ts), 금고를 쓰지 않는다(core.ts). iOS websiteDataStore .default() — 쿠키 · 로그인이 휴대폰에 남는다
-      // [확인 필요: 화면 그림(JPEG)이 지금 코드에서 AI 에 붙지 않는 것으로 읽힘(claude-brain 은 PNG 만) — 방침은 넓게 '보낼 수 있다'로 적었다. 앱 안 브라우저 쿠키를 지우는 화면 없음]
+      // 대입: 화면 그림은 지금 claude-brain 이 PNG 만 붙이지만 방침은 '필요할 때 보낸다'로 넓게 적었다(붙이게 되어도 방침을 고치지 않게). 쿠키는 앱 삭제로 지운다고만 적었다(따로 단추는 #612 차례)
       id: "device-browser",
       name: "휴대폰 안 브라우저",
       since: "feat/device-browser",
@@ -203,7 +203,7 @@ export function featureFacts(pending: string): FeatureFact[] {
     {
       // #595 feat/artifacts-miniapp: 표 talk_artifacts(title · state=미니앱 저장 칸 200개 · 10만 자) · talk_artifact_versions(문서 · HTML · 그림) — lib/artifacts/*(판 30개 · 계정당 300개) — 스위치 TALK_ARTIFACTS_ENABLED
       // 미니앱: srcdoc iframe · sandbox "allow-scripts allow-forms"(same-origin 없음) · CSP connect-src 'none'. 공개 링크 · 공유 없음. 이미지 업체 없음(가짜 SVG, 운영은 '준비 중' — ARTIFACT_IMAGE_API_KEY 이름만)
-      // [확인 필요: 보관함 화면에 지우기 단추 · 대화 도구 없음(API DELETE /api/artifacts/[id] 만)]
+      // 지우기: API DELETE /api/artifacts/[id](#595). 화면 단추 · 대화 도구는 #595 차례 — 문서는 '준비 중 · 탈퇴로 모두 지움'으로 지금 있는 길만 적었다
       id: "artifacts",
       name: "보관함",
       since: "#595",
@@ -217,7 +217,7 @@ export function featureFacts(pending: string): FeatureFact[] {
     },
     {
       // #597 feat/person-profile: lib/people/store.ts — 기기 localStorage 'oneulstart:people:v1' 만(서버에 올리지 않음). 칸 id · name(40자) · 직원/거래처 · level(공개 범위 1~4, 기본 1)
-      // [확인 필요: #596 이 서버 표 people(이름 · 역할 · 동의)을 만들지만 쓰는 코드는 탈퇴 삭제뿐 — 쓰게 되면 이 줄의 저장 위치를 고친다]
+      // 서버 표 people(#596, main)은 쓰는 코드가 탈퇴 삭제뿐이라 처리하는 정보가 없다 — 사람 목록은 기기 저장(lib/people). 서버에 쓰게 되면 이 줄의 저장 위치를 고친다
       id: "people",
       name: "사람과 공개 범위",
       since: "#597",
@@ -231,7 +231,7 @@ export function featureFacts(pending: string): FeatureFact[] {
     },
     {
       // main #598: lib/voice/dictation.ts(브라우저 음성 인식 ko-KR, 소리를 저장 · 전송하지 않음) · storage.ts channel:"voice" — 업체 받아쓰기는 언제나 꺼짐(VOICE_VENDOR_LIST 모두 wired: false)
-      // [확인 필요: 브라우저 · 운영체제가 소리를 그 회사 서버로 보내는지는 코드 밖(브라우저마다 다름)]
+      // 대입: 소리를 글로 바꾸는 주체를 브라우저 · 운영체제 회사로 적고 그 회사 방침을 따른다고 적었다(브라우저마다 기기 안 / 회사 서버가 달라 한쪽으로 단정하지 않음)
       id: "dictation",
       name: "받아쓰기",
       since: "main",
@@ -245,17 +245,17 @@ export function featureFacts(pending: string): FeatureFact[] {
     },
     {
       // main #598: lib/phone/*(PHONE_VENDOR_LIST 모두 wired: false · livePhoneVendor → null), service.ts(녹음 주소 · 소리는 버림), number.ts(대화에서 말한 번호만, 긴급 · 060 · 해외 막음), call-card.ts, call-usage.ts(rate_limits) — 스위치 TALK_PHONE_ENABLED
-      // [확인 필요: 통화 분 · 횟수를 세는 rate_limits 줄을 지우는 함수(0018)를 부르는 코드 없음 — 탈퇴 때도 남는다]
+      // 구현(앱 코드): 통화 분 · 횟수 칸(rate_limits)은 하루 칸이 끝난 뒤 하루에 지우고(lib/retention/rules.ts(#622) counters), 탈퇴 때 계정 번호 칸을 지운다(#622 account-delete)
       id: "phone",
       name: "전화 대행",
       since: "main",
       items: "상대 전화번호(이용자가 대화에서 알려 준 번호), 통화 목적 · 상대 이름 · 물어볼 질문 · 상호, 통화 결과(받아쓴 글과 정리), 통화 시간과 횟수",
       purpose: "이용자 대신 가게 · 기관에 전화해 묻고 결과 알리기",
       where: "통화 결과는 대화 기록과 같은 곳(기기, 서버 대화 기록을 쓰면 서버)에, 통화 시간 · 횟수는 이용 한도 기록에",
-      keep: `통화 결과는 대화 기록과 같고, 이용 한도 기록은 ${pending}`,
+      keep: "통화 결과는 대화 기록과 같고, 통화 시간 · 횟수를 센 이용 한도 기록은 그날이 지나고 하루 뒤 지웁니다",
       sendsTo: "전화 업체(수탁자)에 번호와 통화 내용(목적 · 질문 · 상호)을 보내고 받아쓴 글과 정리를 받습니다. 녹음과 소리는 받지 않습니다. 통화 상대는 질문을 듣습니다",
       erase: "대화와 같음",
-      onAccountDelete: "통화 시간 · 횟수를 센 이용 한도 기록(가명)이 남습니다. 통화 결과는 대화 기록과 같이 지웁니다",
+      onAccountDelete: true, // 통화 결과 = 대화 기록(removeTalkHistoryRows) · 이용 한도 칸 = rate_limits key(#622)
     },
     {
       // main #572: lib/consent/ai-consent-service.ts(계정 app_metadata.ai_transfer_consent {version, agreedAt, runs 8개}) · 쿠키 oneul_ai_consent(1년, httpOnly, 서명) — 새 표 없음
