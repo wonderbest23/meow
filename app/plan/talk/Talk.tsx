@@ -20,6 +20,7 @@ import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../.
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { approvalSaid } from "../../../lib/agent/run/approval";
+import { STATUS_WORDS } from "../../../lib/agent/status-words";
 import { AppButton } from "../../../components/app-button";
 import { rememberApprovalThumb, TalkCardView, type WorkPatch } from "./TalkCards";
 import { AutonomyChoice } from "./TalkFirst";
@@ -33,7 +34,7 @@ import styles from "./talk.module.css";
  *   틀            TalkFrame — 떠 있는 머리줄(☰ 원 · 로고 원 + 이름 알약 · 위 흐림) · 아래 탭 줄(대화 · 둘러보기 · 내 설정). 휴대폰 한 가지 생김새.
  *   말풍선        AI 는 왼쪽 회색(#F4F4F4) · 손님은 오른쪽 우리 색. 같은 쪽이 이어지면 2 · 쪽이 바뀌면 12. 날짜 · 시각 줄은 무리 맨 위 가운데.
  *   읽음          손님 마지막 말 아래 오른쪽 한 줄: 보내면 '전송됨' → 받으면 '읽음' · 끊기면 '전송 안 됨'. AI 답 글이 오면 사라진다.
- *   상태 한 줄    머리줄 이름 아래 회색 한 줄(생각하는 중 · 웹 둘러보는 중). 대화 안에는 진행 카드 · '끝났어요' 줄이 없다 — 결과는 AI 가 말로 전한다.
+ *   상태 한 줄    머리줄 이름 아래 회색 한 줄 — 참고 앱 실측 다섯 가지 글만(생각 중… · 웹 검색 중 · 웹 둘러보는 중 · 명령 실행 중 · 입력 중…, lib/agent/status-words.ts). 대화 안에는 진행 카드 · '끝났어요' 줄이 없다 — 결과는 AI 가 말로 전한다.
  *   타자 중       답 글이 오기 전에 왼쪽 회색 말풍선 점 셋.
  *   보내기 실패   연결이 끊겼으면 말풍선은 남고 '전송 안 됨' + 입력창 위 회색 띠 — 누를 단추 없이 연결되면 저절로 같은 번호로 보낸다.
  *                 서버가 거절했으면(한도 · 동의 안 함) 다시 보내도 같으니 말풍선을 거두고 쓴 말은 입력창으로, 까닭은 같은 띠에.
@@ -199,7 +200,7 @@ function Conversation() {
     const shown = all.current.slice(0, index).filter((message) => message.role === "assistant").at(-1)?.choices;
     // 다시 보내는 말이면 '전송 안 됨'을 거두고 '전송됨'으로
     update((current) => [...current.slice(0, index), said.sendError ? { ...said, sendError: undefined } : said, reply, ...current.slice(index + 1)]);
-    setStreaming(reply.id); setActivity("생각하는 중"); setSending(said.id);
+    setStreaming(reply.id); setActivity(STATUS_WORDS.thinking); setSending(said.id);
     // 지금 돌고 있는 서버 일 — 대기 중인 승인 요청에 손님이 말로 답할 수 있게 함께 보낸다
     const working = all.current.flatMap((message) => message.cards ?? []).filter((card) => card.kind === "work" && card.runId && !card.outcome).at(-1);
     const runId = working?.kind === "work" ? working.runId : undefined;
@@ -234,8 +235,9 @@ function Conversation() {
         const handle = (event: TalkEvent) => {
           if (event.type === "activity") setActivityTick((tick) => tick + 1);
           if (event.type === "activity") setActivity(event.state === "thinking" || event.state === "tool" || event.state === "retrying" ? String(event.label ?? "").slice(0, 20) : "");
-          else if (event.type === "text") { setActivity(""); patch(reply.id, (message) => ({ ...message, text: message.text + event.text })); }
-          else if (event.type === "card") patch(reply.id, (message) => ({ ...message, cards: [...(message.cards ?? []), event.card] }));
+          // 답 글이 오는 동안은 '입력 중…', 카드가 뜨면 상태 줄이 사라진다(실측 16 · 10 §12-9 — lib/agent/status-words.ts)
+          else if (event.type === "text") { setActivity(STATUS_WORDS.typing); patch(reply.id, (message) => ({ ...message, text: message.text + event.text })); }
+          else if (event.type === "card") { setActivity(""); patch(reply.id, (message) => ({ ...message, cards: [...(message.cards ?? []), event.card] })); }
           else if (event.type === "choices") patch(reply.id, (message) => ({ ...message, choices: event.options }));
           else if (event.type === "plan") adoptPlan(event.planId, event.title);
           else if (event.type === "error") fail(event.message);
@@ -444,9 +446,9 @@ function Conversation() {
   const pick = messages.find((message) => message.id === INTRO_PICK_ID)?.text ?? null;
   const shownBand = cut ? TALK_MESSAGES.unsent : band;
 
-  /* 머리줄 이름 아래 상태 한 줄 — AI 차례의 한 줄이 먼저, 없으면 돌고 있는 일의 한 줄. 글만(점 · 단추 없음) */
+  /* 머리줄 이름 아래 상태 한 줄 — AI 차례의 한 줄이 먼저, 없으면 돌고 있는 일의 한 줄. 글만(점 · 단추 없음) · 실측 다섯 가지 글 그대로('…' 덧붙이지 않음) */
   const statusText = activity || workLine?.text || "";
-  const statusLine = statusText ? <small className={frame.status} role="status" data-talk-activity="">{statusText.replace(/…$/, "")}…</small> : null;
+  const statusLine = statusText ? <small className={frame.status} role="status" data-talk-activity="">{statusText}</small> : null;
 
   return <TalkFrame title={title || "대화"} state={empty ? "empty" : "thread"} sheet={!!sheet} status={statusLine} planId={planId}>
     <div className={styles.stage}>

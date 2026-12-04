@@ -1,7 +1,7 @@
 import { connectionStartable, findConnection } from "../connections";
 import { cleanIdentity, type IdentityPart } from "../identity";
 import { findRecipe } from "../recipes";
-import { ACTIVITY_LABELS } from "../run/activity";
+import { STATUS_LINES, STATUS_WORDS } from "../status-words";
 import { checkUrl } from "../run/net-guard";
 import { cleanAnswer, cleanRequest, requestFromHandoff, type AgentRequest, type RequestAnswer } from "../run/requests";
 import type { RunActivity, RunState } from "../run/types";
@@ -134,11 +134,17 @@ async function callRunner(config: RunnerConfig, deps: AgentDeps, path: string, i
   } catch { return null; }
 }
 
-/** 상태 한 줄 — 글은 작업 서버의 표(lib/agent/run/activity.ts)에 있는 것만 넘긴다. 모르는 state · 글은 지운다 */
+/**
+ * 상태 한 줄 — 글은 실측 다섯 가지 표(lib/talk/status-words.ts)에 있는 것만 그대로 넘긴다. 모르는 state 는 지운다.
+ * 표에 없는 글(옛 작업 서버의 '생각하는 중' · '페이지 읽는 중' …)은 state 로 고른다 — 도구 걸음 → '웹 둘러보는 중', 그 밖 → '생각 중…'.
+ * 웹과 작업 서버의 배포 시점이 달라도 상태 줄이 사라지거나 옛 글이 보이지 않는다(scripts/status-words.test.ts)
+ */
 function cleanActivity(raw: unknown): RunActivity | null {
   const input = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
   const state = input ? (["thinking", "tool", "retrying"] as const).find((item) => item === input.state) : undefined;
-  return state && typeof input!.label === "string" && ACTIVITY_LABELS.includes(input!.label) ? { state, label: input!.label } : null;
+  if (!state) return null;
+  const label = typeof input!.label === "string" && STATUS_LINES.includes(input!.label) ? input!.label : state === "tool" ? STATUS_WORDS.browse : STATUS_WORDS.thinking;
+  return { state, label };
 }
 
 function publicState(json: Record<string, unknown>, runId: string): PublicRunState {

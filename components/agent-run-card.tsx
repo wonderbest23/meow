@@ -11,6 +11,7 @@ import type { LiveConnect, LiveField, LiveLink } from "../lib/agent/remote/live"
 import { clampPan, fitScreen, panBy, zoomUseful, zoomView, type ScreenZoom } from "../lib/agent/remote/screen-fit";
 import { cleanApprovalSite, cleanApprovalVerb } from "../lib/agent/run/approval";
 import { requestFromHandoff, type RequestAnswer } from "../lib/agent/run/requests";
+import { STATUS_WORDS } from "../lib/agent/status-words";
 import type { RunState } from "../lib/agent/run/types";
 import type { AgentRecipe } from "../lib/agent/types";
 import { AgentApprovalCard, type ApprovalChoice, type ApprovalView } from "./agent-approval-card";
@@ -45,7 +46,7 @@ import theme from "./workspace-theme.module.css";
  *                 넘겨받기가 끝나면(마침 · 일 끝) 그 카드를 '만료' 모양으로 대화 기록에 넘긴다(onKept). 인증번호 · 앱 승인(명세 10 §4-5 실측 없음)은 지금 모양 그대로
  *     끝          그리지 않는다(명세 10 §4-4 — 대화 안 끝 줄 · ✓ 줄이 없다. 결과는 AI 가 말로)
  *   손님에게 넘기는 일(로그인 · 인증번호 · 화면 넘겨받기 · 승인 · 선택)은 모두 승인 요청 카드 한 부품이 그린다(components/agent-request-card.tsx ← lib/agent/run/requests.ts).
- *   진행 중의 한 줄은 작업 상태의 activity(지금 하는 일 — 생각하는 중 · 웹 둘러보는 중 …)다. 쌓이지 않고 바뀐다
+ *   진행 중의 한 줄은 작업 상태의 activity(지금 하는 일 — 생각 중… · 웹 둘러보는 중 …, 실측 다섯 가지 표 lib/agent/status-words.ts)다. 쌓이지 않고 바뀐다
  *   넘겨받기의 끝(lib/agent/remote/handover.ts — 참고 앱 실측 수치): 화면을 직접 만지는 요청의 [다 했어요]는 통신 실패면 '다시 보내는 중' + 5초마다 다시(4xx 면 멈춤),
  *   요청이 대기에서 바뀌면 내가 눌렀으면 곧바로 닫고, 아니면 안내 한 줄 뒤 1.4초에 닫는다. 서버 브라우저가 닫히면(4410 browser_gone) 안내 뒤 닫고 다시 붙지 않는다
  *   넘겨받기 입력(lib/agent/remote/input.ts): 손가락은 누르기 · 밀기(누른 자리에서 휠), 마우스는 누름 · 옮김 · 뗌(초당 60번까지 합침) · 휠은 가리킨 자리.
@@ -466,7 +467,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const endLine = state ? (status === "done" ? state.result?.summary ?? "" : state.ended ?? "") : "";
   const cardLine = gone ? "작업을 찾지 못했어요" : !state ? loadingLine : status === "running" ? RUNNING_LINE : approve ? approveLine : quiet && request ? request.message : waiting ? "직접 하실 차례예요" : endLine;
   /* 접힌 카드의 한 줄 — 진행 중에는 지금 하는 일(activity) 한 줄이 바뀐다. 예전 작업 서버(activity 없음)면 마지막 걸음 */
-  const foldedLine = status === "running" ? (state?.activity?.label ? `${state.activity.label}…` : lastStep || cardLine) : cardLine;
+  const foldedLine = status === "running" ? (state?.activity?.label || lastStep || cardLine) : cardLine;
   const size = fitScreen(frame, room, waiting ? Infinity : SMALL_SCREEN);
   /* 채팅 안 펼침: 높이가 정해진 창으로 들여다본다 — 그림은 폭 맞춤(또는 1배), 넘치는 만큼은 밀어 본다 */
   const view = zoomView(frame, room, zoom);
@@ -480,7 +481,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
    * 사람이 필요하면(승인 요청) · [화면 보기]를 누르면 · 끝나면 이 한 줄을 지우고 카드가 대화 안에 나온다
    */
   const lifted = inline && Boolean(onLine) && !expanded && !gone && (!state || status === "running");
-  const liftedText = !state ? (lost ? loadingLine : "일 시작하는 중") : foldedLine;
+  // 위로 올리는 한 줄 = 실측 다섯 가지 글만(lib/agent/status-words.ts) — 시작 전 · 상태 글이 없는 동안은 '생각 중…'(마지막 걸음 글 · 연결 안내 글은 카드 안에만)
+  const liftedText = !state ? STATUS_WORDS.thinking : state.activity?.label ?? STATUS_WORDS.thinking;
   useEffect(() => {
     const send = notify.current.onLine;
     if (!send) return;

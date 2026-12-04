@@ -2,7 +2,7 @@
  * 자율 채팅 화면 ↔ 서버가 주고받는 모양(둘 다 이 파일만 본다). 서버는 상태를 두지 않는다 — 대화 기록은 손님 기기에 사업별로 둔다(lib/talk/storage.ts).
  *   화면 → 서버   POST /api/talk { planId?, clientMsgId?: 말 번호(다시 보내도 한 번만 센다), replyTo?: { text, role } 답장한 말풍선, message, history: [{ role, text }], shown?: [바로 앞 차례의 보기 칩], runId?: 지금 돌고 있는 서버 작업, report?: { runId } 끝난 작업의 결과 차례 }
  *   서버 → 화면   한 줄에 JSON 하나(NDJSON): activity(지금 하는 일 한 줄) · text(글 조각) · card(카드) · choices(보기 칩) · plan(사업이 생겼거나 이름이 바뀜) · done(끝) · error
- *   activity      { state: thinking | tool | retrying, label } — 쌓이지 않고 바뀌는 한 줄. label 은 도구 표의 쉬운 한국어(lib/talk/tools.ts 의 activity)뿐이다.
+ *   activity      { state: thinking | tool | retrying, label } — 쌓이지 않고 바뀌는 한 줄. label 은 참고 앱 실측 다섯 가지 표(lib/agent/status-words.ts)의 글뿐이다.
  *                 화면은 글 조각이 오거나 차례가 끝나면 지운다. 모르는 state 가 오면 지운다
  * 카드는 도구 결과로만 생긴다(AI 가 말로 단추를 지어내지 않는다). 카드마다 제목 · 한 줄 · 단추 하나.
  */

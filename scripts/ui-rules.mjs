@@ -840,6 +840,9 @@ try {
         if (await userCount() !== before) violations.push(`${width}px · 자율 채팅(빈 칸 보내기) · 글이 없는데 보내졌어요`);
         await talkSay("아파트 단지 상가에서 혼자 수제 도시락 가게를 열고 싶어요. 도시락 하나 8,000원에 포장으로만 팔아요.");
         await talkCheck("자율 채팅(입력 중)");
+        // 상태 한 줄 = 참고 앱 실측 다섯 가지 글만(lib/agent/status-words.ts · 명세 16) — 보내는 순간부터 머리줄 상태 글을 모두 모은다
+        const statusLines = [...readFileSync(new URL("../lib/agent/status-words.ts", import.meta.url), "utf8").matchAll(/^\s+\w+: "([^"]+)",$/gm)].map((match) => match[1]);
+        await page.evaluate(`(() => { window.__statusSeen = []; const note = () => { const t = (document.querySelector("[data-talk-activity]")?.textContent || "").trim(); if (t && window.__statusSeen.at(-1) !== t) window.__statusSeen.push(t); }; window.__statusWatch?.disconnect(); window.__statusWatch = new MutationObserver(note); window.__statusWatch.observe(document.body, { subtree: true, childList: true, characterData: true }); })()`);
         await talkSend();
         /*
          * 규칙 ⑥ — 375px: 다른 계정(syn-1)이라 다시 묻는다(같은 기기에서 계정을 바꾸면 다시 묻는다).
@@ -853,6 +856,13 @@ try {
         const firstTurn = await page.evaluate(`({ plan: !!document.querySelector("[data-talk-card=confirm-plan]"), chips: document.querySelectorAll("[data-talk-choices] button").length, said: [...document.querySelectorAll("[data-talk-message=assistant]")].map(el => el.innerText).join(" ") })`);
         if (!firstTurn.plan) violations.push(`${width}px · 자율 채팅(첫 말) · 사업 문장 뒤에 바로 다음 단계(계획서 확인 카드)가 나오지 않았어요`);
         if (firstTurn.chips || /(얼마|예산|금액|몇\s*시간)[^.?!]*\?/.test(firstTurn.said)) violations.push(`${width}px · 자율 채팅(첫 말) · 금액 질문이나 보기 칩이 나왔어요(접수 질문표는 없어요)`);
+        {
+          const seen = await page.evaluate(`window.__statusSeen || []`), left = await page.evaluate(`(document.querySelector("[data-talk-activity]")?.textContent || "").trim()`);
+          const odd = seen.filter((line) => !statusLines.includes(line));
+          if (statusLines.length !== 5 || odd.length) violations.push(`${width}px · 자율 채팅(첫 말) · 상태 줄에 실측 다섯 가지가 아닌 글이 떴어요(${odd.join(" · ") || "표를 읽지 못함"})`);
+          if (!seen.includes(statusLines[0])) violations.push(`${width}px · 자율 채팅(첫 말) · 보낸 뒤 상태 줄이 '${statusLines[0]}'로 시작하지 않았어요(${seen.join(" → ") || "없음"})`);
+          if (firstTurn.plan && left) violations.push(`${width}px · 자율 채팅(첫 말) · 카드가 떴는데 상태 줄 '${left}'이 남아 있어요(실측: 카드가 뜨면 사라짐)`);
+        }
         // 규칙 ⑨ — 실측값(빈 입력창일 때 잰다)
         await measured(page, width, "자율 채팅(대화 중)");
         await talkSay("이 말은 아직 보내지 않은 글이에요");
