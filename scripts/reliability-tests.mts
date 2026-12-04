@@ -98,7 +98,7 @@ suites.push("rule-chip-roundtrip");
 suites.push("talk-engine", "talk-screen");
 suites.push("voice-core");
 suites.push("notify-work");
-suites.push("explore-tasks", "prefs-autonomy");
+suites.push("explore-tasks", "prefs-autonomy", "settings-menu");
 suites.push("work-parts");
 suites.push("agent-general", "talk-general");
 suites.push("phone-frame");

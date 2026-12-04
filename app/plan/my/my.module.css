@@ -39,3 +39,11 @@ a.row:hover { border-color: var(--app-line-strong); }
 .facts > div + div { border-top: 1px solid var(--app-line); }
 .facts dt { color: var(--app-text); font-size: .9375rem; font-weight: 650; line-height: 1.45; }
 .facts dd { margin: 0; color: var(--app-body); font-size: .875rem; line-height: 1.6; }
+
+/* 줄 — 누르는 줄은 a 와 button 둘 다(준비 중 줄은 button). button 기본 모양을 지우고 a.row 와 같게 */
+button.row { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+button.row:hover { border-color: var(--app-line-strong); }
+.row:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--app-focus-ring); }
+.soon { display: grid; gap: 4px; min-width: 0; }
+.soonNote { margin: 0; padding: 0 14px; color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
+.soonNote:empty { display: none; }

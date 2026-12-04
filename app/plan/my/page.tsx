@@ -13,9 +13,9 @@ export const metadata: Metadata = { title: "내 설정 | 오늘창업" };
 export const dynamic = "force-dynamic";
 
 /*
- * 내 설정 — 자율 채팅을 쓰는 방식: 오늘 사용량 · 어디까지 알아서 할지 · 연결 요약 · 개인정보 · 보안 안내 · 본인 정보 지우기(자리).
- * 계정 · 결제 내역은 기존 마이페이지(/plan/me)에 그대로 있다. 문은 자율 채팅과 같다(lib/talk/gate.ts).
- * 값은 서버에서 한 번에 읽어 넘긴다 — 사용량(lib/prefs/usage-server.ts) · 단계(lib/prefs/autonomy-server.ts) · 연결 수(기존 lib/agent/connections-service.ts).
+ * 내 설정 — 자율 채팅을 쓰는 방식: 오늘 사용량 · 어디까지 알아서 할지 · 연결한 서비스 · 알림 · 계정 · 도움 · 개인정보 · 보안 안내 · 본인 정보 지우기(준비 중).
+ * 계정 · 결제 · 탈퇴 · 알림 번호는 기존 화면(/plan/me · /plan/settings/*)에 그대로 있고 여기서는 그리로 가는 줄만 둔다(lib/prefs/settings-menu.ts). 문은 자율 채팅과 같다(lib/talk/gate.ts).
+ * 값은 서버에서 한 번에 읽어 넘긴다 — 사용량(lib/prefs/usage-server.ts) · 단계(lib/prefs/autonomy-server.ts) · 연결한 서비스(기존 lib/agent/connections-service.ts — 이름만 넘긴다).
  */
 export default async function MyPage() {
   const gate = await talkPageGate();
@@ -24,8 +24,8 @@ export default async function MyPage() {
   const [usage, level, connections] = await Promise.all([
     readTalkUsage(identity.userId),
     autonomyStore().read(identity.ownerHash),
-    // 금고를 읽지 못하면 수를 지어내지 않는다(null → 수 없이 줄만 보인다)
-    listConnections(identity, { ...agentDeps, vault: agentVaultStore() }).then((result) => ("items" in result.body ? result.body.items.filter((item) => item.connected).length : null)).catch(() => null),
+    // 금고를 읽지 못하면 목록을 지어내지 않는다(null → 이름 없이 '앱 · 서비스 연결' 줄만 보인다)
+    listConnections(identity, { ...agentDeps, vault: agentVaultStore() }).then((result) => ("items" in result.body ? result.body.items.filter((item) => item.connected).map((item) => ({ id: item.id, name: item.name })) : null)).catch(() => null),
   ]);
-  return <My usage={usageSummary(usage, new Date())} level={level} connected={connections} />;
+  return <My usage={usageSummary(usage, new Date())} level={level} connections={connections} />;
 }

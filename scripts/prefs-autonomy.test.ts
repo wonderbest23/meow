@@ -159,10 +159,10 @@ async function storeRules() {
   assert.match(picker, /AUTONOMY_LEVELS\.map/, "세 단계는 표에서 그린다");
   assert.match(picker, /ALWAYS_ASK_LINE/, "'어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요'가 늘 보인다");
   assert.match(read("lib/prefs/autonomy.ts"), /export const ALWAYS_ASK_LINE = "[^"]*결제[^"]*송금[^"]*제출[^"]*삭제[^"]*"/, "그 한 줄에 네 가지가 모두 있다");
-  // 본인 정보 지우기 — 지금은 자리만(눌리지 않는다). 지우는 길이 생기기 전에 지웠다고 말하지 않는다
+  // 본인 정보 지우기 — 지금은 준비 중 줄(누르면 '준비 중이에요. 지금은 …'만 열린다 · scripts/settings-menu.test.ts). 지우는 길이 생기기 전에 지웠다고 말하지 않는다
   assert.match(screen, /data-my-erase/, "본인 정보 지우기 자리");
   const erase = screen.slice(screen.indexOf("data-my-erase"), screen.indexOf("</section>", screen.indexOf("data-my-erase")));
-  assert.ok(/준비 중/.test(erase) && !/<AppButton|<button|onClick|href=/.test(erase), "지우기는 아직 눌리지 않는 '준비 중'");
+  assert.ok(/<MenuRows rows=\{\[ERASE_ROW\]\} \/>/.test(erase) && !/<AppButton|onClick|href=/.test(erase), "지우기는 아직 지우는 단추가 없는 '준비 중' 줄");
   for (const path of ["app/plan/my/My.tsx", "app/plan/my/AutonomyPicker.tsx", "lib/prefs/autonomy.ts", "lib/prefs/privacy.ts"]) assert.ok(!/피클|pickle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
   // 휴대폰에서 떠 있는 상담 단추가 카드 오른쪽의 [시작] · 상태 표시를 가리지 않는다(375px 캡처에서 겹쳤다)
   for (const path of ["/plan/explore", "/plan/my"]) assert.equal(supportChatPhoneHide(path), "", `${path}: 휴대폰에서 상담 단추를 숨긴다`);
