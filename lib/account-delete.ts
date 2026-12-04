@@ -103,6 +103,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     result.deleted.schedules = await removeScheduleRows(supabase, ownerHash);
     // 4-5) 알림 받을 기기(웹 푸시) — 계정이 지워지면 표가 따라 지우지만, 계정 삭제가 실패해도 먼저 지운다(lib/push/devices.ts)
     result.deleted.pushDevices = await removePushDeviceRows(supabase, userId);
+    // 4-5b) AI 캐릭터 문서(lib/character). 표가 없으면 건너뜀
+    await optionalDelete("character_docs", "owner_hash", ownerHash);
 
     // 4-6) 보관함 결과물(문서 · 그림 · 미니앱 — 판 · 미니앱 저장 칸). 표가 없으면(적용 전) 건너뛰고, 그 밖의 오류는 던진다
     await removeArtifactRows(supabase, ownerHash);
