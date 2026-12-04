@@ -8,6 +8,7 @@ import { useAgentWorkRun } from "../../../components/agent-remote";
 import type { AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
+import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import styles from "./talk.module.css";
 
 /*
@@ -32,6 +33,8 @@ export function TalkCardView({ card, live, hasPlan, onOpen, onPlanReady, onWork,
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
     : <ConfirmPlanCard card={card} onOpen={onOpen} onPlanReady={onPlanReady} />;
+  // 서류 카드도 지난 것은 접힌 한 줄(일 · 값 요약 카드와 같은 규칙 — 마지막 하나만 살아 있다)
+  if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={`준비 ${card.card.ready}/${card.card.total}`} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
   if (card.kind === "work") return <WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} />;
   return <ValuesCard card={card} live={live} onOpen={onOpen} />;
 }
@@ -138,7 +141,7 @@ function WorkCard({ card, live, onWork, onSay, onLine }: { card: Extract<TalkCar
 }
 
 /* ── 접힌 한 줄 ── 끝난 일 · 지난 카드. 아이콘 · 일 이름 · 상태(끝났어요 · 멈췄어요 · 지난 일)뿐 — 단추 · 값 목록 · 결과 글이 없다 */
-function FoldedLine({ kind, title, state, done = false, outcome }: { kind: "work" | "task"; title: string; state: string; done?: boolean; outcome?: string }) {
+function FoldedLine({ kind, title, state, done = false, outcome }: { kind: "work" | "task" | "documents"; title: string; state: string; done?: boolean; outcome?: string }) {
   const Icon = done ? CircleCheck : CircleDashed;
   return <p className={styles.folded} data-talk-card={kind} data-folded="" data-outcome={outcome}>
     <Icon size={16} aria-hidden="true" /><span>{title}</span><small>{state}</small>

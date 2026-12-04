@@ -16,7 +16,7 @@ import { claudeCall } from "../claude-client";
 import { FAKE_SITE_PORT, startFakeSite } from "../fake-site";
 import { LocalChromeDriver } from "../local-chrome-driver";
 import { createWorkspace, WORKSPACE_ROOT } from "../workspace";
-import { kstDay, readConfig, RunnerCore, VERIFY_ENV, type Env, type LiveSink } from "./core";
+import { kstDay, readConfig, RunnerCore, VERIFY_ENV, type Env, type LiveSink, type RunEventOut } from "./core";
 import { startDisplay, wantsHeaded } from "./display";
 import { dayLedgers, fileSummaries, pruneLedgers } from "./files";
 
@@ -39,6 +39,28 @@ export function createSealedStore(env: Env = {}): { store: SealedStore; kind: "r
   if (!raw) return { store: new MemorySealedStore(), kind: "memory" };
   const url = vaultApiUrl(raw, env[VERIFY_ENV] === "1");
   return url && env.AGENT_RUNNER_KEY ? { store: new RemoteSealedStore({ url, key: env.AGENT_RUNNER_KEY }), kind: "remote" } : null;
+}
+
+export const EVENT_API_URL_ENV = "AGENT_EVENT_API_URL";
+/**
+ * 작업 상태가 바뀌었다고 오늘창업 서버에 알리는 길 — AGENT_EVENT_API_URL(예: https://oneulstart.com/api/agent/runs)이 있으면 POST <주소>/<작업 번호>/event.
+ * 잠금은 금고 API 와 같은 AGENT_RUNNER_KEY(머리글 x-agent-key). 없으면 알리지 않는다. 모양이 틀리면 알리지 않고 경고만 한다(작업은 돈다).
+ * 한 번만 보내고(5초) 기다리지 않는다. 로그에는 작업 번호와 상태 번호만.
+ */
+export function createEventPoster(env: Env, log: (line: string) => void, fetcher: typeof fetch = fetch): { notify?: (event: RunEventOut) => void; warning?: string } {
+  const raw = env[EVENT_API_URL_ENV];
+  if (!raw) return {};
+  const url = vaultApiUrl(raw, env[VERIFY_ENV] === "1");
+  const key = env.AGENT_RUNNER_KEY;
+  if (!url || !key) return { warning: `${EVENT_API_URL_ENV} 모양이 올바르지 않아요(https 주소 — 예: https://oneulstart.com/api/agent/runs) — 작업 알림은 꺼 두고 작업만 돌아요` };
+  return {
+    notify(event) {
+      void fetcher(`${url}/${encodeURIComponent(event.runId)}/event`, {
+        method: "POST", headers: { "content-type": "application/json", "x-agent-key": key }, body: JSON.stringify(event.body),
+        redirect: "manual", signal: AbortSignal.timeout(5000),
+      }).then((res) => { if (res.status !== 200) log(`event post ${res.status} run=${event.runId}`); }, () => log(`event post failed run=${event.runId}`));
+    },
+  };
 }
 
 /** 컨테이너에서 꼭 필요한 크롬 실행 옵션만 — 위장 옵션은 없다(화면 있는 크롬으로 띄울 때도 같다 — 더하는 옵션이 없다). 샌드박스는 AGENT_CHROME_SANDBOX=off 일 때만 끈다(README '크롬 샌드박스') */
@@ -89,6 +111,8 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   if (!sealedStore) { console.error(`시작하지 않아요: ${VAULT_API_URL_ENV} 모양이 올바르지 않아요(https 주소 — 예: https://oneulstart.com/api/agent/vault)`); return null; }
   const { vault, warning } = await vaultFrom(env, sealedStore.store);
   if (warning) warnings.push(warning);
+  const events = createEventPoster(env, log);
+  if (events.warning) warnings.push(events.warning);
   if (vault && sealedStore.kind === "memory") warnings.push(`${VAULT_API_URL_ENV} 가 없어요 — 저장한 로그인은 메모리에만 있고 다시 뜨면 사라져요`);
   // 화면 있는 보통 크롬(AGENT_CHROME_HEADLESS=0) — 서버에는 모니터가 없으니 가상 화면을 먼저 띄운다
   const headed = wantsHeaded(env);
@@ -141,6 +165,7 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
     // 본인확인 정보 — 금고가 켜져 있을 때만 받는다(잠그는 열쇠는 이 서버에만 있다)
     ...(vault ? { saveIdentity: async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); } } : {}),
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
+    ...(events.notify ? { notify: events.notify } : {}),
     async createDriver({ runId, viewport, onFrame }) {
       const workspace = await runWorkspace(workRoot, runId);
       return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
@@ -199,7 +224,7 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   await new Promise<void>((resolve, rejectListen) => { server.once("error", rejectListen); server.listen(config.port, config.host, resolve); });
   const sweeper = setInterval(() => { core.sweep(); pruneLedgers(dataDir, kstDay(Date.now())); }, 3_600_000);
   sweeper.unref();
-  log(`agent runner up mode=server brain=${config.brain} port=${config.port} max=${config.maxConcurrent} vault=${vault ? sealedStore.kind : "off"} chrome=${headed ? "headed" : "headless"} sandbox=${env.AGENT_CHROME_SANDBOX === "off" ? "off" : "on"} verify=${config.verify ? "ON" : "off"} interrupted=${recovered.interrupted}`);
+  log(`agent runner up mode=server brain=${config.brain} port=${config.port} max=${config.maxConcurrent} vault=${vault ? sealedStore.kind : "off"} events=${events.notify ? "on" : "off"} chrome=${headed ? "headed" : "headless"} sandbox=${env.AGENT_CHROME_SANDBOX === "off" ? "off" : "on"} verify=${config.verify ? "ON" : "off"} interrupted=${recovered.interrupted}`);
 
   return {
     port: config.port, fake,

@@ -388,7 +388,7 @@ async function main() {
   {
     const dir = new URL("../lib/notify-work/", import.meta.url);
     const files = readdirSync(dir).filter((name) => name.endsWith(".ts"));
-    assert.deepEqual(files.sort(), ["channels.ts", "content.ts", "dispatch.ts", "rules.ts"]);
+    assert.deepEqual(files.sort(), ["channels.ts", "content.ts", "dispatch.ts", "handle.ts", "rules.ts", "store-supabase.ts"]);
     for (const name of files) {
       const source = readFileSync(new URL(name, dir), "utf8");
       assert.ok(!/from\s+["']node:|require\(/.test(source), `${name}: node 전용 기능`);

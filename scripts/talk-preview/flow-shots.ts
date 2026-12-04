@@ -39,6 +39,10 @@ async function main() {
     await until("화면 서버가 뜬다", async () => (await fetch(`${APP}/api/agent/status`)).ok, 240_000, 1000);
     const page = await (await browser.createBrowserContext()).newPage();
     await page.setViewport({ width: W, height: H, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    page.on("pageerror", (error) => console.log("  화면 오류:", error instanceof Error ? error.message : String(error)));
+    // 작업 카드가 작업 서버에 묻는 주소에서 작업 번호를 모은다(알림 링크 장면에 쓴다)
+    const runIds: string[] = [];
+    page.on("request", (req) => { const hit = req.url().match(/\/api\/agent\/runs\/([A-Za-z0-9_-]+)/); if (hit && !runIds.includes(hit[1])) runIds.push(hit[1]); });
     await page.goto(`${APP}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk?new=1")}`, { waitUntil: "networkidle2", timeout: 240_000 });
 
     const shot = async (name: string) => {
@@ -91,7 +95,71 @@ async function main() {
     await page.evaluate(() => { const all = document.querySelectorAll<HTMLElement>("[data-agent-answer=approve]"); all[all.length - 1].click(); });
     const told2 = await settled(2); once(told2.at(-1)!);
     await sleep(800); await end(); await shot("06-승인뒤-AI가말로결과");
-    console.log("flow-shots: 진행 한 줄 · 승인 카드 · 말로 결과 확인");
+    // 7 — 말풍선 길게 누르기(손가락 0.45초) → [답장] [복사] [여기로 되돌리기]
+    const hold = async (selector: string, index: number) => { await page.evaluate((sel, i) => { const el = document.querySelectorAll<HTMLElement>(sel)[i]; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: r.x + 10, clientY: r.y + 10, pointerType: "touch" })); }, selector, index); await sleep(700); };
+    const menuItems = () => page.$$eval("[data-talk-menu-item]", (els) => els.map((el) => el.getAttribute("data-talk-menu-item")));
+    await hold("[data-talk-message=user]", 0);
+    const items = await until("길게 누르기 메뉴", async () => { const list = await menuItems(); return list.length ? list : null; }, 5_000);
+    assert.deepEqual(items, ["reply", "copy", "rewind"], "손님 말: 답장 · 복사 · 되돌리기");
+    await shot("07-길게누르기-메뉴");
+    // 8 — 되돌리기는 한 번 더 묻는다(시작한 일은 서버에서 계속된다고) → 취소
+    await page.click("[data-talk-menu-item=rewind]");
+    const ask = await page.$eval("[data-talk-rewind-ask]", (el) => el.textContent ?? "");
+    assert.match(ask, /시작한 일은 되돌려지지 않고 서버에서 계속돼요/, ask);
+    await shot("08-되돌리기-확인");
+    await page.evaluate(() => { const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-talk-menu] button")]; buttons.find((b) => b.textContent === "취소")?.click(); });
+    await page.evaluate(() => (document.querySelector("button[aria-label=닫기]") as HTMLButtonElement | null)?.click());
+    await sleep(200);
+    // 9 — AI 말풍선 → 답장(메뉴에 되돌리기 없음) → 입력창 위 '답장' 줄
+    const aiCount = await page.$$eval("[data-talk-message=assistant] p[data-talk-press]", (els) => els.length);
+    await hold("[data-talk-message=assistant] p[data-talk-press]", aiCount - 1);
+    assert.deepEqual(await menuItems(), ["reply", "copy"], "AI 말: 답장 · 복사");
+    await page.click("[data-talk-menu-item=reply]");
+    await until("답장 줄", () => page.$("[data-talk-replying]"), 5_000);
+    await shot("09-답장중");
+    await page.click("[data-talk-replying] button");
+
+    // 10 — 보내기 실패: 서버에 닿지 못하면 말풍선에 까닭 + [다시 보내기], 쓴 말은 입력창에 → 다시 보내면 같은 말 하나로 이어진다
+    await page.setRequestInterception(true);
+    let blocked = 0;
+    const block = (req: import("puppeteer-core").HTTPRequest) => { if (req.method() === "POST" && req.url().endsWith("/api/talk") && blocked === 0) { blocked += 1; void req.abort("internetdisconnected"); } else void req.continue(); };
+    page.on("request", block);
+    const before = (await page.$$("[data-talk-message=user]")).length;
+    await say("오늘 영업시간 다시 알려 줘");
+    await until("보내기 실패 줄", () => page.$("[data-talk-unsent]"), 15_000);
+    const kept = await page.$eval("[data-talk-composer] textarea", (el) => (el as HTMLTextAreaElement).value);
+    assert.equal(kept, "오늘 영업시간 다시 알려 줘", "쓴 말이 입력창에 남는다");
+    await end(); await shot("10-보내기실패-다시보내기");
+    const aiBefore = (await aiTexts()).length;
+    await page.click("[data-talk-resend]");
+    await until("다시 보낸 말에 답", async () => !(await page.$("[data-talk-unsent]")) && !(await page.$("[data-talk-activity]")) && (await aiTexts()).length > aiBefore, 60_000);
+    assert.equal((await page.$$("[data-talk-message=user]")).length, before + 1, "다시 보내도 손님 말은 하나");
+    assert.equal(await page.$eval("[data-talk-composer] textarea", (el) => (el as HTMLTextAreaElement).value), "", "다시 보내면 입력창의 같은 말은 비운다");
+    page.off("request", block); await page.setRequestInterception(false);
+    await sleep(600); await end(); await shot("11-다시보낸뒤");
+
+    // 12 — 알림 [확인하기](?run=)로 열기: 새 대화에서도 그 작업 카드가 열린다
+    const runId = runIds[0];
+    assert.ok(runId, `작업 번호를 알았다 (${await page.evaluate(() => Object.keys(localStorage).join(","))})`);
+    let posts = 0;
+    const count = (req: import("puppeteer-core").HTTPRequest) => { if (req.method() === "POST" && req.url().endsWith("/api/talk") && !(req.postData() ?? "").includes("\"report\"")) posts += 1; };
+    page.on("request", count);
+    await page.goto(`${APP}/plan/talk?new=1&run=${runId}`, { waitUntil: "networkidle2" });
+    await until("연 작업 카드", () => page.$("[data-talk-open-run]"), 30_000);
+    assert.ok(!new URL(page.url()).searchParams.has("run"), "주소에서 run 을 지웠다");
+    await sleep(1500); await shot("12-알림링크로-작업열기");
+
+    // 13 — 둘러보기 [시작](?task=)은 입력창 초안 — 보내지 않는다
+    const { EXPLORE_TASKS } = await import("../../lib/explore/tasks");
+    const task = EXPLORE_TASKS.find((item) => item.status === "ready")!;
+    await page.goto(`${APP}/plan/talk?new=1&task=${task.id}`, { waitUntil: "networkidle2" });
+    const drafted = await until("초안", async () => (await page.$eval("[data-talk-composer] textarea", (el) => (el as HTMLTextAreaElement).value)) || null, 15_000);
+    assert.equal(drafted, task.say, "그 일의 문장이 초안");
+    await sleep(800);
+    assert.equal(posts, 0, "열기만 해서는 보내지 않는다(작업 열기 · 초안 둘 다)");
+    await shot("13-둘러보기-초안");
+    page.off("request", count);
+    console.log("flow-shots: 진행 한 줄 · 승인 카드 · 말로 결과 · 길게 누르기 · 되돌리기 확인 · 답장 · 보내기 실패 · 알림 링크 · 초안 확인");
   } finally {
     await browser.close().catch(() => undefined);
     app.kill("SIGTERM");

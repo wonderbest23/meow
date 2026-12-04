@@ -18,16 +18,33 @@ export type LiveTicket = { url: string; token: string };
 /** lost: 연결이 끊겨 다시 붙는 중 · gone: 작업을 찾지 못함(없음 · 남의 것 · 기능 꺼짐) */
 export type LiveHandlers = { onState(state: RunState): void; onFrame(frame: LiveFrame): void; onFields(fields: LiveField[]): void; onLost(): void; onGone(): void };
 /** answer: 승인 요청 카드의 답 — 한 길(/api/agent/runs/:id/answer)로 가고, 먹었는지(ok) · 아니면 까닭 한 줄(why)이 돌아온다 */
-export type LiveAnswer = { ok: true } | { ok: false; why: string };
+export type LiveAnswer = { ok: true } | { ok: false; why: string; /** 연결 문제로 못 보냈다 — 같은 답을 다시 보내면 된다 */ retry?: boolean };
 export type LiveLink = { input(input: unknown): void; resume(saveLogin: boolean): void; answer(requestId: string, answer: RequestAnswer, saveLogin?: boolean): Promise<LiveAnswer>; stop(): void; close(): void };
-const ANSWER_FAILED = "지금은 답을 전하지 못했어요. 다시 눌러 주세요.";
-async function sendAnswer(url: string, requestId: string, answer: RequestAnswer, saveLogin: boolean): Promise<LiveAnswer> {
-  try {
+const ANSWER_FAILED = "연결이 고르지 않아 답을 전하지 못했어요. 다시 보내 주세요.";
+/**
+ * 답 보내기 — 연결이 끊기거나 서버가 잠깐 못 받으면(던짐 · 5xx) 두 번 더 저절로 다시 보낸다(0.7초 · 2초 뒤). 같은 답이 두 번 실행되지는 않는다:
+ * 작업 서버는 대기 중인 그 요청에만 답을 먹이고 나머지는 409 다. 앞 시도가 끊긴 뒤 409 가 오면 앞 시도가 이미 닿은 것으로 본다(카드는 작업 상태로 바뀐다).
+ * 끝내 못 보내면 까닭 한 줄과 함께 retry 표시 — 카드의 단추가 [다시 보내기]가 된다. 규칙 시험: scripts/talk-send.test.ts
+ */
+export async function answerWithRetry(send: () => Promise<{ status: number; message?: string }>, wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms))): Promise<LiveAnswer> {
+  const pauses = [700, 2000];
+  let cut = false;
+  for (let attempt = 0; ; attempt++) {
+    const res = await send().catch(() => null);
+    if (res && res.status >= 200 && res.status < 300) return { ok: true };
+    if (res && res.status === 409 && cut) return { ok: true };
+    if (res && res.status < 500) return { ok: false, why: res.message || ANSWER_FAILED };
+    cut = true;
+    if (attempt >= pauses.length) return { ok: false, why: ANSWER_FAILED, retry: true };
+    await wait(pauses[attempt]);
+  }
+}
+function sendAnswer(url: string, requestId: string, answer: RequestAnswer, saveLogin: boolean): Promise<LiveAnswer> {
+  return answerWithRetry(async () => {
     const res = await post(url, { requestId, answer, saveLogin });
-    if (res.ok) return { ok: true };
-    const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
-    return { ok: false, why: body?.error?.message || ANSWER_FAILED };
-  } catch { return { ok: false, why: ANSWER_FAILED }; }
+    const body = res.ok ? null : await res.json().catch(() => null) as { error?: { message?: string } } | null;
+    return { status: res.status, ...(body?.error?.message ? { message: body.error.message } : {}) };
+  });
 }
 export type LiveConnect = (handlers: LiveHandlers) => LiveLink;
 

@@ -16,20 +16,22 @@ import styles from "./agent-request-card.module.css";
  * 같은 답을 채팅에 말로 해도 된다("인증했어" · "응 해 줘") — 대화 AI 가 같은 길로 넘긴다. 그때는 작업 상태가 바뀌어 이 카드가 사라진다.
  * 이 부품은 손님이 화면에 넣은 글자를 모른다. 이 기기에 아무것도 남기지 않는다.
  */
-export type AnswerResult = { ok: true } | { ok: false; why: string };
+export type AnswerResult = { ok: true } | { ok: false; why: string; /** 연결 문제 — 같은 답을 [다시 보내기]로 */ retry?: boolean };
 const DONE_LINE = "확인하고 있어요";
 
 export function AgentRequestCard({ request, onAnswer, doneLabel = "다 했어요", showMessage = true }: { request: AgentRequest; onAnswer(answer: RequestAnswer, saveLogin?: boolean): Promise<AnswerResult>; doneLabel?: string; /** 안내 글이 이미 위에 있으면(펼친 화면의 단계 안내) 한 줄을 겹쳐 보이지 않는다 */ showMessage?: boolean }) {
   const [sent, setSent] = useState<{ answer: RequestAnswer; line: string } | null>(null);
   const [why, setWhy] = useState("");
+  /** 연결 문제로 못 보낸 답 — 단추가 [다시 보내기]가 되어 같은 답을 다시 보낸다 */
+  const [again, setAgain] = useState<{ answer: RequestAnswer; line: string } | null>(null);
   const [saveLogin, setSaveLogin] = useState(false);
 
   async function send(answer: RequestAnswer, line: string) {
     if (sent) return;
     // 누르는 즉시 '답함' — 서버가 받지 못했으면 되돌리고 까닭을 보인다
-    setSent({ answer, line }); setWhy("");
-    const result = await onAnswer(answer, request.offerSave === true && saveLogin).catch((): AnswerResult => ({ ok: false, why: "지금은 답을 전하지 못했어요. 다시 눌러 주세요." }));
-    if (!result.ok) { setSent(null); setWhy(result.why); }
+    setSent({ answer, line }); setWhy(""); setAgain(null);
+    const result = await onAnswer(answer, request.offerSave === true && saveLogin).catch((): AnswerResult => ({ ok: false, why: "연결이 고르지 않아 답을 전하지 못했어요. 다시 보내 주세요.", retry: true }));
+    if (!result.ok) { setSent(null); setWhy(result.why); if (result.retry) setAgain({ answer, line }); }
   }
 
   const options = request.options ?? [];
@@ -38,6 +40,7 @@ export function AgentRequestCard({ request, onAnswer, doneLabel = "다 했어요
   return <div className={styles.request} data-agent-request={request.kind} data-answered={sent ? "" : undefined}>
     {showMessage && <p className={styles.message}>{message}</p>}
     {sent ? <p className={styles.sent}>{sent.line}</p>
+      : again ? <div className={styles.buttons}><AppButton variant="primary" size="small" onClick={() => void send(again.answer, again.line)} data-agent-answer="again">다시 보내기</AppButton></div>
       : request.kind === "approve" ? <div className={styles.buttons}>
           <AppButton variant="primary" size="small" onClick={() => void send({ action: "approve" }, `'${yes}'(으)로 답했어요`)} data-agent-answer="approve">{yes}</AppButton>
           <AppButton variant="secondary" size="small" onClick={() => void send({ action: "decline" }, "하지 않기로 했어요")} data-agent-answer="decline">{no}</AppButton>

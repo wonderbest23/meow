@@ -4,9 +4,11 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { useSearchParams } from "next/navigation";
 import { ArrowUp, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
-import { aiBubbles, holdPartial, whenLine } from "../../../lib/talk/bubbles";
+import { aiBubbles, holdPartial, plainText, whenLine } from "../../../lib/talk/bubbles";
 import { TALK_LIMITS } from "../../../lib/talk/config";
-import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage } from "../../../lib/talk/protocol";
+import { takeTalkOpen } from "../../../lib/talk/explore-start";
+import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "../../../lib/talk/protocol";
+import { rewindTo } from "../../../lib/talk/rewind";
 import type { TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
@@ -14,6 +16,7 @@ import type { AgentRunLine } from "../../../components/agent-run-card";
 import { AppButton } from "../../../components/app-button";
 import { TalkCardView, type WorkPatch } from "./TalkCards";
 import { TalkFrame } from "./TalkFrame";
+import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
 import styles from "./talk.module.css";
 
 /*
@@ -62,6 +65,10 @@ function Conversation() {
   const [resume, setResume] = useState<TalkResume | null>(null);
   const [sheet, setSheet] = useState<{ title: string; href: string } | null>(null);
   const [draft, setDraft] = useState("");
+  /** 답장 중인 말풍선 · 길게 눌러 연 메뉴 · 알림 링크(?run=)로 연 작업 */
+  const [reply, setReply] = useState<TalkReply | null>(null);
+  const [menu, setMenu] = useState<PressTarget | null>(null);
+  const [openRun, setOpenRun] = useState<string | null>(null);
   const all = useRef<TalkMessage[]>([]);
   const plan = useRef<string | null>(null);
   const queue = useRef<string[]>([]);
@@ -69,6 +76,8 @@ function Conversation() {
   const thread = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const stick = useRef(true);
+  /** 둘러보기 [시작]으로 받은 문장 — 처음 열 때 주소에서 꺼내 두고, 지난 대화를 확인한 뒤 한 번 보낸다 */
+  const press = usePress(setMenu);
 
   const update = useCallback((change: (current: TalkMessage[]) => TalkMessage[]) => { all.current = change(all.current); setMessages(all.current); }, []);
   const patch = useCallback((id: string, change: (message: TalkMessage) => TalkMessage) => update((current) => current.map((message) => (message.id === id ? change(message) : message))), [update]);
@@ -78,6 +87,10 @@ function Conversation() {
    * 확인 전에는 지난 대화를 그리지 않는다(같은 기기를 쓰는 다른 계정의 대화가 잠깐이라도 보이지 않게). 없는 사업 · 남의 사업이면 그 기록을 지우고 새 대화로.
    */
   useEffect(() => {
+    // 둘러보기 [시작](?task=) · 사례(?showcase=)는 입력창 초안, 알림 [확인하기](?run=)는 그 작업 — 다른 주소 바꾸기보다 먼저 꺼내고 주소에서 지운다(새로 고침 · 뒤로 가기로 다시 넣지 않게)
+    const opened = takeTalkOpen(window);
+    if (opened.draft) setDraft(opened.draft);
+    if (opened.runId) setOpenRun(opened.runId);
     const fresh = params.get("new") === "1";
     const wanted = params.get("planId") ?? (fresh ? null : lastPlan());
     if (fresh) clearNewTalk();
@@ -131,7 +144,8 @@ function Conversation() {
     busy.current = true; setWaiting([...queue.current]);
     const index = all.current.findIndex((message) => message.id === id), said = all.current[index];
     const reply: TalkMessage = { id: uid(), role: "assistant", text: "", at: Date.now() };
-    const history = talkHistory(all.current.slice(0, index)).slice(-TALK_LIMITS.historyTurns);
+    // 서버에 닿지 못한 말(sendError)은 AI 가 본 적이 없다 — 기록에 넣지 않는다
+    const history = talkHistory(all.current.slice(0, index).filter((message) => !message.sendError)).slice(-TALK_LIMITS.historyTurns);
     // 바로 앞 AI 차례에 보인 보기 칩 — 서버가 같은 보기를 잇달아 내지 않게 함께 보낸다
     const shown = all.current.slice(0, index).filter((message) => message.role === "assistant").at(-1)?.choices;
     update((current) => [...current.slice(0, index + 1), reply, ...current.slice(index + 1)]);
@@ -142,13 +156,23 @@ function Conversation() {
     // 결과 차례가 실패하면(한도 · 연결) 작업 서버가 준 결과 한 줄을 그대로 보인다 — 결과가 대화에서 사라지지 않게
     const reported = said.report ? all.current.flatMap((message) => message.cards ?? []).find((card) => card.kind === "work" && card.runId === said.report?.runId) : undefined;
     const backup = reported?.kind === "work" ? reported.outcome?.line : undefined;
+    /*
+     * 보내기 실패 — 서버에 닿지 못했거나(연결) 거절됐다(한도 등). 손님 말풍선에 까닭 한 줄 + [다시 보내기](같은 번호로), 쓴 말은 입력창에 다시 넣는다(입력창이 비어 있을 때).
+     * 근거: 피클 명세 02 §2-2 [확인] 보낸 말은 pending → 실패하면 failed 로 남고 입력창에 그대로 · 다시 시도. 결과 차례(숨은 말)는 아래 대체 글로 간다.
+     */
+    let reached = false;
+    const unsent = (why: string) => {
+      update((current) => current.filter((message) => message.id !== reply.id).map((message) => (message.id === said.id ? { ...message, sendError: why } : message)));
+      setDraft((current) => (current.trim() ? current : said.text));
+    };
     const fail = (text: string) => patch(reply.id, (message) => ({ ...message, text: message.text ? `${message.text}\n\n${text}` : backup ?? text, failed: !backup && !message.text && !message.cards?.length }));
     try {
-      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}) }) });
+      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}) }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
-        fail(body?.error?.message || TALK_MESSAGES.failed);
+        if (said.report) fail(body?.error?.message || TALK_MESSAGES.failed); else unsent(body?.error?.message || TALK_MESSAGES.unsent);
       } else {
+        reached = true;
         setSeen(said.id);
         const reader = res.body.getReader(), decoder = new TextDecoder();
         let buffer = "";
@@ -170,24 +194,56 @@ function Conversation() {
           for (const line of lines) { if (!line.trim()) continue; try { handle(JSON.parse(line) as TalkEvent); } catch { /* 읽지 못한 줄은 건너뛴다 */ } }
         }
       }
-    } catch { fail(TALK_MESSAGES.failed); }
+    } catch { if (reached || said.report) fail(TALK_MESSAGES.failed); else unsent(TALK_MESSAGES.unsent); }
     // 아무 말도 카드도 없이 끝났으면(드문 일) 빈 말풍선을 남기지 않는다
     update((current) => current.filter((message) => message.id !== reply.id || message.text.trim() || message.cards?.length));
     busy.current = false; setStreaming(null); setActivity("");
     void pump();
   }, [adoptPlan, patch, update]);
 
-  const send = useCallback((text: string) => {
+  const send = useCallback((text: string, replyTo?: TalkReply | null) => {
     const said = text.replace(/\s+$/g, "").trim().slice(0, TALK_LIMITS.message);
     if (!said) return;
-    const message: TalkMessage = { id: uid(), role: "user", text: said, at: Date.now() };
+    const message: TalkMessage = { id: uid(), role: "user", text: said, at: Date.now(), ...(replyTo ? { replyTo } : {}) };
     update((current) => [...current, message]);
     queue.current.push(message.id); setWaiting([...queue.current]);
     setResume(null); stick.current = true;
     void pump();
   }, [pump, update]);
 
-  const submit = () => { if (!draft.trim()) return; send(draft); setDraft(""); box.current?.focus(); };
+  /* 보내지 못한 말 다시 보내기 — 같은 말(같은 번호)을 다시 줄 세운다. 서버는 같은 번호를 하루 횟수에 두 번 세지 않는다. 입력창에 그 말이 그대로 있으면 비운다 */
+  const resend = useCallback((id: string) => {
+    const said = all.current.find((message) => message.id === id);
+    if (!said?.sendError || queue.current.includes(id)) return;
+    patch(id, (message) => ({ ...message, sendError: undefined }));
+    setDraft((current) => (current.trim() === said.text.trim() ? "" : current));
+    queue.current.push(id); setWaiting([...queue.current]); stick.current = true;
+    void pump();
+  }, [patch, pump]);
+
+  /* 되돌리기 — 고른 손님 말 뒤의 대화를 이 기기 기록에서 지운다(lib/talk/rewind.ts). 서버 작업은 멈추지 않는다. 답을 기다리는 중에는 하지 않는다 */
+  const rewind = useCallback((id: string) => {
+    if (busy.current || queue.current.length) return;
+    const cut = rewindTo(all.current, id);
+    if (!cut) return;
+    all.current = cut.kept; setMessages(cut.kept); setResume(null);
+  }, []);
+
+  /* 알림 [확인하기](?run=)로 들어왔으면 — 이 기기 대화에 그 작업 카드가 있으면 그 카드를 펼쳐 보이고, 없으면(다른 기기 · 지운 대화) 그 작업 카드를 하나 더한다.
+     그 손님의 작업인지는 카드가 작업 서버에 물을 때 문지기(/api/agent/*)가 본다 — 남의 작업이면 '작업을 찾지 못했어요' */
+  useEffect(() => {
+    if (!ready || !openRun) return;
+    const known = all.current.some((message) => message.cards?.some((card) => card.kind === "work" && card.runId === openRun));
+    if (!known) update((current) => [...current, { id: uid(), role: "assistant", text: "", at: Date.now(), cards: [{ kind: "work", id: uid(), title: "맡긴 일", line: "", goal: "", runId: openRun, at: Date.now() }] }]);
+    stick.current = false;
+    const timer = window.setTimeout(() => thread.current?.querySelector("[data-talk-open-run]")?.scrollIntoView({ block: "center" }), 120);
+    return () => window.clearTimeout(timer);
+  }, [ready, openRun, update]);
+
+  /* 초안이 들어왔으면(둘러보기 · 사례) 입력창에 커서를 둔다 — 보내는 것은 손님 */
+  useEffect(() => { if (ready && draft && !messages.length) box.current?.focus(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ready]);
+
+  const submit = () => { if (!draft.trim()) return; send(draft, reply); setDraft(""); setReply(null); box.current?.focus(); };
   const onKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     // PC 는 Enter 로 보내고 Shift+Enter 로 줄을 바꾼다. 휴대폰은 Enter 가 줄바꿈이다(보내기 단추로 보낸다)
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || window.matchMedia("(pointer: coarse)").matches) return;
@@ -232,8 +288,9 @@ function Conversation() {
   const shownAt = messages.filter((message) => !message.report);
   const when = new Map(shownAt.flatMap((message, index) => { const line = whenLine(message.at, index ? shownAt[index - 1].at : null, Date.now()); return line ? [[message.id, line] as const] : []; }));
   /** 일 · 값 요약 카드가 여럿이면 마지막 것만 살아 있다(서버 작업 하나에 화면 하나) — 지난 것은 접힌 한 줄 */
-  const lastWork = messages.flatMap((message) => message.cards ?? []).filter((card) => card.kind === "work" || card.kind === "task").at(-1)?.id;
-  const isLive = (card: TalkCard) => (card.kind !== "work" && card.kind !== "task") || card.id === lastWork;
+  /* 서류 카드도 같은 무리 — 일 · 값 요약 · 서류 카드 가운데 마지막 하나만 살아 있다. 알림 링크(?run=)로 연 작업은 지난 것이어도 펼친다 */
+  const lastWork = messages.flatMap((message) => message.cards ?? []).filter((card) => card.kind === "work" || card.kind === "task" || card.kind === "documents").at(-1)?.id;
+  const isLive = (card: TalkCard) => (card.kind !== "work" && card.kind !== "task" && card.kind !== "documents") || card.id === lastWork || (card.kind === "work" && !!openRun && card.runId === openRun);
   /*
    * 시간 순서 — 일 카드에서 손님에게 새 일이 생겼으면(at: 승인 요청 · 끝) 그 카드는 그때까지 나온 말 아래에 놓는다.
    * 카드를 낸 말보다 뒤에 손님이 한 말(예: "본인 정보를 맡겼어요")이 있고 요청이 그 뒤에 왔다면, 요청 카드는 그 말 아래다.
@@ -245,7 +302,12 @@ function Conversation() {
     for (let next = index + 1; next < messages.length && messages[next].at <= card.at; next++) to = next;
     if (to !== index) { away.add(card.id); moved.set(messages[to].id, [...(moved.get(messages[to].id) ?? []), card]); }
   } });
-  const cardView = (card: TalkCard) => <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} />;
+  const cardView = (card: TalkCard) => {
+    const view = <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} />;
+    return card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
+  };
+  /** 손님 말에서 되돌리기를 고를 수 있는가 — 그 뒤에 대화가 있고 답을 기다리는 중이 아닐 때. 확인 문구를 돌려준다 */
+  const rewindAsk = (id: string) => (waiting.length || streaming ? undefined : rewindTo(messages, id)?.confirm);
   const after = (message: TalkMessage) => { const cards = moved.get(message.id); return cards ? <div key={`${message.id}-moved`} className={styles.turn} data-talk-moved>{cards.map(cardView)}</div> : null; };
 
   /* 머리줄 이름 아래 상태 한 줄 — AI 차례의 한 줄이 먼저, 없으면 돌고 있는 일의 한 줄([화면 보기]로 그 일을 대화 안에서 펼친다) */
@@ -265,9 +327,15 @@ function Conversation() {
         </div> : <div className={styles.thread} ref={thread} onScroll={onScroll} data-talk-thread>
           <div className={styles.lines} aria-live="polite">
             {messages.flatMap((message) => { if (message.report) return []; return [when.has(message.id) ? <p key={`${message.id}-when`} className={styles.when} data-talk-when>{when.get(message.id)}</p> : null, message.role === "user"
-              ? <p key={message.id} className={styles.me} data-talk-message="user" data-queued={waiting.includes(message.id) ? "" : undefined}>{message.text}{waiting.includes(message.id) ? <small>차례를 기다려요</small> : message.id === seen && message.id === lastSaid ? <small data-talk-seen>읽음</small> : null}</p>
+              ? <div key={message.id} className={styles.mine}>
+                  <p className={styles.me} data-talk-message="user" data-queued={waiting.includes(message.id) ? "" : undefined} data-unsent={message.sendError ? "" : undefined} {...press({ id: message.id, text: message.text, role: "user", rewind: rewindAsk(message.id) })}>
+                    {message.replyTo && <span className={styles.quote} data-talk-reply-quote>{message.replyTo.text}</span>}
+                    {message.text}{waiting.includes(message.id) ? <small>차례를 기다려요</small> : message.id === seen && message.id === lastSaid ? <small data-talk-seen>읽음</small> : null}
+                  </p>
+                  {message.sendError && <p className={styles.unsent} role="alert" data-talk-unsent><span>{message.sendError}</span><button type="button" onClick={() => resend(message.id)} data-talk-resend>다시 보내기</button></p>}
+                </div>
               : <div key={message.id} className={styles.turn} data-talk-message="assistant" data-failed={message.failed ? "" : undefined}>
-                  {aiBubbles(streaming === message.id ? holdPartial(message.text) : message.text).map((text, n) => <p key={n} className={styles.ai}>{text}</p>)}
+                  {aiBubbles(plainText(streaming === message.id ? holdPartial(message.text) : message.text)).map((text, n) => <p key={n} className={styles.ai} {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant" }))}>{text}</p>)}
                   {(message.cards ?? []).filter((card) => !away.has(card.id)).map(cardView)}
                 </div>, after(message)]; })}
             {chips && <div className={styles.chips} data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} data-ghost={/모르겠/.test(text) ? "" : undefined} onClick={() => send(text)}>{text}</button>)}</div>}
@@ -277,6 +345,8 @@ function Conversation() {
             </div>}
           </div>
         </div>}
+
+        {menu && <TalkMenu target={menu} onReply={(next) => { setReply(next); box.current?.focus(); }} onRewind={rewind} onClose={() => setMenu(null)} />}
 
         {/* 결과물 시트 — 아래에서 올라온다. 대화방을 떠나지 않고, 입력창은 그대로 남는다 */}
         {sheet && <>
@@ -291,8 +361,9 @@ function Conversation() {
       {/* 입력창 — 어떤 상태에서도 열려 있다(막거나 숨기지 않는다). 답을 기다리는 동안 보낸 말은 줄을 선다 */}
       <div className={styles.dock}>
         <form className={styles.composer} data-talk-composer onSubmit={(event) => { event.preventDefault(); submit(); }}>
+          {reply && <p className={styles.replying} data-talk-replying><span>{reply.role === "user" ? "내 말" : "오늘창업"}에 답장 · {reply.text}</span><button type="button" aria-label="답장 취소" onClick={() => setReply(null)}><X size={16} aria-hidden="true" /></button></p>}
           <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send"
-            placeholder={empty ? "예: 동네 반찬가게를 하고 싶어요" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
+            placeholder={reply ? "답장 쓰기" : empty ? "예: 동네 반찬가게를 하고 싶어요" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
             onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey} />
           <div className={styles.bar}><button type="submit" className={styles.send} aria-label="보내기" data-on={draft.trim() ? "" : undefined}><ArrowUp aria-hidden="true" /></button></div>
         </form>

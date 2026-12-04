@@ -40,3 +40,20 @@ export function whenLine(at: number, before: number | null, now: number): string
   if (day(at) === day(now - 24 * 60 * 60 * 1000)) return `어제 ${clock}`;
   return `${date.getFullYear()}. ${date.getMonth() + 1}. ${date.getDate()}`;
 }
+
+/**
+ * AI 글의 서식 표시를 지운다 — 대화는 말이라 **굵게** · # 제목 · `코드` · [글](주소) · 표 줄이 글자 그대로 보이면 안 된다(지침에서도 금지 — lib/talk/prompt.ts).
+ * 목록 표시(1. · -)와 줄바꿈은 남긴다. [글](주소)는 "글 주소" 로. 흘러나오는 중에도 같은 함수(닫히지 않은 ** 는 그대로 두었다가 닫히면 지운다).
+ */
+export function plainText(text: string): string {
+  return text
+    .replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, "$1 $2")
+    .replace(/\*\*([^*\n]+?)\*\*/g, "$1").replace(/__([^_\n]+?)__/g, "$1")
+    .replace(/(^|[^*\w])\*([^*\n]+?)\*(?=[^*\w]|$)/g, "$1$2")
+    .replace(/`{1,3}([^`]*?)`{1,3}/g, "$1")
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "")
+    .replace(/^[ \t]*>[ \t]?/gm, "")
+    .replace(/^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*:?-{0,}:?[ \t]*$/gm, "")
+    .replace(/^[ \t]*(?:[-*_][ \t]*){3,}$/gm, "")
+    .replace(/^[ \t]*\*[ \t]+/gm, "- ");
+}

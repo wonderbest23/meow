@@ -44,7 +44,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     const line = [[...new Set(turn.say.filter(Boolean))].join(" "), turn.question].filter(Boolean).join("\n\n");
     if (line) { spoke = true; emit({ type: "text", text: line }); }
   };
-  const tools = readyTools(deps.tools), definitions = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
+  const tools = readyTools(deps.tools, context), definitions = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
   const messages = talkMessages(input), toolCalls: string[] = [];
   let spoke = false;
   for (let step = 1; step <= deps.maxSteps; step++) {

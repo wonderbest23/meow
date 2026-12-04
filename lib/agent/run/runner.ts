@@ -3,7 +3,8 @@ import { connectionForSite } from "../connections";
 import { prepareFields } from "../fill";
 import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, identityScreenShown, type IdentityStep } from "../identity";
 import { activityFor, thinking } from "./activity";
-import { APPROVE_OPTIONS, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, urlAllowed, type GuardAsk } from "./guard";
+import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
+import { APPROVE_OPTIONS, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, STEP_OPTIONS, stepKey, urlAllowed, type GuardAsk } from "./guard";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
 import { loginSaveAllowed } from "./site-policy";
@@ -18,6 +19,8 @@ import type { AgentAction, AgentTask, Brain, BrowserDriver, HistoryItem, HumanIn
  *   주소        가기 전(이동) · 닿은 뒤(누르다가 넘어감 · 리다이렉트) 모두 본다. 내부 주소에 닿았으면 화면을 읽지 않고 떠난다. 이름이 내부 주소로 풀리는지도 묻는다(resolveHost)
  *   승인 요청   손님에게 넘기는 일은 모두 한 틀(requests.ts)이다 — login · otp · browser · approve · choice. 새 요청이 오면 옛 카드는 무효, 답은 대기 중인 카드에만 먹는다
  *   되돌리기 어려운 버튼   approve 카드로 묻는다. 승인하면: 결제 · 제출은 화면을 넘기고(browser), 그 밖은 엔진이 그 버튼 하나만 누른다. 거절하면 다시 묻지 않는다
+ *   단계        손님이 고른 '어디까지 알아서 할까요'(autonomy — 없거나 이상하면 기본 ask_irreversible)를 안전 검사에 넘긴다. 단계 때문에 묻는 걸음은 승인하면
+ *               엔진이 그 걸음 하나만 한다(같은 화면 · 같은 걸음일 때만, 다른 규칙은 다시 본다). 거절하면 그 걸음을 다시 묻지 않는다
  *   상태 한 줄   지금 하는 일(activity)이 걸음마다 바뀐다 — 손님 화면은 서버 화면 대신 이 한 줄을 보여 준다
  * 손님이 앱을 꺼도 이 기계는 서버에서 계속 돈다 — 화면(카드)은 상태를 구독할 뿐이다.
  * 넘겨받기 중의 입력(humanInput)은 드라이버로 바로 가고 어디에도 남지 않는다. 기록에는 '직접 처리했어요' 한 줄만.
@@ -70,6 +73,8 @@ export type RunOptions = {
   pin?: boolean;
   /** 이름이 어느 주소로 풀리는지 — 있으면 가기 전에 묻고, 내부 주소로 풀리는 이름은 막는다(작업 서버는 DNS 로 답한다) */
   resolveHost?: (host: string) => Promise<string[]>;
+  /** 손님이 고른 단계(lib/prefs/autonomy.ts) — 없거나 이상하면 기본(ask_irreversible = 이 기능 전과 같은 동작) */
+  autonomy?: AutonomyLevel | string | null;
   /** 봉인된 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
   sealed?: SealedAccess;
   /** 연결하기 작업 — 끝날 때 로그인 상태를 금고의 이 자리(site)에 넣는다. cookieSite 는 쿠키가 속한 주소(없으면 site) */
@@ -96,7 +101,7 @@ export function taskTitle(goal: string): string {
   return one.length > 22 ? `${one.slice(0, 22)}…` : one || "맡긴 일";
 }
 /** 승인받은 버튼 — 엔진이 그 버튼 하나만 누를 수 있게 어디의 무엇인지 적어 둔다(손님 화면으로 가지 않는다) */
-type PendingPress = { requestId: string; url: string; x: number; y: number; key: string | null; reason: HumanReason; tier: "hand" | "press"; label: string };
+type PendingPress = { requestId: string; url: string; x: number; y: number; key: string | null; reason: HumanReason; tier: "hand" | "press"; label: string; /** 단계 때문에 물은 걸음 — 승인하면 이 걸음 하나만 한다 */ step?: { key: string; action: AgentAction } };
 
 export class AgentRun {
   private readonly opts: RunOptions;
@@ -113,6 +118,7 @@ export class AgentRun {
   /** 이름 풀이 결과(이 실행 동안) */
   private readonly hosts = new Map<string, boolean>();
   private readonly limits: RunLimits;
+  private readonly autonomy: AutonomyLevel;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly data: RunState;
@@ -140,6 +146,7 @@ export class AgentRun {
   constructor(opts: RunOptions) {
     this.opts = opts;
     this.limits = { ...DEFAULT_LIMITS, ...opts.limits };
+    this.autonomy = normalizeAutonomy(opts.autonomy);
     this.now = opts.now ?? Date.now;
     this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.hint = opts.recipe ?? null;
@@ -202,10 +209,12 @@ export class AgentRun {
       if (answer.action !== "approve" || !press) {
         // 거절 — 누르지 않고, 같은 버튼을 다시 묻지도 않는다
         if (press?.key) this.declined.add(press.key);
+        if (press?.step) this.declined.add(press.step.key);
         this.record("human", `'${label}'은(는) 누르지 않기로 했어요`);
         this.history.push({ by: "customer", said: "declined", label });
         await this.carryOn();
-      } else if (press.tier === "hand") {
+      } else if (press.step) await this.stepApproved(press, press.step);
+      else if (press.tier === "hand") {
         // 승인했지만 이 단계에서는 에이전트가 누르지 않는다 — 화면을 넘긴다
         this.history.push({ by: "customer", said: "handed", label });
         this.open({ kind: "browser", reason: press.reason, message: `화면에서 '${label}' 버튼을 직접 눌러 주세요` });
@@ -292,6 +301,29 @@ export class AgentRun {
     } catch { /* 누르지 못했다 — 아래에서 두뇌에게 알린다 */ }
     if (pressed) { this.record("agent", `승인받고 '${press.label}' 버튼을 눌렀어요`); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
     else { this.record("system", "화면이 바뀌어서 누르지 않았어요"); this.history.push({ by: "agent", action: { kind: "click", x: press.x, y: press.y }, outcome: "blocked", reason: "the screen changed after the customer approved, so nothing was pressed - look at the screen again" }); }
+    await this.carryOn();
+  }
+
+  /** 단계 때문에 물은 걸음을 손님이 승인했다 — 같은 화면에서 같은 걸음일 때만, 다른 안전 규칙을 다시 지나서 그 걸음 하나만 한다 */
+  private async stepApproved(press: PendingPress, step: { key: string; action: AgentAction }) {
+    this.data.status = "running";
+    this.segmentStart = this.now();
+    let done = false;
+    try {
+      const url = await this.opts.driver.url();
+      if (url === press.url && (await this.addressOk(url)).ok) {
+        const observation = await this.observe(url);
+        if (stepKey(step.action, observation) === step.key && checkAction(step.action, { ...this.guardContext(observation), approved: step.key }).verdict === "allow") {
+          if (step.action.kind === "navigate" && !(await this.addressOk(step.action.url)).ok) throw new Error("address");
+          await this.execute(step.action, observation);
+          this.actions++;
+          this.history.push({ by: "agent", action: step.action, outcome: "ok" });
+          this.record("agent", describe(step.action, observation, this.sealedRefs));
+          done = true;
+        }
+      }
+    } catch { /* 하지 못했다 — 아래에서 두뇌에게 알린다 */ }
+    if (!done) { this.record("system", "화면이 바뀌어서 하지 않았어요"); this.history.push({ by: "agent", action: scrub(step.action), outcome: "blocked", reason: "the screen changed after the customer approved, so nothing was done - look at the screen again" }); }
     await this.carryOn();
   }
 
@@ -525,7 +557,7 @@ export class AgentRun {
     const table = this.hint && this.hint.fields.length > 0;
     const allowedTexts = table ? prepareFields(this.hint!, vault).filter((field) => field.state === "filled").map((field) => field.value) : Object.values(vault).filter((value): value is string => typeof value === "string" && value.trim().length > 0);
     const privateTexts = [vault.bizName, vault.brandName, vault.address, vault.mallName, vault.mallUrl].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
-    return { observation, allow: this.sites, gate: this.gate, pin: this.opts.pin, allowedTexts, privateTexts, typing: table ? "facts" as const : "free" as const, sealed: this.sealedRefs, pouredLogin: this.pouredLoginUrl === observation.url, declined: this.declined };
+    return { observation, allow: this.sites, gate: this.gate, pin: this.opts.pin, allowedTexts, privateTexts, typing: table ? "facts" as const : "free" as const, sealed: this.sealedRefs, pouredLogin: this.pouredLoginUrl === observation.url, declined: this.declined, autonomy: this.autonomy };
   }
 
   /** 손님에게 넘긴다 — 승인 요청 카드 하나를 연다. approve 면 어느 버튼이었는지 적어 둔다(승인하면 그 버튼 하나만 누른다) */
@@ -537,8 +569,11 @@ export class AgentRun {
     const retry = last?.by === "human" && last.reason === reason && ask.kind !== "approve";
     // 연결하기 작업은 저장을 따로 묻지 않는다(연결이 곧 동의) — 끝날 때 넣는다
     const offerSave = ask.kind === "login" && Boolean(this.opts.sealed) && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url);
-    const request = this.open({ kind: ask.kind, reason, message: ask.message || askMessage(reason), ...(ask.kind === "approve" ? { options: [...APPROVE_OPTIONS[ask.tier ?? "hand"]] } : {}), ...(offerSave ? { offerSave: true } : {}), ...(retry ? { retry: true } : {}) });
-    if (ask.kind === "approve") {
+    const request = this.open({ kind: ask.kind, reason, message: ask.message || askMessage(reason), ...(ask.kind === "approve" ? { options: [...(ask.autonomy ? STEP_OPTIONS : APPROVE_OPTIONS[ask.tier ?? "hand"])] } : {}), ...(offerSave ? { offerSave: true } : {}), ...(retry ? { retry: true } : {}) });
+    if (ask.kind === "approve" && ask.autonomy && action) {
+      // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다
+      this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };
+    } else if (ask.kind === "approve") {
       const el = action?.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null;
       this.press = { requestId: request.id, url: observation.url, x: action?.kind === "click" ? action.x : 0, y: action?.kind === "click" ? action.y : 0, key: el ? elementKey(el) : null, reason, tier: el ? ask.tier ?? "hand" : "hand", label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "" };
     }
