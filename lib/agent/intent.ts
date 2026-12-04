@@ -1,3 +1,5 @@
+import { AGENT_CONNECTIONS, connectionStartable, type AgentConnection } from "./connections";
+import { agentConnectionsHref } from "./links";
 import { AGENT_RECIPES } from "./recipes";
 import type { AgentRecipe } from "./types";
 
@@ -65,4 +67,35 @@ export function agentReply(intent: AgentIntent, planId: string): { text: string;
   const { recipe } = intent;
   if (recipe.status !== "ready") return { text: `${recipe.title}: 아직 준비하고 있어요. ${recipe.summary}`, action: { label: "할 수 있는 일 보기", href: `/plan/agent?planId=${encodeURIComponent(planId)}` }, remote: null };
   return { text: `${recipe.title}, ${recipe.page?.reply ?? "계획서대로 준비했어요."}`, action: { label: recipe.page?.label ?? "넣을 내용 보기", href: `/plan/agent/${recipe.page?.path ?? recipe.id}?planId=${encodeURIComponent(planId)}` }, remote: recipe.mode === "screen" ? { planId, recipeId: recipe.id, title: recipe.title } : null };
+}
+
+/*
+ * 앱 · 서비스 연결 부탁 — '네이버 연결해 줘' · '쿠팡 연결' · '인스타 연동해 줘'. 서비스 이름과 '연결 · 연동'이 함께 있을 때만.
+ * 일 부탁('인스타에 올려 줘' · '스마트스토어 입점해 줘')과 겹치지 않는다 — '연결 · 연동'이 없으면 연결 부탁이 아니다. 규칙 시험: scripts/agent-connections.test.ts
+ */
+const CONNECT_WORDS: Record<string, RegExp> = {
+  naver: /네이버|스마트\s*스토어/, "coupang-wing": /쿠팡/, "baemin-ceo": /배민|배달의\s*민족/, "daangn-business": /당근/, instagram: /인스타/, "kakao-business": /카카오/,
+  google: /구글|지메일|gmail|google/i, gabia: /가비아/, hometax: /홈택스/, gov24: /정부\s*24/,
+};
+const CONNECT_ASK = /연결|연동/;
+/** 연결을 끊거나 묻는 말은 연결 부탁이 아니다 */
+const CONNECT_NOT = /끊|해제|취소|지워|삭제|(뭐|무엇|어떻게|왜|되나|돼\?|인가요)\s*[?]?\s*$/;
+export const CONNECT_INTENT_IDS = Object.keys(CONNECT_WORDS);
+
+export function detectConnectIntent(text: string): AgentConnection | null {
+  const said = text.replace(/\s+/g, " ").trim();
+  if (!said || said.length > 80 || !CONNECT_ASK.test(said) || CONNECT_NOT.test(said)) return null;
+  return AGENT_CONNECTIONS.find((item) => CONNECT_WORDS[item.id]?.test(said)) ?? null;
+}
+
+/** 서버 가상 브라우저에서 연결을 시작할 수 있는 서비스의 표시 — 화면이 [연결하기]를 달 수 있는 자리. 실제로 열지는 서버가 정한다 */
+export type AgentConnectTarget = { connectionId: string; name: string };
+
+/** 채팅에 띄울 한 줄과 단추 — 연결할 수 있으면 [연결하기](팝업), 아니면 까닭 한 줄 + 연결 목록으로 */
+export function connectReply(connection: AgentConnection, planId?: string | null): { text: string; action: { label: string; href: string }; connect: AgentConnectTarget | null } {
+  const action = { label: "앱 · 서비스 연결 보기", href: agentConnectionsHref(planId) };
+  // 까닭에 이름이 이미 들어 있으면 이름을 한 번 더 붙이지 않는다('정부24: 정부24는 …')
+  const reason = connection.reason ?? "아직 준비하고 있어요.";
+  const closed = { text: reason.includes(connection.name) ? reason : `${connection.name}: ${reason}`, action, connect: null };
+  return connectionStartable(connection) ? { text: `${connection.name}, 한 번만 직접 로그인하면 다음부터는 로그인 없이 이어서 해요.`, action, connect: { connectionId: connection.id, name: connection.name } } : closed;
 }

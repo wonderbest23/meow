@@ -34,6 +34,7 @@
 .close:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: -3px; }
 .guide { flex: none; display: grid; gap: 6px; min-width: 0; padding: 12px 16px; }
 .guideTitle { margin: 0; color: var(--app-text); font-size: 1.0625rem; font-weight: 700; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.retry { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--app-warning-bg); color: var(--app-warning); font-size: .875rem; font-weight: 600; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 .guideSteps { display: grid; gap: 2px; margin: 0; padding: 0 0 0 20px; color: var(--app-body); font-size: .875rem; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
 .guideSteps li::marker { color: var(--app-primary); font-weight: 700; }
 .now { margin: 0; color: var(--app-body); font-size: .9375rem; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }

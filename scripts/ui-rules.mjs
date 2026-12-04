@@ -3,7 +3,7 @@
  * 규칙 시험 ②③ — 화면 규칙(2026-12-02 사장님: "애초에 규칙을 걸면 생기지 않는 문제").
  *   ② 입력칸 글씨는 바탕과 대비가 4.5:1 이상(홈 검은 화면에서 쓴 글이 검게 보였다, #529)
  *   ③ 휴대폰 375px에서 옆으로 넘치는 것이 없다(휴대폰 '이렇게 알아들었어요' 줄이 화면 밖으로, #525)
- * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
+ * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
  * 위반이 하나라도 있으면 목록을 보이고 1로 끝난다(PR 검사가 막힌다).
@@ -190,6 +190,14 @@ try {
       await sleep(300);
       await check(page, "실행판", width);
     } else violations.push(`${width}px · 실행판 · 검사 못 함: 일 목록이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+    // 앱 · 서비스 연결 — 목록(이름 · 설명 · 오른쪽 상태)과 분류 칩. 까닭 글이 긴 줄(정부 분류)까지 본다
+    await page.goto(`${BASE}/plan/agent/connections${agentQuery}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+    await page.waitForSelector("[data-connection]", { timeout: 20000 }).catch(() => {});
+    if (await page.$("[data-connection]")) {
+      await check(page, "앱 · 서비스 연결", width);
+      await page.evaluate(() => document.querySelector("[data-connection-chip=gov]")?.click()); await sleep(300);
+      await check(page, "앱 · 서비스 연결(정부)", width);
+    } else violations.push(`${width}px · 앱 · 서비스 연결 · 검사 못 함: 목록이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
     await page.goto(`${BASE}/plan/agent/biz-registration${agentQuery}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
     await page.waitForSelector("[data-agent-open]", { timeout: 20000 }).catch(() => {});
     if (await page.$("[data-agent-open]")) {

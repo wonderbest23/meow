@@ -19,7 +19,7 @@ import theme from "./workspace-theme.module.css";
  *     끝         한 일 요약 + 결과(접수 번호 등)
  *   팝업(휴대폰은 화면 전체, PC 는 가운데 큰 창 — dialog · 초점 가두기 · Esc / 뒤로 가기 = 닫기. 닫아도 작업은 서버에서 계속된다)
  *     맨 위   일 이름 · 상태 · [닫기]
- *     안내    사람 필요: 까닭별 제목 한 줄 + 번호 붙은 짧은 단계(lib/agent/guide.ts) / 진행 중: "서버에서 진행하고 있어요. 앱을 닫아도 이어져요" + 지금 하는 일
+ *     안내    사람 필요: 까닭별 제목 한 줄 + 번호 붙은 짧은 단계(lib/agent/guide.ts). [다 했어요]를 눌렀는데 아직 끝나지 않았으면(retry) 그 한 줄을 위에 보인다 / 진행 중: "서버에서 진행하고 있어요. 앱을 닫아도 이어져요" + 지금 하는 일
  *     가운데  서버 브라우저 화면 — 자리에 맞춰 줄여 보여 준다(넓은 창도 옆으로 넘치지 않는다). 누른 자리는 그림 안 0~1 비율로 보낸다
  *     맨 아래 고정 주 단추 하나 — [다 했어요] · [멈추기] · [확인]
  *   채팅 안 펼침(layout="inline" — 자율 채팅 /plan/talk): 팝업(dialog)을 쓰지 않고 카드가 대화 흐름 안에서 펼쳐진다. 입력창과 대화는 그대로 남는다
@@ -41,7 +41,7 @@ const SMALL_SCREEN = 200;
  * onStatus 는 상태가 바뀔 때, onGone 은 작업을 찾지 못했을 때 — 부르는 쪽이 이 기기에 적어 둔 작업 번호를 지운다.
  */
 export type AgentRunLayout = "popup" | "inline";
-export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void }) {
+export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void }) {
   const inline = layout === "inline";
   const [state, setState] = useState<RunState | null>(null);
   const [lost, setLost] = useState<"" | "lost" | "gone">("");
@@ -67,12 +67,13 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const link = useRef<LiveLink | null>(null);
   const pushed = useRef(false);
-  const notify = useRef({ onStatus, onGone });
-  useEffect(() => { notify.current = { onStatus, onGone }; });
+  const notify = useRef({ onStatus, onGone, onDismiss });
+  const endedNow = useRef(false);
+  useEffect(() => { notify.current = { onStatus, onGone, onDismiss }; });
 
   useEffect(() => {
     const live = connect({
-      onState: (next) => { setLost(""); setState(next); setBusy(false); notify.current.onStatus?.(next.status, next); },
+      onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; setLost(""); setState(next); setBusy(false); notify.current.onStatus?.(next.status, next); },
       onFrame: (next) => {
         lastFrame.current = `data:image/jpeg;base64,${next.data}`;
         if (image.current) image.current.src = lastFrame.current;
@@ -106,6 +107,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     proxy.current?.blur();
     setOpen(false);
     if (pushed.current) { pushed.current = false; window.history.back(); }
+    if (endedNow.current) notify.current.onDismiss?.();
   }, []);
 
   /* 서버 화면이 놓일 자리의 크기 — 바뀔 때마다 다시 잰다(안내 줄 수 · 키보드 · 화면 돌리기) */
@@ -279,6 +281,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
         <div className={styles.guide} data-agent-run-guide={status ?? "loading"}>
           {!state ? <p className={styles.guideTitle}>{loadingLine}</p>
             : guide ? <>
+                {state.handoff?.retry && <p className={styles.retry} role="alert">{state.handoff.reason === "login" ? "아직 로그인되지 않은 것 같아요" : "아직 끝나지 않은 것 같아요"}. 끝까지 마친 뒤 다시 눌러 주세요.</p>}
                 <p className={styles.guideTitle}>{guide.title}</p>
                 <ol className={styles.guideSteps}>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
               </>

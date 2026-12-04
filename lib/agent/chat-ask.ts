@@ -1,5 +1,5 @@
-import { agentReply, compactSaid, detectAgentIntent } from "./intent";
-import type { AgentRemoteTarget } from "./intent";
+import { agentReply, compactSaid, connectReply, detectAgentIntent, detectConnectIntent } from "./intent";
+import type { AgentConnectTarget, AgentRemoteTarget } from "./intent";
 import { asksForTelling } from "./ask-words";
 
 /*
@@ -15,13 +15,17 @@ const REQUEST_END = /(줘|줘요|주세요|주세용|줄래|줄래요|주라|주
 const CAN_YOU = /(줄수있|주실수있|해주나|해주냐|해주시나|맡겨도)[가-힣]*[.!?~ㅎㅋ]*$/;
 const MAX_LENGTH = 80;
 
-export type AgentChatReply = { text: string; action: { label: string; href: string } | null; /** 서버에서 대신 진행할 수 있는 일이면 그 자리 표시(lib/agent/intent.ts) */ remote?: AgentRemoteTarget | null };
+export type AgentChatReply = { text: string; action: { label: string; href: string } | null; /** 서버에서 대신 진행할 수 있는 일이면 그 자리 표시(lib/agent/intent.ts) */ remote?: AgentRemoteTarget | null; /** 앱 · 서비스 연결 부탁이면 그 서비스 — 화면이 [연결하기]를 단다 */ connect?: AgentConnectTarget | null };
 
 /** 실행 부탁이면 채팅에 띄울 답 한 줄 · 단추, 아니면(일 이름만 나온 질문 · 손님 답 · 다른 말) null — null 이면 예전 흐름 그대로 간다 */
 export function agentChatReply(text: string, planId: string): AgentChatReply | null {
   const said = text.replace(/\s+/g, " ").trim();
   const packed = compactSaid(said);
-  if (!said || said.length > MAX_LENGTH || !REQUEST_END.test(packed)) return null;
+  if (!said || said.length > MAX_LENGTH) return null;
+  // 앱 · 서비스 연결 부탁('네이버 연결해 줘' · '쿠팡 연결') — 서비스 이름 + '연결'로 끝나는 짧은 말이거나 시키는 말로 끝날 때만
+  const connection = REQUEST_END.test(packed) || /(연결|연동)(하기|할래|할래요|하고싶어(요)?|해)?[.!~]*$/.test(packed) ? detectConnectIntent(said) : null;
+  if (connection) { const reply = connectReply(connection, planId); return { text: reply.text, action: reply.action, connect: reply.connect }; }
+  if (!REQUEST_END.test(packed)) return null;
   // '설명해 줘 · 알려 주세요'는 일이 아니라 설명을 해 달라는 말 — 대화 AI 가 답한다(그 답 아래에 실행 제안이 붙는다, chat-offer.ts)
   if (asksForTelling(packed)) return null;
   const intent = detectAgentIntent(said);

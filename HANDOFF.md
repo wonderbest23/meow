@@ -493,6 +493,23 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - 화면: `components/agent-remote.tsx`([시작하기] · 다시 붙기) · `components/agent-run-card.tsx`(작은 카드 + 팝업) · `app/plan/agent/AgentSummary.tsx`(채팅 답의 핵심 값) · `lib/agent/remote/live.ts`(실시간 연결) · `lib/agent/remote/screen-fit.ts`(서버 화면을 팝업 자리에 맞추기) · `lib/agent/remote/storage.ts`(기기 저장)
 - 눌러 확인하기(이 Mac, 가짜 두뇌 · 가짜 신청 사이트, 실제 AI 0원): `SHOTS=<저장소 밖 폴더> node --import tsx scripts/agent-remote-preview/shots.ts` — 약속 모양의 가짜 작업 서버(`fake-runner.ts`)와 합성 미리보기를 띄워 375px 에서 시작부터 끝까지 누른다(채팅 → [시작하기] → 팝업 로그인 안내 → 넘겨받기 → 닫기 → 작은 카드 → [화면 보기] → 제출 → 완료, 준비 화면, PC 팝업). 포트가 겹치면 `PORT_BASE=60251`. `node_modules` 가 링크인 작업 폴더에서는 개발 서버가 뜨지 않는다(복제본 필요).
 
+### 13-1. 앱 · 서비스 연결 (2026-12-03 — 코드 · 검증까지, 운영 반영 전)
+
+손님이 서버 가상 브라우저에서 그 서비스에 **한 번 직접 로그인**해 두면, 로그인 상태(쿠키 묶음)만 봉인된 금고에 두고 다음 일부터 로그인 없이 쓴다. 공식 연동(서비스 회사의 승인 · 심사)이 아니라 손님 본인의 로그인이다.
+
+- **저장하는 것은 로그인 상태뿐** — 아이디 · 비밀번호 · 인증번호는 손님이 팝업에서 직접 넣고, 오늘창업은 받지도 저장하지도 않는다. 금고 API 는 비밀번호 종류(`login`)를 암호문으로도 받지 않는다.
+- **서비스 목록**: `lib/agent/connections.ts`(순수 데이터 · 규칙 시험 `scripts/agent-connections.test.ts`). 상태는 `ready`(연결 가능) · `soon`(준비 중) · `blocked`(자동 브라우저를 막아 연결 불가 — 사유 한 줄). 로그인 화면을 실제로 열어 본 것만 `verified`.
+  지금: 연결 가능 6(네이버 · 쿠팡 판매자센터 · 배민 사장님 · 인스타그램 · 카카오 비즈니스 · 가비아) · 쓸 때마다 인증 1(홈택스 — 정부 사이트는 저장하지 않는다) · 준비 중 2(구글 · 당근 비즈니스) · 연결 불가 1(정부24).
+  서비스를 더하거나 다시 확인할 때: `node --import tsx scripts/agent-runner/connect-probe.ts --mode=headless|headed --out=<저장소 밖 폴더>`(로그인 화면까지만 열고 아무것도 입력하지 않는다).
+- **자동화 차단은 속이지 않는다.** 창 없는 크롬을 막는 사이트(쿠팡 판매자센터 — 403)는 화면 있는 보통 크롬(`AGENT_CHROME_HEADLESS=0`, 서버에서는 가상 화면 Xvfb)에서만 열린다. 그래도 막는 사이트(정부24)는 '연결 불가'로 보인다. 막는 화면이 뜨면 손님에게 넘기지 않고 "…에서 서버 브라우저의 접속을 막아서 연결하지 못했어요"로 끝난다.
+- **흐름**(작업 서버 `POST /runs {kind:"connect", connectionId}` — AI 를 부르지 않는다, 장부에 0원): 로그인 화면 열기 → 곧바로 손님에게 → [다 했어요] → 판별 규칙으로 확인(안 됐으면 "아직 로그인되지 않은 것 같아요" 하고 다시, 최대 2번) → 로그인 상태를 금고에 → "○○를 연결했어요".
+  그 사이트의 일을 시작하면 엔진이 두뇌에게 묻지 않고 먼저 로그인 상태를 되돌린다. 통하지 않으면 손님에게 넘기고 새 상태로 갈아 넣는다.
+- **금고가 사는 곳**: 운영 DB 표 `agent_sealed_items`(암호문만). 작업 서버에는 DB 열쇠가 없다 — 오늘창업 서버의 `GET/PUT/DELETE /api/agent/vault/items`(서버끼리 · 머리글 `x-agent-key`)를 거친다. 규칙은 `lib/agent/vault-api.ts`(시험 `scripts/agent-vault-api.test.ts`): 암호문만 · 로그인 상태만 · 정부 사이트 거절 · 본문 256KB · 남의 것 404 · 30일 쓰지 않으면 읽을 때 지움. 회원 탈퇴 때도 지운다(`lib/account-delete.ts`).
+- **손님 화면**: `/plan/agent/connections`(실행판 맨 위 "앱 · 서비스 연결" 줄) · 채팅의 "네이버 연결해 줘"(`lib/agent/intent.ts` 의 `detectConnectIntent`). API 는 `GET /api/agent/connections`(목록 + 본인의 연결 상태) · `DELETE /api/agent/connections/:id`(끊기 = 암호문 줄 삭제). 기능이 꺼져 있거나 운영자 계정이 아니면 목록은 보이되 [연결] 대신 '준비 중'.
+- **운영에 반영하려면**(사장님 OK 뒤): ① 사이트 배포(이 PR 병합) ② 작업 서버 `.env` 에 `AGENT_VAULT_API_URL=https://oneulstart.com/api/agent/vault`(금고를 DB 에) · `AGENT_CHROME_HEADLESS=0`(쿠팡처럼 창 없는 크롬을 막는 사이트까지) ③ `bash ops/agent-runner/deploy.sh <ssh 별칭>` — xvfb · 한국어 꾸러미가 들어가 이미지를 새로 만든다. 자세한 것은 `ops/agent-runner/README.md` 2 · 5 · 6장.
+- **눌러 확인하기**(이 Mac · 0원): `SHOTS=<저장소 밖 폴더> node --import tsx scripts/agent-remote-preview/connect-shots.ts` — 진짜 server 모드 코드를 검증 전용 스위치로 띄워 375px 에서 연결 → ✓ → 로그인 없이 진행 → 끊기까지 누른다(포트 `PORT_BASE` 부터 세 개). 컨테이너 통째로: `bash ops/agent-runner/verify-local.sh`(화면 있는 크롬 · 금고 API · 다시 띄운 뒤까지).
+- **아직 모르는 것**: 진짜 서비스에 손님이 로그인한 뒤의 화면은 한 번도 보지 못했다(로그인 화면까지만 열었다) — 로그인 판별은 "로그인 화면 주소를 벗어났고 비밀번호 칸이 없다"로 본다. 첫 실제 연결은 사장님 계정으로 서비스 하나씩 확인해야 한다. 지금 열린 일(사업자등록 — 홈택스)은 저장을 받지 않는 사이트라, 저장한 로그인을 실제로 쓰는 일은 다음 일(스마트스토어 입점 등)이 열릴 때 생긴다.
+
 ---
 
 ## 14. 자율 채팅 — /plan/talk (2026-12-04, 꺼져 있음)

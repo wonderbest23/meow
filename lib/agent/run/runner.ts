@@ -1,4 +1,5 @@
 import type { AgentRecipe, AgentVault } from "../types";
+import { connectionForSite } from "../connections";
 import { prepareFields } from "../fill";
 import { askMessage, checkAction, elementAt, HANDOFF_STEP, urlAllowed } from "./guard";
 import { loginSaveAllowed } from "./site-policy";
@@ -9,6 +10,12 @@ import type { AgentAction, Brain, BrowserDriver, HistoryItem, HumanInput, HumanR
  *   running → needs_human(사람이 필요한 순간) → resume() → running → … → done | failed | stopped
  * 손님이 앱을 꺼도 이 기계는 서버에서 계속 돈다 — 화면(카드)은 상태를 구독할 뿐이다.
  * 넘겨받기 중의 입력(humanInput)은 드라이버로 바로 가고 어디에도 남지 않는다. 기록에는 '직접 처리했어요' 한 줄만.
+ *
+ * 저장된 로그인 상태(앱 · 서비스 연결 — lib/agent/connections.ts):
+ *   시작할 때   이 일의 사이트에 속한 로그인 상태가 금고에 있으면 두뇌에게 묻지 않고 먼저 되돌린다(값은 금고 → 드라이버로만 흐른다)
+ *   되돌렸는데도 로그인 화면이라 손님이 다시 로그인했으면, 이어 갈 때 새 로그인 상태로 갈아 넣는다(이미 맡기기로 한 사이트라 다시 묻지 않는다)
+ *   연결하기 작업(connect)은 끝날 때(done) 로그인 상태를 금고에 넣는다 — 연결이 곧 동의라 '다음부터 자동으로 로그인'을 따로 묻지 않는다
+ *   금고 저장소가 잠깐 안 돼도 작업은 이어진다('저장하지 못했어요' 한 줄)
  */
 
 export type RunLimits = {
@@ -34,6 +41,10 @@ export type RunOptions = {
   allow: readonly string[];
   /** 봉인된 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
   sealed?: SealedAccess;
+  /** 연결하기 작업 — 끝날 때 로그인 상태를 금고의 이 자리(site)에 넣는다. cookieSite 는 쿠키가 속한 주소(없으면 site) */
+  connect?: { site: string; label: string; cookieSite?: string };
+  /** 시작할 때 되돌릴 로그인 상태 고르기 — 없으면 '작업 설명서의 사이트에 속한 금고 줄'. cookieSite 는 그 줄의 쿠키가 속한 주소(없으면 자리 이름 그대로) */
+  sessions?: { matches(ref: SealedRefView): boolean; cookieSite?(site: string): string };
   limits?: Partial<RunLimits>;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -69,6 +80,8 @@ export class AgentRun {
   /** 금고 값을 '가려지지 않는 칸'에 넣은 화면 — 이 화면에 있는 동안 두뇌에게 화면 그림을 주지 않고 그 칸의 값을 지운다 */
   private tainted: { url: string; keys: Set<string> } | null = null;
   private sealedRefs: SealedRefView[] = [];
+  /** 시작할 때 되돌린 로그인 상태의 자리 — 손님이 다시 로그인하면 이 자리에 새로 넣는다 */
+  private restored: { site: string; label: string; cookieSite: string } | null = null;
 
   constructor(opts: RunOptions) {
     this.opts = opts;
@@ -90,6 +103,7 @@ export class AgentRun {
       this.segmentStart = this.now();
       try { await this.opts.driver.open(); } catch { await this.finish("failed", "브라우저를 열지 못했어요"); return this.state; }
       this.record("system", `${this.opts.recipe.title} 작업을 시작했어요`);
+      await this.restoreSaved();
     }
     await this.pump();
     return this.state;
@@ -107,12 +121,19 @@ export class AgentRun {
     // 사이트별 표(site-policy.ts)가 받지 않는 사이트면 저장하라는 답이 와도 무시한다
     if (choice.saveLogin && offerSave && loginSaveAllowed(url) && this.opts.sealed && this.opts.recipe.site) {
       // 동의한 경우에만 — 로그인 상태(쿠키 묶음)를 드라이버에서 금고로 바로 옮긴다. 엔진은 내용을 보관하지 않는다
-      const site = siteOf(url);
+      // 연결 목록에 있는 서비스면 그 자리 이름으로 넣는다 — '앱 · 서비스 연결' 화면에 연결됨으로 보인다
+      const site = connectionForSite(url)?.site ?? siteOf(url);
       try {
         const own = urlAllowed(url, [siteOf(this.opts.recipe.site.url).replace(/^www\./, "")]);
         await this.opts.sealed.saveSession(site, `${own ? this.opts.recipe.site.name : site} 로그인`, await this.opts.driver.exportSession(site));
         this.record("system", "다음부터 자동으로 로그인하도록 저장했어요");
       } catch { this.record("system", "로그인을 저장하지 못했어요. 다음에도 직접 로그인해 주세요"); }
+    }
+    else if (reason === "login" && this.restored && this.opts.sealed && loginSaveAllowed(url)) {
+      // 되돌린 로그인 상태가 더는 통하지 않아 손님이 다시 로그인했다 — 같은 자리에 새 상태로 갈아 넣는다
+      const { site, label, cookieSite } = this.restored;
+      try { await this.opts.sealed.saveSession(site, label, await this.opts.driver.exportSession(cookieSite)); this.record("system", "로그인 상태를 새로 저장했어요"); }
+      catch { this.record("system", "로그인을 저장하지 못했어요. 다음에도 직접 로그인해 주세요"); }
     }
     this.data.handoff = null;
     this.data.status = "running";
@@ -139,6 +160,40 @@ export class AgentRun {
   }
 
   private changed() { this.opts.onChange?.(this.state); }
+
+  /** 금고 목록 — 저장소가 잠깐 안 되면 빈 목록으로 이어 간다(작업을 멈추지 않는다) */
+  private async refs(): Promise<SealedRefView[]> {
+    if (!this.opts.sealed) return [];
+    try { return await this.opts.sealed.refs(); } catch { return []; }
+  }
+
+  /** 시작할 때 — 이 일의 사이트에 속한 로그인 상태가 있으면 되돌린다. 못 되돌리면 손님이 직접 로그인하면 된다 */
+  private async restoreSaved() {
+    const { sealed, recipe, driver, sessions } = this.opts;
+    if (!sealed || this.opts.connect) return;
+    const matches = sessions?.matches ?? ((ref: SealedRefView) => Boolean(recipe.site) && urlAllowed(recipe.site!.url, [ref.site]));
+    const ref = (await this.refs()).find((item) => item.kind === "session" && matches(item));
+    if (!ref) return;
+    const cookieSite = sessions?.cookieSite?.(ref.site) ?? ref.site;
+    try {
+      // 평문은 이 콜백 안, 드라이버에 넣는 순간에만 있다
+      await sealed.use(ref.id, "session", (plain) => driver.restoreSession(plain, cookieSite));
+      this.restored = { site: ref.site, label: ref.label, cookieSite };
+      this.history.push({ by: "agent", action: { kind: "use_secret", ref: ref.id, part: "session" }, outcome: "ok" });
+      this.record("agent", `저장해 둔 ${ref.label}을(를) 불러왔어요`);
+    } catch { /* 되돌리지 못했다 — 로그인 화면이 나오면 손님에게 넘어간다 */ }
+  }
+
+  /** 연결하기 작업의 끝 — 로그인 상태를 금고에 넣는다. saved: 넣었다 · skipped: 받지 않는 사이트 · failed: 넣지 못했다 */
+  private async saveConnection(url: string): Promise<"saved" | "skipped" | "failed"> {
+    const { connect, sealed, driver } = this.opts;
+    if (!connect) return "skipped";
+    // 사이트별 표가 받지 않는 사이트(정부)는 연결하기에서도 넣지 않는다
+    if (!loginSaveAllowed(connect.site) || !loginSaveAllowed(url)) return "skipped";
+    if (!sealed) return "failed";
+    try { await sealed.saveSession(connect.site, connect.label, await driver.exportSession(connect.cookieSite ?? connect.site)); return "saved"; }
+    catch { return "failed"; }
+  }
 
   private record(by: "agent" | "human" | "system", text: string) {
     // 같은 말이 잇따르면 한 줄로(기다림 · 내려 보기)
@@ -188,13 +243,23 @@ export class AgentRun {
         // 누르다가 허용 목록 밖으로 넘어갔으면 거기서 아무것도 하지 않는다
         if (!urlAllowed(observation.url, this.opts.allow)) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); break; }
         if (this.pouredLoginUrl && this.pouredLoginUrl !== observation.url) this.pouredLoginUrl = null;
-        this.sealedRefs = this.opts.sealed ? await this.opts.sealed.refs() : [];
+        this.sealedRefs = await this.refs();
 
         const action = await this.opts.brain.next({ goal: this.opts.goal ?? this.opts.recipe.title, recipe: this.opts.recipe, vault: this.opts.vault, sealed: this.sealedRefs, observation, history: this.history.slice(-40) });
         if (!this.running()) break;
         this.actions++;
 
-        if (action.kind === "done") { this.data.result = { summary: action.summary, label: action.result?.label, value: action.result?.value }; await this.finish("done", null); break; }
+        if (action.kind === "done") {
+          let summary = action.summary;
+          if (this.opts.connect) {
+            const saved = await this.saveConnection(observation.url);
+            if (saved === "failed") { await this.finish("failed", "로그인 상태를 저장하지 못했어요. 잠시 뒤 다시 연결해 주세요"); break; }
+            if (saved === "skipped") summary = "이 사이트는 로그인 상태를 저장하지 않아요. 쓸 때마다 직접 로그인해 주세요";
+            else this.record("system", "로그인 상태를 안전하게 저장했어요");
+          }
+          this.data.result = { summary, label: action.result?.label, value: action.result?.value };
+          await this.finish("done", null); break;
+        }
         if (action.kind === "fail") { await this.finish("failed", action.reason); break; }
         if (action.kind === "ask_human") { this.pause(action.reason, action.message, observation); break; }
 
@@ -235,9 +300,13 @@ export class AgentRun {
 
   private pause(reason: HumanReason, message: string, observation: Observation) {
     this.activeMs += this.now() - this.segmentStart;
-    const hasSession = this.sealedRefs.some((ref) => ref.kind === "session" && urlAllowed(observation.url, [ref.site]));
+    const hasSession = Boolean(this.restored) || this.sealedRefs.some((ref) => ref.kind === "session" && urlAllowed(observation.url, [ref.site]));
+    // 손님이 방금 같은 까닭으로 넘겨받았는데 곧바로 다시 넘어왔다 — 화면이 '아직 끝나지 않은 것 같아요'를 보여 준다
+    const last = this.history[this.history.length - 1];
+    const retry = last?.by === "human" && last.reason === reason;
     this.data.status = "needs_human";
-    this.data.handoff = { reason, message: message || askMessage(reason), since: this.now(), offerSave: reason === "login" && Boolean(this.opts.sealed) && !hasSession && loginSaveAllowed(observation.url) };
+    // 연결하기 작업은 저장을 따로 묻지 않는다(연결이 곧 동의) — 끝날 때 넣는다
+    this.data.handoff = { reason, message: message || askMessage(reason), since: this.now(), offerSave: reason === "login" && Boolean(this.opts.sealed) && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url), ...(retry ? { retry: true } : {}) };
     this.record("system", this.data.handoff.message);
   }
 

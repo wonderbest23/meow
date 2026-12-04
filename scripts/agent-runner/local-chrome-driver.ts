@@ -5,7 +5,9 @@ import type { BrowserDriver, HumanInput, ScreenElement, ScreenRead } from "../..
 /*
  * 이 Mac 의 크롬을 띄우는 드라이버(개발용) — 나중에 클라우드 브라우저 드라이버로 갈아 끼운다(같은 BrowserDriver 모양).
  *   · 손님별 분리 프로필 폴더(userDataDir). 사장님 크롬 · 손님 폰의 로그인 · 방문 기록과 섞이지 않는다
- *   · 위장하지 않는다: 자동화 표시 숨기기 · 사용자 에이전트 바꾸기 · 스텔스 플러그인 없음. 창 없는(headless) 크롬 그대로
+ *   · 위장하지 않는다: 자동화 표시 숨기기 · 사용자 에이전트 바꾸기 · 스텔스 플러그인 없음. 크롬이 스스로 알리는 것(자동화 표시 · 사용자 에이전트)을 그대로 둔다
+ *   · 기본은 창 없는(headless) 크롬. headless: false 면 화면 있는 보통 크롬을 그대로 띄운다(서버에서는 가상 화면 Xvfb 위 — remote/display.ts).
+ *     창 없는 크롬을 막는 사이트(쿠팡 판매자센터 …)가 있어서다. 그래도 막는 사이트는 열지 않는다(lib/agent/connections.ts 의 blocked)
  *   · 디버그 포트를 열지 않는다(pipe) — 다른 크롬(9333)과 겹치지 않는다
  *   · 화면 프레임(JPEG)과 손님 입력은 메모리로만 흐른다. 디스크 · 로그에 쓰지 않는다
  */
@@ -14,6 +16,8 @@ export type LocalChromeOptions = {
   profileDir: string;
   viewport?: { width: number; height: number };
   chromePath?: string;
+  /** false 면 화면 있는 보통 크롬(가상 화면이 있어야 한다). 기본 true */
+  headless?: boolean;
   /** 크롬에 더 넘길 실행 옵션 — 컨테이너에서 꼭 필요한 것만(scripts/agent-runner/remote/main.ts 의 chromeArgs) */
   extraArgs?: readonly string[];
   /** 화면이 바뀔 때마다 JPEG(base64) 한 장 — 받는 쪽도 메모리로만 다룬다 */
@@ -91,7 +95,7 @@ export class LocalChromeDriver implements BrowserDriver {
 
   async open() {
     this.browser = await puppeteer.launch({
-      executablePath: this.opts.chromePath ?? CHROME_PATH, headless: true, pipe: true, userDataDir: this.opts.profileDir, defaultViewport: this.viewport,
+      executablePath: this.opts.chromePath ?? CHROME_PATH, headless: this.opts.headless !== false, pipe: true, userDataDir: this.opts.profileDir, defaultViewport: this.viewport,
       args: ["--no-first-run", "--no-default-browser-check", "--disable-sync", `--window-size=${this.viewport.width},${this.viewport.height}`, ...(this.opts.extraArgs ?? [])],
     });
     const [first] = await this.browser.pages();
@@ -135,7 +139,9 @@ export class LocalChromeDriver implements BrowserDriver {
     } catch { /* 창이 바로 닫힌 경우 */ }
   }
 
-  async goto(url: string) { await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); await this.settle(); }
+  /** 마지막으로 연 주소의 응답 번호(403 · 200 …) — 확인 도구(connect-probe.ts)가 '막혔는지'를 볼 때만 쓴다 */
+  lastStatus: number | null = null;
+  async goto(url: string) { const response = await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); this.lastStatus = response?.status() ?? null; await this.settle(); }
   async screenshot() { return this.page.screenshot({ type: "png" }); }
   /** 페이지 전체 그림 — 개발 확인용 캡처에만 쓴다(두뇌에게 가지 않는다) */
   async screenshotFull() { return this.page.screenshot({ type: "png", fullPage: true }); }

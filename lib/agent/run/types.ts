@@ -129,7 +129,7 @@ export type RunState = {
   status: RunStatus;
   steps: RunStep[];
   /** 사람이 필요한 순간 — needs_human 일 때만 */
-  handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean } | null;
+  handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean; /** 손님이 방금 같은 까닭으로 마쳤다고 했는데 아직 끝나지 않아 다시 넘겼다 */ retry?: boolean } | null;
   /** 끝났을 때 — 한 일 요약과 결과(접수 번호 등) */
   result: { summary: string; label?: string; value?: string } | null;
   /** 실패 · 중지 까닭(쉬운 말) */
