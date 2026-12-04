@@ -15,6 +15,8 @@ import { requestFromHandoff, type RequestAnswer } from "../lib/agent/run/request
 import { STATUS_WORDS } from "../lib/agent/status-words";
 import type { RunState } from "../lib/agent/run/types";
 import type { AgentRecipe } from "../lib/agent/types";
+import { AgentVaultLoginCard } from "./agent-vault-login-card";
+import { vaultCardTitle } from "../lib/agent/vault-login/card";
 import { AgentApprovalCard, type ApprovalChoice, type ApprovalView } from "./agent-approval-card";
 import { AgentBrowserCard } from "./agent-browser-card";
 import { AgentChoiceCard, type ChoiceOption } from "./agent-choice-card";
@@ -81,8 +83,10 @@ export type AgentRunLine = { text: string; open(): void } | null;
 /** (채팅 안) 답이 받아진 승인 카드 — 부르는 쪽이 대화 기록에 남긴다. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
 export type AgentApproved = ApprovalView & { chosen: ApprovalChoice };
 /** (채팅 안) 대화 기록에 남길 카드 — 답한 선택지 카드 · 끝난 서버 브라우저 카드. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
-export type AgentKept = { kind: "choice"; title: string; question: string; options: ChoiceOption[]; chosen: string } | { kind: "browser"; title: string; emoji?: string; line: string; thumb?: string };
-export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss, onLine, emoji, questionClassName, onApproved, onKept }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void; /** (채팅 안) 진행 중 한 줄을 위로 넘긴다 — 주면 진행 중에는 대화 안에 아무것도 그리지 않는다(사람이 필요할 때만 펼친 카드 · 승인 카드) */ onLine?: (line: AgentRunLine) => void; /** (채팅 안) 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** (채팅 안) 승인 카드 다음 말풍선(질문)의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string; /** (채팅 안) 답이 받아진 승인 카드 */ onApproved?: (card: AgentApproved) => void; /** (채팅 안) 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드) */ onKept?: (card: AgentKept) => void }) {
+export type AgentKept = { kind: "choice"; title: string; question: string; options: ChoiceOption[]; chosen: string } | { kind: "browser"; title: string; emoji?: string; line: string; thumb?: string }
+  /** 금고형 로그인 카드 — 저장함(saved) · 새 카드에 대체됨(superseded). 값은 없다 */
+  | { kind: "vault_login"; title: string; site: string; state: "saved" | "superseded" };
+export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss, onLine, emoji, questionClassName, onApproved, onKept, onSay }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void; /** (채팅 안) 진행 중 한 줄을 위로 넘긴다 — 주면 진행 중에는 대화 안에 아무것도 그리지 않는다(사람이 필요할 때만 펼친 카드 · 승인 카드) */ onLine?: (line: AgentRunLine) => void; /** (채팅 안) 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** (채팅 안) 승인 카드 다음 말풍선(질문)의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string; /** (채팅 안) 답이 받아진 승인 카드 */ onApproved?: (card: AgentApproved) => void; /** (채팅 안) 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드 · 금고형 로그인 알약) */ onKept?: (card: AgentKept) => void; /** (채팅 안) 카드가 손님 대신 대화에 보낼 말 — 금고형 로그인 카드의 '기억나지 않나요' 메뉴 */ onSay?: (text: string) => void }) {
   const inline = layout === "inline";
   const [state, setState] = useState<RunState | null>(null);
   const [lost, setLost] = useState<"" | "lost" | "gone">("");
@@ -132,9 +136,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const link = useRef<LiveLink | null>(null);
   const pushed = useRef(false);
-  const notify = useRef({ onStatus, onGone, onDismiss, onLine, onApproved, onKept });
+  const notify = useRef({ onStatus, onGone, onDismiss, onLine, onApproved, onKept, onSay });
   const endedNow = useRef(false);
-  useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onLine, onApproved, onKept }; });
+  useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onLine, onApproved, onKept, onSay }; });
   /* 넘겨받기 상태 기계 — 화면을 직접 만지는 대기 요청 하나에 하나. notice: 닫히기 전 안내 한 줄 · retrying: [다 했어요]를 다시 보내는 중 */
   const handover = useRef<RequestHandover | null>(null);
   const [notice, setNotice] = useState("");
@@ -435,6 +439,15 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   /* (채팅 안) 선택지 카드 차례 · 서버 브라우저 카드 차례(로그인 · 화면 넘겨받기 — 인증번호 · 앱 승인은 빼고) */
   const choice = inline && request?.kind === "choice" && request.id ? request : null;
   const browser = inline && Boolean(onLine) && request && request.screen && !approve && (request.kind === "login" || request.kind === "browser") ? request : null;
+  /* (채팅 안) 금고형 로그인 카드 차례(명세 10 §12-10) — 손님이 넣은 값은 카드 → 금고로 가고, 저장되면 [다 했어요]를 보낸다 */
+  const vaultLogin = inline && request?.kind === "login" && request.vault && request.id ? request : null;
+  /* 답하지 않은 금고형 로그인 카드가 새 카드에 대체되면(명세 10 §12-13) 옛 카드를 흐린 알약으로 대화 기록에 남긴다 */
+  const liveVault = useRef<{ id: string; site: string } | null>(null);
+  useEffect(() => {
+    const before = liveVault.current;
+    if (before && before.id !== vaultLogin?.id && handed !== before.id && vaultLogin) notify.current.onKept?.({ kind: "vault_login", title: vaultCardTitle(before.site), site: before.site, state: "superseded" });
+    liveVault.current = vaultLogin ? { id: vaultLogin.id, site: vaultLogin.vault! } : null;
+  }, [vaultLogin, handed]);
   useEffect(() => { wantThumb.current = Boolean(approval || browser); if ((approval || browser) && lastFrame.current) { setThumb(lastFrame.current); copyStill(); } }, [approval, browser, copyStill]);
   /* 넘겨받기가 끝나면(손님이 마침 · 일이 끝남 · 작업을 못 찾음) 그 카드를 '만료' 모양으로 대화 기록에 넘긴다. 일이 끝나 이 카드가 바로 사라질 때도(아래 정리) 한 번 */
   const keepBrowser = useCallback(() => {
@@ -578,6 +591,11 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
         onDone={(choice) => { setHanded(approval.id); const { thumb: live, ...rest } = view; const copy = still.current.src; void stillFrame(live ?? "").then((exact) => exact || copy).then((thumb) => notify.current.onApproved?.({ ...rest, ...(thumb ? { thumb } : {}), chosen: choice })); }} />}
     </section>;
   }
+  if (vaultLogin) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-vault-login="" hidden={handed === vaultLogin.id || undefined}>
+    {handed !== vaultLogin.id && <AgentVaultLoginCard key={vaultLogin.id} site={vaultLogin.vault!}
+      onSay={(text) => notify.current.onSay?.(text)}
+      onSaved={() => { setHanded(vaultLogin.id); void answerRequest({ action: "done" }); notify.current.onKept?.({ kind: "vault_login", title: vaultCardTitle(vaultLogin.vault!), site: vaultLogin.vault!, state: "saved" }); }} />}
+  </section>;
   if (choice) {
     const view = { question: choice.message, options: choice.options ?? [] };
     return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-choice="" hidden={handed === choice.id || undefined}>

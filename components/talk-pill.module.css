@@ -4,6 +4,7 @@
  *   wide   서버 브라우저 카드 [열기] — 가로 꽉 알약 42 · 글 16 (components/agent-browser-card.module.css 의 '.card .open' 과 같은 값)
  *   go     실행: #000 바탕 · #FFF 글 굵게
  *   no     거절: #F4F4F4 바탕 · #DB1A1D 글 보통 굵기
+ *   off    꺼진 실행(칸이 빔): #C0C0C0 바탕 · #FFF 글 굵게(명세 10 §12-10)
  * 못 누르는 단추도 흐리게 하지 않는다(opacity 1 !important) — app/globals.css 의 'button:disabled { opacity: .46 !important }' · 대화 틀의 '.page button:disabled' 를 이긴다.
  * 규칙은 속성 고르기([data-…])로 한 단계 올려 둔다 — 대화 틀의 '.page :is(button) { font: inherit }'(같은 무게)보다 늘 앞서게.
  * 규칙 시험: scripts/talk-card-parts.test.ts · scripts/ui-rules.mjs ⑰
@@ -14,6 +15,8 @@
 .pill[data-size=wide] { width: 100%; height: 42px; padding: 0 16px; font-size: 16px; }
 .pill[data-tone=go] { background: #000000; color: #ffffff; font-weight: 700; }
 .pill[data-tone=no] { background: #f4f4f4; color: #db1a1d; font-weight: 400; }
+/* off — 금고형 로그인 카드 [로그인]이 칸이 비어 꺼진 모양(명세 10 §12-10: #C0C0C0 바탕 · 흰 글) */
+.pill[data-tone=off] { background: #c0c0c0; color: #ffffff; font-weight: 700; }
 .pill:active:not(:disabled) { transform: scale(.97); }
 .pill:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 .pill:disabled { opacity: 1 !important; cursor: default !important; }

@@ -9,6 +9,7 @@
 import type { WorkCard } from "../work/checklist";
 import type { TalkArtifactCard } from "../artifacts/types";
 import type { TalkCompare } from "./compare";
+import type { SettingsLinkCard } from "../agent/connection-settings";
 import type { TalkAttachment, TalkFileMeta } from "./attach";
 import type { TalkReaction } from "./reactions";
 import type { TalkStreamEvent } from "./stream-events";
@@ -42,6 +43,8 @@ export type TalkCard =
   | { kind: "choice"; id: string; title: string; line: string; question: string; options: { id: string; label: string }[]; chosen: string }
   /** 끝난 서버 브라우저 카드(화면 넘겨받기) — 화면이 남긴다. '만료' 모양(흐린 썸네일 · 흰 알약)으로 남는다(명세 10 §4-3). 썸네일은 저장하지 않는다. line = 넘겨받을 때의 안내 한 줄 */
   | { kind: "browser"; id: string; title: string; line: string; emoji?: string }
+  /** 금고형 로그인 카드가 남긴 알약 — 화면이 남긴다. saved: 금고에 저장함(✓ 회색 알약) · superseded: 새 카드가 와서 대체됨(흐린 알약, 누를 수 없음). 값은 없다(components/agent-vault-login-card.tsx) */
+  | { kind: "vault_login"; id: string; title: string; line: string; site: string; state: "saved" | "superseded" }
   /** 전화 대행 카드 — 도구 place_call 이 낸다(lib/phone/tool.ts). 승인 카드로 그리고, 답과 통화 진행은 화면이 적어 둔다(lib/talk/call-card.ts — chosen · live · ended) */
   | TalkCallCard
   /** 예약 확인 카드 — AI 가 쓴 초안(draft_schedule). 손님이 [예약하기]를 눌러야 확정된다(lib/schedule/tool.ts · 실측 선택지 카드 모양) */
@@ -49,7 +52,9 @@ export type TalkCard =
   /** 결과물 카드 — 문서 · 그림 · 미니앱을 만들었거나 고쳤다(lib/artifacts/talk.ts). 생김새는 참고 앱 실측 대기 */
   | TalkArtifactCard
   /** 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것이면 작업 서버 자료로 코드가 만든다(AI 말이 아니다 — lib/talk/compare.ts · 참고 앱 실측 명세 16 §2) */
-  | { kind: "compare"; id: string; title: string; line: string; compare: TalkCompare };
+  | { kind: "compare"; id: string; title: string; line: string; compare: TalkCompare }
+  /** 설정 여는 카드 — AI 가 바꿀 수 없는 설정(금고 · 연결 권한 · 공유 · 공개 범위 · 계정 보호)을 바꿔 달라고 하면 그 화면을 여는 카드만(lib/talk/settings-tool.ts) */
+  | SettingsLinkCard;
 export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; ended?: { outcome: string; at: number } };
 export type TalkResultKind = "plan" | "direction" | "tasks";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };

@@ -113,8 +113,9 @@ export default function AccountPage() {
     if (!linkSignIn) return;
     setBusy(true); setMessage(""); setMessageError(false);
     void prepareAccountSignIn().then(() => fetch("/api/auth/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessToken: linkSignIn.accessToken, refreshToken: linkSignIn.refreshToken }) }))
-      .then((response) => payload(response))
-      .then(() => { setLinkSignIn(null); window.location.assign(nextPath ?? "/plan"); })
+      .then((response) => payload<{ secondFactor?: boolean; next?: string }>(response))
+      // 2단계 인증을 켠 계정이면 코드 화면을 거쳐 같은 곳으로(lib/account-protection.ts)
+      .then((result) => { setLinkSignIn(null); window.location.assign(result.secondFactor && result.next === "/account/second-factor" ? `${result.next}?next=${encodeURIComponent(nextPath ?? "/plan")}` : nextPath ?? "/plan"); })
       .catch((error) => { setMessageError(true); setMessage(userErrorMessage(error, FAILED)); setLinkSignIn(null); })
       .finally(() => setBusy(false));
   };

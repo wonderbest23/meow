@@ -73,7 +73,9 @@ async function main() {
   for (const text of [JSON.stringify({ vault }), String(vault), `${vault}`]) assert.ok(!text.includes(MARK_PASS) && /봉인된 금고/.test(text));
   const methods = Object.getOwnPropertyNames(SealedVault.prototype);
   assert.ok(!methods.some((name) => /^(get|read|reveal|open|decrypt|export|plain)/i.test(name)), `평문을 돌려주는 함수가 없다: ${methods.join(",")}`);
-  assert.deepEqual(methods.filter((name) => /^put/.test(name)).sort(), ["putIdentity", "putLogin", "putSession"], "넣는 자리는 로그인 · 로그인 상태 · 본인확인 정보(이름 · 생년월일 · 휴대폰)뿐(카드 번호 · 주민등록번호 원문 자리 없음)");
+  // 금고형 로그인(scripts/agent-vault-login.test.ts)의 2단계 키 · 앱 비밀번호 · API 키 · 주소 · 전화가 더해졌다 — 카드 번호 · 주민등록번호 자리는 여전히 없다
+  assert.deepEqual(methods.filter((name) => /^put/.test(name)).sort(), ["putAddress", "putApiKey", "putAppPassword", "putIdentity", "putLogin", "putPhone", "putSession", "putTotp"], "넣는 자리는 로그인 · 로그인 상태 · 본인확인 정보 · 금고형 로그인 종류뿐(카드 번호 · 주민등록번호 원문 자리 없음)");
+  assert.ok(!methods.some((name) => /card|rrn|resident/i.test(name)), "카드 · 주민등록번호 자리 없음");
   // 같은 사이트 · 종류는 하나 — 다시 넣으면 바뀐다
   await vault.putLogin("c1", "apply.test", "시험 사이트 로그인", { username: MARK_USER, password: MARK_PASS });
   assert.equal((await vault.refs("c1")).length, 1);

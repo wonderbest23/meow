@@ -22,7 +22,7 @@ import { removeArtifactRows } from "./artifacts/store";
 /**
  * 회원 탈퇴 — 개인정보처리방침의 기준을 그대로 따른다.
  *
- * 지우는 것: 로그인 계정, 플랜(답변·본문), 프로젝트, 상담 내역, 추천 선호, 실행형 에이전트 금고(저장한 사이트 로그인 상태),
+ * 지우는 것: 로그인 계정, 플랜(답변·본문), 프로젝트, 상담 내역, 추천 선호, 실행형 에이전트 금고(저장한 사이트 로그인 상태 · 금고형 로그인 표 agent_vault_items — 스위치가 켜졌을 때),
  *   실행형 에이전트 계정별 표 6개(자율 단계 · 서류 상황판 · 작업 알림 4개 — lib/agent/work-rows-delete.ts),
  *   예약 작업 · 앱 안 알림 · 먼저 하는 제안 표 7개(lib/schedule/delete.ts), 알림 받을 기기(push_devices — lib/push/devices.ts).
  *   앱 연결(MCP) 표 3개 connections · connection_secrets · connection_events(토큰 철회를 먼저 시도 — lib/connect/service.ts).
@@ -86,6 +86,11 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     // 진행 단계 안내 번호 · 동의 기록(표가 없으면 건너뜀)
     result.deleted.alertContacts = await optionalDelete("account_alert_contacts", "owner_id", userId);
     await optionalDelete("journey_notifications", "owner_id", userId);
+    // 연결별 권한 · 공유 · 로그인된 기기(계정 보호 — 기기 줄은 계정이 지워지면 따라 지워지지만 먼저 지운다). 표가 없으면 건너뜀
+    await optionalDelete("agent_connection_prefs", "owner_hash", ownerHash);
+    await optionalDelete("account_login_sessions", "user_id", userId);
+    // 사업(대화)별 알림 끄기(표가 없으면 건너뜀)
+    await optionalDelete("talk_room_prefs", "owner_hash", ownerHash);
 
     // 3-3) 실행형 에이전트 금고 — 저장한 사이트 로그인 상태(암호문 줄)를 실제로 지운다. 실패해도 탈퇴는 이어진다(남은 줄은 쓰지 않으면 보관 기간 뒤 지워진다)
     result.deleted.agentVault = await removeAgentVaultFor(userId, new SupabaseSealedStore(supabase)).catch((error) => { console.error("[account-delete] agent vault delete failed", error instanceof Error ? error.message : "unknown"); return 0; });

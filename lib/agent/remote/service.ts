@@ -15,6 +15,7 @@ import type { SealedStore } from "../vault-sealed/store";
 import { noteDisconnect } from "../vault-log-api";
 import type { VaultLogStore } from "../vault-log-store";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
+import type { ConnectionPermissionTable } from "../connection-settings";
 import { cleanCompare } from "../../talk/compare";
 import { dailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
@@ -53,12 +54,16 @@ export type AgentDeps = {
   now?: () => Date;
   /** 손님이 고른 단계(계정에 묶인 쿠키) — 없거나 이상한 값 · 오류면 기본 단계로 간다 */
   readAutonomy?(ownerHash: string): Promise<AutonomyLevel | string | null>;
+  /** 연결별 권한 표 — 스위치(AGENT_CONNECTION_SETTINGS_ENABLED) + 운영자일 때만 표, 아니면 null(POST /runs 에 싣지 않는다 — 작업 서버는 예전 그대로) */
+  readConnectionModes?(identity: AgentIdentity): Promise<ConnectionPermissionTable | null>;
   /** 금고 저장소(암호문만) — 본인확인 정보를 받았는지 보고 · 지우는 데 쓴다. 없으면 '받지 않음' */
   vaultStore?: () => SealedStore | null;
   /** 금고 사용 기록(끊음 한 줄 — lib/agent/vault-log-api.ts noteDisconnect). 없으면 적지 않는다 */
   vaultLog?: () => VaultLogStore | null;
   /** 알림 받을 손님을 다시 찾는 봉인된 표(lib/notify-work/handle.ts) — 작업 서버는 열지 못하고 상태가 바뀔 때 그대로 돌려준다. 없으면 알림 없이 돈다 */
   noticeHandle?: (userId: string, owner: string) => Promise<string | null>;
+  /** 사업(대화)별 알림 끄기 — 끈 사업이면 true(봉인 표를 싣지 않아 작업 서버가 알릴 길이 없다). 없으면 언제나 켜짐 */
+  roomMuted?: (ownerHash: string, planId: string | null) => Promise<boolean>;
   /** 작업을 시작(또는 이미 돌던 작업에 다시 붙음)했을 때 — AI 동의 기록에 작업 번호를 남겨 철회하면 멈춘다(lib/consent/ai-consent-service.ts) */
   onRunStarted?: (identity: AgentIdentity, runId: string) => Promise<void>;
 };
@@ -197,6 +202,11 @@ async function ownRun(runId: unknown, identity: AgentIdentity | null, deps: Agen
 }
 
 /** 이 손님의 단계 — 서버가 읽은 값만, 세 값 가운데 하나일 때만. 아니면 기본(ask_irreversible) */
+/** 작업 서버에 실을 연결별 권한 표 — 없으면 칸을 싣지 않는다. 시작 몸통에 실린 표는 쓰지 않는다(AI 가 도구 입력으로 권한을 바꾸지 못한다) */
+export async function runnerPermissions(identity: AgentIdentity, deps: Pick<AgentDeps, "readConnectionModes">): Promise<{ permissions?: ConnectionPermissionTable }> {
+  try { const table = await deps.readConnectionModes?.(identity); return table ? { permissions: table } : {}; } catch { return {}; }
+}
+
 export async function runnerAutonomy(identity: AgentIdentity, deps: Pick<AgentDeps, "readAutonomy">): Promise<AutonomyLevel> {
   try { return normalizeAutonomy(await deps.readAutonomy?.(identity.ownerHash)); } catch { return normalizeAutonomy(null); }
 }
@@ -233,7 +243,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
       if (!plan) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
     }
     if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
-    send = { owner: pass.owner, ...(plan ? { planId: plan.id } : {}), goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), vault: plan ? runnerVault(plan, input.typed, deps.now?.()) : {}, viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps) };
+    send = { owner: pass.owner, ...(plan ? { planId: plan.id } : {}), goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), vault: plan ? runnerVault(plan, input.typed, deps.now?.()) : {}, viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps), ...(await runnerPermissions(identity!, deps)) };
   } else {
     const recipe = remoteRecipe(input.recipeId);
     if (!recipe) return fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요.");
@@ -241,11 +251,12 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     const plan = await deps.loadPlan(identity!.ownerHash, input.planId);
     if (!plan) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
     if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
-    send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps) };
+    send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps), ...(await runnerPermissions(identity!, deps)) };
   }
   if (device) send = { ...send, where: "device" };
   // 알림 받을 손님의 봉인된 표 — 작업 서버가 상태가 바뀔 때 POST /api/agent/runs/:id/event 로 돌려준다(계정 번호는 봉인 안에만)
-  const notify = deps.noticeHandle ? await deps.noticeHandle(identity!.userId, pass.owner).catch(() => null) : null;
+  const muted = deps.roomMuted ? await deps.roomMuted(identity!.ownerHash, typeof send.planId === "string" ? send.planId : null).catch(() => false) : false;
+  const notify = deps.noticeHandle && !muted ? await deps.noticeHandle(identity!.userId, pass.owner).catch(() => null) : null;
   if (notify) send = { ...send, notify };
   const res = await callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
   // 작업 서버가 스스로 거절했을 때 — 까닭(reason)에 맞는 말로. 모르는 429 는 하루 상한으로 본다
@@ -362,3 +373,6 @@ export async function answerAgentRun(identity: AgentIdentity | null, runId: unkn
   // 대기 중인 그 카드가 아니다(이미 답함 · 새 요청에 밀림 · 시간이 지남) — 같은 답이 두 번 실행되지 않는다
   return fail(409, "AGENT_REQUEST_NOT_PENDING", "이 요청은 이미 끝났어요.");
 }
+
+/** 다른 기능(금고형 로그인 — lib/agent/vault-login/service.ts)이 같은 문 걸기 · 작업 서버 부르기를 쓰도록 */
+export { gate as agentGate, blocked as agentBlocked, callRunner as agentCallRunner, fail as agentFail };
