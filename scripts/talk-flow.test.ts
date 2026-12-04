@@ -196,7 +196,7 @@ async function main() {
     const sent = talk.indexOf("setSeen(said.id)"), ok = talk.indexOf("if (!res.ok || !res.body)");
     assert.ok(sent > ok && ok > 0, "'읽음'은 서버가 받은 뒤(응답이 온 뒤)에만");
     assert.match(talk, /data-talk-seen/); assert.match(talk, /data-talk-when/);
-    assert.match(talk, /last\.failed \? \[CONTINUE\]/, "끊긴 답 아래에는 '이어서 해 줘' 칩 하나(누르면 그 말이 손님 말로 간다)");
+    assert.match(talk, /last\.failed(?: \|\| last\.cut)? \? \[CONTINUE\]/, "끊긴 답 아래에는 '이어서 해 줘' 칩 하나(누르면 그 말이 손님 말로 간다)");
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙이 지켜지지 않아요`); process.exitCode = 1; }

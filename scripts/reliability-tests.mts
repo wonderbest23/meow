@@ -96,6 +96,7 @@ suites.push("food-sector-guess");
 suites.push("guess-refit");
 suites.push("rule-chip-roundtrip");
 suites.push("talk-engine", "talk-screen");
+suites.push("talk-history");
 suites.push("voice-core");
 suites.push("notify-work", "notify-work-wired");
 suites.push("explore-tasks", "prefs-autonomy");

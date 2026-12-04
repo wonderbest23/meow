@@ -4,6 +4,7 @@ import { SupabaseSealedStore } from "./agent/vault-sealed/store";
 import { hashIdentityToken, userProjectToken } from "./identity-tokens";
 import { getServerSupabase } from "./persistence";
 import { disconnectProjectDomains } from "./plan-builder/plan-homepage-cleanup";
+import { removeTalkHistoryRows } from "./talk/history-supabase";
 
 /**
  * 회원 탈퇴 — 개인정보처리방침의 기준을 그대로 따른다.
@@ -76,6 +77,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     // 4) 추천 선호
     const prefs = checked(await supabase.from("opportunity_preferences").delete({ count: "exact" }).eq("owner_id", userId), "opportunity_preferences");
     result.deleted.preferences = prefs.count ?? 0;
+
+    // 4-2) 자율 채팅 대화 기록(서버) — 말 · 대화를 지운다. 표가 없으면(적용 전) 건너뛰고, 그 밖의 오류는 던진다
+    await removeTalkHistoryRows(supabase, ownerHash);
 
     /*
      * 5) 결제·환불 — 법정 보존 대상이라 지우지 않는다.
