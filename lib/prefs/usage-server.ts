@@ -29,7 +29,7 @@ const PREVIEW_USED = 18;
 
 export async function readTalkUsage(userId: string, options: { now?: Date; reader?: UsageReader; operator?: boolean } = {}): Promise<TalkUsage> {
   const now = options.now ?? new Date(), limit = talkTurnLimitFor(options.operator === true), window = usageWindow(now);
-  if (!options.reader && syntheticPreviewEnabled()) return { limit, used: Math.min(PREVIEW_USED, limit), resetAt: window.resetAt, source: "preview" };
+  if (!options.reader && syntheticPreviewEnabled()) return { limit, used: Math.min(PREVIEW_USED, limit), resetAt: window.resetAt, source: "preview", period: "day" };
   const used = await (options.reader ?? counterUsageReader)(userId, window).catch(() => null);
-  return used === null ? { limit, used: null, resetAt: null, source: "none" } : { limit, used, resetAt: window.resetAt, source: "counter" };
+  return used === null ? { limit, used: null, resetAt: null, source: "none", period: "day" } : { limit, used, resetAt: window.resetAt, source: "counter", period: "day" };
 }

@@ -95,7 +95,43 @@
     "text": 16,
     "textColor": "#4C4C4C",
     "icon": 20,
-    "danger": "#F96E6E"
+    "danger": "#F96E6E",
+    "rows": {
+      "assistant": [
+        "답장",
+        "복사",
+        "선택"
+      ],
+      "user": [
+        "답장",
+        "복사",
+        "선택",
+        "되돌리기"
+      ]
+    }
+  },
+  "react": {
+    "section": "3-7",
+    "emojis": [
+      "👍",
+      "❤️",
+      "😂",
+      "😮",
+      "😢",
+      "👏",
+      "🔥"
+    ],
+    "background": "#FFFFFF",
+    "height": 46,
+    "padLeft": 9,
+    "padRight": 8,
+    "cell": 29,
+    "gap": 9,
+    "emoji": 22,
+    "more": 30,
+    "moreBackground": "#F2F2F2",
+    "moreIcon": 15,
+    "aboveBubble": 7
   },
   "rewind": {
     "section": "3-8",
@@ -157,7 +193,34 @@
     "radius": 24,
     "row": 58,
     "tile": 40,
-    "text": 17
+    "text": 17,
+    "rows": [
+      "사진 · 동영상",
+      "카메라",
+      "파일",
+      "연결된 앱"
+    ]
+  },
+  "link": {
+    "section": "3-6 · 12-6",
+    "background": "#F4F4F4",
+    "width": 288,
+    "height": 66,
+    "radius": 21,
+    "icon": 20,
+    "iconColor": "#AAAAAA",
+    "iconLeft": 20,
+    "textLeft": 58,
+    "title": 16,
+    "titleColor": "#000000",
+    "domain": 13,
+    "domainColor": "#7A7A7A",
+    "imageHeight": 229,
+    "imageRadius": 22,
+    "imageInset": 4,
+    "picture": 158,
+    "pictureRadius": 18,
+    "gap": 6
   },
   "pageTitle": {
     "section": "2-4 · 2-5 · 2-6",

@@ -15,8 +15,11 @@ import { bundleDocuments, prepareDocuments, WORK_TOOL_SPECS } from "../work/tool
 import { boardCard } from "../work/checklist";
 import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBusiness } from "./business";
 import { documentsCard, type TalkDocuments } from "./documents";
+import { closedSiteAnswer } from "./blocked";
 import { detectPii, PII_LABEL } from "./pii";
+import { ARTIFACT_TOOLS, type TalkArtifacts } from "../artifacts/talk";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
+import { stopWorkTool, type StopOutcome } from "./stop";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
 
@@ -59,7 +62,7 @@ export type TalkToolContext = {
    * 이번 차례의 기록(엔진이 만든다) — AI 가 말 없이 도구만 불렀을 때 화면에 보일 한 줄을 도구 결과에서 조립한다.
    * say: 도구가 한 일의 한 줄(저장했어요 · 카드의 한 줄 …) · question: 보기 칩에 딸린 질문 문장 · cards: 이번 차례에 낸 카드 수
    */
-  turn?: { say: string[]; question: string; cards: number };
+  turn?: { say: string[]; question: string; cards: number; /** 차례 끝에 늘 붙는 줄(멈춤 답의 완료형 — lib/talk/stop.ts) */ tail?: string[] };
   /**
    * 서버 브라우저 일(작업 서버) — 이 계정이 쓸 수 있을 때만 있다. start: 목표로 시작 · pending: 지금 돌고 있는 일의 대기 중인 승인 요청 · answer: 그 요청에 답을 넘긴다(먹었으면 true)
    * 어느 것도 본인확인 정보 · 금고 값을 주고받지 않는다
@@ -68,6 +71,8 @@ export type TalkToolContext = {
     start(spec: { goal: string; startUrl?: string; recipeId?: string; planId?: string }): Promise<{ ok: true; runId: string } | { ok: false; message: string }>;
     pending(): Promise<{ runId: string; request: Pick<AgentRequest, "id" | "kind" | "message" | "options"> } | null>;
     answer(runId: string, requestId: string, answer: RequestAnswer): Promise<boolean>;
+    /** 지금 돌고 있는 일을 멈춘다 — 돌고 있는 일이 있을 때만 있다(lib/talk/stop.ts) */
+    stop?(): Promise<StopOutcome>;
   };
   /** 본인확인 정보를 지금 맡을 수 있는가(작업 서버의 금고가 켜져 있는가) — 없으면 '모름'(입력 카드를 거치지 않고 화면에서 직접 인증) */
   identityAvailable?: () => Promise<boolean>;
@@ -77,6 +82,10 @@ export type TalkToolContext = {
   phone?: TalkPhone;
   /** 예약 초안 쓰기(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만 있다(lib/schedule/tool.ts). 확정은 손님 단추뿐 */
   schedule?: ScheduleToolDeps;
+  /** 결과물(문서 · 그림 · 미니앱) 만들기 — 스위치 TALK_ARTIFACTS_ENABLED + 운영자일 때만 있다(lib/artifacts/server.ts talkArtifacts) */
+  artifacts?: TalkArtifacts;
+  /** 손님 휴대폰 안 앱 브라우저를 쓸 수 있는가 — 앱 손님만(웹은 없음 = false). 사이트별 처리 순서 표(lib/agent/site-routes.ts)의 device_browser 길 */
+  deviceBrowser?: boolean;
 };
 export type TalkTool = {
   name: string;
@@ -332,6 +341,9 @@ export const TALK_TOOLS: TalkTool[] = [
         context.turn?.say.push(line);
         return { status: "waiting_for_identity_form", started: false, name: title, note: `The card is showing its own form for name, birth date and mobile number (asked once, sealed, never shown to you). The work starts by itself when the founder fills it in. Never ask for those details in chat. After that the founder only approves in ${app}. Your turn ends here.` };
       }
+      // 서버 브라우저를 막는 것을 이미 아는 사이트(표) — 시작하지 않고 다음 길을 알려 준다(lib/agent/site-routes.ts · scripts/blocked-site-fallback.test.ts)
+      const closed = closedSiteAnswer(startUrl || recipe?.site?.url || "", context);
+      if (closed) return closed;
       const started = await context.work.start({ goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), ...(context.planId ? { planId: context.planId } : {}) });
       if (!started.ok) return { error: "could not start", say: started.message || "지금은 시작하지 못했어요." };
       context.emit({ type: "card", card: { ...base, runId: started.runId, ...(app ? { identity: { app } } : {}) } });
@@ -363,6 +375,7 @@ export const TALK_TOOLS: TalkTool[] = [
       return { passed: true, note: "The work continues in the server browser. It is not finished yet." };
     },
   },
+  stopWorkTool,
   {
     name: "show_card", status: "ready", activity: "결과 꺼내는 중",
     when: "the founder wants to see something that already exists (the plan, the business direction, the task list)",
@@ -394,8 +407,8 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   {
     ...WORK_TOOL_SPECS.prepare_documents, status: "ready", activity: "서류 목록 만드는 중",
-    // 이 대화는 아직 붙여 넣은 글만 받는다(사진 · 파일 올리기 없음) — 언제 부르는지에 그것을 밝힌다
-    when: "the founder pastes a message from their tax accountant that asks for documents, or gives values for a document being prepared. Only pasted text can be read in this chat: if they mention a screenshot or a file, ask them to paste the text of the message",
+    // 붙여 넣은 글과 이번 말에 첨부한 사진 · 파일을 읽는다(lib/talk/attach.ts)
+    when: "the founder pastes or attaches (a screenshot, photo or file) a message from their tax accountant that asks for documents, or gives values for a document being prepared. Only what is pasted or attached in this message can be read",
     available: (context) => Boolean(context.documents),
     async run(context, input, callId) {
       const documents = context.documents;
@@ -425,6 +438,8 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   PLACE_CALL_TOOL,
   ...SCHEDULE_TOOLS,
+  // 결과물 만들기(문서 · 그림 · 미니앱 · 목록) — lib/artifacts/talk.ts. context.artifacts 가 있을 때만 AI 에게 준다
+  ...ARTIFACT_TOOLS,
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다
   { name: "connect_app", status: "soon", activity: "앱 연결하는 중", when: "the founder wants to connect an app or service (스마트스토어, 인스타그램 …)", description: "Connect one of the founder's apps or services so 오늘창업 can work with it.", input_schema: { type: "object", properties: { app: { type: "string" } }, required: ["app"] } },
   { name: "find_offices", status: "soon", activity: "사무실 찾는 중", when: "the founder wants a 소호오피스 / shared office found and compared", description: "Find and compare 소호오피스 options for the founder's area and budget.", input_schema: { type: "object", properties: { area: { type: "string" } }, required: ["area"] } },

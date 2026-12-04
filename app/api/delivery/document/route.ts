@@ -9,6 +9,7 @@ import {
 } from "../../../../lib/delivery/document-renderer";
 import { clientKey, enforceRateLimit } from "../../../../lib/rate-limit";
 import { publicErrorMessage } from "../../../../lib/api-errors";
+import { stripBidiControls } from "../../../../lib/text/bidi";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -33,7 +34,7 @@ const requestSchema = z.object({
 });
 
 function safeFileName(value: string) {
-  return value.replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, "-").slice(0, 100);
+  return stripBidiControls(value).replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, "-").slice(0, 100);
 }
 
 async function requestArchivePart(endpoint: URL, sharedPayload: object, format: "pdf" | "docx", clientIp: string) {
