@@ -107,6 +107,7 @@
 | 배포 지켜보기 | `gh run list --repo wonderbest23/meow --limit 3` → `gh run watch <번호> --repo wonderbest23/meow --exit-status` | — |
 | 운영 상태 | `curl -s https://oneulstart.com/api/health/persistence` → `"status":"ready"`면 정상 | 0원 |
 | 운영 로그 | `npx wrangler tail today-startup --format pretty` (`--status error`, `--search <글자>`) | 0원 |
+| 앱 자동 시험(아이폰 · 안드로이드) | `bash scripts/app-e2e/run.sh ios` · `bash scripts/app-e2e/run.sh android` → `~/Developer/meow-app-e2e-shots/<날짜>/report.md`. **앱 PR 은 병합 전에 꼭 돌린다**(16장) | 0원 |
 
 **미리보기 주의**
 - `scripts/preview/*.sh`는 `.env`, `.env.local` 같은 개인 설정 파일이 있으면 멈춘다(운영 DB·키가 섞이지 않게). 원래 저장소 폴더에는 `.env.local`이 있으므로, 깨끗한 작업 폴더를 따로 만든다:
@@ -586,3 +587,22 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **규칙 시험**: `phone-frame`(손님에게 나가는 스크립트를 가짜 창에서 돌린다 — 틀 판별 · 주소 맞추기 · 맨 위 이동 · 헤더) · `scripts/ui-rules.mjs` 규칙 ⑤(1440px 은 '틀 안 430px' 기준 — 내용 폭 · 넘침 · 주소 · 뒤로 가기 · 새로 고침 · 카카오 단추 · `/admin` · 다른 출처 iframe 거절). 눌러 확인하기: `SHOTS=<저장소 밖 폴더> node scripts/phone-frame-preview/shots.mjs http://127.0.0.1:<포트>`.
 - **아직 못 본 것**: 실제 구글 · 카카오 로그인, 실제 나이스페이 결제창(맨 위 창에 뜨는지 · 결제 뒤 돌아오는 화면), iOS 앱, 사파리 · 파이어폭스. 병합 전에 사장님이 운영(또는 시험 결제)에서 한 번 확인한다.
 - **알려진 한계**: PC 에서 처음 열 때 화면을 한 번 더 받는다(틀 문서 + 안쪽 문서). 어드민 홈 편집기는 지금도 PC 폭 홈을 보여 준다(손님은 휴대폰 폭으로 본다). 틀 안에서는 스크롤 막대가 보이지 않는다(휠 · 터치패드 · 키보드로 움직인다). 좁은 창으로 열었다가 넓히면 화면을 다시 불러온다.
+
+## 16. 앱 자동 시험 — 시뮬레이터 · 에뮬레이터에서 사람 손 없이 (2026-12-04)
+
+사장님 요청(2026-12-04 밤): "앱 테스트도 자동으로 니가 했으면 하는데." 우리 앱을 아이폰 시뮬레이터 · 안드로이드 에뮬레이터에서 손님처럼 눌러 보고 단계마다 캡처와 통과/실패를 남긴다. **사장님 로그인 · 실제 AI · 운영 DB · 운영 사이트 0, 새 프로그램 내려받기 0**(Xcode · Homebrew 의 android-commandlinetools · 저장소 node_modules · npm 캐시만).
+
+- **규칙: 앱 PR(mobile/ 을 바꾸는 PR · 앱 새 버전)은 병합 전에 이 Mac 에서 한 줄을 돌리고 report.md 가 전부 '통과'인지 본다.** PR 검사(GitHub)에는 넣지 않았다(맥 러너 비용).
+  ```bash
+  bash scripts/app-e2e/run.sh ios
+  ```
+  안드로이드 앱 프로젝트(mobile/android)가 생긴 뒤에는 `bash scripts/app-e2e/run.sh android` 도. 결과는 `~/Developer/meow-app-e2e-shots/<날짜>/report.md`(기기마다 단계 표 · 캡처 · 실패한 단계의 까닭과 그 순간 화면).
+- **흐름(18단계, 아이폰 · 안드로이드 같은 단계)**: 앱 열기 → 합성 로그인(대화 화면) → 대화 탭 → 사업 한 문장 입력 → 보내기 · AI 동의 카드 → 동의 · 사업계획서 카드 → 아래 탭 5칸(대화 · 둘러보기 · 사람 · 보관함 · 내 설정) → 내 설정 '어디까지 알아서 할까요' → 돌아오기 → 넘겨받기 시험(가짜 가게 주문 내역 → 서버 브라우저 카드 → [열기] 전체 화면 → ← 대화로) → 말풍선 길게 누르기 메뉴(답장 · 복사 · 되돌리기) → 닫기.
+- **무엇이 도나**
+  - 시험 서버 `scripts/app-e2e/server.ts` — 합성 미리보기(`scripts/preview/env.sh`: 가짜 AI · 메모리 DB · 합성 로그인 · 운영자 계정 syn-1)를 next dev 로 + 작업 서버 검증 전용(대본 두뇌 · 가짜 가게). 운영 빌드(start.sh)는 이 Mac 의 작업 서버 주소를 받지 않아(`lib/agent/remote/config.ts`) 넘겨받기 단계 때문에 dev 로 돈다. 복제본(`~/Developer/meow-app-e2e-shots/.work/server` — .env.local 없음, node_modules 는 APFS 복제)에서 돈다. 복제본에서만 Next 개발 표시 단추를 끈다(아래 탭 '대화' 칸을 덮는다).
+  - 앱 시험 빌드 — `mobile/` 을 `.work/mobile-src` 로 복사하고 **복사본의** capacitor 설정만 시작 주소를 `http://127.0.0.1:60481/api/dev/synthetic-login?uid=syn-1&next=/plan/talk?new=1` 로 바꾼다. 저장소의 `mobile/capacitor.config.json` · 앱 Xcode 프로젝트는 건드리지 않는다. 아이폰 시험 빌드의 번들 이름은 `com.oneulstart.app.e2e`(진짜 앱과 따로 깔린다).
+  - 아이폰 — 별도 UI 시험 프로젝트 `mobile/e2e-ios`(XCUITest, 앱 프로젝트에 시험 대상을 넣지 않음)가 설치된 앱을 번들 이름으로 연다. 시험 전용 시뮬레이터 `oneul-e2e-375`(iPhone 13 mini, 375pt) · `oneul-e2e-414`(iPhone 11, 414pt — iOS 에 412 폭이 없어 가장 가까운 것)를 없으면 만들고, **한 번에 한 대** — 처음 상태로 지우고(erase) → 켜고 → 깔고 → 돌고 → 끈다. 기기마다 시험 서버를 새로 띄운다(메모리 DB 처음부터).
+  - 안드로이드 — `scripts/app-e2e/android-flow.mjs`(adb + uiautomator 화면 목록에서 이름으로 찾아 누름 · 한글은 Mac 클립보드 → 붙여넣기 키). 켜져 있는 에뮬레이터 하나를 쓰고(여럿이면 `APP_E2E_ANDROID_SERIAL`), 아무것도 없으면 `APP_E2E_AVD=<이름>` 을 켠다(새 AVD 를 만들지 않는다). `adb reverse` 로 에뮬레이터의 127.0.0.1 을 이 Mac 에. gradle · npm 은 `--offline`(캐시에 없으면 멈추고 알린다).
+- **바꿀 수 있는 값**: `APP_E2E_ONLY=375|414` (한 대만) · `APP_E2E_PORT`(기본 60481, 세 개 씀) · `APP_E2E_OUT_ROOT` · `APP_E2E_IOS_DEVICES`. 한 바퀴 약 3분(아이폰 한 대, 빌드 포함 첫 실행은 더).
+- **규칙 시험** `scripts/app-e2e.test.ts`(신뢰성 시험에 묶음): 아이폰 · 안드로이드 단계 표가 같다 · 결과 표(실패 단계 까닭 · 캡처 · 뒤 단계 '건너뜀') · 시험 빌드는 복사본 설정만 · 내려받기 없음 · erase 는 oneul-e2e-* 만.
+- **한계**: 넘겨받기 화면은 가짜 가게(이 Mac)로만 본다 — 실제 사이트 · 실제 로그인 · 결제 · 푸시 알림은 이 시험 밖이다. 화면 서버가 next dev 라 운영 빌드에서만 나는 CSS 순서 문제는 `scripts/ui-rules.mjs`(PR 검사)가 본다.
