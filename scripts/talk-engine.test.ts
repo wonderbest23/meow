@@ -112,7 +112,7 @@ async function main() {
     const system = talkSystemPrompt();
     assert.ok(system.startsWith(TALK_RULE_MARK), "규칙 표가 맨 앞");
     for (const rule of TALK_RULES) assert.ok(system.includes(rule.text), `규칙 ${rule.id}`);
-    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "format", "reply", "ask", "cards", "work", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서");
+    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "format", "style", "reply", "ask", "cards", "work", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서");
     assert.ok(system.includes(AGENT_SERVICE_MARK) && system.includes(REQUEST_FIRST_RULE), "할 수 있는 일 표와 '부탁 먼저'는 기존 것을 그대로 쓴다");
     assert.ok(system.indexOf(REQUEST_FIRST_RULE) > system.indexOf(AGENT_SERVICE_MARK), "'부탁 먼저'는 표 다음");
     assert.equal(system, talkSystemPrompt(), "같은 표면 글자까지 같다(캐시가 걸린다)");

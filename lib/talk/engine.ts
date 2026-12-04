@@ -1,3 +1,4 @@
+import { reusedNote } from "./reply-style";
 import type { ToolDefinition, ToolTurnResult, TurnBlock, TurnMessage } from "../llm/tool-turn";
 import { maskPii } from "./pii";
 import { TALK_MESSAGES, type TalkEndReason, type TalkEvent, type TalkHistoryTurn } from "./protocol";
@@ -31,7 +32,7 @@ export function talkMessages(input: TalkTurnInput): TurnMessage[] {
 }
 
 export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Promise<TalkTurnResult> {
-  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0 });
+  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0, reused: [] as string[], message: input.message });
   // 카드를 냈는지 센다(보기 칩이 카드와 겹치지 않게) — 도구는 context.emit 으로 낸다
   const send = context.emit;
   const emit = (context.emit = (event) => { if (event.type === "card") turn.cards += 1; send(event); });
@@ -40,13 +41,17 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
    * 보기 칩을 냈으면 그 질문 문장을 덧붙인다(말 없이 칩만 나오지 않게).
    */
   const speakIfSilent = () => {
-    if (spoke) return;
-    const line = [[...new Set(turn.say.filter(Boolean))].join(" "), turn.question].filter(Boolean).join("\n\n");
-    if (line) { spoke = true; emit({ type: "text", text: line }); }
+    if (!spoke) {
+      const line = [[...new Set(turn.say.filter(Boolean))].join(" "), turn.question].filter(Boolean).join("\n\n");
+      if (line) { spoke = true; said += line; emit({ type: "text", text: line }); }
+    }
+    // 예전 값을 다시 썼는데 AI 가 밝히지 않았으면 한 줄(lib/talk/reply-style.ts · 명세 01 ② C-13)
+    const note = reusedNote(turn.reused ?? [], said);
+    if (note) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${note}` }); spoke = true; said += note; }
   };
   const tools = readyTools(deps.tools, context), definitions = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
   const messages = talkMessages(input), toolCalls: string[] = [];
-  let spoke = false;
+  let spoke = false, said = "";
   for (let step = 1; step <= deps.maxSteps; step++) {
     // 걸음이 바뀌면 문단도 바뀐다 — 도구를 부르기 전의 말과 그 뒤의 말이 한 줄로 붙지 않게, 이 걸음의 첫 글 앞에 빈 줄 하나
     let gap = spoke;
@@ -55,7 +60,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (!chunk) return;
       const text = gap ? `\n\n${chunk.replace(/^\s+/, "")}` : chunk;
       if (gap && !chunk.trim()) return;
-      gap = false; spoke = true; emit({ type: "text", text });
+      gap = false; spoke = true; said += text; emit({ type: "text", text });
     } });
     if (!answer.ok) {
       // 거절 · 잘림 · 호출 실패 — 그 걸음의 도구는 실행하지 않는다

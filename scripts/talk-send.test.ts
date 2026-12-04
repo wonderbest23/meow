@@ -132,7 +132,7 @@ async function main() {
     assert.equal(counted, 2, "다른 번호는 센다");
   });
 
-  await rule("d) 서식 없음 — 지침이 금지하고, 화면은 표시를 지운다(목록 · 줄바꿈은 남긴다)", async () => {
+  await rule("d) 서식 — 굵게는 말풍선에 한 번 · 제목 · 표 · 코드는 지침이 금지하고 화면은 표시를 지운다(목록 · 줄바꿈은 남긴다)", async () => {
     const { plainText } = await import("../lib/talk/bubbles");
     assert.equal(plainText("**통신판매업** 신고가 먼저예요"), "통신판매업 신고가 먼저예요");
     assert.equal(plainText("## 준비물\n1. 신분증\n2. 임대차계약서"), "준비물\n1. 신분증\n2. 임대차계약서");
@@ -142,7 +142,7 @@ async function main() {
     assert.equal(plainText("| 항목 | 값 |\n|---|---|"), "| 항목 | 값 |\n");
     const { TALK_RULES } = await import("../lib/talk/prompt");
     const format = TALK_RULES.find((item) => item.id === "format");
-    assert.ok(format && /no Markdown/.test(format.text) && /\*\*bold\*\*/.test(format.text) && /# headings/.test(format.text), "지침");
+    assert.ok(format && /at most once per message bubble/.test(format.text) && /\*\*bold\*\*/.test(format.text) && /no # headings/.test(format.text), "지침 — 굵게는 말풍선에 한 번, 제목 · 표 · 코드 없음(scripts/talk-reply-style.test.ts)");
     assert.match(talk, /aiBubbles\(plainText\(/, "AI 말풍선은 서식을 지운 글");
   });
 
