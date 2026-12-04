@@ -165,13 +165,12 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 50; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 14px; line-height: 1.4; text-align: center; transform: translateX(-50%); }
 .toast:empty { display: none; }
 
-/* 내 설정 › 위젯 — 미리 보기는 위젯 실제 배치(안드로이드 widget_home_2x2 · 아이폰 HomeWidget 과 같은 값: 얼굴 54 · 이름 15 굵게 · 알약 14) */
-.widgetPreview { display: grid; justify-items: center; gap: 8px; width: 170px; margin: 20px auto 16px; padding: 16px 12px; border-radius: 22px; background: var(--ui-card); border: 1px solid var(--ui-hair); }
-.widgetFace { width: 54px; height: 54px; border-radius: 50%; background: var(--ui-hair); }
-.widgetName { color: var(--ui-ink); font-size: 15px; font-weight: 700; }
-.widgetPills { display: flex; gap: 6px; }
-.widgetChat, .widgetCall { padding: 7px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; }
-.widgetChat { background: var(--ui-ink); color: var(--ui-on-ink); }
-.widgetCall { background: var(--ui-hair); color: var(--ui-ink); }
+/* 내 설정 › 위젯 — 미리 보기는 위젯 실제 값(23 문서 C-2: 모서리 28 · 원 67(위 26) · 이름 12 medium(위 103) · 아래 양쪽 원 단추 40(가장자리 10)) */
+.widgetPreview { position: relative; display: block; width: 158px; height: 158px; margin: 20px auto 16px; border-radius: 28px; background: var(--ui-card); border: 1px solid var(--ui-hair); }
+.widgetFace { position: absolute; top: 26px; left: calc(50% - 33.5px); width: 67px; height: 67px; border-radius: 50%; background: var(--ui-hair); }
+.widgetName { position: absolute; top: 103px; right: 10px; left: 10px; color: var(--ui-ink); font-size: 12px; font-weight: 500; text-align: center; }
+.widgetChat, .widgetCall { position: absolute; bottom: 10px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ui-hair); color: var(--ui-ink); }
+.widgetChat { left: 10px; }
+.widgetCall { right: 10px; }
 .widgetButton { min-height: 48px; margin: 0 0 16px; border: 0; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 16px; font-weight: 600; }
 .widgetSteps { margin: 0 0 16px; padding-left: 20px; color: var(--ui-ink); font-size: 15px; line-height: 1.7; }

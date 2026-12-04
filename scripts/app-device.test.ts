@@ -52,7 +52,7 @@ const KT = `${DROID}/java/com/oneulstart/app`;
   assert.match(swift, /canEvaluatePolicy\(\.deviceOwnerAuthentication/, "아이폰: 기기 잠금(암호)이 있는지 본다");
   assert.match(swift, /evaluatePolicy\(\.deviceOwnerAuthentication/, "아이폰: Face ID · 기기 암호로 푼다");
   assert.match(swift, /want && !OneulAppLock\.deviceSecure[\s\S]{0,120}"reason": "no_device_lock"/, "아이폰: 기기 잠금이 없으면 켜지지 않는다");
-  assert.match(swift, /UIStoryboard\(name: "LaunchScreen"/, "아이폰: 잠긴 동안은 이미 있는 시작 화면으로 가린다(새 모양을 만들지 않는다)");
+  assert.match(swift, /static func lockedView/, "아이폰: 잠긴 동안은 잠긴 앱 화면(23 문서 C-1)으로 가린다");
   const scene = read(`${IOS}/SceneDelegate.swift`);
   assert.match(scene, /sceneDidEnterBackground[\s\S]{0,80}OneulAppLock\.shared\.lock\(window\)/, "아이폰: 뒤로 가면 가린다");
   assert.match(scene, /sceneDidBecomeActive[\s\S]{0,80}OneulAppLock\.shared\.unlockIfNeeded\(\)/, "아이폰: 앞으로 오면 묻는다");
@@ -63,7 +63,7 @@ const KT = `${DROID}/java/com/oneulstart/app`;
   const lock = read(`${KT}/device/OneulAppLock.kt`);
   assert.match(lock, /isDeviceSecure/, "안드로이드: 화면 잠금이 있는지 본다");
   assert.match(lock, /BIOMETRIC_STRONG or DEVICE_CREDENTIAL else BIOMETRIC_WEAK or DEVICE_CREDENTIAL/, "안드로이드: 지문 · 얼굴 또는 기기 PIN");
-  assert.match(lock, /R\.drawable\.splash/, "안드로이드: 이미 있는 시작 화면 그림으로 가린다");
+  assert.match(lock, /fun lockedView/, "안드로이드: 잠긴 동안은 잠긴 앱 화면(23 문서 C-1)으로 가린다");
   const main = read(`${KT}/MainActivity.kt`);
   assert.match(main, /super\.onCreate\(savedInstanceState\)\s*OneulAppLock\.lock\(this\)/, "안드로이드: 처음 열 때부터 가린다");
   assert.match(main, /override fun onStop\(\) \{ OneulAppLock\.lock\(this\)/, "안드로이드: 뒤로 가면 가린다");
@@ -102,11 +102,18 @@ const KT = `${DROID}/java/com/oneulstart/app`;
   const nativePush = read("lib/native-push.ts");
   const calls = nativePush.match(/\.requestPermission\(/g) ?? [];
   assert.equal(calls.length, 1, "운영체제 알림 권한을 부르는 곳은 하나");
+  for (const file of ["mobile/ios/App/App/OneulDevicePlugin.swift", "mobile/android/app/src/main/java/com/oneulstart/app/device/OneulDevicePlugin.kt"]) assert.match(read(file), /openSettings/, `${file}: 설정 열기`);
   assert.match(nativePush, /export async function enableAppPush[\s\S]*?requestPermission/, "그 하나는 enableAppPush(질문 카드의 '알려 주세요')");
   assert.ok(!/askPushAfterWork/.test(read("components/agent-remote.tsx")), "일을 맡기자마자 권한 창을 띄우지 않는다");
   const ask = read("app/plan/talk/TalkPushAsk.tsx");
   assert.match(ask, /appPushAskDue\(\)/, "앱 안에서도 같은 질문 카드");
-  assert.match(ask, /enableAppPush\(\)/, "'알려 주세요' → 앱 권한");
+  assert.match(ask, /<PushAskScreen onAllow=\{enableAppPush\}/, "앱은 알림 묻기 전 화면 한 장 → '허용하기' 뒤에만 권한");
+  const screen = read("app/plan/talk/PushAskScreen.tsx");
+  assert.match(screen, /허용하기/); assert.match(screen, /설정 열기/); assert.match(screen, /openAppSettings\(\)/);
+  const css = read("app/plan/talk/push-ask.module.css");
+  assert.match(css, /width: 46px; height: 46px/, "아이콘 46(23 문서 C-11)");
+  assert.match(css, /height: 62px/, "바닥 단추 62");
+  assert.match(css, /font-size: 22px; font-weight: 500; letter-spacing: -0.24px/, "제목 22 medium −0.24");
 }
 
 // 6) 위젯 [통화] — 두 플랫폼 모두 oneulstart://call → /plan/talk/voice(명세 04 6장), 화면이 실제로 있다
@@ -116,6 +123,14 @@ const KT = `${DROID}/java/com/oneulstart/app`;
   assert.match(read("mobile/ios/App/App/OneulPushPlugin.swift"), /case "call": return URL\(string: site \+ "\/plan\/talk\/voice"\)/);
   assert.match(read("mobile/android/app/src/main/java/com/oneulstart/app/push/OneulLinks.kt"), /"call" -> "\$SITE\/plan\/talk\/voice"/);
   for (const layout of ["widget_home_2x2", "widget_home_2x1"]) assert.match(read(`mobile/android/app/src/main/res/layout/${layout}.xml`), /@\+id\/widget_call/, `${layout} 에 [통화]`);
+  // 값은 23 문서 C-2(앱 코드 그대로): 바탕 모서리 28 · 2×2 원 67 · 이름 12sp · 원 단추 40 · 색 #0D000000 / 밤 #14FFFFFF
+  assert.match(read("mobile/android/app/src/main/res/drawable/widget_background.xml"), /android:radius="28dp"/);
+  const big = read("mobile/android/app/src/main/res/layout/widget_home_2x2.xml");
+  assert.match(big, /android:layout_width="67dp"/);
+  assert.match(big, /android:textSize="12sp"/);
+  assert.equal((big.match(/android:layout_width="40dp"/g) ?? []).length, 2, "2×2 원 단추 둘(40)");
+  assert.match(read("mobile/android/app/src/main/res/values/widget_colors.xml"), /#0D000000/);
+  assert.match(read("mobile/android/app/src/main/res/values-night/widget_colors.xml"), /#14FFFFFF/);
   assert.match(read("mobile/android/app/src/main/java/com/oneulstart/app/widget/HomeWidgetProvider.kt"), /setOnClickPendingIntent\(R\.id\.widget_call, call\)/);
   assert.match(read("app/plan/talk/voice/page.tsx"), /talkPageGate/, "음성 대화 화면은 로그인한 손님만");
   assert.match(read("app/plan/talk/voice/VoiceCall.tsx"), /ensureMicrophone\(\)/, "통화 시작 전 마이크 흐름(실측 12-6)");
@@ -132,6 +147,17 @@ const KT = `${DROID}/java/com/oneulstart/app`;
   for (const file of ["mobile/ios/App/App/OneulDevicePlugin.swift", "mobile/android/app/src/main/java/com/oneulstart/app/device/OneulDevicePlugin.kt"]) {
     assert.match(read(file), /callShow/, `${file}: 같은 이름 callShow`);
     assert.match(read(file), /callHide/, `${file}: 같은 이름 callHide`);
+  }
+}
+
+// 7-2) 잠긴 앱 화면 — 23 문서 C-1(앱 코드 그대로): 제목 · [잠금 해제] 캡슐 44 · 세로 간격 24 · 인증 창 제목 '본인 확인' — 두 플랫폼 같은 값
+{
+  for (const file of ["mobile/ios/App/App/OneulDevicePlugin.swift", "mobile/android/app/src/main/java/com/oneulstart/app/device/OneulAppLock.kt"]) {
+    const code = read(file);
+    assert.match(code, /오늘창업이 잠겨 있어요/, `${file}: 제목`);
+    assert.match(code, /"잠금 해제"/, `${file}: 단추`);
+    assert.match(code, /"본인 확인"/, `${file}: 인증 창 제목`);
+    assert.ok(!/LaunchScreen|R\.drawable\.splash/.test(code), `${file}: 시작 화면 그림으로 가리지 않는다`);
   }
 }
 

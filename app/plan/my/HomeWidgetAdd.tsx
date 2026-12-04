@@ -1,5 +1,6 @@
 "use client";
 
+import { MessageCircle, Phone } from "lucide-react";
 import { useEffect, useState } from "react";
 import { addHomeWidget, homeWidgetAddable } from "../../../lib/native-push";
 import styles from "./my.module.css";
@@ -13,7 +14,8 @@ export function HomeWidgetAdd() {
     <div className={styles.widgetPreview} aria-hidden="true">
       <span className={styles.widgetFace} />
       <span className={styles.widgetName}>오늘창업</span>
-      <span className={styles.widgetPills}><span className={styles.widgetChat}>대화</span><span className={styles.widgetCall}>통화</span></span>
+      <span className={styles.widgetChat}><MessageCircle size={20} /></span>
+      <span className={styles.widgetCall}><Phone size={18} /></span>
     </div>
     {mode === "ask" ? <button type="button" className={styles.widgetButton} data-widget-ask="" onClick={async () => setLine((await addHomeWidget()) ? "" : "홈 화면을 길게 눌러 위젯에서 오늘창업을 골라 주세요.")}>홈 화면에 추가</button> : null}
     {mode === "guide" ? <ol className={styles.widgetSteps} data-widget-guide="">

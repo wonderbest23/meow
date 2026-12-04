@@ -28,7 +28,7 @@ object OneulCallNotice {
         val builder = NotificationCompat.Builder(context, OneulNotices.CHANNEL_CALLS)
             .setSmallIcon(R.drawable.ic_stat_oneul)
             .setContentTitle(name)
-            .setContentText(if (muted) "음소거 중" else if (connectedAt == null) "연결하는 중…" else "통화 중")
+            .setContentText(if (muted) "음소거됨" else if (connectedAt == null) "연결 중…" else "통화 중")
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

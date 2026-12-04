@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- [통화] 알약 — [대화](검정)와 같은 모양, 밝은 바탕. 대입: widget_pill 의 반지름 · 여백 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#F2F2F2" />
-    <corners android:radius="999dp" />
-</shape>

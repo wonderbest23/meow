@@ -16,6 +16,7 @@ type DevicePlugin = {
   microphone(): Promise<{ granted: boolean }>;
   callShow(input: { name: string; connectedAt?: number; muted: boolean }): Promise<void>;
   callHide(): Promise<void>;
+  openSettings(): Promise<void>;
   addListener?(event: "callHangUp", callback: () => void): Promise<{ remove(): void }> | { remove(): void };
 };
 type CapacitorLike = { Plugins?: Record<string, unknown>; isPluginAvailable?: (name: string) => boolean; registerPlugin?: (name: string) => unknown };
@@ -62,4 +63,11 @@ export async function hideCallNotice() { await device()?.callHide().catch(() => 
 export async function onCallHangUp(callback: () => void): Promise<() => void> {
   const handle = await device()?.addListener?.("callHangUp", callback);
   return () => handle?.remove();
+}
+
+/** 이 앱의 휴대폰 설정 화면(알림 · 마이크를 거절한 뒤) — 옛 앱 · 웹은 false */
+export async function openAppSettings(): Promise<boolean> {
+  const plugin = device();
+  if (!plugin) return false;
+  return plugin.openSettings().then(() => true, () => false);
 }

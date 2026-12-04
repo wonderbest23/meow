@@ -77,6 +77,14 @@ class OneulDevicePlugin : Plugin() {
 
     /** 시스템 창의 답 — 거절해도 안내 없이 돌아간다(실측: 1번째 거절) */
     @PermissionCallback
+    /** 이 앱의 설정 화면 열기 — 알림을 거절한 뒤 '설정 열기'(23 문서 C-11 알림 묻기 전 화면 틀) */
+    @PluginMethod
+    fun openSettings(call: PluginCall) {
+        if (!trusted(call)) return
+        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        call.resolve()
+    }
+
     private fun micResult(call: PluginCall) {
         call.resolve(JSObject().put("granted", getPermissionState("microphone") == PermissionState.GRANTED))
     }

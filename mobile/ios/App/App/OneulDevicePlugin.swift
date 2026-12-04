@@ -9,7 +9,8 @@ import Capacitor
  * 앱 잠금(명세 10 의 12-3 실측):
  *   앱 자체 비밀번호는 없다. 기기 잠금(Face ID · 암호)을 빌려 쓴다(.deviceOwnerAuthentication).
  *   기기에 화면 잠금이 없으면 켜지지 않는다 → 웹이 아래 검정 토스트 한 줄을 보인다(reason "no_device_lock").
- *   '앱을 열 때 확인' — 처음 열 때와 뒤에 있다가 다시 앞으로 올 때. 잠긴 동안은 우리 시작 화면(LaunchScreen)으로 가린다.
+ *   '앱을 열 때 확인' — 처음 열 때와 뒤에 있다가 다시 앞으로 올 때. 잠긴 동안은 잠긴 앱 화면(구현(앱 코드): 23 문서 C-1 — 바탕 surfaceScreen ·
+ *   자물쇠 방패 44 · 제목 17 semibold · 캡슐 [잠금 해제] 높이 44 · 좌우 32 · 16 semibold · 세로 간격 24 · 인증 창 제목 '본인 확인')으로 가린다.
  *   잠긴 앱 화면 자체는 실측이 없다(참고 앱에서 못 봄) — 새 모양을 만들지 않고 이미 있는 시작 화면을 쓴다.
  * 마이크(명세 10 의 12-6 실측): 누르면 앱 설명 없이 곧바로 시스템 권한 창. 거절하면 아무 안내 없음.
  *   다시 물을 수 없는 상태(아이폰은 한 번 거절한 뒤)에서 누르면 앱 안내 창 — 제목 · 설명 + [취소] [설정 열기].
@@ -35,13 +36,9 @@ final class OneulAppLock: NSObject {
         guard enabled, !authenticating, let window else { return }
         needsAuth = true
         guard cover == nil else { return }
-        let view = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view ?? UIView()
-        view.backgroundColor = view.backgroundColor ?? .black
+        let view = Self.lockedView(target: self, action: #selector(retry))
         view.frame = window.bounds
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.isUserInteractionEnabled = true
-        view.accessibilityLabel = "앱 잠금 — 눌러서 풀기"
-        view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(retry)))
         window.addSubview(view)
         cover = view
     }
@@ -57,12 +54,53 @@ final class OneulAppLock: NSObject {
             return
         }
         authenticating = true
-        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "앱 잠금을 풀어요") { ok, _ in
+        LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "본인 확인") { ok, _ in
             DispatchQueue.main.async {
                 self.authenticating = false
                 if ok { self.remove() }
             }
         }
+    }
+
+    /// 잠긴 앱 화면 — 값은 23 문서 C-1(코드 그대로). 색은 밝음/어두움 토큰 surfaceScreen #FFFFFF/#101114 · textPrimary #000000/#F4F5F7 · actionPrimary 같음 · textInverse #FFFFFF/#101114
+    static func lockedView(target: Any, action: Selector) -> UIView {
+        let dyn = { (light: UInt32, dark: UInt32) in UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) } }
+        let screen = dyn(0xFFFFFF, 0x101114), ink = dyn(0x000000, 0xF4F5F7), inverse = dyn(0xFFFFFF, 0x101114)
+        let view = UIView()
+        view.backgroundColor = screen
+        view.isUserInteractionEnabled = true
+        let icon = UIImageView(image: UIImage(systemName: "lock.shield.fill"))
+        icon.tintColor = ink
+        icon.contentMode = .scaleAspectFit
+        icon.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        let title = UILabel()
+        title.text = "오늘창업이 잠겨 있어요"
+        title.font = .systemFont(ofSize: 17, weight: .semibold)
+        title.textColor = ink
+        title.textAlignment = .center
+        title.numberOfLines = 0
+        let button = UIButton(type: .system)
+        button.setTitle("잠금 해제", for: .normal)
+        button.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+        button.setTitleColor(inverse, for: .normal)
+        button.backgroundColor = ink
+        button.layer.cornerRadius = 22
+        button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 32, bottom: 0, right: 32)
+        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        button.addTarget(target, action: action, for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [icon, title, button])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 24
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 32),
+        ])
+        return view
     }
 
     @objc private func retry() {
@@ -85,7 +123,17 @@ public class OneulDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "microphone", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callShow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callHide", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
     ]
+
+    /// 이 앱의 설정 화면 열기 — 알림을 거절한 뒤 '설정 열기'(23 문서 C-11 알림 묻기 전 화면 틀)
+    @objc func openSettings(_ call: CAPPluginCall) {
+        guard trusted(call) else { return }
+        DispatchQueue.main.async {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            call.resolve()
+        }
+    }
 
     /// 통화 중 표시 — 구현(다른 길): 안드로이드는 계속 떠 있는 통화 알림(명세 04 5장), 아이폰은 CallKit(VoIP 푸시 · 통화 기록)을 쓰지 않고
     /// 통화 화면 안 상태 줄 + 앱을 나가면 시스템 마이크 표시(주황 점)로 대신한다. 웹 쪽은 두 플랫폼 같은 이름으로 부른다
@@ -162,5 +210,11 @@ public class OneulDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         })
         guard let presenter = bridge?.viewController else { call.resolve(["granted": false]); return }
         presenter.present(alert, animated: true)
+    }
+}
+
+private extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
 }
