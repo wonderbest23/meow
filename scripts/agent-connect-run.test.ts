@@ -212,7 +212,14 @@ async function main() {
     const core = new RunnerCore(deps);
     const call = (method: string, path: string, body?: unknown, key: string | null = KEY) => core.handle({ method, path, headers: key ? { [AGENT_KEY_HEADER]: key } : {}, body: async () => body ?? null }).then((reply) => ({ status: reply.status, json: reply.body as Record<string, unknown> }));
     const state = async (id: string) => (await call("GET", `/runs/${id}`)).json as unknown as PublicRun;
-    const settle = async () => { for (let i = 0; i < 40; i++) await tick(); };
+    // 기다리기 — 차례 수(틱)로만 세면 느린 기계(PR 검사)에서 암호화 같은 진짜 비동기 일이 끝나기 전에 넘어간다. 조건을 주면 그 조건이 될 때까지(최대 10초), 없으면 넉넉히
+    const settle = async (done?: () => boolean | Promise<boolean>) => {
+      for (let round = 0; round < (done ? 2000 : 60); round++) {
+        for (let i = 0; i < 20; i++) await tick();
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        if (done && await done()) return;
+      }
+    };
     assert.equal((await call("POST", "/runs", { owner: OWNER, kind: "connect", connectionId: "test-shop" }, null)).status, 401, "열쇠 없이 시작하지 못한다");
     for (const id of ["test-gov", "test-soon", "test-blocked", "없는-것", 7, undefined]) assert.equal((await call("POST", "/runs", { owner: OWNER, kind: "connect", connectionId: id })).json.error, "connection_unavailable", `${String(id)}`);
     assert.equal(sites.length, 0, "거절한 연결은 브라우저를 열지 않는다");
@@ -238,7 +245,7 @@ async function main() {
     assert.equal(book.runs.length, 1); assert.equal(book.runs[0].label, "connect:test-shop"); assert.equal(book.runs[0].calls, 0); assert.equal(book.runs[0].usd, 0); assert.equal(book.totalUsd, 0, "장부에 0원으로 남는다");
     // 이어서 그 사이트의 일 — 저장해 둔 로그인으로 시작
     const next = await call("POST", "/runs", { owner: OWNER, planId: "plan-1", recipeId: TEST_RECIPE.id, vault: FULL_VAULT });
-    await settle();
+    await settle(async () => (await state(String(next.json.runId))).status !== "running");
     const after = await state(String(next.json.runId));
     assert.equal(after.handoff?.reason, "submit", "로그인 없이 제출 앞까지 간다"); assert.equal(brains, 1);
     // 5) 로그 · 요약에 평문 · 열쇠 · 손님 번호 0번
@@ -261,7 +268,7 @@ async function main() {
     await humanLogin(vsites[0], vlive.run); await vlive.run.resume(); await settle();
     assert.equal(vstore.store.dump()[0].site, "real.example", "금고의 자리 이름은 그 서비스 — 연결 목록에 연결됨으로 보인다");
     const vnext = await vcore.handle({ method: "POST", path: "/runs", headers: { [AGENT_KEY_HEADER]: KEY }, body: async () => ({ owner: OWNER, planId: "p", recipeId: TEST_RECIPE.id, vault: FULL_VAULT }) });
-    await settle();
+    await settle(() => vsites.length > 1 && vsites[1].agent("session").length > 0);
     assert.equal(vsites[1].agent("session").length, 1, "검증에서는 저장된 로그인이 모두 가짜 사이트 것이다 — 일을 시작할 때 되돌린다");
     assert.equal(((await vcore.handle({ method: "GET", path: `/runs/${(vnext.body as { runId: string }).runId}`, headers: { [AGENT_KEY_HEADER]: KEY }, body: async () => null })).body as PublicRun).handoff?.reason, "submit");
   }
