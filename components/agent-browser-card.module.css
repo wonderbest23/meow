@@ -1,0 +1,24 @@
+/*
+ * 서버 브라우저 카드 — 값은 참고 앱 실측(저장소 밖 명세 10 §4-3, 1dp ≈ 1px · sp ≈ px).
+ *   말풍선  #F4F4F4 · r22 · 안쪽 18 · 너비 = AI 말풍선 최대(승인 카드와 같은 값 — 오른쪽을 비운다) · 테두리 · 그림자 없음
+ *   글      제목 16 굵게 #000 / 안내 한 줄 16 #9A9A9A — 길면 … 로 자르고 경과 시간 m:ss 는 자르지 않는다
+ *   썸네일  가로 꽉 · 321:158 · 테두리 1px #D8D8D4 · 모서리 없음(명세 그림 ┌ ┐)
+ *   단추    검정 알약 42 · 흰 굵은 글 '열기' / 끝나면 같은 자리 흰 알약 '만료됨'(회색 글) · 썸네일 흐림
+ * 실측 없는 값(새로 정한 것): 아이콘 타일 40 · r10 · 흰 바탕 · 타일과 글 사이 12 · 줄 사이 12 · 단추 글 16 · '만료됨' 글 #7A7A7A(명세 글 색 단계의 설명 색) ·
+ *   썸네일 흐림 정도(.46 — 사이트 전역의 못 누르는 단추 흐림 값) — 보고에 적었다.
+ * 위아래 간격은 카드가 갖지 않는다 — 대화 줄의 같은 쪽 2 · 쪽 바뀜 12(lib/talk/measured.json bubble.sameGap · turnGap)를 받는다(명세 10 의 카드 간격 2).
+ * 단추 규칙은 '.card .open' — app/globals.css 의 단추 정규화 · 화면 틀의 버튼 규칙보다 앞서게.
+ */
+.card { box-sizing: border-box; display: grid; gap: 12px; width: 100%; max-width: calc(100% - 30px); min-width: 0; margin: 0; padding: 18px; border: 0; border-radius: 22px; background: #f4f4f4; color: #000000; }
+.head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tile { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: #ffffff; color: #000000; font-size: 20px; line-height: 1; }
+.headText { display: grid; min-width: 0; }
+.title { min-width: 0; color: #000000; font-size: 16px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; word-break: keep-all; }
+.line { display: flex; min-width: 0; margin: 0; color: #9a9a9a; font-size: 16px; line-height: 1.35; white-space: nowrap; }
+.text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.time { flex: none; font-variant-numeric: tabular-nums; }
+.thumb { display: block; box-sizing: border-box; width: 100%; aspect-ratio: 321 / 158; border: 1px solid #d8d8d4; border-radius: 0; background: #ffffff; object-fit: cover; object-position: top center; }
+.card[data-expired] .thumb { opacity: .46; }
+.card .open { box-sizing: border-box; width: 100%; min-width: 0; height: 42px; padding: 0 16px; border: 0; border-radius: 999px; background: #000000; color: #ffffff; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; opacity: 1; cursor: pointer; }
+.card .open:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+.expired { display: grid; place-items: center; box-sizing: border-box; height: 42px; margin: 0; border-radius: 999px; background: #ffffff; color: #7a7a7a; font-size: 16px; line-height: 1; }

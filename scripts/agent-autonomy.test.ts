@@ -164,8 +164,8 @@ async function main() {
     const agent = run(web, steps([click(web, "검색어"), { kind: "type", text: "영업시간" }, done]), "ask_all");
     let state = view(await agent.start());
     assert.equal(state.request?.kind, "approve");
-    assert.deepEqual(state.request?.options?.map((item) => item.label), ["해 주세요", "하지 않을래요"]);
-    assert.ok(!/영업시간/.test(state.request!.message), "카드 글에 넣을 값을 싣지 않는다");
+    assert.deepEqual(state.request?.options?.map((item) => item.label), ["채우기", "취소"], "단추는 [동사 한 단어, 취소](참고 앱 실측 — scripts/approval-card.test.ts)");
+    assert.ok(!/영업시간/.test(state.request!.message) && !/영업시간/.test(JSON.stringify(state.request!.pairs ?? [])), "카드 글 · 이름–값에 넣을 값을 싣지 않는다");
     await agent.answer(state.request!.id, { action: "approve" });
     state = view(agent.state);
     assert.equal(state.status, "done", state.ended ?? "");

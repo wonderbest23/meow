@@ -15,7 +15,7 @@ export type TalkCard =
    * 본인확인이 필요한 일만 runId 없이 나와 전용 입력 카드를 한 번 거친 뒤 화면이 시작한다(identity). 값은 이 카드 · 대화에 없다.
    * at: 이 카드에서 손님에게 마지막으로 무슨 일이 있었던 때(새 승인 요청 · 끝) — 화면이 대화를 시간 순서대로 놓는 데 쓴다
    */
-  | { kind: "work"; id: string; planId?: string; title: string; line: string; goal: string; startUrl?: string; recipeId?: string; runId?: string; identity?: { app: string }; at?: number; outcome?: TalkTaskOutcome }
+  | { kind: "work"; id: string; planId?: string; title: string; line: string; goal: string; startUrl?: string; recipeId?: string; runId?: string; identity?: { app: string }; at?: number; outcome?: TalkTaskOutcome; /** 승인 카드 제목 앞의 이모지(AI 가 고른 것 — start_work emoji) */ emoji?: string }
   /** (예전 대화에 남은 카드) 값 요약 — 지금은 만들지 않는다. 화면은 시작 단추 없이 내용만 보인다 */
   /** 작업 카드 — 대신 해 드리는 일의 값 요약. startable 이면 [시작하기](채팅 안에서 서버 브라우저가 펼쳐진다), 아니면 [넣을 내용 보기] */
   | { kind: "task"; id: string; planId: string; recipeId: string; title: string; line: string; rows: TalkRow[]; startable: boolean; href: string; /** 본인확인이 있는 일 — [시작하기]를 누르면 전용 입력 카드가 이름 · 생년월일 · 휴대폰 번호를 한 번 받는다(이미 맡겼으면 건너뛴다). 값은 이 카드 · 대화에 없다 */ identity?: { app: string }; /** 서버 작업이 끝난 뒤의 결과 — 화면이 적어 둔다(새로 열어도 완료 카드로 남는다) */ outcome?: TalkTaskOutcome }
@@ -27,7 +27,16 @@ export type TalkCard =
    * 서류 카드 — 세무사 글에서 뽑은 준비할 서류 목록(도구 prepare_documents · bundle_documents, lib/talk/documents.ts). 내용은 lib/work/checklist.ts boardCard 그대로.
    * 단추는 많아야 하나(준비된 서류가 있을 때만 [보내기 · 저장]). note: 묶었을 때 세무사에게 보낼 안내 글(손님이 직접 보낸다)
    */
-  | { kind: "documents"; id: string; title: string; line: string; card: WorkCard; note?: string };
+  | { kind: "documents"; id: string; title: string; line: string; card: WorkCard; note?: string }
+  /**
+   * 답한 승인 카드 — 화면이 남긴다(서버가 만들지 않는다). 손님이 승인 카드에 답하면 그 카드가 회색 + ✓ 로 대화에 남고 손님 말풍선이 붙는다(참고 앱 실측 §4).
+   * 화면 썸네일은 저장하지 않는다(이 기기 메모리에서만 보인다). pairs 는 민감한 값을 뺀 이름–값(lib/agent/run/approval.ts)
+   */
+  | { kind: "approval"; id: string; title: string; line: string; emoji?: string; site?: string; pairs: { name: string; value: string }[]; verb: string; question: string; chosen: "approve" | "decline" }
+  /** 답한 선택지 카드 — 화면이 남긴다. 고른 줄 ✓ · 나머지 흐림으로 대화에 남고 손님 말풍선(고른 보기 글)이 붙는다(참고 앱 실측 명세 10 §4-2) */
+  | { kind: "choice"; id: string; title: string; line: string; question: string; options: { id: string; label: string }[]; chosen: string }
+  /** 끝난 서버 브라우저 카드(화면 넘겨받기) — 화면이 남긴다. '만료' 모양(흐린 썸네일 · 흰 알약)으로 남는다(명세 10 §4-3). 썸네일은 저장하지 않는다. line = 넘겨받을 때의 안내 한 줄 */
+  | { kind: "browser"; id: string; title: string; line: string; emoji?: string };
 export type TalkResultKind = "plan" | "direction" | "tasks";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
 
