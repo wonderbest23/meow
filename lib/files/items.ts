@@ -5,7 +5,10 @@
  *   시작 준비   계획서가 있으면(실행판은 계획서에서 나온다 — /plan/agent)
  * 서류 묶음은 아직 서버 메모리에만 있어(lib/talk/server.ts) 목록에 넣지 않는다.
  * 날짜 묶음은 한국 시각으로 오늘 · 어제 · M월 D일, 새 사업이 위. 규칙 시험: scripts/five-tabs-measured.test.ts
+ * 줄 이름(사업 이름에서 나옴)의 숨은 방향 글자는 지운다(명세 05 R-SHARE-2, lib/text/bidi.ts — 규칙 시험 scripts/bidi-names.test.ts)
  */
+import { stripBidiControls } from "../text/bidi";
+
 export type FilePlan = { id: string; title: string; updatedAt: string; sections: Record<string, { markdown?: string } | undefined> };
 export type FileKind = "plan" | "homepage" | "prep";
 export type FileItem = { key: string; kind: FileKind; title: string; href: string; at: number };
@@ -21,7 +24,7 @@ export function fileItems(plans: FilePlan[], homepages: Record<string, HomepageS
     const hasPlan = Object.values(plan.sections ?? {}).some((section) => Boolean(section?.markdown?.trim()));
     const hasHomepage = homepages[plan.id] === "published" || homepages[plan.id] === "draft";
     const kinds: FileKind[] = [...(hasPlan ? ["plan" as const] : []), ...(hasHomepage ? ["homepage" as const] : []), ...(hasPlan ? ["prep" as const] : [])];
-    const name = plan.title.trim() || "내 사업";
+    const name = stripBidiControls(plan.title).trim() || "내 사업";
     for (const kind of kinds) items.push({ key: `${plan.id}:${kind}`, kind, title: `${name} ${KIND_TITLE[kind]}`, href: `${KIND_PATH[kind]}?planId=${encodeURIComponent(plan.id)}`, at: Date.parse(plan.updatedAt) || 0 });
   }
   return items;
@@ -56,6 +59,6 @@ export function siteMedia(planId: string, title: string, site: FileSite, placeho
   if (!config) return [];
   const images = config.images && typeof config.images === "object" ? Object.values(config.images as Record<string, unknown>) : [];
   const urls = [config.heroImageUrl, ...images].filter((url): url is string => typeof url === "string" && /^(https:\/\/|\/(?!\/))/.test(url) && !placeholder(url));
-  const name = title.trim() || "내 사업";
+  const name = stripBidiControls(title).trim() || "내 사업";
   return [...new Set(urls)].map((src, index) => ({ key: `${planId}:${index}`, src, title: `${name} 홈페이지 사진`, href: `/plan/homepage?planId=${encodeURIComponent(planId)}` }));
 }
