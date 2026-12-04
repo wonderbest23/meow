@@ -1,6 +1,8 @@
 import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
 import type { WorkCard } from "../work/checklist";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkRow, TalkTaskOutcome } from "./protocol";
+import { cleanAttachName, filesLine, type TalkFileMeta } from "./attach";
+import { cleanReactions } from "./reactions";
 
 /*
  * 자율 채팅의 대화 기록 — 이 기기(localStorage)에 사업별로 둔다. 서버 기록(TALK_HISTORY_ENABLED=1 · lib/talk/history.ts)이 켜져 있으면 화면이 열 때 서버 기록과 합친다(서버가 기준 — lib/talk/history-sync.ts).
@@ -77,19 +79,25 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
   return null;
 }
 
+function cleanFiles(raw: unknown): TalkFileMeta[] {
+  return (Array.isArray(raw) ? raw : []).flatMap((item): TalkFileMeta[] => { const file = (item ?? {}) as Record<string, unknown>; const name = cleanAttachName(file.name); return (file.kind === "image" || file.kind === "file") && name && typeof file.size === "number" && file.size >= 0 ? [{ kind: file.kind, name, size: Math.round(file.size) }] : []; }).slice(0, 20);
+}
+
 export function cleanTalkMessages(raw: unknown): TalkMessage[] {
   return (Array.isArray(raw) ? raw : []).flatMap((item): TalkMessage[] => {
     const message = (item ?? {}) as Record<string, unknown>;
     if (!str(message.id, 80) || (message.role !== "user" && message.role !== "assistant") || !str(message.text, 12_000) || typeof message.at !== "number") return [];
     const cards = (Array.isArray(message.cards) ? message.cards : []).map(cleanTalkCard).filter((card): card is TalkCard => Boolean(card)).slice(0, 4);
     const choices = (Array.isArray(message.choices) ? message.choices : []).filter((choice): choice is string => str(choice, 60) && choice.length > 0).slice(0, 5);
-    if (!message.text.trim() && !cards.length) return [];
+    if (!message.text.trim() && !cards.length && !(message.role === "user" && cleanFiles(message.files).length)) return [];
     const reported = (message.report ?? {}) as Record<string, unknown>;
     const report = message.role === "user" && str(reported.runId, 80) && /^[A-Za-z0-9_-]+$/.test(reported.runId) ? { runId: reported.runId } : null;
     const sendError = message.role === "user" && str(message.sendError, 200) && message.sendError.trim() ? message.sendError : null;
     const replied = (message.replyTo ?? {}) as Record<string, unknown>;
     const replyTo = str(replied.text, 200) && replied.text.trim() ? { text: replied.text, role: replied.role === "user" ? "user" as const : "assistant" as const } : null;
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}) }];
+    // 붙인 사진 · 파일은 이름 · 종류 · 크기만(손님 말에만) · 말풍선 반응(lib/talk/reactions.ts)
+    const files = message.role === "user" ? cleanFiles(message.files) : [], reactions = cleanReactions(message.reactions);
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}) }];
   }).slice(-TALK_KEEP);
 }
 
@@ -135,7 +143,7 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       : card.kind === "task" && card.outcome
       ? `(작업 결과: ${card.title} — ${card.outcome.line}${card.outcome.value ? ` · ${card.outcome.label ?? "결과"} ${card.outcome.value}` : ""})`
       : `(화면에 보여 준 카드: ${card.title}${card.kind === "task" ? " 값 요약" : card.kind === "confirm-plan" ? " 만들기 확인" : " 열기"})`);
-    const text = [message.text.trim(), ...shown].filter(Boolean).join("\n");
+    const text = [message.text.trim(), filesLine(message.files), ...shown].filter(Boolean).join("\n");
     return text ? [{ role: message.role, text }] : [];
   });
 }

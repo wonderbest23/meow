@@ -178,8 +178,8 @@ async function main() {
     assert.equal(hex(holder.color), hex(M.input.placeholder)); assert.equal(text["font-size"], px(M.input.text));
     assert.equal(send.width, px(M.input.circle)); assert.equal(send.height, px(M.input.circle)); assert.equal(send["border-radius"], "50%"); assert.equal(hex(send.background), hex(M.input.circleColor));
     assert.equal(plus["padding-left"], px(M.input.plusLeft), "+ 아이콘이 입력창 왼쪽에서 16"); assert.equal(box["padding-left"], "0");
-    assert.match(talk, /const submit = \(\) => \{ if \(!draft\.trim\(\)\) return;/, "글이 없으면 보내지 않는다");
-    assert.match(talk, /data-on=\{draft\.trim\(\) \? "" : undefined\}/, "글이 있을 때만 보내기 원이 켜진다");
+    assert.match(talk, /const submit = \(\) => \{ if \(!draft\.trim\(\) && !tray\.length\) return;/, "글도 첨부도 없으면 보내지 않는다");
+    assert.match(talk, /data-on=\{draft\.trim\(\) \|\| tray\.length \? "" : undefined\}/, "글(또는 고른 첨부)이 있을 때만 보내기 원이 켜진다");
     assert.match(talk, /data-multi=\{multi \? "" : undefined\}/, "여러 줄 상태");
     const multi = decl(talkCss, ".composer[data-multi]");
     assert.equal(multi["grid-template-areas"], '"text text text" "plus . send"', "여러 줄이면 글은 위 칸 꽉, + · 보내기는 아래 줄");
@@ -245,13 +245,16 @@ async function main() {
     assert.match(choiceTsx, /\{picked === option\.id && <Check className=\{styles\.check\}/, "고른 줄 오른쪽에 ✓");
   });
 
-  await rule("3-11 첨부(+) — 입력창 위 작은 상자(왼쪽 16 · 270 · r24 · 줄 58 · 아이콘 타일 40 · 글 17) · 우리에 있는 줄만(연결된 앱)", () => {
-    const box = decl(talkCss, ".attach"), row = decl(talkCss, ".attach a"), tile = decl(talkCss, ".attachTile");
+  await rule("3-11 첨부(+) — 입력창 위 작은 상자(왼쪽 16 · 270 · r24 · 줄 58 · 아이콘 타일 40 · 글 17) · 줄은 실측 순서, 앞 세 줄은 보내기 전 줄 · 말풍선 모양 실측 전에는 그리지 않는다", () => {
+    const box = decl(talkCss, ".attach"), row = decl(talkCss, ".attach a"), tile = decl(talkCss, ".attachTile"), button = decl(talkCss, ".attach button");
+    assert.equal(button["min-height"], px(M.attach.row)); assert.equal(button["font-size"], px(M.attach.text));
     assert.equal(box.left, px(M.attach.left)); assert.equal(box.width, `min(${px(M.attach.box)}, calc(100% - 32px))`); assert.equal(box["border-radius"], px(M.attach.radius)); assert.equal(hex(box.background), "#ffffff");
     assert.equal(row["min-height"], px(M.attach.row)); assert.equal(row["font-size"], px(M.attach.text)); assert.equal(tile.width, px(M.attach.tile)); assert.equal(tile.height, px(M.attach.tile));
     assert.match(talk, /<button type="button" className=\{styles\.plus\} aria-label="첨부"/, "입력창 왼쪽 +");
-    assert.match(talk, /href=\{agentConnectionsHref\(planId\)\}/, "연결된 앱 → 기존 '앱 · 서비스 연결' 화면");
-    assert.ok(!/type="file"|사진 · 동영상|카메라/.test(talk), "사진 · 카메라 · 파일은 받는 길이 없어 줄을 만들지 않는다(없는 건 냅둔다)");
+    const menu = read("app/plan/talk/TalkAttachMenu.tsx");
+    assert.match(menu, /href=\{agentConnectionsHref\(planId\)\}/, "연결된 앱 → 기존 '앱 · 서비스 연결' 화면");
+    assert.deepEqual([...menu.matchAll(/<\/span>([^<]+)<\/(?:button|Link)>/g)].map((hit) => hit[1]), M.attach.rows, "줄 글 · 순서(실측 3-11)");
+    assert.match(menu, /export const ATTACH_READY = false;/, "보내기 전 줄 · 말풍선 안 사진 · 파일 모양이 실측 대기라 앞 세 줄은 아직 그리지 않는다");
   });
 
   await rule("3-12 위로 올렸을 때만 '최신으로' 원 48", () => {

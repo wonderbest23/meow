@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { talkExtrasOn } from "../../../lib/talk/extras";
 import { talkPageGate } from "../../../lib/talk/server";
 import Talk from "./Talk";
 import { TalkLogin } from "./TalkLogin";
@@ -15,5 +16,5 @@ export const dynamic = "force-dynamic";
 export default async function TalkPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkLogin />; notFound(); }
-  return <Talk />;
+  return <Talk extras={talkExtrasOn(gate.operator)} />;
 }

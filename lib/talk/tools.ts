@@ -17,6 +17,7 @@ import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBu
 import { documentsCard, type TalkDocuments } from "./documents";
 import { detectPii, PII_LABEL } from "./pii";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
+import { stopWorkTool, type StopOutcome } from "./stop";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -57,7 +58,7 @@ export type TalkToolContext = {
    * 이번 차례의 기록(엔진이 만든다) — AI 가 말 없이 도구만 불렀을 때 화면에 보일 한 줄을 도구 결과에서 조립한다.
    * say: 도구가 한 일의 한 줄(저장했어요 · 카드의 한 줄 …) · question: 보기 칩에 딸린 질문 문장 · cards: 이번 차례에 낸 카드 수
    */
-  turn?: { say: string[]; question: string; cards: number };
+  turn?: { say: string[]; question: string; cards: number; /** 차례 끝에 늘 붙는 줄(멈춤 답의 완료형 — lib/talk/stop.ts) */ tail?: string[] };
   /**
    * 서버 브라우저 일(작업 서버) — 이 계정이 쓸 수 있을 때만 있다. start: 목표로 시작 · pending: 지금 돌고 있는 일의 대기 중인 승인 요청 · answer: 그 요청에 답을 넘긴다(먹었으면 true)
    * 어느 것도 본인확인 정보 · 금고 값을 주고받지 않는다
@@ -66,6 +67,8 @@ export type TalkToolContext = {
     start(spec: { goal: string; startUrl?: string; recipeId?: string; planId?: string }): Promise<{ ok: true; runId: string } | { ok: false; message: string }>;
     pending(): Promise<{ runId: string; request: Pick<AgentRequest, "id" | "kind" | "message" | "options"> } | null>;
     answer(runId: string, requestId: string, answer: RequestAnswer): Promise<boolean>;
+    /** 지금 돌고 있는 일을 멈춘다 — 돌고 있는 일이 있을 때만 있다(lib/talk/stop.ts) */
+    stop?(): Promise<StopOutcome>;
   };
   /** 본인확인 정보를 지금 맡을 수 있는가(작업 서버의 금고가 켜져 있는가) — 없으면 '모름'(입력 카드를 거치지 않고 화면에서 직접 인증) */
   identityAvailable?: () => Promise<boolean>;
@@ -357,6 +360,7 @@ export const TALK_TOOLS: TalkTool[] = [
       return { passed: true, note: "The work continues in the server browser. It is not finished yet." };
     },
   },
+  stopWorkTool,
   {
     name: "show_card", status: "ready", activity: "결과 꺼내는 중",
     when: "the founder wants to see something that already exists (the plan, the business direction, the task list)",
@@ -388,8 +392,8 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   {
     ...WORK_TOOL_SPECS.prepare_documents, status: "ready", activity: "서류 목록 만드는 중",
-    // 이 대화는 아직 붙여 넣은 글만 받는다(사진 · 파일 올리기 없음) — 언제 부르는지에 그것을 밝힌다
-    when: "the founder pastes a message from their tax accountant that asks for documents, or gives values for a document being prepared. Only pasted text can be read in this chat: if they mention a screenshot or a file, ask them to paste the text of the message",
+    // 붙여 넣은 글과 이번 말에 첨부한 사진 · 파일을 읽는다(lib/talk/attach.ts)
+    when: "the founder pastes or attaches (a screenshot, photo or file) a message from their tax accountant that asks for documents, or gives values for a document being prepared. Only what is pasted or attached in this message can be read",
     available: (context) => Boolean(context.documents),
     async run(context, input, callId) {
       const documents = context.documents;

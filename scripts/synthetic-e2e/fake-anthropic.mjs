@@ -54,6 +54,16 @@ function markdown(text = "") {
 const userText = content => (Array.isArray(content) ? content.map(block => block?.text ?? "").join("") : content);
 globalThis.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input?.url ?? String(input);
+  // 링크 미리보기(lib/talk/link-preview.ts) — 미리보기에서는 바깥에 나가지 않는다: 시험 이름 두 개의 공개 DNS 물음(공개 주소 · 사설 주소)과 시험 페이지만 가짜로 답한다
+  if (url.startsWith("https://cloudflare-dns.com/dns-query")) {
+    const ask = new URL(url), name = ask.searchParams.get("name"), type = ask.searchParams.get("type");
+    const address = { "link.preview.example": "93.184.215.14", "inside.preview.example": "10.0.0.8" }[name ?? ""];
+    if (address) return new Response(JSON.stringify({ Answer: type === "A" ? [{ type: 1, data: address }] : [] }), { headers: { "content-type": "application/dns-json" } });
+  }
+  if (url.startsWith("https://link.preview.example/")) {
+    const picture = url.includes("/with-image") ? `<meta property="og:image" content="https://link.preview.example/og.png">` : "";
+    return new Response(`<!doctype html><html><head><title>시험 페이지</title><meta property="og:title" content="링크 미리보기 시험 페이지(합성)">${picture}</head><body></body></html>`, { headers: { "content-type": "text/html; charset=utf-8" } });
+  }
   if (!url.startsWith("https://api.anthropic.com/")) return real(input, init);
   let body = {}; try { body = JSON.parse(init?.body ?? "{}"); } catch {}
   let schema = body.output_config?.format?.schema;
@@ -200,7 +210,10 @@ function talkScript(body, system) {
   const results = last.filter(block => block?.type === "tool_result");
   // 사업 상태 블록은 이번 손님 말 앞에 붙어 온다 — 도구 결과를 받은 걸음에서는 그 앞의 손님 말에서 찾는다
   const asked = [...(body.messages ?? [])].reverse().find(message => message.role === "user" && blocksOf(message).some(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태")));
-  const askedBlocks = blocksOf(asked), state = String(askedBlocks[0]?.text ?? ""), said = String(askedBlocks.at(-1)?.text ?? "").trim();
+  // 사진 · 파일 블록(lib/talk/attach.ts)이 사업 상태 앞에 올 수 있다 — 상태는 그 글 블록, 손님 말은 그 뒤 글 블록(첨부만 보낸 말이면 없다)
+  const askedBlocks = blocksOf(asked), stateAt = askedBlocks.findIndex(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태"));
+  const state = String(askedBlocks[stateAt]?.text ?? askedBlocks[0]?.text ?? ""), said = String(askedBlocks.slice(stateAt + 1).filter(block => block?.type === "text").at(-1)?.text ?? "").trim();
+  const sentFiles = askedBlocks.slice(0, Math.max(0, stateAt)).filter(block => block?.type === "image" || block?.type === "document" || block?.type === "text");
   // 칸 이름표(읽어 넣는 자리) — 손님 말에 그 칸 이름의 낱말이 가장 많이 든 칸에 그 말의 값만 넣는다. 묻는 목록이 아니다
   const keysFrom = text => ((text.split("[save_facts 칸 이름]\n")[1] ?? "").split("\n")[0]).split(", ").map(pair => pair.split("=")).filter(([key, label]) => key && label).map(([key, label]) => ({ key, words: label.split(/\s+/).filter(word => word.length >= 2) }));
   const factOf = (text, keys) => {
@@ -244,6 +257,9 @@ function talkScript(body, system) {
       if (docs.input.board) return { text: (docs.out.made_now ?? []).length ? `${docs.out.made_now.join(", ")}, 알려 주신 값으로 만들었어요. 카드에서 묶음을 받을 수 있어요${mark}.` : `아직 바뀐 것이 없어요${mark}.`, calls: [] };
       return { text: `요청 글에서 서류 ${(docs.out.documents ?? []).length}개를 찾았어요.${need.length ? ` ${need.join(", ")}은(는) 내용을 알려 주시면 만들어 드릴게요.` : ""}${mark}`, calls: [] };
     }
+    // 말로 멈추기 — 멈췄으면 엔진이 차례를 끝낸다(여기 오지 않는다). 멈추지 못했으면 멈췄다고 말하지 않는다
+    const stopped = done.find(item => item.name === "stop_work");
+    if (stopped) return { text: `이미 끝난 일이라 멈출 것이 없어요${mark}.`, calls: [] };
     const answered = done.find(item => item.name === "answer_request");
     if (answered) return { text: answered.out.passed ? (/decline|dismiss/.test(String(answered.input.answer)) ? `알겠어요. 그건 하지 않을게요${mark}.` : `알겠어요. 이어서 할게요${mark}.`) : `지금은 기다리고 있는 요청이 없어요${mark}.`, calls: [] };
     const plan = done.find(item => item.name === "make_plan");
@@ -265,6 +281,10 @@ function talkScript(body, system) {
   // 본인확인 정보 — 값은 대화에 오지 않는다. 맡겼다는 말이면 서버가 일하는 동안 남은 질문을 잇고, 지워 달라면 지운다
   if (/^본인정보를맡겼어요/.test(packed)) return { text: `네, 받았어요. 서버에서 진행할게요. 카카오톡 알림이 오면 승인만 해 주세요${mark}.`, calls: [] };
   if (/본인정보/.test(packed) && /지워|삭제/.test(packed)) return { text: "", calls: [{ name: "forget_identity", input: {} }] };
+  // 말로 멈추기 — 돌고 있는 일이 있고 멈춰 달라는 말이면 한 줄(앞으로 할 일) 뒤 stop_work. 멈춘 것 · 닫은 것 · 안 할 것은 서비스가 붙인다
+  if (state.includes("[돌고 있는 일]") && /멈춰|그만|중단|취소해/.test(packed)) return { text: `네, 바로 멈출게요${mark}.`, calls: [{ name: "stop_work", input: {} }] };
+  // 사진 · 파일을 받았다 — 무엇을 받았는지만 말한다(가짜 AI 는 그림을 읽지 못한다)
+  if (sentFiles.length) { const images = sentFiles.filter(block => block.type === "image").length, files = sentFiles.length - images; return { text: `${[images ? `사진 ${images}장` : "", files ? `파일 ${files}개` : ""].filter(Boolean).join(", ")}을 받았어요${mark}.`, calls: [] }; }
   // 대기 중인 승인 요청 — 손님 말이 그 요청의 답이면 넘긴다(요청이 없으면 넘기지 않는다)
   const waiting = (state.match(/\[대기 중인 승인 요청\] (login|otp|browser|approve|choice) · "([^"]*)"/) ?? []).slice(1);
   if (waiting.length) {
