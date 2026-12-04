@@ -10,13 +10,14 @@ import { TALK_LIMITS } from "./config";
  * 안전장치(scripts/talk-engine.test.ts):
  *   걸음 상한   한 번의 손님 말에 model 을 maxSteps 번까지만 부른다. 닿으면 정직하게 멈춘다고 말하고 끝낸다
  *   도구        표에 없는 도구 · 자리만 있는 도구 · 읽지 못한 입력은 실행하지 않고 오류 결과로 답한다. 거절 · 잘림으로 끝난 걸음의 도구도 실행하지 않는다
- *   차례 끝     보기 칩(ends)을 부르면 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다
+ *   차례 끝     보기 칩(ends)을 부르면 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다. 일 시작(start_work)은 시작됐을 때 차례가 끝난다 — 뒤에 덧말 · 설정 질문 걸음이 없다(scripts/talk-flow.test.ts)
  *   활동 한 줄   AI 를 부르기 전에 activity(thinking), 도구를 실행하기 직전에 activity(tool, 그 도구 표 줄의 쉬운 한국어)가 먼저 나간다. done 뒤에는 나가지 않는다
  *   말 먼저     차례가 끝났는데 보인 말이 없으면 도구가 한 일에서 한 줄을 조립해 보인다(AI 를 더 부르지 않는다). 보기 칩은 카드와 겹치지 않고, 같은 보기를 잇달아 내지 않는다
  *   대화 기록   손님 기기에서 온 글만 쓴다(도구 부름 · 생각 블록은 걸음 사이에만 그대로 돌려주고 손님 말을 넘어 남기지 않는다). 개인 식별 정보 모양은 가려 보낸다
  */
 export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void }) => Promise<ToolTurnResult>;
-export type TalkTurnInput = { message: string; history: TalkHistoryTurn[]; state: string };
+/** fallback: AI 가 아무 말도 하지 않고 끝났을 때 대화에 나갈 한 줄(결과 차례 — lib/talk/report.ts). 말했으면 붙이지 않는다 */
+export type TalkTurnInput = { message: string; history: TalkHistoryTurn[]; state: string; fallback?: string };
 export type TalkTurnDeps = { model: TalkModel; system: string; tools: readonly TalkTool[]; context: TalkToolContext; maxSteps: number };
 export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: string[] };
 
@@ -30,7 +31,7 @@ export function talkMessages(input: TalkTurnInput): TurnMessage[] {
 }
 
 export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Promise<TalkTurnResult> {
-  const { context } = deps, turn = (context.turn = { say: [], question: "", cards: 0 });
+  const { context } = deps, turn = (context.turn = { say: input.fallback ? [input.fallback] : [], question: "", cards: 0 });
   // 카드를 냈는지 센다(보기 칩이 카드와 겹치지 않게) — 도구는 context.emit 으로 낸다
   const send = context.emit;
   const emit = (context.emit = (event) => { if (event.type === "card") turn.cards += 1; send(event); });
@@ -43,7 +44,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     const line = [[...new Set(turn.say.filter(Boolean))].join(" "), turn.question].filter(Boolean).join("\n\n");
     if (line) { spoke = true; emit({ type: "text", text: line }); }
   };
-  const tools = readyTools(deps.tools), definitions = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
+  const tools = readyTools(deps.tools, context), definitions = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
   const messages = talkMessages(input), toolCalls: string[] = [];
   let spoke = false;
   for (let step = 1; step <= deps.maxSteps; step++) {
@@ -74,7 +75,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       toolCalls.push(call.name);
       // 지금 하는 일 한 줄 — 도구 표의 쉬운 한국어(AI 가 지은 말도, 도구 영문 이름도 아니다)
       emit({ type: "activity", state: "tool", label: tool.activity });
-      try { reply(await tool.run(context, call.input, call.id)); if (tool.ends) ended = true; }
+      // 차례 끝 — 보기 칩은 늘, 일 시작은 시작했을 때만(도구가 결과를 보고 정한다). 끝난 뒤에는 덧말 걸음이 없다(같은 말 두 번 · 끼어드는 질문 없음)
+      try { const out = await tool.run(context, call.input, call.id); reply(out); if (typeof tool.ends === "function" ? tool.ends(out) : tool.ends) ended = true; }
       catch { reply({ error: "the tool failed - say you could not do it right now" }, true); }
     }
     if (ended) { speakIfSilent(); emit({ type: "done", reason: "asked", steps: step }); return { reason: "asked", steps: step, toolCalls }; }

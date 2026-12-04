@@ -20,6 +20,7 @@ import { TextArea } from "../../../components/app-field";
 import { SettingsAvatar, SettingsCard, SettingsHeader, SettingsHelpLink, SettingsRow, SettingsSection } from "../../../components/settings-row";
 import { PLAN_VIEW_ALL } from "../MobileTabBar";
 import { DeleteAccountRow, LogoutRow } from "./AccountActions";
+import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
 
 /*
  * /plan/me — 마이페이지.
@@ -274,6 +275,11 @@ export default function PlanMePage() {
           })}
         </SettingsCard>
         {refundMessage && <p className={styles.refundMessage} role="status">{refundMessage}</p>}
+      </SettingsSection>
+
+      {/* AI 국외 이전 동의 철회 · 다시 동의 — 모든 손님(내 설정 /plan/my 는 지금 운영자만 열린다) */}
+      <SettingsSection id="me-privacy" title="개인정보">
+        <AiConsentRow />
       </SettingsSection>
 
       <SettingsSection id="me-danger" title="계정 정리">

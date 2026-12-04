@@ -52,7 +52,8 @@ for (const gone of ["다시 생성 10회 추가", "다시 생성 추가 횟수�
 // 오픈 범위(2026-10-08): 팔지 않는 상품(AI 수정 토큰·맞춤 홈페이지 제작)은 판매 목록에 없다. 토큰 묶음은 이름으로 본다
 for (const closed of ["홈페이지 AI 수정 토큰 20만", "맞춤 홈페이지 제작", "홈페이지 AI 수정 토큰, 맞춤 홈페이지 디자인"]) assert.ok(!businessText.includes(closed), closed);
 const ai = createLegalDocument("ai", complete);
-assert.ok(ai.sections.some((section) => section.items?.some((item) => item.includes("미국, 대한민국"))));
+// AI 처리 국가는 업체 표(AI_TRANSFER_RECIPIENTS)의 확인된 값 — 동의 카드와 같은 자료(scripts/ai-transfer-consent.test.ts)
+assert.ok(ai.sections.some((section) => section.items?.some((item) => item.includes("처리 국가: 미국"))));
 const privacy = createLegalDocument("privacy", complete);
 assert.ok(privacy.sections.some((section) => section.title.includes("개인정보")));
 const privacyText = JSON.stringify(privacy);
@@ -118,7 +119,7 @@ assert.equal(formatRoadAddress("서울특별시 테스트구 테스트로 1"), "
 const rawSettings = { ...complete, overseasCountries: "usa, singapore", infrastructureCountries: "usa", businessAddress: "서울특별시 마포구 독막로6길9" };
 const rawAi = JSON.stringify(createLegalDocument("ai", rawSettings));
 const rawPrivacy = JSON.stringify(createLegalDocument("privacy", rawSettings));
-assert.ok(rawAi.includes("처리 국가: 미국, 싱가포르") && !/usa|singapore/i.test(rawAi), "AI notice shows Korean country names");
+assert.ok(rawAi.includes("처리 국가: 미국") && !/usa|singapore/i.test(rawAi), "AI notice shows Korean country names");
 assert.ok(!/국가: usa|국가 usa/i.test(rawPrivacy), "privacy policy shows Korean country names");
 assert.ok(JSON.stringify(createLegalDocument("business", rawSettings)).includes("독막로6길 9"), "business info spaces the building number");
 assert.ok(!rawAi.includes("로고 이미지 생성"), "the closed logo-image feature is not mentioned");
