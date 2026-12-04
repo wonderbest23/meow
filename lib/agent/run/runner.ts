@@ -498,7 +498,7 @@ export class AgentRun {
             if (saved === "skipped") summary = "이 사이트는 로그인 상태를 저장하지 않아요. 쓸 때마다 직접 로그인해 주세요";
             else this.record("system", "로그인 상태를 안전하게 저장했어요");
           }
-          this.data.result = { summary, label: action.result?.label, value: action.result?.value };
+          this.data.result = { summary, label: action.result?.label, value: action.result?.value, ...(action.compare ? { compare: action.compare } : {}) };
           await this.finish("done", null); break;
         }
         if (action.kind === "fail") { await this.finish("failed", action.reason); break; }

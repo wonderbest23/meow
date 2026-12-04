@@ -7,6 +7,7 @@
  * 카드는 도구 결과로만 생긴다(AI 가 말로 단추를 지어내지 않는다). 카드마다 제목 · 한 줄 · 단추 하나.
  */
 import type { WorkCard } from "../work/checklist";
+import type { TalkCompare } from "./compare";
 
 export type TalkRow = { label: string; value: string; guess?: boolean };
 export type TalkCard =
@@ -38,7 +39,9 @@ export type TalkCard =
   /** 끝난 서버 브라우저 카드(화면 넘겨받기) — 화면이 남긴다. '만료' 모양(흐린 썸네일 · 흰 알약)으로 남는다(명세 10 §4-3). 썸네일은 저장하지 않는다. line = 넘겨받을 때의 안내 한 줄 */
   | { kind: "browser"; id: string; title: string; line: string; emoji?: string }
   /** 전화 대행 카드 — 도구 place_call 이 낸다(lib/phone/tool.ts). 승인 카드로 그리고, 답과 통화 진행은 화면이 적어 둔다(lib/talk/call-card.ts — chosen · live · ended) */
-  | TalkCallCard;
+  | TalkCallCard
+  /** 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것이면 작업 서버 자료로 코드가 만든다(AI 말이 아니다 — lib/talk/compare.ts · 참고 앱 실측 명세 16 §2) */
+  | { kind: "compare"; id: string; title: string; line: string; compare: TalkCompare };
 export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; ended?: { outcome: string; at: number } };
 export type TalkResultKind = "plan" | "direction" | "tasks";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };

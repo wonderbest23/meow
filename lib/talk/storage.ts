@@ -1,6 +1,7 @@
 import { callCardHistory, cleanCallCard } from "./call-card";
 import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
 import type { WorkCard } from "../work/checklist";
+import { compareCard } from "./compare";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkRow, TalkTaskOutcome } from "./protocol";
 
 /*
@@ -47,6 +48,8 @@ function cleanWorkCard(raw: unknown): WorkCard | null {
 export function cleanTalkCard(raw: unknown): TalkCard | null {
   const card = (raw ?? {}) as Record<string, unknown>;
   if (!str(card.id, 120) || !str(card.title, 80) || !str(card.line, 300)) return null;
+  // 비교 카드 — 저장소의 자료도 처음처럼 다시 거른다(https 주소만 · 길이 · 상한)
+  if (card.kind === "compare") return compareCard(card.compare, card.id);
   if (card.kind === "work") {
     // 일 카드 — 시작 주소는 https 만, 작업 번호 · 설명서 이름은 글자 모양만 받는다(저장소의 값으로 다른 곳에 붙지 않게)
     if (!str(card.goal, 300) || !card.goal) return null;
@@ -134,6 +137,8 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       ? `(화면 넘겨받기 카드: ${card.title} — 끝남)`
       : card.kind === "call"
       ? callCardHistory(card)
+      : card.kind === "compare"
+      ? `(비교 카드: ${card.title} — ${card.compare.rows.map((row) => `${row.name} ${row.value}`).join(" · ") || card.compare.items.map((item) => item.name).join(" · ")})`
       : card.kind === "documents"
       ? `(서류 목록 board ${card.card.boardId}: ${card.title} — ${card.line}${documentsAsk(card.card)})`
       : card.kind === "task" && card.outcome

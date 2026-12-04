@@ -11,6 +11,7 @@ import { autoVault, koreaToday, VAULT_INPUT, withTyped } from "../vault";
 import { liveVaultRows } from "../vault-api";
 import type { SealedStore } from "../vault-sealed/store";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
+import { cleanCompare } from "../../talk/compare";
 import { dailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
 
@@ -149,7 +150,7 @@ function publicState(json: Record<string, unknown>, runId: string): PublicRunSta
     activity: cleanActivity(state.activity), request: cleanRequest(state.request), requests: Array.isArray(state.requests) ? state.requests.map(cleanRequest).filter((item): item is AgentRequest => item !== null).slice(-20) : [],
     steps: Array.isArray(state.steps) ? state.steps.map((step) => ({ n: Number(step.n), at: Number(step.at), by: step.by, text: String(step.text ?? "") })) : [],
     handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}), ...(state.handoff.approve && typeof state.handoff.approve.app === "string" ? { approve: { app: state.handoff.approve.app.slice(0, 20) } } : {}) } : null,
-    result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}) } : null,
+    result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}), ...(cleanCompare(state.result.compare) ? { compare: cleanCompare(state.result.compare) } : {}) } : null,
     ended: state.ended ? String(state.ended) : null, startedAt: Number(state.startedAt ?? 0), endedAt: state.endedAt == null ? null : Number(state.endedAt),
   };
 }

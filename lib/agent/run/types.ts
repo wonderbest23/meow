@@ -30,7 +30,8 @@ export type AgentAction =
   | { kind: "ask_human"; reason: HumanReason; message: string }
   /** 손님에게 보기 가운데 하나를 고르게 한다(승인 요청 카드의 choice) — 고른 보기가 다음 걸음의 지난 일로 돌아온다 */
   | { kind: "ask_choice"; question: string; options: string[] }
-  | { kind: "done"; summary: string; result?: { label: string; value: string } }
+  /** compare: 여러 개를 견준 결과(이름 · 값 · 상품 주소 · 그림) — 받는 쪽(lib/talk/compare.ts cleanCompare)이 다시 거른다 */
+  | { kind: "done"; summary: string; result?: { label: string; value: string }; compare?: unknown }
   | { kind: "fail"; reason: string };
 
 /** 화면에서 누르거나 입력할 수 있는 것 하나 — 드라이버가 읽어 준다. 안전 검사(guard)가 두뇌 말을 믿지 않고 이것으로 판단한다 */
@@ -176,7 +177,7 @@ export type RunState = {
   /** 사람이 필요한 순간 — needs_human 일 때만. request 에서 만들어진다(요청 장부를 모르는 예전 화면이 읽는다) */
   handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean; /** 손님이 방금 같은 까닭으로 마쳤다고 했는데 아직 끝나지 않아 다시 넘겼다 */ retry?: boolean; /** 화면에서 할 일이 없다 — 손님은 휴대폰의 이 앱에서 승인만 하고 [인증했어요]를 누른다(화면을 펼치지 않는다) */ approve?: { app: string } } | null;
   /** 끝났을 때 — 한 일 요약과 결과(접수 번호 등) */
-  result: { summary: string; label?: string; value?: string } | null;
+  result: { summary: string; label?: string; value?: string; compare?: unknown } | null;
   /** 실패 · 중지 까닭(쉬운 말) */
   ended: string | null;
   startedAt: number;

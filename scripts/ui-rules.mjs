@@ -20,6 +20,7 @@
  *      '대화' 입구는 한 화면에 한 벌 — 대화 틀(탭 줄 · ☰ 서랍)에는 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 없고, 기존 화면에서는 ⑧ 의 프로필 시트 줄이 입구다.
  *      375px 에 더해 412px(참고 앱과 같은 폭)에서도 넘침을 본다.
  *   ⑪ 대화 카드(자율 채팅) — 참고 앱 화면을 픽셀로 잰 값과 실제 계산된 값이 같다(확인 화면 /dev/talk-cards · scripts/approval-card.test.ts · scripts/talk-cards.test.ts).
+ *   ⑯ 비교 카드 — 참고 앱 캡처 16-3 의 값(묶음 · 표 · 상품 줄 64 · 74 · › 18)과 계산된 값이 같다(/dev/talk-cards · scripts/ui-rules-compare-card.mjs · scripts/talk-compare-card.test.ts). 375 · 412px.
  *      승인 카드: 모서리 28 · 단추 높이 44 · 사이 8 · 색 / 선택지 카드: 회색 묶음 r22 · 흰 줄 40 r14 · 사이 4 · 번호 칸 24 / 서버 브라우저 카드: 회색 r22 · 썸네일 321:158 · 검정 [열기] 42 · 만료 모양
  *   ⑫ 아래 탭 줄 5칸(2026-12-04 21시 사장님: "… 구조 하단바도 그렇고 다 가져와") — 대화 · 둘러보기 · 사람 · 보관함 · 나 순서 · 칸 72 × 5 가운데 · 지금 화면 칸만 검정(⑨ 의 탭 검사가 다섯 화면 모두에서).
  *   ⑬ 사람(/plan/people) · 보관함(/plan/files) 화면은 참고 앱 실측값 그대로(lib/talk/measured.json people · files · createSheet — 소스 쪽은 scripts/five-tabs-measured.test.ts):
@@ -36,6 +37,7 @@
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
+import { compareCardRule } from "./ui-rules-compare-card.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -1089,6 +1091,7 @@ try {
         }).catch(() => null);
         want(pressed && pressed.before === 0 && pressed.after.length === 1 && pressed.after[0] === "브라우저를 다시 열어 줘" && pressed.disabled, `브라우저 카드 만료: [다시 열기]를 세 번 눌러 손님 말이 하나('브라우저를 다시 열어 줘')가 아니거나 누른 뒤에도 눌려요 — ${JSON.stringify(pressed)}`);
       }
+      await compareCardRule(page, BASE, width, mobile, violations, check); // 규칙 ⑯ 비교 카드(scripts/ui-rules-compare-card.mjs)
     }
     /*
      * 둘러보기(/plan/explore) · 내 설정(/plan/my) · 그 하위 화면 — 자율 채팅과 같은 문(운영자 계정 syn-1). 휴대폰은 375 · 412px 둘 다, PC 는 틀 안 430px. 넘침에 더해:

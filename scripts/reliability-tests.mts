@@ -108,6 +108,7 @@ suites.push("work-parts");
 suites.push("talk-explore-start", "talk-work-tool");
 suites.push("agent-general", "talk-general", "talk-flow", "talk-send");
 suites.push("talk-frame-measured", "five-tabs-measured");
+suites.push("talk-compare-card");
 suites.push("agent-autonomy");
 suites.push("agent-handover");
 suites.push("agent-live-input");
