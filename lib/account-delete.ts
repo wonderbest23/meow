@@ -9,17 +9,20 @@ import { getServerSupabase } from "./persistence";
 import { disconnectProjectDomains } from "./plan-builder/plan-homepage-cleanup";
 import { removeTalkHistoryRows } from "./talk/history-supabase";
 import { removeTalkMemoryRows } from "./talk/memory-supabase";
+import { removeScheduleRows } from "./schedule/delete";
+import { removePushDeviceRows } from "./push/devices";
 
 /**
  * 회원 탈퇴 — 개인정보처리방침의 기준을 그대로 따른다.
  *
  * 지우는 것: 로그인 계정, 플랜(답변·본문), 프로젝트, 상담 내역, 추천 선호, 실행형 에이전트 금고(저장한 사이트 로그인 상태),
- *   실행형 에이전트 계정별 표 6개(자율 단계 · 서류 상황판 · 작업 알림 4개 — lib/agent/work-rows-delete.ts).
+ *   실행형 에이전트 계정별 표 6개(자율 단계 · 서류 상황판 · 작업 알림 4개 — lib/agent/work-rows-delete.ts),
+ *   예약 작업 · 앱 안 알림 · 먼저 하는 제안 표 7개(lib/schedule/delete.ts), 알림 받을 기기(push_devices — lib/push/devices.ts).
  * 남기는 것: 결제·환불 기록 — 전자상거래법상 보존 의무가 있어 삭제할 수 없다.
  *   대신 계정 식별자(owner_id)를 끊어 사람과 연결되지 않게 분리한다.
  */
 export interface AccountDeleteResult {
-  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentWork?: Record<string, number> };
+  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentWork?: Record<string, number>; schedules?: Record<string, number>; pushDevices?: number };
   keptForLegalRetention: { paymentOrders: number; refundRequests: number };
 }
 
@@ -91,6 +94,10 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await removeTalkHistoryRows(supabase, ownerHash);
     // 4-3) 자율 채팅 기억(에피소드) — 그 계정 기억을 지운다. 표가 없으면(적용 전) 건너뛰고, 그 밖의 오류는 던진다
     await removeTalkMemoryRows(supabase, ownerHash);
+    // 4-4) 예약 작업 · 앱 안 알림 · 먼저 하는 제안(실행 기록 → 예약 → 절차 순서) — 표가 없으면 건너뛰고, 그 밖의 오류는 던진다(lib/schedule/delete.ts)
+    result.deleted.schedules = await removeScheduleRows(supabase, ownerHash);
+    // 4-5) 알림 받을 기기(웹 푸시) — 계정이 지워지면 표가 따라 지우지만, 계정 삭제가 실패해도 먼저 지운다(lib/push/devices.ts)
+    result.deleted.pushDevices = await removePushDeviceRows(supabase, userId);
 
     /*
      * 5) 결제·환불 — 법정 보존 대상이라 지우지 않는다.
