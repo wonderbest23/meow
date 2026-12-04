@@ -1,0 +1,45 @@
+"use client";
+
+import { useState } from "react";
+import { Check } from "lucide-react";
+import type { AnswerResult } from "./agent-request-card";
+import styles from "./agent-choice-card.module.css";
+
+/*
+ * 선택지 카드(자율 채팅) — 참고 앱 화면을 재서 그대로 그린다(저장소 밖 명세 10 §4-2). 실측에 없는 것은 새로 만들지 않는다.
+ *   회색 묶음 안에 질문(카드 안 — 승인 카드와 다르다) + 번호 칸이 붙은 흰 줄들. 확인 단추 · 다른 단추가 없다.
+ *   누르면 곧바로 고른 것이 되고(onChoose — 서버가 못 받았으면 되돌리고 까닭 한 줄), 받아지면 onDone → 부르는 쪽이 손님 말풍선(고른 보기 글)을 붙이고 이 카드를 대화 기록으로 남긴다.
+ *   고른 뒤: 고른 줄만 흰 + 오른쪽 ✓, 나머지 줄은 흐려지고 더는 못 누른다.
+ * chosen 을 주면 이미 고른 모양(대화 기록에 남은 카드)으로만 그린다.
+ */
+export type ChoiceOption = { id: string; label: string };
+export type ChoiceView = { question: string; options: ChoiceOption[] };
+
+export function AgentChoiceCard({ view, chosen, onChoose, onDone }: { view: ChoiceView; chosen?: string; onChoose?(optionId: string): Promise<AnswerResult>; onDone?(optionId: string): void }) {
+  const [mine, setMine] = useState<string | null>(null);
+  const [why, setWhy] = useState("");
+  const picked = chosen ?? mine;
+
+  async function choose(optionId: string) {
+    if (picked || !onChoose) return;
+    // 누르는 즉시 고른 모양 — 서버가 받지 못했으면 되돌리고 까닭을 보인다
+    setMine(optionId); setWhy("");
+    const result = await onChoose(optionId).catch((): AnswerResult => ({ ok: false, why: "연결이 고르지 않아 답을 전하지 못했어요. 다시 눌러 주세요." }));
+    if (!result.ok) { setMine(null); setWhy(result.why); return; }
+    onDone?.(optionId);
+  }
+
+  return <section className={styles.card} data-agent-choice="" data-agent-request="choice" data-answered={picked ? "" : undefined}>
+    <p className={styles.question}>{view.question}</p>
+    <ol className={styles.rows}>
+      {view.options.map((option, index) => <li key={option.id}>
+        <button type="button" disabled={Boolean(picked)} data-chosen={picked === option.id ? "" : undefined} data-agent-choice-option={option.id} onClick={() => void choose(option.id)}>
+          <span className={styles.no} aria-hidden="true">{index + 1}</span>
+          <span className={styles.label}>{option.label}</span>
+          {picked === option.id && <Check className={styles.check} size={18} aria-label="고름" />}
+        </button>
+      </li>)}
+    </ol>
+    {why && <p className={styles.why} role="alert">{why}</p>}
+  </section>;
+}

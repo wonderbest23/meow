@@ -12,13 +12,15 @@ import { takeTalkOpen } from "../../../lib/talk/explore-start";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "../../../lib/talk/protocol";
 import { rewindTo } from "../../../lib/talk/rewind";
+import { keptPlace } from "../../../lib/talk/kept-place";
 import type { TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
-import type { AgentRunLine } from "../../../components/agent-run-card";
+import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
+import { approvalSaid } from "../../../lib/agent/run/approval";
 import { AppButton } from "../../../components/app-button";
-import { TalkCardView, type WorkPatch } from "./TalkCards";
+import { rememberApprovalThumb, TalkCardView, type WorkPatch } from "./TalkCards";
 import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
@@ -36,7 +38,7 @@ import styles from "./talk.module.css";
  *                 서버가 거절했으면(한도 · 동의 안 함) 다시 보내도 같으니 말풍선을 거두고 쓴 말은 입력창으로, 까닭은 같은 띠에.
  *   입력창        48 알약 [+][글][검정 원] — 글이 있을 때만 보낸다. 여러 줄이면 위로 커지고 + · 원은 아래 줄. 답을 기다리는 동안에도 열려 있고, 보낸 말은 줄을 선다.
  *   첫 대화       빈 화면 · 예시 칩 대신 대화 맨 위에 인사 → 할 수 있는 일 → '어디까지 알아서 할까요' 선택지(lib/talk/intro.ts · TalkFirst).
- *   카드          결과물 · 확인 · 작업 · 서류 카드는 대화 사이에 낀다(카드 생김새는 TalkCards). 결과물은 아래에서 올라오는 시트로 열리고 입력창은 남는다.
+ *   카드          결과물 · 확인 · 작업 · 서류 카드는 대화 사이에 낀다(카드 생김새는 TalkCards). 서버 일의 승인 · 선택지 · 서버 브라우저 카드는 components/agent-*-card.tsx(명세 09 §5-1 · 10 §4). 결과물은 아래에서 올라오는 시트로 열리고 입력창은 남는다.
  *   다시 들어오면 지난 대화(이 기기) + "여기까지 했어요 / 다음은 ○○" 한 줄 + 단추 하나.
  * 실측 없는 값(지금 동작 유지): 다시 보내 보는 간격 5초 · '최신으로' 원의 자리 · 여러 줄 한계(5줄).
  * 대화 기록은 이 기기에 사업별로 둔다(lib/talk/storage.ts). 서버 기록이 켜져 있으면(/api/talk/history) 열 때 받아 합친다 — 서버가 기준, 기기에만 있는 말 · 더 나아간 일 카드는 올린다(lib/talk/history-sync.ts).
@@ -374,6 +376,33 @@ function Conversation() {
     void pump();
   }, [pump, update]);
 
+  /*
+   * 승인 카드에 답이 받아졌다(참고 앱 실측 §4) — 그 카드를 '답한 승인 카드'(회색 + ✓, 질문 말풍선 그대로)로 대화에 남기고, 고른 뜻을 손님 말풍선으로 하나 더한다.
+   * 이 말풍선은 AI 에게 보내지 않는다(답은 이미 작업 서버가 받았다 — 같은 답을 AI 가 또 넘기지 않게, 말 한 번 값이 들지 않게). 다음 차례의 지난 대화에는 들어간다.
+   * 작업 서버가 받은 말이라 '읽음'을 붙인다. 썸네일은 이 기기 메모리에만(rememberApprovalThumb).
+   */
+  const approved = useCallback((card: AgentApproved) => {
+    const at = Date.now(), cardId = uid(), said: TalkMessage = { id: uid(), role: "user", text: approvalSaid(card.verb, card.chosen), at: at + 1 };
+    if (card.thumb) rememberApprovalThumb(cardId, card.thumb);
+    const kept: TalkCard = { kind: "approval", id: cardId, title: card.title, line: "", ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), pairs: card.pairs ?? [], verb: card.verb, question: card.question, chosen: card.chosen };
+    update((current) => [...current, { id: uid(), role: "assistant", text: "", at, cards: [kept] }, said]);
+    setSeen(said.id); stick.current = true;
+  }, [update]);
+  /*
+   * 선택지 카드에 답이 받아졌다 · 화면 넘겨받기가 끝났다(참고 앱 실측 명세 10 §4-2 · §4-3) — 그 카드를 대화 기록에 남긴다.
+   * 선택지면 고른 보기 글을 손님 말풍선으로 하나 더한다(승인 카드와 같이 AI 에게는 보내지 않는다 — 답은 이미 작업 서버가 받았다). 브라우저 카드는 '만료' 모양으로만 남는다.
+   */
+  const kept = useCallback((card: AgentKept) => {
+    const at = Date.now(), cardId = uid();
+    const said: TalkMessage | null = card.kind === "choice" ? { id: uid(), role: "user", text: card.options.find((option) => option.id === card.chosen)?.label ?? "", at: at + 1 } : null;
+    if (card.kind === "browser" && card.thumb) rememberApprovalThumb(cardId, card.thumb);
+    const view: TalkCard = card.kind === "choice" ? { kind: "choice", id: cardId, title: card.title, line: "", question: card.question, options: card.options, chosen: card.chosen } : { kind: "browser", id: cardId, title: card.title, line: card.line, ...(card.emoji ? { emoji: card.emoji } : {}) };
+    // 넘겨받기가 끝난 그 순간 결과 차례가 먼저 줄을 섰을 수 있다 — 카드는 그 앞에(카드 → AI 의 결과 말 순서, lib/talk/kept-place.ts)
+    update((current) => { const place = keptPlace(current); return [...current.slice(0, place), { id: uid(), role: "assistant", text: "", at, cards: [view] }, ...(said?.text ? [said] : []), ...current.slice(place)]; });
+    if (said?.text) setSeen(said.id);
+    stick.current = true;
+  }, [update]);
+
   const empty = ready && !messages.length;
   const last = messages.at(-1);
   // 다시 들어와 이어 하기 줄이 보일 때는 그 단추 하나만(보기 칩은 이어 하면 다시 나온다)
@@ -405,8 +434,8 @@ function Conversation() {
     if (to !== index) { movedOut.add(card.id); moved.set(messages[to].id, [...(moved.get(messages[to].id) ?? []), card]); }
   } });
   const cardView = (card: TalkCard) => {
-    const node = <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} />;
-    return card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{node}</div> : node;
+    const view = <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} />;
+    return card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
   };
   /** 손님 말에서 되돌리기를 고를 수 있는가 — 그 뒤에 대화가 있고 답을 기다리는 중이 아닐 때. 확인 문구를 돌려준다 */
   const rewindAsk = (id: string) => (waiting.length || streaming ? undefined : rewindTo(messages, id)?.confirm);

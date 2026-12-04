@@ -1,0 +1,45 @@
+/*
+ * 승인 카드 — 값은 참고 앱 실측(저장소 밖 명세 09 §2~4 · §5-1 픽셀로 다시 잰 값, 1dp ≈ 1px · sp ≈ px). 새로 지은 값은 없다.
+ *   카드     흰 바탕 · 테두리 없음 · r28 · 그림자 약 12 번짐(카드 바로 옆 약 5% 검정, 아래가 조금 더 진함) · 안쪽 18 · 위아래 말풍선과 10
+ *            너비 = AI 말풍선 최대 너비(오른쪽을 비운다 — 참고 앱은 오른쪽 여백이 왼쪽보다 30 더 넓다)
+ *   머리줄   이모지 23 · 제목 굵게 17 #000 / 주소 #7F7F7F 15, 제목 아래 7
+ *   본문     위 14 · 썸네일 94×94 r12 테두리 없음 · 목록은 썸네일에서 16 · 이름 #7F7F7F 15 · 값 #000 16 · 쌍 사이 10
+ *   단추     위 12 · 반반 · 사이 8 · 알약 높이 44(누르는 자리 48) · 17 — 취소: #F4F4F4 바탕 #DB1A1D 글자 보통 굵기 / 실행: #000 바탕 #FFF 글자 굵게
+ *   답한 뒤  카드 #F4F4F4(그림자 그대로) · 고른 단추 #F9F9F9 바탕 + ✓ · 취소를 골랐으면 글자 #E88789 · 안 고른 단추 #7A7A7A 바탕 #F9F9F9 글자
+ * 못 누르는 단추도 흐리게 하지 않는다(opacity 1 !important) — 색은 위 값 그대로 보여야 한다. 미리보기에서 #7A7A7A 가 #BCBCBC 로 보였다:
+ *   app/globals.css 의 'button:disabled { opacity: .46 !important }'(모든 못 누르는 단추) · 채팅 화면 틀의 '.page button:disabled { opacity: .55 }'.
+ * 단추 규칙은 '.card .buttons' 아래에 둔다 — 화면 틀의 '.page :is(button) { font: inherit }' · '.page button:disabled'(같은 무게)보다 늘 앞서게.
+ */
+.card { box-sizing: border-box; display: grid; width: 100%; max-width: calc(100% - 30px); min-width: 0; margin: 10px 0; padding: 18px; border: 0; border-radius: 28px; background: #ffffff; box-shadow: 0 2px 12px rgb(0 0 0 / .1); color: #000000; }
+.card[data-answered] { background: #f4f4f4; }
+
+.head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.emoji { flex: none; font-size: 23px; line-height: 1; }
+.title { min-width: 0; color: #000000; font-size: 17px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; word-break: keep-all; }
+.site { margin: 7px 0 0; color: #7f7f7f; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+
+.body { display: flex; align-items: flex-start; gap: 16px; min-width: 0; margin-top: 14px; }
+.thumb { flex: none; box-sizing: border-box; width: 94px; height: 94px; border: 0; border-radius: 12px; object-fit: cover; object-position: top left; background: #ffffff; }
+.pairs { flex: 1; display: grid; gap: 10px; min-width: 0; margin: 0; }
+.pairs > div { display: grid; gap: 2px; min-width: 0; }
+.pairs dt { color: #7f7f7f; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.pairs dd { margin: 0; color: #000000; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; }
+
+.card .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin-top: 12px; }
+.card .buttons button { position: relative; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 999px; font-family: inherit; font-size: 17px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 1; cursor: pointer; transition: transform .15s ease; }
+/* 누르는 자리는 48 — 알약(44) 위아래로 2씩 */
+.card .buttons button::after { content: ""; position: absolute; inset: -2px 0; }
+.card .buttons button:active:not(:disabled) { transform: scale(.97); }
+.card .buttons button:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+/* 단추 모양은 한 단계 아래로 — 공통 규칙(굵기 · 바탕 없음)보다 앞서게 */
+.card .buttons .no { background: #f4f4f4; color: #db1a1d; font-weight: 400; }
+.card .buttons .yes { background: #000000; color: #ffffff; font-weight: 700; }
+/* 답한 뒤 — 둘 다 못 누른다. 흐리게 하지 않는다 */
+.card .buttons button:disabled { opacity: 1 !important; cursor: default !important; }
+.card .buttons button:disabled:not([data-chosen]) { background: #7a7a7a; color: #f9f9f9; }
+.card .buttons button[data-chosen] { background: #f9f9f9; }
+.card .buttons .no[data-chosen] { color: #e88789; }
+/* 실행 단추를 고른 모양은 실측이 없다 — 흰 바탕에 흰 글자가 되지 않게 글자만 검정(굵기 그대로) */
+.card .buttons .yes[data-chosen] { color: #000000; }
+
+.why { margin: 10px 0 0; color: #db1a1d; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; word-break: keep-all; }
