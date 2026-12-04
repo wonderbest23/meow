@@ -408,6 +408,81 @@ try {
         if (!cards.some(card => card.state === "ready") || !cards.some(card => card.state === "soon")) violations.push(`${width}px · 둘러보기(전체) · 지금 되는 일과 준비 중인 일이 둘 다 보여야 해요`);
         await check(page, "둘러보기(전체)", width);
       }
+      /*
+       * 사업 구경(둘러보기 아래 '이런 사업은 어때요' · 목업) — scripts/explore-showcase.test.ts 의 화면 쪽.
+       *   모든 카드에 '예시' · 걸러 보기가 실제로 걸러진다 · 상세 맨 위 '예시로 만든 사업이에요'
+       *   죽은 단추 없음: 상세의 모든 단추를 하나씩 눌러 화면(글 · aria-pressed · aria-expanded)이 바뀌는지 본다(이미 고른 보기 칩은 빼고)
+       *   조각투자(모의): 안내 줄 '모의 투자예요 · 실제 돈이 오가지 않아요' · 입력칸 없음 · 금액을 고르면 계산이 바뀐다 · 모의 투자가 남는다
+       */
+      {
+        await page.goto(`${BASE}/plan/explore`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await page.waitForSelector("[data-showcase-card]", { timeout: 20000 }).catch(() => {});
+        if (!(await page.$("[data-showcase-card]"))) violations.push(`${width}px · 사업 구경 · 검사 못 함: 카드가 뜨지 않았어요`);
+        else {
+          const cardInfo = () => page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), href: card.getAttribute("href"), text: card.innerText })));
+          if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-section]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 · 목록 머리에 '예시로 만든 사업이에요'가 없어요`);
+          for (const card of await cardInfo()) {
+            if (!/예시/.test(card.text)) violations.push(`${width}px · 사업 구경 · ${card.id}: 카드에 '예시' 표시가 없어요`);
+            if (card.href !== `/plan/explore/showcase/${card.id}`) violations.push(`${width}px · 사업 구경 · ${card.id}: 카드가 상세로 가지 않아요(${card.href})`);
+          }
+          await page.evaluate(() => document.querySelector("[data-showcase-section]")?.scrollIntoView());
+          await check(page, "사업 구경(목록)", width);
+          const before = (await cardInfo()).length;
+          await page.evaluate(() => document.querySelector("[data-showcase-more]")?.click()); await sleep(300);
+          if ((await cardInfo()).length <= before) violations.push(`${width}px · 사업 구경 · [더 보기]를 눌러도 카드가 늘지 않았어요`);
+          await page.evaluate(() => document.querySelector("[data-showcase-chip=pet]")?.click()); await sleep(300);
+          const pets = await cardInfo();
+          if (!pets.length || pets.some(card => !/반려동물/.test(card.text))) violations.push(`${width}px · 사업 구경 · '반려동물'을 골라도 다른 업종이 보여요`);
+          await page.select("[data-showcase-filter=stage]", "open").catch(() => {}); await sleep(300);
+          const open = await cardInfo();
+          if (!open.length || open.some(card => !/영업 중/.test(card.text))) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
+          await check(page, "사업 구경(걸러 보기)", width);
+        }
+        // 상세 — 죽은 단추 없음
+        const shot = () => page.evaluate(() => { const root = document.querySelector("[data-side-screen]"); return root ? root.innerText + "|" + [...root.querySelectorAll("[aria-pressed],[aria-expanded]")].map(el => `${el.getAttribute("aria-pressed")}${el.getAttribute("aria-expanded")}`).join("") : ""; });
+        const liveButtons = "[data-side-screen] button:not([disabled])";
+        for (const id of ["sodam-banchan", "turns-on-again", "wheel-bunsik"]) {
+          await page.goto(`${BASE}/plan/explore/showcase/${id}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+          await page.waitForSelector(`[data-showcase-detail="${id}"]`, { timeout: 20000 }).catch(() => {});
+          if (!(await page.$(`[data-showcase-detail="${id}"]`))) { violations.push(`${width}px · 사업 구경 상세 · ${id}: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`); continue; }
+          if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-example]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 상세 · ${id}: 맨 위에 '예시로 만든 사업이에요'가 없어요`);
+          for (const href of await page.evaluate(() => [...document.querySelectorAll("[data-side-screen] a")].map(a => a.getAttribute("href") || ""))) if (!href || href === "#" || /^javascript:/i.test(href)) violations.push(`${width}px · 사업 구경 상세 · ${id}: 갈 곳 없는 링크(${href})`);
+          const start = await page.evaluate(() => document.querySelector("[data-showcase-action=start]")?.getAttribute("href"));
+          if (start !== `/plan/talk?showcase=${id}`) violations.push(`${width}px · 사업 구경 상세 · ${id}: [이 사업처럼 시작하기]가 사업 번호만 싣고 채팅으로 가지 않아요(${start})`);
+          await check(page, `사업 구경 상세(${id})`, width);
+          // 단추를 하나씩 — 누른 뒤 새로 열린 단추도 센다(최대 60번)
+          for (let index = 0, guard = 0; guard < 60; guard++, index++) {
+            const target = await page.evaluate((selector, i) => { const b = [...document.querySelectorAll(selector)].filter(el => el.getBoundingClientRect().width > 0)[i]; return b ? { label: (b.innerText || b.getAttribute("aria-label") || "").trim().slice(0, 24), skip: Boolean(b.closest("[role=group]")) && b.getAttribute("aria-pressed") === "true" } : null; }, liveButtons, index);
+            if (!target) break;
+            if (target.skip) continue;
+            const was = await shot();
+            await page.evaluate((selector, i) => [...document.querySelectorAll(selector)].filter(el => el.getBoundingClientRect().width > 0)[i]?.click(), liveButtons, index);
+            await sleep(250);
+            if ((await shot()) === was) violations.push(`${width}px · 사업 구경 상세 · ${id}: '${target.label}' 단추를 눌러도 아무것도 바뀌지 않아요`);
+          }
+        }
+        // 조각투자(모의) — 지분형 사업에서
+        await page.goto(`${BASE}/plan/explore/showcase/turns-on-again`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await page.waitForSelector("[data-showcase-toggle=invest]", { timeout: 20000 }).catch(() => {});
+        await page.evaluate(() => document.querySelector("[data-showcase-toggle=invest]")?.click()); await sleep(300);
+        if (await page.$("[data-showcase-action=invest-cancel]")) { await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300); }
+        const panel = await page.evaluate(() => { const p = document.querySelector("[data-showcase-panel=invest]"); return p ? { text: p.innerText, fields: p.querySelectorAll("input, select, textarea, [contenteditable]").length } : null; });
+        if (!panel) violations.push(`${width}px · 조각투자 · 펼침이 열리지 않았어요`);
+        else {
+          if (!/모의 투자예요 · 실제 돈이 오가지 않아요/.test(panel.text)) violations.push(`${width}px · 조각투자 · '모의 투자예요 · 실제 돈이 오가지 않아요' 줄이 없어요`);
+          if (panel.fields) violations.push(`${width}px · 조각투자 · 입력칸이 ${panel.fields}개 있어요(금액은 단추로만 · 결제 · 계좌 칸 금지)`);
+          if (/계좌|카드 ?번호|송금하|본인 ?확인|연락처/.test(panel.text)) violations.push(`${width}px · 조각투자 · 결제 · 계좌 · 본인확인 말이 보여요`);
+          const calc = () => page.evaluate(() => document.querySelector("[data-showcase-calc]")?.innerText ?? "");
+          const first = await calc();
+          await page.evaluate(() => document.querySelector("[data-showcase-amount='5000']")?.click()); await sleep(250);
+          const after = await calc();
+          if (after === first || !/5주/.test(after)) violations.push(`${width}px · 조각투자 · 5,000원을 골라도 예상 계산이 바뀌지 않아요`);
+          await check(page, "사업 구경(조각투자)", width);
+          await page.evaluate(() => document.querySelector("[data-showcase-action=invest]")?.click()); await sleep(400);
+          if (!/5,000원/.test(await page.evaluate(() => document.querySelector("[data-showcase-pledge]")?.innerText ?? ""))) violations.push(`${width}px · 조각투자 · 모의 투자를 눌러도 남지 않았어요`);
+          await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300);
+        }
+      }
       await page.goto(`${BASE}/plan/my`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
       await page.waitForSelector("[data-my-autonomy]", { timeout: 20000 }).catch(() => {});
       if (!(await page.$("[data-my-autonomy]"))) violations.push(`${width}px · 내 설정 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
