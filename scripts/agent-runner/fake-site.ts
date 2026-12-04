@@ -43,11 +43,13 @@ async function formBody(req: IncomingMessage): Promise<Record<string, string>> {
 }
 
 export type FakeIdentityRequest = { name: string; birth: string; phonePrefix: string; phone: string; provider: string; agreed: boolean };
-export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "plain", options: { autoApprove?: boolean } = {}): Promise<{ server: Server; submissions: FakeSubmission[]; logins: { count: number }; identityRequests: FakeIdentityRequest[]; approve(): void; close(): Promise<void> }> {
+export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "plain", options: { autoApprove?: boolean } = {}): Promise<{ server: Server; submissions: FakeSubmission[]; logins: { count: number }; identityRequests: FakeIdentityRequest[]; freeAsks: { count: number }; approve(): void; close(): Promise<void> }> {
   const recipe = findRecipe("biz-registration")!;
   const sessions = new Set<string>();
   const submissions: FakeSubmission[] = [];
   const logins = { count: 0 };
+  /** 자유 과제용 가짜 가게에 실제로 보내진 문의 수 — 승인 전에는 0 이어야 한다 */
+  const freeAsks = { count: 0 };
   /** 간편인증 — 요청마다 번호 하나(쿠키 pend). approved 에 있으면 [인증 완료]가 통과한다 */
   const identityRequests: FakeIdentityRequest[] = [];
   const pending = new Set<string>(), approved = new Set<string>();
@@ -101,6 +103,15 @@ export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "pla
       return go("/apply", `sid=${next}; Path=/; HttpOnly; Max-Age=3600; SameSite=Lax`);
     }
     if (url.pathname === "/logout") return go("/login", "sid=; Path=/; Max-Age=0");
+    // 자유 과제용 가짜 가게(작업 설명서 없는 일의 미리보기) — 읽을 글 · 고를 링크 · 되돌리기 어려운 버튼 · 인증번호 칸
+    if (url.pathname === "/free") return html(200, page("달빛 도시락", `<h1>달빛 도시락</h1><p>지점을 골라 주세요.</p><p><a href="/free/gangnam">강남점 안내</a></p><p><a href="/free/hongdae">홍대점 안내</a></p><p><a href="/free/member">회원 가격</a></p>`));
+    if (url.pathname === "/free/gangnam") return html(200, page("강남점", `<h1>강남점</h1><p>영업시간: 평일 9시~19시</p>`));
+    if (url.pathname === "/free/hongdae") return html(200, page("홍대점", `<h1>홍대점</h1><p>영업시간: 평일 10시~20시</p><form method="post" action="/free/ask"><button type="submit">예약 문의 보내기</button></form>`));
+    if (url.pathname === "/free/ask" && req.method === "POST") { freeAsks.count++; return go("/free/sent"); }
+    if (url.pathname === "/free/sent") return html(200, page("문의", `<h1>문의를 보냈습니다</h1><p>곧 연락드리겠습니다.</p>`));
+    if (url.pathname === "/free/member" && req.method === "POST") { const values = await formBody(req); return go(/^\d{6}$/.test(values.code ?? "") ? "/free/member/price" : "/free/member?e=1"); }
+    if (url.pathname === "/free/member") return html(200, page("회원 확인", `<h1>회원 확인</h1><p>문자로 받은 인증번호를 넣어 주세요.</p>${url.searchParams.get("e") === "1" ? '<p class="notice">인증번호 여섯 자리를 넣어 주세요.</p>' : ""}<form method="post" action="/free/member"><label>인증번호<input name="code" inputmode="numeric" autocomplete="one-time-code"></label><button type="submit">확인</button></form>`));
+    if (url.pathname === "/free/member/price") return html(200, page("회원 가격", `<h1>회원 가격</h1><p>도시락 가격: 7,000원</p>`));
     if (!signedIn) return go("/login");
     if (url.pathname === "/apply" && req.method === "POST") {
       const values = await formBody(req);
@@ -125,6 +136,6 @@ export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "pla
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, "127.0.0.1", () => resolve({ server, submissions, logins, identityRequests, approve: () => { for (const id of pending) approved.add(id); }, close: () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }) }));
+    server.listen(port, "127.0.0.1", () => resolve({ server, submissions, logins, identityRequests, freeAsks, approve: () => { for (const id of pending) approved.add(id); }, close: () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }) }));
   });
 }

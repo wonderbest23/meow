@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Compass, FileText, ListChecks } from "lucide-react";
 import { AgentIdentityCard, agentIdentityAsk, IDENTITY_SAID } from "../../../components/agent-identity-card";
 import { AppButton } from "../../../components/app-button";
-import { useAgentRemoteRun } from "../../../components/agent-remote";
+import { useAgentWorkRun } from "../../../components/agent-remote";
 import { StatusBadge } from "../../../components/status-badge";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
 import styles from "./talk.module.css";
@@ -14,19 +14,23 @@ import styles from "./talk.module.css";
  * 모양은 기존 채팅의 값 요약 카드(app/plan/agent/agent.module.css .summary — 폭 420 · 안쪽 12 14 · r12)와 그 아래 작은 단추(AppButton small)를 따른다.
  *   결과물   [열기] → 시트(대화 위로 올라온다. 입력창은 남는다)
  *   확인     "사업계획서를 지금 만들까요?" [만들기] → 기존 작성 흐름을 시작한다(사업 방향 정리 → 작성 시작). 결제 · 무료 범위 규칙은 기존 그대로
- *   작업     값 요약 + [시작하기] → (본인확인이 있는 일이고 아직 맡기지 않았으면 입력 카드 한 번: 이름 · 생년월일 · 휴대폰 → 봉인 금고) →
- *            같은 자리에 서버 작업 카드(상태 한 줄 · 화면은 접혀 있다 · [화면 보기]). 작업 서버가 꺼져 있으면 [넣을 내용 보기]
- *            본인확인 정보는 이 파일 · 대화에 오지 않는다(components/agent-identity-card.tsx 가 받아 바로 보낸다). 맡기면 "본인 정보를 맡겼어요" 한마디가 대화에 나가 AI 가 남은 질문을 잇는다
+ *   일       말 한마디로 시작한 서버 작업(도구 start_work). 시작 단추가 없다 — 카드가 나올 때 일은 이미 돌고 있다:
+ *            상태 한 줄(지금 하는 일 — 쌓이지 않고 바뀐다 · 화면은 접혀 있다 · [화면 보기]) → 사람이 필요하면 승인 요청 카드(components/agent-request-card.tsx) → 끝나면 결과.
+ *            본인확인이 있는 일만 먼저 입력 카드를 한 번 거친다(이름 · 생년월일 · 휴대폰 → 봉인 금고. 이미 맡겼으면 건너뛴다) — 맡기면 화면이 일을 시작하고
+ *            "본인 정보를 맡겼어요" 한마디가 대화에 나가 AI 가 남은 질문을 잇는다. 본인확인 정보는 이 파일 · 대화에 오지 않는다(components/agent-identity-card.tsx 가 받아 바로 보낸다)
+ *   (예전 대화에 남은 값 요약 카드는 내용만 보인다 — 시작은 말로 한다)
  */
 type Open = (sheet: { title: string; href: string }) => void;
 const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks };
 
-export function TalkCardView({ card, live, hasPlan, onOpen, onPlanReady, onOutcome, onSay }: { card: TalkCard; live: boolean; hasPlan: boolean; onOpen: Open; onPlanReady(): void; onOutcome(cardId: string, outcome: TalkTaskOutcome): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void }) {
+export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome };
+export function TalkCardView({ card, live, hasPlan, onOpen, onPlanReady, onWork, onSay }: { card: TalkCard; live: boolean; hasPlan: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void }) {
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
     : <ConfirmPlanCard card={card} onOpen={onOpen} onPlanReady={onPlanReady} />;
-  return <TaskCard card={card} live={live} onOpen={onOpen} onOutcome={onOutcome} onSay={onSay} />;
+  if (card.kind === "work") return <WorkCard card={card} live={live} onWork={onWork} onSay={onSay} />;
+  return <ValuesCard card={card} onOpen={onOpen} />;
 }
 
 function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind; title: string; line: string; href: string; onOpen: Open }) {
@@ -96,30 +100,42 @@ function ConfirmPlanCard({ card, onOpen, onPlanReady }: { card: Extract<TalkCard
   </section>;
 }
 
-/* ── 작업 카드: 값 요약 → [시작하기] → 대화 안에서 펼쳐지는 서버 브라우저 ── */
-function TaskCard({ card, live, onOpen, onOutcome, onSay }: { card: Extract<TalkCard, { kind: "task" }>; live: boolean; onOpen: Open; onOutcome(cardId: string, outcome: TalkTaskOutcome): void; onSay(text: string): void }) {
-  // 같은 일의 카드가 여럿이면 마지막 카드만 서버 작업에 붙는다. 끝난 결과(접수 번호 등)는 카드에 적어 둔다 — 새로 열어도 완료 카드로 남는다
-  const run = useAgentRemoteRun(live && card.startable ? { planId: card.planId, recipeId: card.recipeId, title: card.title } : null, undefined, "inline",
-    (state) => onOutcome(card.id, { status: state.status === "done" ? "done" : state.status === "stopped" ? "stopped" : "failed", line: (state.status === "done" ? state.result?.summary : state.ended) || (state.status === "done" ? "끝났어요" : "멈췄어요"), ...(state.result?.label ? { label: state.result.label } : {}), ...(state.result?.value ? { value: state.result.value } : {}) }));
-  // 눌렀는데 문이 닫혀 있었으면(작업 서버 꺼짐 · 권한 없음) 준비 화면으로 가는 단추로 바꾼다
-  const [closed, setClosed] = useState(false);
-  const began = useRef(false);
-  useEffect(() => { if (run.starting) began.current = true; else if (began.current && !run.card && !run.error && !run.enabled) setClosed(true); }, [run.starting, run.card, run.error, run.enabled]);
+/* ── 일 카드: 말 한마디로 시작한 서버 작업 ── 시작 단추가 없다. 상태 한 줄 → (필요할 때만) 승인 요청 카드 → 결과 */
+function WorkCard({ card, live, onWork, onSay }: { card: Extract<TalkCard, { kind: "work" }>; live: boolean; onWork(cardId: string, patch: WorkPatch): void; onSay(text: string): void }) {
+  // 끝난 일 · 지난 카드는 서버 작업에 붙지 않는다(서버 작업 하나에 화면 하나)
+  const active = live && !card.outcome;
+  const run = useAgentWorkRun(active ? { runId: card.runId, goal: card.goal, startUrl: card.startUrl, recipeId: card.recipeId, planId: card.planId, title: card.title } : null, {
+    onStarted: (runId) => onWork(card.id, { runId, at: Date.now() }),
+    onMoment: () => onWork(card.id, { at: Date.now() }),
+    onEnd: (state) => onWork(card.id, { at: Date.now(), outcome: { status: state.status === "done" ? "done" : state.status === "stopped" ? "stopped" : "failed", line: (state.status === "done" ? state.result?.summary : state.ended) || (state.status === "done" ? "끝났어요" : "멈췄어요"), ...(state.result?.label ? { label: state.result.label } : {}), ...(state.result?.value ? { value: state.result.value } : {}) } }),
+  });
   /*
-   * 본인확인이 있는 일 — [시작하기]를 누르면 먼저 '이미 맡겼는지'만 묻는다. 맡겼으면 바로 시작, 아니면 입력 카드를 한 번 보인다.
-   * 맡긴 뒤에는 서버 작업을 시작하고, 손님 대신 한마디를 대화에 보낸다 — 서버 브라우저가 일하는 동안 AI 가 남은 질문을 잇는다.
+   * 본인확인이 있는 일이고 아직 시작 전이면 — 먼저 '이미 맡겼는지'만 묻는다. 맡겼으면 곧바로 시작, 아니면 입력 카드를 한 번 보인다(누를 시작 단추는 없다).
+   * 맡긴 뒤에는 일을 시작하고, 손님 대신 한마디를 대화에 보낸다 — 서버 브라우저가 일하는 동안 AI 가 남은 질문을 잇는다.
    */
-  const [asking, setAsking] = useState<"" | "checking" | "form">("");
-  const begin = async () => {
-    if (!card.identity) return run.start();
-    setAsking("checking");
-    if (await agentIdentityAsk() === "ask") { setAsking("form"); return; }
-    setAsking("");
-    return run.start();
-  };
-  if (run.card) return <div className={styles.run} data-talk-card="task" data-running>{run.card}</div>;
-  if (asking === "form" && card.identity) return <AgentIdentityCard app={card.identity.app} onSaved={() => { setAsking(""); void run.start(); onSay(IDENTITY_SAID); }} onSkip={() => { setAsking(""); void run.start(); }} />;
-  const canStart = live && card.startable && !closed;
+  const needsForm = active && Boolean(card.identity) && !card.runId;
+  const [form, setForm] = useState(false);
+  const asked = useRef(false);
+  const begin = run.start;
+  useEffect(() => {
+    if (!needsForm || !run.enabled || asked.current) return;
+    asked.current = true;
+    void agentIdentityAsk().then((answer) => { if (answer === "ask") setForm(true); else void begin(); });
+  }, [needsForm, run.enabled, begin]);
+
+  if (run.card) return <div className={styles.run} data-talk-card="work" data-running>{run.card}</div>;
+  if (form && card.identity && needsForm) return <AgentIdentityCard app={card.identity.app} onSaved={() => { setForm(false); void begin(); onSay(IDENTITY_SAID); }} onSkip={() => { setForm(false); void begin(); }} />;
+  const outcome = card.outcome;
+  return <section className={styles.card} data-talk-card="work" data-outcome={outcome?.status}>
+    <div className={styles.cardHead}><strong>{card.title}</strong>{outcome && <StatusBadge tone={outcome.status === "done" ? "success" : "neutral"}>{outcome.status === "done" ? "완료" : "멈춤"}</StatusBadge>}</div>
+    <p className={styles.cardLine}>{outcome ? outcome.line : !live ? "아래 카드에서 이어져요." : run.gone ? "이 일은 끝났어요. 다시 하려면 말씀해 주세요." : card.line}</p>
+    {outcome?.value && <dl className={styles.result}><dt>{outcome.label ?? "결과"}</dt><dd>{outcome.value}</dd></dl>}
+    {run.error && <p className={styles.cardError} role="alert">{run.error}</p>}
+  </section>;
+}
+
+/* ── (예전 대화에 남은) 값 요약 카드 ── 내용만 보인다. 시작은 말로 한다("사업자등록 해 줘") */
+function ValuesCard({ card, onOpen }: { card: Extract<TalkCard, { kind: "task" }>; onOpen: Open }) {
   if (card.outcome?.status === "done") return <section className={styles.card} data-talk-card="task" data-outcome="done">
     <div className={styles.cardHead}><strong>{card.title}</strong><StatusBadge tone="success">완료</StatusBadge></div>
     <p className={styles.cardLine}>{card.outcome.line}</p>
@@ -128,10 +144,7 @@ function TaskCard({ card, live, onOpen, onOutcome, onSay }: { card: Extract<Talk
   return <section className={styles.card} data-talk-card="task">
     <strong>{card.title}</strong>
     {card.rows.length > 0 && <dl className={styles.rows}>{card.rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd><span>{row.value}</span>{row.guess && <StatusBadge tone="neutral">짐작</StatusBadge>}</dd></div>)}</dl>}
-    <p className={styles.cardLine}>{!live ? "아래 카드에서 이어져요." : card.outcome ? `${card.outcome.line} 다시 시작할 수 있어요.` : card.line}</p>
-    {!live ? null
-      : canStart ? <AppButton variant="primary" size="small" loading={run.starting || asking === "checking"} onClick={() => void begin()} data-talk-start="">시작하기</AppButton>
-      : <AppButton variant="secondary" size="small" onClick={() => onOpen({ title: card.title, href: card.href })}>넣을 내용 보기 →</AppButton>}
-    {run.error && <p className={styles.cardError} role="alert">{run.error}</p>}
+    <p className={styles.cardLine}>{card.outcome ? card.outcome.line : card.line}</p>
+    <AppButton variant="secondary" size="small" onClick={() => onOpen({ title: card.title, href: card.href })}>넣을 내용 보기 →</AppButton>
   </section>;
 }

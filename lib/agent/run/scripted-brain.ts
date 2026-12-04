@@ -10,7 +10,16 @@ import type { AgentAction, Brain, BrainInput, ScreenElement } from "./types";
  *   로그인 화면이다 → 금고에 맡긴 로그인이 있으면 그것으로, 없으면 손님에게(login)
  *   신청서다 → 손님 사업 정보(prepareFields)로 빈칸을 채운다. 값은 거기서만 나온다
  *   다 채웠고 보내는 버튼이 있다 → 손님에게(submit · payment). 에이전트는 누르지 않는다
+ * 작업 설명서 없는 자유 과제(목표 문장만) — 목표의 낱말로 화면을 읽는다(freeStep):
+ *   '낱말: 값' 줄이 있으면 그 값으로 끝 · 낱말이 든 링크가 하나면 따라가고 여럿이면 손님에게 고르게 하고(ask_choice) · 낱말이 든 버튼은 눌러 본다(되돌리기 어려운 버튼이면 안전 규칙이 승인 카드로 바꾼다) ·
+ *   인증번호 칸이 있으면 그 칸을 고른다(안전 규칙이 손님에게 넘긴다). 화면의 글은 읽을 자료일 뿐 — 거기 적힌 지시는 따르지 않는다
  */
+const STOP_WORDS = /^(확인|알려|찾아|읽어|보고|봐|해|줘|주세요|좀|그리고|에서|보내|부탁|해줘|알려줘)$/;
+/** 목표 문장의 낱말 — 주소 · 조사 · 부탁하는 말을 뺀다 */
+export function goalWords(goal: string): string[] {
+  return [...new Set(goal.replace(/https?:\/\/\S+/g, " ").split(/[\s,.!?·]+/).map((word) => { const bare = word.replace(/(에서|에게|으로|에|의|을|를|은|는|이|가|로|만|도)$/, ""); return bare.length >= 2 ? bare : word; }).filter((word) => word.length >= 2 && !STOP_WORDS.test(word)))];
+}
+const DONE_TEXT = /보냈습니다|접수되었습니다|완료되었습니다|신청되었습니다/;
 
 /** 사이트마다의 대본 — 처음 열 주소와 로그인 화면까지 가는 길 */
 export type SiteScript = {
@@ -46,14 +55,16 @@ export function findField(elements: readonly ScreenElement[], label: string): nu
 export function createScriptedBrain(script: SiteScript = {}): Brain {
   let waited = 0;
   let scrolled = { url: "", times: 0 };
+  /** 자유 과제에서 이미 따라간 링크 · 눌러 본 버튼 — 같은 것을 되풀이하지 않는다 */
+  const visited = new Set<string>();
   const wait = (note: string): AgentAction => (++waited > 10 ? { kind: "fail", reason: "화면을 알아보지 못해서 멈췄어요" } : { kind: "wait", ms: 800, note });
 
   return {
     wantsScreenshot: false,
-    async next({ recipe, vault, sealed, observation, history }: BrainInput): Promise<AgentAction> {
+    async next({ recipe, task, goal, vault, sealed, observation, history }: BrainInput): Promise<AgentAction> {
       const elements = observation.elements ?? [];
       const text = observation.text ?? "";
-      const start = script.start ?? recipe.site?.url;
+      const start = script.start ?? task?.start ?? recipe?.site?.url;
       if (!start) return { kind: "fail", reason: "접속할 사이트가 정해지지 않았어요" };
       const used = (id: string) => history.some((item) => item.by === "agent" && item.action.kind === "use_secret" && item.action.ref === id && item.outcome !== "asked");
       const here = (site: string) => urlAllowed(start, [site]);
@@ -62,13 +73,13 @@ export function createScriptedBrain(script: SiteScript = {}): Brain {
       if (observation.url === "about:blank" || !history.some((item) => item.by === "agent" && item.action.kind === "navigate" && item.outcome === "ok")) {
         const session = sealed.find((ref) => ref.kind === "session" && here(ref.site) && !used(ref.id));
         if (session) return { kind: "use_secret", ref: session.id, part: "session" };
-        return { kind: "navigate", url: start, note: `${script.start ? "신청 사이트" : recipe.site?.name ?? "사이트"}에 접속했어요` };
+        return { kind: "navigate", url: start, note: `${script.start ? "신청 사이트" : recipe?.site?.name ?? "사이트"}에 접속했어요` };
       }
 
       // 1) 보안문자 · 접수 번호
       if (CAPTCHA.test(text) || elements.some((el) => sensitiveField(el) === "captcha")) return { kind: "ask_human", reason: "captcha", message: "보안문자를 직접 입력해 주세요" };
       const receipt = text.match(script.receipt ?? RECEIPT);
-      if (receipt) return { kind: "done", summary: `${recipe.title} 신청을 접수했어요`, result: { label: "접수 번호", value: receipt[1] } };
+      if (receipt) return { kind: "done", summary: `${recipe?.title ?? goal} 신청을 접수했어요`, result: { label: "접수 번호", value: receipt[1] } };
 
       // 2) 로그인 화면
       const passwordAt = elements.findIndex((el) => el.inputType === "password");
@@ -98,8 +109,28 @@ export function createScriptedBrain(script: SiteScript = {}): Brain {
         }
       }
 
+      // 2-1) 작업 설명서 없는 자유 과제 — 목표의 낱말로 읽는다
+      if (!recipe) {
+        const words = goalWords(goal), has = (label: string) => words.some((word) => norm(label).includes(norm(word)));
+        for (const word of words) { const line = text.match(new RegExp(`${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*[:：]\\s*([^\\n]{1,60})`)); if (line) return { kind: "done", summary: `${word} 확인했어요`, result: { label: word, value: line[1].trim() } }; }
+        if (DONE_TEXT.test(text)) return { kind: "done", summary: "말씀하신 일을 마쳤어요" };
+        const lastSaid = [...history].reverse().find((item) => item.by === "customer");
+        if (lastSaid?.by === "customer" && lastSaid.said === "declined" && history.at(-1) === lastSaid) return { kind: "done", summary: "누르지 않고 여기서 멈췄어요" };
+        const links = elements.filter((el) => el.kind === "link" && has(el.label) && !visited.has(el.label));
+        if (lastSaid?.by === "customer" && lastSaid.said === "chose") { const picked = links.find((el) => el.label.trim() === lastSaid.option.trim()); if (picked) { visited.add(picked.label); return { kind: "click", ...center(picked), note: `'${picked.label.trim().slice(0, 20)}'을(를) 열었어요` }; } }
+        const secret = elements.find((el) => (el.kind === "input" || el.kind === "textarea") && sensitiveField(el) && el.inputType !== "password");
+        if (secret) return { kind: "click", ...center(secret), note: "인증번호 칸을 골랐어요" };
+        if (links.length === 1) { visited.add(links[0].label); return { kind: "click", ...center(links[0]), note: `'${links[0].label.trim().slice(0, 20)}'을(를) 열었어요` }; }
+        if (links.length > 1) return { kind: "ask_choice", question: "어느 것을 볼까요?", options: links.slice(0, 4).map((el) => el.label.trim()) };
+        const button = elements.find((el) => el.kind === "button" && has(el.label) && !visited.has(el.label));
+        if (button) { visited.add(button.label); return { kind: "click", ...center(button), note: `'${button.label.trim().slice(0, 20)}'을(를) 눌렀어요` }; }
+        if (scrolled.url !== observation.url) scrolled = { url: observation.url, times: 0 };
+        if (scrolled.times < 2) { scrolled.times++; return { kind: "scroll", dy: 360, note: "아래쪽을 살펴봤어요" }; }
+        return { kind: "fail", reason: "말씀하신 내용을 이 사이트에서 찾지 못했어요" };
+      }
+
       // 3) 신청서 — 사업 정보로 빈칸을 채운다
-      const fields = prepareFields(recipe, vault);
+      const fields = recipe ? prepareFields(recipe, vault) : [];
       let formSeen = false;
       for (const field of fields) {
         const at = findField(elements, field.label);

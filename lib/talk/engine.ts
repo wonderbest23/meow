@@ -1,7 +1,7 @@
 import type { ToolDefinition, ToolTurnResult, TurnBlock, TurnMessage } from "../llm/tool-turn";
 import { maskPii } from "./pii";
 import { TALK_MESSAGES, type TalkEndReason, type TalkEvent, type TalkHistoryTurn } from "./protocol";
-import { readyTools, type TalkTool, type TalkToolContext } from "./tools";
+import { readyTools, TALK_THINKING, type TalkTool, type TalkToolContext } from "./tools";
 import { TALK_LIMITS } from "./config";
 
 /*
@@ -11,6 +11,7 @@ import { TALK_LIMITS } from "./config";
  *   걸음 상한   한 번의 손님 말에 model 을 maxSteps 번까지만 부른다. 닿으면 정직하게 멈춘다고 말하고 끝낸다
  *   도구        표에 없는 도구 · 자리만 있는 도구 · 읽지 못한 입력은 실행하지 않고 오류 결과로 답한다. 거절 · 잘림으로 끝난 걸음의 도구도 실행하지 않는다
  *   차례 끝     보기 칩(ends)을 부르면 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다
+ *   활동 한 줄   AI 를 부르기 전에 activity(thinking), 도구를 실행하기 직전에 activity(tool, 그 도구 표 줄의 쉬운 한국어)가 먼저 나간다. done 뒤에는 나가지 않는다
  *   말 먼저     차례가 끝났는데 보인 말이 없으면 도구가 한 일에서 한 줄을 조립해 보인다(AI 를 더 부르지 않는다). 보기 칩은 카드와 겹치지 않고, 같은 보기를 잇달아 내지 않는다
  *   대화 기록   손님 기기에서 온 글만 쓴다(도구 부름 · 생각 블록은 걸음 사이에만 그대로 돌려주고 손님 말을 넘어 남기지 않는다). 개인 식별 정보 모양은 가려 보낸다
  */
@@ -48,6 +49,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   for (let step = 1; step <= deps.maxSteps; step++) {
     // 걸음이 바뀌면 문단도 바뀐다 — 도구를 부르기 전의 말과 그 뒤의 말이 한 줄로 붙지 않게, 이 걸음의 첫 글 앞에 빈 줄 하나
     let gap = spoke;
+    emit({ type: "activity", state: "thinking", label: TALK_THINKING });
     const answer = await deps.model({ system: deps.system, tools: definitions, messages, onText: (chunk) => {
       if (!chunk) return;
       const text = gap ? `\n\n${chunk.replace(/^\s+/, "")}` : chunk;
@@ -70,6 +72,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (call.invalid !== undefined) { reply({ INVALID_JSON: call.invalid.slice(0, 2000) }, true); continue; }
       if (!tool?.run) { reply({ error: deps.tools.some((item) => item.name === call.name) ? "this tool is not available yet (준비 중)" : "unknown tool" }, true); continue; }
       toolCalls.push(call.name);
+      // 지금 하는 일 한 줄 — 도구 표의 쉬운 한국어(AI 가 지은 말도, 도구 영문 이름도 아니다)
+      emit({ type: "activity", state: "tool", label: tool.activity });
       try { reply(await tool.run(context, call.input, call.id)); if (tool.ends) ended = true; }
       catch { reply({ error: "the tool failed - say you could not do it right now" }, true); }
     }

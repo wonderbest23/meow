@@ -9,11 +9,11 @@ import { talkSystemPrompt } from "../../../lib/talk/prompt";
 import { TALK_MESSAGES, type TalkEvent } from "../../../lib/talk/protocol";
 import { talkAdmissionDeps, talkIdentity, talkModelCall, talkModelConfig, talkRemoteAvailable, talkStore } from "../../../lib/talk/server";
 import { admitTalkTurn } from "../../../lib/talk/service";
-import { TALK_TOOLS, type TalkToolContext } from "../../../lib/talk/tools";
+import { pendingRequestState, TALK_TOOLS, type TalkToolContext } from "../../../lib/talk/tools";
 import { talkGate } from "../../../lib/talk/gate";
 import { talkResume } from "../../../lib/talk/resume";
 import { agentDeps } from "../../../lib/agent/remote/server";
-import { agentIdentitySaved, removeAgentIdentity } from "../../../lib/agent/remote/service";
+import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdentity, removeAgentIdentity, startAgentRun } from "../../../lib/agent/remote/service";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -23,6 +23,7 @@ const NO_STORE = { "Cache-Control": "private, no-store, max-age=0" };
 /*
  * 자율 채팅 — 손님 말 하나를 받아 Claude(도구를 쥔 대화)의 답을 한 줄에 JSON 하나씩(NDJSON) 흘려보낸다(lib/talk/protocol.ts).
  * 문 · 상한은 lib/talk/service.ts(꺼짐 404 · 로그인 401 · 운영자 403 · 사업별 비용 상한 · 하루 말 횟수), 걸음 · 도구는 lib/talk/engine.ts · tools.ts.
+ * 서버 브라우저 일(start_work)과 승인 요청에 말로 답하기(answer_request)는 /api/agent/* 와 같은 문지기(lib/agent/remote/service.ts)를 지난다.
  * 서버는 대화를 저장하지 않는다(기록은 손님 기기). 사업 정보만 기존 저장 함수로 저장한다. 규칙 시험: scripts/talk-engine.test.ts
  */
 export async function POST(request: Request) {
@@ -47,15 +48,27 @@ export async function POST(request: Request) {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
         // 본인확인 정보 — AI 에게 가는 것은 '받았어요 / 아직' 한 줄뿐(값은 이 서버에 없다)
-        const identitySaved = talkRemoteAvailable(identity) ? await agentIdentitySaved(identity, agentDeps) : false;
+        const remote = talkRemoteAvailable(identity);
+        const identitySaved = remote ? await agentIdentitySaved(identity, agentDeps) : false;
+        // 지금 돌고 있는 서버 작업의 대기 중인 승인 요청 — 손님이 말로 답할 수 있게 상태 블록에 한 줄로 싣는다(값 · 화면 내용은 없다)
+        const waiting = remote && turn.runId ? await pendingAgentRequest(identity, turn.runId, agentDeps).catch(() => null) : null;
+        const pending = waiting?.request ? { runId: waiting.runId, request: waiting.request } : null;
         const context: TalkToolContext = {
           ownerHash: identity.ownerHash, planId: current?.business.planId ?? null,
           said: [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message],
-          store: talkStore, remoteAvailable: talkRemoteAvailable(identity), now: () => new Date(), emit,
+          store: talkStore, remoteAvailable: remote, now: () => new Date(), emit,
           identitySaved: () => agentIdentitySaved(identity, agentDeps),
+          identityAvailable: async () => { const result = await readAgentIdentity(identity, agentDeps); return "available" in result.body && result.body.available === true; },
+          // 서버 브라우저 일 — 문 걸기 · 하루 상한 · 남의 작업 막기는 /api/agent/* 와 같은 함수(lib/agent/remote/service.ts)
+          ...(remote ? { work: {
+            start: async (spec) => { const result = await startAgentRun(identity, spec, agentDeps); return "runId" in result.body ? { ok: true as const, runId: result.body.runId } : { ok: false as const, message: result.body.error.message }; },
+            // 이번 차례에 이미 답한 요청을 또 넘기지 않게, 차례 안에서는 다시 묻는다
+            pending: async () => { if (!turn.runId) return null; const now = await pendingAgentRequest(identity, turn.runId, agentDeps).catch(() => null); return now?.request ? { runId: now.runId, request: now.request } : null; },
+            answer: async (runId, requestId, answer) => { const result = await answerAgentRun(identity, runId, { requestId, answer }, agentDeps); return "ok" in result.body && result.body.ok === true; },
+          } } : {}),
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
         };
-        const result = await runTalkTurn({ message: turn.message, history: turn.history, state: `${businessState(current?.business ?? null)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}` },
+        const result = await runTalkTurn({ message: turn.message, history: turn.history, state: `${businessState(current?.business ?? null)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}` },
           { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(), tools: TALK_TOOLS, context, maxSteps: talkMaxSteps() });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
       } catch {

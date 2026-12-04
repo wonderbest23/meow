@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { agentChatReply } from "../lib/agent/chat-ask";
 import { AGENT_RECIPES } from "../lib/agent/recipes";
 import { dailyRunLimit, runnerConfig } from "../lib/agent/remote/config";
-import { agentRemoteAvailable, agentRemoteStatus, readAgentRun, remoteRecipe, renewAgentTicket, runnerVault, runnerViewport, startAgentRun, stopAgentRun, type AgentDeps, type AgentIdentity, type AgentPlan } from "../lib/agent/remote/service";
+import { agentRemoteAvailable, agentRemoteStatus, readAgentRun, remoteRecipe, renewAgentTicket, runnerVault, runnerViewport, startAgentRun, stopAgentRun, answerAgentRun, type AgentDeps, type AgentIdentity, type AgentPlan } from "../lib/agent/remote/service";
 import { fitScreen } from "../lib/agent/remote/screen-fit";
 import { agentRunKey, cleanSavedRun } from "../lib/agent/remote/storage";
 import { AGENT_KEY_HEADER, ownerAlias, verifyLiveToken } from "../lib/agent/remote/token";
@@ -53,6 +53,8 @@ function world(overrides: Partial<{ env: Record<string, string | undefined>; lim
     // 작업 서버가 실수로 다른 것을 실어 보내도(vault · 열쇠 같은 것) 손님에게 넘기지 않는지 보려고 일부러 섞는다
     if (method === "GET" && path.length === 2) return reply(200, { id: path[1], owner: run.owner, recipeId: "biz-registration", status: run.stopped ? "stopped" : "running", steps: [{ n: 1, at: 1, by: "agent", text: "사이트를 열었어요", secret: "x" }], handoff: null, result: null, ended: null, startedAt: 1, endedAt: null, vault: { bizName: "새면 안 됨" }, key: KEY });
     if (method === "POST" && path[2] === "stop") { run.stopped = true; return reply(200, { ok: true }); }
+    // 승인 요청의 답 — req-1 만 대기 중이고, 한 번 답하면 끝난다(작업 서버의 요청 장부를 흉내 낸다)
+    if (method === "POST" && path[2] === "answer") { const key = `${path[1]}:${String(body?.requestId)}`; if (body?.requestId !== "req-1" || counts.get(key)) return reply(409, { ok: false, error: "not_pending" }); counts.set(key, 1); return reply(200, { ok: true }); }
     return reply(404, { error: "not found" });
   };
   const deps: AgentDeps = {
@@ -200,6 +202,20 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
     const result = await call; assert.equal(result.status, 404, "남의 작업"); assert.equal(code(result), "AGENT_RUN_NOT_FOUND"); assert.ok(!JSON.stringify(result.body).includes("live"));
   }
   assert.equal(w.runs.get(runId)!.stopped, false, "남이 중지하지 못한다");
+  // 승인 요청의 답(한 길) — 남의 작업에는 닿지 않고, 비밀번호 · 카드 · 주민등록번호처럼 생긴 값은 작업 서버로 가지 않고, 대기 중인 요청에만 한 번 먹는다
+  const answerCalls = () => w.calls.filter((call) => call.url.endsWith("/answer"));
+  const other = await answerAgentRun(OTHER_OPERATOR, runId, { requestId: "req-1", answer: { action: "approve" } }, w.deps);
+  assert.equal(other.status, 404, "남의 작업의 요청에는 답하지 못한다"); assert.equal(answerCalls().length, 0);
+  for (const bad of [{ requestId: "req-1", answer: { action: "choose", value: "4111 1111 1111 1111" } }, { requestId: "req-1", answer: { action: "done", value: "900101-1234567" } }, { requestId: "req-1", answer: { action: "nope" } }, { requestId: "../x", answer: { action: "done" } }, { requestId: "req-1" }, null]) {
+    const result = await answerAgentRun(OPERATOR, runId, bad, w.deps);
+    assert.equal(result.status, 400, `받지 않는 답: ${JSON.stringify(bad)}`); assert.equal(code(result), "AGENT_BAD_ANSWER");
+  }
+  assert.equal(answerCalls().length, 0, "받지 않는 답은 작업 서버로 가지 않는다");
+  assert.deepEqual((await answerAgentRun(OPERATOR, runId, { requestId: "req-1", answer: { action: "approve", extra: "x" }, saveLogin: "yes" }, w.deps)).body, { ok: true });
+  assert.deepEqual(answerCalls().at(-1)!.body, { requestId: "req-1", answer: { action: "approve" }, saveLogin: false }, "아는 칸만 넘긴다");
+  const twice = await answerAgentRun(OPERATOR, runId, { requestId: "req-1", answer: { action: "approve" } }, w.deps);
+  assert.equal(twice.status, 409, "같은 요청에 두 번 답하지 못한다"); assert.equal(code(twice), "AGENT_REQUEST_NOT_PENDING");
+  assert.equal(code(await answerAgentRun(OPERATOR, runId, { requestId: "req-2", answer: { action: "done" } }, w.deps)), "AGENT_REQUEST_NOT_PENDING", "대기 중이 아닌 요청");
   for (const bad of ["run-999", "../runs", "a b", "", "가".repeat(10), 7, null]) assert.equal((await readAgentRun(OPERATOR, bad, w.deps)).status, 404, `없는 작업 · 모양이 틀린 번호: ${String(bad)}`);
   assert.equal((await stopAgentRun(OPERATOR, runId, w.deps)).status, 200);
   assert.equal(w.runs.get(runId)!.stopped, true);
@@ -243,7 +259,7 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.match(card, /window\.addEventListener\("popstate", onPop\)/, "뒤로 가기 = 닫기"); assert.match(card, /window\.history\.pushState\(/);
   const closeBody = card.slice(card.indexOf("const close = useCallback"), card.indexOf("const measure"));
   assert.ok(closeBody.includes("setOpen(false)") && !/\.stop\(|live\.close\(|link\.current/.test(closeBody), "닫기는 팝업만 닫는다 — 작업 · 연결은 그대로");
-  assert.match(card, /const guide = approve \? \{[^;]*\} : waiting && state\?\.handoff \? handoffGuide\(recipe, state\.handoff\.reason\) : null;/, "사람이 필요할 때 까닭별 안내");
+  assert.match(card, /const guide = approve \? \{[^;]*\} : request\?\.kind === "otp" \? OTP_GUIDE : waiting && state\?\.handoff \? handoffGuide\(recipe, state\.handoff\.reason\) : null;/, "사람이 필요할 때 까닭별 안내");
   assert.match(card, /<ol className=\{styles\.guideSteps\}>\{guide\.steps\.map\(/, "안내는 번호 붙은 단계로 보인다");
   assert.match(card, /\{HANDOFF_PRIVACY\}/, "넣는 글자를 저장하지 않는다는 한 줄");
   assert.match(card, />화면 보기<\/AppButton>/, "닫으면 작은 카드에 [화면 보기]"); assert.match(card, /"직접 하실 차례예요"/, "사람이 필요하면 작은 카드가 그렇게 말한다");

@@ -5,9 +5,10 @@ import { AGENT_KEY_HEADER, runnerKeyMatches, usableRunnerKey, verifyLiveToken } 
 import { CLAUDE_BRAIN_MODEL } from "../../../lib/agent/run/claude-brain";
 import { createConnectBrain } from "../../../lib/agent/run/connect-brain";
 import { BudgetError, CostMeter, type LedgerStore } from "../../../lib/agent/run/cost-meter";
-import { urlAllowed } from "../../../lib/agent/run/guard";
+import { checkUrl, type UrlGate } from "../../../lib/agent/run/net-guard";
+import { answerFits, cleanAnswer } from "../../../lib/agent/run/requests";
 import { AgentRun } from "../../../lib/agent/run/runner";
-import type { Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
+import type { AgentTask, Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
 import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types";
 
 /*
@@ -17,6 +18,9 @@ import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types
  * 약속(오늘창업 서버 · 화면과 공유):
  *   서버끼리 — 머리글 x-agent-key 가 맞아야 한다. 없거나 틀리면 401
  *     POST /runs {owner, planId, recipeId, vault, viewport} → {runId} · 429 {reason:"busy"} · 429 {reason:"daily_limit"} · 409 {reason:"owner_active", runId}
+ *     POST /runs {owner, planId?, goal, startUrl?, recipeId?, vault?, viewport} → {runId} — 자유 과제: 작업 설명서 없이 목표 문장으로 시작한다(recipeId 는 참고 메모).
+ *       시작 주소는 주소 규칙(lib/agent/run/net-guard.ts)을 지나야 한다 — 내부 주소 · https 가 아닌 주소는 400. 시작할 곳도 메모도 없으면 400
+ *     POST /runs/:id/answer {requestId, answer, saveLogin?} → {ok:true} | {ok:false, error:"not_pending"} — 승인 요청 카드의 답. answer 는 {action, optionId?, optionIds?, value?} 한 모양(대화에서 말로 답했을 때 오늘창업 서버가 부른다). 대기 중인 그 카드가 아니면 ok:false
  *     POST /runs {owner, kind:"connect", connectionId, viewport} → {runId} — 앱 · 서비스 연결(lib/agent/connections.ts). 로그인 화면을 열고 손님에게 넘긴 뒤,
  *          로그인이 확인되면 로그인 상태를 금고에 넣고 끝난다. AI 를 부르지 않는다(장부에 0원으로 남는다). 금고가 꺼져 있으면 503 {error:"vault_off"}
  *     GET  /runs/:id → 상태(owner 포함 · 화면 그림과 입력 내용 없음)   POST /runs/:id/stop
@@ -25,7 +29,7 @@ import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types
  *     GET  /healthz → 열쇠 없이 {ok:true} 만
  *   손님 기기 — WebSocket /runs/:id/live?token=<입장권>. 입장권이 그 작업 것이고 owner 가 같을 때만. Origin 은 허용 목록에 있어야 한다
  *     서버 → 기기: {event:"state"|"frame"|"fields", data} — 붙자마자 지금 상태 · 마지막 화면 · 입력칸 자리
- *     기기 → 서버: {type:"input", input:{type:"tap"|"text"|"key"|"scroll", …}}(좌표는 0~1 비율) · {type:"resume", saveLogin}
+ *     기기 → 서버: {type:"input", input:{type:"tap"|"text"|"key"|"scroll", …}}(좌표는 0~1 비율) · {type:"answer", requestId, answer:{action, …}, saveLogin} · {type:"resume", saveLogin}(예전 화면)
  *     (웹 쪽 lib/agent/remote/live.ts 의 remoteLive 와 같은 모양)
  *     입장권이 만료되면 4401 로 끊는다 — 기기는 새 입장권으로 다시 붙는다
  *
@@ -49,6 +53,8 @@ export type RemoteConfig = {
   brain: "claude" | "scripted";
   /** 검증 전용 스위치 — 켜면 컨테이너 안 가짜 사이트로만 간다 */
   verify: boolean;
+  /** 우리 자신의 주소(이 서버의 이름 등) — 에이전트가 열지 않는다. 오늘창업 사이트(allowedOrigins)는 저절로 들어간다 */
+  selfHosts?: readonly string[];
   port: number; host: string;
 };
 
@@ -77,6 +83,7 @@ export function readConfig(env: Env): { ok: true; config: RemoteConfig; warnings
   const config: RemoteConfig = {
     runnerKey: key,
     allowedOrigins: (env.AGENT_ALLOWED_ORIGINS ?? "").split(",").map((item) => item.trim().replace(/\/+$/, "")).filter(Boolean),
+    selfHosts: (env.AGENT_SELF_HOSTS ?? "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => /^[a-z0-9.-]+$/.test(item)),
     maxConcurrent: Math.floor(num("AGENT_MAX_CONCURRENT", 2, 1, 4)),
     handoffTimeoutMs: num("AGENT_HANDOFF_TIMEOUT_MINUTES", 30, 0.01, 120) * 60_000,
     runMaxMs: num("AGENT_RUN_MAX_MINUTES", 25, 0.01, 60) * 60_000,
@@ -125,7 +132,10 @@ export type CoreDeps = {
   summaries: SummaryStore;
   /** 브라우저 하나 — dispose 는 프로필 · 작업 폴더를 지운다 */
   createDriver: (input: { runId: string; owner: string; viewport: Viewport; onFrame: (frame: Frame) => void }) => Promise<{ driver: RemoteDriver; dispose: () => Promise<void> }>;
-  createBrain: (input: { runId: string; recipe: AgentRecipe; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
+  /** recipe 는 참고 메모 — 자유 과제에는 없다. allow 는 과제의 사이트 */
+  createBrain: (input: { runId: string; recipe?: AgentRecipe; task: AgentTask; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
+  /** 이름이 어느 주소로 풀리는지(DNS) — 내부 주소로 풀리는 이름을 막는 데 쓴다. 없으면 글자 규칙만 본다(시험) */
+  resolveHost?: (host: string) => Promise<string[]>;
   /** 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
   sealedFor?: (owner: string) => SealedAccess;
   /** 본인확인 정보를 금고에 넣는 길 — 없으면(금고 꺼짐) 받지 않는다 */
@@ -252,6 +262,22 @@ export class RunnerCore {
       else if (req.method === "GET" && req.path === "/identity") { route = "/identity"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveIdentity) } }; }
       else if (req.method === "POST" && req.path === "/identity") { route = "/identity"; reply = await this.saveIdentity(await req.body()); }
       else if (req.method === "GET" && id && parts.length === 2) { route = "/runs/:id"; runId = id; const found = this.lookup(id); reply = found ? { status: 200, body: found } : { status: 404, body: { error: "not_found" } }; }
+      else if (req.method === "POST" && id && parts.length === 3 && parts[2] === "answer") {
+        // 승인 요청 카드의 답 — 대기 중인 그 카드이고 종류에 맞는 답일 때만 먹는다(엔진이 확인)
+        route = "/runs/:id/answer"; runId = id;
+        const live = this.live.get(id), body = await req.body();
+        const answer = isObject(body) ? cleanAnswer(body.answer) : null;
+        if (!live) reply = this.stored(id) ? { status: 200, body: { ok: false, error: "not_pending" } } : { status: 404, body: { error: "not_found" } };
+        else if (!isObject(body) || typeof body.requestId !== "string" || !answer) reply = { status: 400, body: { error: "bad_request" } };
+        else {
+          // 답이 먹었는지만 기다린다 — 그 뒤의 일(이어 가기)은 기다리지 않는다
+          const pending = live.run.state.request;
+          const fits = Boolean(pending && pending.id === body.requestId && answerFits(pending, answer));
+          if (fits) void live.run.answer(body.requestId, answer, { saveLogin: body.saveLogin === true }).catch(() => {});
+          // 대기 중인 그 카드가 아니면(이미 답함 · 새 요청에 밀림 · 시간이 지남 · 맞지 않는 답) not_pending — 같은 답이 두 번 실행되지 않는다
+          reply = { status: 200, body: fits ? { ok: true } : { ok: false, error: "not_pending" } };
+        }
+      }
       else if (req.method === "POST" && id && parts.length === 3 && parts[2] === "stop") {
         route = "/runs/:id/stop"; runId = id;
         const live = this.live.get(id);
@@ -285,7 +311,10 @@ export class RunnerCore {
     if (typeof owner !== "string" || !OWNER.test(owner)) return bad;
     const verify = this.deps.config.verify && this.deps.verifyTarget ? this.deps.verifyTarget : null;
     const viewport = cleanViewport(raw.viewport);
-    let plan: { recipe: AgentRecipe; allow: string[]; start?: string; planId: string; vault: AgentVault; connect?: { connection: AgentConnection; site: string; cookieSite: string } };
+    // 주소 규칙에 더할 것 — 검증 전용 스위치의 가짜 사이트(내 컴퓨터) · 우리 자신의 주소(오늘창업 사이트 · 이 서버)
+    const gate: UrlGate = { local: verify ? [...verify.allow] : [], self: [...(this.deps.config.selfHosts ?? []), ...this.deps.config.allowedOrigins.map((origin) => origin.replace(/^https?:\/\//, "").replace(/:\d+$/, "")).filter((host) => host.includes(".") && !/^[\d.]+$/.test(host))] };
+    /** recipe: 참고 메모(자유 과제에는 없다) · task: 과제 · allow: 과제의 사이트에 더할 것 */
+    let plan: { recipe?: AgentRecipe; task?: AgentTask; allow: string[]; start?: string; planId: string; vault: AgentVault; connect?: { connection: AgentConnection; site: string; cookieSite: string } };
 
     if (raw.kind === "connect") {
       // 앱 · 서비스 연결 — 열려 있고 로그인 상태를 받는 서비스만. 금고가 없으면 맡아 둘 곳이 없으니 시작하지 않는다
@@ -296,6 +325,25 @@ export class RunnerCore {
       const connection: AgentConnection = verify ? { ...found, loginUrl: `${verify.start}login`, allow: [...verify.allow], loginPage: [/\/login(\?|$)/] } : found;
       const recipe: AgentRecipe = { id: `connect:${found.id}`, stage: "준비", title: `${found.name} 연결`, summary: found.summary, mode: "screen", site: { name: found.name, url: connection.loginUrl }, customerActions: ["로그인"], fields: [], guide: { login: connectionGuide(found) }, done: "연결됨으로 보여요.", status: "ready" };
       plan = { recipe, allow: [...connection.allow], planId: "", vault: {}, connect: { connection, site: found.site, cookieSite: verify ? verify.allow[0] : found.site } };
+    } else if (raw.goal !== undefined) {
+      // 자유 과제 — 목표 문장으로 시작한다. 작업 설명서(recipeId)는 있으면 참고 메모일 뿐이다
+      const goal = typeof raw.goal === "string" ? raw.goal.replace(/\s+/g, " ").trim() : "";
+      if (!goal || goal.length > 300) return bad;
+      const planId = raw.planId === undefined ? "" : raw.planId;
+      if (typeof planId !== "string" || (planId !== "" && !PLAN_ID.test(planId))) return bad;
+      const vault = raw.vault === undefined ? {} : cleanVault(raw.vault);
+      if (!vault) return bad;
+      let recipe: AgentRecipe | undefined;
+      if (raw.recipeId !== undefined) {
+        recipe = typeof raw.recipeId === "string" ? (this.deps.recipes ?? findRecipe)(raw.recipeId) : undefined;
+        if (!recipe || !targetOf(recipe)) return { status: 400, body: { error: "recipe_unavailable" } };
+      }
+      const startUrl = raw.startUrl === undefined ? "" : raw.startUrl;
+      if (typeof startUrl !== "string" || startUrl.length > 500 || (startUrl && (startUrl === "about:blank" || !checkUrl(startUrl, gate).ok))) return { status: 400, body: { error: "bad_start" } };
+      if (!startUrl && !recipe) return { status: 400, body: { error: "no_start" } };
+      // 검증 전용 스위치에서는 어떤 일이든 가짜 사이트에서 시작한다(작업 설명서 일과 같다) — 설명서 없는 일은 가짜 가게(/free)
+      const start = verify ? (recipe ? verify.start : `${verify.start}free`) : startUrl || recipe!.site!.url;
+      plan = { ...(recipe ? { recipe } : {}), task: { goal, start }, allow: verify ? [...verify.allow] : recipe ? targetOf(recipe)!.allow : [], start, planId, vault };
     } else {
       const { planId, recipeId } = raw;
       if (typeof planId !== "string" || !PLAN_ID.test(planId) || typeof recipeId !== "string") return bad;
@@ -305,7 +353,8 @@ export class RunnerCore {
       // 검증 전용 스위치가 켜져 있어도 돌릴 수 있는 일(ready · screen)인지는 똑같이 본다 — 갈 곳만 가짜 사이트로 바뀐다
       const real = targetOf(recipe);
       if (!recipe || !real) return { status: 400, body: { error: "recipe_unavailable" } };
-      plan = { recipe, allow: verify ? [...verify.allow] : real.allow, start: verify?.start, planId, vault };
+      // 작업 설명서로 시작한 일도 같은 길이다 — 목표는 그 일의 이름, 설명서는 메모
+      plan = { recipe, task: { goal: recipe.title, title: recipe.title, start: verify?.start ?? recipe.site!.url }, allow: verify ? [...verify.allow] : real.allow, start: verify?.start, planId, vault };
     }
     const { recipe, vault } = plan;
     const target = { allow: plan.allow };
@@ -316,7 +365,7 @@ export class RunnerCore {
     const id = `run-${[...crypto.getRandomValues(new Uint8Array(10))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
     const { config } = this.deps;
     const meter = new CostMeter({ store: this.deps.ledgerFor(kstDay(this.now())), model: CLAUDE_BRAIN_MODEL, now: this.now, limits: { runUsd: config.runUsd, totalUsd: config.dailyUsd, maxRuns: config.dailyRuns, maxCalls: config.runMaxSteps } });
-    try { meter.begin(id, recipe.id); }
+    try { meter.begin(id, recipe?.id ?? "free"); }
     catch (error) { if (error instanceof BudgetError) return { status: 429, body: { reason: "daily_limit" } }; throw error; }
     this.slots.set(id, owner);
 
@@ -326,14 +375,16 @@ export class RunnerCore {
       live.driver = made.driver;
       const { connect } = plan;
       live.run = new AgentRun({
-        id, recipe, vault, driver: made.driver, allow: target.allow, now: this.now,
+        id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now,
+        // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
+        ...(connect ? { pin: true } : {}), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
         // 연결하기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
-        brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, recipe, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
+        brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
         sealed: this.deps.sealedFor?.(owner), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
         ...(connect ? { connect: { site: connect.site, label: `${connect.connection.name} 로그인`, cookieSite: connect.cookieSite } } : {}),
         // 저장해 둔 로그인 상태 — 이 일의 사이트에 속한 것만 되돌린다. 검증 전용 스위치에서는 모든 일이 가짜 사이트로 가므로 저장된 로그인도 모두 그 사이트 것이다
-        sessions: verify ? { matches: () => true, cookieSite: () => verify.allow[0] } : { matches: (ref) => Boolean(recipe.site) && urlAllowed(recipe.site!.url, [ref.site]) },
+        ...(verify ? { sessions: { matches: () => true, cookieSite: () => verify.allow[0] } } : {}),
         onChange: (state) => this.onChange(live, state),
         onEnd: async (state) => {
           this.clearTimers(live);
@@ -351,7 +402,7 @@ export class RunnerCore {
       this.deps.summaries.put(this.publicState(live));
       // 손님을 기다린 시간까지 합친 절대 상한 — 넘겨받기가 여러 번이어도 브라우저를 끝없이 잡고 있지 않는다
       live.wallTimer = this.schedule(() => { void live.run.stop("시간이 너무 오래 걸려서 멈췄어요"); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
-      this.deps.log(`run start run=${id} ${connect ? "connect" : "recipe"}=${connect ? connect.connection.id : recipe.id}`);
+      this.deps.log(`run start run=${id} ${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}`);
       void live.run.start();
       return { status: 200, body: { runId: id } };
     } catch {
@@ -429,6 +480,7 @@ export class RunnerCore {
     return {
       onMessage: (raw) => {
         if (!live.sinks.has(sink) || !isObject(raw)) return;
+        if (raw.type === "answer") { const answer = cleanAnswer(raw.answer); if (typeof raw.requestId === "string" && answer) void live.run.answer(raw.requestId, answer, { saveLogin: raw.saveLogin === true }).catch(() => {}); return; }
         if (raw.type === "resume") { void live.run.resume({ saveLogin: raw.saveLogin === true }); return; }
         if (raw.type !== "input" || !isObject(raw.input)) return;
         const input = toHumanInput(raw.input, live.driver.size ?? { width: 412, height: 640 });

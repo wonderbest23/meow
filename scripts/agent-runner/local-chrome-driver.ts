@@ -22,6 +22,12 @@ export type LocalChromeOptions = {
   extraArgs?: readonly string[];
   /** 화면이 바뀔 때마다 JPEG(base64) 한 장 — 받는 쪽도 메모리로만 다룬다 */
   onFrame?: (frame: Frame64) => void;
+  /**
+   * 문서(페이지 · 페이지 안의 틀)를 가지러 가도 되는 주소인가 — 있으면 브라우저가 요청을 보내기 전에 묻고, 아니면 그 요청을 끊는다.
+   * 리다이렉트는 걸음마다 다시 묻는다 — 공개 사이트가 내부 주소로 넘겨도 그 주소에는 요청이 나가지 않는다(lib/agent/run/net-guard.ts).
+   * 엔진(runner.ts)도 닿은 주소를 다시 보지만, 그것은 '읽지 않는다'까지다. 여기는 '보내지도 않는다'다.
+   */
+  allowRequest?: (url: string) => boolean | Promise<boolean>;
 };
 
 export const CHROME_PATH = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -132,6 +138,22 @@ export class LocalChromeDriver implements BrowserDriver {
   /** 사이트가 띄우는 알림창(alert)은 확인만 누른다. 확인/취소를 고르는 창(confirm)은 취소한다 — 되돌릴 수 없는 일에 에이전트가 동의하지 않는다 */
   private watchDialogs(page: Page) {
     page.on("dialog", (dialog) => { void (dialog.type() === "alert" ? dialog.accept() : dialog.dismiss()).catch(() => {}); });
+    void this.gateRequests(page);
+  }
+
+  /** 문서 요청(페이지 이동 · 틀)마다 주소 규칙을 묻는다 — 그림 · 글꼴 같은 딸린 요청은 그대로 둔다 */
+  private async gateRequests(page: Page) {
+    const allow = this.opts.allowRequest;
+    if (!allow) return;
+    try {
+      await page.setRequestInterception(true);
+      page.on("request", (request) => {
+        if (request.isInterceptResolutionHandled()) return;
+        const url = request.url();
+        if (request.resourceType() !== "document" || url === "about:blank") { void request.continue().catch(() => {}); return; }
+        void Promise.resolve().then(() => allow(url)).catch(() => false).then((ok) => (ok ? request.continue() : request.abort("blockedbyclient"))).catch(() => {});
+      });
+    } catch { /* 창이 바로 닫힌 경우 */ }
   }
 
   /** 화면 실시간 보기 — 지금 보는 창의 프레임을 흘린다 */
@@ -155,7 +177,14 @@ export class LocalChromeDriver implements BrowserDriver {
 
   /** 마지막으로 연 주소의 응답 번호(403 · 200 …) — 확인 도구(connect-probe.ts)가 '막혔는지'를 볼 때만 쓴다 */
   lastStatus: number | null = null;
-  async goto(url: string) { const response = await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); this.lastStatus = response?.status() ?? null; await this.settle(); }
+  async goto(url: string) {
+    // 주소 규칙이 끊은 이동(리다이렉트가 내부 주소로 감)은 오류가 아니다 — 빈 화면에 남고, 엔진이 '막혔다'고 두뇌에게 알린다
+    try { const response = await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); this.lastStatus = response?.status() ?? null; }
+    catch (error) { if (!this.opts.allowRequest || !/ERR_BLOCKED_BY_CLIENT/.test(String(error))) throw error; this.lastStatus = null; this.blockedGoto = url; }
+    await this.settle();
+  }
+  /** 주소 규칙이 끊은 마지막 이동 — 확인용 */
+  blockedGoto: string | null = null;
   async screenshot() { return this.page.screenshot({ type: "png" }); }
   /** 페이지 전체 그림 — 개발 확인용 캡처에만 쓴다(두뇌에게 가지 않는다) */
   async screenshotFull() { return this.page.screenshot({ type: "png", fullPage: true }); }
