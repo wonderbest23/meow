@@ -184,7 +184,7 @@ assert.match(read("lib/agent/remote/service.ts"), /await deps\.onRunStarted\?\.\
 assert.match(read("lib/agent/remote/server.ts"), /onRunStarted: \(identity, runId\) => rememberConsentRun\(/, "운영 연결(agentDeps)이 작업 번호를 남기지 않아요");
 
 /* ---------- d) 카드 문구 = 처리방침(한 자료) ---------- */
-const NOTICE_FINGERPRINTS: Record<string, string> = { "2026-12-04": "628457fa6cb66b5d" };
+const NOTICE_FINGERPRINTS: Record<string, string> = { "2026-12-04": "628457fa6cb66b5d", "2026-12-05": "5951c58f5d6312d2" };
 const sha = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 assert.equal(sha(aiTransferNotice(defaultPlatformLegalSettings)), NOTICE_FINGERPRINTS[AI_CONSENT_VERSION], "동의 카드 문구가 바뀌었어요 — lib/consent/ai-routes.ts 의 AI_CONSENT_VERSION 을 올리고(손님에게 다시 물어요) 이 표에 새 지문을 적어 주세요");
 const variants: PlatformLegalSettings[] = [defaultPlatformLegalSettings, { ...defaultPlatformLegalSettings, overseasCountries: "usa, singapore", overseasRecipient: "Anthropic, PBC", overseasTransferredData: "대화 내용" }];
