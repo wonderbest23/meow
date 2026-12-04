@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { STATUS_LINES } from "../lib/agent/status-words";
 import { readFileSync } from "node:fs";
 
 /*
  * 내장 도구 — 참고 앱의 내장 도구 10종(명세 05 §5, 앱 코드 사실 `connection-builtin-*.png` 이름)을 우리 도구와 하나씩 잇는다(저장소 밖 20 작업표 05-L123 · L132~L136).
  *   1) 대응표       참고 앱 10종이 한 번씩 · 이미 있는 도구는 그 이름이 도구 표에 실제로 있다 · 다른 PR 이 맡은 것은 PR 번호 · 새로 만든 것은 새 도구 표에 있다
  *   2) 꺼짐이 기본  스위치(TALK_BUILTIN_TOOLS_ENABLED) 꺼짐 · 운영자 아님 · 연결된 업체 없음이면 새 도구 0개 — AI 지침(system)이 글자 하나까지 그대로
- *   3) 켜면 5종     날씨 · 길찾기 · X 검색 · 당근 매물 · 주차장 — 이름이 기존 도구와 겹치지 않고, 활동 줄은 쉬운 한국어 12자 이하 "~는 중"
+ *   3) 켜면 5종     날씨 · 길찾기 · X 검색 · 당근 매물 · 주차장 — 이름이 기존 도구와 겹치지 않고, 활동 줄은 실측 상태 다섯 가지 중 하나
  *   4) 도구 하나씩  가짜 업체로 끝까지 — 입력이 비면 거절, 업체가 실패해도 차례가 죽지 않는다, 결과는 자료로만(바깥 글은 지시가 아니라고 표시) · 주소는 https 만 · 개수 상한
  *   5) 잇는 줄      /api/talk 는 켜졌을 때만 도구 표와 지침에 새 도구를 더한다(공유 파일 tools.ts · prompt.ts 는 건드리지 않음)
  * 실제 업체(기상청 · 카카오 · X 등) 가입 · 호출 없음 — 업체 연결부는 인터페이스 + 가짜 구현, 열쇠 이름만(lib/talk/builtin/config.ts).
@@ -48,22 +49,22 @@ async function main() {
     assert.equal(talkSystemPrompt(talkToolsWith([]) === TALK_TOOLS ? {} : { tools: talkToolsWith([]) }), talkSystemPrompt(), "지침이 글자 하나까지 같다");
   });
 
-  await rule("3) 켜면 5종 — 이름 안 겹침 · 활동 줄 12자 이하 '~는 중' · 언제 부르는지 한 줄 · 지침에 들어감", async () => {
+  await rule("3) 켜면 5종 — 이름 안 겹침 · 활동 줄 = 실측 상태 한 줄 · 언제 부르는지 한 줄 · 지침에 들어감", async () => {
     const { talkBuiltinTools, talkToolsWith } = await import("../lib/talk/builtin/server");
     const { FAKE_BUILTIN_PROVIDER } = await import("../lib/talk/builtin/fake");
     const { TALK_TOOLS } = await import("../lib/talk/tools");
     const { talkSystemPrompt } = await import("../lib/talk/prompt");
     const tools = talkBuiltinTools({ operator: true, env: { TALK_BUILTIN_TOOLS_ENABLED: "1" }, provider: FAKE_BUILTIN_PROVIDER });
-    assert.deepEqual(tools.map((tool) => tool.name), ["weather", "directions", "x_search", "karrot_search", "find_parking"]);
+    assert.deepEqual(tools.map((tool) => tool.name), ["weather", "directions", "x_search", "karrot_search", "find_parking", "web_search"]);
     for (const tool of tools) {
       assert.ok(!TALK_TOOLS.some((other) => other.name === tool.name), `${tool.name} 이 기존 도구와 겹침`);
       assert.equal(tool.status, "ready");
-      assert.ok(tool.activity.length <= 12 && /는 중$/.test(tool.activity) && !/[A-Za-z]/.test(tool.activity), `${tool.name} 활동 줄 '${tool.activity}'`);
+      assert.ok(STATUS_LINES.includes(tool.activity), `${tool.name} 활동 줄 '${tool.activity}' — 참고 앱 실측 상태 다섯 가지 중 하나(lib/agent/status-words.ts)`);
       assert.ok(tool.when.length > 10 && typeof tool.run === "function");
       assert.ok(!tool.ends, "결과를 받아 말로 전한다(차례를 끝내지 않음)");
     }
     const all = talkToolsWith(tools);
-    assert.equal(all.length, TALK_TOOLS.length + 5);
+    assert.equal(all.length, TALK_TOOLS.length + 6, "5종 + 웹 검색(scripts/talk-web-search.test.ts)");
     const prompt = talkSystemPrompt({ tools: all });
     for (const tool of tools) assert.ok(prompt.includes(`- ${tool.name} | call when`), `지침에 ${tool.name}`);
   });

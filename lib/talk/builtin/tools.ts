@@ -1,3 +1,4 @@
+import { STATUS_WORDS } from "../../agent/status-words";
 import type { TalkTool } from "../tools";
 import type { BuiltinProvider } from "./provider";
 
@@ -25,7 +26,7 @@ async function ask<T>(work: () => Promise<T>): Promise<T | null> {
 export function builtinTools(provider: BuiltinProvider): TalkTool[] {
   return [
     {
-      name: "weather", status: "ready", activity: "날씨 보는 중",
+      name: "weather", status: "ready", activity: STATUS_WORDS.search,
       when: "the founder asks about the weather or forecast for a place (오늘 · 내일 날씨, 비 올지) - e.g. for an outdoor stall or a delivery day",
       description: "Look up today's or tomorrow's weather for a Korean place. Read-only.",
       input_schema: { type: "object", properties: { place: { type: "string", description: "Place name in Korean, e.g. '서울 마포구'." }, day: { type: "string", enum: ["today", "tomorrow"] } }, required: ["place"] },
@@ -39,7 +40,7 @@ export function builtinTools(provider: BuiltinProvider): TalkTool[] {
       },
     },
     {
-      name: "directions", status: "ready", activity: "길 찾는 중",
+      name: "directions", status: "ready", activity: STATUS_WORDS.search,
       when: "the founder asks how to get from one place to another by public transport (가는 길 · 걸리는 시간)",
       description: "Find a public-transport route between two Korean places. Read-only.",
       input_schema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" } }, required: ["from", "to"] },
@@ -52,7 +53,7 @@ export function builtinTools(provider: BuiltinProvider): TalkTool[] {
       },
     },
     {
-      name: "x_search", status: "ready", activity: "소식 글 찾는 중",
+      name: "x_search", status: "ready", activity: STATUS_WORDS.search,
       when: "the founder asks what people are saying on X (트위터) about a word, shop or topic",
       description: "Search recent public posts on X for a word. Read-only - never posts.",
       input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
@@ -65,7 +66,7 @@ export function builtinTools(provider: BuiltinProvider): TalkTool[] {
       },
     },
     {
-      name: "karrot_search", status: "ready", activity: "중고 매물 찾는 중",
+      name: "karrot_search", status: "ready", activity: STATUS_WORDS.search,
       when: "the founder wants used items found on 당근 (중고 비품 · 집기 매물과 가격)",
       description: "Search used-item listings on 당근 for a word, optionally in an area. Read-only - never contacts sellers or buys.",
       input_schema: { type: "object", properties: { query: { type: "string" }, area: { type: "string", description: "Area in Korean, e.g. '마포구'. Optional." } }, required: ["query"] },
@@ -78,7 +79,7 @@ export function builtinTools(provider: BuiltinProvider): TalkTool[] {
       },
     },
     {
-      name: "find_parking", status: "ready", activity: "주차장 찾는 중",
+      name: "find_parking", status: "ready", activity: STATUS_WORDS.search,
       when: "the founder asks for parking lots near a place (근처 주차장 · 요금)",
       description: "Find parking lots near a Korean place. Read-only - never reserves or pays.",
       input_schema: { type: "object", properties: { near: { type: "string" } }, required: ["near"] },

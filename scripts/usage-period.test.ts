@@ -69,13 +69,13 @@ await rule("2) 다 썼으면 남음 0 · 다 씀 표시, 쓴 양을 모르면 �
 });
 
 await rule("3) 한도 거절 문구 · 사용량 카드가 한 표에서 나온다", async () => {
-  const { exhaustedLine } = await import("../lib/prefs/usage-period");
+  const { exhaustedErrorLine } = await import("../lib/prefs/usage-period");
   const { TALK_MESSAGES } = await import("../lib/talk/protocol");
   const { dailyLimitLine } = await import("../lib/talk/limits");
   const now = Date.UTC(2026, 11, 4, 5, 0);
-  assert.equal(TALK_MESSAGES.dailyLimit, exhaustedLine("day", null, new Date(now)), "시각을 모를 때의 하루 문구");
+  assert.equal(TALK_MESSAGES.dailyLimit, exhaustedErrorLine("day", null, new Date(now)), "시각을 모를 때의 하루 문구(보내다 막힘 — 못 한 것 + 할 일, scripts/talk-error-shape.test.ts)");
   const untilMidnightUtc = (Date.UTC(2026, 11, 5) - now) / 1000;
-  assert.equal(dailyLimitLine(untilMidnightUtc, now), exhaustedLine("day", new Date(Date.UTC(2026, 11, 5)), new Date(now)), "시각을 알 때의 하루 문구");
+  assert.equal(dailyLimitLine(untilMidnightUtc, now), exhaustedErrorLine("day", new Date(Date.UTC(2026, 11, 5)), new Date(now)), "시각을 알 때의 하루 문구");
   assert.match(read("lib/prefs/usage.ts"), /from "\.\/usage-period"/, "내 설정 사용량 요약도 같은 표");
   for (const path of ["lib/talk/limits.ts", "lib/prefs/usage.ts"]) assert.ok(!/쓸 수 있는 대화를 다 썼어요/.test(read(path)), `${path} 에 문구를 따로 두지 않는다`);
 });

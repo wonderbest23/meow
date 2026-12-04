@@ -159,8 +159,8 @@ export type CoreDeps = {
   createBrain: (input: { runId: string; recipe?: AgentRecipe; task: AgentTask; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
   /** 이름이 어느 주소로 풀리는지(DNS) — 내부 주소로 풀리는 이름을 막는 데 쓴다. 없으면 글자 규칙만 본다(시험) */
   resolveHost?: (host: string) => Promise<string[]>;
-  /** 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
-  sealedFor?: (owner: string) => SealedAccess;
+  /** 금고 창구(손님 한 명) — 없으면 금고 없이 돈다. runId 는 사용 기록의 '어느 작업'(lib/agent/vault-log-access.ts) */
+  sealedFor?: (owner: string, runId?: string) => SealedAccess;
   /** 본인확인 정보를 금고에 넣는 길 — 없으면(금고 꺼짐) 받지 않는다 */
   saveIdentity?: (owner: string, facts: IdentityFacts) => Promise<void>;
   /** 검증 전용 스위치가 켜졌을 때 갈 곳(컨테이너 안 가짜 사이트) — 연결하기도 그 사이트의 로그인 화면(start + "login")으로 간다 */
@@ -184,7 +184,7 @@ export type RunEventOut = {
   runId: string;
   body: {
     owner: string; notify: string; seenAt: number | null;
-    state: { id: string; status: RunState["status"]; steps: Array<{ at: number; by: string }>; handoff: { reason: string; since: number } | null; startedAt: number; endedAt: number | null };
+    state: { id: string; status: RunState["status"]; steps: Array<{ at: number; by: string }>; handoff: { reason: string; since: number } | null; startedAt: number; endedAt: number | null; /** 실패 · 멈춤의 끝 문장(쉬운 말) — 알림 세부(명세 04 ②) */ ended?: string | null };
   };
 };
 /** 봉인된 표의 모양 — 이 서버는 열지 않고 모양만 본다(lib/notify-work/handle.ts NOTICE_HANDLE_PATTERN 과 같다) */
@@ -447,7 +447,7 @@ export class RunnerCore {
         brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
         // 기기 안 브라우저는 금고를 쓰지 않는다 — 로그인 상태는 손님 휴대폰에 남고, 본인확인 · 인증번호는 손님이 직접
-        ...(device ? {} : { sealed: this.deps.sealedFor?.(owner) }), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
+        ...(device ? {} : { sealed: this.deps.sealedFor?.(owner, id) }), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
         ...(connect ? { connect: { site: connect.site, label: `${connect.connection.name} 로그인`, cookieSite: connect.cookieSite } } : {}),
         // 저장해 둔 로그인 상태 — 이 일의 사이트에 속한 것만 되돌린다. 검증 전용 스위치에서는 모든 일이 가짜 사이트로 가므로 저장된 로그인도 모두 그 사이트 것이다
         ...(verify ? { sessions: { matches: () => true, cookieSite: () => verify.allow[0] } } : {}),
@@ -540,7 +540,7 @@ export class RunnerCore {
         runId: live.id,
         body: {
           owner: live.owner, notify: live.notify, seenAt: live.sinks.size > 0 ? this.now() : live.seenAt,
-          state: { id: live.id, status: state.status, steps: state.steps.map((step) => ({ at: step.at, by: step.by === "system" ? "system" : "agent" })), handoff: state.handoff ? { reason: state.handoff.reason, since: state.handoff.since } : null, startedAt: state.startedAt, endedAt: state.endedAt },
+          state: { id: live.id, status: state.status, steps: state.steps.map((step) => ({ at: step.at, by: step.by === "system" ? "system" : "agent" })), handoff: state.handoff ? { reason: state.handoff.reason, since: state.handoff.since } : null, startedAt: state.startedAt, endedAt: state.endedAt, ended: state.status === "failed" || state.status === "stopped" ? state.ended : null },
         },
       });
     } catch { /* 알림이 안 되어도 작업은 그대로 */ }

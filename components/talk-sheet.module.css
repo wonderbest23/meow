@@ -1,12 +1,14 @@
 /*
  * 아래 시트 — 참고 앱 실측 2-4 · 2-6(lib/talk/measured.json createSheet): 막 30% 검정 · 위 모서리 32 · 손잡이 28 #E5E5E5 · 좌우 16.
+ *   손잡이 28×6 · 위 7(둘러보기 상세 시트 원본 캡처 픽셀 · 넘겨받기 사용법 시트 2-9 와 같은 값) · 제목 19 굵게(사용법 시트 19 픽셀 · 초대 시트 ≈19~20 · 자세히 시트 ≈19 — lib/talk/measured-values.json sheet)
  * 대화 틀(.page)이 스크롤 판 안에 그려도 화면(휴대폰 틀 안) 맨 아래에 붙도록 fixed — 탭 줄(z 12) 위에 놓인다.
- * 실측 없는 값: 손잡이 굵기 4 · 제목 20 굵게(실측 상자 26 높이) · 들어오는 움직임.
+ * 실측 대기: 제목 위아래 여백(18 · 16) · 제목 줄 높이(26).
  */
-.scrim { position: fixed; inset: 0; z-index: 40; width: 100%; padding: 0; border: 0; background: rgb(0 0 0 / 0.3); cursor: pointer; animation: talk-sheet-fade .18s ease-out; }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; box-sizing: border-box; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(env(safe-area-inset-bottom) + 20px); border-radius: 32px 32px 0 0; background: #ffffff; color: #000000; animation: talk-sheet-up .2s ease-out; }
-.handle { display: block; width: 28px; height: 4px; margin: 9px auto 0; border-radius: 2px; background: #e5e5e5; }
-.title { margin: 18px 0 16px; color: #000000; font-size: 20px; font-weight: 700; line-height: 26px; text-align: center; word-break: keep-all; }
+.scrim { position: fixed; inset: 0; z-index: 40; width: 100%; padding: 0; border: 0; background: rgb(0 0 0 / 0.3); cursor: pointer; animation: talk-sheet-fade .25s ease-out; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; box-sizing: border-box; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(env(safe-area-inset-bottom) + 20px); border-radius: 32px 32px 0 0; background: #ffffff; color: #000000; animation: talk-sheet-up .48s cubic-bezier(.22, 1, .36, 1); }
+.handle { display: block; width: 28px; height: 6px; margin: 7px auto 0; border-radius: 999px; background: #e5e5e5; }
+.title { margin: 18px 0 16px; color: #000000; font-size: 19px; font-weight: 700; line-height: 26px; text-align: center; word-break: keep-all; }
 @keyframes talk-sheet-fade { from { opacity: 0; } }
-@keyframes talk-sheet-up { from { transform: translateY(24px); opacity: .6; } }
+/* 들어오는 움직임 = 참고 앱 sheet-present(아래에서 360 · 0.48초 cubic-bezier(.22,1,.36,1)) · 막 dim-fade(0.25초 ease-out) — 앱 코드, lib/talk/app-code-tokens.json */
+@keyframes talk-sheet-up { from { transform: translateY(360px); } }
 @media (prefers-reduced-motion: reduce) { .scrim, .sheet { animation: none; } }

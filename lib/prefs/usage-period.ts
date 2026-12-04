@@ -43,6 +43,11 @@ export function exhaustedLine(period: UsagePeriod, resetAt: Date | null, now: Da
   const refill = refillPhrase(resetAt, now);
   return `${PERIOD_WORD[period]} 쓸 수 있는 대화를 다 썼어요. ${refill ? `${refill}에` : NEXT_WORD[period]} 다시 채워져요.`;
 }
+/** 보내다 막혔을 때(오류 답) — 못 한 것 + 할 일 두 부분(명세 01 ② E-30, scripts/talk-error-shape.test.ts) */
+export function exhaustedErrorLine(period: UsagePeriod, resetAt: Date | null, now: Date): string {
+  const refill = refillPhrase(resetAt, now);
+  return `${PERIOD_WORD[period]} 쓸 수 있는 대화를 다 써서 보내지 못했어요. ${refill ? `${refill}에` : NEXT_WORD[period]} 다시 채워지니 그때 보내 주세요.`;
+}
 
 export type UsageSummary = { percent: number | null; headline: string; detail: string; remaining: number | null; exhausted: boolean };
 

@@ -12,6 +12,7 @@ import { accountConsentStore } from "../../consent/ai-consent-server";
 import { rememberConsentRun } from "../../consent/ai-consent-service";
 import { autonomyStore } from "../../prefs/autonomy-server";
 import { MemorySealedStore, SupabaseSealedStore, type SealedStore } from "../vault-sealed/store";
+import { agentVaultLogStore } from "../vault-log-server";
 import type { AgentDeps, AgentIdentity, AgentResult } from "./service";
 
 /*
@@ -29,6 +30,7 @@ export async function agentIdentity(): Promise<AgentIdentity | null> {
 export const agentDeps: AgentDeps = {
   isOperator: (email) => isEditorPreviewAccount(email),
   vaultStore: () => agentVaultStore(),
+  vaultLog: () => agentVaultLogStore(),
   noticeHandle: (userId, owner) => noticeHandleFor(userId, owner),
   // AI 동의 철회 때 멈출 작업 — 계정의 동의 기록에 작업 번호를 남긴다
   onRunStarted: (identity, runId) => rememberConsentRun(accountConsentStore(), identity.userId, runId),

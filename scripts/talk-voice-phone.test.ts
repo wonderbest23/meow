@@ -184,8 +184,7 @@ await rule("P2 전화 걸기 도구 — 승인 카드만, 걸지 않는다 · �
   const card = (cards[0] as Extract<TalkEvent, { type: "card" }>).card;
   assert.equal(card.kind, "call");
   if (card.kind === "call") { assert.equal(card.number, "02-1234-5678"); assert.equal(card.ticket, "signed"); assert.equal(card.counterpart, "한빛인쇄"); assert.deepEqual(card.questions, ["명함 200장 가격", "받는 날"]); assert.match(card.disclosure, /AI/); }
-  assert.equal(PLACE_CALL_TOOL.activity, "전화 준비하는 중");
-  assert.ok(PLACE_CALL_TOOL.activity.length <= 12 && /는 중$/.test(PLACE_CALL_TOOL.activity));
+  assert.equal(PLACE_CALL_TOOL.activity, "명령 실행 중", "상태 줄 = 참고 앱 실측 다섯 가지(브라우저 밖 작업 — scripts/status-words.test.ts)");
   // 승인 카드의 동사 — '걸기' 한 단어(명세 09: 동사 한 단어), 답한 뒤 손님 말풍선
   assert.equal(approvalSaid("걸기", "approve"), "걸어 주세요."); assert.equal(approvalSaid("걸기", "decline"), "걸지 말고 취소해 주세요.");
   assert.deepEqual(approvalStatusPair("걸기"), { name: "상태", value: "걸기 전 대기 중 (아직 걸지 않았어요)" });

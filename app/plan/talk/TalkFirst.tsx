@@ -7,7 +7,7 @@ import { AUTONOMY_LEVELS } from "../../../lib/prefs/autonomy";
 /*
  * 첫 대화의 자율 단계 선택지 — 참고 앱 실측 3-12(첫 대화: 인사 → 할 수 있는 일 → 선택지). 생김새는 4-2 선택지 카드 한 벌(components/agent-choice-card.tsx — 서버 일의 선택지와 같은 부품).
  * 보기는 내 설정과 같은 세 단계(lib/prefs/autonomy.ts)이고, 고르면 내 설정과 같은 곳(PUT /api/prefs/autonomy)에 저장한다. 고른 뒤에는 더 못 누른다(바꾸기는 내 설정에서).
- * 저장되면 고른 이름이 손님 말풍선으로 대화에 남는다 — 이 말은 AI 에게 보내지 않는다(지난 대화에서도 뺀다: lib/talk/intro.ts isIntro). AI 를 부르지 않는다.
+ * 저장되면 고른 이름이 손님 말풍선으로 대화에 남고 AI 가 이어서 일한다(참고 앱 4-2 — Talk.tsx picked 가 손님 말과 같은 줄로 보낸다).
  * 규칙 시험: scripts/talk-frame-measured.test.ts R-FIRST-1 · scripts/talk-cards.test.ts(선택지 부품은 한 벌)
  */
 const OPTIONS = AUTONOMY_LEVELS.map((level) => ({ id: level.id, label: level.label }));

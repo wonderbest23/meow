@@ -1,3 +1,4 @@
+import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool, TalkToolContext } from "../talk/tools";
 import { checkPhoneNumber } from "./number";
 
@@ -21,7 +22,7 @@ export type TalkPhone = {
 const clean = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
 export const PLACE_CALL_TOOL: TalkTool = {
-  name: "place_call", status: "ready", activity: "전화 준비하는 중",
+  name: "place_call", status: "ready", activity: STATUS_WORDS.command, // 상태 줄 = 실측 다섯 가지(브라우저 밖 작업 → 명령 실행 중, lib/agent/status-words.ts)
   when: "the founder asks you to phone a shop, office or person for them to ask something (가격 · 영업시간 · 예약 가능 여부 · 서류). Only with a number the founder gave in this chat",
   description: "Prepare a phone call that 오늘창업's AI makes for the founder. This only shows an approval card with the counterpart, number and questions - nothing is dialed until the founder presses the call button on the card. The call always starts by saying it is an AI calling for the business. Never call emergency, paid or international numbers.",
   input_schema: { type: "object", properties: {

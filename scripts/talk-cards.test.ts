@@ -47,9 +47,9 @@ async function main() {
     has(row, "min-height", /40px/, "줄 40"); has(row, "border-radius", /14px/, "줄 r14"); has(row, "background", /#ffffff/, "흰 줄"); has(row, "font-size", /16px/, "보기 16"); has(row, "color", /#000000/, "보기 #000");
     const no = block(choiceCss, ".no");
     has(no, "width", /24px/, "번호 칸 24"); has(no, "height", /24px/, "번호 칸 24"); has(no, "background", /#f2f2f2/, "번호 칸 #F2F2F2"); has(no, "color", /#a8a8a8/, "번호 #A8A8A8"); has(no, "font-size", /13px/, "번호 13");
-    // 고른 뒤 — 모두 못 누름, 고른 줄은 흰 그대로 + ✓, 나머지는 흐림(사이트 전역의 못 누르는 단추 흐림 값 .46 — 새로 지은 값이 아니다)
+    // 고른 뒤 — 모두 못 누름, 고른 줄은 흰 그대로 + ✓, 나머지는 흐림 .5(앱 코드 textSecondary #000 50%)
     has(block(choiceCss, ".card .rows button:disabled"), "opacity", /1 !important/, "고른 줄은 흐리지 않는다(전역 button:disabled 를 이긴다)");
-    has(block(choiceCss, ".card[data-answered] .rows button:not([data-chosen])"), "opacity", /\.46 !important/, "나머지 줄은 흐림");
+    has(block(choiceCss, ".card[data-answered] .rows button:not([data-chosen])"), "opacity", /\.5 !important/, "나머지 줄은 흐림");
     assert.match(choiceTsx, /disabled=\{Boolean\(picked\)\}/, "고른 뒤 모든 줄을 못 누른다");
     assert.match(choiceTsx, /data-chosen=\{picked === option\.id \? "" : undefined\}/, "고른 줄 표시");
     assert.match(choiceTsx, /picked === option\.id && <Check/, "고른 줄 오른쪽 ✓");
@@ -79,7 +79,7 @@ async function main() {
     has(open, "height", /42px/, "알약 42"); has(open, "border-radius", /999px/, "알약"); has(open, "background", /#000000/, "검정"); has(open, "color", /#ffffff/, "흰 글"); has(open, "font-weight", /700/, "굵게");
     assert.match(browserTsx, />열기</, "단추 글 '열기'");
     // 끝/만료
-    has(block(browserCss, ".card[data-expired] .thumb"), "opacity", /\.46/, "끝나면 썸네일 흐림(사이트 전역 흐림 값)");
+    has(block(browserCss, ".card[data-expired] .thumb"), "opacity", /\.5/, "끝나면 썸네일 흐림(앱 코드 textSecondary .5)");
     const expired = block(browserCss, ".expired");
     has(expired, "height", /42px/, "같은 자리 · 같은 높이"); has(expired, "background", /#ffffff/, "흰 알약"); has(expired, "border-radius", /999px/, "알약");
     assert.match(browserTsx, />만료됨</, "'만료됨'");

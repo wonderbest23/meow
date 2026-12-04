@@ -283,7 +283,9 @@ console.log("e) 화면: 동의 전 보낸 AI 요청 0 · 거부하면 읽을 수
 assert.match(read("middleware.ts"), /aiConsentBlocks\(/, "미들웨어에 동의 문이 없어요");
 assert.ok(read("middleware.ts").indexOf("aiConsentBlocks(") < read("middleware.ts").lastIndexOf("NextResponse.next()"), "동의 문이 라우트로 넘기기 전에 있어야 해요");
 assert.match(read("app/layout.tsx"), /<AiConsentHost \/>/, "모든 화면에 동의 카드가 붙어 있지 않아요");
-assert.match(read("app/plan/my/My.tsx"), /<AiConsentRow \/>/, "내 설정(/plan/my)에 동의 철회 줄이 없어요");
+assert.match(read("app/plan/my/My.tsx"), /<AiConsentValue /, "내 설정(/plan/my)에 동의 줄이 없어요");
+assert.match(read("app/plan/my/ai-consent/page.tsx"), /<AiConsentSwitch \/>/, "내 설정 › AI 국외 이전 동의 하위 화면에 철회 스위치가 없어요");
+assert.match(read("components/ai-consent/AiConsentSetting.tsx"), /method: "DELETE"/);
 assert.match(read("app/plan/me/page.tsx"), /<AiConsentRow \/>/, "마이페이지(/plan/me — 모든 손님)에 동의 철회 줄이 없어요");
 assert.match(read("components/ai-consent/AiConsentRow.tsx"), /method: "DELETE"/);
 assert.ok(!/isOperator|operator/i.test(read("lib/consent/ai-consent-gate.ts")), "운영자 예외가 있으면 안 돼요");

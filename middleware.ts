@@ -5,6 +5,7 @@ import { STUDIO_REDIRECT, studioRedirectHref } from "./lib/plan-builder/studio";
 import { aiConsentBlocks } from "./lib/consent/ai-consent-gate";
 import { AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE } from "./lib/consent/ai-routes";
 import { retiredSampleHref } from "./lib/plan-builder/sample-id";
+import { isAppRequest, webAppOnlyBlocks, webAppOnlyEnabled } from "./lib/landing/app-download";
 
 // Admin API endpoints that must stay reachable without an existing admin session:
 // the session endpoint is how an operator logs in, checks status, and logs out.
@@ -90,11 +91,30 @@ export async function middleware(request: NextRequest) {
   }
 
   /*
+   * 웹은 앱으로만(WEB_APP_ONLY · 기본 꺼짐) — 웹 브라우저로 대화 · 작업실 · 로그인 화면에 오면 첫 화면(앱 내려받기)으로. 표와 이유: lib/landing/app-download.ts.
+   * 앱 안(OneulstartApp) · 관리자 로그인 · 결제 · 환불 · 약관 · 계정 삭제 · 산 계획서 · API 는 막지 않는다(scripts/web-app-only.test.ts).
+   */
+  if (webAppOnlyEnabled() && !pathname.startsWith("/api/")) {
+    const admin = await verifyAdminSessionToken(request.cookies.get(adminCookieName(resolveScope("support")))?.value, resolveScope("support")).catch(() => false);
+    if (webAppOnlyBlocks({ pathname, search: request.nextUrl.search, userAgent: request.headers.get("user-agent"), admin })) {
+      return withSecurityHeaders(NextResponse.redirect(new URL("/", request.url)));
+    }
+  }
+
+  /*
    * 예전 화면 주소(대화 · 계획서 · 홈페이지 · 사업 관리의 시작하기/유지보수)는 서버에서 바로 작업실로 보낸다.
    * 화면(StudioRedirect)에서 보내면 예전 머리줄이 잠깐 보였다가 작업실로 바뀌었다(2026-11-08 사장님). 판단은 화면과 같은 studioRedirectHref.
    * #해시는 서버가 모른다 — 브라우저가 이동 뒤에도 붙여 둔다. 화면 쪽 StudioRedirect 는 그대로 남겨 둔다(안전망).
    */
-  if (STUDIO_REDIRECT && !pathname.startsWith("/api/")) {
+  // 웹은 앱으로만이면 웹에서 연 산 계획서(/plan/document?planId=…)는 작업실(웹에서 막힘)로 보내지 않고 그 화면 그대로 연다.
+  // 화면 쪽 안전망(StudioRedirect)도 건너뛰게 예전 화면 표시(?classic=1)를 한 번 붙여 준다
+  const webKeepsDocument = webAppOnlyEnabled() && pathname === "/plan/document" && !isAppRequest(request.headers.get("user-agent"));
+  if (webKeepsDocument && STUDIO_REDIRECT && studioRedirectHref(`${pathname}${request.nextUrl.search}`, request.nextUrl.origin)) {
+    const classic = new URL(request.url);
+    classic.searchParams.set("classic", "1");
+    return withSecurityHeaders(NextResponse.redirect(classic));
+  }
+  if (STUDIO_REDIRECT && !pathname.startsWith("/api/") && !webKeepsDocument) {
     const target = studioRedirectHref(`${pathname}${request.nextUrl.search}`, request.nextUrl.origin);
     if (target) return withSecurityHeaders(NextResponse.redirect(new URL(target, request.url)));
   }
@@ -107,7 +127,9 @@ export async function middleware(request: NextRequest) {
    * 웹도 같다 — 로그인한 사람은 첫 화면(home-page.tsx)이 내 사업으로 보내는데, 화면에서 보내면 소개 화면이 잠깐 보였다(2026-11-08 전수조사).
    * 어드민 홈 문구 미리보기(?copyEdit=1)만 그대로 둔다.
    */
-  if (pathname === "/" && request.cookies.has("venture_refresh") && request.nextUrl.searchParams.get("copyEdit") !== "1") {
+  // 웹은 앱으로만이 켜져 있으면 웹 브라우저는 /plan 으로 보내지 않는다(막힌 /plan → / → /plan 으로 맴돈다). 앱 안은 그대로 내 사업으로.
+  const webStaysHome = webAppOnlyEnabled() && !isAppRequest(request.headers.get("user-agent"));
+  if (pathname === "/" && !webStaysHome && request.cookies.has("venture_refresh") && request.nextUrl.searchParams.get("copyEdit") !== "1") {
     return withSecurityHeaders(NextResponse.redirect(new URL("/plan", request.url)));
   }
 

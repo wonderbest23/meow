@@ -1,0 +1,466 @@
+{
+ "_": "참고 앱 디자인 토큰(앱 코드 사실) — 설치 파일 assets/ui/public.ndjson 의 tokens · motion 묶음(로그인 전 화면 정의에 같이 실린 앱 전체 토큰표)에서 옮겨 적음. 값만(그림 · 문구 없음). 크기 단위 = dp(= CSS px). 'a/b' 는 밝은/어두운, '@0.5' 는 투명도. 이 값으로 정한 곳은 코드 주석에 '앱 코드'로 적는다.",
+ "color": {
+  "surfaceScreen": "#FFFFFF/#101114",
+  "surfacePage": "#FAFAFA/#101114",
+  "surfaceCard": "#FFFFFF/#1B1D22",
+  "surfaceCardSoft": "#FAFAFA/#FFFFFF@0.05",
+  "surfaceSheet": "#FFFFFF/#33363F",
+  "surfaceRaised": "#F4F4F4/#FFFFFF@0.09",
+  "surfaceControl": "#EBEBEB/#FFFFFF@0.14",
+  "surfaceInputField": "#F3F3F3/#FFFFFF@0.09",
+  "surfaceFlatButton": "#F7F7F7/#FFFFFF@0.06",
+  "surfaceSelected": "#000000@0.05/#FFFFFF@0.15",
+  "surfaceFillFaint": "#000000@0.03/#FFFFFF@0.05",
+  "surfaceFillSoft": "#000000@0.05/#FFFFFF@0.08",
+  "surfaceGlassIdle": "#FFFFFF@0.1",
+  "textPrimary": "#000000/#F4F5F7",
+  "textSecondary": "#000000@0.5/#B6BAC4",
+  "textTertiary": "#000000@0.302/#9197A3",
+  "textDisabled": "#000000@0.2/#6C727E",
+  "textInverse": "#FFFFFF/#101114",
+  "textOnAccent": "#FFFFFF",
+  "qrLogoTile": "#000000",
+  "qrLogoTileGlyph": "#FFFFFF",
+  "browserChrome": "#000000",
+  "actionPrimary": "#000000/#F4F5F7",
+  "accentBlue": "#4797EF/#78AAFF",
+  "accentLink": "#1169E5/#78AAFF",
+  "chatBubbleIncoming": "#F4F4F4/#25272E",
+  "chatBubbleOutgoing": "#4797EF/#2C70D2",
+  "surfaceChatCardElevated": "#FFFFFF/#2E3138",
+  "borderHairline": "#000000@0.1/#FFFFFF@0.14",
+  "borderControl": "#000000@0.12/#FFFFFF@0.14",
+  "borderFaint": "#000000@0.06/#FFFFFF@0.08",
+  "overlayScrim": "#000000@0.3/#000000@0.5",
+  "overlayScrimSoft": "#000000@0.2/#000000@0.4",
+  "accentToggleOn": "#5693F0",
+  "accentDanger": "#F96E6E",
+  "accentCallEnd": "#EE1717/#F96E6E",
+  "textOnGlass": "adaptive",
+  "textOnGlassSecondary": "adaptive@0.7",
+  "textOnGlassTertiary": "adaptive@0.3",
+  "textOnGlassMedium": "adaptive@0.5",
+  "textOnGlassDisabled": "adaptive@0.2",
+  "fillOnGlassTrack": "adaptive@0.3"
+ },
+ "radius": {
+  "radiusCard": 20,
+  "radiusSheet": 24,
+  "radiusTile": 16,
+  "radiusCta": 32,
+  "radiusPill": 90,
+  "radiusContentCard": 20,
+  "radiusOsSheet": 32,
+  "radiusCardInput": 12,
+  "radiusUsageCard": 20
+ },
+ "spacing": {
+  "insetScreenX": 16,
+  "gapList": 10,
+  "gapSection": 24,
+  "gapChatCard": 2,
+  "gapChatCardElevated": 10,
+  "outsetChatCardElevated": 24,
+  "insetContentCard": 16,
+  "insetChatCard": 14,
+  "lineHeightListCardTitle": 19.5,
+  "lineHeightProseTitle": 25,
+  "lineHeightProseSubtitle": 21.75,
+  "sizeControlHeight": 42,
+  "sizeChipHeight": 31,
+  "gapHeaderBody": 8,
+  "lineHeightBody": 18.75,
+  "sizeBottomCtaHeight": 62,
+  "widthBottomCta": 328,
+  "insetVoiceChipY": 10,
+  "insetVoiceChipLeading": 14,
+  "insetVoiceChipTrailing": 22,
+  "insetPressRowListX": 6,
+  "insetScrollEndPush": 48,
+  "insetSheetBottom": 16
+ },
+ "border": {
+  "hairlineWidth": 0.5
+ },
+ "shadow": {
+  "shadowMenu": [
+   {
+    "color": "#000000@0.25",
+    "radius": 6,
+    "x": 0,
+    "y": 2
+   }
+  ],
+  "shadowMenuPanel": [
+   {
+    "color": "#000000@0.12",
+    "radius": 12,
+    "x": 0,
+    "y": 2
+   }
+  ],
+  "shadowCard": [
+   {
+    "color": "#000000@0.02",
+    "radius": 15,
+    "x": 0,
+    "y": 8
+   }
+  ],
+  "shadowSheet": [
+   {
+    "color": "#000000@0.05",
+    "radius": 4,
+    "x": 0,
+    "y": 1
+   }
+  ],
+  "shadowChatCard": [
+   {
+    "color": "#000000@0.1/#000000@0.4",
+    "radius": 8,
+    "x": 0,
+    "y": 1
+   }
+  ],
+  "shadowChatCardPill": [
+   {
+    "color": "#000000@0.1/#000000@0.4",
+    "radius": 6,
+    "x": 0,
+    "y": 2
+   }
+  ],
+  "shadowThumbnail": [
+   {
+    "color": "#000000@0.06",
+    "radius": 12,
+    "x": 0,
+    "y": 1
+   }
+  ],
+  "shadowButton": [
+   {
+    "color": "#000000@0.04",
+    "radius": 2,
+    "x": 0,
+    "y": 1
+   },
+   {
+    "color": "#000000@0.05",
+    "radius": 2,
+    "x": 0,
+    "y": 1
+   }
+  ],
+  "shadowControlDrop": [
+   {
+    "color": "#000000@0.04/#000000@0.24",
+    "radius": 4,
+    "x": 0,
+    "y": 1
+   }
+  ],
+  "shadowHeaderIdentity": [
+   {
+    "color": "#000000@0.06",
+    "radius": 6,
+    "x": 0,
+    "y": 1
+   }
+  ]
+ },
+ "motion": {
+  "sheet-present": {
+   "kind": "appear_slide",
+   "curves": {
+    "enter": {
+     "type": "timing_curve",
+     "c1x": 0.22,
+     "c1y": 1,
+     "c2x": 0.36,
+     "c2y": 1,
+     "duration": 0.48
+    },
+    "exit": {
+     "type": "timing_curve",
+     "c1x": 0.4,
+     "c1y": 0,
+     "c2x": 1,
+     "c2y": 1,
+     "duration": 0.32
+    }
+   },
+   "scalars": {
+    "enter_offset": 360
+   }
+  },
+  "dim-fade": {
+   "kind": "curve",
+   "curves": {
+    "enter": {
+     "type": "ease",
+     "kind": "out",
+     "duration": 0.25
+    },
+    "exit": {
+     "type": "ease",
+     "kind": "in",
+     "duration": 0.18
+    }
+   }
+  },
+  "popover-in": {
+   "kind": "appear_scale",
+   "curves": {
+    "main": {
+     "type": "timing_curve",
+     "c1x": 0.22,
+     "c1y": 1,
+     "c2x": 0.36,
+     "c2y": 1,
+     "duration": 0.2
+    }
+   },
+   "scalars": {
+    "from_scale": 0.95
+   }
+  },
+  "press-dim": {
+   "kind": "press",
+   "curves": {
+    "enter": {
+     "type": "ease",
+     "kind": "in_out",
+     "duration": 0.16
+    },
+    "main": {
+     "type": "ease",
+     "kind": "in_out",
+     "duration": 0.2
+    }
+   },
+   "scalars": {
+    "scale": 0.96,
+    "opacity": 0.7,
+    "tint_opacity": 0.2,
+    "min_hold": 0.14
+   }
+  },
+  "press-highlight": {
+   "kind": "press",
+   "curves": {
+    "enter": {
+     "type": "ease",
+     "kind": "in_out",
+     "duration": 0.2
+    },
+    "scale_enter": {
+     "type": "ease",
+     "kind": "in_out",
+     "duration": 0.23
+    },
+    "scale_exit": {
+     "type": "ease",
+     "kind": "in_out",
+     "duration": 0.2
+    },
+    "main": {
+     "type": "ease",
+     "kind": "in_out",
+     "duration": 0.3
+    }
+   },
+   "scalars": {
+    "scale": 0.965,
+    "fill_opacity": 0.06,
+    "min_hold": 0.15
+   }
+  },
+  "press-toggle": {
+   "kind": "press",
+   "curves": {
+    "enter": {
+     "type": "ease",
+     "kind": "in_out",
+     "duration": 0.2
+    },
+    "main": {
+     "type": "ease",
+     "kind": "in_out",
+     "duration": 0.2
+    }
+   },
+   "scalars": {
+    "scale": 0.95,
+    "min_hold": 0.14
+   }
+  },
+  "toggle-spring": {
+   "kind": "curve",
+   "curves": {
+    "knob": {
+     "type": "timing_curve",
+     "c1x": 0.34,
+     "c1y": 1.56,
+     "c2x": 0.64,
+     "c2y": 1,
+     "duration": 0.3
+    },
+    "background": {
+     "type": "timing_curve",
+     "c1x": 0.25,
+     "c1y": 0.1,
+     "c2x": 0.25,
+     "c2y": 1,
+     "duration": 0.2
+    }
+   },
+   "haptic": "light_impact"
+  },
+  "chat-typing": {
+   "kind": "typing",
+   "scalars": {
+    "period": 0.6,
+    "phase_step": 0.12,
+    "amplitude": 3
+   },
+   "reduce_motion": "freeze"
+  }
+ },
+ "typography": {
+  "typeTitle": {
+   "size": 22,
+   "weight": "medium"
+  },
+  "typeHeading": {
+   "size": 18,
+   "weight": "medium"
+  },
+  "typeBody": {
+   "size": 16,
+   "weight": "regular"
+  },
+  "typeCaption": {
+   "size": 14,
+   "weight": "regular"
+  },
+  "typeLabelSmall": {
+   "size": 12,
+   "weight": "regular"
+  },
+  "typeCta": {
+   "size": 18,
+   "weight": "medium"
+  },
+  "typeStepTitle": {
+   "size": 22,
+   "weight": "medium"
+  },
+  "typeStepField": {
+   "size": 18,
+   "weight": "medium"
+  },
+  "typeRowTitle": {
+   "size": 16,
+   "weight": "medium"
+  },
+  "typeButtonLabel": {
+   "size": 16,
+   "weight": "medium"
+  },
+  "typeCapsuleLabel": {
+   "size": 15,
+   "weight": "medium"
+  },
+  "typePersonName": {
+   "size": 15,
+   "weight": "medium"
+  },
+  "typeListCardTitle": {
+   "size": 15,
+   "weight": "medium"
+  },
+  "typeSectionTitle": {
+   "size": 15,
+   "weight": "medium"
+  },
+  "typeChatHeaderTitle": {
+   "size": 15,
+   "weight": "regular"
+  },
+  "typeCardInput": {
+   "size": 15,
+   "weight": "regular"
+  },
+  "typeHeaderCount": {
+   "size": 15,
+   "weight": "regular"
+  },
+  "typeRowSubtitle": {
+   "size": 14,
+   "weight": "regular"
+  },
+  "typeDateLabel": {
+   "size": 14,
+   "weight": "medium"
+  },
+  "typeRowCapsuleLabel": {
+   "size": 14,
+   "weight": "medium"
+  },
+  "typeAccountRow": {
+   "size": 14,
+   "weight": "medium"
+  },
+  "typeGroupLabel": {
+   "size": 14,
+   "weight": "medium"
+  },
+  "typeProfileStatus": {
+   "size": 14,
+   "weight": "regular"
+  },
+  "typeProseTitle": {
+   "size": 20,
+   "weight": "medium"
+  },
+  "typeDetailTitle": {
+   "size": 18,
+   "weight": "medium"
+  },
+  "typeSheetTitleLarge": {
+   "size": 18,
+   "weight": "medium"
+  },
+  "typeCtaLabelLarge": {
+   "size": 18,
+   "weight": "medium"
+  },
+  "typeProfileName": {
+   "size": 18,
+   "weight": "medium"
+  },
+  "typeSegmentPageTitle": {
+   "size": 17,
+   "weight": "medium"
+  },
+  "typeChatCardTitleLarge": {
+   "size": 15,
+   "weight": "medium"
+  },
+  "typeChatCardTitle": {
+   "size": 13,
+   "weight": "medium"
+  },
+  "typeSearchPlaceholder": {
+   "size": 16,
+   "weight": "regular"
+  },
+  "typeButtonLabelLarge": {
+   "size": 16,
+   "weight": "medium"
+  }
+ }
+}

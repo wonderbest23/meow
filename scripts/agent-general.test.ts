@@ -320,7 +320,8 @@ async function main() {
     const brain = steps([{ kind: "navigate", url: SHOP }, { kind: "scroll", dy: 200 }, () => ({ kind: "click", ...web.spot("비밀번호") }), () => ({ kind: "click", ...web.spot("인증번호") }), () => ({ kind: "click", ...web.spot("보안문자") }), { kind: "ask_choice", question: "어느 지점으로 할까요?", options: ["강남점", "홍대점"] } as never, done]);
     const run = make(web, brain, { onChange: (state: RunState) => { const line = view(state).activity?.label; if (line && lines.at(-1) !== line) lines.push(line); } });
     let state = view(await run.start());
-    assert.ok(lines.includes("생각하는 중") && lines.includes("웹 둘러보는 중") && lines.some((line) => /읽는 중/.test(line)), `상태 한 줄: ${lines.join(" / ")}`);
+    // 실측(명세 16): 브라우저 일은 '웹 둘러보는 중' ↔ '생각 중…' 이 번갈아 바뀔 뿐 — 읽기 · 누르기를 나누지 않는다
+    assert.ok(lines.includes("생각 중…") && lines.includes("웹 둘러보는 중") && lines.every((line) => line === "생각 중…" || line === "웹 둘러보는 중"), `상태 한 줄: ${lines.join(" / ")}`);
     const kinds: string[] = [];
     for (let i = 0; i < 6 && state.status === "needs_human"; i++) {
       const request = state.request!;
@@ -334,9 +335,10 @@ async function main() {
     assert.equal(web.agent("type").length, 0, "비밀번호 · 인증번호 · 보안문자 칸에는 아무것도 넣지 않았다");
     assert.deepEqual(state.requests?.map((item) => item.status), ["answered", "answered", "answered", "answered"]);
     assert.equal(state.activity, null, "끝나면 상태 한 줄이 없다");
-    // 상태 한 줄의 글은 표의 쉬운 한국어뿐 — 12자 이하 · "~는 중"
+    // 상태 한 줄의 글은 참고 앱 실측 다섯 가지 표(lib/agent/status-words.ts)뿐
     const { ACTIVITY_LABELS } = await import("../lib/agent/run/activity" as string) as { ACTIVITY_LABELS: string[] };
-    for (const label of ACTIVITY_LABELS) assert.ok([...label].length <= 12 && /는 중$/.test(label) && !/[A-Za-z_]/.test(label), `상태 한 줄: ${label}`);
+    const { STATUS_LINES } = await import("../lib/agent/status-words" as string) as { STATUS_LINES: string[] };
+    for (const label of ACTIVITY_LABELS) assert.ok(STATUS_LINES.includes(label), `상태 한 줄: ${label}`);
     for (const line of lines) assert.ok(ACTIVITY_LABELS.includes(line), `표에 없는 줄: ${line}`);
   });
 

@@ -4,7 +4,7 @@
  *   승인 카드 단추(명세 09 §5-1)   44 알약 — 실행 #000/#FFF 굵게 · 거절 #F4F4F4/#DB1A1D 보통 · 답한 뒤 고른 쪽 #F9F9F9 · 안 고른 쪽 #7A7A7A/#F9F9F9
  *   서버 브라우저 카드 [열기](§4-3) 42 알약 · #000/#FFF 굵게 · 16
  *   선택지 줄(§4-2)                흰 줄 40 이상 · r14 · 16
- *   둘러보기 칩(§2-4)              32 알약 · #F4F4F4/#000 · 15 · 600
+ *   둘러보기 칩(§2-4)              32 알약 · #F4F4F4/#000 · 15 · 500(앱 코드 typeCapsuleLabel)
  *   만료 알약 안 [다시 열기](#588)  흰 '만료됨' 알약(§4-3) 안의 글 단추 — 바탕 없음 · #000 굵게 16
  * 그리고: 단추에 그라데이션 바탕이 없다 · '사업계획서 만들기' 카드는 승인 카드 모양(흰 r28 · [취소] 왼쪽 · 끝 줄 '상태' · 질문은 다음 말풍선) · 칩 사이 8 · 375 · 412px 가로 넘침 없음.
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
@@ -20,7 +20,7 @@ const PROFILES = {
   "서버 브라우저 카드 [열기]": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 42 && b.size === "16px" && b.pill,
   "선택지 줄": (b) => b.choiceRow && b.height >= 40 && b.radius === 14 && b.size === "16px",
   "만료 알약 안 [다시 열기]": (b) => b.inExpired && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.weight >= 700 && b.size === "16px",
-  "둘러보기 칩": (b) => b.bg === "rgb(244,244,244)" && b.color === "rgb(0,0,0)" && b.height === 32 && b.size === "15px" && b.weight === 600 && b.pill,
+  "둘러보기 칩": (b) => b.bg === "rgb(244,244,244)" && b.color === "rgb(0,0,0)" && b.height === 32 && b.size === "15px" && b.weight === 500 && b.pill,
 };
 
 async function measure(page) {
