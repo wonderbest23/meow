@@ -187,7 +187,7 @@ async function main() {
   ].map(read).join("\n");
   const accountDelete = read("lib/account-delete.ts");
   for (const helper of ["removeAgentVaultFor(", "removeAgentWorkRows(", "removeTalkHistoryRows(", "removeTalkMemoryRows(", "removeScheduleRows(", "removePushDeviceRows("]) assert.ok(accountDelete.includes(helper), `탈퇴가 ${helper} 를 부르지 않는다`);
-  for (const rule of RETENTION_RULES.filter((item) => !item.optional)) {
+  for (const rule of RETENTION_RULES.filter((item) => !item.optional && !item.keptOnAccountDelete)) {
     assert.ok(deletePath.includes(`"${rule.table}"`), `${rule.id}: 탈퇴 길에 표 ${rule.table} 가 없다`);
   }
   assert.match(accountDelete, /optionalDelete\("rate_limits", "key", userId\)/, "탈퇴가 계정 번호의 이용 한도 칸을 지운다");
