@@ -16,6 +16,7 @@ import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import { TalkCallCard, type CallSave } from "./TalkCall";
 import { TalkScheduleCard } from "./TalkScheduleCard";
 import { TalkPushAsk } from "./TalkPushAsk";
+import { ArtifactCard } from "./ArtifactCard";
 import styles from "./talk.module.css";
 
 /*
@@ -53,6 +54,8 @@ export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, on
   if (card.kind === "schedule") return <TalkScheduleCard card={card} onKept={onKept} />;
   if (card.kind === "browser") return <div className={styles.run} data-talk-card="browser"><AgentBrowserCard title={card.title} {...(card.emoji ? { emoji: card.emoji } : {})} line={card.line} {...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {})} expired onReopen={() => onSay(BROWSER_REOPEN_SAID)} reopened={reopened} /></div>;
   if (card.kind === "call") return onCall ? <TalkCallCard card={card} onCall={onCall} onApproved={onApproved} onLine={onLine} /> : null;
+  // 결과물 카드(lib/artifacts/talk.ts) — 미니앱만 참고 앱 실측 12-1-f 대로. 문서 · 그림은 실측 대기(그리지 않는다)
+  if (card.kind === "artifact") return <ArtifactCard card={card} />;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
