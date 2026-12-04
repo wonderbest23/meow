@@ -4,6 +4,8 @@ import { readBoundedJson } from "../../../../lib/http/bounded-json";
 import { cleanTalkMessages } from "../../../../lib/talk/storage";
 import { talkGate } from "../../../../lib/talk/gate";
 import { talkHistoryServer } from "../../../../lib/talk/history-server";
+import { rewindTalkMemory } from "../../../../lib/talk/memory";
+import { talkMemoryServer } from "../../../../lib/talk/memory-server";
 import { talkIdentity } from "../../../../lib/talk/server";
 
 export const runtime = "nodejs";
@@ -22,7 +24,7 @@ const CLIENT_ID = /^[A-Za-z0-9_-]{1,100}$/;
 async function gate() {
   const checked = talkGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
   if (!checked.ok) return { refused: NextResponse.json({ error: { code: checked.code, message: checked.message } }, { status: checked.status, headers: NO_STORE }) } as const;
-  return { ownerHash: checked.identity.ownerHash } as const;
+  return { ownerHash: checked.identity.ownerHash, operator: checked.operator } as const;
 }
 const planOf = (raw: unknown) => (typeof raw === "string" && PLAN_ID.test(raw) ? raw : null);
 
@@ -46,7 +48,9 @@ export async function POST(request: Request) {
   if (!body || typeof body !== "object") return NextResponse.json({ error: { code: "TALK_BAD_REQUEST", message: "보낸 기록을 읽지 못했어요." } }, { status: 400, headers: NO_STORE });
   const planId = planOf(body.planId);
   const saved = Array.isArray(body.messages) ? await history.upload(checked.ownerHash, planId, cleanTalkMessages(body.messages)) : 0;
-  if (typeof body.rewind === "string" && CLIENT_ID.test(body.rewind)) await history.rewind(checked.ownerHash, planId, body.rewind);
+  // 되돌리기 — 그 뒤 차례에서 나온 기억도 함께 지운다(참고 앱 실측 3-8 · lib/talk/memory.ts R-MEM-4). 기억이 꺼져 있으면 대화만
+  const rewind = typeof body.rewind === "string" && CLIENT_ID.test(body.rewind) ? body.rewind : null;
+  if (rewind) await rewindTalkMemory(talkMemoryServer({ operator: checked.operator }), () => history.read(checked.ownerHash, planId), checked.ownerHash, rewind, () => history.rewind(checked.ownerHash, planId, rewind));
   if (typeof body.read === "number" && Number.isFinite(body.read) && body.read > 0) await history.markRead(checked.ownerHash, planId, body.read);
   return saved === null ? OFF() : NextResponse.json({ enabled: true, saved }, { headers: NO_STORE });
 }
