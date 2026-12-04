@@ -6,12 +6,14 @@ import { StatusBadge } from "../../../components/status-badge";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { EXPLORE_CHIPS, EXPLORE_TOOLS, exploreStartHref, exploreTasksIn } from "../../../lib/explore/tasks";
 import styles from "./explore.module.css";
+import ShowcaseSection from "./ShowcaseSection";
 
 /*
  * 둘러보기 — 분류 칩 + 일감 카드(제목 한 줄 · 설명 한 줄 · [시작]).
  *   지금 되는 일   [시작] → 자율 채팅이 그 일로 열린다(주소는 lib/explore/tasks.ts 의 exploreStartHref 하나에서 나온다)
  *   준비 중        [시작] 대신 눌리지 않는 '준비 중'
  * 집계가 없으므로 사람 수 · 순위 같은 숫자는 보이지 않는다. 규칙 시험: scripts/explore-tasks.test.ts
+ * 맨 아래 '이런 사업은 어때요'(다른 창업자 사업 구경 · 목업, 모두 예시 표시)는 ShowcaseSection — 규칙 시험: scripts/explore-showcase.test.ts
  */
 export const EXPLORE_TITLE = "둘러보기";
 type Chip = (typeof EXPLORE_CHIPS)[number]["id"];
@@ -33,5 +35,6 @@ export default function Explore() {
         <small className={styles.tools}>{task.tools.map((tool) => EXPLORE_TOOLS[tool].label).join(" · ")}</small>
       </li>;
     })}</ul> : <p className={styles.empty}>이 분류에는 아직 일감이 없어요.</p>}
+    <ShowcaseSection />
   </TalkSideScreen>;
 }

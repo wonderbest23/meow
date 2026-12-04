@@ -14,6 +14,8 @@
  *      카카오 로그인 단추는 맨 위 창에서 이동한다. 그래서 1440px 의 ②③⑨ 는 '틀 안 430px' 화면을 본다(lib/client/phone-frame.ts · scripts/phone-frame.test.ts).
  *   ⑥ 첫 대화 전 AI 국외 이전 동의 카드(2026-12-04) — 첫 말을 보내면 AI 로 가기 전에 카드가 뜨고, 그동안 AI 길 요청은 나가지 않는다. 375px 넘침 없음.
  *      받는 곳 · 나라 · 항목이 보인다. [동의하지 않음]을 눌러도 화면이 깨지지 않는다(입력창이 남는다). 철회하면 다시 묻는다(scripts/ai-transfer-consent.test.ts 의 화면 쪽).
+ *   ⑦ 첫 화면(2026-12-04 참고 사이트 구조) — 바닥글 법정 표기가 펼쳐져 다 보이고, 본문 링크는 열리는 화면 · 있는 구간으로만 가며, 틀 없이 연 1440px 넓은 화면도 넘침이 없다.
+ *      배경 값 그대로 · 링크 경로 파일은 scripts/home-landing-rules.test.ts(신뢰성 시험)가 본다.
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -275,6 +277,47 @@ try {
       if (!caught.some(line => line.includes("대비"))) violations.push(`${width}px · 검사기 확인 · 검은 글씨를 넣었는데 대비 위반을 못 잡았어요`);
       if (!caught.some(line => line.includes("넘침"))) violations.push(`${width}px · 검사기 확인 · 넘친 줄을 넣었는데 넘침 위반을 못 잡았어요`);
       seenScreens.pop();
+    }
+    /*
+     * 규칙 ⑦ 첫 화면(2026-12-04 참고 사이트 구조로 다시 짬) — 바닥글 법정 표기(사업자 정보 항목 · 통신판매업 · 약관 링크 · 저작권)가 실제 화면에 펼쳐져 있고,
+     * 첫 화면 본문의 링크는 있는 화면으로 가며(404 없음) 같은 쪽 구간(#intro 등)이 있다. 1440px 은 틀 안(430px) 화면을 본다.
+     * 넓은 화면을 틀 없이 여는 경우(아이폰 표시 · 1440px 그대로)도 가로 넘침을 따로 본다.
+     */
+    {
+      const home = await page.evaluate(`(() => {
+        const footer = document.querySelector("footer.home-footer");
+        const links = [...document.querySelectorAll("main a[href]")].filter(a => !a.closest("footer") && !a.closest(".site-header")).map(a => a.getAttribute("href"));
+        return { text: footer ? footer.innerText : "", open: !!document.querySelector("details.home-footer-details[open]"), footerLinks: footer ? [...footer.querySelectorAll("a[href]")].map(a => a.getAttribute("href")) : [], links, ids: [...document.querySelectorAll("[id]")].map(el => el.id) };
+      })()`).catch(() => null);
+      if (!home) violations.push(`${width}px · 첫 화면 · 검사 못 함`);
+      else {
+        for (const label of ["상호", "대표", "사업자등록번호", "통신판매업", "주소", "사이트", "호스팅", "© 2026 오늘창업"]) if (!home.text.includes(label)) violations.push(`${width}px · 첫 화면 바닥글 · '${label}' 이 안 보여요`);
+        if (!home.open) violations.push(`${width}px · 첫 화면 바닥글 · 사업자 정보가 접혀 있어요(처음부터 펼쳐 둔다)`);
+        for (const href of ["/business-info", "/privacy", "/ai-notice", "/terms", "/refund"]) if (!home.footerLinks.includes(href)) violations.push(`${width}px · 첫 화면 바닥글 · ${href} 링크가 없어요`);
+        if (home.links.length < 8) violations.push(`${width}px · 첫 화면 · 본문 링크가 너무 적어요(${home.links.length}개) — 구간이 안 그려졌을 수 있어요`);
+        for (const href of new Set(home.links)) {
+          if (href.startsWith("#")) { if (!home.ids.includes(href.slice(1))) violations.push(`${width}px · 첫 화면 · ${href} 구간이 없어요`); continue; }
+          if (/^https:\/\/apps\.apple\.com\//.test(href)) continue;
+          if (!href.startsWith("/")) { violations.push(`${width}px · 첫 화면 · 모르는 바깥 링크 ${href}`); continue; }
+          const status = await fetch(`${BASE}${href}`, { redirect: "manual" }).then(response => response.status).catch(() => 0);
+          if (!status || status >= 400) violations.push(`${width}px · 첫 화면 · ${href} 가 열리지 않아요(${status})`);
+        }
+      }
+      seenScreens.push(`첫 화면 바닥글 · 링크@${width}`);
+      if (!mobile) {
+        const wide = await context.newPage();
+        await wide.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
+        await wide.setViewport({ width, height: 900 });
+        await wide.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await sleep(1500);
+        // 틀 검사(⑤)는 빼고 화면 안 검사(대비 · 넘침)만 — 아이폰 표시라 틀이 없는 것이 맞다
+        const screen = "첫 화면(틀 없는 넓은 화면)";
+        await wide.evaluate(() => document.querySelectorAll("nextjs-portal").forEach(el => el.remove())).catch(() => {});
+        const found = await wide.evaluate(CHECK(width)).catch(error => [{ rule: "검사 실패", what: screen, detail: String(error).slice(0, 120) }]);
+        for (const item of found) violations.push(`${width}px · ${screen} · ${item.rule}: ${item.what} — ${item.detail}`);
+        seenScreens.push(`${screen}@${width}`);
+        await wide.close();
+      }
     }
     /*
      * 규칙 ⑤ 의 나머지 — 주소 따라가기 · 뒤로 가기 · 새로 고침 · 카카오 단추(맨 위 창 이동) · /admin(틀 없음) · 다른 출처의 iframe 삽입(거절).
@@ -567,6 +610,82 @@ try {
         }
         if (!cards.some(card => card.state === "ready") || !cards.some(card => card.state === "soon")) violations.push(`${width}px · 둘러보기(전체) · 지금 되는 일과 준비 중인 일이 둘 다 보여야 해요`);
         await check(page, "둘러보기(전체)", width);
+      }
+      /*
+       * 사업 구경(둘러보기 아래 '이런 사업은 어때요' · 목업) — scripts/explore-showcase.test.ts 의 화면 쪽.
+       *   모든 카드에 '예시' · 걸러 보기가 실제로 걸러진다 · 상세 맨 위 '예시로 만든 사업이에요'
+       *   죽은 단추 없음: 상세의 모든 단추를 하나씩 눌러 화면(글 · aria-pressed · aria-expanded)이 바뀌는지 본다(이미 고른 보기 칩은 빼고)
+       *   조각투자(모의): 안내 줄 '모의 투자예요 · 실제 돈이 오가지 않아요' · 입력칸 없음 · 금액을 고르면 계산이 바뀐다 · 모의 투자가 남는다
+       */
+      {
+        await page.goto(`${BASE}/plan/explore`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await page.waitForSelector("[data-showcase-card]", { timeout: 20000 }).catch(() => {});
+        if (!(await page.$("[data-showcase-card]"))) violations.push(`${width}px · 사업 구경 · 검사 못 함: 카드가 뜨지 않았어요`);
+        else {
+          const cardInfo = () => page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), href: card.getAttribute("href"), text: card.innerText })));
+          if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-section]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 · 목록 머리에 '예시로 만든 사업이에요'가 없어요`);
+          for (const card of await cardInfo()) {
+            if (!/예시/.test(card.text)) violations.push(`${width}px · 사업 구경 · ${card.id}: 카드에 '예시' 표시가 없어요`);
+            if (card.href !== `/plan/explore/showcase/${card.id}`) violations.push(`${width}px · 사업 구경 · ${card.id}: 카드가 상세로 가지 않아요(${card.href})`);
+          }
+          await page.evaluate(() => document.querySelector("[data-showcase-section]")?.scrollIntoView());
+          await check(page, "사업 구경(목록)", width);
+          const before = (await cardInfo()).length;
+          await page.evaluate(() => document.querySelector("[data-showcase-more]")?.click()); await sleep(300);
+          if ((await cardInfo()).length <= before) violations.push(`${width}px · 사업 구경 · [더 보기]를 눌러도 카드가 늘지 않았어요`);
+          await page.evaluate(() => document.querySelector("[data-showcase-chip=pet]")?.click()); await sleep(300);
+          const pets = await cardInfo();
+          if (!pets.length || pets.some(card => !/반려동물/.test(card.text))) violations.push(`${width}px · 사업 구경 · '반려동물'을 골라도 다른 업종이 보여요`);
+          // 1440px 는 틀 안 화면이라 page.select 대신 화면 안에서 고른다(React 가 알아채게 change 를 보낸다)
+          await page.evaluate(() => { const el = document.querySelector("[data-showcase-filter=stage]"); if (!el) return; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, "open"); el.dispatchEvent(new Event("change", { bubbles: true })); }); await sleep(300);
+          const open = await cardInfo();
+          if (!open.length || open.some(card => !/영업 중/.test(card.text))) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
+          await check(page, "사업 구경(걸러 보기)", width);
+        }
+        // 상세 — 죽은 단추 없음
+        const shot = () => page.evaluate(() => { const root = document.querySelector("[data-side-screen]"); return root ? root.innerText + "|" + [...root.querySelectorAll("[aria-pressed],[aria-expanded]")].map(el => `${el.getAttribute("aria-pressed")}${el.getAttribute("aria-expanded")}`).join("") : ""; });
+        const liveButtons = "[data-side-screen] button:not([disabled])";
+        for (const id of ["sodam-banchan", "turns-on-again", "wheel-bunsik"]) {
+          await page.goto(`${BASE}/plan/explore/showcase/${id}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+          await page.waitForSelector(`[data-showcase-detail="${id}"]`, { timeout: 20000 }).catch(() => {});
+          if (!(await page.$(`[data-showcase-detail="${id}"]`))) { violations.push(`${width}px · 사업 구경 상세 · ${id}: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`); continue; }
+          if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-example]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 상세 · ${id}: 맨 위에 '예시로 만든 사업이에요'가 없어요`);
+          for (const href of await page.evaluate(() => [...document.querySelectorAll("[data-side-screen] a")].map(a => a.getAttribute("href") || ""))) if (!href || href === "#" || /^javascript:/i.test(href)) violations.push(`${width}px · 사업 구경 상세 · ${id}: 갈 곳 없는 링크(${href})`);
+          const start = await page.evaluate(() => document.querySelector("[data-showcase-action=start]")?.getAttribute("href"));
+          if (start !== `/plan/talk?showcase=${id}`) violations.push(`${width}px · 사업 구경 상세 · ${id}: [이 사업처럼 시작하기]가 사업 번호만 싣고 채팅으로 가지 않아요(${start})`);
+          await check(page, `사업 구경 상세(${id})`, width);
+          // 단추를 하나씩 — 누른 뒤 새로 열린 단추도 센다(최대 60번)
+          for (let index = 0, guard = 0; guard < 60; guard++, index++) {
+            const target = await page.evaluate((selector, i) => { const b = [...document.querySelectorAll(selector)].filter(el => el.getBoundingClientRect().width > 0)[i]; return b ? { label: (b.innerText || b.getAttribute("aria-label") || "").trim().slice(0, 24), skip: Boolean(b.closest("[role=group]")) && b.getAttribute("aria-pressed") === "true" } : null; }, liveButtons, index);
+            if (!target) break;
+            if (target.skip) continue;
+            const was = await shot();
+            await page.evaluate((selector, i) => [...document.querySelectorAll(selector)].filter(el => el.getBoundingClientRect().width > 0)[i]?.click(), liveButtons, index);
+            await sleep(250);
+            if ((await shot()) === was) violations.push(`${width}px · 사업 구경 상세 · ${id}: '${target.label}' 단추를 눌러도 아무것도 바뀌지 않아요`);
+          }
+        }
+        // 조각투자(모의) — 지분형 사업에서
+        await page.goto(`${BASE}/plan/explore/showcase/turns-on-again`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await page.waitForSelector("[data-showcase-toggle=invest]", { timeout: 20000 }).catch(() => {});
+        await page.evaluate(() => document.querySelector("[data-showcase-toggle=invest]")?.click()); await sleep(300);
+        if (await page.$("[data-showcase-action=invest-cancel]")) { await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300); }
+        const panel = await page.evaluate(() => { const p = document.querySelector("[data-showcase-panel=invest]"); return p ? { text: p.innerText, fields: p.querySelectorAll("input, select, textarea, [contenteditable]").length } : null; });
+        if (!panel) violations.push(`${width}px · 조각투자 · 펼침이 열리지 않았어요`);
+        else {
+          if (!/모의 투자예요 · 실제 돈이 오가지 않아요/.test(panel.text)) violations.push(`${width}px · 조각투자 · '모의 투자예요 · 실제 돈이 오가지 않아요' 줄이 없어요`);
+          if (panel.fields) violations.push(`${width}px · 조각투자 · 입력칸이 ${panel.fields}개 있어요(금액은 단추로만 · 결제 · 계좌 칸 금지)`);
+          if (/계좌|카드 ?번호|송금하|본인 ?확인|연락처/.test(panel.text)) violations.push(`${width}px · 조각투자 · 결제 · 계좌 · 본인확인 말이 보여요`);
+          const calc = () => page.evaluate(() => document.querySelector("[data-showcase-calc]")?.innerText ?? "");
+          const first = await calc();
+          await page.evaluate(() => document.querySelector("[data-showcase-amount='5000']")?.click()); await sleep(250);
+          const after = await calc();
+          if (after === first || !/5주/.test(after)) violations.push(`${width}px · 조각투자 · 5,000원을 골라도 예상 계산이 바뀌지 않아요`);
+          await check(page, "사업 구경(조각투자)", width);
+          await page.evaluate(() => document.querySelector("[data-showcase-action=invest]")?.click()); await sleep(400);
+          if (!/5,000원/.test(await page.evaluate(() => document.querySelector("[data-showcase-pledge]")?.innerText ?? ""))) violations.push(`${width}px · 조각투자 · 모의 투자를 눌러도 남지 않았어요`);
+          await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300);
+        }
       }
       await page.goto(`${BASE}/plan/my`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
       await page.waitForSelector("[data-my-autonomy]", { timeout: 20000 }).catch(() => {});

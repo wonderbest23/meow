@@ -214,7 +214,13 @@ async function main() {
     const intro = introMessages(1000);
     assert.deepEqual(intro.map((message) => [message.id, message.role]), [[INTRO_IDS[0], "assistant"], [INTRO_IDS[1], "assistant"]], "AI 말 둘: 인사 · 할 수 있는 일");
     assert.equal(intro[1].text.split("\n").filter((line) => line.startsWith("• ")).length, 3, "글머리 목록 3개");
-    assert.match(talk, /introMessages\(Date\.now\(\)\)/, "대화가 비어 있으면 첫 대화로 시작한다");
+    // 첫 대화의 고정 글은 기록이 아니다 — 대화 맨 위에 늘 그리고(3-12 '대화 맨 처음'), 이 기기 기록 · 서버 기록(#573) · AI 기록 어디에도 넣지 않는다.
+    // 기록에 넣으면 다른 기기에서 받은 지난 대화 뒤에 붙거나(맨 처음이 아니게) 서버에 손님 대화처럼 올라간다
+    assert.match(talk, /const view = ready \? \[\.\.\.introMessages\(introAt\), \.\.\.messages\] : messages;/, "첫 대화는 그릴 때만 맨 앞에 붙인다");
+    assert.ok(!/(update|setMessages)\([^;]*introMessages/.test(talk) && !/all\.current = [^;]*introMessages/.test(talk), "첫 대화 고정 글을 대화 기록(all · messages)에 넣지 않는다");
+    assert.match(talk, /writeTalk\(planId, messages\)/, "이 기기에는 기록(messages)만 적는다");
+    assert.match(talk, /messages\.flatMap|view\.flatMap/);
+    assert.match(talk, /view\.flatMap\(\(message, index\)/, "말풍선은 첫 대화 + 기록 순서로 그린다");
     assert.match(talk, /<AutonomyChoice /, "할 수 있는 일 다음에 자율 단계 선택지");
     const choice = decl(talkCss, ".choice"), row = decl(talkCss, ".choice button"), no = decl(talkCss, ".choiceNo");
     assert.equal(hex(choice.background), hex(M.choice.background)); assert.equal(choice["border-radius"], px(M.choice.radius)); assert.equal(choice.padding, px(M.choice.pad));

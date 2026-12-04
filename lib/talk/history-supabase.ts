@@ -1,0 +1,136 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { TalkHistoryChange, TalkHistoryPut, TalkHistoryRow, TalkHistoryStore } from "./history";
+
+/*
+ * 자율 채팅 대화 기록 — 운영 저장소(표 talk_threads · talk_messages, 마이그레이션 20261205130000_talk_history.sql). 서비스 역할 클라이언트만.
+ * 모든 질의에 owner_hash 를 건다(남의 대화 · 남의 말에 닿지 않게). 가리기 · 상한은 이 앞(lib/talk/history.ts TalkHistory)에서 끝난다.
+ * 오류는 코드만 실어 던진다(오류 글에는 줄 내용이 섞일 수 있다) — TalkHistory 가 받아 '서버 기록 없이 계속'으로 바꾼다.
+ */
+const THREADS = "talk_threads", MESSAGES = "talk_messages";
+const COLUMNS = "seq,client_msg_id,role,kind,status,text,cards,choices,meta,at";
+type DbRow = { seq: number | string; client_msg_id: string; role: TalkHistoryRow["role"]; kind: TalkHistoryRow["kind"]; status: TalkHistoryRow["status"]; text: string; cards: TalkHistoryRow["cards"]; choices: TalkHistoryRow["choices"]; meta: TalkHistoryRow["meta"]; at: string };
+type DbError = { code?: string | null } | null;
+const fromDb = (row: DbRow): TalkHistoryRow => ({ seq: Number(row.seq), clientMsgId: row.client_msg_id, role: row.role, kind: row.kind, status: row.status, text: row.text ?? "", cards: row.cards ?? null, choices: row.choices ?? null, meta: row.meta ?? null, at: row.at });
+const fail = (what: string, error: DbError) => Object.assign(new Error(`대화 기록: ${what}에 실패했어요`), { code: error?.code ?? "unknown" });
+const MISSING_TABLE = new Set(["PGRST205", "42P01"]);
+
+export class SupabaseTalkHistoryStore implements TalkHistoryStore {
+  /** 한 요청 안에서 같은 대화를 여러 번 찾지 않게 */
+  private threads = new Map<string, string>();
+  constructor(private readonly client: SupabaseClient) {}
+
+  private async threadOf(ownerHash: string, planKey: string, create: boolean): Promise<{ id: string; read_seq: number; last_seq: number } | null> {
+    const found = await this.client.from(THREADS).select("id,read_seq,last_seq").eq("owner_hash", ownerHash).eq("plan_key", planKey).maybeSingle();
+    if (found.error) throw fail("대화 찾기", found.error);
+    if (found.data || !create) { if (found.data) this.threads.set(`${ownerHash}:${planKey}`, found.data.id as string); return found.data as { id: string; read_seq: number; last_seq: number } | null; }
+    const made = await this.client.from(THREADS).upsert({ owner_hash: ownerHash, plan_key: planKey }, { onConflict: "owner_hash,plan_key", ignoreDuplicates: true });
+    if (made.error) throw fail("대화 만들기", made.error);
+    return this.threadOf(ownerHash, planKey, false);
+  }
+  private async threadId(ownerHash: string, planKey: string, create: boolean) {
+    return this.threads.get(`${ownerHash}:${planKey}`) ?? (await this.threadOf(ownerHash, planKey, create))?.id ?? null;
+  }
+  private async touch(threadId: string, lastSeq?: number) {
+    const { error } = await this.client.from(THREADS).update({ updated_at: new Date().toISOString(), ...(lastSeq ? { last_seq: lastSeq } : {}) }).eq("id", threadId);
+    if (error) throw fail("대화 시각 적기", error);
+  }
+
+  async list(ownerHash: string, planKey: string, after = 0) {
+    const thread = await this.threadOf(ownerHash, planKey, false);
+    if (!thread) return { rows: [], readSeq: 0, lastSeq: 0 };
+    const { data, error } = await this.client.from(MESSAGES).select(COLUMNS).eq("owner_hash", ownerHash).eq("thread_id", thread.id).gt("seq", after).order("seq", { ascending: true }).limit(400);
+    if (error) throw fail("읽기", error);
+    return { rows: ((data ?? []) as DbRow[]).map(fromDb), readSeq: Number(thread.read_seq) || 0, lastSeq: Number(thread.last_seq) || 0 };
+  }
+  async put(ownerHash: string, planKey: string, row: TalkHistoryPut) {
+    const threadId = await this.threadId(ownerHash, planKey, true);
+    if (!threadId) throw fail("대화 만들기", null);
+    const inserted = await this.client.from(MESSAGES).upsert({ thread_id: threadId, owner_hash: ownerHash, client_msg_id: row.clientMsgId, role: row.role, kind: row.kind, status: row.status, text: row.text, cards: row.cards, choices: row.choices, meta: row.meta, at: row.at }, { onConflict: "owner_hash,client_msg_id", ignoreDuplicates: true }).select(COLUMNS);
+    if (inserted.error) throw fail("넣기", inserted.error);
+    const fresh = (inserted.data ?? [])[0] as DbRow | undefined;
+    if (fresh) { await this.touch(threadId, Number(fresh.seq)); return { row: fromDb(fresh), created: true }; }
+    // 같은 번호가 이미 있다 — 그 줄을 그대로 돌려준다(같은 말을 두 번 보내도 한 줄)
+    const existing = await this.client.from(MESSAGES).select(COLUMNS).eq("owner_hash", ownerHash).eq("client_msg_id", row.clientMsgId).maybeSingle();
+    if (existing.error || !existing.data) throw fail("읽기", existing.error);
+    return { row: fromDb(existing.data as DbRow), created: false };
+  }
+  async update(ownerHash: string, clientMsgId: string, change: TalkHistoryChange) {
+    const { data, error } = await this.client.from(MESSAGES).update({ ...change, updated_at: new Date().toISOString() }).eq("owner_hash", ownerHash).eq("client_msg_id", clientMsgId).select(`${COLUMNS},thread_id`).maybeSingle();
+    if (error) throw fail("바꾸기", error);
+    if (!data) return null;
+    await this.touch((data as { thread_id: string }).thread_id);
+    return fromDb(data as DbRow);
+  }
+  async adopt(ownerHash: string, fromKey: string, toKey: string) {
+    if (fromKey === toKey) return;
+    const from = await this.threadOf(ownerHash, fromKey, false);
+    if (!from) return;
+    const to = await this.threadOf(ownerHash, toKey, false);
+    if (!to) {
+      const { error } = await this.client.from(THREADS).update({ plan_key: toKey, updated_at: new Date().toISOString() }).eq("owner_hash", ownerHash).eq("id", from.id);
+      if (error) throw fail("대화 옮기기", error);
+    } else {
+      const moved = await this.client.from(MESSAGES).update({ thread_id: to.id }).eq("owner_hash", ownerHash).eq("thread_id", from.id);
+      if (moved.error) throw fail("대화 옮기기", moved.error);
+      const removed = await this.client.from(THREADS).delete().eq("owner_hash", ownerHash).eq("id", from.id);
+      if (removed.error) throw fail("대화 옮기기", removed.error);
+      await this.touch(to.id, Math.max(Number(to.last_seq) || 0, Number(from.last_seq) || 0));
+    }
+    this.threads.clear();
+  }
+  async rewind(ownerHash: string, planKey: string, clientMsgId: string) {
+    const threadId = await this.threadId(ownerHash, planKey, false);
+    if (!threadId) return 0;
+    const target = await this.client.from(MESSAGES).select("seq").eq("owner_hash", ownerHash).eq("thread_id", threadId).eq("client_msg_id", clientMsgId).maybeSingle();
+    if (target.error) throw fail("되돌리기", target.error);
+    if (!target.data) return 0;
+    const { data, error } = await this.client.from(MESSAGES).delete().eq("owner_hash", ownerHash).eq("thread_id", threadId).gt("seq", Number((target.data as { seq: number }).seq)).select("seq");
+    if (error) throw fail("되돌리기", error);
+    return data?.length ?? 0;
+  }
+  async clear(ownerHash: string, planKey: string) {
+    const threadId = await this.threadId(ownerHash, planKey, false);
+    if (!threadId) return 0;
+    const messages = await this.client.from(MESSAGES).delete({ count: "exact" }).eq("owner_hash", ownerHash).eq("thread_id", threadId);
+    if (messages.error) throw fail("지우기", messages.error);
+    const thread = await this.client.from(THREADS).delete().eq("owner_hash", ownerHash).eq("id", threadId);
+    if (thread.error) throw fail("지우기", thread.error);
+    this.threads.delete(`${ownerHash}:${planKey}`);
+    return messages.count ?? 0;
+  }
+  async markRead(ownerHash: string, planKey: string, seq: number) {
+    const { error } = await this.client.from(THREADS).update({ read_seq: seq }).eq("owner_hash", ownerHash).eq("plan_key", planKey).lt("read_seq", seq).gte("last_seq", seq);
+    if (error) throw fail("읽음 적기", error);
+  }
+  async trim(ownerHash: string, planKey: string, keep: number) {
+    const threadId = await this.threadId(ownerHash, planKey, false);
+    if (!threadId) return 0;
+    const edge = await this.client.from(MESSAGES).select("seq").eq("thread_id", threadId).order("seq", { ascending: false }).range(keep, keep);
+    if (edge.error) throw fail("상한 맞추기", edge.error);
+    const cut = (edge.data ?? [])[0] as { seq: number } | undefined;
+    if (!cut) return 0;
+    const { error, count } = await this.client.from(MESSAGES).delete({ count: "exact" }).eq("owner_hash", ownerHash).eq("thread_id", threadId).lte("seq", Number(cut.seq));
+    if (error) throw fail("상한 맞추기", error);
+    return count ?? 0;
+  }
+  async prune(before: Date) {
+    const { error, count } = await this.client.from(THREADS).delete({ count: "exact" }).lt("updated_at", before.toISOString());
+    if (error) throw fail("오래된 대화 지우기", error);
+    return count ?? 0;
+  }
+  async removeOwner(ownerHash: string) { return removeTalkHistoryRows(this.client, ownerHash); }
+}
+
+/**
+ * 회원 탈퇴 — 그 계정의 말 · 대화를 지운다(lib/account-delete.ts 가 부른다). 표가 없으면(적용 전) 0줄.
+ * 그 밖의 DB 오류는 던진다 — 탈퇴가 '완료'라고 답하지 않게(account-delete.ts 와 같은 규칙). 규칙 시험: scripts/talk-history.test.ts
+ */
+export async function removeTalkHistoryRows(db: Pick<SupabaseClient, "from">, ownerHash: string): Promise<number> {
+  let removed = 0;
+  for (const table of [MESSAGES, THREADS]) {
+    const result = await db.from(table).delete({ count: "exact" }).eq("owner_hash", ownerHash);
+    if (result.error && !MISSING_TABLE.has(result.error.code ?? "")) throw Object.assign(new Error(`ACCOUNT_DELETE_FAILED:${table}`), { cause: result.error });
+    removed += result.error ? 0 : result.count ?? 0;
+  }
+  return removed;
+}

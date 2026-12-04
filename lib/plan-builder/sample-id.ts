@@ -13,4 +13,19 @@ export function isSamplePlan(planId: string | null | undefined): boolean {
 }
 
 /** 내 사업 목록의 '완성 예시'에 보이는 샘플 */
-export const LISTED_SAMPLE_IDS: ReadonlySet<string> = new Set(["sample_banchan_easy", "sample_banchan_expert", "sample_pilates"]);
+export const LISTED_SAMPLE_IDS: ReadonlySet<string> = new Set(["sample_banchan_easy", "sample_pilates"]);
+
+/*
+ * 뺀 예시의 옛 주소 → 남은 예시. 대화 방식이 하나가 되며(2026-12-04 사장님) 다른 방식으로 만든 반찬가게 예시를 뺐다 —
+ * 그 주소(공유 링크 · 즐겨찾기)로 들어오면 같은 가게의 남은 예시로 보낸다(middleware).
+ */
+const RETIRED_SAMPLES: Readonly<Record<string, string>> = { sample_banchan_expert: "sample_banchan_easy" };
+
+/** 주소의 planId 가 뺀 예시면 남은 예시로 바꾼 주소, 아니면 null */
+export function retiredSampleHref(pathWithSearch: string): string | null {
+  const url = new URL(pathWithSearch, "http://local");
+  const to = RETIRED_SAMPLES[url.searchParams.get("planId") ?? ""];
+  if (!to) return null;
+  url.searchParams.set("planId", to);
+  return `${url.pathname}${url.search}`;
+}

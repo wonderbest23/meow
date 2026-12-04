@@ -277,34 +277,27 @@ async function main() {
     assert.equal(estimateIntake("플리마켓에서 이것저것 팔아 보려고요", undefined, ruleKind).word, "플리마켓");
     const venue = await saveIntakeCommand(`intake-estimate-${randomUUID()}`, { action: "start", mode: "startup", questionId: "business", value: "플리마켓에서 이것저것 팔아 보려고요", revision: 0, requestId: randomUUID() }, off);
     assert.equal(venue.plan.title, "플리마켓에서 이것저것 팔아 보려고요");
-    // 전문가 모드도 제목은 찾은 이름으로
-    const pro = await saveIntakeCommand(`intake-estimate-${randomUUID()}`, { action: "start", mode: "startup", depth: "expert", questionId: "business", value: "퇴근길 직장인을 상대로 동네에서 반찬가게를 열고 싶어요. 혼자서 하루 30묶음 정도 만들어 팔 생각입니다", revision: 0, requestId: randomUUID() }, off);
-    assert.equal(pro.plan.title, "반찬가게");
+    // 긴 문장도 제목은 찾은 이름으로
+    const titled = await saveIntakeCommand(`intake-estimate-${randomUUID()}`, { action: "start", mode: "startup", questionId: "business", value: "퇴근길 직장인을 상대로 동네에서 반찬가게를 열고 싶어요. 혼자서 하루 30묶음 정도 만들어 팔 생각입니다", revision: 0, requestId: randomUUID() }, off);
+    assert.equal(titled.plan.title, "반찬가게");
   }
   const stated = await saveIntakeCommand(`intake-estimate-${randomUUID()}`, { action: "start", mode: "startup", questionId: "business", value: "자본금 3천만원으로 주 20시간만 하는 네일샵을 열려고 해요", revision: 0, requestId: randomUUID() }, off);
   const statedFields = readCoach(stated.plan.answers)!.fields;
   assert.deepEqual(["budget", "hoursPerWeek"].map(key => statedFields.find(field => field.key === key)?.value), ["30000000원", "20시간"]);
-  // 대화 방식(2026-11-13): 전문가로 시작하면 채우지 않고 하나씩 묻는다. 중간에 일반으로 바꾸면 채우고, 다시 전문가로 바꾸면 채운 것만 걷는다(직접 답한 것은 남는다)
+  // 한 개 비용이 가격보다 크면 한 번 되묻고, [맞아요](confirmed)면 받는다(예전 전문가 방식 시험에서 옮김 — 대화 방식은 하나뿐, 2026-12-04)
   {
     const owner = `intake-estimate-${randomUUID()}`;
-    const expert = await saveIntakeCommand(owner, { action: "start", mode: "startup", depth: "expert", questionId: "business", value: "동네 네일샵을 열려고 해요", revision: 0, requestId: randomUUID() }, off);
-    assert.equal(expert.snapshot.coreAnswered, 1, "전문가: 사업 문장만 답한 상태");
-    const next = async (command: Record<string, unknown>) => { const current = (await loadPlanState(owner)).plans.find(item => item.id === expert.plan.id)!; return saveIntakeCommand(owner, { ...command, planId: expert.plan.id, revision: readCoach(current.answers)!.revision, requestId: randomUUID() } as never, off); };
-    const easy = await next({ action: "depth", depth: "easy" });
-    assert.ok(easy.snapshot.coreAnswered > 5 && easy.snapshot.intake.depth === undefined, "일반으로 바꾸면 기준값으로 채운다");
-    const priced = await next({ action: "answer", questionId: "price", value: 33000 });
-    const back = await next({ action: "depth", depth: "expert" });
-    assert.ok(back.snapshot.coreAnswered < priced.snapshot.coreAnswered && back.snapshot.intake.depth === "expert", "전문가로 바꾸면 채운 답을 걷는다");
-    assert.match(String(back.snapshot.intake.answers.price?.value), /^33000/, "직접 답한 가격은 남는다");
-    // 전문가 방식에서 한 개 비용이 가격보다 크면 한 번 되묻고, [맞아요](confirmed)면 받는다
-    const unitCostId = back.snapshot.questions.find(question => question.fieldKey === "unitCost")?.id;
+    const made = await saveIntakeCommand(owner, { action: "start", mode: "startup", questionId: "business", value: "동네 네일샵을 열려고 해요", revision: 0, requestId: randomUUID() }, off);
+    const next = async (command: Record<string, unknown>) => { const current = (await loadPlanState(owner)).plans.find(item => item.id === made.plan.id)!; return saveIntakeCommand(owner, { ...command, planId: made.plan.id, revision: readCoach(current.answers)!.revision, requestId: randomUUID() } as never, off); };
+    const priced = await next({ action: "answer", questionId: made.snapshot.questions.find(question => question.fieldKey === "price")!.id, value: 33000 });
+    const unitCostId = priced.snapshot.questions.find(question => question.fieldKey === "unitCost")?.id;
     if (unitCostId) {
       await assert.rejects(() => next({ action: "answer", questionId: unitCostId, value: 50000 }), /팔수록 손해/);
       const confirmed = await next({ action: "answer", questionId: unitCostId, value: 50000, confirmed: true });
       assert.match(String(confirmed.snapshot.intake.answers[unitCostId]?.value), /^50000/);
-    } else assert.fail("전문가 방식 질문에 한 개 비용이 있어야 한다");
+    } else assert.fail("질문에 한 개 비용이 있어야 한다");
   }
-  // 일반 모드 '문장에서 읽은 답'(understand): 기준값으로 채운 답만 바꾸고(근거는 사용자), 사용자가 직접 답한 것은 건드리지 않는다. 사업마다 한 번 표시
+  // '문장에서 읽은 답'(understand): 기준값으로 채운 답만 바꾸고(근거는 사용자), 사용자가 직접 답한 것은 건드리지 않는다. 사업마다 한 번 표시
   {
     const owner = `intake-estimate-${randomUUID()}`;
     const made = await saveIntakeCommand(owner, { action: "start", mode: "startup", questionId: "business", value: "동네 네일샵을 열려고 해요", revision: 0, requestId: randomUUID() }, off);

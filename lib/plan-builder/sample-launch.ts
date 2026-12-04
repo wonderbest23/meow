@@ -1,7 +1,7 @@
 import { coachDocumentRevision, readCoach } from "./coach";
 
 /*
- * 예시 사업(퇴근길 반찬가게 둘)의 개업 준비 기록 — 결제한 사람이 두 달 쓴 모습(대표 요청 2026-11-14: 예시의 개업 준비 칸이 '시작 전'으로 비어 보였다).
+ * 예시 사업(퇴근길 반찬가게)의 개업 준비 기록 — 결제한 사람이 두 달 쓴 모습(대표 요청 2026-11-14: 예시의 개업 준비 칸이 '시작 전'으로 비어 보였다).
  * 가게를 열고 홈페이지를 공개한 뒤라 앞 여섯 단계는 끝냈고, 세금 · 결제 점검 · 첫 홍보 · 운영 개선은 남아 있다. 메모는 지어낸 예시 값이다.
  * 기록의 signature 는 business-launch.ts launchSteps 와 같은 식이어야 '끝남'으로 보인다 — 그 모듈을 여기서 불러오면 사업 목록 묶음이 커져서
  * 식만 옮겼고, 어긋나면 scripts/sample-finished.test.ts 가 잡는다.
@@ -16,7 +16,7 @@ const DONE: Record<string, string> = {
 };
 
 export function sampleLaunchAnswers(planId: string, answers: Record<string, Record<string, unknown>>): Record<string, Record<string, unknown>> {
-  if (planId !== "sample_banchan_easy" && planId !== "sample_banchan_expert") return answers;
+  if (planId !== "sample_banchan_easy") return answers;
   const coach = readCoach(answers);
   const signature = JSON.stringify([coach ? coachDocumentRevision(coach) : 0, SETTINGS.purpose, SETTINGS.workplace, SETTINGS.registered]);
   const records = Object.fromEntries(Object.entries(DONE).map(([id, note]) => [id, { status: "done", signature, note, material: "", at: "2026-08-20T09:00:00.000Z" }]));

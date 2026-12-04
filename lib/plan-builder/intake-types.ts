@@ -57,12 +57,10 @@ export type IntakeState = {
    * 설명을 바꾸면 다시 한 번만 묻는다(2026-10-22 캔들 스마트스토어를 '기업 서비스'로 골라 '프로젝트 1건 가격'을 물었다).
    */
   sectorCheck?: { business: string; decision: "kept" | "changed" };
-  /**
-   * 대화 방식(대표 결정 2026-11-13) — 없으면 '일반'(한 문장만 받고 나머지는 업종 기준값으로 채워 바로 초안), "expert"면 '전문가'(채우지 않고 하나씩 묻는다).
-   * 계획서를 만들기 전까지만 바꿀 수 있다.
+  /*
+   * 예전 'depth'(대화 방식) 칸은 없앴다 — 대화 방식은 하나뿐이다(2026-12-04 사장님). 예전에 저장된 depth 값이 남아 있어도 읽지 않는다(scripts/no-expert-mode.test.ts).
    */
-  depth?: "expert";
-  /** 일반 모드에서 사업 문장을 AI로 한 번 읽었다(읽은 것이 없어도 켠다 — 사업마다 한 번만 부른다) */
+  /** 사업 문장을 AI로 한 번 읽었다(읽은 것이 없어도 켠다 — 사업마다 한 번만 부른다) */
   understood?: boolean;
   /**
    * 처음 적은 말이 사업 설명이 아니어서(바람 · 푸념 · 장난) 첫 문장 읽기가 그 말로 사업 한 줄을 잡아 넣었다(2026-11-19, intake-core applyShapedBusiness).
@@ -89,8 +87,8 @@ export type IntakeCommand = {
   guessed?: Array<{ questionId: string; value: IntakeValue }>;
   /** action "read": 대화 중 적은 말에서 AI가 읽은 것(intake-reader) — 질문의 답 · 주당 영업일 · 모른다고 한 질문. 서버가 읽어 넣는다(INTAKE_AI_READER) */
   read?: { answers: Array<{ questionId: string; value: IntakeValue; quote: string }>; operatingDays?: { days: number; quote: string }; unknown: string[]; /** 손님이 아니라고(많다 · 적다 · 무리다) 했지만 새 값은 말하지 않은 칸 — 먼저 채운 값이면 걷어 내고 다시 묻는다 */ doubted?: string[] };
-  /** action "start"(새 대화) · "depth"(진행 중 바꾸기): 대화 방식 */
-  depth?: "easy" | "expert";
+  /** 예전 화면이 보내던 대화 방식 — 받기만 하고 쓰지 않는다(대화 방식은 하나뿐, 2026-12-04) */
+  depth?: string;
   mode?: IntakeMode; questionId?: string; value?: IntakeValue; unknown?: boolean;
   /** action "answer": 현실 범위 밖 금액(생활비 3,000원 등)을 사용자가 [맞아요]로 확인했다(amountCheckPrompt) */
   confirmed?: boolean;

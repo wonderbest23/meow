@@ -144,7 +144,7 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.deepEqual(talkResume(business({})), { done: "사업 내용을 다 정했어요", next: "사업계획서 만들기", say: "사업계획서 만들어 줘" });
   assert.deepEqual(talkResume(business({ hasPlan: true })), { done: "사업계획서까지 만들었어요", next: "사업자등록", say: "사업자등록 해 줘" });
   assert.ok(/data-talk-resume/.test(talk) && talk.split("<AppButton").length - 1 === 1, "다시 들어왔을 때: 한 줄 + 단추 하나");
-  assert.ok(!/STARTERS|data-talk-starters/.test(talk) && /introMessages\(Date\.now\(\)\)/.test(talk), "빈 화면 · 예시 칩 대신 첫 대화(인사 · 할 수 있는 일 · 자율 단계 선택지 — 참고 앱 실측 3-12)");
+  assert.ok(!/STARTERS|data-talk-starters/.test(talk) && /\[\.\.\.introMessages\(introAt\), \.\.\.messages\]/.test(talk), "빈 화면 · 예시 칩 대신 첫 대화(인사 · 할 수 있는 일 · 자율 단계 선택지 — 참고 앱 실측 3-12)");
 }
 
 // ── 6) 생김새는 참고 앱 실측 그대로 — 틀은 TalkFrame 하나(기존 채팅의 틀 · 기둥을 쓰지 않는다) ──

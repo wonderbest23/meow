@@ -4,7 +4,7 @@ import { checkReaderResult, intakeReaderEnabled, readerItems, READER_FIELDS, REA
 import type { IntakeQuestion } from "../lib/plan-builder/intake-questions";
 
 /*
- * 일반 모드 'AI가 읽고, 코드가 계산한다'(2026-11-16) — 여기서는 AI를 부르지 않고, AI 답을 걸러 내는 검사와 질문으로 옮기는 부분만 본다.
+ * 'AI가 읽고, 코드가 계산한다'(2026-11-16) — 여기서는 AI를 부르지 않고, AI 답을 걸러 내는 검사와 질문으로 옮기는 부분만 본다.
  * 실제 AI 정확도는 docs/일반모드-AI읽기-시험-2026-11-16.md (60문제 중 59).
  */
 const raw = (updates: unknown[], more: Record<string, unknown> = {}) => ({ intent: "answer", updates, unknown: [], ask: [], ...more });
@@ -53,7 +53,7 @@ const raw = (updates: unknown[], more: Record<string, unknown> = {}) => ({ inten
   assert.equal(intakeReaderEnabled({ INTAKE_AI_READER: "1", INTAKE_BETA_SAFETY: "1" }), false); assert.equal(intakeReaderEnabled({ INTAKE_AI_READER: "true" }), false);
   const route = readFileSync(new URL("../app/api/plan/chat/read/route.ts", import.meta.url), "utf8");
   assert.match(route, /export async function POST\(request: Request\) \{\n  if \(!intakeReaderEnabled\(\)\) return nothing\(\);/, "스위치가 꺼져 있으면 아무것도 읽지 않고 끝난다");
-  assert.match(route, /depth === "expert" \|\| Object\.keys\(first\.plan\.sections\)\.length\) return nothing\(\)/, "전문가 모드 · 계획서를 만든 뒤에는 읽지 않는다");
+  assert.match(route, /if \(!first \|\| !config \|\| Object\.keys\(first\.plan\.sections\)\.length\) return nothing\(\)/, "계획서를 만든 뒤에는 읽지 않는다");
   const screen = readFileSync(new URL("../app/plan/chat/BusinessIntake.tsx", import.meta.url), "utf8");
   assert.match(screen, /fetch\("\/api\/plan\/chat\/read"[^\n]*show: true/, "화면은 규칙이 못 읽은 질문 답을 이 길로 읽게 하고, 손님 글을 대화에 남기게 한다");
   assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"INTAKE_AI_READER": "1"/, "운영 설정에서 켠다");

@@ -17,6 +17,8 @@ import { talkResume } from "../../../lib/talk/resume";
 import { agentDeps } from "../../../lib/agent/remote/server";
 import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdentity, readAgentRun, removeAgentIdentity, startAgentRun } from "../../../lib/agent/remote/service";
 import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
+import { talkTurnRecorder } from "../../../lib/talk/history";
+import { talkHistoryServer } from "../../../lib/talk/history-server";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -27,7 +29,8 @@ const NO_STORE = { "Cache-Control": "private, no-store, max-age=0" };
  * 자율 채팅 — 손님 말 하나를 받아 Claude(도구를 쥔 대화)의 답을 한 줄에 JSON 하나씩(NDJSON) 흘려보낸다(lib/talk/protocol.ts).
  * 문 · 상한은 lib/talk/service.ts(꺼짐 404 · 로그인 401 · 운영자 403 · 사업별 비용 상한 · 하루 말 횟수), 걸음 · 도구는 lib/talk/engine.ts · tools.ts.
  * 서버 브라우저 일(start_work)과 승인 요청에 말로 답하기(answer_request)는 /api/agent/* 와 같은 문지기(lib/agent/remote/service.ts)를 지난다.
- * 서버는 대화를 저장하지 않는다(기록은 손님 기기). 사업 정보만 기존 저장 함수로 저장한다. 규칙 시험: scripts/talk-engine.test.ts
+ * 대화 기록은 손님 기기에 두고, 서버 기록(TALK_HISTORY_ENABLED=1 · 표 talk_threads · talk_messages)이 켜져 있으면 차례마다 손님 말(받음) · AI 답(보내는 중 → 완료 · 끊김)을 적는다(lib/talk/history.ts).
+ * 서버 기록이 꺼져 있거나 표가 없으면 적지 않고 대화는 그대로. 사업 정보는 기존 저장 함수로 저장한다. 규칙 시험: scripts/talk-engine.test.ts · scripts/talk-history.test.ts
  */
 export async function POST(request: Request) {
   const cross = crossSiteBlocked(request);
@@ -54,6 +57,8 @@ export async function POST(request: Request) {
     if (!report) return NextResponse.json({ error: { code: "TALK_REPORT_NOT_READY", message: "아직 결과를 읽지 못했어요." } }, { status: 409, headers: NO_STORE });
   }
 
+  // 서버 기록 — 같은 말 번호면 한 줄. 시작 기록은 AI 를 기다리게 하지 않고, 끝 기록은 답을 닫기 전에 적는다
+  const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message);
   const encoder = new TextEncoder(), abort = new AbortController();
   request.signal.addEventListener("abort", () => abort.abort(), { once: true });
   const stream = new ReadableStream<Uint8Array>({
@@ -61,7 +66,9 @@ export async function POST(request: Request) {
       let closed = false;
       // 손님에게 보인 글 · 카드 — 하나도 없이 실패한 차례는 하루 횟수에서 뺀다(lib/talk/limits.ts)
       const shown = { text: 0, cards: 0 };
-      const emit = (event: TalkEvent) => { if (event.type === "text" && event.text.trim()) shown.text += 1; if (event.type === "card") shown.cards += 1; if (closed) return; try { controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)); } catch { closed = true; } };
+      void recorder?.begin();
+      let cut = false;
+      const emit = (event: TalkEvent) => { recorder?.see(event); if (event.type === "text" && event.text.trim()) shown.text += 1; if (event.type === "card") shown.cards += 1; if (closed) return; try { controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)); } catch { closed = true; } };
       try {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
@@ -94,12 +101,15 @@ export async function POST(request: Request) {
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}) },
           { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(), tools: report ? [] : TALK_TOOLS, context, maxSteps: report ? 1 : talkMaxSteps() });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
+        cut = result.reason === "failed";
         if (turnWasCut(result, shown)) await refundTalkTurn(identity.userId).catch(() => undefined);
       } catch {
+        cut = true;
         emit({ type: "error", code: "failed", message: TALK_MESSAGES.failed });
         emit({ type: "done", reason: "failed", steps: 0 });
         if (turnWasCut({ reason: "failed" }, shown)) await refundTalkTurn(identity.userId).catch(() => undefined);
       }
+      await recorder?.finish(cut || abort.signal.aborted).catch(() => undefined);
       closed = true;
       try { controller.close(); } catch { /* 이미 닫힘 */ }
     },

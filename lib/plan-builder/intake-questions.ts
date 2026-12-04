@@ -51,7 +51,7 @@ export const pricePrompt = (period: string, mode?: IntakeMode) => mode === "oper
 
 /*
  * 예전 안내는 '한 문장(60자 안)'이었지만 실제로는 1,200자까지 받았다(2026-11-16 점검: 2,580자 붙여 넣기도 앞부분이 그대로 저장) —
- * 일반 모드는 편하게 길게 적는 것이 맞아서, 안내를 실제 한도(입력칸 1,200자)에 맞췄다. 사업 이름은 앞 구절로 따로 만든다(draftNameFromIdea).
+ * 대화는 편하게 길게 적는 것이 맞아서, 안내를 실제 한도(입력칸 1,200자)에 맞췄다. 사업 이름은 앞 구절로 따로 만든다(draftNameFromIdea).
  */
 export const BUSINESS_PROMPT = "어떤 사업인가요? 한두 문장으로 편하게 알려 주세요.";
 const business = fieldQuestion("business", BUSINESS_PROMPT, { hint: "보기를 고르거나 직접 적어 주세요. 1,200자까지 적을 수 있어요." });

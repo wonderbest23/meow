@@ -53,8 +53,8 @@ export function useSignedIn(enabled = true): boolean | null {
   return signedIn;
 }
 
-/* 첫 화면 구간 링크 — 이름은 각 구간 제목과 같게(진행 방식 · 결과물 · 이용 요금) */
-const HOME_SECTIONS: Array<[string, string]> = [["#how", "진행 방식"], ["#deliverables", "결과물"], ["#price", "이용 요금"]];
+/* 첫 화면 구간 링크 — 소개(#intro) · 결과물(#results) · 이용 요금(#price), 2026-12-04 첫 화면 구조(components/home-prompt-sections.tsx) */
+const HOME_SECTIONS: Array<[string, string]> = [["#intro", "하는 일"], ["#results", "결과물"], ["#price", "이용 요금"]];
 /* 바닥글의 안내 링크와 같은 것 */
 const LEGAL_LINKS: Array<[string, string]> = [["/business-info", "사업자·통신판매 정보"], ["/privacy", "개인정보처리방침"], ["/ai-notice", "인공지능·국외 처리"], ["/terms", "이용약관"], ["/refund", "취소·환불 기준"]];
 

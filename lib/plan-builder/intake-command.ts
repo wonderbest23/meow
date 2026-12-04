@@ -6,7 +6,8 @@ import { resourceContextSchema, resourceLimitsSchema, resourceQuoteSchema } from
 export const intakeCommandSchema = z.object({
   action: z.enum(INTAKE_ACTIONS),
   planId: z.string().min(1).max(60).optional(), revision: z.number().int().nonnegative().default(0), requestId: z.string().uuid(),
-  depth: z.enum(["easy", "expert"]).optional(),
+  /* 예전 화면(배포 직후 열려 있던 창 · 기기에 남은 보내기 대기)이 싣던 대화 방식 — 거절하지 않고 받기만 한다. 대화 방식은 하나뿐이다(2026-12-04) */
+  depth: z.string().max(10).optional(),
   understood: z.array(z.object({ questionId: z.string().max(100), value: z.union([z.string().max(1200), z.number().finite(), z.array(z.string().max(200)).max(12)]), quote: z.string().max(200).optional() }).strict()).max(16).optional(),
   guessed: z.array(z.object({ questionId: z.string().max(100), value: z.union([z.string().max(1200), z.number().finite(), z.array(z.string().max(200)).max(12)]) }).strict()).max(16).optional(),
   read: z.object({ answers: z.array(z.object({ questionId: z.string().max(100), value: z.union([z.string().max(1200), z.number().finite(), z.array(z.string().max(200)).max(12)]), quote: z.string().max(1200) }).strict()).max(16), operatingDays: z.object({ days: z.number().int().min(1).max(7), quote: z.string().max(1200) }).strict().optional(), unknown: z.array(z.string().max(100)).max(16), doubted: z.array(z.string().max(100)).max(16).optional() }).strict().optional(),

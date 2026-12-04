@@ -100,7 +100,7 @@ const users = [
   "app/plan/homepage/HomepageScreen.tsx", "app/plan/homepage/PublishedMenu.tsx", "app/plan/inquiries/page.tsx", "app/plan/me/page.tsx",
   "app/plan/pay/PlanCheckout.tsx", "app/plan/pay/result/PlanPayResult.tsx", "app/plan/proposal/BusinessConditionsPanel.tsx",
   "app/plan/proposal/DocumentRefreshPanel.tsx", "app/plan/proposal/SourceUpdatePanel.tsx", "app/plan/proposal/page.tsx", "app/plan/studio/Studio.tsx",
-  "app/plan/workspace/ArtifactUpdatePanel.tsx", "app/plan/workspace/BusinessWorkspace.tsx", "app/plan/workspace/ExpertEditor.tsx",
+  "app/plan/workspace/ArtifactUpdatePanel.tsx", "app/plan/workspace/BusinessWorkspace.tsx",
   "app/plan/workspace/LaunchWorkspace.tsx", "app/plan/workspace/MarketingKit.tsx", "app/plan/workspace/OperatingAnalysisPanel.tsx",
   "app/plan/workspace/OperatingWorkspace.tsx", "app/plan/workspace/WorkspaceContent.tsx", "components/account-auth-form.tsx",
   "components/confirm-dialog.tsx", "components/homepage-source-update.tsx", "components/landing-image-crop.tsx", "components/next-services.tsx",

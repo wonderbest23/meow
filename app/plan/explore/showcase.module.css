@@ -1,0 +1,68 @@
+/*
+ * 사업 구경(둘러보기 아래 '이런 사업은 어때요' · 상세) — 틀 · 기둥은 components/talk-side-screen.module.css.
+ * 카드는 둘러보기 일감 카드와 같은 판(안쪽 12 14 · r12 · 1px 선 · --app-surface). 색은 --app-* 토큰만.
+ * 휴대폰 375px 에서 옆으로 넘치지 않게 — 칩 줄만 옆으로 밀고, 나머지는 모두 줄바꿈(min-width: 0).
+ */
+.section { display: grid; gap: 12px; min-width: 0; margin-top: 16px; padding-top: 20px; border-top: 1px solid var(--app-line); }
+.head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.head h2 { margin: 0; color: var(--app-text); font-size: 1.0625rem; font-weight: 700; line-height: 1.45; }
+.example { margin: 0; color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
+
+.chips { display: flex; gap: 6px; min-width: 0; margin: 0 -16px; padding: 4px 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; white-space: nowrap; }
+.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; min-width: 0; }
+.filters select { min-width: 0; width: 100%; font-size: .875rem; }
+
+.list { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.card { display: grid; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); color: var(--app-text); text-decoration: none; }
+.card:hover { border-color: var(--app-line-strong); }
+.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.cardTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.name { min-width: 0; font-size: .9375rem; font-weight: 650; line-height: 1.45; }
+.meta { margin: 0; color: var(--app-muted); font-size: .75rem; line-height: 1.5; }
+.line { margin: 0; color: var(--app-body); font-size: .875rem; line-height: 1.6; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; margin: 0; color: var(--app-muted); font-size: .75rem; line-height: 1.5; }
+.facts b { color: var(--app-text); font-weight: 600; }
+.more { justify-self: center; }
+.empty p { margin: 0; }
+.empty { display: grid; justify-items: center; gap: 10px; margin: 0; padding: 32px 0; color: var(--app-muted); font-size: .9375rem; text-align: center; }
+
+/* ── 상세 ── */
+.back { justify-self: start; }
+.banner { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--app-fill); color: var(--app-body); font-size: .8125rem; line-height: 1.5; }
+.title { display: grid; gap: 4px; min-width: 0; }
+.title h1 { margin: 0; color: var(--app-text); font-size: 1.25rem; font-weight: 700; line-height: 1.4; }
+.owner { margin: 0; color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
+.story { margin: 0; color: var(--app-body); font-size: .9375rem; line-height: 1.65; }
+.dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; margin: 0; }
+.dl div { min-width: 0; padding: 10px 12px; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-surface); }
+.dl dt { color: var(--app-muted); font-size: .75rem; line-height: 1.5; }
+.dl dd { margin: 0; color: var(--app-text); font-size: .875rem; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.block { display: grid; gap: 8px; min-width: 0; }
+.block h2 { margin: 0; color: var(--app-text); font-size: .9375rem; font-weight: 700; line-height: 1.45; }
+.did { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.did li { padding: 4px 10px; border-radius: 999px; background: var(--app-fill); color: var(--app-body); font-size: .8125rem; line-height: 1.5; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.start { width: 100%; }
+.status { min-height: 1.5em; margin: 0; color: var(--app-selected-text); font-size: .875rem; line-height: 1.5; }
+.toggles { display: grid; gap: 8px; min-width: 0; }
+.panel { display: grid; gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-surface); }
+.panel h3 { margin: 0; color: var(--app-text); font-size: .9375rem; font-weight: 700; line-height: 1.45; }
+.notice { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--app-warning-bg); color: var(--app-warning); font-size: .8125rem; font-weight: 600; line-height: 1.5; }
+.small { margin: 0; color: var(--app-muted); font-size: .75rem; line-height: 1.55; }
+.pickRow { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.stepper { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.stepper output { flex: 1; min-width: 0; color: var(--app-text); font-size: 1.0625rem; font-weight: 700; text-align: center; }
+.bar { height: 6px; border-radius: 999px; background: var(--app-fill); overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: inherit; background: var(--app-primary); }
+.calc { display: grid; gap: 4px; min-width: 0; margin: 0; }
+.calc div { display: flex; justify-content: space-between; gap: 12px; min-width: 0; font-size: .8125rem; line-height: 1.55; }
+.calc dt { min-width: 0; color: var(--app-muted); }
+.calc dd { margin: 0; color: var(--app-text); font-weight: 600; text-align: right; white-space: nowrap; }
+.questions { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.questions li { padding: 8px 10px; border-radius: 8px; background: var(--app-fill); color: var(--app-body); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+
+@media (max-width: 1023px) {
+  .chips { margin: 0 -20px; padding: 4px 20px; }
+}
