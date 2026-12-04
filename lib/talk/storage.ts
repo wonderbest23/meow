@@ -26,8 +26,18 @@ function cleanOutcome(raw: unknown): TalkTaskOutcome | null {
 
 export function cleanTalkCard(raw: unknown): TalkCard | null {
   const card = (raw ?? {}) as Record<string, unknown>;
-  if (!str(card.id, 120) || !str(card.planId, 120) || !str(card.title, 80) || !str(card.line, 300)) return null;
-  if (card.kind === "task") return str(card.recipeId, 60) && href(card.href) ? { kind: "task", id: card.id, planId: card.planId, recipeId: card.recipeId, title: card.title, line: card.line, rows: cleanRows(card.rows), startable: card.startable === true, href: card.href, ...(cleanOutcome(card.outcome) ? { outcome: cleanOutcome(card.outcome)! } : {}) } : null;
+  if (!str(card.id, 120) || !str(card.title, 80) || !str(card.line, 300)) return null;
+  if (card.kind === "work") {
+    // 일 카드 — 시작 주소는 https 만, 작업 번호 · 설명서 이름은 글자 모양만 받는다(저장소의 값으로 다른 곳에 붙지 않게)
+    if (!str(card.goal, 300) || !card.goal) return null;
+    const outcome = cleanOutcome(card.outcome), app = (card.identity as { app?: unknown } | undefined)?.app;
+    return { kind: "work", id: card.id, title: card.title, line: card.line, goal: card.goal,
+      ...(str(card.planId, 120) && card.planId ? { planId: card.planId } : {}), ...(str(card.startUrl, 500) && /^https:\/\//.test(card.startUrl) ? { startUrl: card.startUrl } : {}),
+      ...(str(card.recipeId, 60) && /^[a-z0-9-]+$/.test(card.recipeId) ? { recipeId: card.recipeId } : {}), ...(str(card.runId, 80) && /^[A-Za-z0-9_-]+$/.test(card.runId) ? { runId: card.runId } : {}),
+      ...(typeof app === "string" ? { identity: { app: app.slice(0, 20) } } : {}), ...(typeof card.at === "number" && Number.isFinite(card.at) ? { at: card.at } : {}), ...(outcome ? { outcome } : {}) };
+  }
+  if (!str(card.planId, 120)) return null;
+  if (card.kind === "task") return str(card.recipeId, 60) && href(card.href) ? { kind: "task", id: card.id, planId: card.planId, recipeId: card.recipeId, title: card.title, line: card.line, rows: cleanRows(card.rows), startable: card.startable === true, href: card.href, ...(typeof (card.identity as { app?: unknown } | undefined)?.app === "string" ? { identity: { app: ((card.identity as { app: string }).app).slice(0, 20) } } : {}), ...(cleanOutcome(card.outcome) ? { outcome: cleanOutcome(card.outcome)! } : {}) } : null;
   if (card.kind === "confirm-plan") return { kind: "confirm-plan", id: card.id, planId: card.planId, title: card.title, line: card.line, revision: typeof card.revision === "number" ? card.revision : 0 };
   if (card.kind === "result") return (card.what === "plan" || card.what === "direction" || card.what === "tasks") && href(card.href) ? { kind: "result", id: card.id, planId: card.planId, what: card.what, title: card.title, line: card.line, href: card.href } : null;
   return null;
@@ -67,7 +77,9 @@ export function clearNewTalk() {
 export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[] {
   return messages.flatMap((message): TalkHistoryTurn[] => {
     if (message.failed) return [];
-    const shown = (message.cards ?? []).map((card) => card.kind === "task" && card.outcome
+    const shown = (message.cards ?? []).map((card) => card.kind === "work"
+      ? (card.outcome ? `(맡은 일의 결과: ${card.title} — ${card.outcome.line}${card.outcome.value ? ` · ${card.outcome.label ?? "결과"} ${card.outcome.value}` : ""})` : `(서버에서 하고 있는 일: ${card.title} — ${card.line})`)
+      : card.kind === "task" && card.outcome
       ? `(작업 결과: ${card.title} — ${card.outcome.line}${card.outcome.value ? ` · ${card.outcome.label ?? "결과"} ${card.outcome.value}` : ""})`
       : `(화면에 보여 준 카드: ${card.title}${card.kind === "task" ? " 값 요약" : card.kind === "confirm-plan" ? " 만들기 확인" : " 열기"})`);
     const text = [message.text.trim(), ...shown].filter(Boolean).join("\n");

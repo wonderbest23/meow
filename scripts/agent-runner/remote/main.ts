@@ -1,9 +1,12 @@
+import { lookup } from "node:dns/promises";
 import { mkdir, readdir, rm, rmdir } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
+import type { IdentityFacts } from "../../../lib/agent/identity";
 import { createClaudeBrain } from "../../../lib/agent/run/claude-brain";
 import { createScriptedBrain, scriptFor } from "../../../lib/agent/run/scripted-brain";
+import { checkUrl, privateAddress } from "../../../lib/agent/run/net-guard";
 import type { SealedAccess } from "../../../lib/agent/run/types";
 import { keyRingFrom, VAULT_KEY_ENV } from "../../../lib/agent/vault-sealed/crypto";
 import { RemoteSealedStore, vaultApiUrl } from "../../../lib/agent/vault-sealed/remote-store";
@@ -110,20 +113,42 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   // 검증 전용 가짜 사이트의 포트 — 이 Mac 에서 다른 작업과 겹치지 않게 바꿀 수 있다(컨테이너 안에서는 기본값)
   const fakePort = config.verify && /^\d{4,5}$/.test(env.AGENT_FAKE_SITE_PORT ?? "") ? Number(env.AGENT_FAKE_SITE_PORT) : FAKE_SITE_PORT;
   const fakeHost = `127.0.0.1:${fakePort}`;
-  const fake = config.verify ? await startFakeSite(fakePort) : null;
+  // 검증 전용: AGENT_FAKE_APPROVE=manual 이면 가짜 간편인증이 저절로 승인되지 않는다(시험이 fake.approve() 로 승인한다)
+  const fake = config.verify ? await startFakeSite(fakePort, "plain", { autoApprove: env.AGENT_FAKE_APPROVE !== "manual" }) : null;
   const call = config.brain === "claude" ? claudeCall() : null;
   const sealedFor = vault ? (owner: string): SealedAccess => vault.forCustomer(owner) : undefined;
 
+  // 주소 규칙 — 글자(https 공개 주소만) + 이름 풀이(내부 주소로 풀리는 이름은 막는다). 검증 전용 스위치에서는 가짜 사이트(내 컴퓨터)만 더 열린다
+  const gate = { local: fake ? [fakeHost] : [], self: [...(config.selfHosts ?? []), ...config.allowedOrigins.map((origin) => origin.replace(/^https?:\/\//, "").replace(/:\d+$/, "")).filter((host) => host.includes(".") && !/^[\d.]+$/.test(host))] };
+  const resolveHost = async (host: string) => (await lookup(host, { all: true })).map((item) => item.address);
+  const known = new Map<string, boolean>();
+  const allowRequest = async (url: string) => {
+    if (!checkUrl(url, gate).ok) return false;
+    let host = "";
+    try { const parsed = new URL(url); if (parsed.protocol !== "https:") return true; host = parsed.hostname.toLowerCase(); } catch { return false; }
+    if (/^[\d.]+$/.test(host) || host.startsWith("[")) return true;
+    let fine = known.get(host);
+    if (fine === undefined) {
+      try { const found = await resolveHost(host); fine = found.length > 0 && !found.some((ip) => privateAddress(ip)); } catch { fine = false; }
+      if (known.size > 2000) known.clear();
+      known.set(host, fine);
+    }
+    return fine;
+  };
+
   const core = new RunnerCore({
-    config, log, ledgerFor: dayLedgers(dataDir), summaries: fileSummaries(dataDir), sealedFor,
+    config, log, ledgerFor: dayLedgers(dataDir), summaries: fileSummaries(dataDir), sealedFor, resolveHost,
+    // 본인확인 정보 — 금고가 켜져 있을 때만 받는다(잠그는 열쇠는 이 서버에만 있다)
+    ...(vault ? { saveIdentity: async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); } } : {}),
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     async createDriver({ runId, viewport, onFrame }) {
       const workspace = await runWorkspace(workRoot, runId);
-      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, headless: !headed, extraArgs: chromeArgs(env) }), dispose: workspace.dispose };
+      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
     },
+    // 작업 설명서는 참고 메모 — 자유 과제에는 없다(두뇌는 목표와 시작 주소로 돈다)
     createBrain: ({ recipe, allow, start, screen, meter }) => call
       ? createClaudeBrain({ call, meter, allow, start, screen })
-      : createScriptedBrain(start ? { start } : scriptFor(recipe)),
+      : createScriptedBrain(start ? { start } : recipe ? scriptFor(recipe) : {}),
   });
   const recovered = core.recover();
 

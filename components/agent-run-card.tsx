@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Maximize2, Minimize2, X, ZoomIn, ZoomOut } from "lucide-react";
-import { HANDOFF_DONE, HANDOFF_PRIVACY, handoffGuide } from "../lib/agent/guide";
+import { HANDOFF_DONE, HANDOFF_PRIVACY, OTP_GUIDE, handoffGuide } from "../lib/agent/guide";
+import { IDENTITY_APPROVED_LABEL } from "../lib/agent/identity";
 import type { LiveConnect, LiveField, LiveLink } from "../lib/agent/remote/live";
 import { clampPan, fitScreen, panBy, zoomUseful, zoomView, type ScreenZoom } from "../lib/agent/remote/screen-fit";
+import { requestFromHandoff, type RequestAnswer } from "../lib/agent/run/requests";
 import type { RunState } from "../lib/agent/run/types";
 import type { AgentRecipe } from "../lib/agent/types";
+import { AgentRequestCard, type AnswerResult } from "./agent-request-card";
 import { AppButton } from "./app-button";
 import styles from "./agent-run-card.module.css";
 import theme from "./workspace-theme.module.css";
@@ -21,14 +24,20 @@ import theme from "./workspace-theme.module.css";
  *     맨 위   일 이름 · 상태 · [닫기]
  *     안내    사람 필요: 까닭별 제목 한 줄 + 번호 붙은 짧은 단계(lib/agent/guide.ts). [다 했어요]를 눌렀는데 아직 끝나지 않았으면(retry) 그 한 줄을 위에 보인다 / 진행 중: "서버에서 진행하고 있어요. 앱을 닫아도 이어져요" + 지금 하는 일
  *     가운데  서버 브라우저 화면 — 자리에 맞춰 줄여 보여 준다(넓은 창도 옆으로 넘치지 않는다). 누른 자리는 그림 안 0~1 비율로 보낸다
- *     맨 아래 고정 주 단추 하나 — [다 했어요] · [멈추기] · [확인]
+ *     맨 아래 고정 주 단추 하나 — 승인 요청 카드의 답([다 했어요] · [승인] …) · [멈추기] · [확인]
  *   채팅 안 펼침(layout="inline" — 자율 채팅 /plan/talk): 팝업(dialog)을 쓰지 않고 카드가 대화 흐름 안에서 펼쳐진다. 입력창과 대화는 그대로 남는다
  *     사람 필요  펼침 — 안내(번호 붙은 단계) · 서버 화면 창(폭 맞춤, 넘치는 만큼 한 손가락으로 밀어 본다 · [확대]로 1배) · [다 했어요]. 대화가 이 카드로 스크롤된다
- *     진행 중    접힘 — 상태 한 줄 + 작은 미리보기(누르면 펼친다). [크게 보기]는 선택(화면 전체, dialog 아님)
+ *     진행 중    접힘 — 상태 한 줄(지금 하는 일)뿐, 서버 화면은 그리지 않는다. [화면 보기]로 펼친다. [크게 보기]는 선택(화면 전체, dialog 아님)
+ *     앱 승인    접힘 — 서버가 본인 정보를 넣고 인증 요청까지 보낸 뒤(handoff.approve): "카카오톡에서 [인증하기]를 눌러 주세요" 한 줄 + [인증했어요]. 화면을 만질 일이 없어 펼치지 않는다
+ *     승인 · 선택  접힘 — 되돌리기 어려운 버튼을 눌러도 되는지 · 보기 가운데 하나. 화면을 만질 일이 없어 펼치지 않는다
+ *   손님에게 넘기는 일(로그인 · 인증번호 · 화면 넘겨받기 · 승인 · 선택)은 모두 승인 요청 카드 한 부품이 그린다(components/agent-request-card.tsx ← lib/agent/run/requests.ts).
+ *   진행 중의 한 줄은 작업 상태의 activity(지금 하는 일 — 생각하는 중 · 웹 둘러보는 중 …)다. 쌓이지 않고 바뀐다
  * 작업은 서버에서 돈다. 이 부품은 상태를 구독할 뿐이라 화면을 껐다 켜도 지금 상태와 지난 걸음이 다시 보인다.
  * 손님이 넘겨받아 누르고 입력한 것은 서버 브라우저로 바로 보내고, 이 화면 어디에도(상태 · 저장소) 남기지 않는다.
  */
 const STATUS_LABEL: Record<RunState["status"], string> = { running: "진행 중", needs_human: "직접 하실 차례", done: "완료", failed: "멈춤", stopped: "멈춤" };
+const APPROVE_LABEL = "승인 기다리는 중";
+const ANSWER_LABEL = "답 기다리는 중";
 const RUNNING_LINE = "서버에서 진행하고 있어요";
 /** 지우기를 알아채려고 입력칸에 늘 넣어 두는 보이지 않는 글자 */
 const SENTINEL = "​";
@@ -48,7 +57,6 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const [open, setOpen] = useState(defaultOpen);
   const [frame, setFrame] = useState({ width: 412, height: 640 });
   const [room, setRoom] = useState({ width: 0, height: 0 });
-  const [saveLogin, setSaveLogin] = useState(false);
   const [busy, setBusy] = useState(false);
   /* 채팅 안 펼침 전용 — 폭 맞춤 ↔ 1배, 창 안에서 그림을 옮긴 거리, 진행 중에 손님이 펼쳐 봤는지, 화면 전체로 키웠는지 */
   const [zoom, setZoom] = useState<ScreenZoom>("fit");
@@ -181,15 +189,30 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const status = state?.status ?? null;
   const active = status === "running" || status === "needs_human";
   const lastStep = state ? [...state.steps].reverse().find((step) => step.by !== "system")?.text ?? state.steps.at(-1)?.text ?? "" : "";
-  const guide = waiting && state?.handoff ? handoffGuide(recipe, state.handoff.reason) : null;
-  const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? "다시 연결 중" : status ? STATUS_LABEL[status] : "불러오는 중"}</span>;
+  /* 앱 승인 차례 — 서버가 인증 요청까지 보냈고 손님은 앱에서 승인만 한다. 화면을 만질 일이 없다 */
+  const approve = waiting && !gone && state?.handoff?.approve ? state.handoff : null;
+  /* 승인 요청 카드 — 대기 중인 요청 하나. 요청 장부를 모르는 예전 작업 서버면 handoff 를 같은 틀로 읽는다(그때는 번호가 없어 [다 했어요]만 된다) */
+  const request = waiting && !gone ? (state?.request?.status === "pending" ? state.request : requestFromHandoff(state?.handoff)) : null;
+  /* 화면을 만질 일이 없는 요청(앱 승인 · 버튼 승인 · 선택) — 카드를 펼치지 않는다 */
+  const quiet = Boolean(request && !request.screen);
+  const answerRequest = async (reply: RequestAnswer, save = false): Promise<AnswerResult> => {
+    proxy.current?.blur();
+    if (!request?.id) { link.current?.resume(save); return { ok: true }; }
+    return (await link.current?.answer(request.id, reply, save)) ?? { ok: false, why: "연결이 끊겼어요. 잠시 뒤 다시 눌러 주세요." };
+  };
+  const requestCard = (showMessage: boolean) => request && <AgentRequestCard key={request.id || request.since} request={request} onAnswer={answerRequest} doneLabel={approve ? IDENTITY_APPROVED_LABEL : HANDOFF_DONE} showMessage={showMessage} />;
+  const approveLine = approve ? (approve.retry ? `아직 승인 전이에요. ${approve.message}` : approve.message) : "";
+  const guide = approve ? { title: approveLine, steps: [`${approve.approve!.app}에 온 인증 요청을 승인해요`, `여기로 돌아와 [${IDENTITY_APPROVED_LABEL}]를 눌러요`] } : request?.kind === "otp" ? OTP_GUIDE : waiting && state?.handoff ? handoffGuide(recipe, state.handoff.reason) : null;
+  const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? "다시 연결 중" : approve ? APPROVE_LABEL : quiet ? ANSWER_LABEL : status ? STATUS_LABEL[status] : "불러오는 중"}</span>;
   const loadingLine = lost ? "작업 서버에 다시 연결하고 있어요" : "작업을 불러오고 있어요";
   const endLine = state ? (status === "done" ? state.result?.summary ?? "" : state.ended ?? "") : "";
-  const cardLine = gone ? "작업을 찾지 못했어요" : !state ? loadingLine : status === "running" ? RUNNING_LINE : waiting ? "직접 하실 차례예요" : endLine;
+  const cardLine = gone ? "작업을 찾지 못했어요" : !state ? loadingLine : status === "running" ? RUNNING_LINE : approve ? approveLine : quiet && request ? request.message : waiting ? "직접 하실 차례예요" : endLine;
+  /* 접힌 카드의 한 줄 — 진행 중에는 지금 하는 일(activity) 한 줄이 바뀐다. 예전 작업 서버(activity 없음)면 마지막 걸음 */
+  const foldedLine = status === "running" ? (state?.activity?.label ? `${state.activity.label}…` : lastStep || cardLine) : cardLine;
   const size = fitScreen(frame, room, waiting ? Infinity : SMALL_SCREEN);
   /* 채팅 안 펼침: 높이가 정해진 창으로 들여다본다 — 그림은 폭 맞춤(또는 1배), 넘치는 만큼은 밀어 본다 */
   const view = zoomView(frame, room, zoom);
-  const expanded = inline && active && !gone && (waiting || peek);
+  const expanded = inline && active && !gone && ((waiting && !quiet) || peek);
   useEffect(() => {
     const next = clampPan(panNow.current, { maxX: view.maxX, maxY: view.maxY });
     if (next.x !== panNow.current.x || next.y !== panNow.current.y) { panNow.current = next; setPan(next); }
@@ -222,13 +245,12 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       : status === "running" ? <><p className={styles.guideTitle}>{RUNNING_LINE}. 앱을 닫아도 이어져요</p>{lastStep && <p className={styles.now}>{lastStep}</p>}</>
       : <p className={styles.guideTitle}>{endLine}</p>}
   </div>;
-  const saveBox = waiting && state?.handoff?.offerSave && <label className={styles.save}><input type="checkbox" checked={saveLogin} onChange={(event) => setSaveLogin(event.target.checked)} /><span>다음부터 자동으로 로그인</span></label>;
-  const doneButton = waiting && <AppButton variant="primary" className={styles.action} loading={busy} onClick={() => { setBusy(true); proxy.current?.blur(); link.current?.resume(Boolean(state?.handoff?.offerSave && saveLogin)); }}>{HANDOFF_DONE}</AppButton>;
+  const peekButton = <button type="button" className={styles.peek} onClick={() => setPeek(true)} data-agent-run-open="">화면 보기</button>;
   const stopButton = status === "running" && <AppButton variant="secondary" className={styles.action} loading={busy} onClick={() => { setBusy(true); link.current?.stop(); }}>멈추기</AppButton>;
 
   /*
    * 채팅 안 펼침 — dialog(팝업)를 쓰지 않는다. 카드가 대화 흐름 안에서 펼쳐지고 접힌다(입력창 · 대화는 그대로).
-   * 펼친 카드: 이름 · 상태 → 안내(번호 붙은 단계) → 서버 화면 창 → 주 단추 하나([다 했어요] · [멈추기]). 접힌 카드: 상태 한 줄 + 작은 미리보기.
+   * 펼친 카드: 이름 · 상태 → 안내(번호 붙은 단계) → 서버 화면 창 → 주 단추 하나([다 했어요] · [멈추기]). 접힌 카드: 상태 한 줄(서버 화면은 그리지 않는다) + [화면 보기]. 앱 승인 차례에는 [인증했어요] 하나.
    */
   if (inline) return <section ref={section} className={`${styles.card} ${styles.inline}`} data-agent-run-card data-layout="inline" data-status={gone ? "gone" : status ?? undefined} data-turn={waiting && !gone ? "" : undefined} data-open={expanded ? "" : undefined} data-big={expanded && big ? "" : undefined} aria-busy={!state && !gone ? true : undefined}>
     <header className={styles.head}>
@@ -236,7 +258,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       <span className={styles.headTools}>
         {state && !gone && badge}
         {expanded && <button type="button" className={styles.tool} onClick={() => setBig((value) => !value)} aria-label={big ? "작게 보기" : "크게 보기"} data-agent-run-big="">{big ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}</button>}
-        {expanded && !waiting && <button type="button" className={styles.tool} onClick={() => { setPeek(false); setBig(false); }} aria-label="접기"><X size={18} aria-hidden="true" /></button>}
+        {!expanded && active && !gone && peekButton}
+        {expanded && (!waiting || quiet) && <button type="button" className={styles.tool} onClick={() => { setPeek(false); setBig(false); }} aria-label="접기"><X size={18} aria-hidden="true" /></button>}
       </span>
     </header>
     {expanded ? <>
@@ -248,18 +271,13 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
         {liveScreen({ width: room.width, height: room.height }, { width: view.width, height: view.height, transform: `translate(${Math.max(0, Math.round((room.width - view.width) / 2)) - pan.x}px, ${-pan.y}px)` })}
       </div>
       <footer className={styles.inlineFoot}>
-        {saveBox}
-        {doneButton}
+        {requestCard(quiet)}
         {stopButton}
-        {waiting && <small className={styles.privacy}>{HANDOFF_PRIVACY}</small>}
+        {waiting && !quiet && <small className={styles.privacy}>{HANDOFF_PRIVACY}</small>}
       </footer>
     </> : <>
-      <div className={styles.mini}>
-        <p className={styles.line} role="status">{cardLine}{status === "running" && lastStep ? <small>{lastStep}</small> : null}</p>
-        {active && !gone && <button type="button" className={styles.thumb} onClick={() => setPeek(true)} aria-label="화면 펼쳐 보기" data-agent-run-open="">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img ref={attach} alt="" draggable={false} />
-        </button>}
+      <div className={styles.mini} data-agent-run-approve={approve ? "" : undefined}>
+        {quiet ? requestCard(true) : <p className={styles.line} role="status" data-agent-run-activity={status === "running" ? "" : undefined}>{foldedLine}</p>}
       </div>
       {resultBlock}
     </>}
@@ -281,7 +299,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
         <div className={styles.guide} data-agent-run-guide={status ?? "loading"}>
           {!state ? <p className={styles.guideTitle}>{loadingLine}</p>
             : guide ? <>
-                {state.handoff?.retry && <p className={styles.retry} role="alert">{state.handoff.reason === "login" ? "아직 로그인되지 않은 것 같아요" : "아직 끝나지 않은 것 같아요"}. 끝까지 마친 뒤 다시 눌러 주세요.</p>}
+                {state.handoff?.retry && !approve && <p className={styles.retry} role="alert">{state.handoff.reason === "login" ? "아직 로그인되지 않은 것 같아요" : "아직 끝나지 않은 것 같아요"}. 끝까지 마친 뒤 다시 눌러 주세요.</p>}
                 <p className={styles.guideTitle}>{guide.title}</p>
                 <ol className={styles.guideSteps}>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
               </>
@@ -305,11 +323,10 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
           {!active && <div className={styles.after}>{resultBlock}</div>}
         </div>
         <footer className={styles.sheetFoot}>
-          {waiting && state?.handoff?.offerSave && <label className={styles.save}><input type="checkbox" checked={saveLogin} onChange={(event) => setSaveLogin(event.target.checked)} /><span>다음부터 자동으로 로그인</span></label>}
-          {waiting && <AppButton variant="primary" className={styles.action} loading={busy} onClick={() => { setBusy(true); proxy.current?.blur(); link.current?.resume(Boolean(state?.handoff?.offerSave && saveLogin)); }}>{HANDOFF_DONE}</AppButton>}
+          {requestCard(quiet)}
           {status === "running" && <AppButton variant="secondary" className={styles.action} loading={busy} onClick={() => { setBusy(true); link.current?.stop(); }}>멈추기</AppButton>}
           {state && !active && <AppButton variant={status === "done" ? "primary" : "secondary"} className={styles.action} onClick={close}>{status === "done" ? "확인" : "닫기"}</AppButton>}
-          {waiting && <small className={styles.privacy}>{HANDOFF_PRIVACY}</small>}
+          {waiting && !quiet && <small className={styles.privacy}>{HANDOFF_PRIVACY}</small>}
         </footer>
       </>}
     </dialog>

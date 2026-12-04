@@ -1,0 +1,10 @@
+/* 승인 요청 카드 — 작업 카드 안에 놓인다. 글자 · 색은 작업 카드(agent-run-card.module.css)와 같은 값 */
+.request { display: grid; justify-items: start; gap: 10px; width: 100%; min-width: 0; }
+.message { margin: 0; color: var(--app-text); font-size: .9375rem; font-weight: 700; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+.buttons > * { min-width: 0; max-width: 100%; }
+.wide { width: 100%; max-width: 420px; justify-self: center; }
+.sent { margin: 0; color: var(--app-muted); font-size: .875rem; line-height: 1.6; }
+.why { margin: 0; color: var(--app-danger); font-size: .875rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.save { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--app-body); font-size: .875rem; line-height: 1.4; cursor: pointer; }
+.save input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--app-primary); }
