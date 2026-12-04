@@ -14,7 +14,7 @@ export function supportChatHidden(pathname: string, onPublicSite: boolean) {
   return pathname.startsWith("/admin") || pathname === "/plan/chat" || pathname === "/plan/studio" || pathname === "/plan/talk" || pathname === "/plan/proposal" || pathname === "/plan/pay" || pathname === "/account" || pathname === "/account/support" || pathname.startsWith("/launch") || pathname.startsWith("/customer-site") || onPublicSite;
 }
 
-/* 폰에서 아래 탭 막대와 겹치는 화면은 단추를 숨긴다(CSS 의 [data-phone-hide]) — 준비 화면(/plan/agent)은 아래 고정 '사이트 열기' 단추와 겹친다 · 대화 틀 화면(아래 탭 줄 다섯 칸 — lib/talk/entry.ts)은 탭 줄 · 보관함 + 원 · 카드 오른쪽 [시작]과 겹친다 */
+/* 폰에서 아래 탭 막대와 겹치는 화면은 단추를 숨긴다(CSS 의 [data-phone-hide]) — 준비 화면(/plan/agent)은 아래 고정 '사이트 열기' 단추와 겹친다 · 대화 틀 화면(아래 탭 줄 다섯 칸과 그 하위 화면 — lib/talk/entry.ts)은 탭 줄 · 보관함 + 원 · 줄 오른쪽 [시작] · › · 스위치와 겹친다 */
 export function supportChatPhoneHide(pathname: string) {
   return pathname.startsWith("/plan/workspace") || pathname.startsWith("/plan/inquiries") || pathname.startsWith("/plan/agent") || onTalkFrame(pathname) ? "" : undefined;
 }
