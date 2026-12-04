@@ -1,9 +1,8 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowUp, Menu, SquarePen, X } from "lucide-react";
+import { ArrowUp, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
 import { TALK_LIMITS } from "../../../lib/talk/config";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkTaskOutcome } from "../../../lib/talk/protocol";
@@ -11,6 +10,7 @@ import type { TalkResume } from "../../../lib/talk/resume";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
 import { AppButton } from "../../../components/app-button";
 import { TalkCardView } from "./TalkCards";
+import { TalkFrame } from "./TalkFrame";
 import styles from "./talk.module.css";
 
 /*
@@ -20,7 +20,8 @@ import styles from "./talk.module.css";
  *   카드(결과물 · 확인 · 작업)는 대화 사이에 낀다 — 제목 · 한 줄 · 단추 하나. 결과물은 아래에서 올라오는 시트로 열리고 입력창은 남는다.
  *   작업 카드는 대화 안에서 펼쳐지는 서버 브라우저다(팝업 없음, components/agent-run-card.tsx 의 inline).
  *   다시 들어오면: 지난 대화(이 기기) + "여기까지 했어요 / 다음은 ○○" 한 줄 + 단추 하나.
- * 대화 기록은 이 기기에 사업별로 둔다(lib/talk/storage.ts). 서버는 /api/talk 하나만 부른다. 화면 규칙 시험: scripts/talk-screen.test.ts
+ * 생김새는 기존 채팅(/plan/studio)과 같다 — 화면 틀은 TalkFrame(기존 채팅과 같은 BusinessAppChrome · 머리줄), 기둥 폭 · 글자 · 말풍선 · 입력창 값은 talk.module.css 머리 주석의 표.
+ * 대화 기록은 이 기기에 사업별로 둔다(lib/talk/storage.ts). 서버는 /api/talk 하나만 부른다. 화면 규칙 시험: scripts/talk-screen.test.ts · scripts/ui-rules.mjs 규칙 ④
  */
 const STARTERS = ["동네 반찬가게를 하고 싶어요", "아직 정한 사업이 없어요", "이미 가게를 하고 있어요", "사업자등록부터 도와줘"];
 const LAST_KEY = "oneulstart.talk.last";
@@ -29,7 +30,7 @@ const lastPlan = () => { try { return window.localStorage.getItem(LAST_KEY); } c
 const rememberPlan = (planId: string | null) => { try { if (planId) window.localStorage.setItem(LAST_KEY, planId); else window.localStorage.removeItem(LAST_KEY); } catch { /* 없음 */ } };
 
 export default function Talk() {
-  return <Suspense fallback={<main className={styles.page} data-talk="loading" />}><Conversation /></Suspense>;
+  return <Suspense fallback={<TalkFrame title="새 대화" state="loading" busy />}><Conversation /></Suspense>;
 }
 
 function Conversation() {
@@ -190,49 +191,48 @@ function Conversation() {
   for (const message of messages) for (const card of message.cards ?? []) if (card.kind === "task") liveTask.set(`${card.planId}:${card.recipeId}`, card.id);
   const isLive = (card: TalkCard) => card.kind !== "task" || liveTask.get(`${card.planId}:${card.recipeId}`) === card.id;
 
-  return <main className={styles.page} data-talk={empty ? "empty" : "thread"} data-sheet={sheet ? "" : undefined}>
-    <header className={styles.top}>
-      <Link href="/plan" className={styles.round} aria-label="내 사업"><Menu size={20} aria-hidden="true" /></Link>
-      <p className={styles.name}><span>{title || "새 대화"}</span></p>
-      <a href="/plan/talk?new=1" className={styles.round} aria-label="새 대화"><SquarePen size={20} aria-hidden="true" /></a>
-    </header>
-
+  return <TalkFrame title={title || "새 대화"} state={empty ? "empty" : "thread"} sheet={!!sheet}>
     <div className={styles.stage}>
-      {empty ? <div className={styles.empty}>
-        <h1>어떤 사업을 하고 싶으세요? 대충 말해도 돼요.</h1>
-        <div className={styles.chips} data-talk-starters>{STARTERS.map((text) => <button key={text} type="button" className={styles.chip} onClick={() => send(text)}>{text}</button>)}</div>
-      </div> : <div className={styles.thread} ref={thread} onScroll={onScroll} data-talk-thread>
-        <div className={styles.lines} aria-live="polite">
-          {messages.map((message) => message.role === "user"
-            ? <p key={message.id} className={styles.me} data-talk-message="user" data-queued={waiting.includes(message.id) ? "" : undefined}>{message.text}{waiting.includes(message.id) && <small>차례를 기다려요</small>}</p>
-            : <div key={message.id} className={styles.turn} data-talk-message="assistant" data-failed={message.failed ? "" : undefined}>
-                {message.text ? <p className={styles.ai}>{message.text}</p> : streaming === message.id && !message.cards?.length ? <p className={styles.dots} aria-label="답을 쓰고 있어요"><i /><i /><i /></p> : null}
-                {(message.cards ?? []).map((card) => <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onOutcome={saveOutcome} />)}
-              </div>)}
-          {chips && <div className={styles.chips} data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} data-ghost={/모르겠/.test(text) ? "" : undefined} onClick={() => send(text)}>{text}</button>)}</div>}
-          {resume && <div className={styles.resume} data-talk-resume>
-            <p><span>여기까지 했어요</span>{resume.done}. 다음은 <b>{resume.next}</b>예요.</p>
-            <AppButton variant="primary" size="small" onClick={() => send(resume.say)}>{resume.next} →</AppButton>
-          </div>}
-        </div>
-      </div>}
+      {/* 대화 칸 — 결과물 시트는 이 칸 안에서 열린다(휴대폰). 입력창은 칸 아래에 따로 있어 가려지지 않는다 */}
+      <div className={styles.room}>
+        {empty ? <div className={styles.empty}>
+          <h1>어떤 사업을 하고 싶으세요? 대충 말해도 돼요.</h1>
+          <div className={styles.starters} data-talk-starters>{STARTERS.map((text) => <button key={text} type="button" className={styles.starter} onClick={() => send(text)}>{text}</button>)}</div>
+        </div> : <div className={styles.thread} ref={thread} onScroll={onScroll} data-talk-thread>
+          <div className={styles.lines} aria-live="polite">
+            {messages.map((message) => message.role === "user"
+              ? <p key={message.id} className={styles.me} data-talk-message="user" data-queued={waiting.includes(message.id) ? "" : undefined}>{message.text}{waiting.includes(message.id) && <small>차례를 기다려요</small>}</p>
+              : <div key={message.id} className={styles.turn} data-talk-message="assistant" data-failed={message.failed ? "" : undefined}>
+                  {message.text ? <p className={styles.ai}>{message.text}</p> : streaming === message.id && !message.cards?.length ? <p className={styles.dots} aria-label="답을 쓰고 있어요"><i /><i /><i /></p> : null}
+                  {(message.cards ?? []).map((card) => <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onOutcome={saveOutcome} />)}
+                </div>)}
+            {chips && <div className={styles.chips} data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} data-ghost={/모르겠/.test(text) ? "" : undefined} onClick={() => send(text)}>{text}</button>)}</div>}
+            {resume && <div className={styles.resume} data-talk-resume>
+              <p><span>여기까지 했어요</span>{resume.done}. 다음은 <b>{resume.next}</b>예요.</p>
+              <AppButton variant="primary" size="small" onClick={() => send(resume.say)}>{resume.next} →</AppButton>
+            </div>}
+          </div>
+        </div>}
+
+        {/* 결과물 시트 — 아래에서 올라온다. 대화방을 떠나지 않고, 입력창은 그대로 남는다 */}
+        {sheet && <>
+          <button type="button" className={styles.scrim} aria-label="닫기" onClick={() => setSheet(null)} />
+          <section className={styles.sheet} aria-label={sheet.title} data-talk-sheet>
+            <header><strong>{sheet.title}</strong><button type="button" className={styles.close} onClick={() => setSheet(null)}><X size={18} aria-hidden="true" />닫기</button></header>
+            <iframe src={sheet.href} title={sheet.title} />
+          </section>
+        </>}
+      </div>
 
       {/* 입력창 — 어떤 상태에서도 열려 있다(막거나 숨기지 않는다). 답을 기다리는 동안 보낸 말은 줄을 선다 */}
-      <form className={styles.composer} data-talk-composer onSubmit={(event) => { event.preventDefault(); submit(); }}>
-        <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send"
-          placeholder={empty ? "예: 동네 반찬가게를 하고 싶어요" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
-          onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey} />
-        <button type="submit" className={styles.send} aria-label="보내기" data-on={draft.trim() ? "" : undefined}><ArrowUp size={18} aria-hidden="true" /></button>
-      </form>
+      <div className={styles.dock}>
+        <form className={styles.composer} data-talk-composer onSubmit={(event) => { event.preventDefault(); submit(); }}>
+          <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send"
+            placeholder={empty ? "예: 동네 반찬가게를 하고 싶어요" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
+            onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey} />
+          <div className={styles.bar}><button type="submit" className={styles.send} aria-label="보내기" data-on={draft.trim() ? "" : undefined}><ArrowUp aria-hidden="true" /></button></div>
+        </form>
+      </div>
     </div>
-
-    {/* 결과물 시트 — 아래에서 올라온다. 대화방을 떠나지 않고, 입력창은 그대로 남는다 */}
-    {sheet && <>
-      <button type="button" className={styles.scrim} aria-label="닫기" onClick={() => setSheet(null)} />
-      <section className={styles.sheet} aria-label={sheet.title} data-talk-sheet>
-        <header><strong>{sheet.title}</strong><button type="button" className={styles.close} onClick={() => setSheet(null)}><X size={18} aria-hidden="true" />닫기</button></header>
-        <iframe src={sheet.href} title={sheet.title} />
-      </section>
-    </>}
-  </main>;
+  </TalkFrame>;
 }

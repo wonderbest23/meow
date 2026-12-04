@@ -10,6 +10,7 @@ import styles from "./talk.module.css";
 
 /*
  * 대화 사이에 끼는 카드 — 제목 · 한 줄 · 단추 하나. 카드는 도구 결과로만 생긴다(lib/talk/tools.ts).
+ * 모양은 기존 채팅의 값 요약 카드(app/plan/agent/agent.module.css .summary — 폭 420 · 안쪽 12 14 · r12)와 그 아래 작은 단추(AppButton small)를 따른다.
  *   결과물   [열기] → 시트(대화 위로 올라온다. 입력창은 남는다)
  *   확인     "사업계획서를 지금 만들까요?" [만들기] → 기존 작성 흐름을 시작한다(사업 방향 정리 → 작성 시작). 결제 · 무료 범위 규칙은 기존 그대로
  *   작업     값 요약 + [시작하기] → 같은 자리에서 서버 브라우저 카드가 대화 안에 펼쳐진다(팝업 없음). 작업 서버가 꺼져 있으면 [넣을 내용 보기]
@@ -85,10 +86,10 @@ function ConfirmPlanCard({ card, onOpen, onPlanReady }: { card: Extract<TalkCard
   return <section className={styles.card} data-talk-card="confirm-plan" data-step={state.step}>
     <strong>{card.title}</strong>
     <p className={styles.cardLine} role="status">{state.line}</p>
-    {state.step === "started" ? <AppButton variant="secondary" onClick={() => onOpen({ title: "사업계획서", href: `/plan/document?${query}` })}>열기 →</AppButton>
-      : state.step === "pay" ? <AppButton as="link" href={`/plan/pay?${query}`} variant="primary">결제하러 가기 →</AppButton>
-      : state.step === "login" ? <AppButton as="link" href={`/account?next=${encodeURIComponent(`/plan/talk?${query}`)}`} variant="primary">로그인하기</AppButton>
-      : <AppButton variant="primary" loading={working} onClick={() => void make()}>{state.step === "failed" ? "다시 만들기" : "만들기"}</AppButton>}
+    {state.step === "started" ? <AppButton variant="secondary" size="small" onClick={() => onOpen({ title: "사업계획서", href: `/plan/document?${query}` })}>열기 →</AppButton>
+      : state.step === "pay" ? <AppButton as="link" href={`/plan/pay?${query}`} variant="primary" size="small">결제하러 가기 →</AppButton>
+      : state.step === "login" ? <AppButton as="link" href={`/account?next=${encodeURIComponent(`/plan/talk?${query}`)}`} variant="primary" size="small">로그인하기</AppButton>
+      : <AppButton variant="primary" size="small" loading={working} onClick={() => void make()}>{state.step === "failed" ? "다시 만들기" : "만들기"}</AppButton>}
   </section>;
 }
 
@@ -113,8 +114,8 @@ function TaskCard({ card, live, onOpen, onOutcome }: { card: Extract<TalkCard, {
     {card.rows.length > 0 && <dl className={styles.rows}>{card.rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd><span>{row.value}</span>{row.guess && <StatusBadge tone="neutral">짐작</StatusBadge>}</dd></div>)}</dl>}
     <p className={styles.cardLine}>{!live ? "아래 카드에서 이어져요." : card.outcome ? `${card.outcome.line} 다시 시작할 수 있어요.` : card.line}</p>
     {!live ? null
-      : canStart ? <AppButton variant="primary" loading={run.starting} onClick={() => void run.start()} data-talk-start="">시작하기</AppButton>
-      : <AppButton variant="secondary" onClick={() => onOpen({ title: card.title, href: card.href })}>넣을 내용 보기 →</AppButton>}
+      : canStart ? <AppButton variant="primary" size="small" loading={run.starting} onClick={() => void run.start()} data-talk-start="">시작하기</AppButton>
+      : <AppButton variant="secondary" size="small" onClick={() => onOpen({ title: card.title, href: card.href })}>넣을 내용 보기 →</AppButton>}
     {run.error && <p className={styles.cardError} role="alert">{run.error}</p>}
   </section>;
 }
