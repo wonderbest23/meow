@@ -40,16 +40,29 @@ function uniqueName(name: string, taken: ReadonlySet<string>): string {
 }
 
 export type DraftResult = { ok: true; entry: ScheduleEntry; line: string; next: Date | null } | { ok: false; why: string };
-/** 대화에서 쓰는 초안 — draft 로만 저장한다(실행 0번, E1). 계정당 예약 상한(초안 포함) */
-export async function draftSchedule(store: ScheduleStore, input: { ownerHash: string; planId: string | null; name: unknown; task: unknown; rule: unknown; autonomy: AutonomyLevel; now: Date }): Promise<DraftResult> {
+/**
+ * 대화에서 쓰는 초안 — draft 로만 저장한다(실행 0번, E1). 계정당 예약 상한(초안 포함).
+ * replaces = 고치는 예약의 이름(프로필 ⋮ → 고치기 → 대화). 확정된 예약 중 그 이름이 있어야 하고, 같은 이름을 다시 쓸 수 있다 — 확정할 때 옛 예약을 지운다(confirmScheduledAction)
+ */
+/** 이모지 하나만(글자 · 여러 개 · 긴 값은 버린다 — 카드 앞 한 칸) */
+export function scheduleEmoji(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return text.length > 0 && text.length <= 8 && /^\p{Extended_Pictographic}/u.test(text) && [...new Intl.Segmenter("ko", { granularity: "grapheme" }).segment(text)].length === 1 ? text : null;
+}
+export async function draftSchedule(store: ScheduleStore, input: { ownerHash: string; planId: string | null; name: unknown; task: unknown; rule: unknown; replaces?: unknown; emoji?: unknown; autonomy: AutonomyLevel; now: Date }): Promise<DraftResult> {
   const checked = checkDraft(input);
   if (!checked.ok) return checked;
   const existing = await store.entries(input.ownerHash);
+  const wanted = input.replaces === undefined || input.replaces === null || input.replaces === "" ? null : nameOf(input.replaces);
+  const old = wanted ? existing.find((item) => item.playbook.name === wanted && item.schedule.status !== "draft") ?? null : null;
+  if (wanted && !old) return { ok: false, why: `there is no confirmed schedule named ${JSON.stringify(wanted)} - pass replaces only with the exact name of the schedule the founder is changing` };
   if (existing.length >= SCHEDULE_LIMITS.perOwner) return { ok: false, why: `this account already has ${SCHEDULE_LIMITS.perOwner} schedules - ask the founder to delete one first` };
   const next = nextRunAt(checked.rule, input.now);
   if (!next) return { ok: false, why: "that time never comes (until is already past) - ask the founder for the time again" };
-  const body: PlaybookBody = { trigger: { kind: "schedule" }, steps: [{ line: checked.task, kind: "draft" }], connections: [], checks: [], stops: ["처음 보는 화면 · 값이면 멈춤"], task: checked.task, planId: input.planId, route: null };
-  const entry = await store.createDraft({ ownerHash: input.ownerHash, name: uniqueName(checked.name, new Set(existing.map((item) => item.playbook.name))), body, autonomy: input.autonomy, rule: checked.rule, now: input.now });
+  const body: PlaybookBody = { trigger: { kind: "schedule" }, steps: [{ line: checked.task, kind: "draft" }], connections: [], checks: [], stops: ["처음 보는 화면 · 값이면 멈춤"], task: checked.task, planId: input.planId, route: null, ...(old ? { replaces: old.schedule.id } : {}), ...(scheduleEmoji(input.emoji) ? { emoji: scheduleEmoji(input.emoji) } : {}) };
+  const taken = new Set(existing.filter((item) => item !== old).map((item) => item.playbook.name));
+  const entry = await store.createDraft({ ownerHash: input.ownerHash, name: uniqueName(checked.name, taken), body, autonomy: input.autonomy, rule: checked.rule, now: input.now });
   return { ok: true, entry, line: ruleLine(checked.rule, next), next };
 }
 
@@ -68,7 +81,14 @@ export async function confirmScheduledAction(store: ScheduleStore, ownerHash: st
   const next = nextRunAt(found.schedule.rule, input.now);
   if (!next) return { ok: false, status: 409, code: "SCHEDULE_PAST", message: "정한 때가 이미 지났어요. 대화에서 다시 정해 주세요." };
   const at = input.now.toISOString();
-  return { ok: true, entry: await store.setState(ownerHash, found.schedule.id, { status: "active", nextRunAt: next.toISOString(), playbookStatus: "active", confirmedAt: at, autonomy: input.autonomy, route: input.route }, input.now) };
+  const entry = await store.setState(ownerHash, found.schedule.id, { status: "active", nextRunAt: next.toISOString(), playbookStatus: "active", confirmedAt: at, autonomy: input.autonomy, route: input.route }, input.now);
+  // 고치기 초안이면 옛 예약을 지운다(같은 계정 · 다른 예약일 때만 — 실행 기록은 남는다)
+  const replaces = found.playbook.body.replaces;
+  if (entry && replaces && replaces !== found.schedule.id) {
+    const old = await store.entry(ownerHash, { scheduleId: replaces });
+    if (old && old.playbook.id !== found.playbook.id) await store.remove(ownerHash, old.playbook.id);
+  }
+  return { ok: true, entry };
 }
 
 /** toggle_scheduled_action(name, paused) — 초안은 켜고 끄지 않는다(먼저 확정) */

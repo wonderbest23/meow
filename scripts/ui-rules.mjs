@@ -41,6 +41,7 @@
  *      (확인 화면 /dev/talk-cards · scripts/ui-rules-talk-card-parts.mjs · 소스 쪽 scripts/talk-card-parts.test.ts). 375 · 412px 넘침 없음.
  *   ⑱ 사람 프로필(사람 줄을 누르면 — 참고 앱 실측 12-4): 흰 바탕 · ← ⋯ 44 · 얼굴 100 · 이름 21 · 검정 알약 48 · #FAFAFA r24 카드 줄 52 · ⋯ 메뉴 '연락처 삭제' /
  *      공개 범위 단계 화면 줄 69 · 라디오 20 · 고르면 저장 / '자세히' 시트 넘기기 · 예시 상자 · 검정 63(scripts/ui-rules-person-profile.mjs · 소스 쪽 scripts/person-profile.test.ts). 375 · 412px.
+ *   ⑳ 프로필 3칸(한 일 · 예약한 작업 · 기억) — 들어가면 한 일 칸(실측 빈 화면 → 대화로), 예약 스위치가 켜진 미리보기면 예약 카드 · 스위치 · 상세 · ⋮ 메뉴 · 고치기(AI 먼저 말풍선 둘)까지(scripts/ui-rules-profile.mjs · 휴대폰 폭에서)
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -52,6 +53,7 @@ import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
 import { talkCardParts } from "./ui-rules-talk-card-parts.mjs";
 import { personProfile } from "./ui-rules-person-profile.mjs";
 import { compareCardRule } from "./ui-rules-compare-card.mjs";
+import { profileTabsRule } from "./ui-rules-profile.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -400,7 +402,7 @@ const PROFILE_SCREEN = (kind, title) => `((M, kind, title) => {
   if (!near(b.width, F.back) || !near(b.height, F.back) || !near(b.left, F.backLeft) || cs(back).borderTopLeftRadius !== "50%" && !near(parseFloat(cs(back).borderTopLeftRadius), F.back / 2)) out.push("← 원 " + b.width + "×" + b.height + " · 왼쪽 " + b.left + " ≠ 44 · 16");
   if (kind === "detail") {
     const D = M.detail, t = q("[data-memory-detail-title]"), d = q("[data-memory-detail-date]"), body = q("[data-memory-detail-body]");
-    if (back.getAttribute("href") !== "/plan/talk/profile") out.push("← 가 기억 목록으로 가지 않아요");
+    if (back.getAttribute("href") !== "/plan/talk/profile?tab=memory") out.push("← 가 기억 목록으로 가지 않아요");
     if (!t || cs(t).fontSize !== D.titleSize + "px" || cs(t).fontWeight !== "700" || cs(t).color !== rgb(D.titleColor)) out.push("제목이 22 · 굵게 · 검정이 아니에요");
     else if ((t.innerText || "").trim() !== title) out.push("제목 '" + (t.innerText || "").trim() + "' ≠ '" + title + "'");
     if (!d || cs(d).fontSize !== D.dateSize + "px" || cs(d).color !== rgb(D.dateColor) || !/^\\d{4}\\. \\d{1,2}\\. \\d{1,2} 오[전후] \\d{1,2}:\\d{2}$/.test((d.innerText || "").trim())) out.push("날짜 · 시각이 15 · #7F7F7F · 'yyyy. M. d a h:mm' 이 아니에요(" + (d ? d.innerText : "없음") + ")");
@@ -464,7 +466,13 @@ async function talkMemory(page, width, mobile) {
   };
   const openProfile = async () => {
     await page.evaluate(`document.querySelector("[data-talk-profile-link]").click()`);
-    await page.waitForSelector("[data-talk-profile] [data-memory-card], [data-talk-profile] [role=status]", { timeout: 20000 }).catch(() => {});
+    await page.waitForSelector("[data-talk-profile]", { timeout: 20000 }).catch(() => {});
+    // 들어가면 한 일 칸(⑳) — 기억 칸을 고른다
+    for (let i = 0; i < 30; i += 1) { // 화면이 살아난 뒤에야 눌린다 — 고른 칸이 바뀔 때까지
+      await page.evaluate(`document.querySelector("[data-talk-profile-tab=memory]")?.click()`); await sleep(200);
+      if (await page.evaluate(`document.querySelector("[data-talk-profile-tab=memory]")?.getAttribute("aria-selected") === "true"`).catch(() => false)) break;
+    }
+    await page.waitForSelector("[data-talk-profile] [data-memory-card], [data-talk-profile-panel=memory] [role=status]", { timeout: 20000 }).catch(() => {});
   };
   const titles = () => page.evaluate(`[...document.querySelectorAll("[data-memory-card] [data-memory-title]")].map(el => el.innerText.trim())`);
   await say(`${word} 기억해`, "기억해 둘게요");
@@ -472,10 +480,10 @@ async function talkMemory(page, width, mobile) {
   if (!(await page.$("[data-talk-profile]"))) { violations.push(`${width}px · 기억 · 검사 못 함: 프로필이 뜨지 않았어요(${page.url().replace(BASE, "")})`); return; }
   await check(page, "기억 · 프로필", width); await profileRule(page, width, "기억 · 프로필", "memory", word);
   await at412(page, width, mobile, async () => { await check(page, "기억 · 프로필(412)", 412); await profileRule(page, 412, "기억 · 프로필(412)", "memory", word); });
-  // 한 일 · 예약한 작업 칸 — 아직 없는 기능이라 준비 중 한 줄. 고른 칸이 바뀐다
+  // 한 일 칸 — 고른 칸이 바뀐다(빈 화면 실측은 ⑳)
   await page.evaluate(`document.querySelector("[data-talk-profile-tab=done]").click()`); await sleep(200);
   await profileRule(page, width, "기억 · 프로필(한 일 칸)", "done", "");
-  if (!(await page.$("[data-talk-profile-panel=done] [role=status]"))) violations.push(`${width}px · 기억 · 한 일 칸에 준비 중 줄이 없어요`);
+  if (!(await page.$("[data-talk-profile-panel=done] [data-profile-done]"))) violations.push(`${width}px · 기억 · 한 일 칸에 빈 화면이 없어요`);
   await page.evaluate(`document.querySelector("[data-talk-profile-tab=memory]").click()`); await sleep(200);
   // 상세 — 대화에서 적은 기억 카드를 누른다
   await page.evaluate(`[...document.querySelectorAll("[data-memory-card]")].find(el => el.querySelector("[data-memory-title]")?.innerText.trim() === ${JSON.stringify(word)})?.click()`);
@@ -1508,6 +1516,12 @@ try {
     await peopleAndFiles(page, width, mobile);
     // 규칙 ⑮ — 기억(대화 → 프로필 → 상세 → 잊어). 412 는 함수 안에서 따로 잰다
     await talkMemory(page, width, mobile);
+    // 규칙 ⑳ — 프로필 3칸(휴대폰 폭에서 375 · 412)
+    if (mobile) for (const at of [width, 412]) {
+      await page.setViewport({ width: at, height: at === 412 ? 915 : 812, isMobile: true, hasTouch: true }); await sleep(300);
+      await profileTabsRule({ page, BASE, width: at, check, violations, sleep });
+    }
+    if (mobile) await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
     await context.close();
   }
 } finally { await browser.close(); }

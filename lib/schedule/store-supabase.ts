@@ -22,7 +22,7 @@ function toPlaybook(row: Row): Playbook {
   const body = (row.body && typeof row.body === "object" ? row.body : {}) as Partial<PlaybookBody>;
   return {
     id: String(row.id), ownerHash: String(row.owner_hash), name: String(row.name), status: row.status as Playbook["status"], version: Number(row.version) || 1,
-    body: { trigger: { kind: "schedule" }, steps: Array.isArray(body.steps) ? body.steps : [], connections: Array.isArray(body.connections) ? body.connections : [], checks: Array.isArray(body.checks) ? body.checks : [], stops: Array.isArray(body.stops) ? body.stops : [], task: typeof body.task === "string" ? body.task : "", planId: typeof body.planId === "string" ? body.planId : null, route: typeof body.route === "string" ? body.route : null },
+    body: { trigger: { kind: "schedule" }, steps: Array.isArray(body.steps) ? body.steps : [], connections: Array.isArray(body.connections) ? body.connections : [], checks: Array.isArray(body.checks) ? body.checks : [], stops: Array.isArray(body.stops) ? body.stops : [], task: typeof body.task === "string" ? body.task : "", planId: typeof body.planId === "string" ? body.planId : null, route: typeof body.route === "string" ? body.route : null, ...(typeof body.replaces === "string" ? { replaces: body.replaces } : {}), ...(typeof body.emoji === "string" ? { emoji: body.emoji } : {}) },
     autonomy: normalizeAutonomy(row.autonomy), sources: Array.isArray(row.sources) ? row.sources as Playbook["sources"] : [],
     createdAt: String(row.created_at), updatedAt: String(row.updated_at), confirmedAt: text(row.confirmed_at),
   };

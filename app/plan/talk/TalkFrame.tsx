@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { TalkDrawer, TalkTabBar, type TalkTabId } from "./TalkNav";
 import { TALK_PARTNER } from "./talk-partner";
 import { TALK_PROFILE_HREF, useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
+import { useTalkProfile } from "./talk-profile";
 import styles from "./frame.module.css";
 
 export { TALK_PARTNER };
@@ -33,8 +34,8 @@ export function TalkFrame({ title, state, sheet, busy, status, planId, backgroun
   const current = TAB_OF[path] ?? null;
   const [drawer, setDrawer] = useState(false);
   useEffect(() => { setDrawer(false); }, [path]);
-  // 기억이 켜진 계정만(talk-memory.tsx): 가운데 로고 · 이름 → 대화 상대 프로필(기억) · 대화 화면을 떠날 때 한 덩어리 정리
-  const memory = useTalkMemory();
+  // 프로필이 켜진 계정만(talk-profile.tsx — 운영자 + 기억 또는 예약 스위치): 가운데 로고 · 이름 → 대화 상대 프로필(3칸). 기억이 켜졌으면 대화 화면을 떠날 때 한 덩어리 정리(talk-memory.tsx)
+  const memory = useTalkMemory(), profile = useTalkProfile();
   useMemoryArchiveBeacon(memory && current === "talk" && state === "thread", planId);
   const who = <>
     <span className={styles.logo} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span>
@@ -48,7 +49,7 @@ export function TalkFrame({ title, state, sheet, busy, status, planId, backgroun
         {/* 줄 두 개(참고 앱의 ☰ 은 두 줄) */}
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 9h14M5 15h14" /></svg>
       </button>
-      {memory ? <Link href={TALK_PROFILE_HREF} className={styles.who} aria-label={`${TALK_PARTNER} 프로필 · 기억`} data-talk-profile-link="">{who}</Link> : <div className={styles.who}>{who}</div>}
+      {profile ? <Link href={TALK_PROFILE_HREF} className={styles.who} aria-label={`${TALK_PARTNER} 프로필`} data-talk-profile-link="">{who}</Link> : <div className={styles.who}>{who}</div>}
     </header>
     <TalkTabBar current={current} />
     <TalkDrawer open={drawer} current={current} planId={planId} onClose={() => setDrawer(false)} />

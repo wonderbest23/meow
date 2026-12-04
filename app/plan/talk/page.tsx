@@ -4,6 +4,8 @@ import { talkPageGate } from "../../../lib/talk/server";
 import Talk from "./Talk";
 import { talkMemoryServer } from "../../../lib/talk/memory-server";
 import { TalkMemoryProvider } from "./talk-memory";
+import { talkProfileOn } from "../../../lib/talk/profile-server";
+import { TalkProfileProvider } from "./talk-profile";
 import { TalkLogin } from "./TalkLogin";
 
 export const metadata: Metadata = { title: "오늘창업과 대화 | 오늘창업" };
@@ -17,6 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function TalkPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkLogin />; notFound(); }
-  // 기억(TALK_MEMORY_ENABLED + 운영자)이 켜져 있으면 머리줄 가운데가 프로필(기억) 링크가 되고, 떠날 때 대화 한 덩어리를 정리한다
-  return <TalkMemoryProvider on={Boolean(talkMemoryServer({ operator: gate.operator }))}><Talk /></TalkMemoryProvider>;
+  // 기억(TALK_MEMORY_ENABLED + 운영자)이 켜져 있으면 떠날 때 대화 한 덩어리를 정리한다.
+  // 프로필(운영자 + 기억 또는 예약 스위치 — lib/talk/profile-server.ts)이 켜져 있으면 머리줄 가운데가 프로필 링크가 된다
+  return <TalkProfileProvider on={Boolean(talkProfileOn({ operator: gate.operator }))}><TalkMemoryProvider on={Boolean(talkMemoryServer({ operator: gate.operator }))}><Talk /></TalkMemoryProvider></TalkProfileProvider>;
 }
