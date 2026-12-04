@@ -45,6 +45,26 @@ class OneulDevicePlugin : Plugin() {
         call.resolve(out)
     }
 
+    override fun load() {
+        OneulCallNotice.onHangUp = { notifyListeners("callHangUp", JSObject()) }
+    }
+
+    /** 통화 중 알림 보이기 · 고치기(이름 · 연결된 시각 · 음소거) — 통화 화면(app/plan/talk/voice)이 부른다 */
+    @PluginMethod
+    fun callShow(call: PluginCall) {
+        if (!trusted(call)) return
+        val at = call.getLong("connectedAt")
+        OneulCallNotice.show(context, call.getString("name") ?: "오늘창업", at?.takeIf { it > 0 }, call.getBoolean("muted", false) == true)
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun callHide(call: PluginCall) {
+        if (!trusted(call)) return
+        OneulCallNotice.hide(context)
+        call.resolve()
+    }
+
     @PluginMethod
     fun microphone(call: PluginCall) {
         if (!trusted(call)) return

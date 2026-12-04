@@ -21,7 +21,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        // 위젯 · 진행 표시의 oneulstart://chat → 대화 화면
+        // 위젯 · 진행 표시의 oneulstart://chat → 대화 화면, oneulstart://call → 음성 대화
         if let url = URLContexts.first?.url, url.scheme == "oneulstart", let target = OneulLinks.target(url.absoluteString) { OneulLinks.open(target); return }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }

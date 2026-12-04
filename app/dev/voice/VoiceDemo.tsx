@@ -7,7 +7,7 @@ import { createVoiceSession, type VoiceLine, type VoiceReply, type VoiceSession,
 import type { VoiceFailure } from "../../../lib/voice/types";
 import { VoiceButton } from "./VoiceButton";
 import { ensureMicrophone } from "../../../lib/native-device";
-import styles from "./voice.module.css";
+import styles from "../../plan/talk/voice/voice.module.css";
 
 /*
  * 휴대폰 크기 통화 화면 — 상태 한 줄 · 진행 중 받아쓰기 · 음소거 · 끝내기 · 통화 중에도 글 입력.

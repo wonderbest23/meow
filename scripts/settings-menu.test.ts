@@ -43,7 +43,7 @@ const rows: Array<{ row: MenuRow; where: string }> = MY_MENU_GROUPS.flatMap((gro
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.title), ["개인정보 · 보안", "앱 사용", "고객 지원"], "묶음 이름");
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.rows.map((row) => row.id)), [
     ["payments", "autonomy", "app-lock", "ai-consent", "security", "erase"],
-    ["alerts", "theme"],
+    ["alerts", "theme", "widget"],
     ["support", "policy"],
   ], "묶음마다 줄 순서 — 참고 앱 순서(결제 수단 → 권한 → 계정 보호 · 알림 → 화면 · 도움말 → 약관)에 우리에게만 있는 줄을 가장 가까운 자리에");
   // 결제 내역(우리에게만 있는 줄)은 참고 앱 '결제 수단' 자리 — 개인정보 · 보안 묶음 맨 위, 기존 내 계정 화면의 결제 내역 칸으로 간다(2026-12-04 지시: 결제 내역처럼 우리에게만 있는 줄은 알맞은 묶음에)
@@ -57,7 +57,7 @@ const rows: Array<{ row: MenuRow; where: string }> = MY_MENU_GROUPS.flatMap((gro
   assert.ok(rows.some(({ row }) => row.id === "alerts" && !isSoon(row) && !isControl(row) && row.href === MY_SUB_SCREENS.alerts.href), "알림 줄 → 알림 하위 화면");
   // 참고 앱에만 있는 줄은 만들지 않는다
   const labels = rows.map(({ row }) => row.label).join(" ");
-  assert.ok(!/결제 수단|공개 범위|차단|위젯|언어|의견|버전/.test(labels), "참고 앱에만 있는 줄이 없다");
+  assert.ok(!/결제 수단|공개 범위|차단|언어|의견|버전/.test(labels), "참고 앱에만 있는 줄이 없다");
   const ids = [...rows.map(({ row }) => row.id), ACCOUNT_CARD.id, ...MY_MENU_GROUPS.flatMap((group) => (group.note ? [group.note.id] : []))];
   assert.equal(new Set(ids).size, ids.length, "줄 id 가 겹치지 않는다");
   for (const { row, where } of rows) {
@@ -131,7 +131,7 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
   assert.match(read("app/plan/my/alerts/page.tsx"), /<WorkAlerts initial=\{workAlerts\}(?: \/>|>)/, "알림 화면에 작업 알림 스위치(같은 묶음의 다른 줄은 안쪽에 — 예약한 일 알림)");
   // 앱에서만 보이는 줄(app: true) — 기기 부품이 있는 새 앱에서만 그린다(웹 · 옛 앱에는 눌러도 할 수 없는 줄이 없다)
   const appRows = rows.filter(({ row }) => !isSoon(row) && !isControl(row) && row.app === true).map(({ row }) => row.id);
-  assert.deepEqual(appRows, ["app-lock"], "앱에서만 보이는 줄은 앱 잠금 하나");
+  assert.deepEqual(appRows, ["app-lock", "widget"], "앱에서만 보이는 줄은 앱 잠금 · 위젯");
   assert.match(screen, /row\.app \? <AppOnlyRow key=\{row\.id\}><RowLink row=\{row\} \/><\/AppOnlyRow>/, "앱 줄은 AppOnlyRow 로 감싼다");
   const appOnly = read("app/plan/my/AppOnlyRow.tsx");
   assert.match(appOnly, /setShow\(deviceAvailable\(\)\)/, "기기 부품이 있을 때만 보인다");

@@ -2,7 +2,8 @@
  * 앱 알림(푸시) · 진행 표시 · 휴대폰 금고 갱신 — 웹 화면이 앱의 네이티브 부품(OneulPush · OneulVault)을 부르는 다리.
  * 웹 브라우저에서는 아무것도 하지 않는다(nativePlatform() 이 null). 서버 길 규칙: lib/push/service.ts · lib/agent/vault-phone/service.ts
  *   syncAppPush      앱을 열 때 · 앞으로 올 때 — 기기 등록(같은 값이면 다시 보내지 않음) · 진행 표시 토큰 등록 · 진행 표시 맞추기
- *   askPushAfterWork 처음 일을 맡긴 직후 한 번 — 운영체제 알림 권한 묻기(명세 06 6-1). 앞에 보여 줄 우리 화면은 실측 대기
+ *   appPushAskDue · enableAppPush · markAppPushAsked  처음 일을 맡긴 직후 한 번 — 우리 질문 카드('끝나거나 확인이 필요할 때 알려 드릴까요?', 명세 06 6-1 ·
+ *                    app/plan/talk/TalkPushAsk.tsx, 웹 푸시와 같은 카드)에서 '알려 주세요'를 누른 뒤에만 운영체제 권한 창. 구현(앱 코드 + 실측 카드)
  *   clearAppPush     로그아웃 직전 — 그 기기 등록 지우기 · 진행 표시 · 받은 알림 지우기(명세 04 1-8)
  *   renewPhoneVault  앱이 앞으로 올 때 — 휴대폰 금고가 켜져 있으면 갱신 간격(min(24시간, 기간/2))마다 새 허락(명세 03 3-4)
  */
@@ -63,12 +64,20 @@ export async function syncAppPush(): Promise<"skip" | "off" | "ok"> {
 }
 
 /** 처음 일을 맡긴 직후 한 번 — 운영체제 알림 권한(거부해도 메일은 간다) */
-export async function askPushAfterWork() {
+/** 앱 안이고 아직 묻지 않았으면 true — 질문 카드를 그릴 차례 */
+export function appPushAskDue(): boolean {
+  return Boolean(plugin<PushPlugin>("OneulPush")) && !store.get(ASKED);
+}
+/** '괜찮아요' — 다시 묻지 않는다(권한 창을 띄우지 않음) */
+export function markAppPushAsked() { store.set(ASKED, "1"); }
+/** '알려 주세요'를 누른 뒤에만 운영체제 권한 창(명세 06 6-1: 우리 화면 한 장 → 권한). 거절해도 메일로 받는다 */
+export async function enableAppPush(): Promise<{ ok: true } | { ok: false; why: string }> {
   const push = plugin<PushPlugin>("OneulPush");
-  if (!push || store.get(ASKED)) return;
+  if (!push) return { ok: false, why: "이 앱에서는 알림을 켤 수 없어요." };
   store.set(ASKED, "1");
-  await push.requestPermission().catch(() => undefined);
+  const result = await push.requestPermission().catch(() => ({ granted: false }));
   await syncAppPush();
+  return result.granted ? { ok: true } : { ok: false, why: "알림이 꺼져 있어요. 휴대폰 설정 › 오늘창업에서 켤 수 있어요. 메일로는 계속 알려 드려요." };
 }
 
 /** 로그아웃 직전(세션이 살아 있을 때) — 그 기기 등록만 지운다 */
@@ -105,4 +114,18 @@ export function onActivityToken(callback: (data: { deviceId: string; displayId: 
   const push = plugin<PushPlugin>("OneulPush");
   const handle = push?.addListener?.("activityToken", callback);
   return () => { void Promise.resolve(handle).then((h) => h?.remove()); };
+}
+
+type WidgetPlugin = { homeWidget?(): Promise<{ addable: boolean }>; addHomeWidget?(): Promise<{ asked: boolean }> };
+/** 홈 화면 위젯 — 안드로이드는 앱이 바로 붙이기를 요청할 수 있다(명세 04 6장 home_widget_add). 아이폰은 운영체제 규칙상 앱이 붙일 수 없어 안내만 */
+export async function homeWidgetAddable(): Promise<"ask" | "guide" | null> {
+  const push = plugin<PushPlugin & WidgetPlugin>("OneulPush");
+  if (!push) return null;
+  if (nativePlatform() === "ios") return "guide";
+  const result = await push.homeWidget?.().catch(() => ({ addable: false }));
+  return result?.addable ? "ask" : "guide";
+}
+export async function addHomeWidget(): Promise<boolean> {
+  const push = plugin<PushPlugin & WidgetPlugin>("OneulPush");
+  return Boolean((await push?.addHomeWidget?.().catch(() => ({ asked: false })))?.asked);
 }

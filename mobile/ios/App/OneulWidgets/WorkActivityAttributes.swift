@@ -32,4 +32,6 @@ public struct WorkActivityAttributes: ActivityAttributes {
 /// 알림 · 위젯 · 진행 표시가 여는 곳 — 대화 화면 하나(명세 04 1-5: 진행 알림은 언제나 대화)
 public enum OneulAppLink {
     public static let chat = URL(string: "oneulstart://chat")!
+    /// 위젯 [통화] — 음성 대화 화면(명세 04 6장: 위젯 단추 두 개)
+    public static let call = URL(string: "oneulstart://call")!
 }

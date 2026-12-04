@@ -24,7 +24,9 @@ enum OneulLinks {
     /// 알림 · 위젯이 여는 곳 — 우리 사이트 주소 또는 oneulstart://chat 만(04 1-5: 자기 주소만). 그 밖은 버린다
     static func target(_ raw: String?) -> URL? {
         guard let raw, let url = URL(string: raw) else { return nil }
-        if url.scheme == "oneulstart" { return url.host == "chat" ? URL(string: site + "/plan/talk") : nil }
+        if url.scheme == "oneulstart" {
+            switch url.host { case "chat": return URL(string: site + "/plan/talk"); case "call": return URL(string: site + "/plan/talk/voice"); default: return nil }
+        }
         guard url.scheme == "https", url.host?.lowercased() == "oneulstart.com", url.user == nil, url.password == nil, url.port == nil else { return nil }
         return url
     }

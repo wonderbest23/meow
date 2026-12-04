@@ -89,12 +89,58 @@ const KT = `${DROID}/java/com/oneulstart/app`;
   for (const source of [swift, kt]) assert.match(source, /isTrustedCaller/, "기기 부품은 우리 사이트에서만 부를 수 있다");
 }
 
-// 4) 폰을 조종하는 권한은 여전히 없다 — 통화 화면 · 업체는 실측 · 결정 대기라 통화 권한을 넣지 않는다
+// 4) 폰을 조종하는 권한은 여전히 없다 — 통화 중 알림은 포그라운드 서비스 대신 계속 떠 있는 알림(다른 길)이라 통화 권한을 넣지 않는다
 {
   const manifest = read(`${DROID}/AndroidManifest.xml`);
   for (const banned of ["MANAGE_OWN_CALLS", "CALL_PHONE", "FOREGROUND_SERVICE_PHONE_CALL", "BIND_ACCESSIBILITY_SERVICE", "SYSTEM_ALERT_WINDOW", "READ_SMS"]) {
     assert.ok(!new RegExp(`android:name="android\\.permission\\.${banned}"(?![^>]*tools:node="remove")`).test(manifest), `${banned} 를 넣지 않는다`);
   }
+}
+
+// 5) 알림 권한 창은 우리 질문 카드에서 '알려 주세요'를 누른 뒤에만(명세 06 6-1) — 다른 곳에서 운영체제 권한을 바로 묻지 않는다
+{
+  const nativePush = read("lib/native-push.ts");
+  const calls = nativePush.match(/\.requestPermission\(/g) ?? [];
+  assert.equal(calls.length, 1, "운영체제 알림 권한을 부르는 곳은 하나");
+  assert.match(nativePush, /export async function enableAppPush[\s\S]*?requestPermission/, "그 하나는 enableAppPush(질문 카드의 '알려 주세요')");
+  assert.ok(!/askPushAfterWork/.test(read("components/agent-remote.tsx")), "일을 맡기자마자 권한 창을 띄우지 않는다");
+  const ask = read("app/plan/talk/TalkPushAsk.tsx");
+  assert.match(ask, /appPushAskDue\(\)/, "앱 안에서도 같은 질문 카드");
+  assert.match(ask, /enableAppPush\(\)/, "'알려 주세요' → 앱 권한");
+}
+
+// 6) 위젯 [통화] — 두 플랫폼 모두 oneulstart://call → /plan/talk/voice(명세 04 6장), 화면이 실제로 있다
+{
+  assert.match(read("mobile/ios/App/OneulWidgets/WorkActivityAttributes.swift"), /static let call = URL\(string: "oneulstart:\/\/call"\)/);
+  assert.match(read("mobile/ios/App/OneulWidgets/HomeWidget.swift"), /Link\(destination: OneulAppLink\.call\)/, "아이폰 중간 위젯에 [통화]");
+  assert.match(read("mobile/ios/App/App/OneulPushPlugin.swift"), /case "call": return URL\(string: site \+ "\/plan\/talk\/voice"\)/);
+  assert.match(read("mobile/android/app/src/main/java/com/oneulstart/app/push/OneulLinks.kt"), /"call" -> "\$SITE\/plan\/talk\/voice"/);
+  for (const layout of ["widget_home_2x2", "widget_home_2x1"]) assert.match(read(`mobile/android/app/src/main/res/layout/${layout}.xml`), /@\+id\/widget_call/, `${layout} 에 [통화]`);
+  assert.match(read("mobile/android/app/src/main/java/com/oneulstart/app/widget/HomeWidgetProvider.kt"), /setOnClickPendingIntent\(R\.id\.widget_call, call\)/);
+  assert.match(read("app/plan/talk/voice/page.tsx"), /talkPageGate/, "음성 대화 화면은 로그인한 손님만");
+  assert.match(read("app/plan/talk/voice/VoiceCall.tsx"), /ensureMicrophone\(\)/, "통화 시작 전 마이크 흐름(실측 12-6)");
+}
+
+// 7) 통화 중 알림 — 채널 calls · 4001 · [끊기] 하나 · 통화 권한 없이(명세 04 5장, 다른 길)
+{
+  const notice = read("mobile/android/app/src/main/java/com/oneulstart/app/device/OneulCallNotice.kt");
+  assert.match(notice, /const val ID = 4001/);
+  assert.match(notice, /setOngoing\(true\)/);
+  assert.match(notice, /CATEGORY_CALL/);
+  assert.equal((notice.match(/addAction\(/g) ?? []).length, 1, "단추는 [끊기] 하나");
+  assert.match(read("mobile/android/app/src/main/java/com/oneulstart/app/push/OneulNotices.kt"), /CHANNEL_CALLS, "통화", NotificationManager\.IMPORTANCE_LOW\)\.apply \{ setShowBadge\(false\) \}/);
+  for (const file of ["mobile/ios/App/App/OneulDevicePlugin.swift", "mobile/android/app/src/main/java/com/oneulstart/app/device/OneulDevicePlugin.kt"]) {
+    assert.match(read(file), /callShow/, `${file}: 같은 이름 callShow`);
+    assert.match(read(file), /callHide/, `${file}: 같은 이름 callHide`);
+  }
+}
+
+// 8) 내 설정 › 위젯 — 앱에서만 · 안드로이드는 붙이기 요청, 아이폰은 안내(다른 길)
+{
+  const add = read("app/plan/my/HomeWidgetAdd.tsx");
+  assert.match(add, /addHomeWidget\(\)/);
+  assert.match(add, /data-widget-guide/);
+  assert.match(read("lib/native-push.ts"), /nativePlatform\(\) === "ios"\) return "guide"/);
 }
 
 console.log("app device rules: ok");

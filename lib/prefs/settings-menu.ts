@@ -3,7 +3,7 @@
  * 순서 · 묶음은 참고 앱 실측(저장소 밖 명세 10 의 2-7 · 원본 캡처)을 따른다:
  *   사용량 카드 → 연결 카드 → [개인정보 · 보안] 안내 카드 + 줄 카드 → [앱 사용] 줄 카드 → [고객 지원] 줄 카드 → 계정 카드
  *   참고 앱에만 있는 줄(결제 수단 · 공개 범위 · 계정 보호 · 차단 · 위젯 · 언어 · 의견 · 앱 버전)은 만들지 않는다.
- *   앱에서만 보이는 줄(app: true)은 기기 부품이 있는 새 앱에서만 그린다 — 앱 잠금(참고 앱 '계정 보호 › 앱 잠금', 실측 12-3). 웹 · 옛 앱에는 없다(components 쪽 AppOnlyRow).
+ *   앱에서만 보이는 줄(app: true)은 기기 부품이 있는 새 앱에서만 그린다 — 앱 잠금(참고 앱 '계정 보호 › 앱 잠금', 실측 12-3) · 위젯(실측 2-7). 웹 · 옛 앱에는 없다(AppOnlyRow).
  *   우리에게만 있는 줄(AI 국외 이전 동의 · 맡긴 정보 한 번에 지우기 · 로그아웃 · 회원 탈퇴)은 가장 가까운 묶음에 그대로 둔다.
  *   '어디까지 알아서 할까요'는 참고 앱 '권한' 자리 — 줄을 누르면 하위 화면(3칸 슬라이더)으로 간다. '알림'도 하위 화면(따로 떨어진 알약 줄).
  * 줄은 세 가지뿐이다(줄 모양: 아이콘 + 이름 + ›, 설명 없음 — 실측).
@@ -16,7 +16,7 @@
 export const MENU_CONTROLS = ["ai-consent"] as const;
 export type MenuControl = (typeof MENU_CONTROLS)[number];
 /** 줄 아이콘 — 화면이 이름으로 선 아이콘을 고른다(app/plan/my/MenuIcon.tsx) */
-export const MENU_ICONS = ["card", "sliders", "consent", "lock", "trash", "bell", "palette", "help", "doc", "shield", "user", "plug"] as const;
+export const MENU_ICONS = ["card", "sliders", "consent", "lock", "trash", "bell", "palette", "help", "doc", "shield", "user", "plug", "widget"] as const;
 export type MenuIcon = (typeof MENU_ICONS)[number];
 export type MenuRow =
   | { id: string; label: string; icon: MenuIcon; href: string; app?: true }
@@ -35,6 +35,7 @@ export const MY_SUB_SCREENS = {
   alerts: { href: "/plan/my/alerts", title: "알림" },
   privacy: { href: "/plan/my/privacy", title: "개인정보 · 보안 안내" },
   appLock: { href: "/plan/my/app-lock", title: "앱 잠금" },
+  widget: { href: "/plan/my/widget", title: "위젯" },
 } as const;
 
 /** 본인 정보 지우기 줄 — 회원 탈퇴와 다르다(계정 · 결제 기록은 남기고 맡긴 정보만 지운다). 지우는 길이 생기기 전까지 준비 중 */
@@ -56,6 +57,8 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
   { id: "app", title: "앱 사용", rows: [
     { id: "alerts", label: "알림", icon: "bell", href: MY_SUB_SCREENS.alerts.href },
     { id: "theme", label: "화면 테마", icon: "palette", href: "/plan/settings/preferences#pref-display" },
+    // 참고 앱 자리: 앱 사용 › 화면 · 디자인 다음 '위젯'(실측 2-7) — 홈 화면 위젯 미리 보기 + [홈 화면에 추가]. 앱에서만
+    { id: "widget", label: MY_SUB_SCREENS.widget.title, icon: "widget", href: MY_SUB_SCREENS.widget.href, app: true },
   ] },
   { id: "support", title: "고객 지원", rows: [
     { id: "support", label: "문의 · 문제 알리기", icon: "help", href: "/account/support" },

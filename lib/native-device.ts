@@ -14,6 +14,9 @@ type DevicePlugin = {
   appLock(): Promise<{ enabled: boolean; available: boolean }>;
   setAppLock(input: { enabled: boolean }): Promise<{ enabled: boolean; reason?: string }>;
   microphone(): Promise<{ granted: boolean }>;
+  callShow(input: { name: string; connectedAt?: number; muted: boolean }): Promise<void>;
+  callHide(): Promise<void>;
+  addListener?(event: "callHangUp", callback: () => void): Promise<{ remove(): void }> | { remove(): void };
 };
 type CapacitorLike = { Plugins?: Record<string, unknown>; isPluginAvailable?: (name: string) => boolean; registerPlugin?: (name: string) => unknown };
 
@@ -50,4 +53,13 @@ export async function ensureMicrophone(): Promise<boolean> {
   const plugin = device();
   if (!plugin) return true;
   return plugin.microphone().then((result) => result.granted === true).catch(() => false);
+}
+
+/** 통화 중 알림(안드로이드: 채널 calls · 4001 · [끊기], 명세 04 5장) — 통화 화면이 상태가 바뀔 때마다 부른다. 웹 · 옛 앱은 아무것도 안 함 */
+export async function showCallNotice(input: { name: string; connectedAt?: number; muted: boolean }) { await device()?.callShow(input).catch(() => undefined); }
+export async function hideCallNotice() { await device()?.callHide().catch(() => undefined); }
+/** 알림의 [끊기] — 앱을 열지 않고 통화를 끝낸다 */
+export async function onCallHangUp(callback: () => void): Promise<() => void> {
+  const handle = await device()?.addListener?.("callHangUp", callback);
+  return () => handle?.remove();
 }

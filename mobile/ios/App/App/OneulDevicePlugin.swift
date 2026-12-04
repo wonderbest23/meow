@@ -83,7 +83,14 @@ public class OneulDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "appLock", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setAppLock", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "microphone", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "callShow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "callHide", returnType: CAPPluginReturnPromise),
     ]
+
+    /// 통화 중 표시 — 구현(다른 길): 안드로이드는 계속 떠 있는 통화 알림(명세 04 5장), 아이폰은 CallKit(VoIP 푸시 · 통화 기록)을 쓰지 않고
+    /// 통화 화면 안 상태 줄 + 앱을 나가면 시스템 마이크 표시(주황 점)로 대신한다. 웹 쪽은 두 플랫폼 같은 이름으로 부른다
+    @objc func callShow(_ call: CAPPluginCall) { guard trusted(call) else { return }; call.resolve() }
+    @objc func callHide(_ call: CAPPluginCall) { guard trusted(call) else { return }; call.resolve() }
 
     private func trusted(_ call: CAPPluginCall) -> Bool {
         guard OneulLinks.isTrustedCaller(bridge?.webView?.url) else { call.reject("우리 사이트에서만 쓸 수 있어요"); return false }

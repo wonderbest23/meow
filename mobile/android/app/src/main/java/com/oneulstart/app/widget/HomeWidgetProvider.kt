@@ -59,12 +59,16 @@ open class HomeWidgetProvider : AppWidgetProvider() {
             val chat = PendingIntent.getActivity(context, 7001,
                 Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(OneulLinks.CHAT)).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val call = PendingIntent.getActivity(context, 7002,
+                Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(OneulLinks.CALL)).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             return RemoteViews(context.packageName, layout).apply {
                 setTextViewText(R.id.widget_name, snapshot.name)
                 if (snapshot.bodyKind == "portrait") setImageViewResource(R.id.widget_face, R.drawable.widget_logo)
                 else setInt(R.id.widget_face, "setColorFilter", try { Color.parseColor(snapshot.bodyHex) } catch (_: Exception) { Color.WHITE })
                 setOnClickPendingIntent(R.id.widget_root, chat)
                 setOnClickPendingIntent(R.id.widget_chat, chat)
+                setOnClickPendingIntent(R.id.widget_call, call)
             }
         }
     }

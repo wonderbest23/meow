@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Mic } from "lucide-react";
+import { ensureMicrophone } from "../../../lib/native-device";
 import { browserDictation, DICTATION_LINES, dictationDraft, fakeDictation, MIC_OFF_ALERT, pickDictation, recognitionOf, vendorDictation, type DictationEngine, type DictationSession } from "../../../lib/voice/dictation";
 import styles from "./talk.module.css";
 
@@ -51,6 +52,8 @@ export function TalkMic({ draft, onDraft, onError }: { draft: string; onDraft(te
   if (!engine) return null;
   const toggle = async () => {
     if (session.current) { session.current.stop(); return; }
+    // 앱 안이면 실측 12-6 흐름(곧바로 시스템 창 · 거절은 조용히 · 막혔으면 [취소] [설정 열기]) — 웹 · 옛 앱은 true 로 지나간다
+    if (!(await ensureMicrophone())) return;
     // 이미 막힌 마이크(다시 묻지 않음) — 권한 창이 다시 뜨지 않으니 안내 한 번
     if (engine.kind === "browser" && await micState() === "denied") { window.alert(MIC_OFF_ALERT); return; }
     base.current = latest.current;

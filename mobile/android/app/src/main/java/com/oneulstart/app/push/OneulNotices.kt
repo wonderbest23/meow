@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object OneulNotices {
     const val CHANNEL_MESSAGES = "messages"
     const val CHANNEL_PROGRESS = "task_progress"
+    const val CHANNEL_CALLS = "calls"
     const val PROGRESS_ID = 4003
     const val SUMMARY_TAG = "oneulstart.group_summary"
     private const val PROGRESS_TIMEOUT_MS = 8L * 3600_000L
@@ -58,6 +59,8 @@ object OneulNotices {
         manager.createNotificationChannel(NotificationChannel(CHANNEL_PROGRESS, "작업 진행", NotificationManager.IMPORTANCE_HIGH).apply {
             setSound(null, null); enableVibration(false); setShowBadge(false)
         })
+        // 통화(명세 04 채널 표 calls · 중요도 낮음 · 배지 없음)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_CALLS, "통화", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
     }
 
     /** 진행 알림을 보여 줄 수 있나 = 앱 알림 허용 && 작업 진행 채널이 꺼지지 않음(명세 04 1-8) — 서버 등록의 task_progress */

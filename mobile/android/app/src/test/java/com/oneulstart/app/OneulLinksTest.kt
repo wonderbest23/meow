@@ -11,6 +11,7 @@ import org.junit.Test
 class OneulLinksTest {
     @Test fun opensOnlyOurSite() {
         assertEquals("https://oneulstart.com/plan/talk", OneulLinks.target("oneulstart://chat"))
+        assertEquals("https://oneulstart.com/plan/talk/voice", OneulLinks.target("oneulstart://call"))
         assertEquals("https://oneulstart.com/plan/talk?run=abc", OneulLinks.target("https://oneulstart.com/plan/talk?run=abc"))
         assertNull(OneulLinks.target("https://evil.example/plan"))
         assertNull(OneulLinks.target("https://oneulstart.com.evil.example/"))
