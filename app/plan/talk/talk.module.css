@@ -36,7 +36,7 @@
 
 /* 말풍선 */
 .turn { display: grid; justify-items: start; gap: 2px; min-width: 0; }
-.turn > :not(p):not(:first-child) { margin-top: 8px; }
+.turn > :not(p):not([data-artifact-card]):not(:first-child) { margin-top: 8px; }
 .turn:empty { display: none; }
 .ai { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: #f4f4f4; color: #000000; font-size: 16px; font-weight: 400; line-height: 19px; white-space: pre-wrap; text-wrap: pretty; }
 .turn[data-failed] .ai { color: #7a7a7a; }

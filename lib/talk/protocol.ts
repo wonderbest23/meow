@@ -7,6 +7,7 @@
  * 카드는 도구 결과로만 생긴다(AI 가 말로 단추를 지어내지 않는다). 카드마다 제목 · 한 줄 · 단추 하나.
  */
 import type { WorkCard } from "../work/checklist";
+import type { TalkArtifactCard } from "../artifacts/types";
 
 export type TalkRow = { label: string; value: string; guess?: boolean };
 export type TalkCard =
@@ -36,7 +37,9 @@ export type TalkCard =
   /** 답한 선택지 카드 — 화면이 남긴다. 고른 줄 ✓ · 나머지 흐림으로 대화에 남고 손님 말풍선(고른 보기 글)이 붙는다(참고 앱 실측 명세 10 §4-2) */
   | { kind: "choice"; id: string; title: string; line: string; question: string; options: { id: string; label: string }[]; chosen: string }
   /** 끝난 서버 브라우저 카드(화면 넘겨받기) — 화면이 남긴다. '만료' 모양(흐린 썸네일 · 흰 알약)으로 남는다(명세 10 §4-3). 썸네일은 저장하지 않는다. line = 넘겨받을 때의 안내 한 줄 */
-  | { kind: "browser"; id: string; title: string; line: string; emoji?: string };
+  | { kind: "browser"; id: string; title: string; line: string; emoji?: string }
+  /** 결과물 카드 — 문서 · 그림 · 미니앱을 만들었거나 고쳤다(lib/artifacts/talk.ts). 생김새는 참고 앱 실측 대기 */
+  | TalkArtifactCard;
 export type TalkResultKind = "plan" | "direction" | "tasks";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
 

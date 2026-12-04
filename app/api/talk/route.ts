@@ -19,6 +19,7 @@ import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdent
 import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
+import { talkArtifacts } from "../../../lib/artifacts/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -93,6 +94,8 @@ export async function POST(request: Request) {
           } } : {}),
           // 서류 준비 — 운영자에게만. 이번 말에 붙여 넣은 글을 읽는다(사진 · 파일 올리기는 대화에 아직 없다). 저장 위치는 lib/talk/server.ts talkWorkStore 한 곳
           documents: talkDocuments({ operator: agentDeps.isOperator(identity.email), deps: talkWorkDeps(config, { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, abort.signal), message: turn.message, business: () => talkDocumentFacts(talkStore, identity.ownerHash, context.planId) }),
+          // 결과물(문서 · 그림 · 미니앱) — 스위치 + 운영자에게만. 사업 메모는 손님이 말한 값만(서류와 같은 함수)
+          artifacts: talkArtifacts({ operator: agentDeps.isOperator(identity.email), config, context: { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, signal: abort.signal, business: async () => (await talkDocumentFacts(talkStore, identity.ownerHash, context.planId)).map((fact) => `${fact.label}: ${fact.value}`).join("\n") }),
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
         };
         const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}`;

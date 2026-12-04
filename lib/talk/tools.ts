@@ -16,6 +16,7 @@ import { boardCard } from "../work/checklist";
 import { loadBusiness, saveFacts, startBusiness, type BusinessStore, type TalkBusiness } from "./business";
 import { documentsCard, type TalkDocuments } from "./documents";
 import { detectPii, PII_LABEL } from "./pii";
+import { ARTIFACT_TOOLS, type TalkArtifacts } from "../artifacts/talk";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
 
 /*
@@ -71,6 +72,8 @@ export type TalkToolContext = {
   identityAvailable?: () => Promise<boolean>;
   /** 서류 준비(세무사 글 → 목록 · 초안 · 묶음) — 운영자이고 /api/talk 의 문을 지났을 때만 있다(lib/talk/documents.ts) */
   documents?: TalkDocuments;
+  /** 결과물(문서 · 그림 · 미니앱) 만들기 — 스위치 TALK_ARTIFACTS_ENABLED + 운영자일 때만 있다(lib/artifacts/server.ts talkArtifacts) */
+  artifacts?: TalkArtifacts;
 };
 export type TalkTool = {
   name: string;
@@ -417,6 +420,8 @@ export const TALK_TOOLS: TalkTool[] = [
       return out.forAi;
     },
   },
+  // 결과물 만들기(문서 · 그림 · 미니앱 · 목록) — lib/artifacts/talk.ts. context.artifacts 가 있을 때만 AI 에게 준다
+  ...ARTIFACT_TOOLS,
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다
   { name: "connect_app", status: "soon", activity: "앱 연결하는 중", when: "the founder wants to connect an app or service (스마트스토어, 인스타그램 …)", description: "Connect one of the founder's apps or services so 오늘창업 can work with it.", input_schema: { type: "object", properties: { app: { type: "string" } }, required: ["app"] } },
   { name: "find_offices", status: "soon", activity: "사무실 찾는 중", when: "the founder wants a 소호오피스 / shared office found and compared", description: "Find and compare 소호오피스 options for the founder's area and budget.", input_schema: { type: "object", properties: { area: { type: "string" } }, required: ["area"] } },

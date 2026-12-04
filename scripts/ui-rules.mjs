@@ -26,7 +26,9 @@
  *      사람   회색 바탕 #F7F7F7 · 제목 22 · 검색 알약 46 #EDEDED · 흰 카드 r21 · 묶음 머리 48(접으면 줄이 숨는다) · 사람 줄 56 · 얼굴 40 · 빈 상태 검정 알약 [직원 연결] = /plan/talk?ask=staff
  *             사람을 더하면 그 묶음에 줄이 생기고 새로 열어도 남는다(이 기기 저장) · 검색이 걸러진다 · 지울 수 있다
  *      보관함 흰 바탕 · 나눔 단추 42(#F3F3F3) · 고른 칸 흰 34 · [미디어]를 누르면 바뀐다 · + 원 44(오른쪽 16 · 탭 줄 위 15) → 만들기 시트 3줄(88 · 타일 48) = 대화 초안 주소(?ask=)
- *      둘 다 375 · 412px 넘침 없음.
+ *      둘 다 375 · 412px 넘침 없음. 결과물 스위치를 켠 운영자면 만들기 시트 맨 위에 참고 앱 세 줄(문서 · 이미지 · 미니앱)이 먼저.
+ *   ⑭ 결과물(미니앱 — 확인 화면 /dev/artifacts) — 대화 안 미니앱 카드가 참고 앱 실측 12-1-f 값 그대로, 미니앱 틀은 두 겹 sandbox(allow-same-origin 없음)라
+ *      시험 앱이 쿠키 · 부모 문서 · indexedDB 에 닿지 못하고 바깥 요청 · 이동이 0건, 저장 칸 쓰기만 넘어온다(lib/artifacts/miniapp.ts · scripts/artifacts.test.ts).
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -342,7 +344,9 @@ const SCREEN = (kind) => `((M, kind) => {
       if (!sheet) out.push("+ 를 눌러도 만들기 시트가 열리지 않았어요");
       else {
         const rows = [...sheet.querySelectorAll("[data-files-kind]")];
-        if (rows.map(a => a.getAttribute("href")).join(" ") !== "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents") out.push("만들기 시트 줄이 사업계획서 · 홈페이지 · 서류(대화 초안)가 아니에요(" + rows.map(a => a.getAttribute("href")).join(", ") + ")");
+        // 결과물 스위치를 켠 운영자: 참고 앱 세 줄(문서 · 이미지 · 미니앱 — 실측 2-6 순서)이 우리 세 줄 앞에(lib/artifacts/sheet.ts)
+        const own = "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents", want = sheet.querySelector("[data-files-artifacts]") ? "/plan/talk?ask=document /plan/talk?ask=image /plan/talk?ask=miniapp " + own : own;
+        if (rows.map(a => a.getAttribute("href")).join(" ") !== want) out.push("만들기 시트 줄이 " + (want === own ? "" : "문서 · 이미지 · 미니앱 · ") + "사업계획서 · 홈페이지 · 서류(대화 초안)가 아니에요(" + rows.map(a => a.getAttribute("href")).join(", ") + ")");
         for (const row of rows) {
           if (!near(box(row).height, S.row)) out.push("만들기 줄 높이 " + box(row).height + " ≠ 88");
           const tile = row.querySelector("[data-files-tile]");
@@ -1084,6 +1088,65 @@ try {
           return { before, after: said(), disabled: button.disabled };
         }).catch(() => null);
         want(pressed && pressed.before === 0 && pressed.after.length === 1 && pressed.after[0] === "브라우저를 다시 열어 줘" && pressed.disabled, `브라우저 카드 만료: [다시 열기]를 세 번 눌러 손님 말이 하나('브라우저를 다시 열어 줘')가 아니거나 누른 뒤에도 눌려요 — ${JSON.stringify(pressed)}`);
+      }
+    }
+    /*
+     * ⑭ 결과물(미니앱) — 확인 화면 /dev/artifacts(합성 미리보기 전용 · 값은 lib/artifacts/measured.ts · 소스 쪽은 scripts/artifacts.test.ts):
+     *   대화 안 미니앱 카드 = 참고 앱 실측 12-1-f — #F4F4F4 · 높이 56 · 완전 알약 28 · 폭 = 말풍선 최대(줄 − 30) · 앞뒤 말풍선과 2 · 왼 16 → 이모지 24 → 8 → 이름 16 #000 · › #7A7A7A 안쪽 20
+     *   미니앱 틀 = 두 겹 sandbox(allow-scripts allow-forms · allow-same-origin 없음 · srcdoc) — '빠져나가 보는' 시험 앱이 쿠키 · 부모 문서 · 맨 위 문서 · indexedDB 에 닿지 못하고,
+     *   바깥 요청(fetch · 그림)은 정책에 막히며(네트워크까지 가지 않는다), 바깥 주소로 옮겨 가지 못하고(앱 틀이 about:srcdoc 그대로), 저장 칸 쓰기만 우리 화면에 넘어온다
+     */
+    if (width < WIDE) {
+      // 네트워크까지 간 요청 = 응답이 왔거나, 정책(CSP)이 아닌 까닭으로 실패한 것(.invalid 는 어디에도 닿지 않아 나갔다면 이름 찾기 실패가 곧 온다)
+      const at = `${width}px · 결과물(미니앱)`, sent = [], failed = new Map(), answered = new Set();
+      const onSent = request => { if (/oneul-miniapp-leak\.invalid/.test(request.url())) sent.push(request.url()); };
+      const onFailed = request => failed.set(request.url(), request.failure()?.errorText || "");
+      const onAnswered = response => answered.add(response.url());
+      page.on("request", onSent); page.on("requestfailed", onFailed); page.on("response", onAnswered);
+      await page.goto(`${BASE}/dev/artifacts`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-artifact-card]", { timeout: 20000 }).catch(() => {});
+      await page.waitForFunction(() => /probe-result/.test(document.querySelector("[data-fixture-state]")?.getAttribute("data-fixture-state") || ""), { timeout: 15000 }).catch(() => {});
+      await sleep(1500);
+      page.off("request", onSent); page.off("requestfailed", onFailed); page.off("response", onAnswered);
+      const got = await page.evaluate(() => {
+        const card = document.querySelector("[data-artifact-card]"), frame = document.querySelector("[data-miniapp-frame]");
+        if (!card || !frame) return null;
+        const cs = getComputedStyle(card), box = card.getBoundingClientRect(), lane = card.parentElement.getBoundingClientRect();
+        const prev = card.previousElementSibling?.getBoundingClientRect(), next = card.nextElementSibling?.getBoundingClientRect();
+        const icon = card.querySelector("[data-artifact-card-icon]").getBoundingClientRect(), title = card.querySelector("[data-artifact-card-title]"), tcs = getComputedStyle(title);
+        const chev = card.querySelector("[data-artifact-card-chevron]"), cb = chev.getBoundingClientRect();
+        let outerDoc = "open"; try { outerDoc = frame.contentDocument === null ? "null" : "open"; } catch { outerDoc = "blocked"; }
+        return { bg: cs.backgroundColor, h: box.height, radius: parseFloat(cs.borderTopLeftRadius), w: box.width, lane: lane.width, right: box.right, gapTop: prev ? box.top - prev.bottom : -1, gapBottom: next ? next.top - box.bottom : -1,
+          iconLeft: icon.left - box.left, iconW: icon.width, titleSize: tcs.fontSize, titleColor: tcs.color, titleGap: title.getBoundingClientRect().left - icon.right, chevColor: getComputedStyle(chev).stroke, chevRight: box.right - cb.right, chevW: cb.width, chevH: cb.height,
+          sandbox: frame.getAttribute("sandbox"), srcdoc: frame.hasAttribute("srcdoc") && !frame.getAttribute("src"), outerDoc, state: JSON.parse(document.querySelector("[data-fixture-state]")?.getAttribute("data-fixture-state") || "{}") };
+      }).catch(() => null);
+      if (!got) violations.push(`${at} · 검사 못 함: /dev/artifacts 가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        const want = (ok, what) => { if (!ok) violations.push(`${at} · ${what}`); };
+        const near1 = (a, b, tol = 1) => Math.abs(a - b) <= tol;
+        want(got.bg === "rgb(244, 244, 244)", `카드 바탕 ${got.bg} ≠ #F4F4F4`);
+        want(near1(got.h, 56) && got.radius >= 28, `카드 ${Math.round(got.h)} · 모서리 ${got.radius} ≠ 56 · 완전 알약 28`);
+        want(near1(got.w, got.lane - 30) && got.right <= width, `카드 폭 ${Math.round(got.w)} ≠ 말풍선 최대(${Math.round(got.lane)} − 30)`);
+        want(near1(got.gapTop, 2, 0.5) && near1(got.gapBottom, 2, 0.5), `앞뒤 말풍선과 ${Math.round(got.gapTop * 10) / 10} · ${Math.round(got.gapBottom * 10) / 10} ≠ 2`);
+        want(near1(got.iconLeft, 16) && near1(got.iconW, 24), `이모지 왼 ${Math.round(got.iconLeft)} · 폭 ${Math.round(got.iconW)} ≠ 16 · 24`);
+        want(got.titleSize === "16px" && got.titleColor === "rgb(0, 0, 0)" && near1(got.titleGap, 8), `이름 ${got.titleSize} · ${got.titleColor} · 이모지와 ${Math.round(got.titleGap)} ≠ 16 · 검정 · 8`);
+        want(got.chevColor === "rgb(122, 122, 122)" && near1(got.chevRight, 20) && near1(got.chevW, 4) && near1(got.chevH, 6), `› ${got.chevColor} · 안쪽 ${Math.round(got.chevRight)} · ${got.chevW}×${got.chevH} ≠ #7A7A7A · 20 · 4×6`);
+        want(got.sandbox === "allow-scripts allow-forms" && got.srcdoc, `틀 sandbox="${got.sandbox}" · srcdoc ${got.srcdoc} ≠ "allow-scripts allow-forms" · srcdoc`);
+        want(got.outerDoc !== "open", "우리 화면에서 틀 문서가 열려요(출처가 같아요)");
+        let probe = null; try { probe = JSON.parse(got.state["probe-result"] || "null"); } catch { probe = null; }
+        if (!probe) violations.push(`${at} · 시험 앱의 저장 칸 쓰기가 넘어오지 않았어요(${Object.keys(got.state).join(", ") || "없음"})`);
+        else {
+          for (const key of ["cookie", "parent", "top", "storage", "fetch"]) want(probe[key] === "blocked", `시험 앱이 ${key} 에 닿았어요(${String(probe[key]).slice(0, 60)})`);
+          want(probe.v.includes("img-src") && probe.v.includes("connect-src"), `바깥 그림 · 요청이 정책에 걸리지 않았어요(${probe.v.join(", ")})`);
+          want(got.state.seed === "처음 값" && got.state.probe === "1", "처음 값 · 저장 칸 쓰기가 화면 사본에 없어요");
+        }
+        const outer = page.frames().find(f => f.parentFrame() === page.mainFrame() && f.url() === "about:srcdoc"), app = outer && page.frames().find(f => f.parentFrame() === outer);
+        const inner = outer ? await outer.evaluate(() => document.getElementById("app")?.getAttribute("sandbox")).catch(() => null) : null;
+        want(inner === "allow-scripts allow-forms", `앱 틀 sandbox="${inner}" ≠ "allow-scripts allow-forms"`);
+        want(app && app.url() === "about:srcdoc", `앱 틀이 바깥 주소로 옮겨 갔어요(${app ? app.url() : "앱 틀 없음"})`);
+        const out = sent.filter(url => answered.has(url) || (failed.has(url) && !/BLOCKED_BY_CSP|ERR_ABORTED/.test(failed.get(url))));
+        want(!out.length, `바깥 요청이 네트워크로 나갔어요(${out.join(", ")} — ${out.map(url => failed.get(url) || "응답 받음").join(", ")})`);
+        await check(page, "결과물(미니앱 카드 · 틀)", width);
       }
     }
     /*
