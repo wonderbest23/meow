@@ -86,7 +86,7 @@ async function main() {
     assert.equal(ok.seen.counted, 1, "통과한 말은 하루 횟수에 한 번 센다");
     const spent = admission({ limitLeft: 0 });
     const over = await admitTalkTurn(OPERATOR, body, spent.deps);
-    assert.ok(!over.ok && over.status === 429 && over.code === "TALK_DAILY_LIMIT" && over.message === TALK_MESSAGES.dailyLimit && /다 썼어요/.test(over.message), "하루 상한 → 정직하게 '다 썼어요'");
+    assert.ok(!over.ok && over.status === 429 && over.code === "TALK_DAILY_LIMIT" && over.message === TALK_MESSAGES.dailyLimit && /다 써서 보내지 못했어요/.test(over.message), "하루 상한 → 정직하게 '다 썼어요'");
     const zero = admission({ env: { ...ON, TALK_DAILY_TURN_LIMIT: "0" } });
     const blocked = await admitTalkTurn(OPERATOR, body, zero.deps);
     assert.ok(!blocked.ok && blocked.code === "TALK_DAILY_LIMIT" && zero.seen.counted === 0, "상한 0 이면 아무도 보내지 못한다");

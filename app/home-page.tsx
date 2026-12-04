@@ -10,11 +10,14 @@ import { SiteHeader, SiteLogo, useSignedIn } from "../components/site-header";
 import { HomePromptHero } from "../components/home-prompt-hero";
 import { HomeClosing, HomePromptSections } from "../components/home-prompt-sections";
 import { HomeCopyChrome } from "../components/home-copy-chrome";
+import { IntroSite } from "../components/intro-site/intro-site";
+import type { IntroSiteChoice } from "../lib/landing/intro-site";
 import homeLanding from "../components/home-landing.module.css";
 import { formatRoadAddress, LEGAL_PENDING_TEXT, mailOrderStatusLabels } from "../lib/platform-legal/domain";
 import { ftcBusinessCheckUrl, type HomeFooterBusiness } from "../lib/platform-legal/footer";
 import { SITE_COPY_FIELDS } from "../lib/site-copy/domain";
 import { fetchWithTransientRetry } from "../lib/client/fetch-with-retry";
+import { PHONE_FRAME_WIDE_HOME } from "../lib/client/phone-frame";
 import dynamic from "next/dynamic";
 
 /*
@@ -49,9 +52,12 @@ const Logo = SiteLogo;
 function Home({
   onStart,
   business,
+  intro,
 }: {
   onStart: () => void;
   business: HomeFooterBusiness | null;
+  /** 새 소개 화면 스위치(app/page.tsx 가 정한다) — 꺼져 있으면 아래 지금 첫 화면 그대로 */
+  intro: IntroSiteChoice;
 }) {
   /*
    * 바닥글 사업자 정보 — 서버(app/page.tsx)가 읽어 첫 HTML 에 바로 그린다. 예전엔 화면이 뜬 뒤 운영 상태 API 를 따로 불러
@@ -63,12 +69,20 @@ function Home({
   const legalValue = (value: string | null | undefined) => value?.trim() || LEGAL_PENDING_TEXT;
   /* 로그인했으면 첫 화면의 '로그인해도 이어져요'·'로그인·계정 복구'를 빼고, 머리말은 '내 사업'을 보인다 */
   const signedIn = useSignedIn();
-  /* 로그인한 사람은 소개 화면 대신 바로 내 사업(/plan)으로(lovable 처럼, 2026-11-02 사장님). 어드민 홈 편집 미리보기(iframe ?copyEdit=1)만 그대로 둔다 */
+  /*
+   * 로그인한 사람은 소개 화면 대신 바로 내 사업(/plan)으로(lovable 처럼, 2026-11-02 사장님). 어드민 홈 편집 미리보기(iframe ?copyEdit=1)만 그대로 둔다.
+   * 새 소개 화면을 살펴보는 운영자(intro.keepSignedIn)도 그대로 둔다.
+   */
   const router = useRouter();
   useEffect(() => {
-    if (signedIn !== true || new URL(window.location.href).searchParams.get("copyEdit") === "1") return;
+    if (signedIn !== true || intro.keepSignedIn || new URL(window.location.href).searchParams.get("copyEdit") === "1") return;
     router.replace("/plan");
-  }, [signedIn, router]);
+  }, [signedIn, router, intro.keepSignedIn]);
+  /* 새 소개 화면이 남긴 '첫 화면 넓게' 표시(lib/client/phone-frame.ts)는 지금 첫 화면이 보이면 지운다 — 다음에 열 때 다시 휴대폰 틀 */
+  useEffect(() => {
+    if (intro.on) return;
+    try { window.sessionStorage.removeItem(PHONE_FRAME_WIDE_HOME); } catch { /* 저장소를 못 쓰면 그대로 */ }
+  }, [intro.on]);
   /*
    * 어드민이 고친 홈 문구(/admin/homepage). 코드의 기본 문구로 먼저 그려지고,
    * 오버라이드가 오면 바꿔 끼운다 — 실패하면 그냥 기본 문구다.
@@ -148,28 +162,13 @@ function Home({
    * 판이 둥근 아래 모서리로 끝나면 그 뒤에 깔려 있던 마지막 시작 단추(HomeClosing)가 드러난다. 바닥글(법정 표기)은 그 아래 그대로.
    * 예전 검정 첫 화면(HomeOpening·HomeServiceOverview)은 여기서 그리지 않는다(다른 시험 화면이 아직 쓴다).
    */
-  return (
-    <main className={homeLanding.page}>
-      <div className={homeLanding.sheet}>
-        <div className={homeLanding.headerShell} ref={headerShell}>
-          <Header homeNav logo={HOME_LOGO} onStart={onStart} onHome={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
-        </div>
-        <div className={homeLanding.content}>
-          <HomePromptHero title={sc("promptHome.title")} subtitle={scBr("promptHome.subtitle")} hidden={siteCopy.hidden} signedIn={signedIn} />
-          <HomePromptSections signedIn={signedIn} />
-        </div>
-      </div>
-      <div className={homeLanding.reveal}>
-        <HomeClosing />
-      </div>
-      {copyEdit ? <HomeCopyChrome hidden={siteCopy.hidden} selected={copySelected} /> : null}
-
-      {/*
-        푸터 — 가는 선으로 나눈 세 구획.
-        ① 로고와 안내 링크 ② 상세(사업자 정보 항목표 · 이용 안내 · 디자인 출처) ③ 저작권 줄.
-        상세는 처음부터 펼쳐 둔다 — 사업자 법정 표기(전자상거래법 제10조)는 눌러야 보이는 자리에 두지 않는다(점검 2026-11-16).
-        디자인이 어떻게 바뀌어도 지우지 않는다.
-      */}
+  /*
+   * 푸터 — 가는 선으로 나눈 세 구획.
+   * ① 로고와 안내 링크 ② 상세(사업자 정보 항목표 · 이용 안내 · 디자인 출처) ③ 저작권 줄.
+   * 상세는 처음부터 펼쳐 둔다 — 사업자 법정 표기(전자상거래법 제10조)는 눌러야 보이는 자리에 두지 않는다(점검 2026-11-16).
+   * 디자인이 어떻게 바뀌어도 지우지 않는다. 새 소개 화면(스위치)에서도 같은 바닥글을 그 아래에 그대로 둔다.
+   */
+  const legalFooter = (
       <footer className="home-footer">
         <div className="home-footer-head">
           <Logo logo={HOME_LOGO} onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
@@ -227,11 +226,40 @@ function Home({
           <small>© 2026 오늘창업</small>
         </div>
       </footer>
+  );
+
+  /* 새 소개 화면(참고 앱 소개 사이트 실측판) — 스위치가 켜졌을 때만. 제목은 같은 어드민 문구, 바닥글은 같은 법정 바닥글 */
+  if (intro.on) return (
+    <main className={homeLanding.page}>
+      <IntroSite title={sc("promptHome.title")} device={intro.device} play={intro.play ?? null} />
+      {legalFooter}
+    </main>
+  );
+
+  return (
+    <main className={homeLanding.page}>
+      <div className={homeLanding.sheet}>
+        <div className={homeLanding.headerShell} ref={headerShell}>
+          <Header homeNav logo={HOME_LOGO} onStart={onStart} onHome={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
+        </div>
+        <div className={homeLanding.content}>
+          <HomePromptHero title={sc("promptHome.title")} subtitle={scBr("promptHome.subtitle")} hidden={siteCopy.hidden} signedIn={signedIn} />
+          <HomePromptSections signedIn={signedIn} />
+        </div>
+      </div>
+      <div className={homeLanding.reveal}>
+        <HomeClosing />
+      </div>
+      {copyEdit ? <HomeCopyChrome hidden={siteCopy.hidden} selected={copySelected} /> : null}
+
+      {legalFooter}
     </main>
   );
 }
 
-export default function HomePage({ business = null }: { business?: HomeFooterBusiness | null }) {
+const INTRO_OFF: IntroSiteChoice = { on: false, keepSignedIn: false };
+
+export default function HomePage({ business = null, intro = INTRO_OFF }: { business?: HomeFooterBusiness | null; intro?: IntroSiteChoice }) {
   const router = useRouter();
   const [screen, setScreen] = useState<Screen>("home");
   const [selectedProject, setSelectedProject] = useState<RankedOpportunity | null>(null);
@@ -303,5 +331,5 @@ export default function HomePage({ business = null }: { business?: HomeFooterBus
     return <div role="status">예전 결과물을 불러오고 있어요.</div>;
   }
   // 새 기획은 대화로 시작하고, 이미 작성한 예전 결과물 경로(?view=project)는 유지한다.
-  return <Home business={business} onStart={() => router.push("/plan/chat?new=1")} />;
+  return <Home business={business} intro={intro} onStart={() => router.push("/plan/chat?new=1")} />;
 }

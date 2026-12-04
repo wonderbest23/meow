@@ -101,7 +101,9 @@ const GLIDE = bezier(.32, .72, 0, 1);
  * 띠는 손가락으로 밀어 볼 수 있는 가로 줄이다(화면 밖 알약도 닿는다 — scripts/ui-rules.mjs 의 넘침 규칙). 자동으로 넘길 때만 위 곡선으로 움직인다.
  * 마지막 → 처음으로 넘어갈 때는 셋째 벌로 밀고, 밀기가 끝나면 움직임 없이 가운데 벌 같은 자리로 옮긴다(끝없이 도는 띠 · 세 벌의 생김새가 같아 티가 안 난다).
  */
-function TaskShowcase() {
+/** 띠 · 휴대폰의 옷 — 새 소개 화면(components/intro-site)이 실측 값 옷을 입혀 같은 움직임을 쓴다. 없으면 지금 첫 화면 그대로 */
+export type ShowcaseSkin = { root: string; phoneWrap: string; phone: string; screen: string; viewport: string; track: string; pill: string };
+export function TaskShowcase({ skin }: { skin?: ShowcaseSkin } = {}) {
   const n = TASKS.length;
   const section = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -184,23 +186,23 @@ function TaskShowcase() {
     return () => { window.clearTimeout(answer); window.clearTimeout(next); };
   }, [playing, cur, run, n, choose]);
 
-  return <div ref={section} className={styles.taskShow}>
-    <div className={styles.phoneWrap}>
-      <IphoneMockup className={styles.phone}>
-        {TASKS.map((task, index) => (["ask", "answer"] as const).map(kind => {
-          const on = index === cur && kind === step;
-          return <img key={`${task.key}-${kind}`} className={styles.screen} src={TALK_IMG(task.key, kind)} width={780} height={1580} alt={on ? `오늘창업 대화 화면 예시 — ${task[kind]}` : ""} aria-hidden={on ? undefined : true} data-on={on || undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />;
-        }))}
-      </IphoneMockup>
+  const screens = TASKS.map((task, index) => (["ask", "answer"] as const).map(kind => {
+    const on = index === cur && kind === step;
+    return <img key={`${task.key}-${kind}`} className={skin?.screen ?? styles.screen} src={TALK_IMG(task.key, kind)} width={780} height={1580} alt={on ? `오늘창업 대화 화면 예시 — ${task[kind]}` : ""} aria-hidden={on ? undefined : true} data-on={on || undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />;
+  }));
+  return <div ref={section} className={skin?.root ?? styles.taskShow}>
+    <div className={skin?.phoneWrap ?? styles.phoneWrap}>
+      {/* 새 소개 화면은 아이폰 틀 대신 실측한 흰 판(테두리 2 · 그림자 5겹) */}
+      {skin ? <div className={skin.phone} data-intro-phone="">{screens}</div> : <IphoneMockup className={styles.phone}>{screens}</IphoneMockup>}
     </div>
     {/* 손가락으로 밀면 자동 밀기를 멈추고 다음 넘김까지 9초를 다시 센다 */}
-    <div ref={viewport} className={styles.pillViewport} onPointerDown={() => { stopGlide(); setRun(value => value + 1); }} onWheel={stopGlide}>
-      <div className={styles.pillTrack}>
+    <div ref={viewport} className={skin?.viewport ?? styles.pillViewport} onPointerDown={() => { stopGlide(); setRun(value => value + 1); }} onWheel={stopGlide}>
+      <div className={skin?.track ?? styles.pillTrack}>
         {[0, 1, 2].flatMap(copy => TASKS.map((task, index) => {
           const at = copy * n + index;
           const Icon = task.icon;
           const middle = copy === 1;
-          return <button key={at} ref={element => { pills.current[at] = element; }} type="button" className={styles.pill} data-current={index === cur || undefined} aria-pressed={middle ? index === cur : undefined} aria-hidden={middle ? undefined : true} tabIndex={middle ? 0 : -1} onClick={() => choose(index, at)}>
+          return <button key={at} ref={element => { pills.current[at] = element; }} type="button" className={skin?.pill ?? styles.pill} data-current={index === cur || undefined} aria-pressed={middle ? index === cur : undefined} aria-hidden={middle ? undefined : true} tabIndex={middle ? 0 : -1} onClick={() => choose(index, at)}>
             <Icon size={18} aria-hidden="true" />{task.label}
           </button>;
         }))}
