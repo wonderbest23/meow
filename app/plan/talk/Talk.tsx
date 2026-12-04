@@ -76,6 +76,8 @@ function Conversation() {
   const [streaming, setStreaming] = useState<string | null>(null);
   /** 지금 하는 일 한 줄 — 쌓지 않는다. 글 조각이 오거나 차례가 끝나면 지운다 */
   const [activity, setActivity] = useState("");
+  /** 이번 차례에 도구를 한 번이라도 썼나 — 앱 안 상태 activity_tool_used_local(명세 01 §2-3 `JADX/rr1.java:31`). 구현(앱 코드): 상태로만 들고 활동 줄 자리에 data-tool-used 로 */
+  const [toolUsed, setToolUsed] = useState(false);
   /** 돌고 있는 서버 일의 한 줄 — 작업 카드가 올려 준다(대화 안에는 그리지 않는다) */
   const [workLine, setWorkLine] = useState<AgentRunLine>(null);
   /** 서버로 떠난 손님 말('전송됨') · 서버가 받아 답을 시작한 손님 말('읽음') */
@@ -235,7 +237,7 @@ function Conversation() {
         const reader = res.body.getReader(), decoder = new TextDecoder(), stream = talkStreamText();
         let buffer = "";
         const handle = (event: TalkEvent) => {
-          if (event.type === "activity") setActivityTick((tick) => tick + 1);
+          if (event.type === "activity") { setActivityTick((tick) => tick + 1); setToolUsed(Boolean(event.toolUsed)); }
           if (event.type === "activity") setActivity(event.state === "thinking" || event.state === "tool" || event.state === "retrying" ? String(event.label ?? "").slice(0, 20) : "");
           else if (event.type === "text" || event.type === "retract" || event.type === "assistant" || event.type === "system") { if (event.type === "text") setActivity(""); patch(reply.id, (message) => talkStreamText.message(message, event, stream)); }
           else if (event.type === "card") patch(reply.id, (message) => ({ ...message, cards: [...(message.cards ?? []), event.card] }));
@@ -455,7 +457,7 @@ function Conversation() {
 
   /* 머리줄 이름 아래 상태 한 줄 — AI 차례의 한 줄이 먼저, 없으면 돌고 있는 일의 한 줄. 글만(점 · 단추 없음) */
   const statusText = activity || workLine?.text || "";
-  const statusLine = statusText ? <small className={frame.status} role="status" data-talk-activity="">{statusText.replace(/…$/, "")}…</small> : null;
+  const statusLine = statusText ? <small className={frame.status} role="status" data-talk-activity="" data-tool-used={toolUsed ? "" : undefined}>{statusText.replace(/…$/, "")}…</small> : null;
 
   return <TalkFrame title={title || "대화"} state={empty ? "empty" : "thread"} sheet={!!sheet} status={statusLine} planId={planId}>
     <div className={styles.stage}>

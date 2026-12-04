@@ -17,6 +17,8 @@ export type TalkStreamEvent = TalkRetractEvent | TalkAssistantEvent | TalkSystem
 
 /** 다시 시도할 때 활동 한 줄(명세 01 ② A-4) */
 export const TALK_RETRYING = "다시 시도하는 중";
+/** thinking + typing:true 의 활동 줄(명세 01 §2-3 `JADX/b12.java:100-113` 앱 안 상태 Typing — 앱 고정 문구 "Typing…"). 구현(대입): 우리 thinking 문구("생각하는 중", lib/talk/tools.ts) 모양에 맞춘 우리말 */
+export const TALK_TYPING = "입력하는 중";
 /** 말풍선 하나의 글자 상한(명세 01 ② B-7) — 넘으면 문장 끝에서 자른다 */
 export const TALK_BUBBLE_MAX = 400;
 /** AI 호출 다시 시도 — 운영자 스위치(기본 꺼짐). 켜도 걸음마다 한 번, 다시 해도 같은 실패는 다시 부르지 않는다 */

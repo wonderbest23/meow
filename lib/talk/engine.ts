@@ -3,7 +3,7 @@ import { maskPii } from "./pii";
 import { TALK_MESSAGES, type TalkEndReason, type TalkEvent, type TalkHistoryTurn } from "./protocol";
 import { readyTools, TALK_THINKING, type TalkTool, type TalkToolContext } from "./tools";
 import { TALK_LIMITS } from "./config";
-import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING } from "./stream-events";
+import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
 
 /*
  * 자율 채팅의 엔진 — 손님 말 하나에 대해 "Claude 에게 (지침 · 도구 · 대화)를 주고 → 도구를 부르면 실행해 결과를 다시 주고 → 말로 끝날 때까지"를 돈다.
@@ -68,7 +68,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       const text = gap ? `\n\n${chunk.replace(/^\s+/, "")}` : chunk;
       if (gap && !chunk.trim()) return;
       // AI 글 첫 조각 바로 앞 — 입력 중(thinking + typing), 걸음마다 한 번
-      if (!typed) { typed = true; emit({ type: "activity", state: "thinking", label: TALK_THINKING, typing: true }); }
+      if (!typed) { typed = true; emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true }); }
       gap = false; spoke = true; wrote = true; emit({ type: "text", text, seg: step });
     } });
     emit({ type: "activity", state: "thinking", label: TALK_THINKING });

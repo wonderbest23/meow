@@ -133,6 +133,12 @@ const textOf = (events: TalkEvent[]) => { const reader = talkStreamText(); let t
   assert.ok(/retry:\s*talkModelRetryEnabled\(\)/.test(route), "/api/talk 가 스위치를 엔진에 넘긴다");
   assert.ok(/chat_response_interrupted/.test(route), "/api/talk 의 예외 길도 끊김 사건을 낸다");
 }
+  {
+    const { TALK_TYPING } = await import("../lib/talk/stream-events");
+    assert.equal(TALK_TYPING, "입력하는 중", "thinking + typing:true 는 '입력 중' 활동 줄(앱 안 상태 Typing)");
+    const talkSrc = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
+    assert.ok(/setToolUsed\(Boolean\(event\.toolUsed\)\)/.test(talkSrc) && /data-tool-used=\{toolUsed/.test(talkSrc), "화면은 도구 씀 상태를 들고 활동 줄에 단다(activity_tool_used_local)");
+  }
 console.log("talk-stream: ok");
 }
 main().catch((error) => { console.error(error); process.exit(1); });
