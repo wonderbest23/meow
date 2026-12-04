@@ -4,7 +4,8 @@ import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { agentConnectionsHref } from "../../../lib/agent/links";
 import type { AutonomyLevel } from "../../../lib/prefs/autonomy";
 import { PRIVACY_FACTS } from "../../../lib/prefs/privacy";
-import { ERASE_ROW, isSoon, MY_MENU_SECTIONS, type MenuRow, type WorkAlertSwitch } from "../../../lib/prefs/settings-menu";
+import { ERASE_ROW, isControl, isSoon, MY_MENU_SECTIONS, PRIVACY_ROWS, type MenuRow, type WorkAlertSwitch } from "../../../lib/prefs/settings-menu";
+import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
 import { AutonomyPicker } from "./AutonomyPicker";
 import { SoonRow } from "./SoonRow";
 import { WorkAlerts } from "./WorkAlerts";
@@ -17,7 +18,7 @@ import styles from "./my.module.css";
  *   연결                  연결한 서비스 이름마다 한 줄 + 기존 '앱 · 서비스 연결' 화면으로 가는 한 줄(연결 추가 · 끊기는 그 화면에서)
  *   알림                  대신 하는 일 알림 스위치 셋(WorkAlerts — 바로 저장) + 표의 줄
  *   알림 · 계정 · 도움      표의 줄 — 지금 있는 화면으로 가는 줄 또는 '준비 중' 줄(SoonRow)
- *   개인정보 · 보안        금고가 무엇을 어떻게 두는지(lib/prefs/privacy.ts — 구현과 맞는 말만)
+ *   개인정보 · 보안        금고가 무엇을 어떻게 두는지(lib/prefs/privacy.ts — 구현과 맞는 말만) + 표의 PRIVACY_ROWS(AI 국외 이전 동의 철회)
  *   본인 정보 지우기       준비 중 줄 — 지우는 길이 붙으면 표의 ERASE_ROW 를 주소 줄로 바꾼다
  * 규칙 시험: scripts/prefs-autonomy.test.ts · scripts/settings-menu.test.ts
  */
@@ -27,7 +28,8 @@ export type MyConnection = { id: string; name: string };
 
 function MenuRows({ rows }: { rows: ReadonlyArray<MenuRow> }) {
   return <div className={styles.rows}>
-    {rows.map((row) => isSoon(row) ? <SoonRow key={row.id} id={row.id} label={row.label} line={row.line} now={row.now} />
+    {rows.map((row) => isControl(row) ? <div key={row.id} data-my-control={row.id}>{row.control === "ai-consent" && <AiConsentRow />}</div>
+      : isSoon(row) ? <SoonRow key={row.id} id={row.id} label={row.label} line={row.line} now={row.now} />
       : <Link key={row.id} className={styles.row} href={row.href} data-my-row={row.id}>
         <span className={styles.rowText}><b>{row.label}</b><span>{row.line}</span></span>
         <ChevronRight size={18} aria-hidden="true" />
@@ -77,6 +79,7 @@ export default function My({ usage, level, connections, workAlerts }: { usage: {
       <dl className={styles.facts}>
         {PRIVACY_FACTS.map((fact) => <div key={fact.id} data-my-fact={fact.id}><dt>{fact.title}</dt><dd>{fact.line}</dd></div>)}
       </dl>
+      <MenuRows rows={PRIVACY_ROWS} />
     </section>
 
     <section className={styles.block} aria-labelledby="my-erase" data-my-section="erase" data-my-erase="">

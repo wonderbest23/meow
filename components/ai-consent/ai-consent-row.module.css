@@ -1,0 +1,8 @@
+/* 내 설정의 동의 줄 — app/plan/my/my.module.css 의 .row 와 같은 값(높이 56 이상 · 안쪽 10 14 · r12 · 1px 선) */
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 56px; padding: 10px 14px; border: 1px solid var(--app-line, #e5e8eb); border-radius: 12px; background: var(--app-surface, #fff); color: var(--app-text, #191f28); }
+.text { display: grid; gap: 1px; min-width: 0; }
+.text b { font-size: .9375rem; font-weight: 650; line-height: 1.45; }
+.text > span { color: var(--app-body, #333d4b); font-size: .875rem; line-height: 1.6; word-break: keep-all; }
+.text > .note { color: var(--app-muted, #4e5968); font-size: .8125rem; }
+.button { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--app-line, #e5e8eb); border-radius: 10px; background: var(--app-surface, #fff); color: var(--app-text, #191f28); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.button:disabled { opacity: .6; cursor: default; }

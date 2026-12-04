@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ERASE_ROW, isSoon, MY_MENU_SECTIONS, SOON_LABEL, WORK_ALERT_SWITCHES, type MenuRow } from "../lib/prefs/settings-menu";
+import { ERASE_ROW, isControl, isSoon, MENU_CONTROLS, MY_MENU_SECTIONS, PRIVACY_ROWS, SOON_LABEL, WORK_ALERT_SWITCHES, type MenuRow } from "../lib/prefs/settings-menu";
 
 /*
  * 설정 메뉴의 일반 규칙 — '죽은 줄이 없다'. 내 설정(/plan/my)과 기존 계정 설정 메뉴(PC 왼쪽 메뉴 · 휴대폰 계정 설정 목록) 모두.
@@ -37,6 +37,7 @@ function checkHref(href: string, where: string) {
 const rows: Array<{ row: MenuRow; where: string }> = [
   ...MY_MENU_SECTIONS.flatMap((section) => section.rows.map((row) => ({ row, where: `내 설정 · ${section.title} · ${row.label}` }))),
   { row: ERASE_ROW, where: `내 설정 · 본인 정보 지우기 · ${ERASE_ROW.label}` },
+  ...PRIVACY_ROWS.map((row) => ({ row, where: `내 설정 · 개인정보 · 보안 · ${row.label}` })),
 ];
 {
   assert.deepEqual(MY_MENU_SECTIONS.map((section) => section.id), ["alerts", "account", "help"], "표의 묶음 순서 — 알림 → 계정 → 도움");
@@ -44,7 +45,8 @@ const rows: Array<{ row: MenuRow; where: string }> = [
   assert.equal(new Set(ids).size, ids.length, "줄 id 가 겹치지 않는다");
   for (const { row, where } of rows) {
     assert.ok(row.label.length <= 16 && row.line.length <= 30, `${where}: 짧게(이름 16자 · 설명 30자 안) — ${row.label} / ${row.line}`);
-    if (isSoon(row)) assert.ok(/^지금은 /.test(row.now) && row.now.length <= 60, `${where}: 준비 중 줄은 '지금은 …' 으로 지금 할 수 있는 길을 말한다 — ${row.now}`);
+    if (isControl(row)) assert.ok((MENU_CONTROLS as readonly string[]).includes(row.control), `${where}: 바로 바꾸는 줄은 정해진 부품만 — ${row.control}`);
+    else if (isSoon(row)) assert.ok(/^지금은 /.test(row.now) && row.now.length <= 60, `${where}: 준비 중 줄은 '지금은 …' 으로 지금 할 수 있는 길을 말한다 — ${row.now}`);
     else checkHref(row.href, where);
   }
   assert.ok(rows.some(({ row }) => isSoon(row)) && rows.some(({ row }) => !isSoon(row)), "주소 줄과 준비 중 줄이 둘 다 있다(시험이 두 길을 모두 본다)");
@@ -78,6 +80,11 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
   const screen = read("app/plan/my/My.tsx");
   assert.match(screen, /MY_MENU_SECTIONS\.map/, "알림 · 계정 · 도움은 표에서 그린다");
   assert.match(screen, /<MenuRows rows=\{\[ERASE_ROW\]\} \/>/, "본인 정보 지우기 줄도 표에서");
+  // AI 국외 이전 동의 철회 줄 — 개인정보 · 보안 묶음에서 표(PRIVACY_ROWS)로 그린다. 화면에 따로 손으로 넣지 않는다
+  assert.ok(PRIVACY_ROWS.some((row) => row.id === "ai-consent" && isControl(row) && row.control === "ai-consent"), "개인정보 · 보안 표에 AI 동의 철회 줄이 있다");
+  assert.match(screen, /<MenuRows rows=\{PRIVACY_ROWS\} \/>/, "개인정보 · 보안 묶음이 표의 줄을 그린다");
+  assert.match(screen, /row\.control === "ai-consent" && <AiConsentRow \/>/, "AI 동의 줄은 동의 부품(AiConsentRow)으로");
+  assert.equal((screen.match(/<AiConsentRow \/>/g) ?? []).length, 1, "AI 동의 줄은 표를 거쳐 한 번만 그린다");
   assert.match(screen, /isSoon\(row\) \? <SoonRow/, "준비 중 줄은 SoonRow 로");
   assert.match(screen, /section\.id === "alerts" && <WorkAlerts initial=\{workAlerts\} \/>/, "알림 묶음 맨 위에 작업 알림 스위치");
   const alerts = read("app/plan/my/WorkAlerts.tsx");

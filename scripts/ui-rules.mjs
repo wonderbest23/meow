@@ -8,6 +8,8 @@
  *   ⑤ 휴대폰 틀(2026-12-04 사장님: "PC버전 다 없애고 … 모바일로 그냥 가자") — 1440px(PC)에서 손님 화면은 맨 위 문서가 틀만 그리고 그 안의 내용 폭이 휴대폰 폭(430px 이하)이며
  *      가로 넘침이 없고, 바깥 주소창이 안쪽 주소와 같다. 375px(휴대폰)에는 틀 · iframe 이 없다. /admin 은 틀이 없다. 다른 출처가 우리 화면을 iframe 에 넣으면 거절된다.
  *      카카오 로그인 단추는 맨 위 창에서 이동한다. 그래서 1440px 의 ②③④ 는 '틀 안 430px' 화면을 본다(lib/client/phone-frame.ts · scripts/phone-frame.test.ts).
+ *   ⑥ 첫 대화 전 AI 국외 이전 동의 카드(2026-12-04) — 첫 말을 보내면 AI 로 가기 전에 카드가 뜨고, 그동안 AI 길 요청은 나가지 않는다. 375px 넘침 없음.
+ *      받는 곳 · 나라 · 항목이 보인다. [동의하지 않음]을 눌러도 화면이 깨지지 않는다(입력창이 남는다). 철회하면 다시 묻는다(scripts/ai-transfer-consent.test.ts 의 화면 쪽).
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -84,7 +86,8 @@ const CHECK = W => `((W) => {
 /* 규칙 ⑤ — 손님 화면이 실제로 도는 곳: 휴대폰 틀이 있으면 그 안(iframe), 없으면 맨 위 문서 */
 const PHONE_FRAME = "oneul-phone", PHONE_WIDTH = 430, WIDE = 700;
 const viewOf = top => top.frames().find(frame => frame.name() === PHONE_FRAME) ?? top.mainFrame();
-const IN_VIEW = new Set(["evaluate", "$", "$$", "type", "waitForSelector", "addStyleTag", "url"]);
+// 화면 안을 보는 것은 모두 틀 안으로 — waitForFunction 도(빠지면 넓은 화면에서 바깥 틀을 기다리다 조용히 시간만 넘긴다)
+const IN_VIEW = new Set(["evaluate", "$", "$$", "type", "waitForSelector", "waitForFunction", "addStyleTag", "url"]);
 /** 맨 위 화면을 감싼다 — 화면 안을 보는 일(evaluate · $ · type …)은 틀 안으로, 나머지(goto · keyboard · on …)는 맨 위로. 기존 장면 코드를 그대로 쓴다 */
 function inPhoneFrame(top) {
   const settle = async () => {
@@ -148,6 +151,35 @@ function lookDiff(studio, talk) {
 
 const norm = `e => (e.innerText || e.getAttribute("aria-label") || "").replace(/[\\u2060\\u200b]/g, "").trim().replace(/\\s+/g, " ")`;
 const clickText = (page, text) => page.evaluate(`(() => { const n = ${norm}; const els = [...document.querySelectorAll("button, a")].filter(e => e.getBoundingClientRect().width > 0 && !e.disabled); const el = els.find(e => n(e) === ${JSON.stringify(text)}) || els.find(e => n(e).startsWith(${JSON.stringify(text)})); if (el) { el.scrollIntoView({ block: "center" }); el.click(); } return !!el; })()`);
+
+/* 규칙 ⑥ — AI 국외 이전 동의 카드. AI 길 요청(lib/consent/ai-routes.ts 의 몇 개만 — 화면 쪽 붙잡기와 같은 표를 여기서 다시 쓰지 않고 '대표 길'만 본다) */
+const AI_PATHS = /\/api\/(talk|plan\/chat(\/|$)|plan\/questions|plan\/suggest|agent\/runs$)/;
+async function consentCard(page, width, screen, { decline = false } = {}) {
+  await page.waitForSelector("dialog[data-ai-consent=ask]", { timeout: 15000 }).catch(() => {});
+  if (!(await page.$("dialog[data-ai-consent=ask]"))) { violations.push(`${width}px · ${screen} · 첫 말을 보냈는데 AI 동의 카드가 뜨지 않았어요`); return false; }
+  const leaked = [];
+  const onRequest = request => { if (request.method() !== "GET" && AI_PATHS.test(new URL(request.url()).pathname)) leaked.push(new URL(request.url()).pathname); };
+  page.top.on("request", onRequest);
+  await sleep(600);
+  const filled = await page.evaluate(`["to", "country", "items"].map(key => (document.querySelector("dialog[data-ai-consent] [data-ai-consent-" + key + "]")?.textContent || "").trim().length > 1)`).catch(() => []);
+  if (!filled.length || filled.includes(false)) violations.push(`${width}px · ${screen} · 동의 카드에 받는 곳 · 나라 · 항목이 비었어요`);
+  await check(page, `${screen}(AI 동의 카드)`, width);
+  if (decline) {
+    await page.evaluate(`document.querySelector("[data-ai-consent-decline]")?.click()`); await sleep(700);
+    if (!(await page.$("dialog[data-ai-consent=declined]"))) violations.push(`${width}px · ${screen} · [동의하지 않음] 뒤에 'AI 없이 할 수 있어요' 안내가 없어요`);
+    else await check(page, `${screen}(AI 동의 안 함)`, width);
+    await page.evaluate(`document.querySelector("[data-ai-consent-close]")?.click()`); await sleep(1200);
+  } else {
+    await page.evaluate(`document.querySelector("[data-ai-consent-agree]")?.click()`);
+    let closed = false;
+    for (let i = 0; i < 20 && !closed; i++) { await sleep(500); closed = await page.evaluate(`!document.querySelector("dialog[data-ai-consent]")?.open`).catch(() => false); }
+    if (!closed) violations.push(`${width}px · ${screen} · [동의하고 시작]을 눌러도 카드가 닫히지 않았어요`);
+  }
+  page.top.off("request", onRequest);
+  // 카드가 떠 있던 동안(동의 전) AI 길 요청은 0 — 동의했으면 그 뒤에 나간 것만 있다
+  if (decline && leaked.length) violations.push(`${width}px · ${screen} · 동의하지 않았는데 AI 길 요청이 나갔어요(${leaked.join(", ")})`);
+  return true;
+}
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox", "--lang=ko-KR", "--disable-dev-shm-usage"] });
 try {
@@ -233,6 +265,8 @@ try {
     await sleep(2500);
     const box = await page.$("textarea");
     if (box) { await box.click(); await box.type("아파트 단지 상가에서 혼자 수제 도시락 가게를 열고 싶어요. 도시락 하나 8,000원에 포장으로만 팔아요.", { delay: 2 }); await check(page, "대화(첫 말 입력)", width); await page.keyboard.press("Enter"); await clickText(page, "보내기"); }
+    // 규칙 ⑥ — 첫 말은 AI 로 가기 전에 동의 카드를 띄운다. 동의하면 쓴 말이 그대로 간다
+    if (box) await consentCard(page, width, "대화(첫 말)");
     await sleep(8000);
     await check(page, "대화(질문)", width);
     // 규칙 ④ 의 기준 — 기존 채팅의 생김새(빈 입력창일 때). 뒤의 자율 채팅 장면이 이 값과 견준다
@@ -358,6 +392,12 @@ try {
         await talkSay("아파트 단지 상가에서 혼자 수제 도시락 가게를 열고 싶어요. 도시락 하나 8,000원에 포장으로만 팔아요.");
         await talkCheck("자율 채팅(빈 화면 · 입력)");
         await talkSend();
+        /*
+         * 규칙 ⑥ — 375px: 다른 계정(syn-1)이라 다시 묻는다(같은 기기에서 계정을 바꾸면 다시 묻는다).
+         * 1440px: 같은 계정이 375px(다른 기기)에서 이미 동의했다 — 계정 기록으로 다시 묻지 않아야 한다.
+         */
+        if (mobile) await consentCard(page, width, "자율 채팅(첫 말)");
+        else { await sleep(2500); if (await page.$("dialog[data-ai-consent=ask]")) violations.push(`${width}px · 자율 채팅(첫 말) · 다른 기기에서 이미 동의한 계정인데 다시 물었어요`); }
         await page.waitForSelector("[data-talk-choices] button", { timeout: 30000 }).catch(() => {});
         if (!(await page.$("[data-talk-choices] button"))) violations.push(`${width}px · 자율 채팅(질문) · 첫 말 뒤에 질문과 보기 칩이 나오지 않았어요`);
         // 규칙 ④ — 기존 채팅과 같은 생김새(빈 입력창일 때 잰다)
@@ -384,6 +424,23 @@ try {
         await sleep(2500);
         if (!(await page.$("[data-talk-sheet]"))) violations.push(`${width}px · 자율 채팅(시트) · [열기]를 눌러도 시트가 열리지 않았어요`);
         await talkCheck("자율 채팅(결과물 시트)");
+        /*
+         * 규칙 ⑥ — 철회 · 거부. 설정의 철회와 같은 길(DELETE /api/consent/ai)로 철회하면 다시 묻고, [동의하지 않음]을 눌러도 화면이 깨지지 않는다(입력창이 열려 있다).
+         */
+        const withdrawn = await page.evaluate(`fetch("/api/consent/ai", { method: "DELETE" }).then(r => r.status)`).catch(() => 0);
+        if (withdrawn !== 200) violations.push(`${width}px · 자율 채팅(동의 철회) · 철회가 되지 않았어요(${withdrawn})`);
+        await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
+        if (await page.$("[data-talk-composer] textarea")) {
+          await talkSay("철회한 뒤 보낸 말이에요"); await talkSend();
+          if (await consentCard(page, width, "자율 채팅(철회 뒤)", { decline: true })) {
+            const problem = await composer();
+            if (problem) violations.push(`${width}px · 자율 채팅(동의 안 함 뒤) · ${problem}`);
+            await check(page, "자율 채팅(동의 안 함 뒤)", width);
+          }
+          // 다음 장면을 위해 다시 동의해 둔다
+          await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }))`).catch(() => {});
+        }
       }
     }
     /*
@@ -421,6 +478,8 @@ try {
         if (await page.evaluate(`document.querySelector("[data-my-erase]")?.querySelectorAll("a, button:not([data-my-soon])").length`)) violations.push(`${width}px · 내 설정 · 본인 정보 지우기에 준비 중 줄 말고 누를 것이 있어요(아직 지우는 길이 없어요)`);
         /* 죽은 줄 없음(scripts/settings-menu.test.ts 의 화면 쪽) — 주소 줄은 열어 보면 화면이 뜨고, 준비 중 줄은 누르면 '준비 중이에요. 지금은 …'이 보인다 */
         const rowLinks = await page.evaluate(`[...new Set([...document.querySelectorAll("[data-my-row]")].map(a => a.getAttribute("href")))]`);
+        /* AI 국외 이전 동의 줄 — 개인정보 · 보안 묶음 안에서 표(PRIVACY_ROWS)로 그리고, 철회 · 다시 동의 단추가 보인다 */
+        if (!(await page.waitForFunction(`!!document.querySelector("[data-my-section=privacy] [data-my-control=ai-consent] button")`, { timeout: 10000 }).then(() => true).catch(() => false))) violations.push(`${width}px · 내 설정 · 개인정보 · 보안에 AI 동의 철회 줄이 없어요`);
         if (rowLinks.length < 8) violations.push(`${width}px · 내 설정 · 메뉴 줄이 ${rowLinks.length}개뿐이에요(8개 이상이어야 해요)`);
         for (const href of rowLinks) {
           const status = await page.evaluate(`fetch(${JSON.stringify(href)}, { credentials: "include", redirect: "follow" }).then(res => res.status).catch(() => 0)`);
