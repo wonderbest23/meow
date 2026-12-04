@@ -192,6 +192,8 @@ export function evaluatePlatformLaunchReadiness(
 export type LegalDocumentType = "business" | "privacy" | "ai" | "terms" | "refund";
 
 export type LegalSection = {
+  /** 바로 가기 자리(#id) — 동의 카드의 '자세히 보기'가 이 절로 온다 */
+  id?: string;
   title: string;
   paragraphs?: string[];
   items?: string[];
@@ -289,6 +291,69 @@ const COUNTRY_NAMES: Record<string, string> = {
 export function countryNamesKo(value: string): string {
   const names = value.split(/\s*[,·/]\s*/).map((part) => part.trim()).filter(Boolean).map((part) => COUNTRY_NAMES[part.toLowerCase()] ?? part);
   return [...new Set(names)].join(", ");
+}
+
+/*
+ * AI 국외 이전 고지 — 한 자료(2026-12-04). 첫 대화 전 동의 카드(components/ai-consent)와 '인공지능 및 국외 처리 안내' 3절,
+ * 개인정보처리방침 5절(국외 이전)의 AI 줄이 모두 이 자료에서 나온다. 카드와 방침이 어긋나지 않게 문구를 여기서만 고친다.
+ * 문구를 바꾸면 lib/consent/ai-routes.ts 의 AI_CONSENT_VERSION 을 올린다(손님에게 다시 묻는다) — 규칙 시험 scripts/ai-transfer-consent.test.ts 가 지문으로 막는다.
+ *
+ * 받는 곳은 운영에서 손님 자료가 실제로 갈 수 있는 업체를 모두 적는다(코드 근거):
+ *   Anthropic — 기본 글쓰기 · 대화 · 대행(lib/llm/config.ts singleTextProvider · resolveTextLLMConfig, lib/talk/server.ts, lib/agent/run/claude-brain.ts)
+ *   OpenAI   — Anthropic 호출이 실패할 때의 대체(lib/llm/complete.ts envAlternate — 운영에 OPENAI_API_KEY 가 있다, 2026-12-04 비밀값 이름으로 확인),
+ *              LLM_TEXT_PROVIDER=openai 로 바꾸거나 Anthropic 열쇠가 없으면 기본 글쓰기 · 교차 다듬기(lib/llm/config.ts). 로고 그림(/api/brand)은 운영에서 닫혀 있다
+ * 나라는 업체마다 이 표에 적은 확인된 값만 쓴다. 비어 있으면 규칙 시험이 떨어진다(빈 칸을 기본값으로 채우지 않는다).
+ */
+export const AI_TRANSFER_POLICY_HREF = "/ai-notice#ai-transfer";
+export const AI_TRANSFER_AGENT_ITEMS = "대화 내용, 맡긴 일의 목표, 신청서에 넣을 사업 정보, 작업 중 서버 브라우저 화면 그림(그 사이트 화면에 보이는 이용자 정보 포함, 본인확인 정보를 넣은 화면은 제외)";
+export const AI_TRANSFER_AGENT_PURPOSE = "대화 답변과 대행 중 다음 동작 고르기";
+export const AI_TRANSFER_WORK_SERVER = { to: "오늘창업 작업 서버(대행 기능의 서버 브라우저)", country: "대한민국 서울", line: "국외 이전이 아니에요. 대행할 때 사이트를 여는 서버예요." } as const;
+/** 업체 표 — 받는 곳 · 나라 · 연락처 · 이 업체로 가는 경우. 나라는 확인된 값만(빈 칸 금지) */
+export const AI_TRANSFER_RECIPIENTS = [
+  { id: "anthropic", to: "Anthropic, PBC", country: "미국", contact: "privacy@anthropic.com(국내대리인 Anthropic Korea, Limited, 02-734-0940, anthropic_privacy@kimchang.com)", when: "기본 글쓰기 · 대화 · 대행" },
+  { id: "openai", to: "OpenAI, L.L.C.", country: "미국", contact: "dsar@openai.com", when: "Anthropic 호출이 실패할 때 대신 글쓰기 · 조사" },
+] as const;
+/** 동의하지 않아도 AI 없이 할 수 있는 것 — 카드의 '동의하지 않음' 안내 */
+export const AI_FREE_ACTIONS: readonly string[] = [
+  "내 사업 정보와 계획서 글을 직접 쓰고 고치기",
+  "이미 만든 계획서 · 홈페이지 보기와 내려받기",
+  "결제 · 환불 · 계정 관리와 고객센터 문의",
+];
+export type AiTransferRow = { id: string; to: string; country: string; contact: string; when: string; items: string; purpose: string; retention: string };
+export type AiTransferNotice = { rows: AiTransferRow[]; workServer: typeof AI_TRANSFER_WORK_SERVER; refusal: string; freeActions: readonly string[]; policyHref: string };
+
+export function aiTransferNotice(settings: PlatformLegalSettings): AiTransferNotice {
+  const items = `${settings.overseasTransferredData}. 대화 · 대행을 쓰면 ${AI_TRANSFER_AGENT_ITEMS}`;
+  const purpose = `${settings.overseasPurpose}, ${AI_TRANSFER_AGENT_PURPOSE}`;
+  return {
+    rows: AI_TRANSFER_RECIPIENTS.map((vendor) => ({ ...vendor, items, purpose, retention: settings.overseasRetention })),
+    workServer: AI_TRANSFER_WORK_SERVER,
+    refusal: settings.overseasRefusalImpact,
+    freeActions: AI_FREE_ACTIONS,
+    policyHref: AI_TRANSFER_POLICY_HREF,
+  };
+}
+
+/** 처리방침에 쓰는 줄 — 카드와 같은 자료에서 */
+export function aiTransferPolicyLines(settings: PlatformLegalSettings): { overview: string; detail: string[] } {
+  const notice = aiTransferNotice(settings);
+  return {
+    overview: `인공지능(${notice.rows.map((row) => `${row.to}: ${row.when}`).join(" / ")}): 국가 ${[...new Set(notice.rows.map((row) => row.country))].join(", ")} / 항목·시기·보관 기준과 연락처는 ‘인공지능 및 국외 처리 안내’에서 확인할 수 있습니다.`,
+    detail: [
+      ...notice.rows.flatMap((row) => [
+        `이전받는 자: ${row.to} — ${row.when}`,
+        `연락처: ${row.contact}`,
+        `처리 국가: ${row.country}`,
+      ]),
+      `이전 항목: ${notice.rows[0]?.items ?? ""}`,
+      `목적: ${notice.rows[0]?.purpose ?? ""}`,
+      `시기와 방법: ${settings.overseasTimingAndMethod}`,
+      `보관 기준: ${notice.rows[0]?.retention ?? ""}`,
+      `${notice.workServer.to}: ${notice.workServer.country} — ${notice.workServer.line}`,
+      "동의: 처음 AI 기능을 쓰기 전에 화면에서 따로 동의를 받으며, 동의 전에는 어떤 내용도 인공지능 사업자에게 보내지 않습니다. 동의는 ‘내 설정’에서 언제든 철회할 수 있고, 철회하면 진행 중인 대행 작업도 멈춥니다.",
+      `거부 방법과 영향: ${settings.overseasRefusalImpact}`,
+    ],
+  };
 }
 
 /** 도로명 주소의 건물번호 앞 띄어쓰기 — '독막로6길9' → '독막로6길 9'(도로명 주소 표기). 이미 띄어 쓴 주소는 그대로 */
@@ -397,7 +462,7 @@ function overseasTransferItems(settings: PlatformLegalSettings) {
     "Cloudflare, Inc.(도메인 등록, privacyquestions@cloudflare.com) / 국가: 미국 / 항목: .com 도메인 구매 시 명의자 이름·이메일·휴대폰·주소 / 시기·방법: 도메인 구매 결제 직후 암호화된 통신망으로 등록 요청 / 목적: 이용자 명의 도메인 등록·관리와 등록기관의 법정 의무 이행 / 보유: 도메인 등록 기간과 등록기관이 정한 기간",
     "Google LLC(Google Play 결제 확인) / 국가: 미국 / 항목: 안드로이드 앱에서 결제한 상품 번호와 구매 토큰 / 시기·방법: 앱 안 결제 직후 암호화된 통신망으로 결제 내역 조회와 사용 처리 요청 / 목적: 결제 확인과 상품 제공 / 보유: Google Play 결제 기록 보관 기준에 따름",
     "Resend, Inc.(support@resend.com) / 국가: 미국 / 항목: 받는 사람 이메일, 메일 본문(결제·서비스 안내, 홈페이지 문의 알림) / 시기·방법: 메일 발송 시 암호화된 통신망으로 전송 / 목적: 서비스 이메일 발송 / 보유: 발송 기록 확인에 필요한 기간",
-    `Anthropic·OpenAI(인공지능 생성): 국가 ${shown(countryNamesKo(settings.overseasCountries), "운영 중인 Anthropic·OpenAI 계정의 실제 처리 지역 확인 후 입력")} / 항목·시기·보관 기준과 연락처는 ‘인공지능 및 국외 처리 안내’에서 확인할 수 있습니다.`,
+    aiTransferPolicyLines(settings).overview,
     "국외 이전을 원하지 않으면 회원 탈퇴나 해당 기능 미사용으로 이전을 거부할 수 있습니다. 다만 Supabase·Cloudflare는 서비스 운영에 꼭 필요하므로 거부하면 서비스를 이용할 수 없고, 인공지능 생성을 거부하면 맞춤 문장·이미지 생성이 제한됩니다.",
   ];
 }
@@ -525,17 +590,10 @@ function aiDocument(settings: PlatformLegalSettings): LegalDocument {
         ],
       },
       {
+        id: "ai-transfer",
         title: "3. 인공지능 국외 처리",
-        items: [
-          `이전받는 자: ${shown(settings.overseasRecipient)}`,
-          "연락처: Anthropic privacy@anthropic.com(국내대리인 Anthropic Korea, Limited, 02-734-0940, anthropic_privacy@kimchang.com) / OpenAI dsar@openai.com",
-          `처리 국가: ${shown(countryNamesKo(settings.overseasCountries), "운영 중인 Anthropic·OpenAI 계정의 실제 처리 지역 확인 후 입력")}`,
-          `이전 항목: ${settings.overseasTransferredData}`,
-          `목적: ${settings.overseasPurpose}`,
-          `시기와 방법: ${settings.overseasTimingAndMethod}`,
-          `보관 기준: ${settings.overseasRetention}`,
-          `거부 방법과 영향: ${settings.overseasRefusalImpact}`,
-        ],
+        // 첫 대화 전 동의 카드와 같은 자료(aiTransferNotice) — 받는 곳 · 나라 · 항목 · 목적 · 보관을 여기서 다시 쓰지 않는다
+        items: aiTransferPolicyLines(settings).detail,
       },
       {
         title: "4. 민감정보 입력 금지",

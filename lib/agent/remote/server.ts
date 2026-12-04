@@ -8,6 +8,8 @@ import { loadPlanState } from "../../plan-builder/plan-server-store";
 import { checkRateLimit } from "../../rate-limit";
 import { syntheticPreviewEnabled } from "../../synthetic-preview";
 import { noticeHandleFor } from "./notices";
+import { accountConsentStore } from "../../consent/ai-consent-server";
+import { rememberConsentRun } from "../../consent/ai-consent-service";
 import { autonomyStore } from "../../prefs/autonomy-server";
 import { MemorySealedStore, SupabaseSealedStore, type SealedStore } from "../vault-sealed/store";
 import type { AgentDeps, AgentIdentity, AgentResult } from "./service";
@@ -28,7 +30,9 @@ export const agentDeps: AgentDeps = {
   isOperator: (email) => isEditorPreviewAccount(email),
   vaultStore: () => agentVaultStore(),
   noticeHandle: (userId, owner) => noticeHandleFor(userId, owner),
-  // '어디까지 알아서 할까요' — 계정에 묶인 쿠키(lib/prefs/autonomy-server.ts). 요청 안에서만 읽힌다(밖이면 오류 → 기본 단계)
+  // AI 동의 철회 때 멈출 작업 — 계정의 동의 기록에 작업 번호를 남긴다
+  onRunStarted: (identity, runId) => rememberConsentRun(accountConsentStore(), identity.userId, runId),
+  // '어디까지 알아서 할까요' — 운영 표 account_prefs, 표가 없으면 계정에 묶인 쿠키(lib/prefs/autonomy-server.ts · autonomy-db.ts). 둘 다 못 읽으면 기본 단계
   readAutonomy: (ownerHash) => autonomyStore().read(ownerHash),
   async loadPlan(ownerHash, planId) {
     const state = await loadPlanState(ownerHash);

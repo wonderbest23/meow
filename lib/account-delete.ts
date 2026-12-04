@@ -1,5 +1,8 @@
 import { createServerAuthClient } from "./account-auth";
+import { AGENT_RUNNER_KEY_ENV } from "./agent/remote/config";
+import { ownerAlias, usableRunnerKey } from "./agent/remote/token";
 import { removeAgentVaultFor } from "./agent/vault-api";
+import { removeAgentWorkRows } from "./agent/work-rows-delete";
 import { SupabaseSealedStore } from "./agent/vault-sealed/store";
 import { hashIdentityToken, userProjectToken } from "./identity-tokens";
 import { getServerSupabase } from "./persistence";
@@ -9,12 +12,13 @@ import { removeTalkHistoryRows } from "./talk/history-supabase";
 /**
  * 회원 탈퇴 — 개인정보처리방침의 기준을 그대로 따른다.
  *
- * 지우는 것: 로그인 계정, 플랜(답변·본문), 프로젝트, 상담 내역, 추천 선호, 실행형 에이전트 금고(저장한 사이트 로그인 상태).
+ * 지우는 것: 로그인 계정, 플랜(답변·본문), 프로젝트, 상담 내역, 추천 선호, 실행형 에이전트 금고(저장한 사이트 로그인 상태),
+ *   실행형 에이전트 계정별 표 6개(자율 단계 · 서류 상황판 · 작업 알림 4개 — lib/agent/work-rows-delete.ts).
  * 남기는 것: 결제·환불 기록 — 전자상거래법상 보존 의무가 있어 삭제할 수 없다.
  *   대신 계정 식별자(owner_id)를 끊어 사람과 연결되지 않게 분리한다.
  */
 export interface AccountDeleteResult {
-  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number };
+  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentWork?: Record<string, number> };
   keptForLegalRetention: { paymentOrders: number; refundRequests: number };
 }
 
@@ -73,6 +77,10 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
 
     // 3-3) 실행형 에이전트 금고 — 저장한 사이트 로그인 상태(암호문 줄)를 실제로 지운다. 실패해도 탈퇴는 이어진다(남은 줄은 쓰지 않으면 보관 기간 뒤 지워진다)
     result.deleted.agentVault = await removeAgentVaultFor(userId, new SupabaseSealedStore(supabase)).catch((error) => { console.error("[account-delete] agent vault delete failed", error instanceof Error ? error.message : "unknown"); return 0; });
+
+    // 3-4) 실행형 에이전트 계정별 표 6개 — 자율 단계 · 서류 상황판(계정 해시) · 작업 알림(작업 서버 가명, 열쇠가 없으면 보낸 적이 없다). 실패하면 던진다
+    const runnerKey = process.env[AGENT_RUNNER_KEY_ENV]?.trim();
+    result.deleted.agentWork = await removeAgentWorkRows(supabase, { ownerHash, alias: usableRunnerKey(runnerKey) ? await ownerAlias(runnerKey, userId) : null });
 
     // 4) 추천 선호
     const prefs = checked(await supabase.from("opportunity_preferences").delete({ count: "exact" }).eq("owner_id", userId), "opportunity_preferences");
