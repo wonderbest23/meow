@@ -88,7 +88,7 @@ rule("3) 모르는 번호 · 빈 번호는 무시 · task 없는 주소는 그�
   assert.equal(kept.url(), "/plan/talk?planId=p1&new=1#end", "planId · new · 해시는 남긴다");
 });
 
-rule("4) Talk.tsx — 처음 열 때 다른 주소 바꾸기보다 먼저 꺼내고, 입력창 초안으로만 넣는다(저절로 보내지 않는다 — 피클 open_character_room_with_draft)", () => {
+rule("4) Talk.tsx — 처음 열 때 다른 주소 바꾸기보다 먼저 꺼내고, 입력창 초안으로만 넣는다(저절로 보내지 않는다 — 참고 앱 open_character_room_with_draft)", () => {
   const talk = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
   assert.match(talk, /import \{ takeTalkOpen \} from "..\/..\/..\/lib\/talk\/explore-start"/, "같은 함수를 쓴다");
   assert.ok(!/exploreSentence|params\.get\("task"\)/.test(talk), "화면이 주소의 task 를 직접 읽지 않는다");
