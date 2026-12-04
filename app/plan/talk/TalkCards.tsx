@@ -21,6 +21,7 @@ import { TalkCallCard, type CallSave } from "./TalkCall";
 import { TalkScheduleCard } from "./TalkScheduleCard";
 import { TalkPushAsk } from "./TalkPushAsk";
 import { ArtifactCard } from "./ArtifactCard";
+import { TalkNoticeSync } from "./TalkNoticeSync";
 import styles from "./talk.module.css";
 
 /*
@@ -70,7 +71,7 @@ export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, on
   // 서류 카드도 지난 것은 접힌 한 줄(일 · 값 요약 카드와 같은 규칙 — 마지막 하나만 살아 있다)
   if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={`준비 ${card.card.ready}/${card.card.total}`} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
   // 서버 작업이 시작된 일 카드 아래 — 처음 한 번 브라우저 알림 켜기 질문(TalkPushAsk — 꺼져 있으면 아무것도 안 그림)
-  if (card.kind === "work") return <><WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} />{live && card.runId && !card.outcome ? <TalkPushAsk /> : null}</>;
+  if (card.kind === "work") return <><WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} />{live && card.runId && !card.outcome ? <><TalkPushAsk /><TalkNoticeSync runId={card.runId} /></> : null}</>;
   return <ValuesCard card={card} live={live} onOpen={onOpen} />;
 }
 

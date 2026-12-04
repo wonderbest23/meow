@@ -3,14 +3,16 @@ import { inQuietHours } from "../notify-work/rules";
 import type { ActivityRow } from "../schedule/notices";
 import { webPushChannel, pushToDevices, type WebPushChannelDeps } from "./channel";
 import { pushDevicesServer } from "./logout";
-import { pushMessage, vapidConfig, webPushEnabled } from "./web-push";
+import { pushMessage, vapidConfig, webPushEnabled, type PushDeviceTarget } from "./web-push";
+import { announcementMessage, clearMessage, memoryDismissStore, supabaseDismissStore, type Announcement, type DismissStore } from "./notice-sync";
+import { getServerSupabase } from "../persistence";
 
 /*
  * 웹 푸시의 서버 쪽 연결(서버 전용) — 작업 알림의 web_push 길 · 예약 작업 알림. 기기 저장 · 로그아웃 때 지우기는 lib/push/logout.ts.
  * 스위치 WEB_PUSH_ENABLED="1" + VAPID 열쇠가 있을 때만 보낸다(둘 중 하나라도 없으면 'not_ready' — 메일은 그대로).
  */
 function channelDeps(): WebPushChannelDeps {
-  return { enabled: webPushEnabled(), config: vapidConfig(), disable: (deviceId, why) => pushDevicesServer().disable(deviceId, why, new Date()) };
+  return { enabled: webPushEnabled(), config: vapidConfig(), disable: (deviceId, why) => pushDevicesServer().disable(deviceId, why, new Date()), dismissed: (ids, slot) => dismissStoreServer().dismissed(ids, slot, new Date()) };
 }
 /** 작업 알림(lib/agent/remote/notices.ts)이 끼우는 web_push 길 */
 export const webPushChannelServer = (): WorkChannel => webPushChannel(channelDeps());
@@ -25,4 +27,27 @@ export async function pushActivity(row: ActivityRow, userId: string, now = Date.
   const target = await webPushTarget(userId);
   if (!target.webPush) return { status: "no_target" as const };
   return pushToDevices(target.webPush as never, (_device, account) => pushMessage({ account, kind: "schedule", tag: `schedule:${row.runId ?? row.id}`, stamp: Date.parse(row.createdAt) || now, title: row.title, body: row.line, deeplink: row.href, silent: inQuietHours(now) }), channelDeps());
+}
+
+/* ── 알림 남은 규칙(lib/push/notice-sync.ts)의 서버 쪽 — DB 가 없으면 이 서버의 메모리 ── */
+const syncMemory = globalThis as typeof globalThis & { __pushDismiss?: DismissStore };
+export function dismissStoreServer(): DismissStore {
+  const db = getServerSupabase();
+  return db ? supabaseDismissStore(db) : (syncMemory.__pushDismiss ??= memoryDismissStore());
+}
+/** 그 계정의 켜진 기기들에 지우기 신호 — except: 지금 연 기기(그 기기는 화면이 스스로 닫는다) */
+export async function pushClear(userId: string, tag: string, except?: string | null) {
+  const target = await webPushTarget(userId);
+  const devices = ((target.webPush ?? []) as PushDeviceTarget[]).filter((device) => device.deviceId !== except);
+  if (!devices.length) return { status: "no_target" as const };
+  return pushToDevices(devices, (_device, account) => clearMessage(account, tag), channelDeps());
+}
+/** 운영자 공지 한 통을 한 계정의 기기들에 — 광고는 #644 의 동의(push_promo_consent)를 읽어 잇기 전까지 보내지 않는다 */
+export async function pushAnnouncement(userId: string, item: Announcement, now = Date.now()) {
+  const target = await webPushTarget(userId);
+  if (!target.webPush) return { status: "no_target" as const };
+  const adConsent = false;
+  const probe = announcementMessage(item, { account: "probe", adConsent, now });
+  if (!probe) return { status: "not_for_this" as const };
+  return pushToDevices(target.webPush as never, (_device, account) => announcementMessage(item, { account, adConsent, now })!, channelDeps());
 }

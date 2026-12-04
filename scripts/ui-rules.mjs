@@ -1492,7 +1492,7 @@ try {
           if (!/^준비 중이에요\. 지금은 /.test(await page.evaluate(`document.querySelector("[data-my-soon-note=${id}]")?.textContent ?? ""`))) violations.push(`${at}px · 내 설정 · 준비 중 줄 '${id}'을 눌러도 '준비 중이에요. 지금은 …'이 안 보여요`);
         }
         await check(page, "내 설정(준비 중 줄 연 뒤)", at);
-        if (!/^\/plan\/agent\/connections/.test(await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`))) violations.push(`${at}px · 내 설정 · 연결 카드가 '앱 · 서비스 연결' 화면으로 가지 않아요`);
+        if (await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`) !== "/plan/my/apps") violations.push(`${at}px · 내 설정 · 연결 카드가 '앱 · 서비스 연결' 화면으로 가지 않아요`);
         for (const [row, sub] of [["autonomy", "/plan/my/autonomy"], ["alerts", "/plan/my/alerts"]]) if (await page.evaluate(`document.querySelector("[data-my-row=${row}]")?.getAttribute("href")`) !== sub) violations.push(`${at}px · 내 설정 · '${row}' 줄이 하위 화면(${sub})으로 가지 않아요`);
       }
 

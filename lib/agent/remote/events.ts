@@ -1,4 +1,5 @@
 import { fromRunState, type RunLike } from "../../notify-work/content";
+import { siteHostOf } from "../run/end-lines";
 import type { DispatchDeps, DispatchResult } from "../../notify-work/dispatch";
 import { dispatchWorkNotice } from "../../notify-work/dispatch";
 import { isWatching } from "../../notify-work/rules";
@@ -16,6 +17,7 @@ import { ownerAlias, runnerKeyMatches } from "./token";
  *
  * 받는 것: { owner, notify(봉인된 표), seenAt(손님 화면이 마지막으로 붙어 있던 시각 · 없으면 null), state(작업 상태 — 글 없이) }.
  * 작업 서버는 화면 글(걸음 글 · 넘김 안내 · 결과 요약)을 보내지 않는다. 와도 여기서 지운다 — 메일에는 어차피 표의 문구만 실린다.
+ * 예외 둘(기기 알림 본문 한 줄): 실패 · 멈춤의 끝 문장(알림이 plainLine 으로 거른다) · 사이트 이름(호스트만).
  * 같은 상태가 두 번 와도 번호(stamp)가 같아 한 번만 간다(dispatch 의 advance). 진행 중 상태는 메일로 가지 않는다(channels 의 canProgress).
  */
 const RUN_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -66,7 +68,7 @@ export async function handleRunEvent(input: { key: string | null; runId: string;
   const userId = await openNoticeHandle(deps.handleSecret, body.notify, body.owner);
   if (!userId || (await ownerAlias(deps.runnerKey, userId)) !== body.owner) return NOT_FOUND;
   const seenAt = typeof body.seenAt === "number" && Number.isFinite(body.seenAt) ? body.seenAt : null;
-  const result = await (deps.dispatch ?? dispatchWorkNotice)(fromRunState(run, body.owner), deps.dispatchDeps(userId, seenAt), { route: body.notify as string });
+  const result = await (deps.dispatch ?? dispatchWorkNotice)(fromRunState(run, body.owner, { siteName: siteHostOf(isObject(body.state) ? body.state.site : null) }), deps.dispatchDeps(userId, seenAt), { route: body.notify as string });
   if (deps.afterDispatch) await deps.afterDispatch().catch(() => {});
   return { status: 200, body: { ok: true }, result };
 }

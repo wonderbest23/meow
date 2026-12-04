@@ -1,5 +1,5 @@
 import type { ChannelTarget, SendResult, WorkChannel } from "../notify-work/channels";
-import type { WorkNotice } from "../notify-work/content";
+import { NOTICE_TONE, deviceBody, type WorkNotice } from "../notify-work/content";
 import { noticeViolations } from "../notify-work/rules";
 import { pushAccount, pushMessage, sendWebPush, type PushDeviceTarget, type PushMessage, type PushSendResult, type VapidConfig } from "./web-push";
 
@@ -14,6 +14,8 @@ export type WebPushChannelDeps = {
   config: VapidConfig | null;
   enabled: boolean;
   disable(deviceId: string, why: string): Promise<void>;
+  /** 손님이 이 자리 알림을 밀어 지운 기기들(48시간 — lib/push/notice-sync.ts). 없으면 모두 보낸다 */
+  dismissed?(deviceIds: readonly string[], slot: string): Promise<Set<string>>;
   fetcher?: typeof fetch;
   now?: () => number;
 };
@@ -36,17 +38,21 @@ export async function pushToDevices(devices: readonly PushDeviceTarget[], build:
 
 /** 작업 알림 한 벌 → 꾸러미 */
 export function workPushMessage(notice: WorkNotice, account: string, contentHidden: boolean, sound: boolean): PushMessage {
-  const detail = !contentHidden && !notice.hidden ? notice.detail : null;
-  return pushMessage({ account, kind: "work", tag: notice.slot, stamp: notice.stamp, title: notice.title, body: detail ? `${notice.line} ${detail}` : notice.line, deeplink: notice.link, silent: !sound });
+  // 본문 한 줄(content.ts deviceBody) · [확인하기] 단추는 사람이 필요할 때만(참고 앱 tone=attention, 명세 04 의 2-5)
+  return pushMessage({ account, kind: "work", tag: notice.slot, stamp: notice.stamp, title: notice.title, body: deviceBody(notice, contentHidden), deeplink: notice.link, silent: !sound, attention: NOTICE_TONE[notice.key].action === "확인하기" });
 }
 
 export function webPushChannel(deps: WebPushChannelDeps): WorkChannel {
   return {
-    id: "web_push", loud: false, canProgress: false, carries: "full", patient: false, wants: "webPush",
+    id: "web_push", loud: false, canProgress: true, carries: "full", patient: false, wants: "webPush",
     ready: () => deps.enabled && Boolean(deps.config),
     async send(notice, target) {
       if (noticeViolations(notice).length) return { status: "failed", retryable: false };
-      return pushToDevices(devicesOf(target), (device, account) => workPushMessage(notice, account, device.contentHidden, notice.sound), deps);
+      const all = devicesOf(target);
+      const gone = deps.dismissed ? await deps.dismissed(all.map((device) => device.deviceId), notice.slot).catch(() => new Set<string>()) : new Set<string>();
+      const devices = all.filter((device) => !gone.has(device.deviceId));
+      if (all.length && !devices.length) return { status: "no_target" };
+      return pushToDevices(devices, (device, account) => workPushMessage(notice, account, device.contentHidden, notice.sound), deps);
     },
   };
 }
