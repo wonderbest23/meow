@@ -59,7 +59,7 @@ async function main() {
           const box = el.getBoundingClientRect();
           if (box.width && (box.right > width + 0.5 || box.left < -0.5)) out.push(`화면 밖으로: ${(el.textContent ?? "").trim().slice(0, 14)}`);
         }
-        const big = document.querySelector("[data-agent-run-card][data-big]");
+        const big = document.querySelector("[data-agent-handover]");
         const box = document.querySelector<HTMLTextAreaElement>("[data-talk-composer] textarea");
         if (!box) out.push("입력창이 없다");
         else if (!big) {
@@ -73,7 +73,7 @@ async function main() {
         }
         if (document.querySelector("dialog[open]")) out.push("팝업(dialog)이 떠 있다");
         for (const card of document.querySelectorAll("[data-talk-card]:not([data-running])")) { const buttons = [...card.querySelectorAll("button, a")].filter((el) => el.getBoundingClientRect().width > 0); if (buttons.length > 1) out.push(`카드에 단추가 ${buttons.length}개: ${(card.textContent ?? "").slice(0, 12)}`); for (const button of buttons) if (button.getBoundingClientRect().height < 36) out.push(`단추 높이 ${button.getBoundingClientRect().height}px`); }
-        const run = document.querySelector("[data-agent-run-card][data-layout=inline]:not([data-big])");
+        const run = document.querySelector("[data-agent-run-card][data-layout=inline]:not([data-full])");
         if (run) { const footer = [...run.querySelectorAll("footer button")].filter((el) => el.getBoundingClientRect().width > 0); if (footer.length > 1) out.push(`작업 카드 주 단추가 ${footer.length}개`); const kids = [...run.children].map((el) => el.getBoundingClientRect()).filter((rect) => rect.height > 0); kids.forEach((rect, index) => { if (index && rect.top < kids[index - 1].bottom - 0.5) out.push("작업 카드 안 요소가 겹침"); }); }
         return out;
       }, width);
@@ -193,14 +193,15 @@ async function main() {
     assert.ok(again.open && again.bottom <= again.composerTop + 1 && again.bottom > H * 0.5, "사람 차례가 되면 다시 펼쳐지고 그 카드가 보이게 스크롤된다");
     assert.equal(await page.$eval("[data-agent-run-card] [data-agent-run-guide] p", (el) => el.textContent), "내용을 확인하고 직접 제출해 주세요");
     await check(page, "09-inline-browser-submit");
-    // [크게 보기]는 선택 — 화면 전체로 키웠다가 돌아온다(dialog 아님)
+    // [크게 보기]는 선택 — 넘겨받기 전체 화면(화면 실측 2-9)을 열었다가 ← 로 돌아온다(dialog 아님). 전체 화면 안 손짓은 scripts/agent-remote-preview/handover-shots.ts
     await page.$eval("[data-agent-run-big]", (el) => (el as HTMLElement).click()); await sleep(400);
-    assert.ok(await page.$eval("[data-agent-run-card]", (el) => { const box = el.getBoundingClientRect(); return el.hasAttribute("data-big") && box.width >= innerWidth - 1 && box.height >= innerHeight - 1 && !document.querySelector("dialog[open]"); }), "크게 보기는 같은 카드를 화면 전체로");
+    assert.ok(await page.$eval("[data-agent-handover]", (el) => { const box = el.getBoundingClientRect(); return box.width >= innerWidth - 1 && box.height >= innerHeight - 1 && !document.querySelector("dialog[open]"); }), "크게 보기는 넘겨받기 전체 화면");
     await check(page, "09b-big-view");
+    await page.$eval("[data-handover=back]", (el) => (el as HTMLElement).click()); await sleep(400);
+    assert.equal(await page.$("[data-agent-handover]"), null, "← 로 대화에 돌아온다");
     await tapInScreen(page, (label, kind) => kind === "button" && label === "제출");
     await sleep(700);
     assert.equal(runner.inner.fake!.submissions.length, 1, "손님이 카드 안에서 제출을 눌렀다");
-    await page.$eval("[data-agent-run-big]", (el) => (el as HTMLElement).click()); await sleep(300);
     await clickText(page, "다 했어요", "[data-agent-run-card]");
     await waitStatus(page, "done"); await sleep(800);
     assert.ok((await page.$eval("[data-agent-run-card]", (el) => el.textContent ?? "")).includes(runner.inner.fake!.submissions[0].receipt), "접수 번호가 완료 카드에 남는다");

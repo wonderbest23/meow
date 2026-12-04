@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { findRecipe } from "../../lib/agent/recipes";
+import { parseHumanInput } from "../../lib/agent/remote/input";
 import { AgentRun, type RunLimits } from "../../lib/agent/run/runner";
 import { cleanAnswer } from "../../lib/agent/run/requests";
 import { createScriptedBrain, scriptFor } from "../../lib/agent/run/scripted-brain";
@@ -103,14 +104,9 @@ export async function startRunner(options: RunnerOptions = {}) {
   const safeCustomer = (value: unknown) => (typeof value === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(value) ? value : "demo-customer");
 
   /** 비율 좌표(0~1)를 화면 픽셀로 — 모양이 틀린 입력은 버린다 */
-  function toHumanInput(body: Record<string, unknown>, size: { width: number; height: number }): HumanInput | null {
-    const unit = (value: unknown) => (typeof value === "number" && value >= 0 && value <= 1 ? value : null);
-    if (body.type === "tap") { const x = unit(body.x), y = unit(body.y); return x === null || y === null ? null : { type: "tap", x: Math.round(x * size.width), y: Math.round(y * size.height) }; }
-    if (body.type === "text") return typeof body.text === "string" && body.text.length > 0 && body.text.length <= 200 ? { type: "text", text: body.text } : null;
-    if (body.type === "key") return typeof body.key === "string" && body.key.length <= 20 ? { type: "key", key: body.key } : null;
-    if (body.type === "scroll") { const x = unit(body.x) ?? 0.5, y = unit(body.y) ?? 0.5; const dx = typeof body.dx === "number" && Math.abs(body.dx) <= 5000 ? body.dx : 0; return typeof body.dy === "number" && Math.abs(body.dy) <= 5000 ? { type: "scroll", dy: body.dy, dx, x: Math.round(x * size.width), y: Math.round(y * size.height) } : null; }
-    return null;
-  }
+  /** 넘겨받기 입력 — 작업 서버(server 모드)와 같은 표(lib/agent/remote/input.ts) */
+  function toHumanInput(body: Record<string, unknown>, size: { width: number; height: number }): HumanInput | null { return parseHumanInput(body, size); }
+
 
   const server: Server = createServer(async (req, res) => {
     const origin = req.headers.origin ?? "";

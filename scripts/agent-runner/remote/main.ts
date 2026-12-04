@@ -27,6 +27,8 @@ import { dayLedgers, fileSummaries, pruneLedgers } from "./files";
  */
 
 export const VAULT_API_URL_ENV = "AGENT_VAULT_API_URL";
+/** 손님 기기 → 작업 서버 웹소켓 한 줄의 상한(바이트) */
+export const LIVE_MAX_PAYLOAD = 8192;
 /**
  * 금고 저장소를 만드는 자리 — 갈아 끼우는 곳은 여기 하나다.
  *   AGENT_VAULT_API_URL 이 있으면  오늘창업 서버의 금고 API(예: https://oneulstart.com/api/agent/vault)를 거쳐 운영 DB 에 둔다 — 다시 떠도 남는다.
@@ -166,9 +168,9 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
     ...(vault ? { saveIdentity: async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); } } : {}),
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     ...(events.notify ? { notify: events.notify } : {}),
-    async createDriver({ runId, viewport, onFrame }) {
+    async createDriver({ runId, viewport, onFrame, onGone }) {
       const workspace = await runWorkspace(workRoot, runId);
-      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
+      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, onGone, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
     },
     // 작업 설명서는 참고 메모 — 자유 과제에는 없다(두뇌는 목표와 시작 주소로 돈다)
     createBrain: ({ recipe, allow, start, screen, meter }) => call
@@ -192,7 +194,8 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   });
   server.headersTimeout = 10_000; server.requestTimeout = 15_000; server.keepAliveTimeout = 5_000; server.maxHeadersCount = 60;
 
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
+  // 손님 기기에서 오는 한 줄의 상한 — 붙여넣기 1000자(한글 3바이트) + 모양이 들어가는 크기(lib/agent/remote/input.ts)
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: LIVE_MAX_PAYLOAD, perMessageDeflate: false });
   server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     void (async () => {
       const url = new URL(req.url ?? "/", "http://runner");
@@ -207,8 +210,11 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
             ws.send(JSON.stringify(message));
           },
           close(code, reason) { if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) ws.close(code, reason); },
+          // 이진 그림(frames=bin 을 알린 기기) — 흐름 조절은 core 의 그림 문이 한다(확인 안 된 64KB 넘으면 최신 한 장만)
+          binary(bytes) { if (ws.readyState === ws.OPEN) ws.send(bytes, { binary: true }); },
         };
-        const session = core.attach(auth.runId, auth.exp, sink);
+        const wants = { frames: url.searchParams.get("frames"), view: url.searchParams.get("view") };
+        const session = core.attach(auth.runId, auth.exp, sink, wants.frames === "bin" ? { bin: true, view: wants.view !== "0" } : undefined);
         ws.on("message", (data, isBinary) => {
           if (isBinary) return;
           let parsed: unknown = null;

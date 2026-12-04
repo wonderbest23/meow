@@ -5,7 +5,7 @@ import type { AgentAction, Brain, BrainInput, BrowserDriver, HumanInput, ScreenE
  * 시험용 가짜 브라우저 — 로그인 화면 → 신청서 → 접수 번호 화면으로 된 가짜 사이트를 메모리에서 흉내 낸다.
  * 누가(에이전트 · 손님) 무엇을 했는지 log 에 남겨 시험이 '에이전트는 제출을 누르지 않았다'를 확인한다.
  */
-export type FakeLog = { by: "agent" | "human"; what: "goto" | "click" | "type" | "key" | "scroll" | "select" | "session"; label?: string; text?: string };
+export type FakeLog = { by: "agent" | "human"; what: "goto" | "click" | "type" | "key" | "scroll" | "select" | "session" | "down" | "move" | "up"; label?: string; text?: string };
 export type FakeSiteOptions = {
   host: string;
   /** 신청서 칸 이름 */
@@ -132,9 +132,12 @@ export class FakeSite implements BrowserDriver {
   }
   async human(input: HumanInput) {
     if (input.type === "tap") this.act("human", input.x, input.y);
-    else if (input.type === "text") this.put("human", input.text);
-    else this.log.push({ by: "human", what: input.type === "key" ? "key" : "scroll" });
+    else if (input.type === "text" || input.type === "paste") this.put("human", input.text);
+    else if (input.type === "down" || input.type === "move" || input.type === "up") this.log.push({ by: "human", what: input.type, text: `${input.x},${input.y}` });
+    else this.log.push({ by: "human", what: input.type === "key" ? "key" : "scroll", ...(input.type === "key" && input.mods ? { text: [...input.mods, input.key].join("+") } : {}) });
   }
+  /** 지금 입력 자리가 비밀 칸인가(진짜 드라이버의 focusedSecret 과 같은 약속) — 값은 보지 않는다 */
+  async focusedSecret() { return this.elements().some((el) => el.label === this.focusedLabel && el.inputType === "password"); }
   async exportSession() { return JSON.stringify({ cookie: this.session }); }
   async restoreSession(data: string) { this.log.push({ by: "agent", what: "session" }); if (/sess-/.test(data)) this.loggedIn = true; }
   async close() { this.closed = true; }
