@@ -3,21 +3,27 @@
  * 규칙 시험 ②③ — 화면 규칙(2026-12-02 사장님: "애초에 규칙을 걸면 생기지 않는 문제").
  *   ② 입력칸 글씨는 바탕과 대비가 4.5:1 이상(홈 검은 화면에서 쓴 글이 검게 보였다, #529)
  *   ③ 휴대폰 375px에서 옆으로 넘치는 것이 없다(휴대폰 '이렇게 알아들었어요' 줄이 화면 밖으로, #525)
- *   ④ 자율 채팅(/plan/talk)은 기존 채팅(/plan/studio)과 생김새가 같다 — 가운데 기둥(왼쪽 · 오른쪽 끝) · 입력창 · 말풍선 · AI 답 글자가 같은 값이고,
- *      자율 채팅의 글 · 칩 · 카드 · 입력창은 그 기둥을 넘지 않는다(2026-12-04 사장님: "UIUX가 왜 기존 채팅이랑 달라?")
+ *   ④ (비움) 자율 채팅을 기존 채팅과 같은 생김새로 맞추던 규칙 — 2026-12-04 사장님 지시("추측으로 구현하면 절대 안 돼")로 ⑨ 실측 규칙이 대신한다.
  *   ⑤ 휴대폰 틀(2026-12-04 사장님: "PC버전 다 없애고 … 모바일로 그냥 가자") — 1440px(PC)에서 손님 화면은 맨 위 문서가 틀만 그리고 그 안의 내용 폭이 휴대폰 폭(430px 이하)이며
  *      가로 넘침이 없고, 바깥 주소창이 안쪽 주소와 같다. 375px(휴대폰)에는 틀 · iframe 이 없다. /admin 은 틀이 없다. 다른 출처가 우리 화면을 iframe 에 넣으면 거절된다.
- *      카카오 로그인 단추는 맨 위 창에서 이동한다. 그래서 1440px 의 ②③④ 는 '틀 안 430px' 화면을 본다(lib/client/phone-frame.ts · scripts/phone-frame.test.ts).
+ *      카카오 로그인 단추는 맨 위 창에서 이동한다. 그래서 1440px 의 ②③⑨ 는 '틀 안 430px' 화면을 본다(lib/client/phone-frame.ts · scripts/phone-frame.test.ts).
  *   ⑥ 첫 대화 전 AI 국외 이전 동의 카드(2026-12-04) — 첫 말을 보내면 AI 로 가기 전에 카드가 뜨고, 그동안 AI 길 요청은 나가지 않는다. 375px 넘침 없음.
  *      받는 곳 · 나라 · 항목이 보인다. [동의하지 않음]을 눌러도 화면이 깨지지 않는다(입력창이 남는다). 철회하면 다시 묻는다(scripts/ai-transfer-consent.test.ts 의 화면 쪽).
  *   ⑦ 첫 화면(2026-12-04 참고 사이트 구조) — 바닥글 법정 표기가 펼쳐져 다 보이고, 본문 링크는 열리는 화면 · 있는 구간으로만 가며, 틀 없이 연 1440px 넓은 화면도 넘침이 없다.
  *      배경 값 그대로 · 링크 경로 파일은 scripts/home-landing-rules.test.ts(신뢰성 시험)가 본다.
  *   ⑧ 대화 입구(2026-12-04 사장님: "대화 기능도 API는 다 추가해 놓고 왜 없냐") — 운영자는 /plan 을 처음 열면 대화로 가고 휴대폰 프로필 시트 첫 줄이 '대화', 손님은 /plan · 시트가 그대로(scripts/talk-entry.test.ts 의 화면 쪽).
+ *   ⑨ 자율 채팅(/plan/talk) · 둘러보기 · 내 설정의 틀과 대화 부품은 참고 앱 실측값 그대로(표는 lib/talk/measured.json):
+ *      아래 탭 줄 54 · 아이콘만 · 3칸(고른 칸 #000 / 나머지 #B2B2B2) · 머리줄 44 원 · 로고 원 54 · 새 대화 단추 없음 · AI 말풍선 #F4F4F4 r20 최대 = 화면 − 54 ·
+ *      손님 말풍선 그림자 없음 · 입력창 48 알약 #EAEAEA · 보내기 원 35 은 글이 있을 때만 보낸다 · 대화 안 진행 카드 · '끝났어요' 줄 · [화면 보기] 없음 ·
+ *      보내기 실패(연결 끊김)에 [다시 보내기] 없이 회색 띠 + '전송 안 됨', 연결되면 저절로 보낸다 · 첫 대화는 인사 → 할 수 있는 일 → 자율 단계 선택지(칩 없음).
+ *      '대화' 입구는 한 화면에 한 벌 — 대화 틀(탭 줄 · ☰ 서랍)에는 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 없고, 기존 화면에서는 ⑧ 의 프로필 시트 줄이 입구다.
+ *      375px 에 더해 412px(참고 앱과 같은 폭)에서도 넘침을 본다.
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
  * 위반이 하나라도 있으면 목록을 보이고 1로 끝난다(PR 검사가 막힌다).
  */
+import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
@@ -135,21 +141,92 @@ async function check(page, screen, viewport) {
   for (const item of found) violations.push(`${viewport}px · ${screen} · ${item.rule}: ${item.what} — ${item.detail}`);
 }
 
-/* 규칙 ④ — 채팅 화면의 생김새를 잰다(기둥 끝 · 글자 · 말풍선 · 입력창). 기존 채팅에서 잰 값과 자율 채팅에서 잰 값이 같아야 한다 */
-const LOOK_STUDIO = { me: "[data-coach-message=user]", meText: "[data-coach-message=user] p", ai: "[data-live-reply] > p", composer: 'footer[aria-label="대화 입력창"] form', input: 'footer[aria-label="대화 입력창"] textarea' };
-const LOOK_TALK = { me: "[data-talk-message=user]", meText: "[data-talk-message=user]", ai: "[data-talk-message=assistant] p", composer: "[data-talk-composer]", input: "[data-talk-composer] textarea" };
-const look = (page, selectors) => page.evaluate(`(() => { const out = {}; for (const [key, selector] of Object.entries(${JSON.stringify(selectors)})) { const el = document.querySelector(selector); if (!el) return null; const box = el.getBoundingClientRect(), cs = getComputedStyle(el); out[key] = { left: box.left, right: box.right, height: box.height, size: cs.fontSize, line: cs.lineHeight, weight: cs.fontWeight, color: cs.color, radius: cs.borderTopLeftRadius, pad: cs.paddingTop + " " + cs.paddingRight + " " + cs.paddingBottom + " " + cs.paddingLeft }; } return out; })()`).catch(() => null);
-/** 두 화면에서 잰 값의 다른 점 — [이름, 기존 채팅, 자율 채팅] */
-function lookDiff(studio, talk) {
-  const px = value => Math.round(value * 10) / 10, near = (a, b) => Math.abs(a - b) <= 1;
-  const rows = [
-    ["기둥 왼쪽 끝(AI 답)", px(studio.ai.left), px(talk.ai.left), near], ["기둥 오른쪽 끝(손님 말풍선)", px(studio.me.right), px(talk.me.right), near],
-    ["입력창 왼쪽 끝", px(studio.composer.left), px(talk.composer.left), near], ["입력창 오른쪽 끝", px(studio.composer.right), px(talk.composer.right), near],
-    ["입력창 높이(빈 칸)", px(studio.composer.height), px(talk.composer.height), near], ["입력창 모서리", studio.composer.radius, talk.composer.radius], ["입력칸 글자", `${studio.input.size}/${studio.input.line}`, `${talk.input.size}/${talk.input.line}`],
-    ["손님 말풍선 글자", `${studio.meText.size}/${studio.meText.line}`, `${talk.meText.size}/${talk.meText.line}`], ["손님 말풍선 모서리", studio.me.radius, talk.me.radius], ["손님 말풍선 안쪽 여백", studio.me.pad, talk.me.pad],
-    ["AI 답 글자", `${studio.ai.size}/${studio.ai.line} ${studio.ai.weight}`, `${talk.ai.size}/${talk.ai.line} ${talk.ai.weight}`], ["AI 답 글자색", studio.ai.color, talk.ai.color],
-  ];
-  return rows.filter(([, a, b, same]) => !(same ? same(a, b) : a === b)).map(([name, a, b]) => `${name}: 기존 채팅 ${a} ≠ 자율 채팅 ${b}`);
+/*
+ * 규칙 ⑨ — 자율 채팅 화면의 틀 · 부품을 계산된 값(getComputedStyle · 상자)으로 잰다. 기준은 lib/talk/measured.json(참고 앱 실측). 소스 쪽은 scripts/talk-frame-measured.test.ts.
+ *   screen: talk(대화 — 말풍선 · 입력창까지) · side(둘러보기 · 내 설정 — 틀만)
+ */
+const MEASURED = JSON.parse(readFileSync(new URL("../lib/talk/measured.json", import.meta.url), "utf8"));
+const MEASURE = (screen, current) => `((M, screen, current) => {
+  const out = [], W = innerWidth, near = (a, b, d = 1) => Math.abs(a - b) <= d, cs = el => getComputedStyle(el);
+  const rgb = hex => { const n = parseInt(hex.slice(1), 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
+  const bar = document.querySelector("[data-talk-tabs]");
+  if (!bar) out.push("아래 탭 줄이 없어요");
+  else {
+    const box = bar.getBoundingClientRect(), s = cs(bar), links = [...bar.querySelectorAll("a")];
+    if (!near(box.height, M.tabBar.height)) out.push("탭 줄 높이 " + box.height + " ≠ " + M.tabBar.height);
+    if (s.backgroundColor !== rgb(M.tabBar.background)) out.push("탭 줄 바탕 " + s.backgroundColor + " ≠ 흰색");
+    if (parseFloat(s.borderTopWidth) !== 0 || s.boxShadow !== "none") out.push("탭 줄 위 경계선 · 그림자가 있어요");
+    if (!near(box.bottom, innerHeight)) out.push("탭 줄이 화면 맨 아래가 아니에요(" + Math.round(box.bottom) + ")");
+    if (links.map(a => a.getAttribute("href")).join(" ") !== "/plan/talk /plan/explore /plan/my") out.push("탭 칸이 대화 · 둘러보기 · 내 설정 셋이 아니에요(" + links.map(a => a.getAttribute("href")).join(", ") + ")");
+    for (const a of links) {
+      const r = a.getBoundingClientRect(), svg = a.querySelector("svg"), on = a.getAttribute("aria-current") === "page";
+      if ((a.innerText || "").trim()) out.push("탭에 글자가 있어요(" + a.innerText.trim() + ")");
+      if (!near(r.width, M.tabBar.cell) || !near(r.height, M.tabBar.height)) out.push("탭 칸 " + r.width + "×" + r.height + " ≠ " + M.tabBar.cell + "×" + M.tabBar.height);
+      if (!svg || !near(svg.getBoundingClientRect().width, M.tabBar.icon)) out.push("탭 아이콘이 " + M.tabBar.icon + "px 이 아니에요");
+      if (cs(a).color !== rgb(on ? M.tabBar.on : M.tabBar.off)) out.push((on ? "고른" : "안 고른") + " 탭 색 " + cs(a).color);
+      if (on !== (a.getAttribute("href") === current)) out.push("고른 탭이 지금 화면(" + current + ")이 아니에요");
+    }
+  }
+  const head = document.querySelector("[data-talk-head]"), menu = head?.querySelector("[data-talk-menu-button]"), logo = head?.querySelector("[data-talk-logo]");
+  if (!head || !menu || !logo) out.push("머리줄(☰ 원 · 로고 원)이 없어요");
+  else {
+    if (cs(head).backgroundColor !== "rgba(0, 0, 0, 0)") out.push("머리줄에 막대 바탕이 있어요(" + cs(head).backgroundColor + ")");
+    const m = menu.getBoundingClientRect(), l = logo.getBoundingClientRect();
+    if (!near(m.width, M.frame.button) || !near(m.height, M.frame.button) || !near(m.left, M.frame.side)) out.push("☰ 원 " + m.width + "×" + m.height + " · 왼쪽 " + m.left + " ≠ 44×44 · 16");
+    if (cs(menu).borderTopColor !== rgb(M.frame.buttonBorder)) out.push("☰ 원 테두리 " + cs(menu).borderTopColor);
+    if (!near(l.width, M.frame.logo) || !near(l.left + l.width / 2, W / 2)) out.push("로고 원 " + l.width + " · 가운데에서 " + Math.round(l.left + l.width / 2 - W / 2) + "px");
+  }
+  if (document.querySelector("a[href*='new=1'], [aria-label='새 대화']")) out.push("새 대화 단추가 있어요");
+  // '대화' 입구는 한 화면에 한 벌 — 대화 틀 안에 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 같이 있으면 '대화' 줄이 두 군데(탭 줄 · 프로필 시트)가 된다
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  if ([...document.querySelectorAll("button[aria-label^='프로필 메뉴 열기'], [aria-label='프로필 메뉴 목록']")].some(shown)) out.push("대화 틀에 기존 프로필 메뉴가 있어요('대화' 입구가 두 벌)");
+  // 둘러보기 [시작](/plan/talk?task=)은 입구가 아니다 — 이름이 '대화'인 링크만 센다(서랍은 닫혀 있으면 그리지 않는다)
+  const talkLinks = [...document.querySelectorAll("a[href^='/plan/talk']")].filter(a => shown(a) && !a.closest("[data-talk-tabs]") && (a.innerText || a.getAttribute("aria-label") || "").trim() === "대화");
+  if (talkLinks.length) out.push("탭 줄 밖에 '대화' 링크가 " + talkLinks.length + "개 보여요");
+  if (screen === "talk") {
+    const ai = document.querySelector("[data-talk-message=assistant] [data-talk-bubble]");
+    if (!ai) out.push("AI 말풍선이 없어요");
+    else {
+      const s = cs(ai), r = ai.getBoundingClientRect();
+      if (s.backgroundColor !== rgb(M.bubble.ai)) out.push("AI 말풍선 바탕 " + s.backgroundColor + " ≠ #F4F4F4");
+      if (s.borderTopLeftRadius !== M.bubble.radius + "px") out.push("AI 말풍선 모서리 " + s.borderTopLeftRadius);
+      if (s.boxShadow !== "none" || parseFloat(s.borderTopWidth)) out.push("AI 말풍선에 테두리 · 그림자가 있어요");
+      if (!near(r.left, M.bubble.side)) out.push("AI 말풍선 왼쪽 " + r.left + " ≠ 12");
+      if (r.width > W - M.bubble.side - M.bubble.farSide + 1) out.push("AI 말풍선 폭 " + Math.round(r.width) + " > 화면 − 54(" + (W - 54) + ")");
+      if (s.paddingLeft !== M.bubble.padX + "px" || s.paddingTop !== M.bubble.padY + "px") out.push("AI 말풍선 안쪽 " + s.paddingTop + " " + s.paddingLeft + " ≠ 10 13");
+    }
+    const me = document.querySelector("[data-talk-message=user]");
+    if (me) {
+      const s = cs(me), r = me.getBoundingClientRect();
+      if (s.boxShadow !== "none") out.push("손님 말풍선에 그림자가 있어요(" + s.boxShadow + ")");
+      if (s.borderTopLeftRadius !== M.bubble.radius + "px") out.push("손님 말풍선 모서리 " + s.borderTopLeftRadius);
+      if (!near(r.right, W - M.bubble.side)) out.push("손님 말풍선 오른쪽 " + r.right + " ≠ 화면 − 12");
+      if (r.width > W - M.bubble.side - M.bubble.farSide + 1) out.push("손님 말풍선 폭 " + Math.round(r.width) + " > 화면 − 54");
+    }
+    const composer = document.querySelector("[data-talk-composer]"), send = composer?.querySelector("button[type=submit]"), box = composer?.querySelector("textarea");
+    if (!composer || !send || !box) out.push("입력창이 없어요");
+    else {
+      const s = cs(composer), r = composer.getBoundingClientRect(), b = send.getBoundingClientRect();
+      if (!box.value && !near(r.height, M.input.height)) out.push("빈 입력창 높이 " + r.height + " ≠ 48");
+      if (s.borderTopLeftRadius !== M.input.radius + "px" || s.backgroundColor !== rgb(M.input.background)) out.push("입력창 " + s.borderTopLeftRadius + " · " + s.backgroundColor + " ≠ r24 · #EAEAEA");
+      if (!near(r.left, M.input.side) || !near(r.right, W - M.input.side)) out.push("입력창 좌우 " + r.left + "~" + r.right + " ≠ 16 · 화면 − 16");
+      if (!near(b.width, M.input.circle) || cs(send).backgroundColor !== rgb(M.input.circleColor) || cs(send).borderTopLeftRadius !== "50%") out.push("보내기 원 " + b.width + " · " + cs(send).backgroundColor + " ≠ 35 검정 원");
+      if (!near(W - M.input.side - M.input.circleInset - b.right, 0)) out.push("보내기 원이 입력창 오른쪽 안쪽 6 이 아니에요");
+      if (bar && !near(bar.getBoundingClientRect().top - r.bottom, M.input.toTabBar)) out.push("입력창 → 탭 줄 " + Math.round(bar.getBoundingClientRect().top - r.bottom) + " ≠ 5");
+    }
+    const thread = document.querySelector("[data-talk-thread]");
+    if (thread) {
+      if (thread.querySelector("[data-talk-card=work][data-folded]")) out.push("대화 안에 일 카드의 접힌 줄(끝났어요 · 준비하는 중)이 있어요");
+      if (thread.querySelector("[data-talk-activity], [data-talk-work-line]")) out.push("대화 안에 진행 상태 줄이 있어요(머리줄에만)");
+      if ([...thread.querySelectorAll("button, a")].some(el => /화면 보기|다시 보내기/.test(el.innerText || ""))) out.push("대화 안에 [화면 보기] · [다시 보내기]가 있어요");
+    }
+    if (document.querySelector("[data-talk-head] [data-talk-activity] button")) out.push("상태 한 줄에 단추가 있어요");
+  }
+  return out;
+})(${JSON.stringify(MEASURED)}, ${JSON.stringify(screen)}, ${JSON.stringify(current)})`;
+async function measured(page, width, name, screen = "talk", current = "/plan/talk") {
+  const found = await page.evaluate(MEASURE(screen, current)).catch(error => [`검사 실패 ${String(error).slice(0, 100)}`]);
+  for (const line of found) violations.push(`${width}px · ${name} · 실측: ${line}`);
 }
 
 const norm = `e => (e.innerText || e.getAttribute("aria-label") || "").replace(/[\\u2060\\u200b]/g, "").trim().replace(/\\s+/g, " ")`;
@@ -313,8 +390,6 @@ try {
     if (box) await consentCard(page, width, "대화(첫 말)");
     await sleep(8000);
     await check(page, "대화(질문)", width);
-    // 규칙 ④ 의 기준 — 기존 채팅의 생김새(빈 입력창일 때). 뒤의 자율 채팅 장면이 이 값과 견준다
-    const studioLook = await look(page, LOOK_STUDIO);
     /*
      * 질문 도중 실행 부탁('사업자등록 해 줘') — 답 한 줄과 단추 하나가 뜨고, 서버로 가지 않고, 진행 중이던 질문은 남는다(scripts/agent-chat.test.ts 의 화면 쪽).
      * 이 뒤 반복문이 남은 질문에 계속 답해 사업 방향까지 가야 한다 — 부탁이 흐름을 끊지 않았다는 확인.
@@ -419,22 +494,31 @@ try {
       await check(page, "사무실 주소 찾기(해외 법인 설립)", width);
     } else violations.push(`${width}px · 사무실 주소 찾기 · 검사 못 함: 업체 카드가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
     /*
-     * 자율 채팅(/plan/talk) — 운영자 계정(syn-1 · 미리보기에서만 켜져 있다)으로: 빈 화면 → 첫 말(질문 + 보기 칩) → 작업 카드 → 결과물 시트.
-     * 입력칸 대비 · 375px 넘침에 더해, 장면마다 입력창이 열려 있는지(막히거나 가려지지 않는지) 본다(scripts/talk-screen.test.ts 의 화면 쪽).
+     * 자율 채팅(/plan/talk) — 운영자 계정(syn-1 · 미리보기에서만 켜져 있다)으로: 첫 대화 → 첫 말(질문 + 보기 칩) → 작업 카드 → 결과물 시트 → (휴대폰) 연결 끊김 · 저절로 다시 보내기 → 412px.
+     * 입력칸 대비 · 375px 넘침에 더해, 장면마다 입력창이 열려 있는지(막히거나 가려지지 않는지) · 규칙 ⑨ 실측값을 본다(scripts/talk-screen.test.ts · scripts/talk-frame-measured.test.ts 의 화면 쪽).
      */
     {
       await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk?new=1")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
       await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
       const composer = () => page.evaluate(`(() => { const box = document.querySelector("[data-talk-composer] textarea"), send = document.querySelector("[data-talk-composer] button[type=submit]"); if (!box || !send) return "입력창이 없어요"; if (box.disabled || box.readOnly) return "입력창이 막혀 있어요"; const hit = el => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.bottom <= innerHeight + 1 && top && el.contains(top); }; return hit(box) && hit(send) ? "" : "입력창 · 보내기 단추가 가려져 있어요"; })()`);
-      // 규칙 ④ — 글 · 칩 · 카드는 입력창이 놓인 가운데 기둥을 넘지 않는다(넓은 화면에서도). 결과물 시트는 기둥 밖(옆 창)이라 보지 않는다
-      const column = () => page.evaluate(`(() => { const bar = document.querySelector("[data-talk-composer]"); if (!bar) return []; const edge = bar.getBoundingClientRect(), out = []; for (const el of document.querySelectorAll("[data-talk-message], [data-talk-card], [data-talk-choices], [data-talk-starters], [data-talk-resume], main h1")) { const box = el.getBoundingClientRect(); if (box.width && (box.left < edge.left - 1 || box.right > edge.right + 1)) out.push((el.textContent || "").trim().slice(0, 16) + " — " + Math.round(box.left) + "~" + Math.round(box.right) + "px, 기둥 " + Math.round(edge.left) + "~" + Math.round(edge.right) + "px"); } if (edge.width > 704 + 1) out.push("입력창 폭 " + Math.round(edge.width) + "px > 704px"); return out; })()`).catch(() => []);
-      const talkCheck = async name => { const problem = await composer(); if (problem) violations.push(`${width}px · ${name} · ${problem}`); for (const line of await column()) violations.push(`${width}px · ${name} · 기둥 밖으로: ${line}`); await check(page, name, width); };
+      const talkCheck = async name => { const problem = await composer(); if (problem) violations.push(`${width}px · ${name} · ${problem}`); await check(page, name, width); };
       const talkSay = async text => { const input = await page.$("[data-talk-composer] textarea"); await input.click(); await input.type(text, { delay: 2 }); };
       const talkSend = () => page.evaluate(`document.querySelector("[data-talk-composer] button[type=submit]").click()`);
+      const talkClear = () => page.evaluate(`(() => { const box = document.querySelector("[data-talk-composer] textarea"); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; set.call(box, ""); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      const userCount = () => page.evaluate(`document.querySelectorAll("[data-talk-message=user]").length`);
       if (!(await page.$("[data-talk-composer] textarea"))) violations.push(`${width}px · 자율 채팅 · 검사 못 함: 화면이 열리지 않았어요(${page.url().replace(BASE, "")})`);
       else {
+        // R-FIRST-1 — 첫 대화: 인사 → 할 수 있는 일(AI 말풍선 둘) → 자율 단계 선택지 셋. 빈 화면 칩 없음
+        const opening = await page.evaluate(`({ intro: document.querySelectorAll("[data-talk-intro] [data-talk-bubble]").length, choices: document.querySelectorAll("[data-talk-choice] button").length, starters: !!document.querySelector("[data-talk-starters]") })`);
+        if (opening.intro !== 2 || opening.choices !== 3 || opening.starters) violations.push(`${width}px · 자율 채팅(첫 대화) · 인사 · 할 수 있는 일 · 자율 단계 선택지가 아니에요(${JSON.stringify(opening)})`);
+        await measured(page, width, "자율 채팅(첫 대화)");
+        await talkCheck("자율 채팅(첫 대화)");
+        // R-INPUT-1 — 빈 칸에서 보내기 원을 눌러도 아무것도 보내지 않는다
+        const before = await userCount();
+        await talkSend(); await sleep(400);
+        if (await userCount() !== before) violations.push(`${width}px · 자율 채팅(빈 칸 보내기) · 글이 없는데 보내졌어요`);
         await talkSay("아파트 단지 상가에서 혼자 수제 도시락 가게를 열고 싶어요. 도시락 하나 8,000원에 포장으로만 팔아요.");
-        await talkCheck("자율 채팅(빈 화면 · 입력)");
+        await talkCheck("자율 채팅(입력 중)");
         await talkSend();
         /*
          * 규칙 ⑥ — 375px: 다른 계정(syn-1)이라 다시 묻는다(같은 기기에서 계정을 바꾸면 다시 묻는다).
@@ -444,15 +528,11 @@ try {
         else { await sleep(2500); if (await page.$("dialog[data-ai-consent=ask]")) violations.push(`${width}px · 자율 채팅(첫 말) · 다른 기기에서 이미 동의한 계정인데 다시 물었어요`); }
         await page.waitForSelector("[data-talk-choices] button", { timeout: 30000 }).catch(() => {});
         if (!(await page.$("[data-talk-choices] button"))) violations.push(`${width}px · 자율 채팅(질문) · 첫 말 뒤에 질문과 보기 칩이 나오지 않았어요`);
-        // 규칙 ④ — 기존 채팅과 같은 생김새(빈 입력창일 때 잰다)
-        {
-          const talkLook = await look(page, LOOK_TALK);
-          if (!studioLook || !talkLook) violations.push(`${width}px · 자율 채팅(생김새) · 검사 못 함: ${!studioLook ? "기존 채팅" : "자율 채팅"}에서 말풍선 · AI 답 · 입력창을 찾지 못했어요`);
-          else for (const line of lookDiff(studioLook, talkLook)) violations.push(`${width}px · 자율 채팅(생김새) · ${line}`);
-        }
+        // 규칙 ⑨ — 실측값(빈 입력창일 때 잰다)
+        await measured(page, width, "자율 채팅(대화 중)");
         await talkSay("이 말은 아직 보내지 않은 글이에요");
         await talkCheck("자율 채팅(질문 + 보기 칩)");
-        await page.evaluate(`(() => { const box = document.querySelector("[data-talk-composer] textarea"); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; set.call(box, ""); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+        await talkClear();
         await talkSay("사업자등록 해 줘"); await talkSend();
         await page.waitForSelector("[data-talk-card=task]", { timeout: 30000 }).catch(() => {});
         await sleep(1500);
@@ -468,6 +548,34 @@ try {
         await sleep(2500);
         if (!(await page.$("[data-talk-sheet]"))) violations.push(`${width}px · 자율 채팅(시트) · [열기]를 눌러도 시트가 열리지 않았어요`);
         await talkCheck("자율 채팅(결과물 시트)");
+        await page.evaluate(`document.querySelector("[data-talk-sheet] header button")?.click()`); await sleep(400);
+        /*
+         * R-FAIL-1 — 연결이 끊긴 채 보내면: 말풍선은 남고 아래 '전송 안 됨' · 입력창 위 회색 띠 · [다시 보내기] · 빨간 글 없음. 연결되면 저절로 보내져 띠가 사라진다(휴대폰 폭에서).
+         */
+        if (mobile) {
+          await page.setOfflineMode(true);
+          await talkSay("연결이 끊긴 채 보낸 말이에요"); await talkSend();
+          await page.waitForSelector("[data-talk-band]", { timeout: 10000 }).catch(() => {});
+          const cut = await page.evaluate(`({ band: document.querySelector("[data-talk-band]")?.innerText.trim() ?? "", receipt: [...document.querySelectorAll("[data-talk-receipt]")].at(-1)?.innerText.trim() ?? "", resend: [...document.querySelectorAll("button")].some(b => /다시 보내기/.test(b.innerText)), last: [...document.querySelectorAll("[data-talk-message=user]")].at(-1)?.innerText.trim() ?? "", box: document.querySelector("[data-talk-composer] textarea")?.value ?? "" })`);
+          if (!cut.band) violations.push(`${width}px · 자율 채팅(보내기 실패) · 입력창 위 회색 띠가 없어요`);
+          if (cut.receipt !== "전송 안 됨") violations.push(`${width}px · 자율 채팅(보내기 실패) · 말풍선 아래가 '전송 안 됨'이 아니에요(${cut.receipt})`);
+          if (cut.resend) violations.push(`${width}px · 자율 채팅(보내기 실패) · [다시 보내기] 단추가 있어요(저절로 다시 보내야 해요)`);
+          if (cut.last !== "연결이 끊긴 채 보낸 말이에요" || cut.box) violations.push(`${width}px · 자율 채팅(보내기 실패) · 말풍선이 남지 않았거나 입력창에 글이 되돌아왔어요(${cut.last} · ${cut.box})`);
+          await check(page, "자율 채팅(보내기 실패)", width);
+          await page.setOfflineMode(false);
+          const resent = await page.waitForFunction(`!document.querySelector("[data-talk-band]") && [...document.querySelectorAll("[data-talk-receipt]")].every(el => el.innerText.trim() !== "전송 안 됨")`, { timeout: 20000 }).then(() => true).catch(() => false);
+          if (!resent) violations.push(`${width}px · 자율 채팅(보내기 실패) · 연결이 돌아와도 저절로 보내지지 않았어요`);
+          await page.waitForFunction(`!document.querySelector("[data-talk-typing]")`, { timeout: 20000 }).catch(() => {});
+          await sleep(800);
+        }
+        // 412px — 참고 앱 캡처와 같은 폭(1080 / 2.625). 휴대폰 폭에서만(1440 은 틀 안 430)
+        if (mobile) {
+          await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(800);
+          await measured(page, 412, "자율 채팅(412 · 대화 중)");
+          { const problem = await composer(); if (problem) violations.push(`412px · 자율 채팅(412 · 대화 중) · ${problem}`); }
+          await check(page, "자율 채팅(412 · 대화 중)", 412);
+          await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(500);
+        }
         /*
          * 규칙 ⑥ — 철회 · 거부. 설정의 철회와 같은 길(DELETE /api/consent/ai)로 철회하면 다시 묻고, [동의하지 않음]을 눌러도 화면이 깨지지 않는다(입력창이 열려 있다).
          */
@@ -539,6 +647,8 @@ try {
       if (!(await page.$("[data-explore-task]"))) violations.push(`${width}px · 둘러보기 · 검사 못 함: 일감 목록이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
       else {
         await check(page, "둘러보기(추천)", width);
+        await measured(page, width, "둘러보기", "side", "/plan/explore");
+        if (mobile) { await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(600); await check(page, "둘러보기(412)", 412); await measured(page, 412, "둘러보기(412)", "side", "/plan/explore"); await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(400); }
         await page.evaluate(() => document.querySelector("[data-explore-chip=all]")?.click()); await sleep(300);
         const cards = await page.evaluate(`[...document.querySelectorAll("[data-explore-task]")].map(card => ({ id: card.getAttribute("data-explore-task"), state: card.getAttribute("data-state"), links: [...card.querySelectorAll("a")].map(a => a.getAttribute("href")), buttons: card.querySelectorAll("button").length, text: card.innerText }))`);
         if (cards.length < 24) violations.push(`${width}px · 둘러보기(전체) · 일감이 ${cards.length}개뿐이에요(24개 이상이어야 해요)`);
@@ -631,6 +741,8 @@ try {
       if (!(await page.$("[data-my-autonomy]"))) violations.push(`${width}px · 내 설정 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
       else {
         await check(page, "내 설정", width);
+        await measured(page, width, "내 설정", "side", "/plan/my");
+        if (mobile) { await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(600); await check(page, "내 설정(412)", 412); await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(400); }
         const level = () => page.evaluate(`document.querySelector("[data-my-autonomy]")?.getAttribute("data-my-autonomy")`);
         const pick = async id => { await page.evaluate(`document.querySelector("[data-autonomy-option=${id}] input")?.click()`); await page.waitForFunction(`!document.querySelector("[data-my-autonomy]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-autonomy] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {}); };
         const sections = await page.evaluate(`[...document.querySelectorAll("[data-my-section]")].map(el => el.getAttribute("data-my-section"))`);
@@ -682,4 +794,4 @@ try {
 
 console.log(`본 화면: ${seenScreens.join(", ")}`);
 if (violations.length) { console.error(`화면 규칙 위반 ${violations.length}개:\n  ${violations.join("\n  ")}`); process.exit(1); }
-console.log("ui rules: 대비 · 휴대폰 폭 넘침 · 자율 채팅 생김새 · 휴대폰 틀 위반 없음");
+console.log("ui rules: 대비 · 휴대폰 폭 넘침(375 · 412) · 자율 채팅 실측 · 휴대폰 틀 위반 없음");

@@ -113,9 +113,10 @@ async function main() {
 
     // ── 운영자 계정 · 375px — 처음부터 끝까지 ──
     const page = await open("syn-1", "/plan/talk?new=1");
-    await until("빈 화면", () => page.$("[data-talk=empty] h1"));
-    assert.equal(await page.$eval("[data-talk=empty] h1", (el) => el.textContent), "어떤 사업을 하고 싶으세요? 대충 말해도 돼요.");
-    assert.equal((await page.$$("[data-talk-starters] button")).length, 4, "예시 칩 네 개");
+    // 첫 대화(참고 앱 실측 3-12) — 빈 화면 · 예시 칩 대신 인사 · 할 수 있는 일 · 자율 단계 선택지
+    await until("첫 대화", () => page.$("[data-talk-choice] button"));
+    assert.equal((await page.$$("[data-talk-intro] [data-talk-bubble]")).length, 2, "인사 · 할 수 있는 일");
+    assert.equal((await page.$$("[data-talk-choice] button")).length, 3, "자율 단계 세 개");
     await check(page, "01-empty");
 
     // 사업을 한 문장으로 — 답을 기다리는 동안에도 입력창이 열려 있고, 보낸 말은 줄을 선다

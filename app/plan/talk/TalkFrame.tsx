@@ -1,42 +1,50 @@
 "use client";
 
-import type { ReactNode } from "react";
-import Link from "next/link";
-import { LayoutGrid, Menu, SquarePen } from "lucide-react";
-import BusinessAppChrome, { type ChromeMenu } from "../BusinessAppChrome";
-import frame from "../chat/page.module.css";
-import studio from "../studio/Studio.module.css";
-import styles from "./talk.module.css";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { TalkDrawer, TalkTabBar, type TalkTabId } from "./TalkNav";
+import { TALK_PARTNER } from "./talk-partner";
+import styles from "./frame.module.css";
+
+export { TALK_PARTNER };
 
 /*
- * 자율 채팅의 화면 틀 — 기존 채팅(/plan/studio 의 한 칸 대화)과 같은 것을 그대로 쓴다(2026-12-04 사장님: "UIUX가 왜 기존 채팅이랑 달라?").
- *   바깥 틀 · 왼쪽 좁은 줄(메뉴 · 새 대화 · 내 사업) · 둥근 판 · 그라데이션 배경 · 메뉴 서랍: BusinessAppChrome(showRail=false · hero · rail)
- *   머리줄: 작업실 머리줄의 모양(Studio.module.css) — PC 는 48px 막대, 휴대폰은 44 원 단추 · 이름 알약 · 44 원 단추.
- *           가운데는 사업 이름이 아니라 대화 상대 이름(TALK_PARTNER) + 그 아래 상태 한 줄(status — 생각하는 중 · 웹 둘러보는 중 …). 상태 한 줄은 휴대폰 머리줄에만 둔다(손님 화면은 늘 휴대폰 폭 — 15장 휴대폰 틀. 같은 줄이 둘 생기지 않게).
- *           근거: 피클은 사업에 묶인 방이 아니라 비서와의 대화이고, 상태 한 줄은 머리줄의 이름 바로 아래에 뜬다(명세 01 §2-3 실제 흐름 [확인]). 사업 이름은 서랍 · 내 사업에 남는다.
- * 진짜 화면(Talk) · 들어가는 동안(loading) · 로그인 안내(TalkLogin)가 같은 틀을 쓴다.
+ * 자율 채팅 · 둘러보기 · 내 설정의 화면 틀 — 참고 앱 실측(10 문서 2-1 공통 틀 · 2-3 서랍 · 3-1 상태 한 줄)대로 다시 만들었다(2026-12-04 사장님: "레이아웃도 그대로 따라가고, 없는 건 냅두고").
+ *   머리줄  떠 있는 ☰ 원(서랍) · 가운데 로고 원 + 이름 알약(상태가 있으면 두 줄 — 이름 아래 회색 한 줄) · 위 100 흐림. 오른쪽 단추 · 새로 시작하는 단추는 없다
+ *   아래    탭 줄(대화 · 둘러보기 · 내 설정 — 아이콘만)
+ *   서랍    탭 목록 + 우리에게만 있는 화면(내 사업 · 계획서 · 홈페이지)
+ * 값은 frame.module.css 머리 주석 · lib/talk/measured.json. 이름은 사업 이름이 아니라 대화 상대 이름(TALK_PARTNER — 우리 이름 · 우리 로고).
+ * 진짜 화면(Talk) · 들어가는 동안(loading) · 로그인 안내(TalkLogin) · 둘러보기 · 내 설정(components/talk-side-screen.tsx)이 같은 틀을 쓴다.
+ * 규칙 시험: scripts/talk-frame-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑨
  */
-/** 머리줄 가운데의 대화 상대 이름 — 우리 서비스 이름(남의 캐릭터 이름 · 그림을 쓰지 않는다) */
-export const TALK_PARTNER = "오늘창업";
-export function TalkFrame({ title, state, sheet, busy, status, children }: { title: string; state: "empty" | "thread" | "loading" | "login"; sheet?: boolean; busy?: boolean; /** 이름 아래 상태 한 줄(없으면 이름만) */ status?: ReactNode; children?: ReactNode }) {
-  const rail = (menu: ChromeMenu) => <>
-    {menu.button(studio.tool, 16)}
-    <a className={studio.tool} href="/plan/talk?new=1" aria-label="새 대화" title="새 대화"><SquarePen aria-hidden="true" /></a>
-    <Link className={studio.tool} href="/plan?view=all" aria-label="내 사업" title="내 사업"><LayoutGrid aria-hidden="true" /></Link>
-  </>;
-  const bar = () => <>
-    <header className={`${studio.topBar} ${styles.wideHead}`} data-focus="">
-      <div className={studio.chatHead}><p className={`${studio.bizName} ${styles.wideName}`}><span className={studio.bizTitle}>{TALK_PARTNER}</span></p></div>
+const TAB_OF: Record<string, TalkTabId> = { "/plan/talk": "talk", "/plan/explore": "explore", "/plan/my": "my" };
+
+export function TalkFrame({ title, state, sheet, busy, status, planId, background, children }: {
+  /** 이 화면의 이름(문서 제목 · 낭독용) — 머리줄에는 대화 상대 이름이 놓인다 */
+  title: string; state: "empty" | "thread" | "loading" | "login"; sheet?: boolean; busy?: boolean;
+  /** 이름 아래 상태 한 줄(없으면 이름만) */ status?: ReactNode;
+  /** 지금 대화의 사업 — 서랍의 계획서 · 홈페이지 줄 */ planId?: string | null;
+  /** 화면 바탕(위 흐림도 이 색) — 기본 흰색 */ background?: string;
+  children?: ReactNode;
+}) {
+  const path = (usePathname() || "").replace(/\/$/, "");
+  const current = TAB_OF[path] ?? null;
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => { setDrawer(false); }, [path]);
+  return <main className={styles.page} data-talk={state} data-talk-frame="" data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} style={background ? { "--talk-bg": background } as CSSProperties : undefined}>
+    <div className={styles.body} inert={drawer}>{children}</div>
+    <div className={styles.fade} aria-hidden="true" />
+    <header className={styles.head} data-talk-head="" inert={drawer}>
+      <button type="button" className={styles.round} aria-label="메뉴 열기" aria-expanded={drawer} aria-haspopup="dialog" onClick={() => setDrawer(true)} data-talk-menu-button="">
+        {/* 줄 두 개(참고 앱의 ☰ 은 두 줄) */}
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 9h14M5 15h14" /></svg>
+      </button>
+      <div className={styles.who}>
+        <span className={styles.logo} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span>
+        <p className={styles.pill} data-status={status ? "" : undefined}><b>{TALK_PARTNER}</b>{status}</p>
+      </div>
     </header>
-    <header className={`${studio.mHead} ${styles.narrowHead}`} data-focus="">
-      <Link href="/plan" className={studio.round44} aria-label="내 사업"><Menu aria-hidden="true" /></Link>
-      <p className={`${studio.namePill} ${styles.narrowName}`} data-status={status ? "" : undefined}><span className={studio.bizTitle}>{TALK_PARTNER}</span>{status}</p>
-      <a href="/plan/talk?new=1" className={studio.round44} aria-label="새 대화"><SquarePen aria-hidden="true" /></a>
-    </header>
-  </>;
-  return <main className={`${frame.page} ${styles.page}`} data-talk={state} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined}>
-    <BusinessAppChrome title={title} showRail={false} hero rail={rail} backHref="/plan" active="talk" topBar={bar}>
-      <div className={styles.body}>{children}</div>
-    </BusinessAppChrome>
+    <TalkTabBar current={current} />
+    <TalkDrawer open={drawer} current={current} planId={planId} onClose={() => setDrawer(false)} />
   </main>;
 }

@@ -289,9 +289,10 @@ assert.match(read("components/ai-consent/AiConsentRow.tsx"), /method: "DELETE"/)
 assert.ok(!/isOperator|operator/i.test(read("lib/consent/ai-consent-gate.ts")), "운영자 예외가 있으면 안 돼요");
 // 쓴 말 보존 — 동의하지 않아 보내지 않은 말(둘러보기 [시작]으로 넘어온 문장 포함)은 입력창으로 돌아온다
 const talk = read("app/plan/talk/Talk.tsx");
-// 동의 안 함/필요 답(403)은 '보내지 못함'과 같은 길(unsent)로 간다 — 말풍선에 까닭 + [다시 보내기], 쓴 말은 입력창으로(입력창이 비어 있을 때)
-assert.match(talk, /if \(said\.report\) fail\([^)]*\); else unsent\(body\?\.error\?\.message/, "자율 채팅이 거절 답을 '보내지 못함'(쓴 말 보존) 길로 보내지 않아요");
-assert.match(talk, /const unsent = [\s\S]{0,400}setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\)/, "보내지 못한 말을 입력창으로 돌려놓지 않아요");
+// 동의 안 함/필요 답(403 · 까닭 있음)은 거절 길(refused)로 간다 — 말풍선을 거두고 까닭은 입력창 위 띠, 쓴 말은 입력창으로(입력창이 비어 있을 때). 저절로 다시 보내지 않는다
+assert.match(talk, /const why = body\?\.error\?\.message;\s*if \(said\.report\) fail\([^)]*\); else if \(why\) refused\(why\);/, "자율 채팅이 거절 답을 거절(쓴 말 보존) 길로 보내지 않아요");
+assert.match(talk, /const refused = [\s\S]{0,400}setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\)/, "보내지 못한 말을 입력창으로 돌려놓지 않아요");
+assert.ok(!/const refused = \(why: string\) => \{[^}]*pending\.current\.add/.test(talk), "거절된 말을 저절로 다시 보내면 안 돼요");
 // 둘러보기 [시작] · 사례 문장은 보내지 않고 입력창 초안으로 — 동의 전에는 아무것도 나가지 않고, 거절해도 초안이 남는다
 assert.match(talk, /const opened = takeTalkOpen\(window\);\s*\n\s*if \(opened\.draft\) setDraft\(opened\.draft\)/, "둘러보기 문장이 입력창 초안으로 들어가지 않아요");
 console.log("f) 미들웨어 · 모든 화면 카드 · 설정 철회 줄 · 운영자 예외 없음");
