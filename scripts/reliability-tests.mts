@@ -100,6 +100,7 @@ suites.push("voice-core");
 suites.push("notify-work");
 suites.push("explore-tasks", "prefs-autonomy");
 suites.push("work-parts");
+suites.push("talk-explore-start", "talk-work-tool");
 suites.push("agent-general", "talk-general");
 suites.push("agent-autonomy");
 suites.push("phone-frame");
