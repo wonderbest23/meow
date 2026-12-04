@@ -15,7 +15,10 @@
 .stage { position: absolute; inset: 0; }
 .box { position: absolute; overflow: hidden; touch-action: none; }
 .media { position: absolute; left: 0; top: 0; display: block; max-width: none; transform-origin: 0 0; pointer-events: none; }
-.media:not([src]) { visibility: hidden; }
+img.media:not([src]) { visibility: hidden; }
+/* 실시간 영상(WebRTC)은 그림 위에 겹친다 — 영상이 섰을 때만 보인다(안 서면 그림 그대로) */
+video.media { object-fit: fill; }
+video.media:not([data-on]) { visibility: hidden; }
 .cursor { position: absolute; width: 12px; height: 19px; margin: 0; pointer-events: none; }
 .cursor[data-pressing] { transform: scale(.9); transform-origin: 0 0; }
 
