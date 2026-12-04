@@ -6,6 +6,8 @@ import type { TalkMessage } from "./protocol";
  * 서버 작업은 멈추지 않는다 — 지워지는 말 안에 일 카드가 있으면 확인 문구에 그 사실을 넣는다(작업을 없는 일처럼 보이게 하지 않는다).
  * 결과 차례(숨은 말)는 고를 수 없다. 규칙 시험: scripts/talk-send.test.ts
  */
+/** 확인창 제목(가운데 창 — 참고 앱 실측 3-8) · 본문은 confirm */
+export const REWIND_TITLE = "여기로 되돌릴까요?";
 export type Rewind = { kept: TalkMessage[]; dropped: number; work: boolean; confirm: string };
 
 export function rewindTo(messages: TalkMessage[], id: string): Rewind | null {
@@ -15,6 +17,6 @@ export function rewindTo(messages: TalkMessage[], id: string): Rewind | null {
   const after = messages.slice(index + 1);
   if (!after.length) return null;
   const work = after.some((message) => message.cards?.some((card) => (card.kind === "work" && card.runId) || card.kind === "task"));
-  const confirm = `이 말 뒤의 대화를 지울까요?${work ? " 시작한 일은 되돌려지지 않고 서버에서 계속돼요." : ""}`;
+  const confirm = `이 말 뒤의 대화가 지워져요.${work ? " 시작한 일은 되돌려지지 않고 서버에서 계속돼요." : ""}`;
   return { kept: messages.slice(0, index + 1), dropped: after.length, work, confirm };
 }

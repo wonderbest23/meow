@@ -1,0 +1,24 @@
+import type { TalkMessage } from "./protocol";
+
+/*
+ * 첫 대화 — 빈 화면 · 예시 칩 대신 대화 맨 처음에 AI 말풍선 둘과 자율 단계 선택지를 둔다(참고 앱 실측 3-12 · 규칙 R-FIRST-1).
+ *   1) 인사 + '말만 하면 직접 일하는 대리인' 한 문장
+ *   2) '몇 가지 알려 드릴게요' + 글머리 목록 3개 — 우리가 지금 실제로 하는 일만(사이트 일 대행 · 사업 방향과 계획서 · 서류 묶음)
+ *   3) 선택지 '어디까지 알아서 할까요' + 세 단계(app/plan/talk/TalkFirst.tsx — 내 설정과 같은 표 lib/prefs/autonomy.ts)
+ * 문구는 우리 말로 지었다(참고 앱 문구를 옮기지 않는다 — 역할만 같다). 이 말은 AI 가 만든 것이 아니라 화면이 넣는 고정 글이다.
+ * 대화 기록(이 기기)에 함께 적혀 새로 열어도 맨 위에 남는다. 화면이 AI 에게 보내는 지난 대화에서는 빼므로(isIntro) AI 가 받는 내용은 전과 같다.
+ */
+export const INTRO_IDS = ["intro-hello", "intro-can"] as const;
+export const INTRO_TEXTS = [
+  "안녕하세요, 오늘창업이에요. 말씀만 하시면 창업에 필요한 일을 제가 직접 해 드려요.",
+  "몇 가지 알려 드릴게요.\n• 사이트에서 할 일은 제 컴퓨터로 대신 해요. 본인 인증만 직접 해 주세요.\n• 사업 방향을 함께 정하고 사업계획서를 만들어요.\n• 필요한 서류를 챙겨 한 번에 묶어 드려요.",
+] as const;
+export const INTRO_QUESTION = "어디까지 알아서 할까요?";
+
+export function introMessages(now: number): TalkMessage[] {
+  return INTRO_IDS.map((id, index) => ({ id, role: "assistant" as const, text: INTRO_TEXTS[index], at: now + index }));
+}
+/** 선택지에서 고른 단계가 손님 말풍선으로 남을 때의 번호 — AI 에게 보내지 않는다 */
+export const INTRO_PICK_ID = "intro-pick";
+/** 첫 대화의 고정 글 · 고른 단계 — 지난 대화(AI 에게 보내는 것)에서 뺀다 */
+export const isIntro = (id: string) => id === INTRO_PICK_ID || (INTRO_IDS as readonly string[]).includes(id);

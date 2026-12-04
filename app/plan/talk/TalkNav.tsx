@@ -1,0 +1,61 @@
+"use client";
+
+import Link from "next/link";
+import { FileText, Globe, LayoutGrid } from "lucide-react";
+import { useDialogFocus } from "../../../components/use-dialog-focus";
+import { TALK_PARTNER } from "./talk-partner";
+import styles from "./frame.module.css";
+
+/*
+ * 아래 탭 줄 · ☰ 서랍 — 참고 앱 실측(10 문서 2-1 · 2-3, 값은 lib/talk/measured.json · frame.module.css).
+ *   탭 줄  우리에 있는 주 화면 셋만(대화 · 둘러보기 · 내 설정). 참고 앱의 사람 · 보관함은 우리에 없어 만들지 않는다.
+ *          아이콘만(글자 없음 — 이름은 aria-label), 고른 칸은 검정 채운 아이콘 · 나머지는 회색 선 아이콘. 아이콘은 직접 그렸다(남의 아이콘을 쓰지 않는다).
+ *   서랍   탭 목록이 먼저(고른 줄 회색 바탕). 새로 시작하기 · 대화 목록은 없다 — 대화는 하나로 이어진다.
+ *          우리에게만 있는 화면(내 사업 · 사업계획서 · 홈페이지)은 그 아래 묶음으로 — 계획서 · 홈페이지는 지금 대화의 사업이 있을 때만.
+ * 규칙 시험: scripts/talk-frame-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑨
+ */
+export const TALK_TABS = [
+  { id: "talk", label: "대화", href: "/plan/talk" },
+  { id: "explore", label: "둘러보기", href: "/plan/explore" },
+  { id: "my", label: "내 설정", href: "/plan/my" },
+] as const;
+export type TalkTabId = (typeof TALK_TABS)[number]["id"];
+
+/** 탭 아이콘 — 24 칸에 그린 선 아이콘. 고른 칸(on)은 같은 모양을 채운다 */
+function TabIcon({ id, on }: { id: TalkTabId; on: boolean }) {
+  const common = { viewBox: "0 0 24 24", "aria-hidden": true, fill: on ? "currentColor" : "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  if (id === "talk") return <svg {...common}><path d="M12 3.5c4.97 0 9 3.36 9 7.5s-4.03 7.5-9 7.5c-.93 0-1.83-.12-2.67-.33L4.5 20l1.2-3.6C4.03 15.03 3 13.1 3 11c0-4.14 4.03-7.5 9-7.5z" /></svg>;
+  if (id === "explore") return <svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5z" fill={on ? "#ffffff" : "none"} stroke={on ? "#ffffff" : "currentColor"} /></svg>;
+  return <svg {...common}><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.7-3.6 3.8-5.8 7.5-5.8s6.8 2.2 7.5 5.8z" /></svg>;
+}
+
+export function TalkTabBar({ current }: { current: TalkTabId | null }) {
+  return <nav className={styles.tabs} aria-label="아래 메뉴" data-talk-tabs="">
+    {TALK_TABS.map((tab) => { const on = tab.id === current; return <Link key={tab.id} href={tab.href} className={styles.tab} aria-label={tab.label} aria-current={on ? "page" : undefined}>
+      <TabIcon id={tab.id} on={on} />
+    </Link>; })}
+  </nav>;
+}
+
+/** ☰ 서랍 — 화면을 덮는 창(초점은 서랍 안에서만 돈다 · Esc · 막을 누르면 닫힌다) */
+export function TalkDrawer({ open, current, planId, onClose }: { open: boolean; current: TalkTabId | null; planId?: string | null; onClose(): void }) {
+  const ref = useDialogFocus<HTMLElement>(open, { onEscape: onClose, initialFocus: (): HTMLElement | null => document.querySelector<HTMLElement>("[data-talk-drawer] a[aria-current]") });
+  if (!open) return null;
+  const query = planId ? `?planId=${encodeURIComponent(planId)}` : "";
+  return <>
+    <button type="button" className={styles.drawerScrim} aria-label="메뉴 닫기" onClick={onClose} />
+    <aside ref={ref} className={styles.drawer} role="dialog" aria-modal="true" aria-label="메뉴" data-talk-drawer="" onClickCapture={(event) => { if ((event.target as Element).closest("a[href]")) onClose(); }}>
+      {/* 이름 오른쪽(참고 앱의 검색 자리)은 비워 둔다 — 우리에 검색이 없다. 닫기는 막 누르기 · Esc */}
+      <div className={styles.drawerHead}><strong className={styles.drawerTitle}>{TALK_PARTNER}</strong></div>
+      <nav className={styles.drawerList} aria-label="화면">
+        {TALK_TABS.map((tab) => <Link key={tab.id} href={tab.href} className={styles.drawerRow} aria-current={tab.id === current ? "page" : undefined}><TabIcon id={tab.id} on={false} />{tab.label}</Link>)}
+      </nav>
+      <p className={styles.drawerLabel}>내 사업</p>
+      <nav className={styles.drawerList} aria-label="내 사업">
+        <Link href="/plan?view=all" className={styles.drawerRow}><LayoutGrid aria-hidden="true" />사업 목록</Link>
+        {planId && <Link href={`/plan/document${query}`} className={styles.drawerRow}><FileText aria-hidden="true" />사업계획서</Link>}
+        {planId && <Link href={`/plan/homepage${query}`} className={styles.drawerRow}><Globe aria-hidden="true" />홈페이지</Link>}
+      </nav>
+    </aside>
+  </>;
+}
