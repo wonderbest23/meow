@@ -112,7 +112,7 @@ async function main() {
     assert.equal(TALK_ATTACH.count, 20);
     assert.deepEqual(parseTalkAttachments(Array.from({ length: 21 }, () => image)), { ok: false, why: "count" });
     assert.deepEqual(parseTalkAttachments([{ name: "a.exe", mediaType: "application/x-msdownload", data: b64("x") }]), { ok: false, why: "type" });
-    assert.deepEqual(parseTalkAttachments([{ name: "v.mp4", mediaType: "video/mp4", data: b64("x") }]), { ok: false, why: "type" }, "동영상은 받지 않는다(AI 가 못 읽는다)");
+    assert.deepEqual(parseTalkAttachments([{ name: "v.mp4", mediaType: "video/mp4", data: b64("x") }]), { ok: false, why: "type" }, "서버는 동영상 파일을 받지 않는다 — 기기가 장면 사진으로 바꿔 보낸다(talk-extras-2)");
     assert.deepEqual(parseTalkAttachments([{ ...image, kind: "file" }]), { ok: false, why: "type" }, "종류와 형식이 맞아야");
     const big = "A".repeat(Math.ceil((TALK_ATTACH.fileBytes + 10) * 4 / 3 / 4) * 4);
     assert.deepEqual(parseTalkAttachments([{ name: "big.pdf", mediaType: "application/pdf", data: big }]), { ok: false, why: "size" });
@@ -175,11 +175,11 @@ async function main() {
     assert.match(read("lib/talk/tools.ts"), /the founder pastes or attaches \(a screenshot, photo or file\)/);
   });
 
-  await rule("b) 첨부 상자 — 실측 3-11 줄 순서(사진 · 동영상 / 카메라 / 파일 / 연결된 앱) · 형식 제한 · 운영자만 · 미리보기 · 말풍선 모양이 오기 전에는 앞 세 줄을 그리지 않는다", () => {
+  await rule("b) 첨부 상자 — 실측 3-11 줄 순서(사진 · 동영상 / 카메라 / 파일 / 연결된 앱) · 형식 제한 · 운영자만(스위치)", () => {
     const menu = read("app/plan/talk/TalkAttachMenu.tsx");
     const rows = [...menu.matchAll(/data-talk-attach-row="(\w+)">.*?<\/span>([^<]+)<\/(?:button|Link)>/g)].map((hit) => hit[2]);
     assert.deepEqual(rows, M.attach.rows, "줄 글 · 순서");
-    assert.match(menu, /accept=\{TALK_IMAGE_ACCEPT\} multiple/); assert.match(menu, /capture="environment"/); assert.match(menu, /accept=\{TALK_FILE_ACCEPT\} multiple/);
+    assert.match(menu, /accept=\{`\$\{TALK_IMAGE_ACCEPT\},\$\{TALK_VIDEO_ACCEPT\}`\} multiple/); assert.match(menu, /capture="environment"/); assert.match(menu, /accept=\{TALK_FILE_ACCEPT\} multiple/);
     assert.match(menu, /const open = ATTACH_READY && pickable;/);
     assert.match(read("app/plan/talk/Talk.tsx"), /<TalkAttachMenu planId=\{planId\} pickable=\{extras\}/);
     assert.match(read("app/plan/talk/page.tsx"), /<Talk extras=\{talkExtrasOn\(gate\.operator\)\} \/>/);
@@ -284,14 +284,14 @@ async function main() {
     assert.match(card, new RegExp(`width: ${L.width}px;`)); assert.match(card, new RegExp(`border-radius: ${L.radius}px;`)); assert.match(card, new RegExp(`background: ${L.background.toLowerCase()};`));
     assert.match(rule_(".link[data-image]"), new RegExp(`padding: ${L.imageInset}px ${L.imageInset}px 0; border-radius: ${L.imageRadius}px;`));
     assert.match(picture, new RegExp(`height: ${L.picture}px; border-radius: ${L.pictureRadius}px;`));
-    assert.match(row, new RegExp(`gap: ${L.textLeft - L.iconLeft - L.icon}px; height: ${L.height}px; padding: 0 ${L.iconLeft}px;`));
-    assert.match(imageRow, new RegExp(`height: ${L.imageHeight - L.imageInset - L.picture}px; padding: 0 ${L.iconLeft - L.imageInset}px;`));
+    assert.match(row, new RegExp(`gap: ${L.textLeft - L.iconLeft - L.icon}px; height: ${L.height}px; padding: 0 14px 0 ${L.iconLeft}px;`), "글 오른쪽 14 = 실측 12-24");
+    assert.match(imageRow, new RegExp(`height: ${L.imageHeight - L.imageInset - L.picture}px; padding: 0 14px 0 ${L.iconLeft - L.imageInset}px;`));
     assert.match(icon, new RegExp(`width: ${L.icon}px; height: ${L.icon}px; color: ${L.iconColor.toLowerCase()};`));
     assert.match(title, new RegExp(`color: ${L.titleColor.toLowerCase()}; font-size: ${L.title}px;`)); assert.match(domain, new RegExp(`color: ${L.domainColor.toLowerCase()}; font-size: ${L.domain}px;`));
     assert.match(css, new RegExp(`\\.turn > a\\.link \\{ margin-top: ${L.gap - M.bubble.sameGap}px; \\}`), "같은 쪽 간격 2 + 4 = 6");
     const talk = read("app/plan/talk/Talk.tsx");
     assert.match(talk, /\{linkAfter\(message\.text, message\)\}/, "손님 말풍선 다음");
-    assert.match(talk, /<p key=\{n\} className=\{styles\.ai\}[^\n]*<\/p>, linkAfter\(text, message\)\]/, "AI 는 주소가 든 그 말풍선 다음");
+    assert.match(talk, /<p key=\{n\} className=\{`\$\{styles\.ai\}[^\n]*<\/p>, linkAfter\(text, message\)\]/, "AI 는 주소가 든 그 말풍선 다음");
     assert.match(talk, /if \(!extras \|\| streaming === message\.id\) return null;/, "운영자 · 스위치 · 다 나온 뒤에만");
   });
 }

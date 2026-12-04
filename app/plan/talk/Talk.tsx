@@ -10,9 +10,8 @@ import { takeTalkOpen } from "../../../lib/talk/explore-start";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "../../../lib/talk/protocol";
 import { REWIND_BODY, rewindTo } from "../../../lib/talk/rewind";
-import { fileMetaOf } from "../../../lib/talk/attach";
 import { firstLink } from "../../../lib/talk/link-preview";
-import { react } from "../../../lib/talk/reactions";
+import { react, unreact } from "../../../lib/talk/reactions";
 import { keptPlace } from "../../../lib/talk/kept-place";
 import { reopenAsked } from "../../../lib/talk/reopen";
 import type { TalkResume } from "../../../lib/talk/resume";
@@ -28,7 +27,11 @@ import { TalkFrame } from "./TalkFrame";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
 import { TalkAttachMenu } from "./TalkAttachMenu";
 import { TalkLinkPreview } from "./TalkLinkPreview";
-import { readPicked, type PickedAttachment } from "./talk-attach";
+import { pickedMeta, readPicked, tilesOf, type PickedAttachment } from "./talk-attach";
+import { TalkAttachTray } from "./TalkAttachTray";
+import { TalkFiles, TalkImageViewer } from "./TalkFiles";
+import { EmojiSheet, ReactionBadge, reactedClass, SelectOverlay } from "./TalkReactions";
+import { saveThumbs } from "./talk-media";
 import frame from "./frame.module.css";
 import { TalkMic } from "./TalkVoice";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
@@ -104,6 +107,10 @@ function Conversation({ extras }: { extras: boolean }) {
   /** 보내기 전에 고른 사진 · 파일(app/plan/talk/talk-attach.ts) · 보낸 말의 첨부(서버에 닿을 때까지 이 화면 메모리에만) */
   const [tray, setTray] = useState<PickedAttachment[]>([]);
   const attached = useRef(new Map<string, PickedAttachment[]>());
+  /** 읽는 중인 첨부 수 · 취소 번호 · 이모지 판 · 글 선택 · 그림 보기(TalkReactions · TalkFiles) */
+  const [reading, setReading] = useState(0);
+  const pickRound = useRef(0);
+  const [extra, setExtra] = useState<{ kind: "emoji"; target: PressTarget } | { kind: "select"; target: PressTarget } | { kind: "viewer"; messageId: string; index: number } | null>(null);
   const all = useRef<TalkMessage[]>([]);
   const plan = useRef<string | null>(null);
   const queue = useRef<string[]>([]);
@@ -274,8 +281,8 @@ function Conversation({ extras }: { extras: boolean }) {
   const send = useCallback((text: string, replyTo?: TalkReply | null, files: PickedAttachment[] = []) => {
     const said = text.replace(/\s+$/g, "").trim().slice(0, TALK_LIMITS.message);
     if (!said && !files.length) return;
-    const message: TalkMessage = { id: uid(), role: "user", text: said, at: Date.now(), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files: fileMetaOf(files) } : {}) };
-    if (files.length) attached.current.set(message.id, files);
+    const message: TalkMessage = { id: uid(), role: "user", text: said, at: Date.now(), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files: pickedMeta(files) } : {}) };
+    if (files.length) { attached.current.set(message.id, files); void saveThumbs(message.id, tilesOf(files).map((tile) => tile.thumb ?? "")); }
     update((current) => [...current, message]);
     queue.current.push(...backlog(), message.id); setWaiting([...queue.current]);
     setResume(null); setBand(""); stick.current = true;
@@ -341,9 +348,14 @@ function Conversation({ extras }: { extras: boolean }) {
 
   const submit = () => { if (!draft.trim() && !tray.length) return; send(draft, reply, tray); setDraft(""); setReply(null); setTray([]); setAttach(false); box.current?.focus(); };
   /* 첨부 상자에서 고른 사진 · 파일 — 줄이고 읽어서 보내기 전 목록에(받지 못한 것은 까닭을 입력창 위 띠에) */
-  const pick = (files: File[]) => { void readPicked(files, tray).then(({ items, refused }) => { if (items.length) setTray((current) => [...current, ...items]); setBand(refused ?? ""); }); };
+  const pick = (files: File[]) => { const round = ++pickRound.current; setReading((count) => count + 1); void readPicked(files, tray).then(({ items, refused }) => { setReading((count) => Math.max(0, count - 1)); if (round !== pickRound.current) return; if (items.length) setTray((current) => [...current, ...items]); setBand(refused ?? ""); }); };
   /* 말풍선 반응 — 이 기기 대화 기록에 적는다(lib/talk/reactions.ts) */
-  const reactTo = (id: string, part: number, emoji: string) => patch(id, (message) => react(message, part, emoji, Date.now()));
+  /** 반응 — 같은 이모지를 다시 고르면 뗀다(실측 12-23: 단 반응은 반응 줄에서 동그라미로 보인다) */
+  const myReaction = (id: string, part: number) => messages.find((message) => message.id === id)?.reactions?.find((item) => item.actor === "user" && item.part === part)?.emoji;
+  const reactTo = (id: string, part: number, emoji: string) => patch(id, (message) => (message.reactions?.some((item) => item.actor === "user" && item.part === part && item.emoji === emoji) ? unreact(message, part) : react(message, part, emoji, Date.now())));
+  const shots = messages.flatMap((message) => (message.role === "user" ? (message.files ?? []).flatMap((file, index) => (file.kind === "file" ? [] : [{ messageId: message.id, index, at: message.at, name: file.name }])) : []));
+  const badge = (message: TalkMessage, part: number, side: "ai" | "me") => <ReactionBadge reactions={message.reactions} part={part} side={side} onRemove={() => patch(message.id, (current) => unreact(current, part))} />;
+  const reactedAt = (message: TalkMessage, part: number) => (message.reactions?.some((item) => item.part === part) ? ` ${reactedClass}` : "");
   const onKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     // PC 는 Enter 로 보내고 Shift+Enter 로 줄을 바꾼다. 휴대폰은 Enter 가 줄바꿈이다(보내기 원으로 보낸다)
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || window.matchMedia("(pointer: coarse)").matches) return;
@@ -485,15 +497,17 @@ function Conversation({ extras }: { extras: boolean }) {
               const typing = streaming === message.id && !message.text.trim() && !message.cards?.length;
               return [when.has(message.id) ? <p key={`${message.id}-when`} className={styles.when} data-talk-when>{when.get(message.id)}</p> : null, message.role === "user"
               ? <div key={message.id} className={styles.mine} data-side="me">
-                  <p className={styles.me} data-talk-message="user" data-talk-bubble="" data-queued={waiting.includes(message.id) ? "" : undefined} data-unsent={message.sendError ? "" : undefined} {...press({ id: message.id, text: message.text, role: "user", part: 0, rewind: message.sendError ? undefined : rewindAsk(message.id) })}>
+                  {message.files?.length ? <TalkFiles messageId={message.id} files={message.files} at={message.at} onOpen={(start) => setExtra({ kind: "viewer", ...start })} /> : null}
+                  {(message.text || message.replyTo || !message.files?.length) && <p className={`${styles.me}${reactedAt(message, 0)}`} data-talk-message="user" data-talk-bubble="" data-queued={waiting.includes(message.id) ? "" : undefined} data-unsent={message.sendError ? "" : undefined} {...press({ id: message.id, text: message.text, role: "user", part: 0, rewind: message.sendError ? undefined : rewindAsk(message.id) })}>
                     {message.replyTo && <span className={styles.quote} data-talk-reply-quote>{message.replyTo.text}</span>}
                     {message.text}
-                  </p>
+                    {badge(message, 0, "me")}
+                  </p>}
                   {linkAfter(message.text, message)}
                   {said && <p className={styles.receipt} data-talk-receipt>{said}</p>}
                 </div>
               : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined}>
-                  {aiBubbles(plainText(streaming === message.id ? holdPartial(message.text) : message.text)).flatMap((text, n) => [<p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{text}</p>, linkAfter(text, message)])}
+                  {aiBubbles(plainText(streaming === message.id ? holdPartial(message.text) : message.text)).flatMap((text, n) => [<p key={n} className={`${styles.ai}${reactedAt(message, n)}`} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{text}{badge(message, n, "ai")}</p>, linkAfter(text, message)])}
                   {typing && <p className={styles.typing} data-talk-typing aria-label="답을 쓰는 중"><i /><i /><i /></p>}
                   {(message.cards ?? []).filter((card) => !movedOut.has(card.id)).map(cardView)}
                 </div>,
@@ -509,7 +523,10 @@ function Conversation({ extras }: { extras: boolean }) {
 
         {away && <button type="button" className={styles.latest} aria-label="최신 대화로" onClick={latest} data-talk-latest><ChevronDown aria-hidden="true" /></button>}
 
-        {menu && <TalkMenu target={menu} onReply={(next) => { setReply(next); box.current?.focus(); }} onRewind={rewind} onReact={reactTo} onClose={() => setMenu(null)} />}
+        {menu && <TalkMenu target={menu} current={myReaction(menu.id, menu.part ?? 0)} onReply={(next) => { setReply(next); box.current?.focus(); }} onRewind={rewind} onReact={reactTo} onMore={(target) => setExtra({ kind: "emoji", target })} onSelect={(target) => setExtra({ kind: "select", target })} onClose={() => setMenu(null)} />}
+        {extra?.kind === "emoji" && <EmojiSheet current={myReaction(extra.target.id, extra.target.part ?? 0)} onPick={(emoji) => { reactTo(extra.target.id, extra.target.part ?? 0, emoji); setExtra(null); }} onClose={() => setExtra(null)} />}
+        {extra?.kind === "select" && <SelectOverlay target={extra.target} onClose={() => setExtra(null)} />}
+        {extra?.kind === "viewer" && <TalkImageViewer shots={shots} start={Math.max(0, shots.findIndex((shot) => shot.messageId === extra.messageId && shot.index === extra.index))} onClose={() => setExtra(null)} />}
 
         {/* 결과물 시트 — 아래에서 올라온다. 대화방을 떠나지 않고, 입력창은 그대로 남는다 */}
         {sheet && <>
@@ -529,7 +546,8 @@ function Conversation({ extras }: { extras: boolean }) {
         {reply && <p className={styles.replying} data-talk-replying><span>{reply.role === "user" ? "내 말" : "오늘창업"}에 답장 · {reply.text}</span><button type="button" aria-label="답장 취소" onClick={() => setReply(null)}><X size={16} aria-hidden="true" /></button></p>}
         {/* 첨부(+) — 입력창 위 작은 상자(실측 3-11 · TalkAttachMenu) */}
         {attach && <TalkAttachMenu planId={planId} pickable={extras} onPick={pick} onClose={() => setAttach(false)} />}
-        <form className={styles.composer} data-talk-composer data-multi={multi ? "" : undefined} onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <form className={styles.composer} data-talk-composer data-multi={multi ? "" : undefined} data-tray={tray.length || reading ? "" : undefined} onSubmit={(event) => { event.preventDefault(); submit(); }}>
+          <TalkAttachTray items={tray} reading={reading} onRemove={(ids) => setTray((current) => current.filter((item) => !ids.includes(item.id)))} onCancel={() => { pickRound.current += 1; setReading(0); }} />
           <button type="button" className={styles.plus} aria-label="첨부" aria-expanded={attach} onClick={() => setAttach((open) => !open)}><Plus aria-hidden="true" /></button>
           <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send"
             placeholder={reply ? "답장 쓰기" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}

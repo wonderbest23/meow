@@ -5,7 +5,9 @@ import type { WorkUpload } from "../work/types";
  * 자율 채팅의 사진 · 파일 첨부 — 손님 말 하나에 붙어 /api/talk 로 간다(따로 올리는 저장소 없이 그 차례의 AI 에게만).
  * 근거: 참고 앱 앱 코드 사실 — 첨부 메뉴 줄(사진/동영상 · 카메라 · 파일), 한 번에 20개까지(명세 01 §2-5 · 05 §6), 첨부 대기열(items · ready_to_send · limit_notice · queue_limit).
  *   종류      사진: jpeg · png · webp · gif(AI 가 읽는 그림 형식) · 파일: pdf · txt · md · csv · docx(서류 부품 lib/work/intake.ts 가 읽는 형식과 같다)
- *             동영상은 받지 않는다 — 참고 앱은 서버가 동영상 정책(길이 · 크기)을 주는데 우리 AI 는 동영상을 읽지 못한다. 메뉴의 '사진·동영상'은 사진만 고르게 연다
+ *   동영상    구현(다른 길) — 참고 앱은 동영상 파일을 그대로 올린다(앱 코드 video_attachment_policy: max_bytes · max_long_edge · max_fps). 우리 AI 는 동영상을 읽지 못하므로
+ *             기기에서 장면 몇 장(TALK_VIDEO.frames)을 시간 순서로 뽑아 사진으로 보내고, AI 에게는 '이 동영상에서 뽑은 장면'이라는 줄을 앞에 붙인다(같은 결과: AI 가 영상 내용을 본다).
+ *             장면 이름 모양: "<파일 이름> · 장면 n (N장 중) · m:ss"(이름의 / 는 지워지므로 쓰지 않는다). 너무 긴 영상 · 못 여는 영상은 앱 문구 그대로 거절(TALK_VIDEO_REFUSED)
  *   크기      파일 하나 5MB(기존 저장 규칙 — lib/work/intake.ts WORK_ATTACHMENT_LIMIT 와 같은 값) · 한 말에 모두 6MB · 사진은 기기에서 긴 변 1568px JPEG 로 줄여 보낸다(app/plan/talk/talk-attach.ts)
  *   저장      첨부 자체는 어디에도 남기지 않는다 — 그 차례 AI 에게 한 번 가고 끝. 대화 기록(이 기기 · 서버)에는 이름 · 종류 · 크기만(files)
  *   AI        사진 → 그림 블록, pdf → 문서 블록, 글 파일 → 글 블록(이름 줄 + 내용), docx → 기존 Word 읽기로 글을 뽑아 글 블록. 손님 말 · 사업 상태 블록 앞에 놓는다(캐시 꼬리는 글 블록 그대로)
@@ -19,6 +21,17 @@ export const TALK_ATTACH = {
   imageEdge: 1568,
   name: 120,
 } as const;
+/** 동영상 → 장면 사진. frames 대입: 첨부 20개 한도 안에서 사진 · 파일과 함께 보내도록 6장 · edge 대입: 사진 긴 변 1568(위 값) · maxSeconds 대입: 앱 문구 '이 동영상은 너무 길어서 보낼 수 없어요'의 기준이 서버 값이라 10분 */
+export const TALK_VIDEO = { frames: 6, maxSeconds: 600, edge: 1568 } as const;
+export const TALK_VIDEO_REFUSED = { long: "이 동영상은 너무 길어서 보낼 수 없어요", unreadable: "동영상을 불러오지 못했어요" } as const;
+export const TALK_VIDEO_ACCEPT = "video/mp4,video/quicktime,video/webm";
+const FRAME_NAME = / · 장면 (\d+) \((\d+)장 중\) · (\d+:\d\d)$/;
+/** 장면 사진 이름 → 동영상 이름 · 번호 */
+export function frameOf(name: string): { video: string; index: number; total: number; at: string } | null {
+  const hit = name.match(FRAME_NAME);
+  return hit ? { video: name.slice(0, hit.index), index: Number(hit[1]), total: Number(hit[2]), at: hit[3] } : null;
+}
+export const frameName = (video: string, index: number, total: number, seconds: number) => `${cleanAttachName(video).slice(0, 80)} · 장면 ${index} (${total}장 중) · ${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 export const TALK_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 export const TALK_FILE_TYPES: Readonly<Record<string, string>> = {
   "application/pdf": "pdf",
@@ -35,7 +48,7 @@ export const TALK_BODY_BYTES = Math.ceil(TALK_ATTACH.totalBytes * 4 / 3) + 200_0
 
 export type TalkAttachment = { kind: "image" | "file"; name: string; mediaType: string; data: string };
 /** 대화 기록에 남는 것 — 이름 · 종류 · 크기만 */
-export type TalkFileMeta = { kind: "image" | "file"; name: string; size: number };
+export type TalkFileMeta = { kind: "image" | "file" | "video"; name: string; size: number; /** 동영상 길이(초) */ seconds?: number };
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const bytesOf = (data: string) => Math.floor(data.length * 3 / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
@@ -88,8 +101,8 @@ export const fileMetaOf = (items: readonly TalkAttachment[]): TalkFileMeta[] => 
 /** 지난 대화로 AI 에게 다시 갈 때의 한 줄 — 첨부 자체는 그 차례에만 가고, 뒤에는 무엇을 보냈는지만 남는다 */
 export function filesLine(files: readonly TalkFileMeta[] | undefined): string {
   if (!files?.length) return "";
-  const images = files.filter((file) => file.kind === "image").length, names = files.filter((file) => file.kind === "file").map((file) => file.name);
-  return `(첨부: ${[images ? `사진 ${images}장` : "", ...names].filter(Boolean).join(", ")})`;
+  const images = files.filter((file) => file.kind === "image").length, videos = files.filter((file) => file.kind === "video").length, names = files.filter((file) => file.kind === "file").map((file) => file.name);
+  return `(첨부: ${[images ? `사진 ${images}장` : "", videos ? `동영상 ${videos}개` : "", ...names].filter(Boolean).join(", ")})`;
 }
 
 const fromBase64 = (data: string) => Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
@@ -99,7 +112,13 @@ const TEXT_LIMIT = 20_000;
 export async function attachmentBlocks(items: readonly TalkAttachment[]): Promise<TurnBlock[]> {
   const blocks: TurnBlock[] = [];
   for (const item of items) {
-    if (item.kind === "image") { blocks.push({ type: "image", source: { type: "base64", media_type: item.mediaType, data: item.data } }); continue; }
+    if (item.kind === "image") {
+      // 동영상에서 뽑은 장면 — 그 동영상의 첫 장면 앞에 한 줄(무엇인지 · 몇 장 · 소리 없음)
+      const frame = frameOf(item.name);
+      if (frame?.index === 1) blocks.push({ type: "text", text: `[첨부 동영상: ${frame.video}] 아래 사진 ${frame.total}장은 이 동영상에서 시간 순서로 뽑은 장면이에요(각 장면 시각은 이름에, 소리는 없어요).` });
+      blocks.push({ type: "image", source: { type: "base64", media_type: item.mediaType, data: item.data } });
+      continue;
+    }
     if (item.mediaType === "application/pdf") { blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: item.data }, title: item.name }); continue; }
     let text = "";
     try {

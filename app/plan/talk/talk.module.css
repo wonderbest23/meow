@@ -82,6 +82,9 @@
 .dock { position: relative; flex: none; box-sizing: border-box; width: 100%; padding: 0 16px 5px; }
 .composer { position: relative; z-index: 5; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "plus text mic send"; align-items: center; min-height: 48px; margin: 0; padding-left: 0; padding-right: 6px; border: 0; border-radius: 24px; background: #eaeaea; }
 .composer[data-multi] { grid-template-areas: "text text text text" "plus . mic send"; align-items: end; padding-top: 2px; padding-bottom: 6px; }
+/* 첨부를 고르면 입력창이 위로 자라 한 상자 안 맨 위 줄에 썸네일(실측 12-21 — app/plan/talk/talk-extras.module.css .tray) */
+.composer[data-tray] { grid-template-areas: "tray tray tray tray" "plus text mic send"; }
+.composer[data-tray][data-multi] { grid-template-areas: "tray tray tray tray" "text text text text" "plus . mic send"; }
 .plus { grid-area: plus; display: grid; place-items: center; height: 48px; padding-left: 16px; padding-right: 10px; border: 0; background: none; color: #000000; cursor: pointer; }
 .plus svg { width: 22px; height: 22px; }
 .composer[data-multi] .plus { height: 35px; }
@@ -127,7 +130,8 @@
 /* 반응 줄 — 누른 말풍선 바로 위 흰 알약(실측 3-7 · lib/talk/measured.json react): 이모지 칸 29 · 사이 9 · 더보기 원 30 #F2F2F2 */
 .react { position: fixed; z-index: 22; box-sizing: border-box; display: flex; align-items: center; gap: 9px; height: 46px; padding: 0 8px 0 9px; border-radius: 23px; background: #ffffff; box-shadow: 0 8px 28px rgb(0 0 0 / .14); }
 .react button { display: grid; place-items: center; flex: none; width: 29px; height: 29px; padding: 0; border: 0; background: transparent; font-size: 22px; line-height: 1; cursor: pointer; }
-.react .reactMore { width: 30px; height: 30px; border-radius: 50%; background: #f2f2f2; color: #000000; cursor: default; }
+.react button[aria-pressed="true"] { border-radius: 50%; background: #e5e5e5; }
+.react .reactMore { width: 30px; height: 30px; border-radius: 50%; background: #f2f2f2; color: #000000; cursor: pointer; }
 .react .reactMore svg { width: 15px; height: 15px; }
 
 /* 링크 미리보기 — 주소가 든 말풍선 다음 같은 쪽(실측 3-6 · 12-6 · lib/talk/measured.json link). 말풍선과 사이 6(같은 쪽 간격 2 + 4) */
@@ -136,8 +140,8 @@
 .mine > a.link { margin-top: 6px; }
 .link[data-image] { padding: 4px 4px 0; border-radius: 22px; }
 .link img { display: block; width: 100%; height: 158px; border-radius: 18px; object-fit: cover; background: #ffffff; }
-.linkRow { box-sizing: border-box; display: flex; align-items: center; gap: 18px; height: 66px; padding: 0 20px; min-width: 0; }
-.link[data-image] .linkRow { height: 67px; padding: 0 16px; }
+.linkRow { box-sizing: border-box; display: flex; align-items: center; gap: 18px; height: 66px; padding: 0 14px 0 20px; min-width: 0; }
+.link[data-image] .linkRow { height: 67px; padding: 0 14px 0 16px; }
 .linkRow svg { flex: none; width: 20px; height: 20px; color: #aaaaaa; }
 .linkText { display: grid; gap: 2px; min-width: 0; }
 .linkText strong { overflow: hidden; color: #000000; font-size: 16px; font-weight: 400; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
