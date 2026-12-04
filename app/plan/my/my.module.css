@@ -188,3 +188,17 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .widgetCall { right: 10px; }
 .widgetButton { min-height: 48px; margin: 0 0 16px; border: 0; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 16px; font-weight: 600; }
 .widgetSteps { margin: 0 0 16px; padding-left: 20px; color: var(--ui-ink); font-size: 15px; line-height: 1.7; }
+
+/* 지우기 줄 · 확인 창(EraseRow.tsx) — 창 치수는 실측 3-8 되돌리기 창 그대로(가운데 316 r33 · 막 24% · 제목 20 굵게 · 본문 16 #666 · 단추 45 알약 #F0F0F0 사이 8 · 지우는 쪽 #FF0000).
+ * 줄 카드 안에 그리므로 카드의 구분선(::before)은 창 · 막에 붙지 않게 지운다 */
+.eraseNote { flex: none; max-width: 45%; color: var(--ui-sub); font-size: 13px; line-height: 17px; text-align: right; }
+.rows > .eraseScrim, .rows > .eraseAsk { position: fixed; }
+.rows > .eraseScrim::before, .rows > .eraseAsk::before { content: none; }
+.eraseScrim { position: fixed; inset: 0; z-index: 60; width: 100%; padding: 0; border: 0; background: var(--ui-ask-scrim); cursor: default; }
+.eraseAsk { position: fixed; top: 50%; left: 50%; z-index: 61; box-sizing: border-box; display: grid; gap: 8px; width: min(316px, calc(100% - 32px)); padding: 24px 20px 20px; border-radius: 33px; background: var(--ui-card); box-shadow: var(--ui-ask-shadow); transform: translate(-50%, -50%); }
+.eraseAsk strong { color: var(--ui-ink); font-size: 20px; font-weight: 700; line-height: 1.3; text-align: center; }
+.eraseAsk p { margin: 0 0 12px; color: var(--ui-ask-body); font-size: 16px; line-height: 1.45; text-align: center; }
+.eraseButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.eraseButtons button { height: 45px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ui-ask-button); color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.eraseButtons button:disabled { opacity: .6; cursor: default; }
+.eraseButtons .eraseYes { color: var(--ui-danger); }

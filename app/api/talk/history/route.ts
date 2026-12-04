@@ -66,6 +66,8 @@ export async function DELETE(request: Request) {
   if (!history) return OFF();
   // ?planId= 가 있으면 그 사업 대화 전체를, 없으면 '사업 전' 대화를 지운다 — 모두 로그인한 계정(ownerHash) 안에서만.
   // 예전엔 사업 대화를 손님이 지울 길이 없었다(탈퇴 · 180일 보관 기간만). 규칙 시험: scripts/retention-purge.test.ts
-  const cleared = await history.clear(checked.ownerHash, planOf(new URL(request.url).searchParams.get("planId")));
+  // ?all=1 — 이 계정의 대화 전부(내 설정 '대화 기록 지우기' — 확인 창을 거친 뒤에만 부른다, lib/prefs/erase-rows.ts)
+  const params = new URL(request.url).searchParams;
+  const cleared = params.get("all") === "1" ? await history.clearAll(checked.ownerHash) : await history.clear(checked.ownerHash, planOf(params.get("planId")));
   return cleared === null ? OFF() : NextResponse.json({ enabled: true, cleared }, { headers: NO_STORE });
 }

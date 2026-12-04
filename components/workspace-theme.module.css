@@ -244,6 +244,12 @@
   --ui-value: #7d7d7d;
   --ui-ring: #e1e1e1;
   --ui-icon: #4c4c4c;
+  /* 확인 창(실측 3-8 되돌리기 창) — 본문 #666 · 단추 #F0F0F0 · 지우는 쪽 #FF0000 · 막 24% */
+  --ui-ask-body: #666666;
+  --ui-ask-button: #f0f0f0;
+  --ui-danger: #ff0000;
+  --ui-ask-scrim: rgb(0 0 0 / 0.24);
+  --ui-ask-shadow: 0 12px 40px rgb(0 0 0 / .16);
   --ui-lift: 0 4px 8px rgb(0 0 0 / .04);
   --ui-empty-title: #4d4d4d; /* 빈 상태 제목(12-2-a — 로그인 안내 TalkLoginGate) */
 }
@@ -276,6 +282,10 @@
   --ui-level-link: var(--app-muted);
   --ui-switch-off: var(--app-line-strong);
   --ui-value: var(--app-muted);
+  --ui-ask-body: var(--app-muted);
+  --ui-ask-button: var(--app-raised);
+  --ui-danger: #ff453a;
+  --ui-ask-scrim: var(--app-scrim);
 }
 :global(html[data-app-theme="dark"]) .theme :is(input, textarea, select) { color-scheme: dark; }
 :global(html[data-app-theme]) .theme :is(main, aside, nav, article, section, div) { scrollbar-color: var(--app-scrollbar) transparent; }

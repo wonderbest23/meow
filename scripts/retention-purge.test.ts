@@ -197,7 +197,8 @@ async function main() {
 // 7) 손님 지우기 길
 {
   const history = read("app/api/talk/history/route.ts");
-  assert.match(history, /history\.clear\(checked\.ownerHash, planOf\(new URL\(request\.url\)\.searchParams\.get\("planId"\)\)\)/, "사업 대화 전체를 지우는 길(DELETE ?planId=)");
+  assert.match(history, /history\.clear\(checked\.ownerHash, planOf\(params\.get\("planId"\)\)\)/, "사업 대화 전체를 지우는 길(DELETE ?planId=)");
+  assert.match(history, /params\.get\("all"\) === "1" \? await history\.clearAll\(checked\.ownerHash\)/, "계정의 대화 전부를 지우는 길(DELETE ?all=1 — 내 설정)");
   const offers = read("app/api/talk/offers/route.ts");
   assert.match(offers, /export async function DELETE/);
   assert.match(offers, /\.eq\("owner_hash", gate\.identity\.ownerHash\)\.lt\("day", koreaDay\(new Date\(\)\)\)/, "지난 제안만, 그 계정 안에서");
