@@ -1,0 +1,45 @@
+/*
+ * 공개 범위 단계 화면 · '자세히' 시트 — 참고 앱 실측(명세 10 §12-4 · 원본 캡처 12-4-d · e 를 픽셀로 잰 값, 1dp = 1px).
+ * 화면 틀(회색 #F7F7F7 · ← 원 · 가운데 제목 · 단추 아래 21)은 내 설정 하위 화면 부품(app/plan/my/my.module.css .sub).
+ *   카드  흰 r27 · 좌우 16(화면 안쪽) · 안쪽 위 18 · 좌우 20 · 아래 15 · 제목 17 #000 · 설명 14 #7F7F7F(줄 17 · 제목 아래 5)
+ *   단계 줄 69(캡처의 줄 간격 69.3 — 명세 글의 59 는 글자 묶음 높이) · 설명 아래 11 · 라디오 20(안 고름 테두리 1 #B2B2B2 / 고름 검정 + 흰 ✓)
+ *         라디오 → 점 18 · 점 10(이름 줄 위에서 6) → 이름 10 · 이름 17 #000 · 한 줄 14 #7F7F7F(이름 아래 5) · 오른쪽 '자세히' 13 #7F7F7F
+ *   시트  공용 아래 시트(components/talk-sheet.module.css — 막 · 위 모서리 32 · 손잡이) 안:
+ *         ‹ · 점 12 + 단계 이름 19 굵게 · › (단추 44 · 좌우 20, 손잡이 아래 16 · 양 끝 단계에서 흐림) · 설명 16 #545454(줄 23 · 왼쪽 27 · 위 22)
+ *         예시 라벨 14 #707070(왼쪽 41 · 설명 아래 46) · 예시 상자 #FAFAFA r24 좌우 20 안쪽 14(라벨 아래 10)
+ *         말풍선 16 #000(줄 21 · 안쪽 8 12 · 알약) — 상대 #EBEBEB 왼쪽 / 내 AI #E6EEF9 오른쪽 · 얼굴 22(말풍선과 6, 아래 맞춤) · 말풍선 사이 8
+ *         검정 단추 63 · 좌우 20 · 흰 굵은 글 17 · 예시 상자 아래 44
+ * 실측 없는 값: 말풍선 최대 너비(75%) · 시트 손잡이 위치(공용 시트 값 9 — 캡처 7).
+ */
+.card { margin: 0; padding: 18px 20px 15px; border-radius: 27px; background: #ffffff; }
+.title { margin: 0; color: #000000; font-size: 17px; font-weight: 400; line-height: 22px; }
+.desc { margin: 5px 0 0; color: #7f7f7f; font-size: 14px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
+.rows { display: grid; margin-top: 11px; }
+.row { display: flex; align-items: center; min-height: 69px; color: #000000; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.row:focus-visible { outline: 2px solid #000000; outline-offset: 2px; border-radius: 12px; }
+.radio { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid #b2b2b2; border-radius: 50%; background: #ffffff; color: #ffffff; }
+.row[aria-checked=true] .radio { border-color: #000000; background: #000000; }
+.radio svg { width: 13px; height: 13px; }
+.body { display: flex; flex: 1; align-items: flex-start; gap: 10px; min-width: 0; margin-left: 18px; }
+.dotsCell { display: flex; flex: none; margin-top: 6px; }
+.text { display: grid; min-width: 0; }
+.name { color: #000000; font-size: 17px; line-height: 22px; }
+.sub { margin-top: 5px; color: #7f7f7f; font-size: 14px; line-height: 17px; word-break: keep-all; }
+.more { flex: none; margin: 0 0 0 8px; padding: 12px 0 12px 8px; border: 0; background: none; color: #7f7f7f; font-family: inherit; font-size: 13px; line-height: 16px; cursor: pointer; }
+.sheetHead { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; margin: 16px 4px 0; }
+.step { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #000000; cursor: pointer; }
+.step:disabled { color: #d0d0d0; cursor: default; }
+.step svg { width: 20px; height: 20px; }
+.sheetTitle { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 0; margin: 0; color: #000000; font-size: 19px; font-weight: 700; line-height: 24px; white-space: nowrap; }
+.sheetDesc { margin: 22px 0 0; padding: 0 11px; color: #545454; font-size: 16px; line-height: 23px; word-break: keep-all; overflow-wrap: anywhere; }
+.exampleLabel { margin: 46px 0 0; padding: 0 25px; color: #707070; font-size: 14px; line-height: 18px; }
+.examples { display: grid; gap: 8px; margin: 0 4px; margin-top: 10px; padding: 14px; border-radius: 24px; background: #fafafa; }
+.say { display: flex; align-items: flex-end; gap: 6px; }
+.say[data-side=mine] { justify-content: flex-end; }
+.bubble { max-width: 75%; margin: 0; padding: 8px 12px; border-radius: 18.5px; color: #000000; font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
+.bubble[data-side=them] { background: #ebebeb; }
+.bubble[data-side=mine] { background: #e6eef9; }
+.mini { display: grid; flex: none; place-items: center; overflow: hidden; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; background: #f4f4f4; color: #4c4c4c; font-size: 10px; font-weight: 700; }
+.mini img { width: 22px; height: 22px; object-fit: cover; }
+.pick { display: block; box-sizing: border-box; width: calc(100% - 8px); height: 63px; margin: 44px 4px 0; padding: 0 16px; border: 0; border-radius: 999px; background: #000000; color: #ffffff; font-family: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+.pick:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }

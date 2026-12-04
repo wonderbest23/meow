@@ -1,0 +1,31 @@
+/*
+ * 비교 카드 — 참고 앱 실측(명세 16 §2 · 원본 캡처 16-3 을 픽셀로 잰 값, 1dp = 1px. 글자 크기는 같은 화면 16sp 말풍선 글의 글자 간격 · 높이와 견줘 잼).
+ *   묶음 #F4F4F4 · 모서리 20 · 폭 = 말풍선 최대 폭(375 화면 357) · 안쪽 16
+ *   ① 이모지 + 제목 16 굵게(600) #000  ② 'n개 항목' 12 #AAAAAA  ③ 설명 15 #000(줄 간격 17)
+ *   ④ 표: 머리 15 #AAAAAA(왼 이름 · 오른 값) + 아래 1 #DBDBDB 선 · 줄 22 — 1등 줄만 16 굵게 #000, 나머지 이름 15 #707070 · 값 15 #000 오른쪽 정렬
+ *   ⑤ 상품 줄: 사진 64(모서리 12) → 12 → 번호 이모지 + 이름 15 굵게(한 줄 … 자름) / 가격 · 배송 14 #7A7A7A · 오른쪽 › 16 #AAAAAA(카드 끝에서 18) · 줄 사이 10
+ *   세로 자리(카드 위에서, 캡처 글자 윗선): 제목 19.4 · 'n개 항목' 43.8 · 설명 69 · 86 · 표 머리 117.3 · 선 141 · 표 줄 152 · 174.9 · 197 · 사진 222.5 · 296.4 · 370.3 · 카드 높이 450.3
+ *     → 이 CSS 를 375 화면 · 2.625배로 그려 같은 방법으로 잰 값과 1dp 안에서 같다(제목 18.7 · 설명 68.6 · 머리 117.7 · 선 141 · 줄 151.6 · 사진 222 · 296 · 370 · 높이 450)
+ *   굵기 600: 캡처의 제목 획 두께 ÷ 같은 화면 보통 글 = 1.25, 이 CSS(600) = 1.27(500 은 1.12 · 700 은 2.18)
+ * 실측 없는 값(실측 대기): 누를 때 모양 · 긴 제목 · 긴 표 이름(여기서는 한 줄 … 자름 — 줄 높이 22 를 지키려고) · 사진 없는 상품 줄(만들지 않는다 — lib/talk/compare.ts).
+ */
+.card { box-sizing: border-box; width: 100%; max-width: calc(100% - 30px); min-width: 0; margin: 0; padding: 16px; border-radius: 20px; background: #f4f4f4; color: #000000; }
+.title { margin: 0; color: #000000; font-size: 16px; font-weight: 600; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+.count { margin: 6px 0 0; color: #aaaaaa; font-size: 12px; line-height: 16px; }
+.line { margin: 9px 0 0; color: #000000; font-size: 15px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
+.table { margin-top: 13px; }
+.head { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 7px; border-bottom: 1px solid #dbdbdb; color: #aaaaaa; font-size: 15px; line-height: 20px; }
+.rows { padding-top: 6px; }
+.row { display: flex; align-items: center; gap: 12px; height: 22px; font-size: 15px; line-height: 22px; }
+.row .key { flex: 1; min-width: 0; overflow: hidden; color: #707070; text-overflow: ellipsis; white-space: nowrap; }
+.row .value { flex: none; color: #000000; text-align: right; white-space: nowrap; }
+.row[data-best] { font-size: 16px; font-weight: 600; }
+.row[data-best] .key { color: #000000; }
+.items { display: grid; gap: 10px; margin: 8px 0 0; padding: 0; list-style: none; }
+.item { display: flex; align-items: center; gap: 12px; min-width: 0; color: #000000; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.item:focus-visible { outline: 2px solid #000000; outline-offset: 2px; border-radius: 12px; }
+.photo { display: block; flex: none; box-sizing: border-box; width: 64px; height: 64px; border-radius: 12px; object-fit: cover; }
+.text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.name { overflow: hidden; color: #000000; font-size: 15px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.sub { overflow: hidden; color: #7a7a7a; font-size: 14px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.chevron { flex: none; width: 16px; height: 16px; margin-right: 2px; color: #aaaaaa; }
