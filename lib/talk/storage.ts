@@ -27,7 +27,7 @@ function cleanOutcome(raw: unknown): TalkTaskOutcome | null {
 export function cleanTalkCard(raw: unknown): TalkCard | null {
   const card = (raw ?? {}) as Record<string, unknown>;
   if (!str(card.id, 120) || !str(card.planId, 120) || !str(card.title, 80) || !str(card.line, 300)) return null;
-  if (card.kind === "task") return str(card.recipeId, 60) && href(card.href) ? { kind: "task", id: card.id, planId: card.planId, recipeId: card.recipeId, title: card.title, line: card.line, rows: cleanRows(card.rows), startable: card.startable === true, href: card.href, ...(cleanOutcome(card.outcome) ? { outcome: cleanOutcome(card.outcome)! } : {}) } : null;
+  if (card.kind === "task") return str(card.recipeId, 60) && href(card.href) ? { kind: "task", id: card.id, planId: card.planId, recipeId: card.recipeId, title: card.title, line: card.line, rows: cleanRows(card.rows), startable: card.startable === true, href: card.href, ...(typeof (card.identity as { app?: unknown } | undefined)?.app === "string" ? { identity: { app: ((card.identity as { app: string }).app).slice(0, 20) } } : {}), ...(cleanOutcome(card.outcome) ? { outcome: cleanOutcome(card.outcome)! } : {}) } : null;
   if (card.kind === "confirm-plan") return { kind: "confirm-plan", id: card.id, planId: card.planId, title: card.title, line: card.line, revision: typeof card.revision === "number" ? card.revision : 0 };
   if (card.kind === "result") return (card.what === "plan" || card.what === "direction" || card.what === "tasks") && href(card.href) ? { kind: "result", id: card.id, planId: card.planId, what: card.what, title: card.title, line: card.line, href: card.href } : null;
   return null;

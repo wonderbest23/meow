@@ -1,3 +1,4 @@
+import type { IdentityPart } from "../identity";
 import type { AgentRecipe, AgentVault, HandoffReason } from "../types";
 
 /*
@@ -48,6 +49,11 @@ export type ScreenElement = {
   submit?: boolean;
   /** 이 버튼이 속한 신청서에 비밀번호 같은 민감한 칸이 있는가 */
   formSensitive?: boolean;
+  /** 체크 칸 · 고르는 동그라미가 켜져 있는가 */
+  checked?: boolean;
+  /** 화면 밖(옆 · 아래로 넘친 곳)에 있다 — readAll 에서만 온다. handle 로 화면 안에 데려온 뒤(reveal) 다시 읽어서 쓴다 */
+  offscreen?: boolean;
+  handle?: string;
 };
 
 /** 드라이버가 읽은 화면 글자와 요소 */
@@ -57,9 +63,9 @@ export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 �
 export type Observation = { url: string; title: string; screenshot?: Uint8Array; text?: string; elements?: ScreenElement[]; focused?: number | null };
 
 /** 금고 값의 어느 부분 — 아이디 · 비밀번호(칸에 입력) · 로그인 상태(쿠키 묶음을 브라우저에 되돌림) */
-export type SecretPart = "username" | "password" | "session";
-/** 두뇌 · 기록이 볼 수 있는 금고 항목의 겉모습 — 값은 없다 */
-export type SealedRefView = { id: string; site: string; kind: "login" | "session"; label: string };
+export type SecretPart = "username" | "password" | "session" | IdentityPart;
+/** 두뇌 · 기록이 볼 수 있는 금고 항목의 겉모습 — 값은 없다. identity: 본인확인 정보(이름 · 생년월일 · 휴대폰 — lib/agent/identity.ts) */
+export type SealedRefView = { id: string; site: string; kind: "login" | "session" | "identity"; label: string };
 
 /** 손님이 넘겨받아 하는 입력 — 좌표는 화면 픽셀. 엔진은 이것을 기록하지 않는다 */
 export type HumanInput =
@@ -83,6 +89,11 @@ export interface BrowserDriver {
   title(): Promise<string>;
   /** 화면 글자와 요소 읽기 — 비밀번호 같은 민감한 칸의 값은 읽지 않는다 */
   read(): Promise<ScreenRead>;
+  /** (있으면) 화면 밖으로 넘친 것까지 읽기 · 그것을 화면 안으로 데려오기 — 본인확인 창이 휴대폰 폭보다 넓은 사이트(홈택스)에서 쓴다 */
+  readAll?(): Promise<ScreenRead>;
+  reveal?(handle: string): Promise<boolean>;
+  /** (있으면) 손잡이가 가리키는 칸을 입력 자리로 삼기 — 다른 것에 가려져 누를 수 없는 칸에 쓴다(값은 넣지 않는다) */
+  focus?(handle: string): Promise<boolean>;
   /** 손님 넘겨받기 통로 — 두뇌 · 기록을 거치지 않고 브라우저로 바로 간다 */
   human(input: HumanInput): Promise<void>;
   /** 지금 로그인 상태(쿠키 묶음)를 글로 — 금고에 넣을 때만 부른다. site 에 속한 것만 */
@@ -95,7 +106,9 @@ export interface BrowserDriver {
 /** 두뇌에게 건네는 지난 걸음 — 손님이 넘겨받은 동안의 일은 '넘겨받았다'는 사실만 있다 */
 export type HistoryItem =
   | { by: "agent"; action: AgentAction; outcome: "ok" | "blocked" | "asked"; reason?: string }
-  | { by: "human"; reason: HumanReason };
+  | { by: "human"; reason: HumanReason }
+  /** 엔진이 두뇌에게 묻지 않고 한 일 — identity: 금고의 본인확인 정보를 넣고 인증 요청을 보냈고, 손님이 앱에서 승인했다(값은 없다) */
+  | { by: "engine"; did: "identity" };
 
 /** sealed: 금고 항목의 겉모습(값 없음) — 두뇌는 '이 손잡이를 써 달라'고만 할 수 있다 */
 export type BrainInput = { goal: string; recipe: AgentRecipe; vault: AgentVault; sealed: SealedRefView[]; observation: Observation; history: HistoryItem[] };
@@ -129,7 +142,7 @@ export type RunState = {
   status: RunStatus;
   steps: RunStep[];
   /** 사람이 필요한 순간 — needs_human 일 때만 */
-  handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean; /** 손님이 방금 같은 까닭으로 마쳤다고 했는데 아직 끝나지 않아 다시 넘겼다 */ retry?: boolean } | null;
+  handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean; /** 손님이 방금 같은 까닭으로 마쳤다고 했는데 아직 끝나지 않아 다시 넘겼다 */ retry?: boolean; /** 화면에서 할 일이 없다 — 손님은 휴대폰의 이 앱에서 승인만 하고 [인증했어요]를 누른다(화면을 펼치지 않는다) */ approve?: { app: string } } | null;
   /** 끝났을 때 — 한 일 요약과 결과(접수 번호 등) */
   result: { summary: string; label?: string; value?: string } | null;
   /** 실패 · 중지 까닭(쉬운 말) */

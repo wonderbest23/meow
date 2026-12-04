@@ -243,7 +243,7 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.match(card, /window\.addEventListener\("popstate", onPop\)/, "뒤로 가기 = 닫기"); assert.match(card, /window\.history\.pushState\(/);
   const closeBody = card.slice(card.indexOf("const close = useCallback"), card.indexOf("const measure"));
   assert.ok(closeBody.includes("setOpen(false)") && !/\.stop\(|live\.close\(|link\.current/.test(closeBody), "닫기는 팝업만 닫는다 — 작업 · 연결은 그대로");
-  assert.match(card, /const guide = waiting && state\?\.handoff \? handoffGuide\(recipe, state\.handoff\.reason\) : null;/, "사람이 필요할 때 까닭별 안내");
+  assert.match(card, /const guide = approve \? \{[^;]*\} : waiting && state\?\.handoff \? handoffGuide\(recipe, state\.handoff\.reason\) : null;/, "사람이 필요할 때 까닭별 안내");
   assert.match(card, /<ol className=\{styles\.guideSteps\}>\{guide\.steps\.map\(/, "안내는 번호 붙은 단계로 보인다");
   assert.match(card, /\{HANDOFF_PRIVACY\}/, "넣는 글자를 저장하지 않는다는 한 줄");
   assert.match(card, />화면 보기<\/AppButton>/, "닫으면 작은 카드에 [화면 보기]"); assert.match(card, /"직접 하실 차례예요"/, "사람이 필요하면 작은 카드가 그렇게 말한다");

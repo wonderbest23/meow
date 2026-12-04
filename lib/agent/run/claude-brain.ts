@@ -176,6 +176,8 @@ export function describeScreen(observation: Observation, sealed: readonly Sealed
     return `${index === observation.focused ? "*" : "-"} ${label || "(no label)"} | ${kind}${el.submit ? " (sends the form)" : ""} | ${x},${y}${value}${options}`;
   });
   const more = elements.length > MAX_ELEMENTS ? `\n(${elements.length - MAX_ELEMENTS} more elements not listed)` : "";
+  // 본인확인 정보 줄은 두뇌가 쓸 수 없다(엔진만 넣는다) — 목록에서 뺀다
+  sealed = sealed.filter((ref) => ref.kind !== "identity");
   const saved = sealed.length ? `\nSaved logins: ${sealed.map((ref) => `${ref.id} (${ref.kind}, ${ref.site})`).join("; ")}` : "";
   return [
     `Address: ${observation.url}`,
@@ -205,6 +207,9 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
   function outcomeOf(input: BrainInput, action: AgentAction | null): { text: string; error: boolean } {
     const last = input.history[input.history.length - 1];
     const before = input.history[input.history.length - 2];
+    // 엔진이 본인확인을 대신 마쳤다(금고 → 브라우저 · 손님이 앱에서 승인) — 값은 두뇌에게 오지 않는다
+    const identityDone = last?.by === "engine" && last.did === "identity" ? " Since your last step the service itself entered the customer's identity details from the sealed vault and the customer approved the verification on their phone. Identity verification is done - do not ask for login again; continue from the current screen." : "";
+    if (identityDone) return { text: `${action ? "OK." : "Screen below."}${identityDone}`, error: false };
     if (!action) return { text: "Screen below.", error: false };
     if (action.kind === "ask_human") return { text: "The customer took over, finished their part, and handed the screen back. Continue from the current screen.", error: false };
     if (last?.by === "human" && before?.by === "agent" && before.outcome === "asked") return { text: `Not done by you: the safety layer handed this step to the customer instead (${before.reason ?? "customer-only action"}). The customer has finished their part and handed the screen back. Continue from the current screen.`, error: true };

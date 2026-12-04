@@ -13,6 +13,7 @@ import { TALK_TOOLS, type TalkToolContext } from "../../../lib/talk/tools";
 import { talkGate } from "../../../lib/talk/gate";
 import { talkResume } from "../../../lib/talk/resume";
 import { agentDeps } from "../../../lib/agent/remote/server";
+import { agentIdentitySaved, removeAgentIdentity } from "../../../lib/agent/remote/service";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -45,12 +46,16 @@ export async function POST(request: Request) {
       try {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
+        // 본인확인 정보 — AI 에게 가는 것은 '받았어요 / 아직' 한 줄뿐(값은 이 서버에 없다)
+        const identitySaved = talkRemoteAvailable(identity) ? await agentIdentitySaved(identity, agentDeps) : false;
         const context: TalkToolContext = {
           ownerHash: identity.ownerHash, planId: current?.business.planId ?? null,
           said: [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message],
-          store: talkStore, remoteAvailable: talkRemoteAvailable(identity), now: () => new Date(), emit, ...(turn.shown ? { lastChoices: turn.shown } : {}),
+          store: talkStore, remoteAvailable: talkRemoteAvailable(identity), now: () => new Date(), emit,
+          identitySaved: () => agentIdentitySaved(identity, agentDeps),
+          forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
         };
-        const result = await runTalkTurn({ message: turn.message, history: turn.history, state: businessState(current?.business ?? null) },
+        const result = await runTalkTurn({ message: turn.message, history: turn.history, state: `${businessState(current?.business ?? null)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}` },
           { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(), tools: TALK_TOOLS, context, maxSteps: talkMaxSteps() });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
       } catch {

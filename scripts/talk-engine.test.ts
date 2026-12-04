@@ -112,7 +112,7 @@ async function main() {
     const system = talkSystemPrompt();
     assert.ok(system.startsWith(TALK_RULE_MARK), "규칙 표가 맨 앞");
     for (const rule of TALK_RULES) assert.ok(system.includes(rule.text), `규칙 ${rule.id}`);
-    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "ask", "cards", "next", "honest", "pasted", "legal", "private"], "규칙 표의 순서");
+    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "ask", "cards", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서");
     assert.ok(system.includes(AGENT_SERVICE_MARK) && system.includes(REQUEST_FIRST_RULE), "할 수 있는 일 표와 '부탁 먼저'는 기존 것을 그대로 쓴다");
     assert.ok(system.indexOf(REQUEST_FIRST_RULE) > system.indexOf(AGENT_SERVICE_MARK), "'부탁 먼저'는 표 다음");
     assert.equal(system, talkSystemPrompt(), "같은 표면 글자까지 같다(캐시가 걸린다)");
@@ -131,7 +131,7 @@ async function main() {
     const [readyPart, soonPart] = brief.split("[준비 중인 도구");
     for (const tool of TALK_TOOLS) assert.ok((tool.status === "ready" ? readyPart : soonPart).includes(`- ${tool.name} | `), `${tool.name} 은 ${tool.status} 쪽에`);
     assert.deepEqual(TALK_TOOLS.filter((tool) => tool.status === "soon").map((tool) => tool.name), ["connect_app", "find_offices"], "자리만 있는 도구");
-    assert.deepEqual(toolDefinitions().map((tool) => tool.name), ["save_facts", "get_business", "offer_choices", "make_plan", "list_tasks", "prepare_task", "show_card"], "AI 에게 주는 도구는 열린 것만");
+    assert.deepEqual(toolDefinitions().map((tool) => tool.name), ["save_facts", "get_business", "offer_choices", "make_plan", "list_tasks", "prepare_task", "show_card", "forget_identity"], "AI 에게 주는 도구는 열린 것만");
     const openedTool = TALK_TOOLS.map((tool): TalkTool => (tool.name === "find_offices" ? { ...tool, status: "ready", run: async () => ({}) } : tool));
     assert.ok(toolDefinitions(openedTool).some((tool) => tool.name === "find_offices") && talkToolBrief(openedTool).split("[준비 중인 도구")[0].includes("- find_offices | "), "도구를 열면(run + ready) 한 줄로 붙는다");
     for (const tool of readyTools()) assert.ok(tool.description.length > 40 && tool.input_schema.type === "object", `${tool.name}: 설명과 입력 모양`);

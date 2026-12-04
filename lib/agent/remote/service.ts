@@ -1,9 +1,12 @@
 import { connectionStartable, findConnection } from "../connections";
+import { cleanIdentity, type IdentityPart } from "../identity";
 import { findRecipe } from "../recipes";
 import type { RunState } from "../run/types";
 import { cleanTyped, TYPED_MAX } from "../typed";
 import type { AgentRecipe, AgentVault, VaultKey } from "../types";
 import { autoVault, koreaToday, VAULT_INPUT, withTyped } from "../vault";
+import { liveVaultRows } from "../vault-api";
+import type { SealedStore } from "../vault-sealed/store";
 import { dailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
 
@@ -17,6 +20,9 @@ import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
  *                        작업 서버로 가는 것은 { owner, kind, connectionId, viewport } 뿐(사업 정보는 가지 않는다)
  *   손님에게 가는 것     작업 번호 · 화면 주소 · 5분 입장권(그 작업 · 그 손님) · 작업 상태. 열쇠와 작업 서버 주소(https)는 가지 않는다
  *   남의 작업           작업 서버가 돌려준 owner 가 이 손님의 가명과 다르면 없는 작업(404)과 똑같이 답한다
+ *   본인확인 정보       손님이 전용 입력 카드에 넣은 이름 · 생년월일 · 휴대폰 번호(lib/agent/identity.ts). 이 서버는 모양만 확인하고 작업 서버의 POST /identity 로 넘긴다
+ *                        (금고를 잠그는 열쇠는 작업 서버에만 있다). 이 서버의 DB · 로그 · 응답 · 대화 AI 어디에도 값을 두지 않는다 — 손님에게 돌려주는 것은 '받았다(saved)'뿐.
+ *                        받았는지는 금고의 겉모습(암호문 줄이 있는가)으로만 안다. 지우기는 그 줄을 실제로 지운다. 문 걸기는 작업 시작과 같다
  */
 export type AgentIdentity = { userId: string; email: string | null; ownerHash: string };
 export type AgentPlan = { id: string; title: string; answers: Record<string, Record<string, unknown>> };
@@ -29,6 +35,8 @@ export type AgentDeps = {
   countDailyStart(userId: string, limit: number): Promise<boolean>;
   /** 지금 시각 — 개업일 짐작(신청하는 날, 한국 시간)에 쓴다. 없으면 서버 시계 */
   now?: () => Date;
+  /** 금고 저장소(암호문만) — 본인확인 정보를 받았는지 보고 · 지우는 데 쓴다. 없으면 '받지 않음' */
+  vaultStore?: () => SealedStore | null;
 };
 export type AgentError = { error: { code: string; message: string } };
 export type AgentResult<T> = { status: number; body: T | AgentError };
@@ -114,7 +122,7 @@ function publicState(json: Record<string, unknown>, runId: string): PublicRunSta
   return {
     id: runId, recipeId: String(state.recipeId ?? ""), status: state.status ?? "failed",
     steps: Array.isArray(state.steps) ? state.steps.map((step) => ({ n: Number(step.n), at: Number(step.at), by: step.by, text: String(step.text ?? "") })) : [],
-    handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}) } : null,
+    handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}), ...(state.handoff.approve && typeof state.handoff.approve.app === "string" ? { approve: { app: state.handoff.approve.app.slice(0, 20) } } : {}) } : null,
     result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}) } : null,
     ended: state.ended ? String(state.ended) : null, startedAt: Number(state.startedAt ?? 0), endedAt: state.endedAt == null ? null : Number(state.endedAt),
   };
@@ -165,6 +173,61 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   const runId = res?.status === 200 || res?.status === 201 || active ? res.json.runId : null;
   if (typeof runId !== "string" || !RUN_ID.test(runId)) return RUNNER_DOWN();
   return { status: 200, body: { runId, live: await liveTicket(pass.config, runId, pass.owner) } };
+}
+
+/* ── 본인확인 정보(이름 · 생년월일 · 휴대폰 번호) ── */
+const IDENTITY_FIELD_MESSAGE: Record<IdentityPart, string> = { name: "이름을 다시 확인해 주세요.", birth: "생년월일을 8자리 숫자로 넣어 주세요.", phone: "휴대폰 번호를 다시 확인해 주세요." };
+const IDENTITY_OFF = () => fail(503, "AGENT_IDENTITY_OFF", "지금은 맡아 둘 수 없어요. 화면에서 직접 인증해 주세요.");
+
+async function identityRows(store: SealedStore | null | undefined, owner: string, now: Date) {
+  if (!store) return [];
+  return (await liveVaultRows(store, owner, now)).filter((row) => row.kind === "identity");
+}
+
+/** 받았는지만 — 값은 이 서버에 없다(암호문 줄이 있는가만 본다). 문이 닫혀 있거나 저장소가 안 되면 false */
+export async function agentIdentitySaved(identity: AgentIdentity | null, deps: AgentDeps): Promise<boolean> {
+  const pass = await gate(identity, deps);
+  if (blocked(pass)) return false;
+  try { return (await identityRows(deps.vaultStore?.(), pass.owner, deps.now?.() ?? new Date())).length > 0; } catch { return false; }
+}
+
+/**
+ * saved: 이미 맡겼다 · available: 지금 맡을 수 있다(작업 서버의 금고가 켜져 있다).
+ * 맡을 수 없으면(예전 작업 서버 · 금고 꺼짐) 화면은 입력 카드를 보이지 않고 지금 방식(화면에서 직접 인증)으로 시작한다 — 넣게 해 놓고 버리지 않는다.
+ */
+export async function readAgentIdentity(identity: AgentIdentity | null, deps: AgentDeps): Promise<AgentResult<{ saved: boolean; available: boolean }>> {
+  const pass = await gate(identity, deps);
+  if (blocked(pass)) return pass;
+  if (await agentIdentitySaved(identity, deps)) return { status: 200, body: { saved: true, available: true } };
+  const res = await callRunner(pass.config, deps, "/identity", { method: "GET" });
+  return { status: 200, body: { saved: false, available: res?.status === 200 && res.json.vault === true } };
+}
+
+/** 입력 카드에서 온 값을 작업 서버의 금고로 넘긴다 — 돌려주는 것은 saved 뿐. 오류 글에도 값을 싣지 않는다(어느 칸인지만) */
+export async function saveAgentIdentity(identity: AgentIdentity | null, body: unknown, deps: AgentDeps): Promise<AgentResult<{ saved: true }>> {
+  const pass = await gate(identity, deps);
+  if (blocked(pass)) return pass;
+  const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
+  const clean = cleanIdentity(input.identity);
+  if (!clean.ok) return { status: 400, body: { error: { code: "AGENT_IDENTITY_INVALID", message: IDENTITY_FIELD_MESSAGE[clean.field], field: clean.field } } as AgentError };
+  const res = await callRunner(pass.config, deps, "/identity", { method: "POST", body: { owner: pass.owner, identity: clean.facts } });
+  if (res?.status === 200 && res.json.ok === true) return { status: 200, body: { saved: true } };
+  // 작업 서버의 금고가 꺼져 있거나(503) 이 길을 아직 모르는 예전 작업 서버(404)면 — 맡지 않고, 손님이 화면에서 직접 인증하는 지금 방식으로 간다
+  if (res && (res.status === 503 || res.status === 404 || res.status === 400)) return IDENTITY_OFF();
+  return fail(502, "AGENT_RUNNER_UNAVAILABLE", "지금은 맡기지 못했어요. 잠시 후 다시 눌러 주세요.");
+}
+
+/** 손님이 지운다 — 암호문 줄을 실제로 지운다 */
+export async function removeAgentIdentity(identity: AgentIdentity | null, deps: AgentDeps): Promise<AgentResult<{ removed: boolean }>> {
+  const pass = await gate(identity, deps);
+  if (blocked(pass)) return pass;
+  const store = deps.vaultStore?.();
+  if (!store) return { status: 200, body: { removed: false } };
+  try {
+    let removed = 0;
+    for (const row of await identityRows(store, pass.owner, deps.now?.() ?? new Date())) removed += await store.remove(pass.owner, row.id);
+    return { status: 200, body: { removed: removed > 0 } };
+  } catch { return fail(502, "AGENT_VAULT_UNAVAILABLE", "지금은 지우지 못했어요. 잠시 후 다시 해 주세요."); }
 }
 
 export async function readAgentRun(identity: AgentIdentity | null, runId: unknown, deps: AgentDeps): Promise<AgentResult<{ run: PublicRunState }>> {
