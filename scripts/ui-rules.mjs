@@ -1430,6 +1430,9 @@ try {
     await talkMemory(page, width, mobile);
     await context.close();
   }
+
+  // 폴더 규칙 — scripts/ui-rules.d/*.mjs 를 이름 순으로 모두(폭마다 새 창). 새 규칙은 번호 없이 '이름.mjs' 한 파일로 그 폴더에 넣고 이 파일은 고치지 않는다(scripts/ui-rules-folder.mjs)
+  await (await import("./ui-rules-folder.mjs")).runFolderRules({ browser, BASE, check, violations, sleep, inPhoneFrame });
 } finally { await browser.close(); }
 
 console.log(`본 화면: ${seenScreens.join(", ")}`);
