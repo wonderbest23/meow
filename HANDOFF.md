@@ -542,6 +542,15 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
   - 규칙 시험 `scripts/agent-autonomy.test.ts`(3단계 × 행동 표 전부 == mustAsk · 결제 · 제출은 어느 단계에서도 안 누름 · 이상한 값 · 작업 서버 · POST /runs 에 실림 · 이미지에 다 들어감). **운영 반영**: 사이트 병합 뒤 `bash ops/agent-runner/deploy.sh <ssh 별칭>`.
 - **다음 단계(이번에 하지 않은 것)**: 문서 만들기(한글 · 워드 · 엑셀 · PDF) · 첨부(사진 · 파일 · 카카오톡 캡처) · 전화 걸기 · 예약 실행 · 연결 서비스 늘리기 · 말풍선 나누기(part 사건) · 길게 누르기 메뉴 · 대화 DB 저장 · clientMsgId 중복 방지.
 
+### 13-4. 작업 알림 메일 — 앱을 닫아도 '직접 하실 일 · 끝 · 실패'가 메일로 (2026-12-04, PR 만 열림 · 운영 DB 에 쓴다 → 사장님 OK 후 병합 · 작업 서버 다시 배포 필요)
+
+- **흐름**: 작업 서버가 상태가 바뀔 때(진행 → 사람 필요 → 끝 · 새 넘김) `POST https://oneulstart.com/api/agent/runs/:id/event`(머리글 `x-agent-key`)로 알린다 → `lib/agent/remote/events.ts`(문) → `lib/notify-work` 의 `dispatchWorkNotice(fromRunState(...))` → 계정의 확인된 메일 주소로 기존 메일 발송기(Resend). 진행 · 멈춤은 메일 없음, '직접 하실 일'은 3분 기다렸다가 5분 예약 실행(`sweepLeadNotifications` → `flushWorkNoticesNow`)이 보낸다(그 사이 화면을 열면 안 보냄). 메일은 제목 · 한 줄 · [확인하기] 주소뿐.
+- **손님 찾기**: 작업 서버는 가명만 안다(한 방향). 작업을 시작할 때 오늘창업 서버가 "계정 번호 + 가명"을 이 서버만 아는 비밀값(`AUTH_PROJECT_SECRET`, 없으면 서비스 열쇠)으로 봉인해 `notify` 칸으로 맡기고(`lib/notify-work/handle.ts`), 작업 서버는 이벤트에 그대로 돌려준다. 작업 서버는 열지 못한다. 봉인이 그 가명 것이 아니면 404.
+- **보고 있는지**: 작업 서버가 `seenAt`(손님 화면이 마지막으로 붙어 있던 시각)을 이벤트와 `GET /runs/:id` 에 싣는다 → 기존 규칙(1분) 그대로.
+- **저장**: 운영 표 `work_notice_slots · sends · deferred · prefs`(`lib/notify-work/store-supabase.ts`), 표가 없거나 DB 모드가 아니면 메모리. 표에는 가명 · 번호 · 결과 · 표의 문구 · 봉인뿐(메일 주소 · 화면 글 없음). 작업 서버는 글(걸음 · 안내 · 요약)을 보내지 않는다.
+- **규칙 시험**: `scripts/notify-work-wired.test.ts`(401 · 404 · 400 · 같은 상태 두 번 = 한 통 · 진행 없음 · 보고 있으면 안 보냄 · 메일에 화면 글 · 개인정보 · 비밀값 없음 · DB 한 번만 · 표 없으면 메모리 · 작업 서버가 상태 바뀔 때만 보냄(가짜 서버)).
+- **운영에 반영하려면**: ① PR 병합(사장님 OK — 운영 DB 표에 쓴다) ② 작업 서버 `.env` 에 `AGENT_EVENT_API_URL=https://oneulstart.com/api/agent/runs` ③ **작업 서버 다시 배포**(`bash ops/agent-runner/deploy.sh <ssh 별칭>`). 메일은 워커의 `RESEND_API_KEY` · `NOTIFY_FROM_EMAIL`(이미 쓰는 값)이 있어야 간다. 순서가 어긋나도 알림만 안 갈 뿐 작업은 그대로다.
+
 ---
 
 ## 14. 자율 채팅 — /plan/talk (2026-12-04, 꺼져 있음)

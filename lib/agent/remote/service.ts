@@ -28,6 +28,7 @@ import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
  *   승인 요청의 답       answerAgentRun — 그 손님의 작업일 때만, 대기 중인 그 카드에만 먹는다(작업 서버가 확인). 대화에서 말로 답했을 때 대화 엔진이 부른다(lib/talk/tools.ts answer_request)
  *   연결하기             { kind: "connect", connectionId } 로 시작한다 — 열려 있고 로그인 상태를 받는 서비스만(lib/agent/connections.ts). 문 걸기 · 하루 상한은 같다.
  *                        작업 서버로 가는 것은 { owner, kind, connectionId, viewport } 뿐(사업 정보는 가지 않는다)
+ *   알림 표             noticeHandle 이 있으면 { notify } 한 칸이 더 간다 — 계정 번호를 이 서버만 여는 열쇠로 봉인한 글(작업 서버는 열지 못한다). 상태가 바뀌면 작업 서버가 그대로 돌려준다(lib/agent/remote/events.ts)
  *   손님에게 가는 것     작업 번호 · 화면 주소 · 5분 입장권(그 작업 · 그 손님) · 작업 상태. 열쇠와 작업 서버 주소(https)는 가지 않는다
  *   남의 작업           작업 서버가 돌려준 owner 가 이 손님의 가명과 다르면 없는 작업(404)과 똑같이 답한다
  *   본인확인 정보       손님이 전용 입력 카드에 넣은 이름 · 생년월일 · 휴대폰 번호(lib/agent/identity.ts). 이 서버는 모양만 확인하고 작업 서버의 POST /identity 로 넘긴다
@@ -49,6 +50,8 @@ export type AgentDeps = {
   readAutonomy?(ownerHash: string): Promise<AutonomyLevel | string | null>;
   /** 금고 저장소(암호문만) — 본인확인 정보를 받았는지 보고 · 지우는 데 쓴다. 없으면 '받지 않음' */
   vaultStore?: () => SealedStore | null;
+  /** 알림 받을 손님을 다시 찾는 봉인된 표(lib/notify-work/handle.ts) — 작업 서버는 열지 못하고 상태가 바뀔 때 그대로 돌려준다. 없으면 알림 없이 돈다 */
+  noticeHandle?: (userId: string, owner: string) => Promise<string | null>;
 };
 export type AgentError = { error: { code: string; message: string } };
 export type AgentResult<T> = { status: number; body: T | AgentError };
@@ -206,6 +209,9 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
     send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps) };
   }
+  // 알림 받을 손님의 봉인된 표 — 작업 서버가 상태가 바뀔 때 POST /api/agent/runs/:id/event 로 돌려준다(계정 번호는 봉인 안에만)
+  const notify = deps.noticeHandle ? await deps.noticeHandle(identity!.userId, pass.owner).catch(() => null) : null;
+  if (notify) send = { ...send, notify };
   const res = await callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
   // 작업 서버가 스스로 거절했을 때 — 까닭(reason)에 맞는 말로. 모르는 429 는 하루 상한으로 본다
   if (res?.status === 429) return res.json.reason === "busy" ? fail(429, "AGENT_BUSY", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요.") : DAILY();

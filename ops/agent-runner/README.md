@@ -61,6 +61,7 @@
 | `AGENT_DAILY_RUN_LIMIT` | 하루에 시작할 수 있는 작업 수 | 10 |
 | `AGENT_CHROME_SANDBOX` | `off` 로 두면 크롬 샌드박스를 끈다 — 샌드박스가 안 켜지는 서버에서만(아래) | 켜짐 |
 | `AGENT_VAULT_API_URL` | 금고를 운영 DB 에 두는 길 — 오늘창업 서버의 금고 API 주소(`https://oneulstart.com/api/agent/vault`). 없으면 메모리(다시 뜨면 사라진다). https 가 아니면 시작하지 않는다 | 없음(메모리) |
+| `AGENT_EVENT_API_URL` | 작업 상태가 바뀌면(사람 필요 · 끝 · 실패) 오늘창업 서버에 알리는 길 — `https://oneulstart.com/api/agent/runs`(작업 서버가 `POST <주소>/<작업 번호>/event`, 머리글 `x-agent-key` = `AGENT_RUNNER_KEY`). 손님이 앱을 닫아도 메일이 가게 한다. 글(화면 글 · 안내 · 요약)은 보내지 않는다. 없으면 알리지 않는다 · 모양이 틀리면 경고만 하고 알리지 않는다 | 없음(알림 꺼짐) |
 | `AGENT_CHROME_HEADLESS` | `0` 이면 화면 있는 보통 크롬을 가상 화면(Xvfb) 위에 띄운다 — 창 없는 크롬을 막는 사이트(쿠팡 판매자센터)용. 그 밖의 값 · 없음은 창 없는 크롬 | 창 없는 크롬 |
 
 - 숫자가 틀린 모양이면 시작하지 않는다(로그에 어느 이름인지 나온다 — 값은 나오지 않는다).
