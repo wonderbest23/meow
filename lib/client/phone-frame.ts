@@ -20,8 +20,8 @@ export const PHONE_FRAME_MIN_WIDTH = 700;
 export const PHONE_FRAME_WIDTH = 430;
 /** 틀 안 화면의 최대 높이 */
 export const PHONE_FRAME_MAX_HEIGHT = 932;
-/** 틀을 그리지 않는 주소 — 관리자 · API · 손님의 공개 홈페이지 · 개발용 화면 */
-export const PHONE_FRAME_SKIP = "^/(admin|api|launch|dev|customer-site)(/|$)";
+/** 틀을 그리지 않는 주소 — 관리자 · API · 손님의 공개 홈페이지 · 개발용 화면. 단 /dev/talk-cards(손님 대화 카드 · 잠긴 앱 화면의 확인 화면)는 손님 화면처럼 틀 안에 띄운다 */
+export const PHONE_FRAME_SKIP = "^/(admin|api|launch|customer-site)(/|$)|^/dev(?!/talk-cards(/|$))(/|$)";
 /** 틀 안에서 누르면 맨 위 창으로 나가야 하는 우리 주소(바깥 로그인으로 넘기는 주소 포함) */
 export const PHONE_FRAME_LEAVE = "^/(admin|launch|dev|customer-site|api/auth)(/|$)";
 /** 틀을 그리는 주소(호스트) — 손님의 내 도메인 홈페이지에는 그리지 않는다 */
