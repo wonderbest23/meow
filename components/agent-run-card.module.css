@@ -61,3 +61,43 @@
   .stage { margin: 0 24px 12px; }
   .sheetFoot { padding: 16px 24px; }
 }
+
+/*
+ * 채팅 안 펼침(layout="inline" — 자율 채팅) — 팝업 없이 카드가 대화 흐름 안에서 펼쳐진다. 폭은 대화 폭 가득, 서버 화면은 높이가 정해진 창으로 들여다본다.
+ * 휴대폰에서 카드 전체가 화면의 55~65%쯤 되게 창 높이를 잡는다(대화 위쪽과 입력창이 남는다).
+ */
+.inline { max-width: none; gap: 10px; padding: 12px; scroll-margin: 12px 0 12px; }
+/* 대화 안에서는 바탕을 대화 카드와 같은 색으로 두고(뒤 배경 빛이 비치지 않게), 손님 차례는 테두리로 알린다 */
+.inline[data-turn] { background: var(--app-surface); border-color: var(--app-accent); box-shadow: 0 0 0 1px var(--app-accent); }
+.inline .screen[data-live] { border-color: var(--app-line-strong); border-width: 1px; }
+.inline .save { min-height: 32px; font-size: .875rem; }
+.inline .save input { width: 18px; height: 18px; }
+.inline .privacy { font-size: .75rem; }
+.headTools { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.tool { display: inline-grid; place-items: center; width: 44px; height: 36px; margin: -4px -6px -4px 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--app-body); cursor: pointer; }
+.tool:hover { background: var(--app-hover); }
+.tool:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: -3px; }
+.inline .guide { padding: 0; gap: 4px; }
+.inline .guideTitle { font-size: 1rem; }
+.inline .guideSteps { gap: 0; font-size: .8125rem; line-height: 1.45; }
+/* 창 높이 — 카드 전체(이름 · 안내 · 창 · 단추 ≈ 창 + 320px)가 화면의 64%쯤 되게. 작은 휴대폰에서는 200px 아래로 줄이지 않는다 */
+.window { position: relative; width: 100%; height: clamp(200px, calc(64dvh - 320px), 460px); min-width: 0; overflow: hidden; border-radius: 8px; }
+.window .screen { position: relative; max-width: 100%; }
+.window .screen img { position: absolute; left: 0; top: 0; max-width: none; object-fit: fill; will-change: transform; }
+.zoomRow { display: flex; justify-content: flex-end; margin: -4px 0; }
+.zoom { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 1px solid var(--app-line-strong); border-radius: 999px; background: var(--app-surface); color: var(--app-text); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
+.zoom::after { content: ""; position: absolute; inset: -4px; }
+.zoom:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
+.inlineFoot { display: grid; justify-items: center; gap: 6px; }
+.inlineFoot:empty { display: none; }
+.mini { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.mini .line { display: grid; gap: 2px; min-width: 0; font-size: .9375rem; }
+.mini .line small { color: var(--app-muted); font-size: .8125rem; font-weight: 400; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb { flex: none; position: relative; width: 64px; height: 64px; padding: 0; border: 1px solid var(--app-line-strong); border-radius: 8px; background: var(--app-raised); overflow: hidden; cursor: pointer; }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; pointer-events: none; }
+.thumb img:not([src]) { visibility: hidden; }
+.thumb:focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
+/* [크게 보기] — 선택 사항. dialog 가 아니라 같은 카드를 화면 전체로 키운다(Esc · [작게 보기]로 돌아온다) */
+.inline[data-big] { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; max-width: none; padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)); border: 0; border-radius: 0; overflow: hidden; }
+.inline[data-big] .window { flex: 1; height: auto; min-height: 0; }
+.inline[data-big] > * { flex: none; }

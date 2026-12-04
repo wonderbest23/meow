@@ -1,0 +1,49 @@
+import { talkDailyTurnLimit, TALK_LIMITS } from "./config";
+import { talkGate, type TalkGate, type TalkIdentity } from "./gate";
+import { TALK_MESSAGES, type TalkHistoryTurn, type TalkRequest } from "./protocol";
+
+/*
+ * /api/talk 가 AI 를 부르기 전에 거치는 문과 상한 — next 전용 기능을 쓰지 않아 시험이 그대로 돈다(scripts/talk-engine.test.ts).
+ * 순서: 문(꺼짐 404 · 로그인 401 · 운영자 403) → 요청 모양(400) → AI 연결 없음(503) → 사업별 AI 비용 상한(429) → 하루 말 횟수(429, 여기서 한 번 센다).
+ * 거절된 말은 하루 횟수에 세지 않는다. 상한에 닿으면 "오늘은 여기까지"라고 정직하게 답한다.
+ */
+export type TalkAdmissionDeps = {
+  env?: Record<string, string | undefined>;
+  isOperator(email: string | null): boolean;
+  /** AI 연결(열쇠)이 있는가 */
+  modelReady(): boolean;
+  /** 이 사업의 무료 AI 비용 상한에 닿았는가(lib/llm/plan-cost-cap.ts) */
+  planCapReached(planId: string | undefined): Promise<boolean>;
+  /** 오늘 말 횟수를 하나 올리고, 상한 안이면 true(기존 공유 한도 카운터) */
+  countDailyTurn(userId: string, limit: number): Promise<boolean>;
+};
+export type TalkRefusal = { ok: false; status: number; code: string; message: string };
+export type TalkAdmission = { ok: true; identity: TalkIdentity; request: TalkRequest } | TalkRefusal;
+
+const PLAN_ID = /^[^\s\u0000-\u001f]{1,120}$/;
+const refuse = (status: number, code: string, message: string): TalkRefusal => ({ ok: false, status, code, message });
+
+export function parseTalkRequest(body: unknown): TalkRequest | null {
+  const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
+  const message = typeof input?.message === "string" ? input.message.trim() : "";
+  if (!input || !message || message.length > TALK_LIMITS.message) return null;
+  if (input.planId !== undefined && input.planId !== null && (typeof input.planId !== "string" || !PLAN_ID.test(input.planId))) return null;
+  const history: TalkHistoryTurn[] = (Array.isArray(input.history) ? input.history : []).flatMap((item) => {
+    const turn = (item ?? {}) as Record<string, unknown>;
+    return (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim() ? [{ role: turn.role as TalkHistoryTurn["role"], text: turn.text.slice(0, TALK_LIMITS.historyText) }] : [];
+  }).slice(-TALK_LIMITS.historyTurns);
+  const shown = (Array.isArray(input.shown) ? input.shown : []).filter((choice): choice is string => typeof choice === "string" && choice.length > 0 && choice.length <= 60).slice(0, 6);
+  return { ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}) };
+}
+
+export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown, deps: TalkAdmissionDeps): Promise<TalkAdmission> {
+  const gate: TalkGate = talkGate(identity, deps);
+  if (!gate.ok) return refuse(gate.status, gate.code, gate.message);
+  const request = parseTalkRequest(body);
+  if (!request) return refuse(400, "TALK_BAD_REQUEST", "보낸 말을 읽지 못했어요. 조금 짧게 다시 보내 주세요.");
+  if (!deps.modelReady()) return refuse(503, "TALK_NOT_READY", TALK_MESSAGES.closed);
+  if (await deps.planCapReached(request.planId).catch(() => false)) return refuse(429, "TALK_PLAN_CAP", TALK_MESSAGES.planCap);
+  const limit = talkDailyTurnLimit(deps.env);
+  if (limit <= 0 || !(await deps.countDailyTurn(gate.identity.userId, limit))) return refuse(429, "TALK_DAILY_LIMIT", TALK_MESSAGES.dailyLimit);
+  return { ok: true, identity: gate.identity, request };
+}

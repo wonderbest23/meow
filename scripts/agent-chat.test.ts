@@ -49,7 +49,7 @@ for (const said of ["사업자등록이 뭐야?", "사업자등록은 언제 해
   "지원사업 신청해서 초기 비용을 줄이려고요", "상표 등록 진행 중이에요", "사업자등록 해 줘. 그리고 가격은 8,000원이에요", `사업자등록 ${"꼭 ".repeat(40)}해 줘`]) assert.equal(agentChatReply(said, "plan_1"), null, `가로채면 안 되는 말: ${said}`);
 
 // 5) 답 한 줄 + 단추 하나(준비 화면 주소) — 알아듣는 모든 일에서
-const ASKS: Array<[string, string]> = [["biz-registration", "사업자등록 해 줘"], ["biz-registration", "사업자등록 해줘요!"], ["biz-registration", "사업자등록 대신 해줄 수 있어?"], ["mail-order", "통신판매업 신고 대신 해 주세요"], ["domain", "도메인 등록 도와줘"], ["smartstore-join", "스마트스토어 입점 진행해 주세요."], ["gov-support", "지원사업 신청 부탁해요"]];
+const ASKS: Array<[string, string]> = [["biz-registration", "사업자등록 해 줘"], ["biz-registration", "사업자등록 해줘요!"], ["biz-registration", "사업자등록 대신 해줄 수 있어?"], ["mail-order", "통신판매업 신고 대신 해 주세요"], ["domain", "도메인 등록 도와줘"], ["smartstore-join", "스마트스토어 입점 진행해 주세요."], ["gov-support", "지원사업 신청 부탁해요"], ["office-search", "소호 오피스 찾아 줘"], ["office-search", "비상주 사무실 알아봐 줘"], ["office-search", "해외 법인 주소 찾아 주세요"]];
 for (const [id, said] of ASKS) {
   const reply = agentChatReply(said, "plan a/1");
   assert.ok(reply, `부탁을 알아듣는다: ${said}`);
@@ -57,7 +57,7 @@ for (const [id, said] of ASKS) {
   assert.ok(reply.text.startsWith(recipe.title), `${said}: 답은 그 일 이름으로 시작`);
   assert.ok(!reply.text.includes("\n") && reply.text.length <= 160, `${said}: 한 줄`);
   assert.ok(reply.action && reply.action.label.length <= 12, `${said}: 단추 하나`);
-  if (recipe.status === "ready") { assert.ok([`${recipe.title}, 계획서대로 준비했어요.`, `${recipe.title}, 해 드릴 수 있어요. 계획서대로 준비했어요.`].includes(reply.text), `${said}: 열린 일의 답(할 수 있는지 물었으면 '해 드릴 수 있어요'가 먼저)`); assert.equal(reply.action!.label, "넣을 내용 보기"); }
+  if (recipe.status === "ready") { const tail = recipe.page?.reply ?? "계획서대로 준비했어요."; assert.ok([`${recipe.title}, ${tail}`, `${recipe.title}, 해 드릴 수 있어요. ${tail}`].includes(reply.text), `${said}: 열린 일의 답(할 수 있는지 물었으면 '해 드릴 수 있어요'가 먼저)`); assert.equal(reply.action!.label, recipe.page?.label ?? "넣을 내용 보기"); }
   assert.match(reply.action!.href, /^\/plan\/agent(\/[a-z-]+)?\?planId=plan%20a%2F1$/, `${said}: 준비 화면 주소(사업 번호는 주소용으로 바꿔서)`);
 }
 assert.match(turn, /import \{ AppButton \} from "\.\.\/\.\.\/\.\.\/\.\.\/components\/app-button"/, "공통 버튼");

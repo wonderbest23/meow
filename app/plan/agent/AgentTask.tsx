@@ -2,13 +2,13 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useParams } from "next/navigation";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { Check, ChevronRight, Copy, ExternalLink } from "lucide-react";
 import { useAgentRemoteRun } from "../../../components/agent-remote";
 import { AppButton } from "../../../components/app-button";
 import { FieldLabel, TextField } from "../../../components/app-field";
 import { StatusBadge } from "../../../components/status-badge";
 import { displayValue, prepareFields } from "../../../lib/agent/fill";
-import { agentBoardHref } from "../../../lib/agent/links";
+import { agentBoardHref, agentTaskHref } from "../../../lib/agent/links";
 import { findRecipe } from "../../../lib/agent/recipes";
 import { TYPED_MAX } from "../../../lib/agent/typed";
 import type { PreparedField, VaultKey } from "../../../lib/agent/types";
@@ -67,7 +67,8 @@ function emptyLine(field: PreparedField): string {
   return field.optional ? "없으면 비워 둬요" : "아직 없어요";
 }
 
-function FieldRow({ field, onSave }: { field: PreparedField; onSave: (key: VaultKey, value: string) => void }) {
+/* beforeHref: 값이 아직 없을 때 먼저 할 수 있는 열린 일의 화면(사업장 주소 → 사무실 주소 찾기). 없으면 그리지 않는다 */
+function FieldRow({ field, onSave, beforeHref }: { field: PreparedField; onSave: (key: VaultKey, value: string) => void; beforeHref?: string | null }) {
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState<"" | "done" | "failed">("");
   const timer = useRef<number | null>(null);
@@ -94,6 +95,7 @@ function FieldRow({ field, onSave }: { field: PreparedField; onSave: (key: Vault
         <p className={styles.empty}>{emptyLine(field)}</p>
         <AppButton variant="text" size="small" onClick={() => setEditing(true)} aria-label={`${field.label} 넣기`} data-field-edit="">넣기</AppButton>
       </div>
+      {beforeHref && field.before && <AppButton variant="text" size="small" className={styles.before} href={beforeHref} data-field-before="">{field.before.text}<ChevronRight size={16} aria-hidden="true" /></AppButton>}
     </li>;
   }
   return <li className={styles.field} data-field-state="filled" data-field-basis={field.basis}>{head}
@@ -139,7 +141,7 @@ export default function AgentTask() {
           <h2 id="agent-fields">이렇게 넣을게요</h2>
           <p className={styles.lead}>계획서와 대화 내용으로 채웠어요. 틀린 곳만 눌러서 고치세요.</p>
           {saveFailed && <p className={styles.note} role="alert">이 기기에 저장하지 못했어요. 화면을 닫으면 고친 값이 사라져요.</p>}
-          <ul className={styles.fields}>{fields.map((field) => <FieldRow key={field.label} field={field} onSave={save} />)}</ul>
+          <ul className={styles.fields}>{fields.map((field) => <FieldRow key={field.label} field={field} onSave={save} beforeHref={field.before && findRecipe(field.before.recipeId)?.status === "ready" ? agentTaskHref(field.before.recipeId, plan.id) : null} />)}</ul>
           <p className={styles.note}>끝나면 {recipe.done}</p>
         </section>
       </div></div>

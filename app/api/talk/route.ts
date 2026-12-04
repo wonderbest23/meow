@@ -1,0 +1,78 @@
+import { NextResponse } from "next/server";
+import { crossSiteBlocked } from "../../../lib/agent/remote/server";
+import { readBoundedJson } from "../../../lib/http/bounded-json";
+import { enforceRateLimit } from "../../../lib/rate-limit";
+import { businessState, loadBusiness } from "../../../lib/talk/business";
+import { talkMaxSteps } from "../../../lib/talk/config";
+import { runTalkTurn } from "../../../lib/talk/engine";
+import { talkSystemPrompt } from "../../../lib/talk/prompt";
+import { TALK_MESSAGES, type TalkEvent } from "../../../lib/talk/protocol";
+import { talkAdmissionDeps, talkIdentity, talkModelCall, talkModelConfig, talkRemoteAvailable, talkStore } from "../../../lib/talk/server";
+import { admitTalkTurn } from "../../../lib/talk/service";
+import { TALK_TOOLS, type TalkToolContext } from "../../../lib/talk/tools";
+import { talkGate } from "../../../lib/talk/gate";
+import { talkResume } from "../../../lib/talk/resume";
+import { agentDeps } from "../../../lib/agent/remote/server";
+
+export const runtime = "nodejs";
+export const maxDuration = 120;
+
+const NO_STORE = { "Cache-Control": "private, no-store, max-age=0" };
+
+/*
+ * 자율 채팅 — 손님 말 하나를 받아 Claude(도구를 쥔 대화)의 답을 한 줄에 JSON 하나씩(NDJSON) 흘려보낸다(lib/talk/protocol.ts).
+ * 문 · 상한은 lib/talk/service.ts(꺼짐 404 · 로그인 401 · 운영자 403 · 사업별 비용 상한 · 하루 말 횟수), 걸음 · 도구는 lib/talk/engine.ts · tools.ts.
+ * 서버는 대화를 저장하지 않는다(기록은 손님 기기). 사업 정보만 기존 저장 함수로 저장한다. 규칙 시험: scripts/talk-engine.test.ts
+ */
+export async function POST(request: Request) {
+  const cross = crossSiteBlocked(request);
+  if (cross) return cross;
+  const limited = await enforceRateLimit("talk-turn", request, { limit: 20, windowMs: 60_000, message: TALK_MESSAGES.busy });
+  if (limited) return limited;
+  const body = await readBoundedJson(request, 160_000).catch(() => null);
+  const admitted = await admitTalkTurn(await talkIdentity(), body, talkAdmissionDeps);
+  if (!admitted.ok) return NextResponse.json({ error: { code: admitted.code, message: admitted.message } }, { status: admitted.status, headers: NO_STORE });
+  const config = talkModelConfig();
+  if (!config) return NextResponse.json({ error: { code: "TALK_NOT_READY", message: TALK_MESSAGES.closed } }, { status: 503, headers: NO_STORE });
+  const { identity, request: turn } = admitted;
+
+  const encoder = new TextEncoder(), abort = new AbortController();
+  request.signal.addEventListener("abort", () => abort.abort(), { once: true });
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let closed = false;
+      const emit = (event: TalkEvent) => { if (closed) return; try { controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)); } catch { closed = true; } };
+      try {
+        // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
+        const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
+        const context: TalkToolContext = {
+          ownerHash: identity.ownerHash, planId: current?.business.planId ?? null,
+          said: [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message],
+          store: talkStore, remoteAvailable: talkRemoteAvailable(identity), now: () => new Date(), emit, ...(turn.shown ? { lastChoices: turn.shown } : {}),
+        };
+        const result = await runTalkTurn({ message: turn.message, history: turn.history, state: businessState(current?.business ?? null) },
+          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(), tools: TALK_TOOLS, context, maxSteps: talkMaxSteps() });
+        console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
+      } catch {
+        emit({ type: "error", code: "failed", message: TALK_MESSAGES.failed });
+        emit({ type: "done", reason: "failed", steps: 0 });
+      }
+      closed = true;
+      try { controller.close(); } catch { /* 이미 닫힘 */ }
+    },
+    cancel() { abort.abort(); },
+  });
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE, "X-Accel-Buffering": "no" } });
+}
+
+/*
+ * 다시 들어왔을 때 — 지금 사업의 이름과 "여기까지 했어요 / 다음은 ○○" 한 줄(lib/talk/resume.ts). AI 를 부르지 않는다. 문은 POST 와 같다.
+ * 남의 사업 · 없는 사업 번호면 business 가 null(화면은 새 대화로 돌아간다).
+ */
+export async function GET(request: Request) {
+  const gate = talkGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
+  if (!gate.ok) return NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: gate.status, headers: NO_STORE });
+  const planId = new URL(request.url).searchParams.get("planId");
+  const current = planId && planId.length <= 120 ? await loadBusiness(talkStore, gate.identity.ownerHash, planId).catch(() => null) : null;
+  return NextResponse.json({ business: current ? { planId: current.business.planId, title: current.business.title, hasPlan: current.business.hasPlan, hasDirection: current.business.hasDirection } : null, resume: talkResume(current?.business ?? null) }, { headers: NO_STORE });
+}

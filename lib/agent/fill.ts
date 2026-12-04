@@ -27,7 +27,7 @@ export function prepareFields(recipe: AgentRecipe, vault: AgentVault, meta: Fill
     if (field.customerOnly || !field.vaultKey) return { label: field.label, value: "", raw: "", state: "customer", note: field.note, verified: field.verified };
     const key = field.vaultKey, value = vaultText(vault, key);
     const state = value ? "filled" : field.atSite ? "site" : meta.notApplicable?.includes(key) ? "na" : "missing";
-    return { label: field.label, value, raw: value ? String(vault[key] ?? "") : "", state, ...(value && meta.basis?.[key] ? { basis: meta.basis[key] } : {}), ...(field.optional || field.atSite ? { optional: true } : {}), note: field.note, verified: field.verified, vaultKey: key };
+    return { label: field.label, value, raw: value ? String(vault[key] ?? "") : "", state, ...(value && meta.basis?.[key] ? { basis: meta.basis[key] } : {}), ...(field.optional || field.atSite ? { optional: true } : {}), note: field.note, ...(field.before ? { before: field.before } : {}), verified: field.verified, vaultKey: key };
   });
 }
 

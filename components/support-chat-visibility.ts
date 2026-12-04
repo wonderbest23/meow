@@ -9,7 +9,7 @@
  * · 사업 작업실은 대화 입력칸 · 마무리 단추와 겹쳤다(390px, 점검 2026-10-23) — 대화 화면(/plan/chat)과 같이 띄우지 않는다
  */
 export function supportChatHidden(pathname: string, onPublicSite: boolean) {
-  return pathname.startsWith("/admin") || pathname === "/plan/chat" || pathname === "/plan/studio" || pathname === "/plan/proposal" || pathname === "/plan/pay" || pathname === "/account" || pathname === "/account/support" || pathname.startsWith("/launch") || pathname.startsWith("/customer-site") || onPublicSite;
+  return pathname.startsWith("/admin") || pathname === "/plan/chat" || pathname === "/plan/studio" || pathname === "/plan/talk" || pathname === "/plan/proposal" || pathname === "/plan/pay" || pathname === "/account" || pathname === "/account/support" || pathname.startsWith("/launch") || pathname.startsWith("/customer-site") || onPublicSite;
 }
 
 /* 폰에서 아래 탭 막대와 겹치는 화면은 단추를 숨긴다(CSS 의 [data-phone-hide]) — 준비 화면(/plan/agent)은 아래 고정 '사이트 열기' 단추와 겹친다 */

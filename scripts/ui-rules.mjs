@@ -3,7 +3,7 @@
  * 규칙 시험 ②③ — 화면 규칙(2026-12-02 사장님: "애초에 규칙을 걸면 생기지 않는 문제").
  *   ② 입력칸 글씨는 바탕과 대비가 4.5:1 이상(홈 검은 화면에서 쓴 글이 검게 보였다, #529)
  *   ③ 휴대폰 375px에서 옆으로 넘치는 것이 없다(휴대폰 '이렇게 알아들었어요' 줄이 화면 밖으로, #525)
- * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면(/plan/agent). 375px · 1440px 둘 다.
+ * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
  * 위반이 하나라도 있으면 목록을 보이고 1로 끝난다(PR 검사가 막힌다).
@@ -209,6 +209,56 @@ try {
       // 저장하면 값 + 복사 단추 줄로 바뀐다 — 긴 주소가 그 줄을 넘치지 않는지
       if (blank) { await page.keyboard.press("Enter"); await sleep(400); await check(page, "준비 화면(값 저장 뒤)", width); }
     } else violations.push(`${width}px · 준비 화면 · 검사 못 함: 사업자등록 준비 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+    // 사무실 주소 찾기(/plan/agent/offices) — 카드를 모두 펼친 상태(긴 가격 글 · 출처 링크 · 단추)로, 한국 비상주 주소와 해외 법인 설립 둘 다 본다
+    await page.goto(`${BASE}/plan/agent/offices${agentQuery}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+    await page.waitForSelector("[data-office]", { timeout: 20000 }).catch(() => {});
+    if (await page.$("[data-office]")) {
+      const openAll = () => page.evaluate(() => document.querySelectorAll("details[data-office]").forEach(card => { card.open = true; }));
+      await openAll(); await sleep(300);
+      await check(page, "사무실 주소 찾기(한국)", width);
+      await page.evaluate(() => document.querySelector("[data-office-where=abroad]")?.click()); await sleep(300);
+      await page.evaluate(() => document.querySelector("[data-office-offer=incorp]")?.click()); await sleep(300);
+      await openAll(); await sleep(300);
+      await check(page, "사무실 주소 찾기(해외 법인 설립)", width);
+    } else violations.push(`${width}px · 사무실 주소 찾기 · 검사 못 함: 업체 카드가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+    /*
+     * 자율 채팅(/plan/talk) — 운영자 계정(syn-1 · 미리보기에서만 켜져 있다)으로: 빈 화면 → 첫 말(질문 + 보기 칩) → 작업 카드 → 결과물 시트.
+     * 입력칸 대비 · 375px 넘침에 더해, 장면마다 입력창이 열려 있는지(막히거나 가려지지 않는지) 본다(scripts/talk-screen.test.ts 의 화면 쪽).
+     */
+    {
+      await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk?new=1")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
+      const composer = () => page.evaluate(`(() => { const box = document.querySelector("[data-talk-composer] textarea"), send = document.querySelector("[data-talk-composer] button[type=submit]"); if (!box || !send) return "입력창이 없어요"; if (box.disabled || box.readOnly) return "입력창이 막혀 있어요"; const hit = el => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.bottom <= innerHeight + 1 && top && el.contains(top); }; return hit(box) && hit(send) ? "" : "입력창 · 보내기 단추가 가려져 있어요"; })()`);
+      const talkCheck = async name => { const problem = await composer(); if (problem) violations.push(`${width}px · ${name} · ${problem}`); await check(page, name, width); };
+      const talkSay = async text => { const input = await page.$("[data-talk-composer] textarea"); await input.click(); await input.type(text, { delay: 2 }); };
+      const talkSend = () => page.evaluate(`document.querySelector("[data-talk-composer] button[type=submit]").click()`);
+      if (!(await page.$("[data-talk-composer] textarea"))) violations.push(`${width}px · 자율 채팅 · 검사 못 함: 화면이 열리지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        await talkSay("아파트 단지 상가에서 혼자 수제 도시락 가게를 열고 싶어요. 도시락 하나 8,000원에 포장으로만 팔아요.");
+        await talkCheck("자율 채팅(빈 화면 · 입력)");
+        await talkSend();
+        await page.waitForSelector("[data-talk-choices] button", { timeout: 30000 }).catch(() => {});
+        if (!(await page.$("[data-talk-choices] button"))) violations.push(`${width}px · 자율 채팅(질문) · 첫 말 뒤에 질문과 보기 칩이 나오지 않았어요`);
+        await talkSay("이 말은 아직 보내지 않은 글이에요");
+        await talkCheck("자율 채팅(질문 + 보기 칩)");
+        await page.evaluate(`(() => { const box = document.querySelector("[data-talk-composer] textarea"); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set; set.call(box, ""); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+        await talkSay("사업자등록 해 줘"); await talkSend();
+        await page.waitForSelector("[data-talk-card=task]", { timeout: 30000 }).catch(() => {});
+        await sleep(1500);
+        const taskButtons = await page.evaluate(`(() => { const card = document.querySelector("[data-talk-card=task]"); return card ? [...card.querySelectorAll("button, a")].filter(e => e.getBoundingClientRect().width > 0).length : -1; })()`);
+        if (taskButtons !== 1) violations.push(`${width}px · 자율 채팅(작업 카드) · 카드에 단추가 하나가 아니에요(${taskButtons}개)`);
+        if (await page.$("dialog[open]")) violations.push(`${width}px · 자율 채팅(작업 카드) · 팝업(dialog)이 떠 있어요`);
+        await talkCheck("자율 채팅(작업 카드)");
+        await talkSay("할 일 목록 보여 줘"); await talkSend();
+        await page.waitForSelector("[data-talk-card=result] button", { timeout: 30000 }).catch(() => {});
+        await sleep(800);
+        await page.evaluate(`document.querySelector("[data-talk-card=result] button")?.click()`);
+        await page.waitForSelector("[data-talk-sheet] iframe", { timeout: 10000 }).catch(() => {});
+        await sleep(2500);
+        if (!(await page.$("[data-talk-sheet]"))) violations.push(`${width}px · 자율 채팅(시트) · [열기]를 눌러도 시트가 열리지 않았어요`);
+        await talkCheck("자율 채팅(결과물 시트)");
+      }
+    }
     await context.close();
   }
 } finally { await browser.close(); }

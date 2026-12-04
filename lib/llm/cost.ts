@@ -137,5 +137,5 @@ export const USAGE_KIND_LABELS: Record<string, string> = {
   "document-refresh": "문서 고치기", "document-refresh-review": "문서 고치기 검토", "document-assist": "문서 도움",
   "proposal-rewrite": "제안서 다시 쓰기", "proposal-rewrite-review": "제안서 검토", "refinement-review": "다듬기 검토",
   "landing-ai-fill": "홈페이지 AI 채우기", "landing-ai-edit": "홈페이지 AI 수정",
-  "suggest": "입력 도우미", "support-assistant": "고객센터 AI", "etc": "기타",
+  "suggest": "입력 도우미", "support-assistant": "고객센터 AI", "talk": "자율 채팅", "etc": "기타",
 };

@@ -41,6 +41,8 @@ export INTAKE_AI_READER=1
 export NEXT_PUBLIC_INTAKE_COACH_CHAT=1
 export NEXT_PUBLIC_INTAKE_EDIT_CHAT=1
 export NEXT_PUBLIC_STUDIO=1
+# 자율 채팅(/plan/talk) — 미리보기에서만 켠다(운영 설정 wrangler.jsonc 에는 없다). 운영자 계정(syn-1)에게만 열린다
+export TALK_ENABLED="${TALK_ENABLED:-1}"
 # 셸에 남아 있을지 모르는 운영 DB·다른 AI 키를 지운다
 unset SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY OPENAI_API_KEY
 

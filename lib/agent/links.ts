@@ -5,8 +5,8 @@ import type { AgentRecipe } from "./types";
 export function agentBoardHref(planId?: string | null) { return planId ? `/plan/agent?planId=${encodeURIComponent(planId)}` : "/plan/agent"; }
 /** 앱 · 서비스 연결 화면 주소 — 연결은 계정에 붙는다. 사업 번호가 있으면 뒤로 가기가 그 사업의 실행판으로 간다 */
 export function agentConnectionsHref(planId?: string | null) { return planId ? `/plan/agent/connections?planId=${encodeURIComponent(planId)}` : "/plan/agent/connections"; }
-/** 준비 화면(일 한 장) 주소 */
-export function agentTaskHref(recipeId: string, planId: string) { return `/plan/agent/${encodeURIComponent(recipeId)}?planId=${encodeURIComponent(planId)}`; }
+/** 준비 화면(일 한 장) 주소 — 화면이 따로 있는 일(page)은 그 화면으로 */
+export function agentTaskHref(recipeId: string, planId: string) { return `/plan/agent/${encodeURIComponent(findRecipe(recipeId)?.page?.path ?? recipeId)}?planId=${encodeURIComponent(planId)}`; }
 
 /** 시작 준비 할 일(business-launch 의 단계 id) → 그 일을 대신 준비하는 작업 설명서 id */
 export const LAUNCH_STEP_RECIPE: Record<string, string> = { registration: "biz-registration", "mail-order": "mail-order" };

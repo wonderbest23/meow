@@ -45,7 +45,7 @@ for (const recipe of AGENT_RECIPES) for (const tail of [...DO_TAILS, ...CAN_TAIL
   const said = `${prefix}${NAME[recipe.id]} ${tail}`;
   const base = agentChatReply(said, PLAN);
   if (!base) { holes.push(said); continue; }
-  if (recipe.status === "ready") { assert.ok(base.text.startsWith(`${recipe.title}, `) && base.text.endsWith("계획서대로 준비했어요."), `${said}: ${base.text}`); assert.equal(base.text.includes("해 드릴 수 있어요."), CAN_TAILS.includes(tail), `${said}: 할 수 있는지 물었을 때만 물음에 먼저 답한다 — ${base.text}`); assert.equal(base.action?.href, `/plan/agent/${recipe.id}?planId=plan%20a%2F1`, said); }
+  if (recipe.status === "ready") { assert.ok(base.text.startsWith(`${recipe.title}, `) && base.text.endsWith(recipe.page?.reply ?? "계획서대로 준비했어요."), `${said}: ${base.text}`); assert.equal(base.text.includes("해 드릴 수 있어요."), CAN_TAILS.includes(tail), `${said}: 할 수 있는지 물었을 때만 물음에 먼저 답한다 — ${base.text}`); assert.equal(base.action?.href, `/plan/agent/${recipe.page?.path ?? recipe.id}?planId=plan%20a%2F1`, said); }
   else { assert.ok(base.text.includes(`${recipe.title}: 아직 준비하고 있어요.`), `${said}: 준비 중인 일은 준비 중이라고 답한다 — ${base.text}`); assert.ok(!base.action?.href.includes(recipe.id) && !base.remote, `${said}: 실행 화면으로 보내지 않는다`); }
   for (const variant of spacings(said)) { tried += 1; if (JSON.stringify(agentChatReply(variant, PLAN)) !== JSON.stringify(base)) holes.push(`${JSON.stringify(variant)} (띄어쓰기만 다른데 답이 다르다)`); }
 }
