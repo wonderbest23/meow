@@ -16,6 +16,7 @@ import { createGestures, fullscreenBox, GESTURE, type GestureMode, type GestureO
  * 6) 예전 작업 서버: down/move/up 을 보내지 않는다(밀기 = 스크롤, 톡 = 누르기) · [포인터 가운데로]
  * 7) 트랙패드 켜짐은 기기에 기억(글 · 화면은 담지 않음)
  * 8) 전체 화면 생김새: 실측 값 그대로 · 단추는 실측된 것만 · 붙여넣은 글 · 화면 그림을 남기지 않음
+ * 9) 키보드 초점: 서버 화면을 누르는 손짓은 키보드 초점을 빼앗지 않는다 · 입력칸을 누르면 손가락 · 마우스 모두 키보드가 뜬다
  */
 const failures: string[] = [];
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -272,6 +273,21 @@ async function main() {
     assert.match(card, /<AgentHandoverScreen\b/);
     assert.match(card, /shut\.current = \(\) => \{[^}]*setBig\(false\)/, "넘겨받기가 끝나면 전체 화면도 닫는다");
     assert.doesNotMatch(card, /data-agent-run-paste/, "펼친 카드의 지어낸 [붙여넣기] 자리는 없앴다 — 실측 자리는 전체 화면 아래 왼쪽");
+  });
+
+  await rule("9) 키보드 초점 — 서버 화면을 누르는 손짓은 초점을 빼앗지 않고, 입력칸을 누르면 손가락이든 마우스든 키보드가 뜬다", () => {
+    const screen = read("components/agent-handover-screen.tsx");
+    const box = screen.slice(screen.indexOf("<div ref={boxNode}"), screen.indexOf("<img ref={props.attachImage}"));
+    // 손가락을 뗀 뒤 브라우저가 흉내 내는 마우스 누름 · 붙인 마우스의 누름은 초점을 몸통(body)으로 옮긴다 — 막는다
+    assert.match(box, /onMouseDown=\{keep\}/, "서버 화면 상자는 마우스 누름의 초점 이동을 막는다");
+    const down = screen.slice(screen.indexOf("const onPointerDown"), screen.indexOf("const onPointerMove"));
+    assert.match(down, /if \(!isMouse\(event\)\) event\.preventDefault\(\);/, "손가락 · 펜 누름은 흉내 마우스 사건을 만들지 않는다");
+    const up = screen.slice(screen.indexOf("const onPointerUp"), screen.indexOf("const onPointerCancel"));
+    assert.match(up, /props\.sendPointer\(\{ type: "up", \.\.\.unit \}\); props\.focusAt\(unit\.x, unit\.y\);/, "마우스로 뗀 자리가 입력칸이면 키보드(보이지 않는 입력칸)에 초점");
+    assert.match(screen, /focusAt\(x: number, y: number\): void;/);
+    assert.match(screen, /tap: \(x, y\) => latest\.current\.tapAt\(x, y\)/, "손가락 톡은 tapAt(입력칸이면 초점 + 누르기)");
+    const card = read("components/agent-run-card.tsx");
+    assert.match(card, /tapAt=\{tapAt\} focusAt=\{focusField\}/, "카드는 같은 입력칸 판단(focusField)을 넘긴다");
   });
 
   if (failures.length) { console.error(`\n${failures.length} rule(s) failed`); process.exit(1); }

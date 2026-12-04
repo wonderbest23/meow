@@ -55,6 +55,8 @@ export type HandoverScreenProps = {
   sendScroll(input: { type: "scroll"; dx: number; dy: number; x: number; y: number }): void;
   /** 누르기 — 입력칸이면 키보드를 띄우고 보낸다(손짓 안에서 곧바로 불린다) */
   tapAt(x: number, y: number): void;
+  /** 마우스로 뗀 자리(0~1)가 입력칸이면 키보드(보이지 않는 입력칸)에 초점 — 누름 · 뗌은 이미 갔다 */
+  focusAt(x: number, y: number): void;
   paste(): void;
   keyboardOpen: boolean;
   toggleKeyboard(): void;
@@ -140,6 +142,8 @@ function HandoverScreen(props: HandoverScreenProps) {
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!canAct) return;
     setMenu(false);
+    // 손가락 · 펜: 뗀 뒤 브라우저가 흉내 내는 마우스 누름을 만들지 않는다(그 누름이 키보드 초점을 빼앗는다)
+    if (!isMouse(event)) event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     if (isMouse(event)) { if (event.button !== 0) return; mouseDown.current = true; if (supports(props.caps(), "down")) props.sendPointer({ type: "down", ...mouseUnit(event) }); return; }
     gestures.current?.down(event.pointerId, point(event));
@@ -155,7 +159,7 @@ function HandoverScreen(props: HandoverScreenProps) {
       if (!mouseDown.current) return;
       mouseDown.current = false;
       const unit = mouseUnit(event);
-      if (supports(props.caps(), "up")) props.sendPointer({ type: "up", ...unit }); else props.tapAt(unit.x, unit.y);
+      if (supports(props.caps(), "up")) { props.sendPointer({ type: "up", ...unit }); props.focusAt(unit.x, unit.y); } else props.tapAt(unit.x, unit.y);
       return;
     }
     gestures.current?.up(event.pointerId, point(event));
@@ -175,7 +179,7 @@ function HandoverScreen(props: HandoverScreenProps) {
   return <section className={styles.screen} aria-label="서버 브라우저 화면" data-agent-handover="" data-mode={view.mode} data-zoom={view.zoom > 1 ? "" : undefined} style={{ touchAction: "none" }}>
     <div className={styles.stage} ref={stage}>
       <div ref={boxNode} className={styles.box} style={{ left: box.left, top: box.top, width: box.width, height: box.height, touchAction: "none" }}
-        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onMouseDown={keep}
         onWheel={(event) => { if (canAct) gestures.current?.wheel(point(event), Math.round(event.deltaX), Math.round(event.deltaY)); }}
         onContextMenu={(event) => event.preventDefault()}>
         {/* eslint-disable-next-line @next/next/no-img-element */}

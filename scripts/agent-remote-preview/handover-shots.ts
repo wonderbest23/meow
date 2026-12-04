@@ -95,6 +95,15 @@ async function main() {
     assert.equal(H - (measured.done.y + measured.done.h), 12, "알약 아래 12(안전 영역 0)");
     assert.equal(measured.media.w, W, "서버 화면은 가로 꽉"); assert.ok(Math.abs(measured.media.y + measured.media.h / 2 - H / 2) < 1, "세로 가운데");
 
+    const media = measured.media;
+    // 입력칸을 손가락으로 누르면 키보드(보이지 않는 입력칸)에 초점이 가고, 친 글이 서버 화면의 칸에 들어간다
+    await page.touchscreen.tap(media.x + media.w / 2, media.y + media.h * 0.34); // 가짜 사이트의 인증번호 칸(서버 화면 높이의 34%)
+    await until("키보드 초점", () => page.evaluate(() => { const el = document.activeElement; return Boolean(el && el.tagName === "INPUT" && el.closest("[data-agent-handover]")); }), 5_000);
+    await until("키보드 숨기기로 바뀜", async () => (await page.$eval("[data-handover=keyboard]", (el) => el.getAttribute("aria-label"))) === "키보드 숨기기", 5_000);
+    await page.keyboard.type("4829", { delay: 40 });
+    await sleep(1200); await shot("2-9-02b-입력칸-누름");
+    await page.click("[data-handover=keyboard]");
+
     // 더 보기 메뉴
     await click("[data-handover=menu]"); await until("메뉴", () => page.$("[role=menu]"));
     const menuBox = await box("[role=menu]");
@@ -103,7 +112,6 @@ async function main() {
     // 트랙패드 켜기 → 손가락으로 포인터 옮기기
     await click("[data-handover=trackpad]");
     await until("트랙패드 모드", () => page.$("[data-agent-handover][data-mode=trackpad]"));
-    const media = measured.media;
     const cdp = await page.createCDPSession();
     const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
     await touch("touchStart", media.x + 100, media.y + 300);
