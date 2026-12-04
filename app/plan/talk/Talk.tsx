@@ -1,17 +1,18 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowUp, ChevronDown, CircleAlert, Plug, Plus, X } from "lucide-react";
+import { ArrowUp, ChevronDown, CircleAlert, Plus, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
-import { agentConnectionsHref } from "../../../lib/agent/links";
 import { aiBubbles, holdPartial, plainText, whenLine } from "../../../lib/talk/bubbles";
 import { TALK_LIMITS } from "../../../lib/talk/config";
 import { takeTalkOpen } from "../../../lib/talk/explore-start";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "../../../lib/talk/protocol";
-import { rewindTo } from "../../../lib/talk/rewind";
+import { REWIND_BODY, rewindTo } from "../../../lib/talk/rewind";
+import { fileMetaOf } from "../../../lib/talk/attach";
+import { firstLink } from "../../../lib/talk/link-preview";
+import { react } from "../../../lib/talk/reactions";
 import { keptPlace } from "../../../lib/talk/kept-place";
 import { reopenAsked } from "../../../lib/talk/reopen";
 import type { TalkResume } from "../../../lib/talk/resume";
@@ -26,6 +27,9 @@ import { cardBeforeWords } from "../../../lib/talk/compare";
 import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
+import { TalkAttachMenu } from "./TalkAttachMenu";
+import { TalkLinkPreview } from "./TalkLinkPreview";
+import { readPicked, type PickedAttachment } from "./talk-attach";
 import frame from "./frame.module.css";
 import { TalkMic } from "./TalkVoice";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
@@ -61,11 +65,12 @@ const lastPlan = () => { try { return window.localStorage.getItem(LAST_KEY); } c
 const rememberPlan = (planId: string | null) => { try { if (planId) window.localStorage.setItem(LAST_KEY, planId); else window.localStorage.removeItem(LAST_KEY); } catch { /* 없음 */ } };
 const spoke = (message: TalkMessage) => message.role === "assistant" && Boolean(message.text.trim() || message.cards?.length);
 
-export default function Talk() {
-  return <Suspense fallback={<TalkFrame title="대화" state="loading" busy />}><Conversation /></Suspense>;
+/** extras: 사진 · 파일 첨부 · 링크 미리보기를 쓰는 계정(운영자 · 스위치 — lib/talk/extras.ts) */
+export default function Talk({ extras = false }: { extras?: boolean }) {
+  return <Suspense fallback={<TalkFrame title="대화" state="loading" busy />}><Conversation extras={extras} /></Suspense>;
 }
 
-function Conversation() {
+function Conversation({ extras }: { extras: boolean }) {
   const params = useSearchParams();
   const [planId, setPlanId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -97,6 +102,9 @@ function Conversation() {
   const [reply, setReply] = useState<TalkReply | null>(null);
   const [menu, setMenu] = useState<PressTarget | null>(null);
   const [openRun, setOpenRun] = useState<string | null>(null);
+  /** 보내기 전에 고른 사진 · 파일(app/plan/talk/talk-attach.ts) · 보낸 말의 첨부(서버에 닿을 때까지 이 화면 메모리에만) */
+  const [tray, setTray] = useState<PickedAttachment[]>([]);
+  const attached = useRef(new Map<string, PickedAttachment[]>());
   const all = useRef<TalkMessage[]>([]);
   const plan = useRef<string | null>(null);
   const queue = useRef<string[]>([]);
@@ -223,13 +231,13 @@ function Conversation() {
     };
     const fail = (text: string) => patch(reply.id, (message) => ({ ...message, text: message.text ? `${message.text}\n\n${text}` : backup ?? text, failed: !backup && !message.text && !message.cards?.length }));
     try {
-      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}) }) });
+      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
         const why = body?.error?.message;
         if (said.report) fail(why || TALK_MESSAGES.failed); else if (why) refused(why); else offline();
       } else {
-        reached = true;
+        reached = true; attached.current.delete(said.id);
         pending.current.delete(said.id); if (!pending.current.size) setCut(false);
         setSeen(said.id); setBand("");
         const reader = res.body.getReader(), decoder = new TextDecoder();
@@ -242,6 +250,8 @@ function Conversation() {
           else if (event.type === "choices") patch(reply.id, (message) => ({ ...message, choices: event.options }));
           else if (event.type === "plan") adoptPlan(event.planId, event.title);
           else if (event.type === "error") fail(event.message);
+          // 말로 멈춘 일 — 그 일 카드에 '멈춤'을 바로 적는다(결과 차례가 같은 멈춤을 또 말하지 않게 · lib/talk/stop.ts)
+          else if (event.type === "stopped") update((current) => current.map((message) => (message.cards?.some((card) => card.kind === "work" && card.runId === event.runId && !card.outcome) ? { ...message, cards: message.cards.map((card) => (card.kind === "work" && card.runId === event.runId && !card.outcome ? { ...card, outcome: { status: "stopped" as const, line: event.line } } : card)) } : message)));
         };
         for (;;) {
           const { done, value } = await reader.read();
@@ -262,10 +272,11 @@ function Conversation() {
   /** 끊겨서 못 보낸 말 가운데 아직 줄에 없는 것 — 새 말보다 먼저 줄 세운다(말한 차례대로 가게) */
   const backlog = useCallback(() => all.current.filter((message) => message.sendError && pending.current.has(message.id) && !queue.current.includes(message.id) && message.id !== flying.current).map((message) => message.id), []);
 
-  const send = useCallback((text: string, replyTo?: TalkReply | null) => {
+  const send = useCallback((text: string, replyTo?: TalkReply | null, files: PickedAttachment[] = []) => {
     const said = text.replace(/\s+$/g, "").trim().slice(0, TALK_LIMITS.message);
-    if (!said) return;
-    const message: TalkMessage = { id: uid(), role: "user", text: said, at: Date.now(), ...(replyTo ? { replyTo } : {}) };
+    if (!said && !files.length) return;
+    const message: TalkMessage = { id: uid(), role: "user", text: said, at: Date.now(), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files: fileMetaOf(files) } : {}) };
+    if (files.length) attached.current.set(message.id, files);
     update((current) => [...current, message]);
     queue.current.push(...backlog(), message.id); setWaiting([...queue.current]);
     setResume(null); setBand(""); stick.current = true;
@@ -329,7 +340,11 @@ function Conversation() {
   /* 초안이 들어왔으면(둘러보기 · 사례) 입력창에 커서를 둔다 — 보내는 것은 손님 */
   useEffect(() => { if (ready && draft) box.current?.focus(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ready]);
 
-  const submit = () => { if (!draft.trim()) return; send(draft, reply); setDraft(""); setReply(null); setAttach(false); box.current?.focus(); };
+  const submit = () => { if (!draft.trim() && !tray.length) return; send(draft, reply, tray); setDraft(""); setReply(null); setTray([]); setAttach(false); box.current?.focus(); };
+  /* 첨부 상자에서 고른 사진 · 파일 — 줄이고 읽어서 보내기 전 목록에(받지 못한 것은 까닭을 입력창 위 띠에) */
+  const pick = (files: File[]) => { void readPicked(files, tray).then(({ items, refused }) => { if (items.length) setTray((current) => [...current, ...items]); setBand(refused ?? ""); }); };
+  /* 말풍선 반응 — 이 기기 대화 기록에 적는다(lib/talk/reactions.ts) */
+  const reactTo = (id: string, part: number, emoji: string) => patch(id, (message) => react(message, part, emoji, Date.now()));
   const onKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     // PC 는 Enter 로 보내고 Shift+Enter 로 줄을 바꾼다. 휴대폰은 Enter 가 줄바꿈이다(보내기 원으로 보낸다)
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || window.matchMedia("(pointer: coarse)").matches) return;
@@ -447,10 +462,12 @@ function Conversation() {
     const view = <TalkCardView key={card.id} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
     return card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
   };
-  /** 손님 말에서 되돌리기를 고를 수 있는가 — 그 뒤에 대화가 있고 답을 기다리는 중이 아닐 때. 확인 문구를 돌려준다 */
-  const rewindAsk = (id: string) => (waiting.length || streaming ? undefined : rewindTo(messages, id)?.confirm);
+  /** 손님 말에서 되돌리기를 고를 수 있는가 — 손님 말이면 늘(실측 3-7 · 보내기 실패한 말은 부르는 쪽이 뺀다), 답을 기다리는 중이 아닐 때. 확인 문구를 돌려준다 */
+  const rewindAsk = (id: string) => (waiting.length || streaming ? undefined : rewindTo(messages, id)?.confirm ?? REWIND_BODY);
   const after = (message: TalkMessage) => { const cards = moved.get(message.id); return cards ? <div key={`${message.id}-moved`} className={styles.turn} data-side="ai" data-talk-moved>{cards.map(cardView)}</div> : null; };
-  const pick = messages.find((message) => message.id === INTRO_PICK_ID)?.text ?? null;
+  const introPick = messages.find((message) => message.id === INTRO_PICK_ID)?.text ?? null;
+  /* 링크 미리보기 — 말 안의 첫 주소 하나, 그 주소가 든 말풍선 다음(손님 · AI 둘 다 · 흘러나오는 중에는 아직) */
+  const linkAfter = (text: string, message: TalkMessage) => { if (!extras || streaming === message.id) return null; const url = firstLink(text); return url && firstLink(message.text) === url ? <TalkLinkPreview key={`${message.id}-link`} url={url} /> : null; };
   const shownBand = cut ? TALK_MESSAGES.unsent : band;
 
   /* 머리줄 이름 아래 상태 한 줄 — AI 차례의 한 줄이 먼저, 없으면 돌고 있는 일의 한 줄. 글만(점 · 단추 없음) */
@@ -469,19 +486,20 @@ function Conversation() {
               const typing = streaming === message.id && !message.text.trim() && !message.cards?.length;
               return [when.has(message.id) ? <p key={`${message.id}-when`} className={styles.when} data-talk-when>{when.get(message.id)}</p> : null, message.role === "user"
               ? <div key={message.id} className={styles.mine} data-side="me">
-                  <p className={styles.me} data-talk-message="user" data-talk-bubble="" data-queued={waiting.includes(message.id) ? "" : undefined} data-unsent={message.sendError ? "" : undefined} {...press({ id: message.id, text: message.text, role: "user", rewind: message.sendError ? undefined : rewindAsk(message.id) })}>
+                  <p className={styles.me} data-talk-message="user" data-talk-bubble="" data-queued={waiting.includes(message.id) ? "" : undefined} data-unsent={message.sendError ? "" : undefined} {...press({ id: message.id, text: message.text, role: "user", part: 0, rewind: message.sendError ? undefined : rewindAsk(message.id) })}>
                     {message.replyTo && <span className={styles.quote} data-talk-reply-quote>{message.replyTo.text}</span>}
                     {message.text}
                   </p>
+                  {linkAfter(message.text, message)}
                   {said && <p className={styles.receipt} data-talk-receipt>{said}</p>}
                 </div>
               : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined}>
                   {(message.cards ?? []).filter(cardBeforeWords).map(cardView)}
-                  {aiBubbles(plainText(streaming === message.id ? holdPartial(message.text) : message.text)).map((text, n) => <p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant" }))}>{text}</p>)}
+                  {aiBubbles(plainText(streaming === message.id ? holdPartial(message.text) : message.text)).flatMap((text, n) => [<p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{text}</p>, linkAfter(text, message)])}
                   {typing && <p className={styles.typing} data-talk-typing aria-label="답을 쓰는 중"><i /><i /><i /></p>}
                   {(message.cards ?? []).filter((card) => !cardBeforeWords(card) && !movedOut.has(card.id)).map(cardView)}
                 </div>,
-              message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={pick} onPicked={picked} /> : null,
+              message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={introPick} onPicked={picked} /> : null,
               after(message)]; })}
             {chips && <div className={styles.chips} data-side="ai" data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} onClick={() => send(text)}>{text}</button>)}</div>}
             {resume && <div className={styles.resume} data-side="ai" data-talk-resume>
@@ -493,7 +511,7 @@ function Conversation() {
 
         {away && <button type="button" className={styles.latest} aria-label="최신 대화로" onClick={latest} data-talk-latest><ChevronDown aria-hidden="true" /></button>}
 
-        {menu && <TalkMenu target={menu} onReply={(next) => { setReply(next); box.current?.focus(); }} onRewind={rewind} onClose={() => setMenu(null)} />}
+        {menu && <TalkMenu target={menu} onReply={(next) => { setReply(next); box.current?.focus(); }} onRewind={rewind} onReact={reactTo} onClose={() => setMenu(null)} />}
 
         {/* 결과물 시트 — 아래에서 올라온다. 대화방을 떠나지 않고, 입력창은 그대로 남는다 */}
         {sheet && <>
@@ -511,20 +529,15 @@ function Conversation() {
       {/* 입력창 — 어떤 상태에서도 열려 있다(막거나 숨기지 않는다). 답을 기다리는 동안 보낸 말은 줄을 선다 */}
       <div className={styles.dock}>
         {reply && <p className={styles.replying} data-talk-replying><span>{reply.role === "user" ? "내 말" : "오늘창업"}에 답장 · {reply.text}</span><button type="button" aria-label="답장 취소" onClick={() => setReply(null)}><X size={16} aria-hidden="true" /></button></p>}
-        {/* 첨부(+) — 입력창 위 작은 상자. 우리에 받는 길이 있는 줄만(참고 앱의 다른 세 줄은 받는 길이 없어 만들지 않는다) */}
-        {attach && <>
-          <button type="button" className={styles.attachScrim} aria-label="닫기" onClick={() => setAttach(false)} />
-          <nav className={styles.attach} aria-label="첨부" data-talk-attach>
-            <Link href={agentConnectionsHref(planId)} onClick={() => setAttach(false)}><span className={styles.attachTile}><Plug aria-hidden="true" /></span>연결된 앱</Link>
-          </nav>
-        </>}
+        {/* 첨부(+) — 입력창 위 작은 상자(실측 3-11 · TalkAttachMenu) */}
+        {attach && <TalkAttachMenu planId={planId} pickable={extras} onPick={pick} onClose={() => setAttach(false)} />}
         <form className={styles.composer} data-talk-composer data-multi={multi ? "" : undefined} onSubmit={(event) => { event.preventDefault(); submit(); }}>
           <button type="button" className={styles.plus} aria-label="첨부" aria-expanded={attach} onClick={() => setAttach((open) => !open)}><Plus aria-hidden="true" /></button>
           <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send"
             placeholder={reply ? "답장 쓰기" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
             onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey} onFocus={() => setAttach(false)} />
           <TalkMic draft={draft} onDraft={setDraft} onError={setBand} />
-          <button type="submit" className={styles.send} aria-label="보내기" data-on={draft.trim() ? "" : undefined}><ArrowUp aria-hidden="true" /></button>
+          <button type="submit" className={styles.send} aria-label="보내기" data-on={draft.trim() || tray.length ? "" : undefined}><ArrowUp aria-hidden="true" /></button>
         </form>
       </div>
     </div>

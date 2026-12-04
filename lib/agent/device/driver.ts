@@ -1,0 +1,161 @@
+import type { BrowserDriver, HumanInput, ScreenRead } from "../run/types";
+import { cleanDeviceRead, cleanDeviceUrl, DEVICE_LIMITS, DEVICE_MUTATING, parseDeviceMessage, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
+
+/*
+ * 기기 안 브라우저 드라이버 — 서버 브라우저 드라이버(scripts/agent-runner/local-chrome-driver.ts)와 같은 BrowserDriver 모양이다.
+ * 엔진이 부르는 걸음(goto · click · type · read …)을 손님 기기로 보내고 답을 기다린다(lib/agent/device/protocol.ts 의 약속). 엔진은 이 드라이버가 어디에 붙었는지 모른다.
+ *
+ *   기기 붙이기     link(send) — 기기 통로가 붙으면 보낼 길을, 떨어지면 null. 기기가 없으면 걸음은 connectMs 동안 기다리고, 넘으면 실패(엔진이 멈춘다)
+ *   끊겼다 다시     화면을 바꾸지 않는 걸음(read · where · shot …)은 다시 보내고, 화면을 바꾸는 걸음은 다시 보내지 않는다(두 번 누르지 않게) — 엔진이 다음 걸음에서 화면을 다시 읽는다
+ *   차례          작업 서버가 상태가 바뀔 때 setTurn 으로 알린다. 화면을 바꾸는 걸음 직전에도 turnNow 로 한 번 더 맞춘다(승인 직후 누르기가 상태 알림보다 먼저 온다)
+ *   손님이 만짐     기기가 { event: "touched" } 를 보내면 onTouched — 작업 서버가 엔진을 멈추고(손님 차례) 기기에 turn:"human" 을 보낸다.
+ *                   그 사이 기기가 paused 로 거절한 걸음은 실패가 아니라 '하지 않음'으로 돌아온다(엔진은 손님 차례라 다음 걸음을 하지 않는다)
+ *   하지 않는 것    넘겨받기 입력(human — 손님은 기기 화면을 직접 만진다) · 로그인 상태 내보내기 · 되돌리기(로그인은 손님 휴대폰에 남고 오늘창업 금고로 오지 않는다)
+ * 이 드라이버는 화면 요약 · 그림을 들고 있지 않는다(받은 것을 엔진에 넘기고 버린다). 넣은 글도 남기지 않는다.
+ */
+export type DeviceDriverOptions = {
+  /** 기기 화면 크기(CSS px) — 두뇌에게 알리는 화면 크기 */
+  size?: { width: number; height: number };
+  now?: () => number;
+  /** 나중에 한 번 부르기 — 시험이 시간을 직접 넘긴다 */
+  schedule?: (fn: () => void, ms: number) => () => void;
+  limits?: { stepMs?: number; gotoMs?: number; connectMs?: number };
+  /** 엔진의 지금 차례(작업 서버가 준다) — 엔진은 상태 알림보다 먼저 걸음을 할 때가 있다(승인 직후 그 버튼 누르기). 화면을 바꾸는 걸음 직전에 맞춘다 */
+  turnNow?: () => DeviceTurn;
+};
+type Pending = { command: DeviceCommand; resolve(value: unknown): void; reject(error: Error): void; cancel: (() => void) | null; sent: boolean };
+
+export class DeviceGoneError extends Error { constructor() { super("device_gone"); } }
+
+export class DeviceBrowserDriver implements BrowserDriver {
+  readonly size: { width: number; height: number };
+  /** 서버 브라우저 화면 중계(lastFrame)는 없다 — 손님 기기가 진짜 화면을 보여 준다 */
+  readonly lastFrame = null;
+  /** 손님이 에이전트 차례에 화면을 만졌다 */
+  onTouched: (() => void) | null = null;
+  private send: ((command: DeviceCommand) => void) | null = null;
+  private seq = 0;
+  private readonly pending = new Map<number, Pending>();
+  private waitingForDevice: (() => void) | null = null;
+  private turn: DeviceTurn = "agent";
+  private closed = false;
+  private readonly schedule: (fn: () => void, ms: number) => () => void;
+  private readonly limits: { stepMs: number; gotoMs: number; connectMs: number };
+
+  constructor(private readonly opts: DeviceDriverOptions = {}) {
+    this.size = opts.size ?? { width: 412, height: 640 };
+    this.schedule = opts.schedule ?? ((fn, ms) => { const timer = setTimeout(fn, ms); (timer as { unref?: () => void }).unref?.(); return () => clearTimeout(timer); });
+    this.limits = { stepMs: opts.limits?.stepMs ?? DEVICE_LIMITS.stepMs, gotoMs: opts.limits?.gotoMs ?? DEVICE_LIMITS.gotoMs, connectMs: opts.limits?.connectMs ?? DEVICE_LIMITS.connectMs };
+  }
+
+  get linked() { return this.send !== null; }
+
+  /** 기기 통로가 붙거나(보낼 길) 떨어졌다(null) */
+  link(send: ((command: DeviceCommand) => void) | null) {
+    this.send = send;
+    if (!send) { this.armDeviceWait(); return; }
+    this.waitingForDevice?.(); this.waitingForDevice = null;
+    // 지금 차례부터 알린다 — 다시 붙은 기기가 손님 차례인지 에이전트 차례인지 안다
+    this.post({ seq: ++this.seq, op: "turn", args: { who: this.turn } });
+    for (const item of [...this.pending.values()]) {
+      if (!item.sent) { this.dispatch(item); continue; }
+      // 보냈는데 답을 못 받은 걸음 — 화면을 바꾸는 것은 다시 하지 않는다(했는지 모른다 · 엔진이 화면을 다시 읽는다)
+      if (DEVICE_MUTATING.has(item.command.op)) this.settle(item, { ok: true, unknown: true });
+      else this.dispatch(item);
+    }
+  }
+
+  /** 기기가 보낸 말 하나 */
+  receive(raw: unknown) {
+    const message = parseDeviceMessage(raw);
+    if (!message) return;
+    if ("event" in message) { if (this.turn === "agent") this.onTouched?.(); return; }
+    const item = this.pending.get(message.seq);
+    if (!item) return;
+    if (message.ok) { this.settle(item, message.result ?? null); return; }
+    // 손님이 만져서 멈춘 동안의 걸음은 '하지 않음' — 엔진은 곧 손님 차례가 된다
+    if (message.error === "paused") { this.settle(item, { ok: false, paused: true }); return; }
+    this.pending.delete(message.seq); item.cancel?.();
+    item.reject(new Error(message.error));
+  }
+
+  /** 지금 누구 차례인가 — 작업 서버가 상태가 바뀔 때마다 알린다 */
+  setTurn(who: DeviceTurn) {
+    if (this.turn === who) return;
+    this.turn = who;
+    if (this.send) this.post({ seq: ++this.seq, op: "turn", args: { who } });
+  }
+
+  private post(command: DeviceCommand) { try { this.send?.(command); } catch { /* 끊긴 통로 — link(null) 이 곧 온다 */ } }
+  private settle(item: Pending, value: unknown) { this.pending.delete(item.command.seq); item.cancel?.(); item.resolve(value); }
+  private dispatch(item: Pending) {
+    if (!this.send) return;
+    item.sent = true;
+    item.cancel?.();
+    item.cancel = this.schedule(() => { if (this.pending.delete(item.command.seq)) item.reject(new Error("timeout")); }, item.command.op === "goto" ? this.limits.gotoMs : this.limits.stepMs);
+    this.post(item.command);
+  }
+  /** 기기가 없으면 다시 붙기를 기다린다 — 넘으면 기다리던 걸음을 모두 실패로(엔진이 멈춘다) */
+  private armDeviceWait() {
+    if (this.waitingForDevice || this.closed) return;
+    this.waitingForDevice = this.schedule(() => {
+      this.waitingForDevice = null;
+      if (this.send) return;
+      for (const item of [...this.pending.values()]) { this.pending.delete(item.command.seq); item.cancel?.(); item.reject(new DeviceGoneError()); }
+    }, this.limits.connectMs);
+  }
+
+  private call(op: DeviceOp, args?: Record<string, unknown>): Promise<unknown> {
+    if (this.closed && op !== "close") return Promise.reject(new Error("closed"));
+    // 엔진이 하는 걸음이면 엔진 차례다 — 기기에 알린 차례가 늦었으면(손님 차례로 남아 있으면) 먼저 알린다. 만져서 멈춘 것(에이전트 차례 중)은 그대로 둔다
+    if (DEVICE_MUTATING.has(op) && this.turn === "human" && this.opts.turnNow?.() === "agent") this.setTurn("agent");
+    return new Promise((resolve, reject) => {
+      const item: Pending = { command: { seq: ++this.seq, op, ...(args ? { args } : {}) }, resolve, reject, cancel: null, sent: false };
+      this.pending.set(item.command.seq, item);
+      if (this.send) this.dispatch(item); else this.armDeviceWait();
+    });
+  }
+  /** 화면 스크립트의 답 { ok, why } — 비밀 칸 · 칸 없음이면 실패(엔진이 멈춘다. guard 가 먼저 막아 여기까지 오지 않는다) */
+  private async act(op: DeviceOp, args: Record<string, unknown>) {
+    const result = await this.call(op, args) as { ok?: boolean; paused?: boolean; unknown?: boolean; why?: string } | null;
+    if (result && result.ok === false && !result.paused) throw new Error(result.why ?? "refused");
+  }
+
+  async open() { await this.call("open"); }
+  async goto(url: string) { await this.act("goto", { url }); }
+  async screenshot(): Promise<Uint8Array> {
+    const result = await this.call("shot") as { jpeg?: unknown } | null;
+    const data = typeof result?.jpeg === "string" && result.jpeg.length <= DEVICE_LIMITS.shot ? result.jpeg : "";
+    return Uint8Array.from(Buffer.from(data, "base64"));
+  }
+  async click(x: number, y: number) { await this.act("click", { x: Math.round(x), y: Math.round(y) }); }
+  async type(text: string) { for (let at = 0; at < text.length; at += DEVICE_LIMITS.typeText) await this.act("type", { text: text.slice(at, at + DEVICE_LIMITS.typeText) }); }
+  async key(key: string) { await this.act("key", { key }); }
+  async scroll(dy: number) { await this.act("scroll", { dy: Math.round(dy) }); }
+  async select(x: number, y: number, option: string): Promise<boolean> {
+    const result = await this.call("select", { x: Math.round(x), y: Math.round(y), option }) as { ok?: boolean } | null;
+    return result?.ok === true;
+  }
+  private async where(): Promise<{ url: string; title: string }> {
+    const result = await this.call("where") as { url?: unknown; title?: unknown } | null;
+    return { url: cleanDeviceUrl(result?.url) || "about:blank", title: typeof result?.title === "string" ? result.title.slice(0, DEVICE_LIMITS.title) : "" };
+  }
+  async url() { return (await this.where()).url; }
+  async title() { return (await this.where()).title; }
+  async read(): Promise<ScreenRead> {
+    const { text, elements, focused } = cleanDeviceRead(await this.call("read"));
+    return { text, elements, focused };
+  }
+  /** 손님은 기기 화면을 직접 만진다 — 넘겨받기 입력 통로를 쓰지 않는다 */
+  async human(input: HumanInput): Promise<void> { void input; }
+  /** 로그인 상태는 손님 휴대폰에 남는다 — 금고로 가져오지 않는다 */
+  async exportSession(): Promise<string> { throw new Error("device_browser_keeps_session_on_phone"); }
+  async restoreSession(): Promise<void> { throw new Error("device_browser_keeps_session_on_phone"); }
+  async close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.waitingForDevice?.(); this.waitingForDevice = null;
+    if (this.send) { const seq = ++this.seq; this.post({ seq, op: "close" }); }
+    for (const item of [...this.pending.values()]) { this.pending.delete(item.command.seq); item.cancel?.(); item.reject(new Error("closed")); }
+  }
+}
