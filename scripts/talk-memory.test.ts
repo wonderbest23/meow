@@ -259,8 +259,8 @@ async function main() {
     assert.ok(talkMemoryServer({ operator: true }, { TALK_MEMORY_ENABLED: "1" }), "켜짐 + 운영자 → 저장소");
     const route = read("app/api/talk/route.ts");
     assert.match(route, /talkMemoryServer\(/, "/api/talk 가 기억 저장소를 고른다");
-    assert.match(route, /system: talkSystemPrompt\(\{ tools \}\)/, "지침의 도구 목록 = 이번 차례에 주는 도구(꺼지면 기억 도구가 지침에도 없다)");
-    assert.match(route, /memory \? \[\.\.\.TALK_TOOLS, \.\.\.talkMemoryTools\(memory/, "켜졌을 때만 기억 도구를 더한다");
+    assert.match(route, /system: talkSystemPrompt\(turnTools === TALK_TOOLS \? \{\} : \{ tools: turnTools \}\)/, "지침의 도구 목록 = 이번 차례에 주는 도구(꺼지면 기억 도구가 지침에도 없다 — 도구 표 그대로면 예전 호출)");
+    assert.match(route, /memory \? \[\.\.\.tools, \.\.\.talkMemoryTools\(memory/, "켜졌을 때만 기억 도구를 더한다(tools = 도구 표 TALK_TOOLS + 켜진 내장 도구)");
     // 꺼졌을 때의 지침은 기억 도구가 없는 지금의 지침과 글자까지 같다
     assert.ok(!talkSystemPrompt().includes("memory_archive_now"), "꺼지면 지침에 기억 도구가 없다");
   });

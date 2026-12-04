@@ -1,0 +1,13 @@
+/*
+ * 기기 안 브라우저 화면 — 틀 · 원 · 알약은 넘겨받기 화면(agent-handover-screen.module.css — 참고 앱 실측 명세 10 §2-9) 그대로 가져다 쓴다. 여기에는 그 사이만.
+ *   가운데 자리  위 원(안전 영역 + 16 + 44) 아래 12 ~ 아래 알약(안전 영역 + 12 + 54) 위 12 — 앱 안 브라우저(진짜 웹 화면)가 이 자리에 겹쳐 놓인다.
+ *               넘겨받기는 서버 화면이 세로 가운데에 놓여 위아래 단추와 겹치지 않는다 — 진짜 웹 화면은 그 위에 웹 단추를 얹을 수 없어 단추 사이 자리를 쓴다
+ *   가운데 한 줄 넘겨받기 '연결 중' 줄과 같은 16 #B2B2B2 를 흰색으로(검정 위 상태 줄) · 두 줄까지
+ *   원 지키기   가운데 줄이 두 줄로 길어도 위 원(44)은 줄어들지 않는다(규칙 ㉑이 375 · 412 에서 잰다)
+ * 실측 없는 것: 12 간격 · 가운데 한 줄의 자리 — 보고에 '실측 대기'.
+ */
+.stage { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 16px + 44px + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px + 54px + 12px); overflow: hidden; background: #000000; }
+.line { flex: 1 1 auto; min-width: 0; margin: 0 12px; align-self: center; color: #ffffff; font-size: 16px; line-height: 1.25; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: keep-all; overflow-wrap: anywhere; }
+.roundSpace { flex: 0 0 auto; width: 44px; height: 44px; }
+.dockSpace { flex: 0 0 auto; width: 48px; height: 48px; }
+.keep { flex: 0 0 auto; }

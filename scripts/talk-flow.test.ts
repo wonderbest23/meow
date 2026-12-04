@@ -79,9 +79,9 @@ async function main() {
     assert.match(route, /readAgentRun\(/, "결과는 작업 서버에서 읽는다(그 손님의 작업일 때만 — 같은 문지기)");
     assert.match(route, /workReport\(/);
     assert.match(route, /TALK_REPORT_SAID/, "결과 차례의 손님 쪽 말은 서버가 정한 문장(화면이 보낸 글을 쓰지 않는다)");
-    // 기억이 켜진 운영자 차례는 TALK_TOOLS 에 기억 도구 셋을 더한 목록(tools) — 결과 차례는 그래도 도구 없이(scripts/talk-memory.test.ts g)
-    assert.match(route, /tools: report \? \[\] : (?:TALK_TOOLS|tools)\b/, "결과 차례는 도구 없이");
-    assert.match(route, /const tools = memory \? \[\.\.\.TALK_TOOLS, [^\n]*\] : TALK_TOOLS;/, "도구 목록은 TALK_TOOLS(기억이 켜졌을 때만 기억 도구를 더한다)");
+    // 차례의 도구 = 도구 표(TALK_TOOLS + 켜진 내장 도구 — tools) + 기억이 켜진 운영자만 기억 도구 셋(turnTools) — 결과 차례는 그래도 도구 없이(scripts/talk-memory.test.ts g · scripts/talk-builtin-tools.test.ts 5)
+    assert.match(route, /tools: report \? \[\] : turnTools\b/, "결과 차례는 도구 없이");
+    assert.match(route, /const turnTools = memory \? \[\.\.\.tools, [^\n]*\] : tools;/, "도구 목록은 도구 표(기억이 켜졌을 때만 기억 도구를 더한다)");
   });
 
   await rule("a) 화면 — 끝나면 숨은 결과 차례를 보내고, 카드는 결과 본문을 다시 그리지 않는다", async () => {
@@ -173,7 +173,7 @@ async function main() {
     assert.deepEqual(aiBubbles(""), []);
     assert.equal(aiBubbles("오늘은 맑아요.(미리보기 가짜 AI)").at(-1), "오늘은 맑아요.(미리보기 가짜 AI)", "끝난 답의 마지막 글자가 잘리지 않는다(괄호로 끝나도)");
     assert.equal(aiBubbles("알려 드릴게요 [가린 번호] 는 받지 않아요").join(""), "알려 드릴게요 [가린 번호] 는 받지 않아요", "다 쓴 답은 꼬리표 숨김을 거치지 않는다");
-    assert.match(read("app/plan/talk/Talk.tsx"), /talkBubbles\(streaming === message\.id \? holdPartial\(message\.text\) : message\.text, streaming === message\.id \? undefined : message\.parts\)\.map/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
+    assert.match(read("app/plan/talk/Talk.tsx"), /talkBubbles\(streaming === message\.id \? holdPartial\(message\.text\) : message\.text, streaming === message\.id \? undefined : message\.parts\)\.flatMap/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
   });
 
   await rule("g) 머리줄 — 가운데는 대화 상대 이름(사업 이름 아님) + 그 아래 상태 한 줄", async () => {

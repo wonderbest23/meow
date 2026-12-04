@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
  *                       서버가 거절한 말은 말풍선을 거두고 쓴 말을 입력창에, 까닭은 띠에 · 끊긴 차례는 하루 횟수에서 뺀다 · 한도 문구에 다시 차는 시각
  *   c) 같은 말 번호     화면은 말마다 번호(clientMsgId)를 싣고, 저절로 다시 보낼 때도 같은 번호 · 서버는 같은 번호를 하루 횟수에 두 번 세지 않는다
  *   d) 서식 없음        지침이 Markdown 을 금지하고, 화면은 ** · # · ` · [글](주소) 표시를 글자로 보이지 않는다
- *   e) 길게 누르기      말풍선을 길게 누르면 곁 상자에 [답장] [복사] (손님 말이면) [되돌리기] · 답장은 그 말풍선 글을 싣는다(상자 모양은 scripts/talk-frame-measured.test.ts)
+ *   e) 길게 누르기      말풍선을 길게 누르면 곁 상자에 [답장] [복사] [선택] (손님 말이면) [되돌리기] · 답장은 그 말풍선 글을 싣는다(상자 모양은 scripts/talk-frame-measured.test.ts · 반응 줄 · 선택은 scripts/talk-extras.test.ts)
  *   f) 넘겨받기 답      [다 했어요] 등 답이 연결 문제로 안 가면 저절로 다시 보내고, 끝내 안 되면 [다시 보내기] · 같은 답이 두 번 실행되지 않는다
  *   g) 되돌리기         고른 손님 말 뒤의 대화를 지운다(고른 말은 남는다) · 가운데 확인창을 거친다 · 서버 일은 계속된다고 말한다
  *   h) 공유             대화 안 결과물(서류 묶음)은 휴대폰 공유 시트로, 안 되면 내려받기 · 글은 공유 시트, 안 되면 복사
@@ -90,19 +90,19 @@ async function main() {
     const { refillAt, dailyLimitLine } = await import("../lib/talk/limits");
     const now = Date.UTC(2026, 11, 4, 5, 0); // 한국 14:00
     const untilMidnightUtc = (Date.UTC(2026, 11, 5) - now) / 1000; // 공유 카운터의 하루 창 끝 = 한국 다음 날 09:00
-    assert.equal(refillAt(untilMidnightUtc, now), "내일 오전 9:00");
-    assert.equal(refillAt(80 * 60, now), "오늘 오후 3:20");
-    assert.equal(refillAt(3 * 86400, now), "12월 7일 오후 2:00");
-    assert.match(dailyLimitLine(untilMidnightUtc, now), /내일 오전 9:00에 다시 채워져요/);
+    assert.equal(refillAt(untilMidnightUtc, now), "내일 오전 9시");
+    assert.equal(refillAt(80 * 60, now), "오늘 오후 3시 20분");
+    assert.equal(refillAt(3 * 86400, now), "12월 7일 오후 2시");
+    assert.match(dailyLimitLine(untilMidnightUtc, now), /내일 오전 9시에 다시 채워져요/);
     const { admitTalkTurn } = await import("../lib/talk/service");
     const refused = await admitTalkTurn({ userId: "u", email: "op@example.com", ownerHash: "h" }, { message: "안녕", history: [] }, { env: { TALK_ENABLED: "1", TALK_OPERATOR_ONLY: "0" }, isOperator: () => true, modelReady: () => true, planCapReached: async () => false, countDailyTurn: async () => ({ ok: false, retryAfterSeconds: untilMidnightUtc }), now: () => now });
-    assert.ok(!refused.ok && refused.code === "TALK_DAILY_LIMIT" && /내일 오전 9:00/.test(refused.message), `거절 문구에 시각 (${!refused.ok ? refused.message : ""})`);
+    assert.ok(!refused.ok && refused.code === "TALK_DAILY_LIMIT" && /내일 오전 9시/.test(refused.message), `거절 문구에 시각 (${!refused.ok ? refused.message : ""})`);
   });
 
   await rule("b) 끊긴 차례(AI 가 글 · 카드를 하나도 못 내고 실패)는 하루 횟수에서 뺀다 — 메모리 카운터는 바로 돌아온다", async () => {
     const { turnWasCut } = await import("../lib/talk/limits");
     assert.equal(turnWasCut({ reason: "failed" }, { text: 0, cards: 0 }), true);
-    assert.equal(turnWasCut({ reason: "failed" }, { text: 1, cards: 0 }), false, "글이 나갔으면 센다");
+    assert.equal(turnWasCut({ reason: "failed" }, { text: 1, cards: 0 }), false, "글이 나갔고 손님이 끊었는지 모르면 센다(우리 쪽 오류 규칙은 scripts/usage-period.test.ts 4)");
     assert.equal(turnWasCut({ reason: "failed" }, { text: 0, cards: 1 }), false);
     assert.equal(turnWasCut({ reason: "end" }, { text: 0, cards: 0 }), false);
     const { rateLimit, refundRateLimit } = await import("../lib/rate-limit");
@@ -112,7 +112,7 @@ async function main() {
     await refundRateLimit("talk-send-test", key, { windowMs: 60_000 });
     assert.ok(rateLimit("talk-send-test", key, { limit: 1, windowMs: 60_000 }).ok, "돌려받은 만큼 다시 쓴다");
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /if \(turnWasCut\(result, shown\)\) await refundTalkTurn\(identity\.userId\)/, "차례 끝에 돌려준다");
+    assert.match(route, /if \(turnWasCut\(result, shown, \{ aborted: abort\.signal\.aborted \}\)\) await refundTalkTurn\(identity\.userId\)/, "차례 끝에 돌려준다(우리 쪽 오류로 끊긴 차례 — scripts/usage-period.test.ts 4)");
     assert.match(route, /if \(event\.type === "text" && event\.text\.trim\(\)\) shown\.text \+= 1; if \(event\.type === "card"\) shown\.cards \+= 1;/, "보인 글 · 카드를 센다");
     assert.match(read("lib/talk/server.ts"), /rateLimitRefunds\(TALK_DAILY_BUCKET, userId[\s\S]{0,120}limit: limit \+ back/, "공유 카운터는 돌려준 수만큼 한도에 더한다");
   });
@@ -146,16 +146,16 @@ async function main() {
     assert.ok(/talkBubbles\(/.test(talk) && /plainText\(piece\)/.test(readFileSync(new URL("../lib/talk/stream-events.ts", import.meta.url), "utf8")), "AI 말풍선은 서식을 지운 글(말풍선마다 plainText)");
   });
 
-  await rule("e) 길게 누르기 — 곁 상자에 [답장] [복사] (손님 말 · 뒤에 대화가 있을 때) [되돌리기] · 답장은 그 말풍선 글을 싣는다", async () => {
+  await rule("e) 길게 누르기 — 곁 상자에 [답장] [복사] [선택] (손님 말 · 보내기 실패한 말 빼고) [되돌리기] · 답장은 그 말풍선 글을 싣는다", async () => {
     const menu = read("app/plan/talk/TalkPress.tsx");
-    for (const item of ["reply", "copy", "rewind"]) assert.match(menu, new RegExp(`data-talk-menu-item="${item}"`), item);
+    for (const item of ["reply", "copy", "select", "rewind"]) assert.match(menu, new RegExp(`data-talk-menu-item="${item}"`), item);
     assert.match(menu, /target\.rewind && <button/, "되돌리기는 고를 수 있을 때만");
     assert.match(menu, /onContextMenu/, "PC 오른쪽 클릭");
     assert.match(menu, /HOLD_MS = 450/, "휴대폰 길게 누르기");
     assert.match(menu, /> 8\) clear\(\)/, "스크롤은 길게 누르기가 아니다");
-    assert.match(talk, /role: "user", rewind: message\.sendError \? undefined : rewindAsk\(message\.id\)/, "손님 말에만 되돌리기(못 보낸 말은 빼고)");
-    assert.match(talk, /press\(\{ id: message\.id, text, role: "assistant" \}\)/, "AI 말풍선 하나하나(말풍선 단위)");
-    assert.match(talk, /send\(draft, reply\)/, "답장을 실어 보낸다");
+    assert.match(talk, /role: "user", part: 0, rewind: message\.sendError \? undefined : rewindAsk\(message\.id\)/, "손님 말에만 되돌리기(못 보낸 말은 빼고)");
+    assert.match(talk, /press\(\{ id: message\.id, text, role: "assistant", part: n \}\)/, "AI 말풍선 하나하나(말풍선 단위)");
+    assert.match(talk, /send\(draft, reply, tray\)/, "답장을 실어 보낸다");
     assert.match(talk, /data-talk-replying[\s\S]{0,300}aria-label="답장 취소"/, "답장 중 표시와 취소");
     const { parseTalkRequest } = await import("../lib/talk/service");
     const parsed = parseTalkRequest({ message: "이거요", history: [], replyTo: { text: `가${" 나".repeat(300)}`, role: "assistant" } });
