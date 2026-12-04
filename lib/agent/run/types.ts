@@ -30,7 +30,8 @@ export type AgentAction =
   | { kind: "ask_human"; reason: HumanReason; message: string }
   /** 손님에게 보기 가운데 하나를 고르게 한다(승인 요청 카드의 choice) — 고른 보기가 다음 걸음의 지난 일로 돌아온다 */
   | { kind: "ask_choice"; question: string; options: string[] }
-  | { kind: "done"; summary: string; result?: { label: string; value: string } }
+  /** compare: 여러 개를 견준 결과(이름 · 값 · 상품 주소 · 그림) — 받는 쪽(lib/talk/compare.ts cleanCompare)이 다시 거른다 */
+  | { kind: "done"; summary: string; result?: { label: string; value: string }; compare?: unknown }
   | { kind: "fail"; reason: string };
 
 /** 화면에서 누르거나 입력할 수 있는 것 하나 — 드라이버가 읽어 준다. 안전 검사(guard)가 두뇌 말을 믿지 않고 이것으로 판단한다 */
@@ -107,6 +108,8 @@ export interface BrowserDriver {
   /** 금고에서 꺼낸 로그인 상태를 되돌린다 — site 에 속한 쿠키만 받아들인다 */
   restoreSession(data: string, site: string): Promise<void>;
   close(): Promise<void>;
+  /** (있으면) 바로 앞 goto 의 첫 문서 HTTP 번호 — 사이트가 막았는지 알아채는 데만 쓴다(site-block.ts). 모르면 null */
+  readonly lastStatus?: number | null;
 }
 
 /** 두뇌에게 건네는 지난 걸음 — 손님이 넘겨받은 동안의 일은 '넘겨받았다'는 사실만 있다 */
@@ -120,7 +123,9 @@ export type HistoryItem =
   | { by: "customer"; said: "declined" | "handed"; label: string }
   | { by: "customer"; said: "chose"; option: string }
   /** 엔진이 주소 규칙 때문에 화면을 떠났다(리다이렉트로 내부 주소에 닿음) */
-  | { by: "engine"; did: "left"; reason: string };
+  | { by: "engine"; did: "left"; reason: string }
+  /** 이 사이트의 다른 페이지는 열렸는데 이 페이지만 막혔다 — 엔진이 마지막으로 열린 페이지로 돌려놓았다(lib/agent/run/site-block.ts) */
+  | { by: "engine"; did: "detour"; site: string };
 
 /**
  * 과제 — 작업 설명서가 없어도 되는 일의 모양. 두뇌는 목표를 보고 스스로 길을 찾는다. 작업 설명서는 '있으면 참고하는 메모'(BrainInput.recipe)일 뿐이다.
@@ -163,6 +168,8 @@ export type RunState = {
   id: string;
   /** 참고한 작업 설명서 — 없으면 빈 글(자유 과제) */
   recipeId: string;
+  /** 어디서 열렸는가 — device: 손님 휴대폰 안 브라우저(lib/agent/device). 없으면 서버 브라우저 */
+  where?: "device";
   /** 카드 제목(목표 요약 — 메모가 있으면 그 일의 이름) · 손님이 맡긴 목표 */
   title?: string;
   goal?: string;
@@ -176,9 +183,13 @@ export type RunState = {
   /** 사람이 필요한 순간 — needs_human 일 때만. request 에서 만들어진다(요청 장부를 모르는 예전 화면이 읽는다) */
   handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean; /** 손님이 방금 같은 까닭으로 마쳤다고 했는데 아직 끝나지 않아 다시 넘겼다 */ retry?: boolean; /** 화면에서 할 일이 없다 — 손님은 휴대폰의 이 앱에서 승인만 하고 [인증했어요]를 누른다(화면을 펼치지 않는다) */ approve?: { app: string } } | null;
   /** 끝났을 때 — 한 일 요약과 결과(접수 번호 등) */
-  result: { summary: string; label?: string; value?: string } | null;
+  result: { summary: string; label?: string; value?: string; compare?: unknown } | null;
   /** 실패 · 중지 까닭(쉬운 말) */
   ended: string | null;
+  /** 사이트가 서버 브라우저를 막아서 끝났을 때만 — 대화가 이것을 보고 다음 길(lib/agent/site-routes.ts)로 넘어간다. 글 · 화면 내용은 없다 */
+  blocked?: { site: string; kind: "blocked" | "install"; signal: string } | null;
+  /** 일부 페이지만 막혀 열리는 다른 페이지로 대신 본 사이트 — 결과를 전할 때 제한을 한 줄로 밝힌다(참고 앱 실측: 쿠팡 검색 결과) */
+  detours?: Array<{ site: string }>;
   startedAt: number;
   endedAt: number | null;
 };

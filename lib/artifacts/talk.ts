@@ -1,0 +1,112 @@
+import type { TalkTool, TalkToolContext } from "../talk/tools";
+import { isDocFormat } from "./document";
+import type { ImageShape } from "./image";
+import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailure, type MakeResult } from "./service";
+import { isArtifactId } from "./store";
+import { DOC_FORMAT_INFO, DOC_FORMATS, type ArtifactKind, type TalkArtifactCard } from "./types";
+
+/*
+ * 자율 채팅의 결과물 도구 — 만들기 시트의 세 줄(참고 앱 실측 2-6: 문서 · 이미지 · 미니앱)을 말로 시킬 때.
+ *   make_document  PPT · 워드 · 엑셀 · PDF 중 하나 — 내용은 따로 쓰고(lib/artifacts/author.ts) 파일은 내려받을 때 서버가 그린다(lib/artifacts/document-render.ts)
+ *   make_image     그림 한 장 — 엔진 연결부(lib/artifacts/image.ts). 실제 그림 AI 가 없으면 '준비 중'
+ *   make_miniapp   작은 앱 · 대시보드(HTML) — 가둔 틀에서만 돈다(lib/artifacts/miniapp.ts)
+ *   list_artifacts 만든 것 목록 — 고칠 때 번호(artifact_id)를 찾는다
+ * 고치면 같은 번호의 새 판이 생긴다(옛 판은 남는다). 모두 보관함에 쌓인다.
+ * 문: context.artifacts 가 있을 때만 AI 에게 준다 — 스위치(TALK_ARTIFACTS_ENABLED) + 운영자(lib/artifacts/server.ts). 없으면 지침에만 있고 부를 수 없다.
+ * 카드: 만들었을 때만 하나(kind "artifact"). 미니앱 카드는 참고 앱 실측 12-1-f 대로 그린다(app/plan/talk/ArtifactCard.tsx). 문서 · 그림 카드는 실측 대기 — 그리지 않는다(보관함에는 쌓인다).
+ * 규칙 시험: scripts/artifacts.test.ts
+ */
+export type TalkArtifacts = ArtifactDeps;
+
+/** 카드 한 줄의 목적어(받침에 맞춘 조사까지) */
+const WHAT: Record<ArtifactKind, string> = { document: "문서를", image: "그림을", miniapp: "미니앱을" };
+const off = { error: "making documents, images and mini apps is not available for this account right now - say 오늘창업 is preparing it (\"준비하고 있어요\")" };
+const FAIL: Record<MakeFailure["code"], string> = {
+  not_found: "that artifact_id is not one of this founder's artifacts of this kind - call list_artifacts to find the right one, or omit artifact_id to make a new one",
+  author_failed: "could not make it right now - say so in one short line and offer to try again",
+  invalid: "what was made did not pass the checks - nothing was saved; say you could not make it and offer to try again with a simpler request",
+  full: "the founder's storage is full - nothing was saved; say so and suggest deleting old items in 보관함",
+  store_failed: "could not save it right now - nothing was saved; say so in one short line",
+  engine_off: "image making is not connected yet - say 오늘창업 is preparing it (\"준비하고 있어요\")",
+};
+
+export function artifactCard(id: string, result: Extract<MakeResult, { ok: true }>): TalkArtifactCard {
+  const { summary, version } = result;
+  const what = WHAT[summary.kind];
+  const format = summary.format ?? undefined;
+  const line = result.created ? `${format ? `${DOC_FORMAT_INFO[format].label} ` : ""}${what} 만들었어요.` : `${version.version}번째 판으로 고쳤어요.`;
+  return { kind: "artifact", id, artifactId: summary.id, what: summary.kind, title: summary.title, line, version: version.version, ...(format ? { format } : {}), ...(summary.icon ? { icon: summary.icon } : {}) };
+}
+
+const text = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const idOf = (value: unknown) => (isArtifactId(value) ? value : null);
+
+function finish(context: TalkToolContext, callId: string, result: MakeResult) {
+  if (!result.ok) return { error: FAIL[result.code], ...(result.why ? { detail: result.why } : {}) };
+  const card = artifactCard(callId, result);
+  context.emit({ type: "card", card });
+  context.turn?.say.push(card.line);
+  return { status: "made", artifact_id: result.summary.id, kind: result.summary.kind, title: result.summary.title, version: result.version.version, created: result.created, note: "It is saved in 보관함 and shown as a card. Tell the founder in one short line; do not describe the code or the file contents. Your turn ends here." };
+}
+const made = (result: unknown) => (result as { status?: unknown } | null)?.status === "made";
+const COMMON = {
+  title: { type: "string", description: "Short Korean name for it (2-30 characters), e.g. 매출 장부 · 가게 홍보 포스터 · 3월 행사 안내." },
+  request: { type: "string", description: "What the founder asked for, in their words plus details you agreed on (one to five sentences). For an edit, only the change." },
+  artifact_id: { type: "string", description: "Only when changing something already made: its id from list_artifacts or an earlier result. A new version is saved; the old one stays." },
+} as const;
+const PREPARING = "if this tool is not in your tool list this turn, say 오늘창업 is preparing it (\"준비하고 있어요\")";
+
+export const ARTIFACT_TOOLS: TalkTool[] = [
+  {
+    name: "make_document", status: "ready", activity: "문서 만드는 중", ends: made,
+    when: `the founder asks for a document file - a PPT, Word, Excel or PDF (for example 메뉴판 PDF, 행사 안내 PPT, 매출 정리 엑셀), or a change to one already made; ${PREPARING}`,
+    description: "Make a document file and save it in 보관함 (a card appears). Pass `title`, `format` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and `request`. To change one already made, also pass `artifact_id`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요.",
+    input_schema: { type: "object", properties: { ...COMMON, format: { type: "string", enum: [...DOC_FORMATS] } }, required: ["title", "format", "request"] },
+    available: (context) => Boolean(context.artifacts),
+    async run(context, input, callId) {
+      const deps = context.artifacts;
+      if (!deps) return off;
+      if (!isDocFormat(input.format)) return { error: "format must be pptx, docx, xlsx or pdf" };
+      return finish(context, callId, await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title: text(input.title, 80), brief: text(input.request, 2400), artifactId: idOf(input.artifact_id), format: input.format }));
+    },
+  },
+  {
+    name: "make_image", status: "ready", activity: "그림 그리는 중", ends: made,
+    when: `the founder asks for a picture - a poster, thumbnail, menu image or SNS image - or a change to one already made; ${PREPARING}`,
+    description: "Draw one image and save it in 보관함 (a card appears). Pass `title`, `request` (what to draw: subject, words on it, style, colors) and `shape` (square for SNS posts, portrait for posters, landscape for banners). To change one already made, also pass `artifact_id`: a new version is saved and the old one stays.",
+    input_schema: { type: "object", properties: { ...COMMON, shape: { type: "string", enum: ["square", "portrait", "landscape"] } }, required: ["title", "request"] },
+    available: (context) => Boolean(context.artifacts),
+    async run(context, input, callId) {
+      const deps = context.artifacts;
+      if (!deps) return off;
+      const shape: ImageShape = input.shape === "portrait" || input.shape === "landscape" ? input.shape : "square";
+      return finish(context, callId, await makeImage(deps, { ownerHash: context.ownerHash, planId: context.planId, title: text(input.title, 80), brief: text(input.request, 2400), artifactId: idOf(input.artifact_id), shape }));
+    },
+  },
+  {
+    name: "make_miniapp", status: "ready", activity: "미니앱 만드는 중", ends: made,
+    when: `the founder asks for a small app or dashboard they can use (for example 매출 장부, 예약표, 재고 관리, 할 일 목록, 매출 대시보드), or a change to one already made; ${PREPARING}`,
+    description: "Make a small web app or dashboard and save it in 보관함 (a card appears; it opens full screen). It runs locked in a frame on the founder's phone: no internet, its data is saved for the founder. Pass `title`, `emoji` and `request` (what it should do, what to enter and see). To change one already made, also pass `artifact_id`: a new version is saved, the old one stays, and the saved data is kept.",
+    input_schema: { type: "object", properties: { ...COMMON, emoji: { type: "string", description: "One emoji that stands for it - shown as its icon on the card (for example 📒 for a sales book, 📅 for a booking sheet)." } }, required: ["title", "request", "emoji"] },
+    available: (context) => Boolean(context.artifacts),
+    async run(context, input, callId) {
+      const deps = context.artifacts;
+      if (!deps) return off;
+      return finish(context, callId, await makeMiniapp(deps, { ownerHash: context.ownerHash, planId: context.planId, title: text(input.title, 80), brief: text(input.request, 2400), artifactId: idOf(input.artifact_id), icon: input.emoji }));
+    },
+  },
+  {
+    name: "list_artifacts", status: "ready", activity: "보관함 보는 중",
+    when: "the founder wants to change or find a document, image or mini app made before and you need its artifact_id",
+    description: "List what was made for this founder (newest first, up to 20): id, kind, title, current version and file format.",
+    input_schema: { type: "object", properties: {} },
+    available: (context) => Boolean(context.artifacts),
+    async run(context) {
+      const deps = context.artifacts;
+      if (!deps) return off;
+      const items = await deps.store.list(context.ownerHash).catch(() => null);
+      if (!items) return { error: "could not read 보관함 right now" };
+      return { items: items.slice(0, 20).map((item) => ({ artifact_id: item.id, kind: item.kind, title: item.title, version: item.version, ...(item.format ? { format: item.format } : {}) })) };
+    },
+  },
+];

@@ -27,8 +27,10 @@ export function mergeTalk(server: readonly TalkMessage[], device: readonly TalkM
   const upload: TalkMessage[] = [];
   const merged: TalkMessage[] = server.map((message) => {
     const mine = device.find((item) => item.id === message.id);
-    if (mine && deviceAhead(mine, message)) { const better = { ...message, cards: mine.cards }; upload.push(better); return better; }
-    return message;
+    // 첨부 이름 · 말풍선 반응은 이 기기에만 있다(서버 기록에 칸이 없다) — 서버 말에 옮겨 붙인다
+    const local = { ...(mine?.files?.length ? { files: mine.files } : {}), ...(mine?.reactions?.length ? { reactions: mine.reactions } : {}) };
+    if (mine && deviceAhead(mine, message)) { const better = { ...message, cards: mine.cards }; upload.push(better); return { ...better, ...local }; }
+    return { ...message, ...local };
   });
   for (const message of device) {
     if (onServer.has(message.id)) continue;
