@@ -19,6 +19,7 @@ import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import { TalkCallCard, type CallSave } from "./TalkCall";
 import { TalkScheduleCard } from "./TalkScheduleCard";
+import { TalkSettingsCard } from "./TalkSettingsCard";
 import { TalkPushAsk } from "./TalkPushAsk";
 import { ArtifactCard } from "./ArtifactCard";
 import styles from "./talk.module.css";
@@ -63,6 +64,8 @@ export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, on
   if (card.kind === "artifact") return <ArtifactCard card={card} />;
   // 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것(작업 서버 자료로 코드가 만든 카드, 참고 앱 실측 명세 16 §2). 단추 없음 · 상품 줄은 새 창 링크
   if (card.kind === "compare") return <div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={card.compare} /></div>;
+  // 설정 여는 카드(R6) — AI 가 바꿀 수 없는 설정을 손님이 직접 바꾸는 화면으로(lib/talk/settings-tool.ts)
+  if (card.kind === "settings") return <TalkSettingsCard card={card} />;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />

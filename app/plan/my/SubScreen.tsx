@@ -9,10 +9,10 @@ import styles from "./my.module.css";
  *   바탕: 단계(권한) · 개인정보 안내는 회색 #F7F7F7, 알림은 흰색. 내용은 단추 아래 21 에서 시작(원본 캡처: 단추 끝 → 첫 카드 21).
  * ← 는 내 설정(/plan/my)으로 돌아간다. 대화 화면 틀(머리줄 · 아래 탭)은 다른 가지가 맡는다 — 이 틀은 하위 화면에만 쓴다.
  */
-export function SubScreen({ id, title, tone, children }: { id: string; title: string; tone: "gray" | "white"; children?: ReactNode }) {
+export function SubScreen({ id, title, tone, children, back = "/plan/my", backLabel = "내 설정으로 돌아가기" }: { id: string; title: string; tone: "gray" | "white"; children?: ReactNode; /** 한 단계 더 들어간 화면(연결 상세 · 2단계 인증 …)은 바로 앞 화면으로 */ back?: string; backLabel?: string }) {
   return <main className={styles.sub} data-my-sub={id} data-tone={tone}>
     <header className={styles.subHead}>
-      <Link href="/plan/my" className={styles.subBack} aria-label="내 설정으로 돌아가기" data-my-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
+      <Link href={back} className={styles.subBack} aria-label={backLabel} data-my-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
       <h1 className={styles.subTitle}>{title}</h1>
     </header>
     <div className={styles.subBody}>{children}</div>

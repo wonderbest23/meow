@@ -16,6 +16,7 @@ import { RTC_LIMITS, type RtcFactory, type RtcSession } from "./rtc";
 import type { AgentTask, Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
 import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
+import { cleanPermissionTable } from "../../../lib/agent/connection-settings";
 
 /*
  * 작업 서버(server 모드)의 규칙 — 누가 무엇을 부를 수 있는지, 얼마나 돌 수 있는지. 네트워크 · 브라우저 · 파일을 직접 쓰지 않는다
@@ -416,6 +417,8 @@ export class RunnerCore {
     const target = { allow: plan.allow };
     // 단계 — 세 값 가운데 하나만 받고, 아니면 기본 단계(lib/prefs/autonomy.ts normalizeAutonomy). 결제 · 제출 · 비밀 칸 · 주소 규칙은 단계와 상관없이 guard 가 지킨다
     const autonomy = normalizeAutonomy(raw.autonomy);
+    // 연결별 권한 표 — 있을 때만(스위치 꺼짐 · 예전 사이트는 싣지 않는다). 모르는 칸은 버리고, 버린 칸은 기본 '묻기'(lib/agent/connection-settings.ts)
+    const connectionModes = raw.permissions === undefined || raw.permissions === null ? null : cleanPermissionTable(raw.permissions);
     // 어디서 열까 — device 면 서버 크롬 대신 손님 휴대폰 안 브라우저(같은 엔진 · 같은 걸음). 모르는 값 · 연결하기는 거절
     if (raw.where !== undefined && (raw.where !== "device" || plan.connect)) return { status: 400, body: { error: "bad_where" } };
     const device = raw.where === "device";
@@ -442,7 +445,7 @@ export class RunnerCore {
       live.run = new AgentRun({
         id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now, ...(device ? { where: "device" as const } : {}),
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
-        ...(connect ? { pin: true } : { autonomy }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
+        ...(connect ? { pin: true } : { autonomy, ...(connectionModes ? { connectionModes } : {}) }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
         // 연결하기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
         brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },

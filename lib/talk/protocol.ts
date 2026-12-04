@@ -9,6 +9,7 @@
 import type { WorkCard } from "../work/checklist";
 import type { TalkArtifactCard } from "../artifacts/types";
 import type { TalkCompare } from "./compare";
+import type { SettingsLinkCard } from "../agent/connection-settings";
 import type { TalkAttachment, TalkFileMeta } from "./attach";
 import type { TalkReaction } from "./reactions";
 
@@ -48,7 +49,9 @@ export type TalkCard =
   /** 결과물 카드 — 문서 · 그림 · 미니앱을 만들었거나 고쳤다(lib/artifacts/talk.ts). 생김새는 참고 앱 실측 대기 */
   | TalkArtifactCard
   /** 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것이면 작업 서버 자료로 코드가 만든다(AI 말이 아니다 — lib/talk/compare.ts · 참고 앱 실측 명세 16 §2) */
-  | { kind: "compare"; id: string; title: string; line: string; compare: TalkCompare };
+  | { kind: "compare"; id: string; title: string; line: string; compare: TalkCompare }
+  /** 설정 여는 카드 — AI 가 바꿀 수 없는 설정(금고 · 연결 권한 · 공유 · 공개 범위 · 계정 보호)을 바꿔 달라고 하면 그 화면을 여는 카드만(lib/talk/settings-tool.ts) */
+  | SettingsLinkCard;
 export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; ended?: { outcome: string; at: number } };
 export type TalkResultKind = "plan" | "direction" | "tasks";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };

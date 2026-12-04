@@ -23,6 +23,7 @@ import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
 import { stopWorkTool, type StopOutcome } from "./stop";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
+import { SETTINGS_TOOLS } from "./settings-tool";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -88,6 +89,8 @@ export type TalkToolContext = {
   artifacts?: TalkArtifacts;
   /** 손님 휴대폰 안 앱 브라우저를 쓸 수 있는가 — 앱 손님만(웹은 없음 = false). 사이트별 처리 순서 표(lib/agent/site-routes.ts)의 device_browser 길 */
   deviceBrowser?: boolean;
+  /** 설정 여는 카드(open_settings) — 운영자 + AGENT_CONNECTION_SETTINGS_ENABLED 일 때만 true(lib/talk/settings-tool.ts). AI 는 설정을 바꾸지 못하고 여는 카드만 낸다 */
+  settingsCards?: boolean;
 };
 export type TalkTool = {
   name: string;
@@ -440,6 +443,7 @@ export const TALK_TOOLS: TalkTool[] = [
   },
   PLACE_CALL_TOOL,
   ...SCHEDULE_TOOLS,
+  ...SETTINGS_TOOLS,
   // 결과물 만들기(문서 · 그림 · 미니앱 · 목록) — lib/artifacts/talk.ts. context.artifacts 가 있을 때만 AI 에게 준다
   ...ARTIFACT_TOOLS,
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다

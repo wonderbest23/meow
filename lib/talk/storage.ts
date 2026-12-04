@@ -1,3 +1,4 @@
+import { cleanSettingsLinkCard } from "../agent/connection-settings";
 import { callCardHistory, cleanCallCard } from "./call-card";
 import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
 import { cleanScheduleCard, scheduleCardLine } from "../schedule/card";
@@ -54,6 +55,8 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
   if (!str(card.id, 120) || !str(card.title, 80) || !str(card.line, 300)) return null;
   // 비교 카드 — 저장소의 자료도 처음처럼 다시 거른다(https 주소만 · 길이 · 상한)
   if (card.kind === "compare") return compareCard(card.compare, card.id);
+  // 설정 여는 카드 — 주소는 표에서만 다시 만든다(저장된 주소를 믿지 않는다)
+  if (card.kind === "settings") return cleanSettingsLinkCard(card);
   if (card.kind === "work") {
     // 일 카드 — 시작 주소는 https 만, 작업 번호 · 설명서 이름은 글자 모양만 받는다(저장소의 값으로 다른 곳에 붙지 않게)
     if (!str(card.goal, 300) || !card.goal) return null;
@@ -152,6 +155,8 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       ? callCardHistory(card)
       : card.kind === "schedule"
       ? scheduleCardLine(card)
+      : card.kind === "settings"
+      ? `(설정 여는 카드: ${card.title} — 손님이 직접 바꾼다)`
       : card.kind === "compare"
       ? `(비교 카드: ${card.title} — ${card.compare.rows.map((row) => `${row.name} ${row.value}`).join(" · ") || card.compare.items.map((item) => item.name).join(" · ")})`
       : card.kind === "documents"

@@ -4,6 +4,7 @@ import { prepareFields } from "../fill";
 import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, identityScreenShown, type IdentityStep } from "../identity";
 import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
+import type { ConnectionPermissionTable } from "../connection-settings";
 import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
 import { approvalPairs, approvalSite, verbForButton } from "./approval";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
@@ -80,6 +81,8 @@ export type RunOptions = {
   resolveHost?: (host: string) => Promise<string[]>;
   /** 손님이 고른 단계(lib/prefs/autonomy.ts) — 없거나 이상하면 기본(ask_irreversible = 이 기능 전과 같은 동작) */
   autonomy?: AutonomyLevel | string | null;
+  /** 연결별 권한 표(lib/agent/connection-settings.ts) — 없으면 예전 그대로 단계 표만. 있으면 연결 사이트의 걸음은 이 표가 정한다(guard.ts 6) */
+  connectionModes?: ConnectionPermissionTable | null;
   /** 어디서 열렸는가 — device: 손님 휴대폰 안 브라우저(lib/agent/device). 엔진은 이것으로 아무것도 바꾸지 않고 상태에만 싣는다(손님 화면이 넘겨받기 대신 기기 화면을 연다) */
   where?: "device";
   /** 봉인된 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
@@ -624,7 +627,7 @@ export class AgentRun {
     const table = this.hint && this.hint.fields.length > 0;
     const allowedTexts = table ? prepareFields(this.hint!, vault).filter((field) => field.state === "filled").map((field) => field.value) : Object.values(vault).filter((value): value is string => typeof value === "string" && value.trim().length > 0);
     const privateTexts = [vault.bizName, vault.brandName, vault.address, vault.mallName, vault.mallUrl].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
-    return { observation, allow: this.sites, gate: this.gate, pin: this.opts.pin, allowedTexts, privateTexts, typing: table ? "facts" as const : "free" as const, sealed: this.sealedRefs, pouredLogin: this.pouredLoginUrl === observation.url, declined: this.declined, autonomy: this.autonomy };
+    return { observation, allow: this.sites, gate: this.gate, pin: this.opts.pin, allowedTexts, privateTexts, typing: table ? "facts" as const : "free" as const, sealed: this.sealedRefs, pouredLogin: this.pouredLoginUrl === observation.url, declined: this.declined, autonomy: this.autonomy, connectionModes: this.opts.connectionModes ?? null };
   }
 
   /** 손님에게 넘긴다 — 승인 요청 카드 하나를 연다. approve 면 어느 버튼이었는지 적어 둔다(승인하면 그 버튼 하나만 누른다) */

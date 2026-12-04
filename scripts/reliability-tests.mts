@@ -121,6 +121,7 @@ suites.push("talk-frame-measured", "five-tabs-measured");
 suites.push("bidi-names");
 suites.push("measured-values");
 suites.push("agent-autonomy");
+suites.push("connection-settings", "account-protection");
 suites.push("agent-handover");
 suites.push("agent-live-input");
 suites.push("agent-trackpad");
