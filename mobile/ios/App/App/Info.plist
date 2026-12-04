@@ -87,5 +87,9 @@
 	<string>앱 잠금을 풀거나, 휴대폰 금고를 켜고 허락 기간을 늘릴 때 본인인지 확인해요.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>

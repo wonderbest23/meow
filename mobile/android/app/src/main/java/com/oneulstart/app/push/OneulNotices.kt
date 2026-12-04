@@ -101,6 +101,11 @@ object OneulNotices {
             .setAutoCancel(true)
             .setGroup(thread)
             .setContentIntent(openIntent(context, link, id))
+            .also { builder ->
+                // 광고 — 소리 없이, [광고성 정보 수신거부] 단추(누르면 알림 설정의 광고 받기 줄) — 구현(앱 코드: n10.java:478–480)
+                if (data["sound"] == "0") builder.setSilent(true)
+                PushKinds.adOptOut(data)?.let { builder.addAction(0, PushKinds.AD_OPT_OUT_LABEL, openIntent(context, it, id + 1_000_000)) }
+            }
             .build()
         val manager = NotificationManagerCompat.from(context)
         try {
@@ -227,6 +232,21 @@ object OneulNotices {
             }
         }
         for ((id, value) in wanted) draw(context, id, "update", value.first, value.second, false, 0L)
+    }
+
+    /** 다른 기기에서 그 대화를 읽었다(또는 이 기기에서 열었다) — 그 묶음의 알림 · 요약 · 쌓인 줄을 지운다(앱 코드: rx7.java · rw0.java) */
+    fun readElsewhere(context: Context, data: Map<String, String>) {
+        if (data["account"].isNullOrEmpty() || data["account"] != account(context)) return
+        PushKinds.readThread(data)?.let { clearThread(context, it) }
+    }
+
+    fun clearThread(context: Context, thread: String) {
+        val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val manager = NotificationManagerCompat.from(context)
+        for (shown in system.activeNotifications) {
+            if (shown.notification.group == thread) manager.cancel(shown.tag, shown.id)
+        }
+        prefs(context).edit().remove("lines:$thread").apply()
     }
 
     /** 로그아웃 — 받은 알림 · 진행 알림을 모두 지우고 꼬리표를 비운다 */

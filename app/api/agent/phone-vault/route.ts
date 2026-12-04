@@ -4,6 +4,8 @@ import { agentIdentity, crossSiteBlocked } from "../../../../lib/agent/remote/se
 import { phoneVaultAction, phoneVaultState, registerAccountKey, type PhoneVaultReply } from "../../../../lib/agent/vault-phone/service";
 import { phoneVaultDeps } from "../../../../lib/agent/vault-phone/server";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
+import { secureEvent } from "../../../../lib/push/kinds-service";
+import { pushKindDeps } from "../../../../lib/push/app-server";
 
 export const runtime = "nodejs";
 
@@ -22,7 +24,11 @@ export async function PUT(request: Request) {
   if (cross) return cross;
   const limited = await enforceRateLimit("phone-vault", request, { limit: 10, windowMs: 60_000 });
   if (limited) return limited;
-  return json(await registerAccountKey(await agentIdentity(), await readBoundedJson(request, 4_000).catch(() => null), phoneVaultDeps()));
+  const identity = await agentIdentity();
+  const reply = await registerAccountKey(identity, await readBoundedJson(request, 4_000).catch(() => null), phoneVaultDeps());
+  // 금고 사건 푸시 — 새 열쇠를 등록하면 그 계정의 다른 앱 기기가 금고 상태를 다시 읽는다(앱 코드: secure 칸)
+  if (reply.status === 200 && identity) await secureEvent(identity.userId, "new_key", pushKindDeps());
+  return json(reply);
 }
 
 export async function POST(request: Request) {
@@ -30,5 +36,10 @@ export async function POST(request: Request) {
   if (cross) return cross;
   const limited = await enforceRateLimit("phone-vault", request, { limit: 20, windowMs: 60_000 });
   if (limited) return limited;
-  return json(await phoneVaultAction(await agentIdentity(), await readBoundedJson(request, 8_000).catch(() => null), phoneVaultDeps()));
+  const identity = await agentIdentity();
+  const body = await readBoundedJson(request, 8_000).catch(() => null);
+  const reply = await phoneVaultAction(identity, body, phoneVaultDeps());
+  // 금고 접근을 끄면 그 계정의 다른 앱 기기에도 알린다(조용한 금고 사건 — 화면 알림 없음)
+  if (reply.status === 200 && identity && (body as { op?: unknown } | null)?.op === "revoke") await secureEvent(identity.userId, "access_off", pushKindDeps());
+  return json(reply);
 }

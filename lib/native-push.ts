@@ -2,8 +2,10 @@
  * 앱 알림(푸시) · 진행 표시 · 휴대폰 금고 갱신 — 웹 화면이 앱의 네이티브 부품(OneulPush · OneulVault)을 부르는 다리.
  * 웹 브라우저에서는 아무것도 하지 않는다(nativePlatform() 이 null). 서버 길 규칙: lib/push/service.ts · lib/agent/vault-phone/service.ts
  *   syncAppPush      앱을 열 때 · 앞으로 올 때 — 기기 등록(같은 값이면 다시 보내지 않음) · 진행 표시 토큰 등록 · 진행 표시 맞추기
- *   askPushAfterWork 처음 일을 맡긴 직후 한 번 — 운영체제 알림 권한 묻기(명세 06 6-1). 앞에 보여 줄 우리 화면은 실측 대기
+ *   askPushAfterWork 처음 일을 맡긴 직후 한 번 — 운영체제 알림 권한 묻기(명세 06 6-1)
  *   clearAppPush     로그아웃 직전 — 그 기기 등록 지우기 · 진행 표시 · 받은 알림 지우기(명세 04 1-8)
+ *   markThreadRead   작업 대화를 열 때 — 이 기기의 그 대화 알림을 지우고 다른 기기들에도 지우라고 알린다(앱 코드: trigger=read)
+ *   peopleAdded      사람 탭에서 사람을 추가했을 때 — 내 다른 기기에 알린다(대입: 친구 요청 · 수락 → 사람 탭)
  *   renewPhoneVault  앱이 앞으로 올 때 — 휴대폰 금고가 켜져 있으면 갱신 간격(min(24시간, 기간/2))마다 새 허락(명세 03 3-4)
  */
 import { nativePlatform } from "./native-app";
@@ -16,7 +18,8 @@ type PushPlugin = {
   activityTokens(): Promise<{ deviceId: string; tokens: Array<{ displayId: string; token: string }> }>;
   reconcile(input: { displays: unknown[] }): Promise<void>;
   clear(): Promise<void>;
-  addListener?(event: string, callback: (data: { deviceId: string; displayId: string; token: string }) => void): Promise<{ remove(): void }> | { remove(): void };
+  clearThread?(input: { threadId: string }): Promise<void>;
+  addListener?(event: string, callback: (data: { deviceId: string; displayId: string; token: string; event?: string }) => void): Promise<{ remove(): void }> | { remove(): void };
 };
 type VaultPlugin = {
   state(input: { userId: string }): Promise<{ deviceKeyId: string | null; deviceUser: string | null }>;
@@ -82,6 +85,27 @@ export async function clearAppPush() {
   store.del(SYNCED);
 }
 
+const deviceIdOf = () => { const last = store.get(SYNCED); try { return last ? (JSON.parse(last) as { deviceId?: string }).deviceId ?? null : null; } catch { return null; } };
+const READ_SENT = "oneul.push.readSent";
+
+/** 작업 대화(work:<run>)를 열었다 — 이 기기 알림을 지우고, 같은 대화는 한 번만 다른 기기에 알린다 */
+export async function markThreadRead(threadId: string) {
+  const push = plugin<PushPlugin>("OneulPush");
+  if (!push || !/^work:[A-Za-z0-9_-]{1,80}$/.test(threadId)) return;
+  await push.clearThread?.({ threadId }).catch(() => undefined);
+  const deviceId = deviceIdOf();
+  if (!deviceId || store.get(READ_SENT) === threadId) return;
+  store.set(READ_SENT, threadId);
+  await post("/api/push/read", { deviceId, threadId });
+}
+
+/** 사람을 추가했다 — 내 다른 기기에 알린다(사람 목록은 기기마다 따로 저장) */
+export async function peopleAdded(name: string) {
+  if (!plugin<PushPlugin>("OneulPush")) return;
+  const deviceId = deviceIdOf();
+  if (deviceId) await post("/api/push/people", { deviceId, name });
+}
+
 /** 앱이 앞으로 올 때 — 휴대폰 금고가 켜져 있으면 갱신 간격마다 새 허락(같은 기간이면 앱이 묻지 않는다) */
 export async function renewPhoneVault() {
   const vault = plugin<VaultPlugin>("OneulVault");
@@ -104,5 +128,12 @@ export async function renewPhoneVault() {
 export function onActivityToken(callback: (data: { deviceId: string; displayId: string; token: string }) => void): () => void {
   const push = plugin<PushPlugin>("OneulPush");
   const handle = push?.addListener?.("activityToken", callback);
+  return () => { void Promise.resolve(handle).then((h) => h?.remove()); };
+}
+
+/** 금고 사건 푸시(접근 끔 · 새 열쇠 · 새 기기 연결 요청)가 오면 — 금고 상태를 다시 읽는다 */
+export function onVaultChanged(callback: () => void): () => void {
+  const push = plugin<PushPlugin>("OneulPush");
+  const handle = push?.addListener?.("vault", () => callback());
   return () => { void Promise.resolve(handle).then((h) => h?.remove()); };
 }

@@ -46,6 +46,7 @@ enum OneulLinks {
 extension Notification.Name {
     static let oneulOpenLink = Notification.Name("oneulOpenLink")
     static let oneulPushToken = Notification.Name("oneulPushToken")
+    static let oneulVaultChanged = Notification.Name("oneulVaultChanged")
 }
 
 /// 받은 알림 다루기 — 다른 계정 것은 띄우지 않고, 앱이 앞에 떠 있으면 띄우지 않는다(04 1-1 · 1-6). 누르면 그 주소(우리 사이트만)
@@ -63,9 +64,54 @@ final class OneulPushCenter: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([])
     }
 
+    static let adCategory = "AD_NOTICE"
+    static let adOptOutAction = "AD_OPT_OUT"
+    private static let threadPattern = try! NSRegularExpression(pattern: "^[A-Za-z0-9:_-]{1,90}$")
+
+    static func registerCategories() {
+        let optOut = UNNotificationAction(identifier: adOptOutAction, title: "광고성 정보 수신거부", options: [.foreground])
+        UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: adCategory, actions: [optOut], intentIdentifiers: [], options: [])])
+    }
+
+    static func validThread(_ value: String?) -> String? {
+        guard let value, threadPattern.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil else { return nil }
+        return value
+    }
+
+    /// 그 대화 묶음(thread-id)의 받은 알림을 지운다 — 구현(앱 코드: trigger=read 를 받은 기기는 그 방 알림을 지운다, rx7.java)
+    static func clearThread(_ thread: String, done: (() -> Void)? = nil) {
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { shown in
+            let ids = shown.filter { $0.request.content.threadIdentifier == thread }.map { $0.request.identifier }
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+            done?()
+        }
+    }
+
+    /// 조용한 푸시 — kind=read 면 그 대화 알림 지우기, kind=secure 면 웹 화면에 금고 다시 읽기. 다른 계정 것은 버린다
+    static func handleSilent(_ info: [AnyHashable: Any], done: @escaping (Bool) -> Void) {
+        guard accountMatches(info) else { done(false); return }
+        switch info["kind"] as? String {
+        case "read":
+            guard let thread = validThread(info["thread_id"] as? String) else { done(false); return }
+            clearThread(thread) { done(true) }
+        case "secure":
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .oneulVaultChanged, object: info["secure"] as? String ?? "") }
+            done(true)
+        default:
+            done(false)
+        }
+    }
+
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        if Self.accountMatches(info), let url = OneulLinks.target(info["deeplink"] as? String) { OneulLinks.open(url) }
+        if Self.accountMatches(info) {
+            // 수신거부 단추는 알림 설정의 광고 받기 줄로, 그 밖은 알림의 주소로(우리 사이트만)
+            let raw = response.actionIdentifier == Self.adOptOutAction ? (info["opt_out"] as? String ?? "\(OneulLinks.site)/plan/my/alerts#promo") : info["deeplink"] as? String
+            if let url = OneulLinks.target(raw) { OneulLinks.open(url) }
+        }
+        // 알림 화면 금고 사건(새 기기 연결 요청)도 웹 화면이 금고를 다시 읽게
+        if info["kind"] as? String == "secure" { NotificationCenter.default.post(name: .oneulVaultChanged, object: info["secure"] as? String ?? "") }
         completionHandler()
     }
 }
@@ -80,6 +126,7 @@ public class OneulPushPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "activityTokens", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reconcile", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearThread", returnType: CAPPluginReturnPromise),
     ]
     private static let deviceKey = "oneul.push.deviceId"
     private static let tokensKey = "oneul.push.activityTokens"
@@ -95,6 +142,16 @@ public class OneulPushPlugin: CAPPlugin, CAPBridgedPlugin {
 
     public override func load() {
         if #available(iOS 16.1, *) { watchActivities() }
+        NotificationCenter.default.addObserver(forName: .oneulVaultChanged, object: nil, queue: .main) { [weak self] note in
+            self?.notifyListeners("vault", data: ["event": note.object as? String ?? ""])
+        }
+    }
+
+    /// 이 기기에서 작업 대화를 열었다 — 그 대화의 받은 알림을 지운다
+    @objc func clearThread(_ call: CAPPluginCall) {
+        guard trusted(call) else { return }
+        guard let thread = OneulPushCenter.validThread(call.getString("threadId")) else { call.resolve(); return }
+        OneulPushCenter.clearThread(thread) { call.resolve() }
     }
 
     static func deviceId() -> String {
