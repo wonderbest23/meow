@@ -64,6 +64,7 @@ suites.push("landing-layout-seo-s3");
 suites.push("font-scale-s1");
 suites.push("plan-quality-q2");
 suites.push("plan-quality-q3");
+suites.push("measured-values-6");
 suites.push("plan-quality-q4");
 suites.push("plan-quality-q5");
 suites.push("plan-quality-q6");
@@ -125,14 +126,17 @@ suites.push("agent-handover");
 suites.push("agent-live-input");
 suites.push("agent-trackpad");
 suites.push("agent-live-frames");
+suites.push("measured-values-5"); // 사업 구경 실측 값(14 X-14 · X-15 · X-16)
 suites.push("agent-live-rtc");
 suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("talk-entry");
 suites.push("connect-mcp");
 suites.push("no-competitor-name");
+// 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(lib/client/screen-backdrop.ts)
+suites.push("screen-backdrop");
 suites.push("talk-schedules", "talk-offers", "web-push");
-suites.push("artifacts");
+suites.push("artifacts", "artifacts-archive");
 suites.push("blocked-site-fallback");
 suites.push("compare-tasks");
 suites.push("migration-uniqueness");

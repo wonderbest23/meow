@@ -4,7 +4,8 @@
  *   검색 알약 46 #EDEDED · 흰 카드 r21 안쪽 8 · 카드 사이 12 · 묶음 머리 48(글 17 굵게, 카드 왼쪽에서 16) · 접기 칸 48
  *   사람 줄 56 · 얼굴 40(이름은 카드 왼쪽에서 72) · 이름 16
  *   빈 상태 카드: 그림 78 · 제목 18 굵게 · 설명 14 · 검정 알약 43
- * 실측 없는 값: 숫자 · 설명 회색(#999999 — 서랍 묶음 라벨 실측색) · 얼굴 바탕(#F4F4F4 — AI 말풍선 실측색) · 묶음 고르기 단추. 시트 안 입력칸은 실측 입력칸(12-10-a).
+ * 앱 코드(lib/talk/app-code-tokens.json): 숫자 · 설명 회색 = textSecondary(#000 50%) · 얼굴 바탕 #F4F4F4 = surfaceRaised.
+ * 대입: 묶음 고르기 단추 = 둘러보기 칩 실측(2-4: 32 알약 · 15 · 500 · 고르면 검정) · 시트 안 입력칸 = 12-10-a 입력칸 실측.
  */
 .screen { display: grid; gap: 12px; min-width: 0; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
@@ -27,6 +28,10 @@
 .name { min-width: 0; overflow: hidden; font-size: 16px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .empty { display: flex; flex-direction: column; align-items: center; padding: 28px 20px 24px; text-align: center; }
 .emptyArt { display: block; width: 78px; height: 78px; }
+/* 아래 두 줄은 뒤 규칙보다 앞서게 같은 이름을 겹쳐 쓴다(앞 주석의 앱 코드 · 대입 값) */
+.count, .emptyText.emptyText, .sheetNote.sheetNote { color: rgb(0 0 0 / .5); }
+.picks.picks button { height: 32px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: #f4f4f4; font-size: 15px; font-weight: 500; }
+.picks.picks button[aria-pressed="true"] { background: #000000; color: #ffffff; }
 .emptyTitle { margin: 12px 0 0; color: #000000; font-size: 18px; font-weight: 700; line-height: 22px; }
 .emptyText { margin: 10px 0 0; color: #999999; font-size: 14px; line-height: 18px; word-break: keep-all; }
 .emptyButton { display: inline-flex; align-items: center; justify-content: center; min-height: 43px; margin-top: 20px; padding: 0 20px; border-radius: 22px; background: #000000; color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; }

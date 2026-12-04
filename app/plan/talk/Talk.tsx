@@ -28,6 +28,8 @@ import { cardBeforeWords } from "../../../lib/talk/compare";
 import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
+import { useTalkFind, useTalkSendOnce } from "./use-talk-extras";
+import { keepCapture } from "../../../lib/artifacts/capture-client";
 import { TalkAttachMenu } from "./TalkAttachMenu";
 import { TalkLinkPreview } from "./TalkLinkPreview";
 import { readPicked, type PickedAttachment } from "./talk-attach";
@@ -58,6 +60,7 @@ import styles from "./talk.module.css";
 const CONTINUE = "이어서 해 줘";
 const LAST_KEY = "oneulstart.talk.last";
 /** 연결이 끊겨 못 보낸 말을 다시 보내 보는 간격(연결이 돌아왔다는 신호가 오면 바로) */
+/* 끊긴 말 저절로 재전송 — 실측 12-5: 연결이 돌아오면 바로 다시 보낸다(우리도 online 이벤트에서 바로). 5초 간격은 online 이벤트를 놓친 경우의 보조 확인(손님 눈에 안 보임) */
 const RETRY_MS = 5_000;
 /** 입력창 글 한 줄 · 최대 5줄 높이(talk.module.css 와 같은 값) */
 const ONE_LINE = 48, MAX_LINES_HEIGHT = 110;
@@ -66,12 +69,13 @@ const lastPlan = () => { try { return window.localStorage.getItem(LAST_KEY); } c
 const rememberPlan = (planId: string | null) => { try { if (planId) window.localStorage.setItem(LAST_KEY, planId); else window.localStorage.removeItem(LAST_KEY); } catch { /* 없음 */ } };
 const spoke = (message: TalkMessage) => message.role === "assistant" && Boolean(message.text.trim() || message.cards?.length);
 
-/** extras: 사진 · 파일 첨부 · 링크 미리보기를 쓰는 계정(운영자 · 스위치 — lib/talk/extras.ts) */
-export default function Talk({ extras = false }: { extras?: boolean }) {
-  return <Suspense fallback={<TalkFrame title="대화" state="loading" busy />}><Conversation extras={extras} /></Suspense>;
+/** extras: 사진 · 파일 첨부 · 링크 미리보기를 쓰는 계정(운영자 · 스위치 — lib/talk/extras.ts) · artifacts: 결과물 스위치를 켠 운영자 — 화면 캡처를 보관함에(lib/artifacts/capture-client.ts) */
+export default function Talk({ extras = false, artifacts = false }: { extras?: boolean; artifacts?: boolean }) {
+  return <Suspense fallback={<TalkFrame title="대화" state="loading" busy />}><Conversation extras={extras} artifacts={artifacts} /></Suspense>;
 }
 
-function Conversation({ extras }: { extras: boolean }) {
+function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boolean }) {
+  const shots = useRef(artifacts);
   const params = useSearchParams();
   const [planId, setPlanId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -205,8 +209,8 @@ function Conversation({ extras }: { extras: boolean }) {
     flying.current = id;
     // 답의 번호는 손님 말 번호 + '-a' — 서버 기록의 AI 답 줄과 같은 번호(다시 열 때 한 줄로 합쳐진다)
     const reply: TalkMessage = { id: talkAnswerId(said.id), role: "assistant", text: "", at: Date.now() };
-    // 서버에 닿지 못한 말(sendError) · 첫 대화에서 고른 단계는 AI 가 본 적이 없다 — 기록에 넣지 않는다
-    const history = talkHistory(all.current.slice(0, index).filter((message) => !message.sendError && !isIntro(message.id))).slice(-TALK_LIMITS.historyTurns);
+    // 서버에 닿지 못한 말(sendError) · 첫 대화 고정 글 · 답을 못 받은 고른 단계는 AI 가 본 적이 없다 — 기록에 넣지 않는다(답을 받은 고른 단계는 넣는다)
+    const history = talkHistory(all.current.slice(0, index).filter((message) => !message.sendError && !(isIntro(message.id) && !all.current.some((answer) => answer.id === talkAnswerId(message.id))))).slice(-TALK_LIMITS.historyTurns);
     // 바로 앞 AI 차례에 보인 보기 칩 — 서버가 같은 보기를 잇달아 내지 않게 함께 보낸다
     const shown = all.current.slice(0, index).filter((message) => message.role === "assistant").at(-1)?.choices;
     // 다시 보내는 말이면 '전송 안 됨'을 거두고 '전송됨'으로
@@ -284,6 +288,9 @@ function Conversation({ extras }: { extras: boolean }) {
     setResume(null); setBand(""); stick.current = true;
     void pump();
   }, [backlog, pump, update]);
+  // 보관함 '미니앱' 줄 → 저절로 보내기 · 보관함 '대화에서 보기' → 그 카드까지(실측 12-8 · R-FILE-1 — use-talk-extras.ts)
+  useTalkSendOnce(ready, send);
+  useTalkFind(ready, messages);
 
   /* 연결이 돌아오면 · 몇 초마다(화면이 보일 때) — 끊겨서 못 보낸 말을 같은 번호로 다시 보낸다. 누를 단추는 없다 */
   const retry = useCallback(() => {
@@ -317,12 +324,14 @@ function Conversation({ extras }: { extras: boolean }) {
     pushServerTalk(plan.current, { rewind: id });
   }, []);
 
-  /* 첫 대화 선택지에서 고른 단계 — 손님 말풍선으로 남긴다(AI 에게는 보내지 않는다) */
+  /* 첫 대화 선택지에서 고른 단계 — 손님 말풍선으로 남기고 AI 가 이어서 일한다(참고 앱 실측 4-2: 고르면 손님 말풍선 + AI 가 이어 말함). 보내는 길은 손님 말과 같은 줄(queue → pump) */
   const picked = useCallback((label: string) => {
     if (all.current.some((message) => message.id === INTRO_PICK_ID)) return;
     update((current) => [...current, { id: INTRO_PICK_ID, role: "user", text: label, at: Date.now() }]);
+    queue.current.push(...backlog(), INTRO_PICK_ID); setWaiting([...queue.current]);
     stick.current = true;
-  }, [update]);
+    void pump();
+  }, [backlog, pump, update]);
 
   /* 알림 [확인하기](?run=)로 들어왔으면 — 이 기기 대화에 그 작업 카드가 있으면 그 카드를 펼쳐 보이고, 없으면(다른 기기 · 지운 대화) 그 작업 카드를 하나 더한다.
      그 손님의 작업인지는 카드가 작업 서버에 물을 때 문지기(/api/agent/*)가 본다 — 남의 작업이면 '작업을 찾지 못했어요' */
@@ -411,6 +420,7 @@ function Conversation({ extras }: { extras: boolean }) {
   const approved = useCallback((card: AgentApproved) => {
     const at = Date.now(), cardId = uid(), said: TalkMessage = { id: uid(), role: "user", text: approvalSaid(card.verb, card.chosen), at: at + 1 };
     if (card.thumb) rememberApprovalThumb(cardId, card.thumb);
+    if (shots.current && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });
     const kept: TalkCard = { kind: "approval", id: cardId, title: card.title, line: "", ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), pairs: card.pairs ?? [], verb: card.verb, question: card.question, chosen: card.chosen };
     update((current) => [...current, { id: uid(), role: "assistant", text: "", at, cards: [kept] }, said]);
     setSeen(said.id); stick.current = true;
@@ -423,6 +433,7 @@ function Conversation({ extras }: { extras: boolean }) {
     const at = Date.now(), cardId = uid();
     const said: TalkMessage | null = card.kind === "choice" ? { id: uid(), role: "user", text: card.options.find((option) => option.id === card.chosen)?.label ?? "", at: at + 1 } : null;
     if (card.kind === "browser" && card.thumb) rememberApprovalThumb(cardId, card.thumb);
+    if (shots.current && card.kind === "browser" && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });
     const view: TalkCard = card.kind === "choice" ? { kind: "choice", id: cardId, title: card.title, line: "", question: card.question, options: card.options, chosen: card.chosen } : { kind: "browser", id: cardId, title: card.title, line: card.line, ...(card.emoji ? { emoji: card.emoji } : {}) };
     // 넘겨받기가 끝난 그 순간 결과 차례가 먼저 줄을 섰을 수 있다 — 카드는 그 앞에(카드 → AI 의 결과 말 순서, lib/talk/kept-place.ts)
     update((current) => { const place = keptPlace(current); return [...current.slice(0, place), { id: uid(), role: "assistant", text: "", at, cards: [view] }, ...(said?.text ? [said] : []), ...current.slice(place)]; });
@@ -495,7 +506,7 @@ function Conversation({ extras }: { extras: boolean }) {
                   {linkAfter(message.text, message)}
                   {said && <p className={styles.receipt} data-talk-receipt>{said}</p>}
                 </div>
-              : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined}>
+              : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-id={message.id} data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined} data-typing={typing ? "" : undefined}>
                   {(message.cards ?? []).filter(cardBeforeWords).map(cardView)}
                   {aiBubbles(plainText(streaming === message.id ? holdPartial(message.text) : message.text)).flatMap((text, n) => [<p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{text}</p>, linkAfter(text, message)])}
                   {typing && <p className={styles.typing} data-talk-typing aria-label="답을 쓰는 중"><i /><i /><i /></p>}

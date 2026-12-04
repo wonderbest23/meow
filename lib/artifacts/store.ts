@@ -6,12 +6,12 @@ import type { ArtifactContent, ArtifactKind, ArtifactSummary, ArtifactVersion, A
 /*
  * 결과물 저장소 — 계정(owner_hash)마다 결과물 · 판(version) · 미니앱 저장 칸(state).
  *   MemoryArtifactStore    개발 · 합성 미리보기 · 시험(프로세스 메모리 하나)
- *   SupabaseArtifactStore  운영 표 talk_artifacts · talk_artifact_versions(마이그레이션 20261206120000_talk_artifacts.sql — 파일만, 적용은 사장님 OK 뒤)
+ *   SupabaseArtifactStore  운영 표 talk_artifacts · talk_artifact_versions(마이그레이션 20261206150000_talk_artifacts.sql · 20261206160000_talk_artifacts_chat_files.sql — 파일만, 적용은 사장님 OK 뒤)
  * 규칙: 모든 읽기 · 쓰기에 owner_hash 를 건다(남의 결과물 번호는 없는 것과 같다). 고치면 새 판(번호 +1), 옛 판은 ARTIFACT_LIMITS.versions 개까지 남는다.
  *       저장 칸 쓰기는 상한(칸 수 · 글자)을 넘으면 그 쓰기부터 받지 않는다(lib/artifacts/miniapp.ts applyBridgeOp). 번호(seq)는 쓸 때마다 +1.
  * 규칙 시험: scripts/artifacts.test.ts
  */
-export type NewArtifact = { kind: ArtifactKind; title: string; icon?: string | null; planId: string | null; format: DocFormat | null; content: ArtifactContent; note: string };
+export type NewArtifact = { kind: ArtifactKind; title: string; icon?: string | null; planId: string | null; format: DocFormat | null; content: ArtifactContent; note: string; /** 대화의 어느 카드에서 나왔는지(묶음 · 캡처) */ chatKey?: string | null };
 export type NextVersion = { title?: string; icon?: string | null; format?: DocFormat | null; content: ArtifactContent; note: string };
 export type ArtifactState = { state: Record<string, string>; seq: number };
 export type StateWrite = ArtifactState & { applied: number; rejected: number };
@@ -24,6 +24,8 @@ export interface ArtifactStore {
   create(ownerHash: string, input: NewArtifact): Promise<{ summary: ArtifactSummary; version: ArtifactVersion } | "full">;
   addVersion(ownerHash: string, id: string, input: NextVersion): Promise<{ summary: ArtifactSummary; version: ArtifactVersion } | null>;
   remove(ownerHash: string, id: string): Promise<boolean>;
+  /** 이름 바꾸기 · 탭(서랍)에 두기 — 판은 늘지 않는다. 없는 번호면 null */
+  update(ownerHash: string, id: string, change: { title?: string; inTab?: boolean }): Promise<ArtifactSummary | null>;
   readState(ownerHash: string, id: string): Promise<ArtifactState | null>;
   writeState(ownerHash: string, id: string, ops: BridgeOp[]): Promise<StateWrite | null>;
 }
@@ -38,8 +40,8 @@ export function applyStateOps(state: Record<string, string>, ops: BridgeOp[]): {
   return { state: now, applied, rejected: ops.length - applied };
 }
 
-type Row = { id: string; ownerHash: string; kind: ArtifactKind; title: string; icon: string | null; planId: string | null; format: DocFormat | null; latest: number; createdAt: string; updatedAt: string; state: Record<string, string>; seq: number; versions: ArtifactVersion[] };
-const summaryOf = (row: Pick<Row, "id" | "kind" | "title" | "icon" | "planId" | "format" | "latest" | "createdAt" | "updatedAt">): ArtifactSummary => ({ id: row.id, kind: row.kind, title: row.title, icon: row.icon, planId: row.planId, format: row.format, version: row.latest, createdAt: row.createdAt, updatedAt: row.updatedAt, deletable: true });
+type Row = { id: string; ownerHash: string; kind: ArtifactKind; title: string; icon: string | null; planId: string | null; format: DocFormat | null; chatKey: string | null; inTab: boolean; latest: number; createdAt: string; updatedAt: string; state: Record<string, string>; seq: number; versions: ArtifactVersion[] };
+const summaryOf = (row: Pick<Row, "id" | "kind" | "title" | "icon" | "planId" | "format" | "chatKey" | "inTab" | "latest" | "createdAt" | "updatedAt">): ArtifactSummary => ({ id: row.id, kind: row.kind, title: row.title, icon: row.icon, planId: row.planId, format: row.format, version: row.latest, createdAt: row.createdAt, updatedAt: row.updatedAt, deletable: true, chatKey: row.chatKey, inTab: row.inTab });
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 export class MemoryArtifactStore implements ArtifactStore {
@@ -52,7 +54,7 @@ export class MemoryArtifactStore implements ArtifactStore {
   async create(ownerHash: string, input: NewArtifact) {
     if ([...this.rows.values()].filter((row) => row.ownerHash === ownerHash).length >= ARTIFACT_LIMITS.perOwner) return "full" as const;
     const at = this.now().toISOString(), version: ArtifactVersion = { version: 1, at, note: input.note, content: copy(input.content) };
-    const row: Row = { id: this.newId(), ownerHash, kind: input.kind, title: input.title, icon: input.icon ?? null, planId: input.planId, format: input.format, latest: 1, createdAt: at, updatedAt: at, state: {}, seq: 0, versions: [version] };
+    const row: Row = { id: this.newId(), ownerHash, kind: input.kind, title: input.title, icon: input.icon ?? null, planId: input.planId, format: input.format, chatKey: input.chatKey ?? null, inTab: true, latest: 1, createdAt: at, updatedAt: at, state: {}, seq: 0, versions: [version] };
     this.rows.set(row.id, row);
     return { summary: summaryOf(row), version: copy(version) };
   }
@@ -66,6 +68,13 @@ export class MemoryArtifactStore implements ArtifactStore {
     return { summary: summaryOf(row), version: copy(version) };
   }
   async remove(ownerHash: string, id: string) { return this.own(ownerHash, id) ? this.rows.delete(id) : false; }
+  async update(ownerHash: string, id: string, change: { title?: string; inTab?: boolean }) {
+    const row = this.own(ownerHash, id);
+    if (!row) return null;
+    if (change.title) row.title = change.title;
+    if (change.inTab !== undefined) row.inTab = change.inTab;
+    return summaryOf(row);
+  }
   async readState(ownerHash: string, id: string) { const row = this.own(ownerHash, id); return row ? { state: { ...row.state }, seq: row.seq } : null; }
   async writeState(ownerHash: string, id: string, ops: BridgeOp[]) {
     const row = this.own(ownerHash, id);
@@ -82,9 +91,9 @@ export class MemoryArtifactStore implements ArtifactStore {
 const ARTIFACTS = "talk_artifacts", VERSIONS = "talk_artifact_versions";
 const MISSING_TABLE = new Set(["PGRST205", "42P01"]);
 type DbError = { code?: string | null } | null;
-type DbArtifact = { id: string; kind: ArtifactKind; title: string; icon: string | null; plan_id: string | null; format: DocFormat | null; latest_version: number; created_at: string; updated_at: string };
-const ARTIFACT_COLUMNS = "id,kind,title,icon,plan_id,format,latest_version,created_at,updated_at";
-const fromDb = (row: DbArtifact) => summaryOf({ id: row.id, kind: row.kind, title: row.title, icon: row.icon ?? null, planId: row.plan_id, format: row.format, latest: Number(row.latest_version), createdAt: row.created_at, updatedAt: row.updated_at });
+type DbArtifact = { id: string; kind: ArtifactKind; title: string; icon: string | null; plan_id: string | null; format: DocFormat | null; chat_key: string | null; in_tab: boolean | null; latest_version: number; created_at: string; updated_at: string };
+const ARTIFACT_COLUMNS = "id,kind,title,icon,plan_id,format,chat_key,in_tab,latest_version,created_at,updated_at";
+const fromDb = (row: DbArtifact) => summaryOf({ id: row.id, kind: row.kind, title: row.title, icon: row.icon ?? null, planId: row.plan_id, format: row.format, chatKey: row.chat_key ?? null, inTab: row.in_tab !== false, latest: Number(row.latest_version), createdAt: row.created_at, updatedAt: row.updated_at });
 /** 오류 글에는 줄 내용이 섞일 수 있어 코드만 싣는다 */
 const fail = (what: string, error: DbError) => Object.assign(new Error(`결과물: ${what}에 실패했어요`), { code: error?.code ?? "unknown" });
 
@@ -121,7 +130,7 @@ export class SupabaseArtifactStore implements ArtifactStore {
     const counted = await this.client.from(ARTIFACTS).select("id", { count: "exact", head: true }).eq("owner_hash", ownerHash);
     if (counted.error) throw fail("세기", counted.error);
     if ((counted.count ?? 0) >= ARTIFACT_LIMITS.perOwner) return "full" as const;
-    const made = await this.client.from(ARTIFACTS).insert({ owner_hash: ownerHash, kind: input.kind, title: input.title, icon: input.icon ?? null, plan_id: input.planId, format: input.format, latest_version: 1 }).select(ARTIFACT_COLUMNS).single();
+    const made = await this.client.from(ARTIFACTS).insert({ owner_hash: ownerHash, kind: input.kind, title: input.title, icon: input.icon ?? null, plan_id: input.planId, format: input.format, chat_key: input.chatKey ?? null, latest_version: 1 }).select(ARTIFACT_COLUMNS).single();
     if (made.error || !made.data) throw fail("만들기", made.error);
     const row = made.data as DbArtifact;
     const first = await this.client.from(VERSIONS).insert({ artifact_id: row.id, owner_hash: ownerHash, version: 1, note: input.note, content: input.content }).select("version,note,created_at").single();
@@ -151,6 +160,14 @@ export class SupabaseArtifactStore implements ArtifactStore {
     const { count, error } = await this.client.from(ARTIFACTS).delete({ count: "exact" }).eq("owner_hash", ownerHash).eq("id", id);
     if (error) throw fail("지우기", error);
     return (count ?? 0) > 0;
+  }
+  async update(ownerHash: string, id: string, change: { title?: string; inTab?: boolean }) {
+    if (!isArtifactId(id)) return null;
+    const patch = { ...(change.title ? { title: change.title } : {}), ...(change.inTab !== undefined ? { in_tab: change.inTab } : {}) };
+    if (!Object.keys(patch).length) { const row = await this.row(ownerHash, id); return row ? fromDb(row) : null; }
+    const { data, error } = await this.client.from(ARTIFACTS).update(patch).eq("owner_hash", ownerHash).eq("id", id).select(ARTIFACT_COLUMNS).maybeSingle();
+    if (error) throw fail("결과물 고치기", error);
+    return data ? fromDb(data as DbArtifact) : null;
   }
   async readState(ownerHash: string, id: string) {
     if (!isArtifactId(id)) return null;

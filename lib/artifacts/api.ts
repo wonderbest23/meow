@@ -19,10 +19,13 @@ export async function artifactApiGate(): Promise<{ ok: true; ownerHash: string }
   return { ok: true, ownerHash: gate.identity.ownerHash };
 }
 
-/** 판 하나를 화면에 보낼 모양 — 그림 바이트는 싣지 않는다(파일 길로 받는다) */
+/** 판 하나를 화면에 보낼 모양 — 그림 · 캡처 · 묶음 바이트는 싣지 않는다(파일 길로 받는다) */
 export function versionView(version: ArtifactVersion) {
   const { content } = version;
-  const body = content.kind === "image" ? { kind: content.kind, mime: content.mime, prompt: content.prompt, engine: content.engine } : content;
+  const body = content.kind === "image" ? { kind: content.kind, mime: content.mime, prompt: content.prompt, engine: content.engine }
+    : content.kind === "capture" ? { kind: content.kind, mime: content.mime }
+    : content.kind === "bundle" ? { kind: content.kind, name: content.name }
+    : content;
   return { version: version.version, at: version.at, note: version.note, content: body };
 }
 

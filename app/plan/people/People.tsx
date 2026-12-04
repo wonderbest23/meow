@@ -37,7 +37,7 @@ export default function People() {
     setFolded((value) => ({ ...value, [group]: false }));
   };
 
-  return <TalkSideScreen title={PEOPLE_TITLE} current="people" background="#F7F7F7" side={16} action={{ label: "사람 추가", icon: <UserPlus aria-hidden="true" />, onClick: () => setAdding(true), data: "people-add" }}>
+  return <TalkSideScreen title={PEOPLE_TITLE} current="people" tone="gray" side={16} action={{ label: "사람 추가", icon: <UserPlus aria-hidden="true" />, onClick: () => setAdding(true), data: "people-add" }}>
     <div className={styles.screen} data-people="">
       <div className={styles.top}>
         <h1 className={styles.title} data-page-title="">{PEOPLE_TITLE}</h1>

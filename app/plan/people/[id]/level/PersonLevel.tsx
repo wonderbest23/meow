@@ -9,6 +9,7 @@ import sheetStyles from "../../../../../components/talk-sheet.module.css";
 import { PERSON_LEVELS, findPerson, personLevel, setPersonLevel, type Person, type PersonLevel as Level } from "../../../../../lib/people/store";
 import my from "../../../my/my.module.css";
 import { PersonDots } from "../PersonDots";
+import { ScreenBackdrop } from "../../../../../components/screen-backdrop";
 import styles from "./level.module.css";
 
 export const LEVEL_TITLE = "정보 공개 범위";
@@ -22,7 +23,8 @@ export const LEVEL_TITLE = "정보 공개 범위";
  */
 /** 들어가는 동안 · 이 기기 목록을 읽기 전 — 진짜 화면과 같은 머리(← + 가운데 제목)만 먼저 그린다(route-loading 시험) */
 export function PersonLevelLoading({ back = "/plan/people" }: { back?: string }) {
-  return <main className={my.sub} data-tone="gray" aria-busy="true" data-person-level="">
+  return <main className={my.sub} data-tone="gray" aria-busy="true" data-person-level="" data-screen-bg="gray">
+    <ScreenBackdrop />
     <header className={my.subHead}>
       <Link href={back} className={my.subBack} aria-label="프로필로 돌아가기"><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
       <h1 className={my.subTitle}>{LEVEL_TITLE}</h1>
@@ -46,7 +48,8 @@ export default function PersonLevel({ id }: { id: string }) {
   const chosen = personLevel(person);
   const choose = (value: Level) => { const next = setPersonLevel(window.localStorage, person.id, value); if (next) setPerson(next); };
   const detail = shown === null ? null : PERSON_LEVELS[shown - 1];
-  return <main className={my.sub} data-tone="gray" data-person-level={person.id}>
+  return <main className={my.sub} data-tone="gray" data-person-level={person.id} data-screen-bg="gray">
+    <ScreenBackdrop />
     <header className={my.subHead}>
       <Link href={back} className={my.subBack} aria-label="프로필로 돌아가기" data-person-level-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
       <h1 className={my.subTitle}>{LEVEL_TITLE}</h1>

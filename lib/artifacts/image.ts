@@ -1,12 +1,13 @@
-import { ARTIFACT_IMAGE_ENGINE_ENV } from "./config";
+import { ARTIFACT_IMAGE_API_KEY_ENV, ARTIFACT_IMAGE_ENGINE_ENV, ARTIFACT_LIMITS } from "./config";
 import type { ImageMime } from "./types";
 
 /*
- * 그림 만들기 엔진 연결부 — 인터페이스 + 가짜 구현만. 실제 그림 AI 는 돈이 들어 아직 붙이지 않았다(업체 · 비용 후보는 PR 보고).
+ * 그림 만들기 엔진 연결부 — 인터페이스 + 가짜 구현 + 실제 업체 하나(openai 그림 API). 실제 엔진은 열쇠가 들어오면 바로 돈다(사장님 차례: 열쇠 · 켜기).
  *   ImageEngine.generate({ prompt, title, shape }) → 그림 바이트(png · jpeg · webp · svg) 또는 실패 한 줄
  *   fakeImageEngine  AI 를 부르지 않는다. 부탁 글의 제목을 넣은 '미리보기 그림'(SVG)을 그린다 — 실제 그림이 아니라는 표시가 그림 안에 있다
- *   imageEngineFrom  ARTIFACT_IMAGE_ENGINE="fake" 이거나 합성 미리보기일 때만 가짜, 그 밖에는 null(도구가 '그림 만들기는 준비하고 있어요')
- * 실제 엔진을 붙일 때: 이 파일에 ImageEngine 하나를 더하고 imageEngineFrom 이 고르게 한다. 열쇠는 ARTIFACT_IMAGE_API_KEY(워커 비밀값).
+ *   openaiImageEngine  POST /v1/images/generations(model ARTIFACT_IMAGE_MODEL · 기본 gpt-image-1) → b64 그림. 받은 바이트는 머리로 png · jpeg · webp 인지 다시 본다(SVG 는 받지 않는다)
+ *   imageEngineFrom  ARTIFACT_IMAGE_ENGINE="openai" + ARTIFACT_IMAGE_API_KEY → 실제 엔진 · "fake" 이거나 합성 미리보기면 가짜 · 그 밖에는 null(도구가 '그림 만들기는 준비하고 있어요')
+ * 열쇠는 ARTIFACT_IMAGE_API_KEY(워커 비밀값 — 값은 코드 · 기록에 남기지 않는다). 시험은 가짜 fetch 로만(scripts/artifacts-archive.test.ts).
  * 그림 주소는 우리 서버(/api/artifacts/[id]/file)에서만 나간다 — SVG 도 그 길이 sandbox 정책으로 보낸다(스크립트가 돌지 않는다).
  * 규칙 시험: scripts/artifacts.test.ts
  */
@@ -49,9 +50,50 @@ export const fakeImageEngine: ImageEngine = {
   },
 };
 
+export const ARTIFACT_IMAGE_MODEL_ENV = "ARTIFACT_IMAGE_MODEL";
+const OPENAI_SIZE: Record<ImageShape, string> = { square: "1024x1024", portrait: "1024x1536", landscape: "1536x1024" };
+/** 바이트 머리로 그림 형식(png · jpeg · webp) — 업체가 무엇을 보내든 이것만 저장한다 */
+function rasterMime(bytes: Uint8Array): ImageMime | null {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") return "image/webp";
+  return null;
+}
+
+/** 실제 그림 엔진(openai 그림 API) — 열쇠는 부르는 쪽이 비밀값에서 넘긴다. 90초 넘으면 끊는다 */
+export function openaiImageEngine(input: { key: string; model?: string; fetch?: typeof fetch; timeoutMs?: number }): ImageEngine {
+  const call = input.fetch ?? fetch;
+  return {
+    name: "openai",
+    async generate({ prompt, title, shape }) {
+      const text = [title, prompt].filter(Boolean).join("\n").slice(0, 4000);
+      try {
+        const response = await call("https://api.openai.com/v1/images/generations", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${input.key}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ model: input.model || "gpt-image-1", prompt: text, size: OPENAI_SIZE[shape] ?? OPENAI_SIZE.square, n: 1 }),
+          signal: AbortSignal.timeout(input.timeoutMs ?? 90_000),
+        });
+        if (!response.ok) return { ok: false, message: `그림 업체가 답하지 않았어요(${response.status}).` };
+        const body = await response.json() as { data?: Array<{ b64_json?: unknown }> };
+        const b64 = body.data?.[0]?.b64_json;
+        if (typeof b64 !== "string") return { ok: false, message: "그림을 받지 못했어요." };
+        const bytes = Uint8Array.from(atob(b64), (char) => char.charCodeAt(0));
+        const mime = rasterMime(bytes);
+        if (!mime || bytes.length > ARTIFACT_LIMITS.image) return { ok: false, message: "받은 그림 형식 · 크기가 맞지 않아요." };
+        return { ok: true, mime, bytes };
+      } catch {
+        return { ok: false, message: "그림을 만들지 못했어요." };
+      }
+    },
+  };
+}
+
 /** 쓸 엔진 — 없으면 null('준비 중'). synthetic: 합성 미리보기인가(부르는 쪽이 lib/synthetic-preview.ts 로 넘긴다) */
-export function imageEngineFrom(env: Record<string, string | undefined> = process.env, synthetic = false): ImageEngine | null {
+export function imageEngineFrom(env: Record<string, string | undefined> = process.env, synthetic = false, fetchImpl?: typeof fetch): ImageEngine | null {
   const name = env[ARTIFACT_IMAGE_ENGINE_ENV]?.trim();
-  if (name === "fake" || (!name && synthetic)) return fakeImageEngine;
+  const key = env[ARTIFACT_IMAGE_API_KEY_ENV]?.trim();
+  if (name === "openai" && key && !synthetic) return openaiImageEngine({ key, model: env[ARTIFACT_IMAGE_MODEL_ENV]?.trim(), fetch: fetchImpl });
+  if (name === "fake" || synthetic) return fakeImageEngine;
   return null;
 }
