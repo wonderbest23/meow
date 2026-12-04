@@ -82,7 +82,7 @@ export function mailChannel(deps: MailChannelDeps): WorkChannel {
 const SHAPE: Record<Exclude<ChannelId, "mail">, Pick<WorkChannel, "loud" | "canProgress" | "carries" | "patient" | "wants">> = {
   alimtalk: { loud: true, canProgress: false, carries: "fixed", patient: false, wants: "phone" },
   sms: { loud: true, canProgress: false, carries: "fixed", patient: false, wants: "phone" },
-  web_push: { loud: false, canProgress: false, carries: "full", patient: false, wants: "webPush" },
+  web_push: { loud: false, canProgress: true, carries: "full", patient: false, wants: "webPush" },
   ios_push: { loud: false, canProgress: true, carries: "full", patient: false, wants: "iosPush" },
 };
 export function pendingChannel(id: Exclude<ChannelId, "mail">): WorkChannel {
@@ -124,7 +124,7 @@ const hasTarget = (channel: WorkChannel, target: ChannelTarget) => { const value
 /**
  * 알림 한 벌을 어느 길로 보낼지 — 길마다 '보냄 / 미룸(언제까지) / 건너뜀(까닭)'.
  *   - 진행 중 걸음 · 손님이 멈춘 일: 고칠 수 있는 자리가 있는 수단에만(소리 없음)
- *   - 울리는 수단(알림톡 · 문자)은 하나만. 밤에는 끝 · 실패 소식을 아침으로 미루고, '직접 하실 일'은 건너뛴다(아침이면 늦은 소식 — 메일 · 기기 알림이 맡는다)
+ *   - 울리는 수단(알림톡 · 문자)은 하나만. 밤에는 끝 · 실패 소식을 아침으로 미루고, '직접 하실 일'은 바로 보낸다(손님이 맡긴 일이 지금 기다린다 — 명세 04 규칙 17)
  *   - 기기 알림은 밤에도 가되, 끝 · 실패는 소리 없이. 손님이 방금 시킨 일의 '직접 하실 일'만 소리
  */
 export function chooseChannels(notice: WorkNotice, input: { prefs: WorkNoticePrefs; channels: readonly WorkChannel[]; target: ChannelTarget; now: number; mailNeedWaitMs?: number }): ChannelPlan[] {
@@ -143,7 +143,8 @@ export function chooseChannels(notice: WorkNotice, input: { prefs: WorkNoticePre
     if (channel.loud) {
       if (loudTaken) return { channel, action: "skip", why: "other_way" };
       loudTaken = true;
-      if (quiet) return need ? { channel, action: "skip", why: "quiet_hours" } : { channel, action: "defer", until: nextQuietEnd(now), sound: notice.sound, why: "quiet_hours" };
+      // 밤: 끝 · 실패는 아침으로. '직접 하실 일'은 손님이 맡긴 일이 지금 기다리는 것이라 바로(명세 04 규칙 17 — 22시 needs_human → 바로)
+      if (quiet && !need) return { channel, action: "defer", until: nextQuietEnd(now), sound: notice.sound, why: "quiet_hours" };
       return { channel, action: "send", sound: notice.sound };
     }
     const sound = notice.sound && (!quiet || need);

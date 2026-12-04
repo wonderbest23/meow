@@ -136,7 +136,7 @@ await check("5) 화면 연결 · 링크 안전", async () => {
   assert.deepEqual(COMPARE_KEYCAPS.slice(0, 3), ["1️⃣", "2️⃣", "3️⃣"], "상품 이름 앞 번호 이모지");
   assert.match(read("lib/talk/protocol.ts"), /kind: "compare"; id: string; title: string; line: string; compare: TalkCompare/, "카드 종류");
   const talk = read("app/plan/talk/Talk.tsx");
-  const first = talk.indexOf("filter(cardBeforeWords).map(cardView)"), words = talk.indexOf("aiBubbles(plainText(", first), rest = talk.indexOf("!cardBeforeWords(card)", words);
+  const first = talk.indexOf("filter(cardBeforeWords).map(cardView)"), words = Math.max(talk.indexOf("aiBubbles(plainText(", first), talk.indexOf("talkBubbles(", first)), rest = talk.indexOf("!cardBeforeWords(card)", words);
   assert.ok(first > 0 && words > first && rest > words, "같은 AI 차례 안에서 비교 카드가 말보다 먼저, 다른 카드는 말 뒤(참고 앱 순서)");
   const { cardBeforeWords, compareCard } = await import("../lib/talk/compare");
   assert.equal(cardBeforeWords(compareCard(SAMPLE, "c")!), true);

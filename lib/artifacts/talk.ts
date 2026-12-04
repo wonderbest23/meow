@@ -4,7 +4,7 @@ import { isDocFormat } from "./document";
 import type { ImageShape } from "./image";
 import { makeDocument, makeImage, makeMiniapp, type ArtifactDeps, type MakeFailure, type MakeResult } from "./service";
 import { isArtifactId } from "./store";
-import { DOC_FORMAT_INFO, DOC_FORMATS, type ArtifactKind, type TalkArtifactCard } from "./types";
+import { DOC_FORMAT_INFO, DOC_FORMATS, type MadeKind, type TalkArtifactCard } from "./types";
 
 /*
  * 자율 채팅의 결과물 도구 — 만들기 시트의 세 줄(참고 앱 실측 2-6: 문서 · 이미지 · 미니앱)을 말로 시킬 때.
@@ -14,13 +14,13 @@ import { DOC_FORMAT_INFO, DOC_FORMATS, type ArtifactKind, type TalkArtifactCard 
  *   list_artifacts 만든 것 목록 — 고칠 때 번호(artifact_id)를 찾는다
  * 고치면 같은 번호의 새 판이 생긴다(옛 판은 남는다). 모두 보관함에 쌓인다.
  * 문: context.artifacts 가 있을 때만 AI 에게 준다 — 스위치(TALK_ARTIFACTS_ENABLED) + 운영자(lib/artifacts/server.ts). 없으면 지침에만 있고 부를 수 없다.
- * 카드: 만들었을 때만 하나(kind "artifact"). 미니앱 카드는 참고 앱 실측 12-1-f 대로 그린다(app/plan/talk/ArtifactCard.tsx). 문서 · 그림 카드는 실측 대기 — 그리지 않는다(보관함에는 쌓인다).
+ * 카드: 만들었을 때만 하나(kind "artifact"). 미니앱 카드는 참고 앱 실측 12-1-f 대로 그린다(app/plan/talk/ArtifactCard.tsx). 문서 카드 = 구현(대입: 미니앱 카드 알약) · 그림 카드 = 구현(대입: 12-11 캡처 그림) — 그림 보기는 12-11-b.
  * 규칙 시험: scripts/artifacts.test.ts
  */
 export type TalkArtifacts = ArtifactDeps;
 
 /** 카드 한 줄의 목적어(받침에 맞춘 조사까지) */
-const WHAT: Record<ArtifactKind, string> = { document: "문서를", image: "그림을", miniapp: "미니앱을" };
+const WHAT: Record<MadeKind, string> = { document: "문서를", image: "그림을", miniapp: "미니앱을" };
 const off = { error: "making documents, images and mini apps is not available for this account right now - say 오늘창업 is preparing it (\"준비하고 있어요\")" };
 const FAIL: Record<MakeFailure["code"], string> = {
   not_found: "that artifact_id is not one of this founder's artifacts of this kind - call list_artifacts to find the right one, or omit artifact_id to make a new one",
@@ -31,12 +31,23 @@ const FAIL: Record<MakeFailure["code"], string> = {
   engine_off: "image making is not connected yet - say 오늘창업 is preparing it (\"준비하고 있어요\")",
 };
 
+/**
+ * 주제 없이 '미니앱 만들어 줘'만 왔을 때(보관함 만들기 시트 '미니앱' 줄이 저절로 보내는 말 — 참고 앱 실측 12-8): 만들지 않고 말풍선 세 개로 답하고 멈춘다.
+ *   ① 앱 안에서 열리고 기록도 남는 작은 앱을 만들어 준다(전에 만든 것이 있으면 그것을 예로) ② '예를 들면' + 번호 목록 3개(사업 · 대화에 맞춘 예) ③ 원하는 주제 · 기능을 묻는다. 카드 · 보기 없음.
+ * 말풍선은 빈 줄로 갈린다(lib/talk/bubbles.ts — 번호 목록 문단은 앞 문단에 붙는다)
+ */
+/** 주제 없는 문서 · 그림 부탁 — 대입: 미니앱의 실측 답(12-8 말풍선 3개 · 예를 들면 + 번호 3 · 주제를 물음)과 같은 꼴(만들기 시트 문서 · 이미지 줄도 바로 보내지므로) */
+export const noTopic = (what: string, ask: string, example: string) => `If the founder only asks for ${what} without saying what it is about (for example just "${ask}"), do not call it yet: answer in exactly three short paragraphs separated by blank lines - first, what kind of ${what} you can make here; second, "예를 들면" followed by a numbered list of three examples that fit their business and this chat (like ${example}); third, ask what it should be about. Offer no reply options in that turn.`;
+export const MINIAPP_NO_TOPIC = "If the founder only says they want a mini app without saying what it is for (for example just \"미니앱 만들어 줘\"), do not call it yet: answer in exactly three short paragraphs separated by blank lines - first, that you can make a small app that opens inside 오늘창업 and keeps its records (if one was made before, name it as an example); second, \"예를 들면\" followed by a numbered list of three examples that fit their business and this chat; third, ask what topic and features they want. Offer no reply options in that turn.";
+
 export function artifactCard(id: string, result: Extract<MakeResult, { ok: true }>): TalkArtifactCard {
   const { summary, version } = result;
-  const what = WHAT[summary.kind];
+  // 만들기 도구의 결과만 여기로 온다(문서 · 그림 · 미니앱 — 묶음 · 캡처는 lib/artifacts/archive.ts 가 따로 넣는다)
+  const kind = summary.kind as MadeKind;
+  const what = WHAT[kind];
   const format = summary.format ?? undefined;
   const line = result.created ? `${format ? `${DOC_FORMAT_INFO[format].label} ` : ""}${what} 만들었어요.` : `${version.version}번째 판으로 고쳤어요.`;
-  return { kind: "artifact", id, artifactId: summary.id, what: summary.kind, title: summary.title, line, version: version.version, ...(format ? { format } : {}), ...(summary.icon ? { icon: summary.icon } : {}) };
+  return { kind: "artifact", id, artifactId: summary.id, what: kind, title: summary.title, line, version: version.version, ...(format ? { format } : {}), ...(summary.icon ? { icon: summary.icon } : {}), ...(Date.parse(summary.updatedAt) ? { at: Date.parse(summary.updatedAt) } : {}) };
 }
 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -60,7 +71,7 @@ const PREPARING = "if this tool is not in your tool list this turn, say 오늘�
 export const ARTIFACT_TOOLS: TalkTool[] = [
   {
     name: "make_document", status: "ready", activity: STATUS_WORDS.command, ends: made,
-    when: `the founder asks for a document file - a PPT, Word, Excel or PDF (for example 메뉴판 PDF, 행사 안내 PPT, 매출 정리 엑셀), or a change to one already made; ${PREPARING}`,
+    when: `the founder asks for a document file - a PPT, Word, Excel or PDF (for example 메뉴판 PDF, 행사 안내 PPT, 매출 정리 엑셀), or a change to one already made; ${PREPARING}. ${noTopic("a document", "문서 만들어 줘", "메뉴판 PDF")}`,
     description: "Make a document file and save it in 보관함 (a card appears). Pass `title`, `format` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and `request`. To change one already made, also pass `artifact_id`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요.",
     input_schema: { type: "object", properties: { ...COMMON, format: { type: "string", enum: [...DOC_FORMATS] } }, required: ["title", "format", "request"] },
     available: (context) => Boolean(context.artifacts),
@@ -73,7 +84,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
   },
   {
     name: "make_image", status: "ready", activity: STATUS_WORDS.command, ends: made,
-    when: `the founder asks for a picture - a poster, thumbnail, menu image or SNS image - or a change to one already made; ${PREPARING}`,
+    when: `the founder asks for a picture - a poster, thumbnail, menu image or SNS image - or a change to one already made; ${PREPARING}. ${noTopic("a picture", "이미지 만들어 줘", "개업 포스터")}`,
     description: "Draw one image and save it in 보관함 (a card appears). Pass `title`, `request` (what to draw: subject, words on it, style, colors) and `shape` (square for SNS posts, portrait for posters, landscape for banners). To change one already made, also pass `artifact_id`: a new version is saved and the old one stays.",
     input_schema: { type: "object", properties: { ...COMMON, shape: { type: "string", enum: ["square", "portrait", "landscape"] } }, required: ["title", "request"] },
     available: (context) => Boolean(context.artifacts),
@@ -86,7 +97,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
   },
   {
     name: "make_miniapp", status: "ready", activity: STATUS_WORDS.command, ends: made,
-    when: `the founder asks for a small app or dashboard they can use (for example 매출 장부, 예약표, 재고 관리, 할 일 목록, 매출 대시보드), or a change to one already made; ${PREPARING}`,
+    when: `the founder asks for a small app or dashboard they can use (for example 매출 장부, 예약표, 재고 관리, 할 일 목록, 매출 대시보드), or a change to one already made; ${PREPARING}. ${MINIAPP_NO_TOPIC}`,
     description: "Make a small web app or dashboard and save it in 보관함 (a card appears; it opens full screen). It runs locked in a frame on the founder's phone: no internet, its data is saved for the founder. Pass `title`, `emoji` and `request` (what it should do, what to enter and see). To change one already made, also pass `artifact_id`: a new version is saved, the old one stays, and the saved data is kept.",
     input_schema: { type: "object", properties: { ...COMMON, emoji: { type: "string", description: "One emoji that stands for it - shown as its icon on the card (for example 📒 for a sales book, 📅 for a booking sheet)." } }, required: ["title", "request", "emoji"] },
     available: (context) => Boolean(context.artifacts),

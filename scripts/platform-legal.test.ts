@@ -139,7 +139,7 @@ assert.equal(ftcBusinessCheckUrl("123-45"), null);
 const homePage = readFileSync("app/home-page.tsx", "utf8");
 const homeServer = readFileSync("app/page.tsx", "utf8");
 assert.match(homeServer, /export const dynamic = "force-dynamic"/, "home footer reads the live settings on the server");
-assert.match(homeServer, /<HomePage business=\{business\} \/>/, "the server passes the business info to the home page");
+assert.match(homeServer, /<HomePage business=\{business\}(?: intro=\{intro\})? \/>/, "the server passes the business info to the home page");
 assert.match(homePage, /<details className="home-footer-details" open>/, "footer details start open");
 assert.match(homePage, /ftcBusinessCheckUrl\(/, "footer links the FTC business check");
 assert.doesNotMatch(homePage, /사업자 정보를 불러오고 있어요|\/api\/platform\/readiness/, "footer no longer loads the business info late");

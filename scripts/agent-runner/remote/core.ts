@@ -5,6 +5,7 @@ import { BROWSER_GONE, CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, HANDOVER_TIMING } f
 import { LIVE_INPUT_LIMITS, LIVE_INPUTS, parseHumanInput } from "../../../lib/agent/remote/input";
 import { AGENT_KEY_HEADER, runnerKeyMatches, usableRunnerKey, verifyLiveToken } from "../../../lib/agent/remote/token";
 import { CLAUDE_BRAIN_MODEL } from "../../../lib/agent/run/claude-brain";
+import { siteHostOf } from "../../../lib/agent/run/end-lines";
 import { createConnectBrain } from "../../../lib/agent/run/connect-brain";
 import { BudgetError, CostMeter, type LedgerStore } from "../../../lib/agent/run/cost-meter";
 import { checkUrl, type UrlGate } from "../../../lib/agent/run/net-guard";
@@ -184,7 +185,7 @@ export type RunEventOut = {
   runId: string;
   body: {
     owner: string; notify: string; seenAt: number | null;
-    state: { id: string; status: RunState["status"]; steps: Array<{ at: number; by: string }>; handoff: { reason: string; since: number } | null; startedAt: number; endedAt: number | null };
+    state: { id: string; status: RunState["status"]; steps: Array<{ at: number; by: string }>; handoff: { reason: string; since: number } | null; startedAt: number; endedAt: number | null; /** 실패 · 멈춤의 끝 문장(쉬운 말) — 알림 세부(명세 04 ②) */ ended?: string | null; /** 지금 사이트 호스트만(lib/agent/run/end-lines.ts siteHostOf) — 끝난 알림 본문 */ site?: string | null };
   };
 };
 /** 봉인된 표의 모양 — 이 서버는 열지 않고 모양만 본다(lib/notify-work/handle.ts NOTICE_HANDLE_PATTERN 과 같다) */
@@ -219,6 +220,8 @@ type Live = {
   sinks: Set<LiveSink>; handoffTimer: Cancel | null; wallTimer: Cancel | null; fieldsTimer: ReturnType<typeof setInterval> | null; lastFields: string;
   /** 알림 — 봉인된 표(없으면 알리지 않는다) · 마지막으로 알린 상태 · 손님 화면이 마지막으로 붙어 있던 시각 */
   notify: string | null; notified: string; seenAt: number | null;
+  /** 마지막으로 본 사이트 이름(호스트만) — 끝난 알림의 본문 한 줄(명세 04 의 2-2 · 실측 5장) */
+  site?: string | null;
   /** 서버 브라우저가 스스로 죽었다 — 통로를 4410 browser_gone 으로 끊는다 */
   gone: boolean;
   /** 손님 입력 줄 — 차례대로 넣는다. moveSlot: 아직 넣지 않은 move(새 move 가 오면 이것을 바꾼다) · pressed: 누른 채인 기기와 마지막 자리 */
@@ -311,6 +314,8 @@ export class RunnerCore {
       const id = parts[0] === "runs" && RUN_ID.test(parts[1] ?? "") ? parts[1] : "";
       if (req.method === "GET" && req.path === "/healthz") { route = "/healthz"; reply = { status: 200, body: { ok: true } }; }
       else if (!runnerKeyMatches(this.deps.config.runnerKey, header(req.headers, AGENT_KEY_HEADER))) reply = { status: 401, body: { error: "unauthorized" } };
+      // 그 손님의 진행 중 작업 목록(머리글 x-agent-owner = 가명) — 화면을 열 때 알림 · 카드를 맞춘다(참고 앱 GET api/task-progress/displays, 명세 04 의 2-6)
+      else if (req.method === "GET" && req.path === "/runs") { route = "/runs"; const owner = header(req.headers, "x-agent-owner") ?? ""; reply = OWNER.test(owner) ? { status: 200, body: { runs: [...this.live.values()].filter((live) => live.owner === owner && (live.run.state.status === "running" || live.run.state.status === "needs_human")).map((live) => ({ id: live.id, status: live.run.state.status })) } } : { status: 400, body: { error: "bad_request" } }; }
       else if (req.method === "POST" && req.path === "/runs") { route = "/runs"; reply = await this.startRun(await req.body()); runId = isObject(reply.body) && typeof reply.body.runId === "string" && reply.status === 200 ? reply.body.runId : ""; }
       // 본인확인 정보를 맡을 수 있는가(금고가 켜져 있는가) — 값은 오가지 않는다
       else if (req.method === "GET" && req.path === "/identity") { route = "/identity"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveIdentity) } }; }
@@ -540,7 +545,7 @@ export class RunnerCore {
         runId: live.id,
         body: {
           owner: live.owner, notify: live.notify, seenAt: live.sinks.size > 0 ? this.now() : live.seenAt,
-          state: { id: live.id, status: state.status, steps: state.steps.map((step) => ({ at: step.at, by: step.by === "system" ? "system" : "agent" })), handoff: state.handoff ? { reason: state.handoff.reason, since: state.handoff.since } : null, startedAt: state.startedAt, endedAt: state.endedAt },
+          state: { id: live.id, status: state.status, steps: state.steps.map((step) => ({ at: step.at, by: step.by === "system" ? "system" : "agent" })), handoff: state.handoff ? { reason: state.handoff.reason, since: state.handoff.since } : null, startedAt: state.startedAt, endedAt: state.endedAt, ended: state.status === "failed" || state.status === "stopped" ? state.ended : null, site: live.site ?? null },
         },
       });
     } catch { /* 알림이 안 되어도 작업은 그대로 */ }
@@ -611,6 +616,7 @@ export class RunnerCore {
     const publicState = this.publicState(live, state);
     this.deps.summaries.put(this.kept(live, publicState));
     this.broadcast(live, { event: "state", data: publicState });
+    if (state.status === "running" || state.status === "needs_human") void live.driver.url().then((url) => { live.site = siteHostOf(url) ?? live.site ?? null; }, () => undefined);
     this.emit(live, state);
     const waiting = state.status === "needs_human";
     // 기기 안 브라우저 — 지금 누구 차례인지 기기에 알린다(에이전트 차례에만 '손님이 만지면 멈춤')

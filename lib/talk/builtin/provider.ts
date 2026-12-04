@@ -9,4 +9,6 @@ export type BuiltinProvider = {
   xSearch(query: { query: string }): Promise<{ posts: Array<{ author: string; text: string; at: string; url?: string }>; source: string }>;
   karrotSearch(query: { query: string; area: string | null }): Promise<{ items: Array<{ title: string; price: string; area: string; url?: string }>; source: string }>;
   parking(query: { near: string }): Promise<{ lots: Array<{ name: string; address: string; fee: string; url?: string }>; source: string }>;
+  /** 웹 검색(상태 줄 '웹 검색 중' — lib/talk/builtin/web-search.ts) */
+  webSearch(query: { query: string }): Promise<{ results: Array<{ title: string; url?: string; snippet: string }>; source: string }>;
 };

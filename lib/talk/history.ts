@@ -2,6 +2,7 @@ import { maskPii, maskPiiNumbers } from "./pii";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "./protocol";
 import { cleanTalkCard, TALK_KEEP } from "./storage";
 import { talkAnswerId } from "./history-sync";
+import { talkStreamText } from "./stream-events";
 
 /*
  * 자율 채팅 대화 기록 — 서버 저장(표 talk_threads · talk_messages, 마이그레이션 20261205130000_talk_history.sql).
@@ -222,7 +223,10 @@ export class TalkHistory {
   read(ownerHash: string, planId: string | null) {
     return this.safe("read", async () => {
       const listed = await this.store.list(ownerHash, planKeyOf(planId));
-      return { messages: listed.rows.map((row) => rowToMessage(row, this.now())), readSeq: listed.readSeq, lastSeq: listed.lastSeq };
+      const now = this.now();
+      // 아직 만드는 중인 AI 답(3분 안) — 흐름이 끊긴 화면이 끝날 때까지 다시 묻는다(lib/talk/finish-turn.ts)
+      const sending = listed.rows.filter((row) => row.role === "assistant" && row.status === "sending" && now - (Date.parse(row.at) || now) <= TALK_HISTORY_LIMITS.staleSendingMs).map((row) => row.clientMsgId);
+      return { messages: listed.rows.map((row) => rowToMessage(row, now)), readSeq: listed.readSeq, lastSeq: listed.lastSeq, sending };
     });
   }
   /** 말 하나를 적는다(같은 번호면 그대로). 손님 차례가 새로 생기면 대화당 상한을 맞추고, 가끔 오래된 대화를 지운다 */
@@ -278,7 +282,7 @@ export type TalkTurnInput = { planId?: string; clientMsgId?: string; message: st
 export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string, turn: TalkTurnInput, saidText: string, now: () => number = Date.now) {
   if (!history || !turn.clientMsgId) return null;
   const clientMsgId = turn.clientMsgId, answerId = talkAnswerId(clientMsgId), startPlan = turn.planId ?? null;
-  const got = { text: "", cards: [] as TalkCard[], choices: null as string[] | null, planId: startPlan };
+  const got = { text: "", cards: [] as TalkCard[], choices: null as string[] | null, planId: startPlan }, reader = talkStreamText();
   let begun: Promise<unknown> | null = null;
   const begin = () => (begun ??= (async () => {
     const at = new Date(now()).toISOString();
@@ -290,7 +294,8 @@ export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string,
   return {
     begin,
     see(event: TalkEvent) {
-      if (event.type === "text") got.text += event.text;
+      // 글 조각 · 거둠(retract) · 확정 답 — 화면과 같은 규칙(lib/talk/stream-events.ts)
+      if (event.type === "text" || event.type === "retract" || event.type === "assistant") got.text = reader.apply(got.text, event);
       else if (event.type === "card") got.cards.push(event.card);
       else if (event.type === "choices") got.choices = event.options;
       else if (event.type === "plan") got.planId = event.planId;

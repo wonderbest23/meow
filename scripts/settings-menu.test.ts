@@ -115,11 +115,11 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
   const order = [at('data-my-section="usage"'), at('data-my-section="links"'), at("MY_MENU_GROUPS.map"), at('data-my-section="account"')];
   assert.deepEqual([...order].sort((a, b) => a - b), order, "화면 순서가 MY_LAYOUT 과 같다");
   const hrefs = [...screen.matchAll(/href=\{([^}]+\)?)\}/g)].map((match) => match[1]);
-  for (const href of hrefs) assert.ok(["row.href", "agentConnectionsHref()", "group.note.href", "ACCOUNT_CARD.href", "CONTROL_SCREENS[row.control]"].includes(href), `화면에 손으로 적은 주소가 없다(표 또는 기존 주소 함수만) — ${href}`);
+  for (const href of hrefs) assert.ok(["row.href", "agentConnectionsHref()", "APPS_HREF", "group.note.href", "ACCOUNT_CARD.href", "CONTROL_SCREENS[row.control]"].includes(href), `화면에 손으로 적은 주소가 없다(표 또는 기존 주소 함수만) — ${href}`);
   assert.ok(!/href="/.test(screen), "화면에 글자 그대로 적은 주소가 없다");
   assert.ok(!/href="#"|onClick=\{\(\) => \{\}\}|onClick=\{undefined\}/.test(screen), "빈 링크 · 빈 onClick 이 없다");
-  // 연결 카드 — 연결한 서비스 이름 + 개수, 누르면 기존 '앱 · 서비스 연결' 화면(연결 추가 · 끊기는 거기서)
-  assert.match(screen, /href=\{agentConnectionsHref\(\)\}[^>]*data-my-connections/, "연결 카드 → 기존 연결 화면");
+  // 연결 카드 — 연결한 서비스 이름 + 개수, 누르면 나 탭 › 앱 · 서비스 연결(연결 추가 · 끊기는 거기서 — scripts/connect-apps.test.ts)
+  assert.match(screen, /href=\{APPS_HREF\}[^>]*data-my-connections/, "연결 카드 → 앱 · 서비스 연결 화면");
   assert.match(screen, /connections\.map\(\(item, index\) => <span key=\{item\.id\} data-my-connection=\{item\.id\}/, "연결한 서비스 이름을 보인다");
   assert.match(read("app/plan/my/page.tsx"), /filter\(\(item\) => item\.connected\)\.map\(\(item\) => \(\{ id: item\.id, name: item\.name \}\)\)/, "연결한 것만 · 이름만 넘긴다");
   // 하위 화면 — 표의 주소마다 화면이 있고, 같은 틀(← 원 단추 + 가운데 제목)을 쓴다

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
-import { agentConnectionsHref } from "../../../lib/agent/links";
+import { APPS_HREF } from "../../../lib/connect/apps";
 import { MY_LABEL } from "../../../lib/talk/entry";
 import { ACCOUNT_CARD, CONTROL_SCREENS, isControl, isSoon, MY_MENU_GROUPS, type MenuRow } from "../../../lib/prefs/settings-menu";
 import { AiConsentValue } from "../../../components/ai-consent/AiConsentSetting";
@@ -46,7 +46,7 @@ function MenuRows({ rows }: { rows: ReadonlyArray<MenuRow> }) {
 
 export default function My({ usage, connections, email }: { usage: { percent: number | null; headline: string; detail: string }; connections: ReadonlyArray<MyConnection> | null; email: string | null }) {
   const connected = connections?.length ?? null;
-  return <TalkSideScreen title={MY_TITLE} current="my">
+  return <TalkSideScreen title={MY_TITLE} current="my" tone="gray">
     <div className={styles.screen} data-my-screen="">
       <h1 className={styles.bigTitle}>{MY_TITLE}</h1>
 
@@ -59,7 +59,7 @@ export default function My({ usage, connections, email }: { usage: { percent: nu
         {usage.percent !== null && <div className={styles.meter} role="progressbar" aria-label="오늘 사용량" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usage.percent} data-my-meter=""><i style={{ width: `${usage.percent}%` }} /></div>}
       </section>
 
-      <Link className={`${styles.card} ${styles.conn}`} href={agentConnectionsHref()} data-my-section="links" data-my-connections="">
+      <Link className={`${styles.card} ${styles.conn}`} href={APPS_HREF} data-my-section="links" data-my-connections="">
         <span className={styles.connHead}><b>앱 · 서비스 연결</b>{connected !== null && <span className={styles.connCount}>{connected}개</span>}</span>
         <span className={styles.connNames}>{connections?.length
           ? connections.map((item, index) => <span key={item.id} data-my-connection={item.id}>{index ? " · " : ""}{item.name}</span>)

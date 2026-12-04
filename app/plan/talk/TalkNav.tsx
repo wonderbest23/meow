@@ -1,5 +1,6 @@
 "use client";
 
+import { DrawerMiniapps } from "./DrawerMiniapps";
 import Link from "next/link";
 import { CreditCard, FileText, Globe, LayoutGrid } from "lucide-react";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
@@ -58,6 +59,8 @@ export function TalkDrawer({ open, current, planId, onClose }: { open: boolean; 
       <nav className={styles.drawerList} aria-label="화면">
         {TALK_TABS.map((tab) => <Link key={tab.id} href={tab.href} className={styles.drawerRow} aria-current={tab.id === current ? "page" : undefined}><TabIcon id={tab.id} on={false} />{tab.label}</Link>)}
       </nav>
+      {/* 사용자 미니앱 줄 · 새 미니앱 만들기(실측 12-1-a — DrawerMiniapps.tsx) */}
+      <DrawerMiniapps />
       <p className={styles.drawerLabel}>내 사업</p>
       <nav className={styles.drawerList} aria-label="내 사업">
         <Link href="/plan?view=all" className={styles.drawerRow}><LayoutGrid aria-hidden="true" />사업 목록</Link>

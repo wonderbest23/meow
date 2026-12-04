@@ -8,6 +8,7 @@ import { PEOPLE_GROUPS, PERSON_LEVELS, findPerson, personLevel, removePerson, up
 import { personAskHref } from "../../../../lib/talk/asks";
 import my from "../../my/my.module.css";
 import { PersonDots } from "./PersonDots";
+import { ScreenBackdrop } from "../../../../components/screen-backdrop";
 import { PersonEdit, type PersonEditWhat } from "./PersonEdit";
 import styles from "./profile.module.css";
 
@@ -21,7 +22,8 @@ import styles from "./profile.module.css";
  */
 /** 들어가는 동안 · 이 기기 목록을 읽기 전 — 진짜 화면과 같은 머리(← · ⋯)만 먼저 그린다(route-loading 시험) */
 export function PersonProfileLoading() {
-  return <main className={styles.screen} aria-busy="true" data-person-profile="">
+  return <main className={styles.screen} aria-busy="true" data-person-profile="" data-screen-bg="white">
+    <ScreenBackdrop />
     <header className={styles.head}>
       <Link href="/plan/people" className={my.subBack} aria-label="사람으로 돌아가기"><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
       <span className={styles.more} aria-hidden="true"><Ellipsis size={24} strokeWidth={2} /></span>
@@ -50,7 +52,8 @@ export default function PersonProfile({ id }: { id: string }) {
   const group = PEOPLE_GROUPS.find((item) => item.id === person.group)?.label ?? "";
   const remove = () => { removePerson(window.localStorage, person.id); router.replace("/plan/people"); };
   const change = (patch: Parameters<typeof updatePerson>[2]) => { const next = updatePerson(window.localStorage, person.id, patch); if (next) setPerson(next); setEdit(null); setMenu(false); };
-  return <main className={styles.screen} data-person-profile={person.id}>
+  return <main className={styles.screen} data-person-profile={person.id} data-screen-bg="white">
+    <ScreenBackdrop />
     <header className={styles.head}>
       <Link href="/plan/people" className={my.subBack} aria-label="사람으로 돌아가기" data-person-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
       <button type="button" className={styles.more} aria-label="더 보기" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((open) => !open)} data-person-more=""><Ellipsis size={24} strokeWidth={2} aria-hidden="true" /></button>

@@ -2,6 +2,7 @@ import { exploreSentence } from "../explore/tasks";
 import { showcaseSentence } from "../explore/showcase-data";
 import { findPerson, type PeopleStorage } from "../people/store";
 import { TALK_ASK_PARAM, TALK_PERSON_ASK, TALK_PERSON_PARAM, personAskSentence, talkAskSentence } from "./asks";
+import { CONNECT_DRAFT_KEY, TALK_CONNECT_PARAM, isConnectDraft } from "../connect/apps";
 
 /*
  * 둘러보기(/plan/explore)의 [시작] → 자율 채팅(/plan/talk?task=<번호>). 주소에는 일감 번호만 있고 보낼 문장은 일감 표(lib/explore/tasks.ts)에서 찾는다.
@@ -14,6 +15,8 @@ export const EXPLORE_TASK_PARAM = "task";
 export type ExploreStartWindow = {
   location: { pathname: string; search: string; hash: string };
   history: { replaceState(data: unknown, unused: string, url: string): void };
+  /** 앱 · 서비스 연결에서 목록에 없을 때 넘기는 초안('○○ 연결하고 싶어') — 이 기기 세션 저장소에만 있다(lib/connect/apps.ts) */
+  sessionStorage?: { getItem(key: string): string | null; removeItem(key: string): void };
 };
 
 /** 알림 메일 [확인하기](lib/notify-work/content.ts workLink) — /plan/talk?run=<작업 번호> */
@@ -42,14 +45,23 @@ const localPeople = (): PeopleStorage | null => { try { return typeof window ===
 
 export function takeTalkOpen(win: ExploreStartWindow, sentences: { showcase(id: string | null): string | null } = { showcase: showcaseSentence }, people: PeopleStorage | null = localPeople()): TalkOpen {
   const params = new URLSearchParams(win.location.search);
-  const keys = [EXPLORE_TASK_PARAM, TALK_SHOWCASE_PARAM, TALK_ASK_PARAM, TALK_PERSON_PARAM, TALK_RUN_PARAM].filter((key) => params.has(key));
+  const keys = [EXPLORE_TASK_PARAM, TALK_SHOWCASE_PARAM, TALK_ASK_PARAM, TALK_PERSON_PARAM, TALK_RUN_PARAM, TALK_CONNECT_PARAM].filter((key) => params.has(key));
   if (!keys.length) return { draft: null, runId: null };
   const task = params.get(EXPLORE_TASK_PARAM), showcase = params.get(TALK_SHOWCASE_PARAM), ask = params.get(TALK_ASK_PARAM), person = params.get(TALK_PERSON_PARAM), run = params.get(TALK_RUN_PARAM) ?? "";
   for (const key of keys) params.delete(key);
   const query = params.toString();
   win.history.replaceState(null, "", `${win.location.pathname}${query ? `?${query}` : ""}${win.location.hash}`);
-  const draft = (task !== null ? exploreSentence(task) : null) ?? (showcase !== null ? sentences.showcase(showcase) : null) ?? (ask === TALK_PERSON_ASK ? personSentence(person, people) : talkAskSentence(ask));
+  const draft = (task !== null ? exploreSentence(task) : null) ?? (showcase !== null ? sentences.showcase(showcase) : null) ?? (ask === TALK_PERSON_ASK ? personSentence(person, people) : talkAskSentence(ask)) ?? (keys.includes(TALK_CONNECT_PARAM) ? takeConnectDraft(win) : null);
   return { draft, runId: RUN_ID.test(run) ? run : null };
+}
+
+/** 연결 추가의 초안 — 주소의 글은 쓰지 않고 세션 저장소에서 한 번만 꺼내 지운다. 우리 모양('… 연결하고 싶어' · 길이 상한)이 아니면 버린다 */
+function takeConnectDraft(win: ExploreStartWindow): string | null {
+  try {
+    const value = win.sessionStorage?.getItem(CONNECT_DRAFT_KEY) ?? null;
+    win.sessionStorage?.removeItem(CONNECT_DRAFT_KEY);
+    return isConnectDraft(value) ? value : null;
+  } catch { return null; }
 }
 
 /** 주소의 task 를 꺼내 지우고, 초안 문장을 돌려준다. task 가 없으면 아무것도 바꾸지 않고 null */

@@ -17366,6 +17366,12 @@ body:has([data-pay-bar]) .support-chat-widget { bottom: calc(150px + env(safe-ar
 /* 앱(아이폰) 위 시계 줄·아래 홈 막대 자리는 페이지 바탕색을 따라 칠해진다(AppDelegate). 바탕이 연보라라 흰 머리줄·흰 화면과 띠처럼 어긋났다 —
    앱 화면 틀(BusinessAppChrome)이 있는 화면은 바탕을 흰색으로 */
 html:has([data-app-surface]) { background: #fff; }
+/* 손님 화면(대화 틀 · 내 설정 하위 · 대화 상대 프로필 · 넘겨받기) — 앱의 상태 표시줄 · 홈 막대 자리 = 화면 바탕(실측 10 문서 2-1). 자바스크립트 전 첫 그림이고,
+   html 과 body 둘 다 — 앱이 칠하는 페이지 바탕은 body 연보라를 따라갔다(html 만 바꾼 첫 시도에서 앱 캡처가 그대로였다).
+   그다음은 components/screen-backdrop.tsx 가 계산된 바탕(어두운 테마 포함)을 옮긴다. 덮는 화면(검정 넘겨받기)이 마지막이라 이긴다. 규칙 시험: scripts/screen-backdrop.test.ts */
+html:has([data-screen-bg="white"]), html:has([data-screen-bg="white"]) body { background: #ffffff; }
+html:has([data-screen-bg="gray"]), html:has([data-screen-bg="gray"]) body { background: #f7f7f7; }
+html:has([data-screen-bg="black"]), html:has([data-screen-bg="black"]) body { background: #000000; }
 
 /* ── 홈페이지 편집 점검(2026-10-21) ─────────────────────────────────────────── */
 

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { TalkSideLogin } from "../../../../components/talk-side-screen";
-import { agentConnectionsHref } from "../../../../lib/agent/links";
+import { APPS_HREF } from "../../../../lib/connect/apps";
 import { autonomyStore } from "../../../../lib/prefs/autonomy-server";
 import { MY_SUB_SCREENS } from "../../../../lib/prefs/settings-menu";
 import { talkPageGate } from "../../../../lib/talk/server";
@@ -28,7 +28,7 @@ export default async function AutonomyPage() {
   return <SubScreen id="autonomy" title={MY_SUB_SCREENS.autonomy.title} tone="gray">
     <AutonomySlider initial={level} />
     <div className={`${styles.card} ${styles.levelConn}`}>
-      <Link className={styles.row} href={agentConnectionsHref()} data-my-autonomy-connections="">
+      <Link className={styles.row} href={APPS_HREF} data-my-autonomy-connections="">
         <MenuIcon name="plug" className={styles.rowIcon} />
         <span className={styles.rowLabel}>앱 · 서비스 연결</span>
         <ChevronRight className={styles.chev} size={20} aria-hidden="true" />

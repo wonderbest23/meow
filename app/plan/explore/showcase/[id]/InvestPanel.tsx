@@ -10,13 +10,15 @@ import {
   type ShowcaseBusiness, type ShowcaseCampaign,
 } from "../../../../../lib/explore/showcase-data";
 import { SHOWCASE_INVESTOR, type ShowcasePledge } from "../../../../../lib/explore/showcase-store";
+import explore from "../../explore.module.css";
 import styles from "../../showcase.module.css";
 
 /*
  * 조각투자(모의) — 가상 돈으로 1,000원 단위 금액을 골라 예상 몫 · 분배를 바로 본다. 계산은 lib/explore/crowdfund.ts(순수 함수).
  * 실제 돈은 받지 않는다: 결제 · 계좌 · 송금 · 본인확인 · 연락처 입력칸이 없다(금액은 단추로만 고른다). 맨 위에 '모의 투자예요 · 실제 돈이 오가지 않아요'.
  * 수익배분형의 세금은 소득 구분을 확인하지 못해 계산하지 않는다(세전만). 지분형 배당은 배당소득 원천징수(14% + 지방 10%, 1천 원 미만 소액 부징수).
- * 규칙 시험: scripts/explore-crowdfund.test.ts · scripts/explore-showcase.test.ts · scripts/ui-rules.mjs '사업 구경(조각투자)'
+ * 값: 금액 = 둘러보기 칩 · [모의 투자하기] = 검정 알약 48 · 모은 돈 막대 = 사용량 막대(lib/talk/measured-values-5.json). 판 · 경고 띠 · 늘리기/줄이기 · [취소]는 실측 대기.
+ * 규칙 시험: scripts/measured-values-5.test.ts · scripts/explore-crowdfund.test.ts · scripts/explore-showcase.test.ts · scripts/ui-rules.mjs '사업 구경(조각투자)'
  */
 const won = (value: number) => `${Math.round(value).toLocaleString("ko-KR")}원`;
 const manwon = (value: number) => (value >= 10_000 && value % 10_000 === 0 ? `${(value / 10_000).toLocaleString("ko-KR")}만 원` : won(value));
@@ -79,7 +81,7 @@ export default function InvestPanel({ business, campaign, pledge, now, onPledge 
     </dl>
     {open && !pledge ? <>
       <div className={styles.pickRow} role="group" aria-label="모의 투자 금액">
-        {SHOWCASE_INVEST_AMOUNTS.filter((value) => value <= remaining).map((value) => <AppButton key={value} variant={amount === value ? "primary" : "secondary"} size="small" aria-pressed={amount === value} onClick={() => setAmount(value)} data-showcase-amount={value}>{won(value)}</AppButton>)}
+        {SHOWCASE_INVEST_AMOUNTS.filter((value) => value <= remaining).map((value) => <button key={value} type="button" className={explore.chip} aria-pressed={amount === value} onClick={() => setAmount(value)} data-showcase-amount={value}>{won(value)}</button>)}
       </div>
       <div className={styles.stepper}>
         <AppButton variant="secondary" size="small" onClick={() => step(-CROWDFUND_MIN_UNIT)} disabled={amount <= CROWDFUND_MIN_UNIT} aria-label="1,000원 줄이기" data-showcase-step="down">−</AppButton>
@@ -94,6 +96,6 @@ export default function InvestPanel({ business, campaign, pledge, now, onPledge 
     {pledge ? <div className={styles.actions}>
       <p className={styles.status} data-showcase-pledge="">모의 투자 {won(pledge.amount)}</p>
       {open ? <AppButton variant="secondary" size="small" onClick={() => onPledge(null)} data-showcase-action="invest-cancel">모의 투자 취소</AppButton> : null}
-    </div> : open ? <AppButton variant="primary" onClick={() => onPledge(amount)} data-showcase-action="invest">{won(amount)} 모의 투자하기</AppButton> : null}
+    </div> : open ? <button type="button" className={`${explore.sheetStart} ${styles.press}`} onClick={() => onPledge(amount)} data-showcase-action="invest">{won(amount)} 모의 투자하기</button> : null}
   </div>;
 }

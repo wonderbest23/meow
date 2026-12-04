@@ -369,7 +369,7 @@ const SCREEN = (kind) => `((M, kind) => {
       else {
         const rows = [...sheet.querySelectorAll("[data-files-kind]")];
         // 결과물 스위치를 켠 운영자: 참고 앱 세 줄(문서 · 이미지 · 미니앱 — 실측 2-6 순서)이 우리 세 줄 앞에(lib/artifacts/sheet.ts)
-        const own = "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents", want = sheet.querySelector("[data-files-artifacts]") ? "/plan/talk?ask=document /plan/talk?ask=image /plan/talk?ask=miniapp " + own : own;
+        const own = "/plan/talk?ask=plan /plan/talk?ask=homepage /plan/talk?ask=documents", want = sheet.querySelector("[data-files-artifacts]") ? "/plan/talk /plan/talk /plan/talk " + own : own; // 문서 · 이미지 · 미니앱 줄 = 대화로 가서 바로 보내기(실측 12-8 · 대입 — ui-rules.d/archive-miniapp.mjs)
         if (rows.map(a => a.getAttribute("href")).join(" ") !== want) out.push("만들기 시트 줄이 " + (want === own ? "" : "문서 · 이미지 · 미니앱 · ") + "사업계획서 · 홈페이지 · 서류(대화 초안)가 아니에요(" + rows.map(a => a.getAttribute("href")).join(", ") + ")");
         for (const row of rows) {
           if (!near(box(row).height, S.row)) out.push("만들기 줄 높이 " + box(row).height + " ≠ 88");
@@ -767,6 +767,7 @@ try {
     await sleep(1500);
     if (await page.$("#home-idea")) { await page.type("#home-idea", "동네 반찬가게 하고 싶어요"); await sleep(300); }
     await check(page, "홈", width);
+    await (await import("./ui-rules-measured-values-5.mjs")).measuredValues5(page, BASE, width, mobile, violations); // 사업 구경 실측 값(14 X-14 · X-15 · X-16) — 따로 연 맥락에서
     // 검사기 자체 확인 — 오늘 실제로 있었던 두 버그(검은 화면에 검은 글씨 #529, 화면 밖으로 넘친 줄 #525)를 일부러 넣으면 잡아야 한다
     if (await page.$("#home-idea")) {
       const before = violations.length;
@@ -1242,7 +1243,7 @@ try {
         const chosenRows = measured.choice.answered.rows, openRows = measured.choice.waiting.rows;
         want(openRows.every((row) => row.bg === "rgb(255,255,255)" && row.color === "rgb(0,0,0)" && row.opacity === "1" && !row.disabled && !row.check), `선택지 고르기 전: 흰 줄 · 검정 글 · 눌림 — ${JSON.stringify(openRows.map((row) => [row.bg, row.opacity, row.disabled]))}`);
         want(chosenRows.every((row) => row.disabled) && chosenRows.filter((row) => row.chosen).length === 1, "선택지 고른 뒤: 모든 줄을 못 누르고 고른 줄은 하나");
-        want(chosenRows.every((row) => (row.chosen ? row.bg === "rgb(255,255,255)" && row.opacity === "1" && row.check : row.opacity === "0.46" && !row.check)), `선택지 고른 뒤: 고른 줄만 흰 + ✓, 나머지 흐림 — ${JSON.stringify(chosenRows.map((row) => [row.chosen, row.opacity, row.check]))}`);
+        want(chosenRows.every((row) => (row.chosen ? row.bg === "rgb(255,255,255)" && row.opacity === "1" && row.check : row.opacity === "0.5" && !row.check)), `선택지 고른 뒤: 고른 줄만 흰 + ✓, 나머지 흐림 — ${JSON.stringify(chosenRows.map((row) => [row.chosen, row.opacity, row.check]))}`);
         /* 서버 브라우저 카드 — 명세 10 §4-3 */
         for (const [name, card] of [["브라우저 카드", measured.browser.live], ["브라우저 카드 만료", measured.browser.expired]]) {
           want(card.bg === "rgb(244,244,244)" && card.radius === "22px" && card.pad === "18px" && card.border === "0px" && card.shadow === "none", `${name}: ${card.bg} · r${card.radius} · 안쪽 ${card.pad} · 테두리 ${card.border} · 그림자 ${card.shadow} ≠ #F4F4F4 · 22 · 18 · 없음 · 없음`);
@@ -1256,7 +1257,7 @@ try {
         want(live.line.time && /[^\s]\u00a0· \d+:\d{2}$/.test(live.line.text) && live.thumb.opacity === "1", `브라우저 카드: 경과 시간 m:ss 가 없거나 썸네일이 흐려요 — ${live.line.text}`);
         want(!expired.open && expired.expired && expired.expired.text === "만료됨 · 다시 열기" && expired.expired.bg === "rgb(255,255,255)" && expired.expired.color === "rgb(122,122,122)" && expired.expired.height === 42 && expired.expired.radius >= 21, `브라우저 카드 만료: 흰 알약 '만료됨 · 다시 열기' 42 가 아니에요 — ${JSON.stringify(expired.expired)}`);
         want(expired.reopen && expired.reopen.text === "다시 열기" && expired.reopen.color === "rgb(0,0,0)" && expired.reopen.weight >= 700 && expired.reopen.height === 42 && expired.reopen.top === expired.expired.top && expired.reopen.opacity === "1" && !expired.reopen.disabled, `브라우저 카드 만료: [다시 열기]가 알약 안 한 줄 · 검정 굵게 · 누를 수 있는 42 가 아니에요 — ${JSON.stringify(expired.reopen)}`);
-        want(!expired.line.time && expired.thumb.opacity === "0.46", `브라우저 카드 만료: 경과 시간이 남았거나 썸네일이 흐리지 않아요(${expired.thumb.opacity})`);
+        want(!expired.line.time && expired.thumb.opacity === "0.5", `브라우저 카드 만료: 경과 시간이 남았거나 썸네일이 흐리지 않아요(${expired.thumb.opacity})`);
         await check(page, "대화 카드(승인 · 선택지 · 서버 브라우저)", width);
         /* 만료 카드 [다시 열기] — 누르면 손님 말 하나. 같은 순간 두 번(그려지기 전) · 그린 뒤 한 번 더 눌러도 하나이고, 누른 뒤에는 못 누른다(확인 화면의 손님 말 = 카드가 부른 onReopen 횟수) */
         const pressed = await page.evaluate(async () => {
@@ -1423,14 +1424,14 @@ try {
           await check(page, "사업 구경(걸러 보기)", width);
         }
         // 상세 — 죽은 단추 없음
-        const shot = () => page.evaluate(() => { const root = document.querySelector("[data-side-screen]"); return root ? root.innerText + "|" + [...root.querySelectorAll("[aria-pressed],[aria-expanded]")].map(el => `${el.getAttribute("aria-pressed")}${el.getAttribute("aria-expanded")}`).join("") : ""; });
-        const liveButtons = "[data-side-screen] button:not([disabled])";
+        const shot = () => page.evaluate(() => { const root = document.querySelector("[data-showcase-screen]"); return root ? root.innerText + "|" + [...root.querySelectorAll("[aria-pressed],[aria-expanded]")].map(el => `${el.getAttribute("aria-pressed")}${el.getAttribute("aria-expanded")}`).join("") : ""; });
+        const liveButtons = "[data-showcase-screen] button:not([disabled])"; // 상세는 하위 화면 틀(실측 값 5) — 판 = [data-showcase-screen]
         for (const id of ["sodam-banchan", "turns-on-again", "wheel-bunsik"]) {
           await page.goto(`${BASE}/plan/explore/showcase/${id}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
           await page.waitForSelector(`[data-showcase-detail="${id}"]`, { timeout: 20000 }).catch(() => {});
           if (!(await page.$(`[data-showcase-detail="${id}"]`))) { violations.push(`${width}px · 사업 구경 상세 · ${id}: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`); continue; }
           if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-example]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 상세 · ${id}: 맨 위에 '예시로 만든 사업이에요'가 없어요`);
-          for (const href of await page.evaluate(() => [...document.querySelectorAll("[data-side-screen] a")].map(a => a.getAttribute("href") || ""))) if (!href || href === "#" || /^javascript:/i.test(href)) violations.push(`${width}px · 사업 구경 상세 · ${id}: 갈 곳 없는 링크(${href})`);
+          for (const href of await page.evaluate(() => [...document.querySelectorAll("[data-showcase-screen] a, [data-my-back]")].map(a => a.getAttribute("href") || ""))) if (!href || href === "#" || /^javascript:/i.test(href)) violations.push(`${width}px · 사업 구경 상세 · ${id}: 갈 곳 없는 링크(${href})`);
           const start = await page.evaluate(() => document.querySelector("[data-showcase-action=start]")?.getAttribute("href"));
           if (start !== `/plan/talk?showcase=${id}`) violations.push(`${width}px · 사업 구경 상세 · ${id}: [이 사업처럼 시작하기]가 사업 번호만 싣고 채팅으로 가지 않아요(${start})`);
           await check(page, `사업 구경 상세(${id})`, width);
@@ -1491,7 +1492,7 @@ try {
           if (!/^준비 중이에요\. 지금은 /.test(await page.evaluate(`document.querySelector("[data-my-soon-note=${id}]")?.textContent ?? ""`))) violations.push(`${at}px · 내 설정 · 준비 중 줄 '${id}'을 눌러도 '준비 중이에요. 지금은 …'이 안 보여요`);
         }
         await check(page, "내 설정(준비 중 줄 연 뒤)", at);
-        if (!/^\/plan\/agent\/connections/.test(await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`))) violations.push(`${at}px · 내 설정 · 연결 카드가 '앱 · 서비스 연결' 화면으로 가지 않아요`);
+        if (await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`) !== "/plan/my/apps") violations.push(`${at}px · 내 설정 · 연결 카드가 '앱 · 서비스 연결' 화면으로 가지 않아요`);
         for (const [row, sub] of [["autonomy", "/plan/my/autonomy"], ["alerts", "/plan/my/alerts"]]) if (await page.evaluate(`document.querySelector("[data-my-row=${row}]")?.getAttribute("href")`) !== sub) violations.push(`${at}px · 내 설정 · '${row}' 줄이 하위 화면(${sub})으로 가지 않아요`);
       }
 

@@ -12,6 +12,7 @@ import type { TalkCompare } from "./compare";
 import type { TalkAttachment, TalkFileMeta } from "./attach";
 import type { TalkReaction } from "./reactions";
 import type { RestCard } from "./cards-rest";
+import type { TalkStreamEvent } from "./stream-events";
 
 export type TalkRow = { label: string; value: string; guess?: boolean };
 export type TalkCard =
@@ -58,15 +59,17 @@ export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: str
 
 export type TalkActivityState = "thinking" | "tool" | "retrying";
 export type TalkEvent =
-  | { type: "activity"; state: TalkActivityState; label: string }
-  | { type: "text"; text: string }
+  /** typing · toolUsed · seg · retract · assistant · system — lib/talk/stream-events.ts */
+  | { type: "activity"; state: TalkActivityState; label: string; typing?: boolean; toolUsed?: boolean }
+  | { type: "text"; text: string; seg?: number }
   | { type: "card"; card: TalkCard }
   | { type: "choices"; options: string[] }
   | { type: "plan"; planId: string; title: string }
   | { type: "done"; reason: TalkEndReason; steps: number }
   | { type: "error"; code: string; message: string }
   /** 말로 멈춘 일 — 화면이 그 일 카드에 '멈춤' 결과를 바로 적는다(lib/talk/stop.ts) */
-  | { type: "stopped"; runId: string; line: string };
+  | { type: "stopped"; runId: string; line: string }
+  | TalkStreamEvent;
 /** end: 다 말함 · asked: 질문으로 끝남 · steps: 걸음 상한 · failed: AI 호출 실패 */
 export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 
@@ -80,16 +83,16 @@ export type TalkReply = { text: string; role: "user" | "assistant" };
 /** report: 화면이 보낸 숨은 결과 차례(말풍선으로 그리지 않는다) — 같은 작업의 결과를 두 번 묻지 않게 기록에 남긴다 */
 /** sendError: 손님 말이 서버에 닿지 못했다(연결) — 말풍선은 남고 아래 '전송 안 됨', 연결되면 화면이 같은 번호로 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9). replyTo: 답장한 말풍선 */
 /** cut: 글이 조금 나오다 끊긴 AI 답(서버 기록의 '끊김') — 끝에 [이어서 해 줘] 칩. 글이 하나도 없이 끊겼으면 failed */
-export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice" };
+export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice"; /** 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) */ parts?: number[] };
 
 export const TALK_MESSAGES = {
-  closed: "아직 준비 중이에요.",
-  login: "로그인이 필요해요.",
-  dailyLimit: "오늘 쓸 수 있는 대화를 다 썼어요. 내일 다시 채워져요.",
-  planCap: "이 사업에서 쓸 수 있는 AI 대화 한도에 닿았어요. 오늘은 여기까지예요.",
+  closed: "아직 준비 중이라 대화를 열지 못했어요. 잠시 뒤에 다시 와 주세요.",
+  login: "로그인하지 않아 대화를 열지 못했어요. 로그인해 주세요.",
+  dailyLimit: "오늘 쓸 수 있는 대화를 다 써서 보내지 못했어요. 내일 다시 채워지니 그때 보내 주세요.",
+  planCap: "이 사업의 대화 한도에 닿아 답하지 못했어요. 내일 다시 보내 주세요.",
   busy: "말이 너무 빨리 이어졌어요. 잠시 뒤에 다시 보내 주세요.",
   failed: "지금은 답하지 못했어요. 잠시 뒤에 다시 보내 주세요.",
   /** 손님 말이 서버에 닿지 못했다(연결) — 입력창 위 회색 띠. 말풍선은 남고 연결되면 저절로 보낸다 */
-  unsent: "연결이 끊겨 보내지 못했어요. 연결되면 바로 보낼게요.",
+  unsent: "연결이 끊겨 보내지 못했어요. 보낸 말은 그대로 있어요. 연결되면 바로 보내니 잠시 기다려 주세요.",
   steps: "여기까지 하고 잠깐 멈출게요. 이어서 할 일을 말씀해 주세요.",
 } as const;

@@ -11,6 +11,7 @@ import {
   type ShowcaseBusiness, type ShowcaseCategoryId, type ShowcaseCostBand, type ShowcaseSort, type ShowcaseStage,
 } from "../../../lib/explore/showcase-data";
 import { browserShowcaseStorage, createMockShowcaseRepository } from "../../../lib/explore/showcase-store";
+import explore from "./explore.module.css";
 import styles from "./showcase.module.css";
 
 /*
@@ -18,7 +19,8 @@ import styles from "./showcase.module.css";
  *   업종 칩(전체 · 저장함 · 업종) + 단계 · 시작 비용 · 정렬(인기순 · 최신순)
  *   모든 카드에 '예시' 표시 · 머리에 '예시로 만든 사업이에요'(사업 · 숫자 모두 지어낸 것)
  * 자료는 저장소(lib/explore/showcase-store.ts) 하나로 읽는다 — 지금은 목업 + 이 기기 저장, 나중에 실제 DB.
- * 규칙 시험: scripts/explore-showcase.test.ts · scripts/ui-rules.mjs '사업 구경'
+ * 값: 업종 칩 = 둘러보기 칩(explore .chip) · 사업 줄 = 둘러보기 목록 줄(틀 없음) — 참고 앱 같은 종류 부품 실측(lib/talk/measured-values-5.json). 고르기 상자 · '예시' 배지 · [더 보기]는 실측 대기.
+ * 규칙 시험: scripts/explore-showcase.test.ts · scripts/measured-values-5.test.ts · scripts/ui-rules.mjs '사업 구경'
  */
 const PAGE = 6;
 type Chip = "all" | "saved" | ShowcaseCategoryId;
@@ -52,7 +54,7 @@ export default function ShowcaseSection() {
     <div className={styles.head}><h2 id="showcase-title">{SHOWCASE_SECTION_TITLE}</h2><StatusBadge tone="info">예시</StatusBadge></div>
     <p className={styles.example} data-showcase-example="">{SHOWCASE_EXAMPLE_LABEL} · 이름과 숫자는 지어낸 것이에요</p>
     <div className={styles.chips} role="group" aria-label="업종">
-      {chips.map((item) => <AppButton key={item.id} variant={chip === item.id ? "primary" : "secondary"} size="small" className={styles.chip} aria-pressed={chip === item.id} onClick={() => pick(setChip)(item.id)} data-showcase-chip={item.id}>{item.label}</AppButton>)}
+      {chips.map((item) => <button key={item.id} type="button" className={explore.chip} aria-pressed={chip === item.id} onClick={() => pick(setChip)(item.id)} data-showcase-chip={item.id}>{item.label}</button>)}
     </div>
     <div className={styles.filters}>
       <Select aria-label="단계" value={stage} onChange={(event) => pick(setStage)(event.target.value as ShowcaseStage | "all")} data-showcase-filter="stage">

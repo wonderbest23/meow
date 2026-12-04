@@ -182,7 +182,7 @@ async function main() {
     assert.match(menu, /accept=\{TALK_IMAGE_ACCEPT\} multiple/); assert.match(menu, /capture="environment"/); assert.match(menu, /accept=\{TALK_FILE_ACCEPT\} multiple/);
     assert.match(menu, /const open = ATTACH_READY && pickable;/);
     assert.match(read("app/plan/talk/Talk.tsx"), /<TalkAttachMenu planId=\{planId\} pickable=\{extras\}/);
-    assert.match(read("app/plan/talk/page.tsx"), /<Talk extras=\{talkExtrasOn\(gate\.operator\)\} \/>/);
+    assert.match(read("app/plan/talk/page.tsx"), /<Talk extras=\{talkExtrasOn\(gate\.operator\)\}[^>]*\/>/);
   });
 
   /* ───────── c) 길게 누르기 ───────── */

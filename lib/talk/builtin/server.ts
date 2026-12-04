@@ -4,6 +4,7 @@ import { TALK_BUILTIN_TOOLS_ENV } from "./config";
 import { FAKE_BUILTIN_PROVIDER } from "./fake";
 import type { BuiltinProvider } from "./provider";
 import { builtinTools } from "./tools";
+import { webSearchTool } from "./web-search";
 
 /*
  * 내장 도구의 문 — /api/talk 가 차례마다 부른다. 운영자 + TALK_BUILTIN_TOOLS_ENABLED="1" + 연결된 업체가 있을 때만 도구가 생긴다.
@@ -21,7 +22,8 @@ export function talkBuiltinTools(input: { operator: boolean; env?: Env; provider
   const env = input.env ?? process.env;
   if (!input.operator || env[TALK_BUILTIN_TOOLS_ENV]?.trim() !== "1") return [];
   const provider = input.provider !== undefined ? input.provider : defaultBuiltinProvider(env);
-  return provider ? builtinTools(provider) : [];
+  // 웹 검색은 참고 앱 상태 줄 '웹 검색 중'을 내는 도구(lib/talk/builtin/web-search.ts)
+  return provider ? [...builtinTools(provider), webSearchTool(provider)] : [];
 }
 
 /** 이번 차례의 도구 표 — 새 도구가 없으면 같은 표(TALK_TOOLS) 그대로 */

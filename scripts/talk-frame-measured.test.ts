@@ -252,7 +252,7 @@ async function main() {
     assert.equal(row["min-height"], px(M.attach.row)); assert.equal(row["font-size"], px(M.attach.text)); assert.equal(tile.width, px(M.attach.tile)); assert.equal(tile.height, px(M.attach.tile));
     assert.match(talk, /<button type="button" className=\{styles\.plus\} aria-label="첨부"/, "입력창 왼쪽 +");
     const menu = read("app/plan/talk/TalkAttachMenu.tsx");
-    assert.match(menu, /href=\{agentConnectionsHref\(planId\)\}/, "연결된 앱 → 기존 '앱 · 서비스 연결' 화면");
+    assert.match(menu, /href=\{APPS_HREF\}/, "연결된 앱 → 나 탭 › 앱 · 서비스 연결(scripts/connect-apps.test.ts)");
     assert.deepEqual([...menu.matchAll(/<\/span>([^<]+)<\/(?:button|Link)>/g)].map((hit) => hit[1]), M.attach.rows, "줄 글 · 순서(실측 3-11)");
     assert.match(menu, /export const ATTACH_READY = false;/, "보내기 전 줄 · 말풍선 안 사진 · 파일 모양이 실측 대기라 앞 세 줄은 아직 그리지 않는다");
   });
