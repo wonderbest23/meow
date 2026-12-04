@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { backdropColor, SCREEN_BG_ATTRIBUTE, SCREEN_TONES } from "../lib/client/screen-backdrop";
 
 /*
@@ -33,20 +33,27 @@ for (const [tone, color] of tones) {
 }
 assert.ok(last > globals.lastIndexOf("html:has([data-app-surface])"), "화면 바탕 규칙이 앱 화면 틀 흰색 규칙보다 뒤(덮어쓴다)");
 
-// 3) 손님 화면의 맨 바깥마다 data-screen-bg + <ScreenBackdrop/>
-const roots: Array<[string, RegExp]> = [
-  ["app/plan/talk/TalkFrame.tsx", /<main className=\{styles\.page\}[^>]*data-screen-bg=\{tone\}/],
-  ["app/plan/my/SubScreen.tsx", /<main className=\{styles\.sub\}[^>]*data-screen-bg=\{tone\}/],
-  ["app/plan/talk/profile/TalkProfile.tsx", /<main className=\{styles\.page\}[^>]*data-screen-bg="white"/],
-  ["app/plan/talk/profile/memory/[path]/page.tsx", /<main [^>]*data-screen-bg="white"/],
-  ["app/plan/talk/profile/memory/[path]/loading.tsx", /<main [^>]*data-screen-bg="white"/],
-  ["components/agent-handover-screen.tsx", /<section className=\{styles\.screen\}[^>]*data-screen-bg="black"/],
-];
-for (const [file, root] of roots) {
+// 3) 손님 화면의 맨 바깥마다 data-screen-bg + <ScreenBackdrop/> — 정해 둔 목록이 아니라 손님 화면 폴더의 모든 <main> 을 훑는다(새 화면이 생겨도 빠지지 않게)
+const SCREEN_DIRS = ["app/plan/talk", "app/plan/explore", "app/plan/people", "app/plan/files", "app/plan/my"];
+const walk = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url)).flatMap((name) => {
+  const path = `${dir}/${name}`;
+  return statSync(new URL(`../${path}`, import.meta.url)).isDirectory() ? walk(path) : /\.tsx$/.test(name) ? [path] : [];
+});
+const files = [...SCREEN_DIRS.flatMap(walk), "components/agent-handover-screen.tsx"];
+let roots = 0;
+for (const file of files) {
   const source = read(file);
-  assert.match(source, root, `${file}: 맨 바깥에 data-screen-bg`);
-  assert.match(source, /<ScreenBackdrop\b/, `${file}: <ScreenBackdrop/> 를 품는다`);
+  const opens = [...source.matchAll(/<main\b[^>]*>|<section className=\{styles\.screen\}[^>]*>/g)].map((m) => m[0]);
+  if (!opens.length) continue;
+  for (const open of opens) {
+    roots++;
+    assert.match(open, /data-screen-bg=(\{tone\}|"(white|gray|black)")/, `${file}: 화면 맨 바깥(${open.slice(0, 60)}…)에 data-screen-bg`);
+  }
+  assert.equal((source.match(/<ScreenBackdrop\b/g) ?? []).length, opens.length, `${file}: 화면 맨 바깥마다 <ScreenBackdrop/>`);
 }
+assert.ok(roots >= 10, `손님 화면 맨 바깥을 찾았다(${roots})`);
+assert.match(read("app/plan/talk/TalkFrame.tsx"), /<main className=\{styles\.page\}[^>]*data-screen-bg=\{tone\}/, "대화 틀");
+assert.match(read("components/agent-handover-screen.tsx"), /data-screen-bg="black"/, "넘겨받기 = 검정");
 
 // 4) 회색 화면(사람 · 나)은 틀에 회색을 넘긴다 — 위 흐림 · html 바탕이 같은 색
 assert.match(read("app/plan/people/People.tsx"), /<TalkSideScreen [^>]*tone="gray"/, "사람 = 회색");

@@ -41,7 +41,7 @@
  *      (확인 화면 /dev/talk-cards · scripts/ui-rules-talk-card-parts.mjs · 소스 쪽 scripts/talk-card-parts.test.ts). 375 · 412px 넘침 없음.
  *   ⑱ 사람 프로필(사람 줄을 누르면 — 참고 앱 실측 12-4): 흰 바탕 · ← ⋯ 44 · 얼굴 100 · 이름 21 · 검정 알약 48 · #FAFAFA r24 카드 줄 52 · ⋯ 메뉴 '연락처 삭제' /
  *      공개 범위 단계 화면 줄 69 · 라디오 20 · 고르면 저장 / '자세히' 시트 넘기기 · 예시 상자 · 검정 63(scripts/ui-rules-person-profile.mjs · 소스 쪽 scripts/person-profile.test.ts). 375 · 412px.
- *   ⑲ 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕 — 손님 화면마다 계산된 html 바탕 = 화면 맨 바깥(data-screen-bg) 바탕 = 실측(scripts/ui-rules-safe-area.mjs · 휴대폰 폭)
+ *   ⑳ 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕 — 손님 화면마다 계산된 html 바탕 = 화면 맨 바깥(data-screen-bg) 바탕 = 실측(scripts/ui-rules-safe-area.mjs · 휴대폰 폭)
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -1048,7 +1048,7 @@ try {
         }
         // 규칙 ⑭ — 받아쓰기 🎤 · 전화 대행(휴대폰 폭)
         if (mobile) await voicePhoneRule({ page, BASE, width, check, violations, sleep });
-        // 규칙 ⑲ — 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(scripts/ui-rules-safe-area.mjs)
+        // 규칙 ⑳ — 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(scripts/ui-rules-safe-area.mjs)
         if (mobile) await safeAreaRule({ page, BASE, width, violations, sleep });
       }
     }

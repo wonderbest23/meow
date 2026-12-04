@@ -1,5 +1,5 @@
 /*
- * 화면 규칙 ⑲ — 앱의 위 상태 표시줄 · 아래 홈 막대 자리 색 = 화면 바탕(scripts/ui-rules.mjs 가 부른다. 소스 쪽은 scripts/screen-backdrop.test.ts).
+ * 화면 규칙 ⑳ — 앱의 위 상태 표시줄 · 아래 홈 막대 자리 색 = 화면 바탕(scripts/ui-rules.mjs 가 부른다. 소스 쪽은 scripts/screen-backdrop.test.ts).
  *   아이폰 앱은 그 자리를 웹 문서(html) 바탕으로 칠한다(AppDelegate · underPageBackgroundColor). 그래서 손님 화면마다 계산된 html 바탕이
  *   그 화면 맨 바깥(data-screen-bg)의 계산된 바탕과 같아야 한다 — 2026-12-04 앱 캡처에서 흰 · 회색 화면 위아래가 연보라 #F6F5FF 였다.
  *   화면: 대화 · 둘러보기 · 사람 · 보관함 · 내 설정 · 내 설정 하위(어디까지 알아서 할까요). 값은 실측(대화 · 둘러보기 · 보관함 흰 / 사람 · 나 회색 #F7F7F7).
