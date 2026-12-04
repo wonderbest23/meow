@@ -466,7 +466,7 @@ async function talkMemory(page, width, mobile) {
   };
   const openProfile = async () => {
     await page.evaluate(`document.querySelector("[data-talk-profile-link]").click()`);
-    await page.waitForSelector("[data-talk-profile]", { timeout: 20000 }).catch(() => {});
+    await page.waitForSelector("[data-talk-profile='']", { timeout: 30000 }).catch(() => {});
     // 들어가면 한 일 칸(⑳) — 기억 칸을 고른다
     for (let i = 0; i < 30; i += 1) { // 화면이 살아난 뒤에야 눌린다 — 고른 칸이 바뀔 때까지
       await page.evaluate(`document.querySelector("[data-talk-profile-tab=memory]")?.click()`); await sleep(200);

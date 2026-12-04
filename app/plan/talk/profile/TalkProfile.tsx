@@ -82,7 +82,7 @@ export function TalkProfile({ tab: first, on, initial, schedules, done = [], now
   }
   const current = TABS.find((item) => item.id === tab)!;
 
-  return <main className={styles.page} data-talk-profile="">
+  return <main className={styles.page} data-talk-profile={now ? "" : "loading"}>
     <Link href="/plan/talk" className={styles.back} aria-label="대화로 돌아가기" data-talk-profile-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
     <button type="button" className={`${styles.back} ${tabs.share}`} aria-label="오늘창업 주소 공유" onClick={() => void share()} data-talk-profile-share=""><Share2 size={22} strokeWidth={2} aria-hidden="true" /></button>
     <div className={styles.who}>

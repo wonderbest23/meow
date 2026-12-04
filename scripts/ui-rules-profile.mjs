@@ -119,7 +119,7 @@ export async function profileTabsRule({ page, BASE, width, check, violations, sl
     await page.waitForSelector("[data-talk-profile-link]", { timeout: 20000 }).catch(() => {}); await sleep(600);
     chatUsers = await page.evaluate(`document.querySelectorAll("[data-talk-message=user]").length`).catch(() => 0);
     await page.evaluate(`document.querySelector("[data-talk-profile-link]")?.click()`);
-    await page.waitForSelector("[data-talk-profile]", { timeout: 20000 }).catch(() => {});
+    await page.waitForSelector("[data-talk-profile='']", { timeout: 30000 }).catch(() => {});
     if (tab) await pickTab(tab);
   };
   await openProfile(null);
