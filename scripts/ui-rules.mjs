@@ -386,6 +386,49 @@ try {
         await talkCheck("자율 채팅(결과물 시트)");
       }
     }
+    /*
+     * 둘러보기(/plan/explore) · 내 설정(/plan/my) — 자율 채팅과 같은 문(운영자 계정 syn-1). 375px 넘침에 더해:
+     *   둘러보기  지금 되는 일의 [시작]은 채팅 주소(일감 번호만) 하나 · 준비 중인 일에는 누를 것이 없다(scripts/explore-tasks.test.ts 의 화면 쪽)
+     *   내 설정   단계를 고르면 저장되고 새로 열어도 남는다 · 본인 정보 지우기는 아직 눌리지 않는다(scripts/prefs-autonomy.test.ts 의 화면 쪽)
+     */
+    {
+      await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/explore")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-explore-task]", { timeout: 20000 }).catch(() => {});
+      if (!(await page.$("[data-explore-task]"))) violations.push(`${width}px · 둘러보기 · 검사 못 함: 일감 목록이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        await check(page, "둘러보기(추천)", width);
+        await page.evaluate(() => document.querySelector("[data-explore-chip=all]")?.click()); await sleep(300);
+        const cards = await page.evaluate(`[...document.querySelectorAll("[data-explore-task]")].map(card => ({ id: card.getAttribute("data-explore-task"), state: card.getAttribute("data-state"), links: [...card.querySelectorAll("a")].map(a => a.getAttribute("href")), buttons: card.querySelectorAll("button").length, text: card.innerText }))`);
+        if (cards.length < 24) violations.push(`${width}px · 둘러보기(전체) · 일감이 ${cards.length}개뿐이에요(24개 이상이어야 해요)`);
+        for (const card of cards) {
+          if (card.state === "ready" && !(card.links.length === 1 && card.links[0] === "/plan/talk?task=" + card.id && card.buttons === 0)) violations.push(`${width}px · 둘러보기(전체) · ${card.id}: [시작]이 채팅으로 가는 링크 하나가 아니에요(${card.links.join(", ")})`);
+          if (card.state !== "ready" && (card.links.length || card.buttons || !/준비 중/.test(card.text))) violations.push(`${width}px · 둘러보기(전체) · ${card.id}: 준비 중인 일에 누를 것이 있거나 '준비 중' 표시가 없어요`);
+          if (/\d[\d,]*\s*명|요청했|후기|별점/.test(card.text)) violations.push(`${width}px · 둘러보기(전체) · ${card.id}: 집계 숫자 · 후기 글이 보여요`);
+        }
+        if (!cards.some(card => card.state === "ready") || !cards.some(card => card.state === "soon")) violations.push(`${width}px · 둘러보기(전체) · 지금 되는 일과 준비 중인 일이 둘 다 보여야 해요`);
+        await check(page, "둘러보기(전체)", width);
+      }
+      await page.goto(`${BASE}/plan/my`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await page.waitForSelector("[data-my-autonomy]", { timeout: 20000 }).catch(() => {});
+      if (!(await page.$("[data-my-autonomy]"))) violations.push(`${width}px · 내 설정 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      else {
+        await check(page, "내 설정", width);
+        const level = () => page.evaluate(`document.querySelector("[data-my-autonomy]")?.getAttribute("data-my-autonomy")`);
+        const pick = async id => { await page.evaluate(`document.querySelector("[data-autonomy-option=${id}] input")?.click()`); await page.waitForFunction(`!document.querySelector("[data-my-autonomy]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-autonomy] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {}); };
+        const sections = await page.evaluate(`[...document.querySelectorAll("[data-my-section]")].map(el => el.getAttribute("data-my-section"))`);
+        for (const need of ["usage", "autonomy", "links", "privacy", "erase"]) if (!sections.includes(need)) violations.push(`${width}px · 내 설정 · '${need}' 묶음이 없어요`);
+        if (!(await page.evaluate(`/결제.*송금.*제출.*삭제/.test(document.querySelector("[data-my-autonomy]")?.innerText ?? "")`))) violations.push(`${width}px · 내 설정 · '결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요' 줄이 없어요`);
+        if (await page.evaluate(`document.querySelector("[data-my-erase]")?.querySelectorAll("a, button").length`)) violations.push(`${width}px · 내 설정 · 본인 정보 지우기에 누를 것이 있어요(아직 자리만이에요)`);
+        if (!/^\/plan\/agent\/connections/.test(await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`))) violations.push(`${width}px · 내 설정 · 연결 줄이 '앱 · 서비스 연결' 화면으로 가지 않아요`);
+        await pick("max_auto");
+        if (await level() !== "max_auto") violations.push(`${width}px · 내 설정 · '최대한 알아서'를 눌러도 바뀌지 않았어요(${await level()})`);
+        await check(page, "내 설정(단계 바꾼 뒤)", width);
+        await page.reload({ waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await page.waitForSelector("[data-my-autonomy]", { timeout: 20000 }).catch(() => {});
+        if (await level() !== "max_auto") violations.push(`${width}px · 내 설정 · 고른 단계가 새로 연 뒤에 남지 않았어요(${await level()})`);
+        await pick("ask_irreversible");
+      }
+    }
     await context.close();
   }
 } finally { await browser.close(); }
