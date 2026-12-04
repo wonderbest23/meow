@@ -2,11 +2,12 @@
  * 내 설정(/plan/my)의 메뉴 표 — 묶음 순서와 줄 하나하나가 어디로 가는지를 한곳에 둔다. 화면(app/plan/my/My.tsx)은 이 표를 그리기만 한다.
  * 묶음 순서: 오늘 사용량 → 어디까지 알아서 할까요 → 연결 → 알림 → 계정 → 도움 → 개인정보 · 보안 → 본인 정보 지우기.
  *   (사용량 · 단계 · 연결 · 개인정보 · 지우기는 화면이 따로 그린다. 여기 표는 '알림 · 계정 · 도움'과 지우기 줄)
+ *   알림 묶음 맨 위는 대신 하는 일 알림 스위치 세 개(WORK_ALERT_SWITCHES · app/plan/my/WorkAlerts.tsx — 저장은 lib/prefs/work-notice-prefs.ts)
  * 줄은 두 가지뿐이다.
  *   href  지금 있는 화면으로 간다. 주소는 저장소에 있는 화면이어야 하고, #칸이 있으면 그 칸이 있어야 한다
  *   soon  아직 없는 설정. 눌러도 가만히 있지 않고 '준비 중' + 지금은 어디서 할 수 있는지(now)를 보인다
  * 규칙 시험: scripts/settings-menu.test.ts(주소 · 칸 · 준비 중 문구) · scripts/ui-rules.mjs(375px 에서 줄마다 눌러 본다)
- * 저장할 곳이 없는 설정(작업 알림 켜고 끄기 · 내용 숨김 · 사업 데이터만 지우기)은 soon 으로 두고, 저장 길이 붙으면 href 줄로 바꾼다.
+ * 저장할 곳이 없는 설정(맡긴 정보만 지우기)은 soon 으로 두고, 저장 길이 붙으면 href 줄로 바꾼다.
  */
 export type MenuRow =
   | { id: string; label: string; line: string; href: string }
@@ -15,7 +16,6 @@ export type MenuSection = { id: string; title: string; rows: ReadonlyArray<MenuR
 
 export const MY_MENU_SECTIONS: ReadonlyArray<MenuSection> = [
   { id: "alerts", title: "알림", rows: [
-    { id: "work-alerts", label: "대신 하는 일 알림", line: "켜고 끄기 · 진행 중 알림 · 알림에 내용 숨기기", soon: true, now: "지금은 대화 화면을 열면 진행 상황이 보여요." },
     { id: "stage-alerts", label: "진행 단계 안내 문자", line: "번호 등록 · 받기 켜고 끄기", href: "/plan/settings/preferences#pref-stage-alerts" },
     { id: "support-badge", label: "상담 답변 숫자", line: "읽지 않은 답변 수 보이기", href: "/plan/settings/preferences#pref-alerts" },
   ] },
@@ -28,6 +28,14 @@ export const MY_MENU_SECTIONS: ReadonlyArray<MenuSection> = [
     { id: "support", label: "문의 · 문제 알리기", line: "자주 묻는 질문 · 문의 남기기", href: "/account/support" },
     { id: "policy", label: "약관 · 개인정보 처리방침", line: "이용약관 · 개인정보 · 환불", href: "/plan/info?doc=terms" },
   ] },
+];
+
+/** 대신 하는 일 알림 — 켜고 끄는 단위 셋(운영 표 work_notice_prefs 의 enabled · progress · hidden). 끈 종류는 서버가 아예 보내지 않는다 */
+export type WorkAlertSwitch = "enabled" | "progress" | "hidden";
+export const WORK_ALERT_SWITCHES: ReadonlyArray<{ id: WorkAlertSwitch; label: string; line: string }> = [
+  { id: "enabled", label: "대신 하는 일 알림", line: "직접 하실 일 · 끝남 · 실패를 알려요" },
+  { id: "progress", label: "진행 중 알림", line: "일하는 동안의 소식도 받아요" },
+  { id: "hidden", label: "알림에 내용 숨기기", line: "무슨 일인지 알림에 적지 않아요" },
 ];
 
 /** 본인 정보 지우기 묶음의 줄 — 회원 탈퇴와 다르다(계정 · 결제 기록은 남기고 맡긴 정보만 지운다). 지우는 길이 생기기 전까지 준비 중 */

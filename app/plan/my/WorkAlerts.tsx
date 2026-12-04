@@ -1,0 +1,43 @@
+"use client";
+
+import { useState } from "react";
+import { SettingsToggle } from "../../../components/settings-row";
+import { WORK_ALERT_SWITCHES, type WorkAlertSwitch } from "../../../lib/prefs/settings-menu";
+import styles from "./my.module.css";
+
+/*
+ * 대신 하는 일 알림 — 스위치 세 개(작업 알림 · 진행 중 알림 · 알림에 내용 숨기기). 누르면 바로 저장한다(PUT /api/prefs/work-notices).
+ * 저장이 안 되면 앞의 값으로 되돌리고 한 줄로 알린다(됐다고 보이지 않게). 작업 알림을 끄면 아래 둘은 쓸 일이 없어 잠근다(값은 그대로).
+ * initial 이 null 이면 대신 하는 일이 꺼진 서버 — 스위치는 잠그고 왜인지 한 줄로 보인다(눌러도 아무 말 없는 줄이 아니다).
+ * 저장 · 읽는 쪽: lib/prefs/work-notice-prefs.ts(운영 표 work_notice_prefs, 표가 없으면 메모리) — 작업 알림 보내기가 같은 저장을 읽는다.
+ */
+type Values = Record<WorkAlertSwitch, boolean>;
+
+export function WorkAlerts({ initial }: { initial: Values | null }) {
+  const [values, setValues] = useState<Values | null>(initial);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<"saved" | "failed" | null>(null);
+
+  const flip = async (key: WorkAlertSwitch, next: boolean) => {
+    if (!values || busy) return;
+    const before = values;
+    setValues({ ...values, [key]: next }); setBusy(true); setNote(null);
+    const saved = await fetch("/api/prefs/work-notices", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ [key]: next }) })
+      .then(async (res) => (res.ok ? ((await res.json()) as { prefs?: Values }).prefs ?? null : null)).catch(() => null);
+    setValues(saved ? { enabled: saved.enabled, progress: saved.progress, hidden: saved.hidden } : before);
+    setBusy(false); setNote(saved ? "saved" : "failed");
+  };
+
+  return <div className={styles.rows} data-my-work-alerts={values ? "" : "off"} aria-busy={busy || undefined}>
+    {WORK_ALERT_SWITCHES.map((item) => {
+      const locked = !values || busy || (item.id !== "enabled" && !values.enabled);
+      return <label key={item.id} className={styles.row} data-my-switch={item.id}>
+        <span className={styles.rowText}><b>{item.label}</b><span id={`my-switch-${item.id}`}>{item.line}</span></span>
+        <SettingsToggle checked={values ? values[item.id] : false} disabled={locked} label={item.label} describedBy={`my-switch-${item.id}`} onChange={(next) => void flip(item.id, next)} />
+      </label>;
+    })}
+    <p className={styles.note} role="status" data-failed={note === "failed" ? "" : undefined}>
+      {!values ? "지금은 대신 하는 일이 꺼져 있어 바꿀 수 없어요." : note === "saved" ? "저장했어요" : note === "failed" ? "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요." : ""}
+    </p>
+  </div>;
+}

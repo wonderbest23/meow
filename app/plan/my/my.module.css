@@ -47,3 +47,6 @@ button.row:hover { border-color: var(--app-line-strong); }
 .soon { display: grid; gap: 4px; min-width: 0; }
 .soonNote { margin: 0; padding: 0 14px; color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
 .soonNote:empty { display: none; }
+/* 스위치 줄 — label 전체가 누르는 자리, 잠긴 스위치는 흐리게(부품 기본) */
+label.row { cursor: pointer; }
+label.row:has(input:disabled) { cursor: default; }

@@ -431,6 +431,21 @@ try {
           if (!/^준비 중이에요\. 지금은 /.test(await page.evaluate(`document.querySelector("[data-my-soon-note=${id}]")?.textContent ?? ""`))) violations.push(`${width}px · 내 설정 · 준비 중 줄 '${id}'을 눌러도 '준비 중이에요. 지금은 …'이 안 보여요`);
         }
         await check(page, "내 설정(준비 중 줄 연 뒤)", width);
+        /* 대신 하는 일 알림 스위치 — 누르면 저장되고 새로 열어도 남는다(scripts/settings-store.test.ts 의 화면 쪽) */
+        const switchOn = () => page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.checked`);
+        if (await page.evaluate(`document.querySelectorAll("[data-my-switch] input[role=switch]").length`) !== 3) violations.push(`${width}px · 내 설정 · 작업 알림 스위치가 세 개가 아니에요`);
+        else {
+          const before = await switchOn();
+          await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`);
+          await page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
+          if (await switchOn() === before) violations.push(`${width}px · 내 설정 · '알림에 내용 숨기기'를 눌러도 바뀌지 않았어요`);
+          await page.reload({ waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+          await page.waitForSelector("[data-my-switch=hidden] input", { timeout: 20000 }).catch(() => {});
+          if (await switchOn() === before) violations.push(`${width}px · 내 설정 · 바꾼 알림 설정이 새로 연 뒤에 남지 않았어요`);
+          await check(page, "내 설정(알림 스위치 바꾼 뒤)", width);
+          await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`);
+          await page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
+        }
         if (!/^\/plan\/agent\/connections/.test(await page.evaluate(`document.querySelector("[data-my-connections]")?.getAttribute("href") ?? ""`))) violations.push(`${width}px · 내 설정 · 연결 줄이 '앱 · 서비스 연결' 화면으로 가지 않아요`);
         await pick("max_auto");
         if (await level() !== "max_auto") violations.push(`${width}px · 내 설정 · '최대한 알아서'를 눌러도 바뀌지 않았어요(${await level()})`);

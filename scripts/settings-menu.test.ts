@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ERASE_ROW, isSoon, MY_MENU_SECTIONS, SOON_LABEL, type MenuRow } from "../lib/prefs/settings-menu";
+import { ERASE_ROW, isSoon, MY_MENU_SECTIONS, SOON_LABEL, WORK_ALERT_SWITCHES, type MenuRow } from "../lib/prefs/settings-menu";
 
 /*
  * 설정 메뉴의 일반 규칙 — '죽은 줄이 없다'. 내 설정(/plan/my)과 기존 계정 설정 메뉴(PC 왼쪽 메뉴 · 휴대폰 계정 설정 목록) 모두.
@@ -48,8 +48,11 @@ const rows: Array<{ row: MenuRow; where: string }> = [
     else checkHref(row.href, where);
   }
   assert.ok(rows.some(({ row }) => isSoon(row)) && rows.some(({ row }) => !isSoon(row)), "주소 줄과 준비 중 줄이 둘 다 있다(시험이 두 길을 모두 본다)");
-  // 지금 저장 길이 없는 설정은 주소 줄로 꾸미지 않는다(작업 알림 설정 · 맡긴 정보만 지우기)
-  for (const id of ["work-alerts", "erase"]) assert.ok(rows.some(({ row }) => row.id === id && isSoon(row)), `${id}: 저장 길이 생기기 전까지 준비 중`);
+  // 지금 저장 길이 없는 설정은 주소 줄로 꾸미지 않는다(맡긴 정보만 지우기). 작업 알림은 저장 길이 생겨 준비 중 줄이 아니라 스위치다
+  assert.ok(rows.some(({ row }) => row.id === "erase" && isSoon(row)), "erase: 지우는 길이 생기기 전까지 준비 중");
+  assert.ok(!rows.some(({ row }) => row.id === "work-alerts"), "작업 알림은 준비 중 줄로 남아 있지 않다(스위치로 바뀌었다)");
+  assert.deepEqual(WORK_ALERT_SWITCHES.map((item) => item.id), ["enabled", "progress", "hidden"], "작업 알림 스위치 셋 — 켜고 끄기 · 진행 중 알림 · 내용 숨김");
+  for (const item of WORK_ALERT_SWITCHES) assert.ok(item.label.length <= 16 && item.line.length <= 30, `${item.id}: 짧게`);
 }
 
 // ── (a) 기존 계정 설정 메뉴(PC 왼쪽 메뉴 · 휴대폰 목록)의 주소도 같은 규칙 ──
@@ -76,6 +79,12 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
   assert.match(screen, /MY_MENU_SECTIONS\.map/, "알림 · 계정 · 도움은 표에서 그린다");
   assert.match(screen, /<MenuRows rows=\{\[ERASE_ROW\]\} \/>/, "본인 정보 지우기 줄도 표에서");
   assert.match(screen, /isSoon\(row\) \? <SoonRow/, "준비 중 줄은 SoonRow 로");
+  assert.match(screen, /section\.id === "alerts" && <WorkAlerts initial=\{workAlerts\} \/>/, "알림 묶음 맨 위에 작업 알림 스위치");
+  const alerts = read("app/plan/my/WorkAlerts.tsx");
+  assert.match(alerts, /WORK_ALERT_SWITCHES\.map/, "스위치는 표에서 그린다");
+  assert.match(alerts, /fetch\("\/api\/prefs\/work-notices", \{ method: "PUT"/, "누르면 바로 저장한다");
+  assert.match(alerts, /: before\)/, "저장이 안 되면 앞의 값으로 되돌린다");
+  assert.match(alerts, /지금은 대신 하는 일이 꺼져 있어 바꿀 수 없어요/, "바꿀 수 없을 때도 왜인지 보인다(죽은 스위치가 아니다)");
   const hrefs = [...screen.matchAll(/href=\{([^}]+\)?)\}/g)].map((match) => match[1]);
   for (const href of hrefs) assert.ok(["row.href", "agentConnectionsHref()"].includes(href), `화면에 손으로 적은 주소가 없다(표 또는 기존 주소 함수만) — ${href}`);
   assert.ok(!/href="/.test(screen), "화면에 글자 그대로 적은 주소가 없다");
