@@ -279,5 +279,14 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.equal(cleanSavedRun({ runId: "run-1", recipeId: "biz-registration", at: now, turn: { ...turn, action: { label: "x", href: "https://evil.example" } } }, "p1", now)?.turn?.action, null, "바깥 주소 단추는 버린다");
   for (const bad of [null, "x", [], {}, { runId: 1 }]) assert.equal(cleanSavedRun(bad, "p1", now), null);
 
+  // 운영(Cloudflare Workers)에서 도는 호출 규칙 — fetch 의 redirect: "error" 는 Workers 가 받지 않아 호출 전에 오류가 난다(2026-12-04 운영에서 [시작하기]가 작업 서버에 닿지도 못하고 "지금은 시작하지 못했어요"). 이 Mac 의 시험은 Node 라 통과했다.
+  {
+    const { readdirSync, readFileSync, statSync } = await import("node:fs");
+    const walk = (dir: string): string[] => readdirSync(dir).flatMap((name) => { const path = `${dir}/${name}`; return statSync(path).isDirectory() ? walk(path) : /\.(ts|tsx)$/.test(name) ? [path] : []; });
+    const root = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+    const bad = [...walk(`${root}/lib`), ...walk(`${root}/app`)].filter((path) => /redirect:\s*["']error["']/.test(readFileSync(path, "utf8"))).map((path) => path.slice(root.length + 1));
+    assert.deepEqual(bad, [], `redirect: "error" 는 운영에서 오류가 난다 — "manual" 로 받고 3xx 를 실패로 본다: ${bad.join(", ")}`);
+  }
+
   console.log("agent-api ok");
 })().catch((error) => { console.error(error); process.exit(1); });
