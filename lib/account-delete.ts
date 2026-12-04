@@ -1,4 +1,5 @@
 import { createServerAuthClient } from "./account-auth";
+import { removeSocialRows } from "./social/store";
 import { AGENT_RUNNER_KEY_ENV } from "./agent/remote/config";
 import { ownerAlias, usableRunnerKey } from "./agent/remote/token";
 import { removeAgentVaultFor } from "./agent/vault-api";
@@ -94,6 +95,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     // 4) 추천 선호
     const prefs = checked(await supabase.from("opportunity_preferences").delete({ count: "exact" }).eq("owner_id", userId), "opportunity_preferences");
     result.deleted.preferences = prefs.count ?? 0;
+    // 4-1b) 사람끼리 프로필 · 친구 줄(lib/social). 표가 없으면 0
+    await removeSocialRows(supabase, ownerHash);
 
     // 4-2) 자율 채팅 대화 기록(서버) — 말 · 대화를 지운다. 표가 없으면(적용 전) 건너뛰고, 그 밖의 오류는 던진다
     await removeTalkHistoryRows(supabase, ownerHash);

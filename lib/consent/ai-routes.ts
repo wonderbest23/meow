@@ -104,6 +104,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/artifacts", why: "보관함 결과물 목록 읽기(GET) — AI 를 부르지 않는다. 결과물을 만드는 AI 는 /api/talk 에서 동의를 먼저 거친다" },
   { path: "/api/artifacts/[id]", why: "결과물 한 개 · 판 읽기(GET) · 지우기(DELETE) — AI 를 부르지 않는다" },
   { path: "/api/artifacts/[id]/file", why: "문서 파일 · 그림 받기(GET) — 저장된 내용으로 파일만 그린다, AI 를 부르지 않는다" },
+  { path: "/api/social", why: "친구 · 프로필 · 초대 — AI 를 부르지 않는다" },
   { path: "/api/artifacts/[id]/state", why: "미니앱 저장 칸 읽기 · 쓰기 — AI 를 부르지 않는다" },
   { path: "/api/talk/link-preview", why: "링크 미리보기(GET) — 말 안 주소 하나의 제목 · 대표 그림 주소만 읽는다(사설 · 내부 주소 막기). AI 를 부르지 않는다" },
 ];
