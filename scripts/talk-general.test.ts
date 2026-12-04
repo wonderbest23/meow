@@ -10,6 +10,8 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  *   2) 말로 답하기       대기 중인 승인 요청이 있으면 answer_request 가 그 답을 넘긴다. 대기 중인 요청이 없으면 아무것도 넘기지 않는다. 종류에 맞지 않는 답은 넘기지 않는다
  *   3) 화면              작업 카드에 [시작하기]가 없다 · 입력창은 서버 작업 상태를 보지 않는다 · 승인 요청 카드는 종류 다섯 가지를 한 부품이 그린다 · 상태 한 줄은 하나
  *   4) 지침              예전에 들은 값은 다시 묻지 않고 그대로 쓴다고 밝힌다 · 기다리는 동안 남은 질문을 잇는다 · 페이지 글은 자료
+ *   5) 말을 뒤집지 않는다  도구 결과가 나오기 전에는 '하고 있어요'(진행 중)라고 말하지 않는다 — 지침의 예시 문장도 같다.
+ *                         서버 브라우저를 쓸 수 있는지는 말마다 상태 덩어리가 알려 준다(대화 API · 실제 AI 확인 도구 모두). 못 쓰면 start_work 를 부르지 않고 시작한다고 말하지 않는다
  */
 const failures: string[] = [];
 async function rule(name: string, body: () => Promise<void>) {
@@ -162,6 +164,23 @@ async function main() {
     assert.ok(/start_work/.test(prompt) && /answer_request/.test(prompt));
     assert.ok(!/presses (the|its) button( on the card)? to start|press(es)? start/i.test(prompt), "손님이 시작 단추를 누른다는 말이 없다");
     assert.ok(!/prepare_task/.test(prompt));
+  });
+
+  await rule("5) 말을 뒤집지 않는다 — 도구 결과 전 '하고 있어요' 금지 · 서버 브라우저를 쓸 수 있는지 상태 덩어리가 알린다", async () => {
+    const { TALK_RULES, serverBrowserState } = await import("../lib/talk/prompt");
+    // 지침 속 한국어 예시 문장(따옴표 안)은 모두 도구를 부르기 전에 쓰는 말이다 — 진행 중이라고 단정하는 말이 있으면 실패하면 뒤집게 된다
+    const examples = TALK_RULES.flatMap((item) => [...item.text.matchAll(/"([^"]*[가-힣][^"]*)"/g)].map((match) => `${item.id}: ${match[1]}`));
+    const progress = examples.filter((line) => /(고|는\s*중이)\s*있어요|하는\s*중이에요|여는\s*중/.test(line));
+    assert.deepEqual(progress, [], `지침 예시가 진행 중이라고 단정한다: ${progress.join(" | ")}`);
+    const work = TALK_RULES.find((item) => item.id === "work")!.text;
+    assert.match(work, /before the tool result/i, "시작했다는 말은 도구 결과 뒤에만");
+    assert.match(work, /\[서버 브라우저\]/, "상태 덩어리의 서버 브라우저 줄을 보고 고른다");
+    // 상태 줄: 켜짐 · 꺼짐이 다른 말이고, 꺼짐이면 start_work 를 부르지 말라고 적는다
+    const on = serverBrowserState(true), off = serverBrowserState(false);
+    assert.ok(on.startsWith("[서버 브라우저]") && off.startsWith("[서버 브라우저]") && on !== off);
+    assert.match(off, /do not call start_work/i); assert.match(off, /준비하고 있어요/);
+    // 붙이는 곳 — 운영 대화 API 와 실제 AI 확인 도구가 같은 함수를 쓴다(따로 적은 문구 없음)
+    for (const path of ["app/api/talk/route.ts", "scripts/talk-preview/real-check.ts"]) assert.match(read(path), /serverBrowserState\(/, `${path} 가 서버 브라우저 줄을 붙인다`);
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙이 지켜지지 않아요`); process.exitCode = 1; }

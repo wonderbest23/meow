@@ -5,7 +5,7 @@ import { setLlmUsageListener } from "../../lib/llm/usage";
 import { businessState, loadBusiness, type BusinessStore } from "../../lib/talk/business";
 import { TALK_USAGE_KIND, talkMaxOutputTokens, talkModel, talkModelTakesFallbacks } from "../../lib/talk/config";
 import { runTalkTurn, type TalkModel } from "../../lib/talk/engine";
-import { talkSystemPrompt } from "../../lib/talk/prompt";
+import { serverBrowserState, talkSystemPrompt } from "../../lib/talk/prompt";
 import type { TalkEvent, TalkHistoryTurn } from "../../lib/talk/protocol";
 import { TALK_TOOLS, type TalkToolContext } from "../../lib/talk/tools";
 
@@ -69,7 +69,7 @@ async function main() {
     const current = await loadBusiness(store, owner, planId);
     const context: TalkToolContext = { ownerHash: owner, planId, said: [...history.filter((turn) => turn.role === "user").map((turn) => turn.text), message], store, remoteAvailable: process.env.REMOTE === "1", now: () => new Date(), emit: (event) => events.push(event), ...(lastChoices ? { lastChoices } : {}) };
     console.log(`\n손님: ${message}`);
-    const result = await runTalkTurn({ message, history: [...history], state: businessState(current?.business ?? null) }, { model: call, system: talkSystemPrompt(), tools: TALK_TOOLS, context, maxSteps: Math.min(4, MAX_CALLS - calls) });
+    const result = await runTalkTurn({ message, history: [...history], state: `${businessState(current?.business ?? null)}\n${serverBrowserState(process.env.REMOTE === "1")}` }, { model: call, system: talkSystemPrompt(), tools: TALK_TOOLS, context, maxSteps: Math.min(4, MAX_CALLS - calls) });
     planId = context.planId;
     const text = events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
     console.log(`AI: ${text}`);

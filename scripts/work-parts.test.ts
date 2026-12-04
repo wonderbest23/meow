@@ -21,6 +21,8 @@ import { squash, type WorkAi, type WorkBoard, type WorkItem, type WorkStatus } f
  *   (g) 부품의 테두리 — 네트워크를 부르지 않는다 · 대화 엔진을 불러오지 않는다 · 카드는 채팅 카드와 같은 판 · 단추 하나 · 시연 화면은 운영에서 안 열린다
  *   (h) 대화에 꽂는 함수 둘 — 손님 말에 없는 값은 받지 않는다 · 묶음 안의 파일 수
  *   (i) 시연 세 가지(종합소득세 · 부가세 · 사업자대출)가 끝까지 돈다
+ *   (j) 조건이 붙은 요청은 조건이 붙은 채로 — "받으실 분은 · 있으시면 · 해당하시면 · 경우"가 붙은 서류는 목록 · 카드 · AI 에 주는 자료에 그 조건이 원문 그대로 남는다.
+ *       AI 가 조건을 빠뜨려도 코드가 근거 문장에서 찾아 붙이고, AI 가 원문에 없는 조건을 지어내면 버린다. 조건 없는 서류에는 붙지 않는다
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const NOW = new Date("2026-12-04T03:00:00Z"), TODAY = "2026-12-04";
@@ -325,6 +327,32 @@ async function main() {
     assert.ok(/\? <AppButton [^>]*as="a"[\s\S]*: <AppButton /.test(cardTsx) && !/<button|<a /.test(cardTsx), "카드마다 단추 하나");
     assert.match(cardTsx, /data-talk-card="work"/);
     assert.match(read("app/dev/work-docs/page.tsx"), /if \(process\.env\.NODE_ENV !== "development"\) notFound\(\);/, "시연 화면은 운영에서 열리지 않는다");
+  }
+
+  // ── (j) 조건이 붙은 요청은 조건이 붙은 채로 ──
+  {
+    const src = "시험세무회계입니다(가짜 글).\n1. 홈택스에서 부가가치세 과세표준증명원 발급\n2. 가족 인적공제 받으실 분은 정부24에서 주민등록등본 발급\n기부금 영수증은 있으시면요.\n4. 해당하시는 경우 장애인증명서도 주세요";
+    const reply = { items: [
+      { name: "부가가치세 과세표준증명원", reason: "1. 홈택스에서 부가가치세 과세표준증명원 발급", due: null, where: "홈택스", source: "issue", condition: null },
+      { name: "주민등록등본", reason: "2. 가족 인적공제 받으실 분은 정부24에서 주민등록등본 발급", due: null, where: "정부24", source: "issue", condition: "가족 인적공제 받으실 분" },
+      { name: "기부금 영수증", reason: "기부금 영수증은 있으시면요.", due: null, where: null, source: "own", condition: null },
+      { name: "장애인증명서", reason: "4. 해당하시는 경우 장애인증명서도 주세요", due: null, where: null, source: "issue", condition: "장애인 공제 대상자만" },
+    ], unread: [] };
+    const out = verifyIntake(reply, src);
+    const cond = Object.fromEntries(out.items.map((item) => [item.name, item.condition]));
+    assert.equal(cond["부가가치세 과세표준증명원"], null, "조건 없는 서류에는 조건이 없다");
+    assert.equal(cond["주민등록등본"], "가족 인적공제 받으실 분", "AI 가 원문에서 옮긴 조건은 그대로");
+    assert.ok(cond["기부금 영수증"] && /있으시면/.test(cond["기부금 영수증"]!), "AI 가 빠뜨린 조건은 근거 문장에서 코드가 찾는다");
+    assert.ok(cond["장애인증명서"] && /해당하시는 경우/.test(cond["장애인증명서"]!) && !/대상자만/.test(cond["장애인증명서"]!), "원문에 없는 조건은 버리고 근거 문장의 조건을 쓴다");
+    for (const item of out.items) if (item.condition) assert.ok(squash(src).includes(squash(item.condition)), `조건은 원문 그대로: ${item.condition}`);
+    assert.match(INTAKE_RULES, /"condition"/, "AI 에게 조건 칸을 묻는다");
+    const board = createBoard("b-cond", { ...out, transcribed: false }, NOW);
+    const card = boardCard(board);
+    assert.equal(card.rows.find((row) => row.name === "주민등록등본")!.condition, "가족 인적공제 받으실 분", "카드 줄에 조건이 있다");
+    assert.match(read("components/work-checklist-card.tsx"), /row\.condition/, "카드가 조건을 그린다");
+    const store = memoryWorkStore();
+    const prepared = await prepareDocuments({ ai: scripted(reply), store, now: () => NOW, today: () => TODAY, newId: () => "b-cond2" }, { ownerHash: "o", uploads: [{ kind: "text", text: src }], business: [] });
+    assert.ok(prepared.ok && JSON.stringify(prepared.forAi).includes("\"only_if\":\"가족 인적공제 받으실 분\""), "AI 에게 주는 자료에도 조건(only_if)이 간다");
   }
 
   console.log("work-parts: 원문 대조 · 지시문 거름 · 지어내지 않는 서류 · 상태 길 · 묶음 개수 · 시연 3종 통과");

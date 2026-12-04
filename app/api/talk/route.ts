@@ -5,7 +5,7 @@ import { enforceRateLimit } from "../../../lib/rate-limit";
 import { businessState, loadBusiness } from "../../../lib/talk/business";
 import { talkMaxSteps } from "../../../lib/talk/config";
 import { runTalkTurn } from "../../../lib/talk/engine";
-import { talkSystemPrompt } from "../../../lib/talk/prompt";
+import { serverBrowserState, talkSystemPrompt } from "../../../lib/talk/prompt";
 import { TALK_MESSAGES, type TalkEvent } from "../../../lib/talk/protocol";
 import { talkAdmissionDeps, talkIdentity, talkModelCall, talkModelConfig, talkRemoteAvailable, talkStore } from "../../../lib/talk/server";
 import { admitTalkTurn } from "../../../lib/talk/service";
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
           } } : {}),
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
         };
-        const result = await runTalkTurn({ message: turn.message, history: turn.history, state: `${businessState(current?.business ?? null)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}` },
+        const result = await runTalkTurn({ message: turn.message, history: turn.history, state: `${businessState(current?.business ?? null)}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}` },
           { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(), tools: TALK_TOOLS, context, maxSteps: talkMaxSteps() });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
       } catch {

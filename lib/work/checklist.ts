@@ -58,7 +58,7 @@ export function countBoard(board: WorkBoard): WorkCounts {
 }
 
 /* ── 채팅 카드에 넣을 내용 ── 카드(components/work-checklist-card.tsx)는 이것만 그린다 */
-export type WorkCardRow = { id: string; name: string; status: WorkStatus; statusLabel: string; tone: "success" | "info" | "warning" | "danger" | "neutral"; source: string; reason: string; due: string | null; where: string | null; files: string[]; blanks: string[] };
+export type WorkCardRow = { id: string; name: string; status: WorkStatus; statusLabel: string; tone: "success" | "info" | "warning" | "danger" | "neutral"; source: string; reason: string; due: string | null; where: string | null; condition: string | null; files: string[]; blanks: string[] };
 export type WorkCard = { boardId: string; title: string; line: string; rows: WorkCardRow[]; unread: string[]; transcribed: boolean; ready: number; total: number; makeable: number };
 /** 작성 항목이 손님을 기다릴 때 — 파일을 올리는 것이 아니라 내용을 알려 주면 된다 */
 const MAKE_NEEDS = "알려 주세요";
@@ -68,7 +68,7 @@ export function boardCard(board: WorkBoard): WorkCard {
   const counts = countBoard(board);
   return {
     boardId: board.id, title: `준비할 서류 ${counts.total}개`, line: counts.total ? `준비됨 ${counts.ready}개 · 아직 ${counts.missing}개` : "요청 글에서 서류를 찾지 못했어요.",
-    rows: board.rows.map((row) => ({ id: row.item.id, name: row.item.name, status: row.status, statusLabel: row.status === "customer" && row.item.source === "make" ? MAKE_NEEDS : WORK_STATUS_LABEL[row.status], tone: TONE[row.status], source: WORK_SOURCE_LABEL[row.item.source], reason: row.item.reason, due: row.item.due, where: row.item.where, files: row.files.map((file) => file.name), blanks: row.blanks })),
+    rows: board.rows.map((row) => ({ id: row.item.id, name: row.item.name, status: row.status, statusLabel: row.status === "customer" && row.item.source === "make" ? MAKE_NEEDS : WORK_STATUS_LABEL[row.status], tone: TONE[row.status], source: WORK_SOURCE_LABEL[row.item.source], reason: row.item.reason, due: row.item.due, where: row.item.where, condition: row.item.condition ?? null, files: row.files.map((file) => file.name), blanks: row.blanks })),
     unread: board.unread, transcribed: board.transcribed, ready: counts.ready, total: counts.total,
     makeable: board.rows.filter((row) => row.item.source === "make" && (row.status === "waiting" || row.status === "customer")).length,
   };
