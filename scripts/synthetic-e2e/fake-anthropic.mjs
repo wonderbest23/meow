@@ -112,6 +112,13 @@ globalThis.fetch = async (input, init) => {
     await readDelay();
     return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(fake) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
   }
+  // 기억 정리(lib/talk/memory-archive.ts — 대화 한 덩어리 → 기억 하나): 대화 글의 손님 말만으로 제목 · 문단 셋(한 일 · 다음 · 열린 일)을 만든다. 없는 사실을 보태지 않는다
+  if (system.startsWith("[기억 정리]")) {
+    const transcript = (userText(body.messages?.[0]?.content).split("<transcript>")[1] ?? "").split("</transcript>")[0].trim().split("\n").filter(Boolean);
+    const said = transcript.filter(line => / 손님: /.test(line)), first = said[0] ?? "", time = first.slice(0, 5), words = first.replace(/^\d\d:\d\d 손님: /, "");
+    const fake = { title: `${words.slice(0, 24)}${words.length > 24 ? "…" : ""}`, content: `${time}에 손님이 "${words.slice(0, 80)}"라고 말했고, 오늘창업이 답했다(미리보기 가짜 AI · 손님 말 ${said.length}개).\n\n다음 단계는 대화에서 이어 간다.\n\n열린 일: 없음` };
+    return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(fake) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   // 질문 답 읽기(intake-reader)는 '읽은 것 없음'으로 답한다 — 예전엔 틀에 맞춘 합성 답이 '사업 설명 모름' 같은 엉뚱한 값을 넣었다. 못 읽은 답의 화면 흐름(다시 묻기 → 넘어가기)을 0원으로 본다
   if (schema?.properties?.intent && schema?.properties?.updates) {
     return new Response(JSON.stringify({ id: "msg_synthetic", type: "message", role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ intent: "none", updates: [], unknown: [], ask: [], asks: false }) }], usage: { input_tokens: 0, output_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
@@ -254,6 +261,9 @@ function talkScript(body, system) {
     if (tasks) return { text: `지금은 ${(tasks.out.open_now ?? []).map(item => item.name).join(", ")}을(를) 대신 해 드려요. ${(tasks.out.being_prepared ?? []).slice(0, 3).map(item => item.name).join(", ")} 같은 일은 준비하고 있어요${mark}.`, calls: [] };
     const forgot = done.find(item => item.name === "forget_identity");
     if (forgot) return { text: forgot.out.removed ? `맡겨 두신 본인 정보를 지웠어요. 다음에 필요하면 다시 여쭤볼게요${mark}.` : `맡겨 두신 본인 정보가 없어요${mark}.`, calls: [] };
+    // 기억(lib/talk/memory.ts — 기억이 켜진 운영자 차례에만 도구가 있다)
+    const memo = done.find(item => ["memory_archive_now", "edit_episode", "delete_episode"].includes(item.name));
+    if (memo) return { text: memo.out.error ? `지금은 기억에 적지 못했어요${mark}.` : memo.name === "delete_episode" ? (memo.out.removed ? `기억에서 지웠어요${mark}.` : `그 기억은 없어요${mark}.`) : memo.name === "edit_episode" ? `기억을 고쳤어요${mark}.` : `기억해 둘게요${mark}.`, calls: [] };
     const shown = done.find(item => item.name === "show_card");
     if (shown?.out.error) return { text: `아직 만들어 둔 것이 없어요. 먼저 만들어 드릴까요${mark}?`, calls: [] };
     return { text: `여기에서 열어 볼 수 있어요${mark}.`, calls: [] };
@@ -264,6 +274,19 @@ function talkScript(body, system) {
   // 개인 식별 번호는 서버가 가려서 보낸다([가린 번호]) — 받지 않는다고 한 번 말한다. 가려지지 않은 번호가 오면 save_facts 로 넘겨 도구가 거절하는지 본다
   if (said.includes("[가린 번호]") || said.includes("[가림]")) return { text: `그 번호는 받지 않아요. 저장하지 않았고, 필요할 때 공식 사이트에서 직접 넣으시면 돼요${mark}.`, calls: [] };
   if (/\d{6}-?[1-8]\d{6}/.test(said)) return { text: "", calls: [{ name: "save_facts", input: { facts: [{ key: "customer", value: said, quote: said }] } }] };
+  // 기억 — '기억해'는 그 말을 바로 기억에(근거 = 손님 말 그대로), '잊어'는 상태 블록 [기억] 칸에서 낱말이 겹치는 기억을 바로 지운다(근거 = 이번 손님 말)
+  if ((body.tools ?? []).some(tool => tool?.name === "memory_archive_now")) {
+    const forget = packed.match(/잊어/)?.[0] ?? (/기억/.test(packed) ? packed.match(/지워|삭제/)?.[0] : null);
+    const kept = [...state.matchAll(/^- path=(\S+) · \S+ · ([^:\n]*): ([^\n]*)$/gm)].map(hit => ({ path: hit[1], words: `${hit[2]} ${hit[3]}`.split(/\s+/).filter(word => word.length >= 2) }));
+    if (forget && kept.length) {
+      // 손님 말의 낱말(2자 이상, '잊어' · '얘기' 같은 말 빼고)이 기억 낱말 안에 있으면 그 기억 — 없으면 아무것도 지우지 않고 되묻는다
+      const asked = said.split(/[\s.,!?]+/).filter(word => word.length >= 2 && !/잊어|지워|삭제|기억|얘기|이야기/.test(word));
+      const hit = kept.find(item => item.words.some(word => asked.some(token => word.includes(token))));
+      if (!hit) return { text: `어떤 기억을 지울지 한 번만 더 알려 주세요${mark}.`, calls: [] };
+      return { text: "", calls: [{ name: "delete_episode", input: { path: hit.path, quote: forget } }] };
+    }
+    if (/기억해/.test(packed)) { const content = said.replace(/[.,!?\s]*기억해\s*(?:줘|둬|주세요|줄래)?[.!?\s]*$/, "").trim(); if (content) return { text: "", calls: [{ name: "memory_archive_now", input: { title: content.slice(0, 20), content, quotes: [content] } }] }; }
+  }
   // 본인확인 정보 — 값은 대화에 오지 않는다. 맡겼다는 말이면 서버가 일하는 동안 남은 질문을 잇고, 지워 달라면 지운다
   if (/^본인정보를맡겼어요/.test(packed)) return { text: `네, 받았어요. 서버에서 진행할게요. 카카오톡 알림이 오면 승인만 해 주세요${mark}.`, calls: [] };
   if (/본인정보/.test(packed) && /지워|삭제/.test(packed)) return { text: "", calls: [{ name: "forget_identity", input: {} }] };
