@@ -1,0 +1,7 @@
+{
+  "_source": "참고 앱 실측(저장소 밖 명세 10 의 12-2 · 캡처 12-2-a · 12-2-g · 12-2-h, 1dp = 2.625px, 412dp 폭). 값은 dp = CSS px. 문구 원문은 쓰지 않는다.",
+  "frame": { "background": "#FFFFFF", "back": 44, "backLeft": 16, "top": 12, "avatar": 80, "nameSize": 19, "nameColor": "#000000", "nameCenterFromTop": 103, "segmentTopFromTop": 130, "segment": 42, "segmentSide": 16, "segmentBackground": "#F3F3F3", "segmentInset": 4, "segmentOn": "#FFFFFF", "segmentIcon": 18, "sectionTitleSize": 18, "sectionTitleCenterFromTop": 206 },
+  "memory": { "labelSize": 14, "labelColor": "#999999", "countSize": 12, "countColor": "#CCCCCC", "labelCenterFromTop": 237, "cardTopFromTop": 254, "card": "#FAFAFA", "cardRadius": 20, "cardSide": 16, "cardGap": 6, "cardPadLeft": 12, "cardOneLine": 78, "cardTwoLines": 98, "titleSize": 17, "titleColor": "#000000", "titleLine": 20.5, "summarySize": 14, "summaryColor": "#969696" },
+  "detail": { "titleSize": 22, "titleColor": "#000000", "dateSize": 15, "dateColor": "#7F7F7F", "bodySize": 17, "bodyColor": "#000000", "bodyLine": 19.4, "paragraphGap": 12, "code": "#F0F0F0" },
+  "_notMeasured": "상세의 머리줄 → 제목 · 제목 → 날짜 · 날짜 → 본문 사이(캡처가 개인정보 때문에 위가 잘림) · 카드 오른쪽 안쪽 · 빈 기억 화면 · 달력(날짜로 찾기) · 고치기(✎) 화면 · 지우기 — 화면에 넣지 않았거나 값이 없다(PR 본문 '실측 없음')"
+}
