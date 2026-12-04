@@ -19,6 +19,7 @@
  *      접수 질문표 없음(2026-12-04 사장님: "자율채팅으로 가야 해 100%") — 사업 문장 한 번이면 금액 질문 · 보기 칩 없이 다음 단계(계획서 확인 카드)가 나온다(scripts/talk-no-questionnaire.test.ts 의 화면 쪽).
  *      '대화' 입구는 한 화면에 한 벌 — 대화 틀(탭 줄 · ☰ 서랍)에는 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 없고, 기존 화면에서는 ⑧ 의 프로필 시트 줄이 입구다.
  *      375px 에 더해 412px(참고 앱과 같은 폭)에서도 넘침을 본다.
+ *   ⑭ 받아쓰기 🎤 · 전화 대행 — 실측 자리 · 크기의 🎤(음성이 꺼진 계정엔 없음), 번호와 부탁 → 승인 카드 → [걸기] → 머리줄 한 줄 → 결과 말풍선(scripts/ui-rules-voice-phone.mjs · 휴대폰 폭에서)
  *   ⑪ 대화 카드(자율 채팅) — 참고 앱 화면을 픽셀로 잰 값과 실제 계산된 값이 같다(확인 화면 /dev/talk-cards · scripts/approval-card.test.ts · scripts/talk-cards.test.ts).
  *      승인 카드: 모서리 28 · 단추 높이 44 · 사이 8 · 색 / 선택지 카드: 회색 묶음 r22 · 흰 줄 40 r14 · 사이 4 · 번호 칸 24 / 서버 브라우저 카드: 회색 r22 · 썸네일 321:158 · 검정 [열기] 42 · 만료 모양
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
@@ -28,6 +29,7 @@
  */
 import { readFileSync } from "node:fs";
 import puppeteer from "puppeteer-core";
+import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -762,6 +764,8 @@ try {
           // 다음 장면을 위해 다시 동의해 둔다
           await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }))`).catch(() => {});
         }
+        // 규칙 ⑭ — 받아쓰기 🎤 · 전화 대행(휴대폰 폭)
+        if (mobile) await voicePhoneRule({ page, BASE, width, check, violations, sleep });
       }
     }
     /*

@@ -12,6 +12,7 @@ import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components
 import { StatusBadge } from "../../../components/status-badge";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
+import { TalkCallCard, type CallSave } from "./TalkCall";
 import styles from "./talk.module.css";
 
 /*
@@ -38,7 +39,7 @@ export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome
 /** 답한 승인 카드의 썸네일 — 이 기기 메모리에만 둔다(대화 기록 · 저장소에 넣지 않는다. 새로 열면 썸네일 없이 보인다) */
 const APPROVAL_THUMBS = new Map<string, string>();
 export const rememberApprovalThumb = (cardId: string, thumb: string) => { APPROVAL_THUMBS.set(cardId, thumb); if (APPROVAL_THUMBS.size > 20) APPROVAL_THUMBS.delete(APPROVAL_THUMBS.keys().next().value!); };
-export function TalkCardView({ card, live, hasPlan, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept }: { card: TalkCard; live: boolean; hasPlan: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void }) {
+export function TalkCardView({ card, live, hasPlan, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onCall }: { /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void }) {
   // 답한 승인 카드 — 단추 없이 답한 모양(회색 + ✓). 질문 말풍선도 그 아래 그대로
   if (card.kind === "approval") return <div className={styles.run} data-talk-card="approval">
     <AgentApprovalCard view={{ title: card.title, ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), ...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {}), pairs: card.pairs, verb: card.verb, question: card.question }} chosen={card.chosen} questionClassName={styles.ai} />
@@ -46,6 +47,7 @@ export function TalkCardView({ card, live, hasPlan, onOpen, onPlanReady, onWork,
   // 답한 선택지 카드 — 고른 줄 ✓ · 나머지 흐림(못 누름). 끝난 서버 브라우저 카드 — 흐린 썸네일 · 흰 '만료됨'(이 기기 메모리의 썸네일이 있으면)
   if (card.kind === "choice") return <div className={styles.run} data-talk-card="choice"><AgentChoiceCard view={{ question: card.question, options: card.options }} chosen={card.chosen} /></div>;
   if (card.kind === "browser") return <div className={styles.run} data-talk-card="browser"><AgentBrowserCard title={card.title} {...(card.emoji ? { emoji: card.emoji } : {})} line={card.line} {...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {})} expired /></div>;
+  if (card.kind === "call") return onCall ? <TalkCallCard card={card} onCall={onCall} onApproved={onApproved} onLine={onLine} /> : null;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
