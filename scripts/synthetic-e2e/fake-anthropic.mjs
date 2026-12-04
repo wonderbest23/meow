@@ -69,7 +69,7 @@ globalThis.fetch = async (input, init) => {
     const summary = pick("요약"), why = pick("까닭"), finished = /상태: 끝남/.test(block);
     // 요약 다음 줄이 '이름: 값'이면(접수 번호 · 영업시간 같은 결과 값) 함께 전한다
     const rows = block.split("\\n").slice(1), at = rows.findIndex(row => row.startsWith("요약: ")), extra = at >= 0 && rows[at + 1] && !/^(This|까닭|Tell)/.test(rows[at + 1]) ? ` ${rows[at + 1].replace(/\\.*$/, "")}.` : "";
-    return talkStream({ text: finished ? `확인했어요. ${summary || "맡기신 일을 끝냈어요."}${extra}(미리보기 가짜 AI)` : `끝까지 하지 못했어요. ${why} 다시 하려면 말씀해 주세요(미리보기 가짜 AI).`, calls: [] });
+    return talkStream({ text: finished ? `${summary || "맡기신 일을 끝냈어요"}.${extra}(미리보기 가짜 AI)` : `끝까지 하지 못했어요. ${why} 다시 하려면 말씀해 주세요(미리보기 가짜 AI).`, calls: [] });
   }
   /*
    * 흘려보내는 답(stream: true) — 첫 말의 AI 한마디(live-comment.ts)가 이 길로 온다. 예전엔 JSON 한 덩이를 돌려줘 스트림 읽기가 글을 못 찾았고,

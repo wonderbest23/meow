@@ -77,7 +77,10 @@ async function main() {
 
     // 3 — 끝나면 접힌 한 줄 + AI 가 말로 결과
     await until("접힌 한 줄", () => page.$("[data-talk-card=work][data-folded][data-outcome]"), 90_000);
-    await until("AI 가 말로 결과를 전한다", async () => (await aiTexts()).some((text) => /확인했어요\./.test(text) && /10시/.test(text)), 60_000);
+    // 답이 끝까지 흘러나온 뒤(상태 줄 없음 · 끝 글자까지) 찍는다 — 끝난 답은 잘리지 않고, 같은 문장이 두 번 나오지 않는다
+    const settled = async (count: number) => until(`결과 답 ${count}개가 끝까지`, async () => { const done = (await aiTexts()).filter((text) => /\(미리보기 가짜 AI\)$/.test(text) && /(끝냈어요|확인했어요|마쳤어요|하지 못했어요)/.test(text) && !/이어서 할게요/.test(text)); return done.length >= count && !(await page.$("[data-talk-activity]")) ? done : null; }, 60_000);
+    const once = (text: string) => { const sentences = text.replace(/\(미리보기 가짜 AI\)$/, "").split(/(?<=[.요])\s+/).map((item) => item.trim()).filter(Boolean); assert.equal(new Set(sentences).size, sentences.length, `같은 문장이 두 번: ${text}`); };
+    const told = await settled(1); once(told.at(-1)!); assert.match(told.at(-1)!, /10시/, `결과 값이 말로 전해진다: ${told.at(-1)}`);
     const folded = await page.$eval("[data-talk-card=work][data-folded]", (el) => (el.textContent ?? "").replace(/\s+/g, " "));
     assert.ok(!/10시/.test(folded), `카드는 결과 글을 다시 그리지 않는다 — ${folded}`);
     await sleep(800); await end(); await shot("04-끝-AI가말로결과");
@@ -86,7 +89,7 @@ async function main() {
     await say(`${SHOP} 홍대점에 예약 문의 보내 줘`);
     await request("approve"); await sleep(600); await end(); await shot("05-사람필요-승인카드");
     await page.evaluate(() => { const all = document.querySelectorAll<HTMLElement>("[data-agent-answer=approve]"); all[all.length - 1].click(); });
-    await until("AI 가 말로 결과를 전한다(두 번째)", async () => (await aiTexts()).filter((text) => /확인했어요\.|하지 못했어요/.test(text)).length >= 2, 90_000);
+    const told2 = await settled(2); once(told2.at(-1)!);
     await sleep(800); await end(); await shot("06-승인뒤-AI가말로결과");
     console.log("flow-shots: 진행 한 줄 · 승인 카드 · 말로 결과 확인");
   } finally {

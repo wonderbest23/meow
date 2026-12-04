@@ -169,6 +169,8 @@ async function main() {
     assert.deepEqual(aiBubbles("그동안 알려 주세요.\n\n1. 업종: 음식점 / 소매\n2. 개업일: 이번 달 / 다음 달"), ["그동안 알려 주세요.\n\n1. 업종: 음식점 / 소매\n2. 개업일: 이번 달 / 다음 달"], "목록 첫 줄에서 갈라지지 않는다");
     assert.deepEqual(aiBubbles("  \n\n한 줄\n\n\n"), ["한 줄"]);
     assert.deepEqual(aiBubbles(""), []);
+    assert.equal(aiBubbles("오늘은 맑아요.(미리보기 가짜 AI)").at(-1), "오늘은 맑아요.(미리보기 가짜 AI)", "끝난 답의 마지막 글자가 잘리지 않는다(괄호로 끝나도)");
+    assert.equal(aiBubbles("알려 드릴게요 [가린 번호] 는 받지 않아요").join(""), "알려 드릴게요 [가린 번호] 는 받지 않아요", "다 쓴 답은 꼬리표 숨김을 거치지 않는다");
     assert.match(read("app/plan/talk/Talk.tsx"), /aiBubbles\(streaming === message\.id \? holdPartial\(message\.text\) : message\.text\)\.map/, "AI 답은 말풍선 여러 개로 그린다");
   });
 
