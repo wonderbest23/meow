@@ -98,6 +98,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/talk/offers/impressions", why: "제안이 보였다고 세기 — AI 를 부르지 않는다" },
   { path: "/api/talk/notification-settings", why: "알림 설정('에이전트가 스스로 한 일') 저장 — AI 를 부르지 않는다" },
   { path: "/api/push/devices", why: "알림 받을 기기(웹 푸시) 등록 · 지우기 — AI 를 부르지 않는다" },
+  { path: "/api/vault-info", why: "금고 주소 · 전화번호 · 카드 이름표 넣기 · 지우기 — AI 를 부르지 않는다" },
 ];
 
 const patternCache = new Map<string, RegExp>();

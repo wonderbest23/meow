@@ -81,6 +81,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
 
     // 3-3) 실행형 에이전트 금고 — 저장한 사이트 로그인 상태(암호문 줄)를 실제로 지운다. 실패해도 탈퇴는 이어진다(남은 줄은 쓰지 않으면 보관 기간 뒤 지워진다)
     result.deleted.agentVault = await removeAgentVaultFor(userId, new SupabaseSealedStore(supabase)).catch((error) => { console.error("[account-delete] agent vault delete failed", error instanceof Error ? error.message : "unknown"); return 0; });
+    // 3-3b) 금고의 주소 · 전화번호 · 카드 이름표(lib/vault-info — 봉인된 줄 문서). 표가 없으면 건너뜀
+    await optionalDelete("vault_info_docs", "owner_hash", ownerHash);
 
     // 3-4) 실행형 에이전트 계정별 표 6개 — 자율 단계 · 서류 상황판(계정 해시) · 작업 알림(작업 서버 가명, 열쇠가 없으면 보낸 적이 없다). 실패하면 던진다
     const runnerKey = process.env[AGENT_RUNNER_KEY_ENV]?.trim();
