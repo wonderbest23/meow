@@ -14,6 +14,7 @@ import type { TalkAttachment, TalkFileMeta } from "./attach";
 import type { TalkReaction } from "./reactions";
 import type { TalkStreamEvent } from "./stream-events";
 import type { RestCard } from "./cards-rest";
+import type { TalkAcceptedEvent } from "./seq";
 
 export type TalkRow = { label: string; value: string; guess?: boolean };
 export type TalkCard =
@@ -27,7 +28,7 @@ export type TalkCard =
   /** 작업 카드 — 대신 해 드리는 일의 값 요약. startable 이면 [시작하기](채팅 안에서 서버 브라우저가 펼쳐진다), 아니면 [넣을 내용 보기] */
   | { kind: "task"; id: string; planId: string; recipeId: string; title: string; line: string; rows: TalkRow[]; startable: boolean; href: string; /** 본인확인이 있는 일 — [시작하기]를 누르면 전용 입력 카드가 이름 · 생년월일 · 휴대폰 번호를 한 번 받는다(이미 맡겼으면 건너뛴다). 값은 이 카드 · 대화에 없다 */ identity?: { app: string }; /** 서버 작업이 끝난 뒤의 결과 — 화면이 적어 둔다(새로 열어도 완료 카드로 남는다) */ outcome?: TalkTaskOutcome }
   /** 확인 카드 — 비용이 큰 일은 손님이 단추를 눌러야 시작한다 */
-  | { kind: "confirm-plan"; id: string; planId: string; title: string; line: string; revision: number }
+  | { kind: "confirm-plan"; id: string; planId: string; title: string; line: string; revision: number; /** 고르는 옵션 카드(lib/talk/plan-optional.ts) — 값을 먼저 보인다 */ optional?: true }
   /** 결과물 카드 — [열기]를 누르면 아래에서 시트가 올라온다(입력창은 남는다) */
   | { kind: "result"; id: string; planId: string; what: TalkResultKind; title: string; line: string; href: string }
   /**
@@ -59,7 +60,7 @@ export type TalkCard =
   /** 대화 카드 나머지 — 금고 로그인 · 인증 코드 · 결제 카드 · 연결 · 제안(lib/talk/cards-rest.ts · 운영자 + TALK_CARDS_REST_ENABLED) */
   | RestCard;
 export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; ended?: { outcome: string; at: number } };
-export type TalkResultKind = "plan" | "direction" | "tasks";
+export type TalkResultKind = "plan" | "direction" | "tasks" | "homepage" | "files";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
 
 export type TalkActivityState = "thinking" | "tool" | "retrying";
@@ -67,6 +68,7 @@ export type TalkEvent =
   /** typing · toolUsed · seg · retract · assistant · system — lib/talk/stream-events.ts */
   | { type: "activity"; state: TalkActivityState; label: string; typing?: boolean; toolUsed?: boolean }
   | { type: "text"; text: string; seg?: number }
+  | TalkAcceptedEvent
   | { type: "card"; card: TalkCard }
   | { type: "choices"; options: string[] }
   | { type: "plan"; planId: string; title: string }
@@ -80,7 +82,7 @@ export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 
 export type TalkHistoryTurn = { role: "user" | "assistant"; text: string };
 /** shown: 바로 앞 AI 차례에 화면에 보인 보기 칩(같은 보기를 잇달아 내지 않으려고 함께 보낸다) */
-export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다 */ report?: { runId: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply; /** 이번 말에 붙인 사진 · 파일(lib/talk/attach.ts) */ attachments?: TalkAttachment[]; /** 음성 대화에서 한 말(명세 02 사실: channel chat | voice) — voice 일 때만 */ channel?: "voice" };
+export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다 */ report?: { runId: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply; /** 이번 말에 붙인 사진 · 파일(lib/talk/attach.ts) */ attachments?: TalkAttachment[]; /** 음성 대화에서 한 말(명세 02 사실: channel chat | voice) — voice 일 때만 */ channel?: "voice"; /** 앞 차례 보기 칩을 눌러 보낸 말 — 몇 번째 칩(명세 02 §2-2 context, lib/talk/service.ts) */ context?: { kind: "choice"; index: number } };
 /** 답장 — 길게 눌러 고른 말풍선 하나의 글과 누구의 말인지 */
 export type TalkReply = { text: string; role: "user" | "assistant" };
 
@@ -88,7 +90,7 @@ export type TalkReply = { text: string; role: "user" | "assistant" };
 /** report: 화면이 보낸 숨은 결과 차례(말풍선으로 그리지 않는다) — 같은 작업의 결과를 두 번 묻지 않게 기록에 남긴다 */
 /** sendError: 손님 말이 서버에 닿지 못했다(연결) — 말풍선은 남고 아래 '전송 안 됨', 연결되면 화면이 같은 번호로 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9). replyTo: 답장한 말풍선 */
 /** cut: 글이 조금 나오다 끊긴 AI 답(서버 기록의 '끊김') — 끝에 [이어서 해 줘] 칩. 글이 하나도 없이 끊겼으면 failed */
-export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice"; /** 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) */ parts?: number[] };
+export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice"; /** 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) */ parts?: number[]; /** 서버 기록 번호(lib/talk/seq.ts) — 서버가 받은 말에만 */ seq?: number };
 
 export const TALK_MESSAGES = {
   closed: "아직 준비 중이라 대화를 열지 못했어요. 잠시 뒤에 다시 와 주세요.",

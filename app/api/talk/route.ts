@@ -33,9 +33,11 @@ import { scheduleToolDeps } from "../../../lib/schedule/server";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
 import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
+import { planOfferState, planOptionalResume, planOptionalRules, planOptionalTools, talkPlanOptional } from "../../../lib/talk/plan-optional";
 import { talkModelRetryEnabled } from "../../../lib/talk/stream-events";
 import { keepTurnAlive, talkFinishOnServerEnabled, TALK_FINISH_HEADER } from "../../../lib/talk/finish-turn";
 import { restCardsOn } from "../../../lib/talk/cards-rest";
+import { talkReplayEvents, talkResend, talkSeqEnabled, TALK_IN_PROGRESS } from "../../../lib/talk/seq";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -65,7 +67,18 @@ export async function POST(request: Request) {
   const config = talkModelConfig();
   if (!config) return NextResponse.json({ error: { code: "TALK_NOT_READY", message: TALK_MESSAGES.closed } }, { status: 503, headers: NO_STORE });
   const { identity, request: turn } = admitted;
-  // 놀이 요소(PLAY_STATS_ENABLED · 운영자 — lib/play/stats.ts): 대화 한 차례 XP · 오늘 말 수. 기다리지 않는다(실패해도 대화는 그대로)
+  /*
+   * 같은 말 번호를 다시 보냈다(명세 02 §2-2 · ②-1) — TALK_SEQ_ENABLED + 서버 기록일 때 AI 를 다시 부르지 않는다(lib/talk/seq.ts).
+   * 끝난 답은 기록에서 그대로 흘려보내고, 아직 만드는 중이면 409. 끊긴 답 · 처음 보는 번호는 보통 차례
+   */
+  const seqHistory = talkSeqEnabled() && turn.clientMsgId ? talkHistoryServer() : null;
+  const again = talkResend(seqHistory && turn.clientMsgId ? await seqHistory.prior(identity.ownerHash, turn.clientMsgId) : null, Date.now());
+  if (again.kind === "in_progress") return NextResponse.json({ error: { code: TALK_IN_PROGRESS.code, message: TALK_IN_PROGRESS.message } }, { status: TALK_IN_PROGRESS.status, headers: NO_STORE });
+  if (again.kind === "replay") {
+    const lines = talkReplayEvents(again).map((event) => `${JSON.stringify(event)}\n`).join("");
+    return new Response(lines, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE, "X-Accel-Buffering": "no" } });
+  }
+  // 놀이 요소(PLAY_STATS_ENABLED · 운영자 — lib/play/stats.ts): 대화 한 차례 XP(다시 보낸 같은 말은 세지 않음) · 오늘 말 수. 기다리지 않는다(실패해도 대화는 그대로)
   if (playStatsEnabled() && agentDeps.isOperator(identity.email)) void updateStats(playStoreServer(), identity.ownerHash, new Date(), (stats) => addTurn(stats, new Date())).catch(() => undefined);
   // '어디까지 알아서 할까요' — 쿠키는 요청 안에서 미리 읽어 둔다(답을 흘려보내는 중에는 읽지 않는다). AI 의 도구 입력으로는 바뀌지 않는다
   const autonomy = await agentDeps.readAutonomy?.(identity.ownerHash).catch(() => null) ?? null;
@@ -96,9 +109,11 @@ export async function POST(request: Request) {
       let closed = false;
       // 손님에게 보인 글 · 카드 — 하나도 없이 실패한 차례 · 우리 쪽 오류로 끊긴 차례는 하루 횟수에서 뺀다(lib/talk/limits.ts)
       const shown = { text: 0, cards: 0 };
-      void recorder?.begin();
       let cut = false;
       const emit = (event: TalkEvent) => { recorder?.see(event); if (event.type === "text" && event.text.trim()) shown.text += 1; if (event.type === "card") shown.cards += 1; if (closed) return; try { controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)); } catch { closed = true; } };
+      // 받은 말의 번호를 흐름 첫 줄로(스위치) — 아니면 시작 기록은 AI 를 기다리게 하지 않는다
+      if (seqHistory && recorder) { const accepted = await recorder.accepted().catch(() => null); if (accepted) emit({ type: "accepted", ...accepted }); }
+      else void recorder?.begin();
       try {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
@@ -145,7 +160,10 @@ export async function POST(request: Request) {
         };
         // 기억(TALK_MEMORY_ENABLED + 운영자만, lib/talk/memory.ts) — 켜져 있으면 기억 도구를 더하고 상태 블록 끝에 기억 칸(자료일 뿐 지시가 아니다)을 싣는다. 지침은 기억 내용과 상관없이 같다
         const memory = talkMemoryServer({ operator: agentDeps.isOperator(identity.email) });
-        const turnTools = memory ? [...tools, ...talkMemoryTools(memory, { sourceMsg: turn.clientMsgId ?? `turn-${crypto.randomUUID()}` })] : tools;
+        // 계획서는 고르는 옵션(운영자 + TALK_PLAN_OPTIONAL=1, lib/talk/plan-optional.ts) — 첫 문장 뒤 계획서 카드를 강제로 내지 않고 홈페이지 · 보관함 도구를 더한다
+        const planOptional = talkPlanOptional({ operator: agentDeps.isOperator(identity.email) });
+        const base = planOptional ? planOptionalTools(tools, { ...planOfferState(turn.history, turn.message), hadBusiness: Boolean(current) }) : tools;
+        const turnTools = memory ? [...base, ...talkMemoryTools(memory, { sourceMsg: turn.clientMsgId ?? `turn-${crypto.randomUUID()}` })] : base;
         const memoryState = memory && !report ? await memory.state(identity.ownerHash) : null;
         const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true)}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}`;
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
@@ -155,7 +173,7 @@ export async function POST(request: Request) {
         // 이번 말에 붙인 사진 · 파일 — 그 차례 AI 에게만(어디에도 남기지 않는다)
         const attachments = !report && turn.attachments?.length ? await attachmentBlocks(turn.attachments) : undefined;
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(attachments ? { attachments } : {}) },
-          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), tools: report ? [] : turnTools, context, maxSteps: report ? 1 : talkMaxSteps() , retry: talkModelRetryEnabled() });
+          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : {}) }), tools: report ? [] : turnTools, context, maxSteps: report ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled() });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
@@ -191,5 +209,5 @@ export async function GET(request: Request) {
   if (!gate.ok) return NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: gate.status, headers: NO_STORE });
   const planId = new URL(request.url).searchParams.get("planId");
   const current = planId && planId.length <= 120 ? await loadBusiness(talkStore, gate.identity.ownerHash, planId).catch(() => null) : null;
-  return NextResponse.json({ business: current ? { planId: current.business.planId, title: current.business.title, hasPlan: current.business.hasPlan, hasDirection: current.business.hasDirection } : null, resume: talkResume(current?.business ?? null) }, { headers: NO_STORE });
+  return NextResponse.json({ business: current ? { planId: current.business.planId, title: current.business.title, hasPlan: current.business.hasPlan, hasDirection: current.business.hasDirection } : null, resume: talkPlanOptional({ operator: agentDeps.isOperator(gate.identity.email) }) ? planOptionalResume(current?.business ?? null) : talkResume(current?.business ?? null) }, { headers: NO_STORE });
 }

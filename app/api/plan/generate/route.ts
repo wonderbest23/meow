@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { renderPlanMarkdown } from "../../../../lib/plan-builder/markdown";
 import { PLAN_BLUEPRINT, financialTableOwner, needsMultiYear } from "../../../../lib/plan-builder/blueprint";
 import { generateSection, streamSection } from "../../../../lib/plan-builder/section-generator";
-import { resolveLLMConfig, resolvePlanningLLMConfig } from "../../../../lib/llm/config";
+import { resolveLLMConfig, resolvePlanWritingLLMConfig } from "../../../../lib/llm/config";
 import { readCoach, coachContext } from "../../../../lib/plan-builder/coach";
 import { collectFinancialInputs, calculateFinancials, financialsToMarkdown, financialsToReference, projectYears, yearsToMarkdown } from "../../../../lib/plan-builder/financials";
 import { findConsistencyIssues, issuesForSection } from "../../../../lib/plan-builder/consistency";
@@ -223,7 +223,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "검토를 마치지 못했어요. 저장된 문서는 유지돼요. 다시 시도해 주세요." }, { status: 502 });
     }
   }
-  const config = coach ? resolvePlanningLLMConfig(identity.hash) : resolveLLMConfig(identity.hash, "anthropic");
+  const config = coach ? resolvePlanWritingLLMConfig(identity.hash) : resolveLLMConfig(identity.hash, "anthropic");
   const genInput = withConfirmedIntakeContext({
     chapter,
     section,

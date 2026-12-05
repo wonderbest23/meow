@@ -66,7 +66,8 @@ rule("스위치 — 기본 꺼짐 · 운영자만 · 모두에게는 두 값이 
   assert.deepEqual(introSiteChoice({ env: { WEB_APP_ONLY: "1" }, operator: false, preview: false }), { on: true, keepSignedIn: true }, "웹은 앱으로만 — 웹의 첫 화면은 누구에게나 앱 내려받기, 로그인해 있어도 /plan 으로 넘기지 않는다");
   assert.deepEqual(introSiteChoice({ env: { WEB_APP_ONLY: "1", [INTRO_SITE_ENV]: "1" }, operator: true, preview: true, inApp: true }), { on: false, keepSignedIn: false }, "앱 안은 언제나 지금 첫 화면");
   assert.equal(INTRO_SITE_PREVIEW_COOKIE, "syn_intro");
-  for (const name of [INTRO_SITE_ENV, INTRO_SITE_OPEN_ENV]) assert.doesNotMatch(read("wrangler.jsonc"), new RegExp(name), `운영 설정(wrangler.jsonc)에 ${name} 를 켜 두지 않는다(사장님 확인 뒤에)`);
+  // 2026-12-05 사장님 "첫 화면 켜" — 운영 설정에 두 값이 함께 "1" 로 켜져 있어야 한다(하나만 켜면 운영자만 보이거나 아무도 못 본다).
+  for (const name of [INTRO_SITE_ENV, INTRO_SITE_OPEN_ENV]) assert.match(read("wrangler.jsonc"), new RegExp(`"${name}": "1"`), `운영 설정(wrangler.jsonc)에 ${name}=1 (사장님 결정 2026-12-05)`);
 });
 
 rule("스위치 연결 — 꺼져 있으면 로그인을 읽지 않고, 미리보기 쿠키는 합성 미리보기에서만 본다", () => {

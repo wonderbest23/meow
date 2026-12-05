@@ -95,7 +95,7 @@ async function main() {
     const cards = code(read("app/plan/talk/TalkCards.tsx"));
     const result = part(cards, "ResultCard");
     assert.match(result, /className=\{styles\.card\} data-talk-card="result" data-row/, "결과물 카드 틀은 그대로(아이콘 · 제목 · 한 줄)");
-    assert.match(result, /<TalkPill onClick=\{\(\) => onOpen\(\{ title, href \}\)\}>열기<\/TalkPill>/, "결과물 카드 단추 = 잰 [열기]");
+    assert.match(result, /<TalkPill (?:\{\.\.\.\(what === "files" \? \{ href \} : \{ onClick: \(\) => onOpen\(\{ title, href \}\) \}\)\}|onClick=\{\(\) => onOpen\(\{ title, href \}\)\})>열기<\/TalkPill>/, "결과물 카드 단추 = 잰 [열기]");
     assert.match(part(cards, "ValuesCard"), /<TalkPill /, "값 요약 카드 단추 = 잰 알약");
     assert.match(code(read("components/agent-identity-card.tsx")), /<TalkPill type="submit"/, "본인확인 카드 단추 = 잰 알약");
     assert.match(code(read("app/plan/talk/Talk.tsx")), /<TalkPill onClick=\{\(\) => send\(resume\.say\)\}>/, "다시 들어왔을 때 줄 단추 = 잰 알약");

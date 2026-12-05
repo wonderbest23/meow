@@ -8,6 +8,7 @@ import { rewindTalkMemory } from "../../../../lib/talk/memory";
 import { talkMemoryServer } from "../../../../lib/talk/memory-server";
 import { talkIdentity } from "../../../../lib/talk/server";
 import { talkFinishOnServerEnabled } from "../../../../lib/talk/finish-turn";
+import { talkPageQuery, talkSeqEnabled, TALK_REWIND_ERRORS } from "../../../../lib/talk/seq";
 
 export const runtime = "nodejs";
 
@@ -34,7 +35,16 @@ export async function GET(request: Request) {
   if ("refused" in checked) return checked.refused;
   const history = talkHistoryServer();
   if (!history) return OFF();
-  const read = await history.read(checked.ownerHash, planOf(new URL(request.url).searchParams.get("planId")));
+  const params = new URL(request.url).searchParams;
+  // 번호로 이어 받기(명세 02 §3-2 delta · page) — TALK_SEQ_ENABLED 일 때만(lib/talk/seq.ts). 꺼져 있으면 지금처럼 통째로
+  if (talkSeqEnabled()) {
+    const query = talkPageQuery(params);
+    if (!query) return NextResponse.json({ error: { code: "TALK_BAD_REQUEST", message: "afterSeq 와 beforeSeq 는 함께 쓸 수 없어요." } }, { status: 400, headers: NO_STORE });
+    const page = await history.page(checked.ownerHash, planOf(params.get("planId")), query);
+    // 만드는 중인 답 번호는 '서버가 끝까지' 스위치가 켜졌을 때만 준다(lib/talk/finish-turn.ts)
+    return page ? NextResponse.json({ enabled: true, ...page, ...(talkFinishOnServerEnabled() ? {} : { sending: [] }) }, { headers: NO_STORE }) : OFF();
+  }
+  const read = await history.read(checked.ownerHash, planOf(params.get("planId")));
   // 만드는 중인 답 번호는 '서버가 끝까지' 스위치가 켜졌을 때만 준다(lib/talk/finish-turn.ts)
   return read ? NextResponse.json({ enabled: true, ...read, ...(talkFinishOnServerEnabled() ? {} : { sending: [] }) }, { headers: NO_STORE }) : OFF();
 }
@@ -51,8 +61,20 @@ export async function POST(request: Request) {
   const planId = planOf(body.planId);
   const saved = Array.isArray(body.messages) ? await history.upload(checked.ownerHash, planId, cleanTalkMessages(body.messages)) : 0;
   // 되돌리기 — 그 뒤 차례에서 나온 기억도 함께 지운다(참고 앱 실측 3-8 · lib/talk/memory.ts R-MEM-4). 기억이 꺼져 있으면 대화만
+  // 대화 번호를 켰으면(TALK_SEQ_ENABLED) 되감기 응답(명세 02 §2-2 `J/j32.java:266-316`) — 만드는 중 503 rewind_in_progress · 대상 없음 409, 그때는 기억도 그대로
   const rewind = typeof body.rewind === "string" && CLIENT_ID.test(body.rewind) ? body.rewind : null;
-  if (rewind) await rewindTalkMemory(talkMemoryServer({ operator: checked.operator }), () => history.read(checked.ownerHash, planId), checked.ownerHash, rewind, () => history.rewind(checked.ownerHash, planId, rewind));
+  if (rewind) {
+    let refusedRewind: { code: keyof typeof TALK_REWIND_ERRORS } | null = null;
+    const cut = async () => {
+      if (!talkSeqEnabled()) return history.rewind(checked.ownerHash, planId, rewind);
+      const rewound = await history.rewindChecked(checked.ownerHash, planId, rewind);
+      if (rewound && !rewound.ok) { refusedRewind = { code: rewound.code }; throw new Error("rewind refused"); }
+      return rewound;
+    };
+    await rewindTalkMemory(talkMemoryServer({ operator: checked.operator }), () => history.read(checked.ownerHash, planId), checked.ownerHash, rewind, cut).catch((error) => { if (!refusedRewind) throw error; });
+    const refused = refusedRewind as { code: keyof typeof TALK_REWIND_ERRORS } | null;
+    if (refused) return NextResponse.json({ error: { code: refused.code, message: TALK_REWIND_ERRORS[refused.code].message } }, { status: TALK_REWIND_ERRORS[refused.code].status, headers: NO_STORE });
+  }
   if (typeof body.read === "number" && Number.isFinite(body.read) && body.read > 0) await history.markRead(checked.ownerHash, planId, body.read);
   return saved === null ? OFF() : NextResponse.json({ enabled: true, saved }, { headers: NO_STORE });
 }
