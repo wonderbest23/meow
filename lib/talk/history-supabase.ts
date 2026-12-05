@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { TalkHistoryChange, TalkHistoryPut, TalkHistoryRow, TalkHistoryStore } from "./history";
+import type { TalkHistoryChange, TalkHistoryPut, TalkHistoryRow, TalkHistoryStore, TalkPage, TalkRewind } from "./history";
+import { TALK_SEQ_LIMIT, type TalkPageQuery } from "./seq";
 
 /*
  * 자율 채팅 대화 기록 — 운영 저장소(표 talk_threads · talk_messages, 마이그레이션 20261205130000_talk_history.sql). 서비스 역할 클라이언트만.
@@ -119,6 +120,52 @@ export class SupabaseTalkHistoryStore implements TalkHistoryStore {
     return count ?? 0;
   }
   async removeOwner(ownerHash: string) { return removeTalkHistoryRows(this.client, ownerHash); }
+
+  /* ── 번호 · 이어 받기(lib/talk/seq.ts) — TALK_SEQ_ENABLED 일 때만 불린다. log_epoch · rewind_floor_seq 칸은 20261207171000_talk_seq.sql ── */
+  async find(ownerHash: string, clientMsgId: string) {
+    const { data, error } = await this.client.from(MESSAGES).select(`${COLUMNS},thread_id`).eq("owner_hash", ownerHash).eq("client_msg_id", clientMsgId).maybeSingle();
+    if (error) throw fail("찾기", error);
+    if (!data) return null;
+    const row = data as DbRow & { thread_id: string };
+    const prev = await this.client.from(MESSAGES).select("seq").eq("owner_hash", ownerHash).eq("thread_id", row.thread_id).lt("seq", Number(row.seq)).order("seq", { ascending: false }).limit(1);
+    if (prev.error) throw fail("앞 번호 찾기", prev.error);
+    return { row: fromDb(row), prevSeq: Number(((prev.data ?? [])[0] as { seq?: number } | undefined)?.seq) || 0 };
+  }
+  async page(ownerHash: string, planKey: string, query: TalkPageQuery): Promise<TalkPage> {
+    const found = await this.client.from(THREADS).select("id,read_seq,last_seq,log_epoch,rewind_floor_seq").eq("owner_hash", ownerHash).eq("plan_key", planKey).maybeSingle();
+    if (found.error) throw fail("대화 찾기", found.error);
+    const thread = found.data as { id: string; read_seq: number; last_seq: number; log_epoch: number; rewind_floor_seq: number } | null;
+    if (!thread) return { rows: [], readSeq: 0, lastSeq: 0, headSeq: 0, hasMore: false, logEpoch: 1, rewindFloorSeq: 0 };
+    const limit = query.limit ?? TALK_SEQ_LIMIT * 4;
+    const base = this.client.from(MESSAGES).select(COLUMNS).eq("owner_hash", ownerHash).eq("thread_id", thread.id);
+    const older = query.beforeSeq !== undefined;
+    const listed = await (older ? base.lt("seq", query.beforeSeq!).order("seq", { ascending: false }) : base.gt("seq", query.afterSeq ?? 0).order("seq", { ascending: true })).limit(limit + 1);
+    if (listed.error) throw fail("읽기", listed.error);
+    const got = (listed.data ?? []) as DbRow[];
+    const rows = got.slice(0, limit).map(fromDb);
+    if (older) rows.reverse();
+    const head = await this.client.from(MESSAGES).select("seq").eq("owner_hash", ownerHash).eq("thread_id", thread.id).order("seq", { ascending: false }).limit(1);
+    if (head.error) throw fail("머리 번호", head.error);
+    return { rows, readSeq: Number(thread.read_seq) || 0, lastSeq: Number(thread.last_seq) || 0, headSeq: Number(((head.data ?? [])[0] as { seq?: number } | undefined)?.seq) || 0, hasMore: got.length > limit, logEpoch: Number(thread.log_epoch) || 1, rewindFloorSeq: Number(thread.rewind_floor_seq) || 0 };
+  }
+  async rewindTo(ownerHash: string, planKey: string, clientMsgId: string, staleAfter: Date): Promise<TalkRewind> {
+    const found = await this.client.from(THREADS).select("id,log_epoch").eq("owner_hash", ownerHash).eq("plan_key", planKey).maybeSingle();
+    if (found.error) throw fail("대화 찾기", found.error);
+    const thread = found.data as { id: string; log_epoch: number } | null;
+    if (!thread) return { ok: false, code: "conflict" };
+    const busy = await this.client.from(MESSAGES).select("seq").eq("owner_hash", ownerHash).eq("thread_id", thread.id).eq("role", "assistant").eq("status", "sending").gt("at", staleAfter.toISOString()).limit(1);
+    if (busy.error) throw fail("되돌리기", busy.error);
+    if ((busy.data ?? []).length) return { ok: false, code: "rewind_in_progress" };
+    const target = await this.client.from(MESSAGES).select("seq").eq("owner_hash", ownerHash).eq("thread_id", thread.id).eq("client_msg_id", clientMsgId).maybeSingle();
+    if (target.error) throw fail("되돌리기", target.error);
+    if (!target.data) return { ok: false, code: "conflict" };
+    const floor = Number((target.data as { seq: number }).seq);
+    const removed = await this.client.from(MESSAGES).delete().eq("owner_hash", ownerHash).eq("thread_id", thread.id).gt("seq", floor).select("seq");
+    if (removed.error) throw fail("되돌리기", removed.error);
+    const marked = await this.client.from(THREADS).update({ log_epoch: (Number(thread.log_epoch) || 1) + 1, rewind_floor_seq: floor, updated_at: new Date().toISOString() }).eq("owner_hash", ownerHash).eq("id", thread.id);
+    if (marked.error) throw fail("되돌리기 번호", marked.error);
+    return { ok: true, removed: removed.data?.length ?? 0 };
+  }
 }
 
 /**
