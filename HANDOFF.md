@@ -478,7 +478,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 2. 워커 비밀값 두 개를 사장님이 직접 넣는다(값은 저장소 · 대화에 적지 않는다). 작업 서버에도 같은 열쇠를 넣는다.
    - `npx wrangler secret put AGENT_RUNNER_URL --name today-startup`
    - `npx wrangler secret put AGENT_RUNNER_KEY --name today-startup` (32자 이상 무작위 글)
-3. 하루 시작 횟수를 바꾸려면 `AGENT_DAILY_RUN_LIMIT`(기본 10, 0 이면 모두 막힘).
+3. 하루 시작 횟수를 바꾸려면 `AGENT_DAILY_RUN_LIMIT`(기본 10, 0 이면 모두 막힘). 운영자 계정만 따로 `AGENT_OPERATOR_DAILY_RUN_LIMIT`(기본 60, 1~200 — 넣지 않아도 기본값으로 동작). 작업 서버 쪽 하루 상한(`AGENT_OWNER_DAILY_RUN_LIMIT` 등)은 따로다.
 4. 끄려면 둘 중 하나를 지운다: `npx wrangler secret delete AGENT_RUNNER_URL --name today-startup`.
 
 **문 걸기** (`lib/agent/remote/service.ts`, 시험 `scripts/agent-api.test.ts`)

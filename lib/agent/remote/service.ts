@@ -19,7 +19,7 @@ import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
 import { cleanCompare } from "../../talk/compare";
 import { agentAccess, type AgentScope } from "./access";
-import { dailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
+import { dailyRunLimit, operatorDailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
 import { agentQueueEnabled, cleanEstablishment, DEFAULT_POLL_AFTER_S, withStartingRetry, type Establishment } from "./session-ready";
 
@@ -242,6 +242,16 @@ export async function runnerAutonomy(identity: AgentIdentity, deps: Pick<AgentDe
   try { return normalizeAutonomy(await deps.readAutonomy?.(identity.ownerHash)); } catch { return normalizeAutonomy(null); }
 }
 
+/**
+ * 이 계정의 하루 시작 상한 — 손님은 AGENT_DAILY_RUN_LIMIT(기본 10) 그대로, 운영자는 AGENT_OPERATOR_DAILY_RUN_LIMIT(기본 60).
+ * 장부(계정마다 한 줄)는 같고 숫자만 다르다. 운영자인지는 서버가 읽은 계정과 운영자 문(./access.ts scope "operator")으로만 정한다 — 요청에 실린 값은 보지 않는다.
+ * 손님 상한이 0(모두 막기)이면 운영자도 막히고, 운영자가 손님보다 덜 받지는 않는다(규칙 시험 scripts/agent-operator-daily-limit.test.ts)
+ */
+function startLimit(identity: AgentIdentity, deps: Pick<AgentDeps, "env" | "isOperator">): number {
+  const base = dailyRunLimit(deps.env);
+  return base > 0 && agentAccess(identity.email, deps, "operator") ? Math.max(base, operatorDailyRunLimit(deps.env)) : base;
+}
+
 export async function startAgentRun(identity: AgentIdentity | null, body: unknown, deps: AgentDeps): Promise<AgentResult<{ runId: string; live: LiveTicket }>> {
   const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
   // 연결하기(로그인 상태 저장) · 기기 안 브라우저는 이번에 손님에게 열지 않는다 — 스위치와 상관없이 운영자 문
@@ -257,7 +267,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     // 앱 · 서비스 연결 — 사업을 고르지 않는다(계정에 붙는다). 사업 정보는 보내지 않는다
     const connection = findConnection(input.connectionId);
     if (!connection || !connectionStartable(connection)) return fail(400, "AGENT_CONNECTION_CLOSED", "이 서비스는 아직 연결할 수 없어요.");
-    if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
+    if (!(await deps.countDailyStart(identity!.userId, startLimit(identity!, deps)))) return DAILY();
     send = { owner: pass.owner, kind: "connect", connectionId: connection.id, viewport: runnerViewport(input.viewport) };
   } else if (input.goal !== undefined) {
     // 자유 과제 — 목표 문장으로 시작한다. 작업 설명서는 있으면 참고 메모, 사업은 있으면 그 정보를 함께 보낸다
@@ -274,7 +284,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
       plan = await deps.loadPlan(identity!.ownerHash, input.planId);
       if (!plan) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
     }
-    if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
+    if (!(await deps.countDailyStart(identity!.userId, startLimit(identity!, deps)))) return DAILY();
     send = { owner: pass.owner, ...(plan ? { planId: plan.id } : {}), goal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), vault: plan ? runnerVault(plan, input.typed, deps.now?.()) : {}, viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps), ...(await runnerPermissions(identity!, deps)) };
   } else {
     const recipe = remoteRecipe(input.recipeId);
@@ -282,7 +292,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     if (typeof input.planId !== "string" || !PLAN_ID.test(input.planId)) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
     const plan = await deps.loadPlan(identity!.ownerHash, input.planId);
     if (!plan) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");
-    if (!(await deps.countDailyStart(identity!.userId, dailyRunLimit(deps.env)))) return DAILY();
+    if (!(await deps.countDailyStart(identity!.userId, startLimit(identity!, deps)))) return DAILY();
     send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps), ...(await runnerPermissions(identity!, deps)) };
   }
   if (device) send = { ...send, where: "device" };
