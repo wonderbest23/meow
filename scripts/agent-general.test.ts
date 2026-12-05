@@ -111,8 +111,15 @@ async function main() {
     }
   });
 
-  await rule("2) 승인해도 결제 · 송금 · 최종 제출은 누르지 않고 화면을 넘긴다", async () => {
-    for (const label of ["제출", "신청하기", "결제하기", "송금", "회원 탈퇴", "주문하기"]) {
+  await rule("2) 승인해도 결제 · 송금 · 주문 · 탈퇴는 누르지 않고 화면을 넘긴다 · 승인한 제출은 엔진이 누른다(2026-12-05 사장님 '제출은 AI가 직접 눌러, 결제만 손님이')", async () => {
+    for (const label of ["제출", "신청하기"]) {
+      const { web, run, state } = await pressRun(label);
+      assert.equal(state.request?.self, true, `엔진이 누르는 승인 카드: ${label}`);
+      assert.equal(await run.answer!(state.request!.id, { action: "approve" }), true, label);
+      assert.equal(web.agent("click").filter((item) => item.label === label).length, 1, `승인한 제출을 엔진이 한 번 눌렀다: ${label}`);
+      assert.notEqual(view(run.state).request?.kind, "browser", `화면을 넘기지 않는다: ${label}`);
+    }
+    for (const label of ["결제하기", "송금", "회원 탈퇴", "주문하기", "결제하고 제출"]) {
       const { web, run, state } = await pressRun(label);
       assert.equal(await run.answer!(state.request!.id, { action: "approve" }), true, label);
       const after = view(run.state);
@@ -188,7 +195,7 @@ async function main() {
     for (const bad of [null, {}, { action: "yes" }, { type: "done" }, { action: "choose", optionId: "../x" }, { action: "choose", value: "가".repeat(81) }]) assert.equal(cleanAnswer(bad), null);
 
     // 엔진에서도 같다 — 옛 카드의 번호로는 아무 일도 일어나지 않는다
-    const { web, run, state } = await pressRun("제출");
+    const { web, run, state } = await pressRun("결제하기") // 승인해도 화면을 넘기는 버튼(돈) — 제출은 엔진이 누른다;
     const first = state.request!.id;
     await run.answer!(first, { action: "approve" });
     const second = view(run.state).request!.id;

@@ -191,8 +191,8 @@ export type RunState = {
   handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean; /** 손님이 방금 같은 까닭으로 마쳤다고 했는데 아직 끝나지 않아 다시 넘겼다 */ retry?: boolean; /** 화면에서 할 일이 없다 — 손님은 휴대폰의 이 앱에서 승인만 하고 [인증했어요]를 누른다(화면을 펼치지 않는다) */ approve?: { app: string } } | null;
   /** 끝났을 때 — 한 일 요약과 결과(접수 번호 등) */
   result: { summary: string; label?: string; value?: string; compare?: unknown;
-    /** 끝난 화면의 주소(호스트 + 경로 — approval.ts approvalSite) · 승인 카드에서 승인한 이름–값과 동사(엔진이 그 버튼을 직접 눌렀을 때만). 결과 말풍선이 되풀이한다(명세 10 §12-25) */
-    url?: string; entered?: Array<{ name: string; value: string }>; verb?: string } | null;
+    /** 끝난 화면의 전체 주소(물음표 뒤 없음 — approval.ts resultUrl) · 결과 화면에서 되읽은 이름–값(필드 이름: 값)과 동사(엔진이 승인한 버튼을 직접 눌렀을 때만). 결과 말풍선이 되풀이한다(명세 10 §12-25) */
+    url?: string; entered?: Array<{ name: string; value: string }>; verb?: string; /** 응답에서 되읽은 값이 승인한 값과 모두 같았다 — 아닐 때 결과 말풍선은 "그대로"라고 하지 않는다 */ checked?: boolean } | null;
   /** 실패 · 중지 까닭(쉬운 말) */
   ended: string | null;
   /** 사이트가 서버 브라우저를 막아서 끝났을 때만 — 대화가 이것을 보고 다음 길(lib/agent/site-routes.ts)로 넘어간다. 글 · 화면 내용은 없다 */

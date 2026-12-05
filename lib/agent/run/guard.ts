@@ -12,7 +12,10 @@ import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefVie
  * 일마다 허용 사이트 목록에 기대던 안전을 일반 규칙으로 옮겼다(scripts/agent-run.test.ts · scripts/agent-general.test.ts 가 고정).
  *   1) 주소: https 공개 사이트만. 사설 · 내부 주소 · 우리 자신의 주소 · 금지 스킴으로 가지 않는다(net-guard.ts). 연결하기처럼 한 사이트에 묶인 일(pin)은 그 사이트 밖으로도 가지 않는다
  *   2) 되돌리기 어려운 버튼(제출 · 신청 · 결제 · 송금 · 보내기 · 삭제 · 탈퇴 · 동의 확정 …)은 에이전트가 누르지 않는다 — 승인 요청 카드(approve)로 묻는다.
- *      승인해도 결제 · 송금 · 최종 제출은 이 단계에서 누르지 않고 화면을 넘긴다(pressTier 표의 hand). 그 밖은 승인한 그 버튼 하나만 엔진이 누른다(press).
+ *      승인 카드에서 손님이 [제출]을 누르면 그 버튼 하나는 엔진이 누른다(approvedPressTier 의 press — 2026-12-05 사장님 '제출은 AI가 직접 눌러, 결제만 손님이').
+ *      손님이 카드에서 값을 보고 [제출]을 눌렀으므로 같은 버튼을 다시 손님 손으로 누르게 할 까닭이 없다. 그래도 돈은 손님 손으로만 —
+ *      결제 · 구매 · 주문 · 송금 · 이체 · 구독 버튼, 본인인증 · 인증번호 · 비밀번호가 섞인 버튼은 승인해도 화면을 넘긴다(hand). 둘 다 걸리면 돈 쪽이 이긴다.
+ *      승인 카드 없이 자동으로 누르는 길(연결 '알아서' · 낮은 단계)은 예전 표(pressTier) — 최종 제출은 그 길로 눌리지 않는다.
  *      손님이 거절한 버튼은 다시 묻지도 누르지도 않는다
  *   3) 비밀번호 · 주민등록번호 · 카드 · 계좌 · 인증번호 칸에는 에이전트가 입력하지 않는다 — 손님에게 넘긴다(login · otp · browser 카드)
  *      — 하나뿐인 예외: 손님이 금고에 맡긴 그 사이트의 로그인(use_secret). 값은 금고가 드라이버에 바로 넣고 두뇌는 보지 못한다
@@ -149,13 +152,36 @@ export function irreversibleButton(el: ScreenElement | null | undefined): HumanR
 }
 
 /**
- * 승인 뒤 누가 누르는가 — hand: 손님이 화면에서 직접(결제 · 송금 · 최종 제출 · 이름 모를 신청서 버튼 · 정부 사이트의 모든 것) · press: 엔진이 승인받은 그 버튼 하나.
- * 다음 단계에서 '최종 제출도 승인하면 누른다'로 넓히려면 이 표만 바꾼다.
+ * 카드 없이 누르는 표 — 연결 '알아서' · 묻지 않는 단계에서 엔진이 그냥 눌러도 되는 버튼(보내기 · 예약처럼 끝이 아닌 것)만 press.
+ * 결제 · 송금 · 최종 제출 · 이름 모를 신청서 버튼 · 정부 사이트는 hand(승인 카드부터).
  */
 export type PressTier = "hand" | "press";
 export function pressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string): PressTier {
   if (!el || reason !== "submit") return "hand";
   if (PAYMENT_BUTTON.test(el.label) || FINAL_BUTTON.test(el.label) || !ACT_BUTTON.test(el.label)) return "hand";
+  return sitePolicy(url).pressAfterApproval ? "press" : "hand";
+}
+
+/** 돈이 움직이는 버튼 — 승인해도 늘 손님 손으로(결제 · 구매 · 주문 · 송금 · 이체 · 구독) */
+const MONEY_BUTTON = new RegExp(`${PAYMENT_BUTTON.source}|주문|구독|정기\\s*결제|subscribe|subscription|order\\b`, "i");
+/** 본인인증 · 인증번호 · 비밀번호가 섞인 버튼 — 손님 본인만 */
+const APPROVED_IDENTITY = /인증|본인\s*확인|비밀\s*번호|otp|password|verify|verification/i;
+/** 계정을 없애거나 서명하는 버튼 — 제출형이 아니다(되돌릴 수 없음) */
+const DESTROY_BUTTON = /탈퇴|해지|서명|발행|delete\s+account|close\s+account|unsubscribe|sign\b/i;
+/** 제출형 버튼 — 제출 · 신청 · 등록 · 접수 · 보내기 와 비슷한 것 */
+const SUBMIT_KIND = /제출|신청|등록|접수|보내기|전송|발송|submit|apply|register|send\b/i;
+
+/**
+ * 승인 카드에서 손님이 실행을 고른 뒤 누가 누르는가(2026-12-05 사장님 '제출은 AI가 직접 눌러, 결제만 손님이').
+ *   press — 손님이 카드에서 값을 보고 [제출]을 눌렀으므로 엔진이 그 버튼 하나를 누른다. 누르기 직전에 칸 값이 승인한 값과 같은지 다시 본다(runner.ts pressApproved).
+ *   hand  — 돈은 손님 손으로만: 결제 · 구매 · 주문 · 송금 · 이체 · 구독, 그리고 본인인증 · 인증번호 · 비밀번호 · 탈퇴 · 서명, 이름 모를 버튼은 화면을 넘긴다.
+ *           '결제하고 제출'처럼 둘 다 걸리면 돈 쪽이 이긴다. 정부 사이트(site-policy pressAfterApproval false)는 예전처럼 손님이.
+ */
+export function approvedPressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string): PressTier {
+  if (!el || reason !== "submit") return "hand";
+  const label = el.label;
+  if (MONEY_BUTTON.test(label) || APPROVED_IDENTITY.test(label) || DESTROY_BUTTON.test(label)) return "hand";
+  if (!SUBMIT_KIND.test(label) && !FINAL_BUTTON.test(label) && !ACT_BUTTON.test(label)) return "hand";
   return sitePolicy(url).pressAfterApproval ? "press" : "hand";
 }
 
@@ -293,7 +319,7 @@ const toVerdict = (ask: GuardAsk, why: string): GuardVerdict => ({ verdict: "ask
 const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); return one.length > 20 ? `${one.slice(0, 20)}…` : one; };
 /** 되돌리기 어려운 버튼 → approve 카드 */
 function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, what?: string): GuardAsk {
-  const tier = pressTier(el, reason, url), label = what ?? (el?.label.trim() ? short(el.label) : "");
+  const tier = approvedPressTier(el, reason, url), label = what ?? (el?.label.trim() ? short(el.label) : "");
   const name = label ? `'${label}' 버튼` : "이 버튼";
   return { kind: "approve", reason, label, tier, verb: verbForButton(what ?? el?.label ?? "", reason), message: tier === "press" ? `${name}을 누르려고 해요. 눌러도 될까요?` : `${name}을 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.` };
 }

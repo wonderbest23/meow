@@ -6,8 +6,8 @@ import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_
 import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
-import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
-import { approvalPairs, approvalSite, verbForButton } from "./approval";
+import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, approvedPressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
+import { approvalPairs, approvalSite, readEcho, resultUrl, verbForButton } from "./approval";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
 import { defaultAnswerMessage, requestCardEnabled } from "./request-card";
@@ -130,7 +130,8 @@ export class AgentRun {
   private readonly book: RequestBook;
   private press: PendingPress | null = null;
   /** 손님이 승인해 엔진이 직접 누른 승인 카드의 동사 · 이름–값 — 끝날 때 결과에 싣는다(결과 말풍선이 값을 되풀이한다, 명세 10 §12-25) */
-  private approvedEcho: { verb?: string; pairs: Array<{ name: string; value: string }> } | null = null;
+  /** 손님이 승인한 값 — pairs: 카드에 보인 이름–값 · fields: 그 칸의 필드 이름(name)과 값(결과 화면에서 되읽어 맞춰 본다). 기록 · 요약에는 싣지 않는다 */
+  private approvedEcho: { verb?: string; pairs: Array<{ name: string; value: string }>; fields?: Array<{ name: string; value: string }> } | null = null;
   /** 손님이 누르지 말라고 한 버튼 */
   private readonly declined = new Set<string>();
   /** 이름 풀이 결과(이 실행 동안) */
@@ -316,8 +317,12 @@ export class AgentRun {
     let pressed = false;
     try {
       const url = await driver.url();
-      const el = url === press.url ? elementAt((await driver.read()).elements, press.x, press.y) : null;
-      if (el && elementKey(el) === press.key && irreversibleButton(el) === press.reason && pressTier(el, press.reason, url) === "press") {
+      const elements = url === press.url ? (await driver.read()).elements : undefined, el = elements ? elementAt(elements, press.x, press.y) : null;
+      // 승인한 그 값 그대로인가 — 카드를 본 뒤 칸 값이 바뀌었으면 손님이 승인한 제출이 아니다(누르지 않고 두뇌가 다시 본다)
+      const same = JSON.stringify(approvalPairs(elements)) === JSON.stringify(this.approvedEcho?.pairs ?? []);
+      // approvedPressTier — 손님이 카드에서 값을 보고 [제출]을 눌렀으므로 엔진이 누른다. 돈 · 본인확인 버튼은 여기 오기 전에 화면을 넘겼다(guard.ts)
+      if (el && same && elementKey(el) === press.key && irreversibleButton(el) === press.reason && approvedPressTier(el, press.reason, url) === "press") {
+        if (this.approvedEcho) this.approvedEcho.fields = approvedFields(elements, this.approvedEcho.pairs);
         await driver.click(press.x, press.y);
         this.actions++;
         pressed = true;
@@ -326,7 +331,8 @@ export class AgentRun {
     // 누르는 그 순간 손님이 화면을 넘겨받았다(기기 안 브라우저를 만짐) — 누르지 않은 것을 '눌렀어요'라고 적지 않는다. 이어 가기는 손님의 [다 했어요] 뒤에
     if (!this.running()) return;
     if (pressed) { this.record("agent", `승인받고 '${press.label}' 버튼을 눌렀어요`); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
-    else { this.record("system", "화면이 바뀌어서 누르지 않았어요"); this.history.push({ by: "agent", action: { kind: "click", x: press.x, y: press.y }, outcome: "blocked", reason: "the screen changed after the customer approved, so nothing was pressed - look at the screen again" }); }
+    else {
+      this.approvedEcho = null; this.record("system", "화면이 바뀌어서 누르지 않았어요"); this.history.push({ by: "agent", action: { kind: "click", x: press.x, y: press.y }, outcome: "blocked", reason: "the screen changed after the customer approved, so nothing was pressed - look at the screen again" }); }
     await this.carryOn();
   }
 
@@ -575,9 +581,9 @@ export class AgentRun {
             if (saved === "skipped") summary = "이 사이트는 로그인 상태를 저장하지 않아요. 쓸 때마다 직접 로그인해 주세요";
             else this.record("system", "로그인 상태를 안전하게 저장했어요");
           }
-          // 끝난 화면 주소(호스트 + 경로만) · 승인한 값 — 결과 말풍선이 되풀이한다(명세 10 §12-25). 값은 승인 카드에 이미 걸러 실린 것 그대로
-          const end = { url: approvalSite(observation.url) }, echo = this.approvedEcho;
-          this.data.result = { summary, label: action.result?.label, value: action.result?.value, ...(action.compare ? { compare: action.compare } : {}), ...(end.url ? end : {}), ...(echo?.pairs.length ? { entered: echo.pairs.map((pair) => ({ ...pair })) } : {}), ...(echo?.verb ? { verb: echo.verb } : {}) };
+          // 끝난 화면의 전체 주소(물음표 뒤는 버림) · 응답에서 되읽은 값 — 결과 말풍선이 되풀이한다(명세 10 §12-25). 응답에 없으면 지어내지 않는다(checked false)
+          const url = resultUrl(observation.url), echo = this.approvedEcho, read = echo?.fields ? readEcho(observation.text ?? "", echo.fields) : null;
+          this.data.result = { summary, label: action.result?.label, value: action.result?.value, ...(action.compare ? { compare: action.compare } : {}), ...(url ? { url } : {}), ...(read?.entered.length ? { entered: read.entered } : {}), ...(echo ? { checked: Boolean(read?.checked) } : {}), ...(echo?.verb ? { verb: echo.verb } : {}) };
           await this.finish("done", null); break;
         }
         if (action.kind === "fail") { await this.finish("failed", action.reason); break; }
@@ -860,4 +866,9 @@ function describe(action: AgentAction, observation: Observation, sealed: SealedR
     case "use_secret": { const ref = sealed.find((item) => item.id === action.ref); return action.part === "session" ? `저장해 둔 ${ref?.label ?? "로그인"}을(를) 불러왔어요` : action.part === "totp" ? "2단계 인증 코드를 넣었어요" : `저장해 둔 ${action.part === "username" ? "아이디" : "비밀번호"}를 넣었어요`; }
     default: return "한 걸음 했어요";
   }
+}
+
+/** 승인한 이름–값에 해당하는 칸의 필드 이름(name, 없으면 이름표)과 값 — 승인 카드에 실린 칸만(민감한 칸은 approvalPairs 가 이미 뺐다) */
+function approvedFields(elements: readonly ScreenElement[] | undefined, pairs: ReadonlyArray<{ name: string }>): Array<{ name: string; value: string }> {
+  return (elements ?? []).flatMap((el) => (pairs.some((pair) => pair.name === (el.label || el.name)) && el.value ? [{ name: el.name || el.label, value: el.value }] : []));
 }

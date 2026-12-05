@@ -14,6 +14,8 @@ import { REST_SAID, type RestCard } from "../../../lib/talk/cards-rest";
 import theme from "../../../components/workspace-theme.module.css";
 import { approvalAck, approvalSaid } from "../../../lib/agent/run/approval";
 import { codePieces } from "../../../lib/talk/reply-style";
+import { workReport } from "../../../lib/talk/report";
+import { talkBubbles } from "../../../lib/talk/stream-events";
 import type { TalkCompare } from "../../../lib/talk/compare";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkCardView } from "../../plan/talk/TalkCards";
@@ -28,8 +30,8 @@ const VIEW: ApprovalView = {
   pairs: [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }, { name: "인증번호", value: "123456" }, { name: "메모", value: "010-0000-0000" }, { name: "요청", value: "4111 1111 1111 1111" }],
   question: "'예약 문의 보내기' 버튼을 누르려고 해요. 눌러도 될까요?",
 };
-/* 승인 뒤 결과 말풍선 — 결과 차례의 덧말과 같은 모양(lib/talk/report.ts submitEcho) */
-const RESULT = "보내기 완료했어요. 결과 주소 `dalbit.example/free/hongdae/done` 에 입력한 값이 그대로 들어갔어요.\n`테스트 손님` · `2명` 확인했고, 브라우저는 닫아 두었어요.";
+/* 승인 뒤 결과 말풍선 — 진짜 결과 차례 코드(lib/talk/report.ts submitEcho)가 만든 글을 대화 화면과 같은 말풍선 규칙(talkBubbles keepCode)으로 */
+const RESULT = talkBubbles(workReport({ status: "done", result: { summary: "보냈어요.", url: "https://dalbit.example/free/sent", verb: "보내기", entered: [{ name: "who", value: "테스트 손님" }, { name: "people", value: "2명" }], checked: true }, ended: null, goal: "예약 문의" })?.say ?? "", undefined, { keepCode: true });
 const CHOICE: ChoiceView = { question: "어느 것을 볼까요?", options: [{ id: "o1", label: "강남점 안내" }, { id: "o2", label: "홍대점 안내" }, { id: "o3", label: "회원 가격" }] };
 const pending = () => new Promise<never>(() => undefined);
 const none = () => undefined;
@@ -75,8 +77,9 @@ export default function TalkCardsFixture() {
         {/* 12-25 승인('✓ 보내기')한 뒤 — 손님 말 · AI 한 줄 · 점 셋 → 결과 말풍선 하나(코드 칸). 결과 카드 · 영수증 · 끝 카드 없음 */}
         <div className={styles.turn} data-card-fixture="approval-approved"><AgentApprovalCard view={VIEW} chosen="approve" questionClassName={styles.ai} /></div>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">{approvalSaid(VIEW.verb, "approve", true)}</p></div>
-        <div className={styles.turn} data-card-fixture="approval-ack"><p className={styles.ai}>{approvalAck(VIEW.verb)}</p><p className={styles.typing} data-talk-typing data-talk-after-yes aria-label="답을 쓰는 중"><i /><i /><i /></p></div>
-        <div className={styles.turn} data-card-fixture="approval-result"><p className={styles.ai}>{codePieces(RESULT).map((part, c) => (part.code ? <code key={c}>{part.text}</code> : part.text))}</p></div>
+        <div className={styles.turn} data-side="ai" data-card-fixture="approval-ack"><p className={styles.ai}>{approvalAck(VIEW.verb)}</p></div>
+        <div className={styles.turn} data-side="ai" data-typing="" data-card-fixture="approval-dots"><p className={styles.typing} data-talk-typing data-talk-after-yes aria-label="답을 쓰는 중"><i /><i /><i /></p></div>
+        <div className={styles.turn} data-card-fixture="approval-result">{RESULT.map((bubble, n) => <p key={n} className={styles.ai}>{codePieces(bubble).map((part, c) => (part.code ? <code key={c}>{part.text}</code> : part.text))}</p>)}</div>
         {/* 4-2 선택지 카드 — 고르기 전 · 고른 뒤 */}
         <div className={styles.turn} data-card-fixture="choice-waiting"><AgentChoiceCard view={CHOICE} onChoose={pending} /></div>
         <div className={styles.turn} data-card-fixture="choice-answered"><AgentChoiceCard view={CHOICE} chosen="o2" /></div>

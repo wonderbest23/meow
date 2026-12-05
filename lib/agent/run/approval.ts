@@ -73,6 +73,49 @@ export function approvalSaid(name: string | undefined, chosen: "approve" | "decl
 }
 /** 승인 뒤 AI 한 줄(실측 12-25: "네, 바로 제출할게요!") — 코드가 만든 말(AI 를 부르지 않는다). 엔진이 그 버튼을 직접 누를 때만 쓴다 */
 export const approvalAck = (name: string | undefined): string => `네, 바로 ${approvalVerb(name).go}!`;
+/**
+ * 결과 말풍선 첫마디 — 실측(12-25-c)은 '제출 완료했어요!' 하나뿐. 다른 동사는 '○○ 완료했어요'를 붙이지 않고 자연스러운 말로(실측 표 result.otherVerbs 는 unmeasured)
+ */
+const DONE_WORDS: Record<string, string> = { 제출: "제출 완료했어요!", 보내기: "보냈어요!", 열기: "열었어요!", 누르기: "눌렀어요!", 채우기: "채웠어요!", 걸기: "걸었어요!" };
+export const approvalDone = (name: string | undefined): string => { const words = approvalVerb(name); return DONE_WORDS[words.verb] ?? `${words.verb}했어요!`; };
+
+/** 결과 주소 — 전체 주소(https:// 포함 · 실측 12-25-c). 물음표 · # 뒤는 손님 정보가 섞일 수 있어 버린다(엔진이 끝난 화면 주소에서 만든다) */
+export function resultUrl(url: string): string | undefined {
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return undefined; }
+  if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || parsed.password) return undefined;
+  const line = `${parsed.origin}${parsed.pathname === "/" ? "" : parsed.pathname}`;
+  return line.length <= 200 ? line : undefined;
+}
+/** 바깥(작업 서버)에서 온 결과 주소 — 물음표 · # · 빈칸 없이 resultUrl 모양 그대로인 것만 */
+export const cleanResultUrl = (raw: unknown): string | undefined => (typeof raw === "string" && !/[?#\s]/.test(raw) && resultUrl(raw) === raw ? raw : undefined);
+
+/**
+ * 결과 화면에서 승인한 값을 되읽는다 — 화면 글 안의 JSON(httpbin /post 처럼 받은 값을 되풀이하는 응답)에서 그 칸의 필드 이름으로 찾는다.
+ * 승인한 칸의 이름만 찾으므로 응답에 다른 값(인증번호 등)이 있어도 싣지 않는다. 찾지 못하면 비운다(지어내지 않는다).
+ * checked: 승인한 칸 모두가 같은 값으로 응답에 있었다.
+ */
+export function readEcho(text: string, fields: ReadonlyArray<{ name: string; value: string }>): { entered: ApprovalPair[]; checked: boolean } {
+  const found = new Map<string, string>();
+  const walk = (value: unknown, depth: number) => {
+    if (depth > 4 || !value || typeof value !== "object") return;
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (typeof item === "string" && !found.has(key)) found.set(key, item);
+      else walk(item, depth + 1);
+    }
+  };
+  for (const block of text.match(/\{[\s\S]*\}/g) ?? []) { try { walk(JSON.parse(block), 0); } catch { /* JSON 이 아니다 */ } }
+  const entered: ApprovalPair[] = [];
+  let same = fields.length > 0;
+  for (const field of fields) {
+    const got = found.get(field.name);
+    if (got === undefined) { same = false; continue; }
+    if (got !== field.value) same = false;
+    const pair = cleanPair(field.name, got);
+    if (pair) entered.push(pair);
+  }
+  return { entered: entered.slice(0, APPROVAL_MAX_PAIRS), checked: same && entered.length === fields.length };
+}
 /** 이름–값 목록 맨 끝의 상태 줄(실측: 상태 — "제출 전 대기 중 (아직 제출하지 않았어요)") */
 export function approvalStatusPair(name: string | undefined): ApprovalPair {
   const words = approvalVerb(name);

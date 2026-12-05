@@ -10,6 +10,8 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
 import { FakeWeb } from "./agent-general-fake";
 import { FULL_VAULT } from "./agent-run-fake";
 import { assertNoSecrets } from "./lib/no-secrets";
+import { STATUS_WORDS } from "../lib/agent/status-words";
+const STATUS_THINKING: string = STATUS_WORDS.thinking;
 
 /*
  * 승인 카드 규칙 — 참고 앱 화면을 재서 만든 명세(저장소 밖 명세 09 「승인 카드 실측 2026-12-04」)를 PR 마다 지킨다.
@@ -45,20 +47,37 @@ const talk = read("app/plan/talk/Talk.tsx"), cards = read("app/plan/talk/TalkCar
 
 const SHOP = "https://shop.example/", FORM = `${SHOP}form?ref=abc123&phone=01012345678#top`;
 /** 칸이 채워진 가짜 신청서 — 민감한 칸 · 값이 섞여 있다(누가 봐도 가짜 값) */
-function filledWeb(button = "제출하기") {
+function filledWeb(button = "제출하기", done = "접수됨") {
   const web = new FakeWeb({ [FORM]: { text: "예약 신청서", elements: [
-    { label: "예약자", kind: "input", inputType: "text" },
-    { label: "인원", kind: "input", inputType: "text" },
-    { label: "비밀번호", kind: "input", inputType: "password" },
-    { label: "인증번호", kind: "input", inputType: "text" },
-    { label: "연락처", kind: "input", inputType: "tel" },
-    { label: "메모", kind: "textarea" },
+    { label: "예약자", kind: "input", inputType: "text", name: "who" },
+    { label: "인원", kind: "input", inputType: "text", name: "people" },
+    { label: "비밀번호", kind: "input", inputType: "password", name: "pw" },
+    { label: "인증번호", kind: "input", inputType: "text", name: "otp" },
+    { label: "연락처", kind: "input", inputType: "tel", name: "tel" },
+    { label: "메모", kind: "textarea", name: "memo" },
     { label: button, to: `${SHOP}done?no=1` },
-  ] }, [`${SHOP}done?no=1`]: { text: "접수됨" } });
+  ] }, [`${SHOP}done?no=1`]: { text: done } });
   web.at = FORM;
   for (const [label, value] of [["예약자", "테스트 손님"], ["인원", "2명"], ["비밀번호", "Secret-pass1!"], ["인증번호", "123456"], ["연락처", "010-0000-0000"], ["메모", "4111 1111 1111 1111"]]) web.values.set(`${FORM}|${label}`, value);
   return web;
 }
+/** 사이트 응답이 받은 값을 되풀이하는 화면(httpbin /post 모양 — 실측 12-25-c) */
+const ECHO = '{ "form": { "who": "테스트 손님", "people": "2명", "otp": "123456" }, "url": "https://shop.example/done" }';
+/** 승인 → 엔진이 누름 → 끝. 승인 전에 값을 바꿀 수 있다(change) */
+async function approvedRun(web: FakeWeb, button: string, change?: () => void) {
+  let n = 0;
+  const brain: Brain = { wantsScreenshot: false, async next() { n += 1; return (n === 1 ? { kind: "click", ...web.spot(button) } : { kind: "done", summary: "끝냈어요." }) as AgentAction; } };
+  const run = new AgentRun({ id: `run-${button.length}`, task: { goal: "신청서를 내 줘", start: SHOP }, vault: FULL_VAULT, brain, driver: web, stepDelayMs: 0, sleep: async () => {} });
+  const paused = await run.start();
+  change?.();
+  if (paused.request?.kind === "approve") await run.answer(paused.request.id, { action: "approve" });
+  for (let tries = 0; tries < 50 && run.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
+  return { paused, ended: run.state, pressed: web.log.some((item) => item.by === "agent" && item.what === "click" && item.label === button && item.url === FORM) };
+}
+/** 실측 표(저장소 밖 명세 10 §12-25 · §12-9 · 09 §5-1 캡처 픽셀) — 기대값은 여기서만 읽는다 */
+const M = JSON.parse(read("lib/talk/measured-approval-after.json"));
+const TYPING = JSON.parse(read("lib/talk/measured.json")).typing;
+const lower = (value: string) => value.toLowerCase();
 const SECRET_VALUES = ["Secret-pass1", "123456", "010-0000-0000", "4111"];
 
 async function main() {
@@ -128,9 +147,7 @@ async function main() {
     assert.match(block(cardCss, ".card[data-answered]"), /background:\s*#f4f4f4/i, "답한 카드는 #F4F4F4");
     // 답한 단추 색은 '고른 쪽'이 아니라 '단추 역할'로 정해진다 — 8번 규칙이 자세히 본다
     const yesDone = block(cardCss, ".card .buttons .yes:disabled");
-    assert.match(yesDone, /background:\s*#7a7a7a/i); assert.match(yesDone, /color:\s*#f9f9f9/i);
-    assert.match(block(cardCss, ".card .buttons .no[data-chosen]"), /background:\s*#f9f9f9/i, "고른 [취소]는 #F9F9F9");
-    assert.match(block(cardCss, ".card .buttons .no[data-chosen]"), /color:\s*#e88789/i, "고른 [취소]는 옅은 빨강 #E88789");
+    assert.ok(lower(yesDone).includes(`background: ${lower(M.answeredCard.yes.background)}`) && lower(yesDone).includes(`color: ${lower(M.answeredCard.yes.color)}`), yesDone);
     // app/globals.css 의 'button:disabled { opacity: .46 !important }' 를 이겨야 한다 — !important 없이는 #7A7A7A 가 #BCBCBC 로 보인다(미리보기에서 겪음)
     assert.match(block(cardCss, ".card .buttons button:disabled"), /opacity:\s*1 !important/, "못 누르는 단추도 흐리게 하지 않는다");
     assert.equal(approvalSaid("제출", "decline"), "제출하지 말고 취소해 주세요.", "실측 글 그대로");
@@ -214,82 +231,128 @@ async function main() {
     assert.equal(approvalSite("https://shop.example/"), "shop.example"); assert.equal(approvalSite("chrome://settings"), ""); assert.equal(approvalSite("https://httpbin.org/forms/post"), "httpbin.org/forms/post", "실측 예와 같은 모양");
   });
 
-  await rule("8) 답한 단추 색은 고른 쪽이 아니라 단추 역할로 정한다 — 실행 = #7A7A7A · #F9F9F9, [취소] = 골랐으면 #F9F9F9 · #E88789 / 안 골랐으면 흰 바탕 · #DB1A1D", () => {
-    const yes = block(cardCss, ".card .buttons .yes:disabled"), noKept = block(cardCss, ".card .buttons .no:disabled"), noChosen = block(cardCss, ".card .buttons .no[data-chosen]");
-    assert.match(yes, /background:\s*#7a7a7a/i, "실행 단추는 답한 뒤 늘 #7A7A7A(고른 '✓ 제출'도 · 안 고른 것도)"); assert.match(yes, /color:\s*#f9f9f9/i);
-    assert.match(noKept, /background:\s*#ffffff/i, "안 고른 [취소]는 흰 바탕(실측 12-25-b)"); assert.match(noKept, /color:\s*#db1a1d/i, "안 고른 [취소]는 빨간 글 그대로");
-    assert.match(noChosen, /background:\s*#f9f9f9/i); assert.match(noChosen, /color:\s*#e88789/i);
-    // 고른 쪽 · 안 고른 쪽으로 색을 나누는 규칙이 다시 생기지 않는다(그러면 실행을 골랐을 때 흰 바탕이 된다 — 실측과 반대)
+  await rule("8) 답한 단추 색은 고른 쪽이 아니라 단추 역할로 정한다 — 실측 표 answeredCard(실행 · 고른 [취소] · 안 고른 [취소])", () => {
+    const has = (selector: string, look: { background: string; color: string }) => { const body = lower(block(cardCss, selector)); assert.ok(body.includes(`background: ${lower(look.background)}`) && body.includes(`color: ${lower(look.color)}`), `${selector} ≠ ${JSON.stringify(look)} — ${body}`); };
+    has(".card .buttons .yes:disabled", M.answeredCard.yes);
+    has(".card .buttons .no:disabled", M.answeredCard.noKept);
+    has(".card .buttons .no[data-chosen]", M.answeredCard.noChosen);
+    assert.ok(lower(block(cardCss, ".card[data-answered]")).includes(`background: ${lower(M.answeredCard.background)}`));
     assert.ok(!/\.card \.buttons button(:disabled)?(:not\(\[data-chosen\]\)|\[data-chosen\])\s*\{/.test(cardCss), "색은 .yes · .no 역할마다");
     assert.ok(!/\.card \.buttons \.yes\[data-chosen\]\s*\{/.test(cardCss), "실행 단추는 골라도 따로 칠하지 않는다");
     assert.ok(cardCss.indexOf(".card .buttons .no[data-chosen]") > cardCss.indexOf(".card .buttons .no:disabled"), "고른 [취소] 규칙이 뒤에 와서 이긴다");
   });
 
-  await rule("9) 승인 뒤 흐름 — 손님 말 · AI 한 줄(0원) · 점 셋 + 생각 중 · 결과 말풍선 하나(코드 칸 · 브라우저 닫음)", async () => {
+  await rule("9) 승인 뒤 흐름 — 손님 말 · AI 한 줄(0원) · 12 띄운 점 셋 + 생각 중 · 답한 카드에 '상태' 줄 없음 · 확인한 결과는 AI 없이 코드가 만든 말", async () => {
     const { approvalAck } = await import("../lib/agent/run/approval");
-    // 손님 말 — 입력한 값이 있으면 실측 글 그대로, 없으면 예전 그대로
-    assert.equal(approvalSaid("제출", "approve", true), "입력한 내용 그대로 제출해 주세요.", "실측 12-25 글 그대로");
+    assert.equal(approvalSaid("제출", "approve", true), M.said.approveEntered, "실측 12-25 글 그대로");
+    assert.equal(approvalSaid("제출", "decline", true), M.said.decline, "실측 12-9 글 그대로 — 거절은 입력 여부와 상관없다");
     assert.equal(approvalSaid("보내기", "approve", true), "입력한 내용 그대로 보내 주세요.");
-    assert.equal(approvalSaid("제출", "approve"), "제출해 주세요."); assert.equal(approvalSaid("제출", "decline", true), "제출하지 말고 취소해 주세요.", "거절은 입력 여부와 상관없다");
-    // AI 한 줄 — 동사마다 '네, 바로 ○○할게요!'
-    assert.equal(approvalAck("제출"), "네, 바로 제출할게요!", "실측 12-25 글 그대로");
+    assert.equal(approvalSaid("제출", "approve"), "제출해 주세요.");
+    assert.equal(approvalAck("제출"), M.ack.text, "실측 12-25 글 그대로");
     assert.equal(approvalAck("보내기"), "네, 바로 보낼게요!"); assert.equal(approvalAck("걸기"), "네, 바로 걸게요!"); assert.equal(approvalAck("열기"), "네, 바로 열게요!");
     for (const verb of ["제출", "결제", "주문", "구매", "예약", "신청", "가입", "등록", "보내기", "삭제", "탈퇴", "동의", "저장", "로그인", "확인", "열기", "누르기", "채우기", "걸기", "진행", "모름"]) assert.match(approvalAck(verb), /^네, 바로 [가-힣]+게요!$/, `한 줄 모양 — ${verb}`);
-    // 대화 화면 — 실행을 골랐고 엔진이 직접 누를 때(self)만 AI 한 줄. AI 에게 보내지 않는다(줄 세우지 않음). 거절에는 없다(실측 12-9)
+    // 대화 화면 — 실행 + 엔진이 직접 누를 때(self)만 AI 한 줄. AI 를 부르지 않는다. 거절에는 없다(실측 표 ack.declineAck)
     const start = talk.indexOf("const approved = useCallback("), end = talk.indexOf("}, [update]);", start), body = talk.slice(start, end);
-    assert.match(body, /approvalSaid\(card\.verb, card\.chosen, Boolean\(card\.self && card\.pairs\?\.length\)\)/, "엔진이 입력한 값을 그대로 낼 때만 '입력한 내용 그대로'(화면을 넘기는 카드 · 전화 카드는 예전 말)");
-    assert.match(body, /card\.chosen === "approve" && card\.self/, "AI 한 줄은 실행 + 엔진이 직접 누를 때만");
+    assert.match(body, /approvalSaid\(card\.verb, card\.chosen, Boolean\(card\.self && card\.pairs\?\.length\)\)/, "엔진이 입력한 값을 그대로 낼 때만 '입력한 내용 그대로'");
+    assert.equal(M.ack.declineAck, false); assert.match(body, /card\.chosen === "approve" && card\.self/);
     assert.match(body, /approvalAck\(card\.verb\)/); assert.ok(!/queue\.current|pump\(|send\(/.test(body), "AI 를 부르지 않는다");
-    // 점 셋 + 머리줄 '생각 중…' — 그 한 줄이 마지막 말이고 일이 아직 돌고 있는 동안만
-    assert.match(talk, /data-talk-after-yes/, "AI 한 줄 아래 점 셋 말풍선");
-    assert.match(talk, /afterYes \? STATUS_WORDS\.thinking/, "그동안 머리줄은 '생각 중…'");
-    // 엔진 — 직접 누르는 승인 카드에 self, 끝날 때 결과 주소 · 승인한 값 · 동사를 결과에 싣는다. 오늘창업 서버가 다시 거른다
-    const runner = read("lib/agent/run/runner.ts"), service = read("lib/agent/remote/service.ts"), requests = read("lib/agent/run/requests.ts");
-    assert.match(runner, /self: true/, "엔진이 직접 누르는 승인 카드 표시"); assert.match(runner, /url: approvalSite\(observation\.url\)/, "결과 주소 = 호스트 + 경로만");
-    assert.match(requests, /input\.self === true/, "오늘창업 서버는 self 를 참 · 거짓으로만 넘긴다");
-    assert.match(service, /cleanApprovalPairs\(state\.result\.entered\)/); assert.match(service, /cleanApprovalSite\(state\.result\.url\)/);
-    // 엔진을 가짜 웹으로 — 승인하면 엔진이 그 버튼을 누르고, 결과에 주소 · 승인한 값이 실린다(민감한 값은 없다)
-    // '제출'처럼 최종 버튼은 엔진이 누르지 않고 화면을 넘긴다(안전 규칙 — guard.ts pressTier) — 그때는 self 가 없다(AI 한 줄 · 점 셋도 없다)
-    const handWeb = filledWeb();
-    const handRun = await new AgentRun({ id: "run-hand", task: { goal: "예약 신청서를 내 줘", start: SHOP }, vault: FULL_VAULT, brain: { wantsScreenshot: false, async next() { return { kind: "click", ...handWeb.spot("제출하기") } as AgentAction; } }, driver: handWeb, stepDelayMs: 0, sleep: async () => {} }).start();
-    assert.equal(handRun.request?.kind, "approve"); assert.ok(!handRun.request?.self, "화면을 넘기는 승인 카드에는 self 가 없다");
-    const web = filledWeb("예약 문의 보내기");
-    let n = 0;
-    const brain: Brain = { wantsScreenshot: false, async next() { n += 1; return (n === 1 ? { kind: "click", ...web.spot("예약 문의 보내기") } : { kind: "done", summary: "예약 문의를 보냈어요." }) as AgentAction; } };
-    const run = new AgentRun({ id: "run-after", task: { goal: "예약 문의를 보내 줘", start: SHOP }, vault: FULL_VAULT, brain, driver: web, stepDelayMs: 0, sleep: async () => {} });
-    const paused = await run.start();
-    assert.equal(paused.request?.kind, "approve"); assert.equal(paused.request?.self, true, "엔진이 직접 누르는 승인 카드");
-    await run.answer(paused.request!.id, { action: "approve" });
-    for (let tries = 0; tries < 50 && run.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
-    const ended = run.state;
-    assert.equal(ended.status, "done", `끝난다 — ${ended.status} ${ended.ended ?? ""}`);
-    assert.equal(ended.result?.url, "shop.example/done", "결과 주소(물음표 뒤 없음)");
-    assert.deepEqual(ended.result?.entered, [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }], "승인한 값");
-    assert.equal(ended.result?.verb, "보내기");
-    assertNoSecrets(ended, SECRET_VALUES, "결과에도 민감한 값이 없다");
-    // 결과 차례 — 실측 결과 말풍선 모양을 자료 · 덧말로
+    // 점 셋은 AI 한 줄과 다른 덩어리 — 같은 쪽이어도 실측 간격(표 dots.gapFromAck)
+    assert.match(talk, /<div key=\{`\$\{message\.id\}-after-yes`\} className=\{styles\.turn\} data-side="ai" data-typing="" data-talk-after-yes-turn="">/, "점 셋은 따로 된 AI 쪽 덩어리");
+    assert.ok(read("app/plan/talk/talk.module.css").includes(`.lines > [data-side="ai"] + [data-typing] { margin-top: ${M.dots.gapFromAck}px; }`), "AI 한 줄 → 점 셋 간격");
+    assert.equal(TYPING.width, M.dots.width, "점 셋 말풍선 너비는 같은 부품(3-2) 값과 같다");
+    assert.match(talk, /afterYes \? STATUS_WORDS\.thinking/); assert.equal(STATUS_THINKING, M.dots.status, "그동안 머리줄 글");
+    // 답한 카드에는 '상태 — ○○ 전 대기 중' 줄이 없다(표 answeredCard.statusPair)
+    assert.equal(M.answeredCard.statusPair, false);
+    assert.match(cardCode, /const rows = chosen \? pairs : \[\.\.\.pairs, approvalStatusPair\(view\.verb\)\];/, "답한 뒤에는 상태 줄을 뺀다");
+    // 결과 차례 — 값을 확인한 일은 AI 를 부르지 않고 코드가 만든 한 말풍선(direct). 대화 API 가 그 차례에는 모델 대신 빈 답을 쓴다
+    assert.match(read("app/api/talk/route.ts"), /report\?\.direct \? directModel :/, "확인한 결과는 AI 를 부르지 않는다(0원 · 지어낼 틈 없음)");
+  });
+
+  await rule("10) 결과 말풍선 — 실측 표 result · codeChip: 글 · 전체 주소 · 응답에서 읽은 'name: value' 칩(쉼표) · 확인 못 했으면 '그대로'라고 하지 않는다 · 빈 줄 둔 두 문단이 한 말풍선", async () => {
     const { workReport } = await import("../lib/talk/report");
-    const report = workReport({ status: "done", result: { summary: "주문 폼을 제출했어요.", url: "httpbin.org/post", verb: "제출", entered: [{ name: "custname", value: "Test" }, { name: "size", value: "medium (중간)" }] }, ended: null, goal: "시험 양식 제출" })!;
-    assert.match(report.state, /결과 주소: httpbin\.org\/post/); assert.match(report.state, /입력한 값: custname=Test · size=medium \(중간\)/); assert.match(report.state, /브라우저: 닫음/);
-    assert.match(report.state, /`backticks`/, "이 차례만 결과 주소 · 값을 코드 칸으로");
-    assert.equal(report.card, undefined, "결과 카드 · 영수증 · 끝 카드가 없다");
-    assert.equal(report.say, "제출 완료했어요. 결과 주소 `httpbin.org/post` 에 입력한 값이 그대로 들어갔어요.\n`Test` · `medium (중간)` 확인했고, 브라우저는 닫아 두었어요.", "AI 가 말하지 않아도 같은 모양의 한 말풍선");
-    const { talkBubbles } = await import("../lib/talk/stream-events");
-    assert.equal(talkBubbles(report.say, undefined).length, 1, "결과는 말풍선 하나(실측 12-25-c — 결과 카드 · 둘째 말풍선 없음)");
-    assert.match(report.state, /ONE message bubble/, "AI 에게도 말풍선 하나로");
-    const plainDone = workReport({ status: "done", result: { summary: "날씨를 읽었어요." }, ended: null, goal: "x" })!;
-    assert.ok(!/`|브라우저: 닫음/.test(plainDone.state + plainDone.say), "승인한 값이 없는 일은 예전 그대로");
-    // 화면 — 말풍선 안 `코드` 는 회색 코드 칸(고정폭)
-    const { codePieces } = await import("../lib/talk/reply-style");
-    assert.deepEqual(codePieces("주소 `httpbin.org/post` 확인"), [{ text: "주소 " }, { text: "httpbin.org/post", code: true }, { text: " 확인" }]);
-    assert.deepEqual(codePieces("짝이 안 맞는 `글"), [{ text: "짝이 안 맞는 `글" }]);
-    assert.match(talk, /codePieces\(/, "AI 말풍선이 코드 칸을 그린다");
-    const talkCss = read("app/plan/talk/talk.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
-    const chip = block(talkCss, ".ai code");
-    assert.match(chip, /font-family:[^;]*monospace/, "고정폭 글꼴"); assert.match(chip, /background:\s*#/, "회색 칸");
+    const { talkBubbles, BUBBLE_INNER_GAP } = await import("../lib/talk/stream-events");
+    const { approvalDone, cleanResultUrl } = await import("../lib/agent/run/approval");
+    const R = M.result;
+    const pairs = [{ name: "custname", value: "홍길동" }, { name: "size", value: "medium" }, { name: "topping", value: "cheese" }];
+    const ok = workReport({ status: "done", result: { summary: "주문 폼을 제출했어요.", url: "https://httpbin.org/post", verb: "제출", entered: pairs, checked: true }, ended: null, goal: "시험 양식 제출" })!;
+    const chips = pairs.map((pair) => `\`${pair.name}: ${pair.value}\``).join(R.pairSeparator);
+    assert.equal(ok.say, `${R.doneSubmit} \`https://httpbin.org/post\` ${R.verified}${BUBBLE_INNER_GAP}${chips}${R.pairsTail}`, "실측 12-25-c 글 그대로");
+    assert.equal(ok.direct, true, "AI 를 부르지 않고 이 말 그대로"); assert.equal(Boolean(ok.card), R.card, "결과 카드 · 영수증 · 끝 카드 없음");
+    assert.equal(talkBubbles(ok.say, undefined).length, R.bubbles, "빈 줄 둔 두 문단이 말풍선 하나");
+    assert.equal(talkBubbles(ok.say, undefined)[0].split(BUBBLE_INNER_GAP).length, R.paragraphs, "말풍선 안에 빈 줄로 나뉜 두 문단");
+    assert.equal(talkBubbles("하나\n\n둘", undefined).length, 2, "보통 답의 빈 줄은 예전처럼 말풍선을 나눈다");
+    // 응답에서 값을 읽지 못했다 — '그대로 들어갔다'고 하지 않는다. 확인한 것(그 주소까지 열림 · 브라우저 닫음)만
+    assert.equal(R.unverified.unmeasured, true);
+    const unread = workReport({ status: "done", result: { summary: "보냈어요.", url: "https://shop.example/done", verb: "보내기", checked: false }, ended: null, goal: "x" })!;
+    assert.ok(!unread.say.includes(R.verified) && !/그대로|확인됐/.test(unread.say), `확인 못 한 것을 확인했다고 하지 않는다 — ${unread.say}`);
+    assert.equal(unread.say, `보냈어요! \`https://shop.example/done\` 화면까지 열렸어요.${BUBBLE_INNER_GAP}응답에서 입력한 값은 확인하지 못했고, 브라우저는 닫아 두었습니다.`);
+    assert.equal(talkBubbles(unread.say, undefined).length, 1);
+    // 읽은 값이 승인한 값과 다르다 — 읽은 값만 보이고 '그대로'라고 하지 않는다
+    const differ = workReport({ status: "done", result: { summary: "x", url: "https://shop.example/done", verb: "신청", entered: [{ name: "who", value: "다른 이름" }], checked: false }, ended: null, goal: "x" })!;
+    assert.ok(!/그대로/.test(differ.say) && differ.say.includes("`who: 다른 이름`"), differ.say);
+    // 동사마다 자연스러운 말 — '○○ 완료했어요'를 아무 동사에나 붙이지 않는다(표 result.otherVerbs 는 실측 없음)
+    assert.equal(approvalDone("제출"), R.doneSubmit); assert.equal(approvalDone("보내기"), "보냈어요!"); assert.equal(approvalDone("저장"), "저장했어요!"); assert.equal(approvalDone("열기"), "열었어요!"); assert.equal(approvalDone("누르기"), "눌렀어요!");
+    for (const verb of ["보내기", "저장", "삭제", "동의", "확인", "로그인", "열기", "누르기", "채우기", "걸기", "진행", "탈퇴"]) assert.ok(!/ 완료했어요!$/.test(approvalDone(verb)) && /!$/.test(approvalDone(verb)), `${verb} → ${approvalDone(verb)}`);
+    assert.ok(!/`|브라우저/.test(workReport({ status: "done", result: { summary: "날씨를 읽었어요." }, ended: null, goal: "x" })!.say), "승인한 일이 아니면 예전 그대로");
+    // 엔진 — 끝난 화면의 전체 주소(https:// 포함 · 물음표 뒤 없음) · 응답에서 읽은 값(필드 이름: 값, 민감한 값 제외) · 확인 여부
+    const echoed = await approvedRun(filledWeb("예약 문의 보내기", ECHO), "예약 문의 보내기");
+    assert.ok(echoed.pressed, "승인한 보내기를 엔진이 눌렀다");
+    assert.equal(echoed.ended.result?.url, "https://shop.example/done", "전체 주소 — 물음표 뒤(손님 정보가 섞일 수 있다)는 버린다");
+    assert.deepEqual(echoed.ended.result?.entered, [{ name: "who", value: "테스트 손님" }, { name: "people", value: "2명" }], "응답에서 읽은 값 — 인증번호 같은 값은 읽어도 싣지 않는다");
+    assert.equal(echoed.ended.result?.checked, true, "읽은 값이 승인한 값과 같다"); assert.equal(echoed.ended.result?.verb, "보내기");
+    assertNoSecrets(echoed.ended, SECRET_VALUES, "결과에 민감한 값이 없다");
+    const blind = await approvedRun(filledWeb("예약 문의 보내기"), "예약 문의 보내기");
+    assert.equal(blind.ended.result?.entered, undefined, "응답에 값이 없으면 지어내지 않는다"); assert.equal(blind.ended.result?.checked, false);
+    const service = read("lib/agent/remote/service.ts");
+    assert.match(service, /cleanApprovalPairs\(state\.result\.entered\)/); assert.match(service, /cleanResultUrl\(state\.result\.url\)/); assert.match(service, /state\.result\.checked === true/);
+    assert.equal(cleanResultUrl("https://httpbin.org/post"), "https://httpbin.org/post"); assert.equal(cleanResultUrl("https://a.example/x?phone=010"), undefined); assert.equal(cleanResultUrl("javascript:alert(1)"), undefined);
+    // 화면 — 코드 칸(표 codeChip — 12-25-c 픽셀)
+    const C = M.codeChip, chip = lower(block(read("app/plan/talk/talk.module.css").replace(/\/\*[\s\S]*?\*\//g, ""), ".ai code"));
+    for (const want of [`background: ${lower(C.background)}`, `border-radius: ${C.radius}`, `line-height: ${C.height}px`, `padding: 0 ${C.padX}px`, `font-size: ${C.fontSize}px`]) assert.ok(chip.includes(want), `코드 칸 ${want} — ${chip}`);
+    assert.match(chip, new RegExp(`font-family:[^;]*${C.fontFamily}`));
+  });
+
+  await rule("11) 사장님 결정(2026-12-05 '제출은 AI가 직접 눌러, 결제만 손님이') — 승인한 그 제출 · 그 값일 때만 엔진이 누른다, 돈 · 본인확인은 늘 손님 손으로", async () => {
+    const { approvedPressTier, pressTier } = await import("../lib/agent/run/guard");
+    const el = (label: string): ScreenElement => ({ label, kind: "button", rect: { x: 0, y: 0, w: 10, h: 10 } });
+    for (const label of ["제출하기", "Submit application", "신청하기", "등록하기", "예약 문의 보내기", "접수하기"]) assert.equal(approvedPressTier(el(label), "submit", "https://shop.example/"), "press", `승인한 제출형 버튼은 엔진이 — ${label}`);
+    for (const [label, reason] of [["결제하기", "payment"], ["Submit order", "submit"], ["결제하고 제출", "payment"], ["결제하고 제출", "submit"], ["주문하기", "submit"], ["구독 신청", "submit"], ["Pay now", "payment"], ["Checkout and submit", "submit"], ["송금 신청", "submit"], ["이체", "submit"], ["본인인증 후 제출", "submit"], ["인증번호 확인 후 신청", "submit"], ["인증하고 신청", "login"], ["로그인", "login"]] as const) assert.equal(approvedPressTier(el(label), reason, "https://shop.example/"), "hand", `돈 · 본인확인 · 섞인 버튼은 손님이 — ${label}`);
+    assert.equal(approvedPressTier(null, "submit", "https://shop.example/"), "hand", "어떤 버튼인지 모르면 손님이");
+    // 엔진: 승인한 제출은 엔진이 누르고 AI 한 줄 표시(self) · 넘겨받기 카드 없음
+    const approved = await approvedRun(filledWeb("제출하기", ECHO), "제출하기");
+    assert.equal(approved.paused.request?.self, true, "승인 카드에 self"); assert.ok(approved.pressed, "승인한 제출을 엔진이 눌렀다");
+    assert.equal(approved.ended.status, "done"); assert.ok(!approved.ended.requests?.some((item) => item.kind === "browser"), "서버 브라우저 카드(넘겨받기)가 없다");
+    // 승인하지 않은 제출은 누르지 않는다(카드부터 · 거절하면 끝까지 안 누름)
+    const declined = filledWeb("제출하기"); let n = 0;
+    const brain: Brain = { wantsScreenshot: false, async next() { n += 1; return (n === 1 ? { kind: "click", ...declined.spot("제출하기") } : { kind: "done", summary: "x" }) as AgentAction; } };
+    const unapproved = new AgentRun({ id: "run-unapproved", task: { goal: "x", start: SHOP }, vault: FULL_VAULT, brain, driver: declined, stepDelayMs: 0, sleep: async () => {} });
+    const asked = await unapproved.start();
+    assert.equal(asked.request?.kind, "approve", "승인 없이는 카드부터");
+    const clickedSubmit = () => declined.log.some((item) => item.by === "agent" && item.what === "click" && item.label === "제출하기");
+    assert.ok(!clickedSubmit(), "승인 전에는 누르지 않았다");
+    await unapproved.answer(asked.request!.id, { action: "decline" });
+    for (let tries = 0; tries < 50 && unapproved.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(!clickedSubmit(), "거절하면 누르지 않는다");
+    // 승인한 뒤 값이 바뀌면 누르지 않는다(그 값으로 승인한 것이 아니다)
+    const changedWeb = filledWeb("제출하기", ECHO);
+    const changed = await approvedRun(changedWeb, "제출하기", () => changedWeb.values.set(`${FORM}|예약자`, "바뀐 이름"));
+    assert.ok(!changed.pressed, "승인한 뒤 값이 바뀌면 누르지 않는다");
+    assert.equal(changed.ended.result?.entered, undefined, "누르지 않았으니 결과에 승인한 값도 없다");
+    // 결제 · 섞인 버튼은 승인해도 늘 화면을 손님에게 넘긴다
+    for (const label of ["결제하기", "결제하고 제출"]) {
+      const paid = await approvedRun(filledWeb(label), label);
+      assert.ok(!paid.pressed, `결제는 승인해도 엔진이 누르지 않는다 — ${label}`); assert.ok(!paid.paused.request?.self, "self 없음");
+      assert.ok(paid.ended.request?.kind === "browser" || paid.ended.requests?.some((item) => item.kind === "browser"), `화면을 손님에게 넘긴다 — ${label}`);
+    }
+    // 가드 설명 — 왜 엔진이 누르는지 · 돈은 손님 손으로만
+    const guard = read("lib/agent/run/guard.ts");
+    assert.match(guard, /손님이 카드에서 값을 보고 \[제출\]을 눌렀으므로/); assert.match(guard, /돈은 손님 손으로만/);
+    // 승인 카드 없이 자동으로 누르는 길(연결 auto · 낮은 단계)은 예전 표(pressTier) — 최종 제출은 그 길로 눌리지 않는다
+    assert.match(guard, /conn\.mode === "auto" && pressTier\(el, reason, url\) === "press"/);
+    assert.equal(pressTier(el("제출하기"), "submit", "https://shop.example/"), "hand", "카드 없이 누르는 표에서 최종 제출은 여전히 손님 차례");
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙 실패`); process.exit(1); }
-  console.log("\napproval-card: 승인 카드 실측 규칙 9개 통과");
+  console.log("\napproval-card: 승인 카드 실측 규칙 11개 통과");
 }
 void main();

@@ -115,8 +115,15 @@ async function main() {
     }
   });
 
-  await rule("2) 결제 · 송금 · 최종 제출 · 이름 모를 신청서 버튼은 어느 단계에서도, 승인해도 누르지 않는다", async () => {
-    const hand = ["결제하기", "송금하기", "제출하기", "다음"];
+  await rule("2) 결제 · 송금 · 이름 모를 신청서 버튼은 어느 단계에서도, 승인해도 누르지 않는다 · 제출하기는 어느 단계에서도 승인 카드부터(승인하면 엔진이 — scripts/approval-card.test.ts 11)", async () => {
+    for (const level of LEVELS) {
+      const web = webAt();
+      const agent = run(web, steps([{ kind: "click", ...web.spot("제출하기") }, done]), level);
+      const state = view(await agent.start());
+      assert.equal(state.request?.kind, "approve", `${level} · 제출하기: 승인 카드부터`);
+      assert.ok(!web.agent("click").some((item) => item.label === "제출하기"), `${level} · 제출하기: 승인 전에는 누르지 않았다`);
+    }
+    const hand = ["결제하기", "송금하기", "다음"];
     for (const level of LEVELS) for (const label of hand) for (const flagged of [false, true]) {
       const web = webAt();
       const at = web.spot(label);

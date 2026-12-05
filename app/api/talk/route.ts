@@ -8,7 +8,10 @@ import { readBoundedJson } from "../../../lib/http/bounded-json";
 import { enforceRateLimit } from "../../../lib/rate-limit";
 import { businessState, loadBusiness } from "../../../lib/talk/business";
 import { talkMaxSteps } from "../../../lib/talk/config";
-import { runTalkTurn } from "../../../lib/talk/engine";
+import { runTalkTurn, type TalkModel } from "../../../lib/talk/engine";
+
+/** 확인한 결과 차례(report.direct — lib/talk/report.ts) — AI 를 부르지 않는다. 빈 답이면 엔진이 report.say 를 그대로 낸다(0원 · 지어낼 틈 없음) */
+const directModel: TalkModel = async () => ({ ok: true, content: [], text: "", calls: [], stopReason: "end_turn", usage: null });
 import { serverBrowserState, talkSystemPrompt } from "../../../lib/talk/prompt";
 import { TALK_MESSAGES, type TalkEvent } from "../../../lib/talk/protocol";
 import { turnWasCut } from "../../../lib/talk/limits";
@@ -173,7 +176,7 @@ export async function POST(request: Request) {
         // 이번 말에 붙인 사진 · 파일 — 그 차례 AI 에게만(어디에도 남기지 않는다)
         const attachments = !report && turn.attachments?.length ? await attachmentBlocks(turn.attachments) : undefined;
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(attachments ? { attachments } : {}) },
-          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : {}) }), tools: report ? [] : turnTools, context, maxSteps: report ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled() });
+          { model: report?.direct ? directModel : talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : {}) }), tools: report ? [] : turnTools, context, maxSteps: report ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled() });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);

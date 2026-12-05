@@ -40,7 +40,7 @@
 .turn:empty { display: none; }
 .ai { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: #f4f4f4; color: #000000; font-size: 16px; font-weight: 400; line-height: 19px; white-space: pre-wrap; text-wrap: pretty; }
 /* 결과 말풍선의 회색 코드 칸(결과 주소 · 입력한 값 — 명세 10 §12-25-c [본 것]: 고정폭 글꼴 · 회색 칸. 픽셀 값은 실측 없음 — 말풍선 #F4F4F4 보다 한 단계 짙은 회색) */
-.ai code { padding: 1px 5px; border-radius: 6px; background: #e4e4e4; color: #000000; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; overflow-wrap: anywhere; }
+.ai code { display: inline-block; vertical-align: top; max-width: 100%; padding: 0 1px; border-radius: 0; background: #e6e6e6; color: #000000; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 19px; overflow-wrap: anywhere; } /* 코드 칸 — 실측 12-25-c 픽셀(lib/talk/measured-approval-after.json codeChip): #E6E6E6 · 모서리 없음 · 높이 19 · 옆 여백 1 · 고정폭 13 */
 .turn[data-failed] .ai { color: #7a7a7a; }
 /* AI 말풍선 연달아(같은 쪽 2 간격) — 위 · 아래 이웃(말풍선 · 카드)이 있는 쪽 왼쪽 모서리만 6, 바깥은 20(참고 앱 캡처 16-3 · 12-1-e · 12-5-a 등 픽셀, lib/talk/measured-values-5.json bubbleGroup).
    타자 중 점 셋은 묶음이 아니다 — 앞 AI 와 12 띄우고 앞 말풍선 모서리도 그대로(16-9-a · 12-5-b). 손님 쪽 연달아는 캡처가 없어 실측 대기. 규칙마다 따로 둔다(:has 를 못 읽는 브라우저가 다른 규칙까지 버리지 않게) */

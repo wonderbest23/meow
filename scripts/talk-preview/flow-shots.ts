@@ -27,6 +27,8 @@ async function main() {
   const key = randomBytes(32).toString("base64url");
   const data = mkdtempSync(`${tmpdir()}/oneul-flow-preview-`);
   process.env.AGENT_RUNNER_TMP = `${data}/work`;
+  // 가짜 가게의 보내기를 늦춰 승인 뒤 AI 한 줄 · 점 셋 · 머리줄 '생각 중…'을 찍는다(scripts/agent-runner/fake-site.ts)
+  process.env.AGENT_FAKE_SITE_SLOW_MS = "2500";
   const { startRemote } = await import("../agent-runner/remote/main");
   const runner = await startRemote({
     ...process.env, AGENT_RUNNER_KEY: key, AGENT_BRAIN: "scripted", AGENT_VERIFY_FAKE_SITE: "1", AGENT_FAKE_APPROVE: "manual", AGENT_ALLOWED_ORIGINS: APP, AGENT_PORT: String(RUNNER_PORT), AGENT_LISTEN_HOST: "127.0.0.1",
@@ -138,9 +140,11 @@ async function main() {
     // 명세 10 §12-25 — AI 한 줄 '네, 바로 보낼게요!' 아래 점 셋 · 머리줄 '생각 중…'(엔진이 직접 누르는 동안만 — 가짜 가게는 1초 안팎이라 누르자마자 잰다)
     const ackSeen = until("승인 뒤 AI 한 줄 + 점 셋", async () => {
       const got = await page.evaluate(() => {
-        const dots = document.querySelector("[data-talk-after-yes]");
-        const turn = dots?.closest("[data-talk-message=assistant]");
-        return dots && turn ? { text: turn.querySelector("[data-talk-bubble]")?.textContent ?? "", status: document.querySelector("[data-talk-activity]")?.textContent ?? "" } : null;
+        const dots = document.querySelector("[data-talk-after-yes-turn]");
+        const turn = dots?.previousElementSibling;
+        if (!dots || !turn) return null;
+        const [a, b] = [turn.getBoundingClientRect(), dots.getBoundingClientRect()];
+        return { text: turn.querySelector("[data-talk-bubble]")?.textContent ?? "", status: document.querySelector("[data-talk-activity]")?.textContent ?? "", gap: Math.round((b.top - a.bottom) * 10) / 10 };
       });
       if (got) await shot("4-1-승인-답한뒤-생각중").catch((error) => console.log("  생각 중 캡처 못 함:", error instanceof Error ? error.message : String(error)));
       return got;
@@ -149,18 +153,31 @@ async function main() {
       const card = [...document.querySelectorAll<HTMLElement>("[data-talk-card=approval] [data-agent-approval][data-answered]")].at(-1);
       const buttons = card ? [...card.querySelectorAll<HTMLButtonElement>("button")] : [];
       const mine = [...document.querySelectorAll("[data-talk-message=user]")].at(-1)?.textContent ?? "";
-      return card && buttons.length === 2 && buttons.every((button) => button.disabled) && /보내 주세요/.test(mine) ? { chosen: buttons.find((button) => button.hasAttribute("data-chosen"))?.textContent ?? "", bg: getComputedStyle(card).backgroundColor, other: getComputedStyle(buttons[0]).backgroundColor, mine, question: card.nextElementSibling?.textContent ?? "" } : null;
+      return card && buttons.length === 2 && buttons.every((button) => button.disabled) && /보내 주세요/.test(mine) ? { chosen: buttons.find((button) => button.hasAttribute("data-chosen"))?.textContent ?? "", bg: getComputedStyle(card).backgroundColor, other: getComputedStyle(buttons[0]).backgroundColor, mine, question: card.nextElementSibling?.textContent ?? "", text: card.textContent ?? "" } : null;
     }), 10_000);
     console.log("  답한 뒤:", JSON.stringify(answered));
     assert.equal(answered.chosen, "✓ 보내기"); assert.equal(answered.bg, "rgb(244, 244, 244)", "답한 카드는 #F4F4F4"); assert.equal(answered.other, "rgb(255, 255, 255)", "안 고른 [취소]는 흰 바탕(명세 10 §12-25-b)");
     // 명세 10 §12-25 — 손님 말 '입력한 내용 그대로 …' · AI 한 줄 '네, 바로 보낼게요!' · 점 셋 · 머리줄 '생각 중…'(엔진이 직접 누르는 버튼일 때)
     assert.match(answered.mine, /^입력한 내용 그대로 보내 주세요\.$/, `승인 뒤 손님 말 — ${answered.mine}`);
+    assert.ok(!/대기 중/.test(answered.text), `답한 카드에 '상태 · 대기 중' 줄이 없다(실측 12-25-b) — ${answered.text}`);
     const ack = await ackSeen;
     console.log("  승인 뒤:", JSON.stringify(ack));
-    if (ack) { assert.equal(ack.text, "네, 바로 보낼게요!"); assert.equal(ack.status, "생각 중…"); }
+    assert.ok(ack, "승인 뒤 AI 한 줄 + 점 셋을 봤다(가짜 가게를 늦춰 둠)");
+    assert.equal(ack.text, "네, 바로 보낼게요!"); assert.equal(ack.status, "생각 중…"); assert.ok(Math.abs(ack.gap - 12) <= 0.5, `AI 한 줄 → 점 셋 ${ack.gap}px ≠ 12(실측 12-25-b)`);
     await end(); await shot("4-1-승인-답한뒤");
-    const told2 = await settled(2); once(told2.at(-1)!);
+    // 확인한 결과는 AI 를 부르지 않는 코드의 말(가짜 AI 꼬리표 없음) — '브라우저는 닫아 두었습니다'로 끝나는 말풍선을 기다린다
+    await until("승인 뒤 결과 말풍선", async () => ((await aiTexts()).some((text) => /브라우저는 닫아 두었습니다\.$/.test(text)) && !(await page.$("[data-talk-activity]")) ? true : null), 60_000);
     await sleep(800); await end(); await shot("4-4-승인뒤-말로결과");
+    // 명세 10 §12-25-c — 결과 말풍선 하나(빈 줄 둔 두 문단) · 전체 주소 · 응답에서 읽은 'name: value' 칩 · 브라우저 닫음. AI 를 부르지 않은 코드의 말
+    const result = await page.evaluate(() => {
+      const turn = [...document.querySelectorAll("[data-talk-message=assistant]")].at(-1)!;
+      const bubbles = [...turn.querySelectorAll("[data-talk-bubble]")];
+      return { bubbles: bubbles.length, text: bubbles.map((bubble) => bubble.textContent ?? ""), codes: [...turn.querySelectorAll("code")].map((code) => code.textContent ?? "") };
+    });
+    console.log("  결과 말풍선:", JSON.stringify(result));
+    assert.equal(result.bubbles, 1, "결과는 말풍선 하나");
+    assert.match(result.text[0], /^보냈어요! http:\/\/127\.0\.0\.1:\d+\/free\/sent 응답에 입력하신 값 그대로 잘 들어갔어요\.\n\u2060\nwho: 테스트 손님, people: 2명 로 확인됐고, 브라우저는 닫아 두었습니다\.$/, "실측 12-25-c 모양");
+    assert.deepEqual(result.codes.slice(1), ["who: 테스트 손님", "people: 2명"]); assert.match(result.codes[0], /^http:\/\/127\.0\.0\.1:\d+\/free\/sent$/, "전체 주소 코드 칸");
 
     // 4-3 — 로그인 · 화면 넘겨받기는 서버 브라우저 카드(명세 10 §4-3 — scripts/talk-cards.test.ts): 썸네일 · 경과 시간 · 검정 [열기]. 펼친 안내 단계 · 창은 [열기] 전에는 없다
     await say(`${SHOP} 에서 주문 내역 확인해 줘`);
