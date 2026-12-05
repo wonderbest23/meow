@@ -5,7 +5,7 @@ import { enforceRateLimit } from "../../../lib/rate-limit";
 import { hashIdentityToken, userProjectToken } from "../../../lib/identity-tokens";
 import { containsUploadReference, issueUploadCleanupToken, readUploadCleanupToken } from "../../../lib/landing/upload-cleanup";
 import { isEditorPreviewAccount } from "../../../lib/landing/editor-preview";
-import { reserveDailyUsage, UPLOAD_DAILY_CAPS } from "../../../lib/daily-usage";
+import { reserveUploadSlot } from "../../../lib/daily-usage";
 
 
 export const runtime = "nodejs";
@@ -76,8 +76,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const cap = paidAccount ? UPLOAD_DAILY_CAPS.paid : UPLOAD_DAILY_CAPS.free;
-  const slot = await reserveDailyUsage("upload-image", user.id, cap.count, { bytes: file.size, byteLimit: cap.bytes });
+  const slot = await reserveUploadSlot(user.id, paidAccount, file.size);
   if (!slot.ok && slot.reason === "unavailable") return NextResponse.json({ error: "storage_unavailable", message: "잠시 후 다시 시도해 주세요." }, { status: 503 });
   if (!slot.ok) return NextResponse.json({ error: "daily_limit", message: "오늘은 사진을 더 올릴 수 없어요. 내일 다시 시도해 주세요." }, { status: 429 });
 

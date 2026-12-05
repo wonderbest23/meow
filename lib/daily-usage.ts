@@ -106,3 +106,9 @@ export async function withDailySlot<T>(slot: { release: () => Promise<void> }, w
     if (!spent) await slot.release();
   }
 }
+
+/** 사진 한 장의 하루 자리 — 결제 기록이 있는 계정은 .paid, 아니면 .free 상한(장수 · 바이트) */
+export function reserveUploadSlot(userId: string, paidAccount: boolean, bytes: number, options: { now?: number; store?: DailyUsageStore } = {}): Promise<DailyReserve> {
+  const cap = paidAccount ? UPLOAD_DAILY_CAPS.paid : UPLOAD_DAILY_CAPS.free;
+  return reserveDailyUsage("upload-image", userId, cap.count, { bytes, byteLimit: cap.bytes, ...options });
+}

@@ -15,8 +15,9 @@ export async function checkLandingEditAccess(
   guestTokenHash: string,
   userId: string | null,
   email?: string | null,
+  loadProject: typeof getProject = getProject,
 ): Promise<LandingEditReason> {
-  const project = await getProject(projectId, guestTokenHash);
+  const project = await loadProject(projectId, guestTokenHash);
   if (!project) return "not_found";
 
   const opportunity = (project.opportunity ?? {}) as { source?: string; planId?: string };

@@ -20,16 +20,20 @@ import type { ProjectRecord } from "./service-domain";
 
 const PAYMENT_REQUIRED_MESSAGE = "이 기능은 결제한 사업에서 쓸 수 있어요.";
 
+export type PlanEntitlementDeps = { paidPlanEntitlement: typeof paidPlanEntitlement; paidHomepagePlanIds: typeof paidHomepagePlanIds };
+const defaultDeps: PlanEntitlementDeps = { paidPlanEntitlement, paidHomepagePlanIds };
+
 export async function requireProjectAiAccess(
   request: Request,
   project: ProjectRecord,
   identity: { hash: string; userId: string | null; email?: string | null },
+  deps: PlanEntitlementDeps = defaultDeps,
 ): Promise<Response | null> {
   const opportunity = (project.opportunity ?? {}) as { source?: string; planId?: unknown };
   const planId = typeof opportunity.planId === "string" ? opportunity.planId.trim() : "";
   if (opportunity.source === "plan-builder" || planId) {
     // 그릇은 paid 로 만들어지므로 paymentStatus 를 믿으면 안 된다 — 계획서 결제 여부를 본다
-    const reason = await planEntitlement(planId, identity.userId, identity.email ?? null);
+    const reason = await projectPlanEntitlement(planId, identity.userId, identity.email ?? null, deps);
     if (reason === "login_required") {
       return NextResponse.json({ error: { code: "LOGIN_REQUIRED", message: "로그인 후 이용할 수 있어요." } }, { status: 401 });
     }
@@ -50,12 +54,12 @@ export async function requireProjectAiAccess(
 }
 
 /** 그 사업을 결제했는지 — 계획서 주문(묶음 포함) · 예전 홈페이지 주문 · 운영자 미리보기 계정 */
-async function planEntitlement(planId: string, userId: string | null, email: string | null) {
+export async function projectPlanEntitlement(planId: string, userId: string | null, email: string | null, deps: PlanEntitlementDeps = defaultDeps) {
   if (!userId) return "login_required" as const;
   if (!planId) return "payment_required" as const;
-  const plans = await paidPlanEntitlement(userId);
+  const plans = await deps.paidPlanEntitlement(userId);
   if (plans.allAccess || plans.planIds.has(planId)) return "ok" as const;
-  if ((await paidHomepagePlanIds(userId)).has(planId)) return "ok" as const;
+  if ((await deps.paidHomepagePlanIds(userId)).has(planId)) return "ok" as const;
   if (email && isEditorPreviewAccount(email)) return "ok" as const;
   return "payment_required" as const;
 }

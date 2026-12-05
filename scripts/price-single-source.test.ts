@@ -37,7 +37,7 @@ function koreanWon(text: string): number {
 }
 function priceLiterals(code: string): string[] {
   const found: string[] = [];
-  for (const match of code.matchAll(/\d{1,3}(?:,\d{3})+\s*원|\d+\s*만\s*(?:\d+\s*천)?\s*원/g)) if (isProductPrice(koreanWon(match[0]))) found.push(`금액 글자 '${match[0]}'`);
+  for (const match of code.matchAll(/\d{1,3}(?:,\d{3})+\s*원|(?<![\d,])\d{4,6}\s*원|\d+\s*만\s*(?:\d+\s*천)?\s*원/g)) if (isProductPrice(koreanWon(match[0]))) found.push(`금액 글자 '${match[0]}'`);
   /* 숫자 상수는 등록비(20,000)와 같은 값인 시간(20_000ms)이 흔해 판매 가격 · 옛 가격만 본다 */
   for (const match of code.matchAll(/(?<![\w.])\d{1,3}(?:_\d{3})+(?![\w.])|(?<![\w.,])\d{4,6}(?![\w.,])/g)) if (isProductPrice(Number(match[0].replaceAll("_", ""))) && Number(match[0].replaceAll("_", "")) !== table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT) found.push(`가격 숫자 '${match[0]}'`);
   return found;
@@ -96,21 +96,22 @@ const SAMPLE_DATA_ALLOWLIST = new Map<string, string>([
   ["app/legacy-project-workspace.tsx", "예전 작업실 예시 보고서('비상 연락망 등록 월 19,000원')"],
   ["app/dev/kits/page.tsx", "개발용 업종 키트 예시('기본 출장 49,000원')"],
   ["lib/plan-builder/questions.ts", "질문 입력칸 예시('예: 49,000원') — 손님 상품 가격 예"],
-  ["app/plan/document/FactEdit.tsx", "주석 속 사실 고치기 예"],
   ["lib/plan-builder/analyzer/packs.ts", "업종 질문 입력칸 예시('예: 4만9천원') — 손님 상품 가격 예"],
 ]);
 const isSampleData = (path: string) => SAMPLE_DATA_ALLOWLIST.has(path) || /^lib\/plan-builder\/samples\/|^lib\/delivery\/demo-|industry-playbooks|^lib\/landing\/brainwave/.test(path);
 const everyFile = files.filter(path => !isSampleData(path));
 function wonTextProblems(code: string): string[] {
   const body = stripComments(code);
-  return [...body.matchAll(/\d{1,3}(?:,\d{3})+\s*원|\d+\s*만\s*(?:\d+\s*천)?\s*원/g)].filter(match => isProductPrice(koreanWon(match[0])) && koreanWon(match[0]) !== table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT) /* 2만 원은 손님 사업 예시에 흔해 판매 가격만 */.map(match => `금액 글자 '${match[0]}'`);
+  return [...body.matchAll(/\d{1,3}(?:,\d{3})+\s*원|(?<![\d,])\d{4,6}\s*원|\d+\s*만\s*(?:\d+\s*천)?\s*원/g)].filter(match => isProductPrice(koreanWon(match[0])) && koreanWon(match[0]) !== table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT) /* 2만 원은 손님 사업 예시에 흔해 판매 가격만 */.map(match => `금액 글자 '${match[0]}'`);
 }
 rule("a-2) 검사기 스스로 확인 — 가격표를 안 불러오는 화면에 넣은 '사업계획서 49,000원'도 잡는다", () => {
   assert.deepEqual(wonTextProblems(`export function PlanGate() { return <p>사업계획서 49,000원</p>; }`), ["금액 글자 '49,000원'"]);
+  assert.deepEqual(wonTextProblems(`const a = "사업계획서 9900원"; const b = '49000 원';`), ["금액 글자 '9900원'", "금액 글자 '49000 원'"], "쉼표 없는 금액도");
   assert.ok(everyFile.includes("app/plan/PlanGate.tsx"), "PlanGate 가 검사 대상");
 });
 rule(`a-2) 모든 화면 · 서버 파일 ${everyFile.length}개 — 우리 상품 값을 '원' 글자로 적지 않는다(허용 목록 ${SAMPLE_DATA_ALLOWLIST.size}개)`, () => {
   assert.ok(everyFile.length > 500, `파일을 너무 적게 찾았다(${everyFile.length})`);
+  for (const [path, why] of SAMPLE_DATA_ALLOWLIST) if (path !== "lib/payments/domain.ts") assert.ok(wonTextProblems(readFileSync(join(root, path), "utf8")).length > 0, `${path}(${why}): 허용 목록에 둘 까닭이 없다(걸리는 금액 없음)`);
   const problems = everyFile.flatMap(path => wonTextProblems(readFileSync(join(root, path), "utf8")).map(problem => `${path}: ${problem}`));
   assert.deepEqual(problems, [], "상품 값은 lib/payments/domain.ts 상수로");
 });
@@ -124,19 +125,22 @@ const NUMERIC_SAMPLE_ALLOWLIST = new Map<string, string>([
   ["lib/plan-builder/business-kinds.ts", "업종 기본값(구독 콘텐츠 · 인디 게임 월 9,900원) — 손님 사업 가정값"],
   ["lib/direct-idea-planner.ts", "아이디어 가격 가정값(priceHypothesisWon 49,000) — 손님 사업 값"],
 ]);
-const CUSTOMER_FACING = (path: string) => /^(app|components)\//.test(path) || /^lib\/(platform-legal|support-chat|payments|landing|talk|client)\//.test(path);
 const numericProductPrices = [...productPrices, ...OLD_PRICES].filter(value => value !== table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT);
 function numericPriceProblems(code: string): string[] {
-  const body = stripComments(code).replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, (text) => text.replace(/\d/g, "0")); // 글자 속 숫자는 a-2 가 본다
+  /* "…" · '…' 글자 속 숫자는 a-2('원' 글자)가 본다. 템플릿 글자(`…${(49000).toLocaleString()}원`)는 식이 들어 있어 그대로 본다 */
+  const body = stripComments(code).replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, (text) => text.replace(/\d/g, "0"));
   return [...body.matchAll(/(?<![\w.])\d{1,3}(?:_\d{3})+(?![\w.])|(?<![\w.,])\d{4,6}(?![\w.,])/g)].filter(match => numericProductPrices.includes(Number(match[0].replaceAll("_", "")))).map(match => `가격 숫자 '${match[0]}'`);
 }
 rule("a-3) 검사기 스스로 확인 — 가격표를 안 불러오는 화면의 숫자 상수 49000 · 9_900 을 잡고, 시간 20_000 은 그냥 둔다", () => {
   assert.deepEqual(numericPriceProblems(`const price = 49000; const p2 = 9_900; const timeout = 20_000;`), ["가격 숫자 '49000'", "가격 숫자 '9_900'"]);
   assert.deepEqual(numericPriceProblems(`// 예전 49000\nconst a = 1;`), []);
+  assert.deepEqual(numericPriceProblems("const t = `사업계획서 ${(49000).toLocaleString()}원`;"), ["가격 숫자 '49000'"], "템플릿 식 안의 숫자도");
 });
-rule("a-3) 손님 화면 · 결제 · 약관 파일 — 우리 상품 값과 같은 숫자 상수가 없다(값은 가격표 상수로)", () => {
-  const targets = files.filter(path => CUSTOMER_FACING(path) && path !== "lib/payments/domain.ts" && !NUMERIC_SAMPLE_ALLOWLIST.has(path) && !isSampleData(path));
-  assert.ok(targets.length > 300 && targets.includes("app/plan/PlanGate.tsx"), `대상 ${targets.length}`);
+rule("a-3) app · components · lib 모든 폴더(lib/plan-builder 포함) — 우리 상품 값과 같은 숫자 상수가 없다(값은 가격표 상수로)", () => {
+  const targets = files.filter(path => path !== "lib/payments/domain.ts" && !NUMERIC_SAMPLE_ALLOWLIST.has(path) && !isSampleData(path));
+  assert.ok(targets.length > 1000 && targets.includes("app/plan/PlanGate.tsx") && targets.includes("lib/plan-builder/financials.ts"), `대상 ${targets.length}`);
+  /* 허용 목록은 실제로 걸리는 파일만 — 안 걸리는 파일을 두면 뜻 없는 예외가 쌓인다 */
+  for (const [path] of NUMERIC_SAMPLE_ALLOWLIST) assert.ok(numericPriceProblems(readFileSync(join(root, path), "utf8")).length > 0, `${path}: 허용 목록에 둘 까닭이 없다(걸리는 숫자 없음)`);
   const problems = targets.flatMap(path => numericPriceProblems(readFileSync(join(root, path), "utf8")).map(problem => `${path}: ${problem}`));
   assert.deepEqual(problems, [], "상품 값 숫자는 lib/payments/domain.ts 상수로");
 });
@@ -246,5 +250,35 @@ rule("g) 홈페이지 무료 — 계획서가 안 끝나도 대화를 마치면 
   assert.match(studio, /if \(step === "homepage"\) return workspaceOpen \? null : step;/);
   const terms = rendered.filter(([label]) => label.startsWith("법적 문서")).map(([, text]) => text).join("\n");
   assert.ok(!terms.includes("결제한 홈페이지"), "약관이 '결제한 홈페이지'라 말한다");
+});
+
+/*
+ * h) 홈페이지는 무료 — 손님이 읽는 글(코드의 문자열 · 화면 글)에 홈페이지를 결제와 묶는 말이 없다(독립 검토 2026-12-05 3차:
+ *    소개 화면 휴대폰 속 예시 대화가 "고치고 공개하는 건 결제한 뒤에 해요"라고 말했다). 같은 문장 안에서 '홈페이지 · 고치고 공개'와
+ *    '결제한 뒤 · 결제 후 · 결제해야 · 결제하면 열려 · 결제가 필요'가 함께 나오면 실패. 판매를 마친 예전 주문을 설명하는 서버 주석은 대상이 아니다(주석 제외).
+ */
+const HOMEPAGE_WORD = /홈페이지|고치고 공개|공개하는 건|편집·공개|수정·공개/;
+const PAY_GATE = /결제한 뒤|결제 후|결제해야|결제하면 열려|결제가 필요|결제하고 (공개|고치)|결제 전에는 (공개|고칠)/;
+function customerSentences(code: string): string[] {
+  const body = stripComments(code);
+  const texts = [...body.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`|>([^<>{}]*[가-힣][^<>{}]*)</g)].map(match => match[1] ?? match[2] ?? match[3] ?? match[4] ?? "");
+  return texts.flatMap(text => text.split(/(?<=[.!?。])\s+|\n/)).filter(sentence => /[가-힣]/.test(sentence));
+}
+function homepagePayGate(code: string): string[] {
+  return customerSentences(code).filter(sentence => HOMEPAGE_WORD.test(sentence) && PAY_GATE.test(sentence)).map(sentence => sentence.trim().slice(0, 90));
+}
+/* 홈페이지가 아닌 결제 상품(도메인 연결) 안내는 '결제가 끝나면 홈페이지 화면에서…'처럼 홈페이지 낱말이 같이 나와도 된다 — 문장에 도메인 낱말이 있으면 뺀다 */
+const isDomainSentence = (sentence: string) => /도메인|www|CNAME|등록기관/.test(sentence);
+rule("h) 검사기 스스로 확인 — 홈페이지를 결제와 묶는 문장을 잡는다", () => {
+  assert.equal(homepagePayGate(`{ ai: ["초안은 먼저 무료로 보고, 고치고 공개하는 건 결제한 뒤에 해요."] }`).length, 1);
+  assert.equal(homepagePayGate(`<p>홈페이지 편집·공개는 결제하면 열려요</p>`).length, 1);
+  assert.equal(homepagePayGate(`const a = "홈페이지는 무료예요. 사업계획서는 결제 후 시작해요";`).length, 0, "다른 문장의 결제는 괜찮다");
+});
+rule("h) app · components · lib 손님 글 — 홈페이지를 결제와 묶지 않는다", () => {
+  const problems = files.filter(path => !isSampleData(path)).flatMap(path => homepagePayGate(readFileSync(join(root, path), "utf8")).filter(sentence => !isDomainSentence(sentence)).map(sentence => `${path}: ${sentence}`));
+  assert.deepEqual(problems, [], "홈페이지는 무료(2026-12-05)");
+  for (const [label, text] of rendered) for (const sentence of text.split(/(?<=[.!?])\s+/)) assert.ok(!(HOMEPAGE_WORD.test(sentence) && PAY_GATE.test(sentence) && !isDomainSentence(sentence)), `${label}: ${sentence}`);
+  const fileFaq = rendered.find(([label]) => label === "FAQ files-homepage")![1];
+  assert.ok(/대화/.test(fileFaq) && !/사업계획서가 완성되면/.test(fileFaq), "홈페이지는 대화를 마치면(계획서 완성 전에도)");
 });
 console.log(`price-single-source: ${checks} rules ok`);
