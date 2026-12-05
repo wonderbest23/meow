@@ -6,7 +6,7 @@ import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
 import { approvalPairs, approvalSite, verbForButton } from "./approval";
-import { PAYMENT_CHECK_FIRST, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
+import { PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
 import { loginSaveAllowed } from "./site-policy";
@@ -233,7 +233,7 @@ export class AgentRun {
       } else if (press.step) await this.stepApproved(press, press.step);
       else if (press.payment && this.payment) {
         // 결제 승인 — 카드에 보인 상품 · 합계 · 예약 조건을 동의한 내용으로 기록하고, 결제 버튼은 손님이 누른다
-        this.payment.agree(press.payment); this.payment.handed(press.payment);
+        this.payment.agree(press.payment); this.payment.handed(press.payment, await this.paymentPage());
         this.history.push({ by: "customer", said: "handed", label });
         this.open({ kind: "browser", reason: "payment", message: `화면에서 '${label}' 버튼을 직접 눌러 주세요` });
       }
@@ -596,7 +596,7 @@ export class AgentRun {
           this.history.push({ by: "agent", action, outcome: "asked", reason: verdict.why });
           if (paid?.kind === "hand") {
             // 이미 동의한 내용 · 맡긴 내용 그대로 — 승인 카드를 다시 띄우지 않는다. 그래도 결제 버튼은 손님이 누른다
-            this.payment!.handed(paid.snapshot);
+            this.payment!.handed(paid.snapshot, { text: observation.text ?? "", url: observation.url });
             this.open({ kind: "browser", reason: "payment", message: paid.message });
             break;
           }
@@ -674,18 +674,22 @@ export class AgentRun {
 
   /* ── 결제 지킴이(payment-guard.ts) ── */
 
+  /** 지금 결제 화면의 글 · 주소 — 못 읽으면 빈 화면(증거 없음 = '모름') */
+  private async paymentPage(): Promise<{ text: string; url: string }> {
+    try { const [read, url] = await Promise.all([this.opts.driver.read(), this.opts.driver.url()]); return { text: read.text ?? "", url }; }
+    catch { return { text: "", url: "" }; }
+  }
+
   /** 결제됐는지 모르는 동안 화면마다 — 확인 번호 · 완료 글이면 확인, '내역 없음'이면 다시 해 볼 수 있다 */
   private paymentWatch(observation: Observation) {
-    const seen = this.payment!.watch(readPaymentScreen(observation));
+    const seen = this.payment!.watch({ text: observation.text ?? "", url: observation.url });
     if (seen === "confirmed") { this.record("system", this.payment!.confirmation ? `결제를 확인했어요 — 확인 번호 ${this.payment!.confirmation}` : "결제를 확인했어요"); this.history.push({ by: "engine", did: "payment", state: "confirmed", note: this.payment!.confirmation ?? "" }); }
     if (seen === "cleared") this.record("system", "결제되지 않은 것을 확인했어요");
   }
 
   /** 손님이 결제 화면을 돌려줬다 — 확인 번호를 보고, 오류면 횟수를 센다(같은 오류 두 번이면 멈춤). 멈췄으면 true */
   private async paymentChecked(): Promise<boolean> {
-    let screen;
-    try { const read = await this.opts.driver.read(); screen = readPaymentScreen(read); } catch { screen = readPaymentScreen({ text: "" }); }
-    const after = this.payment!.afterHandback(screen);
+    const after = this.payment!.afterHandback(await this.paymentPage());
     if (after.kind === "confirmed") {
       this.record("system", after.number ? `결제를 확인했어요 — 확인 번호 ${after.number}` : "결제를 확인했어요");
       this.history.push({ by: "engine", did: "payment", state: "confirmed", note: after.number ?? "" });
@@ -693,7 +697,8 @@ export class AgentRun {
     }
     if (after.kind === "error") {
       if (after.stop) { await this.finish("failed", PAYMENT_TWICE_STOP); return true; }
-      this.record("system", "결제가 되지 않았어요. 한 번 더 같은 오류가 나면 멈출게요");
+      // 오류 글만으로는 결제가 안 됐다고 하지 않는다 — '모름'으로 두고 주문 내역부터(결제 버튼은 '내역 없음'을 본 뒤에만 다시 넘긴다)
+      this.record("system", PAYMENT_ERROR_CHECK);
       this.history.push({ by: "engine", did: "payment", state: "error", note: after.line });
       return false;
     }

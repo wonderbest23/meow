@@ -15,8 +15,9 @@ import type { AgentAction, HistoryItem, Observation, ScreenElement } from "./typ
  *   3) 팁처럼 얼마를 더 낼지는 손님 몫 — 에이전트는 팁 칸을 누르거나 채우지 않는다(손님이 보기에서 고른 값만). 팁 칸이 보이면 '맡긴 내용'이어도 카드로 묻는다
  *   4) 상품 · 시간이 바뀌면 다시 묻는다
  *   5) 무엇을 얼마에 살지 정해 맡겼으면(목표 문장에 상품과 금액) 화면이 그와 같을 때 승인 카드를 다시 띄우지 않는다 — 그래도 결제 버튼은 손님이 누른다
- *   6) 결제 뒤 확인 번호(주문 · 예약 · 승인 번호)를 확인한다. 화면이 끊기거나 확인이 안 되면 결제 버튼을 다시 누르게 하지 않고 결제됐는지 먼저 확인한다
- *   7) 같은 결제 오류가 두 번이면 멈춘다
+ *   6) 결제 뒤 확인 번호(주문 · 예약 · 승인 번호)를 확인한다 — 결제 버튼을 넘기기 직전 화면(글 · 주소)을 찍어 두고, 그 화면에 없던 완료 글 · 확인 번호만 증거로 친다
+ *      (결제 화면에는 결제 전에도 '결제 완료 후 취소 불가' · 미리 매긴 '주문번호'가 있다). 화면이 끊기거나 확인이 안 되면 결제 버튼을 다시 누르게 하지 않고 결제됐는지 먼저 확인한다
+ *   7) 오류 글만으로 '결제 안 됨'이라 하지 않는다 — '모름 → 주문 내역 먼저 확인'(내역 없음을 본 뒤에만 다시). 같은 결제 오류가 두 번이면 멈춘다
  */
 
 /** 켜는 값은 '1' 하나 — 기본 꺼짐. 작업 서버 자체가 운영자 계정에게만 열려 있다(lib/agent/remote/service.ts NOT_OPEN) */
@@ -67,9 +68,30 @@ const TIME_WORDS = /^(?:예약\s*(?:일시|시간|날짜)|방문\s*(?:일시|시
 const TIP_WORDS = /(?<!배달\s?)팁|\btip\b|gratuity|봉사료/i;
 const EXTRA_WORDS = /^(배달\s*팁|팁|봉사료|수수료|서비스\s*요금|배송비|tip|fee|service\s*charge)\s*[:：]?\s*/i;
 const CONFIRM_WORDS = /(?:주문|확인|예약|승인|결제)\s*번호\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9-]{3,23})|(?:order|confirmation)\s*(?:no\.?|number|code|#)\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9-]{3,23})/i;
-const DONE_WORDS = /결제\s*(?:가\s*)?완료|주문\s*(?:이\s*)?완료|예약\s*(?:이\s*)?(?:완료|확정)|payment\s*(?:successful|complete)|thank\s*you\s*for\s*your\s*order/i;
+/** 완료 글 — 조건 · 안내 말('결제 완료 후 취소 불가' · '주문 완료 시 문자 발송')은 완료가 아니다 */
+const DONE_WORDS = /(?:결제\s*(?:가\s*)?완료|주문\s*(?:이\s*)?완료|예약\s*(?:이\s*)?(?:완료|확정))(?!\s*(?:후|시|뒤|전|이후|되면|하면|되시면|하시면|까지))|payment\s*(?:successful|complete)(?!\s*(?:after|when|before))|thank\s*you\s*for\s*your\s*order/i;
 const ERROR_WORDS = /결제\s*(?:에\s*)?(?:실패|오류|에러)|결제가\s*(?:실패|취소)|승인\s*(?:거절|실패)|오류가\s*발생|payment\s*(?:failed|declined|error)|card\s*declined/i;
 const NO_RECORD_WORDS = /(?:주문|결제|예약)\s*내역이\s*없|no\s*(?:orders|payments)\s*(?:yet|found)/i;
+
+/** 결제 버튼을 넘기기 직전 · 돌려받은 화면 — 글과 주소 */
+export type PaymentPage = { text: string; url: string };
+const pageLines = (text: string) => text.split(/\n|(?<=원)\s{2,}/).map(one).filter(Boolean);
+const confirmNumbers = (text: string) => [...text.matchAll(new RegExp(CONFIRM_WORDS.source, "gi"))].map((hit) => (hit[1] ?? hit[2] ?? "").toUpperCase()).filter(Boolean);
+
+/**
+ * 넘기기 전 화면에 없던 결제 증거만 — 완료 글은 그 화면에 없던 줄, 확인 번호는 그 화면에 없던 번호.
+ * 결제 전 화면에 이미 있던 '결제 완료 후 취소 불가' · 미리 매긴 '주문번호 …'는 증거가 아니다(그대로면 '모름 → 내역 먼저')
+ */
+export function freshProof(before: PaymentPage, after: PaymentPage): { completed: boolean; confirmation: string | null } {
+  const seen = new Set(pageLines(before.text));
+  const seenNumbers = new Set(confirmNumbers(before.text));
+  const unchanged = before.url === after.url && one(before.text) === one(after.text);
+  if (unchanged) return { completed: false, confirmation: null };
+  return {
+    completed: pageLines(after.text).some((line) => DONE_WORDS.test(line) && !seen.has(line)),
+    confirmation: confirmNumbers(after.text).find((number) => !seenNumbers.has(number)) ?? null,
+  };
+}
 
 /** 날짜 · 시간을 사람 말로 — '2026-12-24 19:00' 처럼 숫자만인 모양은 '12월 24일 19:00'(숫자 덩어리는 승인 카드가 민감한 값으로 보고 지운다) */
 export function tidyTime(raw: string): string {
@@ -82,7 +104,7 @@ export function tidyTime(raw: string): string {
 /** 결제 화면 읽기 — 드라이버가 읽은 글과 요소에서 */
 export function readPaymentScreen(observation: Pick<Observation, "text" | "elements">): PaymentScreen {
   const text = observation.text ?? "";
-  const lines = text.split(/\n|(?<=원)\s{2,}/).map(one).filter(Boolean);
+  const lines = pageLines(text);
   let total: number | null = null;
   for (const words of TOTAL_WORDS) {
     // 같은 이름이 여러 번이면 마지막 것(화면 아래의 최종 합계)
@@ -168,6 +190,8 @@ export type PaymentDecision =
 export const PAYMENT_HAND_MESSAGE = "승인하신 내용 그대로예요. 결제 버튼은 화면에서 직접 눌러 주세요";
 export const PAYMENT_PRESET_MESSAGE = "맡기신 상품 · 금액 그대로예요. 결제 버튼은 화면에서 직접 눌러 주세요";
 export const PAYMENT_CHECK_FIRST = "결제됐는지 먼저 확인할게요";
+/** 오류 글이 보였다 — 결제 안 됨이 아니라 '모름'. 다시 결제하지 않고 주문 내역부터 */
+export const PAYMENT_ERROR_CHECK = "오류 글이 보였지만 결제됐을 수도 있어요. 다시 결제하지 않고 주문 내역부터 확인할게요";
 export const PAYMENT_TWICE_STOP = "같은 결제 오류가 두 번 나서 멈췄어요. 결제 내역을 직접 확인해 주세요";
 const TIP_NOTE = "팁은 정하지 않았어요. 화면에서 직접 골라 주세요";
 
@@ -182,6 +206,8 @@ export class PaymentGuard {
   consent: PaymentSnapshot | null = null;
   state: "idle" | "handed" | "unknown" | "confirmed" = "idle";
   confirmation: string | null = null;
+  /** 결제 버튼을 넘기기 직전 화면 — 결제 뒤 증거는 이 화면에 없던 것만 */
+  private before: PaymentPage | null = null;
   private readonly errors = new Map<string, number>();
   readonly preset: PaymentPreset | null;
   constructor(goal: string) { this.preset = presetFromGoal(goal); }
@@ -216,30 +242,34 @@ export class PaymentGuard {
 
   /** 손님이 승인 카드에서 승인했다 — 그 내용을 기록한다 */
   agree(snapshot: PaymentSnapshot) { this.consent = { total: snapshot.total, items: [...snapshot.items], time: snapshot.time }; }
-  /** 결제 버튼을 손님에게 넘겼다(맡긴 내용이면 그것이 동의) */
-  handed(snapshot: PaymentSnapshot) { if (!this.consent) this.agree(snapshot); this.state = "handed"; }
+  /** 결제 버튼을 손님에게 넘겼다(맡긴 내용이면 그것이 동의) — 넘기기 직전 화면(글 · 주소)을 찍어 둔다 */
+  handed(snapshot: PaymentSnapshot, page: PaymentPage) { if (!this.consent) this.agree(snapshot); this.state = "handed"; this.before = { text: page.text, url: page.url }; }
 
-  /** 손님이 결제 화면을 돌려줬다 — 확인 번호 · 완료 글이면 확인, 오류 글이면 횟수(같은 오류 두 번이면 멈춤), 아니면 '결제됐는지 모름' */
-  afterHandback(screen: PaymentScreen): PaymentAfter {
+  /**
+   * 손님이 결제 화면을 돌려줬다 — 넘기기 전 화면에 없던 확인 번호 · 완료 글이면 확인.
+   * 오류 글은 '결제 안 됨'의 증거가 아니다(결제는 됐는데 그 뒤 화면이 오류일 수 있다) — '모름'으로 두고 주문 내역부터 보게 한다. 같은 오류 두 번이면 멈춤
+   */
+  afterHandback(page: PaymentPage): PaymentAfter {
     if (this.state !== "handed") return { kind: "unknown" };
-    if (screen.confirmation || screen.completed) { this.state = "confirmed"; this.confirmation = screen.confirmation; return { kind: "confirmed", number: screen.confirmation }; }
-    if (screen.error) {
-      const key = screen.error.replace(/[\d\s]/g, "");
+    const proof = freshProof(this.before ?? { text: "", url: "" }, page);
+    if (proof.confirmation || proof.completed) { this.state = "confirmed"; this.confirmation = proof.confirmation; return { kind: "confirmed", number: proof.confirmation }; }
+    this.state = "unknown";
+    const error = readPaymentScreen({ text: page.text }).error;
+    if (error) {
+      const key = error.replace(/[\d\s]/g, "");
       const count = (this.errors.get(key) ?? 0) + 1;
       this.errors.set(key, count);
-      // 오류가 화면에 보이면 결제가 되지 않은 것 — 다시 해 볼 수 있다(같은 오류 두 번째면 멈춘다)
-      this.state = "idle";
-      return { kind: "error", line: screen.error, stop: count >= 2 };
+      return { kind: "error", line: error, stop: count >= 2 };
     }
-    this.state = "unknown";
     return { kind: "unknown" };
   }
 
-  /** 결제됐는지 모를 때 화면마다 — 확인 번호 · 완료 글이 보이면 확인, '내역 없음'이면 결제되지 않은 것(다시 해 볼 수 있다) */
-  watch(screen: PaymentScreen): "confirmed" | "cleared" | null {
+  /** 결제됐는지 모를 때 화면마다 — 넘기기 전 화면에 없던 확인 번호 · 완료 글이면 확인, '내역 없음'이면 결제되지 않은 것(그때만 다시 해 볼 수 있다) */
+  watch(page: PaymentPage): "confirmed" | "cleared" | null {
     if (this.state !== "unknown") return null;
-    if (screen.confirmation || screen.completed) { this.state = "confirmed"; this.confirmation = screen.confirmation; return "confirmed"; }
-    if (screen.noRecord) { this.state = "idle"; return "cleared"; }
+    const proof = freshProof(this.before ?? { text: "", url: "" }, page);
+    if (proof.confirmation || proof.completed) { this.state = "confirmed"; this.confirmation = proof.confirmation; return "confirmed"; }
+    if (readPaymentScreen({ text: page.text }).noRecord) { this.state = "idle"; return "cleared"; }
     return null;
   }
 }

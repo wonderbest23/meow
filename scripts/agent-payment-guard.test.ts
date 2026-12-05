@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cleanApprovalPairs } from "../lib/agent/run/approval";
-import { diffLine, PAYMENT_CHECK_FIRST, PAYMENT_PRESET_MESSAGE, PAYMENT_TWICE_STOP, PaymentGuard, paymentPairs, parseWon, presetFromGoal, readPaymentScreen, readPaymentSwitch, tipBlock } from "../lib/agent/run/payment-guard";
+import { diffLine, freshProof, PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_PRESET_MESSAGE, PAYMENT_TWICE_STOP, PaymentGuard, paymentPairs, parseWon, presetFromGoal, readPaymentScreen, readPaymentSwitch, tipBlock } from "../lib/agent/run/payment-guard";
 import { AgentRun } from "../lib/agent/run/runner";
 import type { AgentAction, Brain, HistoryItem, Observation } from "../lib/agent/run/types";
 import { FakeWeb } from "./agent-general-fake";
@@ -15,6 +15,7 @@ import { FakeWeb } from "./agent-general-fake";
  *   5) 무엇을 얼마에 살지 정해 맡겼으면 같은 내용은 다시 안 묻는다(그래도 결제 버튼은 손님)
  *   6) 결제 뒤 확인 번호 · 화면이 끊기면 재결제 막고 먼저 확인 · 같은 오류 두 번이면 멈춤
  *   7) 스위치 기본 꺼짐 — 꺼지면 예전 그대로
+ *   8) 결제 뒤 증거는 넘기기 직전 화면에 없던 완료 글 · 확인 번호만 — 오류 글만으로 '결제 안 됨'이라 하지 않는다('모름 → 내역 먼저')
  * 진짜 결제 · 카드 입력 0 — 가짜 웹(FakeWeb)과 정해 둔 두뇌로만 돈다. 실제 AI 0원.
  */
 const failures: string[] = [];
@@ -24,19 +25,22 @@ async function rule(name: string, body: () => Promise<void> | void) {
 }
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-const SHOP = "https://shop.example/", CHECKOUT = `${SHOP}checkout`, DONE = `${SHOP}done`;
+const SHOP = "https://shop.example/", CHECKOUT = `${SHOP}checkout`, DONE = `${SHOP}done`, ORDERS = `${SHOP}orders`;
 const checkoutText = (total: string, extra = "") => `주문서\n상품: 아메리카노 2잔\n${extra}합계 ${total}`;
 function shop(total = "25,000원", more: Array<{ label: string; kind?: "button" | "select" | "input" }> = []) {
   return new FakeWeb({
     [CHECKOUT]: { text: checkoutText(total), elements: [...more, { label: "결제하기", to: DONE }] },
     [DONE]: { text: "결제 완료\n주문번호: A1B2C3" },
+    [ORDERS]: { text: "주문 내역이 없습니다" },
   });
 }
-/** 결제 화면에서 결제 버튼만 누르려는 두뇌 — 확인 번호가 보이면 끝 */
-function payBrain(web: FakeWeb, seen: HistoryItem[][] = []): Brain {
+/** 결제 화면에서 결제 버튼만 누르려는 두뇌 — 확인 번호가 보이면 끝. checkOrders 면 '결제됐는지 모름'을 들으면 주문 내역부터 연다 */
+function payBrain(web: FakeWeb, seen: HistoryItem[][] = [], checkOrders = false): Brain {
   return { async next(input) {
     seen.push(JSON.parse(JSON.stringify(input.history)) as HistoryItem[]);
     if (input.observation.url === "about:blank") return { kind: "navigate", url: CHECKOUT };
+    const last = input.history[input.history.length - 1];
+    if (checkOrders && last?.by === "engine" && last.did === "payment" && last.state !== "confirmed") return { kind: "navigate", url: ORDERS };
     if (/주문번호/.test(input.observation.text ?? "")) return { kind: "done", summary: "주문했어요" };
     if (!/결제하기/.test(JSON.stringify(input.observation.elements ?? []))) return { kind: "navigate", url: CHECKOUT };
     return { kind: "click", ...web.spot("결제하기") } as AgentAction;
@@ -94,9 +98,9 @@ async function main() {
     assert.equal(diffLine(25000, 31000), "6,000원 늘었어요");
     assert.equal(guard.decide(readPaymentScreen(obs(checkoutText("25,000원")))).kind, "hand", "같은 내용이면 카드를 다시 띄우지 않는다");
 
-    // 엔진: 승인 → 결제 실패 → 금액이 늘어난 화면 → 차이 먼저 묻는 승인 카드
+    // 엔진: 승인 → 결제 실패 글 → (모름) 주문 내역 '없음' 확인 → 금액이 늘어난 화면 → 차이 먼저 묻는 승인 카드
     const web = shop();
-    const run = runOf(web, "카페에서 커피 사기");
+    const run = runOf(web, "카페에서 커피 사기", true, payBrain(web, [], true));
     let state = await run.start();
     await run.answer(state.request!.id, { action: "approve" });
     web.pages[CHECKOUT].text = `결제 실패: 카드 승인 거절\n${checkoutText("31,000원", "수수료 6,000원\n")}`;
@@ -177,24 +181,27 @@ async function main() {
     const guard = new PaymentGuard("커피 사기");
     const ask = guard.decide(readPaymentScreen(obs(checkoutText("25,000원"))));
     if (ask.kind !== "ask") throw new Error("처음은 묻는다");
-    guard.agree(ask.snapshot); guard.handed(ask.snapshot);
-    assert.equal(guard.afterHandback(readPaymentScreen(obs(""))).kind, "unknown");
+    const checkoutPage = { text: checkoutText("25,000원"), url: CHECKOUT };
+    guard.agree(ask.snapshot); guard.handed(ask.snapshot, checkoutPage);
+    assert.equal(guard.afterHandback({ text: "", url: CHECKOUT }).kind, "unknown");
     assert.equal(guard.decide(readPaymentScreen(obs(checkoutText("25,000원")))).kind, "check_first");
-    assert.equal(guard.watch(readPaymentScreen(obs("주문 내역이 없습니다"))), "cleared");
+    assert.equal(guard.watch({ text: "주문 내역이 없습니다", url: ORDERS }), "cleared");
     assert.equal(guard.decide(readPaymentScreen(obs(checkoutText("25,000원")))).kind, "hand");
-    guard.handed(ask.snapshot);
-    assert.deepEqual(guard.afterHandback(readPaymentScreen(obs("결제 완료\n주문번호: Z9Y8X7"))), { kind: "confirmed", number: "Z9Y8X7" });
+    guard.handed(ask.snapshot, checkoutPage);
+    assert.deepEqual(guard.afterHandback({ text: "결제 완료\n주문번호: Z9Y8X7", url: DONE }), { kind: "confirmed", number: "Z9Y8X7" });
     assert.equal(guard.decide(readPaymentScreen(obs(checkoutText("25,000원")))).kind, "check_first", "확인된 결제와 같은 내용은 두 번 결제하지 않는다");
 
-    // 같은 오류 두 번 → 멈춤
+    // 같은 오류 두 번 → 멈춤(첫 오류 뒤에는 주문 내역 '없음'을 본 다음에만 결제 화면을 다시 넘긴다)
     const web2 = shop();
-    const run2 = runOf(web2, "카페에서 커피 사기");
+    const run2 = runOf(web2, "카페에서 커피 사기", true, payBrain(web2, [], true));
     state = await run2.start();
     await run2.answer(state.request!.id, { action: "approve" });
     web2.pages[CHECKOUT].text = `결제 실패: 카드 승인 거절\n${checkoutText("25,000원")}`;
     await run2.answer(run2.state.request!.id, { action: "done" });
     state = run2.state;
-    assert.equal(state.request?.kind, "browser", "첫 오류 뒤 같은 내용 — 카드 없이 결제 화면만 다시 넘긴다");
+    assert.ok(state.steps.some((step) => step.text === PAYMENT_ERROR_CHECK), "오류 글 = '모름 → 내역 먼저'");
+    assert.ok(web2.reads.some((item) => item.url === ORDERS), "다시 넘기기 전에 주문 내역을 봤다");
+    assert.equal(state.request?.kind, "browser", "내역 없음을 본 뒤 같은 내용 — 카드 없이 결제 화면만 다시 넘긴다");
     await run2.answer(state.request!.id, { action: "done" });
     state = run2.state;
     assert.equal(state.status, "failed"); assert.equal(state.ended, PAYMENT_TWICE_STOP);
@@ -212,6 +219,43 @@ async function main() {
     assert.match(core, /this\.deps\.paymentGuard \? \{ payment: true \}/);
     assert.match(main, /readPaymentSwitch\(env\) \? \{ paymentGuard: true \}/);
     assert.match(readme, /AGENT_PAYMENT_GUARD=1/);
+  });
+
+  await rule("8) 결제 뒤 증거는 넘기기 직전 화면에 없던 완료 글 · 확인 번호만 — 결제 전 '결제 완료 후 취소 불가' · 미리 매긴 주문번호는 아니다 · 오류 글만으로 '안 됨'이 아니다", async () => {
+    const before = { text: "주문서\n주문번호: ORD-20261205-01\n상품: 아메리카노 2잔\n합계 25,000원\n결제 완료 후 취소 불가", url: CHECKOUT };
+    assert.equal(readPaymentScreen(obs("결제 완료 후 취소 불가")).completed, false, "조건 · 안내 말은 완료가 아니다");
+    assert.equal(readPaymentScreen(obs("주문 완료 시 문자를 보내 드려요")).completed, false);
+    assert.deepEqual(freshProof(before, before), { completed: false, confirmation: null }, "넘기기 전 그대로인 화면에는 증거가 없다");
+    assert.deepEqual(freshProof(before, { text: `${before.text}\n잠시만 기다려 주세요`, url: CHECKOUT }), { completed: false, confirmation: null }, "원래 있던 줄 · 번호는 증거가 아니다");
+    assert.deepEqual(freshProof(before, { text: "결제가 완료되었습니다\n주문번호: ORD-20261205-01", url: DONE }), { completed: true, confirmation: null }, "새 완료 글은 증거 — 미리 매긴 번호는 확인 번호가 아니다");
+    assert.deepEqual(freshProof(before, { text: `${before.text}\n승인번호: 77881234`, url: CHECKOUT }), { completed: false, confirmation: "77881234" }, "새 번호는 증거");
+
+    const start = () => { const guard = new PaymentGuard("커피 사기"); const ask = guard.decide(readPaymentScreen(obs(before.text))); if (ask.kind !== "ask") throw new Error("처음은 묻는다"); guard.agree(ask.snapshot); guard.handed(ask.snapshot, before); return guard; };
+    const same = start();
+    assert.deepEqual(same.afterHandback(before), { kind: "unknown" }, "결제 전에 있던 '결제 완료' · '주문번호'로 결제됐다고 하지 않는다");
+    assert.equal(same.decide(readPaymentScreen(obs(before.text))).kind, "check_first");
+    assert.equal(same.watch({ text: `${before.text}\n`, url: CHECKOUT }), null, "지켜보는 동안에도 원래 있던 글은 증거가 아니다");
+
+    const error = start();
+    const after = error.afterHandback({ text: `결제 오류가 발생했습니다\n${before.text}`, url: CHECKOUT });
+    assert.equal(after.kind, "error");
+    assert.equal(error.state, "unknown", "오류 글만으로 '결제 안 됨'이 아니다 — 모름");
+    assert.equal(error.decide(readPaymentScreen(obs(before.text))).kind, "check_first", "오류 뒤 결제 버튼을 바로 다시 넘기지 않는다(두 번 결제 막기)");
+    assert.equal(error.watch({ text: "주문 내역이 없습니다", url: ORDERS }), "cleared");
+    assert.equal(error.decide(readPaymentScreen(obs(before.text))).kind, "hand", "내역 없음을 본 뒤에만 다시");
+
+    // 엔진: 결제 화면에 미리 '주문번호 · 결제 완료 후 취소 불가'가 있고 손님이 결제하지 않고 돌려줬다 → 확인 번호로 끝내지 않는다
+    const web = new FakeWeb({ [CHECKOUT]: { text: before.text, elements: [{ label: "결제하기", to: DONE }] }, [DONE]: { text: "결제 완료\n주문번호: A1B2C3" } });
+    const clickPay: Brain = { async next(input) { if (input.observation.url === "about:blank") return { kind: "navigate", url: CHECKOUT }; if (input.observation.url === DONE) return { kind: "done", summary: "주문했어요" }; return { kind: "click", ...web.spot("결제하기") } as AgentAction; } };
+    const run = runOf(web, "카페에서 커피 사기", true, clickPay);
+    const card = (await run.start()).request!;
+    await run.answer(card.id, { action: "approve" });
+    await run.answer(run.state.request!.id, { action: "done" });
+    const state = run.state;
+    assert.notEqual(state.status, "done", "결제 증거 없이 끝내지 않는다");
+    assert.notEqual(state.result?.value, "ORD-20261205-01");
+    assert.ok(state.steps.some((step) => step.text === PAYMENT_CHECK_FIRST));
+    assert.equal(state.requests!.filter((item) => item.kind === "browser").length, 1, "결제 화면을 두 번 넘기지 않았다");
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 실패`); process.exit(1); }
