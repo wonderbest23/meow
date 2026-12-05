@@ -101,7 +101,7 @@ async function main() {
     for (const env of [{ AGENT_RUNNER_KEY: "short-MARK-key", ANTHROPIC_API_KEY: CLAUDE_KEY }, { AGENT_RUNNER_KEY: KEY }, { ...BASE_ENV, AGENT_BRAIN: "scripted" }]) assert.ok(!/MARK/.test(refuse(env).join()), "까닭에 값이 없다");
     const ok = readConfig(BASE_ENV);
     assert.ok(ok.ok);
-    assert.deepEqual({ ...ok.config, runnerKey: "" }, { runnerKey: "", allowedOrigins: [ORIGIN, "https://app.oneulstart.com"], maxConcurrent: 2, handoffTimeoutMs: 30 * 60_000, runMaxMs: 25 * 60_000, runMaxSteps: 45, runUsd: 1, dailyUsd: 5, dailyRuns: 10, summaryTtlMs: 24 * 3_600_000, brain: "claude", verify: false, selfHosts: [], port: 18311, host: "127.0.0.1" }, "기본 상한");
+    assert.deepEqual({ ...ok.config, runnerKey: "" }, { runnerKey: "", allowedOrigins: [ORIGIN, "https://app.oneulstart.com"], maxConcurrent: 2, handoffTimeoutMs: 30 * 60_000, runMaxMs: 25 * 60_000, runMaxSteps: 45, runUsd: 1, dailyUsd: 5, dailyRuns: 10, ownerDailyUsd: 2, ownerDailyRuns: 5, summaryTtlMs: 24 * 3_600_000, brain: "claude", verify: false, selfHosts: [], port: 18311, host: "127.0.0.1" }, "기본 상한");
     assert.ok(ok.warnings.some((text) => /AGENT_VAULT_KEY/.test(text)), "금고 열쇠가 없으면 금고만 끈다고 알린다(시작은 한다)");
     const verify = readConfig({ AGENT_RUNNER_KEY: KEY, AGENT_BRAIN: "scripted", [VERIFY_ENV]: "1" });
     assert.ok(verify.ok && verify.config.brain === "scripted" && verify.config.verify && verify.warnings.some((text) => /검증 전용/.test(text)), "검증 스위치는 켜지면 경고한다");
@@ -215,7 +215,7 @@ async function main() {
   // ── 4) 상한
   {
     // 손님당 1개 · 동시 실행 2개
-    const h = harness({ AGENT_DAILY_RUN_LIMIT: "3" });
+    const h = harness({ AGENT_GLOBAL_DAILY_RUN_LIMIT: "3" });
     const first = String((await h.start(OWNER_A)).json.runId);
     const again = await h.start(OWNER_A);
     assert.equal(again.status, 409); assert.deepEqual(again.body, { reason: "owner_active", runId: first }, "같은 손님은 돌고 있는 작업을 돌려받는다");
@@ -244,7 +244,7 @@ async function main() {
     const thirdRun = await h.start(OWNER_C);
     assert.equal(thirdRun.status, 200);
     const over = await h.start(OWNER_A);
-    assert.equal(over.status, 429); assert.deepEqual(over.body, { reason: "daily_limit" });
+    assert.equal(over.status, 429); assert.deepEqual(over.body, { reason: "server_limit" }, "서버 전체 하루 횟수 — 손님 A 는 1번만 썼어도 거절(서버 한도)");
     assert.equal(h.sites.length, 3, "하루 상한에 걸리면 브라우저를 열지 않는다");
     // 한국 자정이 지나면 새로 센다
     assert.equal(kstDay(Date.parse("2026-12-03T14:59:59Z")), "2026-12-03"); assert.equal(kstDay(Date.parse("2026-12-03T15:00:00Z")), "2026-12-04"); assert.equal(kstDay(Date.parse("2026-12-31T15:00:00Z")), "2027-01-01");
@@ -256,10 +256,10 @@ async function main() {
   }
   {
     // 하루 금액 — 장부에 이미 쓴 돈이 상한에 닿았으면 시작하지 않는다
-    const h = harness({ AGENT_DAILY_USD_LIMIT: "5" });
+    const h = harness({ AGENT_GLOBAL_DAILY_USD_LIMIT: "5" });
     const spent: Ledger = { version: 1, totalUsd: 4.99, runs: [] };
     h.ledgers.set(kstDay(START), memoryLedger(spent));
-    assert.deepEqual((await h.start(OWNER_A)).body, { reason: "daily_limit" });
+    assert.deepEqual((await h.start(OWNER_A)).body, { reason: "server_limit" }, "서버 전체 하루 금액");
     assert.equal(h.sites.length, 0);
     keep(h);
 
