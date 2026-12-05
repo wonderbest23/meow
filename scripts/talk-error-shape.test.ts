@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { NOTICE_TABLE, runStatusRow, type NoticeRow } from "../lib/notice/table";
 import { readFileSync } from "node:fs";
 import { TALK_MESSAGES } from "../lib/talk/protocol";
 import { dailyLimitLine } from "../lib/talk/limits";
@@ -48,9 +49,11 @@ for (const key of NOTICE_KEYS) assert.ok(NOTICE_TONE[key], `${key}: 색이 정�
 assert.ok(NOTICE_KEYS.filter((key) => key.startsWith("need_")).every((key) => NOTICE_TONE[key].tone === "attention" && NOTICE_TONE[key].action === "확인하기"), "사람 차례 = 눈에 띄는 색 + [확인하기]");
 assert.equal(NOTICE_TONE.failed.tone, "warning"); assert.equal(NOTICE_TONE.done.tone, "plain"); assert.equal(NOTICE_TONE.running.tone, "plain");
 const card = readFileSync(new URL("../components/agent-run-card.tsx", import.meta.url), "utf8");
-const labels = card.match(/const STATUS_LABEL: Record<RunState\["status"\], string> = \{([^}]*)\}/)?.[1] ?? "";
+// 화면 카드 이름표 = 알림 자료 표(lib/notice/table.ts)의 같은 줄 badge — 카드는 runStatusBadge 로만 읽는다
+assert.match(card, /runStatusBadge\(status\)/, "화면 카드 이름표는 알림 자료 표에서");
 for (const status of ["running", "needs_human", "done", "failed", "stopped"]) {
-  assert.ok(new RegExp(`\\b${status}:`).test(labels), `화면 카드 이름표에 ${status}`);
+  const row: NoticeRow = NOTICE_TABLE[runStatusRow(status)];
+  assert.ok(row.badge && runStatusRow(status) === (status === "needs_human" ? "need_takeover" : status), `화면 카드 이름표에 ${status}`);
   assert.ok(NOTICE_KEYS.some((key) => key === status || (status === "needs_human" && key.startsWith("need_"))), `알림 key 표에 ${status}`);
 }
 const core = readFileSync(new URL("../scripts/agent-runner/remote/core.ts", import.meta.url), "utf8");

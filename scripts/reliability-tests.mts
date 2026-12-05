@@ -112,6 +112,7 @@ suites.push("voice-core", "talk-voice-phone");
 suites.push("voice-call-screen", "room-mute");
 suites.push("talk-builtin-tools");
 suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
+suites.push("notice-table"); // 알림 자료 표 한 곳 · 틀 셋 · 기본 줄 · 손님 차례 단추 · 앱 밖 연결 자리(스위치 꺼짐)
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
 suites.push("usage-period");
 suites.push("talk-daily-limit"); // 대화 하루 한도 — 새벽 4시 창 · 꼭 N 번 · 띠 단추 · 새 표 하나(TALK_DAILY_LIMIT_ENABLED 기본 꺼짐)
