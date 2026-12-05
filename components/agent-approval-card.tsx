@@ -13,10 +13,10 @@ import styles from "./agent-approval-card.module.css";
  *     단추     반반 · 사이 8 · 높이 48 알약. 왼쪽 '취소'(옅은 회색 바탕 · 빨간 글자 · 보통 굵기 17) · 오른쪽 동사 한 단어(검정 바탕 · 흰 글자 굵게 17)
  *   질문은 카드 안이 아니라 카드 **다음** 말풍선(questionClassName — 대화의 AI 답 모양).
  *   상태 알약('답 기다리는 중') · '화면 보기' 글자 단추 · 파란 테두리는 없다.
- *   답한 뒤: 카드 바탕이 옅은 회색, 고른 단추는 흰 바탕 + '✓', 안 고른 단추는 짙은 회색 바탕 흰 글자 — 둘 다 더는 못 누른다(내용은 접히지 않고 그대로).
+ *   답한 뒤: 카드 바탕이 옅은 회색, 고른 단추에 '✓'. 실행 단추는 늘 짙은 회색 바탕 흰 글자, [취소]는 골랐으면 옅은 빨강 · 안 골랐으면 흰 바탕 빨간 글자(명세 10 §12-25) — 둘 다 더는 못 누른다(내용은 접히지 않고 그대로).
  *   손님 말풍선은 부르는 쪽(대화 화면)이 자동으로 하나 더한다(approval.ts approvalSaid).
  * 이름–값은 그리기 전에 한 번 더 거른다(cleanApprovalPairs — 비밀번호 · 인증번호 · 카드 모양 값은 보이지 않는다). 작업 서버가 손님 기기로 바로 보내는 상태에도 같은 둑.
- * 실측이 없는 것(고른 쪽이 실행 단추일 때의 글자색 · 썸네일을 눌렀을 때 · 카드가 여럿일 때 · 만료)은 새로 짓지 않았다.
+ * 실측이 없는 것(썸네일을 눌렀을 때 · 카드가 여럿일 때 · 만료)은 새로 짓지 않았다.
  */
 export type ApprovalChoice = "approve" | "decline";
 export type ApprovalView = { title: string; emoji?: string; site?: string; thumb?: string; pairs?: ApprovalPair[]; verb: string; question: string };
@@ -35,7 +35,10 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
   const [sent, setSent] = useState<ApprovalChoice | null>(null);
   const [why, setWhy] = useState("");
   const chosen = given ?? sent;
-  const rows = [...cleanApprovalPairs(view.pairs), approvalStatusPair(view.verb)];
+  // '상태 · ○○ 전 대기 중' 줄 — 거절한 뒤에만 있다(12-9-b — registry doc10/12-9/pairs.statusText · statusPairAfterDecline '있음').
+  // 답하기 전(12-25-a)과 승인한 뒤(12-25-b)에는 없다 — registry doc10/12-25/pairs.statusPair '없음'
+  const pairs = cleanApprovalPairs(view.pairs);
+  const rows = chosen === "decline" ? [...pairs, approvalStatusPair(view.verb)] : pairs;
 
   async function answer(choice: ApprovalChoice) {
     if (chosen || !onAnswer) return;
@@ -55,6 +58,7 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
       {view.site && <p className={styles.site} data-agent-approval-site="">{view.site}</p>}
       <div className={styles.body}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
+        {/* 답한 뒤에도 썸네일은 그대로(12-25-a · b · c 썸네일 안 밝기가 같다 — registry doc10/12-25/thumbnail.afterTap) */}
         {view.thumb && <img className={styles.thumb} src={view.thumb} alt="입력된 화면" width={94} height={94} draggable={false} data-agent-approval-thumb="" />}
         <dl className={styles.pairs} data-agent-approval-pairs="">
           {rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd>{row.value}</dd></div>)}

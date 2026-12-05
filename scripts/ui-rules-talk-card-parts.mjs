@@ -1,7 +1,8 @@
+import { mv } from "../lib/measured/index.mjs";
 /*
  * 화면 규칙 ⑰ — 대화 카드 안 단추는 참고 앱에서 잰 부품만(2026-12-04 사장님: "스스로 추측하거나 임의로 하지 말고 그대로 학습해").
  * 확인 화면 /dev/talk-cards(합성 미리보기 전용)의 모든 카드 · 칩 단추를 getComputedStyle 로 재서, 아래 잰 모양 중 하나와 같아야 한다.
- *   승인 카드 단추(명세 09 §5-1)   44 알약 — 실행 #000/#FFF 굵게 · 거절 #F4F4F4/#DB1A1D 보통 · 답한 뒤 고른 쪽 #F9F9F9 · 안 고른 쪽 #7A7A7A/#F9F9F9
+ *   승인 카드 단추(명세 09 §5-1)   44 알약 — 실행 #000/#FFF 굵게 · 거절 #F4F4F4/#DB1A1D 보통 · 답한 뒤 실행 #7A7A7A/#F9F9F9 · 고른 [취소] #F9F9F9 · 안 고른 [취소] 흰/#DB1A1D(명세 10 §12-25)
  *   서버 브라우저 카드 [열기](§4-3) 42 알약 · #000/#FFF 굵게 · 16
  *   선택지 줄(§4-2)                흰 줄 40 이상 · r14 · 16
  *   둘러보기 칩(§2-4)              32 알약 · #F4F4F4/#000 · 15 · 500(앱 코드 typeCapsuleLabel)
@@ -11,14 +12,19 @@
  * 그리고: 단추에 그라데이션 바탕이 없다 · '사업계획서 만들기' 카드는 승인 카드 모양(흰 r28 · [취소] 왼쪽 · 끝 줄 '상태' · 질문은 다음 말풍선) · 칩 사이 8 · 375 · 412px 가로 넘침 없음.
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
  */
+/** 실측 표의 #RRGGBB → 화면에서 잰 rgb(r,g,b) 꼴 */
+const rgbOf = (id) => { const n = parseInt(String(mv(id)).slice(1), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 잰 단추 모양 — 이름: 맞는지 보는 함수 */
 const PROFILES = {
-  "승인 카드 실행": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 44 && b.pill,
-  "승인 카드 거절": (b) => b.bg === "rgb(244,244,244)" && b.color === "rgb(219,26,29)" && b.weight === 400 && b.height === 44 && b.pill,
-  "승인 카드 답한 뒤 고른 쪽": (b) => b.bg === "rgb(249,249,249)" && b.height === 44 && b.pill && b.text.startsWith("✓"),
-  "승인 카드 답한 뒤 안 고른 쪽": (b) => b.bg === "rgb(122,122,122)" && b.color === "rgb(249,249,249)" && b.height === 44 && b.pill,
+  /* 승인 카드 단추 — 색 · 높이 · 굵기는 실측 표(lib/measured/registry.json)에서 읽는다 */
+  "승인 카드 실행": (b) => b.bg === rgbOf("doc09/5-1/runButton.background") && b.color === rgbOf("doc09/5-1/runButton.color") && b.weight >= 700 && b.height === mv("doc09/5-1/buttons.height") && b.pill,
+  "승인 카드 거절": (b) => b.bg === rgbOf("doc09/5-1/rejectButton.background") && b.color === rgbOf("doc09/5-1/rejectButton.color") && b.weight === mv("doc09/3/rejectButton.weight") && b.height === mv("doc09/5-1/buttons.height") && b.pill,
+  /* 답한 뒤 — 색은 단추 역할로(명세 10 §12-25 · 09 §5-1): 실행은 고르든 안 고르든 #7A7A7A · #F9F9F9, [취소]는 골랐으면 #F9F9F9 · ✓, 안 골랐으면 흰 바탕 · #DB1A1D */
+  "승인 카드 답한 뒤 고른 [취소]": (b) => b.bg === rgbOf("doc09/5-1/answeredChosen.background") && b.height === mv("doc09/5-1/buttons.height") && b.pill && b.text.startsWith("✓"),
+  "승인 카드 답한 뒤 실행": (b) => b.bg === rgbOf("doc10/12-25/chosenButton.background") && b.color === rgbOf("doc10/12-25/chosenButton.text") && b.height === mv("doc09/5-1/buttons.height") && b.pill,
+  "승인 카드 답한 뒤 안 고른 [취소]": (b) => b.bg === rgbOf("doc10/12-25/unchosenButton.background") && b.color === rgbOf("doc10/12-25/unchosenButton.text") && b.weight === mv("doc09/3/rejectButton.weight") && b.height === mv("doc09/5-1/buttons.height") && b.pill && !b.text.startsWith("✓"),
   "서버 브라우저 카드 [열기]": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 42 && b.size === "16px" && b.pill,
   "선택지 줄": (b) => b.choiceRow && b.height >= 40 && b.radius === 14 && b.size === "16px",
   "만료 알약 안 [다시 열기]": (b) => b.inExpired && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.weight >= 700 && b.size === "16px",
@@ -72,7 +78,8 @@ export async function talkCardParts(page, base, width, mobile, violations) {
     const { plan } = found;
     if (plan.radius !== "28px" || plan.bg !== "rgb(255,255,255)") violations.push(`${where} · 사업계획서 만들기: 승인 카드 틀(흰 · r28)이 아니에요 — ${plan.bg} · ${plan.radius}`);
     if (!plan.order || plan.no !== "취소") violations.push(`${where} · 사업계획서 만들기: [취소]가 왼쪽 · 실행이 오른쪽이 아니에요`);
-    if (!/상태만들기 전 대기 중 \(아직 만들지 않았어요\)/.test(plan.text)) violations.push(`${where} · 사업계획서 만들기: 끝 줄 '상태'가 없어요`);
+    // 답하기 전 카드의 끝 줄 '상태'(12-9 — 승인하면 빠지는 줄은 승인 카드 ⑪이 본다: 12-25 doc10/12-25/pairs.statusPair '없음')
+    if (!/상태만들기 전 대기 중/.test(plan.text) || /대기 중 \(/.test(plan.text)) violations.push(`${where} · 사업계획서 만들기(답하기 전): 끝 줄 '상태'가 없어요`);
     if (!plan.question) violations.push(`${where} · 사업계획서 만들기: 질문이 카드 다음 말풍선이 아니에요`);
     if (!found.chipGaps.length || found.chipGaps.some((gap) => Math.abs(gap - 8) > 0.5)) violations.push(`${where} · 칩 사이 ${JSON.stringify(found.chipGaps)} ≠ 8px`);
     if (found.scroll > at) violations.push(`${where} · 가로 넘침(문서 폭 ${found.scroll}px)`);

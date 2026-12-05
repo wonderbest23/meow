@@ -47,7 +47,8 @@ export class FakeSite implements BrowserDriver {
   private elements(): ScreenElement[] {
     const out: ScreenElement[] = [];
     let y = 20;
-    const add = (el: Omit<ScreenElement, "rect">) => { out.push({ ...el, rect: { x: 20, y, w: 300, h: 40 } }); y += 60; };
+    // 링크는 진짜 화면 읽기(READ_SCRIPT)처럼 보통 링크(nav — a[href] · 누르기 처리 없음)로 읽힌다
+    const add = (el: Omit<ScreenElement, "rect">) => { out.push({ ...el, ...(el.kind === "link" ? { nav: true } : {}), rect: { x: 20, y, w: 300, h: 40 } }); y += 60; };
     if (this.page === "login") {
       add({ label: "아이디", kind: "input", inputType: "text", name: "user", value: this.values.get("아이디") ?? "" });
       add({ label: "비밀번호", kind: "input", inputType: "password", name: "pw", value: "" });
@@ -128,7 +129,7 @@ export class FakeSite implements BrowserDriver {
   async read(): Promise<ScreenRead> { return this.snapshot(this.elements().filter((el) => !el.offscreen)); }
   private snapshot(elements: ScreenElement[]): ScreenRead {
     const text = this.page === "login" ? `로그인 ${this.site.captcha ? "보안문자를 입력하세요" : ""}` : this.page === "simple" ? "간편인증 정보를 입력하세요" : this.page === "wait" ? "휴대폰 앱에서 인증을 완료한 뒤 인증 완료를 눌러 주세요" : this.page === "form" ? "신청서" : this.page === "done" ? `접수되었습니다. 접수 번호: ${this.site.receipt ?? "R-20261203-0001"}` : "";
-    return { text, elements, focused: this.focusedLabel ? elements.findIndex((el) => el.label === this.focusedLabel) : null };
+    return { text, elements, focused: this.focusedLabel ? elements.findIndex((el) => el.label === this.focusedLabel) : null, net: { guard: true } }; // 가짜 화면은 아무것도 사이트로 보내지 않는다 — 누르기 그물이 선 것과 같다
   }
   async human(input: HumanInput) {
     if (input.type === "tap") this.act("human", input.x, input.y);

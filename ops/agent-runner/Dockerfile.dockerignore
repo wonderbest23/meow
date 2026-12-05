@@ -2,6 +2,7 @@
 *
 !lib/agent
 !lib/prefs/autonomy.ts
+!lib/josa.ts
 !scripts/agent-runner
 !ops/agent-runner/package.json
 !ops/agent-runner/package-lock.json

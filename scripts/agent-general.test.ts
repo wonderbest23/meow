@@ -111,8 +111,15 @@ async function main() {
     }
   });
 
-  await rule("2) 승인해도 결제 · 송금 · 최종 제출은 누르지 않고 화면을 넘긴다", async () => {
-    for (const label of ["제출", "신청하기", "결제하기", "송금", "회원 탈퇴", "주문하기"]) {
+  await rule("2) 승인해도 결제 · 송금 · 주문 · 탈퇴는 누르지 않고 화면을 넘긴다 · 승인한 제출은 엔진이 누른다(2026-12-05 사장님 '제출은 AI가 직접 눌러, 결제만 손님이')", async () => {
+    for (const label of ["제출", "신청하기"]) {
+      const { web, run, state } = await pressRun(label);
+      assert.equal(state.request?.self, true, `엔진이 누르는 승인 카드: ${label}`);
+      assert.equal(await run.answer!(state.request!.id, { action: "approve" }), true, label);
+      assert.equal(web.agent("click").filter((item) => item.label === label).length, 1, `승인한 제출을 엔진이 한 번 눌렀다: ${label}`);
+      assert.notEqual(view(run.state).request?.kind, "browser", `화면을 넘기지 않는다: ${label}`);
+    }
+    for (const label of ["결제하기", "송금", "회원 탈퇴", "주문하기", "결제하고 제출"]) {
       const { web, run, state } = await pressRun(label);
       assert.equal(await run.answer!(state.request!.id, { action: "approve" }), true, label);
       const after = view(run.state);
@@ -188,7 +195,7 @@ async function main() {
     for (const bad of [null, {}, { action: "yes" }, { type: "done" }, { action: "choose", optionId: "../x" }, { action: "choose", value: "가".repeat(81) }]) assert.equal(cleanAnswer(bad), null);
 
     // 엔진에서도 같다 — 옛 카드의 번호로는 아무 일도 일어나지 않는다
-    const { web, run, state } = await pressRun("제출");
+    const { web, run, state } = await pressRun("결제하기") // 승인해도 화면을 넘기는 버튼(돈) — 제출은 엔진이 누른다;
     const first = state.request!.id;
     await run.answer!(first, { action: "approve" });
     const second = view(run.state).request!.id;
@@ -207,7 +214,13 @@ async function main() {
     const seen: BrainInput[] = [];
     const brain = steps([{ kind: "navigate", url: SHOP }, () => ({ kind: "click", ...web.spot("검색어") }), { kind: "type", text: "영업시간" }, () => ({ kind: "click", ...web.spot("영업시간") }), (input) => ({ kind: "done", summary: `영업시간: ${input.observation.text}` })], seen);
     const run = make(web, brain);
-    const state = view(await run.start());
+    // '영업시간'은 진짜 링크 — 그냥 누르지 않고 '볼까요' 카드. 손님이 승인하면 엔진이 그 링크 하나를 누르고 이어 간다
+    const asked = await run.start();
+    assert.ok(asked.request?.kind === "approve" && /볼까요/.test(asked.request.message), `링크는 '볼까요' 카드 — ${asked.request?.message ?? asked.status}`);
+    assert.equal(web.agent("click").filter((item) => item.label === "영업시간").length, 0, "승인 전에는 누르지 않았다");
+    await run.answer!(asked.request!.id, { action: "approve" });
+    for (let tries = 0; tries < 50 && run.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 5));
+    const state = view(run.state);
     assert.equal(state.status, "done", state.ended ?? "");
     assert.match(state.result?.summary ?? "", /평일 10시/);
     assert.equal(state.goal, "가게 영업시간을 찾아 정리해 줘");
@@ -247,6 +260,10 @@ async function main() {
     assert.equal(state.request?.kind, "approve", state.ended ?? state.status);
     assert.ok(!web2.log.some((item) => item.what === "click" && item.label === "예약 문의 보내기"), "승인 전에는 누르지 않았다");
     assert.equal(await send.answer!(state.request!.id, { action: "approve" }), true);
+    // 예약은 어느 단계에서도 손님 손으로 — 승인해도 엔진이 누르지 않고 화면을 넘긴다. 손님이 화면에서 누르고 [다 했어요]
+    assert.equal(view(send.state).request?.kind, "browser", "예약 문의는 승인해도 화면을 넘긴다");
+    assert.ok(!web2.agent("click").some((item) => item.label === "예약 문의 보내기"), "엔진은 누르지 않았다");
+    await web2.human({ type: "tap", ...web2.spot("예약 문의 보내기") });
     state = view(await send.resume());
     assert.equal(state.status, "done", state.ended ?? ""); assert.equal(web2.at, `${SHOP}sent`);
   });
@@ -273,7 +290,13 @@ async function main() {
     assert.equal(started.status, 200, JSON.stringify(started.body));
     const runId = (started.body as { runId: string }).runId;
     let state: RunState & Extra = null as never;
-    for (let i = 0; i < 200; i++) { state = (await core.handle({ method: "GET", path: `/runs/${runId}`, headers: { "x-agent-key": key }, body: async () => null })).body as RunState & Extra; if (state.status !== "running") break; await new Promise((resolve) => setTimeout(resolve, 5)); }
+    // 링크의 '볼까요' 카드는 같은 답 길(POST /runs/:id/answer)로 승인한다
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 200; i++) { state = (await core.handle({ method: "GET", path: `/runs/${runId}`, headers: { "x-agent-key": key }, body: async () => null })).body as RunState & Extra; if (state.status !== "running") break; await new Promise((resolve) => setTimeout(resolve, 5)); }
+      if (state.request?.kind !== "approve") break;
+      const answered = await core.handle({ method: "POST", path: `/runs/${runId}/answer`, headers: { "x-agent-key": key }, body: async () => ({ requestId: state.request!.id, answer: { action: "approve" } }) });
+      assert.equal(answered.status, started.status, `답이 받아졌다 — ${JSON.stringify(answered.body)}`);
+    }
     assert.equal(state.status, "done", state.ended ?? "");
     assert.equal(state.goal, "가게 영업시간 찾아 줘");
     // 끝난 작업의 요청에 답하면 not_pending — 두 번 실행되지 않는다

@@ -40,6 +40,8 @@ export const DEVICE_LIMITS = {
   /** 기기가 붙지 않았거나 끊겼을 때 다시 붙기를 기다리는 시간 — 넘으면 작업을 멈춘다 */
   connectMs: 60_000,
   text: 8_000, elements: 400, label: 80, value: 200, options: 40, url: 2_000, title: 200,
+  /** 안전 검사만 보는 모든 글(두뇌에게 가지 않는다) · 머리말 수 */
+  scan: 200_000, heads: 7,
   /** 화면 그림(두뇌용) base64 글자 수 상한 */
   shot: 1_500_000,
   /** 넣는 글 · 키 이름 길이 */
@@ -71,7 +73,7 @@ export function cleanDeviceUrl(value: unknown): string {
 }
 
 /** 기기가 읽어 보낸 화면 — 서버 브라우저의 ScreenRead 와 같은 모양으로 다듬는다. 비밀 칸의 값은 여기서 한 번 더 지운다(guard.sensitiveField) */
-export function cleanDeviceRead(raw: unknown): ScreenRead & { url: string; title: string } {
+export function cleanDeviceRead(raw: unknown): ScreenRead & { url: string; title: string; held: number } {
   const input = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   const list = Array.isArray(input.elements) ? input.elements.slice(0, DEVICE_LIMITS.elements) : [];
   const elements: ScreenElement[] = [];
@@ -89,12 +91,23 @@ export function cleanDeviceRead(raw: unknown): ScreenRead & { url: string; title
     if (el.submit === true) out.submit = true;
     if (el.formSensitive === true) out.formSensitive = true;
     if (typeof el.checked === "boolean") out.checked = el.checked;
+    // 누르기 관문(guard.ts)이 보는 표시 — 서버 브라우저의 화면 읽기와 같은 모양(없으면 더 조심스럽게 본다)
+    if (Array.isArray(el.texts)) { const texts = el.texts.slice(0, 6).map((text) => str(text, DEVICE_LIMITS.label)).filter(Boolean); if (texts.length) out.texts = texts; }
+    for (const flag of ["cut", "nav", "tab", "inForm", "shadow", "control", "pseudo"] as const) if (el[flag] === true) out[flag] = true;
+    if (el.role === "checkbox" || el.role === "radio") out.role = el.role;
+    if (typeof el.formAt === "string") out.formAt = str(el.formAt, 120);
+    if (typeof el.formHead === "string" && el.formHead) out.formHead = str(el.formHead, DEVICE_LIMITS.label);
+    if (typeof el.formFields === "number") out.formFields = int(el.formFields, 0, 1000);
     // 비밀 칸(비밀번호 · 인증번호 · 카드 · 주민번호 …)의 값은 받지 않는다 — 기기가 지워 보내도 여기서 다시
     if (sensitiveField(out)) out.value = "";
     elements.push(out);
   }
   const focused = typeof input.focused === "number" && Number.isInteger(input.focused) && input.focused >= 0 && input.focused < elements.length ? input.focused : null;
-  return { url: cleanDeviceUrl(input.url), title: str(input.title, DEVICE_LIMITS.title), text: str(input.text, DEVICE_LIMITS.text), elements, focused };
+  const heads = Array.isArray(input.heads) ? input.heads.slice(0, DEVICE_LIMITS.heads).map((text) => str(text, DEVICE_LIMITS.label)).filter(Boolean) : undefined;
+  const scan = typeof input.scan === "string" ? input.scan : undefined;
+  // 누르기 그물 — 기기 쪽 그물은 페이지가 적고 지울 수 있는 글(data-oneul-net · held)이라 믿지 않는다(6차 대조 d3 · d4 · d9).
+  // 앱이 문서 시작 주입(WKUserScript atDocumentStart · 안드로이드 문서 시작 스크립트)과 앱 쪽 요청 가로채기를 갖추고 앱이 가진 길로 알려 줄 때까지 늘 '그물 없음' — 엔진은 그냥 누르지 않고 승인한 제출도 손님이 누른다
+  return { net: { guard: false }, held: 0, ...(input.pad === true ? { pad: true } : {}), url: cleanDeviceUrl(input.url), title: str(input.title, DEVICE_LIMITS.title), text: str(input.text, DEVICE_LIMITS.text), elements, focused, ...(heads ? { heads } : {}), ...(scan !== undefined ? { scan: scan.slice(0, DEVICE_LIMITS.scan) } : {}), ...(input.scanCut === true || (scan?.length ?? 0) > DEVICE_LIMITS.scan ? { scanCut: true } : {}) };
 }
 
 /** 서버 → 기기 걸음의 인자 — 작업 서버가 만들지만 기기 쪽(lib/agent/device/bridge.ts)도 받기 전에 같은 표로 다시 본다 */

@@ -36,6 +36,8 @@
 .right { margin-left: auto; pointer-events: auto; }
 .status { max-width: 100%; overflow: hidden; color: #b2b2b2; font-size: 13px; font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .fade { position: absolute; top: 0; left: 0; right: 0; z-index: 11; height: calc(100px + env(safe-area-inset-top)); background: linear-gradient(var(--talk-bg), transparent); pointer-events: none; }
+/* 상태 한 줄(바탕 없는 글자)이 있을 때는 그 밑을 꽉 찬 띠로 — 밑으로 지나가는 말풍선 글이 '생각 중…'과 겹쳐 보이지 않게(6차 대조 · flow-shots 4-1) */
+.page:has([data-talk-plain-status]) .fade { background: linear-gradient(var(--talk-bg) 0, var(--talk-bg) calc(64px + env(safe-area-inset-top)), transparent); }
 
 /* 아래 탭 줄 */
 .tabs { position: relative; z-index: 12; flex: none; display: flex; justify-content: center; height: calc(54px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); border: 0; background: #ffffff; }

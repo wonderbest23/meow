@@ -36,6 +36,7 @@ button{height:48px;border:0;border-radius:8px;background:#1f4fa8;color:#fff;font
 .phone{display:grid;grid-template-columns:88px 1fr;gap:6px}.check{display:flex;align-items:center;gap:8px;font-weight:400}.check input{width:20px;height:20px}.more{display:block;margin-top:12px;color:#1f4fa8}
 </style></head><body><header>가짜 민원 신청(시험용)</header><main>${body}</main></body></html>`;
 
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[ch] ?? ch);
 async function formBody(req: IncomingMessage): Promise<Record<string, string>> {
   let raw = "";
   for await (const chunk of req) { raw += chunk; if (raw.length > 100_000) break; }
@@ -50,6 +51,7 @@ export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "pla
   const logins = { count: 0 };
   /** 자유 과제용 가짜 가게에 실제로 보내진 문의 수 — 승인 전에는 0 이어야 한다 */
   const freeAsks = { count: 0 };
+  let lastAsk: Record<string, string> = {};
   /** 간편인증 — 요청마다 번호 하나(쿠키 pend). approved 에 있으면 [인증 완료]가 통과한다 */
   const identityRequests: FakeIdentityRequest[] = [];
   const pending = new Set<string>(), approved = new Set<string>();
@@ -104,11 +106,15 @@ export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "pla
     }
     if (url.pathname === "/logout") return go("/login", "sid=; Path=/; Max-Age=0");
     // 자유 과제용 가짜 가게(작업 설명서 없는 일의 미리보기) — 읽을 글 · 고를 링크 · 되돌리기 어려운 버튼 · 인증번호 칸
-    if (url.pathname === "/free") return html(200, page("달빛 도시락", `<h1>달빛 도시락</h1><p>지점을 골라 주세요.</p><p><a href="/free/gangnam">강남점 안내</a></p><p><a href="/free/hongdae">홍대점 안내</a></p><p><a href="/free/member">회원 가격</a></p><p><a href="/login">주문 내역</a></p>`));
+    if (url.pathname === "/free") return html(200, page("달빛 도시락", `<h1>달빛 도시락</h1><p>지점을 골라 주세요.</p><p><a href="/free/gangnam">강남점 안내</a></p><p><a href="/free/hongdae">홍대점 안내</a></p><p><a href="/free/inquiry">문의 남기기</a></p><p><a href="/free/member">회원 가격</a></p><p><a href="/login">주문 내역</a></p>`));
     if (url.pathname === "/free/gangnam") return html(200, page("강남점", `<h1>강남점</h1><p>영업시간: 평일 9시~19시</p>`));
     if (url.pathname === "/free/hongdae") return html(200, page("홍대점", `<h1>홍대점</h1><p>영업시간: 평일 10시~20시</p><form method="post" action="/free/ask"><label>예약자<input name="who" value="테스트 손님"></label><label>인원<input name="people" value="2명"></label><button type="submit">예약 문의 보내기</button></form>`));
-    if (url.pathname === "/free/ask" && req.method === "POST") { freeAsks.count++; return go("/free/sent"); }
-    if (url.pathname === "/free/sent") return html(200, page("문의", `<h1>문의를 보냈습니다</h1><p>곧 연락드리겠습니다.</p>`));
+    // 엔진이 승인 뒤 직접 누를 수 있는 모양(따로 둔 시험 가게) — 비밀 칸 · 숨은 칸 · 체크 칸 · 금액이 없고 버튼이 '문의 보내기'(제출형 + 안전한 명사). 원래 홍대점의 '예약 문의 보내기'는 예약이라 손님이 누른다
+    if (url.pathname === "/free/inquiry") return html(200, page("문의 남기기", `<h1>문의 남기기</h1><form method="post" action="/free/ask"><label>예약자<input name="who" value="테스트 손님"></label><label>인원<input name="people" value="2명"></label><button type="submit">문의 보내기</button></form>`));
+    // 받은 값을 응답에 되풀이한다(httpbin /post 모양 — 실측 12-25-c). 엔진이 결과 화면에서 승인한 값을 되읽어 맞춰 본다(lib/agent/run/approval.ts readEcho).
+    // AGENT_FAKE_SITE_SLOW_MS: 화면 캡처가 승인 뒤 점 셋 · '생각 중…'을 찍을 수 있게 보내기를 늦춘다(scripts/talk-preview/flow-shots.ts)
+    if (url.pathname === "/free/ask" && req.method === "POST") { freeAsks.count++; lastAsk = await formBody(req); const slow = Number(process.env.AGENT_FAKE_SITE_SLOW_MS ?? 0); if (slow > 0) await new Promise((done) => setTimeout(done, Math.min(slow, 10_000))); return go("/free/sent"); }
+    if (url.pathname === "/free/sent") return html(200, page("문의", `<h1>문의를 보냈습니다</h1><p>곧 연락드리겠습니다.</p><pre>${escapeHtml(JSON.stringify({ form: lastAsk, url: `http://${url.host}/free/sent` }, null, 1))}</pre>`));
     if (url.pathname === "/free/member" && req.method === "POST") { const values = await formBody(req); return go(/^\d{6}$/.test(values.code ?? "") ? "/free/member/price" : "/free/member?e=1"); }
     if (url.pathname === "/free/member") return html(200, page("회원 확인", `<h1>회원 확인</h1><p>문자로 받은 인증번호를 넣어 주세요.</p>${url.searchParams.get("e") === "1" ? '<p class="notice">인증번호 여섯 자리를 넣어 주세요.</p>' : ""}<form method="post" action="/free/member"><label>인증번호<input name="code" inputmode="numeric" autocomplete="one-time-code"></label><button type="submit">확인</button></form>`));
     if (url.pathname === "/free/member/price") return html(200, page("회원 가격", `<h1>회원 가격</h1><p>도시락 가격: 7,000원</p>`));

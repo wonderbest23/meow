@@ -58,13 +58,52 @@ export type ScreenElement = {
   /** 화면 밖(옆 · 아래로 넘친 곳)에 있다 — readAll 에서만 온다. handle 로 화면 안에 데려온 뒤(reveal) 다시 읽어서 쓴다 */
   offscreen?: boolean;
   handle?: string;
+  /** 보이는 이름 말고 이 요소의 다른 글(aria-label · title · value · alt · 안의 글 — 각 80자) — 누르기 관문(guard.ts)이 모두 함께 본다 */
+  texts?: string[];
+  /** 글 하나라도 80자를 넘어 잘렸다 — 엔진은 이런 버튼을 누르지 않는다 */
+  cut?: boolean;
+  /** 다른 화면으로 가기만 하는 보통 링크(a[href^=http] · 누르기 처리 · role=button 없음) — 주소 열기와 같다 */
+  nav?: boolean;
+  /** 탭(role=tab) */
+  tab?: boolean;
+  /** 이 요소가 속한 신청서의 칸 수(숨은 칸 포함 · 신청서가 없으면 0) — 찾는 칸 하나뿐인 신청서에서만 Enter 를 그냥 누른다 */
+  formFields?: number;
+  /** 신청서 안이거나 신청서에 이어진 것 — 읽기만 하는 글(guard.ts readOnlyIntent)이어도 그냥 누르지 않는다 */
+  inForm?: boolean;
+  /** 신청서가 가는 곳의 경로(form action · 버튼 formaction) · 신청서의 제목 — 버튼 글이 '제출'뿐이어도 탈퇴 · 예약 화면이면 엔진이 누르지 않는다 */
+  formAt?: string;
+  formHead?: string;
+  /** 열린 shadow DOM 을 품었다 — 보이는 글을 다 믿을 수 없어 그냥 누르지 않는다 */
+  shadow?: boolean;
+  /** 이름표(label)거나 칸을 품었다 — 누르면 칸이 바뀐다 */
+  control?: boolean;
+  /** CSS ::before · ::after 로 글을 그린다(보이는 글이 DOM 글과 다를 수 있다) — 그냥 누르지도 엔진이 누르지도 않는다 */
+  pseudo?: boolean;
+  /** role=checkbox · switch · radio · aria-checked 로 꾸민 체크 칸(input 이 아님) — 체크 칸과 똑같이 늘 카드 */
+  role?: "checkbox" | "radio";
 };
 
 /** 드라이버가 읽은 화면 글자와 요소 */
-export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 입력이 들어갈 칸(elements 의 순번) */ focused: number | null };
+export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 입력이 들어갈 칸(elements 의 순번) */ focused: number | null } & ScreenScan;
+/**
+ * 누르기 그물(드라이버가 할 수 있을 때) — 엔진이 누르는 동안 페이지가 보내려는 것(GET 이 아닌 요청 · 신청서 보내기 · fetch · XHR · 비컨 · 손님 값이 든 GET)을 붙잡아 보내지 않는다.
+ *   guard: 이 화면에서 그물이 선다(없거나 false 면 엔진은 어떤 버튼도 그냥 누르지 않는다 — guard.ts pressRules)
+ */
+export type NetGuard = { guard: boolean };
+/** 승인한 제출 하나의 모양 — 신청서(button.form)가 가는 곳 · 방법 · 모든 칸 이름–값(숨은 칸 포함). 승인 카드를 열 때와 누르기 직전이 같아야 하고, 나가는 요청도 이것과 같아야만 보낸다 */
+export type SubmitSpec = { method: string; action: string; enctype: string; form: number; entries: Array<[string, string]>; /** 칸마다 종류(text · hidden · select · checkbox …) — 손님 차례 판단(보내는 값) */ kinds?: string[]; /** accept-charset — UTF-8 이 아니면 본문을 맞춰 볼 수 없다 */ charset?: string };
+/** 그물을 거는 방법 — values: 화면에 채운 손님 값(이것이 든 요청은 붙잡는다) · allow: 승인한 제출 하나(같은 요청 한 번만 보낸다) · trust: 손님이 맡긴 일(금고 로그인 · 본인확인 [인증 요청]) */
+export type NetMode = { values?: readonly string[]; allow?: SubmitSpec | null; trust?: boolean; /** 엔진이 이 걸음에 넣는 글 — 넣는 동안 앞부분이 나가는 것도 붙잡는다 */ typing?: string; /** 승인한 제출을 누르는 걸음 — 그 제출 말고는 값이 없어도 GET 아닌 것은 모두 붙잡는다 */ strict?: boolean; /** 모두 막기 — allow 하나 말고는 GET · 새 창까지 모두(승인한 순간 값을 넣고 누르는 사이 · 손님이 아직 만지지 않은 넘겨받기) */ deny?: boolean; /** 칸 하나짜리 검색 칸에 넣는 글 — 값이 든 문서로 보지 않는다 */ search?: boolean; /** 금고 값을 넣는 걸음 — 값이 든 문서로 보지 않는다(로그인은 그 사이트 일, 다른 사이트로는 끊는다) */ secret?: boolean };
+/** 그물을 건 뒤 본 것 — held: 붙잡아 보내지 않은 것(엔진이 누른 것 때문) · allowed: 승인한 제출로 보낸 것 */
+export type NetSeen = { held: number; allowed: number; first?: string; /** 붙잡은 것 가운데 동의 표시(agree · consent · 동의 …)가 실린 것이 있다 — 동의 카드로 */ consent?: boolean };
+/**
+ * 안전 검사만 보는 것(두뇌에게 가지 않는다) — heads: 문서 제목 · h1 · h2 / scan: 화면의 모든 글(20만 자까지 — 두뇌가 보는 text 는 앞부분만) / scanCut: 그보다 길었다.
+ * 돈 · 위험한 낱말 검사는 scan 을 본다. scanCut 이거나 scan 이 없는데 text 가 꽉 찼으면(모름) 엔진은 누르지 않는다(guard.ts screenSafe)
+ */
+export type ScreenScan = { heads?: string[]; scan?: string; scanCut?: boolean; /** 서명 패드(넓은 canvas · sign 이름) — 전자 서명은 손님만(guard.ts customerOnly) */ pad?: boolean; /** 누르기 그물이 서는가(드라이버) */ net?: NetGuard };
 
 /** 두뇌가 보는 화면 */
-export type Observation = { url: string; title: string; screenshot?: Uint8Array; text?: string; elements?: ScreenElement[]; focused?: number | null };
+export type Observation = { url: string; title: string; screenshot?: Uint8Array; text?: string; elements?: ScreenElement[]; focused?: number | null } & ScreenScan;
 
 /** 금고 값의 어느 부분 — 아이디 · 비밀번호(칸에 입력) · 로그인 상태(쿠키 묶음을 브라우저에 되돌림) */
 /** totp: 사이트 2단계 키로 만든 6자리 코드(시드가 아니다 — lib/agent/vault-login/totp.ts). 이름은 금고 사용 기록의 칸 이름(username · password · totp)과 같다 */
@@ -104,6 +143,18 @@ export interface BrowserDriver {
   read(): Promise<ScreenRead>;
   /** (있으면) 화면 밖으로 넘친 것까지 읽기 · 그것을 화면 안으로 데려오기 — 본인확인 창이 휴대폰 폭보다 넓은 사이트(홈택스)에서 쓴다 */
   readAll?(): Promise<ScreenRead>;
+  /** (있으면) 모든 칸의 지문 — 브라우저 안에서 값 전체 · 숨은 칸 · 화면 아래 칸 · 열린 shadow DOM · contenteditable · 신청서 주소까지 해시만 만든다(read-script.ts FORM_PRINT_SCRIPT — 일마다 소금). 값은 돌려주지 않는다. 없으면 엔진은 승인한 제출도 누르지 않는다 */
+  formPrint?(salt: string): Promise<string>;
+  /** (있으면) 지금까지 맨 위 창이 GET 이 아닌 방법(신청서 POST)으로 옮겨 간 횟수 — 그냥 누른 것(읽기만 하는 글) 뒤에 제출처럼 바뀌었는지 엔진이 본다(runner.ts submitLike) */
+  navPosts?(): number;
+  /** (있으면) 누르기 그물을 건다(null 이면 푼다 — 손님 차례 · 주소 열기) */
+  guardNet?(mode: NetMode | null): Promise<void>;
+  /** (있으면) 그물을 건 뒤 붙잡은 것 · 승인한 제출로 보낸 것 */
+  netSeen?(): Promise<NetSeen>;
+  /** (있으면) 그 자리 버튼이 보낼 제출의 모양(SubmitSpec) — 신청서 버튼이 아니면 null */
+  submitSpec?(x: number, y: number): Promise<SubmitSpec | null>;
+  /** 승인한 순간에만 값을 화면에 넣는다 — 그 자리 · 그 이름의 글 칸. 하나라도 못 넣으면 false. 이것이 있는 드라이버에서는 엔진이 승인 전에 손님 값을 화면에 넣지 않는다(runner.ts 맡아 둔 값) */
+  fillFields?(fields: ReadonlyArray<{ x: number; y: number; name: string; value: string }>): Promise<boolean>;
   reveal?(handle: string): Promise<boolean>;
   /** (있으면) 손잡이가 가리키는 칸을 입력 자리로 삼기 — 다른 것에 가려져 누를 수 없는 칸에 쓴다(값은 넣지 않는다) */
   focus?(handle: string): Promise<boolean>;
@@ -192,7 +243,9 @@ export type RunState = {
   /** 사람이 필요한 순간 — needs_human 일 때만. request 에서 만들어진다(요청 장부를 모르는 예전 화면이 읽는다) */
   handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean; /** 손님이 방금 같은 까닭으로 마쳤다고 했는데 아직 끝나지 않아 다시 넘겼다 */ retry?: boolean; /** 화면에서 할 일이 없다 — 손님은 휴대폰의 이 앱에서 승인만 하고 [인증했어요]를 누른다(화면을 펼치지 않는다) */ approve?: { app: string } } | null;
   /** 끝났을 때 — 한 일 요약과 결과(접수 번호 등) */
-  result: { summary: string; label?: string; value?: string; compare?: unknown } | null;
+  result: { summary: string; label?: string; value?: string; compare?: unknown;
+    /** 끝난 화면의 전체 주소(물음표 뒤 없음 — approval.ts resultUrl) · 결과 화면에서 되읽은 이름–값(필드 이름: 값)과 동사(엔진이 승인한 버튼을 직접 눌렀을 때만). 결과 말풍선이 되풀이한다(명세 10 §12-25) */
+    url?: string; entered?: Array<{ name: string; value: string }>; verb?: string; /** 응답에서 되읽은 값이 승인한 값과 모두 같았다 — 아닐 때 결과 말풍선은 "그대로"라고 하지 않는다 */ checked?: boolean } | null;
   /** 실패 · 중지 까닭(쉬운 말) */
   ended: string | null;
   /** 사이트가 서버 브라우저를 막아서 끝났을 때만 — 대화가 이것을 보고 다음 길(lib/agent/site-routes.ts)로 넘어간다. 글 · 화면 내용은 없다 */

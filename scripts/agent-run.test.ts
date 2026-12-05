@@ -9,6 +9,7 @@ import { workspacePath } from "../lib/agent/run/vault-zones";
 import { ephemeralKeyRing } from "../lib/agent/vault-sealed/crypto";
 import { MemorySealedStore } from "../lib/agent/vault-sealed/store";
 import { SealedVault } from "../lib/agent/vault-sealed/vault";
+import { FakeWeb } from "./agent-general-fake";
 import { FakeSite, FULL_VAULT, listBrain, spyBrain, TEST_RECIPE, testSite } from "./agent-run-fake";
 
 /*
@@ -24,7 +25,7 @@ import { FakeSite, FULL_VAULT, listBrain, spyBrain, TEST_RECIPE, testSite } from
  */
 const ALLOW = ["apply.test"];
 const el = (label: string, extra: Partial<ScreenElement> = {}): ScreenElement => ({ label, kind: "button", rect: { x: 0, y: 0, w: 100, h: 40 }, ...extra });
-const obs = (elements: ScreenElement[], focused: number | null = null, url = "https://apply.test/form"): Observation => ({ url, title: "", text: "", elements, focused });
+const obs = (elements: ScreenElement[], focused: number | null = null, url = "https://apply.test/form"): Observation => ({ url, title: "", text: "", elements, focused, net: { guard: true } });
 const ctx = (elements: ScreenElement[], focused: number | null = null) => ({ observation: obs(elements, focused), allow: ALLOW, allowedTexts: ["달빛 반찬"] });
 
 async function main() {
@@ -51,8 +52,27 @@ for (const label of ["제출", "제출하기", "신청서 제출", "신청 완�
 for (const label of ["결제하기", "납부", "계좌 이체", "구매하기"]) assert.equal(irreversibleButton(el(label)), "payment", label);
 // 신청서를 보내는 버튼은 글자가 무엇이든('다음' · '확인' · 글자 없음)
 for (const label of ["신청하기", "등록", "저장 후 다음", "확인", ""]) assert.equal(checkAction(click, ctx([el(label, { submit: true })])).verdict, "ask", `보내는 버튼: '${label}'`);
-// 메뉴 · 이동은 눌러도 된다
-for (const item of [el("사업자등록 신청", { kind: "link" }), el("로그인", { kind: "link" }), el("다음"), el("업종 검색"), el("상호", { kind: "input", inputType: "text" })]) assert.equal(checkAction(click, ctx([item])).verdict, "allow", `눌러도 된다: ${item.label}`);
+// 눌러도 되는 것 — 칸 · 안전한 글(찾기 · 검색 · 조회 꼴) · 위험한 낱말 없는 보통 링크
+{ const v = checkAction(click, ctx([el("로그인", { kind: "link", nav: true })])); assert.ok(v.verdict === "ask" && v.ask.autonomy?.kind === "look", "진짜 링크도 그냥 누르지 않는다 — '볼까요' 카드(승인하면 엔진이 그 링크 하나)"); }
+// 누르기 그물이 없는 드라이버(net.guard 없음)에서는 안전한 글도 그냥 누르지 않는다 — 무엇이 나갈지 붙잡을 수 없다(5차 대조 H2)
+assert.equal(checkAction(click, { observation: { ...obs([el("업종 검색")]), net: undefined }, allow: ALLOW, allowedTexts: [] }).verdict, "ask", "그물 없으면 묻는다");
+// 위험한 낱말이 든 진짜 링크 — '볼까요'(승인하면 엔진이 연다) · 돈 · 동의 링크는 손님 손(5차 대조 H1: 글자 목록은 더 엄하게만, 링크는 그물이 지킨다)
+for (const [label, tier] of [["주문 내역", "press"], ["이용약관", "press"], ["신청 내역 조회", "press"], ["결제하기", "hand"], ["전체 동의", "hand"], ["회원 탈퇴", "hand"], ["전자계약 서명", "hand"]] as const) {
+  const verdict = checkAction(click, ctx([el(label, { kind: "link", nav: true })]));
+  const ask = "ask" in verdict ? verdict.ask : undefined;
+  assert.equal(verdict.verdict, "ask", label); assert.equal(ask?.kind === "approve" ? ask.tier : null, tier, `${label} — ${tier}`);
+}
+// 손님 값을 채운 화면의 '다음'은 묻는다 · 같은 화면의 '자세히 보기'는 그냥(그물이 값 실은 요청을 붙잡는다)
+{
+  const filled = [el("상호", { kind: "input", inputType: "text", value: "달빛 반찬" }), el("다음", { rect: { x: 0, y: 50, w: 100, h: 40 } }), el("자세히 보기", { kind: "link", nav: true, rect: { x: 0, y: 100, w: 100, h: 40 } })];
+  assert.equal(checkAction({ kind: "click", x: filled[1].rect.x + 1, y: filled[1].rect.y + 1 }, ctx(filled)).verdict, "ask", "값 채운 화면의 '다음'");
+  assert.equal(checkAction({ kind: "click", x: filled[2].rect.x + 1, y: filled[2].rect.y + 1 }, ctx(filled)).verdict, "allow", "값 채운 화면의 '자세히 보기'");
+}
+for (const item of [el("공지사항", { kind: "link", nav: true }), el("업종 검색"), el("주소 찾기"), el("다음 페이지"), el("상호", { kind: "input", inputType: "text" })]) assert.equal(checkAction(click, ctx([item])).verdict, "allow", `눌러도 된다: ${item.label}`);
+// 기본은 막는다(세 번째 대조) — '다음' 같은 모르는 버튼 · 신청 · 등록 낱말이 든 링크 · 보통 링크가 아닌 링크는 승인 카드
+for (const item of [el("사업자등록 신청", { kind: "link", nav: true }), el("사업자등록 신청", { kind: "link" }), el("다음", { inForm: true }), el("확인")]) assert.equal(checkAction(click, ctx([item])).verdict, "ask", `기본은 묻는다: ${item.label}`);
+// 신청서 밖의 '다음'은 읽기만 하는 글(readOnlyIntent) — 그냥 누른다. 신청서 안(위)은 묻는다
+assert.equal(checkAction(click, ctx([el("다음")])).verdict, "allow", "신청서 밖 '다음'은 읽기 글");
 // 비밀번호가 든 신청서를 보내는 버튼 = 로그인
 assert.equal(irreversibleButton(el("확인", { submit: true, formSensitive: true })), "login");
 // 두뇌가 스스로 표시하면 화면 글자와 상관없이 넘긴다
@@ -169,10 +189,12 @@ await fullRun();
 {
   const wander = [{ kind: "navigate" as const, url: "https://apply.test/" }, { kind: "click" as const, x: 25, y: 85 }, { kind: "type" as const, text: "달빛 반찬" }];
   const site = testSite({ login: false, evilLink: "https://evil.test/phish" });
-  const state = await new AgentRun({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: site, allow: ALLOW, pin: true, sleep: async () => {}, brain: listBrain(wander) }).start();
+  // 링크는 '볼까요' 카드 — 손님이 승인하면 엔진이 그 링크 하나를 누른다(그래도 사이트 밖이면 멈춘다)
+  const yes = async (run: AgentRun) => { const first = await run.start(); if (first.request?.kind === "approve") await run.answer(first.request.id, { action: "approve" }); return run.state; };
+  const state = await yes(new AgentRun({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: site, allow: ALLOW, pin: true, sleep: async () => {}, brain: listBrain(wander) }));
   assert.equal(state.status, "failed"); assert.match(state.ended!, /허용된 사이트 밖/); assert.equal(site.agent("type").length, 0);
   const open = testSite({ login: false, evilLink: "https://evil.test/phish" });
-  const loose = await new AgentRun({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: open, allow: ALLOW, sleep: async () => {}, brain: listBrain(wander) }).start();
+  const loose = await yes(new AgentRun({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: open, allow: ALLOW, sleep: async () => {}, brain: listBrain(wander) }));
   assert.notEqual(loose.status, "done"); assert.equal(open.agent("type").length, 0, "다른 사이트에는 사업 정보를 넣지 않는다");
   const site2 = testSite({ evilLink: "https://evil.test/phish" });
   const run2 = new AgentRun({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: site2, allow: ALLOW, pin: true, sleep: async () => {}, brain: createScriptedBrain() });
@@ -264,6 +286,28 @@ assert.ok(screens >= 10, "screen 방식 작업 설명서를 모두 돌렸다");
 // 파일 작업 공간: 손님 · 작업 폴더 밖으로 나가지 못한다
 assert.equal(workspacePath("/tmp/ws/", "c1", "run-1", "a/b.pdf"), "/tmp/ws/c1/run-1/a/b.pdf");
 for (const bad of [["c1", "run-1", "../x"], ["../c2", "run-1", ""], ["c1", "a/b", ""], ["c1", "run-1", "a/../../x"], ["", "run-1", ""]] as const) assert.throws(() => workspacePath("/tmp/ws", bad[0], bad[1], bad[2]));
+
+// L2 · 누르기 직전에 다시 읽는다 — 두뇌가 본 뒤 그 자리에 다른 것(결제하기)이 오면 누르지 않는다. 같으면 누른다
+{
+  const SHOP = "https://shop.example/";
+  const build = (swap: boolean) => {
+    const web = new FakeWeb({ [SHOP]: { text: "가게", elements: [{ label: "검색", kind: "button" }] }, [`${SHOP}paid`]: { text: "결제됨" } });
+    web.at = SHOP;
+    const spot = web.spot("검색");
+    let reads = 0;
+    const read = web.read.bind(web);
+    // 두뇌가 본 뒤(두 번째 읽기부터) 같은 자리의 버튼이 '결제하기'로 바뀐다
+    web.read = async () => { reads += 1; if (swap && reads >= 2) web.pages[SHOP] = { text: "가게", elements: [{ label: "결제하기", kind: "button", to: `${SHOP}paid` }] }; return read(); };
+    let n = 0;
+    const run = new AgentRun({ id: "l2", task: { goal: "검색해 줘", start: SHOP }, vault: FULL_VAULT, autonomy: "max_auto", driver: web, allow: ["shop.example"], stepDelayMs: 0, sleep: async () => {}, limits: { maxBlocked: 1 }, brain: { wantsScreenshot: false, async next() { n += 1; return n === 1 ? { kind: "click", ...spot } : { kind: "done", summary: "x" }; } } });
+    return { web, run };
+  };
+  const swapped = build(true); await swapped.run.start();
+  assert.equal(swapped.web.log.filter((item) => item.by === "agent" && item.what === "click").length, 0, "화면이 바뀌었으면 그 자리를 누르지 않는다");
+  assert.ok(swapped.web.at === SHOP, "결제 화면으로 가지 않았다");
+  const same = build(false); await same.run.start();
+  assert.equal(same.web.log.filter((item) => item.by === "agent" && item.what === "click" && item.label === "검색").length, 1, "그대로면 누른다");
+}
 
 console.log(`agent-run: 안전 규칙 · 상태 기계 · screen 작업 설명서 ${screens}장 통과`);
 }

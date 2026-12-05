@@ -29,6 +29,24 @@ export function boldOnce(text: string): BoldPiece[] {
   return [...(before ? [{ text: before }] : []), { text: match[1], bold: true as const }, ...(after ? [{ text: after }] : [])];
 }
 
+/* ───────── 화면 — 말풍선 안 `코드` = 회색 코드 칸 ───────── */
+/**
+ * 결과 말풍선의 결과 주소 · 입력한 값은 회색 코드 칸(고정폭 글꼴 — 명세 10 §12-25-c [본 것]). 짝이 맞는 `…` 만 칸이 되고, 짝이 없으면 글 그대로.
+ * 평소 답은 REPLY_FORMAT 이 코드를 쓰지 않게 한다 — 이 표시는 결과 차례(lib/talk/report.ts)가 쓴다.
+ */
+export type CodePiece = { text: string; code?: true };
+export function codePieces(text: string): CodePiece[] {
+  const out: CodePiece[] = [];
+  let rest = text;
+  for (let hit = /`([^`\n]+)`/.exec(rest); hit; hit = /`([^`\n]+)`/.exec(rest)) {
+    if (hit.index) out.push({ text: rest.slice(0, hit.index) });
+    out.push({ text: hit[1], code: true });
+    rest = rest.slice(hit.index + hit[0].length);
+  }
+  if (rest || !out.length) out.push({ text: rest });
+  return out;
+}
+
 /* ───────── 엔진 — 예전 값 다시 씀 ───────── */
 /** 받침이 있으면 '은', 없으면 '는'(한글이 아니면 '은') */
 const topic = (word: string) => { const code = word.trim().at(-1)?.charCodeAt(0) ?? 0; return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 === 0 ? "는" : "은"; };

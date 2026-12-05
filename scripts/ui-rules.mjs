@@ -52,6 +52,7 @@
  * 위반이 하나라도 있으면 목록을 보이고 1로 끝난다(PR 검사가 막힌다).
  */
 import { readFileSync } from "node:fs";
+import { mv as mvApproval } from "../lib/measured/index.mjs";
 import puppeteer from "puppeteer-core";
 import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
 import { talkCardParts } from "./ui-rules-talk-card-parts.mjs";
@@ -401,6 +402,14 @@ async function at412(page, width, mobile, body) {
  * 규칙 ⑮ — 기억(참고 앱 실측 10 문서 12-2). 운영자 계정(syn-1 · 미리보기에서 TALK_MEMORY_ENABLED 켜짐)으로 대화 → 프로필 → 상세 → 잊어.
  */
 const MEMORY_MEASURED = JSON.parse(readFileSync(new URL("../lib/talk/memory-measured.json", import.meta.url), "utf8"));
+/** 승인 카드에 답한 뒤 흐름 실측(lib/measured/registry.json — 10 §12-25 · §12-9 캡처 픽셀) — 규칙 ⑪ 의 승인 뒤 기대값은 mv("id") 로만 읽는다 */
+const APPROVAL_AFTER = {
+  answeredCard: { background: mvApproval("doc10/12-25/cardAfterTap.background"), yes: { background: mvApproval("doc10/12-25/chosenButton.background"), color: mvApproval("doc10/12-25/chosenButton.text") }, noKept: { background: mvApproval("doc10/12-25/unchosenButton.background"), color: mvApproval("doc10/12-25/unchosenButton.text") }, statusPair: mvApproval("doc10/12-25/pairs.statusPair") !== "없음" },
+  dots: { gapFromAck: mvApproval("doc10/12-25/dots.gapFromAck") },
+  result: { bubbles: mvApproval("doc10/12-25/afterTap.resultBubbleCount"), paragraphs: mvApproval("doc10/12-25/result.paragraphs") },
+  codeChip: { background: mvApproval("doc10/12-25/codeChip.background"), radius: mvApproval("doc10/12-25/codeChip.radius"), height: mvApproval("doc10/12-25/codeChip.height"), padX: mvApproval("doc10/12-25/codeChip.padX"), fontSize: mvApproval("doc10/12-25/codeChip.fontSize"), fontFamily: mvApproval("doc10/12-25/codeChip.fontFamily") },
+};
+const hexRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
 const PROFILE_SCREEN = (kind, title) => `((M, kind, title) => {
   const out = [], W = innerWidth, near = (a, b, d = 1) => Math.abs(a - b) <= d, cs = el => getComputedStyle(el), q = s => document.querySelector(s), box = el => el.getBoundingClientRect();
   const rgb = hex => { const n = parseInt(hex.slice(1), 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
@@ -1181,7 +1190,7 @@ try {
             title: rgb(getComputedStyle(card.querySelector("strong")).color), titleWeight: Number(getComputedStyle(card.querySelector("strong")).fontWeight),
             site: rgb(getComputedStyle(card.querySelector("[data-agent-approval-site]")).color), label: rgb(getComputedStyle(card.querySelector("dt")).color), value: rgb(getComputedStyle(card.querySelector("dd")).color),
             thumb: thumb ? { w: thumb.getBoundingClientRect().width, h: thumb.getBoundingClientRect().height, border: getComputedStyle(thumb).borderTopWidth } : null,
-            no: look(no), yes: look(yes), text: card.textContent || "",
+            no: look(no), yes: look(yes), text: card.textContent || "", thumbFilter: getComputedStyle(card.querySelector("[data-agent-approval-thumb]") ?? card).filter,
             question: next && next.hasAttribute("data-agent-approval-question") && !card.contains(next) ? { size: getComputedStyle(next).fontSize, color: rgb(getComputedStyle(next).color) } : null };
         };
         const ai = document.querySelector("[data-talk-message=assistant] p");
@@ -1208,7 +1217,12 @@ try {
             thumb: { ratio: Math.round((tb.width / tb.height) * 100) / 100, border: `${ts.borderTopWidth} ${rgb(ts.borderTopColor)}`, radius: ts.borderTopLeftRadius, opacity: ts.opacity, inner: Math.round(box.width - tb.width) },
             open: pill(open), expired: pill(expired), reopen: pill(reopen) };
         };
-        return { waiting: one("waiting"), answered: one("answered"), choice: { waiting: choiceOf("waiting"), answered: choiceOf("answered") }, browser: { live: browserOf("live"), expired: browserOf("expired") }, ai: ai ? { size: getComputedStyle(ai).fontSize, color: rgb(getComputedStyle(ai).color) } : null, page: document.body.innerText };
+        const code = document.querySelector("[data-card-fixture=approval-result] code"), ack = document.querySelector("[data-card-fixture=approval-ack] p"), dots = document.querySelector("[data-card-fixture=approval-dots] [data-talk-after-yes]"), result = document.querySelector("[data-card-fixture=approval-result] p");
+        const box = (el) => el.getBoundingClientRect();
+        const approvedFlow = { ack: ack?.textContent ?? "", dots: Boolean(dots), gap: ack && dots ? Math.round((box(dots).top - box(ack).bottom) * 10) / 10 : null, dotsBox: dots ? { w: Math.round(box(dots).width), h: Math.round(box(dots).height) } : null,
+          bubbles: document.querySelectorAll("[data-card-fixture=approval-result] p").length, paragraphs: result ? result.textContent.split("\u2060").length : 0,
+          code: code ? { family: getComputedStyle(code).fontFamily, bg: rgb(getComputedStyle(code).backgroundColor), bubble: rgb(getComputedStyle(code.parentElement).backgroundColor), right: code.parentElement.getBoundingClientRect().right, radius: getComputedStyle(code).borderTopLeftRadius, height: Math.round(box(code).height * 10) / 10, padX: getComputedStyle(code).paddingLeft, size: getComputedStyle(code).fontSize } : null };
+        return { waiting: one("waiting"), answered: one("answered"), approved: one("approved"), approvedFlow, choice: { waiting: choiceOf("waiting"), answered: choiceOf("answered") }, browser: { live: browserOf("live"), expired: browserOf("expired") }, ai: ai ? { size: getComputedStyle(ai).fontSize, color: rgb(getComputedStyle(ai).color) } : null, page: document.body.innerText };
       }).catch(() => null);
       const at = `${width}px · 대화 카드`;
       if (!measured?.waiting || !measured.answered || !measured.choice.waiting || !measured.choice.answered || !measured.browser.live || !measured.browser.expired) violations.push(`${at} · 검사 못 함: /dev/talk-cards 가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
@@ -1230,7 +1244,10 @@ try {
           want(card.no.radius >= 22 && card.yes.radius >= 22, `${name}: 단추가 알약이 아니에요(모서리 ${card.no.radius}/${card.yes.radius}px)`);
           want(card.no.opacity === "1" && card.yes.opacity === "1", `${name}: 단추가 흐려요(opacity ${card.no.opacity} · ${card.yes.opacity})`);
           want(!/답 기다리는 중|승인 기다리는 중|화면 보기/.test(card.text), `${name}: 상태 알약 · [화면 보기]가 있어요`);
-          want(/상태보내기 전 대기 중 \(아직 보내지 않았어요\)/.test(card.text), `${name}: 끝 줄 '상태'가 없어요`);
+          // 끝 줄 '상태' — 답하기 전에는 없다(12-25-a — doc10/12-25/pairs.statusPair '없음') · 거절한 뒤에만 있다(12-9-b — doc10/12-9/pairs.statusPairAfterDecline), 글은 실측 그대로 괄호 없이(doc10/12-9/pairs.statusText). 승인한 뒤는 아래에서(없음)
+          const statusLine = `상태${mvApproval("doc10/12-9/pairs.statusText").replace("제출", "보내기")}`;
+          if (name === "답 기다릴 때") want(mvApproval("doc10/12-25/pairs.statusPair") === "없음" && !/상태[가-힣]* 전 대기 중/.test(card.text), `${name}: '상태' 줄이 없어야 해요(12-25-a) — ${card.text}`);
+          else want(mvApproval("doc10/12-9/pairs.statusPairAfterDecline") === "있음" && card.text.includes(statusLine) && !/대기 중 \(/.test(card.text), `${name}: 거절한 뒤 끝 줄 '상태'가 실측과 달라요`);
           want(card.question && measured.ai && card.question.size === measured.ai.size && card.question.color === measured.ai.color, `${name}: 질문이 카드 다음 말풍선(AI 답 모양)이 아니에요 — ${JSON.stringify(card.question)}`);
         }
         const { waiting, answered } = measured;
@@ -1240,8 +1257,27 @@ try {
         want(!waiting.no.disabled && !waiting.yes.disabled, "답 기다릴 때: 단추가 눌려야 해요");
         want(answered.bg === "rgb(244,244,244)", `답한 뒤: 카드 바탕 ${answered.bg} ≠ #F4F4F4`);
         want(answered.no.disabled && answered.yes.disabled, "답한 뒤: 두 단추 모두 못 눌러야 해요");
-        want(answered.no.bg === "rgb(249,249,249)" && answered.no.color === "rgb(232,135,137)" && answered.no.text.startsWith("✓"), `답한 뒤 고른 [취소] ${JSON.stringify(answered.no)} ≠ #F9F9F9 · ✓ · #E88789`);
-        want(answered.yes.bg === "rgb(122,122,122)" && answered.yes.color === "rgb(249,249,249)", `답한 뒤 안 고른 단추 ${JSON.stringify(answered.yes)} ≠ #7A7A7A · #F9F9F9`);
+        want(answered.no.bg === hexRgb(mvApproval("doc09/5-1/answeredChosen.background")) && answered.no.color === hexRgb(mvApproval("doc09/5-1/answeredChosen.color")) && answered.no.text.startsWith("✓"), `답한 뒤 고른 [취소] ${JSON.stringify(answered.no)} ≠ 실측 · ✓`);
+        want(answered.yes.bg === hexRgb(mvApproval("doc09/5-1/answeredOther.background")) && answered.yes.color === hexRgb(mvApproval("doc09/5-1/answeredOther.color")), `답한 뒤 안 고른 단추 ${JSON.stringify(answered.yes)} ≠ 실측`);
+        /* 승인(실행)을 고른 뒤 — 명세 10 §12-25-b: 실행 단추 '✓ 보내기' #7A7A7A · 흰 글, [취소]는 흰 바탕 · 빨간 글 그대로(못 누름). 색은 고른 쪽이 아니라 단추 역할로 */
+        const approved = measured.approved, M = APPROVAL_AFTER;
+        if (!approved) violations.push(`${at} · 검사 못 함: 승인한 카드(approval-approved)가 없어요`);
+        else {
+          want(approved.bg === hexRgb(M.answeredCard.background) && approved.no.disabled && approved.yes.disabled, `승인한 뒤: 카드 ${approved.bg} · 단추 못 누름이어야 해요`);
+          want(approved.yes.bg === hexRgb(M.answeredCard.yes.background) && approved.yes.color === hexRgb(M.answeredCard.yes.color) && approved.yes.text.startsWith("✓"), `승인한 뒤 고른 실행 단추 ${JSON.stringify(approved.yes)} ≠ 실측 ${JSON.stringify(M.answeredCard.yes)} · ✓`);
+          want(approved.no.bg === hexRgb(M.answeredCard.noKept.background) && approved.no.color === hexRgb(M.answeredCard.noKept.color) && !approved.no.text.startsWith("✓"), `승인한 뒤 안 고른 [취소] ${JSON.stringify(approved.no)} ≠ 실측 ${JSON.stringify(M.answeredCard.noKept)}`);
+          // 승인한 뒤 '상태' 줄 없음 — 12-25(doc10/12-25/pairs.statusPair '없음')
+          want(mvApproval("doc10/12-25/pairs.statusPair") === "없음" && !/상태[가-힣]* 전 대기 중/.test(approved.text), `승인한 뒤: '상태' 줄이 없어야 해요(12-25) — ${approved.text}`);
+        }
+        const flow = measured.approvedFlow, typing = { width: MEASURED.typing.width, height: mvApproval("doc10/12-25/dots.height") };
+        want(/^네, 바로 [가-힣]+게요!$/.test(flow.ack) && flow.dots, `승인 뒤 AI 한 줄 '${flow.ack}' · 점 셋 ${flow.dots}`);
+        want(flow.gap !== null && Math.abs(flow.gap - M.dots.gapFromAck) <= 0.5, `승인 뒤 AI 한 줄 → 점 셋 ${flow.gap}px ≠ 실측 ${M.dots.gapFromAck}`);
+        want(flow.dotsBox && flow.dotsBox.w === typing.width && flow.dotsBox.h === typing.height, `승인 뒤 점 셋 말풍선 ${JSON.stringify(flow.dotsBox)} ≠ 실측 ${typing.width}×${typing.height}(12-25-b)`);
+        want(!measured.approved || measured.approved.thumbFilter === "none", `승인한 카드의 썸네일을 바꾸면 안 돼요(${mvApproval("doc10/12-25/thumbnail.afterTap")}) — filter ${measured.approved?.thumbFilter}`);
+        // 실측 두 문단 그대로 — 엔진이 확인한 것만(두뇌의 요약은 화면에 없다 — lib/talk/report.ts submitEcho)
+        want(flow.bubbles === M.result.bubbles && flow.paragraphs === M.result.paragraphs, `결과 말풍선 ${flow.bubbles}개 · 문단 ${flow.paragraphs} ≠ 실측 ${M.result.bubbles}개 · ${M.result.paragraphs}문단`);
+        const C = M.codeChip;
+        want(flow.code && new RegExp(C.fontFamily).test(flow.code.family) && flow.code.bg === hexRgb(C.background) && flow.code.radius === `${C.radius}px` && Math.abs(flow.code.height - C.height) <= 0.5 && flow.code.padX === `${C.padX}px` && flow.code.size === `${C.fontSize}px` && flow.code.right <= width, `결과 말풍선의 코드 칸 ${JSON.stringify(flow.code)} ≠ 실측 ${JSON.stringify({ bg: C.background, radius: C.radius, height: C.height, padX: C.padX, size: C.fontSize })}`);
         want(!/123456|010-0000-0000|4111/.test(measured.page), "민감한 값(인증번호 · 전화 · 카드 모양)이 화면에 보여요");
         /* 선택지 카드 — 명세 10 §4-2 */
         for (const [name, card] of [["선택지 고르기 전", measured.choice.waiting], ["선택지 고른 뒤", measured.choice.answered]]) {
