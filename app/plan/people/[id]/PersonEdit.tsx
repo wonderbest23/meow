@@ -5,6 +5,7 @@ import sheetStyles from "../../../../components/talk-sheet.module.css";
 import { restVars } from "../../../../lib/talk/cards-rest-vars";
 import { PEOPLE_GROUPS, PERSON_NAME_MAX, PERSON_NOTE_MAX, PERSON_RELATION_MAX, type PeopleGroupId, type Person } from "../../../../lib/people/store";
 import styles from "./profile.module.css";
+import { useBackLayer } from "../../../../lib/client/back-stack";
 
 /*
  * 사람 프로필의 고치는 시트 — 이름 바꾸기(⋯ 메뉴) · 나와의 관계(줄 ①) · 연락처 그룹(줄 ③) · AI 당부(줄 ④) · 차단 확인(⋯ 메뉴).
@@ -22,6 +23,8 @@ export function PersonEdit({ person, what, onSave, onClose }: { person: Person; 
   const ref = useRef<HTMLFormElement>(null);
   const [text, setText] = useState(what === "name" ? person.name : what === "relation" ? person.relation ?? "" : what === "note" ? person.note ?? "" : "");
   const [group, setGroup] = useState<PeopleGroupId>(person.group);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(true, onClose);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>("input, textarea, [role=radio][aria-checked=true], [data-person-edit-save]")?.focus();
     const key = (event: KeyboardEvent) => {

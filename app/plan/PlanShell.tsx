@@ -10,6 +10,7 @@ import styles from "./PlanShell.module.css";
 import RailMenu from "./RailMenu";
 import WorkspaceBrand from "../../components/workspace-brand";
 import { onTalkFrame } from "../../lib/talk/entry";
+import { useBackLayer } from "../../lib/client/back-stack";
 
 /**
  * 현재 경로에서 한 단계 위로 가는 목적지.
@@ -53,6 +54,8 @@ export default function PlanShell({ children }: { children: React.ReactNode }) {
   // 화면을 옮기면 서랍은 닫는다 — 열어 둔 채 넘어가면 본문을 가린다
   useEffect(() => { setDrawer(false); }, [pathname]);
 
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(drawer, () => setDrawer(false));
   useEffect(() => {
     if (!drawer) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setDrawer(false); };

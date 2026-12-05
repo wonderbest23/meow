@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useBackLayer } from "../lib/client/back-stack";
 
 /*
  * 화면을 덮는 창(편집기·전체 화면·상담 창)의 키보드 길.
@@ -25,6 +26,8 @@ export function useDialogFocus<T extends HTMLElement>(open: boolean, options: { 
   const ref = useRef<T | null>(null);
   const latest = useRef(options);
   latest.current = options;
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(open && Boolean(options.onEscape), () => latest.current.onEscape?.());
   useEffect(() => {
     if (!open) return;
     const node = ref.current;

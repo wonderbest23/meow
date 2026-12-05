@@ -22,6 +22,7 @@ import { createPortal } from "react-dom";
 import type { DraftRefinementInput, ProjectRefinementVersion } from "../lib/draft-package/domain";
 import type { MarketEvidence } from "../lib/market/domain";
 import { refinementChanges } from "../lib/refinement/domain";
+import { useBackLayer } from "../lib/client/back-stack";
 
 type ReviewSuggestion = {
   field: "brandName" | "customer" | "oneLiner";
@@ -99,6 +100,8 @@ export function ProjectRefinementStudio({
   const [loadedVersion, setLoadedVersion] = useState<ProjectRefinementVersion | null>(null);
 
   useEffect(() => setMounted(true), []);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const originalOverflow = document.body.style.overflow;

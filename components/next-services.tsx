@@ -17,6 +17,7 @@ import { StatusBadge, type StatusTone } from "./status-badge";
 import { Spinner } from "../app/plan/PlanLoading";
 import { AppButton } from "./app-button";
 import { FieldLabel, TextField } from "./app-field";
+import { useBackLayer } from "../lib/client/back-stack";
 
 /*
  * '다음 단계' — 홈페이지 다음으로 맡길 수 있는 일(마케팅).
@@ -165,6 +166,8 @@ export function NextServices({ plan, homepagePublished, hasHomepage = true }: { 
 
   const detail = detailId ? findService(detailId) : undefined;
   const shown = orderServices(catalog, badges).filter((item) => tab === "all" || item.group === tab);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(Boolean(detailId), () => setDetailId(null));
   useEffect(() => {
     if (!detailId) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setDetailId(null); };
