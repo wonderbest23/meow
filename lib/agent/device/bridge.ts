@@ -46,6 +46,31 @@ export type DeviceBridge = {
 const noop = () => {};
 const parse = (text: unknown): unknown => { try { return typeof text === "string" ? JSON.parse(text) as unknown : null; } catch { return null; } };
 
+/*
+ * 예전 앱 맞추기 — 2026-12-05 앞의 앱은 이 메서드 이름이 `goto` 였다(자바 예약어라 안드로이드에서 navigate 로 바꿈). 새 웹이 예전 iOS 앱에서
+ * navigate 를 부르면 Capacitor 가 UNIMPLEMENTED 로 거절한다 — 그때만 옛 이름으로 한 번 더. 다른 실패는 그대로 실패.
+ * 옛 이름은 타입에 적지 않는다(앱 부품 타입에는 예약어를 두지 않는다 — scripts/capacitor-plugin-methods.test.ts).
+ */
+const LEGACY_NAVIGATE = "goto";
+type NavigateReply = { ok?: boolean; why?: string; paused?: boolean };
+function unimplemented(error: unknown): boolean {
+  const e = error as { code?: unknown; message?: unknown } | null;
+  return e?.code === "UNIMPLEMENTED" || (typeof e?.message === "string" && /not implemented/i.test(e.message));
+}
+/** 옛 이름만 있는 앱 — 한 번 알았으면 이 앱이 켜져 있는 동안 곧바로 옛 이름으로(매 걸음 navigate 를 실패시키지 않는다) */
+const legacyApps = new WeakSet<object>();
+async function navigateCompat(plugin: DeviceBrowserPlugin, url: string): Promise<NavigateReply> {
+  const legacy = (plugin as unknown as Record<string, unknown>)[LEGACY_NAVIGATE];
+  const callLegacy = () => (legacy as (options: { url: string }) => Promise<NavigateReply>).call(plugin, { url });
+  if (legacyApps.has(plugin) && typeof legacy === "function") return await callLegacy();
+  try { return await plugin.navigate({ url }); }
+  catch (error) {
+    if (!unimplemented(error) || typeof legacy !== "function") throw error;
+    legacyApps.add(plugin);
+    return await callLegacy();
+  }
+}
+
 export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: DeviceOutgoing) => void): DeviceBridge {
   let chain: Promise<void> = Promise.resolve();
   let disposed = false;
@@ -62,7 +87,7 @@ export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: 
       switch (op) {
         case "open": { const size = await plugin.open({}); return { seq, ok: true, result: { width: size?.width ?? 0, height: size?.height ?? 0 } }; }
         case "goto": {
-          const reply = await plugin.navigate({ url: String(args.url) });
+          const reply = await navigateCompat(plugin, String(args.url));
           if (reply?.paused) return { seq, ok: false, error: "paused" };
           return { seq, ok: true, result: reply?.ok ? { ok: true } : { ok: false, why: reply?.why ?? "blocked" } };
         }

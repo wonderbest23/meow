@@ -106,7 +106,9 @@
 }
 .card:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), 0 22px 60px rgba(0, 0, 0, .3); }
 
-.field { position: relative; min-height: 88px; }
+/* 입력칸과 예시 글(글자 치기)을 같은 칸에 겹쳐 둔다 — 칸 높이는 둘 중 큰 쪽을 따라 자란다(큰 글씨에서 예시 글이 칩 위로 내려오지 않게 · 2026-12-05 검토 · ui-rules.d/starters-big-text.mjs) */
+.field { position: relative; display: grid; min-height: 88px; }
+.field > * { grid-area: 1 / 1; }
 
 .textarea {
   position: relative;
@@ -133,9 +135,9 @@
 
 /* 예시 문장 — 입력칸 위에 겹쳐 그리고 눌러도 입력칸이 받는다 */
 .typing {
-  position: absolute;
+  position: relative;
   z-index: 2;
-  inset: 0;
+  align-self: start;
   margin: 0;
   color: #a3a4a8;
   font-size: 1.1875rem;
@@ -228,7 +230,7 @@
   .card { padding: 18px 12px 12px 18px; border-radius: 22px; gap: 10px; }
   .hero .lead .field, .hero .lead .textarea { min-height: 100px; }
   .textarea, .typing { font-size: 1.0625rem; }
-  /* 단추 셋이 360px 폭에서도 보내기 단추와 한 줄에 들어가게 */
+  /* 단추 사이를 좁힌다 — 375px 보통 글씨에서는 보내기 단추와 한 줄, 그보다 좁거나 글씨가 크면 칩이 다음 줄로 내려간다 */
   .starters { gap: 5px; }
   .hero .lead .starter.starter { min-height: 30px; height: auto; padding: 0 9px; font-size: .75rem !important; }
   .below { gap: 6px; }

@@ -5,6 +5,7 @@ import { ShieldCheck } from "lucide-react";
 import { APP_LOCK_AFTER_MS, APP_LOCK_OPEN_KEY, APP_LOCK_TEXT, checkLock, readLock } from "../lib/app-lock";
 import { restVars } from "../lib/talk/cards-rest-vars";
 import styles from "./app-lock.module.css";
+import { useBackLock } from "../lib/client/back-stack";
 
 /*
  * 잠긴 앱 화면 — 앱 잠금을 켠 기기(lib/app-lock.ts)에서만 그린다. 켜지 않았으면 아무것도 그리지 않는다.
@@ -16,6 +17,8 @@ export function AppLockGate() {
   const [locked, setLocked] = useState(false);
   const [why, setWhy] = useState("");
   const [asking, setAsking] = useState(true);
+  // 안드로이드 뒤로 단추로 잠금을 넘지 못한다 — 잠긴 동안 뒤로는 앱 내리기(lib/client/back-stack.ts)
+  useBackLock(locked);
   useEffect(() => {
     const lockIfNeeded = () => { if (readLock(window.localStorage) && window.sessionStorage.getItem(APP_LOCK_OPEN_KEY) !== "1") setLocked(true); };
     lockIfNeeded();

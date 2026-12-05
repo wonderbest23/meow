@@ -6,6 +6,7 @@ import { VAULT_CARD_TEXT, vaultCardTitle, vaultForgotSaid } from "../lib/agent/v
 import { sealForRunner, type TransitBox } from "../lib/agent/vault-login/transit";
 import styles from "./agent-vault-login-card.module.css";
 import { TalkPill } from "./talk-pill";
+import { useBackLayer } from "../lib/client/back-stack";
 
 /*
  * 금고형 로그인 카드(자율 채팅 — 서버 브라우저가 로그인 화면에서 멈췄을 때) — 참고 앱 실측(저장소 밖 명세 10 §12-10 · §12-1 · §12-13)의 모양 그대로.
@@ -52,6 +53,8 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
   const [folded, setFolded] = useState(defaultFolded);
   const [shown, setShown] = useState(false);
   const [menu, setMenu] = useState(false);
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
+  useBackLayer(menu, () => setMenu(false));
   const [filled, setFilled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState("");
