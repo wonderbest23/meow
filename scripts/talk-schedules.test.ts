@@ -139,12 +139,14 @@ async function main() {
 
   // ── c) 확정은 사람만 ──
   await rule("c) AI 도구 표에는 확정 · 멈춤 · 지우기 도구가 없다(E18) — 예약 도구는 초안 쓰기 하나", () => {
+    // 규칙 표: memory-schedule-server-human-confirms
     const names = TALK_TOOLS.map((tool) => tool.name);
     for (const banned of ["create_scheduled_action", "toggle_scheduled_action", "delete_scheduled_action", "confirm_schedule"]) assert.ok(!names.includes(banned), banned);
     assert.deepEqual(SCHEDULE_TOOLS.map((tool) => tool.name), ["draft_schedule"]);
     assert.match(SCHEDULE_TOOLS[0].description, /cannot confirm/);
   });
   await rule("c) 화면 동작 — create_scheduled_action(이름) → active + 다음 시각, 두 번 눌러도 한 번 · 멈춤 · 다시 켜기 · 지우기 · 남의 것은 못 찾는다", async () => {
+    // 규칙 표: memory-schedule-name-confirm
     const store = memoryScheduleStore();
     const drafted = await draftSchedule(store, { ownerHash: OWNER, planId: null, name: "주간 매출 정리", task: "지난주 매출 정리해 줘", rule: { freq: "weekly", days: [1], at: "09:00" }, autonomy: "ask_irreversible", now: MON_8 });
     assert.ok(drafted.ok);
@@ -219,6 +221,7 @@ async function main() {
 
   // ── e) 한 번만 ──
   await rule("e) 같은 때를 두 실행기가 동시에 집어도 실행 줄은 하나 · 대화 말 하나 · 알림 하나", async () => {
+    // 규칙 표: memory-schedule-one-row-per-run
     const store = memoryScheduleStore();
     const id = await confirmed(store);
     const shared = sweepFor(store);
@@ -289,6 +292,7 @@ async function main() {
 
   // ── g) 건너뛰기 ──
   await rule("g) 초안 · 멈춘 예약은 실행 0(E1 · E2) · 절차가 확정이 아니면 건너뜀", async () => {
+    // 규칙 표: memory-schedule-paused-no-run
     const store = memoryScheduleStore();
     await draftSchedule(store, { ownerHash: OWNER, planId: null, name: "초안만", task: "할 일 정리해 줘", rule: { freq: "daily", at: "08:00" }, autonomy: "ask_irreversible", now: MON_8 });
     const id = await confirmed(store, { name: "멈춘 것" });
@@ -299,6 +303,7 @@ async function main() {
     assert.equal(turns.length, 0);
   });
   await rule("g) 앞 실행이 안 끝났으면 'skipped' + 기록(E8) · 하루 상한이면 'skipped' + 알림 하루 한 번(E16)", async () => {
+    // 규칙 표: limits-schedule-daily-cost
     const store = memoryScheduleStore();
     const id = await confirmed(store, { rule: { freq: "daily", at: "09:00" } });
     const entry = (await store.entries(OWNER))[0];
@@ -332,12 +337,14 @@ async function main() {
 
   // ── h) 자율 단계 · 기다림 ──
   await rule("h) 실행 단계 = min(계정, 절차) · 이상한 값은 '다 물어보기'(E4)", () => {
+    // 규칙 표: memory-schedule-server-human-confirms
     assert.equal(runAutonomy("max_auto", "ask_irreversible"), "ask_irreversible");
     assert.equal(runAutonomy("ask_all", "max_auto"), "ask_all");
     assert.equal(runAutonomy("max_auto", "max_auto"), "max_auto");
     assert.equal(runAutonomy("weird", "max_auto"), "ask_all");
   });
   await rule("h) 서버 브라우저 일은 그 단계로 시작 → '진행 중' + 기다림 상한 → 끝나면 done(메일은 작업 알림이 이미 보냄) · 상한이 지나면 expired + 알림 + 작업 멈춤", async () => {
+    // 규칙 표: handover-wait-24h · retry-schedule-needs-human-waits
     const store = memoryScheduleStore();
     const id = await confirmed(store, { autonomy: "ask_irreversible" });
     const started: string[] = [];
@@ -385,6 +392,7 @@ async function main() {
 
   // ── i) 비용 상한 ──
   await rule("i) 걸음 비용이 상한에 닿으면 다음 걸음을 부르지 않고 'stopped' + 알림", async () => {
+    // 규칙 표: limits-schedule-daily-cost
     const store = memoryScheduleStore();
     const id = await confirmed(store);
     const model = scripted([reply("사업 정보를 볼게요.", [{ name: "get_business" }]), reply("정리했어요.")]);

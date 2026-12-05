@@ -47,6 +47,7 @@ async function main() {
   const RESIDENT = "900101-1234567", CARD = "4111 1111 1111 1111";
 
   await rule("a) R-MEM-1 만들기 · 보기 · 고치기 · 지우기 — 지운 기억은 다음 상태 블록에 없다", async () => {
+    // 규칙 표: memory-view-edit-delete
     const { memory: m } = fresh();
     const made = await m.archive("owner-a", { planKey: "plan-1", sourceMsg: "msg-1", title: "가게 이름", content: "봄날꽃집, 망원동", quotes: ["봄날꽃집", "망원동"] }, SAID);
     assert.ok(made && made.ok && made.created, "만들었다");
@@ -91,6 +92,7 @@ async function main() {
   });
 
   await rule("b) R-MEM-2 AI 가 만들 때 · 고칠 때 근거 구절은 손님 말 안에 있어야 한다", async () => {
+    // 규칙 표: memory-title-body-said-only
     const { memory: m } = fresh();
     const none = await m.archive("owner-a", { planKey: "new", sourceMsg: "m1", title: "가게", content: "봄날꽃집", quotes: [] }, SAID);
     assert.ok(none && !none.ok, "근거 구절이 없으면 저장하지 않는다");
@@ -105,6 +107,7 @@ async function main() {
   });
 
   await rule("b) 주민등록번호 · 카드 번호 · 비밀번호는 기억에 들어가지 않는다(AI · 손님 모두)", async () => {
+    // 규칙 표: memory-title-body-said-only
     const { memory: m } = fresh();
     const said = [`내 주민번호는 ${RESIDENT}`, `카드는 ${CARD}`, "비밀번호는 hunter22 야"];
     for (const [index, content] of [`주민번호 ${RESIDENT}`, `카드 ${CARD}`, "비밀번호는 hunter22"].entries()) {
@@ -133,6 +136,7 @@ async function main() {
   });
 
   await rule("c) R-MEM-3 같은 차례에 '지금 정리'를 두 번 불러도 기억은 하나", async () => {
+    // 규칙 표: memory-archive-now-once
     const { memory: m } = fresh();
     const first = await m.archive("owner-a", { planKey: "new", sourceMsg: "same", title: "가게", content: "봄날꽃집", quotes: ["봄날꽃집"] }, SAID);
     const second = await m.archive("owner-a", { planKey: "new", sourceMsg: "same", title: "가게 2", content: "망원동", quotes: ["망원동"] }, SAID);
@@ -145,6 +149,7 @@ async function main() {
   });
 
   await rule("d) R-MEM-4 되돌리기 — 고른 말 뒤의 차례(고른 말의 답 포함)에서 나온 기억만 지운다", async () => {
+    // 규칙 표: memory-rewind-drops-later
     const { memory: m } = fresh();
     for (const id of ["u1", "u2", "u3"]) await m.archive("owner-a", { planKey: "new", sourceMsg: id, title: id, content: "봄날꽃집", quotes: ["봄날꽃집"] }, SAID);
     const messages = [{ id: "u1" }, { id: "u1-a" }, { id: "u2" }, { id: "u2-a" }, { id: "u3" }, { id: "u3-a" }];

@@ -21,6 +21,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 async function main() {
 
 await rule("1) 기간 값마다 낱말 하나 — 다 썼을 때 · 쓴 양 · 한도 줄에 다른 기간 낱말이 섞이지 않는다", async () => {
+  // 규칙 표: limits-copy-per-period
   const { USAGE_PERIODS, PERIOD_WORD, PERIOD_SPAN, exhaustedLine, usageSummary } = await import("../lib/prefs/usage-period");
   assert.deepEqual([...USAGE_PERIODS], ["day", "week", "month", "year"], "참고 앱 기간 값 넷");
   const words = USAGE_PERIODS.map((period) => PERIOD_WORD[period]);
@@ -41,6 +42,7 @@ await rule("1) 기간 값마다 낱말 하나 — 다 썼을 때 · 쓴 양 · �
 });
 
 await rule("2) 다시 차는 때가 지난 시각이면 시각을 말하지 않는다 · 앞으로의 시각만 한국 시각으로", async () => {
+  // 규칙 표: limits-copy-per-period
   const { exhaustedLine, refillPhrase, usageSummary } = await import("../lib/prefs/usage-period");
   const now = new Date("2026-12-04T03:20:00Z");
   assert.equal(refillPhrase(new Date("2026-12-04T03:00:00Z"), now), null, "지난 시각");

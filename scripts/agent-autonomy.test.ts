@@ -83,6 +83,7 @@ const OUTSIDE: ActionKind[] = ["draft", "save", "call"];
 
 async function main() {
   await rule("1) 표의 행동 종류는 서버 브라우저 걸음으로 모두 덮이거나(엔진) 엔진 밖이라고 적혀 있다", async () => {
+    // 규칙 표: autonomy-level-every-action
     for (const kind of Object.keys(ACTION_KINDS) as ActionKind[]) assert.ok(CASES.some((item) => item.kind === kind) || OUTSIDE.includes(kind), `표에 있는데 시험이 없는 행동: ${kind}`);
     // 시험의 걸음이 정말 그 행동으로 나뉘는가 — 엔진이 쓰는 두 함수로 확인
     for (const item of CASES) {
@@ -99,6 +100,7 @@ async function main() {
   });
 
   await rule("1) 3단계 × 행동 종류 표 전부 — 손님에게 묻는가 == mustAsk(단계, 행동)", async () => {
+    // 규칙 표: approval-read-free-irreversible-asks
     for (const level of LEVELS) for (const item of CASES) {
       const web = webAt();
       const state = view(await run(web, steps([...(item.before?.(web) ?? []), item.step(web), done]), level).start());
@@ -116,6 +118,7 @@ async function main() {
   });
 
   await rule("2) 결제 · 송금 · 최종 제출 · 이름 모를 신청서 버튼은 어느 단계에서도, 승인해도 누르지 않는다", async () => {
+    // 규칙 표: owner-customer-pays-and-verifies
     const hand = ["결제하기", "송금하기", "제출하기", "다음"];
     for (const level of LEVELS) for (const label of hand) for (const flagged of [false, true]) {
       const web = webAt();
@@ -159,6 +162,7 @@ async function main() {
   });
 
   await rule("3) 단계 때문에 물은 걸음 — 승인하면 그 걸음 하나만, 거절하면 하지 않고 다시 묻지 않는다", async () => {
+    // 규칙 표: approval-decline-no-reask
     // 승인: 다 물어보기에서 칸 채우기
     const web = webAt();
     const agent = run(web, steps([click(web, "검색어"), { kind: "type", text: "영업시간" }, done]), "ask_all");
@@ -226,6 +230,7 @@ async function main() {
   });
 
   await rule("5) 사이트가 서버에서 읽은 단계를 POST /runs 에 싣는다 — 몸통 · AI 입력의 단계는 쓰지 않는다", async () => {
+    // 규칙 표: autonomy-ai-cannot-raise
     const KEY = "k".repeat(40), OP: AgentIdentity = { userId: "user-op", email: "op@example.com", ownerHash: "hash-op" };
     const plan: AgentPlan = { id: "plan-1", title: "달빛 반찬", answers: {} };
     const world = (readAutonomy?: AgentDeps["readAutonomy"]) => {

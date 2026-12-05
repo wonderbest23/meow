@@ -85,6 +85,7 @@ async function main() {
   });
 
   await rule("2) answer_request — 대기 중인 요청에만 답을 넘긴다 · 맞지 않는 답은 넘기지 않는다", async () => {
+    // 규칙 표: approval-by-chat-words
     const none = context();
     const idle = await tool("answer_request").run!(none.ctx, { answer: "yes" }, "c") as Record<string, unknown>;
     assert.ok(idle.error && none.answered.length === 0, "대기 중인 요청이 없으면 넘기지 않는다");
@@ -135,6 +136,7 @@ async function main() {
   });
 
   await rule("5) 활동 한 줄 — AI 를 부르기 전 thinking · 도구 직전 tool(실측 다섯 가지 표) · done 뒤에는 없다", async () => {
+    // 규칙 표: status-no-activity-after-done
     const { runTalkTurn } = await import("../lib/talk/engine");
     const { TALK_THINKING } = await import("../lib/talk/tools") as unknown as { TALK_THINKING: string };
     // 도구 줄은 참고 앱 실측 다섯 가지 가운데 검색 · 둘러보기 · 명령 실행(lib/agent/status-words.ts — scripts/status-words.test.ts)

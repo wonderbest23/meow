@@ -15,6 +15,7 @@ async function rule(name: string, body: () => void | Promise<void>) { await body
 async function main() {
 
 await rule("a) 숨김 제목 — 승인은 '승인이 필요해요', 입력 · 로그인 · 인증 번호는 '입력이 필요해요'(참고 앱 2-3)", () => {
+  // 규칙 표: status-notice-hidden-titles
   assert.equal(WORK_NOTICE_TEXT.need_approval.hiddenTitle, "승인이 필요해요");
   for (const key of ["need_input", "need_login", "need_code"] as const) assert.equal(WORK_NOTICE_TEXT[key].hiddenTitle, "입력이 필요해요");
   const hidden = buildWorkNotice({ runId: "r1", owner: "o", stamp: 1, status: { kind: "needs_human", need: "approval", detail: "결제 12,000원" }, siteName: "shop.example.com" }, { hidden: true });

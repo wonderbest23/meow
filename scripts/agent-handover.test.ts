@@ -63,6 +63,7 @@ async function main() {
   });
 
   await rule("3) 감시 고리 — 통로 없으면 5초, 있으면 60초 · 바퀴마다 입장권 · 죽었으면 다시 붙기 · 답 보내기 · 복귀는 1초 뒤", async () => {
+    // 규칙 표: handover-live-check-60s-5s
     const t = fakeClock();
     let probe: ChannelProbe = { kind: "none" };
     const log: string[] = [];
@@ -105,6 +106,7 @@ async function main() {
   const script = (steps: Array<number | "throw">, times: number[], now: () => number) => { let i = 0; return async () => { times.push(now()); const step = steps[Math.min(i++, steps.length - 1)]; if (step === "throw") throw new Error("offline"); return step === 0 ? null : { status: step, message: step >= 400 && step < 500 ? "이 요청은 이미 끝났어요." : undefined }; }; };
 
   await rule("4) [다 했어요] — 통신 실패면 '다시 보내는 중' + 정확히 5초마다, 성공하면 곧바로 닫힘", async () => {
+    // 규칙 표: handover-done-resend
     const t = fakeClock();
     const { m, views, closes } = machine(t);
     m.open("req-1");
@@ -154,6 +156,7 @@ async function main() {
   });
 
   await rule("5) 대기에서 바뀜 3갈래 · 열 때 대기 아님 · browser_gone — 닫힘은 정확히 1.4초 뒤(눌렀으면 곧바로)", async () => {
+    // 규칙 표: handover-ended-close-1-4s
     const t = fakeClock();
     // 누르고 answered → 곧바로
     const pressed = machine(t);
@@ -245,6 +248,7 @@ async function main() {
   }
 
   await rule("6) 4410 browser_gone — 안내(onBrowserGone) 한 번, 다시 붙지 않고 입장권도 다시 받지 않는다", async () => {
+    // 규칙 표: handover-done-resend
     const h = harness();
     await flushAll();
     assert.equal(h.sockets.length, 1); assert.match(h.sockets[0].url, /token=first$/);
@@ -309,6 +313,7 @@ async function main() {
   });
 
   await rule("6) 앱 복귀 — 1초 뒤 검사(곧바로가 아니다), 죽었으면 다시 붙는다", async () => {
+    // 규칙 표: handover-resume-check-1s
     const h = harness();
     await flushAll();
     h.message(h.sockets[0], { event: "hello", data: { v: 2, tick: 20_000 } });

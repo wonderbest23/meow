@@ -101,6 +101,7 @@ async function main() {
   });
 
   await rule("b) 끊긴 차례(AI 가 글 · 카드를 하나도 못 내고 실패)는 하루 횟수에서 뺀다 — 메모리 카운터는 바로 돌아온다", async () => {
+    // 규칙 표: limits-cut-turn-not-counted
     const { turnWasCut } = await import("../lib/talk/limits");
     assert.equal(turnWasCut({ reason: "failed" }, { text: 0, cards: 0 }), true);
     assert.equal(turnWasCut({ reason: "failed" }, { text: 1, cards: 0 }), false, "글이 나갔고 손님이 끊었는지 모르면 센다(우리 쪽 오류 규칙은 scripts/usage-period.test.ts 4)");
@@ -134,6 +135,7 @@ async function main() {
   });
 
   await rule("d) 서식 — 굵게는 말풍선에 한 번 · 제목 · 표 · 코드는 지침이 금지하고 화면은 표시를 지운다(목록 · 줄바꿈은 남긴다)", async () => {
+    // 규칙 표: status-format-limits
     const { plainText } = await import("../lib/talk/bubbles");
     assert.equal(plainText("**통신판매업** 신고가 먼저예요"), "통신판매업 신고가 먼저예요");
     assert.equal(plainText("## 준비물\n1. 신분증\n2. 임대차계약서"), "준비물\n1. 신분증\n2. 임대차계약서");
@@ -186,6 +188,7 @@ async function main() {
   });
 
   await rule("g) 되돌리기 — 고른 손님 말 뒤를 지운다(그 말은 남는다) · 확인 · 서버 일은 계속된다고 말한다", async () => {
+    // 규칙 표: memory-rewind-drops-later
     const { rewindTo } = await import("../lib/talk/rewind");
     const m = (id: string, role: "user" | "assistant", extra: Record<string, unknown> = {}) => ({ id, role, text: id, at: 1, ...extra });
     const list = [m("u1", "user"), m("a1", "assistant"), m("u2", "user"), m("a2", "assistant", { cards: [{ kind: "work", id: "w", title: "t", line: "", goal: "", runId: "r1" }] }), m("u3", "user", { report: { runId: "r1" } }), m("a3", "assistant")] as Parameters<typeof rewindTo>[0];

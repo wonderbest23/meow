@@ -156,6 +156,7 @@ await rule("2) 문 — 스위치 꺼짐 · 손님 · 저장소 없음 → 모든
 });
 
 await rule("3) 주소 규칙 — https · 공개 이름 · 443 · 아이디 없음 · 500자 · 목록 밖은 운영자 스위치 · 권한 서버는 그 회사 도메인", () => {
+  // 규칙 표: connections-mcp-catalog-pkce
   for (const bad of ["http://mcp.notion.com/mcp", "https://10.0.0.1/mcp", "https://127.0.0.1/mcp", "https://192.168.0.5/mcp", "https://[::1]/mcp", "https://8.8.8.8/mcp", "https://localhost/mcp",
     "https://db.internal/mcp", "https://user:pw@mcp.example.com/mcp", "https://mcp.example.com:8443/mcp", "https://oneulstart.com/api/mcp", `https://mcp.example.com/${"a".repeat(500)}`, "ftp://mcp.example.com", "", "mcp.example.com"]) {
     assert.equal(checkMcpServerUrl(bad, { custom: true }).ok, false, `막아야 함: ${bad.slice(0, 50)}`);
@@ -195,6 +196,7 @@ await rule("4) 목록 — 공식 문서로 DCR 을 확인한 원격 MCP 서버�
 });
 
 await rule("5) 끝까지 — 동적 등록 · PKCE S256 · 봉인 쿠키 · 코드 교환 · '열쇠 보냄' 기록 뒤 tools/list · 가짜 열쇠 글자가 평문으로 어디에도 없다", async () => {
+  // 규칙 표: connections-mcp-catalog-pkce
   logs.length = 0; capture();
   try {
     const server = fakeServer();
@@ -298,6 +300,7 @@ await rule("8) DCR 없음 · PKCE 미지원 · 도메인 밖 권한 서버 · �
 });
 
 await rule("9) 끊기 · 탈퇴 — 기록 → 철회 → 줄 삭제(남의 것 404) · 탈퇴는 세 표 모두, account-delete 가 부른다", async () => {
+  // 규칙 표: connections-disconnect-wipes
   const server = fakeServer();
   const { deps, store } = depsWith(server);
   const { state, cookie } = await begin(server, deps);
@@ -330,6 +333,7 @@ await rule("9) 끊기 · 탈퇴 — 기록 → 철회 → 줄 삭제(남의 것 
 });
 
 await rule("10) 도구 고정본 — 검토표 밖 · 결제/송금/최종 제출 숨김(reviewed), 검토 전은 늘 묻기, 이름 · 길이 · 해시", async () => {
+  // 규칙 표: connections-mcp-tools-reviewed
   const reviewed = { ...findMcpEntry("notion")!, review: "reviewed" as const, tools: { search: "look" as const, pay: "pay" as const } };
   const raw = [{ name: "search", description: "a" }, { name: "pay", description: "b" }, { name: "other", description: "c" }, { name: "search", description: "dup" }, { name: "", description: "x" }, { name: "a".repeat(65) }];
   const pinned = pinTools(raw, reviewed);

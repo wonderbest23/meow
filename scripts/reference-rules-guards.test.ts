@@ -23,6 +23,7 @@ async function main() {
 const event = (status: WorkStatus): WorkEvent => ({ runId: "run-1", owner: "owner-a", stamp: 1, status, siteName: "예시 가게" });
 
 await rule("알림에는 승인 단추도 바깥 주소도 없다 — 승인은 앱 안 카드에서만", () => {
+  // 규칙 표: approval-not-from-notification · status-notice-own-links
   const notice = buildWorkNotice(event({ kind: "needs_human", need: "approval" }));
   assert.deepEqual(noticeViolations(notice), [], "만든 알림은 규칙 그대로");
   assert.ok(noticeViolations({ ...notice, action: { label: "승인하기", link: notice.link } as never }).length > 0, "승인 단추는 위반");
@@ -30,6 +31,7 @@ await rule("알림에는 승인 단추도 바깥 주소도 없다 — 승인은 
 });
 
 await rule("작업 알림은 더 큰 번호만 덮어쓴다 — 같거나 옛 번호는 버린다", () => {
+  // 규칙 표: status-notice-newer-only
   assert.equal(isNewer(3, 2), true);
   assert.equal(isNewer(3, 3), false, "같은 번호는 버린다");
   assert.equal(isNewer(2, 3), false, "옛 번호는 버린다");
@@ -37,6 +39,7 @@ await rule("작업 알림은 더 큰 번호만 덮어쓴다 — 같거나 옛 �
 });
 
 await rule("손님이 지금 화면을 보고 있으면 알림을 보내지 않는다", () => {
+  // 규칙 표: status-notice-not-when-watching
   const now = Date.parse("2026-12-05T03:00:00Z");
   assert.equal(isWatching(now - 10_000, now), true);
   assert.equal(isWatching(now - 10 * 60_000, now), false);
@@ -44,6 +47,7 @@ await rule("손님이 지금 화면을 보고 있으면 알림을 보내지 않�
 });
 
 await rule("자율 단계는 셋 · 모르는 행동과 되돌리기 어려운 행동은 어느 단계에서도 묻는다", () => {
+  // 규칙 표: autonomy-three-levels · autonomy-always-ask-list · approval-unclear-scope-asks
   const levels = AUTONOMY_LEVELS.map((level) => level.id);
   assert.deepEqual(levels, ["ask_all", "ask_irreversible", "max_auto"]);
   for (const level of levels) for (const kind of ["pay", "transfer", "submit_final", "delete", "auth"] as ActionKind[]) assert.equal(mustAsk(level, kind), true, `${level} · ${kind}`);
@@ -51,6 +55,7 @@ await rule("자율 단계는 셋 · 모르는 행동과 되돌리기 어려운 �
 });
 
 await rule("실시간 말은 앞 번호가 이어지면 붙이고 비면 받아 오며, epoch 이 바뀌면 처음부터", () => {
+  // 규칙 표: retry-seq-gap-epoch
   assert.equal(placeLive(9, { seq: 10, prevSeq: 9 }), "append");
   assert.equal(placeLive(9, { seq: 12, prevSeq: 11 }), "fetch", "빈 곳은 받아 온다");
   assert.equal(placeLive(9, { seq: 9, prevSeq: 8 }), "have");
@@ -59,6 +64,7 @@ await rule("실시간 말은 앞 번호가 이어지면 붙이고 비면 받아 
 });
 
 await rule("실시간 통로는 만료 25초 전에 연장하고, 끊기면 1 · 2 · 4 · 8 · 15 · 30초로 다시 붙는다", () => {
+  // 규칙 표: retry-reconnect-steps · retry-stream-renew-25s
   assert.equal(renewAfterMs(3600), 3575_000);
   assert.deepEqual([...LIVE_STEPS_MS], [1000, 2000, 4000, 8000, 15000, 30000]);
   assert.equal(reconnectDelay(2, null), 4000);
@@ -66,6 +72,7 @@ await rule("실시간 통로는 만료 25초 전에 연장하고, 끊기면 1 ·
 });
 
 await rule("실행 단위가 준비 중일 때만 1 · 2 · 4 · 8초(× 0.8~1.2) 넷까지 다시 한다", async () => {
+  // 규칙 표: retry-session-starting-backoff
   assert.equal(startingDelay(0, () => 0), 800);
   assert.equal(startingDelay(0, () => 1), 1200);
   assert.equal(isStarting({ status: 503, json: { error: "core_starting" } }), true);
@@ -77,6 +84,7 @@ await rule("실행 단위가 준비 중일 때만 1 · 2 · 4 · 8초(× 0.8~1.2
 });
 
 await rule("실행 단위가 대기 중이면 poll_after_s 뒤 다시 묻고, 붐비면 대기열에서 준비될 때까지 기다린다(상한 지나면 그만)", async () => {
+  // 규칙 표: retry-session-starting-backoff
   assert.equal(establishmentStep("core_queued"), "poll"); assert.equal(establishmentStep("core_spawning"), "poll");
   assert.equal(establishmentStep("core_ready"), "ready"); assert.equal(establishmentStep("failed"), "retry");
   assert.deepEqual(runnerEstablishment({ closing: false, ownerActive: false, busy: true, pollAfterS: 3 }), { state: "core_queued", pollAfterS: 3 }, "붐비면 대기열");
@@ -95,6 +103,7 @@ await rule("실행 단위가 대기 중이면 poll_after_s 뒤 다시 묻고, �
 });
 
 await rule("금고 허락은 1~30일 · 없거나 기간이 지나거나 끄면 작업 서버가 못 열고, 손님이 다시 열거나 켜면 열린다(마지막 조작이 이긴다)", () => {
+  // 규칙 표: connections-vault-grant-days · connections-grant-required-off
   const T0 = Date.parse("2026-12-07T03:00:00Z"), D = 86_400_000, H = 3_600_000;
   assert.equal(accessView(setAccessDays(null, 7, T0), T0).days, 7);
   assert.equal(accessView(setAccessDays(null, 31, T0), T0).days, 30, "30일을 넘지 않는다");
@@ -112,6 +121,7 @@ await rule("금고 허락은 1~30일 · 없거나 기간이 지나거나 끄면 
 });
 
 await rule("같은 주소의 같은 GET 은 5분 안이면 한 사건 — GET 이 아니거나 주소가 다르면 따로", () => {
+  // 규칙 표: connections-vault-log-merge-get
   const T0 = Date.parse("2026-12-07T03:00:00Z"), MIN = 60_000;
   const at = (ms: number, extra: Partial<VaultLogEntry> = {}): VaultLogEntry => ({ owner: "o".repeat(16), at: new Date(T0 + ms).toISOString(), event: "provider_request", action: "read", host: "mail.invalid", method: "GET", path: "/messages", field: null, context: "mail:read", runId: null, ...extra } as VaultLogEntry);
   assert.deepEqual(mergeGets([at(0), at(2 * MIN), at(5 * MIN), at(5 * MIN + 1)]).map((item) => item.requests.length), [1, 3]);
@@ -120,6 +130,7 @@ await rule("같은 주소의 같은 GET 은 5분 안이면 한 사건 — GET �
 });
 
 await rule("카드 상태는 기기 기록 > 서버 상태 > pending — 서버가 닫은 상태는 서버 것, 받지 못했으면 되돌린다", () => {
+  // 규칙 표: approval-shown-status-order
   let overlay = overlayAnswer({}, "run-1", "req-1", { action: "approve" }, 1);
   assert.equal(shownStatus(overlayEntry(overlay, "run-1", "req-1"), "pending"), "answered", "누르자마자 답함");
   assert.equal(shownStatus(overlayEntry(overlay, "run-1", "req-1"), "superseded"), "superseded", "서버가 닫은 상태가 이긴다");

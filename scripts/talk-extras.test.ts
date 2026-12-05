@@ -48,6 +48,7 @@ const identity = { userId: "u1", email: "a@example.com", ownerHash: "owner" };
 async function main() {
   /* ───────── a) 말로 멈추기 ───────── */
   await rule("a) stop_work 은 돌고 있는 일이 있을 때만 AI 에게 준다 · 지침의 도구 표와 규칙에 있다 · 멈춤 단추는 없다", () => {
+    // 규칙 표: autonomy-stop-anytime
     assert.ok(TALK_TOOLS.includes(stopWorkTool), "도구 표에 stop_work");
     assert.ok(!readyTools(TALK_TOOLS, context([])).some((tool) => tool.name === "stop_work"), "돌고 있는 일이 없으면 주지 않는다");
     assert.ok(readyTools(TALK_TOOLS, context([], async () => ({ ok: true, runId: "r1", closedRequest: false }))).some((tool) => tool.name === "stop_work"), "돌고 있으면 준다");
@@ -58,6 +59,7 @@ async function main() {
   });
 
   await rule("a) 멈췄으면 — 'stopped' 소식 · 완료형 ② 멈춘 것 · 닫은 것 ③ 앞으로 안 할 것 · 차례 끝", async () => {
+    // 규칙 표: status-stop-reply-past-tense
     const events: TalkEvent[] = [];
     const ctx = context(events, async () => ({ ok: true, runId: "run-1", closedRequest: true }));
     ctx.turn = { say: [], question: "", cards: 0, tail: [] };
@@ -105,6 +107,7 @@ async function main() {
 
   /* ───────── b) 사진 · 파일 ───────── */
   await rule("b) 첨부 규칙 — 20개 · 형식 · 하나 5MB · 모두 6MB · 모양이 틀리면 통째로 거절", () => {
+    // 규칙 표: limits-attach-20
     const image = { kind: "image", name: "a.png", mediaType: "image/png", data: PNG };
     assert.deepEqual(parseTalkAttachments(undefined), { ok: true, items: [] });
     const ok = parseTalkAttachments([image, { name: "목록.md", mediaType: "", data: b64("# 서류") }]);

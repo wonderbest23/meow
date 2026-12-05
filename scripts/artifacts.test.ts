@@ -56,6 +56,7 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
   });
 
   await rule("미니앱 정책: 바깥 주소 · 'self' · * · http 가 없다 · 요청 · 틀 · 일꾼 · 양식 · base 막힘", () => {
+    // 규칙 표: limits-artifact-sandbox
     const parts = MINIAPP_CSP.split(";").map((part) => part.trim());
     for (const need of ["default-src 'none'", "connect-src 'none'", "frame-src 'none'", "child-src 'none'", "worker-src 'none'", "object-src 'none'", "form-action 'none'", "base-uri 'none'"]) assert.ok(parts.includes(need), need);
     assert.ok(!/'self'|\*|https?:|wss?:|\.com|\.kr/.test(MINIAPP_CSP), MINIAPP_CSP);

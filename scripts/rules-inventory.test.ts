@@ -47,8 +47,8 @@ type Input = {
   exists(file: string): boolean;
   /** 그 기호를 시험 밖 제품 코드(선언 말고)가 쓰는가 */
   usedInProduct(file: string, symbol: string): boolean;
-  /** 그 시험 파일을 실제로 돌린 출력의 통과 줄(ok · PASS · ✓ 이름) — 돌리지 못했으면 null */
-  passed(file: string): Set<string> | null;
+  /** 그 시험 파일을 실제로 돌린 출력의 통과 줄 → 그 시험이 부른 단언 수(scripts/assert-counter.cjs 의 ##asserts 줄) — 돌리지 못했으면 null */
+  passed(file: string): Map<string, number> | null;
 };
 
 const Q_SUBMIT = "제출은 AI가 직접 눌러, 결제만 손님이";
@@ -345,7 +345,11 @@ function guardProblem(input: Input, r: ReferenceRule, g: { file: string; test: s
   // 그 시험의 몸통 — 선언 뒤 첫 { 부터 짝이 맞는 } 까지(다음 선언 · 파일 끝까지 늘어나지 않는다)
   const after = fileCode.slice(decl.at, decls[index + 1]?.at ?? src.length);
   const open = after.indexOf("{"), arrow = after.indexOf("=>");
-  const own = open >= 0 && (arrow < 0 || open < arrow + 4 || !/=>\s*[^{\s]/.test(after.slice(arrow, arrow + 6))) ? bodyAt(after, open) : bodyAt(after, arrow + 2);
+  const bodyFrom = open >= 0 && (arrow < 0 || open < arrow + 4 || !/=>\s*[^{\s]/.test(after.slice(arrow, arrow + 6))) ? open : arrow + 2;
+  const own = bodyAt(after, bodyFrom);
+  // 규칙 id 가 그 시험 몸통(원문 — 주석 · 글자 포함)에 적혀 있어야 한다: 시험과 규칙 줄의 이음을 사람이 읽고 검토할 수 있게
+  const rawBody = src.slice(decl.at + bodyFrom, decl.at + bodyFrom + own.length);
+  if (!new RegExp(`(?<![\\w-])${escape(r.id)}(?![\\w-])`).test(rawBody)) return `${g.file} 의 "${g.test}" 몸통에 규칙 id ${r.id} 가 없다 — 몸통 안에 // 규칙 표: ${r.id} 로 이어 둔다(상관없는 기호 · 시험으로 ✅ 를 만들지 못하게)`;
   // 시험 안에서 부른 이 파일의 도우미(함수 · 화살표 상수) 한 단계까지 — 도우미 몸통이 기호를 부르면 그 시험이 부른 것이다
   const helpers = [...fileCode.matchAll(/(?:function\s+([\w$]+)\s*\(|(?:const|let)\s+([\w$]+)\s*=\s*(?:async\s*)?(?:\([^()]*(?:\([^()]*\)[^()]*)*\)|[\w$]+)\s*(?::[^=]{1,80})?=>)/g)]
     .map((h) => ({ name: h[1] ?? h[2], body: bodyAt(fileCode, h[1] ? fileCode.indexOf("{", h.index + h[0].length) : h.index + h[0].length) }))
@@ -506,10 +510,19 @@ function audit(input: Input): Record<string, string[]> {
     const lines = input.passed(g.file);
     if (!lines) put(S10, `${r.id} ${g.file} 를 돌린 출력이 없다`);
     else if (!lines.has(g.test)) put(S10, `${r.id} ${g.file} 를 돌렸는데 "${g.test}" 통과 줄(ok 이름)이 없다 — 부르지 않는 함수 · 조건 · return 뒤 · 삼킨 오류 속 시험은 돌지 않는다`);
+    else if (!(lines.get(g.test)! >= 1)) put(S10, `${r.id} ${g.file} 의 "${g.test}" 는 통과 줄만 있고 단언(node:assert)을 하나도 부르지 않았다 — 몸통을 돌리지 않고 ok 만 찍는 도우미는 안 된다`);
   }
+
+  const S11 = CHECKS[10];
+  const workflow = input.exists(PR_WORKFLOW) ? input.read(PR_WORKFLOW) : "";
+  const plus = workflow.match(/git fetch[^\n]*\s\+main:refs\/remotes\/origin\/main/g)?.length ?? 0;
+  const bare = workflow.match(/git fetch[^\n]*\sorigin\s+main:refs\/remotes\/origin\/main/g)?.length ?? 0;
+  if (plus !== 1) put(S11, `${PR_WORKFLOW} 에 +main:refs/remotes/origin/main 받기가 ${plus}번 — 정확히 한 번(다른 PR 이 같은 단계를 더하면 하나로 합친다)`);
+  if (bare) put(S11, `${PR_WORKFLOW} 에 + 없는 main 받기가 ${bare}번 — origin/main 이 이미 있으면 빨리 감기가 아니라 실패한다`);
   return out;
 }
 
+const PR_WORKFLOW = ".github/workflows/pr-checks.yml";
 const CHECKS = [
   "1) 줄마다 id · source(문서 · 절) · area · rule · verdict, id 는 하나뿐",
   "2) enforcedBy 의 파일에 그 기호의 선언이 있다",
@@ -520,7 +533,8 @@ const CHECKS = [
   "7) 공개 저장소 — 참고 앱 이름 · 주소 · 메일 없음",
   "8) main 과 비교 — 줄을 지우지 않고 · 나빠지면 결정 번호 · ⚠ 로 오르면 행동 시험 · 새 ⚠ · ❌ 는 근거 · 문장을 바꾸면 까닭",
   "9) ✅ 줄의 기호는 시험 밖 제품 코드에서도 쓰인다",
-  "10) ✅ 줄이 드는 시험을 실제로 돌려 통과 줄(ok 이름)을 본다",
+  "10) ✅ 줄이 드는 시험을 실제로 돌려 통과 줄(ok 이름)과 그 시험이 부른 단언(1개 이상)을 본다",
+  "11) PR 검사는 main 을 + 로 한 번만 받는다(+main:refs/remotes/origin/main 단계 하나)",
 ];
 
 /* ── 진짜 표 ── */
@@ -562,26 +576,108 @@ const productCode = (() => {
     if (cache) return cache;
     const files: string[] = ["middleware.ts", "cloudflare-worker.ts"].filter((f) => existsSync(join(ROOT, f)));
     for (const dir of ["lib", "app", "components", "mobile", "scripts/agent-runner"]) walk(dir, files);
-    cache = new Map(files.map((f) => [f, mask(readFileSync(join(ROOT, f), "utf8"))]));
+    cache = new Map(files.map((f) => [f, readFileSync(join(ROOT, f), "utf8")]));
     return cache;
   };
 })();
-function usedInProduct(file: string, symbol: string): boolean {
-  const s = escape(symbol), word = new RegExp(`(?<![\\w$])${s}(?![\\w$])`, "g");
-  for (const [f, code] of productCode()) {
-    const hits = code.match(word)?.length ?? 0;
-    if (!hits) continue;
-    if (f !== file) return true;
-    // 같은 파일 — 선언 · 내보내기 목록을 빼고도 남으면 쓰인 것
-    const decl = code.match(new RegExp(`\\b(?:function\\*?|const|let|var|class|type|interface|enum)\\s+${s}(?![\\w$])`, "g"))?.length ?? 0;
-    const listed = [...code.matchAll(/export\s*\{[^}]*\}/g)].filter((m) => new RegExp(`(?<![\\w$])${s}(?![\\w$])`).test(m[0])).length;
-    const member = [...code.matchAll(new RegExp(`^[ \\t]+(?:(?:private|public|protected|readonly|static|async|get|set|override)\\s+)*\\*?${s}\\s*[(:=<!?]`, "gm"))].filter((m) => inClassBody(code, m.index)).length;
-    if (hits - decl - listed - member > 0) return true;
+type ImportEdge = { target: string; names: Map<string, string>; ns: string[]; all: boolean; reexport: boolean; dynamicAny: boolean };
+/** 제품 코드 연결 — 파일마다 { 원문, 가린 코드, 불러오기 목록 } */
+type ProductGraph = Map<string, { code: string; edges: ImportEdge[] }>;
+/** 원문 파일 묶음으로 불러오기 그래프를 만든다(상대 경로만 — 이 저장소는 별칭을 쓰지 않는다) */
+function productGraph(files: Map<string, string>): ProductGraph {
+  const resolve = (from: string, spec: string) => {
+    if (!spec.startsWith(".")) return null;
+    const base = normalize(join(dirname(from), spec)).replace(/\.(?:m?js)$/, "");
+    for (const c of [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}.mjs`, `${base}/index.ts`, `${base}/index.tsx`]) if (files.has(c)) return c;
+    return null;
+  };
+  const names = (list: string) => {
+    const out = new Map<string, string>();
+    for (const raw of list.split(",")) {
+      const part = raw.trim();
+      if (!part || part.startsWith("type ")) continue;
+      const [from, as] = part.split(/\s+as\s+|\s*:\s*/).map((x) => x.trim());
+      if (/^[\w$]+$/.test(from)) out.set(from, as && /^[\w$]+$/.test(as) ? as : from);
+    }
+    return out;
+  };
+  const graph: ProductGraph = new Map();
+  for (const [file, raw] of files) {
+    const code = mask(raw), edges: ImportEdge[] = [];
+    const live = (at: number, word: string) => code.slice(at, at + word.length) === word;
+    const edge = (spec: string, over: Partial<ImportEdge>) => { const target = resolve(file, spec); if (target) edges.push({ target, names: new Map(), ns: [], all: false, reexport: false, dynamicAny: false, ...over }); };
+    for (const m of raw.matchAll(/import\s+(?!type\s)(?:([\w$]+)\s*,?\s*)?(?:\{([^}]*)\}|\*\s+as\s+([\w$]+))?\s*from\s*["']([^"']+)["']/g)) if (live(m.index, "import")) edge(m[4], { names: names(m[2] ?? ""), ns: m[3] ? [m[3]] : [] });
+    for (const m of raw.matchAll(/export\s+(?!type\s)\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) if (live(m.index, "export")) edge(m[2], { names: names(m[1]), reexport: true });
+    for (const m of raw.matchAll(/export\s+\*\s+from\s*["']([^"']+)["']/g)) if (live(m.index, "export")) edge(m[1], { all: true, reexport: true });
+    for (const m of raw.matchAll(/(?:const|let|var)\s*\{([^}]*)\}\s*=\s*\(?\s*await\s+import\(\s*["']([^"']+)["']/g)) if (live(m.index, m[0].slice(0, 3))) edge(m[2], { names: names(m[1]) });
+    for (const m of raw.matchAll(/(?:const|let|var)\s+([\w$]+)\s*=\s*\(?\s*await\s+import\(\s*["']([^"']+)["']/g)) if (live(m.index, m[0].slice(0, 3))) edge(m[2], { ns: [m[1]] });
+    for (const m of raw.matchAll(/import\(\s*["']([^"']+)["']\s*\)/g)) if (live(m.index, "import")) edge(m[1], { dynamicAny: true });
+    graph.set(file, { code, edges });
   }
-  return false;
+  return graph;
 }
-/** 시험 출력의 통과 줄 */
-const passLines = (out: string) => new Set([...out.matchAll(/^\s*(?:ok|PASS|✓)\s+(.+?)\s*$/gm)].map((m) => m[1]));
+
+/**
+ * 그 기호를 제품 코드가 쓰는가 — 이름이 같은 글자가 아니라 파일 + 내보내기로 본다.
+ *   내보낸 기호   다른 제품 파일이 그 파일에서 그 이름을 불러와(import · 다시 내보내기 한 단계 · 이름 공간 ns.이름) 쓴다
+ *   클래스 멤버   그 클래스를 불러온 제품 파일이 .멤버 를 쓰거나, 같은 파일이 this.멤버 로 쓰고 그 클래스를 누가 불러온다
+ *   안 내보낸 것  같은 파일이 선언 말고도 쓰고, 그 파일을 다른 제품 파일이 불러온다
+ *   app 의 route · page · layout 이 내보내는 GET · POST · default 등은 들어가는 곳이라 쓰인 것으로 본다
+ */
+function usedIn(graph: ProductGraph, file: string, symbol: string): boolean {
+  const own = graph.get(file);
+  if (!own) return false;
+  const s = escape(symbol), code = own.code;
+  const word = (name: string) => new RegExp(`(?<![\\w$])${escape(name)}(?![\\w$])`, "g");
+  const prop = (text: string, name: string) => new RegExp(`\\.\\s*${escape(name)}(?![\\w$])`).test(text);
+  /** target 의 name 을 쓰는 제품 파일이 있는가(member 가 있으면 그 파일이 .member 도 쓴다) — 다시 내보내기는 한 단계 따라간다 */
+  const importers = (target: string, name: string | null, member: string | null, depth = 0): boolean => {
+    for (const [f, node] of graph) {
+      if (f === target) continue;
+      for (const e of node.edges) {
+        if (e.target !== target) continue;
+        const okMember = (text: string) => !member || prop(text, member);
+        if (name === null) { if (!e.reexport || depth < 1 && importers(f, null, member, depth + 1)) return true; continue; }
+        const local = e.names.get(name);
+        if (local) {
+          if (e.reexport) { if (depth < 1 && importers(f, local, member, depth + 1)) return true; }
+          else if ((node.code.match(word(local))?.length ?? 0) >= 2 && okMember(node.code)) return true;
+        }
+        for (const ns of e.ns) if (new RegExp(`(?<![\\w$])${escape(ns)}\\s*\\??\\.\\s*${escape(name)}(?![\\w$])`).test(node.code) && okMember(node.code)) return true;
+        if (e.all && depth < 1 && importers(f, name, member, depth + 1)) return true;
+        if (e.dynamicAny && prop(node.code, name) && okMember(node.code)) return true;
+      }
+    }
+    return false;
+  };
+  const sameFileUse = () => {
+    const hits = code.match(word(symbol))?.length ?? 0;
+    const decl = code.match(new RegExp(`\\b(?:function\\*?|const|let|var|class|type|interface|enum)\\s+${s}(?![\\w$])`, "g"))?.length ?? 0;
+    const listed = [...code.matchAll(/export\s*\{[^}]*\}/g)].filter((m) => word(symbol).test(m[0])).length;
+    const member = [...code.matchAll(new RegExp(`^[ \\t]+(?:(?:private|public|protected|readonly|static|async|get|set|override)\\s+)*\\*?${s}\\s*[(:=<!?]`, "gm"))].filter((m) => inClassBody(code, m.index)).length;
+    return hits - decl - listed - member > 0;
+  };
+  if (/^app\/.*\/(?:route|page|layout)\.tsx?$/.test(file) && /^(?:GET|POST|PUT|PATCH|DELETE|default|metadata|generateMetadata|dynamic)$/.test(symbol)) return true;
+  const topLevel = new RegExp(`\\b(?:function\\*?|const|let|var|class|type|interface|enum)\\s+${s}(?![\\w$])`).test(code);
+  const exported = new RegExp(`\\bexport\\s+(?:default\\s+)?(?:declare\\s+)?(?:async\\s+)?(?:abstract\\s+)?(?:function\\*?|const|let|var|class|type|interface|enum)\\s+${s}(?![\\w$])`).test(code)
+    || [...code.matchAll(/export\s*\{([^}]*)\}(?!\s*from)/g)].some((m) => word(symbol).test(m[1]));
+  if (exported) return importers(file, symbol, null) || (sameFileUse() && importers(file, null, null));
+  if (!topLevel) {
+    // 클래스 멤버 — 둘러싼 클래스 이름
+    for (const m of code.matchAll(new RegExp(`^[ \\t]+(?:(?:private|public|protected|readonly|static|async|get|set|override)\\s+)*\\*?${s}\\s*[(:=<!?]`, "gm"))) {
+      if (!inClassBody(code, m.index)) continue;
+      const cls = [...code.slice(0, m.index).matchAll(/\bclass\s+([\w$]+)/g)].pop()?.[1];
+      if (cls && (importers(file, cls, symbol) || (new RegExp(`\\bthis\\s*\\.\\s*${s}(?![\\w$])`).test(code) && importers(file, cls, null)))) return true;
+    }
+    return false;
+  }
+  return sameFileUse() && importers(file, null, null);
+}
+
+let graph: ProductGraph | null = null;
+const usedInProduct = (file: string, symbol: string) => usedIn((graph ??= productGraph(productCode())), file, symbol);
+/** 시험 출력 → { 통과한 시험 이름: 그 시험이 부른 단언 수 } — scripts/assert-counter.cjs 가 통과 줄마다 덧붙인 "##asserts <수> <이름>" 줄을 읽는다 */
+const passLines = (out: string) => new Map([...out.matchAll(/^##asserts (\d+) (.+?)\s*$/gm)].map((m) => [m[2], Number(m[1])] as [string, number]));
 // 시험 파일을 동시에 돌리려고 나머지를 async 안에 둔다(이 파일은 cjs 로 바뀌어 맨 위 await 를 못 쓴다)
 void (async () => {
 /** ✅ 줄이 드는 시험 파일을 돌린 출력 — 신뢰성 시험 안에서는 그 실행이 남긴 기록(RELIABILITY_LOG_DIR)을 읽고, 따로 돌리면 여기서 돌린다(같은 방식: 비밀 지움 · 바깥 연결 막음) */
@@ -598,7 +694,7 @@ const runOutputs = new Map<string, string | null>();
     for (const [key, value] of Object.entries(process.env)) if (!/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key) && !(key in env)) env[key] = value;
     const runOne = (f: string) => new Promise<void>((done) => {
       const url = new URL(`../${f}`, import.meta.url).href;
-      const child = spawn(process.execPath, ["--require", join(ROOT, "scripts/ledger-test-runtime.cjs"), "--import", "tsx", "--input-type=module", "-e", `globalThis.fetch = async () => { throw new Error('External network disabled in reliability tests'); }; await import(${JSON.stringify(url)});`], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] as const });
+      const child = spawn(process.execPath, ["--require", join(ROOT, "scripts/ledger-test-runtime.cjs"), "--require", join(ROOT, "scripts/assert-counter.cjs"), "--import", "tsx", "--input-type=module", "-e", `globalThis.fetch = async () => { throw new Error('External network disabled in reliability tests'); }; await import(${JSON.stringify(url)});`], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] as const });
       let out = "";
       child.stdout.on("data", (chunk: Buffer) => { out += chunk.toString("utf8"); });
       child.stderr.resume();
@@ -631,7 +727,7 @@ function report(name: string, problems: string[] | undefined) {
     ...REAL, mainRules: null, suites: new Set([...REAL.suites, ...Object.keys(files).map((f) => f.replace(/^scripts\/|\.test\.tsx?$/g, ""))]),
     read: (f) => files[f] ?? REAL.read(f), exists: (f) => f in files || REAL.exists(f),
     // 가짜 시험 파일은 돌리지 않는다 — 살아 있는 선언이 통과했다고 친다(돌리기 검사는 따로 자기 시험)
-    passed: (f) => (f in files ? new Set(declarations(files[f]).filter((d) => !d.dead).map((d) => d.name)) : REAL.passed(f)), ...over,
+    passed: (f) => (f in files ? new Map(declarations(files[f]).filter((d) => !d.dead).map((d) => [d.name, 1] as [string, number])) : REAL.passed(f)), ...over,
   });
   const hits = (input: Input, check: string, id: string) => Object.entries(audit(input)).some(([name, list]) => name.startsWith(check) && list.some((p) => p.includes(id)));
   const expectFail = (label: string, input: Input, check: string, id: string) => { if (!hits(input, check, id)) problems.push(`망가뜨린 표가 통과했다 — ${label}`); };
@@ -643,15 +739,17 @@ function report(name: string, problems: string[] | undefined) {
   const fakeRow = (test: string): ReferenceRule => ({ id: FID, source: { doc: "02", section: "자기 시험" }, area: "approval", rule: "자기 시험용 가짜 줄", verdict: "✅", enforcedBy: ["lib/agent/run/guard.ts:pressTier"], guardedBy: [{ file: FAKE, test }] });
   const HEAD = `import assert from "node:assert/strict";\nimport { readFileSync } from "node:fs";\nimport { pressTier } from "../lib/agent/run/guard";\n`;
   const RUN = `async function rule(name: string, body: () => void | Promise<void>) { await body(); console.log("ok", name); }\n`;
-  const GOOD = `rule("가) 진짜 이름 — 끝까지", () => {\n  // ── 주석 이름 ──\n  assert.equal(pressTier(null, "submit", "x"), "hand", "단언 문구");\n});\n`;
+  const GOOD = `rule("가) 진짜 이름 — 끝까지", () => {\n  // ── 주석 이름 ── 규칙 표: approval-fake-guard\n  assert.equal(pressTier(null, "submit", "x"), "hand", "단언 문구");\n});\n`;
   const fake = (label: string, body: string, test: string, pass = false, head = HEAD + RUN) => {
     const input = withFiles({ [FAKE]: head + body }, { rules: [...clone(), fakeRow(test)] });
     if (pass) expectPass(label, input, FID); else expectFail(label, input, "3)", FID);
   };
   fake("T0 정상(대조군)", GOOD, "가) 진짜 이름 — 끝까지", true);
-  fake("T7b 도우미 한 단계(대조군)", `function h1() { return pressTier(null, "submit", "x"); }\nrule("x1", () => { assert.equal(h1(), "hand"); });\n`, "x1", true);
-  fake("T0b node:test 의 test(대조군)", `test("x1", () => { assert.equal(pressTier(null, "submit", "x"), "hand"); });\n`, "x1", true, `import { test } from "node:test";\n` + HEAD);
+  fake("T7b 도우미 한 단계(대조군)", `function h1() { return pressTier(null, "submit", "x"); }\nrule("x1", () => { /* approval-fake-guard */ assert.equal(h1(), "hand"); });\n`, "x1", true);
+  fake("T0b node:test 의 test(대조군)", `test("x1", () => { /* approval-fake-guard */ assert.equal(pressTier(null, "submit", "x"), "hand"); });\n`, "x1", true, `import { test } from "node:test";\n` + HEAD);
   fake("T1 앞부분만 쓴 이름", GOOD, "가) 진짜 이름");
+  fake("T15 시험 몸통에 규칙 id 가 없음(상관없는 시험으로 ✅)", GOOD.replace(" 규칙 표: approval-fake-guard", ""), "가) 진짜 이름 — 끝까지");
+  fake("T15b 규칙 id 가 몸통 밖(시험 이름 앞 주석)에만", "// approval-fake-guard\n" + GOOD.replace(" 규칙 표: approval-fake-guard", ""), "가) 진짜 이름 — 끝까지");
   fake("T2 주석을 이름으로", GOOD, "── 주석 이름 ──");
   fake("T2b 단언 문구를 이름으로", GOOD, "단언 문구");
   fake("T3 불러오기만", `rule("x1", () => { assert.ok(true); /* pressTier(null) */ });\n`, "x1");
@@ -709,7 +807,11 @@ function report(name: string, problems: string[] | undefined) {
     expectFail("B11 ❌ → 🚫 에 그 줄을 다루지 않는 결정(D2)을 듦", { ...asMain, rules: mod(firstX.id, { verdict: "🚫", whyNot: "운영 규칙 D2 때문에 따르지 않는다. 대신 다음 길로 간다." }), baseline: base(W, X.filter((id) => id !== firstX.id)) }, "5)", firstX.id);
     expectFail("B12 같은 id 로 rule 문장만 바꿈", { ...asMain, rules: mod(firstOk.id, { rule: firstOk.rule + " — 몰래 바꾼 뒷부분" }) }, "8)", firstOk.id);
     expectPass("B12b 문장을 바꾸고 까닭을 적음(대조군)", { ...asMain, rules: mod(firstOk.id, { rule: firstOk.rule + " — 바꾼 뒷부분", textChangedBecause: "명세 문서를 다시 읽고 뒷부분을 더했다" }) }, firstOk.id);
-    expectFail("B13 ✅ 줄 시험의 통과 줄이 없다(돌지 않은 시험)", { ...REAL, passed: (f) => (firstOk.guardedBy.some((g) => g.file === f) ? new Set<string>() : REAL.passed(f)) }, "10)", firstOk.id);
+    expectFail("B13 ✅ 줄 시험의 통과 줄이 없다(돌지 않은 시험)", { ...REAL, passed: (f) => (firstOk.guardedBy.some((g) => g.file === f) ? new Map<string, number>() : REAL.passed(f)) }, "10)", firstOk.id);
+    {
+      const g = firstOk.guardedBy[0];
+      expectFail("B14 통과 줄은 있는데 단언 0개(몸통을 안 돌리고 ok 만)", { ...REAL, passed: (f) => (f === g.file ? new Map([...(REAL.passed(f) ?? new Map<string, number>())].map(([name, n]) => [name, name === g.test ? 0 : n] as [string, number])) : REAL.passed(f)) }, "10)", firstOk.id);
+    }
     expectPass("B0 main 과 같은 표(대조군)", asMain, firstX.id);
   }
   // 6) 결정 글을 고치면 실패 · 원문 아닌 글을 원문이라 하면 실패
@@ -727,7 +829,33 @@ function report(name: string, problems: string[] | undefined) {
     const input = withFiles({ [FAKE]: `import { placeLive } from "../lib/talk/seq-sync";\n${RUN}rule("x1", () => { placeLive(9, { seq: 10, prevSeq: 9 }); });\n` }, { rules: [...clone(), row] });
     expectFail("S9 시험만 부르는 기호로 ✅", input, "9)", FID);
   }
-  if (!passLines("ok   가) 이름\n  ok 나) 이름\nPASS 다)\n  ✓ 라)\nFAIL 마)\n").has("가) 이름") || passLines("FAIL 마)\n").size) problems.push("통과 줄 읽기가 틀렸다");
+  {
+    const read = passLines("ok   가) 이름\n##asserts 3 가) 이름\nok   나) 이름\n##asserts 0 나) 이름\nFAIL 마)\n");
+    if ([...read.entries()].join("|") !== "가) 이름,3|나) 이름,0" || passLines("ok   다) 표시 없음\n").size) problems.push("통과 줄 · 단언 수 읽기가 틀렸다");
+  }
+  // 9) 제품 코드가 쓰는가 — 이름 글자가 아니라 파일 + 내보내기
+  {
+    const files = new Map([
+      ["lib/a.ts", "export function answer() { return 1; }\nexport class Run { answer() { return 2; } }\n"],
+      ["lib/b.ts", "function answer() { return 3; }\nanswer();\n"],
+      ["lib/c.ts", "import { other } from \"./d\";\nconst x = { answer: 1 };\nother(x.answer);\n"],
+      ["lib/d.ts", "export function other(n: number) { return n; }\n"],
+    ]);
+    if (usedIn(productGraph(files), "lib/a.ts", "answer")) problems.push("이름만 같은 다른 파일 · 객체 열쇠를 '쓴 것'으로 봤다");
+    if (usedIn(productGraph(files), "lib/a.ts", "Run")) problems.push("불러오지 않은 클래스를 '쓴 것'으로 봤다");
+    files.set("lib/e.ts", "import { answer, Run } from \"./a\";\nanswer();\nnew Run().answer();\n");
+    const g = productGraph(files);
+    if (!usedIn(g, "lib/a.ts", "answer") || !usedIn(g, "lib/a.ts", "Run") || !usedIn(g, "lib/d.ts", "other")) problems.push("불러와 쓰는 기호를 못 봤다(대조군)");
+  }
+  // 11) 워크플로 main 받기는 + 한 번
+  {
+    const step = "      - name: Fetch main (baselines compare with main)\n        run: git fetch --no-tags --depth=1 origin +main:refs/remotes/origin/main\n";
+    const wf = (text: string): Input => ({ ...REAL, read: (f) => (f === PR_WORKFLOW ? text : REAL.read(f)), exists: (f) => f === PR_WORKFLOW || REAL.exists(f) });
+    expectFail("W1 main 받기 두 번", wf(`steps:\n${step}${step}`), "11)", PR_WORKFLOW);
+    expectFail("W2 + 없는 main 받기", wf(`steps:\n${step.replace("+main", "main")}`), "11)", PR_WORKFLOW);
+    expectFail("W3 main 받기 없음", wf("steps:\n"), "11)", PR_WORKFLOW);
+    expectPass("W0 + 한 번(대조군)", wf(`steps:\n${step}`), PR_WORKFLOW);
+  }
   report("0) 자기 시험 — 망가뜨린 표 · 시험 파일(T1~T14 · B1~B13 · 결정 · 제품 코드 · main 못 읽음)은 실패한다", problems);
 }
 

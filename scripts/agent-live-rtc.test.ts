@@ -223,6 +223,7 @@ async function main() {
   });
 
   await rule("3) 영상은 사람 차례일 때만 — 차례가 끝나면 서버가 닫고 turn:true · 차례가 아니면 시작 안 함", async () => {
+    // 규칙 표: handover-screen-only-on-request
     const { factory, made } = fakeFactory();
     const h = harness(factory);
     const id = await h.start();
