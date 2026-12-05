@@ -58,7 +58,7 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
 }
 
 /**
- * 승인한 제출을 엔진이 낸 결과 — 실측 12-25-c 글(lib/talk/measured-approval-after.json result): 말풍선 하나 안에 빈 줄을 둔 두 문단.
+ * 승인한 제출을 엔진이 낸 결과 — 실측 12-25-c 글(registry doc10/12-25/result.*): 말풍선 하나 안에 빈 줄을 둔 두 문단.
  *   응답에서 승인한 값을 모두 같게 되읽었으면(checked) '응답에 입력하신 값 그대로 잘 들어갔어요' + `name: value` 칩(쉼표)
  *   되읽지 못했거나 다르면 그렇게 말하지 않는다 — 확인한 것(그 주소까지 열림 · 읽은 값 · 브라우저 닫음)만
  * 두 문단 사이는 BUBBLE_INNER_GAP(빈 줄처럼 보이지만 말풍선을 나누지 않는다 — lib/talk/stream-events.ts)

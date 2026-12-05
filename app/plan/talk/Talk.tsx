@@ -579,7 +579,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
                   {typing && <p className={styles.typing} data-talk-typing aria-label="답을 쓰는 중"><i /><i /><i /></p>}
                   {(message.cards ?? []).filter((card) => !cardBeforeWords(card) && !movedOut.has(card.id)).map(cardView)}
                 </div>,
-              // 승인 뒤 AI 한 줄 아래 점 셋 — 따로 된 덩어리라 같은 쪽이어도 12 띄운다(실측 12-25-b · lib/talk/measured-approval-after.json dots.gapFromAck)
+              // 승인 뒤 AI 한 줄 아래 점 셋 — 따로 된 덩어리라 같은 쪽이어도 12 띄운다(실측 12-25-b · registry doc10/12-25/dots.gapFromAck)
               afterYes && message.id === ackId ? <div key={`${message.id}-after-yes`} className={styles.turn} data-side="ai" data-typing="" data-talk-after-yes-turn=""><p className={styles.typing} data-talk-typing data-talk-after-yes aria-label="답을 쓰는 중"><i /><i /><i /></p></div> : null,
               message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={introPick} onPicked={picked} /> : null,
               after(message)]; })}

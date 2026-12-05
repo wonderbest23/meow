@@ -52,6 +52,7 @@
  * 위반이 하나라도 있으면 목록을 보이고 1로 끝난다(PR 검사가 막힌다).
  */
 import { readFileSync } from "node:fs";
+import { mv as mvApproval } from "../lib/measured/index.mjs";
 import puppeteer from "puppeteer-core";
 import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
 import { talkCardParts } from "./ui-rules-talk-card-parts.mjs";
@@ -398,8 +399,13 @@ async function at412(page, width, mobile, body) {
  * 규칙 ⑮ — 기억(참고 앱 실측 10 문서 12-2). 운영자 계정(syn-1 · 미리보기에서 TALK_MEMORY_ENABLED 켜짐)으로 대화 → 프로필 → 상세 → 잊어.
  */
 const MEMORY_MEASURED = JSON.parse(readFileSync(new URL("../lib/talk/memory-measured.json", import.meta.url), "utf8"));
-/** 승인 카드에 답한 뒤 흐름 실측(10 §12-25 · §12-9 캡처 픽셀) — 규칙 ⑪ 의 승인 뒤 기대값은 여기서만 읽는다 */
-const APPROVAL_AFTER = JSON.parse(readFileSync(new URL("../lib/talk/measured-approval-after.json", import.meta.url), "utf8"));
+/** 승인 카드에 답한 뒤 흐름 실측(lib/measured/registry.json — 10 §12-25 · §12-9 캡처 픽셀) — 규칙 ⑪ 의 승인 뒤 기대값은 mv("id") 로만 읽는다 */
+const APPROVAL_AFTER = {
+  answeredCard: { background: mvApproval("doc10/12-25/cardAfterTap.background"), yes: { background: mvApproval("doc10/12-25/chosenButton.background"), color: mvApproval("doc10/12-25/chosenButton.text") }, noKept: { background: mvApproval("doc10/12-25/unchosenButton.background"), color: mvApproval("doc10/12-25/unchosenButton.text") }, statusPair: mvApproval("doc10/12-25/pairs.statusPair") !== "없음" },
+  dots: { gapFromAck: mvApproval("doc10/12-25/dots.gapFromAck") },
+  result: { bubbles: mvApproval("doc10/12-25/afterTap.resultBubbleCount"), paragraphs: mvApproval("doc10/12-25/result.paragraphs") },
+  codeChip: { background: mvApproval("doc10/12-25/codeChip.background"), radius: mvApproval("doc10/12-25/codeChip.radius"), height: mvApproval("doc10/12-25/codeChip.height"), padX: mvApproval("doc10/12-25/codeChip.padX"), fontSize: mvApproval("doc10/12-25/codeChip.fontSize"), fontFamily: mvApproval("doc10/12-25/codeChip.fontFamily") },
+};
 const hexRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
 const PROFILE_SCREEN = (kind, title) => `((M, kind, title) => {
   const out = [], W = innerWidth, near = (a, b, d = 1) => Math.abs(a - b) <= d, cs = el => getComputedStyle(el), q = s => document.querySelector(s), box = el => el.getBoundingClientRect();

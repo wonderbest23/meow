@@ -35,7 +35,7 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
   const [sent, setSent] = useState<ApprovalChoice | null>(null);
   const [why, setWhy] = useState("");
   const chosen = given ?? sent;
-  // '상태 · ○○ 전 대기 중' 줄은 답하기 전에만 — 답한 카드는 입력한 값만 남는다(실측 12-25-b · lib/talk/measured-approval-after.json answeredCard.statusPair)
+  // '상태 · ○○ 전 대기 중' 줄은 답하기 전에만 — 답한 카드는 입력한 값만 남는다(실측 12-25-b · registry doc10/12-25/pairs.statusPair)
   const pairs = cleanApprovalPairs(view.pairs);
   const rows = chosen ? pairs : [...pairs, approvalStatusPair(view.verb)];
 

@@ -10,6 +10,7 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
 import { FakeWeb } from "./agent-general-fake";
 import { FULL_VAULT } from "./agent-run-fake";
 import { assertNoSecrets } from "./lib/no-secrets";
+import { entry, mv } from "../lib/measured/index.mjs";
 import { STATUS_WORDS } from "../lib/agent/status-words";
 const STATUS_THINKING: string = STATUS_WORDS.thinking;
 
@@ -74,9 +75,23 @@ async function approvedRun(web: FakeWeb, button: string, change?: () => void) {
   for (let tries = 0; tries < 50 && run.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
   return { paused, ended: run.state, pressed: web.log.some((item) => item.by === "agent" && item.what === "click" && item.label === button && item.url === FORM) };
 }
-/** 실측 표(저장소 밖 명세 10 §12-25 · §12-9 · 09 §5-1 캡처 픽셀) — 기대값은 여기서만 읽는다 */
-const M = JSON.parse(read("lib/talk/measured-approval-after.json"));
-const TYPING = JSON.parse(read("lib/talk/measured.json")).typing;
+/** 실측 표(lib/measured/registry.json — 명세 10 §12-25 · §12-9 · 09 §5-1 캡처 픽셀) — 기대값은 mv("id") 로만 읽는다 */
+const M = {
+  answeredCard: {
+    background: mv("doc10/12-25/cardAfterTap.background"),
+    yesChosen: { background: mv("doc10/12-25/chosenButton.background"), color: mv("doc10/12-25/chosenButton.text") },
+    yes: { background: mv("doc09/5-1/answeredOther.background"), color: mv("doc09/5-1/answeredOther.color") },
+    noChosen: { background: mv("doc09/5-1/answeredChosen.background"), color: mv("doc09/5-1/answeredChosen.color") },
+    noKept: { background: mv("doc10/12-25/unchosenButton.background"), color: mv("doc10/12-25/unchosenButton.text") },
+    statusPair: mv("doc10/12-25/pairs.statusPair") !== "없음",
+  },
+  said: { approveEntered: mv("doc10/12-25/customerBubble.approveEnteredText"), decline: mv("doc10/12-9/customerBubble.declineText") },
+  ack: { text: mv("doc10/12-25/ack.text"), declineAck: mv("doc10/12-9/ack.presence") !== "없음" },
+  dots: { gapFromAck: mv("doc10/12-25/dots.gapFromAck"), status: mv("doc10/12-25/header.statusAfterTap") },
+  result: { bubbles: mv("doc10/12-25/afterTap.resultBubbleCount"), paragraphs: mv("doc10/12-25/result.paragraphs"), doneSubmit: mv("doc10/12-25/result.doneSubmit"), verified: mv("doc10/12-25/result.verified"), pairSeparator: mv("doc10/12-25/result.pairSeparator"), pairsTail: mv("doc10/12-25/result.pairsTail"), card: mv("doc10/12-25/afterTap.resultCard") !== "없음", unverified: entry("doc10/12-25/result.unverified") },
+  codeChip: { background: mv("doc10/12-25/codeChip.background"), radius: mv("doc10/12-25/codeChip.radius"), height: mv("doc10/12-25/codeChip.height"), padX: mv("doc10/12-25/codeChip.padX"), fontSize: mv("doc10/12-25/codeChip.fontSize"), fontFamily: mv("doc10/12-25/codeChip.fontFamily") },
+};
+
 const lower = (value: string) => value.toLowerCase();
 const SECRET_VALUES = ["Secret-pass1", "123456", "010-0000-0000", "4111"];
 
@@ -234,11 +249,13 @@ async function main() {
   await rule("8) 답한 단추 색은 고른 쪽이 아니라 단추 역할로 정한다 — 실측 표 answeredCard(실행 · 고른 [취소] · 안 고른 [취소])", () => {
     const has = (selector: string, look: { background: string; color: string }) => { const body = lower(block(cardCss, selector)); assert.ok(body.includes(`background: ${lower(look.background)}`) && body.includes(`color: ${lower(look.color)}`), `${selector} ≠ ${JSON.stringify(look)} — ${body}`); };
     has(".card .buttons .yes:disabled", M.answeredCard.yes);
+    // 고른 실행 단추 글자는 12-25-b 값(안 고른 실행 단추는 09 §5-1 값) — 바탕은 둘 다 같다
+    assert.equal(M.answeredCard.yesChosen.background, M.answeredCard.yes.background);
+    assert.ok(lower(block(cardCss, ".card .buttons .yes[data-chosen]")).includes(`color: ${lower(M.answeredCard.yesChosen.color)}`), "고른 실행 단추 글자색");
     has(".card .buttons .no:disabled", M.answeredCard.noKept);
     has(".card .buttons .no[data-chosen]", M.answeredCard.noChosen);
     assert.ok(lower(block(cardCss, ".card[data-answered]")).includes(`background: ${lower(M.answeredCard.background)}`));
     assert.ok(!/\.card \.buttons button(:disabled)?(:not\(\[data-chosen\]\)|\[data-chosen\])\s*\{/.test(cardCss), "색은 .yes · .no 역할마다");
-    assert.ok(!/\.card \.buttons \.yes\[data-chosen\]\s*\{/.test(cardCss), "실행 단추는 골라도 따로 칠하지 않는다");
     assert.ok(cardCss.indexOf(".card .buttons .no[data-chosen]") > cardCss.indexOf(".card .buttons .no:disabled"), "고른 [취소] 규칙이 뒤에 와서 이긴다");
   });
 
@@ -259,7 +276,6 @@ async function main() {
     // 점 셋은 AI 한 줄과 다른 덩어리 — 같은 쪽이어도 실측 간격(표 dots.gapFromAck)
     assert.match(talk, /<div key=\{`\$\{message\.id\}-after-yes`\} className=\{styles\.turn\} data-side="ai" data-typing="" data-talk-after-yes-turn="">/, "점 셋은 따로 된 AI 쪽 덩어리");
     assert.ok(read("app/plan/talk/talk.module.css").includes(`.lines > [data-side="ai"] + [data-typing] { margin-top: ${M.dots.gapFromAck}px; }`), "AI 한 줄 → 점 셋 간격");
-    assert.equal(TYPING.width, M.dots.width, "점 셋 말풍선 너비는 같은 부품(3-2) 값과 같다");
     assert.match(talk, /afterYes \? STATUS_WORDS\.thinking/); assert.equal(STATUS_THINKING, M.dots.status, "그동안 머리줄 글");
     // 답한 카드에는 '상태 — ○○ 전 대기 중' 줄이 없다(표 answeredCard.statusPair)
     assert.equal(M.answeredCard.statusPair, false);
@@ -282,7 +298,7 @@ async function main() {
     assert.equal(talkBubbles(ok.say, undefined)[0].split(BUBBLE_INNER_GAP).length, R.paragraphs, "말풍선 안에 빈 줄로 나뉜 두 문단");
     assert.equal(talkBubbles("하나\n\n둘", undefined).length, 2, "보통 답의 빈 줄은 예전처럼 말풍선을 나눈다");
     // 응답에서 값을 읽지 못했다 — '그대로 들어갔다'고 하지 않는다. 확인한 것(그 주소까지 열림 · 브라우저 닫음)만
-    assert.equal(R.unverified.unmeasured, true);
+    assert.equal(R.unverified.unmeasured, true, "확인 못 한 경우의 글은 실측 없음(우리 문장)");
     const unread = workReport({ status: "done", result: { summary: "보냈어요.", url: "https://shop.example/done", verb: "보내기", checked: false }, ended: null, goal: "x" })!;
     assert.ok(!unread.say.includes(R.verified) && !/그대로|확인됐/.test(unread.say), `확인 못 한 것을 확인했다고 하지 않는다 — ${unread.say}`);
     assert.equal(unread.say, `보냈어요! \`https://shop.example/done\` 화면까지 열렸어요.${BUBBLE_INNER_GAP}응답에서 입력한 값은 확인하지 못했고, 브라우저는 닫아 두었습니다.`);

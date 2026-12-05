@@ -31,7 +31,7 @@ const LIST = /^\s*(?:\d{1,2}[.)]|[-*•·])\s+/;
 const PARAGRAPH_GAP = /\n[ \t]*\n+/g;
 /**
  * 말풍선 안의 빈 줄 — 빈 줄처럼 보이지만(보이지 않는 글자 U+2060 한 줄) 말풍선을 나누지 않는다.
- * 실측 12-25-c 결과 말풍선은 하나 안에 빈 줄을 둔 두 문단이다(lib/talk/measured-approval-after.json result). 보통 답의 빈 줄은 예전처럼 말풍선을 나눈다
+ * 실측 12-25-c 결과 말풍선은 하나 안에 빈 줄을 둔 두 문단이다(registry doc10/12-25/result.*). 보통 답의 빈 줄은 예전처럼 말풍선을 나눈다
  */
 export const BUBBLE_INNER_GAP = "\n\u2060\n";
 

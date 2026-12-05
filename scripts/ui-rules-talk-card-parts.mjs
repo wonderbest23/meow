@@ -1,3 +1,4 @@
+import { mv } from "../lib/measured/index.mjs";
 /*
  * 화면 규칙 ⑰ — 대화 카드 안 단추는 참고 앱에서 잰 부품만(2026-12-04 사장님: "스스로 추측하거나 임의로 하지 말고 그대로 학습해").
  * 확인 화면 /dev/talk-cards(합성 미리보기 전용)의 모든 카드 · 칩 단추를 getComputedStyle 로 재서, 아래 잰 모양 중 하나와 같아야 한다.
@@ -18,9 +19,10 @@ const PROFILES = {
   "승인 카드 실행": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 44 && b.pill,
   "승인 카드 거절": (b) => b.bg === "rgb(244,244,244)" && b.color === "rgb(219,26,29)" && b.weight === 400 && b.height === 44 && b.pill,
   /* 답한 뒤 — 색은 단추 역할로(명세 10 §12-25 · 09 §5-1): 실행은 고르든 안 고르든 #7A7A7A, [취소]는 골랐으면 #F9F9F9 · ✓, 안 골랐으면 흰 바탕 · #DB1A1D */
-  "승인 카드 답한 뒤 고른 [취소]": (b) => b.bg === "rgb(249,249,249)" && b.height === 44 && b.pill && b.text.startsWith("✓"),
-  "승인 카드 답한 뒤 실행": (b) => b.bg === "rgb(122,122,122)" && b.color === "rgb(249,249,249)" && b.height === 44 && b.pill,
-  "승인 카드 답한 뒤 안 고른 [취소]": (b) => b.bg === "rgb(255,255,255)" && b.color === "rgb(219,26,29)" && b.weight === 400 && b.height === 44 && b.pill && !b.text.startsWith("✓"),
+  "승인 카드 답한 뒤 고른 [취소]": (b) => b.bg === "rgb(249,249,249)" && b.height === mv("doc09/5-1/buttons.height") && b.pill && b.text.startsWith("✓"),
+  "승인 카드 답한 뒤 실행": (b) => b.bg === "rgb(122,122,122)" && b.color === "rgb(249,249,249)" && b.height === mv("doc09/5-1/buttons.height") && b.pill,
+  "승인 카드 답한 뒤 고른 실행": (b) => b.bg === "rgb(122,122,122)" && b.color === "rgb(255,255,255)" && b.height === mv("doc09/5-1/buttons.height") && b.pill && b.text.startsWith("✓"),
+  "승인 카드 답한 뒤 안 고른 [취소]": (b) => b.bg === "rgb(255,255,255)" && b.color === "rgb(219,26,29)" && b.weight === mv("doc09/3/rejectButton.weight") && b.height === mv("doc09/5-1/buttons.height") && b.pill && !b.text.startsWith("✓"),
   "서버 브라우저 카드 [열기]": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 42 && b.size === "16px" && b.pill,
   "선택지 줄": (b) => b.choiceRow && b.height >= 40 && b.radius === 14 && b.size === "16px",
   "만료 알약 안 [다시 열기]": (b) => b.inExpired && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.weight >= 700 && b.size === "16px",
