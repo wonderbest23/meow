@@ -14,6 +14,7 @@ import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type R
 import { defaultAnswerMessage, requestCardEnabled } from "./request-card";
 import { loginSaveAllowed } from "./site-policy";
 import { blockedLine, detectSiteBlock } from "./site-block";
+import { FAIL_KINDS, failLine, hostLookupKind, resolvedKind, type FailKind } from "./fail-kinds";
 import { routeFor } from "../site-routes";
 import type { AgentAction, AgentTask, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunActivity, RunState, ScreenElement, ScreenRead, SealedAccess, SealedRefView } from "./types";
 
@@ -134,8 +135,8 @@ export class AgentRun {
   private press: PendingPress | null = null;
   /** 손님이 누르지 말라고 한 버튼 */
   private readonly declined = new Set<string>();
-  /** 이름 풀이 결과(이 실행 동안) */
-  private readonly hosts = new Map<string, boolean>();
+  /** 이름 풀이 결과(이 실행 동안) — null 이면 열어도 된다, 아니면 열지 않는 까닭의 종류 */
+  private readonly hosts = new Map<string, FailKind | null>();
   private readonly limits: RunLimits;
   private readonly autonomy: AutonomyLevel;
   private readonly now: () => number;
@@ -406,8 +407,11 @@ export class AgentRun {
   private changed() { this.opts.onChange?.(this.state); }
   private doing(next: RunActivity | null) { if (!next || this.data.activity?.label === next.label) return; this.data.activity = next; this.changed(); }
 
-  /** 이 주소에 있어도 되는가 — 주소 규칙(글자) → 묶인 일이면 그 사이트 안 → 이름이 내부 주소로 풀리지 않는가 */
-  private async addressOk(url: string): Promise<{ ok: true } | { ok: false; why: string }> {
+  /**
+   * 이 주소에 있어도 되는가 — 주소 규칙(글자) → 묶인 일이면 그 사이트 안 → 이름이 내부 주소로 풀리지 않는가.
+   * 이름을 풀지 못한 주소도 열지 않는다(가장 엄격하게). 다만 까닭은 실패 종류 표(fail-kinds.ts)로 나눈다: 없는 이름 · 잠깐 못 풂 · 내부 주소로 풀림
+   */
+  private async addressOk(url: string): Promise<{ ok: true } | { ok: false; why: string; fail?: FailKind }> {
     const verdict = checkUrl(url, this.gate);
     if (!verdict.ok) return verdict;
     if (this.opts.pin && !urlAllowed(url, this.sites)) return { ok: false, why: "이 일의 사이트가 아니에요" };
@@ -416,13 +420,13 @@ export class AgentRun {
     let host = "";
     try { const parsed = new URL(url); if (parsed.protocol === "http:") return { ok: true }; host = parsed.hostname.toLowerCase(); } catch { return { ok: false, why: "주소를 읽지 못했어요" }; }
     if (/^[\d.]+$/.test(host) || host.startsWith("[")) return { ok: true }; // 숫자 주소는 위에서 이미 봤다
-    let fine = this.hosts.get(host);
-    if (fine === undefined) {
-      // 풀지 못한 이름도 막는다(가장 엄격하게)
-      try { const found = await resolve(host); fine = found.length > 0 && !found.some((ip) => privateAddress(ip)); } catch { fine = false; }
-      this.hosts.set(host, fine);
+    let bad = this.hosts.get(host);
+    if (bad === undefined) {
+      try { bad = resolvedKind(await resolve(host), privateAddress); } catch (error) { bad = hostLookupKind(error); }
+      // 잠깐 못 푼 이름은 기억하지 않는다(다음에 다시 풀어 본다 — 그때까지는 열지 않는다)
+      if (bad !== "host_lookup") this.hosts.set(host, bad);
     }
-    return fine ? { ok: true } : { ok: false, why: "내부 주소는 열지 않아요" };
+    return bad ? { ok: false, why: FAIL_KINDS[bad].why, fail: bad } : { ok: true };
   }
 
   /** 닿으면 안 되는 주소에 닿았다(누르다가 넘어감 · 리다이렉트) — 화면을 읽지 않고 떠난다 */
@@ -634,10 +638,11 @@ export class AgentRun {
         // 이름이 내부 주소로 풀리는 곳으로는 가지 않는다
         const resolved = verdict.verdict === "allow" && action.kind === "navigate" ? await this.addressOk(action.url) : null;
         if (!this.running()) break;
-        const stop = verdict.verdict === "block" ? verdict : resolved && !resolved.ok ? { verdict: "block" as const, why: resolved.why } : null;
-        if (stop) { const verdict = stop;
-          this.history.push({ by: "agent", action: scrub(action), outcome: "blocked", reason: verdict.why });
-          if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", `안전 규칙에 막혀서 멈췄어요: ${verdict.why}`); break; }
+        const stop: { why: string; fail?: FailKind } | null = verdict.verdict === "block" ? verdict : resolved && !resolved.ok ? resolved : null;
+        if (stop) {
+          this.history.push({ by: "agent", action: scrub(action), outcome: "blocked", reason: stop.why, ...(stop.fail ? { fail: stop.fail } : {}) });
+          // 막힌 까닭의 종류를 알면 그 종류의 손님 말로(없는 주소를 '안전 규칙'으로 말하지 않는다) — 내부 주소 같은 안전 막힘은 예전 말 그대로
+          if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", stop.fail && !FAIL_KINDS[stop.fail].safety ? failLine(stop.fail) : `안전 규칙에 막혀서 멈췄어요: ${stop.why}`); break; }
           continue;
         }
         this.doing(activityFor(action));
