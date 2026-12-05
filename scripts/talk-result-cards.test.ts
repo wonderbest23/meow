@@ -12,6 +12,7 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  *   1) 결과 차례에 손님에게 가는 어떤 값에도 방문 주소가 없다 — 도구는 show_table 하나 · 작업 서버가 주소를 적지 않는다 · 상태 응답에 pages 없음 · AI 자료 · 카드 · 화면에 닿는 길 없음
  *   2) 항목이 둘 이상이고 값이 있으면 표 카드 — 표의 이름 · 값은 결과 글에 있는 것만(없는 줄은 버린다). 한 줄뿐이면 표 없음 · 작업 서버가 이미 비교 카드를 줬으면 또 만들지 않는다
  *   3) 짜임 순서 — 같은 AI 차례 안에서 표 카드 → 말(맺음 글), 그 밖의 카드는 말 뒤. 결과 차례는 AI 한 번 부름으로 끝난다(걸음 상한 문구 없음)
+ *   5) 표 카드의 글자 값은 전부 결과 글에서 — 제목 · 열 이름의 숫자, 줄의 이름 · 값 짝(이름 뒤 가장 가까운 값)
  *   4) 내려앉기 — 표가 나가지 않았고(안 부름 · 거절 · 입력 못 읽음) 결과 값이 AI 말에 없으면 작업 서버 결과 글이 덧붙는다. 값이 손님에게 반드시 간다
  */
 const failures: string[] = [];
@@ -186,7 +187,37 @@ async function main() {
     assert.equal((await turn("신청서를 냈어요!", [], plain)).final, "신청서를 냈어요!");
   });
 
+  await rule("5) 표 카드의 모든 글자 값은 결과 글에서 — 제목 · 열 이름의 숫자도, 줄의 이름 · 값 짝도(A 의 값을 B 에 붙이지 못한다). 틀리면 결과 글이 손님에게 간다", async () => {
+    const { tableCard } = await import("../lib/talk/result-cards");
+    const FACTS = "A마트 2,510원, B마트 3,000원";
+    const mart = workReport({ status: "done", result: { summary: FACTS }, ended: null, goal: "최저가" } as never)!;
+    const GOOD = [{ name: "A마트", value: "2,510원" }, { name: "B마트", value: "3,000원" }], SWAPPED = [{ name: "A마트", value: "3,000원" }, { name: "B마트", value: "2,510원" }];
+    const make = (input: Record<string, unknown>, facts = FACTS) => tableCard({ title: "마트 최저가", columns: ["마트", "최저가"], rows: GOOD, ...input }, facts, "t");
+    assert.deepEqual(make({})?.compare.rows, GOOD, "맞는 짝은 그대로 표가 된다");
+    assert.equal(make({ title: "최저가 2,510원" })?.title, "최저가 2,510원", "결과 글에 있는 숫자는 제목에 써도 된다");
+    assert.equal(make({ title: "최저가 1,990원 할인중" }), null, "제목에 결과 글에 없는 숫자가 있으면 표를 내지 않는다");
+    assert.equal(make({ columns: ["9,900원", "값"] }), null, "열 이름에 결과 글에 없는 숫자가 있으면 표를 내지 않는다");
+    assert.equal(make({ columns: ["마트", "510원"] }), null, "더 긴 숫자의 꼬리는 결과 글의 숫자가 아니다");
+    assert.equal(make({ rows: SWAPPED }), null, "짝을 바꾼 두 줄 — 표를 내지 않는다");
+    assert.equal(make({ rows: [...SWAPPED, { name: "B마트", value: "3,000원" }] }), null, "짝이 틀린 줄은 빠지고, 남은 줄이 하나면 표 없음");
+    const three = "A마트 2,510원, B마트 3,000원, C마트 4,200원이에요. 배송비는 3,500원이에요.";
+    assert.deepEqual(make({ rows: [{ name: "A마트", value: "4,200원" }, ...GOOD.slice(1), { name: "C마트", value: "4,200원" }, { name: "C마트", value: "3,500원" }] }, three)?.compare.rows, [GOOD[1], { name: "C마트", value: "4,200원" }], "틀린 짝만 빠진다(줄에 없는 이름 너머의 값 · 다른 문장의 값도 짝이 아니다)");
+    assert.deepEqual(make({ rows: [{ name: "가람 핸디 WD7201", value: "2,510원" }, { name: "나래 COMS YC913", value: "16,000원" }, { name: "다솜 CM-100W", value: "2,510원" }] }, SUMMARY)?.compare.rows.map((row) => row.name), ["가람 핸디 WD7201", "나래 COMS YC913"], "이름에 숫자가 든 줄도 짝으로 본다");
+    assert.deepEqual(make({ rows: [{ name: "서울", value: "3시간" }, { name: "부산", value: "5시간" }] }, "서울: 3시간 · 부산: 5시간")?.compare.rows.length, 2, "'이름: 값' 모양도 짝");
+    // 끝까지 — 틀린 표를 부르면 카드는 없고 결과 글이 손님에게 간다
+    for (const input of [{ title: "최저가 1,990원 할인중", columns: ["마트", "최저가"], rows: GOOD }, { title: "마트 최저가", columns: ["9,900원", "값"], rows: GOOD }, { title: "마트 최저가", columns: ["마트", "최저가"], rows: SWAPPED }]) {
+      const { ctx, events } = context(mart.work);
+      const CLOSING = "구매는 안 했어요.";
+      const model: Model = async (request) => { request.onText(CLOSING); return say(CLOSING, [{ id: "t", name: "show_table", input }]); };
+      await runTalkTurn({ message: TALK_REPORT_SAID, history: [], state: mart.state, fallback: mart.say, ensure: resultSaid(mart.work!) }, { model: model as never, system: "", tools: RESULT_CARD_TOOLS, context: ctx, maxSteps: 1 });
+      assert.equal(events.filter((event) => event.type === "card").length, 0, `카드가 나가지 않는다: ${input.title} / ${input.columns[0]}`);
+      const final = events.flatMap((event) => (event.type === "assistant" ? [event.text] : [])).at(-1) ?? "";
+      assert.equal(final, `${CLOSING}\n\n${FACTS}`, "작업 서버 결과 글이 그대로 간다");
+      assertNoSecrets(final, ["1,990원", "9,900원"], "손님에게 간 글");
+    }
+  });
+
   if (failures.length) { console.log(`\ntalk-result-cards: ${failures.length}개 실패`); process.exit(1); }
-  console.log("\ntalk-result-cards: 일 결과 표 카드 · 방문 주소 없음 · 내려앉기 규칙 4개 통과");
+  console.log("\ntalk-result-cards: 일 결과 표 카드 · 방문 주소 없음 · 내려앉기 규칙 5개 통과");
 }
 void main();
