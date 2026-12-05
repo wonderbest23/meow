@@ -173,6 +173,7 @@ suites.push("talk-stream");
 suites.push("talk-finish");
 suites.push("talk-web-search");
 suites.push("intro-site-measured");
+suites.push("screen-rules-load"); // 화면 규칙 파일이 모두 읽힌다(합치기로 생긴 같은 import 두 줄 등)
 suites.push("hero-lens"); // 첫 화면 블랙홀 렌즈 — 대체 길 · 넘침 · 글/단추가 위 · 숨으면 멈춤 · 세로 스크롤 양보
 suites.push("web-app-only");
 suites.push("vault-info");
