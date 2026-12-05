@@ -1,4 +1,5 @@
 import { AGENT_RECIPES } from "../agent/recipes";
+import { STATUS_WORDS } from "../agent/status-words";
 import { planLandingReadiness } from "../landing/from-plan";
 import { loadBusiness, type TalkBusiness } from "./business";
 import { TALK_RULES } from "./prompt";
@@ -88,7 +89,7 @@ function optionalMakePlan(base: TalkTool, offer: PlanOffer & { hadBusiness: bool
 }
 
 const MAKE_HOMEPAGE: TalkTool = {
-  name: "make_homepage", status: "ready", activity: "홈페이지 만드는 중",
+  name: "make_homepage", status: "ready", activity: STATUS_WORDS.command,
   when: "the founder wants a homepage (홈페이지 · 웹사이트 · 가게 페이지) or its design (look, colors, first screen) for the business, wants to see theirs, or agrees when you offer one",
   description: "Open the business's homepage: the one already made, or a new draft built from what is known so far (the service fills the rest with its guesses). Its design - look, colors, photos, first screen - is made and changed in that same screen. Shows one card that opens it; looking at it is free, and editing or publishing are done (and paid) inside that screen. Nothing is published by this. Do not say it is finished or published - say it opens from the card.",
   input_schema: { type: "object", properties: {} },
