@@ -23,6 +23,7 @@ import { BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMA
 import { PPT_GENERATION_VERIFIED } from "../lib/plan-builder/deck-availability";
 import { newChatEntryHref, newChatHref, studioHref, type EntryMode } from "../lib/plan-builder/studio";
 import { IphoneMockup } from "./iphone-mockup";
+import { PhoneScreen } from "./intro-site/phone-screen";
 import styles from "./home-prompt-sections.module.css";
 
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
@@ -128,7 +129,7 @@ export function TaskShowcase({ skin }: { skin?: ShowcaseSkin } = {}) {
       observer.observe(element);
     }
     /* 다른 장면 그림을 미리 받아 둔다 — 바꾸는 순간 빈 화면이 보이지 않게 */
-    const preload = window.setTimeout(() => { for (const task of TASKS) for (const kind of ["ask", "answer"] as const) { const image = new Image(); image.src = TALK_IMG(task.key, kind); } }, 1200);
+    const preload = skin ? 0 : window.setTimeout(() => { for (const task of TASKS) for (const kind of ["ask", "answer"] as const) { const image = new Image(); image.src = TALK_IMG(task.key, kind); } }, 1200);
     return () => { media.removeEventListener("change", onChange); observer?.disconnect(); window.clearTimeout(preload); };
   }, []);
 
@@ -188,12 +189,15 @@ export function TaskShowcase({ skin }: { skin?: ShowcaseSkin } = {}) {
 
   const screens = TASKS.map((task, index) => (["ask", "answer"] as const).map(kind => {
     const on = index === cur && kind === step;
-    return <img key={`${task.key}-${kind}`} className={skin?.screen ?? styles.screen} src={TALK_IMG(task.key, kind)} width={780} height={1580} alt={on ? `오늘창업 대화 화면 예시 — ${task[kind]}` : ""} aria-hidden={on ? undefined : true} data-on={on || undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />;
+    return <img key={`${task.key}-${kind}`} className={styles.screen} src={TALK_IMG(task.key, kind)} width={780} height={1580} alt={on ? `오늘창업 대화 화면 예시 — ${task[kind]}` : ""} aria-hidden={on ? undefined : true} data-on={on || undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />;
   }));
+  /* 새 소개 화면: 그림 대신 진짜 화면(375 × 812)을 판에 맞춰 통째로 줄인다 — 할 일마다 한 대(묻는 말 → 답) */
+  const phoneScreens = TASKS.map((task, index) => <PhoneScreen key={task.key} task={task.key} step={index === cur ? step : "answer"} on={index === cur} className={skin?.screen} />);
+  const phoneLabel = `오늘창업 대화 화면 예시 — ${TASKS[cur][step]}`;
   return <div ref={section} className={skin?.root ?? styles.taskShow}>
     <div className={skin?.phoneWrap ?? styles.phoneWrap}>
       {/* 새 소개 화면은 아이폰 틀 대신 실측한 흰 판(테두리 2 · 그림자 5겹) */}
-      {skin ? <div className={skin.phone} data-intro-phone="">{screens}</div> : <IphoneMockup className={styles.phone}>{screens}</IphoneMockup>}
+      {skin ? <div className={skin.phone} data-intro-phone="" role="img" aria-label={phoneLabel}>{phoneScreens}</div> : <IphoneMockup className={styles.phone}>{screens}</IphoneMockup>}
     </div>
     {/* 손가락으로 밀면 자동 밀기를 멈추고 다음 넘김까지 9초를 다시 센다 */}
     <div ref={viewport} className={skin?.viewport ?? styles.pillViewport} onPointerDown={() => { stopGlide(); setRun(value => value + 1); }} onWheel={stopGlide}>

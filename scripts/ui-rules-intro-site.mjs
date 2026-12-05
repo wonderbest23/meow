@@ -87,7 +87,7 @@ const MEASURE = (m) => {
       if (!near(p.width, 211.5) || !near(p.height, 459.6) || s.borderTopLeftRadius !== "27.4px" || s.borderTopWidth !== "2px" || s.backgroundColor !== "rgb(255, 255, 255)") out.push(`휴대폰 판 ${p.width} × ${p.height} · r${s.borderTopLeftRadius} · 테두리 ${s.borderTopWidth} · ${s.backgroundColor} ≠ 211.5 × 459.6 · 27.4px · 2px · 흰색`);
       if (row && !near(p.top - box(row).bottom, 35)) out.push(`휴대폰 판이 단추 아래 ${Math.round(p.top - box(row).bottom)} ≠ 20 + 15`);
       if (!near(p.left + p.width / 2, W / 2)) out.push("휴대폰 판이 가운데가 아니에요");
-      if (phone.querySelectorAll("img[data-on]").length !== 1) out.push(`휴대폰 안 보이는 장면이 ${phone.querySelectorAll("img[data-on]").length}개(하나여야)`);
+      if (phone.querySelectorAll(":scope > [data-on]").length !== 1) out.push(`휴대폰 안 보이는 장면이 ${phone.querySelectorAll(":scope > [data-on]").length}개(하나여야 — 잘림 · 넘침은 scripts/ui-rules.d/intro-phone-fit.mjs)`);
     }
     if (viewport) {
       if (phone && !near(box(viewport).top - box(phone).bottom, 23)) out.push(`알약 띠가 휴대폰 아래 ${Math.round(box(viewport).top - box(phone).bottom)} ≠ 15 + 8`);

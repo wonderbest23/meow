@@ -205,14 +205,15 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
       if (on !== (a.getAttribute("href") === current)) out.push("고른 탭이 지금 화면(" + current + ")이 아니에요");
     }
   }
-  const head = document.querySelector("[data-talk-head]"), menu = head?.querySelector("[data-talk-menu-button]"), logo = head?.querySelector("[data-talk-logo]");
-  if (!head || !menu || !logo) out.push("머리줄(☰ 원 · 로고 원)이 없어요");
+  // 로고 원 · 이름 알약은 기억이 켜진 계정(프로필 링크)에서만 — 꺼지면 가운데를 비운다(scripts/ui-rules.d/head-button-look.mjs)
+  const head = document.querySelector("[data-talk-head]"), menu = head?.querySelector("[data-talk-menu-button]"), logo = head?.querySelector("[data-talk-logo]"), profile = head?.querySelector("[data-talk-profile-link]");
+  if (!head || !menu || (profile && !logo)) out.push("머리줄(☰ 원" + (profile ? " · 로고 원" : "") + ")이 없어요");
   else {
     if (cs(head).backgroundColor !== "rgba(0, 0, 0, 0)") out.push("머리줄에 막대 바탕이 있어요(" + cs(head).backgroundColor + ")");
-    const m = menu.getBoundingClientRect(), l = logo.getBoundingClientRect();
+    const m = menu.getBoundingClientRect(), l = logo?.getBoundingClientRect();
     if (!near(m.width, M.frame.button) || !near(m.height, M.frame.button) || !near(m.left, M.frame.side)) out.push("☰ 원 " + m.width + "×" + m.height + " · 왼쪽 " + m.left + " ≠ 44×44 · 16");
     if (cs(menu).borderTopColor !== rgb(M.frame.buttonBorder)) out.push("☰ 원 테두리 " + cs(menu).borderTopColor);
-    if (!near(l.width, M.frame.logo) || !near(l.left + l.width / 2, W / 2)) out.push("로고 원 " + l.width + " · 가운데에서 " + Math.round(l.left + l.width / 2 - W / 2) + "px");
+    if (l && (!near(l.width, M.frame.logo) || !near(l.left + l.width / 2, W / 2))) out.push("로고 원 " + l.width + " · 가운데에서 " + Math.round(l.left + l.width / 2 - W / 2) + "px");
   }
   if (document.querySelector("a[href*='new=1'], [aria-label='새 대화']")) out.push("새 대화 단추가 있어요");
   // '대화' 입구는 한 화면에 한 벌 — 대화 틀 안에 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 같이 있으면 '대화' 줄이 두 군데(탭 줄 · 프로필 시트)가 된다

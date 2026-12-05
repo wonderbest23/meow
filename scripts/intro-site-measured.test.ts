@@ -82,7 +82,7 @@ rule("스위치 연결 — 꺼져 있으면 로그인을 읽지 않고, 미리�
   assert.match(home, /if \(signedIn !== true \|\| intro\.keepSignedIn \|\|/, "운영자 미리보기만 /plan 으로 넘기지 않는다");
   // 꺼졌을 때의 첫 화면 부품은 그대로
   for (const part of ["<HomePromptHero", "<HomePromptSections", "<HomeClosing", "<HomeCopyChrome"]) assert.ok(home.includes(part), `지금 첫 화면의 ${part} 가 남아 있다`);
-  assert.match(sections, /skin \? <div className=\{skin\.phone\} data-intro-phone="">\{screens\}<\/div> : <IphoneMockup className=\{styles\.phone\}>\{screens\}<\/IphoneMockup>/, "옷이 없으면 지금 아이폰 틀 그대로");
+  assert.match(sections, /skin \? <div className=\{skin\.phone\} data-intro-phone="" role="img" aria-label=\{phoneLabel\}>\{phoneScreens\}<\/div> : <IphoneMockup className=\{styles\.phone\}>\{screens\}<\/IphoneMockup>/, "옷이 없으면 지금 아이폰 틀 그대로 · 새 소개 화면은 진짜 화면(PhoneScreen)");
 });
 
 rule("뒤판 색 층 — 화면 높이 70% 에서 드러나기 시작해 25% 에서 다 덮는다(실측 식)", () => {

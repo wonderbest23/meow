@@ -1,0 +1,11 @@
+/*
+ * 소개 화면 휴대폰 속 화면 한 대 — 375 × 812(아이폰 13 mini 논리 크기). 자리 · 줄이는 값은 바깥(intro-site.module.css .screen)이 준다.
+ *   소개 구간의 글 모양(가운데 정렬 · 줄높이 · 자간)이 앱 화면에 스며들지 않게 바깥 값을 앱 기본으로 되돌린다(규칙: 말풍선 왼쪽 정렬)
+ *   위 50 상태 표시줄 · 아래 34 홈 막대 자리(안전 영역) · 그 사이 728 이 앱 화면(.page 높이를 화면 대신 이 칸에 맞춘다)
+ */
+.screen { box-sizing: border-box; width: 375px; height: 812px; overflow: hidden; background: #ffffff; color: #000000; font-size: 16px; line-height: normal; letter-spacing: 0; text-align: left; pointer-events: none; user-select: none; }
+.statusBar { position: absolute; z-index: 20; top: 0; left: 0; display: block; width: 375px; height: 50px; color: #000000; fill: currentColor; }
+.clock { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; fill: currentColor; }
+.app { position: absolute; top: 50px; right: 0; bottom: 34px; left: 0; }
+/* 앱 틀(.page)은 높이가 100dvh 다 — 휴대폰 속에서는 안전 영역 사이 칸 높이 */
+.app > .page { height: 100%; }

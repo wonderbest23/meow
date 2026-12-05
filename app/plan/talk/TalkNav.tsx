@@ -38,9 +38,10 @@ function TabIcon({ id, on }: { id: TalkTabId; on: boolean }) {
   return <svg {...common}><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.7-3.6 3.8-5.8 7.5-5.8s6.8 2.2 7.5 5.8z" /></svg>;
 }
 
-export function TalkTabBar({ current }: { current: TalkTabId | null }) {
+/** prefetch={false} — 소개 화면 휴대폰 속 그림 화면(components/intro-site/phone-screen.tsx)이 같은 탭 줄을 그릴 때 첫 화면이 대화 화면들을 미리 받지 않게 */
+export function TalkTabBar({ current, prefetch }: { current: TalkTabId | null; prefetch?: false }) {
   return <nav className={styles.tabs} aria-label="아래 메뉴" data-talk-tabs="">
-    {TALK_TABS.map((tab) => { const on = tab.id === current; return <Link key={tab.id} href={tab.href} className={styles.tab} aria-label={tab.label} aria-current={on ? "page" : undefined}>
+    {TALK_TABS.map((tab) => { const on = tab.id === current; return <Link key={tab.id} href={tab.href} prefetch={prefetch} className={styles.tab} aria-label={tab.label} aria-current={on ? "page" : undefined}>
       <TabIcon id={tab.id} on={on} />
     </Link>; })}
   </nav>;
