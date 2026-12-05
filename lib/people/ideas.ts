@@ -2,11 +2,13 @@
  * 사람 탭 · 직원 연결 아이디어 시안 — 목록은 이 파일 한 곳(2026-12-06 사장님: "아이디어로 여러 개 일단 추가해 놔. 내가 뺄 건 빼면 되니까").
  *   · 빼기: 아래 PEOPLE_IDEAS 에서 그 아이디어 한 덩어리({ id: … })를 지우면 카드와 첫 화면이 같이 사라진다. 다른 파일은 고치지 않는다.
  *   · 시안이다: 값은 모두 예시. 서버 저장 · 운영 DB · 실제 AI · 문자 · 메일 · 전화 없음(시험 scripts/people-ideas.test.ts 가 막는다).
- *   · 스위치 PEOPLE_IDEAS_ENABLED=1 일 때만, 그리고 사람 탭 문(운영자 계정)을 지난 뒤에만 보인다. 기본 꺼짐 — 꺼져 있으면 화면이 한 글자도 달라지지 않는다.
+ *   · 스위치 PEOPLE_IDEAS_ENABLED=1 이고 서버가 판정한 운영자 계정일 때만 보인다(peopleIdeasFor). 운영 설정에서 켜 둠(2026-12-06 · 사장님이 운영에서 직접 보려고) — 손님에게 대화를 열어도 손님에게는 안 보인다. 꺼져 있거나 운영자가 아니면 화면이 한 글자도 달라지지 않는다.
  *   · 화면 글은 모두 여기 둔다(화면 파일 app/plan/people/PeopleIdeas.tsx 에는 한국어를 적지 않는다).
  */
 export const PEOPLE_IDEAS_ENV = "PEOPLE_IDEAS_ENABLED";
 export const peopleIdeasEnabled = (env: Record<string, string | undefined> = process.env) => env[PEOPLE_IDEAS_ENV] === "1";
+/** 보여도 되는가 — 스위치가 켜져 있고 서버가 판정한 운영자일 때만. 손님에게 대화를 열어도(TALK_OPEN_TO_ALL) 손님에게는 보이지 않는다 */
+export const peopleIdeasFor = (operator: boolean, env: Record<string, string | undefined> = process.env) => peopleIdeasEnabled(env) && operator === true;
 
 /** 꼬리표 — 사장님이 고를 때 보는 것: 바로 만들 수 있나 · 바깥 연결이 필요한가 · 법을 먼저 확인해야 하나 */
 export const IDEA_TAGS = [

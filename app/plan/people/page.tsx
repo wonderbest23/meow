@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TalkSideLogin } from "../../../components/talk-side-screen";
-import { peopleIdeasEnabled } from "../../../lib/people/ideas";
+import { peopleIdeasFor } from "../../../lib/people/ideas";
 import { talkPageGate } from "../../../lib/talk/server";
 import People, { PEOPLE_TITLE } from "./People";
 
@@ -10,11 +10,11 @@ export const dynamic = "force-dynamic";
 
 /*
  * 사람 — 아래 탭 줄 셋째 칸(참고 앱 실측 2-5). 직원 · 거래처를 이 기기에 적어 둔다(운영 DB 없음 — lib/people/store.ts).
- * 직원 연결 아이디어 시안은 스위치 PEOPLE_IDEAS_ENABLED=1 일 때만 덧붙는다(기본 꺼짐 · 목록 lib/people/ideas.ts).
+ * 직원 연결 아이디어 시안은 스위치 PEOPLE_IDEAS_ENABLED=1 이고 운영자 계정일 때만 덧붙는다(문이 준 gate.operator — 손님에게 대화를 열어도 손님에게는 없다 · 목록 lib/people/ideas.ts).
  * 문은 자율 채팅과 같다(lib/talk/gate.ts): 꺼져 있거나 운영자 계정이 아니면 없는 화면(404), 로그인 전이면 로그인 안내.
  */
 export default async function PeoplePage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={PEOPLE_TITLE} next="/plan/people" />; notFound(); }
-  return <People ideas={peopleIdeasEnabled()} />;
+  return <People ideas={peopleIdeasFor(gate.operator)} />;
 }

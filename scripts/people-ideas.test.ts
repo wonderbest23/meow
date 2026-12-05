@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { IDEAS_TEXT, IDEA_TAGS, PEOPLE_IDEAS, PEOPLE_IDEAS_ENV, ideaTagLine, ideasByTag, moveSplitItem, peopleIdeasEnabled } from "../lib/people/ideas";
+import { IDEAS_TEXT, IDEA_TAGS, PEOPLE_IDEAS, PEOPLE_IDEAS_ENV, ideaTagLine, ideasByTag, moveSplitItem, peopleIdeasEnabled, peopleIdeasFor } from "../lib/people/ideas";
+import { talkGate } from "../lib/talk/gate";
 
 /*
  * 사람 탭 · 직원 연결 아이디어 시안(2026-12-06 사장님: "아이디어로 여러 개 일단 추가해 놔. 내가 뺄 건 빼면 되니까") — 크롬 없이 PR 마다. 실제 화면은 scripts/ui-rules.d/people-ideas.mjs
- *   가) 꺼져 있으면 변화 없음   스위치는 "1" 일 때만 · 운영 설정(wrangler.jsonc)에 없다 · 화면은 문(운영자) 뒤에서 스위치 값 하나로만 덧붙는다
+ *   가) 꺼져 있으면 변화 없음   스위치는 "1" 일 때만 · 화면은 문 뒤에서 값 하나(스위치 + 운영자)로만 덧붙는다
+ *   가2) 운영자만               스위치가 켜져도 운영자가 아니면 안 보인다 — 손님에게 대화를 연(TALK_OPEN_TO_ALL) 문을 지난 손님도. 운영 설정에서 켜도 되는 까닭
  *   나) 목록은 한 곳            카드마다 이름 · 한 줄 · 어떤 때 · 꼬리표 · 첫 화면(조각 1개 이상 + 단추) · 번호가 겹치지 않는다 · 8~12개
  *   다) 한 줄 지우면 사라진다    아이디어 번호를 아는 파일은 목록 파일뿐(화면 · 시험이 번호를 적지 않는다) · 지운 목록으로도 고르기가 돈다
  *   라) 시안이다                서버 · 운영 DB · 실제 AI · 문자 · 메일 · 전화 길이 없다 · 화면 파일에 한국어를 적지 않는다(글은 목록 파일)
@@ -43,18 +45,34 @@ function walk(dir: string, out: string[] = []): string[] {
 const LIST = "lib/people/ideas.ts", VIEW = "app/plan/people/PeopleIdeas.tsx", STYLE = "app/plan/people/people-ideas.module.css";
 
 (async () => {
-  await rule("가) 꺼져 있으면 변화 없음 — 스위치는 \"1\" 만 · 운영 설정에 없다 · 화면은 스위치 값 하나로만 덧붙는다", () => {
+  await rule("가) 꺼져 있으면 변화 없음 — 스위치는 \"1\" 만 · 화면은 문 뒤에서 값 하나로만 덧붙는다", () => {
     assert.equal(peopleIdeasEnabled({}), false, "기본 꺼짐");
     for (const value of ["true", "0", "", "on", " 1"]) assert.equal(peopleIdeasEnabled({ [PEOPLE_IDEAS_ENV]: value }), false, `"${value}" 는 켜짐이 아니다`);
     assert.equal(peopleIdeasEnabled({ [PEOPLE_IDEAS_ENV]: "1" }), true);
-    assert.ok(!read("wrangler.jsonc").includes(PEOPLE_IDEAS_ENV), "운영 설정에 스위치를 넣지 않는다(사장님이 켤 때 넣는다)");
     const page = code(read("app/plan/people/page.tsx")), people = code(read("app/plan/people/People.tsx")), view = code(read(VIEW));
-    assert.match(page, /if \(!gate\.ok\) \{[\s\S]*?notFound\(\); \}\s*return <People ideas=\{peopleIdeasEnabled\(\)\} \/>;/, "문(운영자)을 지난 뒤 스위치 값을 넘긴다");
+    assert.match(page, /if \(!gate\.ok\) \{[\s\S]*?notFound\(\); \}\s*return <People ideas=\{peopleIdeasFor\(gate\.operator\)\} \/>;/, "문을 지난 뒤 서버가 판정한 운영자 값으로 정한다");
+    assert.ok(!page.includes("peopleIdeasEnabled"), "화면이 스위치 값만 보고 정하지 않는다");
     assert.match(people, /function People\(\{ ideas = false \}/, "넘겨받지 않으면 꺼짐");
     assert.equal(people.match(/PeopleIdeas/g)?.length, 3, "사람 화면이 아이디어를 아는 곳은 불러오기 한 줄 · 자리 한 줄뿐");
     assert.match(people, /<PeopleIdeasSlot on=\{ideas\} \/>/);
     assert.match(view, /export function PeopleIdeasSlot\(\{ on \}: \{ on: boolean \}\) \{\s*return on \? <PeopleIdeas \/> : null;\s*\}/, "꺼져 있으면 아무것도 그리지 않는다");
     assert.equal(view.match(/export /g)?.length, 1, "자리(PeopleIdeasSlot) 말고는 밖에서 그릴 길이 없다");
+  });
+
+  await rule("가2) 운영자만 — 스위치가 켜져도 운영자가 아니면 안 보인다(손님에게 대화를 연 문을 지난 손님도)", () => {
+    const ON = { [PEOPLE_IDEAS_ENV]: "1" }, who = { userId: "u", email: "guest@example.com", ownerHash: "h" };
+    const isOperator = (email: string | null) => email === "op@example.com";
+    assert.equal(peopleIdeasFor(false, ON), false, "스위치 켜짐 · 운영자 아님");
+    assert.equal(peopleIdeasFor(true, ON), true, "스위치 켜짐 · 운영자");
+    assert.equal(peopleIdeasFor(true, {}), false, "스위치 꺼짐 · 운영자");
+    assert.equal(peopleIdeasFor(undefined as unknown as boolean, ON), false, "운영자 값이 없으면 안 보인다");
+    // 실제 문으로 — 손님에게 대화를 열면 손님이 사람 탭 문을 지난다. 그래도 아이디어는 없다
+    const guest = talkGate(who, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1" }, isOperator });
+    assert.ok(guest.ok && guest.operator === false, "손님이 문을 지난다");
+    assert.equal(guest.ok && peopleIdeasFor(guest.operator, ON), false, "문을 지난 손님에게는 안 보인다");
+    const owner = talkGate({ ...who, email: "op@example.com" }, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1" }, isOperator });
+    assert.equal(owner.ok && peopleIdeasFor(owner.operator, ON), true, "운영자에게는 보인다");
+    assert.match(read("wrangler.jsonc"), new RegExp(`"${PEOPLE_IDEAS_ENV}": "1"`), "운영 설정에서 켜 둔다(운영자만 보이는 것이 위에서 보장될 때만)");
   });
 
   await rule("나) 목록은 한 곳 — 카드마다 이름 · 한 줄 · 어떤 때 · 꼬리표 · 첫 화면(조각 + 단추) · 번호가 겹치지 않는다 · 8~12개", () => {
