@@ -31,6 +31,7 @@ import { GUEST_AI_LIMIT_CODE, GUEST_AI_LIMIT_MESSAGE } from "./guest-ai-budget";
 import { confirmedIntakeContext, ownerNotesContext } from "./intake-context";
 
 import { intakeCommandSchema } from "./intake-command";
+import { acceptCountry, type CountryClaim } from "../overseas/access";
 import { applyIntakeResources } from "./intake-resource-update";
 import { PAID_LOCKED_ACTIONS, PAID_LOCKED_MESSAGE, paidWritingStarted } from "./first-paid-run";
 import { PREVIEW_SECTION_COUNT } from "./free-tier";
@@ -76,7 +77,7 @@ export function newIntakeJob(coach: CoachState, intake: IntakeState, kind: Intak
 /** 못 읽은 답을 미정으로 두고 넘어갈 때의 안내 한 줄 */
 export const movedOnNotice = (label: string) => `${label}${topicParticle(label)} 아직 미정으로 두고 넘어갈게요. 정해지면 눌러서 고칠 수 있어요.`;
 
-export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand, options: { aiAvailable?: boolean; aiAllowed?: boolean; editRoute?: EditRoute; beforeAiJob?: (kind: IntakeJob["kind"]) => Promise<boolean>; /** 이 사업의 계획서를 결제했는지 — 결제 뒤 작성이 시작됐으면 답을 바꾸는 명령을 막는다(first-paid-run.ts) */ isPaid?: (plan: ServerPlan) => Promise<boolean> } = {}) {
+export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand, options: { aiAvailable?: boolean; aiAllowed?: boolean; editRoute?: EditRoute; beforeAiJob?: (kind: IntakeJob["kind"]) => Promise<boolean>; /** 이 사업의 계획서를 결제했는지 — 결제 뒤 작성이 시작됐으면 답을 바꾸는 명령을 막는다(first-paid-run.ts) */ isPaid?: (plan: ServerPlan) => Promise<boolean>; /** action "understand" 에서 서버가 읽은 나라(공개 명령으로는 못 보낸다) — 여기서 다시 검사한다(lib/overseas/access.ts) */ country?: CountryClaim } = {}) {
   let aiJobAllowed: Promise<boolean> | undefined;
   const allowAiJob = async (kind: IntakeJob["kind"]) => {
     if (!options.beforeAiJob) return;
@@ -290,8 +291,13 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
         const trial = { plan: structuredClone(plan), coach: structuredClone(coach), intake: structuredClone(intake) };
         apply(trial.plan, trial.coach, trial.intake, true);
         apply(plan, coach, intake, !shown || nextAsked(trial.coach, trial.intake) === shown);
-        // 사업하는 나라(한국이 아닐 때만 온다 — 읽는 쪽이 스위치 · 운영자 · 근거 구절을 이미 검사했다). 한국 사업은 이 칸을 만들지 않는다
-        if (command.country) { intake.country = command.country.code; intake.countryQuote = command.country.quote; }
+        /*
+         * 사업하는 나라 — 공개 명령에는 없다(intakeCommandSchema 가 거절). 서버 안 읽기(app/api/plan/chat/understand)가 넘긴 options.country 를
+         * 여기서 다시 검사한다: 스위치 + 운영자 메일 + 이 계정의 사업 + 저장된 사업 문장에서 근거가 지명 · 사업하는 곳(lib/overseas/access.ts).
+         * 통과 못 하면 나라 칸을 만들지 않는다(한국 사업 — 예전 그대로).
+         */
+        const country = acceptCountry(options.country, { ownerHash, businessText: coach.fields.find(field => field.key === "business" && field.basis === "user")?.value });
+        if (country) Object.assign(intake, country);
       }
       intake.understood = true;
     }

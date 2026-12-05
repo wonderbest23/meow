@@ -14,13 +14,14 @@ import { overseasEnabled } from "./switch";
  *    손님이 직접 답한 값(basis 'user')만 쓴다 — 업종 기준값 · AI 짐작은 원 단위로 만든 숫자라 다른 나라 돈으로 쓰면 틀린다(그 칸은 '확인 필요').
  *  - 세금 · 등록 · 인허가: 표의 known 칸만 사실로, unknown 칸은 '확인 필요'로. 출처 주소와 확인한 날을 줄마다 붙인다.
  *  - 실행: 자동화 없이 안내만 — 공식 절차 링크와 해외 가상 주소 · 법인 설립 대행 비교(lib/agent/offices.ts) 연결.
- * 나라 칸이 없거나 한국이거나 스위치가 꺼져 있으면 planCountry 가 null — 부르는 쪽은 예전 길을 그대로 탄다.
+ * 나라 칸이 없거나 한국이거나 스위치가 꺼져 있거나 운영자 확인 표시(countryBy — 저장 쪽 acceptCountry 가 넣는다)가 없으면 planCountry 가 null — 부르는 쪽은 예전 길을 그대로 탄다.
+ * 계획서를 쓰는 쪽은 이 함수 앞에서 운영자를 한 번 더 확인한다(lib/overseas/access-server.ts overseasAnswersFor).
  */
 export function planCountry(answers: ServerPlan["answers"], env: Record<string, string | undefined> = process.env): CountryRow | null {
   if (!overseasEnabled(env)) return null;
   const intake = (answers[INTAKE_KEY] as { state?: Partial<IntakeState> } | undefined)?.state;
   const code: unknown = intake?.country;
-  return isCountryCode(code) && code !== "KR" ? COUNTRIES[code] : null;
+  return isCountryCode(code) && code !== "KR" && typeof intake?.countryBy === "string" && !!intake.countryBy ? COUNTRIES[code] : null;
 }
 
 /** 업종(intake.sector)과 판매 경로로 인허가 갈래를 고른다 */

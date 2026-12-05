@@ -79,11 +79,13 @@ export type IntakeState = {
   workplaceQuote?: string;
   /**
    * 사업하는 나라(lib/overseas/countries.ts). 없으면 한국 — 한국 사업은 이 칸을 저장하지 않는다(예전 상태와 글자까지 같게).
-   * 첫 문장 읽기가 AI로 읽고(lib/overseas/country-reader.ts) 코드가 지원 나라 · 근거 구절을 검사해 넣는다. 스위치 OVERSEAS_BUSINESS + 운영자만.
+   * 첫 문장 읽기가 AI로 읽고(lib/overseas/country-reader.ts) 저장 쪽(lib/overseas/access.ts)이 스위치 · 운영자 · 근거를 다시 검사해 넣는다. 공개 명령으로는 넣을 수 없다.
    */
   country?: Exclude<CountryCode, "KR">;
   /** country 의 근거 구절(손님 말 그대로, '호치민에서') */
   countryQuote?: string;
+  /** country 를 저장할 때 확인한 운영자 계정 번호 — 저장 쪽(lib/overseas/access.ts acceptCountry)만 넣고, 계획서 쓰는 쪽이 다시 확인한다 */
+  countryBy?: string;
 };
 export const INTAKE_ACTIONS = ["start", "answer", "message", "note", "confirm-extraction", "details", "extract", "extract-pending", "help", "design", "ideas", "prepare", "structure", "resources", "name", "edit", "edit-apply", "edit-dismiss", "sector-keep", "depth", "understand", "read", "start-option"] as const;
 export type IntakeCommand = {
@@ -93,8 +95,6 @@ export type IntakeCommand = {
   understood?: Array<{ questionId: string; value: IntakeValue; /** 손님 말에서 실제로 읽은 부분 — 값의 일부가 기준값일 때(운영 범위 '대표자 혼자 / 하루 60개') 읽은 쪽만 */ quote?: string }>;
   /** 첫 문장 읽기에서 적히지 않은 칸을 이 사업에 맞게 짐작한 값 — 기준표 값만 바꾼다(제안) */
   guessed?: Array<{ questionId: string; value: IntakeValue }>;
-  /** action "understand": 사업 문장에서 읽은 나라(한국이 아닐 때만) — 서버가 AI로 읽고 검사해 넣는다(스위치 + 운영자) */
-  country?: { code: Exclude<CountryCode, "KR">; quote: string };
   /** action "read": 대화 중 적은 말에서 AI가 읽은 것(intake-reader) — 질문의 답 · 주당 영업일 · 모른다고 한 질문. 서버가 읽어 넣는다(INTAKE_AI_READER) */
   read?: { answers: Array<{ questionId: string; value: IntakeValue; quote: string }>; operatingDays?: { days: number; quote: string }; unknown: string[]; /** 손님이 아니라고(많다 · 적다 · 무리다) 했지만 새 값은 말하지 않은 칸 — 먼저 채운 값이면 걷어 내고 다시 묻는다 */ doubted?: string[] };
   /** 예전 화면이 보내던 대화 방식 — 받기만 하고 쓰지 않는다(대화 방식은 하나뿐, 2026-12-04) */

@@ -77,7 +77,8 @@ export async function POST(request: Request) {
   console.log(`[intake-understand] ${JSON.stringify({ model: result.model, totalMs: result.totalMs, items: items.length, guessed: guessed.length, failure: result.failure, ...(late ? { late: Date.now() - startedAt } : {}) })}`);
   if (result.failure || late) return nothing();
   try {
-    await saveIntakeCommand(identity.hash, { action: "understand", planId: now.plan.id, revision: now.coach.revision, requestId: randomUUID(), understood: items, guessed, ...(country ? { country } : {}) });
+    // 나라는 명령이 아니라 서버 안 값으로 넘긴다 — 저장 쪽이 스위치 · 운영자 · 계정 짝 · 근거를 다시 본다(lib/overseas/access.ts)
+    await saveIntakeCommand(identity.hash, { action: "understand", planId: now.plan.id, revision: now.coach.revision, requestId: randomUUID(), understood: items, guessed }, country ? { country: { read: country, userId: identity.userId, email: identity.email } } : {});
   } catch { return nothing(); }
   return NextResponse.json({ applied: items.length, guessed: guessed.length }, { headers: noStore });
 }

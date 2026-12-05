@@ -103,15 +103,15 @@ export const COUNTRIES: Record<CountryCode, CountryRow> = {
       "online-sales": unknown("이 표에는 아직 넣지 않았어요. 대화의 한국 사업 자료(통신판매업 신고)를 보세요."),
       beauty: unknown("이 표에는 아직 넣지 않았어요. 대화의 한국 사업 자료(미용업 신고)를 보세요."),
       education: unknown("이 표에는 아직 넣지 않았어요. 대화의 한국 사업 자료(학원 · 교습소)를 보세요."),
-      other: unknown("업종마다 달라요. 시 · 군 · 구청이나 정부24에서 확인하세요."),
+      other: unknown("업종마다 달라요. 시 · 군 · 구청에서 확인하세요."),
     },
     sourceUrl: "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?mi=2443&cntntsId=7776", asOf: D, recheckBy: "2027-01-31", checkedBy: CHECKED_BY,
   },
   US: {
     code: "US", nameKo: "미국",
     currency: { code: "USD", symbol: "$", position: "prefix", decimals: 2, locale: "en-US", nameKo: "미국 달러", words: ["US$", "USD", "$", "달러", "불"] },
-    registration: { authority: "사업할 주의 Secretary of State(주 사업 등록 기관)", url: "https://www.sba.gov/business-guide/launch-your-business/register-your-business", steps: [
-      { status: "known", text: "대부분의 주는 Secretary of State 사무소(또는 주 사업 등록 기관)에 등록해요. 온라인 · 우편 · 방문 방법은 주마다 달라요. LLC · 회사는 그 주에 있는 등록 대리인(registered agent)이 있어야 해요.", sourceUrl: "https://www.sba.gov/business-guide/launch-your-business/register-your-business", sourceName: "미국 중소기업청(SBA) Register your business", asOf: D },
+    registration: { authority: "사업할 주의 Secretary of State(주 사업 등록 기관)", url: "https://www.sba.gov/counseling/launch-your-business/#register-business", steps: [
+      { status: "known", text: "대부분의 주는 Secretary of State 사무소(또는 주 사업 등록 기관)에 등록해요. 온라인 · 우편 · 방문 방법은 주마다 달라요. LLC · 회사는 그 주에 있는 등록 대리인(registered agent)이 있어야 해요.", sourceUrl: "https://www.sba.gov/counseling/launch-your-business/#register-business", sourceName: "미국 중소기업청(SBA) Launch your business — Register your business", asOf: D },
       { status: "known", text: "연방 사업자 번호(EIN)는 국세청(IRS) 누리집에서 무료로 받아요. 돈을 받는 대행 사이트를 조심하라고 안내해요.", sourceUrl: "https://www.irs.gov/businesses/small-businesses-self-employed/get-an-employer-identification-number", sourceName: "IRS Get an EIN", asOf: D },
     ] },
     taxes: [
@@ -119,13 +119,13 @@ export const COUNTRIES: Record<CountryCode, CountryRow> = {
       { id: "us-sales", name: "판매세(Sales tax)", status: "unknown", note: "연방 판매세는 이 표에서 확인하지 못했고, 세율은 주 · 시마다 달라요. 사업할 주의 세무 기관에서 확인하세요.", asOf: D },
     ],
     licences: {
-      food: { status: "known", text: "식당 같은 일은 카운티 · 시가 면허를 정해요. 주 면허도 함께 필요할 수 있어요.", sourceUrl: "https://www.sba.gov/business-guide/launch-your-business/apply-licenses-permits", sourceName: "SBA Apply for licenses and permits", asOf: D },
-      "online-sales": { status: "known", text: "대부분의 사업은 연방 · 주 면허를 함께 받아요. 어떤 면허가 필요한지는 주 Secretary of State 누리집에서 확인하라고 안내해요.", sourceUrl: "https://www.sba.gov/business-guide/launch-your-business/apply-licenses-permits", sourceName: "SBA Apply for licenses and permits", asOf: D },
+      food: { status: "known", text: "식당 같은 일은 카운티 · 시가 면허를 정해요. 주 면허도 함께 필요할 수 있어요.", sourceUrl: "https://www.sba.gov/counseling/launch-your-business/#licenses-permits", sourceName: "SBA Launch your business — Apply for licenses and permits", asOf: D },
+      "online-sales": { status: "known", text: "대부분의 사업은 연방 · 주 면허를 함께 받아요. 어떤 면허가 필요한지는 주 Secretary of State 누리집에서 확인하라고 안내해요.", sourceUrl: "https://www.sba.gov/counseling/launch-your-business/#licenses-permits", sourceName: "SBA Launch your business — Apply for licenses and permits", asOf: D },
       beauty: unknown("미용 면허는 주마다 달라 이 표에서 확인하지 못했어요."),
       education: unknown("교육 사업 면허는 주마다 달라 이 표에서 확인하지 못했어요."),
-      other: { status: "known", text: "주가 대부분의 사업 면허를 정하고, 카운티 · 시 면허가 더 필요할 수 있어요.", sourceUrl: "https://www.sba.gov/business-guide/launch-your-business/apply-licenses-permits", sourceName: "SBA Apply for licenses and permits", asOf: D },
+      other: { status: "known", text: "주가 대부분의 사업 면허를 정하고, 카운티 · 시 면허가 더 필요할 수 있어요.", sourceUrl: "https://www.sba.gov/counseling/launch-your-business/#licenses-permits", sourceName: "SBA Launch your business — Apply for licenses and permits", asOf: D },
     },
-    sourceUrl: "https://www.sba.gov/business-guide/launch-your-business/register-your-business", asOf: D, recheckBy: "2027-06-30", checkedBy: CHECKED_BY,
+    sourceUrl: "https://www.sba.gov/counseling/launch-your-business/#register-business", asOf: D, recheckBy: "2027-06-30", checkedBy: CHECKED_BY,
   },
   JP: {
     code: "JP", nameKo: "일본",
@@ -139,7 +139,7 @@ export const COUNTRIES: Record<CountryCode, CountryRow> = {
       { id: "jp-corp", name: "법인세(法人税)", status: "known", rate: 23.2, note: "자본금 1억 엔 이하 중소법인은 연 800만 엔 이하 부분 15%(2025-04-01 이후 시작 사업연도 기준).", sourceUrl: "https://www.nta.go.jp/taxes/shiraberu/taxanswer/hojin/5759.htm", sourceName: "국세청(일본) 타ックスアンサー No.5759", asOf: D },
     ],
     licences: {
-      food: { status: "known", text: "식품위생법에 따라 일부 음식 업종은 영업허가, 그 밖의 업종은 영업 신고(届出)를 해요. 어느 쪽인지와 어디에 내는지는 이 표에서 확인하지 못했어요 — 가게 지역 담당 기관에 확인하세요.", sourceUrl: "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/0000197196.html", sourceName: "후생노동성 식품위생법 개정 개요", asOf: D },
+      food: { status: "known", text: "식품위생법에 따라 일부 음식 업종은 영업허가, 그 밖의 업종은 영업 신고(届出)를 해요. 내 업종이 어느 쪽인지와 내는 곳은 가게 지역 담당 기관에 물어보세요.", sourceUrl: "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/0000197196.html", sourceName: "후생노동성 식품위생법 개정 개요", asOf: D },
       "online-sales": unknown("온라인 판매에 필요한 신고는 이 표에서 확인하지 못했어요."),
       beauty: unknown("미용 업종 신고는 이 표에서 확인하지 못했어요."),
       education: unknown("교육 업종 신고는 이 표에서 확인하지 못했어요."),
@@ -174,7 +174,7 @@ export const COUNTRIES: Record<CountryCode, CountryRow> = {
       { status: "known", text: "기업 · 가계 사업(hộ kinh doanh) · 협동조합 등록은 국가 사업등록 포털에서 온라인으로 신청할 수 있어요. 포털은 재무부(Bộ Tài chính) 소관이에요.", sourceUrl: "https://dangkykinhdoanh.gov.vn/vn/Pages/Trangchu.aspx", sourceName: "Cổng thông tin quốc gia về đăng ký doanh nghiệp", asOf: D },
     ] },
     taxes: [
-      { id: "vn-vat", name: "부가가치세(Thuế giá trị gia tăng)", status: "known", rate: 10, note: "국회 결의 204/2025/QH15 로 대부분 품목이 2025-07-01 ~ 2026-12-31 동안 8%(통신 · 금융 · 부동산 등 제외). 2027년 연장 여부는 확인하지 못했어요.", sourceUrl: "https://baochinhphu.vn/nghi-quyet-cua-quoc-hoi-ve-giam-thue-gia-tri-gia-tang-10225062912505244.htm", sourceName: "베트남 정부 전자신문 — 국회 결의 204/2025/QH15", asOf: D },
+      { id: "vn-vat", name: "부가가치세(Thuế giá trị gia tăng)", status: "known", rate: 10, note: "국회 결의 204/2025/QH15 로 대부분 품목이 2025-07-01 ~ 2026-12-31 동안 8%(통신 · 금융 · 부동산 등 제외). 2027년 1월부터의 세율은 시작 전에 다시 확인하세요.", sourceUrl: "https://baochinhphu.vn/nghi-quyet-cua-quoc-hoi-ve-giam-thue-gia-tri-gia-tang-10225062912505244.htm", sourceName: "베트남 정부 전자신문 — 국회 결의 204/2025/QH15", asOf: D },
       { id: "vn-cit", name: "법인세(Thuế thu nhập doanh nghiệp)", status: "known", rate: 20, note: "연 매출 30억 동 이하 15%, 30억 ~ 500억 동 17%(2025-10-01 시행 법).", sourceUrl: "https://xaydungchinhsach.chinhphu.vn/thue-suat-thue-thu-nhap-doanh-nghiep-moi-ap-dung-tu-1-10-2025-119250730082233732.htm", sourceName: "베트남 정부 포털 — 법인세법 67/2025/QH15", asOf: D },
     ],
     licences: {
@@ -189,8 +189,8 @@ export const COUNTRIES: Record<CountryCode, CountryRow> = {
   SG: {
     code: "SG", nameKo: "싱가포르",
     currency: { code: "SGD", symbol: "S$", position: "prefix", decimals: 2, locale: "en-SG", nameKo: "싱가포르 달러", words: ["SGD", "S$", "싱가포르 달러", "싱가포르달러", "싱달러"] },
-    registration: { authority: "회계기업규제청(ACRA) · BizFile", url: "https://www.acra.gov.sg/how-to-guides/setting-up-a-local-company", steps: [
-      { status: "known", text: "먼저 회사 이름을 예약한 뒤 BizFile 에서 회사를 등록해요. 등록비는 S$300 이고, 이사 가운데 한 명은 현지 거주 요건을 채워야 해요. 승인되면 사업자 번호(UEN)가 나와요.", sourceUrl: "https://www.acra.gov.sg/how-to-guides/setting-up-a-local-company", sourceName: "ACRA Setting up a local company", asOf: D },
+    registration: { authority: "회계기업규제청(ACRA) · BizFile", url: "https://www.acra.gov.sg/register/business/registering-different-business-structures/local-company/registering-via-bizfile/", steps: [
+      { status: "known", text: "먼저 회사 이름을 예약한 뒤 BizFile 에서 회사를 등록해요. 등록비는 S$300 이고, 이사 가운데 한 명은 현지 거주 요건을 채워야 해요. 승인되면 사업자 번호(UEN)가 나와요.", sourceUrl: "https://www.acra.gov.sg/register/business/registering-different-business-structures/local-company/registering-via-bizfile/", sourceName: "ACRA Registering a local company via BizFile", asOf: D },
     ] },
     taxes: [
       { id: "sg-gst", name: "상품서비스세(GST)", status: "known", rate: 9, sourceUrl: "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/current-gst-rates", sourceName: "IRAS Current GST rates", asOf: D },
@@ -203,17 +203,17 @@ export const COUNTRIES: Record<CountryCode, CountryRow> = {
       education: unknown("교육 업종 등록은 이 표에서 확인하지 못했어요."),
       other: unknown("업종마다 달라요. GoBusiness 허가 안내에서 확인하세요."),
     },
-    sourceUrl: "https://www.acra.gov.sg/how-to-guides/setting-up-a-local-company", asOf: D, recheckBy: "2027-06-30", checkedBy: CHECKED_BY,
+    sourceUrl: "https://www.acra.gov.sg/register/business/registering-different-business-structures/local-company/registering-via-bizfile/", asOf: D, recheckBy: "2027-06-30", checkedBy: CHECKED_BY,
   },
   GB: {
     code: "GB", nameKo: "영국",
     currency: { code: "GBP", symbol: "£", position: "prefix", decimals: 2, locale: "en-GB", nameKo: "파운드", words: ["GBP", "£", "파운드"] },
     registration: { authority: "기업등록청(Companies House)", url: "https://www.gov.uk/limited-company-formation", steps: [
-      { status: "known", text: "유한회사는 Companies House 에 등록해요. 등록비는 이 표에서 확인하지 못했어요.", sourceUrl: "https://www.gov.uk/limited-company-formation", sourceName: "GOV.UK Set up a limited company", asOf: D },
+      { status: "known", text: "유한회사는 Companies House 에 등록해요.", sourceUrl: "https://www.gov.uk/limited-company-formation", sourceName: "GOV.UK Set up a limited company", asOf: D },
     ] },
     taxes: [
       { id: "gb-vat", name: "부가가치세(VAT)", status: "known", rate: 20, sourceUrl: "https://www.gov.uk/vat-rates", sourceName: "GOV.UK VAT rates", asOf: D },
-      { id: "gb-ct", name: "법인세(Corporation Tax)", status: "known", rate: 25, sourceUrl: "https://www.gov.uk/corporation-tax-rates", sourceName: "GOV.UK Corporation Tax rates", asOf: D },
+      { id: "gb-ct", name: "법인세(Corporation Tax)", status: "known", rate: 25, note: "이익 £250,000 초과 기준. 이익이 £50,000 이하이면 소규모 이익 세율 19%, 그 사이는 경감(marginal relief) 계산.", sourceUrl: "https://www.gov.uk/corporation-tax-rates", sourceName: "GOV.UK Corporation Tax rates", asOf: D },
     ],
     licences: {
       food: { status: "known", text: "음식 사업은 지역 의회(local authority)에 등록해야 해요.", sourceUrl: "https://www.gov.uk/food-business-registration", sourceName: "GOV.UK Register a food business", asOf: D },

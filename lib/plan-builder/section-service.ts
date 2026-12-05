@@ -41,6 +41,7 @@ import { verifyBody } from "./section-signature";
 import { PLAN_SECTION_INTERNAL_PATH, PLAN_SECTION_API_PATH, type PlanSectionJob, type PlanOutlineJob } from "./section-protocol";
 import { intakeCashflowMoney, intakeScenarioInputs, planFinancialReference, readIntake } from "./intake-core";
 import { countryContextBlock, countryRegulationMarkdown, licenceTypeFor, overseasFinancialTable, planCountry, regulationOwner, withCountryBlock } from "../overseas/plan";
+import { overseasAnswersFor } from "../overseas/access-server";
 import { cashflowFromFields, cashflowMarkdown, cashflowScenariosEnabled, fixedCostAssumptionMarkdown, fixedCostAssumptionsFromFields, implausibleMoneyFromFields, implausibleMoneyMarkdown } from "./cashflow-scenarios";
 export type { PlanSectionJob, PlanOutlineJob } from "./section-protocol";
 export { callPlanSectionService, callPlanOutlineService, callCoachService, callDeckService, callProposalUpdateService, callArtifactChunkService, callIntakeService } from "./section-transport";
@@ -106,7 +107,9 @@ export async function generatePlanOutline(job: PlanOutlineJob): Promise<{ ok: bo
   const coach = readCoach(plan.answers);
   const config = coach ? resolvePlanWritingLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
   if (!config) return { ok: false };
-  const context = coach ? coachContext(coach, planFinancialReference(coach, plan.answers)) : JSON.stringify(state.business ?? {});
+  // 해외 사업 나라 칸은 운영자를 다시 확인한 답으로만(lib/overseas/access-server.ts) — 한국 사업은 같은 객체 그대로
+  const genAnswers = await overseasAnswersFor(plan.answers, job.ownerHash);
+  const context = coach ? coachContext(coach, planFinancialReference(coach, genAnswers)) : JSON.stringify(state.business ?? {});
   const outline = await buildSectionOutline(config, { planTitle: plan.title, planType: plan.planType, context, keys: job.sections.map(s => `${s.chapterId}/${s.sectionId}`) });
   return outline ? { ok: true, outline } : { ok: false };
 }
@@ -133,6 +136,11 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
 
   const answers = plan.answers[key];
   if (!answers || Object.keys(answers).length === 0) return { ok: true, skipped: "NO_ANSWERS" };
+  /*
+   * 해외 사업 나라 칸 다시 검사 — 저장 쪽이 이미 봤어도 여기서 한 번 더: 확인한 계정이 지금도 운영자이고 이 사업 주인이며 스위치가 켜져 있을 때만.
+   * 아니면 나라 칸을 뺀 답(=한국 길)으로 쓴다. 한국 사업은 같은 객체 그대로라 아래 입력 · 저장이 글자까지 예전 그대로다.
+   */
+  const genAnswers = await overseasAnswersFor(plan.answers, job.ownerHash);
 
   // 재무 표는 한 섹션에만 싣고 나머지에는 요약만 넘긴다(문서에 같은 표가 반복되지 않도록)
   const FINANCIAL_SECTIONS = new Set([
@@ -166,7 +174,7 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
       }
     }
   } else if (initialCoach) {
-    financialsMarkdown = intakeFinancialTable(plan, initialCoach, key);
+    financialsMarkdown = intakeFinancialTable({ planType: plan.planType, answers: genAnswers }, initialCoach, key);
   }
 
   const all = findConsistencyIssues(plan.answers, state.business);
@@ -201,8 +209,8 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
   const coach = readCoach(plan.answers);
   const config = coach ? resolvePlanWritingLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
   // 해외 사업 — 나라 자료표만 근거로(lib/overseas). 한국 사업은 country 가 null 이라 아래 입력 · 저장이 글자까지 예전 그대로다
-  const country = coach ? planCountry(plan.answers) : null;
-  const licence = country ? licenceTypeFor(readIntake(plan.answers)?.sector, coach ?? undefined) : null;
+  const country = coach ? planCountry(genAnswers) : null;
+  const licence = country ? licenceTypeFor(readIntake(genAnswers)?.sector, coach ?? undefined) : null;
   const { markdown: written, source } = await generateSection(config, {
     chapter,
     section,
@@ -212,7 +220,7 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
     planTitle: plan.title,
     planType: plan.planType,
     business: coach?.business ?? state.business,
-    coachContext: coach ? coachContext(coach, planFinancialReference(coach, plan.answers)) : undefined,
+    coachContext: coach ? coachContext(coach, planFinancialReference(coach, genAnswers)) : undefined,
     intakeContext: confirmedIntakeContext(plan.answers) || undefined,
     priorSummary,
     priorSections,
