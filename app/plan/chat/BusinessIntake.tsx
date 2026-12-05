@@ -64,6 +64,7 @@ import { AppButton } from "../../../components/app-button";
 import { AgentTurn, savedAgentTurn, type AgentChatTurn } from "./intake-ui/AgentTurn";
 import { agentOfferEntries } from "./intake-ui/AgentOffer";
 import { agentChatReply } from "../../../lib/agent/chat-ask";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 type SaveStatus = "saved" | "draft" | "saving" | "failed" | "conflict";
 type CommandInput = Omit<IntakeCommand, "requestId" | "revision" | "planId">;
@@ -298,6 +299,8 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     setDrawerLeaving(true); window.setTimeout(() => setDrawerLeaving(false), DRAWER_OUT_MS);
   };
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(drawerOpen, () => closeDrawer());
   useEffect(() => {
     if (!drawerOpen) return;
     document.querySelector<HTMLElement>("#intake-decided-drawer [data-summary-close]")?.focus({ preventScroll: true });

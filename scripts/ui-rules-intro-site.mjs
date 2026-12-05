@@ -172,8 +172,16 @@ export async function introQrWideRule({ page, BASE, width, check, violations, sl
   await sleep(1500);
   const tag = await page.evaluate(`document.querySelector("[data-get-app=store]")?.tagName ?? null`);
   if (tag !== "BUTTON") { violations.push(`${at(width)} · PC 표시인데 가게 단추가 QR 카드 단추가 아니에요(${tag})`); return; }
-  // 넓은 화면의 소개 사이트는 휴대폰 틀 밖 전체 폭이라(첫 화면 = 웹 소개) 공통 화면 검사(check — 휴대폰 틀 규칙 ⑤ 포함)는 부르지 않고 QR 카드만 잰다
-  await qrCardCheck({ page, w: width, at, check: async () => {}, violations, sleep });
+  // 넓은 화면의 소개 사이트는 휴대폰 틀 밖 전체 폭 — 휴대폰 틀 규칙(⑤)만 빼고(ui-rules.mjs NO_PHONE_FRAME 의 까닭) 다른 공통 검사는 그대로
+  const wide = (p, name, w, opts = {}) => check(p, name, w, { ...opts, noPhoneFrame: true });
+  await wide(page, `새 소개 화면(${width})`, width);
+  await qrCardCheck({ page, w: width, at, check: wide, violations, sleep });
+  // 스스로 시험: 틀 규칙만 뺐지 공통 검사는 돈다 — 화면 밖으로 넘치는 상자를 넣으면 넘침이 잡혀야 한다
+  const probe = [];
+  await page.evaluate(`(() => { const d = document.createElement("div"); d.id = "__overflow_probe"; d.textContent = "넘침 시험"; d.style.cssText = "position:relative;width:" + (innerWidth * 2) + "px;height:1em"; document.querySelector("[data-intro-site]").prepend(d); })()`);
+  await wide(page, `새 소개 화면(${width} · 넘침 주입)`, width, { collect: probe });
+  await page.evaluate(`document.getElementById("__overflow_probe")?.remove()`);
+  if (!probe.length) violations.push(`${at(width)} · 휴대폰 틀 규칙만 빼야 하는데 공통 검사(넘침)까지 꺼졌어요 — 넘치는 상자를 넣어도 잡히지 않음`);
 }
 
 export async function introSiteRule({ page, BASE, width, check, violations, sleep }) {

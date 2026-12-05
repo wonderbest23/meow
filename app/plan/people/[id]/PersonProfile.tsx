@@ -11,6 +11,7 @@ import { PersonDots } from "./PersonDots";
 import { ScreenBackdrop } from "../../../../components/screen-backdrop";
 import { PersonEdit, type PersonEditWhat } from "./PersonEdit";
 import styles from "./profile.module.css";
+import { useBackLayer } from "../../../../lib/client/back-stack";
 
 /*
  * 사람 프로필 — 사람 탭에서 사람을 누르면 연다. 참고 앱 실측(명세 10 §12-4 · 캡처 12-4-b · c, 값은 profile.module.css).
@@ -40,6 +41,8 @@ export default function PersonProfile({ id }: { id: string }) {
     const found = findPerson(window.localStorage, id);
     if (found) setPerson(found); else router.replace("/plan/people");
   }, [id, router]);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(menu, () => setMenu(false));
   useEffect(() => {
     if (!menu) return;
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") setMenu(false); };

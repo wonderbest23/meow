@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // Each suite runs in memory with credentials removed and external fetch disabled.
 const suites = ["deck-job", "coach-deck-context", "coach-review-fallback", "llm", "llm-cache", "plan-section-service", "section-save-race", "document-edit", "document-table-roundtrip", "document-context", "coach-job-status", "plan-guest-persist", "plan-sync", "plan-account-linking", "plan-demo-store", "auth-session-input", "plan-cache-owner", "plan-quarantine-cache", "payment-security", "plan-payment-status", "business-hub", "business-journeys", "operating-records", "operating-analysis", "business-navigation", "launch-missions", "landing-from-plan", "plan-landing-chain", "landing-save", "landing-business-content"];
@@ -184,6 +186,7 @@ suites.push("no-secrets"); // 민감값 검사는 시각 숫자에 낀 우연 �
 suites.push("retention-purge");
 suites.push("erase-rows");
 suites.push("talk-seq");
+suites.push("reference-rules-guards"); // 참고 앱 규칙 표(lib/rules/reference-rules.json) — ✅ 줄은 행동 시험이 지키고, ⚠ · ❌ 수는 기준표보다 늘 수 없다(2026-12-05 사장님: 뼈대를 우리도)
 suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
 // 목록 밖이던 시험(2026-12-05 감사 ④-3) — 돌려 보니 통과해서 목록에 넣는다. 목록 밖에 두는 시험은 scripts/reliability-exclusions.mts 에 까닭과 함께(scripts/suite-list-complete.test.ts)
 suites.push("admin-session", "ai-narrative", "auto-draft", "beta-internal-boundary", "brief-edit", "brief-highlights", "business-coach-attachment", "business-coach-concurrency");
@@ -198,8 +201,14 @@ suites.push("plan-merge", "plan-quarantine", "plan-review-resolution", "plan-rev
 suites.push("quality-repair", "rate-limit", "recommendation-trust", "refinement-studio", "regional-coverage", "resolution-reachability", "review-digest", "rewrite-cost");
 suites.push("service-ops", "setup-wizard", "stage-generator", "support-chat");
 suites.push("suite-list-complete", "preview-switches", "talk-flow-timing"); // 시험 목록 · 미리보기 스위치 · 대화 시각(가짜 시계) — 2026-12-05 감사 ④
+suites.push("capacitor-plugin-methods"); // 앱 부품 메서드 이름이 자바 · 코틀린 예약어가 아니다 · 웹이 부르는 메서드는 모든 기기에 있다(2026-12-05 goto 로 안드로이드 빌드 실패)
+suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 · Esc 로 닫히는 창은 모두 뒤로 표에(2026-12-05 뒤로 누르면 앱이 꺼짐)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
+// 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
+suites.push("rules-inventory");
+const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
+env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
 // RELIABILITY_ONLY=a,b 로 몇 개만 돌릴 수 있다(고칠 때). 같은 이름이 두 번 있어도 한 번만 돈다
 const only = process.env.RELIABILITY_ONLY?.split(",").map((s) => s.trim()).filter(Boolean);
@@ -211,6 +220,7 @@ for (const suite of runList) {
   // 60초를 넘겨 끊긴 시험은 출력 없이 FAIL 로만 보여 가끔 실패하는 시험처럼 보였다(r42) — 시간 초과를 따로 적는다
   const timedOut = result.signal === "SIGTERM" || (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
   console.log(`\n[${suite}] ${result.status === 0 ? "PASS" : timedOut ? "FAIL (60초 시간 초과)" : "FAIL"}\n${result.stdout}${result.stderr}`);
+  writeFileSync(join(logDir, `${suite}.log`), `${result.stdout ?? ""}`);
   if (result.status !== 0) failures++;
 }
 console.log(`${runList.length - failures}/${runList.length} reliability suites passed`);

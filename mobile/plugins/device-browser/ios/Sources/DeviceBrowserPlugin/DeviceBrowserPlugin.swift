@@ -20,7 +20,7 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
     public let jsName = "DeviceBrowser"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "goto", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "navigate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "run", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "turn", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pause", returnType: CAPPluginReturnPromise),
@@ -150,7 +150,7 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
         }
     }
 
-    @objc func goto(_ call: CAPPluginCall) {
+    @objc func navigate(_ call: CAPPluginCall) {
         let raw = call.getString("url") ?? ""
         onMain {
             guard self.trustedCaller(), let web = self.current else { call.reject("closed"); return }

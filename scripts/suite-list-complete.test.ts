@@ -71,6 +71,10 @@ if (!exclusionDrift(25, 24) || !exclusionDrift(23, 24) || exclusionDrift(24, 24)
   else {
     let text: string | null = null;
     try { text = git(["show", "origin/main:scripts/reliability-exclusions.mts"]); } catch { text = null; }
+    // main 목록에서 돌던 시험을 제외표로 옮길 수 없다(목록에서 빼서 빠져나가는 길 막기)
+    let mainRunner: string | null = null;
+    try { mainRunner = git(["show", "origin/main:scripts/reliability-tests.mts"]); } catch { mainRunner = null; }
+    if (mainRunner) { const was = listedSuites(mainRunner), moved = Object.keys(EXCLUDED).filter((n) => was.has(n)); if (moved.length) failures.push(`main 목록에서 돌던 시험을 제외표로 옮겼다: ${moved.join(", ")} — 목록에 두고 고친다`); }
     if (text === null) console.log("제외표: main 에 없음 — 처음 들이는 PR(비교 없이 통과)");
     else if (Object.keys(EXCLUDED).length > mainCount(text)) failures.push(`제외표가 main 보다 늘었다 ${mainCount(text)} → ${Object.keys(EXCLUDED).length} — 기준선을 올려 빠져나갈 수 없다`);
   }

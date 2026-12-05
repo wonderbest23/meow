@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { appendDays, dayLabel, groupLine, type VaultActivityGroup, type VaultActivityView } from "../../../lib/agent/vault-activity-view";
 import styles from "./settings-detail.module.css";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /*
  * 금고 사용 기록(R16 — 명세 03 188 · 267줄): 최근 7일 요약(읽음 · 보냄 · 지움/바꿈 횟수 + 서비스 줄) → 오늘 · 어제 · 날짜별 묶음(한 줄 '네이버 읽기 6회' + 맥락 메모 + 시각)
@@ -26,6 +27,8 @@ export function VaultActivity() {
     return (await res.json().catch(() => null)) as VaultActivityView | null ?? "failed" as const;
   }, []);
   useEffect(() => { void load(null).then((result) => { if (typeof result === "string") setState(result); else { setView(result); setState("ready"); } }); }, [load]);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(Boolean(open), close);
   useEffect(() => { if (!open) return; const key = (event: KeyboardEvent) => { if (event.key === "Escape") close(); }; window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key); }, [open, close]);
 
   const next = async () => {

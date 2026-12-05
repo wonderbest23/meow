@@ -166,13 +166,22 @@ async function checkPhoneFrame(page, screen, width) {
   return inner.width;
 }
 
-async function check(page, screen, viewport) {
+/*
+ * 휴대폰 틀 규칙(⑤)만 빼는 화면 — 주소별로 까닭 한 줄. 여기 없는 주소에 noPhoneFrame 을 달면 위반이다. 다른 공통 검사(넘침 · 잘림 · 대비 …)는 그대로 돈다.
+ */
+export const NO_PHONE_FRAME = { "/": "소개 사이트 — 넓은 화면의 첫 화면은 웹 소개(앱 내려받기)라 휴대폰 틀 밖 전체 폭(scripts/ui-rules-intro-site.mjs 1440 QR 카드)" };
+async function check(page, screen, viewport, { noPhoneFrame = false, collect = null } = {}) {
+  const sink = collect ?? violations;
   // 1440px 에서는 틀 안(430px)이 손님이 보는 화면이다 — 넘침은 그 폭을 기준으로 본다
-  const width = await checkPhoneFrame(page, screen, viewport);
+  let width = viewport;
+  if (noPhoneFrame) {
+    const path = await (page.top ?? page).evaluate(`location.pathname`).catch(() => "?");
+    if (!NO_PHONE_FRAME[path]) sink.push(`${viewport}px · ${screen} · 휴대폰 틀: noPhoneFrame 은 NO_PHONE_FRAME 에 까닭이 있는 주소만(${path})`);
+  } else width = await checkPhoneFrame(page, screen, viewport);
   await page.evaluate(() => document.querySelectorAll("nextjs-portal").forEach(el => el.remove())).catch(() => {});
   const found = await page.evaluate(CHECK(width)).catch(error => [{ rule: "검사 실패", what: screen, detail: String(error).slice(0, 120) }]);
-  seenScreens.push(`${screen}@${viewport}`);
-  for (const item of found) violations.push(`${viewport}px · ${screen} · ${item.rule}: ${item.what} — ${item.detail}`);
+  if (!collect) seenScreens.push(`${screen}@${viewport}`);
+  for (const item of found) sink.push(`${viewport}px · ${screen} · ${item.rule}: ${item.what} — ${item.detail}`);
 }
 
 /*
