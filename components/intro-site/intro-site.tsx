@@ -314,7 +314,8 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
             </div>
             <div className={styles.tiles}>
               <a className={styles.tile} href={storeHref} target="_blank" rel="noopener noreferrer">
-                <span className={styles.tileVisual}><img src="/home-media/talk/plan-answer.webp" width={780} height={1580} alt="" loading="lazy" decoding="async" /></span>
+                {/* 지금 앱 대화 화면(소개 휴대폰 판 속 '계획서' 장면을 찍은 것 — 다시 찍기: scripts/preview/shoot-intro-tile.mjs). 옛 talk/plan-answer 는 머리줄 가운데 알약이 있던 화면이라 쓰지 않는다 */}
+                <span className={styles.tileVisual}><img src="/home-media/intro/price-tile-chat.webp" width={780} height={1585} alt="" loading="lazy" decoding="async" /></span>
                 <span className={styles.tileFoot}><span className={styles.tileText}><span className={styles.tileLabel}>대화·사업 방향 정리</span><span className={styles.tileTitle}>무료<br />사업 방향 한 장까지</span></span><span className={styles.tileArrow} aria-hidden="true"><ArrowUpRight size={24} strokeWidth={2} /></span></span>
               </a>
               <a className={styles.tile} href={SAMPLE_PLAN}>

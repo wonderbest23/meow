@@ -94,11 +94,16 @@
 /* ── 바닥(고정 뒤판) · 흰 판 ── */
 .stage { position: relative; }
 .bottomPin { position: sticky; top: 0; z-index: 0; height: 100vh; background: #fafafa; }
-.bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 544px; padding-top: 88px; background: #fafafa; text-align: center; }
+/*
+ * 마지막 시작 구간 높이 — 참고 쪽 544/644 는 아래 줄(로고 · © · 링크)까지 담은 값. 그 줄은 법정 바닥글이 맡아 빠졌으니(2026-12-05)
+ * 높이 = 위 여백(실측 88/176) + 제목 두 줄(줄높이 39.2/61.6) + 알약 위(24/34) + 알약(44/48) + 아래 여백(위 여백과 같게 — 대입). 드러나는 길이(revealSpace)는 실측과 같이 높이 − 40/54.
+ * 내용 아래 빈 띠가 176(참고 사이트에서 잰 가장 큰 구간 여백)을 넘지 않는다 — 화면 규칙 EMPTY_BANDS(scripts/ui-rules-intro-site.mjs).
+ */
+.bottom { position: absolute; left: 0; right: 0; bottom: 0; height: calc(88px + 78.4px + 24px + 44px + 88px); padding-top: 88px; background: #fafafa; text-align: center; }
 .bottomTitle { padding: 0 24px; font-size: 28px; font-weight: 590; line-height: 39.2px; letter-spacing: -0.28px; }
 .bottomPill { display: inline-block; height: 44px; margin-top: 24px; padding: 0 16px; border-radius: 90px; background: #000; color: #fff; font-size: 16px; font-weight: 510; line-height: 44px; letter-spacing: -0.32px; transition: background .2s, color .2s; }
 .bottomPill:hover { background: rgb(44, 44, 46); }
-.revealSpace { height: 504px; }
+.revealSpace { height: calc(88px + 78.4px + 24px + 44px + 88px - 40px); }
 
 .white {
   position: relative;
@@ -238,10 +243,10 @@
   .topbarPill { height: 48px; margin: 0 3px; padding: 0 18px; font-size: 17px; line-height: 48px; letter-spacing: -0.34px; }
   .menuButton, .menuPanel { display: none; }
 
-  .bottom { height: 644px; padding-top: 176px; }
+  .bottom { height: calc(176px + 123.2px + 34px + 48px + 176px); padding-top: 176px; }
   .bottomTitle { font-size: 44px; line-height: 61.6px; letter-spacing: -0.44px; }
   .bottomPill { height: 48px; margin-top: 34px; padding: 0 18px; font-size: 17px; line-height: 48px; letter-spacing: -0.34px; }
-  .revealSpace { height: 590px; }
+  .revealSpace { height: calc(176px + 123.2px + 34px + 48px + 176px - 54px); }
   .white { border-radius: 0 0 60px 60px; }
 
   .heroFrame { left: 23px; right: 23px; height: calc(100% - 32px); border-radius: 0 0 81px 81px; }

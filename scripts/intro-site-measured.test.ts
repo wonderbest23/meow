@@ -185,9 +185,11 @@ rule("흰 판 · 바닥 — 아래 32/60 · 그림자 4겹 · 바닥 #fafafa 544
   expect(".bottomPin", "height", "100vh");
   const B = M.bottom;
   expect(".bottom", "background", B.bg);
-  expect(".bottom", "height", B.footerHeight.m); expect(".bottom", "height", B.footerHeight.w, true);
+  // 높이: 실측 B.footerHeight(544/644)는 빠진 아래 줄까지 담은 값 — 위 여백 + 제목 두 줄 + 알약 + 아래 여백(= 위 여백)으로, 드러나는 길이는 실측처럼 높이 − (footerHeight − reveal)
+  const closing = (k: "m" | "w") => [B.title.top[k], B.title.fontSize[k] * B.title.lineHeight * 2, B.pill[k].top, B.pill[k].height, B.title.top[k]].map(v => `${Math.round(v * 10) / 10}px`);
+  expect(".bottom", "height", `calc(${closing("m").join(" + ")})`); expect(".bottom", "height", `calc(${closing("w").join(" + ")})`, true);
   expect(".bottom", "padding-top", B.title.top.m); expect(".bottom", "padding-top", B.title.top.w, true);
-  expect(".revealSpace", "height", B.reveal.m); expect(".revealSpace", "height", B.reveal.w, true);
+  expect(".revealSpace", "height", `calc(${closing("m").join(" + ")} - ${B.footerHeight.m - B.reveal.m}px)`); expect(".revealSpace", "height", `calc(${closing("w").join(" + ")} - ${B.footerHeight.w - B.reveal.w}px)`, true);
   expect(".bottomTitle", "font-size", B.title.fontSize.m); expect(".bottomTitle", "font-size", B.title.fontSize.w, true);
   expect(".bottomPill", "height", B.pill.m.height); expect(".bottomPill", "height", B.pill.w.height, true);
   expect(".bottomPill", "margin-top", B.pill.m.top); expect(".bottomPill", "margin-top", B.pill.w.top, true);
@@ -351,6 +353,13 @@ rule("글자가 보인다 — 어두운 구간 제목은 흰색(전역 제목 �
   // 어두운 구간 글자색 값 자체는 실측 표에 없다(못 잰 칸) — 계산된 색 · 대비는 화면 규칙 LEGIBLE(scripts/ui-rules-intro-site.mjs)이 잰다
   assert.ok(!/\.style\.color|style=\{\{[^}]*\bcolor\s*:/.test(tsx), "글자색을 스크립트 · 인라인 스타일로 바꾸지 않는다(스크립트가 없어도 · 움직임 줄이기에서도 같은 색)");
   for (const [frames] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/@keyframes[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g)) assert.ok(!/(^|[\s;{])color\s*:/.test(frames), `글자색이 바뀌는 움직임(등장 효과)이 있다 — 실측: 구간 제목 스크롤 등장 없음 (${frames.slice(0, 40)})`);
+});
+
+rule("요금 타일 그림은 지금 앱 화면 — 옛 캡처(머리줄 가운데 '오늘창업' 알약 · ✎ 가 있던 talk/*.webp)를 쓰지 않는다 · 다시 찍는 스크립트가 있다", () => {
+  const price = tsx.slice(tsx.indexOf('id="price"'), tsx.indexOf('id="faq"'));
+  assert.ok(!price.includes("/home-media/talk/"), "요금 타일이 옛 대화 캡처(/home-media/talk/)를 쓴다");
+  assert.ok(price.includes("/home-media/intro/price-tile-chat.webp") && has("public/home-media/intro/price-tile-chat.webp"), "요금 첫 타일 = public/home-media/intro/price-tile-chat.webp");
+  assert.ok(has("scripts/preview/shoot-intro-tile.mjs"), "그림을 다시 찍는 스크립트(scripts/preview/shoot-intro-tile.mjs)");
 });
 
 rule("바닥글 하나 · 법적 링크는 바닥글에만 한 번씩 — 2026-12-05 사장님: \"아래약관하고 다있는데 위에또 왜존재하는거야?\"", () => {

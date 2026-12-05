@@ -11,10 +11,12 @@
  *   요금    그림 56 · (알약 링크 줄 없음 — 법적 링크는 바닥글에만) · 타일 폭 화면 − 48 · 높이 329.5 · #1d1d1f r28 · 질문은 처음에 다 접힘 → 누르면 펴짐
  *   바닥    흰 판 아래 32 둥글게 + 그림자 4겹 · 맨 끝까지 내리면 흰 판 아래로 바닥 제목 · 알약(44)이 드러난다
  *   글자    보이는 글자는 모두 바탕과 대비 4.5 이상 — 계산된 글자색 × 그 점에 겹친 바탕(LEGIBLE), 맨 위부터 맨 끝까지 내리며(375 · 412 · 1440 · 1440 움직임 줄이기)
+ *   빈 띠  소개 · 결과물 · 요금 · 마지막 시작 구간의 마지막 내용 아래 빈 높이 ≤ 176(참고 사이트에서 잰 가장 큰 구간 여백, 같은 네 폭)
  *   바닥글  <footer>(contentinfo)는 하나 · 이용약관 · 개인정보처리방침 · 취소·환불 기준 링크는 한 화면에 한 번씩(같은 네 폭)
  *   375 · 412 넘침 없음(check)
  */
 import { readFileSync } from "node:fs";
+import { mv } from "../lib/measured/index.mjs";
 
 const M = JSON.parse(readFileSync(new URL("../lib/landing/intro-site-measured.json", import.meta.url), "utf8"));
 
@@ -211,6 +213,33 @@ export const LEGIBLE = () => {
   return out;
 };
 
+/*
+ * 빈 띠 — 구간의 마지막 내용(글자 · 그림 · 단추) 아래부터 구간 끝까지 아무것도 없는 높이가 EMPTY_BAND_MAX 이하.
+ *   2026-12-05: 마지막 시작 구간에서 아래 줄(로고 · © · 링크)을 뺀 뒤 높이(544/644)를 그대로 둬 [앱 다운로드] 아래 약 300px 이 비었다.
+ *   기준 = 참고 소개 사이트에서 잰 구간 여백 중 가장 큰 값(1440 마지막 구간 제목 위 176 — intro/bottom.title.top.w). 참고 사이트에도 이보다 큰 빈 띠는 없다.
+ *   내용 상자는 overflow 로 잘린 부분을 빼고 잰다(결과물 카드 속 긴 그림 등). 첫 화면(영상 판)은 빼고 소개 · 결과물 · 요금 · 마지막 시작 구간.
+ */
+export const EMPTY_BAND_MAX = mv("intro/bottom.title.top.w");
+const EMPTY_BANDS = () => {
+  const sections = [["소개", document.querySelector("#intro")], ["결과물", document.querySelector("#results")], ["요금", document.querySelector("#price")], ["마지막 시작", document.getElementById("intro-bottom-title")?.parentElement]];
+  const out = [];
+  for (const [name, section] of sections) {
+    if (!section) continue;
+    const top = section.getBoundingClientRect();
+    const clipOf = (el) => { let r = { t: -Infinity, b: Infinity }; for (let e = el.parentElement; e && e !== section.parentElement; e = e.parentElement) { const s = getComputedStyle(e); if (s.overflow !== "visible" || s.overflowY !== "visible") { const b = e.getBoundingClientRect(); r = { t: Math.max(r.t, b.top), b: Math.min(r.b, b.bottom) }; } } return r; };
+    let last = top.top;
+    const take = (el, rect) => { const c = clipOf(el), b = Math.min(rect.bottom, c.b); if (rect.width > 1 && rect.height > 1 && b > Math.max(rect.top, c.t)) last = Math.max(last, b); };
+    const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) { if (!n.textContent.trim() || getComputedStyle(n.parentElement).visibility !== "visible") continue; const range = document.createRange(); range.selectNodeContents(n); for (const r of range.getClientRects()) take(n.parentElement, r); }
+    for (const el of section.querySelectorAll("img, video, canvas, svg, a, button")) if (getComputedStyle(el).visibility === "visible") take(el, el.getBoundingClientRect());
+    out.push({ name, band: Math.round(top.bottom - last) });
+  }
+  return out;
+};
+async function emptyBandCheck({ page, label, violations }) {
+  for (const { name, band } of await page.evaluate(EMPTY_BANDS)) if (band > EMPTY_BAND_MAX + 1) violations.push(`${label} · ${name} 구간 마지막 내용 아래 빈 띠 ${band}px > ${EMPTY_BAND_MAX}px(참고 사이트에서 잰 가장 큰 구간 여백)`);
+}
+
 /* 바닥글 하나 · 법적 링크(이용약관 · 개인정보처리방침 · 취소·환불 기준)는 한 화면에 한 번씩만 — 2026-12-05 사장님: "아래약관하고 다있는데 위에또 왜존재하는거야?" */
 export const LEGAL_PATHS = ["/terms", "/privacy", "/refund"];
 const STRUCTURE = (paths) => {
@@ -267,6 +296,7 @@ export async function introSiteRule({ page, BASE, width, check, violations, slee
       // 법정 바닥글은 새 소개 화면 아래에도 그대로
       if (!(await page.evaluate(`!!document.querySelector("details.home-footer-details[open]")`))) violations.push(`${at(w)} · 법정 바닥글(사업자 정보, 펼침)이 없어요`);
       await structureCheck({ page, label: at(w), violations });
+      await emptyBandCheck({ page, label: at(w), violations });
       await legibilitySweep({ page, label: at(w), violations, sleep });
       await check(page, `새 소개 화면(${w})`, w);
 
@@ -345,6 +375,7 @@ export async function introSiteRule({ page, BASE, width, check, violations, slee
         if (!(await page.$("[data-intro-site]"))) { violations.push(`${label} · 검사 못 함: 새 소개 화면이 없어요`); continue; }
         await sleep(1500);
         await structureCheck({ page, label, violations });
+        await emptyBandCheck({ page, label, violations });
         await legibilitySweep({ page, label, violations, sleep });
       } finally {
         if (mode === "움직임 줄이기") await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
