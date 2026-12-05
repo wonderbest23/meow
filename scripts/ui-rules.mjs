@@ -1260,7 +1260,8 @@ try {
         want(flow.gap !== null && Math.abs(flow.gap - M.dots.gapFromAck) <= 0.5, `승인 뒤 AI 한 줄 → 점 셋 ${flow.gap}px ≠ 실측 ${M.dots.gapFromAck}`);
         want(flow.dotsBox && flow.dotsBox.w === typing.width && flow.dotsBox.h === typing.height, `승인 뒤 점 셋 말풍선 ${JSON.stringify(flow.dotsBox)} ≠ 실측 ${typing.width}×${typing.height}(12-25-b)`);
         want(!measured.approved || measured.approved.thumbFilter === "none", `승인한 카드의 썸네일을 바꾸면 안 돼요(${mvApproval("doc10/12-25/thumbnail.afterTap")}) — filter ${measured.approved?.thumbFilter}`);
-        want(flow.bubbles === M.result.bubbles && flow.paragraphs === M.result.paragraphs, `결과 말풍선 ${flow.bubbles}개 · 문단 ${flow.paragraphs} ≠ 실측 ${M.result.bubbles}개 · ${M.result.paragraphs}문단`);
+        // 실측 두 문단 + 엔진 요약 한 문단(엔진의 답을 잃지 않는다 — lib/talk/report.ts submitEcho)
+        want(flow.bubbles === M.result.bubbles && flow.paragraphs === M.result.paragraphs + 1, `결과 말풍선 ${flow.bubbles}개 · 문단 ${flow.paragraphs} ≠ 실측 ${M.result.bubbles}개 · ${M.result.paragraphs}문단 + 요약 1`);
         const C = M.codeChip;
         want(flow.code && new RegExp(C.fontFamily).test(flow.code.family) && flow.code.bg === hexRgb(C.background) && flow.code.radius === `${C.radius}px` && Math.abs(flow.code.height - C.height) <= 0.5 && flow.code.padX === `${C.padX}px` && flow.code.size === `${C.fontSize}px` && flow.code.right <= width, `결과 말풍선의 코드 칸 ${JSON.stringify(flow.code)} ≠ 실측 ${JSON.stringify({ bg: C.background, radius: C.radius, height: C.height, padX: C.padX, size: C.fontSize })}`);
         want(!/123456|010-0000-0000|4111/.test(measured.page), "민감한 값(인증번호 · 전화 · 카드 모양)이 화면에 보여요");

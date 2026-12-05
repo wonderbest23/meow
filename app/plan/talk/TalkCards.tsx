@@ -108,7 +108,7 @@ type PlanState = { step: "idle" | "direction" | "starting" | "started" | "pay" |
 /** 오른쪽 실행 단추 글 — 승인 카드처럼 동사 한 단어(짧은 명사구) */
 const PLAN_VERB = { make: "만들기", retry: "다시 만들기", pay: "결제", login: "로그인" } as const;
 const PLAN_QUESTION = "사업계획서를 지금 만들까요?";
-const PLAN_WAIT = "만들기 전 대기 중 (아직 만들지 않았어요)";
+const PLAN_WAIT = "만들기 전 대기 중"; // 상태 줄 글 — 승인 카드와 같은 실측 모양(12-9-b, 괄호 없음 · approval.ts approvalStatusPair)
 const PLAN_OFFER = "원하시면 만들어 드려요 · 첫 항목 먼저 보기";
 type IntakeReply = { plan?: { coach?: { revision?: number; design?: unknown }; intake?: { job?: { status?: string; kind?: string } | null }; hasDocuments?: boolean } | null; message?: string; code?: string; started?: boolean; pay?: boolean; login?: boolean };
 const INTAKE = { "content-type": "application/json", "x-business-intake": "2" };

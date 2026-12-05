@@ -31,7 +31,7 @@ const VIEW: ApprovalView = {
   question: "'예약 문의 보내기' 버튼을 누르려고 해요. 눌러도 될까요?",
 };
 /* 승인 뒤 결과 말풍선 — 진짜 결과 차례 코드(lib/talk/report.ts submitEcho)가 만든 글을 대화 화면과 같은 말풍선 규칙(talkBubbles keepCode)으로 */
-const RESULT = talkBubbles(workReport({ status: "done", result: { summary: "보냈어요.", url: "https://dalbit.example/free/sent", verb: "보내기", entered: [{ name: "who", value: "테스트 손님" }, { name: "people", value: "2명" }], checked: true }, ended: null, goal: "예약 문의" })?.say ?? "", undefined, { keepCode: true });
+const RESULT = talkBubbles(workReport({ status: "done", result: { summary: "홍대점에 2명 예약 문의를 보냈어요.", url: "https://dalbit.example/free/sent", verb: "보내기", entered: [{ name: "who", value: "테스트 손님" }, { name: "people", value: "2명" }], checked: true }, ended: null, goal: "예약 문의" })?.say ?? "", undefined, { keepCode: true });
 const CHOICE: ChoiceView = { question: "어느 것을 볼까요?", options: [{ id: "o1", label: "강남점 안내" }, { id: "o2", label: "홍대점 안내" }, { id: "o3", label: "회원 가격" }] };
 const pending = () => new Promise<never>(() => undefined);
 const none = () => undefined;
