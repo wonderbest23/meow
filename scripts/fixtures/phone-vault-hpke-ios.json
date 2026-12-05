@@ -1,0 +1,9 @@
+{
+  "aad" : "seoul-1",
+  "ct" : "DOT01YpAz2Z4IWsXxHieJdUhf7yKzwlCcrf3+85LZzI9lZXyVxJyFhLMJb\/F11g=",
+  "enc" : "heUkM9QdcKoDDlPCYoAkd3ZPZ6vtGnYSgcrvpyWnQ20=",
+  "info" : "oneulstart.vault.v1.grant",
+  "note" : "시험 전용 열쇠(비밀 아님) — 아이폰 CryptoKit HPKE 로 봉인한 것을 작업 서버 코드가 여는지",
+  "plain" : "{\"grant\":\"시험\",\"sig\":\"none\"}",
+  "recipientSk" : "iALo6zp0JTeFr3se33xPGuFTGNiLasXe1mE8ESpflms="
+}

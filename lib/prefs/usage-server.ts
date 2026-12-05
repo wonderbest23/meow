@@ -1,6 +1,7 @@
 import { getServerSupabase } from "../persistence";
 import { syntheticPreviewEnabled } from "../synthetic-preview";
 import { talkTurnLimitFor } from "../talk/config";
+import { talkDailyLimitMeter } from "../talk/daily-limit-server";
 import { TALK_USAGE_BUCKET, usageWindow, type TalkUsage, type UsageReader } from "./usage";
 
 /*
@@ -29,7 +30,10 @@ const PREVIEW_USED = 18;
 
 export async function readTalkUsage(userId: string, options: { now?: Date; reader?: UsageReader; operator?: boolean } = {}): Promise<TalkUsage> {
   const now = options.now ?? new Date(), limit = talkTurnLimitFor(options.operator === true), window = usageWindow(now);
-  if (!options.reader && syntheticPreviewEnabled()) return { limit, used: Math.min(PREVIEW_USED, limit), resetAt: window.resetAt, source: "preview" };
+  // 대화 하루 한도(TALK_DAILY_LIMIT_ENABLED)가 켜져 있으면 그 계량기에서 — 새벽 4시 창 · 같은 한도(lib/talk/daily-limit.ts). 못 읽으면 아래 기존 길
+  const daily = options.reader ? null : talkDailyLimitMeter(options.operator === true);
+  if (daily) { const usage = await daily.usage(userId); if (usage.used !== null) return usage; }
+  if (!options.reader && syntheticPreviewEnabled()) return { limit, used: Math.min(PREVIEW_USED, limit), resetAt: window.resetAt, source: "preview", period: "day" };
   const used = await (options.reader ?? counterUsageReader)(userId, window).catch(() => null);
-  return used === null ? { limit, used: null, resetAt: null, source: "none" } : { limit, used, resetAt: window.resetAt, source: "counter" };
+  return used === null ? { limit, used: null, resetAt: null, source: "none", period: "day" } : { limit, used, resetAt: window.resetAt, source: "counter", period: "day" };
 }

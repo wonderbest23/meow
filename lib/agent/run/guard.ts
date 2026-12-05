@@ -1,5 +1,7 @@
 import { mustAsk, normalizeAutonomy, type ActionKind, type AutonomyLevel } from "../../prefs/autonomy";
+import { fillScope } from "../vault-login/scope";
 import { loginSaveAllowed, sitePolicy } from "./site-policy";
+import { connectionModeAt, type ConnectionPermissionTable } from "../connection-settings";
 import { APPROVAL_DECLINE, verbForButton, verbForStep } from "./approval";
 import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
 import type { RequestKind } from "./requests";
@@ -58,6 +60,12 @@ export type GuardContext = {
   autonomy?: AutonomyLevel | string | null;
   /** 손님이 방금 승인한 걸음(stepKey) — 그 걸음 하나만 단계 검사를 건너뛴다(다른 규칙은 그대로) */
   approved?: string | null;
+  /**
+   * 연결별 권한 표(lib/agent/connection-settings.ts — 연결 × 행동 × 알아서 · 묻기 · 끄기, 없으면 '묻기'). 없으면(스위치 꺼짐) 예전 그대로 단계 표만 본다.
+   * 있으면 걸음의 사이트가 연결 목록의 연결일 때 단계 표 대신 이 표가 정한다: 끄기 → 하지 않음 · 묻기 → 승인 카드 · 알아서 → 묻지 않음.
+   * 1) 3) 4) 규칙 · 결제 · 송금 · 최종 제출 · 삭제(늘 묻는 행동 — 이 표에서 '알아서'를 고를 수 없다)는 그대로
+   */
+  connectionModes?: ConnectionPermissionTable | null;
 };
 
 /** 넘겨받기 뒤 기록에 남는 유일한 한 줄 */
@@ -93,7 +101,9 @@ export function elementAt(elements: readonly ScreenElement[] | undefined, x: num
   return best;
 }
 
-const SECRET_WORDS = /비밀\s*번호|패스워드|암호|주민\s*(등록)?\s*번호|외국인\s*등록\s*번호|카드\s*번호|유효\s*기간|cvc|cvv|계좌|인증\s*번호|인증\s*코드|보안\s*(문자|코드|카드)|otp|password|passwd|pwd|pin\b|ssn|card|account|captcha|one-time/i;
+/** 비밀 칸의 이름 · 자동 완성 표시 — 손님 휴대폰 안 브라우저의 화면 스크립트(lib/agent/device/page-agent.ts)도 이 두 규칙을 그대로 쓴다 */
+export const SECRET_WORDS = /비밀\s*번호|패스워드|암호|주민\s*(등록)?\s*번호|외국인\s*등록\s*번호|카드\s*번호|유효\s*기간|cvc|cvv|계좌|인증\s*번호|인증\s*코드|보안\s*(문자|코드|카드)|otp|password|passwd|pwd|pin\b|ssn|card|account|captcha|one-time/i;
+export const SECRET_AUTOCOMPLETE = /^(cc-|one-time-code|current-password|new-password)/;
 const PAYMENT_FIELD = /카드|유효\s*기간|cvc|cvv|계좌|card|account/i;
 const CAPTCHA_FIELD = /보안\s*문자|자동\s*입력\s*방지|captcha/i;
 const OTP_FIELD = /인증\s*(번호|코드)|otp|one-time|보안\s*코드/i;
@@ -102,7 +112,7 @@ const OTP_FIELD = /인증\s*(번호|코드)|otp|one-time|보안\s*코드/i;
 export function sensitiveField(el: ScreenElement | null | undefined): HumanReason | null {
   if (!el || !["input", "textarea", "select"].includes(el.kind)) return null;
   const words = `${el.label} ${el.name ?? ""} ${el.autocomplete ?? ""}`;
-  const secret = el.inputType === "password" || /^(cc-|one-time-code|current-password|new-password)/.test(el.autocomplete ?? "") || SECRET_WORDS.test(words);
+  const secret = el.inputType === "password" || SECRET_AUTOCOMPLETE.test(el.autocomplete ?? "") || SECRET_WORDS.test(words);
   if (!secret) return null;
   if (CAPTCHA_FIELD.test(words)) return "captcha";
   if (PAYMENT_FIELD.test(words) || /^cc-/.test(el.autocomplete ?? "")) return "payment";
@@ -294,7 +304,14 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
   if (verdict.verdict !== "allow") return verdict;
   // 5) 규칙이 허용한 걸음에 단계 검사를 한 번 더 — 되돌릴 수 있는 일반 행동을 이 단계에서 묻는가
   const kind = actionKindOf(action, ctx.observation);
-  if (!kind || !mustAsk(normalizeAutonomy(ctx.autonomy), kind)) return verdict;
+  // 6) 연결별 권한 표 — 이 걸음의 사이트(새 사이트로 가는 걸음이면 가는 곳)가 연결이면 단계 표 대신 그 연결의 칸을 본다(R27)
+  //    되돌리기 어려운 버튼을 누르는 걸음은 위 규칙(irreversibleVerdict)이 그 버튼의 행동 칸으로 이미 정했다 — 여기서 '찾아보기' 칸으로 다시 묻지 않는다
+  const ruled = action.kind === "click" && Boolean(irreversibleButton(elementAt(ctx.observation.elements, action.x, action.y)));
+  const conn = kind && ctx.connectionModes && !ruled ? connectionModeAt(ctx.connectionModes, action.kind === "navigate" ? action.url : ctx.observation.url, kind) : null;
+  if (ruled && ctx.connectionModes && connectionModeAt(ctx.connectionModes, ctx.observation.url, "look")) return verdict;
+  if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
+  if (conn?.mode === "auto") return verdict;
+  if (!kind || (!conn && !mustAsk(normalizeAutonomy(ctx.autonomy), kind))) return verdict;
   const step = stepKey(action, ctx.observation);
   if (ctx.approved && ctx.approved === step) return verdict;
   if (ctx.declined?.has(step)) return { verdict: "block", why: "손님이 하지 않기로 한 일이에요" };
@@ -304,6 +321,10 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
 /** 되돌리기 어려운 버튼 — 엔진이 눌러도 되는 버튼(press)이고 이 단계에서 묻지 않는 행동이면 그냥 누른다(max_auto 의 보내기 · 예약). 아니면 승인 카드 */
 function irreversibleVerdict(el: ScreenElement | null, reason: HumanReason, ctx: GuardContext, why: string): GuardVerdict {
   const url = ctx.observation.url;
+  // 연결별 권한 표 — 이 버튼의 행동이 그 연결에서 꺼져 있으면 묻지도 않고 하지 않는다 · '알아서'(보내기 · 예약 · 저장처럼 고를 수 있는 것)면 엔진이 눌러도 되는 버튼만 누른다
+  const conn = ctx.connectionModes ? connectionModeAt(ctx.connectionModes, url, buttonKind(el, reason)) : null;
+  if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
+  if (conn) return el && conn.mode === "auto" && pressTier(el, reason, url) === "press" ? { verdict: "allow" } : toVerdict(approveAsk(el, reason, url), why);
   if (el && pressTier(el, reason, url) === "press" && !mustAsk(normalizeAutonomy(ctx.autonomy), buttonKind(el, reason))) return { verdict: "allow" };
   return toVerdict(approveAsk(el, reason, url), why);
 }
@@ -366,10 +387,17 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
       // 과제의 사이트에 맡긴 로그인만 — 페이지가 시켜서 다른 사이트의 로그인 상태를 꺼내 쓰지 않는다
       if (!onSites(`https://${ref.site}/`, ctx.allow) && !onSites(`http://${ref.site}/`, ctx.allow)) return { verdict: "block", why: "이 일의 사이트에 맡긴 로그인이 아니에요" };
       if (action.part === "session") return ref.kind === "session" ? { verdict: "allow" } : { verdict: "block", why: "로그인 상태가 아닌 항목이에요" };
-      // 두뇌가 쓸 수 있는 것은 아이디 · 비밀번호 · 로그인 상태뿐 — 본인확인 정보(이름 · 생년월일 · 휴대폰)는 엔진의 본인확인 단계만 넣는다
+      // 2단계 인증 코드(금고가 시드로 만든 6자리 — 시드는 나오지 않는다): 맡긴 사이트 묶음의 화면 · 가려지지 않는 글자 칸에만
+      if (action.part === "totp") {
+        if (ref.kind !== "totp") return { verdict: "block", why: "2단계 인증 키가 아닌 항목이에요" };
+        if (!urlAllowed(observation.url, [ref.site, ...fillScope(ref.site)])) return { verdict: "block", why: "이 로그인을 맡긴 사이트가 아니에요" };
+        if (!focused || focused.kind !== "input" || focused.inputType === "password") return { verdict: "block", why: "어느 칸에 넣는지 알 수 없어요" };
+        return { verdict: "allow" };
+      }
+      // 두뇌가 쓸 수 있는 것은 아이디 · 비밀번호 · 2단계 코드 · 로그인 상태뿐 — 본인확인 정보(이름 · 생년월일 · 휴대폰)는 엔진의 본인확인 단계만 넣는다
       if (ref.kind !== "login" || (action.part !== "username" && action.part !== "password")) return { verdict: "block", why: "아이디 · 비밀번호가 아닌 항목이에요" };
-      // 맡긴 그 사이트의 화면에서만 — 닮은 가짜 사이트 · 페이지가 시켜서 간 다른 사이트에 넣지 않는다
-      if (!urlAllowed(observation.url, [ref.site])) return { verdict: "block", why: "이 로그인을 맡긴 사이트가 아니에요" };
+      // 맡긴 그 사이트 · 하위 주소 · 같은 서비스 묶음의 화면에서만(lib/agent/vault-login/scope.ts) — 닮은 가짜 사이트 · 페이지가 시켜서 간 다른 사이트에 넣지 않는다
+      if (!urlAllowed(observation.url, [ref.site, ...fillScope(ref.site)])) return { verdict: "block", why: "이 로그인을 맡긴 사이트가 아니에요" };
       if (!focused || focused.kind !== "input") return { verdict: "block", why: "어느 칸에 넣는지 알 수 없어요" };
       // 비밀번호는 브라우저가 가려 주는 칸에만 넣는다
       if (action.part === "password" && focused.inputType !== "password") return { verdict: "block", why: "비밀번호는 가려지는 칸에만 넣어요" };

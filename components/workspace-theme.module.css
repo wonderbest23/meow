@@ -210,7 +210,8 @@
  *   나        묶음 라벨 #949494 · 사용량 제목 #111 · % #999 · 안내 #B7B7B7 · 막대 바탕 #EEE · 카드 안 구분선 #F2F2F2
  *   파랑      #4797EF — 슬라이더 채움 · 개인정보 안내 카드의 방패 아이콘
  *   단계      슬라이더 나머지 #F2F2F2 · 칸 점 #BDBDBD(채운 쪽 #6FAEF3) · 옆 라벨 #999 · 설명 #7D7D7D · 아래 안내 #ACACAC · 밑줄 링크 #7B7B7B
- *   알림      스위치 켜짐 #5693F0
+ *   알림      스위치 켜짐 #5693F0 · 꺼짐 #DCDCDC(12-3 앱 잠금 스위치)
+ *   줄 값     오른쪽 회색 값 #7D7D7D(12-4-b 사람 프로필 줄 값)
  *   하위 화면 ← 원 단추 테두리 #E1E1E1 · 아이콘 #4C4C4C · 아래로 옅은 그림자(약 8, #FAFAFA→#FEFEFE)
  */
 .tokens, .theme {
@@ -239,9 +240,18 @@
   --ui-level-note: #acacac;
   --ui-level-link: #7b7b7b;
   --ui-switch-on: #5693f0;
+  --ui-switch-off: #dcdcdc;
+  --ui-value: #7d7d7d;
   --ui-ring: #e1e1e1;
   --ui-icon: #4c4c4c;
+  /* 확인 창(실측 3-8 되돌리기 창) — 본문 #666 · 단추 #F0F0F0 · 지우는 쪽 #FF0000 · 막 24% */
+  --ui-ask-body: #666666;
+  --ui-ask-button: #f0f0f0;
+  --ui-danger: #ff0000;
+  --ui-ask-scrim: rgb(0 0 0 / 0.24);
+  --ui-ask-shadow: 0 12px 40px rgb(0 0 0 / .16);
   --ui-lift: 0 4px 8px rgb(0 0 0 / .04);
+  --ui-empty-title: #4d4d4d; /* 빈 상태 제목(12-2-a — 로그인 안내 TalkLoginGate) */
 }
 :global(html[data-app-theme="dark"]) :where(.tokens, .theme) {
   --ui-ink: var(--app-text);
@@ -249,6 +259,7 @@
   --ui-ring: var(--app-line);
   --ui-icon: var(--app-body);
   --ui-lift: none;
+  --ui-empty-title: var(--app-body);
   --ui-sub: var(--app-muted);
   --ui-faint: var(--app-faint);
   --ui-page: var(--app-bg);
@@ -269,6 +280,12 @@
   --ui-level-line: var(--app-muted);
   --ui-level-note: var(--app-faint);
   --ui-level-link: var(--app-muted);
+  --ui-switch-off: var(--app-line-strong);
+  --ui-value: var(--app-muted);
+  --ui-ask-body: var(--app-muted);
+  --ui-ask-button: var(--app-raised);
+  --ui-danger: #ff453a;
+  --ui-ask-scrim: var(--app-scrim);
 }
 :global(html[data-app-theme="dark"]) .theme :is(input, textarea, select) { color-scheme: dark; }
 :global(html[data-app-theme]) .theme :is(main, aside, nav, article, section, div) { scrollbar-color: var(--app-scrollbar) transparent; }

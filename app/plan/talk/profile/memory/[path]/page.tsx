@@ -6,6 +6,7 @@ import { talkMemoryServer } from "../../../../../../lib/talk/memory-server";
 import { memoryParagraphs, memoryWhen } from "../../../../../../lib/talk/memory-view";
 import { talkPageGate } from "../../../../../../lib/talk/server";
 import { TalkLogin } from "../../../TalkLogin";
+import { ScreenBackdrop } from "../../../../../../components/screen-backdrop";
 import styles from "../../profile.module.css";
 
 export const metadata: Metadata = { title: "기억 | 오늘창업" };
@@ -25,7 +26,8 @@ export default async function TalkMemoryPage({ params }: { params: Promise<{ pat
   if (!memory || !PATH.test(path)) notFound();
   const row = await memory.get(gate.identity.ownerHash, path);
   if (!row) notFound();
-  return <main className={`${styles.page} ${styles.detail}`} data-talk-memory={row.path}>
+  return <main className={`${styles.page} ${styles.detail}`} data-talk-memory={row.path} data-screen-bg="white">
+    <ScreenBackdrop />
     <Link href="/plan/talk/profile" className={styles.back} aria-label="기억 목록으로 돌아가기" data-talk-profile-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>
     <h1 className={styles.detailTitle} data-memory-detail-title="">{row.title}</h1>
     <p className={styles.detailDate} data-memory-detail-date=""><time dateTime={row.at}>{memoryWhen(row.at)}</time></p>

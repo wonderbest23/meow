@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { STATUS_LINES } from "../lib/agent/status-words";
 import { existsSync, readFileSync } from "node:fs";
 
 /*
@@ -205,7 +206,7 @@ async function main() {
     assert.equal((await m.list("owner-a", {}))?.items.length, 1, "저장됐다");
     const label = talkMemoryTools(m, { sourceMsg: "x" }).find((tool) => tool.name === "memory_archive_now")!.activity;
     assert.ok(out.events.some((event) => event.type === "activity" && event.state === "tool" && event.label === label), "도는 동안 '지금 하는 일' 한 줄");
-    for (const tool of talkMemoryTools(m, { sourceMsg: "x" })) assert.ok(tool.activity.length <= 12 && /는 중$/.test(tool.activity), `활동 한 줄은 12자 이하 '~는 중' — ${tool.activity}`);
+    for (const tool of talkMemoryTools(m, { sourceMsg: "x" })) assert.ok(STATUS_LINES.includes(tool.activity), `활동 한 줄은 참고 앱 실측 상태 다섯 가지 중 하나(lib/agent/status-words.ts) — ${tool.activity}`);
     assert.ok(out.text.trim().length > 0, `말이 비지 않는다 — ${out.text}`);
   });
 
@@ -259,8 +260,8 @@ async function main() {
     assert.ok(talkMemoryServer({ operator: true }, { TALK_MEMORY_ENABLED: "1" }), "켜짐 + 운영자 → 저장소");
     const route = read("app/api/talk/route.ts");
     assert.match(route, /talkMemoryServer\(/, "/api/talk 가 기억 저장소를 고른다");
-    assert.match(route, /system: talkSystemPrompt\(\{ tools \}\)/, "지침의 도구 목록 = 이번 차례에 주는 도구(꺼지면 기억 도구가 지침에도 없다)");
-    assert.match(route, /memory \? \[\.\.\.TALK_TOOLS, \.\.\.talkMemoryTools\(memory/, "켜졌을 때만 기억 도구를 더한다");
+    assert.match(route, /system: talkSystemPrompt\(\{ \.\.\.\(turnTools === TALK_TOOLS \? \{\} : \{ tools: turnTools \}\), \.\.\.\(planOptional \? \{ rules: planOptionalRules\(\) \} : \{\}\) \}\)/, "지침의 도구 목록 = 이번 차례에 주는 도구(꺼지면 기억 도구가 지침에도 없다 — 도구 표 그대로면 예전 호출)");
+    assert.match(route, /memory \? \[\.\.\.(?:tools|base), \.\.\.talkMemoryTools\(memory/, "켜졌을 때만 기억 도구를 더한다(tools = 도구 표 TALK_TOOLS + 켜진 내장 도구)");
     // 꺼졌을 때의 지침은 기억 도구가 없는 지금의 지침과 글자까지 같다
     assert.ok(!talkSystemPrompt().includes("memory_archive_now"), "꺼지면 지침에 기억 도구가 없다");
   });

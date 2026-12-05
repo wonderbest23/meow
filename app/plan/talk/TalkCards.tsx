@@ -1,8 +1,9 @@
 "use client";
 
+import { AgentVaultLoginCard } from "../../../components/agent-vault-login-card";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircleCheck, CircleDashed, Compass, FileText, ListChecks } from "lucide-react";
+import { CircleCheck, CircleDashed, Compass, FileText, Globe, Inbox, ListChecks } from "lucide-react";
 import { AgentApprovalCard } from "../../../components/agent-approval-card";
 import approval from "../../../components/agent-approval-card.module.css";
 import { AgentBrowserCard } from "../../../components/agent-browser-card";
@@ -12,15 +13,21 @@ import { useAgentWorkRun } from "../../../components/agent-remote";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
 import { TalkPill } from "../../../components/talk-pill";
+import { nativePlatform } from "../../../lib/native-app";
+import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
 import { APPROVAL_DECLINE } from "../../../lib/agent/run/approval";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
+import { TalkRestCard } from "../../../components/talk-rest-cards";
+import { isRestCard, type RestState } from "../../../lib/talk/cards-rest";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import { TalkCallCard, type CallSave } from "./TalkCall";
 import { TalkScheduleCard } from "./TalkScheduleCard";
+import { TalkSettingsCard } from "./TalkSettingsCard";
 import { TalkPushAsk } from "./TalkPushAsk";
 import { ArtifactCard } from "./ArtifactCard";
+import { TalkNoticeSync } from "./TalkNoticeSync";
 import styles from "./talk.module.css";
 
 /*
@@ -43,13 +50,13 @@ import styles from "./talk.module.css";
  *   (예전 대화에 남은 값 요약 카드는 내용만 보인다 — 시작은 말로 한다)
  */
 type Open = (sheet: { title: string; href: string }) => void;
-const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks };
+const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks, homepage: Globe, files: Inbox };
 
 export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome };
 /** 답한 승인 카드의 썸네일 — 이 기기 메모리에만 둔다(대화 기록 · 저장소에 넣지 않는다. 새로 열면 썸네일 없이 보인다) */
 const APPROVAL_THUMBS = new Map<string, string>();
 export const rememberApprovalThumb = (cardId: string, thumb: string) => { APPROVAL_THUMBS.set(cardId, thumb); if (APPROVAL_THUMBS.size > 20) APPROVAL_THUMBS.delete(APPROVAL_THUMBS.keys().next().value!); };
-export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onCall }: { /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; /** (끝난 브라우저 카드) 이 카드 뒤에 손님이 이미 다시 열어 달라고 했다 — 대화 기록에서(lib/talk/reopen.ts reopenAsked) */ reopened?: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void }) {
+export function TalkCardView({ rest, onRestOpened, card, live, hasPlan, reopened = false, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onCall }: { /** 대화 카드 나머지의 상태(lib/talk/cards-rest.ts restStates) */ rest?: RestState; onRestOpened?(id: string): void; /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; /** (끝난 브라우저 카드) 이 카드 뒤에 손님이 이미 다시 열어 달라고 했다 — 대화 기록에서(lib/talk/reopen.ts reopenAsked) */ reopened?: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void }) {
   // 답한 승인 카드 — 단추 없이 답한 모양(회색 + ✓). 질문 말풍선도 그 아래 그대로
   if (card.kind === "approval") return <div className={styles.run} data-talk-card="approval">
     <AgentApprovalCard view={{ title: card.title, ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), ...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {}), pairs: card.pairs, verb: card.verb, question: card.question }} chosen={card.chosen} questionClassName={styles.ai} />
@@ -58,11 +65,17 @@ export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, on
   if (card.kind === "choice") return <div className={styles.run} data-talk-card="choice"><AgentChoiceCard view={{ question: card.question, options: card.options }} chosen={card.chosen} /></div>;
   if (card.kind === "schedule") return <TalkScheduleCard card={card} onKept={onKept} />;
   if (card.kind === "browser") return <div className={styles.run} data-talk-card="browser"><AgentBrowserCard title={card.title} {...(card.emoji ? { emoji: card.emoji } : {})} line={card.line} {...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {})} expired onReopen={() => onSay(BROWSER_REOPEN_SAID)} reopened={reopened} /></div>;
+  // 금고형 로그인 카드가 남긴 알약(답한 뒤 · 대체된 옛 카드 — 명세 10 §12-1 · §12-13)
+  if (card.kind === "vault_login") return <AgentVaultLoginCard site={card.site} state={card.state} />;
   if (card.kind === "call") return onCall ? <TalkCallCard card={card} onCall={onCall} onApproved={onApproved} onLine={onLine} /> : null;
   // 결과물 카드(lib/artifacts/talk.ts) — 미니앱만 참고 앱 실측 12-1-f 대로. 문서 · 그림은 실측 대기(그리지 않는다)
   if (card.kind === "artifact") return <ArtifactCard card={card} />;
   // 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것(작업 서버 자료로 코드가 만든 카드, 참고 앱 실측 명세 16 §2). 단추 없음 · 상품 줄은 새 창 링크
   if (card.kind === "compare") return <div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={card.compare} /></div>;
+  // 설정 여는 카드(R6) — AI 가 바꿀 수 없는 설정을 손님이 직접 바꾸는 화면으로(lib/talk/settings-tool.ts)
+  if (card.kind === "settings") return <TalkSettingsCard card={card} />;
+  // 대화 카드 나머지(lib/talk/cards-rest.ts) — 답함 · 대체 상태는 Talk 가 대화 기록에서 계산해 rest 로 준다
+  if (isRestCard(card)) return <div className={styles.run} data-talk-card={card.kind}><TalkRestCard card={card} state={rest ?? { state: "waiting" }} onSay={onSay} {...(onRestOpened ? { onOpened: onRestOpened } : {})} /></div>;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
@@ -70,7 +83,7 @@ export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, on
   // 서류 카드도 지난 것은 접힌 한 줄(일 · 값 요약 카드와 같은 규칙 — 마지막 하나만 살아 있다)
   if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={`준비 ${card.card.ready}/${card.card.total}`} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
   // 서버 작업이 시작된 일 카드 아래 — 처음 한 번 브라우저 알림 켜기 질문(TalkPushAsk — 꺼져 있으면 아무것도 안 그림)
-  if (card.kind === "work") return <><WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} />{live && card.runId && !card.outcome ? <TalkPushAsk /> : null}</>;
+  if (card.kind === "work") return <><WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} />{live && card.runId && !card.outcome ? <><TalkPushAsk /><TalkNoticeSync runId={card.runId} /></> : null}</>;
   return <ValuesCard card={card} live={live} onOpen={onOpen} />;
 }
 
@@ -80,7 +93,8 @@ function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind;
   return <section className={styles.card} data-talk-card="result" data-row>
     <span className={styles.cardIcon}><Icon size={20} aria-hidden="true" /></span>
     <span className={styles.cardText}><strong>{title}</strong><small>{line}</small></span>
-    <TalkPill onClick={() => onOpen({ title, href })}>열기</TalkPill>
+    {/* 보관함은 아래 탭 줄의 한 화면이라 시트가 아니라 그 탭으로 간다(시트 안에 탭 줄이 겹치지 않게) */}
+    <TalkPill {...(what === "files" ? { href } : { onClick: () => onOpen({ title, href }) })}>열기</TalkPill>
   </section>;
 }
 
@@ -95,13 +109,21 @@ type PlanState = { step: "idle" | "direction" | "starting" | "started" | "pay" |
 const PLAN_VERB = { make: "만들기", retry: "다시 만들기", pay: "결제", login: "로그인" } as const;
 const PLAN_QUESTION = "사업계획서를 지금 만들까요?";
 const PLAN_WAIT = "만들기 전 대기 중 (아직 만들지 않았어요)";
+const PLAN_OFFER = "원하시면 만들어 드려요 · 첫 항목 먼저 보기";
 type IntakeReply = { plan?: { coach?: { revision?: number; design?: unknown }; intake?: { job?: { status?: string; kind?: string } | null }; hasDocuments?: boolean } | null; message?: string; code?: string; started?: boolean; pay?: boolean; login?: boolean };
 const INTAKE = { "content-type": "application/json", "x-business-intake": "2" };
 const requestId = () => crypto.randomUUID();
 
 function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extract<TalkCard, { kind: "confirm-plan" }>; onPlanReady(): void; questionClassName: string }) {
   const router = useRouter();
-  const [state, setState] = useState<PlanState>({ step: "idle", line: PLAN_WAIT });
+  /*
+   * 고르는 옵션 카드(card.optional — lib/talk/plan-optional.ts)는 '상태' 줄에 값을 먼저 보인다(기존 대화의 '사업계획서 만들기' 아래 줄과 같은 말 — app/plan/chat/BusinessIntake.tsx payNote).
+   * 앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다. 결제 화면은 [만들기]를 고른 뒤에만(아래 go — 기존 길 그대로).
+   */
+  const [state, setState] = useState<PlanState>({ step: "idle", line: card.optional ? PLAN_OFFER : PLAN_WAIT });
+  useEffect(() => {
+    if (card.optional && nativePlatform() === null) setState((now) => (now.step === "idle" ? { ...now, line: `${PLAN_OFFER} · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원` } : now));
+  }, [card.optional]);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const set = (next: PlanState) => { if (alive.current) setState(next); };
@@ -178,6 +200,7 @@ function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept }: { c
     onLine,
     onApproved,
     onKept,
+    onSay,
     questionClassName: styles.ai,
   });
   /*

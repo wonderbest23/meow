@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 위젯 [대화] · [통화] 원 단추 바탕(23 문서 C-2: 원 40 · #000@0.05 / 밤 #FFF@0.08) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/widget_button" />
+</shape>

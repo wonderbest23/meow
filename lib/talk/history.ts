@@ -1,7 +1,9 @@
 import { maskPii, maskPiiNumbers } from "./pii";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "./protocol";
+import { TALK_SEQ_LIMIT, talkSeqEnabled, type TalkAccepted, type TalkPageQuery, type TalkPrior } from "./seq";
 import { cleanTalkCard, TALK_KEEP } from "./storage";
 import { talkAnswerId } from "./history-sync";
+import { talkStreamText } from "./stream-events";
 
 /*
  * 자율 채팅 대화 기록 — 서버 저장(표 talk_threads · talk_messages, 마이그레이션 20261205130000_talk_history.sql).
@@ -28,7 +30,7 @@ export { talkAnswerId };
 export type TalkHistoryRole = "user" | "assistant";
 export type TalkHistoryKind = "said" | "answer" | "report" | "server";
 export type TalkHistoryStatus = "sending" | "received" | "cut" | "done";
-export type TalkHistoryMeta = { replyTo?: TalkReply; report?: { runId: string } };
+export type TalkHistoryMeta = { replyTo?: TalkReply; report?: { runId: string }; /** 앞 차례 보기 칩을 눌러 보낸 말(lib/talk/seq.ts) */ context?: { kind: "choice"; index: number } };
 export type TalkHistoryRow = { seq: number; clientMsgId: string; role: TalkHistoryRole; kind: TalkHistoryKind; status: TalkHistoryStatus; text: string; cards: TalkCard[] | null; choices: string[] | null; meta: TalkHistoryMeta | null; at: string };
 export type TalkHistoryPut = Omit<TalkHistoryRow, "seq">;
 export type TalkHistoryChange = Partial<Pick<TalkHistoryRow, "status" | "text" | "cards" | "choices">>;
@@ -54,7 +56,16 @@ export interface TalkHistoryStore {
   prune(before: Date): Promise<number>;
   /** 회원 탈퇴 — 그 계정의 대화 · 말을 모두 지운다. 지운 줄 수 */
   removeOwner(ownerHash: string): Promise<number>;
+  /* ── 번호 · 이어 받기(lib/talk/seq.ts — TALK_SEQ_ENABLED 일 때만 부른다) ── */
+  /** 말 번호로 한 줄 + 같은 대화의 바로 앞 말 번호(없으면 0) */
+  find(ownerHash: string, clientMsgId: string): Promise<{ row: TalkHistoryRow; prevSeq: number } | null>;
+  /** afterSeq 뒤 · beforeSeq 앞 · 아니면 처음부터 limit 개(번호 차례) + 대화 요약 */
+  page(ownerHash: string, planKey: string, query: TalkPageQuery): Promise<TalkPage>;
+  /** 되감기 — 그 대화에 만드는 중인 답(staleMs 안)이 있으면 rewind_in_progress, 대상이 그 대화에 없으면 conflict. 되감으면 logEpoch +1 · rewindFloorSeq = 대상 번호 */
+  rewindTo(ownerHash: string, planKey: string, clientMsgId: string, staleAfter: Date): Promise<TalkRewind>;
 }
+export type TalkPage = { rows: TalkHistoryRow[]; readSeq: number; lastSeq: number; headSeq: number; hasMore: boolean; logEpoch: number; rewindFloorSeq: number };
+export type TalkRewind = { ok: true; removed: number } | { ok: false; code: "rewind_in_progress" | "conflict" };
 
 /* ───────── 가리기 · 상한 ───────── */
 const KEEP_AS_IS = new Set(["id", "runId", "href", "startUrl", "boardId", "planId", "recipeId", "kind", "what", "status", "tone", "app"]);
@@ -74,7 +85,8 @@ const safeText = (text: string, role: TalkHistoryRole) => (role === "user" ? mas
 function safeMeta(meta: TalkHistoryMeta | null | undefined): TalkHistoryMeta | null {
   const replyTo = meta?.replyTo && typeof meta.replyTo.text === "string" && meta.replyTo.text.trim() ? { text: maskPii(meta.replyTo.text).slice(0, 200), role: meta.replyTo.role === "user" ? "user" as const : "assistant" as const } : null;
   const report = meta?.report && /^[A-Za-z0-9_-]{1,80}$/.test(meta.report.runId) ? { runId: meta.report.runId } : null;
-  return replyTo || report ? { ...(replyTo ? { replyTo } : {}), ...(report ? { report } : {}) } : null;
+  const context = meta?.context?.kind === "choice" && Number.isInteger(meta.context.index) && meta.context.index >= 0 && meta.context.index < 6 ? { kind: "choice" as const, index: meta.context.index } : null;
+  return replyTo || report || context ? { ...(replyTo ? { replyTo } : {}), ...(report ? { report } : {}), ...(context ? { context } : {}) } : null;
 }
 const CLIENT_ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** 서버에 적기 전에 반드시 거친다 — 가리기 · 길이 · 모양. 모양이 틀린 말은 null(적지 않는다) */
@@ -88,7 +100,7 @@ function safeChange(change: TalkHistoryChange, role: TalkHistoryRole): TalkHisto
 
 /* ───────── 서버 기록 ↔ 화면의 말 ───────── */
 /** 서버 기록 한 줄을 화면의 말로 — 오래 '보내는 중'인 답(서버가 중간에 멈춤)은 끊김으로 본다 */
-export function rowToMessage(row: TalkHistoryRow, now = Date.now()): TalkMessage {
+export function rowToMessage(row: TalkHistoryRow, now = Date.now(), withSeq = talkSeqEnabled()): TalkMessage {
   const at = Date.parse(row.at) || now;
   const cut = row.status === "cut" || (row.status === "sending" && now - at > TALK_HISTORY_LIMITS.staleSendingMs);
   const empty = !row.text.trim() && !row.cards?.length;
@@ -99,6 +111,8 @@ export function rowToMessage(row: TalkHistoryRow, now = Date.now()): TalkMessage
     ...(row.role === "assistant" && cut ? (empty ? { failed: true } : { cut: true }) : {}),
     ...(row.kind === "report" && row.meta?.report ? { report: row.meta.report } : {}),
     ...(row.meta?.replyTo ? { replyTo: row.meta.replyTo } : {}),
+    // 서버 번호는 대화 번호를 켰을 때만 싣는다(TALK_SEQ_ENABLED — 꺼져 있으면 지금과 같은 모양)
+    ...(row.seq > 0 && withSeq ? { seq: row.seq } : {}),
   };
 }
 /** 기기에만 있는 말을 서버 기록으로 — 보내지 못한 말(sendError)은 올리지 않는다(서버도 AI 도 본 적이 없다) */
@@ -110,7 +124,7 @@ export function messageToRow(message: TalkMessage): TalkHistoryPut | null {
 }
 
 /* ───────── 메모리 저장소(시험 · 개발) ───────── */
-type MemoryThread = { id: number; ownerHash: string; planKey: string; readSeq: number; lastSeq: number; updatedAt: number };
+type MemoryThread = { id: number; ownerHash: string; planKey: string; readSeq: number; lastSeq: number; updatedAt: number; logEpoch?: number; rewindFloorSeq?: number };
 export class MemoryTalkHistoryStore implements TalkHistoryStore {
   private threads: MemoryThread[] = [];
   private rows: Array<TalkHistoryRow & { ownerHash: string; threadId: number }> = [];
@@ -188,6 +202,32 @@ export class MemoryTalkHistoryStore implements TalkHistoryStore {
     this.threads = this.threads.filter((item) => item.ownerHash !== ownerHash);
     return before - this.rows.length - this.threads.length;
   }
+  async find(ownerHash: string, clientMsgId: string) {
+    const row = this.rows.find((item) => item.ownerHash === ownerHash && item.clientMsgId === clientMsgId);
+    if (!row) return null;
+    const prevSeq = Math.max(0, ...this.rows.filter((item) => item.threadId === row.threadId && item.seq < row.seq).map((item) => item.seq));
+    return { row: this.plain(row), prevSeq };
+  }
+  async page(ownerHash: string, planKey: string, query: TalkPageQuery): Promise<TalkPage> {
+    const thread = this.thread(ownerHash, planKey);
+    if (!thread) return { rows: [], readSeq: 0, lastSeq: 0, headSeq: 0, hasMore: false, logEpoch: 1, rewindFloorSeq: 0 };
+    const mine = this.rows.filter((row) => row.threadId === thread.id).sort((a, b) => a.seq - b.seq);
+    const limit = query.limit ?? TALK_SEQ_LIMIT * 4;
+    let picked: typeof mine, hasMore: boolean;
+    if (query.beforeSeq !== undefined) { const older = mine.filter((row) => row.seq < query.beforeSeq!); picked = older.slice(-limit); hasMore = older.length > picked.length; }
+    else { const newer = mine.filter((row) => row.seq > (query.afterSeq ?? 0)); picked = newer.slice(0, limit); hasMore = newer.length > picked.length; }
+    return { rows: picked.map(this.plain), readSeq: thread.readSeq, lastSeq: thread.lastSeq, headSeq: mine.at(-1)?.seq ?? 0, hasMore, logEpoch: thread.logEpoch ?? 1, rewindFloorSeq: thread.rewindFloorSeq ?? 0 };
+  }
+  async rewindTo(ownerHash: string, planKey: string, clientMsgId: string, staleAfter: Date): Promise<TalkRewind> {
+    const thread = this.thread(ownerHash, planKey);
+    if (!thread) return { ok: false, code: "conflict" };
+    if (this.rows.some((row) => row.threadId === thread.id && row.role === "assistant" && row.status === "sending" && Date.parse(row.at) > staleAfter.getTime())) return { ok: false, code: "rewind_in_progress" };
+    const target = this.rows.find((item) => item.ownerHash === ownerHash && item.clientMsgId === clientMsgId);
+    if (!target || target.threadId !== thread.id) return { ok: false, code: "conflict" };
+    const removed = await this.rewind(ownerHash, planKey, clientMsgId);
+    thread.logEpoch = (thread.logEpoch ?? 1) + 1; thread.rewindFloorSeq = target.seq;
+    return { ok: true, removed };
+  }
   /** 시험용 — 적힌 줄 그대로(가리기 확인) */
   dump() { return this.rows.map((row) => structuredClone(row)); }
 }
@@ -222,7 +262,10 @@ export class TalkHistory {
   read(ownerHash: string, planId: string | null) {
     return this.safe("read", async () => {
       const listed = await this.store.list(ownerHash, planKeyOf(planId));
-      return { messages: listed.rows.map((row) => rowToMessage(row, this.now())), readSeq: listed.readSeq, lastSeq: listed.lastSeq };
+      const now = this.now();
+      // 아직 만드는 중인 AI 답(3분 안) — 흐름이 끊긴 화면이 끝날 때까지 다시 묻는다(lib/talk/finish-turn.ts)
+      const sending = listed.rows.filter((row) => row.role === "assistant" && row.status === "sending" && now - (Date.parse(row.at) || now) <= TALK_HISTORY_LIMITS.staleSendingMs).map((row) => row.clientMsgId);
+      return { messages: listed.rows.map((row) => rowToMessage(row, now)), readSeq: listed.readSeq, lastSeq: listed.lastSeq, sending };
     });
   }
   /** 말 하나를 적는다(같은 번호면 그대로). 손님 차례가 새로 생기면 대화당 상한을 맞추고, 가끔 오래된 대화를 지운다 */
@@ -265,11 +308,37 @@ export class TalkHistory {
   adopt(ownerHash: string, planId: string) { return this.safe("adopt", () => this.store.adopt(ownerHash, NEW_THREAD, planKeyOf(planId))); }
   rewind(ownerHash: string, planId: string | null, clientMsgId: string) { return this.safe("rewind", () => this.store.rewind(ownerHash, planKeyOf(planId), clientMsgId)); }
   clear(ownerHash: string, planId: string | null) { return this.safe("clear", () => this.store.clear(ownerHash, planKeyOf(planId))); }
+  /** 이 계정의 모든 대화(사업 전 · 사업마다) — 내 설정 '대화 기록 지우기'(lib/prefs/erase-rows.ts) */
+  clearAll(ownerHash: string) { return this.safe("clear-all", () => this.store.removeOwner(ownerHash)); }
   markRead(ownerHash: string, planId: string | null, seq: number) { return this.safe("read-mark", () => this.store.markRead(ownerHash, planKeyOf(planId), Math.max(0, Math.floor(seq)))); }
+  /** after 번호 뒤의 줄과 마지막 번호 — 실시간 통로(lib/talk/live-events.ts)가 짧은 주기로 본다. 대화가 없으면 lastSeq 0 */
+  tail(ownerHash: string, planKey: string, after: number) { return this.safe("tail", () => this.store.list(ownerHash, planKey, Math.max(0, Math.floor(after)))); }
+  /* ── 번호 · 이어 받기(lib/talk/seq.ts) ── */
+  /** 같은 말 번호의 앞 차례 — 손님 말 줄 · AI 답 줄 · 손님 말의 앞 번호. 못 읽으면 null */
+  prior(ownerHash: string, clientMsgId: string): Promise<TalkPrior> {
+    return this.safe("prior", async () => {
+      const said = await this.store.find(ownerHash, clientMsgId);
+      if (!said) return { said: null, answer: null, prevSeq: 0 };
+      const answer = await this.store.find(ownerHash, talkAnswerId(clientMsgId));
+      return { said: said.row, answer: answer?.row ?? null, prevSeq: said.prevSeq };
+    });
+  }
+  page(ownerHash: string, planId: string | null, query: TalkPageQuery) {
+    return this.safe("page", async () => {
+      const page = await this.store.page(ownerHash, planKeyOf(planId), query);
+      const last = page.rows.at(-1)?.seq ?? query.afterSeq ?? 0, now = this.now();
+      // 아직 만드는 중인 AI 답(3분 안) — read 와 같은 규칙(lib/talk/finish-turn.ts)
+      const sending = page.rows.filter((row) => row.role === "assistant" && row.status === "sending" && now - (Date.parse(row.at) || now) <= TALK_HISTORY_LIMITS.staleSendingMs).map((row) => row.clientMsgId);
+      return { messages: page.rows.map((row) => rowToMessage(row, now, true)), sending, readSeq: page.readSeq, lastSeq: page.lastSeq, headSeq: page.headSeq, hasMore: page.hasMore, nextAfter: last, logEpoch: page.logEpoch, rewindFloorSeq: page.rewindFloorSeq };
+    });
+  }
+  rewindChecked(ownerHash: string, planId: string | null, clientMsgId: string) {
+    return this.safe("rewind", () => this.store.rewindTo(ownerHash, planKeyOf(planId), clientMsgId, new Date(this.now() - TALK_HISTORY_LIMITS.staleSendingMs)));
+  }
 }
 
 /* ───────── /api/talk 의 한 차례를 적는다 ───────── */
-export type TalkTurnInput = { planId?: string; clientMsgId?: string; message: string; replyTo?: TalkReply; report?: { runId: string } };
+export type TalkTurnInput = { planId?: string; clientMsgId?: string; message: string; replyTo?: TalkReply; report?: { runId: string }; context?: { kind: "choice"; index: number } };
 /**
  * 차례 하나 — 시작하면 손님 말(받음) + AI 답(보내는 중)을 적고, 흘려보낸 글 · 카드 · 보기 칩을 모았다가 끝에 완료 · 끊김으로 바꾼다.
  * 서버 기록이 꺼져 있거나 말 번호가 없으면 null(아무것도 적지 않는다). 시작 기록은 AI 를 기다리게 하지 않는다(finish 가 기다린다).
@@ -278,19 +347,29 @@ export type TalkTurnInput = { planId?: string; clientMsgId?: string; message: st
 export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string, turn: TalkTurnInput, saidText: string, now: () => number = Date.now) {
   if (!history || !turn.clientMsgId) return null;
   const clientMsgId = turn.clientMsgId, answerId = talkAnswerId(clientMsgId), startPlan = turn.planId ?? null;
-  const got = { text: "", cards: [] as TalkCard[], choices: null as string[] | null, planId: startPlan };
+  const got = { text: "", cards: [] as TalkCard[], choices: null as string[] | null, planId: startPlan }, reader = talkStreamText();
   let begun: Promise<unknown> | null = null;
+  let said: { row: TalkHistoryRow; created: boolean } | null = null;
   const begin = () => (begun ??= (async () => {
     const at = new Date(now()).toISOString();
-    await history.record(ownerHash, startPlan, { clientMsgId, role: "user", kind: turn.report ? "report" : "said", status: "received", text: saidText, cards: null, choices: null, meta: { ...(turn.replyTo ? { replyTo: turn.replyTo } : {}), ...(turn.report ? { report: turn.report } : {}) }, at });
+    said = await history.record(ownerHash, startPlan, { clientMsgId, role: "user", kind: turn.report ? "report" : "said", status: "received", text: saidText, cards: null, choices: null, meta: { ...(turn.replyTo ? { replyTo: turn.replyTo } : {}), ...(turn.report ? { report: turn.report } : {}), ...(turn.context ? { context: turn.context } : {}) }, at });
     const answer = await history.record(ownerHash, startPlan, { clientMsgId: answerId, role: "assistant", kind: "answer", status: "sending", text: "", cards: null, choices: null, meta: null, at: new Date(now() + 1).toISOString() });
     // 같은 말을 다시 보냈다(앞 답이 끊겼거나 닿지 못했다) — 앞 답 줄을 다시 '보내는 중'으로
     if (answer && !answer.created) await history.change(ownerHash, answerId, "assistant", { status: "sending", text: "", cards: null, choices: null });
   })());
   return {
     begin,
+    /** 받은 말의 번호 — 시작 기록을 기다려 손님 말 번호와 같은 대화의 앞 번호를 준다(흐름 첫 줄 accepted, lib/talk/seq.ts). 못 적었으면 null */
+    async accepted(): Promise<TalkAccepted | null> {
+      await begin();
+      const row = (said as { row: TalkHistoryRow } | null)?.row;
+      if (!row) return null;
+      const found = await history.prior(ownerHash, clientMsgId);
+      return { clientMsgId, seq: row.seq, prevSeq: found?.prevSeq ?? 0 };
+    },
     see(event: TalkEvent) {
-      if (event.type === "text") got.text += event.text;
+      // 글 조각 · 거둠(retract) · 확정 답 — 화면과 같은 규칙(lib/talk/stream-events.ts)
+      if (event.type === "text" || event.type === "retract" || event.type === "assistant") got.text = reader.apply(got.text, event);
       else if (event.type === "card") got.cards.push(event.card);
       else if (event.type === "choices") got.choices = event.options;
       else if (event.type === "plan") got.planId = event.planId;

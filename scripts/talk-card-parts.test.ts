@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
  * 참고 앱에서 잰 단추는 셋뿐이다(저장소 밖 명세 09 §5-1 · 명세 10 §2-4 · §4-3):
  *   승인 카드 단추   알약 44(누르는 자리 48) · 반반 · 사이 8 — 거절 #F4F4F4 바탕 #DB1A1D 글 보통 굵기 / 실행 #000 바탕 #FFF 글 굵게 17
  *   서버 브라우저 카드 [열기]   검정 알약 42 · 가로 꽉 · 흰 굵은 글 16
- *   둘러보기 칩      알약 32 · #F4F4F4 바탕 · #000 글 15 굵기 600
+ *   둘러보기 칩      알약 32 · #F4F4F4 바탕 · #000 글 15 굵기 500(앱 코드 typeCapsuleLabel medium)
  * 우리에게만 있는 카드(사업계획서 만들기 · 결과물 · 값 요약 · 서류 · 본인확인 · 다시 들어왔을 때 줄)와 보기 칩도 이 셋만 쓴다 — 파란 그라데이션 주 단추 · 흰 테두리 단추 · 점선 칩은 대화 안에 없다.
  * '사업계획서 만들기' 카드는 승인 카드 부품 그대로다(흰 카드 r28 · 제목 · 이름–값 · 끝 줄 '상태' · [취소] 왼쪽 / 동사 한 단어 오른쪽 · 질문은 카드 다음 말풍선).
  * 실제 계산된 값(getComputedStyle)은 scripts/ui-rules.mjs ⑰ 가 확인 화면 /dev/talk-cards 에서 본다. 여기는 크롬 없이 소스로 본다.
@@ -95,22 +95,22 @@ async function main() {
     const cards = code(read("app/plan/talk/TalkCards.tsx"));
     const result = part(cards, "ResultCard");
     assert.match(result, /className=\{styles\.card\} data-talk-card="result" data-row/, "결과물 카드 틀은 그대로(아이콘 · 제목 · 한 줄)");
-    assert.match(result, /<TalkPill onClick=\{\(\) => onOpen\(\{ title, href \}\)\}>열기<\/TalkPill>/, "결과물 카드 단추 = 잰 [열기]");
+    assert.match(result, /<TalkPill (?:\{\.\.\.\(what === "files" \? \{ href \} : \{ onClick: \(\) => onOpen\(\{ title, href \}\) \}\)\}|onClick=\{\(\) => onOpen\(\{ title, href \}\)\})>열기<\/TalkPill>/, "결과물 카드 단추 = 잰 [열기]");
     assert.match(part(cards, "ValuesCard"), /<TalkPill /, "값 요약 카드 단추 = 잰 알약");
     assert.match(code(read("components/agent-identity-card.tsx")), /<TalkPill type="submit"/, "본인확인 카드 단추 = 잰 알약");
     assert.match(code(read("app/plan/talk/Talk.tsx")), /<TalkPill onClick=\{\(\) => send\(resume\.say\)\}>/, "다시 들어왔을 때 줄 단추 = 잰 알약");
     for (const path of ["app/plan/talk/TalkCards.tsx", "components/agent-identity-card.tsx", "app/plan/talk/Talk.tsx"]) assert.ok(!/<TalkPill[^>]*(tone|size)=/.test(code(read(path)).replace(/<TalkPill tone="no" size="half"|<TalkPill size="half"/g, "")), `${path}: 단추 하나짜리는 기본(검정 · 가로 꽉)`);
   });
 
-  await rule("5) 보기 칩 · '이어서 해 줘' 칩 = 둘러보기 칩 실측(알약 32 · #F4F4F4 · #000 · 15 · 600) — 흰 테두리 · 점선 칩이 없다", () => {
+  await rule("5) 보기 칩 · '이어서 해 줘' 칩 = 둘러보기 칩 실측(알약 32 · #F4F4F4 · #000 · 15 · 500) — 흰 테두리 · 점선 칩이 없다", () => {
     const talkCss = css("app/plan/talk/talk.module.css");
     const chip = block(talkCss, ".chip");
     has(chip, "height", /32px/, "칩 32"); has(chip, "border-radius", /999px/, "알약"); has(chip, "background", /#f4f4f4/, "#F4F4F4"); has(chip, "color", /#000000/, "#000");
-    has(chip, "font-size", /15px/, "15"); has(chip, "font-weight", /600/, "굵기 600"); has(chip, "border", /0/, "테두리 없음");
+    has(chip, "font-size", /15px/, "15"); has(chip, "font-weight", /500/, "굵기 500"); has(chip, "border", /0/, "테두리 없음");
     assert.ok(!/\.chip\[data-ghost\]/.test(talkCss), "점선 칩(모르겠어요)이 따로 없다");
     const explore = css("app/plan/explore/explore.module.css");
     const measured = block(explore, ".chip");
-    for (const value of ["height: 32px", "border-radius: 999px", "font-size: 15px", "font-weight: 600"]) assert.ok(measured.includes(value), `둘러보기 칩(실측)에 ${value}`);
+    for (const value of ["height: 32px", "border-radius: 999px", "font-size: 15px", "font-weight: 500"]) assert.ok(measured.includes(value), `둘러보기 칩(실측)에 ${value}`);
     assert.ok(!/data-ghost/.test(code(read("app/plan/talk/Talk.tsx"))), "Talk 가 점선 칩 표시를 붙이지 않는다");
   });
 

@@ -28,7 +28,8 @@ export const JOURNEY_SMS_TEXT: Record<JourneyStage, string> = {
   homepage: "[오늘창업] 홈페이지 공개 완료! 다음은 시작 준비 oneulstart.com/plan",
   launch: "[오늘창업] 시작 준비 완료! 이제 유지보수 단계예요 oneulstart.com/plan",
 };
-export const JOURNEY_SEND_HOUR_KST = 8, JOURNEY_STOP_HOUR_KST = 21;
+export { JOURNEY_SEND_HOUR_KST, JOURNEY_STOP_HOUR_KST, inJourneySendWindow } from "./quiet-hours";
+import { inJourneySendWindow } from "./quiet-hours";
 
 /** 이 사업이 지금까지 지난 단계 — 예시 사업은 없다 */
 export function reachedJourneyStages(plan: Plan, homepagePublished: boolean): JourneyStage[] {
@@ -40,9 +41,7 @@ export function reachedJourneyStages(plan: Plan, homepagePublished: boolean): Jo
   if (launchProgress(plan, homepagePublished ? "published" : null) === "done") reached.push("launch");
   return reached;
 }
-const kstHour = (now: number) => new Date(now + 9 * 60 * 60_000).getUTCHours();
 const kstDay = (time: number) => new Date(time + 9 * 60 * 60_000).toISOString().slice(0, 10);
-export const inJourneySendWindow = (now: number) => { const hour = kstHour(now); return hour >= JOURNEY_SEND_HOUR_KST && hour < JOURNEY_STOP_HOUR_KST; };
 
 /* ── 발송 기록 저장 — journey_notifications, 없으면 프로세스 메모리(데모 · 테스트) ── */
 export type JourneyRow = { planId: string; stage: string; status: "processing" | "sent" | "failed" | "skipped"; sentAt: string | null };

@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ChevronRight, ArrowUp, FolderOpen, MoreHorizontal, Plus, Search } from "lucide-react";
+import { AlertCircle, BellOff, ChevronRight, ArrowUp, FolderOpen, MoreHorizontal, Plus, Search } from "lucide-react";
+import { useRoomMutes } from "./use-room-mutes";
 import { hydrateFromServer, lastHydrationFailed, setActivePlan, deletePlan, renamePlan, loadState, isSamplePlan, readAuthFlag, type Plan, type PlanState } from "../../lib/plan-builder/plan-store";
 import { businessHubState, planOpenHref } from "../../lib/plan-builder/business-hub";
 import { isUnnamedBusiness, planDisplayName } from "../../lib/plan-builder/business-name";
@@ -98,6 +99,8 @@ export default function PlanList() {
   const [renameError, setRenameError] = useState("");
   /* 삭제처럼 화면에서 사라지는 일을 짧게 알린다(role=status) */
   const [notice, setNotice] = useState("");
+  /* 사업(대화)별 알림 끄기(lib/talk/room-mute.ts) — 스위치 + 운영자일 때만 값이 온다(아니면 null → 줄 · 메뉴 없음). 훅이라 먼저 돌려보내는 줄보다 위에 */
+  const mutes = useRoomMutes();
   const retry = useRef<() => void>(() => {});
   useEffect(() => {
     let alive = true;
@@ -189,7 +192,7 @@ export default function PlanList() {
       <span className={home.meta}>
         <span className={home.metaText}>
           <strong className={mine.title}>{planDisplayName(p)}</strong>
-          <span className={mine.meta}><time dateTime={p.updatedAt}>{editedAgo(p.updatedAt)}</time><StageBadge plan={p} status={status} className={home.metaStage} /></span>
+          <span className={mine.meta}><time dateTime={p.updatedAt}>{editedAgo(p.updatedAt)}</time><StageBadge plan={p} status={status} className={home.metaStage} />{mutes?.muted.includes(p.id) && <span className={mine.muted} data-room-muted={p.id}><BellOff aria-hidden="true" />알림 꺼짐</span>}</span>
         </span>
       </span>
     </Link>
@@ -203,7 +206,7 @@ export default function PlanList() {
       const menu = event.currentTarget as HTMLDetailsElement;
       if (event.key !== "Escape" || !menu.open) return;
       event.preventDefault(); menu.open = false; menu.querySelector("summary")?.focus();
-    }}><summary aria-label={`${display} 관리`} data-plan-menu={p.id}><MoreHorizontal size={20} /></summary><div><button onClick={() => {setEditing(p.id);setName(isUnnamedBusiness(p.title) ? "" : p.title);setNotice("");setRenameError("");}}>이름 변경</button><button onClick={() => remove(p.id,display)}>삭제</button></div></details>}
+    }}><summary aria-label={`${display} 관리`} data-plan-menu={p.id}><MoreHorizontal size={20} /></summary><div><button onClick={() => {setEditing(p.id);setName(isUnnamedBusiness(p.title) ? "" : p.title);setNotice("");setRenameError("");}}>이름 변경</button>{mutes && <button data-room-mute={p.id} onClick={() => { void mutes.toggle(p.id).then(setNotice); }}>{mutes.muted.includes(p.id) ? "알림 켜기" : "알림 끄기"}</button>}<button onClick={() => remove(p.id,display)}>삭제</button></div></details>}
   </article>; };
 
   /* 목록 로딩은 목록 카드 안에서 — 화면 한가운데 떠 있으면 인사말·입력칸 위에 겹쳐 무엇이 로딩 중인지 알 수 없었다(2026-11-02 사장님) */

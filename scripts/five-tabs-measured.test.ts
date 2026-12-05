@@ -87,12 +87,14 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     assert.ok(!/supabase|fetch\(/.test(read("lib/people/store.ts")), "운영 DB · 서버에 올리지 않는다");
   });
 
-  await rule("2-5 사람 화면 값 — 회색 바탕 · 제목 22 · 파란 글 · 검색 46 · 카드 r21 사이 12 · 묶음 머리 48 · 사람 줄 56 · 얼굴 40 · 빈 상태 카드", () => {
+  await rule("2-5 사람 화면 값 — 회색 바탕 · 제목 22 · 사람 추가 = 머리줄 원(2-1) · 검색 46 · 카드 r21 사이 12 · 묶음 머리 48 · 사람 줄 56 · 얼굴 40 · 빈 상태 카드", () => {
     const css = read("app/plan/people/people.module.css"), view = read("app/plan/people/People.tsx");
     const P = M.people;
-    assert.match(view, new RegExp(`background="${P.background}"`), "틀 바탕(위 흐림도) #F7F7F7");
+    // 틀 바탕(위 흐림 · 앱 상태 표시줄 · 홈 막대 자리도) — 회색 tone 의 값이 실측과 같은지는 scripts/screen-backdrop.test.ts
+    assert.match(view, /<TalkSideScreen [^>]*tone="gray"/, `틀 바탕(위 흐림도) ${P.background}`);
     const title = decl(css, ".title"); assert.equal(title["font-size"], px(M.pageTitle.size)); assert.equal(title["font-weight"], String(M.pageTitle.weight));
-    assert.equal(hex(decl(css, ".action").color), hex(P.action));
+    // 사람 추가 = 머리줄 오른쪽 원(2-1 · 12-2). 참고 앱 제목 줄 파란 글(P.action)은 '새 묶음' — 우리에게 없는 기능이라 두지 않는다(scripts/measured-values-4.test.ts)
+    assert.match(view, /action=\{\{ label: "사람 추가"/, "머리줄 사람 추가 원");
     const search = decl(css, ".search"); assert.equal(search.height, px(P.search)); assert.equal(hex(search.background), hex(P.searchBackground)); assert.equal(search["border-radius"], px(P.search / 2));
     const card = decl(css, ".card"); assert.equal(hex(card.background), hex(P.card)); assert.equal(card["border-radius"], px(P.cardRadius)); assert.equal(card.padding, `0 ${px(P.cardInset)}`);
     assert.equal(decl(css, ".list").gap, px(P.cardGap));

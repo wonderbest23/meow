@@ -38,7 +38,7 @@ suites.push("schema-readiness");
 suites.push("launch-scope");
 suites.push("synthetic-preview");
 suites.push("business-design");
-suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-connect-run", "agent-offices", "agent-identity");
+suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
 suites.push("consult-reply", "homepage-design-carry");
@@ -64,6 +64,7 @@ suites.push("landing-layout-seo-s3");
 suites.push("font-scale-s1");
 suites.push("plan-quality-q2");
 suites.push("plan-quality-q3");
+suites.push("measured-values-6");
 suites.push("plan-quality-q4");
 suites.push("plan-quality-q5");
 suites.push("plan-quality-q6");
@@ -96,36 +97,90 @@ suites.push("budget-open-range");
 suites.push("food-sector-guess");
 suites.push("guess-refit");
 suites.push("rule-chip-roundtrip");
+suites.push("ui-rules-folder");
 suites.push("talk-engine", "talk-screen", "talk-no-questionnaire");
 suites.push("talk-history");
 suites.push("talk-memory");
+suites.push("talk-plan-optional");
 suites.push("approval-card");
 suites.push("talk-cards", "talk-card-parts");
 suites.push("voice-core", "talk-voice-phone");
-suites.push("notify-work", "notify-work-wired");
+suites.push("voice-call-screen", "room-mute");
+suites.push("talk-builtin-tools");
+suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
+suites.push("usage-period");
+suites.push("talk-daily-limit"); // 대화 하루 한도 — 새벽 4시 창 · 꼭 N 번 · 띠 단추 · 새 표 하나(TALK_DAILY_LIMIT_ENABLED 기본 꺼짐)
+suites.push("measured-values-2"); // 내 설정 · AI 동의 실측 값(14 X-09 · X-17 · Y-42)
 suites.push("explore-showcase", "explore-crowdfund");
+suites.push("measured-values-4"); // 로그인 안내 · 사람 탭 실측 값(14 X-20 · X-21 · Y-47 · Y-55)
 suites.push("work-parts");
 suites.push("talk-explore-start", "talk-work-tool");
 suites.push("agent-general", "talk-general", "talk-flow", "talk-send");
 suites.push("talk-frame-measured", "five-tabs-measured", "person-profile");
 suites.push("talk-compare-card");
+suites.push("talk-extras");
+suites.push("status-words"); // 상태 한 줄 = 참고 앱 실측 다섯 가지(명세 16)
+suites.push("talk-frame-measured", "five-tabs-measured");
+suites.push("bidi-names");
+suites.push("measured-values");
+suites.push("talk-cards-rest");
 suites.push("agent-autonomy");
+suites.push("connection-settings", "account-protection");
 suites.push("agent-handover");
 suites.push("agent-live-input");
 suites.push("agent-trackpad");
 suites.push("agent-live-frames");
+suites.push("measured-values-5"); // 사업 구경 실측 값(14 X-14 · X-15 · X-16)
 suites.push("agent-live-rtc");
 suites.push("agent-payment-guard");
 suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("talk-entry");
+suites.push("connect-mcp");
+suites.push("app-push", "phone-vault", "push-shared-table", "app-device", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
+suites.push("portal-tokens"); // 포털 화면은 색 토큰을 입는다(앱 알림 묻기 화면이 투명하게 떴던 일)
+suites.push("app-push", "phone-vault", "push-shared-table", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
+suites.push("push-room-fields");
+suites.push("phone-vault-transfer");
+suites.push("alerts-off-notice", "vault-access-line");
 suites.push("no-competitor-name");
+// 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(lib/client/screen-backdrop.ts)
+suites.push("screen-backdrop");
+suites.push("talk-error-shape");
+suites.push("talk-reply-style");
 suites.push("talk-schedules", "talk-offers", "web-push");
+suites.push("artifacts", "artifacts-archive");
+suites.push("account-security");
+suites.push("app-prefs");
+suites.push("explore-reference-board");
+suites.push("character");
+suites.push("social");
 suites.push("artifacts");
 suites.push("blocked-site-fallback");
 suites.push("compare-tasks");
 suites.push("migration-uniqueness");
+suites.push("device-browser");
+suites.push("talk-request-card");
+suites.push("agent-session-ready");
+suites.push("talk-live-events");
+suites.push("talk-handoff");
+suites.push("entry-gate");
+suites.push("play-stats");
+// 앱 자동 시험 장치(scripts/app-e2e/run.sh)의 규칙 — 아이폰 · 안드로이드 같은 단계, 결과 표, 시험 빌드는 복사본만 · 내려받기 없음
+suites.push("app-e2e");
+suites.push("talk-stream");
+suites.push("talk-finish");
+suites.push("talk-web-search");
+suites.push("intro-site-measured");
+suites.push("web-app-only");
+suites.push("vault-info");
+suites.push("connect-apps");
+suites.push("agent-vault-login");
+suites.push("no-secrets"); // 민감값 검사는 시각 숫자에 낀 우연 일치로 떨어지지 않는다(scripts/lib/no-secrets.ts)
+suites.push("retention-purge");
+suites.push("erase-rows");
+suites.push("talk-seq");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 let failures = 0;

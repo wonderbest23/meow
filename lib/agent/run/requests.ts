@@ -1,5 +1,7 @@
 import type { HandoffReason } from "../types";
+import { scopeHost } from "../vault-login/scope";
 import { cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb, type ApprovalPair } from "./approval";
+import { answerAction, cleanAnswerItem, cleanOptionLook, cleanRequestExtras, OTHER_KIND, type AnswerItem, type RequestCardExtras, type RequestOptionLook } from "./request-card";
 
 /*
  * 승인 요청 카드 — 에이전트가 손님에게 넘기는 일은 모두 이 한 틀이다(로그인 · 인증번호 · 화면 넘겨받기 · 되돌리기 어려운 행동 승인 · 선택지).
@@ -20,16 +22,17 @@ import { cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb, type Approval
  *   value    비밀번호 · 카드 번호 · 주민등록번호처럼 생긴 글은 받지 않는다(cleanAnswer 가 답 전체를 버린다 — 어디에도 남기지 않는다)
  * 이 파일은 손님이 넘겨받아 한 입력을 모른다(기록하지 않는다). 카드의 글에는 금고 값이 들어가지 않는다.
  */
-export type RequestKind = "login" | "otp" | "browser" | "approve" | "choice";
+/** other — 참고 앱 카드 종류 가운데 표에 없는 것(스위치 켰을 때 cleanRequest 만 만든다 · "질문 한 줄 + 닫기") — request-card.ts */
+export type RequestKind = "login" | "otp" | "browser" | "approve" | "choice" | typeof OTHER_KIND;
 export const REQUEST_KINDS: readonly RequestKind[] = ["login", "otp", "browser", "approve", "choice"];
 export type RequestStatus = "pending" | "answered" | "dismissed" | "superseded" | "expired";
 export const REQUEST_STATUSES: readonly RequestStatus[] = ["pending", "answered", "dismissed", "superseded", "expired"];
-export type RequestOption = { id: string; label: string };
+export type RequestOption = { id: string; label: string } & RequestOptionLook;
 export type RequestAction = "done" | "approve" | "decline" | "choose" | "dismiss";
 export const REQUEST_ACTIONS: readonly RequestAction[] = ["done", "approve", "decline", "choose", "dismiss"];
 
 /** 답 한 모양 — optionIds 는 여러 개 고르는 보기를 위한 자리(지금 카드는 하나만 고른다) */
-export type RequestAnswer = { action: RequestAction; optionId?: string; optionIds?: string[]; value?: string };
+export type RequestAnswer = { action: RequestAction; optionId?: string; optionIds?: string[]; value?: string; /** 통화 중에 한 답 */ inCall?: boolean; /** 목록 항목을 고른 답 */ item?: AnswerItem };
 
 export type AgentRequest = {
   id: string;
@@ -56,16 +59,18 @@ export type AgentRequest = {
   verb?: string;
   /** approve: 화면에 채워진 칸의 이름–값(민감한 칸 · 값은 뺀 것 — approval.ts approvalPairs) */
   pairs?: ApprovalPair[];
+  /** login: 금고형 로그인 카드로 받는다 — 그 사이트(호스트). 손님이 카드에 넣은 값은 이 장부를 지나지 않고 금고로 간다(lib/agent/vault-login) */
+  vault?: string;
   closedAt?: number;
-};
-export type RequestSpec = Pick<AgentRequest, "kind" | "reason" | "message"> & Partial<Pick<AgentRequest, "screen" | "app" | "offerSave" | "retry" | "site" | "verb" | "pairs">> & { /** 보기의 글 — 번호(id)는 장부가 붙인다 */ options?: readonly string[] };
+} & RequestCardExtras;
+export type RequestSpec = Pick<AgentRequest, "kind" | "reason" | "message"> & Partial<Pick<AgentRequest, "screen" | "app" | "offerSave" | "retry" | "site" | "verb" | "pairs" | "vault">> & Omit<RequestCardExtras, "rawKind" | "rich"> & { /** 보기의 글 — 번호(id)는 장부가 붙인다 */ options?: readonly string[] };
 
 /** 종류마다 받는 답 — 표에 없는 답은 버린다 */
 const ACCEPTS: Record<RequestKind, ReadonlyArray<RequestAction>> = {
-  login: ["done", "dismiss"], otp: ["done", "dismiss"], browser: ["done", "dismiss"], approve: ["approve", "decline", "dismiss"], choice: ["choose", "dismiss"],
+  login: ["done", "dismiss"], otp: ["done", "dismiss"], browser: ["done", "dismiss"], approve: ["approve", "decline", "dismiss"], choice: ["choose", "dismiss"], other: ["dismiss"],
 };
 /** 종류마다 손님이 화면을 만져야 하는가(기본값) — login 은 앱 승인이면 false 로 바꿔 연다 */
-const SCREEN: Record<RequestKind, boolean> = { login: true, otp: true, browser: true, approve: false, choice: false };
+const SCREEN: Record<RequestKind, boolean> = { login: true, otp: true, browser: true, approve: false, choice: false, other: false };
 
 /** 개인 식별 번호 · 비밀번호처럼 생긴 글 — 답의 value 로 받지 않는다 */
 export function secretLooking(text: string): boolean {
@@ -73,9 +78,11 @@ export function secretLooking(text: string): boolean {
   return /\d{6}-?[1-8]\d{6}/.test(text) || /^\d{9,19}$/.test(digits) || /비밀\s*번호|패스워드|password|passwd|주민\s*(등록)?\s*번호|카드\s*번호|cvc|cvv/i.test(text) || (/^\S{8,}$/.test(text) && /[A-Za-z]/.test(text) && /\d/.test(text) && /[^A-Za-z0-9가-힣]/.test(text));
 }
 
-export function answerFits(request: Pick<AgentRequest, "kind" | "options">, answer: RequestAnswer): boolean {
+export function answerFits(request: Pick<AgentRequest, "kind" | "options" | "multiple">, answer: RequestAnswer): boolean {
   if (!ACCEPTS[request.kind].includes(answer.action)) return false;
   if (answer.action !== "choose") return true;
+  // 여러 개 고르기 — multiple 카드에서만, 모두 보기 안의 번호
+  if (answer.optionIds !== undefined) return request.multiple === true && answer.optionIds.length > 0 && answer.optionIds.every((id) => (request.options ?? []).some((option) => option.id === id));
   if (answer.optionId !== undefined) return (request.options ?? []).some((option) => option.id === answer.optionId);
   return typeof answer.value === "string" && answer.value.trim().length > 0;
 }
@@ -85,33 +92,41 @@ export const chosenLabel = (request: Pick<AgentRequest, "options">, answer: Requ
 /** 바깥(기기 · 대화 AI)에서 온 답 — 모양이 맞는 것만. 비밀번호 · 카드 · 주민등록번호처럼 생긴 value 가 있으면 답 전체를 버린다 */
 export function cleanAnswer(raw: unknown): RequestAnswer | null {
   const input = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  const action = REQUEST_ACTIONS.find((item) => item === input.action);
+  const action = REQUEST_ACTIONS.find((item) => item === answerAction(input.action));
   if (!action) return null;
   const id = (value: unknown): value is string => typeof value === "string" && /^[a-z0-9-]{1,20}$/.test(value);
   if (input.optionId !== undefined && !id(input.optionId)) return null;
   if (input.optionIds !== undefined && !(Array.isArray(input.optionIds) && input.optionIds.length <= 6 && input.optionIds.every(id))) return null;
   if (input.value !== undefined && (typeof input.value !== "string" || input.value.length > 80 || secretLooking(input.value))) return null;
   const value = typeof input.value === "string" ? input.value.replace(/\s+/g, " ").trim() : "";
-  return { action, ...(id(input.optionId) ? { optionId: input.optionId } : {}), ...(Array.isArray(input.optionIds) ? { optionIds: input.optionIds as string[] } : {}), ...(value ? { value } : {}) };
+  const item = cleanAnswerItem(input.item);
+  if (item && secretLooking(item.name)) return null;
+  return { action, ...(id(input.optionId) ? { optionId: input.optionId } : {}), ...(Array.isArray(input.optionIds) ? { optionIds: input.optionIds as string[] } : {}), ...(value ? { value } : {}), ...(input.inCall === true ? { inCall: true } : {}), ...(item ? { item } : {}) };
 }
 
-const cleanOptions = (raw: unknown): RequestOption[] => (Array.isArray(raw) ? raw : []).flatMap((item) => { const option = (item ?? {}) as Record<string, unknown>; return typeof option.id === "string" && /^[a-z0-9-]{1,20}$/.test(option.id) && typeof option.label === "string" && option.label ? [{ id: option.id, label: option.label.slice(0, 80) }] : []; }).slice(0, 6);
+const cleanOptions = (raw: unknown, rich = false): RequestOption[] => (Array.isArray(raw) ? raw : []).flatMap((item) => { const option = (item ?? {}) as Record<string, unknown>; return typeof option.id === "string" && /^[a-z0-9-]{1,20}$/.test(option.id) && typeof option.label === "string" && option.label ? [{ id: option.id, label: option.label.slice(0, 80), ...(rich ? cleanOptionLook(option) : {}) }] : []; }).slice(0, 6);
 
-/** 손님 화면에 보낼 때 — 아는 칸만, 글 길이 제한(작업 서버가 다른 것을 실어 보내도 넘기지 않는다) */
-export function cleanRequest(raw: unknown): AgentRequest | null {
+/**
+ * 손님 화면에 보낼 때 — 아는 칸만, 글 길이 제한(작업 서버가 다른 것을 실어 보내도 넘기지 않는다).
+ * rich(스위치 AGENT_REQUEST_CARD_ENABLED — request-card.ts)일 때만 넓힌 칸(추천 · 여러 개 · 아이콘 · 서비스 · 제목 · 답한 뒤 말)을 넘기고, 표에 없는 kind 를 other(질문 + 닫기)로 남긴다
+ */
+export function cleanRequest(raw: unknown, rich = false): AgentRequest | null {
   const input = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
   if (!input || typeof input.id !== "string" || !/^req-\d{1,6}$/.test(input.id)) return null;
-  const kind = REQUEST_KINDS.find((item) => item === input.kind), status = REQUEST_STATUSES.find((item) => item === input.status);
+  const known = REQUEST_KINDS.find((item) => item === input.kind);
+  const kind: RequestKind | undefined = known ?? (rich && typeof input.kind === "string" && /^[a-z_]{1,30}$/.test(input.kind) ? OTHER_KIND : undefined), status = REQUEST_STATUSES.find((item) => item === input.status);
   const reason = (["login", "captcha", "payment", "submit", "confirm"] as const).find((item) => item === input.reason);
   if (!kind || !status || !reason) return null;
-  const options = cleanOptions(input.options);
+  const options = kind === OTHER_KIND ? [] : cleanOptions(input.options, rich);
+  const extras = rich ? cleanRequestExtras({ ...input, ...(kind === OTHER_KIND ? { rawKind: input.kind } : {}) }, options.length, status) : {};
   // 승인 카드의 자료(사이트 · 동사 · 이름–값) — 작업 서버가 걸러 보냈어도 여기서 한 번 더 거른다(민감한 값은 손님 화면으로도 가지 않는다)
   const site = kind === "approve" ? cleanApprovalSite(input.site) : undefined, verb = kind === "approve" ? cleanApprovalVerb(input.verb) : undefined, pairs = kind === "approve" ? cleanApprovalPairs(input.pairs) : [];
   return {
     id: input.id, kind, status, reason, message: String(input.message ?? "").slice(0, 300), since: Number(input.since) || 0, screen: input.screen === true,
     ...(options.length ? { options } : {}), ...(typeof input.app === "string" ? { app: input.app.slice(0, 20) } : {}), ...(input.offerSave === true ? { offerSave: true } : {}), ...(input.retry === true ? { retry: true } : {}),
     ...(site ? { site } : {}), ...(verb ? { verb } : {}), ...(pairs.length ? { pairs } : {}),
-    ...(typeof input.closedAt === "number" ? { closedAt: input.closedAt } : {}),
+    ...(kind === "login" && typeof input.vault === "string" && scopeHost(input.vault) ? { vault: scopeHost(input.vault) } : {}),
+    ...(typeof input.closedAt === "number" ? { closedAt: input.closedAt } : {}), ...extras,
   };
 }
 
@@ -129,7 +144,10 @@ export class RequestBook {
       id: `req-${++this.seq}`, kind: spec.kind, status: "pending", reason: spec.reason, message: spec.message, since: at, screen: spec.screen ?? SCREEN[spec.kind],
       // approve 는 [승인, 거절] 두 단추(id 가 곧 답) · choice 는 보기마다 번호
       ...(spec.options?.length ? { options: spec.options.slice(0, 6).map((label, index) => ({ id: spec.kind === "approve" ? (index === 0 ? "approve" : "decline") : `o${index + 1}`, label })) } : {}), ...(spec.app ? { app: spec.app } : {}), ...(spec.offerSave ? { offerSave: true } : {}), ...(spec.retry ? { retry: true } : {}),
+      ...(spec.kind === "login" && spec.vault ? { vault: spec.vault } : {}),
       ...(spec.kind === "approve" && spec.site ? { site: spec.site } : {}), ...(spec.kind === "approve" && spec.verb ? { verb: spec.verb } : {}), ...(spec.kind === "approve" && spec.pairs?.length ? { pairs: spec.pairs.map((pair) => ({ ...pair })) } : {}),
+      // 넓힌 칸(request-card.ts — 작업 서버의 스위치가 켜졌을 때만 runner.ts 가 싣는다)
+      ...(spec.recommended !== undefined ? { recommended: spec.recommended } : {}), ...(spec.multiple ? { multiple: true } : {}), ...(spec.service ? { service: spec.service } : {}), ...(spec.username ? { username: spec.username } : {}), ...(spec.password ? { password: true } : {}), ...(spec.title ? { title: spec.title } : {}), ...(spec.answerMessage ? { answerMessage: spec.answerMessage } : {}),
     };
     this.items.push(request);
     return request;

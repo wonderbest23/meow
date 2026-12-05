@@ -88,8 +88,9 @@ await check("2) 자료 거르기 — 길이 · https 주소만 · 상한 · 줄�
     { ...SAMPLE.items[0], url: "https://user:pw@shop.example/p/9" },
     { ...SAMPLE.items[0], name: "줄\n바꿈 이름" },
   ] })!;
-  assert.equal(bad.items.length, 1, "https 가 아닌 주소 · 그림, 사용자 정보가 든 주소는 버린다");
-  assert.equal(bad.items[0].name, "줄 바꿈 이름", "줄바꿈은 띄어쓰기 하나로");
+  assert.equal(bad.items.length, 2, "https 가 아닌 주소 · 사용자 정보가 든 주소는 줄을 버린다");
+  assert.equal(bad.items[0].image, undefined, "https 가 아닌 그림은 버리고 줄은 사진 없이 남는다(번호 이모지 칸)");
+  assert.equal(bad.items[1].name, "줄 바꿈 이름", "줄바꿈은 띄어쓰기 하나로");
   const many = cleanCompare({ ...SAMPLE, rows: Array.from({ length: 30 }, (_, i) => ({ name: `상품 ${i}`, value: `${i}원` })), items: Array.from({ length: 30 }, () => SAMPLE.items[0]) })!;
   assert.equal(many.rows.length, COMPARE_LIMITS.rows, "표 줄 상한"); assert.equal(many.items.length, COMPARE_LIMITS.items, "상품 줄 상한");
   const long = cleanCompare({ ...SAMPLE, title: "가".repeat(500) })!;
@@ -135,7 +136,7 @@ await check("5) 화면 연결 · 링크 안전", async () => {
   assert.deepEqual(COMPARE_KEYCAPS.slice(0, 3), ["1️⃣", "2️⃣", "3️⃣"], "상품 이름 앞 번호 이모지");
   assert.match(read("lib/talk/protocol.ts"), /kind: "compare"; id: string; title: string; line: string; compare: TalkCompare/, "카드 종류");
   const talk = read("app/plan/talk/Talk.tsx");
-  const first = talk.indexOf("filter(cardBeforeWords).map(cardView)"), words = talk.indexOf("aiBubbles(plainText(", first), rest = talk.indexOf("!cardBeforeWords(card)", words);
+  const first = talk.indexOf("filter(cardBeforeWords).map(cardView)"), words = Math.max(talk.indexOf("aiBubbles(plainText(", first), talk.indexOf("talkBubbles(", first)), rest = talk.indexOf("!cardBeforeWords(card)", words);
   assert.ok(first > 0 && words > first && rest > words, "같은 AI 차례 안에서 비교 카드가 말보다 먼저, 다른 카드는 말 뒤(참고 앱 순서)");
   const { cardBeforeWords, compareCard } = await import("../lib/talk/compare");
   assert.equal(cardBeforeWords(compareCard(SAMPLE, "c")!), true);

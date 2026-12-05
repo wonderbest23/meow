@@ -11,12 +11,16 @@ import type { ConnectionRow } from "../../../lib/agent/connections-service";
 import { agentBoardHref } from "../../../lib/agent/links";
 import { AgentFrame, AgentLoading } from "./AgentFrame";
 import styles from "./agent.module.css";
+import { PhoneVaultLine } from "../../../components/phone-vault-sheet";
+import { VaultAccessLine } from "../../../components/vault-access-line";
 
 /*
  * 앱 · 서비스 연결 — 한 줄에 이름 + 한 줄 설명 + 오른쪽 상태 하나.
  *   연결됨      ✓ 연결됨 — 줄을 누르면 연결한 날 · 마지막으로 쓴 날과 [연결 끊기]
  *   연결 가능   [연결] — 누르면 화면 전체 팝업에서 직접 로그인(components/agent-connect.tsx). 닫아도 작은 카드가 줄 아래에 남는다
  *   그 밖       '준비 중'(아직 열지 않은 서비스 · 기능이 꺼져 있거나 운영자 계정이 아님) · '쓸 때마다 인증'(로그인 상태를 저장하지 않는 정부 사이트) · '연결 불가'(자동 브라우저를 막는 사이트 — 까닭 한 줄)
+ * 그다음 줄: 서버 금고 접근(active · partial · none · off · 가장 이른 만료 — components/vault-access-line.tsx, 작업표 03-L159, 스위치 AGENT_VAULT_ACCESS_ENABLED)
+ * 맨 위 줄: 휴대폰 금고(켜짐 · 꺼짐 · 서버 금고) — 누르면 설정 시트(components/phone-vault-sheet.tsx — 실행판 화면 규칙(agent-board)과 따로 쓰는 공용 시트, 스위치가 꺼져 있으면 없음)
  * 목록과 상태는 서버가 준다(/api/agent/connections — lib/agent/connections-service.ts). 화면은 주소 · 판별 규칙을 모른다.
  */
 export const CONNECTIONS_TITLE = "앱 · 서비스 연결";
@@ -29,7 +33,9 @@ export function connectedLine(row: Pick<ConnectionRow, "connectedAt" | "lastUsed
 }
 
 export default function AgentConnections() {
-  const planId = useSearchParams().get("planId");
+  const params = useSearchParams();
+  const planId = params.get("planId");
+  const transferId = params.get("vault") === "transfer" ? params.get("id") : null;
   const { list, failed, reload, disconnect: cut } = useConnections();
   const run = useConnectRun(() => void reload());
   const [category, setCategory] = useState<ConnectionCategory | "all">("all");
@@ -51,6 +57,8 @@ export default function AgentConnections() {
 
   return <AgentFrame title={CONNECTIONS_TITLE} backHref={backHref}>
     <div className={styles.scroll}><div className={styles.content}>
+      <PhoneVaultLine transferId={transferId} />
+      <VaultAccessLine />
       <p className={styles.lead}>한 번만 직접 로그인하면 다음부터는 로그인 없이 이어서 해요. 비밀번호는 저장하지 않아요.</p>
       {failed && !list ? <p className={styles.note} role="alert">목록을 불러오지 못했어요. 잠시 후 다시 열어 주세요.</p> : <>
         <div className={styles.chips} role="group" aria-label="분류">

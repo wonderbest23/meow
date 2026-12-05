@@ -234,8 +234,8 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   for (const path of readdirSync(new URL("../app/api/agent", import.meta.url), { recursive: true }).map(String).filter((name) => name.endsWith("route.ts"))) {
     const source = uncomment(read(`../app/api/agent/${path}`));
     assert.doesNotMatch(source, /process\.env|AGENT_RUNNER|requireGuestIdentity|console\./, `${path}: 문 걸기는 lib/agent/remote 한 곳에서 — 손님 쿠키로는 열지 않는다`);
-    // 금고 API 는 서버끼리의 길이다 — 손님 로그인이 아니라 머리글 x-agent-key 로 잠근다(규칙은 scripts/agent-vault-api.test.ts)
-    if (path.startsWith("vault/")) { assert.match(source, /key: request\.headers\.get\(AGENT_KEY_HEADER\)/, `${path}: 서버끼리 열쇠로 잠근다`); assert.match(source, /vaultApi\(/); assert.doesNotMatch(source, /agentIdentity|getAuthenticatedUser/, `${path}: 손님 로그인으로 열지 않는다`); continue; }
+    // 금고 API · 사용 기록은 서버끼리의 길이다 — 손님 로그인이 아니라 머리글 x-agent-key 로 잠근다(규칙은 scripts/agent-vault-api.test.ts · agent-vault-log.test.ts)
+    if (path.startsWith("vault/")) { assert.match(source, /key: request\.headers\.get\(AGENT_KEY_HEADER\)/, `${path}: 서버끼리 열쇠로 잠근다`); assert.match(source, /vault(?:Log)?Api\(/, `${path}: 금고 API · 사용 기록 길 한 곳`); assert.doesNotMatch(source, /agentIdentity|getAuthenticatedUser/, `${path}: 손님 로그인으로 열지 않는다`); continue; }
     // 작업 상태 알림도 서버끼리의 길이다 — 작업 서버만 부른다(머리글 x-agent-key · 규칙은 scripts/notify-work-wired.test.ts)
     if (path.replace(/\\/g, "/").endsWith("/event/route.ts")) { assert.match(source, /key: request\.headers\.get\(AGENT_KEY_HEADER\)/, `${path}: 서버끼리 열쇠로 잠근다`); assert.match(source, /handleRunEvent\(/); assert.doesNotMatch(source, /agentIdentity|getAuthenticatedUser/, `${path}: 손님 로그인으로 열지 않는다`); continue; }
     assert.match(source, /agentIdentity\(\)/, `${path}: 로그인한 계정으로 답한다`);

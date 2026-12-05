@@ -14,8 +14,11 @@
  *           단계 카드 r33(문서 ≈24 는 픽셀 맞춤으로 33) · 안쪽 위 24 · 좌우 16(슬라이더는 24) · 아래 12 · 칸 끝 → 첫 칸 27.5 · 칸 이름 위 8
  *           요약 카드 위 20 · r19 · 안쪽 17 16 18 · 제목 → 설명 10 · 설명 줄 19 · 단계 아래 안내 14 #ACACAC 줄 1.26(왼 12 · 위 16) · 밑줄 링크 #7B7B7B · 연결 줄 카드 위 24
  *           알림 알약: 글 왼 22 · 스위치 52×32(손잡이 24, 안쪽 4) 오른 20 · 설명은 알약 아래 4 · 하위 화면: 원 단추 끝 → 첫 카드 21
- *   [실측 없음 — 지금 값 유지 · 고른 값] 웹에는 상태줄이 없어 하위 머리줄 위 여백 12 · 카드 제목 굵기 600(캡처 눈대중) · 사용량 카드 아래 안쪽 16(참고 앱은 그 자리에 링크 줄)
- *           스위치 꺼짐 색(--app-line-strong) · 어두운 화면 · 개인정보 안내 하위 화면(참고 앱 화면을 못 봄 — 내 설정 카드 · 줄 값을 그대로 씀)
+ *   [앱 코드] 카드 제목 굵기 500 = typeRowTitle(medium) · 어두운 화면 = 토큰표 각 색의 어두운 값(--ui-* 어두운 줄이 같은 자리) — lib/talk/app-code-tokens.json
+ *   [대입] 하위 머리줄 위 여백 12(머리줄 원 실측 2-1 의 위 여백) · 사용량 카드 아래 안쪽 16(같은 카드 위 · 좌우 안쪽 16 실측)
+ *           개인정보 안내 하위 화면 = 내 설정 카드 · 줄 실측값(2-7) 그대로
+ *   [실측 12-3 · 12-4 — lib/talk/measured-values-2.json] 스위치 꺼짐 #DCDCDC · 줄 오른쪽 회색 값 15 #7D7D7D(12-3-a 구조 · 12-4-b 값)
+ *           하위 화면 스위치 줄(12-3-b): 흰 카드 · 제목 17 #000 + 설명 14 #7F7F7F · 왼 20 위아래 14(안내 카드 원본 캡처 값) · 스위치 오른 20(알림 알약)
  */
 
 /* ── 내 설정(주 화면) ── */
@@ -33,7 +36,9 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 /* 사용량 카드 — 눌러도 열리지 않는다(실측: 별도 화면 없음) */
 .usage { padding: 16px; }
 .usageHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
-.usageHead h2 { margin: 0; min-width: 0; color: var(--ui-usage-title); font-size: 17px; font-weight: 600; line-height: 22px; }
+.usageHead h2 { margin: 0; min-width: 0; color: var(--ui-usage-title); font-size: 17px; font-weight: 500; line-height: 22px; }
+/* 카드 제목 굵기 500 = 앱 코드 typeRowTitle(16 medium) — 연결 카드 제목에도(아래 .connHead b 보다 앞서게 한 단계 더 좁힌 선택자) */
+.conn .connHead b { font-weight: 500; }
 .usagePct { flex: none; color: var(--ui-usage-pct); font-size: 13px; line-height: 17px; }
 .usageNote { margin: 5px 0 0; color: var(--ui-usage-note); font-size: 13px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 .meter { height: 8px; margin-top: 10px; border-radius: 999px; background: var(--ui-meter); overflow: hidden; }
@@ -74,18 +79,22 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .soonNote { margin: 0; padding: 0 16px 12px 51px; color: var(--ui-sub); font-size: 13px; line-height: 1.5; word-break: keep-all; }
 .soonNote:empty { display: none; }
 
-/* 바로 바꾸는 줄(AI 국외 이전 동의 — 우리에게만 있는 줄) — 같은 아이콘 자리, 동의 부품의 판 모양은 이 카드 안에서 지운다 */
-.controlRow { display: flex; align-items: center; gap: 13px; box-sizing: border-box; min-height: 53px; padding: 10px 16px 10px 18px; }
-.controlRow :global([data-ai-consent-setting]) { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
-.controlRow :global([data-ai-consent-setting]) b { color: var(--ui-ink); font-size: 17px; font-weight: 400; line-height: 22px; }
-.controlRow :global([data-ai-consent-setting]) > span > span { color: var(--ui-sub); font-size: 13px; line-height: 17px; }
-.controlRow :global([data-ai-consent-setting]) button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ui-chip); color: var(--ui-ink); font-size: 14px; }
+/* 줄 오른쪽 회색 값(실측 12-3-a 계정 보호 줄 '값 + ›' · 12-4-b 값 15 #7D7D7D) — AI 국외 이전 동의 줄(우리에게만 있는 줄)이 쓴다 */
+.rowValue { flex: none; max-width: 40%; overflow: hidden; color: var(--ui-value); font-size: 15px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 하위 화면의 스위치 줄(실측 12-3-b 앱 잠금): 흰 카드 · 제목 17 #000 + 설명 14 #7F7F7F · 오른쪽 스위치 */
+.switchCard { min-width: 0; border-radius: 20px; background: var(--ui-card); }
+.switchRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-width: 0; padding: 14px 20px; color: var(--ui-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.switchRow:has(input:disabled) { cursor: default; }
+.switchLabel { display: grid; min-width: 0; }
+.switchTitle { color: var(--ui-ink); font-size: 17px; font-weight: 400; line-height: 22px; overflow-wrap: anywhere; }
+.switchText { margin-top: 3px; color: var(--ui-sub); font-size: 14px; line-height: 16px; word-break: keep-all; overflow-wrap: anywhere; }
 
 /* 계정 카드 — 얼굴 + 이메일 / 회색 한 줄 + › */
 .account { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; column-gap: 13px; align-items: center; min-height: 63px; margin-top: 24px; padding: 10px 16px 10px 20px; }
 .accountIcon { width: 20px; height: 20px; color: var(--ui-sub); }
 .accountText { display: grid; min-width: 0; }
-.accountText b { overflow: hidden; color: var(--ui-ink); font-size: 17px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.accountText b { overflow: hidden; color: var(--ui-ink); font-size: 17px; font-weight: 500; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .accountText span { color: var(--ui-sub); font-size: 15px; line-height: 20px; }
 
 /* ── 하위 화면(단계 · 알림 · 개인정보 안내) — 아래 탭 없음 ── */
@@ -135,7 +144,12 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .pillLabel { min-width: 0; color: var(--ui-ink); font-size: 17px; line-height: 22px; overflow-wrap: anywhere; }
 .pillNote { margin: 4px 16px 0; color: var(--ui-faint); font-size: 13px; line-height: 17px; text-align: center; word-break: keep-all; }
-.switch { position: relative; flex: none; box-sizing: border-box; width: 52px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: var(--app-line-strong); cursor: pointer; appearance: none; -webkit-appearance: none; transition: background-color .15s; }
+/* 알림 꺼짐 안내 줄(AlertsOffNotice) — 같은 알약을 단추로. 오른쪽 값 = 23 문서 C-11 줄 값(16 · textSecondary) 대입. 다음 묶음과 32 */
+.pillButton { width: 100%; border: 0; font: inherit; text-align: left; }
+.pillButton:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.pillValue { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--ui-sub); font-size: 16px; line-height: 22px; white-space: nowrap; }
+.alertsOff { margin-bottom: 32px; }
+.switch { position: relative; flex: none; box-sizing: border-box; width: 52px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: var(--ui-switch-off); cursor: pointer; appearance: none; -webkit-appearance: none; transition: background-color .15s; }
 .switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--ui-card); transition: transform .15s; }
 .switch:checked { background: var(--ui-switch-on); }
 .switch:checked::after { transform: translateX(20px); }
@@ -153,3 +167,38 @@ a.pill:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .facts > div + div { border-top: 1px solid var(--ui-hair); }
 .facts dt { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 20px; }
 .facts dd { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 앱 잠금(실측 12-3-b) — 흰 카드 하나 · 스위치 줄 둘 · 줄 사이 구분선. 제목 17 검정 · 설명 14 회색(--ui-sub) · 스위치는 알림 화면과 같은 .switch */
+.lockCard { display: grid; min-width: 0; padding: 0 16px; border-radius: 20px; background: var(--ui-card); }
+.lockRow { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 14px 0; cursor: pointer; }
+.lockRow + .lockRow { border-top: 1px solid var(--ui-hair); }
+.lockText { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.lockTitle { color: var(--ui-ink); font-size: 17px; line-height: 1.35; }
+.lockLine { color: var(--ui-sub); font-size: 14px; line-height: 1.4; }
+/* 기기 잠금이 없을 때 — 화면 아래 검정 토스트 한 줄(실측 12-3-c) */
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 50; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 14px; line-height: 1.4; text-align: center; transform: translateX(-50%); }
+.toast:empty { display: none; }
+
+/* 내 설정 › 위젯 — 미리 보기는 위젯 실제 값(23 문서 C-2: 모서리 28 · 원 67(위 26) · 이름 12 medium(위 103) · 아래 양쪽 원 단추 40(가장자리 10)) */
+.widgetPreview { position: relative; display: block; width: 158px; height: 158px; margin: 20px auto 16px; border-radius: 28px; background: var(--ui-card); border: 1px solid var(--ui-hair); }
+.widgetFace { position: absolute; top: 26px; left: calc(50% - 33.5px); width: 67px; height: 67px; border-radius: 50%; background: var(--ui-hair); }
+.widgetName { position: absolute; top: 103px; right: 10px; left: 10px; color: var(--ui-ink); font-size: 12px; font-weight: 500; text-align: center; }
+.widgetChat, .widgetCall { position: absolute; bottom: 10px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ui-hair); color: var(--ui-ink); }
+.widgetChat { left: 10px; }
+.widgetCall { right: 10px; }
+.widgetButton { min-height: 48px; margin: 0 0 16px; border: 0; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font-size: 16px; font-weight: 600; }
+.widgetSteps { margin: 0 0 16px; padding-left: 20px; color: var(--ui-ink); font-size: 15px; line-height: 1.7; }
+
+/* 지우기 줄 · 확인 창(EraseRow.tsx) — 창 치수는 실측 3-8 되돌리기 창 그대로(가운데 316 r33 · 막 24% · 제목 20 굵게 · 본문 16 #666 · 단추 45 알약 #F0F0F0 사이 8 · 지우는 쪽 #FF0000).
+ * 줄 카드 안에 그리므로 카드의 구분선(::before)은 창 · 막에 붙지 않게 지운다 */
+.eraseNote { flex: none; max-width: 45%; color: var(--ui-sub); font-size: 13px; line-height: 17px; text-align: right; }
+.rows > .eraseScrim, .rows > .eraseAsk { position: fixed; }
+.rows > .eraseScrim::before, .rows > .eraseAsk::before { content: none; }
+.eraseScrim { position: fixed; inset: 0; z-index: 60; width: 100%; padding: 0; border: 0; background: var(--ui-ask-scrim); cursor: default; }
+.eraseAsk { position: fixed; top: 50%; left: 50%; z-index: 61; box-sizing: border-box; display: grid; gap: 8px; width: min(316px, calc(100% - 32px)); padding: 24px 20px 20px; border-radius: 33px; background: var(--ui-card); box-shadow: var(--ui-ask-shadow); transform: translate(-50%, -50%); }
+.eraseAsk strong { color: var(--ui-ink); font-size: 20px; font-weight: 700; line-height: 1.3; text-align: center; }
+.eraseAsk p { margin: 0 0 12px; color: var(--ui-ask-body); font-size: 16px; line-height: 1.45; text-align: center; }
+.eraseButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.eraseButtons button { height: 45px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ui-ask-button); color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.eraseButtons button:disabled { opacity: .6; cursor: default; }
+.eraseButtons .eraseYes { color: var(--ui-danger); }

@@ -10,7 +10,8 @@ import { cleanTalkMessages, TALK_KEEP } from "./storage";
  */
 /** AI 답의 말 번호 — 손님 말 번호에 '-a'. 화면(Talk.tsx)과 서버 기록(/api/talk)이 같은 번호를 써서 두 기록이 한 줄로 맞는다 */
 export const talkAnswerId = (clientMsgId: string) => `${clientMsgId}-a`;
-export type ServerTalk = { enabled: true; messages: TalkMessage[]; readSeq: number; lastSeq: number } | { enabled: false };
+/** sending: 아직 만드는 중인 AI 답 번호(lib/talk/finish-turn.ts) · logEpoch: 대화 번호를 켰을 때(TALK_SEQ_ENABLED)만 — lib/talk/seq.ts */
+export type ServerTalk = { enabled: true; messages: TalkMessage[]; readSeq: number; lastSeq: number; sending?: string[]; logEpoch?: number } | { enabled: false };
 
 /** 일 카드가 얼마나 나아갔나 — 결과가 있으면 2, 작업 번호가 있으면 1, 같으면 마지막 소식 시각 */
 const progress = (cards: readonly TalkCard[] | undefined) => (cards ?? []).reduce((sum, card) => sum + ((card.kind === "work" || card.kind === "task") && card.outcome ? 2 : 0) + (card.kind === "work" && card.runId ? 1 : 0), 0);
@@ -26,8 +27,10 @@ export function mergeTalk(server: readonly TalkMessage[], device: readonly TalkM
   const upload: TalkMessage[] = [];
   const merged: TalkMessage[] = server.map((message) => {
     const mine = device.find((item) => item.id === message.id);
-    if (mine && deviceAhead(mine, message)) { const better = { ...message, cards: mine.cards }; upload.push(better); return better; }
-    return message;
+    // 첨부 이름 · 말풍선 반응은 이 기기에만 있다(서버 기록에 칸이 없다) — 서버 말에 옮겨 붙인다
+    const local = { ...(mine?.files?.length ? { files: mine.files } : {}), ...(mine?.reactions?.length ? { reactions: mine.reactions } : {}) };
+    if (mine && deviceAhead(mine, message)) { const better = { ...message, cards: mine.cards }; upload.push(better); return { ...better, ...local }; }
+    return { ...message, ...local };
   });
   for (const message of device) {
     if (onServer.has(message.id)) continue;
@@ -49,9 +52,10 @@ export async function fetchServerTalk(planId: string | null): Promise<ServerTalk
   if (off) return { enabled: false };
   try {
     const res = await fetch(`/api/talk/history${query(planId)}`, { cache: "no-store" });
-    const body = res.ok ? await res.json() as { enabled?: boolean; messages?: unknown; readSeq?: number; lastSeq?: number } : null;
+    const body = res.ok ? await res.json() as { enabled?: boolean; messages?: unknown; readSeq?: number; lastSeq?: number; sending?: unknown; logEpoch?: unknown } : null;
     if (!body?.enabled) { if (res.ok) off = true; return { enabled: false }; }
-    return { enabled: true, messages: cleanTalkMessages(body.messages), readSeq: Number(body.readSeq) || 0, lastSeq: Number(body.lastSeq) || 0 };
+    const sending = (Array.isArray(body.sending) ? body.sending : []).filter((id): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(id)).slice(0, 20);
+    return { enabled: true, messages: cleanTalkMessages(body.messages), readSeq: Number(body.readSeq) || 0, lastSeq: Number(body.lastSeq) || 0, sending, ...(Number.isInteger(body.logEpoch) && (body.logEpoch as number) > 0 ? { logEpoch: body.logEpoch as number } : {}) };
   } catch { return { enabled: false }; }
 }
 

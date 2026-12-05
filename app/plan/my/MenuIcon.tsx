@@ -1,4 +1,4 @@
-import { Bell, CircleHelp, CreditCard, FileText, Globe, Lock, Palette, Plug, ShieldCheck, SlidersHorizontal, Trash2, User, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Bell, CircleHelp, CreditCard, FileText, Globe, Lock, Palette, Plug, ShieldCheck, SlidersHorizontal, Trash2, User, type LucideIcon } from "lucide-react";
 import type { MenuIcon as MenuIconName } from "../../../lib/prefs/settings-menu";
 
 /*
@@ -7,7 +7,7 @@ import type { MenuIcon as MenuIconName } from "../../../lib/prefs/settings-menu"
  */
 const ICONS: Record<MenuIconName, LucideIcon> = {
   card: CreditCard, sliders: SlidersHorizontal, consent: Globe, lock: Lock, trash: Trash2, bell: Bell, palette: Palette,
-  help: CircleHelp, doc: FileText, shield: ShieldCheck, user: User, plug: Plug,
+  help: CircleHelp, doc: FileText, shield: ShieldCheck, user: User, plug: Plug, widget: LayoutGrid,
 };
 
 export function MenuIcon({ name, className }: { name: MenuIconName; className?: string }) {

@@ -8,7 +8,7 @@ import { koreaToday } from "../../../../../lib/agent/vault";
 export const runtime = "nodejs";
 
 /*
- * 결과물 파일 받기 — 문서는 저장된 내용(DocSpec)으로 그때 그린다(?format=pptx|docx|xlsx|pdf, 없으면 만든 형식 · ?v=판). 그림은 저장된 바이트 그대로.
+ * 결과물 파일 받기 — 문서는 저장된 내용(DocSpec)으로 그때 그린다(?format=pptx|docx|xlsx|pdf, 없으면 만든 형식 · ?v=판). 그림 · 화면 캡처 · 서류 묶음(zip)은 저장된 바이트 그대로.
  * 우리 주소에서 스크립트가 돌 수 있는 것은 화면에 띄우지 않는다: SVG 그림은 늘 내려받기(attachment — <img> 로는 그대로 보인다) · 문서도 내려받기 · nosniff.
  *   (응답마다 붙는 공통 정책은 middleware.ts 가 덮어써서 여기서 정책을 따로 걸 수 없다 — 그래서 '띄우지 않기'로 막는다. SVG 는 가짜 엔진만 만든다 — lib/artifacts/service.ts)
  * 미니앱 HTML 은 이 길로 내보내지 않는다. AI 를 부르지 않는다. 문은 lib/artifacts/api.ts.
@@ -29,6 +29,17 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const ext = content.mime === "image/svg+xml" ? "svg" : content.mime.split("/")[1];
     const inline = content.mime !== "image/svg+xml" && url.searchParams.get("download") !== "1";
     return new Response(new Blob([bytes as BlobPart], { type: content.mime }), { headers: { ...NO_STORE, "Content-Type": content.mime, "Content-Disposition": disposition(inline ? "inline" : "attachment", `image.${ext}`) } });
+  }
+  // 화면 캡처 — png · jpeg · webp 만 저장돼 있다(lib/artifacts/archive.ts 가 바이트 머리로 확인) · 그림처럼 바로 보이거나(download=1 이면) 받기
+  if (content.kind === "capture") {
+    const bytes = Uint8Array.from(atob(content.base64), (char) => char.charCodeAt(0));
+    const inline = url.searchParams.get("download") !== "1";
+    return new Response(new Blob([bytes as BlobPart], { type: content.mime }), { headers: { ...NO_STORE, "Content-Type": content.mime, "Content-Disposition": disposition(inline ? "inline" : "attachment", `capture.${content.mime.split("/")[1]}`) } });
+  }
+  // 서류 묶음 — zip 은 늘 받기
+  if (content.kind === "bundle") {
+    const bytes = Uint8Array.from(atob(content.base64), (char) => char.charCodeAt(0));
+    return new Response(new Blob([bytes as BlobPart], { type: "application/zip" }), { headers: { ...NO_STORE, "Content-Type": "application/zip", "Content-Disposition": disposition("attachment", content.name.endsWith(".zip") ? content.name : `${content.name}.zip`) } });
   }
   const wanted = url.searchParams.get("format");
   const format = wanted === null ? content.format : isDocFormat(wanted) ? wanted : null;

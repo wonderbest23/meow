@@ -1,14 +1,17 @@
 import type { AgentRecipe, AgentVault } from "../types";
+import { fillAllowed, scopeHost } from "../vault-login/scope";
 import { connectionForSite } from "../connections";
 import { prepareFields } from "../fill";
 import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, identityScreenShown, type IdentityStep } from "../identity";
 import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
+import type { ConnectionPermissionTable } from "../connection-settings";
 import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
 import { approvalPairs, approvalSite, verbForButton } from "./approval";
 import { PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
+import { defaultAnswerMessage, requestCardEnabled } from "./request-card";
 import { loginSaveAllowed } from "./site-policy";
 import { blockedLine, detectSiteBlock } from "./site-block";
 import { routeFor } from "../site-routes";
@@ -46,6 +49,8 @@ export const IDENTITY_APPROVED_STEP = IDENTITY_APPROVED_LABEL;
 export const IDENTITY_FALLBACK = "본인 정보를 대신 넣지 못했어요. 화면에서 직접 인증해 주세요";
 /** [인증했어요]를 눌렀는데 아직 승인 전이면 다시 기다리는 횟수 — 넘으면 화면을 넘긴다 */
 export const IDENTITY_MAX_RETRY = 2;
+/** 손님이 기기 안 브라우저를 직접 만져 에이전트가 멈췄을 때 — 카드 · 화면 한 줄 */
+export const HUMAN_TOOK_MESSAGE = "직접 하시는 동안 멈췄어요. 다 하시면 [다 했어요]를 눌러 주세요";
 
 export type RunLimits = {
   /** 걸음 수 상한 */
@@ -81,8 +86,14 @@ export type RunOptions = {
   autonomy?: AutonomyLevel | string | null;
   /** 결제 지킴이(payment-guard.ts) — 작업 서버 스위치 AGENT_PAYMENT_GUARD=1 일 때만 true(기본 꺼짐 = 이 기능 전과 같은 동작) */
   payment?: boolean;
+  /** 연결별 권한 표(lib/agent/connection-settings.ts) — 없으면 예전 그대로 단계 표만. 있으면 연결 사이트의 걸음은 이 표가 정한다(guard.ts 6) */
+  connectionModes?: ConnectionPermissionTable | null;
+  /** 어디서 열렸는가 — device: 손님 휴대폰 안 브라우저(lib/agent/device). 엔진은 이것으로 아무것도 바꾸지 않고 상태에만 싣는다(손님 화면이 넘겨받기 대신 기기 화면을 연다) */
+  where?: "device";
   /** 봉인된 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
   sealed?: SealedAccess;
+  /** 금고형 로그인 카드로 묻는가(작업 서버가 금고형 로그인을 받을 수 있을 때 — 스위치 AGENT_VAULT_LOGIN_ENABLED). 로그인 화면에서 저장한 로그인이 없으면 화면 넘겨받기 대신 카드 */
+  vaultLogin?: boolean;
   /** 연결하기 작업 — 끝날 때 로그인 상태를 금고의 이 자리(site)에 넣는다. cookieSite 는 쿠키가 속한 주소(없으면 site) */
   connect?: { site: string; label: string; cookieSite?: string };
   /** 시작할 때 되돌릴 로그인 상태 고르기 — 없으면 '작업 설명서의 사이트에 속한 금고 줄'. cookieSite 는 그 줄의 쿠키가 속한 주소(없으면 자리 이름 그대로) */
@@ -174,7 +185,7 @@ export class AgentRun {
     this.sites = [...new Set([...(opts.allow ?? []), ...(opts.task?.sites ?? []), this.task.start ? siteName(this.task.start) : "", this.hint?.site ? siteName(this.hint.site.url) : ""].map((item) => item.trim().toLowerCase()).filter(Boolean))];
     this.book = new RequestBook(this.now);
     this.payment = opts.payment ? new PaymentGuard(goal) : null;
-    this.data = { id: opts.id, recipeId: this.hint?.id ?? "", title: this.title, goal, status: "running", activity: null, request: null, requests: [], steps: [], handoff: null, result: null, ended: null, startedAt: this.now(), endedAt: null };
+    this.data = { id: opts.id, recipeId: this.hint?.id ?? "", title: this.title, goal, ...(opts.where ? { where: opts.where } : {}), status: "running", activity: null, request: null, requests: [], steps: [], handoff: null, result: null, ended: null, startedAt: this.now(), endedAt: null };
   }
 
   /** 요청 장부 → 상태. handoff 는 대기 중인 카드에서 만든다(요청 장부를 모르는 예전 화면이 읽는다) */
@@ -323,6 +334,8 @@ export class AgentRun {
         pressed = true;
       }
     } catch { /* 누르지 못했다 — 아래에서 두뇌에게 알린다 */ }
+    // 누르는 그 순간 손님이 화면을 넘겨받았다(기기 안 브라우저를 만짐) — 누르지 않은 것을 '눌렀어요'라고 적지 않는다. 이어 가기는 손님의 [다 했어요] 뒤에
+    if (!this.running()) return;
     if (pressed) { this.record("agent", `승인받고 '${press.label}' 버튼을 눌렀어요`); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
     else { this.record("system", "화면이 바뀌어서 누르지 않았어요"); this.history.push({ by: "agent", action: { kind: "click", x: press.x, y: press.y }, outcome: "blocked", reason: "the screen changed after the customer approved, so nothing was pressed - look at the screen again" }); }
     await this.carryOn();
@@ -340,6 +353,8 @@ export class AgentRun {
         if (stepKey(step.action, observation) === step.key && checkAction(step.action, { ...this.guardContext(observation), approved: step.key }).verdict === "allow") {
           if (step.action.kind === "navigate" && !(await this.addressOk(step.action.url)).ok) throw new Error("address");
           await this.execute(step.action, observation);
+          // 그 순간 손님이 넘겨받았다 — 한 것으로 적지 않는다(pressApproved · 걸음 고리와 같다)
+          if (!this.running()) return;
           this.actions++;
           this.history.push({ by: "agent", action: step.action, outcome: "ok" });
           this.record("agent", describe(step.action, observation, this.sealedRefs));
@@ -354,7 +369,9 @@ export class AgentRun {
   /** 승인 요청 카드를 연다 — 대기 중이던 옛 카드는 무효가 된다. 작업은 손님 답을 기다린다 */
   private open(spec: RequestSpec): AgentRequest {
     if (this.data.status === "running") this.activeMs += this.now() - this.segmentStart;
-    const request = this.book.open(spec);
+    // 넓힌 카드 칸(request-card.ts) — 작업 서버의 스위치 AGENT_REQUEST_CARD_ENABLED 가 켜졌을 때만: 서비스 이름 · 답한 뒤 대화에 남길 말
+    const service = this.hint?.site?.name?.slice(0, 20), answerMessage = defaultAnswerMessage(spec.kind, service);
+    const request = this.book.open(requestCardEnabled() ? { ...(service ? { service } : {}), ...(answerMessage ? { answerMessage } : {}), ...spec } : spec);
     this.data.status = "needs_human";
     this.data.activity = null;
     this.record("system", request.message);
@@ -365,6 +382,17 @@ export class AgentRun {
   async stop(reason = "멈췄어요"): Promise<RunState> {
     if (this.data.status === "running" || this.data.status === "needs_human") await this.finish("stopped", reason);
     return this.state;
+  }
+
+  /**
+   * 손님이 에이전트 차례에 화면을 직접 만졌다(기기 안 브라우저) — 곧바로 멈추고 손님 차례로 넘긴다(화면 넘겨받기 요청 하나). 손님이 [다 했어요]면 이어서 한다.
+   * 돌던 걸음은 다음 확인(running)에서 멈춘다. 손님 차례 · 끝난 작업이면 아무것도 하지 않는다(false)
+   */
+  humanTook(message = HUMAN_TOOK_MESSAGE): boolean {
+    if (this.data.status !== "running") return false;
+    this.press = null;
+    this.open({ kind: "browser", reason: "confirm", message });
+    return true;
   }
 
   /** 넘겨받기 입력 — 사람이 필요한 순간에만 받는다. 아무것도 기록하지 않는다 */
@@ -643,7 +671,7 @@ export class AgentRun {
     const table = this.hint && this.hint.fields.length > 0;
     const allowedTexts = table ? prepareFields(this.hint!, vault).filter((field) => field.state === "filled").map((field) => field.value) : Object.values(vault).filter((value): value is string => typeof value === "string" && value.trim().length > 0);
     const privateTexts = [vault.bizName, vault.brandName, vault.address, vault.mallName, vault.mallUrl].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
-    return { observation, allow: this.sites, gate: this.gate, pin: this.opts.pin, allowedTexts, privateTexts, typing: table ? "facts" as const : "free" as const, sealed: this.sealedRefs, pouredLogin: this.pouredLoginUrl === observation.url, declined: this.declined, autonomy: this.autonomy };
+    return { observation, allow: this.sites, gate: this.gate, pin: this.opts.pin, allowedTexts, privateTexts, typing: table ? "facts" as const : "free" as const, sealed: this.sealedRefs, pouredLogin: this.pouredLoginUrl === observation.url, declined: this.declined, autonomy: this.autonomy, connectionModes: this.opts.connectionModes ?? null };
   }
 
   /** 손님에게 넘긴다 — 승인 요청 카드 하나를 연다. approve 면 어느 버튼이었는지 적어 둔다(승인하면 그 버튼 하나만 누른다) */
@@ -662,7 +690,10 @@ export class AgentRun {
     const verb = ask.kind === "approve" ? ask.verb ?? verbForButton(ask.label ?? "", reason) : "";
     // 결제 승인 카드(결제 지킴이)는 이름–값이 상품 · 합계 · 예약 조건, 글이 '차이 먼저' 한 줄
     const approval = ask.kind === "approve" ? { options: approveOptions(verb), verb, site: approvalSite(action?.kind === "navigate" && ask.autonomy ? action.url : observation.url), pairs: paid ? paid.pairs : action?.kind === "navigate" && ask.autonomy ? [] : approvalPairs(observation.elements) } : {};
-    const request = this.open({ kind: ask.kind, reason, message: paid?.message || ask.message || askMessage(reason), ...approval, ...(offerSave ? { offerSave: true } : {}), ...(retry ? { retry: true } : {}) });
+    // 금고형 로그인 카드 — 이 사이트(묶음)에 저장한 로그인이 없을 때만. 값은 카드 → 금고로 가고, 손님이 [로그인]을 누르면 엔진이 금고에서 채운다
+    const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url)
+      && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url))) ? scopeHost(siteOf(observation.url)) : "";
+    const request = this.open({ kind: ask.kind, reason, message: paid?.message || ask.message || askMessage(reason), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
     if (ask.kind === "approve" && ask.autonomy && action) {
       // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다
       this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };
@@ -856,7 +887,8 @@ export class AgentRun {
             if (!this.tainted || this.tainted.url !== observation.url) this.tainted = { url: observation.url, keys: new Set() };
             this.tainted.keys.add(elementKey(focused));
           }
-          await this.opts.sealed!.use(ref.id, action.part, (plain) => driver.type(plain));
+          // 지금 페이지의 호스트를 함께 준다 — 금고가 그 사이트 · 하위 주소 · 같은 서비스 묶음이 아니면 열지 않는다(lib/agent/vault-login/scope.ts)
+          await this.opts.sealed!.use(ref.id, action.part, (plain) => driver.type(plain), { host: siteOf(observation.url) });
           this.pouredLoginUrl = observation.url;
         }
         break;
@@ -882,7 +914,8 @@ const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); 
 
 /** 손님에게 보일 쉬운 말 한 줄 */
 function describe(action: AgentAction, observation: Observation, sealed: SealedRefView[]): string {
-  if ("note" in action && action.note) return action.note;
+  // 넣은 글은 기록에 남기지 않는다 — 두뇌의 말(note)에 그 글이 섞여 있을 수 있어 채우기는 늘 칸 이름만(규칙 시험 scripts/device-browser.test.ts '기록에 값 없음')
+  if ("note" in action && action.note && action.kind !== "type") return action.note;
   const focused = observation.focused === null || observation.focused === undefined ? null : observation.elements?.[observation.focused];
   switch (action.kind) {
     case "navigate": return "사이트에 접속했어요";
@@ -892,7 +925,7 @@ function describe(action: AgentAction, observation: Observation, sealed: SealedR
     case "select": return `'${short(action.option)}'을(를) 골랐어요`;
     case "scroll": return "화면을 내렸어요";
     case "wait": return "화면이 뜨기를 기다렸어요";
-    case "use_secret": { const ref = sealed.find((item) => item.id === action.ref); return action.part === "session" ? `저장해 둔 ${ref?.label ?? "로그인"}을(를) 불러왔어요` : `저장해 둔 ${action.part === "username" ? "아이디" : "비밀번호"}를 넣었어요`; }
+    case "use_secret": { const ref = sealed.find((item) => item.id === action.ref); return action.part === "session" ? `저장해 둔 ${ref?.label ?? "로그인"}을(를) 불러왔어요` : action.part === "totp" ? "2단계 인증 코드를 넣었어요" : `저장해 둔 ${action.part === "username" ? "아이디" : "비밀번호"}를 넣었어요`; }
     default: return "한 걸음 했어요";
   }
 }

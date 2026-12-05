@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 위젯 색(23 문서 C-2 — 코드 그대로): 바탕 · 글 · 원 단추 -->
+<resources>
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_text">#000000</color>
+    <color name="widget_button">#0D000000</color>
+</resources>

@@ -2,6 +2,8 @@ import { talkTurnLimitFor, TALK_LIMITS } from "./config";
 import { talkGate, type TalkGate, type TalkIdentity } from "./gate";
 import { dailyLimitLine } from "./limits";
 import { TALK_MESSAGES, type TalkHistoryTurn, type TalkRequest } from "./protocol";
+import { ATTACH_REFUSED, parseTalkAttachments } from "./attach";
+import { talkExtrasOn } from "./extras";
 
 /*
  * /api/talk 가 AI 를 부르기 전에 거치는 문과 상한 — next 전용 기능을 쓰지 않아 시험이 그대로 돈다(scripts/talk-engine.test.ts).
@@ -30,7 +32,9 @@ const refuse = (status: number, code: string, message: string): TalkRefusal => (
 export function parseTalkRequest(body: unknown): TalkRequest | null {
   const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
   const message = typeof input?.message === "string" ? input.message.trim() : "";
-  if (!input || !message || message.length > TALK_LIMITS.message) return null;
+  // 사진 · 파일(lib/talk/attach.ts) — 모양이 틀리면 말 전체를 받지 않는다. 첨부가 있으면 글 없이도 보낼 수 있다
+  const attached = parseTalkAttachments(input?.attachments);
+  if (!input || !attached.ok || (!message && !attached.items.length) || message.length > TALK_LIMITS.message) return null;
   if (input.planId !== undefined && input.planId !== null && (typeof input.planId !== "string" || !PLAN_ID.test(input.planId))) return null;
   const history: TalkHistoryTurn[] = (Array.isArray(input.history) ? input.history : []).flatMap((item) => {
     const turn = (item ?? {}) as Record<string, unknown>;
@@ -43,12 +47,18 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
   const clientMsgId = typeof input.clientMsgId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.clientMsgId) ? input.clientMsgId : "";
   const replied = (input.replyTo ?? {}) as Record<string, unknown>;
   const quote = typeof replied.text === "string" ? replied.text.replace(/\s+/g, " ").trim().slice(0, 200) : "";
-  return { ...(clientMsgId ? { clientMsgId } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}), ...(input.channel === "voice" ? { channel: "voice" as const } : {}) };
+  // 앞 차례 보기 칩과 같은 말 = 그 칩을 눌러 보낸 말(명세 02 §2-2 context — 어느 단추인지)
+  const choice = shown.indexOf(message);
+  return { ...(clientMsgId ? { clientMsgId } : {}), ...(choice >= 0 ? { context: { kind: "choice" as const, index: choice } } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}), ...(attached.items.length ? { attachments: attached.items } : {}), ...(input.channel === "voice" ? { channel: "voice" as const } : {}) };
 }
 
 export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown, deps: TalkAdmissionDeps): Promise<TalkAdmission> {
   const gate: TalkGate = talkGate(identity, deps);
   if (!gate.ok) return refuse(gate.status, gate.code, gate.message);
+  // 첨부를 받을 수 없는 까닭은 따로 알린다(개수 · 형식 · 크기) — 글은 입력창으로 돌아간다
+  const attached = parseTalkAttachments((body as { attachments?: unknown } | null)?.attachments);
+  if (!attached.ok) return refuse(400, "TALK_BAD_ATTACHMENT", ATTACH_REFUSED[attached.why]);
+  if (attached.items.length && !talkExtrasOn(gate.operator, deps.env)) return refuse(403, "TALK_ATTACH_CLOSED", "사진 · 파일 보내기는 아직 준비 중이에요.");
   const request = parseTalkRequest(body);
   if (!request) return refuse(400, "TALK_BAD_REQUEST", "보낸 말을 읽지 못했어요. 조금 짧게 다시 보내 주세요.");
   if (!deps.modelReady()) return refuse(503, "TALK_NOT_READY", TALK_MESSAGES.closed);

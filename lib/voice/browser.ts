@@ -11,11 +11,12 @@ import { VoiceError, type VoiceProviders, type VoiceSpeaker, type VoiceTranscrib
 const vendor = (slot: VoiceVendor["slot"], label: string): VoiceVendor => ({ id: `browser-${slot}`, slot, label, keys: [], wired: true, docs: "https://developer.mozilla.org/docs/Web/API/Web_Speech_API" });
 export const BROWSER_VENDORS = { transport: vendor("transport", "기기 안"), transcriber: vendor("transcriber", "브라우저 음성 인식"), speaker: vendor("speaker", "브라우저 말소리") } as const;
 
-type Utterance = { text: string; lang: string; onend: (() => void) | null; onerror?: (() => void) | null };
+type Utterance = { text: string; lang: string; volume?: number; onend: (() => void) | null; onerror?: (() => void) | null };
 type Synth = { speaking: boolean; speak(utterance: Utterance): void; cancel(): void };
 type RecognitionLike = { lang: string; interimResults: boolean; continuous: boolean; onresult: ((event: unknown) => void) | null; onerror?: ((event: { error?: string }) => void) | null; onend?: (() => void) | null; start(): void; stop(): void };
 
-export function createBrowserSpeaker(input: { synth: Synth; Utterance: new (text: string) => Utterance }): VoiceSpeaker {
+/** volume — 통화 화면의 스피커 켜고 끄기(lib/voice/call-screen.ts speakerVolume). 없으면 언제나 1 */
+export function createBrowserSpeaker(input: { synth: Synth; Utterance: new (text: string) => Utterance; volume?: () => number }): VoiceSpeaker {
   return {
     vendor: BROWSER_VENDORS.speaker,
     async *speak(text, signal) {
@@ -24,6 +25,7 @@ export function createBrowserSpeaker(input: { synth: Synth; Utterance: new (text
       const done = new Promise<void>((resolve) => { finish = resolve; });
       const utterance = new input.Utterance(text);
       utterance.lang = "ko-KR";
+      if (input.volume) utterance.volume = input.volume();
       utterance.onend = () => finish();
       utterance.onerror = () => finish();
       const stop = () => { input.synth.cancel(); finish(); };
@@ -71,10 +73,10 @@ const localTransport: VoiceTransport = {
 
 type BrowserWindow = { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown; speechSynthesis?: unknown; SpeechSynthesisUtterance?: unknown } | null | undefined;
 /** 이 브라우저로 음성 대화를 할 수 있으면 업체 세 자리 — 둘 중 하나라도 없으면 null */
-export function browserVoiceProviders(win: BrowserWindow): VoiceProviders | null {
+export function browserVoiceProviders(win: BrowserWindow, volume?: () => number): VoiceProviders | null {
   const Recognition = win?.SpeechRecognition ?? win?.webkitSpeechRecognition, synth = win?.speechSynthesis as Synth | undefined, Utter = win?.SpeechSynthesisUtterance;
   if (typeof Recognition !== "function" || !synth || typeof synth.speak !== "function" || typeof Utter !== "function") return null;
-  return { transport: localTransport, transcriber: createBrowserTranscriber({ Recognition: Recognition as new () => RecognitionLike, busy: () => synth.speaking }), speaker: createBrowserSpeaker({ synth, Utterance: Utter as new (text: string) => Utterance }) };
+  return { transport: localTransport, transcriber: createBrowserTranscriber({ Recognition: Recognition as new () => RecognitionLike, busy: () => synth.speaking }), speaker: createBrowserSpeaker({ synth, Utterance: Utter as new (text: string) => Utterance, volume }) };
 }
 /** 끼어들기 · 끊기 때 말소리를 버리는 곳 */
 export function browserSink(win: BrowserWindow) {

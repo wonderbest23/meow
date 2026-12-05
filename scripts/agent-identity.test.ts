@@ -19,6 +19,7 @@ import { talkSystemPrompt } from "../lib/talk/prompt";
 import { FakeSite, FULL_VAULT, listBrain, spyBrain, TEST_RECIPE } from "./agent-run-fake";
 import { memoryLedger } from "../lib/agent/run/cost-meter";
 import { memorySummaries, readConfig, RunnerCore, type LiveSink } from "./agent-runner/remote/core";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 본인확인(간편인증) 대행의 규칙 — 설명서가 몇 장이든, 두뇌가 무엇이든 지켜야 하는 것. 브라우저 · 실제 AI 없이 돈다.
@@ -162,11 +163,11 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
       // 값이 칸에 남은 화면에서 손님이 [다 했어요]를 눌러 두뇌가 다시 화면을 봐도 — 칸의 값 · 그림은 두뇌에게 가지 않는다
       const after = await run.resume();
       assert.ok(seen.length >= 2 && site.values.get("이름") === FACTS.name, "두뇌가 값이 남은 화면을 다시 봤다");
-      for (const mark of [FACTS.name, FACTS.birth, "1000000", "0000000"]) assert.ok(!JSON.stringify(seen).includes(mark) && !JSON.stringify(after).includes(mark), "값이 남은 화면을 본 두뇌 · 상태에 값이 없다");
+      assertNoSecrets([seen, after], [FACTS.name, FACTS.birth, "1000000", "0000000"], "값이 남은 화면을 본 두뇌 · 상태에 값이 없다");
       assert.ok(seen.slice(1).every((input) => !input.observation.screenshot), "값을 넣은 화면의 그림은 두뇌에게 주지 않는다");
       await run.stop();
       assert.equal(site.identityRequests.length, 0); assert.ok(!agentClicks(site).includes("인증 요청"));
-      clean("실패한 작업 상태", state); assert.ok(!JSON.stringify(state).includes("01100000000") && !JSON.stringify(state).includes("0000000"));
+      clean("실패한 작업 상태", state); assertNoSecrets(state, ["01100000000", "0000000"], "실패한 작업 상태");
     }
     {
       // 금고 열쇠가 달라 풀지 못해도 값 없이 넘긴다

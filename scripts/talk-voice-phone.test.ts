@@ -184,8 +184,7 @@ await rule("P2 전화 걸기 도구 — 승인 카드만, 걸지 않는다 · �
   const card = (cards[0] as Extract<TalkEvent, { type: "card" }>).card;
   assert.equal(card.kind, "call");
   if (card.kind === "call") { assert.equal(card.number, "02-1234-5678"); assert.equal(card.ticket, "signed"); assert.equal(card.counterpart, "한빛인쇄"); assert.deepEqual(card.questions, ["명함 200장 가격", "받는 날"]); assert.match(card.disclosure, /AI/); }
-  assert.equal(PLACE_CALL_TOOL.activity, "전화 준비하는 중");
-  assert.ok(PLACE_CALL_TOOL.activity.length <= 12 && /는 중$/.test(PLACE_CALL_TOOL.activity));
+  assert.equal(PLACE_CALL_TOOL.activity, "명령 실행 중", "상태 줄 = 참고 앱 실측 다섯 가지(브라우저 밖 작업 — scripts/status-words.test.ts)");
   // 승인 카드의 동사 — '걸기' 한 단어(명세 09: 동사 한 단어), 답한 뒤 손님 말풍선
   assert.equal(approvalSaid("걸기", "approve"), "걸어 주세요."); assert.equal(approvalSaid("걸기", "decline"), "걸지 말고 취소해 주세요.");
   assert.deepEqual(approvalStatusPair("걸기"), { name: "상태", value: "걸기 전 대기 중 (아직 걸지 않았어요)" });
@@ -348,8 +347,9 @@ await rule("입력창 — 🎤 · 📞 단추는 실측 자리 · 크기(명세 
   assert.match(css, /\.mic \{[^}]*width: 44px;[^}]*height: 48px;[^}]*margin-right: 5px;/);
   assert.match(css, /\.mic svg \{ width: 24px; height: 24px; \}/);
   assert.match(voice, /aria-label=\{listening \? "받아쓰기 중지" : "받아쓰기"\}/, "단추 이름(02 사실: 받아쓰기 · 받아쓰기 중지)");
-  // 빈 칸의 검정 원 = 음성 대화(10 §3-10) — 누른 뒤의 음성 대화 화면이 참고 앱에서 아직 재지 않아('실측 대기') 원은 지금 그대로(보내기). 화면이 오면 여기서 켠다
-  assert.ok(!/음성 대화/.test(talk), "실측 없는 음성 대화 화면 · 단추를 지어 넣지 않는다");
+  // 빈 칸의 검정 원 = 음성 대화(10 §3-10) — 음성 대화 화면 스위치(TALK_VOICE_CALL_ENABLED)가 켜진 운영자에게만, 글이 없을 때만. 화면 값은 대입(23 C-10, scripts/voice-call-screen.test.ts)
+  assert.match(talk, /voiceCall && !draft\.trim\(\) && !tray\.length\s*\? <button type="button" className=\{styles\.send\} aria-label="음성 대화"/, "빈 칸 · 스위치일 때만 검정 원이 음성 대화");
+  assert.match(talk, /<button type="submit" className=\{styles\.send\} aria-label="보내기"/, "그 밖에는 언제나 보내기 원");
   assert.match(talk, /<TalkMic /, "입력창에 🎤");
   // 마이크 권한(명세 10 §12-6 실측) — 앱 설명 창 없이 곧바로 권한 창 · 첫 거절은 조용히 · 막힌 뒤에는 시스템 알림창 하나
   assert.ok(!/<dialog|role="dialog"/.test(voice), "누르기 전에 앱이 따로 설명 창을 띄우지 않는다");

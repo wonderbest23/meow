@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { siteHostOf } from "../lib/agent/run/end-lines";
 import { existsSync, readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { handleRunEvent, cleanEventRun, type RunEventDeps } from "../lib/agent/remote/events";
@@ -237,7 +238,9 @@ async function main() {
     for (const event of events) {
       assert.equal(event.runId, id); assert.equal(event.body.owner, ownerA); assert.equal(event.body.notify, handleA);
       assert.deepEqual(Object.keys(event.body).sort(), ["notify", "owner", "seenAt", "state"]);
-      assert.deepEqual(Object.keys(event.body.state).sort(), ["endedAt", "handoff", "id", "startedAt", "status", "steps"]);
+      assert.deepEqual(Object.keys(event.body.state).sort(), ["ended", "endedAt", "handoff", "id", "site", "startedAt", "status", "steps"]);
+      // 사이트는 호스트만(lib/agent/run/end-lines.ts)
+      assert.ok(event.body.state.site === null || siteHostOf(event.body.state.site) === event.body.state.site);
       const text = JSON.stringify(event);
       for (const bad of ["text", "message", "summary", FULL_VAULT.bizName!, FULL_VAULT.address!, RUNNER_KEY]) assert.ok(!text.includes(bad), `이벤트에 '${bad}'`);
     }

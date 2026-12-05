@@ -84,7 +84,8 @@ export function SupportChatLauncher() {
   useSupportTuck();
   const pathname = usePathname();
   const [onPublicSite, setOnPublicSite] = useState(false);
-  useEffect(() => { setOnPublicSite(Boolean(document.querySelector(".public-landing"))); }, [pathname]);
+  // 손님 공개 홈페이지 · 새 소개 화면(앱 내려받기 첫 화면 — 참고 앱 소개 화면에는 떠 있는 상담 단추가 없다)에서는 숨긴다
+  useEffect(() => { setOnPublicSite(Boolean(document.querySelector(".public-landing, [data-intro-site]"))); }, [pathname]);
   const hidden = supportChatHidden(pathname, onPublicSite);
   const [badge, setBadge] = useState(true);
   useEffect(() => { try { setBadge(window.localStorage.getItem(SUPPORT_BADGE_KEY) !== "0"); } catch { /* 저장소를 못 쓰면 켬 */ } }, []);

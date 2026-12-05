@@ -12,6 +12,7 @@
  * 규칙 시험: scripts/talk-frame-measured.test.ts(값) · scripts/ui-rules.mjs 규칙 ⑨(계산된 값 · 375 · 412)
  */
 .page { --talk-bg: #ffffff; --talk-top: calc(env(safe-area-inset-top) + 94px); position: relative; box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: var(--talk-bg); color: #000000; font-size: 1rem; letter-spacing: 0; word-break: keep-all; }
+.page[data-screen-bg="gray"] { --talk-bg: #f7f7f7; }
 .page * { box-sizing: border-box; }
 .page :is(button, a, textarea) { -webkit-tap-highlight-color: transparent; }
 .page :is(button, a, summary):focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
@@ -21,12 +22,18 @@
 .head { position: absolute; top: 0; left: 0; right: 0; z-index: 12; display: flex; align-items: flex-start; padding-top: calc(env(safe-area-inset-top) + 12px); padding-left: 16px; padding-right: 16px; pointer-events: none; }
 .round { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #4c4c4c; cursor: pointer; pointer-events: auto; }
 .round svg { width: 22px; height: 22px; }
+/* 머리줄 오른쪽 원(실측 2-1 · 12-2: 44 원, 오른쪽 16) — 왼쪽 ☰ 원과 같은 모양 */
+.roundRight { margin-left: auto; }
 .who { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 50%; display: flex; flex-direction: column; align-items: center; max-width: calc(100% - 136px); transform: translateX(-50%); }
 /* 기억이 켜진 계정: 가운데 로고 · 이름이 프로필(기억)로 가는 링크(app/plan/talk/talk-memory.tsx) */
 a.who { color: inherit; text-decoration: none; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
 a.who:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline-offset: 4px; border-radius: 20px; }
 .logo { display: grid; place-items: center; flex: none; width: 54px; height: 54px; border: 1px solid #e5e5e5; border-radius: 50%; background: #ffffff; overflow: hidden; }
 .logo img { display: block; width: 30px; height: 30px; }
+/* 미니앱 화면(실측 12-8): 가운데 캐릭터 44 · 이름 알약 없음 · 오른쪽 ⋯ 원 44(왼쪽 ☰ 과 같은 .round). 안 그림 크기는 실측 없음 — 54 일 때의 30 을 같은 비율로 */
+.logoMini { width: 44px; height: 44px; }
+.logoMini img { width: 24px; height: 24px; }
+.right { margin-left: auto; pointer-events: auto; }
 .pill { display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; margin: 0; padding: 4px 12px; border: 1px solid #e0e0e0; border-radius: 20px; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); }
 .pill b { max-width: 100%; overflow: hidden; color: #000000; font-size: 16px; font-weight: 700; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .status { max-width: 100%; overflow: hidden; color: #b2b2b2; font-size: 13px; font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
@@ -48,6 +55,10 @@ a.who:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline
 .drawerRow { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 18px; color: #000000; font-size: 17px; line-height: 1.3; text-decoration: none; }
 .drawerRow svg { flex: none; width: 24px; height: 24px; }
 .drawerRow[aria-current="page"] { background: #f2f2f2; border-radius: 18px; }
+/* 서랍의 미니앱 줄(실측 12-1-a): 이모지 24 · 흐린 '새 미니앱 만들기'(대입 #B2B2B2 — 탭 줄 고르지 않은 칸) · 회색 안내 2줄(대입 13 #999999 — 묶음 라벨) */
+.drawerEmoji { flex: none; width: 24px; font-size: 22px; line-height: 24px; text-align: center; }
+.drawerDim { color: #b2b2b2; }
+.drawerNote { margin: 4px 22px 0; color: #999999; font-size: 13px; line-height: 1.4; }
 @keyframes talk-drawer { from { transform: translateX(-100%); } to { transform: none; } }
 @keyframes talk-fade { from { opacity: 0; } to { opacity: 1; } }
 

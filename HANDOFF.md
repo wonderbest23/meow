@@ -107,6 +107,7 @@
 | 배포 지켜보기 | `gh run list --repo wonderbest23/meow --limit 3` → `gh run watch <번호> --repo wonderbest23/meow --exit-status` | — |
 | 운영 상태 | `curl -s https://oneulstart.com/api/health/persistence` → `"status":"ready"`면 정상 | 0원 |
 | 운영 로그 | `npx wrangler tail today-startup --format pretty` (`--status error`, `--search <글자>`) | 0원 |
+| 앱 자동 시험(아이폰 · 안드로이드) | `bash scripts/app-e2e/run.sh ios` · `bash scripts/app-e2e/run.sh android` → `~/Developer/meow-app-e2e-shots/<날짜>/report.md`. **앱 PR 은 병합 전에 꼭 돌린다**(16장) | 0원 |
 
 **미리보기 주의**
 - `scripts/preview/*.sh`는 `.env`, `.env.local` 같은 개인 설정 파일이 있으면 멈춘다(운영 DB·키가 섞이지 않게). 원래 저장소 폴더에는 `.env.local`이 있으므로, 깨끗한 작업 폴더를 따로 만든다:
@@ -367,6 +368,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - 오픈 전 손님 흐름 점검(2026-12-02, 가짜 AI 미리보기 PC·휴대폰 + 사장님 운영 시험): 휴대폰 '이렇게 알아들었어요' 줄이 화면 밖으로 넘치던 것(#525), 준비 예산 '100만원 미만'·'1억원 이상'·시간 '60시간 이상'을 누르면 같은 질문이 끝없이 반복되던 것(#526 — 끝이 열린 범위도 읽고, 두 번 못 읽으면 넘어감. 시험 `scripts/budget-open-range.test.ts`), '사업 방향 정리 중' 화면의 도는 표시 2개+4줄을 1개+2줄로(#527). 로그아웃 상태로 홈에서 시작 → 질문 → 로그인하면 하던 사업이 계정으로 그대로 옮겨지는 것을 운영에서 확인(사장님).
 - 업종 짐작(#530): 직접 만든 먹거리(반찬 · 도시락 · 떡 · 잼 · 김치)가 '유통 · 온라인 판매'로 잡히던 것 — 지시문이 업종 자료표와 반대로 말했다. AI는 '직접 만든 먹거리인가'(guessMakesFood)만 읽고 업종 경계는 `cleanGuess`가 정한다. 실제 AI 확인(사장님 허락, 20번 634원): 업종 20/20 · 먹거리 판단 20/20, 도구 `scripts/synthetic-e2e/sector-guess-check.mts`. 오픈 후 손님 흐름: 홈 전송 단추 ↑ · 검은 화면 글씨 흰색(#529).
 - 규칙 시험(#534): PR마다 `PR checks`가 돈다 — ① `rule-chip-roundtrip`(2모드 × 11업종 모든 질문의 칩 약 1,950개를 화면과 같은 길로 눌러 저장값 · 다음 질문 확인) ② `scripts/ui-rules.mjs`(운영과 같은 빌드 · 가짜 AI로 홈 · 대화 · 사업 방향 · 결제 화면, 375 · 1440px에서 입력칸 대비 4.5:1 · 375px 넘침. 오늘 버그 두 개를 일부러 넣어 검사기가 잡는지도 스스로 확인). 첫 실행에서 숙박 · 공간 가격의 범위 칩이 '범위 대신 숫자 하나만'으로 막히던 것을 찾아 고침. 사업 방향 직전 다시 짐작(#532) · '1억원 이상' 표시(#533)도 같은 날.
+  - **새 화면 규칙은 `scripts/ui-rules.d/` 에 번호 없이 '이름.mjs' 한 파일로**(예시 `home-412.mjs`) — `ui-rules.mjs` 는 고치지 않는다. 본 고리 뒤에 이름 순으로 폭마다(375 · 1440) 새 창에서 돈다(`scripts/ui-rules-folder.mjs`, 시험 `ui-rules-folder`). 2026-12-04 밤 규칙 번호 ⑭ ⑮ 충돌이 PR 마다 되풀이돼서.
 - 결정: 금액 고르기는 지금 단추 유지, 계좌이체는 열지 않기(7장 6번). 공개 코드의 입금 계좌 기본값 삭제, '결제 가능' 판단은 카드 설정으로(#521). App Store `oneulstart.regen10` 판매 중지(사장님).
 
 **남은 것**
@@ -566,6 +568,15 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **대화**: 표에서 서버 브라우저가 닫힌 사이트(지금은 정부24)는 `start_work` 가 시작하지 않고 다음 길을 말한다(`lib/talk/blocked.ts`). 도는 중에 막히면 결과 차례(`lib/talk/report.ts`)가 같은 표로 다음 길을 싣는다. `TalkToolContext.deviceBrowser` · `workReport(run, { deviceBrowser })` 는 앱 손님일 때 true(`feat/device-browser` 가 채운다 — 없으면 false).
 - **2026-12-04 작업 서버에서 첫 화면만 연 값**(화면 있는 크롬 · 위장 없음): 정부24만 막힘(HTTP 200 + `/mbuster/` + "현재 접속하신 단말에서는 접속이 불가능합니다"). 홈택스 · 위택스 · 4대보험 · 온라인법인설립 · 식품안전나라 · 소상공인24 · 쿠팡 · 쿠팡 윙(로그인 화면) · 쿠팡이츠 · 스마트스토어센터 · 배민(로그인 화면) · 요기요 · KB · 신한 · IBK 는 첫 화면이 열림.
 - **규칙 시험**: `scripts/blocked-site-fallback.test.ts`(알아채기 · 표 모양 · 순서 · 엔진 · 대화 · 작업 서버 → 사이트 · 문구). **운영 반영**: PR 병합 뒤 `bash ops/agent-runner/deploy.sh <ssh 별칭>`(엔진이 작업 서버 쪽 코드). 사이트만 새것이면 정부24 시작 전 거름만 돈다.
+### 13-6. 기기 안 브라우저 — 서버 브라우저를 막는 사이트는 손님 휴대폰(앱) 안 브라우저에서 (2026-12-04, PR 만 열림 · 스위치 `DEVICE_BROWSER_ENABLED` 기본 꺼짐 · 운영자만 · 앱 전용)
+
+- **흐름**: 엔진 · 안전 검사 · 승인 카드는 서버 브라우저와 같다. 다른 것은 드라이버 하나 — `lib/agent/device/driver.ts`(`DeviceBrowserDriver`)가 걸음(goto · click · type · read …)을 기존 실시간 통로(`/runs/:id/live?…&device=1`)로 앱에 보내고, 앱 부품(`mobile/plugins/device-browser` — iOS WKWebView · Android WebView)이 화면 스크립트(`lib/agent/device/page-agent.ts`, 서버와 같은 `READ_SCRIPT` · 비밀 칸 규칙)로 한다. 약속은 `lib/agent/device/protocol.ts`.
+- **손님 몫**: 화면을 만지면 곧바로 멈춤(`runner.humanTook` → [다 했어요]). 로그인 · 본인확인 · 인증번호 · 카드 칸은 앱 부품이 글을 넣지 않는다(시험이 지킨다). 로그인 상태는 휴대폰에만 남고 금고로 오지 않는다. 기록은 걸음 이름만(화면 요약 · 넣은 값 · 승인 카드의 값 없음).
+- **숨기지 않음**: 지문 바꾸기 · 사람 흉내 · 캡차 풀기 · 탐지 스크립트 막기 없음(시험이 소스를 검사). 그래도 막히면 손님에게 단계 안내.
+- **화면**: 넘겨받기 틀(10 §2-9) 그대로 — `components/agent-device-screen.tsx`. 규칙 ㉑(`scripts/ui-rules.mjs`). 확인 화면 `/dev/device-browser?fixture=agent|human`(합성 전용), 앱에서 `?auto=1` 은 시뮬레이터용 자동 손님.
+- **켜기**: 워커 `DEVICE_BROWSER_ENABLED=1`(꺼져 있으면 `where:"device"` 는 403, 하루 횟수도 안 셈). 앱 새 버전이 있어야 한다(부품이 들어간 빌드). 화면 스크립트를 고치면 `node --import tsx scripts/device-browser-page.mts` 로 두 앱 복사본을 다시 만든다(시험이 같은지 본다).
+- **아직**: 막힌 사이트 처리 순서 표(#600)가 main 에 들어오면 그 표에 '기기' 단계를 한 줄 더하고 대화의 일 시작(`lib/talk/tools.ts` → `work.start({ … where: "device" })`)에 잇는다. iframe 안은 못 다룸 · 기기 작업 승인 카드에 화면 그림 없음 · Android 는 코드만(앱 프로젝트 없음 · 빌드 안 해 봄).
+- **시뮬레이터 한 바퀴**: 작업 서버 `AGENT_RUNNER_MODE=server AGENT_BRAIN=scripted AGENT_VERIFY_FAKE_SITE=1` + `bash scripts/preview/dev.sh`(워커 env `AGENT_RUNNER_URL` · `AGENT_RUNNER_KEY` · `DEVICE_BROWSER_ENABLED=1`) + 만들어진 `mobile/ios/App/App/capacitor.config.json` 의 `server.url` 을 `…/api/dev/synthetic-login?uid=syn-1&next=/dev/device-browser?auto=1` 로(커밋 안 되는 파일, 끝나면 `npx cap copy ios`). Turbopack 은 node_modules 링크를 못 읽으니 작업 폴더에 진짜 node_modules 가 있어야 한다.
 
 ---
 
@@ -584,6 +595,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **진행 방식 — 참고 앱 구조(2026-12-04)**: 한 차례 = 손님 말 → AI 말(빈 줄마다 말풍선) → 진행 중은 **머리줄 이름('오늘창업') 아래 상태 한 줄**(대화 안 큰 카드 · 점 셋 없음, 15초 소식 없으면 지움) → 사람이 필요할 때만 승인 카드 → 끝나면 카드는 접힌 한 줄, **결과는 AI 가 말로**(화면이 숨은 결과 차례 `report{runId}` 를 보내고, 서버가 작업 서버에서 결과를 직접 읽어 도구 없이 한 걸음 — `lib/talk/report.ts`). `start_work` 가 시작되면 그 차례가 끝난다(덧말 · 설정 질문 걸음 없음). 남은 질문은 승인 요청이 대기 중일 때 그 일에 필요한 것만. 머리줄에서 사업 이름을 뺐다. 지난 일 · 값 요약 카드는 접힌 한 줄. 날짜 · 시각 줄 · 받은 뒤 '읽음' · 끊긴 답에 '이어서 해 줘'. 규칙 시험 `scripts/talk-flow.test.ts`, 눌러 보기 `scripts/talk-preview/flow-shots.ts`(포트 60451~). 근거 명세는 저장소 밖(외장하드 `ClaudeWork/` 의 2026-12-04 참고 앱 명세 폴더 01 · 02).
 - **대화 보내기 · 열기 · 말풍선(2026-12-04)**: 둘러보기 [시작](`?task=`) · 사례(`?showcase=`, 문장 표는 PR #571 뒤)는 **입력창 초안**(보내지 않는다), 알림 메일 [확인하기](`?run=`)는 그 작업 카드를 연다(`lib/talk/explore-start.ts takeTalkOpen`). 서버에 닿지 못한 말은 까닭 + [다시 보내기](같은 말 번호 `clientMsgId` — 하루 횟수 한 번만), 쓴 말은 입력창에. AI 가 글 · 카드를 하나도 못 낸 실패 차례는 하루 횟수에서 뺀다(`rate_limits` 표의 `talk-turn-daily:refund` 줄 — 표 · 함수는 그대로), 한도 문구에 다시 차는 시각. AI 서식 금지 지침 + 화면에서 `**` · `#` 지움. 말풍선 길게 누르기 [답장] [복사] [여기로 되돌리기](이 기기 기록에서 그 말 뒤를 지움 · 서버 일은 계속). 넘겨받기 답은 연결 문제면 저절로 두 번 더, 그래도 안 되면 [다시 보내기]. 서류 카드 [보내기 · 저장]은 휴대폰 공유 시트(안 되면 내려받기), 지난 서류 카드는 접힌 한 줄. 규칙 시험 `scripts/talk-send.test.ts`.
 - **질문표 없음(2026-12-04 밤, 사장님: "기존에 금액 선택하는 것도 없애버려, 자율채팅으로 가야 해 100%")**: 자율 채팅은 옛 접수 질문표(`lib/plan-builder/intake-questions.ts`)의 묻는 차례 · 질문 문장 · 금액/숫자 구간 보기를 AI 에게 주지 않는다. 사업 상태(`lib/talk/business.ts businessState`)에는 말한 것 · 짐작 · 칸 이름표(손님이 말하면 `read` 로 읽어 넣을 자리)만. 첫 사업 문장 → 저장 → 바로 계획서 확인 카드(`make_plan`). 말하지 않은 칸은 업종 기준값(짐작, 결과물에 '짐작'), 기준값이 없는 예산 · 시간은 비워 둔다(지어내지도 묻지도 않음). `offer_choices` 는 갈림길(지점 · 날짜)에만 — 금액 · 숫자 범위 보기는 도구가 막는다(`numberChoice`). 다시 들어왔을 때 '이어서 정할게요'가 없다(`lib/talk/resume.ts`). 옛 화면(/plan/chat)은 그대로. 규칙 시험 `scripts/talk-no-questionnaire.test.ts` · `scripts/ui-rules.mjs` R-NOQ-1.
+- **계획서는 고르는 옵션(2026-12-05, 꺼져 있음 · 운영자만 + `TALK_PLAN_OPTIONAL=1`)**: 사장님 "사업기획서 제작은 그냥 별도옵션으로 결제 … 홈페이지개설이나 디자인 그런것도 참고 앱처럼". 켜면 첫 사업 문장 뒤 계획서 확인 카드를 강제로 내지 않고 대화를 잇고 지금 할 수 있는 일(홈페이지 · 사업자등록 · 찾아보기)을 말한다. 계획서는 손님이 원하거나 대화상 도움이 될 때(대출 · 투자 · 지원사업) 한 번만 옵션 카드(값 먼저 · 앱 안에서는 값 없이) — 첫 문장 차례 · 이미 권한 뒤 · 거절 뒤에는 코드가 막는다. 결제 화면은 그 카드의 [만들기] 뒤에만(기존 길 그대로). 더한 도구: `make_homepage`(홈페이지 · 디자인 초안 카드 — 기존 /plan/homepage) · `show_card files`(보관함). 코드 `lib/talk/plan-optional.ts`, 규칙 시험 `scripts/talk-plan-optional.test.ts`. 계획서 쓰기 모델만 `PLAN_ANTHROPIC_MODEL`(요금표에 있는 Claude만, 기본 비어 있음 = 지금 Opus 그대로) — 후보 `claude-sonnet-5-5`(같은 토큰이면 비용 약 0.50배, 편당 약 2,500~4,300원), 실제 AI 1~2편 확인 뒤 켠다.
 - **대화 기록 서버 저장(2026-12-05, 꺼져 있음 · 운영 DB 적용 전)**: 표 `talk_threads`(계정 × 사업, 사업 전은 `new`) · `talk_messages`(말마다 서버 순서 번호 `seq` · 말 번호 `client_msg_id` 계정 안에서 하나뿐 · 상태 보내는 중/받음/끊김/완료), 마이그레이션 `20261205130000_talk_history.sql`. 스위치 `TALK_HISTORY_ENABLED=1` 일 때만 `/api/talk` 이 차례마다 적고, 화면은 열 때 `/api/talk/history` 로 받아 기기 기록과 합친다(서버가 기준 · 기기에만 있는 말은 올린다). 꺼져 있거나 표가 없으면 지금처럼 기기 저장만. 적기 전에 주민등록번호 · 카드 번호 · 비밀번호 모양을 가린다. 대화당 200개 · 180일 · 탈퇴 때 삭제. 코드 `lib/talk/history*.ts`, 규칙 시험 `scripts/talk-history.test.ts`. 적용 순서: 사장님 OK → 4장 방식으로 그 파일 하나 적용 → `/api/health/persistence` ready → `TALK_HISTORY_ENABLED=1`.
 
 ## 15. 휴대폰 틀 — 손님 화면은 휴대폰 모양 하나 (2026-12-04, PR 확인 대기)
@@ -598,3 +610,22 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **규칙 시험**: `phone-frame`(손님에게 나가는 스크립트를 가짜 창에서 돌린다 — 틀 판별 · 주소 맞추기 · 맨 위 이동 · 헤더) · `scripts/ui-rules.mjs` 규칙 ⑤(1440px 은 '틀 안 430px' 기준 — 내용 폭 · 넘침 · 주소 · 뒤로 가기 · 새로 고침 · 카카오 단추 · `/admin` · 다른 출처 iframe 거절). 눌러 확인하기: `SHOTS=<저장소 밖 폴더> node scripts/phone-frame-preview/shots.mjs http://127.0.0.1:<포트>`.
 - **아직 못 본 것**: 실제 구글 · 카카오 로그인, 실제 나이스페이 결제창(맨 위 창에 뜨는지 · 결제 뒤 돌아오는 화면), iOS 앱, 사파리 · 파이어폭스. 병합 전에 사장님이 운영(또는 시험 결제)에서 한 번 확인한다.
 - **알려진 한계**: PC 에서 처음 열 때 화면을 한 번 더 받는다(틀 문서 + 안쪽 문서). 어드민 홈 편집기는 지금도 PC 폭 홈을 보여 준다(손님은 휴대폰 폭으로 본다). 틀 안에서는 스크롤 막대가 보이지 않는다(휠 · 터치패드 · 키보드로 움직인다). 좁은 창으로 열었다가 넓히면 화면을 다시 불러온다.
+
+## 16. 앱 자동 시험 — 시뮬레이터 · 에뮬레이터에서 사람 손 없이 (2026-12-04)
+
+사장님 요청(2026-12-04 밤): "앱 테스트도 자동으로 니가 했으면 하는데." 우리 앱을 아이폰 시뮬레이터 · 안드로이드 에뮬레이터에서 손님처럼 눌러 보고 단계마다 캡처와 통과/실패를 남긴다. **사장님 로그인 · 실제 AI · 운영 DB · 운영 사이트 0, 새 프로그램 내려받기 0**(Xcode · Homebrew 의 android-commandlinetools · 저장소 node_modules · npm 캐시만).
+
+- **규칙: 앱 PR(mobile/ 을 바꾸는 PR · 앱 새 버전)은 병합 전에 이 Mac 에서 한 줄을 돌리고 report.md 가 전부 '통과'인지 본다.** PR 검사(GitHub)에는 넣지 않았다(맥 러너 비용).
+  ```bash
+  bash scripts/app-e2e/run.sh ios
+  ```
+  안드로이드 앱 프로젝트(mobile/android)가 생긴 뒤에는 `bash scripts/app-e2e/run.sh android` 도. 결과는 `~/Developer/meow-app-e2e-shots/<날짜>/report.md`(기기마다 단계 표 · 캡처 · 실패한 단계의 까닭과 그 순간 화면).
+- **흐름(18단계, 아이폰 · 안드로이드 같은 단계)**: 앱 열기 → 합성 로그인(대화 화면) → 대화 탭 → 사업 한 문장 입력 → 보내기 · AI 동의 카드 → 동의 · 사업계획서 카드 → 아래 탭 5칸(대화 · 둘러보기 · 사람 · 보관함 · 내 설정) → 내 설정 '어디까지 알아서 할까요' → 돌아오기 → 넘겨받기 시험(가짜 가게 주문 내역 → 서버 브라우저 카드 → [열기] 전체 화면 → ← 대화로) → 말풍선 길게 누르기 메뉴(답장 · 복사 · 되돌리기) → 닫기.
+- **무엇이 도나**
+  - 시험 서버 `scripts/app-e2e/server.ts` — 합성 미리보기(`scripts/preview/env.sh`: 가짜 AI · 메모리 DB · 합성 로그인 · 운영자 계정 syn-1)를 next dev 로 + 작업 서버 검증 전용(대본 두뇌 · 가짜 가게). 운영 빌드(start.sh)는 이 Mac 의 작업 서버 주소를 받지 않아(`lib/agent/remote/config.ts`) 넘겨받기 단계 때문에 dev 로 돈다. 복제본(`~/Developer/meow-app-e2e-shots/.work/server` — .env.local 없음, node_modules 는 APFS 복제)에서 돈다. 복제본에서만 Next 개발 표시 단추를 끈다(아래 탭 '대화' 칸을 덮는다).
+  - 앱 시험 빌드 — `mobile/` 을 `.work/mobile-src` 로 복사하고 **복사본의** capacitor 설정만 시작 주소를 `http://127.0.0.1:60481/api/dev/synthetic-login?uid=syn-1&next=/plan/talk?new=1` 로 바꾼다. 저장소의 `mobile/capacitor.config.json` · 앱 Xcode 프로젝트는 건드리지 않는다. 아이폰 시험 빌드의 번들 이름은 `com.oneulstart.app.e2e`(진짜 앱과 따로 깔린다).
+  - 아이폰 — 별도 UI 시험 프로젝트 `mobile/e2e-ios`(XCUITest, 앱 프로젝트에 시험 대상을 넣지 않음)가 설치된 앱을 번들 이름으로 연다. 시험 전용 시뮬레이터 `oneul-e2e-375`(iPhone 13 mini, 375pt) · `oneul-e2e-414`(iPhone 11, 414pt — iOS 에 412 폭이 없어 가장 가까운 것)를 없으면 만들고, **한 번에 한 대** — 처음 상태로 지우고(erase) → 켜고 → 깔고 → 돌고 → 끈다. 기기마다 시험 서버를 새로 띄운다(메모리 DB 처음부터).
+  - 안드로이드 — `scripts/app-e2e/android-flow.mjs`(adb + uiautomator 화면 목록에서 이름으로 찾아 누름 · 한글은 Mac 클립보드 → 붙여넣기 키). 켜져 있는 에뮬레이터 하나를 쓰고(여럿이면 `APP_E2E_ANDROID_SERIAL`), 아무것도 없으면 `APP_E2E_AVD=<이름>` 을 켠다(새 AVD 를 만들지 않는다). `adb reverse` 로 에뮬레이터의 127.0.0.1 을 이 Mac 에. gradle · npm 은 `--offline`(캐시에 없으면 멈추고 알린다).
+- **바꿀 수 있는 값**: `APP_E2E_ONLY=375|414` (한 대만) · `APP_E2E_PORT`(기본 60481, 세 개 씀) · `APP_E2E_OUT_ROOT` · `APP_E2E_IOS_DEVICES`. 한 바퀴 약 3분(아이폰 한 대, 빌드 포함 첫 실행은 더).
+- **규칙 시험** `scripts/app-e2e.test.ts`(신뢰성 시험에 묶음): 아이폰 · 안드로이드 단계 표가 같다 · 결과 표(실패 단계 까닭 · 캡처 · 뒤 단계 '건너뜀') · 시험 빌드는 복사본 설정만 · 내려받기 없음 · erase 는 oneul-e2e-* 만.
+- **한계**: 넘겨받기 화면은 가짜 가게(이 Mac)로만 본다 — 실제 사이트 · 실제 로그인 · 결제 · 푸시 알림은 이 시험 밖이다. 화면 서버가 next dev 라 운영 빌드에서만 나는 CSS 순서 문제는 `scripts/ui-rules.mjs`(PR 검사)가 본다.

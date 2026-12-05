@@ -1,6 +1,7 @@
 import puppeteer, { type Browser, type CDPSession, type Frame, type KeyInput, type Page } from "puppeteer-core";
 import { sensitiveField } from "../../lib/agent/run/guard";
 import { keyAllowed, PLAIN_KEYS } from "../../lib/agent/remote/input";
+import { READ_SCRIPT } from "../../lib/agent/run/read-script";
 import type { BrowserDriver, HumanInput, ScreenElement, ScreenRead } from "../../lib/agent/run/types";
 
 /*
@@ -40,70 +41,6 @@ const HUMAN_KEYS = new Set(PLAIN_KEYS);
 const FOCUSED_SECRET = "(() => { const el = document.activeElement; return document.hasFocus() && !!el && el.tagName === 'INPUT' && String(el.type).toLowerCase() === 'password'; })()";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/* 화면 안에서 도는 읽기 — 글자와, 누르거나 입력할 수 있는 것들. 글로 넘긴다(번들러가 함수에 끼워 넣는 도우미가 화면에는 없다) */
-/*
- * MODE: "visible" 화면에 보이는 것만(기본) · "all" 화면 밖(옆 · 아래로 넘친 곳)에 있는 것까지 — 그런 것은 offscreen 표시와 손잡이(at: 차례 번호)가 붙는다 ·
- *       { act, at } 은 '차례 번호 at 인 것을 화면 안으로 데려오기(reveal)' 또는 '데려와서 입력 자리로 삼기(focus)' — 값을 넣거나 누르지 않는다
- */
-const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus"; at: number }) => `(() => {
-  const MODE = ${JSON.stringify(mode)};
-  const vw = innerWidth, vh = innerHeight;
-  const clean = s => (s || "").replace(/\\s+/g, " ").trim().slice(0, 80);
-  const labelOf = el => {
-    const tag = el.tagName;
-    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
-      if (["submit", "button", "image", "reset"].includes(el.type)) return clean(el.value || el.alt || el.getAttribute("aria-label") || el.title);
-      const own = el.labels && el.labels[0] ? el.labels[0].innerText : "";
-      const by = (el.getAttribute("aria-labelledby") || "").split(/\\s+/).map(id => { const n = document.getElementById(id); return n ? n.innerText : ""; }).join(" ");
-      let near = "";
-      const cell = el.closest("td");
-      if (cell && cell.previousElementSibling) near = cell.previousElementSibling.innerText;
-      return clean(own || el.getAttribute("aria-label") || by || el.placeholder || el.title || near);
-    }
-    const img = el.querySelector && el.querySelector("img[alt]");
-    return clean(el.innerText || el.getAttribute("aria-label") || el.title || (img ? img.alt : "") || el.value);
-  };
-  const out = [];
-  const nodes = new Set(document.querySelectorAll("a, button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=tab], [onclick]"));
-  // 누를 수 있게 꾸민 것(손가락 커서) 가운데 가장 바깥 것도 넣는다 — 링크 · 버튼 꼬리표 없이 만든 사이트가 많다
-  for (const el of document.body ? document.body.querySelectorAll("div, span, li, img, p, em, strong, label") : []) {
-    if (getComputedStyle(el).cursor !== "pointer" || (el.parentElement && getComputedStyle(el.parentElement).cursor === "pointer")) continue;
-    if (!el.closest("a, button, [role=button], [role=link], [onclick]")) nodes.add(el);
-  }
-  let at = -1;
-  for (const el of nodes) {
-    at++;
-    if (typeof MODE === "object") { if (at === MODE.at) { el.scrollIntoView({ block: "center", inline: "center" }); if (MODE.act === "focus") el.focus(); return { text: "", elements: [], revealed: MODE.act === "reveal" || document.activeElement === el }; } continue; }
-    const r = el.getBoundingClientRect();
-    const outside = r.bottom <= 0 || r.right <= 0 || r.top >= vh || r.left >= vw;
-    if (r.width < 4 || r.height < 4 || (outside && MODE !== "all")) continue;
-    const cs = getComputedStyle(el);
-    if (cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0 || el.disabled) continue;
-    // 화면에 보이는 부분만 — 가운데를 누르면 늘 화면 안이다
-    const cx = (Math.max(r.left, 0) + Math.min(r.right, vw)) / 2, cy = (Math.max(r.top, 0) + Math.min(r.bottom, vh)) / 2;
-    const top = outside ? null : document.elementFromPoint(cx, cy);
-    const covered = !!(top && top !== el && !el.contains(top) && !top.contains(el) && !(el.labels && [...el.labels].some(l => l.contains(top))));
-    // 다른 것에 가려진 것은 건너뛴다 — 'all' 에서는 화면 밖에 있는 것처럼 다룬다(데려오면 보일 수 있다)
-    if (covered && MODE !== "all") continue;
-    const tag = el.tagName;
-    const isSubmit = (tag === "BUTTON" && el.form && (el.type === "submit" || !el.getAttribute("type"))) || (tag === "INPUT" && (el.type === "submit" || el.type === "image"));
-    const kind = tag === "A" || el.getAttribute("role") === "link" ? "link" : tag === "SELECT" ? "select" : tag === "TEXTAREA" ? "textarea"
-      : tag === "INPUT" ? (["submit", "button", "image", "reset"].includes(el.type) ? "button" : "input") : tag === "BUTTON" || el.getAttribute("role") === "button" ? "button" : "other";
-    const item = { label: labelOf(el), kind, rect: { x: Math.round(Math.max(r.left, 0)), y: Math.round(Math.max(r.top, 0)), w: Math.round(Math.min(r.right, vw) - Math.max(r.left, 0)), h: Math.round(Math.min(r.bottom, vh) - Math.max(r.top, 0)) } };
-    if (tag === "INPUT") item.inputType = el.type;
-    if (el.name) item.name = String(el.name).slice(0, 60);
-    if (el.autocomplete) item.autocomplete = el.autocomplete;
-    if (kind === "input" || kind === "textarea" || kind === "select") item.value = el.type === "password" ? "" : String(el.value || "").slice(0, 200);
-    if (tag === "SELECT") item.options = [...el.options].map(o => clean(o.text)).filter(Boolean).slice(0, 40);
-    if (isSubmit) item.submit = true;
-    if (tag === "INPUT" && (el.type === "checkbox" || el.type === "radio")) item.checked = !!el.checked;
-    if (MODE === "all") { item.at = at; if (outside || covered) item.offscreen = true; }
-    if (el.form && el.form.querySelector("input[type=password]")) item.formSensitive = true;
-    if (document.activeElement === el) item.focusedHere = true;
-    out.push(item);
-  }
-  return { text: (document.body ? document.body.innerText : "").replace(/[ \\t]+/g, " ").slice(0, 6000), elements: out.slice(0, 400) };
-})()`;
 const READ = READ_SCRIPT("visible");
 
 export class LocalChromeDriver implements BrowserDriver {
@@ -302,6 +239,7 @@ export class LocalChromeDriver implements BrowserDriver {
     const page = this.page;
     switch (input.type) {
       case "tap": await page.mouse.click(input.x, input.y); break;
+      case "context": await page.mouse.click(input.x, input.y, { button: "right" }); break;
       case "down": await page.mouse.move(input.x, input.y); await page.mouse.down({ button: "left" }); break;
       case "move": await page.mouse.move(input.x, input.y); break;
       case "up": await page.mouse.move(input.x, input.y); await page.mouse.up({ button: "left" }); break;
