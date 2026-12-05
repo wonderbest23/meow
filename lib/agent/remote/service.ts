@@ -57,6 +57,8 @@ export type AgentDeps = {
   loadPlan(ownerHash: string, planId: string): Promise<AgentPlan | null>;
   /** 오늘 시작 횟수를 하나 올리고, 상한 안이면 true */
   countDailyStart(userId: string, limit: number): Promise<boolean>;
+  /** 센 시작 하나를 돌려준다 — 작업 서버가 시작하지 않은 일(예전 작업 서버 · 거절 · 연결 안 됨 · 줄 섬)은 하루 횟수에 세지 않는다. 없으면 돌려주지 않는다 */
+  refundDailyStart?(userId: string): Promise<void>;
   /** 지금 시각 — 개업일 짐작(신청하는 날, 한국 시간)에 쓴다. 없으면 서버 시계 */
   now?: () => Date;
   /** 손님이 고른 단계(계정에 묶인 쿠키) — 없거나 이상한 값 · 오류면 기본 단계로 간다 */
@@ -297,19 +299,21 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   const queue = agentQueueEnabled(deps.env);
   const call = () => callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
   const res = queue ? await withStartingRetry(call, { sleep: deps.sleep ?? realSleep }) : await call();
-  if (queue && res?.status === 429 && res.json.reason === "busy") return queued({ state: "core_queued", pollAfterS: typeof res.json.pollAfterS === "number" ? res.json.pollAfterS : DEFAULT_POLL_AFTER_S });
+  // 여기부터 손님에게 작업 번호를 주지 못하고 끝나는 길은 모두 센 시작을 돌려준다(시작하지 않은 일은 하루 횟수에 세지 않는다 — scripts/agent-open-switch.test.ts)
+  const unstarted = async <T,>(result: AgentResult<T>): Promise<AgentResult<T>> => { try { await deps.refundDailyStart?.(identity!.userId); } catch { /* 돌려주지 못해도 답은 그대로 */ } return result; };
+  if (queue && res?.status === 429 && res.json.reason === "busy") return unstarted(queued({ state: "core_queued", pollAfterS: typeof res.json.pollAfterS === "number" ? res.json.pollAfterS : DEFAULT_POLL_AFTER_S }));
   // 작업 서버가 스스로 거절했을 때 — 까닭(reason)에 맞는 말로. 모르는 429 는 하루 상한으로 본다
-  if (res?.status === 429) return res.json.reason === "busy" ? fail(429, "AGENT_BUSY", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요.") : DAILY();
+  if (res?.status === 429) return unstarted(res.json.reason === "busy" ? fail(429, "AGENT_BUSY", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요.") : DAILY());
   // 작업 서버의 금고가 꺼져 있다 — 로그인 상태를 맡아 둘 곳이 없어 연결을 시작하지 않는다
-  if (res?.status === 503 && res.json.error === "vault_off") return NOT_READY();
+  if (res?.status === 503 && res.json.error === "vault_off") return unstarted(NOT_READY());
   // 작업 서버가 받지 않은 시작(열 수 없는 주소 · 자유 과제를 아직 모르는 예전 작업 서버)
-  if (res?.status === 400) return res.json.error === "bad_start" ? fail(400, "AGENT_BAD_START", "그 주소는 열 수 없어요. https 로 시작하는 공개 사이트만 열어요.") : fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요.");
+  if (res?.status === 400) return unstarted(res.json.error === "bad_start" ? fail(400, "AGENT_BAD_START", "그 주소는 열 수 없어요. https 로 시작하는 공개 사이트만 열어요.") : fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요."));
   // 이 손님의 작업이 이미 돌고 있다 — 새로 만들지 않고 그 작업에 다시 붙는다(입장권은 이 손님 · 그 작업 것)
   const active = res?.status === 409 && res.json.reason === "owner_active";
   const runId = res?.status === 200 || res?.status === 201 || active ? res.json.runId : null;
-  if (typeof runId !== "string" || !RUN_ID.test(runId)) return RUNNER_DOWN();
+  if (typeof runId !== "string" || !RUN_ID.test(runId)) return unstarted(RUNNER_DOWN());
   // 손님 실행인데 작업 서버가 저장 금지를 알아들었다고 답하지 않았다(allowSave 를 모르는 예전 작업 서버) — 저장이 열린 채 넘기지 않고 멈춘다
-  if (!canSave && res?.json.saveOff !== true) { await callRunner(pass.config, deps, `/runs/${encodeURIComponent(runId)}/stop`, { method: "POST" }).catch(() => null); return NOT_READY(); }
+  if (!canSave && res?.json.saveOff !== true) { await callRunner(pass.config, deps, `/runs/${encodeURIComponent(runId)}/stop`, { method: "POST" }).catch(() => null); return unstarted(NOT_READY()); }
   await deps.onRunStarted?.(identity!, runId).catch(() => undefined);
   return { status: 200, body: { runId, live: await liveTicket(pass.config, runId, pass.owner) } };
 }

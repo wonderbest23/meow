@@ -7,19 +7,28 @@
  *            스위치와 상관없이 운영자만
  * 스위치가 켜져도 그대로인 것: 로그인 필수(401) · 남의 사업 · 남의 실행은 404 · 손님별 하루 시작 상한(AGENT_DAILY_RUN_LIMIT, 429) ·
  * 작업 서버 열쇠는 손님 기기로 가지 않음 · 작업 서버에는 가명(owner)만. 이 판단들은 lib/agent/remote/service.ts 에 있고 이 파일은 '누구인가'만 본다.
+ *   schedule 예약 실행(5분 실행, lib/schedule/server.ts)이 여는 서버 브라우저 — AGENT_OPEN_TO_ALL 을 모른다. 운영자, 또는 따로 둔 스위치
+ *            AGENT_SCHEDULE_OPEN_TO_ALL 이 정확히 "1" 일 때만(기본 꺼짐). 손님이 앱에서 직접 시작하는 일과 달리 손님이 보지 않는 동안 돌기 때문에 따로 연다.
+ *            (예약 자체도 운영자만이다 — lib/schedule/api.ts · lib/schedule/runner.ts not_operator. 이 문은 그 위의 한 겹 더)
  * 서류 준비 · 결과물 · 전화 · 예약 · 기억 · 연결 설정 · 금고 접근 · 기록은 각자 운영자 문을 따로 건다(이 스위치를 모른다).
  */
 type Env = Record<string, string | undefined>;
 
 export const AGENT_OPEN_TO_ALL_ENV = "AGENT_OPEN_TO_ALL";
-export type AgentScope = "remote" | "operator";
+export const AGENT_SCHEDULE_OPEN_TO_ALL_ENV = "AGENT_SCHEDULE_OPEN_TO_ALL";
+export type AgentScope = "remote" | "operator" | "schedule";
 export type AgentAccessDeps = { env?: Env; isOperator(email: string | null): boolean };
 
 /** 손님에게 여는 스위치 — 정확히 "1" 일 때만 켜짐 */
 export const agentOpenToAll = (env: Env = process.env): boolean => env[AGENT_OPEN_TO_ALL_ENV] === "1";
 
-/** 이 계정이 그 문을 지날 수 있나 — 운영자는 늘, 손님은 remote 문이면서 스위치가 켜졌을 때만 */
+/** 예약 실행의 서버 브라우저를 손님에게 여는 스위치 — 정확히 "1" 일 때만 켜짐. AGENT_OPEN_TO_ALL 과 따로 */
+export const agentScheduleOpenToAll = (env: Env = process.env): boolean => env[AGENT_SCHEDULE_OPEN_TO_ALL_ENV] === "1";
+
+/** 이 계정이 그 문을 지날 수 있나 — 운영자는 늘, 손님은 remote 문이면서 AGENT_OPEN_TO_ALL 이 켜졌을 때 · schedule 문이면서 AGENT_SCHEDULE_OPEN_TO_ALL 이 켜졌을 때만 */
 export function agentAccess(email: string | null, deps: AgentAccessDeps, scope: AgentScope = "remote"): boolean {
   if (deps.isOperator(email)) return true;
-  return scope === "remote" && agentOpenToAll(deps.env ?? process.env);
+  const env = deps.env ?? process.env;
+  if (scope === "schedule") return agentScheduleOpenToAll(env);
+  return scope === "remote" && agentOpenToAll(env);
 }
