@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { TalkDrawer, TalkTabBar, type TalkTabId } from "./TalkNav";
 import { TALK_PARTNER } from "./talk-partner";
-import { TALK_PROFILE_HREF, useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
+import { useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
 import { ScreenBackdrop } from "../../../components/screen-backdrop";
 import styles from "./frame.module.css";
 
@@ -13,7 +12,8 @@ export { TALK_PARTNER };
 
 /*
  * 자율 채팅 · 둘러보기 · 내 설정의 화면 틀 — 참고 앱 실측(10 문서 2-1 공통 틀 · 2-3 서랍 · 3-1 상태 한 줄)대로 다시 만들었다(2026-12-04 사장님: "레이아웃도 그대로 따라가고, 없는 건 냅두고").
- *   머리줄  떠 있는 ☰ 원(서랍) · 가운데 로고 원 + 이름 알약(상태가 있으면 두 줄 — 이름 아래 회색 한 줄) · 위 100 흐림. 오른쪽 단추 · 새로 시작하는 단추는 없다
+ *   머리줄  떠 있는 ☰ 원(서랍) · 가운데 로고 원 + 이름 알약(기억이 켜진 계정만 — 프로필 링크. 상태가 있으면 두 줄 — 이름 아래 회색 한 줄) · 위 100 흐림.
+ *           기억이 꺼지면 가운데는 비우고 상태 한 줄만 글자로(눌리지 않는 단추 모양을 두지 않는다 — 2026-12-05). 새로 시작하는 단추는 없다
  *   아래    탭 줄(대화 · 둘러보기 · 내 설정 — 아이콘만)
  *   서랍    탭 목록 + 우리에게만 있는 화면(내 사업 · 계획서 · 홈페이지)
  * 값은 frame.module.css 머리 주석 · lib/talk/measured.json. 이름은 사업 이름이 아니라 대화 상대 이름(TALK_PARTNER — 우리 이름 · 우리 로고).
@@ -41,27 +41,40 @@ export function TalkFrame({ title, state, sheet, busy, status, planId, tone = "w
   const [drawer, setDrawer] = useState(false);
   const mini = variant === "miniapp";
   useEffect(() => { setDrawer(false); }, [path]);
-  // 기억이 켜진 계정만(talk-memory.tsx): 가운데 로고 · 이름 → 대화 상대 프로필(기억) · 대화 화면을 떠날 때 한 덩어리 정리
+  // 기억이 켜진 계정만(talk-memory.tsx): 대화 화면을 떠날 때 한 덩어리 정리 · 프로필(기억)은 ☰ 메뉴 한 줄
   const memory = useTalkMemory();
   useMemoryArchiveBeacon(memory && current === "talk" && state === "thread", planId);
-  const who = <>
-    <span className={mini ? `${styles.logo} ${styles.logoMini}` : styles.logo} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span>
-    {!mini && <p className={styles.pill} data-status={status ? "" : undefined}><b>{TALK_PARTNER}</b>{status}</p>}
-  </>;
+  /*
+   * 가운데(2026-12-05 사장님: "중앙에 … 오늘창업 같은버튼이 필요한게맞아? 필요한일이없을것같은데") — 단추처럼 생긴 것은 눌러서 무언가 될 때만 둔다.
+   *   손님 모두(기억이 켜진 계정도) 비운다. 진행 중이면 상태 한 줄만 테두리 · 바탕 없는 글자로(머리줄 높이 · 양쪽 원 자리는 그대로)
+   *   기억이 켜진 계정의 프로필(기억)은 ☰ 메뉴의 한 줄로 들어간다(TalkNav.tsx TalkDrawer)
+   *   미니앱 화면        가운데 캐릭터 원(그림만 — 단추 모양이 아니다, 실측 12-8)
+   * 규칙 시험: scripts/ui-rules.d/head-button-look.mjs(머리줄의 단추 모양 = 링크 · 단추)
+   */
+  const center = mini ? <div className={styles.who}><span className={`${styles.logo} ${styles.logoMini}`} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span></div>
+    : status ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status="">{status}</div> : null;
   return <main className={styles.page} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone}>
     <ScreenBackdrop tone={tone} />
     <div className={styles.body} inert={drawer}>{children}</div>
     <div className={styles.fade} aria-hidden="true" />
-    <header className={styles.head} data-talk-head="" inert={drawer}>
-      <button type="button" className={styles.round} aria-label="메뉴 열기" aria-expanded={drawer} aria-haspopup="dialog" onClick={() => setDrawer(true)} data-talk-menu-button="">
-        {/* 줄 두 개(참고 앱의 ☰ 은 두 줄) */}
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 9h14M5 15h14" /></svg>
-      </button>
-      {memory ? <Link href={TALK_PROFILE_HREF} className={styles.who} aria-label={`${TALK_PARTNER} 프로필 · 기억`} data-talk-profile-link="">{who}</Link> : <div className={styles.who}>{who}</div>}
-      {action && <button type="button" className={`${styles.round} ${styles.roundRight}`} aria-label={action.label} onClick={action.onClick} {...{ [`data-${action.data}`]: "" }}>{action.icon}</button>}
-      {right && <div className={styles.right}>{right}</div>}
-    </header>
+    <TalkHead drawer={drawer} onMenu={() => setDrawer(true)} inert={drawer} center={center} action={action} right={right} />
     {!mini && <TalkTabBar current={current} />}
     <TalkDrawer open={drawer} current={current} planId={planId} onClose={() => setDrawer(false)} />
   </main>;
+}
+
+/**
+ * 머리줄 — 떠 있는 ☰ 원 · 가운데(center) · 오른쪽 원. 진짜 틀(위 TalkFrame)과 소개 화면 휴대폰 속 화면(components/intro-site/phone-screen.tsx)이 같은 것을 그린다.
+ * onMenu 가 없으면(소개 화면의 그림 화면) ☰ 은 눌러도 아무 일 없다 — 그 화면은 통째로 inert 다.
+ */
+export function TalkHead({ drawer = false, onMenu, inert, center, action, right }: { drawer?: boolean; onMenu?(): void; inert?: boolean; center?: ReactNode; action?: TalkHeadAction; right?: ReactNode }) {
+  return <header className={styles.head} data-talk-head="" inert={inert}>
+    <button type="button" className={styles.round} aria-label="메뉴 열기" aria-expanded={drawer} aria-haspopup="dialog" onClick={onMenu} data-talk-menu-button="">
+      {/* 줄 두 개(참고 앱의 ☰ 은 두 줄) */}
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 9h14M5 15h14" /></svg>
+    </button>
+    {center}
+    {action && <button type="button" className={`${styles.round} ${styles.roundRight}`} aria-label={action.label} onClick={action.onClick} {...{ [`data-${action.data}`]: "" }}>{action.icon}</button>}
+    {right && <div className={styles.right}>{right}</div>}
+  </header>;
 }
