@@ -78,6 +78,7 @@ export const GENERAL_HANDLING: ReadonlyArray<{ id: string; text: string }> = [
   { id: "login-limit", text: "When a job needs the founder to be logged in, say how it will go (they log in themselves on the screen or in their phone app when asked; you never take passwords) and what you cannot do for them (for example the final payment or anything only they may confirm), in one or two short sentences." },
   { id: "next-step", text: "End each answer that finishes a request with one suggested next step - only one, in one short line, something you can do right away (for example \"다른 사이트 가격도 볼까요?\")." },
 ];
+export const TALK_WEB_SEARCH_RULE = "[웹 검색] You have web_search in this turn. For a question of fact, weather, news, prices or a recommendation (a gift, a place, a product), answer with web_search first, not start_work, and name the sources (site or page) in a few words; use start_work only for a job that must be done on a site (log in, fill in, apply, buy) or when the search did not answer it.";
 
 export const TALK_RULES: ReadonlyArray<{ id: string; text: string }> = TALK_PLAN_FIRST_RULES.flatMap((rule) =>
   rule.id === "role" ? [{ id: "role", text: GENERAL_ROLE }]
