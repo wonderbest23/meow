@@ -6,6 +6,7 @@ import { cleanDeviceRead, cleanDeviceUrl, DEVICE_LIMITS, DEVICE_MUTATING, parseD
  * 엔진이 부르는 걸음(goto · click · type · read …)을 손님 기기로 보내고 답을 기다린다(lib/agent/device/protocol.ts 의 약속). 엔진은 이 드라이버가 어디에 붙었는지 모른다.
  *
  *   기기 붙이기     link(send) — 기기 통로가 붙으면 보낼 길을, 떨어지면 null. 기기가 없으면 걸음은 connectMs 동안 기다리고, 넘으면 실패(엔진이 멈춘다)
+ *   다시 붙으면     차례를 알리고, 마지막으로 연 주소를 open{url} 로 알린다 — 앱이 다시 켜져 페이지를 잃었으면 앱 부품이 그 주소를 다시 연다(페이지가 있으면 그대로)
  *   끊겼다 다시     화면을 바꾸지 않는 걸음(read · where · shot …)은 다시 보내고, 화면을 바꾸는 걸음은 다시 보내지 않는다(두 번 누르지 않게) — 엔진이 다음 걸음에서 화면을 다시 읽는다
  *   차례          작업 서버가 상태가 바뀔 때 setTurn 으로 알린다. 화면을 바꾸는 걸음 직전에도 turnNow 로 한 번 더 맞춘다(승인 직후 누르기가 상태 알림보다 먼저 온다)
  *   손님이 만짐     기기가 { event: "touched" } 를 보내면 onTouched — 작업 서버가 엔진을 멈추고(손님 차례) 기기에 turn:"human" 을 보낸다.
@@ -39,6 +40,9 @@ export class DeviceBrowserDriver implements BrowserDriver {
   private waitingForDevice: (() => void) | null = null;
   private turn: DeviceTurn = "agent";
   private closed = false;
+  /** 한 번이라도 붙었나 · 마지막으로 연 주소(메모리에만 — 화면 글 · 값은 들지 않는다) */
+  private everLinked = false;
+  private lastUrl = "";
   private readonly schedule: (fn: () => void, ms: number) => () => void;
   private readonly limits: { stepMs: number; gotoMs: number; connectMs: number };
 
@@ -57,6 +61,9 @@ export class DeviceBrowserDriver implements BrowserDriver {
     this.waitingForDevice?.(); this.waitingForDevice = null;
     // 지금 차례부터 알린다 — 다시 붙은 기기가 손님 차례인지 에이전트 차례인지 안다
     this.post({ seq: ++this.seq, op: "turn", args: { who: this.turn } });
+    // 다시 붙은 기기 — 앱이 다시 켜졌으면 페이지가 없다. 마지막 주소를 알린다(답은 기다리지 않는다)
+    if (this.everLinked && this.lastUrl) this.post({ seq: ++this.seq, op: "open", args: { url: this.lastUrl } });
+    this.everLinked = true;
     for (const item of [...this.pending.values()]) {
       if (!item.sent) { this.dispatch(item); continue; }
       // 보냈는데 답을 못 받은 걸음 — 화면을 바꾸는 것은 다시 하지 않는다(했는지 모른다 · 엔진이 화면을 다시 읽는다)
@@ -122,7 +129,8 @@ export class DeviceBrowserDriver implements BrowserDriver {
   }
 
   async open() { await this.call("open"); }
-  async goto(url: string) { await this.act("goto", { url }); }
+  async goto(url: string) { await this.act("goto", { url }); this.remember(url); }
+  private remember(url: unknown) { const clean = cleanDeviceUrl(url); if (clean && clean !== "about:blank") this.lastUrl = clean; }
   async screenshot(): Promise<Uint8Array> {
     const result = await this.call("shot") as { jpeg?: unknown } | null;
     const data = typeof result?.jpeg === "string" && result.jpeg.length <= DEVICE_LIMITS.shot ? result.jpeg : "";
@@ -138,12 +146,14 @@ export class DeviceBrowserDriver implements BrowserDriver {
   }
   private async where(): Promise<{ url: string; title: string }> {
     const result = await this.call("where") as { url?: unknown; title?: unknown } | null;
+    this.remember(result?.url);
     return { url: cleanDeviceUrl(result?.url) || "about:blank", title: typeof result?.title === "string" ? result.title.slice(0, DEVICE_LIMITS.title) : "" };
   }
   async url() { return (await this.where()).url; }
   async title() { return (await this.where()).title; }
   async read(): Promise<ScreenRead> {
-    const { text, elements, focused } = cleanDeviceRead(await this.call("read"));
+    const { url, text, elements, focused } = cleanDeviceRead(await this.call("read"));
+    this.remember(url);
     return { text, elements, focused };
   }
   /** 손님은 기기 화면을 직접 만진다 — 넘겨받기 입력 통로를 쓰지 않는다 */

@@ -138,6 +138,7 @@ suites.push("agent-live-input");
 suites.push("agent-trackpad");
 suites.push("agent-live-frames");
 suites.push("measured-values-5"); // 사업 구경 실측 값(14 X-14 · X-15 · X-16)
+suites.push("frame-vocabulary"); // 틀 안 화면은 틀 부품만(색 · 글자 · 모서리 · 테두리 판 · 예전 부품)
 suites.push("agent-live-rtc");
 suites.push("agent-payment-guard");
 suites.push("phone-frame");

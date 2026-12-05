@@ -581,6 +581,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **화면**: 넘겨받기 틀(10 §2-9) 그대로 — `components/agent-device-screen.tsx`. 규칙 ㉑(`scripts/ui-rules.mjs`). 확인 화면 `/dev/device-browser?fixture=agent|human`(합성 전용), 앱에서 `?auto=1` 은 시뮬레이터용 자동 손님.
 - **켜기**: 워커 `DEVICE_BROWSER_ENABLED=1`(꺼져 있으면 `where:"device"` 는 403, 하루 횟수도 안 셈). 앱 새 버전이 있어야 한다(부품이 들어간 빌드). 화면 스크립트를 고치면 `node --import tsx scripts/device-browser-page.mts` 로 두 앱 복사본을 다시 만든다(시험이 같은지 본다).
 - **아직**: 막힌 사이트 처리 순서 표(#600)가 main 에 들어오면 그 표에 '기기' 단계를 한 줄 더하고 대화의 일 시작(`lib/talk/tools.ts` → `work.start({ … where: "device" })`)에 잇는다. iframe 안은 못 다룸 · 기기 작업 승인 카드에 화면 그림 없음 · Android 는 코드만(앱 프로젝트 없음 · 빌드 안 해 봄).
+- **2026-12-06 시뮬레이터 실물 확인**(iPhone 13 mini · 가짜 AI · 가짜 작업 서버): 앱 부품이 앱 안에서 뜨고 열기 · 읽기 · 누르기 · 글 넣기 · 멈추기 · 승인까지 한 바퀴가 돈다. 서버 브라우저를 막던 정부 민원 사이트 · 오픈마켓 검색 결과를 포함한 실제 사이트 여러 곳이 읽기로 열렸다(쇼핑 검색 한 곳은 이 Mac 회선에서도 '접속 제한' 화면 — 알아채기 규칙이 막힘으로 본다). 찾아서 고친 것 두 가지(규칙 시험 `scripts/device-browser.test.ts` 8): ① 손님 차례에 앱이 다시 켜지면 기기 화면이 '여는 중…'에서 멈췄다 → 다시 붙을 때 드라이버가 마지막 주소를 `open{url}` 로 알리고, 앱 부품은 페이지가 없을 때만 연다 ② 사이트가 http 주소로 보내면 빈 화면 → 같은 주소의 https 로 연다(상한 5번). 진짜 폰에서만 볼 것: 간편인증 앱 오가기 · 실제 키보드 · 메모리 부족으로 앱이 내려갔다 올라올 때.
 - **시뮬레이터 한 바퀴**: 작업 서버 `AGENT_RUNNER_MODE=server AGENT_BRAIN=scripted AGENT_VERIFY_FAKE_SITE=1` + `bash scripts/preview/dev.sh`(워커 env `AGENT_RUNNER_URL` · `AGENT_RUNNER_KEY` · `DEVICE_BROWSER_ENABLED=1`) + 만들어진 `mobile/ios/App/App/capacitor.config.json` 의 `server.url` 을 `…/api/dev/synthetic-login?uid=syn-1&next=/dev/device-browser?auto=1` 로(커밋 안 되는 파일, 끝나면 `npx cap copy ios`). Turbopack 은 node_modules 링크를 못 읽으니 작업 폴더에 진짜 node_modules 가 있어야 한다.
 
 ---
@@ -627,7 +628,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
   bash scripts/app-e2e/run.sh ios
   ```
   안드로이드 앱 프로젝트(mobile/android)가 생긴 뒤에는 `bash scripts/app-e2e/run.sh android` 도. 결과는 `~/Developer/meow-app-e2e-shots/<날짜>/report.md`(기기마다 단계 표 · 캡처 · 실패한 단계의 까닭과 그 순간 화면).
-- **흐름(18단계, 아이폰 · 안드로이드 같은 단계)**: 앱 열기 → 합성 로그인(대화 화면) → 대화 탭 → 사업 한 문장 입력 → 보내기 · AI 동의 카드 → 동의 · 사업계획서 카드 → 아래 탭 5칸(대화 · 둘러보기 · 사람 · 보관함 · 내 설정) → 내 설정 '어디까지 알아서 할까요' → 돌아오기 → 넘겨받기 시험(가짜 가게 주문 내역 → 서버 브라우저 카드 → [열기] 전체 화면 → ← 대화로) → 말풍선 길게 누르기 메뉴(답장 · 복사 · 되돌리기) → 닫기.
+- **흐름(18단계, 아이폰 · 안드로이드 같은 단계)**: 앱 열기 → 합성 로그인(대화 화면) → 대화 탭 → 사업 한 문장 입력 → 보내기 · AI 동의 카드 → 동의 · AI 답 말풍선(가짜 AI 꼬리표) → 아래 탭 5칸(대화 · 둘러보기 · 사람 · 보관함 · 내 설정) → 내 설정 '어디까지 알아서 할까요' → 돌아오기 → 넘겨받기 시험(가짜 가게 주문 내역 → 서버 브라우저 카드 → [열기] 전체 화면 → ← 대화로) → 말풍선 길게 누르기 메뉴(답장 · 복사 · 되돌리기) → 닫기.
 - **무엇이 도나**
   - 시험 서버 `scripts/app-e2e/server.ts` — 합성 미리보기(`scripts/preview/env.sh`: 가짜 AI · 메모리 DB · 합성 로그인 · 운영자 계정 syn-1)를 next dev 로 + 작업 서버 검증 전용(대본 두뇌 · 가짜 가게). 운영 빌드(start.sh)는 이 Mac 의 작업 서버 주소를 받지 않아(`lib/agent/remote/config.ts`) 넘겨받기 단계 때문에 dev 로 돈다. 복제본(`~/Developer/meow-app-e2e-shots/.work/server` — .env.local 없음, node_modules 는 APFS 복제)에서 돈다. 복제본에서만 Next 개발 표시 단추를 끈다(아래 탭 '대화' 칸을 덮는다).
   - 앱 시험 빌드 — `mobile/` 을 `.work/mobile-src` 로 복사하고 **복사본의** capacitor 설정만 시작 주소를 `http://127.0.0.1:60481/api/dev/synthetic-login?uid=syn-1&next=/plan/talk?new=1` 로 바꾼다. 저장소의 `mobile/capacitor.config.json` · 앱 Xcode 프로젝트는 건드리지 않는다. 아이폰 시험 빌드의 번들 이름은 `com.oneulstart.app.e2e`(진짜 앱과 따로 깔린다).
@@ -678,3 +679,11 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 **다음 차례**: 위 PR 마무리 → 언어 5개(한·영·일·중·베트남, 번역 틀 + '화면에 한국어 직접 적기' 줄어들기만 하는 규칙 먼저) → 사업 프로필 나라 칸(해외 사업) → 운영 개선(매출 기록 → 달마다 비교 → 할 일 제안).
 
 사장님만 할 수 있는 일 목록은 비공개 인수인계 묶음(10장)과 Claude 메모에 있다.
+
+## 19. 사업 구경(둘러보기 '이런 사업은 어때요') — 틀 부품으로 다시 만듦 (2026-12-06)
+
+- **모의다. 실제 돈은 움직이지 않는다.** 결제 · 환불 · 약관 · DB 는 닿지 않는다. 실제 결제 자리는 운영자 + `SHOWCASE_REAL_PAY_SLOT=1`(기본 꺼짐, `lib/explore/showcase-config.ts`)일 때 눌리지 않는 '준비 중' 하나만 보인다.
+- **돌려받는 방식 두 가지**(`lib/explore/showcase-data.ts`): 보상형(물건 · 이용권 — 금융 등록 없이 열 수 있는 모양) · 수익 나눔형(수익배분형 · 지분형 — 등록 · 제휴가 먼저라 화면에 '준비 중').
+- **예상 수익은 한 숫자로 적지 않는다.** 낮게 · 보통 · 높게 세 경우(`lib/explore/showcase-returns.ts` — 계산은 `crowdfund.ts` 그대로, 가정만 셋) + '원금을 잃을 수 있어요' + 세금 줄. '보장 · 확정 · 무조건 · 원금 이상' 같은 말은 시험이 막는다.
+- **틀 안 화면은 틀 부품만**: `scripts/frame-vocabulary.test.ts`(색 --ui-* · 잰 글자 크기 · 잰 모서리 · 테두리 판 없음 · 예전 부품 금지) + `scripts/ui-rules.d/showcase-frame.mjs`(화면에서 잼). 틀 안에 새 화면을 만들면 `FRAME_SCREENS` 에 한 줄 더한다.
+- 사장님이 정할 값(지금은 예시): 수수료율(사업마다 5~7%) · 최소 금액(1,000원) · 세 경우 가정(낮게 = 매출 범위 아래 값의 70%) · 배분율.
