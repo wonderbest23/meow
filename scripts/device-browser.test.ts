@@ -518,11 +518,14 @@ async function main() {
       for (let i = 0; i < 10; i++) await tick();
       assert.deepEqual(old, ["navigate", "goto https://apply.test/"], "예전 앱은 goto 로 한 번 더");
       assert.deepEqual(out.at(-1), { seq: 1, ok: true, result: { ok: true } });
+      oldBridge.handle({ seq: 2, op: "goto", args: { url: "https://apply.test/next" } });
+      for (let i = 0; i < 10; i++) await tick();
+      assert.deepEqual(old, ["navigate", "goto https://apply.test/", "goto https://apply.test/next"], "한 번 알았으면 이 앱에서는 곧바로 goto(navigate 를 매번 실패시키지 않는다)");
       const broken = { ...legacy, navigate: async () => { old.push("navigate2"); throw new Error("closed"); } } as unknown as DeviceBrowserPlugin;
       const out2: DeviceOutgoing[] = [];
       createDeviceBridge(broken, (message) => out2.push(message)).handle({ seq: 2, op: "goto", args: { url: "https://apply.test/" } });
       for (let i = 0; i < 10; i++) await tick();
-      assert.equal(old.filter((item) => item.startsWith("goto")).length, 1, "다른 실패(closed)는 goto 로 다시 하지 않는다");
+      assert.equal(old.filter((item) => item.startsWith("goto")).length, 2, "다른 실패(closed)는 goto 로 다시 하지 않는다");
       assert.deepEqual(out2.at(-1), { seq: 2, ok: false, error: "failed" });
       oldBridge.dispose();
     }

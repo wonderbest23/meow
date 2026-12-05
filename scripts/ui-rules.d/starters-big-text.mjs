@@ -8,7 +8,9 @@
  *   c) 칩 글씨가 칩 안에서 잘리지 않는다(scrollWidth/Height ≤ 상자)
  *   d) 375px 보통 글씨(1배)에서는 칩 셋이 한 줄 — 큰 글씨 대비가 보통 화면을 두 줄로 만들지 않는다(360px 은 줄바꿈 허용)
  *   e) 입력칸 글 · 예시 글이 입력칸 상자 안에 있고, 칩 · 보내기 단추와 겹치지 않는다
+ *   예시 글이 보이기 전에는 재지 않는다 — 끝내 안 보이면 '검사 못 함' 위반(거짓 통과 없음)
  */
+const TYPED = `(() => { const p = document.querySelector("#home-idea")?.parentElement?.querySelector('p[aria-hidden="true"]'); return Boolean(p && p.firstChild && p.firstChild.nodeType === Node.TEXT_NODE && p.textContent.trim()); })()`;
 const LONGEST = "회사 근처에서 무인 김밥 가게를 해보고 싶어요.";
 const MEASURE = (scale, width) => `(() => {
   const form = document.querySelector('form[aria-label="사업 아이디어로 대화 시작"]');
@@ -18,7 +20,9 @@ const MEASURE = (scale, width) => `(() => {
   const area = form.querySelector('#home-idea');
   const field = area && area.parentElement;
   const typing = field && field.querySelector('p[aria-hidden="true"]');
-  if (typing && typing.firstChild && typing.firstChild.nodeType === Node.TEXT_NODE) typing.firstChild.nodeValue = ${JSON.stringify(LONGEST)};
+  // 예시 글이 없거나 비었으면 잴 것이 없다 — 통과로 넘기지 않고 '검사 못 함'(느린 CI 에서 글자 치기가 시작되기 전에 재면 거짓 통과)
+  if (!typing || !typing.firstChild || typing.firstChild.nodeType !== Node.TEXT_NODE || !typing.textContent.trim()) return ["검사 못 함: 입력칸 예시 글(글자 치기)이 아직 없어요"];
+  typing.firstChild.nodeValue = ${JSON.stringify(LONGEST)};
   const box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
   const hit = (a, b) => a.l < b.r - 0.5 && a.r > b.l + 0.5 && a.t < b.b - 0.5 && a.b > b.t + 0.5;
   const card = box(form), s = send && box(send);
@@ -67,6 +71,8 @@ export default async function startersBigText({ page: shared, BASE, width, mobil
       for (const scale of [1, 1.3, 1.6, 2]) {
         await page.evaluate(`document.documentElement.style.fontSize = "${base * scale}px"`);
         await sleep(300);
+        // 예시 글이 한 글자라도 보일 때까지(최대 20초 — 글자 치기는 지웠다 다시 치므로 잴 때마다 기다린다)
+        await page.waitForFunction(TYPED, { timeout: 20000 }).catch(() => {});
         const found = await page.evaluate(MEASURE(scale, w));
         if (found === null) { violations.push(`${w}px · 첫 화면 입력 카드(글씨 ${scale}배) · 검사 못 함: 입력 카드가 없어요`); break; }
         for (const line of found) violations.push(`${w}px · 첫 화면 입력 카드(글씨 ${scale}배) · ${line}`);

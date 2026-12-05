@@ -9,6 +9,7 @@ import { readTrackpadMode, writeTrackpadMode } from "../lib/agent/remote/storage
 import { createGestures, fullscreenBox, type GestureBox, type GestureMode, type GestureView, type Gestures } from "../lib/agent/remote/trackpad";
 import { ScreenBackdrop } from "./screen-backdrop";
 import styles from "./agent-handover-screen.module.css";
+import { useBackLayer } from "../lib/client/back-stack";
 
 /*
  * 넘겨받기 전체 화면 — 손님이 서버 브라우저를 직접 만지는 화면. 생김새는 참고 앱 화면 실측(명세 10 문서 2-9) 그대로, 값은 CSS 머리말.
@@ -87,6 +88,9 @@ function HandoverScreen(props: HandoverScreenProps) {
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
+  useBackLayer(menu, () => setMenu(false));
+  useBackLayer(help, () => setHelp(false));
   const [view, setView] = useState<GestureView>({ mode: "direct", zoom: 1, pan: { x: 0, y: 0 }, cursor: null, pressing: false });
   const gestures = useRef<Gestures | null>(null);
   const box: GestureBox = fullscreenBox(room, frame);

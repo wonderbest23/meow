@@ -923,10 +923,7 @@ function FinalDelivery({
     const previousOverflow = document.body.style.overflow;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        if (documentEditorId) {
-          setDocumentEditorId(null);
-          return;
-        }
+        if (documentEditorId) return; // 문서 수정 창은 그 창이 Esc 를 받아 묻고 닫는다(components/document-editor-studio.tsx)
         if (presentationEditorOpen) {
           setPresentationEditorOpen(false);
           return;

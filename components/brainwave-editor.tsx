@@ -965,6 +965,7 @@ export function BrainwaveEditor({
   useBackLayer(secPanel, () => setSecPanel(false));
   useBackLayer(Boolean(photoList), () => setPhotoList(null));
   useBackLayer(Boolean(photoFor), () => setPhotoFor(null));
+  useBackLayer(Boolean(ctx), () => setCtx(null));
   useBackLayer(Boolean(savePopup), () => { if (savePopup?.phase !== "publishing") setSavePopup(null); });
   return (
     <div ref={dialogRef} className={`landing-visual-builder bw-editor ${projectId && ai.open ? "with-ai" : ""}`} role="dialog" aria-modal="true" aria-label="홈페이지 고치기" aria-busy={persistence.saving}

@@ -57,12 +57,17 @@ function unimplemented(error: unknown): boolean {
   const e = error as { code?: unknown; message?: unknown } | null;
   return e?.code === "UNIMPLEMENTED" || (typeof e?.message === "string" && /not implemented/i.test(e.message));
 }
+/** 옛 이름만 있는 앱 — 한 번 알았으면 이 앱이 켜져 있는 동안 곧바로 옛 이름으로(매 걸음 navigate 를 실패시키지 않는다) */
+const legacyApps = new WeakSet<object>();
 async function navigateCompat(plugin: DeviceBrowserPlugin, url: string): Promise<NavigateReply> {
+  const legacy = (plugin as unknown as Record<string, unknown>)[LEGACY_NAVIGATE];
+  const callLegacy = () => (legacy as (options: { url: string }) => Promise<NavigateReply>).call(plugin, { url });
+  if (legacyApps.has(plugin) && typeof legacy === "function") return await callLegacy();
   try { return await plugin.navigate({ url }); }
   catch (error) {
-    const legacy = (plugin as unknown as Record<string, unknown>)[LEGACY_NAVIGATE];
     if (!unimplemented(error) || typeof legacy !== "function") throw error;
-    return await (legacy as (options: { url: string }) => Promise<NavigateReply>).call(plugin, { url });
+    legacyApps.add(plugin);
+    return await callLegacy();
   }
 }
 

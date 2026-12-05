@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { TALK_FRAME_PATHS, TALK_HOME } from "../talk/entry";
 
 /*
  * 뒤로 가기 한 곳 — 안드로이드 기기 뒤로 단추(앱 안)가 이 표 하나만 본다.
@@ -10,18 +11,20 @@ import { useEffect, useRef } from "react";
  *      모달이면 Esc 와 같이 cancel 을 보내고 막지 않았으면 닫는다
  *   2) 열린 <details data-back-close> 메뉴(목록 줄의 ⋯ 메뉴)
  *   3) 앱 안 앞 화면이 있으면 history.back() — 같은 출처의 앞 칸(Navigation API)일 때만. 카카오 로그인 · 결제 같은 바깥 화면으로는 돌아가지 않는다
- *   4) 앞 칸이 바깥이거나 없으면 홈(/)으로 — 이미 홈이면 5)
+ *   4) 앞 칸이 바깥이거나 없으면 홈(/)으로 — 이미 홈(첫 화면 · /plan · 대화 · 아래 탭 칸)이면 5)
  *   5) 앱을 내린다(minimizeApp, 없으면 exitApp)
  * 듣개는 앱 전체에서 한 번만 단다(installNativeBackButton — components/native-back-button.tsx 가 app/layout.tsx 에서 한 번 부른다).
  * 웹 브라우저 · iOS 에는 뒤로 단추가 없어 아무것도 하지 않는다. 규칙 시험: scripts/back-stack.test.ts
  */
-type Layer = { close: () => void; seq: number; lock?: boolean };
+type Close = () => unknown;
+type Layer = { close: Close; seq: number; lock?: boolean };
+let busy = false;
 const layers: Layer[] = [];
 let seq = 0;
 const modalSeq = new WeakMap<object, number>();
 
 /** 덮는 창 하나를 표에 올린다 — 돌려준 함수로 내린다(닫힐 때 · 사라질 때) */
-export function pushBackLayer(close: () => void): () => void {
+export function pushBackLayer(close: Close): () => void {
   return push({ close, seq: ++seq });
 }
 /** 잠금 층 — 있는 동안 뒤로는 앱을 내리기만 한다(잠금을 뒤로로 넘지 못하게) */
@@ -34,7 +37,7 @@ function push(layer: Layer): () => void {
 }
 
 /** 열려 있는 동안 뒤로 단추가 close 를 부른다 — 덮는 창 · 메뉴 · 시트마다 한 줄 */
-export function useBackLayer(open: boolean, close: () => void) {
+export function useBackLayer(open: boolean, close: Close) {
   const latest = useRef(close);
   latest.current = close;
   useEffect(() => (open ? pushBackLayer(() => latest.current()) : undefined), [open]);
@@ -68,17 +71,23 @@ export function closeTopLayer(doc: DocLike | null = typeof document === "undefin
     if (modal.dispatchEvent(new Event("cancel", { cancelable: true }))) modal.close();
     return true;
   }
-  if (layer) { layer.close(); return true; }
+  if (layer) {
+    // 닫기가 묻는 중(약속)이면 답할 때까지 다음 뒤로는 쉰다 — 빠른 두 번 뒤로에 확인 창이 둘 뜨지 않게
+    const result = layer.close();
+    if (result && typeof (result as Promise<unknown>).then === "function") { busy = true; void Promise.resolve(result).catch(() => {}).finally(() => { busy = false; }); }
+    return true;
+  }
   const menus = doc ? Array.from(doc.querySelectorAll("details[open][data-back-close]")) as DetailsLike[] : [];
   const menu = menus[menus.length - 1];
   if (menu) { menu.open = false; return true; }
   return false;
 }
 
-export type BackOutcome = "locked" | "closed" | "history" | "home" | "root";
+export type BackOutcome = "locked" | "busy" | "closed" | "history" | "home" | "root";
 /** 뒤로 단추 한 번 — 위 순서대로 하나만 한다 */
 export function handleBack(input: { inAppBack: boolean; atHome: boolean; back: () => void; home: () => void; leave: () => void; doc?: DocLike | null }): BackOutcome {
   if (layers.some((layer) => layer.lock)) { input.leave(); return "locked"; }
+  if (busy) return "busy";
   if (closeTopLayer(input.doc === undefined ? (typeof document === "undefined" ? null : document) : input.doc)) return "closed";
   if (input.inAppBack) { input.back(); return "history"; }
   if (!input.atHome) { input.home(); return "home"; }
@@ -87,15 +96,24 @@ export function handleBack(input: { inAppBack: boolean; atHome: boolean; back: (
 }
 
 type NavigationLike = { currentEntry?: { index: number } | null; entries?: () => ArrayLike<unknown> };
-/** 같은 출처의 앞 칸이 있는가 — Navigation API 의 entries() 는 지금 화면과 같은 출처로 이어진 칸만 준다. 모르면 false(홈으로) */
-export function inAppBackFrom(navigation: NavigationLike | null | undefined): boolean {
-  const index = navigation?.currentEntry?.index ?? -1;
-  return index > 0 && (navigation?.entries?.().length ?? 0) > index - 1;
+/**
+ * 앱 안 앞 화면이 있는가 — Navigation API 의 entries() 는 지금 화면과 같은 출처로 이어진 칸만 준다(앞 칸이 카카오 로그인 · 결제면 index 0).
+ * 그 API 가 없는 웹뷰에서는 앱이 준 canGoBack 대로 — 늘 홈으로 새로 열면 적던 글이 날아간다(2026-12-05 검토)
+ */
+export function inAppBackFrom(navigation: NavigationLike | null | undefined, canGoBack: boolean): boolean {
+  if (!navigation?.currentEntry || typeof navigation.entries !== "function") return canGoBack;
+  const index = navigation.currentEntry.index;
+  return index > 0 && navigation.entries().length > index - 1;
 }
-export const HOME_PATHS = ["/", "/plan"] as const;
+/** 홈 — 첫 화면 · /plan · 대화(TALK_HOME) · 아래 탭 칸(TALK_FRAME_PATHS). 여기서 앞 칸이 없으면 앱을 내린다(홈으로 새로 열지 않는다 — 적던 글 · 음성 통화가 날아감) */
+export const HOME_PATHS: readonly string[] = ["/", "/plan", TALK_HOME, ...TALK_FRAME_PATHS];
+export function isBackHome(pathname: string): boolean {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return HOME_PATHS.includes(path);
+}
 
 type AppPlugin = {
-  addListener(event: "backButton", listener: () => void): Promise<{ remove(): unknown }> | { remove(): unknown };
+  addListener(event: "backButton", listener: (data: { canGoBack?: boolean }) => void): Promise<{ remove(): unknown }> | { remove(): unknown };
   minimizeApp?: () => Promise<void>;
   exitApp?: () => Promise<void>;
 };
@@ -124,11 +142,11 @@ export function installNativeBackButton(): () => void {
     proto.__backNoted = true;
   }
   try {
-    void Promise.resolve(app.addListener("backButton", () => {
+    void Promise.resolve(app.addListener("backButton", ({ canGoBack }) => {
       const navigation = (window as unknown as { navigation?: NavigationLike }).navigation;
       handleBack({
-        inAppBack: inAppBackFrom(navigation),
-        atHome: (HOME_PATHS as readonly string[]).includes(window.location.pathname),
+        inAppBack: inAppBackFrom(navigation, Boolean(canGoBack)),
+        atHome: isBackHome(window.location.pathname),
         back: () => window.history.back(),
         home: () => window.location.replace("/"),
         leave,

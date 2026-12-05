@@ -174,7 +174,7 @@ function BuilderBar({
     onClose();
   };
   // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
-  useBackLayer(true, () => { void close(); }); // [닫기]와 같은 길 — 저장 안 한 수정이면 묻는다
+  useBackLayer(true, close); // [닫기]와 같은 길 — 저장 안 한 수정이면 묻는다 · 묻는 중 두 번째 뒤로는 쉰다(약속을 돌려줌)
   return (
     <div className="landing-builder-bar">
       <div className="landing-builder-bar-history">

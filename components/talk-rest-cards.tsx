@@ -7,6 +7,7 @@ import { agentConnectionsHref } from "../lib/agent/links";
 import { REST_LOGIN_HINT, REST_OTP_WAIT, REST_SAID, REST_SUPERSEDED_TAIL, restDoneLine, type RestCard, type RestState } from "../lib/talk/cards-rest";
 import { restVars } from "../lib/talk/cards-rest-vars";
 import styles from "./talk-rest-cards.module.css";
+import { useBackLayer } from "../lib/client/back-stack";
 
 /*
  * 대화 카드 나머지 — 값은 lib/talk/cards-rest-values.json 한 곳(CSS 는 var(--rc-*)만). 상태 · 말 · 제목 규칙은 lib/talk/cards-rest.ts.
@@ -33,6 +34,8 @@ function Safe() {
 
 function LoginCard({ card, onSay }: { card: Extract<RestCard, { kind: "login" }>; onSay: Say }) {
   const [id, setId] = useState(""), [password, setPassword] = useState(""), [show, setShow] = useState(false), [folded, setFolded] = useState(false), [forgot, setForgot] = useState(false);
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
+  useBackLayer(forgot, () => setForgot(false));
   const ready = id.trim().length > 0 && password.length > 0;
   const send = (text: string) => { setId(""); setPassword(""); setForgot(false); onSay(text); };
   if (folded) return <button type="button" className={styles.fold} onClick={() => setFolded(false)} aria-expanded="false" data-rest-fold="">
