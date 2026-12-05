@@ -62,7 +62,7 @@
     "CLOUDFLARE_SAAS_CNAME_TARGET": "connect.oneulstart.com",
     // 첫 사업 설명에 붙는 AI 참고 의견(시험 기능). 끄려면 "0". 대시보드에서 바꾼 일반 변수는 배포 때 이 목록으로 덮어써진다.
     // 새 첫 화면(앱 소개 · 내려받기, #641) — 사장님 "첫 화면 켜"(2026-12-05). 로그인한 손님은 지금처럼 /plan 으로.
-    // 웹은 앱으로만(WEB_APP_ONLY)은 아직 꺼 둠 — Play 스토어 등록 전이라 안드로이드 손님이 막히지 않게.
+    // 웹은 앱으로만 스위치는 아직 꺼 둠 — Play 스토어 등록 전이라 안드로이드 손님이 막히지 않게.
     "INTRO_SITE_ENABLED": "1",
     "INTRO_SITE_OPEN_TO_ALL": "1",
     "INTAKE_LIVE_COMMENT": "1",
