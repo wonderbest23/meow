@@ -6,6 +6,7 @@ import { BudgetError, CostMeter } from "../../lib/agent/run/cost-meter";
 import type { RunState } from "../../lib/agent/run/types";
 import type { AgentVault } from "../../lib/agent/types";
 import { claudeCall, fileLedger, requireApiKey } from "./claude-client";
+import { customerSignIn } from "./customer-login";
 import { DEMO_VAULT, startRunner } from "./server";
 
 /*
@@ -95,12 +96,9 @@ export async function runClaudeE2E(): Promise<number> {
         console.log(`  손님 차례(${at.handoff.reason}): ${at.handoff.message}`);
         if (at.handoff.reason === "login") {
           await shot("login-handoff");
-          // 손님이 넘겨받아 로그인한다 — 가짜 사이트는 아무 값이나 통과시킨다(진짜 계정 아님)
-          const fields = await live.driver.editableRects();
-          const tap = (field: { x: number; y: number; w: number; h: number }) => post(`/runs/${id}/input`, { type: "tap", x: field.x + field.w / 2, y: field.y + field.h / 2 });
-          await tap(fields.find((field) => !field.secret)!); await post(`/runs/${id}/input`, { type: "text", text: "e2e-sonnim" });
-          await tap(fields.find((field) => field.secret)!); await post(`/runs/${id}/input`, { type: "text", text: "e2e-비밀번호-Zx81!" });
-          await tapButton(/^로그인$/); await sleep(600);
+          // 손님이 넘겨받아 로그인한다 — 비밀번호 칸이 있으면 아이디 · 비밀번호, 없으면 간편인증 창(누가 봐도 가짜 값 · scripts/agent-runner/customer-login.ts)
+          const way = await customerSignIn({ read: () => live.driver.read(), size: live.driver.size, input: (event) => post(`/runs/${id}/input`, event), sleep });
+          console.log(`  손님 로그인: ${way === "simple" ? "간편인증" : "아이디 · 비밀번호"}`);
         } else if (at.handoff.reason === "submit") {
           await shot("before-submit"); await shot("before-submit-full", true);
           result.submittedByAgent = fake.submissions.length;

@@ -17,7 +17,7 @@ export type ToolDefinition = { name: string; description: string; input_schema: 
 export type TurnBlock = { type: string; [key: string]: unknown };
 export type TurnMessage = { role: "user" | "assistant"; content: string | TurnBlock[] };
 export type ToolCall = { id: string; name: string; input: Record<string, unknown>; /** JSON 으로 읽지 못한 원문 — 있으면 실행하지 않는다 */ invalid?: string };
-export type TurnUsage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number };
+export type TurnUsage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; /** 서버 웹 검색 번 수(usage.server_tool_use.web_search_requests) — 0 이면 없다. 값은 lib/llm/cost.ts 한 곳 */ webSearchRequests?: number };
 export type ToolTurnResult = {
   ok: boolean;
   /** 받은 블록 그대로(글 · 생각 · 도구 부름) — 다음 요청의 assistant 내용으로 그대로 쓴다 */
@@ -78,7 +78,7 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
   const startedAt = Date.now();
   const empty = (failure: LLMFailure["code"]): ToolTurnResult => ({ ok: false, content: [], text: "", calls: [], stopReason: null, usage: null, failure });
   const done = async (result: ToolTurnResult) => {
-    const usage = result.usage ? { inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, cacheReadTokens: result.usage.cacheReadTokens, cacheWriteTokens: result.usage.cacheWriteTokens } : undefined;
+    const usage = result.usage ? { inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, cacheReadTokens: result.usage.cacheReadTokens, cacheWriteTokens: result.usage.cacheWriteTokens, ...(result.usage.webSearchRequests ? { webSearchRequests: result.usage.webSearchRequests } : {}) } : undefined;
     console.log("[llm] call", JSON.stringify({ kind: params.kind, provider: "anthropic", model: config.model, ok: result.ok, validation: "tools", code: result.failure, stop: result.stopReason, elapsedMs: Date.now() - startedAt, inputTokens: usage?.inputTokens ?? null, outputTokens: usage?.outputTokens ?? null, cacheRead: usage?.cacheReadTokens ?? null }));
     await recordLlmUsage(params.kind, "anthropic", result.ok, usage, { model: config.model, elapsedMs: Date.now() - startedAt, ...(result.failure ? { failureCode: result.failure } : {}) });
     return result;
@@ -162,8 +162,10 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
     ? [{ id: block.id, name: block.name, input: block.input as Record<string, unknown>, ...(invalid.has(index) ? { invalid: invalid.get(index) } : {}) }] : []));
   const failure: LLMFailure["code"] | undefined = broken ?? (!completed ? "unavailable" : stopReason === "refusal" ? "refusal" : stopReason === "max_tokens" || stopReason === "model_context_window_exceeded" ? "output_limit" : undefined);
   const seen = Object.keys(usage).length > 0;
+  // 서버 웹 검색 번 수 — 검색은 토큰과 따로 '번'으로 청구된다(사용량 기록에 값 줄로 남긴다 — lib/llm/usage.ts)
+  const searches = count((usage.server_tool_use as { web_search_requests?: unknown } | undefined)?.web_search_requests);
   return done({
     ok: !failure, content, text, calls, stopReason, ...(failure ? { failure } : {}),
-    usage: seen ? { inputTokens: count(usage.input_tokens) + count(usage.cache_read_input_tokens) + count(usage.cache_creation_input_tokens), outputTokens: count(usage.output_tokens), cacheReadTokens: count(usage.cache_read_input_tokens), cacheWriteTokens: count(usage.cache_creation_input_tokens) } : null,
+    usage: seen ? { inputTokens: count(usage.input_tokens) + count(usage.cache_read_input_tokens) + count(usage.cache_creation_input_tokens), outputTokens: count(usage.output_tokens), cacheReadTokens: count(usage.cache_read_input_tokens), cacheWriteTokens: count(usage.cache_creation_input_tokens), ...(searches ? { webSearchRequests: searches } : {}) } : null,
   });
 }

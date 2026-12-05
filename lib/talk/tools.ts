@@ -79,6 +79,11 @@ export type TalkToolContext = {
     start(spec: { goal: string; startUrl?: string; recipeId?: string; planId?: string; where?: "device" }): Promise<{ ok: true; runId: string } | { ok: false; message: string }>;
     pending(): Promise<{ runId: string; request: Pick<AgentRequest, "id" | "kind" | "message" | "options"> } | null>;
     answer(runId: string, requestId: string, answer: RequestAnswer): Promise<boolean>;
+    /**
+     * 이 손님의 일이 지금 돌고 있는가 — 작업 서버에 물은 값(화면이 보낸 말을 믿지 않는다). running: 돌고 있다(사람 차례 포함) ·
+     * ended: 화면은 아직 도는 줄 아는데 방금 끝났다(결과가 곧 대화에 온다). 둘 다 새 일을 시작하지 않는다(start_work · WORK_ONE_AT_A_TIME)
+     */
+    active?(): Promise<{ runId: string; state: "running" | "ended" } | null>;
     /** 지금 돌고 있는 일을 멈춘다 — 돌고 있는 일이 있을 때만 있다(lib/talk/stop.ts) */
     stop?(): Promise<StopOutcome>;
   };
@@ -208,6 +213,9 @@ export function taskCard(recipe: AgentRecipe, plan: Pick<ServerPlan, "id" | "tit
   return { kind: "task", id, planId: plan.id, recipeId: recipe.id, title: recipe.title, line: actions.length ? `${actions.join(" · ")}만 직접 하시면 돼요.` : recipe.summary, rows, startable, href: agentTaskHref(recipe.id, plan.id), ...(app ? { identity: { app } } : {}) };
 }
 
+/** 한 번에 한 가지 — 도는 일이 있는 동안 같은 대화에서 새 일을 시작하지 않는다(2026-12-06 운영: 기다리다 같은 말을 또 보내자 같은 일이 하나 더 시작됐다). start_work 가 그때 돌려주는 상태. 규칙 시험: scripts/talk-work-once.test.ts */
+export const WORK_ONE_AT_A_TIME = { running: "already_running", ended: "result_coming" } as const;
+
 export const TALK_TOOLS: TalkTool[] = [
   {
     name: "save_facts", status: "ready", activity: STATUS_WORDS.command,
@@ -317,7 +325,7 @@ export const TALK_TOOLS: TalkTool[] = [
   {
     name: "start_work", status: "ready", activity: STATUS_WORDS.command,
     // 시작했으면(또는 입력 카드 · 넣을 내용 카드를 냈으면) 차례가 끝난다 — 손님이 일을 맡긴 차례에 덧말 · 설정 질문이 붙지 않는다. 시작하지 못했으면 AI 가 이어서 말한다
-    ends: (result) => ["started", "waiting_for_identity_form", "values_shown"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
+    ends: (result) => ["started", "waiting_for_identity_form", "values_shown", "already_running", "result_coming"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
     when: "they ask you to do, check, find or fill in something on a website - anything a browser can do, listed or not",
     description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), `title` (the name of the job as a short Korean noun phrase - 2 to 20 characters, for example 예약 문의 보내기 or 주문 폼 입력 - never the founder's own sentence or a request like ...해 줘; it heads the approval card), `emoji` (one emoji that fits the job, for example 📝), and, only when you know them, where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task - only a memo that helps the browser agent). Both are optional: by default start from the goal alone. Reading and looking around need no permission. Anything hard to undo (submit, pay, send, delete, agree) is asked with an approval card when the moment comes, and payment and final submission are always pressed by the founder. Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
     input_schema: { type: "object", properties: {
@@ -347,6 +355,10 @@ export const TALK_TOOLS: TalkTool[] = [
         return { status: "values_shown", started: false, name: known.title, values: card.rows.map((row) => `${row.label}: ${row.value}${row.guess ? " (guess)" : ""}`), note: "Nothing has started and nothing can be started from here yet. The card only shows what to fill in. Do not say it started." };
       }
       if (!goal) return { error: "goal is empty - pass what the founder asked for" };
+      // 도는 일이 있으면 새 일을 시작하지 않는다 — 같은 부탁을 또 보내도 일 · 카드 · 비용이 두 번 생기지 않는다(WORK_ONE_AT_A_TIME). 막힌 뒤 다른 길로 잇는 차례(avoidSites)는 앞 일이 이미 끝난 뒤다
+      const busy = context.avoidSites?.length ? null : await context.work.active?.().catch(() => null);
+      // 참고 앱 실측(2026-12-06): 입력창은 막히지 않고 '진행 중이에요' 같은 답도 없다 — 새 일도 답도 없이 차례가 끝난다(빈 답은 화면이 말풍선으로 남기지 않는다)
+      if (busy) return { status: busy.state === "running" ? "already_running" : "result_coming", started: false, note: "A job is already running for this founder (or has just ended and its result is about to be told). Nothing new was started. Say nothing. Your turn ends here." };
       if (known && !recipe && !startUrl) { context.turn?.say.push(`${known.title}: 아직 준비하고 있어요.`); return { status: "being_prepared", name: known.title, started: false, say: `${known.title}: 아직 준비하고 있어요.` }; }
       if (startUrl && (startUrl === "about:blank" || !checkUrl(startUrl).ok)) return { error: "that address cannot be opened: only public https sites. Ask the founder for the site, or use a public https address you are sure of" };
       // 시작 주소 · 설명서가 없어도 목표만으로 시작한다(범용 비서 — 목표가 기본 길). 작업 서버 쪽 필수 검사(lib/agent/remote/service.ts AGENT_NO_START)는 그 파일 담당이 푼다
