@@ -578,7 +578,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
                   {said && <p className={styles.receipt} data-talk-receipt>{said}</p>}
                 </div>
               : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-id={message.id} data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined} data-typing={typing ? "" : undefined}>
-                  {/* 맡긴 일의 결과 — 표 카드 → 링크 카드가 말(맺음 글)보다 먼저(참고 앱 실측 2026-12-06 · lib/talk/result-cards.ts turnCards) */}
+                  {/* 맡긴 일의 결과 — 표 카드가 말(맺음 글)보다 먼저(lib/talk/result-cards.ts turnCards) */}
                   {turnCards(message.cards ?? []).before.map(cardView)}
                   {talkBubbles(streaming === message.id ? holdPartial(message.text) : message.text, streaming === message.id ? undefined : message.parts, { keepBold: true }).map((bubble) => ({ bubble, text: bubble.replace(/\*\*/g, "") })).flatMap(({ bubble, text }, n) => [<p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{boldOnce(bubble).map((piece, k) => (piece.bold ? <strong key={k}>{piece.text}</strong> : piece.text))}</p>, linkAfter(text, message)])}
                   {typing && <p className={styles.typing} data-talk-typing aria-label="답을 쓰는 중"><i /><i /><i /></p>}

@@ -18,7 +18,6 @@ import type { VaultLogStore } from "../vault-log-store";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
 import { cleanCompare } from "../../talk/compare";
-import { cleanPages } from "../../talk/result-cards";
 import { agentAccess, type AgentScope } from "./access";
 import { dailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
@@ -203,8 +202,6 @@ function publicState(json: Record<string, unknown>, runId: string, env?: Record<
     result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}), ...(cleanCompare(state.result.compare) ? { compare: cleanCompare(state.result.compare) } : {}) } : null,
     ended: state.ended ? String(state.ended) : null, startedAt: Number(state.startedAt ?? 0), endedAt: state.endedAt == null ? null : Number(state.endedAt),
     ...cleanBlocked(state.blocked), ...cleanDetours(state.detours),
-    // 방문한 쪽 — https 공개 주소 · 짧은 제목만(결과의 링크 카드가 이 목록에서만 고른다)
-    ...(cleanPages(state.pages).length ? { pages: cleanPages(state.pages).map(({ url, title }) => ({ url, title })) } : {}),
   };
 }
 

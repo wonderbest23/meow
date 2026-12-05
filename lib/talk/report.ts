@@ -2,7 +2,7 @@ import type { RunState } from "../agent/run/types";
 import { afterServerBlocked, routeFacts, routeOrDefault, routeSay, type RouteKind } from "../agent/site-routes";
 import { compareCard } from "./compare";
 import type { TalkCard } from "./protocol";
-import { cleanPages, resultCardState, type WorkResult } from "./result-cards";
+import { resultCardState, type WorkResult } from "./result-cards";
 
 /*
  * 맡긴 일의 결과를 AI 의 말로 — 서버 일이 끝나면(done · failed · stopped) 화면이 '결과 차례'(작업 번호만)를 /api/talk 에 보내고,
@@ -11,8 +11,8 @@ import { cleanPages, resultCardState, type WorkResult } from "./result-cards";
  *   say    AI 가 아무 말도 하지 않았을 때 대화에 나가는 한 줄(엔진의 '말 먼저') — 결과가 대화에 반드시 들어온다
  *   card   여러 개를 견준 결과(run.result.compare)면 비교 카드 — 작업 서버 자료로 코드가 만든다(lib/talk/compare.ts). 대화에는 카드가 먼저, 그다음 AI 말(참고 앱 명세 16 §2 · 캡처 16-3).
  *          AI 에게는 이름 · 값만 자료로 준다(상품 주소 · 그림 주소는 주지 않는다)
- *   work   끝난 일이면 표 · 링크 카드 자료(결과 글 · 방문한 쪽 run.pages) — 결과 차례 AI 가 표 카드 · 링크 카드를 낼 수 있다(lib/talk/result-cards.ts).
- *          링크 카드는 방문한 쪽 목록의 주소만, 표 값은 결과 글에 있는 것만(코드가 견준다). 짜임: 표 → 링크 → 맺음 글(참고 앱 실측 2026-12-06)
+ *   work   끝난 일이면 표 카드 자료(결과 글) — 결과 차례 AI 가 표 카드를 낼 수 있다(lib/talk/result-cards.ts). 표 값은 결과 글에 있는 것만(코드가 견준다).
+ *          짜임: 표 → 맺음 글. 방문한 주소는 자료에 없다(링크 카드는 다음 PR)
  * 근거: 참고 앱은 일이 끝나면 결과를 대화 말풍선(AI 답)으로 전한다(명세 01 §2-3 실제 흐름 · §3-3 '일하는 중 결과 = 말풍선').
  * 규칙 시험: scripts/talk-flow.test.ts (a)
  */
@@ -21,7 +21,7 @@ import { cleanPages, resultCardState, type WorkResult } from "./result-cards";
 export const TALK_WORKING_LABEL = "맡긴 일을 하는 중";
 export const TALK_REPORT_SAID = "(맡긴 일이 끝났어요. 결과를 알려 주세요)";
 
-export type WorkReportRun = Pick<RunState, "status" | "result" | "ended"> & Partial<Pick<RunState, "blocked" | "detours" | "where" | "steps" | "title" | "pages">> & { goal?: string; id?: string };
+export type WorkReportRun = Pick<RunState, "status" | "result" | "ended"> & Partial<Pick<RunState, "blocked" | "detours" | "where" | "steps" | "title">> & { goal?: string; id?: string };
 /**
  * 결과 차례의 손님 쪽 사정 —
  *   deviceBrowser  손님 휴대폰 안 앱 브라우저를 쓸 수 있는가(앱 손님 + 스위치 DEVICE_BROWSER_ENABLED + 운영자 — lib/talk/continue.ts talkDeviceBrowser. 없으면 false)
@@ -37,7 +37,7 @@ export const triedAnotherWay = (goal: string | undefined) => typeof goal === "st
 // 줄바꿈(\s 는 줄 구분 문자까지 포함)을 띄어쓰기 하나로 — 작업 서버의 글이 새 칸을 만들지 못한다
 const flat = (value: unknown, max = 400) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
-export function workReport(run: WorkReportRun, context: WorkReportContext = {}): { state: string; say: string; card?: TalkCard; /** 끝난 일의 표 · 링크 카드 자료(lib/talk/result-cards.ts) */ work?: WorkResult; /** 막힌 사이트(주소 끝) — 이 결과 차례는 도구를 쥐고 다른 길로 먼저 알아본다(lib/talk/continue.ts) */ otherWay?: string } | null {
+export function workReport(run: WorkReportRun, context: WorkReportContext = {}): { state: string; say: string; card?: TalkCard; /** 끝난 일의 표 카드 자료(lib/talk/result-cards.ts) */ work?: WorkResult; /** 막힌 사이트(주소 끝) — 이 결과 차례는 도구를 쥐고 다른 길로 먼저 알아본다(lib/talk/continue.ts) */ otherWay?: string } | null {
   if (run.status !== "done" && run.status !== "failed" && run.status !== "stopped") return null;
   // 사이트가 서버 브라우저를 막아서 끝났다 — 다음 길(lib/agent/site-routes.ts 의 표)을 자료로 싣고, 다시 서버 브라우저로 해 보자고 하지 않는다
   if (run.status === "failed" && run.blocked) return blockedReport({ ...run, blocked: run.blocked }, context);
@@ -46,7 +46,7 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
   // 일부 페이지만 막혀 열리는 다른 페이지로 대신 봤다 — 결과 끝에 제한을 한 줄로 밝힌다(참고 앱 실측: 쿠팡 검색 결과 → 베스트셀러 목록, 답 끝 괄호 한 줄)
   const limit = limitLine(run.detours);
   const card = finished ? compareCard(run.result?.compare, `compare-${run.id ?? "run"}`) : null;
-  const work: WorkResult | null = finished ? { facts: [summary, label && value ? `${label}: ${value}` : value].filter(Boolean).join(" "), pages: cleanPages(run.pages), table: Boolean(card) } : null;
+  const work: WorkResult | null = finished ? { facts: [summary, label && value ? `${label}: ${value}` : value].filter(Boolean).join(" "), table: Boolean(card) } : null;
   const compared = card ? (card.compare.rows.length ? card.compare.rows.map((row) => `${row.name} ${row.value}`) : card.compare.items.map((item) => [item.name, item.sub].filter(Boolean).join(" "))).join(" · ") : "";
   const lines = [
     "[맡긴 일의 결과 — 작업 서버가 준 자료]",

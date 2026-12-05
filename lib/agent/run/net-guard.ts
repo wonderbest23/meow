@@ -111,30 +111,3 @@ export function onSites(url: string, sites: readonly string[]): boolean {
 
 /** 주소에서 '과제의 사이트' 이름 — www 를 떼고, 포트가 있으면 포트까지 */
 export function siteName(url: string): string { return hostOf(url).replace(/^www\./, ""); }
-
-/*
- * 남에게 보여도 되는 주소 — 방문한 쪽(run.pages) · 링크 카드에 적는 주소는 전부 이 한 곳을 지난다(작업 서버 runner.ts · 대화 서버 lib/talk/result-cards.ts).
- *   https 공개 주소(checkUrl 의 글자 규칙) · 길이 안 · 해시(#…)는 통째로 뗀다(로그인 콜백이 표를 해시에 싣는다)
- *   쿼리 이름이 인증 같아 보이면(아래 표) 주소 자체를 버린다 — 값만 지우지 않는다(로그인 직후 콜백 주소는 쪽으로서도 쓸모가 없다). 값이 JWT 모양이어도 버린다
- * 규칙 시험: scripts/talk-result-cards.test.ts 7)
- */
-/** 쿼리 이름을 낱말로 쪼갰을 때(access_token → access · token, sessionId → session · id) 이 낱말이 하나라도 있으면 인증 값으로 본다 */
-export const AUTH_QUERY_WORDS: readonly string[] = ["token", "jwt", "sid", "session", "code", "key", "apikey", "auth", "oauth", "sig", "signature", "sign", "password", "passwd", "pass", "pwd", "secret", "ticket", "otp", "credential", "credentials", "assertion", "nonce", "saml", "sso", "cookie", "hmac", "verifier"];
-/** 붙여 쓴 이름(JSESSIONID · authcode · accesstoken)도 잡는 조각 — 보통 낱말에 잘 섞이지 않는 것만(key · code · sid 는 keyword · zipcode · inside 때문에 낱말로만 본다) */
-export const AUTH_QUERY_PARTS: readonly string[] = ["token", "jwt", "session", "auth", "passw", "secret", "signature", "credential"];
-const JWT_SHAPED = /^eyJ[\w-]{8,}\.[\w-]+\.[\w-]*$/;
-export const SHAREABLE_URL_MAX = 500;
-export function authQueryName(name: string): boolean {
-  const words = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), joined = words.join("");
-  return words.some((word) => AUTH_QUERY_WORDS.includes(word)) || AUTH_QUERY_PARTS.some((part) => joined.includes(part));
-}
-/** 걸러진 주소(해시 없음)를 돌려준다. 남기면 안 되는 주소는 빈 글 */
-export function shareableUrl(raw: unknown, max: number = SHAREABLE_URL_MAX): string {
-  if (typeof raw !== "string" || !raw || raw.length > max) return "";
-  let url: URL;
-  try { url = new URL(raw); } catch { return ""; }
-  if (url.protocol !== "https:" || url.username || url.password) return "";
-  url.hash = "";
-  for (const [name, value] of url.searchParams) if (authQueryName(name) || JWT_SHAPED.test(value)) return "";
-  return checkUrl(url.href).ok ? url.href : "";
-}

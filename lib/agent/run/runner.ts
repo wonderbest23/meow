@@ -9,7 +9,7 @@ import type { ConnectionPermissionTable } from "../connection-settings";
 import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
 import { approvalPairs, approvalSite, verbForButton } from "./approval";
 import { PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
-import { checkUrl, onSites, privateAddress, shareableUrl, siteName, type UrlGate } from "./net-guard";
+import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
 import { defaultAnswerMessage, requestCardEnabled } from "./request-card";
 import { loginSaveAllowed } from "./site-policy";
@@ -121,9 +121,6 @@ export function taskTitle(goal: string): string {
 }
 /** 승인받은 버튼 — 엔진이 그 버튼 하나만 누를 수 있게 어디의 무엇인지 적어 둔다(손님 화면으로 가지 않는다) */
 type PendingPress = { requestId: string; url: string; x: number; y: number; key: string | null; reason: HumanReason; tier: "hand" | "press"; label: string; /** 단계 때문에 물은 걸음 — 승인하면 이 걸음 하나만 한다 */ step?: { key: string; action: AgentAction }; /** 결제 승인 카드에 보인 내용 — 승인하면 이것이 동의 금액 */ payment?: PaymentSnapshot };
-
-/** 작업 상태에 남기는 방문한 쪽 수(결과의 링크 카드 후보) */
-const PAGES_KEPT = 8;
 
 export class AgentRun {
   private readonly opts: RunOptions;
@@ -527,15 +524,6 @@ export class AgentRun {
     return "stop";
   }
 
-  /** 방문한 쪽 한 줄 — 같은 주소는 맨 뒤로 옮기고 최근 PAGES_KEPT 개만 */
-  private visited(raw: string, title: string) {
-    // 남에게 보여도 되는 주소만 적는다 — 해시는 떼고, 인증 값이 든 주소(로그인 직후 콜백 …)는 애초에 적지 않는다(net-guard 의 shareableUrl 한 곳)
-    const url = shareableUrl(raw);
-    if (!url) return;
-    const page = { url, title: (title ?? "").replace(/\s+/g, " ").trim().slice(0, 80) };
-    this.data.pages = [...(this.data.pages ?? []).filter((item) => item.url !== url), page].slice(-PAGES_KEPT);
-  }
-
   private async observe(known?: string): Promise<Observation> {
     const { driver, brain } = this.opts;
     const [url, title, read] = [known ?? await driver.url(), await driver.title(), await driver.read()];
@@ -576,8 +564,6 @@ export class AgentRun {
         const wall = await this.siteWall(observation);
         if (wall === "detour") continue;
         if (wall !== "go") break;
-        // 방문한 쪽 — 결과의 링크 카드는 이 목록에서만 고른다(lib/talk/result-cards.ts). 금고 · 본인확인 값을 넣은 화면은 적지 않는다
-        if (!(this.tainted || this.identity.poured)) this.visited(observation.url, observation.title);
         if (this.pouredLoginUrl && this.pouredLoginUrl !== observation.url) this.pouredLoginUrl = null;
         this.sealedRefs = await this.refs();
         // 결제 지킴이 — 결제됐는지 모르는 동안 화면마다 확인 번호 · '내역 없음'을 본다

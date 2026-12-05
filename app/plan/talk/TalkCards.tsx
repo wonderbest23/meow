@@ -28,7 +28,6 @@ import { TalkScheduleCard } from "./TalkScheduleCard";
 import { TalkSettingsCard } from "./TalkSettingsCard";
 import { TalkPushAsk } from "./TalkPushAsk";
 import { ArtifactCard } from "./ArtifactCard";
-import { TalkLinkPreview } from "./TalkLinkPreview";
 import { TalkNoticeSync } from "./TalkNoticeSync";
 import styles from "./talk.module.css";
 
@@ -74,8 +73,6 @@ export function TalkCardView({ rest, onRestOpened, card, live, hasPlan, reopened
   if (card.kind === "artifact") return <ArtifactCard card={card} />;
   // 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것(작업 서버 자료로 코드가 만든 카드, 참고 앱 실측 명세 16 §2). 단추 없음 · 상품 줄은 새 창 링크
   if (card.kind === "compare") return <div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={card.compare} /></div>;
-  // 링크 카드 — 맡긴 일이 방문한 쪽 하나(lib/talk/result-cards.ts). 실측된 링크 미리보기 부품 그대로 · 그림을 못 읽으면 작업 서버가 본 제목 · 주소로
-  if (card.kind === "page") return <TalkLinkPreview url={card.url} fallback={{ title: card.title, host: card.host }} />;
   // 설정 여는 카드(R6) — AI 가 바꿀 수 없는 설정을 손님이 직접 바꾸는 화면으로(lib/talk/settings-tool.ts)
   if (card.kind === "settings") return <TalkSettingsCard card={card} />;
   // 대화 카드 나머지(lib/talk/cards-rest.ts) — 답함 · 대체 상태는 Talk 가 대화 기록에서 계산해 rest 로 준다

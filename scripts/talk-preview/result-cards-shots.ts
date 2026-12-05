@@ -7,10 +7,10 @@ import puppeteer from "puppeteer-core";
 import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
 
 /*
- * 맡긴 일의 최종 답 짜임(표 카드 → 링크 카드 → 맺음 글)을 375px 에서 눌러 보기 — 이 Mac · 실제 AI 0원 · 실제 사이트 0번. PR 검사에는 넣지 않는다(크롬 필요).
+ * 맡긴 일의 최종 답 짜임(표 카드 → 맺음 글)을 375px 에서 눌러 보기 — 이 Mac · 실제 AI 0원 · 실제 사이트 0번. PR 검사에는 넣지 않는다(크롬 필요).
  * 작업 서버 자리에는 이 파일의 작은 가짜 서버(시작 → 몇 초 뒤 끝 · 요약 글 + 방문한 쪽 둘)를 띄우고, 대화 AI 는 미리보기 가짜 AI(scripts/synthetic-e2e/fake-anthropic.mjs).
- * 결과 차례는 진짜 /api/talk 길(lib/talk/report.ts → lib/talk/result-cards.ts)을 그대로 지난다 — 가짜 AI 가 고른 표 줄 · 주소를 코드가 결과 글 · 방문한 쪽과 견준다.
- *   A 값이 있는 항목 넷 → 표 카드 + 링크 카드 + 맺음 글
+ * 결과 차례는 진짜 /api/talk 길(lib/talk/report.ts → lib/talk/result-cards.ts)을 그대로 지난다 — 가짜 AI 가 고른 표 줄을 코드가 결과 글과 견준다.
+ *   A 값이 있는 항목 넷 → 표 카드 + 맺음 글(가짜 작업 서버가 방문한 쪽을 보내도 링크 카드 없음 — 링크 카드는 다음 PR)
  *   B 방문한 쪽 없음 · 항목 하나 → 카드 없이 말만
  *   SHOTS=<저장소 밖 폴더> node --import tsx scripts/talk-preview/result-cards-shots.ts     포트: PORT_BASE(기본 60531)부터 두 개
  */
@@ -88,23 +88,21 @@ async function main() {
     });
     const scrollEnd = (page: Page) => page.evaluate(() => { const node = document.querySelector("[data-talk-thread]"); if (node) node.scrollTop = node.scrollHeight; });
 
-    console.log("A 값이 있는 항목 넷 → 표 카드 + 링크 카드 + 맺음 글");
+    console.log("A 값이 있는 항목 넷 → 표 카드 + 맺음 글(링크 카드 없음)");
     const a = await open();
     await say(a, `${SHOP} 에서 무선 청소기 최저가 알려 줘`);
-    const order = await until("결과 차례의 카드", async () => { const got = await layout(a); return got && got.includes("표") && got.includes("링크") && got.includes("말") ? got : null; }, 90_000).catch(() => null);
+    const order = await until("결과 차례의 카드", async () => { const got = await layout(a); return got && got.includes("표") && got.includes("말") ? got : null; }, 90_000).catch(() => null);
     await sleep(1200); await scrollEnd(a); await sleep(400);
     console.log("  짜임:", JSON.stringify(order));
-    check(order && order.indexOf("표") < order.indexOf("링크") && order.indexOf("링크") < order.indexOf("말"), "표 카드 → 링크 카드 → 맺음 글 순서");
+    check(order && !order.includes("링크") && order.indexOf("표") < order.indexOf("말"), "표 카드 → 맺음 글 순서(링크 카드 없음)");
     const table = await a.$$eval("[data-talk-compare-row]", (rows) => rows.map((row) => (row.textContent ?? "").trim()));
     console.log("  표 줄:", JSON.stringify(table));
     check(table.length === 4, `표에 결과 글의 항목 넷(${table.length})`);
-    const link = await a.$eval("[data-talk-message=assistant]:last-of-type [data-talk-link-preview]", (el) => ({ href: (el as HTMLAnchorElement).href, text: (el.textContent ?? "").trim(), width: Math.round(el.getBoundingClientRect().width), target: el.getAttribute("target") })).catch(() => null);
-    console.log("  링크 카드:", JSON.stringify(link));
-    check(link?.href === `${SHOP}search?q=wireless`, "링크 카드는 방문한 쪽(가짜 AI 가 고른 것 — 목록 안)");
-    check(link?.target === "_blank", "새 창으로 연다");
+    const links = await a.$$eval("[data-talk-message=assistant] [data-talk-link-preview]", (els) => els.length);
+    check(links === 0, `가짜 작업 서버가 방문한 쪽을 보내도 링크 카드는 없다(${links})`);
     const overflow = await a.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     check(!overflow, "375px 에서 가로로 넘치지 않는다");
-    await shot(a, "A-표-링크-맺음");
+    await shot(a, "A-표-맺음");
     // 카드 부분만 크게
     const box = await a.$("[data-talk-message=assistant]:last-of-type");
     if (box && SHOTS) { await box.screenshot({ path: `${SHOTS}/A-결과차례-확대.png` }); console.log(`  캡처: ${SHOTS}/A-결과차례-확대.png`); }
@@ -116,7 +114,7 @@ async function main() {
     await sleep(1000); await scrollEnd(b);
     const cardsB = await b.$$eval("[data-talk-card=compare], [data-talk-message=assistant] [data-talk-link-preview]", (els) => els.length);
     check(plain, `결과가 말로 왔다 — ${String(plain).slice(0, 50)}`);
-    check(cardsB === 0, `방문한 쪽이 없고 항목이 하나면 표 · 링크 카드가 없다(${cardsB})`);
+    check(cardsB === 0, `항목이 하나면 표 카드가 없다(${cardsB})`);
     await shot(b, "B-카드없음-말만");
   } finally {
     await browser.close().catch(() => undefined);

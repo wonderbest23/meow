@@ -106,7 +106,7 @@ export type TalkToolContext = {
   settingsCards?: boolean;
   /** 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만 true(lib/talk/cards-rest.ts) */
   restCards?: boolean;
-  /** 맡긴 일의 결과 차례에만 — 표 · 링크 카드가 견줄 결과 글 · 방문한 쪽(lib/talk/result-cards.ts). AI 는 여기 없는 값 · 주소로 카드를 만들지 못한다 */
+  /** 맡긴 일의 결과 차례에만 — 표 카드가 견줄 결과 글(lib/talk/result-cards.ts). AI 는 여기 없는 값으로 카드를 만들지 못한다 */
   workResult?: WorkResult;
 };
 export type TalkTool = {
@@ -120,7 +120,7 @@ export type TalkTool = {
   input_schema: Record<string, unknown>;
   /** 부르면 AI 차례가 끝난다(보기 칩) — 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다. 함수면 도구 결과를 보고 정한다(일 시작: 시작했을 때만) */
   ends?: boolean | ((result: unknown) => boolean);
-  /** 입력(JSON)을 읽지 못했을 때 — 실행하지 않고 이것만 부른 뒤 차례를 끝낸다(글로 내려앉기 · lib/talk/result-cards.ts). 없으면 예전대로 오류 결과만 돌려준다 */
+  /** 입력(JSON)을 읽지 못했을 때 — 실행하지 않고 이것만 부른 뒤 차례를 끝낸다(결과 차례의 표 카드 — lib/talk/result-cards.ts). 없으면 예전대로 오류 결과만 돌려준다 */
   unread?: (context: TalkToolContext) => void;
   /** 이 차례에 쓸 수 있는가 — 없으면 언제나. false 면 엔진이 AI 에게 주지 않는다 */
   available?(context: TalkToolContext): boolean;

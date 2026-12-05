@@ -72,8 +72,8 @@ globalThis.fetch = async (input, init) => {
   const wantsJson = !!schema || /유효한 JSON 객체 하나만/.test(system);
   // 자율 채팅(/api/talk — 도구를 쥔 대화): 도구 목록에 save_facts 가 있으면 대본대로 글 · 도구 부름을 흘려보낸다(아래 talkScript)
   if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts")) return talkStream(talkScript(body, system));
-  // 자율 채팅의 결과 차례 + 표 · 링크 카드 도구(lib/talk/result-cards.ts): 요약의 '이름 값원' 조각이 둘 이상이면 표, 방문한 쪽이 있으면 마지막 쪽을 링크 카드로 — 말은 맺음 한 줄
-  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "show_table" || tool?.name === "show_page")) {
+  // 자율 채팅의 결과 차례 + 표 카드 도구(lib/talk/result-cards.ts): 요약의 '이름 값원' 조각이 둘 이상이면 표 — 말은 맺음 한 줄
+  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "show_table")) {
     const script = resultCardsScript(body);
     if (script) return talkStream(script);
   }
@@ -432,7 +432,7 @@ function workIntakeJson(system, body) {
   return JSON.stringify({ items, unread });
 }
 
-/** 결과 차례의 표 · 링크 카드(가짜 AI) — 자료(요약 · 방문한 쪽 목록)에서만 고른다. 고를 것이 없으면 null(예전 결과 차례 대본으로) */
+/** 결과 차례의 표 카드(가짜 AI) — 자료(요약)에서만 고른다. 고를 것이 없으면 null(예전 결과 차례 대본으로) */
 function resultCardsScript(body) {
   const last = body.messages?.at(-1);
   const all = Array.isArray(last?.content) ? last.content.map(block => block?.text ?? "").join("\n") : String(last?.content ?? "");
@@ -441,10 +441,8 @@ function resultCardsScript(body) {
   const summary = (block.match(/\n요약: ([^\n]*)/) ?? [])[1] ?? "";
   const names = body.tools.map(tool => tool?.name);
   const rows = [...summary.matchAll(/([가-힣A-Za-z][^,.]*?)\s([\d,]+원)/g)].map(match => ({ name: match[1].trim(), value: match[2] }));
-  const pages = [...block.matchAll(/^\d+\. .* — (https:\/\/\S+)$/gm)].map(match => match[1]);
   const calls = [
     ...(names.includes("show_table") && rows.length >= 2 ? [{ name: "show_table", input: { title: "찾은 값 비교", emoji: "📋", columns: ["항목", "값"], rows } }] : []),
-    ...(names.includes("show_page") && pages.length ? [{ name: "show_page", input: { url: pages.at(-1) } }] : []),
   ];
   return calls.length ? { text: "구매는 안 했어요. 더 알아볼 게 있으면 말씀해 주세요(미리보기 가짜 AI).", calls } : null;
 }
