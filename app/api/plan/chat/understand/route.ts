@@ -72,12 +72,12 @@ export async function POST(request: Request) {
   const wonMoney = new Set(country ? questions.filter(question => ["price", "unitCost", "cost"].includes(question.fieldKey ?? "") || question.id === "budget").map(question => question.id) : []);
   const guessed = guessedAll.filter(item => !wonMoney.has(item.questionId));
   if (wonMoney.size) items.splice(0, items.length, ...items.filter(item => !wonMoney.has(item.questionId)));
+  // 나라는 명령이 아니라 서버 안 값으로 넘긴다 — 저장 쪽이 스위치 · 운영자 · 계정 짝 · 근거를 다시 본다(lib/overseas/access.ts)
   // 화면은 이미 기다림을 끝내고 질문을 보였을 수 있다 — 늦은 읽기는 버린다(저장하면 화면이 모르는 새 판이 생겨 다음 답이 막힌다)
   const late = !understandSaveOnTime(startedAt, Date.now());
   console.log(`[intake-understand] ${JSON.stringify({ model: result.model, totalMs: result.totalMs, items: items.length, guessed: guessed.length, failure: result.failure, ...(late ? { late: Date.now() - startedAt } : {}) })}`);
   if (result.failure || late) return nothing();
   try {
-    // 나라는 명령이 아니라 서버 안 값으로 넘긴다 — 저장 쪽이 스위치 · 운영자 · 계정 짝 · 근거를 다시 본다(lib/overseas/access.ts)
     await saveIntakeCommand(identity.hash, { action: "understand", planId: now.plan.id, revision: now.coach.revision, requestId: randomUUID(), understood: items, guessed }, country ? { country: { read: country, userId: identity.userId, email: identity.email } } : {});
   } catch { return nothing(); }
   return NextResponse.json({ applied: items.length, guessed: guessed.length }, { headers: noStore });
