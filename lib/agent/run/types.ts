@@ -104,6 +104,8 @@ export interface BrowserDriver {
   read(): Promise<ScreenRead>;
   /** (있으면) 화면 밖으로 넘친 것까지 읽기 · 그것을 화면 안으로 데려오기 — 본인확인 창이 휴대폰 폭보다 넓은 사이트(홈택스)에서 쓴다 */
   readAll?(): Promise<ScreenRead>;
+  /** (있으면) 모든 칸의 지문 — 브라우저 안에서 값 전체 · 숨은 칸 · 화면 아래 칸까지 해시만 만든다(read-script.ts FORM_PRINT_SCRIPT). 값은 돌려주지 않는다 */
+  formPrint?(): Promise<string>;
   reveal?(handle: string): Promise<boolean>;
   /** (있으면) 손잡이가 가리키는 칸을 입력 자리로 삼기 — 다른 것에 가려져 누를 수 없는 칸에 쓴다(값은 넣지 않는다) */
   focus?(handle: string): Promise<boolean>;

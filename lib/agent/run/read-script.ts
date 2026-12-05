@@ -67,3 +67,27 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
   }
   return { text: (document.body ? document.body.innerText : "").replace(/[ \\t]+/g, " ").slice(0, 6000), elements: out.slice(0, 400) };
 })()`;
+
+/*
+ * 모든 칸의 지문 — 승인 카드를 열 때와 엔진이 누르기 직전에 견준다(runner.ts formPrint). 화면 안에서 해시만 만들어 돌려주고, 값은 화면 밖으로 나가지 않는다.
+ * 문서의 input · select · textarea 를 모두 본다: type=hidden 칸, 화면 아래(밖) 칸, 비밀번호 칸(값은 해시에만 섞이고 나가지 않는다)까지. 값은 자르지 않고 통째로.
+ * 버튼 모양 input(submit · button · image · reset)의 글은 칸 값이 아니라서 뺀다.
+ * 못 보는 것(솔직히): 다른 출처의 프레임 · 닫힌 shadow DOM 안 칸 · input 이 아닌 꾸민 칸(contenteditable · 사이트가 그린 고르기)은 읽지 못한다.
+ */
+export const FORM_PRINT_SCRIPT = `(() => {
+  let a = 0x811c9dc5 >>> 0, b = 0x9e3779b9 >>> 0, count = 0;
+  const eat = (text) => {
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      a = Math.imul(a ^ code, 0x01000193) >>> 0;
+      b = Math.imul(b ^ code, 0x85ebca6b) >>> 0; b = (b ^ (b >>> 13)) >>> 0;
+    }
+  };
+  for (const el of document.querySelectorAll("input, select, textarea")) {
+    const tag = String(el.tagName || "").toUpperCase(), type = String(el.type || "").toLowerCase();
+    if (tag === "INPUT" && ["submit", "button", "image", "reset"].includes(type)) continue;
+    count++;
+    eat("\\u0001" + tag + "\\u0002" + type + "\\u0002" + (el.name || "") + "\\u0002" + (el.id || "") + "\\u0002" + String(el.value == null ? "" : el.value) + "\\u0002" + (el.checked ? 1 : 0) + "\\u0002" + (typeof el.selectedIndex === "number" ? el.selectedIndex : ""));
+  }
+  return "p1:" + count + ":" + a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+})()`;

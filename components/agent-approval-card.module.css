@@ -44,5 +44,3 @@
 .card .buttons .no[data-chosen] { background: #f9f9f9; color: #e88789; }
 
 .why { margin: 10px 0 0; color: #db1a1d; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; word-break: keep-all; }
-/* 답한 카드의 썸네일 — 내용이 안 보이는 흐린 빈 틀(12-25-b · c). 흐림이 틀 밖으로 번지지 않게 모서리 안으로 자른다 */
-.card[data-answered] .thumb { filter: blur(14px) saturate(0.4); clip-path: inset(0 round 12px); }

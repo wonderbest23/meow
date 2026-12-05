@@ -244,7 +244,7 @@ export class AgentRun {
         this.record("human", `'${label}'은(는) 누르지 않기로 했어요`);
         this.history.push({ by: "customer", said: "declined", label });
         await this.carryOn();
-      } else if (press.step) { this.approvedEcho = { ...(request.verb ? { verb: request.verb } : {}), pairs: request.pairs ?? [] }; await this.stepApproved(press, press.step); }
+      } else if (press.step) await this.stepApproved(press, press.step);
       else if (press.payment && this.payment) {
         // 결제 승인 — 카드에 보인 상품 · 합계 · 예약 조건을 동의한 내용으로 기록하고, 결제 버튼은 손님이 누른다
         this.payment.agree(press.payment); this.payment.handed(press.payment, await this.paymentPage());
@@ -332,7 +332,7 @@ export class AgentRun {
       const url = await driver.url();
       const elements = url === press.url ? (await driver.read()).elements : undefined, el = elements ? elementAt(elements, press.x, press.y) : null;
       // 승인한 그 값 그대로인가 — 카드를 열 때 찍은 모든 칸의 지문과 견준다(보이는 목록만이 아니라 체크 칸 · 긴 글 · 전화 모양까지). 다르면 손님에게 넘긴다
-      changed = Boolean(elements && el && press.print && formFingerprint(elements) !== press.print);
+      changed = Boolean(elements && el && press.print && (await this.formPrint()) !== press.print);
       // approvedPressTier — 손님이 카드에서 값을 보고 [제출]을 눌렀으므로 엔진이 누른다. 돈 · 본인확인 버튼은 여기 오기 전에 화면을 넘겼다(guard.ts)
       if (el && !changed && press.print && elementKey(el) === press.key && irreversibleButton(el) === press.reason && approvedPressTier(el, press.reason, url) === "press") {
         if (this.approvedEcho) this.approvedEcho.fields = approvedFields(elements, this.approvedEcho.pairs);
@@ -594,6 +594,8 @@ export class AgentRun {
         const action = await this.opts.brain.next({ goal: this.task.goal, task: this.task, ...(this.hint ? { recipe: this.hint } : {}), vault: this.opts.vault, sealed: this.sealedRefs, observation, history: this.history.slice(-40) });
         if (!this.running()) break;
         this.actions++;
+        // 승인 값(echo)은 엔진이 승인한 제출을 누른 바로 다음 결과에만 — 그 사이 다른 걸음(기다리기 말고)을 하면 엔진의 답(요약)이 결과다
+        if (action.kind !== "done" && action.kind !== "wait") this.approvedEcho = null;
 
         if (action.kind === "done") {
           let summary = action.summary;
@@ -645,7 +647,7 @@ export class AgentRun {
             this.open({ kind: "browser", reason: "payment", message: paid.message });
             break;
           }
-          this.pause(verdict.ask, observation, action, paid ?? undefined);
+          this.pause(verdict.ask, observation, action, paid ?? undefined, verdict.ask.kind === "approve" ? await this.formPrint() : "");
           break;
         }
         // 이름이 내부 주소로 풀리는 곳으로는 가지 않는다
@@ -692,7 +694,7 @@ export class AgentRun {
   }
 
   /** 손님에게 넘긴다 — 승인 요청 카드 하나를 연다. approve 면 어느 버튼이었는지 적어 둔다(승인하면 그 버튼 하나만 누른다) */
-  private pause(ask: GuardAsk, observation: Observation, action?: AgentAction, paid?: Extract<PaymentDecision, { kind: "ask" }>) {
+  private pause(ask: GuardAsk, observation: Observation, action?: AgentAction, paid?: Extract<PaymentDecision, { kind: "ask" }>, print = "") {
     const { reason } = ask;
     const hasSession = Boolean(this.restored) || this.sealedRefs.some((ref) => ref.kind === "session" && urlAllowed(observation.url, [ref.site]));
     // 손님이 방금 같은 까닭으로 넘겨받았는데 곧바로 다시 넘어왔다 — 화면이 '아직 끝나지 않은 것 같아요'를 보여 준다
@@ -719,7 +721,7 @@ export class AgentRun {
       this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };
     } else if (ask.kind === "approve") {
       const el = action?.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null;
-      this.press = { requestId: request.id, url: observation.url, x: action?.kind === "click" ? action.x : 0, y: action?.kind === "click" ? action.y : 0, key: el ? elementKey(el) : null, reason, tier: el ? ask.tier ?? "hand" : "hand", print: formFingerprint(observation.elements), label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "", ...(paid ? { payment: paid.snapshot } : {}) };
+      this.press = { requestId: request.id, url: observation.url, x: action?.kind === "click" ? action.x : 0, y: action?.kind === "click" ? action.y : 0, key: el ? elementKey(el) : null, reason, tier: el ? ask.tier ?? "hand" : "hand", print, label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "", ...(paid ? { payment: paid.snapshot } : {}) };
     }
   }
 
@@ -765,6 +767,12 @@ export class AgentRun {
   private async everything(): Promise<ScreenRead> {
     const { driver } = this.opts;
     return driver.readAll ? driver.readAll() : driver.read();
+  }
+
+  /** 모든 칸의 지문 — 브라우저 안 지문(값 전체 · 숨은 칸 · 화면 아래 칸)이 있으면 그것, 없으면 읽은 요소(approval.ts formFingerprint — 한계는 거기 적음). 실패하면 빈 글(누르지 않는다) */
+  private async formPrint(): Promise<string> {
+    const { driver } = this.opts;
+    try { return driver.formPrint ? await driver.formPrint() : formFingerprint((await this.everything()).elements); } catch { return ""; }
   }
 
   /** 누르거나 고를 것을 화면 안에서 찾는다 — 화면 밖에 있으면 데려온 뒤 다시 읽는다. 없으면 null */

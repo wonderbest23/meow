@@ -162,14 +162,14 @@ async function main() {
     assert.equal(answered.chosen, "✓ 보내기"); assert.equal(answered.bg, rgbOf("doc10/12-25/cardAfterTap.background"), "답한 카드 바탕(12-25-b)"); assert.equal(answered.other, rgbOf("doc10/12-25/unchosenButton.background"), "안 고른 [취소] 바탕(12-25-b)");
     // 명세 10 §12-25 — 손님 말 '입력한 내용 그대로 …' · AI 한 줄 '네, 바로 보낼게요!' · 점 셋 · 머리줄 '생각 중…'(엔진이 직접 누르는 버튼일 때)
     assert.match(answered.mine, /^입력한 내용 그대로 보내 주세요\.$/, `승인 뒤 손님 말 — ${answered.mine}`);
-    assert.ok(!/대기 중/.test(answered.text), `답한 카드에 '상태 · 대기 중' 줄이 없다(실측 12-25-b) — ${answered.text}`);
+    assert.ok(/상태보내기 전 대기 중/.test(answered.text), `답해도 카드의 줄은 그대로(참고 앱 12-9 · 12-25 모두 답으로 줄이 바뀌지 않음) — ${answered.text}`);
     const ack = await ackSeen;
     console.log("  승인 뒤:", JSON.stringify(ack));
     assert.ok(ack, "승인 뒤 AI 한 줄 + 점 셋을 봤다(가짜 가게를 늦춰 둠)");
     assert.equal(ack.text, "네, 바로 보낼게요!"); assert.equal(ack.status, "생각 중…"); assert.ok(Math.abs(ack.gap - mv("doc10/12-25/dots.gapFromAck")) <= 0.5, `AI 한 줄 → 점 셋 ${ack.gap}px ≠ 실측(12-25-b)`);
     await end(); await shot("4-1-승인-답한뒤");
     // 확인한 결과는 AI 를 부르지 않는 코드의 말(가짜 AI 꼬리표 없음) — '브라우저는 닫아 두었습니다'로 끝나는 말풍선을 기다린다
-    await until("승인 뒤 결과 말풍선", async () => ((await aiTexts()).some((text) => /브라우저는 닫아 두었습니다\.$/.test(text)) && !(await page.$("[data-talk-activity]")) ? true : null), 60_000);
+    await until("승인 뒤 결과 말풍선", async () => ((await aiTexts()).some((text) => /브라우저는 닫아 두었습니다\./.test(text)) && !(await page.$("[data-talk-activity]")) ? true : null), 60_000);
     await sleep(800); await end(); await shot("4-4-승인뒤-말로결과");
     // 명세 10 §12-25-c — 결과 말풍선 하나(빈 줄 둔 두 문단) · 전체 주소 · 응답에서 읽은 'name: value' 칩 · 브라우저 닫음. AI 를 부르지 않은 코드의 말
     const result = await page.evaluate(() => {
@@ -179,7 +179,7 @@ async function main() {
     });
     console.log("  결과 말풍선:", JSON.stringify(result));
     assert.equal(result.bubbles, 1, "결과는 말풍선 하나");
-    assert.match(result.text[0], /^보냈어요! http:\/\/127\.0\.0\.1:\d+\/free\/sent 응답에 입력하신 값 그대로 잘 들어갔어요\.\n\u2060\nwho: 테스트 손님, people: 2명 로 확인됐고, 브라우저는 닫아 두었습니다\.$/, "실측 12-25-c 모양");
+    assert.match(result.text[0], /^보냈어요! http:\/\/127\.0\.0\.1:\d+\/free\/sent 응답에 입력하신 값 그대로 잘 들어갔어요\.\n\u2060\nwho: 테스트 손님, people: 2명 로 확인됐고, 브라우저는 닫아 두었습니다\.(\n\u2060\n[^\n]+)?$/, "실측 12-25-c 모양(+ 엔진 요약 한 문단)");
     assert.deepEqual(result.codes.slice(1), ["who: 테스트 손님", "people: 2명"]); assert.match(result.codes[0], /^http:\/\/127\.0\.0\.1:\d+\/free\/sent$/, "전체 주소 코드 칸");
 
     // 4-3 — 로그인 · 화면 넘겨받기는 서버 브라우저 카드(명세 10 §4-3 — scripts/talk-cards.test.ts): 썸네일 · 경과 시간 · 검정 [열기]. 펼친 안내 단계 · 창은 [열기] 전에는 없다

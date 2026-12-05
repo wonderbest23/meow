@@ -315,10 +315,9 @@ export class RunnerCore {
 
   private publicState(live: Live, state: RunState = live.run.state): PublicRun { return { ...state, owner: live.owner, planId: live.planId }; }
   /** 남겨 두는 요약 — 기기 안 브라우저 작업은 승인 카드의 이름–값(화면에 채워진 값)도, 결과에 실은 승인한 값(result.entered)도 남기지 않는다(손님 화면에는 실시간 상태로만 간다) */
-  private kept(live: Live, run: PublicRun): PublicRun {
-    // 승인한 값(결과 말풍선이 되풀이하는 result.entered)은 어떤 일이든 요약 저장에 남기지 않는다 — 살아 있는 동안 화면에만 간다
+  private kept(run: PublicRun): PublicRun {
+    // 승인 카드의 이름–값(requests[].pairs)과 승인한 값(result.entered)은 어떤 일이든(서버 브라우저 · 기기 브라우저) 24시간 요약 저장에 남기지 않는다 — 살아 있는 동안 화면에만 간다
     const result = run.result ? (({ entered, ...rest }) => { void entered; return rest; })(run.result) : run.result;
-    if (!live.device) return { ...run, result };
     const bare = <T extends { pairs?: unknown }>(request: T): T => { const { pairs, ...rest } = request; void pairs; return rest as T; };
     return { ...run, request: run.request ? bare(run.request) : run.request, requests: run.requests?.map(bare), result };
   }
@@ -525,8 +524,12 @@ export class RunnerCore {
           meter.end();
           this.live.delete(id); this.slots.delete(id);
           const ended = this.publicState(live, state);
-          if (!live.device && ended.result?.entered?.length) this.echoes.set(id, { entered: ended.result.entered, until: this.now() + ECHO_TTL_MS });
-          this.deps.summaries.put(this.kept(live, ended));
+          if (!live.device && ended.result?.entered?.length) {
+            this.echoes.set(id, { entered: ended.result.entered, until: this.now() + ECHO_TTL_MS });
+            // 5분 뒤 정말 지운다(아무도 다시 읽지 않아도) — 타이머가 프로세스를 붙잡지 않게 unref
+            const timer = setTimeout(() => this.echoes.delete(id), ECHO_TTL_MS); (timer as { unref?: () => void }).unref?.();
+          }
+          this.deps.summaries.put(this.kept(ended));
           this.emit(live, state);
           for (const sink of live.sinks) sink.close(CLOSE_RUN_ENDED, live.gone ? BROWSER_GONE : "ended");
           live.sinks.clear();
@@ -540,7 +543,7 @@ export class RunnerCore {
         },
       });
       this.live.set(id, live);
-      this.deps.summaries.put(this.kept(live, this.publicState(live)));
+      this.deps.summaries.put(this.kept(this.publicState(live)));
       // 손님을 기다린 시간까지 합친 절대 상한 — 넘겨받기가 여러 번이어도 브라우저를 끝없이 잡고 있지 않는다
       live.wallTimer = this.schedule(() => { void live.run.stop("시간이 너무 오래 걸려서 멈췄어요"); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
       this.deps.log(`run start run=${id} ${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}${connect ? "" : ` autonomy=${autonomy}`}${device ? " where=device" : ""}`);
@@ -679,7 +682,7 @@ export class RunnerCore {
 
   private onChange(live: Live, state: RunState) {
     const publicState = this.publicState(live, state);
-    this.deps.summaries.put(this.kept(live, publicState));
+    this.deps.summaries.put(this.kept(publicState));
     this.broadcast(live, { event: "state", data: publicState });
     if (state.status === "running" || state.status === "needs_human") void live.driver.url().then((url) => { live.site = siteHostOf(url) ?? live.site ?? null; }, () => undefined);
     this.emit(live, state);

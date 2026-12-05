@@ -35,9 +35,9 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
   const [sent, setSent] = useState<ApprovalChoice | null>(null);
   const [why, setWhy] = useState("");
   const chosen = given ?? sent;
-  // '상태 · ○○ 전 대기 중' 줄 — 승인한 카드에는 없고(12-25 · registry doc10/12-25/pairs.statusPair), 거절한 카드에는 남는다(12-9-b · doc10/12-9/pairs.statusPairAfterDecline)
+  // '상태 · ○○ 전 대기 중' 줄 — 참고 앱은 답해도 카드의 줄이 바뀌지 않는다. 우리 카드는 12-9 쪽(답하기 전 · 뒤 모두 있음 — registry doc10/12-9/pairs.statusPairAfterDecline · statusText)을 따른다
   const pairs = cleanApprovalPairs(view.pairs);
-  const rows = chosen === "approve" ? pairs : [...pairs, approvalStatusPair(view.verb)];
+  const rows = [...pairs, approvalStatusPair(view.verb)];
 
   async function answer(choice: ApprovalChoice) {
     if (chosen || !onAnswer) return;
@@ -57,8 +57,8 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
       {view.site && <p className={styles.site} data-agent-approval-site="">{view.site}</p>}
       <div className={styles.body}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {/* 답한 뒤 썸네일은 흐린 빈 틀(12-25-b · c — registry doc10/12-25/thumbnail.afterTap) */}
-        {view.thumb && <img className={styles.thumb} src={view.thumb} alt={chosen ? "" : "입력된 화면"} width={94} height={94} draggable={false} data-agent-approval-thumb="" data-agent-approval-thumb-blurred={chosen ? "" : undefined} />}
+        {/* 답한 뒤에도 썸네일은 그대로(12-25-a · b · c 썸네일 안 밝기가 같다 — registry doc10/12-25/thumbnail.afterTap) */}
+        {view.thumb && <img className={styles.thumb} src={view.thumb} alt="입력된 화면" width={94} height={94} draggable={false} data-agent-approval-thumb="" />}
         <dl className={styles.pairs} data-agent-approval-pairs="">
           {rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd>{row.value}</dd></div>)}
         </dl>

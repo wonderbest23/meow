@@ -205,7 +205,7 @@ async function main() {
     // 화면 읽기 글은 하나 — 서버 브라우저 드라이버와 기기 화면 스크립트가 같은 글을 쓴다
     assert.ok(PAGE_AGENT_SOURCE.includes(READ_SCRIPT("visible")), "기기 화면 스크립트가 서버 브라우저와 같은 화면 읽기 글을 품는다");
     const chrome = uncomment(read("./agent-runner/local-chrome-driver.ts"));
-    assert.match(chrome, /import \{ READ_SCRIPT \} from "\.\.\/\.\.\/lib\/agent\/run\/read-script";/, "서버 브라우저도 같은 읽기 글을 가져온다");
+    assert.match(chrome, /import \{ (FORM_PRINT_SCRIPT, )?READ_SCRIPT \} from "\.\.\/\.\.\/lib\/agent\/run\/read-script";/, "서버 브라우저도 같은 읽기 글을 가져온다");
     assert.doesNotMatch(chrome, /const READ_SCRIPT\s*=/, "서버 브라우저 드라이버에 읽기 글 사본이 없다");
     // 엔진이 하는 걸음(runner.execute) → 기기 걸음 이름. 새 행동 종류가 없다
     const runner = uncomment(read("../lib/agent/run/runner.ts"));

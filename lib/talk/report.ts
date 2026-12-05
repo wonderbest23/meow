@@ -35,7 +35,7 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
   const limit = limitLine(run.detours);
   const card = finished ? compareCard(run.result?.compare, `compare-${run.id ?? "run"}`) : null;
   // 승인한 값을 엔진이 그대로 낸 일(명세 10 §12-25) — 결과 말풍선 하나: 첫마디 · 전체 결과 주소 · 응답에서 읽은 값(회색 코드 칸) · 브라우저 닫음. 결과 카드 · 영수증 · 끝 카드는 없다
-  const echo = finished && !card ? submitEcho(run.result) : null;
+  const echo = finished && !card ? submitEcho(run.result, summary) : null;
   const compared = card ? (card.compare.rows.length ? card.compare.rows.map((row) => `${row.name} ${row.value}`) : card.compare.items.map((item) => [item.name, item.sub].filter(Boolean).join(" "))).join(" · ") : "";
   const lines = [
     "[맡긴 일의 결과 — 작업 서버가 준 자료]",
@@ -63,7 +63,7 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
  *   되읽지 못했거나 다르면 그렇게 말하지 않는다 — 확인한 것(그 주소까지 열림 · 읽은 값 · 브라우저 닫음)만
  * 두 문단 사이는 BUBBLE_INNER_GAP(빈 줄처럼 보이지만 말풍선을 나누지 않는다 — lib/talk/stream-events.ts)
  */
-function submitEcho(result: WorkReportRun["result"]): { lines: string[]; say: string } | null {
+function submitEcho(result: WorkReportRun["result"], summary: string): { lines: string[]; say: string } | null {
   const entered = (result?.entered ?? []).map((pair) => ({ name: flat(pair.name, 20), value: flat(pair.value, 40) })).filter((pair) => pair.name && pair.value).slice(0, 5);
   const verb = flat(result?.verb, 10);
   if (!verb && !entered.length) return null;
@@ -82,7 +82,9 @@ function submitEcho(result: WorkReportRun["result"]): { lines: string[]; say: st
   // 접수 번호 같은 결과 값은 잃지 않는다 — 있을 때만 한 문단 더(엔진 요약은 위 자료 줄 '요약:'에 남는다)
   const label = flat(result?.label, 40), value = flat(result?.value, 120);
   const receipt = value ? `${label || "결과"}: \`${value}\`` : "";
-  return { lines, say: `${first}${BUBBLE_INNER_GAP}${second}${receipt ? `${BUBBLE_INNER_GAP}${receipt}` : ""}` };
+  // 엔진의 요약(그 일의 실제 답)도 잃지 않는다 — 결과 값 다음 문단
+  const tail = [receipt, summary].filter(Boolean).map((part) => `${BUBBLE_INNER_GAP}${part}`).join("");
+  return { lines, say: `${first}${BUBBLE_INNER_GAP}${second}${tail}` };
 }
 
 /** 막혀서 끝난 일의 결과 차례 — 막혔다는 한 줄 + 다음 길 하나(손님이 할 일은 한 가지). 사이트 이름 · 길 · 조건은 표에서, 화면 글은 쓰지 않는다 */

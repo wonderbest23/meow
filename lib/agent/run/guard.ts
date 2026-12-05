@@ -151,47 +151,42 @@ export function irreversibleButton(el: ScreenElement | null | undefined): HumanR
   return null;
 }
 
-/**
- * 카드 없이 누르는 표 — 연결 '알아서' · 묻지 않는 단계에서 엔진이 그냥 눌러도 되는 버튼(보내기 · 예약처럼 끝이 아닌 것)만 press.
- * 결제 · 송금 · 최종 제출 · 이름 모를 신청서 버튼 · 정부 사이트는 hand(승인 카드부터).
+/*
+ * 엔진이 눌러도 되는 버튼 — 카드 길(승인 뒤)과 카드 없는 길(max_auto · 연결 '알아서')이 같은 분류(classifyPress)를 쓴다.
+ * 낱말을 막는 목록이 아니라 허용 목록 구조다:
+ *   1) 버튼 글을 정규화한다 — 소문자, 띄어쓰기 · 문장부호 · 기호 지움(한글 · 영어 똑같이)
+ *   2) 그 길의 동사(카드: 제출 · 신청 · 접수 · 보내기 · 전송 · submit · send · apply / 카드 없는 길: 보내기 · 전송 · send)를 뺀다 — 동사가 없으면 hand
+ *   3) 남은 것이 비었거나 안전한 명사(SAFE_NOUN)로만 이루어졌을 때만 press. 목록에 없는 명사가 하나라도 남으면 hand
+ * 그래서 돈(결제 · 송금 · 후원 · 충전) · 본인확인(인증번호 · 실명) · 예약 · 약관 동의 · 등록 · 가입(Register · Sign up) · 카드 · 계좌 · 대출 · 입찰 · 선물 같은 것은
+ * 어느 길 · 어느 단계에서도 엔진이 누르지 않는다(사장님 규칙: 결제 · 송금 · 본인확인 · 예약 · 약관 동의는 늘 손님).
  */
 export type PressTier = "hand" | "press";
-export function pressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string): PressTier {
+const PRESS_SQUASH = /[\s\p{P}\p{S}]+/gu;
+const CARD_VERB = /(제출|신청|접수|보내기|전송|submit|send|apply)(하기)?/g;
+const AUTO_VERB = /(보내기|전송|send)(하기)?/g;
+const SAFE_NOUN = /^(문의|의견|메시지|양식|질문|상담|서류|form|message|inquiry|feedback|question)*$/;
+function classifyPress(el: ScreenElement | null | undefined, reason: HumanReason, url: string, verbs: RegExp): PressTier {
   if (!el || reason !== "submit") return "hand";
-  if (PAYMENT_BUTTON.test(el.label) || FINAL_BUTTON.test(el.label) || !ACT_BUTTON.test(el.label)) return "hand";
+  const squashed = el.label.normalize("NFKC").toLowerCase().replace(PRESS_SQUASH, "");
+  if (!squashed) return "hand";
+  const rest = squashed.replace(verbs, "");
+  if (rest === squashed || !SAFE_NOUN.test(rest)) return "hand";
   return sitePolicy(url).pressAfterApproval ? "press" : "hand";
 }
 
-/*
- * 승인 뒤 엔진이 눌러도 되는 버튼 — 허용 목록 구조(막는 낱말을 늘려 가는 구조가 아니다).
- * 버튼 글이 제출형 낱말(SUBMIT_ALLOW)에 걸리고, 막는 낱말(APPROVED_BLOCK — 돈 · 지우기 · 본인확인 · 예약 · 구독 · 서명)이 하나도 없을 때만 press.
- * 그 밖(이름 모를 버튼 · '확인' · '다음' · 빈 글자 포함)은 모두 hand.
- */
-const SUBMIT_ALLOW = /제출|신청|등록|접수|보내기|전송|submit|apply|register|send\b/i;
-const APPROVED_BLOCK = new RegExp([
-  // 돈 — 결제 · 구매 · 주문 · 송금 · 이체 · 충전 · 후원 · 기부 · 정기(구독)
-  "결제|납부|송금|이체|입금|출금|구매|주문|구독|정기|후원|기부|충전|환전|대출|pay|purchase|checkout|buy|order|transfer|wire|money|donat|top\\s*-?\\s*up|recharge|subscri|deposit|withdraw|charge|billing",
-  // 지우기 · 계정 없애기
-  "삭제|탈퇴|해지|지우|폐기|delete|remove|erase|close\\s+account|cancel\\s+account|deactivat|unsubscribe",
-  // 본인확인 · 인증번호 · 비밀번호
-  "인증|본인|실명|비밀\\s*번호|주민|otp|password|verif|identity",
-  // 예약 · 예매
-  "예약|예매|book|reserv",
-  // 서명 · 발행
-  "서명|발행|sign\\b",
-].join("|"), "i");
+/** 카드 없이 누르는 표 — 연결 '알아서' · 묻지 않는 단계(max_auto)에서 엔진이 그냥 눌러도 되는 버튼: '보내기' 꼴 + 안전한 명사뿐. 최종 제출 · 돈 · 예약 · 동의는 hand(승인 카드부터) */
+export function pressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string): PressTier {
+  return classifyPress(el, reason, url, AUTO_VERB);
+}
 
 /**
  * 승인 카드에서 손님이 실행을 고른 뒤 누가 누르는가(2026-12-05 사장님 '제출은 AI가 직접 눌러, 결제만 손님이').
  *   press — 손님이 카드에서 값을 보고 [제출]을 눌렀으므로 엔진이 그 버튼 하나를 누른다. 누르기 직전에 모든 칸의 지문이 승인할 때와 같은지 다시 본다(runner.ts pressApproved).
- *   hand  — 돈은 손님 손으로만. 허용 목록에 없거나 막는 낱말이 하나라도 있으면('결제하고 제출' · 'Send money' · '예약 확정' · '실명 확인 후 신청') 화면을 넘긴다.
+ *   hand  — 돈은 손님 손으로만. 제출 동사를 뺀 나머지에 안전한 명사가 아닌 것이 남으면('카드 등록' · 'Send money' · '예약 확정' · 'Register') 화면을 넘긴다.
  *           정부 사이트(site-policy pressAfterApproval false)는 예전처럼 손님이.
  */
 export function approvedPressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string): PressTier {
-  if (!el || reason !== "submit") return "hand";
-  const label = el.label.replace(/\s+/g, " ").trim();
-  if (!SUBMIT_ALLOW.test(label) || APPROVED_BLOCK.test(label)) return "hand";
-  return sitePolicy(url).pressAfterApproval ? "press" : "hand";
+  return classifyPress(el, reason, url, CARD_VERB);
 }
 
 /* ── '어디까지 알아서 할까요' — 한 걸음을 표(lib/prefs/autonomy.ts)의 행동으로 ── */

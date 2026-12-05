@@ -82,8 +82,11 @@ export const approvalDone = (name: string | undefined): string => { const words 
 export const approvalPressed = (name: string | undefined): string => `${approvalVerb(name).verb} 버튼을 눌렀어요.`;
 
 /**
- * 모든 칸의 지문 — 승인 카드를 열 때와 엔진이 누르기 직전에 견준다(runner.ts). 보이는 이름–값 목록(approvalPairs: 5칸 · 40자 · 민감한 칸 뺌)과 따로,
- * input · select · textarea · 체크 칸 · 동그라미 모두를 개수 · 길이 제한 없이 넣는다. 값 자체는 어디에도 남기지 않고 해시만 돌려준다.
+ * 모든 칸의 지문(읽은 화면 요소로 만드는 쪽) — 브라우저 안 지문(read-script.ts FORM_PRINT_SCRIPT · driver.formPrint)이 없는 드라이버에서만 쓴다(runner.ts formPrint).
+ * 받은 값을 자르지 않고 통째로 넣는다. 다만 읽은 화면 요소에는 한계가 있다(솔직히 적어 둠):
+ *   읽기 스크립트(READ_SCRIPT)가 값을 200자에서 자르고, type=hidden 칸 · 비밀번호 칸 값은 읽지 않으며, readAll 이 없으면 화면 아래 칸도 없다.
+ *   그래서 서버 브라우저는 이 함수 말고 브라우저 안 지문을 쓴다. 휴대폰 안 브라우저(기기 브라우저)는 아직 이 함수 — 위 한계가 있다.
+ * 값 자체는 어디에도 남기지 않고 해시만 돌려준다.
  */
 export function formFingerprint(elements: readonly ScreenElement[] | undefined): string {
   let a = 0x811c9dc5, b = 0x9e3779b9;
@@ -142,10 +145,10 @@ export function readEcho(text: string, fields: ReadonlyArray<{ name: string; val
   }
   return { entered: entered.slice(0, APPROVAL_MAX_PAIRS), checked: same && entered.length === fields.length };
 }
-/** 이름–값 목록 맨 끝의 상태 줄(실측: 상태 — "제출 전 대기 중 (아직 제출하지 않았어요)") */
+/** 이름–값 목록 맨 끝의 상태 줄(실측 12-9-b: 상태 — "제출 전 대기 중", 괄호 없음 — registry doc10/12-9/pairs.statusText) */
 export function approvalStatusPair(name: string | undefined): ApprovalPair {
   const words = approvalVerb(name);
-  return { name: "상태", value: `${words.verb} 전 대기 중 (${words.notYet})` };
+  return { name: "상태", value: `${words.verb} 전 대기 중` };
 }
 
 /** 사이트 주소 한 줄 — 호스트 + 경로만(물음표 뒤 · # 뒤는 버린다: 검색어 · 번호 같은 손님 정보가 섞일 수 있다). http(s) 가 아니면 빈 글 */

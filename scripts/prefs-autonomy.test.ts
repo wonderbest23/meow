@@ -57,7 +57,9 @@ const KINDS = Object.keys(ACTION_KINDS) as ActionKind[];
   assert.equal(mustAsk("ask_irreversible", "look"), false);
   assert.equal(mustAsk("ask_irreversible", "draft"), false);
   assert.equal(mustAsk("ask_irreversible", "fill"), false);
-  for (const kind of ["send", "book", "call"] as const) { assert.equal(mustAsk("ask_irreversible", kind), true, `기본 단계 · ${kind}: 묻는다`); assert.equal(mustAsk("max_auto", kind), false, `최대한 알아서 · ${kind}: 알아서`); }
+  for (const kind of ["send", "call"] as const) { assert.equal(mustAsk("ask_irreversible", kind), true, `기본 단계 · ${kind}: 묻는다`); assert.equal(mustAsk("max_auto", kind), false, `최대한 알아서 · ${kind}: 알아서`); }
+  // 예약은 어느 단계에서도 손님(사장님 규칙 2026-12-05: 결제 · 송금 · 본인확인 · 예약 · 약관 동의는 늘 손님)
+  for (const level of ["ask_all", "ask_irreversible", "max_auto"] as const) assert.equal(mustAsk(level, "book"), true, `${level} · book: 묻는다`);
   assert.equal(mustAsk("ask_all", "look"), true, "다 물어보기: 사이트를 열기 전에도 묻는다");
   assert.equal(mustAsk("ask_all", "draft"), false, "다 물어보기여도 대화 안에서 글을 쓰는 것은 묻지 않는다(아무것도 나가지 않는다)");
   // 화면 설명 — 단계마다 이름 · 한 줄, 어느 단계의 글도 결제 · 제출을 알아서 한다고 말하지 않는다
