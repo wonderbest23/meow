@@ -269,6 +269,8 @@ export class TalkHistory {
   adopt(ownerHash: string, planId: string) { return this.safe("adopt", () => this.store.adopt(ownerHash, NEW_THREAD, planKeyOf(planId))); }
   rewind(ownerHash: string, planId: string | null, clientMsgId: string) { return this.safe("rewind", () => this.store.rewind(ownerHash, planKeyOf(planId), clientMsgId)); }
   clear(ownerHash: string, planId: string | null) { return this.safe("clear", () => this.store.clear(ownerHash, planKeyOf(planId))); }
+  /** 이 계정의 모든 대화(사업 전 · 사업마다) — 내 설정 '대화 기록 지우기'(lib/prefs/erase-rows.ts) */
+  clearAll(ownerHash: string) { return this.safe("clear-all", () => this.store.removeOwner(ownerHash)); }
   markRead(ownerHash: string, planId: string | null, seq: number) { return this.safe("read-mark", () => this.store.markRead(ownerHash, planKeyOf(planId), Math.max(0, Math.floor(seq)))); }
   /** after 번호 뒤의 줄과 마지막 번호 — 실시간 통로(lib/talk/live-events.ts)가 짧은 주기로 본다. 대화가 없으면 lastSeq 0 */
   tail(ownerHash: string, planKey: string, after: number) { return this.safe("tail", () => this.store.list(ownerHash, planKey, Math.max(0, Math.floor(after)))); }
