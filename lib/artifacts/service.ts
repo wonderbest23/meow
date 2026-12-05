@@ -4,6 +4,7 @@ import { ARTIFACT_LIMITS } from "./config";
 import { cleanDocSpec } from "./document";
 import type { ImageEngine, ImageShape } from "./image";
 import { cleanMiniappHtml } from "./miniapp";
+import { isLedgerHtml } from "../sales/miniapp-html";
 import type { ArtifactStore } from "./store";
 import { IMAGE_MIMES, type ArtifactContent, type ArtifactKind, type ArtifactSummary, type ArtifactVersion, type DocFormat, type DocSpec } from "./types";
 
@@ -66,6 +67,8 @@ export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?
   const found = await target(deps, input, "miniapp");
   if (!found.ok) return found;
   const previous = found.previous?.content.kind === "miniapp" ? found.previous.content.html : undefined;
+  // 매출 장부(lib/sales — 코드가 만든 틀, 숫자는 코드가 계산)는 AI 가 다시 쓰지 않는다 — 장부는 대화의 매출 기록으로만 바뀐다
+  if (previous && isLedgerHtml(previous)) return { ok: false, code: "invalid", why: "the sales ledger (매출 장부) is kept by 오늘창업's code - it changes only when the founder tells you sales or costs (record_sales); make a separate mini app instead" };
   const raw = await deps.author.miniapp({ title, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanMiniappHtml(raw);

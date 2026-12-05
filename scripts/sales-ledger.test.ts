@@ -227,7 +227,7 @@ async function main() {
         const change = rowOf("매출")?.change;
         if (prev && now.revenue !== null && prev.revenue !== null && prev.revenue > 0 && change) {
           const sign = change.startsWith("↑") ? 1 : change.startsWith("↓") ? -1 : 0;
-          assert.equal(sign * Number(change.replace(/[^\d]/g, "")), pct(now.revenue - prev.revenue, prev.revenue), "매출 바뀐 비율");
+          assert.equal(sign * Number(change.replace(/[^\d]/g, "")) || 0, pct(now.revenue - prev.revenue, prev.revenue) || 0, `매출 바뀐 비율 ${change} (${prev.revenue} → ${now.revenue})`);
         }
         assert.ok(lastCard.advice.length >= 2 && lastCard.advice.length <= 3, "제안 2~3개");
       }
@@ -291,7 +291,7 @@ async function main() {
     // 카드의 제안은 규칙 표에서만 — 카드를 만드는 곳이 규칙 표 함수를 부르고, 제안 문장을 따로 쓰지 않는다
     const view = code(read("lib/sales/view.ts"));
     assert.match(view, /salesAdvice\(/, "카드는 규칙 표의 제안을 싣는다");
-    assert.ok(!/봐요|하세요|해요\./.test(view.replace(/"[^"]*(줄었어요|늘었어요|같아요|적었어요|고쳤어요)[^"]*"/g, "")), "view.ts 에 제안 문장을 쓰지 않는다");
+    assert.ok(!/봐요|드려요|하세요/.test(view), "view.ts 에 제안 문장을 쓰지 않는다");
   });
 
   await rule("장부 미니앱 — 코드가 만든 틀, 화면 안에서 계산하지 않음, 다른 미니앱 만들기로 덮어쓰지 못함", async () => {

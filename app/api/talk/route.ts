@@ -32,7 +32,9 @@ import { talkMemoryServer } from "../../../lib/talk/memory-server";
 import { talkPhone } from "../../../lib/talk/calls-server";
 import { scheduleToolDeps } from "../../../lib/schedule/server";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
-import { talkArtifacts } from "../../../lib/artifacts/server";
+import { artifactStore, talkArtifacts } from "../../../lib/artifacts/server";
+import { salesOpen } from "../../../lib/sales/config";
+import { salesTools } from "../../../lib/sales/tool";
 import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
 import { planOfferState, planOptionalResume, planOptionalRules, planOptionalTools, talkPlanOptional } from "../../../lib/talk/plan-optional";
 import { talkModelRetryEnabled } from "../../../lib/talk/stream-events";
@@ -88,7 +90,8 @@ export async function POST(request: Request) {
   // 전화 대행(place_call) — 운영자 + TALK_PHONE_ENABLED 일 때만(lib/talk/calls-server.ts). 쿠키를 읽으므로 답을 흘려보내기 전에
   const phone = await talkPhone(identity).catch(() => undefined);
   // 내장 도구(날씨 · 길찾기 · X 검색 · 당근 매물 · 주차장) — 운영자 + 스위치 + 업체가 있을 때만. 없으면 도구 표 · 지침이 예전 그대로(lib/talk/builtin/server.ts)
-  const builtin = talkBuiltinTools({ operator: agentDeps.isOperator(identity.email) });
+  // + 운영 개선(매출 기록 · 비교 · 제안 — 운영자 + TALK_SALES_ENABLED=1 + 결과물 스위치, lib/sales/config.ts). 둘 다 꺼져 있으면 빈 목록 → 도구 표 · 지침이 지금 그대로
+  const builtin = talkBuiltinTools({ operator: agentDeps.isOperator(identity.email) }).concat(salesOpen(agentDeps.isOperator(identity.email)) ? salesTools({ store: artifactStore() }) : []);
   const tools = talkToolsWith(builtin);
   /*
    * 결과 차례 — 화면이 '이 작업이 끝났다'(작업 번호만)를 보냈다. 결과는 작업 서버에서 직접 읽는다(그 손님의 작업일 때만 — /api/agent/* 와 같은 문지기).

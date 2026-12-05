@@ -47,6 +47,8 @@ export TALK_ENABLED="${TALK_ENABLED:-1}"
 export TALK_MEMORY_ENABLED="${TALK_MEMORY_ENABLED:-1}"
 # 결과물 만들기(문서 · 이미지 · 미니앱 — lib/artifacts) — 합성 미리보기에서만 켠다(운영 기본값은 꺼짐). 내용은 가짜 AI, 그림은 가짜 엔진
 export TALK_ARTIFACTS_ENABLED="${TALK_ARTIFACTS_ENABLED:-1}"
+# 운영 개선(매출 기록 → 달마다 비교 → 할 일 제안 — lib/sales) — 합성 미리보기에서만 켠다(운영 기본값은 꺼짐). 운영자 계정에게만, 장부는 결과물 저장소(메모리)
+export TALK_SALES_ENABLED="${TALK_SALES_ENABLED:-1}"
 # 연결 권한 · 공유 · 금고 사용 기록 · 계정 보호(내 설정 하위 화면) — 미리보기에서만 켠다(운영 기본값은 꺼짐). 운영자 계정에게만, 저장은 프로세스 메모리
 export AGENT_CONNECTION_SETTINGS_ENABLED="${AGENT_CONNECTION_SETTINGS_ENABLED:-1}"
 export AGENT_VAULT_LOG_ENABLED="${AGENT_VAULT_LOG_ENABLED:-1}"
