@@ -230,6 +230,35 @@ async function main() {
     assert.ok(!offers(fix.text) && fix.cards.length === 0, "개선 답에 계획서 권유 · 카드 없음");
   });
 
+  await rule("8) 일을 맡긴 말은 사업 특화 대본이 가로채지 않는다 — 낱말(매출 · 아이디어 · 돈 벌 · 손님이 줄)이 겹쳐도 그 도구를 부른다 · 화면 검사가 보내는 말 포함", async () => {
+    const WORK: Array<[string, string]> = [
+      ["매출 장부 미니앱 만들어 줘", "make_miniapp"],
+      ["매출 대시보드 만들어 줘", "make_miniapp"],
+      ["사업 아이디어 발표 PPT 문서 만들어 줘", "make_document"],
+      ["돈 벌 방법 정리한 엑셀 문서 만들어 줘", "make_document"],
+      ["손님이 줄었을 때 붙일 할인 포스터 그림 만들어 줘", "make_image"],
+    ];
+    // 화면 검사(scripts/ui-rules*)가 대화에 쳐 넣는 미니앱 말은 모두 이 표에 있어야 한다 — 검사가 보내는 말이 바뀌면 여기서 먼저 걸린다
+    // ('미니앱 만들어 줘' 한마디는 주제를 되묻는 말풍선 셋이라 도구를 부르지 않는다 — 가짜 AI 의 그 줄 그대로)
+    const typed = ["scripts/ui-rules.d/head-button-look.mjs", "scripts/ui-rules-archive.mjs"].flatMap((path) => [...read(path).matchAll(/"([^"\n]*미니앱[^"\n]*줘)"/g)].map((hit) => hit[1])).filter((words) => words.replace(/\s+/g, "") !== "미니앱만들어줘");
+    assert.ok(typed.includes("매출 장부 미니앱 만들어 줘"), "화면 검사가 보내는 말을 읽었다");
+    for (const words of typed) assert.ok(WORK.some(([message]) => message === words), `화면 검사가 보내는 말이 표에 없어요: ${words}`);
+    for (const [message, tool] of WORK) {
+      const called: string[] = [];
+      const made = (["make_miniapp", "make_document", "make_image"] as const).map((name) => ({ ...TALK_TOOLS.find((item) => item.name === "save_facts")!, name, input_schema: { type: "object" as const, properties: {} }, run: async () => { called.push(name); return { ok: true }; } }));
+      const history: never[] = [];
+      const context = { ownerHash: `talk-biz-${randomUUID()}`, planId: null, said: [message], adopted: [], store, remoteAvailable: true, work: { start: async () => ({ ok: true as const, runId: "run-1" }), pending: async () => null, answer: async () => false }, now: () => new Date("2026-12-06T03:00:00Z"), emit: (event: TalkEvent) => events.push(event) };
+      const events: TalkEvent[] = [];
+      const tools = [...optional.planOptionalTools(TALK_TOOLS, { ...optional.planOfferState(history, message), hadBusiness: false }), ...made] as typeof TALK_TOOLS;
+      await runTalkTurn({ message, history, state: talkStateHead(null, { planOn: false }) }, { model: (request) => streamToolTurn(CONFIG, { ...(request as Parameters<typeof streamToolTurn>[1]), maxOutputTokens: 1500, kind: TALK_USAGE_KIND }) as never, system: talkSystemPrompt({ tools, rules: optional.planOptionalRules() }), tools, context: context as never, maxSteps: 6 });
+      const text = events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
+      assert.deepEqual(called, [tool], `"${message}" → ${tool} (부른 도구: ${called.join(", ") || "없음"} · 글: ${text.slice(0, 60)})`);
+      assert.ok(!/한 줄 정의|누가 돈을 내|기대하는 변화/.test(text), `"${message}" 에 사업 특화 답이 붙지 않는다`);
+    }
+    // 도구가 오지 않은 차례의 사업 고민은 그대로 특화 답(7번과 같은 말)
+    assert.match((await conversation().say("카페 매출이 줄었어")).text, /기대하는 변화/);
+  });
+
   if (failures.length) { console.error(`talk-business-special: ${failures.length}개 실패`); process.exit(1); }
   console.log("talk-business-special: 사업화 틀 세 칸 · 아이디어 셋 · 개선 대책 셋 · 계획서 권유는 대화당 한 번 · '그걸로' 하면 확인 카드 · 안전 문장 그대로 통과");
 }
