@@ -23,6 +23,7 @@ import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../.
 import { boldOnce } from "../../../lib/talk/reply-style";
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
 import { recoverTalkAnswer, TALK_FINISH_BAND, TALK_FINISH_HEADER, wakeableSleep } from "../../../lib/talk/finish-turn";
+import { epochChanged, keepAcrossEpoch, knownEpoch, rememberEpoch } from "../../../lib/talk/seq-sync";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { approvalSaid } from "../../../lib/agent/run/approval";
 import { TalkPill } from "../../../components/talk-pill";
@@ -147,7 +148,10 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   const syncServer = useCallback(async (key: string | null, saved: TalkMessage[], resumeLine?: TalkResume | null) => {
     const server = await fetchServerTalk(key);
     if (!server.enabled || plan.current !== key) return;
-    const { merged, upload } = mergeTalk(server.messages, saved);
+    // 다른 기기에서 되감아 기록 번호 체계(logEpoch)가 바뀌었으면 기기 기록은 버리고 서버 것으로(lib/talk/seq-sync.ts — 보내지 못한 말만 남는다)
+    const epoch = "logEpoch" in server ? server.logEpoch : undefined;
+    const { merged, upload } = mergeTalk(server.messages, epochChanged(knownEpoch(key), epoch) ? saved.filter(keepAcrossEpoch) : saved);
+    rememberEpoch(key, epoch);
     const fresh = all.current.filter((message) => !saved.some((item) => item.id === message.id) && !merged.some((item) => item.id === message.id));
     all.current = [...merged, ...fresh]; setMessages(all.current);
     pushServerTalk(key, { messages: upload, ...(server.lastSeq ? { read: server.lastSeq } : {}) });
@@ -288,6 +292,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
           else if (event.type === "card") { setActivity(""); patch(reply.id, (message) => ({ ...message, cards: [...(message.cards ?? []), event.card] })); }
           else if (event.type === "choices") patch(reply.id, (message) => ({ ...message, choices: event.options }));
           else if (event.type === "plan") adoptPlan(event.planId, event.title);
+          else if (event.type === "accepted") patch(said.id, (message) => ({ ...message, seq: event.seq }));
           else if (event.type === "error") fail(event.message);
           // 말로 멈춘 일 — 그 일 카드에 '멈춤'을 바로 적는다(결과 차례가 같은 멈춤을 또 말하지 않게 · lib/talk/stop.ts)
           else if (event.type === "stopped") update((current) => current.map((message) => (message.cards?.some((card) => card.kind === "work" && card.runId === event.runId && !card.outcome) ? { ...message, cards: message.cards.map((card) => (card.kind === "work" && card.runId === event.runId && !card.outcome ? { ...card, outcome: { status: "stopped" as const, line: event.line } } : card)) } : message)));
