@@ -161,7 +161,11 @@ async function main() {
         if (turn && /누를게요/.test(turn.textContent ?? "")) return null;
         if (!dots || !turn) return null;
         const [a, b] = [turn.getBoundingClientRect(), dots.getBoundingClientRect()];
-        return { text: turn.querySelector("[data-talk-bubble]")?.textContent ?? "", status: document.querySelector("[data-talk-activity]")?.textContent ?? "", gap: Math.round((b.top - a.bottom) * 10) / 10 };
+        // 머리줄 상태 한 줄은 바탕 없는 글자 — 그 밑은 위 흐림의 꽉 찬 띠여야 한다(밑으로 지나가는 말풍선 글과 겹쳐 보이지 않게 · 6차 대조)
+        const status = document.querySelector("[data-talk-activity]"), fade = document.querySelector("[data-talk-frame] > [aria-hidden=true]");
+        const stops = [...(fade ? getComputedStyle(fade).backgroundImage : "").matchAll(/(rgba?\([^)]*\))\s+([\d.]+)px/g)];
+        const band = stops.length >= 2 && stops[0][1] === stops[1][1] ? Number(stops[1][2]) : 0;
+        return { text: turn.querySelector("[data-talk-bubble]")?.textContent ?? "", status: status?.textContent ?? "", statusBottom: Math.round(status?.getBoundingClientRect().bottom ?? 999), band, gap: Math.round((b.top - a.bottom) * 10) / 10 };
       });
       if (got) await shot("4-1-승인-답한뒤-생각중").catch((error) => console.log("  생각 중 캡처 못 함:", error instanceof Error ? error.message : String(error)));
       return got;
@@ -180,10 +184,11 @@ async function main() {
     const ack = await ackSeen;
     console.log("  승인 뒤:", JSON.stringify(ack));
     assert.ok(ack, "승인 뒤 AI 한 줄 + 점 셋을 봤다(가짜 가게를 늦춰 둠)");
-    assert.equal(ack.text, "네, 바로 보낼게요!"); assert.equal(ack.status, "생각 중…"); assert.ok(Math.abs(ack.gap - mv("doc10/12-25/dots.gapFromAck")) <= 0.5, `AI 한 줄 → 점 셋 ${ack.gap}px ≠ 실측(12-25-b)`);
+    assert.equal(ack.text, "네, 바로 보낼게요!"); assert.equal(ack.status, "생각 중…");
+    assert.ok(ack.statusBottom <= ack.band, `상태 한 줄(아래 끝 ${ack.statusBottom}px)이 위 흐림의 꽉 찬 띠(${ack.band}px) 안 — 밑으로 지나가는 말풍선과 겹쳐 보이지 않는다`); assert.ok(Math.abs(ack.gap - mv("doc10/12-25/dots.gapFromAck")) <= 0.5, `AI 한 줄 → 점 셋 ${ack.gap}px ≠ 실측(12-25-b)`);
     await end(); await shot("4-1-승인-답한뒤");
-    // 확인한 결과는 AI 를 부르지 않는 코드의 말(가짜 AI 꼬리표 없음) — '브라우저는 닫아 두었습니다'로 끝나는 말풍선을 기다린다
-    await until("승인 뒤 결과 말풍선", async () => ((await aiTexts()).some((text) => /브라우저는 닫아 두었습니다\./.test(text)) && !(await page.$("[data-talk-activity]")) ? true : null), 60_000);
+    // 확인한 결과는 AI 를 부르지 않는 코드의 말(가짜 AI 꼬리표 없음) — '브라우저는 닫아 뒀어요'로 끝나는 말풍선을 기다린다
+    await until("승인 뒤 결과 말풍선", async () => ((await aiTexts()).some((text) => /브라우저는 닫아 뒀어요\./.test(text)) && !(await page.$("[data-talk-activity]")) ? true : null), 60_000);
     await sleep(800); await end(); await shot("4-4-승인뒤-말로결과");
     // 명세 10 §12-25-c — 결과 말풍선 하나(빈 줄 둔 두 문단) · 전체 주소 · 응답에서 읽은 'name: value' 칩 · 브라우저 닫음. AI 를 부르지 않은 코드의 말
     const result = await page.evaluate(() => {
@@ -193,8 +198,8 @@ async function main() {
     });
     console.log("  결과 말풍선:", JSON.stringify(result));
     assert.equal(result.bubbles, 1, "결과는 말풍선 하나");
-    assert.match(result.text[0], /^보냈어요! http:\/\/127\.0\.0\.1:\d+\/free\/sent 응답에 입력하신 값 그대로 잘 들어갔어요\.\n\u2060\nwho: 테스트 손님, people: 2명 로 확인됐고, 브라우저는 닫아 두었습니다\.$/, "실측 12-25-c 모양 그대로(두 문단 — 두뇌의 요약은 화면에 없다)");
-    assert.deepEqual(result.codes.slice(1), ["who: 테스트 손님", "people: 2명"]); assert.match(result.codes[0], /^http:\/\/127\.0\.0\.1:\d+\/free\/sent$/, "전체 주소 코드 칸");
+    assert.match(result.text[0], /^보냈어요! http:\/\/127\.0\.0\.1:\d+\/free\/sent 응답에 입력하신 값 그대로 잘 들어갔어요\.\n\u2060\n예약자: 테스트 손님, 인원: 2명으로 확인됐고, 브라우저는 닫아 뒀어요\.$/, "실측 12-25-c 모양(두 문단 — 두뇌의 요약은 화면에 없다) · 카드 이름표 · 받침 조사 · 해요체");
+    assert.deepEqual(result.codes.slice(1), ["예약자: 테스트 손님", "인원: 2명"]); assert.match(result.codes[0], /^http:\/\/127\.0\.0\.1:\d+\/free\/sent$/, "전체 주소 코드 칸");
 
     // 4-3 — 로그인 · 화면 넘겨받기는 서버 브라우저 카드(명세 10 §4-3 — scripts/talk-cards.test.ts): 썸네일 · 경과 시간 · 검정 [열기]. 펼친 안내 단계 · 창은 [열기] 전에는 없다
     await say(`${SHOP} 에서 주문 내역 확인해 줘`);

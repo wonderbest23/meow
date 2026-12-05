@@ -146,10 +146,7 @@ export class DeviceBrowserDriver implements BrowserDriver {
     const { text, elements, focused, heads, scan, scanCut, pad, net } = cleanDeviceRead(await this.call("read"));
     return { text, elements, focused, ...(heads ? { heads } : {}), ...(scan !== undefined ? { scan } : {}), ...(scanCut ? { scanCut } : {}), ...(pad ? { pad } : {}), ...(net ? { net } : {}) };
   }
-  /** 누르기 그물은 화면 스크립트가 걸음(click · key · select · type)마다 스스로 건다 — 여기서는 아무것도 보내지 않는다 */
-  async guardNet(): Promise<void> {}
-  /** 그물이 붙잡은 수 — 화면을 한 번 읽어 본다 */
-  async netSeen(): Promise<NetSeen> { const { held } = cleanDeviceRead(await this.call("read")); return { held, allowed: 0 }; }
+  // 누르기 그물(guardNet · netSeen)은 없다 — 페이지가 고칠 수 있는 기기 쪽 표시는 믿지 않는다(protocol.ts cleanDeviceRead). 엔진은 그물 없는 화면으로 다룬다
   /** 손님은 기기 화면을 직접 만진다 — 넘겨받기 입력 통로를 쓰지 않는다 */
   async human(input: HumanInput): Promise<void> { void input; }
   /** 로그인 상태는 손님 휴대폰에 남는다 — 금고로 가져오지 않는다 */

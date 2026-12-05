@@ -44,6 +44,8 @@ export const CHROME_PATH = process.env.CHROME_PATH || (process.platform === "dar
 const HUMAN_KEYS = new Set(PLAIN_KEYS);
 /** 화면 안 입력 자리가 비밀 칸(비밀번호)인가 — 값은 읽지 않는다. 틀(iframe) 안의 자리는 그 틀에서 본다 */
 const FOCUSED_SECRET = "(() => { const el = document.activeElement; return document.hasFocus() && !!el && el.tagName === 'INPUT' && String(el.type).toLowerCase() === 'password'; })()";
+/** 문서 시작 스크립트 — WebSocket · WebSocketStream 을 던지는 함수로 바꾸고(지우거나 고칠 수 없게), window.open 으로 연 빈 창에도 같이 */
+const WS_LOCK = `(() => { const block = function WebSocket() { throw new DOMException("이 브라우저에서는 웹소켓을 쓸 수 없어요", "SecurityError"); }; const lock = (w) => { for (const name of ["WebSocket", "WebSocketStream"]) { try { Object.defineProperty(w, name, { value: block, writable: false, configurable: false }); } catch (e) {} } }; lock(window); const open = window.open; try { Object.defineProperty(window, "open", { value: function () { const w = open.apply(this, arguments); if (w) lock(w); return w; }, writable: false, configurable: false }); } catch (e) {} })()`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 화면 안에서 돌리기 — 실패는 기본값으로. puppeteer 는 떨어진 틀(누르기 그물이 붙잡은 이동 중)에서 약속이 아니라 바로 던지므로 감싼다 */
 async function tryEval<T>(run: () => Promise<unknown>, fallback: T): Promise<T> {
@@ -100,13 +102,21 @@ export class LocalChromeDriver implements BrowserDriver {
     page.on("dialog", (dialog) => { void (dialog.type() === "alert" ? dialog.accept() : dialog.dismiss()).catch(() => {}); });
     // 맨 위 창이 POST 로 옮겨 간 횟수(신청서 보내기) — 값 · 주소는 남기지 않고 횟수만
     page.on("request", (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame() && request.method() !== "GET") this.posts++; });
+    // 웹소켓은 요청 가로채기(Fetch)가 보지 못한다 — 엔진의 브라우저에서는 문서가 시작될 때 모든 틀 · 새 창에서 웹소켓을 끈다(바꾸거나 지울 수 없게). 일꾼(Worker) 안의 웹소켓은 아직 못 막는다
+    void page.evaluateOnNewDocument(WS_LOCK).catch(() => {});
     // 닫힌 shadow DOM 을 지켜본다(화면 읽기가 안의 글을 못 읽는 것을 안다) — 페이지 DOM 은 바꾸지 않고 창 안 WeakSet 에만 적는다
     void page.evaluateOnNewDocument(`(() => { const key = Symbol.for("oneul.closedShadow"); if (window[key]) return; const seen = new WeakSet(); Object.defineProperty(window, key, { value: seen }); const own = Element.prototype.attachShadow; Element.prototype.attachShadow = function (init) { const root = own.call(this, init); if (init && init.mode === "closed") seen.add(this); return root; }; })()`).catch(() => {});
   }
 
   /* ── 누르기 그물 · 주소 규칙 — 브라우저 전체 요청 가로채기(CDP Fetch, 브라우저 대상) ── */
+  /*
+   * 그물은 작업 내내 서 있다(6차 대조) — 카드를 열 때도 · 엔진이 주소를 옮길 때도 풀지 않는다. 풀리는 것은 두 가지뿐:
+   *   allow  승인한 그 제출(또는 칸 하나짜리 검색 신청서) 하나 — 방법 · 주소 · 모든 이름–값이 같을 때 한 번
+   *   human  손님이 화면을 넘겨받아 직접 누르고 쓰는 동안(human() 이 켜고, 엔진이 다음 걸음에 그물을 다시 걸면 꺼진다)
+   * trust 는 금고 로그인 버튼 · 본인확인 걸음 하나에만(엔진이 다음 걸음에 다시 건다)
+   */
   private fetchSession: CDPSession | null = null;
-  private net: { mode: NetMode | null; held: string[]; allowed: number } = { mode: null, held: [], allowed: 0 };
+  private net = { values: new Set<string>(), typing: [] as string[], strict: false, allow: null as SubmitSpec | null, trust: false, human: false, held: [] as string[], allowed: 0, consent: false };
   private async gateRequests() {
     const session = await this.browser!.target().createCDPSession();
     this.fetchSession = session;
@@ -115,47 +125,53 @@ export class LocalChromeDriver implements BrowserDriver {
       void this.decide(event).then((verdict) => {
         if (verdict === "go") return session.send("Fetch.continueRequest", { requestId: event.requestId });
         if (verdict === "block") return session.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" });
-        // 문서 이동(신청서 보내기)은 브라우저 안에서 '204 내용 없음'으로 답한다 — 서버에는 아무것도 가지 않고, 브라우저는 지금 화면(채운 값 그대로)에 머문다
+        // 문서 이동(신청서 보내기 · 값 실은 주소)은 브라우저 안에서 '204 내용 없음'으로 답한다 — 서버에는 아무것도 가지 않고, 브라우저는 지금 화면에 머문다
         if (event.resourceType === "Document") return session.send("Fetch.fulfillRequest", { requestId: event.requestId, responseCode: 204, responseHeaders: [] });
-        // fetch · XHR · 비컨은 붙잡아 둔다(보내지 않는다). 창이 닫히면 함께 사라진다
-        return undefined;
+        // fetch · XHR · 비컨 · 그림 · 스크립트는 보내지 않고 끊는다
+        return session.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" });
       }).catch(() => {});
     });
     await session.send("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] });
   }
 
-  /** 요청 하나 — go 보낸다 · block 끊는다(주소 규칙) · hold 붙잡고 엔진에 알린다 · quiet 조용히 붙잡는다 */
+  /** 요청 하나 — go 보낸다 · block 끊는다(주소 규칙) · hold 붙잡고 엔진에 알린다 · quiet 조용히 끊는다 */
   private async decide(event: { resourceType: string; request: { url: string; method: string; postData?: string; postDataEntries?: Array<{ bytes?: string }>; headers: Record<string, string> } }): Promise<"go" | "block" | "hold" | "quiet"> {
     const { url, method } = event.request;
     if (event.resourceType === "Document" && url !== "about:blank" && this.opts.allowRequest) {
       const ok = await Promise.resolve().then(() => this.opts.allowRequest!(url)).catch(() => false);
       if (!ok) return "block";
     }
-    const mode = this.net.mode;
-    if (!mode || mode.trust) return "go";
-    const body = event.request.postData ?? (event.request.postDataEntries ?? []).map((part) => Buffer.from(part.bytes ?? "", "base64").toString("utf8")).join("");
-    const plain = (text: string) => { try { return decodeURIComponent(text.replace(/\+/g, " ")); } catch { return text; } };
-    const values = [...new Set((mode.values ?? []).map((value) => value.trim()).filter((value) => value.length >= 2))];
+    const net = this.net;
+    if (net.trust || net.human) return "go";
     const verb = method.toUpperCase();
-    if (verb === "GET" || verb === "HEAD" || verb === "OPTIONS") {
-      // 손님 값이 둘 이상 든 GET(GET 신청서) — 찾는 말 하나는 그대로
-      const query = plain(url.split("?")[1] ?? "");
-      return values.filter((value) => query.includes(value)).length >= 2 ? this.hold(verb, url) : "go";
-    }
-    if (mode.allow && sameSubmit(mode.allow, url, verb, event.request.headers, body)) { this.net.allowed++; this.net.mode = { ...mode, allow: null }; return "go"; }
+    const body = event.request.postData ?? (event.request.postDataEntries ?? []).map((part) => Buffer.from(part.bytes ?? "", "base64").toString("utf8")).join("");
+    if (net.allow && sameSubmit(net.allow, url, verb, event.request.headers, body)) { net.allowed++; net.allow = null; return "go"; }
+    // 본문을 못 읽었다 · 손님 값(그대로 · 나눠서 · base64 · 숫자만 · 경로)이 실렸다 · 동의 표시가 실렸다 — 어느 방법이든 붙잡는다
     const unread = !event.request.postData && Boolean(event.request.postDataEntries?.length) && body === "";
-    const carries = unread || values.some((value) => body.includes(value) || plain(body).includes(value));
+    const consent = consentFlag(url, body);
+    if (unread || consent || carriesValue(url, body, [...net.values]) || carriesValue(url, body, net.typing, 1)) return this.hold(verb, url, consent);
+    if (verb === "GET" || verb === "HEAD" || verb === "OPTIONS") return "go";
+    // 값이 없어도 신청서 보내기(문서 POST)는 붙잡는다 — 숨은 신청서 · '자세히 보기'가 보내는 것. 승인한 제출을 누르는 걸음에서는 그 제출 말고 모두
+    if (event.resourceType === "Document" || net.strict) return this.hold(verb, url, false);
+    // 손님 값 · 동의가 없는 읽기(목록 더 불러오기 · 같은 사이트 fetch)는 보낸다. 비컨 · 다른 사이트로 가는 것은 조용히 끊는다(통계 · 광고)
+    if (event.resourceType === "Ping") return "quiet";
     let first = false;
     try { const host = siteName(this.page.url()), to = siteName(url); first = Boolean(host) && (to === host || to.endsWith(`.${host}`) || host.endsWith(`.${to}`)); } catch { first = false; }
-    // 다른 사이트로 가는 것 · 비컨 가운데 손님 값이 없는 것 — 보내지 않고 묻지도 않는다(분석 도구 같은 것)
-    if (!carries && (!first || event.resourceType === "Ping")) return "quiet";
-    return this.hold(verb, url);
+    return first ? "go" : "quiet";
   }
-  private hold(verb: string, url: string): "hold" { let path = ""; try { path = new URL(url).pathname.slice(0, 60); } catch { /* 모름 */ } this.net.held.push(`${verb} ${path}`); return "hold"; }
+  private hold(verb: string, url: string, consent: boolean): "hold" { let path = ""; try { path = new URL(url).pathname.slice(0, 60); } catch { /* 모름 */ } this.net.held.push(`${verb} ${path}`); if (consent) this.net.consent = true; return "hold"; }
 
-  /** 누르기 그물을 건다(null 이면 푼다) — 건 순간부터 붙잡은 것 · 보낸 것을 새로 센다 */
-  async guardNet(mode: NetMode | null) { this.net = { mode, held: [], allowed: 0 }; }
-  async netSeen(): Promise<NetSeen> { await sleep(60); return { held: this.net.held.length, allowed: this.net.allowed, ...(this.net.held[0] ? { first: this.net.held[0] } : {}) }; }
+  /**
+   * 엔진이 걸음 앞에 그물을 다시 건다 — 손님 값은 쌓이고(작업 내내), allow · trust 는 그 걸음 하나에만. 손님 넘겨받기는 여기서 끝난다.
+   * null 이면 allow · trust 만 지운다(그물은 그대로)
+   */
+  async guardNet(mode: NetMode | null) {
+    for (const value of mode?.values ?? []) { const v = value.trim(); if (v.length >= 2) this.net.values.add(v); }
+    // 엔진이 글을 넣는 걸음 — 넣는 동안 글자마다 나가는 것(input 사건)도 붙잡도록 앞부분 모두를(한글은 한 글자부터 · 영문 · 숫자는 세 글자부터 — 짧은 영문은 아무 주소에나 들어 있다)
+    const typing = mode?.typing ? [...mode.typing].map((_, at, all) => all.slice(0, at + 1).join("")).filter((part) => part.trim().length >= 3 || /[^\x00-\x7f]/.test(part.trim())) : [];
+    this.net = { ...this.net, typing, strict: mode?.strict === true, allow: mode?.allow ?? null, trust: mode?.trust === true, human: false, held: [], allowed: 0, consent: false };
+  }
+  async netSeen(): Promise<NetSeen> { await sleep(60); return { held: this.net.held.length, allowed: this.net.allowed, ...(this.net.held[0] ? { first: this.net.held[0] } : {}), ...(this.net.consent ? { consent: true } : {}) }; }
   /** 그 자리 버튼이 보낼 제출의 모양 — 맨 위 문서에서만(틀 안 버튼이면 null — 엔진은 누르지 않는다) */
   async submitSpec(x: number, y: number): Promise<SubmitSpec | null> {
     return tryEval<SubmitSpec | null>(() => this.page.mainFrame().evaluate(SUBMIT_SPEC_SCRIPT(x, y)), null);
@@ -326,6 +342,8 @@ export class LocalChromeDriver implements BrowserDriver {
    */
   async human(input: HumanInput) {
     const page = this.page;
+    // 손님이 넘겨받아 직접 한다 — 손님이 누르고 쓴 것은 그대로 나간다(웹소켓도). 엔진이 다음 걸음에 그물을 다시 건다(guardNet)
+    if (!this.net.human) this.net = { ...this.net, human: true, allow: null, trust: false };
     switch (input.type) {
       case "tap": await page.mouse.click(input.x, input.y); break;
       case "context": await page.mouse.click(input.x, input.y, { button: "right" }); break;
@@ -374,7 +392,7 @@ export class LocalChromeDriver implements BrowserDriver {
   }
 
   async close() {
-    const browser = this.browser; this.browser = null; this.pages = []; this.cast = null; this.lastFrame = null; this.fetchSession = null; this.net = { mode: null, held: [], allowed: 0 };
+    const browser = this.browser; this.browser = null; this.pages = []; this.cast = null; this.lastFrame = null; this.fetchSession = null; this.net = { values: new Set<string>(), typing: [], strict: false, allow: null, trust: false, human: false, held: [], allowed: 0, consent: false };
     if (!browser) return;
     // 닫기가 5초 안에 끝나지 않으면 프로세스를 바로 끝낸다 — 크롬이 남아 메모리를 잡고 있지 않게
     const child = browser.process();
@@ -387,7 +405,12 @@ export class LocalChromeDriver implements BrowserDriver {
 
 /** 나가는 요청이 승인한 제출(SubmitSpec)과 같은가 — 방법 · 주소(통째) · 모든 이름–값(차례까지). 본문을 못 읽으면 아니다 */
 export function sameSubmit(spec: SubmitSpec, url: string, verb: string, headers: Record<string, string>, body: string): boolean {
-  if (spec.method.toUpperCase() !== verb || spec.action !== url) return false;
+  if (spec.method.toUpperCase() !== verb) return false;
+  // GET 신청서 — 가는 주소 = 신청서 주소(물음표 뒤는 버린다) + 모든 이름–값
+  if (verb === "GET") {
+    try { const want = new URL(spec.action); want.search = new URLSearchParams(spec.entries.map(([name, value]) => [name, value])).toString(); want.hash = ""; const got = new URL(url); got.hash = ""; return want.href === got.href; } catch { return false; }
+  }
+  if (spec.action !== url) return false;
   const raw = Object.entries(headers).find(([name]) => name.toLowerCase() === "content-type")?.[1] ?? "", type = raw.toLowerCase();
   const want = JSON.stringify(spec.entries.map(([name, value]) => [name, value.replace(/\r\n?/g, "\n")]));
   let got: Array<[string, string]> = [];
@@ -404,4 +427,38 @@ export function sameSubmit(spec: SubmitSpec, url: string, verb: string, headers:
   } else if (type.startsWith("text/plain")) got = body.split(/\r\n/).filter(Boolean).map((line) => { const at = line.indexOf("="); return [line.slice(0, at), line.slice(at + 1)] as [string, string]; });
   else return false;
   return JSON.stringify(got.map(([name, value]) => [name, value.replace(/\r\n?/g, "\n")])) === want;
+}
+
+/**
+ * 요청에 이번 작업의 손님 값이 실렸는가 — 그대로 · URL 인코딩(두 번까지) · base64(URL 안전 포함, 풀어서 다시 URL 인코딩) · 경로 조각 · 숫자만(8자리 넘는 번호).
+ * 값 하나만 실어도(나눠 보내기) 실린 것이다
+ */
+export function carriesValue(url: string, body: string, values: readonly string[], min = 2): boolean {
+  const wanted = [...new Set(values.map((value) => value.trim()).filter((value) => value.length >= min))];
+  if (!wanted.length) return false;
+  const texts = new Set<string>();
+  const decode = (text: string) => { try { return decodeURIComponent(text.replace(/\+/g, " ")); } catch { return text; } };
+  for (const raw of [url, body]) { if (!raw) continue; const once = decode(raw); texts.add(raw); texts.add(once); texts.add(decode(once)); }
+  for (const text of [...texts]) for (const token of (text.match(/[A-Za-z0-9+/_-]{8,}={0,2}/g) ?? []).slice(0, 60)) {
+    const plain = Buffer.from(token.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+    if (plain && !plain.includes("\uFFFD")) { texts.add(plain); texts.add(decode(plain)); }
+  }
+  const all = [...texts], digits = all.map((text) => text.replace(/\D/g, ""));
+  return wanted.some((value) => {
+    if (all.some((text) => text.includes(value))) return true;
+    const number = value.replace(/\D/g, "");
+    return number.length >= 8 && digits.some((text) => text.includes(number));
+  });
+}
+
+const CONSENT_NAME = /agree|consent|terms|marketing|privacy|동의|약관/i;
+const CONSENT_ON = /^(on|true|1|y|yes|all|agree|agreed|accept|accepted|checked|ok)$/i;
+/** 요청에 동의 표시(agree=all · consent=on · 약관동의=Y …)가 실렸는가 — 주소 물음표 뒤 · 신청서 본문 · JSON 본문 첫 단계 */
+export function consentFlag(url: string, body: string): boolean {
+  const pairs: Array<[string, string]> = [];
+  try { new URL(url).searchParams.forEach((value, name) => pairs.push([name, value])); } catch { /* 모름 */ }
+  if (body) {
+    try { const json = JSON.parse(body) as unknown; if (json && typeof json === "object") for (const [name, value] of Object.entries(json as Record<string, unknown>)) pairs.push([name, String(value)]); } catch { new URLSearchParams(body).forEach((value, name) => pairs.push([name, value])); }
+  }
+  return pairs.some(([name, value]) => CONSENT_NAME.test(name) && CONSENT_ON.test(value.trim()));
 }

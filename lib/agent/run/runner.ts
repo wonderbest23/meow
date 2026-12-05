@@ -6,7 +6,7 @@ import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_
 import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
-import { approveOptions, approvedPressGate, askMessage, checkAction, clickReason, elementAt, elementKey, foldPress, freePressWatch, HANDOFF_STEP, identityButton, kindForReason, stepKey, urlAllowed, type GuardAsk } from "./guard";
+import { approveOptions, approvedPressGate, askMessage, checkAction, clickReason, elementAt, elementKey, foldPress, freePressWatch, freeText, HANDOFF_STEP, identityButton, kindForReason, stepKey, urlAllowed, type GuardAsk } from "./guard";
 import { approvalPairs, approvalSite, readEcho, resultUrl, verbForButton, type ApprovalPair } from "./approval";
 import { PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
@@ -243,12 +243,12 @@ export class AgentRun {
     this.data.status = "running"; this.segmentStart = this.now();
     if (answer.action === "dismiss" && request.kind !== "approve" && request.kind !== "choice") { await this.finish("stopped", "하지 않기로 하셔서 멈췄어요"); return true; }
     if (request.kind === "approve") {
-      const label = press?.label || "그 버튼";
+      const label = press?.label || "";
       if (answer.action !== "approve" || !press) {
         // 거절 — 누르지 않고, 같은 버튼을 다시 묻지도 않는다
         if (press?.key) this.declined.add(press.key);
         if (press?.step) this.declined.add(press.step.key);
-        this.record("human", `${withEul(`'${label}'`)} 누르지 않기로 했어요`);
+        this.record("human", `${withEul(buttonName(label, ""))} 누르지 않기로 했어요`);
         this.history.push({ by: "customer", said: "declined", label });
         await this.carryOn();
       } else if (press.step) await this.stepApproved(press, press.step);
@@ -256,12 +256,12 @@ export class AgentRun {
         // 결제 승인 — 카드에 보인 상품 · 합계 · 예약 조건을 동의한 내용으로 기록하고, 결제 버튼은 손님이 누른다
         this.payment.agree(press.payment); this.payment.handed(press.payment, await this.paymentPage());
         this.history.push({ by: "customer", said: "handed", label });
-        this.open({ kind: "browser", reason: "payment", message: `화면에서 '${label}' 버튼을 직접 눌러 주세요` });
+        this.open({ kind: "browser", reason: "payment", message: `화면에서 ${withEul(buttonName(label))} 직접 눌러 주세요` });
       }
       else if (press.tier === "hand") {
         // 승인했지만 이 단계에서는 에이전트가 누르지 않는다 — 화면을 넘긴다
         this.history.push({ by: "customer", said: "handed", label });
-        this.open({ kind: "browser", reason: press.reason, message: `화면에서 '${label}' 버튼을 직접 눌러 주세요` });
+        this.open({ kind: "browser", reason: press.reason, message: `화면에서 ${withEul(buttonName(label))} 직접 눌러 주세요` });
       } else { this.approvedEcho = { ...(request.verb ? { verb: request.verb } : {}), pairs: request.pairs ?? [] }; await this.pressApproved(press); }
       return true;
     }
@@ -351,19 +351,19 @@ export class AgentRun {
           if (gate.ok && print === press.print && sameSpec) {
             if (this.approvedEcho) this.approvedEcho.fields = approvedFields(read.elements, this.approvedEcho.pairs);
             // 누르기 그물 — 승인한 그 제출과 똑같은 요청 하나만 나간다. 누르는 순간 버튼에 다른 처리를 붙였으면(fetch) 그것은 붙잡는다
-            await driver.guardNet?.({ values: filledValues(read.elements), allow: spec ?? null });
+            await driver.guardNet?.({ values: filledValues(read.elements), allow: spec ?? null, strict: true });
             await driver.click(press.x, press.y);
             this.actions++;
             const seen = driver.netSeen ? await driver.netSeen() : null;
-            if (seen && seen.allowed === 0 && seen.held > 0) handTo = `보내려던 내용이 승인한 것과 달라서 보내지 않았어요. 확인하고 ${withEul(`'${press.label}' 버튼`)} 직접 눌러 주세요`;
+            if (seen && seen.allowed === 0 && seen.held > 0) handTo = `보내려던 내용이 승인한 것과 달라서 보내지 않았어요. 확인하고 ${withEul(buttonName(press.label))} 직접 눌러 주세요`;
             else pressed = true;
-          } else handTo = print !== press.print || !sameSpec ? `칸 값이 바뀌었어요. 확인하고 ${withEul(`'${press.label}' 버튼`)} 직접 눌러 주세요` : `${gate.why}. 확인하고 ${withEul(`'${press.label}' 버튼`)} 직접 눌러 주세요`;
+          } else handTo = print !== press.print || !sameSpec ? `칸 값이 바뀌었어요. 확인하고 ${withEul(buttonName(press.label))} 직접 눌러 주세요` : `${gate.why}. 확인하고 ${withEul(buttonName(press.label))} 직접 눌러 주세요`;
         }
       }
     } catch { /* 누르지 못했다 — 아래에서 두뇌에게 알린다 */ }
     // 누르는 그 순간 손님이 화면을 넘겨받았다(기기 안 브라우저를 만짐) — 누르지 않은 것을 '눌렀어요'라고 적지 않는다. 이어 가기는 손님의 [다 했어요] 뒤에
     if (!this.running()) return;
-    if (pressed) { this.record("agent", `승인받고 '${press.label}' 버튼을 눌렀어요`); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
+    if (pressed) { this.record("agent", `승인받고 ${withEul(buttonName(press.label))} 눌렀어요`); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
     else if (handTo) {
       // 승인한 뒤 칸 값이 바뀌었거나 관문을 못 지났다 — 손님이 본 그대로가 아니다. 누르지 않고 화면을 넘긴다(바뀐 값은 적지 않는다)
       this.approvedEcho = null;
@@ -409,8 +409,7 @@ export class AgentRun {
     if (this.data.status === "running") this.activeMs += this.now() - this.segmentStart;
     // 넓힌 카드 칸(request-card.ts) — 작업 서버의 스위치 AGENT_REQUEST_CARD_ENABLED 가 켜졌을 때만: 서비스 이름 · 답한 뒤 대화에 남길 말
     const service = this.hint?.site?.name?.slice(0, 20), answerMessage = defaultAnswerMessage(spec.kind, service);
-    // 손님 차례 — 그물을 푼다(손님이 화면에서 직접 누른 것은 그대로 나간다)
-    void this.opts.driver.guardNet?.(null)?.catch(() => {});
+    // 손님 차례여도 그물은 그대로다(6차 대조 — 카드가 떠 있는 동안 페이지가 다시 보내는 것도 붙잡는다). 손님이 화면을 넘겨받아 직접 하면 드라이버가 그동안만 푼다
     this.pressed = null;
     const request = this.book.open(requestCardEnabled() ? { ...(service ? { service } : {}), ...(answerMessage ? { answerMessage } : {}), ...spec } : spec);
     this.data.status = "needs_human";
@@ -756,11 +755,30 @@ export class AgentRun {
     if (await this.heldNow(observation)) return false;
     // 내려 보기 · 기다리기는 그물을 바꾸지 않는다(앞 누르기의 그물이 이어진다 — 늦게 보내는 것도 붙잡는다)
     if (action.kind === "scroll" || action.kind === "wait") return true;
-    if (action.kind === "navigate" || action.kind === "use_secret" && action.part === "session") { await driver.guardNet(null); this.pressed = null; return true; }
+    const values = [...filledValues(observation.elements), ...(action.kind === "type" ? [action.text] : [])];
+    // 주소 열기도 그물 안에서 — 새 주소를 여는 GET 은 손님 값이 없으면 나가고, 떠나는 페이지가 보내는 것(pagehide 비컨)은 붙잡는다. 카드는 열지 않는다(엔진 걸음이 보낸 것이 아니다)
+    if (action.kind === "navigate" || action.kind === "use_secret" && action.part === "session") { await driver.guardNet({ values }); this.pressed = null; return true; }
     const trust = action.kind === "click" && Boolean(target) && clickReason(target) === "login" && this.pouredLoginUrl === observation.url;
-    await driver.guardNet(trust ? { trust: true } : { values: filledValues(observation.elements) });
+    // 칸 하나짜리 검색 신청서(검색 버튼 · 칸에서 Enter) — 그 신청서가 보낼 바로 그 요청 하나만 나간다(값은 지금 화면 그대로)
+    const lone = await this.loneSearch(action, observation, target);
+    await driver.guardNet(trust ? { trust: true } : { values, ...(lone ? { allow: lone } : {}), ...(action.kind === "type" ? { typing: action.text } : {}) });
     this.pressed = trust ? null : { action, el: target ?? null, observation };
     return true;
+  }
+
+  /** 칸 하나짜리 신청서를 보내는 걸음인가 — 그 신청서의 SubmitSpec(DOM 에서 센 이름–값). 아니면 null */
+  private async loneSearch(action: AgentAction, observation: Observation, target?: ScreenElement | null): Promise<SubmitSpec | null> {
+    const { driver } = this.opts;
+    if (!driver.submitSpec) return null;
+    let at: { x: number; y: number } | null = null;
+    if (action.kind === "click" && target?.submit && typeof target.formFields === "number" && target.formFields <= 1 && freeText(target)) at = { x: action.x, y: action.y };
+    if (action.kind === "key" && action.key === "Enter" && typeof observation.focused === "number") {
+      const field = observation.elements?.[observation.focused];
+      if (field && (field.kind === "input") && typeof field.formFields === "number" && field.formFields <= 1) at = center(field);
+    }
+    if (!at) return null;
+    const spec = await driver.submitSpec(at.x, at.y).catch(() => null);
+    return spec && spec.entries.length <= 1 ? spec : null;
   }
 
   /** 그물을 건 걸음 뒤로 붙잡은 것이 있는가 — 있으면 그 걸음을 승인 카드로 되돌린다(true) */
@@ -769,22 +787,22 @@ export class AgentRun {
     if (!sent || !this.opts.driver.netSeen) return false;
     const seen = await this.opts.driver.netSeen();
     if (seen.held === 0 || !this.running()) return false;
-    this.heldBack(sent, observation);
+    this.heldBack(sent, observation, seen.consent === true);
     return true;
   }
 
   /** 그물이 붙잡았다 — 아무것도 보내지 않았다. 그 걸음을 승인 카드로 되돌린다(동의 모양이면 동의 말 · 손님이 확인하고 직접) */
-  private heldBack(sent: { action: AgentAction; el: ScreenElement | null; observation: Observation }, observation: Observation) {
+  private heldBack(sent: { action: AgentAction; el: ScreenElement | null; observation: Observation }, observation: Observation, consentSent = false) {
     const el = sent.el, label = el ? el.label.replace(/\s+/g, " ").trim().slice(0, 20) : "";
     const name = label ? `'${label}'` : "방금 한 것";
-    const consent = Boolean(el && (/동의|약관|agree|terms|consent/i.test(`${label} ${(el.texts ?? []).join(" ")}`)));
+    const consent = consentSent || Boolean(el && (/동의|약관|agree|terms|consent/i.test(`${label} ${(el.texts ?? []).join(" ")}`)));
     this.record("system", "사이트로 보내려는 것이 있어서 보내지 않았어요");
     this.history.push({ by: "agent", action: scrub(sent.action), outcome: "blocked", reason: "that step tried to send something to the site, so the engine held it (nothing was sent) and asked the customer" });
     const message = consent ? `${withEul(name)} 누르면 동의가 사이트로 가요. 동의는 직접 해 주세요.` : `${withEul(name)} 누르니 사이트로 내용을 보내려고 해서 보내지 않았어요. 확인하고 직접 해 주세요.`;
     const verb = verbForButton(consent ? "동의" : label, "submit");
     const request = this.open({ kind: "approve", reason: "submit", message, options: approveOptions(verb), verb, site: approvalSite(observation.url), pairs: approvalPairs(sent.observation.elements) });
     const at = sent.action.kind === "click" || sent.action.kind === "select" ? { x: sent.action.x, y: sent.action.y } : { x: 0, y: 0 };
-    this.press = { requestId: request.id, url: observation.url, ...at, key: el ? elementKey(el) : null, reason: "submit", tier: "hand", label: label || "그것" };
+    this.press = { requestId: request.id, url: observation.url, ...at, key: el ? elementKey(el) : null, reason: "submit", tier: "hand", label: label || "" };
   }
 
   /** 그냥 누르기 앞 화면 — 주소 경로 · 완료 글이 이미 있었는지 · 채운 칸 수 · POST 이동 횟수 */
@@ -1152,6 +1170,11 @@ function describe(action: AgentAction, observation: Observation, sealed: SealedR
 }
 
 /** 승인한 이름–값에 해당하는 칸의 필드 이름(name, 없으면 이름표)과 값 — 승인 카드에 실린 칸만(민감한 칸은 approvalPairs 가 이미 뺐다) */
-function approvedFields(elements: readonly ScreenElement[] | undefined, pairs: ReadonlyArray<{ name: string }>): Array<{ name: string; value: string }> {
-  return (elements ?? []).flatMap((el) => (pairs.some((pair) => pair.name === (el.label || el.name)) && el.value ? [{ name: el.name || el.label, value: el.value }] : []));
+/** 버튼 이름 — 글이 있으면 '글' 버튼, 없으면 '그 버튼'('그 버튼' 버튼 · '그것' 버튼처럼 되지 않게) */
+function buttonName(label: string | undefined, tail = " 버튼"): string {
+  return label ? `'${label}'${tail}` : "그 버튼";
+}
+
+function approvedFields(elements: readonly ScreenElement[] | undefined, pairs: ReadonlyArray<{ name: string }>): Array<{ name: string; value: string; label: string }> {
+  return (elements ?? []).flatMap((el) => (pairs.some((pair) => pair.name === (el.label || el.name)) && el.value ? [{ name: el.name || el.label, value: el.value, label: el.label || el.name || "" }] : []));
 }

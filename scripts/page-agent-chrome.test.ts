@@ -8,7 +8,7 @@ import { CHROME_PATH } from "./agent-runner/local-chrome-driver";
 /*
  * 기기 안 브라우저의 화면 스크립트(앱에 든 page-agent.js 그대로)를 진짜 크롬에서 돌린다 — 실제 AI 없음 · 내 컴퓨터 시험 서버(127.0.0.1)만.
  *   1) 글이 그대로다: 'Send message' · 'Close' · 'Details' — 템플릿 글 안에서 '\s' 가 's' 로 바뀌면(정규식 /s+/) 's' 가 지워진다(2026-12-05 5차 대조 M5)
- *   2) 누르기 그물: 화면 스크립트의 click 으로 누른 fetch POST · form.submit · 신청서 보내기 · sendBeacon 은 서버에 가지 않고 read 의 net.held 로 센다.
+ *   2) 누르기 그물(덤): 화면 스크립트의 click 으로 누른 fetch POST · form.submit · 신청서 보내기 · sendBeacon 은 서버에 가지 않는다. 다만 read 는 '그물 있음'이라 알리지 않는다(페이지가 고칠 수 있다).
  *      페이지 세계(안드로이드 — 같은 세계)와 떨어진 세계(iOS defaultClient — puppeteer isolatedRealm) 모두. 4초가 지나면(손님 차례) 그대로 간다
  * 크롬 위치: CHROME_PATH(PR 검사의 ubuntu 에는 /usr/bin/google-chrome)
  */
@@ -61,8 +61,8 @@ async function main() {
       await sleep(600);
       const after = await read();
       assert.equal(hits.length - before, 0, `${world}: 화면 스크립트로 누른 것이 서버로 가지 않았다 — 받은 것 ${hits.slice(before).join(", ")}`);
-      assert.equal(after.net.guard, true, `${world}: 그물이 페이지 세계에 섰다(net.guard)`);
-      assert.ok(after.net.held >= 1, `${world}: 붙잡은 수를 read 가 알린다(net.held=${after.net.held})`);
+      // 페이지 세계 갈고리는 덤일 뿐 — 페이지가 고칠 수 있어서 '그물 있음'으로 알리지 않는다(6차 대조 · device-net-trust 시험)
+      assert.deepEqual(after.net, { guard: false, held: 0 }, `${world}: 화면 스크립트는 그물이 섰다고 알리지 않는다`);
       // 그물은 4초 — 지나면(손님 차례) 손님이 누른 것은 그대로 간다
       await sleep(4200);
       await page.click("#f");

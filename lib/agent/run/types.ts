@@ -93,9 +93,9 @@ export type NetGuard = { guard: boolean };
 /** 승인한 제출 하나의 모양 — 신청서(button.form)가 가는 곳 · 방법 · 모든 칸 이름–값(숨은 칸 포함). 승인 카드를 열 때와 누르기 직전이 같아야 하고, 나가는 요청도 이것과 같아야만 보낸다 */
 export type SubmitSpec = { method: string; action: string; enctype: string; form: number; entries: Array<[string, string]> };
 /** 그물을 거는 방법 — values: 화면에 채운 손님 값(이것이 든 요청은 붙잡는다) · allow: 승인한 제출 하나(같은 요청 한 번만 보낸다) · trust: 손님이 맡긴 일(금고 로그인 · 본인확인 [인증 요청]) */
-export type NetMode = { values?: readonly string[]; allow?: SubmitSpec | null; trust?: boolean };
+export type NetMode = { values?: readonly string[]; allow?: SubmitSpec | null; trust?: boolean; /** 엔진이 이 걸음에 넣는 글 — 넣는 동안 앞부분이 나가는 것도 붙잡는다 */ typing?: string; /** 승인한 제출을 누르는 걸음 — 그 제출 말고는 값이 없어도 GET 아닌 것은 모두 붙잡는다 */ strict?: boolean };
 /** 그물을 건 뒤 본 것 — held: 붙잡아 보내지 않은 것(엔진이 누른 것 때문) · allowed: 승인한 제출로 보낸 것 */
-export type NetSeen = { held: number; allowed: number; first?: string };
+export type NetSeen = { held: number; allowed: number; first?: string; /** 붙잡은 것 가운데 동의 표시(agree · consent · 동의 …)가 실린 것이 있다 — 동의 카드로 */ consent?: boolean };
 /**
  * 안전 검사만 보는 것(두뇌에게 가지 않는다) — heads: 문서 제목 · h1 · h2 / scan: 화면의 모든 글(20만 자까지 — 두뇌가 보는 text 는 앞부분만) / scanCut: 그보다 길었다.
  * 돈 · 위험한 낱말 검사는 scan 을 본다. scanCut 이거나 scan 이 없는데 text 가 꽉 찼으면(모름) 엔진은 누르지 않는다(guard.ts screenSafe)

@@ -1,16 +1,18 @@
 /**
  * 받침에 따라 조사를 고른다 — '‘스톡사진 판매’(으)로'처럼 둘 다 적지 않게(재검증 2026-10-22).
- * 끝의 따옴표·괄호·공백은 건너뛰고 마지막 한글 글자를 본다. 한글이 아니면 받침 없는 쪽을 쓴다.
+ * 끝의 따옴표·백틱·괄호·공백은 건너뛰고 마지막 한글 글자를 본다. 끝이 숫자면 읽는 소리로('2명' · '100' → 백 · '3' → 삼). 그 밖은 받침 없는 쪽을 쓴다.
  */
 function lastSyllable(word: string): number | null {
   // 끝 따옴표를 떼고, 끝 괄호 덧말('촬영(프로필·가족)')은 앞 낱말을 본다 — 조사는 괄호 앞 말에 맞춘다
   let plain = word;
   for (let i = 0; i < 4; i++) {
-    const next = plain.replace(/[\s'"‘’“”「」『』.,!?…·]+$/u, "").replace(/\s*\([^()]*\)$|\s*\[[^[\]]*\]$/u, "");
+    const next = plain.replace(/[\s'"`‘’“”「」『』.,!?…·]+$/u, "").replace(/\s*\([^()]*\)$|\s*\[[^[\]]*\]$/u, "");
     if (next === plain) break;
     plain = next;
   }
-  const code = plain.slice(-1).codePointAt(0);
+  // 끝 숫자는 읽는 소리 — 0 은 영 · 십 · 백 · 천 · 만 모두 ㄹ 아닌 받침이라 '영'으로 본다
+  const digit = /\d$/.test(plain) ? "영일이삼사오육칠팔구"[Number(plain.slice(-1))] : null;
+  const code = (digit ?? plain.slice(-1)).codePointAt(0);
   return code != null && code >= 0xac00 && code <= 0xd7a3 ? code - 0xac00 : null;
 }
 

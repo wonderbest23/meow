@@ -50,7 +50,8 @@
     d.setAttribute("data-oneul-net-until", String(Date.now() + 4000));
     d.setAttribute("data-oneul-net-held", "0");
   };
-  var netState = function () { var d = document.documentElement; return { guard: !!d && d.getAttribute("data-oneul-net") === "1", held: d ? Number(d.getAttribute("data-oneul-net-held") || 0) : 0 }; };
+  // 페이지가 적고 지울 수 있는 글이라 '그물 있음'으로 알리지 않는다(6차 대조 d3 · d4 · d9) — 갈고리는 덤으로만 둔다. 앱 쪽 그물이 생기면 앱이 따로 알린다
+  var netState = function () { return { guard: false, held: 0 }; };
   var readScreen = function () { return (() => {
   const MODE = "visible";
   const vw = innerWidth, vh = innerHeight;

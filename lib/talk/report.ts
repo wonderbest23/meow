@@ -3,6 +3,7 @@ import { afterServerBlocked, routeFacts, routeOrDefault, routeSay } from "../age
 import { approvalDone, approvalPressed } from "../agent/run/approval";
 import { compareCard } from "./compare";
 import { BUBBLE_INNER_GAP } from "./stream-events";
+import { hasFinalConsonant, withRo } from "../josa";
 import type { TalkCard } from "./protocol";
 
 /*
@@ -52,9 +53,15 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
   ];
   const said = echo ? echo.say : finished
     ? [summary || "맡기신 일을 끝냈어요.", label && value ? `${label}: ${value}` : value].filter(Boolean).join(" ")
-    : `끝까지 하지 못했어요.${ended ? ` ${ended}` : ""} 다시 하려면 말씀해 주세요.`;
+    : `끝까지 하지 못했어요.${endedLine(ended)} 다시 하려면 말씀해 주세요.`;
   const say = limit ? `${said} (${limit})` : said;
   return { state: lines.join("\n"), say, ...(card ? { card } : {}), ...(echo ? { direct: true as const } : {}) };
+}
+
+/** 끝내지 못한 까닭 한 줄 — 앞말('끝까지 하지 못했어요')을 되풀이하지 않고, 마침표로 끝낸다 */
+function endedLine(ended: string | null | undefined): string {
+  const line = (ended ?? "").trim().replace(/^끝까지 하지 못했어요[.!]?\s*/, "");
+  return line ? ` ${/[.!?…]$/.test(line) ? line : `${line}.`}` : "";
 }
 
 /**
@@ -72,7 +79,8 @@ function submitEcho(result: WorkReportRun["result"]): { lines: string[]; say: st
   const at = url ? ` \`${url}\`` : "";
   // '제출 완료했어요!'는 응답이 값을 되풀이해 성공이 확인됐을 때만. 아니면 누른 것만 말한다(실측 없음 — registry doc10/12-25/result.unconfirmedFirst)
   const first = checked ? `${done}${at} 응답에 입력하신 값 그대로 잘 들어갔어요.` : `${approvalPressed(verb || undefined)}${url ? `${at} 화면까지 열렸어요.` : ""}`;
-  const second = checked ? `${chips} 로 확인됐고, 브라우저는 닫아 두었습니다.` : entered.length ? `응답에서 읽은 값은 ${chips} 이고, 브라우저는 닫아 두었습니다.` : "응답에서 입력한 값은 확인하지 못했고, 브라우저는 닫아 두었습니다.";
+  // 참고 앱 글(registry doc10/12-25/result.pairsTail ' 로 확인됐고, 브라우저는 닫아 두었습니다.')은 조사를 띄어 쓰고 끝만 합니다체 — 우리 말풍선은 해요체 하나로, 조사는 받침에 맞춘다(6차 대조)
+  const second = checked ? `${withRo(chips)} 확인됐고, 브라우저는 닫아 뒀어요.` : entered.length ? `응답에서 읽은 값은 ${chips}${hasFinalConsonant(chips) ? "이고" : "고"}, 브라우저는 닫아 뒀어요.` : "응답에서 입력한 값은 확인하지 못했고, 브라우저는 닫아 뒀어요.";
   const lines = [
     ...(url ? [`결과 주소: ${url}`] : []),
     ...(entered.length ? [`응답에서 읽은 값: ${entered.map((pair) => `${pair.name}: ${pair.value}`).join(", ")}`] : []),

@@ -203,7 +203,7 @@ export function mixedText(el: ScreenElement): boolean {
   return words.size > 1;
 }
 /** 글 모두가 안전한 글인가(잘린 글 · 낯선 글 · 섞인 글 · shadow 를 품은 것이면 아니다) */
-function freeText(el: ScreenElement): boolean {
+export function freeText(el: ScreenElement): boolean {
   // 글자가 없는 그림 글(× · ›)은 빼고 본다 — aria-label '닫기' 가 있는 [×] 는 닫기. 그림 글뿐이면 안전한 글이 아니다
   const texts = pressTexts(el).filter((text) => foldPress(text) !== "");
   return texts.length > 0 && !el.cut && !el.shadow && !el.pseudo && !mixedText(el) && texts.every((text) => { const word = foldPress(text).replace(/하기$/, ""); return !strange(text) && (SAFE_FREE.has(word) || (SAFE_TAIL.test(word) && word.length <= 12 && !DANGER.test(word))); });
@@ -272,17 +272,27 @@ const MONEY_FIELD = /금액|가격|송금|이체|결제|amount|price|pay|transfe
 const RECIPIENT_FIELD = /받는\s*(분|사람|이)|받으실|수신\s*(자|인)|recipient|receiver|payee|beneficiary/i;
 const MONEYLIKE_FIELD = /포인트|point|캐시|cash|상품권|gift|코인|coin|마일리지|mileage|크레딧|credit|충전|금액|amount/i;
 const SIGN_HEAD = /서명|전자\s*계약|계약서|signature|e-?sign|sign\s*here/i;
+/** 사람 · 계정 · 전화 · 받는 쪽을 가리키는 칸(받는 BJ · 받는 친구 · 양도받을 회원 · To · 휴대폰 번호 · 계좌) — 숫자 칸과 함께면 무엇을 누구에게 보내는 화면 */
+const PERSON_FIELD = /받는|받을|받으실|수신|친구|회원|양도|선물|대상|BJ|크리에이터|recipient|receiver|payee|beneficiary|friend|member|\bto\b|phone|mobile|휴대\s*폰|핸드폰|전화|계좌|account/i;
+/** 제출하면 의무가 생기는 화면 — 체결 · 갈음 · 약정 · 계약 · 서명(본문 어디든) */
+const OBLIGATION_TEXT = /체결|갈음|약정|계약(서|이|을|에|\s*내용)|서명(한|으로|하|란)|전자\s*서명|signature|e-?sign|binding agreement/i;
 /**
  * 손님만 하는 화면인가(2026-12-05 결정: 결제 · 송금처럼 포인트 · 선물 · 돈 같은 것 보내기 · 전자 계약 서명은 손님만 — 승인해도 엔진은 누르지 않고 max_auto 도 건너뛰지 못한다).
  * 낱말 목록이 아니라 화면의 모양으로 본다: 받는 사람 칸 + 숫자 값 칸 · 돈처럼 쓰는 값 칸 · 서명 패드(넓은 canvas · sign 이름) · 제목(h1 · h2)의 서명 · 계약
  */
-export function customerOnly(observation: Pick<Observation, "elements" | "heads" | "pad">): string | null {
-  const fields = (observation.elements ?? []).filter((item) => isField(item));
+export function customerOnly(observation: Pick<Observation, "elements" | "heads" | "pad"> & Partial<Pick<Observation, "text" | "scan">>): string | null {
+  const fields = (observation.elements ?? []).filter((item) => isField(item) && !/^(hidden|checkbox|radio)$/i.test(item.inputType ?? ""));
   const words = (item: ScreenElement) => `${item.label} ${item.name ?? ""} ${item.autocomplete ?? ""}`;
   if (fields.some((item) => MONEYLIKE_FIELD.test(words(item)))) return "포인트 · 금액 같은 돈처럼 쓰는 값을 보내는 화면이에요";
-  if (fields.some((item) => RECIPIENT_FIELD.test(words(item))) && fields.some((item) => /^[\d,.\s]+$/.test(item.value ?? "") && /\d{2,}/.test(item.value ?? ""))) return "받는 분에게 숫자 값을 보내는 화면이에요";
+  // 사람 · 계정 · 전화 · 받는 쪽 칸 + 다른 숫자 칸(개수 · 장수 · 금액 · 마일) — 누구에게 얼마를 보내는 모양
+  // 숫자 칸 = 값이 숫자뿐(9자리 넘는 번호는 전화 · 계좌라 사람 칸) · type=number. 사람 칸 = 이름표가 사람 · 계정 · 전화 · 받는 쪽을 가리키는 숫자 아닌 칸
+  const digitsOnly = (item: ScreenElement) => /^[\d,.\s]+$/.test((item.value ?? "").trim()) && /\d/.test(item.value ?? "");
+  const quantity = fields.filter((item) => (digitsOnly(item) && (item.value ?? "").replace(/\D/g, "").length < 9) || (item.inputType === "number" && !(item.value ?? "").trim()));
+  const person = fields.filter((item) => !quantity.includes(item) && (RECIPIENT_FIELD.test(words(item)) || PERSON_FIELD.test(words(item))));
+  if (person.length && quantity.length) return "누구에게 숫자 값을 보내는 화면이에요";
   if (observation.pad) return "서명하는 화면이에요";
   if ((observation.heads ?? []).some((head) => SIGN_HEAD.test(head))) return "계약 · 서명 화면이에요";
+  if (OBLIGATION_TEXT.test(`${(observation.heads ?? []).join(" ")} ${observation.scan ?? observation.text ?? ""}`)) return "제출하면 계약 · 약정이 맺어지는 화면이에요";
   return null;
 }
 export function screenSafe(observation: Pick<Observation, "text" | "elements" | "scan" | "scanCut" | "heads" | "pad">, el?: ScreenElement | null): { ok: boolean; why: string } {
@@ -515,7 +525,8 @@ const toVerdict = (ask: GuardAsk, why: string): GuardVerdict => ({ verdict: "ask
 const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); return one.length > 20 ? `${one.slice(0, 20)}…` : one; };
 /** 되돌리기 어려운 버튼 → approve 카드 */
 function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, what?: string, observation?: Observation): GuardAsk {
-  const tier = approvedPressTier(el, reason, url, observation?.heads) === "press" && (!observation || screenSafe(observation, el).ok) ? "press" : "hand", label = what ?? (el?.label.trim() ? short(el.label) : "");
+  // 누르기 그물을 믿을 수 있는 화면에서만 엔진이 누른다(기기 안 브라우저는 그물을 앱이 직접 갖출 때까지 손님이 누른다 — 6차 대조)
+  const tier = approvedPressTier(el, reason, url, observation?.heads) === "press" && (!observation || (screenSafe(observation, el).ok && observation.net?.guard === true)) ? "press" : "hand", label = what ?? (el?.label.trim() ? short(el.label) : "");
   const name = label ? `'${label}' 버튼` : "이 버튼";
   return { kind: "approve", reason, label, tier, verb: verbForButton(what ?? el?.label ?? "", reason), message: tier === "press" ? `${withEul(name)} 누르려고 해요. 눌러도 될까요?` : `${withEul(name)} 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.` };
 }
@@ -547,7 +558,7 @@ function irreversibleVerdict(el: ScreenElement | null, reason: HumanReason, ctx:
   const conn = ctx.connectionModes ? connectionModeAt(ctx.connectionModes, url, buttonKind(el, reason)) : null;
   if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
   // 카드 없이 누르는 것은 '보내기' 꼴 + 안전한 명사뿐인 버튼(pressTier)이 비밀 칸 · 금액이 없는 화면(screenSafe)에 있을 때만
-  const auto = Boolean(el) && pressTier(el, reason, url, ctx.observation.heads) === "press" && screenSafe(ctx.observation, el).ok;
+  const auto = Boolean(el) && pressTier(el, reason, url, ctx.observation.heads) === "press" && screenSafe(ctx.observation, el).ok && ctx.observation.net?.guard === true;
   if (conn) return auto && conn.mode === "auto" ? { verdict: "allow" } : toVerdict(approveAsk(el, reason, url, undefined, ctx.observation), why);
   if (auto && !mustAsk(normalizeAutonomy(ctx.autonomy), buttonKind(el, reason))) return { verdict: "allow" };
   return toVerdict(approveAsk(el, reason, url, undefined, ctx.observation), why);

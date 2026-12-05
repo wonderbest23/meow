@@ -117,7 +117,7 @@ export const cleanResultUrl = (raw: unknown): string | undefined => (typeof raw 
  * 승인한 칸의 이름만 찾고, 그 값이 손님 칸 값과 같을 때만 싣는다(다르면 싣지 않고 checked false). 찾지 못하면 비운다(지어내지 않는다).
  * checked: 승인한 칸 모두가 같은 값으로 응답에 있었다.
  */
-export function readEcho(text: string, fields: ReadonlyArray<{ name: string; value: string }>): { entered: ApprovalPair[]; checked: boolean } {
+export function readEcho(text: string, fields: ReadonlyArray<{ name: string; value: string; label?: string }>): { entered: ApprovalPair[]; checked: boolean } {
   const found = new Map<string, string>();
   const walk = (value: unknown, depth: number) => {
     if (depth > 4 || !value || typeof value !== "object") return;
@@ -133,7 +133,8 @@ export function readEcho(text: string, fields: ReadonlyArray<{ name: string; val
     const got = found.get(field.name);
     // 손님 칸 값과 같은 것만 싣는다 — 사이트 응답의 다른 글을 손님이 넣은 값처럼 보이지 않는다
     if (got === undefined || got !== field.value) { same = false; continue; }
-    const pair = cleanPair(field.name, got);
+    // 말풍선에는 카드에 보인 이름표로(who: · people: 같은 안쪽 필드 이름이 아니라 — 6차 대조)
+    const pair = cleanPair(field.label || field.name, got);
     if (pair) entered.push(pair);
   }
   return { entered: entered.slice(0, APPROVAL_MAX_PAIRS), checked: same && entered.length === fields.length };

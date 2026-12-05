@@ -368,7 +368,15 @@ async function main() {
     const pairs = [{ name: "custname", value: "홍길동" }, { name: "size", value: "medium" }, { name: "topping", value: "cheese" }];
     const ok = workReport({ status: "done", result: { summary: "주문 폼을 제출했어요.", url: "https://httpbin.org/post", verb: "제출", entered: pairs, checked: true }, ended: null, goal: "시험 양식 제출" })!;
     const chips = pairs.map((pair) => `\`${pair.name}: ${pair.value}\``).join(R.pairSeparator);
-    assert.equal(ok.say, `${R.doneSubmit} \`https://httpbin.org/post\` ${R.verified}${BUBBLE_INNER_GAP}${chips}${R.pairsTail}`, "실측 12-25-c 글 그대로 — 엔진이 확인한 것만(두뇌의 요약은 화면에 없다)");
+    // 실측 꼬리(R.pairsTail ' 로 확인됐고, … 두었습니다.')는 조사를 띄우고 합니다체 — 우리는 받침 맞춘 조사 · 해요체 하나(6차 대조)
+    assert.equal(R.pairsTail, " 로 확인됐고, 브라우저는 닫아 두었습니다.", "실측 글은 표에 그대로 남긴다");
+    assert.equal(ok.say, `${R.doneSubmit} \`https://httpbin.org/post\` ${R.verified}${BUBBLE_INNER_GAP}${chips}로 확인됐고, 브라우저는 닫아 뒀어요.`, "실측 12-25-c 모양 — 엔진이 확인한 것만(두뇌의 요약은 화면에 없다) · 조사 받침 · 해요체");
+    const counted = workReport({ status: "done", result: { summary: "x", url: "https://a.example/done", verb: "제출", entered: [{ name: "인원", value: "2명" }], checked: true }, ended: null, goal: "x" })!;
+    assert.ok(counted.say.endsWith("`인원: 2명`으로 확인됐고, 브라우저는 닫아 뒀어요."), `'2명 로'가 아니라 '2명으로' — ${counted.say}`);
+    for (const said of [ok.say, counted.say]) assert.ok(!/습니다|니다\./.test(said) && !/` 로 /.test(said), `해요체 하나 · 조사 띄우지 않음 — ${said}`);
+    // 끝내지 못한 까닭 — 앞말을 되풀이하지 않고 마침표로 끝낸다
+    const stopped = workReport({ status: "failed", result: undefined, ended: "끝까지 하지 못했어요. 화면이 멈췄어요", goal: "x" } as never)!;
+    assert.equal(stopped.say, "끝까지 하지 못했어요. 화면이 멈췄어요. 다시 하려면 말씀해 주세요.", stopped.say);
     assert.ok(ok.state.includes("요약: 주문 폼을 제출했어요."), "두뇌의 요약은 AI 자료 줄에만");
     assert.equal(ok.direct, true, "AI 를 부르지 않고 이 말 그대로"); assert.equal(Boolean(ok.card), R.card, "결과 카드 · 영수증 · 끝 카드 없음");
     assert.equal(talkBubbles(ok.say, undefined).length, R.bubbles, "빈 줄 둔 두 문단이 말풍선 하나");
@@ -378,7 +386,7 @@ async function main() {
     assert.equal(R.unverified.unmeasured, true, "확인 못 한 경우의 글은 실측 없음(우리 문장)");
     const unread = workReport({ status: "done", result: { summary: "보냈어요.", url: "https://shop.example/done", verb: "보내기", checked: false }, ended: null, goal: "x" })!;
     assert.ok(!unread.say.includes(R.verified) && !/그대로|확인됐/.test(unread.say), `확인 못 한 것을 확인했다고 하지 않는다 — ${unread.say}`);
-    assert.equal(unread.say, `보내기 버튼을 눌렀어요. \`https://shop.example/done\` 화면까지 열렸어요.${BUBBLE_INNER_GAP}응답에서 입력한 값은 확인하지 못했고, 브라우저는 닫아 두었습니다.`, "확인하지 못했으면 요약도 붙이지 않는다");
+    assert.equal(unread.say, `보내기 버튼을 눌렀어요. \`https://shop.example/done\` 화면까지 열렸어요.${BUBBLE_INNER_GAP}응답에서 입력한 값은 확인하지 못했고, 브라우저는 닫아 뒀어요.`, "확인하지 못했으면 요약도 붙이지 않는다");
     assert.equal(talkBubbles(unread.say, undefined).length, 1);
     // 읽은 값이 승인한 값과 다르다 — 사이트 응답의 글을 값처럼 보이지 않는다(손님 칸 값과 같은 것만) · '그대로'라고 하지 않는다
     const { readEcho } = await import("../lib/agent/run/approval");
@@ -392,7 +400,7 @@ async function main() {
     const echoed = await approvedRun(safeWeb("문의 보내기", SAFE_ECHO), "문의 보내기");
     assert.ok(echoed.pressed, "승인한 보내기를 엔진이 눌렀다");
     assert.equal(echoed.ended.result?.url, "https://shop.example/done", "전체 주소 — 물음표 뒤(손님 정보가 섞일 수 있다)는 버린다");
-    assert.deepEqual(echoed.ended.result?.entered, [{ name: "who", value: "테스트 손님" }, { name: "people", value: "2명" }], "응답에서 읽은 값 — 손님 칸 값과 같은 것만");
+    assert.deepEqual(echoed.ended.result?.entered, [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }], "응답에서 읽은 값 — 손님 칸 값과 같은 것만 · 카드에 보인 이름표로(who: · people: 같은 안쪽 이름이 아니라)");
     assert.equal(echoed.ended.result?.checked, true, "읽은 값이 승인한 값과 같다"); assert.equal(echoed.ended.result?.verb, "보내기");
     assertNoSecrets(echoed.ended, SECRET_VALUES, "결과에 민감한 값이 없다");
     const blind = await approvedRun(safeWeb("문의 보내기"), "문의 보내기");

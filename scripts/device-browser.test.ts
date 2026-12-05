@@ -220,7 +220,8 @@ async function main() {
     // 누르기 그물을 알리지 않는 예전 앱 · 이상한 값 — 그물 없음(그냥 누르는 길 없이 묻는다) · 붙잡은 수 0
     assert.deepEqual(cleaned.net, { guard: false }); assert.equal(cleaned.held, 0);
     assert.deepEqual(cleanDeviceRead({ url: "https://apply.test/", title: "", text: "", elements: [], focused: null, net: { guard: "true", held: -3 } }).net, { guard: false });
-    assert.equal(cleanDeviceRead({ url: "https://apply.test/", title: "", text: "", elements: [], focused: null, net: { guard: true, held: 2 } }).held, 2);
+    // 기기가 '그물 있음 · 붙잡음 2'라고 보내도 믿지 않는다(6차 대조 — 페이지가 적은 글)
+    assert.deepEqual(cleanDeviceRead({ url: "https://apply.test/", title: "", text: "", elements: [], focused: null, net: { guard: true, held: 2 } }), { ...cleanDeviceRead({ url: "https://apply.test/", title: "", text: "", elements: [], focused: null }), net: { guard: false }, held: 0 });
     assert.equal(cleaned.text.length, 8000); assert.equal(cleaned.elements[0].label.length, 80); assert.equal(cleaned.elements[0].kind, "other"); assert.equal(cleaned.elements[0].value, undefined, "누르는 것의 값은 받지 않는다"); assert.equal(cleaned.focused, null);
     assert.deepEqual(cleaned.elements[0].rect, { x: 0, y: 3, w: 10, h: 10 });
     assert.equal(cleanDeviceRead({ url: "javascript:alert(1)" }).url, "", "주소는 http(s) · about:blank 만");

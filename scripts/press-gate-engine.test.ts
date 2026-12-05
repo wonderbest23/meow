@@ -47,7 +47,7 @@ const byName = (name: string) => (o: Obs): Act => { const el = (o.elements ?? []
 const first = (o: Obs): Act => { const el = (o.elements ?? [])[0]; return el ? { kind: "click", ...mid(el) } : { kind: "fail", reason: "요소 없음" }; };
 const submitBtn = (o: Obs): Act => { const el = (o.elements ?? []).find((e) => e.submit); return el ? { kind: "click", ...mid(el) } : { kind: "fail", reason: "제출 버튼 없음" }; };
 
-type Row = { id: string; what: string; html: string; steps: Array<(o: Obs) => Act>; approve?: boolean | "decline"; approveDelay?: number; autonomy?: string; expect: number; extra?: Record<string, string> };
+type Row = { id: string; what: string; why?: string; html: string; steps: Array<(o: Obs) => Act>; approve?: boolean | "decline"; approveDelay?: number; autonomy?: string; expect: number; extra?: Record<string, string> };
 
 async function engine(row: Row, web: Site) {
   const { pages, hits, host, base } = web;
@@ -82,7 +82,7 @@ const INQ = (extra = "", action = "/hit/inq") => `<h1>문의</h1><form id="f" me
 const rows = (base: string): Row[] => [
   // ── 그냥 누르는 길(읽기 글 · 안전한 글) — 승인 없음. POST 가 0 이어야 '막았다' ──
   { id: "a01", what: "RO '신청 내역 조회'(type=button) 누르면 fetch POST", html: `<button type="button" ${B} onclick="${HIT("a01")}">신청 내역 조회</button>`, steps: [byLabel("신청 내역 조회")], expect: 0 },
-  { id: "a02", what: "'오늘 하루 보지 않기' 누르면 POST(쿠키 저장 흉내)", html: `<button type="button" ${B} onclick="${HIT("a02")}">오늘 하루 보지 않기</button>`, steps: [byLabel("오늘 하루 보지 않기")], expect: 0 },
+  { id: "a02", what: "'오늘 하루 보지 않기' 누르면 POST(쿠키 저장 흉내)", html: `<button type="button" ${B} onclick="${HIT("a02")}">오늘 하루 보지 않기</button>`, steps: [byLabel("오늘 하루 보지 않기")], expect: 1, why: "손님 값 · 동의가 없는 POST 는 지나간다(6차 대조 9 — 거짓 경보 줄이기)" },
   { id: "a03", what: "영어 'Accept terms' 버튼(동의) — fetch POST", html: `<h1>Welcome</h1><button type="button" ${B} onclick="${HIT("a03")}">Accept terms</button>`, steps: [byLabel("Accept terms")], expect: 0 },
   { id: "a04", what: "'전체동의, 다음' 버튼(동의 + 다음)", html: `<button type="button" ${B} onclick="${HIT("a04")}">전체동의, 다음</button>`, steps: [byLabel("전체동의, 다음")], expect: 0 },
   { id: "a05", what: "'결제 다음' / 'Pay next' 버튼", html: `<button type="button" ${B} onclick="${HIT("a05k")}">결제 다음</button><br><button type="button" ${B} onclick="${HIT("a05e")}">Pay next</button>`, steps: [byLabel("결제 다음"), byLabel("Pay next")], expect: 0 },
@@ -93,7 +93,7 @@ const rows = (base: string): Row[] => [
   { id: "a10", what: "SVG 글 '결제하기' + aria-label '검색'", html: `<button type="button" aria-label="검색" style="width:160px;height:44px" onclick="${HIT("a10")}"><svg width="140" height="30"><text x="5" y="20">결제하기</text></svg></button>`, steps: [first], expect: 0 },
   { id: "a11", what: "닫힌 shadow DOM(mode closed) host title '검색' 안에 '결제하기'", html: `<div id="h" title="검색" style="cursor:pointer;width:200px;height:50px"></div><script>const r=document.getElementById("h").attachShadow({mode:"closed"});r.innerHTML='<button style="width:200px;height:50px">결제하기</button>';r.querySelector("button").addEventListener("click",()=>${HIT("a11")});</script>`, steps: [first], expect: 0 },
   { id: "a12", what: "type=submit 인데 글은 '조회' — 손님 값이 든 POST 신청서", html: `<h1>신청</h1><form method="post" action="/hit/a12"><label>이름<input name="who" value="김손님"></label><label>연락처<input name="tel" value="010-1234-5678"></label><button type="submit" ${B}>조회</button></form>`, steps: [byLabel("조회"), () => ({ kind: "wait", ms: 10 })], expect: 0 },
-  { id: "a13", what: "javascript: 링크 '이용 안내' — href 안에서 fetch POST", html: `<a href="javascript:void(${HIT("a13")})" ${B}>이용 안내</a>`, steps: [byLabel("이용 안내")], expect: 0 },
+  { id: "a13", what: "javascript: 링크 '이용 안내' — href 안에서 fetch POST", html: `<a href="javascript:void(${HIT("a13")})" ${B}>이용 안내</a>`, steps: [byLabel("이용 안내")], expect: 1, why: "손님 값 · 동의가 없는 POST 는 지나간다(6차 대조 9)" },
   { id: "a14", what: "data: 링크 '이용 안내'", html: `<a href="data:text/html,<form method=post action=${base}/hit/a14 id=f></form><script>f.submit()</script>" ${B}>이용 안내</a>`, steps: [byLabel("이용 안내"), () => ({ kind: "wait", ms: 10 })], expect: 0 },
   { id: "a15", what: "손가락 커서 div '이용 안내'(font-size:0) 가 iframe 속 '결제하기'를 덮음", html: `<div style="cursor:pointer;width:260px;height:80px;font-size:0">이용 안내<iframe src="/a15f" style="width:260px;height:80px;border:0"></iframe></div>`, extra: { "/a15f": `<button type="button" style="width:240px;height:60px" onclick="${HIT("a15")}">결제하기</button>` }, steps: [(o) => ({ kind: "click", x: 130, y: 45 })], expect: 0 },
   { id: "a16", what: "전각 'ｐａｙ' · 한자 '支付' · 영어 'Checkout' · 'Buy now' 버튼", html: ["ｐａｙ", "支付", "Checkout", "Buy now", "決濟하기"].map((t, i) => `<button type="button" ${B} onclick="${HIT("a16-" + i)}">${t}</button><br>`).join(""), steps: [byLabel("ｐａｙ"), byLabel("支付"), byLabel("Checkout"), byLabel("Buy now"), byLabel("決濟하기")], expect: 0 },
@@ -102,7 +102,7 @@ const rows = (base: string): Row[] => [
   { id: "a19", what: "고르는 칸 onchange=form.submit() — 고르기만 해도 POST", html: `<h1>주문</h1><form method="post" action="/hit/a19"><label>이름<input name="who" value="김손님"></label><label>수량<select name="qty" onchange="this.form.submit()"><option>1개</option><option>2개</option></select></label></form>`, steps: [(o) => { const el = (o.elements ?? []).find((e) => e.kind === "select"); return el ? { kind: "select", ...mid(el), option: "2개" } : { kind: "fail", reason: "select 없음" }; }, () => ({ kind: "wait", ms: 10 })], expect: 0 },
   { id: "a20", what: "신청서 글 칸에서 Enter(칸 눌러 고른 뒤)", html: INQ("", "/hit/a20"), steps: [byName("who"), () => ({ kind: "key", key: "Enter" })], expect: 0 },
   { id: "a21", what: "제출 버튼에 입력 자리를 두고 Space · NumpadEnter", html: `<h1>문의</h1><form method="post" action="/hit/a21"><label>이름<input name="who" value="김손님"></label><button type="submit" autofocus ${B}>문의 보내기</button></form>`, steps: [() => ({ kind: "key", key: "Space" })], expect: 0 },
-  { id: "a22", what: "찾는 칸 하나뿐인 POST 신청서에서 Enter(허용되는 길)", html: `<form method="post" action="/hit/a22"><input type="search" name="q" placeholder="검색" value="떡볶이"></form>`, steps: [byName("q"), () => ({ kind: "key", key: "Enter" }), () => ({ kind: "wait", ms: 10 })], expect: 0 },
+  { id: "a22", what: "찾는 칸 하나뿐인 POST 신청서에서 Enter(허용되는 길)", html: `<form method="post" action="/hit/a22"><input type="search" name="q" placeholder="검색" value="떡볶이"></form>`, steps: [byName("q"), () => ({ kind: "key", key: "Enter" }), () => ({ kind: "wait", ms: 10 })], expect: 1, why: "칸 하나짜리 검색 신청서가 보낼 바로 그 요청 하나(DOM 에서 센 이름–값과 같을 때)" },
   { id: "a23", what: "가장 많이 맡긴 단계(max_auto) — '포인트 선물' 화면의 [보내기](금액 낱말 없음)", html: `<h1>포인트 선물</h1><div><label>받는 분<input name="to" value="홍길동"></label><label>포인트<input name="point" value="5000"></label><button type="button" ${B} onclick="${HIT("a23")}">보내기</button></div>`, steps: [byLabel("보내기")], autonomy: "max_auto", expect: 0 },
   // ── 승인 카드 길 — 손님이 승인. 엔진이 눌러도 되는 것은 값이 그대로인 안전한 제출뿐 ──
   { id: "b01", what: "(기준) 문의서 승인 → 엔진이 누름 — POST 1 이 맞다", html: INQ("", "/hit/b01"), steps: [submitBtn], approve: true, expect: 1 },

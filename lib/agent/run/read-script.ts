@@ -199,13 +199,24 @@ export const FORM_PRINT_SCRIPT = (salt: string) => `(() => {
  * 버튼이 아니거나 신청서에 붙지 않았으면 null — 그러면 엔진은 누르지 않는다(손님이).
  */
 export const SUBMIT_SPEC_SCRIPT = (x: number, y: number) => `(() => {
+  // 신청서가 보낼 이름–값을 DOM 에서 직접 센다 — new FormData 는 페이지의 formdata 사건을 깨워 페이지가 값을 덧붙일 수 있으므로 쓰지 않는다(6차 대조 n12)
   const hit = document.elementFromPoint(${Number(x)}, ${Number(y)});
   const btn = hit && hit.closest ? hit.closest("button, input[type=submit], input[type=image]") : null;
-  if (!btn || !btn.form || (btn.tagName === "BUTTON" && btn.type !== "submit")) return null;
-  const form = btn.form;
-  let data;
-  try { data = new FormData(form, btn); } catch (e) { data = new FormData(form); if (btn.name) data.append(btn.name, btn.value); }
+  const field = !btn && hit && hit.closest ? hit.closest("input") : null;
+  const form = btn ? btn.form : field ? field.form : null;
+  if (!form || (btn && btn.tagName === "BUTTON" && btn.type !== "submit")) return null;
   const entries = [];
-  for (const [k, v] of data) entries.push([String(k), typeof v === "string" ? v.replace(/\\r\\n?/g, "\\n") : "file:" + v.name]);
-  return { method: String(btn.getAttribute("formmethod") || form.getAttribute("method") || "get").toLowerCase(), action: String(btn.hasAttribute("formaction") ? btn.formAction : form.action), enctype: String(btn.hasAttribute("formenctype") ? btn.formEnctype : form.enctype || ""), form: Array.prototype.indexOf.call(document.forms, form), entries };
+  for (const el of Array.from(form.elements)) {
+    const name = el.getAttribute("name");
+    if (!name || el.disabled || el.closest("fieldset[disabled]")) continue;
+    const tag = el.tagName, type = String(el.type || "").toLowerCase();
+    if (tag === "BUTTON" || type === "submit" || type === "image" || type === "button" || type === "reset") { if (el === btn) entries.push([name, String(el.value || "")]); continue; }
+    if (type === "checkbox" || type === "radio") { if (el.checked) entries.push([name, el.hasAttribute("value") ? String(el.value) : "on"]); continue; }
+    if (type === "file") { const files = Array.from(el.files || []); if (!files.length) entries.push([name, "file:"]); for (const f of files) entries.push([name, "file:" + f.name]); continue; }
+    if (tag === "SELECT") { for (const o of Array.from(el.options)) if (o.selected && !o.disabled) entries.push([name, String(o.value)]); continue; }
+    if (tag === "OBJECT" || tag === "OUTPUT" || tag === "FIELDSET") continue;
+    entries.push([name, String(el.value || "").replace(/\\r\\n?/g, "\\n")]);
+  }
+  const by = btn || null;
+  return { method: String((by && by.getAttribute("formmethod")) || form.getAttribute("method") || "get").toLowerCase(), action: String(by && by.hasAttribute("formaction") ? by.formAction : form.action), enctype: String(by && by.hasAttribute("formenctype") ? by.formEnctype : form.enctype || ""), form: Array.prototype.indexOf.call(document.forms, form), entries };
 })()`;
