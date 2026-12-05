@@ -17,6 +17,7 @@ import { nativePlatform } from "../../../lib/native-app";
 import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
 import { APPROVAL_DECLINE } from "../../../lib/agent/run/approval";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
+import { TalkSalesCard } from "../../../components/talk-sales-card";
 import { TalkRestCard } from "../../../components/talk-rest-cards";
 import { isRestCard, type RestState } from "../../../lib/talk/cards-rest";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
@@ -72,6 +73,8 @@ export function TalkCardView({ rest, onRestOpened, card, live, hasPlan, reopened
   if (card.kind === "artifact") return <ArtifactCard card={card} />;
   // 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것(작업 서버 자료로 코드가 만든 카드, 참고 앱 실측 명세 16 §2). 단추 없음 · 상품 줄은 새 창 링크
   if (card.kind === "compare") return <div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={card.compare} /></div>;
+  // 매출 장부 카드(운영 개선 — lib/sales/tool.ts). 숫자 · 할 일은 저장된 줄에서 코드가 만든 것 그대로 · 단추는 [장부 열기] 하나
+  if (card.kind === "sales") return <div className={styles.run} data-talk-card="sales"><TalkSalesCard card={card} /></div>;
   // 설정 여는 카드(R6) — AI 가 바꿀 수 없는 설정을 손님이 직접 바꾸는 화면으로(lib/talk/settings-tool.ts)
   if (card.kind === "settings") return <TalkSettingsCard card={card} />;
   // 대화 카드 나머지(lib/talk/cards-rest.ts) — 답함 · 대체 상태는 Talk 가 대화 기록에서 계산해 rest 로 준다

@@ -1,0 +1,16 @@
+/*
+ * 매출 장부 카드 — 실측 없음. 묶음 · 제목 · 표 줄 값은 비교 카드(talk-compare-card.module.css — 참고 앱 실측 명세 16 §2)와 같게:
+ *   묶음 #F4F4F4 · 모서리 20 · 안쪽 16 · 제목 16/600 · 한 줄 15 · 표 줄 이름 15 #707070 / 값 15 #000 오른쪽
+ * 바뀐 폭은 값 옆 13 회색(늘고 준 것이 좋은지 나쁜지는 칸마다 달라 색으로 가리지 않는다 — 화살표만). 할 일은 번호 목록 15(줄 간격 21).
+ * 375px: 값이 길어도 이름 칸이 줄어들고 넘치지 않는다.
+ */
+.card { box-sizing: border-box; width: 100%; max-width: calc(100% - 30px); min-width: 0; margin: 0; padding: 16px; border-radius: 20px; background: #f4f4f4; color: #000000; }
+.title { margin: 0; font-size: 16px; font-weight: 600; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+.line { margin: 8px 0 0; font-size: 15px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+.table { margin-top: 10px; padding-top: 6px; border-top: 1px solid #dbdbdb; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 28px; font-size: 15px; line-height: 22px; }
+.key { flex: 1; min-width: 0; overflow: hidden; color: #707070; text-overflow: ellipsis; white-space: nowrap; }
+.value { flex: none; color: #000000; text-align: right; white-space: nowrap; }
+.change { margin-left: 6px; color: #7a7a7a; font-size: 13px; }
+.advice { display: grid; gap: 6px; margin: 12px 0 0; padding: 10px 0 0 20px; border-top: 1px solid #dbdbdb; font-size: 15px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
+.open { margin-top: 14px; }

@@ -370,6 +370,16 @@ function talkScript(body, system) {
     const task = said.replace(/^.*?\d{1,2}시(?:에|마다)?\s*/, "").trim() || said;
     return { text: "", calls: [{ name: "draft_schedule", input: { name: task.replace(/\s*(해\s*줘|해\s*주세요|부탁해)\s*$/, "").slice(0, 20) || "예약한 일", task, rule } }] };
   }
+  // 운영 개선(lib/sales/tool.ts — 운영자 + TALK_SALES_ENABLED 에게만 도구가 온다): 금액이 든 매출 · 비용 말이면 칸으로만 읽어 넘긴다(금액은 말한 그대로 — 더하거나 빼지 않는다).
+  // '비교 · 요즘 어때 · 장부 보여 줘'면 다시 보기. 달은 '지난달'이면 last_month, 아니면 this_month(코드가 한국 시각으로 정한다)
+  if ((body.tools ?? []).some(tool => tool?.name === "record_sales")) {
+    const amountRe = /([가-힣]+)\s*(\d[\d,]*\s*(?:억|천만|백만|만|천)?(?:\s*\d[\d,]*\s*(?:천|백)?)?\s*원?)/;
+    const parts = said.split(/[,，\n]|그리고/).map(part => part.trim()).filter(Boolean).flatMap(part => { const hit = part.match(amountRe); return hit && /\d\s*(?:억|만|천|원)/.test(hit[2]) ? [{ name: hit[1].replace(/(은|는|이|가|도)$/, ""), amount: hit[2].trim() }] : []; });
+    const revenue = parts.find(part => part.name === "매출");
+    const costs = parts.filter(part => part.name !== "매출");
+    if (revenue || costs.some(part => /비$|월세|임대료|수수료|비용/.test(part.name))) return { text: "", calls: [{ name: "record_sales", input: { month: /지난\s*달/.test(said) ? "last_month" : "this_month", ...(revenue ? { revenue: revenue.amount } : {}), ...(costs.length ? { costs } : {}) } }] };
+    if (/비교|요즘|어때|장부\s*보여|매출\s*보여/.test(said)) return { text: "", calls: [{ name: "show_sales", input: {} }] };
+  }
   // 결과물 만들기(lib/artifacts/talk.ts — 결과물 스위치를 켠 운영자에게만 도구가 온다): 미니앱 · 문서 · 그림 부탁이면 그 도구를 부른다(만들면 차례가 끝난다 — 결과 걸음이 없다)
   const offered = name => (body.tools ?? []).some(tool => tool?.name === name);
   // 주제 없이 '미니앱 만들어 줘'만 — 보관함 만들기 시트 '미니앱' 줄이 저절로 보내는 말(참고 앱 실측 12-8): 만들지 않고 말풍선 셋(소개 · '예를 들면' + 번호 3 · 주제를 물음)

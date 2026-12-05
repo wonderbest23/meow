@@ -15,6 +15,7 @@ import type { TalkReaction } from "./reactions";
 import type { TalkStreamEvent } from "./stream-events";
 import type { RestCard } from "./cards-rest";
 import type { TalkAcceptedEvent } from "./seq";
+import type { TalkSalesCard } from "../sales/view";
 
 export type TalkRow = { label: string; value: string; guess?: boolean };
 export type TalkCard =
@@ -57,6 +58,8 @@ export type TalkCard =
   | { kind: "compare"; id: string; title: string; line: string; compare: TalkCompare }
   /** 설정 여는 카드 — AI 가 바꿀 수 없는 설정(금고 · 연결 권한 · 공유 · 공개 범위 · 계정 보호)을 바꿔 달라고 하면 그 화면을 여는 카드만(lib/talk/settings-tool.ts) */
   | SettingsLinkCard
+  /** 매출 장부 카드 — 운영 개선(record_sales · show_sales — lib/sales/tool.ts). 숫자 · 제안은 저장된 줄에서 코드가 만든다(lib/sales/view.ts) */
+  | TalkSalesCard
   /** 대화 카드 나머지 — 금고 로그인 · 인증 코드 · 결제 카드 · 연결 · 제안(lib/talk/cards-rest.ts · 운영자 + TALK_CARDS_REST_ENABLED) */
   | RestCard;
 export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; ended?: { outcome: string; at: number } };
