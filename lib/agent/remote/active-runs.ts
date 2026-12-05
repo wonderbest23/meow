@@ -1,10 +1,11 @@
+import { agentAccess } from "./access";
 import { runnerConfig } from "./config";
 import type { AgentDeps, AgentIdentity, AgentResult } from "./service";
 import { AGENT_KEY_HEADER, ownerAlias } from "./token";
 
 /*
  * 진행 중 작업 목록 — 화면을 열면 이 목록과 맞춰, 목록에 없는 작업 알림(놓친 끝 소식으로 남은 유령)은 닫는다(참고 앱 GET api/task-progress/displays · q10.java:110–170, 명세 04 규칙 12).
- * 작업 서버 GET /runs(머리글 x-agent-owner = 가명). 운영자만(서버 작업과 같은 문). 시험: scripts/notice-sync.test.ts
+ * 작업 서버 GET /runs(머리글 x-agent-owner = 가명). 서버 작업과 같은 문(./access.ts — 운영자, 또는 스위치 AGENT_OPEN_TO_ALL="1" 일 때 로그인 손님). 시험: scripts/notice-sync.test.ts
  */
 export type ActiveRun = { id: string; status: "running" | "needs_human" };
 const RUN_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -21,7 +22,7 @@ export function cleanActiveRuns(raw: unknown): ActiveRun[] {
 export async function activeRuns(identity: AgentIdentity | null, deps: Pick<AgentDeps, "env" | "isOperator">, fetcher: typeof fetch = fetch): Promise<AgentResult<{ runs: ActiveRun[] }>> {
   const config = runnerConfig(deps.env ?? process.env);
   if (!identity) return fail(401, "ACCOUNT_LOGIN_REQUIRED", "로그인이 필요해요.");
-  if (!config || !deps.isOperator(identity.email)) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
+  if (!config || !agentAccess(identity.email, deps)) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
   try {
     const owner = await ownerAlias(config.key, identity.userId);
     const res = await fetcher(`${config.url}/runs`, { headers: { [AGENT_KEY_HEADER]: config.key, "x-agent-owner": owner, accept: "application/json" }, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(5000) });

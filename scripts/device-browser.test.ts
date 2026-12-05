@@ -526,7 +526,7 @@ async function main() {
     const core = uncomment(readFileSync(new URL("./agent-runner/remote/core.ts", import.meta.url), "utf8"));
     assert.match(core, /if \(wants\?\.device && live\.device\)/);
     assert.match(core, /if \(raw\.type === "device"\) \{ if \(live\.device\?\.sink === sink\) live\.device\.driver\.receive\(raw\); return; \}/);
-    assert.match(core, /\.\.\.\(device \? \{\} : \{ sealed: this\.deps\.sealedFor\?\.\(owner, id\) \}\)/, "기기 작업은 금고를 쓰지 않는다");
+    assert.match(core, /\.\.\.\(device \|\| saveOff \? \{\} : \{ sealed: this\.deps\.sealedFor\?\.\(owner, id\) \}\)/, "기기 작업은 금고를 쓰지 않는다(손님 저장 금지 실행도 — scripts/agent-guest-nosave.test.ts)");
   }
   console.log("device-browser: 프로토콜 같음 · 만지면 멈춤 · 비밀 칸 안 채움 · 기록에 값 없음 · 스위치 · 숨기지 않음 — 통과");
 }

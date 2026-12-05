@@ -35,3 +35,8 @@ export function withIeyo(word: string): string {
 export function withEul(word: string): string {
   return `${word}${hasFinalConsonant(word) ? "을" : "를"}`;
 }
+
+/** 이 / 가 */
+export function withIGa(word: string): string {
+  return `${word}${hasFinalConsonant(word) ? "이" : "가"}`;
+}

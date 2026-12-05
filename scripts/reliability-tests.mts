@@ -42,6 +42,7 @@ suites.push("launch-scope");
 suites.push("synthetic-preview");
 suites.push("business-design");
 suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
+suites.push("agent-open-switch", "agent-guest-nosave"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시)
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
 suites.push("consult-reply", "homepage-design-carry");
@@ -189,12 +190,14 @@ suites.push("erase-rows");
 suites.push("talk-seq");
 suites.push("reference-rules-guards"); // 참고 앱 규칙 표(lib/rules/reference-rules.json) — ✅ 줄은 행동 시험이 지키고, ⚠ · ❌ 수는 기준표보다 늘 수 없다(2026-12-05 사장님: 뼈대를 우리도)
 suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
+suites.push("price-single-source", "daily-usage", "free-homepage-gates"); // 가격은 가격표(lib/payments/domain.ts) 한 곳에서만 · 정가 줄긋기 · 할인 표시 없음(2026-12-05 가격 개편)
 suites.push("capacitor-plugin-methods"); // 앱 부품 메서드 이름이 자바 · 코틀린 예약어가 아니다 · 웹이 부르는 메서드는 모든 기기에 있다(2026-12-05 goto 로 안드로이드 빌드 실패)
 suites.push("i18n-foundation"); // 언어 5개 바탕 — 번역 표 다섯 개 · 고르는 순서 · 스위치 · 화면에 한국어 직접 적기는 줄어들기만(scripts/i18n/korean-literals-baseline.json)
 suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 · Esc 로 닫히는 창은 모두 뒤로 표에(2026-12-05 뒤로 누르면 앱이 꺼짐)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 // 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
+suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;

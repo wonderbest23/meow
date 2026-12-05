@@ -18,7 +18,7 @@ import { createLandingDraft, isFallbackSubheadline, type LandingDraft } from "..
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 // 1) 새로 주문하기
-assert.equal(reorderHref(reorderTarget({ planId: "plan_1", planType: "창업 초기 · 사업계획서", product: "homepage" })), "/plan/pay?planId=plan_1&planType=%EC%B0%BD%EC%97%85+%EC%B4%88%EA%B8%B0+%C2%B7+%EC%82%AC%EC%97%85%EA%B3%84%ED%9A%8D%EC%84%9C&product=homepage");
+assert.equal(reorderHref(reorderTarget({ planId: "plan_1", planType: "창업 초기 · 사업계획서", product: "homepage" })), "/plan", "홈페이지는 무료라 다시 주문할 것이 없다(2026-12-05)");
 assert.equal(reorderHref(reorderTarget({ planId: "plan_1", planType: "t", product: "plan" })), "/plan/pay?planId=plan_1&planType=t&product=plan");
 assert.equal(reorderHref(reorderTarget({ planId: "plan_1", planType: "t", product: "domain-purchase", domainRequest: { domain: "mybrand.com", status: "requested" } })), "/plan/pay?planId=plan_1&planType=t&product=domain-purchase&domain=mybrand.com");
 for (const missing of [null, {}, { planId: "plan_1", planType: "t" }, { planId: "plan_1", product: "plan" }, { planType: "t", product: "plan" }, { planId: "plan_1", planType: "t", product: "unknown" }, { title: "예전 진단 주문" }]) {

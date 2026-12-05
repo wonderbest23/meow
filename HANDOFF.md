@@ -13,7 +13,7 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 서비스 | oneulstart.com. 대화로 사업 방향을 정리하고, 사업계획서(49,000원)와 홈페이지를 만들어 준다. |
+| 서비스 | oneulstart.com. 대화로 사업 방향을 정리하고, 사업계획서(9,900원, 2026-12-05 가격 개편 — 값은 `lib/payments/domain.ts` 한 곳)와 무료 홈페이지를 만들어 준다. |
 | 계획서의 성격 | 창업자가 실제로 시작하고 운영하는 **실행 문서**다. 정부지원(예창패·PSST) 제출용이 아니다. |
 | 말투 방향 | 아무리 작은 사업이라도 "나도 할 수 있겠다"는 희망을 주되, 숫자는 실제 값만 쓰고 보장 표현은 하지 않는다. 철학자 인용은 출처가 확인된 것만(`lib/plan-builder/philosophy-quotes.ts`). |
 | 저장소 | https://github.com/wonderbest23/meow , 기본 가지 `main` |
@@ -464,6 +464,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **지금 할 일 안내** — 까닭(로그인 · 보안문자 · 결제 · 제출 · 확인)별 제목 한 줄 + 번호 붙은 단계. 사이트마다 다른 단계는 작업 설명서의 `guide`(홈택스 간편인증 네 단계), 없으면 `lib/agent/guide.ts` 의 기본 문구.
 - **단추가 왜 안 보이는지** — `GET /api/agent/status` 가 `{ remote, why }` 로 답한다(`off` 주소 · 열쇠 없음 · `login` 로그인 안 함 · `not_operator` 운영자 계정 아님 · `ok`). 브라우저 주소창에 그 주소를 넣어 보면 된다.
 - **작업 서버의 거절** — 429 `busy` "지금 다른 작업이 돌고 있어요" · 429 `daily_limit` "오늘은 더 시작할 수 없어요" · 409 `owner_active` 는 그 작업에 다시 붙는다.
+  - 작업 서버 하루 상한은 두 겹(2026-12-05): **손님 한 명**(`AGENT_OWNER_DAILY_USD_LIMIT` 2달러 · `AGENT_OWNER_DAILY_RUN_LIMIT` 5번 → 429 `daily_limit`)과 **서버 전체**(`AGENT_GLOBAL_DAILY_USD_LIMIT` 5달러 · `AGENT_GLOBAL_DAILY_RUN_LIMIT` 10번 → 429 `server_limit`). 작업 서버의 예전 이름 `AGENT_DAILY_*` 는 새 이름이 없을 때만 서버 전체 값으로 읽는다. 사이트(`lib/agent/remote/service.ts`)는 아직 `server_limit` 을 따로 말하지 않고 하루 상한 문구로 보인다. 규칙 시험 `scripts/agent-owner-limits.test.ts`.
 
 **소호오피스 찾기 · 비교(2026-12-04, 서버 브라우저와 상관없이 켜져 있다)** — 손님이 "소호 오피스 찾아 줘 · 비상주 사무실 알아봐 줘 · 해외 법인 주소 찾아 줘"라고 하면 `/plan/agent/offices` 로 간다(사업자등록 준비 화면의 주소 줄에서도). 서버 · AI 를 부르지 않는다.
 - 업체 표 `lib/agent/offices.ts`(한국 10 · 해외 11곳, 공식 사이트에서 확인한 내용 + 출처 + 확인 날짜, 못 읽은 칸은 화면에 '확인 필요'). 근거는 [docs/소호오피스-업체-조사-2026-12-04.md](docs/소호오피스-업체-조사-2026-12-04.md).
@@ -483,6 +484,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 **문 걸기** (`lib/agent/remote/service.ts`, 시험 `scripts/agent-api.test.ts`)
 - 주소 · 열쇠가 없으면 503 '아직 준비 중'. 로그인하지 않으면 401.
 - **운영자 계정만** 시작할 수 있다 — 결제 없이 여는 계정 목록과 같은 곳(`lib/landing/editor-preview.ts`, 환경값 `HOMEPAGE_EDITOR_PREVIEW_EMAILS`). 다른 계정에는 단추가 보이지 않고, 주소를 직접 불러도 403.
+- **손님에게 열기 스위치 `AGENT_OPEN_TO_ALL`(2026-12-05, 기본 꺼짐 · 켜지 않았다 — 사장님 결정)**: 정확히 `"1"` 일 때만 로그인 손님도 서버 브라우저 대행(시작 · 상태 · 입장권 · 멈추기 · 승인 답 · 대기열 · 진행 중 목록 · 단추 · 대화의 start_work)을 쓴다. 누가 쓰나는 `lib/agent/remote/access.ts` 의 `agentAccess(email, deps, scope)` 한 곳 — `scope "operator"` 인 연결하기(로그인 상태 저장 · 답할 때 로그인 저장 포함) · 본인확인 정보 · 금고형 로그인 · 기기 브라우저는 켜져도 운영자만. 서류 · 결과물 · 전화 · 예약 · 기억 · 연결 설정 · 금고 접근 · 기록은 이 스위치를 모른다. 켜도 로그인 401 · 남의 실행 · 사업 404 · 손님별 하루 상한 429 · 열쇠는 손님에게 안 감 · 작업 서버에는 가명만. 규칙 시험 `scripts/agent-open-switch.test.ts`(운영자 판별을 직접 부르는 코드가 생기면 빨강). 켜기: `npx wrangler secret put AGENT_OPEN_TO_ALL --name today-startup` 에 `1`(대화도 손님에게 열려면 `TALK_OPEN_TO_ALL` 도).
 - 열린 일(ready)이면서 화면 방식(screen)일 때만(지금은 사업자등록 하나). 남의 사업 · 남의 작업은 404.
 - 운영자라도 하루 상한. 기존 공유 한도 카운터(`bump_rate_limit`)로 세고, 안 되면 서버별 메모리로 센다. 작업 서버가 429 로 거절하면 그대로 전한다.
 
