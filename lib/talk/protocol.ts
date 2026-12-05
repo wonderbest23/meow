@@ -9,6 +9,7 @@
 import type { WorkCard } from "../work/checklist";
 import type { TalkArtifactCard } from "../artifacts/types";
 import type { TalkCompare } from "./compare";
+import type { TalkPageCard } from "./result-cards";
 import type { SettingsLinkCard } from "../agent/connection-settings";
 import type { TalkAttachment, TalkFileMeta } from "./attach";
 import type { TalkReaction } from "./reactions";
@@ -55,6 +56,8 @@ export type TalkCard =
   | TalkArtifactCard
   /** 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것이면 작업 서버 자료로 코드가 만든다(AI 말이 아니다 — lib/talk/compare.ts · 참고 앱 실측 명세 16 §2) */
   | { kind: "compare"; id: string; title: string; line: string; compare: TalkCompare }
+  /** 링크 카드 — 맡긴 일이 실제로 방문한 쪽 하나(주소 · 쪽 제목은 작업 서버 자료, AI 는 목록에서 고르기만 — lib/talk/result-cards.ts · 참고 앱 실측 2026-12-06) */
+  | TalkPageCard
   /** 설정 여는 카드 — AI 가 바꿀 수 없는 설정(금고 · 연결 권한 · 공유 · 공개 범위 · 계정 보호)을 바꿔 달라고 하면 그 화면을 여는 카드만(lib/talk/settings-tool.ts) */
   | SettingsLinkCard
   /** 대화 카드 나머지 — 금고 로그인 · 인증 코드 · 결제 카드 · 연결 · 제안(lib/talk/cards-rest.ts · 운영자 + TALK_CARDS_REST_ENABLED) */

@@ -26,6 +26,7 @@ import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdent
 import { attachmentBlocks, attachmentUploads, fileMetaOf, filesLine, TALK_BODY_BYTES } from "../../../lib/talk/attach";
 import { runningWorkState } from "../../../lib/talk/stop";
 import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
+import { RESULT_CARD_TOOLS } from "../../../lib/talk/result-cards";
 import { reportFollowUp, talkDeviceBrowser } from "../../../lib/talk/continue";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
   const tools = talkToolsWith(builtin);
   /*
    * 결과 차례 — 화면이 '이 작업이 끝났다'(작업 번호만)를 보냈다. 결과는 작업 서버에서 직접 읽는다(그 손님의 작업일 때만 — /api/agent/* 와 같은 문지기).
-   * 화면이 보낸 글은 쓰지 않고, 손님 쪽 말은 정해진 한 줄. AI 는 도구 없이 한 걸음으로 결과를 말로 전한다(lib/talk/report.ts · scripts/talk-flow.test.ts)
+   * 화면이 보낸 글은 쓰지 않고, 손님 쪽 말은 정해진 한 줄. AI 는 한 걸음으로 결과를 말로 전하고, 쥐는 도구는 표 · 링크 카드 둘뿐(lib/talk/report.ts · lib/talk/result-cards.ts · scripts/talk-flow.test.ts)
    */
   // 손님 휴대폰 안 브라우저 — 앱이 '부품 있음'을 알렸고(turn.deviceBrowser) 스위치 DEVICE_BROWSER_ENABLED=1 · 운영자일 때만(lib/talk/continue.ts). 꺼져 있으면 아무것도 달라지지 않는다
   const deviceBrowser = talkDeviceBrowser({ remote: talkRemoteAvailable(identity), asked: turn.deviceBrowser === true, operator: agentDeps.isOperator(identity.email) });
@@ -180,6 +181,8 @@ export async function POST(request: Request) {
           settingsCards: agentDeps.isOperator(identity.email) && connectionSettingsEnabled(),
           // 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만(lib/talk/cards-rest.ts)
           restCards: restCardsOn(agentDeps.isOperator(identity.email)),
+          // 끝난 일의 결과 차례 — 표 · 링크 카드가 견줄 결과 글 · 방문한 쪽(lib/talk/result-cards.ts)
+          ...(report?.work && !otherWay ? { workResult: report.work } : {}),
         };
         // 기억(TALK_MEMORY_ENABLED + 운영자만, lib/talk/memory.ts) — 켜져 있으면 기억 도구를 더하고 상태 블록 끝에 기억 칸(자료일 뿐 지시가 아니다)을 싣는다. 지침은 기억 내용과 상관없이 같다
         const memory = talkMemoryServer({ operator: agentDeps.isOperator(identity.email) });
@@ -206,7 +209,7 @@ export async function POST(request: Request) {
         const webSearch = report && !otherWay ? [] : talkWebSearchServerTools({ operator, model: config.model, builtin, ...(searchMeter ? { remaining: await searchMeter.remaining().catch(() => 0) } : {}) });
         const turnModel = talkModelCall(config, context, abort.signal);
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(attachments ? { attachments } : {}) },
-          { model: searchMeter && webSearch.length ? meteredWebSearchModel(turnModel, searchMeter) : turnModel, system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }) + talkWebSearchRuleFor(webSearch), tools: report && !otherWay ? [] : turnTools, context, maxSteps: report && !otherWay ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
+          { model: searchMeter && webSearch.length ? meteredWebSearchModel(turnModel, searchMeter) : turnModel, system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }) + talkWebSearchRuleFor(webSearch), tools: report && !otherWay ? RESULT_CARD_TOOLS : turnTools, context, maxSteps: report && !otherWay ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);

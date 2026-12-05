@@ -36,7 +36,7 @@ const OURS_KNOWN: Record<string, Record<string, unknown>> = {
 type RunOutcome = { states: RunState[]; answers: number; final: RunState };
 type Collected = { order: string[]; statusLines: string[]; cards: string[]; texts: string[]; firstAt: number | null; answers: number; agentSteps: number; runs: RunOutcome[]; cut: boolean };
 
-const CARD_KIND: Record<TalkCard["kind"], string> = { work: "일", task: "일", "confirm-plan": "계획확인", result: "결과물", documents: "서류", approval: "승인", choice: "선택", browser: "화면넘김", vault_login: "금고 로그인", call: "전화", schedule: "예약", artifact: "만든 결과물", compare: "비교", settings: "설정 열기" , login: "로그인", otp: "인증번호", payment: "결제카드", connections: "연결", suggestions: "제안" };
+const CARD_KIND: Record<TalkCard["kind"], string> = { work: "일", task: "일", "confirm-plan": "계획확인", result: "결과물", documents: "서류", approval: "승인", choice: "선택", browser: "화면넘김", vault_login: "금고 로그인", call: "전화", schedule: "예약", artifact: "만든 결과물", compare: "비교", page: "링크", settings: "설정 열기" , login: "로그인", otp: "인증번호", payment: "결제카드", connections: "연결", suggestions: "제안" };
 const REQUEST_KIND: Record<string, string> = { login: "로그인", otp: "인증번호", browser: "화면넘김", approve: "승인", choice: "선택" };
 const add = (list: string[], item: string) => { if (list[list.length - 1] !== item) list.push(item); };
 const unique = (list: string[]) => [...new Set(list)];

@@ -43,8 +43,8 @@ export function cleanCompare(input: unknown): TalkCompare | null {
     columns: columns.length === 2 ? [flat(columns[0], COMPARE_LIMITS.column), flat(columns[1], COMPARE_LIMITS.column)] : ["", ""], rows, items };
 }
 
-/** 이 카드는 같은 AI 차례의 말보다 먼저 놓는다 — 참고 앱은 비교 카드 다음 말풍선이 요약 · 제안(명세 16 §2 · 캡처 16-3) */
-export const cardBeforeWords = (card: TalkCard) => card.kind === "compare";
+/** 이 카드는 같은 AI 차례의 말보다 먼저 놓는다 — 참고 앱은 비교 카드 다음 말풍선이 요약 · 제안(명세 16 §2 · 캡처 16-3). 링크 카드(page)도 표 다음 · 말 앞(실측 2026-12-06 · 순서는 lib/talk/result-cards.ts turnCards) */
+export const cardBeforeWords = (card: TalkCard) => card.kind === "compare" || card.kind === "page";
 
 /** 대화 카드로 — 제목 · 한 줄은 다른 카드와 같은 칸(접힌 한 줄 · 서버 기록용), 내용은 compare */
 export function compareCard(input: unknown, id: string): Extract<TalkCard, { kind: "compare" }> | null {

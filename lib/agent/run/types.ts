@@ -199,6 +199,8 @@ export type RunState = {
   blocked?: { site: string; kind: "blocked" | "install"; signal: string } | null;
   /** 일부 페이지만 막혀 열리는 다른 페이지로 대신 본 사이트 — 결과를 전할 때 제한을 한 줄로 밝힌다(참고 앱 실측: 쿠팡 검색 결과) */
   detours?: Array<{ site: string }>;
+  /** 방문한 쪽(주소 · 쪽 제목, 최근 몇 개) — 결과의 링크 카드는 이 목록에서만 고른다(lib/talk/result-cards.ts). 금고 · 본인확인 값을 넣은 화면은 적지 않는다 */
+  pages?: Array<{ url: string; title: string }>;
   startedAt: number;
   endedAt: number | null;
 };

@@ -28,6 +28,7 @@ import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
 import { SETTINGS_TOOLS } from "./settings-tool";
 import { REST_CARD_TOOLS } from "./cards-rest";
+import type { WorkResult } from "./result-cards";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -105,6 +106,8 @@ export type TalkToolContext = {
   settingsCards?: boolean;
   /** 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만 true(lib/talk/cards-rest.ts) */
   restCards?: boolean;
+  /** 맡긴 일의 결과 차례에만 — 표 · 링크 카드가 견줄 결과 글 · 방문한 쪽(lib/talk/result-cards.ts). AI 는 여기 없는 값 · 주소로 카드를 만들지 못한다 */
+  workResult?: WorkResult;
 };
 export type TalkTool = {
   name: string;
