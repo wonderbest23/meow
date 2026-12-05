@@ -107,6 +107,7 @@ async function main() {
     const b = await open();
     await say(b.page, ask);
     await until("선택 카드", () => b.page.$("[data-agent-run-card]:not([hidden]) [data-agent-request=choice]"), 90_000);
+    const bubblesBefore = await b.page.$$eval("[data-talk-message=assistant]", (els) => els.length), mineBefore = await b.page.$$eval("[data-talk-message=user]", (els) => els.length);
     await say(b.page, ask);
     await sleep(8000); // 답이 없는 차례다(참고 앱 실측) — 내 말풍선만 쌓인다
     await b.page.evaluate(() => { const node = document.querySelector("[data-talk-thread]"); if (node) node.scrollTop = node.scrollHeight; });
@@ -118,6 +119,8 @@ async function main() {
     const again = afterSecond.filter((text) => /읽기만 하고/.test(text)).length, cards = await b.page.$$eval("[data-agent-run-card]", (els) => els.length);
     check(again === 1 && cards === 1, `같은 부탁을 또 보내도 '맡을게요' 답 · 일 카드가 하나 더 생기지 않는다(답 ${again}번 · 카드 ${cards}개)`);
     check(!afterSecond.some((text) => /하고 있어요|진행 중/.test(text)), "두 번째 부탁에 '진행 중' 답을 하지 않는다(참고 앱 실측)");
+    const bubblesAfter = await b.page.$$eval("[data-talk-message=assistant]", (els) => els.length), mineAfter = await b.page.$$eval("[data-talk-message=user]", (els) => els.length);
+    check(bubblesAfter === bubblesBefore && mineAfter === mineBefore + 1, `두 번째 부탁은 내 말풍선만 하나 쌓이고 AI 말풍선은 늘지 않는다(AI ${bubblesBefore}→${bubblesAfter} · 내 말 ${mineBefore}→${mineAfter})`);
     const card = await b.page.$("[data-agent-run-card]:not([hidden]) [data-agent-request=choice]");
     check(card, "처음 일의 선택 카드가 그대로 살아 있다");
     if (card) {
