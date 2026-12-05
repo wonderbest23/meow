@@ -195,6 +195,7 @@ suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 �
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 // 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
+suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
