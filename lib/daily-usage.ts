@@ -1,0 +1,94 @@
+import { getServerSupabase } from "./persistence";
+
+/*
+ * 무료 기능 하루 상한 — 자리를 먼저 잡고(쓰기 전에), 실패하면 돌려준다(2026-12-05 홈페이지 무료).
+ *
+ * 예전엔 '오늘 몇 번 썼나 세기 → AI 부르기 → 기록' 순서라 동시에 온 요청이 모두 통과했고,
+ * 사진 하루 상한은 서버 한 대의 메모리 카운터라 서버마다 따로 셌다(독립 검토 2026-12-05).
+ * 운영은 DB 한 문장(bump_daily_usage — 마이그레이션 20261208100000_daily_usage_counters.sql)으로 잡아 동시에 와도 넘지 않는다.
+ * DB 를 읽지 못하면 '모름'(null) — 부르는 쪽이 막는다(열어 두면 손실이 쌓인다). 로컬 데모(DB 없음)는 메모리로 센다.
+ */
+export type DailyUsageKind = "landing-ai-fill" | "upload-image";
+
+/** 사진 올리기 하루 상한(한국 날짜, 계정마다) — 장수와 바이트 합 둘 다(app/api/uploads) */
+export const UPLOAD_DAILY_CAPS = {
+  free: { count: 30, bytes: 50 * 1024 * 1024 },
+  paid: { count: 200, bytes: 500 * 1024 * 1024 },
+} as const;
+
+export type DailyReserve =
+  | { ok: true; used: number; release: () => Promise<void> }
+  | { ok: false; reason: "limit" | "unavailable" };
+
+export interface DailyUsageStore {
+  /** 한도 안이면 쓴 횟수, 넘으면 -1, 못 읽으면 null */
+  bump(kind: DailyUsageKind, owner: string, day: string, limit: number, bytes: number, byteLimit: number | null): Promise<number | null>;
+  release(kind: DailyUsageKind, owner: string, day: string, bytes: number): Promise<void>;
+}
+
+const KST_MS = 9 * 60 * 60_000;
+/** 한국 날짜(YYYY-MM-DD) */
+export function kstDay(now: number = Date.now()): string {
+  return new Date(now + KST_MS).toISOString().slice(0, 10);
+}
+
+/** 메모리 저장소 — 확인과 올리기가 한 번에(await 없이) 일어나 한 프로세스 안에서는 동시에 와도 넘지 않는다 */
+export function memoryDailyUsageStore(): DailyUsageStore {
+  const rows = new Map<string, { used: number; bytes: number }>();
+  return {
+    async bump(kind, owner, day, limit, bytes, byteLimit) {
+      const key = `${kind}|${owner}|${day}`;
+      const row = rows.get(key) ?? { used: 0, bytes: 0 };
+      if (limit <= 0 || row.used >= limit || (byteLimit !== null && row.bytes + bytes > byteLimit)) return -1;
+      row.used += 1; row.bytes += bytes; rows.set(key, row);
+      return row.used;
+    },
+    async release(kind, owner, day, bytes) {
+      const row = rows.get(`${kind}|${owner}|${day}`);
+      if (row) { row.used = Math.max(0, row.used - 1); row.bytes = Math.max(0, row.bytes - bytes); }
+    },
+  };
+}
+
+type RpcClient = { rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }> };
+
+export function supabaseDailyUsageStore(client: RpcClient): DailyUsageStore {
+  return {
+    async bump(kind, owner, day, limit, bytes, byteLimit) {
+      const { data, error } = await client.rpc("bump_daily_usage", { p_kind: kind, p_owner: owner, p_day: day, p_limit: limit, p_bytes: bytes, p_byte_limit: byteLimit });
+      if (error || typeof data !== "number") {
+        console.error("[daily-usage]", JSON.stringify({ event: "bump_failed", kind, code: error?.code ?? null }));
+        return null;
+      }
+      return data;
+    },
+    async release(kind, owner, day, bytes) {
+      const { error } = await client.rpc("release_daily_usage", { p_kind: kind, p_owner: owner, p_day: day, p_bytes: bytes });
+      if (error) console.error("[daily-usage]", JSON.stringify({ event: "release_failed", kind, code: error.code ?? null }));
+    },
+  };
+}
+
+let demoStore: DailyUsageStore | null = null;
+export function defaultDailyUsageStore(): DailyUsageStore {
+  const supabase = getServerSupabase();
+  if (supabase) return supabaseDailyUsageStore(supabase as unknown as RpcClient);
+  return (demoStore ??= memoryDailyUsageStore());
+}
+
+/** 오늘 자리를 하나 잡는다. 성공하면 release()로 돌려줄 수 있다(실패한 호출은 세지 않게) */
+export async function reserveDailyUsage(
+  kind: DailyUsageKind,
+  owner: string,
+  limit: number,
+  options: { bytes?: number; byteLimit?: number | null; now?: number; store?: DailyUsageStore } = {},
+): Promise<DailyReserve> {
+  const store = options.store ?? defaultDailyUsageStore();
+  const day = kstDay(options.now);
+  const bytes = Math.max(0, Math.floor(options.bytes ?? 0));
+  const used = await store.bump(kind, owner, day, limit, bytes, options.byteLimit ?? null).catch(() => null);
+  if (used === null) return { ok: false, reason: "unavailable" };
+  if (used < 0) return { ok: false, reason: "limit" };
+  let released = false;
+  return { ok: true, used, release: async () => { if (released) return; released = true; await store.release(kind, owner, day, bytes).catch(() => undefined); } };
+}

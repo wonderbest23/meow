@@ -1,3 +1,4 @@
+import { withEul } from "../josa";
 import { z } from "zod";
 import {
   CUSTOM_HOMEPAGE_FROM_AMOUNT, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT,
@@ -230,7 +231,7 @@ const PRODUCT_ITEMS = [
   `사업계획서(문서 1부): ${won(PACKAGE_AMOUNT)}(부가세 포함)`,
   `홈페이지(사업계획서로 만든 홈페이지) 만들기·수정·공개: 무료(로그인 필요). 계획서로 홈페이지 글을 채우는 AI 기능은 이용자 한 사람당 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}회까지 쓸 수 있습니다`,
   `${DOMAIN_PRODUCT_NAME}: ${won(DOMAIN_PRODUCT_AMOUNT)}(부가세 포함, 결제일부터 1년. 도메인 등록비는 별도)`,
-  `${DOMAIN_PURCHASE_PRODUCT_NAME}: ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(부가세 포함, 결제일부터 1년. 연결·호스팅 ${won(DOMAIN_PRODUCT_AMOUNT)}에 .com·.kr·.co.kr 주소의 실제 첫해 등록비 ${won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)}를 더한 금액)`,
+  `${DOMAIN_PURCHASE_PRODUCT_NAME}: ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(부가세 포함, 결제일부터 1년. 연결·호스팅 ${won(DOMAIN_PRODUCT_AMOUNT)}에 .com·.kr·.co.kr 주소의 첫해 등록비 ${withEul(won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT))} 더한 금액)`,
 ];
 /*
  * AI 수정 토큰 — 오픈 범위(2026-10-08)에서 새로 팔지 않는다. 그래서 판매 목록(PRODUCT_ITEMS, 사업자 정보의 '판매 사이트 정보')에는
@@ -242,7 +243,7 @@ const TOKEN_PRICE_ITEM = `AI 수정 토큰: 지금은 새로 판매하지 않습
 const DOMAIN_REFUND_ITEMS = [
   "도메인 연결을 완료하기 전에 요청하면 전액 환불합니다.",
   "연결을 완료한 날부터 7일 이내에 요청하면 전액 환불합니다.",
-  `그 이후에는 남은 개월 수만큼 월할로 환불합니다. 사용 기간은 결제일부터 계산하며 일부라도 사용한 달은 한 달로 봅니다. 예: 3개월 사용 후 요청 → 12개월 중 9개월분 ${won(DOMAIN_REFUND_EXAMPLE)}.`,
+  `그 이후에는 남은 개월 수만큼 월할로 환불합니다. 사용 기간은 결제일부터 계산하며 일부라도 사용한 달은 한 달로 봅니다. 환불 금액은 그 주문의 결제 금액을 기준으로 합니다. 예: 지금 가격 ${won(DOMAIN_PRODUCT_AMOUNT)}에 3개월 사용 후 요청 → 12개월 중 9개월분 ${won(DOMAIN_REFUND_EXAMPLE)}.`,
   "환불 수수료는 받지 않습니다. 환불하면 해당 도메인 연결과 호스팅이 종료됩니다.",
   "가비아 등 도메인 등록기관에서 이용자가 직접 구매한 도메인 등록비는 오늘창업이 받은 금액이 아니므로 환불 대상이 아니며, 해당 등록기관의 기준을 따릅니다.",
 ];
@@ -257,7 +258,7 @@ const DOMAIN_PURCHASE_ITEMS = [
 
 const DOMAIN_PURCHASE_REFUND_ITEMS = [
   "도메인을 등록하기 전에 요청하면 전액 환불합니다.",
-  `등록한 뒤에는 첫해 등록비 ${won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)}을 뺀 ${won(DOMAIN_PRODUCT_AMOUNT)}에 위 도메인 연결·호스팅 기준(연결 완료 후 7일 이내 전액, 그 뒤 남은 개월 수만큼 월할)을 적용합니다.`,
+  `등록한 뒤에는 결제 금액에서 첫해 등록비 ${withEul(won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT))} 뺀 금액(지금 가격이면 ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT - DOMAIN_PURCHASE_REGISTRATION_AMOUNT)})에 위 도메인 연결·호스팅 기준(연결 완료 후 7일 이내 전액, 그 뒤 남은 개월 수만큼 월할)을 적용합니다.`,
   "환불하면 홈페이지 연결과 호스팅이 종료되며, 등록한 도메인은 이용자 소유로 남습니다.",
 ];
 

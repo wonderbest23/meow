@@ -184,7 +184,7 @@ suites.push("retention-purge");
 suites.push("erase-rows");
 suites.push("talk-seq");
 suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
-suites.push("price-single-source"); // 가격은 가격표(lib/payments/domain.ts) 한 곳에서만 · 정가 줄긋기 · 할인 표시 없음(2026-12-05 가격 개편)
+suites.push("price-single-source", "daily-usage"); // 가격은 가격표(lib/payments/domain.ts) 한 곳에서만 · 정가 줄긋기 · 할인 표시 없음(2026-12-05 가격 개편)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 let failures = 0;

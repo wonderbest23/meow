@@ -86,6 +86,35 @@ rule(`a·b) 가격을 보이는 파일 ${surfaces.length}개 — 코드에 원�
   assert.deepEqual(problems, [], "가격은 lib/payments/domain.ts 상수로만 보인다");
 });
 
+/*
+ * a-2) 가격표를 불러오지 않는 화면도 — app · components · lib 모든 파일의 코드(주석 제외)에 우리 상품 값을 '원' 글자로 적지 않는다.
+ * (독립 검토 2026-12-05: app/plan/PlanGate.tsx 에 '사업계획서 49,000원'을 넣어도 통과했다.)
+ * 손님 사업의 예시 숫자가 우연히 같은 파일만 아래 작은 허용 목록에 둔다(값마다 까닭).
+ */
+const SAMPLE_DATA_ALLOWLIST = new Map<string, string>([
+  ["lib/payments/domain.ts", "가격표 자체"],
+  ["app/legacy-project-workspace.tsx", "예전 작업실 예시 보고서('비상 연락망 등록 월 19,000원')"],
+  ["app/dev/kits/page.tsx", "개발용 업종 키트 예시('기본 출장 49,000원')"],
+  ["lib/plan-builder/questions.ts", "질문 입력칸 예시('예: 49,000원') — 손님 상품 가격 예"],
+  ["app/plan/document/FactEdit.tsx", "주석 속 사실 고치기 예"],
+  ["lib/plan-builder/analyzer/packs.ts", "업종 질문 입력칸 예시('예: 4만9천원') — 손님 상품 가격 예"],
+]);
+const isSampleData = (path: string) => SAMPLE_DATA_ALLOWLIST.has(path) || /^lib\/plan-builder\/samples\/|^lib\/delivery\/demo-|industry-playbooks|^lib\/landing\/brainwave/.test(path);
+const everyFile = files.filter(path => !isSampleData(path));
+function wonTextProblems(code: string): string[] {
+  const body = stripComments(code);
+  return [...body.matchAll(/\d{1,3}(?:,\d{3})+\s*원|\d+\s*만\s*(?:\d+\s*천)?\s*원/g)].filter(match => isProductPrice(koreanWon(match[0])) && koreanWon(match[0]) !== table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT) /* 2만 원은 손님 사업 예시에 흔해 판매 가격만 */.map(match => `금액 글자 '${match[0]}'`);
+}
+rule("a-2) 검사기 스스로 확인 — 가격표를 안 불러오는 화면에 넣은 '사업계획서 49,000원'도 잡는다", () => {
+  assert.deepEqual(wonTextProblems(`export function PlanGate() { return <p>사업계획서 49,000원</p>; }`), ["금액 글자 '49,000원'"]);
+  assert.ok(everyFile.includes("app/plan/PlanGate.tsx"), "PlanGate 가 검사 대상");
+});
+rule(`a-2) 모든 화면 · 서버 파일 ${everyFile.length}개 — 우리 상품 값을 '원' 글자로 적지 않는다(허용 목록 ${SAMPLE_DATA_ALLOWLIST.size}개)`, () => {
+  assert.ok(everyFile.length > 500, `파일을 너무 적게 찾았다(${everyFile.length})`);
+  const problems = everyFile.flatMap(path => wonTextProblems(readFileSync(join(root, path), "utf8")).map(problem => `${path}: ${problem}`));
+  assert.deepEqual(problems, [], "상품 값은 lib/payments/domain.ts 상수로");
+});
+
 /* ── 실제로 그려지는 글 ── */
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
 const tableValues = Object.values(table).filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1000);
@@ -121,7 +150,7 @@ rule(`c) 그려지는 약관 · 사업자 정보 · 환불 기준 · FAQ ${rende
   for (const [label, text] of rendered) for (const old of OLD_PRICES) assert.ok(!text.includes(won(old)), `${label}: 옛 가격 ${won(old)}`);
 });
 
-rule("d) 가격표 모양 — 정가 상수 없음 · 묶음/홈페이지 단독은 팔지 않음 · 하루 상한 한 상수 · 도메인 구매 = 연결 + 실제 등록비", () => {
+rule("d) 가격표 모양 — 정가 상수 없음 · 묶음/홈페이지 단독은 팔지 않음 · 하루 상한 한 상수 · 도메인 구매 = 연결 + 첫해 등록비", () => {
   assert.ok(!Object.keys(table).some(key => /LIST|ORIGINAL|REGULAR|DISCOUNT/.test(key)), "정가·할인 상수를 두지 않는다");
   assert.ok(!("HOMEPAGE_PRODUCT_AMOUNT" in table) && !("BUNDLE_PRODUCT_AMOUNT" in table), "홈페이지 · 묶음 가격 상수는 없다(홈페이지 무료)");
   assert.deepEqual([...SELLABLE_PRODUCTS].sort(), ["domain", "domain-purchase", "plan"]);
@@ -135,13 +164,34 @@ rule("d) 가격표 모양 — 정가 상수 없음 · 묶음/홈페이지 단독
 
 rule("e) 홈페이지 AI 채우기는 가격표의 하루 상한으로 센다 — 라우트가 상수를 쓰고, 한국 날짜 0시부터 센다", () => {
   const route = readFileSync(join(root, "app/api/projects/[projectId]/landing/ai-fill/route.ts"), "utf8");
-  assert.ok(route.includes("HOMEPAGE_AI_FILL_DAILY_LIMIT") && route.includes("countAiFillsToday(identity.hash)"), "하루 상한 · 손님 단위");
+  assert.ok(route.includes("HOMEPAGE_AI_FILL_DAILY_LIMIT") && route.includes('reserveDailyUsage("landing-ai-fill", identity.hash, limit)'), "하루 상한 · 손님 단위 · AI 전에 자리 잡기");
+  assert.ok(route.indexOf("reserveDailyUsage(") < route.indexOf("completeJson("), "AI 를 부르기 전에 자리를 잡는다");
+  assert.match(route, /finally \{\s*if \(!kept\) await slot\.release\(\);/, "저장까지 못 가면 자리를 돌려준다");
   assert.ok(!/FILLS_FOR_(EDITORS|PREVIEW)\s*=/.test(route), "예전 홈페이지마다 평생 횟수는 없앴다");
 });
 
 rule("e-2) 한국 날짜 0시 — 한국 23:30 이면 그날 0시, 0:10 이면 새 날", () => {
   assert.equal(kstDayStartIso(Date.parse("2026-12-05T14:30:00Z")), "2026-12-04T15:00:00.000Z"); // 한국 12-05 23:30
   assert.equal(kstDayStartIso(Date.parse("2026-12-05T15:10:00Z")), "2026-12-05T15:00:00.000Z"); // 한국 12-06 00:10
+});
+
+/*
+ * f) 가격 값 뒤 조사는 받침 함수로 — '20,000원를'처럼 값 뒤에 조사를 글자로 붙이지 않는다(독립 검토 2026-12-05).
+ * 값이 바뀌어 끝 글자가 달라져도 맞게, lib/josa.ts(withEul · withIeyo · withRo …)로 붙인다.
+ */
+const PARTICLE_AFTER_PRICE = /\$?\{[^{}]*_AMOUNT[^{}]*\}(으로|를|을|가|이|는|은|로)/g;
+rule("f) 검사기 스스로 확인 — 가격 값 뒤 조사 글자를 잡는다", () => {
+  assert.equal([..."첫해 등록비 ${won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)}를 더해".matchAll(PARTICLE_AFTER_PRICE)].length, 1);
+  assert.equal([..."<p>{won(PACKAGE_AMOUNT)}이에요</p>".matchAll(PARTICLE_AFTER_PRICE)].length, 1);
+  assert.equal([..."${withEul(won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT))} 더해 · {won(PACKAGE_AMOUNT)}(부가세 포함)".matchAll(PARTICLE_AFTER_PRICE)].length, 0);
+});
+rule("f) 모든 파일 — 가격 값 뒤에 조사를 글자로 붙이지 않는다", () => {
+  const problems = files.flatMap(path => [...stripComments(readFileSync(join(root, path), "utf8")).matchAll(PARTICLE_AFTER_PRICE)].map(match => `${path}: '${match[0]}'`));
+  assert.deepEqual(problems, [], "lib/josa.ts 받침 함수로 붙인다");
+  /* 등록비는 정해 둔 값(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)이라 '실제'라고 부르지 않는다 — '주소 첫해 등록비' */
+  const sayReal = files.filter(path => /실제\s*(첫해\s*)?등록비/.test(stripComments(readFileSync(join(root, path), "utf8"))));
+  assert.deepEqual(sayReal, [], "'실제 등록비' 표현");
+  for (const [label, text] of rendered) assert.ok(!/\d원(를|가|는|로)(?![가-힣]*원)/.test(text), `${label}: 받침 틀린 조사 '${text.match(/\d원(를|가|는|로)/)?.[0]}'`);
 });
 
 console.log(`price-single-source: ${checks} rules ok`);

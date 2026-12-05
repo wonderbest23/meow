@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedIdentity } from "../../../../../lib/api-auth";
 import { AppleIapError, appAccountTokenFor, verifyAppleTransaction } from "../../../../../lib/payments/apple-iap";
 import { GooglePlayIapError, consumeGooglePurchase, verifyGooglePurchase } from "../../../../../lib/payments/google-play-iap";
-import { APP_BUNDLE_ID, IAP_PRODUCT_IDS, iapProduct } from "../../../../../lib/payments/iap-products";
+import { APP_BUNDLE_ID, iapCompletionProduct, iapCompletionStoreId } from "../../../../../lib/payments/iap-products";
 import { IapOrderError, recordIapPurchase } from "../../../../../lib/payments/iap-orders";
 import { notifyPaymentComplete } from "../../../../../lib/payments/paid-notifications";
 import { loadPlanState } from "../../../../../lib/plan-builder/plan-server-store";
@@ -21,7 +21,8 @@ export async function POST(request: Request) {
   if (limited) return limited;
   const body = (await request.json().catch(() => ({}))) as { platform?: unknown; product?: unknown; planId?: unknown; planType?: unknown; jws?: unknown; purchaseToken?: unknown };
   const platform = body.platform === "ios" || body.platform === "android" ? body.platform : null;
-  const product = iapProduct(body.product);
+  /* 판매를 마친 묶음 · 홈페이지도 이미 결제된 영수증이면 받아 예전 값으로 기록한다(새 결제 시작은 iap/start 가 막는다) */
+  const product = iapCompletionProduct(body.product);
   const planId = typeof body.planId === "string" ? body.planId.slice(0, 60) : "";
   const planType = typeof body.planType === "string" ? body.planType.slice(0, 120) : "";
   if (!platform || !product || !planId) return NextResponse.json({ error: "bad_request", message: "결제 정보가 올바르지 않아요." }, { status: 400 });
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
   if (!state.plans.some((plan) => plan.id === planId)) return NextResponse.json({ error: "not_found", message: "이 사업을 찾지 못했어요." }, { status: 404 });
 
   const accountToken = appAccountTokenFor(identity.userId);
-  const productId = IAP_PRODUCT_IDS[product];
+  const productId = iapCompletionStoreId(product);
   try {
     if (platform === "ios") {
       if (typeof body.jws !== "string" || body.jws.length > 20_000) return NextResponse.json({ error: "bad_request", message: "결제 확인 정보(영수증)가 없어요." }, { status: 400 });

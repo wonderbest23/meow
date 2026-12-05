@@ -86,6 +86,7 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261207160000_talk_room_prefs.sql", feature: "사업(대화)별 알림 끄기", tables: ["talk_room_prefs"], onlyWhen: { env: "TALK_ROOM_MUTE_ENABLED", label: "사업별 알림 끄기를 켠 경우" } },
   { file: "20261207180000_talk_handoffs.sql", feature: "이름 붙은 큰 일(계획 · 진행 기록 · 결과 · 결과 확인 배지)", tables: ["talk_handoffs"], onlyWhen: { env: "TALK_HANDOFF_ENABLED", label: "큰 일을 켠 경우" } },
   { file: "20261207181000_entry_gate.sql", feature: "입장 제한(초대 코드 · 혼잡 문)", tables: ["entry_invite_codes", "entry_passes", "entry_active"], functions: ["entry_use_invite"], onlyWhen: { env: "ENTRY_GATE_ENABLED", label: "입장 제한을 켠 경우" } },
+  { file: "20261208100000_daily_usage_counters.sql", feature: "무료 기능 하루 상한(홈페이지 AI 채우기 하루 3번 · 무료 계정 사진 장수 · 바이트) — 없으면 AI 채우기와 사진 올리기가 막혀요", tables: ["daily_usage_counters"], functions: ["bump_daily_usage", "release_daily_usage"] },
   { file: "20261207182000_play_stats.sql", feature: "놀이 요소 · 통화 통계(energy · 젤리 · 레벨 · XP)", tables: ["play_stats"], onlyWhen: { env: "PLAY_STATS_ENABLED", label: "놀이 요소를 켠 경우" } },
   { file: "20261205130000_talk_history.sql", feature: "자율 채팅 대화 기록(서버 저장 — 다른 기기 · 끊긴 답 이어 받기 · 읽은 위치)", tables: ["talk_threads", "talk_messages"], onlyWhen: { env: "TALK_HISTORY_ENABLED", label: "자율 채팅 대화 기록을 켠 경우" } },
   { file: "20261204155037_character_docs.sql", feature: "AI 캐릭터 · 놀이(이름 · 몸 · 색 · 레벨)", tables: ["character_docs"], onlyWhen: { env: "CHARACTER_ENABLED", label: "AI 캐릭터를 켠 경우" } },

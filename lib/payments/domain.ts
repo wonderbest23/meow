@@ -9,7 +9,7 @@ import { opportunitySnapshotSchema } from "../service-domain";
  * 2026-12-05 가격 개편(대표 결정 "가격 추천대로 해"):
  *  - 홈페이지: 무료. 대신 AI 채우기는 손님 한 사람당 하루 HOMEPAGE_AI_FILL_DAILY_LIMIT 번(1회 원가 약 120원).
  *  - 사업계획서: PACKAGE_AMOUNT. 계획서 쓰기 모델을 Sonnet 5.5 로 바꾸는 조건(PLAN_ANTHROPIC_MODEL) — 실제 AI 2편 확인 결과는 PR 본문.
- *  - 도메인 연결: DOMAIN_PRODUCT_AMOUNT + (대신 사 드릴 때만) 도메인 실제 등록비.
+ *  - 도메인 연결: DOMAIN_PRODUCT_AMOUNT + (대신 사 드릴 때만) 도메인 첫해 등록비.
  *  - 묶음(계획서 + 홈페이지)과 홈페이지 단독 상품은 판매를 마쳤다 — 이름만 예전 주문을 읽으려고 남긴다.
  * 운영 실측 AI 원가: 계획서 1부 Opus 5.5 약 5~8천원(Sonnet 5.5 는 PR 본문 실측), 홈페이지 AI 채우기 1회 약 120원.
  */
@@ -19,6 +19,12 @@ export const CUSTOM_HOMEPAGE_FROM_AMOUNT = 490_000;
 export const HOMEPAGE_AI_FILL_DAILY_LIMIT = 3;
 /** 예전 묶음 상품 이름 — 2026-12-05 판매 종료. 예전 주문을 알아볼 때(권한 · 환불 · 결제 내역)만 쓴다. 바꾸면 예전 주문을 못 알아본다 */
 export const BUNDLE_PRODUCT_NAME = "사업계획서 + 홈페이지";
+/*
+ * 판매를 마친 앱 상품의 예전 값 — 개편 전에 스토어에서 이미 결제했는데(또는 결제 대기) 개편 뒤에 앱이 완료를 보내면
+ * 그 주문을 예전 값 그대로 기록해 권한을 연다(app/api/payments/iap/complete). 새 결제 시작에는 쓰지 않고, 손님 화면에도 보이지 않는다.
+ */
+export const LEGACY_BUNDLE_IAP_AMOUNT = 59_000;
+export const LEGACY_HOMEPAGE_IAP_AMOUNT = 19_000;
 export const PACKAGE_NAME = "맞춤 사업 실행 파일";
 export const PACKAGE_SUPPLY_AMOUNT = Math.round(PACKAGE_AMOUNT / 1.1);
 export const PACKAGE_VAT_AMOUNT = PACKAGE_AMOUNT - PACKAGE_SUPPLY_AMOUNT;
@@ -148,7 +154,7 @@ export type TossPaymentResponse = {
  *   원가: Cloudflare for SaaS 커스텀 호스트네임(100개까지 무료, 이후 월 $0.10) + 트래픽·저장 ≈ 연 1,000~2,000원.
  *   도메인 '등록'은 손님이 가비아 등에서 직접 사는 것이 기본이다(그 값은 손님이 등록기관에 낸다).
  *   1년 지나면 연결을 끊지 않고 갱신을 안내한다(갱신 전까지 편집만 막는다).
- * 대신 사 드릴 때는 연결 수수료 + 도메인 실제 등록비(첫해, 등록기관에 그대로 내는 돈)를 받는다.
+ * 대신 사 드릴 때는 연결 수수료 + 도메인 첫해 등록비(첫해, 등록기관에 그대로 내는 돈)를 받는다.
  *
  * AI 수정 토큰(판매 종료) — 이미 충전한 토큰의 환불 계산에만 쓴다.
  */
@@ -157,7 +163,7 @@ export const DOMAIN_PRODUCT_AMOUNT = 9_900;
 export const DOMAIN_PRODUCT_DAYS = 365;
 /* 도메인이 없는 분 — 운영자가 사장님 명의로 사서 연결한다(첫해 등록비 포함, .com·.kr·.co.kr) */
 export const DOMAIN_PURCHASE_PRODUCT_NAME = "도메인 구매 + 연결·호스팅 1년";
-/** 도메인 실제 등록비(첫해) — 등록기관에 그대로 내는 몫이라 등록한 뒤에는 돌려받을 수 없다. 나머지는 연결·호스팅 환불 기준을 따른다 */
+/** 도메인 첫해 등록비(첫해) — 등록기관에 그대로 내는 몫이라 등록한 뒤에는 돌려받을 수 없다. 나머지는 연결·호스팅 환불 기준을 따른다 */
 export const DOMAIN_PURCHASE_REGISTRATION_AMOUNT = 20_000;
 export const DOMAIN_PURCHASE_PRODUCT_AMOUNT = DOMAIN_PRODUCT_AMOUNT + DOMAIN_PURCHASE_REGISTRATION_AMOUNT;
 

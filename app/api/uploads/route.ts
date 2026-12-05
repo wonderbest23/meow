@@ -5,9 +5,8 @@ import { enforceRateLimit } from "../../../lib/rate-limit";
 import { hashIdentityToken, userProjectToken } from "../../../lib/identity-tokens";
 import { containsUploadReference, issueUploadCleanupToken, readUploadCleanupToken } from "../../../lib/landing/upload-cleanup";
 import { isEditorPreviewAccount } from "../../../lib/landing/editor-preview";
+import { reserveDailyUsage, UPLOAD_DAILY_CAPS } from "../../../lib/daily-usage";
 
-const PAID_DAILY_UPLOADS = 200;
-const UNPAID_DAILY_UPLOADS = 30;
 
 export const runtime = "nodejs";
 
@@ -48,7 +47,8 @@ export async function POST(req: Request) {
 
   /*
    * 홈페이지는 무료다(2026-12-05) — 로그인한 손님은 누구나 사진을 올린다. 무료 파일 보관소처럼 쓰이지 않게
-   * 결제 기록이 없는 계정은 하루 UNPAID_DAILY_UPLOADS 장, 결제한 계정(또는 편집 미리보기 계정)은 하루 PAID_DAILY_UPLOADS 장까지.
+   * 결제 기록이 없는 계정은 UPLOAD_DAILY_CAPS.free, 결제한 계정(또는 편집 미리보기 계정)은 .paid 까지(장수 · 바이트 합).
+   * 서버마다 따로 세는 메모리 카운터가 아니라 DB 한 문장(lib/daily-usage.ts)으로 세고, 올리기에 실패하면 돌려준다.
    */
   let paidAccount = isEditorPreviewAccount(user.email);
   if (!paidAccount) {
@@ -56,9 +56,6 @@ export async function POST(req: Request) {
     if (paid.error) return NextResponse.json({ error: "storage_unavailable", message: "잠시 후 다시 시도해 주세요." }, { status: 503 });
     paidAccount = !!paid.data?.length;
   }
-  const daily = await enforceRateLimit(paidAccount ? "upload-image-day" : "upload-image-day-free", req, { key: user.id, limit: paidAccount ? PAID_DAILY_UPLOADS : UNPAID_DAILY_UPLOADS, windowMs: 24 * 60 * 60_000, message: "오늘은 사진을 더 올릴 수 없어요. 내일 다시 시도해 주세요." });
-  if (daily) return daily;
-
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) {
@@ -79,6 +76,11 @@ export async function POST(req: Request) {
     );
   }
 
+  const cap = paidAccount ? UPLOAD_DAILY_CAPS.paid : UPLOAD_DAILY_CAPS.free;
+  const slot = await reserveDailyUsage("upload-image", user.id, cap.count, { bytes: file.size, byteLimit: cap.bytes });
+  if (!slot.ok && slot.reason === "unavailable") return NextResponse.json({ error: "storage_unavailable", message: "잠시 후 다시 시도해 주세요." }, { status: 503 });
+  if (!slot.ok) return NextResponse.json({ error: "daily_limit", message: "오늘은 사진을 더 올릴 수 없어요. 내일 다시 시도해 주세요." }, { status: 429 });
+
   /*
    * 경로에 계정을 넣어 누구 파일인지 남긴다. 이름은 무작위로 짓는다 —
    * 사용자가 올린 파일명을 그대로 쓰면 경로를 거슬러 올라가거나 남의 파일을
@@ -91,6 +93,7 @@ export async function POST(req: Request) {
     upsert: false,
   });
   if (error) {
+    await slot.release();
     console.error("[upload] 실패:", error.message);
     return NextResponse.json(
       { error: "upload_failed", message: "사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요." },
@@ -101,6 +104,7 @@ export async function POST(req: Request) {
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(name);
   if (!data?.publicUrl) {
     await supabase.storage.from(BUCKET).remove([name]);
+    await slot.release();
     return NextResponse.json({ error: "url_failed", message: "사진 주소를 만들지 못했어요." }, { status: 502 });
   }
   const secret = process.env.AUTH_PROJECT_SECRET?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();

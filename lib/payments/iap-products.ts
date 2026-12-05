@@ -28,8 +28,25 @@ export function iapProductFromStoreId(storeId: string): IapProduct | null {
   return (Object.entries(IAP_PRODUCT_IDS) as Array<[IapProduct, string]>).find(([, id]) => id === storeId)?.[0] ?? null;
 }
 
+/*
+ * 2026-12-05 판매를 마친 앱 상품(묶음 · 홈페이지) — 새 결제는 시작하지 않지만(iapProduct 는 받지 않음),
+ * 개편 전에 결제했거나 결제 대기였던 영수증이 개편 뒤에 들어오면 확인된 영수증만 예전 값 그대로 기록한다(iapCompletionProduct).
+ */
+export const LEGACY_COMPLETION_IAP_PRODUCT_IDS = { bundle: "oneulstart.bundle", homepage: "oneulstart.homepage" } as const satisfies Partial<Record<PlanProduct, string>>;
+export type IapCompletionProduct = IapProduct | keyof typeof LEGACY_COMPLETION_IAP_PRODUCT_IDS;
+const COMPLETION_IAP_PRODUCT_IDS: Record<IapCompletionProduct, string> = { ...IAP_PRODUCT_IDS, ...LEGACY_COMPLETION_IAP_PRODUCT_IDS };
+
+/** 앱 결제 완료가 받는 상품 — 지금 파는 상품 + 판매를 마쳤지만 이미 결제된 예전 상품 */
+export function iapCompletionProduct(value: unknown): IapCompletionProduct | null {
+  return (Object.keys(COMPLETION_IAP_PRODUCT_IDS) as IapCompletionProduct[]).find((key) => key === value) ?? null;
+}
+/** 완료 상품의 스토어 상품 ID */
+export function iapCompletionStoreId(product: IapCompletionProduct): string {
+  return COMPLETION_IAP_PRODUCT_IDS[product];
+}
+
 /** 판매를 마친 앱 상품 — 예전에 산 주문의 스토어 알림(환불 등)을 읽을 때만 쓴다. 새 결제는 받지 않는다 */
-const RETIRED_IAP_PRODUCT_IDS = { regen: "oneulstart.regen10", bundle: "oneulstart.bundle", homepage: "oneulstart.homepage" } as const satisfies Partial<Record<PlanProduct, string>>;
+const RETIRED_IAP_PRODUCT_IDS = { regen: "oneulstart.regen10", ...LEGACY_COMPLETION_IAP_PRODUCT_IDS } as const satisfies Partial<Record<PlanProduct, string>>;
 
 /** 스토어 알림의 상품 ID → 주문 상품(판매를 마친 예전 상품 포함) */
 export function orderProductFromStoreId(storeId: string): PlanProduct | null {

@@ -44,6 +44,18 @@ async function purchaseRules() {
   assert.equal(iapProduct("regen"), null, "the app no longer starts a regeneration purchase");
   assert.equal(iapProductFromStoreId("oneulstart.regen10"), null);
   assert.deepEqual(Object.keys(IAP_PRODUCT_IDS).sort(), ["plan"], "홈페이지 무료 · 묶음 판매 종료(2026-12-05) — 앱 결제는 계획서만");
+  // 판매를 마친 묶음 · 홈페이지: 새 결제는 시작하지 않지만, 이미 결제된 영수증의 완료는 예전 값으로 기록한다(독립 검토 2026-12-05)
+  const { iapCompletionProduct, iapCompletionStoreId } = await import("../lib/payments/iap-products");
+  const { iapOrderAmount } = await import("../lib/payments/iap-orders");
+  const { LEGACY_BUNDLE_IAP_AMOUNT, LEGACY_HOMEPAGE_IAP_AMOUNT, PACKAGE_AMOUNT } = await import("../lib/payments/domain");
+  assert.equal(iapProduct("bundle"), null, "묶음 새 결제는 시작하지 않는다"); assert.equal(iapProduct("homepage"), null);
+  assert.equal(iapCompletionProduct("bundle"), "bundle"); assert.equal(iapCompletionProduct("homepage"), "homepage"); assert.equal(iapCompletionProduct("regen"), null);
+  assert.equal(iapCompletionStoreId("bundle"), "oneulstart.bundle"); assert.equal(iapCompletionStoreId("homepage"), "oneulstart.homepage");
+  assert.equal(iapOrderAmount("bundle", ""), LEGACY_BUNDLE_IAP_AMOUNT); assert.equal(iapOrderAmount("homepage", ""), LEGACY_HOMEPAGE_IAP_AMOUNT); assert.equal(iapOrderAmount("plan", "t"), PACKAGE_AMOUNT);
+  const iapComplete = readFileSync(new URL("../app/api/payments/iap/complete/route.ts", import.meta.url), "utf8");
+  assert.match(iapComplete, /const product = iapCompletionProduct\(body\.product\)/, "완료는 예전 영수증도 받는다");
+  assert.match(iapComplete, /verifyAppleTransaction\(body\.jws, \{ bundleId: APP_BUNDLE_ID, productId,/, "영수증의 상품 ID 를 그 상품으로 확인한다");
+  assert.doesNotMatch(readFileSync(new URL("../app/api/payments/iap/start/route.ts", import.meta.url), "utf8"), /iapCompletionProduct/, "시작은 지금 파는 상품만");
   assert.match(prepare, /product === "domain" \|\| product === "domain-purchase"\) \{\s*\/\/[^\n]*\n\s*const missing = await planNotInMyList\(planId, identity\.hash\);/);
   const iapStart = readFileSync(new URL("../app/api/payments/iap/start/route.ts", import.meta.url), "utf8");
   assert.match(iapStart, /purchaseBlocked\(product, planId/);

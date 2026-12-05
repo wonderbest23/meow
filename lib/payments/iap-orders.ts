@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getServerSupabase } from "../persistence";
-import { TERMS_VERSION } from "./domain";
-import type { IapProduct } from "./iap-products";
+import { LEGACY_BUNDLE_IAP_AMOUNT, LEGACY_HOMEPAGE_IAP_AMOUNT, TERMS_VERSION } from "./domain";
+import type { IapCompletionProduct } from "./iap-products";
 import { productAmount, productName } from "./plan-orders";
 import { isProductionPaymentRuntime } from "./production-runtime";
 import { isEditorPreviewAccount } from "../landing/editor-preview";
@@ -18,7 +18,7 @@ export type IapRecordInput = {
   platform: "ios" | "android";
   /** 애플 transactionId, 구글 orderId */
   storeTransactionId: string;
-  product: IapProduct;
+  product: IapCompletionProduct;
   planId: string;
   planType: string;
   userId: string;
@@ -60,6 +60,13 @@ export function iapEnvironmentAllowed(input: Pick<IapRecordInput, "platform" | "
   return sandboxPurchaseAllowed(input.email);
 }
 
+/** 주문에 적을 금액 — 판매를 마친 묶음 · 홈페이지 영수증은 결제했던 예전 값 그대로 */
+export function iapOrderAmount(product: IapCompletionProduct, planType: string): number {
+  if (product === "bundle") return LEGACY_BUNDLE_IAP_AMOUNT;
+  if (product === "homepage") return LEGACY_HOMEPAGE_IAP_AMOUNT;
+  return productAmount(product, planType);
+}
+
 /** 결제를 기록한다. 이미 같은 계정으로 기록된 거래면 그대로 성공으로 본다(재시도 안전) */
 export async function recordIapPurchase(input: IapRecordInput): Promise<{ orderId: string; firstCompletion: boolean }> {
   const orderId = iapOrderId(input.platform, input.storeTransactionId);
@@ -70,7 +77,7 @@ export async function recordIapPurchase(input: IapRecordInput): Promise<{ orderI
   const supabase = getServerSupabase();
   if (!supabase) throw new IapOrderError("IAP_STORE_UNAVAILABLE", "결제 기록 저장소에 연결하지 못했습니다.", 503);
   const now = new Date().toISOString();
-  const amount = productAmount(input.product, input.planType);
+  const amount = iapOrderAmount(input.product, input.planType);
   const { error } = await supabase.from("payment_orders").insert({
     id: randomUUID(),
     order_id: orderId,
