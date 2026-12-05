@@ -30,7 +30,7 @@ import { agentQueueEnabled, cleanEstablishment, DEFAULT_POLL_AFTER_S, withStarti
  *            쓸 수 있는 계정은 ./access.ts 한 곳에서 판단한다 — 운영자, 또는 스위치 AGENT_OPEN_TO_ALL="1" 일 때 로그인 손님(서버 브라우저 대행만).
  *            연결하기 · 본인확인 정보 · 금고형 로그인 · 기기 브라우저 · 답할 때 로그인 저장은 스위치와 상관없이 운영자만(scope "operator")
  *   작업 서버의 거절   429 busy → '다른 작업이 돌고 있어요' · 429 daily_limit → '오늘은 더 시작할 수 없어요' · 409 owner_active → 그 작업에 다시 붙는다
- *   작업 서버로 가는 것   머리글 x-agent-key 와 { owner, planId, recipeId, vault, viewport, autonomy } 뿐. owner 는 가명, vault 는 '내 사업 정보' 칸만
+ *   작업 서버로 가는 것   머리글 x-agent-key 와 { owner, planId, recipeId, vault, viewport, autonomy, allowSave } 뿐. allowSave = 운영자인가(손님 false → 작업 서버가 금고 없이 돌린다 · 답에 saveOff:true 가 없으면 멈추고 503). owner 는 가명, vault 는 '내 사업 정보' 칸만
  *   자유 과제           { goal, startUrl?, recipeId?(참고 메모), planId? } 로 시작한다 — 작업 설명서가 없어도 된다. 시작 주소는 https 공개 주소만(lib/agent/run/net-guard.ts — 여기서도, 작업 서버에서도 본다).
  *                        작업 서버로 가는 것은 { owner, planId?, goal, startUrl?, recipeId?, vault, viewport }. 문 걸기 · 하루 상한은 같다
  *   단계(autonomy)       손님이 고른 '어디까지 알아서 할까요'를 POST /runs 에 { autonomy } 로 싣는다(작업 · 자유 과제 모두, 연결하기는 빼고).
@@ -284,6 +284,9 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps), ...(await runnerPermissions(identity!, deps)) };
   }
   if (device) send = { ...send, where: "device" };
+  // 로그인 저장 · 금고는 운영자만(./access.ts scope "operator") — 작업 서버가 그 실행 내내 지키도록 늘 싣는다(손님 = allowSave:false → 금고 없이 · saveLogin 무시)
+  const canSave = agentAccess(identity!.email, deps, "operator");
+  send = { ...send, allowSave: canSave };
   // 알림 받을 손님의 봉인된 표 — 작업 서버가 상태가 바뀔 때 POST /api/agent/runs/:id/event 로 돌려준다(계정 번호는 봉인 안에만)
   const muted = deps.roomMuted ? await deps.roomMuted(identity!.ownerHash, typeof send.planId === "string" ? send.planId : null).catch(() => false) : false;
   const notify = deps.noticeHandle && !muted ? await deps.noticeHandle(identity!.userId, pass.owner).catch(() => null) : null;
@@ -305,6 +308,8 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   const active = res?.status === 409 && res.json.reason === "owner_active";
   const runId = res?.status === 200 || res?.status === 201 || active ? res.json.runId : null;
   if (typeof runId !== "string" || !RUN_ID.test(runId)) return RUNNER_DOWN();
+  // 손님 실행인데 작업 서버가 저장 금지를 알아들었다고 답하지 않았다(allowSave 를 모르는 예전 작업 서버) — 저장이 열린 채 넘기지 않고 멈춘다
+  if (!canSave && res?.json.saveOff !== true) { await callRunner(pass.config, deps, `/runs/${encodeURIComponent(runId)}/stop`, { method: "POST" }).catch(() => null); return NOT_READY(); }
   await deps.onRunStarted?.(identity!, runId).catch(() => undefined);
   return { status: 200, body: { runId, live: await liveTicket(pass.config, runId, pass.owner) } };
 }

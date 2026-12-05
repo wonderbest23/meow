@@ -27,7 +27,7 @@ import { MemorySealedStore } from "../lib/agent/vault-sealed/store";
  * 5) 켜져도 작업 서버 열쇠 · 주소는 손님에게 가지 않고, 작업 서버에는 가명(owner)만 간다
  * 6) 이번에 열지 않는 것은 켜져도 운영자만: 연결하기 · 답할 때 로그인 저장 · 본인확인 정보 · 금고형 로그인 · 기기 브라우저 · 금고 접근 · 기록 · 연결 설정
  * 7) 정적 규칙: 서버 브라우저 문을 가진 파일은 운영자 판별을 직접 부르지 않고 access.ts 를 지난다 · 스위치 이름은 access.ts 한 곳에서만 읽는다 ·
- *    access.ts 를 가져다 쓰는 파일은 정해진 목록뿐(다른 기능이 이 스위치로 몰래 열리지 않게)
+ *    access.ts 를 가져다 쓰는 파일 · 스위치를 따르는 문(agentRemoteAvailable · agentRemoteStatus · talkRemoteAvailable)을 쓰는 파일은 정해진 목록뿐(다른 기능이 이 스위치로 몰래 열리지 않게)
  */
 const KEY = "k".repeat(40);
 const RUNNER = "https://runner.example";
@@ -42,7 +42,8 @@ const RECIPE = (planId: string) => ({ planId, recipeId: "biz-registration" });
 const GOAL = { goal: "네이버에서 가게 이름 찾아 줘", startUrl: "https://www.naver.com/" };
 
 type Call = { path: string; method: string; headers: Record<string, string>; body: Record<string, unknown> | null };
-function world(env: Record<string, string | undefined>, limit = 10) {
+/** echo: 작업 서버가 allowSave:false 를 알아듣는가(false = allowSave 를 모르는 예전 작업 서버) */
+function world(env: Record<string, string | undefined>, limit = 10, echo = true) {
   const calls: Call[] = [];
   const runs = new Map<string, { owner: string; stopped: boolean }>();
   const counts = new Map<string, number>();
@@ -56,7 +57,7 @@ function world(env: Record<string, string | undefined>, limit = 10) {
     const path = url.pathname.split("/").filter(Boolean);
     if (path[0] === "establishment") return reply(404, {});
     if (path[0] !== "runs") return reply(404, {});
-    if (path.length === 1 && method === "POST") { const runId = `run-${runs.size + 1}`; runs.set(runId, { owner: String(body?.owner), stopped: false }); return reply(200, { runId }); }
+    if (path.length === 1 && method === "POST") { const runId = `run-${runs.size + 1}`; runs.set(runId, { owner: String(body?.owner), stopped: false }); return reply(200, { runId, ...(echo && body?.allowSave === false ? { saveOff: true } : {}) }); }
     if (path.length === 1 && method === "GET") return reply(200, { runs: [...runs].filter(([, run]) => run.owner === headers["x-agent-owner"]).map(([id]) => ({ id, status: "needs_human" })) });
     const run = runs.get(path[1] ?? "");
     if (!run) return reply(404, {});
@@ -138,6 +139,15 @@ function walk(dir: string, out: string[] = []): string[] {
       const sent = JSON.stringify(call.body);
       assert.ok(!sent.includes(CUSTOMER.userId) && !sent.includes(CUSTOMER.email!) && !sent.includes(CUSTOMER.ownerHash), `작업 서버로 계정 정보: ${sent}`);
     }
+    // 손님 실행은 저장 금지 표시를 싣는다 — 작업 서버가 그 실행 내내 금고 없이 · saveLogin 무시(scripts/agent-guest-nosave.test.ts)
+    for (const call of w.calls.filter((item) => item.method === "POST" && item.path === "/runs")) assert.equal(call.body?.allowSave, false, "손님 실행은 allowSave:false");
+    // allowSave 를 모르는 예전 작업 서버 — 손님 실행을 저장이 열린 채 넘기지 않고 멈춘다
+    const old = world(ON, 10, false);
+    const refused = await startAgentRun(CUSTOMER, GOAL, old.deps);
+    assert.equal(refused.status, 503, "예전 작업 서버면 손님 실행은 준비 중");
+    assert.equal([...old.runs.values()][0]?.stopped, true, "이미 시작된 그 실행은 멈춘다");
+    assert.equal((await startAgentRun(OPERATOR, GOAL, old.deps)).status, 200, "운영자는 예전 작업 서버에서도 그대로");
+    assert.equal(old.calls.filter((item) => item.path === "/runs").at(-1)?.body?.allowSave, true, "운영자 실행은 allowSave:true");
     // 손님에게 가는 것 — 열쇠 · 작업 서버 https 주소 없음, 입장권은 그 작업 · 그 손님 것
     const told = JSON.stringify(started.body);
     assert.ok(!told.includes(KEY) && !told.includes(RUNNER), `손님에게 열쇠 · 주소: ${told}`);
@@ -253,6 +263,14 @@ function walk(dir: string, out: string[] = []): string[] {
     assert.match(uncomment(read("lib/agent/remote/active-runs.ts")), /!agentAccess\(identity\.email, deps\)/, "진행 중 목록이 agentAccess 를 지난다");
     assert.match(uncomment(read("lib/talk/server.ts")), /export const talkRemoteAvailable = \(identity: TalkIdentity\) => agentRemoteStatus\(identity, agentDeps\)\.remote;/, "대화의 start_work 판단 = agentRemoteStatus");
     assert.match(uncomment(read("lib/agent/connections-service.ts")), /agentRemoteStatus\(identity, deps, "operator"\)/, "연결하기 단추는 운영자 문");
+    // (마) 스위치를 따르는 문(agentRemoteAvailable · scope 없는 agentRemoteStatus · talkRemoteAvailable)을 쓰는 곳은 정해진 목록뿐 —
+    //     다른 기능(서류 · 결과물 · 전화 · 예약 · 기억 · 금고 …)이 이 함수로 문을 걸면 스위치를 켤 때 손님에게 같이 열린다. 운영자 일이면 scope "operator" 를 넘기세요
+    const REMOTE_USERS = new Set(["lib/agent/remote/service.ts", "app/api/agent/status/route.ts", "lib/talk/server.ts", "app/api/talk/route.ts", "app/api/talk/actions/route.ts", "lib/schedule/server.ts"]);
+    for (const file of code) {
+      const source = uncomment(read(file)).replace(/agentRemoteStatus\([^()]*,\s*"operator"\)/g, "");
+      // 가져오기 줄은 빼고 본다 — 운영자 문(scope "operator")만 가져다 쓰는 파일은 괜찮다. 남은 이름이 있으면(부르기 · 넘기기) 목록에 있어야 한다
+      if (/\b(agentRemoteAvailable|agentRemoteStatus|talkRemoteAvailable)\b/.test(source.replace(/^import[\s\S]*?from\s+["'][^"']+["'];?$/gm, ""))) assert.ok(REMOTE_USERS.has(file), `${file}: 스위치(AGENT_OPEN_TO_ALL)를 따르는 문을 새로 쓴다 — 손님에게 여는 범위가 넓어진다. 운영자 일이면 agentRemoteStatus(identity, deps, "operator"), 정말 손님에게 열 일이면 이 목록과 시험을 같이 고치세요`);
+    }
     // 본인확인 정보 네 함수는 운영자 문
     for (const name of ["agentIdentitySaved", "readAgentIdentity", "saveAgentIdentity", "removeAgentIdentity"]) {
       const start = service.indexOf(`export async function ${name}`);
