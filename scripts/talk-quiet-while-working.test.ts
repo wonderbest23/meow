@@ -8,7 +8,8 @@ import type { TalkHistoryTurn } from "../lib/talk/protocol";
  *   참고 앱 실측: 손님 말풍선만 쌓이고 답은 없다 — 진행은 머리줄 한 줄과 점 셋, 결과는 처음 일의 결과 한 번).
  *   #704 는 start_work 도구 안의 문지기라 모델이 도구 없이 말로 답하면 못 막았다 — 그래서 AI 를 부르기 전에 서버가 판단한다.
  *   실제 AI 0 · 작업 서버 0(가짜 조회).
- *   1) 끝나지 않은 일 + 그 일을 시작시킨 말과 같은 말(공백 · 문장부호 차이 무시) + 작업 서버가 그 일이 이 손님 것이고 돌고(또는 막 끝나 결과가 오는 중) 있다 → 조용한 차례
+ *   1) 끝나지 않은 일 + 그 일을 시작시킨 말과 같은 말(공백 · 문장부호 차이 무시) + 작업 서버가 그 일이 이 손님 것이고 실제로 돌고(running) 있다 → 조용한 차례
+ *      승인 · 선택 기다림(needs_human) · 이미 끝난 일 · 시작시킨 말이 아주 짧은 답류(QUIET_MIN_CHARS 이하)는 AI 로 보낸다(#709 대조)
  *   2) 다른 말('그만해 줘' · 새 부탁 · 질문), 더 앞의 같은 말('네'), 그 일을 시작시키지 않은 말 → AI 가 답한다
  *   3) 작업 서버가 모르는 일(남의 일 · 없는 번호) · 조회 실패 · 화면이 일 번호를 안 보냄 · 결과 차례 · 첨부 → AI 가 답한다
  *   4) '그 일을 시작시킨 말'은 대화 기록에서 끝나지 않은 일 줄(화면이 적는 같은 표시 — lib/talk/storage.ts) 바로 앞의 손님 말이다
@@ -44,8 +45,30 @@ async function main() {
     for (const again of [ASK, `  ${ASK}  `, "예스24에서 요즘 제일 잘 팔리는 책 1위가 뭔지 알려 줘!", "예스24에서, 요즘 제일 잘 팔리는 책 1위가 뭔지 알려줘?"]) {
       assert.equal(await quietRepeat!(turn(again), running({ "run-mine": "running" })), true, `조용히: ${again}`);
     }
-    assert.equal(await quietRepeat!(turn(ASK), running({ "run-mine": "needs_human" })), true, "사람 차례(승인 기다림)도 도는 중");
-    assert.equal(await quietRepeat!(turn(ASK), running({ "run-mine": "done" })), true, "막 끝나 결과가 오는 중이어도 조용히(결과는 일 지킴이가 한 번 가져온다)");
+  });
+
+  await rule("1-1) 승인 · 선택 기다림(needs_human)이면 AI 로 보낸다 — 손님 답이 삼켜져 일이 승인에 묶이지 않게", async () => {
+    assert.equal(typeof quietRepeat, "function");
+    assert.equal(await quietRepeat!(turn(ASK), running({ "run-mine": "needs_human" })), false, "승인 · 선택 기다림은 조용히 끝내지 않는다");
+  });
+
+  await rule("1-2) 이미 끝난 일(done · failed · stopped)이면 AI 로 보낸다 — 결과가 화면에 안 닿았을 때 다시 부탁하면 답이 있다", async () => {
+    assert.equal(typeof quietRepeat, "function");
+    for (const end of ["done", "failed", "stopped"]) assert.equal(await quietRepeat!(turn(ASK), running({ "run-mine": end })), false, `끝난 일(${end})은 조용히 끝내지 않는다`);
+  });
+
+  await rule("1-3) 시작시킨 말이 아주 짧으면(답류 '네' · '1번' · '응') 조용한 판정에서 뺀다 — 기준 글자 수는 상수 한 곳", async () => {
+    assert.equal(typeof quietRepeat, "function");
+    const min = (work as Record<string, unknown>).QUIET_MIN_CHARS;
+    assert.equal(typeof min, "number", "lib/talk/work-active.ts 에 QUIET_MIN_CHARS 가 있다");
+    for (const short of ["네", "1번", "응!", "해 줘"]) {
+      const shortHistory = talkHistory([
+        { id: "u1", role: "user", text: short, at: 1 },
+        { id: "a1", role: "assistant", text: "네, 맡을게요.", at: 2, cards: [{ kind: "work", id: "c1", title: "확인", line: "여는 중", goal: ASK, runId: "run-mine", at: 2 }] },
+      ] as never);
+      assert.equal(await quietRepeat!({ message: short, history: shortHistory, runId: "run-mine" }, running({ "run-mine": "running" })), false, `짧은 말 '${short}'은 AI 가 답한다`);
+    }
+    assert.ok(ASK.replace(/[\s\p{P}\p{S}]/gu, "").length > (min as number), "보통 부탁은 기준보다 길다");
   });
 
   await rule("2) 다른 말 · 더 앞의 같은 말 · 시작시키지 않은 말은 AI 가 답한다", async () => {
