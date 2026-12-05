@@ -1179,7 +1179,7 @@ try {
             title: rgb(getComputedStyle(card.querySelector("strong")).color), titleWeight: Number(getComputedStyle(card.querySelector("strong")).fontWeight),
             site: rgb(getComputedStyle(card.querySelector("[data-agent-approval-site]")).color), label: rgb(getComputedStyle(card.querySelector("dt")).color), value: rgb(getComputedStyle(card.querySelector("dd")).color),
             thumb: thumb ? { w: thumb.getBoundingClientRect().width, h: thumb.getBoundingClientRect().height, border: getComputedStyle(thumb).borderTopWidth } : null,
-            no: look(no), yes: look(yes), text: card.textContent || "",
+            no: look(no), yes: look(yes), text: card.textContent || "", thumbBlur: /blur\(/.test(getComputedStyle(card.querySelector("[data-agent-approval-thumb]") ?? card).filter),
             question: next && next.hasAttribute("data-agent-approval-question") && !card.contains(next) ? { size: getComputedStyle(next).fontSize, color: rgb(getComputedStyle(next).color) } : null };
         };
         const ai = document.querySelector("[data-talk-message=assistant] p");
@@ -1233,8 +1233,8 @@ try {
           want(card.no.radius >= 22 && card.yes.radius >= 22, `${name}: 단추가 알약이 아니에요(모서리 ${card.no.radius}/${card.yes.radius}px)`);
           want(card.no.opacity === "1" && card.yes.opacity === "1", `${name}: 단추가 흐려요(opacity ${card.no.opacity} · ${card.yes.opacity})`);
           want(!/답 기다리는 중|승인 기다리는 중|화면 보기/.test(card.text), `${name}: 상태 알약 · [화면 보기]가 있어요`);
-          // 끝 줄 '상태'는 답하기 전에만 — 답한 카드는 입력한 값만(실측 표 answeredCard.statusPair)
-          want(/상태보내기 전 대기 중 \(아직 보내지 않았어요\)/.test(card.text) === (name === "답 기다릴 때" || APPROVAL_AFTER.answeredCard.statusPair), `${name}: 끝 줄 '상태' ${name === "답 기다릴 때" ? "가 없어요" : "가 답한 뒤에도 남아 있어요"}`);
+          // 끝 줄 '상태' — 답 기다릴 때 · 거절한 뒤(12-9-b doc10/12-9/pairs.statusPairAfterDecline)에는 있다. 승인한 카드는 아래에서 따로 본다
+          want(/상태보내기 전 대기 중 \(아직 보내지 않았어요\)/.test(card.text) === (name === "답 기다릴 때" || mvApproval("doc10/12-9/pairs.statusPairAfterDecline") === "있음"), `${name}: 끝 줄 '상태'가 실측과 달라요`);
           want(card.question && measured.ai && card.question.size === measured.ai.size && card.question.color === measured.ai.color, `${name}: 질문이 카드 다음 말풍선(AI 답 모양)이 아니에요 — ${JSON.stringify(card.question)}`);
         }
         const { waiting, answered } = measured;
@@ -1244,8 +1244,8 @@ try {
         want(!waiting.no.disabled && !waiting.yes.disabled, "답 기다릴 때: 단추가 눌려야 해요");
         want(answered.bg === "rgb(244,244,244)", `답한 뒤: 카드 바탕 ${answered.bg} ≠ #F4F4F4`);
         want(answered.no.disabled && answered.yes.disabled, "답한 뒤: 두 단추 모두 못 눌러야 해요");
-        want(answered.no.bg === "rgb(249,249,249)" && answered.no.color === "rgb(232,135,137)" && answered.no.text.startsWith("✓"), `답한 뒤 고른 [취소] ${JSON.stringify(answered.no)} ≠ #F9F9F9 · ✓ · #E88789`);
-        want(answered.yes.bg === "rgb(122,122,122)" && answered.yes.color === "rgb(249,249,249)", `답한 뒤 안 고른 단추 ${JSON.stringify(answered.yes)} ≠ #7A7A7A · #F9F9F9`);
+        want(answered.no.bg === hexRgb(mvApproval("doc09/5-1/answeredChosen.background")) && answered.no.color === hexRgb(mvApproval("doc09/5-1/answeredChosen.color")) && answered.no.text.startsWith("✓"), `답한 뒤 고른 [취소] ${JSON.stringify(answered.no)} ≠ 실측 · ✓`);
+        want(answered.yes.bg === hexRgb(mvApproval("doc09/5-1/answeredOther.background")) && answered.yes.color === hexRgb(mvApproval("doc09/5-1/answeredOther.color")), `답한 뒤 안 고른 단추 ${JSON.stringify(answered.yes)} ≠ 실측`);
         /* 승인(실행)을 고른 뒤 — 명세 10 §12-25-b: 실행 단추 '✓ 보내기' #7A7A7A · 흰 글, [취소]는 흰 바탕 · 빨간 글 그대로(못 누름). 색은 고른 쪽이 아니라 단추 역할로 */
         const approved = measured.approved, M = APPROVAL_AFTER;
         if (!approved) violations.push(`${at} · 검사 못 함: 승인한 카드(approval-approved)가 없어요`);
@@ -1255,10 +1255,11 @@ try {
           want(approved.no.bg === hexRgb(M.answeredCard.noKept.background) && approved.no.color === hexRgb(M.answeredCard.noKept.color) && !approved.no.text.startsWith("✓"), `승인한 뒤 안 고른 [취소] ${JSON.stringify(approved.no)} ≠ 실측 ${JSON.stringify(M.answeredCard.noKept)}`);
           want(!/대기 중/.test(approved.text), "승인한 뒤: 카드에 '상태 · 대기 중' 줄이 남아 있어요");
         }
-        const flow = measured.approvedFlow, typing = MEASURED.typing;
+        const flow = measured.approvedFlow, typing = { width: MEASURED.typing.width, height: mvApproval("doc10/12-25/dots.height") };
         want(/^네, 바로 [가-힣]+게요!$/.test(flow.ack) && flow.dots, `승인 뒤 AI 한 줄 '${flow.ack}' · 점 셋 ${flow.dots}`);
         want(flow.gap !== null && Math.abs(flow.gap - M.dots.gapFromAck) <= 0.5, `승인 뒤 AI 한 줄 → 점 셋 ${flow.gap}px ≠ 실측 ${M.dots.gapFromAck}`);
-        want(flow.dotsBox && flow.dotsBox.w === typing.width && flow.dotsBox.h === typing.height, `점 셋 말풍선 ${JSON.stringify(flow.dotsBox)} ≠ ${typing.width}×${typing.height}`);
+        want(flow.dotsBox && flow.dotsBox.w === typing.width && flow.dotsBox.h === typing.height, `승인 뒤 점 셋 말풍선 ${JSON.stringify(flow.dotsBox)} ≠ 실측 ${typing.width}×${typing.height}(12-25-b)`);
+        want(measured.approved?.thumbBlur, `승인한 카드의 썸네일이 흐린 빈 틀이 아니에요(${mvApproval("doc10/12-25/thumbnail.afterTap")})`);
         want(flow.bubbles === M.result.bubbles && flow.paragraphs === M.result.paragraphs, `결과 말풍선 ${flow.bubbles}개 · 문단 ${flow.paragraphs} ≠ 실측 ${M.result.bubbles}개 · ${M.result.paragraphs}문단`);
         const C = M.codeChip;
         want(flow.code && new RegExp(C.fontFamily).test(flow.code.family) && flow.code.bg === hexRgb(C.background) && flow.code.radius === `${C.radius}px` && Math.abs(flow.code.height - C.height) <= 0.5 && flow.code.padX === `${C.padX}px` && flow.code.size === `${C.fontSize}px` && flow.code.right <= width, `결과 말풍선의 코드 칸 ${JSON.stringify(flow.code)} ≠ 실측 ${JSON.stringify({ bg: C.background, radius: C.radius, height: C.height, padX: C.padX, size: C.fontSize })}`);

@@ -1,6 +1,6 @@
 import type { RunState } from "../agent/run/types";
 import { afterServerBlocked, routeFacts, routeOrDefault, routeSay } from "../agent/site-routes";
-import { approvalDone } from "../agent/run/approval";
+import { approvalDone, approvalPressed } from "../agent/run/approval";
 import { compareCard } from "./compare";
 import { BUBBLE_INNER_GAP } from "./stream-events";
 import type { TalkCard } from "./protocol";
@@ -70,7 +70,8 @@ function submitEcho(result: WorkReportRun["result"]): { lines: string[]; say: st
   const url = flat(result?.url, 200), checked = result?.checked === true && entered.length > 0, done = approvalDone(verb || undefined);
   const chips = entered.map((pair) => `\`${pair.name}: ${pair.value}\``).join(", ");
   const at = url ? ` \`${url}\`` : "";
-  const first = checked ? `${done}${at} 응답에 입력하신 값 그대로 잘 들어갔어요.` : `${done}${url ? `${at} 화면까지 열렸어요.` : ""}`;
+  // '제출 완료했어요!'는 응답이 값을 되풀이해 성공이 확인됐을 때만. 아니면 누른 것만 말한다(실측 없음 — registry doc10/12-25/result.unconfirmedFirst)
+  const first = checked ? `${done}${at} 응답에 입력하신 값 그대로 잘 들어갔어요.` : `${approvalPressed(verb || undefined)}${url ? `${at} 화면까지 열렸어요.` : ""}`;
   const second = checked ? `${chips} 로 확인됐고, 브라우저는 닫아 두었습니다.` : entered.length ? `응답에서 읽은 값은 ${chips} 이고, 브라우저는 닫아 두었습니다.` : "응답에서 입력한 값은 확인하지 못했고, 브라우저는 닫아 두었습니다.";
   const lines = [
     ...(url ? [`결과 주소: ${url}`] : []),
@@ -78,7 +79,10 @@ function submitEcho(result: WorkReportRun["result"]): { lines: string[]; say: st
     `승인한 값과 같음: ${checked ? "예" : "확인 못 함"}`,
     "브라우저: 닫음",
   ];
-  return { lines, say: `${first}${BUBBLE_INNER_GAP}${second}` };
+  // 접수 번호 같은 결과 값은 잃지 않는다 — 있을 때만 한 문단 더(엔진 요약은 위 자료 줄 '요약:'에 남는다)
+  const label = flat(result?.label, 40), value = flat(result?.value, 120);
+  const receipt = value ? `${label || "결과"}: \`${value}\`` : "";
+  return { lines, say: `${first}${BUBBLE_INNER_GAP}${second}${receipt ? `${BUBBLE_INNER_GAP}${receipt}` : ""}` };
 }
 
 /** 막혀서 끝난 일의 결과 차례 — 막혔다는 한 줄 + 다음 길 하나(손님이 할 일은 한 가지). 사이트 이름 · 길 · 조건은 표에서, 화면 글은 쓰지 않는다 */

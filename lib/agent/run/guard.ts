@@ -162,26 +162,35 @@ export function pressTier(el: ScreenElement | null | undefined, reason: HumanRea
   return sitePolicy(url).pressAfterApproval ? "press" : "hand";
 }
 
-/** 돈이 움직이는 버튼 — 승인해도 늘 손님 손으로(결제 · 구매 · 주문 · 송금 · 이체 · 구독) */
-const MONEY_BUTTON = new RegExp(`${PAYMENT_BUTTON.source}|주문|구독|정기\\s*결제|subscribe|subscription|order\\b`, "i");
-/** 본인인증 · 인증번호 · 비밀번호가 섞인 버튼 — 손님 본인만 */
-const APPROVED_IDENTITY = /인증|본인\s*확인|비밀\s*번호|otp|password|verify|verification/i;
-/** 계정을 없애거나 서명하는 버튼 — 제출형이 아니다(되돌릴 수 없음) */
-const DESTROY_BUTTON = /탈퇴|해지|서명|발행|delete\s+account|close\s+account|unsubscribe|sign\b/i;
-/** 제출형 버튼 — 제출 · 신청 · 등록 · 접수 · 보내기 와 비슷한 것 */
-const SUBMIT_KIND = /제출|신청|등록|접수|보내기|전송|발송|submit|apply|register|send\b/i;
+/*
+ * 승인 뒤 엔진이 눌러도 되는 버튼 — 허용 목록 구조(막는 낱말을 늘려 가는 구조가 아니다).
+ * 버튼 글이 제출형 낱말(SUBMIT_ALLOW)에 걸리고, 막는 낱말(APPROVED_BLOCK — 돈 · 지우기 · 본인확인 · 예약 · 구독 · 서명)이 하나도 없을 때만 press.
+ * 그 밖(이름 모를 버튼 · '확인' · '다음' · 빈 글자 포함)은 모두 hand.
+ */
+const SUBMIT_ALLOW = /제출|신청|등록|접수|보내기|전송|submit|apply|register|send\b/i;
+const APPROVED_BLOCK = new RegExp([
+  // 돈 — 결제 · 구매 · 주문 · 송금 · 이체 · 충전 · 후원 · 기부 · 정기(구독)
+  "결제|납부|송금|이체|입금|출금|구매|주문|구독|정기|후원|기부|충전|환전|대출|pay|purchase|checkout|buy|order|transfer|wire|money|donat|top\\s*-?\\s*up|recharge|subscri|deposit|withdraw|charge|billing",
+  // 지우기 · 계정 없애기
+  "삭제|탈퇴|해지|지우|폐기|delete|remove|erase|close\\s+account|cancel\\s+account|deactivat|unsubscribe",
+  // 본인확인 · 인증번호 · 비밀번호
+  "인증|본인|실명|비밀\\s*번호|주민|otp|password|verif|identity",
+  // 예약 · 예매
+  "예약|예매|book|reserv",
+  // 서명 · 발행
+  "서명|발행|sign\\b",
+].join("|"), "i");
 
 /**
  * 승인 카드에서 손님이 실행을 고른 뒤 누가 누르는가(2026-12-05 사장님 '제출은 AI가 직접 눌러, 결제만 손님이').
- *   press — 손님이 카드에서 값을 보고 [제출]을 눌렀으므로 엔진이 그 버튼 하나를 누른다. 누르기 직전에 칸 값이 승인한 값과 같은지 다시 본다(runner.ts pressApproved).
- *   hand  — 돈은 손님 손으로만: 결제 · 구매 · 주문 · 송금 · 이체 · 구독, 그리고 본인인증 · 인증번호 · 비밀번호 · 탈퇴 · 서명, 이름 모를 버튼은 화면을 넘긴다.
- *           '결제하고 제출'처럼 둘 다 걸리면 돈 쪽이 이긴다. 정부 사이트(site-policy pressAfterApproval false)는 예전처럼 손님이.
+ *   press — 손님이 카드에서 값을 보고 [제출]을 눌렀으므로 엔진이 그 버튼 하나를 누른다. 누르기 직전에 모든 칸의 지문이 승인할 때와 같은지 다시 본다(runner.ts pressApproved).
+ *   hand  — 돈은 손님 손으로만. 허용 목록에 없거나 막는 낱말이 하나라도 있으면('결제하고 제출' · 'Send money' · '예약 확정' · '실명 확인 후 신청') 화면을 넘긴다.
+ *           정부 사이트(site-policy pressAfterApproval false)는 예전처럼 손님이.
  */
 export function approvedPressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string): PressTier {
   if (!el || reason !== "submit") return "hand";
-  const label = el.label;
-  if (MONEY_BUTTON.test(label) || APPROVED_IDENTITY.test(label) || DESTROY_BUTTON.test(label)) return "hand";
-  if (!SUBMIT_KIND.test(label) && !FINAL_BUTTON.test(label) && !ACT_BUTTON.test(label)) return "hand";
+  const label = el.label.replace(/\s+/g, " ").trim();
+  if (!SUBMIT_ALLOW.test(label) || APPROVED_BLOCK.test(label)) return "hand";
   return sitePolicy(url).pressAfterApproval ? "press" : "hand";
 }
 

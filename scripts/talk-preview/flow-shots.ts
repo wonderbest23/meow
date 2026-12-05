@@ -4,6 +4,9 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import puppeteer from "puppeteer-core";
+import { mv } from "../../lib/measured/index.mjs";
+/** 실측 표의 #RRGGBB → getComputedStyle 꼴 rgb(r, g, b) */
+const rgbOf = (id: string) => { const n = parseInt(String(mv(id)).slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
 import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
 
 /*
@@ -133,7 +136,7 @@ async function main() {
     assert.match(look.text, /예약자테스트 손님/, "이름–값"); assert.match(look.text, /상태보내기 전 대기 중/, "상태 줄");
     assert.match(look.site, /\/free\/hongdae$/, `사이트 주소 한 줄 — ${look.site}`);
     assert.ok(look.thumb, "그 순간의 서버 화면 썸네일");
-    assert.ok(look.noLeft && look.yes[0] === "rgb(0, 0, 0)" && look.yes[1] === "rgb(255, 255, 255)" && Number(look.yes[2]) >= 700 && look.no[0] === "rgb(244, 244, 244)" && look.no[1] === "rgb(219, 26, 29)" && Number(look.no[2]) === 400 && look.height === 44, JSON.stringify(look));
+    assert.ok(look.noLeft && look.yes[0] === rgbOf("doc09/5-1/runButton.background") && look.yes[1] === rgbOf("doc09/5-1/runButton.color") && Number(look.yes[2]) >= 700 && look.no[0] === rgbOf("doc09/5-1/rejectButton.background") && look.no[1] === rgbOf("doc09/5-1/rejectButton.color") && Number(look.no[2]) === 400 && look.height === 44, JSON.stringify(look));
     assert.ok(look.right <= W, `375px 안 — 오른쪽 끝 ${look.right}`);
     await shot("4-1-승인-대기");
     await page.evaluate(() => { const all = document.querySelectorAll<HTMLElement>("[data-agent-approval] [data-agent-answer=approve]"); all[all.length - 1].click(); });
@@ -156,14 +159,14 @@ async function main() {
       return card && buttons.length === 2 && buttons.every((button) => button.disabled) && /보내 주세요/.test(mine) ? { chosen: buttons.find((button) => button.hasAttribute("data-chosen"))?.textContent ?? "", bg: getComputedStyle(card).backgroundColor, other: getComputedStyle(buttons[0]).backgroundColor, mine, question: card.nextElementSibling?.textContent ?? "", text: card.textContent ?? "" } : null;
     }), 10_000);
     console.log("  답한 뒤:", JSON.stringify(answered));
-    assert.equal(answered.chosen, "✓ 보내기"); assert.equal(answered.bg, "rgb(244, 244, 244)", "답한 카드는 #F4F4F4"); assert.equal(answered.other, "rgb(255, 255, 255)", "안 고른 [취소]는 흰 바탕(명세 10 §12-25-b)");
+    assert.equal(answered.chosen, "✓ 보내기"); assert.equal(answered.bg, rgbOf("doc10/12-25/cardAfterTap.background"), "답한 카드 바탕(12-25-b)"); assert.equal(answered.other, rgbOf("doc10/12-25/unchosenButton.background"), "안 고른 [취소] 바탕(12-25-b)");
     // 명세 10 §12-25 — 손님 말 '입력한 내용 그대로 …' · AI 한 줄 '네, 바로 보낼게요!' · 점 셋 · 머리줄 '생각 중…'(엔진이 직접 누르는 버튼일 때)
     assert.match(answered.mine, /^입력한 내용 그대로 보내 주세요\.$/, `승인 뒤 손님 말 — ${answered.mine}`);
     assert.ok(!/대기 중/.test(answered.text), `답한 카드에 '상태 · 대기 중' 줄이 없다(실측 12-25-b) — ${answered.text}`);
     const ack = await ackSeen;
     console.log("  승인 뒤:", JSON.stringify(ack));
     assert.ok(ack, "승인 뒤 AI 한 줄 + 점 셋을 봤다(가짜 가게를 늦춰 둠)");
-    assert.equal(ack.text, "네, 바로 보낼게요!"); assert.equal(ack.status, "생각 중…"); assert.ok(Math.abs(ack.gap - 12) <= 0.5, `AI 한 줄 → 점 셋 ${ack.gap}px ≠ 12(실측 12-25-b)`);
+    assert.equal(ack.text, "네, 바로 보낼게요!"); assert.equal(ack.status, "생각 중…"); assert.ok(Math.abs(ack.gap - mv("doc10/12-25/dots.gapFromAck")) <= 0.5, `AI 한 줄 → 점 셋 ${ack.gap}px ≠ 실측(12-25-b)`);
     await end(); await shot("4-1-승인-답한뒤");
     // 확인한 결과는 AI 를 부르지 않는 코드의 말(가짜 AI 꼬리표 없음) — '브라우저는 닫아 두었습니다'로 끝나는 말풍선을 기다린다
     await until("승인 뒤 결과 말풍선", async () => ((await aiTexts()).some((text) => /브라우저는 닫아 두었습니다\.$/.test(text)) && !(await page.$("[data-talk-activity]")) ? true : null), 60_000);

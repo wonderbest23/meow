@@ -78,6 +78,32 @@ export const approvalAck = (name: string | undefined): string => `네, 바로 ${
  */
 const DONE_WORDS: Record<string, string> = { 제출: "제출 완료했어요!", 보내기: "보냈어요!", 열기: "열었어요!", 누르기: "눌렀어요!", 채우기: "채웠어요!", 걸기: "걸었어요!" };
 export const approvalDone = (name: string | undefined): string => { const words = approvalVerb(name); return DONE_WORDS[words.verb] ?? `${words.verb}했어요!`; };
+/** 응답으로 성공을 확인하지 못했을 때의 첫마디 — 누른 것만 말한다(실측 없음 — registry doc10/12-25/result.unconfirmedFirst) */
+export const approvalPressed = (name: string | undefined): string => `${approvalVerb(name).verb} 버튼을 눌렀어요.`;
+
+/**
+ * 모든 칸의 지문 — 승인 카드를 열 때와 엔진이 누르기 직전에 견준다(runner.ts). 보이는 이름–값 목록(approvalPairs: 5칸 · 40자 · 민감한 칸 뺌)과 따로,
+ * input · select · textarea · 체크 칸 · 동그라미 모두를 개수 · 길이 제한 없이 넣는다. 값 자체는 어디에도 남기지 않고 해시만 돌려준다.
+ */
+export function formFingerprint(elements: readonly ScreenElement[] | undefined): string {
+  let a = 0x811c9dc5, b = 0x9e3779b9;
+  const eat = (text: string) => {
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      a = Math.imul(a ^ code, 0x01000193) >>> 0;
+      b = Math.imul(b ^ code, 0x85ebca6b) >>> 0; b = (b ^ (b >>> 13)) >>> 0;
+    }
+  };
+  let count = 0;
+  for (const el of elements ?? []) {
+    if (!["input", "textarea", "select"].includes(el.kind) || el.submit) continue;
+    const type = (el.inputType ?? "").toLowerCase();
+    if (["submit", "button", "image", "reset"].includes(type)) continue;
+    count++;
+    eat(`\u0001${el.kind}\u0002${type}\u0002${el.name ?? ""}\u0002${el.label}\u0002${el.value ?? ""}\u0002${el.checked === true ? 1 : el.checked === false ? 0 : ""}`);
+  }
+  return `f1:${count}:${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
+}
 
 /** 결과 주소 — 전체 주소(https:// 포함 · 실측 12-25-c). 물음표 · # 뒤는 손님 정보가 섞일 수 있어 버린다(엔진이 끝난 화면 주소에서 만든다) */
 export function resultUrl(url: string): string | undefined {

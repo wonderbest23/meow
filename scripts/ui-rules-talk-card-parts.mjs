@@ -12,17 +12,19 @@ import { mv } from "../lib/measured/index.mjs";
  * 그리고: 단추에 그라데이션 바탕이 없다 · '사업계획서 만들기' 카드는 승인 카드 모양(흰 r28 · [취소] 왼쪽 · 끝 줄 '상태' · 질문은 다음 말풍선) · 칩 사이 8 · 375 · 412px 가로 넘침 없음.
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
  */
+/** 실측 표의 #RRGGBB → 화면에서 잰 rgb(r,g,b) 꼴 */
+const rgbOf = (id) => { const n = parseInt(String(mv(id)).slice(1), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 잰 단추 모양 — 이름: 맞는지 보는 함수 */
 const PROFILES = {
-  "승인 카드 실행": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 44 && b.pill,
-  "승인 카드 거절": (b) => b.bg === "rgb(244,244,244)" && b.color === "rgb(219,26,29)" && b.weight === 400 && b.height === 44 && b.pill,
-  /* 답한 뒤 — 색은 단추 역할로(명세 10 §12-25 · 09 §5-1): 실행은 고르든 안 고르든 #7A7A7A, [취소]는 골랐으면 #F9F9F9 · ✓, 안 골랐으면 흰 바탕 · #DB1A1D */
-  "승인 카드 답한 뒤 고른 [취소]": (b) => b.bg === "rgb(249,249,249)" && b.height === mv("doc09/5-1/buttons.height") && b.pill && b.text.startsWith("✓"),
-  "승인 카드 답한 뒤 실행": (b) => b.bg === "rgb(122,122,122)" && b.color === "rgb(249,249,249)" && b.height === mv("doc09/5-1/buttons.height") && b.pill,
-  "승인 카드 답한 뒤 고른 실행": (b) => b.bg === "rgb(122,122,122)" && b.color === "rgb(255,255,255)" && b.height === mv("doc09/5-1/buttons.height") && b.pill && b.text.startsWith("✓"),
-  "승인 카드 답한 뒤 안 고른 [취소]": (b) => b.bg === "rgb(255,255,255)" && b.color === "rgb(219,26,29)" && b.weight === mv("doc09/3/rejectButton.weight") && b.height === mv("doc09/5-1/buttons.height") && b.pill && !b.text.startsWith("✓"),
+  /* 승인 카드 단추 — 색 · 높이 · 굵기는 실측 표(lib/measured/registry.json)에서 읽는다 */
+  "승인 카드 실행": (b) => b.bg === rgbOf("doc09/5-1/runButton.background") && b.color === rgbOf("doc09/5-1/runButton.color") && b.weight >= 700 && b.height === mv("doc09/5-1/buttons.height") && b.pill,
+  "승인 카드 거절": (b) => b.bg === rgbOf("doc09/5-1/rejectButton.background") && b.color === rgbOf("doc09/5-1/rejectButton.color") && b.weight === mv("doc09/3/rejectButton.weight") && b.height === mv("doc09/5-1/buttons.height") && b.pill,
+  /* 답한 뒤 — 색은 단추 역할로(명세 10 §12-25 · 09 §5-1): 실행은 고르든 안 고르든 #7A7A7A · #F9F9F9, [취소]는 골랐으면 #F9F9F9 · ✓, 안 골랐으면 흰 바탕 · #DB1A1D */
+  "승인 카드 답한 뒤 고른 [취소]": (b) => b.bg === rgbOf("doc09/5-1/answeredChosen.background") && b.height === mv("doc09/5-1/buttons.height") && b.pill && b.text.startsWith("✓"),
+  "승인 카드 답한 뒤 실행": (b) => b.bg === rgbOf("doc10/12-25/chosenButton.background") && b.color === rgbOf("doc10/12-25/chosenButton.text") && b.height === mv("doc09/5-1/buttons.height") && b.pill,
+  "승인 카드 답한 뒤 안 고른 [취소]": (b) => b.bg === rgbOf("doc10/12-25/unchosenButton.background") && b.color === rgbOf("doc10/12-25/unchosenButton.text") && b.weight === mv("doc09/3/rejectButton.weight") && b.height === mv("doc09/5-1/buttons.height") && b.pill && !b.text.startsWith("✓"),
   "서버 브라우저 카드 [열기]": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 42 && b.size === "16px" && b.pill,
   "선택지 줄": (b) => b.choiceRow && b.height >= 40 && b.radius === 14 && b.size === "16px",
   "만료 알약 안 [다시 열기]": (b) => b.inExpired && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.weight >= 700 && b.size === "16px",

@@ -35,9 +35,9 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
   const [sent, setSent] = useState<ApprovalChoice | null>(null);
   const [why, setWhy] = useState("");
   const chosen = given ?? sent;
-  // '상태 · ○○ 전 대기 중' 줄은 답하기 전에만 — 답한 카드는 입력한 값만 남는다(실측 12-25-b · registry doc10/12-25/pairs.statusPair)
+  // '상태 · ○○ 전 대기 중' 줄 — 승인한 카드에는 없고(12-25 · registry doc10/12-25/pairs.statusPair), 거절한 카드에는 남는다(12-9-b · doc10/12-9/pairs.statusPairAfterDecline)
   const pairs = cleanApprovalPairs(view.pairs);
-  const rows = chosen ? pairs : [...pairs, approvalStatusPair(view.verb)];
+  const rows = chosen === "approve" ? pairs : [...pairs, approvalStatusPair(view.verb)];
 
   async function answer(choice: ApprovalChoice) {
     if (chosen || !onAnswer) return;
@@ -57,7 +57,8 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
       {view.site && <p className={styles.site} data-agent-approval-site="">{view.site}</p>}
       <div className={styles.body}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {view.thumb && <img className={styles.thumb} src={view.thumb} alt="입력된 화면" width={94} height={94} draggable={false} data-agent-approval-thumb="" />}
+        {/* 답한 뒤 썸네일은 흐린 빈 틀(12-25-b · c — registry doc10/12-25/thumbnail.afterTap) */}
+        {view.thumb && <img className={styles.thumb} src={view.thumb} alt={chosen ? "" : "입력된 화면"} width={94} height={94} draggable={false} data-agent-approval-thumb="" data-agent-approval-thumb-blurred={chosen ? "" : undefined} />}
         <dl className={styles.pairs} data-agent-approval-pairs="">
           {rows.map((row) => <div key={row.name}><dt>{row.name}</dt><dd>{row.value}</dd></div>)}
         </dl>
