@@ -14,7 +14,7 @@ import { applyHomepageCopy, fitHomepageSalesMode, homepageFillPrompt, homepageKn
 import { homepageSalesMode, specificIndustryLabel } from "../../../../../../lib/plan-builder/business-launch";
 import { applyContactMethod, DEFAULT_CONTACT } from "../../../../../../lib/landing/contact-method";
 import { recordAiFill } from "../../../../../../lib/landing/ai-fill-usage";
-import { reserveDailyUsage } from "../../../../../../lib/daily-usage";
+import { reserveDailyUsage, withDailySlot } from "../../../../../../lib/daily-usage";
 import { HOMEPAGE_AI_FILL_DAILY_LIMIT } from "../../../../../../lib/payments/domain";
 
 export const runtime = "nodejs";
@@ -24,7 +24,7 @@ export const runtime = "nodejs";
  *
  * 홈페이지는 무료다(2026-12-05). 처음 만들 때 한 번 자동으로 돌고, '계획서로 다시 채우기'로 더 쓸 수 있다 —
  * 손님 한 사람당 하루(한국 시간) HOMEPAGE_AI_FILL_DAILY_LIMIT 번까지(모든 사업 합쳐서). AI 를 부르기 전에 자리를 먼저 잡고
- * (reserveDailyUsage — DB 한 문장이라 동시에 와도 넘지 않는다), 실패한 호출은 자리를 돌려준다.
+ * (reserveDailyUsage — DB 한 문장이라 동시에 와도 넘지 않는다). AI 를 부르기 전에 끝난 경우만 자리를 돌려준다(withDailySlot).
  * 사장님이 고친 글·사진은 건드리지 않는다(applyHomepageCopy).
  */
 const bodySchema = z.object({ expectedUpdatedAt: z.string().min(1).max(60) });
@@ -61,10 +61,11 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   if (!slot.ok) {
     return NextResponse.json({ error: { code: "AI_FILL_LIMIT", message: `AI 채우기는 하루 ${limit}번까지 쓸 수 있어요. 내일 다시 쓰거나, 글은 에디터에서 직접 고칠 수 있어요.` } }, { status: 429 });
   }
-  /* 저장까지 끝난 경우에만 자리를 쓴다 — AI 실패 · 충돌 · 오류는 돌려준다 */
-  let kept = false;
+  /* AI 를 부른 뒤에는 저장 충돌 · 오류가 나도 자리를 돌려주지 않는다(돌려주면 충돌을 일부러 내서 상한 없이 쓸 수 있다) */
+  return withDailySlot(slot, async (markSpent) => {
   try {
     const prompt = homepageFillPrompt(plan);
+    markSpent();
     const raw = await withUsageContext({ planId, ownerHash: identity.hash }, () => completeJson(config, { kind: "landing-ai-fill", system: prompt.system, user: prompt.user, maxOutputTokens: 3000, jsonObject: true, timeoutMs: 120_000 }));
     const normalized = normalizeHomepageCopy(raw);
     /* 사장님이 정한 가격이 하나뿐이면 메뉴의 '문의' 자리에 넣는다(상품이 여럿이면 'N원부터') */
@@ -79,7 +80,6 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     const coach = readCoach(plan.answers);
     const draft = applyHomepageCopy(base, copy, { industry: coach?.business.industry ?? "", businessType: specificIndustryLabel(plan), description: coach?.business.description ?? "" });
     const saved = await saveLandingDraft(projectId, identity.hash, draft, { expectedUpdatedAt: site.updatedAt });
-    kept = true;
     await recordAiFill(planId, identity.hash);
     return NextResponse.json({ site: saved, expectedUpdatedAt: site.updatedAt, remaining: Math.max(0, limit - slot.used) });
   } catch (error) {
@@ -87,7 +87,6 @@ export async function POST(request: Request, context: { params: Promise<{ projec
       return NextResponse.json({ error: { code: "LANDING_DRAFT_CONFLICT", message: "채우는 동안 초안이 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요." } }, { status: 409 });
     }
     throw error;
-  } finally {
-    if (!kept) await slot.release();
   }
+  });
 }

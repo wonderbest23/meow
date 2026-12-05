@@ -52,8 +52,17 @@ async function purchaseRules() {
   assert.equal(iapCompletionProduct("bundle"), "bundle"); assert.equal(iapCompletionProduct("homepage"), "homepage"); assert.equal(iapCompletionProduct("regen"), null);
   assert.equal(iapCompletionStoreId("bundle"), "oneulstart.bundle"); assert.equal(iapCompletionStoreId("homepage"), "oneulstart.homepage");
   assert.equal(iapOrderAmount("bundle", ""), LEGACY_BUNDLE_IAP_AMOUNT); assert.equal(iapOrderAmount("homepage", ""), LEGACY_HOMEPAGE_IAP_AMOUNT); assert.equal(iapOrderAmount("plan", "t"), PACKAGE_AMOUNT);
+  // 예전 영수증의 약관 판 — 새 판(2026-12-05)이 아니라 결제 당시 판, 모르면 예전 판 표시
+  const { iapTermsVersion } = await import("../lib/payments/iap-orders");
+  const { TERMS_VERSION, PREVIOUS_TERMS_VERSION, LEGACY_IAP_TERMS_MARKER } = await import("../lib/payments/domain");
+  assert.equal(iapTermsVersion("plan", null), TERMS_VERSION);
+  assert.equal(iapTermsVersion("bundle", Date.parse("2026-12-01T00:00:00Z")), PREVIOUS_TERMS_VERSION);
+  assert.equal(iapTermsVersion("homepage", Date.parse("2026-11-20T00:00:00Z")), LEGACY_IAP_TERMS_MARKER);
+  assert.equal(iapTermsVersion("homepage", null), LEGACY_IAP_TERMS_MARKER);
+  assert.notEqual(iapTermsVersion("bundle", Date.now()), TERMS_VERSION, "판매를 마친 상품을 새 약관 판으로 적지 않는다");
   const iapComplete = readFileSync(new URL("../app/api/payments/iap/complete/route.ts", import.meta.url), "utf8");
   assert.match(iapComplete, /const product = iapCompletionProduct\(body\.product\)/, "완료는 예전 영수증도 받는다");
+  assert.equal(iapComplete.match(/purchasedAt: /g)?.length, 2, "아이폰 · 안드로이드 모두 스토어 결제 시각을 넘긴다");
   assert.match(iapComplete, /verifyAppleTransaction\(body\.jws, \{ bundleId: APP_BUNDLE_ID, productId,/, "영수증의 상품 ID 를 그 상품으로 확인한다");
   assert.doesNotMatch(readFileSync(new URL("../app/api/payments/iap/start/route.ts", import.meta.url), "utf8"), /iapCompletionProduct/, "시작은 지금 파는 상품만");
   assert.match(prepare, /product === "domain" \|\| product === "domain-purchase"\) \{\s*\/\/[^\n]*\n\s*const missing = await planNotInMyList\(planId, identity\.hash\);/);

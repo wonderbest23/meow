@@ -92,3 +92,17 @@ export async function reserveDailyUsage(
   let released = false;
   return { ok: true, used, release: async () => { if (released) return; released = true; await store.release(kind, owner, day, bytes).catch(() => undefined); } };
 }
+
+/*
+ * 잡은 자리로 일을 한다 — 돈이 드는 호출(AI)을 부르기 직전에 markSpent()를 부른다.
+ * 그 뒤로는 무슨 일이 생겨도(저장 충돌 409 · 오류) 자리를 돌려주지 않는다 — 돌려주면 손님이 AI 가 도는 동안
+ * 초안을 저장해 충돌을 일부러 내서 상한 없이 AI 를 쓸 수 있었다(독립 검토 2026-12-05). 부르기 전에 끝나면 돌려준다.
+ */
+export async function withDailySlot<T>(slot: { release: () => Promise<void> }, work: (markSpent: () => void) => Promise<T>): Promise<T> {
+  let spent = false;
+  try {
+    return await work(() => { spent = true; });
+  } finally {
+    if (!spent) await slot.release();
+  }
+}

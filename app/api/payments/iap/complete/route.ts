@@ -45,7 +45,7 @@ export async function POST(request: Request) {
       const transaction = verifyAppleTransaction(body.jws, { bundleId: APP_BUNDLE_ID, productId, appAccountToken: accountToken });
       const recorded = await recordIapPurchase({
         platform, storeTransactionId: transaction.transactionId, product, planId, planType, userId: identity.userId, guestTokenHash: identity.hash, email: identity.email,
-        environment: transaction.environment, raw: { transactionId: transaction.transactionId, originalTransactionId: transaction.originalTransactionId, productId: transaction.productId, environment: transaction.environment, purchaseDate: transaction.purchaseDate, price: transaction.price ?? null, currency: transaction.currency ?? null },
+        environment: transaction.environment, purchasedAt: transaction.purchaseDate, raw: { transactionId: transaction.transactionId, originalTransactionId: transaction.originalTransactionId, productId: transaction.productId, environment: transaction.environment, purchaseDate: transaction.purchaseDate, price: transaction.price ?? null, currency: transaction.currency ?? null },
       });
       if (recorded.firstCompletion) await notifyPaymentComplete(recorded.orderId, true).catch(() => undefined);
       return NextResponse.json({ ok: true, orderId: recorded.orderId, transactionId: transaction.transactionId });
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     const purchase = await verifyGooglePurchase({ packageName: APP_BUNDLE_ID, productId, purchaseToken: body.purchaseToken, accountId: accountToken });
     const recorded = await recordIapPurchase({
       platform, storeTransactionId: purchase.transactionId, product, planId, planType, userId: identity.userId, guestTokenHash: identity.hash, email: identity.email,
-      environment: purchase.environment, raw: { orderId: purchase.orderId ?? null, productId, purchaseTimeMillis: purchase.purchaseTimeMillis ?? null, regionCode: purchase.regionCode ?? null },
+      environment: purchase.environment, purchasedAt: purchase.purchaseTimeMillis ? Number(purchase.purchaseTimeMillis) : null, raw: { orderId: purchase.orderId ?? null, productId, purchaseTimeMillis: purchase.purchaseTimeMillis ?? null, regionCode: purchase.regionCode ?? null },
     });
     await consumeGooglePurchase({ packageName: APP_BUNDLE_ID, productId, purchaseToken: body.purchaseToken, accessToken: purchase.token, consumptionState: purchase.consumptionState });
     if (recorded.firstCompletion) await notifyPaymentComplete(recorded.orderId, true).catch(() => undefined);

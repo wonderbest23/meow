@@ -115,6 +115,47 @@ rule(`a-2) 모든 화면 · 서버 파일 ${everyFile.length}개 — 우리 상�
   assert.deepEqual(problems, [], "상품 값은 lib/payments/domain.ts 상수로");
 });
 
+
+/*
+ * a-3) 가격표를 안 불러오는 손님 화면도 — 우리 상품 값과 같은 숫자 상수(49000 · 9900 · 9_900 …)를 적지 않는다(독립 검토 2026-12-05 3차).
+ * 손님 사업 예시 숫자가 우연히 같은 파일은 아래 허용 목록에만(파일마다 까닭).
+ */
+const NUMERIC_SAMPLE_ALLOWLIST = new Map<string, string>([
+  ["lib/plan-builder/business-kinds.ts", "업종 기본값(구독 콘텐츠 · 인디 게임 월 9,900원) — 손님 사업 가정값"],
+  ["lib/direct-idea-planner.ts", "아이디어 가격 가정값(priceHypothesisWon 49,000) — 손님 사업 값"],
+]);
+const CUSTOMER_FACING = (path: string) => /^(app|components)\//.test(path) || /^lib\/(platform-legal|support-chat|payments|landing|talk|client)\//.test(path);
+const numericProductPrices = [...productPrices, ...OLD_PRICES].filter(value => value !== table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT);
+function numericPriceProblems(code: string): string[] {
+  const body = stripComments(code).replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, (text) => text.replace(/\d/g, "0")); // 글자 속 숫자는 a-2 가 본다
+  return [...body.matchAll(/(?<![\w.])\d{1,3}(?:_\d{3})+(?![\w.])|(?<![\w.,])\d{4,6}(?![\w.,])/g)].filter(match => numericProductPrices.includes(Number(match[0].replaceAll("_", "")))).map(match => `가격 숫자 '${match[0]}'`);
+}
+rule("a-3) 검사기 스스로 확인 — 가격표를 안 불러오는 화면의 숫자 상수 49000 · 9_900 을 잡고, 시간 20_000 은 그냥 둔다", () => {
+  assert.deepEqual(numericPriceProblems(`const price = 49000; const p2 = 9_900; const timeout = 20_000;`), ["가격 숫자 '49000'", "가격 숫자 '9_900'"]);
+  assert.deepEqual(numericPriceProblems(`// 예전 49000\nconst a = 1;`), []);
+});
+rule("a-3) 손님 화면 · 결제 · 약관 파일 — 우리 상품 값과 같은 숫자 상수가 없다(값은 가격표 상수로)", () => {
+  const targets = files.filter(path => CUSTOMER_FACING(path) && path !== "lib/payments/domain.ts" && !NUMERIC_SAMPLE_ALLOWLIST.has(path) && !isSampleData(path));
+  assert.ok(targets.length > 300 && targets.includes("app/plan/PlanGate.tsx"), `대상 ${targets.length}`);
+  const problems = targets.flatMap(path => numericPriceProblems(readFileSync(join(root, path), "utf8")).map(problem => `${path}: ${problem}`));
+  assert.deepEqual(problems, [], "상품 값 숫자는 lib/payments/domain.ts 상수로");
+});
+
+/*
+ * f-2) 화면 파일(app · components)은 변수 이름과 상관없이 — 금액을 그리는 자리(won(…) · …toLocaleString(…)) 바로 뒤에 조사를 글자로 붙이지 않는다.
+ * '…toLocaleString()}원' 다음의 조사는 '원'에 맞는 것(을 · 이 · 은 · 으로)만.
+ */
+const SCREEN_PARTICLE = /\{[^{}]*(?:\bwon|Won|toLocaleString)\([^{}]*\)[^{}]*\}(으로|를|을|가|이|는|은|로)|toLocaleString\([^)]*\)\}?원(를|가|는|로(?!그))/g;
+rule("f-2) 검사기 스스로 확인 — 이름이 무엇이든 금액 뒤 조사 글자를 잡는다", () => {
+  assert.equal([..."<p>{won(price)}를 더해</p>".matchAll(SCREEN_PARTICLE)].length, 1);
+  assert.equal([..."<p>{fee.toLocaleString(\"ko-KR\")}원를 더해</p>".matchAll(SCREEN_PARTICLE)].length, 1);
+  assert.equal([..."<p>{withEul(won(price))} 더해 · {fee.toLocaleString(\"ko-KR\")}원을 · {n.toLocaleString()}원으로</p>".matchAll(SCREEN_PARTICLE)].length, 0);
+});
+rule("f-2) 화면 파일 — 금액 바로 뒤 조사 글자 없음", () => {
+  const problems = files.filter(path => /^(app|components)\//.test(path)).flatMap(path => [...stripComments(readFileSync(join(root, path), "utf8")).matchAll(SCREEN_PARTICLE)].map(match => `${path}: '${match[0]}'`));
+  assert.deepEqual(problems, [], "lib/josa.ts 받침 함수로 붙인다");
+});
+
 /* ── 실제로 그려지는 글 ── */
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
 const tableValues = Object.values(table).filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1000);
@@ -166,7 +207,7 @@ rule("e) 홈페이지 AI 채우기는 가격표의 하루 상한으로 센다 �
   const route = readFileSync(join(root, "app/api/projects/[projectId]/landing/ai-fill/route.ts"), "utf8");
   assert.ok(route.includes("HOMEPAGE_AI_FILL_DAILY_LIMIT") && route.includes('reserveDailyUsage("landing-ai-fill", identity.hash, limit)'), "하루 상한 · 손님 단위 · AI 전에 자리 잡기");
   assert.ok(route.indexOf("reserveDailyUsage(") < route.indexOf("completeJson("), "AI 를 부르기 전에 자리를 잡는다");
-  assert.match(route, /finally \{\s*if \(!kept\) await slot\.release\(\);/, "저장까지 못 가면 자리를 돌려준다");
+  assert.match(route, /withDailySlot\(slot, async \(markSpent\)/, "AI 를 부르기 전에 끝날 때만 자리를 돌려준다");
   assert.ok(!/FILLS_FOR_(EDITORS|PREVIEW)\s*=/.test(route), "예전 홈페이지마다 평생 횟수는 없앴다");
 });
 
@@ -194,4 +235,16 @@ rule("f) 모든 파일 — 가격 값 뒤에 조사를 글자로 붙이지 않�
   for (const [label, text] of rendered) assert.ok(!/\d원(를|가|는|로)(?![가-힣]*원)/.test(text), `${label}: 받침 틀린 조사 '${text.match(/\d원(를|가|는|로)/)?.[0]}'`);
 });
 
+
+/* g) 홈페이지는 무료 — 막힘 안내 · 단계 잠금이 계획서 완성(결제)을 요구하지 않고, 약관도 '결제한 홈페이지'라 말하지 않는다(독립 검토 2026-12-05 3차) */
+rule("g) 홈페이지 무료 — 계획서가 안 끝나도 대화를 마치면 홈페이지 칸이 열리고, 안내 · 약관이 결제를 암시하지 않는다", () => {
+  const rail = readFileSync(join(root, "app/plan/BusinessRailTree.tsx"), "utf8");
+  const homepageGuide = rail.match(/\n\s*homepage: \{ message: "([^"]+)"/)?.[1] ?? "";
+  assert.ok(homepageGuide.includes("무료") && !/결제|계획서를 (완성|마쳐|끝)/.test(homepageGuide), `홈페이지 막힘 안내: ${homepageGuide}`);
+  assert.match(rail, /step\.id === "care" \|\| step\.id === "launch" \|\| step\.id === "homepage" \? workspaceOpen/, "왼쪽 목차도 대화를 마치면 홈페이지를 연다");
+  const studio = readFileSync(join(root, "lib/plan-builder/studio.ts"), "utf8");
+  assert.match(studio, /if \(step === "homepage"\) return workspaceOpen \? null : step;/);
+  const terms = rendered.filter(([label]) => label.startsWith("법적 문서")).map(([, text]) => text).join("\n");
+  assert.ok(!terms.includes("결제한 홈페이지"), "약관이 '결제한 홈페이지'라 말한다");
+});
 console.log(`price-single-source: ${checks} rules ok`);

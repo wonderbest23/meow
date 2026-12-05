@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { kstDay, memoryDailyUsageStore, reserveDailyUsage, supabaseDailyUsageStore, UPLOAD_DAILY_CAPS, type DailyUsageStore } from "../lib/daily-usage";
+import { kstDay, memoryDailyUsageStore, reserveDailyUsage, supabaseDailyUsageStore, UPLOAD_DAILY_CAPS, withDailySlot, type DailyUsageStore } from "../lib/daily-usage";
 import { HOMEPAGE_AI_FILL_DAILY_LIMIT } from "../lib/payments/domain";
 import { MIGRATION_CHECKS } from "../lib/schema-readiness";
 
@@ -42,6 +42,39 @@ async function main() {
   assert.equal(kstDay(Date.parse("2026-12-05T14:59:00Z")), "2026-12-05");
   assert.equal(kstDay(Date.parse("2026-12-05T15:00:00Z")), "2026-12-06");
   assert.equal((await reserveDailyUsage("landing-ai-fill", "owner-a", HOMEPAGE_AI_FILL_DAILY_LIMIT, { store, now: Date.parse("2026-12-05T15:00:00Z") })).ok, true);
+}
+
+// a-2) AI 를 부른 뒤 저장 충돌(409)이 나도 자리를 돌려주지 않는다 — 3번 충돌 뒤 4번째는 429(독립 검토 2026-12-05)
+{
+  const store = memoryDailyUsageStore();
+  let aiCalls = 0;
+  const fillOnce = async () => {
+    const slot = await reserveDailyUsage("landing-ai-fill", "owner-c", HOMEPAGE_AI_FILL_DAILY_LIMIT, { store, now });
+    if (!slot.ok) return 429;
+    return withDailySlot(slot, async (markSpent) => {
+      markSpent(); aiCalls += 1; // AI 호출
+      return 409; // 손님이 AI 도중 초안을 저장해 충돌
+    });
+  };
+  const statuses = [];
+  for (let i = 0; i < HOMEPAGE_AI_FILL_DAILY_LIMIT + 1; i++) statuses.push(await fillOnce());
+  assert.deepEqual(statuses, [409, 409, 409, 429], "충돌로 자리를 되찾을 수 없다");
+  assert.equal(aiCalls, HOMEPAGE_AI_FILL_DAILY_LIMIT, "AI 는 하루 상한만큼만 불린다");
+  // 오류로 끝나도(AI 를 부른 뒤) 그대로
+  const store2 = memoryDailyUsageStore();
+  for (let i = 0; i < HOMEPAGE_AI_FILL_DAILY_LIMIT; i++) {
+    const slot = await reserveDailyUsage("landing-ai-fill", "owner-d", HOMEPAGE_AI_FILL_DAILY_LIMIT, { store: store2, now });
+    if (!slot.ok) throw new Error("slot");
+    await assert.rejects(withDailySlot(slot, async (markSpent) => { markSpent(); throw new Error("timeout"); }));
+  }
+  assert.equal((await reserveDailyUsage("landing-ai-fill", "owner-d", HOMEPAGE_AI_FILL_DAILY_LIMIT, { store: store2, now })).ok, false);
+  // AI 를 부르기 전에 끝나면 돌려준다
+  const store3 = memoryDailyUsageStore();
+  for (let i = 0; i < HOMEPAGE_AI_FILL_DAILY_LIMIT + 2; i++) {
+    const slot = await reserveDailyUsage("landing-ai-fill", "owner-e", HOMEPAGE_AI_FILL_DAILY_LIMIT, { store: store3, now });
+    if (!slot.ok) throw new Error("부르기 전 실패는 자리를 쓰지 않는다");
+    await withDailySlot(slot, async () => 400);
+  }
 }
 
 // b) 사진: 장수 · 바이트
@@ -95,7 +128,10 @@ async function main() {
 {
   const fill = read("app/api/projects/[projectId]/landing/ai-fill/route.ts");
   assert.ok(fill.indexOf('reserveDailyUsage("landing-ai-fill", identity.hash, limit)') > 0 && fill.indexOf("reserveDailyUsage(") < fill.indexOf("completeJson("), "AI 전에 자리");
-  assert.match(fill, /finally \{\s*if \(!kept\) await slot\.release\(\);/);
+  assert.match(fill, /return withDailySlot\(slot, async \(markSpent\) => \{/);
+  const marked = fill.indexOf("markSpent();");
+  assert.ok(marked > 0 && marked < fill.indexOf("completeJson(") && fill.indexOf("completeJson(") < fill.indexOf("saveLandingDraft("), "AI 를 부르기 직전에 markSpent — 그 뒤 저장 충돌은 자리를 돌려주지 않는다");
+  assert.ok(!/slot\.release\(\)/.test(fill), "라우트가 직접 돌려주지 않는다");
   const uploads = read("app/api/uploads/route.ts");
   assert.match(uploads, /reserveDailyUsage\("upload-image", user\.id, cap\.count, \{ bytes: file\.size, byteLimit: cap\.bytes \}\)/);
   assert.ok(!/enforceRateLimit\("upload-image-day/.test(uploads), "하루 상한은 서버마다 따로 세는 메모리 카운터로 세지 않는다");

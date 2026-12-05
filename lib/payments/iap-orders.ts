@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getServerSupabase } from "../persistence";
-import { LEGACY_BUNDLE_IAP_AMOUNT, LEGACY_HOMEPAGE_IAP_AMOUNT, TERMS_VERSION } from "./domain";
+import { LEGACY_BUNDLE_IAP_AMOUNT, LEGACY_HOMEPAGE_IAP_AMOUNT, LEGACY_IAP_TERMS_MARKER, PREVIOUS_TERMS_FROM_MS, PREVIOUS_TERMS_VERSION, TERMS_VERSION } from "./domain";
 import type { IapCompletionProduct } from "./iap-products";
 import { productAmount, productName } from "./plan-orders";
 import { isProductionPaymentRuntime } from "./production-runtime";
@@ -27,6 +27,8 @@ export type IapRecordInput = {
   /** 애플 Production/Sandbox — 심사·테스트 결제(Sandbox)도 기록은 하되 표시해 둔다 */
   environment: string;
   raw: Record<string, unknown>;
+  /** 스토어가 알려 준 결제 시각(ms) — 판매를 마친 상품의 약관 판을 고를 때 쓴다 */
+  purchasedAt?: number | null;
 };
 
 export class IapOrderError extends Error {
@@ -67,6 +69,12 @@ export function iapOrderAmount(product: IapCompletionProduct, planType: string):
   return productAmount(product, planType);
 }
 
+/** 주문에 적을 약관 판 — 판매를 마친 묶음 · 홈페이지는 새 약관으로 판 적이 없어 결제 당시 판(모르면 예전 판 표시) */
+export function iapTermsVersion(product: IapCompletionProduct, purchasedAt?: number | null): string {
+  if (product !== "bundle" && product !== "homepage") return TERMS_VERSION;
+  return typeof purchasedAt === "number" && Number.isFinite(purchasedAt) && purchasedAt >= PREVIOUS_TERMS_FROM_MS ? PREVIOUS_TERMS_VERSION : LEGACY_IAP_TERMS_MARKER;
+}
+
 /** 결제를 기록한다. 이미 같은 계정으로 기록된 거래면 그대로 성공으로 본다(재시도 안전) */
 export async function recordIapPurchase(input: IapRecordInput): Promise<{ orderId: string; firstCompletion: boolean }> {
   const orderId = iapOrderId(input.platform, input.storeTransactionId);
@@ -93,7 +101,7 @@ export async function recordIapPurchase(input: IapRecordInput): Promise<{ orderI
     payment_key: `${input.platform}:${input.storeTransactionId}`.slice(0, 200),
     opportunity: { planId: input.planId, planType: input.planType, product: input.product, iap: { platform: input.platform, environment: input.environment } },
     founder_profile: {},
-    terms_version: TERMS_VERSION,
+    terms_version: iapTermsVersion(input.product, input.purchasedAt),
     terms_agreed_at: now,
     expires_at: now,
     confirmed_at: now,

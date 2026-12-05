@@ -38,6 +38,13 @@ export const LEGACY_REGEN_PACK_AMOUNT = 9_900;
 
 /** 결제 때 동의한 약관 판 — 주문에 남는다. 2026-11-30: 결제한 계획서는 AI로 다시 쓰지 않음(7조) · 2026-12-05: 가격 개편(홈페이지 무료 · 묶음 판매 종료) */
 export const TERMS_VERSION = "2026-12-05-price-reform";
+/*
+ * 판매를 마친 묶음 · 홈페이지 앱 영수증의 약관 판 — 그 상품은 새 약관(2026-12-05)으로 판 적이 없다.
+ * 스토어 결제 시각이 2026-11-30 판 시행(한국 2026-11-30 0시) 뒤면 그 판, 아니면(또는 시각을 모르면) 예전 판이라는 표시.
+ */
+export const PREVIOUS_TERMS_VERSION = "2026-11-30-no-ai-rewrite";
+export const PREVIOUS_TERMS_FROM_MS = Date.parse("2026-11-29T15:00:00Z");
+export const LEGACY_IAP_TERMS_MARKER = "legacy-iap-before-2026-11-30";
 
 export const paymentMethodSchema = z.enum(["CARD", "TOSSPAY", "TRANSFER"]);
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
