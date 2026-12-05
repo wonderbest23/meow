@@ -163,7 +163,7 @@ async function qrCardCheck({ page, w, at, check, violations, sleep }) {
 }
 
 /** 넓은 화면(1440 · 휴대폰 표시 아님)에서 QR 카드를 실제로 연다 — 2026-12-05 감사: 휴대폰 폭에서만 돌아 QR 줄에 한 번도 닿지 않았다 */
-export async function introQrWideRule({ page, BASE, width, check, violations, sleep }) {
+export async function introQrWideRule({ page, BASE, width, check, contrastProbe, violations, sleep }) {
   const at = (w) => `${w}px · 새 소개 화면`;
   await page.evaluate(`document.cookie = "syn_intro=1; path=/; max-age=900"`).catch(() => {});
   await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
@@ -172,16 +172,13 @@ export async function introQrWideRule({ page, BASE, width, check, violations, sl
   await sleep(1500);
   const tag = await page.evaluate(`document.querySelector("[data-get-app=store]")?.tagName ?? null`);
   if (tag !== "BUTTON") { violations.push(`${at(width)} · PC 표시인데 가게 단추가 QR 카드 단추가 아니에요(${tag})`); return; }
-  // 넓은 화면의 소개 사이트는 휴대폰 틀 밖 전체 폭 — 휴대폰 틀 규칙(⑤)만 빼고(ui-rules.mjs NO_PHONE_FRAME 의 까닭) 다른 공통 검사는 그대로
-  const wide = (p, name, w, opts = {}) => check(p, name, w, { ...opts, noPhoneFrame: true });
+  // 넓은 화면의 소개 사이트는 휴대폰 틀 밖 전체 폭 — 휴대폰 틀 규칙(⑤)만 빼고(scripts/ui-rules-check.mjs NO_PHONE_FRAME 의 까닭) 대비는 그대로, 넘침은 전체 폭(1440)으로 본다
+  const wide = (p, name, w) => check(p, name, w, { noPhoneFrame: true });
   await wide(page, `새 소개 화면(${width})`, width);
   await qrCardCheck({ page, w: width, at, check: wide, violations, sleep });
-  // 공통 검사가 살아 있는지 — 글씨와 바탕이 같은 색(시스템 색 Canvas)인 입력칸을 넣으면 대비 위반이 나와야 한다(넘침은 440px 이하에서만 보는 검사라 대비로 확인)
-  const probe = [];
-  await page.evaluate(`(() => { const d = document.createElement("input"); d.id = "__contrast_probe"; d.setAttribute("aria-label", "대비 시험"); d.value = "대비 시험"; d.style.cssText = "position:fixed;top:0;left:0;z-index:2147483647;width:10em;height:2em;color:Canvas;-webkit-text-fill-color:Canvas;background:Canvas"; document.body.appendChild(d); })()`);
-  await wide(page, `새 소개 화면(${width} · 대비 주입)`, width, { collect: probe });
-  await page.evaluate(`document.getElementById("__contrast_probe")?.remove()`);
-  if (!probe.some(line => line.includes("대비"))) violations.push(`${at(width)} · 휴대폰 틀 규칙만 빼야 하는데 공통 검사(대비)까지 꺼졌어요 — 같은 색 입력칸을 넣어도 잡히지 않음`);
+  // 공통 검사가 이 넓은 화면에서 살아 있는지 — 같은 색 입력칸을 넣으면 대비가 잡혀야 한다(자기 시험은 contrastProbe 한 곳 · 위반 배열을 받지 않는다)
+  if (typeof contrastProbe !== "function") violations.push(`${at(width)} · 검사 못 함: 공통 검사 자기 시험(contrastProbe)이 넘어오지 않았어요`);
+  else if (!(await contrastProbe(page, width, { fullWidth: true }))) violations.push(`${at(width)} · 공통 검사(대비)가 꺼져 있어요 — 같은 색 입력칸을 넣어도 잡히지 않음`);
 }
 
 export async function introSiteRule({ page, BASE, width, check, violations, sleep }) {

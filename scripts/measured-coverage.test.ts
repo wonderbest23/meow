@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { ENTRIES } from "../lib/measured/index.mjs";
+import { compareMeasured, ENTRIES } from "../lib/measured/index.mjs";
 import { BASELINE_FILE, ID_BASELINE_FILE, KNOWN_MISMATCH_FILE, idLists, LOOSE_BASELINE_FILE, TEXT_ONLY_BASELINE_FILE, UNREAD_BASELINE_FILE, analyze, checkFiles, countGrowth, flat, hardcodedOf, MEASURE_WIDTHS, growth, IS_CI, looseOf, mainCounts, overMain, readMain, report, shrink } from "./measured/coverage.mjs";
 
 /*
@@ -105,6 +105,9 @@ const atMain = (file: string) => { try { return JSON.parse(execFileSync("git", [
     if (JSON.stringify(e.value) !== JSON.stringify(row.value)) bad.push(`${id} 목록 값 ${JSON.stringify(row.value)} ≠ 표 값 ${JSON.stringify(e.value)}`);
     if (!e.where && !(row.noWhere && row.noWhere.length > 8)) bad.push(`${id} where 도 noWhere 까닭도 없다`);
     if (!row.fixIn || row.fixIn.length < 6) bad.push(`${id} 언제 고치는지(fixIn) 없음`);
+    // code = CI 에서 실제로 잰 값 — 잰 꼴 그대로(숫자 줄은 숫자 · "15px" 아님), 표와 맞으면 불일치가 아니다. 화면 규칙이 잰 값을 이 code 와 TOLERANCE 로 견준다(registry-driven knownMismatchVerdict)
+    if (typeof row.code !== typeof e.value || row.code === null || row.code === undefined) bad.push(`${id} code ${JSON.stringify(row.code)} 는 잰 꼴(표 값과 같은 ${typeof e.value})이 아니다`);
+    else if (compareMeasured(e, row.code).ok) bad.push(`${id} code ${JSON.stringify(row.code)} 가 표와 맞다 — 불일치가 아니니 목록에서 지운다`);
   }
   const main = atMain(KNOWN_MISMATCH_FILE) as { rows: Record<string, unknown> } | null;
   if (main) for (const id of Object.keys(known)) if (!main.rows[id]) bad.push(`main 보다 늘었다: ${id} — 알려진 불일치는 줄기만 한다(코드를 고친다)`);

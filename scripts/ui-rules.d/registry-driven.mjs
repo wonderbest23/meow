@@ -11,8 +11,9 @@
  *     width     잴 폭(없으면 375 · 412 · 1440 셋 다). 휴대폰 폭은 폴더 규칙의 375 창에서, 1440 은 1440 창에서 잰다
  *   견주기와 허용 오차(±1px)는 lib/measured/index.mjs 의 compareMeasured · TOLERANCE 한 곳.
  *   정본이 따로 있는 줄(supersededBy) · 아직 안 잰 줄(unmeasured) · 일부러 다른 줄(intended)은 재지 않는다.
- *   알려진 불일치(scripts/measured/known-mismatches.json — 정본이지만 아직 코드가 다른 줄)는 재서 '알려진 불일치'로 알리고 통과시킨다.
- *   고쳐서 맞으면 그 줄이 목록에 남아 있다고 떨어진다(목록은 줄기만 한다).
+ *   알려진 불일치(scripts/measured/known-mismatches.json — 정본이지만 아직 코드가 다른 줄)는 재서 '알려진 불일치'로 알리고 통과시킨다 —
+ *   단 잰 값이 목록의 code(CI 에서 실제로 잰 값)와 같을 때만(같은 compareMeasured · TOLERANCE). code 에서도 벗어나면 떨어진다(표와 다르기만 하면 통과하던 구멍 — #684 리뷰).
+ *   고쳐서 맞으면 그 줄이 목록에 남아 있다고 떨어진다(목록은 줄기만 한다). 판정은 knownMismatchVerdict 한 곳.
  * 새 화면을 만들면 표 줄에 where 를 적는다 — 이 파일은 고치지 않는다.
  */
 import { readFileSync } from "node:fs";
@@ -21,6 +22,16 @@ import { compareMeasured, MEASURE_WIDTHS, whereEntries } from "../../lib/measure
 export const KNOWN_MISMATCHES = JSON.parse(readFileSync(new URL("../measured/known-mismatches.json", import.meta.url), "utf8")).rows;
 
 export const REGISTRY_WIDTHS = MEASURE_WIDTHS;
+
+/** 알려진 불일치 줄 판정 — fixed(표와 맞음 → 목록에서 지운다) · drift(표와도 기록한 code 와도 다름 → 떨어진다) · known(기록한 code 그대로 → 알리고 통과) */
+export function knownMismatchVerdict(e, got, row) {
+  const table = compareMeasured(e, got);
+  if (table.ok) return { kind: "fixed", table };
+  // code 는 CI 에서 실제로 잰 값 — 범위(range)가 아니라 그 값 하나에 같은 오차(TOLERANCE)로 견준다
+  const { range: _range, ...rest } = e;
+  const code = compareMeasured({ ...rest, value: row.code }, got);
+  return { kind: code.ok ? "known" : "drift", table, code };
+}
 
 /** '@이름' → CSS 모듈 클래스(이름 끝이 '__이름' 인 클래스) */
 export function cssSelector(selector) {
@@ -100,8 +111,10 @@ export default async function registryDriven({ page, BASE, mobile, violations, s
         const result = compareMeasured(e, value);
         measured++;
         if (KNOWN_MISMATCHES[id]) {
-          if (result.ok) violations.push(`${w}px · 실측 표 ${id} 가 이제 맞아요 — scripts/measured/known-mismatches.json 에서 지워요(알려진 불일치 목록은 줄기만 한다)`);
-          else { known++; console.log(`  알려진 불일치 ${w}px · ${id} = ${JSON.stringify(result.got)} — 표 값 ${JSON.stringify(result.want)} · ${KNOWN_MISMATCHES[id].fixIn}`); }
+          const verdict = knownMismatchVerdict(e, value, KNOWN_MISMATCHES[id]);
+          if (verdict.kind === "fixed") violations.push(`${w}px · 실측 표 ${id} 가 이제 맞아요 — scripts/measured/known-mismatches.json 에서 지워요(알려진 불일치 목록은 줄기만 한다)`);
+          else if (verdict.kind === "drift") violations.push(`${w}px · 실측 표 ${id}(${route} ${e.where.selector} ${e.where.css}) = ${JSON.stringify(verdict.code.got)} — 알려진 불일치로 적어 둔 code ${JSON.stringify(KNOWN_MISMATCHES[id].code)} 에서도 벗어났어요(표 값 ${JSON.stringify(result.want)}). 코드가 움직였으면 표 값으로 고치거나, 그대로 둘 까닭이 있으면 code 를 잰 값으로 고쳐요`);
+          else { known++; console.log(`  알려진 불일치 ${w}px · ${id} = ${JSON.stringify(result.got)} — 표 값 ${JSON.stringify(result.want)} · 적어 둔 code ${JSON.stringify(KNOWN_MISMATCHES[id].code)} 그대로 · ${KNOWN_MISMATCHES[id].fixIn}`); }
           continue;
         }
         if (!result.ok) violations.push(`${w}px · 실측 표 ${id}(${route} ${e.where.selector} ${e.where.css}) = ${JSON.stringify(result.got)} — 표 값 ${JSON.stringify(result.want)}(출처 ${e.source.doc} §${e.source.section ?? ""})`);

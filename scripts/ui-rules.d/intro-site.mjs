@@ -4,11 +4,11 @@
  */
 import { introQrWideRule, introSiteRule } from "../ui-rules-intro-site.mjs";
 
-export default async function introSite({ page, BASE, width, mobile, check, violations, sleep }) {
+export default async function introSite({ page, BASE, width, mobile, check, contrastProbe, violations, sleep }) {
   // 스크롤 · 키보드 · 기다리기가 있는 진짜 브라우저 창에서만 잰다(폴더 시험 scripts/ui-rules-folder.test.ts 의 가짜 창은 goto · $ · evaluate 뿐)
   if (typeof page.waitForSelector !== "function" || !page.keyboard) return;
   await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   // 넓은 화면은 QR 카드만(PC 표시에서만 열린다)
-  if (!mobile) { await introQrWideRule({ page, BASE, width, check, violations, sleep }); return; }
+  if (!mobile) { await introQrWideRule({ page, BASE, width, check, contrastProbe, violations, sleep }); return; }
   await introSiteRule({ page, BASE, width, check, violations, sleep });
 }

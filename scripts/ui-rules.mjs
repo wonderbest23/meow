@@ -59,6 +59,7 @@ import { personProfile } from "./ui-rules-person-profile.mjs";
 import { compareCardRule } from "./ui-rules-compare-card.mjs";
 import { talkExtras } from "./ui-rules-talk-extras.mjs";
 import { measuredValues } from "./ui-rules-measured-values.mjs";
+import { makeCheck, makeContrastProbe } from "./ui-rules-check.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -66,8 +67,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const violations = [];
 const seenScreens = [];
 
-/* 화면 안에서 도는 검사 — 입력칸 대비와 넘침 */
-const CHECK = W => `((W) => {
+/* 화면 안에서 도는 검사 — 입력칸 대비와 넘침. 넘침은 휴대폰 폭(440 이하) 또는 휴대폰 틀 없이 전체 폭으로 그리는 넓은 화면(FULL — 소개 사이트)에서 본다 */
+const CHECK = (W, FULL = false) => `((W, FULL) => {
   const out = [];
   const parse = c => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
   const lum = ({ r, g, b }) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
@@ -95,7 +96,7 @@ const CHECK = W => `((W) => {
     const [hi, lo] = [lum(text), lum(bg)].sort((a, b) => b - a), ratio = (hi + 0.05) / (lo + 0.05);
     if (ratio < 4.5) out.push({ rule: "대비", what: (el.getAttribute("aria-label") || el.id || el.placeholder || el.tagName).slice(0, 40), detail: "글씨 " + cs.color + " · 바탕 rgb(" + [bg.r, bg.g, bg.b].map(Math.round).join(",") + ") · " + ratio.toFixed(2) + ":1" });
   }
-  if (W <= 440) {
+  if (W <= 440 || FULL) {
     // 휴대폰은 내용이 넘치면 화면을 축소해 폭이 늘어난다 — 설정한 폭(W)을 기준으로 본다
     const docWidth = Math.max(document.scrollingElement.scrollWidth, innerWidth);
     if (docWidth > W + 1) out.push({ rule: "넘침", what: "화면 전체", detail: "가로 " + docWidth + "px > " + W + "px(화면이 축소돼 보여요)" });
@@ -124,10 +125,12 @@ const CHECK = W => `((W) => {
     }
   }
   return out;
-})(${W})`;
+})(${W}, ${FULL ? "true" : "false"})`;
 
 /* 규칙 ⑤ — 손님 화면이 실제로 도는 곳: 휴대폰 틀이 있으면 그 안(iframe), 없으면 맨 위 문서 */
 const PHONE_FRAME = "oneul-phone", PHONE_WIDTH = 430, WIDE = 700;
+/** 휴대폰 폭인가 — 휴대폰 틀 규칙(⑤) · 공통 검사(check)의 틀 빼기가 같은 기준 하나 */
+const phoneWidth = width => width < WIDE;
 const viewOf = top => top.frames().find(frame => frame.name() === PHONE_FRAME) ?? top.mainFrame();
 // 화면 안을 보는 것은 모두 틀 안으로 — waitForFunction 도(빠지면 넓은 화면에서 바깥 틀을 기다리다 조용히 시간만 넘긴다)
 const IN_VIEW = new Set(["evaluate", "$", "$$", "type", "waitForSelector", "waitForFunction", "addStyleTag", "url"]);
@@ -153,7 +156,7 @@ async function checkPhoneFrame(page, screen, width) {
   const outer = await top.evaluate(`({ frames: document.querySelectorAll("iframe[name=${PHONE_FRAME}]").length, frameWidth: document.querySelector("iframe[name=${PHONE_FRAME}]")?.getBoundingClientRect().width ?? 0, overflow: document.scrollingElement.scrollWidth - innerWidth, booted: !!window.next, mode: window.__oneulPhoneFrame })`).catch(() => null);
   const inner = await view.evaluate(`({ width: innerWidth, overflow: document.scrollingElement.scrollWidth - innerWidth })`).catch(() => null);
   if (!outer || !inner) { violations.push(`${width}px · ${screen} · 휴대폰 틀: 검사 못 함`); return width; }
-  if (width < WIDE) {
+  if (phoneWidth(width)) {
     if (outer.frames || view !== top.mainFrame() || outer.mode !== "off") violations.push(`${width}px · ${screen} · 휴대폰 틀: 휴대폰 폭인데 틀(iframe ${outer.frames}개 · ${outer.mode})이 있어요`);
     return width;
   }
@@ -167,22 +170,12 @@ async function checkPhoneFrame(page, screen, width) {
 }
 
 /*
- * 휴대폰 틀 규칙(⑤)만 빼는 화면 — 주소별로 까닭 한 줄. 여기 없는 주소에 noPhoneFrame 을 달면 위반이다. 다른 공통 검사(넘침 · 잘림 · 대비 …)는 그대로 돈다.
+ * 공통 검사 — 몸체는 scripts/ui-rules-check.mjs 한 곳(옵션은 noPhoneFrame 하나 · 위반은 언제나 violations · 본 화면은 언제나 목록). 시험: scripts/ui-rules-check.test.ts
+ * noPhoneFrame 은 휴대폰 틀 규칙(⑤)만 뺀다 — NO_PHONE_FRAME 주소 · 넓은 폭 · 소개 사이트 화면일 때만. 그때 대비는 그대로, 넘침은 틀 안 430 대신 전체 폭(viewport)으로 본다.
  */
-export const NO_PHONE_FRAME = { "/": "소개 사이트 — 넓은 화면의 첫 화면은 웹 소개(앱 내려받기)라 휴대폰 틀 밖 전체 폭(scripts/ui-rules-intro-site.mjs 1440 QR 카드)" };
-async function check(page, screen, viewport, { noPhoneFrame = false, collect = null } = {}) {
-  const sink = collect ?? violations;
-  // 1440px 에서는 틀 안(430px)이 손님이 보는 화면이다 — 넘침은 그 폭을 기준으로 본다
-  let width = viewport;
-  if (noPhoneFrame) {
-    const path = await (page.top ?? page).evaluate(`location.pathname`).catch(() => "?");
-    if (!NO_PHONE_FRAME[path]) sink.push(`${viewport}px · ${screen} · 휴대폰 틀: noPhoneFrame 은 NO_PHONE_FRAME 에 까닭이 있는 주소만(${path})`);
-  } else width = await checkPhoneFrame(page, screen, viewport);
-  await page.evaluate(() => document.querySelectorAll("nextjs-portal").forEach(el => el.remove())).catch(() => {});
-  const found = await page.evaluate(CHECK(width)).catch(error => [{ rule: "검사 실패", what: screen, detail: String(error).slice(0, 120) }]);
-  if (!collect) seenScreens.push(`${screen}@${viewport}`);
-  for (const item of found) sink.push(`${viewport}px · ${screen} · ${item.rule}: ${item.what} — ${item.detail}`);
-}
+const commonChecks = (page, width, { fullWidth = false } = {}) => page.evaluate(CHECK(width, fullWidth));
+const check = makeCheck({ violations, seenScreens, checkPhoneFrame, commonChecks, phoneWidth });
+const contrastProbe = makeContrastProbe(commonChecks);
 
 /*
  * 규칙 ⑨ — 자율 채팅 화면의 틀 · 부품을 계산된 값(getComputedStyle · 상자)으로 잰다. 기준은 lib/talk/measured.json(참고 앱 실측). 소스 쪽은 scripts/talk-frame-measured.test.ts.
@@ -1596,7 +1589,7 @@ try {
   }
 
   // 폴더 규칙 — scripts/ui-rules.d/*.mjs 를 이름 순으로 모두(폭마다 새 창). 새 규칙은 번호 없이 '이름.mjs' 한 파일로 그 폴더에 넣고 이 파일은 고치지 않는다(scripts/ui-rules-folder.mjs)
-  await (await import("./ui-rules-folder.mjs")).runFolderRules({ browser, BASE, check, violations, sleep, inPhoneFrame });
+  await (await import("./ui-rules-folder.mjs")).runFolderRules({ browser, BASE, check, contrastProbe, violations, sleep, inPhoneFrame });
 } finally { await browser.close(); }
 
 console.log(`본 화면: ${seenScreens.join(", ")}`);

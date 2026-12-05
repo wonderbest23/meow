@@ -104,7 +104,7 @@ async function main() {
   // 5) ui-rules.mjs 는 폴더를 한 곳에서 한 번 — 본 고리가 끝난 뒤 · 브라우저를 닫기 전. 폴더 파일을 직접 가져오지 않는다
   const main = readFileSync(new URL("./ui-rules.mjs", import.meta.url), "utf8");
   assert.equal((main.match(/runFolderRules\(/g) ?? []).length, 1, "폴더 규칙을 한 번 부른다");
-  assert.match(main, /await context\.close\(\);\n  \}\n[\s\S]{0,400}await \(await import\("\.\/ui-rules-folder\.mjs"\)\)\.runFolderRules\(\{ browser, BASE, check, violations, sleep, inPhoneFrame \}\);[\s\S]{0,40}\} finally \{ await browser\.close\(\); \}/, "본 고리 다음 · 브라우저 닫기 전에 부른다");
+  assert.match(main, /await context\.close\(\);\n  \}\n[\s\S]{0,400}await \(await import\("\.\/ui-rules-folder\.mjs"\)\)\.runFolderRules\(\{ browser, BASE, check, contrastProbe, violations, sleep, inPhoneFrame \}\);[\s\S]{0,40}\} finally \{ await browser\.close\(\); \}/, "본 고리 다음 · 브라우저 닫기 전에 부른다");
   assert.ok(!/ui-rules\.d\//.test(main.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")), "ui-rules.mjs 가 폴더 파일을 직접 가져오지 않는다(새 규칙은 이 파일을 고치지 않는다)");
 
   console.log("ui-rules-folder: 폴더 규칙이 이름 순 · 폭마다 실제로 돈다 · 위반 모임 · 터지면 '검사 못 함' · 번호 이름 거절 · 예시 규칙 돎 · 한 곳에서 부름 — 통과");

@@ -100,7 +100,7 @@ suites.push("budget-open-range");
 suites.push("food-sector-guess");
 suites.push("guess-refit");
 suites.push("rule-chip-roundtrip");
-suites.push("ui-rules-folder");
+suites.push("ui-rules-folder", "ui-rules-check");
 suites.push("talk-engine", "talk-screen", "talk-no-questionnaire");
 suites.push("talk-history");
 suites.push("talk-memory");
