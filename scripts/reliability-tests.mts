@@ -105,6 +105,7 @@ suites.push("talk-engine", "talk-screen", "talk-no-questionnaire");
 suites.push("talk-history");
 suites.push("talk-memory");
 suites.push("talk-plan-optional");
+suites.push("talk-general-assistant"); // 범용 비서 — 사업으로 끌지 않기 · 계획서는 한 번 권하는 옵션 · 목표만으로 일 시작
 suites.push("approval-card");
 suites.push("talk-cards", "talk-card-parts");
 suites.push("voice-core", "talk-voice-phone");

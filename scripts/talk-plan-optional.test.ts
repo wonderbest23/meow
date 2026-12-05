@@ -5,8 +5,8 @@ import type { TalkCard, TalkEvent } from "../lib/talk/protocol";
 
 /*
  * 계획서는 고르는 옵션(2026-12-05 사장님: "사업기획서 제작은 그냥 별도옵션으로 결제 … 홈페이지개설이나 디자인 그런것도 참고 앱처럼 … 지금은 무조건 결제를 유도하는 형태") — 실제 AI 0원.
- *   a) 스위치      운영자 + TALK_PLAN_OPTIONAL=1 일 때만(기본 꺼짐 — 꺼져 있으면 지침 · 도구가 글자까지 지금 그대로)
- *   b) 지침        role · loose 만 바뀌고 plan 규칙 하나가 더해진다. 안전 · 서식 · 개인 정보 규칙은 글자 그대로. 첫 문장 차례에 make_plan 을 권하지 않는다
+ *   a) 스위치      2026-12-05 범용 비서 결정으로 옵션 모드가 기본(모든 손님). 옛 '계획서 먼저'는 TALK_PLAN_FORCED=1 하나로만 되돌린다(예전: 운영자 + TALK_PLAN_OPTIONAL=1 일 때만 — 뜻을 바꿨다)
+ *   b) 지침        범용 비서 표(TALK_RULES) — 옛 표에서 role · loose(→ business · plan) · work 한 문장만 다르다. 안전 · 서식 · 개인 정보 규칙은 글자 그대로. 첫 문장 차례에 make_plan 을 권하지 않는다
  *   c) 코드 문     make_plan 은 ① 첫 사업 문장 차례 ② 이미 권한 뒤 ③ 손님이 거절한 뒤에는 손님이 원할 때만 카드를 낸다(AI 가 불러도) — 결제 카드가 강제로 뜨지 않는다
  *   d) 가짜 AI 20+ 첫 문장  계획서 · 결제 카드 없이 대화가 이어지고, 지금 할 수 있는 일(홈페이지 · 사업자등록)을 말한다. 금액 질문 · '결제' 없음
  *   e) 거절해도 계속  "계획서는 괜찮아요" 뒤에도 홈페이지 · 사업자등록 · 보관함 도구가 돌고, 대출 이야기에도 계획서 카드가 다시 뜨지 않는다. 손님이 원하면 그때 옵션 카드
@@ -59,9 +59,9 @@ async function main() {
   await import("./synthetic-e2e/fake-anthropic.mjs" as string);
   const { saveIntakeCommand } = await import("../lib/plan-builder/intake-service");
   const { loadPlanState } = await import("../lib/plan-builder/plan-server-store");
-  const { businessState, loadBusiness, startBusiness } = await import("../lib/talk/business");
+  const { loadBusiness, startBusiness, talkStateHead } = await import("../lib/talk/business");
   const { TALK_TOOLS } = await import("../lib/talk/tools");
-  const { TALK_RULES, talkSystemPrompt } = await import("../lib/talk/prompt");
+  const { TALK_PLAN_FIRST_RULES, TALK_RULES, talkSystemPrompt } = await import("../lib/talk/prompt");
   const { runTalkTurn } = await import("../lib/talk/engine");
   const { streamToolTurn } = await import("../lib/llm/tool-turn");
   const { talkModel, TALK_USAGE_KIND } = await import("../lib/talk/config");
@@ -89,9 +89,11 @@ async function main() {
         const current = await loadBusiness(store, ownerHash, planId);
         const history = talkHistory(shown);
         const context = { ownerHash, planId, said: [...history.filter((turn) => turn.role === "user").map((turn) => turn.text), message], store, remoteAvailable: false, now: () => new Date("2026-12-05T03:00:00Z"), emit: (event: TalkEvent) => events.push(event) };
-        const tools = on ? optional.planOptionalTools(TALK_TOOLS, { ...optional.planOfferState(history, message), hadBusiness: Boolean(current) }) : TALK_TOOLS;
-        const system = talkSystemPrompt({ tools, ...(on ? { rules: optional.planOptionalRules() } : {}) });
-        const result = await runTalkTurn({ message, history, state: businessState(current?.business ?? null) }, { model: (request) => streamToolTurn(CONFIG, { ...request, maxOutputTokens: 1500, kind: TALK_USAGE_KIND }), system, tools, context, maxSteps: 6 });
+        const offer = optional.planOfferState(history, message);
+        const tools = on ? optional.planOptionalTools(TALK_TOOLS, { ...offer, hadBusiness: Boolean(current) }) : TALK_TOOLS;
+        const system = talkSystemPrompt({ tools, ...(on ? { rules: optional.planOptionalRules() } : { mode: "plan-first" as const }) });
+        // /api/talk 과 같은 상태 머리 — 사업 상태는 사업이 있거나 계획서가 켜졌을 때만
+        const result = await runTalkTurn({ message, history, state: talkStateHead(current?.business ?? null, { planOn: !on || offer.asked }) }, { model: (request) => streamToolTurn(CONFIG, { ...request, maxOutputTokens: 1500, kind: TALK_USAGE_KIND }), system, tools, context, maxSteps: 6 });
         planId = context.planId;
         const text = events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
         const cards = events.flatMap((event) => (event.type === "card" ? [event.card] : []));
@@ -102,31 +104,33 @@ async function main() {
     };
   }
 
-  await rule("a) 스위치 — 운영자 + TALK_PLAN_OPTIONAL=1 일 때만, 기본 꺼짐", () => {
-    assert.equal(optional.TALK_PLAN_OPTIONAL_ENV, "TALK_PLAN_OPTIONAL");
-    assert.equal(optional.talkPlanOptional({ operator: true }, {}), false, "기본 꺼짐");
-    assert.equal(optional.talkPlanOptional({ operator: false }, { TALK_PLAN_OPTIONAL: "1" }), false, "운영자만");
-    assert.equal(optional.talkPlanOptional({ operator: true }, { TALK_PLAN_OPTIONAL: "1" }), true);
-    assert.equal(optional.talkPlanOptional({ operator: true }, { TALK_PLAN_OPTIONAL: "yes" }), false, "1 만");
-    // 꺼져 있으면 지금 지침 그대로(캐시 · 손님 결과가 바뀌지 않는다)
+  await rule("a) 스위치 — 옵션 모드가 기본(모든 손님), TALK_PLAN_FORCED=1 하나로만 옛 '계획서 먼저'", () => {
+    assert.equal(optional.TALK_PLAN_FORCED_ENV, "TALK_PLAN_FORCED");
+    assert.equal(optional.talkPlanOptional({ operator: true }, {}), true, "기본 켜짐");
+    assert.equal(optional.talkPlanOptional({ operator: false }, {}), true, "손님도");
+    assert.equal(optional.talkPlanOptional({ operator: true }, { TALK_PLAN_FORCED: "1" }), false, "되돌리는 스위치");
+    assert.equal(optional.talkPlanOptional({ operator: true }, { TALK_PLAN_FORCED: "yes" }), true, "1 만");
+    // 지침 기본 = 범용 표, 옛 표는 plan-first 로 글자 그대로
     assert.equal(talkSystemPrompt(), talkSystemPrompt({ tools: TALK_TOOLS }));
+    assert.ok(talkSystemPrompt({ mode: "plan-first" }).includes(TALK_PLAN_FIRST_RULES.find((item) => item.id === "loose")!.text));
     const route = read("app/api/talk/route.ts");
     assert.match(route, /talkPlanOptional\(\{ operator: agentDeps\.isOperator\(/, "/api/talk 이 운영자 판별과 함께 스위치를 본다");
     assert.match(route, /planOptionalTools\(/); assert.match(route, /planOptionalRules\(\)/); assert.match(route, /planOptionalResume\(/);
   });
 
-  await rule("b) 지침 — role · loose 만 바뀌고 plan 규칙이 더해진다, 나머지 규칙은 글자 그대로", () => {
+  await rule("b) 지침 — 범용 표: role · loose(→ business · plan) · work 한 문장만 바뀌고 나머지 규칙은 글자 그대로", () => {
     const rules = optional.planOptionalRules();
+    assert.deepEqual(rules, [...TALK_RULES], "옵션 모드 지침 = 범용 표");
     const byId = new Map(rules.map((item) => [item.id, item.text]));
-    for (const base of TALK_RULES) if (base.id !== "role" && base.id !== "loose") assert.equal(byId.get(base.id), base.text, `규칙 ${base.id} 글자 그대로`);
-    assert.equal(rules.length, TALK_RULES.length + 1);
-    const loose = byId.get("loose")!, plan = byId.get("plan")!, role = byId.get("role")!;
+    for (const base of TALK_PLAN_FIRST_RULES) if (!["role", "loose", "work"].includes(base.id)) assert.equal(byId.get(base.id), base.text, `규칙 ${base.id} 글자 그대로`);
+    assert.equal(rules.length, TALK_PLAN_FIRST_RULES.length + 1);
+    const loose = byId.get("business")!, plan = byId.get("plan")!, role = byId.get("role")!;
     assert.ok(!/make_plan/.test(loose), "사업이 저장되면 바로 계획서를 권하던 문장이 없다");
     assert.match(loose, /no set-up questionnaire/i, "질문표 없음은 그대로");
     assert.match(loose, /homepage/i, "할 수 있는 일(홈페이지 등)을 말한다");
-    assert.match(plan, /Never offer it in the turn where the founder first describes the business/);
+    assert.match(plan, /Do not offer it in the turn where they first describe a business/);
     assert.match(plan, /declines or ignores/); assert.match(plan, /Never press them to pay/);
-    assert.match(role, /separate paid option/);
+    assert.match(plan, /option, not a step/);
     assert.ok(!/write the business plan, and carry out/.test(role));
   });
 
@@ -156,7 +160,8 @@ async function main() {
     // 손님 말 읽기
     const marker = "(화면에 보여 준 카드: 사업계획서 만들기 확인)";
     const state = optional.planOfferState;
-    assert.deepEqual(state([], "도시락 가게 할래요"), { offered: false, declined: false, asked: false });
+    assert.deepEqual(state([], "도시락 가게 할래요"), { offered: false, declined: false, asked: false, needs: false });
+    assert.equal(state([], "카페 하려는데 대출도 알아봐요").needs, true, "대출 · 투자 · 지원사업 이야기");
     assert.equal(state([], "사업계획서도 만들어 줘").asked, true);
     assert.equal(state([{ role: "assistant", text: `좋아요\n${marker}` }], "괜찮아요").declined, true, "권한 바로 뒤 '괜찮아요'는 거절");
     assert.equal(state([{ role: "assistant", text: `좋아요\n${marker}` }], "응 만들어 줘").asked, true, "권한 바로 뒤 '응'은 원함");
