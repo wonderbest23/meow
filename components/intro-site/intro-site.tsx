@@ -7,16 +7,18 @@
  *         → 첫 화면(영상 판 · 제목 2줄 · 부제 1줄 · 아래 화살표 — 단추 없음)
  *         → 소개(머리말 · 제목 2줄 · 단추 둘 · 흰 휴대폰 판 · 할 일 알약 띠)
  *         → 결과물(뒤판이 흐린 화면 + 어둡게 바뀜 · 글 → 화면 카드 · 출처 두 줄)
- *         → 요금과 질문(검정으로 넘어감 · 그림 → 제목 → 부제 → 알약 셋 → 타일 셋 → 자주 묻는 질문, 처음엔 다 접힘)
- *         → 흰 판이 둥근 아래 모서리 + 큰 그림자로 끝나면 뒤에 고정된 바닥(큰 제목 · 검은 알약 · 로고 · © · 링크 2열)이 드러난다
- *         → 그 아래 법정 바닥글(app/home-page.tsx — 전자상거래법 표시라 그대로)
+ *         → 요금과 질문(검정으로 넘어감 · 그림 → 제목 → 부제 → 타일 셋 → 자주 묻는 질문, 처음엔 다 접힘). 참고 앱의 알약 링크 셋 자리는 비운다 —
+ *           우리 것은 이용약관 · 환불 · 개인정보 링크라 바닥글과 겹쳤다(2026-12-05 사장님). 법적 링크는 바닥글 하나에만 한 번씩.
+ *         → 흰 판이 둥근 아래 모서리 + 큰 그림자로 끝나면 뒤에 고정된 마지막 시작 단추(큰 제목 · 검은 알약)가 드러난다
+ *         → 그 아래 바닥글은 법정 바닥글(app/home-page.tsx — 로고 · 링크 · 사업자 정보 · ©) 하나뿐. 참고 앱 바닥의 로고 · © · 링크 2열은 이 바닥글이 맡는다
+ *   글자색: 어두운 구간의 제목은 흰색(실측 — 스크롤 등장 효과 없음). 전역 :where(h1, h2, h3, h4) 글자색이 물려 오지 않게 .site 에서 inherit.
  *   참고 앱의 글 · 이름 · 캐릭터 · 그림 · 영상은 쓰지 않는다. 글은 우리 말, 첫 화면 영상은 우리 우주 영상, 휴대폰 · 카드 화면은 우리 앱을 합성 미리보기(가짜 AI)로 찍은 것.
  *   앱 내려받기 전용(2026-12-05 사장님) — 모든 '시작' 단추는 앱 받기: 휴대폰은 그 기기 가게 링크, PC 는 단추 → QR 카드(실측 358 · r35 · QR 223). 웹 대화로 가는 링크는 없다.
- *   언어 칩 KR(실측 칩 · 메뉴 값, 우리는 한국어 하나) · SNS 자리(대입: 우리 SNS 가 없어 같은 26/28 칸에 App Store · 도움말 아이콘) · 도움말 전체 보기(/business-info).
+ *   언어 칩 KR(실측 칩 · 메뉴 값, 우리는 한국어 하나) · 도움말 전체 보기(/business-info).
  * 가격은 lib/payments/domain.ts 값을 그대로 쓴다(화면에 숫자를 적어 두지 않는다). 링크는 실제로 열리는 곳으로만.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, CircleHelp, Play, ReceiptText, Smartphone } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, Play, ReceiptText, Smartphone } from "lucide-react";
 import { BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, PACKAGE_AMOUNT } from "../../lib/payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../../lib/plan-builder/deck-availability";
 import { studioHref } from "../../lib/plan-builder/studio";
@@ -90,10 +92,10 @@ function useFaqs(storeHref: string): Faq[] {
   const formats = PPT_GENERATION_VERIFIED ? "PDF·Word·PPT" : "PDF·Word";
   return [
     { q: "아이디어가 없거나 이미 사업 중이어도 되나요?", a: "네. 관심 있는 일, 해 본 일, 지금 사업에서 바꾸고 싶은 점을 이야기해 주세요. 사업자등록 없이도 사업안을 기획할 수 있어요.", links: [{ href: storeHref, label: "앱에서 시작하기", external: true }] },
-    { q: "어디까지 무료이고, 언제 결제하나요?", a: <>사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 데까지는 무료예요. 사업계획서 문서 작성과 {formats} 내려받기는 사업 하나당 {won(PACKAGE_AMOUNT)} 결제 후 시작해요. 홈페이지까지 함께 사면 {won(BUNDLE_PRODUCT_AMOUNT)}이에요. 최종 금액과 제공 범위는 결제 화면에서 확인해 주세요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 제공 준비 중이며 현재 결제 제공 범위에 포함되지 않아요."}</>, links: [{ href: "/refund", label: "취소·환불 기준" }, { href: SAMPLE_PLAN, label: "예시 사업계획서" }] },
+    { q: "어디까지 무료이고, 언제 결제하나요?", a: <>사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 데까지는 무료예요. 사업계획서 문서 작성과 {formats} 내려받기는 사업 하나당 {won(PACKAGE_AMOUNT)} 결제 후 시작해요. 홈페이지까지 함께 사면 {won(BUNDLE_PRODUCT_AMOUNT)}이에요. 최종 금액과 제공 범위는 결제 화면에서 확인해 주세요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 제공 준비 중이며 현재 결제 제공 범위에 포함되지 않아요."} 취소·환불 기준은 맨 아래 바닥글에서 볼 수 있어요.</>, links: [{ href: SAMPLE_PLAN, label: "예시 사업계획서" }] },
     { q: "완성한 내용을 그대로 제출해도 되나요?", a: "내용과 수치를 직접 확인한 뒤 사용해 주세요. 시장 조사나 전문가 검토를 대신하지 않으며, 지원사업 제출 적합성이나 사업 성공을 보장하지 않아요.", links: [{ href: "/ai-notice", label: "인공지능 이용 안내" }, { href: SAMPLE_PDF, label: "완성 예시 PDF", external: true }] },
     { q: "홈페이지·사업자등록도 자동인가요?", a: <>사업계획서에 정리한 내용으로 홈페이지 초안을 자동 생성해요. 초안 미리보기는 무료이며, 편집·공개는 사업계획서와 함께 {won(BUNDLE_PRODUCT_AMOUNT)}(사업계획서를 이미 결제했다면 홈페이지만 {won(HOMEPAGE_PRODUCT_AMOUNT)}) 결제 후 이용해요. 사업자등록·세무·계약이 자동으로 완료되는 서비스는 아니에요.</>, links: [{ href: SAMPLE_HOMEPAGE, label: "예시 홈페이지" }, { href: SAMPLE_OPERATIONS, label: "예시 시작 준비" }] },
-    { q: "홈페이지 주소(도메인) 비용은 따로 있나요?", a: <>홈페이지는 추가 비용 없이 무료 주소로 공개돼요. 이미 가진 도메인을 연결하면 1년 {won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 1년 {won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(첫해 등록비 포함)이에요.</>, links: [{ href: "/terms", label: "이용약관" }] },
+    { q: "홈페이지 주소(도메인) 비용은 따로 있나요?", a: <>홈페이지는 추가 비용 없이 무료 주소로 공개돼요. 이미 가진 도메인을 연결하면 1년 {won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 1년 {won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(첫해 등록비 포함)이에요.</>, links: [] },
   ];
 }
 
@@ -243,29 +245,14 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
     <div className={styles.stage}>
       {/* 바닥(고정 뒤판) — 흰 판 뒤에 붙어 있다가 흰 판이 끝나면 드러난다 */}
       <div className={styles.bottomPin}>
-        <footer className={styles.bottom} aria-labelledby="intro-bottom-title">
+        {/*
+          * 마지막 시작 단추(실측: 큰 제목 + 검은 알약). 바닥글이 아니다 — 바닥글은 이 아래 법정 바닥글(app/home-page.tsx) 하나뿐(2026-12-05 사장님: "아래약관하고 다있는데 위에또 왜존재하는거야?").
+          * 참고 앱은 여기 로고 · © · SNS · 링크 2열이 있지만, 같은 것이 바로 아래 법정 바닥글(로고 · 링크 · ©)에 있어 두 번 보이지 않게 뺐다. 앱 받기는 이 알약, 도움말은 머리줄 메뉴 · 자주 묻는 질문 '도움말 전체 보기'.
+          */}
+        <section className={styles.bottom} aria-labelledby="intro-bottom-title">
           <h2 id="intro-bottom-title" className={styles.bottomTitle}>내 사업의 첫날,<br />오늘 시작해요</h2>
           <GetApp stores={stores} place="bottom" className={styles.bottomPill}>앱 다운로드</GetApp>
-          <div className={styles.bottomRow}>
-            <div className={styles.brand}>
-              <img className={styles.brandMark} src="/today-startup-mark-2026-128.webp" width={128} height={128} alt="오늘창업" />
-              <p className={styles.copyright}>© 2026 오늘창업</p>
-              {/* SNS 칸(실측 26/28 · 사이 4) — 대입: 우리 SNS 계정이 없어 같은 칸에 App Store · 도움말 */}
-              <div className={styles.social}>
-                <a className={styles.socialLink} href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" aria-label="App Store 에서 오늘창업 (새 창)"><Smartphone aria-hidden="true" /></a>
-                <a className={styles.socialLink} href="/business-info" aria-label="도움말 · 사업자 정보"><CircleHelp aria-hidden="true" /></a>
-              </div>
-            </div>
-            <nav className={styles.bottomLinks} aria-label="바닥 안내">
-              <a href="#results">결과물</a>
-              <a href="#price">요금</a>
-              <a href="/business-info">도움말</a>
-              <a href="/privacy">개인정보처리방침</a>
-              <a href="/terms">이용약관</a>
-              <a href="/refund">취소·환불 기준</a>
-            </nav>
-          </div>
-        </footer>
+        </section>
       </div>
 
       <div className={styles.white}>
@@ -324,11 +311,6 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
               <span className={styles.priceIcon} aria-hidden="true"><ReceiptText strokeWidth={1.6} /></span>
               <h2 id="intro-price-title" className={styles.priceTitle}>대화와 사업 방향 정리는<br />무료예요</h2>
               <p className={styles.priceLead}>사업계획서는 사업 하나당 {won(PACKAGE_AMOUNT)}이에요.<br />최종 금액은 결제 화면에서 확인해요.</p>
-              <div className={styles.priceLinks}>
-                <a className={styles.pricePill} data-filled="" href="/terms">이용약관</a>
-                <a className={styles.pricePill} href="/refund">취소·환불 기준</a>
-                <a className={styles.pricePill} data-medium="" href="/privacy">개인정보처리방침<ChevronRight size={16} aria-hidden="true" /></a>
-              </div>
             </div>
             <div className={styles.tiles}>
               <a className={styles.tile} href={storeHref} target="_blank" rel="noopener noreferrer">

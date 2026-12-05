@@ -8,8 +8,10 @@
  *   앱 받기 머리줄 · 가게 · 바닥 단추는 모두 앱 받기(웹 대화로 가는 링크 없음). 휴대폰 표시면 가게 링크(새 창), PC 표시면 단추 → QR 카드 358 · r35 · QR 223(안의 그림이 실제로 뜸) · Esc 로 닫힘
  *   소개    위 96 · 머리말 16 → 12 → 제목 28 → 24 → 단추 48(#f7f7f7 r14) → 20 + 15 → 흰 휴대폰 판 211.5 × 459.6 r27.4 → 15 + 8 → 알약(높이 42.4 · r90 · 16 590)
  *   결과물  글이 구간 위 96 · 카드 357.4 × 450.7 가운데 · 뒤판 층 진하기가 구간 윗변 47.5% 에서 반 · 25% 에서 다
- *   요금    그림 56 · 알약 43 · 첫 알약 흰색 · 타일 폭 화면 − 48 · 높이 329.5 · #1d1d1f r28 · 질문은 처음에 다 접힘 → 누르면 펴짐
+ *   요금    그림 56 · (알약 링크 줄 없음 — 법적 링크는 바닥글에만) · 타일 폭 화면 − 48 · 높이 329.5 · #1d1d1f r28 · 질문은 처음에 다 접힘 → 누르면 펴짐
  *   바닥    흰 판 아래 32 둥글게 + 그림자 4겹 · 맨 끝까지 내리면 흰 판 아래로 바닥 제목 · 알약(44)이 드러난다
+ *   글자    보이는 글자는 모두 바탕과 대비 4.5 이상 — 계산된 글자색 × 그 점에 겹친 바탕(LEGIBLE), 맨 위부터 맨 끝까지 내리며(375 · 412 · 1440 · 1440 움직임 줄이기)
+ *   바닥글  <footer>(contentinfo)는 하나 · 이용약관 · 개인정보처리방침 · 취소·환불 기준 링크는 한 화면에 한 번씩(같은 네 폭)
  *   375 · 412 넘침 없음(check)
  */
 import { readFileSync } from "node:fs";
@@ -107,11 +109,10 @@ const MEASURE = (m) => {
   }
   const price = need("#price", "요금");
   if (price) {
-    const icon = price.querySelector("span"), pills = [...price.querySelectorAll("a[data-filled], a[data-filled] ~ a")], tiles = [...price.querySelectorAll("a[href] > span:first-child img")].map(img => img.closest("a"));
+    const icon = price.querySelector("span"), tiles = [...price.querySelectorAll("a[href] > span:first-child img")].map(img => img.closest("a"));
     if (icon && !near(box(icon).width, 56)) out.push(`요금 그림 칸 ${box(icon).width} ≠ 56`);
-    if (pills.length !== 3) out.push(`요금 알약 ${pills.length}개 ≠ 3`);
-    for (const a of pills) if (!near(box(a).height, 43)) out.push(`알약 '${a.innerText.trim()}' 높이 ${box(a).height} ≠ 43`);
-    if (pills[0] && cs(pills[0]).backgroundColor !== "rgb(255, 255, 255)") out.push(`첫 알약 바탕 ${cs(pills[0]).backgroundColor} ≠ 흰색`);
+    // 참고 앱의 알약 링크 셋 자리 — 우리 것은 법적 링크라 바닥글과 겹쳐 뺐다(2026-12-05 사장님). 법적 링크 한 번 규칙은 아래 structureCheck
+    if (price.querySelector("a[href='/terms'], a[href='/privacy'], a[href='/refund']")) out.push("요금 구간에 법적 링크가 있어요(바닥글에만)");
     if (tiles.length !== 3) out.push(`타일 ${tiles.length}개 ≠ 3`);
     for (const t of tiles) { const s = cs(t), b = box(t); if (!near(b.width, W - 48) || !near(b.height, 329.5) || s.backgroundColor !== "rgb(29, 29, 31)" || s.borderTopLeftRadius !== "28px") out.push(`타일 ${b.width} × ${b.height} · ${s.backgroundColor} · r${s.borderTopLeftRadius} ≠ ${W - 48} × 329.5 · #1d1d1f · 28px`); }
     const questions = [...price.querySelectorAll("button[aria-expanded]")];
@@ -130,6 +131,116 @@ const MEASURE = (m) => {
   if (bottomPill && !near(bottomPill.getBoundingClientRect().height, 44)) out.push(`바닥 알약 높이 ${bottomPill.getBoundingClientRect().height} ≠ 44`);
   return out;
 };
+
+/*
+ * 글자 대비(2026-12-05 사장님: "홈페이지에 글씨 검정색이라 안보여") — 지금 화면에 보이는 글자마다 계산된 글자색과 그 아래에 겹친 바탕을 4.5:1 이상으로.
+ *   바탕 = 그 점의 요소 더미(elementsFromPoint)를 아래부터 겹친 색: 바탕색 × 투명도(조상까지 곱함) · 세로 그라데이션은 그 높이의 색 · 다른 그라데이션은 색 마디 하나하나 · 그림 · 영상 · 캔버스는 '모르는 점'이라 흰색과 검정 둘 다로 보고 더 나쁜 쪽.
+ *   글자 위를 덮은 다른 판(바탕이 있는 것)이 있으면 그 자리에서는 안 보이는 글자라 건너뛴다(스크롤한 다른 자리에서 잰다). 첫 화면 영상 판 안의 제목 · 부제는 위 MEASURE 의 '글 뒤 어둠 판' 규칙이 따로 잰다.
+ *   pointer-events: none 인 뒤판 층도 더미에 들어오게 잴 때만 잠깐 모두 auto 로 둔다.
+ */
+export const LEGIBLE = () => {
+  const out = [], W = innerWidth, H = innerHeight;
+  const heroFrame = document.querySelector("[data-intro-tone=clear]")?.firstElementChild;
+  const force = document.createElement("style");
+  force.textContent = "*, *::before, *::after { pointer-events: auto !important; }";
+  document.head.appendChild(force);
+  const rgba = (c) => { const m = (String(c).match(/[\d.]+/g) || []).map(Number); return m.length >= 3 ? [m[0], m[1], m[2], m.length > 3 ? m[3] : 1] : null; };
+  const opacityOf = (el) => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
+  const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const over = (top, a, base) => [0, 1, 2].map(i => top[i] * a + base[i] * (1 - a));
+  const split = (s) => { const parts = []; let depth = 0, cur = ""; for (const ch of s) { if (ch === "(") depth += 1; if (ch === ")") depth -= 1; if (ch === "," && !depth) { parts.push(cur.trim()); cur = ""; } else cur += ch; } if (cur.trim()) parts.push(cur.trim()); return parts; };
+  /* 세로(위 → 아래) linear-gradient 의 y 높이 색. 못 읽는 그림이면 "unknown" */
+  const gradientAt = (img, rect, y) => {
+    if (!/^linear-gradient\(/.test(img) || img.includes("url(") || split(img).length > 1) return "unknown";
+    const inner = img.slice("linear-gradient(".length, -1);
+    let parts = split(inner);
+    if (!/^(rgb|#|transparent)/.test(parts[0])) { if (!/^(to bottom|180deg)$/.test(parts[0])) return "unknown"; parts = parts.slice(1); }
+    const stops = parts.map(p => { const color = rgba(p.replace(/\s+[-\d.]+(px|%)\s*$/, "")) || (p.startsWith("transparent") ? [0, 0, 0, 0] : null); const pos = p.match(/\s([-\d.]+)(px|%)\s*$/); return { color, pos: pos ? (pos[2] === "%" ? rect.height * Number(pos[1]) / 100 : Number(pos[1])) : null }; });
+    if (stops.some(s => !s.color)) return "unknown";
+    stops.forEach((s, i) => { if (s.pos === null) s.pos = i === 0 ? 0 : i === stops.length - 1 ? rect.height : null; });
+    for (let i = 1; i < stops.length - 1; i += 1) if (stops[i].pos === null) stops[i].pos = (stops[i - 1].pos + (stops.slice(i).find(s => s.pos !== null)?.pos ?? rect.height)) / 2;
+    const at = y - rect.top;
+    if (at <= stops[0].pos) return stops[0].color;
+    for (let i = 1; i < stops.length; i += 1) if (at <= stops[i].pos) { const a = stops[i - 1], b = stops[i], t = b.pos === a.pos ? 1 : (at - a.pos) / (b.pos - a.pos); return [0, 1, 2, 3].map(k => a.color[k] + (b.color[k] - a.color[k]) * t); }
+    return stops[stops.length - 1].color;
+  };
+  const paintsOver = (e) => { const s = getComputedStyle(e), bg = rgba(s.backgroundColor); return /^(IMG|VIDEO|CANVAS)$/.test(e.tagName) || (bg && bg[3] > 0.05) || (s.backgroundImage !== "none"); };
+  try {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent.replace(/\s+/g, " ").trim();
+      const el = node.parentElement;
+      if (!text || !el || /^(SCRIPT|STYLE|NOSCRIPT|TITLE)$/.test(el.tagName)) continue;
+      if (heroFrame?.contains(el)) continue;
+      const s = getComputedStyle(el);
+      if (s.visibility !== "visible" || s.display === "none") continue;
+      const range = document.createRange(); range.selectNodeContents(node);
+      const rect = [...range.getClientRects()].find(r => r.width > 1 && r.height > 1);
+      if (!rect) continue;
+      const x = Math.min(Math.max(rect.left + rect.width / 2, 0), W - 1), y = rect.top + rect.height / 2;
+      if (y < 0 || y >= H || rect.right < 0 || rect.left > W) continue;
+      const stack = document.elementsFromPoint(x, y), at = stack.indexOf(el);
+      if (at < 0) continue; // 잘려서(접힌 답 · overflow) 이 점에 없는 글자
+      if (stack.slice(0, at).some(e => !el.contains(e) && paintsOver(e) && opacityOf(e) > 0.05)) continue; // 다른 판에 덮인 글자
+      let bases = [[255, 255, 255]];
+      for (let i = stack.length - 1; i >= at; i -= 1) {
+        const e = stack[i], es = getComputedStyle(e), op = opacityOf(e);
+        if (op <= 0) continue;
+        if (/^(IMG|VIDEO|CANVAS)$/.test(e.tagName)) { bases = bases.flatMap(b => [over([255, 255, 255], op, b), over([0, 0, 0], op, b)]); continue; }
+        const bg = rgba(es.backgroundColor);
+        if (bg && bg[3] > 0) bases = bases.map(b => over(bg, bg[3] * op, b));
+        if (es.backgroundImage !== "none") {
+          const img = es.backgroundImage, g = gradientAt(img, e.getBoundingClientRect(), y);
+          if (g !== "unknown") bases = bases.map(b => over(g, g[3] * op, b));
+          else if (/url\(/.test(img)) bases = bases.flatMap(b => [over([255, 255, 255], op, b), over([0, 0, 0], op, b)]);
+          else { // 다른 그라데이션(radial · 여러 겹): 색 마디 하나하나를 그 자리 색 후보로
+            const stops = (img.match(/rgba?\([^)]*\)/g) || []).map(rgba).filter(Boolean);
+            if (stops.length) bases = bases.flatMap(b => stops.map(c => over(c, c[3] * op, b)));
+          }
+        }
+      }
+      const fg = rgba(s.color); if (!fg) continue;
+      const alpha = fg[3] * opacityOf(el);
+      let worst = Infinity, worstBg = bases[0];
+      for (const b of bases) { const r = ratio(over(fg, alpha, b), b); if (r < worst) { worst = r; worstBg = b; } }
+      if (worst < 4.5) out.push({ text: text.slice(0, 28), ratio: Math.round(worst * 100) / 100, fg: s.color, opacity: Math.round(opacityOf(el) * 100) / 100, bg: worstBg.map(Math.round).join(", "), tag: el.tagName.toLowerCase() });
+    }
+  } finally { force.remove(); }
+  return out;
+};
+
+/* 바닥글 하나 · 법적 링크(이용약관 · 개인정보처리방침 · 취소·환불 기준)는 한 화면에 한 번씩만 — 2026-12-05 사장님: "아래약관하고 다있는데 위에또 왜존재하는거야?" */
+export const LEGAL_PATHS = ["/terms", "/privacy", "/refund"];
+const STRUCTURE = (paths) => {
+  const footers = document.querySelectorAll("footer, [role=contentinfo]").length;
+  const legal = Object.fromEntries(paths.map(p => [p, 0]));
+  for (const a of document.querySelectorAll("a[href]")) { const u = new URL(a.getAttribute("href"), location.href); if (u.origin === location.origin && u.pathname in legal) legal[u.pathname] += 1; }
+  return { footers, legal };
+};
+
+/** 화면 맨 위부터 맨 끝까지 화면 높이의 60% 씩 내리며 LEGIBLE 을 잰다 — 맨 위(불러온 직후)와 맨 끝(바닥글)을 반드시 포함 */
+export async function legibilitySweep({ page, label, violations, sleep }) {
+  const { total, vh } = await page.evaluate(`({ total: document.documentElement.scrollHeight, vh: innerHeight })`);
+  const stops = [];
+  for (let y = 0; y < total - vh; y += Math.round(vh * 0.6)) stops.push(y);
+  stops.push(Math.max(0, total - vh));
+  const worst = new Map();
+  for (const y of stops) {
+    await page.evaluate(`window.scrollTo({ top: ${y}, behavior: "instant" })`); await sleep(y ? 450 : 200);
+    const found = await page.evaluate(LEGIBLE).catch(error => [{ text: `재기 실패: ${String(error).slice(0, 80)}`, ratio: 0, fg: "", opacity: 1, bg: "", tag: "" }]);
+    for (const f of found) if (!worst.has(f.text) || worst.get(f.text).ratio > f.ratio) worst.set(f.text, { ...f, y });
+  }
+  for (const f of worst.values()) violations.push(`${label} · 글자 대비 ${f.ratio}:1 < 4.5 — '${f.text}'(${f.tag} · 글자 ${f.fg}${f.opacity < 1 ? ` × 투명도 ${f.opacity}` : ""} · 바탕 rgb(${f.bg}) · 스크롤 ${f.y})`);
+  await page.evaluate(`window.scrollTo({ top: 0, behavior: "instant" })`);
+}
+
+async function structureCheck({ page, label, violations }) {
+  const st = await page.evaluate(STRUCTURE, LEGAL_PATHS);
+  if (st.footers !== 1) violations.push(`${label} · 바닥글(<footer> · contentinfo)이 ${st.footers}개 ≠ 1`);
+  for (const [path, n] of Object.entries(st.legal)) if (n > 1) violations.push(`${label} · 법적 링크 ${path} 가 ${n}번 ≠ 1번(바닥글 하나에만)`);
+}
 
 /* 스크롤한 뒤 머리줄 · 뒤판 층 상태 */
 const STATE = () => {
@@ -155,6 +266,8 @@ export async function introSiteRule({ page, BASE, width, check, violations, slee
       for (const item of await page.evaluate(MEASURE, M).catch(error => [`재기 실패: ${String(error).slice(0, 120)}`])) violations.push(`${at(w)} · 실측: ${item}`);
       // 법정 바닥글은 새 소개 화면 아래에도 그대로
       if (!(await page.evaluate(`!!document.querySelector("details.home-footer-details[open]")`))) violations.push(`${at(w)} · 법정 바닥글(사업자 정보, 펼침)이 없어요`);
+      await structureCheck({ page, label: at(w), violations });
+      await legibilitySweep({ page, label: at(w), violations, sleep });
       await check(page, `새 소개 화면(${w})`, w);
 
       // 앱 받기 — 휴대폰 표시면 링크(새 창 · 가게 주소), PC 표시면 QR 카드
@@ -218,6 +331,24 @@ export async function introSiteRule({ page, BASE, width, check, violations, slee
       const end = await page.evaluate(`(() => { const t = document.getElementById("intro-bottom-title").getBoundingClientRect(), white = document.querySelector("[data-intro-tone=clear]").parentElement.getBoundingClientRect(); return { title: Math.round(t.top), bottom: Math.round(t.bottom), white: Math.round(white.bottom) }; })()`);
       if (!(end.title >= end.white && end.bottom <= vh)) violations.push(`${at(w)} · 맨 끝에서 바닥 제목이 흰 판 아래로 드러나지 않아요(제목 ${end.title}~${end.bottom} · 흰 판 끝 ${end.white})`);
       await page.evaluate(`window.scrollTo(0, 0)`);
+    }
+    /*
+     * 넓은 화면(1440 — 사장님 캡처 폭) · 움직임 줄이기에서도 글자 대비 · 바닥글 하나 · 법적 링크 한 번.
+     * 자바스크립트 없이 열면 앱 전체의 불러오는 중 화면(app/loading.tsx)만 보여 잴 글자가 없다 — 대신 소스 시험(intro-site-measured)이 '글자색은 CSS 만으로 정해진다(스크립트가 글자색을 바꾸지 않는다)'를 본다.
+     */
+    await page.setViewport({ width: 1440, height: 900, isMobile: false, hasTouch: false });
+    for (const mode of ["기본", "움직임 줄이기"]) {
+      const label = `1440px · 새 소개 화면(${mode})`;
+      if (mode === "움직임 줄이기") await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+      try {
+        await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        if (!(await page.$("[data-intro-site]"))) { violations.push(`${label} · 검사 못 함: 새 소개 화면이 없어요`); continue; }
+        await sleep(1500);
+        await structureCheck({ page, label, violations });
+        await legibilitySweep({ page, label, violations, sleep });
+      } finally {
+        if (mode === "움직임 줄이기") await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+      }
     }
   } finally {
     await page.evaluate(`document.cookie = "syn_intro=; path=/; max-age=0"`).catch(() => {});
