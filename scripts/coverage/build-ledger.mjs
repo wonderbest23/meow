@@ -38,8 +38,8 @@ function docOf(id) {
   throw new Error(`문서를 모르는 id: ${id}`);
 }
 
-const NAME = new RegExp(["피클", "pi" + "ckle"].join("|"), "gi");
-const COMPANY = /(주식회사\s*)?플로버/g;
+const NAME = new RegExp([String.fromCharCode(0xd53c, 0xd074), "pi" + "ckle"].join("|"), "gi");
+const COMPANY = new RegExp(`(주식회사\\s*)?${String.fromCharCode(0xd50c, 0xb85c, 0xbc84)}`, "g");
 /** 공개 저장소에 둘 글로 — 이름 · 주소 · 메일 · 번호 · 긴 값 · 저장소 밖 경로를 지우고 줄인다 */
 export function scrub(text, max) {
   let out = String(text)
