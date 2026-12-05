@@ -29,6 +29,7 @@ import { TaskShowcase } from "../home-prompt-sections";
 import { SPACE_VIDEO } from "../home-prompt-hero";
 import { HeroLens } from "./hero-lens";
 import styles from "./intro-site.module.css";
+import { useBackLayer } from "../../lib/client/back-stack";
 
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
 const SAMPLE_PLAN = "/plan/document?planId=sample_coffee";
@@ -69,6 +70,8 @@ function GetApp({ stores, store, place, className, children }: { stores: Stores;
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const id = `intro-qr-${place}-${store ?? "device"}`;
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
@@ -125,6 +128,8 @@ function FaqItem({ faq, index }: { faq: Faq; index: number }) {
 function LangChip() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
@@ -207,6 +212,8 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
     return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); if (frame) window.cancelAnimationFrame(frame); };
   }, []);
 
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(menuOpen, () => setMenuOpen(false));
   /* ☰ — 열면 ✕ · 흰 판, Esc · 링크 누르면 닫힘 */
   useEffect(() => {
     menuRef.current = menuOpen;

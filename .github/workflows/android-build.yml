@@ -1,0 +1,53 @@
+name: Android build
+
+# 앱(mobile/**)을 고친 PR 만 — 안드로이드 앱이 실제로 빌드되는지 본다(디버그 빌드, 서명 · 비밀값 없음).
+# 까닭(2026-12-05): 기기 안 브라우저 부품의 메서드 이름 `goto`(자바 예약어)로 안드로이드가 빌드되지 않았는데 PR 검사는 초록이었다.
+#   1) npx cap sync android 를 다시 돌려도 저장소의 안드로이드 설정이 바뀌지 않는다(부품을 넣고 sync 를 잊으면 빨강)
+#   2) ./gradlew assembleDebug 가 끝까지 간다
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  assemble-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install app dependencies
+        run: npm ci
+
+      - name: Capacitor sync leaves Android settings unchanged
+        run: |
+          npx cap sync android
+          git diff --exit-code -- android/capacitor.settings.gradle android/app/capacitor.build.gradle
+
+      - name: assembleDebug
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon
