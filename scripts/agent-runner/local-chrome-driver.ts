@@ -44,8 +44,12 @@ export const CHROME_PATH = process.env.CHROME_PATH || (process.platform === "dar
 const HUMAN_KEYS = new Set(PLAIN_KEYS);
 /** 화면 안 입력 자리가 비밀 칸(비밀번호)인가 — 값은 읽지 않는다. 틀(iframe) 안의 자리는 그 틀에서 본다 */
 const FOCUSED_SECRET = "(() => { const el = document.activeElement; return document.hasFocus() && !!el && el.tagName === 'INPUT' && String(el.type).toLowerCase() === 'password'; })()";
-/** 문서 시작 스크립트 — WebSocket · WebSocketStream 을 던지는 함수로 바꾸고(지우거나 고칠 수 없게), window.open 으로 연 빈 창에도 같이 */
-const WS_LOCK = `(() => { const block = function WebSocket() { throw new DOMException("이 브라우저에서는 웹소켓을 쓸 수 없어요", "SecurityError"); }; const lock = (w) => { for (const name of ["WebSocket", "WebSocketStream"]) { try { Object.defineProperty(w, name, { value: block, writable: false, configurable: false }); } catch (e) {} } }; lock(window); const open = window.open; try { Object.defineProperty(window, "open", { value: function () { const w = open.apply(this, arguments); if (w) lock(w); return w; }, writable: false, configurable: false }); } catch (e) {} })()`;
+/** 요청 가로채기(Fetch)가 보지 못하는 통로 — 웹소켓 · 웹트랜스포트 · WebRTC. 엔진의 브라우저에서는 창 · 틀 · 일꾼(Worker) 어디서든 쓸 수 없다 */
+const SOCKET_APIS = ["WebSocket", "WebSocketStream", "WebTransport", "RTCPeerConnection", "webkitRTCPeerConnection"];
+/** 문서 시작 스크립트 — 위 통로를 던지는 함수로 바꾸고(지우거나 고칠 수 없게), window.open 으로 연 빈 창에도 같이 */
+const WS_LOCK = `(() => { const block = function WebSocket() { throw new DOMException("이 브라우저에서는 웹소켓을 쓸 수 없어요", "SecurityError"); }; const lock = (w) => { for (const name of ${JSON.stringify(SOCKET_APIS)}) { try { Object.defineProperty(w, name, { value: block, writable: false, configurable: false }); } catch (e) {} } }; lock(window); const open = window.open; try { Object.defineProperty(window, "open", { value: function () { const w = open.apply(this, arguments); if (w) lock(w); return w; }, writable: false, configurable: false }); } catch (e) {} })()`;
+/** 일꾼(Worker · SharedWorker · ServiceWorker) 안 — 스크립트가 돌기 전에 같은 통로를 잠그고, 잠겼는지(new WebSocket 이 던지는지) 돌려준다. importScripts · 모듈 · blob: · data: 일꾼도 같은 전역이다 */
+const WORKER_LOCK = `(() => { const block = function WebSocket() { throw new DOMException("이 브라우저에서는 웹소켓을 쓸 수 없어요", "SecurityError"); }; for (const name of ${JSON.stringify(SOCKET_APIS)}) { try { Object.defineProperty(self, name, { value: block, writable: false, configurable: false }); } catch (e) {} } try { new self.WebSocket("ws://127.0.0.1:9/"); return false; } catch (e) { return true; } })()`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 화면 안에서 돌리기 — 실패는 기본값으로. puppeteer 는 떨어진 틀(누르기 그물이 붙잡은 이동 중)에서 약속이 아니라 바로 던지므로 감싼다 */
 async function tryEval<T>(run: () => Promise<unknown>, fallback: T): Promise<T> {
@@ -102,7 +106,7 @@ export class LocalChromeDriver implements BrowserDriver {
     page.on("dialog", (dialog) => { void (dialog.type() === "alert" ? dialog.accept() : dialog.dismiss()).catch(() => {}); });
     // 맨 위 창이 POST 로 옮겨 간 횟수(신청서 보내기) — 값 · 주소는 남기지 않고 횟수만
     page.on("request", (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame() && request.method() !== "GET") this.posts++; });
-    // 웹소켓은 요청 가로채기(Fetch)가 보지 못한다 — 엔진의 브라우저에서는 문서가 시작될 때 모든 틀 · 새 창에서 웹소켓을 끈다(바꾸거나 지울 수 없게). 일꾼(Worker) 안의 웹소켓은 아직 못 막는다
+    // 웹소켓은 요청 가로채기(Fetch)가 보지 못한다 — 엔진의 브라우저에서는 문서가 시작될 때 모든 틀 · 새 창에서 웹소켓을 끈다(바꾸거나 지울 수 없게). 일꾼 안은 lockTargets
     void page.evaluateOnNewDocument(WS_LOCK).catch(() => {});
     // 닫힌 shadow DOM 을 지켜본다(화면 읽기가 안의 글을 못 읽는 것을 안다) — 페이지 DOM 은 바꾸지 않고 창 안 WeakSet 에만 적는다
     void page.evaluateOnNewDocument(`(() => { const key = Symbol.for("oneul.closedShadow"); if (window[key]) return; const seen = new WeakSet(); Object.defineProperty(window, key, { value: seen }); const own = Element.prototype.attachShadow; Element.prototype.attachShadow = function (init) { const root = own.call(this, init); if (init && init.mode === "closed") seen.add(this); return root; }; })()`).catch(() => {});
@@ -132,6 +136,46 @@ export class LocalChromeDriver implements BrowserDriver {
       }).catch(() => {});
     });
     await session.send("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] });
+    await this.lockTargets(session);
+  }
+
+  /*
+   * 일꾼(Worker) 잠그기 — 7차 대조 g-ws: 창의 문서 시작 스크립트(WS_LOCK)는 일꾼 안에 닿지 않고, 일꾼의 웹소켓은 Fetch 가 보지 못한다.
+   * 브라우저 대상에서 새 대상마다 '시작 전에 멈춰 붙기'(Target.setAutoAttach waitForDebuggerOnStart · flatten)를 걸고, 붙은 대상에서 다시 건다(탭 → 화면 → 틀 → 일꾼 → 일꾼 안 일꾼).
+   *   일꾼 · 공유 일꾼 · 서비스 일꾼  스크립트가 돌기 전에 WORKER_LOCK → 잠긴 것을 확인한 뒤에만 돌린다
+   *   틀(다른 사이트 틀)             문서 시작 스크립트로 WS_LOCK · 그 아래에도 다시 건다
+   *   탭 · 화면 · 브라우저 화면       그 아래에 걸고 돌린다
+   *   잠그지 못했거나 모르는 대상     돌리지 않고 닫는다(잠기지 않은 채 돌지 않는다)
+   * 서비스 일꾼은 브라우저 대상에서만 받는다 — 화면 아래에서 함께 붙으면 크롬이 끊긴다(실측 2026-12-05)
+   */
+  private async lockTargets(root: CDPSession) {
+    const connection = root.connection();
+    if (!connection) throw new Error("브라우저 연결을 찾지 못했어요");
+    const kill = (targetId: string) => root.send("Target.closeTarget", { targetId }).catch(() => {});
+    const watch = async (session: CDPSession, under: string) => {
+      session.on("Target.attachedToTarget", (event: { sessionId: string; targetInfo: { targetId: string; type: string } }) => {
+        void (async () => {
+          const child = connection.session(event.sessionId), { type, targetId } = event.targetInfo;
+          if (!child) return kill(targetId);
+          try {
+            if (type === "worker" || type === "shared_worker" || type === "service_worker") {
+              const locked = await child.send("Runtime.evaluate", { expression: WORKER_LOCK, returnByValue: true }) as { result?: { value?: unknown } };
+              if (locked.result?.value !== true) throw new Error("일꾼을 잠그지 못했어요");
+            } else if (type === "iframe") await child.send("Page.addScriptToEvaluateOnNewDocument", { source: WS_LOCK, runImmediately: true });
+            else if (type !== "tab" && type !== "page" && type !== "browser_ui") throw new Error(`모르는 대상 ${type}`);
+            if (type !== "browser_ui") await watch(child, type);
+            await child.send("Runtime.runIfWaitingForDebugger");
+          } catch { await kill(targetId); }
+        })();
+      });
+      const filter = under === "browser" ? [{ type: "page", exclude: true }, { type: "iframe", exclude: true }, {}]
+        : [{ type: "browser", exclude: true }, { type: "tab", exclude: true }, { type: "service_worker", exclude: true }, {}];
+      await session.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter });
+    };
+    await watch(root, "browser");
+    // 이미 열린 화면(처음 빈 탭)은 스스로 붙지 않는다 — 직접 붙으면 위 attachedToTarget 이 그 아래에 건다(아직 아무 스크립트도 돌지 않은 빈 화면)
+    const { targetInfos } = await root.send("Target.getTargets") as { targetInfos: Array<{ targetId: string; type: string }> };
+    for (const info of targetInfos.filter((item) => item.type === "page")) await root.send("Target.attachToTarget", { targetId: info.targetId, flatten: true });
   }
 
   /** 요청 하나 — go 보낸다 · block 끊는다(주소 규칙) · hold 붙잡고 엔진에 알린다 · quiet 조용히 끊는다 */
