@@ -89,9 +89,10 @@ async function main() {
     assert.deepEqual(replay.content[0].input, { query: "부산 날씨" }, "서버 도구 입력을 이어 붙여 읽는다");
     assert.ok((sent[1].tools as unknown[]).some((item) => JSON.stringify(item).includes(TALK_WEB_SEARCH_TYPE)), "다음 걸음에도 같은 서버 도구");
   } finally { globalThis.fetch = realFetch; }
-  // /api/talk — 스위치 함수로 고르고 결과 차례에는 붙이지 않는다
+  // /api/talk — 스위치 함수로 고르고 결과 차례에는 붙이지 않는다. 단 막혀서 다른 길로 알아보는 결과 차례(otherWay — lib/talk/continue.ts)는 웹 검색을 먼저 쓴다(2026-12-05)
   const route = readFileSync(new URL("../app/api/talk/route.ts", import.meta.url), "utf8");
-  assert.match(route, /const webSearch = report \? \[\] : talkWebSearchServerTools\(\{ operator: agentDeps\.isOperator\(identity\.email\), model: config\.model, builtin \}\);/);
+  assert.match(route, /const webSearch = report && !otherWay \? \[\] : talkWebSearchServerTools\(\{ operator: agentDeps\.isOperator\(identity\.email\), model: config\.model, builtin \}\);/);
+  assert.match(route, /const otherWay = Boolean\(followUp\?\.avoid\);/, "다른 길 차례는 막힌 일의 결과 차례에서만");
   assert.match(route, /\.\.\.\(webSearch\.length \? \{ serverTools: webSearch \} : \{\}\)/);
   console.log("talk-web-search: ok");
 }

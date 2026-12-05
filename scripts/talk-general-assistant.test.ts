@@ -59,7 +59,7 @@ async function main() {
   const { loadPlanState } = await import("../lib/plan-builder/plan-server-store");
   const { businessState, loadBusiness, startBusiness, talkStateHead, TALK_STATE_HEAD } = await import("../lib/talk/business");
   const { TALK_TOOLS, readyTools } = await import("../lib/talk/tools");
-  const { TALK_RULES, TALK_PLAN_FIRST_RULES, talkSystemPrompt } = await import("../lib/talk/prompt");
+  const { TALK_RULES, TALK_PLAN_FIRST_RULES, GENERAL_HANDLING, talkSystemPrompt } = await import("../lib/talk/prompt");
   const { runTalkTurn } = await import("../lib/talk/engine");
   const { streamToolTurn } = await import("../lib/llm/tool-turn");
   const { talkModel, TALK_USAGE_KIND } = await import("../lib/talk/config");
@@ -127,13 +127,14 @@ async function main() {
     assert.ok(!/ask the founder what business/.test(source), "사업이 없을 때 '무슨 사업이냐' 묻게 하는 결과 글이 없다");
   });
 
-  await rule("b) 안전 문장은 글자 그대로 — role · loose · work 의 한 문장만 바뀐다", () => {
+  await rule("b) 안전 문장은 글자 그대로 — role · loose · work 의 한 문장만 바뀌고, work 뒤에 대처 규칙 일곱 줄(GENERAL_HANDLING)이 더해진다", () => {
     const before = new Map(TALK_PLAN_FIRST_RULES.map((item) => [item.id, item.text]));
+    const handling = GENERAL_HANDLING.map((item) => item.id);
     for (const item of TALK_RULES) {
-      if (["role", "business", "plan", "work"].includes(item.id)) continue;
+      if (["role", "business", "plan", "work", ...handling].includes(item.id)) continue;
       assert.equal(item.text, before.get(item.id), `규칙 ${item.id} 글자 그대로`);
     }
-    assert.deepEqual(TALK_RULES.map((item) => item.id), TALK_PLAN_FIRST_RULES.flatMap((item) => item.id === "loose" ? ["business", "plan"] : [item.id]), "규칙 순서 그대로");
+    assert.deepEqual(TALK_RULES.map((item) => item.id), TALK_PLAN_FIRST_RULES.flatMap((item) => item.id === "loose" ? ["business", "plan"] : item.id === "work" ? ["work", ...handling] : [item.id]), "규칙 순서 그대로(대처 규칙은 work 바로 뒤)");
     const work = TALK_RULES.find((item) => item.id === "work")!.text, old = before.get("work")!;
     assert.equal(work, old.replace("If you do not know which site to open, ask that one thing.", "If you do not know which site to open, start from the goal alone - the server browser can search for it."));
     for (const kept of ["anything hard to undo (submit, pay, send, delete, agree) is asked by an approval card when the moment comes, and payment and final submission are always the founder's to press."]) assert.ok(work.includes(kept), "승인 문장 그대로");

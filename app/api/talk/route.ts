@@ -24,6 +24,7 @@ import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdent
 import { attachmentBlocks, attachmentUploads, fileMetaOf, filesLine, TALK_BODY_BYTES } from "../../../lib/talk/attach";
 import { runningWorkState } from "../../../lib/talk/stop";
 import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
+import { reportFollowUp, talkDeviceBrowser } from "../../../lib/talk/continue";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
 import { talkMemoryTools } from "../../../lib/talk/memory";
@@ -95,12 +96,25 @@ export async function POST(request: Request) {
    * 결과 차례 — 화면이 '이 작업이 끝났다'(작업 번호만)를 보냈다. 결과는 작업 서버에서 직접 읽는다(그 손님의 작업일 때만 — /api/agent/* 와 같은 문지기).
    * 화면이 보낸 글은 쓰지 않고, 손님 쪽 말은 정해진 한 줄. AI 는 도구 없이 한 걸음으로 결과를 말로 전한다(lib/talk/report.ts · scripts/talk-flow.test.ts)
    */
+  // 손님 휴대폰 안 브라우저 — 앱이 '부품 있음'을 알렸고(turn.deviceBrowser) 스위치 DEVICE_BROWSER_ENABLED=1 · 운영자일 때만(lib/talk/continue.ts). 꺼져 있으면 아무것도 달라지지 않는다
+  const deviceBrowser = talkDeviceBrowser({ remote: talkRemoteAvailable(identity), asked: turn.deviceBrowser === true, operator: agentDeps.isOperator(identity.email) });
   let report: ReturnType<typeof workReport> = null;
+  /*
+   * 막혀서 끝난 일 — 끝내지 않는다(lib/talk/continue.ts). 기기 길이 열려 있으면 그 자리에서 하던 일(목표 · 지금까지 한 것)을 들고 휴대폰 안 브라우저로 다시 시작하고(새 작업 카드),
+   * 아니면 이 결과 차례가 도구를 쥐고 웹 검색 · 같은 정보가 있는 다른 사이트로 먼저 알아본다(막힌 사이트는 다시 열지 않는다)
+   */
+  let followUp: Awaited<ReturnType<typeof reportFollowUp>> = null;
   if (turn.report) {
     const read = talkRemoteAvailable(identity) ? await readAgentRun(identity, turn.report.runId, agentDeps).catch(() => null) : null;
-    report = read && "run" in read.body ? workReport(read.body.run) : null;
+    followUp = read && "run" in read.body ? await reportFollowUp(read.body.run, {
+      deviceBrowser, planId: turn.planId ?? null,
+      startDevice: async (spec) => { const result = await startAgentRun(identity, spec, startDeps); return "runId" in result.body ? { ok: true as const, runId: result.body.runId } : { ok: false as const }; },
+    }) : null;
+    report = followUp?.report ?? null;
     if (!report) return NextResponse.json({ error: { code: "TALK_REPORT_NOT_READY", message: "아직 결과를 읽지 못했어요." } }, { status: 409, headers: NO_STORE });
   }
+  // 다른 길로 알아보는 결과 차례 — 도구를 쥐고 여러 걸음(보통 차례처럼). 그 밖의 결과 차례는 도구 없이 한 걸음
+  const otherWay = Boolean(followUp?.avoid);
 
   // 서버 기록 — 같은 말 번호면 한 줄. 시작 기록은 AI 를 기다리게 하지 않고, 끝 기록은 답을 닫기 전에 적는다
   const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message || filesLine(fileMetaOf(turn.attachments ?? [])));
@@ -134,6 +148,8 @@ export async function POST(request: Request) {
           store: talkStore, remoteAvailable: remote, now: () => new Date(), emit,
           identitySaved: () => agentIdentitySaved(identity, agentDeps),
           identityAvailable: async () => { const result = await readAgentIdentity(identity, agentDeps); return "available" in result.body && result.body.available === true; },
+          // 손님 휴대폰 안 브라우저를 쓸 수 있는가(앱 + 스위치 + 운영자) · 이 차례에 다시 열지 않을 막힌 사이트
+          deviceBrowser, ...(followUp?.avoid ? { avoidSites: [followUp.avoid] } : {}),
           // 서버 브라우저 일 — 문 걸기 · 하루 상한 · 남의 작업 막기는 /api/agent/* 와 같은 함수(lib/agent/remote/service.ts)
           ...(remote ? { work: {
             start: async (spec) => { const result = await startAgentRun(identity, spec, startDeps); return "runId" in result.body ? { ok: true as const, runId: result.body.runId } : { ok: false as const, message: result.body.error.message }; },
@@ -175,12 +191,14 @@ export async function POST(request: Request) {
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)
         if (report?.card) emit({ type: "card", card: report.card });
+        // 휴대폰 안 브라우저로 이어서 시작한 일의 작업 카드 — AI 말보다 먼저(lib/talk/continue.ts)
+        if (followUp?.card) emit({ type: "card", card: followUp.card });
         // 이번 말에 붙인 사진 · 파일 — 그 차례 AI 에게만(어디에도 남기지 않는다)
         const attachments = !report && turn.attachments?.length ? await attachmentBlocks(turn.attachments) : undefined;
         // 일반 웹 검색(Anthropic 서버 도구 — TALK_WEB_SEARCH_ENABLED=1 + 운영자, 기본 꺼짐 · lib/talk/web-search-server.ts). 결과 차례에는 붙이지 않는다
-        const webSearch = report ? [] : talkWebSearchServerTools({ operator: agentDeps.isOperator(identity.email), model: config.model, builtin });
+        const webSearch = report && !otherWay ? [] : talkWebSearchServerTools({ operator: agentDeps.isOperator(identity.email), model: config.model, builtin });
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(attachments ? { attachments } : {}) },
-          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }), tools: report ? [] : turnTools, context, maxSteps: report ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
+          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }), tools: report && !otherWay ? [] : turnTools, context, maxSteps: report && !otherWay ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);

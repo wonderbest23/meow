@@ -1,6 +1,6 @@
 /*
  * 자율 채팅 화면 ↔ 서버가 주고받는 모양(둘 다 이 파일만 본다). 서버는 상태를 두지 않는다 — 대화 기록은 손님 기기에 사업별로 둔다(lib/talk/storage.ts).
- *   화면 → 서버   POST /api/talk { planId?, clientMsgId?: 말 번호(다시 보내도 한 번만 센다), replyTo?: { text, role } 답장한 말풍선, message, history: [{ role, text }], shown?: [바로 앞 차례의 보기 칩], runId?: 지금 돌고 있는 서버 작업, report?: { runId } 끝난 작업의 결과 차례 }
+ *   화면 → 서버   POST /api/talk { planId?, clientMsgId?: 말 번호(다시 보내도 한 번만 센다), replyTo?: { text, role } 답장한 말풍선, message, history: [{ role, text }], shown?: [바로 앞 차례의 보기 칩], runId?: 지금 돌고 있는 서버 작업, report?: { runId } 끝난 작업의 결과 차례, deviceBrowser?: true 앱에 휴대폰 안 브라우저 부품이 있음 }
  *   서버 → 화면   한 줄에 JSON 하나(NDJSON): activity(지금 하는 일 한 줄) · text(글 조각) · card(카드) · choices(보기 칩) · plan(사업이 생겼거나 이름이 바뀜) · done(끝) · error
  *   activity      { state: thinking | tool | retrying, label } — 쌓이지 않고 바뀌는 한 줄. label 은 참고 앱 실측 다섯 가지 표(lib/agent/status-words.ts)의 글뿐이다.
  *                 화면은 글 조각이 오거나 차례가 끝나면 지운다. 모르는 state 가 오면 지운다
@@ -82,7 +82,7 @@ export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 
 export type TalkHistoryTurn = { role: "user" | "assistant"; text: string };
 /** shown: 바로 앞 AI 차례에 화면에 보인 보기 칩(같은 보기를 잇달아 내지 않으려고 함께 보낸다) */
-export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다 */ report?: { runId: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply; /** 이번 말에 붙인 사진 · 파일(lib/talk/attach.ts) */ attachments?: TalkAttachment[]; /** 음성 대화에서 한 말(명세 02 사실: channel chat | voice) — voice 일 때만 */ channel?: "voice"; /** 앞 차례 보기 칩을 눌러 보낸 말 — 몇 번째 칩(명세 02 §2-2 context, lib/talk/service.ts) */ context?: { kind: "choice"; index: number } };
+export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다 */ report?: { runId: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply; /** 이번 말에 붙인 사진 · 파일(lib/talk/attach.ts) */ attachments?: TalkAttachment[]; /** 음성 대화에서 한 말(명세 02 사실: channel chat | voice) — voice 일 때만 */ channel?: "voice"; /** 앞 차례 보기 칩을 눌러 보낸 말 — 몇 번째 칩(명세 02 §2-2 context, lib/talk/service.ts) */ context?: { kind: "choice"; index: number }; /** 앱이 휴대폰 안 브라우저 부품을 갖고 있다(lib/agent/device/bridge.ts) — 서버는 스위치 · 운영자와 함께 본다(lib/talk/continue.ts talkDeviceBrowser) */ deviceBrowser?: true };
 /** 답장 — 길게 눌러 고른 말풍선 하나의 글과 누구의 말인지 */
 export type TalkReply = { text: string; role: "user" | "assistant" };
 

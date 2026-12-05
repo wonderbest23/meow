@@ -123,7 +123,8 @@ async function main() {
     assert.deepEqual(rules, [...TALK_RULES], "옵션 모드 지침 = 범용 표");
     const byId = new Map(rules.map((item) => [item.id, item.text]));
     for (const base of TALK_PLAN_FIRST_RULES) if (!["role", "loose", "work"].includes(base.id)) assert.equal(byId.get(base.id), base.text, `규칙 ${base.id} 글자 그대로`);
-    assert.equal(rules.length, TALK_PLAN_FIRST_RULES.length + 1);
+    // 2026-12-05: work 뒤에 대처 규칙 일곱 줄(GENERAL_HANDLING — scripts/talk-blocked-continue.test.ts 5)
+    assert.equal(rules.length, TALK_PLAN_FIRST_RULES.length + 1 + 7);
     const loose = byId.get("business")!, plan = byId.get("plan")!, role = byId.get("role")!;
     assert.ok(!/make_plan/.test(loose), "사업이 저장되면 바로 계획서를 권하던 문장이 없다");
     assert.match(loose, /no set-up questionnaire/i, "질문표 없음은 그대로");
