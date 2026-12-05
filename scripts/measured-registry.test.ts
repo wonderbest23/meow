@@ -12,6 +12,7 @@ import { ENTRIES, REGISTRY, TOLERANCE, canonical, checkLegacySync, compareMeasur
  *   5) registry.json 은 한 줄에 줄 하나 꼴(차이 보기 쉽게)
  *   6) 같은 화면 + 부품 + 속성(+ 상황 variant)에 값이 둘이면 떨어진다 — 하나를 정본으로 두고 나머지는 supersededBy(까닭은 source.note)
  *      캡처로 못 정하면 정본을 unmeasured 로(짐작 금지) · 2026-12-05 감사 ④-1
+ *   9) 원자료(계산된 CSS · 픽셀)가 명세 눈대중('약 N')을 이긴다 — 눈대중만 있는 줄은 추정 + unmeasured
  *   8) 잰 줄(origin 실측 · 실측(역산) · 앱 코드 · 본 것)에 unmeasured: true 를 달면 떨어진다 — unmeasured 줄은 숫자 직접 적기 셈에서 빠지므로(scripts/measured/coverage.mjs),
  *      잰 값을 unmeasured 로 바꿔 직접 적은 숫자를 숨기는 길을 막는다. unmeasured 는 대입 · 다른 길 · 추정 · 못 봄 줄만
  *   7) intended(일부러 다르게 둔 까닭) · where(실제 크롬에서 잴 자리)의 꼴 — 오차는 TOLERANCE 한 곳
@@ -80,11 +81,15 @@ rule("5) registry.json 은 한 줄에 줄 하나 꼴", () => {
 });
 
 const KNOWN = (JSON.parse(readFileSync(new URL("./measured/known-mismatches.json", import.meta.url), "utf8")) as { rows: Record<string, { range?: unknown[] }> }).rows;
+/** 선택자 꼴 맞추기 — [x=approve] · [x='approve'] · [x="approve"] 는 같다, 빈칸 하나로 */
+function normSelector(s: string) {
+  return s.replace(/\[\s*([\w-]+)\s*([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))\s*\]/g, (_m, a, op, d, q, b) => `[${a}${op}"${d ?? q ?? b}"]`).replace(/\s+/g, " ").trim();
+}
 /** 같은 자리(where 의 주소 + 선택자 + CSS 속성 + 폭)를 재는 정본 줄이 둘이면 같은 것을 두 번 적은 것 — 이름이 달라도 잡는다 */
 function sameWhere(entries: ReadonlyArray<{ id: string; supersededBy?: string; where?: { route: string; selector: string; css: string; width?: number[] } }>) {
   const seen = new Map<string, string[]>();
   for (const e of entries) if (e.where && !e.supersededBy) for (const w of e.where.width ?? [375, 412, 1440]) {
-    const key = `${e.where.route}|${e.where.selector}|${e.where.css}|${w}`;
+    const key = `${e.where.route}|${normSelector(e.where.selector)}|${e.where.css}|${w}`;
     seen.set(key, [...(seen.get(key) ?? []), e.id]);
   }
   return [...new Set([...seen.values()].filter((ids) => ids.length > 1).map((ids) => ids.join(" = ")))];
@@ -121,6 +126,8 @@ rule("6-b) 같은 자리 · 같은 CSS 속성을 재는 정본 줄은 하나 —
   // 스스로 시험: 이름이 다른 두 줄이 같은 자리를 재면 잡는다
   const w = { route: "/plan/talk", selector: "[data-talk-link-preview] strong", css: "font-size" };
   check(sameWhere([{ id: "talk/link.title", where: w }, { id: "doc10/12-24/title.fontSize", where: w }]).length === 1, "같은 자리 두 줄을 못 잡는다");
+  const qa = { route: "/dev/talk-cards", selector: "[data-agent-answer=approve]", css: "color" }, qb = { ...qa, selector: '[data-agent-answer="approve"]' };
+  check(sameWhere([{ id: "a", where: qa }, { id: "b", where: qb }]).length === 1, "따옴표만 다른 선택자([x=approve] = [x=\"approve\"])를 못 잡는다");
   check(sameWhere([{ id: "talk/link.title", where: w, supersededBy: "doc10/12-24/title.fontSize" }, { id: "doc10/12-24/title.fontSize", where: w }]).length === 0, "정본 아닌 줄은 빼고 센다");
   check(entry("talk/link.title").supersededBy === "doc10/12-24/title.fontSize" && entry("doc10/12-24/card.toBubble").supersededBy === "talk/link.gap", "링크 미리보기 겹친 줄 정본 하나로");
 });
@@ -144,6 +151,16 @@ rule("7) intended · where 꼴 — 오차는 TOLERANCE 한 곳", () => {
   check(ENTRIES.filter((e) => e.intended).length >= 5 && intended("doc09/5-1/customerBubble.background")?.includes("파랑"), "일부러 다른 줄(우리 파랑 …) 표시");
   // 허용 오차 넷은 이 값으로 잠근다 — 바꾸면 떨어진다(오차를 넓혀 빠져나가는 길 막기)
   check(JSON.stringify(TOLERANCE) === JSON.stringify({ px: 1, font: 0, ratio: 0.02, exact: 0 }), `TOLERANCE 가 바뀌었다: ${JSON.stringify(TOLERANCE)}`);
+  // 상수만이 아니라 compareMeasured 가 경계에서 실제로 어떻게 판정하는지 잠근다(함수 안에 tol + 0.9 같은 숨은 여유를 넣으면 떨어진다)
+  const cm = (value: unknown, css: string, got: unknown, unit = "px") => compareMeasured({ id: "t", value, unit, where: { route: "/", selector: "x", css } } as never, got).ok;
+  const edges: [boolean, string][] = [
+    [cm(44, "width", 45), "px 44 vs 45 통과(±1)"], [!cm(44, "width", 45.01), "px 44 vs 45.01 실패"], [!cm(44, "width", 42.99), "px 44 vs 42.99 실패"],
+    [cm(16, "font-size", "16px"), "글자 16 = 16"], [!cm(16, "font-size", "16.01px"), "글자 16 vs 16.01 실패(오차 0)"], [!cm(16, "font-size", "17px"), "글자 16 vs 17 실패"],
+    [cm(0.3, "opacity", "0.32", "ratio"), "비율 .3 vs .32 통과(±.02)"], [!cm(0.3, "opacity", "0.3201", "ratio"), "비율 .3 vs .3201 실패"],
+    [cm(2, "count", 2, "count"), "개수 2 = 2"], [!cm(2, "count", 3, "count"), "개수 2 vs 3 실패(오차 0)"],
+    [cm("#F9F9F9", "color", "rgb(249, 249, 249)", "hex"), "색 같음"], [!cm("#F9F9F9", "color", "rgb(250, 249, 249)", "hex"), "색 하나만 달라도 실패"],
+  ];
+  for (const [ok, what] of edges) check(ok, `compareMeasured 경계: ${what}`);
   const row = entry("doc11/4/storeButton.bgColor");
   check(compareMeasured({ ...row, where: { route: "/", selector: "x", css: "background-color" } }, "rgb(247, 247, 247)").ok, "색 견주기(#F7F7F7 = rgb)");
   check(compareMeasured(entry("doc09/3/thumbnail.size"), 94.6).ok && !compareMeasured(entry("doc09/3/thumbnail.size"), 96).ok, "px ±1");
@@ -160,6 +177,38 @@ rule("8) 잰 줄(origin 실측 등)에 unmeasured: true 를 달 수 없다 — �
   const sample = ENTRIES.find((e) => e.origin === "실측" && !e.unmeasured)!;
   check(measuredMarkedUnmeasured([{ ...sample, unmeasured: true }]).length === 1, "잰 줄에 unmeasured 를 단 꼴을 못 잡는다");
   check(measuredMarkedUnmeasured([{ ...sample, origin: "대입", unmeasured: true }]).length === 0, "대입 줄의 unmeasured 는 괜찮다");
+});
+
+/*
+ * 9) 원자료가 이긴다 — 명세 글의 '약 N' · '≈N'(눈대중)은 실측이 아니다(2026-12-05 감사 3차: QR 카드 모서리 명세 '약 24' ↔ 원자료 계산된 CSS 35px).
+ *   a) source.rawValue(원자료 — 계산된 CSS · 픽셀 값)가 있으면 값 = rawValue
+ *   b) source.estimate(명세 눈대중)만 있고 원자료 · 캡처가 없으면 origin 추정 + unmeasured
+ *   c) 출처 글이 제 값을 '약 N' · '≈N' 으로만 적었고 캡처 · 원자료 증거가 없으면 떨어진다 — source.estimate 로 짐작이라 적거나 source.raw 로 원자료를 단다
+ */
+type Src = { capture?: string; raw?: string; rawValue?: unknown; estimate?: string; note?: string; section?: string; doc?: string };
+function estimateProblems(entries: ReadonlyArray<{ id: string; value: unknown; origin?: string; unmeasured?: boolean; supersededBy?: string; source: Src }>) {
+  const out: string[] = [];
+  for (const e of entries) {
+    if (e.supersededBy) continue;
+    const s = e.source, text = JSON.stringify(s);
+    const evidence = Boolean(s.capture || s.raw || /캡처|픽셀|capture|실측(\(역산\))? ?\d+-\d+/.test(text));
+    if (s.rawValue !== undefined && JSON.stringify(s.rawValue) !== JSON.stringify(e.value)) out.push(`${e.id} 값 ${JSON.stringify(e.value)} ≠ 원자료 ${JSON.stringify(s.rawValue)} — 원자료가 이긴다`);
+    if (s.estimate && !s.raw && !s.capture && !(e.origin === "추정" && e.unmeasured)) out.push(`${e.id} 명세 눈대중(${s.estimate})뿐인데 실측으로 적힘 — origin 추정 + unmeasured`);
+    if (typeof e.value === "number" && !s.estimate && !evidence && new RegExp(`(≈|(?<![가-힣])약 ?|about ?)${String(e.value).replace(".", "\\.")}(?![0-9.])`).test(text) && !e.unmeasured) out.push(`${e.id} 출처가 값 ${e.value} 을 '약/≈' 로만 적었다 — source.estimate 로 짐작이라 적거나 source.raw 로 원자료를 단다`);
+  }
+  return out;
+}
+rule("9) 원자료가 이긴다 · 명세 눈대중('약 N' · '≈N')은 실측이 아니다", () => {
+  const bad = estimateProblems(ENTRIES as never);
+  check(!bad.length, bad.slice(0, 12).join("\n"));
+  // 스스로 시험 — QR 카드 사례
+  const qr = { id: "doc11/9/qrCard.radiusWide", origin: "실측", source: { doc: "11", section: "9", estimate: "명세 11 §9 약 24", raw: "measure4.json 1440.qrOpen[2] radius", rawValue: 35 } };
+  check(estimateProblems([{ ...qr, value: 24 }]).length === 1, "원자료 35 와 다른 값 24 를 못 잡는다");
+  check(estimateProblems([{ ...qr, value: 35 }]).length === 0, "원자료와 같은 값은 통과");
+  check(estimateProblems([{ id: "x", value: 24, origin: "실측", source: { doc: "11", section: "9 · 모서리 약 24" } }]).length === 1, "눈대중만 있는 실측 줄을 못 잡는다");
+  check(estimateProblems([{ id: "x", value: 24, origin: "실측", source: { doc: "11", section: "9 · 모서리 약 24", estimate: "약 24" } }]).length === 1, "눈대중 표시만 하고 실측으로 둔 줄을 못 잡는다");
+  check(estimateProblems([{ id: "x", value: 48, origin: "실측", source: { doc: "10", section: "검정 알약 48", capture: "12-20-a" } }]).length === 0, "'알약 48' 은 '약 48' 이 아니다 · 캡처 있음");
+  check(entry("doc11/9/qrCard.radiusWide").value === 35, "QR 카드 모서리 정본 35(원자료)");
 });
 
 if (failures.length) { console.log(`\n${failures.length} 규칙 실패`); process.exitCode = 1; }

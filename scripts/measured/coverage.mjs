@@ -20,8 +20,9 @@
  *   - 예전 표(legacy JSON)에서 읽기: JSON.parse(... "lib/talk/measured.json" ...) 로 받은 이름과 그 별명(const F = M.frame),
  *     브라우저로 넘긴 매개변수(M.tabBar.height 처럼 표에 있는 경로만)를 따라간 값 자리. 묶음째 넘기면(Object.entries(V.login.vars)) 그 아래 전부.
  */
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
-import { ENTRIES, legacyLeaves } from "../../lib/measured/index.mjs";
+import { ENTRIES, legacyLeaves, MEASURE_WIDTHS } from "../../lib/measured/index.mjs";
 
 const ROOT = new URL("../../", import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, ROOT), "utf8");
@@ -35,7 +36,7 @@ export const KNOWN_MISMATCH_FILE = "scripts/measured/known-mismatches.json";
 export function idLists() {
   const ids = (f) => ENTRIES.filter(f).map((e) => e.id).sort();
   // whereAt: 'id@폭' — where.width 를 좁히면([375, 412] → [412]) 빠진 폭이 보인다(where 를 통째로 빼는 것과 같게 떨어진다)
-  const whereAt = ENTRIES.filter((e) => e.where).flatMap((e) => (e.where.width ?? [375, 412, 1440]).map((w) => `${e.id}@${w}`)).sort();
+  const whereAt = ENTRIES.filter((e) => e.where).flatMap((e) => (e.where.width ?? MEASURE_WIDTHS).map((w) => `${e.id}@${w}`)).sort();
   return { intended: ids((e) => e.intended), unmeasured: ids((e) => e.unmeasured), where: ids((e) => e.where), whereAt };
 }
 /** 실제 크롬에서 재는 화면 규칙 파일 */
@@ -45,6 +46,8 @@ export const REGISTRY_DRIVEN = "scripts/ui-rules.d/registry-driven.mjs";
 const SELF = new Set(["scripts/measured-coverage.test.ts", "scripts/measured-registry.test.ts"]);
 
 /** 자동 시험 파일: 화면 규칙(ui-rules*) 전부 + 실측 · 참고 앱을 말하는 소스 시험 */
+/** 캡처 · 미리보기 스크립트 폴더 */
+export const PREVIEW_DIRS = ["scripts/preview", "scripts/talk-preview", "scripts/hero-lens-preview", "scripts/voice-preview"];
 export function checkFiles() {
   const out = [];
   for (const name of readdirSync(new URL("scripts/", ROOT))) {
@@ -57,6 +60,8 @@ export function checkFiles() {
     }
   }
   if (existsSync(new URL("scripts/ui-rules.d/", ROOT))) for (const name of readdirSync(new URL("scripts/ui-rules.d/", ROOT))) if (name.endsWith(".mjs")) out.push(`scripts/ui-rules.d/${name}`);
+  // 캡처 · 미리보기 스크립트도(2026-12-05 감사 3차) — 창 크기 · 위치 숫자를 손으로 적으면 표와 어긋난다
+  for (const dir of PREVIEW_DIRS) if (existsSync(new URL(`${dir}/`, ROOT))) for (const name of readdirSync(new URL(`${dir}/`, ROOT))) if (/\.(mjs|ts|sh)$/.test(name)) out.push(`${dir}/${name}`);
   return out.sort();
 }
 
@@ -139,6 +144,7 @@ export function readsOfText(raw) {
 }
 
 const HEX_IN_VALUE = (v) => String(v).match(/#[0-9a-f]{3,8}\b/gi) ?? [];
+export { MEASURE_WIDTHS };
 function referenceLiterals() {
   const colors = new Set(), numbers = new Set();
   for (const e of ENTRIES) {
@@ -147,18 +153,34 @@ function referenceLiterals() {
     if (e.kind === "color" || typeof e.value === "string") for (const h of HEX_IN_VALUE(e.value)) colors.add(h.toUpperCase());
     if (typeof e.value === "number" && e.value >= 2) numbers.add(e.value);
   }
+  // 실측 표가 재는 화면 폭(375 · 412 · 1440)도 센다 — 캡처 · 미리보기 · 화면 규칙이 폭을 손으로 적으면 표의 where 폭과 어긋난다(2026-12-05 감사 3차)
+  for (const w of MEASURE_WIDTHS) numbers.add(w);
   return { colors, numbers };
 }
 
 /** 시험 파일 하나에 숫자로 직접 적힌 참고 앱 값(표에 있는 색 · px · 비교 숫자) → { 글자: 횟수 } */
-export function hardcodedOf(rel, ref = referenceLiterals()) {
+export function hardcodedOf(rel, ref = referenceLiterals(), raw = read(rel)) {
   // 규칙 이름 글(rule("… #F4F4F4 …")) 은 설명이라 세지 않는다 — 비교하는 값만
-  const text = stripComments(read(rel)).replace(/\b(?:rule|test|it|describe|check)\(\s*(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*?`)/g, 'rule(""');
+  const text = stripComments(raw).replace(/\b(?:rule|test|it|describe|check)\(\s*(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*?`)/g, 'rule(""');
   const counts = {};
   const add = (k) => { counts[k] = (counts[k] ?? 0) + 1; };
   for (const m of text.matchAll(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g)) if (ref.colors.has(m[0].toUpperCase())) add(m[0].toUpperCase());
   for (const m of text.matchAll(/(?<![\w.#-])(\d+(?:\.\d+)?)px\b/g)) if (ref.numbers.has(Number(m[1]))) add(`${m[1]}px`);
   for (const m of text.matchAll(/(?:[=!]==?|toBe\(|equal\([^,()\n]*,)\s*(\d+(?:\.\d+)?)(?![\d.\w])/g)) if (ref.numbers.has(Number(m[1]))) add(`= ${m[1]}`);
+  // 2026-12-05 감사 3차: 더 많은 꼴 — 센 자리는 지워 두 번 세지 않는다
+  //   [157, 158].includes(h) · near(b.height, 460) · evaluate(fn, 375, 812) · Math.max(88, …) · { minWidth: 375 } · "width": 375 · const W = 157 · 750 / 2(= 375)
+  // 화면 값이 아닌 자리는 먼저 지운다: 글 자르기 · 기다리기 · 통신 상태 · 번호 · 시간(ms) 칸
+  let rest = text
+    .replace(/\.(?:slice|substring|substr|toFixed|padStart|padEnd|repeat|splice|at)\([^()\n]*\)/g, (m) => " ".repeat(m.length))
+    .replace(/\b(?:setTimeout|setInterval|sleep|wait|waitFor\w*|delay)\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, (m) => " ".repeat(m.length))
+    .replace(/["']?\b(?:status|code|port|id|index|seq|epoch|retry|retries|tries|attempts|limit|bytes|size[A-Z]?\w*Bytes|\w*Ms|\w*Seconds|timeout\w*|maxBuffer)["']?\s*:\s*\d+(?:\.\d+)?/g, (m) => " ".repeat(m.length));
+  const take = (re, pick) => { rest = rest.replace(re, (...m) => { for (const n of pick(m)) if (ref.numbers.has(Number(n))) add(`= ${Number(n)}`); return " ".repeat(m[0].length); }); };
+  take(/\[((?:\s*\d+(?:\.\d+)?\s*,)*\s*\d+(?:\.\d+)?\s*)\]\s*\.\s*includes\(/g, (m) => m[1].split(",").map((n) => n.trim()));
+  take(/(?<![\w.])(\d+(?:\.\d+)?)\s*([*/])\s*(\d+(?:\.\d+)?)(?![\w.])/g, (m) => { const v = m[2] === "*" ? Number(m[1]) * Number(m[3]) : Number(m[1]) / Number(m[3]); return Number.isInteger(v * 10) ? [String(v)] : []; });
+  take(/(?:[=!]==?|toBe\(|equal\([^,()\n]*,)\s*(\d+(?:\.\d+)?)(?![\d.\w])/g, () => []);
+  take(/\b(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=\s*(\d+(?:\.\d+)?)\s*(?=[;,\n])/g, (m) => [m[1]]);
+  take(/(?:["']?[A-Za-z_$][\w$-]*["']?)\s*:\s*(\d+(?:\.\d+)?)(?=\s*[,}\n])/g, (m) => [m[1]]);
+  take(/(?<=[(,])\s*(\d+(?:\.\d+)?)(?=\s*[,)])/g, (m) => [m[1]]);
   return counts;
 }
 
@@ -217,6 +239,38 @@ export function analyze() {
   return { files, entries: ENTRIES.length, measured: measured.length, unmeasured: ENTRIES.length - measured.length, checked: measured.length - unchecked.length, unchecked, read, hardcoded, unknownIds,
     render, textOnly, behavior, unread, unreadByScreen: perScreen(unread), textOnlyByScreen: perScreen(textOnly), loose,
     superseded: ENTRIES.filter((e) => e.supersededBy).length, intended: ENTRIES.filter((e) => e.intended).length };
+}
+
+/*
+ * main 과 견주기(2026-12-05 감사 3차) — 기준선은 main 보다 올라갈 수 없다. 같은 PR 에서 기준선을 올리고 위반을 더하면 떨어진다.
+ * CI(GITHUB_ACTIONS · CI)에서 origin/main 을 못 읽으면 실패. main 에 그 기준선 파일이 없으면(처음 들이는 PR) 그 기준선만 비교 없이 통과하고 알린다.
+ */
+export const IS_CI = Boolean(process.env.CI || process.env.GITHUB_ACTIONS);
+const git = (args) => execFileSync("git", args, { cwd: new URL(".", ROOT), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 << 20 });
+let refOk = null;
+/** main 의 파일 — { kind: "ok", text } · { kind: "absent" }(main 에 그 파일 없음) · { kind: "unreadable", why }(origin/main 을 못 읽음) */
+export function readMain(file, ref = "origin/main") {
+  if (refOk === null) { try { git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]); refOk = true; } catch { refOk = false; } }
+  if (!refOk) return { kind: "unreadable", why: `${ref} 이 없다 — git fetch origin main` };
+  try { return { kind: "ok", text: git(["show", `${ref}:${file}`]) }; } catch { return { kind: "absent" }; }
+}
+/** 지금 셈이 main 셈보다 큰 곳 — { 열쇠: 수 } 끼리(main 에 없는 열쇠는 0) */
+export function overMain(now, main) {
+  return Object.entries(now).filter(([k, n]) => n > (main[k] ?? 0)).map(([k, n]) => `${k}: main ${main[k] ?? 0} → ${n}`);
+}
+/** { 파일: { 글자: 수 } } → { "파일 · 글자": 수 } */
+export const flat = (nested) => Object.fromEntries(Object.entries(nested).flatMap(([f, m]) => Object.entries(m).map(([k, n]) => [`${f} · ${k}`, n])));
+/** main 의 파일 내용을 지금 셈법으로 센 숫자 직접 적기 · 느슨한 단언 — 셈법이 바뀌어도 같은 잣대로 견준다 */
+export function mainCounts(files, ref = "origin/main") {
+  const lit = referenceLiterals(), hardcoded = {}, loose = {};
+  for (const rel of files) {
+    const m = readMain(rel, ref);
+    if (m.kind === "unreadable") return null;
+    if (m.kind !== "ok") continue;
+    const h = hardcodedOf(rel, lit, m.text); if (Object.keys(h).length) hardcoded[rel] = h;
+    const l = looseOf(rel, m.text); if (l) loose[rel] = l;
+  }
+  return { hardcoded, loose };
 }
 
 /** 기준선보다 줄어든 숫자 직접 적기 — 줄었으면 기준선도 낮춘다(기준선은 내려가기만 한다) */

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { ENTRIES } from "../lib/measured/index.mjs";
-import { BASELINE_FILE, ID_BASELINE_FILE, KNOWN_MISMATCH_FILE, idLists, LOOSE_BASELINE_FILE, TEXT_ONLY_BASELINE_FILE, UNREAD_BASELINE_FILE, analyze, countGrowth, growth, looseOf, report, shrink } from "./measured/coverage.mjs";
+import { BASELINE_FILE, ID_BASELINE_FILE, KNOWN_MISMATCH_FILE, idLists, LOOSE_BASELINE_FILE, TEXT_ONLY_BASELINE_FILE, UNREAD_BASELINE_FILE, analyze, checkFiles, countGrowth, flat, hardcodedOf, MEASURE_WIDTHS, growth, IS_CI, looseOf, mainCounts, overMain, readMain, report, shrink } from "./measured/coverage.mjs";
 
 /*
  * 실측 표 확인 범위 — 2026-12-05 사장님 규칙(한 번 잰 값으로 자동 확인 · 고친다)을 PR 마다 지킨다.
@@ -18,6 +18,8 @@ import { BASELINE_FILE, ID_BASELINE_FILE, KNOWN_MISMATCH_FILE, idLists, LOOSE_BA
  *      정말 범위인 줄은 끝에 // 범위: 까닭
  *   7) intended · unmeasured 줄이 늘거나 where 줄이 빠지면 떨어진다(id-baseline.json) — 빠져나갈 길을 막는다. main 과 기준선의 차이를 보여 준다
  *   8) 알려진 불일치(known-mismatches.json): 줄마다 정본 · 잰 값 · where(없으면 noWhere 까닭) — main 보다 늘면 떨어진다(줄기만 한다)
+ *   9) main 과 견주기 — 숫자 직접 적기 · 느슨한 단언은 main 의 같은 파일을 지금 셈법으로 센 값보다, 안 읽음 · 글만 · id 기준선은 main 의 기준선보다
+ *      늘 수 없다(같은 PR 에서 기준선을 올리고 위반을 더해도 떨어진다). CI 에서 origin/main 을 못 읽으면 실패, main 에 그 기준선이 없으면 처음 들이는 PR 로 알리고 통과
  *   줄면 node scripts/measured/coverage.mjs --update-baseline 으로 기준선을 낮춘다(2026-12-05 감사 ④-5 · ④-10)
  */
 const result = analyze();
@@ -47,7 +49,7 @@ const base = (file: string) => JSON.parse(readFileSync(new URL(`../${file}`, imp
 for (const [n, name, now, file, how] of [
   ["4", "아무도 읽지 않는 잰 값", result.unreadByScreen, UNREAD_BASELINE_FILE, "새 표 줄에 where 를 적거나 mv(\"id\") 로 읽는 시험을 같이 넣는다"],
   ["5", "글만 맞춰 보는(text-only) 값", result.textOnlyByScreen, TEXT_ONLY_BASELINE_FILE, "그 줄에 where 를 적어 실제 크롬에서 잰다(scripts/ui-rules.d/registry-driven.mjs)"],
-  ["6", "화면 규칙의 느슨한 단언(>= · >)", result.loose, LOOSE_BASELINE_FILE, "같다로 견준다(오차는 lib/measured TOLERANCE) · 정말 범위면 줄 끝에 // 범위: 까닭"],
+  ["6", "화면 규칙의 느슨한 단언(>= · > · <= · <)", result.loose, LOOSE_BASELINE_FILE, "같다로 견준다(오차는 lib/measured TOLERANCE) · 정말 범위면 줄 끝에 // 범위: 까닭"],
 ] as const) {
   const up = countGrowth(now, base(file));
   if (up.length) { failures.push(`grow-${n}`); console.log(`FAIL ${n}) ${name}이 늘었다 — ${how}:\n     ${up.slice(0, 20).join("\n     ")}`); }
@@ -108,6 +110,60 @@ const atMain = (file: string) => { try { return JSON.parse(execFileSync("git", [
   if (main) for (const id of Object.keys(known)) if (!main.rows[id]) bad.push(`main 보다 늘었다: ${id} — 알려진 불일치는 줄기만 한다(코드를 고친다)`);
   if (bad.length) { failures.push("known"); console.log(`FAIL 8) 알려진 불일치 목록:\n     ${bad.join("\n     ")}`); }
   else console.log(`ok   8) 알려진 불일치 ${Object.keys(known).length}줄 — 모두 정본 · where(또는 까닭)${main ? " · main 보다 늘지 않음" : " · main 에 아직 없음(이 PR 이 처음)"}`);
+}
+
+// 2-c) 숫자 직접 적기 세기 스스로 시험 — 여러 꼴을 모두 잡는다 · 캡처 · 미리보기 스크립트도 센다
+{
+  const R = "scripts/ui-rules-x.mjs", n = (src: string) => Object.values(hardcodedOf(R, undefined, src)).reduce((a, b) => a + b, 0);
+  const cases: [string, number][] = [
+    ["const W = 375; page.setViewport({ width: W });", 1], ['const o = { "width": 375 };', 1], ["page.evaluate(fn, 375, 1440);", 2], ["const h = 750 / 2;", 1],
+    ["const o = { safeTop: 50, minWidth: 375 };", 2], ['f({ status: 200 }); s.slice(0, 375); sleep(375);', 0], ["Math.max(375, x);", 1], ["near(b.height, 375);", 1], ["[375, 412].includes(h);", 2], ["if (x === 375) y();", 1], ["const z = 0; f(1);", 0],
+  ];
+  const bad = cases.filter(([src, want]) => n(src) !== want).map(([src, want]) => `${src} → ${n(src)}(기대 ${want})`);
+  const files = checkFiles();
+  for (const f of ["scripts/preview/start.sh", "scripts/hero-lens-preview/shots.mjs", "scripts/voice-preview/shots.ts", "scripts/talk-preview/shots.ts"]) if (!files.includes(f)) bad.push(`세는 범위에 없음 ${f}`);
+  if (!/REGISTRY_WIDTHS = MEASURE_WIDTHS;/.test(readFileSync(new URL("./ui-rules.d/registry-driven.mjs", import.meta.url), "utf8"))) bad.push("registry-driven 의 화면 폭이 lib/measured MEASURE_WIDTHS 가 아니다");
+  if (bad.length) { failures.push("hardcoded-self"); console.log(`FAIL 2-c) 숫자 직접 적기 세기:\n     ${bad.join("\n     ")}`); }
+  else console.log("ok   2-c) 숫자 직접 적기 세기 — near · includes · 위치 인자 · 객체 · 따옴표 열쇠 · const · 계산(750 / 2) · 캡처 · 미리보기 스크립트까지");
+}
+
+// 9) main 과 견주기(2026-12-05 감사 3차) — 기준선은 main 보다 올라갈 수 없다
+{
+  const bad: string[] = [], notes: string[] = [];
+  const probe = readMain(BASELINE_FILE);
+  if (probe.kind === "unreadable") {
+    if (IS_CI) bad.push(`CI 에서 main 을 읽지 못했다(${probe.why}) — 워크플로에서 origin/main 을 받아 와야 한다(.github/workflows/pr-checks.yml · deploy.yml)`);
+    else notes.push(`경고: main 을 읽지 못해(${probe.why}) main 비교를 건너뛴다 — CI 에서는 실패한다`);
+  } else {
+    // 숫자 직접 적기 · 느슨한 단언 — main 의 파일 내용을 지금 셈법으로 센 값과
+    const m = mainCounts(result.files)!;
+    bad.push(...overMain(flat(result.hardcoded), flat(m.hardcoded)).map((x) => `숫자 직접 적기 ${x}`));
+    bad.push(...overMain(result.loose, m.loose).map((x) => `느슨한 단언 ${x}`));
+    // 안 읽음 · 글만 — main 의 기준선 파일과
+    for (const [name, now, file] of [["안 읽음", result.unreadByScreen, UNREAD_BASELINE_FILE], ["글만 맞춰 봄", result.textOnlyByScreen, TEXT_ONLY_BASELINE_FILE]] as const) {
+      const mb = readMain(file);
+      if (mb.kind === "ok") bad.push(...overMain(now, JSON.parse(mb.text)).map((x) => `${name} ${x}`));
+      else notes.push(`${file}: main 에 없음 — 처음 들이는 PR(비교 없이 통과)`);
+    }
+    // id 기준선 — intended · unmeasured 는 main 보다 늘 수 없고, where 폭(id@폭)은 main 보다 줄 수 없다
+    const mi = readMain(ID_BASELINE_FILE);
+    if (mi.kind === "ok") {
+      const main = JSON.parse(mi.text) as ReturnType<typeof idLists>, now = idLists();
+      for (const k of ["intended", "unmeasured"] as const) bad.push(...now[k].filter((id) => !main[k].includes(id)).map((id) => `${k} main 보다 더함 ${id}`));
+      bad.push(...(main.whereAt ?? main.where.map((id) => `${id}@375`)).filter((k) => !now.whereAt.includes(k) && !(main.whereAt ? false : now.where.includes(k.split("@")[0]))).map((k) => `where main 보다 뺌 ${k}`));
+    } else notes.push(`${ID_BASELINE_FILE}: main 에 없음 — 처음 들이는 PR(비교 없이 통과)`);
+  }
+  // 스스로 시험 — 기준선을 같이 올려도 main 보다 크면 잡는다
+  const self = [
+    overMain({ "a.mjs · = 44": 2 }, { "a.mjs · = 44": 1 }).length === 1,
+    overMain({ "b.mjs": 3 }, {}).length === 1,
+    overMain({ "a.mjs": 1 }, { "a.mjs": 2 }).length === 0,
+    overMain(flat({ "a.mjs": { "#000000": 3 } }), flat({ "a.mjs": { "#000000": 2 } })).length === 1,
+    looseOf("scripts/ui-rules-x.mjs", "if (x < 50) out.push(1);") > looseOf("scripts/ui-rules-x.mjs", "if (x === 50) out.push(1);"),
+  ];
+  if (self.some((ok) => !ok)) bad.push("main 견주기 스스로 시험이 망가졌다");
+  if (bad.length) { failures.push("main"); console.log(`FAIL 9) main 보다 기준선이 올라갔다 — 고쳐서 줄인다(기준선을 올려 빠져나갈 수 없다):\n     ${bad.slice(0, 30).join("\n     ")}`); }
+  else console.log(`ok   9) main 과 견줘 늘지 않았다${notes.length ? "\n     " + notes.join("\n     ") : ""}`);
 }
 
 if (result.files.length < 30 || result.checked < 500) {

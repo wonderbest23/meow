@@ -18,7 +18,13 @@ import { mv } from "../lib/measured/index.mjs";
 
 /* 휴대폰 판(375) — 실측 표(11 문서 4장 58행)에서 읽는다 */
 const PHONE_M = { width: mv("intro/intro.phone.width.m"), height: mv("intro/intro.phone.height.m"), radius: mv("intro/intro.phone.radius.m") };
-const M = { ...JSON.parse(readFileSync(new URL("../lib/landing/intro-site-measured.json", import.meta.url), "utf8")), phoneM: PHONE_M };
+/* 화면 안에서 쓰는 값은 실측 표(lib/measured/registry.json)에서 — 숫자를 이 파일에 적지 않는다(2026-12-05 감사 3차: 제목 36px · 카드 357.4 · 흰 판 32 가 표 바뀜을 따르지 않았다) */
+const REG = {
+  heroTitle: { fontSize: mv("intro/hero.title.fontSize.m"), lineHeight: mv("doc11/3/heroTitle.lineHeightMobile"), lines: mv("doc11/3/heroTitle.lines") },
+  researchCard: mv("intro/research.card.m"),
+  whiteRound: mv("intro/white.round.m"),
+};
+const M = { ...JSON.parse(readFileSync(new URL("../lib/landing/intro-site-measured.json", import.meta.url), "utf8")), phoneM: PHONE_M, reg: REG };
 
 /* 맨 위(스크롤 0)에서 재는 값 — 화면 안에서 돈다 */
 const MEASURE = (m) => {
@@ -45,7 +51,7 @@ const MEASURE = (m) => {
     const h1 = frame.querySelector("h1"), sub = h1?.nextElementSibling, text = h1?.parentElement;
     if (text && !near(box(text).top - f.top, f.height * 0.3)) out.push(`글 묶음 위 ${Math.round(box(text).top - f.top)} ≠ 판 높이의 30%(${Math.round(f.height * 0.3)})`);
     if (h1 && cs(h1).color !== "rgb(255, 255, 255)") out.push(`첫 화면 제목 글자 ${cs(h1).color} ≠ 흰색(어두운 우주 영상 위)`);
-    if (h1) { const s = cs(h1), lines = Math.round(box(h1).height / parseFloat(s.lineHeight)); if (s.fontSize !== "36px" || s.fontWeight !== "590" || s.lineHeight !== "46.8px" || lines !== 2) out.push(`제목 ${s.fontSize} ${s.fontWeight} 줄높이 ${s.lineHeight} · ${lines}줄 ≠ 36px 590 46.8px · 2줄`); }
+    if (h1) { const s = cs(h1), lines = Math.round(box(h1).height / parseFloat(s.lineHeight)); if (s.fontSize !== m.reg.heroTitle.fontSize + "px" || s.fontWeight !== "590" || s.lineHeight !== m.reg.heroTitle.lineHeight + "px" || lines !== m.reg.heroTitle.lines) out.push(`제목 ${s.fontSize} ${s.fontWeight} 줄높이 ${s.lineHeight} · ${lines}줄 ≠ 36px 590 46.8px · 2줄`); }
     if (h1 && sub) { const s = cs(sub), gap = box(sub).top - box(h1).bottom, lines = Math.round(box(sub).height / parseFloat(s.lineHeight)); if (s.fontSize !== "18px" || s.lineHeight !== "21.6px" || !near(gap, 9) || lines !== 1) out.push(`부제 ${s.fontSize} 줄높이 ${s.lineHeight} · 제목 아래 ${Math.round(gap)} · ${lines}줄 ≠ 18px 21.6px · 9 · 1줄`); }
     const chevron = frame.querySelector("a[href='#intro']");
     if (!chevron) out.push("아래 화살표 없음");
@@ -106,7 +112,7 @@ const MEASURE = (m) => {
     const eyebrow = research.querySelector("p"), card = research.querySelector("[aria-hidden] > div");
     if (eyebrow && !near(box(eyebrow).top - box(research).top, 96)) out.push(`결과물 글이 구간 위 ${Math.round(box(eyebrow).top - box(research).top)} ≠ 96`);
     if (eyebrow && cs(eyebrow).fontSize !== "18px") out.push(`결과물 머리말 ${cs(eyebrow).fontSize} ≠ 18px`);
-    if (card) { const c = box(card); if (!near(c.width, 357.4) || !near(c.height, 450.7) || !near(c.left, (W - 357.4) / 2)) out.push(`결과물 카드 x${c.left} · ${c.width} × ${c.height} ≠ 가운데 · 357.4 × 450.7`); }
+    if (card) { const c = box(card); const [cw, ch] = m.reg.researchCard; if (!near(c.width, cw) || !near(c.height, ch) || !near(c.left, (W - c.width) / 2)) out.push(`결과물 카드 x${c.left} · ${c.width} × ${c.height} ≠ 가운데 · ${cw} × ${ch}`); }
     else out.push("결과물 카드 없음");
   }
   const price = need("#price", "요금");
@@ -124,7 +130,7 @@ const MEASURE = (m) => {
     if (questions[0] && (cs(questions[0]).fontSize !== "17px" || cs(questions[0]).paddingTop !== "20px")) out.push(`질문 ${cs(questions[0]).fontSize} · 위아래 ${cs(questions[0]).paddingTop} ≠ 17px · 20px`);
   }
   const white = hero?.parentElement;
-  if (white) { const s = cs(white); if (s.borderBottomLeftRadius !== m.white.round.m + "px" || !/418px 167px/.test(s.boxShadow) || (s.boxShadow.match(/rgba/g) || []).length !== 4) out.push(`흰 판 아래 ${s.borderBottomLeftRadius} · 그림자 ${s.boxShadow.slice(0, 60)}… ≠ ${m.white.round.m}px · 4겹`); }
+  if (white) { const s = cs(white); if (s.borderBottomLeftRadius !== m.reg.whiteRound + "px" || !/418px 167px/.test(s.boxShadow) || (s.boxShadow.match(/rgba/g) || []).length !== 4) out.push(`흰 판 아래 ${s.borderBottomLeftRadius} · 그림자 ${s.boxShadow.slice(0, 60)}… ≠ ${m.white.round.m}px · 4겹`); }
   // 참고 앱 소개 화면에는 떠 있는 상담 단추가 없다 — 이 화면에서는 숨긴다(앱 · 다른 화면은 그대로)
   const support = q(".support-chat-toggle, .support-chat-widget");
   if (support && support.getBoundingClientRect().width > 0 && cs(support).visibility !== "hidden") out.push("떠 있는 상담 단추가 보여요(참고 앱 소개 화면에는 없음)");
@@ -142,6 +148,32 @@ const STATE = () => {
   return { bg: s.backgroundColor, transform: s.transform, pill: pill ? getComputedStyle(pill).backgroundColor : "", layers };
 };
 const topOf = (sel) => `(() => { const el = document.querySelector(${JSON.stringify(sel)}); return el ? el.getBoundingClientRect().top + scrollY : null; })()`;
+
+/** PC 가게 단추 → QR 카드(폭 · 모서리 · QR 크기는 실측 표 doc11/9 정본). 넓은 화면(1440)에서 부른다 — 휴대폰 표시에서는 가게 단추가 링크라 여기 오지 않는다 */
+async function qrCardCheck({ page, w, at, check, violations, sleep }) {
+  const before = await page.evaluate(`window.scrollY`);
+  await page.evaluate(`document.querySelector("[data-get-app=store]").scrollIntoView({ block: "center" })`); await sleep(300);
+  await page.evaluate(`document.querySelector("[data-get-app=store]").click()`); await sleep(450);
+  const qr = await page.evaluate(`(() => { const b = document.querySelector("[data-get-app=store]"), p = document.getElementById(b.getAttribute("aria-controls")), img = p && p.querySelector("img"), s = p && getComputedStyle(p.parentElement); return p ? { open: b.getAttribute("aria-expanded"), vis: s.visibility, op: s.opacity, w: Math.round(p.getBoundingClientRect().width), r: getComputedStyle(p).borderTopLeftRadius, img: img ? [Math.round(img.getBoundingClientRect().width), img.complete && img.naturalWidth > 0] : null } : null; })()`);
+  if (!qr || qr.open !== "true" || qr.vis !== "visible" || qr.op !== "1" || qr.w !== mv("doc11/9/qrCard.widthWide") || qr.r !== `${mv("doc11/9/qrCard.radiusWide")}px` || !qr.img || qr.img[0] !== mv("doc11/9/qrCard.qrSize") || !qr.img[1]) violations.push(`${at(w)} · PC 가게 단추 → QR 카드가 실측과 달라요(${JSON.stringify(qr)})`);
+  await check(page, `새 소개 화면(${w} · QR 카드)`, w);
+  await page.keyboard.press("Escape"); await sleep(300);
+  if (await page.evaluate(`document.querySelector("[data-get-app=store]").getAttribute("aria-expanded")`) !== "false") violations.push(`${at(w)} · Esc 로 QR 카드가 닫히지 않아요`);
+  await page.evaluate(`window.scrollTo(0, ${before})`); await sleep(300);
+}
+
+/** 넓은 화면(1440 · 휴대폰 표시 아님)에서 QR 카드를 실제로 연다 — 2026-12-05 감사: 휴대폰 폭에서만 돌아 QR 줄에 한 번도 닿지 않았다 */
+export async function introQrWideRule({ page, BASE, width, check, violations, sleep }) {
+  const at = (w) => `${w}px · 새 소개 화면`;
+  await page.evaluate(`document.cookie = "syn_intro=1; path=/; max-age=900"`).catch(() => {});
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  await page.waitForSelector("[data-intro-site]", { timeout: 20000 }).catch(() => {});
+  if (!(await page.$("[data-intro-site]"))) { violations.push(`${at(width)} · 검사 못 함: 시험 쿠키(syn_intro=1)를 달아도 새 소개 화면이 없어요`); return; }
+  await sleep(1500);
+  const tag = await page.evaluate(`document.querySelector("[data-get-app=store]")?.tagName ?? null`);
+  if (tag !== "BUTTON") { violations.push(`${at(width)} · PC 표시인데 가게 단추가 QR 카드 단추가 아니에요(${tag})`); return; }
+  await qrCardCheck({ page, w: width, at, check, violations, sleep });
+}
 
 export async function introSiteRule({ page, BASE, width, check, violations, sleep }) {
   const at = (w) => `${w}px · 새 소개 화면`;
@@ -166,15 +198,7 @@ export async function introSiteRule({ page, BASE, width, check, violations, slee
       if (!getApp) violations.push(`${at(w)} · 가게 단추가 없어요`);
       else if (getApp.tag === "A") { if (!/^https:\/\/(apps\.apple\.com|play\.google\.com)\//.test(getApp.href ?? "") || getApp.target !== "_blank") violations.push(`${at(w)} · 휴대폰 가게 단추가 가게로 가지 않아요(${getApp.href} · ${getApp.target})`); }
       else {
-        const before = await page.evaluate(`window.scrollY`);
-        await page.evaluate(`document.querySelector("[data-get-app=store]").scrollIntoView({ block: "center" })`); await sleep(300);
-        await page.evaluate(`document.querySelector("[data-get-app=store]").click()`); await sleep(450);
-        const qr = await page.evaluate(`(() => { const b = document.querySelector("[data-get-app=store]"), p = document.getElementById(b.getAttribute("aria-controls")), img = p && p.querySelector("img"), s = p && getComputedStyle(p.parentElement); return p ? { open: b.getAttribute("aria-expanded"), vis: s.visibility, op: s.opacity, w: Math.round(p.getBoundingClientRect().width), r: getComputedStyle(p).borderTopLeftRadius, img: img ? [Math.round(img.getBoundingClientRect().width), img.complete && img.naturalWidth > 0] : null } : null; })()`);
-        if (!qr || qr.open !== "true" || qr.vis !== "visible" || qr.op !== "1" || qr.w !== 358 || qr.r !== "35px" || !qr.img || qr.img[0] !== 223 || !qr.img[1]) violations.push(`${at(w)} · PC 가게 단추 → QR 카드가 실측과 달라요(${JSON.stringify(qr)})`);
-        await check(page, `새 소개 화면(${w} · QR 카드)`, w);
-        await page.keyboard.press("Escape"); await sleep(300);
-        if (await page.evaluate(`document.querySelector("[data-get-app=store]").getAttribute("aria-expanded")`) !== "false") violations.push(`${at(w)} · Esc 로 QR 카드가 닫히지 않아요`);
-        await page.evaluate(`window.scrollTo(0, ${before})`); await sleep(300);
+        await qrCardCheck({ page, w, at, check, violations, sleep });
       }
 
       // ☰ → ✕ · 흰 판 메뉴 3줄 · Esc 로 닫힘

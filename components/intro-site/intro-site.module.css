@@ -311,7 +311,7 @@
 /* QR 카드 — 실측 1440: 판 358 · 안쪽 38 30 41 · r35 · 흰 바탕 · 그림자 0 1px 24px rgba(0,0,0,.12) */
 .qrDrop { position: absolute; z-index: 20; opacity: 0; visibility: hidden; transition: opacity .16s, visibility 0s linear .16s; }
 .getApp[data-open] .qrDrop { opacity: 1; visibility: visible; transition: opacity .16s, visibility 0s linear 0s; }
-.qrPanel { position: relative; display: flex; flex-direction: column; align-items: center; width: 358px; padding: 38px 30px 41px; border-radius: 24px; background: #fff; color: #000; text-align: center; box-shadow: 0 1px 24px rgba(0, 0, 0, .12); transform: translateY(-8px); transition: transform .16s; }
+.qrPanel { position: relative; display: flex; flex-direction: column; align-items: center; width: 358px; padding: 38px 30px 41px; border-radius: 35px; background: #fff; color: #000; text-align: center; box-shadow: 0 1px 24px rgba(0, 0, 0, .12); transform: translateY(-8px); transition: transform .16s; }
 .getApp[data-open] .qrPanel { transform: none; }
 .qr { display: block; width: 223px; height: 223px; image-rendering: pixelated; }
 .qrCaption { margin-top: 27px !important; font-size: 14px; line-height: 19.6px; letter-spacing: -0.14px; }

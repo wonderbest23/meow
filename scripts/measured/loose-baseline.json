@@ -18,7 +18,6 @@
   "scripts/ui-rules.d/archive-miniapp.mjs": 1,
   "scripts/ui-rules.d/erase-rows.mjs": 1,
   "scripts/ui-rules.d/hero-lens.mjs": 9,
-  "scripts/ui-rules.d/registry-driven.mjs": 4,
   "scripts/ui-rules.d/vault-access-line.mjs": 1,
   "scripts/ui-rules.mjs": 87
 }

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { EXCLUDED } from "./reliability-exclusions.mjs";
 
@@ -10,12 +11,28 @@ import { EXCLUDED } from "./reliability-exclusions.mjs";
  */
 const dir = new URL("./", import.meta.url);
 const files = readdirSync(dir).filter((name) => /\.test\.tsx?$/.test(name)).map((name) => name.replace(/\.test\.tsx?$/, ""));
-const runner = readFileSync(new URL("./reliability-tests.mts", import.meta.url), "utf8");
-const listed = new Set<string>();
-const block = runner.match(/const suites = \[([\s\S]*?)\];/);
-if (!block) throw new Error("reliability-tests.mts 에서 suites 목록을 못 찾았다");
-for (const m of block[1].matchAll(/"([^"]+)"/g)) listed.add(m[1]);
-for (const m of runner.matchAll(/suites\.push\(([\s\S]*?)\);/g)) for (const n of m[1].matchAll(/"([^"]+)"/g)) listed.add(n[1]);
+/** 주석(// … · /* … *\/)을 지운 소스 — 따옴표 안의 // 는 그대로. 주석으로 막은 suites.push("…") 는 목록이 아니다(2026-12-05 감사 3차) */
+function stripJsComments(src: string) {
+  let out = "", i = 0, quote = "";
+  while (i < src.length) {
+    const c = src[i], n = src[i + 1];
+    if (quote) { out += c; if (c === "\\") { out += n ?? ""; i += 2; continue; } if (c === quote) quote = ""; i++; continue; }
+    if (c === '"' || c === "'" || c === "`") { quote = c; out += c; i++; continue; }
+    if (c === "/" && n === "/") { while (i < src.length && src[i] !== "\n") i++; continue; }
+    if (c === "/" && n === "*") { const end = src.indexOf("*/", i + 2); i = end < 0 ? src.length : end + 2; continue; }
+    out += c; i++;
+  }
+  return out;
+}
+function listedSuites(source: string) {
+  const runner = stripJsComments(source), listed = new Set<string>();
+  const block = runner.match(/const suites = \[([\s\S]*?)\];/);
+  if (!block) throw new Error("reliability-tests.mts 에서 suites 목록을 못 찾았다");
+  for (const m of block[1].matchAll(/"([^"]+)"/g)) listed.add(m[1]);
+  for (const m of runner.matchAll(/\bsuites\.push\(([^)]*)\)/g)) for (const n of m[1].matchAll(/"([^"]+)"/g)) listed.add(n[1]);
+  return listed;
+}
+const listed = listedSuites(readFileSync(new URL("./reliability-tests.mts", import.meta.url), "utf8"));
 
 const failures: string[] = [];
 const missing = files.filter((name) => !listed.has(name) && !EXCLUDED[name]);
@@ -38,6 +55,28 @@ const drift = exclusionDrift(Object.keys(EXCLUDED).length, baseline);
 if (drift) failures.push(drift);
 // 스스로 시험: 늘어도 · 줄었는데 그대로여도 잡는다
 if (!exclusionDrift(25, 24) || !exclusionDrift(23, 24) || exclusionDrift(24, 24)) failures.push("제외표 기준선 견주기가 망가졌다");
+// 스스로 시험: 주석으로 막은 suites.push 는 목록이 아니다
+{
+  const s = listedSuites('const suites = ["a"];\n// suites.push("b");\n/* suites.push("c"); */\nsuites.push("d"); // 끝 "e"');
+  if (s.has("b") || s.has("c") || s.has("e") || !s.has("a") || !s.has("d")) failures.push(`주석으로 막은 suites.push 를 목록으로 셌다: ${[...s].join(", ")}`);
+}
+// main 과 견주기 — 제외표 줄 수는 main 보다 늘 수 없다(기준선을 같이 올려도 떨어진다). CI 에서 main 을 못 읽으면 실패, main 에 제외표가 없으면 처음 들이는 PR
+{
+  const CI = Boolean(process.env.CI || process.env.GITHUB_ACTIONS);
+  const git = (args: string[]) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  let ref = true;
+  try { git(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]); } catch { ref = false; }
+  const mainCount = (text: string) => (stripJsComments(text).match(/EXCLUDED[^=]*=\s*\{([\s\S]*)\};/)?.[1].match(/^\s*"[^"]+"\s*:/gm) ?? []).length;
+  if (!ref) { if (CI) failures.push("CI 에서 origin/main 을 읽지 못했다 — 워크플로에서 main 을 받아 와야 한다"); else console.log("경고: origin/main 이 없어 제외표 main 비교를 건너뛴다(CI 에서는 실패)"); }
+  else {
+    let text: string | null = null;
+    try { text = git(["show", "origin/main:scripts/reliability-exclusions.mts"]); } catch { text = null; }
+    if (text === null) console.log("제외표: main 에 없음 — 처음 들이는 PR(비교 없이 통과)");
+    else if (Object.keys(EXCLUDED).length > mainCount(text)) failures.push(`제외표가 main 보다 늘었다 ${mainCount(text)} → ${Object.keys(EXCLUDED).length} — 기준선을 올려 빠져나갈 수 없다`);
+  }
+  if (mainCount(readFileSync(new URL("./reliability-exclusions.mts", import.meta.url), "utf8")) !== Object.keys(EXCLUDED).length) failures.push("제외표 세기가 실제 줄 수와 다르다");
+  if (mainCount('export const EXCLUDED: Record<string, string> = {\n  "a": "x",\n  // "b": "y",\n  "c": "z",\n};') !== 2) failures.push("main 제외표 세기가 망가졌다");
+}
 
 if (failures.length) { console.log(`FAIL suite-list-complete\n     ${failures.join("\n     ")}`); process.exitCode = 1; }
 else console.log(`suite-list-complete: 시험 파일 ${files.length}개 = 목록 ${files.filter((n) => listed.has(n)).length} + 제외 ${Object.keys(EXCLUDED).length} — 통과`);

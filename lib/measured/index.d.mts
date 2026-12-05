@@ -34,6 +34,7 @@ export function px(id: string): string;
 export function screenEntries(screen: string): MeasuredEntry[];
 export function canonical(id: string): MeasuredEntry;
 export function intended(id: string): string | null;
+export const MEASURE_WIDTHS: readonly number[];
 export function whereEntries(): MeasuredEntry[];
 export const TOLERANCE: Readonly<{ px: number; font: number; ratio: number; exact: number }>;
 export function compareMeasured(e: MeasuredEntry, got: unknown): { ok: boolean; want: unknown; got: unknown };

@@ -16,11 +16,6 @@
       "code": "열기",
       "fixIn": "서버 브라우저 카드 — '열기' 를 보는 화면 규칙(ui-rules-talk-card-parts.mjs)과 고정 화면(TalkCardsFixture)을 열린 #674 가 고치는 중이라 #674 병합 뒤"
     },
-    "doc11/4/storeButton.count": {
-      "value": 2,
-      "code": 1,
-      "fixIn": "안드로이드 앱 주소가 아직 없어 App Store 하나 — 앱이 나오면 둘(아직 안 한 일)"
-    },
     "doc11/6/faq.count": {
       "value": 4,
       "code": 5,

@@ -8,6 +8,11 @@ export const KNOWN_MISMATCH_FILE: string;
 export function idLists(): { intended: string[]; unmeasured: string[]; where: string[]; whereAt: string[] };
 export const REGISTRY_DRIVEN: string;
 export function isRenderFile(rel: string): boolean;
+export const IS_CI: boolean;
+export function readMain(file: string, ref?: string): { kind: "ok"; text: string } | { kind: "absent" } | { kind: "unreadable"; why: string };
+export function overMain(now: Record<string, number>, main: Record<string, number>): string[];
+export function flat(nested: Record<string, Record<string, number>>): Record<string, number>;
+export function mainCounts(files: string[], ref?: string): { hardcoded: Record<string, Record<string, number>>; loose: Record<string, number> } | null;
 export function looseOf(rel: string, text?: string): number;
 export function rangeMarkOk(id: string, screens: Set<string>): boolean;
 export function countGrowth(now: Record<string, number>, baseline: Record<string, number>): string[];
@@ -31,11 +36,13 @@ export interface CoverageResult {
   superseded: number;
   intended: number;
 }
-export function checkFiles(): string[];
 export function readsOf(rel: string): Set<string>;
 export function readsOfText(raw: string): Set<string>;
-export function hardcodedOf(rel: string): Record<string, number>;
+export function hardcodedOf(rel: string, ref?: unknown, raw?: string): Record<string, number>;
 export function analyze(): CoverageResult;
 export function shrink(hardcoded: Record<string, Record<string, number>>, baseline: Record<string, Record<string, number>>): string[];
 export function growth(hardcoded: Record<string, Record<string, number>>, baseline: Record<string, Record<string, number>>): string[];
 export function report(result: CoverageResult, limit?: number): string;
+export const MEASURE_WIDTHS: readonly number[];
+export const PREVIEW_DIRS: string[];
+export function checkFiles(): string[];

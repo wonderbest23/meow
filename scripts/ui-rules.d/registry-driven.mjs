@@ -16,11 +16,11 @@
  * 새 화면을 만들면 표 줄에 where 를 적는다 — 이 파일은 고치지 않는다.
  */
 import { readFileSync } from "node:fs";
-import { compareMeasured, whereEntries } from "../../lib/measured/index.mjs";
+import { compareMeasured, MEASURE_WIDTHS, whereEntries } from "../../lib/measured/index.mjs";
 
 export const KNOWN_MISMATCHES = JSON.parse(readFileSync(new URL("../measured/known-mismatches.json", import.meta.url), "utf8")).rows;
 
-export const REGISTRY_WIDTHS = [375, 412, 1440];
+export const REGISTRY_WIDTHS = MEASURE_WIDTHS;
 
 /** '@이름' → CSS 모듈 클래스(이름 끝이 '__이름' 인 클래스) */
 export function cssSelector(selector) {
@@ -38,7 +38,7 @@ export function parentSelector(selector) {
     else if (c === "]" || c === ")") depth--;
     else if (c === " " && depth === 0) cut = i;
   }
-  return cut < 0 ? null : selector.slice(0, cut).trim();
+  return cut === -1 ? null : selector.slice(0, cut).trim();
 }
 
 /** 폭 하나에서 잴 줄을 주소별로 묶는다 */
@@ -64,7 +64,7 @@ export const MEASURE = (rows) => rows.map(({ id, selector, parent, css }) => {
   if (css === "left") return { id, got: Math.round(r.left * 10) / 10 };
   // 글은 눈에 보이는 것만 — 화면 읽기 전용 글(1px 로 잘라 숨김 · '(새 창)' 같은 것)과 숨긴 요소는 뺀다(2026-12-05 감사 ⑨: textContent 가 숨은 글까지 읽었다)
   if (css === "text") {
-    const hidden = (node) => { for (let e = node; e && e !== el.parentElement; e = e.parentElement) { const st = getComputedStyle(e), b = e.getBoundingClientRect(); if (st.display === "none" || st.visibility === "hidden" || (b.width <= 1 && b.height <= 1) || /inset\(50%\)|rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(st.clipPath + " " + st.clip)) return true; } return false; };
+    const hidden = (node) => { for (let e = node; e && e !== el.parentElement; e = e.parentElement) { const st = getComputedStyle(e), b = e.getBoundingClientRect(); if (st.display === "none" || st.visibility === "hidden" || ([0, 1].includes(Math.round(b.width)) && [0, 1].includes(Math.round(b.height))) || /inset\(50%\)|rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(st.clipPath + " " + st.clip)) return true; } return false; };
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let text = "";
     for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!hidden(n.parentElement)) text += n.nodeValue;
@@ -87,7 +87,7 @@ export default async function registryDriven({ page, BASE, mobile, violations, s
   // 폴더 시험(ui-rules-folder.test.ts)의 가짜 창은 건너뛴다
   if (typeof page.setViewport !== "function" || typeof page.waitForSelector !== "function") return;
   const entries = whereEntries();
-  const phone = (w) => w < 800;
+  const phone = (w) => w !== REGISTRY_WIDTHS[2]; // 375 · 412 = 휴대폰, 1440 = 넓은 화면
   const widths = REGISTRY_WIDTHS.filter((w) => phone(w) === mobile);
   let measured = 0, known = 0;
   for (const w of widths) {

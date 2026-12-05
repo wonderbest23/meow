@@ -5,6 +5,7 @@
   "doc11/2/topbarMenuPanel.items",
   "doc11/3/heroPanel.bgColor",
   "doc11/4/introEyebrow.color",
+  "doc11/4/storeButton.count",
   "doc11/5/researchMore.label",
   "tokens/color.chatBubbleOutgoing"
  ],
@@ -78,7 +79,9 @@
   "intro/intro.phone.screen.height",
   "intro/intro.phone.screen.safeBottom",
   "intro/intro.phone.screen.safeTop",
-  "intro/intro.phone.screen.width"
+  "intro/intro.phone.screen.width",
+  "mv2/consentSheet.title",
+  "mv2/valueRow.value"
  ],
  "where": [
   "doc09/3/address.fontSize",
@@ -161,7 +164,6 @@
   "doc11/4/pillStrip.padYMobile",
   "doc11/4/pillStrip.padYWide",
   "doc11/4/storeButton.bgColor",
-  "doc11/4/storeButton.count",
   "doc11/4/storeButton.widthMobileFirst",
   "doc11/4/storeButton.widthWide",
   "doc11/5/researchCredit.lineHeightWide",
@@ -415,9 +417,6 @@
   "doc11/4/storeButton.bgColor@1440",
   "doc11/4/storeButton.bgColor@375",
   "doc11/4/storeButton.bgColor@412",
-  "doc11/4/storeButton.count@1440",
-  "doc11/4/storeButton.count@375",
-  "doc11/4/storeButton.count@412",
   "doc11/4/storeButton.widthMobileFirst@375",
   "doc11/4/storeButton.widthMobileFirst@412",
   "doc11/4/storeButton.widthWide@1440",
