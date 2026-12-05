@@ -197,6 +197,7 @@ suites.push("price-single-source", "daily-usage", "free-homepage-gates"); // 가
 suites.push("capacitor-plugin-methods"); // 앱 부품 메서드 이름이 자바 · 코틀린 예약어가 아니다 · 웹이 부르는 메서드는 모든 기기에 있다(2026-12-05 goto 로 안드로이드 빌드 실패)
 suites.push("i18n-foundation"); // 언어 5개 바탕 — 번역 표 다섯 개 · 고르는 순서 · 스위치 · 화면에 한국어 직접 적기는 줄어들기만(scripts/i18n/korean-literals-baseline.json)
 suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 · Esc 로 닫히는 창은 모두 뒤로 표에(2026-12-05 뒤로 누르면 앱이 꺼짐)
+suites.push("people-ideas"); // 사람 탭 · 직원 연결 아이디어 시안 — 꺼져 있으면 변화 없음 · 목록 한 곳 · 서버 없음 · 잰 값 대입(2026-12-06)
 suites.push("run-watch", "talk-work-once"); // 맡긴 일 — 알림 · 실시간 통로 없이도 진행 한 줄과 결과가 온다 · 도는 일이 있으면 새 일을 시작하지 않는다(2026-12-06 운영: 결과가 안 오고 같은 일이 두 번)
 suites.push("talk-resume-once"); // 이어 하기 한 줄은 들어올 때 한 번, 말이 될 때만(2026-12-06 운영: 무슨 말을 해도 '다음은 사업자등록'이 붙어 있었다)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
