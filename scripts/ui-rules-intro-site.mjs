@@ -88,7 +88,7 @@ const MEASURE = (m) => {
     if (!phone) out.push("흰 휴대폰 판 없음");
     else {
       const p = box(phone), s = cs(phone);
-      if (!near(p.width, m.phoneM.width) || !near(p.height, m.phoneM.height) || s.borderTopLeftRadius !== m.phoneM.radius + "px" || s.borderTopWidth !== "2px" || s.backgroundColor !== "rgb(255, 255, 255)") out.push(`휴대폰 판 ${p.width} × ${p.height} · r${s.borderTopLeftRadius} · 테두리 ${s.borderTopWidth} · ${s.backgroundColor} ≠ ${m.phoneM.width} × ${m.phoneM.height} · ${m.phoneM.radius}px · 2px · 흰색`);
+      if (p.width !== m.phoneM.width || p.height !== m.phoneM.height || s.borderTopLeftRadius !== m.phoneM.radius + "px" || s.borderTopWidth !== "2px" || s.backgroundColor !== "rgb(255, 255, 255)") out.push(`휴대폰 판 ${p.width} × ${p.height} · r${s.borderTopLeftRadius} · 테두리 ${s.borderTopWidth} · ${s.backgroundColor} ≠ ${m.phoneM.width} × ${m.phoneM.height} · ${m.phoneM.radius}px · 2px · 흰색`);
       if (row && !near(p.top - box(row).bottom, 35)) out.push(`휴대폰 판이 단추 아래 ${Math.round(p.top - box(row).bottom)} ≠ 20 + 15`);
       if (!near(p.left + p.width / 2, W / 2)) out.push("휴대폰 판이 가운데가 아니에요");
       if (phone.querySelectorAll(":scope > [data-on]").length !== 1) out.push(`휴대폰 안 보이는 장면이 ${phone.querySelectorAll(":scope > [data-on]").length}개(하나여야 — 잘림 · 넘침은 scripts/ui-rules.d/intro-phone-fit.mjs)`);

@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { TalkDrawer, TalkTabBar, type TalkTabId } from "./TalkNav";
 import { TALK_PARTNER } from "./talk-partner";
-import { TALK_PROFILE_HREF, useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
+import { useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
 import { ScreenBackdrop } from "../../../components/screen-backdrop";
 import styles from "./frame.module.css";
 
@@ -42,22 +41,17 @@ export function TalkFrame({ title, state, sheet, busy, status, planId, tone = "w
   const [drawer, setDrawer] = useState(false);
   const mini = variant === "miniapp";
   useEffect(() => { setDrawer(false); }, [path]);
-  // 기억이 켜진 계정만(talk-memory.tsx): 가운데 로고 · 이름 → 대화 상대 프로필(기억) · 대화 화면을 떠날 때 한 덩어리 정리
+  // 기억이 켜진 계정만(talk-memory.tsx): 대화 화면을 떠날 때 한 덩어리 정리 · 프로필(기억)은 ☰ 메뉴 한 줄
   const memory = useTalkMemory();
   useMemoryArchiveBeacon(memory && current === "talk" && state === "thread", planId);
-  const who = <>
-    <span className={mini ? `${styles.logo} ${styles.logoMini}` : styles.logo} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span>
-    {!mini && <p className={styles.pill} data-status={status ? "" : undefined}><b>{TALK_PARTNER}</b>{status}</p>}
-  </>;
   /*
    * 가운데(2026-12-05 사장님: "중앙에 … 오늘창업 같은버튼이 필요한게맞아? 필요한일이없을것같은데") — 단추처럼 생긴 것은 눌러서 무언가 될 때만 둔다.
-   *   기억이 켜진 계정  로고 원 + 이름 알약 = 대화 상대 프로필(기억)로 가는 링크(실측 12-2 들어가는 길)
+   *   손님 모두(기억이 켜진 계정도) 비운다. 진행 중이면 상태 한 줄만 테두리 · 바탕 없는 글자로(머리줄 높이 · 양쪽 원 자리는 그대로)
+   *   기억이 켜진 계정의 프로필(기억)은 ☰ 메뉴의 한 줄로 들어간다(TalkNav.tsx TalkDrawer)
    *   미니앱 화면        가운데 캐릭터 원(그림만 — 단추 모양이 아니다, 실측 12-8)
-   *   그 밖(손님 대부분) 비운다. 진행 중이면 상태 한 줄만 테두리 · 바탕 없는 글자로(머리줄 높이 · 양쪽 원 자리는 그대로)
    * 규칙 시험: scripts/ui-rules.d/head-button-look.mjs(머리줄의 단추 모양 = 링크 · 단추)
    */
-  const center = memory ? <Link href={TALK_PROFILE_HREF} className={styles.who} aria-label={`${TALK_PARTNER} 프로필 · 기억`} data-talk-profile-link="">{who}</Link>
-    : mini ? <div className={styles.who}>{who}</div>
+  const center = mini ? <div className={styles.who}><span className={`${styles.logo} ${styles.logoMini}`} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span></div>
     : status ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status="">{status}</div> : null;
   return <main className={styles.page} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone}>
     <ScreenBackdrop tone={tone} />

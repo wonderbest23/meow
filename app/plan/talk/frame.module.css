@@ -3,8 +3,8 @@
  *   바탕            흰색(화면이 --talk-bg 로 바꿀 수 있다 — 위 흐림이 그 색을 따른다)
  *   머리줄          막대 바탕 없이 내용 위에 떠 있다. 위 100 은 바탕색 → 투명 흐림(내용이 그 밑으로 지나간다)
  *     왼쪽          44 흰 원 · 테두리 1 #E1E1E1 · 아래로 옅은 그림자(#FAFAFA→#FEFEFE ≈ 검정 2%) · 아이콘 #4C4C4C · 왼쪽 16
- *     가운데        54 흰 원(테두리 #E5E5E5 — 캐릭터 자리는 우리 로고) + 바로 아래 이름 알약(흰 · 테두리 #E0E0E0 · 같은 그림자) · 이름 16 굵게 #000
- *                   상태가 있으면 알약이 두 줄(이름 + 상태 13 #B2B2B2, 약 44 높이 · r20)
+ *     가운데        비운다(2026-12-05 사장님 — 눌러도 아무 일 없는 로고 · 이름 알약은 두지 않는다). 진행 중이면 상태 한 줄 13 #B2B2B2 글자만
+ *                   (참고 앱은 54 로고 원 + 이름 알약 — 실측값은 표에 남긴다) · 미니앱만 가운데 캐릭터 44
  *     오른쪽        참고 앱은 초대 알약 — 우리에 없어 비운다. '새 대화' 단추도 없다
  *   아래 탭 줄      흰 · 위 경계선 없음 · 높이 54(+ 몸짓 막대 자리 = 안전 영역) · 칸 72 가운데 · 아이콘 22 · 글자 없음 · 고른 칸 #000 채움 / 나머지 #B2B2B2 선
  *   서랍            328 흰 · 막 50% 검정 · 이름 24 굵게 · 묶음 라벨 13 #999 · 줄 48(좌우 14 · 아이콘 24 · 글 17 #000) · 고른 줄 #F2F2F2 r18
@@ -25,19 +25,15 @@
 /* 머리줄 오른쪽 원(실측 2-1 · 12-2: 44 원, 오른쪽 16) — 왼쪽 ☰ 원과 같은 모양 */
 .roundRight { margin-left: auto; }
 .who { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 50%; display: flex; flex-direction: column; align-items: center; max-width: calc(100% - 136px); transform: translateX(-50%); }
-/* 기억이 켜진 계정: 가운데 로고 · 이름이 프로필(기억)로 가는 링크(app/plan/talk/talk-memory.tsx) */
-a.who { color: inherit; text-decoration: none; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
-/* 기억이 꺼진 계정: 가운데는 상태 한 줄(글자만 · 테두리 · 바탕 없음)뿐 — ☰ 원(44)과 같은 높이 가운데에 */
+/* 가운데 자리 — 미니앱 캐릭터 원 · 상태 한 줄. 기억(프로필)은 ☰ 메뉴 한 줄(TalkNav.tsx) */
+/* 손님 모두: 가운데는 상태 한 줄(글자만 · 테두리 · 바탕 없음)뿐 — ☰ 원(44)과 같은 높이 가운데에 */
 .whoPlain { justify-content: center; min-height: 44px; pointer-events: none; }
-a.who:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline-offset: 4px; border-radius: 20px; }
 .logo { display: grid; place-items: center; flex: none; width: 54px; height: 54px; border: 1px solid #e5e5e5; border-radius: 50%; background: #ffffff; overflow: hidden; }
 .logo img { display: block; width: 30px; height: 30px; }
 /* 미니앱 화면(실측 12-8): 가운데 캐릭터 44 · 이름 알약 없음 · 오른쪽 ⋯ 원 44(왼쪽 ☰ 과 같은 .round). 안 그림 크기는 실측 없음 — 54 일 때의 30 을 같은 비율로 */
 .logoMini { width: 44px; height: 44px; }
 .logoMini img { width: 24px; height: 24px; }
 .right { margin-left: auto; pointer-events: auto; }
-.pill { display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; margin: 0; padding: 4px 12px; border: 1px solid #e0e0e0; border-radius: 20px; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); }
-.pill b { max-width: 100%; overflow: hidden; color: #000000; font-size: 16px; font-weight: 700; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .status { max-width: 100%; overflow: hidden; color: #b2b2b2; font-size: 13px; font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .fade { position: absolute; top: 0; left: 0; right: 0; z-index: 11; height: calc(100px + env(safe-area-inset-top)); background: linear-gradient(var(--talk-bg), transparent); pointer-events: none; }
 
@@ -66,7 +62,7 @@ a.who:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline
 
 /* 어두운 화면 테마 — 참고 앱 실측은 밝은 화면만이라, 어두운 테마에서는 같은 자리에 지금 토큰을 쓴다 */
 :global(html[data-app-theme="dark"]) .page { --talk-bg: var(--app-base); color: var(--app-text); }
-:global(html[data-app-theme="dark"]) .page :is(.round, .logo, .pill, .tabs, .drawer) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
-:global(html[data-app-theme="dark"]) .page :is(.pill b, .drawerTitle, .drawerRow, .tab[aria-current="page"]) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page :is(.round, .logo, .tabs, .drawer) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page :is(.drawerTitle, .drawerRow, .tab[aria-current="page"]) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .page .drawerRow[aria-current="page"] { background: var(--app-raised); }
 @media (prefers-reduced-motion: reduce) { .drawer, .drawerScrim { animation: none; } }

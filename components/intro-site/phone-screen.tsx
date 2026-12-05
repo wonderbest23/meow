@@ -1,7 +1,7 @@
 "use client";
 
 /*
- * 소개 화면 휴대폰 판 속 화면 — 자율 채팅(/plan/talk)을 진짜 휴대폰 한 대(375 × 812 · 아이폰 13 mini 논리 크기)처럼 그린다(2026-12-05 사장님:
+ * 소개 화면 휴대폰 판 속 화면 — 자율 채팅(/plan/talk)을 진짜 휴대폰 한 대(375 × 812 · 아이폰 13 mini 논리 크기 — 값은 실측 표 intro/intro.phone.screen.*, 짐작)처럼 그린다(2026-12-05 사장님:
  * "메인화면에 목업데이터가 짤린상태로보여서 UI가 이상해, 화면을 억지로 넣은것같잖아 실제사용 화면이 아니라").
  *   예전에는 390 × 790 으로 찍은 그림을 판(212 × 460) 비율에 맞춰 잘라(object-fit: cover) 넣어 ☰ · ✎ 원이 반쯤 · 입력칸 모서리가 판 곡선에 먹혔다.
  *   이제는 화면을 375 × 812 그대로 그리고, 판 안쪽 화면 상자에 맞춰 통째로 줄인다(줄이는 값은 components/intro-site/intro-site.module.css .phone · .screen).
@@ -9,7 +9,7 @@
  *   참고 소개 사이트 실측(저장소 밖 11 문서 4장 '모형 안'): 판 속은 상태 표시줄(9:41) · 머리줄 · 대화 · 입력창 · 아래 탭까지 실제 앱 화면 그대로 — 같은 짜임.
  *   실측이 없는 값(짐작): 화면 논리 크기 375 × 812 · 안전 영역 50 / 34(아이폰 13 mini) · 홈 막대 그림은 그리지 않음(실측에 없음) · 상태 표시줄 그림.
  * 앱 화면은 진짜 화면의 부품 · 값을 그대로 쓴다: 머리줄 TalkHead · 아래 탭 줄 TalkTabBar · 틀 frame.module.css · 말풍선 · 입력창 talk.module.css · 문서 카드 artifact-card.module.css.
- *   머리줄 가운데는 손님 화면처럼 비어 있다(기억이 꺼진 계정 — 눌리지 않는 단추 모양을 두지 않는다).
+ *   머리줄 가운데는 손님 화면처럼 비어 있다(눌리지 않는 단추 모양을 두지 않는다 — 기억이 켜진 계정도 프로필은 ☰ 메뉴 한 줄).
  * 대화는 가상 예시(반찬가게)이고 숫자는 서로 맞다(한 팩 5,000원 − 재료비 2,000원 = 3,000원, 월세 120만 원 ÷ 3,000원 = 400팩 ÷ 25일 = 16팩).
  *   영업신고 답은 확인된 자료(data/business-facts permit.food.banchan)의 값 그대로.
  * 운영자 미리보기가 어두운 테마여도 판 속은 늘 밝은 화면(손님이 보는 첫 화면 그림) — 진짜 틀의 어두운 테마 규칙을 phone-screen.module.css 가 되돌린다.
@@ -17,6 +17,7 @@
  * 그림 화면이라 통째로 inert · aria-hidden — 읽어 주는 글은 휴대폰 판(role="img")의 이름으로 준다.
  * 규칙 시험: scripts/ui-rules.d/intro-phone-fit.mjs(375 · 1440 — 장면 = 375 × 812 한 장 · 판 안쪽 화면 밖 · 둥근 모서리 · 글 잘림 없음) · scripts/ui-rules.d/head-button-look.mjs
  */
+import type { CSSProperties } from "react";
 import { ArrowUp, FileText, Plus } from "lucide-react";
 import { TalkHead } from "../../app/plan/talk/TalkFrame";
 import { TalkTabBar } from "../../app/plan/talk/TalkNav";
@@ -24,9 +25,15 @@ import frame from "../../app/plan/talk/frame.module.css";
 import talk from "../../app/plan/talk/talk.module.css";
 import card from "../../app/plan/talk/artifact-card.module.css";
 import styles from "./phone-screen.module.css";
+import INTRO_MEASURED from "../../lib/landing/intro-site-measured.json";
 
-/** 화면 논리 크기 · 안전 영역(아이폰 13 mini) */
-export const PHONE_SCREEN = { width: 375, height: 812, top: 50, bottom: 34 } as const;
+/**
+ * 화면 논리 크기 · 안전 영역 · 상태 표시줄 시계 — 실측 표(lib/measured/registry.json intro/intro.phone.screen.*)의 사본에서 읽는다.
+ * 모두 unmeasured(짐작 · 아이폰 13 mini 값)라 표에 이유와 함께 적어 두었다. CSS 는 아래 style 의 변수로 받는다(숫자를 CSS 에 따로 적지 않는다).
+ */
+const S = INTRO_MEASURED.intro.phone.screen;
+export const PHONE_SCREEN = { width: S.width, height: S.height, top: S.safeTop, bottom: S.safeBottom } as const;
+const SCREEN_VARS = { "--screen-w": S.width, "--screen-h": S.height, "--safe-top": S.safeTop, "--safe-bottom": S.safeBottom, "--clock-size": S.clock.fontSize, "--clock-weight": S.clock.fontWeight } as CSSProperties;
 
 type Turn = { me: string } | { ai: string[]; doc?: string } | { chips: string[] };
 /** before — 같은 대화에서 앞서 나눈 말(앞 장면의 결과물 카드). 진짜 대화는 이어져 있어 위가 비지 않는다 */
@@ -84,7 +91,7 @@ export function PhoneScreen({ task, step, on, className }: { task: string; step:
   const said = PHONE_TALKS[task];
   if (!said) return null;
   const chips = step === "answer" && said.answer.some((turn) => "chips" in turn);
-  return <div className={className ? `${styles.screen} ${className}` : styles.screen} data-on={on || undefined} data-intro-screen={task} data-screen-size={`${PHONE_SCREEN.width}x${PHONE_SCREEN.height}`} aria-hidden="true" inert>
+  return <div className={className ? `${styles.screen} ${className}` : styles.screen} data-on={on || undefined} data-intro-screen={task} data-screen-size={`${PHONE_SCREEN.width}x${PHONE_SCREEN.height}`} style={SCREEN_VARS} aria-hidden="true" inert>
     <StatusBar />
     <div className={styles.app}>
       {/* 진짜 틀의 .page 를 빌려 쓰지만 문서의 main 이 아니다(첫 화면에 main 이 둘이 되지 않게) */}
@@ -120,10 +127,10 @@ export function PhoneScreen({ task, step, on, className }: { task: string; step:
   </div>;
 }
 
-/** 상태 표시줄 — 375 × 50 칸에 9:41 · 신호 · 와이파이 · 배터리 */
+/** 상태 표시줄 — 화면 너비 × 위 안전 영역 칸에 9:41 · 신호 · 와이파이 · 배터리(아이콘 그림 좌표는 우리 그림 — 375 폭 기준) */
 function StatusBar() {
-  return <svg className={styles.statusBar} data-phone-part="status" viewBox="0 0 375 50" aria-hidden="true" focusable="false">
-    <text x="64" y="32" textAnchor="middle" className={styles.clock}>9:41</text>
+  return <svg className={styles.statusBar} data-phone-part="status" viewBox={`0 0 ${S.width} ${S.safeTop}`} aria-hidden="true" focusable="false">
+    <text x={S.clock.x} y={S.clock.y} textAnchor="middle" className={styles.clock}>9:41</text>
     <rect x="279" y="25" width="3.2" height="5" rx="1" />
     <rect x="284" y="22.5" width="3.2" height="7.5" rx="1" />
     <rect x="289" y="20" width="3.2" height="10" rx="1" />

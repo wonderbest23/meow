@@ -2,7 +2,7 @@
  * 머리줄의 단추 모양 = 링크 · 단추(검사 몸통 scripts/ui-rules-head-look.mjs). 대화 틀(app/plan/talk/TalkFrame.tsx)을 쓰는 화면 전부를 본다.
  *   로그인 안내  — 로그인 전 /plan/talk(TalkLogin · 기억 꺼짐)
  *   기억 꺼짐    — /dev/talk-cards(합성 미리보기 전용 · 기억 스위치 없이 그린 대화 틀 = 손님이 보는 머리줄), ?status=1 은 상태 한 줄이 뜬 장면
- *   기억 켜짐    — /plan/talk(운영자 syn-1 · 미리보기는 기억 스위치가 켜져 있다) — 가운데 로고 · 이름은 프로필 링크
+ *   기억 켜짐    — /plan/talk(운영자 syn-1 · 미리보기는 기억 스위치가 켜져 있다) — 가운데도 비운다 · 프로필(기억)은 ☰ 메뉴 한 줄
  *   옆 화면      — 둘러보기 · 사람 · 보관함 · 나
  *   미니앱 화면  — 가짜 AI 에게 '매출 장부 미니앱 만들어 줘'(0원) → 대화 안 카드 → /plan/miniapp/<id>
  * 소개 화면 휴대폰 속 머리줄은 scripts/ui-rules.d/intro-phone-fit.mjs 가 같은 검사로 본다.
@@ -31,9 +31,15 @@ export default async function headButtonLook({ page, BASE, width, violations, sl
   const status = await page.evaluate(`!!document.querySelector("[data-talk-head] [data-talk-activity]")`).catch(() => false);
   if (!status) violations.push(`${width}px · 머리줄 단추 모양(상태 한 줄) · 검사 못 함: 상태 한 줄이 뜬 장면이 아니에요`);
   for (const [label, path] of [["둘러보기", "/plan/explore"], ["사람", "/plan/people"], ["보관함", "/plan/files"], ["나", "/plan/my"]]) await run(label, path);
-  await run("기억 켜짐", "/plan/talk?new=1", "[data-talk-head] [data-talk-profile-link]");
-  const link = await page.evaluate(`document.querySelector("[data-talk-head] [data-talk-profile-link]")?.getAttribute("href") ?? null`).catch(() => null);
-  if (link !== "/plan/talk/profile") violations.push(`${width}px · 머리줄 단추 모양(기억 켜짐) · 가운데가 프로필 링크가 아니에요(${link})`);
+  // 기억이 켜진 계정도 가운데를 비운다 — 프로필(기억)은 ☰ 메뉴 한 줄로 들어간다(2026-12-05 사장님)
+  await run("기억 켜짐", "/plan/talk?new=1", "[data-talk-head] [data-talk-menu-button]");
+  const center = await page.evaluate(`!!document.querySelector("[data-talk-head] :is([data-talk-profile-link], [data-talk-logo])")`).catch(() => true);
+  if (center) violations.push(`${width}px · 머리줄 단추 모양(기억 켜짐) · 가운데에 로고 · 프로필 링크가 남아 있어요`);
+  await page.evaluate(`document.querySelector("[data-talk-head] [data-talk-menu-button]")?.click()`).catch(() => {});
+  await page.waitForSelector("[data-talk-drawer] [data-talk-profile-link]", { timeout: 5000 }).catch(() => {});
+  const link = await page.evaluate(`document.querySelector("[data-talk-drawer] [data-talk-profile-link]")?.getAttribute("href") ?? null`).catch(() => null);
+  if (link !== "/plan/talk/profile") violations.push(`${width}px · 머리줄 단추 모양(기억 켜짐) · ☰ 메뉴에 프로필 줄이 없어요(${link})`);
+  await page.keyboard?.press("Escape").catch(() => {}); await sleep(300);
   // 미니앱 화면 — 가짜 AI 로 하나 만들어 연다
   const box = await page.$("[data-talk-composer] textarea");
   if (!box) { violations.push(`${width}px · 머리줄 단추 모양(미니앱) · 검사 못 함: 입력창이 없어요`); return; }

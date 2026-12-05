@@ -253,7 +253,19 @@
         "w": 36.76
       },
       "border": "2px solid rgba(183, 183, 183, .15)",
-      "shadow": "0 3.877px 45.849px rgba(0, 0, 0, .12), 0 28.11px 11.632px rgba(0, 0, 0, .01), 0 15.509px 9.693px rgba(0, 0, 0, .03), 0 6.785px 6.785px rgba(0, 0, 0, .05), 0 1.939px 3.877px rgba(0, 0, 0, .06)"
+      "shadow": "0 3.877px 45.849px rgba(0, 0, 0, .12), 0 28.11px 11.632px rgba(0, 0, 0, .01), 0 15.509px 9.693px rgba(0, 0, 0, .03), 0 6.785px 6.785px rgba(0, 0, 0, .05), 0 1.939px 3.877px rgba(0, 0, 0, .06)",
+      "screen": {
+        "width": 375,
+        "height": 812,
+        "safeTop": 50,
+        "safeBottom": 34,
+        "clock": {
+          "fontSize": 17,
+          "fontWeight": 600,
+          "x": 64,
+          "y": 32
+        }
+      }
     },
     "pills": {
       "viewportTop": {

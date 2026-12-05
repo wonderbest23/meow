@@ -1,14 +1,14 @@
 /*
  * 화면 규칙 — 소개 화면 휴대폰 판 속 화면은 '진짜 휴대폰 화면 한 장'이다(2026-12-05 사장님: "목업데이터가 짤린상태로보여서 … 화면을 억지로 넣은것같잖아").
- *   ① 판 안 장면은 375 × 812(아이폰 13 mini 논리 크기)로 그린 진짜 화면 하나를 통째로 줄인 것 — 그림을 판에 맞춰 잘라(object-fit: cover) 넣지 않는다
+ *   ① 판 안 장면은 실측 표의 화면 논리 크기(intro/intro.phone.screen.width · height — 짐작 375 × 812)로 그린 진짜 화면 하나를 통째로 줄인 것 — 그림을 판에 맞춰 잘라(object-fit: cover) 넣지 않는다
  *   ② 장면 안 모든 요소가 판 안쪽 화면 상자(테두리 안) 안에 있다 — 넘침 · 잘림 없음
  *   ③ 내용(꽉 찬 바탕 띠가 아닌 것 — 단추 · 말풍선 · 입력칸 · 글자 · 아이콘)은 판의 둥근 모서리에 먹히지 않는다
  *   ④ 글이 제 상자를 넘쳐 잘리지 않는다(넘침 숨김 · 말줄임) · 대화 칸이 넘쳐 위가 가려지지 않는다
  * 폴더 규칙 scripts/ui-rules.d/intro-phone-fit.mjs 가 375(휴대폰) · 1440(넓은 화면)에서 알약 넷을 하나씩 골라 답까지 뜬 장면마다 부른다.
  */
 
-/** 화면 안에서 돈다 — 위반 글 목록 */
-export const PHONE_FIT = () => {
+/** 화면 안에서 돈다 — 위반 글 목록. size = 실측 표의 화면 논리 크기 { width, height }(intro/intro.phone.screen.* — 부르는 쪽이 mv 로 읽어 넘긴다) */
+export const PHONE_FIT = (size) => {
   const out = [], cs = (el) => getComputedStyle(el);
   const name = (el) => {
     const data = [...el.attributes].filter((a) => a.name.startsWith("data-") && a.name !== "data-on").map((a) => a.name.slice(5)).slice(0, 2).join(",");
@@ -39,9 +39,9 @@ export const PHONE_FIT = () => {
       }
       // 바깥 구간의 글 모양이 스며들면 진짜 화면이 아니다 — 말풍선 · 카드 글은 앱처럼 왼쪽 정렬
       for (const el of screen.querySelectorAll("[data-talk-bubble], [data-artifact-card] b")) if (!/^(start|left)$/.test(cs(el).textAlign)) out.push(`${name(el)} 글이 ${cs(el).textAlign} 정렬이에요(앱은 왼쪽 — 소개 구간 글 모양이 스며들었어요)`);
-      // 논리 크기는 화면 부품이 밝힌 값(PHONE_SCREEN — data-screen-size "너비x높이")과 실제 그려진 크기가 같아야 하고, 너비는 손님 휴대폰 폭 375
+      // 논리 크기 = 실측 표(size)와 화면 부품이 밝힌 값(data-screen-size "너비x높이")과 실제 그려진 크기 — 셋이 너비 · 높이 모두 같아야 한다
       const [sw, sh] = (screen.dataset.screenSize || "").split("x").map(Number);
-      if (sw !== 375 || !(sh > sw) || screen.offsetWidth !== sw || screen.offsetHeight !== sh) out.push(`장면 논리 크기 ${screen.offsetWidth} × ${screen.offsetHeight}(밝힌 값 ${screen.dataset.screenSize || "없음"}) — 375 폭 진짜 휴대폰 화면 한 장이 아니에요`);
+      if (!size || sw !== size.width || sh !== size.height || screen.offsetWidth !== size.width || screen.offsetHeight !== size.height) out.push(`장면 논리 크기 ${screen.offsetWidth} × ${screen.offsetHeight}(밝힌 값 ${screen.dataset.screenSize || "없음"}) ≠ 실측 표 ${size?.width} × ${size?.height} — 진짜 휴대폰 화면 한 장이 아니에요`);
       for (const el of [screen, ...screen.querySelectorAll("*")]) {
         const b = el.getBoundingClientRect();
         if (b.width < 0.5 || b.height < 0.5 || cs(el).visibility === "hidden" || Number(cs(el).opacity) === 0) continue;
