@@ -12,7 +12,8 @@ import Capacitor
 /// - 손님이 에이전트 차례에 화면을 만지면 곧바로 멈추고 "touched" 를 알린다. 그 뒤 화면을 바꾸는 걸음은 "paused" 로 거절한다(손님 차례가 끝나 turn agent 가 올 때까지).
 /// - 비밀번호 · 인증번호 · 카드 · 주민번호 칸에는 넣지 않는다(화면 스크립트가 거절 · 서버 안전 검사가 먼저 막는다). 그 칸의 값은 읽지 않는다.
 /// - 숨기지 않는다: 브라우저 이름 · 지문을 바꾸지 않고, 쿠키 · 저장소를 읽지 않고, 사람 흉내를 내지 않고, 보안문자를 풀지 않는다. 손님 휴대폰의 평범한 웹 화면 그대로.
-/// - 열 수 있는 주소는 https(개발 빌드만 이 컴퓨터의 http://localhost). 다른 앱(전화 · 간편인증 앱)은 손님 차례에만 연다. 사이트의 알림창은 손님에게 보이고 손님 차례로 넘긴다.
+/// - 열 수 있는 주소는 https(개발 빌드만 이 컴퓨터의 http://localhost). 사이트가 http 주소로 보내면 같은 주소의 https 로 연다(브라우저의 'HTTPS 우선'과 같다 · 상한까지).
+/// - 앱이 다시 켜져 페이지를 잃었으면, 다시 붙을 때 서버가 알려 준 마지막 주소(open 의 url)를 연다. 페이지가 있으면 그대로 둔다. 다른 앱(전화 · 간편인증 앱)은 손님 차례에만 연다. 사이트의 알림창은 손님에게 보이고 손님 차례로 넘긴다.
 /// - 로그인 상태는 이 휴대폰에만 남는다(오늘창업 서버로 보내지 않는다).
 @objc(DeviceBrowserPlugin)
 public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, WKUIDelegate {
@@ -34,6 +35,8 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
     static let pageOps: Set<String> = ["where", "read", "click", "type", "key", "scroll", "select"]
     static let mutating: Set<String> = ["goto", "click", "type", "key", "scroll", "select"]
     static let maxShot = 1_500_000
+    /// http → https 로 바꿔 연 횟수의 상한(한 페이지가 다 뜰 때까지) — 사이트가 https 를 다시 http 로 보내는 되돌이를 끊는다
+    static let maxUpgrades = 5
 
     /// 맨 뒤가 지금 보이는 화면 — 사이트가 새 창(본인인증 창 등)을 열면 그 위에 쌓인다
     private var webs: [WKWebView] = []
@@ -41,6 +44,7 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
     private var agentTurn = true
     private var paused = false
     private var visible = false
+    private var upgrades = 0
     /// 웹 화면이 정한 자리(CSS px, 오늘창업 화면 기준)
     private var wanted: CGRect?
 
@@ -82,6 +86,16 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
     }
 
     private func onMain(_ work: @escaping () -> Void) { DispatchQueue.main.async(execute: work) }
+
+    /// 사이트가 보낸 http 주소(이 컴퓨터 밖) — 같은 주소의 https. 아니면 nil(http 그대로는 열지 않는다)
+    static func upgraded(_ url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "http", url.user == nil, url.password == nil,
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.scheme = "https"
+        if parts.port == 80 { parts.port = nil }
+        guard let secure = parts.url, openable(secure) else { return nil }
+        return secure
+    }
 
     // MARK: 화면
 
@@ -140,12 +154,16 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
 
     // MARK: 웹이 부르는 것
 
-    /// 기기 안 브라우저를 만든다(보이지 않게) — 화면 크기(CSS px)를 돌려준다
+    /// 기기 안 브라우저를 만든다(보이지 않게) — 화면 크기(CSS px)를 돌려준다.
+    /// url: 다시 붙은 기기에 서버가 알려 준 마지막 주소 — 페이지가 없어 새로 만들 때만 연다(앱이 다시 켜져 화면을 잃었을 때). 있으면 그대로
     @objc func open(_ call: CAPPluginCall) {
         onMain {
             guard self.trustedCaller() else { call.reject("not_allowed"); return }
+            let fresh = self.webs.isEmpty
             guard let web = self.webs.first ?? self.makeWeb() else { call.reject("no_view"); return }
-            if web.url == nil { web.load(URLRequest(url: URL(string: "about:blank")!)) }
+            if fresh, let raw = call.getString("url"), let url = URL(string: raw), let target = Self.openable(url) ? url : Self.upgraded(url) {
+                web.load(URLRequest(url: target))
+            } else if web.url == nil { web.load(URLRequest(url: URL(string: "about:blank")!)) }
             call.resolve(["width": Int(web.bounds.width), "height": Int(web.bounds.height)])
         }
     }
@@ -155,8 +173,9 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
         onMain {
             guard self.trustedCaller(), let web = self.current else { call.reject("closed"); return }
             if self.paused || !self.agentTurn { call.resolve(["paused": true]); return }
-            guard let url = URL(string: raw), Self.openable(url) else { call.resolve(["ok": false, "why": "blocked"]); return }
-            web.load(URLRequest(url: url))
+            guard let url = URL(string: raw), let target = Self.openable(url) ? url : Self.upgraded(url) else { call.resolve(["ok": false, "why": "blocked"]); return }
+            self.upgrades = 0
+            web.load(URLRequest(url: target))
             self.settle(web, first: 0.3, limit: 30) { call.resolve(["ok": true]) }
         }
     }
@@ -242,7 +261,10 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
         if ["http", "https", "about", "blob", "data"].contains(scheme) {
             // 맨 위 화면의 주소만 규칙을 본다(사이트 안 작은 창은 사이트가 정한다)
             let main = action.targetFrame?.isMainFrame ?? true
-            decisionHandler(!main || Self.openable(url) ? .allow : .cancel)
+            if !main || Self.openable(url) { decisionHandler(.allow); return }
+            decisionHandler(.cancel)
+            // http 로 보냈다 — 같은 주소의 https 로(상한까지). 아니면 열지 않는다
+            if let secure = Self.upgraded(url), upgrades < Self.maxUpgrades { upgrades += 1; webView.load(URLRequest(url: secure)) }
             return
         }
         // 다른 앱(전화 · 간편인증 앱 · 앱 스토어) — 손님 차례에만 연다
@@ -261,6 +283,8 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
         webView.removeFromSuperview()
         webs.remove(at: index)
     }
+
+    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { upgrades = 0 }
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
 
