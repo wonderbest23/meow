@@ -200,7 +200,8 @@ suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 �
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 // 진짜 크롬을 줄마다 띄우는 시험은 PR 검사 기계(느린 CPU)에서 60초를 넘길 수 있다 — 이 줄만 더 기다린다(줄을 줄이지 않는다)
-const SLOW: Record<string, number> = { "press-gate-engine": 180_000, "press-gate-net": 300_000, "device-net-trust": 120_000 };
+// rules-inventory: 표 줄마다 손상 자기 시험(main 비교 · 시험 파일 읽기)을 돌려 CI 에서 60초를 넘는다(2026-12-05 #674 CI)
+const SLOW: Record<string, number> = { "press-gate-engine": 180_000, "press-gate-net": 300_000, "device-net-trust": 120_000, "rules-inventory": 240_000 };
 // 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
