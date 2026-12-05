@@ -464,6 +464,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **지금 할 일 안내** — 까닭(로그인 · 보안문자 · 결제 · 제출 · 확인)별 제목 한 줄 + 번호 붙은 단계. 사이트마다 다른 단계는 작업 설명서의 `guide`(홈택스 간편인증 네 단계), 없으면 `lib/agent/guide.ts` 의 기본 문구.
 - **단추가 왜 안 보이는지** — `GET /api/agent/status` 가 `{ remote, why }` 로 답한다(`off` 주소 · 열쇠 없음 · `login` 로그인 안 함 · `not_operator` 운영자 계정 아님 · `ok`). 브라우저 주소창에 그 주소를 넣어 보면 된다.
 - **작업 서버의 거절** — 429 `busy` "지금 다른 작업이 돌고 있어요" · 429 `daily_limit` "오늘은 더 시작할 수 없어요" · 409 `owner_active` 는 그 작업에 다시 붙는다.
+  - 작업 서버 하루 상한은 두 겹(2026-12-05): **손님 한 명**(`AGENT_OWNER_DAILY_USD_LIMIT` 2달러 · `AGENT_OWNER_DAILY_RUN_LIMIT` 5번 → 429 `daily_limit`)과 **서버 전체**(`AGENT_GLOBAL_DAILY_USD_LIMIT` 5달러 · `AGENT_GLOBAL_DAILY_RUN_LIMIT` 10번 → 429 `server_limit`). 작업 서버의 예전 이름 `AGENT_DAILY_*` 는 새 이름이 없을 때만 서버 전체 값으로 읽는다. 사이트(`lib/agent/remote/service.ts`)는 아직 `server_limit` 을 따로 말하지 않고 하루 상한 문구로 보인다. 규칙 시험 `scripts/agent-owner-limits.test.ts`.
 
 **소호오피스 찾기 · 비교(2026-12-04, 서버 브라우저와 상관없이 켜져 있다)** — 손님이 "소호 오피스 찾아 줘 · 비상주 사무실 알아봐 줘 · 해외 법인 주소 찾아 줘"라고 하면 `/plan/agent/offices` 로 간다(사업자등록 준비 화면의 주소 줄에서도). 서버 · AI 를 부르지 않는다.
 - 업체 표 `lib/agent/offices.ts`(한국 10 · 해외 11곳, 공식 사이트에서 확인한 내용 + 출처 + 확인 날짜, 못 읽은 칸은 화면에 '확인 필요'). 근거는 [docs/소호오피스-업체-조사-2026-12-04.md](docs/소호오피스-업체-조사-2026-12-04.md).

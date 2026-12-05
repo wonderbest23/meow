@@ -29,7 +29,7 @@ import { cleanPermissionTable } from "../../../lib/agent/connection-settings";
  * 약속(오늘창업 서버 · 화면과 공유):
  *   서버끼리 — 머리글 x-agent-key 가 맞아야 한다. 없거나 틀리면 401
  *     POST /establishment {owner} → {state, pollAfterS?, retryAfterS?} — 세션 세우기 상태(lib/agent/remote/session-ready.ts)
- *     POST /runs {owner, planId, recipeId, vault, viewport} → {runId} · 429 {reason:"busy", pollAfterS} · 429 {reason:"daily_limit"} · 409 {reason:"owner_active", runId}
+ *     POST /runs {owner, planId, recipeId, vault, viewport} → {runId} · 429 {reason:"busy", pollAfterS} · 429 {reason:"daily_limit"}(그 손님의 하루 상한) · 429 {reason:"server_limit"}(서버 전체 하루 상한) · 409 {reason:"owner_active", runId}
  *     POST /runs {owner, planId?, goal, startUrl?, recipeId?, vault?, viewport} → {runId} — 자유 과제: 작업 설명서 없이 목표 문장으로 시작한다(recipeId 는 참고 메모).
  *       두 모양 모두 autonomy?(손님이 고른 '어디까지 알아서 할까요' — ask_all | ask_irreversible | max_auto)를 받는다. 없거나 이상하면 기본(ask_irreversible)으로 돌고 거절하지 않는다(예전 사이트와 섞여도 같은 동작).
  *       연결하기에는 쓰지 않는다(로그인 화면을 열고 손님에게 넘길 뿐)
@@ -78,8 +78,10 @@ export type RemoteConfig = {
   handoffTimeoutMs: number;
   /** 한 실행에서 에이전트가 움직이는 시간 · 걸음 상한 */
   runMaxMs: number; runMaxSteps: number;
-  /** 비용 상한(달러) — 한 실행 · 하루 총액, 하루 시작 횟수 */
+  /** 비용 상한(달러) — 한 실행 · 서버 전체 하루 총액, 서버 전체 하루 시작 횟수(환경값 AGENT_GLOBAL_DAILY_*) */
   runUsd: number; dailyUsd: number; dailyRuns: number;
+  /** 손님 한 명의 하루 상한 — 달러 · 시작 횟수(환경값 AGENT_OWNER_DAILY_*). 없으면 서버 전체 값과 같게 본다(예전 설정 · 시험) */
+  ownerDailyUsd?: number; ownerDailyRuns?: number;
   /** 끝난 작업 요약을 두는 시간 */
   summaryTtlMs: number;
   brain: "claude" | "scripted";
@@ -93,6 +95,19 @@ export type RemoteConfig = {
 export type Env = Record<string, string | undefined>;
 export const VERIFY_ENV = "AGENT_VERIFY_FAKE_SITE";
 export const RUNNER_MODE_ENV = "AGENT_RUNNER_MODE";
+
+/**
+ * 하루 상한 환경값 — 서버 전체(GLOBAL)와 손님 한 명(OWNER)을 따로 둔다.
+ * 예전 이름(AGENT_DAILY_USD_LIMIT · AGENT_DAILY_RUN_LIMIT)은 이 서버에서 '서버 전체'였다 — 사이트 쪽 AGENT_DAILY_RUN_LIMIT(손님별)과 헷갈려
+ * 새 이름으로 바꿨고, 새 이름이 없을 때만 예전 이름을 서버 전체 값으로 읽는다(경고 한 줄).
+ * 기본값은 예전과 같거나 더 낮다 — 값을 올리는 것은 운영자가 정한다.
+ */
+export const DAILY_LIMIT_ENV = {
+  globalUsd: "AGENT_GLOBAL_DAILY_USD_LIMIT", globalRuns: "AGENT_GLOBAL_DAILY_RUN_LIMIT",
+  ownerUsd: "AGENT_OWNER_DAILY_USD_LIMIT", ownerRuns: "AGENT_OWNER_DAILY_RUN_LIMIT",
+  legacyUsd: "AGENT_DAILY_USD_LIMIT", legacyRuns: "AGENT_DAILY_RUN_LIMIT",
+} as const;
+export const DAILY_LIMIT_DEFAULTS = { globalUsd: 5, globalRuns: 10, ownerUsd: 2, ownerRuns: 5 } as const;
 
 /** 환경값에서 설정을 읽는다. 시작하면 안 되는 까닭이 있으면 그 까닭(값은 넣지 않는다 — 이름만) */
 export function readConfig(env: Env): { ok: true; config: RemoteConfig; warnings: string[] } | { ok: false; reasons: string[] } {
@@ -112,6 +127,13 @@ export function readConfig(env: Env): { ok: true; config: RemoteConfig; warnings
     if (!Number.isFinite(value) || value < min || value > max) { reasons.push(`${name} 값이 올바르지 않아요(${min}~${max})`); return fallback; }
     return value;
   };
+  /** 새 이름이 있으면 새 이름, 없고 예전 이름만 있으면 예전 이름(경고) */
+  const pick = (name: string, legacy: string) => {
+    const set = (value: string | undefined) => value !== undefined && value !== "";
+    if (set(env[name])) { if (set(env[legacy])) warnings.push(`${legacy} 는 예전 이름이에요 — ${name} 값을 써요. 예전 이름 줄은 지워 주세요`); return name; }
+    if (set(env[legacy])) { warnings.push(`${legacy} 는 예전 이름이에요(서버 전체 하루 상한) — ${name} 로 바꿔 주세요`); return legacy; }
+    return name;
+  };
   const config: RemoteConfig = {
     runnerKey: key,
     allowedOrigins: (env.AGENT_ALLOWED_ORIGINS ?? "").split(",").map((item) => item.trim().replace(/\/+$/, "")).filter(Boolean),
@@ -121,8 +143,10 @@ export function readConfig(env: Env): { ok: true; config: RemoteConfig; warnings
     runMaxMs: num("AGENT_RUN_MAX_MINUTES", 25, 0.01, 60) * 60_000,
     runMaxSteps: Math.floor(num("AGENT_RUN_MAX_STEPS", 45, 1, 200)),
     runUsd: num("AGENT_RUN_USD_LIMIT", 1, 0.01, 20),
-    dailyUsd: num("AGENT_DAILY_USD_LIMIT", 5, 0.01, 500),
-    dailyRuns: Math.floor(num("AGENT_DAILY_RUN_LIMIT", 10, 1, 1000)),
+    dailyUsd: num(pick(DAILY_LIMIT_ENV.globalUsd, DAILY_LIMIT_ENV.legacyUsd), DAILY_LIMIT_DEFAULTS.globalUsd, 0.01, 500),
+    dailyRuns: Math.floor(num(pick(DAILY_LIMIT_ENV.globalRuns, DAILY_LIMIT_ENV.legacyRuns), DAILY_LIMIT_DEFAULTS.globalRuns, 1, 1000)),
+    ownerDailyUsd: num(DAILY_LIMIT_ENV.ownerUsd, DAILY_LIMIT_DEFAULTS.ownerUsd, 0.01, 500),
+    ownerDailyRuns: Math.floor(num(DAILY_LIMIT_ENV.ownerRuns, DAILY_LIMIT_DEFAULTS.ownerRuns, 1, 1000)),
     summaryTtlMs: 24 * 3_600_000,
     brain: wantScripted ? "scripted" : "claude",
     verify,
@@ -132,6 +156,7 @@ export function readConfig(env: Env): { ok: true; config: RemoteConfig; warnings
   for (const origin of config.allowedOrigins) if (!/^https?:\/\/[^/\s]+$/.test(origin)) reasons.push("AGENT_ALLOWED_ORIGINS 모양이 올바르지 않아요(예: https://oneulstart.com)");
   if (reasons.length) return { ok: false, reasons };
   if (!config.allowedOrigins.length) warnings.push("AGENT_ALLOWED_ORIGINS 가 비어 있어요 — 손님 기기는 화면에 붙을 수 없어요");
+  if ((config.ownerDailyUsd ?? 0) > config.dailyUsd || (config.ownerDailyRuns ?? 0) > config.dailyRuns) warnings.push("손님 한 명의 하루 상한이 서버 전체 상한보다 커요 — 서버 전체 상한이 먼저 닿아요");
   if (!env.AGENT_VAULT_KEY) warnings.push("AGENT_VAULT_KEY 가 없어요 — 로그인 저장(금고)은 꺼 두고 작업만 돌아요");
   if (verify) warnings.push(`검증 전용 스위치(${VERIFY_ENV}=1)가 켜져 있어요 — 모든 작업이 컨테이너 안 가짜 사이트로 가요. 운영에서는 반드시 꺼야 해요`);
   return { ok: true, config, warnings };
@@ -487,9 +512,11 @@ export class RunnerCore {
     if (this.slots.size >= this.deps.config.maxConcurrent) return { status: 429, body: { reason: "busy", pollAfterS: DEFAULT_POLL_AFTER_S } };
     const id = `run-${[...crypto.getRandomValues(new Uint8Array(10))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
     const { config } = this.deps;
-    const meter = new CostMeter({ store: this.deps.ledgerFor(kstDay(this.now())), model: CLAUDE_BRAIN_MODEL, now: this.now, limits: { runUsd: config.runUsd, totalUsd: config.dailyUsd, maxRuns: config.dailyRuns, maxCalls: config.runMaxSteps } });
+    // 장부는 하루 하나 — 줄마다 손님 가명이 붙어 손님별 상한과 서버 전체 상한을 함께 센다(다시 떠도 이어서 센다)
+    const meter = new CostMeter({ store: this.deps.ledgerFor(kstDay(this.now())), model: CLAUDE_BRAIN_MODEL, now: this.now, owner, limits: { runUsd: config.runUsd, totalUsd: config.dailyUsd, maxRuns: config.dailyRuns, ownerUsd: config.ownerDailyUsd ?? config.dailyUsd, ownerRuns: config.ownerDailyRuns ?? config.dailyRuns, maxCalls: config.runMaxSteps } });
     try { meter.begin(id, recipe?.id ?? "free"); }
-    catch (error) { if (error instanceof BudgetError) return { status: 429, body: { reason: "daily_limit" } }; throw error; }
+    // 내 한도(그 손님의 하루) → daily_limit · 서버 전체 하루 상한 → server_limit. 사이트는 모르는 429 를 하루 상한으로 보인다
+    catch (error) { if (error instanceof BudgetError) return { status: 429, body: { reason: error.scope === "owner" ? "daily_limit" : "server_limit" } }; throw error; }
     this.slots.set(id, owner);
 
     try {
