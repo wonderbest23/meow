@@ -45,6 +45,8 @@ export interface RetentionRule {
   whereNotNull?: string;
   /** 표가 아직 main 에 없음(열린 PR) — 없으면 건너뜀 */
   optional?: true;
+  /** 지우기 전에 바깥 서비스 토큰 철회를 먼저 시도한다(탈퇴 길과 같은 길 — lib/connect/service.ts revokeConnection). 철회는 시도만, 실패해도 지운다 */
+  revokeFirst?: "connection";
   /** 탈퇴 때 지우지 않는 까닭(사람과 이어지지 않는 가명 기록) — 없으면 탈퇴 길이 이 표를 지워야 한다 */
   keptOnAccountDelete?: string;
   basis: string;
@@ -64,7 +66,7 @@ export const RETENTION_RULES: readonly RetentionRule[] = [
   { id: "push-stale", feature: "웹 알림 · 앱 알림", table: "push_devices", column: "last_seen_at", days: RETENTION_DAYS.usage, basis: "구현(대입): 365일 접속하지 않은 기기의 알림 주소 — 참고 앱 '사용 기록 365일'" },
   { id: "counters", feature: "전화 대행 · 이용 한도", table: "rate_limits", column: "expires_at", days: RETENTION_DAYS.counters, basis: "구현(앱 코드): 하루 칸(expires_at)이 끝난 뒤 하루 — 통화 분 · 대화 횟수 칸" },
   { id: "ai-usage", feature: "AI 사용량 기록", table: "llm_usage", column: "created_at", days: RETENTION_DAYS.usage, keptOnAccountDelete: "내용 없이 토큰 수 · 모델 · 걸린 시간과 가명 식별값만 — 비용 정산 기록", basis: "구현(대입): 365일 — 참고 앱 '사용 기록 365일'" },
-  { id: "connection-expired", feature: "연결된 앱", table: "connections", column: "renewed_at", daysColumn: "grant_days", days: RETENTION_DAYS.vault, basis: "구현(앱 코드): 이용자가 정한 허락 기간(grant_days 1~30일)이 지난 연결 — 토큰(connection_secrets)은 cascade" },
+  { id: "connection-expired", feature: "연결된 앱", table: "connections", column: "renewed_at", daysColumn: "grant_days", days: RETENTION_DAYS.vault, revokeFirst: "connection", basis: "구현(앱 코드): 이용자가 정한 허락 기간(grant_days 1~30일)이 지난 연결 — 지우기 전에 토큰 철회를 시도(탈퇴와 같은 revokeConnection), 토큰(connection_secrets)은 cascade" },
   { id: "connection-events", feature: "연결된 앱", table: "connection_events", column: "at", days: RETENTION_DAYS.usage, basis: "구현(대입): 연결 사용 기록 365일 — 참고 앱 '사용 기록 365일'" },
   { id: "vault-log", feature: "대행에 맡긴 로그인 상태 · 본인확인 정보", table: "agent_vault_log", column: "at", days: RETENTION_DAYS.usage, basis: "구현(대입): 금고 사용 기록 365일 — 참고 앱 '쓰기 전 기록 365일'" },
   { id: "progress-displays", feature: "앱 알림", table: "push_progress_displays", column: "updated_at", days: RETENTION_DAYS.inactive, basis: "구현(대입): 잠금 화면 진행 표시 기록 30일 — 참고 앱 '백그라운드 작업 30일'" },

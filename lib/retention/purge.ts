@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getServerSupabase } from "../persistence";
+import { connectDeps } from "../connect/server";
+import { revokeExpiredConnections } from "../connect/service";
+import { SupabaseConnectStore } from "../connect/store";
 import { RETENTION_PURGE_ENV, RETENTION_RULES, retentionPurgeDue, type RetentionRule } from "./rules";
 
 /*
@@ -23,6 +26,12 @@ export interface PurgeDb {
   removeIds(table: string, ids: string[]): Promise<PurgeAnswer<number>>;
 }
 
+/** 지우기 전에 부르는 철회 길(규칙의 revokeFirst) — 철회는 시도만. 길이 없으면 그 규칙은 지우지 않는다(철회 없이 토큰 줄을 지우지 않게) */
+export type PurgeRevokeRow = { id: string; ownerHash: string };
+export interface PurgeHooks {
+  revoke?: Partial<Record<NonNullable<RetentionRule["revokeFirst"]>, (rows: PurgeRevokeRow[]) => Promise<void>>>;
+}
+
 export interface PurgeResult {
   deleted: Record<string, number>;
   skipped: string[];
@@ -39,24 +48,28 @@ function baseFilters(rule: RetentionRule): PurgeFilter[] {
 }
 
 /** 줄마다 날 수가 다른 표(연결 허락 기간) — 가장 짧은 하루보다 오래된 줄을 읽어 그 줄의 기간으로 가른다 */
-async function purgePerRow(db: PurgeDb, rule: RetentionRule & { daysColumn: string }, now: Date): Promise<PurgeAnswer<number>> {
-  const rows = await db.select(rule.table, ["id", rule.column, rule.daysColumn], [...baseFilters(rule), { column: rule.column, op: "lt", value: cutoff(now, 1) }], PER_ROW_BATCH);
+async function purgePerRow(db: PurgeDb, rule: RetentionRule & { daysColumn: string }, now: Date, revoke?: (rows: PurgeRevokeRow[]) => Promise<void>): Promise<PurgeAnswer<number>> {
+  const rows = await db.select(rule.table, ["id", "owner_hash", rule.column, rule.daysColumn], [...baseFilters(rule), { column: rule.column, op: "lt", value: cutoff(now, 1) }], PER_ROW_BATCH);
   if (!rows.ok) return rows;
   const expired = rows.value.filter((row) => {
     const at = Date.parse(String(row[rule.column] ?? ""));
     const raw = Number(row[rule.daysColumn]);
     const days = Number.isFinite(raw) && raw >= 1 ? Math.min(raw, rule.days) : rule.days;
     return !Number.isFinite(at) || now.getTime() - at > days * DAY_MS;
-  }).map((row) => String(row.id));
+  });
   if (!expired.length) return { ok: true, value: 0 };
-  return db.removeIds(rule.table, expired);
+  if (revoke) await revoke(expired.map((row) => ({ id: String(row.id), ownerHash: String(row.owner_hash ?? "") }))).catch(() => { /* 철회는 시도만 — 지우는 일은 이어진다 */ });
+  return db.removeIds(rule.table, expired.map((row) => String(row.id)));
 }
 
-export async function purgeExpiredRows(db: PurgeDb, now: Date, rules: readonly RetentionRule[] = RETENTION_RULES): Promise<PurgeResult> {
+export async function purgeExpiredRows(db: PurgeDb, now: Date, rules: readonly RetentionRule[] = RETENTION_RULES, hooks: PurgeHooks = {}): Promise<PurgeResult> {
   const result: PurgeResult = { deleted: {}, skipped: [], failed: [] };
   for (const rule of rules) {
+    const revoke = rule.revokeFirst ? hooks.revoke?.[rule.revokeFirst] : undefined;
+    if (rule.revokeFirst && !revoke) { result.failed.push(`${rule.id}:no_revoker`); continue; }
+    if (rule.revokeFirst && !rule.daysColumn) { result.failed.push(`${rule.id}:revoke_needs_rows`); continue; }
     const answer = rule.daysColumn
-      ? await purgePerRow(db, rule as RetentionRule & { daysColumn: string }, now)
+      ? await purgePerRow(db, rule as RetentionRule & { daysColumn: string }, now, revoke)
       : await db.remove(rule.table, [...baseFilters(rule), { column: rule.column, op: "lt", value: cutoff(now, rule.days) }]);
     if (answer.ok) result.deleted[rule.id] = answer.value;
     else if (answer.missing) result.skipped.push(rule.id);
@@ -104,7 +117,12 @@ export async function runRetentionPurgeNow(now = new Date(), options: { force?: 
   if (!options.force && !retentionPurgeDue(now)) return { notDue: true };
   const client = getServerSupabase();
   if (!client) return { reason: "no_database" };
-  const result = await purgeExpiredRows(supabasePurgeDb(client), now);
+  // 기간 지난 앱 연결 — 지우기 전에 토큰 철회를 시도(탈퇴 길 removeOwnerConnections 와 같은 revokeConnection · 열쇠가 없으면 건너뛰고 지운다)
+  const store = new SupabaseConnectStore(client);
+  const ring = await connectDeps.keyRing().catch(() => null);
+  const result = await purgeExpiredRows(supabasePurgeDb(client), now, RETENTION_RULES, {
+    revoke: { connection: (rows) => revokeExpiredConnections(store, ring, connectDeps.fetch, rows) },
+  });
   console.info("[retention] purge", JSON.stringify(result));
   return result;
 }

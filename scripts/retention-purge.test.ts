@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { AGENT_CONNECTIONS, CONNECTION_KEEP_DAYS } from "../lib/agent/connections";
 import { vaultRowExpired } from "../lib/agent/vault-api";
 import { loginSaveAllowed } from "../lib/agent/run/site-policy";
-import { purgeExpiredRows, runRetentionPurgeNow, type PurgeAnswer, type PurgeDb, type PurgeFilter } from "../lib/retention/purge";
+import { purgeExpiredRows, runRetentionPurgeNow, type PurgeAnswer, type PurgeDb, type PurgeFilter, type PurgeHooks } from "../lib/retention/purge";
 import { RETENTION_DAYS, RETENTION_PURGE_ENV, RETENTION_RULES, retentionPurgeDue, type RetentionRule } from "../lib/retention/rules";
 import { TALK_HISTORY_LIMITS } from "../lib/talk/history";
 
@@ -48,6 +48,10 @@ function memoryDb(seed: Record<string, Row[]>, options: { missing?: string[]; br
 }
 
 const ago = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
+/** 철회 기록 — 청소가 지우기 전에 부른 줄(시험용, 실제 철회 요청 없음) */
+function revokeSpy(log: string[] = []): PurgeHooks & { log: string[] } {
+  return { log, revoke: { connection: async (rows) => { for (const row of rows) log.push(`revoke:${row.id}:${row.ownerHash}`); } } };
+}
 /** 그 규칙에서 '기간이 지났다'의 정의 — 청소 뒤 이런 줄이 하나도 없어야 한다 */
 function expired(rule: RetentionRule, row: Row): boolean {
   if (rule.whereNull && row[rule.whereNull] != null) return false;
@@ -74,7 +78,7 @@ async function main() {
   const seed: Record<string, Row[]> = {};
   RETENTION_RULES.forEach((rule, i) => { (seed[rule.table] ??= []).push(...rowsFor(rule, i)); });
   const db = memoryDb(seed);
-  const result = await purgeExpiredRows(db, NOW);
+  const result = await purgeExpiredRows(db, NOW, RETENTION_RULES, revokeSpy());
   assert.deepEqual(result.failed, []);
   assert.deepEqual(result.skipped, []);
   for (const rule of RETENTION_RULES) {
@@ -84,7 +88,7 @@ async function main() {
     assert.ok((result.deleted[rule.id] ?? 0) >= 0);
   }
   // 두 번 돌려도 같은 결과(남은 것은 모두 기간 안)
-  const again = await purgeExpiredRows(db, NOW);
+  const again = await purgeExpiredRows(db, NOW, RETENTION_RULES, revokeSpy());
   assert.ok(Object.values(again.deleted).every((count) => count === 0), "두 번째 청소에 지울 것이 남아 있었다");
 }
 
@@ -97,8 +101,49 @@ async function main() {
     { id: "b", renewed_at: ago(3), grant_days: 7 },   // 7일 허락 · 3일 → 남김
     { id: "c", renewed_at: ago(31), grant_days: 99 }, // 잘못된 값은 30일 상한 → 지움
   ] });
-  await purgeExpiredRows(db, NOW, [rule!]);
+  await purgeExpiredRows(db, NOW, [rule!], revokeSpy());
   assert.deepEqual(db.tables.connections.map((row) => row.id), ["b"]);
+}
+
+// 1-2b) 토큰을 든 줄은 지우기 전에 철회를 먼저 시도한다 — 탈퇴 길(removeOwnerConnections)과 같은 revokeConnection
+{
+  // 일반 규칙: 바깥 서비스 토큰을 든 표(앱 연결 connections — 토큰 connection_secrets 가 cascade 로 따라 지워짐)는 revokeFirst 가 있어야 한다
+  const TOKEN_TABLES: Record<string, "connection"> = { connections: "connection" };
+  for (const rule of RETENTION_RULES) {
+    if (TOKEN_TABLES[rule.table]) assert.equal(rule.revokeFirst, TOKEN_TABLES[rule.table], `${rule.id}: 토큰을 든 표 ${rule.table} 는 지우기 전에 철회(revokeFirst)를 해야 한다`);
+    else assert.equal(rule.revokeFirst, undefined, `${rule.id}: 철회할 토큰이 없는 표에 revokeFirst`);
+  }
+  const rule = RETENTION_RULES.find((item) => item.id === "connection-expired")!;
+  const seed = () => ({ connections: [
+    { id: "a", owner_hash: "h1", renewed_at: ago(3), grant_days: 1 },
+    { id: "b", owner_hash: "h2", renewed_at: ago(3), grant_days: 7 },
+    { id: "c", owner_hash: "h3", renewed_at: ago(31), grant_days: 30 },
+  ] });
+  // 철회 → 지우기 순서 · 지울 줄만 철회(남는 줄 b 는 철회하지 않음) · 계정까지 맞춰 넘김
+  const order: string[] = [];
+  const db = memoryDb(seed());
+  const removeIds = db.removeIds.bind(db);
+  db.removeIds = async (table, ids) => { order.push(`delete:${ids.join(",")}`); return removeIds(table, ids); };
+  const result = await purgeExpiredRows(db, NOW, [rule], revokeSpy(order));
+  assert.deepEqual(order, ["revoke:a:h1", "revoke:c:h3", "delete:a,c"], "철회를 먼저 시도하고 그다음 지운다");
+  assert.deepEqual(db.tables.connections.map((row) => row.id), ["b"]);
+  assert.equal(result.deleted[rule.id], 2);
+  // 철회가 실패해도 지우기는 이어진다(탈퇴 길과 같음 — 철회는 시도만)
+  const failing = memoryDb(seed());
+  const failed = await purgeExpiredRows(failing, NOW, [rule], { revoke: { connection: async () => { throw new Error("down"); } } });
+  assert.deepEqual(failing.tables.connections.map((row) => row.id), ["b"], "철회가 실패해도 기간 지난 연결은 지운다");
+  assert.deepEqual(failed.failed, []);
+  // 철회 길을 안 넘기면 지우지 않는다(철회 없이 토큰 줄을 지우는 길이 생기지 않게)
+  const bare = memoryDb(seed());
+  const refused = await purgeExpiredRows(bare, NOW, [rule]);
+  assert.equal(bare.tables.connections.length, 3, "철회 길 없이 연결을 지웠다");
+  assert.deepEqual(refused.failed, ["connection-expired:no_revoker"]);
+  // 운영 길: 하루 청소가 연결 철회 길을 넘기고, 그 길은 탈퇴와 같은 revokeConnection 을 쓴다
+  const purgeSrc = read("lib/retention/purge.ts");
+  assert.match(purgeSrc, /revokeExpiredConnections\(/, "하루 청소가 연결 철회 길을 넘기지 않는다");
+  const service = read("lib/connect/service.ts");
+  const fn = service.slice(service.indexOf("export async function revokeExpiredConnections"));
+  assert.ok(service.includes("export async function revokeExpiredConnections") && /await revokeConnection\(store, ring, record, fetcher\)/.test(fn.slice(0, fn.indexOf("\n}\n"))), "청소 철회는 탈퇴와 같은 revokeConnection 을 쓴다");
 }
 
 // 1-3) 금고 두 줄(vault-used · vault-unused)이 vaultRowExpired 와 같은 판정
