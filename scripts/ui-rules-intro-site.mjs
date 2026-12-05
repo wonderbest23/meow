@@ -15,6 +15,7 @@
  *   빈 띠  소개 · 결과물 · 요금 · 마지막 시작 구간의 마지막 내용 아래 빈 높이 ≤ 휴대폰 116 · 넓은 176(참고 사이트 구조가 만드는 가장 큰 빈 띠, 같은 네 폭)
  *   겹침   같은 층의 보이는 글자 줄 상자끼리 겹치지 않는다(질문 펼친 채로도)
  *   바닥글  <footer>(contentinfo)는 하나 · 이용약관 · 개인정보처리방침 · 취소·환불 기준 링크는 한 화면에 한 번씩(같은 네 폭)
+ *   큰 글자 글자 크기 200%(실측 표 휴대폰 화면 폭 · 높이) — 글자가 상자 밖으로 · 부모 밖으로 · 형제끼리 겹침 · 법정 바닥글 덮기 없음(BIG_TEXT)
  *   375 · 412 넘침 없음(check)
  */
 import { readFileSync } from "node:fs";
@@ -371,6 +372,89 @@ async function structureCheck({ page, label, violations }) {
   for (const [path, n] of Object.entries(st.legal)) if (n !== 1) violations.push(`${label} · 법적 링크 ${path} 가 ${n}번 ≠ 1번(바닥글 하나에 꼭 한 번)`);
 }
 
+/*
+ * 큰 글자(글자 크기 200% — 휴대폰 '글자 크기' 설정) — 2026-12-05 독립 점검: 375 에서 마지막 [앱 다운로드]가 상자 밖으로 69px 나와 법정 바닥글 로고를 덮고,
+ * 머리줄 '앱 다운로드' 글자가 알약 밖으로 나오고 ☰ 가 잘렸다. 고정 높이 · 줄바꿈 금지 대신 늘어나는 짜임이어야 한다.
+ *   흉내: 모든 요소의 계산된 글자 크기 × 2(줄 높이는 글자 크기에 대한 비율 그대로) — 휴대폰 글자 크기 설정처럼 px 글자도 커진다.
+ *   폭 · 높이 = 손님 휴대폰(실측 표 intro/intro.phone.screen.width · height). 맨 끝까지 내린 채(마지막 구간이 제자리) 잰다.
+ *   위반: ① 글자가 제 상자(가장 가까운 inline 아닌 조상) 밖으로 넘침 ② 요소가 부모 상자 밖으로 나감(넘쳐 보이거나 잘림)
+ *         ③ 같은 부모의 형제끼리 겹침(떠 있는 것 포함, z-index 층 · 부모를 다 덮는 판은 빼고) ④ 소개 화면 요소가 아래 법정 바닥글과 겹침.
+ *   보지 않는 것: 꾸밈 그림(aria-hidden · inert — 휴대폰 판 속 앱 화면 · 결과물 카드), 숨김 · 투명, 화면 읽기용 숨은 글자, 닫힌 메뉴 · QR 카드, 가로로 넘기는 띠(overflow-x auto/scroll 안).
+ */
+export const BIG_TEXT_SCALE = 2;
+const BIG_TEXT = (scale) => {
+  const out = [], seen = new Set();
+  const push = (s) => { if (!seen.has(s)) { seen.add(s); out.push(s); } };
+  const all = [...document.body.querySelectorAll("*")].filter(el => !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|svg|path|BR)$/i.test(el.tagName));
+  const sizes = all.map(el => { const s = getComputedStyle(el); return [el, parseFloat(s.fontSize), s.lineHeight]; });
+  for (const [el, fs, lh] of sizes) {
+    if (!fs) continue;
+    el.style.setProperty("font-size", `${fs * scale}px`, "important");
+    if (lh !== "normal" && parseFloat(lh)) el.style.setProperty("line-height", String(parseFloat(lh) / fs), "important");
+  }
+  window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+  const site = document.querySelector("[data-intro-site]"), footer = document.querySelector("footer");
+  const name = (el) => { const t = (el.innerText || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 18); const c = String(el.className || "").split(/\s+/)[0].replace(/_[\w-]+$/, "").replace(/^.*?__/, ""); return `${el.tagName.toLowerCase()}${c ? "." + c : ""}${t ? ` '${t}'` : ""}`; };
+  const skip = (el) => {
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      if (e.hasAttribute("aria-hidden") || e.hasAttribute("inert")) return true;
+      const s = getComputedStyle(e);
+      if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) < 0.05) return true;
+      if (e !== el && (s.overflowX === "auto" || s.overflowX === "scroll")) return true;
+      const r = e.getBoundingClientRect();
+      if ((r.width <= 1 || r.height <= 1) && (s.overflow !== "visible" || s.clip !== "auto")) return true;
+    }
+    return false;
+  };
+  const doc = (r) => ({ l: r.left, r: r.right, t: r.top + scrollY, b: r.bottom + scrollY, w: r.width, h: r.height });
+  const flow = (el) => !/^(absolute|fixed)$/.test(getComputedStyle(el).position);
+  const roots = [site, footer].filter(Boolean);
+  for (const root of roots) for (const el of [root, ...root.querySelectorAll("*")]) {
+    if (/^(svg|path|BR|IMG|VIDEO|CANVAS|SOURCE)$/i.test(el.tagName) || el.closest("svg") || skip(el)) continue;
+    const s = getComputedStyle(el), r = doc(el.getBoundingClientRect());
+    if (r.w <= 1 || r.h <= 1) continue;
+    // ① 글자가 제 상자 밖으로 — 글자 마디 줄 상자가 가장 가까운 상자(inline 이 아닌 조상) 안에 있다
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+      let box = el; while (box !== root && getComputedStyle(box).display === "inline") box = box.parentElement;
+      const b = doc(box.getBoundingClientRect()), range = document.createRange(); range.selectNodeContents(n);
+      for (const t of [...range.getClientRects()].map(doc)) {
+        const d = Math.max(b.l - t.l, t.r - b.r, b.t - t.t, t.b - b.b);
+        if (t.w > 1 && t.h > 1 && d > 1.5) { push(`${name(box)} 글자 '${n.textContent.trim().slice(0, 12)}' 가 상자 밖으로 ${Math.round(d)}px 넘쳐요`); break; }
+      }
+    }
+    // ② 부모 상자 밖으로(흐름 속 요소만 — 떠 있는 판 · 꾸밈은 제 자리를 따로 정한다)
+    const p = el.parentElement;
+    if (p && el !== root && flow(el) && s.display !== "inline" && getComputedStyle(p).display !== "contents") {
+      const pr = doc(p.getBoundingClientRect()), d = Math.max(pr.l - r.l, r.r - pr.r, pr.t - r.t, r.b - pr.b);
+      if (d > 1.5) push(`${name(el)} 가 부모 ${name(p)} 밖으로 ${Math.round(d)}px 나가요${getComputedStyle(p).overflow !== "visible" ? "(잘림)" : ""}`);
+    }
+    // ③ 형제끼리 겹침(떠 있는 것 포함 — 첫 화면 화살표와 출처 줄 같은 것). z-index 로 층을 정한 것 · 부모를 다 덮는 판(영상 · 가림막)은 원래 겹쳐 그리는 짜임
+    const cover = (q) => { const pr = p.getBoundingClientRect(), b = q.getBoundingClientRect(); return b.left <= pr.left + 1 && b.right >= pr.right - 1 && b.top <= pr.top + 1 && b.bottom >= pr.bottom - 1; };
+    if (p && s.zIndex === "auto" && !cover(el)) for (const sib of p.children) {
+      if (sib === el || !(el.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_FOLLOWING) || /^(svg|IMG|VIDEO|CANVAS|SCRIPT|STYLE)$/i.test(sib.tagName) || skip(sib) || getComputedStyle(sib).zIndex !== "auto" || cover(sib)) continue;
+      const q = doc(sib.getBoundingClientRect());
+      const w = Math.min(r.r, q.r) - Math.max(r.l, q.l), h = Math.min(r.b, q.b) - Math.max(r.t, q.t);
+      if (q.w > 1 && q.h > 1 && w > 2 && h > 2) push(`${name(el)} 와 ${name(sib)} 가 ${Math.round(w)} × ${Math.round(h)}px 겹쳐요`);
+    }
+    // ④ 소개 화면 요소가 법정 바닥글과 겹침(고정 머리줄 · 떠 있는 판은 빼고)
+    if (root === site && footer && !el.closest("[data-intro-topbar]") && flow(el)) {
+      const f = doc(footer.getBoundingClientRect()), w = Math.min(r.r, f.r) - Math.max(r.l, f.l), h = Math.min(r.b, f.b) - Math.max(r.t, f.t);
+      if (w > 2 && h > 2) push(`${name(el)} 가 법정 바닥글을 ${Math.round(h)}px 덮어요`);
+    }
+  }
+  return out;
+};
+export async function bigTextCheck({ page, BASE, violations, sleep }) {
+  const w = mv("intro/intro.phone.screen.width"), h = mv("intro/intro.phone.screen.height");
+  const label = `${w}px · 새 소개 화면 · 글자 크기 ${BIG_TEXT_SCALE * 100}%`;
+  await page.setViewport({ width: w, height: h, isMobile: true, hasTouch: true });
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  if (!(await page.$("[data-intro-site]"))) { violations.push(`${label} · 검사 못 함: 새 소개 화면이 없어요`); return; }
+  await sleep(1500);
+  for (const item of await page.evaluate(BIG_TEXT, BIG_TEXT_SCALE).catch(error => [`재기 실패: ${String(error).slice(0, 120)}`])) violations.push(`${label} · ${item}`);
+}
+
 /* 스크롤한 뒤 머리줄 · 뒤판 층 상태 */
 const STATE = () => {
   const bar = document.querySelector("[data-intro-topbar]"), s = getComputedStyle(bar), pill = bar.querySelector("[data-get-app=top]");
@@ -464,6 +548,8 @@ export async function introSiteRule({ page, BASE, width, check, violations, slee
       if (!(end.title >= end.white && end.bottom <= vh)) violations.push(`${at(w)} · 맨 끝에서 바닥 제목이 흰 판 아래로 드러나지 않아요(제목 ${end.title}~${end.bottom} · 흰 판 끝 ${end.white})`);
       await page.evaluate(`window.scrollTo(0, 0)`);
     }
+    // 큰 글자(200%) — 넘침 · 잘림 · 겹침 · 바닥글 덮기 없음(BIG_TEXT)
+    await bigTextCheck({ page, BASE, violations, sleep });
     /*
      * 넓은 화면(1440 — 사장님 캡처 폭) · 움직임 줄이기에서도 글자 대비 · 바닥글 하나 · 법적 링크 한 번.
      * 자바스크립트 없이 열면 앱 전체의 불러오는 중 화면(app/loading.tsx)만 보여 잴 글자가 없다 — 대신 소스 시험(intro-site-measured)이 '글자색은 CSS 만으로 정해진다(스크립트가 글자색을 바꾸지 않는다)'를 본다.

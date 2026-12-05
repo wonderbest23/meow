@@ -111,11 +111,12 @@ rule("뒤판 색 층 — 화면 높이 70% 에서 드러나기 시작해 25% 에
   assert.match(tsx, /introLayerOpacity\(section\.getBoundingClientRect\(\)\.top, vh\)/, "스크롤마다 구간 윗변으로 계산한다");
 });
 
-rule("머리줄 — 고정 68/77 · 흐림 14.6 · 투명 → 흰 .78 → 검정 .62 · 숨김 −77 · 처음 0.8초 · ☰ → ✕ · 메뉴 판", () => {
+rule("머리줄 — 고정 · 최소 높이 68/77 · 알약 최소 40/48 · 흐림 14.6 · 투명 → 흰 .78 → 검정 .62 · 숨김 −77 · 처음 0.8초 · ☰ → ✕ · 메뉴 판", () => {
   const T = M.topbar;
   expect(".topbar", "position", "fixed");
-  expect(".topbar", "height", T.height.m);
-  expect(".topbar", "height", T.height.w, true);
+  // 높이는 최소값 — 큰 글자(200%)면 알약이 두 줄로 늘고 머리줄도 따라 늘어난다(화면 규칙 BIG_TEXT)
+  expect(".topbar", "min-height", T.height.m);
+  expect(".topbar", "min-height", T.height.w, true);
   expect(".topbarColumn", "padding", T.padding.m);
   expect(".topbar", "backdrop-filter", `blur(${T.blur})`);
   expect(".topbar", "transition", T.transition);
@@ -133,7 +134,7 @@ rule("머리줄 — 고정 68/77 · 흐림 14.6 · 투명 → 흰 .78 → 검정
   expect(".topbarLink", "font-weight", String(T.nav.fontWeight), true);
   expect(".topbarLink", "letter-spacing", T.nav.letterSpacing, true);
   for (const [size, wide] of [[T.pill.m, false], [T.pill.w, true]] as const) {
-    expect(".topbarPill", "height", size.height, wide);
+    expect(".topbarPill", "min-height", size.height, wide);
     expect(".topbarPill", "font-size", size.fontSize, wide);
     expect(".topbarPill", "padding", `0 ${size.padX}px`, wide);
     expect(".topbarPill", "letter-spacing", size.letterSpacing, wide);
@@ -188,22 +189,21 @@ rule("첫 화면 — 판 12/23 · 아래 40/81 · 높이 화면−16/32 · 글 3
   assert.match(hero, /NASA\/JPL-Caltech/, "우리 영상의 출처 줄은 남긴다");
 });
 
-rule("흰 판 · 바닥 — 아래 32/60 · 그림자 4겹 · 바닥 #fafafa · 높이 = 위 여백 + 제목 두 줄 + 알약 + 아래 여백 · 제목 28/44 · 알약 44/48 · 로고 · © · 링크 줄은 그리지 않음(법정 바닥글 하나)", () => {
+rule("흰 판 · 바닥 — 아래 32/60 · 그림자 4겹 · 바닥 #fafafa · 흰 판 뒤 sticky · 높이는 내용(위 · 아래 여백 88/176) · 흰 판이 40/54 덮음 · 제목 28/44 · 알약 최소 44/48 · 로고 · © · 링크 줄은 그리지 않음(법정 바닥글 하나)", () => {
   expect(".white", "border-radius", `0 0 ${M.white.round.m}px ${M.white.round.m}px`);
   expect(".white", "border-radius", `0 0 ${M.white.round.w}px ${M.white.round.w}px`, true);
   expect(".white", "box-shadow", M.white.shadow);
-  expect(".white", "margin-top", "-100vh");
-  expect(".bottomPin", "position", "sticky");
-  expect(".bottomPin", "height", "100vh");
   const B = M.bottom;
   expect(".bottom", "background", B.bg);
-  // 높이: 실측 B.footerHeight(544/644)는 빠진 아래 줄까지 담은 값 — 위 여백 + 제목 두 줄 + 알약 + 아래 여백(= 위 여백)으로, 드러나는 길이는 실측처럼 높이 − (footerHeight − reveal)
-  const closing = (k: "m" | "w") => [B.title.top[k], B.title.fontSize[k] * B.title.lineHeight * 2, B.pill[k].top, B.pill[k].height, B.title.top[k]].map(v => `${Math.round(v * 10) / 10}px`);
-  expect(".bottom", "height", `calc(${closing("m").join(" + ")})`); expect(".bottom", "height", `calc(${closing("w").join(" + ")})`, true);
-  expect(".bottom", "padding-top", B.title.top.m); expect(".bottom", "padding-top", B.title.top.w, true);
-  expect(".revealSpace", "height", `calc(${closing("m").join(" + ")} - ${B.footerHeight.m - B.reveal.m}px)`); expect(".revealSpace", "height", `calc(${closing("w").join(" + ")} - ${B.footerHeight.w - B.reveal.w}px)`, true);
+  // 실측 구조(100vh 고정 뒤판 + 고정 높이 바닥 + 고정 드러남 칸)는 큰 글자(200%)에서 알약이 법정 바닥글을 덮었다 — 흰 판 뒤에 붙는 sticky 구간 하나로, 높이는 내용이 정한다
+  expect(".bottom", "position", "sticky"); expect(".bottom", "bottom", "0");
+  assert.ok(!decl(".bottom").height && !decl(".bottom", true).height, "마지막 시작 구간에 고정 높이가 없다(큰 글자면 늘어난다)");
+  assert.ok(!css.includes(".revealSpace") && !css.includes(".bottomPin"), "고정 높이 드러남 칸 · 100vh 뒤판이 남아 있다");
+  // 위 · 아래 여백 = 실측 위 여백(아래는 같게 — 대입) · 흰 판이 덮는 길이 = 실측 footerHeight − reveal(드러나는 길이 = 높이 − 그만큼)
+  expect(".bottom", "padding", `${B.title.top.m}px 0`); expect(".bottom", "padding", `${B.title.top.w}px 0`, true);
+  expect(".bottom", "margin-top", `-${B.footerHeight.m - B.reveal.m}px`); expect(".bottom", "margin-top", `-${B.footerHeight.w - B.reveal.w}px`, true);
   expect(".bottomTitle", "font-size", B.title.fontSize.m); expect(".bottomTitle", "font-size", B.title.fontSize.w, true);
-  expect(".bottomPill", "height", B.pill.m.height); expect(".bottomPill", "height", B.pill.w.height, true);
+  expect(".bottomPill", "min-height", B.pill.m.height); expect(".bottomPill", "min-height", B.pill.w.height, true);
   expect(".bottomPill", "margin-top", B.pill.m.top); expect(".bottomPill", "margin-top", B.pill.w.top, true);
   expect(".bottomPill", "padding", `0 ${B.pill.m.padX}px`); expect(".bottomPill", "padding", `0 ${B.pill.w.padX}px`, true);
   // 참고 앱 바닥의 로고 · © · SNS · 링크 2열(B.row)은 바로 아래 법정 바닥글이 맡는다 — 두 벌이 되지 않게 여기서는 그리지 않는다(아래 '바닥글 하나' 규칙)
@@ -261,7 +261,7 @@ rule("소개 — 여백 96/88 · 143/132 · 머리말 16/18 · 제목 28/44 · �
   assert.match(sections, /const GLIDE = bezier\(\.32, \.72, 0, 1\);/);
 });
 
-rule("결과물 — 뒤판 흐림 25 · 가림 .6 · #1a1a1c · 글 18/24 · 제목 24/32 · 카드 357.4 × 450.7 / 500.4 × 631 · 넓은 화면 글 x780", () => {
+rule("결과물 — 뒤판 흐림 25 · 가림 .6 · #1a1a1c · 글 18/24 · 제목 24/32 · 카드 357.4 × 450.7 / 500.4 × 631 · 넓은 화면은 카드 옆에 글(사이 55 · 위 156) · 출처 줄 위 0", () => {
   const R = M.research, D = M.backdrop;
   expect(".backdrop", "position", "sticky");
   expect(".backdrop", "margin-bottom", "-100vh");
@@ -290,7 +290,7 @@ rule("결과물 — 뒤판 흐림 25 · 가림 .6 · #1a1a1c · 글 18/24 · 제
   assert.match(tsx, /data-intro-tone="dark"/, "어두운 구간에서는 머리줄이 검정 .62");
 });
 
-rule("요금과 질문(검정) — 위 96/159 동안 검정으로 · 그림 56/72 · 제목 28/44 · 알약 15/17 · 타일 #1d1d1f r28/32 · 질문 17/20 · 처음엔 다 접힘", () => {
+rule("요금과 질문(검정) — 위 96/159 동안 검정으로 · 그림 56/72 · 제목 28/44 · 이끄는 글 · 법적 링크 알약 줄 없음(바닥글에만) · 타일 #1d1d1f r28/32 · 타일 이름 투명도 .5(대비) · 질문 17/20 · 답 · 처음엔 다 접힘", () => {
   const S = M.security;
   expect(".price", "padding", S.padding.m); expect(".price", "padding", S.padding.w, true);
   expect(".price", "background", `linear-gradient(rgba(0, 0, 0, 0) 0, #000 ${S.fade.m}px)`);

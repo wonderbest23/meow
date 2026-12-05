@@ -24,7 +24,7 @@
   left: 0;
   right: 0;
   z-index: 100;
-  height: 68px;
+  min-height: 68px; /* 큰 글자(글자 크기 200%)면 알약이 두 줄로 늘어 머리줄도 함께 늘어난다 — 고정 높이 없음 */
   color: #000;
   background-color: rgba(255, 255, 255, 0);
   -webkit-backdrop-filter: blur(14.6px);
@@ -39,31 +39,34 @@
 .topbar[data-tone="clear"] { color: #fff; }
 .topbar[data-tone="menu"] { background-color: #fff; }
 .topbar[data-hidden] { transform: translateY(-77px); }
-.topbarColumn { position: relative; height: 100%; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 16px; }
-.logo { display: flex; align-items: center; margin-right: auto; }
+.topbarColumn { position: relative; min-height: inherit; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 10px 0 16px; }
+.logo { display: flex; align-items: center; flex-shrink: 0; margin-right: auto; }
 .logo img { display: block; width: auto; height: 28px; transition: filter .24s; }
 .topbar[data-tone="clear"] .logo img, .topbar[data-tone="dark"] .logo img { filter: brightness(0) invert(1); }
-.topbarNav { display: flex; align-items: center; gap: 10px; }
+.topbarNav { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .topbarLink { display: none; }
-/* 검은 알약(휴대폰 40 · 15px 510 · 안쪽 0 14) — 어두운 바탕에서는 흰 알약 · 검은 글자 */
+/* 검은 알약(휴대폰 40 · 15px 510 · 안쪽 0 14) — 어두운 바탕에서는 흰 알약 · 검은 글자. 높이는 최소 40(큰 글자면 줄바꿈 · 늘어남) */
 .topbarPill {
-  display: block;
-  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  min-width: 0;
   padding: 0 14px;
   border-radius: 90px;
   background: #000;
   color: #fff;
   font-size: 15px;
   font-weight: 510;
-  line-height: 40px;
+  line-height: 1.2;
   letter-spacing: -0.3px;
-  white-space: nowrap;
+  text-align: center;
   transition: background .2s, color .2s;
 }
 .topbarPill:hover { background: rgb(44, 44, 46); }
 .topbar[data-tone="clear"] .topbarPill, .topbar[data-tone="dark"] .topbarPill { background: #fff; color: #000; }
 /* ☰ 40 — 선 둘(18 × 1.8, 6.2 간격)이 열면 가운데로 모여 ±45° = ✕ */
-.menuButton { position: relative; width: 40px; height: 40px; padding: 0; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.menuButton { position: relative; flex-shrink: 0; width: 40px; height: 40px; padding: 0; border: 0; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .menuIcon { position: relative; display: block; width: 18px; height: 8px; }
 .menuIcon > span { position: absolute; left: 0; width: 18px; height: 1.8px; border-radius: 1px; background: currentColor; transition: transform .2s, top .2s; }
 .menuIcon > span:first-child { top: 0; }
@@ -93,22 +96,20 @@
 
 /* ── 바닥(고정 뒤판) · 흰 판 ── */
 .stage { position: relative; }
-.bottomPin { position: sticky; top: 0; z-index: 0; height: 100vh; background: #fafafa; }
 /*
- * 마지막 시작 구간 높이 — 참고 쪽 544/644 는 아래 줄(로고 · © · 링크)까지 담은 값. 그 줄은 법정 바닥글이 맡아 빠졌으니(2026-12-05)
- * 높이 = 위 여백(실측 88/176) + 제목 두 줄(줄높이 39.2/61.6) + 알약 위(24/34) + 알약(44/48) + 아래 여백(위 여백과 같게 — 대입). 드러나는 길이(revealSpace)는 실측과 같이 높이 − 40/54.
+ * 마지막 시작 구간 — 흰 판 뒤에 붙어(sticky · 화면 아래 0 · 흰 판보다 아래 층) 있다가 흰 판이 끝나면 드러난다. 높이는 내용이 정한다(고정 높이 없음):
+ * 위 여백(실측 88/176) + 제목 두 줄 + 알약 위(24/34) + 알약(최소 44/48) + 아래 여백(위 여백과 같게 — 대입). 큰 글자(200%)면 그만큼 늘어나 아래 법정 바닥글을 덮지 않는다.
+ * 참고 쪽 544/644 는 아래 줄(로고 · © · 링크)까지 담은 값 — 그 줄은 법정 바닥글이 맡아 빠졌다(2026-12-05). 흰 판 아래 끝이 이 구간 위를 40/54 덮는다(실측 footerHeight − reveal).
  * 내용 아래 빈 띠가 176(참고 사이트에서 잰 가장 큰 구간 여백)을 넘지 않는다 — 화면 규칙 EMPTY_BANDS(scripts/ui-rules-intro-site.mjs).
  */
-.bottom { position: absolute; left: 0; right: 0; bottom: 0; height: calc(88px + 78.4px + 24px + 44px + 88px); padding-top: 88px; background: #fafafa; text-align: center; }
+.bottom { position: sticky; bottom: 0; z-index: 0; margin-top: -40px; padding: 88px 0; background: #fafafa; text-align: center; }
 .bottomTitle { padding: 0 24px; font-size: 28px; font-weight: 590; line-height: 39.2px; letter-spacing: -0.28px; }
-.bottomPill { display: inline-block; height: 44px; margin-top: 24px; padding: 0 16px; border-radius: 90px; background: #000; color: #fff; font-size: 16px; font-weight: 510; line-height: 44px; letter-spacing: -0.32px; transition: background .2s, color .2s; }
+.bottomPill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; max-width: calc(100vw - 48px); margin-top: 24px; padding: 0 16px; border-radius: 90px; background: #000; color: #fff; font-size: 16px; font-weight: 510; line-height: 1.2; letter-spacing: -0.32px; text-align: center; transition: background .2s, color .2s; }
 .bottomPill:hover { background: rgb(44, 44, 46); }
-.revealSpace { height: calc(88px + 78.4px + 24px + 44px + 88px - 40px); }
 
 .white {
   position: relative;
   z-index: 1;
-  margin-top: -100vh;
   overflow: clip;
   border-radius: 0 0 32px 32px;
   background: #fff;
@@ -142,7 +143,8 @@
 .heroChevron::before { content: ""; position: absolute; inset: -7.5px; }
 @keyframes intro-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes intro-bob { 0%, 100% { transform: none; } 50% { transform: translateY(4px); } }
-.heroCredit { position: absolute; left: 32px; bottom: 10px; color: rgba(255, 255, 255, .8); font-size: 10px; }
+/* 출처 줄은 가운데 화살표(29 + 누르는 자리 7.5)의 왼쪽 칸에만 — 큰 글자면 줄을 바꿔 위로 늘어나고 화살표와 겹치지 않는다 */
+.heroCredit { position: absolute; left: 32px; right: calc(50% + 22px); bottom: 10px; color: rgba(255, 255, 255, .8); font-size: 10px; }
 
 /* ── 뒤판: 흰 바탕 · 흐린 결과물 화면 층(#1a1a1c · 흐림 25 · 가림 .6) · 검정 층 ── */
 .flow { position: relative; }
@@ -206,13 +208,13 @@
 .priceIcon svg { width: 35px; height: 40px; }
 .priceTitle { margin-top: 24px; font-size: 28px; font-weight: 590; line-height: 39.2px; letter-spacing: -0.28px; }
 .priceLead { margin-top: 16px; font-size: 16px; font-weight: 510; line-height: 22.4px; letter-spacing: -0.16px; }
-.tiles { display: grid; gap: 16px; margin: 48px 24px 0; }
+.tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 48px 24px 0; }
 .tile { display: flex; flex-direction: column; gap: 14px; padding: 20px 20px 24px; border-radius: 28px; background: #1d1d1f; color: #fff; transition: background-color .2s; }
 .tileVisual { position: relative; display: block; height: 200px; overflow: hidden; border-radius: 24px; }
 /* 그림 183 · 위 36 · 가운데(참고 쪽은 금속 물체 그림 — 우리는 우리 화면 캡처가 아래에서 올라온 모양) */
 .tileVisual img { position: absolute; top: 36px; left: 50%; display: block; width: 183px; height: auto; transform: translateX(-50%); border-radius: 12px; }
 .tileFoot { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.tileText { display: flex; flex-direction: column; gap: 4px; }
+.tileText { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 /* 실측 .3 은 #1d1d1f 위 흰 글자 2.7:1 — 글자 대비 4.5 이상(화면 규칙)이 되는 가장 옅은 값 .5(5.0:1)로(대입) */
 .tileLabel { display: block; font-size: 14px; font-weight: 590; line-height: 17.5px; opacity: .5; }
 .tileTitle { display: block; font-size: 20px; font-weight: 590; line-height: 25px; }
@@ -220,7 +222,7 @@
 .tileArrow svg { width: 24px; height: 24px; }
 .priceNote { margin: 24px 24px 0; color: rgba(255, 255, 255, .5); font-size: 13px; line-height: 1.5; text-align: center; }
 .faq { margin: 72px 24px 0; }
-.faqHeader { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.faqHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .faqTitle { font-size: 28px; font-weight: 590; line-height: 33.6px; letter-spacing: -0.56px; text-align: left; }
 .faqList { padding: 0; list-style: none; }
 .faqItem { border-top: 1px solid rgba(255, 255, 255, .12); }
@@ -239,18 +241,17 @@
 
 /* ── 넓은 화면(1440 실측) ── */
 @media (min-width: 701px) {
-  .topbar { height: 77px; }
+  .topbar { min-height: 77px; }
   .topbarColumn { width: min(993px, 100% - 48px); margin: 0 auto; padding: 0; }
   .logo img { height: 35px; }
   .topbarNav { gap: 23px; margin-right: 5px; }
   .topbarLink { display: block; font-size: 18px; font-weight: 510; line-height: 21.6px; letter-spacing: -0.36px; }
-  .topbarPill { height: 48px; margin: 0 3px; padding: 0 18px; font-size: 17px; line-height: 48px; letter-spacing: -0.34px; }
+  .topbarPill { min-height: 48px; margin: 0 3px; padding: 0 18px; font-size: 17px; letter-spacing: -0.34px; }
   .menuButton, .menuPanel { display: none; }
 
-  .bottom { height: calc(176px + 123.2px + 34px + 48px + 176px); padding-top: 176px; }
+  .bottom { margin-top: -54px; padding: 176px 0; }
   .bottomTitle { font-size: 44px; line-height: 61.6px; letter-spacing: -0.44px; }
-  .bottomPill { height: 48px; margin-top: 34px; padding: 0 18px; font-size: 17px; line-height: 48px; letter-spacing: -0.34px; }
-  .revealSpace { height: calc(176px + 123.2px + 34px + 48px + 176px - 54px); }
+  .bottomPill { min-height: 48px; margin-top: 34px; padding: 0 18px; font-size: 17px; letter-spacing: -0.34px; }
   .white { border-radius: 0 0 60px 60px; }
 
   .heroFrame { left: 23px; right: 23px; height: calc(100% - 32px); border-radius: 0 0 81px 81px; }
@@ -326,7 +327,7 @@
 .getApp[data-place="store"] .qrDrop, .getApp[data-place="bottom"] .qrDrop { top: 50%; left: 50%; margin: -191px 0 0 -179px; }
 /* 언어 칩 — 실측: 26 · 16/18px 500 · 흐리게 .6 · 꺾쇠 칸 26(18) · 사이 4 → 메뉴 168 · r18 · 안쪽 8 · 칩 아래 12 · 줄 152 × 40 r12 · 안쪽 0 12 */
 .lang { position: relative; display: flex; align-items: center; }
-.chip { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0; border: 0; background: transparent; color: inherit; font-family: inherit; font-size: 16px; font-weight: 500; line-height: 21.6px; letter-spacing: -0.36px; opacity: .6; cursor: pointer; transition: opacity .1s; }
+.chip { display: flex; align-items: center; flex-shrink: 0; gap: 4px; min-height: 26px; padding: 0; border: 0; background: transparent; color: inherit; font-family: inherit; font-size: 16px; font-weight: 500; line-height: 21.6px; letter-spacing: -0.36px; opacity: .6; cursor: pointer; transition: opacity .1s; }
 .chip:hover, .lang[data-open] .chip { opacity: 1; }
 /* 맨 위 우주 영상 위(투명 머리줄)에서는 흰 글자 × .6 이 2.8:1 — 그 자리만 흐리게 하지 않는다(대입: 참고 쪽은 밝은 영상 위 검은 글자 × .6 = 5.9:1) */
 .topbar[data-tone="clear"] .chip { opacity: 1; }

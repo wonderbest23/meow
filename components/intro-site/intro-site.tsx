@@ -243,18 +243,6 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
     </header>
 
     <div className={styles.stage}>
-      {/* 바닥(고정 뒤판) — 흰 판 뒤에 붙어 있다가 흰 판이 끝나면 드러난다 */}
-      <div className={styles.bottomPin}>
-        {/*
-          * 마지막 시작 단추(실측: 큰 제목 + 검은 알약). 바닥글이 아니다 — 바닥글은 이 아래 법정 바닥글(app/home-page.tsx) 하나뿐(2026-12-05 사장님: "아래약관하고 다있는데 위에또 왜존재하는거야?").
-          * 참고 앱은 여기 로고 · © · SNS · 링크 2열이 있지만, 같은 것이 바로 아래 법정 바닥글(로고 · 링크 · ©)에 있어 두 번 보이지 않게 뺐다. 앱 받기는 이 알약, 도움말은 머리줄 메뉴 · 자주 묻는 질문 '도움말 전체 보기'.
-          */}
-        <section className={styles.bottom} aria-labelledby="intro-bottom-title">
-          <h2 id="intro-bottom-title" className={styles.bottomTitle}>내 사업의 첫날,<br />오늘 시작해요</h2>
-          <GetApp stores={stores} place="bottom" className={styles.bottomPill}>앱 다운로드</GetApp>
-        </section>
-      </div>
-
       <div className={styles.white}>
         <section className={styles.hero} data-intro-tone="clear" aria-labelledby="intro-hero-title">
           <div className={styles.heroFrame}>
@@ -336,7 +324,15 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
           </section>
         </div>
       </div>
-      <div className={styles.revealSpace} aria-hidden="true" />
+      {/* 바닥(흰 판 뒤 · sticky) — 흰 판이 끝나면 드러난다. 높이는 내용이 정한다 */}
+      {/*
+        * 마지막 시작 단추(실측: 큰 제목 + 검은 알약). 바닥글이 아니다 — 바닥글은 이 아래 법정 바닥글(app/home-page.tsx) 하나뿐(2026-12-05 사장님: "아래약관하고 다있는데 위에또 왜존재하는거야?").
+        * 참고 앱은 여기 로고 · © · SNS · 링크 2열이 있지만, 같은 것이 바로 아래 법정 바닥글(로고 · 링크 · ©)에 있어 두 번 보이지 않게 뺐다. 앱 받기는 이 알약, 도움말은 머리줄 메뉴 · 자주 묻는 질문 '도움말 전체 보기'.
+        */}
+      <section className={styles.bottom} aria-labelledby="intro-bottom-title">
+        <h2 id="intro-bottom-title" className={styles.bottomTitle}>내 사업의 첫날,<br />오늘 시작해요</h2>
+        <GetApp stores={stores} place="bottom" className={styles.bottomPill}>앱 다운로드</GetApp>
+      </section>
     </div>
   </div>;
 }
