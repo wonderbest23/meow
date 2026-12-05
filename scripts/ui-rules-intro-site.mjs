@@ -6,7 +6,7 @@
  *   첫 화면 판 좌우 12 · 높이 화면 − 16 · 아래 40 둥글게 · 글 묶음 위 30% · 제목 36 590 줄높이 46.8 두 줄 · 부제 18 한 줄 · 사이 9 · 화살표 29 판 아래 16 · 단추 · 입력칸 없음
  *   머리줄  고정 68 · 맨 위 투명 · 흰 구간 흰 .78 · 어두운 구간 검정 .62(알약은 흰색) · 내리면 −77 위로 숨고 조금 올리면 나옴 · ☰ → ✕ · 흰 판 메뉴 3줄(56 · 57 · 57) · Esc 로 닫힘
  *   앱 받기 머리줄 · 가게 · 바닥 단추는 모두 앱 받기(웹 대화로 가는 링크 없음). 휴대폰 표시면 가게 링크(새 창), PC 표시면 단추 → QR 카드 358 · r35 · QR 223(안의 그림이 실제로 뜸) · Esc 로 닫힘
- *   소개    위 96 · 머리말 16 → 12 → 제목 28 → 24 → 단추 48(#f7f7f7 r14) → 20 + 15 → 흰 휴대폰 판 211.5 × 459.6 r27.4 → 15 + 8 → 알약(높이 42.4 · r90 · 16 590)
+ *   소개    위 96 · 머리말 16 → 12 → 제목 28 → 24 → 단추 48(#f7f7f7 r14) → 20 + 15 → 흰 휴대폰 판 212 × 460 r27.4(실측 표 mv) → 15 + 8 → 알약(높이 42.4 · r90 · 16 590)
  *   결과물  글이 구간 위 96 · 카드 357.4 × 450.7 가운데 · 뒤판 층 진하기가 구간 윗변 47.5% 에서 반 · 25% 에서 다
  *   요금    그림 56 · 알약 43 · 첫 알약 흰색 · 타일 폭 화면 − 48 · 높이 329.5 · #1d1d1f r28 · 질문은 처음에 다 접힘 → 누르면 펴짐
  *   바닥    흰 판 아래 32 둥글게 + 그림자 4겹 · 맨 끝까지 내리면 흰 판 아래로 바닥 제목 · 알약(44)이 드러난다
@@ -14,7 +14,11 @@
  */
 import { readFileSync } from "node:fs";
 
-const M = JSON.parse(readFileSync(new URL("../lib/landing/intro-site-measured.json", import.meta.url), "utf8"));
+import { mv } from "../lib/measured/index.mjs";
+
+/* 휴대폰 판(375) — 실측 표(11 문서 4장 58행)에서 읽는다 */
+const PHONE_M = { width: mv("intro/intro.phone.width.m"), height: mv("intro/intro.phone.height.m"), radius: mv("intro/intro.phone.radius.m") };
+const M = { ...JSON.parse(readFileSync(new URL("../lib/landing/intro-site-measured.json", import.meta.url), "utf8")), phoneM: PHONE_M };
 
 /* 맨 위(스크롤 0)에서 재는 값 — 화면 안에서 돈다 */
 const MEASURE = (m) => {
@@ -84,7 +88,7 @@ const MEASURE = (m) => {
     if (!phone) out.push("흰 휴대폰 판 없음");
     else {
       const p = box(phone), s = cs(phone);
-      if (!near(p.width, 211.5) || !near(p.height, 459.6) || s.borderTopLeftRadius !== "27.4px" || s.borderTopWidth !== "2px" || s.backgroundColor !== "rgb(255, 255, 255)") out.push(`휴대폰 판 ${p.width} × ${p.height} · r${s.borderTopLeftRadius} · 테두리 ${s.borderTopWidth} · ${s.backgroundColor} ≠ 211.5 × 459.6 · 27.4px · 2px · 흰색`);
+      if (!near(p.width, m.phoneM.width) || !near(p.height, m.phoneM.height) || s.borderTopLeftRadius !== m.phoneM.radius + "px" || s.borderTopWidth !== "2px" || s.backgroundColor !== "rgb(255, 255, 255)") out.push(`휴대폰 판 ${p.width} × ${p.height} · r${s.borderTopLeftRadius} · 테두리 ${s.borderTopWidth} · ${s.backgroundColor} ≠ ${m.phoneM.width} × ${m.phoneM.height} · ${m.phoneM.radius}px · 2px · 흰색`);
       if (row && !near(p.top - box(row).bottom, 35)) out.push(`휴대폰 판이 단추 아래 ${Math.round(p.top - box(row).bottom)} ≠ 20 + 15`);
       if (!near(p.left + p.width / 2, W / 2)) out.push("휴대폰 판이 가운데가 아니에요");
       if (phone.querySelectorAll(":scope > [data-on]").length !== 1) out.push(`휴대폰 안 보이는 장면이 ${phone.querySelectorAll(":scope > [data-on]").length}개(하나여야 — 잘림 · 넘침은 scripts/ui-rules.d/intro-phone-fit.mjs)`);

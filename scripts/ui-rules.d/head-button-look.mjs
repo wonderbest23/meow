@@ -1,22 +1,50 @@
 /*
- * 머리줄의 단추 모양 = 링크 · 단추(검사 몸통 scripts/ui-rules-head-look.mjs).
- *   기억 꺼짐 — /dev/talk-cards(합성 미리보기 전용 · 기억 스위치 없이 그린 대화 틀 = 손님이 보는 머리줄)
- *   기억 켜짐 — /plan/talk(운영자 syn-1 · 미리보기는 기억 스위치가 켜져 있다) — 가운데 로고 · 이름은 프로필 링크
+ * 머리줄의 단추 모양 = 링크 · 단추(검사 몸통 scripts/ui-rules-head-look.mjs). 대화 틀(app/plan/talk/TalkFrame.tsx)을 쓰는 화면 전부를 본다.
+ *   로그인 안내  — 로그인 전 /plan/talk(TalkLogin · 기억 꺼짐)
+ *   기억 꺼짐    — /dev/talk-cards(합성 미리보기 전용 · 기억 스위치 없이 그린 대화 틀 = 손님이 보는 머리줄), ?status=1 은 상태 한 줄이 뜬 장면
+ *   기억 켜짐    — /plan/talk(운영자 syn-1 · 미리보기는 기억 스위치가 켜져 있다) — 가운데 로고 · 이름은 프로필 링크
+ *   옆 화면      — 둘러보기 · 사람 · 보관함 · 나
+ *   미니앱 화면  — 가짜 AI 에게 '매출 장부 미니앱 만들어 줘'(0원) → 대화 안 카드 → /plan/miniapp/<id>
  * 소개 화면 휴대폰 속 머리줄은 scripts/ui-rules.d/intro-phone-fit.mjs 가 같은 검사로 본다.
  */
 import { HEAD_LOOK } from "../ui-rules-head-look.mjs";
 
 export default async function headButtonLook({ page, BASE, width, violations, sleep }) {
-  const run = async (label, path, ready) => {
-    await page.goto(`${BASE}${path}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-    if (typeof page.waitForSelector === "function") await page.waitForSelector(ready, { timeout: 20000 }).catch(() => {});
+  const wait = async (sel) => { if (typeof page.waitForSelector === "function") await page.waitForSelector(sel, { timeout: 20000 }).catch(() => {}); };
+  const look = async (label) => {
     await sleep(300);
     const found = await page.evaluate(HEAD_LOOK, "[data-talk-head]").catch((error) => [`검사 실패 ${String(error).slice(0, 100)}`]);
-    for (const line of found) violations.push(`${width}px · 머리줄 단추 모양(${label}) · ${line}`);
+    for (const line of found ?? []) violations.push(`${width}px · 머리줄 단추 모양(${label}) · ${line}`);
   };
+  const run = async (label, path, ready = "[data-talk-head]") => {
+    await page.goto(`${BASE}${path}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+    await wait(ready);
+    await look(label);
+  };
+  // 진짜 브라우저 창에서만(폴더 시험 scripts/ui-rules-folder.test.ts 의 가짜 창은 goto · $ · evaluate 뿐)
+  if (typeof page.waitForSelector !== "function") return;
+  // 로그인 전(폭마다 새 창이라 아직 로그인 안 함)
+  await run("로그인 안내", "/plan/talk");
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/dev/talk-cards")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-  await run("기억 꺼짐", "/dev/talk-cards", "[data-talk-head]");
+  await run("기억 꺼짐", "/dev/talk-cards");
+  await run("기억 꺼짐 · 상태 한 줄", "/dev/talk-cards?status=1", "[data-talk-head] [data-talk-activity]");
+  const status = await page.evaluate(`!!document.querySelector("[data-talk-head] [data-talk-activity]")`).catch(() => false);
+  if (!status) violations.push(`${width}px · 머리줄 단추 모양(상태 한 줄) · 검사 못 함: 상태 한 줄이 뜬 장면이 아니에요`);
+  for (const [label, path] of [["둘러보기", "/plan/explore"], ["사람", "/plan/people"], ["보관함", "/plan/files"], ["나", "/plan/my"]]) await run(label, path);
   await run("기억 켜짐", "/plan/talk?new=1", "[data-talk-head] [data-talk-profile-link]");
   const link = await page.evaluate(`document.querySelector("[data-talk-head] [data-talk-profile-link]")?.getAttribute("href") ?? null`).catch(() => null);
   if (link !== "/plan/talk/profile") violations.push(`${width}px · 머리줄 단추 모양(기억 켜짐) · 가운데가 프로필 링크가 아니에요(${link})`);
+  // 미니앱 화면 — 가짜 AI 로 하나 만들어 연다
+  const box = await page.$("[data-talk-composer] textarea");
+  if (!box) { violations.push(`${width}px · 머리줄 단추 모양(미니앱) · 검사 못 함: 입력창이 없어요`); return; }
+  await box.click(); await box.type("매출 장부 미니앱 만들어 줘", { delay: 2 });
+  await page.evaluate(`document.querySelector("[data-talk-composer] button[type=submit]")?.click()`);
+  let href = null;
+  for (let i = 0; i < 60 && !href; i++) {
+    await sleep(500);
+    await page.evaluate(`document.querySelector("[data-ai-consent-agree]")?.click()`).catch(() => {});
+    href = await page.evaluate(`[...document.querySelectorAll('[data-artifact-card="miniapp"]')].at(-1)?.getAttribute("href") ?? null`).catch(() => null);
+  }
+  if (!href) { violations.push(`${width}px · 머리줄 단추 모양(미니앱) · 검사 못 함: 미니앱 카드가 오지 않았어요`); return; }
+  await run("미니앱", href, "[data-miniapp-screen] [data-talk-head]");
 }

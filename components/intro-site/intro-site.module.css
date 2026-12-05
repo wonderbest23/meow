@@ -154,12 +154,12 @@
 .storeButton { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-radius: 14px; background: #f7f7f7; color: #000; font-size: 16px; font-weight: 590; line-height: 22.4px; letter-spacing: -0.18px; white-space: nowrap; }
 .storeIcon { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; }
 .storeIcon svg { width: 20px; height: 20px; }
-/* 휴대폰: 흰 판 211.5 × 459.6 · r27.4 · 테두리 2 · 그림자 5겹, 위아래 15 */
+/* 휴대폰: 흰 판 212 × 460(실측 11 문서 4장) · r27.4 · 테두리 2 · 그림자 5겹, 위아래 15 */
 /* 휴대폰 · 알약 띠를 담는 뿌리 — 지금 첫 화면 쇼케이스의 위 32 · 사이 30 이 끼어들지 않게(실측: 단추 줄 아래 20 → 15 → 판) */
 .showcase { display: block; margin: 0; }
 .phoneStage { display: flex; justify-content: center; padding: 15px 0; }
-/* 판 안쪽 화면 상자(테두리 2 안) = 207.5 × 455.6 — 375 × 812 화면 한 장을 이 너비에 맞춰 통째로 줄이고 남는 높이는 위아래로 나눈다(components/intro-site/phone-screen.tsx) */
-.phone { --phone-inner-w: 207.5; --phone-inner-h: 455.6; --phone-scale: calc(var(--phone-inner-w) / 375); position: relative; width: 211.5px; height: 459.6px; overflow: hidden; border: 2px solid rgba(183, 183, 183, .15); border-radius: 27.4px; background: #fff; box-shadow: 0 3.877px 45.849px rgba(0, 0, 0, .12), 0 28.11px 11.632px rgba(0, 0, 0, .01), 0 15.509px 9.693px rgba(0, 0, 0, .03), 0 6.785px 6.785px rgba(0, 0, 0, .05), 0 1.939px 3.877px rgba(0, 0, 0, .06); }
+/* 판 안쪽 화면 상자(테두리 2 안) = 208 × 456 — 375 × 812 화면 한 장을 이 너비에 맞춰 통째로 줄이고 남는 높이는 위아래로 나눈다(components/intro-site/phone-screen.tsx) */
+.phone { --phone-inner-w: 208; --phone-inner-h: 456; --phone-scale: calc(var(--phone-inner-w) / 375); position: relative; width: 212px; height: 460px; overflow: hidden; border: 2px solid rgba(183, 183, 183, .15); border-radius: 27.4px; background: #fff; box-shadow: 0 3.877px 45.849px rgba(0, 0, 0, .12), 0 28.11px 11.632px rgba(0, 0, 0, .01), 0 15.509px 9.693px rgba(0, 0, 0, .03), 0 6.785px 6.785px rgba(0, 0, 0, .05), 0 1.939px 3.877px rgba(0, 0, 0, .06); }
 .screen { position: absolute; top: calc((var(--phone-inner-h) - 812 * var(--phone-scale)) * .5px); left: 0; transform: scale(var(--phone-scale)); transform-origin: 0 0; opacity: 0; transition: opacity .3s; }
 .screen[data-on] { opacity: 1; }
 /* 알약 띠: 위 8 · 안쪽 8 0 28 · 양끝 16%/84% 흐림 · 그림자 4겹 · 사이 10 */

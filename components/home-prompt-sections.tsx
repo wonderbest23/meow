@@ -23,7 +23,9 @@ import { BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMA
 import { PPT_GENERATION_VERIFIED } from "../lib/plan-builder/deck-availability";
 import { newChatEntryHref, newChatHref, studioHref, type EntryMode } from "../lib/plan-builder/studio";
 import { IphoneMockup } from "./iphone-mockup";
-import { PhoneScreen } from "./intro-site/phone-screen";
+import dynamic from "next/dynamic";
+/* 새 소개 화면(옷이 있을 때)에서만 쓰는 휴대폰 속 화면 — 스위치가 꺼진 지금 첫 화면이 대화 화면 CSS · 코드를 받지 않게 따로 나눠 받는다 */
+const PhoneScreen = dynamic(() => import("./intro-site/phone-screen").then((module) => module.PhoneScreen));
 import styles from "./home-prompt-sections.module.css";
 
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
@@ -191,8 +193,8 @@ export function TaskShowcase({ skin }: { skin?: ShowcaseSkin } = {}) {
     const on = index === cur && kind === step;
     return <img key={`${task.key}-${kind}`} className={styles.screen} src={TALK_IMG(task.key, kind)} width={780} height={1580} alt={on ? `오늘창업 대화 화면 예시 — ${task[kind]}` : ""} aria-hidden={on ? undefined : true} data-on={on || undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />;
   }));
-  /* 새 소개 화면: 그림 대신 진짜 화면(375 × 812)을 판에 맞춰 통째로 줄인다 — 할 일마다 한 대(묻는 말 → 답) */
-  const phoneScreens = TASKS.map((task, index) => <PhoneScreen key={task.key} task={task.key} step={index === cur ? step : "answer"} on={index === cur} className={skin?.screen} />);
+  /* 새 소개 화면: 그림 대신 진짜 화면(375 × 812)을 판에 맞춰 통째로 줄인다 — 할 일 × (묻는 말 · 답) 장면을 겹쳐 두고 opacity .3s 로 바꾼다(묻는 말 → 답도) */
+  const phoneScreens = skin ? TASKS.flatMap((task, index) => (["ask", "answer"] as const).map(kind => <PhoneScreen key={`${task.key}-${kind}`} task={task.key} step={kind} on={index === cur && kind === step} className={skin.screen} />)) : null;
   const phoneLabel = `오늘창업 대화 화면 예시 — ${TASKS[cur][step]}`;
   return <div ref={section} className={skin?.root ?? styles.taskShow}>
     <div className={skin?.phoneWrap ?? styles.phoneWrap}>

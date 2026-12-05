@@ -226,7 +226,8 @@ rule("소개 — 여백 96/88 · 143/132 · 머리말 16/18 · 제목 28/44 · �
   expect(".phone", "border", I.phone.border);
   expect(".phone", "box-shadow", I.phone.shadow);
   expect(".phone", "border-radius", I.phone.radius.m); expect(".phone", "border-radius", I.phone.radius.w, true);
-  expect(".phone", "width", 211.5); expect(".phone", "width", I.phone.width.w, true);
+  expect(".phone", "width", I.phone.width.m); expect(".phone", "width", I.phone.width.w, true);
+  expect(".phone", "height", I.phone.height.m); expect(".phone", "height", I.phone.height.w, true);
   expect(".screen", "transition", `opacity ${I.pills.swap}`);
   const P = I.pills;
   expect(".pillViewport", "margin-top", P.viewportTop.m);
