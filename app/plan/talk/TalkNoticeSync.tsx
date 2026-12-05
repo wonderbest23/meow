@@ -15,7 +15,7 @@ export function TalkNoticeSync({ runId }: { runId: string }) {
   useEffect(() => {
     const seen = () => { if (document.visibilityState === "visible") void markRunSeen(runId); };
     seen();
-    if (!synced) { synced = true; void syncShownNotices(ghostTags); }
+    if (!synced) { synced = true; void syncShownNotices((shown, active) => ghostTags(shown, active)); }
     document.addEventListener("visibilitychange", seen);
     return () => document.removeEventListener("visibilitychange", seen);
   }, [runId]);
