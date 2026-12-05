@@ -18,7 +18,7 @@ import { talkDocumentFacts, talkDocuments } from "../../../lib/talk/documents";
 import { admitTalkTurn } from "../../../lib/talk/service";
 import { pendingRequestState, TALK_TOOLS, type TalkToolContext } from "../../../lib/talk/tools";
 import { talkGate } from "../../../lib/talk/gate";
-import { talkResume } from "../../../lib/talk/resume";
+import { resumeWithTime, talkResume } from "../../../lib/talk/resume";
 import { agentDeps } from "../../../lib/agent/remote/server";
 import { activeRuns } from "../../../lib/agent/remote/active-runs";
 import { quietRepeat, workActive } from "../../../lib/talk/work-active";
@@ -241,7 +241,7 @@ export async function POST(request: Request) {
 }
 
 /*
- * 다시 들어왔을 때 — 지금 사업의 이름과 "여기까지 했어요 / 다음은 ○○" 한 줄(lib/talk/resume.ts). AI 를 부르지 않는다. 문은 POST 와 같다.
+ * 다시 들어왔을 때 — 지금 사업의 이름과 "여기까지 했어요 / 다음은 ○○" 한 줄(lib/talk/resume.ts) + 사업이 마지막으로 바뀐 때(at — 그 뒤 손님이 다른 말을 했으면 화면이 줄을 보이지 않는다). AI 를 부르지 않는다. 문은 POST 와 같다.
  * 남의 사업 · 없는 사업 번호면 business 가 null(화면은 새 대화로 돌아간다).
  */
 export async function GET(request: Request) {
@@ -249,5 +249,5 @@ export async function GET(request: Request) {
   if (!gate.ok) return NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: gate.status, headers: NO_STORE });
   const planId = new URL(request.url).searchParams.get("planId");
   const current = planId && planId.length <= 120 ? await loadBusiness(talkStore, gate.identity.ownerHash, planId).catch(() => null) : null;
-  return NextResponse.json({ business: current ? { planId: current.business.planId, title: current.business.title, hasPlan: current.business.hasPlan, hasDirection: current.business.hasDirection } : null, resume: talkPlanOptional({ operator: agentDeps.isOperator(gate.identity.email) }) ? planOptionalResume(current?.business ?? null) : talkResume(current?.business ?? null) }, { headers: NO_STORE });
+  return NextResponse.json({ business: current ? { planId: current.business.planId, title: current.business.title, hasPlan: current.business.hasPlan, hasDirection: current.business.hasDirection } : null, resume: resumeWithTime(talkPlanOptional({ operator: agentDeps.isOperator(gate.identity.email) }) ? planOptionalResume(current?.business ?? null) : talkResume(current?.business ?? null), current?.plan.updatedAt) }, { headers: NO_STORE });
 }
