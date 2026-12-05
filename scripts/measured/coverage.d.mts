@@ -17,3 +17,7 @@ export function hardcodedOf(rel: string): Record<string, number>;
 export function analyze(): CoverageResult;
 export function growth(hardcoded: Record<string, Record<string, number>>, baseline: Record<string, Record<string, number>>): string[];
 export function report(result: CoverageResult, limit?: number): string;
+export const PREVIEW_DIR: string;
+export function previewSizeValues(): Set<number>;
+export function previewSizeLiteralsIn(text: string, values?: Set<number>): string[];
+export function previewSizeLiterals(): Record<string, string[]>;

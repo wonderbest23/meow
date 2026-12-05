@@ -111,11 +111,12 @@ rule("뒤판 색 층 — 화면 높이 70% 에서 드러나기 시작해 25% 에
   assert.match(tsx, /introLayerOpacity\(section\.getBoundingClientRect\(\)\.top, vh\)/, "스크롤마다 구간 윗변으로 계산한다");
 });
 
-rule("머리줄 — 고정 68/77 · 흐림 14.6 · 투명 → 흰 .78 → 검정 .62 · 숨김 −77 · 처음 0.8초 · ☰ → ✕ · 메뉴 판", () => {
+rule("머리줄 — 고정 · 최소 높이 68/77 · 알약 최소 40/48 · 흐림 14.6 · 투명 → 흰 .78 → 검정 .62 · 숨김 −77 · 처음 0.8초 · ☰ → ✕ · 메뉴 판", () => {
   const T = M.topbar;
   expect(".topbar", "position", "fixed");
-  expect(".topbar", "height", T.height.m);
-  expect(".topbar", "height", T.height.w, true);
+  // 높이는 최소값 — 큰 글자(200%)면 알약이 두 줄로 늘고 머리줄도 따라 늘어난다(화면 규칙 BIG_TEXT)
+  expect(".topbar", "min-height", T.height.m);
+  expect(".topbar", "min-height", T.height.w, true);
   expect(".topbarColumn", "padding", T.padding.m);
   expect(".topbar", "backdrop-filter", `blur(${T.blur})`);
   expect(".topbar", "transition", T.transition);
@@ -133,7 +134,7 @@ rule("머리줄 — 고정 68/77 · 흐림 14.6 · 투명 → 흰 .78 → 검정
   expect(".topbarLink", "font-weight", String(T.nav.fontWeight), true);
   expect(".topbarLink", "letter-spacing", T.nav.letterSpacing, true);
   for (const [size, wide] of [[T.pill.m, false], [T.pill.w, true]] as const) {
-    expect(".topbarPill", "height", size.height, wide);
+    expect(".topbarPill", "min-height", size.height, wide);
     expect(".topbarPill", "font-size", size.fontSize, wide);
     expect(".topbarPill", "padding", `0 ${size.padX}px`, wide);
     expect(".topbarPill", "letter-spacing", size.letterSpacing, wide);
@@ -188,29 +189,25 @@ rule("첫 화면 — 판 12/23 · 아래 40/81 · 높이 화면−16/32 · 글 3
   assert.match(hero, /NASA\/JPL-Caltech/, "우리 영상의 출처 줄은 남긴다");
 });
 
-rule("흰 판 · 바닥 — 아래 32/60 · 그림자 4겹 · 바닥 #fafafa 544/644 · 제목 28/44 · 알약 44/48 · 맨 아래 줄 179.5/154 · 링크 2열", () => {
+rule("흰 판 · 바닥 — 아래 32/60 · 그림자 4겹 · 바닥 #fafafa · 흰 판 뒤 sticky · 높이는 내용(위 · 아래 여백 88/176) · 흰 판이 40/54 덮음 · 제목 28/44 · 알약 최소 44/48 · 로고 · © · 링크 줄은 그리지 않음(법정 바닥글 하나)", () => {
   expect(".white", "border-radius", `0 0 ${M.white.round.m}px ${M.white.round.m}px`);
   expect(".white", "border-radius", `0 0 ${M.white.round.w}px ${M.white.round.w}px`, true);
   expect(".white", "box-shadow", M.white.shadow);
-  expect(".white", "margin-top", "-100vh");
-  expect(".bottomPin", "position", "sticky");
-  expect(".bottomPin", "height", "100vh");
   const B = M.bottom;
   expect(".bottom", "background", B.bg);
-  expect(".bottom", "height", B.footerHeight.m); expect(".bottom", "height", B.footerHeight.w, true);
-  expect(".bottom", "padding-top", B.title.top.m); expect(".bottom", "padding-top", B.title.top.w, true);
-  expect(".revealSpace", "height", B.reveal.m); expect(".revealSpace", "height", B.reveal.w, true);
+  // 실측 구조(100vh 고정 뒤판 + 고정 높이 바닥 + 고정 드러남 칸)는 큰 글자(200%)에서 알약이 법정 바닥글을 덮었다 — 흰 판 뒤에 붙는 sticky 구간 하나로, 높이는 내용이 정한다
+  expect(".bottom", "position", "sticky"); expect(".bottom", "bottom", "0");
+  assert.ok(!decl(".bottom").height && !decl(".bottom", true).height, "마지막 시작 구간에 고정 높이가 없다(큰 글자면 늘어난다)");
+  assert.ok(!css.includes(".revealSpace") && !css.includes(".bottomPin"), "고정 높이 드러남 칸 · 100vh 뒤판이 남아 있다");
+  // 위 · 아래 여백 = 실측 위 여백(아래는 같게 — 대입) · 흰 판이 덮는 길이 = 실측 footerHeight − reveal(드러나는 길이 = 높이 − 그만큼)
+  expect(".bottom", "padding", `${B.title.top.m}px 0`); expect(".bottom", "padding", `${B.title.top.w}px 0`, true);
+  expect(".bottom", "margin-top", `-${B.footerHeight.m - B.reveal.m}px`); expect(".bottom", "margin-top", `-${B.footerHeight.w - B.reveal.w}px`, true);
   expect(".bottomTitle", "font-size", B.title.fontSize.m); expect(".bottomTitle", "font-size", B.title.fontSize.w, true);
-  expect(".bottomPill", "height", B.pill.m.height); expect(".bottomPill", "height", B.pill.w.height, true);
+  expect(".bottomPill", "min-height", B.pill.m.height); expect(".bottomPill", "min-height", B.pill.w.height, true);
   expect(".bottomPill", "margin-top", B.pill.m.top); expect(".bottomPill", "margin-top", B.pill.w.top, true);
   expect(".bottomPill", "padding", `0 ${B.pill.m.padX}px`); expect(".bottomPill", "padding", `0 ${B.pill.w.padX}px`, true);
-  expect(".bottomRow", "bottom", B.row.bottom.m); expect(".bottomRow", "bottom", B.row.bottom.w, true);
-  expect(".brandMark", "width", B.row.logo.m); expect(".brandMark", "width", B.row.logo.w, true);
-  expect(".copyright", "font-size", B.row.copyright.fontSize.m); expect(".copyright", "font-size", B.row.copyright.fontSize.w, true);
-  expect(".bottomLinks", "column-gap", B.row.links.colGap.m); expect(".bottomLinks", "column-gap", B.row.links.colGap.w, true);
-  expect(".bottomLinks", "row-gap", B.row.links.rowGap);
-  expect(".bottomLinks", "margin-top", B.row.links.top);
-  expect(".bottomLinks", "grid-template-rows", "repeat(3, auto)");
+  // 참고 앱 바닥의 로고 · © · SNS · 링크 2열(B.row)은 바로 아래 법정 바닥글이 맡는다 — 두 벌이 되지 않게 여기서는 그리지 않는다(아래 '바닥글 하나' 규칙)
+  for (const gone of ["bottomRow", "bottomLinks", "copyright", "brandMark", "socialLink"]) assert.ok(!tsx.includes(`styles.${gone}`), `소개 화면 바닥에 ${gone} 가 남아 있다(법정 바닥글과 두 벌)`);
 });
 
 rule("소개 — 여백 96/88 · 143/132 · 머리말 16/18 · 제목 28/44 · 단추 #f7f7f7 48/53 · 흰 휴대폰 판 · 알약 띠 실측", () => {
@@ -264,7 +261,7 @@ rule("소개 — 여백 96/88 · 143/132 · 머리말 16/18 · 제목 28/44 · �
   assert.match(sections, /const GLIDE = bezier\(\.32, \.72, 0, 1\);/);
 });
 
-rule("결과물 — 뒤판 흐림 25 · 가림 .6 · #1a1a1c · 글 18/24 · 제목 24/32 · 카드 357.4 × 450.7 / 500.4 × 631 · 넓은 화면 글 x780", () => {
+rule("결과물 — 뒤판 흐림 25 · 가림 .6 · #1a1a1c · 글 18/24 · 제목 24/32 · 카드 357.4 × 450.7 / 500.4 × 631 · 넓은 화면은 카드 옆에 글(사이 55 · 위 156) · 출처 줄 위 0", () => {
   const R = M.research, D = M.backdrop;
   expect(".backdrop", "position", "sticky");
   expect(".backdrop", "margin-bottom", "-100vh");
@@ -282,7 +279,8 @@ rule("결과물 — 뒤판 흐림 25 · 가림 .6 · #1a1a1c · 글 18/24 · 제
   expect(".researchMore", "margin-top", R.gaps.more.m); expect(".researchMore", "margin-top", R.gaps.more.w, true);
   expect(".researchMore", "gap", R.gaps.moreIcon);
   expect(".researchCredit", "font-size", R.credit.fontSize.m); expect(".researchCredit", "font-size", R.credit.fontSize.w, true);
-  expect(".researchCredit", "margin-top", R.gaps.credit.m);
+  // 출처 줄 위: 실측 R.gaps.credit.m(−16)은 카드 상자 아래 끝에 걸쳐 흰 카드 위 흰 글자가 된다 — 0 으로(대입)
+  assert.ok(R.gaps.credit.m < 0); expect(".researchCredit", "margin-top", "0");
   expect(".researchBox", "height", R.box.m[1]); expect(".researchBox", "height", R.box.w[1], true);
   expect(".researchBox", "margin-top", R.box.shift.m);
   expect(".researchBox", "width", R.box.w[0], true);
@@ -292,7 +290,7 @@ rule("결과물 — 뒤판 흐림 25 · 가림 .6 · #1a1a1c · 글 18/24 · 제
   assert.match(tsx, /data-intro-tone="dark"/, "어두운 구간에서는 머리줄이 검정 .62");
 });
 
-rule("요금과 질문(검정) — 위 96/159 동안 검정으로 · 그림 56/72 · 제목 28/44 · 알약 15/17 · 타일 #1d1d1f r28/32 · 질문 17/20 · 처음엔 다 접힘", () => {
+rule("요금과 질문(검정) — 위 96/159 동안 검정으로 · 그림 56/72 · 제목 28/44 · 이끄는 글 · 법적 링크 알약 줄 없음(바닥글에만) · 타일 #1d1d1f r28/32 · 타일 이름 투명도 .5(대비) · 질문 17/20 · 답 · 처음엔 다 접힘", () => {
   const S = M.security;
   expect(".price", "padding", S.padding.m); expect(".price", "padding", S.padding.w, true);
   expect(".price", "background", `linear-gradient(rgba(0, 0, 0, 0) 0, #000 ${S.fade.m}px)`);
@@ -305,14 +303,8 @@ rule("요금과 질문(검정) — 위 96/159 동안 검정으로 · 그림 56/7
   expect(".priceLead", "font-size", S.lead.fontSize.m); expect(".priceLead", "font-size", S.lead.fontSize.w, true);
   expect(".priceLead", "font-weight", String(S.lead.fontWeight));
   expect(".priceLead", "margin-top", S.gaps.lead.m); expect(".priceLead", "margin-top", S.gaps.lead.w, true);
-  expect(".priceLinks", "margin-top", S.gaps.links.m); expect(".priceLinks", "margin-top", S.gaps.links.w, true);
-  expect(".priceLinks", "gap", S.pill.gap.m); expect(".priceLinks", "gap", S.pill.gap.w, true);
-  expect(".pricePill", "padding", S.pill.m.pad); expect(".pricePill", "padding", S.pill.w.pad, true);
-  expect(".pricePill", "font-size", S.pill.m.fontSize); expect(".pricePill", "font-size", S.pill.w.fontSize, true);
-  expect(".pricePill", "border", S.pill.border);
-  expect(".pricePill", "border-radius", S.pill.radius);
-  expect(".pricePill", "gap", S.pill.iconGap);
-  expect(".pricePill svg", "width", S.pill.icon);
+  // 참고 앱의 알약 링크 셋(S.pill) 자리 — 우리 것은 이용약관 · 환불 · 개인정보라 바닥글과 겹쳐 뺐다(2026-12-05 사장님). 법적 링크는 바닥글에만
+  assert.ok(!tsx.includes("styles.priceLinks") && !tsx.includes("styles.pricePill"), "요금 구간에 법적 링크 알약 줄이 남아 있다");
   const T = S.tile;
   expect(".tile", "background", T.bg);
   expect(".tile", "border-radius", T.m.radius); expect(".tile", "border-radius", T.w.radius, true);
@@ -323,7 +315,8 @@ rule("요금과 질문(검정) — 위 96/159 동안 검정으로 · 그림 56/7
   expect(".tileVisual", "height", T.m.visual); expect(".tileVisual", "height", T.w.visual, true);
   expect(".tileVisual", "border-radius", T.visualRadius);
   expect(".tileVisual img", "width", T.image); expect(".tileVisual img", "top", T.imageTop);
-  expect(".tileLabel", "font-size", T.label.fontSize); expect(".tileLabel", "opacity", String(T.label.opacity).replace(/^0/, ""));
+  expect(".tileLabel", "font-size", T.label.fontSize); // 투명도: 실측 T.label.opacity(.3)는 #1d1d1f 위 흰 글자 2.7:1 — 대비 4.5 이상이 되는 가장 옅은 .5 로(대입, 화면 규칙 LEGIBLE 이 계산된 값으로 다시 잰다)
+  assert.ok(Number(decl(".tileLabel").opacity) > T.label.opacity, "타일 이름 투명도는 실측보다 진하게(대비 4.5)"); expect(".tileLabel", "opacity", ".5");
   expect(".tileTitle", "font-size", T.title.fontSize);
   expect(".tileArrow", "width", T.arrow.box); expect(".tileArrow", "opacity", String(T.arrow.opacity).replace(/^0/, ""));
   const F = S.faq;
@@ -356,7 +349,7 @@ rule("링크 · 그림 — 있는 화면 · 있는 파일 · 같은 쪽 구간�
   for (const [, src] of tsx.matchAll(/src="([^"]+)"/g)) assert.ok(has(`public${src}`), `${src} 그림이 없다`);
   assert.doesNotMatch(tsx + css, /https?:\/\/(?!apps\.apple\.com|www\.w3\.org\/2000\/svg)/, "바깥 그림 · 영상 주소 없음(SVG 이름표 xmlns 는 주소가 아니다)");
   assert.match(css, /--research-mask: url\("data:image\/svg\+xml,(?=[^"]*rx='74')(?=[^"]*stdDeviation='24\.35')(?=[^"]*width='375' height='481\.375')/, "결과물 가리개 = 실측 마스크 값(r74 · 흐림 24.35)");
-  for (const media of ["/home-media/talk/", "/home-media/showcase/", "/today-startup-mark-2026-128.webp"]) assert.ok((tsx + read("components/home-prompt-sections.tsx")).includes(media), `우리 그림(${media})`);
+  for (const media of ["/home-media/talk/", "/home-media/showcase/"]) assert.ok((tsx + read("components/home-prompt-sections.tsx")).includes(media), `우리 그림(${media})`);
   assert.match(tsx, /APP_STORE_URL/, "앱 받기는 우리 App Store 주소");
 });
 
@@ -372,8 +365,31 @@ rule("앱 내려받기 전용 — 시작 단추는 모두 앱 받기, 웹 대화
   expect(".qrPanel", "width", "358px"); expect(".qrPanel", "padding", "38px 30px 41px"); expect(".qrPanel", "border-radius", "35px");
   expect(".qrPanel", "box-shadow", "0 1px 24px rgba(0, 0, 0, .12)"); expect(".qr", "width", "223px"); expect(".qrCaption", "font-size", "14px");
   expect(".langMenu", "width", "168px"); expect(".langMenu", "border-radius", "18px"); expect(".langItem", "height", "40px");
-  expect(".socialLink", "width", "26px"); expect(".socialLink", "width", "28px", true);
   assert.ok(has("public/home/app-download-qr.png"), "QR 그림(https://oneulstart.com/download — 우리가 CoreImage 로 만든 것)");
+});
+
+rule("글자가 보인다 — 어두운 구간 제목은 흰색(전역 제목 색이 물려 오지 않게) · 글자색은 CSS 만으로(스크립트 · 스크롤로 바꾸지 않는다)", () => {
+  // 2026-12-05 사장님: "홈페이지에 글씨 검정색이라 안보여" — 앱 전역 :where(h1, h2, h3, h4) { color: #121214 } 가 검정 바탕 위 h2 에 붙었다
+  expect(".site :where(h1, h2, h3, h4)", "color", "inherit");
+  // 어두운 구간 글자색 값 자체는 실측 표에 없다(못 잰 칸) — 계산된 색 · 대비는 화면 규칙 LEGIBLE(scripts/ui-rules-intro-site.mjs)이 잰다
+  assert.ok(!/\.style\.color|style=\{\{[^}]*\bcolor\s*:/.test(tsx), "글자색을 스크립트 · 인라인 스타일로 바꾸지 않는다(스크립트가 없어도 · 움직임 줄이기에서도 같은 색)");
+  for (const [frames] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/@keyframes[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g)) assert.ok(!/(^|[\s;{])color\s*:/.test(frames), `글자색이 바뀌는 움직임(등장 효과)이 있다 — 실측: 구간 제목 스크롤 등장 없음 (${frames.slice(0, 40)})`);
+});
+
+rule("요금 타일 그림은 지금 앱 화면 — 옛 캡처(머리줄 가운데 '오늘창업' 알약 · ✎ 가 있던 talk/*.webp)를 쓰지 않는다 · 다시 찍는 스크립트가 있다", () => {
+  const price = tsx.slice(tsx.indexOf('id="price"'), tsx.indexOf('id="faq"'));
+  assert.ok(!price.includes("/home-media/talk/"), "요금 타일이 옛 대화 캡처(/home-media/talk/)를 쓴다");
+  assert.ok(price.includes("/home-media/intro/price-tile-chat.webp") && has("public/home-media/intro/price-tile-chat.webp"), "요금 첫 타일 = public/home-media/intro/price-tile-chat.webp");
+  assert.ok(has("scripts/preview/shoot-intro-tile.mjs"), "그림을 다시 찍는 스크립트(scripts/preview/shoot-intro-tile.mjs)");
+});
+
+rule("바닥글 하나 · 법적 링크는 바닥글에만 한 번씩 — 2026-12-05 사장님: \"아래약관하고 다있는데 위에또 왜존재하는거야?\"", () => {
+  assert.ok(!/<footer\b/.test(tsx), "소개 화면 안에 <footer> 가 있다 — 바닥글은 아래 법정 바닥글 하나");
+  for (const path of ["/terms", "/privacy", "/refund"]) {
+    assert.ok(!tsx.includes(`"${path}"`), `소개 화면 본문에 법적 링크 ${path} 가 있다(바닥글에만)`);
+    const legal = home.slice(home.indexOf("const legalFooter"), home.indexOf("</footer>", home.indexOf("const legalFooter")));
+    assert.equal(legal.split(`href="${path}"`).length - 1, 1, `법정 바닥글의 ${path} 는 한 번`);
+  }
 });
 
 if (failures.length) {

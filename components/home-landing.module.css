@@ -212,25 +212,28 @@
 .page :global(.home-footer-details) > summary:hover { color: #191f28; }
 .page :global(.home-footer-details) > summary svg { color: #6b7684; }
 .page :global(.home-footer-title) { color: #191f28; }
-.page :global(.home-footer-info) dt { color: #6b7684; }
+/* 옅은 회색 글자 — #6b7684 는 밝은 바탕(#f5f7fa)에서 4.3:1 이라 4.5 가 넘는 #5c6675 로(화면 규칙 intro-site 의 글자 대비) */
+.page :global(.home-footer-info) dt { color: #5c6675; overflow-wrap: anywhere; } /* 큰 글자(200%)면 좁은 칸에서도 줄을 바꾼다 */
 .page :global(.home-footer-info) dd { color: #333d4b; }
 .page :global(.home-footer-empty), .page :global(.home-footer-notes) { color: #4e5968; }
 .page :global(.home-footer-notes) li::before { background: #8b95a1; }
-.page :global(.home-footer-credits) { border-top-color: #d1d6db; color: #6b7684; }
+.page :global(.home-footer-credits) { border-top-color: #d1d6db; color: #5c6675; }
 .page :global(.home-footer-credits) a { color: #4e5968; text-decoration-color: rgba(78, 89, 104, .4); }
 .page :global(.home-footer-credits) a:hover { color: #191f28; }
-.page :global(.home-footer-legal) { color: #6b7684; }
+.page :global(.home-footer-legal) { color: #5c6675; }
 /* 글 사이 링크(출처·전화·이메일·사업자 정보 보기)도 누르는 자리를 44px 로 — 줄 높이는 그대로 두고 위아래로만 넓힌다 */
 .page :global(.home-footer-credits) a,
 .page :global(.home-footer-info) a,
 .page :global(.home-footer-empty) a {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   min-height: 44px;
   margin: -12px 0;
+  overflow-wrap: anywhere;
   vertical-align: middle;
 }
-.page :global(.home-footer-credits) { line-height: 2; }
+.page :global(.home-footer-credits) { line-height: 2; padding-bottom: 12px; } /* 마지막 줄 링크의 누르는 자리(위아래 −12)가 문단 밖으로 나가지 않게 */
 @media (min-width: 768px) and (max-width: 1023px) {
   .page :global(.home-footer) { padding-inline: 84px; }
 }
