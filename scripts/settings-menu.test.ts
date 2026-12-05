@@ -96,8 +96,10 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
   assert.equal(SOON_LABEL, "준비 중");
   assert.match(soon, /<button type="button"[^>]*onClick=\{/, "누르는 단추다(눌러도 아무 일 없는 줄이 아니다)");
   assert.match(soon, /aria-expanded=\{open\}/, "열림 상태를 알린다");
-  assert.match(soon, /<StatusBadge[^>]*>\{SOON_LABEL\}<\/StatusBadge>/, "누르기 전에도 '준비 중' 표시가 보인다");
-  assert.match(soon, /role="status"[^>]*>\{open \? `\$\{SOON_LABEL\}이에요\. \$\{now\}` : ""\}/, "누르면 '준비 중이에요. 지금은 …' 한 줄이 열린다");
+  // 글은 화면 언어 표(lib/i18n)에서 넘겨받고, 안 넘기면 한국어 그대로(SOON_LABEL) — 한국어 표 값이 같은지는 scripts/i18n-foundation.test.ts
+  assert.match(soon, /badge = SOON_LABEL, line = `\$\{SOON_LABEL\}이에요\. \$\{now\}`/, "기본 글은 '준비 중' · '준비 중이에요. 지금은 …'");
+  assert.match(soon, /<StatusBadge[^>]*>\{badge\}<\/StatusBadge>/, "누르기 전에도 '준비 중' 표시가 보인다");
+  assert.match(soon, /role="status"[^>]*>\{open \? line : ""\}/, "누르면 '준비 중이에요. 지금은 …' 한 줄이 열린다");
   assert.match(soon, /<MenuIcon name=\{icon\}/, "다른 줄과 같은 모양(아이콘 + 이름)");
   assert.ok(!/href=/.test(soon), "준비 중 줄은 다른 화면으로 가지 않는다");
 }

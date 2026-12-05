@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { TalkSideLogin } from "../../../components/talk-side-screen";
 import { listConnections } from "../../../lib/agent/connections-service";
 import { agentDeps, agentVaultStore } from "../../../lib/agent/remote/server";
-import { usageSummary } from "../../../lib/prefs/usage";
+import { t } from "../../../lib/i18n";
+import { requestLocale } from "../../../lib/i18n/server";
+import { usageSummaryIn } from "../../../lib/i18n/settings";
 import { readTalkUsage } from "../../../lib/prefs/usage-server";
 import { talkPageGate } from "../../../lib/talk/server";
 import My, { MY_TITLE } from "./My";
@@ -11,6 +13,7 @@ import type { MenuRow } from "../../../lib/prefs/settings-menu";
 import { connectionSettingsEnabled } from "../../../lib/agent/connection-settings";
 import { vaultActivityEnabled } from "../../../lib/agent/vault-activity-view";
 import { accountProtectionEnabled } from "../../../lib/account-protection";
+import { LocaleCookieClear, LocalePicker } from "./LocalePicker";
 
 export const metadata: Metadata = { title: "내 설정 | 오늘창업" };
 export const dynamic = "force-dynamic";
@@ -32,9 +35,14 @@ export default async function MyPage() {
   ]);
   // 운영자 + 새 스위치일 때만 생기는 줄(참고 앱 개인정보 · 보안 묶음의 권한 · 계정 보호 자리) — 손님에게 여는 것은 약관 검토 뒤
   const operatorRows: MenuRow[] = gate.operator ? [
-    ...(connectionSettingsEnabled() ? [{ id: "connection-settings", label: "연결 권한 · 공유", icon: "plug" as const, href: "/plan/my/connection-settings" }] : []),
-    ...(vaultActivityEnabled() ? [{ id: "vault-activity", label: "금고 사용 기록", icon: "doc" as const, href: "/plan/my/activity" }] : []),
-    ...(accountProtectionEnabled() ? [{ id: "protection", label: "계정 보호", icon: "shield" as const, href: "/plan/my/protection" }] : []),
+    ...(connectionSettingsEnabled() ? [{ id: "connection-settings", label: t("ko", "my.row.connection-settings"), icon: "plug" as const, href: "/plan/my/connection-settings" }] : []),
+    ...(vaultActivityEnabled() ? [{ id: "vault-activity", label: t("ko", "my.row.vault-activity"), icon: "doc" as const, href: "/plan/my/activity" }] : []),
+    ...(accountProtectionEnabled() ? [{ id: "protection", label: t("ko", "my.row.protection"), icon: "shield" as const, href: "/plan/my/protection" }] : []),
   ] : [];
-  return <My usage={usageSummary(usage, new Date())} connections={connections} email={identity.email} operatorRows={operatorRows} />;
+  // 화면 언어 — 운영자 + I18N_ENABLED=1 일 때만 고른 언어 → 브라우저 언어 → 한국어(lib/i18n/server.ts). 꺼져 있으면 한국어 · 언어 줄 없음 · 남은 고른 언어는 지운다
+  const { locale, enabled, setting } = await requestLocale({ operator: gate.operator });
+  return <>
+    <My usage={usageSummaryIn(locale, usage, new Date())} connections={connections} email={identity.email} operatorRows={operatorRows} locale={locale} localeRow={enabled ? <LocalePicker locale={locale} setting={setting} /> : undefined} />
+    {!enabled && setting !== null && <LocaleCookieClear />}
+  </>;
 }

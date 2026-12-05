@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { consentBridge } from "../../lib/consent/ai-consent-client";
+import { t, type Locale } from "../../lib/i18n";
+import { useLocale } from "../../lib/i18n/client";
 import styles from "../../app/plan/my/my.module.css";
 
 /*
@@ -24,12 +26,14 @@ function useConsentState() {
   return { state, setState, load };
 }
 
-const valueText = (state: State) => state === null ? "" : state.agreed ? "동의함" : "동의 안 함";
+/** 값 글은 화면 언어 표(lib/i18n — 한국어 '동의함' · '동의 안 함') */
+const valueText = (state: State, locale: Locale) => state === null ? "" : t(locale, state.agreed ? "my.consent.agreed" : "my.consent.not");
 
 /** 내 설정 줄 오른쪽 회색 값 */
 export function AiConsentValue({ className }: { className?: string }) {
   const { state } = useConsentState();
-  return <span className={className} data-ai-consent-setting={state === null ? "unknown" : state.agreed ? "agreed" : "not"}>{valueText(state)}</span>;
+  const locale = useLocale();
+  return <span className={className} data-ai-consent-setting={state === null ? "unknown" : state.agreed ? "agreed" : "not"}>{valueText(state, locale)}</span>;
 }
 
 /** 하위 화면 스위치 줄 */
