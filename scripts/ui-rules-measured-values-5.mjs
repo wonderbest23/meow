@@ -37,7 +37,7 @@ async function list(page, base, at, where, violations) {
     const items = [...document.querySelectorAll("[data-showcase-list] > li")];
     const second = items[1] ? getComputedStyle(items[1]) : null;
     const card = document.querySelector("[data-showcase-card]");
-    const name = card?.querySelector("strong"), line = card?.querySelector("p:nth-of-type(2)");
+    const name = card?.querySelector("strong"), line = card?.querySelector("[data-showcase-line]");
     return {
       on: m("[data-showcase-chip][aria-pressed=true]"), off: m("[data-showcase-chip][aria-pressed=false]"), gap,
       card: card ? { border: getComputedStyle(card).borderTopWidth, radius: parseFloat(getComputedStyle(card).borderTopLeftRadius) } : null,
@@ -63,21 +63,20 @@ async function detail(page, base, at, where, violations) {
   await page.waitForSelector(`[data-showcase-detail="${CAMPAIGN}"]`, { timeout: 30000 }).catch(() => {});
   const head = await page.evaluate((measureSrc) => {
     const m = new Function(`return (${measureSrc})`)();
-    return { back: m("[data-my-back]"), tabs: !!document.querySelector("[data-talk-tabs]"), start: m("[data-showcase-action=start]"), cheer: m("[data-showcase-action=cheer]"), scroll: document.documentElement.scrollWidth };
+    return { back: m("[data-my-back]"), tabs: !!document.querySelector("[data-talk-tabs]"), start: m("[data-showcase-dock] [data-showcase-action]"), cheer: m("[data-showcase-action=cheer]"), scroll: document.documentElement.scrollWidth };
   }, measure.toString());
   const P = V.primary, C = V.chip;
   if (!head.back || !near(head.back.w, V.subScreen.back) || !near(head.back.h, V.subScreen.back) || head.back.href !== "/plan/explore#showcase") violations.push(`${where} · X-15 상세 머리 ← 원 ${JSON.stringify(head.back)} ≠ 44 · 둘러보기로`);
   if (head.tabs) violations.push(`${where} · X-15 상세(하위 화면)에 아래 탭 줄이 남아 있어요`);
-  if (!head.start || !near(head.start.h, P.height) || flat(head.start.bg) !== rgb(P.background) || flat(head.start.color) !== rgb(P.color) || head.start.size !== `${P.text}px` || head.start.radius < P.height / 2 - 0.5) violations.push(`${where} · X-15 [이 사업처럼 시작하기] ${JSON.stringify(head.start)} ≠ 검정 알약 48 · 흰 글 16`);
+  if (!head.start || !near(head.start.h, P.height) || flat(head.start.bg) !== rgb(P.background) || flat(head.start.color) !== rgb(P.color) || head.start.size !== `${P.text}px` || head.start.radius < P.height / 2 - 0.5) violations.push(`${where} · X-15 아래 고정 주 단추 ${JSON.stringify(head.start)} ≠ 검정 알약 48 · 흰 글 16`);
   if (!head.cheer || !near(head.cheer.h, C.height) || flat(head.cheer.bg) !== rgb(C.background)) violations.push(`${where} · X-15 [응원하기] ${JSON.stringify(head.cheer)} ≠ 칩 ${C.height} · ${C.background}`);
   if (head.scroll > at) violations.push(`${where} · 사업 구경 상세 가로 넘침(문서 폭 ${head.scroll}px)`);
 
-  // X-16 모의 조각투자 펼침
-  await page.evaluate(() => document.querySelector("[data-showcase-toggle=invest]")?.click()); await sleep(300);
+  // X-16 모의 조각투자(숫자 · 예상 수익 층 — 늘 펼쳐져 있다)
   if (await page.$("[data-showcase-action=invest-cancel]")) { await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300); }
   const invest = await page.evaluate((measureSrc) => {
     const m = new Function(`return (${measureSrc})`)();
-    const bar = document.querySelector("[data-showcase-panel=invest] [aria-hidden=true]"), fill = bar?.firstElementChild;
+    const bar = document.querySelector("[data-showcase-layer=numbers] [data-showcase-bar]"), fill = bar?.firstElementChild;
     return { amount: m("[data-showcase-amount]"), go: m("[data-showcase-action=invest]"), bar: bar ? { h: bar.getBoundingClientRect().height, bg: getComputedStyle(bar).backgroundColor, fill: fill ? getComputedStyle(fill).backgroundColor : null } : null, scroll: document.documentElement.scrollWidth };
   }, measure.toString());
   const M = V.meter;

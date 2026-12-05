@@ -581,6 +581,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **화면**: 넘겨받기 틀(10 §2-9) 그대로 — `components/agent-device-screen.tsx`. 규칙 ㉑(`scripts/ui-rules.mjs`). 확인 화면 `/dev/device-browser?fixture=agent|human`(합성 전용), 앱에서 `?auto=1` 은 시뮬레이터용 자동 손님.
 - **켜기**: 워커 `DEVICE_BROWSER_ENABLED=1`(꺼져 있으면 `where:"device"` 는 403, 하루 횟수도 안 셈). 앱 새 버전이 있어야 한다(부품이 들어간 빌드). 화면 스크립트를 고치면 `node --import tsx scripts/device-browser-page.mts` 로 두 앱 복사본을 다시 만든다(시험이 같은지 본다).
 - **아직**: 막힌 사이트 처리 순서 표(#600)가 main 에 들어오면 그 표에 '기기' 단계를 한 줄 더하고 대화의 일 시작(`lib/talk/tools.ts` → `work.start({ … where: "device" })`)에 잇는다. iframe 안은 못 다룸 · 기기 작업 승인 카드에 화면 그림 없음 · Android 는 코드만(앱 프로젝트 없음 · 빌드 안 해 봄).
+- **2026-12-06 시뮬레이터 실물 확인**(iPhone 13 mini · 가짜 AI · 가짜 작업 서버): 앱 부품이 앱 안에서 뜨고 열기 · 읽기 · 누르기 · 글 넣기 · 멈추기 · 승인까지 한 바퀴가 돈다. 서버 브라우저를 막던 정부 민원 사이트 · 오픈마켓 검색 결과를 포함한 실제 사이트 여러 곳이 읽기로 열렸다(쇼핑 검색 한 곳은 이 Mac 회선에서도 '접속 제한' 화면 — 알아채기 규칙이 막힘으로 본다). 찾아서 고친 것 두 가지(규칙 시험 `scripts/device-browser.test.ts` 8): ① 손님 차례에 앱이 다시 켜지면 기기 화면이 '여는 중…'에서 멈췄다 → 다시 붙을 때 드라이버가 마지막 주소를 `open{url}` 로 알리고, 앱 부품은 페이지가 없을 때만 연다 ② 사이트가 http 주소로 보내면 빈 화면 → 같은 주소의 https 로 연다(상한 5번). 진짜 폰에서만 볼 것: 간편인증 앱 오가기 · 실제 키보드 · 메모리 부족으로 앱이 내려갔다 올라올 때.
 - **시뮬레이터 한 바퀴**: 작업 서버 `AGENT_RUNNER_MODE=server AGENT_BRAIN=scripted AGENT_VERIFY_FAKE_SITE=1` + `bash scripts/preview/dev.sh`(워커 env `AGENT_RUNNER_URL` · `AGENT_RUNNER_KEY` · `DEVICE_BROWSER_ENABLED=1`) + 만들어진 `mobile/ios/App/App/capacitor.config.json` 의 `server.url` 을 `…/api/dev/synthetic-login?uid=syn-1&next=/dev/device-browser?auto=1` 로(커밋 안 되는 파일, 끝나면 `npx cap copy ios`). Turbopack 은 node_modules 링크를 못 읽으니 작업 폴더에 진짜 node_modules 가 있어야 한다.
 
 ---
@@ -594,6 +595,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **화면**: 입력창은 언제나 열려 있다(기다리는 동안 보낸 말은 줄을 선다). 질문은 말 한 줄 + 보기 칩. 카드는 제목 · 한 줄 · 단추 하나. **작업 카드는 팝업이 아니라 대화 안에서 펼쳐지는 서버 브라우저**(`components/agent-run-card.tsx` 의 `layout="inline"` — 기존 팝업 모드는 그대로). 결과물은 아래에서 올라오는 시트(입력창 남음).
 - **문 · 상한**: `TALK_ENABLED=1` + 운영자 계정만(404 · 401 · 403). 손님에게 열기 스위치 `TALK_OPEN_TO_ALL=1`(기본 꺼짐 · 켜지 않았다 — 비용 · 약관 결정 뒤) — 켜면 로그인 손님도 대화만 통과하고 서버 브라우저 대행(`start_work`) · 서류 준비는 여전히 운영자만(`lib/agent/remote/service.ts` 의 문은 스위치를 모른다). 하루 말 횟수 운영자 `TALK_DAILY_TURN_LIMIT`(200) · 손님 `TALK_CUSTOMER_DAILY_TURNS`(30) · 걸음 `TALK_MAX_STEPS`(6) · 출력 `TALK_MAX_OUTPUT_TOKENS`(1500) · 기존 사업별 AI 비용 상한 · `llm_usage` 에 `talk`.
 - **생김새(2026-12-04 · 실측판)**: 참고 앱 실측값 그대로(사장님: "추측으로 구현하면 절대 안 돼") — 값 표 `lib/talk/measured.json`. 틀은 `app/plan/talk/TalkFrame.tsx`(떠 있는 ☰ 원 · 로고 원 + 이름 알약 · 아래 탭 줄 다섯 칸 대화 · 둘러보기 · 사람 · 보관함 · 나 · ☰ 서랍 `TalkNav.tsx`)이고 기존 채팅 틀(BusinessAppChrome)은 쓰지 않는다. 다섯 화면 모두 같은 틀 — 주소 표 하나 `lib/talk/entry.ts` TALK_FRAME_PATHS(기존 머리줄 · 휴대폰 상담 단추를 같이 끈다). 사람(`/plan/people`)은 직원 · 거래처를 이 기기에만 저장(`lib/people/store.ts`, 운영 DB 없음), 보관함(`/plan/files`)은 사업계획서 · 홈페이지 · 시작 준비 · 홈페이지 사진을 모아 보이고 + 시트 · [직원 연결]은 대화 초안 열쇠(`?ask=` — `lib/talk/asks.ts`)만 싣는다. 결제 내역은 ☰ 서랍 '내 사업' 묶음. 첫 대화(인사 · 할 수 있는 일 · 자율 단계 선택지 `lib/talk/intro.ts`)는 기록이 아니라 그릴 때만 맨 위에 붙인다. '대화' 입구는 한 화면에 한 벌(대화 틀 = 탭 줄 · 서랍, 기존 화면 = 프로필 시트 첫 줄 — 이름 · 주소는 `lib/talk/entry.ts`). 어긋나면 `scripts/talk-frame-measured.test.ts` · `scripts/five-tabs-measured.test.ts`(소스) · `scripts/ui-rules.mjs` 규칙 ⑨ · ⑫ · ⑬(375 · 412 화면)이 PR 에서 막는다. 실측 없는 값은 PR 본문의 '실측 없음' 목록.
+- **직원 연결 아이디어 시안(2026-12-06)**: 사람 탭 아래에 아이디어 카드 12장(이름 · 한 줄 · 어떤 때 · 꼬리표 · [해 보기] → 첫 화면 시트). 스위치 `PEOPLE_IDEAS_ENABLED=1` + 서버가 판정한 운영자 계정일 때만(`peopleIdeasFor(gate.operator)`) — **운영에서 켜짐 · 운영자만**(wrangler.jsonc, 손님에게 대화를 열어도 손님에게는 안 보임). 꺼져 있거나 운영자가 아니면 화면 그대로. **빼기 = `lib/people/ideas.ts` 의 `PEOPLE_IDEAS` 에서 그 덩어리 하나를 지운다**(다른 파일은 그대로). 값은 모두 예시 — 저장 · 운영 DB · 실제 AI · 발송 없음. 생김새는 사람 탭 · 시트 실측 값 대입. 시험 `scripts/people-ideas.test.ts` · 화면 규칙 `scripts/ui-rules.d/people-ideas.mjs`(카드를 모두 눌러 첫 화면이 열리는지 · 375 · 412 넘침).
 - **규칙 시험**: `talk-engine`(문 · 상한 · 지침 조립 · 도구 규칙 · 가짜 AI 대화) · `talk-screen`(입력창 · 팝업 아님 · 카드 단추 · 확대 좌표 · 기존 채팅과 같은 틀 · 기둥 폭) · `scripts/ui-rules.mjs`(자율 채팅 장면 + 규칙 ④: 두 채팅의 기둥 끝 · 입력창 · 말풍선 · AI 답 글자가 같다). 눌러 확인하기: `SHOTS=<저장소 밖 폴더> node --import tsx scripts/talk-preview/shots.ts`(포트 60321~60324, `node_modules` 가 진짜 폴더인 작업 폴더에서).
 - **입구(2026-12-04, 사장님: "대화 기능도 API는 다 추가해 놓고 왜 없냐")**: 대화를 쓸 수 있는 계정(지금은 운영자)에게만 보인다 — 휴대폰 머리줄의 프로필 시트 첫 줄 '대화'(손님 화면은 휴대폰 틀이라 실제로 보이는 입구는 이것), 왼쪽 메뉴 · 메뉴 서랍(`RailMenu`) 첫 줄, 접은 왼쪽 줄 첫 칸. 운영자가 이 탭에서 `/plan` 을 처음 열면 `/plan/talk`(두 번째부터는 기존 첫 화면 — 대화 화면의 ☰ · '새 대화'가 되돌아오지 않게). 화면은 `GET /api/talk/status` 의 `{ open, home }` 두 값으로 안다(이메일 · 목록 없음, 언제나 200). 규칙 `lib/talk/entry.ts` · 시험 `scripts/talk-entry.test.ts` · `scripts/ui-rules.mjs` ⑦. 아래 탭 줄(대화 · 둘러보기 · 사람 · 보관함 · 나)은 위 '생김새' 줄.
 - **미리보기**: `scripts/preview/env.sh` 가 켜 준다. 운영자 계정 `syn-1` — `/api/dev/synthetic-login?uid=syn-1&next=/plan/talk?new=1`.
@@ -627,7 +629,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
   bash scripts/app-e2e/run.sh ios
   ```
   안드로이드 앱 프로젝트(mobile/android)가 생긴 뒤에는 `bash scripts/app-e2e/run.sh android` 도. 결과는 `~/Developer/meow-app-e2e-shots/<날짜>/report.md`(기기마다 단계 표 · 캡처 · 실패한 단계의 까닭과 그 순간 화면).
-- **흐름(18단계, 아이폰 · 안드로이드 같은 단계)**: 앱 열기 → 합성 로그인(대화 화면) → 대화 탭 → 사업 한 문장 입력 → 보내기 · AI 동의 카드 → 동의 · 사업계획서 카드 → 아래 탭 5칸(대화 · 둘러보기 · 사람 · 보관함 · 내 설정) → 내 설정 '어디까지 알아서 할까요' → 돌아오기 → 넘겨받기 시험(가짜 가게 주문 내역 → 서버 브라우저 카드 → [열기] 전체 화면 → ← 대화로) → 말풍선 길게 누르기 메뉴(답장 · 복사 · 되돌리기) → 닫기.
+- **흐름(18단계, 아이폰 · 안드로이드 같은 단계)**: 앱 열기 → 합성 로그인(대화 화면) → 대화 탭 → 사업 한 문장 입력 → 보내기 · AI 동의 카드 → 동의 · AI 답 말풍선(가짜 AI 꼬리표) → 아래 탭 5칸(대화 · 둘러보기 · 사람 · 보관함 · 내 설정) → 내 설정 '어디까지 알아서 할까요' → 돌아오기 → 넘겨받기 시험(가짜 가게 주문 내역 → 서버 브라우저 카드 → [열기] 전체 화면 → ← 대화로) → 말풍선 길게 누르기 메뉴(답장 · 복사 · 되돌리기) → 닫기.
 - **무엇이 도나**
   - 시험 서버 `scripts/app-e2e/server.ts` — 합성 미리보기(`scripts/preview/env.sh`: 가짜 AI · 메모리 DB · 합성 로그인 · 운영자 계정 syn-1)를 next dev 로 + 작업 서버 검증 전용(대본 두뇌 · 가짜 가게). 운영 빌드(start.sh)는 이 Mac 의 작업 서버 주소를 받지 않아(`lib/agent/remote/config.ts`) 넘겨받기 단계 때문에 dev 로 돈다. 복제본(`~/Developer/meow-app-e2e-shots/.work/server` — .env.local 없음, node_modules 는 APFS 복제)에서 돈다. 복제본에서만 Next 개발 표시 단추를 끈다(아래 탭 '대화' 칸을 덮는다).
   - 앱 시험 빌드 — `mobile/` 을 `.work/mobile-src` 로 복사하고 **복사본의** capacitor 설정만 시작 주소를 `http://127.0.0.1:60481/api/dev/synthetic-login?uid=syn-1&next=/plan/talk?new=1` 로 바꾼다. 저장소의 `mobile/capacitor.config.json` · 앱 Xcode 프로젝트는 건드리지 않는다. 아이폰 시험 빌드의 번들 이름은 `com.oneulstart.app.e2e`(진짜 앱과 따로 깔린다).
@@ -678,3 +680,11 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 **다음 차례**: 위 PR 마무리 → 언어 5개(한·영·일·중·베트남, 번역 틀 + '화면에 한국어 직접 적기' 줄어들기만 하는 규칙 먼저) → 사업 프로필 나라 칸(해외 사업) → 운영 개선(매출 기록 → 달마다 비교 → 할 일 제안).
 
 사장님만 할 수 있는 일 목록은 비공개 인수인계 묶음(10장)과 Claude 메모에 있다.
+
+## 19. 사업 구경(둘러보기 '이런 사업은 어때요') — 틀 부품으로 다시 만듦 (2026-12-06)
+
+- **모의다. 실제 돈은 움직이지 않는다.** 결제 · 환불 · 약관 · DB 는 닿지 않는다. 실제 결제 자리는 운영자 + `SHOWCASE_REAL_PAY_SLOT=1`(기본 꺼짐, `lib/explore/showcase-config.ts`)일 때 눌리지 않는 '준비 중' 하나만 보인다.
+- **돌려받는 방식 두 가지**(`lib/explore/showcase-data.ts`): 보상형(물건 · 이용권 — 금융 등록 없이 열 수 있는 모양) · 수익 나눔형(수익배분형 · 지분형 — 등록 · 제휴가 먼저라 화면에 '준비 중').
+- **예상 수익은 한 숫자로 적지 않는다.** 낮게 · 보통 · 높게 세 경우(`lib/explore/showcase-returns.ts` — 계산은 `crowdfund.ts` 그대로, 가정만 셋) + '원금을 잃을 수 있어요' + 세금 줄. '보장 · 확정 · 무조건 · 원금 이상' 같은 말은 시험이 막는다.
+- **틀 안 화면은 틀 부품만**: `scripts/frame-vocabulary.test.ts`(색 --ui-* · 잰 글자 크기 · 잰 모서리 · 테두리 판 없음 · 예전 부품 금지) + `scripts/ui-rules.d/showcase-frame.mjs`(화면에서 잼). 틀 안에 새 화면을 만들면 `FRAME_SCREENS` 에 한 줄 더한다.
+- 사장님이 정할 값(지금은 예시): 수수료율(사업마다 5~7%) · 최소 금액(1,000원) · 세 경우 가정(낮게 = 매출 범위 아래 값의 70%) · 배분율.

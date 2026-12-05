@@ -1441,7 +1441,7 @@ try {
           const pets = await cardInfo();
           if (!pets.length || pets.some(card => !/반려동물/.test(card.text))) violations.push(`${width}px · 사업 구경 · '반려동물'을 골라도 다른 업종이 보여요`);
           // 1440px 는 틀 안 화면이라 page.select 대신 화면 안에서 고른다(React 가 알아채게 change 를 보낸다)
-          await page.evaluate(() => { const el = document.querySelector("[data-showcase-filter=stage]"); if (!el) return; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, "open"); el.dispatchEvent(new Event("change", { bubbles: true })); }); await sleep(300);
+          await page.evaluate(() => document.querySelector("[data-showcase-filter=stage][data-value=open]")?.click()); await sleep(300); // 단계는 칩으로 고른다(고르기 상자 없음 — 틀 부품만)
           const open = await cardInfo();
           if (!open.length || open.some(card => !/영업 중/.test(card.text))) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
           await check(page, "사업 구경(걸러 보기)", width);
@@ -1471,11 +1471,10 @@ try {
         }
         // 조각투자(모의) — 지분형 사업에서
         await page.goto(`${BASE}/plan/explore/showcase/turns-on-again`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-        await page.waitForSelector("[data-showcase-toggle=invest]", { timeout: 20000 }).catch(() => {});
-        await page.evaluate(() => document.querySelector("[data-showcase-toggle=invest]")?.click()); await sleep(300);
+        await page.waitForSelector("[data-showcase-panel=invest]", { timeout: 20000 }).catch(() => {}); // 예상 수익 층은 늘 펼쳐져 있다(펼침 단추 없음)
         if (await page.$("[data-showcase-action=invest-cancel]")) { await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300); }
         const panel = await page.evaluate(() => { const p = document.querySelector("[data-showcase-panel=invest]"); return p ? { text: p.innerText, fields: p.querySelectorAll("input, select, textarea, [contenteditable]").length } : null; });
-        if (!panel) violations.push(`${width}px · 조각투자 · 펼침이 열리지 않았어요`);
+        if (!panel) violations.push(`${width}px · 조각투자 · 예상 수익 층이 없어요`);
         else {
           if (!/모의 투자예요 · 실제 돈이 오가지 않아요/.test(panel.text)) violations.push(`${width}px · 조각투자 · '모의 투자예요 · 실제 돈이 오가지 않아요' 줄이 없어요`);
           if (panel.fields) violations.push(`${width}px · 조각투자 · 입력칸이 ${panel.fields}개 있어요(금액은 단추로만 · 결제 · 계좌 칸 금지)`);
