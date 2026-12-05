@@ -23,6 +23,7 @@ import { photoSetContaining, photoSetFor } from "../lib/landing/photo-library";
 import { sectionNameKo } from "../lib/landing/brainwave/section-names";
 import { askConfirm, showCopyText } from "./confirm-dialog";
 import { koreanText, userErrorMessage } from "../lib/client/user-error";
+import { useBackLayer } from "../lib/client/back-stack";
 
 type KitNode = { id?: string; name?: string; ch?: KitNode[] };
 function findNode(node: KitNode | undefined, id: string): KitNode | null {
@@ -956,6 +957,15 @@ export function BrainwaveEditor({
     },
   });
 
+  // 안드로이드 뒤로 단추 — 떠 있는 판마다 한 층(나중에 연 판부터 닫힌다 · lib/client/back-stack.ts). 판이 없으면 위 onEscape(닫기 단추와 같은 길)
+  useBackLayer(Boolean(sel || editing), () => { finishTextRef.current?.(); deselect(); });
+  useBackLayer(Boolean(btn), () => setBtn(null));
+  useBackLayer(Boolean(menu), () => setMenu(null));
+  useBackLayer(hiddenOpen, () => setHiddenOpen(false));
+  useBackLayer(secPanel, () => setSecPanel(false));
+  useBackLayer(Boolean(photoList), () => setPhotoList(null));
+  useBackLayer(Boolean(photoFor), () => setPhotoFor(null));
+  useBackLayer(Boolean(savePopup), () => { if (savePopup?.phase !== "publishing") setSavePopup(null); });
   return (
     <div ref={dialogRef} className={`landing-visual-builder bw-editor ${projectId && ai.open ? "with-ai" : ""}`} role="dialog" aria-modal="true" aria-label="홈페이지 고치기" aria-busy={persistence.saving}
       onClickCapture={(event) => { if (persistence.saving) { event.preventDefault(); event.stopPropagation(); } }}

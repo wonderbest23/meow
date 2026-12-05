@@ -507,6 +507,26 @@ async function main() {
     for (let i = 0; i < 5; i++) await tick();
     assert.ok(!calls.includes("run read") || calls.filter((call) => call === "run read").length === 1, "닫힌 다리는 걸음을 하지 않는다");
 
+    // 예전 앱 — 부품에 navigate 가 없고 goto 만 있으면(UNIMPLEMENTED) goto 로 한 번만 다시. 다른 실패는 다시 하지 않는다(2026-12-05 검토)
+    {
+      const old: string[] = [];
+      const unimplemented = Object.assign(new Error("DeviceBrowser.navigate() is not implemented on android"), { code: "UNIMPLEMENTED" });
+      const legacy = { ...plugin, navigate: async () => { old.push("navigate"); throw unimplemented; }, goto: async ({ url }: { url: string }) => { old.push(`goto ${url}`); return { ok: true }; }, addListener: () => ({ remove: () => {} }) } as unknown as DeviceBrowserPlugin;
+      const out: DeviceOutgoing[] = [];
+      const oldBridge = createDeviceBridge(legacy, (message) => out.push(message));
+      oldBridge.handle({ seq: 1, op: "goto", args: { url: "https://apply.test/" } });
+      for (let i = 0; i < 10; i++) await tick();
+      assert.deepEqual(old, ["navigate", "goto https://apply.test/"], "예전 앱은 goto 로 한 번 더");
+      assert.deepEqual(out.at(-1), { seq: 1, ok: true, result: { ok: true } });
+      const broken = { ...legacy, navigate: async () => { old.push("navigate2"); throw new Error("closed"); } } as unknown as DeviceBrowserPlugin;
+      const out2: DeviceOutgoing[] = [];
+      createDeviceBridge(broken, (message) => out2.push(message)).handle({ seq: 2, op: "goto", args: { url: "https://apply.test/" } });
+      for (let i = 0; i < 10; i++) await tick();
+      assert.equal(old.filter((item) => item.startsWith("goto")).length, 1, "다른 실패(closed)는 goto 로 다시 하지 않는다");
+      assert.deepEqual(out2.at(-1), { seq: 2, ok: false, error: "failed" });
+      oldBridge.dispose();
+    }
+
     // 화면 — 기기 안 브라우저 화면은 where:"device" 작업에서만, 승인 · 선택 카드 차례에는 숨는다. 서버 화면 팝업은 기기 작업에서 열리지 않는다
     const card = uncomment(readFileSync(new URL("../components/agent-run-card.tsx", import.meta.url), "utf8"));
     assert.match(card, /const deviceRun = state\?\.where === "device";/);

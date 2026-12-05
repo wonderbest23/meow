@@ -12,6 +12,7 @@ import { createBusinessTemplate } from "../lib/landing/brainwave/business-conten
 import { useLandingEditorSave } from "./use-landing-editor-save";
 import { landingDraftFingerprint } from "../lib/landing/save-contract";
 import { askConfirm } from "./confirm-dialog";
+import { useBackLayer } from "../lib/client/back-stack";
 
 const useLandingPuck = createUsePuck();
 
@@ -172,6 +173,8 @@ function BuilderBar({
     if (initialFingerprint !== landingDraftFingerprint(data) && !await askConfirm({ message: "수정 내용을 저장하지 않고 편집기를 닫을까요?", confirmLabel: "닫기" })) return;
     onClose();
   };
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
+  useBackLayer(true, () => { void close(); }); // [닫기]와 같은 길 — 저장 안 한 수정이면 묻는다
   return (
     <div className="landing-builder-bar">
       <div className="landing-builder-bar-history">

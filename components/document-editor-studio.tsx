@@ -26,6 +26,8 @@ import {
   type DocumentDraftVersion,
 } from "../lib/delivery/document-drafts";
 import { DeliveryDocumentPreview } from "./delivery-document-preview";
+import { askConfirm } from "./confirm-dialog";
+import { useBackLayer } from "../lib/client/back-stack";
 
 type AssistMode = "spellcheck" | "simplify" | "concretize" | "evidence";
 
@@ -181,6 +183,9 @@ export function DocumentEditorStudio({
     replaceActiveBody([current, block.markdown.trim()].filter(Boolean).join("\n\n"));
     setMessage(`${block.label}을 현재 항목 아래에 넣었습니다. 내용을 확인하고 저장해주세요.`);
   };
+
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts) — 저장 안 한 수정이 있으면 묻고 닫는다
+  useBackLayer(true, () => { void (async () => { if (dirty && !(await askConfirm({ message: "수정 내용을 저장하지 않고 닫을까요?", confirmLabel: "닫기" }))) return; onClose(); })(); });
 
   return <div className="document-editor-studio" role="dialog" aria-modal="true" aria-label={`${item.title} 수정`}> 
     <header className="document-editor-header">

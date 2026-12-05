@@ -915,13 +915,9 @@ function FinalDelivery({
   }, [demo, opportunity.title, resolvedBrandName]);
 
   // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
-  useBackLayer(Boolean(landingPreview || documentPreview || presentationPreview || documentEditorId), () => {
-    if (documentEditorId) { setDocumentEditorId(null); return; }
-    if (presentationEditorOpen) { setPresentationEditorOpen(false); return; }
-    if (presentationPreview) { closeSampleOverlay("presentation"); return; }
-    if (landingPreview) { closeSampleOverlay("landing"); return; }
-    setDocumentPreview(null);
-  });
+  useBackLayer(Boolean(landingPreview), () => closeSampleOverlay("landing"));
+  useBackLayer(Boolean(presentationPreview), () => { if (presentationEditorOpen) setPresentationEditorOpen(false); else closeSampleOverlay("presentation"); });
+  useBackLayer(Boolean(documentPreview), () => setDocumentPreview(null)); // 문서 수정 창은 그 창(components/document-editor-studio.tsx)이 따로 한 층
   useEffect(() => {
     if (!landingPreview && !documentPreview && !presentationPreview && !documentEditorId) return;
     const previousOverflow = document.body.style.overflow;

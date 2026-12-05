@@ -10,6 +10,7 @@ import { APPS_HREF, appDay, appsLookVars, type AppItem, type AppState } from "..
 import { AppTile } from "../AppTile";
 import styles from "../apps.module.css";
 import { ScreenBackdrop } from "../../../../../components/screen-backdrop";
+import { useBackLayer } from "../../../../../lib/client/back-stack";
 
 /*
  * 연결 상세 — 참고 앱에서 못 본 화면(목록을 누를 수 없었다)이라 흐름은 03 사실, 값은 가장 가까운 실측 부품(lib/connect/apps-measured.json 의 detail · dialog 출처 줄):
@@ -26,6 +27,8 @@ export function AppDetail({ item }: { item: AppItem }) {
   const [asking, setAsking] = useState(false);
   const [cutting, setCutting] = useState(false);
   const [cutFailed, setCutFailed] = useState(false);
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
+  useBackLayer(asking, () => { if (!cutting) setAsking(false); });
   const run = useConnectRun(() => router.refresh());
   const connected = item.state === "connected";
   const category = CONNECTION_CATEGORIES.find((cat) => cat.id === item.category)?.label ?? "";
