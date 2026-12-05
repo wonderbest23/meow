@@ -1,0 +1,11 @@
+{
+  "_": "반영 대장 기준선 — MISSING 수(중요도별) · 대상끼리 어긋난 곳 수는 줄기만, 대장 줄 수(rows)는 늘기만 한다. 시험은 지금 값이 이 값을 넘거나 이 값이 main 보다 나쁘면 떨어진다. 줄었으면 node scripts/coverage/build-ledger.mjs <감사 폴더> --write-baseline 으로 고친다",
+  "missing": {
+    "상": 227,
+    "중": 1040,
+    "하": 2259,
+    "미정": 0
+  },
+  "contradictions": 22,
+  "rows": 9057
+}
