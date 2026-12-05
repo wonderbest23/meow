@@ -4,7 +4,7 @@ import { isNewer, isWatching, noticeViolations } from "../lib/notify-work/rules"
 import { AUTONOMY_LEVELS, mustAsk, type ActionKind } from "../lib/prefs/autonomy";
 import { epochChanged, placeLive } from "../lib/talk/seq-sync";
 import { LIVE_STEPS_MS, reconnectDelay, renewAfterMs } from "../lib/talk/live-events";
-import { isStarting, startingDelay, withStartingRetry } from "../lib/agent/remote/session-ready";
+import { establishmentStep, isStarting, QUEUE_GIVE_UP_MS, runnerEstablishment, startingDelay, waitUntilReady, withStartingRetry, type Establishment } from "../lib/agent/remote/session-ready";
 import { accessView, renewOnVisit, serverAccess, setAccessDays, turnAccessOff, turnAccessOn } from "../lib/agent/vault-access";
 import { mergeGets, type VaultLogEntry } from "../lib/agent/vault-log";
 import { overlayAnswer, overlayEntry, overlayForget, shownStatus } from "../lib/agent/run/request-card";
@@ -74,6 +74,24 @@ await rule("실행 단위가 준비 중일 때만 1 · 2 · 4 · 8초(× 0.8~1.2
   let calls = 0;
   assert.equal(await withStartingRetry(async () => { calls++; return null; }, { sleep: async (ms) => { slept.push(ms); }, random: () => 0.5 }), null);
   assert.deepEqual(slept, [1000, 2000, 4000, 8000]); assert.equal(calls, slept.length + 1, "처음 + 넷");
+});
+
+await rule("실행 단위가 대기 중이면 poll_after_s 뒤 다시 묻고, 붐비면 대기열에서 준비될 때까지 기다린다(상한 지나면 그만)", async () => {
+  assert.equal(establishmentStep("core_queued"), "poll"); assert.equal(establishmentStep("core_spawning"), "poll");
+  assert.equal(establishmentStep("core_ready"), "ready"); assert.equal(establishmentStep("failed"), "retry");
+  assert.deepEqual(runnerEstablishment({ closing: false, ownerActive: false, busy: true, pollAfterS: 3 }), { state: "core_queued", pollAfterS: 3 }, "붐비면 대기열");
+  assert.deepEqual(runnerEstablishment({ closing: false, ownerActive: false, busy: false, pollAfterS: 3 }), { state: "core_ready" });
+  assert.deepEqual(runnerEstablishment({ closing: true, ownerActive: false, busy: false, pollAfterS: 3 }), { state: "failed", retryAfterS: 3 });
+  let clock = 0;
+  const slept: number[] = [];
+  const answers: Establishment[] = [{ state: "core_spawning", pollAfterS: 5 }, { state: "core_ready" }];
+  const ready = await waitUntilReady({ state: "core_queued", pollAfterS: 3 }, { ask: async () => answers.shift() ?? null, sleep: async (ms) => { slept.push(ms); clock += ms; }, now: () => clock });
+  assert.equal(ready, true);
+  assert.deepEqual(slept, [3000, 5000], "서버가 준 poll_after_s 만큼 기다렸다가 다시 묻는다");
+  clock = 0;
+  const never = await waitUntilReady({ state: "core_queued", pollAfterS: 60 }, { ask: async () => ({ state: "core_queued", pollAfterS: 60 }), sleep: async (ms) => { clock += ms; }, now: () => clock });
+  assert.equal(never, false, "상한이 지나면 그만");
+  assert.ok(clock >= QUEUE_GIVE_UP_MS);
 });
 
 await rule("금고 허락은 1~30일 · 없거나 기간이 지나거나 끄면 작업 서버가 못 열고, 손님이 다시 열거나 켜면 열린다(마지막 조작이 이긴다)", () => {

@@ -46,7 +46,12 @@ export const RULE_AREAS: Record<RuleArea, string> = {
   memory: "기억 · 예약",
 };
 
-type Table = { _: string; ownerDecisions: { id: string; date: string; text: string }[]; rules: ReferenceRule[] };
+/**
+ * 결정 — kind "사장님 원문" 은 text 가 사장님이 한 말 그대로(meaning 은 우리 풀이),
+ * "운영 규칙(사장님 원문 아님)" 은 사장님 말이 아니라 운영 문서(source)에서 온 규칙이다.
+ */
+export type OwnerDecision = { id: string; date: string; kind: "사장님 원문" | "운영 규칙(사장님 원문 아님)"; text: string; meaning?: string; source?: string };
+type Table = { _: string; ownerDecisions: OwnerDecision[]; rules: ReferenceRule[] };
 export const REFERENCE_RULES_TABLE = table as unknown as Table;
 export const REFERENCE_RULES: ReferenceRule[] = REFERENCE_RULES_TABLE.rules;
 export const OWNER_DECISIONS = REFERENCE_RULES_TABLE.ownerDecisions;
