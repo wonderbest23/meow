@@ -36,6 +36,7 @@ import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/serve
 import { talkModelRetryEnabled } from "../../../lib/talk/stream-events";
 import { keepTurnAlive, talkFinishOnServerEnabled, TALK_FINISH_HEADER } from "../../../lib/talk/finish-turn";
 import { restCardsOn } from "../../../lib/talk/cards-rest";
+import { talkReplayEvents, talkResend, talkSeqEnabled, TALK_IN_PROGRESS } from "../../../lib/talk/seq";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -65,7 +66,18 @@ export async function POST(request: Request) {
   const config = talkModelConfig();
   if (!config) return NextResponse.json({ error: { code: "TALK_NOT_READY", message: TALK_MESSAGES.closed } }, { status: 503, headers: NO_STORE });
   const { identity, request: turn } = admitted;
-  // 놀이 요소(PLAY_STATS_ENABLED · 운영자 — lib/play/stats.ts): 대화 한 차례 XP · 오늘 말 수. 기다리지 않는다(실패해도 대화는 그대로)
+  /*
+   * 같은 말 번호를 다시 보냈다(명세 02 §2-2 · ②-1) — TALK_SEQ_ENABLED + 서버 기록일 때 AI 를 다시 부르지 않는다(lib/talk/seq.ts).
+   * 끝난 답은 기록에서 그대로 흘려보내고, 아직 만드는 중이면 409. 끊긴 답 · 처음 보는 번호는 보통 차례
+   */
+  const seqHistory = talkSeqEnabled() && turn.clientMsgId ? talkHistoryServer() : null;
+  const again = talkResend(seqHistory && turn.clientMsgId ? await seqHistory.prior(identity.ownerHash, turn.clientMsgId) : null, Date.now());
+  if (again.kind === "in_progress") return NextResponse.json({ error: { code: TALK_IN_PROGRESS.code, message: TALK_IN_PROGRESS.message } }, { status: TALK_IN_PROGRESS.status, headers: NO_STORE });
+  if (again.kind === "replay") {
+    const lines = talkReplayEvents(again).map((event) => `${JSON.stringify(event)}\n`).join("");
+    return new Response(lines, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE, "X-Accel-Buffering": "no" } });
+  }
+  // 놀이 요소(PLAY_STATS_ENABLED · 운영자 — lib/play/stats.ts): 대화 한 차례 XP(다시 보낸 같은 말은 세지 않음) · 오늘 말 수. 기다리지 않는다(실패해도 대화는 그대로)
   if (playStatsEnabled() && agentDeps.isOperator(identity.email)) void updateStats(playStoreServer(), identity.ownerHash, new Date(), (stats) => addTurn(stats, new Date())).catch(() => undefined);
   // '어디까지 알아서 할까요' — 쿠키는 요청 안에서 미리 읽어 둔다(답을 흘려보내는 중에는 읽지 않는다). AI 의 도구 입력으로는 바뀌지 않는다
   const autonomy = await agentDeps.readAutonomy?.(identity.ownerHash).catch(() => null) ?? null;
@@ -96,9 +108,11 @@ export async function POST(request: Request) {
       let closed = false;
       // 손님에게 보인 글 · 카드 — 하나도 없이 실패한 차례 · 우리 쪽 오류로 끊긴 차례는 하루 횟수에서 뺀다(lib/talk/limits.ts)
       const shown = { text: 0, cards: 0 };
-      void recorder?.begin();
       let cut = false;
       const emit = (event: TalkEvent) => { recorder?.see(event); if (event.type === "text" && event.text.trim()) shown.text += 1; if (event.type === "card") shown.cards += 1; if (closed) return; try { controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)); } catch { closed = true; } };
+      // 받은 말의 번호를 흐름 첫 줄로(스위치) — 아니면 시작 기록은 AI 를 기다리게 하지 않는다
+      if (seqHistory && recorder) { const accepted = await recorder.accepted().catch(() => null); if (accepted) emit({ type: "accepted", ...accepted }); }
+      else void recorder?.begin();
       try {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
