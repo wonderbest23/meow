@@ -62,7 +62,14 @@ export const MEASURE = (rows) => rows.map(({ id, selector, parent, css }) => {
   if (css === "width") return { id, got: Math.round(r.width * 10) / 10 };
   if (css === "height") return { id, got: Math.round(r.height * 10) / 10 };
   if (css === "left") return { id, got: Math.round(r.left * 10) / 10 };
-  if (css === "text") return { id, got: (el.textContent || "").replace(/\s+/g, " ").trim() };
+  // 글은 눈에 보이는 것만 — 화면 읽기 전용 글(1px 로 잘라 숨김 · '(새 창)' 같은 것)과 숨긴 요소는 뺀다(2026-12-05 감사 ⑨: textContent 가 숨은 글까지 읽었다)
+  if (css === "text") {
+    const hidden = (node) => { for (let e = node; e && e !== el.parentElement; e = e.parentElement) { const st = getComputedStyle(e), b = e.getBoundingClientRect(); if (st.display === "none" || st.visibility === "hidden" || (b.width <= 1 && b.height <= 1) || /inset\(50%\)|rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(st.clipPath + " " + st.clip)) return true; } return false; };
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let text = "";
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!hidden(n.parentElement)) text += n.nodeValue;
+    return { id, got: text.replace(/\s+/g, " ").trim() };
+  }
   if (css === "line-height/font-size") return { id, got: Math.round(parseFloat(s.lineHeight) / parseFloat(s.fontSize) * 1000) / 1000 };
   if (css === "lines") return { id, got: Math.round(r.height / parseFloat(s.lineHeight)) };
   return { id, got: s.getPropertyValue(css) };

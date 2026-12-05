@@ -5,10 +5,11 @@ export const TEXT_ONLY_BASELINE_FILE: string;
 export const LOOSE_BASELINE_FILE: string;
 export const ID_BASELINE_FILE: string;
 export const KNOWN_MISMATCH_FILE: string;
-export function idLists(): { intended: string[]; unmeasured: string[]; where: string[] };
+export function idLists(): { intended: string[]; unmeasured: string[]; where: string[]; whereAt: string[] };
 export const REGISTRY_DRIVEN: string;
 export function isRenderFile(rel: string): boolean;
-export function looseOf(rel: string): number;
+export function looseOf(rel: string, text?: string): number;
+export function rangeMarkOk(id: string, screens: Set<string>): boolean;
 export function countGrowth(now: Record<string, number>, baseline: Record<string, number>): string[];
 export interface CoverageResult {
   files: string[];
@@ -32,7 +33,9 @@ export interface CoverageResult {
 }
 export function checkFiles(): string[];
 export function readsOf(rel: string): Set<string>;
+export function readsOfText(raw: string): Set<string>;
 export function hardcodedOf(rel: string): Record<string, number>;
 export function analyze(): CoverageResult;
+export function shrink(hardcoded: Record<string, Record<string, number>>, baseline: Record<string, Record<string, number>>): string[];
 export function growth(hardcoded: Record<string, Record<string, number>>, baseline: Record<string, Record<string, number>>): string[];
 export function report(result: CoverageResult, limit?: number): string;

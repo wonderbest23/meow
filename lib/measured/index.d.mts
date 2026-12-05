@@ -11,6 +11,8 @@ export interface MeasuredEntry {
   source: { doc: string; section?: string; capture?: string; note?: string; alsoIn?: string[] };
   origin?: string;
   unmeasured?: true;
+  /** 캡처로 둘 중 하나를 못 정한 안 잰 줄의 범위 — 화면 규칙은 이 범위로 잰다 */
+  range?: [number, number];
   legacy?: { file: string; path: string; form?: string };
   /** 이 줄 대신 읽을 정본 줄 id(같은 부품 · 속성을 두 문서가 다르게 적었을 때) — 까닭은 source.note */
   supersededBy?: string;

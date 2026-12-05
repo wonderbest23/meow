@@ -9,8 +9,11 @@
  * 반환: 지킨 것을 못 지키면 violations 에 한 줄씩.
  */
 import { readFileSync } from "node:fs";
+import { mv } from "../lib/measured/index.mjs";
 
-const M = JSON.parse(readFileSync(new URL("../lib/talk/measured.json", import.meta.url), "utf8"));
+const M0 = JSON.parse(readFileSync(new URL("../lib/talk/measured.json", import.meta.url), "utf8"));
+// 링크 미리보기 제목 · 지구 · 지구 왼쪽은 정본(doc10/12-24, 2026-12-05 겹친 줄 하나로) — 옛 talk/link 줄은 supersededBy
+const M = { ...M0, link: { ...M0.link, title: mv("doc10/12-24/title.fontSize"), icon: mv("doc10/12-24/globeIcon.size"), iconLeft: mv("doc10/12-24/globeIcon.left"), imageRow: mv("doc10/12-24/textRow.height") } };
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 const PRESS = `((M, which) => {
@@ -68,7 +71,7 @@ const LINK = `((M, url) => {
   if (image) {
     const img = card.querySelector("img"), g = img && box(img);
     if (!g) out.push("그림 있음인데 그림이 없어요");
-    else { if (!near(g.top - c.top, L.imageInset) || !near(g.left - c.left, L.imageInset) || !near(c.right - g.right, L.imageInset)) out.push("그림 안쪽 " + (g.left - c.left)); if (!near(g.height, L.picture) || cs(img).borderTopLeftRadius !== L.pictureRadius + "px") out.push("그림 " + g.height + " r" + cs(img).borderTopLeftRadius); }
+    else { const rowBox = box(row); if (!near(rowBox.height, L.imageRow)) out.push("그림 아래 글줄 " + rowBox.height + " ≠ " + L.imageRow); if (!near(g.top - c.top, L.imageInset) || !near(g.left - c.left, L.imageInset) || !near(c.right - g.right, L.imageInset)) out.push("그림 안쪽 " + (g.left - c.left)); if (!near(g.height, L.picture) || cs(img).borderTopLeftRadius !== L.pictureRadius + "px") out.push("그림 " + g.height + " r" + cs(img).borderTopLeftRadius); }
   }
   if (c.right > innerWidth || c.left < 0) out.push("카드가 화면 밖으로");
   return out;

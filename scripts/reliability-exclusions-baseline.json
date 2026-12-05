@@ -1,0 +1,4 @@
+{
+  "_": "신뢰성 시험 제외표(scripts/reliability-exclusions.mts) 줄 수 — 내려가기만 한다. 늘면 scripts/suite-list-complete.test.ts 가 떨어진다, 줄었는데 그대로여도 떨어진다(줄어든 만큼 낮춘다)",
+  "count": 24
+}

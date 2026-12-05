@@ -6256,7 +6256,9 @@ body:has([data-rail-open]) .support-chat-widget { display: none; }
 }
 
 /* 2026 navigation and guided-flow polish */
-body, body * { letter-spacing: 0 !important; }
+/* 소개 사이트(data-intro-site)는 빼고 — 그 자간은 참고 사이트 실측값(doc11 · intro/*). 이 줄이 덮어 소개 사이트 자간이 모두 0 이었다(2026-12-05 감사, 화면 규칙 registry-driven).
+   :where 로 감싸 셈(우선순위)은 예전 'body *' 와 같다 — 다른 화면은 그대로 */
+body, body :where(:not([data-intro-site], [data-intro-site] *)) { letter-spacing: 0 !important; }
 .start-choice-page, .conversation-page, .assessment-page, .profile-page, .explore-page { background: #f9f9ff; }
 .start-choice-page .site-header, .conversation-page .site-header, .assessment-page .site-header,
 .profile-page .site-header, .explore-page .site-header {
@@ -9018,7 +9020,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-:where(h1, h2, h3, h4, h5, h6, p, button, a, input, textarea, select, strong, small, span) {
+:where(h1, h2, h3, h4, h5, h6, p, button, a, input, textarea, select, strong, small, span):where(:not([data-intro-site] *)) { /* 소개 사이트는 빼고(위 body * 줄과 같은 까닭) */
   letter-spacing: 0 !important;
 }
 

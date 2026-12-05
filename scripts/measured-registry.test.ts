@@ -12,6 +12,8 @@ import { ENTRIES, REGISTRY, TOLERANCE, canonical, checkLegacySync, compareMeasur
  *   5) registry.json 은 한 줄에 줄 하나 꼴(차이 보기 쉽게)
  *   6) 같은 화면 + 부품 + 속성(+ 상황 variant)에 값이 둘이면 떨어진다 — 하나를 정본으로 두고 나머지는 supersededBy(까닭은 source.note)
  *      캡처로 못 정하면 정본을 unmeasured 로(짐작 금지) · 2026-12-05 감사 ④-1
+ *   8) 잰 줄(origin 실측 · 실측(역산) · 앱 코드 · 본 것)에 unmeasured: true 를 달면 떨어진다 — unmeasured 줄은 숫자 직접 적기 셈에서 빠지므로(scripts/measured/coverage.mjs),
+ *      잰 값을 unmeasured 로 바꿔 직접 적은 숫자를 숨기는 길을 막는다. unmeasured 는 대입 · 다른 길 · 추정 · 못 봄 줄만
  *   7) intended(일부러 다르게 둔 까닭) · where(실제 크롬에서 잴 자리)의 꼴 — 오차는 TOLERANCE 한 곳
  */
 const failures: string[] = [];
@@ -77,6 +79,16 @@ rule("5) registry.json 은 한 줄에 줄 하나 꼴", () => {
   check(formatRegistry(REGISTRY) === text, "모양이 다르다 — formatRegistry 로 다시 쓴다");
 });
 
+const KNOWN = (JSON.parse(readFileSync(new URL("./measured/known-mismatches.json", import.meta.url), "utf8")) as { rows: Record<string, { range?: unknown[] }> }).rows;
+/** 같은 자리(where 의 주소 + 선택자 + CSS 속성 + 폭)를 재는 정본 줄이 둘이면 같은 것을 두 번 적은 것 — 이름이 달라도 잡는다 */
+function sameWhere(entries: ReadonlyArray<{ id: string; supersededBy?: string; where?: { route: string; selector: string; css: string; width?: number[] } }>) {
+  const seen = new Map<string, string[]>();
+  for (const e of entries) if (e.where && !e.supersededBy) for (const w of e.where.width ?? [375, 412, 1440]) {
+    const key = `${e.where.route}|${e.where.selector}|${e.where.css}|${w}`;
+    seen.set(key, [...(seen.get(key) ?? []), e.id]);
+  }
+  return [...new Set([...seen.values()].filter((ids) => ids.length > 1).map((ids) => ids.join(" = ")))];
+}
 const dupKey = (e: { screen: string; element: string; property: string; variant?: string }) => `${e.screen}|${e.element}|${e.property}|${e.variant ?? ""}`;
 rule("6) 같은 화면 · 부품 · 속성에 값이 둘이면 떨어진다 — 정본 하나 + supersededBy", () => {
   const groups = new Map<string, typeof ENTRIES>();
@@ -103,6 +115,16 @@ rule("6) 같은 화면 · 부품 · 속성에 값이 둘이면 떨어진다 — 
   check(canonical("doc10/12-9/button.height").value === 44 && entry("doc09/5-1/card.radius").unmeasured === true, "단추 높이 44 · 카드 반지름 못 정함");
 });
 
+rule("6-b) 같은 자리 · 같은 CSS 속성을 재는 정본 줄은 하나 — 이름이 달라도(talk/link.title ↔ doc10/12-24/title.fontSize 같은 것)", () => {
+  const bad = sameWhere(ENTRIES);
+  check(!bad.length, `같은 것을 두 줄로 적었다 — 하나를 정본으로, 나머지는 supersededBy:\n${bad.slice(0, 12).join("\n")}`);
+  // 스스로 시험: 이름이 다른 두 줄이 같은 자리를 재면 잡는다
+  const w = { route: "/plan/talk", selector: "[data-talk-link-preview] strong", css: "font-size" };
+  check(sameWhere([{ id: "talk/link.title", where: w }, { id: "doc10/12-24/title.fontSize", where: w }]).length === 1, "같은 자리 두 줄을 못 잡는다");
+  check(sameWhere([{ id: "talk/link.title", where: w, supersededBy: "doc10/12-24/title.fontSize" }, { id: "doc10/12-24/title.fontSize", where: w }]).length === 0, "정본 아닌 줄은 빼고 센다");
+  check(entry("talk/link.title").supersededBy === "doc10/12-24/title.fontSize" && entry("doc10/12-24/card.toBubble").supersededBy === "talk/link.gap", "링크 미리보기 겹친 줄 정본 하나로");
+});
+
 rule("7) intended · where 꼴 — 오차는 TOLERANCE 한 곳", () => {
   const bad: string[] = [];
   for (const e of ENTRIES) {
@@ -114,15 +136,30 @@ rule("7) intended · where 꼴 — 오차는 TOLERANCE 한 곳", () => {
     if (typeof w.selector !== "string" || !w.selector) bad.push(`${e.id} where.selector`);
     if (typeof w.css !== "string" || !w.css) bad.push(`${e.id} where.css`);
     if (w.width && (!Array.isArray(w.width) || !w.width.every((n) => [375, 412, 1440].includes(n)))) bad.push(`${e.id} where.width 는 375 · 412 · 1440 중에서`);
-    if (e.supersededBy || e.unmeasured || e.intended) bad.push(`${e.id} 정본이 아니거나 · 안 쟀거나 · 일부러 다른 줄에 where`);
+    // 안 잰 줄은 알려진 불일치(범위 range 가 있는 것 — 지금 코드가 그 범위 밖)일 때만 where 를 단다
+    if (e.supersededBy || e.intended || (e.unmeasured && !(Array.isArray(e.range) && KNOWN[e.id]))) bad.push(`${e.id} 정본이 아니거나 · 안 쟀거나 · 일부러 다른 줄에 where`);
   }
   check(!bad.length, bad.slice(0, 12).join("\n"));
   check(whereEntries().length >= 150, `where 가 적힌 줄 ${whereEntries().length} — 150 이상`);
   check(ENTRIES.filter((e) => e.intended).length >= 5 && intended("doc09/5-1/customerBubble.background")?.includes("파랑"), "일부러 다른 줄(우리 파랑 …) 표시");
-  check(TOLERANCE.px === 1, "px 오차 ±1");
+  // 허용 오차 넷은 이 값으로 잠근다 — 바꾸면 떨어진다(오차를 넓혀 빠져나가는 길 막기)
+  check(JSON.stringify(TOLERANCE) === JSON.stringify({ px: 1, font: 0, ratio: 0.02, exact: 0 }), `TOLERANCE 가 바뀌었다: ${JSON.stringify(TOLERANCE)}`);
   const row = entry("doc11/4/storeButton.bgColor");
   check(compareMeasured({ ...row, where: { route: "/", selector: "x", css: "background-color" } }, "rgb(247, 247, 247)").ok, "색 견주기(#F7F7F7 = rgb)");
   check(compareMeasured(entry("doc09/3/thumbnail.size"), 94.6).ok && !compareMeasured(entry("doc09/3/thumbnail.size"), 96).ok, "px ±1");
+});
+
+/** 잰 줄인데 unmeasured 를 단 줄 — 짐작 출처(대입 · 다른 길 · 추정 · 못 봄)만 unmeasured 일 수 있다 */
+function measuredMarkedUnmeasured(entries: ReadonlyArray<{ id: string; origin?: string; unmeasured?: boolean }>) {
+  return entries.filter((e) => e.unmeasured === true && !NOT_MEASURED_ORIGINS.has(e.origin ?? "")).map((e) => `${e.id}(origin ${e.origin ?? "없음"})`);
+}
+rule("8) 잰 줄(origin 실측 등)에 unmeasured: true 를 달 수 없다 — 숫자 직접 적기를 숨기는 길 막기", () => {
+  const bad = measuredMarkedUnmeasured(ENTRIES);
+  check(!bad.length, `잰 줄인데 unmeasured — 정말 못 쟀으면 origin 을 '대입' · '추정' · '못 봄' 으로 바꾸고 까닭을 적는다:\n${bad.slice(0, 12).join("\n")}`);
+  // 스스로 시험: 잰 줄 하나에 unmeasured 를 달면 걸린다
+  const sample = ENTRIES.find((e) => e.origin === "실측" && !e.unmeasured)!;
+  check(measuredMarkedUnmeasured([{ ...sample, unmeasured: true }]).length === 1, "잰 줄에 unmeasured 를 단 꼴을 못 잡는다");
+  check(measuredMarkedUnmeasured([{ ...sample, origin: "대입", unmeasured: true }]).length === 0, "대입 줄의 unmeasured 는 괜찮다");
 });
 
 if (failures.length) { console.log(`\n${failures.length} 규칙 실패`); process.exitCode = 1; }

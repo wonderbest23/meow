@@ -34,7 +34,9 @@ export const KNOWN_MISMATCH_FILE = "scripts/measured/known-mismatches.json";
 /** 지금 표의 intended · unmeasured · where 줄 id */
 export function idLists() {
   const ids = (f) => ENTRIES.filter(f).map((e) => e.id).sort();
-  return { intended: ids((e) => e.intended), unmeasured: ids((e) => e.unmeasured), where: ids((e) => e.where) };
+  // whereAt: 'id@폭' — where.width 를 좁히면([375, 412] → [412]) 빠진 폭이 보인다(where 를 통째로 빼는 것과 같게 떨어진다)
+  const whereAt = ENTRIES.filter((e) => e.where).flatMap((e) => (e.where.width ?? [375, 412, 1440]).map((w) => `${e.id}@${w}`)).sort();
+  return { intended: ids((e) => e.intended), unmeasured: ids((e) => e.unmeasured), where: ids((e) => e.where), whereAt };
 }
 /** 실제 크롬에서 재는 화면 규칙 파일 */
 export const isRenderFile = (rel) => /^scripts\/ui-rules[^/]*\.mjs$|^scripts\/ui-rules\.d\/[^/]+\.mjs$/.test(rel);
@@ -83,7 +85,10 @@ const splitChain = (s) => [...s.matchAll(/\.\s*([A-Za-z_$][\w$-]*)|\[\s*["']([^"
 
 /** 시험 파일 하나가 읽는 실측 줄 id 들 */
 export function readsOf(rel) {
-  const text = stripComments(read(rel));
+  return readsOfText(read(rel));
+}
+export function readsOfText(raw) {
+  const text = stripComments(raw);
   const ids = new Set();
   for (const m of text.matchAll(/\b(?:mv|px|entry)\(\s*["'`]([^"'`]+)["'`]\s*\)/g)) ids.add(m[1]);
   for (const m of text.matchAll(/\bscreenEntries\(\s*["'`]([^"'`]+)["'`]\s*\)/g)) for (const e of ENTRIES) if (e.screen === m[1]) ids.add(e.id);
@@ -158,19 +163,27 @@ export function hardcodedOf(rel, ref = referenceLiterals()) {
 }
 
 /*
- * 느슨한 단언 — 화면 규칙에서 잰 값을 >= · > · <= 로 견주기(Math.abs(x - N) <= k 와 >= 변수 포함 · 2026-12-05 감사 ④-10).
- * 같아야 하는 값은 같다로(오차는 lib/measured TOLERANCE). 정말 범위인 줄은 끝에 '// 범위: <표 id>' — 그 범위를 정한 실측 표 줄 id 를 적는다(없는 id 면 센다).
+ * 느슨한 단언 — 화면 규칙에서 잰 값을 >= · > · <= · < 로 견주기(Math.abs(x - N) <= k · < k 와 변수 견주기 포함 · 2026-12-05 감사 ④-10).
+ * 같아야 하는 값은 같다로(오차는 lib/measured TOLERANCE). 정말 범위인 줄은 끝에 '// 범위: <표 id>' — 그 범위를 정한 실측 표 줄 id 를 적는다.
+ * 적은 id 는 정본 · 잰 줄이고, 그 줄이 재는 화면(screen)이 이 파일이 읽는 표 줄의 화면 가운데 하나여야 한다(아무 실측 id 나 적어 빠져나가는 길 막기).
+ * for ( ; i < n ; ) 머리의 셈은 단언이 아니라 빼고 센다.
  */
-const LOOSE = /(?<![=<>!\-])(?:>=|<=|>)(?!=)\s*(?=[\w(.$-])/g;
-export function looseOf(rel) {
+const LOOSE = /(?<![=<>!\-])(?:>=|<=|>|<)(?![=<])\s*(?=[\w(.$-])/g;
+/** '// 범위: id' 가 받아들여지나 — 표에 있고 정본 · 잰 줄이며, 화면이 파일이 읽는 화면 가운데 하나 */
+export function rangeMarkOk(id, screens) {
+  const e = ENTRIES.find((x) => x.id === id);
+  return Boolean(e && !e.supersededBy && !e.unmeasured && !e.intended && screens.has(e.screen));
+}
+export function looseOf(rel, text = read(rel)) {
   if (!isRenderFile(rel)) return 0;
-  const ids = new Set(ENTRIES.map((e) => e.id));
+  const screens = new Set([...readsOfText(text)].map((id) => ENTRIES.find((e) => e.id === id)?.screen).filter(Boolean));
   let n = 0;
-  for (const line of read(rel).split("\n")) {
+  for (const line of text.split("\n")) {
     if (/^\s*(\*|\/\/|\/\*)/.test(line)) continue;
     const marked = line.match(/\/\/\s*범위:\s*([^\s,·]+)/);
-    if (marked && ids.has(marked[1])) continue;
-    n += [...line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""').matchAll(LOOSE)].length;
+    if (marked && rangeMarkOk(marked[1], screens)) continue;
+    const code = line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""').replace(/\/\/.*$/, "").replace(/\bfor\s*\([^;]*;[^;]*;/g, "for (;;");
+    n += [...code.matchAll(LOOSE)].length;
   }
   return n;
 }
@@ -204,6 +217,16 @@ export function analyze() {
   return { files, entries: ENTRIES.length, measured: measured.length, unmeasured: ENTRIES.length - measured.length, checked: measured.length - unchecked.length, unchecked, read, hardcoded, unknownIds,
     render, textOnly, behavior, unread, unreadByScreen: perScreen(unread), textOnlyByScreen: perScreen(textOnly), loose,
     superseded: ENTRIES.filter((e) => e.supersededBy).length, intended: ENTRIES.filter((e) => e.intended).length };
+}
+
+/** 기준선보다 줄어든 숫자 직접 적기 — 줄었으면 기준선도 낮춘다(기준선은 내려가기만 한다) */
+export function shrink(hardcoded, baseline) {
+  const out = [];
+  for (const [file, counts] of Object.entries(baseline)) for (const [lit, was] of Object.entries(counts)) {
+    const n = hardcoded[file]?.[lit] ?? 0;
+    if (n < was) out.push(`${file}: ${lit} ${was} → ${n}`);
+  }
+  return out;
 }
 
 /** 화면별(또는 파일별) 숫자가 기준선보다 늘었나 — 기준선에 없는 화면은 0 */
