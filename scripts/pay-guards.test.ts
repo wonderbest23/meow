@@ -21,7 +21,7 @@ async function purchaseRules() {
   await savePlanState("owner-other", { business, plans: [plan("plan-other")], activePlanId: "plan-other" });
   await deletePlanById(me.hash, "plan-gone");
 
-  for (const product of ["plan", "bundle", "homepage"] as const) {
+  for (const product of ["plan"] as const) {
     for (const planId of ["plan-gone", "plan-other", "plan-never"]) {
       const blocked = await purchaseBlocked(product, planId, me);
       assert.equal(blocked?.status, 404, `${product} for ${planId} is refused before any purchase check`);
@@ -43,7 +43,7 @@ async function purchaseRules() {
   const { IAP_PRODUCT_IDS, iapProduct, iapProductFromStoreId } = await import("../lib/payments/iap-products");
   assert.equal(iapProduct("regen"), null, "the app no longer starts a regeneration purchase");
   assert.equal(iapProductFromStoreId("oneulstart.regen10"), null);
-  assert.deepEqual(Object.keys(IAP_PRODUCT_IDS).sort(), ["bundle", "homepage", "plan"]);
+  assert.deepEqual(Object.keys(IAP_PRODUCT_IDS).sort(), ["plan"], "홈페이지 무료 · 묶음 판매 종료(2026-12-05) — 앱 결제는 계획서만");
   assert.match(prepare, /product === "domain" \|\| product === "domain-purchase"\) \{\s*\/\/[^\n]*\n\s*const missing = await planNotInMyList\(planId, identity\.hash\);/);
   const iapStart = readFileSync(new URL("../app/api/payments/iap/start/route.ts", import.meta.url), "utf8");
   assert.match(iapStart, /purchaseBlocked\(product, planId/);

@@ -1,0 +1,147 @@
+/*
+ * 규칙 시험 — 손님에게 보이는 가격은 가격표 한 곳(lib/payments/domain.ts)에서만 온다 · 정가 줄긋기·할인 표시는 없다.
+ *
+ * 2026-12-05 가격 개편(대표 결정 "가격 추천대로 해") 때 옛 가격(49,000 · 19,000 · 59,000 · 79,000 · 199,000)이 화면 · 약관 · FAQ ·
+ * 주석 · 시험 곳곳에 흩어져 있어 한 군데만 바꾸면 다른 곳이 옛 값을 말할 수 있었다. 그래서 사례가 아니라 규칙을 건다:
+ *  a) 가격을 보이는 파일(가격표를 불러오는 파일 + 약관 · FAQ · 결제 · 홈페이지 · 첫 화면)의 코드(주석 제외)에 원화 금액을 글자로 적지 않는다
+ *  b) 그 파일들에 정가 · 종전가 · 할인 · '따로 사면' · 줄긋기(<s>, <del>) 표시가 없다(표시광고법상 허위 할인 방지)
+ *  c) 실제로 그려지는 약관 · 사업자 정보 · 환불 기준 · FAQ 글의 모든 'N원'은 가격표 값(또는 가격표로 계산한 예시)이다
+ *  d) 가격표 모양 — 정가(LIST) 상수 없음, 묶음 · 홈페이지 단독은 팔지 않음, 홈페이지 AI 채우기 하루 상한이 한 상수, 도메인 구매 = 연결 + 실제 등록비
+ * 검사기가 진짜로 잡는지 일부러 나쁜 글을 넣어 스스로 확인한다.
+ */
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import * as table from "../lib/payments/domain";
+import { SELLABLE_PRODUCTS, productAmount } from "../lib/payments/plan-orders";
+import { IAP_PRODUCT_IDS } from "../lib/payments/iap-products";
+import { createLegalDocument, defaultPlatformLegalSettings, type LegalDocumentType } from "../lib/platform-legal/domain";
+import { faqAnswer, supportFaqCategories, supportKnowledgeText } from "../lib/support-chat/faq";
+import { kstDayStartIso } from "../lib/landing/ai-fill-usage";
+
+const root = process.cwd();
+let checks = 0;
+function rule(name: string, run: () => void) { run(); checks += 1; console.log(`ok - ${name}`); }
+
+/* ── 코드에서 주석을 걷는다(줄 주석은 줄 앞 · 빈칸 뒤의 // 만 — 주소 https:// 는 남긴다) ── */
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[\s;{}(),])\/\/[^\n]*/g, "$1");
+}
+/* 우리 상품 값 — 지금 가격표 값과 옛 가격. 사업 예시 숫자(빵 5,000원 등)는 상품 값이 아니라 그냥 둔다 */
+const productPrices = new Set<number>([table.PACKAGE_AMOUNT, table.DOMAIN_PRODUCT_AMOUNT, table.DOMAIN_PURCHASE_PRODUCT_AMOUNT, table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT, table.CUSTOM_HOMEPAGE_FROM_AMOUNT]);
+const OLD_PRICES = [49_000, 19_000, 59_000, 79_000, 199_000, 68_000, 14_900, 149_000];
+const isProductPrice = (value: number) => productPrices.has(value) || OLD_PRICES.includes(value);
+function koreanWon(text: string): number {
+  const m = text.match(/(\d+)\s*만\s*(?:(\d+)\s*천)?/);
+  return m ? Number(m[1]) * 10_000 + Number(m[2] ?? 0) * 1_000 : Number(text.replace(/[^\d]/g, ""));
+}
+function priceLiterals(code: string): string[] {
+  const found: string[] = [];
+  for (const match of code.matchAll(/\d{1,3}(?:,\d{3})+\s*원|\d+\s*만\s*(?:\d+\s*천)?\s*원/g)) if (isProductPrice(koreanWon(match[0]))) found.push(`금액 글자 '${match[0]}'`);
+  /* 숫자 상수는 등록비(20,000)와 같은 값인 시간(20_000ms)이 흔해 판매 가격 · 옛 가격만 본다 */
+  for (const match of code.matchAll(/(?<![\w.])\d{1,3}(?:_\d{3})+(?![\w.])|(?<![\w.,])\d{4,6}(?![\w.,])/g)) if (isProductPrice(Number(match[0].replaceAll("_", ""))) && Number(match[0].replaceAll("_", "")) !== table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT) found.push(`가격 숫자 '${match[0]}'`);
+  return found;
+}
+const LIST_PRICE = /<s>|<del\b|정가|종전가|정상가|할인가|할인율|원래 가격|출시 기념가|따로 사면|LIST_AMOUNT|listPrice/;
+
+function priceProblems(code: string): string[] {
+  const body = stripComments(code);
+  return [...priceLiterals(body), ...(LIST_PRICE.test(body) ? [`정가·할인 표시 '${body.match(LIST_PRICE)![0]}'`] : [])];
+}
+
+/* ── 가격을 보이는 파일 ── */
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === "node_modules" || name.startsWith(".")) continue;
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walk(path, out);
+    else if (/\.(ts|tsx)$/.test(name)) out.push(path);
+  }
+  return out;
+}
+const FIXED_SURFACES = [
+  /^lib\/platform-legal\//, /^lib\/support-chat\/faq\.ts$/, /^lib\/payments\//, /^app\/(terms|refund|business-info|privacy|ai-notice)\//,
+  /^app\/plan\/pay\//, /^app\/plan\/homepage\//, /^components\/home-/, /^components\/intro-site\//, /^components\/landing-(quick-editor|domain-connector)\.tsx$/,
+  /^app\/plan\/talk\/TalkCards\.tsx$/, /^lib\/talk\/plan-optional\.ts$/, /^app\/api\/payments\//, /^app\/api\/plan\/landing\//,
+];
+const files = ["app", "components", "lib"].flatMap(dir => walk(join(root, dir))).map(path => relative(root, path));
+/* 사업 예시 글이 상품 값과 우연히 같은 파일 — 예전 작업실의 예시 보고서('비상 연락망 등록 월 19,000원')는 손님 사업의 값이다 */
+const EXEMPT = new Set(["lib/payments/domain.ts", "app/legacy-project-workspace.tsx"]);
+const surfaces = files.filter(path => !EXEMPT.has(path) && (FIXED_SURFACES.some(pattern => pattern.test(path)) || /from\s+["'][./]*(?:lib\/)?payments\/domain["']/.test(readFileSync(join(root, path), "utf8"))));
+
+rule("검사기 스스로 확인 — 나쁜 글은 잡고, 주석 · 가격표 상수는 그냥 둔다", () => {
+  assert.deepEqual(priceProblems(`const a = "사업계획서 49,000원";`), ["금액 글자 '49,000원'"]);
+  assert.ok(priceProblems(`<p>홈페이지 1만 9천원</p>`).length === 1);
+  assert.ok(priceProblems(`const price = 59_000;`).some(item => item.includes("59_000")));
+  assert.ok(priceProblems(`<p>정가 <s>{won(LIST)}</s></p>`).some(item => item.includes("정가")));
+  assert.ok(priceProblems(`<p>따로 사면 {won(A + B)}</p>`).length === 1);
+  assert.deepEqual(priceProblems(`/* 예전 가격 49,000원 */\n// 59,000원은 판매 종료\nconst a = won(PACKAGE_AMOUNT); const url = "https://x.kr/a";`), []);
+  assert.deepEqual(priceProblems(`const limit = 2_000; const chars = "2~1,000자";`), []);
+});
+
+rule(`a·b) 가격을 보이는 파일 ${surfaces.length}개 — 코드에 원화 금액 글자 · 정가 · 할인 표시가 없다(값은 lib/payments/domain.ts 상수로)`, () => {
+  assert.ok(surfaces.length >= 20, `가격 화면 파일을 너무 적게 찾았다(${surfaces.length})`);
+  for (const must of ["lib/platform-legal/domain.ts", "lib/support-chat/faq.ts", "app/plan/pay/PlanCheckout.tsx", "components/home-prompt-sections.tsx", "components/intro-site/intro-site.tsx", "app/plan/homepage/HomepageScreen.tsx"]) assert.ok(surfaces.includes(must), `${must} 가 검사 대상에 없다`);
+  const problems = surfaces.flatMap(path => priceProblems(readFileSync(join(root, path), "utf8")).map(problem => `${path}: ${problem}`));
+  assert.deepEqual(problems, [], "가격은 lib/payments/domain.ts 상수로만 보인다");
+});
+
+/* ── 실제로 그려지는 글 ── */
+const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
+const tableValues = Object.values(table).filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1000);
+const allowedAmounts = new Set<number>([
+  ...tableValues,
+  Math.floor((table.DOMAIN_PRODUCT_AMOUNT * 9) / 12), // 도메인 환불 예시(3개월 사용 → 9개월분)
+  Math.floor((table.TOKEN_PACK_AMOUNT * 120_000) / table.TOKEN_PACK_TOKENS), // 토큰 환불 예시(20만 중 12만 남음)
+]);
+function amountsIn(text: string): number[] {
+  return [...text.matchAll(/(\d{1,3}(?:,\d{3})+|\d+)\s*원/g)].map(match => Number(match[1].replaceAll(",", ""))).filter(value => value >= 1000);
+}
+const LEGAL_TYPES: LegalDocumentType[] = ["business", "terms", "refund", "privacy", "ai"];
+const rendered: Array<[string, string]> = [
+  ...LEGAL_TYPES.flatMap(type => [false, true].map(inApp => {
+    const doc = createLegalDocument(type, defaultPlatformLegalSettings, { inApp });
+    return [`법적 문서 ${type}${inApp ? "(앱)" : ""}`, [doc.summary ?? "", ...doc.sections.flatMap(section => [section.title, ...(section.paragraphs ?? []), ...(section.items ?? [])])].join("\n")] as [string, string];
+  })),
+  ...supportFaqCategories.flatMap(category => category.items.flatMap(item => [false, true].map(inApp => [`FAQ ${item.id}${inApp ? "(앱)" : ""}`, `${item.question}\n${faqAnswer(item, inApp)}`] as [string, string]))),
+  ["상담 지식", supportKnowledgeText()],
+];
+
+rule(`c) 그려지는 약관 · 사업자 정보 · 환불 기준 · FAQ ${rendered.length}개 — 모든 'N원'이 가격표 값이고, 정가 · 할인 · 묶음 표시가 없다`, () => {
+  const strays = rendered.flatMap(([label, text]) => amountsIn(text).filter(value => !allowedAmounts.has(value)).map(value => `${label}: ${won(value)}`));
+  assert.deepEqual(strays, [], "가격표에 없는 금액");
+  for (const [label, text] of rendered) assert.ok(!LIST_PRICE.test(text), `${label}: 정가·할인 표시 '${text.match(LIST_PRICE)?.[0]}'`);
+  for (const [label, text] of rendered) assert.ok(!/묶음으로|홈페이지 상품|홈페이지만 [0-9]/.test(text), `${label}: 판매를 마친 묶음 · 홈페이지 상품을 말한다`);
+  const terms = rendered.find(([label]) => label === "법적 문서 terms")![1];
+  assert.ok(terms.includes(won(table.PACKAGE_AMOUNT)), "약관에 사업계획서 가격");
+  assert.ok(terms.includes(won(table.DOMAIN_PRODUCT_AMOUNT)) && terms.includes(won(table.DOMAIN_PURCHASE_PRODUCT_AMOUNT)), "약관에 도메인 가격");
+  assert.ok(terms.includes(`하루 ${table.HOMEPAGE_AI_FILL_DAILY_LIMIT}회`), "약관에 홈페이지 무료 · AI 채우기 하루 상한");
+  const price = rendered.find(([label]) => label === "FAQ pay-price")![1];
+  assert.ok(price.includes(won(table.PACKAGE_AMOUNT)) && price.includes("무료"), "FAQ 가격 답");
+  for (const [label, text] of rendered) for (const old of OLD_PRICES) assert.ok(!text.includes(won(old)), `${label}: 옛 가격 ${won(old)}`);
+});
+
+rule("d) 가격표 모양 — 정가 상수 없음 · 묶음/홈페이지 단독은 팔지 않음 · 하루 상한 한 상수 · 도메인 구매 = 연결 + 실제 등록비", () => {
+  assert.ok(!Object.keys(table).some(key => /LIST|ORIGINAL|REGULAR|DISCOUNT/.test(key)), "정가·할인 상수를 두지 않는다");
+  assert.ok(!("HOMEPAGE_PRODUCT_AMOUNT" in table) && !("BUNDLE_PRODUCT_AMOUNT" in table), "홈페이지 · 묶음 가격 상수는 없다(홈페이지 무료)");
+  assert.deepEqual([...SELLABLE_PRODUCTS].sort(), ["domain", "domain-purchase", "plan"]);
+  assert.deepEqual(Object.keys(IAP_PRODUCT_IDS), ["plan"], "앱 결제는 계획서만");
+  assert.ok(Number.isInteger(table.HOMEPAGE_AI_FILL_DAILY_LIMIT) && table.HOMEPAGE_AI_FILL_DAILY_LIMIT > 0);
+  assert.equal(table.DOMAIN_PURCHASE_PRODUCT_AMOUNT, table.DOMAIN_PRODUCT_AMOUNT + table.DOMAIN_PURCHASE_REGISTRATION_AMOUNT);
+  assert.equal(productAmount("plan", "창업 초기 · 사업계획서"), table.PACKAGE_AMOUNT);
+  assert.equal(productAmount("domain", ""), table.DOMAIN_PRODUCT_AMOUNT);
+  assert.equal(productAmount("domain-purchase", ""), table.DOMAIN_PURCHASE_PRODUCT_AMOUNT);
+});
+
+rule("e) 홈페이지 AI 채우기는 가격표의 하루 상한으로 센다 — 라우트가 상수를 쓰고, 한국 날짜 0시부터 센다", () => {
+  const route = readFileSync(join(root, "app/api/projects/[projectId]/landing/ai-fill/route.ts"), "utf8");
+  assert.ok(route.includes("HOMEPAGE_AI_FILL_DAILY_LIMIT") && route.includes("countAiFillsToday(identity.hash)"), "하루 상한 · 손님 단위");
+  assert.ok(!/FILLS_FOR_(EDITORS|PREVIEW)\s*=/.test(route), "예전 홈페이지마다 평생 횟수는 없앴다");
+});
+
+rule("e-2) 한국 날짜 0시 — 한국 23:30 이면 그날 0시, 0:10 이면 새 날", () => {
+  assert.equal(kstDayStartIso(Date.parse("2026-12-05T14:30:00Z")), "2026-12-04T15:00:00.000Z"); // 한국 12-05 23:30
+  assert.equal(kstDayStartIso(Date.parse("2026-12-05T15:10:00Z")), "2026-12-05T15:00:00.000Z"); // 한국 12-06 00:10
+});
+
+console.log(`price-single-source: ${checks} rules ok`);

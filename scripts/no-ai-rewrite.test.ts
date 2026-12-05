@@ -16,7 +16,7 @@ const ok = (fn: () => void) => { fn(); passed += 1; };
 // 1 — 다시 생성 횟수를 세고 파는 코드가 없다(운영 DB 표 plan_regen_packs · plan_regenerations 는 지우지 않고 쓰지만 않는다)
 ok(() => {
   for (const gone of ["lib/plan-builder/regen-quota.ts", "lib/plan-builder/regen-store.ts", "lib/plan-builder/free-reflect.ts", "app/api/plan/regen-quota/route.ts"]) assert.equal(existsSync(new URL(`../${gone}`, import.meta.url)), false, `${gone} is gone`);
-  assert.deepEqual([...SELLABLE_PRODUCTS], ["plan", "homepage", "bundle", "domain", "domain-purchase"]);
+  assert.deepEqual([...SELLABLE_PRODUCTS], ["plan", "domain", "domain-purchase"]); // 홈페이지 무료 · 묶음 판매 종료(2026-12-05)
   assert.equal(sellableProduct("regen"), null); assert.equal(sellableProduct("tokens"), null);
   // 예전 계좌이체 주문을 다시 주문하는 길도 판매를 마친 상품으로 보내지 않는다
   assert.equal(reorderTarget({ planId: "p", planType: "t", product: "regen" }), null);
@@ -60,8 +60,8 @@ ok(() => {
 // 5 — 결제 바로 전 '이 답으로 써요' — 결제 전이 답을 바꾸는 마지막 때다
 ok(() => {
   const checkout = read("app/plan/pay/PlanCheckout.tsx");
-  assert.match(checkout, /\(product === "plan" \|\| product === "bundle"\) && planId && !isSamplePlan\(planId\) && info\?\.paid === false && !notSoldInApp && <AnswerCheck planId=\{planId\} \/>/);
-  assert.match(checkout, /const closedProduct = params\.get\("product"\) === "regen" \|\| params\.get\("product"\) === "tokens";/);
+  assert.match(checkout, /product === "plan" && planId && !isSamplePlan\(planId\) && info\?\.paid === false && !notSoldInApp && <AnswerCheck planId=\{planId\} \/>/);
+  assert.match(checkout, /const closedProduct = params\.get\("product"\) === "regen" \|\| params\.get\("product"\) === "tokens" \|\| params\.get\("product"\) === "homepage";/); // 홈페이지 무료(2026-12-05)
   const answers = read("app/plan/pay/AnswerCheck.tsx");
   assert.match(answers, /이 답으로 써요/); assert.match(answers, /결제한 뒤에는 AI로 다시 쓰지 않아요\. 글은 직접 고칠 수 있어요\./); assert.match(answers, /결제 전에 답 고치기/);
 });

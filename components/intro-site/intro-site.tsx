@@ -17,7 +17,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, CircleHelp, Play, ReceiptText, Smartphone } from "lucide-react";
-import { BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, PACKAGE_AMOUNT } from "../../lib/payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT } from "../../lib/payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../../lib/plan-builder/deck-availability";
 import { studioHref } from "../../lib/plan-builder/studio";
 import { introLayerOpacity, type IntroTone } from "../../lib/landing/intro-site";
@@ -90,10 +90,10 @@ function useFaqs(storeHref: string): Faq[] {
   const formats = PPT_GENERATION_VERIFIED ? "PDF·Word·PPT" : "PDF·Word";
   return [
     { q: "아이디어가 없거나 이미 사업 중이어도 되나요?", a: "네. 관심 있는 일, 해 본 일, 지금 사업에서 바꾸고 싶은 점을 이야기해 주세요. 사업자등록 없이도 사업안을 기획할 수 있어요.", links: [{ href: storeHref, label: "앱에서 시작하기", external: true }] },
-    { q: "어디까지 무료이고, 언제 결제하나요?", a: <>사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 데까지는 무료예요. 사업계획서 문서 작성과 {formats} 내려받기는 사업 하나당 {won(PACKAGE_AMOUNT)} 결제 후 시작해요. 홈페이지까지 함께 사면 {won(BUNDLE_PRODUCT_AMOUNT)}이에요. 최종 금액과 제공 범위는 결제 화면에서 확인해 주세요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 제공 준비 중이며 현재 결제 제공 범위에 포함되지 않아요."}</>, links: [{ href: "/refund", label: "취소·환불 기준" }, { href: SAMPLE_PLAN, label: "예시 사업계획서" }] },
+    { q: "어디까지 무료이고, 언제 결제하나요?", a: <>사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 것, 홈페이지를 만들고 고치고 공개하는 것은 무료예요. 사업계획서 문서 작성과 {formats} 내려받기는 사업 하나당 {won(PACKAGE_AMOUNT)} 결제 후 시작해요. 최종 금액과 제공 범위는 결제 화면에서 확인해 주세요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 제공 준비 중이며 현재 결제 제공 범위에 포함되지 않아요."}</>, links: [{ href: "/refund", label: "취소·환불 기준" }, { href: SAMPLE_PLAN, label: "예시 사업계획서" }] },
     { q: "완성한 내용을 그대로 제출해도 되나요?", a: "내용과 수치를 직접 확인한 뒤 사용해 주세요. 시장 조사나 전문가 검토를 대신하지 않으며, 지원사업 제출 적합성이나 사업 성공을 보장하지 않아요.", links: [{ href: "/ai-notice", label: "인공지능 이용 안내" }, { href: SAMPLE_PDF, label: "완성 예시 PDF", external: true }] },
-    { q: "홈페이지·사업자등록도 자동인가요?", a: <>사업계획서에 정리한 내용으로 홈페이지 초안을 자동 생성해요. 초안 미리보기는 무료이며, 편집·공개는 사업계획서와 함께 {won(BUNDLE_PRODUCT_AMOUNT)}(사업계획서를 이미 결제했다면 홈페이지만 {won(HOMEPAGE_PRODUCT_AMOUNT)}) 결제 후 이용해요. 사업자등록·세무·계약이 자동으로 완료되는 서비스는 아니에요.</>, links: [{ href: SAMPLE_HOMEPAGE, label: "예시 홈페이지" }, { href: SAMPLE_OPERATIONS, label: "예시 시작 준비" }] },
-    { q: "홈페이지 주소(도메인) 비용은 따로 있나요?", a: <>홈페이지는 추가 비용 없이 무료 주소로 공개돼요. 이미 가진 도메인을 연결하면 1년 {won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 1년 {won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(첫해 등록비 포함)이에요.</>, links: [{ href: "/terms", label: "이용약관" }] },
+    { q: "홈페이지·사업자등록도 자동인가요?", a: <>사업계획서에 정리한 내용으로 홈페이지 초안을 자동 생성해요. 만들기·고치기·공개는 무료이고, AI로 다시 채우기는 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지예요. 사업자등록·세무·계약이 자동으로 완료되는 서비스는 아니에요.</>, links: [{ href: SAMPLE_HOMEPAGE, label: "예시 홈페이지" }, { href: SAMPLE_OPERATIONS, label: "예시 시작 준비" }] },
+    { q: "홈페이지 주소(도메인) 비용은 따로 있나요?", a: <>홈페이지는 추가 비용 없이 무료 주소로 공개돼요. 이미 가진 도메인을 연결하면 1년 {won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 실제 첫해 등록비 {won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)}를 더해 1년 {won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}이에요.</>, links: [{ href: "/terms", label: "이용약관" }] },
   ];
 }
 
@@ -341,10 +341,10 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
               </a>
               <a className={styles.tile} href={SAMPLE_HOMEPAGE}>
                 <span className={styles.tileVisual}><img src="/home-media/showcase/pilates-homepage-tall-m.webp" width={780} height={4800} alt="" loading="lazy" decoding="async" /></span>
-                <span className={styles.tileFoot}><span className={styles.tileText}><span className={styles.tileLabel}>{BUNDLE_PRODUCT_NAME}</span><span className={styles.tileTitle}>{won(BUNDLE_PRODUCT_AMOUNT)}<br />따로 사면 {won(PACKAGE_AMOUNT + HOMEPAGE_PRODUCT_AMOUNT)}</span></span><span className={styles.tileArrow} aria-hidden="true"><ArrowUpRight size={24} strokeWidth={2} /></span></span>
+                <span className={styles.tileFoot}><span className={styles.tileText}><span className={styles.tileLabel}>홈페이지</span><span className={styles.tileTitle}>무료<br />AI 채우기 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번</span></span><span className={styles.tileArrow} aria-hidden="true"><ArrowUpRight size={24} strokeWidth={2} /></span></span>
               </a>
             </div>
-            <p className={styles.priceNote}>사업 하나당 · 부가세 포함. 홈페이지는 무료 주소로 공개돼요. 내 도메인 연결은 1년 {won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 {won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(첫해 등록비 포함)이에요.</p>
+            <p className={styles.priceNote}>사업 하나당 · 부가세 포함. 홈페이지는 무료 주소로 공개돼요. 내 도메인 연결은 1년 {won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 실제 첫해 등록비 {won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)}를 더해 {won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}이에요.</p>
             <div id="faq" className={styles.faq}>
               <div className={styles.faqHeader}><h2 className={styles.faqTitle}>자주 묻는 질문</h2><a className={styles.faqAll} href="/business-info">도움말 전체 보기<ChevronRight size={18} aria-hidden="true" /></a></div>
               <ul className={styles.faqList}>{faqs.map((faq, index) => <FaqItem key={faq.q} faq={faq} index={index} />)}</ul>

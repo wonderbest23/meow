@@ -6,6 +6,9 @@ import { hashIdentityToken, userProjectToken } from "../../../lib/identity-token
 import { containsUploadReference, issueUploadCleanupToken, readUploadCleanupToken } from "../../../lib/landing/upload-cleanup";
 import { isEditorPreviewAccount } from "../../../lib/landing/editor-preview";
 
+const PAID_DAILY_UPLOADS = 200;
+const UNPAID_DAILY_UPLOADS = 30;
+
 export const runtime = "nodejs";
 
 /*
@@ -44,15 +47,16 @@ export async function POST(req: Request) {
   if (!supabase) return NextResponse.json({ error: "storage_unavailable" }, { status: 503 });
 
   /*
-   * 홈페이지 편집은 결제 뒤에만 열린다 — 사진도 결제한 계정(또는 편집 미리보기 계정)만 올린다.
-   * 예전엔 로그인만 하면 누구나 공개 저장소에 10분에 40장씩 올릴 수 있어 무료 파일 보관소처럼 쓰일 수 있었다.
+   * 홈페이지는 무료다(2026-12-05) — 로그인한 손님은 누구나 사진을 올린다. 무료 파일 보관소처럼 쓰이지 않게
+   * 결제 기록이 없는 계정은 하루 UNPAID_DAILY_UPLOADS 장, 결제한 계정(또는 편집 미리보기 계정)은 하루 PAID_DAILY_UPLOADS 장까지.
    */
-  if (!isEditorPreviewAccount(user.email)) {
+  let paidAccount = isEditorPreviewAccount(user.email);
+  if (!paidAccount) {
     const paid = await supabase.from("payment_orders").select("order_id").eq("owner_id", user.id).eq("status", "done").limit(1);
     if (paid.error) return NextResponse.json({ error: "storage_unavailable", message: "잠시 후 다시 시도해 주세요." }, { status: 503 });
-    if (!paid.data?.length) return NextResponse.json({ error: "payment_required", message: "사진은 홈페이지를 연 뒤에 올릴 수 있어요." }, { status: 402 });
+    paidAccount = !!paid.data?.length;
   }
-  const daily = await enforceRateLimit("upload-image-day", req, { key: user.id, limit: 200, windowMs: 24 * 60 * 60_000, message: "오늘은 사진을 더 올릴 수 없어요. 내일 다시 시도해 주세요." });
+  const daily = await enforceRateLimit(paidAccount ? "upload-image-day" : "upload-image-day-free", req, { key: user.id, limit: paidAccount ? PAID_DAILY_UPLOADS : UNPAID_DAILY_UPLOADS, windowMs: 24 * 60 * 60_000, message: "오늘은 사진을 더 올릴 수 없어요. 내일 다시 시도해 주세요." });
   if (daily) return daily;
 
   const form = await req.formData().catch(() => null);

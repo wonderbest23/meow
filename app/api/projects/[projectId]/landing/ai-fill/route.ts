@@ -13,19 +13,18 @@ import { completeJson } from "../../../../../../lib/llm/complete";
 import { applyHomepageCopy, fitHomepageSalesMode, homepageFillPrompt, homepageKnownPrice, normalizeHomepageCopy, withKnownPrice } from "../../../../../../lib/landing/ai-fill";
 import { homepageSalesMode, specificIndustryLabel } from "../../../../../../lib/plan-builder/business-launch";
 import { applyContactMethod, DEFAULT_CONTACT } from "../../../../../../lib/landing/contact-method";
-import { countAiFills, recordAiFill } from "../../../../../../lib/landing/ai-fill-usage";
+import { countAiFillsToday, recordAiFill } from "../../../../../../lib/landing/ai-fill-usage";
+import { HOMEPAGE_AI_FILL_DAILY_LIMIT } from "../../../../../../lib/payments/domain";
 
 export const runtime = "nodejs";
 
 /*
  * 계획서로 홈페이지 채우기(AI) — 카드·이용 순서·마무리 문구와 업종 사진.
  *
- * 홈페이지를 처음 만들 때 한 번 자동으로 돌고, 결제한 사람은 '계획서로 다시 채우기'로
- * 두 번 더 쓸 수 있다(미리보기만 하는 사람은 처음 한 번). 실패한 호출은 세지 않는다.
+ * 홈페이지는 무료다(2026-12-05). 처음 만들 때 한 번 자동으로 돌고, '계획서로 다시 채우기'로 더 쓸 수 있다 —
+ * 손님 한 사람당 하루(한국 시간) HOMEPAGE_AI_FILL_DAILY_LIMIT 번까지(모든 사업 합쳐서). 실패한 호출은 세지 않는다.
  * 사장님이 고친 글·사진은 건드리지 않는다(applyHomepageCopy).
  */
-const FILLS_FOR_EDITORS = 3;
-const FILLS_FOR_PREVIEW = 1;
 const bodySchema = z.object({ expectedUpdatedAt: z.string().min(1).max(60) });
 
 export async function POST(request: Request, context: { params: Promise<{ projectId: string }> }) {
@@ -34,7 +33,7 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   const { projectId } = await context.params;
   const identity = await requireGuestIdentity();
   const reason = await checkLandingEditAccess(projectId, identity.hash, identity.userId, identity.email);
-  if (reason !== "ok" && reason !== "payment_required") {
+  if (reason !== "ok") {
     const { status, body } = landingEditErrorResponse(reason);
     return NextResponse.json(body, { status });
   }
@@ -52,11 +51,11 @@ export async function POST(request: Request, context: { params: Promise<{ projec
   const plan = (await loadPlanState(identity.hash)).plans.find((item) => item.id === planId);
   if (!plan) return NextResponse.json({ error: { code: "PLAN_NOT_FOUND", message: "계획서를 찾을 수 없어요." } }, { status: 404 });
 
-  const limit = reason === "ok" ? FILLS_FOR_EDITORS : FILLS_FOR_PREVIEW;
-  const used = await countAiFills(planId);
+  const limit = HOMEPAGE_AI_FILL_DAILY_LIMIT;
+  const used = await countAiFillsToday(identity.hash);
   if (used === null) return NextResponse.json({ error: { code: "AI_FILL_UNAVAILABLE", message: "지금은 AI 채우기를 쓸 수 없어요. 잠시 후 다시 시도해 주세요." } }, { status: 503 });
   if (used >= limit) {
-    return NextResponse.json({ error: { code: "AI_FILL_LIMIT", message: reason === "ok" ? `AI 채우기는 홈페이지마다 ${limit}번까지 쓸 수 있어요. 글은 에디터에서 직접 고칠 수 있어요.` : "미리보기에서는 AI 채우기를 한 번만 쓸 수 있어요. 결제하면 다시 채울 수 있어요." } }, { status: 429 });
+    return NextResponse.json({ error: { code: "AI_FILL_LIMIT", message: `AI 채우기는 하루 ${limit}번까지 쓸 수 있어요. 내일 다시 쓰거나, 글은 에디터에서 직접 고칠 수 있어요.` } }, { status: 429 });
   }
 
   const config = resolveLLMConfig(identity.hash, "anthropic");

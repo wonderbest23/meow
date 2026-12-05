@@ -7,32 +7,14 @@ import { findProjectIdByPlan } from "../../../../lib/project-repository";
 import { ensureProjectForPlan } from "../../../../lib/plan-builder/project-bridge";
 import { getLandingForProject, saveLandingDraft } from "../../../../lib/landing/repository";
 import { landingDraftFromPlan, planLandingReadiness } from "../../../../lib/landing/from-plan";
-import { paidHomepagePlanIds, HOMEPAGE_PRODUCT_AMOUNT } from "../../../../lib/payments/plan-orders";
-import { BUNDLE_PRODUCT_AMOUNT } from "../../../../lib/payments/domain";
-
-/*
- * 홈페이지를 열 때 보여 줄 가격 — 홈페이지 단독(19,000원)은 그 사업의 계획서를 결제한 분 전용이고,
- * 아니면 계획서와 묶음(59,000원)이다(2026-10-09). 예전엔 늘 단독 가격만 보여 줘, 누르면 다른 값이 나왔다.
- */
-async function offerFor(plan: { id: string; planType: string }) {
-  const access = await resolvePlanAccess(plan.planType, plan.id).catch(() => null);
-  const planPaid = !!access?.paid;
-  return { planPaid, price: planPaid ? HOMEPAGE_PRODUCT_AMOUNT : BUNDLE_PRODUCT_AMOUNT };
-}
-import { hasAdminSession } from "../../../../lib/support-chat/admin-auth";
-import { isEditorPreviewAccount } from "../../../../lib/landing/editor-preview";
 import { seedLandingSourceSnapshot } from "../../../../lib/landing/source-update";
 
 /*
- * 운영자는 결제 없이 편집기를 연다.
- *
- * 자기가 파는 물건이 제대로 만들어졌는지 보려고 149,000원을 결제할 수는 없다.
- * 그렇다고 결제 검사에 구멍을 내면 그 구멍으로 손님도 지나간다 — 이미 있는
- * 관리자 로그인(payments 범위, 비밀번호로 여는 쿠키)을 그대로 쓴다.
- * 관리자로 로그인하지 않은 사람에게는 아무것도 달라지지 않는다.
+ * 홈페이지 수정 · 공개는 무료다(2026-12-05 가격 개편) — 로그인한 주인이면 연다.
+ * 저장 · 공개 라우트도 같은 규칙(lib/landing/plan-entitlement.ts)을 다시 확인한다.
  */
-async function editableFor(planId: string, purchased: Set<string>, email: string | null) {
-  return purchased.has(planId) || isEditorPreviewAccount(email) || (await hasAdminSession("payments"));
+function editableFor(identity: { userId: string | null }) {
+  return !!identity.userId;
 }
 
 export const runtime = "nodejs";
@@ -43,10 +25,8 @@ export const runtime = "nodejs";
  * GET  — 이 플랜에 이미 만든 홈페이지가 있는지 확인한다.
  * POST — 계획서 답변으로 초안을 만든다(이미 있으면 그대로 돌려준다 — 편집한 내용을 덮지 않는다).
  *
- * 홈페이지는 계획서와 별개로 파는 상품이다.
- * 만들어 보여주는 것(미리보기)까지는 무료 — 자기 계획서가 홈페이지로 어떻게
- * 보이는지 확인하고 살지 정한다. 고치고 공개하는 것부터가 결제 대상이다.
- * 실제 차단은 이 라우트와 저장·공개 라우트가 하고, 화면은 이유만 알린다.
+ * 홈페이지는 무료다(2026-12-05) — 로그인한 주인이면 만들고 고치고 공개한다.
+ * 돈이 드는 AI 채우기만 하루 횟수로 묶는다(ai-fill 라우트, HOMEPAGE_AI_FILL_DAILY_LIMIT).
  */
 
 async function planFor(planId: string) {
@@ -67,9 +47,8 @@ export async function GET(request: Request) {
   if (!projectId) return NextResponse.json({ site: null, projectId: null });
 
   const site = await getLandingForProject(projectId, identity.hash);
-  const purchased = identity.userId ? await paidHomepagePlanIds(identity.userId) : new Set<string>();
   return NextResponse.json(
-    { site, projectId, editable: await editableFor(planId, purchased, identity.email), ...(await offerFor(plan)) },
+    { site, projectId, editable: editableFor(identity) },
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }
@@ -95,12 +74,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "login_required", message: "로그인 후 이용할 수 있어요." }, { status: 401 });
   }
 
-  /*
-   * 수정·공개 권한은 홈페이지 결제 여부로 갈린다.
-   * 미리보기만 하는 사람에게도 초안은 만들어 준다 — 사기 전에 봐야 살지 정한다.
-   */
-  const purchased = identity.userId ? await paidHomepagePlanIds(identity.userId) : new Set<string>();
-  const entitlement = { editable: await editableFor(plan.id, purchased, identity.email), planPaid: access.paid, price: access.paid ? HOMEPAGE_PRODUCT_AMOUNT : BUNDLE_PRODUCT_AMOUNT };
+  const entitlement = { editable: editableFor(identity), planPaid: access.paid };
 
   const linkedProjectId = await findProjectIdByPlan(plan.id, identity.hash);
   const existing = linkedProjectId ? await getLandingForProject(linkedProjectId, identity.hash) : null;
@@ -122,7 +96,7 @@ export async function POST(request: Request) {
 
   /*
    * 홈페이지 저장소는 프로젝트 단위다. 플랜당 하나의 그릇을 만들어 두고 재사용한다.
-   * 결제는 위에서 이미 확인했으므로 그릇 자체는 결제 완료 상태로 만든다.
+   * 홈페이지는 무료라 그릇 자체는 결제 완료 상태로 만든다(돈 드는 AI 라우트는 lib/project-ai-access.ts 가 계획서 결제를 따로 본다).
    */
   const projectId = await ensureProjectForPlan(plan, identity);
 

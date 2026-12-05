@@ -29,8 +29,8 @@ assert.deepEqual(readDomainRequest({ domain: "mybrand.kr" }), { domain: "mybrand
 assert.equal(readDomainRequest({ domain: "bad" }), null);
 assert.equal(readDomainRequest(null), null);
 
-// 상품: 79,000원 = 연결·호스팅 59,000원 + 첫해 등록비 20,000원
-assert.equal(productAmount("domain-purchase", ""), 79_000);
+// 상품: 도메인 구매 = 연결·호스팅 + 실제 첫해 등록비(2026-12-05 가격 개편: 9,900 + 20,000 = 29,900원)
+assert.equal(productAmount("domain-purchase", ""), 29_900);
 assert.equal(productName("domain-purchase"), DOMAIN_PURCHASE_PRODUCT_NAME);
 assert.equal(DOMAIN_PURCHASE_PRODUCT_AMOUNT - DOMAIN_PURCHASE_REGISTRATION_AMOUNT, DOMAIN_PRODUCT_AMOUNT);
 assert.equal(DOMAIN_PURCHASE_REGISTRATION_AMOUNT, 20_000);
@@ -65,7 +65,7 @@ assert.equal(summary.purchase?.domain, "mybrand.com", "만료돼도 어떤 주�
 
 // 약관·환불·개인정보에 새 상품이 보인다
 const text = (type: Parameters<typeof createLegalDocument>[0]) => JSON.stringify(createLegalDocument(type, defaultPlatformLegalSettings));
-assert.ok(text("terms").includes(DOMAIN_PURCHASE_PRODUCT_NAME) && text("terms").includes("79,000원"), "이용약관 상품·가격");
+assert.ok(text("terms").includes(DOMAIN_PURCHASE_PRODUCT_NAME) && text("terms").includes("29,900원"), "이용약관 상품·가격");
 assert.ok(text("terms").includes("이용자 명의"), "등록 명의");
 assert.ok(text("refund").includes("20,000원"), "등록 후 등록비는 환불 제외");
 assert.ok(text("privacy").includes("도메인 등록기관"), "등록기관 제공");

@@ -3,16 +3,16 @@ import type { PlanProduct } from "./plan-orders";
 /*
  * 앱(아이폰·안드로이드) 인앱결제 상품.
  *
- * 앱스토어·구글 플레이 규칙: 앱 안에서 파는 디지털 상품(계획서 작성·홈페이지)은 스토어 결제로만 받는다.
- * 다시 생성 10회(oneulstart.regen10)는 2026-11-30 판매를 마쳤다 — 여기서 빼서 앱 결제 시작 · 완료가 받지 않는다(App Store Connect 판매 중지는 대표가 한다).
+ * 앱스토어·구글 플레이 규칙: 앱 안에서 파는 디지털 상품(계획서 작성)은 스토어 결제로만 받는다.
+ * 다시 생성 10회(oneulstart.regen10)는 2026-11-30, 묶음(oneulstart.bundle) · 홈페이지(oneulstart.homepage)는 2026-12-05(홈페이지 무료) 판매를 마쳤다 —
+ * 여기서 빼서 앱 결제 시작 · 완료가 받지 않는다(App Store Connect · Play Console 판매 중지와 가격 변경은 대표가 한다).
+ * 스토어 가격은 코드가 바꾸지 않는다 — 주문에는 PACKAGE_AMOUNT 가 적히므로 스토어 가격을 같은 값으로 맞춰야 한다.
  * 상품 ID는 App Store Connect·Play Console에 같은 이름으로 등록한다(한 번 쓰면 바꿀 수 없다).
  * 모두 '소모성' 상품이다 — 사업(계획서)마다 새로 사기 때문이다(비소모성은 계정당 한 번만 살 수 있다).
  * 도메인 연결·구매는 앱에서 팔지 않는다(웹에서만).
  */
 export const IAP_PRODUCT_IDS = {
   plan: "oneulstart.plan",
-  bundle: "oneulstart.bundle",
-  homepage: "oneulstart.homepage",
 } as const satisfies Partial<Record<PlanProduct, string>>;
 
 export type IapProduct = keyof typeof IAP_PRODUCT_IDS;
@@ -29,7 +29,7 @@ export function iapProductFromStoreId(storeId: string): IapProduct | null {
 }
 
 /** 판매를 마친 앱 상품 — 예전에 산 주문의 스토어 알림(환불 등)을 읽을 때만 쓴다. 새 결제는 받지 않는다 */
-const RETIRED_IAP_PRODUCT_IDS = { regen: "oneulstart.regen10" } as const satisfies Partial<Record<PlanProduct, string>>;
+const RETIRED_IAP_PRODUCT_IDS = { regen: "oneulstart.regen10", bundle: "oneulstart.bundle", homepage: "oneulstart.homepage" } as const satisfies Partial<Record<PlanProduct, string>>;
 
 /** 스토어 알림의 상품 ID → 주문 상품(판매를 마친 예전 상품 포함) */
 export function orderProductFromStoreId(storeId: string): PlanProduct | null {
