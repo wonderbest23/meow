@@ -91,9 +91,9 @@ export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 �
  */
 export type NetGuard = { guard: boolean };
 /** 승인한 제출 하나의 모양 — 신청서(button.form)가 가는 곳 · 방법 · 모든 칸 이름–값(숨은 칸 포함). 승인 카드를 열 때와 누르기 직전이 같아야 하고, 나가는 요청도 이것과 같아야만 보낸다 */
-export type SubmitSpec = { method: string; action: string; enctype: string; form: number; entries: Array<[string, string]> };
+export type SubmitSpec = { method: string; action: string; enctype: string; form: number; entries: Array<[string, string]>; /** 칸마다 종류(text · hidden · select · checkbox …) — 손님 차례 판단(보내는 값) */ kinds?: string[]; /** accept-charset — UTF-8 이 아니면 본문을 맞춰 볼 수 없다 */ charset?: string };
 /** 그물을 거는 방법 — values: 화면에 채운 손님 값(이것이 든 요청은 붙잡는다) · allow: 승인한 제출 하나(같은 요청 한 번만 보낸다) · trust: 손님이 맡긴 일(금고 로그인 · 본인확인 [인증 요청]) */
-export type NetMode = { values?: readonly string[]; allow?: SubmitSpec | null; trust?: boolean; /** 엔진이 이 걸음에 넣는 글 — 넣는 동안 앞부분이 나가는 것도 붙잡는다 */ typing?: string; /** 승인한 제출을 누르는 걸음 — 그 제출 말고는 값이 없어도 GET 아닌 것은 모두 붙잡는다 */ strict?: boolean };
+export type NetMode = { values?: readonly string[]; allow?: SubmitSpec | null; trust?: boolean; /** 엔진이 이 걸음에 넣는 글 — 넣는 동안 앞부분이 나가는 것도 붙잡는다 */ typing?: string; /** 승인한 제출을 누르는 걸음 — 그 제출 말고는 값이 없어도 GET 아닌 것은 모두 붙잡는다 */ strict?: boolean; /** 모두 막기 — allow 하나 말고는 GET · 새 창까지 모두(승인한 순간 값을 넣고 누르는 사이 · 손님이 아직 만지지 않은 넘겨받기) */ deny?: boolean; /** 칸 하나짜리 검색 칸에 넣는 글 — 값이 든 문서로 보지 않는다 */ search?: boolean; /** 금고 값을 넣는 걸음 — 값이 든 문서로 보지 않는다(로그인은 그 사이트 일, 다른 사이트로는 끊는다) */ secret?: boolean };
 /** 그물을 건 뒤 본 것 — held: 붙잡아 보내지 않은 것(엔진이 누른 것 때문) · allowed: 승인한 제출로 보낸 것 */
 export type NetSeen = { held: number; allowed: number; first?: string; /** 붙잡은 것 가운데 동의 표시(agree · consent · 동의 …)가 실린 것이 있다 — 동의 카드로 */ consent?: boolean };
 /**
@@ -153,6 +153,8 @@ export interface BrowserDriver {
   netSeen?(): Promise<NetSeen>;
   /** (있으면) 그 자리 버튼이 보낼 제출의 모양(SubmitSpec) — 신청서 버튼이 아니면 null */
   submitSpec?(x: number, y: number): Promise<SubmitSpec | null>;
+  /** 승인한 순간에만 값을 화면에 넣는다 — 그 자리 · 그 이름의 글 칸. 하나라도 못 넣으면 false. 이것이 있는 드라이버에서는 엔진이 승인 전에 손님 값을 화면에 넣지 않는다(runner.ts 맡아 둔 값) */
+  fillFields?(fields: ReadonlyArray<{ x: number; y: number; name: string; value: string }>): Promise<boolean>;
   reveal?(handle: string): Promise<boolean>;
   /** (있으면) 손잡이가 가리키는 칸을 입력 자리로 삼기 — 다른 것에 가려져 누를 수 없는 칸에 쓴다(값은 넣지 않는다) */
   focus?(handle: string): Promise<boolean>;

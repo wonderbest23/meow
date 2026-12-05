@@ -8,7 +8,7 @@ import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
 import type { RequestKind } from "./requests";
 import { TEXT_CAP } from "./read-script";
 import { withEul } from "../../josa";
-import type { AgentAction, HumanReason, Observation, ScreenElement, ScreenScan, SealedRefView } from "./types";
+import type { AgentAction, HumanReason, Observation, ScreenElement, ScreenScan, SealedRefView, SubmitSpec } from "./types";
 
 /*
  * 안전 규칙 — 두뇌가 무엇이든(대본 · Claude), 일이 무엇이든(작업 설명서가 있든 없든) 한 걸음마다 이 검사를 지나야 브라우저에 닿는다.
@@ -274,6 +274,35 @@ const MONEYLIKE_FIELD = /포인트|point|캐시|cash|상품권|gift|코인|coin|
 const SIGN_HEAD = /서명|전자\s*계약|계약서|signature|e-?sign|sign\s*here/i;
 /** 사람 · 계정 · 전화 · 받는 쪽을 가리키는 칸(받는 BJ · 받는 친구 · 양도받을 회원 · To · 휴대폰 번호 · 계좌) — 숫자 칸과 함께면 무엇을 누구에게 보내는 화면 */
 const PERSON_FIELD = /받는|받을|받으실|수신|친구|회원|양도|선물|대상|BJ|크리에이터|recipient|receiver|payee|beneficiary|friend|member|\bto\b|phone|mobile|휴대\s*폰|핸드폰|전화|계좌|account/i;
+/** 보내는 값으로 본 돈 — 이름이 금액 · 가격 · 포인트 · 레벨 같고 숫자가 든 칸 */
+const AMOUNT_NAME = /amount|amt|price|money|point|pts|cash|coin|credit|gift|charge|pay|fee|cost|total|sum|qty|quantity|count|lv|level|won|krw|usd|금액|가격|포인트|캐시|코인|충전|결제|송금|선물|수량|개수|별풍선|마일/i;
+/** 화폐 표시가 든 값 */
+const CURRENCY = /[₩$€£¥]|\d\s*원|KRW|USD|EUR|JPY|달러|만\s*원/i;
+/** 보안 토큰(숨은 칸) — 카드에 줄로 싣지 않는다 */
+export const TOKEN_FIELD = /csrf|xsrf|_token|token$|authenticity|nonce|__requestverification|__viewstate|__eventvalidation/i;
+/** 보안 토큰 칸인가 — 이름이 토큰 같고 값도 토큰 같을 때만(16자 넘고 숫자만이 아님). 이름만 토큰인 금액 칸(csrf_token=50000)은 카드에 싣는다 */
+export const tokenEntry = (name: string, value: string) => TOKEN_FIELD.test(name) && value.length >= 16 && !/^[\d,.\s]+$/.test(value);
+
+/**
+ * 손님 차례인가 — 화면에 그린 것이 아니라 실제로 보낼 이름–값으로 정한다(8차 대조 C: CSS ::before · svg · canvas · 닫힌 shadow 에만 쓴 결제 글).
+ *   숫자 든 금액 이름 칸 · 화폐 표시가 든 값 · 숫자만 고른 칸(select) · 사람 · 받는 쪽 칸 + 숫자 칸 이면 손님이 누른다
+ */
+export function customerSends(spec: SubmitSpec | null | undefined, labels: Readonly<Record<string, string>> = {}): string | null {
+  if (!spec) return null;
+  const kinds = spec.kinds ?? [];
+  const numeric = (value: string) => /^[\d,.\s]+$/.test(value.trim()) && /\d/.test(value);
+  // 칸 이름과 화면 이름표를 함께 본다(name="m" 이고 이름표만 '후원 금액' — 9차 변형)
+  const rows = spec.entries.map(([name, value], at) => ({ name: `${name} ${labels[name] ?? ""}`.trim(), value, kind: kinds[at] ?? "" })).filter((row) => row.kind !== "submit");
+  if (rows.some((row) => AMOUNT_NAME.test(row.name) && /\d/.test(row.value))) return "금액 · 포인트 · 수량 같은 숫자를 보내는 제출이에요";
+  if (rows.some((row) => CURRENCY.test(row.value))) return "돈 표시가 든 값을 보내는 제출이에요";
+  if (rows.some((row) => row.kind === "select" && numeric(row.value))) return "숫자 값을 고른 칸을 보내는 제출이에요";
+  // 고른 동그라미 · 네모의 값이 세 자리 넘는 숫자(금액 고르기)
+  if (rows.some((row) => (row.kind === "radio" || row.kind === "checkbox") && numeric(row.value) && row.value.replace(/\D/g, "").length >= 3)) return "숫자 값을 고른 칸을 보내는 제출이에요";
+  const person = rows.filter((row) => !numeric(row.value) && (RECIPIENT_FIELD.test(row.name) || PERSON_FIELD.test(row.name) || /nick|nickname|닉네임|아이디|user|id$|name$/i.test(row.name)));
+  const number = rows.filter((row) => numeric(row.value) && row.value.replace(/\D/g, "").length < 9 && row.kind !== "hidden");
+  if (person.length && number.length) return "누구에게 숫자 값을 보내는 제출이에요";
+  return null;
+}
 /** 제출하면 의무가 생기는 화면 — 체결 · 갈음 · 약정 · 계약 · 서명(본문 어디든) */
 const OBLIGATION_TEXT = /체결|갈음|약정|계약(서|이|을|에|\s*내용)|서명(한|으로|하|란)|전자\s*서명|signature|e-?sign|binding agreement/i;
 /**
@@ -314,7 +343,7 @@ export function screenSafe(observation: Pick<Observation, "text" | "elements" | 
  *   (a) classifyPress 가 press (b)(c) screenSafe (d) 카드가 숨긴 칸이 없다: 채운 칸 수(브라우저 안 지문) = 카드 줄 수 · 줄이 다 차지 않았다 · 40자 넘는(카드에서 잘리는) 값이 없다 · 카드 값 = 지금 화면 값
  *   (e) 지문이 온전하다(지문을 만들 수 없는 드라이버 · 읽지 못한 틀이 있으면 아니다)
  */
-export function approvedPressGate(input: { el: ScreenElement | null | undefined; reason: HumanReason; url: string; elements: readonly ScreenElement[] | undefined; text: string; print: string; pairs: readonly ApprovalPair[] } & ScreenScan): { ok: boolean; why: string } {
+export function approvedPressGate(input: { el: ScreenElement | null | undefined; reason: HumanReason; url: string; elements: readonly ScreenElement[] | undefined; text: string; print: string; pairs: readonly ApprovalPair[]; /** 맡아 둔 값(승인한 순간에 넣을 값)이 든 빈 칸 수 — 지문은 화면의 빈 칸을 센다 */ staged?: number } & ScreenScan): { ok: boolean; why: string } {
   const { el, reason, url, elements, text, print, pairs } = input;
   if (approvedPressTier(el, reason, url, input.heads) !== "press") return { ok: false, why: "이 버튼은 손님이 직접 눌러요" };
   const screen = screenSafe({ text, elements: elements ? [...elements] : [], scan: input.scan, scanCut: input.scanCut, heads: input.heads, pad: input.pad }, el);
@@ -324,7 +353,7 @@ export function approvedPressGate(input: { el: ScreenElement | null | undefined;
   if ((elements ?? []).some((item) => isField(item) && (item.value ?? "").length > 40)) return { ok: false, why: "카드에 다 보이지 않는 긴 값이 있어요" };
   const shape = parsePrint(print);
   if (!shape.complete) return { ok: false, why: "모든 칸을 확인하지 못했어요" };
-  if (shape.filled !== pairs.length || pairs.length >= APPROVAL_MAX_PAIRS) return { ok: false, why: "승인 카드에 보이지 않은 칸이 있어요" };
+  if (shape.filled + (input.staged ?? 0) !== pairs.length || pairs.length >= APPROVAL_MAX_PAIRS) return { ok: false, why: "승인 카드에 보이지 않은 칸이 있어요" };
   return { ok: true, why: "" };
 }
 

@@ -108,6 +108,12 @@ export class LocalChromeDriver implements BrowserDriver {
     page.on("request", (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame() && request.method() !== "GET") this.posts++; });
     // 웹소켓은 요청 가로채기(Fetch)가 보지 못한다 — 엔진의 브라우저에서는 문서가 시작될 때 모든 틀 · 새 창에서 웹소켓을 끈다(바꾸거나 지울 수 없게). 일꾼 안은 lockTargets
     void page.evaluateOnNewDocument(WS_LOCK).catch(() => {});
+    // 값이 든 문서가 사라지는 때 — 맨 위 틀에 새 문서가 들어선 순간(Page.frameNavigated, 같은 문서 안 pushState 는 이 사건이 아니다) · 창이 닫힌 순간. 그때까지 '값이 든 문서' 막기가 선다
+    void page.createCDPSession().then(async (client) => {
+      client.on("Page.frameNavigated", (event: { frame: { parentId?: string } }) => { if (!event.frame.parentId && this.filledPage === page) { this.net.filled = false; this.filledPage = null; } });
+      await client.send("Page.enable");
+    }).catch(() => {});
+    page.once("close", () => { if (this.filledPage === page) { this.net.filled = false; this.filledPage = null; } });
     // 닫힌 shadow DOM 을 지켜본다(화면 읽기가 안의 글을 못 읽는 것을 안다) — 페이지 DOM 은 바꾸지 않고 창 안 WeakSet 에만 적는다
     void page.evaluateOnNewDocument(`(() => { const key = Symbol.for("oneul.closedShadow"); if (window[key]) return; const seen = new WeakSet(); Object.defineProperty(window, key, { value: seen }); const own = Element.prototype.attachShadow; Element.prototype.attachShadow = function (init) { const root = own.call(this, init); if (init && init.mode === "closed") seen.add(this); return root; }; })()`).catch(() => {});
   }
@@ -120,11 +126,17 @@ export class LocalChromeDriver implements BrowserDriver {
    * trust 는 금고 로그인 버튼 · 본인확인 걸음 하나에만(엔진이 다음 걸음에 다시 건다)
    */
   private fetchSession: CDPSession | null = null;
-  private net = { values: new Set<string>(), typing: [] as string[], strict: false, allow: null as SubmitSpec | null, trust: false, human: false, held: [] as string[], allowed: 0, consent: false };
+  /**
+   * 값이 든 문서(9차 설계) — 엔진이 화면에 글을 넣은 그 창. 그 창의 맨 위 틀에 새 문서가 들어서기 전까지는 브라우저 전체에서 승인한 요청 하나 · 엔진이 연 주소(와 그 옮김) 말고 아무것도 나가지 않는다.
+   * 값을 찾지 않는다(인코딩 · 머리글 · 쿠키 · 리퍼러 · 글자 하나씩 · 새 창 · 일꾼 모두 같은 규칙). 칸 하나짜리 검색 칸에 넣는 글(search)은 아니다
+   */
+  private filledPage: Page | null = null;
+  private markFilled() { this.net.filled = true; this.net.tainted = true; this.filledPage = this.page; }
+  private net = { values: new Set<string>(), typing: [] as string[], strict: false, deny: false, tainted: false, filled: false, search: false, secret: false, go: "", chain: new Set<string>(), allow: null as SubmitSpec | null, trust: false, human: false, held: [] as string[], allowed: 0, consent: false };
   private async gateRequests() {
     const session = await this.browser!.target().createCDPSession();
     this.fetchSession = session;
-    type Paused = { requestId: string; resourceType: string; request: { url: string; method: string; postData?: string; postDataEntries?: Array<{ bytes?: string }>; headers: Record<string, string> } };
+    type Paused = { requestId: string; resourceType: string; frameId?: string; networkId?: string; redirectedRequestId?: string; request: { url: string; method: string; postData?: string; postDataEntries?: Array<{ bytes?: string }>; headers: Record<string, string> } };
     session.on("Fetch.requestPaused", (event: Paused) => {
       void this.decide(event).then((verdict) => {
         if (verdict === "go") return session.send("Fetch.continueRequest", { requestId: event.requestId });
@@ -161,8 +173,13 @@ export class LocalChromeDriver implements BrowserDriver {
             if (type === "worker" || type === "shared_worker" || type === "service_worker") {
               const locked = await child.send("Runtime.evaluate", { expression: WORKER_LOCK, returnByValue: true }) as { result?: { value?: unknown } };
               if (locked.result?.value !== true) throw new Error("일꾼을 잠그지 못했어요");
-            } else if (type === "iframe") await child.send("Page.addScriptToEvaluateOnNewDocument", { source: WS_LOCK, runImmediately: true });
-            else if (type !== "tab" && type !== "page" && type !== "browser_ui") throw new Error(`모르는 대상 ${type}`);
+            } else if (type === "iframe" || type === "page") {
+              // 승인한 순간(모두 막기)에 새 창 · 탭이 생기면 돌리지 않는다
+              if (type === "page" && this.net.deny) throw new Error("모두 막는 중");
+              // 새 창의 첫 문서도 스크립트가 돌기 전에 잠근다(window.open · target=_blank 로 연 탭 — puppeteer 의 문서 시작 스크립트보다 먼저)
+              await child.send("Page.addScriptToEvaluateOnNewDocument", { source: WS_LOCK, runImmediately: true });
+            } else if (type === "tab") { if (this.net.deny) throw new Error("모두 막는 중"); }
+            else if (type !== "browser_ui") throw new Error(`모르는 대상 ${type}`);
             if (type !== "browser_ui") await watch(child, type);
             await child.send("Runtime.runIfWaitingForDebugger");
           } catch { await kill(targetId); }
@@ -179,17 +196,50 @@ export class LocalChromeDriver implements BrowserDriver {
   }
 
   /** 요청 하나 — go 보낸다 · block 끊는다(주소 규칙) · hold 붙잡고 엔진에 알린다 · quiet 조용히 끊는다 */
-  private async decide(event: { resourceType: string; request: { url: string; method: string; postData?: string; postDataEntries?: Array<{ bytes?: string }>; headers: Record<string, string> } }): Promise<"go" | "block" | "hold" | "quiet"> {
+  private async decide(event: { requestId?: string; resourceType: string; frameId?: string; networkId?: string; redirectedRequestId?: string; request: { url: string; method: string; postData?: string; postDataEntries?: Array<{ bytes?: string }>; headers: Record<string, string> } }): Promise<"go" | "block" | "hold" | "quiet"> {
     const { url, method } = event.request;
     if (event.resourceType === "Document" && url !== "about:blank" && this.opts.allowRequest) {
       const ok = await Promise.resolve().then(() => this.opts.allowRequest!(url)).catch(() => false);
       if (!ok) return "block";
     }
     const net = this.net;
-    if (net.trust || net.human) return "go";
+    if (net.human) return "go";
+    // 네트워크로 나가지 않는 주소(blob: · data:)는 그대로
+    if (/^(blob|data):/i.test(url)) return "go";
     const verb = method.toUpperCase();
     const body = event.request.postData ?? (event.request.postDataEntries ?? []).map((part) => Buffer.from(part.bytes ?? "", "base64").toString("utf8")).join("");
-    if (net.allow && sameSubmit(net.allow, url, verb, event.request.headers, body)) { net.allowed++; net.allow = null; return "go"; }
+    let first = false;
+    try { const host = siteName(this.page.url()), to = siteName(url); first = Boolean(host) && (to === host || to.endsWith(`.${host}`) || host.endsWith(`.${to}`)); } catch { first = false; }
+    // 맨 위 틀의 문서 이동인가 — 승인한 제출 · 엔진이 연 주소는 이것만(숨은 틀 · 새 탭으로 보내는 신청서는 값이 든 문서를 남긴다)
+    // 보낸 맨 위 문서 요청의 표 — 옮김(3xx)이 이어 붙는다(Fetch 의 요청 번호 · 네트워크 번호)
+    const pass = () => { for (const id of [event.requestId, event.networkId]) if (id) net.chain.add(id); };
+    let top = false;
+    try { top = event.resourceType === "Document" && event.frameId === (this.page.mainFrame() as unknown as { _id: string })._id; } catch { top = false; }
+    // 옮김(3xx) — 앞서 보낸 맨 위 문서 요청이 옮겨 가는 GET(본문 없음)만 이어서 보낸다. 307 · 308 다시 보내기(본문 · POST)는 아니다
+    const chained = (event.redirectedRequestId && net.chain.has(event.redirectedRequestId)) || (event.networkId && net.chain.has(event.networkId) && event.requestId && !net.chain.has(event.requestId));
+    if (chained) {
+      if (top && verb === "GET" && !body) { pass(); return "go"; }
+      return this.hold(verb, url, false);
+    }
+    // 승인한 그 제출 하나 — 맨 위 문서 이동(신청서 보내기)이고 방법 · 주소 · 본문 글자 하나까지 · 머리글이 승인한 그대로일 때 한 번.
+    // 지나가도 값이 든 문서는 새 문서가 들어설 때까지 막힌다(filled) — 그 사이 남은 문서가 보내는 것은 붙잡는다
+    if (net.allow && top && plainHeaders(event.request.headers) && sameSubmit(net.allow, url, verb, event.request.headers, body)) { net.allowed++; net.allow = null; net.deny = false; pass(); return "go"; }
+    // 승인한 순간(값을 넣고 누르는 사이) · 손님이 아직 만지지 않은 넘겨받기 — 그 하나 말고는 GET 까지 모두 붙잡는다
+    if (net.deny) return this.hold(verb, url, false);
+    if (net.filled) {
+      // 엔진이 연 주소(navigate) — 값이 든 문서는 그 이동으로 사라진다
+      if (top && verb === "GET" && !body && net.go && (url === net.go || url.replace(/#.*$/, "") === net.go.replace(/#.*$/, ""))) { net.go = ""; pass(); return "go"; }
+      // 금고 로그인 · 본인확인 걸음 — 손님이 맡긴 일이라 그 사이트로는 보낸다(다른 사이트는 아니다)
+      if (net.trust && first) return "go";
+      // 값이 든 문서가 살아 있다 — 무엇이든(GET · 그림 · 비컨 · 다른 창 · 일꾼) 붙잡는다
+      return this.hold(verb, url, false);
+    }
+    // 값을 넣은 뒤 다른 사이트로 — 물음표 · 본문 · 쿠키가 실렸거나 스크립트 · 꾸밈 · 글꼴 말고(그림 · fetch · 비컨 …)는 값을 찾지 않고 끊는다(저장소에 남긴 값을 경로에 실어 보내는 길)
+    const cookie = Object.keys(event.request.headers).some((name) => name.toLowerCase() === "cookie");
+    const query = /\?./.test(url.replace(/#.*$/, ""));
+    if (net.tainted && !first && (verb !== "GET" || Boolean(body) || query || cookie || !(event.resourceType === "Document" || STATIC_KIND.has(event.resourceType)))) return "quiet";
+    // 금고 로그인 · 본인확인 걸음 — 손님이 맡긴 일이라 그 사이트로는 보낸다(다른 사이트는 위에서 끊었다)
+    if (net.trust && first) return "go";
     // 본문을 못 읽었다 · 손님 값(그대로 · 나눠서 · base64 · 숫자만 · 경로)이 실렸다 · 동의 표시가 실렸다 — 어느 방법이든 붙잡는다
     const unread = !event.request.postData && Boolean(event.request.postDataEntries?.length) && body === "";
     const consent = consentFlag(url, body);
@@ -199,8 +249,6 @@ export class LocalChromeDriver implements BrowserDriver {
     if (event.resourceType === "Document" || net.strict) return this.hold(verb, url, false);
     // 손님 값 · 동의가 없는 읽기(목록 더 불러오기 · 같은 사이트 fetch)는 보낸다. 비컨 · 다른 사이트로 가는 것은 조용히 끊는다(통계 · 광고)
     if (event.resourceType === "Ping") return "quiet";
-    let first = false;
-    try { const host = siteName(this.page.url()), to = siteName(url); first = Boolean(host) && (to === host || to.endsWith(`.${host}`) || host.endsWith(`.${to}`)); } catch { first = false; }
     return first ? "go" : "quiet";
   }
   private hold(verb: string, url: string, consent: boolean): "hold" { let path = ""; try { path = new URL(url).pathname.slice(0, 60); } catch { /* 모름 */ } this.net.held.push(`${verb} ${path}`); if (consent) this.net.consent = true; return "hold"; }
@@ -213,7 +261,8 @@ export class LocalChromeDriver implements BrowserDriver {
     for (const value of mode?.values ?? []) { const v = value.trim(); if (v.length >= 2) this.net.values.add(v); }
     // 엔진이 글을 넣는 걸음 — 넣는 동안 글자마다 나가는 것(input 사건)도 붙잡도록 앞부분 모두를(한글은 한 글자부터 · 영문 · 숫자는 세 글자부터 — 짧은 영문은 아무 주소에나 들어 있다)
     const typing = mode?.typing ? [...mode.typing].map((_, at, all) => all.slice(0, at + 1).join("")).filter((part) => part.trim().length >= 3 || /[^\x00-\x7f]/.test(part.trim())) : [];
-    this.net = { ...this.net, typing, strict: mode?.strict === true, allow: mode?.allow ?? null, trust: mode?.trust === true, human: false, held: [], allowed: 0, consent: false };
+    // tainted 는 일 내내 — 엔진이 화면에 값을 넣은 뒤(승인한 순간 · 금고 로그인 · 본인확인 · 칸 하나 검색)부터 다른 사이트로 가는 물음표 · 본문 · 쿠키 실은 요청은 모두 끊는다(값 찾기 없이)
+    this.net = { ...this.net, typing, search: mode?.search === true, secret: mode?.secret === true, chain: new Set<string>(), strict: mode?.strict === true || mode?.deny === true, deny: mode?.deny === true, tainted: this.net.tainted || mode?.trust === true, allow: mode?.allow ?? null, trust: mode?.trust === true, human: false, held: [], allowed: 0, consent: false };
   }
   async netSeen(): Promise<NetSeen> { await sleep(60); return { held: this.net.held.length, allowed: this.net.allowed, ...(this.net.held[0] ? { first: this.net.held[0] } : {}), ...(this.net.consent ? { consent: true } : {}) }; }
   /** 그 자리 버튼이 보낼 제출의 모양 — 맨 위 문서에서만(틀 안 버튼이면 null — 엔진은 누르지 않는다) */
@@ -253,6 +302,7 @@ export class LocalChromeDriver implements BrowserDriver {
   lastStatus: number | null = null;
   async goto(url: string) {
     // 주소 규칙이 끊은 이동(리다이렉트가 내부 주소로 감)은 오류가 아니다 — 빈 화면에 남고, 엔진이 '막혔다'고 두뇌에게 알린다
+    try { this.net.go = new URL(url).href; } catch { this.net.go = url; }
     try { const response = await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); this.lastStatus = response?.status() ?? null; }
     catch (error) { if (!this.opts.allowRequest || !/ERR_BLOCKED_BY_CLIENT/.test(String(error))) throw error; this.lastStatus = null; this.blockedGoto = url; }
     await this.settle();
@@ -270,10 +320,36 @@ export class LocalChromeDriver implements BrowserDriver {
   async type(text: string) {
     if (/[\u0000-\u0009\u000b-\u001f\u007f]/.test(text)) throw new Error("control");
     if (text.includes("\n") && !await tryEval(() => this.page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return Boolean(el && (el.tagName === "TEXTAREA" || el.isContentEditable)); }), false)) throw new Error("newline");
+    // 엔진이 화면에 글을 넣는다 — 이 문서가 사라질 때까지 '값이 든 문서'.
+    // 아닌 것: 칸 하나짜리 검색 칸(search) · 금고 값(secret) · 본인확인(trust) — 손님이 맡긴 그 사이트 일이고, 다른 사이트로는 tainted 가 끊는다
+    if (this.net.search || this.net.secret || this.net.trust) this.net.tainted = this.net.tainted || !this.net.search; else this.markFilled();
     await this.page.keyboard.type(text);
   }
+  /**
+   * 승인한 순간에만 값을 화면에 넣는다(8차 대조 — 승인 전에는 손님 값이 화면에 없다). 그 자리의 칸이 같은 이름의 글 칸일 때 값을 넣고 input · change 를 준다.
+   * 하나라도 다르면 false(엔진은 누르지 않는다). 그물은 부르는 쪽이 먼저 '모두 막기'로 건다
+   */
+  async fillFields(fields: ReadonlyArray<{ x: number; y: number; name: string; value: string }>): Promise<boolean> {
+    this.markFilled();
+    for (const field of fields) {
+      const ok = await tryEval(() => this.page.evaluate((px: number, py: number, name: string, value: string) => {
+        let el = document.elementFromPoint(px, py) as HTMLElement | null;
+        if (el && el.tagName === "LABEL") el = (el as HTMLLabelElement).control as HTMLElement | null;
+        if (!el || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || (el.getAttribute("name") ?? "") !== name || el.disabled || el.readOnly) return false;
+        const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+        return el.value === value;
+      }, field.x, field.y, field.name, field.value), false);
+      if (!ok) return false;
+    }
+    return true;
+  }
   /** 키 — '\r' · '\n' 은 Enter 와 같다(안전 검사도 Enter 로 본다) */
-  async key(key: string) { await this.page.keyboard.press((/^[\r\n]+$/.test(key) ? "Enter" : key) as KeyInput); await this.settle(); }
+  async key(key: string) {
+    // 글자 하나를 누르는 키도 글을 넣는 것이다(9차 변형 — type 대신 키 하나씩)
+    if ([...key].length === 1 && !/[\u0000-\u001f\u007f]/.test(key) && !this.net.search && !this.net.secret && !this.net.trust) this.markFilled();
+    await this.page.keyboard.press((/^[\r\n]+$/.test(key) ? "Enter" : key) as KeyInput); await this.settle(); }
   async scroll(dy: number) { await this.page.mouse.wheel({ deltaY: dy }); await sleep(150); }
   /** 고르는 칸 — 맥 크롬은 선택지 목록을 화면 밖 창으로 띄워 그림에 나오지 않고 키로도 바뀌지 않는다. 사람이 고른 것과 같게 값과 바뀜 알림(input · change)을 준다 */
   async select(x: number, y: number, option: string) {
@@ -436,7 +512,7 @@ export class LocalChromeDriver implements BrowserDriver {
   }
 
   async close() {
-    const browser = this.browser; this.browser = null; this.pages = []; this.cast = null; this.lastFrame = null; this.fetchSession = null; this.net = { values: new Set<string>(), typing: [], strict: false, allow: null, trust: false, human: false, held: [], allowed: 0, consent: false };
+    const browser = this.browser; this.browser = null; this.pages = []; this.cast = null; this.lastFrame = null; this.fetchSession = null; this.net = { values: new Set<string>(), typing: [], strict: false, deny: false, tainted: false, filled: false, search: false, secret: false, go: "", chain: new Set<string>(), allow: null, trust: false, human: false, held: [], allowed: 0, consent: false }; this.filledPage = null;
     if (!browser) return;
     // 닫기가 5초 안에 끝나지 않으면 프로세스를 바로 끝낸다 — 크롬이 남아 메모리를 잡고 있지 않게
     const child = browser.process();
@@ -450,28 +526,39 @@ export class LocalChromeDriver implements BrowserDriver {
 /** 나가는 요청이 승인한 제출(SubmitSpec)과 같은가 — 방법 · 주소(통째) · 모든 이름–값(차례까지). 본문을 못 읽으면 아니다 */
 export function sameSubmit(spec: SubmitSpec, url: string, verb: string, headers: Record<string, string>, body: string): boolean {
   if (spec.method.toUpperCase() !== verb) return false;
-  // GET 신청서 — 가는 주소 = 신청서 주소(물음표 뒤는 버린다) + 모든 이름–값
+  // 파일 칸이 있는 제출은 본문을 미리 알 수 없다 — 맞춰 보지 않는다(손님 차례)
+  if (spec.entries.some(([, value]) => value.startsWith("file:"))) return false;
+  // UTF-8 이 아닌 글자 묶음(accept-charset)으로 보내면 본문 글자를 맞춰 볼 수 없다
+  if (spec.charset && !/^\s*utf-?8\s*$/i.test(spec.charset)) return false;
+  // 브라우저가 신청서를 보낼 때와 같은 글: 줄바꿈은 \r\n, urlencoded 는 WHATWG 직렬화(URLSearchParams)
+  const entries = spec.entries.map(([name, value]) => [name.replace(/\r\n?|\n/g, "\r\n"), value.replace(/\r\n?|\n/g, "\r\n")] as [string, string]);
+  const encoded = new URLSearchParams(entries).toString();
+  // GET 신청서 — 가는 주소 = 신청서 주소(물음표 뒤는 바뀜) + 모든 이름–값, 글자 하나까지
   if (verb === "GET") {
-    try { const want = new URL(spec.action); want.search = new URLSearchParams(spec.entries.map(([name, value]) => [name, value])).toString(); want.hash = ""; const got = new URL(url); got.hash = ""; return want.href === got.href; } catch { return false; }
+    try { const want = new URL(spec.action); want.search = encoded ? `?${encoded}` : ""; want.hash = ""; const got = new URL(url); got.hash = ""; return want.href === got.href && body === ""; } catch { return false; }
   }
   if (spec.action !== url) return false;
-  const raw = Object.entries(headers).find(([name]) => name.toLowerCase() === "content-type")?.[1] ?? "", type = raw.toLowerCase();
-  const want = JSON.stringify(spec.entries.map(([name, value]) => [name, value.replace(/\r\n?/g, "\n")]));
-  let got: Array<[string, string]> = [];
-  if (type.startsWith("application/x-www-form-urlencoded")) got = [...new URLSearchParams(body).entries()];
-  else if (type.startsWith("multipart/form-data")) {
-    const boundary = /boundary=([^;]+)/i.exec(raw)?.[1];
-    if (!boundary) return false;
-    for (const part of body.split(`--${boundary}`).slice(1, -1)) {
-      const [head, ...rest] = part.replace(/^\r\n/, "").split("\r\n\r\n");
-      const name = /name="([^"]*)"/.exec(head)?.[1], file = /filename="([^"]*)"/.exec(head)?.[1];
-      if (name === undefined) return false;
-      got.push([name, file !== undefined ? `file:${file}` : rest.join("\r\n\r\n").replace(/\r\n$/, "")]);
-    }
-  } else if (type.startsWith("text/plain")) got = body.split(/\r\n/).filter(Boolean).map((line) => { const at = line.indexOf("="); return [line.slice(0, at), line.slice(at + 1)] as [string, string]; });
-  else return false;
-  return JSON.stringify(got.map(([name, value]) => [name, value.replace(/\r\n?/g, "\n")])) === want;
+  const raw = Object.entries(headers).find(([name]) => name.toLowerCase() === "content-type")?.[1] ?? "";
+  // urlencoded — 본문 글자가 직렬화와 똑같아야 한다(앞뒤 덧붙임 · 다른 글자 묶음(EUC-KR) · 순서 바뀜 모두 아님)
+  if (/^application\/x-www-form-urlencoded\s*$/i.test(raw)) return body === encoded;
+  // multipart — 브라우저가 만드는 모양 그대로만: 머리 앞글 없음 · 칸마다 Content-Disposition 한 줄(name 하나) · 끝 '--경계--\r\n' 뒤 글 없음
+  const multipart = /^multipart\/form-data; boundary=([A-Za-z0-9'()+_,./:=?-]{1,70})$/i.exec(raw);
+  if (multipart) {
+    const boundary = multipart[1];
+    const quote = (text: string) => text.replace(/\r/g, "%0D").replace(/\n/g, "%0A").replace(/"/g, "%22");
+    const want = entries.map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${quote(name)}"\r\n\r\n${value}\r\n`).join("") + `--${boundary}--\r\n`;
+    return body === want;
+  }
+  // text/plain 등은 이름–값 경계가 흐려 맞춰 보지 않는다
+  return false;
 }
+
+/** 값을 넣은 뒤에도 다른 사이트에서 받아 오는 것 — 화면을 그리는 스크립트 · 꾸밈 · 글꼴(물음표 · 쿠키 없는 GET 만) */
+const STATIC_KIND = new Set(["Script", "Stylesheet", "Font"]);
+
+/** 승인한 제출의 머리글 — 브라우저가 신청서를 보낼 때 붙이는 것만(페이지가 덧붙인 머리글이 있으면 승인한 그대로가 아니다) */
+const PLAIN_HEADERS = /^(accept|accept-language|accept-encoding|cache-control|pragma|content-type|content-length|origin|referer|user-agent|upgrade-insecure-requests|priority|sec-ch-ua|sec-ch-ua-mobile|sec-ch-ua-platform|sec-fetch-dest|sec-fetch-mode|sec-fetch-site|sec-fetch-user|sec-purpose|cookie)$/i;
+export const plainHeaders = (headers: Record<string, string>) => Object.keys(headers).every((name) => PLAIN_HEADERS.test(name));
 
 /**
  * 요청에 이번 작업의 손님 값이 실렸는가 — 그대로 · URL 인코딩(두 번까지) · base64(URL 안전 포함, 풀어서 다시 URL 인코딩) · 경로 조각 · 숫자만(8자리 넘는 번호).

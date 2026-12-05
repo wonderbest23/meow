@@ -205,18 +205,19 @@ export const SUBMIT_SPEC_SCRIPT = (x: number, y: number) => `(() => {
   const field = !btn && hit && hit.closest ? hit.closest("input") : null;
   const form = btn ? btn.form : field ? field.form : null;
   if (!form || (btn && btn.tagName === "BUTTON" && btn.type !== "submit")) return null;
-  const entries = [];
+  const entries = [], kinds = [];
+  const add = (name, value, kind) => { entries.push([name, value]); kinds.push(kind); };
   for (const el of Array.from(form.elements)) {
     const name = el.getAttribute("name");
     if (!name || el.disabled || el.closest("fieldset[disabled]")) continue;
     const tag = el.tagName, type = String(el.type || "").toLowerCase();
-    if (tag === "BUTTON" || type === "submit" || type === "image" || type === "button" || type === "reset") { if (el === btn) entries.push([name, String(el.value || "")]); continue; }
-    if (type === "checkbox" || type === "radio") { if (el.checked) entries.push([name, el.hasAttribute("value") ? String(el.value) : "on"]); continue; }
-    if (type === "file") { const files = Array.from(el.files || []); if (!files.length) entries.push([name, "file:"]); for (const f of files) entries.push([name, "file:" + f.name]); continue; }
-    if (tag === "SELECT") { for (const o of Array.from(el.options)) if (o.selected && !o.disabled) entries.push([name, String(o.value)]); continue; }
+    if (tag === "BUTTON" || type === "submit" || type === "image" || type === "button" || type === "reset") { if (el === btn) add(name, String(el.value || ""), "submit"); continue; }
+    if (type === "checkbox" || type === "radio") { if (el.checked) add(name, el.hasAttribute("value") ? String(el.value) : "on", type); continue; }
+    if (type === "file") { const files = Array.from(el.files || []); if (!files.length) add(name, "file:", "file"); for (const f of files) add(name, "file:" + f.name, "file"); continue; }
+    if (tag === "SELECT") { for (const o of Array.from(el.options)) if (o.selected && !o.disabled) add(name, String(o.value), "select"); continue; }
     if (tag === "OBJECT" || tag === "OUTPUT" || tag === "FIELDSET") continue;
-    entries.push([name, String(el.value || "").replace(/\\r\\n?/g, "\\n")]);
+    add(name, String(el.value || "").replace(/\\r\\n?/g, "\\n"), tag === "TEXTAREA" ? "textarea" : type || "text");
   }
   const by = btn || null;
-  return { method: String((by && by.getAttribute("formmethod")) || form.getAttribute("method") || "get").toLowerCase(), action: String(by && by.hasAttribute("formaction") ? by.formAction : form.action), enctype: String(by && by.hasAttribute("formenctype") ? by.formEnctype : form.enctype || ""), form: Array.prototype.indexOf.call(document.forms, form), entries };
+  return { method: String((by && by.getAttribute("formmethod")) || form.getAttribute("method") || "get").toLowerCase(), action: String(by && by.hasAttribute("formaction") ? by.formAction : form.action), enctype: String(by && by.hasAttribute("formenctype") ? by.formEnctype : form.enctype || ""), form: Array.prototype.indexOf.call(document.forms, form), entries, kinds, charset: String(form.getAttribute("accept-charset") || "") };
 })()`;
