@@ -411,7 +411,10 @@ async function main() {
     assert.match(beacon, /visibilitychange/); assert.match(beacon, /sendBeacon/);
     const frame = read("app/plan/talk/TalkFrame.tsx");
     assert.match(frame, /useMemoryArchiveBeacon\(memory && current === "talk"/, "대화 화면에서만 · 기억이 켜졌을 때만");
-    assert.ok(!/TALK_PROFILE_HREF|data-talk-profile-link/.test(frame), "머리줄 가운데에는 프로필 링크(로고 · 이름 알약)를 두지 않는다(2026-12-05 사장님)");
+    // 쉬는 동안 머리줄 가운데에는 프로필 링크(로고 · 이름 알약)를 두지 않는다(2026-12-05 사장님). 뺌 하나: 일하는 동안만 뜨는 이름 알약(다시 잼 2026-12-06) — 그 한 곳에서만 프로필 주소를 쓴다
+    assert.ok(!/data-talk-profile-link/.test(frame), "머리줄 가운데에는 늘 떠 있는 프로필 링크를 두지 않는다(2026-12-05 사장님)");
+    assert.equal((frame.match(/TALK_PROFILE_HREF/g) ?? []).length, 2, "프로필 주소는 가져오기 + 일하는 동안의 알약 한 곳뿐");
+    assert.match(frame, /: status \? <div [^>]*><Link href=\{memory \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\}/, "상태가 있을 때만");
     assert.match(read("app/plan/talk/TalkNav.tsx"), /\{memory && <Link href=\{TALK_PROFILE_HREF\}[^>]*data-talk-profile-link=""/, "프로필(기억)은 ☰ 메뉴 한 줄 — 기억이 켜졌을 때만(실측 12-2 들어가는 길)");
     assert.match(read("app/plan/talk/page.tsx"), /TalkMemoryProvider on=\{Boolean\(talkMemoryServer\(\{ operator: gate\.operator \}\)\)\}/, "켜짐은 서버가 정한다(스위치 + 운영자)");
     for (const page of ["app/plan/talk/profile/page.tsx", "app/plan/talk/profile/memory/[path]/page.tsx"]) {
