@@ -35,7 +35,10 @@ export function planOptionalRules(): Array<{ id: string; text: string }> {
  *   원함   '계획서'를 말하고 거절 낱말이 없다 · 권한 바로 뒤의 '응 · 네 · 만들어 줘'
  *   거절   '계획서' + 거절 낱말 · 권한 바로 뒤의 거절 낱말('괜찮아요' · '아니 홈페이지부터'). 그 뒤 손님이 다시 원하면 풀린다
  */
-const OFFER_SHOWN = /\(화면에 보여 준 카드: [^)\n]*만들기 확인\)/;
+const OFFER_CARD = /\(화면에 보여 준 카드: [^)\n]*만들기 확인\)/;
+/** 말로 한 권유(사업화 · 아이디어 답 끝의 "…계획서로 만들어 드릴까요?") — 카드와 똑같이 '권했다'로 센다(대화당 한 번 · 바로 뒤 '응'은 원함) */
+export const OFFER_SAID = /계획서[^\n.?!]{0,20}(?:만들어|써)\s*(?:드릴까요|드려요|드릴게요)/;
+const OFFER_SHOWN = { test: (text: string) => OFFER_CARD.test(text) || OFFER_SAID.test(text) };
 const PLAN_WORD = /계획서|사업\s*계획/;
 const NO_WORD = /괜찮|됐어|됐습|필요\s*없|안\s*(?:만들|써|할|해)|말고|싫|나중에\s*(?:할|볼|만들)|아니|패스|생략|빼\s*(?:줘|고|주)/;
 const YES_WORD = /^\s*(?:응|어\b|네|넵|예|좋아|좋아요|그래|오케이|ok|만들어|해\s*줘|부탁)/i;
@@ -56,6 +59,17 @@ export function planOfferState(history: readonly TalkHistoryTurn[], message: str
   const said = message.trim(), needs = PLAN_NEED.test(said);
   if (refuses(said, afterOffer)) return { offered, declined: true, asked: false, needs };
   return { offered, declined, asked: wants(said) || (afterOffer && YES_WORD.test(said)), needs };
+}
+
+/*
+ * 손님이 받아들인 AI 의 정의 — 사업화 · 아이디어 답(계획서 권유가 든 글) 바로 뒤에 손님이 계획서를 원하면("그걸로 계획서 만들어 줘" · 권한 뒤 "응"),
+ * 그 AI 글을 손님이 고른 말로 본다. save_facts 의 근거 대조에만 쓴다(context.adopted — 전화 · 서류 · 기억의 대조는 그대로 손님 말만).
+ * 계획서를 원하지 않았거나 바로 앞 AI 글에 권유가 없으면 빈 목록. 규칙 시험: scripts/talk-business-special.test.ts
+ */
+export function adoptedWords(history: readonly TalkHistoryTurn[], message: string): string[] {
+  const last = history.at(-1);
+  if (!last || last.role !== "assistant" || !OFFER_SHOWN.test(last.text)) return [];
+  return planOfferState(history, message).asked ? [last.text] : [];
 }
 
 const noBusiness = NO_BUSINESS;

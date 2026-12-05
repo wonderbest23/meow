@@ -36,7 +36,7 @@ import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
 import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
 import { talkWebSearchServerTools } from "../../../lib/talk/web-search-server";
-import { planOfferState, planOptionalResume, planOptionalRules, planOptionalTools, talkPlanOptional } from "../../../lib/talk/plan-optional";
+import { adoptedWords, planOfferState, planOptionalResume, planOptionalRules, planOptionalTools, talkPlanOptional } from "../../../lib/talk/plan-optional";
 import { talkModelRetryEnabled } from "../../../lib/talk/stream-events";
 import { keepTurnAlive, talkFinishOnServerEnabled, TALK_FINISH_HEADER } from "../../../lib/talk/finish-turn";
 import { restCardsOn } from "../../../lib/talk/cards-rest";
@@ -145,6 +145,7 @@ export async function POST(request: Request) {
         const context: TalkToolContext = {
           ownerHash: identity.ownerHash, planId: current?.business.planId ?? null,
           said: [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message],
+          adopted: adoptedWords(turn.history, turn.message),
           store: talkStore, remoteAvailable: remote, now: () => new Date(), emit,
           identitySaved: () => agentIdentitySaved(identity, agentDeps),
           identityAvailable: async () => { const result = await readAgentIdentity(identity, agentDeps); return "available" in result.body && result.body.available === true; },
