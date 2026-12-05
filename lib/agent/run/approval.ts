@@ -82,30 +82,17 @@ export const approvalDone = (name: string | undefined): string => { const words 
 export const approvalPressed = (name: string | undefined): string => `${approvalVerb(name).verb} 버튼을 눌렀어요.`;
 
 /**
- * 모든 칸의 지문(읽은 화면 요소로 만드는 쪽) — 브라우저 안 지문(read-script.ts FORM_PRINT_SCRIPT · driver.formPrint)이 없는 드라이버에서만 쓴다(runner.ts formPrint).
- * 받은 값을 자르지 않고 통째로 넣는다. 다만 읽은 화면 요소에는 한계가 있다(솔직히 적어 둠):
- *   읽기 스크립트(READ_SCRIPT)가 값을 200자에서 자르고, type=hidden 칸 · 비밀번호 칸 값은 읽지 않으며, readAll 이 없으면 화면 아래 칸도 없다.
- *   그래서 서버 브라우저는 이 함수 말고 브라우저 안 지문을 쓴다. 휴대폰 안 브라우저(기기 브라우저)는 아직 이 함수 — 위 한계가 있다.
- * 값 자체는 어디에도 남기지 않고 해시만 돌려준다.
+ * 브라우저 안 지문(read-script.ts FORM_PRINT_SCRIPT — 틀마다 "p2:채운:모든:해시", 틀 사이 "|", 읽지 못한 틀 "?")의 모양.
+ * complete: 지문이 있고 모든 틀을 읽었다(guard.ts approvedPressGate (e)) · filled: 채운 칸 수(틀 모두 더함 — (d) 카드가 숨긴 칸이 없는지) · total: 모든 칸 수
  */
-export function formFingerprint(elements: readonly ScreenElement[] | undefined): string {
-  let a = 0x811c9dc5, b = 0x9e3779b9;
-  const eat = (text: string) => {
-    for (let i = 0; i < text.length; i++) {
-      const code = text.charCodeAt(i);
-      a = Math.imul(a ^ code, 0x01000193) >>> 0;
-      b = Math.imul(b ^ code, 0x85ebca6b) >>> 0; b = (b ^ (b >>> 13)) >>> 0;
-    }
-  };
-  let count = 0;
-  for (const el of elements ?? []) {
-    if (!["input", "textarea", "select"].includes(el.kind) || el.submit) continue;
-    const type = (el.inputType ?? "").toLowerCase();
-    if (["submit", "button", "image", "reset"].includes(type)) continue;
-    count++;
-    eat(`\u0001${el.kind}\u0002${type}\u0002${el.name ?? ""}\u0002${el.label}\u0002${el.value ?? ""}\u0002${el.checked === true ? 1 : el.checked === false ? 0 : ""}`);
+export function parsePrint(print: string): { complete: boolean; filled: number; total: number } {
+  let complete = Boolean(print), filled = 0, total = 0;
+  for (const frame of print ? print.split("|") : []) {
+    const hit = /^p2:(\d+):(\d+):[0-9a-f]{16}$/.exec(frame);
+    if (!hit) { complete = false; continue; }
+    filled += Number(hit[1]); total += Number(hit[2]);
   }
-  return `f1:${count}:${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
+  return { complete, filled, total };
 }
 
 /** 결과 주소 — 전체 주소(https:// 포함 · 실측 12-25-c). 물음표 · # 뒤는 손님 정보가 섞일 수 있어 버린다(엔진이 끝난 화면 주소에서 만든다) */
@@ -121,7 +108,7 @@ export const cleanResultUrl = (raw: unknown): string | undefined => (typeof raw 
 
 /**
  * 결과 화면에서 승인한 값을 되읽는다 — 화면 글 안의 JSON(httpbin /post 처럼 받은 값을 되풀이하는 응답)에서 그 칸의 필드 이름으로 찾는다.
- * 승인한 칸의 이름만 찾으므로 응답에 다른 값(인증번호 등)이 있어도 싣지 않는다. 찾지 못하면 비운다(지어내지 않는다).
+ * 승인한 칸의 이름만 찾고, 그 값이 손님 칸 값과 같을 때만 싣는다(다르면 싣지 않고 checked false). 찾지 못하면 비운다(지어내지 않는다).
  * checked: 승인한 칸 모두가 같은 값으로 응답에 있었다.
  */
 export function readEcho(text: string, fields: ReadonlyArray<{ name: string; value: string }>): { entered: ApprovalPair[]; checked: boolean } {
@@ -138,8 +125,8 @@ export function readEcho(text: string, fields: ReadonlyArray<{ name: string; val
   let same = fields.length > 0;
   for (const field of fields) {
     const got = found.get(field.name);
-    if (got === undefined) { same = false; continue; }
-    if (got !== field.value) same = false;
+    // 손님 칸 값과 같은 것만 싣는다 — 사이트 응답의 다른 글을 손님이 넣은 값처럼 보이지 않는다
+    if (got === undefined || got !== field.value) { same = false; continue; }
     const pair = cleanPair(field.name, got);
     if (pair) entered.push(pair);
   }

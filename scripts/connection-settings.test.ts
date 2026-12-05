@@ -49,9 +49,9 @@ async function main() {
   });
 
   const shop = "https://smartstore.naver.com/shop";
-  const page = (elements: Array<{ label: string; kind: "button" | "link"; submit?: boolean }>) => ({ url: shop, title: "", text: "가게", elements: elements.map((el, index) => ({ ...el, rect: { x: 0, y: index * 50, w: 100, h: 40 } })), focused: null });
+  const page = (elements: Array<{ label: string; kind: "button" | "link"; submit?: boolean; nav?: boolean }>) => ({ url: shop, title: "", text: "가게", elements: elements.map((el, index) => ({ ...el, rect: { x: 0, y: index * 50, w: 100, h: 40 } })), focused: null });
   const base = (obs: ReturnType<typeof page>) => ({ observation: obs, allow: ["naver.com"], allowedTexts: [], typing: "free" as const });
-  const link = page([{ label: "자세히 보기", kind: "link" }]);
+  const link = page([{ label: "자세히 보기", kind: "link", nav: true }]);
   const click = { kind: "click" as const, x: 10, y: 10 };
 
   await rule("b) 엔진이 걸음 직전에 표를 본다 — 끄기 막음 · 묻기 승인 카드 · 알아서 통과 · 연결 밖은 상관없음 · 표 없으면 예전", () => {

@@ -78,7 +78,8 @@ export async function talkCardParts(page, base, width, mobile, violations) {
     const { plan } = found;
     if (plan.radius !== "28px" || plan.bg !== "rgb(255,255,255)") violations.push(`${where} · 사업계획서 만들기: 승인 카드 틀(흰 · r28)이 아니에요 — ${plan.bg} · ${plan.radius}`);
     if (!plan.order || plan.no !== "취소") violations.push(`${where} · 사업계획서 만들기: [취소]가 왼쪽 · 실행이 오른쪽이 아니에요`);
-    if (!/상태만들기 전 대기 중/.test(plan.text) || /대기 중 \(/.test(plan.text)) violations.push(`${where} · 사업계획서 만들기: 끝 줄 '상태'가 없어요`);
+    // 답하기 전 카드의 끝 줄 '상태'(12-9 — 승인하면 빠지는 줄은 승인 카드 ⑪이 본다: 12-25 doc10/12-25/pairs.statusPair '없음')
+    if (!/상태만들기 전 대기 중/.test(plan.text) || /대기 중 \(/.test(plan.text)) violations.push(`${where} · 사업계획서 만들기(답하기 전): 끝 줄 '상태'가 없어요`);
     if (!plan.question) violations.push(`${where} · 사업계획서 만들기: 질문이 카드 다음 말풍선이 아니에요`);
     if (!found.chipGaps.length || found.chipGaps.some((gap) => Math.abs(gap - 8) > 0.5)) violations.push(`${where} · 칩 사이 ${JSON.stringify(found.chipGaps)} ≠ 8px`);
     if (found.scroll > at) violations.push(`${where} · 가로 넘침(문서 폭 ${found.scroll}px)`);

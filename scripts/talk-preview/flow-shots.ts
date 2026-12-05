@@ -117,7 +117,8 @@ async function main() {
     await sleep(800); await end(); await shot("4-4-끝-말로결과");
 
     // 2' — 되돌리기 어려운 버튼은 승인 카드
-    await say(`${SHOP} 홍대점에 예약 문의 보내 줘`);
+    // 엔진이 승인 뒤 직접 누르는 가게(가짜 가게 /free/inquiry — 비밀 칸 · 숨은 칸 · 금액 없음 · '문의 보내기'). 원래 홍대점 '예약 문의 보내기'는 예약이라 손님이 누른다
+    await say(`${SHOP} 문의 남기기에서 문의 보내 줘`);
     await request("approve"); await sleep(600); await end();
     // 승인 카드(참고 앱 실측 — scripts/approval-card.test.ts): 왼쪽 [취소] · 오른쪽 [동사] · 상태 알약 · [화면 보기] · 테두리 없음 · 질문은 카드 다음 말풍선 · 이름–값 · 사이트 주소 · 썸네일
     const look = await page.evaluate(() => {
@@ -134,7 +135,7 @@ async function main() {
     assert.equal(look.border, "0px", "카드 테두리 없음");
     assert.match(look.question, /눌러도 될까요/, "질문은 카드 다음 말풍선");
     assert.match(look.text, /예약자테스트 손님/, "이름–값"); assert.match(look.text, /상태보내기 전 대기 중/, "상태 줄");
-    assert.match(look.site, /\/free\/hongdae$/, `사이트 주소 한 줄 — ${look.site}`);
+    assert.match(look.site, /\/free\/inquiry$/, `사이트 주소 한 줄 — ${look.site}`);
     assert.ok(look.thumb, "그 순간의 서버 화면 썸네일");
     assert.ok(look.noLeft && look.yes[0] === rgbOf("doc09/5-1/runButton.background") && look.yes[1] === rgbOf("doc09/5-1/runButton.color") && Number(look.yes[2]) >= 700 && look.no[0] === rgbOf("doc09/5-1/rejectButton.background") && look.no[1] === rgbOf("doc09/5-1/rejectButton.color") && Number(look.no[2]) === 400 && look.height === 44, JSON.stringify(look));
     assert.ok(look.right <= W, `375px 안 — 오른쪽 끝 ${look.right}`);
@@ -162,7 +163,7 @@ async function main() {
     assert.equal(answered.chosen, "✓ 보내기"); assert.equal(answered.bg, rgbOf("doc10/12-25/cardAfterTap.background"), "답한 카드 바탕(12-25-b)"); assert.equal(answered.other, rgbOf("doc10/12-25/unchosenButton.background"), "안 고른 [취소] 바탕(12-25-b)");
     // 명세 10 §12-25 — 손님 말 '입력한 내용 그대로 …' · AI 한 줄 '네, 바로 보낼게요!' · 점 셋 · 머리줄 '생각 중…'(엔진이 직접 누르는 버튼일 때)
     assert.match(answered.mine, /^입력한 내용 그대로 보내 주세요\.$/, `승인 뒤 손님 말 — ${answered.mine}`);
-    assert.ok(/상태보내기 전 대기 중/.test(answered.text), `답해도 카드의 줄은 그대로(참고 앱 12-9 · 12-25 모두 답으로 줄이 바뀌지 않음) — ${answered.text}`);
+    assert.ok(!/상태보내기 전 대기 중/.test(answered.text), `승인한 카드는 '상태' 줄을 뺀다(12-25 — doc10/12-25/pairs.statusPair '없음') — ${answered.text}`);
     const ack = await ackSeen;
     console.log("  승인 뒤:", JSON.stringify(ack));
     assert.ok(ack, "승인 뒤 AI 한 줄 + 점 셋을 봤다(가짜 가게를 늦춰 둠)");
@@ -179,7 +180,7 @@ async function main() {
     });
     console.log("  결과 말풍선:", JSON.stringify(result));
     assert.equal(result.bubbles, 1, "결과는 말풍선 하나");
-    assert.match(result.text[0], /^보냈어요! http:\/\/127\.0\.0\.1:\d+\/free\/sent 응답에 입력하신 값 그대로 잘 들어갔어요\.\n\u2060\nwho: 테스트 손님, people: 2명 로 확인됐고, 브라우저는 닫아 두었습니다\.(\n\u2060\n[^\n]+)?$/, "실측 12-25-c 모양(+ 엔진 요약 한 문단)");
+    assert.match(result.text[0], /^보냈어요! http:\/\/127\.0\.0\.1:\d+\/free\/sent 응답에 입력하신 값 그대로 잘 들어갔어요\.\n\u2060\nwho: 테스트 손님, people: 2명 로 확인됐고, 브라우저는 닫아 두었습니다\.$/, "실측 12-25-c 모양 그대로(두 문단 — 두뇌의 요약은 화면에 없다)");
     assert.deepEqual(result.codes.slice(1), ["who: 테스트 손님", "people: 2명"]); assert.match(result.codes[0], /^http:\/\/127\.0\.0\.1:\d+\/free\/sent$/, "전체 주소 코드 칸");
 
     // 4-3 — 로그인 · 화면 넘겨받기는 서버 브라우저 카드(명세 10 §4-3 — scripts/talk-cards.test.ts): 썸네일 · 경과 시간 · 검정 [열기]. 펼친 안내 단계 · 창은 [열기] 전에는 없다

@@ -44,10 +44,11 @@ const PAGE: FakePage = { text: "가게", elements: [
   { label: "제출하기", to: `${SHOP}submitted` },
   { label: "다음", submit: true, to: `${SHOP}next` },
   { label: "로그인", submit: true, to: `${SHOP}in` },
-  { label: "비밀번호", kind: "input", inputType: "password" },
-  { label: "카드 번호", kind: "input", inputType: "text" },
+  { label: "[필수] 이용약관 동의", kind: "input", inputType: "checkbox" },
 ] };
-const pages = (): Record<string, FakePage> => ({ [SHOP]: PAGE, [`${SHOP}more`]: { text: "자세히" }, [OTHER]: { text: "다른 곳" }, [GOV]: { text: "홈택스", elements: [{ label: "보내기", to: `${GOV}sent` }] } });
+/** 비밀번호 · 카드 칸이 있는 화면 — 같은 화면에 이런 칸이 있으면 max_auto 에서도 보내기를 카드 없이 누르지 않는다(guard.ts screenSafe). 그래서 위 표의 화면과 나눴다 */
+const SECRET_PAGE: FakePage = { text: "로그인", elements: [{ label: "비밀번호", kind: "input", inputType: "password" }, { label: "카드 번호", kind: "input", inputType: "text" }, { label: "보내기", to: `${SHOP}sent` }] };
+const pages = (): Record<string, FakePage> => ({ [SHOP]: PAGE, [`${SHOP}secret`]: SECRET_PAGE, [`${SHOP}more`]: { text: "자세히" }, [OTHER]: { text: "다른 곳" }, [GOV]: { text: "홈택스", elements: [{ label: "보내기", to: `${GOV}sent` }] } });
 type Extra = { request?: { id: string; kind: string; status: string; message: string; options?: Array<{ id: string; label: string }> } | null };
 const view = (state: RunState) => state as RunState & Extra;
 /** 이미 그 사이트를 열어 둔 가짜 웹 — 시작 걸음(사이트 열기)이 표의 다른 칸을 가리지 않게 */
@@ -77,6 +78,7 @@ const CASES: Case[] = [
   { kind: "submit_final", name: "제출하기", step: (web) => click(web, "제출하기"), did: clicked("제출하기") },
   { kind: "submit_final", name: "이름 모를 신청서 버튼", step: (web) => click(web, "다음"), did: clicked("다음") },
   { kind: "auth", name: "로그인 버튼", step: (web) => click(web, "로그인"), did: clicked("로그인") },
+  { kind: "consent", name: "약관 동의 칸 켜기", step: (web) => click(web, "[필수] 이용약관 동의"), did: clicked("[필수] 이용약관 동의") },
 ];
 /** 서버 브라우저에 걸음이 없는 행동 — 대화(draft) · 사업 정보 저장(save) · 전화(call)는 엔진 밖에서 다룬다 */
 const OUTSIDE: ActionKind[] = ["draft", "save", "call"];
@@ -151,12 +153,16 @@ async function main() {
 
   await rule("2) 비밀번호 · 카드 칸과 주소 규칙은 단계와 상관없다", async () => {
     for (const level of LEVELS) for (const label of ["비밀번호", "카드 번호"]) {
-      const web = webAt();
+      const web = webAt(`${SHOP}secret`);
       const state = view(await run(web, steps([click(web, label), { kind: "type", text: "1234" }, done]), level).start());
       assert.equal(state.status, "needs_human", `${level} · ${label}: 손님에게 넘긴다`);
       assert.notEqual(state.request?.kind, "approve", `${level} · ${label}: 승인 카드가 아니라 넘겨받기(승인해도 넣지 않는다)`);
       assert.equal(web.agent("type").length, 0, `${level} · ${label}: 아무것도 넣지 않았다`);
     }
+    // 비밀번호 · 카드 칸이 있는 화면의 '보내기'는 max_auto 에서도 카드 없이 누르지 않는다(세 번째 대조 A1)
+    const secretWeb = webAt(`${SHOP}secret`);
+    const secretSend = view(await run(secretWeb, steps([click(secretWeb, "보내기"), done]), "max_auto").start());
+    assert.equal(secretSend.request?.kind, "approve", "비밀 칸이 있는 화면의 보내기는 묻는다"); assert.ok(!clicked("보내기")(secretWeb));
     for (const level of LEVELS) {
       const web = webAt();
       const state = await run(web, steps([{ kind: "navigate", url: "https://169.254.169.254/" }, { kind: "navigate", url: "file:///etc/passwd" }, { kind: "navigate", url: "https://10.0.0.1/" }, done]), level).start();

@@ -58,6 +58,16 @@ export type ScreenElement = {
   /** 화면 밖(옆 · 아래로 넘친 곳)에 있다 — readAll 에서만 온다. handle 로 화면 안에 데려온 뒤(reveal) 다시 읽어서 쓴다 */
   offscreen?: boolean;
   handle?: string;
+  /** 보이는 이름 말고 이 요소의 다른 글(aria-label · title · value · alt · 안의 글 — 각 80자) — 누르기 관문(guard.ts)이 모두 함께 본다 */
+  texts?: string[];
+  /** 글 하나라도 80자를 넘어 잘렸다 — 엔진은 이런 버튼을 누르지 않는다 */
+  cut?: boolean;
+  /** 다른 화면으로 가기만 하는 보통 링크(a[href^=http] · 누르기 처리 · role=button 없음) — 주소 열기와 같다 */
+  nav?: boolean;
+  /** 탭(role=tab) */
+  tab?: boolean;
+  /** 이 요소가 속한 신청서의 칸 수(숨은 칸 포함 · 신청서가 없으면 0) — 찾는 칸 하나뿐인 신청서에서만 Enter 를 그냥 누른다 */
+  formFields?: number;
 };
 
 /** 드라이버가 읽은 화면 글자와 요소 */
@@ -104,8 +114,8 @@ export interface BrowserDriver {
   read(): Promise<ScreenRead>;
   /** (있으면) 화면 밖으로 넘친 것까지 읽기 · 그것을 화면 안으로 데려오기 — 본인확인 창이 휴대폰 폭보다 넓은 사이트(홈택스)에서 쓴다 */
   readAll?(): Promise<ScreenRead>;
-  /** (있으면) 모든 칸의 지문 — 브라우저 안에서 값 전체 · 숨은 칸 · 화면 아래 칸까지 해시만 만든다(read-script.ts FORM_PRINT_SCRIPT). 값은 돌려주지 않는다 */
-  formPrint?(): Promise<string>;
+  /** (있으면) 모든 칸의 지문 — 브라우저 안에서 값 전체 · 숨은 칸 · 화면 아래 칸 · 열린 shadow DOM · contenteditable · 신청서 주소까지 해시만 만든다(read-script.ts FORM_PRINT_SCRIPT — 일마다 소금). 값은 돌려주지 않는다. 없으면 엔진은 승인한 제출도 누르지 않는다 */
+  formPrint?(salt: string): Promise<string>;
   reveal?(handle: string): Promise<boolean>;
   /** (있으면) 손잡이가 가리키는 칸을 입력 자리로 삼기 — 다른 것에 가려져 누를 수 없는 칸에 쓴다(값은 넣지 않는다) */
   focus?(handle: string): Promise<boolean>;

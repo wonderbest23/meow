@@ -35,6 +35,12 @@
     const img = el.querySelector && el.querySelector("img[alt]");
     return clean(el.innerText || el.getAttribute("aria-label") || el.title || (img ? img.alt : "") || el.value);
   };
+  const SENSITIVE = /비밀|password|passwd|암호|카드|card|cvc|cvv|유효s*기간|expir|계좌|account|인증|otp|one-time|code|보안s*문자|주민|금액|amount|price|결제|송금|이체|pay/i;
+  const forms = new Map();
+  const sensitiveForm = form => {
+    if (!forms.has(form)) forms.set(form, [...form.elements].some(f => f.type === "password" || /^(cc-|one-time-code|current-password|new-password)/.test(f.autocomplete || "") || SENSITIVE.test([f.name, f.id, f.placeholder, f.getAttribute && f.getAttribute("aria-label"), f.autocomplete, f.labels && f.labels[0] ? f.labels[0].innerText : ""].join(" "))));
+    return forms.get(form);
+  };
   const out = [];
   const nodes = new Set(document.querySelectorAll("a, button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=tab], [onclick]"));
   // 누를 수 있게 꾸민 것(손가락 커서) 가운데 가장 바깥 것도 넣는다 — 링크 · 버튼 꼬리표 없이 만든 사이트가 많다
@@ -70,7 +76,20 @@
     if (isSubmit) item.submit = true;
     if (tag === "INPUT" && (el.type === "checkbox" || el.type === "radio")) item.checked = !!el.checked;
     if (MODE === "all") { item.at = at; if (outside || covered) item.offscreen = true; }
-    if (el.form && el.form.querySelector("input[type=password]")) item.formSensitive = true;
+    // 신청서에 비밀번호 · 카드 · 계좌 · 인증번호 · 보안문자 · 금액 칸이 있다 — 그 신청서의 버튼은 엔진이 누르지 않는다(guard.ts screenSafe)
+    if (el.form && sensitiveForm(el.form)) item.formSensitive = true;
+    if (el.form) item.formFields = [...el.form.elements].filter(f => (f.tagName === "INPUT" && !["submit", "button", "image", "reset"].includes(f.type)) || f.tagName === "SELECT" || f.tagName === "TEXTAREA").length;
+    else if (kind === "input" || kind === "select" || kind === "textarea") item.formFields = 0;
+    // 보이는 이름 말고 다른 글(aria-label · title · value · alt · 안의 글) — 누르기 관문이 모두 본다. 80자를 넘으면 잘렸다(cut)
+    if (kind !== "input" && kind !== "select" && kind !== "textarea") {
+      const img = el.querySelector && el.querySelector("img[alt]");
+      const raws = [el.innerText, el.getAttribute("aria-label"), el.title, el.value, el.alt, img ? img.alt : ""].map(t => (t == null ? "" : String(t)).replace(/s+/g, " ").trim()).filter(Boolean);
+      if (raws.some(t => t.length > 80)) item.cut = true;
+      const texts = [...new Set(raws.map(t => t.slice(0, 80)))].filter(t => t !== item.label).slice(0, 6);
+      if (texts.length) item.texts = texts;
+      if (tag === "A" && /^https?:/i.test(el.href || "") && !el.getAttribute("onclick") && el.getAttribute("role") !== "button" && !el.hasAttribute("download")) item.nav = true;
+      if (el.getAttribute("role") === "tab") item.tab = true;
+    }
     if (document.activeElement === el) item.focusedHere = true;
     out.push(item);
   }
@@ -83,7 +102,8 @@
       var it = part.elements[i], here = it.focusedHere === true;
       delete it.focusedHere;
       if (secretItem(it)) it.value = "";
-      if (here && FIELD.indexOf(it.kind) >= 0) focused = elements.length;
+      // 입력 자리는 버튼 · 링크여도 알린다 — Enter 가 그것을 누르는 것이라 안전 검사(guard.ts 누르기 관문)가 본다
+      if (here) focused = elements.length;
       elements.push(it);
     }
     return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight };
@@ -145,8 +165,15 @@
     if (go) {
       if (k === "Enter") {
         if (el.tagName === "TEXTAREA" || el.isContentEditable) { var r = type({ text: "\n" }); if (!r.ok) return r; }
-        else if (el.tagName === "INPUT" && el.form) { if (typeof el.form.requestSubmit === "function") el.form.requestSubmit(); else el.form.submit(); }
-        else if (el.tagName === "BUTTON" || el.tagName === "A" || el.getAttribute("role") === "button") el.click();
+        // Enter 로 버튼 · 링크를 누르지 않는다 — 누르기는 좌표 누르기(click) 한 길로만 해서 안전 검사의 누르기 관문을 늘 지나게 한다
+        else if (el.tagName === "BUTTON" || el.tagName === "A" || (el.getAttribute && el.getAttribute("role") === "button")) return { ok: false, why: "gate" };
+        // 글 칸의 Enter 로 신청서를 보내는 것은 칸이 하나뿐(찾는 칸)이고 비밀 칸이 아닐 때만 — 그 밖은 버튼을 눌러야 한다(승인 카드)
+        else if (el.tagName === "INPUT" && el.form) {
+          var many = 0;
+          for (var f = 0; f < el.form.elements.length; f++) { var fe = el.form.elements[f]; if ((fe.tagName === "INPUT" && ["submit", "button", "image", "reset"].indexOf(String(fe.type).toLowerCase()) < 0) || fe.tagName === "SELECT" || fe.tagName === "TEXTAREA") many++; }
+          if (many > 1 || secretNode(el)) return { ok: false, why: "gate" };
+          if (typeof el.form.requestSubmit === "function") el.form.requestSubmit(); else el.form.submit();
+        }
       } else if (k === "Tab") {
         var list = tabbables(), at = list.indexOf(el), nextEl = list[(at + 1) % (list.length || 1)];
         if (nextEl) nextEl.focus();

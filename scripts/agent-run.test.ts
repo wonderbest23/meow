@@ -51,8 +51,10 @@ for (const label of ["제출", "제출하기", "신청서 제출", "신청 완�
 for (const label of ["결제하기", "납부", "계좌 이체", "구매하기"]) assert.equal(irreversibleButton(el(label)), "payment", label);
 // 신청서를 보내는 버튼은 글자가 무엇이든('다음' · '확인' · 글자 없음)
 for (const label of ["신청하기", "등록", "저장 후 다음", "확인", ""]) assert.equal(checkAction(click, ctx([el(label, { submit: true })])).verdict, "ask", `보내는 버튼: '${label}'`);
-// 메뉴 · 이동은 눌러도 된다
-for (const item of [el("사업자등록 신청", { kind: "link" }), el("로그인", { kind: "link" }), el("다음"), el("업종 검색"), el("상호", { kind: "input", inputType: "text" })]) assert.equal(checkAction(click, ctx([item])).verdict, "allow", `눌러도 된다: ${item.label}`);
+// 눌러도 되는 것 — 칸 · 안전한 글(찾기 · 검색 · 조회 꼴) · 위험한 낱말 없는 보통 링크
+for (const item of [el("로그인", { kind: "link", nav: true }), el("업종 검색"), el("주소 찾기"), el("다음 페이지"), el("상호", { kind: "input", inputType: "text" })]) assert.equal(checkAction(click, ctx([item])).verdict, "allow", `눌러도 된다: ${item.label}`);
+// 기본은 막는다(세 번째 대조) — '다음' 같은 모르는 버튼 · 신청 · 등록 낱말이 든 링크 · 보통 링크가 아닌 링크는 승인 카드
+for (const item of [el("사업자등록 신청", { kind: "link", nav: true }), el("사업자등록 신청", { kind: "link" }), el("다음"), el("확인")]) assert.equal(checkAction(click, ctx([item])).verdict, "ask", `기본은 묻는다: ${item.label}`);
 // 비밀번호가 든 신청서를 보내는 버튼 = 로그인
 assert.equal(irreversibleButton(el("확인", { submit: true, formSensitive: true })), "login");
 // 두뇌가 스스로 표시하면 화면 글자와 상관없이 넘긴다

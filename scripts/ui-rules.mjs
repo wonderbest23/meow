@@ -1233,7 +1233,7 @@ try {
           want(card.no.radius >= 22 && card.yes.radius >= 22, `${name}: 단추가 알약이 아니에요(모서리 ${card.no.radius}/${card.yes.radius}px)`);
           want(card.no.opacity === "1" && card.yes.opacity === "1", `${name}: 단추가 흐려요(opacity ${card.no.opacity} · ${card.yes.opacity})`);
           want(!/답 기다리는 중|승인 기다리는 중|화면 보기/.test(card.text), `${name}: 상태 알약 · [화면 보기]가 있어요`);
-          // 끝 줄 '상태' — 답하기 전 · 뒤 모두 같은 줄(12-9 · doc10/12-9/pairs.statusPairAfterDecline), 글은 실측 그대로 괄호 없이(doc10/12-9/pairs.statusText)
+          // 끝 줄 '상태' — 답하기 전 · 거절한 뒤 같은 줄(12-9 · doc10/12-9/pairs.statusPairAfterDecline), 글은 실측 그대로 괄호 없이(doc10/12-9/pairs.statusText). 승인한 뒤는 아래에서(없음)
           want(card.text.includes(`상태${mvApproval("doc10/12-9/pairs.statusText").replace("제출", "보내기")}`) && !/대기 중 \(/.test(card.text), `${name}: 끝 줄 '상태'가 실측과 달라요`);
           want(card.question && measured.ai && card.question.size === measured.ai.size && card.question.color === measured.ai.color, `${name}: 질문이 카드 다음 말풍선(AI 답 모양)이 아니에요 — ${JSON.stringify(card.question)}`);
         }
@@ -1253,15 +1253,16 @@ try {
           want(approved.bg === hexRgb(M.answeredCard.background) && approved.no.disabled && approved.yes.disabled, `승인한 뒤: 카드 ${approved.bg} · 단추 못 누름이어야 해요`);
           want(approved.yes.bg === hexRgb(M.answeredCard.yes.background) && approved.yes.color === hexRgb(M.answeredCard.yes.color) && approved.yes.text.startsWith("✓"), `승인한 뒤 고른 실행 단추 ${JSON.stringify(approved.yes)} ≠ 실측 ${JSON.stringify(M.answeredCard.yes)} · ✓`);
           want(approved.no.bg === hexRgb(M.answeredCard.noKept.background) && approved.no.color === hexRgb(M.answeredCard.noKept.color) && !approved.no.text.startsWith("✓"), `승인한 뒤 안 고른 [취소] ${JSON.stringify(approved.no)} ≠ 실측 ${JSON.stringify(M.answeredCard.noKept)}`);
-          want(/대기 중/.test(approved.text), "승인한 뒤: 답해도 카드의 줄은 그대로여야 해요('상태' 줄이 사라졌어요)");
+          // 승인한 뒤 '상태' 줄 없음 — 12-25(doc10/12-25/pairs.statusPair '없음')
+          want(mvApproval("doc10/12-25/pairs.statusPair") === "없음" && !/상태[가-힣]* 전 대기 중/.test(approved.text), `승인한 뒤: '상태' 줄이 없어야 해요(12-25) — ${approved.text}`);
         }
         const flow = measured.approvedFlow, typing = { width: MEASURED.typing.width, height: mvApproval("doc10/12-25/dots.height") };
         want(/^네, 바로 [가-힣]+게요!$/.test(flow.ack) && flow.dots, `승인 뒤 AI 한 줄 '${flow.ack}' · 점 셋 ${flow.dots}`);
         want(flow.gap !== null && Math.abs(flow.gap - M.dots.gapFromAck) <= 0.5, `승인 뒤 AI 한 줄 → 점 셋 ${flow.gap}px ≠ 실측 ${M.dots.gapFromAck}`);
         want(flow.dotsBox && flow.dotsBox.w === typing.width && flow.dotsBox.h === typing.height, `승인 뒤 점 셋 말풍선 ${JSON.stringify(flow.dotsBox)} ≠ 실측 ${typing.width}×${typing.height}(12-25-b)`);
         want(!measured.approved || measured.approved.thumbFilter === "none", `승인한 카드의 썸네일을 바꾸면 안 돼요(${mvApproval("doc10/12-25/thumbnail.afterTap")}) — filter ${measured.approved?.thumbFilter}`);
-        // 실측 두 문단 + 엔진 요약 한 문단(엔진의 답을 잃지 않는다 — lib/talk/report.ts submitEcho)
-        want(flow.bubbles === M.result.bubbles && flow.paragraphs === M.result.paragraphs + 1, `결과 말풍선 ${flow.bubbles}개 · 문단 ${flow.paragraphs} ≠ 실측 ${M.result.bubbles}개 · ${M.result.paragraphs}문단 + 요약 1`);
+        // 실측 두 문단 그대로 — 엔진이 확인한 것만(두뇌의 요약은 화면에 없다 — lib/talk/report.ts submitEcho)
+        want(flow.bubbles === M.result.bubbles && flow.paragraphs === M.result.paragraphs, `결과 말풍선 ${flow.bubbles}개 · 문단 ${flow.paragraphs} ≠ 실측 ${M.result.bubbles}개 · ${M.result.paragraphs}문단`);
         const C = M.codeChip;
         want(flow.code && new RegExp(C.fontFamily).test(flow.code.family) && flow.code.bg === hexRgb(C.background) && flow.code.radius === `${C.radius}px` && Math.abs(flow.code.height - C.height) <= 0.5 && flow.code.padX === `${C.padX}px` && flow.code.size === `${C.fontSize}px` && flow.code.right <= width, `결과 말풍선의 코드 칸 ${JSON.stringify(flow.code)} ≠ 실측 ${JSON.stringify({ bg: C.background, radius: C.radius, height: C.height, padX: C.padX, size: C.fontSize })}`);
         want(!/123456|010-0000-0000|4111/.test(measured.page), "민감한 값(인증번호 · 전화 · 카드 모양)이 화면에 보여요");

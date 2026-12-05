@@ -10,7 +10,8 @@ import { READ_SCRIPT } from "../run/read-script";
  *   read    서버 브라우저와 같은 화면 읽기(lib/agent/run/read-script.ts 의 "visible") + 주소 · 제목. 비밀 칸의 값은 여기서 지운다(규칙은 guard 의 SECRET_WORDS · SECRET_AUTOCOMPLETE 그대로)
  *   where   주소 · 제목
  *   click   좌표의 것을 누른다(포인터 · 마우스 사건 + click) · type 입력 자리에 글을 넣는다 — 비밀 칸이면 넣지 않는다(refused)
- *   key     Enter · Tab · Backspace · Escape · 방향키 · 글자 하나 · scroll 위아래로 · select 고르는 칸에서 글자가 같은 보기 하나
+ *   key     Enter · Tab · Backspace · Escape · 방향키 · 글자 하나 · scroll 위아래로 · select 고르는 칸에서 글자가 같은 보기 하나.
+ *           Enter 로 버튼 · 링크를 누르지 않는다(gate) · 글 칸의 Enter 로 신청서를 보내는 것은 칸 하나뿐인 신청서(찾는 칸)에서만 — 누르기는 늘 click 한 길(안전 검사 관문)
  * 하지 않는 것: 쿠키 · 저장소 읽기, 브라우저 이름 · 지문 바꾸기, 사람 흉내(무작위 지연 · 궤적), 보안문자 풀기, 사이트의 탐지 스크립트 막기. 숨기지 않는다.
  */
 export const PAGE_AGENT_VERSION = 1;
@@ -42,7 +43,8 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
       var it = part.elements[i], here = it.focusedHere === true;
       delete it.focusedHere;
       if (secretItem(it)) it.value = "";
-      if (here && FIELD.indexOf(it.kind) >= 0) focused = elements.length;
+      // 입력 자리는 버튼 · 링크여도 알린다 — Enter 가 그것을 누르는 것이라 안전 검사(guard.ts 누르기 관문)가 본다
+      if (here) focused = elements.length;
       elements.push(it);
     }
     return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight };
@@ -104,8 +106,15 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
     if (go) {
       if (k === "Enter") {
         if (el.tagName === "TEXTAREA" || el.isContentEditable) { var r = type({ text: "\\n" }); if (!r.ok) return r; }
-        else if (el.tagName === "INPUT" && el.form) { if (typeof el.form.requestSubmit === "function") el.form.requestSubmit(); else el.form.submit(); }
-        else if (el.tagName === "BUTTON" || el.tagName === "A" || el.getAttribute("role") === "button") el.click();
+        // Enter 로 버튼 · 링크를 누르지 않는다 — 누르기는 좌표 누르기(click) 한 길로만 해서 안전 검사의 누르기 관문을 늘 지나게 한다
+        else if (el.tagName === "BUTTON" || el.tagName === "A" || (el.getAttribute && el.getAttribute("role") === "button")) return { ok: false, why: "gate" };
+        // 글 칸의 Enter 로 신청서를 보내는 것은 칸이 하나뿐(찾는 칸)이고 비밀 칸이 아닐 때만 — 그 밖은 버튼을 눌러야 한다(승인 카드)
+        else if (el.tagName === "INPUT" && el.form) {
+          var many = 0;
+          for (var f = 0; f < el.form.elements.length; f++) { var fe = el.form.elements[f]; if ((fe.tagName === "INPUT" && ["submit", "button", "image", "reset"].indexOf(String(fe.type).toLowerCase()) < 0) || fe.tagName === "SELECT" || fe.tagName === "TEXTAREA") many++; }
+          if (many > 1 || secretNode(el)) return { ok: false, why: "gate" };
+          if (typeof el.form.requestSubmit === "function") el.form.requestSubmit(); else el.form.submit();
+        }
       } else if (k === "Tab") {
         var list = tabbables(), at = list.indexOf(el), nextEl = list[(at + 1) % (list.length || 1)];
         if (nextEl) nextEl.focus();

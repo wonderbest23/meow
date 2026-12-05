@@ -297,10 +297,16 @@ async function main() {
     assert.ok(device.done.some((command) => command.op === "type"), "기기가 채우기를 했다");
     assert.ok(device.done.some((command) => command.op === "select"), "기기가 고르기를 했다");
     assert.equal(device.turn, "human", "손님 차례를 기기에 알렸다");
+    assert.ok(!asked.request?.self, "기기 안 브라우저는 브라우저 안 지문을 만들 수 없다 — 카드부터 '직접 눌러 주셔야 해요'(세 번째 대조 A6)");
     const answered = await h.call("POST", `/runs/${runId}/answer`, { requestId: asked.request!.id, answer: { action: "approve" } });
     assert.deepEqual(answered.body, { ok: true });
+    // 승인해도 엔진은 누르지 않고 화면을 넘긴다 → 손님이 기기에서 직접 [보내기] → [다 했어요]
+    const handed = await h.settle(runId, (run) => run.status === "needs_human" && run.request?.id !== asked.request!.id);
+    assert.equal(handed.request?.kind, "browser", "승인 뒤 화면을 손님에게 넘긴다");
+    assert.equal(device.done.filter(onSend).length, 0, "엔진은 [보내기]를 누르지 않았다");
+    page.run("click", { x: sendButton.rect.x + 5, y: sendButton.rect.y + 5 });
+    await h.call("POST", `/runs/${runId}/answer`, { requestId: handed.request!.id, answer: { action: "done" } });
     const ended = await h.settle(runId, (run) => run.status === "done");
-    assert.equal(device.done.filter(onSend).length, 1, "승인 뒤 그 버튼 하나만 눌렀다");
     assert.equal(ended.result?.value, "AB-1234");
     assert.ok(device.got.some((command) => command.op === "close"), "끝나면 기기 화면을 닫는다");
     // 4) 기록에 값 없음 — 걸음 기록 · 남겨 둔 요약 · 로그
@@ -316,7 +322,7 @@ async function main() {
     await page.window.happyDOM.close();
   }
 
-  // ── 1-1) 승인 직후 누르는 그 순간에 손님이 만지면 — 누르지 않고, '눌렀어요'라고 적지도 않는다(시뮬레이터 한 바퀴에서 찾은 것) ──
+  // ── 1-1) 승인 직후 손님이 만져도 — 엔진은 누르지 않고(기기는 늘 손님이 누른다), '눌렀어요'라고 적지도 않는다(시뮬레이터 한 바퀴에서 찾은 것) ──
   {
     const brain = formBrain();
     const h = harness(() => brain);
@@ -330,7 +336,7 @@ async function main() {
     device.touchWhen((command) => command.op === "click" && Number(command.args!.y) >= sendButton.rect.y && Number(command.args!.y) <= sendButton.rect.y + sendButton.rect.h);
     await h.call("POST", `/runs/${runId}/answer`, { requestId: asked.request!.id, answer: { action: "approve" } });
     const held = await h.settle(runId, (run) => run.status === "needs_human" && run.request?.id !== asked.request!.id);
-    assert.equal(held.request?.message, HUMAN_TOOK_MESSAGE, "손님 차례 — 넘겨받기 요청 하나");
+    assert.equal(held.request?.kind, "browser", "손님 차례 — 넘겨받기 요청 하나");
     assert.ok(!held.steps.some((step) => /눌렀어요/.test(step.text) && /보내기/.test(step.text)), `누르지 않은 것을 '눌렀어요'라고 적지 않는다: ${JSON.stringify(held.steps.map((step) => step.text))}`);
     assert.ok(!String(page.run("read").text).includes("보냈습니다"), "보내지 않았다");
     await h.call("POST", `/runs/${runId}/stop`);

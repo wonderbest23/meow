@@ -183,6 +183,7 @@ suites.push("no-secrets"); // 민감값 검사는 시각 숫자에 낀 우연 �
 suites.push("retention-purge");
 suites.push("erase-rows");
 suites.push("talk-seq");
+suites.push("form-print-chrome"); // 진짜 크롬에서 한 번 — 브라우저 안 지문 · 화면 읽기 · 누르기 관문(값 전체 · 숨은 칸 · shadow · contenteditable · aria-label · 잘린 글)
 suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });

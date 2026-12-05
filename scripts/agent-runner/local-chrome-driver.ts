@@ -179,10 +179,10 @@ export class LocalChromeDriver implements BrowserDriver {
   async read(): Promise<ScreenRead> { return this.readWith("visible"); }
   /** 화면 밖(옆 · 아래로 넘친 곳)에 있는 것까지 읽는다 — 그런 것에는 offscreen 과 손잡이(handle)가 붙는다. reveal(handle) 로 화면 안으로 데려온 뒤 다시 read 한다 */
   async readAll(): Promise<ScreenRead> { return this.readWith("all"); }
-  /** 모든 칸의 지문 — 프레임마다 브라우저 안에서 해시만 만들어 차례대로 잇는다(값은 나오지 않는다). 읽지 못한 프레임은 '?' 로 남겨 다음 번과 달라지면 손님에게 넘어가게 한다 */
-  async formPrint(): Promise<string> {
+  /** 모든 칸의 지문 — 프레임마다 브라우저 안에서 해시만 만들어 차례대로 잇는다(값은 나오지 않는다 · salt 는 일마다 다른 소금). 읽지 못한 프레임은 '?' — 그러면 엔진은 누르지 않는다(guard.ts approvedPressGate (e)) */
+  async formPrint(salt: string): Promise<string> {
     const parts: string[] = [];
-    for (const frame of this.frames()) parts.push(String(await frame.evaluate(FORM_PRINT_SCRIPT).catch(() => "?")));
+    for (const frame of this.frames()) parts.push(String(await frame.evaluate(FORM_PRINT_SCRIPT(salt)).catch(() => "?")));
     return parts.join("|");
   }
   /** 손잡이가 가리키는 것을 화면 안으로 데려온다(스크롤만 — 누르거나 값을 넣지 않는다) */
@@ -220,7 +220,8 @@ export class LocalChromeDriver implements BrowserDriver {
         el.rect = { ...el.rect, x: el.rect.x + dx, y: el.rect.y + dy };
         // 민감한 칸의 값은 읽지 않는다
         if (sensitiveField(el)) el.value = "";
-        if (focusedHere && (el.kind === "input" || el.kind === "textarea" || el.kind === "select")) focused = elements.length;
+        // 입력 자리는 버튼 · 링크여도 알린다 — Enter · Space 가 그것을 누르는 것이라 누르기 관문(guard.ts)이 본다
+        if (focusedHere) focused = elements.length;
         elements.push(el);
       }
       if (depth >= 2) return;

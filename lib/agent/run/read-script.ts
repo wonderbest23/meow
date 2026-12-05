@@ -26,6 +26,12 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
     const img = el.querySelector && el.querySelector("img[alt]");
     return clean(el.innerText || el.getAttribute("aria-label") || el.title || (img ? img.alt : "") || el.value);
   };
+  const SENSITIVE = /비밀|password|passwd|암호|카드|card|cvc|cvv|유효\s*기간|expir|계좌|account|인증|otp|one-time|code|보안\s*문자|주민|금액|amount|price|결제|송금|이체|pay/i;
+  const forms = new Map();
+  const sensitiveForm = form => {
+    if (!forms.has(form)) forms.set(form, [...form.elements].some(f => f.type === "password" || /^(cc-|one-time-code|current-password|new-password)/.test(f.autocomplete || "") || SENSITIVE.test([f.name, f.id, f.placeholder, f.getAttribute && f.getAttribute("aria-label"), f.autocomplete, f.labels && f.labels[0] ? f.labels[0].innerText : ""].join(" "))));
+    return forms.get(form);
+  };
   const out = [];
   const nodes = new Set(document.querySelectorAll("a, button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=tab], [onclick]"));
   // 누를 수 있게 꾸민 것(손가락 커서) 가운데 가장 바깥 것도 넣는다 — 링크 · 버튼 꼬리표 없이 만든 사이트가 많다
@@ -61,7 +67,20 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
     if (isSubmit) item.submit = true;
     if (tag === "INPUT" && (el.type === "checkbox" || el.type === "radio")) item.checked = !!el.checked;
     if (MODE === "all") { item.at = at; if (outside || covered) item.offscreen = true; }
-    if (el.form && el.form.querySelector("input[type=password]")) item.formSensitive = true;
+    // 신청서에 비밀번호 · 카드 · 계좌 · 인증번호 · 보안문자 · 금액 칸이 있다 — 그 신청서의 버튼은 엔진이 누르지 않는다(guard.ts screenSafe)
+    if (el.form && sensitiveForm(el.form)) item.formSensitive = true;
+    if (el.form) item.formFields = [...el.form.elements].filter(f => (f.tagName === "INPUT" && !["submit", "button", "image", "reset"].includes(f.type)) || f.tagName === "SELECT" || f.tagName === "TEXTAREA").length;
+    else if (kind === "input" || kind === "select" || kind === "textarea") item.formFields = 0;
+    // 보이는 이름 말고 다른 글(aria-label · title · value · alt · 안의 글) — 누르기 관문이 모두 본다. 80자를 넘으면 잘렸다(cut)
+    if (kind !== "input" && kind !== "select" && kind !== "textarea") {
+      const img = el.querySelector && el.querySelector("img[alt]");
+      const raws = [el.innerText, el.getAttribute("aria-label"), el.title, el.value, el.alt, img ? img.alt : ""].map(t => (t == null ? "" : String(t)).replace(/\s+/g, " ").trim()).filter(Boolean);
+      if (raws.some(t => t.length > 80)) item.cut = true;
+      const texts = [...new Set(raws.map(t => t.slice(0, 80)))].filter(t => t !== item.label).slice(0, 6);
+      if (texts.length) item.texts = texts;
+      if (tag === "A" && /^https?:/i.test(el.href || "") && !el.getAttribute("onclick") && el.getAttribute("role") !== "button" && !el.hasAttribute("download")) item.nav = true;
+      if (el.getAttribute("role") === "tab") item.tab = true;
+    }
     if (document.activeElement === el) item.focusedHere = true;
     out.push(item);
   }
@@ -70,12 +89,14 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
 
 /*
  * 모든 칸의 지문 — 승인 카드를 열 때와 엔진이 누르기 직전에 견준다(runner.ts formPrint). 화면 안에서 해시만 만들어 돌려주고, 값은 화면 밖으로 나가지 않는다.
- * 문서의 input · select · textarea 를 모두 본다: type=hidden 칸, 화면 아래(밖) 칸, 비밀번호 칸(값은 해시에만 섞이고 나가지 않는다)까지. 값은 자르지 않고 통째로.
- * 버튼 모양 input(submit · button · image · reset)의 글은 칸 값이 아니라서 뺀다.
- * 못 보는 것(솔직히): 다른 출처의 프레임 · 닫힌 shadow DOM 안 칸 · input 이 아닌 꾸민 칸(contenteditable · 사이트가 그린 고르기)은 읽지 못한다.
+ * 문서 전체 + 열린 shadow DOM 안을 모두 본다: input(type=hidden · 화면 아래 칸 · 비밀번호 칸 — 값은 해시에만) · select(고른 것 모두 — selectedOptions) · textarea · contenteditable,
+ * 신청서 주소(form.action) · 버튼의 formaction 까지. 값은 자르지 않고 통째로. 버튼 모양 input(submit · button · image · reset)의 글은 칸 값이 아니라서 뺀다.
+ * salt: 일마다 다른 소금(runner — 같은 칸이어도 일이 다르면 지문이 다르다 · 지문에서 값을 거꾸로 맞혀 볼 수 없다).
+ * 돌려주는 모양 "p2:<채운 칸 수>:<모든 칸 수>:<해시 16자>" — 채운 칸 수는 승인 카드가 숨긴 칸이 없는지(guard.ts approvedPressGate (d))에 쓴다.
+ * 못 보는 것(솔직히): 다른 출처의 프레임은 드라이버가 틀마다 따로 돌리고 실패하면 "?" — 그러면 엔진은 누르지 않는다. 닫힌 shadow DOM 은 읽지 못한다.
  */
-export const FORM_PRINT_SCRIPT = `(() => {
-  let a = 0x811c9dc5 >>> 0, b = 0x9e3779b9 >>> 0, count = 0;
+export const FORM_PRINT_SCRIPT = (salt: string) => `(() => {
+  let a = 0x811c9dc5 >>> 0, b = 0x9e3779b9 >>> 0, total = 0, filled = 0;
   const eat = (text) => {
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i);
@@ -83,11 +104,26 @@ export const FORM_PRINT_SCRIPT = `(() => {
       b = Math.imul(b ^ code, 0x85ebca6b) >>> 0; b = (b ^ (b >>> 13)) >>> 0;
     }
   };
-  for (const el of document.querySelectorAll("input, select, textarea")) {
-    const tag = String(el.tagName || "").toUpperCase(), type = String(el.type || "").toLowerCase();
-    if (tag === "INPUT" && ["submit", "button", "image", "reset"].includes(type)) continue;
-    count++;
-    eat("\\u0001" + tag + "\\u0002" + type + "\\u0002" + (el.name || "") + "\\u0002" + (el.id || "") + "\\u0002" + String(el.value == null ? "" : el.value) + "\\u0002" + (el.checked ? 1 : 0) + "\\u0002" + (typeof el.selectedIndex === "number" ? el.selectedIndex : ""));
+  eat(${JSON.stringify(String(salt))});
+  const str = (v) => (v == null ? "" : String(v));
+  const attr = (el, name) => (el.getAttribute ? str(el.getAttribute(name)) : "");
+  const field = (kind, el, value, on) => { total++; if (on) filled++; eat("\\u0001" + kind + "\\u0002" + str(el.type) + "\\u0002" + str(el.name) + "\\u0002" + str(el.id) + "\\u0002" + value + "\\u0002" + (on ? 1 : 0)); };
+  const roots = [document];
+  for (let r = 0; r < roots.length && r < 200; r++) {
+    for (const el of roots[r].querySelectorAll("*")) {
+      const tag = str(el.tagName).toUpperCase(), type = str(el.type).toLowerCase();
+      if (el.shadowRoot) roots.push(el.shadowRoot);
+      if (tag === "FORM") { eat("\\u0003form\\u0002" + str(el.action) + "\\u0002" + attr(el, "action") + "\\u0002" + attr(el, "method")); continue; }
+      if (tag === "BUTTON" || (tag === "INPUT" && ["submit", "button", "image", "reset"].includes(type))) { eat("\\u0003act\\u0002" + attr(el, "formaction") + "\\u0002" + attr(el, "formmethod")); continue; }
+      if (tag === "INPUT") {
+        if (type === "checkbox" || type === "radio") field("input", el, str(el.value), !!el.checked);
+        else { const v = str(el.value); field("input", el, v, v !== ""); }
+      } else if (tag === "SELECT") {
+        const picked = el.selectedOptions ? Array.prototype.map.call(el.selectedOptions, (o) => str(o.value)) : [str(el.value)];
+        const v = picked.join("\\u0004"); field("select", el, v, picked.some((x) => x !== ""));
+      } else if (tag === "TEXTAREA") { const v = str(el.value); field("textarea", el, v, v !== ""); }
+      else if (el.isContentEditable && !(el.parentElement && el.parentElement.isContentEditable)) { const v = str(el.innerText); field("editable", el, v, v.trim() !== ""); }
+    }
   }
-  return "p1:" + count + ":" + a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+  return "p2:" + filled + ":" + total + ":" + a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
 })()`;

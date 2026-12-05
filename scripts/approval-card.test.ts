@@ -7,7 +7,7 @@ import type { AgentAction, Brain, ScreenElement } from "../lib/agent/run/types";
 import type { TalkEvent } from "../lib/talk/protocol";
 import { cleanTalkMessages, talkHistory } from "../lib/talk/storage";
 import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
-import { FakeWeb } from "./agent-general-fake";
+import { FakeWeb, type FakeElement } from "./agent-general-fake";
 import { FULL_VAULT } from "./agent-run-fake";
 import { assertNoSecrets } from "./lib/no-secrets";
 import { entry, mv } from "../lib/measured/index.mjs";
@@ -62,6 +62,20 @@ function filledWeb(button = "제출하기", done = "접수됨") {
   for (const [label, value] of [["예약자", "테스트 손님"], ["인원", "2명"], ["비밀번호", "Secret-pass1!"], ["인증번호", "123456"], ["연락처", "010-0000-0000"], ["메모", "4111 1111 1111 1111"]]) web.values.set(`${FORM}|${label}`, value);
   return web;
 }
+const ASK = `${SHOP}ask?ref=abc123#top`;
+/** 비밀 칸 · 숨은 칸 · 체크 칸이 없는 신청서 — 승인 카드에 칸이 모두 보인다(엔진이 누를 수 있는 모양). extra · hidden · text 로 한 가지씩 망가뜨린다 */
+function safeWeb(button = "제출하기", done = "접수됨", more: { extra?: FakeElement[]; hidden?: Record<string, string>; text?: string; who?: string } = {}) {
+  const web = new FakeWeb({ [ASK]: { text: more.text ?? "문의 양식", hidden: more.hidden, elements: [
+    { label: "예약자", kind: "input", inputType: "text", name: "who" },
+    { label: "인원", kind: "input", inputType: "text", name: "people" },
+    ...(more.extra ?? []),
+    { label: button, to: `${SHOP}done?no=1` },
+  ] }, [`${SHOP}done?no=1`]: { text: done } });
+  web.at = ASK;
+  web.values.set(`${ASK}|예약자`, more.who ?? "테스트 손님"); web.values.set(`${ASK}|인원`, "2명");
+  return web;
+}
+const SAFE_ECHO = '{ "form": { "who": "테스트 손님", "people": "2명" }, "url": "https://shop.example/done" }';
 /** 사이트 응답이 받은 값을 되풀이하는 화면(httpbin /post 모양 — 실측 12-25-c) */
 const ECHO = '{ "form": { "who": "테스트 손님", "people": "2명", "otp": "123456" }, "url": "https://shop.example/done" }';
 /** 승인 → 엔진이 누름 → 끝. 승인 전에 값을 바꿀 수 있다(change) */
@@ -73,7 +87,7 @@ async function approvedRun(web: FakeWeb, button: string, change?: () => void) {
   change?.();
   if (paused.request?.kind === "approve") await run.answer(paused.request.id, { action: "approve" });
   for (let tries = 0; tries < 50 && run.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
-  return { paused, ended: run.state, pressed: web.log.some((item) => item.by === "agent" && item.what === "click" && item.label === button && item.url === FORM) };
+  return { paused, ended: run.state, pressed: web.log.some((item) => item.by === "agent" && item.what === "click" && item.label === button) };
 }
 /** 실측 표(lib/measured/registry.json — 명세 10 §12-25 · §12-9 · 09 §5-1 캡처 픽셀) — 기대값은 mv("id") 로만 읽는다 */
 const M = {
@@ -260,7 +274,7 @@ async function main() {
     assert.ok(cardCss.indexOf(".card .buttons .no[data-chosen]") > cardCss.indexOf(".card .buttons .no:disabled"), "고른 [취소] 규칙이 뒤에 와서 이긴다");
   });
 
-  await rule("9) 승인 뒤 흐름 — 손님 말 · AI 한 줄(0원) · 12 띄운 점 셋 + 생각 중 · 답한 카드에 '상태' 줄 없음 · 확인한 결과는 AI 없이 코드가 만든 말", async () => {
+  await rule("9) 승인 뒤 흐름 — 손님 말 · AI 한 줄(0원) · 12 띄운 점 셋 + 생각 중 · 승인한 카드는 '상태' 줄을 빼고(12-25) 거절한 카드는 남김(12-9) · 확인한 결과는 AI 없이 코드가 만든 말", async () => {
     const { approvalAck } = await import("../lib/agent/run/approval");
     assert.equal(approvalSaid("제출", "approve", true), M.said.approveEntered, "실측 12-25 글 그대로");
     assert.equal(approvalSaid("제출", "decline", true), M.said.decline, "실측 12-9 글 그대로 — 거절은 입력 여부와 상관없다");
@@ -281,9 +295,8 @@ async function main() {
     // 참고 앱은 답해도 카드의 줄이 바뀌지 않는다 — 12-25 는 처음부터 '상태' 줄이 없고(표 answeredCard.statusPair), 12-9 는 답하기 전 · 뒤 모두 있다
     assert.equal(M.answeredCard.statusPair, false);
     assert.equal(mv("doc10/12-9/pairs.statusPairAfterDecline"), "있음");
-    // 우리 카드는 12-9 쪽(답 기다릴 때 '상태' 줄)을 따른다 — 답한 뒤에도 같은 줄 그대로
-    assert.match(cardCode, /const rows = \[\.\.\.pairs, approvalStatusPair\(view\.verb\)\];/, "답해도 줄이 바뀌지 않는다");
-    assert.ok(!/chosen \? pairs|chosen === "approve" \? pairs/.test(cardCode), "답에 따라 줄을 빼지 않는다");
+    // 승인한 카드 = 12-25(registry pairs.statusPair '없음') — '상태' 줄을 뺀다 · 거절한 카드 = 12-9-b(statusPairAfterDecline '있음') — 남긴다
+    assert.match(cardCode, /const rows = chosen === "approve" \? pairs : \[\.\.\.pairs, approvalStatusPair\(view\.verb\)\];/, "승인하면 '상태' 줄을 빼고 거절하면 남긴다");
     // 결과 차례 — 값을 확인한 일은 AI 를 부르지 않고 코드가 만든 한 말풍선(direct). 대화 API 가 그 차례에는 모델 대신 빈 답을 쓴다
     assert.match(read("app/api/talk/route.ts"), /report\?\.direct \? directModel :/, "확인한 결과는 AI 를 부르지 않는다(0원 · 지어낼 틈 없음)");
   });
@@ -296,32 +309,34 @@ async function main() {
     const pairs = [{ name: "custname", value: "홍길동" }, { name: "size", value: "medium" }, { name: "topping", value: "cheese" }];
     const ok = workReport({ status: "done", result: { summary: "주문 폼을 제출했어요.", url: "https://httpbin.org/post", verb: "제출", entered: pairs, checked: true }, ended: null, goal: "시험 양식 제출" })!;
     const chips = pairs.map((pair) => `\`${pair.name}: ${pair.value}\``).join(R.pairSeparator);
-    assert.equal(ok.say, `${R.doneSubmit} \`https://httpbin.org/post\` ${R.verified}${BUBBLE_INNER_GAP}${chips}${R.pairsTail}${BUBBLE_INNER_GAP}주문 폼을 제출했어요.`, "실측 12-25-c 글 그대로 + 엔진 요약 문단(엔진의 답을 잃지 않는다)");
+    assert.equal(ok.say, `${R.doneSubmit} \`https://httpbin.org/post\` ${R.verified}${BUBBLE_INNER_GAP}${chips}${R.pairsTail}`, "실측 12-25-c 글 그대로 — 엔진이 확인한 것만(두뇌의 요약은 화면에 없다)");
+    assert.ok(ok.state.includes("요약: 주문 폼을 제출했어요."), "두뇌의 요약은 AI 자료 줄에만");
     assert.equal(ok.direct, true, "AI 를 부르지 않고 이 말 그대로"); assert.equal(Boolean(ok.card), R.card, "결과 카드 · 영수증 · 끝 카드 없음");
     assert.equal(talkBubbles(ok.say, undefined).length, R.bubbles, "빈 줄 둔 두 문단이 말풍선 하나");
-    assert.equal(talkBubbles(ok.say, undefined)[0].split(BUBBLE_INNER_GAP).length, R.paragraphs + 1, "말풍선 안에 빈 줄로 나뉜 실측 두 문단 + 엔진 요약 한 문단");
+    assert.equal(talkBubbles(ok.say, undefined)[0].split(BUBBLE_INNER_GAP).length, R.paragraphs, "말풍선 안에 빈 줄로 나뉜 실측 두 문단");
     assert.equal(talkBubbles("하나\n\n둘", undefined).length, 2, "보통 답의 빈 줄은 예전처럼 말풍선을 나눈다");
     // 응답에서 값을 읽지 못했다 — '그대로 들어갔다'고 하지 않는다. 확인한 것(그 주소까지 열림 · 브라우저 닫음)만
     assert.equal(R.unverified.unmeasured, true, "확인 못 한 경우의 글은 실측 없음(우리 문장)");
     const unread = workReport({ status: "done", result: { summary: "보냈어요.", url: "https://shop.example/done", verb: "보내기", checked: false }, ended: null, goal: "x" })!;
     assert.ok(!unread.say.includes(R.verified) && !/그대로|확인됐/.test(unread.say), `확인 못 한 것을 확인했다고 하지 않는다 — ${unread.say}`);
-    assert.equal(unread.say, `보내기 버튼을 눌렀어요. \`https://shop.example/done\` 화면까지 열렸어요.${BUBBLE_INNER_GAP}응답에서 입력한 값은 확인하지 못했고, 브라우저는 닫아 두었습니다.${BUBBLE_INNER_GAP}보냈어요.`);
+    assert.equal(unread.say, `보내기 버튼을 눌렀어요. \`https://shop.example/done\` 화면까지 열렸어요.${BUBBLE_INNER_GAP}응답에서 입력한 값은 확인하지 못했고, 브라우저는 닫아 두었습니다.`, "확인하지 못했으면 요약도 붙이지 않는다");
     assert.equal(talkBubbles(unread.say, undefined).length, 1);
-    // 읽은 값이 승인한 값과 다르다 — 읽은 값만 보이고 '그대로'라고 하지 않는다
-    const differ = workReport({ status: "done", result: { summary: "x", url: "https://shop.example/done", verb: "신청", entered: [{ name: "who", value: "다른 이름" }], checked: false }, ended: null, goal: "x" })!;
-    assert.ok(!/그대로/.test(differ.say) && differ.say.includes("`who: 다른 이름`"), differ.say);
+    // 읽은 값이 승인한 값과 다르다 — 사이트 응답의 글을 값처럼 보이지 않는다(손님 칸 값과 같은 것만) · '그대로'라고 하지 않는다
+    const { readEcho } = await import("../lib/agent/run/approval");
+    const differ = readEcho('{ "form": { "who": "다른 이름 <script>", "people": "2명" } }', [{ name: "who", value: "테스트 손님" }, { name: "people", value: "2명" }]);
+    assert.deepEqual(differ.entered, [{ name: "people", value: "2명" }], "손님 값과 다른 응답 글은 싣지 않는다"); assert.equal(differ.checked, false);
     // 동사마다 자연스러운 말 — '○○ 완료했어요'를 아무 동사에나 붙이지 않는다(표 result.otherVerbs 는 실측 없음)
     assert.equal(approvalDone("제출"), R.doneSubmit); assert.equal(approvalDone("보내기"), "보냈어요!"); assert.equal(approvalDone("저장"), "저장했어요!"); assert.equal(approvalDone("열기"), "열었어요!"); assert.equal(approvalDone("누르기"), "눌렀어요!");
     for (const verb of ["보내기", "저장", "삭제", "동의", "확인", "로그인", "열기", "누르기", "채우기", "걸기", "진행", "탈퇴"]) assert.ok(!/ 완료했어요!$/.test(approvalDone(verb)) && /!$/.test(approvalDone(verb)), `${verb} → ${approvalDone(verb)}`);
     assert.ok(!/`|브라우저/.test(workReport({ status: "done", result: { summary: "날씨를 읽었어요." }, ended: null, goal: "x" })!.say), "승인한 일이 아니면 예전 그대로");
     // 엔진 — 끝난 화면의 전체 주소(https:// 포함 · 물음표 뒤 없음) · 응답에서 읽은 값(필드 이름: 값, 민감한 값 제외) · 확인 여부
-    const echoed = await approvedRun(filledWeb("문의 보내기", ECHO), "문의 보내기");
+    const echoed = await approvedRun(safeWeb("문의 보내기", SAFE_ECHO), "문의 보내기");
     assert.ok(echoed.pressed, "승인한 보내기를 엔진이 눌렀다");
     assert.equal(echoed.ended.result?.url, "https://shop.example/done", "전체 주소 — 물음표 뒤(손님 정보가 섞일 수 있다)는 버린다");
-    assert.deepEqual(echoed.ended.result?.entered, [{ name: "who", value: "테스트 손님" }, { name: "people", value: "2명" }], "응답에서 읽은 값 — 인증번호 같은 값은 읽어도 싣지 않는다");
+    assert.deepEqual(echoed.ended.result?.entered, [{ name: "who", value: "테스트 손님" }, { name: "people", value: "2명" }], "응답에서 읽은 값 — 손님 칸 값과 같은 것만");
     assert.equal(echoed.ended.result?.checked, true, "읽은 값이 승인한 값과 같다"); assert.equal(echoed.ended.result?.verb, "보내기");
     assertNoSecrets(echoed.ended, SECRET_VALUES, "결과에 민감한 값이 없다");
-    const blind = await approvedRun(filledWeb("문의 보내기"), "문의 보내기");
+    const blind = await approvedRun(safeWeb("문의 보내기"), "문의 보내기");
     assert.equal(blind.ended.result?.entered, undefined, "응답에 값이 없으면 지어내지 않는다"); assert.equal(blind.ended.result?.checked, false);
     const service = read("lib/agent/remote/service.ts");
     assert.match(service, /cleanApprovalPairs\(state\.result\.entered\)/); assert.match(service, /cleanResultUrl\(state\.result\.url\)/); assert.match(service, /state\.result\.checked === true/);
@@ -339,7 +354,7 @@ async function main() {
     for (const [label, reason] of [["결제하기", "payment"], ["Submit order", "submit"], ["결제하고 제출", "payment"], ["결제하고 제출", "submit"], ["주문하기", "submit"], ["구독 신청", "submit"], ["Pay now", "payment"], ["Checkout and submit", "submit"], ["송금 신청", "submit"], ["이체", "submit"], ["본인인증 후 제출", "submit"], ["인증번호 확인 후 신청", "submit"], ["인증하고 신청", "login"], ["로그인", "login"]] as const) assert.equal(approvedPressTier(el(label), reason, "https://shop.example/"), "hand", `돈 · 본인확인 · 섞인 버튼은 손님이 — ${label}`);
     assert.equal(approvedPressTier(null, "submit", "https://shop.example/"), "hand", "어떤 버튼인지 모르면 손님이");
     // 엔진: 승인한 제출은 엔진이 누르고 AI 한 줄 표시(self) · 넘겨받기 카드 없음
-    const approved = await approvedRun(filledWeb("제출하기", ECHO), "제출하기");
+    const approved = await approvedRun(safeWeb("제출하기", SAFE_ECHO), "제출하기");
     assert.equal(approved.paused.request?.self, true, "승인 카드에 self"); assert.ok(approved.pressed, "승인한 제출을 엔진이 눌렀다");
     assert.equal(approved.ended.status, "done"); assert.ok(!approved.ended.requests?.some((item) => item.kind === "browser"), "서버 브라우저 카드(넘겨받기)가 없다");
     // 승인하지 않은 제출은 누르지 않는다(카드부터 · 거절하면 끝까지 안 누름)
@@ -354,8 +369,8 @@ async function main() {
     for (let tries = 0; tries < 50 && unapproved.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
     assert.ok(!clickedSubmit(), "거절하면 누르지 않는다");
     // 승인한 뒤 값이 바뀌면 누르지 않는다(그 값으로 승인한 것이 아니다)
-    const changedWeb = filledWeb("제출하기", ECHO);
-    const changed = await approvedRun(changedWeb, "제출하기", () => changedWeb.values.set(`${FORM}|예약자`, "바뀐 이름"));
+    const changedWeb = safeWeb("제출하기", SAFE_ECHO);
+    const changed = await approvedRun(changedWeb, "제출하기", () => changedWeb.values.set(`${ASK}|예약자`, "바뀐 이름"));
     assert.ok(!changed.pressed, "승인한 뒤 값이 바뀌면 누르지 않는다");
     assert.equal(changed.ended.result?.entered, undefined, "누르지 않았으니 결과에 승인한 값도 없다");
     // 결제 · 섞인 버튼은 승인해도 늘 화면을 손님에게 넘긴다
@@ -364,68 +379,51 @@ async function main() {
       assert.ok(!paid.pressed, `결제는 승인해도 엔진이 누르지 않는다 — ${label}`); assert.ok(!paid.paused.request?.self, "self 없음");
       assert.ok(paid.ended.request?.kind === "browser" || paid.ended.requests?.some((item) => item.kind === "browser"), `화면을 손님에게 넘긴다 — ${label}`);
     }
-    // 가드 설명 — 왜 엔진이 누르는지 · 돈은 손님 손으로만
-    const guard = read("lib/agent/run/guard.ts");
-    assert.match(guard, /손님이 카드에서 값을 보고 \[제출\]을 눌렀으므로/); assert.match(guard, /돈은 손님 손으로만/);
-    // 승인 카드 없이 자동으로 누르는 길(연결 auto · 낮은 단계)은 예전 표(pressTier) — 최종 제출은 그 길로 눌리지 않는다
-    assert.match(guard, /conn\.mode === "auto" && pressTier\(el, reason, url\) === "press"/);
-    assert.match(guard, /export function pressTier[^{]*\{\s*return classifyPress\(/, "카드 없이 누르는 길도 같은 분류 함수");
-    assert.match(guard, /export function approvedPressTier[^{]*\{\s*return classifyPress\(/, "카드 길도 같은 분류 함수");
     assert.equal(pressTier(el("제출하기"), "submit", "https://shop.example/"), "hand", "카드 없이 누르는 표에서 최종 제출은 여전히 손님 차례");
   });
 
-  await rule("12) 독립 대조 6가지 — 허용 목록 구조 · 모든 칸 지문 · 요약 저장에 값 없음 · 결과 말 · 점 셋 36 · 답한 썸네일", async () => {
+  await rule("12) 독립 대조 — 허용 목록 · 승인 뒤 바뀐 칸 · 요약 저장에 값 없음 · 결과 말(접수 번호 한 문단 · 확인 못 하면 조심) · 점 셋 36 · 썸네일 그대로", async () => {
     const { approvedPressTier } = await import("../lib/agent/run/guard");
     const el = (label: string): ScreenElement => ({ label, kind: "button", rect: { x: 0, y: 0, w: 10, h: 10 } });
-    // 1) 허용 목록(제출형 낱말) AND 막는 낱말(돈 · 지우기 · 본인확인 · 예약 · 구독)이 하나도 없을 때만 press — 그 밖은 모두 hand
     for (const label of ["Send money", "Transfer", "이체 신청", "송금 보내기", "계정 삭제", "Delete my account", "회원 정보 삭제", "탈퇴 신청", "정기 후원 신청", "충전 신청", "기부 신청", "Donate", "Top up", "Book now", "Reserve", "예약 확정", "예약 문의 보내기", "실명 확인 후 신청", "본인 확인 후 제출", "Subscribe", "정기 결제 등록", "구독 신청", "Verify and submit", "확인", "다음", "저장", "동의하고 계속", "Continue", "", "등록하기", "Submit application", "Register"]) assert.equal(approvedPressTier(el(label), "submit", "https://shop.example/"), "hand", `엔진이 누르면 안 된다 — '${label}'`);
     for (const label of ["제출", "제출하기", "Submit", "신청하기", "접수하기", "문의 보내기", "Send", "Apply"]) assert.equal(approvedPressTier(el(label), "submit", "https://shop.example/"), "press", `제출형 — '${label}'`);
-    // 2) 모든 칸 지문 — 승인 직전 모든 칸(input · select · radio · checkbox · textarea, 개수 · 길이 제한 없음)의 해시. 누르기 직전 다르면 누르지 않고 손님에게 넘긴다. 값 자체는 남기지 않는다
-    const { formFingerprint } = await import("../lib/agent/run/approval");
-    const field = (label: string, value: string, extra: Partial<ScreenElement> = {}): ScreenElement => ({ label, kind: "input", value, rect: { x: 0, y: 0, w: 1, h: 1 }, ...extra });
-    const base = [field("이름", "가".repeat(300)), field("동의", "", { inputType: "checkbox", checked: true }), field("연락처", "010-0000-0000", { inputType: "tel" }), ...Array.from({ length: 12 }, (_, i) => field(`칸${i}`, `값${i}`))];
-    const print = formFingerprint(base);
-    assert.equal(typeof print, "string"); assert.ok(!print.includes("010") && !print.includes("가가"), "지문에 값이 보이지 않는다");
-    assert.equal(formFingerprint(base.map((item) => ({ ...item }))), print, "같은 칸이면 같은 지문");
-    for (const [what, changed] of [["300자 칸 끝 글자", base.map((item) => (item.label === "이름" ? { ...item, value: `${"가".repeat(299)}나` } : item))], ["체크 칸", base.map((item) => (item.label === "동의" ? { ...item, checked: false } : item))], ["전화 모양 칸", base.map((item) => (item.label === "연락처" ? { ...item, value: "010-1111-2222" } : item))], ["13번째 칸", base.map((item) => (item.label === "칸11" ? { ...item, value: "바뀜" } : item))]] as const) assert.notEqual(formFingerprint(changed as ScreenElement[]), print, `바뀌면 지문이 다르다 — ${what}`);
-    // 엔진: 카드에 안 보이는 칸(연락처)이 승인 뒤 바뀌면 누르지 않고 화면을 넘긴다
-    const hidden = filledWeb("제출하기", ECHO);
-    const moved = await approvedRun(hidden, "제출하기", () => hidden.values.set(`${FORM}|연락처`, "010-9999-9999"));
-    assert.ok(!moved.pressed, "카드에 안 보이는 칸이 바뀌어도 누르지 않는다");
-    assert.ok(moved.ended.request?.kind === "browser" || moved.ended.requests?.some((item) => item.kind === "browser"), "손님에게 화면을 넘긴다");
-    assertNoSecrets(moved.ended, ["010-9999-9999", ...SECRET_VALUES], "지문 · 값이 상태에 남지 않는다");
-    // 3) 서버 브라우저 일 요약 저장(core.ts kept → summaries.put)에도 승인한 값(result.entered)이 없다 — 기기 브라우저만이 아니라 모든 일
-    const core = read("scripts/agent-runner/remote/core.ts"), keptBody = core.slice(core.indexOf("private kept("), core.indexOf("private stored("));
-    assert.ok(keptBody.includes("entered") && keptBody.includes("pairs") && !keptBody.includes("live.device"), "모든 일에서 result.entered · requests[].pairs 를 뺀다(기기 여부와 상관없이)");
-    // 4) 결과 말 — 접수 번호 같은 결과 값과 엔진 요약을 잃지 않는다 · '제출 완료했어요!'는 응답이 확인될 때만 · stepApproved 실패면 승인 값을 지운다
+    // 승인한 뒤 칸이 바뀌면(카드에 보인 칸이든 아니든) 누르지 않고 화면을 넘긴다 — 바뀐 값은 상태에 남지 않는다
+    const moved = safeWeb("제출하기", SAFE_ECHO);
+    const after = await approvedRun(moved, "제출하기", () => moved.values.set(`${ASK}|인원`, "9명"));
+    assert.ok(!after.pressed, "승인 뒤 바뀌면 누르지 않는다");
+    assert.ok(after.ended.request?.kind === "browser" || after.ended.requests?.some((item) => item.kind === "browser"), "손님에게 화면을 넘긴다");
+    assertNoSecrets(after.ended, ["9명"], "바뀐 값이 상태에 남지 않는다");
+    // 서버 브라우저 일 요약 저장(24시간)에 승인 카드 이름–값 · 승인한 값이 없다 — 어떤 일이든
+    const { keptSummary } = await import("./agent-runner/remote/core");
+    const kept = keptSummary({ id: "r1", status: "done", request: { id: "q1", kind: "approve", pairs: [{ name: "who", value: "테스트 손님" }] }, requests: [{ id: "q1", kind: "approve", pairs: [{ name: "who", value: "테스트 손님" }] }], result: { summary: "끝", entered: [{ name: "who", value: "테스트 손님" }] } } as never) as unknown as Record<string, unknown>;
+    assertNoSecrets(kept, ["테스트 손님"], "요약 저장에 값이 없다");
+    assert.equal((kept.result as Record<string, unknown>).summary, "끝", "요약 글은 남는다");
+    // 결과 말 — 접수 번호(결과 값)가 있을 때만 한 문단 더(실측 없음) · 확인 못 하면 '완료'라고 하지 않는다
     const { workReport } = await import("../lib/talk/report");
+    const { talkBubbles, BUBBLE_INNER_GAP } = await import("../lib/talk/stream-events");
     const receipt = workReport({ status: "done", result: { summary: "신청서를 냈어요.", label: "접수 번호", value: "A-1234", url: "https://shop.example/done", verb: "제출", entered: [{ name: "who", value: "테스트 손님" }], checked: true }, ended: null, goal: "x" })!;
-    assert.ok(receipt.say.includes("접수 번호") && receipt.say.includes("A-1234"), `결과 값(접수 번호)이 말에 남는다 — ${receipt.say}`);
-    assert.ok(receipt.state.includes("신청서를 냈어요."), "엔진 요약이 자료에 남는다");
+    assert.ok(receipt.say.endsWith(`${BUBBLE_INNER_GAP}접수 번호: \`A-1234\``), `결과 값(접수 번호) 한 문단 — ${receipt.say}`);
+    assert.equal(talkBubbles(receipt.say, undefined)[0].split(BUBBLE_INNER_GAP).length, mv("doc10/12-25/result.paragraphs") + 1, "실측 두 문단 + 접수 번호 한 문단");
+    assert.equal(entry("doc10/12-25/result.receiptParagraph").unmeasured, true, "접수 번호 문단은 실측 없음");
+    assert.ok(!receipt.say.includes("신청서를 냈어요.") && receipt.state.includes("신청서를 냈어요."), "두뇌의 요약은 화면 말이 아니라 AI 자료에만");
     const unsure = workReport({ status: "done", result: { summary: "냈어요.", url: "https://shop.example/done", verb: "제출", checked: false }, ended: null, goal: "x" })!;
-    assert.ok(!/완료|그대로|확인됐/.test(unsure.say), `응답으로 확인 못 하면 '완료'라고 하지 않는다 — ${unsure.say}`);
+    assert.ok(!/완료|그대로|확인됐|냈어요\./.test(unsure.say), `확인 못 하면 '완료'도 요약도 없다 — ${unsure.say}`);
     assert.equal(entry("doc10/12-25/result.unconfirmedFirst").unmeasured, true, "조심스러운 첫마디는 실측 없음");
-    const runner = read("lib/agent/run/runner.ts"), stepBody = runner.slice(runner.indexOf("private async stepApproved("), runner.indexOf("private async stepApproved(") + 2600);
-    assert.match(stepBody, /if \(!done\) \{ this\.approvedEcho = null;/, "단계 승인 걸음을 못 했으면 승인 값을 지운다");
-    // 점 셋 말풍선 — 승인 뒤 점 셋은 실측 높이(12-25-b)
     const css = read("app/plan/talk/talk.module.css");
     assert.ok(css.includes(`.typing[data-talk-after-yes] { height: ${mv("doc10/12-25/dots.height")}px; }`), "승인 뒤 점 셋 높이");
-    // 답한 카드의 썸네일 — 12-25-a · b · c 썸네일 안 밝기 233 · 228 · 231 로 같다 = 흐리지 않고 그대로
     assert.equal(mv("doc10/12-25/thumbnail.afterTap"), "답한 뒤에도 그대로");
     assert.ok(!/blur\(/.test(cardCss) && !/thumb-blurred/.test(cardCode), "썸네일을 흐리게 하지 않는다");
   });
 
-  await rule("13) 두 번째 대조 — 낱말 정규화 허용 목록(60개+) · 카드 없는 길도 같은 분류 · 결과 말은 요약 먼저 · 지문은 값 전체 · 요약 저장에 pairs 없음", async () => {
+  await rule("13) 두 번째 대조 — 낱말 정규화 허용 목록(60개+) · 카드 없는 길도 같은 분류 · 승인 값은 누른 바로 그 결과에만 · 승인 값 메모리 5분 · 브라우저 안 지문", async () => {
     const { approvedPressTier, pressTier, checkAction } = await import("../lib/agent/run/guard");
     const el = (label: string): ScreenElement => ({ label, kind: "button", rect: { x: 0, y: 0, w: 10, h: 10 } });
     const URL_ = "https://shop.example/";
-    // 1) 버튼 글을 정규화(소문자 · 띄어쓰기 · 문장부호 지움) → 제출 동사를 뺀 나머지가 비었거나 안전한 명사(문의 · 의견 · 메시지 · 양식 · 질문 · 상담 · 서류 · form · message · inquiry · feedback · question)뿐일 때만 press
-    const HAND = ["카드 등록", "계좌 등록", "환불 신청", "보험 가입 신청", "Apply for loan", "신용카드 발급 신청", "통장 개설 신청", "적금 가입 신청", "청약 신청", "투자 신청", "Send code", "Send gift", "선물 보내기", "Submit bid", "입찰 제출", "계약 신청", "Close my account submit", "Register", "가입", "등록", "Sign up", "등록하기", "가입 신청", "회원가입 신청", "Submit application", "Submit order", "Submit payment", "Apply now", "Send money", "Transfer", "이체 신청", "송금 보내기", "계정 삭제", "Delete my account", "회원 정보 삭제", "탈퇴 신청", "정기 후원 신청", "충전 신청", "기부 신청", "Donate", "Top up", "Book now", "Reserve", "예약 확정", "예약 문의 보내기", "실명 확인 후 신청", "본인 확인 후 제출", "Subscribe", "정기 결제 등록", "구독 신청", "Verify and submit", "확인", "다음", "저장", "동의하고 계속", "Continue", "", "후원금 보내기", "인증번호 전송", "유료 예약 확정", "Send verification code", "결제하고 제출", "Submit & pay", "대출 신청", "Send invoice", "견적 보내기", "Resend", "Submit vote", "신청서 제출 및 결제", "제출 (유료)", "주문 접수", "Send 10,000원"];
+    const HAND = ["카드 등록", "계좌 등록", "환불 신청", "보험 가입 신청", "Apply for loan", "신용카드 발급 신청", "통장 개설 신청", "적금 가입 신청", "청약 신청", "투자 신청", "Send code", "Send gift", "선물 보내기", "Submit bid", "입찰 제출", "계약 신청", "Close my account submit", "Register", "가입", "등록", "Sign up", "등록하기", "가입 신청", "회원가입 신청", "Submit application", "Submit order", "Submit payment", "Apply now", "Send money", "Transfer", "이체 신청", "송금 보내기", "계정 삭제", "Delete my account", "회원 정보 삭제", "탈퇴 신청", "정기 후원 신청", "충전 신청", "기부 신청", "Donate", "Top up", "Book now", "Reserve", "예약 확정", "예약 문의 보내기", "실명 확인 후 신청", "본인 확인 후 제출", "Subscribe", "정기 결제 등록", "구독 신청", "Verify and submit", "확인", "다음", "저장", "동의하고 계속", "Continue", "", "후원금 보내기", "인증번호 전송", "유료 예약 확정", "Send verification code", "결제하고 제출", "Submit & pay", "대출 신청", "Send invoice", "견적 보내기", "Resend", "Submit vote", "신청서 제출 및 결제", "제출 (유료)", "주문 접수", "Send 10,000원", "ｐａｙ", "결 제", "Рay", "Ѕubmit", "Ѕend"];
     assert.ok(HAND.length >= 60, `시험 사례 ${HAND.length}개 — 60개 이상`);
     for (const label of HAND) assert.equal(approvedPressTier(el(label), "submit", URL_), "hand", `승인해도 손님이 — '${label}'`);
     const PRESS = ["제출", "제출하기", "Submit", "신청하기", "접수하기", "문의 보내기", "Send", "Apply", "의견 보내기", "메시지 전송", "질문 제출", "상담 신청", "서류 제출", "Send message", "Submit form", "Send inquiry", "Submit feedback", "양식 제출", "문의 접수", "SUBMIT!", "Send  question"];
     for (const label of PRESS) assert.equal(approvedPressTier(el(label), "submit", URL_), "press", `제출형 · 안전한 명사 — '${label}'`);
-    // 2) 카드 없이 누르는 길(max_auto · 연결 '알아서')도 같은 분류 — 돈 · 송금 · 본인확인 · 예약 · 약관 동의는 어느 단계에서도 손님
     for (const label of ["Send money", "후원금 보내기", "인증번호 전송", "Send code", "유료 예약 확정", "Book now", "동의하고 계속", "예약하기", "Reserve", "Send gift", "전체 동의", "Agree"]) assert.equal(pressTier(el(label), "submit", URL_), "hand", `카드 없이 누르지 않는다 — '${label}'`);
     for (const label of ["보내기", "메시지 보내기", "Send", "문의 보내기"]) assert.equal(pressTier(el(label), "submit", URL_), "press", `카드 없이 눌러도 되는 보내기 — '${label}'`);
     for (const label of ["Send money", "후원금 보내기", "인증번호 전송", "Send code", "유료 예약 확정", "Book now", "동의하고 계속"]) {
@@ -433,7 +431,7 @@ async function main() {
       const verdict = checkAction({ kind: "click", x: 10, y: 10 }, { observation: { url: URL_, title: "", text: "", elements: [button] }, allow: ["shop.example"], allowedTexts: [], autonomy: "max_auto" } as never);
       assert.notEqual(verdict.verdict, "allow", `max_auto 에서도 카드 없이 누르지 않는다 — '${label}'`);
     }
-    // 5) 승인 값(echo)은 엔진이 승인한 제출 버튼을 누른 바로 그 결과에만 — 단계 승인(ask_all) · 누른 뒤 다른 걸음이 있으면 엔진의 요약이 먼저
+    // 승인 값(echo)은 엔진이 승인한 제출 버튼을 누른 바로 그 결과에만 — 단계 승인(ask_all) · 누른 뒤 다른 걸음이 있으면 엔진의 요약이 결과
     const HOURS = "홍대점 영업시간은 평일 10시~20시예요.";
     const site = new FakeWeb({ [SHOP]: { text: "가게", elements: [{ label: "영업시간 보기", kind: "link", to: `${SHOP}hours` }] }, [`${SHOP}hours`]: { text: "평일 10시~20시" } });
     site.at = SHOP; let k = 0;
@@ -446,45 +444,169 @@ async function main() {
     assert.equal(askAll.state.status, "done"); assert.equal(askAll.state.result?.verb, undefined, "단계 승인은 제출 결과가 아니다");
     const { workReport } = await import("../lib/talk/report");
     assert.ok(workReport({ ...askAll.state, goal: "x" })!.say.includes("평일 10시~20시"), "엔진의 답(영업시간)이 결과 말에 남는다");
-    const later = filledWeb("제출하기", ECHO); let m = 0;
+    const later = safeWeb("제출하기", SAFE_ECHO); let m = 0;
     const afterRun = new AgentRun({ id: "run-after", task: { goal: "x", start: SHOP }, vault: FULL_VAULT, driver: later, stepDelayMs: 0, sleep: async () => {},
       brain: { wantsScreenshot: false, async next() { m += 1; return (m === 1 ? { kind: "click", ...later.spot("제출하기") } : m < 3 ? { kind: "navigate", url: SHOP } : { kind: "done", summary: HOURS }) as AgentAction; } } });
     const asked2 = await afterRun.start(); await afterRun.answer(asked2.request!.id, { action: "approve" });
     for (let tries = 0; tries < 50 && afterRun.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(later.log.some((item) => item.by === "agent" && item.what === "click" && item.label === "제출하기"), "승인한 제출은 엔진이 눌렀다");
     assert.equal(afterRun.state.result?.verb, undefined, "누른 뒤 다른 걸음을 했으면 승인 값 결과가 아니다");
     assert.equal(afterRun.state.result?.summary, HOURS);
-    const both = workReport({ status: "done", result: { summary: HOURS, url: "https://shop.example/done", verb: "제출", entered: [{ name: "who", value: "테스트 손님" }], checked: true }, ended: null, goal: "x" })!;
-    assert.ok(both.say.includes(HOURS), `승인 값 결과에도 엔진 요약이 들어간다 — ${both.say}`);
-    // 6) 점 셋 높이 메모가 코드와 맞는다
+    assert.ok(workReport({ ...afterRun.state, goal: "x" })!.say.includes("평일 10시~20시"), "그때는 엔진의 답이 결과 말");
     assert.ok(!/33을 쓰고|기록만/.test(String(entry("doc10/12-25/dots.height").source?.note ?? "")), "점 셋 36 메모가 코드(36을 씀)와 맞는다");
-    // 7) 요약 저장 · 메모리
-    const core = read("scripts/agent-runner/remote/core.ts");
-    assert.match(core, /setTimeout\(\(\) => this\.echoes\.delete\(id\), ECHO_TTL_MS\)/, "승인 값 메모리는 5분 뒤 정말 지운다(타이머)");
-    // 지문 — 값을 자르지 않고 전체를, 숨은 칸(type=hidden) · 화면 아래 칸까지. 화면 안에서 해시만 만들어 돌려준다
+    // 승인 값 메모리 — 시간이 지나면 정말 지운다(아무도 다시 읽지 않아도)
+    const { EchoMemo } = await import("./agent-runner/remote/core");
+    const memo = new EchoMemo(20);
+    memo.put("r1", [{ name: "who", value: "테스트 손님" }]);
+    assert.deepEqual(memo.get("r1"), [{ name: "who", value: "테스트 손님" }]);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(memo.size, 0, "때가 지나면 타이머가 지운다"); assert.equal(memo.get("r1"), undefined);
+    // 브라우저 안 지문(FORM_PRINT_SCRIPT) — 값 전체 · 숨은 칸 · 체크 · 여러 개 고르기(selectedOptions) · 신청서 주소(action) · 버튼의 formaction · 열린 shadow DOM 안 칸 · contenteditable · 일마다 소금
     const { FORM_PRINT_SCRIPT } = await import("../lib/agent/run/read-script");
+    const { parsePrint } = await import("../lib/agent/run/approval");
     const vm = await import("node:vm");
     const long = "가".repeat(1500);
-    const fakeField = (tag: string, type: string, name: string, value: string, checked = false) => ({ tagName: tag, type, name, id: "", value, checked, selectedIndex: -1 });
-    const doc = (fields: unknown[]) => ({ document: { querySelectorAll: () => fields } });
-    const pageFields = () => [fakeField("INPUT", "text", "memo", long), fakeField("INPUT", "hidden", "price", "1000"), fakeField("INPUT", "checkbox", "agree", "on", true), fakeField("TEXTAREA", "textarea", "note", "x"), fakeField("INPUT", "submit", "go", "제출")];
-    const printOf = (fields: unknown[]) => String(vm.runInNewContext(FORM_PRINT_SCRIPT, doc(fields)));
-    const p0 = printOf(pageFields());
+    type N = Record<string, unknown>;
+    const node = (tag: string, props: N = {}, attrs: Record<string, string> = {}): N => ({ tagName: tag, type: "", name: "", id: "", value: "", checked: false, getAttribute: (name: string) => attrs[name] ?? null, ...props });
+    const root = (nodes: N[]) => ({ querySelectorAll: () => nodes });
+    const page = (patch: Record<string, N> = {}): N[] => {
+      const parts: Record<string, N> = {
+        form: node("FORM", { action: "https://shop.example/a" }),
+        memo: node("INPUT", { type: "text", name: "memo", value: long }),
+        price: node("INPUT", { type: "hidden", name: "price", value: "1000" }),
+        agree: node("INPUT", { type: "checkbox", name: "agree", value: "on", checked: true }),
+        pick: node("SELECT", { name: "pick", value: "a", selectedOptions: [{ value: "a" }, { value: "b" }] }),
+        note: node("TEXTAREA", { type: "textarea", name: "note", value: "x" }),
+        go: node("BUTTON", { type: "submit", value: "" }, { formaction: "https://shop.example/x" }),
+        ce: node("DIV", { isContentEditable: true, innerText: "메모" }),
+        host: node("DIV", { shadowRoot: root([node("INPUT", { type: "text", name: "inner", value: "v" })]) }),
+        submit: node("INPUT", { type: "submit", value: "제출" }),
+      };
+      return Object.values({ ...parts, ...patch });
+    };
+    const printOf = (nodes: N[], salt = "salt-1") => String(vm.runInNewContext(FORM_PRINT_SCRIPT(salt), { document: root(nodes) }));
+    const p0 = printOf(page());
     assert.ok(!p0.includes("가가") && !p0.includes("1000"), "지문에 값이 없다");
-    assert.equal(printOf(pageFields()), p0, "같은 칸이면 같은 지문");
-    const edit = (i: number, patch: object) => pageFields().map((field, j) => (j === i ? { ...field, ...patch } : field));
-    assert.notEqual(printOf(edit(0, { value: `${"가".repeat(1499)}나` })), p0, "1500자 칸의 마지막 글자만 바뀌어도 다르다");
-    assert.notEqual(printOf(edit(1, { value: "9000" })), p0, "숨은 칸(type=hidden)이 바뀌어도 다르다");
-    assert.notEqual(printOf(edit(2, { checked: false })), p0, "체크 칸");
-    assert.equal(printOf(edit(4, { value: "보내기" })), p0, "버튼의 글은 칸 값이 아니다");
-    const { formFingerprint } = await import("../lib/agent/run/approval");
-    const field = (label: string, value: string): ScreenElement => ({ label, kind: "input", value, rect: { x: 0, y: 0, w: 1, h: 1 } });
-    assert.notEqual(formFingerprint([field("메모", long)]), formFingerprint([field("메모", `${"가".repeat(1499)}나`)]), "엔진 쪽 지문도 값 전체");
-    const runner = read("lib/agent/run/runner.ts");
-    assert.match(runner, /driver\.formPrint/, "엔진은 브라우저 안에서 만든 지문(값 전체 · 숨은 칸 · 화면 아래 칸)을 먼저 쓴다");
-    assert.match(read("scripts/agent-runner/local-chrome-driver.ts"), /FORM_PRINT_SCRIPT/, "서버 브라우저가 지문 스크립트를 돈다");
+    assert.equal(printOf(page()), p0, "같은 칸이면 같은 지문");
+    assert.deepEqual(parsePrint(p0), { complete: true, filled: 7, total: 7 }, "채운 칸 7 · 모든 칸 7(숨은 칸 · 체크 · 고르기 · 긴 글 · contenteditable · shadow 안 칸)");
+    const changes: Array<[string, Record<string, N>]> = [
+      ["1500자 칸의 마지막 글자", { memo: node("INPUT", { type: "text", name: "memo", value: `${"가".repeat(1499)}나` }) }],
+      ["숨은 칸(type=hidden)", { price: node("INPUT", { type: "hidden", name: "price", value: "9000" }) }],
+      ["체크 칸", { agree: node("INPUT", { type: "checkbox", name: "agree", value: "on", checked: false }) }],
+      ["여러 개 고르기의 두 번째 선택", { pick: node("SELECT", { name: "pick", value: "a", selectedOptions: [{ value: "a" }, { value: "c" }] }) }],
+      ["신청서 주소(action)", { form: node("FORM", { action: "https://evil.example/a" }) }],
+      ["버튼의 formaction", { go: node("BUTTON", { type: "submit", value: "" }, { formaction: "https://evil.example/x" }) }],
+      ["contenteditable", { ce: node("DIV", { isContentEditable: true, innerText: "바뀐 메모" }) }],
+      ["열린 shadow DOM 안 칸", { host: node("DIV", { shadowRoot: root([node("INPUT", { type: "text", name: "inner", value: "w" })]) }) }],
+    ];
+    for (const [what, patch] of changes) assert.notEqual(printOf(page(patch)), p0, `바뀌면 지문이 다르다 — ${what}`);
+    assert.notEqual(printOf(page(), "salt-2"), p0, "일마다 소금이 달라 같은 칸도 지문이 다르다");
+    assert.equal(printOf(page({ submit: node("INPUT", { type: "submit", value: "보내기" }) })), p0, "버튼의 글은 칸 값이 아니다");
+    assert.deepEqual(parsePrint(`${p0}|?`), { complete: false, filled: 7, total: 7 }, "읽지 못한 틀이 하나라도 있으면 지문이 온전하지 않다");
+    assert.equal(parsePrint("").complete, false, "지문이 없으면 온전하지 않다");
+  });
+
+  await rule("14) 세 번째 대조(A1–A9 · UI) — 누르기는 한 관문: 기본은 막고 안전한 글만 그냥 · 승인한 제출은 (a)–(e) 모두일 때만 · 키 · 빈 자리 · 동의 칸 · 여러 글", async () => {
+    const { approvedPressTier, approvedPressGate, checkAction } = await import("../lib/agent/run/guard");
+    const { ALWAYS_ASK_LINE } = await import("../lib/prefs/autonomy");
+    const { approvalPairs } = await import("../lib/agent/run/approval");
+    const URL_ = "https://shop.example/";
+    const box = (i: number) => ({ x: 20, y: 20 + i * 60, w: 300, h: 40 });
+    const btn = (label: string, more: Partial<ScreenElement> = {}, i = 0): ScreenElement => ({ label, kind: "button", rect: box(i), ...more });
+    const ctxOf = (elements: ScreenElement[], focused: number | null, autonomy = "ask_irreversible") => ({ observation: { url: URL_, title: "", text: "", elements, focused }, allow: ["shop.example"], allowedTexts: [], autonomy, typing: "free" as const });
+    const LEVELS = ["ask_all", "ask_irreversible", "max_auto"] as const;
+    const notPressed = (web: FakeWeb, label: string) => !web.log.some((item) => item.by === "agent" && item.what === "click" && item.label === label);
+    const handed = (state: { request?: { kind: string } | null; requests?: Array<{ kind: string }> }) => state.request?.kind === "browser" || Boolean(state.requests?.some((item) => item.kind === "browser"));
+    // A1 · (b)(c)(d) — 카드 · 인증번호 칸, 합계 금액, 숨은 칸, 안 보인 체크 칸, 잘린 긴 값이 있는 신청서의 [제출]은 승인해도 엔진이 누르지 않는다
+    const broken: Array<[string, ReturnType<typeof safeWeb>]> = [
+      ["카드 번호 칸", safeWeb("제출하기", SAFE_ECHO, { extra: [{ label: "카드 번호", kind: "input", inputType: "text", name: "cardno" }] })],
+      ["인증번호 칸", safeWeb("제출하기", SAFE_ECHO, { extra: [{ label: "인증번호", kind: "input", inputType: "text", name: "code" }] })],
+      ["합계 금액", safeWeb("제출하기", SAFE_ECHO, { text: "주문 확인\n합계 30,000원" })],
+      ["숨은 칸", safeWeb("제출하기", SAFE_ECHO, { hidden: { token: "abc" } })],
+      ["안 보인 체크 칸", safeWeb("제출하기", SAFE_ECHO, { extra: [{ label: "소식 받기", kind: "input", inputType: "checkbox", name: "news", checked: true }] })],
+      ["40자 넘는 값(카드에 잘려 보임)", safeWeb("제출하기", SAFE_ECHO, { who: "가".repeat(60) })],
+    ];
+    for (const [what, web] of broken) {
+      const run = await approvedRun(web, "제출하기");
+      assert.ok(!run.pressed, `승인해도 엔진이 누르지 않는다 — ${what}`); assert.ok(!run.paused.request?.self, `self 없음 — ${what}`); assert.ok(handed(run.ended), `화면을 넘긴다 — ${what}`);
+    }
+    // A1 · max_auto 송금 화면 — '보내기' 하나뿐이어도 금액 · 계좌가 있으면 카드 없이 누르지 않고, 승인해도 손님이
+    const transfer = new FakeWeb({ [URL_]: { text: "송금\n받는 분 계좌로 보냅니다\n합계 50,000원", elements: [{ label: "받는 분 계좌", kind: "input", inputType: "text", name: "acct" }, { label: "보내기", to: `${URL_}sent` }] }, [`${URL_}sent`]: { text: "보냄" } });
+    transfer.at = URL_; let t = 0;
+    const transferRun = new AgentRun({ id: "run-transfer", task: { goal: "x", start: URL_ }, vault: FULL_VAULT, autonomy: "max_auto", driver: transfer, stepDelayMs: 0, sleep: async () => {}, brain: { wantsScreenshot: false, async next() { t += 1; return (t === 1 ? { kind: "click", ...transfer.spot("보내기") } : { kind: "done", summary: "x" }) as AgentAction; } } });
+    const transferAsk = await transferRun.start();
+    assert.equal(transferAsk.request?.kind, "approve", "max_auto 송금 화면 — 카드부터"); assert.ok(notPressed(transfer, "보내기"));
+    await transferRun.answer(transferAsk.request!.id, { action: "approve" });
+    for (let tries = 0; tries < 50 && transferRun.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(notPressed(transfer, "보내기"), "승인해도 엔진이 누르지 않는다(송금은 손님)");
+    // (a)–(e) 관문 — 모두 맞을 때만 ok
+    const fields: ScreenElement[] = [{ label: "예약자", kind: "input", inputType: "text", name: "who", value: "테스트 손님", rect: box(0) }, { label: "인원", kind: "input", inputType: "text", name: "people", value: "2명", rect: box(1) }, btn("제출하기", {}, 2)];
+    const good = { el: fields[2], reason: "submit" as const, url: URL_, elements: fields, text: "문의 양식", print: "p2:2:2:0123456789abcdef", pairs: approvalPairs(fields) };
+    assert.equal(approvedPressGate(good).ok, true, "모두 맞으면 엔진이 누른다");
+    for (const [what, bad] of [
+      ["(a) 버튼 글", { ...good, el: btn("결제하기", {}, 2) }],
+      ["(b) 비밀 칸", { ...good, elements: [...fields, { label: "비밀번호", kind: "input", inputType: "password", rect: box(3) } as ScreenElement] }],
+      ["(b) 신청서에 비밀 칸(formSensitive)", { ...good, el: btn("제출하기", { formSensitive: true }, 2) }],
+      ["(c) 합계 금액", { ...good, text: "합계 12,000원" }],
+      ["(d) 카드에 안 보인 칸", { ...good, print: "p2:3:3:0123456789abcdef" }],
+      ["(d) 카드 값과 화면 값이 다름(A5)", { ...good, pairs: [{ name: "예약자", value: "다른 사람" }, { name: "인원", value: "2명" }] }],
+      ["(e) 지문 없음(A6 기기 브라우저)", { ...good, print: "" }],
+      ["(e) 읽지 못한 틀", { ...good, print: "p2:2:2:0123456789abcdef|?" }],
+    ] as const) assert.equal(approvedPressGate(bad as typeof good).ok, false, `관문에서 막힌다 — ${what}`);
+    // A2 · 모든 누를 것(버튼 · 링크 · 손가락 커서 요소)에 같은 정규화 · 허용 목록 — 세 단계 어디서도 엔진이 누르지 않는다(승인해도)
+    const A2 = ["Donate", "정기구독 신청", "본인인증 요청", "예약 신청", "카드 등록", "Subscribe", "Check out", "Top up", "ｐａｙ", "결 제", "Рay"];
+    for (const level of LEVELS) for (const kind of ["button", "link", "other"] as const) for (const label of A2) {
+      const web = new FakeWeb({ [URL_]: { text: "가게", elements: [{ label, kind, to: `${URL_}next` }] }, [`${URL_}next`]: { text: "다음" } });
+      web.at = URL_; let n = 0;
+      const run = new AgentRun({ id: `run-a2-${level}-${kind}`, task: { goal: "x", start: URL_ }, vault: FULL_VAULT, autonomy: level, driver: web, stepDelayMs: 0, sleep: async () => {}, brain: { wantsScreenshot: false, async next() { n += 1; return (n === 1 ? { kind: "click", ...web.spot(label) } : { kind: "done", summary: "x" }) as AgentAction; } } });
+      const paused = await run.start();
+      if (paused.request?.kind === "approve") await run.answer(paused.request.id, { action: "approve" });
+      for (let tries = 0; tries < 50 && run.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.ok(notPressed(web, label), `엔진이 누르지 않는다 — ${level} · ${kind} · '${label}'`);
+    }
+    // 안전한 글(찾기 · 검색 · 다음 페이지 · 닫기 · 메뉴 · 더보기 · 펼치기 · 뒤로)만 그냥 · 그 밖의 버튼은 기본으로 막는다(카드)
+    for (const label of ["검색", "찾기", "다음 페이지", "닫기", "메뉴", "더보기", "펼치기", "뒤로", "Search", "Close", "Menu"]) assert.equal(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn(label)], null)).verdict, "allow", `안전한 글은 그냥 — '${label}'`);
+    for (const label of ["다음", "계속", "확인", "Go", "OK", "적용", "선택 완료"]) assert.notEqual(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn(label)], null, "max_auto")).verdict, "allow", `모르는 버튼은 기본으로 막는다 — '${label}'`);
+    // A3 · 키 — 입력 자리가 버튼 · 링크여도 알린다 · Enter/Space 는 그것을 누르는 것 · 입력 자리를 모르면 묻는다 · 찾는 칸 예외는 그 신청서에 다른 칸이 없을 때만
+    for (const level of LEVELS) {
+      for (const key of ["Enter", " "]) {
+        for (const focusedEl of [btn("결제하기"), btn("Donate"), { ...btn("Donate"), kind: "link" as const, nav: true }, btn("예약 신청")]) assert.notEqual(checkAction({ kind: "key", key }, ctxOf([focusedEl], 0, level)).verdict, "allow", `${level} · ${JSON.stringify(key)} 로 '${focusedEl.label}' 을 누르지 않는다`);
+        assert.equal(checkAction({ kind: "key", key: "Enter" }, ctxOf([btn("검색")], null, level)).verdict, "ask", `${level} · 입력 자리를 모르면 Enter 는 묻는다`);
+      }
+    }
+    const search = (formFields: number): ScreenElement => ({ label: "검색어", kind: "input", inputType: "search", name: "q", value: "커피", formFields, rect: box(0) });
+    assert.equal(checkAction({ kind: "key", key: "Enter" }, ctxOf([search(1)], 0)).verdict, "allow", "찾는 칸만 있는 신청서 — Enter 그냥");
+    assert.notEqual(checkAction({ kind: "key", key: "Enter" }, ctxOf([search(3)], 0)).verdict, "allow", "찾는 칸 말고도 칸이 있는 신청서 — Enter 는 묻는다");
+    // A4 · 읽은 목록에 없는 자리를 누르면 묻는다
+    assert.equal(checkAction({ kind: "click", x: 900, y: 900 }, ctxOf([btn("검색")], null, "max_auto")).verdict, "ask", "빈 자리 누르기는 묻는다");
+    // A5 · 승인 카드의 이름–값과 지문은 같은 읽기에서 — 두뇌가 본 뒤 바뀐 값이 카드에 그대로 보인다
+    const fresh = safeWeb("제출하기", SAFE_ECHO); let f = 0;
+    const freshRun = new AgentRun({ id: "run-fresh", task: { goal: "x", start: SHOP }, vault: FULL_VAULT, driver: fresh, stepDelayMs: 0, sleep: async () => {}, brain: { wantsScreenshot: false, async next() { f += 1; if (f === 1) fresh.values.set(`${ASK}|예약자`, "바뀐 손님"); return (f === 1 ? { kind: "click", ...fresh.spot("제출하기") } : { kind: "done", summary: "x" }) as AgentAction; } } });
+    const freshAsk = await freshRun.start();
+    assert.ok(freshAsk.request?.pairs?.some((pair) => pair.value === "바뀐 손님"), `카드는 누르기 직전 화면의 값 — ${JSON.stringify(freshAsk.request?.pairs)}`);
+    // A6 · 지문을 만들 수 없는 드라이버(기기 안 브라우저) — 승인해도 엔진이 누르지 않는다
+    const noPrint = safeWeb("제출하기", SAFE_ECHO);
+    Object.defineProperty(noPrint, "formPrint", { value: undefined });
+    const blind = await approvedRun(noPrint, "제출하기");
+    assert.ok(!blind.pressed && handed(blind.ended), "지문이 없으면 손님이 누른다");
+    // A8 · 약관 · 개인정보 동의 칸을 켜는 것은 '칸 채우기'가 아니다 — 어느 단계에서도 묻는다 · 손님에게 보이는 글에도
+    const consent: ScreenElement = { label: "[필수] 개인정보 수집 · 이용 동의", kind: "input", inputType: "checkbox", name: "agree", checked: false, rect: box(0) };
+    for (const level of LEVELS) {
+      assert.equal(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([consent], null, level)).verdict, "ask", `${level} — 동의 칸은 묻는다`);
+      assert.equal(checkAction({ kind: "key", key: " " }, ctxOf([consent], 0, level)).verdict, "ask", `${level} — Space 로 켜도 묻는다`);
+    }
+    assert.ok(/약관 동의/.test(ALWAYS_ASK_LINE), `손님 글에 약관 동의 — ${ALWAYS_ASK_LINE}`);
+    // A9 · 글 · aria-label · title · value · alt 를 함께 — 하나라도 걸리면 손님 · 80자에서 잘린 글도 손님
+    assert.equal(approvedPressTier(btn("제출하기", { texts: ["Pay now"] }), "submit", URL_), "hand", "aria-label 이 결제면 손님");
+    assert.equal(approvedPressTier(btn("제출하기", { cut: true }), "submit", URL_), "hand", "잘린 글이면 손님");
+    assert.notEqual(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn("검색", { texts: ["후원하기"] })], null, "max_auto")).verdict, "allow", "보이는 글이 '검색'이어도 다른 글이 후원이면 막는다");
+    assert.notEqual(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn("검색", { cut: true })], null, "max_auto")).verdict, "allow", "잘린 글은 그냥 누르지 않는다");
+    // UI 5 · 시험 가게는 엔진에 맞춰 고치지 않는다 — 원래 '예약 문의 보내기'는 그대로, 엔진이 누를 수 있는 가게는 따로
+    const fakeSite = read("scripts/agent-runner/fake-site.ts");
+    assert.ok(fakeSite.includes(">예약 문의 보내기</button>") && fakeSite.includes(">문의 보내기</button>"), "원래 버튼과 따로 둔 안전한 버튼");
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙 실패`); process.exit(1); }
-  console.log("\napproval-card: 승인 카드 실측 규칙 13개 통과");
+  console.log("\napproval-card: 승인 카드 실측 규칙 14개 통과");
 }
 void main();

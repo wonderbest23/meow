@@ -47,7 +47,8 @@ export class FakeSite implements BrowserDriver {
   private elements(): ScreenElement[] {
     const out: ScreenElement[] = [];
     let y = 20;
-    const add = (el: Omit<ScreenElement, "rect">) => { out.push({ ...el, rect: { x: 20, y, w: 300, h: 40 } }); y += 60; };
+    // 링크는 진짜 화면 읽기(READ_SCRIPT)처럼 보통 링크(nav — a[href] · 누르기 처리 없음)로 읽힌다
+    const add = (el: Omit<ScreenElement, "rect">) => { out.push({ ...el, ...(el.kind === "link" ? { nav: true } : {}), rect: { x: 20, y, w: 300, h: 40 } }); y += 60; };
     if (this.page === "login") {
       add({ label: "아이디", kind: "input", inputType: "text", name: "user", value: this.values.get("아이디") ?? "" });
       add({ label: "비밀번호", kind: "input", inputType: "password", name: "pw", value: "" });

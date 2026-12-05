@@ -106,9 +106,11 @@ export function startFakeSite(port = FAKE_SITE_PORT, variant: FakeVariant = "pla
     }
     if (url.pathname === "/logout") return go("/login", "sid=; Path=/; Max-Age=0");
     // 자유 과제용 가짜 가게(작업 설명서 없는 일의 미리보기) — 읽을 글 · 고를 링크 · 되돌리기 어려운 버튼 · 인증번호 칸
-    if (url.pathname === "/free") return html(200, page("달빛 도시락", `<h1>달빛 도시락</h1><p>지점을 골라 주세요.</p><p><a href="/free/gangnam">강남점 안내</a></p><p><a href="/free/hongdae">홍대점 안내</a></p><p><a href="/free/member">회원 가격</a></p><p><a href="/login">주문 내역</a></p>`));
+    if (url.pathname === "/free") return html(200, page("달빛 도시락", `<h1>달빛 도시락</h1><p>지점을 골라 주세요.</p><p><a href="/free/gangnam">강남점 안내</a></p><p><a href="/free/hongdae">홍대점 안내</a></p><p><a href="/free/inquiry">문의 남기기</a></p><p><a href="/free/member">회원 가격</a></p><p><a href="/login">주문 내역</a></p>`));
     if (url.pathname === "/free/gangnam") return html(200, page("강남점", `<h1>강남점</h1><p>영업시간: 평일 9시~19시</p>`));
-    if (url.pathname === "/free/hongdae") return html(200, page("홍대점", `<h1>홍대점</h1><p>영업시간: 평일 10시~20시</p><form method="post" action="/free/ask"><label>예약자<input name="who" value="테스트 손님"></label><label>인원<input name="people" value="2명"></label><button type="submit">문의 보내기</button></form>`));
+    if (url.pathname === "/free/hongdae") return html(200, page("홍대점", `<h1>홍대점</h1><p>영업시간: 평일 10시~20시</p><form method="post" action="/free/ask"><label>예약자<input name="who" value="테스트 손님"></label><label>인원<input name="people" value="2명"></label><button type="submit">예약 문의 보내기</button></form>`));
+    // 엔진이 승인 뒤 직접 누를 수 있는 모양(따로 둔 시험 가게) — 비밀 칸 · 숨은 칸 · 체크 칸 · 금액이 없고 버튼이 '문의 보내기'(제출형 + 안전한 명사). 원래 홍대점의 '예약 문의 보내기'는 예약이라 손님이 누른다
+    if (url.pathname === "/free/inquiry") return html(200, page("문의 남기기", `<h1>문의 남기기</h1><form method="post" action="/free/ask"><label>예약자<input name="who" value="테스트 손님"></label><label>인원<input name="people" value="2명"></label><button type="submit">문의 보내기</button></form>`));
     // 받은 값을 응답에 되풀이한다(httpbin /post 모양 — 실측 12-25-c). 엔진이 결과 화면에서 승인한 값을 되읽어 맞춰 본다(lib/agent/run/approval.ts readEcho).
     // AGENT_FAKE_SITE_SLOW_MS: 화면 캡처가 승인 뒤 점 셋 · '생각 중…'을 찍을 수 있게 보내기를 늦춘다(scripts/talk-preview/flow-shots.ts)
     if (url.pathname === "/free/ask" && req.method === "POST") { freeAsks.count++; lastAsk = await formBody(req); const slow = Number(process.env.AGENT_FAKE_SITE_SLOW_MS ?? 0); if (slow > 0) await new Promise((done) => setTimeout(done, Math.min(slow, 10_000))); return go("/free/sent"); }

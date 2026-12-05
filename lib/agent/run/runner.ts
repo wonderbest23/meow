@@ -6,8 +6,8 @@ import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_
 import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
-import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, approvedPressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
-import { approvalPairs, approvalSite, formFingerprint, readEcho, resultUrl, verbForButton } from "./approval";
+import { approveOptions, approvedPressGate, askMessage, checkAction, clickReason, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, stepKey, urlAllowed, type GuardAsk } from "./guard";
+import { approvalPairs, approvalSite, readEcho, resultUrl, verbForButton, type ApprovalPair } from "./approval";
 import { PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
@@ -120,7 +120,7 @@ export function taskTitle(goal: string): string {
   return one.length > 22 ? `${one.slice(0, 22)}…` : one || "맡긴 일";
 }
 /** 승인받은 버튼 — 엔진이 그 버튼 하나만 누를 수 있게 어디의 무엇인지 적어 둔다(손님 화면으로 가지 않는다) */
-type PendingPress = { requestId: string; url: string; x: number; y: number; key: string | null; reason: HumanReason; tier: "hand" | "press"; label: string; /** 승인 카드를 열 때 모든 칸의 지문(approval.ts formFingerprint — 값은 없고 해시만) */ print?: string; /** 단계 때문에 물은 걸음 — 승인하면 이 걸음 하나만 한다 */ step?: { key: string; action: AgentAction }; /** 결제 승인 카드에 보인 내용 — 승인하면 이것이 동의 금액 */ payment?: PaymentSnapshot };
+type PendingPress = { requestId: string; url: string; x: number; y: number; key: string | null; reason: HumanReason; tier: "hand" | "press"; label: string; /** 승인 카드를 열 때 모든 칸의 지문(브라우저 안 FORM_PRINT_SCRIPT — 값은 없고 해시만) */ print?: string; /** 승인 카드에 보인 이름–값(지문과 같은 읽기에서) — 누르기 직전 지금 화면 값과 같아야 한다 */ pairs?: ApprovalPair[]; /** 단계 때문에 물은 걸음 — 승인하면 이 걸음 하나만 한다 */ step?: { key: string; action: AgentAction }; /** 결제 승인 카드에 보인 내용 — 승인하면 이것이 동의 금액 */ payment?: PaymentSnapshot };
 
 export class AgentRun {
   private readonly opts: RunOptions;
@@ -132,6 +132,8 @@ export class AgentRun {
   private readonly gate: UrlGate;
   private readonly book: RequestBook;
   private press: PendingPress | null = null;
+  /** 지문의 소금 — 일마다 다르다(같은 칸이어도 일이 다르면 지문이 다르다) */
+  private readonly salt = globalThis.crypto.randomUUID();
   /** 손님이 승인해 엔진이 직접 누른 승인 카드의 동사 · 이름–값 — 끝날 때 결과에 싣는다(결과 말풍선이 값을 되풀이한다, 명세 10 §12-25) */
   /** 손님이 승인한 값 — pairs: 카드에 보인 이름–값 · fields: 그 칸의 필드 이름(name)과 값(결과 화면에서 되읽어 맞춰 본다). 기록 · 요약에는 싣지 않는다 */
   private approvedEcho: { verb?: string; pairs: Array<{ name: string; value: string }>; fields?: Array<{ name: string; value: string }> } | null = null;
@@ -322,34 +324,40 @@ export class AgentRun {
     await this.carryOn();
   }
 
-  /** 손님이 승인한 그 버튼 하나를 엔진이 누른다 — 같은 화면 · 같은 자리 · 같은 버튼일 때만. 아니면 누르지 않고 두뇌가 화면을 다시 본다 */
+  /**
+   * 손님이 승인한 그 버튼 하나를 엔진이 누른다 — 같은 화면 · 같은 자리 · 같은 버튼이고, 관문(guard.ts approvedPressGate (a)–(e))을 모두 지나고, 지문이 승인할 때와 같을 때만.
+   * 읽기 → 지문 → 관문 → 누르기를 틈 없이 잇는다. 버튼이 사라졌으면 두뇌가 화면을 다시 보고, 버튼은 그대로인데 관문 · 지문이 아니면 화면을 손님에게 넘긴다
+   */
   private async pressApproved(press: PendingPress) {
     const { driver } = this.opts;
     this.data.status = "running";
     this.segmentStart = this.now();
-    let pressed = false, changed = false;
+    let pressed = false, handTo = "";
     try {
       const url = await driver.url();
-      const elements = url === press.url ? (await driver.read()).elements : undefined, el = elements ? elementAt(elements, press.x, press.y) : null;
-      // 승인한 그 값 그대로인가 — 카드를 열 때 찍은 모든 칸의 지문과 견준다(보이는 목록만이 아니라 체크 칸 · 긴 글 · 전화 모양까지). 다르면 손님에게 넘긴다
-      changed = Boolean(elements && el && press.print && (await this.formPrint()) !== press.print);
-      // approvedPressTier — 손님이 카드에서 값을 보고 [제출]을 눌렀으므로 엔진이 누른다. 돈 · 본인확인 버튼은 여기 오기 전에 화면을 넘겼다(guard.ts)
-      if (el && !changed && press.print && elementKey(el) === press.key && irreversibleButton(el) === press.reason && approvedPressTier(el, press.reason, url) === "press") {
-        if (this.approvedEcho) this.approvedEcho.fields = approvedFields(elements, this.approvedEcho.pairs);
-        await driver.click(press.x, press.y);
-        this.actions++;
-        pressed = true;
+      if (url === press.url) {
+        const read = await driver.read(), print = await this.formPrint();
+        const el = elementAt(read.elements, press.x, press.y);
+        if (el && elementKey(el) === press.key && clickReason(el) === press.reason) {
+          const gate = approvedPressGate({ el, reason: press.reason, url, elements: read.elements, text: read.text ?? "", print, pairs: press.pairs ?? [] });
+          if (gate.ok && print === press.print) {
+            if (this.approvedEcho) this.approvedEcho.fields = approvedFields(read.elements, this.approvedEcho.pairs);
+            await driver.click(press.x, press.y);
+            this.actions++;
+            pressed = true;
+          } else handTo = print !== press.print ? `칸 값이 바뀌었어요. 확인하고 '${press.label}' 버튼을 직접 눌러 주세요` : `${gate.why}. 확인하고 '${press.label}' 버튼을 직접 눌러 주세요`;
+        }
       }
     } catch { /* 누르지 못했다 — 아래에서 두뇌에게 알린다 */ }
     // 누르는 그 순간 손님이 화면을 넘겨받았다(기기 안 브라우저를 만짐) — 누르지 않은 것을 '눌렀어요'라고 적지 않는다. 이어 가기는 손님의 [다 했어요] 뒤에
     if (!this.running()) return;
     if (pressed) { this.record("agent", `승인받고 '${press.label}' 버튼을 눌렀어요`); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
-    else if (changed) {
-      // 승인한 뒤 칸 값이 바뀌었다 — 손님이 본 값이 아니다. 누르지 않고 화면을 넘긴다(바뀐 값은 적지 않는다)
+    else if (handTo) {
+      // 승인한 뒤 칸 값이 바뀌었거나 관문을 못 지났다 — 손님이 본 그대로가 아니다. 누르지 않고 화면을 넘긴다(바뀐 값은 적지 않는다)
       this.approvedEcho = null;
-      this.record("system", "승인하신 뒤 칸 값이 바뀌어서 누르지 않았어요");
+      this.record("system", "확인할 것이 있어서 누르지 않았어요");
       this.history.push({ by: "customer", said: "handed", label: press.label });
-      this.open({ kind: "browser", reason: press.reason, message: `칸 값이 바뀌었어요. 확인하고 '${press.label}' 버튼을 직접 눌러 주세요` });
+      this.open({ kind: "browser", reason: press.reason, message: handTo });
       return;
     } else {
       this.approvedEcho = null; this.record("system", "화면이 바뀌어서 누르지 않았어요"); this.history.push({ by: "agent", action: { kind: "click", x: press.x, y: press.y }, outcome: "blocked", reason: "the screen changed after the customer approved, so nothing was pressed - look at the screen again" }); }
@@ -647,7 +655,10 @@ export class AgentRun {
             this.open({ kind: "browser", reason: "payment", message: paid.message });
             break;
           }
-          this.pause(verdict.ask, observation, action, paid ?? undefined, verdict.ask.kind === "approve" ? await this.formPrint() : "");
+          // 승인 카드의 이름–값과 지문은 같은 읽기에서 — 두뇌가 본 뒤 바뀐 값이 카드에 그대로 보이고, 누르기 직전 그 값 · 지문과 견준다
+          const card = verdict.ask.kind === "approve" && !paid ? await this.cardRead(observation) : { observation, print: "" };
+          if (!this.running()) break;
+          this.pause(verdict.ask, card.observation, action, paid ?? undefined, card.print);
           break;
         }
         // 이름이 내부 주소로 풀리는 곳으로는 가지 않는다
@@ -708,20 +719,24 @@ export class AgentRun {
      */
     const verb = ask.kind === "approve" ? ask.verb ?? verbForButton(ask.label ?? "", reason) : "";
     // 결제 승인 카드(결제 지킴이)는 이름–값이 상품 · 합계 · 예약 조건, 글이 '차이 먼저' 한 줄
-    const approval = ask.kind === "approve" ? { options: approveOptions(verb), verb, site: approvalSite(action?.kind === "navigate" && ask.autonomy ? action.url : observation.url), pairs: paid ? paid.pairs : action?.kind === "navigate" && ask.autonomy ? [] : approvalPairs(observation.elements) } : {};
+    const pairs = ask.kind !== "approve" ? [] : paid ? paid.pairs : action?.kind === "navigate" && ask.autonomy ? [] : approvalPairs(observation.elements);
+    const approval = ask.kind === "approve" ? { options: approveOptions(verb), verb, site: approvalSite(action?.kind === "navigate" && ask.autonomy ? action.url : observation.url), pairs } : {};
     // 금고형 로그인 카드 — 이 사이트(묶음)에 저장한 로그인이 없을 때만. 값은 카드 → 금고로 가고, 손님이 [로그인]을 누르면 엔진이 금고에서 채운다
     const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url)
       && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url))) ? scopeHost(siteOf(observation.url)) : "";
     // 승인하면 엔진이 직접 누르는가(단계 걸음 · 'press' 단계 버튼) — 화면을 넘기는 버튼(최종 제출 · 결제 · 정부 사이트)이면 아니다. 아래 this.press 와 같은 판단
+    // 엔진이 누르는 것은 관문(approvedPressGate (a)–(e))을 지금 지날 때만 — 아니면 카드부터 '직접 눌러 주셔야 해요'(self 없음)
     const pressEl = ask.kind === "approve" && !(ask.autonomy && action) && action?.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null;
-    const self = ask.kind === "approve" && (Boolean(ask.autonomy && action) || (pressEl ? ask.tier ?? "hand" : "hand") === "press");
-    const request = this.open({ kind: ask.kind, reason, message: paid?.message || ask.message || askMessage(reason), ...approval, ...(self ? { self: true } : {}), ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
+    const tier = pressEl && ask.tier === "press" && !paid && approvedPressGate({ el: pressEl, reason, url: observation.url, elements: observation.elements, text: observation.text ?? "", print, pairs }).ok ? "press" : "hand";
+    const self = ask.kind === "approve" && (Boolean(ask.autonomy && action) || tier === "press");
+    const message = ask.kind === "approve" && !ask.autonomy && ask.tier === "press" && tier === "hand" && !paid ? `${ask.label ? `'${ask.label}' 버튼` : "이 버튼"}을 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.` : paid?.message || ask.message || askMessage(reason);
+    const request = this.open({ kind: ask.kind, reason, message, ...approval, ...(self ? { self: true } : {}), ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
     if (ask.kind === "approve" && ask.autonomy && action) {
       // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다
       this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };
     } else if (ask.kind === "approve") {
       const el = action?.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null;
-      this.press = { requestId: request.id, url: observation.url, x: action?.kind === "click" ? action.x : 0, y: action?.kind === "click" ? action.y : 0, key: el ? elementKey(el) : null, reason, tier: el ? ask.tier ?? "hand" : "hand", print, label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "", ...(paid ? { payment: paid.snapshot } : {}) };
+      this.press = { requestId: request.id, url: observation.url, x: action?.kind === "click" ? action.x : 0, y: action?.kind === "click" ? action.y : 0, key: el ? elementKey(el) : null, reason, tier, print, pairs, label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "", ...(paid ? { payment: paid.snapshot } : {}) };
     }
   }
 
@@ -769,10 +784,21 @@ export class AgentRun {
     return driver.readAll ? driver.readAll() : driver.read();
   }
 
-  /** 모든 칸의 지문 — 브라우저 안 지문(값 전체 · 숨은 칸 · 화면 아래 칸)이 있으면 그것, 없으면 읽은 요소(approval.ts formFingerprint — 한계는 거기 적음). 실패하면 빈 글(누르지 않는다) */
+  /** 모든 칸의 지문 — 브라우저 안 지문(read-script.ts FORM_PRINT_SCRIPT · 이 일의 소금). 지문을 만들 수 없는 드라이버(기기 안 브라우저)거나 실패하면 빈 글 — 그러면 엔진은 누르지 않는다(관문 (e)) */
   private async formPrint(): Promise<string> {
     const { driver } = this.opts;
-    try { return driver.formPrint ? await driver.formPrint() : formFingerprint((await this.everything()).elements); } catch { return ""; }
+    try { return driver.formPrint ? await driver.formPrint(this.salt) : ""; } catch { return ""; }
+  }
+
+  /** 승인 카드를 열기 직전 — 화면을 다시 읽고 바로 지문을 찍는다(같은 순간의 값 · 지문). 주소가 바뀌었거나 못 읽으면 두뇌가 본 화면 그대로 + 빈 지문(엔진은 누르지 않는다) */
+  private async cardRead(observation: Observation): Promise<{ observation: Observation; print: string }> {
+    const { driver } = this.opts;
+    try {
+      // 금고 값 · 본인확인 정보를 넣은 화면은 다시 읽은 값을 쓰지 않는다(두뇌가 본 가린 화면 그대로) — 지문도 없으니 엔진은 누르지 않는다
+      if (this.tainted || this.identity.poured || (await driver.url()) !== observation.url) return { observation, print: "" };
+      const read = await driver.read(), print = await this.formPrint();
+      return { observation: { ...observation, text: read.text ?? observation.text, elements: read.elements, focused: read.focused ?? null }, print };
+    } catch { return { observation, print: "" }; }
   }
 
   /** 누르거나 고를 것을 화면 안에서 찾는다 — 화면 밖에 있으면 데려온 뒤 다시 읽는다. 없으면 null */
