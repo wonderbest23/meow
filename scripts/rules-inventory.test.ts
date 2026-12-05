@@ -76,7 +76,10 @@ const ID = "[\\w$]";
  * 같은 길이로 가린다 — 주석은 빈칸, 문자열 · 템플릿 · 정규식은 따옴표(/)만 남기고 속을 빈칸으로. 줄바꿈과 자리는 그대로라
  * 가린 글에서 찾은 자리로 원문을 읽을 수 있다(글자 속 이름 · 주석 속 선언은 코드가 아니다)
  */
-function mask(src: string): string {
+/** 같은 글을 여러 번 가리지 않게(자기 시험이 audit 을 수십 번 돈다 — CI 60초 안에) */
+const memo = <T>(fn: (text: string) => T) => { const cache = new Map<string, T>(); return (text: string) => { let hit = cache.get(text); if (hit === undefined) { hit = fn(text); cache.set(text, hit); } return hit; }; };
+const mask = memo(maskOnce);
+function maskOnce(src: string): string {
   const out = src.split("");
   const blank = (from: number, to: number) => { for (let k = from; k < to && k < out.length; k++) if (out[k] !== "\n") out[k] = " "; };
   let i = 0, prev = "";
@@ -152,7 +155,8 @@ function statementEnd(code: string, from: number): number {
 }
 
 /** 죽은 갈래를 빈칸으로 — if (false) · if (0) · while (false) 의 몸통, false && … · 0 && … 의 오른쪽 */
-function blankDead(code: string): string {
+const blankDead = memo(blankDeadOnce);
+function blankDeadOnce(code: string): string {
   const out = code.split("");
   const blank = (from: number, to: number) => { for (let k = from; k < to && k < out.length; k++) if (out[k] !== "\n") out[k] = " "; };
   const FALSY = String.raw`(?:false|0|!\s*1|!\s*true|null|undefined|void\s+0|""|''|\x60\x60)`;
@@ -404,6 +408,16 @@ function mainVerdict(state: MainState, ci: boolean): { main: ReferenceRule[] | n
   return { main: null, problems: [], notice: `경고: main(${state.ref}) 을 읽지 못해(${state.why}) main 비교를 건너뛴다 — git fetch origin main 뒤 다시 돌린다. CI 에서는 실패한다` };
 }
 
+/** 표 글에서 참고 앱 이름이 나온 자리(해시로 본다 — 이름을 저장소에 적지 않으려고) */
+const nameHits = memo((text: string) => {
+  const NAMES: [number, string][] = [[2, "6772b134ff2b116c50dc1cdfb94b255dfa160731a1aad557cf26159e25dbc41d"], [6, "6d08a4e630e4aa0d5cd873e65aea0a23df42de61073ecb49ef17158fe6a9dcea"]];
+  const lower = text.toLowerCase(), out: number[] = [];
+  for (const [len, hash] of NAMES) for (let i = 0; i + len <= lower.length; i++) {
+    if (createHash("sha256").update(lower.slice(i, i + len)).digest("hex") === hash) { out.push(i); break; }
+  }
+  return out;
+});
+
 /** 검사 모두 — { 검사 이름: 문제 목록 } */
 function audit(input: Input): Record<string, string[]> {
   const out: Record<string, string[]> = {};
@@ -472,10 +486,7 @@ function audit(input: Input): Record<string, string[]> {
   const S7 = CHECKS[6];
   // 이름 자체를 저장소에 적지 않으려고 해시로 본다(글자 수, sha256 — scripts/measured-registry.test.ts 와 같은 값)
   const NAMES: [number, string][] = [[2, "6772b134ff2b116c50dc1cdfb94b255dfa160731a1aad557cf26159e25dbc41d"], [6, "6d08a4e630e4aa0d5cd873e65aea0a23df42de61073ecb49ef17158fe6a9dcea"]];
-  const lower = input.tableText.toLowerCase();
-  for (const [len, hash] of NAMES) for (let i = 0; i + len <= lower.length; i++) {
-    if (createHash("sha256").update(lower.slice(i, i + len)).digest("hex") === hash) { put(S7, `참고 앱 이름이 ${i} 자리에 있다`); break; }
-  }
+  for (const at of nameHits(input.tableText)) put(S7, `참고 앱 이름이 ${at} 자리에 있다`);
   const leak = input.tableText.match(/https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|org|net|io|kr|co)\b|\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b|[\w.+-]+@[a-z][\w-]*\.[a-z]{2,}/i);
   if (leak) put(S7, `공개하면 안 되는 글: ${leak[0]}`);
 
@@ -538,7 +549,8 @@ const CHECKS = [
 ];
 
 /* ── 진짜 표 ── */
-const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
+const readCache = new Map<string, string>();
+const read = (file: string) => { let text = readCache.get(file); if (text === undefined) { text = readFileSync(join(ROOT, file), "utf8"); readCache.set(file, text); } return text; };
 const TABLE = "lib/rules/reference-rules.json", BASELINE = "scripts/rules-inventory-baseline.json";
 const baseline = JSON.parse(read(BASELINE)) as Baseline;
 const CI = Boolean(process.env.CI || process.env.GITHUB_ACTIONS);
