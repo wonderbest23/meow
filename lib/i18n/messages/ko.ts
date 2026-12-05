@@ -65,6 +65,9 @@ export const ko = {
   "usage.tomorrow": "내일 {time}",
   "usage.exhausted.at": "오늘 쓸 수 있는 대화를 다 썼어요. {when}에 다시 채워져요.",
   "usage.exhausted.next": "오늘 쓸 수 있는 대화를 다 썼어요. 내일 다시 채워져요.",
+
+  // 대화 — AI 가 답을 쓰는 동안 점 셋 말풍선(읽어 주는 이름)
+  "talk.typing": "답을 쓰는 중",
 } as const;
 
 export type MessageKey = keyof typeof ko;

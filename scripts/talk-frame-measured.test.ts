@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { TALK_ENTRY_LABEL, TALK_HOME } from "../lib/talk/entry";
+import { ko } from "../lib/i18n/messages/ko";
 
 /*
  * 자율 채팅 화면의 틀과 부품은 참고 앱 실측값 그대로(2026-12-04 사장님: "추측으로 구현하면 절대 안 돼", "레이아웃도 그대로 따라가고, 없는 건 냅두고").
@@ -154,7 +155,9 @@ async function main() {
     assert.equal(box.width, px(M.typing.width)); assert.equal(box.height, px(M.typing.height)); assert.equal(hex(box.background), hex(M.typing.background));
     assert.equal(dot.width, px(M.typing.dot)); assert.equal(dot.height, px(M.typing.dot)); assert.equal(hex(dot.background), hex(M.typing.dotColor));
     assert.match(talk, /const typing = streaming === message\.id && !message\.text\.trim\(\) && !message\.cards\?\.length/, "흘러나오는 답에 글 · 카드가 아직 없을 때만");
-    assert.match(talk, /typing && <p className=\{styles\.typing\} data-talk-typing aria-label="답을 쓰는 중"><i \/><i \/><i \/><\/p>/, "점 3개");
+    // 읽어 주는 이름은 번역 표에서(lib/i18n — 한국어 값은 그대로 '답을 쓰는 중')
+    assert.match(talk, /typing && <p className=\{styles\.typing\} data-talk-typing aria-label=\{tr\("talk\.typing"\)\}><i \/><i \/><i \/><\/p>/, "점 3개");
+    assert.equal(ko["talk.typing"], "답을 쓰는 중", "점 3개 말풍선의 읽어 주는 이름(한국어)");
   });
 
   await rule("R-FAIL-1 보내기 실패 — [다시 보내기] · 빨간 글 없음 · 입력창 위 회색 띠(37 #F4F4F4 · 14 #7A7A7A) · 연결되면 저절로", () => {

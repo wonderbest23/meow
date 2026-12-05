@@ -60,4 +60,7 @@ export const ja: Catalog = {
   "usage.tomorrow": "明日 {time}",
   "usage.exhausted.at": "今日ご利用いただけるチャットをすべて使いました。{when}に回復します。",
   "usage.exhausted.next": "今日ご利用いただけるチャットをすべて使いました。明日また回復します。",
+
+  // 대화 — AI 가 답을 쓰는 동안 점 셋 말풍선(읽어 주는 이름)
+  "talk.typing": "返信を書いています",
 };

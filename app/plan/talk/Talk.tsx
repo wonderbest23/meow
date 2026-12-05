@@ -47,6 +47,7 @@ import type { CallScreenAction } from "../../../lib/voice/call-screen";
 import type { VoiceReply } from "../../../lib/voice/session";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
 import { useTalkLiveEvents } from "../../../lib/talk/live-events-client";
+import { useT } from "../../../lib/i18n/client";
 import styles from "./talk.module.css";
 import { useBackLayer } from "../../../lib/client/back-stack";
 
@@ -87,6 +88,7 @@ export default function Talk({ extras = false, artifacts = false }: { extras?: b
 }
 
 function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boolean }) {
+  const tr = useT();
   const shots = useRef(artifacts);
   const params = useSearchParams();
   const [planId, setPlanId] = useState<string | null>(null);
@@ -580,11 +582,11 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
               : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-id={message.id} data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined} data-typing={typing ? "" : undefined}>
                   {(message.cards ?? []).filter(cardBeforeWords).map(cardView)}
                   {talkBubbles(streaming === message.id ? holdPartial(message.text) : message.text, streaming === message.id ? undefined : message.parts, { keepBold: true, keepCode: true }).map((bubble) => ({ bubble, text: bubble.replace(/\*\*|`|\u2060/g, "") })).flatMap(({ bubble, text }, n) => [<p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{boldOnce(bubble).map((piece, k) => (piece.bold ? <strong key={k}>{piece.text}</strong> : codePieces(piece.text).map((part, c) => (part.code ? <code key={`${k}-${c}`}>{part.text}</code> : part.text))))}</p>, linkAfter(text, message)])}
-                  {typing && <p className={styles.typing} data-talk-typing aria-label="답을 쓰는 중"><i /><i /><i /></p>}
+                  {typing && <p className={styles.typing} data-talk-typing aria-label={tr("talk.typing")}><i /><i /><i /></p>}
                   {(message.cards ?? []).filter((card) => !cardBeforeWords(card) && !movedOut.has(card.id)).map(cardView)}
                 </div>,
               // 승인 뒤 AI 한 줄 아래 점 셋 — 따로 된 덩어리라 같은 쪽이어도 12 띄운다(실측 12-25-b · registry doc10/12-25/dots.gapFromAck)
-              afterYes && message.id === ackId ? <div key={`${message.id}-after-yes`} className={styles.turn} data-side="ai" data-typing="" data-talk-after-yes-turn=""><p className={styles.typing} data-talk-typing data-talk-after-yes aria-label="답을 쓰는 중"><i /><i /><i /></p></div> : null,
+              afterYes && message.id === ackId ? <div key={`${message.id}-after-yes`} className={styles.turn} data-side="ai" data-typing="" data-talk-after-yes-turn=""><p className={styles.typing} data-talk-typing data-talk-after-yes aria-label={tr("talk.typing")}><i /><i /><i /></p></div> : null,
               message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={introPick} onPicked={picked} /> : null,
               after(message)]; })}
             {chips && <div className={styles.chips} data-side="ai" data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} onClick={() => send(text)}>{text}</button>)}</div>}
