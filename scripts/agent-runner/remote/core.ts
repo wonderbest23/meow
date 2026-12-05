@@ -34,6 +34,8 @@ import { cleanPermissionTable } from "../../../lib/agent/connection-settings";
  *       두 모양 모두 autonomy?(손님이 고른 '어디까지 알아서 할까요' — ask_all | ask_irreversible | max_auto)를 받는다. 없거나 이상하면 기본(ask_irreversible)으로 돌고 거절하지 않는다(예전 사이트와 섞여도 같은 동작).
  *       연결하기에는 쓰지 않는다(로그인 화면을 열고 손님에게 넘길 뿐)
  *       시작 주소는 주소 규칙(lib/agent/run/net-guard.ts)을 지나야 한다 — 내부 주소 · https 가 아닌 주소는 400. 시작할 곳도 메모도 없으면 400
+ *     POST /runs 공통 allowSave? — false 면 저장 금지 실행(운영자가 아닌 손님 — lib/agent/remote/access.ts): 금고를 붙이지 않아 로그인 저장 제안(offerSave) · 금고형 로그인 카드가 없고,
+ *       어느 길로 온 saveLogin 도 무시한다. 답 {runId, saveOff:true}(409 owner_active 에도). 연결하기는 400. 표시가 없거나 false 가 아니면 예전과 같다(예전 웹 서버는 운영자만 시작했다)
  *     POST /runs/:id/answer {requestId, answer, saveLogin?} → {ok:true} | {ok:false, error:"not_pending"} — 승인 요청 카드의 답. answer 는 {action, optionId?, optionIds?, value?} 한 모양(대화에서 말로 답했을 때 오늘창업 서버가 부른다). 대기 중인 그 카드가 아니면 ok:false
  *     POST /runs {owner, kind:"connect", connectionId, viewport} → {runId} — 앱 · 서비스 연결(lib/agent/connections.ts). 로그인 화면을 열고 손님에게 넘긴 뒤,
  *          로그인이 확인되면 로그인 상태를 금고에 넣고 끝난다. AI 를 부르지 않는다(장부에 0원으로 남는다). 금고가 꺼져 있으면 503 {error:"vault_off"}
@@ -271,6 +273,8 @@ type Live = {
   rtcs: Map<LiveSink, { session: RtcSession; playing: boolean }>;
   /** 기기 안 브라우저 작업 — 드라이버와 걸음을 실행하는 기기 통로(가장 나중에 붙은 device=1 기기 하나) */
   device: { driver: DeviceBrowserDriver; sink: LiveSink | null } | null;
+  /** 저장 금지 실행(POST /runs allowSave:false — 손님) — 금고 없이 돌고 saveLogin 을 받지 않는다 */
+  saveOff: boolean;
 };
 
 const header = (headers: HttpRequest["headers"], name: string) => { const value = headers[name]; return Array.isArray(value) ? value[0] : value; };
@@ -393,7 +397,7 @@ export class RunnerCore {
           // 답이 먹었는지만 기다린다 — 그 뒤의 일(이어 가기)은 기다리지 않는다
           const pending = live.run.state.request;
           const fits = Boolean(pending && pending.id === body.requestId && answerFits(pending, answer));
-          if (fits) void live.run.answer(body.requestId, answer, { saveLogin: body.saveLogin === true }).catch(() => {});
+          if (fits) void live.run.answer(body.requestId, answer, { saveLogin: !live.saveOff && body.saveLogin === true }).catch(() => {});
           // 대기 중인 그 카드가 아니면(이미 답함 · 새 요청에 밀림 · 시간이 지남 · 맞지 않는 답) not_pending — 같은 답이 두 번 실행되지 않는다
           reply = { status: 200, body: fits ? { ok: true } : { ok: false, error: "not_pending" } };
         }
@@ -443,6 +447,9 @@ export class RunnerCore {
     const notify = typeof raw.notify === "string" && NOTICE_HANDLE.test(raw.notify) ? raw.notify : null;
     // 휴대폰 금고 손님 — 허락이 오기 전에는 서버 열쇠로 새 항목을 만들지 않게 표시한다
     if (raw.custody === "phone") this.deps.phoneKeys?.markPhone(owner);
+    // 저장 금지 실행(손님) — false 일 때만. 로그인 상태 저장이 목적인 연결하기는 열지 않는다
+    const saveOff = raw.allowSave === false;
+    if (saveOff && raw.kind === "connect") return bad;
     const verify = this.deps.config.verify && this.deps.verifyTarget ? this.deps.verifyTarget : null;
     const viewport = cleanViewport(raw.viewport);
     // 주소 규칙에 더할 것 — 검증 전용 스위치의 가짜 사이트(내 컴퓨터) · 우리 자신의 주소(오늘창업 사이트 · 이 서버)
@@ -501,7 +508,7 @@ export class RunnerCore {
     const device = raw.where === "device";
 
     // 손님당 동시 1개 → 동시 실행 상한 → 하루 횟수 · 금액 상한. 여기부터 자리를 잡을 때까지 기다림(await)이 없다
-    for (const [id, who] of this.slots) if (who === owner) return { status: 409, body: { reason: "owner_active", runId: id } };
+    for (const [id, who] of this.slots) if (who === owner) return { status: 409, body: { reason: "owner_active", runId: id, ...(this.live.get(id)?.saveOff ? { saveOff: true } : {}) } };
     if (this.slots.size >= this.deps.config.maxConcurrent) return { status: 429, body: { reason: "busy", pollAfterS: DEFAULT_POLL_AFTER_S } };
     const id = `run-${[...crypto.getRandomValues(new Uint8Array(10))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
     const { config } = this.deps;
@@ -513,7 +520,7 @@ export class RunnerCore {
     this.slots.set(id, owner);
 
     try {
-      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map(), device: null } as unknown as Live;
+      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map(), device: null, saveOff } as unknown as Live;
       // 기기 안 브라우저 — 서버 크롬을 띄우지 않는다. 손님이 에이전트 차례에 화면을 만지면 엔진이 곧바로 멈추고 손님 차례로(runner.humanTook)
       const deviceDriver = device ? new DeviceBrowserDriver({ size: viewport, schedule: this.schedule, turnNow: () => (live.run?.state.status === "running" ? "agent" : "human"), ...(this.deps.deviceLimits ? { limits: this.deps.deviceLimits } : {}) }) : null;
       if (deviceDriver) { live.device = { driver: deviceDriver, sink: null }; deviceDriver.onTouched = () => { live.run?.humanTook(); }; }
@@ -529,7 +536,8 @@ export class RunnerCore {
         brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
         // 기기 안 브라우저는 금고를 쓰지 않는다 — 로그인 상태는 손님 휴대폰에 남고, 본인확인 · 인증번호는 손님이 직접
-        ...(device ? {} : { sealed: this.deps.sealedFor?.(owner, id) }), ...(this.deps.saveVaultItem && !connect && !device ? { vaultLogin: true } : {}), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
+        // 저장 금지 실행(손님)도 금고를 붙이지 않는다 — 저장 제안 · 저장 · 금고형 로그인 카드가 모두 금고에 달려 있다(lib/agent/run/runner.ts)
+        ...(device || saveOff ? {} : { sealed: this.deps.sealedFor?.(owner, id) }), ...(this.deps.saveVaultItem && !connect && !device && !saveOff ? { vaultLogin: true } : {}), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
         ...(connect ? { connect: { site: connect.site, label: `${connect.connection.name} 로그인`, cookieSite: connect.cookieSite } } : {}),
         // 저장해 둔 로그인 상태 — 이 일의 사이트에 속한 것만 되돌린다. 검증 전용 스위치에서는 모든 일이 가짜 사이트로 가므로 저장된 로그인도 모두 그 사이트 것이다
         ...(verify ? { sessions: { matches: () => true, cookieSite: () => verify.allow[0] } } : {}),
@@ -557,7 +565,7 @@ export class RunnerCore {
       live.wallTimer = this.schedule(() => { void live.run.stop("시간이 너무 오래 걸려서 멈췄어요"); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
       this.deps.log(`run start run=${id} ${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}${connect ? "" : ` autonomy=${autonomy}`}${device ? " where=device" : ""}`);
       void live.run.start();
-      return { status: 200, body: { runId: id } };
+      return { status: 200, body: { runId: id, ...(saveOff ? { saveOff: true } : {}) } };
     } catch {
       this.slots.delete(id); this.live.delete(id); meter.end();
       return { status: 500, body: { error: "server_error" } };
@@ -781,8 +789,8 @@ export class RunnerCore {
     return {
       onMessage: (raw) => {
         if (!live.sinks.has(sink) || !isObject(raw)) return;
-        if (raw.type === "answer") { const answer = cleanAnswer(raw.answer); if (typeof raw.requestId === "string" && answer) void live.run.answer(raw.requestId, answer, { saveLogin: raw.saveLogin === true }).catch(() => {}); return; }
-        if (raw.type === "resume") { void live.run.resume({ saveLogin: raw.saveLogin === true }); return; }
+        if (raw.type === "answer") { const answer = cleanAnswer(raw.answer); if (typeof raw.requestId === "string" && answer) void live.run.answer(raw.requestId, answer, { saveLogin: !live.saveOff && raw.saveLogin === true }).catch(() => {}); return; }
+        if (raw.type === "resume") { void live.run.resume({ saveLogin: !live.saveOff && raw.saveLogin === true }); return; }
         // 기기 안 브라우저의 답 · 알림 — 걸음을 실행하는 그 기기에서 온 것만(lib/agent/device/protocol.ts 가 모양을 본다)
         if (raw.type === "device") { if (live.device?.sink === sink) live.device.driver.receive(raw); return; }
         // 이진 그림 기기 — 받은 그림 확인 · 화면이 보이는지(안 보이면 0장, 아무도 안 보면 화면 중계를 멈춘다)
