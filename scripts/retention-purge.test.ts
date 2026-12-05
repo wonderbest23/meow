@@ -184,6 +184,7 @@ async function main() {
   const deletePath = [
     "lib/account-delete.ts", "lib/agent/vault-sealed/store.ts", "lib/agent/work-rows-delete.ts", "lib/talk/history-supabase.ts",
     "lib/talk/memory-supabase.ts", "lib/schedule/delete.ts", "lib/push/devices.ts",
+    "lib/connect/store.ts", "lib/agent/vault-log-store.ts", "lib/push/rows-delete.ts",
   ].map(read).join("\n");
   const accountDelete = read("lib/account-delete.ts");
   for (const helper of ["removeAgentVaultFor(", "removeAgentWorkRows(", "removeTalkHistoryRows(", "removeTalkMemoryRows(", "removeScheduleRows(", "removePushDeviceRows("]) assert.ok(accountDelete.includes(helper), `탈퇴가 ${helper} 를 부르지 않는다`);
