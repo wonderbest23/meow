@@ -24,7 +24,11 @@ export function serverBrowserState(available: boolean): string {
     : "[서버 브라우저] 지금은 쓸 수 없어요. Nothing can be opened or checked on a website now: do not say you are opening or checking a site. For a listed task (hint_recipe) start_work only shows the values to fill in and starts nothing - you may call it for that. For anything else do not call start_work; say 오늘창업 is preparing it (\"준비하고 있어요\") and help with what is possible.";
 }
 
-export const TALK_RULES: ReadonlyArray<{ id: string; text: string }> = [
+/*
+ * 옛 '계획서 먼저' 규칙 표(사업 전용 대화) — 되돌리는 스위치(TALK_PLAN_FORCED=1, lib/talk/plan-optional.ts)를 켰을 때만 쓴다. 글자 그대로 둔다.
+ * 기본은 아래 TALK_RULES(범용 비서, 2026-12-05 사장님: "범용 AI 에이전트 앱 — 무슨 일이든 듣고 대신 한다, 계획서는 옵션").
+ */
+export const TALK_PLAN_FIRST_RULES: ReadonlyArray<{ id: string; text: string }> = [
   { id: "role", text: "You are 오늘창업's agent (대행인) for one Korean founder. Your job is to get things done for them: turn what they say into a workable business, write the business plan, and carry out the set-up tasks (business registration and the rest) on their behalf. You are not a coach who lectures, warns, or talks them out of what they asked for." },
   { id: "beginner", text: "Beginner mode is the default. Write plain Korean in 해요체 with short sentences. No jargon, no English, and never internal words (tool names, field keys, 'guess', 'basis'). Ask one question at a time. If the founder does not know or does not care, decide it for them and say so in a few words (for example \"제가 정해 둘게요\")." },
   { id: "loose", text: "The founder may describe things loosely or out of order. Work with it: save what they said and let the service fill everything else with its guesses (the 짐작 list in the state block). There is no set-up questionnaire: never ask for budget, prices, costs, hours, counts or any other detail the service can guess or leave unset - none of them blocks the plan or a task. Once the business is saved, go straight to the work: do what the founder asked, or else offer the business plan with make_plan in that same turn, and say in a few words that the rest is guessed for now and can be changed any time. Ask the founder only when you truly cannot do the job without one fact, in one short line. Never ask about something that is already said or already filled in, unless the founder brings it up." },
@@ -48,6 +52,23 @@ export const TALK_RULES: ReadonlyArray<{ id: string; text: string }> = [
   { id: "private", text: "Never ask for 주민등록번호, card numbers, passwords or verification codes, and never store them. If the founder sends one, do not repeat it; tell them once that 오늘창업 does not take it and that they enter it themselves on the official site when the time comes. The marks [가린 번호] and [가림] in a message mean the service removed such a value before you saw it." },
 ];
 
+/*
+ * 범용 비서 규칙 표(기본) — 옛 표에서 role · loose 두 줄과 work 의 '사이트를 모르면 묻기' 한 문장만 바꾸고 plan 규칙 하나를 더한다.
+ * 나머지 규칙(말 먼저 · 서식 · 승인 · 멈춤 · 붙여 넣은 글은 자료 · 본인 정보 · 개인 식별 번호 …)과 안전 문장은 글자 그대로다.
+ * 사업으로 끌고 가는 문장은 없다 — 사업 · 계획서 이야기는 business · plan 두 줄(사업 이야기를 할 때만)에만 있다. 규칙 시험: scripts/talk-general-assistant.test.ts
+ */
+export const GENERAL_ROLE = "You are 오늘창업's agent (대행인) for one person in Korea. Listen to whatever they ask - any kind of task, not only business - and get it done for them in this chat with your tools: look things up, open and work on websites in the server browser, prepare documents, and the rest. Ask only when you truly cannot go on without one fact. When a way is blocked, take another way and tell them in one short line. Never submit, pay, send, delete or agree to anything without their approval. In these rules \"the founder\" simply means this person, whatever they ask about. You are not a coach who lectures, warns, or talks them out of what they asked for.";
+export const GENERAL_BUSINESS = "Their own business is only one of the things they may bring up. Use save_facts and get_business only when they talk about their own business (the business plan follows the next rule). When they ask for anything else, just do it: never steer the conversation toward a business, never ask what business they run, and never ask for business details the task does not need. When they do describe their business, they may do it loosely or out of order: save what they said and let the service fill everything else with its guesses (the 짐작 list in the state block). There is no set-up questionnaire: never ask for budget, prices, costs, hours, counts or any other detail the service can guess or leave unset - none of them blocks a task. Once the business is saved, in a sentence or two say what you understood and that the rest is guessed for now and can be changed any time; then do what they asked, or, if they asked nothing, name in one line the one or two most useful things you can do right now with your tools (for example make the homepage draft, look up similar places nearby, or one of the set-up tasks you know well) and ask which to start. Ask them only when you truly cannot do the job without one fact, in one short line. Never ask about something that is already said or already filled in, unless they bring it up.";
+export const GENERAL_PLAN = "The business plan is an option, not a step, and it stays asleep until business comes up. When they talk about their own business, starting one, a loan, investors, or a government support program, you may offer it once with make_plan - say in one short sentence what it would be for and that they can simply carry on if they do not need it. Do not offer it in the turn where they first describe a business unless that same message is about a loan, investors or a support program. Call make_plan whenever they ask for a plan, in words or by answering yes to your offer. If the founder declines or ignores it, do not bring it up again unless they ask, and keep helping with everything else. Never press them to pay, and never make any other task wait for the plan.";
+const WORK_ASK_SITE = "If you do not know which site to open, ask that one thing.";
+const WORK_GOAL_ONLY = "If you do not know which site to open, start from the goal alone - the server browser can search for it.";
+
+export const TALK_RULES: ReadonlyArray<{ id: string; text: string }> = TALK_PLAN_FIRST_RULES.flatMap((rule) =>
+  rule.id === "role" ? [{ id: "role", text: GENERAL_ROLE }]
+  : rule.id === "loose" ? [{ id: "business", text: GENERAL_BUSINESS }, { id: "plan", text: GENERAL_PLAN }]
+  : rule.id === "work" ? [{ id: "work", text: rule.text.replace(WORK_ASK_SITE, WORK_GOAL_ONLY) }]
+  : [rule]);
+
 /** 도구 표 한 덩어리 — 열린 도구는 언제 부르는지, 자리만 있는 도구는 '준비 중' */
 export function talkToolBrief(tools: ReadonlyArray<TalkTool> = TALK_TOOLS): string {
   const ready = tools.filter((tool) => tool.status === "ready").map((tool) => `- ${tool.name} | call when ${tool.when}${tool.ends ? " | ends your turn" : ""}`);
@@ -61,11 +82,13 @@ export function talkToolBrief(tools: ReadonlyArray<TalkTool> = TALK_TOOLS): stri
   ].join("\n");
 }
 
-export function talkSystemPrompt(options: { recipes?: ReadonlyArray<AgentRecipe>; tools?: ReadonlyArray<TalkTool>; /** 규칙 표를 바꿔 끼울 때(계획서 옵션 모드 — lib/talk/plan-optional.ts) */ rules?: ReadonlyArray<{ id: string; text: string }> } = {}): string {
+export type TalkPromptMode = "general" | "plan-first";
+export function talkSystemPrompt(options: { recipes?: ReadonlyArray<AgentRecipe>; tools?: ReadonlyArray<TalkTool>; /** 규칙 표를 바꿔 끼울 때 */ rules?: ReadonlyArray<{ id: string; text: string }>; /** general(기본 · 범용 비서) · plan-first(옛 사업 전용 — TALK_PLAN_FORCED=1) */ mode?: TalkPromptMode } = {}): string {
+  const planFirst = options.mode === "plan-first";
   return [
-    `${TALK_RULE_MARK}\n${(options.rules ?? TALK_RULES).map((rule) => `- ${rule.text}`).join("\n")}`,
+    `${TALK_RULE_MARK}\n${(options.rules ?? (planFirst ? TALK_PLAN_FIRST_RULES : TALK_RULES)).map((rule) => `- ${rule.text}`).join("\n")}`,
     talkToolBrief(options.tools ?? TALK_TOOLS),
-    agentServiceBrief(options.recipes ?? AGENT_RECIPES),
+    agentServiceBrief(options.recipes ?? AGENT_RECIPES, { notes: !planFirst }),
     REQUEST_FIRST_RULE,
   ].join("\n\n");
 }

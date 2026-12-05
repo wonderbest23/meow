@@ -1033,18 +1033,29 @@ try {
          */
         if (mobile) await consentCard(page, width, "자율 채팅(첫 말)");
         else { await sleep(2500); if (await page.$("dialog[data-ai-consent=ask]")) violations.push(`${width}px · 자율 채팅(첫 말) · 다른 기기에서 이미 동의한 계정인데 다시 물었어요`); }
-        // R-NOQ-1 — 접수 질문표 없음: 사업 문장 한 번 → 금액 질문 · 보기 칩 없이 다음 단계(계획서 확인 카드)
-        await page.waitForSelector("[data-talk-card=confirm-plan]", { timeout: 30000 }).catch(() => {});
+        /*
+         * R-NOQ-1 — 접수 질문표 없음: 사업 문장 한 번 → 금액 질문 · 보기 칩 없이 답한다.
+         * 범용 비서(2026-12-05): 계획서는 옵션 — 사업을 처음 말한 차례에는 계획서 카드를 내밀지 않는다(대출 · 투자 · 지원 사업 이야기가 아니면).
+         * 손님이 말로 원하면(아래 '사업계획서 만들어 줘') 그때 계획서 확인 카드가 뜬다(scripts/talk-general-assistant.test.ts f · 화면 쪽).
+         */
+        await page.waitForFunction(`document.querySelectorAll("[data-talk-message=user]").length >= 1 && [...document.querySelectorAll("[data-talk-message=assistant]")].some(el => el.innerText.trim()) && !(document.querySelector("[data-talk-activity]")?.textContent || "").trim()`, { timeout: 30000 }).catch(() => {});
         await sleep(800);
         const firstTurn = await page.evaluate(`({ plan: !!document.querySelector("[data-talk-card=confirm-plan]"), chips: document.querySelectorAll("[data-talk-choices] button").length, said: [...document.querySelectorAll("[data-talk-message=assistant]")].map(el => el.innerText).join(" ") })`);
-        if (!firstTurn.plan) violations.push(`${width}px · 자율 채팅(첫 말) · 사업 문장 뒤에 바로 다음 단계(계획서 확인 카드)가 나오지 않았어요`);
+        if (!firstTurn.said.trim()) violations.push(`${width}px · 자율 채팅(첫 말) · 사업 문장 뒤에 AI 답이 오지 않았어요`);
+        if (firstTurn.plan) violations.push(`${width}px · 자율 채팅(첫 말) · 사업을 처음 말한 차례에 계획서 카드를 내밀었어요(계획서는 옵션 — 손님이 원할 때)`);
         if (firstTurn.chips || /(얼마|예산|금액|몇\s*시간)[^.?!]*\?/.test(firstTurn.said)) violations.push(`${width}px · 자율 채팅(첫 말) · 금액 질문이나 보기 칩이 나왔어요(접수 질문표는 없어요)`);
+        // 말로 켜기 — '사업계획서 만들어 줘' 한 마디 → 계획서 확인 카드 · 카드가 뜨면 상태 줄이 사라진다(실측)
+        await talkSay("사업계획서 만들어 줘"); await talkSend();
+        await page.waitForSelector("[data-talk-card=confirm-plan]", { timeout: 30000 }).catch(() => {});
+        await sleep(800);
+        const planTurn = await page.evaluate(`({ plan: !!document.querySelector("[data-talk-card=confirm-plan]") })`);
+        if (!planTurn.plan) violations.push(`${width}px · 자율 채팅(계획서 부탁) · '사업계획서 만들어 줘' 뒤에 계획서 확인 카드가 나오지 않았어요`);
         {
           const seen = await page.evaluate(`window.__statusSeen || []`), left = await page.evaluate(`(document.querySelector("[data-talk-activity]")?.textContent || "").trim()`);
           const odd = seen.filter((line) => !statusLines.includes(line));
           if (statusLines.length !== 5 || odd.length) violations.push(`${width}px · 자율 채팅(첫 말) · 상태 줄에 실측 다섯 가지가 아닌 글이 떴어요(${odd.join(" · ") || "표를 읽지 못함"})`);
           if (!seen.includes(statusLines[0])) violations.push(`${width}px · 자율 채팅(첫 말) · 보낸 뒤 상태 줄이 '${statusLines[0]}'로 시작하지 않았어요(${seen.join(" → ") || "없음"})`);
-          if (firstTurn.plan && left) violations.push(`${width}px · 자율 채팅(첫 말) · 카드가 떴는데 상태 줄 '${left}'이 남아 있어요(실측: 카드가 뜨면 사라짐)`);
+          if (planTurn.plan && left) violations.push(`${width}px · 자율 채팅(첫 말) · 카드가 떴는데 상태 줄 '${left}'이 남아 있어요(실측: 카드가 뜨면 사라짐)`);
         }
         // 규칙 ⑨ — 실측값(빈 입력창일 때 잰다)
         await measured(page, width, "자율 채팅(대화 중)");
@@ -1058,7 +1069,8 @@ try {
         if (taskButtons !== 1) violations.push(`${width}px · 자율 채팅(작업 카드) · 카드에 단추가 하나가 아니에요(${taskButtons}개)`);
         if (await page.$("dialog[open]")) violations.push(`${width}px · 자율 채팅(작업 카드) · 팝업(dialog)이 떠 있어요`);
         await talkCheck("자율 채팅(작업 카드)");
-        await talkSay("할 일 목록 보여 줘"); await talkSend();
+        // 결과물 카드 [열기] → 시트 — 범용 비서에는 '할 일 목록' 카드가 없어 홈페이지 결과물 카드로 연다(make_homepage · 보관함 카드는 탭으로 간다)
+        await talkSay("홈페이지 만들어 줘"); await talkSend();
         await page.waitForSelector("[data-talk-card=result] button", { timeout: 30000 }).catch(() => {});
         await sleep(800);
         await page.evaluate(`document.querySelector("[data-talk-card=result] button")?.click()`);
