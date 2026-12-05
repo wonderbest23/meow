@@ -131,7 +131,9 @@ export type HistoryItem =
   /** 엔진이 주소 규칙 때문에 화면을 떠났다(리다이렉트로 내부 주소에 닿음) */
   | { by: "engine"; did: "left"; reason: string }
   /** 이 사이트의 다른 페이지는 열렸는데 이 페이지만 막혔다 — 엔진이 마지막으로 열린 페이지로 돌려놓았다(lib/agent/run/site-block.ts) */
-  | { by: "engine"; did: "detour"; site: string };
+  | { by: "engine"; did: "detour"; site: string }
+  /** 결제 지킴이(payment-guard.ts)가 결제 뒤 화면을 봤다 — confirmed: 확인 번호 · 완료 글(note = 번호) · error: 결제 오류 글(note) · unknown: 결제됐는지 모름 */
+  | { by: "engine"; did: "payment"; state: "confirmed" | "error" | "unknown"; note: string };
 
 /**
  * 과제 — 작업 설명서가 없어도 되는 일의 모양. 두뇌는 목표를 보고 스스로 길을 찾는다. 작업 설명서는 '있으면 참고하는 메모'(BrainInput.recipe)일 뿐이다.

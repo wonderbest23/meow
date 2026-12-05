@@ -163,6 +163,8 @@ export type CoreDeps = {
   /** 브라우저 하나 — dispose 는 프로필 · 작업 폴더를 지운다 */
   /** 실시간 영상(WebRTC) 세션 — AGENT_LIVE_WEBRTC=1 일 때만(rtc.ts). 없으면 hello 에 rtc 를 싣지 않고 기기는 JPEG 만 쓴다 */
   createRtc?: RtcFactory;
+  /** 결제 지킴이(lib/agent/run/payment-guard.ts) — AGENT_PAYMENT_GUARD=1 일 때만 true. 꺼져 있으면 결제 버튼은 예전처럼 승인 카드 → 화면 넘김만 */
+  paymentGuard?: boolean;
   createDriver: (input: { runId: string; owner: string; viewport: Viewport; onFrame: (frame: Frame) => void; /** 브라우저가 스스로 죽었다(닫지 않았는데 끊김) — 작업을 멈추고 기기에 4410 browser_gone */ onGone: () => void }) => Promise<{ driver: RemoteDriver; dispose: () => Promise<void> }>;
   /** recipe 는 참고 메모 — 자유 과제에는 없다. allow 는 과제의 사이트 */
   createBrain: (input: { runId: string; recipe?: AgentRecipe; task: AgentTask; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
@@ -495,7 +497,7 @@ export class RunnerCore {
       live.run = new AgentRun({
         id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now, ...(device ? { where: "device" as const } : {}),
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
-        ...(connect ? { pin: true } : { autonomy, ...(connectionModes ? { connectionModes } : {}) }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
+        ...(connect ? { pin: true } : { autonomy, ...(connectionModes ? { connectionModes } : {}), ...(this.deps.paymentGuard ? { payment: true } : {}) }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
         // 연결하기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
         brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
