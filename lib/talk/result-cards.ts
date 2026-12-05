@@ -6,7 +6,7 @@ import type { TalkTool } from "./tools";
 /*
  * 맡긴 일의 최종 답 짜임 — 표 카드 → 맺음 글(참고 앱 실측 2026-12-06: 일이 끝나면 표 카드 → 링크 카드 → 맺음 글이 한 차례로 온다. 링크 카드는 이 PR 에서 뺐다 — 다음 PR).
  * 결과 차례(lib/talk/report.ts)의 AI 에게만 도구 하나를 준다. 카드 값은 AI 가 짓지 못한다 — 코드가 작업 서버 결과 글과 견준다:
- *   show_table  표(이름 | 값) — 이미 있는 비교 카드 부품(lib/talk/compare.ts). 줄마다 이름 · 값이 결과 글에 그대로 있어야 남는다. 남은 줄이 둘 미만이면 표 없음.
+ *   show_table  표(이름 | 값) — 이미 있는 비교 카드 부품(lib/talk/compare.ts). 줄마다 이름 · 값이 결과 글에서 짝이어야 남는다(이름 뒤 가장 가까운 값). 남은 줄이 둘 미만이거나 제목 · 열 이름에 결과 글에 없는 숫자가 있으면 표 없음.
  *               작업 서버가 이미 비교 카드를 줬으면(work.table) 주지 않는다
  * 방문한 주소는 어디에도 없다 — 작업 서버가 적지 않고(runner.ts), 상태 응답 · AI 자료 · 카드 · 화면 어디로도 가지 않는다(주소에 인증 값이 섞일 수 있다 — 대조 2회 FAIL).
  * 도구를 부르면 차례가 끝난다(ends) — 결과 차례는 AI 를 한 번만 부르고(maxSteps 1), 맺음 글은 같은 답 안에서 도구 앞에 쓴다. 입력을 못 읽은 도구도 차례를 끝낸다(unread — 걸음 상한 문구 없음).
@@ -20,25 +20,49 @@ const flat = (value: unknown, max: number) => (typeof value === "string" ? value
 
 // 띄어쓰기는 한 칸으로 · 따옴표 · 괄호 · 가운뎃점은 띄어쓰기로 · 숫자 사이 쉼표는 지운다("2,510원" = "2510원")
 const norm = (value: string) => value.toLowerCase().replace(/(\d),(?=\d)/g, "$1").replace(/["'“”‘’()[\]·]/g, " ").replace(/\s+/g, " ").trim();
-// 숫자로 시작 · 끝나는 값은 더 긴 숫자의 꼬리로 맞지 않게("6,000원" ≠ "16,000원"의 일부)
-function inFacts(value: string, facts: string): boolean {
-  const needle = norm(value), hay = norm(facts);
-  if (!needle) return false;
-  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
+// 숫자로 시작 · 끝나는 값은 더 긴 숫자의 꼬리로 맞지 않게("6,000원" ≠ "16,000원"의 일부) — needle · hay 는 norm 을 거친 글. 찾은 자리마다(from 부터)
+function* found(needle: string, hay: string, from = 0): Generator<number> {
+  if (!needle) return;
+  for (let at = hay.indexOf(needle, from); at >= 0; at = hay.indexOf(needle, at + 1)) {
     const before = hay[at - 1] ?? "", after = hay[at + needle.length] ?? "";
-    if (!(/\d/.test(needle[0]) && /\d/.test(before)) && !(/\d/.test(needle.at(-1)!) && /\d/.test(after))) return true;
+    if (!(/\d/.test(needle[0]) && /\d/.test(before)) && !(/\d/.test(needle.at(-1)!) && /\d/.test(after))) yield at;
+  }
+}
+const inFacts = (value: string, facts: string) => !found(norm(value), norm(facts)).next().done;
+/** 글에 든 숫자가 전부 결과 글에 있는가(제목 · 열 이름 — AI 가 쓴 글에 지은 숫자가 끼지 못한다). 숫자가 없으면 참 */
+const numbersInFacts = (text: string, facts: string) => (norm(text).match(/\d+(?:\.\d+)?/g) ?? []).every((value) => inFacts(value, facts));
+/** 이름과 값 사이 — 이보다 멀거나 문장이 끝나거나 다른 숫자 · 다른 줄의 이름이 끼면 짝이 아니다 */
+const PAIR_GAP = 40;
+/**
+ * 이름 · 값이 결과 글에서 짝인가 — 이름이 나온 자리 바로 뒤 가장 가까운 값이 이 값일 때만("A마트 2,510원, B마트 3,000원"에서 A마트 — 3,000원은 짝이 아니다).
+ * 이름과 값이 따로따로 글에 있다는 것만으로는 남기지 않는다. others: 같은 표의 다른 줄 이름
+ */
+function pairedInFacts(name: string, value: string, facts: string, others: readonly string[]): boolean {
+  const hay = norm(facts), head = norm(name), tail = norm(value), rest = others.map(norm).filter((other) => other && other !== head);
+  for (const at of found(head, hay)) {
+    const start = at + head.length;
+    for (const hit of found(tail, hay, start)) {
+      const between = hay.slice(start, hit);
+      if (between.length > PAIR_GAP) break;
+      if (!/\d|[.!?。](\s|$)/.test(between) && !rest.some((other) => between.includes(other))) return true;
+    }
   }
   return false;
 }
 
-/** 표 카드 — 이름 · 값이 결과 글에 있는 줄만. 둘 미만이면 null */
+/**
+ * 표 카드 — 카드에 실리는 글자 값은 전부 결과 글에서 온다(한 함수):
+ *   줄      이름 · 값이 결과 글에서 짝일 때만 남는다(pairedInFacts). 남은 줄이 둘 미만이면 null
+ *   제목 · 열 이름   숫자가 들었으면 그 숫자가 결과 글에 있어야 한다 — 아니면 표 없음(null · 결과 글로 내려앉는다)
+ *   한 줄(line)     결과 글에 그대로 있을 때만
+ */
 export function tableCard(input: Record<string, unknown>, facts: string, id: string): Extract<TalkCard, { kind: "compare" }> | null {
-  const rows = (Array.isArray(input.rows) ? input.rows : []).flatMap((item) => {
-    const row = (item ?? {}) as Record<string, unknown>;
-    const name = flat(row.name, 80), value = flat(row.value, 30);
-    return name && value && inFacts(name, facts) && inFacts(value, facts) ? [{ name, value }] : [];
-  });
+  const given = (Array.isArray(input.rows) ? input.rows : []).map((item) => { const row = (item ?? {}) as Record<string, unknown>; return { name: flat(row.name, 80), value: flat(row.value, 30) }; });
+  const names = given.map((row) => row.name);
+  const rows = given.filter((row) => row.name && row.value && pairedInFacts(row.name, row.value, facts, names));
   if (rows.length < 2) return null;
+  const labels = [input.title, ...(Array.isArray(input.columns) ? input.columns : [])].map((label) => flat(label, 200));
+  if (!labels.every((label) => numbersInFacts(label, facts))) return null;
   const line = flat(input.line, 200);
   return compareCard({ ...(typeof input.emoji === "string" ? { emoji: input.emoji } : {}), title: input.title, line: line && inFacts(line, facts) ? line : "", columns: input.columns, rows, items: [] }, id);
 }
