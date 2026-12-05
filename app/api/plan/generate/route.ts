@@ -7,6 +7,7 @@ import { readCoach, coachContext } from "../../../../lib/plan-builder/coach";
 import { collectFinancialInputs, calculateFinancials, financialsToMarkdown, financialsToReference, projectYears, yearsToMarkdown } from "../../../../lib/plan-builder/financials";
 import { findConsistencyIssues, issuesForSection } from "../../../../lib/plan-builder/consistency";
 import { requireGuestIdentity } from "../../../../lib/api-auth";
+import { verifiedCountryAnswers } from "../../../../lib/overseas/access";
 import { resolvePlanAccess, checkSectionAccess, freePlanLimitReached } from "../../../../lib/plan-builder/access";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
@@ -231,7 +232,8 @@ export async function POST(req: Request) {
     planTitle: body.planTitle,
     planType: body.planType,
     business: coach?.business ?? body.business,
-    coachContext: coach ? coachContext(coach, planFinancialReference(coach, savedState.plans.find(p => p.id === body.planId)?.answers ?? {})) : undefined,
+    // 해외 사업 나라 칸은 운영자를 다시 확인한 답으로만(lib/overseas/access.ts) — 한국 사업은 같은 객체 그대로
+    coachContext: coach ? coachContext(coach, planFinancialReference(coach, verifiedCountryAnswers(savedState.plans.find(p => p.id === body.planId)?.answers ?? {}, identity.hash, identity.email))) : undefined,
     priorSummary: body.priorSummary,
     operatingContext: body.planId ? documentOperatingContext(savedState.plans.find(p => p.id === body.planId)?.answers ?? {}) : undefined,
     priorSections: body.planId ? Object.entries(savedState.plans.find(p => p.id === body.planId)?.sections ?? {}).filter(([key]) => key !== sectionKey).map(([, value]) => value.markdown) : undefined,

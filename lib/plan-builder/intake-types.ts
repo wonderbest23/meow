@@ -1,3 +1,4 @@
+import type { CountryCode } from "../overseas/countries";
 import type { NarrationFacts } from "./work-narration";
 import type { CoachField, CoachState } from "./coach";
 import type { BusinessStructure, StructureAxis } from "./business-structure";
@@ -76,6 +77,15 @@ export type IntakeState = {
   workplace?: "shop" | "home";
   /** workplace 의 근거 구절(손님 말 그대로, '상가 1층') — '이렇게 알아들었어요' 줄에 보인다 */
   workplaceQuote?: string;
+  /**
+   * 사업하는 나라(lib/overseas/countries.ts). 없으면 한국 — 한국 사업은 이 칸을 저장하지 않는다(예전 상태와 글자까지 같게).
+   * 첫 문장 읽기가 AI로 읽고(lib/overseas/country-reader.ts) 저장 쪽(lib/overseas/access.ts)이 스위치 · 운영자 · 근거를 다시 검사해 넣는다. 공개 명령으로는 넣을 수 없다.
+   */
+  country?: Exclude<CountryCode, "KR">;
+  /** country 의 근거 구절(손님 말 그대로, '호치민에서') */
+  countryQuote?: string;
+  /** country 를 저장할 때 확인한 운영자 계정 번호 — 저장 쪽(lib/overseas/access.ts acceptCountry)만 넣고, 계획서 쓰는 쪽이 다시 확인한다 */
+  countryBy?: string;
 };
 export const INTAKE_ACTIONS = ["start", "answer", "message", "note", "confirm-extraction", "details", "extract", "extract-pending", "help", "design", "ideas", "prepare", "structure", "resources", "name", "edit", "edit-apply", "edit-dismiss", "sector-keep", "depth", "understand", "read", "start-option"] as const;
 export type IntakeCommand = {
