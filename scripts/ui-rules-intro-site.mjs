@@ -176,12 +176,12 @@ export async function introQrWideRule({ page, BASE, width, check, violations, sl
   const wide = (p, name, w, opts = {}) => check(p, name, w, { ...opts, noPhoneFrame: true });
   await wide(page, `새 소개 화면(${width})`, width);
   await qrCardCheck({ page, w: width, at, check: wide, violations, sleep });
-  // 스스로 시험: 틀 규칙만 뺐지 공통 검사는 돈다 — 화면 밖으로 넘치는 상자를 넣으면 넘침이 잡혀야 한다
+  // 공통 검사가 살아 있는지 — 글씨와 바탕이 같은 색(시스템 색 Canvas)인 입력칸을 넣으면 대비 위반이 나와야 한다(넘침은 440px 이하에서만 보는 검사라 대비로 확인)
   const probe = [];
-  await page.evaluate(`(() => { const d = document.createElement("div"); d.id = "__overflow_probe"; d.textContent = "넘침 시험"; d.style.cssText = "position:relative;width:" + (innerWidth * 2) + "px;height:1em"; document.querySelector("[data-intro-site]").prepend(d); })()`);
-  await wide(page, `새 소개 화면(${width} · 넘침 주입)`, width, { collect: probe });
-  await page.evaluate(`document.getElementById("__overflow_probe")?.remove()`);
-  if (!probe.length) violations.push(`${at(width)} · 휴대폰 틀 규칙만 빼야 하는데 공통 검사(넘침)까지 꺼졌어요 — 넘치는 상자를 넣어도 잡히지 않음`);
+  await page.evaluate(`(() => { const d = document.createElement("input"); d.id = "__contrast_probe"; d.setAttribute("aria-label", "대비 시험"); d.value = "대비 시험"; d.style.cssText = "position:fixed;top:0;left:0;z-index:2147483647;width:10em;height:2em;color:Canvas;-webkit-text-fill-color:Canvas;background:Canvas"; document.body.appendChild(d); })()`);
+  await wide(page, `새 소개 화면(${width} · 대비 주입)`, width, { collect: probe });
+  await page.evaluate(`document.getElementById("__contrast_probe")?.remove()`);
+  if (!probe.some(line => line.includes("대비"))) violations.push(`${at(width)} · 휴대폰 틀 규칙만 빼야 하는데 공통 검사(대비)까지 꺼졌어요 — 같은 색 입력칸을 넣어도 잡히지 않음`);
 }
 
 export async function introSiteRule({ page, BASE, width, check, violations, sleep }) {
