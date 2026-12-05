@@ -13,6 +13,8 @@ export const AGENT_RUNNER_URL_ENV = "AGENT_RUNNER_URL";
 export const AGENT_RUNNER_KEY_ENV = "AGENT_RUNNER_KEY";
 export const AGENT_DAILY_RUN_LIMIT_ENV = "AGENT_DAILY_RUN_LIMIT";
 export const AGENT_DAILY_RUN_LIMIT_DEFAULT = 10;
+export const AGENT_OPERATOR_DAILY_RUN_LIMIT_ENV = "AGENT_OPERATOR_DAILY_RUN_LIMIT";
+export const AGENT_OPERATOR_DAILY_RUN_LIMIT_DEFAULT = 60;
 
 export function runnerConfig(env: Env = process.env): RunnerConfig | null {
   const raw = env[AGENT_RUNNER_URL_ENV]?.trim();
@@ -32,4 +34,12 @@ export function dailyRunLimit(env: Env = process.env): number {
   const raw = env[AGENT_DAILY_RUN_LIMIT_ENV]?.trim();
   if (!raw || !/^\d{1,3}$/.test(raw)) return AGENT_DAILY_RUN_LIMIT_DEFAULT;
   return Math.min(Number(raw), 100);
+}
+
+/** 운영자 계정이 하루에 시작할 수 있는 횟수 — 정수 1~200 만 받고, 없거나 그 밖이면 기본 60. 누가 운영자인지는 여기서 보지 않는다(service.ts startLimit) */
+export function operatorDailyRunLimit(env: Env = process.env): number {
+  const raw = env[AGENT_OPERATOR_DAILY_RUN_LIMIT_ENV]?.trim();
+  if (!raw || !/^\d{1,3}$/.test(raw)) return AGENT_OPERATOR_DAILY_RUN_LIMIT_DEFAULT;
+  const value = Number(raw);
+  return value >= 1 && value <= 200 ? value : AGENT_OPERATOR_DAILY_RUN_LIMIT_DEFAULT;
 }
