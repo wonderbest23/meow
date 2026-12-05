@@ -66,7 +66,9 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     const note = reusedNote(turn.reused ?? [], final);
     if (note) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${note}`, seg: seg || 1 }); spoke = true; }
     // 늘 붙는 줄 — 멈춤 답의 완료형(도구가 '멈췄다'를 돌려줄 때만 생긴다 · lib/talk/stop.ts). AI 가 말을 했어도 그 뒤 새 문단으로
-    const tail = turn.tail.filter(Boolean).join(" ");
+    // 이미 나간 글과 같은 줄은 다시 붙이지 않는다(말 없이 끝나 결과 글이 방금 나간 경우)
+    const tail = turn.tail.filter((line) => line && !final.includes(line)).join(" ");
+    turn.tail = [];
     if (tail) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${tail}`, seg: seg || 1 }); spoke = true; turn.tail = []; }
   };
   const tools = readyTools(deps.tools, context), definitions = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
@@ -108,7 +110,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     for (const call of answer.calls) {
       const tool = tools.find((item) => item.name === call.name);
       const reply = (content: unknown, isError = false) => results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(content), ...(isError ? { is_error: true } : {}) });
-      if (call.invalid !== undefined) { reply({ INVALID_JSON: call.invalid.slice(0, 2000) }, true); continue; }
+      // 읽지 못한 입력 — 실행하지 않는다. 글로 내려앉는 도구(unread — 결과 차례의 표 · 링크 카드)는 제 값을 글로 넘기고 차례를 끝낸다(걸음 상한 문구 없음)
+      if (call.invalid !== undefined) { reply({ INVALID_JSON: call.invalid.slice(0, 2000) }, true); if (tool?.unread) { tool.unread(context); ended = true; } continue; }
       if (!tool?.run) { reply({ error: deps.tools.some((item) => item.name === call.name) ? "this tool is not available yet (준비 중)" : "unknown tool" }, true); continue; }
       toolCalls.push(call.name);
       // 지금 하는 일 한 줄 — 도구 표의 쉬운 한국어(AI 가 지은 말도, 도구 영문 이름도 아니다)

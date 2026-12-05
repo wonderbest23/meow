@@ -1,8 +1,8 @@
-import { checkUrl } from "../agent/run/net-guard";
+import { shareableUrl } from "../agent/run/net-guard";
 import { STATUS_WORDS } from "../agent/status-words";
 import { cardBeforeWords, compareCard } from "./compare";
 import type { TalkCard } from "./protocol";
-import type { TalkTool } from "./tools";
+import type { TalkTool, TalkToolContext } from "./tools";
 
 /*
  * 맡긴 일의 최종 답 짜임 — 표 카드 · 링크 카드(참고 앱 실측 2026-12-06: 일이 끝나면 표 카드 → 링크 카드(본 페이지) → 맺음 글이 한 차례로 온다).
@@ -11,6 +11,7 @@ import type { TalkTool } from "./tools";
  *               작업 서버가 이미 비교 카드를 줬으면(work.table) 주지 않는다
  *   show_page   링크 카드 — 그 일이 실제로 방문한 쪽(작업 서버의 run.pages) 가운데 하나만. 주소가 목록과 글자 그대로 같아야 하고, 제목 · 사이트는 작업 서버가 본 것
  * 두 도구 모두 부르면 차례가 끝난다(ends) — 결과 차례는 AI 를 한 번만 부르고(maxSteps 1), 맺음 글은 같은 답 안에서 도구 앞에 쓴다. 화면은 순서를 코드로 지킨다(turnCards).
+ * 거절 = 글로 내려앉기: 표가 되지 못하면(줄이 둘 미만 · 입력을 못 읽음) 그 값이 글로 간다(tableWords). 입력을 못 읽은 도구도 차례를 끝낸다(unread) — 걸음 상한 문구가 붙지 않는다
  * 규칙 시험: scripts/talk-result-cards.test.ts
  */
 export type WorkPage = { url: string; title: string; host: string };
@@ -22,15 +23,9 @@ export const RESULT_PAGE_LIMITS = { pages: 8, url: 500, title: 80 } as const;
 const flat = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 
-/** 받은 주소 하나 — https 공개 주소(net-guard 의 글자 규칙)이고 아이디 · 비밀번호가 없고 길이 안일 때만 */
+/** 받은 주소 하나 — 남에게 보여도 되는 주소만(https 공개 · 해시 뗌 · 인증 같은 쿼리 이름이면 버림). 거르기는 작업 서버와 같은 한 곳: net-guard 의 shareableUrl */
 export function cleanPageUrl(raw: unknown): string {
-  if (typeof raw !== "string" || !raw || raw.length > RESULT_PAGE_LIMITS.url) return "";
-  try {
-    const url = new URL(raw);
-    // 로그인 · 인증 표가 든 주소(쿼리 이름이 token · code · session …)는 카드로 남기지 않는다
-    const secretQuery = [...url.searchParams.keys()].some((key) => /token|code|session|auth|key|pass|secret|sig|ticket|otp/i.test(key));
-    return url.protocol === "https:" && !url.username && !url.password && !secretQuery && checkUrl(url.href).ok ? url.href : "";
-  } catch { return ""; }
+  return shareableUrl(raw, RESULT_PAGE_LIMITS.url);
 }
 
 /** 작업 서버가 준 방문한 쪽 — 모양이 맞는 것만 · 같은 주소는 한 번(처음 것) · 최근 몇 개 */
@@ -86,6 +81,27 @@ export function tableCard(input: Record<string, unknown>, facts: string, id: str
   return compareCard({ ...(typeof input.emoji === "string" ? { emoji: input.emoji } : {}), title: input.title, line: line && inFacts(line, facts) ? line : "", columns: input.columns, rows, items: [] }, id);
 }
 
+/**
+ * 표가 되지 못했다 = 글로 내려앉는다 — AI 는 지침대로 맺음 한 줄만 썼으므로, 표가 거절되면(줄이 둘 미만 · 입력을 못 읽음) 값이 손님에게 하나도 가지 않는다.
+ * 줄이 모두 결과 글과 맞으면 그 줄들을 글 목록(이름: 값)으로, 하나라도 맞지 않으면 작업 서버의 결과 글 그대로. AI 가 지은 값은 글로도 나가지 않는다.
+ * 차례 끝에 붙는 줄(turn.tail)로 넘긴다 — 엔진이 AI 말 뒤 새 문단으로 붙이고, 이미 나간 글이면 다시 붙이지 않는다(lib/talk/engine.ts)
+ */
+export function tableWords(input: Record<string, unknown>, facts: string): string {
+  const given = Array.isArray(input.rows) ? input.rows : [];
+  const rows = given.flatMap((item) => {
+    const row = (item ?? {}) as Record<string, unknown>;
+    const name = flat(row.name, 80), value = flat(row.value, 30);
+    return name && value && inFacts(name, facts) && inFacts(value, facts) ? [`${name}: ${value}`] : [];
+  });
+  return rows.length && rows.length === given.length ? rows.join("\n") : flat(facts, 600);
+}
+function tableAsWords(context: TalkToolContext, input: Record<string, unknown>) {
+  const work = context.workResult;
+  if (!work || work.table || !context.turn) return;
+  const words = tableWords(input, work.facts);
+  if (words) context.turn.tail = [...(context.turn.tail ?? []), words];
+}
+
 /** 결과 차례 AI 에게 주는 자료 · 규칙 — 방문한 쪽 목록(이 주소들만 링크 카드가 된다) */
 export function resultCardState(work: WorkResult): string[] {
   return [
@@ -113,11 +129,12 @@ export const RESULT_CARD_TOOLS: TalkTool[] = [
       columns: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 2 },
       rows: { type: "array", items: { type: "object", properties: { name: { type: "string" }, value: { type: "string" } }, required: ["name", "value"] }, maxItems: 10 },
     }, required: ["title", "columns", "rows"] },
+    unread: (context) => tableAsWords(context, {}),
     async run(context, input, callId) {
       const work = context.workResult;
       if (!work || work.table) return { status: "refused", error: "no table for this turn" };
       const card = tableCard(input, work.facts, `table-${callId}`);
-      if (!card) return { status: "refused", error: "fewer than two rows matched the job result - say it in words" };
+      if (!card) { tableAsWords(context, input); return { status: "refused", error: "fewer than two rows matched the job result - shown as words instead" }; }
       context.emit({ type: "card", card });
       return { status: "shown", rows: card.compare.rows.length };
     },
@@ -128,6 +145,7 @@ export const RESULT_CARD_TOOLS: TalkTool[] = [
     when: "the finished job visited a page that shows the answer",
     description: "Show a link card for one page the job actually visited. Pass `url` exactly as it appears in the visited pages list - any other address is refused. The card's title comes from the page itself.",
     input_schema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+    unread: () => {},
     async run(context, input, callId) {
       const card = pageCard(input.url, context.workResult?.pages ?? [], `page-${callId}`);
       if (!card) return { status: "refused", error: "that address is not one of the visited pages" };

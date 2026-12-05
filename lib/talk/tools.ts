@@ -120,6 +120,8 @@ export type TalkTool = {
   input_schema: Record<string, unknown>;
   /** 부르면 AI 차례가 끝난다(보기 칩) — 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다. 함수면 도구 결과를 보고 정한다(일 시작: 시작했을 때만) */
   ends?: boolean | ((result: unknown) => boolean);
+  /** 입력(JSON)을 읽지 못했을 때 — 실행하지 않고 이것만 부른 뒤 차례를 끝낸다(글로 내려앉기 · lib/talk/result-cards.ts). 없으면 예전대로 오류 결과만 돌려준다 */
+  unread?: (context: TalkToolContext) => void;
   /** 이 차례에 쓸 수 있는가 — 없으면 언제나. false 면 엔진이 AI 에게 주지 않는다 */
   available?(context: TalkToolContext): boolean;
   run?(context: TalkToolContext, input: Record<string, unknown>, callId: string): Promise<unknown>;

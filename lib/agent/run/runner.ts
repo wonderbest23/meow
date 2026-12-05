@@ -9,7 +9,7 @@ import type { ConnectionPermissionTable } from "../connection-settings";
 import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
 import { approvalPairs, approvalSite, verbForButton } from "./approval";
 import { PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
-import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
+import { checkUrl, onSites, privateAddress, shareableUrl, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
 import { defaultAnswerMessage, requestCardEnabled } from "./request-card";
 import { loginSaveAllowed } from "./site-policy";
@@ -528,8 +528,10 @@ export class AgentRun {
   }
 
   /** 방문한 쪽 한 줄 — 같은 주소는 맨 뒤로 옮기고 최근 PAGES_KEPT 개만 */
-  private visited(url: string, title: string) {
-    if (!/^https:\/\//.test(url) || url.length > 500) return;
+  private visited(raw: string, title: string) {
+    // 남에게 보여도 되는 주소만 적는다 — 해시는 떼고, 인증 값이 든 주소(로그인 직후 콜백 …)는 애초에 적지 않는다(net-guard 의 shareableUrl 한 곳)
+    const url = shareableUrl(raw);
+    if (!url) return;
     const page = { url, title: (title ?? "").replace(/\s+/g, " ").trim().slice(0, 80) };
     this.data.pages = [...(this.data.pages ?? []).filter((item) => item.url !== url), page].slice(-PAGES_KEPT);
   }
