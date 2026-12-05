@@ -40,6 +40,10 @@ export type ToolTurnParams = {
   /** 거절을 다른 모델로 이어 받게 할지(서버 쪽 대체, beta) — 모델이 받는 이름일 때만 켠다(lib/talk/config.ts) */
   fallbacks?: boolean;
   onText?: (chunk: string) => void;
+  /** Anthropic 서버 도구(예: 웹 검색 web_search_20260209) — 정의 그대로 tools 끝에 붙인다(eager_input_streaming 없음). 서버가 실행하고 결과 블록이 같은 답에 온다 */
+  serverTools?: Array<Record<string, unknown>>;
+  /** 서버 도구가 돌기 시작할 때(server_tool_use 블록 시작) — 상태 한 줄을 내는 데만 쓴다 */
+  onServerTool?: (name: string) => void;
 };
 
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
@@ -64,7 +68,7 @@ export function toolTurnBody(model: string, params: ToolTurnParams) {
     stream: true,
     output_config: { effort },
     system: [{ type: "text", text: params.system, cache_control: { type: "ephemeral" } }],
-    tools: params.tools.map((tool) => ({ ...tool, eager_input_streaming: true })),
+    tools: [...params.tools.map((tool) => ({ ...tool, eager_input_streaming: true })), ...(params.serverTools ?? [])],
     messages: withTailCache(params.messages),
     ...(params.fallbacks ? { fallbacks: "default" } : {}),
   };
@@ -108,7 +112,10 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
   const handle = (payload: Record<string, unknown>) => {
     const index = typeof payload.index === "number" ? payload.index : -1;
     if (payload.type === "message_start") usage = { ...usage, ...((payload.message as { usage?: Record<string, unknown> } | undefined)?.usage ?? {}) };
-    else if (payload.type === "content_block_start" && index >= 0) blocks[index] = { ...(payload.content_block as TurnBlock) };
+    else if (payload.type === "content_block_start" && index >= 0) {
+      blocks[index] = { ...(payload.content_block as TurnBlock) };
+      if (blocks[index].type === "server_tool_use" && typeof blocks[index].name === "string") params.onServerTool?.(blocks[index].name as string);
+    }
     else if (payload.type === "content_block_delta" && blocks[index]) {
       const delta = (payload.delta ?? {}) as { type?: string; text?: string; partial_json?: string; thinking?: string; signature?: string };
       const block = blocks[index];
@@ -122,6 +129,10 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
       let input: unknown = {};
       try { input = raw.trim() ? JSON.parse(raw) : {}; } catch { invalid.set(index, raw); }
       blocks[index].input = input && typeof input === "object" && !Array.isArray(input) ? input : (invalid.set(index, raw), {});
+    } else if (payload.type === "content_block_stop" && blocks[index]?.type === "server_tool_use") {
+      // 서버 도구 입력도 조각으로 온다 — 다음 걸음에 그대로 돌려보내도록 읽어 둔다(우리가 실행하지 않는다)
+      const raw = partial.get(index) ?? "";
+      try { const input = raw.trim() ? JSON.parse(raw) : blocks[index].input ?? {}; if (input && typeof input === "object" && !Array.isArray(input)) blocks[index].input = input; } catch { /* 서버가 실행한 입력 — 못 읽으면 받은 그대로 */ }
     } else if (payload.type === "message_delta") {
       usage = { ...usage, ...((payload.usage as Record<string, unknown> | undefined) ?? {}) };
       const reason = (payload.delta as { stop_reason?: string } | undefined)?.stop_reason;

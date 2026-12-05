@@ -218,9 +218,11 @@ function talkScript(body, system) {
   const last = blocksOf(body.messages?.at(-1));
   const results = last.filter(block => block?.type === "tool_result");
   // 사업 상태 블록은 이번 손님 말 앞에 붙어 온다 — 도구 결과를 받은 걸음에서는 그 앞의 손님 말에서 찾는다
-  const asked = [...(body.messages ?? [])].reverse().find(message => message.role === "user" && blocksOf(message).some(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태")));
+  // 상태 머리: 사업 상태(사업이 있거나 계획서가 켜졌을 때) 또는 머리 한 줄(lib/talk/business.ts talkStateHead — 범용 비서)
+  const isState = text => String(text).startsWith("[지금 사업 상태") || String(text).startsWith("[지금 상태");
+  const asked = [...(body.messages ?? [])].reverse().find(message => message.role === "user" && blocksOf(message).some(block => block?.type === "text" && isState(block.text)));
   // 사진 · 파일 블록(lib/talk/attach.ts)이 사업 상태 앞에 올 수 있다 — 상태는 그 글 블록, 손님 말은 그 뒤 글 블록(첨부만 보낸 말이면 없다)
-  const askedBlocks = blocksOf(asked), stateAt = askedBlocks.findIndex(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태"));
+  const askedBlocks = blocksOf(asked), stateAt = askedBlocks.findIndex(block => block?.type === "text" && isState(block.text));
   const state = String(askedBlocks[stateAt]?.text ?? askedBlocks[0]?.text ?? ""), said = String(askedBlocks.slice(stateAt + 1).filter(block => block?.type === "text").at(-1)?.text ?? "").trim();
   const sentFiles = askedBlocks.slice(0, Math.max(0, stateAt)).filter(block => block?.type === "image" || block?.type === "document" || block?.type === "text");
   // 칸 이름표(읽어 넣는 자리) — 손님 말에 그 칸 이름의 낱말이 가장 많이 든 칸에 그 말의 값만 넣는다. 묻는 목록이 아니다
@@ -288,7 +290,7 @@ function talkScript(body, system) {
     if (plan && optional) return { text: plan.out.refused ? `네, 그 이야기도 계속 도와 드릴게요. 필요한 서류나 할 일을 말씀해 주시면 바로 할게요${mark}.` : plan.out.shown === "option card" ? (/계획서/.test(said) ? `네, 지금까지 이야기한 내용으로 사업계획서를 만들어 드릴 수 있어요${mark}.` : `그런 자리에는 사업계획서가 있으면 도움이 돼요. 원하시면 만들어 드리고, 필요 없으면 그냥 이어서 말씀하셔도 돼요${mark}.`) : `만들어 둔 계획서가 있어요${mark}.`, calls: [] };
     if (plan) return { text: plan.out.error ? `먼저 어떤 사업인지 한 문장으로 알려 주세요${mark}.` : `지금까지 정한 내용으로 사업계획서를 만들 수 있어요${mark}.`, calls: [] };
     const tasks = done.find(item => item.name === "list_tasks");
-    if (tasks) return { text: `지금은 ${(tasks.out.open_now ?? []).map(item => item.name).join(", ")}을(를) 대신 해 드려요. ${(tasks.out.being_prepared ?? []).slice(0, 3).map(item => item.name).join(", ")} 같은 일은 준비하고 있어요${mark}.`, calls: [] };
+    if (tasks) return { text: `말씀만 하시면 웬만한 일은 맡아요. 특히 ${(tasks.out.open_now ?? []).map(item => item.name).join(", ")}은(는) 잘 알아요. ${(tasks.out.being_prepared ?? []).slice(0, 3).map(item => item.name).join(", ")} 같은 일은 준비하고 있어요${mark}.`, calls: [] };
     const forgot = done.find(item => item.name === "forget_identity");
     if (forgot) return { text: forgot.out.removed ? `맡겨 두신 본인 정보를 지웠어요. 다음에 필요하면 다시 여쭤볼게요${mark}.` : `맡겨 두신 본인 정보가 없어요${mark}.`, calls: [] };
     // 기억(lib/talk/memory.ts — 기억이 켜진 운영자 차례에만 도구가 있다)
@@ -298,7 +300,10 @@ function talkScript(body, system) {
     if (shown?.out.error) return { text: `아직 만들어 둔 것이 없어요. 먼저 만들어 드릴까요${mark}?`, calls: [] };
     return { text: `여기에서 열어 볼 수 있어요${mark}.`, calls: [] };
   }
-  const hasBusiness = !state.includes("아직 만든 사업이 없어요"), keys = keysFrom(state), packed = squash(said);
+  const hasBusiness = !state.includes("아직 만든 사업이 없어요") && !state.startsWith("[지금 상태"), keys = keysFrom(state), packed = squash(said);
+  // 범용 비서(옵션 모드 기본): 사업 상태가 붙지 않은 차례에는 손님이 자기 사업을 말할 때만 사업을 만든다(지침 business 줄) — 날씨 · 번역 · 예약 같은 말에는 save_facts 를 부르지 않는다
+  const businessTalk = /싶|하려|려고|준비\s*중|생각이|차리|창업|팔\s*거|가게|사업/.test(said) && !/[?？]\s*$/.test(said);
+  const planNeed = /지원사업|대출|투자|동업|정책자금/.test(packed);
   // 계획서 옵션 모드 — 거절 · 홈페이지(디자인) · 보관함 · 계획서가 도움이 될 이야기(지원사업 · 대출 · 투자 · 동업)
   if (optional) {
     const lastAi = blocksOf([...(body.messages ?? [])].reverse().find(message => message.role === "assistant")).map(block => block?.text ?? "").join("\n");
@@ -306,10 +311,10 @@ function talkScript(body, system) {
     if (refuse) return { text: `알겠어요, 계획서는 빼고 할게요. 홈페이지 초안이나 사업자등록 중에 무엇부터 할까요?${mark}`, calls: [] };
     // 홈페이지 · 디자인을 해 달라는 부탁일 때만("로고 디자인을 해 주고 싶어요" 같은 사업 설명은 아니다)
     const wantHome = /홈페이지|웹사이트|디자인/.test(packed) && /해줘|해주세요|만들어줘|만들어주세요|부탁|보여줘|열어줘/.test(packed);
-    if (!hasBusiness) return { text: "", calls: [{ name: "save_facts", input: { business: said } }, ...(/계획서/.test(said) ? [{ name: "make_plan", input: {} }] : []), ...(wantHome ? [{ name: "make_homepage", input: {} }] : [])] };
+    if (!hasBusiness && (state.includes("아직 만든 사업이 없어요") || businessTalk)) return { text: "", calls: [{ name: "save_facts", input: { business: said } }, ...(/계획서/.test(said) || planNeed ? [{ name: "make_plan", input: {} }] : []), ...(wantHome ? [{ name: "make_homepage", input: {} }] : [])] };
     if (wantHome) return { text: "", calls: [{ name: "make_homepage", input: {} }] };
     if (/보관함/.test(packed)) return { text: "", calls: [{ name: "show_card", input: { what: "files" } }] };
-    if (/지원사업|대출|투자|동업|정책자금/.test(packed) && !/계획서/.test(packed)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
+    if (hasBusiness && planNeed && !/계획서/.test(packed)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
   }
   const named = rows.find(([title]) => title && packed.includes(squash(title))), namedSoon = soon.find(title => packed.includes(squash(title).slice(0, 5)));
   const request = /해줘|해줄|해주|부탁|도와|대신|맡/.test(packed);
@@ -383,16 +388,18 @@ function talkScript(body, system) {
   // 설명서 없는 자유 과제 — 말에 https 주소가 있고 부탁이면 그 주소에서 바로 시작한다
   const link = said.match(/https:\/\/[^\s]+/);
   if (link && /줘|주세요|해주|확인|찾아|알려|읽어|부탁/.test(packed)) return { text: "", calls: [{ name: "start_work", input: { goal: said.replace(link[0], "").replace(/^\s*(에서|에)\s+/, "").trim() || said, plan: "읽기만 하고, 누르기 전에는 먼저 여쭤볼게요.", ...workName(packed), start_url: link[0] } }] };
+  // 범용 비서 — 표에 없는 일도 목표만으로 시작한다(시작 주소 · 설명서 없이)
+  if (optional && /찾아|알아봐|확인|비교|조회|예약|신청/.test(packed) && /줘|주세요|해주|부탁/.test(packed)) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: "찾아보기만 하고, 누르기 전에는 먼저 여쭤볼게요.", ...workName(packed) } }] };
   if (named) return { text: `${named[0]}은 문을 열기 전에 해 두면 돼요. 준비되면 제가 대신 준비해 드리고, ${(named[2] ?? "").replace("손님이 직접: ", "")}만 직접 하시면 돼요${mark}.`, calls: [] };
   if (/계획서/.test(said) && /만들|짜|써/.test(said)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
   if (/(뭘|무엇을|어떤일을?)해줄|할수있는일|해줄수있는일/.test(packed)) return { text: "", calls: [{ name: "list_tasks", input: {} }] };
   // 첫 사업 문장 — 저장하고 같은 걸음에 계획서 확인 카드(누르기 전에는 아무것도 시작하지 않는다). 질문 · 보기 없음
-  if (!hasBusiness) return { text: "", calls: [{ name: "save_facts", input: { business: said } }, { name: "make_plan", input: {} }] };
-  if (/보여|열어/.test(said)) return { text: "", calls: [{ name: "show_card", input: { what: /계획서/.test(said) ? "plan" : /방향/.test(said) ? "direction" : "tasks" } }] };
+  if (!hasBusiness && !optional) return { text: "", calls: [{ name: "save_facts", input: { business: said } }, { name: "make_plan", input: {} }] };
+  if (/보여|열어/.test(said)) return { text: "", calls: [{ name: "show_card", input: { what: /방향/.test(said) ? "direction" : "plan" } }] };
   // 손님이 스스로 말한 사실(칸 이름의 낱말이 든 말)만 그 말의 값으로 넣는다
   const fact = factOf(said, keys);
   if (fact) return { text: "", calls: [{ name: "save_facts", input: { facts: [fact] } }] };
-  return { text: optional ? `네, 알겠어요. 홈페이지 초안을 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.` : `네, 알겠어요. 이어서 사업계획서를 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.`, calls: [] };
+  return { text: optional ? (hasBusiness ? `네, 알겠어요. 홈페이지 초안을 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.` : `네, 알겠어요. 찾아보거나 사이트에서 대신 할 일이 있으면 말씀해 주세요${mark}.`) : `네, 알겠어요. 이어서 사업계획서를 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.`, calls: [] };
 }
 
 /*
