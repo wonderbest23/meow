@@ -129,6 +129,8 @@ export class AgentRun {
   private readonly gate: UrlGate;
   private readonly book: RequestBook;
   private press: PendingPress | null = null;
+  /** 손님이 승인해 엔진이 직접 누른 승인 카드의 동사 · 이름–값 — 끝날 때 결과에 싣는다(결과 말풍선이 값을 되풀이한다, 명세 10 §12-25) */
+  private approvedEcho: { verb?: string; pairs: Array<{ name: string; value: string }> } | null = null;
   /** 손님이 누르지 말라고 한 버튼 */
   private readonly declined = new Set<string>();
   /** 이름 풀이 결과(이 실행 동안) */
@@ -235,12 +237,12 @@ export class AgentRun {
         this.record("human", `'${label}'은(는) 누르지 않기로 했어요`);
         this.history.push({ by: "customer", said: "declined", label });
         await this.carryOn();
-      } else if (press.step) await this.stepApproved(press, press.step);
+      } else if (press.step) { this.approvedEcho = { ...(request.verb ? { verb: request.verb } : {}), pairs: request.pairs ?? [] }; await this.stepApproved(press, press.step); }
       else if (press.tier === "hand") {
         // 승인했지만 이 단계에서는 에이전트가 누르지 않는다 — 화면을 넘긴다
         this.history.push({ by: "customer", said: "handed", label });
         this.open({ kind: "browser", reason: press.reason, message: `화면에서 '${label}' 버튼을 직접 눌러 주세요` });
-      } else await this.pressApproved(press);
+      } else { this.approvedEcho = { ...(request.verb ? { verb: request.verb } : {}), pairs: request.pairs ?? [] }; await this.pressApproved(press); }
       return true;
     }
     if (request.kind === "choice") {
@@ -573,7 +575,9 @@ export class AgentRun {
             if (saved === "skipped") summary = "이 사이트는 로그인 상태를 저장하지 않아요. 쓸 때마다 직접 로그인해 주세요";
             else this.record("system", "로그인 상태를 안전하게 저장했어요");
           }
-          this.data.result = { summary, label: action.result?.label, value: action.result?.value, ...(action.compare ? { compare: action.compare } : {}) };
+          // 끝난 화면 주소(호스트 + 경로만) · 승인한 값 — 결과 말풍선이 되풀이한다(명세 10 §12-25). 값은 승인 카드에 이미 걸러 실린 것 그대로
+          const end = { url: approvalSite(observation.url) }, echo = this.approvedEcho;
+          this.data.result = { summary, label: action.result?.label, value: action.result?.value, ...(action.compare ? { compare: action.compare } : {}), ...(end.url ? end : {}), ...(echo?.pairs.length ? { entered: echo.pairs.map((pair) => ({ ...pair })) } : {}), ...(echo?.verb ? { verb: echo.verb } : {}) };
           await this.finish("done", null); break;
         }
         if (action.kind === "fail") { await this.finish("failed", action.reason); break; }
@@ -654,7 +658,10 @@ export class AgentRun {
     // 금고형 로그인 카드 — 이 사이트(묶음)에 저장한 로그인이 없을 때만. 값은 카드 → 금고로 가고, 손님이 [로그인]을 누르면 엔진이 금고에서 채운다
     const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url)
       && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url))) ? scopeHost(siteOf(observation.url)) : "";
-    const request = this.open({ kind: ask.kind, reason, message: ask.message || askMessage(reason), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
+    // 승인하면 엔진이 직접 누르는가(단계 걸음 · 'press' 단계 버튼) — 화면을 넘기는 버튼(최종 제출 · 결제 · 정부 사이트)이면 아니다. 아래 this.press 와 같은 판단
+    const pressEl = ask.kind === "approve" && !(ask.autonomy && action) && action?.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null;
+    const self = ask.kind === "approve" && (Boolean(ask.autonomy && action) || (pressEl ? ask.tier ?? "hand" : "hand") === "press");
+    const request = this.open({ kind: ask.kind, reason, message: ask.message || askMessage(reason), ...approval, ...(self ? { self: true } : {}), ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
     if (ask.kind === "approve" && ask.autonomy && action) {
       // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다
       this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };

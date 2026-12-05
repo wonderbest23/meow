@@ -98,7 +98,7 @@ async function main() {
       return card && rows.every((row) => row.disabled) && /홍대점 안내/.test(mine) ? { chosen: rows.filter((row) => row.hasAttribute("data-chosen")).map((row) => [row.textContent, Boolean(row.querySelector("svg")), getComputedStyle(row).opacity]), others: rows.filter((row) => !row.hasAttribute("data-chosen")).map((row) => getComputedStyle(row).opacity), mine } : null;
     }), 10_000);
     console.log("  선택지 고른 뒤:", JSON.stringify(chose));
-    assert.deepEqual(chose.chosen, [["2홍대점 안내", true, "1"]], "고른 줄만 ✓ · 흐리지 않음"); assert.deepEqual(chose.others, ["0.46"], "나머지 줄은 흐림");
+    assert.deepEqual(chose.chosen, [["2홍대점 안내", true, "1"]], "고른 줄만 ✓ · 흐리지 않음"); assert.deepEqual(chose.others, ["0.5"], "나머지 줄은 흐림(components/agent-choice-card.module.css .5)");
     await end(); await shot("4-2-선택-고른뒤");
 
     // 3 — 끝나면 AI 가 말로 결과(명세 10 §4-4 — 대화 안에 '끝났어요 · ✓' 줄이 없다)
@@ -135,6 +135,16 @@ async function main() {
     assert.ok(look.right <= W, `375px 안 — 오른쪽 끝 ${look.right}`);
     await shot("4-1-승인-대기");
     await page.evaluate(() => { const all = document.querySelectorAll<HTMLElement>("[data-agent-approval] [data-agent-answer=approve]"); all[all.length - 1].click(); });
+    // 명세 10 §12-25 — AI 한 줄 '네, 바로 보낼게요!' 아래 점 셋 · 머리줄 '생각 중…'(엔진이 직접 누르는 동안만 — 가짜 가게는 1초 안팎이라 누르자마자 잰다)
+    const ackSeen = until("승인 뒤 AI 한 줄 + 점 셋", async () => {
+      const got = await page.evaluate(() => {
+        const dots = document.querySelector("[data-talk-after-yes]");
+        const turn = dots?.closest("[data-talk-message=assistant]");
+        return dots && turn ? { text: turn.querySelector("[data-talk-bubble]")?.textContent ?? "", status: document.querySelector("[data-talk-activity]")?.textContent ?? "" } : null;
+      });
+      if (got) await shot("4-1-승인-답한뒤-생각중").catch((error) => console.log("  생각 중 캡처 못 함:", error instanceof Error ? error.message : String(error)));
+      return got;
+    }, 8_000, 40).catch(() => null);
     const answered = await until("답한 승인 카드 + 손님 말풍선", () => page.evaluate(() => {
       const card = [...document.querySelectorAll<HTMLElement>("[data-talk-card=approval] [data-agent-approval][data-answered]")].at(-1);
       const buttons = card ? [...card.querySelectorAll<HTMLButtonElement>("button")] : [];
@@ -142,7 +152,12 @@ async function main() {
       return card && buttons.length === 2 && buttons.every((button) => button.disabled) && /보내 주세요/.test(mine) ? { chosen: buttons.find((button) => button.hasAttribute("data-chosen"))?.textContent ?? "", bg: getComputedStyle(card).backgroundColor, other: getComputedStyle(buttons[0]).backgroundColor, mine, question: card.nextElementSibling?.textContent ?? "" } : null;
     }), 10_000);
     console.log("  답한 뒤:", JSON.stringify(answered));
-    assert.equal(answered.chosen, "✓ 보내기"); assert.equal(answered.bg, "rgb(244, 244, 244)", "답한 카드는 #F4F4F4"); assert.equal(answered.other, "rgb(122, 122, 122)", "안 고른 단추는 #7A7A7A");
+    assert.equal(answered.chosen, "✓ 보내기"); assert.equal(answered.bg, "rgb(244, 244, 244)", "답한 카드는 #F4F4F4"); assert.equal(answered.other, "rgb(255, 255, 255)", "안 고른 [취소]는 흰 바탕(명세 10 §12-25-b)");
+    // 명세 10 §12-25 — 손님 말 '입력한 내용 그대로 …' · AI 한 줄 '네, 바로 보낼게요!' · 점 셋 · 머리줄 '생각 중…'(엔진이 직접 누르는 버튼일 때)
+    assert.match(answered.mine, /^입력한 내용 그대로 보내 주세요\.$/, `승인 뒤 손님 말 — ${answered.mine}`);
+    const ack = await ackSeen;
+    console.log("  승인 뒤:", JSON.stringify(ack));
+    if (ack) { assert.equal(ack.text, "네, 바로 보낼게요!"); assert.equal(ack.status, "생각 중…"); }
     await end(); await shot("4-1-승인-답한뒤");
     const told2 = await settled(2); once(told2.at(-1)!);
     await sleep(800); await end(); await shot("4-4-승인뒤-말로결과");
@@ -187,7 +202,7 @@ async function main() {
       return card && !document.querySelector("[data-agent-run-card]:not([hidden]) [data-agent-browser]") ? { pill: (card.querySelector("[data-agent-browser-expired]")?.textContent ?? "").replace(/\s+/g, " "), time: Boolean(card.querySelector("[data-agent-browser-time]")), open: Boolean(card.querySelector("[data-agent-browser-open]")), thumb: getComputedStyle(card.querySelector("[data-agent-browser-thumb]")!).opacity, still: (() => { const img = card.querySelector("img[data-agent-browser-thumb]") as HTMLImageElement | null; return Boolean(img && img.complete && img.naturalWidth > 0 && img.src.startsWith("data:")); })() } : null;
     }), 30_000);
     console.log("  브라우저 카드 만료:", JSON.stringify(expired));
-    assert.deepEqual(expired, { pill: "만료됨 · 다시 열기", time: false, open: false, thumb: "0.46", still: true }, "만료 모양(흐린 썸네일 — 지워지지 않는 그림으로)");
+    assert.deepEqual(expired, { pill: "만료됨 · 다시 열기", time: false, open: false, thumb: "0.5", still: true }, "만료 모양(흐린 썸네일 — 지워지지 않는 그림으로)");
     // 멈춘 결과도 AI 가 말로 전한다(카드에 끝 줄을 그리지 않는다 — 명세 10 §4-4)
     const toldStop = await until("멈춘 결과를 말로", async () => { const told = await stopTold(); return told.length > toldBefore && !(await page.$("[data-talk-activity]")) ? told : null; }, 60_000);
     console.log("  멈춘 뒤 AI:", toldStop.at(-1));
@@ -226,7 +241,7 @@ async function main() {
     const menuItems = () => page.$$eval("[data-talk-menu-item]", (els) => els.map((el) => el.getAttribute("data-talk-menu-item")));
     await hold("[data-talk-message=user]", 0);
     const items = await until("길게 누르기 메뉴", async () => { const list = await menuItems(); return list.length ? list : null; }, 5_000);
-    assert.deepEqual(items, ["reply", "copy", "rewind"], "손님 말: 답장 · 복사 · 되돌리기");
+    assert.deepEqual(items, ["reply", "copy", "select", "rewind"], "손님 말: 답장 · 복사 · 선택 · 되돌리기");
     await shot("07-길게누르기-메뉴");
     // 8 — 되돌리기는 한 번 더 묻는다(시작한 일은 서버에서 계속된다고) → 취소
     await page.click("[data-talk-menu-item=rewind]");
@@ -239,7 +254,7 @@ async function main() {
     // 9 — AI 말풍선 → 답장(메뉴에 되돌리기 없음) → 입력창 위 '답장' 줄
     const aiCount = await page.$$eval("[data-talk-message=assistant] p[data-talk-press]", (els) => els.length);
     await hold("[data-talk-message=assistant] p[data-talk-press]", aiCount - 1);
-    assert.deepEqual(await menuItems(), ["reply", "copy"], "AI 말: 답장 · 복사");
+    assert.deepEqual(await menuItems(), ["reply", "copy", "select"], "AI 말: 답장 · 복사 · 선택");
     await page.click("[data-talk-menu-item=reply]");
     await until("답장 줄", () => page.$("[data-talk-replying]"), 5_000);
     await shot("09-답장중");

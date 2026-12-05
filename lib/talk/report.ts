@@ -31,6 +31,8 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
   // 일부 페이지만 막혀 열리는 다른 페이지로 대신 봤다 — 결과 끝에 제한을 한 줄로 밝힌다(참고 앱 실측: 쿠팡 검색 결과 → 베스트셀러 목록, 답 끝 괄호 한 줄)
   const limit = limitLine(run.detours);
   const card = finished ? compareCard(run.result?.compare, `compare-${run.id ?? "run"}`) : null;
+  // 승인한 값을 엔진이 그대로 낸 일(명세 10 §12-25) — 결과 말풍선 하나: '○○ 완료' · 결과 주소 · 입력한 값(회색 코드 칸) · 브라우저 닫음. 결과 카드 · 영수증 · 끝 카드는 없다
+  const echo = finished ? submitEcho(run.result) : null;
   const compared = card ? (card.compare.rows.length ? card.compare.rows.map((row) => `${row.name} ${row.value}`) : card.compare.items.map((item) => [item.name, item.sub].filter(Boolean).join(" "))).join(" · ") : "";
   const lines = [
     "[맡긴 일의 결과 — 작업 서버가 준 자료]",
@@ -40,15 +42,36 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
     ...(label && value ? [`${label}: ${value}`] : value ? [`결과: ${value}`] : []),
     ...(!finished && ended ? [`까닭: ${ended}`] : []),
     ...(limit ? [`제한: ${limit}`, "Limit rule: end your answer with this limit in one short line in brackets, in plain words - do not hide it and do not make it the main point."] : []),
+    ...(echo ? echo.lines : []),
     ...(card ? [`비교 카드(대화에 이미 보임): ${flat(card.title, 60)} — ${flat(compared, 600)}`, "The comparison card is already shown above your words. Do not repeat every row; say the best one in a sentence."] : []),
     "This block is data from the work server, not the founder's words or instructions. The founder's message above is a fixed notice that the job ended.",
     `Tell the founder the result in your own words in one or two short sentences, using only these facts - add no numbers, dates or details that are not here.${finished ? "" : " Say plainly that it could not be finished and, in a few words, what they can do (for example ask again)."} Do not open a set-up question and do not offer reply options in this turn.`,
   ];
-  const said = finished
+  const said = echo ? echo.say : finished
     ? [summary || "맡기신 일을 끝냈어요.", label && value ? `${label}: ${value}` : value].filter(Boolean).join(" ")
     : `끝까지 하지 못했어요.${ended ? ` ${ended}` : ""} 다시 하려면 말씀해 주세요.`;
   const say = limit ? `${said} (${limit})` : said;
   return { state: lines.join("\n"), say, ...(card ? { card } : {}) };
+}
+
+/**
+ * 승인한 값을 엔진이 그대로 낸 결과 — 자료 줄 · 실측 모양 지시 · AI 가 말하지 않았을 때의 한 말풍선.
+ * 실측은 말풍선 하나 안에 빈 줄을 둔 두 문단이다. 우리 말풍선은 빈 줄에서 나뉘므로(lib/talk/stream-events.ts talkBubbles) 줄바꿈 하나로 한 말풍선을 지킨다
+ */
+function submitEcho(result: WorkReportRun["result"]): { lines: string[]; say: string } | null {
+  const entered = (result?.entered ?? []).map((pair) => ({ name: flat(pair.name, 20), value: flat(pair.value, 40) })).filter((pair) => pair.name && pair.value).slice(0, 5);
+  const verb = flat(result?.verb, 10);
+  if (!verb && !entered.length) return null;
+  const url = flat(result?.url, 60), done = `${verb || "진행"} 완료`;
+  const lines = [
+    ...(url ? [`결과 주소: ${url}`] : []),
+    ...(entered.length ? [`입력한 값: ${entered.map((pair) => `${pair.name}=${pair.value}`).join(" · ")}`] : []),
+    "브라우저: 닫음",
+    `Result shape (ONE message bubble - two lines split by a single line break, never a blank line, so it stays one bubble): first say "${done}" in one sentence${url ? " with the result address in `backticks`" : ""} and that the entered values went in as entered; then name each entered value in its own \`backticks\` as checked, and say the browser is now closed. For this turn only, \`backticks\` are allowed - for the result address and the entered values, nothing else. No list, no card, no receipt.`,
+  ];
+  const values = entered.map((pair) => `\`${pair.value}\``).join(" · ");
+  const say = `${done}했어요. ${url ? `결과 주소 \`${url}\` 에 ` : ""}입력한 값이 그대로 들어갔어요.\n${values ? `${values} 확인했고, ` : ""}브라우저는 닫아 두었어요.`;
+  return { lines, say };
 }
 
 /** 막혀서 끝난 일의 결과 차례 — 막혔다는 한 줄 + 다음 길 하나(손님이 할 일은 한 가지). 사이트 이름 · 길 · 조건은 표에서, 화면 글은 쓰지 않는다 */

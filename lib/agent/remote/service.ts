@@ -5,6 +5,7 @@ import { ACTIVITY_LABELS } from "../run/activity";
 import { deviceBrowserEnabled } from "../device/protocol";
 import { STATUS_LINES, STATUS_WORDS } from "../status-words";
 import { checkUrl } from "../run/net-guard";
+import { cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../run/approval";
 import { cleanAnswer, cleanRequest, requestFromHandoff, type AgentRequest, type RequestAnswer } from "../run/requests";
 import { requestCardEnabled } from "../run/request-card";
 import type { RunActivity, RunState } from "../run/types";
@@ -192,10 +193,16 @@ function publicState(json: Record<string, unknown>, runId: string, env?: Record<
     activity: cleanActivity(state.activity), request: cleanRequest(state.request, rich), requests: Array.isArray(state.requests) ? state.requests.map((item) => cleanRequest(item, rich)).filter((item): item is AgentRequest => item !== null).slice(-20) : [],
     steps: Array.isArray(state.steps) ? state.steps.map((step) => ({ n: Number(step.n), at: Number(step.at), by: step.by, text: String(step.text ?? "") })) : [],
     handoff: state.handoff ? { reason: state.handoff.reason, message: String(state.handoff.message ?? ""), since: Number(state.handoff.since), offerSave: state.handoff.offerSave === true, ...(state.handoff.retry === true ? { retry: true } : {}), ...(state.handoff.approve && typeof state.handoff.approve.app === "string" ? { approve: { app: state.handoff.approve.app.slice(0, 20) } } : {}) } : null,
-    result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}), ...(cleanCompare(state.result.compare) ? { compare: cleanCompare(state.result.compare) } : {}) } : null,
+    result: state.result ? { summary: String(state.result.summary ?? ""), ...(state.result.label ? { label: String(state.result.label) } : {}), ...(state.result.value ? { value: String(state.result.value) } : {}), ...(cleanCompare(state.result.compare) ? { compare: cleanCompare(state.result.compare) } : {}), ...cleanResultEcho({ result: state.result }) } : null,
     ended: state.ended ? String(state.ended) : null, startedAt: Number(state.startedAt ?? 0), endedAt: state.endedAt == null ? null : Number(state.endedAt),
     ...cleanBlocked(state.blocked), ...cleanDetours(state.detours),
   };
+}
+
+/** 결과 말풍선이 되풀이할 것(명세 10 §12-25) — 끝난 화면 주소 · 승인한 이름–값 · 동사. 작업 서버가 걸러 보냈어도 다시 거른다(주소 모양 · 민감한 값 · 표에 있는 동사만) */
+function cleanResultEcho(state: { result: NonNullable<RunState["result"]> }): Pick<NonNullable<RunState["result"]>, "url" | "entered" | "verb"> {
+  const url = cleanApprovalSite(state.result.url), entered = cleanApprovalPairs(state.result.entered), verb = cleanApprovalVerb(state.result.verb);
+  return { ...(url ? { url } : {}), ...(entered.length ? { entered } : {}), ...(verb ? { verb } : {}) };
 }
 
 /** 일부 페이지만 막혀 다른 페이지로 대신 본 사이트 — 사이트 이름(주소 끝)만, 셋까지 */

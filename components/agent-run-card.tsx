@@ -82,7 +82,8 @@ export type AgentRunLayout = "popup" | "inline";
 /** 진행 중 한 줄 — 부르는 쪽이 대화 머리줄(이름 아래)에 놓는다. open 은 [화면 보기](이 카드를 대화 안에서 펼친다). null 이면 지운다 */
 export type AgentRunLine = { text: string; open(): void } | null;
 /** (채팅 안) 답이 받아진 승인 카드 — 부르는 쪽이 대화 기록에 남긴다. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
-export type AgentApproved = ApprovalView & { chosen: ApprovalChoice };
+/** self: 승인하면 엔진이 그 버튼을 직접 누른다(화면을 넘기지 않는다) — 대화가 승인 뒤 'AI 한 줄 + 점 셋'을 보일지 정한다(명세 10 §12-25) */
+export type AgentApproved = ApprovalView & { chosen: ApprovalChoice; self?: boolean };
 /** (채팅 안) 대화 기록에 남길 카드 — 답한 선택지 카드 · 끝난 서버 브라우저 카드. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
 export type AgentKept = { kind: "choice"; title: string; question: string; options: ChoiceOption[]; chosen: string } | { kind: "browser"; title: string; emoji?: string; line: string; thumb?: string }
   /** 금고형 로그인 카드 — 저장함(saved) · 새 카드에 대체됨(superseded). 값은 없다 */
@@ -592,7 +593,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-approval="" hidden={handed === approval.id || undefined}>
       {handed !== approval.id && <AgentApprovalCard key={approval.id} view={view} questionClassName={questionClassName}
         onAnswer={(choice) => answerRequest({ action: choice })}
-        onDone={(choice) => { setHanded(approval.id); const { thumb: live, ...rest } = view; const copy = still.current.src; void stillFrame(live ?? "").then((exact) => exact || copy).then((thumb) => notify.current.onApproved?.({ ...rest, ...(thumb ? { thumb } : {}), chosen: choice })); }} />}
+        onDone={(choice) => { setHanded(approval.id); const { thumb: live, ...rest } = view; const copy = still.current.src; void stillFrame(live ?? "").then((exact) => exact || copy).then((thumb) => notify.current.onApproved?.({ ...rest, ...(thumb ? { thumb } : {}), chosen: choice, ...(approval.self ? { self: true } : {}) })); }} />}
     </section>;
   }
   if (vaultLogin) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-vault-login="" hidden={handed === vaultLogin.id || undefined}>

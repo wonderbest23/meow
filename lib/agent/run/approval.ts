@@ -10,14 +10,14 @@ import type { ScreenElement } from "./types";
  * 글자 · 숫자 · 기호가 섞인 긴 낱말)은 목록에 아예 넣지 않는다 — '••••' 로도 보이지 않는다. 드라이버가 민감한 칸의 값을 읽지 않는 것(types.ts ScreenElement.value)에 더한 두 번째 둑이다.
  */
 export type ApprovalPair = { name: string; value: string };
-export type ApprovalVerb = { verb: string; /** 거절 말풍선의 앞말 — '제출하지' 말고 취소해 주세요 */ dont: string; /** 승인 말풍선 */ yes: string; /** 상태 줄 — 아직 제출하지 않았어요 */ notYet: string };
+export type ApprovalVerb = { verb: string; /** 거절 말풍선의 앞말 — '제출하지' 말고 취소해 주세요 */ dont: string; /** 승인 말풍선 */ yes: string; /** 상태 줄 — 아직 제출하지 않았어요 */ notYet: string; /** 승인 뒤 AI 한 줄의 끝말 — 네, 바로 '제출할게요'! */ go: string };
 
 /** 거절 단추 글(실측: 왼쪽 '취소') */
 export const APPROVAL_DECLINE = "취소";
 /** 목록에 싣는 쌍의 최대 개수(상태 줄 제외) */
 export const APPROVAL_MAX_PAIRS = 5;
 
-const verb = (name: string, dont: string, yes: string): ApprovalVerb => ({ verb: name, dont, yes, notYet: `아직 ${dont} 않았어요` });
+const verb = (name: string, dont: string, yes: string, go = `${name}할게요`): ApprovalVerb => ({ verb: name, dont, yes, notYet: `아직 ${dont} 않았어요`, go });
 /**
  * 버튼 글 → 동사 한 단어. 한글 버튼은 동사가 끝에 오므로 가장 뒤에 걸린 낱말을, 영어 버튼은 가장 앞에 걸린 낱말을 고른다("예약 문의 보내기" → 보내기 · "Submit order" → 제출).
  */
@@ -30,7 +30,7 @@ const VERB_TABLE: ReadonlyArray<{ pattern: RegExp; verb: ApprovalVerb }> = [
   { pattern: /신청|접수|apply/gi, verb: verb("신청", "신청하지", "신청해 주세요.") },
   { pattern: /가입|sign\s*up|join|register/gi, verb: verb("가입", "가입하지", "가입해 주세요.") },
   { pattern: /등록/g, verb: verb("등록", "등록하지", "등록해 주세요.") },
-  { pattern: /보내|전송|발송|send/gi, verb: verb("보내기", "보내지", "보내 주세요.") },
+  { pattern: /보내|전송|발송|send/gi, verb: verb("보내기", "보내지", "보내 주세요.", "보낼게요") },
   { pattern: /삭제|지우|delete|remove/gi, verb: verb("삭제", "삭제하지", "삭제해 주세요.") },
   { pattern: /탈퇴|withdraw|unsubscribe/gi, verb: verb("탈퇴", "탈퇴하지", "탈퇴해 주세요.") },
   { pattern: /동의|agree|accept/gi, verb: verb("동의", "동의하지", "동의해 주세요.") },
@@ -39,13 +39,13 @@ const VERB_TABLE: ReadonlyArray<{ pattern: RegExp; verb: ApprovalVerb }> = [
   { pattern: /확인|confirm/gi, verb: verb("확인", "확인하지", "확인해 주세요.") },
 ];
 /** 단계 때문에 묻는 걸음(되돌릴 수 있는 일반 행동)의 동사 — 열기 · 누르기 · 채우기 */
-const STEP_VERBS = { open: verb("열기", "열지", "열어 주세요."), press: verb("누르기", "누르지", "눌러 주세요."), fill: verb("채우기", "채우지", "채워 주세요.") } as const;
+const STEP_VERBS = { open: verb("열기", "열지", "열어 주세요.", "열게요"), press: verb("누르기", "누르지", "눌러 주세요.", "누를게요"), fill: verb("채우기", "채우지", "채워 주세요.", "채울게요") } as const;
 /** 버튼 글에서 동사를 찾지 못했을 때 — 까닭(reason)에서 */
 const REASON_VERBS: Record<string, ApprovalVerb> = { payment: VERB_TABLE[1].verb, submit: VERB_TABLE[0].verb, login: VERB_TABLE[13].verb };
 const FALLBACK_VERB = verb("진행", "진행하지", "진행해 주세요.");
 /** 전화 대행의 승인 카드(lib/phone/tool.ts) — 버튼 글에서 고르는 동사가 아니라 카드가 직접 쓴다 */
 export const CALL_VERB = "걸기";
-const ALL_VERBS: ApprovalVerb[] = [...VERB_TABLE.map((row) => row.verb), ...Object.values(STEP_VERBS), verb(CALL_VERB, "걸지", "걸어 주세요."), FALLBACK_VERB];
+const ALL_VERBS: ApprovalVerb[] = [...VERB_TABLE.map((row) => row.verb), ...Object.values(STEP_VERBS), verb(CALL_VERB, "걸지", "걸어 주세요.", "걸게요"), FALLBACK_VERB];
 
 /** 되돌리기 어려운 버튼의 동사 한 단어 */
 export function verbForButton(label: string, reason?: string): string {
@@ -63,11 +63,16 @@ export const verbForStep = (step: keyof typeof STEP_VERBS) => STEP_VERBS[step].v
 /** 동사의 말 모양(표에 없는 동사는 '진행'으로 읽는다) */
 export const approvalVerb = (name: string | undefined): ApprovalVerb => ALL_VERBS.find((item) => item.verb === name) ?? FALLBACK_VERB;
 
-/** 답한 뒤 손님 말풍선(실측: 거절 → "제출하지 말고 취소해 주세요.") */
-export function approvalSaid(name: string | undefined, chosen: "approve" | "decline"): string {
+/**
+ * 답한 뒤 손님 말풍선(실측: 거절 → "제출하지 말고 취소해 주세요." · 승인 → "입력한 내용 그대로 제출해 주세요." — 명세 10 §12-9 · §12-25).
+ * entered: 카드에 입력한 값(이름–값)이 있었다 — 승인 말 앞에 '입력한 내용 그대로'
+ */
+export function approvalSaid(name: string | undefined, chosen: "approve" | "decline", entered = false): string {
   const words = approvalVerb(name);
-  return chosen === "decline" ? `${words.dont} 말고 취소해 주세요.` : words.yes;
+  return chosen === "decline" ? `${words.dont} 말고 취소해 주세요.` : entered ? `입력한 내용 그대로 ${words.yes}` : words.yes;
 }
+/** 승인 뒤 AI 한 줄(실측 12-25: "네, 바로 제출할게요!") — 코드가 만든 말(AI 를 부르지 않는다). 엔진이 그 버튼을 직접 누를 때만 쓴다 */
+export const approvalAck = (name: string | undefined): string => `네, 바로 ${approvalVerb(name).go}!`;
 /** 이름–값 목록 맨 끝의 상태 줄(실측: 상태 — "제출 전 대기 중 (아직 제출하지 않았어요)") */
 export function approvalStatusPair(name: string | undefined): ApprovalPair {
   const words = approvalVerb(name);

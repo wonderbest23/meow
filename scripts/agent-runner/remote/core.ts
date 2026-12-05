@@ -307,11 +307,12 @@ export class RunnerCore {
   }
 
   private publicState(live: Live, state: RunState = live.run.state): PublicRun { return { ...state, owner: live.owner, planId: live.planId }; }
-  /** 남겨 두는 요약 — 기기 안 브라우저 작업은 승인 카드의 이름–값(화면에 채워진 값)도 남기지 않는다(손님 화면에는 실시간 상태로만 간다) */
+  /** 남겨 두는 요약 — 기기 안 브라우저 작업은 승인 카드의 이름–값(화면에 채워진 값)도, 결과에 실은 승인한 값(result.entered)도 남기지 않는다(손님 화면에는 실시간 상태로만 간다) */
   private kept(live: Live, run: PublicRun): PublicRun {
     if (!live.device) return run;
     const bare = <T extends { pairs?: unknown }>(request: T): T => { const { pairs, ...rest } = request; void pairs; return rest as T; };
-    return { ...run, request: run.request ? bare(run.request) : run.request, requests: run.requests?.map(bare) };
+    const result = run.result ? (({ entered, ...rest }) => { void entered; return rest; })(run.result) : run.result;
+    return { ...run, request: run.request ? bare(run.request) : run.request, requests: run.requests?.map(bare), result };
   }
   private stored(id: string): PublicRun | null { return this.deps.summaries.all().find((item) => item.id === id) ?? null; }
   private lookup(id: string): PublicRun | null { const live = this.live.get(id); return live ? this.publicState(live) : this.stored(id); }

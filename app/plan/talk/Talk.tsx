@@ -19,12 +19,12 @@ import { reopenAsked } from "../../../lib/talk/reopen";
 import type { TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
-import { boldOnce } from "../../../lib/talk/reply-style";
+import { boldOnce, codePieces } from "../../../lib/talk/reply-style";
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
 import { recoverTalkAnswer, TALK_FINISH_BAND, TALK_FINISH_HEADER, wakeableSleep } from "../../../lib/talk/finish-turn";
 import { epochChanged, keepAcrossEpoch, knownEpoch, rememberEpoch } from "../../../lib/talk/seq-sync";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
-import { approvalSaid } from "../../../lib/agent/run/approval";
+import { approvalAck, approvalSaid } from "../../../lib/agent/run/approval";
 import { TalkPill } from "../../../components/talk-pill";
 import { STATUS_WORDS } from "../../../lib/agent/status-words";
 import { rememberApprovalThumb, TalkCardView, type WorkPatch } from "./TalkCards";
@@ -100,6 +100,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   const [toolUsed, setToolUsed] = useState(false);
   /** 돌고 있는 서버 일의 한 줄 — 작업 카드가 올려 준다(대화 안에는 그리지 않는다) */
   const [workLine, setWorkLine] = useState<AgentRunLine>(null);
+  /** 승인 뒤 AI 한 줄(명세 10 §12-25 '네, 바로 제출할게요!')의 말 번호 — 그 말이 마지막이고 일이 돌고 있는 동안 점 셋 말풍선 + 머리줄 '생각 중…' */
+  const [ackId, setAckId] = useState<string | null>(null);
   /** 서버로 떠난 손님 말('전송됨') · 서버가 받아 답을 시작한 손님 말('읽음') */
   const [sending, setSending] = useState<string | null>(null);
   const [seen, setSeen] = useState<string | null>(null);
@@ -467,14 +469,17 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
    * 승인 카드에 답이 받아졌다(참고 앱 실측 §4) — 그 카드를 '답한 승인 카드'(회색 + ✓, 질문 말풍선 그대로)로 대화에 남기고, 고른 뜻을 손님 말풍선으로 하나 더한다.
    * 이 말풍선은 AI 에게 보내지 않는다(답은 이미 작업 서버가 받았다 — 같은 답을 AI 가 또 넘기지 않게, 말 한 번 값이 들지 않게). 다음 차례의 지난 대화에는 들어간다.
    * 작업 서버가 받은 말이라 '읽음'을 붙인다. 썸네일은 이 기기 메모리에만(rememberApprovalThumb).
+   * 실행을 골랐고 엔진이 그 버튼을 직접 누르면(self — 명세 10 §12-25): 손님 말은 '입력한 내용 그대로 ○○해 주세요.'(입력한 값이 있을 때), 이어 AI 한 줄 '네, 바로 ○○할게요!'
+   * (코드가 만든 말 — AI 를 부르지 않는다) → 그 아래 점 셋 + 머리줄 '생각 중…' → 끝나면 결과 차례가 결과 말풍선 하나를 낸다. 거절에는 AI 한 줄이 없다(실측 12-9)
    */
   const approved = useCallback((card: AgentApproved) => {
-    const at = Date.now(), cardId = uid(), said: TalkMessage = { id: uid(), role: "user", text: approvalSaid(card.verb, card.chosen), at: at + 1 };
+    const at = Date.now(), cardId = uid(), said: TalkMessage = { id: uid(), role: "user", text: approvalSaid(card.verb, card.chosen, Boolean(card.self && card.pairs?.length)), at: at + 1 };
+    const ack: TalkMessage | null = card.chosen === "approve" && card.self ? { id: uid(), role: "assistant", text: approvalAck(card.verb), at: at + 2 } : null;
     if (card.thumb) rememberApprovalThumb(cardId, card.thumb);
     if (shots.current && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });
     const kept: TalkCard = { kind: "approval", id: cardId, title: card.title, line: "", ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), pairs: card.pairs ?? [], verb: card.verb, question: card.question, chosen: card.chosen };
-    update((current) => [...current, { id: uid(), role: "assistant", text: "", at, cards: [kept] }, said]);
-    setSeen(said.id); stick.current = true;
+    update((current) => [...current, { id: uid(), role: "assistant", text: "", at, cards: [kept] }, said, ...(ack ? [ack] : [])]);
+    setSeen(said.id); setAckId(ack?.id ?? null); stick.current = true;
   }, [update]);
   /*
    * 선택지 카드에 답이 받아졌다 · 화면 넘겨받기가 끝났다(참고 앱 실측 명세 10 §4-2 · §4-3) — 그 카드를 대화 기록에 남긴다.
@@ -538,7 +543,9 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   const shownBand = cut ? TALK_MESSAGES.unsent : band;
 
   /* 머리줄 이름 아래 상태 한 줄 — AI 차례의 한 줄이 먼저, 없으면 돌고 있는 일의 한 줄. 글만(점 · 단추 없음) · 실측 다섯 가지 글 그대로('…' 덧붙이지 않음) */
-  const statusText = activity || workLine?.text || "";
+  // 승인 뒤 AI 한 줄이 마지막 말이고 일이 아직 도는 동안 — 그 아래 점 셋, 머리줄은 '생각 중…'(명세 10 §12-25). 결과 차례 · 새 카드가 오면 끝난다
+  const afterYes = Boolean(ackId && messages.at(-1)?.id === ackId && workLine && !streaming);
+  const statusText = activity || (afterYes ? STATUS_WORDS.thinking : workLine?.text) || "";
   const statusLine = statusText ? <small className={frame.status} role="status" data-tool-used={toolUsed ? "" : undefined} data-talk-activity="">{statusText}</small> : null;
 
   return <TalkFrame title={title || "대화"} state={empty ? "empty" : "thread"} sheet={!!sheet} status={statusLine} planId={planId}>
@@ -562,8 +569,9 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
                 </div>
               : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-id={message.id} data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined} data-typing={typing ? "" : undefined}>
                   {(message.cards ?? []).filter(cardBeforeWords).map(cardView)}
-                  {talkBubbles(streaming === message.id ? holdPartial(message.text) : message.text, streaming === message.id ? undefined : message.parts, { keepBold: true }).map((bubble) => ({ bubble, text: bubble.replace(/\*\*/g, "") })).flatMap(({ bubble, text }, n) => [<p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{boldOnce(bubble).map((piece, k) => (piece.bold ? <strong key={k}>{piece.text}</strong> : piece.text))}</p>, linkAfter(text, message)])}
+                  {talkBubbles(streaming === message.id ? holdPartial(message.text) : message.text, streaming === message.id ? undefined : message.parts, { keepBold: true }).map((bubble) => ({ bubble, text: bubble.replace(/\*\*|`/g, "") })).flatMap(({ bubble, text }, n) => [<p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{boldOnce(bubble).map((piece, k) => (piece.bold ? <strong key={k}>{piece.text}</strong> : codePieces(piece.text).map((part, c) => (part.code ? <code key={`${k}-${c}`}>{part.text}</code> : part.text))))}</p>, linkAfter(text, message)])}
                   {typing && <p className={styles.typing} data-talk-typing aria-label="답을 쓰는 중"><i /><i /><i /></p>}
+                  {afterYes && message.id === ackId && <p className={styles.typing} data-talk-typing data-talk-after-yes aria-label="답을 쓰는 중"><i /><i /><i /></p>}
                   {(message.cards ?? []).filter((card) => !cardBeforeWords(card) && !movedOut.has(card.id)).map(cardView)}
                 </div>,
               message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={introPick} onPicked={picked} /> : null,
