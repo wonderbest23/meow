@@ -209,7 +209,7 @@ async function main() {
       for (let mask = 0; mask < 1 << count; mask++) {
         const picked = Array.from({ length: count }, (_, index) => index + 1).filter((n) => mask & (1 << (n - 1)));
         for (const order of [picked, [...picked].reverse()]) {
-          const card = tableCard({ lines: order, title: "지은 제목 1,990원", columns: ["9,900원", "값"], rows: [{ name: "지은 이름", value: "9,990원" }], line: "지은 한 줄 7,777원" }, facts, "t");
+          const card = tableCard({ lines: order, title: "지은 제목 1,990원", columns: ["8,888원", "값"], rows: [{ name: "지은 이름", value: "9,990원" }], line: "지은 한 줄 7,777원" }, facts, "t");
           if (!card) continue;
           cards += 1;
           assert.ok(order.length >= 2 && card.compare.rows.length === order.length, "고른 줄 수만큼 · 둘 이상");
@@ -225,7 +225,7 @@ async function main() {
             assert.ok(row.name.length <= COMPARE_LIMITS.name && row.value.length <= COMPARE_LIMITS.value, "길이 안(잘린 것이 아니라 온전한 것)");
           });
           assert.ok(!/\p{N}/u.test(`${card.title}${card.line}${card.compare.columns.join("")}`), "제목 · 한 줄 · 열 이름에 숫자 없음");
-          assertNoSecrets(card, ["지은", "1,990원", "9,900원", "9,990원", "7,777원"], "AI 가 쓴 글자");
+          assertNoSecrets(card, ["지은", "1,990원", "8,888원", "9,990원", "7,777원"], "AI 가 쓴 글자");
         }
       }
     }
