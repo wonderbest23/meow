@@ -27,7 +27,7 @@ export type TalkCard =
   /** 작업 카드 — 대신 해 드리는 일의 값 요약. startable 이면 [시작하기](채팅 안에서 서버 브라우저가 펼쳐진다), 아니면 [넣을 내용 보기] */
   | { kind: "task"; id: string; planId: string; recipeId: string; title: string; line: string; rows: TalkRow[]; startable: boolean; href: string; /** 본인확인이 있는 일 — [시작하기]를 누르면 전용 입력 카드가 이름 · 생년월일 · 휴대폰 번호를 한 번 받는다(이미 맡겼으면 건너뛴다). 값은 이 카드 · 대화에 없다 */ identity?: { app: string }; /** 서버 작업이 끝난 뒤의 결과 — 화면이 적어 둔다(새로 열어도 완료 카드로 남는다) */ outcome?: TalkTaskOutcome }
   /** 확인 카드 — 비용이 큰 일은 손님이 단추를 눌러야 시작한다 */
-  | { kind: "confirm-plan"; id: string; planId: string; title: string; line: string; revision: number }
+  | { kind: "confirm-plan"; id: string; planId: string; title: string; line: string; revision: number; /** 고르는 옵션 카드(lib/talk/plan-optional.ts) — 값을 먼저 보인다 */ optional?: true }
   /** 결과물 카드 — [열기]를 누르면 아래에서 시트가 올라온다(입력창은 남는다) */
   | { kind: "result"; id: string; planId: string; what: TalkResultKind; title: string; line: string; href: string }
   /**
@@ -59,7 +59,7 @@ export type TalkCard =
   /** 대화 카드 나머지 — 금고 로그인 · 인증 코드 · 결제 카드 · 연결 · 제안(lib/talk/cards-rest.ts · 운영자 + TALK_CARDS_REST_ENABLED) */
   | RestCard;
 export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; ended?: { outcome: string; at: number } };
-export type TalkResultKind = "plan" | "direction" | "tasks";
+export type TalkResultKind = "plan" | "direction" | "tasks" | "homepage" | "files";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
 
 export type TalkActivityState = "thinking" | "tool" | "retrying";

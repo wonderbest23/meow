@@ -157,8 +157,10 @@ const resultHref: Record<TalkResultKind, (planId: string) => string> = {
   plan: (planId) => `/plan/document?planId=${encodeURIComponent(planId)}`,
   direction: (planId) => `/plan/studio?planId=${encodeURIComponent(planId)}`,
   tasks: (planId) => agentBoardHref(planId),
+  homepage: (planId) => `/plan/homepage?planId=${encodeURIComponent(planId)}`,
+  files: () => "/plan/files",
 };
-const RESULT_TITLE: Record<TalkResultKind, string> = { plan: "사업계획서", direction: "사업 방향", tasks: "대신 해 드리는 일" };
+const RESULT_TITLE: Record<TalkResultKind, string> = { plan: "사업계획서", direction: "사업 방향", tasks: "대신 해 드리는 일", homepage: "홈페이지", files: "보관함" };
 const noBusiness = { error: "no business yet - ask the founder what business they want and save it with save_facts.business first" };
 
 /*

@@ -3,7 +3,7 @@
 import { AgentVaultLoginCard } from "../../../components/agent-vault-login-card";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircleCheck, CircleDashed, Compass, FileText, ListChecks } from "lucide-react";
+import { CircleCheck, CircleDashed, Compass, FileText, Globe, Inbox, ListChecks } from "lucide-react";
 import { AgentApprovalCard } from "../../../components/agent-approval-card";
 import approval from "../../../components/agent-approval-card.module.css";
 import { AgentBrowserCard } from "../../../components/agent-browser-card";
@@ -13,6 +13,8 @@ import { useAgentWorkRun } from "../../../components/agent-remote";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
 import { TalkPill } from "../../../components/talk-pill";
+import { nativePlatform } from "../../../lib/native-app";
+import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
 import { APPROVAL_DECLINE } from "../../../lib/agent/run/approval";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
 import { TalkRestCard } from "../../../components/talk-rest-cards";
@@ -48,7 +50,7 @@ import styles from "./talk.module.css";
  *   (예전 대화에 남은 값 요약 카드는 내용만 보인다 — 시작은 말로 한다)
  */
 type Open = (sheet: { title: string; href: string }) => void;
-const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks };
+const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks, homepage: Globe, files: Inbox };
 
 export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome };
 /** 답한 승인 카드의 썸네일 — 이 기기 메모리에만 둔다(대화 기록 · 저장소에 넣지 않는다. 새로 열면 썸네일 없이 보인다) */
@@ -91,7 +93,8 @@ function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind;
   return <section className={styles.card} data-talk-card="result" data-row>
     <span className={styles.cardIcon}><Icon size={20} aria-hidden="true" /></span>
     <span className={styles.cardText}><strong>{title}</strong><small>{line}</small></span>
-    <TalkPill onClick={() => onOpen({ title, href })}>열기</TalkPill>
+    {/* 보관함은 아래 탭 줄의 한 화면이라 시트가 아니라 그 탭으로 간다(시트 안에 탭 줄이 겹치지 않게) */}
+    <TalkPill {...(what === "files" ? { href } : { onClick: () => onOpen({ title, href }) })}>열기</TalkPill>
   </section>;
 }
 
@@ -106,13 +109,21 @@ type PlanState = { step: "idle" | "direction" | "starting" | "started" | "pay" |
 const PLAN_VERB = { make: "만들기", retry: "다시 만들기", pay: "결제", login: "로그인" } as const;
 const PLAN_QUESTION = "사업계획서를 지금 만들까요?";
 const PLAN_WAIT = "만들기 전 대기 중 (아직 만들지 않았어요)";
+const PLAN_OFFER = "원하시면 만들어 드려요 · 첫 항목 먼저 보기";
 type IntakeReply = { plan?: { coach?: { revision?: number; design?: unknown }; intake?: { job?: { status?: string; kind?: string } | null }; hasDocuments?: boolean } | null; message?: string; code?: string; started?: boolean; pay?: boolean; login?: boolean };
 const INTAKE = { "content-type": "application/json", "x-business-intake": "2" };
 const requestId = () => crypto.randomUUID();
 
 function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extract<TalkCard, { kind: "confirm-plan" }>; onPlanReady(): void; questionClassName: string }) {
   const router = useRouter();
-  const [state, setState] = useState<PlanState>({ step: "idle", line: PLAN_WAIT });
+  /*
+   * 고르는 옵션 카드(card.optional — lib/talk/plan-optional.ts)는 '상태' 줄에 값을 먼저 보인다(기존 대화의 '사업계획서 만들기' 아래 줄과 같은 말 — app/plan/chat/BusinessIntake.tsx payNote).
+   * 앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다. 결제 화면은 [만들기]를 고른 뒤에만(아래 go — 기존 길 그대로).
+   */
+  const [state, setState] = useState<PlanState>({ step: "idle", line: card.optional ? PLAN_OFFER : PLAN_WAIT });
+  useEffect(() => {
+    if (card.optional && nativePlatform() === null) setState((now) => (now.step === "idle" ? { ...now, line: `${PLAN_OFFER} · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원` } : now));
+  }, [card.optional]);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const set = (next: PlanState) => { if (alive.current) setState(next); };

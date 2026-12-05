@@ -61,9 +61,9 @@ export function talkToolBrief(tools: ReadonlyArray<TalkTool> = TALK_TOOLS): stri
   ].join("\n");
 }
 
-export function talkSystemPrompt(options: { recipes?: ReadonlyArray<AgentRecipe>; tools?: ReadonlyArray<TalkTool> } = {}): string {
+export function talkSystemPrompt(options: { recipes?: ReadonlyArray<AgentRecipe>; tools?: ReadonlyArray<TalkTool>; /** 규칙 표를 바꿔 끼울 때(계획서 옵션 모드 — lib/talk/plan-optional.ts) */ rules?: ReadonlyArray<{ id: string; text: string }> } = {}): string {
   return [
-    `${TALK_RULE_MARK}\n${TALK_RULES.map((rule) => `- ${rule.text}`).join("\n")}`,
+    `${TALK_RULE_MARK}\n${(options.rules ?? TALK_RULES).map((rule) => `- ${rule.text}`).join("\n")}`,
     talkToolBrief(options.tools ?? TALK_TOOLS),
     agentServiceBrief(options.recipes ?? AGENT_RECIPES),
     REQUEST_FIRST_RULE,
