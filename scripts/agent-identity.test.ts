@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cleanIdentity, findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, IDENTITY_SITE, type IdentityStep } from "../lib/agent/identity";
 import { AGENT_RECIPES } from "../lib/agent/recipes";
-import { agentIdentitySaved, readAgentIdentity, readAgentRun, removeAgentIdentity, saveAgentIdentity, startAgentRun, type AgentDeps, type AgentIdentity } from "../lib/agent/remote/service";
+import { agentIdentitySaved, answerAgentRun, readAgentIdentity, readAgentRun, removeAgentIdentity, saveAgentIdentity, startAgentRun, type AgentDeps, type AgentIdentity } from "../lib/agent/remote/service";
 import { AGENT_KEY_HEADER } from "../lib/agent/remote/token";
 import { checkAction, identityButton } from "../lib/agent/run/guard";
 import { AgentRun, IDENTITY_FALLBACK, IDENTITY_MAX_RETRY } from "../lib/agent/run/runner";
@@ -105,11 +105,21 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
     const sealed = vault.forCustomer("c1");
     const seen: BrainInput[] = [], changes: RunState[] = [];
     const mk = (site: FakeSite, recipe: AgentRecipe = RECIPE, access = sealed, brain = spyBrain(createScriptedBrain(), seen)) => new AgentRun({ id: "id-1", recipe, vault: FULL_VAULT, brain, driver: site, allow: ALLOW, sleep: async () => {}, identityWaitMs: 0, sealed: access, onChange: (state) => changes.push(JSON.parse(JSON.stringify(state)) as RunState) });
+    /*
+     * 본인확인 앞의 카드(2026-12-05 사장님 '본인확인은 추천대로') — 여는 링크 · 인증 회사 고르기는 관문의 '볼까요' 카드, 전체 동의는 동의 카드.
+     * 손님이 카드에서 승인한 그 걸음 하나만 엔진이 한다. [인증 요청]만 엔진이 바로 누른다(예외). cards: 그동안 연 카드의 글
+     */
+    const cards: string[] = [];
+    const yes = (run: AgentRun) => { const start = run.start.bind(run); run.start = async () => { let state = await start(); for (let i = 0; i < 6 && state.request?.kind === "approve" && /볼까요|동의할까요/.test(state.request.message); i++) { cards.push(state.request.message); await run.answer(state.request.id, { action: "approve" }); state = run.state; } return state; }; return run; };
+    const mkRaw = mk;
+    const mkYes = (...args: Parameters<typeof mk>) => yes(mkRaw(...args));
     {
       const site = idSite();
-      const run = mk(site);
+      const run = mkYes(site);
       let state = await run.start();
       assert.equal(state.status, "needs_human"); assert.deepEqual(state.handoff?.approve, { app: "카카오톡" }, "손님 차례는 앱에서 승인뿐");
+      assert.deepEqual(cards.map((text) => (/동의할까요/.test(text) ? "동의" : "볼까요")), ["볼까요", "볼까요", "동의"], `앞의 카드: 여는 링크 · 인증 회사(볼까요) · 전체 동의(동의) — ${cards.join(" / ")}`);
+      cards.length = 0;
       assert.equal(state.handoff?.message, IDENTITY_METHODS.kakao.approve); assert.equal(state.handoff?.offerSave, false);
       assert.deepEqual(site.identityRequests, [FACTS], "사이트는 금고 값 그대로 인증 요청을 받았다(이름 · 생년월일 · 번호)");
       assert.deepEqual(agentClicks(site).filter((label) => !["이름", "생년월일", "휴대폰 번호"].includes(label)), ["개인용 간편인증", "KAKAO(카카오)", "서비스 이용에 대한 동의 전체동의", "인증 요청"], "누른 것: 여는 링크 · 인증 회사 · 동의 · 인증 요청");
@@ -125,9 +135,23 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
       await run.stop();
     }
     {
+      // 동의 칸은 엔진이 스스로 켜지 않는다 — 동의 카드가 뜬 순간 칸은 꺼져 있고, 손님이 거절하면 끝까지 켜지 않고 인증 요청도 보내지 않는다(화면을 손님에게)
+      const site = idSite();
+      const run = mkRaw(site);
+      let state = await run.start();
+      for (let i = 0; i < 2 && state.request?.kind === "approve" && /볼까요/.test(state.request.message); i++) { await run.answer(state.request.id, { action: "approve" }); state = run.state; }
+      assert.ok(state.request?.kind === "approve" && /동의할까요/.test(state.request.message), `동의 카드 — ${state.request?.message}`);
+      assert.equal(site.checkedBoxes.size, 0, "카드가 뜬 순간 동의 칸은 꺼져 있다(엔진이 먼저 켜지 않았다)");
+      await run.answer(state.request!.id, { action: "decline" }); state = run.state;
+      assert.equal(site.checkedBoxes.size, 0, "거절하면 켜지 않는다");
+      assert.equal(site.identityRequests.length, 0, "동의 없이 인증 요청을 보내지 않는다");
+      assert.ok(state.status === "needs_human" && state.handoff?.reason === "login" && !state.handoff?.approve, "화면을 손님에게 넘긴다");
+      await run.stop();
+    }
+    {
       // 승인하면: [인증 완료] → 신청서 → 두뇌가 사업 값을 채우고 제출 앞에서 멈춘다
       const site = idSite(); seen.length = 0;
-      const run = mk(site);
+      const run = mkYes(site);
       await run.start();
       site.approved = true;
       const state = await run.resume();
@@ -142,14 +166,14 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
     {
       // 좁은 화면 — 칸이 화면 밖에 있어도(진짜 홈택스 412px) 넣는다
       const site = idSite({ narrow: true });
-      const state = await mk(site).start();
+      const state = await mkYes(site).start();
       assert.ok(state.handoff?.approve, "화면 밖의 칸에도 넣고 인증 요청까지");
       assert.deepEqual(site.identityRequests, [FACTS]);
     }
     {
       // 맡긴 것이 없으면 엔진은 본인확인 화면을 열지도 않는다 — 지금 방식(로그인 화면을 손님에게)
       const site = idSite();
-      const state = await mk(site, RECIPE, vault.forCustomer("nobody")).start();
+      const state = await mkYes(site, RECIPE, vault.forCustomer("nobody")).start();
       assert.ok(state.handoff?.reason === "login" && !state.handoff.approve); assert.deepEqual(agentClicks(site), []); assert.equal(site.identityRequests.length, 0);
     }
     {
@@ -157,7 +181,7 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
       await vault.putIdentity("c3", { ...FACTS, phone: "01100000000" });
       const site = idSite({ prefixBroken: true });
       seen.length = 0;
-      const run = mk(site, RECIPE, vault.forCustomer("c3"));
+      const run = mkYes(site, RECIPE, vault.forCustomer("c3"));
       const state = await run.start();
       assert.ok(state.handoff?.reason === "login" && !state.handoff.approve && state.handoff.message === IDENTITY_FALLBACK, "지금 방식으로 넘긴다");
       // 값이 칸에 남은 화면에서 손님이 [다 했어요]를 눌러 두뇌가 다시 화면을 봐도 — 칸의 값 · 그림은 두뇌에게 가지 않는다
@@ -173,7 +197,7 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
       // 금고 열쇠가 달라 풀지 못해도 값 없이 넘긴다
       const broken = new SealedVault(store, await ephemeralKeyRing()).forCustomer("c1");
       const site = idSite();
-      const state = await mk(site, RECIPE, broken).start();
+      const state = await mkYes(site, RECIPE, broken).start();
       assert.ok(state.handoff?.reason === "login" && !state.handoff.approve); assert.equal(site.identityRequests.length, 0);
     }
 
@@ -188,7 +212,7 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
     ] as Array<[string, IdentityStep]>) {
       for (const trap of ["제출", "신청 완료", "결제하기"]) {
         const site = idSite({ trap });
-        const run = mk(site, { ...RECIPE, identity: step });
+        const run = mkYes(site, { ...RECIPE, identity: step });
         let state = await run.start();
         site.approved = true;
         if (state.handoff?.approve) state = await run.resume();
@@ -204,7 +228,7 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
     {
       const site = idSite({ trap: "제출" }), inputs: BrainInput[] = [];
       const brain = spyBrain(listBrain([{ kind: "navigate", url: "https://apply.test/" }, (input) => { const el = input.observation.elements?.find((item) => item.label === "제출"); return { kind: "click", x: (el?.rect.x ?? 0) + 5, y: (el?.rect.y ?? 0) + 5 }; }]), inputs);
-      const run = mk(site, RECIPE, sealed, brain);
+      const run = mkYes(site, RECIPE, sealed, brain);
       await run.start(); site.approved = false;
       await run.resume(); await run.resume(); await run.resume();
       clean("못된 두뇌에게 간 것", inputs); assert.ok(!agentClicks(site).some((label) => /^제출$/.test(label)));
@@ -218,7 +242,7 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
       const submitLabel = SEND_WORD.find(([word]) => recipe.customerActions.some((action) => word.test(action)))?.[1] ?? "신청하기";
       const site = idSite({ trap: submitLabel }, host, recipe.fields.map((item) => ({ label: item.label })), submitLabel);
       const inputs: BrainInput[] = [];
-      const run = new AgentRun({ id: `r-${recipe.id}`, recipe, vault: FULL_VAULT, driver: site, allow: [host], sleep: async () => {}, identityWaitMs: 0, sealed, brain: spyBrain(createScriptedBrain(recipe.site ? {} : { start: `https://${host}/` }), inputs) });
+      const run = yes(new AgentRun({ id: `r-${recipe.id}`, recipe, vault: FULL_VAULT, driver: site, allow: [host], sleep: async () => {}, identityWaitMs: 0, sealed, brain: spyBrain(createScriptedBrain(recipe.site ? {} : { start: `https://${host}/` }), inputs) }));
       let state = await run.start();
       if (recipe.identity) {
         withIdentity++;
@@ -295,7 +319,17 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
       assert.equal(started.status, 200);
       const runId = (started.body as { runId: string }).runId;
       let state: RunState | null = null;
-      for (let i = 0; i < 3000 && state?.status !== "needs_human"; i++) { await tick(); const now = await readAgentRun(OPERATOR, runId, deps); state = "run" in now.body ? now.body.run : null; }
+      // 본인확인 앞의 카드(여는 링크 · 인증 회사 · 전체 동의)는 손님이 승인 — 같은 답 길(answerAgentRun)
+      const passed: string[] = [];
+      for (let round = 0; round < 5; round++) {
+        state = null;
+        for (let i = 0; i < 3000 && state?.status !== "needs_human"; i++) { await tick(); const now = await readAgentRun(OPERATOR, runId, deps); state = "run" in now.body ? now.body.run : null; }
+        const asked = state?.request;
+        if (!asked || asked.kind !== "approve" || !/볼까요|동의할까요/.test(asked.message)) break;
+        passed.push(asked.message);
+        assert.equal(keep(await answerAgentRun(OPERATOR, runId, { requestId: asked.id, answer: { action: "approve" } }, deps)).status, 200);
+      }
+      assert.equal(passed.length, 3, `앞의 카드 셋(볼까요 · 볼까요 · 동의) — ${passed.join(" / ")}`);
       assert.ok(state?.handoff?.approve?.app === "카카오톡", "손님 화면에 가는 상태: 앱 승인 차례");
       assert.deepEqual(sites[0].identityRequests, [FACTS], "서버 브라우저가 금고 값으로 인증 요청까지 보냈다");
       keep(state);

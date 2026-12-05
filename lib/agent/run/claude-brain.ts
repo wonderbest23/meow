@@ -289,7 +289,13 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
       switch (block.name) {
         case "screenshot": return { answer: "Current screen below.", error: false };
         case "left_click": { const at = pair(data.coordinate); return at ? { actions: [{ kind: "click", ...toScreen(input, at[0], at[1]) }] } : { answer: "left_click needs coordinate [x, y].", error: true }; }
-        case "type": return text(data.text) ? { actions: [{ kind: "type", text: text(data.text) }] } : { answer: "type needs text.", error: true };
+        case "type": {
+          // 줄바꿈은 \n 하나로 · 다른 조작 글자(탭 · \r 따로 · 제어 문자)는 받지 않는다 — 글 끝의 줄바꿈은 Enter 라서 신청서를 보낸다(Enter 는 key 로 — 안전 검사를 지난다)
+          const typed = text(data.text).replace(/\r\n?/g, "\n");
+          if (!typed) return { answer: "type needs text.", error: true };
+          if (/[\u0000-\u0009\u000b-\u001f\u007f]/.test(typed)) return { answer: "type cannot include control characters such as Tab. Use the key tool for Tab or Enter.", error: true };
+          return { actions: [{ kind: "type", text: typed }] };
+        }
         case "key": {
           const key = mapKey(text(data.text));
           if (!key) return { answer: "That key is not available here. Single keys only (Tab, Escape, BackSpace, Delete, Up, Down, Left, Right, Home, End).", error: true };

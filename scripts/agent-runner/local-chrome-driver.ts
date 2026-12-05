@@ -1,7 +1,7 @@
 import puppeteer, { type Browser, type CDPSession, type Frame, type KeyInput, type Page } from "puppeteer-core";
 import { sensitiveField } from "../../lib/agent/run/guard";
 import { keyAllowed, PLAIN_KEYS } from "../../lib/agent/remote/input";
-import { FORM_PRINT_SCRIPT, READ_SCRIPT } from "../../lib/agent/run/read-script";
+import { FORM_PRINT_SCRIPT, READ_SCRIPT, SCAN_CAP } from "../../lib/agent/run/read-script";
 import type { BrowserDriver, HumanInput, ScreenElement, ScreenRead } from "../../lib/agent/run/types";
 
 /*
@@ -86,6 +86,8 @@ export class LocalChromeDriver implements BrowserDriver {
   /** 사이트가 띄우는 알림창(alert)은 확인만 누른다. 확인/취소를 고르는 창(confirm)은 취소한다 — 되돌릴 수 없는 일에 에이전트가 동의하지 않는다 */
   private watchDialogs(page: Page) {
     page.on("dialog", (dialog) => { void (dialog.type() === "alert" ? dialog.accept() : dialog.dismiss()).catch(() => {}); });
+    // 맨 위 창이 POST 로 옮겨 간 횟수(신청서 보내기) — 값 · 주소는 남기지 않고 횟수만
+    page.on("request", (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame() && request.method() !== "GET") this.posts++; });
     void this.gateRequests(page);
   }
 
@@ -146,8 +148,17 @@ export class LocalChromeDriver implements BrowserDriver {
   /** 페이지 전체 그림 — 개발 확인용 캡처에만 쓴다(두뇌에게 가지 않는다) */
   async screenshotFull() { return this.page.screenshot({ type: "png", fullPage: true }); }
   async click(x: number, y: number) { await this.page.mouse.click(x, y); await this.settle(); }
-  async type(text: string) { await this.page.keyboard.type(text); }
-  async key(key: string) { await this.page.keyboard.press(key as KeyInput); await this.settle(); }
+  /**
+   * 글 넣기 — 조작 글자(줄바꿈 · 탭 · \r …)는 넣지 않는다: keyboard.type 은 줄바꿈을 Enter 로 눌러 신청서를 보낸다(검사를 지나지 않은 제출).
+   * 긴 글 칸(textarea · contenteditable)의 줄바꿈 \n 만 넣는다. 안전 검사(guard.ts)가 먼저 막고, 이것은 한 번 더(겹 방어)
+   */
+  async type(text: string) {
+    if (/[\u0000-\u0009\u000b-\u001f\u007f]/.test(text)) throw new Error("control");
+    if (text.includes("\n") && !await this.page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return Boolean(el && (el.tagName === "TEXTAREA" || el.isContentEditable)); }).catch(() => false)) throw new Error("newline");
+    await this.page.keyboard.type(text);
+  }
+  /** 키 — '\r' · '\n' 은 Enter 와 같다(안전 검사도 Enter 로 본다) */
+  async key(key: string) { await this.page.keyboard.press((/^[\r\n]+$/.test(key) ? "Enter" : key) as KeyInput); await this.settle(); }
   async scroll(dy: number) { await this.page.mouse.wheel({ deltaY: dy }); await sleep(150); }
   /** 고르는 칸 — 맥 크롬은 선택지 목록을 화면 밖 창으로 띄워 그림에 나오지 않고 키로도 바뀌지 않는다. 사람이 고른 것과 같게 값과 바뀜 알림(input · change)을 준다 */
   async select(x: number, y: number, option: string) {
@@ -167,6 +178,8 @@ export class LocalChromeDriver implements BrowserDriver {
     await this.settle();
     return done;
   }
+  private posts = 0;
+  navPosts() { return this.posts; }
   async url() { return this.page.url(); }
   async title() { return this.page.title().catch(() => ""); }
 
@@ -208,13 +221,17 @@ export class LocalChromeDriver implements BrowserDriver {
   private async readWith(mode: "visible" | "all"): Promise<ScreenRead> {
     const page = this.page;
     const order = mode === "all" ? this.frames() : [];
-    const texts: string[] = [];
+    const texts: string[] = [], scans: string[] = [];
     const elements: ScreenElement[] = [];
-    let focused: number | null = null;
+    let focused: number | null = null, heads: string[] | undefined, restCut = false;
     const walk = async (frame: Frame, dx: number, dy: number, depth: number) => {
-      const part = await frame.evaluate(mode === "all" ? READ_SCRIPT("all") : READ).catch(() => null) as { text: string; elements: Array<ScreenElement & { focusedHere?: boolean; at?: number }> } | null;
+      const part = await frame.evaluate(mode === "all" ? READ_SCRIPT("all") : READ).catch(() => null) as { text: string; elements: Array<ScreenElement & { focusedHere?: boolean; at?: number }>; heads?: string[]; rest?: string; restCut?: boolean } | null;
       if (!part) return;
       texts.push(part.text);
+      // 안전 검사가 보는 글 — 프레임마다 앞 글 + 뒤 글. 머리말(제목 · h1 · h2)은 맨 위 문서의 것
+      scans.push(part.text + (part.rest ?? ""));
+      if (part.restCut) restCut = true;
+      if (depth === 0) heads = part.heads;
       for (const { focusedHere, at, ...el } of part.elements) {
         if (at !== undefined) el.handle = `${order.indexOf(frame)}:${at}`;
         el.rect = { ...el.rect, x: el.rect.x + dx, y: el.rect.y + dy };
@@ -234,7 +251,9 @@ export class LocalChromeDriver implements BrowserDriver {
       }
     };
     await walk(page.mainFrame(), 0, 0, 0);
-    return { text: texts.join("\n").slice(0, 8000), elements, focused };
+    const scan = scans.join("\n");
+    // 두뇌가 보는 글은 8000자 — 안전 검사는 모든 글(scan, 20만 자까지). 그보다 길면 모름(scanCut — 엔진은 누르지 않는다)
+    return { text: texts.join("\n").slice(0, 8000), elements, focused, ...(heads ? { heads } : {}), scan: scan.slice(0, SCAN_CAP), ...(restCut || scan.length > SCAN_CAP ? { scanCut: true } : {}) };
   }
 
   /**

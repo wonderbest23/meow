@@ -1233,8 +1233,10 @@ try {
           want(card.no.radius >= 22 && card.yes.radius >= 22, `${name}: 단추가 알약이 아니에요(모서리 ${card.no.radius}/${card.yes.radius}px)`);
           want(card.no.opacity === "1" && card.yes.opacity === "1", `${name}: 단추가 흐려요(opacity ${card.no.opacity} · ${card.yes.opacity})`);
           want(!/답 기다리는 중|승인 기다리는 중|화면 보기/.test(card.text), `${name}: 상태 알약 · [화면 보기]가 있어요`);
-          // 끝 줄 '상태' — 답하기 전 · 거절한 뒤 같은 줄(12-9 · doc10/12-9/pairs.statusPairAfterDecline), 글은 실측 그대로 괄호 없이(doc10/12-9/pairs.statusText). 승인한 뒤는 아래에서(없음)
-          want(card.text.includes(`상태${mvApproval("doc10/12-9/pairs.statusText").replace("제출", "보내기")}`) && !/대기 중 \(/.test(card.text), `${name}: 끝 줄 '상태'가 실측과 달라요`);
+          // 끝 줄 '상태' — 답하기 전에는 없다(12-25-a — doc10/12-25/pairs.statusPair '없음') · 거절한 뒤에만 있다(12-9-b — doc10/12-9/pairs.statusPairAfterDecline), 글은 실측 그대로 괄호 없이(doc10/12-9/pairs.statusText). 승인한 뒤는 아래에서(없음)
+          const statusLine = `상태${mvApproval("doc10/12-9/pairs.statusText").replace("제출", "보내기")}`;
+          if (name === "답 기다릴 때") want(mvApproval("doc10/12-25/pairs.statusPair") === "없음" && !/상태[가-힣]* 전 대기 중/.test(card.text), `${name}: '상태' 줄이 없어야 해요(12-25-a) — ${card.text}`);
+          else want(mvApproval("doc10/12-9/pairs.statusPairAfterDecline") === "있음" && card.text.includes(statusLine) && !/대기 중 \(/.test(card.text), `${name}: 거절한 뒤 끝 줄 '상태'가 실측과 달라요`);
           want(card.question && measured.ai && card.question.size === measured.ai.size && card.question.color === measured.ai.color, `${name}: 질문이 카드 다음 말풍선(AI 답 모양)이 아니에요 — ${JSON.stringify(card.question)}`);
         }
         const { waiting, answered } = measured;

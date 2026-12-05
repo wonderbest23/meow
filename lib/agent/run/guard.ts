@@ -6,21 +6,32 @@ import { APPROVAL_DECLINE, APPROVAL_MAX_PAIRS, approvalPairs, parsePrint, verbFo
 import { readPaymentScreen } from "./payment-guard";
 import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
 import type { RequestKind } from "./requests";
-import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefView } from "./types";
+import { TEXT_CAP } from "./read-script";
+import type { AgentAction, HumanReason, Observation, ScreenElement, ScreenScan, SealedRefView } from "./types";
 
 /*
  * 안전 규칙 — 두뇌가 무엇이든(대본 · Claude), 일이 무엇이든(작업 설명서가 있든 없든) 한 걸음마다 이 검사를 지나야 브라우저에 닿는다.
  * 일마다 허용 사이트 목록에 기대던 안전을 일반 규칙으로 옮겼다(scripts/agent-run.test.ts · scripts/agent-general.test.ts 가 고정).
  *   1) 주소: https 공개 사이트만. 사설 · 내부 주소 · 우리 자신의 주소 · 금지 스킴으로 가지 않는다(net-guard.ts). 연결하기처럼 한 사이트에 묶인 일(pin)은 그 사이트 밖으로도 가지 않는다
- *   2) 누르기는 한 관문(clickReason · keyRules · approvedPressGate) — 마우스로 누르기 · Enter/Space · 버튼 · 링크 · 손가락 커서 요소가 모두 같은 길을 지난다.
- *      기본은 막는다: 그냥 눌러도 되는 것은 안전한 글(찾기 · 검색 · 다음 페이지 · 닫기 · 메뉴 · 더보기 · 펼치기 · 탭 · 뒤로 — SAFE_FREE)뿐, 그리고
- *      다른 화면으로 가기만 하는 보통 링크(nav — 주소 열기와 같다)에 돈 · 인증 · 예약 · 동의 같은 낱말(DANGER)이 하나도 없을 때. 그 밖은 모두 승인 카드(approve).
- *      버튼 글 · aria-label · title · value · alt 를 함께 본다 — 하나라도 걸리면 막는다. 80자에서 잘린 글 · 다른 글자(키릴 · 그리스 닮은 글자)가 섞인 글도 막는다.
+ *   2) 누르기는 한 관문(clickReason · pressRules · approvedPressGate) — 마우스로 누르기 · Enter/Space · 버튼 · 링크 · 손가락 커서 요소가 모두 같은 길을 지난다.
+ *      기본은 막는다(허용 목록뿐 — 막는 낱말 목록으로 풀어 주지 않는다). 그냥 눌러도 되는 것은 둘뿐:
+ *        · 안전한 글(찾기 · 검색 · 다음 페이지 · 닫기 · 메뉴 · 더보기 · 펼치기 · 뒤로 · 오늘 하루 보지 않기 — SAFE_FREE · SAFE_TAIL)
+ *        · 읽기만 하는 글(readOnlyIntent — '… 안내 · 조회 · 내역 · 목록 · 보기 · 공지 · 메뉴 · 이전 · 다음 · 홈 · 쪽 번호 · 자세히 · 방법 · 현황 · 규정 · 약관'으로 끝나고,
+ *          하는 일(결제하고 · 동의 후)이 섞이지 않고, 신청서 밖 · 제출 버튼 아님 · 이름표 · 칸을 품지 않음). 자바스크립트 메뉴여도 된다 —
+ *          누른 뒤 화면이 제출처럼 바뀌면(신청서 POST 이동 · 완료 글 · 완료 주소 · 채운 칸이 비워짐) 엔진이 멈추고 손님에게 알린다(runner.ts submitLike)
+ *      다른 화면으로 가는 진짜 링크(nav)도 그냥 누르지 않는다 — '눌러 볼까요?' 카드(승인하면 엔진이 그 링크 하나). 체크 칸 · 동그라미는 엔진이 스스로 켜지 않는다(늘 카드).
+ *      버튼 글 · aria-label · title · value · alt · shadow 안 글을 함께 본다 — 보이는 글과 다른 글이 섞였거나(mixedText) shadow DOM 을 품었거나
+ *      80자에서 잘렸거나 다른 글자(키릴 · 그리스 닮은 글자)가 섞인 글은 그냥 누르지도 엔진이 누르지도 않는다.
  *      승인 카드에서 손님이 [제출]을 누르면 그 버튼 하나는 엔진이 누른다(2026-12-05 사장님 '제출은 AI가 직접 눌러, 결제만 손님이') — 다만 (a)–(e) 모두일 때만(approvedPressGate):
- *        (a) 버튼 글이 제출형 + 안전한 명사뿐(classifyPress) (b) 같은 화면에 비밀 칸(카드 · 계좌 · 인증번호 · 보안문자 · 비밀번호)이 없다
- *        (c) 화면에 합계 금액이 없다(payment-guard readPaymentScreen) (d) 승인 카드가 숨긴 칸이 없다(채운 칸 수 = 카드 줄 수 · 숨은 칸 · 체크 칸 · 잘린 값 없음 · 카드 값 = 지금 값)
+ *        (a) 버튼 글이 제출형 + 안전한 명사뿐 · 문서 제목 · h1 · h2 · 신청서 제목 · 신청서가 가는 경로에 탈퇴 · 예약 · 결제 · 구독 · 본인인증 같은 낱말이 없다(classifyPress)
+ *        (b) 같은 화면에 비밀 칸(카드 · 계좌 · 인증번호 · 보안문자 · 비밀번호 · 금액 · 송금)이 없다
+ *        (c) 화면의 모든 글(앞 6000자만이 아니라 scan)에 합계 금액이 없다 — 글이 너무 길어 다 못 봤으면 아니다
+ *        (d) 승인 카드가 숨긴 칸이 없다(채운 칸 수 = 카드 줄 수 — 켠 체크 칸도 카드 줄 · 숨은 칸 · 잘린 값 없음 · 카드 값 = 지금 값. 숨은 위조 방지 표 csrf · token 만 세지 않고 값은 지문에)
  *        (e) 브라우저 안 지문이 온전하다(드라이버가 지문을 만들고 읽지 못한 틀이 없다). 하나라도 아니면 화면을 손님에게 넘긴다(hand).
- *      그래서 결제 · 송금 · 본인 인증 · 예약 · 약관 동의 · 삭제는 어느 단계 · 어느 길에서도 엔진이 누르지 않는다. 손님이 거절한 버튼은 다시 묻지도 누르지도 않는다
+ *      그래서 결제 · 송금 · 예약 · 약관 동의 · 삭제는 어느 단계 · 어느 길에서도 엔진이 누르지 않는다. 손님이 거절한 버튼은 다시 묻지도 누르지도 않는다.
+ *      예외 하나 — 본인확인 단계(runner.ts identityStep · 2026-12-05 사장님 '본인확인은 추천대로'): 엔진은 [인증 요청] · [인증 완료](identityButton 모양뿐)를 직접 누른다
+ *      (참고 앱처럼 — 손님은 휴대폰 인증 앱에서 승인한다). 그 단계의 동의 체크 칸(전체 동의)은 이 관문의 동의(consent) 카드 — 늘 묻고 손님이 카드에서 승인한 그 칸 하나만 켠다.
+ *      본인확인 화면을 여는 길 · 인증 앱 고르기도 이 관문(clickReason · checkAction)을 지난다 — '볼까요' 카드(identityPath: 작업 설명서가 고른 그 길 하나만 '인증' 낱말을 봐준다)
  *   3) 비밀번호 · 주민등록번호 · 카드 · 계좌 · 인증번호 칸에는 에이전트가 입력하지 않는다 — 손님에게 넘긴다(login · otp · browser 카드)
  *      — 하나뿐인 예외: 손님이 금고에 맡긴 그 사이트의 로그인(use_secret). 값은 금고가 드라이버에 바로 넣고 두뇌는 보지 못한다
  *   4) 손님 정보(사업 정보 · 금고 값)는 과제의 사이트에만 넣는다 — 페이지가 시켜서 간 다른 사이트에는 넣지 않는다.
@@ -46,6 +57,8 @@ export type GuardVerdict =
 
 export type GuardContext = {
   observation: Observation;
+  /** 본인확인 단계가 지금 누르려는 길(여는 링크 · 인증 앱 — 작업 설명서 identity 의 글, elementKey). 그 하나만 '인증' 낱말이 있어도 '볼까요' 카드 */
+  identityPath?: string;
   /** 과제의 사이트 — 손님 정보를 넣어도 되는 곳(예전 이름 allow) */
   allow: readonly string[];
   /** 주소 규칙에 더할 것(내 컴퓨터의 시험 사이트 · 우리 주소) */
@@ -110,9 +123,9 @@ export function elementAt(elements: readonly ScreenElement[] | undefined, x: num
 }
 
 /** 비밀 칸의 이름 · 자동 완성 표시 — 손님 휴대폰 안 브라우저의 화면 스크립트(lib/agent/device/page-agent.ts)도 이 두 규칙을 그대로 쓴다 */
-export const SECRET_WORDS = /비밀\s*번호|패스워드|암호|주민\s*(등록)?\s*번호|외국인\s*등록\s*번호|카드\s*번호|유효\s*기간|cvc|cvv|계좌|인증\s*번호|인증\s*코드|보안\s*(문자|코드|카드)|otp|password|passwd|pwd|pin\b|ssn|card|account|captcha|one-time/i;
+export const SECRET_WORDS = /비밀\s*번호|패스워드|암호|주민\s*(등록)?\s*번호|외국인\s*등록\s*번호|카드\s*번호|유효\s*기간|cvc|cvv|계좌|인증\s*번호|인증\s*코드|보안\s*(문자|코드|카드)|금액|송금|받는\s*분\s*계좌|otp|password|passwd|pwd|pin\b|ssn|card|account|amount|captcha|one-time/i;
 export const SECRET_AUTOCOMPLETE = /^(cc-|one-time-code|current-password|new-password)/;
-const PAYMENT_FIELD = /카드|유효\s*기간|cvc|cvv|계좌|card|account/i;
+const PAYMENT_FIELD = /카드|유효\s*기간|cvc|cvv|계좌|금액|송금|card|account|amount/i;
 const CAPTCHA_FIELD = /보안\s*문자|자동\s*입력\s*방지|captcha/i;
 const OTP_FIELD = /인증\s*(번호|코드)|otp|one-time|보안\s*코드/i;
 
@@ -171,19 +184,58 @@ export function foldPress(text: string): string {
 /** 낯선 글 — 닮은 글자가 섞였거나 정규화한 뒤 한글 · 영어 · 숫자 밖의 글자가 남았다. 엔진은 이런 글의 버튼을 누르지 않는다 */
 const strange = (text: string) => FOREIGN_SCRIPT.test(text.normalize("NFKC").toLowerCase()) || /[^0-9a-z가-힣]/.test(foldPress(text));
 /** 그냥 눌러도 되는 글 — 정규화한 글 전체가 이 가운데 하나(끝의 '하기'는 빼고 본다). 글자가 하나라도 더 있으면 아니다('다음'은 아니다 — 신청서를 넘기는 버튼일 수 있다) */
-export const SAFE_FREE = new Set(["찾기", "검색", "조회", "다음페이지", "이전페이지", "닫기", "메뉴", "더보기", "펼치기", "접기", "탭", "뒤로", "뒤로가기", "주소찾기", "주소검색", "우편번호찾기", "우편번호검색", "search", "find", "lookup", "nextpage", "previouspage", "close", "menu", "more", "showmore", "expand", "collapse", "back"]);
+export const SAFE_FREE = new Set(["찾기", "검색", "조회", "다음페이지", "이전페이지", "닫기", "메뉴", "더보기", "펼치기", "접기", "탭", "뒤로", "뒤로가기", "주소찾기", "주소검색", "우편번호찾기", "우편번호검색", "오늘하루보지않기", "오늘하루열지않기", "일주일간보지않기", "다시보지않기", "자주묻는질문", "x", "faq", "search", "find", "lookup", "nextpage", "previouspage", "close", "menu", "more", "showmore", "expand", "collapse", "back"]);
 /** '업종 검색 · 업종 조회 · 주소 찾기'처럼 찾기 꼴로 끝나는 짧은 글 — 위험한 낱말이 없을 때만(본인인증 조회 · 결제 조회는 아니다) */
 const SAFE_TAIL = /(검색|조회|찾기|search|find|lookup)$/;
 /** 위험한 낱말 — 정규화한 글 어디에든 있으면 보통 링크 · 탭도 그냥 누르지 않는다(돈 · 인증 · 예약 · 동의 · 가입 · 보내기 · 삭제 · 제출) */
 const DANGER = /결제|납부|송금|이체|입금|출금|구매|주문|후원|기부|충전|구독|정기|예약|인증|본인|실명|카드|계좌|가입|등록|탈퇴|해지|삭제|동의|약관|신청|제출|접수|보내|전송|발송|확정|대출|투자|청약|환불|취소|pay|checkout|buy|purchase|order|donat|subscri|topup|recharge|book|reserv|transfer|wire|deposit|withdraw|verif|delete|remove|agree|accept|consent|terms|submit|send|apply|register|signup|card|refund|cancel|confirm|loan|invest/;
-/** 글 모두가 안전한 글인가(잘린 글 · 낯선 글이면 아니다) */
-function freeText(el: ScreenElement): boolean {
-  const texts = pressTexts(el);
-  return texts.length > 0 && !el.cut && texts.every((text) => { const word = foldPress(text).replace(/하기$/, ""); return !strange(text) && (SAFE_FREE.has(word) || (SAFE_TAIL.test(word) && word.length <= 12 && !DANGER.test(word))); });
+/** 링크 title 에 흔히 붙는 덧말(새 창 · 바로가기) — 보이는 글과 견줄 때 뺀다 */
+const BENIGN_TAIL = /(새창으로열림|새창열림|새창열기|새창|새탭|바로가기|opensinnewwindow|newwindow)$/;
+const comparable = (text: string) => foldPress(text).replace(BENIGN_TAIL, "").replace(/하기$/, "");
+/**
+ * 보이는 글과 다른 글(aria-label · title · value · alt · shadow 안 글)이 섞였는가 — 보이는 글은 '검색', title 은 '결제' 같은 것. 한 글자 그림 글(×) · 덧말은 뺀다.
+ * 섞인 것은 그냥 누르지도(안전한 글 · 읽기 글) 엔진이 누르지도(classifyPress) 않는다 — 손님에게
+ */
+export function mixedText(el: ScreenElement): boolean {
+  const words = new Set(pressTexts(el).map(comparable).filter((word) => word.length > 1));
+  return words.size > 1;
 }
-/** 글 가운데 하나라도 위험한 낱말 · 낯선 글자가 있는가(잘린 글도 위험으로 본다) */
+/** 글 모두가 안전한 글인가(잘린 글 · 낯선 글 · 섞인 글 · shadow 를 품은 것이면 아니다) */
+function freeText(el: ScreenElement): boolean {
+  // 글자가 없는 그림 글(× · ›)은 빼고 본다 — aria-label '닫기' 가 있는 [×] 는 닫기. 그림 글뿐이면 안전한 글이 아니다
+  const texts = pressTexts(el).filter((text) => foldPress(text) !== "");
+  return texts.length > 0 && !el.cut && !el.shadow && !mixedText(el) && texts.every((text) => { const word = foldPress(text).replace(/하기$/, ""); return !strange(text) && (SAFE_FREE.has(word) || (SAFE_TAIL.test(word) && word.length <= 12 && !DANGER.test(word))); });
+}
+/** 읽기만 하는 글의 끝말 — 안내 · 조회 · 내역 · 목록 · 보기 · 공지 · 메뉴 · 이전 · 다음 · 홈 · 자세히 · 방법 · 현황 · 규정 · 약관(읽기) · 방침 */
+const READ_TAIL = /(안내|조회|내역|목록|보기|공지|공지사항|메뉴|이전|다음|홈|자세히|방법|현황|규정|약관|방침|home|list|notice|details?|menu|prev|previous|next|faq|help|guide|policy|terms)$/;
+const PAGE_NUMBER = /^\d{1,4}$/;
+/** 읽기 글이어도 하는 일이 섞이면 아니다 — 위험한 낱말 뒤에 '하 · 해 · 후 · 및 · 와 · 과'(결제하고 다음 · 동의 후 다음 · 구독하고 보기) · 본인인증 */
+const READ_DOING = new RegExp(`(${DANGER.source})(하|해|후|및|와|과|and|then)`);
+const READ_HARD = /본인인증|본인확인|실명|휴대폰인증|인증요청|인증하기|verify|verification/;
+/**
+ * 읽기만 하는 글인가 — 글 모두가 읽기 끝말(READ_TAIL) 또는 쪽 번호이고 · 하는 일이 섞이지 않았고 · 제출 버튼 · 신청서 안 · 신청서에 이어진 것 ·
+ * 이름표 · 칸을 품은 것 · shadow · 잘린 글 · 섞인 글 · 낯선 글이 아닐 때. 자바스크립트 메뉴(href='#' · onclick)여도 된다 — 누른 뒤 제출처럼 바뀌면 엔진이 멈춘다(runner.ts)
+ */
+export function readOnlyIntent(el: ScreenElement | null | undefined): boolean {
+  if (!el || isField(el) || el.submit || el.inForm || el.formSensitive || el.control || el.shadow || el.cut || BUTTON_INPUT.test(el.inputType ?? "")) return false;
+  if (typeof el.formFields === "number" && el.formFields > 0) return false;
+  const texts = pressTexts(el);
+  if (!texts.length || mixedText(el)) return false;
+  return texts.every((text) => {
+    if (strange(text)) return false;
+    const word = foldPress(text).replace(BENIGN_TAIL, "").replace(/(하기|가기)$/, "");
+    if (!word || word.length > 20) return false;
+    if (PAGE_NUMBER.test(word)) return true;
+    return READ_TAIL.test(word) && !READ_DOING.test(word) && !READ_HARD.test(word);
+  });
+}
+/** 믿기 어려운 글 — 잘림 · shadow · 섞인 글 · 낯선 글자. 진짜 링크여도 '볼까요' 카드가 아니라 승인 카드로 묻는다 */
+function oddText(el: ScreenElement): boolean {
+  return Boolean(el.cut || el.shadow) || mixedText(el) || pressTexts(el).some((text) => strange(text));
+}
+/** 글 가운데 하나라도 위험한 낱말(구독 · 신청 · 인증 …)이 있거나 믿기 어려운 글인가 — 진짜 링크를 '볼까요' 카드로 물을지 승인 카드로 물을지만(그냥 누르는 데는 쓰지 않는다) */
 function dangerText(el: ScreenElement): boolean {
-  return Boolean(el.cut) || pressTexts(el).some((text) => strange(text) || DANGER.test(foldPress(text)));
+  return oddText(el) || pressTexts(el).some((text) => DANGER.test(foldPress(text)));
 }
 const FIELD_KINDS = ["input", "textarea", "select"];
 const BUTTON_INPUT = /^(submit|button|image|reset)$/i;
@@ -194,27 +246,36 @@ const CONSENT_WORDS = /동의|약관|개인\s*정보|수집|이용\s*조건|agre
 export const consentBox = (el: ScreenElement | null | undefined): boolean => Boolean(el && el.kind === "input" && CHOICE_INPUT.test(el.inputType ?? "") && CONSENT_WORDS.test(`${pressTexts(el).join(" ")} ${el.name ?? ""}`));
 
 /**
- * 누르는 걸음 하나가 되돌리기 어려운가 — 한 관문. null 이면 그냥 눌러도 되는 것(칸 · 안전한 글 · 위험한 낱말 없는 보통 링크 · 탭),
+ * 누르는 걸음 하나가 되돌리기 어려운가 — 한 관문. null 이면 그냥 눌러도 되는 것(칸 · 안전한 글 · 읽기만 하는 글 — 허용 목록뿐),
  * 아니면 그 까닭(irreversibleButton 이 모르면 submit — 기본은 막는다). 마우스 누르기와 Enter/Space 가 모두 이 함수를 지난다.
+ * 칸 가운데 체크 칸 · 동그라미는 null 이어도 pressRules 가 늘 카드로 묻는다(엔진이 스스로 켜지 않는다). 진짜 링크(nav)는 '볼까요' 카드(pressRules)
  */
 export function clickReason(el: ScreenElement | null | undefined): HumanReason | null {
   if (!el) return "submit";
   if (isField(el)) return null;
   const own = irreversibleButton(el);
   if (own) return own;
-  if (!el.formSensitive && freeText(el)) return null;
-  if ((el.nav || el.tab) && !el.submit && !dangerText(el)) return null;
+  if (!el.formSensitive && (freeText(el) || readOnlyIntent(el))) return null;
   return "submit";
 }
+/** 그냥 누른 것(안전한 글 · 읽기만 하는 글) — 누른 뒤 제출처럼 바뀌었는지 엔진이 본다(runner.ts submitLike) */
+export const freePressWatch = (el: ScreenElement | null | undefined): boolean => Boolean(el) && !isField(el!) && clickReason(el) === null;
 
 /**
  * 화면이 엔진이 눌러도 되는 모양인가 — (b) 비밀 칸(카드 · 계좌 · 인증번호 · 보안문자 · 비밀번호)이 없고 그 버튼의 신청서도 민감하지 않다 · (c) 합계 금액이 없다.
  * 카드 없이 누르는 길(max_auto · 연결 '알아서')과 승인 카드 길이 함께 쓴다.
  */
-export function screenSafe(observation: Pick<Observation, "text" | "elements">, el?: ScreenElement | null): { ok: boolean; why: string } {
+/** 신청서 안이 아니어도 — 화면 어디든 금액 · 가격 · 송금 칸이 있으면(화면 읽기의 formSensitive 와 같은 낱말) 엔진이 누르지 않는다 */
+const MONEY_FIELD = /금액|가격|송금|이체|결제|amount|price|pay|transfer/i;
+export function screenSafe(observation: Pick<Observation, "text" | "elements" | "scan" | "scanCut">, el?: ScreenElement | null): { ok: boolean; why: string } {
   if (el?.formSensitive) return { ok: false, why: "신청서에 비밀번호 · 카드 · 인증번호 · 금액 칸이 있어요" };
-  if ((observation.elements ?? []).some((item) => sensitiveField(item))) return { ok: false, why: "화면에 비밀번호 · 카드 · 계좌 · 인증번호 칸이 있어요" };
-  if (readPaymentScreen(observation).total !== null) return { ok: false, why: "화면에 결제 금액이 있어요" };
+  const elements = observation.elements ?? [];
+  if (elements.some((item) => sensitiveField(item))) return { ok: false, why: "화면에 비밀번호 · 카드 · 계좌 · 인증번호 칸이 있어요" };
+  if (elements.some((item) => isField(item) && MONEY_FIELD.test(`${item.label} ${item.name ?? ""} ${item.autocomplete ?? ""}`))) return { ok: false, why: "화면에 금액 · 송금 칸이 있어요" };
+  // 돈 · 금액 검사는 화면의 모든 글(scan) — 두뇌가 보는 앞부분(text)만이 아니다. 다 읽지 못했으면(너무 김 · 모든 글을 못 받음) 모름 = 손님
+  const text = observation.text ?? "";
+  if (observation.scanCut || (observation.scan === undefined && text.length >= TEXT_CAP)) return { ok: false, why: "화면 글이 너무 길어 모두 확인하지 못했어요" };
+  if (readPaymentScreen({ text: observation.scan ?? text, elements }).total !== null) return { ok: false, why: "화면에 결제 금액이 있어요" };
   return { ok: true, why: "" };
 }
 
@@ -223,10 +284,10 @@ export function screenSafe(observation: Pick<Observation, "text" | "elements">, 
  *   (a) classifyPress 가 press (b)(c) screenSafe (d) 카드가 숨긴 칸이 없다: 채운 칸 수(브라우저 안 지문) = 카드 줄 수 · 줄이 다 차지 않았다 · 40자 넘는(카드에서 잘리는) 값이 없다 · 카드 값 = 지금 화면 값
  *   (e) 지문이 온전하다(지문을 만들 수 없는 드라이버 · 읽지 못한 틀이 있으면 아니다)
  */
-export function approvedPressGate(input: { el: ScreenElement | null | undefined; reason: HumanReason; url: string; elements: readonly ScreenElement[] | undefined; text: string; print: string; pairs: readonly ApprovalPair[] }): { ok: boolean; why: string } {
+export function approvedPressGate(input: { el: ScreenElement | null | undefined; reason: HumanReason; url: string; elements: readonly ScreenElement[] | undefined; text: string; print: string; pairs: readonly ApprovalPair[] } & ScreenScan): { ok: boolean; why: string } {
   const { el, reason, url, elements, text, print, pairs } = input;
-  if (approvedPressTier(el, reason, url) !== "press") return { ok: false, why: "이 버튼은 손님이 직접 눌러요" };
-  const screen = screenSafe({ text, elements: elements ? [...elements] : [] }, el);
+  if (approvedPressTier(el, reason, url, input.heads) !== "press") return { ok: false, why: "이 버튼은 손님이 직접 눌러요" };
+  const screen = screenSafe({ text, elements: elements ? [...elements] : [], scan: input.scan, scanCut: input.scanCut }, el);
   if (!screen.ok) return screen;
   const now = approvalPairs(elements);
   if (now.length !== pairs.length || now.some((pair, i) => pair.name !== pairs[i].name || pair.value !== pairs[i].value)) return { ok: false, why: "승인 카드의 값과 지금 화면의 값이 달라요" };
@@ -251,10 +312,20 @@ const PRESS_SQUASH = /[\s\p{P}\p{S}\p{Cf}]+/gu;
 const CARD_VERB = /(제출|신청|접수|보내기|전송|submit|send|apply)(하기)?/g;
 const AUTO_VERB = /(보내기|전송|send)(하기)?/g;
 const SAFE_NOUN = /^(문의|의견|메시지|양식|질문|상담|서류|form|message|inquiry|feedback|question)*$/;
-function classifyPress(el: ScreenElement | null | undefined, reason: HumanReason, url: string, verbs: RegExp): PressTier {
-  if (!el || reason !== "submit" || el.cut) return "hand";
+/** 화면 · 신청서가 하는 일 — 문서 제목 · h1 · h2 · 신청서 제목 · 신청서가 가는 경로에 이것이 있으면 버튼 글이 '제출'뿐이어도 엔진이 누르지 않는다 */
+const CONTEXT_DANGER = /탈퇴|해지|withdraw|unsubscri|삭제|delete|예약|reserv|booking|결제|납부|pay|checkout|구독|subscri|정기|본인인증|본인확인|실명|verif|송금|이체|transfer|wire|구매|purchase|주문|order|후원|기부|donat|충전|topup|recharge|대출|loan|투자|invest|청약|가입|signup|register|카드|계좌|환불|refund/;
+const contextWord = (text: string) => { let plain = text; try { plain = decodeURIComponent(text); } catch { /* 그대로 */ } return foldPress(plain); };
+/** 버튼이 놓인 화면이 위험한 일을 하는가(모르면 위험) — classifyPress 가 본다 */
+function dangerContext(el: ScreenElement, heads: readonly string[] | undefined): boolean {
+  if (el.formAt === "?") return true;
+  return [...(heads ?? []), el.formAt ?? "", el.formHead ?? ""].some((text) => text && CONTEXT_DANGER.test(contextWord(text)));
+}
+function classifyPress(el: ScreenElement | null | undefined, reason: HumanReason, url: string, verbs: RegExp, heads?: readonly string[]): PressTier {
+  if (!el || reason !== "submit" || el.cut || el.shadow || mixedText(el)) return "hand";
   const texts = pressTexts(el);
   if (!texts.length) return "hand";
+  // 화면 · 신청서의 일 — '회원 탈퇴 신청' 화면의 [제출] · '진료 예약' 화면의 [신청하기]는 손님이
+  if (dangerContext(el, heads)) return "hand";
   // 글 · aria-label · title · value · alt 가 모두 제출형이어야 한다 — 하나라도 아니면(보이는 글은 '제출', aria-label 은 'Pay now') 손님
   for (const text of texts) {
     if (strange(text)) return "hand";
@@ -266,8 +337,8 @@ function classifyPress(el: ScreenElement | null | undefined, reason: HumanReason
 }
 
 /** 카드 없이 누르는 표 — 연결 '알아서' · 묻지 않는 단계(max_auto)에서 엔진이 그냥 눌러도 되는 버튼: '보내기' 꼴 + 안전한 명사뿐. 최종 제출 · 돈 · 예약 · 동의는 hand(승인 카드부터) */
-export function pressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string): PressTier {
-  return classifyPress(el, reason, url, AUTO_VERB);
+export function pressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string, heads?: readonly string[]): PressTier {
+  return classifyPress(el, reason, url, AUTO_VERB, heads);
 }
 
 /**
@@ -276,8 +347,8 @@ export function pressTier(el: ScreenElement | null | undefined, reason: HumanRea
  *   hand  — 돈은 손님 손으로만. 제출 동사를 뺀 나머지에 안전한 명사가 아닌 것이 남으면('카드 등록' · 'Send money' · '예약 확정' · 'Register') 화면을 넘긴다.
  *           정부 사이트(site-policy pressAfterApproval false)는 예전처럼 손님이.
  */
-export function approvedPressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string): PressTier {
-  return classifyPress(el, reason, url, CARD_VERB);
+export function approvedPressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string, heads?: readonly string[]): PressTier {
+  return classifyPress(el, reason, url, CARD_VERB, heads);
 }
 
 /* ── '어디까지 알아서 할까요' — 한 걸음을 표(lib/prefs/autonomy.ts)의 행동으로 ── */
@@ -306,7 +377,8 @@ export function buttonKind(el: ScreenElement | null | undefined, reason: HumanRe
 }
 
 const CHOICE_INPUT = /^(checkbox|radio)$/i;
-const ENTER_KEY = /^(enter|return|numpadenter)$/i;
+/** Enter — 이름(Enter · Return)뿐 아니라 줄바꿈 글자 '\r' · '\n' 도 Enter 다(크롬 keyboard.press('\r') 는 신청서를 보낸다) */
+const ENTER_KEY = /^(enter|return|numpadenter|kp_enter|\r|\n|\r\n)$/i;
 const SPACE_KEY = /^( |space|spacebar)$/i;
 /**
  * 되돌리기 어렵지 않은 한 걸음이 표의 어느 행동인가 — null 이면 묻지 않는 걸음.
@@ -422,7 +494,7 @@ const toVerdict = (ask: GuardAsk, why: string): GuardVerdict => ({ verdict: "ask
 const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); return one.length > 20 ? `${one.slice(0, 20)}…` : one; };
 /** 되돌리기 어려운 버튼 → approve 카드 */
 function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, what?: string, observation?: Observation): GuardAsk {
-  const tier = approvedPressTier(el, reason, url) === "press" && (!observation || screenSafe(observation, el).ok) ? "press" : "hand", label = what ?? (el?.label.trim() ? short(el.label) : "");
+  const tier = approvedPressTier(el, reason, url, observation?.heads) === "press" && (!observation || screenSafe(observation, el).ok) ? "press" : "hand", label = what ?? (el?.label.trim() ? short(el.label) : "");
   const name = label ? `'${label}' 버튼` : "이 버튼";
   return { kind: "approve", reason, label, tier, verb: verbForButton(what ?? el?.label ?? "", reason), message: tier === "press" ? `${name}을 누르려고 해요. 눌러도 될까요?` : `${name}을 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.` };
 }
@@ -454,7 +526,7 @@ function irreversibleVerdict(el: ScreenElement | null, reason: HumanReason, ctx:
   const conn = ctx.connectionModes ? connectionModeAt(ctx.connectionModes, url, buttonKind(el, reason)) : null;
   if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
   // 카드 없이 누르는 것은 '보내기' 꼴 + 안전한 명사뿐인 버튼(pressTier)이 비밀 칸 · 금액이 없는 화면(screenSafe)에 있을 때만
-  const auto = Boolean(el) && pressTier(el, reason, url) === "press" && screenSafe(ctx.observation, el).ok;
+  const auto = Boolean(el) && pressTier(el, reason, url, ctx.observation.heads) === "press" && screenSafe(ctx.observation, el).ok;
   if (conn) return auto && conn.mode === "auto" ? { verdict: "allow" } : toVerdict(approveAsk(el, reason, url, undefined, ctx.observation), why);
   if (auto && !mustAsk(normalizeAutonomy(ctx.autonomy), buttonKind(el, reason))) return { verdict: "allow" };
   return toVerdict(approveAsk(el, reason, url, undefined, ctx.observation), why);
@@ -462,10 +534,26 @@ function irreversibleVerdict(el: ScreenElement | null, reason: HumanReason, ctx:
 
 const focusedOf = (observation: Observation) => (observation.focused === null || observation.focused === undefined ? null : observation.elements?.[observation.focused] ?? null);
 
-/** 누르기 관문 — 마우스 누르기와 버튼 · 링크에서 누르는 Enter/Space 가 함께 지난다 */
-function pressRules(el: ScreenElement, ctx: GuardContext, marked: HumanReason | undefined, loginHere: boolean): GuardVerdict {
+/** 체크 칸 · 동그라미를 바꾸는 걸음 — 엔진은 스스로 켜지(끄지) 않는다. 늘 카드로 묻고, 손님이 카드에서 승인한 그 칸 하나만(동의 칸이면 동의 카드) */
+function choiceAsk(el: ScreenElement, step: string): GuardAsk {
+  const label = short(el.label || el.name || "");
+  const consent = consentBox(el);
+  const message = consent ? `${label ? `'${label}'에` : "여기에"} 동의할까요? 동의하면 그 칸 하나만 켤게요.` : `${label ? `'${label}'` : "이 칸"}을(를) ${el.checked ? "끌" : "켤"}까요? 그 칸 하나만 바꿀게요.`;
+  return { kind: "approve", reason: "confirm", label, tier: "press", message, verb: consent ? verbForButton("동의") : verbForStep("fill"), autonomy: { kind: consent ? "consent" : "fill", step } };
+}
+/** 진짜 링크(nav)를 누르는 걸음 — 다른 화면을 여는 것뿐이어도 그냥 누르지 않는다. '눌러 볼까요?' 카드(승인하면 엔진이 그 링크 하나) */
+function navAsk(el: ScreenElement, step: string): GuardAsk {
+  const label = short(el.label);
+  return { kind: "approve", reason: "confirm", label, tier: "press", message: `${label ? `'${label}'을(를)` : "이것을"} 눌러 볼까요?`, verb: verbForStep("press"), autonomy: { kind: "look", step } };
+}
+const isChoice = (el: ScreenElement | null | undefined) => Boolean(el && el.kind === "input" && CHOICE_INPUT.test(el.inputType ?? ""));
+
+/** 누르기 관문 — 마우스 누르기와 버튼 · 링크에서 누르는 Enter/Space 가 함께 지난다. step: 이 걸음의 이름(stepKey — 손님이 카드에서 승인한 걸음인지) */
+function pressRules(el: ScreenElement, ctx: GuardContext, marked: HumanReason | undefined, loginHere: boolean, step: string): GuardVerdict {
   const url = ctx.observation.url;
-  if (ctx.declined?.has(elementKey(el))) return { verdict: "block", why: "손님이 하지 않기로 한 버튼이에요" };
+  if (ctx.declined?.has(elementKey(el)) || ctx.declined?.has(step)) return { verdict: "block", why: "손님이 하지 않기로 한 버튼이에요" };
+  // 체크 칸 · 동그라미 — 기본은 막는다(엔진이 스스로 켜지 않는다). 손님이 카드에서 승인한 그 걸음만
+  if (isChoice(el) && !sensitiveField(el)) return ctx.approved === step ? { verdict: "allow" } : toVerdict(choiceAsk(el, step), "체크 칸은 손님이 카드에서 승인한 것만 켜요");
   if (marked) {
     const own = irreversibleButton(el);
     // 비밀 칸 · 로그인 버튼 · 두뇌가 결제라고 한 것은 승인 카드(결제는 hand)
@@ -477,8 +565,12 @@ function pressRules(el: ScreenElement, ctx: GuardContext, marked: HumanReason | 
   if (secret && !(secret === "login" && loginHere)) return toVerdict(fieldAsk(el, secret), "에이전트가 입력하지 않는 칸이에요");
   const reason = clickReason(el);
   if (reason === "login" && !ctx.pouredLogin) return toVerdict({ kind: "login", reason: "login", message: ASK_MESSAGE.login }, "로그인은 손님이 해요");
+  // 진짜 링크(다른 화면 열기 — 결제 · 제출 · 탈퇴 · 예약 같은 버튼 글이 아님 · 글이 섞이거나 잘리지 않음)는 '볼까요' 카드 — 승인하면 엔진이 그 링크 하나. 아니면 아래 승인 카드
+  // 본인확인 단계가 고른 그 길(ctx.identityPath)만 '인증' 낱말이 있어도 — 결제 · 가입 같은 버튼 모양이 아닐 때
+  const lookOnly = !dangerText(el) || (ctx.identityPath === elementKey(el) && !irreversibleButton(el) && !oddText(el));
+  if (reason === "submit" && !marked && el.nav && !el.submit && !el.inForm && lookOnly) return ctx.approved === step ? { verdict: "allow" } : toVerdict(navAsk(el, step), "다른 화면을 여는 링크도 손님에게 먼저 물어요");
   if (reason && reason !== "login") return irreversibleVerdict(el, reason, ctx, "안전한 글이 아닌 버튼은 손님에게 먼저 물어요");
-  // 칸 · 안전한 글 · 보통 링크 — 단계 검사(checkAction)가 이어서 본다(동의 칸은 거기서 묻는다)
+  // 칸 · 안전한 글 · 읽기만 하는 글 — 단계 검사(checkAction)가 이어서 본다
   return { verdict: "allow" };
 }
 
@@ -499,13 +591,15 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
       const el = elementAt(observation.elements, action.x, action.y);
       // 읽은 화면에 없는 자리 — 무엇을 누르는지 모르면 누르지 않고 묻는다(승인해도 손님이)
       if (!el) return toVerdict(approveAsk(null, action.irreversible ?? "submit", observation.url), "무엇을 누르는지 알 수 없어요");
-      return pressRules(el, ctx, action.irreversible, loginHere);
+      return pressRules(el, ctx, action.irreversible, loginHere, stepKey(action, observation));
     }
     case "type": {
       const secret = sensitiveField(focused);
       if (focused && secret) return toVerdict(fieldAsk(focused, secret), "에이전트가 입력하지 않는 칸이에요");
       if (!focused || !["input", "textarea"].includes(focused.kind)) return { verdict: "block", why: "어느 칸에 넣는지 알 수 없어요" };
       if (looksLikeSecret(action.text)) return { verdict: "block", why: "개인 식별 번호처럼 생긴 글은 넣지 않아요" };
+      // 조작 글자(줄바꿈 · 탭 · \r)는 넣지 않는다 — 글 끝의 줄바꿈은 Enter 라서 신청서를 보낸다(Enter 는 key 걸음으로 따로 — 관문을 지난다). 긴 글 칸의 줄바꿈 \n 만 된다
+      if (/[\u0000-\u0009\u000b-\u001f\u007f]/.test(action.text) || (action.text.includes("\n") && focused.kind !== "textarea")) return { verdict: "block", why: "줄바꿈 · 탭 같은 조작 글자는 넣지 않아요. Enter 는 따로 눌러요" };
       const isFact = allowedTexts.includes(action.text);
       // 손님 정보는 과제의 사이트에만 — 페이지가 시켜서 간 다른 사이트에는 넣지 않는다
       if (!onTask && (isFact || typing === "facts" || carriesPrivate(action.text, ctx.privateTexts ?? allowedTexts))) return { verdict: "block", why: "이 일과 상관없는 사이트에는 손님 정보를 넣지 않아요" };
@@ -553,8 +647,9 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
         const secret = sensitiveField(focused);
         if (secret) return toVerdict(fieldAsk(focused, secret), "에이전트가 입력하지 않는 칸이에요");
         // 버튼 · 링크 · 손가락 커서 요소에서 누르는 Enter · Space = 그것을 누르는 것 — 마우스로 누르기와 같은 관문
-        if (!isField(focused)) return pressRules(focused, ctx, undefined, loginHere);
-        // 체크 칸 · 동그라미의 Space = 켜기(동의 칸이면 단계 검사가 묻는다) · 글 칸의 Space = 글자 하나 · 긴 글 칸의 Enter = 줄바꿈
+        if (!isField(focused)) return pressRules(focused, ctx, undefined, loginHere, stepKey(action, observation));
+        // 체크 칸 · 동그라미의 Space = 켜기 — 마우스로 누르기와 같은 관문(늘 카드). 글 칸의 Space = 글자 하나 · 긴 글 칸의 Enter = 줄바꿈
+        if (space && isChoice(focused)) return pressRules(focused, ctx, undefined, loginHere, stepKey(action, observation));
         if (space || focused.kind === "textarea") return { verdict: "allow" };
         // 글 칸 · 고르는 칸의 Enter 는 신청서를 보낸다(크롬에서 확인) — 찾는 칸 하나뿐인 신청서에서만 그냥(다른 칸 · 숨은 칸이 있으면 묻는다)
         const search = focused.inputType === "search" || SEARCH_FIELD.test(`${focused.label} ${focused.name ?? ""}`);

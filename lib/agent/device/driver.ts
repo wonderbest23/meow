@@ -143,8 +143,8 @@ export class DeviceBrowserDriver implements BrowserDriver {
   async url() { return (await this.where()).url; }
   async title() { return (await this.where()).title; }
   async read(): Promise<ScreenRead> {
-    const { text, elements, focused } = cleanDeviceRead(await this.call("read"));
-    return { text, elements, focused };
+    const { text, elements, focused, heads, scan, scanCut } = cleanDeviceRead(await this.call("read"));
+    return { text, elements, focused, ...(heads ? { heads } : {}), ...(scan !== undefined ? { scan } : {}), ...(scanCut ? { scanCut } : {}) };
   }
   /** 손님은 기기 화면을 직접 만진다 — 넘겨받기 입력 통로를 쓰지 않는다 */
   async human(input: HumanInput): Promise<void> { void input; }

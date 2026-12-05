@@ -92,7 +92,8 @@ async function main() {
     const cleanPress = clean.elements.find((el) => el.label === "제출하기")!;
     const pairs = approvalPairs(clean.elements);
     assert.deepEqual(pairs, [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }]);
-    assert.equal(approvedPressGate({ el: cleanPress, reason: "submit", url: "https://shop.example/", elements: clean.elements, text: clean.text, print: cleanPrint, pairs }).ok, true, `진짜 크롬 — 안전한 신청서는 관문을 지난다 (${cleanPrint})`);
+    const cleanGate = approvedPressGate({ el: cleanPress, reason: "submit", url: "https://shop.example/", elements: clean.elements, text: clean.text, print: cleanPrint, pairs });
+    assert.equal(cleanGate.ok, true, `진짜 크롬 — 안전한 신청서는 관문을 지난다 (${cleanPrint} · ${cleanGate.why} · ${JSON.stringify(cleanPress)})`);
     assert.equal(cleanPress.formFields, 2, "신청서 칸 수(버튼 빼고)");
     // 다른 글(aria-label 'Pay now') — 읽기가 texts 로 주고 관문이 막는다
     const payLike = read.elements.find((el) => el.label === "제출" && el.kind === "button")!;

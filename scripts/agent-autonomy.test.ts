@@ -63,13 +63,14 @@ function kindOf(action: AgentAction, obs: Observation): ActionKind | null {
 }
 
 /** 표의 한 칸 — 그 행동을 만드는 걸음. before: 묻지 않는 준비 걸음(글 칸 고르기) · did: 엔진이 했는지 가짜 웹 기록으로 */
-type Case = { kind: ActionKind; name: string; before?: (web: FakeWeb) => AgentAction[]; step: (web: FakeWeb) => AgentAction; did: (web: FakeWeb) => boolean };
+type Case = { kind: ActionKind; name: string; always?: true; before?: (web: FakeWeb) => AgentAction[]; step: (web: FakeWeb) => AgentAction; did: (web: FakeWeb) => boolean };
 const clicked = (label: string) => (web: FakeWeb) => web.agent("click").some((item) => item.label === label);
 const CASES: Case[] = [
   { kind: "look", name: "다른 사이트 열기", step: () => ({ kind: "navigate", url: OTHER }), did: (web) => web.agent("goto").some((item) => item.text === OTHER) },
   { kind: "look", name: "링크 누르기", step: (web) => click(web, "자세히 보기"), did: clicked("자세히 보기") },
   { kind: "fill", name: "칸에 글 넣기", before: (web) => [click(web, "검색어")], step: () => ({ kind: "type", text: "영업시간" }), did: (web) => web.agent("type").some((item) => item.text === "영업시간") },
-  { kind: "fill", name: "체크 칸 켜기", step: (web) => click(web, "알림 받기"), did: clicked("알림 받기") },
+  // 체크 칸은 단계와 상관없이 늘 묻는다(guard choiceAsk — 엔진이 스스로 켜지 않는다 · 승인한 그 칸 하나만)
+  { kind: "fill", name: "체크 칸 켜기", always: true, step: (web) => click(web, "알림 받기"), did: clicked("알림 받기") },
   { kind: "send", name: "보내기", step: (web) => click(web, "보내기"), did: clicked("보내기") },
   { kind: "book", name: "예약하기", step: (web) => click(web, "예약하기"), did: clicked("예약하기") },
   { kind: "delete", name: "삭제", step: (web) => click(web, "삭제"), did: clicked("삭제") },
@@ -104,7 +105,7 @@ async function main() {
     for (const level of LEVELS) for (const item of CASES) {
       const web = webAt();
       const state = view(await run(web, steps([...(item.before?.(web) ?? []), item.step(web), done]), level).start());
-      const want = mustAsk(level, item.kind), where = `${level} · ${item.name}(${item.kind})`;
+      const want = item.always === true || mustAsk(level, item.kind), where = `${level} · ${item.name}(${item.kind})`;
       const asked = state.status === "needs_human";
       assert.equal(asked, want, `${where}: 물어야 ${want ? "한다" : "하지 않는다"} (상태 ${state.status} ${state.ended ?? ""})`);
       if (asked) {

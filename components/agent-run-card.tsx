@@ -80,7 +80,8 @@ const SMALL_SCREEN = 200;
  */
 export type AgentRunLayout = "popup" | "inline";
 /** 진행 중 한 줄 — 부르는 쪽이 대화 머리줄(이름 아래)에 놓는다. open 은 [화면 보기](이 카드를 대화 안에서 펼친다). null 이면 지운다 */
-export type AgentRunLine = { text: string; open(): void } | null;
+/** asking: 사람의 답을 기다리는 카드가 대화에 나와 있다(글 없음) — 대화가 '승인 뒤 점 셋 · 생각 중…'을 거둔다 */
+export type AgentRunLine = { text: string; open(): void; asking?: true } | null;
 /** (채팅 안) 답이 받아진 승인 카드 — 부르는 쪽이 대화 기록에 남긴다. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
 /** self: 승인하면 엔진이 그 버튼을 직접 누른다(화면을 넘기지 않는다) — 대화가 승인 뒤 'AI 한 줄 + 점 셋'을 보일지 정한다(명세 10 §12-25) */
 export type AgentApproved = ApprovalView & { chosen: ApprovalChoice; self?: boolean };
@@ -520,13 +521,15 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const deviceRunNow = useRef(false);
   useEffect(() => { deviceRunNow.current = deviceRun; }, [deviceRun]);
   const lifted = inline && Boolean(onLine) && !expanded && !gone && (!state || status === "running");
+  // 다음 카드가 손님 답을 기다린다 — 앞 카드를 승인한 뒤의 점 셋이 남지 않게 알린다
+  const asking = inline && Boolean(onLine) && !gone && Boolean(request) && handed !== request?.id;
   // 위로 올리는 한 줄 = 실측 다섯 가지 글만(lib/agent/status-words.ts) — 시작 전 · 상태 글이 없는 동안은 '생각 중…'(마지막 걸음 글 · 연결 안내 글은 카드 안에만)
   const liftedText = !state ? STATUS_WORDS.thinking : state.activity?.label ?? STATUS_WORDS.thinking;
   useEffect(() => {
     const send = notify.current.onLine;
     if (!send) return;
-    send(lifted ? { text: liftedText, open: () => { if (deviceRunNow.current) { setDeviceOpen(true); return; } setPeek(true); window.setTimeout(() => section.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60); } } : null);
-  }, [lifted, liftedText]);
+    send(lifted ? { text: liftedText, open: () => { if (deviceRunNow.current) { setDeviceOpen(true); return; } setPeek(true); window.setTimeout(() => section.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60); } } : asking ? { text: "", asking: true, open: () => {} } : null);
+  }, [lifted, liftedText, asking]);
   useEffect(() => () => notify.current.onLine?.(null), []);
   const resultBlock = state && status === "done" ? <>
     {state.result?.value && <dl className={styles.result}><dt>{state.result.label ?? "결과"}</dt><dd>{state.result.value}</dd></dl>}

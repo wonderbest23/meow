@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { APPROVAL_DECLINE, approvalPairs, approvalSaid, approvalSite, approvalStatusPair, cleanApprovalEmoji, cleanApprovalPairs, secretValue, verbForButton } from "../lib/agent/run/approval";
+import { APPROVAL_CHECKED, APPROVAL_DECLINE, approvalPairs, approvalSaid, approvalSite, approvalStatusPair, cleanApprovalEmoji, cleanApprovalPairs, secretValue, verbForButton } from "../lib/agent/run/approval";
 import { cleanRequest, RequestBook } from "../lib/agent/run/requests";
 import { AgentRun } from "../lib/agent/run/runner";
 import type { AgentAction, Brain, ScreenElement } from "../lib/agent/run/types";
@@ -37,6 +37,41 @@ async function rule(name: string, body: () => Promise<void> | void) {
   catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
 }
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const STATUS_NAME = approvalStatusPair("제출").name;
+/** #RRGGBB → 크롬이 돌려주는 rgb(r, g, b) */
+const rgbOf = (hex: string) => { const n = parseInt(hex.replace("#", ""), 16); return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`; };
+let talkStyleCache: Promise<{ gap: string; dotsHeight: string; code: { background: string; radius: string; lineHeight: string; padX: string; fontSize: string; fontFamily: string } }> | null = null;
+/** 대화 화면 CSS(talk.module.css)를 진짜 크롬에 얹고 Talk.tsx 와 같은 모양의 줄을 그려 계산된 값을 읽는다 — CSS 글이 아니라 그려진 값 */
+function talkStyles() {
+  talkStyleCache ??= (async () => {
+    const { existsSync } = await import("node:fs");
+    const { default: puppeteer } = await import("puppeteer-core");
+    const { CHROME_PATH } = await import("./agent-runner/local-chrome-driver");
+    if (!existsSync(CHROME_PATH)) throw new Error(`크롬이 없어요(CHROME_PATH=${CHROME_PATH}) — PR 검사의 ubuntu 에는 있어야 한다`);
+    const browser = await puppeteer.launch({ executablePath: CHROME_PATH, headless: true, args: ["--no-sandbox", "--no-first-run", "--disable-gpu"] });
+    try {
+      const page = await browser.newPage();
+      await page.setContent(`<!doctype html><html><head><style>${read("app/plan/talk/talk.module.css")}</style></head><body><div class="lines"><div class="turn" data-side="ai"><p class="ai">접수 번호: <code>A-1234</code></p></div><div class="turn" data-side="ai" data-typing="" data-talk-after-yes-turn=""><p class="typing" data-talk-typing="" data-talk-after-yes=""><i></i><i></i><i></i></p></div></div></body></html>`);
+      return await page.evaluate(`(() => {
+        const cs = (sel) => getComputedStyle(document.querySelector(sel));
+        const code = cs(".ai code");
+        return { gap: cs("[data-talk-after-yes-turn]").marginTop, dotsHeight: cs(".typing[data-talk-after-yes]").height, code: { background: code.backgroundColor, radius: code.borderRadius, lineHeight: code.lineHeight, padX: code.paddingLeft === code.paddingRight ? code.paddingLeft : "다름", fontSize: code.fontSize, fontFamily: code.fontFamily } };
+      })()`) as Awaited<NonNullable<typeof talkStyleCache>>;
+    } finally { await browser.close(); }
+  })();
+  return talkStyleCache;
+}
+/** 승인 카드를 서버 그리기(renderToStaticMarkup)로 그려 보이는 글만 — CSS 모듈은 클래스 이름 그대로 */
+async function renderCard() {
+  const { createRequire } = await import("node:module");
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const load = createRequire(import.meta.url);
+  const names = Object.fromEntries([...read("components/agent-approval-card.module.css").matchAll(/\.([a-zA-Z][\w-]*)/g)].map((match) => [match[1], match[1]]));
+  load.extensions[".css"] = (module) => { (module as { exports: unknown }).exports = names; };
+  const { AgentApprovalCard } = await import("../components/agent-approval-card");
+  return (chosen: "approve" | "decline" | null) => renderToStaticMarkup(createElement(AgentApprovalCard, { view: { title: "예약 신청", pairs: [{ name: "예약자", value: "테스트 손님" }], verb: "제출", question: "제출할까요?" }, chosen })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
 /** 주석을 뺀 코드 — 설명 글에 쓴 낱말로 규칙이 속지 않게 */
 const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/^\s*\/\/.*$/gm, "");
 /** CSS 한 규칙의 몸통(선택자가 정확히 같은 첫 규칙) */
@@ -155,7 +190,7 @@ async function main() {
     assert.deepEqual(state.request?.options?.map((item) => item.label), ["제출", "취소"], "단추 글 [제출, 취소]");
     assert.equal(state.request?.verb, "제출");
     assert.equal(state.request?.site, "shop.example/form", "사이트 주소 한 줄 — 물음표 · # 뒤(손님 정보가 섞일 수 있다)는 버린다");
-    assert.deepEqual(state.request?.pairs, [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }], "이름–값은 채워진 보통 칸만");
+    assert.deepEqual(state.request?.pairs, [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }, { name: "연락처", value: "010-****-****" }], "이름–값은 채워진 보통 칸 — 전화는 칸이 있다는 것만(숫자는 가림)");
     assertNoSecrets(state, SECRET_VALUES, "작업 상태 어디에도 민감한 값이 없다");
   });
 
@@ -221,7 +256,9 @@ async function main() {
       el("주민등록번호", "900101-1234567"), el("생년월일", "1990-01-01"), el("연락처", "010-0000-0000", { inputType: "tel" }), el("메모", "4111111111111111"),
       el("코드", "Abc123!@#x"), el("이름", "홍길동", { autocomplete: "cc-name" }), el("숨은 칸", "abc", { inputType: "hidden" }), el("보안문자", "x7k2q"), el("요청 사항", "창가 자리"), el("인원", "2명"),
     ]);
-    assert.deepEqual(pairs, [{ name: "예약자", value: "테스트 손님" }, { name: "요청 사항", value: "창가 자리" }, { name: "인원", value: "2명" }], JSON.stringify(pairs));
+    // 전화 칸은 숨기지 않고 가린다 — 카드가 채운 칸을 숨기면 엔진은 누르지 않으므로(관문 (d)) 칸이 있다는 것만 보이고 손님 번호의 숫자는 나오지 않는다
+    assert.deepEqual(pairs, [{ name: "예약자", value: "테스트 손님" }, { name: "연락처", value: "010-****-****" }, { name: "요청 사항", value: "창가 자리" }, { name: "인원", value: "2명" }], JSON.stringify(pairs));
+    assertNoSecrets(pairs, ["010-0000-0000", "01000000000"], "번호 숫자는 카드에 없다");
     for (const value of ["123456", "4111 1111 1111 1111", "900101-1234567", "1990-01-01", "010-0000-0000", "Secret-pass1!"]) assert.ok(secretValue(value), `민감한 값: ${value}`);
     for (const value of ["테스트 손님", "2명", "창가 자리", "오후 3시"]) assert.ok(!secretValue(value), `보통 값: ${value}`);
     // 작업 서버가 걸러 보냈어도 — 오늘창업 서버(cleanRequest) · 화면(부품) · 이 기기 기록(4번)이 다시 거른다
@@ -290,15 +327,30 @@ async function main() {
     assert.match(body, /approvalAck\(card\.verb\)/); assert.ok(!/queue\.current|pump\(|send\(/.test(body), "AI 를 부르지 않는다");
     // 점 셋은 AI 한 줄과 다른 덩어리 — 같은 쪽이어도 실측 간격(표 dots.gapFromAck)
     assert.match(talk, /<div key=\{`\$\{message\.id\}-after-yes`\} className=\{styles\.turn\} data-side="ai" data-typing="" data-talk-after-yes-turn="">/, "점 셋은 따로 된 AI 쪽 덩어리");
-    assert.ok(read("app/plan/talk/talk.module.css").includes(`.lines > [data-side="ai"] + [data-typing] { margin-top: ${M.dots.gapFromAck}px; }`), "AI 한 줄 → 점 셋 간격");
+    assert.equal((await talkStyles()).gap, `${M.dots.gapFromAck}px`, "AI 한 줄 → 점 셋 간격(진짜 크롬에서 그린 값)");
     assert.match(talk, /afterYes \? STATUS_WORDS\.thinking/); assert.equal(STATUS_THINKING, M.dots.status, "그동안 머리줄 글");
     // 참고 앱은 답해도 카드의 줄이 바뀌지 않는다 — 12-25 는 처음부터 '상태' 줄이 없고(표 answeredCard.statusPair), 12-9 는 답하기 전 · 뒤 모두 있다
     assert.equal(M.answeredCard.statusPair, false);
     assert.equal(mv("doc10/12-9/pairs.statusPairAfterDecline"), "있음");
     // 승인한 카드 = 12-25(registry pairs.statusPair '없음') — '상태' 줄을 뺀다 · 거절한 카드 = 12-9-b(statusPairAfterDecline '있음') — 남긴다
-    assert.match(cardCode, /const rows = chosen === "approve" \? pairs : \[\.\.\.pairs, approvalStatusPair\(view\.verb\)\];/, "승인하면 '상태' 줄을 빼고 거절하면 남긴다");
+    // 글이 아니라 그려진 카드로 본다 — 답하기 전(12-25-a) · 승인한 뒤에는 '상태' 줄이 없고, 거절한 뒤(12-9-b)에만 있다
+    {
+      const shown = await renderCard();
+      for (const chosen of [null, "approve"] as const) assert.ok(!shown(chosen).includes(STATUS_NAME), `'상태' 줄 없음 — ${chosen ?? "답하기 전"}: ${shown(chosen)}`);
+      assert.ok(shown("decline").includes(STATUS_NAME), `거절하면 '상태' 줄이 남는다 — ${shown("decline")}`);
+    }
     // 결과 차례 — 값을 확인한 일은 AI 를 부르지 않고 코드가 만든 한 말풍선(direct). 대화 API 가 그 차례에는 모델 대신 빈 답을 쓴다
-    assert.match(read("app/api/talk/route.ts"), /report\?\.direct \? directModel :/, "확인한 결과는 AI 를 부르지 않는다(0원 · 지어낼 틈 없음)");
+    {
+      // 확인한 결과 차례는 진짜 모델을 만들지도 부르지도 않는다 — 빈 답(엔진이 report.say 를 그대로 낸다)
+      const { modelForTurn } = await import("../lib/talk/direct-model");
+      let made = 0;
+      const live = () => { made += 1; return (async () => { throw new Error("AI 를 불렀다"); }) as never; };
+      const direct = await modelForTurn({ direct: true }, live)({} as never);
+      assert.equal(made, 0, "확인한 결과는 AI 를 부르지 않는다(0원 · 지어낼 틈 없음)"); assert.equal(direct.text, ""); assert.deepEqual(direct.calls, []);
+      made = 0; modelForTurn({ direct: false }, live);
+      assert.equal(made, 1, "보통 차례는 진짜 모델"); made = 0; modelForTurn(null, live); assert.equal(made, 1, "결과 차례가 아니면 진짜 모델");
+      assert.match(read("app/api/talk/route.ts"), /model: modelForTurn\(report, \(\) => talkModelCall\(/, "대화 API 가 이 한 길로 모델을 고른다");
+    }
   });
 
   await rule("10) 결과 말풍선 — 실측 표 result · codeChip: 글 · 전체 주소 · 응답에서 읽은 'name: value' 칩(쉼표) · 확인 못 했으면 '그대로'라고 하지 않는다 · 빈 줄 둔 두 문단이 한 말풍선", async () => {
@@ -338,13 +390,19 @@ async function main() {
     assertNoSecrets(echoed.ended, SECRET_VALUES, "결과에 민감한 값이 없다");
     const blind = await approvedRun(safeWeb("문의 보내기"), "문의 보내기");
     assert.equal(blind.ended.result?.entered, undefined, "응답에 값이 없으면 지어내지 않는다"); assert.equal(blind.ended.result?.checked, false);
-    const service = read("lib/agent/remote/service.ts");
-    assert.match(service, /cleanApprovalPairs\(state\.result\.entered\)/); assert.match(service, /cleanResultUrl\(state\.result\.url\)/); assert.match(service, /state\.result\.checked === true/);
+    {
+      // 오늘창업 서버가 결과를 다시 거른다 — 작업 서버가 민감한 값 · 물음표 붙은 주소 · 표에 없는 동사 · 문자열 checked 를 보내도
+      const { cleanResultEcho } = await import("../lib/agent/remote/service");
+      const echo = cleanResultEcho({ result: { summary: "x", url: "https://a.example/done?phone=010", entered: [{ name: "who", value: "테스트 손님" }, { name: "인증번호", value: "123456" }, { name: "메모", value: "010-0000-0000" }], verb: "rm -rf", checked: "yes" as never } });
+      assert.deepEqual(echo, { entered: [{ name: "who", value: "테스트 손님" }] }, `다시 거른 결과 — ${JSON.stringify(echo)}`);
+      assert.deepEqual(cleanResultEcho({ result: { summary: "x", url: "https://httpbin.org/post", entered: [], verb: "제출", checked: true } }), { url: "https://httpbin.org/post", verb: "제출", checked: true });
+    }
     assert.equal(cleanResultUrl("https://httpbin.org/post"), "https://httpbin.org/post"); assert.equal(cleanResultUrl("https://a.example/x?phone=010"), undefined); assert.equal(cleanResultUrl("javascript:alert(1)"), undefined);
     // 화면 — 코드 칸(표 codeChip — 12-25-c 픽셀)
-    const C = M.codeChip, chip = lower(block(read("app/plan/talk/talk.module.css").replace(/\/\*[\s\S]*?\*\//g, ""), ".ai code"));
-    for (const want of [`background: ${lower(C.background)}`, `border-radius: ${C.radius}`, `line-height: ${C.height}px`, `padding: 0 ${C.padX}px`, `font-size: ${C.fontSize}px`]) assert.ok(chip.includes(want), `코드 칸 ${want} — ${chip}`);
-    assert.match(chip, new RegExp(`font-family:[^;]*${C.fontFamily}`));
+    // 진짜 크롬에서 그린 코드 칸의 계산된 모양(글이 아니라 화면 값)
+    const C = M.codeChip, chip = (await talkStyles()).code;
+    assert.deepEqual({ background: chip.background, radius: chip.radius, lineHeight: chip.lineHeight, padX: chip.padX, fontSize: chip.fontSize }, { background: rgbOf(C.background), radius: `${C.radius}px`, lineHeight: `${C.height}px`, padX: `${C.padX}px`, fontSize: `${C.fontSize}px` }, `코드 칸 — ${JSON.stringify(chip)}`);
+    assert.match(chip.fontFamily, new RegExp(C.fontFamily));
   });
 
   await rule("11) 사장님 결정(2026-12-05 '제출은 AI가 직접 눌러, 결제만 손님이') — 승인한 그 제출 · 그 값일 때만 엔진이 누른다, 돈 · 본인확인은 늘 손님 손으로", async () => {
@@ -410,7 +468,7 @@ async function main() {
     assert.ok(!/완료|그대로|확인됐|냈어요\./.test(unsure.say), `확인 못 하면 '완료'도 요약도 없다 — ${unsure.say}`);
     assert.equal(entry("doc10/12-25/result.unconfirmedFirst").unmeasured, true, "조심스러운 첫마디는 실측 없음");
     const css = read("app/plan/talk/talk.module.css");
-    assert.ok(css.includes(`.typing[data-talk-after-yes] { height: ${mv("doc10/12-25/dots.height")}px; }`), "승인 뒤 점 셋 높이");
+    assert.equal((await talkStyles()).dotsHeight, `${mv("doc10/12-25/dots.height")}px`, "승인 뒤 점 셋 높이(진짜 크롬에서 그린 값)");
     assert.equal(mv("doc10/12-25/thumbnail.afterTap"), "답한 뒤에도 그대로");
     assert.ok(!/blur\(/.test(cardCss) && !/thumb-blurred/.test(cardCode), "썸네일을 흐리게 하지 않는다");
   });
@@ -522,13 +580,18 @@ async function main() {
       ["카드 번호 칸", safeWeb("제출하기", SAFE_ECHO, { extra: [{ label: "카드 번호", kind: "input", inputType: "text", name: "cardno" }] })],
       ["인증번호 칸", safeWeb("제출하기", SAFE_ECHO, { extra: [{ label: "인증번호", kind: "input", inputType: "text", name: "code" }] })],
       ["합계 금액", safeWeb("제출하기", SAFE_ECHO, { text: "주문 확인\n합계 30,000원" })],
-      ["숨은 칸", safeWeb("제출하기", SAFE_ECHO, { hidden: { token: "abc" } })],
-      ["안 보인 체크 칸", safeWeb("제출하기", SAFE_ECHO, { extra: [{ label: "소식 받기", kind: "input", inputType: "checkbox", name: "news", checked: true }] })],
+      // 숨은 칸 — 보안 토큰 이름(csrf · _token …)이 아닌 것. 보안 토큰은 세지 않고 지문에만(scripts/press-gate-attacks.test.ts CSRF 줄)
+      ["숨은 칸", safeWeb("제출하기", SAFE_ECHO, { hidden: { price: "9000" } })],
       ["40자 넘는 값(카드에 잘려 보임)", safeWeb("제출하기", SAFE_ECHO, { who: "가".repeat(60) })],
     ];
     for (const [what, web] of broken) {
       const run = await approvedRun(web, "제출하기");
       assert.ok(!run.pressed, `승인해도 엔진이 누르지 않는다 — ${what}`); assert.ok(!run.paused.request?.self, `self 없음 — ${what}`); assert.ok(handed(run.ended), `화면을 넘긴다 — ${what}`);
+    }
+    // 켜진 체크 칸은 더 이상 카드에서 숨지 않는다 — '선택함' 줄로 보이고, 손님이 그 카드를 승인했으므로 (d)를 지난다. 이름 없는 체크 칸(카드에 못 쓰는 것)만 손님
+    {
+      const ticked = await approvedRun(safeWeb("제출하기", SAFE_ECHO, { extra: [{ label: "소식 받기", kind: "input", inputType: "checkbox", name: "news", checked: true }] }), "제출하기");
+      assert.ok(ticked.paused.request?.pairs?.some((pair) => pair.name === "소식 받기" && pair.value === APPROVAL_CHECKED), `켜진 체크 칸이 카드에 보인다 — ${JSON.stringify(ticked.paused.request?.pairs)}`);
     }
     // A1 · max_auto 송금 화면 — '보내기' 하나뿐이어도 금액 · 계좌가 있으면 카드 없이 누르지 않고, 승인해도 손님이
     const transfer = new FakeWeb({ [URL_]: { text: "송금\n받는 분 계좌로 보냅니다\n합계 50,000원", elements: [{ label: "받는 분 계좌", kind: "input", inputType: "text", name: "acct" }, { label: "보내기", to: `${URL_}sent` }] }, [`${URL_}sent`]: { text: "보냄" } });
@@ -566,7 +629,10 @@ async function main() {
     }
     // 안전한 글(찾기 · 검색 · 다음 페이지 · 닫기 · 메뉴 · 더보기 · 펼치기 · 뒤로)만 그냥 · 그 밖의 버튼은 기본으로 막는다(카드)
     for (const label of ["검색", "찾기", "다음 페이지", "닫기", "메뉴", "더보기", "펼치기", "뒤로", "Search", "Close", "Menu"]) assert.equal(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn(label)], null)).verdict, "allow", `안전한 글은 그냥 — '${label}'`);
-    for (const label of ["다음", "계속", "확인", "Go", "OK", "적용", "선택 완료"]) assert.notEqual(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn(label)], null, "max_auto")).verdict, "allow", `모르는 버튼은 기본으로 막는다 — '${label}'`);
+    for (const label of ["계속", "확인", "Go", "OK", "적용", "선택 완료"]) assert.notEqual(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn(label)], null, "max_auto")).verdict, "allow", `모르는 버튼은 기본으로 막는다 — '${label}'`);
+    // '다음'은 신청서 안이면 막고(다음 단계 = 보내기일 수 있다), 신청서 밖이면 읽기 글(쪽 넘기기) — 누른 뒤 신청한 것처럼 바뀌면 멈춘다(runner submitLike)
+    assert.notEqual(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn("다음", { inForm: true })], null, "max_auto")).verdict, "allow", "신청서 안 '다음'은 막는다");
+    assert.equal(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn("다음")], null, "max_auto")).verdict, "allow", "신청서 밖 '다음'은 읽기 글");
     // A3 · 키 — 입력 자리가 버튼 · 링크여도 알린다 · Enter/Space 는 그것을 누르는 것 · 입력 자리를 모르면 묻는다 · 찾는 칸 예외는 그 신청서에 다른 칸이 없을 때만
     for (const level of LEVELS) {
       for (const key of ["Enter", " "]) {
@@ -602,8 +668,20 @@ async function main() {
     assert.notEqual(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn("검색", { texts: ["후원하기"] })], null, "max_auto")).verdict, "allow", "보이는 글이 '검색'이어도 다른 글이 후원이면 막는다");
     assert.notEqual(checkAction({ kind: "click", x: 30, y: 30 }, ctxOf([btn("검색", { cut: true })], null, "max_auto")).verdict, "allow", "잘린 글은 그냥 누르지 않는다");
     // UI 5 · 시험 가게는 엔진에 맞춰 고치지 않는다 — 원래 '예약 문의 보내기'는 그대로, 엔진이 누를 수 있는 가게는 따로
-    const fakeSite = read("scripts/agent-runner/fake-site.ts");
-    assert.ok(fakeSite.includes(">예약 문의 보내기</button>") && fakeSite.includes(">문의 보내기</button>"), "원래 버튼과 따로 둔 안전한 버튼");
+    {
+      // 시험 가게를 실제로 띄워 받은 화면의 버튼 글로 본다
+      const { startFakeSite } = await import("./agent-runner/fake-site");
+      const site = await startFakeSite(0);
+      try {
+        const port = (site.server.address() as { port: number }).port;
+        // 신뢰성 시험은 전역 fetch 를 막아 둔다 — 내 컴퓨터 안 가게는 node:http 로 직접
+        const { get } = await import("node:http");
+        const page = (path: string) => new Promise<string>((resolve, reject) => { get(`http://127.0.0.1:${port}${path}`, (res) => { let body = ""; res.setEncoding("utf8"); res.on("data", (chunk: string) => { body += chunk; }); res.on("end", () => resolve(body)); }).on("error", reject); });
+        const buttons = async (path: string) => [...(await page(path)).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
+        assert.deepEqual(await buttons("/free/hongdae"), ["예약 문의 보내기"], "원래 홍대점 버튼 그대로(손님이 누른다)");
+        assert.deepEqual(await buttons("/free/inquiry"), ["문의 보내기"], "엔진이 누를 수 있는 가게는 따로");
+      } finally { await site.close(); }
+    }
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙 실패`); process.exit(1); }

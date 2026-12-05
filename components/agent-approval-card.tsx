@@ -35,10 +35,10 @@ export function AgentApprovalCard({ view, chosen: given = null, onAnswer, onDone
   const [sent, setSent] = useState<ApprovalChoice | null>(null);
   const [why, setWhy] = useState("");
   const chosen = given ?? sent;
-  // '상태 · ○○ 전 대기 중' 줄 — 답하기 전과 거절한 뒤에는 있다(12-9 · 12-9-b — registry doc10/12-9/pairs.statusText · statusPairAfterDecline).
-  // 승인한 뒤에는 뺀다(12-25 — registry doc10/12-25/pairs.statusPair '없음') — '대기 중'이 아니다
+  // '상태 · ○○ 전 대기 중' 줄 — 거절한 뒤에만 있다(12-9-b — registry doc10/12-9/pairs.statusText · statusPairAfterDecline '있음').
+  // 답하기 전(12-25-a)과 승인한 뒤(12-25-b)에는 없다 — registry doc10/12-25/pairs.statusPair '없음'
   const pairs = cleanApprovalPairs(view.pairs);
-  const rows = chosen === "approve" ? pairs : [...pairs, approvalStatusPair(view.verb)];
+  const rows = chosen === "decline" ? [...pairs, approvalStatusPair(view.verb)] : pairs;
 
   async function answer(choice: ApprovalChoice) {
     if (chosen || !onAnswer) return;

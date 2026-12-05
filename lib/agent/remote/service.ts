@@ -200,7 +200,7 @@ function publicState(json: Record<string, unknown>, runId: string, env?: Record<
 }
 
 /** 결과 말풍선이 되풀이할 것(명세 10 §12-25) — 끝난 화면 주소 · 승인한 이름–값 · 동사. 작업 서버가 걸러 보냈어도 다시 거른다(주소 모양 · 민감한 값 · 표에 있는 동사만) */
-function cleanResultEcho(state: { result: NonNullable<RunState["result"]> }): Pick<NonNullable<RunState["result"]>, "url" | "entered" | "verb" | "checked"> {
+export function cleanResultEcho(state: { result: NonNullable<RunState["result"]> }): Pick<NonNullable<RunState["result"]>, "url" | "entered" | "verb" | "checked"> {
   const url = cleanResultUrl(state.result.url), entered = cleanApprovalPairs(state.result.entered), verb = cleanApprovalVerb(state.result.verb);
   // checked: 엔진이 응답에서 되읽은 값이 승인한 값과 같았다 — true 일 때만 결과 말풍선이 '그대로 들어갔어요'라고 한다
   return { ...(url ? { url } : {}), ...(entered.length ? { entered } : {}), ...(verb ? { verb } : {}), ...(typeof state.result.checked === "boolean" ? { checked: state.result.checked === true } : {}) };

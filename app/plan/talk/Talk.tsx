@@ -550,7 +550,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
 
   /* 머리줄 이름 아래 상태 한 줄 — AI 차례의 한 줄이 먼저, 없으면 돌고 있는 일의 한 줄. 글만(점 · 단추 없음) · 실측 다섯 가지 글 그대로('…' 덧붙이지 않음) */
   // 작업 줄(workLine)은 답한 순간 비기도 해서 조건에 넣지 않는다 — 결과 차례 말이 오면 마지막 말이 바뀌어 끝난다
-  const afterYes = Boolean(ackId && messages.at(-1)?.id === ackId && !streaming);
+  // 다음 카드가 답을 기다리면(workLine.asking — 링크 '볼까요'를 승인한 뒤 제출 카드처럼) 점 셋 · '생각 중…'을 거둔다
+  const afterYes = Boolean(ackId && messages.at(-1)?.id === ackId && !streaming && !workLine?.asking);
   const statusText = activity || (afterYes ? STATUS_WORDS.thinking : workLine?.text) || "";
   const statusLine = statusText ? <small className={frame.status} role="status" data-tool-used={toolUsed ? "" : undefined} data-talk-activity="">{statusText}</small> : null;
 

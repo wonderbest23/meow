@@ -68,13 +68,27 @@ export type ScreenElement = {
   tab?: boolean;
   /** 이 요소가 속한 신청서의 칸 수(숨은 칸 포함 · 신청서가 없으면 0) — 찾는 칸 하나뿐인 신청서에서만 Enter 를 그냥 누른다 */
   formFields?: number;
+  /** 신청서 안이거나 신청서에 이어진 것 — 읽기만 하는 글(guard.ts readOnlyIntent)이어도 그냥 누르지 않는다 */
+  inForm?: boolean;
+  /** 신청서가 가는 곳의 경로(form action · 버튼 formaction) · 신청서의 제목 — 버튼 글이 '제출'뿐이어도 탈퇴 · 예약 화면이면 엔진이 누르지 않는다 */
+  formAt?: string;
+  formHead?: string;
+  /** 열린 shadow DOM 을 품었다 — 보이는 글을 다 믿을 수 없어 그냥 누르지 않는다 */
+  shadow?: boolean;
+  /** 이름표(label)거나 칸을 품었다 — 누르면 칸이 바뀐다 */
+  control?: boolean;
 };
 
 /** 드라이버가 읽은 화면 글자와 요소 */
-export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 입력이 들어갈 칸(elements 의 순번) */ focused: number | null };
+export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 입력이 들어갈 칸(elements 의 순번) */ focused: number | null } & ScreenScan;
+/**
+ * 안전 검사만 보는 것(두뇌에게 가지 않는다) — heads: 문서 제목 · h1 · h2 / scan: 화면의 모든 글(20만 자까지 — 두뇌가 보는 text 는 앞부분만) / scanCut: 그보다 길었다.
+ * 돈 · 위험한 낱말 검사는 scan 을 본다. scanCut 이거나 scan 이 없는데 text 가 꽉 찼으면(모름) 엔진은 누르지 않는다(guard.ts screenSafe)
+ */
+export type ScreenScan = { heads?: string[]; scan?: string; scanCut?: boolean };
 
 /** 두뇌가 보는 화면 */
-export type Observation = { url: string; title: string; screenshot?: Uint8Array; text?: string; elements?: ScreenElement[]; focused?: number | null };
+export type Observation = { url: string; title: string; screenshot?: Uint8Array; text?: string; elements?: ScreenElement[]; focused?: number | null } & ScreenScan;
 
 /** 금고 값의 어느 부분 — 아이디 · 비밀번호(칸에 입력) · 로그인 상태(쿠키 묶음을 브라우저에 되돌림) */
 /** totp: 사이트 2단계 키로 만든 6자리 코드(시드가 아니다 — lib/agent/vault-login/totp.ts). 이름은 금고 사용 기록의 칸 이름(username · password · totp)과 같다 */
@@ -116,6 +130,8 @@ export interface BrowserDriver {
   readAll?(): Promise<ScreenRead>;
   /** (있으면) 모든 칸의 지문 — 브라우저 안에서 값 전체 · 숨은 칸 · 화면 아래 칸 · 열린 shadow DOM · contenteditable · 신청서 주소까지 해시만 만든다(read-script.ts FORM_PRINT_SCRIPT — 일마다 소금). 값은 돌려주지 않는다. 없으면 엔진은 승인한 제출도 누르지 않는다 */
   formPrint?(salt: string): Promise<string>;
+  /** (있으면) 지금까지 맨 위 창이 GET 이 아닌 방법(신청서 POST)으로 옮겨 간 횟수 — 그냥 누른 것(읽기만 하는 글) 뒤에 제출처럼 바뀌었는지 엔진이 본다(runner.ts submitLike) */
+  navPosts?(): number;
   reveal?(handle: string): Promise<boolean>;
   /** (있으면) 손잡이가 가리키는 칸을 입력 자리로 삼기 — 다른 것에 가려져 누를 수 없는 칸에 쓴다(값은 넣지 않는다) */
   focus?(handle: string): Promise<boolean>;

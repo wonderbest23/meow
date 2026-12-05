@@ -8,6 +8,9 @@
  * MODE: "visible" 화면에 보이는 것만(기본) · "all" 화면 밖(옆 · 아래로 넘친 곳)에 있는 것까지 — 그런 것은 offscreen 표시와 손잡이(at: 차례 번호)가 붙는다 ·
  *       { act, at } 은 '차례 번호 at 인 것을 화면 안으로 데려오기(reveal)' 또는 '데려와서 입력 자리로 삼기(focus)' — 값을 넣거나 누르지 않는다
  */
+/** 두뇌가 보는 화면 글의 길이 · 안전 검사가 보는 글의 길이 */
+export const TEXT_CAP = 6000;
+export const SCAN_CAP = 200_000;
 export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus"; at: number }) => `(() => {
   const MODE = ${JSON.stringify(mode)};
   const vw = innerWidth, vh = innerHeight;
@@ -21,6 +24,12 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
       let near = "";
       const cell = el.closest("td");
       if (cell && cell.previousElementSibling) near = cell.previousElementSibling.innerText;
+      // 체크 칸 · 동그라미에 이름표가 없으면 옆 글(바로 다음 형제 · 감싼 문단)을 이름 후보로 — 승인 카드에 무엇을 켜는지 보이게
+      if (!own && !el.getAttribute("aria-label") && !by && (el.type === "checkbox" || el.type === "radio")) {
+        const next = el.nextElementSibling && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.nextElementSibling.tagName) ? el.nextElementSibling.innerText : "";
+        const box = el.parentElement && el.parentElement.querySelectorAll("input, select, textarea").length === 1 ? el.parentElement.innerText : "";
+        near = near || next || box;
+      }
       return clean(own || el.getAttribute("aria-label") || by || el.placeholder || el.title || near);
     }
     const img = el.querySelector && el.querySelector("img[alt]");
@@ -31,6 +40,18 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
   const sensitiveForm = form => {
     if (!forms.has(form)) forms.set(form, [...form.elements].some(f => f.type === "password" || /^(cc-|one-time-code|current-password|new-password)/.test(f.autocomplete || "") || SENSITIVE.test([f.name, f.id, f.placeholder, f.getAttribute && f.getAttribute("aria-label"), f.autocomplete, f.labels && f.labels[0] ? f.labels[0].innerText : ""].join(" "))));
     return forms.get(form);
+  };
+  const headOf = (form) => {
+    const inner = form.querySelector("legend, h1, h2, h3, h4");
+    if (inner) return clean(inner.innerText);
+    for (let n = form, i = 0; n && n !== document.body && i < 8; n = n.parentElement, i++) {
+      for (let p = n.previousElementSibling, j = 0; p && j < 12; p = p.previousElementSibling, j++) {
+        if (/^H[1-4]$/.test(p.tagName)) return clean(p.innerText);
+        const h = p.querySelectorAll ? p.querySelectorAll("h1, h2, h3, h4") : [];
+        if (h.length) return clean(h[h.length - 1].innerText);
+      }
+    }
+    return "";
   };
   const out = [];
   const nodes = new Set(document.querySelectorAll("a, button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=tab], [onclick]"));
@@ -50,8 +71,13 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
     if (cs.visibility === "hidden" || cs.display === "none" || +cs.opacity === 0 || el.disabled) continue;
     // 화면에 보이는 부분만 — 가운데를 누르면 늘 화면 안이다
     const cx = (Math.max(r.left, 0) + Math.min(r.right, vw)) / 2, cy = (Math.max(r.top, 0) + Math.min(r.bottom, vh)) / 2;
+    const over = (hit) => !!(hit && hit !== el && !el.contains(hit) && !hit.contains(el) && !(el.labels && [...el.labels].some(l => l.contains(hit))));
     const top = outside ? null : document.elementFromPoint(cx, cy);
-    const covered = !!(top && top !== el && !el.contains(top) && !top.contains(el) && !(el.labels && [...el.labels].some(l => l.contains(top))));
+    // 가운데 + 네 모서리(3px 안쪽) — 모서리는 위에 띄운 것(fixed · absolute · sticky)이 덮을 때만 가린 것으로 본다(줄바꿈된 글 링크 옆 글은 아니다)
+    const lifted = (hit) => { for (let n = hit, i = 0; n && n !== document.body && i < 4; n = n.parentElement, i++) if (/^(fixed|absolute|sticky)$/.test(getComputedStyle(n).position)) return true; return false; };
+    const L = Math.max(r.left, 0) + 3, R = Math.min(r.right, vw) - 3, T = Math.max(r.top, 0) + 3, B = Math.min(r.bottom, vh) - 3;
+    const corners = outside || R <= L || B <= T ? [] : [[L, T], [R, T], [L, B], [R, B]];
+    const covered = over(top) || corners.some(([x, y]) => { const hit = document.elementFromPoint(x, y); return over(hit) && lifted(hit); });
     // 다른 것에 가려진 것은 건너뛴다 — 'all' 에서는 화면 밖에 있는 것처럼 다룬다(데려오면 보일 수 있다)
     if (covered && MODE !== "all") continue;
     const tag = el.tagName;
@@ -69,22 +95,44 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
     if (MODE === "all") { item.at = at; if (outside || covered) item.offscreen = true; }
     // 신청서에 비밀번호 · 카드 · 계좌 · 인증번호 · 보안문자 · 금액 칸이 있다 — 그 신청서의 버튼은 엔진이 누르지 않는다(guard.ts screenSafe)
     if (el.form && sensitiveForm(el.form)) item.formSensitive = true;
+    // 신청서 안이거나 신청서에 이어진 것(form 속성) — 읽기만 하는 글(guard.ts readOnlyIntent)이어도 그냥 누르지 않는다
+    const form = el.form || (el.closest && el.closest("form"));
+    if (form) {
+      item.inForm = true;
+      // 신청서가 가는 곳(경로만)과 신청서의 제목 — 버튼 글이 '제출'뿐이어도 탈퇴 · 예약 화면이면 엔진이 누르지 않는다(guard.ts classifyPress)
+      const raw = (el.getAttribute && el.getAttribute("formaction")) || form.getAttribute("action") || "";
+      // 주소로 풀리지 않으면(about:blank 위 상대 주소) 적힌 글 그대로 — 그것도 없으면 '?'(모름 = 엔진은 누르지 않는다)
+      try { item.formAt = new URL(raw || location.href, location.href).pathname.slice(0, 120); } catch (e) { item.formAt = raw ? raw.split(/[?#]/)[0].slice(0, 120) : (location.protocol === "about:" ? "" : "?"); }
+      item.formHead = headOf(form);
+    }
     if (el.form) item.formFields = [...el.form.elements].filter(f => (f.tagName === "INPUT" && !["submit", "button", "image", "reset"].includes(f.type)) || f.tagName === "SELECT" || f.tagName === "TEXTAREA").length;
     else if (kind === "input" || kind === "select" || kind === "textarea") item.formFields = 0;
     // 보이는 이름 말고 다른 글(aria-label · title · value · alt · 안의 글) — 누르기 관문이 모두 본다. 80자를 넘으면 잘렸다(cut)
     if (kind !== "input" && kind !== "select" && kind !== "textarea") {
       const img = el.querySelector && el.querySelector("img[alt]");
-      const raws = [el.innerText, el.getAttribute("aria-label"), el.title, el.value, el.alt, img ? img.alt : ""].map(t => (t == null ? "" : String(t)).replace(/\s+/g, " ").trim()).filter(Boolean);
+      // 열린 shadow DOM 을 품은 것 — 보이는 글이 innerText 에 없다. 그 안 글도 모으고, 엔진은 이런 것을 그냥 누르지 않는다(shadow)
+      const hosts = [el, ...[...el.querySelectorAll("*")].slice(0, 200)].filter(n => n.shadowRoot);
+      if (hosts.length) item.shadow = true;
+      const raws = [el.innerText, el.getAttribute("aria-label"), el.title, el.value, el.alt, img ? img.alt : "", ...hosts.map(h => h.shadowRoot.textContent)].map(t => (t == null ? "" : String(t)).replace(/\s+/g, " ").trim()).filter(Boolean);
       if (raws.some(t => t.length > 80)) item.cut = true;
       const texts = [...new Set(raws.map(t => t.slice(0, 80)))].filter(t => t !== item.label).slice(0, 6);
       if (texts.length) item.texts = texts;
-      if (tag === "A" && /^https?:/i.test(el.href || "") && !el.getAttribute("onclick") && el.getAttribute("role") !== "button" && !el.hasAttribute("download")) item.nav = true;
+      // 진짜 다른 화면으로 가는 링크만 nav — href 가 '#' · 'javascript:' · 빈 글이 아니고 누르기 처리(onclick)가 없을 때. addEventListener 는 여기서 볼 수 없다 — 그래서 nav 도 그냥 누르는 표시가 아니다(guard.ts)
+      const href = (el.getAttribute("href") || "").trim();
+      if (tag === "A" && href && !/^(#|javascript:)/i.test(href) && /^https?:/i.test(el.href || "") && !el.getAttribute("onclick") && el.getAttribute("role") !== "button" && !el.hasAttribute("download")) item.nav = true;
+      // 이름표 · 체크 칸을 품은 것(이름표를 누르면 칸이 켜진다) — 읽기만 하는 글이어도 그냥 누르지 않는다
+      if (tag === "LABEL" || (el.querySelector && el.querySelector("input, select, textarea"))) item.control = true;
       if (el.getAttribute("role") === "tab") item.tab = true;
     }
     if (document.activeElement === el) item.focusedHere = true;
     out.push(item);
   }
-  return { text: (document.body ? document.body.innerText : "").replace(/[ \\t]+/g, " ").slice(0, 6000), elements: out.slice(0, 400) };
+  // 두뇌가 보는 글은 앞 6000자 — 돈 · 위험한 낱말 검사(guard.ts screenSafe)는 그 뒤(rest, 20만 자까지)도 본다. 그보다 길면 restCut — 엔진은 누르지 않는다
+  const all = (document.body ? document.body.innerText : "").replace(/[ \\t]+/g, " ");
+  const heads = [document.title, ...[...document.querySelectorAll("h1, h2")].slice(0, 6).map(h => h.innerText)].map(clean).filter(Boolean);
+  const read = { text: all.slice(0, ${TEXT_CAP}), elements: out.slice(0, 400), heads };
+  if (all.length > ${TEXT_CAP}) { read.rest = all.slice(${TEXT_CAP}, ${SCAN_CAP}); if (all.length > ${SCAN_CAP}) read.restCut = true; }
+  return read;
 })()`;
 
 /*
@@ -95,6 +143,8 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
  * 돌려주는 모양 "p2:<채운 칸 수>:<모든 칸 수>:<해시 16자>" — 채운 칸 수는 승인 카드가 숨긴 칸이 없는지(guard.ts approvedPressGate (d))에 쓴다.
  * 못 보는 것(솔직히): 다른 출처의 프레임은 드라이버가 틀마다 따로 돌리고 실패하면 "?" — 그러면 엔진은 누르지 않는다. 닫힌 shadow DOM 은 읽지 못한다.
  */
+/** 숨은 위조 방지 칸의 이름 — 이 이름의 hidden 칸만 채운 칸 수에서 뺀다(guard.ts approvedPressGate (d)) */
+export const CSRF_NAME = /^(_?csrf(_?token)?|_?xsrf(_?token)?|_?token|authenticity_token|csrfmiddlewaretoken|__requestverificationtoken)$/i;
 export const FORM_PRINT_SCRIPT = (salt: string) => `(() => {
   let a = 0x811c9dc5 >>> 0, b = 0x9e3779b9 >>> 0, total = 0, filled = 0;
   const eat = (text) => {
@@ -108,6 +158,7 @@ export const FORM_PRINT_SCRIPT = (salt: string) => `(() => {
   const str = (v) => (v == null ? "" : String(v));
   const attr = (el, name) => (el.getAttribute ? str(el.getAttribute(name)) : "");
   const field = (kind, el, value, on) => { total++; if (on) filled++; eat("\\u0001" + kind + "\\u0002" + str(el.type) + "\\u0002" + str(el.name) + "\\u0002" + str(el.id) + "\\u0002" + value + "\\u0002" + (on ? 1 : 0)); };
+  const TOKEN = ${CSRF_NAME.toString()};
   const roots = [document];
   for (let r = 0; r < roots.length && r < 200; r++) {
     for (const el of roots[r].querySelectorAll("*")) {
@@ -116,6 +167,8 @@ export const FORM_PRINT_SCRIPT = (salt: string) => `(() => {
       if (tag === "FORM") { eat("\\u0003form\\u0002" + str(el.action) + "\\u0002" + attr(el, "action") + "\\u0002" + attr(el, "method")); continue; }
       if (tag === "BUTTON" || (tag === "INPUT" && ["submit", "button", "image", "reset"].includes(type))) { eat("\\u0003act\\u0002" + attr(el, "formaction") + "\\u0002" + attr(el, "formmethod")); continue; }
       if (tag === "INPUT") {
+        // 숨은 위조 방지 표(csrf · token)는 값만 지문에 넣고 칸 수에는 세지 않는다 — 값이 바뀌면 지문이 달라진다(승인 뒤 바뀜 = 누르지 않음)
+        if (type === "hidden" && TOKEN.test(str(el.name))) { eat("\\u0005token\\u0002" + str(el.name) + "\\u0002" + str(el.value)); continue; }
         if (type === "checkbox" || type === "radio") field("input", el, str(el.value), !!el.checked);
         else { const v = str(el.value); field("input", el, v, v !== ""); }
       } else if (tag === "SELECT") {

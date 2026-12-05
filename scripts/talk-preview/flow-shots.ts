@@ -119,7 +119,18 @@ async function main() {
     // 2' — 되돌리기 어려운 버튼은 승인 카드
     // 엔진이 승인 뒤 직접 누르는 가게(가짜 가게 /free/inquiry — 비밀 칸 · 숨은 칸 · 금액 없음 · '문의 보내기'). 원래 홍대점 '예약 문의 보내기'는 예약이라 손님이 누른다
     await say(`${SHOP} 문의 남기기에서 문의 보내 줘`);
-    await request("approve"); await sleep(600); await end();
+    await request("approve");
+    // '문의 남기기'는 진짜 링크 — 먼저 '볼까요' 카드([누르기]). 승인하면 엔진이 그 링크 하나를 누르고, 신청서에서 제출 카드가 다음에 온다
+    const lastYes = () => page.evaluate(() => { const cards = document.querySelectorAll<HTMLElement>("[data-agent-approval]"); const card = cards[cards.length - 1]; return card && !card.hasAttribute("data-answered") ? card.querySelectorAll("button")[1]?.textContent ?? null : null; });
+    if ((await lastYes()) === "누르기") {
+      await shot("4-1-링크-볼까요");
+      await page.evaluate(() => { const all = document.querySelectorAll<HTMLElement>("[data-agent-approval] [data-agent-answer=approve]"); all[all.length - 1].click(); });
+      await until("링크 승인 뒤 제출 카드", async () => { const yes = await lastYes(); return yes !== null && yes !== "누르기"; }, 90_000);
+    }
+    await sleep(600); await end();
+    // 다음 카드가 답을 기다리는 동안 앞 카드의 '승인 뒤 점 셋' · '생각 중…'이 남지 않는다
+    assert.equal(await page.$("[data-talk-after-yes-turn]"), null, "답을 기다리는 카드 아래 점 셋이 남지 않는다");
+    assert.ok(!/생각 중/.test(await header()), `답을 기다리는 동안 머리줄이 '생각 중…'이 아니다 — ${await header()}`);
     // 승인 카드(참고 앱 실측 — scripts/approval-card.test.ts): 왼쪽 [취소] · 오른쪽 [동사] · 상태 알약 · [화면 보기] · 테두리 없음 · 질문은 카드 다음 말풍선 · 이름–값 · 사이트 주소 · 썸네일
     const look = await page.evaluate(() => {
       const card = [...document.querySelectorAll<HTMLElement>("[data-agent-approval]")].at(-1)!;
@@ -134,7 +145,7 @@ async function main() {
     assert.ok(!/답 기다리는 중|화면 보기/.test(look.text + look.header), `상태 알약 · [화면 보기] 없음 — ${look.text}`);
     assert.equal(look.border, "0px", "카드 테두리 없음");
     assert.match(look.question, /눌러도 될까요/, "질문은 카드 다음 말풍선");
-    assert.match(look.text, /예약자테스트 손님/, "이름–값"); assert.match(look.text, /상태보내기 전 대기 중/, "상태 줄");
+    assert.match(look.text, /예약자테스트 손님/, "이름–값"); assert.ok(!/상태보내기 전 대기 중/.test(look.text), `답하기 전에는 '상태' 줄이 없다(12-25-a) — ${look.text}`);
     assert.match(look.site, /\/free\/inquiry$/, `사이트 주소 한 줄 — ${look.site}`);
     assert.ok(look.thumb, "그 순간의 서버 화면 썸네일");
     assert.ok(look.noLeft && look.yes[0] === rgbOf("doc09/5-1/runButton.background") && look.yes[1] === rgbOf("doc09/5-1/runButton.color") && Number(look.yes[2]) >= 700 && look.no[0] === rgbOf("doc09/5-1/rejectButton.background") && look.no[1] === rgbOf("doc09/5-1/rejectButton.color") && Number(look.no[2]) === 400 && look.height === 44, JSON.stringify(look));
@@ -144,8 +155,10 @@ async function main() {
     // 명세 10 §12-25 — AI 한 줄 '네, 바로 보낼게요!' 아래 점 셋 · 머리줄 '생각 중…'(엔진이 직접 누르는 동안만 — 가짜 가게는 1초 안팎이라 누르자마자 잰다)
     const ackSeen = until("승인 뒤 AI 한 줄 + 점 셋", async () => {
       const got = await page.evaluate(() => {
-        const dots = document.querySelector("[data-talk-after-yes-turn]");
+        // 마지막 점 셋 — 앞의 링크 '볼까요' 카드를 승인했을 때의 한 줄('네, 바로 누를게요!')이 아니라 이번 제출 카드의 것
+        const all = document.querySelectorAll("[data-talk-after-yes-turn]"), dots = all[all.length - 1];
         const turn = dots?.previousElementSibling;
+        if (turn && /누를게요/.test(turn.textContent ?? "")) return null;
         if (!dots || !turn) return null;
         const [a, b] = [turn.getBoundingClientRect(), dots.getBoundingClientRect()];
         return { text: turn.querySelector("[data-talk-bubble]")?.textContent ?? "", status: document.querySelector("[data-talk-activity]")?.textContent ?? "", gap: Math.round((b.top - a.bottom) * 10) / 10 };
@@ -304,7 +317,8 @@ async function main() {
     let posts = 0;
     const count = (req: import("puppeteer-core").HTTPRequest) => { if (req.method() === "POST" && req.url().endsWith("/api/talk") && !(req.postData() ?? "").includes("\"report\"")) posts += 1; };
     page.on("request", count);
-    await page.goto(`${APP}/plan/talk?new=1&run=${runId}`, { waitUntil: "networkidle2" });
+    // 연 작업은 실시간 화면(WS) · 상태 묻기가 이어져 네트워크가 조용해지지 않는다 — 문서만 읽히면 다음 줄이 카드를 기다린다
+    await page.goto(`${APP}/plan/talk?new=1&run=${runId}`, { waitUntil: "domcontentloaded" });
     await until("연 작업 카드", () => page.$("[data-talk-open-run]"), 30_000);
     assert.ok(!new URL(page.url()).searchParams.has("run"), "주소에서 run 을 지웠다");
     await sleep(1500); await shot("12-알림링크로-작업열기");

@@ -214,7 +214,13 @@ async function main() {
     const seen: BrainInput[] = [];
     const brain = steps([{ kind: "navigate", url: SHOP }, () => ({ kind: "click", ...web.spot("검색어") }), { kind: "type", text: "영업시간" }, () => ({ kind: "click", ...web.spot("영업시간") }), (input) => ({ kind: "done", summary: `영업시간: ${input.observation.text}` })], seen);
     const run = make(web, brain);
-    const state = view(await run.start());
+    // '영업시간'은 진짜 링크 — 그냥 누르지 않고 '볼까요' 카드. 손님이 승인하면 엔진이 그 링크 하나를 누르고 이어 간다
+    const asked = await run.start();
+    assert.ok(asked.request?.kind === "approve" && /볼까요/.test(asked.request.message), `링크는 '볼까요' 카드 — ${asked.request?.message ?? asked.status}`);
+    assert.equal(web.agent("click").filter((item) => item.label === "영업시간").length, 0, "승인 전에는 누르지 않았다");
+    await run.answer!(asked.request!.id, { action: "approve" });
+    for (let tries = 0; tries < 50 && run.state.status === "running"; tries++) await new Promise((resolve) => setTimeout(resolve, 5));
+    const state = view(run.state);
     assert.equal(state.status, "done", state.ended ?? "");
     assert.match(state.result?.summary ?? "", /평일 10시/);
     assert.equal(state.goal, "가게 영업시간을 찾아 정리해 줘");
@@ -284,7 +290,13 @@ async function main() {
     assert.equal(started.status, 200, JSON.stringify(started.body));
     const runId = (started.body as { runId: string }).runId;
     let state: RunState & Extra = null as never;
-    for (let i = 0; i < 200; i++) { state = (await core.handle({ method: "GET", path: `/runs/${runId}`, headers: { "x-agent-key": key }, body: async () => null })).body as RunState & Extra; if (state.status !== "running") break; await new Promise((resolve) => setTimeout(resolve, 5)); }
+    // 링크의 '볼까요' 카드는 같은 답 길(POST /runs/:id/answer)로 승인한다
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 200; i++) { state = (await core.handle({ method: "GET", path: `/runs/${runId}`, headers: { "x-agent-key": key }, body: async () => null })).body as RunState & Extra; if (state.status !== "running") break; await new Promise((resolve) => setTimeout(resolve, 5)); }
+      if (state.request?.kind !== "approve") break;
+      const answered = await core.handle({ method: "POST", path: `/runs/${runId}/answer`, headers: { "x-agent-key": key }, body: async () => ({ requestId: state.request!.id, answer: { action: "approve" } }) });
+      assert.equal(answered.status, started.status, `답이 받아졌다 — ${JSON.stringify(answered.body)}`);
+    }
     assert.equal(state.status, "done", state.ended ?? "");
     assert.equal(state.goal, "가게 영업시간 찾아 줘");
     // 끝난 작업의 요청에 답하면 not_pending — 두 번 실행되지 않는다

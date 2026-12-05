@@ -3,7 +3,7 @@
  *   🎤   음성 스위치가 꺼진 계정(기본)에는 없다. 시험 표시(쿠키 syn_calls=1 — 합성 미리보기에서만 듣는다)를 단 운영자에게는
  *        참고 앱 실측 자리 · 크기(lib/talk/measured-voice.json): 누르는 자리 44×48 · 선 마이크 24 · 보내기 원 바로 왼쪽 5 · 이름 '받아쓰기'.
  *        누르면 받아쓰기(미리보기는 가짜 대본) — 듣는 동안 이름 '받아쓰기 중지', 말이 입력창에 들어가고 보내지는 않는다
- *   전화  번호와 함께 부탁하면 승인 카드 한 장(📞 · 번호 줄 · [취소] [걸기] · 상태 '걸기 전 대기 중') → [걸기] → 답한 승인 카드 + '걸어 주세요.'
+ *   전화  번호와 함께 부탁하면 승인 카드 한 장(📞 · 번호 줄 · [취소] [걸기] · 답하기 전에는 '상태' 줄 없음 — 12-25-a) → [걸기] → 답한 승인 카드 + '걸어 주세요.'
  *        → 대화 안에는 아무것도 없이 머리줄 상태 한 줄(명령 실행 중 — 실측 다섯 가지) → 끝나면 결과 AI 말풍선 하나(가짜 전화 업체 — 아무 데도 걸지 않는다)
  *   375 · 412 넘침 없음 · 입력칸 대비(check)
  */
@@ -44,9 +44,10 @@ export async function voicePhoneRule({ page, BASE, width, check, violations, sle
     const card = await page.evaluate(`(() => { const c = document.querySelector("[data-talk-card=call] [data-agent-approval]"); if (!c) return null; return { site: c.querySelector("[data-agent-approval-site]")?.innerText.trim() ?? "", pairs: [...c.querySelectorAll("[data-agent-approval-pairs] dt")].map(e => e.innerText.trim()), yes: c.querySelector("[data-agent-answer=approve]")?.innerText.trim() ?? "", no: c.querySelector("[data-agent-answer=decline]")?.innerText.trim() ?? "", status: [...c.querySelectorAll("[data-agent-approval-pairs] dd")].at(-1)?.innerText.trim() ?? "", question: !!document.querySelector("[data-talk-card=call] [data-agent-approval-question]") }; })()`);
     if (!card) { violations.push(`${at} · 번호와 함께 전화를 부탁했는데 승인 카드가 나오지 않았어요`); return; }
     if (card.site !== "02-1234-5678") violations.push(`${at} · 승인 카드 주소 줄에 번호가 없어요(${card.site})`);
-    for (const name of ["상대", "물을 것", "첫마디", "상태"]) if (!card.pairs.includes(name)) violations.push(`${at} · 승인 카드에 '${name}' 줄이 없어요(${card.pairs.join(", ")})`);
+    for (const name of ["상대", "물을 것", "첫마디"]) if (!card.pairs.includes(name)) violations.push(`${at} · 승인 카드에 '${name}' 줄이 없어요(${card.pairs.join(", ")})`);
+    // 답하기 전 승인 카드에는 '상태' 줄이 없다(12-25-a — registry doc10/12-25/pairs.statusPair '없음'). 거절한 뒤에만 생긴다(12-9-b)
+    if (card.pairs.includes("상태")) violations.push(`${at} · 답하기 전 승인 카드에 '상태' 줄이 있어요(12-25-a 에는 없음)`);
     if (card.yes !== "걸기" || card.no !== "취소") violations.push(`${at} · 승인 카드 단추가 [취소] [걸기]가 아니에요(${card.no} · ${card.yes})`);
-    if (!/걸기 전 대기 중/.test(card.status)) violations.push(`${at} · 승인 카드 상태 줄이 '걸기 전 대기 중'이 아니에요(${card.status})`);
     if (!card.question) violations.push(`${at} · 승인 카드 다음 말풍선(질문)이 없어요`);
     await check(page, "전화 대행(승인 카드)", width);
     // [걸기] → 답한 승인 카드 + 손님 말풍선, 대화 안 진행 카드 없이 머리줄 한 줄

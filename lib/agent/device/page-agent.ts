@@ -47,7 +47,8 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
       if (here) focused = elements.length;
       elements.push(it);
     }
-    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight };
+    // 안전 검사만 보는 것 — 머리말(제목 · h1 · h2) · 모든 글(scan: 앞 글 + 뒤 글) · 너무 길어 다 못 봄(scanCut)
+    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight, heads: part.heads || [], scan: part.text + (part.rest || ""), scanCut: part.restCut === true };
   };
   var where = function () { return { url: location.href, title: document.title }; };
   var fire = function (target, type, x, y) {

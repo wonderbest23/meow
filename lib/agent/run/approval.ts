@@ -169,15 +169,31 @@ function cleanPair(name: string, value: string): ApprovalPair | null {
   return { name: label, value: shown };
 }
 
+/** 켜진 체크 칸의 카드 값 */
+export const APPROVAL_CHECKED = "선택함";
+const PHONE_NAME = /연락처|전화|휴대폰|핸드폰|phone|tel|mobile/i;
+const PHONE_VALUE = /^0\d{1,2}[-\s.]?\d{3,4}[-\s.]?\d{4}$/;
+/** 앞자리(010 · 02 — 누구나 같은 글)만 남기고 모두 가린다 — 손님 번호의 숫자는 카드에 나오지 않는다 */
+const maskPhone = (value: string) => { const digits = value.replace(/\D/g, ""); return `${digits.slice(0, digits.startsWith("02") ? 2 : 3)}-****-****`; };
 /** 지금 화면에서 채워진 칸 → 이름–값 목록(엔진이 승인 카드를 열 때). 민감한 칸 · 값은 넣지 않는다 */
 export function approvalPairs(elements: readonly ScreenElement[] | undefined): ApprovalPair[] {
   const out: ApprovalPair[] = [];
   for (const el of elements ?? []) {
     if (out.length >= APPROVAL_MAX_PAIRS) break;
     if (!["input", "textarea", "select"].includes(el.kind) || el.submit) continue;
-    if (el.kind === "input" && NOT_TEXT.has((el.inputType ?? "text").toLowerCase())) continue;
+    const type = (el.inputType ?? "text").toLowerCase();
     if (SECRET_AUTOCOMPLETE.test(el.autocomplete ?? "") || SECRET_NAME.test(`${el.name ?? ""} ${el.autocomplete ?? ""}`)) continue;
-    const pair = cleanPair(el.label || el.name || "", el.value ?? "");
+    // 켜진 체크 칸 · 동그라미도 카드 줄이다('선택함') — 미리 켜 둔 칸이 카드에 숨지 않는다(지문의 채운 칸 수와 같아진다 · guard.ts approvedPressGate (d))
+    if (el.kind === "input" && (type === "checkbox" || type === "radio")) {
+      const pair = el.checked ? cleanPair(el.label || el.name || "", APPROVAL_CHECKED) : null;
+      if (pair && !out.some((item) => item.name === pair.name)) out.push(pair);
+      continue;
+    }
+    if (el.kind === "input" && NOT_TEXT.has(type)) continue;
+    // 전화번호는 가린 모양으로 보인다(010-****-****) — 칸이 있다는 것만 손님이 본다(숫자는 나오지 않는다). 값 전체는 지문이 지킨다
+    const raw = el.value ?? "";
+    const value = (type === "tel" || PHONE_NAME.test(`${el.label} ${el.name ?? ""}`)) && PHONE_VALUE.test(raw.trim()) ? maskPhone(raw.trim()) : raw;
+    const pair = cleanPair(el.label || el.name || "", value);
     if (pair && !out.some((item) => item.name === pair.name)) out.push(pair);
   }
   return out;
