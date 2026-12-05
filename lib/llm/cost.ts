@@ -22,6 +22,20 @@ export const MODEL_PRICES: Array<{ prefix: string; label: string; price: ModelPr
   { prefix: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", price: price(2, 10, 0.2) },
 ];
 
+/*
+ * 웹 검색(Anthropic 서버 도구) 요금 — 토큰이 아니라 '번'으로 값이 매겨진다: 1,000번에 10달러(claude-api 문서 · 2026-12). 값은 이 한 곳에서만.
+ * 새 표 · 칸 없이 llm_usage 한 줄로 남긴다: kind = <호출 종류>-web-search, model = WEB_SEARCH_USAGE_MODEL, output_tokens 칸 = 검색 번 수(토큰이 아니다).
+ * rowCostUsd 가 이 줄을 '번 × 값'으로 셈하므로 관리자 'API 사용량' · 사업별 무료 AI 비용 상한(plan-cost-cap) · 예약 실행 비용 상한이 그대로 센다.
+ * 규칙 시험: scripts/talk-web-search-cost.test.ts
+ */
+export const WEB_SEARCH_USAGE_MODEL = "anthropic-web-search";
+export const WEB_SEARCH_USAGE_KIND_SUFFIX = "-web-search";
+export const WEB_SEARCH_USD_PER_REQUEST = 10 / 1000;
+/** 검색 n 번의 값(달러) */
+export const webSearchCostUsd = (requests: number) => Math.max(0, Math.floor(Number(requests) || 0)) * WEB_SEARCH_USD_PER_REQUEST;
+/** 검색 번 수를 적은 줄인가(토큰 줄이 아니다) */
+export const isWebSearchRow = (row: Pick<UsageRow, "model">) => row.model === WEB_SEARCH_USAGE_MODEL;
+
 export function priceFor(model: string | null | undefined): { label: string; price: ModelPrice } | null {
   const id = (model ?? "").trim().toLowerCase();
   if (!id) return null;
@@ -58,6 +72,7 @@ export function isBillingDuplicate(row: UsageRow): boolean {
 
 /** 한 줄의 비용(달러). 요금표에 없는 모델이면 null */
 export function rowCostUsd(row: UsageRow): number | null {
+  if (isWebSearchRow(row)) return webSearchCostUsd(Number(row.output_tokens) || 0);
   const found = priceFor(row.model);
   if (!found) return null;
   const input = Math.max(0, Number(row.input_tokens) || 0);
@@ -72,6 +87,8 @@ export function rowCostUsd(row: UsageRow): number | null {
 type Bucket = { calls: number; failed: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; usd: number; unpriced: number };
 const emptyBucket = (): Bucket => ({ calls: 0, failed: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, usd: 0, unpriced: 0 });
 function add(bucket: Bucket, row: UsageRow, usd: number | null) {
+  // 검색 번 수 줄 — 값만 더한다(호출 · 토큰이 아니다. 그 AI 호출은 토큰 줄로 이미 셌다)
+  if (isWebSearchRow(row)) { bucket.usd += usd ?? 0; return; }
   bucket.calls += 1;
   if (row.ok === false) bucket.failed += 1;
   bucket.inputTokens += Math.max(0, Number(row.input_tokens) || 0);
@@ -137,5 +154,5 @@ export const USAGE_KIND_LABELS: Record<string, string> = {
   "document-refresh": "문서 고치기", "document-refresh-review": "문서 고치기 검토", "document-assist": "문서 도움",
   "proposal-rewrite": "제안서 다시 쓰기", "proposal-rewrite-review": "제안서 검토", "refinement-review": "다듬기 검토",
   "landing-ai-fill": "홈페이지 AI 채우기", "landing-ai-edit": "홈페이지 AI 수정",
-  "suggest": "입력 도우미", "support-assistant": "고객센터 AI", "talk": "자율 채팅", "etc": "기타",
+  "suggest": "입력 도우미", "support-assistant": "고객센터 AI", "talk": "자율 채팅", "talk-web-search": "자율 채팅 웹 검색", "etc": "기타",
 };
