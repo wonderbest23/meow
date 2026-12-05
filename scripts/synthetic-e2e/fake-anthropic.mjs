@@ -72,6 +72,11 @@ globalThis.fetch = async (input, init) => {
   const wantsJson = !!schema || /유효한 JSON 객체 하나만/.test(system);
   // 자율 채팅(/api/talk — 도구를 쥔 대화): 도구 목록에 save_facts 가 있으면 대본대로 글 · 도구 부름을 흘려보낸다(아래 talkScript)
   if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts")) return talkStream(talkScript(body, system));
+  // 자율 채팅의 결과 차례 + 표 카드 도구(lib/talk/result-cards.ts): 번호 붙은 결과 줄 가운데 '이름 값원' 줄이 둘 이상이면 그 번호로 표 — 말은 맺음 한 줄
+  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "show_table")) {
+    const script = resultCardsScript(body);
+    if (script) return talkStream(script);
+  }
   // 자율 채팅의 결과 차례(lib/talk/report.ts — 도구 없음): 작업 서버가 준 '요약' 줄만 써서 한두 문장으로 전한다(지어내지 않는다)
   if (body.stream === true && system.includes("[자율 채팅 규칙]") && JSON.stringify(body.messages?.at(-1) ?? "").includes("[맡긴 일의 결과")) {
     const block = JSON.stringify(body.messages.at(-1)).split("[맡긴 일의 결과")[1] ?? "";
@@ -463,6 +468,22 @@ function workIntakeJson(system, body) {
     items.push({ name, reason: line, due, where, source: source_, condition });
   }
   return JSON.stringify({ items, unread });
+}
+
+/** 결과 차례의 표 카드(가짜 AI) — 자료(요약)에서만 고른다. 고를 것이 없으면 null(예전 결과 차례 대본으로) */
+function resultCardsScript(body) {
+  const last = body.messages?.at(-1);
+  const all = Array.isArray(last?.content) ? last.content.map(block => block?.text ?? "").join("\n") : String(last?.content ?? "");
+  const block = all.split("[맡긴 일의 결과")[1] ?? "";
+  if (!/상태: 끝남/.test(block)) return null;
+  const summary = (block.match(/\n요약: ([^\n]*)/) ?? [])[1] ?? "";
+  const names = body.tools.map(tool => tool?.name);
+  // 번호 붙은 결과 줄("[2] 가람 핸디 2,510원") 가운데 값이 있는 줄의 번호만 고른다 — 글자는 쓰지 않는다
+  const lines = [...block.matchAll(/\[(\d+)\] ([^\n\\"]*)/g)].filter(match => /\s[\d,]+원/.test(match[2])).map(match => Number(match[1]));
+  const calls = [
+    ...(names.includes("show_table") && lines.length >= 2 ? [{ name: "show_table", input: { lines } }] : []),
+  ];
+  return calls.length ? { text: "구매는 안 했어요. 더 알아볼 게 있으면 말씀해 주세요(미리보기 가짜 AI).", calls } : null;
 }
 
 let talkCall = 0;
