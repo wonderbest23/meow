@@ -1,0 +1,206 @@
+{
+  "_": "대상(규칙 표 · 실측 표 · HANDOFF)끼리, 또는 원문과 대상이 서로 반대로 말하는 곳 — 2026-12-05 감사 A · B · C 에서 모음. 한 곳마다 양쪽이 무엇을 말하는지 적는다. 정본을 정해 한쪽을 고치면 이 줄을 지운다(수는 줄기만 한다 — docs/coverage/baseline.json). where: R:규칙 id · X:🚫 규칙 id · M:실측 id(* = 그 이름으로 시작) · H:HANDOFF 절 · F:파일 · '원문 NN'(저장소 밖 분석 문서). 가리킨 곳이 사라지면 시험이 떨어진다 — 풀었으면 이 줄도 지운다.",
+  "items": [
+    {
+      "id": "K01",
+      "topic": "보내기 실패한 말의 다시 보내기",
+      "sides": [
+        { "where": ["R:retry-send-fail-keeps-bubble", "H:14"], "says": "까닭 + [다시 보내기] 단추(HANDOFF 14 '대화 보내기 · 열기 · 말풍선')" },
+        { "where": ["M:doc10/3-9/failBand.retryButton"], "says": "다시 보내기 단추 없음(자동 재전송)" },
+        { "where": ["원문 01", "원문 02"], "says": "느낌표를 눌러 다시 보낸다" }
+      ],
+      "rows": ["10a-#13", "14-05-L418"]
+    },
+    {
+      "id": "K02",
+      "topic": "답을 쓰는 동안 점 셋 말풍선",
+      "sides": [
+        { "where": ["H:14"], "says": "진행 방식: 대화 안 큰 카드 · 점 셋 없음" },
+        { "where": ["M:talk/typing.width", "M:doc10/3-2/typing.dotCount"], "says": "타자 중 점 3개 말풍선 실측 값이 있다" }
+      ],
+      "rows": ["10a-#6", "10b-#32"]
+    },
+    {
+      "id": "K03",
+      "topic": "금고에 아이디 · 비밀번호를 받는가",
+      "sides": [
+        { "where": ["H:13-1"], "says": "아이디 · 비밀번호 · 인증번호는 받지도 저장하지도 않는다 · 금고 API 는 login 종류를 받지 않는다" },
+        { "where": ["R:identity-totp-seed-stays", "R:identity-saved-login-own-site", "M:doc10/12-10/card.width"], "says": "금고형 로그인(2단계 키 · 저장한 로그인을 그 사이트에서만) 규칙과 금고 로그인 카드 실측" }
+      ],
+      "rows": ["22a-#9", "22a-#18"]
+    },
+    {
+      "id": "K04",
+      "topic": "캡차 · 사람 확인 화면을 손님에게 넘기는가",
+      "sides": [
+        { "where": ["X:handover-captcha-auto-solve"], "says": "whyNot: 사람 확인 화면은 손님에게 한 번 넘기고, 그래도 막히면 표의 다음 길로" },
+        { "where": ["R:handover-no-captcha-handoff"], "says": "막힌 화면 · 캡차는 손님에게 넘기지 않는다" }
+      ],
+      "rows": ["18-#219", "13-#146"]
+    },
+    {
+      "id": "K05",
+      "topic": "상태 한 줄 문구 가짓수(다섯 · 여섯)",
+      "sides": [
+        { "where": ["R:status-five-words"], "says": "상태 한 줄 문구는 실측 다섯 가지뿐" },
+        { "where": ["M:doc10/3-1/statusLine.phases", "원문 16"], "says": "'작업 중'(여섯째 문구)을 쟀다 · 기다리는 동안 '준비하는 중'도 대입" }
+      ],
+      "rows": ["16-#93", "21b1-#177"]
+    },
+    {
+      "id": "K06",
+      "topic": "상태 줄이 바뀌는 간격",
+      "sides": [
+        { "where": ["M:doc10/3-1/statusLine.cycleInterval"], "says": "2~3초" },
+        { "where": ["원문 01", "원문 16"], "says": "3~13초 · 3~10초마다(입력 중 3~7초)" }
+      ],
+      "rows": ["16-#62"]
+    },
+    {
+      "id": "K07",
+      "topic": "링크 미리보기 그림 높이",
+      "sides": [
+        { "where": ["M:talk/link.picture"], "says": "158" },
+        { "where": ["M:doc10/12-6/picture.height"], "says": "150" },
+        { "where": ["M:doc10/12-24/picture.height"], "says": "157" }
+      ],
+      "rows": ["10c-#62", "23b-#54"]
+    },
+    {
+      "id": "K08",
+      "topic": "링크 미리보기 도메인 글자 크기",
+      "sides": [
+        { "where": ["M:talk/link.domain"], "says": "13" },
+        { "where": ["M:doc10/12-6/domain.fontSize"], "says": "11" },
+        { "where": ["M:doc10/12-24/domain.fontSize"], "says": "14" }
+      ],
+      "rows": ["10c-#62"]
+    },
+    {
+      "id": "K09",
+      "topic": "상태 줄을 지우는 때",
+      "sides": [
+        { "where": ["R:status-clear-after-silence", "H:14"], "says": "소식이 15초 없으면 지운다(원문 02)" },
+        { "where": ["원문 10"], "says": "답이 끝나면 사라진다(실측)" }
+      ],
+      "rows": ["10b-#72", "10a-#5"]
+    },
+    {
+      "id": "K10",
+      "topic": "둘러보기 일감 [시작]을 누르면",
+      "sides": [
+        { "where": ["R:autonomy-draft-not-sent", "H:14"], "says": "입력창에 초안만 넣고 보내지 않는다" },
+        { "where": ["M:doc10/2-4/row.tapBody"], "says": "시작을 누르면 바로 대화 시작(실측)" }
+      ],
+      "rows": ["07c-#138"]
+    },
+    {
+      "id": "K11",
+      "topic": "진행 중인 작업 번호를 두는 곳",
+      "sides": [
+        { "where": ["R:status-notice-ghost-sync"], "says": "앱을 열면 서버의 진행 중 목록과 맞춘다" },
+        { "where": ["H:13"], "says": "진행 중인 작업 번호는 손님 기기(localStorage)에 둔다" }
+      ],
+      "rows": []
+    },
+    {
+      "id": "K12",
+      "topic": "굵게 서식",
+      "sides": [
+        { "where": ["R:status-format-limits"], "says": "굵게는 말풍선에 한 번 허용" },
+        { "where": ["H:14"], "says": "AI 서식 금지 지침 + 화면에서 ** · # 지움" }
+      ],
+      "rows": ["21b1-#215"]
+    },
+    {
+      "id": "K13",
+      "topic": "자율 단계를 읽는 곳",
+      "sides": [
+        { "where": ["R:autonomy-ai-cannot-raise"], "says": "서버가 계정에서 읽은 값만 쓴다" },
+        { "where": ["H:13-3"], "says": "쿠키 oneul_autonomy 에서 읽는다(기기마다 다를 수 있다)" }
+      ],
+      "rows": ["07d-#26"]
+    },
+    {
+      "id": "K14",
+      "topic": "언어 다섯 개",
+      "sides": [
+        { "where": ["H:18"], "says": "다음 차례: 언어 5개(한 · 영 · 일 · 중 · 베트남)" },
+        { "where": ["원문 07", "원문 14"], "says": "5개 언어 문구 묶음은 일부러 안 함 · 참고 앱 구성은 en · ko · ja · tr · zh-Hant" }
+      ],
+      "rows": ["07a-#5", "07d-#19", "14-05-L389"]
+    },
+    {
+      "id": "K15",
+      "topic": "자동화를 막는 사이트가 참고 앱에서는 열리는가",
+      "sides": [
+        { "where": ["X:retry-blocking-sites-open"], "says": "참고 앱은 정부24 · 쿠팡 등도 그냥 열린다" },
+        { "where": ["R:retry-blocked-page-other-page", "H:13-5", "원문 18"], "says": "쿠팡 검색 결과는 참고 앱도 막혀 베스트셀러 목록으로 돌아갔다" }
+      ],
+      "rows": ["18-#16", "18-#164"]
+    },
+    {
+      "id": "K16",
+      "topic": "새 기기로 열쇠를 옮길 때 6자리 코드가 보이는 곳",
+      "sides": [
+        { "where": ["R:identity-new-device-code"], "says": "승인하는 기존 기기에만 보인다" },
+        { "where": ["원문 03"], "says": "새 기기에 표시 → 기존 기기에서 입력" }
+      ],
+      "rows": []
+    },
+    {
+      "id": "K17",
+      "topic": "주소 · 전화를 평문 금고에 두는가",
+      "sides": [
+        { "where": ["X:connections-api-key-plain"], "says": "API 키 · 주소 · 전화 평문 금고는 따르지 않는다(암호문만)" },
+        { "where": ["원문 20", "원문 21"], "says": "만들 것: 평문 금고 칸(주소 · 전화) 저장 길 · 카드는 이름 + 끝 4자리만" }
+      ],
+      "rows": ["21b2-#64", "20b-#139"]
+    },
+    {
+      "id": "K18",
+      "topic": "넘겨받아 한 입력을 기록하는가",
+      "sides": [
+        { "where": ["R:handover-human-input-not-kept"], "says": "손님이 넘겨받아 한 입력은 기록 · AI 어디에도 남지 않는다" },
+        { "where": ["원문 13"], "says": "시연 때 넘겨받은 입력을 기록한다" }
+      ],
+      "rows": ["13-#119"]
+    },
+    {
+      "id": "K19",
+      "topic": "금고 로그인 카드를 쟀는가",
+      "sides": [
+        { "where": ["M:doc10/11/vaultLoginCard.measured"], "says": "못 봄(null)" },
+        { "where": ["M:doc10/12-10/card.width"], "says": "12-10 에서 카드를 쟀다(357)" }
+      ],
+      "rows": ["22a-#40"]
+    },
+    {
+      "id": "K20",
+      "topic": "넘겨받기 끝 단추 이름",
+      "sides": [
+        { "where": ["H:13-1", "H:13-6"], "says": "[다 했어요]" },
+        { "where": ["M:doc10/2-9/doneButton.label"], "says": "끝냄" }
+      ],
+      "rows": []
+    },
+    {
+      "id": "K21",
+      "topic": "승인한 최종 제출을 누가 누르는가",
+      "sides": [
+        { "where": ["R:owner-approved-submit-agent-presses"], "says": "사장님 결정 D4: 승인한 값이 그대로면 제출은 AI 가 누른다" },
+        { "where": ["원문 17"], "says": "최대한 알아서도 최종 제출은 손님(비교 시험 기준값)" }
+      ],
+      "rows": ["17-#124"]
+    },
+    {
+      "id": "K22",
+      "topic": "연결 표에 없는 행동은",
+      "sides": [
+        { "where": ["R:autonomy-connection-action-modes"], "says": "시험 이름: 표 없으면 예전 방식" },
+        { "where": ["원문 03"], "says": "R27 표에 없으면 묻는다" }
+      ],
+      "rows": []
+    }
+  ]
+}
