@@ -302,7 +302,9 @@ function talkScript(body, system) {
   }
   const hasBusiness = !state.includes("아직 만든 사업이 없어요") && !state.startsWith("[지금 상태"), keys = keysFrom(state), packed = squash(said);
   // 범용 비서(옵션 모드 기본): 사업 상태가 붙지 않은 차례에는 손님이 자기 사업을 말할 때만 사업을 만든다(지침 business 줄) — 날씨 · 번역 · 예약 같은 말에는 save_facts 를 부르지 않는다
-  const businessTalk = /싶|하려|려고|준비\s*중|생각이|차리|창업|팔\s*거|가게|사업/.test(said) && !/[?？]\s*$/.test(said);
+  // 사업을 '말하는' 문장만 — 일을 맡기는 부탁('가게 포스터 그림 만들어 줘')은 사업 설명이 아니다(홈페이지 부탁은 아래 wantHome 이 사업과 함께 받는다)
+  const asksWork = /해줘|해주세요|만들어줘|만들어주세요|찾아줘|알려줘|보여줘|열어줘|그려줘/.test(packed);
+  const businessTalk = /싶|하려|려고|준비\s*중|생각이|차리|창업|팔\s*거|가게|사업/.test(said) && !/[?？]\s*$/.test(said) && (!asksWork || /홈페이지|웹사이트|디자인|계획서/.test(packed));
   const planNeed = /지원사업|대출|투자|동업|정책자금/.test(packed);
   // 계획서 옵션 모드 — 거절 · 홈페이지(디자인) · 보관함 · 계획서가 도움이 될 이야기(지원사업 · 대출 · 투자 · 동업)
   if (optional) {
