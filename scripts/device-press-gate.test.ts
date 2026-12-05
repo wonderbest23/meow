@@ -12,7 +12,7 @@ import { join } from "node:path";
  *      기본은 꺼짐 · 손님 차례는 그대로 · 엔진 차례에는 본문 있는 요청(POST 등)을 몸통을 보지 않고 막고, 승인한 제출 하나만 앱이 직접 그 바이트로 보낸다(한 번).
  *   2) 기기 부품이 그 판정을 실제 요청 길에 건다(shouldInterceptRequest · 서비스 일꾼) — 페이지 쪽 표시(data-oneul-net 같은 것)는 읽지 않는다.
  *   3) 위장하지 않는다(브라우저 이름 바꾸기 · webdriver 숨기기 · 보안문자 풀기 · 프록시 없음).
- *   4) 문서가 있고, 에뮬레이터 공격 표(scripts/device-press-gate-emulator.mts)의 줄이 문서 표와 같다. 참고 앱 이름은 적지 않는다.
+ *   4) 문서가 있고, 에뮬레이터 공격 표(scripts/device-press-gate-emulator.mts)의 줄이 문서 표와 같다.
  */
 const failures: string[] = [];
 function rule(name: string, body: () => void) {
@@ -179,7 +179,7 @@ rule("문서 — 위협 모델 · 공격 표 · 플랫폼별 설계 · 손님만
   const doc = read(DOC);
   assert.ok(doc, `${DOC} 가 없어요`);
   for (const head of ["위협 모델", "공격 표", "안드로이드", "iOS", "손님이 누르는 것", "믿을 수 없는 것"]) assert.match(doc, new RegExp(`^##.*${head}`, "m"), `문서에 '${head}' 절이 없어요`);
-  assert.doesNotMatch(doc, /pickle|피클/i);
+  // 참고 앱 이름은 저장소 전체 검사(no-competitor-name)가 이 문서까지 본다
 });
 
 rule("에뮬레이터 공격 표의 줄이 문서 표와 같다", () => {
