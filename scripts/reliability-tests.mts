@@ -86,7 +86,7 @@ suites.push("guest-ai-budget");
 suites.push("work-narration");
 suites.push("philosophy-voice");
 suites.push("owned-decisions", "said-choice", "meaningless-text", "chat-state-notices", "no-expert-mode");
-suites.push("refund-notice", "refund-request-sms");
+suites.push("refund-notice", "refund-request-sms", "refund-partial-once");
 suites.push("motion-guards");
 suites.push("home-landing-rules");
 suites.push("walkthrough-fixes");
@@ -133,6 +133,7 @@ suites.push("agent-trackpad");
 suites.push("agent-live-frames");
 suites.push("measured-values-5"); // 사업 구경 실측 값(14 X-14 · X-15 · X-16)
 suites.push("agent-live-rtc");
+suites.push("agent-payment-guard");
 suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("talk-entry");

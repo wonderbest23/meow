@@ -62,6 +62,7 @@
 | `AGENT_CHROME_SANDBOX` | `off` 로 두면 크롬 샌드박스를 끈다 — 샌드박스가 안 켜지는 서버에서만(아래) | 켜짐 |
 | `AGENT_VAULT_API_URL` | 금고를 운영 DB 에 두는 길 — 오늘창업 서버의 금고 API 주소(`https://oneulstart.com/api/agent/vault`). 없으면 메모리(다시 뜨면 사라진다). https 가 아니면 시작하지 않는다 | 없음(메모리) |
 | `AGENT_EVENT_API_URL` | 작업 상태가 바뀌면(사람 필요 · 끝 · 실패) 오늘창업 서버에 알리는 길 — `https://oneulstart.com/api/agent/runs`(작업 서버가 `POST <주소>/<작업 번호>/event`, 머리글 `x-agent-key` = `AGENT_RUNNER_KEY`). 손님이 앱을 닫아도 메일이 가게 한다. 글(화면 글 · 안내 · 요약)은 보내지 않는다. 없으면 알리지 않는다 · 모양이 틀리면 경고만 하고 알리지 않는다 | 없음(알림 꺼짐) |
+| `AGENT_PAYMENT_GUARD` | `AGENT_PAYMENT_GUARD=1` 이면 결제 지킴이를 켠다 — 결제 승인 카드에 상품 · 합계 · 예약 조건, 승인 금액 기록 · 결제 화면 금액이 다르면 차이를 먼저 보이고 다시 묻기, 팁은 손님이 정함, 결제 뒤 확인 번호 확인 · 결제됐는지 모르면 재결제 막기 · 같은 오류 두 번이면 멈춤(lib/agent/run/payment-guard.ts). 그 밖의 값 · 없음은 꺼짐 | 꺼짐 |
 | `AGENT_LIVE_WEBRTC` | `AGENT_LIVE_WEBRTC=1` 이면 손님 기기에 서버 화면을 실시간 영상(WebRTC · H.264)으로 보낸다. 5초 안에 영상이 안 서면 기기는 JPEG 화면 그대로. 그 밖의 값 · 없음은 꺼짐(JPEG 만) | 꺼짐 |
 | `AGENT_RTC_PUBLIC_IP` | 실시간 영상용 — 서버의 **공인 IPv4 숫자**(Lightsail 고정 IP). 없으면 서버 밖의 기기는 영상이 서지 않는다. 이름(도메인) · 틀린 모양이면 영상을 끄고 경고만 | 없음 |
 | `AGENT_RTC_PORTS` | 실시간 영상이 쓰는 UDP 포트 범위(`시작-끝`, 1024~65535, 100개까지). 바꾸면 `compose.yml` 의 포트 줄과 서버 방화벽도 같게 | `50000-50019` |
