@@ -191,6 +191,8 @@ suites.push("page-agent-chrome"); // 기기 안 브라우저 화면 스크립트
 suites.push("josa-rule"); // 손님이 읽는 글에 '을(를)' 같은 둘 다 적은 조사 없음(lib/josa.ts)
 suites.push("press-gate-attacks"); // 누르기 관문 공격 표 — 진짜 크롬 · 한 줄 = 공격 화면 하나(막힘 · 허용 · 멈춤 + 서버가 받은 POST). 새 구멍은 줄을 더해서 막는다
 suites.push("press-gate-engine"); // 공격 표 2 — 엔진 한 바퀴(AgentRun) · 진짜 크롬 · 5차 대조 공격 줄 + 서버가 받은 POST 수(그냥 누르는 길은 0 · 승인한 그 제출 하나만)
+suites.push("press-gate-net"); // 공격 표 3 — 6차 대조 56줄 그대로(나가는 요청 그물 일 내내 · WebSocket · 본문 전체 대조 · 손님 몫 화면 · GET 새는 값 · 거짓 경보). 승인 안 된 요청이 서버에 닿으면 실패
+suites.push("device-net-trust"); // 기기 안 브라우저는 페이지가 고칠 수 있는 '그물 있음'을 믿지 않는다(6차 대조 d0–d9 · dn) — 엔진은 그냥 누르지 않고 승인한 제출도 손님이 누른다
 suites.push("reference-rules-guards"); // 참고 앱 규칙 표(lib/rules/reference-rules.json) — ✅ 줄은 행동 시험이 지키고, ⚠ · ❌ 수는 기준표보다 늘 수 없다(2026-12-05 사장님: 뼈대를 우리도)
 suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
 suites.push("capacitor-plugin-methods"); // 앱 부품 메서드 이름이 자바 · 코틀린 예약어가 아니다 · 웹이 부르는 메서드는 모든 기기에 있다(2026-12-05 goto 로 안드로이드 빌드 실패)
@@ -198,7 +200,7 @@ suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 �
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 // 진짜 크롬을 줄마다 띄우는 시험은 PR 검사 기계(느린 CPU)에서 60초를 넘길 수 있다 — 이 줄만 더 기다린다(줄을 줄이지 않는다)
-const SLOW: Record<string, number> = { "press-gate-engine": 180_000 };
+const SLOW: Record<string, number> = { "press-gate-engine": 180_000, "press-gate-net": 300_000, "device-net-trust": 120_000 };
 // 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
