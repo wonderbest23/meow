@@ -1,0 +1,2 @@
+// 누르기 관문 에뮬레이터 시험용 작은 앱(scripts/device-press-gate-emulator.mts 가 만든다). 앱 · 부품 빌드에는 들어가지 않는다
+rootProject.name = 'gate-harness'

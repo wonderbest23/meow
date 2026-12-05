@@ -1,0 +1,33 @@
+// 부품의 관문 코드(PressGate · PressGatePolicy)를 그대로 복사해 쓰는 시험 앱 — Capacitor 없이, androidx 없이
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:8.13.0' }
+}
+apply plugin: 'com.android.application'
+
+repositories { google(); mavenCentral() }
+
+def gateSrc = layout.buildDirectory.dir("gate-src")
+tasks.register('copyGate', Copy) {
+    from('../android/src/main/java') { include 'com/oneulstart/devicebrowser/PressGate.java', 'com/oneulstart/devicebrowser/PressGatePolicy.java' }
+    into gateSrc
+}
+
+android {
+    namespace = "com.oneulstart.gateharness"
+    compileSdk = 36
+    defaultConfig {
+        applicationId "com.oneulstart.gateharness"
+        minSdkVersion 26
+        targetSdkVersion 36
+        versionCode 1
+        versionName "1.0"
+    }
+    sourceSets { main { java.srcDirs += [gateSrc.get().asFile] } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    lint { abortOnError = false }
+}
+tasks.named('preBuild') { dependsOn 'copyGate' }

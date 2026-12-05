@@ -12,6 +12,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -24,13 +25,16 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -43,6 +47,8 @@ import java.util.Set;
  * - 비밀번호 · 인증번호 · 카드 · 주민번호 칸에는 넣지 않고(화면 스크립트가 거절), 그 칸의 값은 읽지 않는다.
  * - 숨기지 않는다: 브라우저 이름 · 지문을 바꾸지 않고, 쿠키 · 저장소를 읽지 않고, 사람 흉내를 내지 않고, 보안문자를 풀지 않는다.
  * - 열 수 있는 주소는 https(개발 빌드만 http://localhost). 다른 앱은 손님 차례에만 연다. 로그인 상태는 이 휴대폰에만 남는다.
+ * - 누르기 관문(PressGate · docs/device-press-gate.md, 기본 꺼짐): 웹이 gate({on:true}) 를 부를 때만 선다. 엔진 차례에 본문 있는 요청을 앱 쪽에서 막고,
+ *   손님이 승인한 제출 하나만 pressApproved 로 앱이 그 바이트를 직접 보낸다. 페이지 자바스크립트는 이 판정에 닿지 못한다.
  * 빌드 확인: 이 저장소에는 안드로이드 앱 프로젝트(mobile/android)가 아직 없다 — npx cap add android 뒤에 붙는다.
  */
 @CapacitorPlugin(name = "DeviceBrowser")
@@ -60,6 +66,8 @@ public class DeviceBrowserPlugin extends Plugin {
     /** 웹 화면이 정한 자리(CSS px) */
     private double[] wanted;
     private String pageAgent;
+    /** 누르기 관문 — 기본 꺼짐(gate 메서드로만 켠다) */
+    private final PressGate gate = new PressGate();
 
     private boolean trustedCaller() {
         String raw = getBridge().getWebView().getUrl();
@@ -87,6 +95,7 @@ public class DeviceBrowserPlugin extends Plugin {
     private void humanTakes() {
         if (!agentTurn || paused) return;
         paused = true;
+        gate.policy.agentTurn(false);
         notifyListeners("touched", new JSObject());
     }
 
@@ -128,6 +137,13 @@ public class DeviceBrowserPlugin extends Plugin {
         settings.setDomStorageEnabled(true);
         settings.setSupportMultipleWindows(false);
         view.setWebViewClient(new WebViewClient() {
+            // 누르기 관문 — 모든 요청이 앱 쪽 판정을 지난다(꺼져 있으면 그대로)
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) { return gate.intercept(request); }
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) { gate.page(url); }
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) { gate.page(url); }
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
@@ -161,6 +177,22 @@ public class DeviceBrowserPlugin extends Plugin {
             return false;
         });
         ((ViewGroup) base.getParent()).addView(view);
+        String appHost = base.getUrl() == null ? "" : Uri.parse(base.getUrl()).getHost();
+        gate.attach(view, new PressGate.Listener() {
+            @Override
+            public void held(String method, String path) {
+                JSObject data = new JSObject();
+                data.put("method", method);
+                data.put("path", path);
+                main.post(() -> notifyListeners("held", data));
+            }
+            @Override
+            public void replayed(int status) {
+                JSObject data = new JSObject();
+                data.put("status", status);
+                main.post(() -> notifyListeners("pressed", data));
+            }
+        }, appHost);
         web = view;
         layoutWeb();
         view.loadUrl("about:blank");
@@ -233,7 +265,57 @@ public class DeviceBrowserPlugin extends Plugin {
     @PluginMethod
     public void turn(PluginCall call) {
         String who = call.getString("who", "human");
-        main.post(() -> { agentTurn = "agent".equals(who); if (agentTurn) paused = false; call.resolve(); });
+        main.post(() -> { agentTurn = "agent".equals(who); if (agentTurn) paused = false; gate.policy.agentTurn(agentTurn && !paused); call.resolve(); });
+    }
+
+    /**
+     * 누르기 관문 켜기 · 끄기(기본 꺼짐) — on · values(화면에 넣은 손님 값, 작업 내내 쌓임) · reset.
+     * 답 native=true 는 앱 쪽 관문이 선다는 뜻이다. 페이지가 보낸 '그물 있음'과 달리 앱 다리(우리 화면 출처)로만 온다.
+     */
+    @PluginMethod
+    public void gate(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        boolean reset = Boolean.TRUE.equals(call.getBoolean("reset", false));
+        List<String> values = new ArrayList<>();
+        JSONArray raw = call.getArray("values", new com.getcapacitor.JSArray());
+        for (int i = 0; i < raw.length(); i++) { String v = raw.optString(i, ""); if (!v.isEmpty()) values.add(v); }
+        main.post(() -> {
+            if (!trustedCaller()) { call.reject("not_allowed"); return; }
+            if (reset) gate.policy.reset();
+            gate.policy.configure(on, values, isDebug());
+            gate.policy.agentTurn(agentTurn && !paused);
+            JSObject out = new JSObject();
+            out.put("native", true);
+            out.put("on", on);
+            call.resolve(out);
+        });
+    }
+
+    /**
+     * 손님이 승인한 제출 하나를 앱이 보낸다 — method · action · enctype · charset · entries([[이름, 값] …], 숨은 칸 포함).
+     * 페이지 단추를 누르지 않는다. 앱이 만든 바이트만 서버로 간다(한 번 · 15초 안). 보낼 수 없으면 why(손님이 누른다).
+     */
+    @PluginMethod
+    public void pressApproved(PluginCall call) {
+        String method = call.getString("method", "POST");
+        String action = call.getString("action", "");
+        String enctype = call.getString("enctype", "");
+        String charset = call.getString("charset", "UTF-8");
+        List<String[]> entries = new ArrayList<>();
+        JSONArray raw = call.getArray("entries", new com.getcapacitor.JSArray());
+        for (int i = 0; i < raw.length(); i++) {
+            JSONArray pair = raw.optJSONArray(i);
+            if (pair == null || pair.length() != 2) { entries.add(null); continue; }
+            entries.add(new String[] { pair.optString(0, ""), pair.optString(1, "") });
+        }
+        main.post(() -> {
+            JSObject out = new JSObject();
+            if (!trustedCaller() || web == null) { call.reject("closed"); return; }
+            if (paused || !agentTurn) { out.put("paused", true); call.resolve(out); return; }
+            String why = gate.press(new PressGatePolicy.Spec(method, action, enctype, charset, entries));
+            if (why != null) { out.put("ok", false); out.put("why", why); call.resolve(out); return; }
+            settle(web, 350, 30_000, () -> { out.put("ok", true); call.resolve(out); });
+        });
     }
 
     @PluginMethod
@@ -286,6 +368,7 @@ public class DeviceBrowserPlugin extends Plugin {
                 web.destroy();
                 web = null;
             }
+            gate.detach();
             agentTurn = true;
             paused = false;
             visible = false;
