@@ -259,7 +259,8 @@ rule("결과물 — 뒤판 흐림 25 · 가림 .6 · #1a1a1c · 글 18/24 · 제
   expect(".researchMore", "margin-top", R.gaps.more.m); expect(".researchMore", "margin-top", R.gaps.more.w, true);
   expect(".researchMore", "gap", R.gaps.moreIcon);
   expect(".researchCredit", "font-size", R.credit.fontSize.m); expect(".researchCredit", "font-size", R.credit.fontSize.w, true);
-  expect(".researchCredit", "margin-top", R.gaps.credit.m);
+  // 출처 줄 위: 실측 R.gaps.credit.m(−16)은 카드 상자 아래 끝에 걸쳐 흰 카드 위 흰 글자가 된다 — 0 으로(대입)
+  assert.ok(R.gaps.credit.m < 0); expect(".researchCredit", "margin-top", "0");
   expect(".researchBox", "height", R.box.m[1]); expect(".researchBox", "height", R.box.w[1], true);
   expect(".researchBox", "margin-top", R.box.shift.m);
   expect(".researchBox", "width", R.box.w[0], true);
