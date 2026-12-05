@@ -20,6 +20,8 @@ import { pendingRequestState, TALK_TOOLS, type TalkToolContext } from "../../../
 import { talkGate } from "../../../lib/talk/gate";
 import { talkResume } from "../../../lib/talk/resume";
 import { agentDeps } from "../../../lib/agent/remote/server";
+import { activeRuns } from "../../../lib/agent/remote/active-runs";
+import { workActive } from "../../../lib/talk/work-active";
 import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdentity, readAgentRun, removeAgentIdentity, startAgentRun, stopAgentRun } from "../../../lib/agent/remote/service";
 import { attachmentBlocks, attachmentUploads, fileMetaOf, filesLine, TALK_BODY_BYTES } from "../../../lib/talk/attach";
 import { runningWorkState } from "../../../lib/talk/stop";
@@ -153,6 +155,8 @@ export async function POST(request: Request) {
           // 서버 브라우저 일 — 문 걸기 · 하루 상한 · 남의 작업 막기는 /api/agent/* 와 같은 함수(lib/agent/remote/service.ts)
           ...(remote ? { work: {
             start: async (spec) => { const result = await startAgentRun(identity, spec, startDeps); return "runId" in result.body ? { ok: true as const, runId: result.body.runId } : { ok: false as const, message: result.body.error.message }; },
+            // 도는 일이 있으면 새 일을 시작하지 않는다 — 화면이 보낸 번호는 작업 서버에 다시 묻고, 그 손님의 진행 중 목록도 본다(lib/talk/work-active.ts)
+            active: () => workActive({ claimed: turn.runId, status: async (runId) => (await pendingAgentRequest(identity, runId, agentDeps))?.status ?? null, list: async () => { const result = await activeRuns(identity, agentDeps); return "runs" in result.body ? result.body.runs : null; } }),
             // 이번 차례에 이미 답한 요청을 또 넘기지 않게, 차례 안에서는 다시 묻는다
             pending: async () => { if (!turn.runId) return null; const now = await pendingAgentRequest(identity, turn.runId, agentDeps).catch(() => null); return now?.request ? { runId: now.runId, request: now.request } : null; },
             answer: async (runId, requestId, answer) => { const result = await answerAgentRun(identity, runId, { requestId, answer }, agentDeps); return "ok" in result.body && result.body.ok === true; },

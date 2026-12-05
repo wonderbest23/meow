@@ -18,7 +18,7 @@ import { react } from "../../../lib/talk/reactions";
 import { keptPlace } from "../../../lib/talk/kept-place";
 import { reopenAsked } from "../../../lib/talk/reopen";
 import type { TalkResume } from "../../../lib/talk/resume";
-import { TALK_REPORT_SAID } from "../../../lib/talk/report";
+import { TALK_REPORT_SAID, TALK_WORKING_LABEL } from "../../../lib/talk/report";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
 import { boldOnce } from "../../../lib/talk/reply-style";
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
@@ -34,6 +34,7 @@ import { restStates } from "../../../lib/talk/cards-rest";
 import { usePayOpened } from "./pay-opened";
 import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
+import { TalkRunWatch } from "./TalkRunWatch";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
 import { useTalkFind, useTalkSendOnce } from "./use-talk-extras";
 import { keepCapture } from "../../../lib/artifacts/capture-client";
@@ -56,8 +57,8 @@ import { deviceBrowserPlugin } from "../../../lib/agent/device/bridge";
  *   틀            TalkFrame — 떠 있는 머리줄(☰ 원 · 로고 원 + 이름 알약 · 위 흐림) · 아래 탭 줄(대화 · 둘러보기 · 내 설정). 휴대폰 한 가지 생김새.
  *   말풍선        AI 는 왼쪽 회색(#F4F4F4) · 손님은 오른쪽 우리 색. 같은 쪽이 이어지면 2 · 쪽이 바뀌면 12. 날짜 · 시각 줄은 무리 맨 위 가운데.
  *   읽음          손님 마지막 말 아래 오른쪽 한 줄: 보내면 '전송됨' → 받으면 '읽음' · 끊기면 '전송 안 됨'. AI 답 글이 오면 사라진다.
- *   상태 한 줄    머리줄 이름 아래 회색 한 줄 — 참고 앱 실측 다섯 가지 글만(생각 중… · 웹 검색 중 · 웹 둘러보는 중 · 명령 실행 중 · 입력 중…, lib/agent/status-words.ts). 대화 안에는 진행 카드 · '끝났어요' 줄이 없다 — 결과는 AI 가 말로 전한다.
- *   타자 중       답 글이 오기 전에 왼쪽 회색 말풍선 점 셋.
+ *   상태 한 줄    일하는 동안 머리줄 이름 알약 안, 이름 밑 회색 한 줄(알약이 안 비쳐 밑으로 지나가는 말풍선과 겹치지 않는다 — scripts/ui-rules.d/status-line-readable.mjs) — 참고 앱 실측 다섯 가지 글만(생각 중… · 웹 검색 중 · 웹 둘러보는 중 · 명령 실행 중 · 입력 중…, lib/agent/status-words.ts). 대화 안에는 진행 카드 · '끝났어요' 줄이 없다 — 결과는 AI 가 말로 전한다.
+ *   타자 중       답 글이 오기 전에 왼쪽 회색 말풍선 점 셋. 맡긴 일이 도는 내내 대화 맨 아래에도 같은 점 셋(다시 잼 2026-12-06 — 최종 답이 올 때까지).
  *   보내기 실패   연결이 끊겼으면 말풍선은 남고 '전송 안 됨' + 입력창 위 회색 띠 — 누를 단추 없이 연결되면 저절로 같은 번호로 보낸다.
  *                 서버가 거절했으면(한도 · 동의 안 함) 다시 보내도 같으니 말풍선을 거두고 쓴 말은 입력창으로, 까닭은 같은 띠에.
  *   입력창        48 알약 [+][글][검정 원] — 글이 있을 때만 보낸다. 여러 줄이면 위로 커지고 + · 원은 아래 줄. 답을 기다리는 동안에도 열려 있고, 보낸 말은 줄을 선다.
@@ -103,6 +104,9 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   const [toolUsed, setToolUsed] = useState(false);
   /** 돌고 있는 서버 일의 한 줄 — 작업 카드가 올려 준다(대화 안에는 그리지 않는다) */
   const [workLine, setWorkLine] = useState<AgentRunLine>(null);
+  /** 일 지킴이(TalkRunWatch)가 물어 온 상태 한 줄 — 실시간 통로가 없을 때도 진행이 보이게(작업 번호와 함께) */
+  const [watchLine, setWatchLine] = useState<{ runId: string; text: string } | null>(null);
+  const onWatchLine = useCallback((runId: string, text: string | null) => setWatchLine((current) => (text ? { runId, text } : current?.runId === runId ? null : current)), []);
   /** 서버로 떠난 손님 말('전송됨') · 서버가 받아 답을 시작한 손님 말('읽음') */
   const [sending, setSending] = useState<string | null>(null);
   const [seen, setSeen] = useState<string | null>(null);
@@ -548,7 +552,10 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   const shownBand = cut ? TALK_MESSAGES.unsent : band;
 
   /* 머리줄 이름 아래 상태 한 줄 — AI 차례의 한 줄이 먼저, 없으면 돌고 있는 일의 한 줄. 글만(점 · 단추 없음) · 실측 다섯 가지 글 그대로('…' 덧붙이지 않음) */
-  const statusText = activity || workLine?.text || "";
+  const unfinished = messages.flatMap((message) => message.cards ?? []).flatMap((card) => (card.kind === "work" && card.runId && !card.outcome ? [{ cardId: card.id, runId: card.runId }] : []));
+  const statusText = activity || workLine?.text || (watchLine && unfinished.some((run) => run.runId === watchLine.runId) ? watchLine.text : "");
+  /* 일이 도는 내내 대화 맨 아래에 점 셋(참고 앱 다시 잼 2026-12-06: 보낸 지 1초 안에 뜨고 최종 답이 올 때까지 있다 · 글자 없음). AI 차례의 점 셋(답 글 앞)과 겹치지 않게, 그 차례가 흘러나오는 동안은 그쪽 것만 */
+  const working = !streaming && Boolean(workLine?.text || (watchLine && unfinished.some((run) => run.runId === watchLine.runId)));
   const statusLine = statusText ? <small className={frame.status} role="status" data-tool-used={toolUsed ? "" : undefined} data-talk-activity="">{statusText}</small> : null;
 
   return <TalkFrame title={title || "대화"} state={empty ? "empty" : "thread"} sheet={!!sheet} status={statusLine} planId={planId}>
@@ -578,6 +585,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
                 </div>,
               message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={introPick} onPicked={picked} /> : null,
               after(message)]; })}
+            {working && <div className={styles.turn} data-side="ai" data-talk-working=""><p className={styles.typing} data-talk-working-dots="" aria-label={TALK_WORKING_LABEL}><i /><i /><i /></p></div>}
             {chips && <div className={styles.chips} data-side="ai" data-talk-choices>{chips.map((text) => <button key={text} type="button" className={styles.chip} onClick={() => send(text)}>{text}</button>)}</div>}
             {resume && <div className={styles.resume} data-side="ai" data-talk-resume>
               <p><span>여기까지 했어요</span>{resume.done}. 다음은 <b>{resume.next}</b>예요.</p>
@@ -622,6 +630,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
         </form>
       </div>
     </div>
+    {/* 아직 끝나지 않은 일마다 지킴이 하나 — 알림 · 실시간 통로 없이도 진행 한 줄과 끝난 결과가 온다(TalkRunWatch) */}
+    {ready && unfinished.map((run) => <TalkRunWatch key={run.cardId} cardId={run.cardId} runId={run.runId} onWork={saveWork} onLine={onWatchLine} />)}
     {voiceCall && <TalkVoiceCall preview={voiceCall.preview} ask={voiceAsk} action={callAction} />}
   </TalkFrame>;
 }
