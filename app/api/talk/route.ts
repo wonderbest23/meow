@@ -12,6 +12,7 @@ import { runTalkTurn } from "../../../lib/talk/engine";
 import { serverBrowserState, talkSystemPrompt } from "../../../lib/talk/prompt";
 import { TALK_MESSAGES, type TalkEvent } from "../../../lib/talk/protocol";
 import { turnWasCut } from "../../../lib/talk/limits";
+import { DAILY_LIMIT_LINK, dailyLimitEnabled } from "../../../lib/talk/daily-limit";
 import { refundTalkTurn, talkAdmissionDeps, talkIdentity, talkModelCall, talkModelConfig, talkRemoteAvailable, talkStore, talkWorkDeps } from "../../../lib/talk/server";
 import { talkDocumentFacts, talkDocuments } from "../../../lib/talk/documents";
 import { admitTalkTurn } from "../../../lib/talk/service";
@@ -63,7 +64,8 @@ export async function POST(request: Request) {
   const entry = who ? await entryDecision({ userId: who.userId, operator: agentDeps.isOperator(who.email), now: new Date() }, entryStoreServer()) : { ok: true as const };
   if (!entry.ok) return NextResponse.json({ error: { code: entry.code, message: entry.message } }, { status: 403, headers: { ...NO_STORE, ...(entry.retryAfterS ? { "Retry-After": String(entry.retryAfterS) } : {}) } });
   const admitted = await admitTalkTurn(who, body, talkAdmissionDeps);
-  if (!admitted.ok) return NextResponse.json({ error: { code: admitted.code, message: admitted.message } }, { status: admitted.status, headers: NO_STORE });
+  // 대화 하루 한도(TALK_DAILY_LIMIT_ENABLED)가 켜져 있으면 한도 거절에 사용량 화면 단추를 싣는다 — 화면이 띠 안에 그린다(lib/talk/daily-limit.ts)
+  if (!admitted.ok) return NextResponse.json({ error: { code: admitted.code, message: admitted.message, ...(admitted.code === "TALK_DAILY_LIMIT" && dailyLimitEnabled() ? { link: DAILY_LIMIT_LINK } : {}) } }, { status: admitted.status, headers: NO_STORE });
   const config = talkModelConfig();
   if (!config) return NextResponse.json({ error: { code: "TALK_NOT_READY", message: TALK_MESSAGES.closed } }, { status: 503, headers: NO_STORE });
   const { identity, request: turn } = admitted;
