@@ -626,7 +626,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
   bash scripts/app-e2e/run.sh ios
   ```
   안드로이드 앱 프로젝트(mobile/android)가 생긴 뒤에는 `bash scripts/app-e2e/run.sh android` 도. 결과는 `~/Developer/meow-app-e2e-shots/<날짜>/report.md`(기기마다 단계 표 · 캡처 · 실패한 단계의 까닭과 그 순간 화면).
-- **흐름(18단계, 아이폰 · 안드로이드 같은 단계)**: 앱 열기 → 합성 로그인(대화 화면) → 대화 탭 → 사업 한 문장 입력 → 보내기 · AI 동의 카드 → 동의 · 사업계획서 카드 → 아래 탭 5칸(대화 · 둘러보기 · 사람 · 보관함 · 내 설정) → 내 설정 '어디까지 알아서 할까요' → 돌아오기 → 넘겨받기 시험(가짜 가게 주문 내역 → 서버 브라우저 카드 → [열기] 전체 화면 → ← 대화로) → 말풍선 길게 누르기 메뉴(답장 · 복사 · 되돌리기) → 닫기.
+- **흐름(18단계, 아이폰 · 안드로이드 같은 단계)**: 앱 열기 → 합성 로그인(대화 화면에 들어올 때 AI 동의 카드 · 동의) → 대화 탭 → 사업 한 문장 입력 → 보내기(동의 창 없이 바로) → 사업계획서 카드 → 아래 탭 5칸(대화 · 둘러보기 · 사람 · 보관함 · 내 설정) → 내 설정 '어디까지 알아서 할까요' → 돌아오기 → 넘겨받기 시험(가짜 가게 주문 내역 → 서버 브라우저 카드 → [열기] 전체 화면 → ← 대화로) → 말풍선 길게 누르기 메뉴(답장 · 복사 · 되돌리기) → 닫기.
 - **무엇이 도나**
   - 시험 서버 `scripts/app-e2e/server.ts` — 합성 미리보기(`scripts/preview/env.sh`: 가짜 AI · 메모리 DB · 합성 로그인 · 운영자 계정 syn-1)를 next dev 로 + 작업 서버 검증 전용(대본 두뇌 · 가짜 가게). 운영 빌드(start.sh)는 이 Mac 의 작업 서버 주소를 받지 않아(`lib/agent/remote/config.ts`) 넘겨받기 단계 때문에 dev 로 돈다. 복제본(`~/Developer/meow-app-e2e-shots/.work/server` — .env.local 없음, node_modules 는 APFS 복제)에서 돈다. 복제본에서만 Next 개발 표시 단추를 끈다(아래 탭 '대화' 칸을 덮는다).
   - 앱 시험 빌드 — `mobile/` 을 `.work/mobile-src` 로 복사하고 **복사본의** capacitor 설정만 시작 주소를 `http://127.0.0.1:60481/api/dev/synthetic-login?uid=syn-1&next=/plan/talk?new=1` 로 바꾼다. 저장소의 `mobile/capacitor.config.json` · 앱 Xcode 프로젝트는 건드리지 않는다. 아이폰 시험 빌드의 번들 이름은 `com.oneulstart.app.e2e`(진짜 앱과 따로 깔린다).

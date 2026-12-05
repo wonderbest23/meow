@@ -80,16 +80,18 @@ const STEPS = [
     shell("monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1");
     await wait((nodes) => nodes.find((node) => node.cls === "android.webkit.WebView"), "웹 화면", 30_000);
   }],
-  ["02", "합성 로그인 - 대화 화면", async () => {
+  ["02", "합성 로그인 - 들어올 때 AI 동의 - 대화 화면", async () => {
+    // 동의 기록이 없는 계정은 대화 화면에 들어올 때 동의 카드를 본다(말을 보내기 전 — 2026-12-06). 동의하고 시작한다
+    await wait(named("동의하고 시작"), "AI 국외 이전 동의 카드(들어올 때)", 60_000);
+    await tap(named("동의하고 시작"), "동의하고 시작");
     await wait(named("대화"), "아래 탭 '대화'", 60_000);
     await wait(composer, "입력창");
     await wait(containing("어디까지 알아서 할까요"), "첫 인사의 자율 단계 질문");
   }],
   ["03", "대화 탭", async () => { await tap(named("대화"), "아래 탭 '대화'"); await wait(composer, "입력창"); }],
   ["04", "사업 한 문장 입력", async () => { await typeInComposer(BUSINESS); }],
-  ["05", "보내기 - AI 동의 카드", async () => { await tap(named("보내기"), "보내기 단추"); await wait(named("동의하고 시작"), "AI 국외 이전 동의 카드"); }],
-  ["06", "동의 - 사업계획서 카드", async () => {
-    await tap(named("동의하고 시작"), "동의하고 시작");
+  ["05", "보내기 - 동의 창 없이 바로 보냄", async () => { await tap(named("보내기"), "보내기 단추"); await wait(containing(BUSINESS.slice(0, 8)), "보낸 손님 말풍선", 20_000); }],
+  ["06", "사업계획서 카드", async () => {
     await wait(containing("사업계획서를 지금 만들까요"), "사업계획서 확인 카드", 60_000);
     await wait(named("만들기"), "사업계획서 카드의 [만들기]");
   }],
