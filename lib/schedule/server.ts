@@ -4,7 +4,7 @@ import { accountTarget } from "../agent/remote/notices";
 import { accountConsentStore } from "../consent/ai-consent-server";
 import { AI_CONSENT_VERSION } from "../consent/ai-routes";
 import { landingEmailConfiguration, sendLandingLeadEmail } from "../landing/lead-email";
-import { krwPerUsd, rowCostUsd } from "../llm/cost";
+import { krwPerUsd, rowCostUsd, webSearchCostUsd } from "../llm/cost";
 import { roomMutedServer } from "../talk/room-mute-server";
 import { noticeHandleSecret, openNoticeHandle, sealNoticeHandle } from "../notify-work/handle";
 import { getServerSupabase } from "../persistence";
@@ -58,11 +58,12 @@ export function scheduleToolDeps(identity: TalkIdentity, operator: boolean, inpu
   };
 }
 
-/** 걸음 하나의 비용(원) — 사용량 × 요금표(lib/llm/cost.ts). 요금표에 없는 모델 · 사용량 없음은 0 */
-function costWon(model: string, usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number } | null): number {
+/** 걸음 하나의 비용(원) — 사용량 × 요금표(lib/llm/cost.ts) + 웹 검색 번 수 × 값. 요금표에 없는 모델의 토큰 · 사용량 없음은 0 */
+function costWon(model: string, usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; webSearchRequests?: number } | null): number {
   if (!usage) return 0;
   const usd = rowCostUsd({ kind: "talk", model, ok: true, input_tokens: usage.inputTokens, output_tokens: usage.outputTokens, cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens, created_at: new Date().toISOString() });
-  return usd === null ? 0 : usd * krwPerUsd();
+  // 웹 검색 번 수도 같은 실행 상한에 센다(값은 lib/llm/cost.ts 한 곳)
+  return ((usd ?? 0) + webSearchCostUsd(usage.webSearchRequests ?? 0)) * krwPerUsd();
 }
 
 /** 5분 실행 준비물 — 스위치 · 계정 · 대화 차례 · 서버 대화 기록 · 서버 브라우저 */

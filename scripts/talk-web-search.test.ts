@@ -39,7 +39,7 @@ async function main() {
   const on = { [TALK_WEB_SEARCH_ENV]: "1" };
   assert.equal(TALK_WEB_SEARCH_ENV, "TALK_WEB_SEARCH_ENABLED");
   assert.deepEqual(talkWebSearchServerTools({ operator: true, model: "claude-sonnet-5-5", builtin: [], env: {} }), [], "기본 꺼짐");
-  assert.deepEqual(talkWebSearchServerTools({ operator: false, model: "claude-sonnet-5-5", builtin: [], env: on }), [], "운영자만");
+  assert.deepEqual(talkWebSearchServerTools({ operator: false, model: "claude-sonnet-5-5", builtin: [], env: on }), [], "손님은 손님용 스위치(TALK_WEB_SEARCH_OPEN_TO_ALL)가 없으면 안 열린다");
   assert.deepEqual(talkWebSearchServerTools({ operator: true, model: "claude-haiku-4-5", builtin: [], env: on }), [], "동적 거르기 판을 받지 않는 모델에는 붙이지 않는다");
   assert.deepEqual(talkWebSearchServerTools({ operator: true, model: "claude-sonnet-5-5", builtin: [tool], env: on }), [], "내장 웹 검색과 이름이 겹치면 붙이지 않는다");
   const server = talkWebSearchServerTools({ operator: true, model: "claude-sonnet-5-5", builtin: [], env: on });
@@ -91,7 +91,8 @@ async function main() {
   } finally { globalThis.fetch = realFetch; }
   // /api/talk — 스위치 함수로 고르고 결과 차례에는 붙이지 않는다. 단 막혀서 다른 길로 알아보는 결과 차례(otherWay — lib/talk/continue.ts)는 웹 검색을 먼저 쓴다(2026-12-05)
   const route = readFileSync(new URL("../app/api/talk/route.ts", import.meta.url), "utf8");
-  assert.match(route, /const webSearch = report && !otherWay \? \[\] : talkWebSearchServerTools\(\{ operator: agentDeps\.isOperator\(identity\.email\), model: config\.model, builtin \}\);/);
+  assert.match(route, /const operator = agentDeps\.isOperator\(identity\.email\);/);
+  assert.match(route, /const webSearch = report && !otherWay \? \[\] : talkWebSearchServerTools\(\{ operator, model: config\.model, builtin, /);
   assert.match(route, /const otherWay = Boolean\(followUp\?\.avoid\);/, "다른 길 차례는 막힌 일의 결과 차례에서만");
   assert.match(route, /\.\.\.\(webSearch\.length \? \{ serverTools: webSearch \} : \{\}\)/);
   console.log("talk-web-search: ok");
