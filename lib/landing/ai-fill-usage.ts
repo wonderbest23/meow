@@ -1,23 +1,16 @@
 import { getServerSupabase } from "../persistence";
 
 /*
- * AI 채우기 횟수 — 계획서(플랜)마다 센다. 호출마다 실비가 나가는 기능이라,
- * 세는 표를 못 읽으면 null 을 돌려 호출을 막는다(열어 두면 손실이 쌓인다).
- * 토큰 양은 llm_usage(kind='landing-ai-fill')에 따로 남으므로 여기서는 횟수만 적는다.
+ * AI 채우기 기록 — 하루 상한(HOMEPAGE_AI_FILL_DAILY_LIMIT)은 lib/daily-usage.ts 가 AI 를 부르기 전에 자리를 잡아 센다(2026-12-05).
+ * 여기는 성공한 채우기를 llm_usage 에 한 줄 남기는 것(통계)만. 토큰 양은 llm_usage(kind='landing-ai-fill')에 따로 남는다.
  */
 export const AI_FILL_USE_KIND = "landing-ai-fill-use";
 
-export async function countAiFills(planId: string): Promise<number | null> {
-  const supabase = getServerSupabase();
-  if (!supabase) return 0; // 로컬 데모
-  const { count, error } = await supabase
-    .from("llm_usage")
-    .select("kind", { count: "exact", head: true })
-    .eq("kind", AI_FILL_USE_KIND)
-    .eq("plan_id", planId)
-    .eq("ok", true);
-  // 개수만 묻는 요청은 표·칸이 없어도 오류 없이 개수만 비어 올 수 있다 — 그때도 0번이 아니라 '모름'(막음)
-  return error || count === null ? null : count;
+const KST_MS = 9 * 60 * 60_000;
+/** 지금이 속한 한국 날짜의 0시(UTC ISO) — 하루 상한을 이 시각부터 센다 */
+export function kstDayStartIso(now: number = Date.now()): string {
+  const shifted = now + KST_MS;
+  return new Date(shifted - (shifted % 86_400_000) - KST_MS).toISOString();
 }
 
 export async function recordAiFill(planId: string, ownerHash: string): Promise<void> {

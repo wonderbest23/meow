@@ -1,6 +1,7 @@
 "use client";
 
 import { apiMessage, userErrorMessage } from "../lib/client/user-error";
+import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT } from "../lib/payments/domain";
 import {
   CheckCircle2,
   CircleAlert,
@@ -175,7 +176,7 @@ export function LandingDomainConnector({
   const payHref = planQuery ? `${planQuery}&product=domain` : "";
   /* 갱신은 처음 산 상품 그대로 — 대신 사 드린 주소면 등록비까지 함께 */
   const renewHref = purchase && planQuery ? `${planQuery}&product=domain-purchase&domain=${encodeURIComponent(purchase.domain)}` : payHref;
-  const renewPrice = purchase ? entitlement?.purchasePrice ?? 79000 : entitlement?.price ?? 59000;
+  const renewPrice = purchase ? entitlement?.purchasePrice ?? DOMAIN_PURCHASE_PRODUCT_AMOUNT : entitlement?.price ?? DOMAIN_PRODUCT_AMOUNT;
   const purchasedHostname = purchase ? `www.${purchase.domain}` : "";
   const waitingRegistration = Boolean(entitlement?.active && purchase?.status === "requested");
   if (needsPurchase && !connectedHostname) {
@@ -185,9 +186,9 @@ export function LandingDomainConnector({
         {/* 도메인 대신 사 드리기는 오픈 범위 밖(2026-10-08) — 이미 가진 도메인 연결만 받는다. 갱신은 아래 '1년 갱신' 링크로 */}
         <div className="domain-own-option">
           <strong>이미 도메인이 있어요</strong>
-          {/* 무엇을 해 주는지(포함 내용)가 숨겨져 59,000원 단추만 보였다 · 도메인이 없는 사람의 길도 없었다 */}
+          {/* 무엇을 해 주는지(포함 내용)가 숨겨져 결제 단추만 보였다 · 도메인이 없는 사람의 길도 없었다 */}
           <p>가비아 등에서 산 주소를 이 홈페이지에 연결해 드려요. 1년 동안 호스팅·보안 인증서(https)·연결 관리를 맡아요.</p>
-          <a className="domain-buy-cta secondary" href={payHref}>{(entitlement?.price ?? 59000).toLocaleString("ko-KR")}원 · 1년 — 결제하고 연결하기</a>
+          <a className="domain-buy-cta secondary" href={payHref}>{(entitlement?.price ?? DOMAIN_PRODUCT_AMOUNT).toLocaleString("ko-KR")}원 · 1년 — 결제하고 연결하기</a>
           <small className="domain-own-hint">아직 도메인이 없다면 가비아 같은 도메인 판매처에서 먼저 사 주세요. 산 뒤에 여기서 연결하면 돼요.</small>
         </div>
       </section>

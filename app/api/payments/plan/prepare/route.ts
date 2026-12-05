@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAuthenticatedIdentity } from "../../../../../lib/api-auth";
-import { createPlanOrder, paidHomepagePlanIds, domainEntitlement, productName, sellableProduct, PLAN_PRODUCT_NAME, type SellableProduct } from "../../../../../lib/payments/plan-orders";
+import { createPlanOrder, domainEntitlement, productName, sellableProduct, PLAN_PRODUCT_NAME, type SellableProduct } from "../../../../../lib/payments/plan-orders";
 import { planNotInMyList, purchaseBlocked } from "../../../../../lib/payments/purchase-rules";
 import { nicepayClientKey, nicepayConfigured, nicepaySdkUrl } from "../../../../../lib/payments/nicepay-client";
 import { evaluatePlatformLaunchReadiness } from "../../../../../lib/platform-legal/domain";
@@ -33,10 +33,13 @@ export async function POST(request: Request) {
   }
   // 계획서와 홈페이지는 별개 상품이다 — 어느 쪽 결제인지 여기서 갈린다
   /*
-   * 판매를 마친 상품 — 다시 생성 10회(2026-11-30: 결제한 계획서는 AI로 다시 쓰지 않는다) · AI 수정 토큰(2026-10-08).
-   * 알 수 없는 상품을 계획서 값으로 받지 않게 여기서 끊는다(예전 화면이 product=regen 으로 와도 49,000원 계획서 결제로 바뀌지 않게).
+   * 판매를 마친 상품 — 다시 생성 10회(2026-11-30: 결제한 계획서는 AI로 다시 쓰지 않는다) · AI 수정 토큰(2026-10-08) ·
+   * 묶음 · 홈페이지 단독(2026-12-05: 홈페이지는 무료).
+   * 알 수 없는 상품을 계획서 값으로 받지 않게 여기서 끊는다(예전 화면이 product=bundle 로 와도 계획서 결제로 바뀌지 않게).
    */
   if (body.product === "regen" || body.product === "tokens") return NextResponse.json({ error: "product_closed", message: body.product === "regen" ? "다시 생성 횟수는 더 이상 팔지 않아요. 결제한 사업계획서는 글을 직접 고칠 수 있어요." : "AI 수정 토큰은 지금 판매하지 않아요." }, { status: 410 });
+  if (body.product === "bundle" || body.product === "homepage") return NextResponse.json({ error: "product_closed", message: "홈페이지는 이제 무료예요. 결제 없이 고치고 공개할 수 있어요." }, { status: 410 });
+  if (body.product !== undefined && body.product !== null && body.product !== "" && !sellableProduct(body.product)) return NextResponse.json({ error: "product_unknown", message: "알 수 없는 상품이에요. 화면을 새로고침한 뒤 다시 시도해 주세요." }, { status: 400 });
   const product: SellableProduct = sellableProduct(body.product) ?? "plan";
   const planId = typeof body.planId === "string" ? body.planId.slice(0, 60) : "";
   const planType = typeof body.planType === "string" ? body.planType.slice(0, 120) : "";
@@ -88,9 +91,6 @@ export async function POST(request: Request) {
     // 지운 문서·남의 문서 번호로는 도메인도 결제하지 않는다(계획서·홈페이지와 같은 확인)
     const missing = await planNotInMyList(planId, identity.hash);
     if (missing) return missing;
-    if (!(await paidHomepagePlanIds(identity.userId)).has(planId)) {
-      return NextResponse.json({ error: "homepage_required", message: "홈페이지를 먼저 열어야 도메인을 연결할 수 있어요." }, { status: 409 });
-    }
     const ent = await domainEntitlement(identity.userId, planId);
     // 이미 사 드린 주소를 다시 결제하면 갱신 — 새로 등록하지 않고(자동 등록·연결 알림 건너뜀) 운영자에게 '갱신'으로 알린다
     renewal = Boolean(purchaseDomain && ent.purchase?.domain === purchaseDomain);
@@ -111,7 +111,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "domain_taken", message: `${purchaseDomain} 은(는) 이미 다른 사람이 등록한 주소예요. 다른 주소를 골라 주세요.` }, { status: 409 });
     }
   } else {
-    // 계획서·묶음·홈페이지 — 앱 인앱결제와 같은 규칙(lib/payments/purchase-rules.ts)
+    // 계획서 — 앱 인앱결제와 같은 규칙(lib/payments/purchase-rules.ts)
     const blocked = await purchaseBlocked(product, planId, { userId: identity.userId, hash: identity.hash });
     if (blocked) return blocked;
   }
