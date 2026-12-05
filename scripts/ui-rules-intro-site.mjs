@@ -203,8 +203,9 @@ export async function introSiteRule({ page, BASE, width, check, violations, slee
       await page.evaluate(`window.scrollTo(0, ${researchTop - 0.475 * vh})`); await sleep(400);
       state = await page.evaluate(STATE);
       if (Math.abs((state.layers[0] ?? -1) - 0.5) > 0.06) violations.push(`${at(w)} · 결과물 윗변이 화면 47.5% 인데 뒤판 층 진하기 ${state.layers[0]} ≠ 0.5`);
-      await page.evaluate(`window.scrollTo(0, ${researchTop - 30})`); await sleep(500);
-      await page.evaluate(`window.scrollTo(0, ${researchTop - 34})`); await sleep(600);
+      // 구간 윗변이 소수점이면 스크롤이 정수로 잘려 윗변이 머리줄 가운데(34)보다 아래에 남는다 — 올림으로 맞춘다
+      await page.evaluate(`window.scrollTo(0, ${Math.ceil(researchTop - 30)})`); await sleep(500);
+      await page.evaluate(`window.scrollTo(0, ${Math.ceil(researchTop - 34)})`); await sleep(600);
       state = await page.evaluate(STATE);
       if (state.layers[0] !== 1) violations.push(`${at(w)} · 결과물 구간인데 뒤판 층 진하기 ${state.layers[0]} ≠ 1`);
       if (state.bg !== "rgba(0, 0, 0, 0.62)" || state.pill !== "rgb(255, 255, 255)") violations.push(`${at(w)} · 어두운 구간 머리줄 ${state.bg} · 알약 ${state.pill} ≠ rgba(0, 0, 0, 0.62) · 흰색`);
