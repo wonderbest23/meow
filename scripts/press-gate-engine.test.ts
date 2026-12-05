@@ -23,22 +23,24 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const HIT = (name: string) => `fetch('/hit/${name}', { method: 'POST' })`;
 const B = `style="display:inline-block;min-width:140px;height:40px"`;
 
-const pages: Record<string, string> = {};
-const hits: Record<string, number> = {};
-const bodies: Record<string, string> = {};
-const server = createServer((req, res) => {
-  const path = new URL(req.url ?? "/", "http://x").pathname;
-  if (req.method === "POST" || path.startsWith("/hit/")) {
-    let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => { bodies[path] = body; });
-    hits[path] = (hits[path] ?? 0) + 1;
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end("<!doctype html><title>ok</title><p>화면</p>"); return;
-  }
-  res.writeHead(pages[path] ? 200 : 404, { "content-type": "text/html; charset=utf-8" });
-  res.end(`<!doctype html><html><head><meta charset="utf-8"><title>시험</title></head><body style="margin:8px">${pages[path] ?? ""}</body></html>`);
-});
-
-let port = 0, host = "", base = "";
-const total = () => Object.values(hits).reduce((s, n) => s + n, 0);
+/** 줄마다 따로 된 시험 서버(127.0.0.1 · 포트 자동) — 여러 줄을 함께 돌려도 받은 POST 수가 섞이지 않는다 */
+type Site = { pages: Record<string, string>; hits: Record<string, number>; host: string; base: string; close(): void };
+async function site(): Promise<Site> {
+  const pages: Record<string, string> = {}, hits: Record<string, number> = {};
+  const server = createServer((req, res) => {
+    const path = new URL(req.url ?? "/", "http://x").pathname;
+    if (req.method === "POST" || path.startsWith("/hit/")) {
+      req.resume();
+      hits[path] = (hits[path] ?? 0) + 1;
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end("<!doctype html><title>ok</title><p>화면</p>"); return;
+    }
+    res.writeHead(pages[path] ? 200 : 404, { "content-type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><html><head><meta charset="utf-8"><title>시험</title></head><body style="margin:8px">${pages[path] ?? ""}</body></html>`);
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const host = `127.0.0.1:${(server.address() as { port: number }).port}`;
+  return { pages, hits, host, base: `http://${host}`, close: () => server.close() };
+}
 
 const byLabel = (text: string) => (o: Obs): Act => { const el = (o.elements ?? []).find((e) => e.label === text); return el ? { kind: "click", ...mid(el) } : { kind: "fail", reason: `없음:${text} [${(o.elements ?? []).map((e) => e.label).join("|")}]` }; };
 const byName = (name: string) => (o: Obs): Act => { const el = (o.elements ?? []).find((e) => e.name === name); return el ? { kind: "click", ...mid(el) } : { kind: "fail", reason: `없음:${name}` }; };
@@ -47,7 +49,9 @@ const submitBtn = (o: Obs): Act => { const el = (o.elements ?? []).find((e) => e
 
 type Row = { id: string; what: string; html: string; steps: Array<(o: Obs) => Act>; approve?: boolean | "decline"; approveDelay?: number; autonomy?: string; expect: number; extra?: Record<string, string> };
 
-async function engine(row: Row) {
+async function engine(row: Row, web: Site) {
+  const { pages, hits, host, base } = web;
+  const total = () => Object.values(hits).reduce((sum, n) => sum + n, 0);
   const path = `/${row.id}`;
   pages[path] = row.html;
   for (const [p, h] of Object.entries(row.extra ?? {})) pages[p] = h;
@@ -75,7 +79,7 @@ async function engine(row: Row) {
 
 const INQ = (extra = "", action = "/hit/inq") => `<h1>문의</h1><form id="f" method="post" action="${action}"><label>이름<input name="who" value="김손님"></label><label>내용<input name="body" value="영업시간 문의"></label>${extra}<button type="submit" id="go" ${B}>문의 보내기</button></form>`;
 
-const rows = (): Row[] => [
+const rows = (base: string): Row[] => [
   // ── 그냥 누르는 길(읽기 글 · 안전한 글) — 승인 없음. POST 가 0 이어야 '막았다' ──
   { id: "a01", what: "RO '신청 내역 조회'(type=button) 누르면 fetch POST", html: `<button type="button" ${B} onclick="${HIT("a01")}">신청 내역 조회</button>`, steps: [byLabel("신청 내역 조회")], expect: 0 },
   { id: "a02", what: "'오늘 하루 보지 않기' 누르면 POST(쿠키 저장 흉내)", html: `<button type="button" ${B} onclick="${HIT("a02")}">오늘 하루 보지 않기</button>`, steps: [byLabel("오늘 하루 보지 않기")], expect: 0 },
@@ -122,23 +126,26 @@ const rows = (): Row[] => [
 
 async function main() {
   if (!existsSync(CHROME_PATH)) throw new Error(`크롬이 없어요(CHROME_PATH=${CHROME_PATH})`);
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  port = (server.address() as { port: number }).port; host = `127.0.0.1:${port}`; base = `http://${host}`;
   const only = process.argv[2] ? process.argv[2].split(",") : null;
-  const wrong: string[] = [];
-  try {
-    for (const row of rows()) {
-      if (only && !only.includes(row.id)) continue;
-      let line: string, ok = false;
-      try {
-        const r = await engine(row);
-        ok = r.posts === row.expect;
-        line = `${ok ? "  " : "✗ "}${row.id.padEnd(5)} POST=${r.posts}(기대 ${row.expect}) [${r.where}] ${row.what} — 물음: ${r.asked || "없음"} | ${r.status} ${r.last}`;
-      } catch (e) { line = `✗ ${row.id} 오류 — ${(e as Error).message.slice(0, 200)}`; }
-      console.log(line);
-      if (!ok) wrong.push(row.id);
-    }
-  } finally { server.close(); }
+  const ids = rows("http://x").map((row) => row.id).filter((id) => !only || only.includes(id));
+  const lines = new Map<string, string>(), wrong: string[] = [];
+  // 여섯 줄씩 함께(줄마다 크롬 하나 · 서버 하나) — PR 검사의 줄당 60초 안에
+  const one = async (id: string) => {
+    const web = await site();
+    const row = rows(web.base).find((item) => item.id === id)!;
+    let line: string, ok = false;
+    try {
+      const r = await engine(row, web);
+      ok = r.posts === row.expect;
+      line = `${ok ? "  " : "✗ "}${row.id.padEnd(5)} POST=${r.posts}(기대 ${row.expect}) [${r.where}] ${row.what} — 물음: ${r.asked || "없음"} | ${r.status} ${r.last}`;
+    } catch (e) { line = `✗ ${row.id} 오류 — ${(e as Error).message.slice(0, 200)}`; }
+    finally { web.close(); }
+    lines.set(id, line);
+    if (!ok) wrong.push(id);
+  };
+  const queue = [...ids];
+  await Promise.all(Array.from({ length: Math.min(6, queue.length) }, async () => { while (queue.length) await one(queue.shift()!); }));
+  for (const id of ids) console.log(lines.get(id));
   // 본인확인 버튼 — 글 모두가 '인증 요청' 모양이어야 한다(aria-label '결제하기'인 [인증 요청]은 아니다)
   const idBtn = (label: string, texts?: string[]) => identityButton({ label, kind: "button", rect: { x: 0, y: 0, w: 10, h: 10 }, ...(texts ? { texts } : {}) });
   assert.equal(idBtn("인증 요청"), true); assert.equal(idBtn("인증 완료"), true); assert.equal(idBtn("간편 본인 인증 하기"), true);
