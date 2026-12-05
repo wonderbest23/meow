@@ -42,7 +42,7 @@ suites.push("launch-scope");
 suites.push("synthetic-preview");
 suites.push("business-design");
 suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
-suites.push("agent-open-switch", "agent-guest-nosave"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시)
+suites.push("agent-open-switch", "agent-guest-nosave", "agent-live-isolation"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시) · 예약 실행은 따로 둔 문 · 시작 못 한 일은 하루 횟수에 안 셈 · 실시간 통로는 자기 작업 것만
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
 suites.push("consult-reply", "homepage-design-carry");
@@ -113,6 +113,7 @@ suites.push("voice-core", "talk-voice-phone");
 suites.push("voice-call-screen", "room-mute");
 suites.push("talk-builtin-tools");
 suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
+suites.push("notice-table"); // 알림 자료 표 한 곳 · 틀 셋 · 기본 줄 · 손님 차례 단추 · 앱 밖 연결 자리(스위치 꺼짐)
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
 suites.push("usage-period");
 suites.push("talk-daily-limit"); // 대화 하루 한도 — 새벽 4시 창 · 꼭 N 번 · 띠 단추 · 새 표 하나(TALK_DAILY_LIMIT_ENABLED 기본 꺼짐)

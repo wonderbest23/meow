@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { BROWSER_GONE, channelAlive, CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, HANDOVER_TEXT, HANDOVER_TIMING, RequestHandover, startWatch, type ChannelProbe, type HandoverClock, type HandoverView } from "../lib/agent/remote/handover";
 import { remoteLive, type LiveEnv, type LiveHandlers } from "../lib/agent/remote/live";
+import { WORK_CARD_TEXT } from "../lib/notice/table";
 
 /*
  * 넘겨받기 상태 기계 — 참고 앱 코드 실측(저장소 밖 명세 02 문서 6-1)의 수치를 가짜 시계로 잰다. 실제 AI · 작업 서버 · 네트워크 0.
@@ -331,7 +332,7 @@ async function main() {
     assert.match(card, /onBrowserGone: \(\) => \{[^}]*handover\.current\.browserGone\(\)/, "4410 browser_gone → 상태 기계");
     assert.match(card, /onFlush: \(\) => handover\.current\?\.flush\(\)/, "감시 고리의 '못 보낸 답 보내기'");
     assert.equal(card.split("data-agent-run-notice").length - 1, 2, "안내는 두 안내 자리(채팅 안 · 팝업)에만");
-    assert.match(card, /lost \? "다시 연결 중" : retrying \? HANDOVER_TEXT\.retrying :/, "'다시 보내는 중'은 기존 상태 표시(배지) 자리");
+    assert.match(card, /lost \? WORK_CARD_TEXT\.lostBadge : retrying \? HANDOVER_TEXT\.retrying :/, "'다시 보내는 중'은 기존 상태 표시(배지) 자리"); assert.equal(WORK_CARD_TEXT.lostBadge, "다시 연결 중");
     assert.equal((card.match(/<AppButton /g) ?? []).length, 4, "단추를 새로 만들지 않았다(기존 [화면 보기] · [멈추기] × 2 · [확인/닫기])");
     assert.match(card, /if \(holding\.current\) return;/, "끝 안내를 보이는 동안은 펼친 채로");
   });

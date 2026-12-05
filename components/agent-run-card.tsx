@@ -14,6 +14,7 @@ import { cleanApprovalSite, cleanApprovalVerb } from "../lib/agent/run/approval"
 import { requestFromHandoff, type RequestAnswer } from "../lib/agent/run/requests";
 import { freshAnswerMessages } from "../lib/agent/run/request-card";
 import { STATUS_WORDS } from "../lib/agent/status-words";
+import { WORK_CARD_TEXT, runStatusBadge } from "../lib/notice/table";
 import type { RunState } from "../lib/agent/run/types";
 import type { AgentRecipe } from "../lib/agent/types";
 import { AgentVaultLoginCard } from "./agent-vault-login-card";
@@ -64,10 +65,8 @@ import theme from "./workspace-theme.module.css";
  * 작업은 서버에서 돈다. 이 부품은 상태를 구독할 뿐이라 화면을 껐다 켜도 지금 상태와 지난 걸음이 다시 보인다.
  * 손님이 넘겨받아 누르고 입력한 것은 서버 브라우저로 바로 보내고, 이 화면 어디에도(상태 · 저장소) 남기지 않는다.
  */
-const STATUS_LABEL: Record<RunState["status"], string> = { running: "진행 중", needs_human: "직접 하실 차례", done: "완료", failed: "멈춤", stopped: "멈춤" };
-const APPROVE_LABEL = "승인 기다리는 중";
-const ANSWER_LABEL = "답 기다리는 중";
-const RUNNING_LINE = "서버에서 진행하고 있어요";
+/* 상태 알약 · 카드 한 줄의 글은 알림 자료 표(lib/notice/table.ts) 한 곳에서 — 이 파일에는 적지 않는다(규칙 시험 scripts/notice-table.test.ts ①) */
+const RUNNING_LINE = WORK_CARD_TEXT.runningLine;
 /** 지우기를 알아채려고 입력칸에 늘 넣어 두는 보이지 않는 글자 */
 const SENTINEL = "​";
 /** 진행 중에 보여 주는 작은 화면의 폭(px) */
@@ -493,10 +492,10 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const requestCard = (showMessage: boolean) => request && <AgentRequestCard key={request.id || request.since} request={request} runId={state?.id} onAnswer={answerRequest} doneLabel={approve ? IDENTITY_APPROVED_LABEL : HANDOFF_DONE} showMessage={showMessage} />;
   const approveLine = approve ? (approve.retry ? `아직 승인 전이에요. ${approve.message}` : approve.message) : "";
   const guide = approve ? { title: approveLine, steps: [`${approve.approve!.app}에 온 인증 요청을 승인해요`, `여기로 돌아와 [${IDENTITY_APPROVED_LABEL}]를 눌러요`] } : request?.kind === "otp" ? OTP_GUIDE : waiting && state?.handoff ? handoffGuide(recipe, state.handoff.reason) : null;
-  const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? "다시 연결 중" : retrying ? HANDOVER_TEXT.retrying : approve ? APPROVE_LABEL : quiet ? ANSWER_LABEL : status ? STATUS_LABEL[status] : "불러오는 중"}</span>;
-  const loadingLine = lost ? "작업 서버에 다시 연결하고 있어요" : "작업을 불러오고 있어요";
+  const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? WORK_CARD_TEXT.lostBadge : retrying ? HANDOVER_TEXT.retrying : approve ? WORK_CARD_TEXT.approveBadge : quiet ? WORK_CARD_TEXT.answerBadge : status ? runStatusBadge(status) : WORK_CARD_TEXT.loadingBadge}</span>;
+  const loadingLine = lost ? WORK_CARD_TEXT.lostLine : WORK_CARD_TEXT.loadingLine;
   const endLine = state ? (status === "done" ? state.result?.summary ?? "" : state.ended ?? "") : "";
-  const cardLine = gone ? "작업을 찾지 못했어요" : !state ? loadingLine : status === "running" ? RUNNING_LINE : approve ? approveLine : quiet && request ? request.message : waiting ? "직접 하실 차례예요" : endLine;
+  const cardLine = gone ? WORK_CARD_TEXT.goneLine : !state ? loadingLine : status === "running" ? RUNNING_LINE : approve ? approveLine : quiet && request ? request.message : waiting ? WORK_CARD_TEXT.waitingLine : endLine;
   /* 접힌 카드의 한 줄 — 진행 중에는 지금 하는 일(activity) 한 줄이 바뀐다. 예전 작업 서버(activity 없음)면 마지막 걸음 */
   const foldedLine = status === "running" ? (state?.activity?.label || lastStep || cardLine) : cardLine;
   const size = fitScreen(frame, room, waiting ? Infinity : SMALL_SCREEN);
