@@ -282,7 +282,7 @@ async function main() {
     assert.ok(!made[0].recipe, "두뇌를 만들 때 설명서를 넘기지 않는다");
     // 2026-12-05 범용 비서: 시작할 곳도 설명서도 없어도 받는다 — 처음 열 곳은 두뇌가 목표에서 정한다(예전: 400 no_start · scripts/talk-blocked-continue.test.ts 1)
     const free = await post({ owner, goal: "가게 영업시간 찾아 줘" });
-    assert.equal(free.status, 200, `목표만으로도 시작한다 — ${JSON.stringify(free.body)}`);
+    assert.equal(String(free.status), "200" /* HTTP 상태 — 참고 앱 잰 값이 아니다 */, `목표만으로도 시작한다 — ${JSON.stringify(free.body)}`);
     assert.equal(made.at(-1)?.start, undefined, "두뇌에게 지어낸 시작 주소를 주지 않는다");
   });
 
