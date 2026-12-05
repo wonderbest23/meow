@@ -252,7 +252,7 @@ async function main() {
     assert.match(block(".spinner"), /width: 37px/);
     const menu = block(".menu"); assert.match(menu, /width: 169\.9px/); assert.match(menu, /background: #000000/);
     const item = block(".menuItem"); assert.match(item, new RegExp(`height: ${mv("doc10/2-9-addendum/morePanelRow1.height")}px`)); /* 둘째 줄 48(morePanelRow2) 은 넘겨받기 P2 몫 */ assert.match(item, /color: #b3b3b3/); assert.match(item, /font-size: 16px/); assert.match(item, /padding-left: 32px/);
-    assert.match(block(".scrim"), new RegExp(`rgb\\(0 0 0 / ${String(mv("doc10/2-9-addendum/usageSheet.scrim")).replace(/^0/, "")}\\)`), "사용법 시트 가림막(실측 ≈36%)");
+    assert.match(block(".scrim"), new RegExp(`rgb\\(0 0 0 / ${String(mv("doc10/2-9-addendum/usageSheet.scrim")).replace(/^0/, "")}\\)`), "사용법 시트 가림막(실측 2-9-e 검정 30%)");
     const sheet = block(".sheet"); assert.match(sheet, /background: #1c1c1e/); assert.match(sheet, /border-radius: 32px 32px 0 0/); assert.match(sheet, /height: 50%/);
     const handle = block(".handle"); assert.match(handle, /width: 28px/); assert.match(handle, /height: 6px/); assert.match(handle, /background: #333335/);
     assert.match(block(".sheetTitle"), /font-size: 19px/); assert.match(block(".sheetTitle"), /color: #e8e8e8/);

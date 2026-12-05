@@ -5,7 +5,7 @@
  */
 import { mv } from "../lib/measured/index.mjs";
 
-const LEVEL_ROW = mv("doc10/12-4/levelRow.height"); // 59 · 69 못 가려 unmeasured(지금 코드 대입)
+const LEVEL_ROW = mv("doc10/12-4/levelRow.height"); // 실측 12-4-d 182px = 69
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 누르기는 화면 안 문서에서 — ui-rules.mjs 의 page 는 1440px 에서 evaluate 만 휴대폰 틀(iframe) 안으로 보내고 click · keyboard 는 맨 위 문서로 보낸다 */
 const tap = (page, selector) => page.evaluate((s) => document.querySelector(s)?.click(), selector);

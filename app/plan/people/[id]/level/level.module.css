@@ -6,7 +6,7 @@
  *         라디오 → 점 18 · 점 10(이름 줄 위에서 6) → 이름 10 · 이름 17 #000 · 한 줄 14 #7F7F7F(이름 아래 5) · 오른쪽 '자세히' 13 #7F7F7F
  *   시트  공용 아래 시트(components/talk-sheet.module.css — 막 · 위 모서리 32 · 손잡이) 안:
  *         ‹ · 점 12 + 단계 이름 19 굵게 · › (단추 44 · 좌우 20, 손잡이 아래 16 · 양 끝 단계에서 흐림) · 설명 16 #545454(줄 23 · 왼쪽 27 · 위 22)
- *         예시 라벨 14 #7F7F7F(왼쪽 41 · 설명 아래 46) · 예시 상자 #FAFAFA r24 좌우 20 안쪽 14(라벨 아래 10)
+ *         예시 라벨 14 #707070(왼쪽 41 · 설명 아래 46) · 예시 상자 #FAFAFA r24 좌우 20 안쪽 14(라벨 아래 10)
  *         말풍선 16 #000(줄 21 · 안쪽 8 12 · 알약) — 상대 #EBEBEB 왼쪽 / 내 AI #E6EEF9 오른쪽 · 얼굴 22(말풍선과 6, 아래 맞춤) · 말풍선 사이 8
  *         검정 단추 63 · 좌우 20 · 흰 굵은 글 17 · 예시 상자 아래 44
  * 실측 없는 값: 말풍선 최대 너비(75%) · 시트 손잡이 위치(공용 시트 값 9 — 캡처 7).
@@ -32,7 +32,7 @@
 .step svg { width: 20px; height: 20px; }
 .sheetTitle { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 0; margin: 0; color: #000000; font-size: 19px; font-weight: 700; line-height: 24px; white-space: nowrap; }
 .sheetDesc { margin: 22px 0 0; padding: 0 11px; color: #545454; font-size: 16px; line-height: 23px; word-break: keep-all; overflow-wrap: anywhere; }
-.exampleLabel { margin: 46px 0 0; padding: 0 25px; color: #7f7f7f; font-size: 14px; line-height: 18px; }
+.exampleLabel { margin: 46px 0 0; padding: 0 25px; color: #707070; font-size: 14px; line-height: 18px; }
 .examples { display: grid; gap: 8px; margin: 0 4px; margin-top: 10px; padding: 14px; border-radius: 24px; background: #fafafa; }
 .say { display: flex; align-items: flex-end; gap: 6px; }
 .say[data-side=mine] { justify-content: flex-end; }

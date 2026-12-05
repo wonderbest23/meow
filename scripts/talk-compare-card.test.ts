@@ -52,7 +52,7 @@ await check("1) 카드 모양 — 참고 앱 실측 값(캡처 16-3)", () => {
   const head = rule(css, ".head");
   has(head, "font-size", /^15px$/, "표 머리 15"); has(head, "color", /^#aaaaaa$/i, "표 머리 #AAAAAA"); has(head, "border-bottom", /^1px solid #dbdbdb$/i, "머리 아래 1 #DBDBDB");
   const row = rule(css, ".row");
-  has(row, "height", new RegExp(`^${mv("doc10/12-15/tableRow.height")}px$`), "표 줄(실측 표 — ≈23 · 22.1 못 가려 unmeasured, 지금 코드 대입)"); has(row, "font-size", /^15px$/, "표 줄 15");
+  has(row, "height", new RegExp(`^${mv("doc10/12-15/tableRow.height")}px$`), "표 줄 22(실측 16-3 58px)"); has(row, "font-size", /^15px$/, "표 줄 15");
   has(rule(css, ".row .key"), "color", /^#707070$/i, "1등이 아닌 줄의 이름 #707070");
   has(rule(css, ".row .value"), "color", /^#000000$/i, "값(가격) #000");
   has(rule(css, ".row .value"), "text-align", /^right$/, "값은 오른쪽 정렬");

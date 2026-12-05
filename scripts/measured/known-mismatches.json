@@ -1,0 +1,112 @@
+{
+  "_": "정본으로 정했지만 아직 코드가 다른 줄(2026-12-05 감사 ④). 화면 규칙(registry-driven)은 이 줄을 '알려진 불일치'로 알리고 통과시킨다. 고쳐서 맞으면 규칙이 떨어지니 여기서 지운다 — 목록은 줄기만 한다(main 보다 늘면 scripts/measured-coverage.test.ts 가 떨어진다). where 가 없으면 noWhere 에 까닭.",
+  "rows": {
+    "doc10/12-9/pairLabel.fontSize": {
+      "value": 13,
+      "code": "15px",
+      "fixIn": "승인 카드 — #674 가 같은 파일을 고치는 중이라 그 뒤 P3 에서"
+    },
+    "doc10/12-25/cancelButton.fontSize": {
+      "value": 16,
+      "code": "17px",
+      "fixIn": "승인 카드 — #674 가 같은 파일을 고치는 중이라 그 뒤 P3 에서"
+    },
+    "doc10/2-9-addendum/browserCard.button": {
+      "value": "브라우저 열기",
+      "code": "열기",
+      "fixIn": "서버 브라우저 카드 — '열기' 를 보는 화면 규칙이 #674 · #681 파일에 있어 그 뒤에"
+    },
+    "doc11/9/qrCard.radiusWide": {
+      "value": 24,
+      "code": "35px",
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/4/storeButton.count": {
+      "value": 2,
+      "code": 1,
+      "fixIn": "안드로이드 앱 주소가 아직 없어 App Store 하나 — 앱이 나오면 둘(아직 안 한 일)"
+    },
+    "doc11/6/faq.count": {
+      "value": 4,
+      "code": 5,
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/3/heroTitle.letterSpacingWide": {
+      "value": -1.68,
+      "code": "normal",
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/3/heroTitle.letterSpacingMobile": {
+      "value": -1.08,
+      "code": "normal",
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/3/heroSubtitle.letterSpacingWide": {
+      "value": -0.24,
+      "code": "normal",
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/4/introTitle.letterSpacingWide": {
+      "value": -0.44,
+      "code": "normal",
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/7/bottomLinks.letterSpacingWide": {
+      "value": -0.14,
+      "code": "normal",
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/6/securityShield.sizeWide": {
+      "value": 46,
+      "code": 72,
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/6/securityPill.firstWidthWide": {
+      "value": 204,
+      "code": 94.8,
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "intro/intro.store.padX.m": {
+      "value": 24,
+      "code": "14px",
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/4/storeButton.widthMobileFirst": {
+      "value": 117,
+      "code": 137.5,
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/1/securitySection.heightWide": {
+      "value": 1625,
+      "code": 1744.8,
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/1/securitySection.heightMobile": {
+      "value": 2008,
+      "code": 2154,
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc11/2/topbarPill.label": {
+      "value": "앱 다운로드",
+      "code": "앱 다운로드 (새 창)",
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    },
+    "doc10/12-24/textRow.height": {
+      "value": 66,
+      "code": "67px(그림 있는 카드)",
+      "fixIn": "대화 링크 미리보기 — P4(말풍선 둘레)에서 고친다",
+      "noWhere": "고정 화면이 없다 — 대화 흐름(ui-rules-talk-extras)에서만 그려진다"
+    },
+    "doc10/12-24/title.fontSize": {
+      "value": 17,
+      "code": "16px",
+      "fixIn": "대화 링크 미리보기 — P4(말풍선 둘레)에서 고친다",
+      "noWhere": "고정 화면이 없다 — 대화 흐름(ui-rules-talk-extras)에서만 그려진다"
+    },
+    "intro/security.faq.all.fontSize.m": {
+      "value": 15,
+      "code": "16px",
+      "fixIn": "소개 사이트 — #681 · #682 가 같은 파일을 고치는 중이라 그 뒤 P8 에서"
+    }
+  }
+}

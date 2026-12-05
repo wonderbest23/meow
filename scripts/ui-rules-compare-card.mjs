@@ -9,7 +9,7 @@
  */
 import { mv } from "../lib/measured/index.mjs";
 
-const TABLE_ROW = mv("doc10/12-15/tableRow.height"); // ≈23 · 22.1 못 가려 unmeasured(지금 코드 대입)
+const TABLE_ROW = mv("doc10/12-15/tableRow.height"); // 실측 16-3 58px = 22
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function look(page) {

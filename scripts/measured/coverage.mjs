@@ -12,6 +12,8 @@
  *   정본이 따로 있는 줄(supersededBy) · 일부러 다른 줄(intended) · 아직 안 잰 줄은 세지 않는다.
  *   기준선: unread-baseline.json(화면별 안 읽는 줄) · text-only-baseline.json(화면별 글만 맞춰 보는 줄) · loose-baseline.json(느슨한 단언)
  *   — 어느 것이든 늘면 떨어진다. 새 표 줄은 읽는 시험과 같이 들어온다.
+ *   id-baseline.json: intended · unmeasured 줄 id(늘면 떨어진다) · where 줄 id(빠지면 떨어진다) — 기준선 파일을 같이 고쳐야만 바뀐다(main 과의 차이는 시험이 보여 준다)
+ *   known-mismatches.json: 정본이지만 아직 코드가 다른 줄 — main 보다 늘면 떨어진다
  *
  * '읽는다'의 셈(정적 분석):
  *   - 표에서 읽기: mv("id") · px("id") · entry("id") · screenEntries("screen")
@@ -27,6 +29,13 @@ export const BASELINE_FILE = "scripts/measured/hardcoded-baseline.json";
 export const UNREAD_BASELINE_FILE = "scripts/measured/unread-baseline.json";
 export const TEXT_ONLY_BASELINE_FILE = "scripts/measured/text-only-baseline.json";
 export const LOOSE_BASELINE_FILE = "scripts/measured/loose-baseline.json";
+export const ID_BASELINE_FILE = "scripts/measured/id-baseline.json";
+export const KNOWN_MISMATCH_FILE = "scripts/measured/known-mismatches.json";
+/** 지금 표의 intended · unmeasured · where 줄 id */
+export function idLists() {
+  const ids = (f) => ENTRIES.filter(f).map((e) => e.id).sort();
+  return { intended: ids((e) => e.intended), unmeasured: ids((e) => e.unmeasured), where: ids((e) => e.where) };
+}
 /** 실제 크롬에서 재는 화면 규칙 파일 */
 export const isRenderFile = (rel) => /^scripts\/ui-rules[^/]*\.mjs$|^scripts\/ui-rules\.d\/[^/]+\.mjs$/.test(rel);
 export const REGISTRY_DRIVEN = "scripts/ui-rules.d/registry-driven.mjs";
@@ -148,15 +157,19 @@ export function hardcodedOf(rel, ref = referenceLiterals()) {
 }
 
 /*
- * 느슨한 단언 — 화면 규칙에서 잰 값을 >= · > 로 견주기(2026-12-05 감사 ④-10). 같아야 하는 값은 같다로(오차는 lib/measured TOLERANCE).
- * 정말 범위인 곳(개수 '2개 이상' 처럼 화면에 따라 달라지는 것)은 그 줄 끝에 // 범위: 까닭 을 적는다.
+ * 느슨한 단언 — 화면 규칙에서 잰 값을 >= · > · <= 로 견주기(Math.abs(x - N) <= k 와 >= 변수 포함 · 2026-12-05 감사 ④-10).
+ * 같아야 하는 값은 같다로(오차는 lib/measured TOLERANCE). 정말 범위인 줄은 끝에 '// 범위: <표 id>' — 그 범위를 정한 실측 표 줄 id 를 적는다(없는 id 면 센다).
  */
+const LOOSE = /(?<![=<>!\-])(?:>=|<=|>)(?!=)\s*(?=[\w(.$-])/g;
 export function looseOf(rel) {
   if (!isRenderFile(rel)) return 0;
+  const ids = new Set(ENTRIES.map((e) => e.id));
   let n = 0;
   for (const line of read(rel).split("\n")) {
-    if (/범위:/.test(line) || /^\s*(\*|\/\/)/.test(line)) continue;
-    n += [...line.matchAll(/(?<![=>\-])(?:>=|>)\s*(?:-?\d+(?:\.\d+)?\b|mv\(|px\()/g)].length;
+    if (/^\s*(\*|\/\/|\/\*)/.test(line)) continue;
+    const marked = line.match(/\/\/\s*범위:\s*([^\s,·]+)/);
+    if (marked && ids.has(marked[1])) continue;
+    n += [...line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""').matchAll(LOOSE)].length;
   }
   return n;
 }
@@ -233,7 +246,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     writeFileSync(new URL(BASELINE_FILE, ROOT), JSON.stringify(result.hardcoded, null, 2) + "\n");
     writeFileSync(new URL(UNREAD_BASELINE_FILE, ROOT), JSON.stringify(result.unreadByScreen, null, 2) + "\n");
     writeFileSync(new URL(TEXT_ONLY_BASELINE_FILE, ROOT), JSON.stringify(result.textOnlyByScreen, null, 2) + "\n");
+    writeFileSync(new URL(ID_BASELINE_FILE, ROOT), JSON.stringify(idLists(), null, 1) + "\n");
     writeFileSync(new URL(LOOSE_BASELINE_FILE, ROOT), JSON.stringify(Object.fromEntries(Object.entries(result.loose).sort()), null, 2) + "\n");
-    console.log(`기준선을 적었다: ${BASELINE_FILE} · ${UNREAD_BASELINE_FILE} · ${TEXT_ONLY_BASELINE_FILE} · ${LOOSE_BASELINE_FILE}`);
+    console.log(`기준선을 적었다: ${BASELINE_FILE} · ${UNREAD_BASELINE_FILE} · ${TEXT_ONLY_BASELINE_FILE} · ${LOOSE_BASELINE_FILE} · ${ID_BASELINE_FILE}`);
   }
 }
