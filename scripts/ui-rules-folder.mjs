@@ -4,9 +4,10 @@
  *
  * 새 화면 규칙 넣는 법 — ui-rules.mjs 는 고치지 않는다:
  *   scripts/ui-rules.d/<이름>.mjs 한 파일(번호 아님 — 소문자 · 숫자 · '-', 첫 글자는 영문자. 예: device-screen.mjs)
- *   export default async function 이름({ page, BASE, width, mobile, check, violations, sleep }) { … }
+ *   export default async function 이름({ page, BASE, width, mobile, check, contrastProbe, violations, sleep }) { … }
  *     page        폭마다 새 창(휴대폰 폭은 본 고리처럼 아이폰으로 연다 · 1440 은 휴대폰 틀 안을 본다 — inPhoneFrame). 로그인 등 상태는 규칙이 직접 만든다
- *     check       공통 검사(입력칸 대비 · 가로 넘침) — check(page, "화면 이름", 폭)
+ *     check       공통 검사(입력칸 대비 · 가로 넘침) — check(page, "화면 이름", 폭[, { noPhoneFrame }]) · 위반은 언제나 violations 로(scripts/ui-rules-check.mjs)
+ *     contrastProbe 공통 검사 자기 시험 — contrastProbe(page, 폭) → 같은 색 입력칸을 넣어 대비가 잡히면 true(위반 배열은 건드리지 않는다)
  *     violations  위반 한 줄씩 push(`${폭}px · 화면 · 무엇`)
  *   규칙이 터지면 '검사 못 함' 위반으로 남고 다음 규칙은 돈다. 시험: scripts/ui-rules-folder.test.ts
  */
@@ -33,7 +34,7 @@ export async function loadFolderRules(dir = RULES_DIR) {
 }
 
 /** 폭마다 새 창에서 규칙을 모두 돌린다 — 돈 규칙 이름을 돌려준다 */
-export async function runFolderRules({ browser, BASE, check, violations, sleep, inPhoneFrame, rules }) {
+export async function runFolderRules({ browser, BASE, check, contrastProbe, violations, sleep, inPhoneFrame, rules }) {
   const list = rules ?? await loadFolderRules();
   for (const width of FOLDER_WIDTHS) {
     const mobile = width < 800;
@@ -45,7 +46,7 @@ export async function runFolderRules({ browser, BASE, check, violations, sleep, 
       // 본 고리와 다른 주소로 — 요청 한도를 나눠 쓴다
       await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.98.${width % 250}.1` });
       for (const rule of list) {
-        try { await rule.run({ page, BASE, width, mobile, check, violations, sleep }); }
+        try { await rule.run({ page, BASE, width, mobile, check, contrastProbe, violations, sleep }); }
         catch (error) { violations.push(`${width}px · ${rule.name} · 검사 못 함: ${String(error?.message ?? error).slice(0, 160)}`); }
         // 다음 규칙은 같은 폭에서 시작한다(규칙이 412 등으로 바꿔 놓아도)
         await page.setViewport({ width, height: mobile ? 812 : 900, isMobile: mobile, hasTouch: mobile }).catch(() => {});

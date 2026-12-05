@@ -148,11 +148,12 @@
 .mine > a.link { margin-top: 6px; }
 .link[data-image] { padding: 4px 4px 0; border-radius: 22px; }
 .link img { display: block; width: 100%; height: 158px; border-radius: 18px; object-fit: cover; background: #ffffff; }
-.linkRow { box-sizing: border-box; display: flex; align-items: center; gap: 18px; height: 66px; padding: 0 20px; min-width: 0; }
-.link[data-image] .linkRow { height: 67px; padding: 0 16px; }
-.linkRow svg { flex: none; width: 20px; height: 20px; color: #aaaaaa; }
+/* 지구 16 · 카드 왼끝에서 22 · 글 왼쪽 58(= 22 + 16 + 사이 20) · 글줄 66 · 제목 17 — 정본 doc10/12-24(12-24-a) */
+.linkRow { box-sizing: border-box; display: flex; align-items: center; gap: 20px; height: 66px; padding: 0 22px; min-width: 0; }
+.link[data-image] .linkRow { height: 66px; padding: 0 18px; }
+.linkRow svg { flex: none; width: 16px; height: 16px; color: #aaaaaa; }
 .linkText { display: grid; gap: 2px; min-width: 0; }
-.linkText strong { overflow: hidden; color: #000000; font-size: 16px; font-weight: 400; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.linkText strong { overflow: hidden; color: #000000; font-size: 17px; font-weight: 400; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .linkText small { overflow: hidden; color: #7a7a7a; font-size: 13px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 되돌리기 확인 — 가운데 창 */

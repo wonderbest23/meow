@@ -28,6 +28,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # 기준선 검사(scripts/measured-coverage.test.ts · suite-list-complete.test.ts)가 main 과 비교한다 — CI 에서 origin/main 이 없으면 그 검사가 실패한다
+      - name: Fetch main (baselines compare with main)
+        run: git fetch --no-tags --depth=1 origin +main:refs/remotes/origin/main
+
       - name: Verify critical workflows without external services
         run: node --import tsx scripts/reliability-tests.mts
 

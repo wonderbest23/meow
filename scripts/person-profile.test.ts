@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { mv } from "../lib/measured/index.mjs";
 
 /*
  * 사람 프로필(사람 탭 → 사람 누름) — 참고 앱 실측 그대로(저장소 밖 명세 10 §12-4 · 원본 캡처 12-4-b~e 를 픽셀로 잰 값, 1dp = 1px).
@@ -108,7 +109,7 @@ async function main() {
     has(block(sheet, ".title"), "font-size", /17px/, "제목 17");
     const desc = block(sheet, ".desc");
     has(desc, "font-size", /14px/, "설명 14"); has(desc, "color", /#7f7f7f/, "#7F7F7F");
-    has(block(sheet, ".row"), "min-height", /69px/, "단계 줄 69(캡처 줄 간격 69.3)");
+    has(block(sheet, ".row"), "min-height", new RegExp(`${mv("doc10/12-4/levelRow.height")}px`), "단계 줄 69(실측 12-4-d 182px)");
     const radio = block(sheet, ".radio");
     has(radio, "width", /20px/, "라디오 20"); has(radio, "border", /1px solid #b2b2b2/, "안 고름 테두리 1 #B2B2B2");
     has(block(sheet, ".row[aria-checked=true] .radio"), "background", /#000000/, "고름 = 검정 채운 원");
@@ -126,7 +127,7 @@ async function main() {
     const desc = block(sheet, ".sheetDesc");
     has(desc, "font-size", /16px/, "설명 16"); has(desc, "color", /#545454/, "#545454");
     const label = block(sheet, ".exampleLabel");
-    has(label, "font-size", /14px/, "예시 라벨 14"); has(label, "color", /#707070/, "#707070");
+    has(label, "font-size", new RegExp(`${mv("doc10/12-4/exampleLabel.fontSize")}px`), "예시 라벨 14"); has(label, "color", new RegExp(String(mv("doc10/12-4/exampleLabel.color")), "i"), "예시 라벨 색(실측 12-4-e)");
     const box = block(sheet, ".examples");
     has(box, "background", /#fafafa/, "예시 상자 #FAFAFA"); has(box, "margin", /0 4px/, "좌우 20(시트 16 + 4)");
     has(block(sheet, ".bubble[data-side=them]"), "background", /#ebebeb/, "상대 말풍선 #EBEBEB");

@@ -262,7 +262,7 @@
   .introEyebrow { font-size: 18px; line-height: 25.2px; }
   .introTitle { margin-top: 23px; font-size: 44px; line-height: 61.6px; letter-spacing: -0.44px; }
   .storeRow { gap: 20px; margin: 28px 0 20px; }
-  .storeButton { min-width: 165px; height: 53px; justify-content: center; padding: 0 16px; border-radius: 16px; font-size: 18px; line-height: 25.2px; }
+  .storeButton { box-sizing: border-box; width: 165px; height: 53px; justify-content: center; padding: 0 16px; border-radius: 16px; font-size: 18px; line-height: 25.2px; }
   .storeIcon svg { width: 22px; height: 22px; }
   .phoneStage { padding: 11.35px 0; }
   .phone { --phone-inner-w: 280; --phone-inner-h: 612; width: 284px; height: 616px; border-radius: 36.76px; }
@@ -341,7 +341,7 @@
 .socialLink { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; color: #000; }
 .socialLink svg { width: 18px; height: 18px; }
 /* 자주 묻는 질문 오른쪽 '도움말 전체 보기 ›' — 실측 넓은 18px 510 · 휴대폰은 대입(머리말 16px) */
-.faqAll { display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 16px; font-weight: 510; line-height: 22.4px; letter-spacing: -0.18px; color: #fff; }
+.faqAll { display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 15px; font-weight: 510; line-height: 22.4px; letter-spacing: -0.18px; color: #fff; }
 .faqAll svg { width: 18px; height: 18px; }
 .faqAll:hover { text-decoration: underline; }
 @media (min-width: 701px) {

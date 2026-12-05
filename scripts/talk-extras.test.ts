@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { mv } from "../lib/measured/index.mjs";
 import { ATTACH_REFUSED, attachmentBlocks, attachmentUploads, fileMetaOf, filesLine, parseTalkAttachments, TALK_ATTACH, TALK_BODY_BYTES } from "../lib/talk/attach";
 import type { BusinessStore } from "../lib/talk/business";
 import { runTalkTurn, talkMessages, type TalkModel } from "../lib/talk/engine";
@@ -277,15 +278,16 @@ async function main() {
     assert.ok(AI_CONSENT_EXEMPT.some((item) => item.path === "/api/talk/link-preview" && /AI 를 부르지 않는다/.test(item.why)));
   });
 
-  await rule("d) 카드 — 실측 3-6 · 12-6 값(그림 없음 288×66 r21 · 지구 #AAAAAA 20 · 제목 16 #000 · 도메인 13 #7A7A7A / 그림 있음 r22 · 안쪽 4 · 그림 158 r18) · 말풍선과 사이 6 · 주소가 든 말풍선 다음", () => {
-    const css = read("app/plan/talk/talk.module.css"), L = M.link;
+  await rule("d) 카드 — 실측 3-6 · 12-6 · 12-24 정본(그림 없음 288×66 r21 · 지구 #AAAAAA 16 · 왼쪽 22 · 제목 17 #000 · 도메인 13 #7A7A7A / 그림 있음 r22 · 안쪽 4 · 그림 158 r18) · 말풍선과 사이 6 · 주소가 든 말풍선 다음", () => {
+    // 제목 · 지구 · 지구 왼쪽 · 그림 아래 글줄은 정본(doc10/12-24) 값 — 옛 talk/link 줄은 supersededBy 라 mv 로 읽으면 떨어진다
+    const css = read("app/plan/talk/talk.module.css"), L = { ...M.link, title: mv("doc10/12-24/title.fontSize") as number, icon: mv("doc10/12-24/globeIcon.size") as number, iconLeft: mv("doc10/12-24/globeIcon.left") as number, imageRow: mv("doc10/12-24/textRow.height") as number };
     const rule_ = (selector: string) => { const hit = css.match(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`)); assert.ok(hit, `${selector} 규칙`); return hit![2]; };
     const card = rule_(".link"), picture = rule_(".link img"), row = rule_(".linkRow"), imageRow = rule_(".link[data-image] .linkRow"), icon = rule_(".linkRow svg"), title = rule_(".linkText strong"), domain = rule_(".linkText small");
     assert.match(card, new RegExp(`width: ${L.width}px;`)); assert.match(card, new RegExp(`border-radius: ${L.radius}px;`)); assert.match(card, new RegExp(`background: ${L.background.toLowerCase()};`));
     assert.match(rule_(".link[data-image]"), new RegExp(`padding: ${L.imageInset}px ${L.imageInset}px 0; border-radius: ${L.imageRadius}px;`));
     assert.match(picture, new RegExp(`height: ${L.picture}px; border-radius: ${L.pictureRadius}px;`));
     assert.match(row, new RegExp(`gap: ${L.textLeft - L.iconLeft - L.icon}px; height: ${L.height}px; padding: 0 ${L.iconLeft}px;`));
-    assert.match(imageRow, new RegExp(`height: ${L.imageHeight - L.imageInset - L.picture}px; padding: 0 ${L.iconLeft - L.imageInset}px;`));
+    assert.match(imageRow, new RegExp(`height: ${L.imageRow}px; padding: 0 ${L.iconLeft - L.imageInset}px;`));
     assert.match(icon, new RegExp(`width: ${L.icon}px; height: ${L.icon}px; color: ${L.iconColor.toLowerCase()};`));
     assert.match(title, new RegExp(`color: ${L.titleColor.toLowerCase()}; font-size: ${L.title}px;`)); assert.match(domain, new RegExp(`color: ${L.domainColor.toLowerCase()}; font-size: ${L.domain}px;`));
     assert.match(css, new RegExp(`\\.turn > a\\.link \\{ margin-top: ${L.gap - M.bubble.sameGap}px; \\}`), "같은 쪽 간격 2 + 4 = 6");

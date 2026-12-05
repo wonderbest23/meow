@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -100,7 +100,7 @@ suites.push("budget-open-range");
 suites.push("food-sector-guess");
 suites.push("guess-refit");
 suites.push("rule-chip-roundtrip");
-suites.push("ui-rules-folder");
+suites.push("ui-rules-folder", "ui-rules-check");
 suites.push("talk-engine", "talk-screen", "talk-no-questionnaire");
 suites.push("talk-history");
 suites.push("talk-memory");
@@ -188,6 +188,19 @@ suites.push("erase-rows");
 suites.push("talk-seq");
 suites.push("reference-rules-guards"); // 참고 앱 규칙 표(lib/rules/reference-rules.json) — ✅ 줄은 행동 시험이 지키고, ⚠ · ❌ 수는 기준표보다 늘 수 없다(2026-12-05 사장님: 뼈대를 우리도)
 suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
+// 목록 밖이던 시험(2026-12-05 감사 ④-3) — 돌려 보니 통과해서 목록에 넣는다. 목록 밖에 두는 시험은 scripts/reliability-exclusions.mts 에 까닭과 함께(scripts/suite-list-complete.test.ts)
+suites.push("admin-session", "ai-narrative", "auto-draft", "beta-internal-boundary", "brief-edit", "brief-highlights", "business-coach-attachment", "business-coach-concurrency");
+suites.push("business-coach-job", "business-engine", "business-intake-edit-filter", "business-intake-ideas", "business-intake-resource-links", "business-intake-resources", "business-reality", "career-connector");
+suites.push("claim-safety", "consult-carry", "consult", "customer-center-storage", "deck-narrative", "direct-idea-planner", "direct-paid-consistency", "document-completion");
+suites.push("document-editor", "document-source-url", "draft-package-domain", "execution-loop", "financial-workbook", "followup-loop", "font-subset", "grant-matcher");
+suites.push("home-actions", "home-copy-motion", "home-hero-motion", "home-phone-device", "home-phone-motion", "home-polish", "home-scroll-choreography", "home-sequence-motion");
+suites.push("home-workspace-demo", "idea-proposer", "intake-beta-readiness", "journey", "landing-domain", "llm-budget-boundaries", "llm-config", "llm-http524");
+suites.push("llm-stop-reasons", "market-citation-guard", "market-plan", "market-research", "openai-reality-gate", "openai-session", "operations-engine", "owner-pay-safety");
+suites.push("owner-report-sms", "owner-sms-relay", "owner-sms", "paid-report-quality", "plain-language-prompt", "plan-analyzer", "plan-empty-owner-isolation", "plan-market-research");
+suites.push("plan-merge", "plan-quarantine", "plan-review-resolution", "plan-review", "plan-store-capacity", "plan-target-plan", "planning-inputs", "quality-assurance");
+suites.push("quality-repair", "rate-limit", "recommendation-trust", "refinement-studio", "regional-coverage", "resolution-reachability", "review-digest", "rewrite-cost");
+suites.push("service-ops", "setup-wizard", "stage-generator", "support-chat");
+suites.push("suite-list-complete", "preview-switches", "talk-flow-timing"); // 시험 목록 · 미리보기 스위치 · 대화 시각(가짜 시계) — 2026-12-05 감사 ④
 suites.push("capacitor-plugin-methods"); // 앱 부품 메서드 이름이 자바 · 코틀린 예약어가 아니다 · 웹이 부르는 메서드는 모든 기기에 있다(2026-12-05 goto 로 안드로이드 빌드 실패)
 suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 · Esc 로 닫히는 창은 모두 뒤로 표에(2026-12-05 뒤로 누르면 앱이 꺼짐)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
@@ -197,8 +210,11 @@ suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
-for (const suite of suites) {
-  const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
+// RELIABILITY_ONLY=a,b 로 몇 개만 돌릴 수 있다(고칠 때). 같은 이름이 두 번 있어도 한 번만 돈다
+const only = process.env.RELIABILITY_ONLY?.split(",").map((s) => s.trim()).filter(Boolean);
+const runList = [...new Set(suites)].filter((suite) => !only || only.includes(suite));
+for (const suite of runList) {
+  const url = new URL(`./${suite}.test.${existsSync(new URL(`./${suite}.test.tsx`, import.meta.url)) ? "tsx" : "ts"}`, import.meta.url).href;
   const directEntry = ["artifact-updates", "artifact-update-reservations", "artifact-v3-operating", "proposal-source-staleness"].includes(suite) ? `process.argv.push(${JSON.stringify(new URL(url).pathname)});` : "";
   const result = spawnSync(process.execPath, ["--require", new URL("./ledger-test-runtime.cjs", import.meta.url).pathname, "--import", "tsx", "--input-type=module", "-e", `globalThis.fetch = async () => { throw new Error('External network disabled in reliability tests'); }; ${suite === "business-hub" ? "process.argv.push('--state-only');" : ""} ${directEntry} await import(${JSON.stringify(url)});`], { cwd: new URL("..", import.meta.url), env, encoding: "utf8", timeout: 60000 });
   // 60초를 넘겨 끊긴 시험은 출력 없이 FAIL 로만 보여 가끔 실패하는 시험처럼 보였다(r42) — 시간 초과를 따로 적는다
@@ -207,5 +223,5 @@ for (const suite of suites) {
   writeFileSync(join(logDir, `${suite}.log`), `${result.stdout ?? ""}`);
   if (result.status !== 0) failures++;
 }
-console.log(`${suites.length - failures}/${suites.length} reliability suites passed`);
+console.log(`${runList.length - failures}/${runList.length} reliability suites passed`);
 process.exitCode = failures ? 1 : 0;

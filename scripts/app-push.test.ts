@@ -15,6 +15,7 @@ import { isAppRegistration, listPushDisplays, registerPushDevice, removePushDevi
 import { APP_DEVICE_TABLES, removeAppDeviceRows } from "../lib/push/rows-delete";
 import { AI_CONSENT_EXEMPT, AI_CONSENT_ROUTES, routePattern } from "../lib/consent/ai-routes";
 import { MIGRATION_CHECKS } from "../lib/schema-readiness";
+import { mv } from "../lib/measured/index.mjs";
 
 /*
  * 앱 푸시 규칙 시험(2026-12-06) — 실제 애플 서버 · 실제 DB 없이(가짜 발송기 · 메모리 저장소).
@@ -22,7 +23,7 @@ import { MIGRATION_CHECKS } from "../lib/schema-readiness";
  *  1) 종류: 메시지 알림(사람이 필요 · 끝 · 실패 — 단추 없음, 누르면 대화) · 진행 표시(일 하나에 한 자리, 제자리 갱신, 조용히)
  *  2) 진행 표시 내용 9칸(headline · detail · tone · badge · glyph · siteHost · progress · marks · complete) — 상태 판정은 서버, 앱은 고르기만
  *  3) tone: 사람이 필요 = attention · 실패 = failure · 그 밖 = normal / glyph: 승인 = approval · 입력 = input
- *  4) 끝난 진행 표시는 300초 뒤 사라진다(실측 4분 59초) · 소리는 사람이 필요 · 끝 · 실패에만(alert)
+ *  4) 끝난 진행 표시는 299초 뒤 사라진다(실측 timeout 4분 59초 — 실측 표에서 읽는다) · 소리는 사람이 필요 · 끝 · 실패에만(alert)
  *  5) 내용 숨김이면 사이트 · 세부가 실리지 않는다
  *  6) 알림이 여는 곳은 우리 주소뿐 · 승인 · 거절 동작이 없다 · 다른 계정의 알림은 앱이 버린다(계정 꼬리표)
  *  7) 기기 등록: device_id · token · platform · app_build · 진행 표시 가능 · 내용 숨김 / 로그아웃이면 지움 / 토큰이 죽으면 더 보내지 않음
@@ -65,7 +66,7 @@ async function main() {
   assert.equal(done.content.complete, true);
   assert.equal(done.content.progress, 1, "끝이면 가득");
   assert.equal(done.dismissAfterS, END_DISMISS_AFTER_S);
-  assert.equal(END_DISMISS_AFTER_S, 300, "실측: 끝난 진행 알림이 4분 59초 뒤 사라짐");
+  assert.equal(END_DISMISS_AFTER_S, mv("doc10/5/progressNotice.autoDismiss"), "실측: 끝난 진행 알림이 4분 59초 뒤 사라짐");
   const failed = progressFromNotice(buildWorkNotice(event({ kind: "failed" }, 14)), "tagA");
   assert.equal(failed.event, "end");
   assert.equal(failed.content.tone, "failure");
@@ -130,7 +131,7 @@ async function main() {
   const end = progressMessage(progressFromNotice(buildWorkNotice(event({ kind: "done" }, 23)), "tagA"), { topic: "com.oneulstart.app", nowSec: 1000 });
   const endAps = end.body.aps as Record<string, unknown>;
   assert.equal(endAps.event, "end");
-  assert.equal(endAps["dismissal-date"], 1300, "끝나면 300초 뒤 사라짐");
+  assert.equal(endAps["dismissal-date"], 1000 + END_DISMISS_AFTER_S, "끝나면 299초 뒤 사라짐");
   assert.ok(endAps.alert, "끝은 한 번 울린다");
 }
 
@@ -296,7 +297,7 @@ const DEVICE_A = "11111111-2222-4333-8444-555555555555", DEVICE_B = "99999999-22
   assert.deepEqual(Object.keys(JSON.parse(progress.data.content)).sort(), ["badge", "complete", "detail", "glyph", "headline", "marks", "progress", "siteHost", "tone"].sort(), "아이폰과 같은 9칸");
   const ended = androidProgressMessage(progressFromNotice(buildWorkNotice(event({ kind: "done" }, 82)), "tagA"));
   assert.equal(ended.data.event, "end");
-  assert.equal(ended.data.dismiss_after_s, "300");
+  assert.equal(ended.data.dismiss_after_s, String(END_DISMISS_AFTER_S));
   assert.equal(ended.data.alert, "1");
 
   // 보내기: 기기 표에 아이폰과 안드로이드가 함께 — 각자 자기 길로

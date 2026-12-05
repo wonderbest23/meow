@@ -7,6 +7,9 @@
  *   카드 다음 AI 말풍선(요약)과 사이 2 · 가로 넘침 없음
  * scripts/ui-rules.mjs 의 ⑪(대화 카드) 다음에 부른다.
  */
+import { mv } from "../lib/measured/index.mjs";
+
+const TABLE_ROW = mv("doc10/12-15/tableRow.height"); // 실측 16-3 58px = 22
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function look(page) {
@@ -56,7 +59,7 @@ export async function compareCardRule(page, base, width, mobile, violations, che
     want(m.count?.size === "12px" && m.count.color === "rgb(170,170,170)" && /^\d+개 항목$/.test(m.count.text ?? ""), `'n개 항목' ${JSON.stringify(m.count)} ≠ 12 #AAAAAA`);
     want(m.line?.size === "15px" && m.line.line === "17px" && m.line.color === "rgb(0,0,0)", `설명 ${JSON.stringify(m.line)} ≠ 15/17 #000`);
     want(m.head?.size === "15px" && m.head.color === "rgb(170,170,170)" && m.head.border === "1px solid rgb(219,219,219)", `표 머리 ${JSON.stringify(m.head)} ≠ 15 #AAAAAA · 아래 1 #DBDBDB`);
-    want(m.rows.length >= 2 && m.rows.every((row) => row.h === 22 && row.value.color === "rgb(0,0,0)" && row.value.right <= 0.5), `표 줄 ${JSON.stringify(m.rows.map((row) => [row.h, row.value.color, row.value.right]))} ≠ 22 · 값 #000 오른쪽 끝`);
+    want(m.rows.length >= 2 && m.rows.every((row) => row.h === TABLE_ROW && row.value.color === "rgb(0,0,0)" && row.value.right <= 0.5), `표 줄 ${JSON.stringify(m.rows.map((row) => [row.h, row.value.color, row.value.right]))} ≠ 22 · 값 #000 오른쪽 끝`);
     const [best, ...rest] = m.rows;
     want(best?.best && best.key.size === "16px" && best.key.weight === 600 && best.key.color === "rgb(0,0,0)" && best.value.weight === 600, `1등 줄 ${JSON.stringify(best)} ≠ 16 · 600 · #000`);
     want(rest.every((row) => !row.best && row.key.size === "15px" && row.key.weight === 400 && row.key.color === "rgb(112,112,112)"), `나머지 줄 이름 ${JSON.stringify(rest.map((row) => row.key))} ≠ 15 · 보통 · #707070`);

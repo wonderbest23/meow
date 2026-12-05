@@ -1,0 +1,50 @@
+{
+  "_": "정본으로 정했지만 아직 코드가 다른 줄(2026-12-05 감사 ④). 화면 규칙(registry-driven)은 이 줄을 '알려진 불일치'로 알리고 통과시킨다. 고쳐서 맞으면 규칙이 떨어지니 여기서 지운다 — 목록은 줄기만 한다(main 보다 늘면 scripts/measured-coverage.test.ts 가 떨어진다). where 가 없으면 noWhere 에 까닭. code 는 CI 화면 규칙이 실제로 잰 값(잰 꼴 그대로 — 숫자 줄은 숫자) — 잰 값이 code 에서 오차(lib/measured TOLERANCE)보다 벗어나면 떨어진다(표와 다르기만 하면 통과하던 구멍, #684 리뷰).",
+  "rows": {
+    "doc10/12-9/pairLabel.fontSize": {
+      "value": 13,
+      "code": 15,
+      "fixIn": "승인 카드 — 캡처로 13 · 14 중 하나를 못 정해 범위 13~14(표 range), 지금 15 는 범위 밖. 열린 #674 가 같은 파일을 고치는 중이라 #674 병합 뒤 P3 에서"
+    },
+    "doc10/12-25/cancelButton.fontSize": {
+      "value": 16,
+      "code": 17,
+      "fixIn": "승인 카드 — 열린 #674 가 같은 파일(agent-approval-card.module.css)의 단추 줄을 고치는 중이라 #674 병합 뒤 P3 에서(지금 고치면 충돌)"
+    },
+    "doc10/2-9-addendum/browserCard.button": {
+      "value": "브라우저 열기",
+      "code": "열기",
+      "fixIn": "서버 브라우저 카드 — '열기' 를 보는 화면 규칙(ui-rules-talk-card-parts.mjs)과 고정 화면(TalkCardsFixture)을 열린 #674 가 고치는 중이라 #674 병합 뒤"
+    },
+    "doc11/6/faq.count": {
+      "value": 4,
+      "code": 5,
+      "fixIn": "소개 사이트 — 질문 하나를 빼는 일(한 줄 아님 · 어느 질문을 뺄지 문구 결정). 열린 #682 가 같은 질문 목록(intro-site.tsx useFaqs)을 고쳐 #682 병합 뒤 P8 에서"
+    },
+    "doc11/6/securityShield.sizeWide": {
+      "value": 46,
+      "code": 72,
+      "fixIn": "소개 사이트 보안 구간 — 한 줄 아님: 방패 그림 · 첫 알약 폭을 바꾸면 구간 높이가 같이 움직여 넷을 함께 맞춘다(P8). #681 은 병합됨 · #682 는 이 구간 CSS 를 건드리지 않음"
+    },
+    "doc11/6/securityPill.firstWidthWide": {
+      "value": 204,
+      "code": 76.1,
+      "fixIn": "소개 사이트 보안 구간 — 한 줄 아님: 방패 그림 · 첫 알약 폭을 바꾸면 구간 높이가 같이 움직여 넷을 함께 맞춘다(P8). #681 은 병합됨 · #682 는 이 구간 CSS 를 건드리지 않음"
+    },
+    "doc11/4/storeButton.widthMobileFirst": {
+      "value": 117,
+      "code": 150.2,
+      "fixIn": "소개 사이트 — 한 줄 아님: 117 − 안쪽 14×2 − 그림 20 − 사이 10 = 글 59px 인데 우리 'App Store' 글은 79.5px. 안쪽 여백(14)은 맞고 글 폭이 다르다 — 단추 글을 정한 뒤 P8"
+    },
+    "doc11/1/securitySection.heightWide": {
+      "value": 1625,
+      "code": 1744.8,
+      "fixIn": "소개 사이트 보안 구간 — 한 줄 아님: 방패 그림 · 첫 알약 폭을 바꾸면 구간 높이가 같이 움직여 넷을 함께 맞춘다(P8). #681 은 병합됨 · #682 는 이 구간 CSS 를 건드리지 않음"
+    },
+    "doc11/1/securitySection.heightMobile": {
+      "value": 2008,
+      "code": 2036.3,
+      "fixIn": "소개 사이트 보안 구간 — 한 줄 아님: 방패 그림 · 첫 알약 폭을 바꾸면 구간 높이가 같이 움직여 넷을 함께 맞춘다(P8). #681 은 병합됨 · #682 는 이 구간 CSS 를 건드리지 않음"
+    }
+  }
+}

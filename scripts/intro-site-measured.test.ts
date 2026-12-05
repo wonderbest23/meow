@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { mv } from "../lib/measured/index.mjs";
 import { INTRO_SITE_ENV, INTRO_SITE_OPEN_ENV, INTRO_SITE_PREVIEW_COOKIE, introLayerOpacity, introSiteChoice } from "../lib/landing/intro-site";
 
 /*
@@ -369,7 +370,7 @@ rule("앱 내려받기 전용 — 시작 단추는 모두 앱 받기, 웹 대화
   expect(".heroTitle", "color", "#fff");
   expect(".heroText::before", "background", "rgba(4, 4, 8, .58)"); expect(".heroText::before", "inset", "-56px"); expect(".heroText::before", "filter", "blur(24px)");
   assert.match(read("components/support-chat-launcher.tsx"), /querySelector\("\.public-landing, \[data-intro-site\]"\)/, "새 소개 화면에서는 떠 있는 상담 단추를 숨긴다");
-  expect(".qrPanel", "width", "358px"); expect(".qrPanel", "padding", "38px 30px 41px"); expect(".qrPanel", "border-radius", "35px");
+  expect(".qrPanel", "width", "358px"); expect(".qrPanel", "padding", "38px 30px 41px"); expect(".qrPanel", "border-radius", `${mv("doc11/9/qrCard.radiusWide")}px`); // 정본 35 — 원자료(계산된 CSS)가 명세 눈대중 약 24 를 이긴다
   expect(".qrPanel", "box-shadow", "0 1px 24px rgba(0, 0, 0, .12)"); expect(".qr", "width", "223px"); expect(".qrCaption", "font-size", "14px");
   expect(".langMenu", "width", "168px"); expect(".langMenu", "border-radius", "18px"); expect(".langItem", "height", "40px");
   expect(".socialLink", "width", "26px"); expect(".socialLink", "width", "28px", true);

@@ -142,7 +142,7 @@ async function main() {
     const work = part(cards, "WorkCard");
     assert.match(work, /onLine/, "일 카드는 진행 중 한 줄을 위로 넘긴다");
     assert.match(runCard, /if \(inline && onLine && !expanded/, "채팅 안 작업 카드: 진행 중에는(사람이 필요 없을 때) 대화 안에 그리지 않는다");
-    assert.match(talk, /15_000/, "마지막 활동 소식 뒤 15초가 지나면 한 줄을 지운다(02 §5)");
+    assert.match(talk, /clearActivityLater\(window, \(\) => setActivity\(""\)\)/, "마지막 활동 소식 뒤 15초가 지나면 한 줄을 지운다(02 §5 — 시간은 lib/talk/timing.ts · talk-flow-timing 시험)");
   });
 
   await rule("d) 같은 말 두 번 없음 — AI 가 말했으면 도구 덧말을 붙이지 않고, 말하지 않았으면 덧말 한 번", async () => {

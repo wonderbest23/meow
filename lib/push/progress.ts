@@ -30,7 +30,7 @@ export type TaskProgressContent = {
 export type ProgressEvent = { displayId: string; event: "update" | "end"; stamp: number; alert: boolean; dismissAfterS: number; account: string; link: string; content: TaskProgressContent };
 
 /** 끝난 진행 표시가 사라지기까지 — 실측(10 5장): 끝난 진행 알림 timeout 4분 59초 */
-export const END_DISMISS_AFTER_S = 300;
+export const END_DISMISS_AFTER_S = 299;
 /** 내용 숨김 때 제목이 고르는 자리 — 실패 · 끝 · 승인 · 입력 · 진행 중(명세 04 2-3). 글은 서버 문구 표(lib/notify-work/content.ts)에서 */
 export const HIDDEN_PROGRESS_SLOTS = ["failure", "complete", "approval", "input", "working"] as const;
 
