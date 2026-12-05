@@ -10,9 +10,9 @@ import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
  * 이 PR 은 ② → ④ 만 한다(표 카드 → 맺음 글). ③ 링크 카드는 뺐다 — 방문한 주소에 인증 값이 섞일 수 있어(경로 · 쿼리 · 해시) 주소를 아예 남기지 않는다(다음 PR).
  * 일반 규칙(실제 AI 0 · 작업 서버 0, 가짜 AI 대본):
  *   1) 결과 차례에 손님에게 가는 어떤 값에도 방문 주소가 없다 — 도구는 show_table 하나 · 작업 서버가 주소를 적지 않는다 · 상태 응답에 pages 없음 · AI 자료 · 카드 · 화면에 닿는 길 없음
- *   2) 항목이 둘 이상이고 값이 있으면 표 카드 — 표의 이름 · 값은 결과 글에 있는 것만(없는 줄은 버린다). 한 줄뿐이면 표 없음 · 작업 서버가 이미 비교 카드를 줬으면 또 만들지 않는다
+ *   2) 항목이 둘 이상이고 값이 있으면 표 카드 — AI 는 번호 붙은 결과 줄의 번호만 고른다(show_table 입력칸은 lines 뿐). 한 줄뿐이면 표 없음 · 작업 서버가 이미 비교 카드를 줬으면 또 만들지 않는다
  *   3) 짜임 순서 — 같은 AI 차례 안에서 표 카드 → 말(맺음 글), 그 밖의 카드는 말 뒤. 결과 차례는 AI 한 번 부름으로 끝난다(걸음 상한 문구 없음)
- *   5) 표 카드의 글자 값은 전부 결과 글에서 — 제목 · 열 이름의 숫자, 줄의 이름 · 값 짝(이름 뒤 가장 가까운 값)
+ *   5) 성질 — 표 카드의 모든 이름 · 값은 결과 글 한 줄의 연속된 부분 글자다(AI 는 줄 번호만 고른다 · 가르기 · 제목 · 열 이름은 코드)
  *   4) 내려앉기 — 표가 나가지 않았고(안 부름 · 거절 · 입력 못 읽음) 결과 값이 AI 말에 없으면 작업 서버 결과 글이 덧붙는다. 값이 손님에게 반드시 간다
  */
 const failures: string[] = [];
@@ -83,29 +83,33 @@ async function main() {
     assert.ok(!/fallback/.test(read("app/plan/talk/TalkLinkPreview.tsx")), "링크 미리보기 부품은 예전 그대로(작업 서버 제목으로 카드를 만드는 길 없음)");
   });
 
-  await rule("2) 표 카드 — 항목 둘 이상 + 값이면 표, 이름 · 값은 결과 글에 있는 것만 · 한 줄뿐이면 표 없음", async () => {
+  await rule("2) 표 카드 — AI 는 줄 번호만 고른다(값을 한 글자도 쓰지 않는다) · 둘 이상 고르면 표 · 모르는 번호 · 중복 · 한 줄이면 표 없음", async () => {
+    const { resultLines } = await import("../lib/talk/result-cards");
+    const schema = tool("show_table").input_schema as { properties: Record<string, { type?: string; items?: { type?: string } }>; required?: string[] };
+    assert.deepEqual(Object.keys(schema.properties), ["lines"], "show_table 입력칸은 lines 하나뿐(제목 · 열 · 이름 · 값 칸 없음)");
+    assert.equal(schema.properties.lines.type, "array"); assert.equal(schema.properties.lines.items?.type, "integer", "줄 번호(정수)만");
+    assert.ok(!JSON.stringify(schema).includes("\"string\""), "스키마 어디에도 글자 입력칸이 없다");
+    assert.deepEqual(resultLines(SUMMARY), ["가격비교 검색 결과에서 무선청소기 최저가를 확인했어요", "가람 핸디 WD7201 2,510원", "나래 COMS YC913 16,000원", "다솜 CM-100W 20,680원이에요"], "결과 글을 줄로 나눈다(숫자 사이 쉼표는 줄을 가르지 않는다)");
     assert.match(done.state, /show_table/, "결과 차례 지침: 항목이 둘 이상이고 값이 있으면 표");
-    const rows = [{ name: "가람 핸디 WD7201", value: "2,510원" }, { name: "나래 COMS YC913", value: "16,000원" }, { name: "다솜 CM-100W", value: "20,680원" }];
-    const full = context(done.work);
-    const shown = await tool("show_table").run!(full.ctx, { title: "무선청소기 최저가", emoji: "🧹", columns: ["모델명", "최저가"], rows: [...rows, { name: "라온 HA-9K", value: "23,830원" }] }, "t1") as { status?: string };
-    assert.equal(shown.status, "shown");
-    const table = full.cards()[0] as Extract<TalkCard, { kind: "compare" }>;
-    assert.equal(table?.kind, "compare", "표 카드는 이미 있는 비교 카드 부품");
-    assert.deepEqual(table.compare.rows, rows, "결과 글에 없는 줄(지어낸 상품 · 값)은 버린다");
-    assert.deepEqual(table.compare.columns, ["모델명", "최저가"]);
-    assert.deepEqual(table.compare.items, [], "상품 줄(그림 · 주소)은 AI 가 만들지 않는다");
-    const priced = context(done.work);
-    await tool("show_table").run!(priced.ctx, { title: "무선청소기 최저가", columns: ["모델명", "최저가"], rows: [{ name: "가람 핸디 WD7201", value: "1,000원" }, { name: "나래 COMS YC913", value: "16,000원" }, { name: "다솜 CM-100W", value: "20,680원" }] }, "t2");
-    assert.deepEqual((priced.cards()[0] as Extract<TalkCard, { kind: "compare" }>).compare.rows.map((row) => row.name), ["나래 COMS YC913", "다솜 CM-100W"], "값이 결과 글과 다른 줄도 버린다");
-    const one = context(done.work);
-    const refused = await tool("show_table").run!(one.ctx, { title: "하나", columns: ["모델명", "최저가"], rows: [{ name: "가람 핸디 WD7201", value: "2,510원" }, { name: "없는 상품", value: "9,990원" }] }, "t3") as { status?: string };
-    assert.notEqual(refused.status, "shown", "남은 줄이 하나뿐이면 표를 내지 않는다(말로 한다)");
-    assert.equal(one.cards().length, 0);
-    const already = workReport({ status: "done", result: { summary: SUMMARY, compare: { title: "비교", columns: ["상품", "가격"], rows: [{ name: "가람", value: "2,510원" }, { name: "나래", value: "16,000원" }], items: [] } }, ended: null, goal: "x", pages: PAGES } as never)!;
+    for (const line of ["[2] 가람 핸디 WD7201 2,510원", "[3] 나래 COMS YC913 16,000원", "[4] 다솜 CM-100W 20,680원이에요"]) assert.ok(done.state.includes(line), `AI 자료에 번호 붙은 줄: ${line}`);
+    const call = async (input: Record<string, unknown>, work = done.work) => { const made = context(work); const out = await tool("show_table").run!(made.ctx, input, "t") as { status?: string }; return { status: out.status, card: made.cards()[0] as Extract<TalkCard, { kind: "compare" }> | undefined }; };
+    const full = await call({ lines: [2, 3, 4], title: "최저가 1,990원 할인중", columns: ["9,900원", "값"], rows: [{ name: "없는 상품", value: "9,990원" }], emoji: "🧹" });
+    assert.equal(full.status, "shown");
+    assert.equal(full.card?.kind, "compare", "표 카드는 이미 있는 비교 카드 부품");
+    assert.deepEqual(full.card!.compare.rows, [{ name: "가람 핸디 WD7201", value: "2,510원" }, { name: "나래 COMS YC913", value: "16,000원" }, { name: "다솜 CM-100W", value: "20,680원" }], "이름 · 값은 코드가 그 줄에서 가른다");
+    assert.deepEqual(full.card!.compare.items, [], "상품 줄(그림 · 주소)은 없다");
+    assertNoSecrets(full.card, ["1,990원", "9,900원", "9,990원", "없는 상품", "할인중", "🧹"], "AI 가 덧붙인 글자는 카드에 실리지 않는다");
+    assert.ok(!/\p{N}/u.test(`${full.card!.title}${full.card!.compare.columns.join("")}${full.card!.line}`), "제목 · 열 이름 · 한 줄은 코드의 고정 문구(숫자 없음)");
+    assert.deepEqual((await call({ lines: [4, 2] })).card?.compare.rows.map((row) => row.value), ["20,680원", "2,510원"], "고른 순서대로");
+    for (const lines of [[2], [], [2, 2], [2, 3, 3], [2, 9], [0, 2], [-1, 2], [2.5, 3], ["2", "3"], [1, 2], null, "2,3", [2, 3, 4, 2]]) {
+      const out = await call({ lines });
+      assert.notEqual(out.status, "shown", `거절: ${JSON.stringify(lines)}`); assert.equal(out.card, undefined, `카드 없음: ${JSON.stringify(lines)}`);
+    }
+    assert.notEqual((await call({ title: "x", columns: ["a", "b"], rows: [{ name: "가람 핸디 WD7201", value: "2,510원" }, { name: "나래 COMS YC913", value: "16,000원" }] })).status, "shown", "옛 모양(글자 줄)은 받지 않는다");
+    const already = workReport({ status: "done", result: { summary: SUMMARY, compare: { title: "비교", columns: ["상품", "가격"], rows: [{ name: "가람", value: "2,510원" }, { name: "나래", value: "16,000원" }], items: [] } }, ended: null, goal: "x" } as never)!;
     assert.ok(already.card && already.work?.table === true, "작업 서버가 비교 카드를 줬다");
-    const twice = context(already.work);
-    assert.ok(!readyTools(RESULT_CARD_TOOLS, twice.ctx).some((item) => item.name === "show_table"), "비교 카드가 이미 있으면 표 도구를 주지 않는다");
-    assert.notEqual((await tool("show_table").run!(twice.ctx, { title: "x", columns: ["a", "b"], rows }, "t4") as { status?: string }).status, "shown");
+    assert.ok(!readyTools(RESULT_CARD_TOOLS, context(already.work).ctx).some((item) => item.name === "show_table"), "비교 카드가 이미 있으면 표 도구를 주지 않는다");
+    assert.notEqual((await call({ lines: [2, 3] }, already.work)).status, "shown");
   });
 
   await rule("3) 짜임 순서 — 표 카드 → 말(맺음 글), 그 밖의 카드는 말 뒤 · 결과 차례는 AI 한 번", async () => {
@@ -124,7 +128,7 @@ async function main() {
       calls += 1;
       assert.deepEqual(request.tools.map((item) => item.name), ["show_table"], "결과 차례의 도구는 표 하나뿐(새 일 · 보기 칩 · 링크 카드 없음)");
       request.onText(CLOSING);
-      return say(CLOSING, [{ id: "b", name: "show_table", input: { title: "무선청소기 최저가", columns: ["모델명", "최저가"], rows: [{ name: "가람 핸디 WD7201", value: "2,510원" }, { name: "나래 COMS YC913", value: "16,000원" }] } }]);
+      return say(CLOSING, [{ id: "b", name: "show_table", input: { lines: [2, 3] } }]);
     };
     const result = await runTalkTurn({ message: TALK_REPORT_SAID, history: [], state: done.state, fallback: done.say, ensure: resultSaid(done.work!) }, { model: model as never, system: "", tools: RESULT_CARD_TOOLS, context: ctx, maxSteps: 1 });
     assert.equal(calls, 1, "AI 는 한 번만 부른다(비용 그대로)");
@@ -161,13 +165,14 @@ async function main() {
     const none = await turn(CLOSING, []);
     whole(none, "도구 안 부름");
     assert.ok(none.final.startsWith(CLOSING) && none.final.endsWith(SUMMARY), "AI 말 뒤 새 문단으로 작업 서버 결과 글");
-    // (나) 표를 불렀는데 줄이 결과 글과 맞지 않아 거절됐다 — AI 가 지은 값은 글로도 나가지 않는다
-    const wrong = await turn(CLOSING, [{ id: "t", name: "show_table", input: { title: "무선청소기 최저가", columns: ["모델명", "최저가"], rows: [{ name: "가람 핸디 WD7201", value: "2,150원" }, { name: "나래 COMS", value: "1.6만 원" }, { name: "없는 상품", value: "9,990원" }] } }]);
+    // (나) 표를 불렀는데 거절됐다(모르는 번호 · 옛 모양으로 지은 값) — AI 가 지은 값은 어디로도 나가지 않는다
+    const wrong = await turn(CLOSING, [{ id: "t", name: "show_table", input: { lines: [2, 9], title: "최저가 1,990원", rows: [{ name: "없는 상품", value: "9,990원" }] } }]);
     assert.equal(wrong.cards.length, 0, "표는 나가지 않았다");
     whole(wrong, "거절");
-    assert.ok(!/2,150원|1\.6만 원|9,990원/.test(wrong.final), "결과 글에 없는 값은 글로도 나가지 않는다");
-    // (다) 맞는 줄이 하나뿐이라 표가 못 됐다
-    whole(await turn(CLOSING, [{ id: "t", name: "show_table", input: { title: "최저가", columns: ["모델명", "최저가"], rows: [{ name: "가람 핸디 WD7201", value: "2,510원" }] } }]), "한 줄뿐");
+    assert.ok(!/1,990원|9,990원|없는 상품/.test(wrong.final), "AI 가 지은 값은 글로도 나가지 않는다");
+    // (다) 한 줄만 골라 표가 못 됐다 · 값으로 가를 수 없는 줄을 골랐다
+    whole(await turn(CLOSING, [{ id: "t", name: "show_table", input: { lines: [2] } }]), "한 줄뿐");
+    whole(await turn(CLOSING, [{ id: "t", name: "show_table", input: { lines: [1, 2] } }]), "가를 수 없는 줄");
     // (라) 표 입력 JSON 이 깨졌다
     const broken = await turn(CLOSING, [{ id: "t", name: "show_table", input: {}, invalid: "{\"title\": \"무선" }]);
     whole(broken, "깨진 입력");
@@ -187,34 +192,55 @@ async function main() {
     assert.equal((await turn("신청서를 냈어요!", [], plain)).final, "신청서를 냈어요!");
   });
 
-  await rule("5) 표 카드의 모든 글자 값은 결과 글에서 — 제목 · 열 이름의 숫자도, 줄의 이름 · 값 짝도(A 의 값을 B 에 붙이지 못한다). 틀리면 결과 글이 손님에게 간다", async () => {
-    const { tableCard } = await import("../lib/talk/result-cards");
-    const FACTS = "A마트 2,510원, B마트 3,000원";
-    const mart = workReport({ status: "done", result: { summary: FACTS }, ended: null, goal: "최저가" } as never)!;
-    const GOOD = [{ name: "A마트", value: "2,510원" }, { name: "B마트", value: "3,000원" }], SWAPPED = [{ name: "A마트", value: "3,000원" }, { name: "B마트", value: "2,510원" }];
-    const make = (input: Record<string, unknown>, facts = FACTS) => tableCard({ title: "마트 최저가", columns: ["마트", "최저가"], rows: GOOD, ...input }, facts, "t");
-    assert.deepEqual(make({})?.compare.rows, GOOD, "맞는 짝은 그대로 표가 된다");
-    assert.equal(make({ title: "최저가 2,510원" })?.title, "최저가 2,510원", "결과 글에 있는 숫자는 제목에 써도 된다");
-    assert.equal(make({ title: "최저가 1,990원 할인중" }), null, "제목에 결과 글에 없는 숫자가 있으면 표를 내지 않는다");
-    assert.equal(make({ columns: ["9,900원", "값"] }), null, "열 이름에 결과 글에 없는 숫자가 있으면 표를 내지 않는다");
-    assert.equal(make({ columns: ["마트", "510원"] }), null, "더 긴 숫자의 꼬리는 결과 글의 숫자가 아니다");
-    assert.equal(make({ rows: SWAPPED }), null, "짝을 바꾼 두 줄 — 표를 내지 않는다");
-    assert.equal(make({ rows: [...SWAPPED, { name: "B마트", value: "3,000원" }] }), null, "짝이 틀린 줄은 빠지고, 남은 줄이 하나면 표 없음");
-    const three = "A마트 2,510원, B마트 3,000원, C마트 4,200원이에요. 배송비는 3,500원이에요.";
-    assert.deepEqual(make({ rows: [{ name: "A마트", value: "4,200원" }, ...GOOD.slice(1), { name: "C마트", value: "4,200원" }, { name: "C마트", value: "3,500원" }] }, three)?.compare.rows, [GOOD[1], { name: "C마트", value: "4,200원" }], "틀린 짝만 빠진다(줄에 없는 이름 너머의 값 · 다른 문장의 값도 짝이 아니다)");
-    assert.deepEqual(make({ rows: [{ name: "가람 핸디 WD7201", value: "2,510원" }, { name: "나래 COMS YC913", value: "16,000원" }, { name: "다솜 CM-100W", value: "2,510원" }] }, SUMMARY)?.compare.rows.map((row) => row.name), ["가람 핸디 WD7201", "나래 COMS YC913"], "이름에 숫자가 든 줄도 짝으로 본다");
-    assert.deepEqual(make({ rows: [{ name: "서울", value: "3시간" }, { name: "부산", value: "5시간" }] }, "서울: 3시간 · 부산: 5시간")?.compare.rows.length, 2, "'이름: 값' 모양도 짝");
-    // 끝까지 — 틀린 표를 부르면 카드는 없고 결과 글이 손님에게 간다
-    for (const input of [{ title: "최저가 1,990원 할인중", columns: ["마트", "최저가"], rows: GOOD }, { title: "마트 최저가", columns: ["9,900원", "값"], rows: GOOD }, { title: "마트 최저가", columns: ["마트", "최저가"], rows: SWAPPED }]) {
-      const { ctx, events } = context(mart.work);
-      const CLOSING = "구매는 안 했어요.";
-      const model: Model = async (request) => { request.onText(CLOSING); return say(CLOSING, [{ id: "t", name: "show_table", input }]); };
-      await runTalkTurn({ message: TALK_REPORT_SAID, history: [], state: mart.state, fallback: mart.say, ensure: resultSaid(mart.work!) }, { model: model as never, system: "", tools: RESULT_CARD_TOOLS, context: ctx, maxSteps: 1 });
-      assert.equal(events.filter((event) => event.type === "card").length, 0, `카드가 나가지 않는다: ${input.title} / ${input.columns[0]}`);
-      const final = events.flatMap((event) => (event.type === "assistant" ? [event.text] : [])).at(-1) ?? "";
-      assert.equal(final, `${CLOSING}\n\n${FACTS}`, "작업 서버 결과 글이 그대로 간다");
-      assertNoSecrets(final, ["1,990원", "9,900원"], "손님에게 간 글");
+  await rule("5) 성질 — 표 카드의 모든 이름 · 값은 결과 글 한 줄의 연속된 부분 글자다(이름이 다른 이름의 일부 · 전각 숫자 · 긴 줄 · 빼기 부호 …)", async () => {
+    const { tableCard, resultLines } = await import("../lib/talk/result-cards");
+    const { COMPARE_LIMITS } = await import("../lib/talk/compare");
+    const CASES = [
+      SUMMARY, "A마트 2,510원, B마트 3,000원", "삼성 TV 9,900원, 삼성 TV 프로 19,900원, 삼성 TV 프로 맥스 29,900원", "A마트 ２,５１０원, B마트 ３,０００원", "A마트 이천오백원, B마트 삼천원, C마트 2,000원",
+      `${"가".repeat(100)} 2,510원, B마트 3,000원, C마트 1,000원`, `A마트 1,000원 ${"나".repeat(40)}, B마트 3,000원, C마트 4,200원`, `A마트 ${"9".repeat(40)}원, B마트 3,000원, C마트 4,200원`,
+      "서울 -3도, 부산 −1도, 제주 +5도", "서울: 3시간 20분 · 부산: 5시간 · 대전: 1시간 50분", "환율 1,350.5원. 금리 3.5%. 물가 2.1% 올랐어요", "1위 가람 WD7201 2,510원! 2위 나래 YC913 16,000원? 3위 다솜 100W",
+      "가격은 2,510원입니다. 배송비는 3,000원이에요; 합계 5,510원", "A마트 2,510원,B마트 3,000원 C마트 4,200원, D마트 5,000원", "2,510원, 3,000원, A마트", "", "   ",
+    ];
+    let cards = 0;
+    for (const facts of CASES) {
+      const lines = resultLines(facts);
+      for (const line of lines) assert.ok(line && facts.includes(line), `줄은 결과 글의 연속된 부분: ${line.slice(0, 30)}`);
+      const count = Math.min(lines.length, 6);
+      for (let mask = 0; mask < 1 << count; mask++) {
+        const picked = Array.from({ length: count }, (_, index) => index + 1).filter((n) => mask & (1 << (n - 1)));
+        for (const order of [picked, [...picked].reverse()]) {
+          const card = tableCard({ lines: order, title: "지은 제목 1,990원", columns: ["9,900원", "값"], rows: [{ name: "지은 이름", value: "9,990원" }], line: "지은 한 줄 7,777원" }, facts, "t");
+          if (!card) continue;
+          cards += 1;
+          assert.ok(order.length >= 2 && card.compare.rows.length === order.length, "고른 줄 수만큼 · 둘 이상");
+          card.compare.rows.forEach((row, index) => {
+            const line = lines[order[index] - 1];
+            assert.ok(row.name && row.value, "빈 칸 없음");
+            assert.ok(line.startsWith(row.name), `이름은 그 줄의 앞부분 그대로: "${row.name}" ← "${line.slice(0, 40)}"`);
+            const at = line.indexOf(row.value, row.name.length);
+            assert.ok(at >= row.name.length, `값은 그 줄에서 이름 뒤 연속된 부분: "${row.value}" ← "${line.slice(0, 40)}"`);
+            assert.ok(/^[-−+]?\p{Nd}/u.test(row.value), `값은 숫자로 시작한다: ${row.value}`);
+            const next = line[at + row.value.length] ?? "";
+            assert.ok(!/[\p{Nd},.]/u.test(next) || !/\p{Nd}$/u.test(row.value), `숫자 가운데서 잘리지 않는다: "${row.value}" 다음 "${next}"`);
+            assert.ok(row.name.length <= COMPARE_LIMITS.name && row.value.length <= COMPARE_LIMITS.value, "길이 안(잘린 것이 아니라 온전한 것)");
+          });
+          assert.ok(!/\p{N}/u.test(`${card.title}${card.line}${card.compare.columns.join("")}`), "제목 · 한 줄 · 열 이름에 숫자 없음");
+          assertNoSecrets(card, ["지은", "1,990원", "9,900원", "9,990원", "7,777원"], "AI 가 쓴 글자");
+        }
+      }
     }
+    assert.ok(cards > 30, `표가 실제로 여럿 만들어졌다(${cards})`);
+    // 본보기 몇 개 — 값이 말이 되는가
+    const rowsOf = (facts: string, lines: number[]) => tableCard({ lines }, facts, "t")?.compare.rows ?? null;
+    assert.deepEqual(rowsOf("삼성 TV 9,900원, 삼성 TV 프로 19,900원", [1, 2]), [{ name: "삼성 TV", value: "9,900원" }, { name: "삼성 TV 프로", value: "19,900원" }], "이름이 다른 이름의 일부여도 제 줄의 값");
+    assert.deepEqual(rowsOf("A마트 ２,５１０원, B마트 ３,０００원", [1, 2]), [{ name: "A마트", value: "２,５１０원" }, { name: "B마트", value: "３,０００원" }], "전각 숫자도 그 줄 글자 그대로");
+    assert.deepEqual(rowsOf("서울 -3도, 부산 −1도, 제주 +5도", [1, 2, 3])?.map((row) => row.value), ["-3도", "−1도", "+5도"], "빼기 · 더하기 부호는 값에 붙는다");
+    assert.deepEqual(rowsOf("서울: 3시간 20분 · 부산: 5시간", [1, 2]), [{ name: "서울", value: "3시간 20분" }, { name: "부산", value: "5시간" }], "잇단 숫자 낱말은 한 값");
+    assert.equal(rowsOf("A마트 이천오백원, B마트 삼천원, C마트 2,000원", [1, 3]), null, "가를 수 없는 줄(숫자 없음)이 하나라도 있으면 표 없음");
+    assert.equal(rowsOf(`${"가".repeat(100)} 2,510원, B마트 3,000원, C마트 1,000원`, [1, 2]), null, "이름이 길이를 넘는 줄 — 자르지 않고 표를 내지 않는다");
+    assert.equal(rowsOf(`A마트 ${"9".repeat(40)}원, B마트 3,000원, C마트 4,200원`, [1, 2]), null, "값이 길이를 넘는 줄 — 잘린 숫자가 나가지 않는다");
+    assert.deepEqual(rowsOf(`A마트 ${"9".repeat(40)}원, B마트 3,000원, C마트 4,200원`, [2, 3])?.length, 2, "다른 줄은 그대로 표가 된다");
+    for (const gone of ["pairedInFacts", "numbersInFacts", "inFacts"]) assert.ok(!read("lib/talk/result-cards.ts").includes(gone), `글자 대조는 두지 않는다: ${gone}`);
   });
 
   if (failures.length) { console.log(`\ntalk-result-cards: ${failures.length}개 실패`); process.exit(1); }
