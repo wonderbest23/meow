@@ -370,11 +370,7 @@ async function main() {
     assert.equal(again.card?.title, "12월 매출", "다시 보기");
   });
 
-  await rule("글 — 화면 문구는 한국어 · '참고 앱'만(다른 앱 이름 없음)", () => {
-    for (const path of ["lib/sales/ledger.ts", "lib/sales/advice.ts", "lib/sales/view.ts", "lib/sales/tool.ts", "lib/sales/store.ts", "lib/sales/config.ts", "lib/sales/miniapp-html.ts", "components/talk-sales-card.tsx", "components/talk-sales-card.module.css"]) {
-      const source = read(path);
-      assert.ok(!/pickle|피클/i.test(source), `${path} 에 다른 앱 이름이 없다`);
-    }
+  await rule("글 — 대화 카드가 매출 카드를 그린다(다른 앱 이름 금지는 scripts/no-competitor-name.test.ts 가 모든 파일에서 지킨다)", () => {
     const ui = read("app/plan/talk/TalkCards.tsx");
     assert.match(ui, /card\.kind === "sales"/, "대화 카드가 매출 카드를 그린다");
   });
