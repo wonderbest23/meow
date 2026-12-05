@@ -3,6 +3,9 @@
  * 사람 탭(규칙 ⑬)에서 사람을 더한 뒤 부른다: 줄을 누르면 프로필 → 값 재기 → 공개 범위 줄 → 단계 화면 값 → 셋째 단계 고르기 → '자세히' 시트(넘기기 · 고르기) → 프로필 값 바뀜
  * → ⋯ → '연락처 삭제' → 사람 탭에 그 줄이 없다. 휴대폰은 375 · 412px 둘 다 넘침 없음. scripts/ui-rules.mjs 의 ⑬ 이 사람마다 부른다.
  */
+import { mv } from "../lib/measured/index.mjs";
+
+const LEVEL_ROW = mv("doc10/12-4/levelRow.height"); // 59 · 69 못 가려 unmeasured(지금 코드 대입)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 누르기는 화면 안 문서에서 — ui-rules.mjs 의 page 는 1440px 에서 evaluate 만 휴대폰 틀(iframe) 안으로 보내고 click · keyboard 는 맨 위 문서로 보낸다 */
 const tap = (page, selector) => page.evaluate((s) => document.querySelector(s)?.click(), selector);
@@ -90,7 +93,7 @@ export async function personProfile(page, base, width, who, violations, check, s
   if (!l) { violations.push(`${at} · ${who} · 공개 범위 줄을 눌러도 단계 화면이 열리지 않았어요(${page.url().replace(base, "")})`); return; }
   if (shot) await shot("12-4-d-단계");
   want(l.bg === "rgb(247,247,247)" && l.card.bg === "rgb(255,255,255)" && l.card.radius === "27px" && l.card.left === 16, `단계 화면 ${l.bg} · 카드 ${JSON.stringify(l.card)} ≠ #F7F7F7 · 흰 r27 · 좌우 16`);
-  want(l.rows.length === 4 && l.rows.every((row) => row.h === 69 && row.radio.w === 20 && row.name === "17px" && row.sub.size === "14px" && row.sub.color === "rgb(127,127,127)" && row.more.size === "13px" && row.more.color === "rgb(127,127,127)" && row.dots === 10), `단계 줄 ${JSON.stringify(l.rows)} ≠ 69 · 라디오 20 · 점 10 · 이름 17 · 한 줄 14 #7F7F7F · 자세히 13 #7F7F7F`);
+  want(l.rows.length === 4 && l.rows.every((row) => row.h === LEVEL_ROW && row.radio.w === 20 && row.name === "17px" && row.sub.size === "14px" && row.sub.color === "rgb(127,127,127)" && row.more.size === "13px" && row.more.color === "rgb(127,127,127)" && row.dots === 10), `단계 줄 ${JSON.stringify(l.rows)} ≠ 69 · 라디오 20 · 점 10 · 이름 17 · 한 줄 14 #7F7F7F · 자세히 13 #7F7F7F`);
   want(l.rows[0]?.checked && l.rows[0].radio.bg === "rgb(0,0,0)" && l.rows.slice(1).every((row) => !row.checked && row.radio.border === "rgb(178,178,178)"), "기본 1단계만 검정 라디오 · 나머지 테두리 #B2B2B2 가 아니에요");
   want(l.scroll <= l.width, `단계 화면 가로 넘침(${l.scroll} > ${l.width})`);
   await check(page, `공개 범위 단계(${who})`, width);

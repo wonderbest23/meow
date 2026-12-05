@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ENTRIES, REGISTRY, checkLegacySync, formatRegistry, mv } from "../lib/measured/index.mjs";
+import { ENTRIES, REGISTRY, TOLERANCE, canonical, checkLegacySync, compareMeasured, entry, formatRegistry, intended, mv, whereEntries } from "../lib/measured/index.mjs";
 
 /*
  * 실측 표 한 곳(lib/measured/registry.json) 규칙 — 2026-12-05 사장님: "참고 앱 값은 한 번만 적고, 그다음부터는 그 기록으로 자동 확인 · 고친다.
@@ -10,6 +10,9 @@ import { ENTRIES, REGISTRY, checkLegacySync, formatRegistry, mv } from "../lib/m
  *   3) 명세 09 · 10 · 11 의 값이 들어 있다(10 §12-25 · §12-9 승인 카드 포함 — 그 화면 확인은 PR #674 몫)
  *   4) 공개 저장소: 참고 앱 이름 · 주소(URL · 도메인 · IP) · 메일 없음, 문구는 짧게(값과 짧은 말만)
  *   5) registry.json 은 한 줄에 줄 하나 꼴(차이 보기 쉽게)
+ *   6) 같은 화면 + 부품 + 속성(+ 상황 variant)에 값이 둘이면 떨어진다 — 하나를 정본으로 두고 나머지는 supersededBy(까닭은 source.note)
+ *      캡처로 못 정하면 정본을 unmeasured 로(짐작 금지) · 2026-12-05 감사 ④-1
+ *   7) intended(일부러 다르게 둔 까닭) · where(실제 크롬에서 잴 자리)의 꼴 — 오차는 TOLERANCE 한 곳
  */
 const failures: string[] = [];
 function rule(name: string, body: () => void) {
@@ -72,6 +75,54 @@ rule("4) 공개 저장소 — 참고 앱 이름 · URL · 도메인 · IP · 메
 
 rule("5) registry.json 은 한 줄에 줄 하나 꼴", () => {
   check(formatRegistry(REGISTRY) === text, "모양이 다르다 — formatRegistry 로 다시 쓴다");
+});
+
+const dupKey = (e: { screen: string; element: string; property: string; variant?: string }) => `${e.screen}|${e.element}|${e.property}|${e.variant ?? ""}`;
+rule("6) 같은 화면 · 부품 · 속성에 값이 둘이면 떨어진다 — 정본 하나 + supersededBy", () => {
+  const groups = new Map<string, typeof ENTRIES>();
+  for (const e of ENTRIES) if (!e.supersededBy) groups.set(dupKey(e), [...(groups.get(dupKey(e)) ?? []), e]);
+  const bad: string[] = [];
+  for (const [key, rows] of groups) {
+    const values = new Set(rows.map((e) => JSON.stringify(e.value)));
+    if (values.size > 1) bad.push(`${key}: ${rows.map((e) => `${e.id}=${JSON.stringify(e.value)}`).join(" · ")}`);
+  }
+  for (const e of ENTRIES.filter((x) => x.supersededBy)) {
+    const target = ENTRIES.find((x) => x.id === e.supersededBy);
+    if (!target) { bad.push(`${e.id} → 없는 정본 ${e.supersededBy}`); continue; }
+    if (target.supersededBy) bad.push(`${e.id} → ${target.id} 도 정본이 아니다(한 번에 정본으로)`);
+    if (target.screen !== e.screen) bad.push(`${e.id} → 다른 화면 ${target.screen}`);
+    if (!e.source.note?.includes("정본")) bad.push(`${e.id} 까닭(source.note 의 '정본 …')이 없다`);
+    let threw = false; try { mv(e.id); } catch { threw = true; }
+    if (!threw) bad.push(`${e.id} mv() 가 정본 아닌 줄을 읽어 줬다`);
+  }
+  check(!bad.length, `${bad.length}곳\n${bad.slice(0, 12).join("\n")}`);
+  // 감사에서 갈린 줄 — 정본 하나로 모였는지
+  check(canonical("doc10/4-3/openButton.label").value === "브라우저 열기", "서버 브라우저 카드 단추 글 정본");
+  check(JSON.stringify(canonical("doc10/12-3/switchRows.order").value) === JSON.stringify(["앱 잠금 활성화", "알림에서 내용 가리기"]), "앱 잠금 문구 정본");
+  check(entry("doc10/4-1/unchosenButton.textColor").property === "background", "안 고른 단추 #7A7A7A 는 바탕(속성 이름 오류)");
+  check(canonical("doc10/12-9/button.height").value === 44 && entry("doc09/5-1/card.radius").unmeasured === true, "단추 높이 44 · 카드 반지름 못 정함");
+});
+
+rule("7) intended · where 꼴 — 오차는 TOLERANCE 한 곳", () => {
+  const bad: string[] = [];
+  for (const e of ENTRIES) {
+    if (e.intended !== undefined && (typeof e.intended !== "string" || e.intended.trim().length < 4)) bad.push(`${e.id} intended 는 까닭 한 줄`);
+    if (e.variant !== undefined && (typeof e.variant !== "string" || !e.variant)) bad.push(`${e.id} variant`);
+    const w = e.where;
+    if (!w) continue;
+    if (typeof w.route !== "string" || !w.route.startsWith("/")) bad.push(`${e.id} where.route`);
+    if (typeof w.selector !== "string" || !w.selector) bad.push(`${e.id} where.selector`);
+    if (typeof w.css !== "string" || !w.css) bad.push(`${e.id} where.css`);
+    if (w.width && (!Array.isArray(w.width) || !w.width.every((n) => [375, 412, 1440].includes(n)))) bad.push(`${e.id} where.width 는 375 · 412 · 1440 중에서`);
+    if (e.supersededBy || e.unmeasured || e.intended) bad.push(`${e.id} 정본이 아니거나 · 안 쟀거나 · 일부러 다른 줄에 where`);
+  }
+  check(!bad.length, bad.slice(0, 12).join("\n"));
+  check(whereEntries().length >= 150, `where 가 적힌 줄 ${whereEntries().length} — 150 이상`);
+  check(ENTRIES.filter((e) => e.intended).length >= 5 && intended("doc09/5-1/customerBubble.background")?.includes("파랑"), "일부러 다른 줄(우리 파랑 …) 표시");
+  check(TOLERANCE.px === 1, "px 오차 ±1");
+  const row = entry("doc11/4/storeButton.bgColor");
+  check(compareMeasured({ ...row, where: { route: "/", selector: "x", css: "background-color" } }, "rgb(247, 247, 247)").ok, "색 견주기(#F7F7F7 = rgb)");
+  check(compareMeasured(entry("doc09/3/thumbnail.size"), 94.6).ok && !compareMeasured(entry("doc09/3/thumbnail.size"), 96).ok, "px ±1");
 });
 
 if (failures.length) { console.log(`\n${failures.length} 규칙 실패`); process.exitCode = 1; }

@@ -23,6 +23,7 @@ import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../.
 import { boldOnce } from "../../../lib/talk/reply-style";
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
 import { recoverTalkAnswer, TALK_FINISH_BAND, TALK_FINISH_HEADER, wakeableSleep } from "../../../lib/talk/finish-turn";
+import { clearActivityLater, quietAfterDisconnect } from "../../../lib/talk/timing";
 import { epochChanged, keepAcrossEpoch, knownEpoch, rememberEpoch } from "../../../lib/talk/seq-sync";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { approvalSaid } from "../../../lib/agent/run/approval";
@@ -263,9 +264,9 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     const recover = async () => {
       setBand(TALK_FINISH_BAND);
       // 끊긴 뒤 약 11초에 상태 줄 · 타자 중만 걷는다(10 §12-5 [실측] — 띠는 남는다)
-      const quiet = window.setTimeout(() => { setStreaming(null); setActivity(""); }, 11_000);
+      const unquiet = quietAfterDisconnect(window, () => { setStreaming(null); setActivity(""); });
       const got = await recoverTalkAnswer({ answerId: reply.id, read: () => fetchServerTalk(plan.current), sleep: wakeableSleep, now: Date.now });
-      window.clearTimeout(quiet); setBand("");
+      unquiet(); setBand("");
       if (got) patch(reply.id, () => got); else fail(TALK_MESSAGES.failed);
     };
     try {
@@ -420,7 +421,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   };
 
   /* 상태 한 줄은 마지막 소식 뒤 15초가 지나면 지운다(멈춘 줄이 남아 있지 않게). 일의 한 줄은 작업 카드가 소식마다 바꾼다 */
-  useEffect(() => { if (!activity) return; const timer = window.setTimeout(() => setActivity(""), 15_000); return () => window.clearTimeout(timer); }, [activity, activityTick]);
+  useEffect(() => { if (!activity) return; return clearActivityLater(window, () => setActivity("")); }, [activity, activityTick]);
   /*
    * 입력창 — 한 줄이면 48 알약 한 칸, 넘치면 여러 줄(글은 위 칸 꽉 · + 와 원은 아래 줄)로 위로 커진다(5줄까지).
    * 한 줄 칸 폭에서 재 보고 정한다(여러 줄 칸에서 재면 폭이 넓어 다시 한 줄로 돌아갔다 왔다 한다)

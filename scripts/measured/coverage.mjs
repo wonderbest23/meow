@@ -4,6 +4,15 @@
  *   node scripts/measured/coverage.mjs --update-baseline  지금 숫자 직접 적기 목록을 기준선으로 적는다(줄어들 때만 쓴다)
  * 시험(scripts/measured-coverage.test.ts)은 이 기준선이 늘어나면 떨어진다 — 새 시험은 mv("id") 로 표에서 읽는다.
  *
+ * 읽는 길 두 가지를 갈라 센다(2026-12-05 감사 ④-5):
+ *   render     실제 크롬에서 잰다 — 화면 규칙(scripts/ui-rules*.mjs · scripts/ui-rules.d/*.mjs)이 읽거나 where 가 적힌 줄(registry-driven)
+ *   text-only  소스 글(CSS · 코드)만 맞춰 본다 — *.test.ts 만 읽는 줄
+ *   behavior   시간 줄(kind timing)을 가짜 시계로 코드를 돌려 본다 — 화면에서 잴 수 없는 값(실제 시간 재기는 범위 밖)
+ *   unread     아무도 읽지 않는다
+ *   정본이 따로 있는 줄(supersededBy) · 일부러 다른 줄(intended) · 아직 안 잰 줄은 세지 않는다.
+ *   기준선: unread-baseline.json(화면별 안 읽는 줄) · text-only-baseline.json(화면별 글만 맞춰 보는 줄) · loose-baseline.json(느슨한 단언)
+ *   — 어느 것이든 늘면 떨어진다. 새 표 줄은 읽는 시험과 같이 들어온다.
+ *
  * '읽는다'의 셈(정적 분석):
  *   - 표에서 읽기: mv("id") · px("id") · entry("id") · screenEntries("screen")
  *   - 예전 표(legacy JSON)에서 읽기: JSON.parse(... "lib/talk/measured.json" ...) 로 받은 이름과 그 별명(const F = M.frame),
@@ -15,6 +24,12 @@ import { ENTRIES, legacyLeaves } from "../../lib/measured/index.mjs";
 const ROOT = new URL("../../", import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, ROOT), "utf8");
 export const BASELINE_FILE = "scripts/measured/hardcoded-baseline.json";
+export const UNREAD_BASELINE_FILE = "scripts/measured/unread-baseline.json";
+export const TEXT_ONLY_BASELINE_FILE = "scripts/measured/text-only-baseline.json";
+export const LOOSE_BASELINE_FILE = "scripts/measured/loose-baseline.json";
+/** 실제 크롬에서 재는 화면 규칙 파일 */
+export const isRenderFile = (rel) => /^scripts\/ui-rules[^/]*\.mjs$|^scripts\/ui-rules\.d\/[^/]+\.mjs$/.test(rel);
+export const REGISTRY_DRIVEN = "scripts/ui-rules.d/registry-driven.mjs";
 /** 표를 세는 시험 자신은 빼고 */
 const SELF = new Set(["scripts/measured-coverage.test.ts", "scripts/measured-registry.test.ts"]);
 
@@ -132,20 +147,54 @@ export function hardcodedOf(rel, ref = referenceLiterals()) {
   return counts;
 }
 
+/*
+ * 느슨한 단언 — 화면 규칙에서 잰 값을 >= · > 로 견주기(2026-12-05 감사 ④-10). 같아야 하는 값은 같다로(오차는 lib/measured TOLERANCE).
+ * 정말 범위인 곳(개수 '2개 이상' 처럼 화면에 따라 달라지는 것)은 그 줄 끝에 // 범위: 까닭 을 적는다.
+ */
+export function looseOf(rel) {
+  if (!isRenderFile(rel)) return 0;
+  let n = 0;
+  for (const line of read(rel).split("\n")) {
+    if (/범위:/.test(line) || /^\s*(\*|\/\/)/.test(line)) continue;
+    n += [...line.matchAll(/(?<![=>\-])(?:>=|>)\s*(?:-?\d+(?:\.\d+)?\b|mv\(|px\()/g)].length;
+  }
+  return n;
+}
+
+const counted = (e) => !e.unmeasured && e.value !== null && e.value !== undefined && !e.supersededBy && !e.intended;
+
 export function analyze() {
   const files = checkFiles();
   const ref = referenceLiterals();
   const read = new Map();
   const hardcoded = {};
+  const loose = {};
   for (const rel of files) {
     for (const id of readsOf(rel)) read.set(id, [...(read.get(id) ?? []), rel]);
     const h = hardcodedOf(rel, ref);
     if (Object.keys(h).length) hardcoded[rel] = h;
+    const l = looseOf(rel);
+    if (l) loose[rel] = l;
   }
+  for (const e of ENTRIES) if (e.where && counted(e)) read.set(e.id, [...(read.get(e.id) ?? []), REGISTRY_DRIVEN]);
   const measured = ENTRIES.filter((e) => !e.unmeasured && e.value !== null);
   const unchecked = measured.filter((e) => !read.has(e.id));
   const unknownIds = [...read.keys()].filter((id) => !ENTRIES.some((e) => e.id === id));
-  return { files, entries: ENTRIES.length, measured: measured.length, unmeasured: ENTRIES.length - measured.length, checked: measured.length - unchecked.length, unchecked, read, hardcoded, unknownIds };
+  // render · text-only · unread (정본 · 잰 값 · 일부러 다르지 않은 줄만)
+  const render = [], textOnly = [], behavior = [], unread = [];
+  for (const e of ENTRIES.filter(counted)) {
+    const by = read.get(e.id) ?? [];
+    if (by.some(isRenderFile)) render.push(e); else if (by.length && e.kind === "timing") behavior.push(e); else if (by.length) textOnly.push(e); else unread.push(e);
+  }
+  const perScreen = (list) => { const m = {}; for (const e of list) m[e.screen] = (m[e.screen] ?? 0) + 1; return Object.fromEntries(Object.entries(m).sort()); };
+  return { files, entries: ENTRIES.length, measured: measured.length, unmeasured: ENTRIES.length - measured.length, checked: measured.length - unchecked.length, unchecked, read, hardcoded, unknownIds,
+    render, textOnly, behavior, unread, unreadByScreen: perScreen(unread), textOnlyByScreen: perScreen(textOnly), loose,
+    superseded: ENTRIES.filter((e) => e.supersededBy).length, intended: ENTRIES.filter((e) => e.intended).length };
+}
+
+/** 화면별(또는 파일별) 숫자가 기준선보다 늘었나 — 기준선에 없는 화면은 0 */
+export function countGrowth(now, baseline) {
+  return Object.entries(now).filter(([k, n]) => n > (baseline[k] ?? 0)).map(([k, n]) => `${k}: ${baseline[k] ?? 0} → ${n}`);
 }
 
 /** 기준선보다 늘어난 숫자 직접 적기 */
@@ -162,10 +211,11 @@ export function report(result, limit = 12) {
   const lines = [];
   lines.push(`실측 표 ${result.entries}줄 · 잰 값 ${result.measured} · 아직 안 잰 값(unmeasured) ${result.unmeasured}`);
   lines.push(`자동 시험이 읽는 잰 값 ${result.checked} · 아무 시험도 읽지 않는 잰 값 ${result.unchecked.length}`);
+  lines.push(`정본 · 잰 값 기준: 실제 크롬(render) ${result.render.length} · 글만 맞춰 봄(text-only) ${result.textOnly.length} · 가짜 시계(behavior) ${result.behavior.length} · 안 읽음(unread) ${result.unread.length} · 정본 아님 ${result.superseded} · 일부러 다름 ${result.intended}`);
   const byScreen = new Map();
-  for (const e of result.unchecked) byScreen.set(e.screen, [...(byScreen.get(e.screen) ?? []), e]);
+  for (const e of result.unread) byScreen.set(e.screen, [...(byScreen.get(e.screen) ?? []), e]);
   const total = new Map();
-  for (const e of ENTRIES) if (!e.unmeasured && e.value !== null) total.set(e.screen, (total.get(e.screen) ?? 0) + 1);
+  for (const e of ENTRIES.filter(counted)) total.set(e.screen, (total.get(e.screen) ?? 0) + 1);
   lines.push("시험이 읽지 않는 잰 값(화면별 — 많은 순):");
   for (const [screen, list] of [...byScreen].sort((a, b) => b[1].length - a[1].length)) {
     lines.push(`  ${screen} ${list.length}/${total.get(screen)}: ${list.slice(0, limit).map((e) => e.id).join(" · ")}${list.length > limit ? " …" : ""}`);
@@ -181,6 +231,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(report(result, process.argv.includes("--all") ? 9999 : 12));
   if (process.argv.includes("--update-baseline")) {
     writeFileSync(new URL(BASELINE_FILE, ROOT), JSON.stringify(result.hardcoded, null, 2) + "\n");
-    console.log(`기준선을 적었다: ${BASELINE_FILE}`);
+    writeFileSync(new URL(UNREAD_BASELINE_FILE, ROOT), JSON.stringify(result.unreadByScreen, null, 2) + "\n");
+    writeFileSync(new URL(TEXT_ONLY_BASELINE_FILE, ROOT), JSON.stringify(result.textOnlyByScreen, null, 2) + "\n");
+    writeFileSync(new URL(LOOSE_BASELINE_FILE, ROOT), JSON.stringify(Object.fromEntries(Object.entries(result.loose).sort()), null, 2) + "\n");
+    console.log(`기준선을 적었다: ${BASELINE_FILE} · ${UNREAD_BASELINE_FILE} · ${TEXT_ONLY_BASELINE_FILE} · ${LOOSE_BASELINE_FILE}`);
   }
 }

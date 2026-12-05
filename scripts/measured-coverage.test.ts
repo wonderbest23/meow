@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { BASELINE_FILE, analyze, growth, report } from "./measured/coverage.mjs";
+import { BASELINE_FILE, LOOSE_BASELINE_FILE, TEXT_ONLY_BASELINE_FILE, UNREAD_BASELINE_FILE, analyze, countGrowth, growth, report } from "./measured/coverage.mjs";
 
 /*
  * 실측 표 확인 범위 — 2026-12-05 사장님 규칙(한 번 잰 값으로 자동 확인 · 고친다)을 PR 마다 지킨다.
@@ -9,6 +9,11 @@ import { BASELINE_FILE, analyze, growth, report } from "./measured/coverage.mjs"
  *      새 시험은 mv("talk/frame.button") 처럼 lib/measured/index.mjs 로 표에서 읽는다.
  *      숫자를 표 읽기로 바꿔 줄었으면 node scripts/measured/coverage.mjs --update-baseline 으로 기준선을 낮춘다.
  *   3) 시험이 표에 없는 id 를 읽으면 떨어진다
+ *   4) 아무도 읽지 않는 잰 값이 화면별로 늘면 떨어진다(scripts/measured/unread-baseline.json) — 새 표 줄은 읽는 시험(where · mv)과 같이 들어온다
+ *   5) 글만 맞춰 보는(text-only, 실제 크롬 아님) 값이 화면별로 늘면 떨어진다(text-only-baseline.json) — 새 값은 where 를 적어 실제 크롬에서
+ *   6) 화면 규칙의 느슨한 단언(잰 값을 >= · > 로 견주기)이 파일별로 늘면 떨어진다(loose-baseline.json) — 같다로 견주고 오차는 lib/measured TOLERANCE.
+ *      정말 범위인 줄은 끝에 // 범위: 까닭
+ *   줄면 node scripts/measured/coverage.mjs --update-baseline 으로 기준선을 낮춘다(2026-12-05 감사 ④-5 · ④-10)
  */
 const result = analyze();
 console.log(report(result));
@@ -25,6 +30,17 @@ if (result.unknownIds.length) {
   failures.push("unknown");
   console.log(`FAIL 3) 표에 없는 id 를 읽는다: ${result.unknownIds.join(", ")}`);
 } else console.log("ok   3) 시험이 읽는 id 는 모두 표에 있다");
+
+const base = (file: string) => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), "utf8")) as Record<string, number>;
+for (const [n, name, now, file, how] of [
+  ["4", "아무도 읽지 않는 잰 값", result.unreadByScreen, UNREAD_BASELINE_FILE, "새 표 줄에 where 를 적거나 mv(\"id\") 로 읽는 시험을 같이 넣는다"],
+  ["5", "글만 맞춰 보는(text-only) 값", result.textOnlyByScreen, TEXT_ONLY_BASELINE_FILE, "그 줄에 where 를 적어 실제 크롬에서 잰다(scripts/ui-rules.d/registry-driven.mjs)"],
+  ["6", "화면 규칙의 느슨한 단언(>= · >)", result.loose, LOOSE_BASELINE_FILE, "같다로 견준다(오차는 lib/measured TOLERANCE) · 정말 범위면 줄 끝에 // 범위: 까닭"],
+] as const) {
+  const up = countGrowth(now, base(file));
+  if (up.length) { failures.push(`grow-${n}`); console.log(`FAIL ${n}) ${name}이 늘었다 — ${how}:\n     ${up.slice(0, 20).join("\n     ")}`); }
+  else console.log(`ok   ${n}) ${name}이 늘지 않았다(${Object.values(now).reduce((a, b) => a + b, 0)})`);
+}
 
 if (result.files.length < 30 || result.checked < 500) {
   failures.push("scan");

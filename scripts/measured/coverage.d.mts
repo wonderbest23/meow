@@ -1,5 +1,12 @@
 import type { MeasuredEntry } from "../../lib/measured/index.mjs";
 export const BASELINE_FILE: string;
+export const UNREAD_BASELINE_FILE: string;
+export const TEXT_ONLY_BASELINE_FILE: string;
+export const LOOSE_BASELINE_FILE: string;
+export const REGISTRY_DRIVEN: string;
+export function isRenderFile(rel: string): boolean;
+export function looseOf(rel: string): number;
+export function countGrowth(now: Record<string, number>, baseline: Record<string, number>): string[];
 export interface CoverageResult {
   files: string[];
   entries: number;
@@ -10,6 +17,15 @@ export interface CoverageResult {
   read: Map<string, string[]>;
   hardcoded: Record<string, Record<string, number>>;
   unknownIds: string[];
+  render: MeasuredEntry[];
+  textOnly: MeasuredEntry[];
+  behavior: MeasuredEntry[];
+  unread: MeasuredEntry[];
+  unreadByScreen: Record<string, number>;
+  textOnlyByScreen: Record<string, number>;
+  loose: Record<string, number>;
+  superseded: number;
+  intended: number;
 }
 export function checkFiles(): string[];
 export function readsOf(rel: string): Set<string>;

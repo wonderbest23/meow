@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { mv } from "../lib/measured/index.mjs";
 
 /*
  * 사람 프로필(사람 탭 → 사람 누름) — 참고 앱 실측 그대로(저장소 밖 명세 10 §12-4 · 원본 캡처 12-4-b~e 를 픽셀로 잰 값, 1dp = 1px).
@@ -9,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
  *   3) [AI에게 부탁하기] — 주소에는 사람 번호만(이름은 이 기기에서 찾아 초안으로), 모르는 번호면 초안 없음
  *   4) 프로필 실측 값 — 흰 바탕 · ← · ⋯ 원 44 · 얼굴 원 100(테두리 1 #F2F2F2) · 이름 21 굵게 · 설명 15 #7F7F7F · 검정 알약 48 · 카드 #FAFAFA r24 좌우 20 · 줄 52 · 구분선 1 #E1E1E1(안쪽 20) · 이름 17 #000 · 값 15 #7D7D7D · › #AFAFAF · 점 아이콘 8
  *   5) 공개 범위 단계 화면 — 회색 #F7F7F7 · 흰 카드 r27 좌우 16 · 제목 17 · 설명 14 #7F7F7F · 단계 줄 69 · 라디오 20(고름 #000 + 흰 ✓ / 안 고름 테두리 #B2B2B2) · 점 10(#000 / #CCCCCC) · 이름 17 · 한 줄 14 #7F7F7F · '자세히' 13 #7F7F7F
- *   6) '자세히' 시트 — 아래 시트(공용 시트 값 components/talk-sheet.module.css) · ‹ 점 + 단계 이름 19 굵게 › · 설명 16 #545454 · 예시 라벨 14 #707070 · 예시 상자 #FAFAFA 좌우 20 · 상대 말풍선 #EBEBEB · 내 AI 말풍선 #E6EEF9 · 얼굴 22 · 검정 단추 63 좌우 20
+ *   6) '자세히' 시트 — 아래 시트(공용 시트 값 components/talk-sheet.module.css) · ‹ 점 + 단계 이름 19 굵게 › · 설명 16 #545454 · 예시 라벨 14 #7F7F7F · 예시 상자 #FAFAFA 좌우 20 · 상대 말풍선 #EBEBEB · 내 AI 말풍선 #E6EEF9 · 얼굴 22 · 검정 단추 63 좌우 20
  * 실제 계산된 값은 scripts/ui-rules-person-profile.mjs(화면 규칙 ⑱)가 375 · 412px 에서 잰다.
  */
 const failures: string[] = [];
@@ -108,7 +109,7 @@ async function main() {
     has(block(sheet, ".title"), "font-size", /17px/, "제목 17");
     const desc = block(sheet, ".desc");
     has(desc, "font-size", /14px/, "설명 14"); has(desc, "color", /#7f7f7f/, "#7F7F7F");
-    has(block(sheet, ".row"), "min-height", /69px/, "단계 줄 69(캡처 줄 간격 69.3)");
+    has(block(sheet, ".row"), "min-height", new RegExp(`${mv("doc10/12-4/levelRow.height")}px`), "단계 줄(실측 표 — 59 · 69 못 가려 unmeasured, 지금 코드 대입)");
     const radio = block(sheet, ".radio");
     has(radio, "width", /20px/, "라디오 20"); has(radio, "border", /1px solid #b2b2b2/, "안 고름 테두리 1 #B2B2B2");
     has(block(sheet, ".row[aria-checked=true] .radio"), "background", /#000000/, "고름 = 검정 채운 원");
@@ -126,7 +127,7 @@ async function main() {
     const desc = block(sheet, ".sheetDesc");
     has(desc, "font-size", /16px/, "설명 16"); has(desc, "color", /#545454/, "#545454");
     const label = block(sheet, ".exampleLabel");
-    has(label, "font-size", /14px/, "예시 라벨 14"); has(label, "color", /#707070/, "#707070");
+    has(label, "font-size", new RegExp(`${mv("doc10/12-4/exampleLabel.fontSize")}px`), "예시 라벨 14"); has(label, "color", new RegExp(String(mv("doc10/12-4/exampleLabel.color")), "i"), "예시 라벨 색(실측 12-4-e)");
     const box = block(sheet, ".examples");
     has(box, "background", /#fafafa/, "예시 상자 #FAFAFA"); has(box, "margin", /0 4px/, "좌우 20(시트 16 + 4)");
     has(block(sheet, ".bubble[data-side=them]"), "background", /#ebebeb/, "상대 말풍선 #EBEBEB");
