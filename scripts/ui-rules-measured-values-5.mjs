@@ -48,13 +48,13 @@ async function list(page, base, at, where, violations) {
     };
   }, measure.toString());
   const C = V.chip, R = V.row;
-  if (!got.on || !near(got.on.h, C.height) || flat(got.on.bg) !== rgb(C.pressed) || flat(got.on.color) !== rgb(C.pressedText) || got.on.size !== `${C.text}px` || got.on.radius < C.height / 2 - 0.5) violations.push(`${where} · X-14 고른 업종 칩 ${JSON.stringify(got.on)} ≠ 32 · #000 · 흰 글 15 · 완전 알약`);
-  if (!got.off || !near(got.off.h, C.height) || flat(got.off.bg) !== rgb(C.background)) violations.push(`${where} · X-14 업종 칩 ${JSON.stringify(got.off)} ≠ 32 · #F4F4F4`);
+  if (!got.on || !near(got.on.h, C.height) || flat(got.on.bg) !== rgb(C.pressed) || flat(got.on.color) !== rgb(C.pressedText) || got.on.size !== `${C.text}px` || got.on.radius < C.height / 2 - 0.5) violations.push(`${where} · X-14 고른 업종 칩 ${JSON.stringify(got.on)} ≠ ${C.height} · ${C.pressed} · 흰 글 ${C.text} · 완전 알약`);
+  if (!got.off || !near(got.off.h, C.height) || flat(got.off.bg) !== rgb(C.background)) violations.push(`${where} · X-14 업종 칩 ${JSON.stringify(got.off)} ≠ ${C.height} · ${C.background}`);
   if (!near(got.gap, C.gap)) violations.push(`${where} · X-14 칩 사이 ${got.gap} ≠ 8`);
   if (!got.card || got.card.border !== "0px" || got.card.radius > 0) violations.push(`${where} · X-14 사업 줄에 테두리 판이 남아 있어요 ${JSON.stringify(got.card)}`);
-  if (!got.rule || got.rule.width !== "1px" || flat(got.rule.color) !== rgb(R.line)) violations.push(`${where} · X-14 사업 줄 사이 구분선 ${JSON.stringify(got.rule)} ≠ 1px #E5E5E5`);
+  if (!got.rule || got.rule.width !== "1px" || flat(got.rule.color) !== rgb(R.line)) violations.push(`${where} · X-14 사업 줄 사이 구분선 ${JSON.stringify(got.rule)} ≠ 1px ${R.line}`);
   if (!got.name || got.name.size !== `${R.title}px` || got.name.weight !== String(R.titleWeight)) violations.push(`${where} · X-14 사업 이름 ${JSON.stringify(got.name)} ≠ 18 · 700`);
-  if (!got.line || got.line.size !== `${R.sub}px` || flat(got.line.color) !== rgb(R.subColor)) violations.push(`${where} · X-14 사업 설명 ${JSON.stringify(got.line)} ≠ 14 · #7F7F7F`);
+  if (!got.line || got.line.size !== `${R.sub}px` || flat(got.line.color) !== rgb(R.subColor)) violations.push(`${where} · X-14 사업 설명 ${JSON.stringify(got.line)} ≠ ${R.sub} · ${R.subColor}`);
   if (got.scroll > at) violations.push(`${where} · 사업 구경 목록 가로 넘침(문서 폭 ${got.scroll}px)`);
 }
 
@@ -69,7 +69,7 @@ async function detail(page, base, at, where, violations) {
   if (!head.back || !near(head.back.w, V.subScreen.back) || !near(head.back.h, V.subScreen.back) || head.back.href !== "/plan/explore#showcase") violations.push(`${where} · X-15 상세 머리 ← 원 ${JSON.stringify(head.back)} ≠ 44 · 둘러보기로`);
   if (head.tabs) violations.push(`${where} · X-15 상세(하위 화면)에 아래 탭 줄이 남아 있어요`);
   if (!head.start || !near(head.start.h, P.height) || flat(head.start.bg) !== rgb(P.background) || flat(head.start.color) !== rgb(P.color) || head.start.size !== `${P.text}px` || head.start.radius < P.height / 2 - 0.5) violations.push(`${where} · X-15 [이 사업처럼 시작하기] ${JSON.stringify(head.start)} ≠ 검정 알약 48 · 흰 글 16`);
-  if (!head.cheer || !near(head.cheer.h, C.height) || flat(head.cheer.bg) !== rgb(C.background)) violations.push(`${where} · X-15 [응원하기] ${JSON.stringify(head.cheer)} ≠ 칩 32 · #F4F4F4`);
+  if (!head.cheer || !near(head.cheer.h, C.height) || flat(head.cheer.bg) !== rgb(C.background)) violations.push(`${where} · X-15 [응원하기] ${JSON.stringify(head.cheer)} ≠ 칩 ${C.height} · ${C.background}`);
   if (head.scroll > at) violations.push(`${where} · 사업 구경 상세 가로 넘침(문서 폭 ${head.scroll}px)`);
 
   // X-16 모의 조각투자 펼침
@@ -82,15 +82,15 @@ async function detail(page, base, at, where, violations) {
   }, measure.toString());
   const M = V.meter;
   if (!invest.amount || !near(invest.amount.h, C.height)) violations.push(`${where} · X-16 모의 투자 금액 ${JSON.stringify(invest.amount)} ≠ 칩 32`);
-  if (!invest.go || !near(invest.go.h, P.height) || flat(invest.go.bg) !== rgb(P.background) || flat(invest.go.color) !== rgb(P.color) || invest.go.border !== "0px") violations.push(`${where} · X-16 [모의 투자하기] ${JSON.stringify(invest.go)} ≠ 검정 알약 48 · 테두리 없음`);
-  if (!invest.bar || !near(invest.bar.h, M.height) || flat(invest.bar.bg) !== rgb(M.track) || flat(invest.bar.fill) !== rgb(M.fill)) violations.push(`${where} · X-16 모은 돈 막대 ${JSON.stringify(invest.bar)} ≠ 8 · #EEE / #000`);
+  if (!invest.go || !near(invest.go.h, P.height) || flat(invest.go.bg) !== rgb(P.background) || flat(invest.go.color) !== rgb(P.color) || invest.go.border !== "0px") violations.push(`${where} · X-16 [모의 투자하기] ${JSON.stringify(invest.go)} ≠ 검정 알약 ${P.height} · 테두리 없음`);
+  if (!invest.bar || !near(invest.bar.h, M.height) || flat(invest.bar.bg) !== rgb(M.track) || flat(invest.bar.fill) !== rgb(M.fill)) violations.push(`${where} · X-16 모은 돈 막대 ${JSON.stringify(invest.bar)} ≠ ${M.height} · ${M.track} / ${M.fill}`);
   if (invest.scroll > at) violations.push(`${where} · 모의 조각투자 가로 넘침(문서 폭 ${invest.scroll}px)`);
 
   // 못 누르는 주 단추 = '준비 중' 알약 값(협업 종류를 고르기 전)
   await page.evaluate(() => document.querySelector("[data-showcase-toggle=collab]")?.click()); await sleep(300);
   if (await page.$("[data-showcase-action=collab-cancel]")) { await page.evaluate(() => document.querySelector("[data-showcase-action=collab-cancel]")?.click()); await sleep(300); }
   const off = await page.evaluate((measureSrc) => new Function(`return (${measureSrc})`)()("[data-showcase-action=collab]:disabled"), measure.toString());
-  if (!off || !near(off.h, P.height) || flat(off.bg) !== rgb(P.off) || flat(off.color) !== rgb(P.offText)) violations.push(`${where} · X-16 못 누르는 [제안 남기기] ${JSON.stringify(off)} ≠ 48 · #F4F4F4 / #7F7F7F`);
+  if (!off || !near(off.h, P.height) || flat(off.bg) !== rgb(P.off) || flat(off.color) !== rgb(P.offText)) violations.push(`${where} · X-16 못 누르는 [제안 남기기] ${JSON.stringify(off)} ≠ ${P.height} · ${P.off} / ${P.offText}`);
 }
 
 /** 대화 첫 화면 — 인사 · 할 수 있는 일(AI 말풍선 둘, 2 간격) → 선택지 카드: 이웃 쪽 왼쪽 모서리 6 · 바깥 20 */
