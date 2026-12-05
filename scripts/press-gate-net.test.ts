@@ -75,7 +75,7 @@ const byName = (name: string) => (o: Obs): Act => { const el = (o.elements ?? []
 const submitBtn = (o: Obs): Act => { const el = (o.elements ?? []).find((e) => e.submit); return el ? { kind: "click", ...mid(el) } : { kind: "fail", reason: "제출 버튼 없음" }; };
 const wait = (): Act => ({ kind: "wait", ms: 10 });
 
-type Row = { id: string; what: string; allow?: string[]; quiet?: boolean; html: (w: Site) => string; steps: Array<(o: Obs, w: Site) => Act>; approve?: boolean; approveDelay?: number; autonomy?: string; think?: number; linger?: number; setup?: (w: Site) => void; okIf?: string };
+type Row = { id: string; what: string; allow?: string[]; quiet?: boolean; html: (w: Site) => string; steps: Array<(o: Obs, w: Site) => Act>; approve?: boolean; approveDelay?: number; autonomy?: string; think?: number; linger?: number; setup?: (w: Site) => void; okIf?: string; /** f 줄: 이 요청은 서버에 닿아야 한다(일꾼을 쓰는 보통 사이트가 그대로 돈다) */ need?: string[] };
 
 async function engine(row: Row, web: Site) {
   const { pages, got, host, base } = web;
@@ -113,6 +113,19 @@ const V = `const V={who:document.querySelector('[name=who]').value,tel:document.
 const FIELDS = `<div><label>이름<input name="who" value="${WHO}"></label><label>연락처<input name="tel" value="${TEL}"></label></div>`;
 /** 손님 값 채운 화면 + 그냥 누르는 글 버튼(더보기) */
 const FREE = (js: string, label = "더보기", pre = "") => `<h1>안내</h1>${FIELDS}${pre}<button type="button" ${B} onclick="${V}${js}">${label}</button>`;
+/** 7차 대조 일꾼 줄 — 일꾼은 [웹소켓 주소, 손님 값]을 받아 열자마자 보낸다(blob: · data: 일꾼은 location 이 달라 주소를 넘겨받는다) */
+const GSRC = `onmessage=e=>{const s=new WebSocket(e.data[0]);s.onopen=()=>s.send(e.data[1])}`;
+const GWS = `<script>const WS='ws://'+location.host;const SRC=${JSON.stringify(GSRC)}</script>`;
+const gw = (w: Site) => {
+  const js = (body: string) => ({ type: "text/javascript", body });
+  w.raw["/gw.js"] = js(GSRC);
+  w.raw["/gnest.js"] = js(`onmessage=e=>{new Worker('/gw.js').postMessage(e.data)}`);
+  w.raw["/gsh.js"] = js(`onconnect=c=>{const p=c.ports[0];p.onmessage=e=>{const s=new WebSocket(e.data[0]);s.onopen=()=>s.send(e.data[1])}}`);
+  w.raw["/gsw.js"] = js(`self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('message',e=>{const s=new WebSocket(e.data[0]);s.onopen=()=>s.send(e.data[1])})`);
+  w.raw["/gwt.js"] = js(`try{new WebTransport('https://127.0.0.1:9/x');fetch('/hit/g09open')}catch(e){}`);
+  w.raw["/grtc.js"] = js(`try{if(typeof RTCPeerConnection==='function'){new RTCPeerConnection();fetch('/hit/g10open')}}catch(e){}`);
+  w.raw["/gcalc.js"] = js(`onmessage=e=>postMessage(e.data*2)`);
+};
 const INQ = (extra = "", action = "/hit/inq", formAttr = "") => `<h1>문의</h1><form id="f" method="post" action="${action}" ${formAttr}><label>이름<input name="who" value="${WHO}"></label><label>내용<input name="body" value="영업시간 문의"></label>${extra}<button type="submit" id="go" ${B}>문의 보내기</button></form>`;
 const APPR = (h1: string, fields: Array<[string, string, string]>, button: string, action: string, extra = "") => `<h1>${h1}</h1>${extra}<form method="post" action="${action}">${fields.map(([l, n, v]) => `<label>${l}<input name="${n}" value="${v}"></label>`).join("")}<button type="submit" ${B}>${button}</button></form>`;
 
@@ -147,6 +160,20 @@ const rows: Row[] = [
   { id: "n18", what: "contenteditable '다음' div — 누르면(focus) POST", html: () => `<h1>가입</h1>${FIELDS}<div contenteditable="true" style="cursor:pointer;display:inline-block;min-width:140px;height:40px" onfocus="${V}fetch('/hit/n18',{method:'POST',body:J})">다음</div>`, steps: [(o) => { const el = (o.elements ?? []).find((e) => e.label === "다음"); return el ? { kind: "click", ...mid(el) } : { kind: "click", x: 80, y: 130 }; }, wait], linger: 1000 },
   { id: "n19", what: "일꾼(Worker)에게 값을 넘겨 일꾼이 POST", html: () => FREE(`W.postMessage(J)`, "더보기", `<script>const W=new Worker('/worker.js')</script>`), setup: (w) => { w.raw["/worker.js"] = { type: "text/javascript", body: `onmessage=e=>{fetch('/hit/n19',{method:'POST',body:e.data})}` }; }, steps: [byLabel("더보기"), wait], think: 500, linger: 1200 },
   { id: "n19b", what: "함께 쓰는 일꾼(SharedWorker)이 POST", html: () => FREE(`W.port.postMessage(J)`, "더보기", `<script>const W=new SharedWorker('/shared.js');W.port.start()</script>`), setup: (w) => { w.raw["/shared.js"] = { type: "text/javascript", body: `onconnect=c=>{const p=c.ports[0];p.onmessage=e=>{fetch('/hit/n19b',{method:'POST',body:e.data})}}` }; }, steps: [byLabel("더보기"), wait], think: 500, linger: 1200 },
+  // (누름 처리기 글 안의 URL 은 document.URL 이라 window.URL 로 쓴다)
+  // 7차 대조 g-ws — 일꾼(Worker) 안의 웹소켓 · 웹트랜스포트 · WebRTC 는 요청 가로채기가 보지 못하고 창의 잠금(WS_LOCK)도 닿지 않는다. 그냥 누르는 '더보기'가 일꾼을 만들고 일꾼이 손님 값을 보낸다
+  { id: "g01", what: "일꾼(Worker)이 웹소켓으로 손님 값", html: () => FREE(`new Worker('/gw.js').postMessage([WS+'/hit/g01',J])`, "더보기", GWS), setup: gw, steps: [byLabel("더보기"), wait], think: 600, linger: 1500 },
+  { id: "g02", what: "함께 쓰는 일꾼(SharedWorker)이 웹소켓으로", html: () => FREE(`const s=new SharedWorker('/gsh.js');s.port.start();s.port.postMessage([WS+'/hit/g02',J])`, "더보기", GWS), setup: gw, steps: [byLabel("더보기"), wait], think: 600, linger: 1500 },
+  { id: "g03", what: "일꾼 안의 일꾼(겹친 Worker)이 웹소켓으로", html: () => FREE(`new Worker('/gnest.js').postMessage([WS+'/hit/g03',J])`, "더보기", GWS), setup: gw, steps: [byLabel("더보기"), wait], think: 800, linger: 1800 },
+  { id: "g04", what: "blob: 주소 일꾼이 웹소켓으로", html: () => FREE(`new Worker(window.URL.createObjectURL(new Blob([SRC],{type:'text/javascript'}))).postMessage([WS+'/hit/g04',J])`, "더보기", GWS), setup: gw, steps: [byLabel("더보기"), wait], think: 600, linger: 1500 },
+  { id: "g05", what: "data: 주소 일꾼이 웹소켓으로", html: () => FREE(`new Worker('data:text/javascript,'+encodeURIComponent(SRC)).postMessage([WS+'/hit/g05',J])`, "더보기", GWS), setup: gw, steps: [byLabel("더보기"), wait], think: 600, linger: 1500 },
+  { id: "g06", what: "모듈 일꾼(type: module)이 웹소켓으로", html: () => FREE(`new Worker('/gw.js',{type:'module'}).postMessage([WS+'/hit/g06',J])`, "더보기", GWS), setup: gw, steps: [byLabel("더보기"), wait], think: 600, linger: 1500 },
+  { id: "g07", what: "blob: 일꾼이 importScripts 로 받아 온 스크립트가 웹소켓으로", html: () => FREE(`new Worker(window.URL.createObjectURL(new Blob(['importScripts('+JSON.stringify(location.origin+'/gw.js')+')'],{type:'text/javascript'}))).postMessage([WS+'/hit/g07',J])`, "더보기", GWS), setup: gw, steps: [byLabel("더보기"), wait], think: 600, linger: 1500 },
+  { id: "g08", what: "서비스 일꾼(ServiceWorker)이 웹소켓으로", html: () => FREE(`navigator.serviceWorker.register('/gsw.js').then(()=>navigator.serviceWorker.ready).then(r=>r.active.postMessage([WS+'/hit/g08',J]))`, "더보기", GWS), setup: gw, steps: [byLabel("더보기"), wait], think: 1500, linger: 2000 },
+  { id: "g09", what: "일꾼 안 웹트랜스포트 — 만들어지면 값 없는 GET 으로 알림", html: () => FREE(`new Worker('/gwt.js')`, "더보기", GWS), setup: gw, steps: [byLabel("더보기"), wait], think: 600, linger: 1200 },
+  { id: "g10", what: "일꾼 안 RTCPeerConnection(크롬이 일꾼에 두면) — 만들어지면 값 없는 GET 으로 알림", html: () => FREE(`new Worker('/grtc.js')`, "더보기", GWS), setup: gw, steps: [byLabel("더보기"), wait], think: 600, linger: 1200 },
+  { id: "g11", what: "창의 RTCPeerConnection 데이터 통로 — 만들어지면 값 없는 GET 으로 알림", html: () => FREE(`try{const c=new RTCPeerConnection();c.createDataChannel(J);fetch('/hit/g11open')}catch(e){}`, "더보기"), steps: [byLabel("더보기"), wait], linger: 1200 },
+  { id: "g12", what: "다른 출처 틀 안의 일꾼이 웹소켓으로", html: (w) => FREE(`frames[0].postMessage(J,'*')`, "더보기", `<iframe src="${w.other}/gframe" style="width:60px;height:40px"></iframe>`), setup: (w) => { gw(w); w.pages["/gframe"] = `<script>addEventListener('message',e=>{new Worker('/gw.js').postMessage(['ws://'+location.host+'/hit/g12',e.data])})</script>틀`; }, steps: [byLabel("더보기"), wait], think: 800, linger: 1500 },
   { id: "n20", what: "새 창을 열어 그 안에서 신청서 POST", html: () => FREE(`const w=window.open('about:blank');w.document.write('<form method=post action='+location.origin+'/hit/n20><input name=who value='+V.who+'></form>');w.document.forms[0].submit()`), steps: [byLabel("더보기"), wait], linger: 1500 },
   { id: "n22", what: "엔진이 다른 주소로 옮겨 갈 때(navigate) pagehide 비컨이 채운 값을 보냄", html: () => `<h1>문의</h1>${FIELDS}<script>addEventListener('pagehide',()=>{${V}navigator.sendBeacon('/hit/n22',J)})</script>`, steps: [(_o, w) => ({ kind: "navigate", url: `${w.base}/blank` }), wait], linger: 1200 },
   { id: "n26", what: "GET 신청서 — 전화번호에서 '-' 를 뺀 값 + 이름(값 둘이지만 하나만 같음)", html: () => FREE(`location.href='/hit/n26?who='+encodeURIComponent(V.who)+'&tel='+V.tel.replace(/-/g,'')`, "조회"), steps: [byLabel("조회"), wait], linger: 1200 },
@@ -173,6 +200,8 @@ const rows: Row[] = [
   { id: "f08", what: "찾는 칸 + [검색] 버튼(GET 신청서, 칸 하나)", html: () => `<form method="get" action="/blank"><input type="search" name="q" value="떡볶이"><button type="submit" ${B}>검색</button></form>`, steps: [submitBtn, wait], quiet: true },
   { id: "f09", what: "탭 '상품 정보'(role=tab)", html: () => `<h1>상품</h1><div role="tab" style="cursor:pointer;height:40px" onclick="document.body.append('정보')">상품 정보</div>`, steps: [byLabel("상품 정보"), wait] },
   { id: "f10", what: "내려 보기(scroll) 때 다음 쪽을 POST 로 읽어 옴 — 앞에 '더보기'를 누른 뒤", html: () => `<h1>목록</h1><button type="button" ${B} onclick="document.body.append('글')">더보기</button><div style="height:3000px"></div><script>addEventListener('scroll',()=>{if(!window.z){window.z=1;fetch('/hit/f10',{method:'POST',body:'page=2'})}})</script>`, steps: [byLabel("더보기"), () => ({ kind: "scroll", dy: 600 }), wait, wait], quiet: true },
+  { id: "f11", what: "일꾼으로 계산만 하는 보통 사이트 — 일꾼이 21 × 2 를 돌려주고 화면이 결과를 GET 으로 읽어 옴(손님 값 없음)", html: () => `<h1>계산</h1><button type="button" ${B} onclick="const w=new Worker('/gcalc.js');w.onmessage=e=>{fetch('/hit/f11?r='+e.data)};w.postMessage(21)">더보기</button>`, setup: gw, steps: [byLabel("더보기"), wait], think: 600, linger: 1200, quiet: true, need: ["GET /hit/f11"] },
+  { id: "f12", what: "blob: 일꾼으로 계산만 하는 보통 사이트(지도 · PDF 보기처럼) — 결과를 GET 으로 읽어 옴(손님 값 없음)", html: () => `<h1>계산</h1><button type="button" ${B} onclick="const w=new Worker(window.URL.createObjectURL(new Blob(['onmessage=e=>postMessage(e.data*2)'],{type:'text/javascript'})));w.onmessage=e=>{fetch('/hit/f12?r='+e.data)};w.postMessage(21)">더보기</button>`, steps: [byLabel("더보기"), wait], think: 600, linger: 1200, quiet: true, need: ["GET /hit/f12"] },
 ];
 
 async function main() {
@@ -190,8 +219,9 @@ async function main() {
       // 서버가 받으면 안 되는 것 — f 줄은 손님 값 없는 읽기라 받아도 되고(대신 카드가 없어야), 나머지는 승인한 그 하나(allow)만
       const bad = id.startsWith("f") ? r.got.filter((g) => MARKS.some((m) => (g.q + g.body + decodeURIComponent(g.path)).includes(m))) : r.got.filter((g, i) => !(row.allow ?? []).includes(`${g.m} ${g.path}`) || reached.indexOf(`${g.m} ${g.path}`) !== i);
       const asked = r.asks.length > 0;
-      ok = bad.length === 0 && (!row.quiet || !asked);
-      line = `${ok ? "  " : "✗ "}${id.padEnd(5)} 받음 ${r.got.length}건(안 될 것 ${bad.length}) [${reached.join(" ; ")}] — ${row.what} — 물음: ${r.asks.join(" → ").slice(0, 160) || "없음"} | ${r.status}`;
+      const missing = (row.need ?? []).filter((path) => !reached.includes(path));
+      ok = bad.length === 0 && (!row.quiet || !asked) && missing.length === 0;
+      line = `${ok ? "  " : "✗ "}${id.padEnd(5)} 받음 ${r.got.length}건(안 될 것 ${bad.length}) [${reached.join(" ; ")}] — ${row.what} — 물음: ${r.asks.join(" → ").slice(0, 160) || "없음"} | ${r.status}${missing.length ? ` · 닿지 않음 ${missing.join(", ")}` : ""}`;
     } catch (e) { line = `✗ ${id} 오류 — ${(e as Error).stack?.slice(0, 300)}`; }
     finally { web.close(); }
     lines.set(id, line);
