@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mv } from "../lib/measured/index.mjs";
+import { assertNoSecrets } from "./lib/no-secrets";
 import type { TalkCard, TalkEvent } from "../lib/talk/protocol";
 import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
 
@@ -212,7 +213,7 @@ async function main() {
     assert.equal(state.status, "done");
     assert.ok(web.log.some((item) => item.what === "goto" && item.text === SID), "그 주소들을 실제로 열었다");
     assert.deepEqual((state.pages ?? []).map((page) => page.url).sort(), [SHOP, "https://shop.example/home"].sort(), "작업 상태의 방문한 쪽: 인증 값이 든 주소는 없고 해시는 떼어져 있다");
-    assert.ok(!/abc123|eyJ|777|#/.test(JSON.stringify((state.pages ?? []).map((page) => page.url))), "인증 값이 작업 상태의 주소에 적히지 않는다");
+    assertNoSecrets((state.pages ?? []).map((page) => page.url), ["abc123", "eyJ", "777", "#"], "작업 상태의 방문한 쪽 주소");
     assert.match(read("lib/agent/run/runner.ts"), /shareableUrl\(/, "작업 서버도 같은 거르기 함수를 쓴다");
     assert.match(read("lib/talk/result-cards.ts"), /shareableUrl\(/, "대화 서버도 같은 거르기 함수를 쓴다");
   });
