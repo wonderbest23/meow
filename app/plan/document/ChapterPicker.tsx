@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from "react-dom";
 import { ChevronDown, FileText } from "lucide-react";
 import styles from "./DocumentWorkspace.module.css";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /**
  * 작업실 PC 머리줄 가운데 알약 — '📄 1장 사업 개요 ⌄'. 누르면 장 목록(+ 전체 이어 읽기)이 열린다.
@@ -46,6 +47,8 @@ export default function ChapterPicker({ chapters, current, onSelect }: { chapter
     document.addEventListener("pointerdown", close, true);
     return () => document.removeEventListener("pointerdown", close, true);
   }, [open]);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(open, () => { setOpen(false); button.current?.focus(); });
   const choose = (pick: ChapterPick) => { setOpen(false); button.current?.focus(); onSelect(pick); };
   const onMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const list = items();

@@ -82,6 +82,7 @@ import {
   saveDownloadBlob,
   type DownloadFormat,
 } from "../lib/delivery/client-download";
+import { useBackLayer } from "../lib/client/back-stack";
 import {
   applyPresentationDraft,
   buildPresentationSlides,
@@ -829,6 +830,8 @@ function FinalDelivery({
     }
   };
 
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(mobileReportMenuOpen, () => setMobileReportMenuOpen(false));
   useEffect(() => {
     if (!mobileReportMenuOpen) return;
     const previousOverflow = document.body.style.overflow;
@@ -911,6 +914,14 @@ function FinalDelivery({
     } : current);
   }, [demo, opportunity.title, resolvedBrandName]);
 
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(Boolean(landingPreview || documentPreview || presentationPreview || documentEditorId), () => {
+    if (documentEditorId) { setDocumentEditorId(null); return; }
+    if (presentationEditorOpen) { setPresentationEditorOpen(false); return; }
+    if (presentationPreview) { closeSampleOverlay("presentation"); return; }
+    if (landingPreview) { closeSampleOverlay("landing"); return; }
+    setDocumentPreview(null);
+  });
   useEffect(() => {
     if (!landingPreview && !documentPreview && !presentationPreview && !documentEditorId) return;
     const previousOverflow = document.body.style.overflow;

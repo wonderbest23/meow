@@ -193,7 +193,7 @@ public class DeviceBrowserPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void goto(PluginCall call) {
+    public void navigate(PluginCall call) {
         String raw = call.getString("url", "");
         main.post(() -> {
             if (!trustedCaller() || web == null) { call.reject("closed"); return; }
