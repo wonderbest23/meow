@@ -1,0 +1,38 @@
+{
+  "⚠": [
+    "approval-approve-then-agent-submits",
+    "approval-by-chat-words",
+    "autonomy-input-open-queue",
+    "autonomy-level-every-action",
+    "autonomy-web-search-for-reads",
+    "connections-disconnect-wipes",
+    "connections-key-on-phone",
+    "connections-oauth-token-node-only",
+    "handover-expired-card-reopen",
+    "handover-no-captcha-handoff",
+    "handover-screen-only-on-request",
+    "handover-wait-24h",
+    "identity-ask-while-waiting",
+    "identity-consent-checkbox",
+    "memory-reset-vs-delete",
+    "retry-ai-failure-retry",
+    "status-bubbles-split",
+    "status-clear-after-silence",
+    "status-first-reply-shape",
+    "status-two-bubble-progress"
+  ],
+  "❌": [
+    "autonomy-fine-tune-by-chat",
+    "connections-mcp-call-write-approval",
+    "connections-mcp-tools-changed-stop",
+    "connections-staff-learning",
+    "connections-vault-log-immutable",
+    "connections-verify-receiving-server",
+    "handover-no-frames-while-secret",
+    "handover-stop-before-login-verbal",
+    "identity-stop-before-auth",
+    "limits-credits-plans",
+    "memory-schedule-stop-on-grant-expiry",
+    "status-next-suggestion"
+  ]
+}
