@@ -65,7 +65,7 @@ export const talkStore: BusinessStore = {
 /** 걸음 하나 — 사용량 기록(llm_usage)에 지금 사업을 붙인다(사업별 비용 상한이 이 길도 센다) */
 export function talkModelCall(config: LLMConfig, context: Pick<TalkToolContext, "ownerHash" | "planId">, signal: AbortSignal): TalkModel {
   return (request) => withUsageContext({ planId: context.planId ?? undefined, ownerHash: context.ownerHash }, () => streamToolTurn(config, {
-    system: request.system, tools: request.tools, messages: request.messages, onText: request.onText,
+    system: request.system, tools: request.tools, messages: request.messages, onText: request.onText, serverTools: request.serverTools, onServerTool: request.onServerTool,
     maxOutputTokens: talkMaxOutputTokens(), effort: "low", kind: TALK_USAGE_KIND, timeoutMs: 60_000, signal, fallbacks: talkModelTakesFallbacks(config.model),
   }));
 }

@@ -235,7 +235,7 @@ async function main() {
     await check(page, "14-plan-after-make");
 
     // 결과물 시트 — 대화 위로 올라오고 입력창은 남는다
-    await say(page, "할 일 목록 보여 줘");
+    await say(page, "홈페이지 만들어 줘"); // 범용 비서에는 할 일 목록 카드가 없다 — 홈페이지 결과물 카드로 시트를 연다
     const result = await until("결과물 카드", () => page.$("[data-talk-card=result] button"));
     await sleep(800);
     await result.evaluate((el) => (el as HTMLElement).click());

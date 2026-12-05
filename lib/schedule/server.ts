@@ -1,5 +1,5 @@
 import { agentDeps } from "../agent/remote/server";
-import { agentRemoteAvailable, readAgentRun, startAgentRun, stopAgentRun, type AgentIdentity } from "../agent/remote/service";
+import { agentRemoteStatus, readAgentRun, startAgentRun, stopAgentRun, type AgentIdentity } from "../agent/remote/service";
 import { accountTarget } from "../agent/remote/notices";
 import { accountConsentStore } from "../consent/ai-consent-server";
 import { AI_CONSENT_VERSION } from "../consent/ai-routes";
@@ -83,7 +83,8 @@ export function sweepDeps(now: () => Date = () => new Date()): SweepDeps {
       const config = talkModelConfig();
       if (!config) return { reason: "failed", text: "", cards: [], costWon: 0, agentRunId: null };
       const agent = agentOf(identity, playbook.ownerHash);
-      const remote = agentRemoteAvailable(agent, agentDeps);
+      // 예약 실행의 서버 브라우저는 따로 둔 문(lib/agent/remote/access.ts scope "schedule") — 손님에게 여는 스위치(AGENT_OPEN_TO_ALL)를 켜도 열리지 않는다
+      const remote = agentRemoteStatus(agent, agentDeps, "schedule").remote;
       const signal = AbortSignal.timeout(110_000);
       const model = talkModelCall(config, { ownerHash: playbook.ownerHash, planId: playbook.body.planId }, signal);
       return scheduledTurn({ playbook, schedule, autonomy }, {

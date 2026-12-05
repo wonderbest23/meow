@@ -7,7 +7,7 @@ import { hashIdentityToken, userProjectToken } from "../../identity-tokens";
 import { isEditorPreviewAccount } from "../../landing/editor-preview";
 import { getServerSupabase, serverPersistenceMode } from "../../persistence";
 import { loadPlanState } from "../../plan-builder/plan-server-store";
-import { checkRateLimit } from "../../rate-limit";
+import { checkRateLimit, rateLimitRefunds, refundRateLimit } from "../../rate-limit";
 import { syntheticPreviewEnabled } from "../../synthetic-preview";
 import { noticeHandleFor } from "./notices";
 import { roomMutedServer } from "../../talk/room-mute-server";
@@ -25,6 +25,7 @@ import type { AgentDeps, AgentIdentity, AgentResult } from "./service";
  * 서버에 저장된 계획 · 하루 시작 횟수(기존 공유 한도 카운터, 안 되면 서버별 메모리).
  */
 const DAY_MS = 24 * 60 * 60 * 1000;
+const AGENT_DAILY_BUCKET = "agent-run-daily";
 
 export async function agentIdentity(): Promise<AgentIdentity | null> {
   const user = await getAuthenticatedUser().catch(() => null);
@@ -50,9 +51,14 @@ export const agentDeps: AgentDeps = {
     const state = await loadPlanState(ownerHash);
     return state.plans.find((plan) => plan.id === planId) ?? null;
   },
+  // 하루 시작 횟수 — 시작하지 못한 일로 돌려준 수(refundDailyStart → '<이름>:refund' 줄, lib/rate-limit.ts)만큼 한도를 늘려 센다(대화 하루 횟수와 같은 방식)
   async countDailyStart(userId, limit) {
     if (limit <= 0) return false;
-    return (await checkRateLimit("agent-run-daily", userId, { limit, windowMs: DAY_MS })).ok;
+    const back = await rateLimitRefunds(AGENT_DAILY_BUCKET, userId, { windowMs: DAY_MS });
+    return (await checkRateLimit(AGENT_DAILY_BUCKET, userId, { limit: limit + back, windowMs: DAY_MS })).ok;
+  },
+  async refundDailyStart(userId) {
+    await refundRateLimit(AGENT_DAILY_BUCKET, userId, { windowMs: DAY_MS });
   },
 };
 

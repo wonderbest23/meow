@@ -16,7 +16,7 @@ import { TALK_DEFAULT_MODEL, TALK_USAGE_KIND, talkDailyTurnLimit, talkEnabled, t
 import { runTalkTurn, talkMessages, type TalkModel } from "../lib/talk/engine";
 import { talkGate, type TalkIdentity } from "../lib/talk/gate";
 import { detectPii, maskPii } from "../lib/talk/pii";
-import { TALK_RULES, TALK_RULE_MARK, talkSystemPrompt, talkToolBrief } from "../lib/talk/prompt";
+import { TALK_PLAN_FIRST_RULES, TALK_RULES, TALK_RULE_MARK, talkSystemPrompt, talkToolBrief } from "../lib/talk/prompt";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkHistoryTurn } from "../lib/talk/protocol";
 import { admitTalkTurn, parseTalkRequest, type TalkAdmissionDeps } from "../lib/talk/service";
 import { TALK_TOOLS, readyTools, saidByFounder, toolDefinitions, type TalkTool, type TalkToolContext } from "../lib/talk/tools";
@@ -113,7 +113,9 @@ async function main() {
     const system = talkSystemPrompt();
     assert.ok(system.startsWith(TALK_RULE_MARK), "규칙 표가 맨 앞");
     for (const rule of TALK_RULES) assert.ok(system.includes(rule.text), `규칙 ${rule.id}`);
-    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "format", "style", "reply", "ask", "cards", "work", "stop", "attached", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서");
+    // 2026-12-05 범용 비서: 기본 표는 loose 자리에 business · plan 두 줄(사업 이야기일 때만). 옛 '계획서 먼저' 표(TALK_PLAN_FIRST_RULES)는 순서 그대로 남는다
+    assert.deepEqual(TALK_PLAN_FIRST_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "format", "style", "reply", "ask", "cards", "work", "stop", "attached", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "옛 규칙 표의 순서");
+    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "business", "plan", "save", "speak", "format", "style", "reply", "ask", "cards", "work", "stop", "attached", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서");
     assert.ok(system.includes(AGENT_SERVICE_MARK) && system.includes(REQUEST_FIRST_RULE), "할 수 있는 일 표와 '부탁 먼저'는 기존 것을 그대로 쓴다");
     assert.ok(system.indexOf(REQUEST_FIRST_RULE) > system.indexOf(AGENT_SERVICE_MARK), "'부탁 먼저'는 표 다음");
     assert.equal(system, talkSystemPrompt(), "같은 표면 글자까지 같다(캐시가 걸린다)");

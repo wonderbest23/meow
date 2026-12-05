@@ -42,7 +42,7 @@ suites.push("launch-scope");
 suites.push("synthetic-preview");
 suites.push("business-design");
 suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
-suites.push("agent-open-switch", "agent-guest-nosave"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시)
+suites.push("agent-open-switch", "agent-guest-nosave", "agent-live-isolation"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시) · 예약 실행은 따로 둔 문 · 시작 못 한 일은 하루 횟수에 안 셈 · 실시간 통로는 자기 작업 것만
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
 suites.push("consult-reply", "homepage-design-carry");
@@ -106,6 +106,7 @@ suites.push("talk-engine", "talk-screen", "talk-no-questionnaire");
 suites.push("talk-history");
 suites.push("talk-memory");
 suites.push("talk-plan-optional");
+suites.push("talk-general-assistant"); // 범용 비서 — 사업으로 끌지 않기 · 계획서는 한 번 권하는 옵션 · 목표만으로 일 시작
 suites.push("approval-card");
 suites.push("talk-cards", "talk-card-parts");
 suites.push("voice-core", "talk-voice-phone");

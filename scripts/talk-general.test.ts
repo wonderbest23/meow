@@ -58,7 +58,9 @@ async function main() {
     const empty = context();
     assert.ok((await tool("start_work").run!(empty.ctx, { goal: " ", plan: "", start_url: "https://example.com/" }, "c") as Record<string, unknown>).error && empty.started.length === 0, "빈 목표");
     const nowhere = context();
-    assert.ok((await tool("start_work").run!(nowhere.ctx, { goal: "뭔가 해 줘", plan: "할게요" }, "c") as Record<string, unknown>).error && nowhere.started.length === 0, "어디서 시작할지 모르면 시작하지 않는다");
+    // 2026-12-05 범용 비서: 시작 주소 · 설명서가 없어도 목표만으로 시작한다(예전: 시작하지 않았다 — 뜻을 바꿨다. 작업 서버가 찾아 간다)
+    assert.equal((await tool("start_work").run!(nowhere.ctx, { goal: "뭔가 해 줘", plan: "할게요" }, "c") as Record<string, unknown>).status, "started", "어디서 시작할지 몰라도 목표만으로 시작한다");
+    assert.ok(nowhere.started.length === 1 && !JSON.stringify(nowhere.started[0]).includes("startUrl"), "시작 주소 없이 목표만");
     const off = context({ remoteAvailable: false, work: undefined });
     const out = await tool("start_work").run!(off.ctx, { goal: "확인", plan: "볼게요", start_url: "https://example.com/" }, "c") as Record<string, unknown>;
     assert.ok(out.error && cardsOf(off.events).length === 0, "서버에서 대신 할 수 없는 계정");
