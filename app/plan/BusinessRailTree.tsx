@@ -52,7 +52,8 @@ function jump(id: string) {
  */
 export const LOCKED_GUIDE: Record<Exclude<JourneyStepId, "chat">, { message: string; back: number; label: string }> = {
   document: { message: "사업 방향 정리를 마쳐야 사업계획서를 만들 수 있어요.", back: 0, label: "대화로 가기" },
-  homepage: { message: "사업계획서를 완성해야 홈페이지를 만들 수 있어요.", back: 1, label: "사업계획서로 가기" },
+  /* 홈페이지는 무료다(2026-12-05) — 계획서 완성(결제)을 기다리지 않고 대화를 마치면 열린다(서버도 로그인 + 대표 상품 · 고객만 본다) */
+  homepage: { message: "사업 방향 정리를 마치면 홈페이지를 무료로 만들 수 있어요.", back: 0, label: "대화로 가기" },
   /* 유지보수는 대화를 마치면 열린다(공개 전에는 개업 준비 할 일만 · 2026-11-10) */
   care: { message: "사업 방향 정리를 마쳐야 유지보수를 쓸 수 있어요.", back: 0, label: "대화로 가기" },
   /* 단계 이름은 journey-steps.ts 한 곳에서 — 운영 중인 사업은 lockedGuide 가 '운영 개선'으로 바꾼다 */
@@ -106,8 +107,8 @@ function PlanBranch({ plan, here, documentToc, pathname }: { plan: Plan; here: R
   return <><ol className={styles.steps}>
     {steps.map((step, index) => {
       const current = here === step.id;
-      /* 개업 준비·유지보수는 홈페이지 없이도 쓸 수 있다(사업 관리 화면과 같은 규칙) */
-      const reachable = step.id === "care" || step.id === "launch" ? workspaceOpen : step.state !== "todo" || index === 0 || steps[index - 1].state === "done";
+      /* 개업 준비·유지보수는 홈페이지 없이도, 홈페이지는 계획서 완성 없이도(무료 · 2026-12-05) 대화를 마치면 쓸 수 있다(사업 관리 화면과 같은 규칙) */
+      const reachable = step.id === "care" || step.id === "launch" || step.id === "homepage" ? workspaceOpen : step.state !== "todo" || index === 0 || steps[index - 1].state === "done";
       /*
        * 넷째 줄(개업 준비 · 유지보수)은 1→2→3 순서에 들지 않는다 — 대화를 마치면 열리고 끝나는 단계도 아니다.
        * 번호를 붙이면 '3 이 잠겼는데 4 가 열렸다'로 읽혀서(대표 지적 2026-11-26) 번호 대신 아이콘을 두고 가는 선으로 띄운다.

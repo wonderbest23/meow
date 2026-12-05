@@ -34,7 +34,6 @@ import { ownerChoseName } from "../../../lib/plan-builder/business-name";
 import { NextServicesCard } from "../../../components/next-services";
 import frame from "../chat/page.module.css";
 import { ArrowUpToLine, Check, ExternalLink, Globe, Link2, MessageSquare, Monitor, Pencil, Rocket, RotateCw, Save, Smartphone } from "lucide-react";
-import { HOMEPAGE_PRODUCT_AMOUNT } from "../../../lib/payments/domain";
 import { askConfirm } from "../../../components/confirm-dialog";
 import { withRo } from "../../../lib/josa";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
@@ -104,7 +103,7 @@ export function HomepageScreen() {
   const panePlanId = useRef(pane?.planId ?? null);
   const go = (href: string) => { if (nav) nav.push(href); else router.push(href); };
   const [phase, setPhase] = useState<Phase>("loading");
-  const [blocked, setBlocked] = useState<{ title: string; detail: string; missing: string[]; cta: "pay" | "plan" | "login" | "retry" | "list" }>({
+  const [blocked, setBlocked] = useState<{ title: string; detail: string; missing: string[]; cta: "plan" | "login" | "retry" | "list" }>({
     title: "",
     detail: "",
     missing: [],
@@ -123,9 +122,6 @@ export function HomepageScreen() {
   const fullscreenRef = useDialogFocus<HTMLDivElement>(fullscreen, { onEscape: () => setFullscreen(false) });
   /** 섹션 배치 편집기 — 결제한 사람만 연다 */
   const [builderOpen, setBuilderOpen] = useState(false);
-  const [price, setPrice] = useState(HOMEPAGE_PRODUCT_AMOUNT);
-  /* 이 사업의 계획서를 결제했는지 — 아니면 홈페이지는 계획서와 묶음으로만 열린다 */
-  const [planPaid, setPlanPaid] = useState(true);
   const [action, setAction] = useState<Action>("idle");
   const [message, setMessageText] = useState("");
   // 실패·충돌 안내인지 — 홈페이지 패널이 낭독기에 alert로 읽게 한다(나머지 안내는 status)
@@ -354,7 +350,7 @@ export function HomepageScreen() {
       if (!alive || epoch !== planOwnerEpoch()) return;
 
       if (res.ok) {
-        const data = (await res.json()) as { site: LandingSiteRecord; projectId: string; editable?: boolean; price?: number; planPaid?: boolean; created?: boolean };
+        const data = (await res.json()) as { site: LandingSiteRecord; projectId: string; editable?: boolean; created?: boolean };
         if (!alive || epoch !== planOwnerEpoch()) return;
         setSite(data.site);
         setProjectId(data.projectId);
@@ -371,8 +367,6 @@ export function HomepageScreen() {
          */
         /* 옛 블록 페이지만 편집기를 바로 연다 — 킷 페이지는 화면(미리보기·사업자·문의)부터 보여준다 */
         if (data.editable && !data.site.draft.pageData?.brainwave) setBuilderOpen(true);
-        if (typeof data.price === "number") setPrice(data.price);
-        if (typeof data.planPaid === "boolean") setPlanPaid(data.planPaid);
         setPhase("ready");
         // 방금 만든(또는 만든 뒤 채우지도 고치지도 않은) 홈페이지는 계획서로 한 번 채운다(카드·이용 순서·마무리 문구·업종 사진)
         if ((data.created && data.site.draft.pageData?.brainwave) || needsAutoAiFill(data.site)) void runAiFill(data.projectId, data.site.updatedAt, true);
@@ -385,7 +379,7 @@ export function HomepageScreen() {
       if (res.status === 401) {
         setBlocked({ title: "로그인이 필요해요", detail: "", missing: [], cta: "login" });
       } else if (res.status === 402) {
-        setBlocked({ title: "결제 후 이용할 수 있어요", detail: "사업계획서를 결제했다면 홈페이지만, 아직이라면 사업계획서 + 홈페이지로 함께 결제할 수 있어요.", missing: [], cta: "pay" });
+        setBlocked({ title: "로그인이 필요해요", detail: "", missing: [], cta: "login" });
       } else if (error.error === "plan_incomplete") {
         setBlocked({
           title: "홈페이지에 실을 내용이 조금 부족해요",
@@ -695,21 +689,14 @@ export function HomepageScreen() {
     announceHomepageStatus(screenPlanId, { status: published ? "published" : "draft", publicPath: published ? `/launch/${site.publishedSlug ?? site.slug}` : null });
   }, [screenPlanId, site?.status, site?.slug, site?.publishedSlug]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** 막힌 이유마다 다음 행동이 다르다 — 결제·로그인·계획서 이어쓰기 */
-  function blockedHref(cta: "pay" | "plan" | "login" | "retry" | "list"): string {
+  /** 막힌 이유마다 다음 행동이 다르다 — 로그인·계획서 이어쓰기(홈페이지는 무료라 결제 길은 없다, 2026-12-05) */
+  function blockedHref(cta: "plan" | "login" | "retry" | "list"): string {
     /* 로그인하고 돌아올 곳도 그 사업의 홈페이지 — 사업 정보를 빠뜨리면 다른 사업이 열릴 수 있다 */
     if (cta === "list") return "/plan";
     if (cta === "login") return `/account?next=${encodeURIComponent(screenPlanId ? homepageHref(screenPlanId) : "/plan/homepage")}`;
     /* 계획서를 마저 쓸 곳은 그 사업의 대화 — 옛 '플랜 개요'로 보내지 않는다 */
     /* 사업이 아직 없으면(첫 화면에서 바로 온 사람) 이어 쓸 계획서가 없다 — 새 대화로 */
-    if (cta !== "pay") return screenPlanId ? businessChatHref(screenPlanId) : "/plan/chat?new=1";
-    /* 결제할 사업은 지금 화면의 사업 — 작업 중 사업(activePlan)이 다를 수 있다 */
-    const state = loadState();
-    const plan = (screenPlanId ? state.plans.find((p) => p.id === screenPlanId) : null) ?? activePlan(state);
-    const query = plan
-      ? `?planId=${encodeURIComponent(plan.id)}&planType=${encodeURIComponent(plan.planType)}&product=${planPaid ? "homepage" : "bundle"}`
-      : "?product=homepage";
-    return `/plan/pay${query}`;
+    return screenPlanId ? businessChatHref(screenPlanId) : "/plan/chat?new=1";
   }
 
   /*
@@ -763,7 +750,7 @@ export function HomepageScreen() {
     <button type="button" role="radio" aria-checked={previewView === "pc"} aria-label="컴퓨터 모양" title="컴퓨터 모양" onClick={() => setPreviewView("pc")}><Monitor size={14} aria-hidden /></button>
   </span>;
   /*
-   * 결제 전에 [공개하기]를 누르면 — 예전 칸 안의 결제 안내 상자(19,000원)를 확인창으로 띄운다. 예시면 '내 사업으로 만들기'.
+   * 고칠 수 없는 상태에서 [공개하기]·[직접 고치기]를 누르면 — 예시면 '내 사업으로 만들기', 아니면 로그인 안내(홈페이지는 무료).
    */
   const openPayPrompt = async (intent: "publish" | "edit" = "publish") => {
     if (sample) {
@@ -771,14 +758,13 @@ export function HomepageScreen() {
       return;
     }
     const ok = await askConfirm({
-      title: planPaid ? intent === "edit" ? "결제하면 글과 사진을 고치고 공개할 수 있어요" : "결제하면 바로 공개할 수 있어요" : "사업계획서와 함께 열어요",
-      /* 본문은 걷었다 — 제목과 단추(금액 포함)가 다 말한다(군더더기 점검 r37) */
+      title: intent === "edit" ? "로그인하면 글과 사진을 고치고 공개할 수 있어요" : "로그인하면 바로 공개할 수 있어요",
       message: "",
-      confirmLabel: planPaid ? `결제하고 공개하기 · ${price.toLocaleString("ko-KR")}원` : `함께 결제하기 · ${price.toLocaleString("ko-KR")}원`,
+      confirmLabel: "로그인하기",
       cancelLabel: "나중에 하기",
       wide: true,
     });
-    if (ok) go(blockedHref("pay"));
+    if (ok) go(blockedHref("login"));
   };
   const payPromptRef = useRef(openPayPrompt); payPromptRef.current = openPayPrompt;
   /* 머리줄 저장 — 고친 게 없으면 '저장됨'으로 잠그고, 누르면 '저장 중…' 뒤 '저장됨'(작업실 PC 점검 r37: 눌러도 아무 표시가 없었다) */
@@ -889,7 +875,7 @@ export function HomepageScreen() {
       예시 사업은 왼쪽 대화 칸의 '대화로 내 사업 시작하기'로 내 사업을 시작한다. 주소·상태는 그대로
     */}
     {/* 결제 전에는 고치는 단추가 아예 없어 왜 못 고치는지 몰랐다(손님 여정 2026-11-30 장면 41) — 자물쇠 '직접 고치기' 하나를 두고, 누르면 결제 안내가 까닭을 말한다 */}
-    {!editable && !sample && <button type="button" className={styles.stripBtn} title="결제하면 글과 사진을 고칠 수 있어요" onClick={() => void payPromptRef.current("edit")}><Lock size={14} aria-hidden />직접 고치기</button>}
+    {!editable && !sample && <button type="button" className={styles.stripBtn} title="로그인하면 글과 사진을 고칠 수 있어요" onClick={() => void payPromptRef.current("edit")}><Lock size={14} aria-hidden />직접 고치기</button>}
     {editable && !floatTools && <>
       {!inApp && <button type="button" className={`${styles.stripBtn} ${styles.stripSoft}`} onClick={openDomain}><Link2 size={14} aria-hidden />{site?.customDomain ? site.customDomain : "내 주소 연결"}</button>}
       <button type="button" className={styles.stripBtn} disabled={busy} onClick={() => setBuilderOpen(true)}><Pencil size={14} aria-hidden />직접 고치기</button>
@@ -903,8 +889,8 @@ export function HomepageScreen() {
    * 저장은 이 화면의 저장(saveDraft — 다른 화면에서 먼저 저장됐으면 막힌다)으로 한다. 공개는 하지 않는다(사장님이 [새 버전 공개]를 누른다).
    * 핸들러는 칸이 살아 있는 동안 한 번만 등록하고, 지금 값은 live 에서 읽는다(다시 그릴 때마다 등록이 되풀이되지 않게).
    */
-  const live = useRef({ phase, blocked, draft, editable, sample, planPaid, builderOpen, aiFilling, projectId, saveDraft, screenPlanId, site });
-  live.current = { phase, blocked, draft, editable, sample, planPaid, builderOpen, aiFilling, projectId, saveDraft, screenPlanId, site };
+  const live = useRef({ phase, blocked, draft, editable, sample, builderOpen, aiFilling, projectId, saveDraft, screenPlanId, site });
+  live.current = { phase, blocked, draft, editable, sample, builderOpen, aiFilling, projectId, saveDraft, screenPlanId, site };
   type ChatEdit = { projectId: string; page: string; before: Record<string, string>; patch: Record<string, string>; status: "proposed" | "applied"; snapshot?: Record<string, string | null>; appliedValues?: Record<string, string> };
   const chatEdits = useRef(new Map<string, ChatEdit>());
   const chatEditBusy = useRef(false);
@@ -935,23 +921,18 @@ export function HomepageScreen() {
      * 이 처리기는 한 번만 등록되므로 결제 주소는 그때그때 live 값으로 만든다(blockedHref 는 첫 화면 값에 묶인다).
      */
     const withAction = (message: string, label: string, href: string) => Object.assign(new Error(message), { action: { label, href } });
-    const payLink = (now: typeof live.current) => {
-      const state = loadState();
-      const plan = (now.screenPlanId ? state.plans.find(item => item.id === now.screenPlanId) : null) ?? activePlan(state);
-      return plan ? `/plan/pay?planId=${encodeURIComponent(plan.id)}&planType=${encodeURIComponent(plan.planType)}&product=${now.planPaid ? "homepage" : "bundle"}` : "/plan/pay?product=homepage";
-    };
+    const loginLink = (now: typeof live.current) => `/account?next=${encodeURIComponent(now.screenPlanId ? homepageHref(now.screenPlanId) : "/plan/homepage")}`;
     const usable = (forSave: boolean) => {
       const now = live.current;
       if (now.phase === "loading") throw new Error("홈페이지를 아직 불러오고 있어요. 잠시 후 다시 말씀해 주세요.");
       if (now.phase === "blocked") {
         const cta = now.blocked.cta;
-        if (cta === "pay") throw withAction("홈페이지는 결제한 뒤 대화로 고칠 수 있어요.", "결제하러 가기", payLink(now));
-        if (cta === "login") throw withAction("로그인한 뒤 대화로 고칠 수 있어요.", "로그인하기", `/account?next=${encodeURIComponent(now.screenPlanId ? homepageHref(now.screenPlanId) : "/plan/homepage")}`);
+        if (cta === "login") throw withAction("로그인한 뒤 대화로 고칠 수 있어요.", "로그인하기", loginLink(now));
         throw new Error(cta === "plan" ? "먼저 사업계획서를 만들어 주세요 — 홈페이지는 계획서에 답한 내용으로 만들어요." : `${now.blocked.title}. 홈페이지 화면을 확인해 주세요.`);
       }
       if (now.sample) throw new Error("예시 홈페이지는 고칠 수 없어요. 내 사업으로 만들면 대화로 고칠 수 있어요.");
       if (!now.draft || !now.projectId) throw new Error("홈페이지를 아직 불러오지 못했어요. 홈페이지 화면을 확인해 주세요.");
-      if (!now.editable) throw now.planPaid ? withAction("홈페이지 결제 후 대화로 고칠 수 있어요.", "결제하고 홈페이지 고치기", payLink(now)) : withAction("홈페이지는 사업계획서와 함께 결제한 뒤 대화로 고칠 수 있어요.", "함께 결제하기", payLink(now));
+      if (!now.editable) throw withAction("로그인한 뒤 대화로 고칠 수 있어요.", "로그인하기", loginLink(now));
       const bw = now.draft.pageData?.brainwave;
       if (!now.draft.pageData || !bw) throw new Error("이 홈페이지는 대화로 고칠 수 없어요. 홈페이지 화면의 편집기에서 직접 고쳐 주세요.");
       if (now.aiFilling) throw new Error("AI가 계획서로 홈페이지를 채우는 중이에요. 끝난 뒤 다시 말씀해 주세요.");
@@ -1000,7 +981,7 @@ export function HomepageScreen() {
             setTokenShortage(true);
             // AI 수정 토큰은 팔지 않는다(2026-11-30 상품 정리) — 충전하기 길 없이 안내만
           }
-          if (data.error?.code === "HOMEPAGE_PAYMENT_REQUIRED" || res.status === 402 && !data.error?.code) throw withAction(message, "결제하러 가기", payLink(live.current));
+          if (data.error?.code === "LOGIN_REQUIRED" || res.status === 401) throw withAction(message, "로그인하기", loginLink(live.current));
           throw new Error(message);
         }
         setTokenShortage(false);
@@ -1102,7 +1083,7 @@ export function HomepageScreen() {
 
       {phase === "blocked" && (
         <div className={styles.center}>
-          <EmptyIcon icon={blocked.cta === "login" ? LogIn : blocked.cta === "pay" ? Lock : blocked.cta === "list" ? FolderSearch : blocked.cta === "plan" ? FileText : AlertCircle} />
+          <EmptyIcon icon={blocked.cta === "login" ? LogIn : blocked.cta === "list" ? FolderSearch : blocked.cta === "plan" ? FileText : AlertCircle} />
           <p className={styles.centerTitle}>{blocked.title}</p>
           {blocked.detail && <p className={styles.centerNote}>{blocked.detail}</p>}
           {blocked.missing.length > 0 && (
@@ -1113,7 +1094,7 @@ export function HomepageScreen() {
             </ul>
           )}
           <AppButton type="button" variant="primary" className={styles.cta} onClick={() => { if (blocked.cta === "retry") window.location.reload(); else go(blockedHref(blocked.cta)); }}>
-            {blocked.cta === "retry" ? "다시 시도" : blocked.cta === "pay" ? "결제하러 가기" : blocked.cta === "login" ? "로그인하기" : blocked.cta === "list" ? "내 사업으로" : screenPlanId ? "계획서 이어 쓰기" : "대화로 사업 시작하기"}
+            {blocked.cta === "retry" ? "다시 시도" : blocked.cta === "login" ? "로그인하기" : blocked.cta === "list" ? "내 사업으로" : screenPlanId ? "계획서 이어 쓰기" : "대화로 사업 시작하기"}
             {/* 다른 화면으로 가는 단추만 끝에 '>'(대표 규칙 2026-10-24) — 다시 시도는 이 화면에서 하는 일 */}
             {blocked.cta === "retry" ? null : <ChevronRight size={18} aria-hidden="true" />}
           </AppButton>
@@ -1134,22 +1115,20 @@ export function HomepageScreen() {
       )}
       {!studioPro && phase === "ready" && draft && !editable && (
         <div className={styles.previewWrap}>
-          {/* 작업실 휴대폰에서는 결제 막대를 그리지 않는다 — 머리의 [공개하기] 하나가 같은 결제 안내를 열고, 개업 준비는 페이지 알약에 있다(같은 단추가 두 번 보였다, 2026-11-10) */}
+          {/* 작업실 휴대폰에서는 안내 막대를 그리지 않는다 — 머리의 [공개하기] 하나가 같은 안내를 열고, 개업 준비는 페이지 알약에 있다(같은 단추가 두 번 보였다, 2026-11-10) */}
           {!embedded && <div className={styles.payBar}>
-            {/* 홈페이지만 결제할 때는 제목 없이 단추 하나 — 문구는 맨 위 줄 단추·공개 확인창과 같은 '결제하고 공개하기 · 금액'(대표 결정 r39) */}
-            {(sample || !planPaid) && <div>
-              <strong className={styles.payTitle}>{sample ? "예시 홈페이지" : `사업계획서 + 홈페이지 · ${price.toLocaleString("ko-KR")}원`}</strong>
+            {sample && <div>
+              <strong className={styles.payTitle}>예시 홈페이지</strong>
             </div>}
             <div className={styles.payActions}>
               {sample ? (
                 <AppButton as="a" variant="primary" className={styles.cta} href="/plan/chat?new=1">내 사업으로 만들기<ChevronRight size={18} aria-hidden="true" /></AppButton>
               ) : (
-                <AppButton type="button" variant="primary" className={styles.cta} onClick={() => go(blockedHref("pay"))}>
-                  {/* 화살표만 다음 줄로 떨어지지 않게 마지막 낱말과 붙인다(줄바꿈 없는 빈칸, 감사 r36) */}
-                  {planPaid ? `결제하고 공개하기 · ${price.toLocaleString("ko-KR")}원` : "결제하기"}<ChevronRight size={18} aria-hidden="true" />
+                <AppButton type="button" variant="primary" className={styles.cta} onClick={() => go(blockedHref("login"))}>
+                  로그인하고 공개하기<ChevronRight size={18} aria-hidden="true" />
                 </AppButton>
               )}
-              {/* 홈페이지는 나중에 해도 된다 — 결제 단추 하나뿐이라 개업 준비로 넘어갈 길이 없었다(여정 점검 2026-10-22) */}
+              {/* 홈페이지는 나중에 해도 된다 — 단추 하나뿐이라 개업 준비로 넘어갈 길이 없었다(여정 점검 2026-10-22) */}
               {!sample && screenPlanId && <AppButton variant="text" className={styles.ctaSecondary} href={launchHref(screenPlanId)} onClick={() => setActivePlan(screenPlanId)}>
                 {journeyLabel("launch", !!screenPlan && readCoach(screenPlan.answers)?.stage === "operating")} 먼저<ChevronRight size={16} aria-hidden="true" />
               </AppButton>}
@@ -1160,8 +1139,8 @@ export function HomepageScreen() {
             안내 줄에 나란히 두면 '수정하러 가기'와 무게가 같아 보여, 정작 눌러야
             할 것이 뭔지 흐려진다.
           */}
-          {/* 작업실 휴대폰 — 결제 전에는 고치기 단추가 없다. 까닭을 한 줄로 말하고, 누르면 결제 안내(손님 여정 2026-11-30 장면 40·41) */}
-          {embedded && !sample && <p className={styles.lockNote}><Lock size={14} aria-hidden="true" /><span>글·사진 고치기와 공개는 결제하면 열려요</span><button type="button" onClick={() => void payPromptRef.current("edit")}>결제 안내</button></p>}
+          {/* 작업실 휴대폰 — 고칠 수 없는 상태면 까닭을 한 줄로 말하고, 누르면 로그인 안내(손님 여정 2026-11-30 장면 40·41) */}
+          {embedded && !sample && <p className={styles.lockNote}><Lock size={14} aria-hidden="true" /><span>글·사진 고치기와 공개는 로그인하면 열려요(무료)</span><button type="button" onClick={() => void payPromptRef.current("edit")}>로그인 안내</button></p>}
           <div className={styles.preview} aria-label="홈페이지 미리보기">
             <button type="button" className={styles.fsFloat} onClick={() => setFullscreen(true)} title="홈페이지만 화면 가득 보기">
               <Maximize2 size={14} /> 전체 화면

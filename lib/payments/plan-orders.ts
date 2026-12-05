@@ -6,28 +6,26 @@ import { randomUUID } from "node:crypto";
 import { testPlanPrice } from "./test-price";
 import { getServerSupabase } from "../persistence";
 import { readDomainRequest, type DomainRequest } from "../landing/domain-purchase";
-import { PACKAGE_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, LEGACY_REGEN_PACK_AMOUNT, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_AMOUNT, TOKEN_PACK_TOKENS } from "./domain";
+import { PACKAGE_AMOUNT, BUNDLE_PRODUCT_NAME, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_DAYS, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_TOKENS } from "./domain";
 
 /*
- * 주문에 적히는 상품 — 계획서 / 홈페이지 / 묶음 / 도메인 연결+호스팅 / 도메인 구매+연결.
- * "regen"(다시 생성 10회) · "tokens"(AI 수정 토큰)은 판매를 마친 예전 상품이다(2026-11-30). 예전 주문을 읽고(내 계정 결제 내역 · 환불) 이름을 보이려고만 남긴다.
+ * 주문에 적히는 상품 — 계획서 / 도메인 연결+호스팅 / 도메인 구매+연결.
+ * 판매를 마친 예전 상품 — "regen"(다시 생성 10회) · "tokens"(AI 수정 토큰, 2026-11-30), "homepage"(홈페이지 단독) · "bundle"(계획서 + 홈페이지, 2026-12-05 홈페이지 무료로).
+ * 예전 주문을 읽고(내 계정 결제 내역 · 권한 · 환불) 이름을 보이려고만 남긴다. 예전 주문의 금액은 주문에 적힌 값을 쓴다.
  */
 export type PlanProduct = "plan" | "homepage" | "bundle" | "regen" | "domain" | "domain-purchase" | "tokens";
 /** 지금 파는 상품 — 결제 화면 · 서버 결제 준비 · 앱 결제가 이 목록만 받는다 */
-export const SELLABLE_PRODUCTS = ["plan", "homepage", "bundle", "domain", "domain-purchase"] as const satisfies readonly PlanProduct[];
+export const SELLABLE_PRODUCTS = ["plan", "domain", "domain-purchase"] as const satisfies readonly PlanProduct[];
 export type SellableProduct = (typeof SELLABLE_PRODUCTS)[number];
 export function sellableProduct(value: unknown): SellableProduct | null {
   return SELLABLE_PRODUCTS.find(product => product === value) ?? null;
 }
 
-export function productAmount(product: PlanProduct, planType: string): number {
+/** 새 주문의 금액 — 지금 파는 상품만(판매를 마친 상품은 금액이 없다) */
+export function productAmount(product: SellableProduct, planType: string): number {
   switch (product) {
-    case "regen": return LEGACY_REGEN_PACK_AMOUNT; // 판매 종료 — 예전 주문 표시용
-    case "homepage": return HOMEPAGE_PRODUCT_AMOUNT;
-    case "bundle": return BUNDLE_PRODUCT_AMOUNT;
     case "domain": return DOMAIN_PRODUCT_AMOUNT;
     case "domain-purchase": return DOMAIN_PURCHASE_PRODUCT_AMOUNT;
-    case "tokens": return TOKEN_PACK_AMOUNT;
     default: return planPrice(planType);
   }
 }
@@ -46,11 +44,9 @@ export function productName(product: PlanProduct): string {
 /** 플랜 빌더 상품명 — 이 값으로 권한을 판정하므로 바꾸면 기존 구매자가 잠긴다 */
 export const PLAN_PRODUCT_NAME = "사업계획서 플랜 빌더";
 /*
- * 홈페이지는 계획서와 별개로 파는 상품이다.
- * 만든 홈페이지를 보는 것(미리보기)은 무료, 고치고 공개하는 것이 결제 대상.
+ * 예전 홈페이지 단독 상품 이름 — 2026-12-05 홈페이지가 무료가 되어 판매를 마쳤다. 예전 주문을 알아볼 때만 쓴다.
  */
 export const HOMEPAGE_PRODUCT_NAME = "사업계획서 홈페이지";
-export { HOMEPAGE_PRODUCT_AMOUNT };
 export const PLAN_PRODUCT_AMOUNT = PACKAGE_AMOUNT;
 
 /*
@@ -91,8 +87,8 @@ export async function createPlanOrder(input: {
   /** 이 결제로 열리는 플랜 — 문서 단위 결제의 연결 고리 */
   planId: string;
   planType: string;
-  /** 무엇을 사는 결제인지 — 계획서(기본) / 홈페이지 / 다시 생성 묶음 / 도메인 / 토큰 */
-  product?: PlanProduct;
+  /** 무엇을 사는 결제인지 — 계획서(기본) / 도메인 연결 / 도메인 구매 */
+  product?: SellableProduct;
   /** 결제 화면에서 받은 필수 동의 항목(모두 true). terms_agreed_at과 함께 주문에 남긴다. */
   terms?: Record<string, boolean>;
   /** 도메인 구매 대행 — 사 달라고 한 주소. 운영자가 등록하면 status 가 registered 로 바뀐다 */
@@ -102,7 +98,7 @@ export async function createPlanOrder(input: {
 }): Promise<PlanOrder> {
   const now = new Date();
   const orderId = `PB-${now.getTime().toString(36)}-${randomUUID().replaceAll("-", "").slice(0, 12)}`;
-  const product: PlanProduct = input.product ?? "plan";
+  const product: SellableProduct = input.product ?? "plan";
   /*
    * 금액은 서버가 정한다. 화면이 보낸 값을 쓰면 4,900원짜리를 100원으로
    * 바꿔 보내는 요청 하나로 뚫린다.
@@ -277,9 +273,8 @@ export async function paidPlanEntitlement(userId: string): Promise<PaidPlanEntit
 }
 
 /**
- * 홈페이지를 결제한 플랜들.
- *
- * 계획서 결제와 별개다 — 계획서를 샀다고 홈페이지가 열리지는 않는다.
+ * 예전 홈페이지 · 묶음 주문으로 결제한 플랜들(2026-12-05 판매 종료 — 홈페이지는 이제 무료다).
+ * 홈페이지 권한에는 더 쓰지 않는다. 결제한 사업에서만 여는 AI 기능(lib/project-ai-access.ts)이 예전 구매자를 잠그지 않게 할 때만 본다.
  * planId 없는 주문(구 전체 이용권)은 여기서는 인정하지 않는다.
  */
 export async function paidHomepagePlanIds(userId: string): Promise<Set<string>> {

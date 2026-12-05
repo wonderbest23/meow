@@ -1,6 +1,7 @@
 "use client";
 
 import { PublicAppendixPreview, type PublicAppendix } from "./public-appendix-preview";
+import { TOKEN_PACK_AMOUNT } from "../lib/payments/domain";
 import { phoneDigits } from "../lib/landing/contact-method";
 import { themeStyle } from "../lib/landing/themes";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -217,14 +218,14 @@ export function BrainwaveEditor({
    * 잔액이 모자라면 충전 결제로 보낸다. 결과는 되돌리기 한 번으로 전부 취소된다.
    */
   const [ai, setAi] = useState<{ open: boolean; instruction: string; busy: boolean; note: string; balance: TokenBalance | null; planId: string; packAmount: number }>({
-    open: false, instruction: "", busy: false, note: "", balance: null, planId: "", packAmount: 9900,
+    open: false, instruction: "", busy: false, note: "", balance: null, planId: "", packAmount: TOKEN_PACK_AMOUNT,
   });
   useEffect(() => {
     // AI 칸을 열었을 때만 잔액을 읽는다(지금은 AI 고치기 단추가 없어 칸이 열리지 않는다 — 쓸데없는 요청을 안 보낸다)
     if (!projectId || !ai.open) return;
     fetch(`/api/projects/${projectId}/landing/ai-tokens`, { cache: "no-store" })
       .then((r) => { if (!r.ok) throw new Error("TOKENS_UNAVAILABLE"); return r.json(); })
-      .then((j: { planId?: string; balance?: TokenBalance; pack?: { amount: number } }) => setAi((s) => ({ ...s, balance: j.balance ?? null, planId: j.planId ?? "", packAmount: j.pack?.amount ?? 9900 })))
+      .then((j: { planId?: string; balance?: TokenBalance; pack?: { amount: number } }) => setAi((s) => ({ ...s, balance: j.balance ?? null, planId: j.planId ?? "", packAmount: j.pack?.amount ?? TOKEN_PACK_AMOUNT })))
       .catch(() => setAi((s) => ({ ...s, note: "토큰 잔액을 확인하지 못했어요. 잠시 후 다시 열어 주세요." })));
   }, [projectId, ai.open]);
   const runAi = async () => {
