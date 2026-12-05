@@ -172,7 +172,8 @@ export async function introQrWideRule({ page, BASE, width, check, violations, sl
   await sleep(1500);
   const tag = await page.evaluate(`document.querySelector("[data-get-app=store]")?.tagName ?? null`);
   if (tag !== "BUTTON") { violations.push(`${at(width)} · PC 표시인데 가게 단추가 QR 카드 단추가 아니에요(${tag})`); return; }
-  await qrCardCheck({ page, w: width, at, check, violations, sleep });
+  // 넓은 화면의 소개 사이트는 휴대폰 틀 밖 전체 폭이라(첫 화면 = 웹 소개) 공통 화면 검사(check — 휴대폰 틀 규칙 ⑤ 포함)는 부르지 않고 QR 카드만 잰다
+  await qrCardCheck({ page, w: width, at, check: async () => {}, violations, sleep });
 }
 
 export async function introSiteRule({ page, BASE, width, check, violations, sleep }) {
