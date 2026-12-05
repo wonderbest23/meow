@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -192,19 +192,24 @@ suites.push("capacitor-plugin-methods"); // 앱 부품 메서드 이름이 자�
 suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 · Esc 로 닫히는 창은 모두 뒤로 표에(2026-12-05 뒤로 누르면 앱이 꺼짐)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
-// 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
+// 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 돌았는지 이 기록으로 본다 —
+// 그 시험 파일만 scripts/assert-counter.cjs(통과한 단언 자리 · 통과 줄을 따로 쓴 파일에) + NODE_V8_COVERAGE(함수 실행 수)를 붙여 돌린다(다시 돌리지 않는다)
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
+const table = JSON.parse(readFileSync(new URL("../lib/rules/reference-rules.json", import.meta.url), "utf8")) as { rules: { verdict: string; guardedBy: { file: string }[] }[] };
+const guardSuites = new Set(table.rules.filter((r) => r.verdict === "✅").flatMap((r) => r.guardedBy.map((g) => g.file.replace(/^scripts\/|\.test\.tsx?$/g, ""))));
 let failures = 0;
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
   const directEntry = ["artifact-updates", "artifact-update-reservations", "artifact-v3-operating", "proposal-source-staleness"].includes(suite) ? `process.argv.push(${JSON.stringify(new URL(url).pathname)});` : "";
-  const result = spawnSync(process.execPath, ["--require", new URL("./ledger-test-runtime.cjs", import.meta.url).pathname, "--import", "tsx", "--input-type=module", "-e", `globalThis.fetch = async () => { throw new Error('External network disabled in reliability tests'); }; ${suite === "business-hub" ? "process.argv.push('--state-only');" : ""} ${directEntry} await import(${JSON.stringify(url)});`], { cwd: new URL("..", import.meta.url), env, encoding: "utf8", timeout: 60000 });
+  const recorded = guardSuites.has(suite);
+  const counter = recorded ? ["--require", new URL("./assert-counter.cjs", import.meta.url).pathname] : [];
+  const suiteEnv = recorded ? { ...env, ASSERT_COUNTER_OUT: join(logDir, `${suite}.asserts.json`), NODE_V8_COVERAGE: join(logDir, `${suite}.cov`) } : env;
+  const result = spawnSync(process.execPath, ["--require", new URL("./ledger-test-runtime.cjs", import.meta.url).pathname, ...counter, "--import", "tsx", "--input-type=module", "-e", `globalThis.fetch = async () => { throw new Error('External network disabled in reliability tests'); }; ${suite === "business-hub" ? "process.argv.push('--state-only');" : ""} ${directEntry} await import(${JSON.stringify(url)});`], { cwd: new URL("..", import.meta.url), env: suiteEnv, encoding: "utf8", timeout: 60000 });
   // 60초를 넘겨 끊긴 시험은 출력 없이 FAIL 로만 보여 가끔 실패하는 시험처럼 보였다(r42) — 시간 초과를 따로 적는다
   const timedOut = result.signal === "SIGTERM" || (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
   console.log(`\n[${suite}] ${result.status === 0 ? "PASS" : timedOut ? "FAIL (60초 시간 초과)" : "FAIL"}\n${result.stdout}${result.stderr}`);
-  writeFileSync(join(logDir, `${suite}.log`), `${result.stdout ?? ""}`);
   if (result.status !== 0) failures++;
 }
 console.log(`${suites.length - failures}/${suites.length} reliability suites passed`);

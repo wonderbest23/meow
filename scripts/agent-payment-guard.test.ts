@@ -66,6 +66,7 @@ async function main() {
   });
 
   await rule("1) 결제 버튼 앞 승인 카드 = 상품 · 합계(+예약 조건) · 동사 '결제' — 에이전트는 결제 버튼을 누르지 않고, 승인하면 화면을 넘긴다", async () => {
+    // 규칙 표: approval-payment-card-storage
     const web = shop();
     const run = runOf(web, "카페에서 커피 사기");
     const state = await run.start();
@@ -84,6 +85,7 @@ async function main() {
   });
 
   await rule("2) 결제 화면 금액이 승인 금액과 다르면 차이를 먼저 — 늘어도 · 줄어도 · 1원이라도 다시 묻는다", async () => {
+    // 규칙 표: approval-payment-safety
     const guard = new PaymentGuard("커피 사기");
     const first = guard.decide(readPaymentScreen(obs(checkoutText("25,000원"))));
     assert.equal(first.kind, "ask");
@@ -163,6 +165,7 @@ async function main() {
   });
 
   await rule("6) 결제 뒤 — 화면이 끊기면 재결제하지 않고 먼저 확인 · '내역 없음'을 보면 다시 · 확인 번호 · 같은 오류 두 번이면 멈춤", async () => {
+    // 규칙 표: approval-payment-safety
     // 화면이 끊겼다(돌려받은 화면에 확인 번호도 오류도 없다) → 결제 버튼을 다시 넘기지 않는다
     const web = shop();
     const run = runOf(web, "카페에서 커피 사기");

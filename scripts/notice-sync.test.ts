@@ -30,6 +30,7 @@ async function main() {
   });
 
   await rule("c) 밀어 지운 작업은 그 기기에 48시간 다시 보내지 않는다 — 다른 기기는 그대로", async () => {
+    // 규칙 표: status-notice-swiped-not-again
     assert.equal(DISMISS_MS, 48 * 3600_000);
     const store = memoryDismissStore();
     const now = new Date("2026-12-07T03:00:00Z");
@@ -45,6 +46,7 @@ async function main() {
   });
 
   await rule("d) 화면을 열면 진행 중 목록과 맞춘다 — 목록에 없는 작업 알림만 닫고, 예약 · 공지는 건드리지 않는다", () => {
+    // 규칙 표: status-notice-ghost-sync
     assert.deepEqual(ghostTags(["work:a", "work:b", "schedule:s", "notice"], ["a"]), ["work:b"]);
     assert.deepEqual(cleanActiveRuns({ runs: [{ id: "a", status: "running" }, { id: "b", status: "done" }, { id: "../x", status: "running" }] }), [{ id: "a", status: "running" }]);
     assert.match(read("scripts/agent-runner/remote/core.ts"), /req\.method === "GET" && req\.path === "\/runs"\) \{ route = "\/runs"; const owner = header\(req\.headers, "x-agent-owner"\)/);

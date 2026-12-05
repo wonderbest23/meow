@@ -58,6 +58,7 @@ async function main() {
   });
 
   await rule("a) 결과 — 결과 차례는 도구 없이 AI 가 말로 전하고, AI 가 말하지 않으면 결과 글이 그대로 나온다", async () => {
+    // 규칙 표: status-result-as-ai-bubble
     const { workReport, TALK_REPORT_SAID } = await import("../lib/talk/report");
     const report = workReport({ status: "done", result: { summary: "오늘 서울은 맑고 낮 최고 5도예요." }, ended: null, goal: "x" })!;
     const spoken = context(), ai = scripted([say("확인했어요. 오늘 서울은 맑고 낮 최고 5도예요.")]);
@@ -167,6 +168,7 @@ async function main() {
   });
 
   await rule("f) 한 답 = 여러 말풍선 — 빈 줄이 경계 · 목록은 앞 문장과 같은 말풍선", async () => {
+    // 규칙 표: status-bubbles-split
     const { aiBubbles } = await import("../lib/talk/bubbles");
     assert.deepEqual(aiBubbles("네, 맡을게요.\n\n먼저 기상청을 열어 볼게요."), ["네, 맡을게요.", "먼저 기상청을 열어 볼게요."]);
     assert.deepEqual(aiBubbles("그동안 알려 주세요.\n\n1. 업종: 음식점 / 소매\n2. 개업일: 이번 달 / 다음 달"), ["그동안 알려 주세요.\n\n1. 업종: 음식점 / 소매\n2. 개업일: 이번 달 / 다음 달"], "목록 첫 줄에서 갈라지지 않는다");
@@ -185,6 +187,7 @@ async function main() {
   });
 
   await rule("h) 대화 줄 — 반쪽 꼬리표 숨김 · 받은 뒤에만 읽음 · 날짜 줄 · 끊긴 답에 이어서 해 줘", async () => {
+    // 규칙 표: status-hold-partial-tags
     const { holdPartial, whenLine, TALK_GAP_MS } = await import("../lib/talk/bubbles");
     assert.equal(holdPartial("오늘은 맑아요 <bub"), "오늘은 맑아요 "); assert.equal(holdPartial("자세히는 [기상"), "자세히는 ");
     assert.equal(holdPartial("a <b> c [d] e"), "a <b> c [d] e", "닫힌 것은 그대로");

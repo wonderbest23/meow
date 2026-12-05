@@ -49,6 +49,7 @@ await rule("1) 스위치 — 환경값이 없으면 꺼짐(설정 null) · \"1\"
 });
 
 await rule("2) 창 — 어느 시각이든 한국 시각 resetHour 시에 시작해 꼭 24시간, 다시 차는 때는 앞으로의 시각", async () => {
+  // 규칙 표: limits-daily-4am
   for (const resetHour of [4, 0, 9, 23]) {
     for (let at = Date.UTC(2026, 11, 30, 0, 0); at < Date.UTC(2027, 0, 3, 0, 0); at += 17 * 60_000 + 13_000) { // 해 · 달이 바뀌는 날을 지난다
       const now = new Date(at), { start, resetAt } = mod.dailyWindow(now, resetHour);
@@ -105,6 +106,7 @@ await rule("4) 저장소를 쓸 수 없으면 계량기는 null — 부르는 �
 });
 
 await rule("5) 보이기 — %와 다시 차는 때(한국 시각)만, 원가 없음 · 다 쓴 줄은 '오늘' 로 시작", async () => {
+  // 규칙 표: limits-daily-4am
   const { usageSummary } = await import("../lib/prefs/usage-period");
   const store = mod.memoryDailyUsageStore(), now = new Date("2026-12-05T03:00:00Z");
   for (const allowance of [1, 3, 7, 30, 200]) {

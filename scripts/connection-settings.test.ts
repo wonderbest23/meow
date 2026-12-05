@@ -55,6 +55,7 @@ async function main() {
   const click = { kind: "click" as const, x: 10, y: 10 };
 
   await rule("b) 엔진이 걸음 직전에 표를 본다 — 끄기 막음 · 묻기 승인 카드 · 알아서 통과 · 연결 밖은 상관없음 · 표 없으면 예전", () => {
+    // 규칙 표: autonomy-connection-action-modes
     assert.equal(checkAction(click, { ...base(link), autonomy: "max_auto", connectionModes: { naver: { look: "off" } } }).verdict, "block");
     assert.equal(checkAction(click, { ...base(link), autonomy: "max_auto", connectionModes: { naver: {} } }).verdict, "ask", "표에 없으면 묻기(단계가 최대한 알아서여도)");
     assert.equal(checkAction(click, { ...base(link), autonomy: "ask_all", connectionModes: { naver: { look: "auto" } } }).verdict, "allow", "알아서면 단계가 다 물어보기여도 통과");
@@ -93,6 +94,7 @@ async function main() {
   });
 
   await rule("d) 공유 기본값 '말하지 않음' · 공개 범위에 따라여도 처음 만난 사이엔 안 함", () => {
+    // 규칙 표: autonomy-share-default-silent
     assert.equal(audienceFor({}, "naver"), "none");
     assert.equal(mayShareFromConnection({}, "naver", 4), false);
     assert.equal(mayShareFromConnection({ naver: "by_level" }, "naver", 1), false);
@@ -101,6 +103,7 @@ async function main() {
   });
 
   await rule("e) AI 는 못 바꾼다 — 바꾸는 이름은 도구에 없고 · 여는 카드는 운영자 + 스위치에서만 · 주소는 표에서만", async () => {
+    // 규칙 표: autonomy-ai-cannot-change-settings
     const names = TALK_TOOLS.map((tool) => tool.name);
     for (const forbidden of AI_FORBIDDEN_SETTING_ACTIONS) assert.ok(!names.includes(forbidden), `${forbidden} 가 대화 도구에 있다`);
     assert.ok(!names.some((name) => /^(vault_|set_|save_(connection|friend|clone|notification))/.test(name)), "설정을 바꾸는 save_ · vault_ · set_ 도구가 없다(사업 정보 저장 save_facts 는 설정이 아니다)");

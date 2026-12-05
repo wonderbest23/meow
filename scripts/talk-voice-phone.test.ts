@@ -164,12 +164,14 @@ await rule("V6 음성 차례 표시 — channel 은 voice 만 받는다", () => 
 });
 
 await rule("P1 통화 결과 6가지 — 값마다 제목 + 한 줄 · 모르는 값은 연결 실패", () => {
+  // 규칙 표: status-call-outcome-table
   assert.deepEqual([...PHONE_OUTCOME_KEYS], ["answered", "no_answer", "declined", "busy", "canceled", "failed"]);
   for (const key of PHONE_OUTCOME_KEYS) { const row = PHONE_OUTCOMES[key]; assert.ok(row.title && row.line, `${key} 문구`); assert.ok(row.title.length <= 8); }
   assert.equal(outcomeOf("weird"), "failed"); assert.equal(outcomeOf(undefined), "failed"); assert.equal(outcomeOf("busy"), "busy");
 });
 
 await rule("P2 전화 걸기 도구 — 승인 카드만, 걸지 않는다 · 차례 끝 · 운영자+스위치일 때만 AI 에게 준다", async () => {
+  // 규칙 표: approval-call-before-dial
   const events: TalkEvent[] = [], prepared: unknown[] = [];
   const phone: TalkPhone = { business: async () => "도시락 가게", prepare: async (spec) => { prepared.push(spec); return { callId: "call-9", ticket: "signed", disclosure: phoneDisclosure("도시락 가게") }; } };
   const context = { ownerHash: OWNER, planId: null, said: ["한빛인쇄 02-1234-5678 에 명함 200장 얼마인지 전화해서 물어봐 줘"], store: {} as TalkToolContext["store"], remoteAvailable: false, now: () => new Date(NOW), emit: (event: TalkEvent) => events.push(event), turn: { say: [], question: "", cards: 0 }, phone } satisfies TalkToolContext;
@@ -198,6 +200,7 @@ await rule("P2 전화 걸기 도구 — 승인 카드만, 걸지 않는다 · �
 });
 
 await rule("P3 거는 번호 — 긴급 · 특수 · 유료 · 해외 · 말하지 않은 번호는 안 된다", () => {
+  // 규칙 표: limits-call-numbers
   const said = ["가게 번호는 02-1234-5678 이고 사장님 폰은 010 9876 5432, 대표번호 1588-1234, 070-1234-5678, 안심번호 0507-1234-5678"];
   for (const [raw, digits] of [["02-1234-5678", "0212345678"], ["010 9876 5432", "01098765432"], ["(02) 1234-5678", "0212345678"], ["1588-1234", "15881234"], ["070-1234-5678", "07012345678"], ["0507-1234-5678", "050712345678"], ["+82 10-9876-5432", "01098765432"]] as const) {
     const result = checkPhoneNumber(raw, said);
@@ -209,6 +212,7 @@ await rule("P3 거는 번호 — 긴급 · 특수 · 유료 · 해외 · 말하�
 });
 
 await rule("P4 통화 첫마디는 언제나 'AI 가 대신 거는 전화' 안내 — 한 곳에서", async () => {
+  // 규칙 표: autonomy-call-discloses-ai
   const script = phoneScript({ purpose: "명함 견적 문의", counterpart: "한빛인쇄", questions: ["가격"], business: "도시락 가게", maxSeconds: 300 });
   assert.equal(script.firstMessage, phoneDisclosure("도시락 가게"), "첫마디 = 안내 문장");
   assert.match(script.firstMessage, /AI/); assert.match(script.firstMessage, /기록/);
@@ -247,6 +251,7 @@ await rule("P5 통화표 — 고친 표 · 남의 표 · 지난 표는 받지 �
 });
 
 await rule("P6 끊기는 한 번만 간다 — 두 번 눌러도 업체에는 한 번", async () => {
+  // 규칙 표: retry-call-hangup-once
   const r = phoneRig();
   const started = await startCall(OWNER, await signTicket(ask(), KEY), r.deps);
   assert.ok(started.ok);
@@ -261,6 +266,7 @@ await rule("P6 끊기는 한 번만 간다 — 두 번 눌러도 업체에는 �
 });
 
 await rule("P7 받아쓰기 — 확정 줄은 순서 번호로 한 번만, 진행 줄은 덮어쓰고 확정되면 사라진다", () => {
+  // 규칙 표: status-call-transcript-merge · status-call-speaker-keys
   let lines = mergeTranscript([], [{ seq: 1, speaker: "me", text: "안녕하세요", final: true }, { seq: 2, speaker: "them", text: "네 한빛", final: false }]);
   assert.deepEqual(lines.map((line) => [line.seq, line.text, line.final]), [[1, "안녕하세요", true], [2, "네 한빛", false]]);
   lines = mergeTranscript(lines, [{ seq: 2, speaker: "them", text: "네 한빛인쇄", final: false }]);
@@ -273,6 +279,7 @@ await rule("P7 받아쓰기 — 확정 줄은 순서 번호로 한 번만, 진�
 });
 
 await rule("P8 통화 요약은 받아쓰기에 근거가 있는 것만", () => {
+  // 규칙 표: status-call-summary-card
   const lines = mergeTranscript([], [{ seq: 1, speaker: "me", text: "명함 200장 얼마인가요?", final: true }, { seq: 2, speaker: "them", text: "200장이면 18,000원이고 이틀 걸려요", final: true }, { seq: 3, speaker: "them", text: "시안은 메일로 보내 주세요", final: true }]);
   const summary = groundedSummary({ found: [{ text: "명함 200장 18,000원", quote: "200장이면 18,000원" }, { text: "명함 200장 15,000원", quote: "200장이면 18,000원" }, { text: "주말에도 받아요", quote: "주말에도 받아요" }], promised: [{ text: "이틀 뒤 받기", quote: "이틀 걸려요" }], todo: [{ text: "시안 메일 보내기", quote: "시안은 메일로" }, { text: "선금 보내기", quote: "명함 200장 얼마인가요" }] }, lines);
   assert.deepEqual(summary.found.map((item) => item.text), ["명함 200장 18,000원"], "숫자가 다르거나 받아쓰기에 없는 말은 버린다");
@@ -285,6 +292,7 @@ await rule("P8 통화 요약은 받아쓰기에 근거가 있는 것만", () => 
 });
 
 await rule("P9 소리는 저장하지 않는다 — 녹음 주소 · 소리 조각은 돌려주는 값에 없다", async () => {
+  // 규칙 표: memory-call-audio-not-saved
   const r = phoneRig({ scenario: "answered" });
   r.fake.leakRecording = true;
   const started = await startCall(OWNER, await signTicket(ask(), KEY), r.deps);

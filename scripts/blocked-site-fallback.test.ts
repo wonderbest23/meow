@@ -49,6 +49,7 @@ async function main() {
   });
 
   await rule("2) 사이트별 처리 순서는 표 하나 — 길 다섯 · 까닭 · 순서 · 잰 값과 같은 서버 브라우저 칸 · 우회 없음", async () => {
+    // 규칙 표: owner-no-block-bypass
     assert.ok(routes, "lib/agent/site-routes.ts 가 있어야 한다");
     const { SITE_ROUTES, ROUTE_KINDS } = routes!;
     assert.deepEqual([...ROUTE_KINDS], ["official_api", "server_browser", "device_browser", "customer_step", "guide"]);
@@ -83,6 +84,7 @@ async function main() {
   });
 
   await rule("3) 다음 길 — 순서대로, 손님 사정에 따라, 다 해 보면 안내", async () => {
+    // 규칙 표: retry-blocking-sites-open
     const { findSiteRoute, nextRoute, firstRoute, routeOrDefault, afterServerBlocked } = routes!;
     const web = { serverBrowser: true, deviceBrowser: false }, app = { serverBrowser: true, deviceBrowser: true };
     const gov24 = findSiteRoute("gov24")!, hometax = findSiteRoute("hometax")!, kb = findSiteRoute("bank-kb")!;
@@ -136,6 +138,7 @@ async function main() {
   });
 
   await rule("4c) 엔진 — 사람 확인 화면은 손님에게 한 번 넘기고, 마친 뒤에도 그대로면 막힘 / 지나가면 이어서", async () => {
+    // 규칙 표: handover-no-captcha-handoff · handover-captcha-auto-solve
     const gate: FakePage = { text: "Checking your browser before accessing shop.example" };
     const stuckWeb = new FakeWeb({ "https://shop.example/": gate });
     const stuck = make(stuckWeb, brainOf([{ kind: "navigate", url: "https://shop.example/" }, { kind: "done", summary: "끝" }], { n: 0 }), "https://shop.example/");
@@ -155,6 +158,7 @@ async function main() {
   });
 
   await rule("4d) 엔진 — 같은 사이트의 다른 페이지가 열렸으면 그 페이지만 막힌 것: 열린 페이지로 돌려놓고 다른 페이지로 대신, 제한을 남긴다(한 번만)", async () => {
+    // 규칙 표: retry-blocked-page-other-page
     const SHOP = "https://www.shop.example/", SEARCH = "https://www.shop.example/search?q=생수", BEST = "https://www.shop.example/best";
     const pages: Record<string, FakePage> = { [SHOP]: { text: "가게 첫 화면 · 베스트 · 검색" }, [SEARCH]: { text: "" }, [BEST]: { text: "베스트 목록 1위 생수 2L 12개 5,900원" } };
     const web = new StatusWeb(pages, { [SEARCH]: 403 });

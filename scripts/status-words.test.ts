@@ -22,6 +22,7 @@ async function main() {
   const table = existsSync(new URL("../lib/agent/status-words.ts", import.meta.url)) ? await import("../lib/agent/status-words" as string) as { STATUS_WORDS: Record<string, string>; STATUS_LINES: readonly string[] } : null;
 
   await rule("표 — 실측 다섯 가지 그대로(lib/agent/status-words.ts)", () => {
+    // 규칙 표: status-five-words
     assert.ok(table, "lib/agent/status-words.ts 가 없어요");
     assert.deepEqual({ ...table!.STATUS_WORDS }, { thinking: MEASURED[0], search: MEASURED[1], browse: MEASURED[2], command: MEASURED[3], typing: MEASURED[4] });
     assert.deepEqual([...table!.STATUS_LINES], MEASURED);

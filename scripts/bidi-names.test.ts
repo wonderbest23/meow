@@ -32,6 +32,7 @@ function sources(dir: string, out: string[] = []): string[] {
 
 async function main() {
   await rule("1) 참고 앱 목록의 방향 글자만 지운다", async () => {
+    // 규칙 표: connections-bidi-names
     const { stripBidiControls, BIDI_CONTROLS } = await import("../lib/text/bidi");
     assert.deepEqual([...BIDI_CONTROLS].sort(), [...CONTROLS].sort(), "명세 05 §4 목록 그대로");
     assert.equal(stripBidiControls(SPOOF), "보고서fdp.exe");

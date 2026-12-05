@@ -97,6 +97,7 @@ async function main() {
   });
 
   await rule("2-1) 만료 알약 = '만료됨 · 다시 열기'(다시 열기 검정 굵게) — 누르면 손님 말 '브라우저를 다시 열어 줘' 하나, 두 번 눌러도 · 새로 열어도 하나", () => {
+    // 규칙 표: handover-expired-card-reopen
     assert.equal(BROWSER_REOPEN_SAID, "브라우저를 다시 열어 줘");
     // 모양 — 한 알약 안 한 줄: '만료됨'(회색) · '다시 열기'(검정 굵게). 명세 10 §4-3
     const pill = block(browserCss, ".expired");
