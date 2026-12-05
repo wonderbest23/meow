@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { ArrowUp, AudioLines, ChevronDown, CircleAlert, Plus, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
 import { holdPartial, whenLine } from "../../../lib/talk/bubbles";
@@ -105,6 +106,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   /** 연결이 끊겨 못 보낸 말이 있다(띠) · 서버가 거절한 까닭(띠) */
   const [cut, setCut] = useState(false);
   const [band, setBand] = useState("");
+  // 띠 안 단추 — 하루 한도를 다 썼을 때 [사용량 보기](서버가 실어 준 것만 · 그 글이 띠에 있을 때만, lib/talk/daily-limit.ts)
+  const [bandLink, setBandLink] = useState<{ for: string; href: string; label: string } | null>(null);
   /** 활동 소식이 올 때마다 하나씩 — 같은 글이 다시 와도 15초 시계를 새로 잰다 */
   const [activityTick, setActivityTick] = useState(0);
   const [resume, setResume] = useState<TalkResume | null>(null);
@@ -264,9 +267,12 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     try {
       const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
       if (!res.ok || !res.body) {
-        const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
+        const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string; link?: { href?: unknown; label?: unknown } } } | null;
         const why = body?.error?.message;
         if (said.report) fail(why || TALK_MESSAGES.failed); else if (why) refused(why); else offline();
+        const link = body?.error?.link;
+        // 안쪽 주소(/ 로 시작, // 아님)만 단추로 — 밖으로 나가는 주소는 그리지 않는다
+        if (why && typeof link?.href === "string" && /^\/(?!\/)/.test(link.href) && typeof link.label === "string") setBandLink({ for: why, href: link.href, label: link.label });
         if (body?.error?.code === "ENTRY_INVITE_REQUIRED") window.location.assign("/plan/entry"); // 입장 제한 — 초대 코드 넣는 화면(lib/entry/gate.ts)
       } else {
         reached = true; attached.current.delete(said.id); finish = res.headers.get(TALK_FINISH_HEADER) === "1";
@@ -586,8 +592,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
         </>}
       </div>
 
-      {/* 보내기 실패 · 거절 — 입력창 바로 위 가로 꽉 찬 회색 띠(단추 없음) */}
-      {shownBand && <p className={styles.band} role="status" data-talk-band><CircleAlert aria-hidden="true" /><span>{shownBand}</span></p>}
+      {/* 보내기 실패 · 거절 — 입력창 바로 위 가로 꽉 찬 회색 띠(하루 한도를 다 썼을 때만 안에 [사용량 보기] 단추) */}
+      {shownBand && <p className={styles.band} role="status" data-talk-band><CircleAlert aria-hidden="true" /><span>{shownBand}</span>{bandLink && bandLink.for === shownBand && <Link href={bandLink.href} data-talk-band-link="">{bandLink.label}</Link>}</p>}
 
       {/* 입력창 — 어떤 상태에서도 열려 있다(막거나 숨기지 않는다). 답을 기다리는 동안 보낸 말은 줄을 선다 */}
       <div className={styles.dock}>
