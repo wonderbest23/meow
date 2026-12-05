@@ -53,6 +53,8 @@ export AGENT_VAULT_LOG_ENABLED="${AGENT_VAULT_LOG_ENABLED:-1}"
 export ACCOUNT_PROTECTION_ENABLED="${ACCOUNT_PROTECTION_ENABLED:-1}"
 # 사업(대화)별 알림 끄기 — 미리보기에서만 켠다(운영 기본값은 꺼짐). 음성 대화 화면은 미리보기 쿠키(syn_calls=1)를 단 운영자에게 켜진다(lib/talk/calls-server.ts)
 export TALK_ROOM_MUTE_ENABLED="${TALK_ROOM_MUTE_ENABLED:-1}"
+# 사람 탭 · 직원 연결 아이디어 시안(lib/people/ideas.ts) — 미리보기에서만 켠다(운영 설정에는 없다 · 기본 꺼짐). 운영자 계정에게만, 저장 없음
+export PEOPLE_IDEAS_ENABLED="${PEOPLE_IDEAS_ENABLED:-1}"
 # 셸에 남아 있을지 모르는 운영 DB·다른 AI 키를 지운다
 unset SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY OPENAI_API_KEY
 

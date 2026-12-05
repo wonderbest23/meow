@@ -59,7 +59,9 @@ async function main() {
   const { loadPlanState } = await import("../lib/plan-builder/plan-server-store");
   const { businessState, loadBusiness, startBusiness, talkStateHead, TALK_STATE_HEAD } = await import("../lib/talk/business");
   const { TALK_TOOLS, readyTools } = await import("../lib/talk/tools");
-  const { TALK_RULES, TALK_PLAN_FIRST_RULES, GENERAL_HANDLING, talkSystemPrompt } = await import("../lib/talk/prompt");
+  const { TALK_RULES, TALK_PLAN_FIRST_RULES, GENERAL_HANDLING, GENERAL_BUSINESS_SPECIAL, talkSystemPrompt } = await import("../lib/talk/prompt");
+  /** 사업 특화 세 줄(2026-12-06) — 사업 이야기일 때만 켜지는 줄. 글은 scripts/talk-business-special.test.ts 가 본다 */
+  const special = GENERAL_BUSINESS_SPECIAL.map((item) => item.id);
   const { runTalkTurn } = await import("../lib/talk/engine");
   const { streamToolTurn } = await import("../lib/llm/tool-turn");
   const { talkModel, TALK_USAGE_KIND } = await import("../lib/talk/config");
@@ -109,7 +111,7 @@ async function main() {
     for (const push of BUSINESS_PUSH) assert.ok(!push.test(system), `지침에 ${push}`);
     // 계획서 · 사업 저장 도구 이름은 business · plan 줄(언제 쓰는지)과 cards 줄(카드가 나오는 도구 목록) · save 줄(사업 사실을 말했을 때)에만
     for (const item of TALK_RULES) {
-      if (!["business", "plan", "save", "cards"].includes(item.id)) assert.ok(!/make_plan|save_facts|business plan|사업계획서/.test(item.text), `규칙 ${item.id} 에 계획서 · 사업 저장 이야기`);
+      if (!["business", "plan", ...special, "save", "cards"].includes(item.id)) assert.ok(!/make_plan|save_facts|business plan|사업계획서/.test(item.text), `규칙 ${item.id} 에 계획서 · 사업 저장 이야기`);
     }
     assert.match(TALK_RULES.find((item) => item.id === "role")!.text, /any kind of task, not only business/);
     assert.match(TALK_RULES.find((item) => item.id === "business")!.text, /only when they talk about their own business/);
@@ -131,10 +133,10 @@ async function main() {
     const before = new Map(TALK_PLAN_FIRST_RULES.map((item) => [item.id, item.text]));
     const handling = GENERAL_HANDLING.map((item) => item.id);
     for (const item of TALK_RULES) {
-      if (["role", "business", "plan", "work", ...handling].includes(item.id)) continue;
+      if (["role", "business", "plan", ...special, "work", ...handling].includes(item.id)) continue;
       assert.equal(item.text, before.get(item.id), `규칙 ${item.id} 글자 그대로`);
     }
-    assert.deepEqual(TALK_RULES.map((item) => item.id), TALK_PLAN_FIRST_RULES.flatMap((item) => item.id === "loose" ? ["business", "plan"] : item.id === "work" ? ["work", ...handling] : [item.id]), "규칙 순서 그대로(대처 규칙은 work 바로 뒤)");
+    assert.deepEqual(TALK_RULES.map((item) => item.id), TALK_PLAN_FIRST_RULES.flatMap((item) => item.id === "loose" ? ["business", "plan", ...special] : item.id === "work" ? ["work", ...handling] : [item.id]), "규칙 순서 그대로(대처 규칙은 work 바로 뒤 · 사업 특화 셋은 plan 바로 뒤)");
     const work = TALK_RULES.find((item) => item.id === "work")!.text, old = before.get("work")!;
     assert.equal(work, old.replace("If you do not know which site to open, ask that one thing.", "If you do not know which site to open, start from the goal alone - the server browser can search for it."));
     for (const kept of ["anything hard to undo (submit, pay, send, delete, agree) is asked by an approval card when the moment comes, and payment and final submission are always the founder's to press."]) assert.ok(work.includes(kept), "승인 문장 그대로");

@@ -20,6 +20,8 @@ mkdirSync(OUT, { recursive: true });
 
 const BUSINESS = process.env.E2E_BUSINESS || "동네에서 수제 쿠키 가게를 열고 싶어요";
 const SHOP_ASK = "https://dalbit.example/ 에서 주문 내역 확인해 줘";
+// 가짜 AI 답의 고정 꼬리표(scripts/synthetic-e2e/fake-anthropic.mjs talkScript) — 대화는 범용이라(계획서는 옵션) 첫 답은 확인 카드가 아니라 말풍선
+const AI_MARK = "(미리보기 가짜 AI)";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const adb = (...args) => execFileSync(ADB, ["-s", SERIAL, ...args], { maxBuffer: 64 << 20 });
 const shell = (...args) => adb("shell", ...args).toString();
@@ -91,11 +93,12 @@ const STEPS = [
   ["03", "대화 탭", async () => { await tap(named("대화"), "아래 탭 '대화'"); await wait(composer, "입력창"); }],
   ["04", "사업 한 문장 입력", async () => { await typeInComposer(BUSINESS); }],
   ["05", "보내기 - 동의 창 없이 바로 보냄", async () => { await tap(named("보내기"), "보내기 단추"); await wait(containing(BUSINESS.slice(0, 8)), "보낸 손님 말풍선", 20_000); }],
-  ["06", "사업계획서 카드", async () => {
-    await wait(containing("사업계획서를 지금 만들까요"), "사업계획서 확인 카드", 60_000);
-    await wait(named("만들기"), "사업계획서 카드의 [만들기]");
+  ["06", "AI 답", async () => {
+    await wait(containing(AI_MARK), "AI 답 말풍선", 60_000);
+    await gone(named("동의하고 시작"), "AI 동의 카드");
+    await wait(containing(BUSINESS.slice(0, 8)), "보낸 손님 말풍선", 5_000);
   }],
-  ["07", "탭 1 대화", async () => { await tap(named("대화"), "아래 탭 '대화'"); await wait(containing("사업계획서를 지금 만들까요"), "대화 기록(사업계획서 카드)", 10_000); }],
+  ["07", "탭 1 대화", async () => { await tap(named("대화"), "아래 탭 '대화'"); await wait(containing(AI_MARK), "대화 기록(AI 답 말풍선)", 10_000); }],
   ["08", "탭 2 둘러보기", async () => { await tap(named("둘러보기"), "아래 탭 '둘러보기'"); await wait((nodes) => nodes.find((node) => node.text === "둘러보기"), "둘러보기 제목"); }],
   ["09", "탭 3 사람", async () => { await tap(named("사람"), "아래 탭 '사람'"); await wait((nodes) => nodes.find((node) => node.text === "사람"), "사람 제목"); }],
   ["10", "탭 4 보관함", async () => { await tap(named("보관함"), "아래 탭 '보관함'"); await wait((nodes) => nodes.find((node) => node.text === "보관함"), "보관함 제목"); }],

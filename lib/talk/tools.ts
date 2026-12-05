@@ -28,6 +28,7 @@ import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
 import { SETTINGS_TOOLS } from "./settings-tool";
 import { REST_CARD_TOOLS } from "./cards-rest";
+import type { WorkResult } from "./result-cards";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -54,6 +55,8 @@ export type TalkToolContext = {
   planId: string | null;
   /** 손님이 이 대화에서 한 말(이번 말 포함) — 근거 구절을 견주는 데만 쓴다 */
   said: string[];
+  /** 손님이 받아들인 AI 의 정의(사업화 · 아이디어 답 바로 뒤 "그걸로 계획서 만들어 줘") — save_facts 의 근거 대조에만 더한다(lib/talk/plan-optional.ts adoptedWords) */
+  adopted?: string[];
   store: BusinessStore;
   /** 이 계정이 서버에서 대신 진행할 수 있는가(작업 서버 켜짐 + 운영자) */
   remoteAvailable: boolean;
@@ -79,6 +82,11 @@ export type TalkToolContext = {
     start(spec: { goal: string; startUrl?: string; recipeId?: string; planId?: string; where?: "device" }): Promise<{ ok: true; runId: string } | { ok: false; message: string }>;
     pending(): Promise<{ runId: string; request: Pick<AgentRequest, "id" | "kind" | "message" | "options"> } | null>;
     answer(runId: string, requestId: string, answer: RequestAnswer): Promise<boolean>;
+    /**
+     * 이 손님의 일이 지금 돌고 있는가 — 작업 서버에 물은 값(화면이 보낸 말을 믿지 않는다). running: 돌고 있다(사람 차례 포함) ·
+     * ended: 화면은 아직 도는 줄 아는데 방금 끝났다(결과가 곧 대화에 온다). 둘 다 새 일을 시작하지 않는다(start_work · WORK_ONE_AT_A_TIME)
+     */
+    active?(): Promise<{ runId: string; state: "running" | "ended" } | null>;
     /** 지금 돌고 있는 일을 멈춘다 — 돌고 있는 일이 있을 때만 있다(lib/talk/stop.ts) */
     stop?(): Promise<StopOutcome>;
   };
@@ -100,6 +108,8 @@ export type TalkToolContext = {
   settingsCards?: boolean;
   /** 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만 true(lib/talk/cards-rest.ts) */
   restCards?: boolean;
+  /** 맡긴 일의 결과 차례에만 — 표 카드가 견줄 결과 글(lib/talk/result-cards.ts). AI 는 여기 없는 값으로 카드를 만들지 못한다 */
+  workResult?: WorkResult;
 };
 export type TalkTool = {
   name: string;
@@ -112,6 +122,8 @@ export type TalkTool = {
   input_schema: Record<string, unknown>;
   /** 부르면 AI 차례가 끝난다(보기 칩) — 결과를 다시 주려고 AI 를 한 번 더 부르지 않는다. 함수면 도구 결과를 보고 정한다(일 시작: 시작했을 때만) */
   ends?: boolean | ((result: unknown) => boolean);
+  /** 입력(JSON)을 읽지 못했을 때 — 실행하지 않고 이것만 부른 뒤 차례를 끝낸다(결과 차례의 표 카드 — lib/talk/result-cards.ts). 없으면 예전대로 오류 결과만 돌려준다 */
+  unread?: (context: TalkToolContext) => void;
   /** 이 차례에 쓸 수 있는가 — 없으면 언제나. false 면 엔진이 AI 에게 주지 않는다 */
   available?(context: TalkToolContext): boolean;
   run?(context: TalkToolContext, input: Record<string, unknown>, callId: string): Promise<unknown>;
@@ -208,11 +220,14 @@ export function taskCard(recipe: AgentRecipe, plan: Pick<ServerPlan, "id" | "tit
   return { kind: "task", id, planId: plan.id, recipeId: recipe.id, title: recipe.title, line: actions.length ? `${actions.join(" · ")}만 직접 하시면 돼요.` : recipe.summary, rows, startable, href: agentTaskHref(recipe.id, plan.id), ...(app ? { identity: { app } } : {}) };
 }
 
+/** 한 번에 한 가지 — 도는 일이 있는 동안 같은 대화에서 새 일을 시작하지 않는다(2026-12-06 운영: 기다리다 같은 말을 또 보내자 같은 일이 하나 더 시작됐다). start_work 가 그때 돌려주는 상태. 규칙 시험: scripts/talk-work-once.test.ts */
+export const WORK_ONE_AT_A_TIME = { running: "already_running", ended: "result_coming" } as const;
+
 export const TALK_TOOLS: TalkTool[] = [
   {
     name: "save_facts", status: "ready", activity: STATUS_WORDS.command,
     when: "they talk about their own business and state a fact about it (what it is, name, what they sell, to whom, price, where, budget, time, costs, goal) - never for anything else",
-    description: "Save facts about the person's own business that they actually said - only when they are talking about their business; never use it for other topics or to start a business they did not describe. The first time, pass `business`: the founder's own description of the business, copied from their message. After that pass `facts`: one item per fact with the field `key` (from the state block), the `value`, and `quote` - the exact words of the founder that state it. If the founder says they do not know or tells you to decide, pass that field's key in `unknown` instead. Only what the founder said: never pass a guess, a default or your own suggestion. Fields the founder did not mention are filled by the service with sensible defaults (shown as guessed). Never pass 주민등록번호, card numbers or passwords - they are rejected and not stored.",
+    description: "Save facts about the person's own business that they actually said - only when they are talking about their business; never use it for other topics or to start a business they did not describe. The first time, pass `business`: the founder's own description of the business, copied from their message. After that pass `facts`: one item per fact with the field `key` (from the state block), the `value`, and `quote` - the exact words of the founder that state it. If the founder says they do not know or tells you to decide, pass that field's key in `unknown` instead. Only what the founder said: never pass a guess, a default or your own suggestion - except a business definition you proposed that the founder has just adopted in their latest message (\"그걸로 계획서 만들어 줘\"), which counts as their words. Fields the founder did not mention are filled by the service with sensible defaults (shown as guessed). Never pass 주민등록번호, card numbers or passwords - they are rejected and not stored.",
     input_schema: { type: "object", properties: {
       business: { type: "string", description: "First description of the business in the founder's own words (only when no business exists yet)." },
       name: { type: "string", description: "Business name, only if the founder said one." },
@@ -221,20 +236,21 @@ export const TALK_TOOLS: TalkTool[] = [
     } },
     async run(context, input) {
       const rejected: Array<{ what: string; why: string }> = [];
+      const said = [...context.said, ...(context.adopted ?? [])];
       const pii = (value: string, what: string) => { const kind = detectPii(value); if (kind) rejected.push({ what, why: `${PII_LABEL[kind]} is never stored - tell the founder once that 오늘창업 does not take it` }); return Boolean(kind); };
       const business = text(input.business), nameRaw = text(input.name, 40);
       let facts = (Array.isArray(input.facts) ? input.facts : []).flatMap((item) => { const row = (item ?? {}) as Record<string, unknown>; const key = text(row.key, 100), value = text(row.value), quote = text(row.quote); return key && value ? [{ key, value, quote }] : []; }).slice(0, 12);
       facts = facts.filter((fact) => {
         if (pii(`${fact.value} ${fact.quote}`, fact.key)) return false;
-        if (!saidByFounder(fact.quote, context.said)) { rejected.push({ what: fact.key, why: "quote is not in the founder's messages - only save what the founder said" }); return false; }
+        if (!saidByFounder(fact.quote, said)) { rejected.push({ what: fact.key, why: "quote is not in the founder's messages - only save what the founder said" }); return false; }
         return true;
       });
       let name = nameRaw && !pii(nameRaw, "name") ? nameRaw : "";
-      if (name && !saidByFounder(name, context.said)) { rejected.push({ what: "name", why: "the founder did not say this name" }); name = ""; }
+      if (name && !saidByFounder(name, said)) { rejected.push({ what: "name", why: "the founder did not say this name" }); name = ""; }
       if (!context.planId) {
         if (!business) return { ...noBusiness, rejected };
         if (pii(business, "business")) return { error: "not saved", rejected };
-        if (!saidByFounder(business, context.said)) return { error: "business must be copied from the founder's own message", rejected };
+        if (!saidByFounder(business, said)) return { error: "business must be copied from the founder's own message", rejected };
         const started = await startBusiness(context.store, context.ownerHash, business);
         if (!started.ok) return { error: started.message, rejected };
         context.planId = started.business.planId;
@@ -317,7 +333,7 @@ export const TALK_TOOLS: TalkTool[] = [
   {
     name: "start_work", status: "ready", activity: STATUS_WORDS.command,
     // 시작했으면(또는 입력 카드 · 넣을 내용 카드를 냈으면) 차례가 끝난다 — 손님이 일을 맡긴 차례에 덧말 · 설정 질문이 붙지 않는다. 시작하지 못했으면 AI 가 이어서 말한다
-    ends: (result) => ["started", "waiting_for_identity_form", "values_shown"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
+    ends: (result) => ["started", "waiting_for_identity_form", "values_shown", "already_running", "result_coming"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
     when: "they ask you to do, check, find or fill in something on a website - anything a browser can do, listed or not",
     description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), `title` (the name of the job as a short Korean noun phrase - 2 to 20 characters, for example 예약 문의 보내기 or 주문 폼 입력 - never the founder's own sentence or a request like ...해 줘; it heads the approval card), `emoji` (one emoji that fits the job, for example 📝), and, only when you know them, where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task - only a memo that helps the browser agent). Both are optional: by default start from the goal alone. Reading and looking around need no permission. Anything hard to undo (submit, pay, send, delete, agree) is asked with an approval card when the moment comes, and payment and final submission are always pressed by the founder. Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
     input_schema: { type: "object", properties: {
@@ -347,6 +363,10 @@ export const TALK_TOOLS: TalkTool[] = [
         return { status: "values_shown", started: false, name: known.title, values: card.rows.map((row) => `${row.label}: ${row.value}${row.guess ? " (guess)" : ""}`), note: "Nothing has started and nothing can be started from here yet. The card only shows what to fill in. Do not say it started." };
       }
       if (!goal) return { error: "goal is empty - pass what the founder asked for" };
+      // 도는 일이 있으면 새 일을 시작하지 않는다 — 같은 부탁을 또 보내도 일 · 카드 · 비용이 두 번 생기지 않는다(WORK_ONE_AT_A_TIME). 막힌 뒤 다른 길로 잇는 차례(avoidSites)는 앞 일이 이미 끝난 뒤다
+      const busy = context.avoidSites?.length ? null : await context.work.active?.().catch(() => null);
+      // 참고 앱 실측(2026-12-06): 입력창은 막히지 않고 '진행 중이에요' 같은 답도 없다 — 새 일도 답도 없이 차례가 끝난다(빈 답은 화면이 말풍선으로 남기지 않는다)
+      if (busy) return { status: busy.state === "running" ? "already_running" : "result_coming", started: false, note: "A job is already running for this founder (or has just ended and its result is about to be told). Nothing new was started. Say nothing. Your turn ends here." };
       if (known && !recipe && !startUrl) { context.turn?.say.push(`${known.title}: 아직 준비하고 있어요.`); return { status: "being_prepared", name: known.title, started: false, say: `${known.title}: 아직 준비하고 있어요.` }; }
       if (startUrl && (startUrl === "about:blank" || !checkUrl(startUrl).ok)) return { error: "that address cannot be opened: only public https sites. Ask the founder for the site, or use a public https address you are sure of" };
       // 시작 주소 · 설명서가 없어도 목표만으로 시작한다(범용 비서 — 목표가 기본 길). 작업 서버 쪽 필수 검사(lib/agent/remote/service.ts AGENT_NO_START)는 그 파일 담당이 푼다

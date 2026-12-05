@@ -3,7 +3,7 @@ import XCTest
 /*
  * 오늘창업 앱 한 바퀴 — 설치된 시험 빌드(번들 E2E_BUNDLE_ID)를 손님처럼 누른다. 사람 손 · 사장님 로그인 · 실제 AI 0.
  * 앱은 이 Mac 의 시험 서버(scripts/app-e2e/server.ts — 가짜 AI · 메모리 DB · 합성 로그인 · 가짜 가게)를 연다. 앱 프로젝트에는 손대지 않는다.
- * 흐름: 앱 열기 → 합성 로그인(대화 화면) → 대화 탭 → 들어올 때 AI 동의 카드 → 사업 한 문장 → 사업계획서 카드 → 아래 탭 5칸 → 내 설정 화면
+ * 흐름: 앱 열기 → 합성 로그인(대화 화면) → 대화 탭 → 들어올 때 AI 동의 카드 → 사업 한 문장 → AI 답 말풍선 → 아래 탭 5칸 → 내 설정 화면
  *       → 넘겨받기 시험(가짜 가게: 서버 브라우저 카드 → 전체 화면 → 대화로) → 말풍선 길게 누르기 메뉴
  * 돌리기: bash scripts/app-e2e/run.sh ios
  */
@@ -11,6 +11,8 @@ final class AppFlowTests: E2ECase {
     func testAppFlow() throws {
         let business = env["E2E_BUSINESS"] ?? "동네에서 수제 쿠키 가게를 열고 싶어요"
         let shopAsk = "https://dalbit.example/ 에서 주문 내역 확인해 줘"
+        // 가짜 AI 답의 고정 꼬리표(scripts/synthetic-e2e/fake-anthropic.mjs talkScript) — 대화는 범용이라(계획서는 옵션) 첫 답은 확인 카드가 아니라 말풍선
+        let aiMark = "(미리보기 가짜 AI)"
 
         run([
             E2EStep(id: "01", title: "앱 열기") { [self] in
@@ -38,15 +40,15 @@ final class AppFlowTests: E2ECase {
                 try tap(button("보내기"), "보내기 단추")
                 try wait(text(String(business.prefix(8))), "보낸 손님 말풍선", 20)
             },
-            E2EStep(id: "06", title: "사업계획서 카드") { [self] in
-                try wait(text("사업계획서를 지금 만들까요"), "사업계획서 확인 카드", 60)
-                try wait(button("만들기"), "사업계획서 카드의 [만들기]")
+            E2EStep(id: "06", title: "AI 답") { [self] in
+                try wait(text(aiMark), "AI 답 말풍선", 60)
+                try waitGone(button("동의하고 시작"), "AI 동의 카드")
                 try wait(text(String(business.prefix(8))), "보낸 손님 말풍선", 5)
             },
             E2EStep(id: "07", title: "탭 1 대화") { [self] in
                 try tap(link("대화"), "아래 탭 '대화'")
                 try wait(composer, "입력창")
-                try wait(text("사업계획서를 지금 만들까요"), "대화 기록(사업계획서 카드)", 10)
+                try wait(text(aiMark), "대화 기록(AI 답 말풍선)", 10)
             },
             E2EStep(id: "08", title: "탭 2 둘러보기") { [self] in
                 try tap(link("둘러보기"), "아래 탭 '둘러보기'")

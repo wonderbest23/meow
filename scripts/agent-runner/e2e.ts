@@ -3,6 +3,9 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { prepareFields } from "../../lib/agent/fill";
 import { findRecipe } from "../../lib/agent/recipes";
 import type { RunState } from "../../lib/agent/run/types";
+import { createScriptedBrain } from "../../lib/agent/run/scripted-brain";
+import { customerSignIn, FAKE_CUSTOMER } from "./customer-login";
+import { FAKE_SITE } from "./fake-site";
 import { DEMO_VAULT, startRunner } from "./server";
 import { WORKSPACE_ROOT } from "./workspace";
 
@@ -10,6 +13,7 @@ import { WORKSPACE_ROOT } from "./workspace";
  * 통합 시험(크롬 필요 · PR 검사에는 넣지 않는다) — 사람 없이 전체 흐름을 돈다. 실제 AI · 유료 서비스 0원.
  *   node --import tsx scripts/agent-runner/e2e.ts            가짜 사이트 1 · 2번째 실행
  *   node --import tsx scripts/agent-runner/e2e.ts --hometax  + 홈택스 간편인증 창 앞까지(아무것도 입력 · 로그인 · 제출하지 않는다)
+ *   node --import tsx scripts/agent-runner/e2e.ts --simple-login  가짜 사이트 간편인증 창을 '가짜 손님'이 넘겨받아 로그인(customer-login.ts — e2e-claude.ts 와 같은 함수)
  *   node --env-file=<열쇠 파일> --import tsx scripts/agent-runner/e2e.ts --brain=claude --case=fake --ledger=<장부>   진짜 Claude 두뇌(유료 · e2e-claude.ts)
  *   SHOTS=<폴더> 를 주면 그 폴더에 캡처를 남긴다(저장소 밖 폴더로)
  * 시험 속 '손님'은 진짜 손님과 같은 길(넘겨받기 통로: POST /runs/:id/input)로만 입력한다.
@@ -172,6 +176,34 @@ async function main() {
     await runner.close();
   }
 }
+/*
+ * --simple-login: 두뇌가 간편인증 창(비밀번호 칸 없음)을 골랐을 때 '가짜 손님'이 넘겨받아 로그인하는 길(customer-login.ts) — 대본 두뇌 · AI 0원.
+ * e2e-claude.ts 와 같은 함수로 간편인증 → 신청서 → 제출 앞 멈춤까지 본다.
+ */
+async function simpleLoginMain() {
+  const runner = await startRunner({ port: PORT, stepDelayMs: 0, brain: () => createScriptedBrain({ start: `http://${FAKE_SITE}/simple`, loginScreen: /간편인증/, loginMessage: "간편인증으로 로그인해 주세요" }) });
+  try {
+    console.log("간편인증 넘겨받기 — 대본 두뇌(AI 0원)");
+    const id = (await post("/runs", { demo: "fake", customer: "e2e-simple" })).body.id as string;
+    let state = await until(id, (s) => s.status !== "running", "간편인증 창에서 멈춤");
+    assert.equal(state.status, "needs_human", state.ended ?? ""); assert.equal(state.handoff?.reason, "login");
+    const live = runner.runs.get(id)!;
+    const way = await customerSignIn({ read: () => live.driver.read(), size: live.driver.size, input: async (event) => assert.equal((await post(`/runs/${id}/input`, event)).status, 200), sleep });
+    assert.equal(way, "simple", "비밀번호 칸이 없으면 간편인증 길");
+    const asked = runner.fake!.identityRequests;
+    assert.equal(asked.length, 1, "간편인증 요청이 한 번 갔다");
+    assert.deepEqual({ ...asked[0] }, { name: FAKE_CUSTOMER.name, birth: FAKE_CUSTOMER.birth, phonePrefix: "010", phone: FAKE_CUSTOMER.phoneTail, provider: "kakao", agreed: true }, "누가 봐도 가짜 값 · KAKAO · 전체동의");
+    assert.equal(runner.fake!.logins.count, 1, "[인증 완료] 뒤 로그인됐다");
+    await post(`/runs/${id}/resume`);
+    state = await until(id, (s) => s.status === "needs_human" && s.handoff?.reason === "submit", "제출 앞에서 멈춤");
+    assert.equal(runner.fake!.submissions.length, 0, "에이전트는 제출하지 않았다");
+    assert.ok(!JSON.stringify(state).includes(FAKE_CUSTOMER.phoneTail), "넘겨받기 입력이 기록에 남지 않는다");
+    for (const step of state.steps) console.log(`    ${step.n}. [${step.by}] ${step.text}`);
+    await post(`/runs/${id}/stop`);
+    console.log("\n간편인증 넘겨받기 통과");
+  } finally { await runner.close(); }
+}
 // --brain=claude: 진짜 Claude 두뇌(유료) — scripts/agent-runner/e2e-claude.ts. 그 밖에는 대본 두뇌(0원)
-const entry = process.argv.includes("--brain=claude") ? import("./e2e-claude").then((mod) => mod.runClaudeE2E()).then((code) => process.exit(code)) : main().then(() => process.exit(0));
+const entry = process.argv.includes("--brain=claude") ? import("./e2e-claude").then((mod) => mod.runClaudeE2E()).then((code) => process.exit(code))
+  : process.argv.includes("--simple-login") ? simpleLoginMain().then(() => process.exit(0)) : main().then(() => process.exit(0));
 entry.catch((error) => { console.error(error instanceof Error ? error.message : error); process.exit(1); });
