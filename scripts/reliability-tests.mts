@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // Each suite runs in memory with credentials removed and external fetch disabled.
 const suites = ["deck-job", "coach-deck-context", "coach-review-fallback", "llm", "llm-cache", "plan-section-service", "section-save-race", "document-edit", "document-table-roundtrip", "document-context", "coach-job-status", "plan-guest-persist", "plan-sync", "plan-account-linking", "plan-demo-store", "auth-session-input", "plan-cache-owner", "plan-quarantine-cache", "payment-security", "plan-payment-status", "business-hub", "business-journeys", "operating-records", "operating-analysis", "business-navigation", "launch-missions", "landing-from-plan", "plan-landing-chain", "landing-save", "landing-business-content"];
@@ -188,11 +191,18 @@ suites.push("page-agent-chrome"); // 기기 안 브라우저 화면 스크립트
 suites.push("josa-rule"); // 손님이 읽는 글에 '을(를)' 같은 둘 다 적은 조사 없음(lib/josa.ts)
 suites.push("press-gate-attacks"); // 누르기 관문 공격 표 — 진짜 크롬 · 한 줄 = 공격 화면 하나(막힘 · 허용 · 멈춤 + 서버가 받은 POST). 새 구멍은 줄을 더해서 막는다
 suites.push("press-gate-engine"); // 공격 표 2 — 엔진 한 바퀴(AgentRun) · 진짜 크롬 · 5차 대조 공격 줄 + 서버가 받은 POST 수(그냥 누르는 길은 0 · 승인한 그 제출 하나만)
+suites.push("reference-rules-guards"); // 참고 앱 규칙 표(lib/rules/reference-rules.json) — ✅ 줄은 행동 시험이 지키고, ⚠ · ❌ 수는 기준표보다 늘 수 없다(2026-12-05 사장님: 뼈대를 우리도)
 suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
+suites.push("capacitor-plugin-methods"); // 앱 부품 메서드 이름이 자바 · 코틀린 예약어가 아니다 · 웹이 부르는 메서드는 모든 기기에 있다(2026-12-05 goto 로 안드로이드 빌드 실패)
+suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 · Esc 로 닫히는 창은 모두 뒤로 표에(2026-12-05 뒤로 누르면 앱이 꺼짐)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 // 진짜 크롬을 줄마다 띄우는 시험은 PR 검사 기계(느린 CPU)에서 60초를 넘길 수 있다 — 이 줄만 더 기다린다(줄을 줄이지 않는다)
 const SLOW: Record<string, number> = { "press-gate-engine": 180_000 };
+// 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
+suites.push("rules-inventory");
+const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
+env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
@@ -201,6 +211,7 @@ for (const suite of suites) {
   // 60초를 넘겨 끊긴 시험은 출력 없이 FAIL 로만 보여 가끔 실패하는 시험처럼 보였다(r42) — 시간 초과를 따로 적는다
   const timedOut = result.signal === "SIGTERM" || (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
   console.log(`\n[${suite}] ${result.status === 0 ? "PASS" : timedOut ? `FAIL (${(SLOW[suite] ?? 60000) / 1000}초 시간 초과)` : "FAIL"}\n${result.stdout}${result.stderr}`);
+  writeFileSync(join(logDir, `${suite}.log`), `${result.stdout ?? ""}`);
   if (result.status !== 0) failures++;
 }
 console.log(`${suites.length - failures}/${suites.length} reliability suites passed`);

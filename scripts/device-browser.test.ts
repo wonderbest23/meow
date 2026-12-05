@@ -108,7 +108,7 @@ function fakeDevice(page: Page) {
     if (touchWhen?.(command)) { touchWhen = null; touch(); }
     const answer = (result: unknown) => reply.current({ type: "device", seq: command.seq, ok: true, result });
     if (command.op === "turn") { turn = command.args!.who as "agent" | "human"; if (turn === "agent") paused = false; answer(null); return; }
-    // 앱 부품과 같다(DeviceBrowserPlugin.swift run · goto): 만져서 멈췄거나 손님 차례면 화면을 바꾸는 걸음은 paused
+    // 앱 부품과 같다(DeviceBrowserPlugin.swift run · navigate): 만져서 멈췄거나 손님 차례면 화면을 바꾸는 걸음은 paused
     if ((paused || turn === "human") && DEVICE_MUTATING.has(command.op)) { reply.current({ type: "device", seq: command.seq, ok: false, error: "paused" }); return; }
     if (command.op === "type" && isSecret(doc().activeElement)) typedIntoSecret.push(String(command.args!.text));
     done.push(command);
@@ -494,7 +494,7 @@ async function main() {
     let touched: (() => void) | null = null, removed = 0;
     const plugin: DeviceBrowserPlugin = {
       open: async () => { calls.push("open"); return { width: 390, height: 600 }; },
-      goto: async ({ url }) => { calls.push(`goto ${url}`); return url.includes("blocked") ? { ok: false, why: "blocked" } : { ok: true }; },
+      navigate: async ({ url }) => { calls.push(`goto ${url}`); return url.includes("blocked") ? { ok: false, why: "blocked" } : { ok: true }; },
       run: async ({ op }) => { calls.push(`run ${op}`); await tick(); return op === "type" ? { paused: true } : op === "read" ? { result: JSON.stringify({ text: "화면", elements: [] }) } : { result: JSON.stringify({ ok: true }) }; },
       turn: async ({ who }) => { calls.push(`turn ${who}`); },
       pause: async () => { calls.push("pause"); touched?.(); },

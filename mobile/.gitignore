@@ -3,3 +3,4 @@ ios/App/build/
 ios/DerivedData/
 android/.gradle/
 android/app/build/
+plugins/device-browser/android/build/

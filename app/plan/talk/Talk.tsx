@@ -48,6 +48,7 @@ import type { VoiceReply } from "../../../lib/voice/session";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
 import { useTalkLiveEvents } from "../../../lib/talk/live-events-client";
 import styles from "./talk.module.css";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /*
  * 자율 채팅 화면 — 하나의 대화 흐름. 틀과 부품은 참고 앱 실측(저장소 밖 10 문서 2장 · 3장, 표 lib/talk/measured.json)대로다(2026-12-04 사장님: "추측으로 구현하면 절대 안 돼").
@@ -440,6 +441,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   useEffect(() => { const node = thread.current; if (node && stick.current) node.scrollTop = node.scrollHeight; }, [messages, resume, streaming]);
   const onScroll = () => { const node = thread.current; if (!node) return; stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; setAway(!stick.current); };
   const latest = () => { const node = thread.current; if (!node) return; stick.current = true; setAway(false); node.scrollTo({ top: node.scrollHeight, behavior: "smooth" }); };
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(Boolean(sheet || attach), () => { setSheet(null); setAttach(false); });
   useEffect(() => {
     if (!sheet && !attach) return;
     const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setSheet(null); setAttach(false); } };

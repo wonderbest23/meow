@@ -158,12 +158,13 @@
 .junk { margin: 0; color: #ffd27a; font-size: .875rem; line-height: 1.45; }
 
 .actions { display: flex; align-items: center; gap: 6px; min-height: 48px; }
-.spacer { flex: 1 1 auto; }
-.starters { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* 큰 글씨(아이폰 Dynamic Type · 안드로이드 글자 크기)에서 칩이 한 줄을 넘으면 다음 줄로 — 보내기 단추 밑으로 들어가지 않는다(2026-12-05 모의 기기 점검 · ui-rules.d/starters-big-text.mjs) */
+.starters { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .hero .lead .starter.starter {
   flex: 0 0 auto;
-  min-height: 0;
-  height: 30px;
+  min-height: 30px;
+  height: auto;
+  max-width: 100%;
   padding: 0 12px;
   border: 1px solid rgba(255, 255, 255, .08) !important;
   border-radius: 999px !important;
@@ -183,6 +184,7 @@
   width: 44px;
   height: 44px;
   flex: 0 0 auto;
+  margin-left: auto; /* 칩 줄과 사이 띄우개 대신 — 띄우개의 틈(6px)만큼 칩이 한 줄에 더 들어간다 */
   border: 0;
   display: inline-flex;
   align-items: center;
@@ -228,8 +230,7 @@
   .textarea, .typing { font-size: 1.0625rem; }
   /* 단추 셋이 360px 폭에서도 보내기 단추와 한 줄에 들어가게 */
   .starters { gap: 5px; }
-  .hero .lead .starter.starter { height: 30px; padding: 0 9px; font-size: .75rem !important; }
-  .spacer { flex: 1 1 0; min-width: 0; }
+  .hero .lead .starter.starter { min-height: 30px; height: auto; padding: 0 9px; font-size: .75rem !important; }
   .below { gap: 6px; }
   /* 오른쪽 아래 상담 단추와 겹치지 않게 출처는 화살표 아래 가운데 한 줄로 */
   .credit { position: static; margin: 0; text-align: center; }

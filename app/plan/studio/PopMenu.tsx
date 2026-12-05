@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import styles from "./PopMenu.module.css";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /*
  * 작업실 위 막대 · 휴대폰 아래 막대의 작은 메뉴(사업명 ▾ · 페이지 선택 · … · ＋) — 단추를 누르면 바로 아래(또는 위)에 목록이 열린다.
@@ -50,6 +51,8 @@ export function PopMenu({ label, buttonClassName, buttonLabel, buttonTitle, grou
   const menuId = useId();
   const items = () => [...(wrap.current?.querySelectorAll<HTMLElement>("[data-pop-item]:not([aria-disabled=true])") ?? [])];
   const close = (focus = true) => { setOpen(false); if (focus) button.current?.focus({ preventScroll: true }); };
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(open, () => close());
   useEffect(() => {
     if (!open) return;
     const list = items();
