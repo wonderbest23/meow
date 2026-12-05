@@ -13,7 +13,7 @@ import type { TalkHistoryTurn } from "../lib/talk/protocol";
  *   2) 다른 말('그만해 줘' · 새 부탁 · 질문), 더 앞의 같은 말('네'), 그 일을 시작시키지 않은 말 → AI 가 답한다
  *   3) 작업 서버가 모르는 일(남의 일 · 없는 번호) · 조회 실패 · 화면이 일 번호를 안 보냄 · 결과 차례 · 첨부 → AI 가 답한다
  *   4) '그 일을 시작시킨 말'은 대화 기록에서 끝나지 않은 일 줄(화면이 적는 같은 표시 — lib/talk/storage.ts) 바로 앞의 손님 말이다
- *   5) 대화 API 는 AI 를 부르기 전에 묻고, 조용한 차례는 글 · 카드 없이 done 하나 · 하루 횟수에서 뺀다 · 화면은 빈 답을 말풍선으로 남기지 않는다
+ *   5) 대화 API 는 AI 를 부르기 전에 묻고, 조용한 차례는 글 · 카드 없이 done 하나 · 하루 횟수는 되돌리지 않는다(말 번호당 한 번 센다) · 화면은 빈 답을 말풍선으로 남기지 않는다
  *   6) 도는 일이 있다는 상태 줄에 '중간 보고 말풍선을 만들지 않는다'가 있다(AI 가 불리는 다른 말 차례에도)
  */
 const failures: string[] = [];
@@ -99,14 +99,18 @@ async function main() {
     assert.match(read("lib/talk/storage.ts"), /WORK_RUNNING_MARK/, "화면이 기록에 적는 표시와 서버가 찾는 표시가 같은 상수");
   });
 
-  await rule("5) 대화 API — AI 를 부르기 전에 묻고, 조용한 차례는 done 하나 · 하루 횟수에서 뺀다 · 빈 답은 말풍선이 아니다", () => {
+  await rule("5) 대화 API — AI 를 부르기 전에 묻고, 조용한 차례는 done 하나 · 하루 횟수를 되돌리지 않는다 · 빈 답은 말풍선이 아니다", () => {
     const route = read("app/api/talk/route.ts");
     const post = route.slice(route.indexOf("export async function POST"), route.indexOf("export async function GET"));
     const ask = post.indexOf("await quietRepeat(turn,"), model = post.indexOf("talkModelCall("), engine = post.indexOf("await runTalkTurn(");
     assert.ok(ask > 0 && ask < model && ask < engine, "AI 를 부르기 전에 판단한다");
     assert.match(post, /status: async \(runId\) => \(await pendingAgentRequest\(identity, runId, agentDeps\)\)\?\.status \?\? null/, "작업 서버에 이 손님 이름으로 묻는다(남의 일은 null)");
     assert.match(post, /if \(quiet\) \{[^}]*emit\(\{ type: "done", reason: "end", steps: 0 \}\)/, "글 · 카드 없이 done 하나");
-    assert.match(post, /if \(quiet\) void refundTalkTurn\(identity\.userId\)/, "답이 없었으니 하루 횟수에서 뺀다");
+    assert.ok(!/quiet[^\n]*refundTalkTurn|refundTalkTurn[^\n]*quiet/.test(post), "조용한 차례는 하루 횟수를 되돌리지 않는다(같은 말 번호로 여러 번 보내도 한도가 늘지 않는다)");
+    const early = post.slice(post.indexOf("const quiet = "), post.indexOf("if (quiet) {"));
+    assert.ok(early.length > 0 && !early.includes("refundTalkTurn"), "판단부터 빈 차례 끝까지 되돌리기가 없다");
+    const quietEnd = post.slice(post.indexOf("if (quiet) {"), post.indexOf("\n", post.indexOf("if (quiet) {")));
+    assert.ok(!quietEnd.includes("refundTalkTurn"), "빈 차례를 닫는 줄에도 되돌리기가 없다");
     assert.match(read("app/plan/talk/Talk.tsx"), /current\.filter\(\(message\) => message\.id !== reply\.id \|\| message\.text\.trim\(\) \|\| message\.cards\?\.length\)/, "빈 답은 화면이 말풍선으로 남기지 않는다");
   });
 

@@ -121,10 +121,9 @@ export async function POST(request: Request) {
   // 서버 기록 — 같은 말 번호면 한 줄. 시작 기록은 AI 를 기다리게 하지 않고, 끝 기록은 답을 닫기 전에 적는다
   /*
    * 일이 실제로 도는 중(승인 기다림 · 끝난 일 제외) 그 일을 시작시킨 말을 또 보냈다 — AI 를 부르지 않고 빈 차례로 끝낸다(손님 말풍선만 쌓이고 답 · 비용 0, 진행은 머리줄 한 줄 · 결과는 한 번).
-   * 화면이 보낸 일 번호는 이 손님 이름으로 작업 서버에 다시 묻는다(남의 일 · 없는 번호면 AI 가 답한다). 답이 없었으니 하루 횟수에서 뺀다(lib/talk/work-active.ts)
+   * 화면이 보낸 일 번호는 이 손님 이름으로 작업 서버에 다시 묻는다(남의 일 · 없는 번호면 AI 가 답한다). 하루 횟수는 되돌리지 않는다 — 횟수는 말 번호당 한 번만 세므로 되돌리면 같은 번호로 거듭 보내 한도가 늘어난다(lib/talk/work-active.ts)
    */
   const quiet = !report && await quietRepeat(turn, { status: async (runId) => (talkRemoteAvailable(identity) ? (await pendingAgentRequest(identity, runId, agentDeps))?.status ?? null : null) });
-  if (quiet) void refundTalkTurn(identity.userId).catch(() => undefined);
 
   const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message || filesLine(fileMetaOf(turn.attachments ?? [])));
   const encoder = new TextEncoder(), abort = new AbortController();
