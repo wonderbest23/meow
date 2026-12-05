@@ -7,8 +7,9 @@ import type { ScreenElement, ScreenRead } from "../run/types";
  *
  * 약속(작업 서버 ↔ 손님 기기, 기존 넘겨받기 통로 wss://작업서버/runs/:id/live — 붙을 때 주소에 device=1):
  *   작업 서버 → 기기  { event: "device", data: { seq, op, args? } }
- *     op   open · goto{url} · where · read · click{x,y} · type{text} · key{key} · scroll{dy} · select{x,y,option} · shot · turn{who} · close
- *          (BrowserDriver 의 걸음 그대로 — 새 행동 종류가 없다. turn 은 지금 누구 차례인지: agent 면 손님이 화면을 만지는 순간 기기가 멈추고 알린다)
+ *     op   open{url?} · goto{url} · where · read · click{x,y} · type{text} · key{key} · scroll{dy} · select{x,y,option} · shot · turn{who} · close
+ *          (BrowserDriver 의 걸음 그대로 — 새 행동 종류가 없다. turn 은 지금 누구 차례인지: agent 면 손님이 화면을 만지는 순간 기기가 멈추고 알린다.
+ *          open 의 url 은 다시 붙은 기기에 마지막으로 연 주소를 알리는 것 — 앱 부품은 페이지가 없을 때(앱이 다시 켜져 화면을 잃었을 때)만 그 주소를 연다)
  *   기기 → 작업 서버  { type: "device", seq, ok: true, result? } · { type: "device", seq, ok: false, error } — error: paused(손님이 만져서 멈춤) · refused(비밀 칸 · 막힌 주소) · failed
  *                    { type: "device", event: "touched" } — 에이전트 차례에 손님이 화면을 만졌다(엔진이 곧바로 멈추고 손님 차례로)
  *   읽은 화면(read)은 서버 브라우저와 같은 화면 읽기 스크립트(lib/agent/run/read-script.ts)의 결과 + 주소 · 제목. 비밀 칸의 값은 기기에서 지우고, 받는 쪽에서 한 번 더 지운다.
@@ -107,6 +108,8 @@ export function cleanDeviceCommand(raw: unknown): DeviceCommand | null {
   const point = () => ({ x: int(args.x, 0, 10_000), y: int(args.y, 0, 10_000) });
   switch (op) {
     case "goto": { const url = cleanDeviceUrl(args.url); return url ? { seq: input.seq, op, args: { url } } : null; }
+    // 다시 붙은 기기의 페이지 되살리기 — 열 수 없는 주소면 버리고 열기만
+    case "open": { const url = cleanDeviceUrl(args.url); return url && url !== "about:blank" ? { seq: input.seq, op, args: { url } } : { seq: input.seq, op }; }
     case "click": return { seq: input.seq, op, args: point() };
     case "type": return typeof args.text === "string" && args.text.length <= DEVICE_LIMITS.typeText ? { seq: input.seq, op, args: { text: args.text } } : null;
     case "key": return typeof args.key === "string" && (DEVICE_KEYS.includes(args.key) || [...args.key].length === 1) ? { seq: input.seq, op, args: { key: args.key } } : null;

@@ -14,6 +14,8 @@ import type { TalkCard } from "./protocol";
  * 규칙 시험: scripts/talk-flow.test.ts (a)
  */
 /** 결과 차례의 손님 쪽 말 — 화면에는 그리지 않고, 기록 · AI 에게는 이 한 줄로 간다 */
+/** 일이 도는 동안 대화 맨 아래 점 셋의 낭독 글(화면에는 글자가 없다) */
+export const TALK_WORKING_LABEL = "맡긴 일을 하는 중";
 export const TALK_REPORT_SAID = "(맡긴 일이 끝났어요. 결과를 알려 주세요)";
 
 export type WorkReportRun = Pick<RunState, "status" | "result" | "ended"> & Partial<Pick<RunState, "blocked" | "detours" | "where" | "steps" | "title">> & { goal?: string; id?: string };

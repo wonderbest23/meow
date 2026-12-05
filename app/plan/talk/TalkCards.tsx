@@ -10,6 +10,7 @@ import { AgentBrowserCard } from "../../../components/agent-browser-card";
 import { AgentChoiceCard } from "../../../components/agent-choice-card";
 import { AgentIdentityCard, agentIdentityAsk, IDENTITY_SAID } from "../../../components/agent-identity-card";
 import { useAgentWorkRun } from "../../../components/agent-remote";
+import { workOutcome } from "../../../lib/agent/remote/run-watch";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
 import { TalkPill } from "../../../components/talk-pill";
@@ -196,7 +197,7 @@ function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept }: { c
     onStarted: (runId) => onWork(card.id, { runId, at: Date.now() }),
     onMoment: () => onWork(card.id, { at: Date.now() }),
     // 결과 글은 기록(AI 에게 보내는 지난 대화 · 결과 차례가 실패했을 때의 한 줄)에만 적어 둔다 — 화면에는 다시 그리지 않는다
-    onEnd: (state) => onWork(card.id, { at: Date.now(), outcome: { status: state.status === "done" ? "done" : state.status === "stopped" ? "stopped" : "failed", line: (state.status === "done" ? state.result?.summary : state.ended) || (state.status === "done" ? "끝났어요" : "멈췄어요"), ...(state.result?.label ? { label: state.result.label } : {}), ...(state.result?.value ? { value: state.result.value } : {}) } }),
+    onEnd: (state) => onWork(card.id, { at: Date.now(), outcome: workOutcome(state) }),
     onLine,
     onApproved,
     onKept,
