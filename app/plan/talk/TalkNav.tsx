@@ -2,10 +2,11 @@
 
 import { DrawerMiniapps } from "./DrawerMiniapps";
 import Link from "next/link";
-import { CreditCard, FileText, Globe, LayoutGrid } from "lucide-react";
+import { Brain, CreditCard, FileText, Globe, LayoutGrid } from "lucide-react";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
 import { MY_LABEL, TALK_ENTRY_LABEL, TALK_HOME } from "../../../lib/talk/entry";
 import { TALK_PARTNER } from "./talk-partner";
+import { TALK_PROFILE_HREF, useTalkMemory } from "./talk-memory";
 import styles from "./frame.module.css";
 
 /*
@@ -38,9 +39,10 @@ function TabIcon({ id, on }: { id: TalkTabId; on: boolean }) {
   return <svg {...common}><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.7-3.6 3.8-5.8 7.5-5.8s6.8 2.2 7.5 5.8z" /></svg>;
 }
 
-export function TalkTabBar({ current }: { current: TalkTabId | null }) {
+/** prefetch={false} — 소개 화면 휴대폰 속 그림 화면(components/intro-site/phone-screen.tsx)이 같은 탭 줄을 그릴 때 첫 화면이 대화 화면들을 미리 받지 않게 */
+export function TalkTabBar({ current, prefetch }: { current: TalkTabId | null; prefetch?: false }) {
   return <nav className={styles.tabs} aria-label="아래 메뉴" data-talk-tabs="">
-    {TALK_TABS.map((tab) => { const on = tab.id === current; return <Link key={tab.id} href={tab.href} className={styles.tab} aria-label={tab.label} aria-current={on ? "page" : undefined}>
+    {TALK_TABS.map((tab) => { const on = tab.id === current; return <Link key={tab.id} href={tab.href} prefetch={prefetch} className={styles.tab} aria-label={tab.label} aria-current={on ? "page" : undefined}>
       <TabIcon id={tab.id} on={on} />
     </Link>; })}
   </nav>;
@@ -49,6 +51,7 @@ export function TalkTabBar({ current }: { current: TalkTabId | null }) {
 /** ☰ 서랍 — 화면을 덮는 창(초점은 서랍 안에서만 돈다 · Esc · 막을 누르면 닫힌다) */
 export function TalkDrawer({ open, current, planId, onClose }: { open: boolean; current: TalkTabId | null; planId?: string | null; onClose(): void }) {
   const ref = useDialogFocus<HTMLElement>(open, { onEscape: onClose, initialFocus: (): HTMLElement | null => document.querySelector<HTMLElement>("[data-talk-drawer] a[aria-current]") });
+  const memory = useTalkMemory();
   if (!open) return null;
   const query = planId ? `?planId=${encodeURIComponent(planId)}` : "";
   return <>
@@ -58,6 +61,8 @@ export function TalkDrawer({ open, current, planId, onClose }: { open: boolean; 
       <div className={styles.drawerHead}><strong className={styles.drawerTitle}>{TALK_PARTNER}</strong></div>
       <nav className={styles.drawerList} aria-label="화면">
         {TALK_TABS.map((tab) => <Link key={tab.id} href={tab.href} className={styles.drawerRow} aria-current={tab.id === current ? "page" : undefined}><TabIcon id={tab.id} on={false} />{tab.label}</Link>)}
+        {/* 기억이 켜진 계정만: 대화 상대 프로필(기억) — 머리줄 가운데 알약을 걷어 내고 들어가는 길을 여기로(실측 12-2 들어가는 길) */}
+        {memory && <Link href={TALK_PROFILE_HREF} className={styles.drawerRow} aria-label={`${TALK_PARTNER} 프로필 · 기억`} data-talk-profile-link=""><Brain aria-hidden="true" />프로필 · 기억</Link>}
       </nav>
       {/* 사용자 미니앱 줄 · 새 미니앱 만들기(실측 12-1-a — DrawerMiniapps.tsx) */}
       <DrawerMiniapps />
