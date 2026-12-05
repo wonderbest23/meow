@@ -26,6 +26,7 @@ import { APP_STORE_URL, DOWNLOAD_QR, storeFor, type Device } from "../../lib/lan
 import { PHONE_FRAME_NAME, PHONE_FRAME_WIDE_HOME } from "../../lib/client/phone-frame";
 import { TaskShowcase } from "../home-prompt-sections";
 import { SPACE_VIDEO } from "../home-prompt-hero";
+import { HeroLens } from "./hero-lens";
 import styles from "./intro-site.module.css";
 
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
@@ -271,6 +272,8 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
         <section className={styles.hero} data-intro-tone="clear" aria-labelledby="intro-hero-title">
           <div className={styles.heroFrame}>
             <video key={spaceVideo} className={styles.heroVideo} src={spaceVideo || undefined} poster={SPACE_VIDEO.poster} autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} />
+            {/* 누르고 끌면 블랙홀이 손가락을 따라 휘는 렌즈(WebGL) — 없거나 움직임 줄이기면 영상 그대로 */}
+            <HeroLens poster={SPACE_VIDEO.poster} />
             <div className={styles.heroVeil} aria-hidden="true" />
             <div className={styles.heroText}>
               <h1 id="intro-hero-title" className={styles.heroTitle}>{titleLines.map((line, index) => <span key={index}>{line}{index < titleLines.length - 1 ? <br /> : null}</span>)}</h1>
