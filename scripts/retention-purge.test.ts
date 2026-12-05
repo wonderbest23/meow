@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { AGENT_CONNECTIONS, CONNECTION_KEEP_DAYS } from "../lib/agent/connections";
 import { vaultRowExpired } from "../lib/agent/vault-api";
 import { loginSaveAllowed } from "../lib/agent/run/site-policy";
-import { purgeExpiredRows, runRetentionPurgeNow, type PurgeAnswer, type PurgeDb, type PurgeFilter, type PurgeHooks } from "../lib/retention/purge";
+import { purgeExpiredRows, retentionRevokeHooks, runRetentionPurgeNow, type PurgeAnswer, type PurgeDb, type PurgeFilter, type PurgeHooks } from "../lib/retention/purge";
 import { RETENTION_DAYS, RETENTION_PURGE_ENV, RETENTION_RULES, retentionPurgeDue, type RetentionRule } from "../lib/retention/rules";
 import { TALK_HISTORY_LIMITS } from "../lib/talk/history";
 
@@ -144,6 +144,32 @@ async function main() {
   const service = read("lib/connect/service.ts");
   const fn = service.slice(service.indexOf("export async function revokeExpiredConnections"));
   assert.ok(service.includes("export async function revokeExpiredConnections") && /await revokeConnection\(store, ring, record, fetcher\)/.test(fn.slice(0, fn.indexOf("\n}\n"))), "청소 철회는 탈퇴와 같은 revokeConnection 을 쓴다");
+}
+
+// 1-2c) 철회 길이 통째로 돌 수 없으면(금고 열쇠 CONNECT_VAULT_KEY 를 못 읽음) 그 규칙은 이번에 건너뛴다 — 철회 없이 지우지 않고, 까닭을 남기고, 다음 청소 때 다시
+{
+  const rule = RETENTION_RULES.find((item) => item.id === "connection-expired")!;
+  const seed = () => ({ connections: [
+    { id: "a", owner_hash: "h1", renewed_at: ago(3), grant_days: 1 },
+    { id: "c", owner_hash: "h3", renewed_at: ago(31), grant_days: 30 },
+  ] });
+  // 일반 규칙: 철회 길이 '못 씀'이면 지우지 않고 까닭을 남긴다
+  const db = memoryDb(seed());
+  const skipped = await purgeExpiredRows(db, NOW, [rule], { revoke: { connection: { unavailable: "no_vault_key" } } });
+  assert.equal(db.tables.connections.length, 2, "열쇠 없이(철회 없이) 기간 지난 연결을 지웠다");
+  assert.deepEqual(skipped.failed, ["connection-expired:revoke_unavailable:no_vault_key"], "까닭을 남긴다");
+  assert.equal(skipped.deleted[rule.id], undefined);
+  // 다음 청소 때 열쇠가 있으면 그때 철회하고 지운다
+  const later = await purgeExpiredRows(db, NOW, [rule], revokeSpy());
+  assert.equal(later.deleted[rule.id], 2);
+  assert.equal(db.tables.connections.length, 0);
+  // 운영 길: 열쇠를 못 읽으면 철회 길이 '못 씀'(no_vault_key), 읽으면 탈퇴와 같은 철회 함수
+  const store = {} as Parameters<typeof retentionRevokeHooks>[0];
+  const fetcher = (async () => new Response(null)) as typeof fetch;
+  assert.deepEqual(retentionRevokeHooks(store, null, fetcher), { revoke: { connection: { unavailable: "no_vault_key" } } }, "열쇠를 못 읽으면 연결 철회 길은 '못 씀'");
+  assert.equal(typeof retentionRevokeHooks(store, {} as NonNullable<Parameters<typeof retentionRevokeHooks>[1]>, fetcher).revoke?.connection, "function");
+  assert.match(read("lib/retention/purge.ts"), /retentionRevokeHooks\(new SupabaseConnectStore\(client\), await connectDeps\.keyRing\(\)\.catch\(\(\) => null\), connectDeps\.fetch\)/, "하루 청소가 이 길을 쓴다");
+  // 연결 하나의 철회가 실패하는 것은 그대로 진행(위 1-2b) — 통째로 못 도는 경우만 건너뛴다
 }
 
 // 1-3) 금고 두 줄(vault-used · vault-unused)이 vaultRowExpired 와 같은 판정
