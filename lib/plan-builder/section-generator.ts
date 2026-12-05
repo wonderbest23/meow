@@ -137,6 +137,8 @@ export interface SectionGenInput extends IntakeContextInput {
   priorSections?: string[];
   /** 계획서 id — 장마다 고르는 철학자의 말 후보 순서를 정한다(같은 계획서는 같은 후보, 장끼리 겹치지 않음). 없으면 계획서 제목 */
   planId?: string;
+  /** 해외 사업의 나라 자료(lib/overseas/plan.ts countryContextBlock) — 한국 사업은 없다(없으면 지시문이 글자까지 예전 그대로) */
+  countryContext?: string;
 }
 
 export interface PromptEvidence {
@@ -402,6 +404,7 @@ function buildUserPromptV3(input: SectionGenInput): string {
     // 업종 가이드·설계의 '오늘창업 홈페이지'(서비스 기능 이름)는 계획서 본문에 들어가지 않게 '사업 홈페이지'로 넘긴다(계획서 품질 Q4)
     tag("intake", intake && intakeDataOnly(intake, input.coachContext, { operating }).replace(/오늘창업\s*홈페이지/g, "사업 홈페이지")),
     tag("operating", input.operatingContext),
+    tag("country", input.countryContext, ' role="사업하는 나라 — 세금 · 등록 · 인허가 · 통화는 이 자료만"'),
     tag("section_answers", answered.length ? formatAnswers(input.answers) : ""),
     tag("financials", md, ' role="이 장이 싣는 계산 결과"'),
     tag("financials", ref, ' role="참고 — 표는 돈 숫자를 맡은 장에 실림"'),
@@ -450,6 +453,7 @@ export function buildUserPrompt(input: SectionGenInput): string {
     input.coachContext ? `[공통 사업 정보 — user는 사용자가 알려 준 것, proposal은 AI 제안]\n${input.coachContext}` : "",
     boundedIntakeContext(input.intakeContext),
     input.operatingContext ?? "",
+    input.countryContext ? `[사업하는 나라 — 세금 · 등록 · 인허가 · 통화는 이 자료만]\n${input.countryContext}` : "",
     `챕터: ${input.chapter.title}`,
     `작성할 섹션: ${input.section.title}`,
     `섹션 목적: ${input.section.summary}`,
@@ -677,7 +681,7 @@ export async function generateSection(
 }
 
 function qualitySource(input: SectionGenInput): string {
-  return [formatAnswers(input.answers), formatBusiness(input.business), input.coachContext, intakeContextEvidence(input.intakeContext), input.operatingContext,
+  return [formatAnswers(input.answers), formatBusiness(input.business), input.coachContext, intakeContextEvidence(input.intakeContext), input.operatingContext, input.countryContext,
     input.financialsMarkdown, input.financialsReference, formatEvidence(input.evidence), formatContext(input.context), formatConflicts(input.conflicts)].filter(Boolean).join("\n");
 }
 

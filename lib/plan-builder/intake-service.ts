@@ -290,6 +290,8 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
         const trial = { plan: structuredClone(plan), coach: structuredClone(coach), intake: structuredClone(intake) };
         apply(trial.plan, trial.coach, trial.intake, true);
         apply(plan, coach, intake, !shown || nextAsked(trial.coach, trial.intake) === shown);
+        // 사업하는 나라(한국이 아닐 때만 온다 — 읽는 쪽이 스위치 · 운영자 · 근거 구절을 이미 검사했다). 한국 사업은 이 칸을 만들지 않는다
+        if (command.country) { intake.country = command.country.code; intake.countryQuote = command.country.quote; }
       }
       intake.understood = true;
     }
