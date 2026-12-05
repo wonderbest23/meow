@@ -1,5 +1,6 @@
 import { getServerSupabase } from "../persistence";
 import { currentUsageContext } from "./usage-context-reader";
+import { WEB_SEARCH_USAGE_KIND_SUFFIX, WEB_SEARCH_USAGE_MODEL } from "./cost";
 
 type UsageEntry = { kind: string; provider: string; ok: boolean; model: string | null; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number };
 let usageListener: ((entry: UsageEntry) => void) | null = null;
@@ -11,9 +12,11 @@ export function setLlmUsageListener(listener: ((entry: UsageEntry) => void) | nu
  * 로깅 실패가 본 기능을 깨면 안 되므로 어떤 오류도 삼킨다.
  * (llm_usage 테이블이 아직 없으면 그냥 조용히 넘어간다)
  */
-export async function recordLlmUsage(kind: string, provider: string, ok: boolean, usage?: { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number }, metadata?: { model: string; elapsedMs: number; failureCode?: string }): Promise<void> {
+export async function recordLlmUsage(kind: string, provider: string, ok: boolean, usage?: { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number; /** Anthropic 서버 웹 검색 번 수 — 0 보다 크면 값 줄을 하나 더 남긴다(lib/llm/cost.ts WEB_SEARCH_USAGE_MODEL) */ webSearchRequests?: number }, metadata?: { model: string; elapsedMs: number; failureCode?: string }): Promise<void> {
+  const searches = Math.max(0, Math.floor(Number(usage?.webSearchRequests) || 0));
   try {
     usageListener?.({ kind, provider, ok, model: metadata?.model ?? null, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, cacheReadTokens: usage?.cacheReadTokens ?? 0, cacheWriteTokens: usage?.cacheWriteTokens ?? 0 });
+    if (searches) usageListener?.({ kind: `${kind}${WEB_SEARCH_USAGE_KIND_SUFFIX}`, provider, ok: true, model: WEB_SEARCH_USAGE_MODEL, inputTokens: 0, outputTokens: searches, cacheReadTokens: 0, cacheWriteTokens: 0 });
   } catch {
     // 집계용 — 무시
   }
@@ -39,6 +42,15 @@ export async function recordLlmUsage(kind: string, provider: string, ok: boolean
     if (cache && missingColumn(result.error)) result = await supabase.from("llm_usage").insert({ ...row, ...meta });
     if (metadata && missingColumn(result.error)) result = await supabase.from("llm_usage").insert(row);
     if (usage && missingColumn(result.error)) await supabase.from("llm_usage").insert({ kind, provider, ok });
+    /*
+     * 웹 검색 값 줄 — 같은 사업(plan_id)에 붙여 한 줄 더. output_tokens 칸 = 검색 번 수(새 칸 없이). 검색은 응답이 끊겨도 이미 청구되므로 ok 와 상관없이 남긴다.
+     * 사업 칸이 없는 옛 DB 면 사업 없이 남긴다(관리자 합계에는 잡힌다). 모델 칸이 없으면 값을 매길 수 없어 남기지 않는다(번 수가 토큰으로 잘못 읽히지 않게)
+     */
+    if (searches) {
+      const search = { kind: `${kind}${WEB_SEARCH_USAGE_KIND_SUFFIX}`, provider, ok: true, model: WEB_SEARCH_USAGE_MODEL, input_tokens: 0, output_tokens: searches };
+      let saved = await supabase.from("llm_usage").insert({ ...search, ...(owner ?? {}) });
+      if (owner && missingColumn(saved.error)) await supabase.from("llm_usage").insert(search);
+    }
   } catch {
     // 집계용 로그일 뿐 — 실패해도 무시
   }
