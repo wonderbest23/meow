@@ -55,6 +55,8 @@ export type TalkToolContext = {
   planId: string | null;
   /** 손님이 이 대화에서 한 말(이번 말 포함) — 근거 구절을 견주는 데만 쓴다 */
   said: string[];
+  /** 손님이 받아들인 AI 의 정의(사업화 · 아이디어 답 바로 뒤 "그걸로 계획서 만들어 줘") — save_facts 의 근거 대조에만 더한다(lib/talk/plan-optional.ts adoptedWords) */
+  adopted?: string[];
   store: BusinessStore;
   /** 이 계정이 서버에서 대신 진행할 수 있는가(작업 서버 켜짐 + 운영자) */
   remoteAvailable: boolean;
@@ -225,7 +227,7 @@ export const TALK_TOOLS: TalkTool[] = [
   {
     name: "save_facts", status: "ready", activity: STATUS_WORDS.command,
     when: "they talk about their own business and state a fact about it (what it is, name, what they sell, to whom, price, where, budget, time, costs, goal) - never for anything else",
-    description: "Save facts about the person's own business that they actually said - only when they are talking about their business; never use it for other topics or to start a business they did not describe. The first time, pass `business`: the founder's own description of the business, copied from their message. After that pass `facts`: one item per fact with the field `key` (from the state block), the `value`, and `quote` - the exact words of the founder that state it. If the founder says they do not know or tells you to decide, pass that field's key in `unknown` instead. Only what the founder said: never pass a guess, a default or your own suggestion. Fields the founder did not mention are filled by the service with sensible defaults (shown as guessed). Never pass 주민등록번호, card numbers or passwords - they are rejected and not stored.",
+    description: "Save facts about the person's own business that they actually said - only when they are talking about their business; never use it for other topics or to start a business they did not describe. The first time, pass `business`: the founder's own description of the business, copied from their message. After that pass `facts`: one item per fact with the field `key` (from the state block), the `value`, and `quote` - the exact words of the founder that state it. If the founder says they do not know or tells you to decide, pass that field's key in `unknown` instead. Only what the founder said: never pass a guess, a default or your own suggestion - except a business definition you proposed that the founder has just adopted in their latest message (\"그걸로 계획서 만들어 줘\"), which counts as their words. Fields the founder did not mention are filled by the service with sensible defaults (shown as guessed). Never pass 주민등록번호, card numbers or passwords - they are rejected and not stored.",
     input_schema: { type: "object", properties: {
       business: { type: "string", description: "First description of the business in the founder's own words (only when no business exists yet)." },
       name: { type: "string", description: "Business name, only if the founder said one." },
@@ -234,20 +236,21 @@ export const TALK_TOOLS: TalkTool[] = [
     } },
     async run(context, input) {
       const rejected: Array<{ what: string; why: string }> = [];
+      const said = [...context.said, ...(context.adopted ?? [])];
       const pii = (value: string, what: string) => { const kind = detectPii(value); if (kind) rejected.push({ what, why: `${PII_LABEL[kind]} is never stored - tell the founder once that 오늘창업 does not take it` }); return Boolean(kind); };
       const business = text(input.business), nameRaw = text(input.name, 40);
       let facts = (Array.isArray(input.facts) ? input.facts : []).flatMap((item) => { const row = (item ?? {}) as Record<string, unknown>; const key = text(row.key, 100), value = text(row.value), quote = text(row.quote); return key && value ? [{ key, value, quote }] : []; }).slice(0, 12);
       facts = facts.filter((fact) => {
         if (pii(`${fact.value} ${fact.quote}`, fact.key)) return false;
-        if (!saidByFounder(fact.quote, context.said)) { rejected.push({ what: fact.key, why: "quote is not in the founder's messages - only save what the founder said" }); return false; }
+        if (!saidByFounder(fact.quote, said)) { rejected.push({ what: fact.key, why: "quote is not in the founder's messages - only save what the founder said" }); return false; }
         return true;
       });
       let name = nameRaw && !pii(nameRaw, "name") ? nameRaw : "";
-      if (name && !saidByFounder(name, context.said)) { rejected.push({ what: "name", why: "the founder did not say this name" }); name = ""; }
+      if (name && !saidByFounder(name, said)) { rejected.push({ what: "name", why: "the founder did not say this name" }); name = ""; }
       if (!context.planId) {
         if (!business) return { ...noBusiness, rejected };
         if (pii(business, "business")) return { error: "not saved", rejected };
-        if (!saidByFounder(business, context.said)) return { error: "business must be copied from the founder's own message", rejected };
+        if (!saidByFounder(business, said)) return { error: "business must be copied from the founder's own message", rejected };
         const started = await startBusiness(context.store, context.ownerHash, business);
         if (!started.ok) return { error: started.message, rejected };
         context.planId = started.business.planId;
