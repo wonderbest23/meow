@@ -1,14 +1,18 @@
 import { connectionGuide, connectionStartable, findConnection, type AgentConnection } from "../../../lib/agent/connections";
 import { cleanIdentity, type IdentityFacts } from "../../../lib/agent/identity";
+import type { RunnerSaveResult } from "../../../lib/agent/vault-login/runner-save";
 import { findRecipe } from "../../../lib/agent/recipes";
+import type { PhoneKeyManager } from "../../../lib/agent/vault-phone/runner-keys";
 import { BROWSER_GONE, CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, HANDOVER_TIMING } from "../../../lib/agent/remote/handover";
 import { LIVE_INPUT_LIMITS, LIVE_INPUTS, parseHumanInput } from "../../../lib/agent/remote/input";
 import { AGENT_KEY_HEADER, runnerKeyMatches, usableRunnerKey, verifyLiveToken } from "../../../lib/agent/remote/token";
 import { CLAUDE_BRAIN_MODEL } from "../../../lib/agent/run/claude-brain";
+import { siteHostOf } from "../../../lib/agent/run/end-lines";
 import { createConnectBrain } from "../../../lib/agent/run/connect-brain";
 import { BudgetError, CostMeter, type LedgerStore } from "../../../lib/agent/run/cost-meter";
 import { checkUrl, type UrlGate } from "../../../lib/agent/run/net-guard";
 import { answerFits, cleanAnswer } from "../../../lib/agent/run/requests";
+import { DEFAULT_POLL_AFTER_S, runnerEstablishment } from "../../../lib/agent/remote/session-ready";
 import { AgentRun } from "../../../lib/agent/run/runner";
 import { DeviceBrowserDriver } from "../../../lib/agent/device/driver";
 import { createFrameGate, type FrameGate } from "./frame-gate";
@@ -16,6 +20,7 @@ import { RTC_LIMITS, type RtcFactory, type RtcSession } from "./rtc";
 import type { AgentTask, Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
 import type { AgentRecipe, AgentVault, VaultKey } from "../../../lib/agent/types";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
+import { cleanPermissionTable } from "../../../lib/agent/connection-settings";
 
 /*
  * 작업 서버(server 모드)의 규칙 — 누가 무엇을 부를 수 있는지, 얼마나 돌 수 있는지. 네트워크 · 브라우저 · 파일을 직접 쓰지 않는다
@@ -23,7 +28,8 @@ import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
  *
  * 약속(오늘창업 서버 · 화면과 공유):
  *   서버끼리 — 머리글 x-agent-key 가 맞아야 한다. 없거나 틀리면 401
- *     POST /runs {owner, planId, recipeId, vault, viewport} → {runId} · 429 {reason:"busy"} · 429 {reason:"daily_limit"} · 409 {reason:"owner_active", runId}
+ *     POST /establishment {owner} → {state, pollAfterS?, retryAfterS?} — 세션 세우기 상태(lib/agent/remote/session-ready.ts)
+ *     POST /runs {owner, planId, recipeId, vault, viewport} → {runId} · 429 {reason:"busy", pollAfterS} · 429 {reason:"daily_limit"} · 409 {reason:"owner_active", runId}
  *     POST /runs {owner, planId?, goal, startUrl?, recipeId?, vault?, viewport} → {runId} — 자유 과제: 작업 설명서 없이 목표 문장으로 시작한다(recipeId 는 참고 메모).
  *       두 모양 모두 autonomy?(손님이 고른 '어디까지 알아서 할까요' — ask_all | ask_irreversible | max_auto)를 받는다. 없거나 이상하면 기본(ask_irreversible)으로 돌고 거절하지 않는다(예전 사이트와 섞여도 같은 동작).
  *       연결하기에는 쓰지 않는다(로그인 화면을 열고 손님에게 넘길 뿐)
@@ -34,6 +40,9 @@ import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
  *     GET  /runs/:id → 상태(owner 포함 · 화면 그림과 입력 내용 없음)   POST /runs/:id/stop
  *     POST /identity {owner, identity:{name, birth, phone}} → {ok:true} — 본인확인 정보를 금고에 잠가 둔다(lib/agent/identity.ts). 이 서버만 금고 열쇠를 갖는다.
  *          받은 값은 금고에 넣는 것 말고 어디에도(로그 · 요약 · 상태) 쓰지 않는다. 금고가 꺼져 있으면 503 {error:"vault_off"} · 모양이 틀리면 400(어느 칸인지만)
+ *     GET  /vault/item → {ok:true, vault} — 금고형 로그인을 맡을 수 있는가(값은 오가지 않는다)
+ *     POST /vault/item {owner, item} → {ok:true, saved:[겉모습]} — 금고형 로그인(사이트 아이디 · 비밀번호 · 2단계 키 · 앱 비밀번호 · API 키 · 주소 · 전화 — lib/agent/vault-login).
+ *          비밀 칸은 손님 브라우저가 이 서버 공개키로 잠근 상자다 — 이 서버가 열어 곧바로 금고에 봉인한다. 스위치 · 열쇠가 없으면 503 {error:"vault_off"} · 모양이 틀리면 400(어느 칸인지만)
  *     GET  /healthz → 열쇠 없이 {ok:true} 만
  *     where:"device"(작업 · 자유 과제) — 손님 휴대폰 안 브라우저로 연다(lib/agent/device). 서버 크롬을 띄우지 않고, 엔진의 걸음은 device=1 로 붙은 손님 기기가 실행한다.
  *          금고(로그인 상태 · 본인확인)를 쓰지 않는다 — 로그인 · 인증은 손님이 자기 휴대폰에서 직접. 연결하기에는 쓰지 않는다(400)
@@ -159,10 +168,14 @@ export type CoreDeps = {
   createBrain: (input: { runId: string; recipe?: AgentRecipe; task: AgentTask; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
   /** 이름이 어느 주소로 풀리는지(DNS) — 내부 주소로 풀리는 이름을 막는 데 쓴다. 없으면 글자 규칙만 본다(시험) */
   resolveHost?: (host: string) => Promise<string[]>;
-  /** 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
-  sealedFor?: (owner: string) => SealedAccess;
+  /** 금고 창구(손님 한 명) — 없으면 금고 없이 돈다. runId 는 사용 기록의 '어느 작업'(lib/agent/vault-log-access.ts) */
+  sealedFor?: (owner: string, runId?: string) => SealedAccess;
+  /** 휴대폰 금고 열쇠 관리자(빌린 열쇠는 메모리에만) — 없으면 휴대폰 금고 길(/vault/*)이 없다. lib/agent/vault-phone/runner-keys.ts */
+  phoneKeys?: PhoneKeyManager;
   /** 본인확인 정보를 금고에 넣는 길 — 없으면(금고 꺼짐) 받지 않는다 */
   saveIdentity?: (owner: string, facts: IdentityFacts) => Promise<void>;
+  /** 금고형 로그인 항목을 여는 · 넣는 길(lib/agent/vault-login/runner-save.ts) — 없으면(스위치 꺼짐 · 열쇠 없음) 받지 않는다 */
+  saveVaultItem?: (owner: string, item: unknown) => Promise<RunnerSaveResult>;
   /** 검증 전용 스위치가 켜졌을 때 갈 곳(컨테이너 안 가짜 사이트) — 연결하기도 그 사이트의 로그인 화면(start + "login")으로 간다 */
   verifyTarget?: { allow: readonly string[]; start: string };
   recipes?: (id: string) => AgentRecipe | undefined;
@@ -184,7 +197,7 @@ export type RunEventOut = {
   runId: string;
   body: {
     owner: string; notify: string; seenAt: number | null;
-    state: { id: string; status: RunState["status"]; steps: Array<{ at: number; by: string }>; handoff: { reason: string; since: number } | null; startedAt: number; endedAt: number | null };
+    state: { id: string; status: RunState["status"]; steps: Array<{ at: number; by: string }>; handoff: { reason: string; since: number } | null; startedAt: number; endedAt: number | null; /** 실패 · 멈춤의 끝 문장(쉬운 말) — 알림 세부(명세 04 ②) */ ended?: string | null; /** 지금 사이트 호스트만(lib/agent/run/end-lines.ts siteHostOf) — 끝난 알림 본문 */ site?: string | null };
   };
 };
 /** 봉인된 표의 모양 — 이 서버는 열지 않고 모양만 본다(lib/notify-work/handle.ts NOTICE_HANDLE_PATTERN 과 같다) */
@@ -219,6 +232,8 @@ type Live = {
   sinks: Set<LiveSink>; handoffTimer: Cancel | null; wallTimer: Cancel | null; fieldsTimer: ReturnType<typeof setInterval> | null; lastFields: string;
   /** 알림 — 봉인된 표(없으면 알리지 않는다) · 마지막으로 알린 상태 · 손님 화면이 마지막으로 붙어 있던 시각 */
   notify: string | null; notified: string; seenAt: number | null;
+  /** 마지막으로 본 사이트 이름(호스트만) — 끝난 알림의 본문 한 줄(명세 04 의 2-2 · 실측 5장) */
+  site?: string | null;
   /** 서버 브라우저가 스스로 죽었다 — 통로를 4410 browser_gone 으로 끊는다 */
   gone: boolean;
   /** 손님 입력 줄 — 차례대로 넣는다. moveSlot: 아직 넣지 않은 move(새 move 가 오면 이것을 바꾼다) · pressed: 누른 채인 기기와 마지막 자리 */
@@ -301,6 +316,22 @@ export class RunnerCore {
   private stored(id: string): PublicRun | null { return this.deps.summaries.all().find((item) => item.id === id) ?? null; }
   private lookup(id: string): PublicRun | null { const live = this.live.get(id); return live ? this.publicState(live) : this.stored(id); }
 
+  /** 휴대폰 금고 길 — 열쇠 관리자가 없으면 없는 길 */
+  private async phoneVault(method: string, path: string, raw: unknown): Promise<HttpReply> {
+    const keys = this.deps.phoneKeys;
+    if (!keys) return { status: 404, body: { error: "phone_vault_off" } };
+    if (method === "GET" && path === "/vault/challenge") return { status: 200, body: keys.challenge() };
+    if (method !== "POST" || !isObject(raw) || typeof raw.userId !== "string" || typeof raw.registeredSignPk !== "string") return { status: 400, body: { error: "bad_request" } };
+    if (path === "/vault/grant") {
+      const sealed = isObject(raw.sealed) ? { enc: raw.sealed.enc, ct: raw.sealed.ct } : { enc: null, ct: null };
+      const result = await keys.acceptGrant({ sealed, registeredSignPk: raw.registeredSignPk, userId: raw.userId });
+      return result.ok ? { status: 200, body: { ok: true, notAfterMs: result.notAfterMs } } : { status: 409, body: { error: "grant_rejected", reason: result.reason } };
+    }
+    if (path === "/vault/off") { await keys.forceOff(raw.userId); return { status: 200, body: { ok: true } }; }
+    if (path === "/vault/revoke") return (await keys.acceptRevoke({ revoke: raw.revoke, sig: raw.sig, registeredSignPk: raw.registeredSignPk, userId: raw.userId })) ? { status: 200, body: { ok: true } } : { status: 409, body: { error: "revoke_rejected" } };
+    return { status: 404, body: { error: "not_found" } };
+  }
+
   /** 서버끼리 부르는 길 — 한 줄 로그를 남긴다 */
   async handle(req: HttpRequest): Promise<HttpReply> {
     const started = this.now();
@@ -311,10 +342,18 @@ export class RunnerCore {
       const id = parts[0] === "runs" && RUN_ID.test(parts[1] ?? "") ? parts[1] : "";
       if (req.method === "GET" && req.path === "/healthz") { route = "/healthz"; reply = { status: 200, body: { ok: true } }; }
       else if (!runnerKeyMatches(this.deps.config.runnerKey, header(req.headers, AGENT_KEY_HEADER))) reply = { status: 401, body: { error: "unauthorized" } };
+      // 그 손님의 진행 중 작업 목록(머리글 x-agent-owner = 가명) — 화면을 열 때 알림 · 카드를 맞춘다(참고 앱 GET api/task-progress/displays, 명세 04 의 2-6)
+      else if (req.method === "GET" && req.path === "/runs") { route = "/runs"; const owner = header(req.headers, "x-agent-owner") ?? ""; reply = OWNER.test(owner) ? { status: 200, body: { runs: [...this.live.values()].filter((live) => live.owner === owner && (live.run.state.status === "running" || live.run.state.status === "needs_human")).map((live) => ({ id: live.id, status: live.run.state.status })) } } : { status: 400, body: { error: "bad_request" } }; }
       else if (req.method === "POST" && req.path === "/runs") { route = "/runs"; reply = await this.startRun(await req.body()); runId = isObject(reply.body) && typeof reply.body.runId === "string" && reply.status === 200 ? reply.body.runId : ""; }
       // 본인확인 정보를 맡을 수 있는가(금고가 켜져 있는가) — 값은 오가지 않는다
+      // 세션 세우기 상태(lib/agent/remote/session-ready.ts) — 이 손님이 지금 시작할 수 있는가 · 줄 서야 하는가. 값은 상태 이름과 다시 물을 초만
+      else if (req.method === "POST" && req.path === "/establishment") { route = "/establishment"; const body = await req.body(); reply = isObject(body) && typeof body.owner === "string" && OWNER.test(body.owner) ? { status: 200, body: runnerEstablishment({ closing: this.closing, ownerActive: [...this.slots.values()].includes(body.owner), busy: this.slots.size >= this.deps.config.maxConcurrent, pollAfterS: DEFAULT_POLL_AFTER_S }) } : { status: 400, body: { error: "bad_request" } }; }
       else if (req.method === "GET" && req.path === "/identity") { route = "/identity"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveIdentity) } }; }
       else if (req.method === "POST" && req.path === "/identity") { route = "/identity"; reply = await this.saveIdentity(await req.body()); }
+      else if (req.method === "GET" && req.path === "/vault/item") { route = "/vault/item"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveVaultItem) } }; }
+      else if (req.method === "POST" && req.path === "/vault/item") { route = "/vault/item"; reply = await this.saveVaultItem(await req.body()); }
+      // 휴대폰 금고 — 도전값 · 봉인된 허락 · 서명된 끄기(Workers 는 봉인된 채 넘기기만). 값은 로그에 없다
+      else if (req.path.startsWith("/vault/")) { route = req.path; reply = await this.phoneVault(req.method, req.path, req.method === "POST" ? await req.body() : null); }
       else if (req.method === "GET" && id && parts.length === 2) { route = "/runs/:id"; runId = id; const found = this.lookup(id); reply = found ? { status: 200, body: { ...found, seenAt: this.seenAt(id) } } : { status: 404, body: { error: "not_found" } }; }
       else if (req.method === "POST" && id && parts.length === 3 && parts[2] === "answer") {
         // 승인 요청 카드의 답 — 대기 중인 그 카드이고 종류에 맞는 답일 때만 먹는다(엔진이 확인)
@@ -357,6 +396,16 @@ export class RunnerCore {
     return { status: 200, body: { ok: true } };
   }
 
+  /** 금고형 로그인 항목 받기 — 열어서 금고에 넣고 끝. 값은 이 함수 밖으로 나가지 않는다(답 · 로그에 없음) */
+  private async saveVaultItem(raw: unknown): Promise<HttpReply> {
+    if (!isObject(raw) || typeof raw.owner !== "string" || !OWNER.test(raw.owner)) return { status: 400, body: { error: "bad_request" } };
+    if (!this.deps.saveVaultItem) return { status: 503, body: { error: "vault_off" } };
+    let result: RunnerSaveResult;
+    try { result = await this.deps.saveVaultItem(raw.owner, raw.item); } catch { return { status: 502, body: { error: "vault_unavailable" } }; }
+    if (!result.ok) return { status: 400, body: { error: "bad_item", field: result.field } };
+    return { status: 200, body: { ok: true, saved: result.saved } };
+  }
+
   private async startRun(raw: unknown): Promise<HttpReply> {
     const bad: HttpReply = { status: 400, body: { error: "bad_request" } };
     if (this.closing) return { status: 503, body: { error: "shutting_down" } };
@@ -365,6 +414,8 @@ export class RunnerCore {
     if (typeof owner !== "string" || !OWNER.test(owner)) return bad;
     // 알림 받을 손님의 봉인된 표 — 모양이 맞을 때만 맡아 둔다(틀리면 알림 없이 돈다)
     const notify = typeof raw.notify === "string" && NOTICE_HANDLE.test(raw.notify) ? raw.notify : null;
+    // 휴대폰 금고 손님 — 허락이 오기 전에는 서버 열쇠로 새 항목을 만들지 않게 표시한다
+    if (raw.custody === "phone") this.deps.phoneKeys?.markPhone(owner);
     const verify = this.deps.config.verify && this.deps.verifyTarget ? this.deps.verifyTarget : null;
     const viewport = cleanViewport(raw.viewport);
     // 주소 규칙에 더할 것 — 검증 전용 스위치의 가짜 사이트(내 컴퓨터) · 우리 자신의 주소(오늘창업 사이트 · 이 서버)
@@ -416,13 +467,15 @@ export class RunnerCore {
     const target = { allow: plan.allow };
     // 단계 — 세 값 가운데 하나만 받고, 아니면 기본 단계(lib/prefs/autonomy.ts normalizeAutonomy). 결제 · 제출 · 비밀 칸 · 주소 규칙은 단계와 상관없이 guard 가 지킨다
     const autonomy = normalizeAutonomy(raw.autonomy);
+    // 연결별 권한 표 — 있을 때만(스위치 꺼짐 · 예전 사이트는 싣지 않는다). 모르는 칸은 버리고, 버린 칸은 기본 '묻기'(lib/agent/connection-settings.ts)
+    const connectionModes = raw.permissions === undefined || raw.permissions === null ? null : cleanPermissionTable(raw.permissions);
     // 어디서 열까 — device 면 서버 크롬 대신 손님 휴대폰 안 브라우저(같은 엔진 · 같은 걸음). 모르는 값 · 연결하기는 거절
     if (raw.where !== undefined && (raw.where !== "device" || plan.connect)) return { status: 400, body: { error: "bad_where" } };
     const device = raw.where === "device";
 
     // 손님당 동시 1개 → 동시 실행 상한 → 하루 횟수 · 금액 상한. 여기부터 자리를 잡을 때까지 기다림(await)이 없다
     for (const [id, who] of this.slots) if (who === owner) return { status: 409, body: { reason: "owner_active", runId: id } };
-    if (this.slots.size >= this.deps.config.maxConcurrent) return { status: 429, body: { reason: "busy" } };
+    if (this.slots.size >= this.deps.config.maxConcurrent) return { status: 429, body: { reason: "busy", pollAfterS: DEFAULT_POLL_AFTER_S } };
     const id = `run-${[...crypto.getRandomValues(new Uint8Array(10))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
     const { config } = this.deps;
     const meter = new CostMeter({ store: this.deps.ledgerFor(kstDay(this.now())), model: CLAUDE_BRAIN_MODEL, now: this.now, limits: { runUsd: config.runUsd, totalUsd: config.dailyUsd, maxRuns: config.dailyRuns, maxCalls: config.runMaxSteps } });
@@ -442,12 +495,12 @@ export class RunnerCore {
       live.run = new AgentRun({
         id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now, ...(device ? { where: "device" as const } : {}),
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
-        ...(connect ? { pin: true } : { autonomy }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
+        ...(connect ? { pin: true } : { autonomy, ...(connectionModes ? { connectionModes } : {}) }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
         // 연결하기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
         brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
         // 기기 안 브라우저는 금고를 쓰지 않는다 — 로그인 상태는 손님 휴대폰에 남고, 본인확인 · 인증번호는 손님이 직접
-        ...(device ? {} : { sealed: this.deps.sealedFor?.(owner) }), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
+        ...(device ? {} : { sealed: this.deps.sealedFor?.(owner, id) }), ...(this.deps.saveVaultItem && !connect && !device ? { vaultLogin: true } : {}), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
         ...(connect ? { connect: { site: connect.site, label: `${connect.connection.name} 로그인`, cookieSite: connect.cookieSite } } : {}),
         // 저장해 둔 로그인 상태 — 이 일의 사이트에 속한 것만 되돌린다. 검증 전용 스위치에서는 모든 일이 가짜 사이트로 가므로 저장된 로그인도 모두 그 사이트 것이다
         ...(verify ? { sessions: { matches: () => true, cookieSite: () => verify.allow[0] } } : {}),
@@ -540,7 +593,7 @@ export class RunnerCore {
         runId: live.id,
         body: {
           owner: live.owner, notify: live.notify, seenAt: live.sinks.size > 0 ? this.now() : live.seenAt,
-          state: { id: live.id, status: state.status, steps: state.steps.map((step) => ({ at: step.at, by: step.by === "system" ? "system" : "agent" })), handoff: state.handoff ? { reason: state.handoff.reason, since: state.handoff.since } : null, startedAt: state.startedAt, endedAt: state.endedAt },
+          state: { id: live.id, status: state.status, steps: state.steps.map((step) => ({ at: step.at, by: step.by === "system" ? "system" : "agent" })), handoff: state.handoff ? { reason: state.handoff.reason, since: state.handoff.since } : null, startedAt: state.startedAt, endedAt: state.endedAt, ended: state.status === "failed" || state.status === "stopped" ? state.ended : null, site: live.site ?? null },
         },
       });
     } catch { /* 알림이 안 되어도 작업은 그대로 */ }
@@ -611,6 +664,7 @@ export class RunnerCore {
     const publicState = this.publicState(live, state);
     this.deps.summaries.put(this.kept(live, publicState));
     this.broadcast(live, { event: "state", data: publicState });
+    if (state.status === "running" || state.status === "needs_human") void live.driver.url().then((url) => { live.site = siteHostOf(url) ?? live.site ?? null; }, () => undefined);
     this.emit(live, state);
     const waiting = state.status === "needs_human";
     // 기기 안 브라우저 — 지금 누구 차례인지 기기에 알린다(에이전트 차례에만 '손님이 만지면 멈춤')

@@ -51,5 +51,7 @@ export function talkHomeRedirect(input: { entry: TalkEntry | null; pathname: str
  * 새 칸을 더하면 여기에 한 줄 — 화면마다 주소를 따로 늘어놓다 사람 · 보관함에 기존 머리줄 · 상담 단추가 겹쳤다(2026-12-04). 규칙 시험: scripts/five-tabs-measured.test.ts
  */
 export const TALK_FRAME_PATHS = [TALK_HOME, "/plan/explore", "/plan/people", "/plan/files", "/plan/my"] as const;
-export const onTalkFrame = (pathname: string) => TALK_FRAME_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+/** 탭 줄 칸은 아니지만 대화 틀로 그리는 화면 — 미니앱 화면(참고 앱 실측 12-8: 아래 탭 줄 없음 · 같은 ☰ 머리줄). 기존 머리줄 · 상담 단추를 씌우지 않는다 */
+export const TALK_FRAME_EXTRA_PATHS = ["/plan/miniapp"] as const;
+export const onTalkFrame = (pathname: string) => [...TALK_FRAME_PATHS, ...TALK_FRAME_EXTRA_PATHS].some((path) => pathname === path || pathname.startsWith(`${path}/`));
 export const onTalkScreen = (pathname: string) => pathname === TALK_HOME || pathname.startsWith(`${TALK_HOME}/`) || pathname.startsWith(`${TALK_HOME}?`);

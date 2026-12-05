@@ -29,21 +29,34 @@ export type NoticeKey = typeof NOTICE_KEYS[number];
 /** 알림의 단추는 이것 하나 — 누르면 그 작업 화면이 열린다 */
 export const NOTICE_ACTION_LABEL = "확인하기";
 
-const HIDDEN_NEED = { hiddenTitle: "직접 하실 일이 있어요", hiddenLine: "화면에서 확인해 주세요." };
+/*
+ * '내용 숨김' 제목 — 참고 앱(명세 04 의 2-3)은 숨김일 때 승인과 입력을 나눠 "승인이 필요해요" · "입력이 필요해요"로 보인다.
+ * 로그인 · 인증 번호도 손님이 넣는 일이라 '입력'. 화면 넘겨받기는 참고 앱에 해당 그림이 없어 우리 일반 문구 그대로.
+ */
+const HIDDEN_LINE = "화면에서 확인해 주세요.";
+const HIDDEN_APPROVAL = { hiddenTitle: "승인이 필요해요", hiddenLine: HIDDEN_LINE };
+const HIDDEN_INPUT = { hiddenTitle: "입력이 필요해요", hiddenLine: HIDDEN_LINE };
+const HIDDEN_NEED = { hiddenTitle: "직접 하실 일이 있어요", hiddenLine: HIDDEN_LINE };
 /**
  * 문구 표 — 알림에 나오는 글은 전부 여기서만 나온다.
  * title · line: 평소 / hiddenTitle · hiddenLine: '내용 숨김'을 켠 손님(무슨 일인지 드러나지 않는 일반 문구)
  */
 export const WORK_NOTICE_TEXT: Record<NoticeKey, { title: string; line: string; hiddenTitle: string; hiddenLine: string }> = {
   running: { title: "대신 진행하고 있어요", line: "끝나거나 직접 하실 일이 생기면 알려 드릴게요.", hiddenTitle: "대신 진행하고 있어요", hiddenLine: "화면에서 확인해 주세요." },
-  need_approval: { title: "계속해도 되는지 확인해 주세요", line: "확인해 주시면 이어서 진행할게요.", ...HIDDEN_NEED },
-  need_input: { title: "알려 주실 내용이 있어요", line: "내용을 알려 주시면 이어서 진행할게요.", ...HIDDEN_NEED },
-  need_login: { title: "직접 로그인해 주세요", line: "로그인은 화면에서 직접 해 주셔야 해요. 마치면 이어서 진행할게요.", ...HIDDEN_NEED },
-  need_code: { title: "인증 번호를 넣어 주세요", line: "받으신 인증 번호를 화면에서 직접 넣어 주세요.", ...HIDDEN_NEED },
+  need_approval: { title: "계속해도 되는지 확인해 주세요", line: "확인해 주시면 이어서 진행할게요.", ...HIDDEN_APPROVAL },
+  need_input: { title: "알려 주실 내용이 있어요", line: "내용을 알려 주시면 이어서 진행할게요.", ...HIDDEN_INPUT },
+  need_login: { title: "직접 로그인해 주세요", line: "로그인은 화면에서 직접 해 주셔야 해요. 마치면 이어서 진행할게요.", ...HIDDEN_INPUT },
+  need_code: { title: "인증 번호를 넣어 주세요", line: "받으신 인증 번호를 화면에서 직접 넣어 주세요.", ...HIDDEN_INPUT },
   need_takeover: { title: "직접 하실 차례예요", line: "이 부분은 화면에서 직접 해 주셔야 해요. 마치면 이어서 진행할게요.", ...HIDDEN_NEED },
   done: { title: "맡기신 일을 마쳤어요", line: "결과는 화면에서 확인해 주세요.", hiddenTitle: "맡기신 일을 마쳤어요", hiddenLine: "화면에서 확인해 주세요." },
   failed: { title: "일을 끝내지 못했어요", line: "어디까지 했는지 화면에서 확인해 주세요.", hiddenTitle: "일을 끝내지 못했어요", hiddenLine: "화면에서 확인해 주세요." },
   stopped: { title: "일을 멈췄어요", line: "다시 시작하려면 화면에서 눌러 주세요.", hiddenTitle: "일을 멈췄어요", hiddenLine: "화면에서 확인해 주세요." },
+};
+
+/** 상태 4가지 색 · 단추(명세 04 ② — needs_human 눈에 띄는 색 + [확인하기] · failed 경고색 · done · running 기본). 화면 카드(components/agent-run-card.tsx STATUS_LABEL)와 같은 상태 한 벌 */
+export const NOTICE_TONE: Record<NoticeKey, { tone: "attention" | "warning" | "plain"; action?: "확인하기" }> = {
+  running: { tone: "plain" }, need_approval: { tone: "attention", action: "확인하기" }, need_input: { tone: "attention", action: "확인하기" }, need_login: { tone: "attention", action: "확인하기" },
+  need_code: { tone: "attention", action: "확인하기" }, need_takeover: { tone: "attention", action: "확인하기" }, done: { tone: "plain" }, failed: { tone: "warning" }, stopped: { tone: "plain" },
 };
 
 /** 알림 내용 한 벌 — 어느 길로 보내든 이것 하나를 쓴다 */
@@ -58,6 +71,8 @@ export type WorkNotice = {
   progress: { done: number; total: number } | null;
   /** 소리(울림) — 사람이 필요할 때 · 끝났을 때 · 실패했을 때만 true */
   sound: boolean;
+  /** 색조(NOTICE_TONE) — attention 일 때만 기기 알림에 [확인하기] 단추가 붙는다 */
+  tone: (typeof NOTICE_TONE)[NoticeKey]["tone"];
   /** 자리 꼬리표 — 같은 작업은 같은 값이라 알림이 덮어써진다 */
   slot: string;
   stamp: number;
@@ -140,6 +155,7 @@ export function buildWorkNotice(event: WorkEvent, options: { hidden?: boolean } 
     siteName: hidden ? null : plainLine(event.siteName, 30),
     progress: hidden ? null : progressOf(event.status),
     sound: soundFor(key),
+    tone: NOTICE_TONE[key].tone,
     slot: workSlot(event.runId),
     stamp: event.stamp,
     link,
@@ -147,6 +163,18 @@ export function buildWorkNotice(event: WorkEvent, options: { hidden?: boolean } 
     owner: event.owner,
     hidden,
   };
+}
+
+/** 끝난 소식인가 — 끝 · 실패 · 멈춤 */
+export const isEndKey = (key: NoticeKey) => key === "done" || key === "failed" || key === "stopped";
+/**
+ * 기기 알림의 본문 한 줄 — 참고 앱(명세 04 의 2-2 detail · 실측 5장): 끝난 알림의 본문은 그 일의 한 줄(실패 · 멈춤은 까닭, 끝은 사이트 이름).
+ * 끝난 소식에 한 줄이 있으면 그것만, 없으면 표의 한 줄. 그 밖(사람 필요 · 진행)은 표의 한 줄 + 세부. 숨김이면 늘 표의 숨김 한 줄
+ */
+export function deviceBody(notice: WorkNotice, contentHidden = false): string {
+  if (notice.hidden || contentHidden) return notice.line;
+  if (isEndKey(notice.key)) return notice.detail ?? notice.siteName ?? notice.line;
+  return notice.detail ? `${notice.line} ${notice.detail}` : notice.line;
 }
 
 /* ── 작업 서버의 상태(lib/agent/run/types.ts RunState)를 그대로 받는 다리 — 모양만 맞으면 된다(그 파일을 가져오지 않는다) ── */

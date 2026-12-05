@@ -372,6 +372,10 @@ function talkScript(body, system) {
   }
   // 결과물 만들기(lib/artifacts/talk.ts — 결과물 스위치를 켠 운영자에게만 도구가 온다): 미니앱 · 문서 · 그림 부탁이면 그 도구를 부른다(만들면 차례가 끝난다 — 결과 걸음이 없다)
   const offered = name => (body.tools ?? []).some(tool => tool?.name === name);
+  // 주제 없이 '미니앱 만들어 줘'만 — 보관함 만들기 시트 '미니앱' 줄이 저절로 보내는 말(참고 앱 실측 12-8): 만들지 않고 말풍선 셋(소개 · '예를 들면' + 번호 3 · 주제를 물음)
+  if (offered("make_document") && packed === "문서만들어줘") return { text: `PDF · PPT · 워드 · 엑셀 문서를 바로 받을 수 있게 만들어 드릴 수 있어요.\n\n예를 들면\n\n1. 가게 메뉴판 PDF\n2. 개업 행사 안내 PPT\n3. 한 달 매출 정리 엑셀\n\n어떤 내용의 문서가 필요하신지 말씀해 주세요${mark}.`, calls: [] };
+  if (offered("make_image") && packed === "이미지만들어줘") return { text: `가게에 쓸 그림을 만들어 드릴 수 있어요.\n\n예를 들면\n\n1. 개업 알림 포스터\n2. SNS 올릴 신메뉴 이미지\n3. 가게 앞 안내판 그림\n\n어떤 그림이 필요하신지 말씀해 주세요${mark}.`, calls: [] };
+  if (offered("make_miniapp") && packed === "미니앱만들어줘") return { text: `오늘창업 안에서 바로 열리고 기록도 남는 작은 앱을 만들어 드릴 수 있어요.\n\n예를 들면\n\n1. 하루 매출을 적는 매출 장부\n2. 손님 예약을 모아 보는 예약표\n3. 재료가 떨어질 때를 알려 주는 재고 관리\n\n어떤 주제로, 어떤 기능이 있으면 좋을지 말씀해 주세요${mark}.`, calls: [] };
   if (offered("make_miniapp") && /미니앱|장부|대시보드|예약표/.test(packed)) return { text: "", calls: [{ name: "make_miniapp", input: { title: /장부/.test(packed) ? "매출 장부" : "할 일 목록", request: said, emoji: /장부/.test(packed) ? "📒" : "✅" } }] };
   if (offered("make_document") && /문서|PPT|ppt|워드|엑셀|PDF|pdf/.test(packed)) return { text: "", calls: [{ name: "make_document", input: { title: "행사 안내", format: /PPT|ppt/.test(packed) ? "pptx" : /워드/.test(packed) ? "docx" : /엑셀/.test(packed) ? "xlsx" : "pdf", request: said } }] };
   if (offered("make_image") && /이미지|그림|포스터/.test(packed)) return { text: "", calls: [{ name: "make_image", input: { title: "가게 포스터", request: said, shape: "portrait" } }] };

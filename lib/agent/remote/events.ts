@@ -1,4 +1,5 @@
 import { fromRunState, type RunLike } from "../../notify-work/content";
+import { siteHostOf } from "../run/end-lines";
 import type { DispatchDeps, DispatchResult } from "../../notify-work/dispatch";
 import { dispatchWorkNotice } from "../../notify-work/dispatch";
 import { isWatching } from "../../notify-work/rules";
@@ -16,6 +17,7 @@ import { ownerAlias, runnerKeyMatches } from "./token";
  *
  * 받는 것: { owner, notify(봉인된 표), seenAt(손님 화면이 마지막으로 붙어 있던 시각 · 없으면 null), state(작업 상태 — 글 없이) }.
  * 작업 서버는 화면 글(걸음 글 · 넘김 안내 · 결과 요약)을 보내지 않는다. 와도 여기서 지운다 — 메일에는 어차피 표의 문구만 실린다.
+ * 예외 둘(기기 알림 본문 한 줄): 실패 · 멈춤의 끝 문장(알림이 plainLine 으로 거른다) · 사이트 이름(호스트만).
  * 같은 상태가 두 번 와도 번호(stamp)가 같아 한 번만 간다(dispatch 의 advance). 진행 중 상태는 메일로 가지 않는다(channels 의 canProgress).
  */
 const RUN_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -33,6 +35,8 @@ export type RunEventDeps = {
   /** 예약 실행 말고도 이벤트가 올 때 미뤄 둔 것을 같이 보내고 싶으면(예약 실행이 없는 환경) */
   afterDispatch?(): Promise<unknown>;
   dispatch?: typeof dispatchWorkNotice;
+  /** 작업이 끝났다(done · failed · stopped) — 이어 둔 큰 일의 결과를 채운다(lib/handoff · TALK_HANDOFF_ENABLED 일 때만 준다) */
+  onRunEnd?(runId: string, end: { status: "done" | "failed" | "stopped"; summary: string }): Promise<unknown>;
 };
 export type RunEventReply = { status: number; body: Record<string, unknown> };
 
@@ -48,7 +52,9 @@ export function cleanEventRun(raw: unknown, runId: string): RunLike | null {
   const handoff = isObject(raw.handoff) ? { reason: typeof raw.handoff.reason === "string" && REASON.test(raw.handoff.reason) ? raw.handoff.reason : "takeover", message: "", since: num(raw.handoff.since) } : null;
   return {
     id: runId, status, steps, handoff: status === "needs_human" ? handoff ?? { reason: "takeover", message: "", since: 0 } : null,
-    result: status === "done" ? { summary: "" } : null, ended: null, startedAt: num(raw.startedAt), endedAt: raw.endedAt == null ? null : num(raw.endedAt),
+    result: status === "done" ? { summary: "" } : null,
+    // 실패 · 멈춤의 끝 문장(작업이 남긴 쉬운 말 — 명세 04 ② 실패는 손님 말로)만 남긴다. 알림이 기술 글을 거른다(lib/notify-work/content.ts plainLine)
+    ended: (status === "failed" || status === "stopped") && typeof raw.ended === "string" ? raw.ended.slice(0, 200) : null, startedAt: num(raw.startedAt), endedAt: raw.endedAt == null ? null : num(raw.endedAt),
   };
 }
 
@@ -64,8 +70,12 @@ export async function handleRunEvent(input: { key: string | null; runId: string;
   const userId = await openNoticeHandle(deps.handleSecret, body.notify, body.owner);
   if (!userId || (await ownerAlias(deps.runnerKey, userId)) !== body.owner) return NOT_FOUND;
   const seenAt = typeof body.seenAt === "number" && Number.isFinite(body.seenAt) ? body.seenAt : null;
-  const result = await (deps.dispatch ?? dispatchWorkNotice)(fromRunState(run, body.owner), deps.dispatchDeps(userId, seenAt), { route: body.notify as string });
+  const result = await (deps.dispatch ?? dispatchWorkNotice)(fromRunState(run, body.owner, { siteName: siteHostOf(isObject(body.state) ? body.state.site : null) }), deps.dispatchDeps(userId, seenAt), { route: body.notify as string });
   if (deps.afterDispatch) await deps.afterDispatch().catch(() => {});
+  if (deps.onRunEnd && (run.status === "done" || run.status === "failed" || run.status === "stopped")) {
+    const raw = isObject(body.state) && isObject(body.state.result) && typeof body.state.result.summary === "string" ? body.state.result.summary : "";
+    await deps.onRunEnd(input.runId, { status: run.status, summary: raw }).catch(() => {});
+  }
   return { status: 200, body: { ok: true }, result };
 }
 

@@ -7,7 +7,7 @@ import type { TalkMessage } from "./protocol";
  *   3) 선택지 '어디까지 알아서 할까요' + 세 단계(app/plan/talk/TalkFirst.tsx — 내 설정과 같은 표 lib/prefs/autonomy.ts)
  * 문구는 우리 말로 지었다(참고 앱 문구를 옮기지 않는다 — 역할만 같다). 이 말은 AI 가 만든 것이 아니라 화면이 넣는 고정 글이다.
  * 기록이 아니다 — 화면(Talk.tsx)이 그릴 때만 대화 맨 앞에 붙인다. 이 기기 기록 · 서버 기록(lib/talk/history-sync.ts) · AI 에게 보내는 지난 대화 어디에도 들어가지 않는다
- * (기록에 넣으면 다른 기기에서 받은 지난 대화 뒤에 붙거나 서버에 손님 대화처럼 올라간다). 고른 단계(INTRO_PICK_ID)만 손님 말로 기록에 남아 다른 기기에서도 고른 것으로 보이고, AI 에게는 보내지 않는다(isIntro).
+ * (기록에 넣으면 다른 기기에서 받은 지난 대화 뒤에 붙거나 서버에 손님 대화처럼 올라간다). 고른 단계(INTRO_PICK_ID)만 손님 말로 기록에 남아 다른 기기에서도 고른 것으로 보이고, AI 에게 손님 말처럼 보내 AI 가 이어서 일한다(참고 앱 4-2). 답을 못 받은 고른 단계는 기록에서 뺀다(isIntro + 답 번호 확인, Talk.tsx).
  */
 export const INTRO_IDS = ["intro-hello", "intro-can"] as const;
 export const INTRO_TEXTS = [

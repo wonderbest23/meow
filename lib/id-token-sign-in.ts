@@ -3,6 +3,7 @@ import { claimGuestProjects, createServerAuthClient, currentGuestHash, setAccoun
 import { getServerSupabase } from "./persistence";
 import { PLATFORM_POLICY_VERSION } from "./platform-legal/domain";
 import { accountLinkError } from "./plan-builder/account-linking";
+import { SECOND_FACTOR_PATH } from "./account-protection";
 
 /*
  * ID 토큰 로그인(구글·애플) 공통.
@@ -68,7 +69,7 @@ export async function signInWithProviderIdToken(provider: "google" | "apple", to
     }
 
     await claimGuestProjects(user.id, previousGuestHash);
-    await setAccountSession(result.data.session, remember ?? true);
+    if ((await setAccountSession(result.data.session, remember ?? true)) === "second_factor") return NextResponse.json({ authenticated: false, secondFactor: true, next: SECOND_FACTOR_PATH });
     return NextResponse.json({ authenticated: true, email: user.email ?? null });
   } catch (error) {
     const linking = accountLinkError(error);

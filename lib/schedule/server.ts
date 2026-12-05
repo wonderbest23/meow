@@ -5,6 +5,7 @@ import { accountConsentStore } from "../consent/ai-consent-server";
 import { AI_CONSENT_VERSION } from "../consent/ai-routes";
 import { landingEmailConfiguration, sendLandingLeadEmail } from "../landing/lead-email";
 import { krwPerUsd, rowCostUsd } from "../llm/cost";
+import { roomMutedServer } from "../talk/room-mute-server";
 import { noticeHandleSecret, openNoticeHandle, sealNoticeHandle } from "../notify-work/handle";
 import { getServerSupabase } from "../persistence";
 import { pushActivity } from "../push/server";
@@ -106,7 +107,8 @@ export function sweepDeps(now: () => Date = () => new Date()): SweepDeps {
     },
     async stopAgent(run, identity) { if (run.agentRunId) await stopAgentRun(agentOf(identity, run.ownerHash), run.agentRunId, agentDeps); },
     // 기기 알림(웹 푸시) — 스위치가 꺼져 있거나 켜 둔 기기가 없으면 아무것도 안 함
-    async push(row, playbook) { const userId = await userIdFor(playbook.body.route, playbook.ownerHash); return userId ? pushActivity(row, userId, now().getTime()) : null; },
+    // 사업(대화)별 알림 끄기(lib/talk/room-mute.ts) — 끈 사업이면 기기 알림을 보내지 않는다(앱 안 목록 · 대화 기록은 그대로)
+    async push(row, playbook) { if (await roomMutedServer(playbook.ownerHash, playbook.body.planId)) return null; const userId = await userIdFor(playbook.body.route, playbook.ownerHash); return userId ? pushActivity(row, userId, now().getTime()) : null; },
     log: (line) => console.warn(line),
   };
 }

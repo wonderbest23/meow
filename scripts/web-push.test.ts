@@ -160,11 +160,11 @@ async function main() {
     assert.equal(plan(noKey).find((item) => item.channel.id === "web_push")?.action, "skip");
     assert.equal(plan(on).find((item) => item.channel.id === "web_push")?.action, "send");
     const runningPlan = plan(on, running).find((item) => item.channel.id === "web_push");
-    assert.ok(runningPlan?.action === "skip" && runningPlan.why === "not_for_this", "진행 중 걸음은 고칠 수 있는 길에만");
+    assert.ok(runningPlan?.action === "send" && runningPlan.sound === false, "진행 중 걸음은 같은 자리를 조용히 고친다(명세 04 의 2-4)");
     const noDevice = plan(on, notice, { email: "a@b.co" });
     assert.equal(noDevice.find((item) => item.channel.id === "mail")?.action, "send", "메일은 그대로");
     assert.equal(await on.send(notice, { webPush: [device] }).then((r) => r.status), "sent");
-    assert.match(read("lib/agent/remote/notices.ts"), /standardChannels\(\{ mail: landingEmailConfiguration\(\), webPush: webPushChannelServer\(\) \}\)/, "작업 알림이 이 길을 쓴다");
+    assert.match(read("lib/agent/remote/notices.ts"), /standardChannels\(\{ mail: landingEmailConfiguration\(\), webPush: webPushChannelServer\(\)(, iosPush: appPushChannelFromEnv\(\))? \}\)/, "작업 알림이 이 길을 쓴다(앱 푸시 길과 나란히)");
     assert.match(read("lib/agent/remote/notices.ts"), /\.\.\.\(await webPushTarget\(userId\)\)/, "받을 곳에 켜 둔 브라우저");
   });
 
@@ -172,7 +172,8 @@ async function main() {
   await rule("e) 서비스워커 — 다른 계정 버림 · 화면을 보고 있으면 안 띄움 · 같은 tag 의 옛 번호 버림 · 누르면 우리 주소만 · 요청 가로채기 없음", async () => {
     const source = read("public/push-sw.js");
     assert.ok(!/addEventListener\("fetch"/.test(source), "요청 가로채기 없음");
-    assert.ok(!/actions\s*:/.test(source), "알림 단추 없음");
+    assert.equal((source.match(/actions\s*:/g) ?? []).length, 1, "단추는 한 곳 — attention 일 때 [확인하기] 하나");
+    assert.match(source, /data\.attention === true \? \{ actions: \[\{ action: "open", title: "확인하기" \}\] \}/);
     const listeners: Record<string, (event: unknown) => void> = {};
     const shown: Array<{ title: string; options: { tag: string; data: { deeplink: string; stamp: number } } }> = [];
     const opened: string[] = [];
@@ -268,7 +269,7 @@ async function main() {
   });
   await rule("g) 권한을 묻는 때 — 처음 일을 맡긴 직후(서버 작업이 시작된 일 카드 아래) · 손님이 누른 뒤에만 · 앱 안 · 미지원 · 이미 물었으면 안 묻는다", () => {
     const cards = read("app/plan/talk/TalkCards.tsx");
-    assert.match(cards, /\{live && card\.runId && !card\.outcome \? <TalkPushAsk \/> : null\}/);
+    assert.match(cards, /\{live && card\.runId && !card\.outcome \? <><TalkPushAsk \/><TalkNoticeSync runId=\{card\.runId\} \/><\/> : null\}/);
     const ask = read("app/plan/talk/TalkPushAsk.tsx");
     assert.match(ask, /끝나거나 확인이 필요할 때 알려 드릴까요\?/);
     assert.match(ask, /<AgentChoiceCard /, "실측 선택지 카드 모양");

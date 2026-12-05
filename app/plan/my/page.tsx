@@ -7,6 +7,10 @@ import { usageSummary } from "../../../lib/prefs/usage";
 import { readTalkUsage } from "../../../lib/prefs/usage-server";
 import { talkPageGate } from "../../../lib/talk/server";
 import My, { MY_TITLE } from "./My";
+import type { MenuRow } from "../../../lib/prefs/settings-menu";
+import { connectionSettingsEnabled } from "../../../lib/agent/connection-settings";
+import { vaultActivityEnabled } from "../../../lib/agent/vault-activity-view";
+import { accountProtectionEnabled } from "../../../lib/account-protection";
 
 export const metadata: Metadata = { title: "내 설정 | 오늘창업" };
 export const dynamic = "force-dynamic";
@@ -26,5 +30,11 @@ export default async function MyPage() {
     // 금고를 읽지 못하면 목록을 지어내지 않는다(null → 이름 없이 '앱 · 서비스 연결' 카드만 보인다)
     listConnections(identity, { ...agentDeps, vault: agentVaultStore() }).then((result) => ("items" in result.body ? result.body.items.filter((item) => item.connected).map((item) => ({ id: item.id, name: item.name })) : null)).catch(() => null),
   ]);
-  return <My usage={usageSummary(usage, new Date())} connections={connections} email={identity.email} />;
+  // 운영자 + 새 스위치일 때만 생기는 줄(참고 앱 개인정보 · 보안 묶음의 권한 · 계정 보호 자리) — 손님에게 여는 것은 약관 검토 뒤
+  const operatorRows: MenuRow[] = gate.operator ? [
+    ...(connectionSettingsEnabled() ? [{ id: "connection-settings", label: "연결 권한 · 공유", icon: "plug" as const, href: "/plan/my/connection-settings" }] : []),
+    ...(vaultActivityEnabled() ? [{ id: "vault-activity", label: "금고 사용 기록", icon: "doc" as const, href: "/plan/my/activity" }] : []),
+    ...(accountProtectionEnabled() ? [{ id: "protection", label: "계정 보호", icon: "shield" as const, href: "/plan/my/protection" }] : []),
+  ] : [];
+  return <My usage={usageSummary(usage, new Date())} connections={connections} email={identity.email} operatorRows={operatorRows} />;
 }

@@ -107,7 +107,7 @@ const STEPS = [
     await wait(named("열기"), "서버 브라우저 카드의 [열기]", 120_000);
     await wait(containing("로그인해 주세요"), "카드 안내 한 줄", 10_000);
   }],
-  ["15", "넘겨받기 전체 화면", async () => { await tap(named("열기"), "[열기]"); await wait(named("대화로 돌아가기"), "넘겨받기 화면의 ← 대화로", 15_000); await sleep(2000); }],
+  ["15", "넘겨받기 전체 화면", async () => { await wait(named("나중에"), "알림 묻기 화면", 5_000).then(() => tap(named("나중에"), "알림 묻기 [나중에]"), () => {}); await tap(named("열기"), "[열기]"); await wait(named("대화로 돌아가기"), "넘겨받기 화면의 ← 대화로", 15_000); await sleep(2000); }],
   ["16", "넘겨받기에서 대화로", async () => { await tap(named("대화로 돌아가기"), "← 대화로"); await gone(named("대화로 돌아가기"), "넘겨받기 화면"); await wait(named("열기"), "서버 브라우저 카드(넘겨받기는 계속)", 15_000); }],
   ["17", "말풍선 길게 누르기 메뉴", async () => {
     await press(containing("주문 내역 확인해 줘"), "보낸 손님 말풍선");

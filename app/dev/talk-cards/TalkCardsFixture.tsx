@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AgentApprovalCard, type ApprovalView } from "../../../components/agent-approval-card";
 import { AgentBrowserCard } from "../../../components/agent-browser-card";
 import { AgentChoiceCard, type ChoiceView } from "../../../components/agent-choice-card";
 import { AgentIdentityCard } from "../../../components/agent-identity-card";
+import { AgentVaultLoginCard } from "../../../components/agent-vault-login-card";
 import { TalkPill } from "../../../components/talk-pill";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
+import { TalkRestCard } from "../../../components/talk-rest-cards";
+import { AppLockScreen } from "../../../components/app-lock-gate";
+import { REST_SAID, type RestCard } from "../../../lib/talk/cards-rest";
 import theme from "../../../components/workspace-theme.module.css";
 import { approvalSaid } from "../../../lib/agent/run/approval";
 import type { TalkCompare } from "../../../lib/talk/compare";
@@ -40,10 +44,22 @@ const COMPARE: TalkCompare = {
   ],
 };
 
+/* 대화 카드 나머지(lib/talk/cards-rest.ts) — 값은 lib/talk/cards-rest-values.json. 상태는 restStates 가 내는 셋(기다림 · 답함 · 대체됨)을 하나씩 */
+const LOGIN: RestCard = { kind: "login", id: "rl1", title: "the-internet 로그인", line: "로그인이 필요해요", site: "the-internet" };
+const OTP: RestCard = { kind: "otp", id: "ro1", title: "홈택스 인증 코드", line: "인증번호는 보통 1분 안에 도착해요", service: "홈택스" };
+const PAY: RestCard = { kind: "payment", id: "rp1", title: "결제 카드 등록", line: "카드 정보는 결제 화면에서 직접 넣어요. AI는 볼 수 없어요", planId: "p-preview" };
+const LINKS: RestCard = { kind: "connections", id: "rc1", title: "연결된 앱 및 서비스", line: "구글 캘린더 · 기기 캘린더 · 마이크로소프트 365", planId: "p-preview", apps: ["구글 캘린더", "기기 캘린더", "마이크로소프트 365"] };
+const SUGGEST: RestCard = { kind: "suggestions", id: "rs1", title: "끌리는 걸 하나 골라 보세요.", line: "", items: [{ emoji: "🧾", label: "이번 달 부가세 신고 준비하기" }, { emoji: "📦", label: "거래처 세 곳에 납품 일정 묻기" }, { emoji: "📣", label: "주말 할인 소식을 인스타그램에 올리기 — 사진은 지난주에 찍은 것으로" }, { emoji: "✨", label: "미니앱 새로 만들기" }] };
+const WAIT = { state: "waiting" } as const;
+
 /* /plan 화면과 같은 바깥 표식(app/plan/layout.tsx 의 plan-ui · 테마) — 없으면 globals.css 의 사이트 전역 단추 정규화(모서리 · 굵기 !important)가 카드 단추를 덮는다 */
 export default function TalkCardsFixture() {
   /* 만료 카드 [다시 열기]가 보낸 손님 말 — 대화의 send 대신 여기 붙인다(PR 검사가 세 번 눌러 하나인지 센다) */
   const [said, setSaid] = useState<string[]>([]);
+  /* 잠긴 앱 화면은 ?lock=1 일 때만(화면 전체를 덮는다) */
+  const [lock, setLock] = useState(false);
+  const [restSaid, setRestSaid] = useState<string[]>([]);
+  useEffect(() => { setLock(new URLSearchParams(window.location.search).get("lock") === "1"); }, []);
   return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light" data-talk-cards-preview><style>{"body:has([data-talk-cards-preview]) .support-chat-widget { display: none; }"}</style><TalkFrame title="대화 카드 확인" state="thread">
     <div className={styles.stage}><div className={styles.room}><div className={styles.thread} data-talk-thread>
       <div className={styles.lines}>
@@ -61,6 +77,11 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-card-fixture="browser-live"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} since={Date.now() - 65_000} onOpen={() => undefined} /></div>
         <div className={styles.turn} data-card-fixture="browser-expired"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} expired onReopen={() => setSaid((list) => [...list, BROWSER_REOPEN_SAID])} reopened={said.length > 0} /></div>
         {said.map((text, index) => <div key={index} className={styles.mine}><p className={styles.me} data-talk-message="user" data-reopen-said="">{text}</p></div>)}
+        {/* 12-10 · 12-13 · 12-1 금고형 로그인 카드 — 대체된 옛 카드 · 펼침(대기) · 접힘 · 답한 뒤. 시험 사이트 · 저장은 가짜(어디에도 보내지 않는다) */}
+        <div className={styles.turn} data-card-fixture="vault-login-superseded"><AgentVaultLoginCard site="the-internet.herokuapp.com" state="superseded" /></div>
+        <div className={styles.turn} data-card-fixture="vault-login-pending"><AgentVaultLoginCard site="the-internet.herokuapp.com" onSave={pending} /></div>
+        <div className={styles.turn} data-card-fixture="vault-login-folded"><AgentVaultLoginCard site="the-internet.herokuapp.com" defaultFolded onSave={pending} /></div>
+        <div className={styles.turn} data-card-fixture="vault-login-saved"><AgentVaultLoginCard site="the-internet.herokuapp.com" state="saved" /><p className={styles.ai}>로그인 정보를 확인했어요. 바로 로그인해 볼게요.</p></div>
         {/* 우리에게만 있는 카드 — 사업계획서 만들기(승인 카드 부품) · 결과물 · 본인확인 · 보기 칩 · 다시 들어왔을 때 줄 */}
         <div className={styles.turn} data-card-fixture="plan-confirm"><TalkCardView {...ours} card={{ kind: "confirm-plan", id: "c1", planId: "p-preview", title: "사업계획서", line: "지금까지 정한 내용으로 만들어요.", revision: 1 }} /></div>
         <div className={styles.turn} data-card-fixture="result"><TalkCardView {...ours} card={{ kind: "result", id: "r1", planId: "p-preview", what: "plan", title: "사업계획서", line: "만들어 둔 계획서가 있어요.", href: "/plan/document?planId=p-preview" }} /></div>
@@ -71,7 +92,20 @@ export default function TalkCardsFixture() {
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">생수 2L 12개 최저가 찾아 줘</p></div>
         <div className={styles.turn} data-compare-fixture=""><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={COMPARE} /></div>
           <p className={styles.ai}>가장 싼 건 가람 생수 무라벨 5,840원이에요.</p></div>
+        {/* 대화 카드 나머지 — 금고 로그인(대기 · 대체됨 · 답함) · 인증 코드 · 결제 카드 · 연결 · 제안(고르기 전 · 고른 뒤) · 중단됨 · 사진 없는 비교 줄 · 잠긴 앱 화면. 화면 규칙 ㉒ 이 잰다 */}
+        <div className={styles.turn} data-rest-fixture="login-superseded"><TalkRestCard card={{ ...LOGIN, id: "rl0" }} state={{ state: "superseded" }} onSay={none} /></div>
+        <div className={styles.turn} data-rest-fixture="login-waiting"><TalkRestCard card={LOGIN} state={WAIT} onSay={(text) => setRestSaid((list) => [...list, text])} /></div>
+        {restSaid.map((text, index) => <div key={index} className={styles.mine}><p className={styles.me} data-talk-message="user" data-rest-said="">{text}</p></div>)}
+        <div className={styles.turn} data-rest-fixture="login-answered"><TalkRestCard card={{ ...LOGIN, id: "rl2" }} state={{ state: "answered", said: REST_SAID.login }} onSay={none} /><p className={styles.ai}>로그인 화면을 넘겨 드릴게요.</p></div>
+        <div className={styles.turn} data-rest-fixture="otp-waiting"><TalkRestCard card={OTP} state={WAIT} onSay={none} /></div>
+        <div className={styles.turn} data-rest-fixture="payment-waiting"><TalkRestCard card={PAY} state={WAIT} onSay={none} /></div>
+        <div className={styles.turn} data-rest-fixture="connections"><TalkRestCard card={LINKS} state={WAIT} onSay={none} /></div>
+        <div className={styles.turn} data-rest-fixture="suggestions-waiting"><TalkRestCard card={SUGGEST} state={WAIT} onSay={(text) => setRestSaid((list) => [...list, text])} /></div>
+        <div className={styles.turn} data-rest-fixture="suggestions-answered"><TalkRestCard card={{ ...SUGGEST, id: "rs2" }} state={{ state: "answered", said: "거래처 세 곳에 납품 일정 묻기" }} onSay={none} /></div>
+        <div className={styles.turn} data-rest-fixture="interrupted"><p className={styles.ai}>지난달 매출을 정리하면, 카드 매출이</p></div>
+        <div className={styles.turn} data-rest-fixture="compare-nophoto"><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={{ ...COMPARE, rows: [], items: COMPARE.items.map(({ image: _image, ...item }) => item) }} /></div></div>
       </div>
     </div></div></div>
+    {lock && <div data-rest-fixture="app-lock"><AppLockScreen why="" onUnlock={none} /></div>}
   </TalkFrame></div>;
 }

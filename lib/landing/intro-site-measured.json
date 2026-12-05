@@ -1,0 +1,617 @@
+{
+  "_source": "참고 앱 소개 사이트 실측(저장소 밖: 외장하드 2026-12-04 명세 폴더 11 문서 + 같은 날 추가 실측 measure4~8 — 375 아이폰 표시 · 1440). m = 휴대폰(375), w = 넓은 화면(1440). 값은 잰 그대로, 글 · 그림 · 이름은 옮기지 않는다.",
+  "wideFrom": 701,
+  "topbar": {
+    "height": {
+      "m": 68,
+      "w": 77
+    },
+    "padding": {
+      "m": "0 10px 0 16px"
+    },
+    "contentInset": {
+      "w": 224
+    },
+    "logoHeight": {
+      "m": 28,
+      "w": 35
+    },
+    "bgLight": "rgba(255, 255, 255, 0.78)",
+    "bgDark": "rgba(0, 0, 0, 0.62)",
+    "blur": "14.6px",
+    "transition": "background-color .24s, color .24s, transform .32s cubic-bezier(.32, .72, 0, 1)",
+    "blurIn": "0.8s cubic-bezier(.25, .46, .45, .94)",
+    "nav": {
+      "fontSize": 18,
+      "fontWeight": 510,
+      "letterSpacing": "-0.36px",
+      "gap": 23,
+      "endGap": 5
+    },
+    "pill": {
+      "m": {
+        "height": 40,
+        "fontSize": 15,
+        "padX": 14,
+        "letterSpacing": "-0.3px"
+      },
+      "w": {
+        "height": 48,
+        "fontSize": 17,
+        "padX": 18,
+        "letterSpacing": "-0.34px"
+      },
+      "fontWeight": 510,
+      "radius": 90,
+      "margin": {
+        "w": "0 3px"
+      }
+    },
+    "gap": {
+      "m": 10
+    },
+    "chip": {
+      "height": 26,
+      "fontSize": {
+        "m": 16,
+        "w": 18
+      },
+      "fontWeight": 500,
+      "opacity": 0.6,
+      "chevronBox": 26,
+      "chevron": 18
+    },
+    "langMenu": {
+      "width": 168,
+      "radius": 18,
+      "padding": 8,
+      "offset": 12,
+      "shadow": "0 1px 24px rgba(0, 0, 0, .12)",
+      "item": {
+        "width": 152,
+        "height": 40,
+        "radius": 12,
+        "padX": 12,
+        "fontSize": 16,
+        "codeWeight": 590,
+        "nameOpacity": 0.6
+      }
+    },
+    "menuButton": 40,
+    "menuIcon": {
+      "width": 18,
+      "height": 8,
+      "line": 1.8,
+      "lineGap": 6.2,
+      "openTop": 3.1,
+      "transition": "transform .2s, top .2s"
+    },
+    "menuPanel": {
+      "padding": "4px 24px 20px",
+      "shadow": "0 18px 32px rgba(0, 0, 0, .1)",
+      "transition": "opacity .16s, transform .16s, visibility 0s linear .16s",
+      "link": {
+        "fontSize": 22,
+        "fontWeight": 590,
+        "lineHeight": 26.4,
+        "letterSpacing": "-0.44px",
+        "height": 56
+      },
+      "closed": "translateY(-8px)",
+      "line": "1px solid rgba(0, 0, 0, .08)"
+    },
+    "column": {
+      "w": 993
+    },
+    "menuOpenBg": "#fff"
+  },
+  "hero": {
+    "inset": {
+      "m": 12,
+      "w": 23
+    },
+    "round": {
+      "m": 40,
+      "w": 81
+    },
+    "shorter": {
+      "m": 16,
+      "w": 32
+    },
+    "textTop": {
+      "m": "30%",
+      "w": "34.9%"
+    },
+    "textWidth": {
+      "m": "calc(100% - 48px)",
+      "w": 560
+    },
+    "title": {
+      "fontSize": {
+        "m": 36,
+        "w": 56
+      },
+      "fontWeight": 590,
+      "lineHeight": 1.3,
+      "letterSpacing": "-0.03em"
+    },
+    "subtitle": {
+      "fontSize": {
+        "m": 18,
+        "w": 24
+      },
+      "fontWeight": 590,
+      "lineHeight": 1.2,
+      "letterSpacing": "-0.01em",
+      "gap": {
+        "m": 9,
+        "w": 13
+      }
+    },
+    "chevron": {
+      "size": 29,
+      "icon": 21,
+      "bottom": {
+        "m": 16,
+        "w": 24
+      }
+    }
+  },
+  "white": {
+    "round": {
+      "m": 32,
+      "w": 60
+    },
+    "shadow": "0 26px 57px rgba(0, 0, 0, .13), 0 105px 105px rgba(0, 0, 0, .12), 0 235px 141px rgba(0, 0, 0, .07), 0 418px 167px rgba(0, 0, 0, .02)"
+  },
+  "backdrop": {
+    "videoInset": -60,
+    "blur": "25px",
+    "dim": "rgba(0, 0, 0, 0.6)",
+    "researchBg": "#1a1a1c",
+    "fadeFrom": 0.7,
+    "fadeSpan": 0.45
+  },
+  "intro": {
+    "padding": {
+      "m": "96px 0 88px",
+      "w": "143px 0 132px"
+    },
+    "eyebrow": {
+      "fontSize": {
+        "m": 16,
+        "w": 18
+      },
+      "fontWeight": 590,
+      "lineHeight": 1.4
+    },
+    "title": {
+      "fontSize": {
+        "m": 28,
+        "w": 44
+      },
+      "fontWeight": 590,
+      "lineHeight": 1.4,
+      "letterSpacing": "-0.01em",
+      "gap": {
+        "m": 12,
+        "w": 23
+      },
+      "padX": {
+        "m": 24
+      }
+    },
+    "store": {
+      "m": {
+        "height": 48,
+        "radius": 14,
+        "fontSize": 16,
+        "padX": 14,
+        "gap": 12,
+        "top": 24
+      },
+      "w": {
+        "height": 53,
+        "radius": 16,
+        "fontSize": 18,
+        "padX": 16,
+        "gap": 20,
+        "top": 28
+      },
+      "bg": "#f7f7f7",
+      "fontWeight": 590,
+      "iconGap": 10,
+      "iconBox": 24,
+      "icon": {
+        "m": 20,
+        "w": 22
+      },
+      "bottom": 20,
+      "padX": {
+        "m": 24
+      },
+      "letterSpacing": "-0.18px"
+    },
+    "stage": {
+      "top": 20,
+      "padY": {
+        "m": 15,
+        "w": 11
+      }
+    },
+    "phone": {
+      "width": {
+        "m": 212,
+        "w": 284
+      },
+      "radius": {
+        "m": 27.4,
+        "w": 36.76
+      },
+      "border": "2px solid rgba(183, 183, 183, .15)",
+      "shadow": "0 3.877px 45.849px rgba(0, 0, 0, .12), 0 28.11px 11.632px rgba(0, 0, 0, .01), 0 15.509px 9.693px rgba(0, 0, 0, .03), 0 6.785px 6.785px rgba(0, 0, 0, .05), 0 1.939px 3.877px rgba(0, 0, 0, .06)"
+    },
+    "pills": {
+      "viewportTop": {
+        "m": 8,
+        "w": 11
+      },
+      "viewportPad": "8px 0 28px",
+      "viewportWidth": {
+        "w": "50%"
+      },
+      "gap": {
+        "m": 10,
+        "w": 16
+      },
+      "pad": {
+        "m": "10px 14px",
+        "w": "12px 16px"
+      },
+      "fontSize": {
+        "m": 16,
+        "w": 18
+      },
+      "fontWeight": 590,
+      "radius": 90,
+      "filter": "drop-shadow(0 2px 2px rgba(0, 0, 0, .03)) drop-shadow(0 7px 3.5px rgba(0, 0, 0, .03)) drop-shadow(0 16px 4.5px rgba(0, 0, 0, .02)) drop-shadow(0 28px 5.5px rgba(0, 0, 0, .01))",
+      "mask": "linear-gradient(90deg, transparent 0, #000 16%, #000 84%, transparent 100%)",
+      "glide": ".56s cubic-bezier(.32, .72, 0, 1)",
+      "swap": ".3s"
+    }
+  },
+  "research": {
+    "eyebrow": {
+      "fontSize": {
+        "m": 18,
+        "w": 24
+      },
+      "fontWeight": 590,
+      "lineHeight": 1.2
+    },
+    "title": {
+      "fontSize": {
+        "m": 24,
+        "w": 32
+      },
+      "fontWeight": 590,
+      "lineHeight": 1.4
+    },
+    "more": {
+      "fontSize": {
+        "m": 18,
+        "w": 22
+      },
+      "fontWeight": 590,
+      "lineHeight": 1.4,
+      "icon": 18
+    },
+    "credit": {
+      "fontSize": {
+        "m": 13,
+        "w": 14
+      },
+      "lineHeight": 1.4
+    },
+    "card": {
+      "m": [
+        357,
+        451
+      ],
+      "w": [
+        500,
+        631
+      ]
+    },
+    "textTop": {
+      "m": 96,
+      "w": 156
+    },
+    "textWidth": {
+      "w": 405
+    },
+    "gaps": {
+      "title": {
+        "m": 10,
+        "w": 15
+      },
+      "more": {
+        "m": 16,
+        "w": 26
+      },
+      "credit": {
+        "m": -16,
+        "w": 91
+      },
+      "moreIcon": 11
+    },
+    "padTop": {
+      "w": 100
+    },
+    "box": {
+      "m": [
+        375,
+        450.7
+      ],
+      "w": [
+        525,
+        631
+      ],
+      "shift": {
+        "m": -8,
+        "w": -24
+      },
+      "textGap": {
+        "w": 55
+      }
+    }
+  },
+  "security": {
+    "padding": {
+      "m": "96px 0 72px",
+      "w": "159px 0 96px"
+    },
+    "fade": {
+      "m": 96,
+      "w": 159
+    },
+    "icon": {
+      "m": [
+        35,
+        40
+      ],
+      "w": [
+        45.5,
+        52
+      ]
+    },
+    "title": {
+      "fontSize": {
+        "m": 28,
+        "w": 44
+      },
+      "fontWeight": 590,
+      "lineHeight": 1.4
+    },
+    "lead": {
+      "fontSize": {
+        "m": 16,
+        "w": 20
+      },
+      "fontWeight": 510,
+      "lineHeight": 1.4
+    },
+    "pill": {
+      "m": {
+        "fontSize": 15,
+        "pad": "10px 14px"
+      },
+      "w": {
+        "fontSize": 17,
+        "pad": "12px 17px"
+      },
+      "radius": 90,
+      "border": "1px solid #fff",
+      "gap": {
+        "m": 8,
+        "w": 12
+      },
+      "iconGap": 4,
+      "icon": 16
+    },
+    "tile": {
+      "m": {
+        "radius": 28,
+        "pad": "20px 20px 24px",
+        "visual": 200
+      },
+      "w": {
+        "radius": 32,
+        "pad": "24px 24px 32px",
+        "visual": 254,
+        "width": 311
+      },
+      "bg": "#1d1d1f",
+      "gap": {
+        "m": 16,
+        "w": 24
+      },
+      "inner": 14,
+      "visualRadius": 24,
+      "image": 183,
+      "imageTop": 36,
+      "label": {
+        "fontSize": 14,
+        "fontWeight": 590,
+        "lineHeight": 1.25,
+        "opacity": 0.3
+      },
+      "title": {
+        "fontSize": 20,
+        "fontWeight": 590,
+        "lineHeight": 1.25
+      },
+      "arrow": {
+        "box": 28,
+        "icon": 24,
+        "opacity": 0.5
+      }
+    },
+    "faq": {
+      "title": {
+        "fontSize": {
+          "m": 28,
+          "w": 44
+        },
+        "lineHeight": 1.2,
+        "letterSpacing": "-0.02em"
+      },
+      "all": {
+        "fontSize": {
+          "m": 15,
+          "w": 18
+        },
+        "fontWeight": 510
+      },
+      "question": {
+        "fontSize": {
+          "m": 17,
+          "w": 20
+        },
+        "fontWeight": 590,
+        "lineHeight": 1.4,
+        "padY": {
+          "m": 20,
+          "w": 24
+        }
+      },
+      "answer": {
+        "fontSize": {
+          "m": 15,
+          "w": 17
+        },
+        "lineHeight": 1.6,
+        "color": "rgba(255, 255, 255, .7)"
+      },
+      "link": {
+        "fontSize": 15,
+        "fontWeight": 590,
+        "pad": {
+          "m": "14px 0 24px",
+          "w": "18px 0 28px"
+        },
+        "gap": {
+          "m": "8px 16px",
+          "w": "8px 20px"
+        }
+      },
+      "line": "1px solid rgba(255, 255, 255, .12)",
+      "chevron": "#8e8e93",
+      "open": ".32s cubic-bezier(.32, .72, 0, 1)",
+      "turn": ".26s cubic-bezier(.32, .72, 0, 1)",
+      "headerGap": {
+        "m": 16,
+        "w": 28
+      },
+      "answerWidth": {
+        "w": 760
+      }
+    },
+    "shield": {
+      "m": 56,
+      "w": 72
+    },
+    "gaps": {
+      "title": {
+        "m": 24,
+        "w": 36
+      },
+      "lead": {
+        "m": 16,
+        "w": 32
+      },
+      "links": {
+        "m": 28,
+        "w": 36
+      },
+      "tiles": {
+        "m": 48,
+        "w": 68
+      },
+      "faq": {
+        "m": 72,
+        "w": 112
+      }
+    }
+  },
+  "bottom": {
+    "bg": "#fafafa",
+    "reveal": {
+      "m": 504,
+      "w": 590
+    },
+    "footerHeight": {
+      "m": 544,
+      "w": 644
+    },
+    "title": {
+      "fontSize": {
+        "m": 28,
+        "w": 44
+      },
+      "fontWeight": 590,
+      "lineHeight": 1.4,
+      "top": {
+        "m": 88,
+        "w": 176
+      }
+    },
+    "pill": {
+      "m": {
+        "height": 44,
+        "fontSize": 16,
+        "padX": 16,
+        "top": 24
+      },
+      "w": {
+        "height": 48,
+        "fontSize": 17,
+        "padX": 18,
+        "top": 34
+      }
+    },
+    "row": {
+      "bottom": {
+        "m": 179.5,
+        "w": 154
+      },
+      "side": {
+        "m": 24
+      },
+      "logo": {
+        "m": 37,
+        "w": 40
+      },
+      "copyright": {
+        "fontSize": {
+          "m": 13,
+          "w": 14
+        },
+        "lineHeight": 1.5
+      },
+      "links": {
+        "fontSize": {
+          "m": 13,
+          "w": 14
+        },
+        "lineHeight": 1.5,
+        "colGap": {
+          "m": 21,
+          "w": 32
+        },
+        "rowGap": 6,
+        "top": 9
+      }
+    }
+  }
+}

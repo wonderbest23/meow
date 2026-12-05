@@ -146,7 +146,7 @@ for (const task of ready) {
   assert.match(page, /notFound\(\)/, "문이 닫혀 있으면 404");
   assert.ok(existsSync(new URL("../app/plan/explore/loading.tsx", import.meta.url)), "로딩 모양이 있다");
   const shell = read("components/talk-side-screen.tsx");
-  assert.match(shell, /import \{ TalkFrame \} from "..\/app\/plan\/talk\/TalkFrame"/, "기존 채팅과 같은 화면 틀(TalkFrame)을 그대로 쓴다");
+  assert.match(shell, /import \{ TalkFrame(, type TalkHeadAction)? \} from "..\/app\/plan\/talk\/TalkFrame"/, "기존 채팅과 같은 화면 틀(TalkFrame)을 그대로 쓴다(머리줄 오른쪽 원 타입만 같이)");
   const css = read("components/talk-side-screen.module.css") + read("app/plan/explore/explore.module.css");
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "색은 토큰(--app-*)만 쓴다");
   // 경쟁 제품의 이름 · 문구를 가져오지 않는다

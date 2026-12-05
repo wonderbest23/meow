@@ -1,37 +1,59 @@
 /*
- * AI 국외 이전 동의 카드 — 휴대폰은 아래에서 올라오는 시트, 넓으면 가운데 카드. 화면 틀 밖(body 바로 아래)에 붙어 --app-* 값이 없을 수 있어 기본값을 같이 적는다.
- * 375px 에서 옆으로 넘치지 않는다(긴 업체 이름 · 항목도 줄을 바꾼다) — scripts/ui-rules.mjs 'AI 동의 카드' 장면이 본다.
+ * AI 국외 이전 동의 시트(첫 대화 전) — 참고 앱에 이 시트는 없다. 가장 가까운 실측 부품 그대로(14 문서 X-09, 값 표 lib/talk/measured-values-2.json consentSheet):
+ *   틀 · 머리 = 둘러보기 상세 시트(명세 10 §2-4 + 원본 캡처 값 — app/plan/explore/explore.module.css 머리 주석)
+ *     위 모서리 32 · 손잡이 28×6 #E5E5E5 위 7 · 막 30% 검정 · 그림자 없음 · 좌우 16 · 제목 21 굵게(위 16) · 설명 14 #7F7F7F(위 16, 줄 1.31)
+ *     구분선 #F2F2F2(위 18) · 번호 단계(번호 원 20 #F2F2F2 → 글 11 · 글 16 줄 21 · 사이 8) · 아래 단추 위 26 · 아래 20 · 검정 알약 48
+ *   받는 곳 · 보내는 것 · 쓰는 곳 · 보관 = 승인 카드 이름–값(09 §5-1: 이름 15 #7F7F7F · 값 16 #000 · 이름 → 값 2 · 쌍 사이 10)
+ *   [동의하지 않음] [동의하고 시작] = 승인 카드 단추 줄(09 §5-1: 반반 · 사이 8 · 44 알약 · 17, 왼 거절 #F4F4F4/#DB1A1D 보통 · 오른 실행 #000/#FFF 굵게)
+ *   '자세히 보기' = 밑줄 링크 #7B7B7B(10 §2-7-2 — app/plan/my/my.module.css .levelLink)
+ * 화면 틀 밖(body 바로 아래)에 붙어 --ui-* 토큰이 없다 — 실측 색을 그대로 적는다(어두운 화면은 실측 대기: 지금처럼 밝은 시트).
+ * 실측 대기: 올라오는 움직임 · 받는 곳 아래 '언제' 줄 · 작업 서버 줄 위 간격(설명 글 모양 · 쌍 사이 10 을 씀) · [확인] 글 굵기(둘러보기 시트 [시작]과 같은 600).
+ * 375px 에서 옆으로 넘치지 않는다(긴 업체 이름 · 항목도 줄을 바꾼다) — scripts/ui-rules.mjs 'AI 동의 카드' 장면 · scripts/ui-rules-measured-values-2.mjs 가 본다.
  */
-.sheet { box-sizing: border-box; width: min(440px, 100%); max-width: 100%; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: var(--app-surface, #fff); color: var(--app-text, #191f28); box-shadow: 0 -8px 40px rgb(0 0 0 / .18); overflow: auto; overscroll-behavior: contain; }
-.sheet::backdrop { background: rgb(0 0 0 / .45); }
+.sheet { box-sizing: border-box; width: min(440px, 100%); max-width: 100%; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 32px 32px 0 0; background: #ffffff; color: #000000; box-shadow: none; overflow: auto; overscroll-behavior: contain; }
+.sheet::backdrop { background: rgb(0 0 0 / 0.3); }
 .sheet[open] { animation: ai-consent-up .2s ease-out; }
-@media (min-width: 520px) { .sheet { margin: auto; border-radius: 16px; width: min(440px, calc(100% - 48px)); } }
 
-.body { display: grid; gap: 10px; min-width: 0; padding: 22px 20px calc(16px + env(safe-area-inset-bottom, 0px)); }
-.title { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.4; word-break: keep-all; }
-.lead { margin: -4px 0 0; color: var(--app-muted, #4e5968); font-size: .875rem; line-height: 1.5; word-break: keep-all; }
+.body { display: grid; min-width: 0; padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+.handle { justify-self: center; width: 28px; height: 6px; margin-top: 7px; border-radius: 999px; background: #e5e5e5; }
+.title { margin: 16px 0 0; color: #000000; font-size: 21px; font-weight: 700; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.lead { margin: 16px 0 0; color: #7f7f7f; font-size: 14px; line-height: 1.31; word-break: keep-all; overflow-wrap: anywhere; }
+.rule { width: 100%; height: 1px; margin: 18px 0 0; border: 0; background: #f2f2f2; }
 
-.rows { display: grid; gap: 0; min-width: 0; margin: 0; padding: 2px 14px; border: 1px solid var(--app-line, #e5e8eb); border-radius: 12px; }
-.rows > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; min-width: 0; padding: 9px 0; }
-.rows > div + div { border-top: 1px solid var(--app-line, #e5e8eb); }
-.rows dt { color: var(--app-muted, #4e5968); font-size: .8125rem; font-weight: 600; line-height: 1.55; }
-.rows dd { min-width: 0; margin: 0; color: var(--app-text, #191f28); font-size: .875rem; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
+.rows { display: grid; gap: 10px; min-width: 0; margin: 20px 0 0; }
+.rows > div { display: grid; gap: 2px; min-width: 0; }
+.rows dt { color: #7f7f7f; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.rows dd { min-width: 0; margin: 0; color: #000000; font-size: 16px; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
 
-.vendors { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.vendors b { font-weight: 650; }
-.when { display: block; color: var(--app-muted, #4e5968); font-size: .8125rem; }
-.small { margin: 0; color: var(--app-muted, #4e5968); font-size: .8125rem; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
-.more { justify-self: start; color: var(--app-primary, #1b64da); font-size: .875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.failed { margin: 0; color: var(--app-danger, #d22030); font-size: .8125rem; line-height: 1.5; }
-.list { margin: 0; padding: 12px 14px 12px 32px; border-radius: 10px; background: var(--app-raised, #f2f4f6); font-size: .90625rem; line-height: 1.6; word-break: keep-all; }
-.list li + li { margin-top: 2px; }
+.vendors { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.vendors b { font-weight: inherit; }
+.when { display: block; color: #7f7f7f; font-size: 14px; line-height: 1.31; }
+.small { margin: 10px 0 0; color: #7f7f7f; font-size: 14px; line-height: 1.31; word-break: keep-all; overflow-wrap: anywhere; }
+.more { justify-self: start; margin-top: 10px; color: #7b7b7b; font-size: 14px; line-height: 19px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.failed { margin: 10px 0 0; color: #db1a1d; font-size: 14px; line-height: 1.31; }
 
-.actions { display: grid; gap: 8px; margin-top: 4px; }
-.primary, .secondary { min-height: 48px; padding: 0 16px; border-radius: 12px; font: inherit; font-size: 1rem; font-weight: 650; cursor: pointer; }
-.primary { border: 0; background: linear-gradient(135deg, #3182f6, #1b64da); color: #fff; }
-.secondary { border: 1px solid var(--app-line, #e5e8eb); background: var(--app-surface, #fff); color: var(--app-text, #191f28); }
-.primary:disabled, .secondary:disabled { opacity: .6; cursor: default; }
-.primary:focus-visible, .secondary:focus-visible, .more:focus-visible { outline: 2px solid #1b64da; outline-offset: 2px; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin-top: 26px; }
+.actions button { position: relative; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 999px; font-family: inherit; font-size: 17px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+/* 누르는 자리는 48 — 알약(44) 위아래로 2씩(승인 카드와 같다) */
+.actions button::after { content: ""; position: absolute; inset: -2px 0; }
+.actions .no { background: #f4f4f4; color: #db1a1d; font-weight: 400; }
+.actions .yes { background: #000000; color: #ffffff; font-weight: 700; }
+.actions button:disabled { cursor: default; }
+
+/* '아니요' 뒤 — AI 없이 할 수 있는 것 = 번호 단계 + 아래 검정 알약 48 */
+.steps { display: grid; gap: 8px; margin: 20px 0 0; padding: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 11px; align-items: start; color: #000000; font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
+.stepNo { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-top: 0.5px; border-radius: 50%; background: #f2f2f2; color: #000000; font-size: 12px; line-height: 1; }
+.single { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; margin-top: 26px; border: 0; border-radius: 999px; background: #000000; color: #ffffff; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1; cursor: pointer; }
+
+/* 시트는 body 바로 아래(.plan-ui 밖)라 사이트 전역 단추 규칙(app/globals.css 'button:not(.brand)…:not(.plan-ui *)' — 모서리 12 · 굵기 700, !important)이 덮는다.
+   그보다 센 선택자 + 같은 !important 로 실측 값을 되돌린다(떠 있는 상담 단추와 같은 방법) */
+.sheet.sheet .actions :is(.no, .yes), .sheet.sheet .body .single { border-radius: 999px !important; }
+.sheet.sheet .actions .no { font-weight: 400 !important; }
+.sheet.sheet .actions .yes { font-weight: 700 !important; }
+.sheet.sheet .body .single { font-weight: 600 !important; }
+
+.actions button:focus-visible, .single:focus-visible, .more:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 
 @keyframes ai-consent-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }

@@ -5,6 +5,7 @@ import { accountLinkError } from "../../../../lib/plan-builder/account-linking";
 import { isSameOriginRequest } from "../../../../lib/http/same-origin";
 import { authErrorMessage } from "../../../../lib/auth-error-message";
 import { guestIntakeOpen } from "../../../../lib/plan-builder/intake-login";
+import { SECOND_FACTOR_PATH } from "../../../../lib/account-protection";
 
 function privateJson(body: unknown, init?: ResponseInit) {
   const response = NextResponse.json(body, init);
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
       return privateJson({ error: { code: "EMAIL_NOT_CONFIRMED", message: "확인 메일의 링크로 이메일을 인증해 주세요." } }, { status: 403 });
     }
     await claimGuestProjects(result.data.user.id, previousGuestHash);
-    await setAccountSession(result.data.session);
+    if ((await setAccountSession(result.data.session)) === "second_factor") return privateJson({ authenticated: false, secondFactor: true, next: SECOND_FACTOR_PATH });
     return privateJson({ authenticated: true, email: result.data.user.email ?? null });
   } catch (error) {
     const linking = accountLinkError(error);

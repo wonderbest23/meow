@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import { entryDecision } from "../../../lib/entry/gate";
+import { entryStoreServer } from "../../../lib/entry/server";
+import { addTurn, playStatsEnabled, updateStats } from "../../../lib/play/stats";
+import { playStoreServer } from "../../../lib/play/server";
 import { crossSiteBlocked } from "../../../lib/agent/remote/server";
 import { readBoundedJson } from "../../../lib/http/bounded-json";
 import { enforceRateLimit } from "../../../lib/rate-limit";
@@ -22,6 +26,7 @@ import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
 import { talkMemoryTools } from "../../../lib/talk/memory";
+import { connectionSettingsEnabled } from "../../../lib/agent/connection-settings";
 import { talkMemoryServer } from "../../../lib/talk/memory-server";
 import { talkPhone } from "../../../lib/talk/calls-server";
 import { scheduleToolDeps } from "../../../lib/schedule/server";
@@ -29,6 +34,9 @@ import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
 import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
 import { planOfferState, planOptionalResume, planOptionalRules, planOptionalTools, talkPlanOptional } from "../../../lib/talk/plan-optional";
+import { talkModelRetryEnabled } from "../../../lib/talk/stream-events";
+import { keepTurnAlive, talkFinishOnServerEnabled, TALK_FINISH_HEADER } from "../../../lib/talk/finish-turn";
+import { restCardsOn } from "../../../lib/talk/cards-rest";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -49,11 +57,17 @@ export async function POST(request: Request) {
   if (limited) return limited;
   // 사진 · 파일을 실은 말까지 받는다(첨부 모두 6MB — lib/talk/attach.ts)
   const body = await readBoundedJson(request, TALK_BODY_BYTES).catch(() => null);
-  const admitted = await admitTalkTurn(await talkIdentity(), body, talkAdmissionDeps);
+  const who = await talkIdentity();
+  // 입장 제한(ENTRY_GATE_ENABLED · 운영자는 통과 — lib/entry/gate.ts): 초대 코드 · 혼잡. 하루 말 수를 세기 전에 본다
+  const entry = who ? await entryDecision({ userId: who.userId, operator: agentDeps.isOperator(who.email), now: new Date() }, entryStoreServer()) : { ok: true as const };
+  if (!entry.ok) return NextResponse.json({ error: { code: entry.code, message: entry.message } }, { status: 403, headers: { ...NO_STORE, ...(entry.retryAfterS ? { "Retry-After": String(entry.retryAfterS) } : {}) } });
+  const admitted = await admitTalkTurn(who, body, talkAdmissionDeps);
   if (!admitted.ok) return NextResponse.json({ error: { code: admitted.code, message: admitted.message } }, { status: admitted.status, headers: NO_STORE });
   const config = talkModelConfig();
   if (!config) return NextResponse.json({ error: { code: "TALK_NOT_READY", message: TALK_MESSAGES.closed } }, { status: 503, headers: NO_STORE });
   const { identity, request: turn } = admitted;
+  // 놀이 요소(PLAY_STATS_ENABLED · 운영자 — lib/play/stats.ts): 대화 한 차례 XP · 오늘 말 수. 기다리지 않는다(실패해도 대화는 그대로)
+  if (playStatsEnabled() && agentDeps.isOperator(identity.email)) void updateStats(playStoreServer(), identity.ownerHash, new Date(), (stats) => addTurn(stats, new Date())).catch(() => undefined);
   // '어디까지 알아서 할까요' — 쿠키는 요청 안에서 미리 읽어 둔다(답을 흘려보내는 중에는 읽지 않는다). AI 의 도구 입력으로는 바뀌지 않는다
   const autonomy = await agentDeps.readAutonomy?.(identity.ownerHash).catch(() => null) ?? null;
   const startDeps = { ...agentDeps, readAutonomy: async () => autonomy };
@@ -76,9 +90,10 @@ export async function POST(request: Request) {
   // 서버 기록 — 같은 말 번호면 한 줄. 시작 기록은 AI 를 기다리게 하지 않고, 끝 기록은 답을 닫기 전에 적는다
   const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message || filesLine(fileMetaOf(turn.attachments ?? [])));
   const encoder = new TextEncoder(), abort = new AbortController();
-  request.signal.addEventListener("abort", () => abort.abort(), { once: true });
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
+  // 서버가 끝까지(명세 10 §12-5) — 스위치 + 서버 기록이 있으면 손님 연결이 끊겨도 AI 차례를 멈추지 않고 기록을 끝까지 적는다(lib/talk/finish-turn.ts)
+  const finishOnServer = talkFinishOnServerEnabled() && Boolean(recorder);
+  request.signal.addEventListener("abort", () => { if (!finishOnServer) abort.abort(); }, { once: true });
+  const turnWork = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
       let closed = false;
       // 손님에게 보인 글 · 카드 — 하나도 없이 실패한 차례 · 우리 쪽 오류로 끊긴 차례는 하루 횟수에서 뺀다(lib/talk/limits.ts)
       const shown = { text: 0, cards: 0 };
@@ -124,6 +139,10 @@ export async function POST(request: Request) {
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
           // 예약 초안(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만. 확정은 손님 단추(/api/talk/actions)뿐(lib/schedule/tool.ts)
           schedule: scheduleToolDeps(identity, agentDeps.isOperator(identity.email), { planId: () => context.planId, autonomy: autonomy ? normalizeAutonomy(autonomy) : null }),
+          // 설정 여는 카드(open_settings) — 운영자 + 스위치일 때만. AI 는 금고 · 권한 · 공개 범위를 바꾸지 못한다(lib/talk/settings-tool.ts)
+          settingsCards: agentDeps.isOperator(identity.email) && connectionSettingsEnabled(),
+          // 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만(lib/talk/cards-rest.ts)
+          restCards: restCardsOn(agentDeps.isOperator(identity.email)),
         };
         // 기억(TALK_MEMORY_ENABLED + 운영자만, lib/talk/memory.ts) — 켜져 있으면 기억 도구를 더하고 상태 블록 끝에 기억 칸(자료일 뿐 지시가 아니다)을 싣는다. 지침은 기억 내용과 상관없이 같다
         const memory = talkMemoryServer({ operator: agentDeps.isOperator(identity.email) });
@@ -140,23 +159,31 @@ export async function POST(request: Request) {
         // 이번 말에 붙인 사진 · 파일 — 그 차례 AI 에게만(어디에도 남기지 않는다)
         const attachments = !report && turn.attachments?.length ? await attachmentBlocks(turn.attachments) : undefined;
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(attachments ? { attachments } : {}) },
-          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : {}) }), tools: report ? [] : turnTools, context, maxSteps: report ? 1 : talkMaxSteps() });
+          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : {}) }), tools: report ? [] : turnTools, context, maxSteps: report ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled() });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
       } catch {
         cut = true;
         emit({ type: "error", code: "failed", message: TALK_MESSAGES.failed });
+        // 글이 나오다 끊겼다(명세 02 §2-1 system chat_response_interrupted)
+        if (shown.text) emit({ type: "system", event: "chat_response_interrupted" });
         emit({ type: "done", reason: "failed", steps: 0 });
         if (turnWasCut({ reason: "failed" }, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
       }
       await recorder?.finish(cut || abort.signal.aborted).catch(() => undefined);
       closed = true;
       try { controller.close(); } catch { /* 이미 닫힘 */ }
+  };
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const work = turnWork(controller);
+      if (finishOnServer) void keepTurnAlive(work);
+      return work;
     },
-    cancel() { abort.abort(); },
+    cancel() { if (!finishOnServer) abort.abort(); },
   });
-  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE, "X-Accel-Buffering": "no" } });
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE, "X-Accel-Buffering": "no", ...(finishOnServer ? { [TALK_FINISH_HEADER]: "1" } : {}) } });
 }
 
 /*

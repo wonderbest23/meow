@@ -1,0 +1,9 @@
+{
+  "note": "시험 전용 열쇠(비밀 아님) \u2014 안드로이드(BouncyCastle) HPKE 로 봉인한 허락을 작업 서버 코드가 여는지",
+  "ct": "27+u3h0EBbTAmYG+YiG9w3BNUNvx/7S9IAqgop/DyHvi0O4cXTEmAYJmBOUZRk17kE4UiuW/GY5BKZHnNe3C83a8sQ9i8nNz8mYw1be6OdPndMut3SDYMnDCo2hgNETLjGYvhHdCppFpybZfFzNm4OmS4N59NoN/BxWLWvxbc9i0fFpdiT+tUcXjMch4Szu4r8ICwKoH2hX9HLVLaZd/HgGS90Q0h6IJoNuSi+VHMyzPRdi8MB7yPDKDJhyeZ96Bn/HELKHQEQs1FFMR9ha6aGFOK/xfdqPDrS/wn64jeUG0QjF6XX0H9RCGFtUZhX51tawSvfLf3cfN9GLklnpCqY3x8PCR9+6taUbnsjclPS6mpA+9tYc5H06ozq3ge/0+cuRKtwfAnuZLqK490LLUgLRuXs1UXNGq3B6ShemNmQ45Lpi2yJNSELVRjmn+7xBqkIWFZuB2xBqKKumHWdJ/c5X/qU+RoPyQz8K782ptnoyGPcyxvOwXJ5oKxp6sm0s699CwksP2/a+l87cSIDLAp3K4Jp5sg572+exUoYXiJ8neXG/D1uhDeQY34IhGFsHxKWsNlgTNOFHKQWAUznhDFQze00fpeLmVK1OqxwLEt9T4wwhfwCh1rFJxxUPags7y5Eu72qFXVTg1qnKtXWgXZfORrxXT",
+  "aad": "seoul-1",
+  "enc": "Ak9s5dlqYtXhcE8I20oxl+Ik03z0t/6Lh5GeeJEj1gE=",
+  "recipientSk": "yMfGxcTDwsHAv769vLu6ubi3trW0s7KxsK+urayrqqk=",
+  "signPk": "FmZTi1mNNfzQSM6iNW1t3uzQe4geHf0gRvkvvDtiTaw=",
+  "info": "oneulstart.vault.v1.grant"
+}

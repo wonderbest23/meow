@@ -131,6 +131,8 @@ for (const path of ["/admin", "/admin/homepage", "/admin/payments?x=1", "/api/he
   assert.equal(mode, "off", `${path}: 틀 없음`);
   assert.ok(frames.length === 0 && fake.written.length === 0, `${path}: iframe 없음 · 문서 그대로`);
 }
+for (const path of ["/dev/talk-cards", "/dev/talk-cards?lock=1"]) assert.equal(boot(fakeWindow({ url: `https://oneulstart.com${path}`, width: 1440 })).mode, "shell", `${path}: 손님 대화 카드 · 잠긴 앱 화면의 확인 화면은 손님 화면처럼 틀 안에 뜬다`);
+assert.equal(boot(fakeWindow({ url: "https://oneulstart.com/dev/talk-cards-old", width: 1440 })).mode, "off", "이름이 talk-cards 로 시작만 하는 다른 개발용 화면은 틀 없음");
 assert.equal(boot(fakeWindow({ url: "https://oneulstart.com/administrator-guide", width: 1440 })).mode, "shell", "/admin 으로 시작만 하는 다른 주소는 손님 화면이다");
 assert.equal(boot(fakeWindow({ url: "https://my-shop.co.kr/", width: 1440 })).mode, "off", "손님의 내 도메인 홈페이지에는 틀을 그리지 않는다");
 {

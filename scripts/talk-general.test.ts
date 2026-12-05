@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { TalkEvent } from "../lib/talk/protocol";
 import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 자율 채팅 쪽의 범용 에이전트 규칙 — 도구 표와 화면 소스로 본다(실제 AI 0 · 작업 서버 0).
@@ -76,7 +77,7 @@ async function main() {
     assert.equal(waiting.started.length, 0, "본인확인 정보를 받기 전에는 시작하지 않는다");
     const [card] = cardsOf(waiting.events);
     assert.ok(card.kind === "work" && !card.runId && (card.identity as { app?: string })?.app === "카카오톡", "입력 카드를 띄울 카드");
-    assert.ok(!/홍길동|19900101|0100/.test(JSON.stringify([held, card])), "도구 결과 · 카드에 본인 정보 값이 없다");
+    assertNoSecrets([held, card], ["홍길동", "19900101", /0100/], "도구 결과 · 카드에 본인 정보 값이 없다");
     const unknown = context();
     const loose = await tool("start_work").run!(unknown.ctx, { goal: "가게 소개 글 확인", plan: "볼게요", start_url: "https://example.com/", hint_recipe: "no-such-recipe" }, "c") as Record<string, unknown>;
     assert.equal(loose.status, "started", "모르는 설명서 이름은 무시한다(설명서는 메모일 뿐)");
@@ -133,10 +134,12 @@ async function main() {
     assert.equal(talk.split("data-talk-activity").length - 1, 1, "활동 한 줄은 하나");
   });
 
-  await rule("5) 활동 한 줄 — AI 를 부르기 전 thinking · 도구 직전 tool(표의 쉬운 한국어) · done 뒤에는 없다", async () => {
+  await rule("5) 활동 한 줄 — AI 를 부르기 전 thinking · 도구 직전 tool(실측 다섯 가지 표) · done 뒤에는 없다", async () => {
     const { runTalkTurn } = await import("../lib/talk/engine");
     const { TALK_THINKING } = await import("../lib/talk/tools") as unknown as { TALK_THINKING: string };
-    for (const item of TALK_TOOLS) { const label = (item as unknown as { activity?: string }).activity ?? ""; assert.ok(label && [...label].length <= 12 && /는 중$/.test(label) && !/[A-Za-z_]/.test(label), `도구 ${item.name} 의 활동 한 줄: '${label}'`); }
+    // 도구 줄은 참고 앱 실측 다섯 가지 가운데 검색 · 둘러보기 · 명령 실행(lib/agent/status-words.ts — scripts/status-words.test.ts)
+    const { STATUS_WORDS } = await import("../lib/agent/status-words") as unknown as { STATUS_WORDS: Record<string, string> };
+    for (const item of TALK_TOOLS) { const label = (item as unknown as { activity?: string }).activity ?? ""; assert.ok([STATUS_WORDS.search, STATUS_WORDS.browse, STATUS_WORDS.command].includes(label), `도구 ${item.name} 의 활동 한 줄: '${label}'`); }
     const { ctx, events } = context();
     let step = 0;
     const model = async (request: { onText(chunk: string): void }) => {

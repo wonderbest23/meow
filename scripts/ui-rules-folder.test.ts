@@ -94,7 +94,7 @@ async function main() {
   const browser = fakeBrowser();
   const violations: string[] = [];
   const checked: string[] = [];
-  await runFolderRules({ browser, BASE: "http://127.0.0.1:2", check: async (_page: unknown, screen: string, width: number) => { checked.push(`${screen}@${width}`); }, violations, sleep: async () => {}, inPhoneFrame: (page: FakePage) => page, rules: real });
+  await runFolderRules({ browser, BASE: "http://127.0.0.1:2", check: async (_page: unknown, screen: string, width: number) => { checked.push(`${screen}@${width}`); }, violations, sleep: async () => {}, inPhoneFrame: (page: FakePage) => page, rules: real.filter((rule: { name: string }) => rule.name === "home-412") }); // 가짜 화면에서는 예시 규칙만 — 다른 규칙은 실제 브라우저 API(waitForSelector 등)를 쓴다
   assert.deepEqual(violations, [], `가짜 화면에서 예시 규칙이 터지지 않는다: ${violations.join(" / ")}`);
   assert.ok(browser.pages[0].calls.includes("goto http://127.0.0.1:2/"), "예시 규칙(home-412)이 첫 화면을 연다");
   assert.ok(browser.pages[0].calls.includes("viewport 412"), "412px 휴대폰 폭으로");

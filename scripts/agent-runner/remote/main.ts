@@ -13,6 +13,13 @@ import { keyRingFrom, VAULT_KEY_ENV } from "../../../lib/agent/vault-sealed/cryp
 import { RemoteSealedStore, vaultApiUrl } from "../../../lib/agent/vault-sealed/remote-store";
 import { MemorySealedStore, type SealedStore } from "../../../lib/agent/vault-sealed/store";
 import { SealedVault } from "../../../lib/agent/vault-sealed/vault";
+import { VAULT_LOGIN_ENV, vaultLoginEnabled } from "../../../lib/agent/vault-login/items";
+import { saveVaultItemOnRunner } from "../../../lib/agent/vault-login/runner-save";
+import { TRANSIT_PRIVATE_ENV, transitPrivateKey } from "../../../lib/agent/vault-login/transit";
+import { VAULT_LOG_ENV, vaultLogEnabled } from "../../../lib/agent/vault-log";
+import { loggedAccess, loggedSaveIdentity, remoteVaultLog, type VaultLogSink } from "../../../lib/agent/vault-log-access";
+import { PhoneKeyManager, phoneCustody } from "../../../lib/agent/vault-phone/runner-keys";
+import { ownerAlias } from "../../../lib/agent/remote/token";
 import { claudeCall } from "../claude-client";
 import { FAKE_SITE_PORT, startFakeSite } from "../fake-site";
 import { LocalChromeDriver } from "../local-chrome-driver";
@@ -45,6 +52,12 @@ export function createSealedStore(env: Env = {}): { store: SealedStore; kind: "r
   return url && env.AGENT_RUNNER_KEY ? { store: new RemoteSealedStore({ url, key: env.AGENT_RUNNER_KEY }), kind: "remote" } : null;
 }
 
+/** 금고 사용 기록을 보낼 곳 — 금고 API 와 같은 주소 아래 /log(AGENT_VAULT_API_URL + 같은 열쇠). 주소가 없으면 null */
+export function createVaultLogSink(env: Env = {}, fetcher?: typeof fetch): VaultLogSink | null {
+  const url = vaultApiUrl(env[VAULT_API_URL_ENV], env[VERIFY_ENV] === "1");
+  return url && env.AGENT_RUNNER_KEY ? remoteVaultLog({ url, key: env.AGENT_RUNNER_KEY, ...(fetcher ? { fetch: fetcher } : {}) }) : null;
+}
+
 export const EVENT_API_URL_ENV = "AGENT_EVENT_API_URL";
 /**
  * 작업 상태가 바뀌었다고 오늘창업 서버에 알리는 길 — AGENT_EVENT_API_URL(예: https://oneulstart.com/api/agent/runs)이 있으면 POST <주소>/<작업 번호>/event.
@@ -73,13 +86,25 @@ export function chromeArgs(env: Env): string[] {
   return ["--lang=ko-KR", ...(env.AGENT_CHROME_SANDBOX === "off" ? ["--no-sandbox"] : [])];
 }
 
+/**
+ * 휴대폰 금고 열쇠 관리자 — PHONE_VAULT_ENABLED 와 신원 키(AGENT_RUNNER_IDENTITY_KEY, X25519 비밀키 32바이트 base64)가 있을 때만.
+ * 신원 키의 공개키는 앱 안 허용 목록(mobile/ios/App/App/OneulVaultPlugin.swift RUNNER_SEAL_KEYS)에 올라가야 앱이 허락을 보낸다.
+ */
+export function phoneKeysFrom(env: Env, runnerKey: string | undefined): { keys: PhoneKeyManager | null; warning?: string } {
+  if (!env.PHONE_VAULT_ENABLED?.trim() || env.PHONE_VAULT_ENABLED.trim() === "0") return { keys: null };
+  const raw = env.AGENT_RUNNER_IDENTITY_KEY?.trim();
+  const bytes = raw && /^[A-Za-z0-9+/]{43}=$/.test(raw) ? Buffer.from(raw, "base64") : null;
+  if (!bytes || bytes.length !== 32 || !runnerKey) return { keys: null, warning: "AGENT_RUNNER_IDENTITY_KEY 모양이 올바르지 않아요 — 휴대폰 금고는 꺼 두고 돌아요" };
+  return { keys: new PhoneKeyManager(bytes, env.AGENT_RUNNER_NODE_ID?.trim() || "seoul-1", (userId) => ownerAlias(runnerKey, userId)) };
+}
+
 /** 금고 열쇠 — 'v1:<base64>' 모양, 또는 값만 있고 버전이 AGENT_VAULT_KEY_VERSION 에 따로 있는 모양 */
-async function vaultFrom(env: Env, store: SealedStore): Promise<{ vault: SealedVault | null; warning?: string }> {
+async function vaultFrom(env: Env, store: SealedStore, phone: PhoneKeyManager | null = null): Promise<{ vault: SealedVault | null; warning?: string }> {
   const raw = env[VAULT_KEY_ENV];
   if (!raw) return { vault: null };
   const version = env.AGENT_VAULT_KEY_VERSION;
   const text = /^v[0-9]{1,6}:/.test(raw) || !version ? raw : `${/^v/.test(version) ? version : `v${version}`}:${raw}`;
-  try { return { vault: new SealedVault(store, await keyRingFrom(text)) }; }
+  try { return { vault: new SealedVault(store, await keyRingFrom(text), undefined, phone ? phoneCustody(phone) : null) }; }
   catch { return { vault: null, warning: `${VAULT_KEY_ENV} 모양이 올바르지 않아요 — 로그인 저장(금고)은 꺼 두고 작업만 돌아요` }; }
 }
 
@@ -113,7 +138,9 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   const warnings = [...read.warnings];
   const sealedStore = createSealedStore(env);
   if (!sealedStore) { console.error(`시작하지 않아요: ${VAULT_API_URL_ENV} 모양이 올바르지 않아요(https 주소 — 예: https://oneulstart.com/api/agent/vault)`); return null; }
-  const { vault, warning } = await vaultFrom(env, sealedStore.store);
+  const phone = phoneKeysFrom(env, config.runnerKey);
+  if (phone.warning) warnings.push(phone.warning);
+  const { vault, warning } = await vaultFrom(env, sealedStore.store, phone.keys);
   if (warning) warnings.push(warning);
   const events = createEventPoster(env, log);
   if (events.warning) warnings.push(events.warning);
@@ -150,7 +177,20 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   // 검증 전용: AGENT_FAKE_APPROVE=manual 이면 가짜 간편인증이 저절로 승인되지 않는다(시험이 fake.approve() 로 승인한다)
   const fake = config.verify ? await startFakeSite(fakePort, "plain", { autoApprove: env.AGENT_FAKE_APPROVE !== "manual" }) : null;
   const call = config.brain === "claude" ? claudeCall() : null;
-  const sealedFor = vault ? (owner: string): SealedAccess => vault.forCustomer(owner) : undefined;
+  // 금고 사용 기록(AGENT_VAULT_LOG_ENABLED=1 · 기본 꺼짐) — 값을 쓰기 전에 오늘창업 서버에 한 줄, 못 남기면 금고를 쓰지 않는다(lib/agent/vault-log-access.ts)
+  const vaultLog = vault ? createVaultLogSink(env) : null;
+  if (vault && vaultLogEnabled(env) && !vaultLog) console.warn(`주의: ${VAULT_LOG_ENV}=1 인데 ${VAULT_API_URL_ENV} 가 없어요 — 사용 기록을 남길 곳이 없어 금고를 쓰지 않아요`);
+  const sealedFor = vault ? (owner: string, runId?: string): SealedAccess => {
+    const access = vault.forCustomer(owner);
+    if (!vaultLogEnabled(env)) return access;
+    return loggedAccess(access, vaultLog ?? (async () => { throw new Error("no log"); }), { owner, runId: runId ?? null });
+  } : undefined;
+  // 금고형 로그인 — 스위치(AGENT_VAULT_LOGIN_ENABLED=1) · 금고 · 상자 여는 개인키(AGENT_VAULT_TRANSIT_KEY)가 모두 있을 때만 받는다
+  let transitKey: CryptoKey | null = null;
+  if (vault && vaultLoginEnabled(env)) {
+    try { transitKey = await transitPrivateKey(env[TRANSIT_PRIVATE_ENV]); }
+    catch { console.warn(`${TRANSIT_PRIVATE_ENV} 가 없거나 모양이 올바르지 않아요 — ${VAULT_LOGIN_ENV} 를 켰지만 금고형 로그인은 받지 않아요`); }
+  }
 
   // 주소 규칙 — 글자(https 공개 주소만) + 이름 풀이(내부 주소로 풀리는 이름은 막는다). 검증 전용 스위치에서는 가짜 사이트(내 컴퓨터)만 더 열린다
   const gate = { local: fake ? [fakeHost] : [], self: [...(config.selfHosts ?? []), ...config.allowedOrigins.map((origin) => origin.replace(/^https?:\/\//, "").replace(/:\d+$/, "")).filter((host) => host.includes(".") && !/^[\d.]+$/.test(host))] };
@@ -171,9 +211,13 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   };
 
   const core = new RunnerCore({
-    config, log, ledgerFor: dayLedgers(dataDir), summaries: fileSummaries(dataDir), sealedFor, resolveHost,
+    config, log, ledgerFor: dayLedgers(dataDir), summaries: fileSummaries(dataDir), sealedFor, ...(phone.keys ? { phoneKeys: phone.keys } : {}), resolveHost,
     // 본인확인 정보 — 금고가 켜져 있을 때만 받는다(잠그는 열쇠는 이 서버에만 있다)
-    ...(vault ? { saveIdentity: async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); } } : {}),
+    ...(vault ? { saveIdentity: (() => {
+      const save = async (owner: string, facts: IdentityFacts) => { await vault.putIdentity(owner, facts); };
+      return vaultLogEnabled(env) ? loggedSaveIdentity(save, vaultLog ?? (async () => { throw new Error("no log"); })) : save;
+    })() } : {}),
+    ...(vault && transitKey ? { saveVaultItem: (owner: string, item: unknown) => saveVaultItemOnRunner(vault, transitKey!, owner, item) } : {}),
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     ...(events.notify ? { notify: events.notify } : {}),
     ...(createRtc ? { createRtc } : {}),

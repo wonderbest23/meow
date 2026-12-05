@@ -122,8 +122,8 @@ export type PushMessage = {
   v: 1;
   /** 계정 표(pushAccount) — 기기에 적어 둔 값과 다르면 서비스워커가 버린다 */
   account: string;
-  /** 종류 — 작업 알림(work) · 예약 작업(schedule) */
-  kind: "work" | "schedule";
+  /** 종류 — 작업 알림(work) · 예약 작업(schedule) · 지우기 신호(clear — 글 없음, 같은 tag 를 닫는다) · 운영자 공지(notice) · 광고(ad) — lib/push/notice-sync.ts */
+  kind: "work" | "schedule" | "clear" | "notice" | "ad";
   /** 같은 일은 같은 자리 — 같은 tag 의 알림을 덮어쓴다 */
   tag: string;
   /** 같은 tag 안에서 늘기만 하는 번호 — 이미 본 번호 이하는 버린다 */
@@ -132,8 +132,10 @@ export type PushMessage = {
   body: string;
   /** 누르면 열 우리 주소의 경로(/ 로 시작) */
   deeplink: string;
-  /** 소리 없이 — 밤의 끝 · 실패 소식 등 */
+  /** 소리 없이 — 밤의 끝 · 실패 소식 · 진행 중 걸음(같은 자리를 조용히 고친다) */
   silent: boolean;
+  /** 사람이 필요한 소식 — 서비스워커가 [확인하기] 단추 하나를 붙인다(누르면 여는 것뿐) */
+  attention?: boolean;
 };
 const plain = (text: unknown, max: number) => (typeof text === "string" ? text.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 /** 우리 주소 아래 경로만 — 아니면 대화 화면 */
@@ -148,7 +150,7 @@ export function pushPath(link: unknown): string {
 }
 /** 꾸러미 만들기 — 글자 길이 · 경로를 여기서 한 번 더 거른다 */
 export function pushMessage(input: Omit<PushMessage, "v">): PushMessage {
-  return { v: 1, account: plain(input.account, 64), kind: input.kind, tag: plain(input.tag, 80) || "oneulstart", stamp: Number.isFinite(input.stamp) ? Math.max(0, Math.floor(input.stamp)) : 0, title: plain(input.title, 60) || "오늘창업", body: plain(input.body, 160), deeplink: pushPath(input.deeplink), silent: input.silent === true };
+  return { v: 1, account: plain(input.account, 64), kind: input.kind, tag: plain(input.tag, 80) || "oneulstart", stamp: Number.isFinite(input.stamp) ? Math.max(0, Math.floor(input.stamp)) : 0, title: plain(input.title, 60) || "오늘창업", body: plain(input.body, 160), deeplink: pushPath(input.deeplink), silent: input.silent === true, ...(input.attention === true ? { attention: true } : {}) };
 }
 /** 계정 표 — 계정 번호의 지문(되돌릴 수 없음). 기기 등록 때 기기에 적어 두고, 꾸러미마다 싣는다 */
 export async function pushAccount(userId: string): Promise<string> {

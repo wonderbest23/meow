@@ -7,7 +7,7 @@
  *   세로 자리(카드 위에서, 캡처 글자 윗선): 제목 19.4 · 'n개 항목' 43.8 · 설명 69 · 86 · 표 머리 117.3 · 선 141 · 표 줄 152 · 174.9 · 197 · 사진 222.5 · 296.4 · 370.3 · 카드 높이 450.3
  *     → 이 CSS 를 375 화면 · 2.625배로 그려 같은 방법으로 잰 값과 1dp 안에서 같다(제목 18.7 · 설명 68.6 · 머리 117.7 · 선 141 · 줄 151.6 · 사진 222 · 296 · 370 · 높이 450)
  *   굵기 600: 캡처의 제목 획 두께 ÷ 같은 화면 보통 글 = 1.25, 이 CSS(600) = 1.27(500 은 1.12 · 700 은 2.18)
- * 실측 없는 값(실측 대기): 누를 때 모양 · 긴 제목 · 긴 표 이름(여기서는 한 줄 … 자름 — 줄 높이 22 를 지키려고) · 사진 없는 상품 줄(만들지 않는다 — lib/talk/compare.ts).
+ * 긴 표 이름: 한 줄 … 자름(줄 높이 22 를 지키려고). 누를 때 · 사진 없는 줄: 구현(앱 코드) 23 C-9 — 값은 lib/talk/cards-rest-values.json compare(var(--rc-cmp-*)).
  */
 .card { box-sizing: border-box; width: 100%; max-width: calc(100% - 30px); min-width: 0; margin: 0; padding: 16px; border-radius: 20px; background: #f4f4f4; color: #000000; }
 .title { margin: 0; color: #000000; font-size: 16px; font-weight: 600; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
@@ -29,3 +29,5 @@
 .name { overflow: hidden; color: #000000; font-size: 15px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .sub { overflow: hidden; color: #7a7a7a; font-size: 14px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { flex: none; width: 16px; height: 16px; margin-right: 2px; color: #aaaaaa; }
+.item { transition: transform var(--rc-cmp-press-time); }
+.item:active { transform: scale(var(--rc-cmp-press-scale)); }

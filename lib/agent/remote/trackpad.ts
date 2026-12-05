@@ -12,6 +12,8 @@ import { pointInMedia } from "./screen-fit";
  *   트랙패드     한 손가락으로 밀기 = 포인터가 민 만큼 따라감(상대 이동, 화면에서 1:1) — 포인터가 보이는 영역 가장자리 48px 안에 들어오면 보이는 영역을 그쪽으로 민다
  *                톡 = 포인터 자리 누르기 · 길게 누른 뒤 움직이기 = 포인터 자리에서 끌기
  *   두 손가락    밀기 = 서버 화면 스크롤(확대해 있으면 먼저 보이는 영역을 옮기고 끝에 닿은 몫만 스크롤) · 오므리기/벌리기 = 이 화면에서 확대 1~4배(손가락 사이 점을 기준으로)
+ *                톡(두 손가락을 함께 댔다가 움직이지 않고 400ms 안에 뗌) = 오른쪽 클릭(참고 앱 웹 도움말 tasks/take-over-browser '두 손가락 탭 = 오른쪽 클릭'). 보통은 손가락 사이 점, 트랙패드는 포인터 자리
+ *                대입: 톡의 시간 · 거리 = 이 파일의 길게 누름 400ms · 손 떨림 8px(안드로이드 기본값)
  *   손을 떼거나 손짓이 끊기면(두 번째 손가락 · 취소 · 화면 닫힘) 누른 것(down)은 반드시 뗀다(up)
  *   예전 작업 서버(down/move/up 을 모름): 한 손가락 밀기 = 스크롤, 톡 = 누르기(예전 그대로)
  * 숫자: 48px · 1~4배 = 참고 앱 실측. 손 떨림 허용 8px · 길게 누름 400ms = 안드로이드 기본값(참고 앱이 쓰는 손짓 감지기의 기본) — 지어낸 값이 없다.
@@ -24,7 +26,7 @@ export type GestureMode = "direct" | "trackpad";
 export type GestureBox = { left: number; top: number; width: number; height: number };
 export type GestureView = { mode: GestureMode; zoom: number; pan: { x: number; y: number }; cursor: { x: number; y: number } | null; pressing: boolean };
 export type GestureOut =
-  | { type: "down" | "move" | "up"; x: number; y: number }
+  | { type: "down" | "move" | "up" | "context"; x: number; y: number }
   | { type: "scroll"; dx: number; dy: number; x: number; y: number };
 export type Gestures = {
   down(id: number, point: Point): void;
@@ -64,6 +66,8 @@ export function createGestures(opts: {
   let start: Point = { x: 0, y: 0 }, last: Point = { x: 0, y: 0 };
   let hold: Cancel | null = null;
   let two = { dist: 1, zoom: 1, center: { x: 0, y: 0 }, scaling: false };
+  /** 두 손가락 톡 — 둘째 손가락이 닿은 시각 · 첫 사이 점 · 움직였는가 */
+  let twoTap: { at: number; center: Point; moved: boolean } | null = null;
   let wheelAcc = { dx: 0, dy: 0, at: { x: 0.5, y: 0.5 } }, wheelTimer: Cancel | null = null, wheelLast = -Infinity;
 
   const mouse = () => supports(opts.caps(), "down");
@@ -160,6 +164,7 @@ export function createGestures(opts: {
         release();
         const now = twoState();
         two = { dist: now.dist, zoom, center: now.center, scaling: false };
+        twoTap = phase === "pending" || phase === "idle" ? { at: clock.now(), center: now.center, moved: false } : null;
         phase = "two";
         show();
       }
@@ -177,6 +182,7 @@ export function createGestures(opts: {
       if (phase === "two" && fingers.size >= 2) {
         const { box } = geometry();
         const now = twoState();
+        if (twoTap && (Math.hypot(now.center.x - twoTap.center.x, now.center.y - twoTap.center.y) > GESTURE.touchSlopPx || Math.abs(now.dist - two.dist) > GESTURE.touchSlopPx)) twoTap.moved = true;
         // 오므리기/벌리기 — 간격이 손 떨림의 2배를 넘으면 시작(안드로이드 확대 감지기와 같다), 그때 간격을 기준으로. 손가락 사이 점 아래의 내용이 그 자리에 머물게 확대한다
         if (!two.scaling && Math.abs(now.dist - two.dist) > GESTURE.touchSlopPx * 2) two = { ...two, dist: now.dist, zoom, scaling: true };
         const nextZoom = !two.scaling ? zoom : Math.min(GESTURE.zoomMax, Math.max(GESTURE.zoomMin, two.zoom * (now.dist / two.dist)));
@@ -197,6 +203,12 @@ export function createGestures(opts: {
       fingers.delete(id);
       const was = phase;
       if (was === "two" || was === "rest") {
+        // 두 손가락 톡 → 오른쪽 클릭(첫 손가락이 떨어질 때 한 번)
+        if (was === "two" && twoTap && !twoTap.moved && !two.scaling && clock.now() - twoTap.at <= GESTURE.longPressMs && supports(opts.caps(), "context")) {
+          const at = mode === "trackpad" ? cursor ?? viewCenter() : unitAt(twoTap.center);
+          opts.send({ type: "context", x: at.x, y: at.y });
+        }
+        twoTap = null;
         if (fingers.size === 0) { if (wheelTimer) { wheelTimer(); flushWheel(); } phase = "idle"; }
         else phase = "rest"; // 두 손가락 뒤 남은 손가락은 뗄 때까지 무시한다
         return;

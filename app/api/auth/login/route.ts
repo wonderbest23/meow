@@ -3,6 +3,7 @@ import { z } from "zod";
 import { claimGuestProjects, createServerAuthClient, currentGuestHash, setAccountSession } from "../../../../lib/account-auth";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { accountLinkError } from "../../../../lib/plan-builder/account-linking";
+import { SECOND_FACTOR_PATH } from "../../../../lib/account-protection";
 
 const schema = z.object({
   email: z.string().trim().email().max(200),
@@ -28,7 +29,8 @@ export async function POST(request: Request) {
     }
     if (result.error || !result.data.session || !result.data.user) throw result.error ?? new Error("로그인 정보를 확인해 주세요.");
     await claimGuestProjects(result.data.user.id, previousGuestHash);
-    await setAccountSession(result.data.session, remember);
+    // 2단계 인증을 켠 계정이면 코드 화면으로(lib/account-protection.ts — 스위치 + 운영자만)
+    if ((await setAccountSession(result.data.session, remember)) === "second_factor") return NextResponse.json({ authenticated: false, secondFactor: true, next: SECOND_FACTOR_PATH });
     return NextResponse.json({ authenticated: true, email: result.data.user.email });
   } catch (error) {
     const linking = accountLinkError(error);
