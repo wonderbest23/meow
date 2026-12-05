@@ -483,6 +483,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 **문 걸기** (`lib/agent/remote/service.ts`, 시험 `scripts/agent-api.test.ts`)
 - 주소 · 열쇠가 없으면 503 '아직 준비 중'. 로그인하지 않으면 401.
 - **운영자 계정만** 시작할 수 있다 — 결제 없이 여는 계정 목록과 같은 곳(`lib/landing/editor-preview.ts`, 환경값 `HOMEPAGE_EDITOR_PREVIEW_EMAILS`). 다른 계정에는 단추가 보이지 않고, 주소를 직접 불러도 403.
+- **손님에게 열기 스위치 `AGENT_OPEN_TO_ALL`(2026-12-05, 기본 꺼짐 · 켜지 않았다 — 사장님 결정)**: 정확히 `"1"` 일 때만 로그인 손님도 서버 브라우저 대행(시작 · 상태 · 입장권 · 멈추기 · 승인 답 · 대기열 · 진행 중 목록 · 단추 · 대화의 start_work)을 쓴다. 누가 쓰나는 `lib/agent/remote/access.ts` 의 `agentAccess(email, deps, scope)` 한 곳 — `scope "operator"` 인 연결하기(로그인 상태 저장 · 답할 때 로그인 저장 포함) · 본인확인 정보 · 금고형 로그인 · 기기 브라우저는 켜져도 운영자만. 서류 · 결과물 · 전화 · 예약 · 기억 · 연결 설정 · 금고 접근 · 기록은 이 스위치를 모른다. 켜도 로그인 401 · 남의 실행 · 사업 404 · 손님별 하루 상한 429 · 열쇠는 손님에게 안 감 · 작업 서버에는 가명만. 규칙 시험 `scripts/agent-open-switch.test.ts`(운영자 판별을 직접 부르는 코드가 생기면 빨강). 켜기: `npx wrangler secret put AGENT_OPEN_TO_ALL --name today-startup` 에 `1`(대화도 손님에게 열려면 `TALK_OPEN_TO_ALL` 도).
 - 열린 일(ready)이면서 화면 방식(screen)일 때만(지금은 사업자등록 하나). 남의 사업 · 남의 작업은 404.
 - 운영자라도 하루 상한. 기존 공유 한도 카운터(`bump_rate_limit`)로 세고, 안 되면 서버별 메모리로 센다. 작업 서버가 429 로 거절하면 그대로 전한다.
 
