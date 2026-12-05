@@ -6,7 +6,7 @@ import { playStoreServer } from "../../../lib/play/server";
 import { crossSiteBlocked } from "../../../lib/agent/remote/server";
 import { readBoundedJson } from "../../../lib/http/bounded-json";
 import { enforceRateLimit } from "../../../lib/rate-limit";
-import { businessState, loadBusiness } from "../../../lib/talk/business";
+import { loadBusiness, talkStateHead } from "../../../lib/talk/business";
 import { talkMaxSteps } from "../../../lib/talk/config";
 import { runTalkTurn } from "../../../lib/talk/engine";
 import { serverBrowserState, talkSystemPrompt } from "../../../lib/talk/prompt";
@@ -34,6 +34,7 @@ import { scheduleToolDeps } from "../../../lib/schedule/server";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
 import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
+import { talkWebSearchServerTools } from "../../../lib/talk/web-search-server";
 import { planOfferState, planOptionalResume, planOptionalRules, planOptionalTools, talkPlanOptional } from "../../../lib/talk/plan-optional";
 import { talkModelRetryEnabled } from "../../../lib/talk/stream-events";
 import { keepTurnAlive, talkFinishOnServerEnabled, TALK_FINISH_HEADER } from "../../../lib/talk/finish-turn";
@@ -162,20 +163,24 @@ export async function POST(request: Request) {
         };
         // 기억(TALK_MEMORY_ENABLED + 운영자만, lib/talk/memory.ts) — 켜져 있으면 기억 도구를 더하고 상태 블록 끝에 기억 칸(자료일 뿐 지시가 아니다)을 싣는다. 지침은 기억 내용과 상관없이 같다
         const memory = talkMemoryServer({ operator: agentDeps.isOperator(identity.email) });
-        // 계획서는 고르는 옵션(운영자 + TALK_PLAN_OPTIONAL=1, lib/talk/plan-optional.ts) — 첫 문장 뒤 계획서 카드를 강제로 내지 않고 홈페이지 · 보관함 도구를 더한다
+        // 계획서는 고르는 옵션(기본 — 범용 비서, lib/talk/plan-optional.ts) — 계획서 카드를 강제로 내지 않고 홈페이지 · 보관함 도구를 더한다. TALK_PLAN_FORCED=1 이면 옛 '계획서 먼저' 대화
         const planOptional = talkPlanOptional({ operator: agentDeps.isOperator(identity.email) });
-        const base = planOptional ? planOptionalTools(tools, { ...planOfferState(turn.history, turn.message), hadBusiness: Boolean(current) }) : tools;
+        const offer = planOfferState(turn.history, turn.message);
+        const base = planOptional ? planOptionalTools(tools, { ...offer, hadBusiness: Boolean(current) }) : tools;
         const turnTools = memory ? [...base, ...talkMemoryTools(memory, { sourceMsg: turn.clientMsgId ?? `turn-${crypto.randomUUID()}` })] : base;
         const memoryState = memory && !report ? await memory.state(identity.ownerHash) : null;
-        const state = `${businessState(current?.business ?? null)}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true)}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}`;
+        // 사업 상태는 사업이 있거나 계획서가 켜졌을 때(손님이 원함 · 옛 스위치)만 붙인다 — 그 밖에는 머리 한 줄(lib/talk/business.ts talkStateHead)
+        const state = `${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true)}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}`;
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)
         if (report?.card) emit({ type: "card", card: report.card });
         // 이번 말에 붙인 사진 · 파일 — 그 차례 AI 에게만(어디에도 남기지 않는다)
         const attachments = !report && turn.attachments?.length ? await attachmentBlocks(turn.attachments) : undefined;
+        // 일반 웹 검색(Anthropic 서버 도구 — TALK_WEB_SEARCH_ENABLED=1 + 운영자, 기본 꺼짐 · lib/talk/web-search-server.ts). 결과 차례에는 붙이지 않는다
+        const webSearch = report ? [] : talkWebSearchServerTools({ operator: agentDeps.isOperator(identity.email), model: config.model, builtin });
         const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(attachments ? { attachments } : {}) },
-          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : {}) }), tools: report ? [] : turnTools, context, maxSteps: report ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled() });
+          { model: talkModelCall(config, context, abort.signal), system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }), tools: report ? [] : turnTools, context, maxSteps: report ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
         if (turnWasCut(result, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);

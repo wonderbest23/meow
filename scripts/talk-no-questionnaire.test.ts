@@ -33,7 +33,7 @@ async function main() {
   const { coreQuestions, detailQuestions, allStructureQuestions, operatingBudget, intakeSectorOptions } = await import("../lib/plan-builder/intake-questions");
   const { businessState, loadBusiness, startBusiness } = await import("../lib/talk/business");
   const { TALK_TOOLS, taskCard } = await import("../lib/talk/tools");
-  const { TALK_RULES, talkSystemPrompt } = await import("../lib/talk/prompt");
+  const { TALK_PLAN_FIRST_RULES, TALK_RULES, talkSystemPrompt } = await import("../lib/talk/prompt");
   const { talkResume } = await import("../lib/talk/resume");
   const { runTalkTurn } = await import("../lib/talk/engine");
   const { streamToolTurn } = await import("../lib/llm/tool-turn");
@@ -182,13 +182,17 @@ async function main() {
   });
 
   await rule("e) 지침 · 이어 하기 — 질문표 · 보기 목록을 가리키지 않고, 되묻기는 한 줄 · 보기는 갈림길에만", async () => {
-    const all = TALK_RULES.map((item) => item.text).join("\n");
+    const all = [...TALK_RULES, ...TALK_PLAN_FIRST_RULES].map((item) => item.text).join("\n");
     assert.ok(!/open list|lists choices|in order from/i.test(all), "규칙이 상태 블록의 질문 목록 · 보기를 가리키지 않는다");
-    const loose = TALK_RULES.find((item) => item.id === "loose")!.text, ask = TALK_RULES.find((item) => item.id === "ask")!.text;
-    assert.match(loose, /no set-up questionnaire/i);
-    assert.match(loose, /budget/i, "예산 같은 값을 묻지 않는다고 밝힌다");
-    assert.match(loose, /make_plan/, "사업이 저장되면 바로 계획서를 권한다");
-    assert.match(loose, /one short line/i, "막힐 때만 한 줄로 묻는다");
+    // 2026-12-05 범용 비서: 기본 표는 business 줄(사업 이야기일 때만), 옛 '계획서 먼저' 표(TALK_PLAN_FORCED=1)는 loose 줄 그대로 — 둘 다 질문표가 없다
+    const loose = TALK_PLAN_FIRST_RULES.find((item) => item.id === "loose")!.text, general = TALK_RULES.find((item) => item.id === "business")!.text, ask = TALK_RULES.find((item) => item.id === "ask")!.text;
+    for (const text of [loose, general]) {
+      assert.match(text, /no set-up questionnaire/i);
+      assert.match(text, /budget/i, "예산 같은 값을 묻지 않는다고 밝힌다");
+      assert.match(text, /one short line/i, "막힐 때만 한 줄로 묻는다");
+    }
+    assert.match(loose, /make_plan/, "옛 표: 사업이 저장되면 바로 계획서를 권한다");
+    assert.ok(!/make_plan/.test(general), "범용 표: 사업이 저장돼도 계획서를 바로 권하지 않는다(계획서는 plan 줄 — 옵션)");
     assert.match(ask, /real alternatives/i); assert.match(ask, /never offer amounts of money or number ranges/i);
     const business = { planId: "p", title: "달빛", revision: 1, known: [], guessed: [], keys: [], hasDirection: false, hasPlan: false, ready: true };
     const resume = talkResume(business as never)!;
