@@ -73,22 +73,21 @@ async function main() {
     assert.ok(!/<nav[^>]*aria-label="자율 채팅 화면"/.test(side) && !/SIDE_SCREENS\.map/.test(side), "둘러보기 · 내 설정 위의 글자 탭은 없앤다(아래 탭 줄로)");
   });
 
-  await rule("R-LAYOUT-2 머리줄 — 떠 있다 · 왼쪽 44 원(테두리 #E1E1E1, 아이콘 #4C4C4C) · 로고 원 54(#E5E5E5) · 이름 알약(#E0E0E0) · 위 100 흐림 · 새 대화 없음", () => {
-    const head = decl(frameCss, ".head"), round = decl(frameCss, ".round"), logo = decl(frameCss, ".logo"), pill = decl(frameCss, ".pill"), name = decl(frameCss, ".pill b"), fade = decl(frameCss, ".fade");
+  await rule("R-LAYOUT-2 머리줄 — 떠 있다 · 왼쪽 44 원(테두리 #E1E1E1, 아이콘 #4C4C4C) · 로고 원 54(#E5E5E5 — 미니앱 44 의 바탕) · 가운데 이름 알약 없음 · 위 100 흐림 · 새 대화 없음", () => {
+    const head = decl(frameCss, ".head"), round = decl(frameCss, ".round"), logo = decl(frameCss, ".logo"), fade = decl(frameCss, ".fade");
     assert.equal(head.position, "absolute", "내용 위에 떠 있다"); assert.ok(!head.background && !head["background-color"], "막대 바탕 없음");
     assert.equal(round.width, px(M.frame.button)); assert.equal(round.height, px(M.frame.button)); assert.equal(round["border-radius"], "50%");
     assert.equal(round.border, `1px solid ${hex(M.frame.buttonBorder)}`); assert.equal(hex(round.color), hex(M.frame.buttonIcon)); assert.equal(hex(round.background), "#ffffff");
     assert.equal(head["padding-left"], px(M.frame.side), "왼쪽 여백 16");
     assert.equal(logo.width, px(M.frame.logo)); assert.equal(logo.height, px(M.frame.logo)); assert.equal(logo.border, `1px solid ${hex(M.frame.logoBorder)}`);
-    assert.equal(pill.border, `1px solid ${hex(M.frame.pillBorder)}`); assert.equal(pill["border-radius"], px(M.status.pillRadius));
-    assert.equal(name["font-size"], px(M.frame.name)); assert.equal(name["font-weight"], "700"); assert.equal(hex(name.color), "#000000");
+    assert.ok(!/^\.pill\b/m.test(frameCss), "가운데 이름 알약은 걷어 냈다(2026-12-05 사장님 — 눌러도 아무 일 없는 단추 모양) · 실측값은 표에 남긴다");
     assert.equal(fade.height, `calc(${px(M.frame.fade)} + env(safe-area-inset-top))`, "위 100 흐림");
     assert.match(fade.background, /^linear-gradient\(var\(--talk-bg\), transparent\)$/, "바탕색 → 투명");
     assert.equal(fade["pointer-events"], "none");
     assert.ok(!/새 대화|SquarePen|new=1/.test(frame + nav), "머리줄 · 서랍에 새 대화가 없다");
     assert.match(frame, /aria-expanded=\{drawer\}/, "☰ 은 서랍을 연다(다른 화면으로 가지 않는다)");
     assert.match(frame, /<img src="\/today-startup-mark-2026-128\.webp"/, "캐릭터 자리는 우리 로고");
-    assert.match(frame, /TALK_PARTNER/, "이름은 우리 이름");
+    assert.match(nav, /\{TALK_PARTNER\}<\/strong>/, "서랍 이름은 우리 이름");
     assert.ok(!/BusinessAppChrome/.test(frame), "기존 채팅 틀(왼쪽 줄 · 둥근 판 · 그라데이션)을 쓰지 않는다");
     assert.equal(hex(decl(frameCss, ".page")["--talk-bg"]), hex(M.frame.background), "대화 바탕 흰색");
   });

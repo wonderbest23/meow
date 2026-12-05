@@ -70,6 +70,18 @@ rule("스위치 — 기본 꺼짐 · 운영자만 · 모두에게는 두 값이 
   for (const name of [INTRO_SITE_ENV, INTRO_SITE_OPEN_ENV]) assert.match(read("wrangler.jsonc"), new RegExp(`"${name}": "1"`), `운영 설정(wrangler.jsonc)에 ${name}=1 (사장님 결정 2026-12-05)`);
 });
 
+rule("휴대폰 속 화면 — 논리 크기 · 안전 영역 · 시계는 실측 표(짐작 줄, intro/intro.phone.screen.*)에서 읽는다 · CSS 에 숫자로 따로 적지 않는다", () => {
+  const screen = read("components/intro-site/phone-screen.tsx"), screenCss = read("components/intro-site/phone-screen.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const S = M.intro.phone.screen;
+  assert.match(screen, /import INTRO_MEASURED from "\.\.\/\.\.\/lib\/landing\/intro-site-measured\.json";/, "실측 표 사본에서 읽는다");
+  assert.match(screen, /PHONE_SCREEN = \{ width: S\.width, height: S\.height, top: S\.safeTop, bottom: S\.safeBottom \}/);
+  assert.match(screen, /"--screen-w": S\.width, "--screen-h": S\.height, "--safe-top": S\.safeTop, "--safe-bottom": S\.safeBottom, "--clock-size": S\.clock\.fontSize, "--clock-weight": S\.clock\.fontWeight/);
+  assert.match(screen, /viewBox=\{`0 0 \$\{S\.width\} \$\{S\.safeTop\}`\}/); assert.match(screen, /<text x=\{S\.clock\.x\} y=\{S\.clock\.y\}/);
+  for (const n of [S.width, S.height, S.safeTop, S.safeBottom, S.clock.fontSize, S.clock.fontWeight]) assert.ok(!new RegExp(`(^|[^\\d.])${n}(px)?\\b`).test(screenCss), `phone-screen.module.css 에 ${n} 을 숫자로 적었다 — 변수로 받는다`);
+  const outer = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const n of [S.width, S.height]) assert.ok(!new RegExp(`(^|[^\\d.])${n}\\b`).test(outer.slice(outer.indexOf(".phone {"), outer.indexOf(".screen[data-on]"))), `intro-site.module.css .phone · .screen 에 ${n} 을 숫자로 적었다 — --screen-w/h 로 받는다`);
+});
+
 rule("스위치 연결 — 꺼져 있으면 로그인을 읽지 않고, 미리보기 쿠키는 합성 미리보기에서만 본다", () => {
   const fn = page.slice(page.indexOf("async function introSite"), page.indexOf("export default async function Page"));
   assert.match(fn, /syntheticPreviewEnabled\(\) && \(await cookies\(\)\)\.get\(INTRO_SITE_PREVIEW_COOKIE\)/, "쿠키는 합성 미리보기일 때만 읽는다");
@@ -82,7 +94,7 @@ rule("스위치 연결 — 꺼져 있으면 로그인을 읽지 않고, 미리�
   assert.match(home, /if \(signedIn !== true \|\| intro\.keepSignedIn \|\|/, "운영자 미리보기만 /plan 으로 넘기지 않는다");
   // 꺼졌을 때의 첫 화면 부품은 그대로
   for (const part of ["<HomePromptHero", "<HomePromptSections", "<HomeClosing", "<HomeCopyChrome"]) assert.ok(home.includes(part), `지금 첫 화면의 ${part} 가 남아 있다`);
-  assert.match(sections, /skin \? <div className=\{skin\.phone\} data-intro-phone="">\{screens\}<\/div> : <IphoneMockup className=\{styles\.phone\}>\{screens\}<\/IphoneMockup>/, "옷이 없으면 지금 아이폰 틀 그대로");
+  assert.match(sections, /skin \? <div className=\{skin\.phone\} data-intro-phone="" role="img" aria-label=\{phoneLabel\}>\{phoneScreens\}<\/div> : <IphoneMockup className=\{styles\.phone\}>\{screens\}<\/IphoneMockup>/, "옷이 없으면 지금 아이폰 틀 그대로 · 새 소개 화면은 진짜 화면(PhoneScreen)");
 });
 
 rule("뒤판 색 층 — 화면 높이 70% 에서 드러나기 시작해 25% 에서 다 덮는다(실측 식)", () => {
@@ -223,8 +235,16 @@ rule("소개 — 여백 96/88 · 143/132 · 머리말 16/18 · 제목 28/44 · �
   expect(".phone", "border", I.phone.border);
   expect(".phone", "box-shadow", I.phone.shadow);
   expect(".phone", "border-radius", I.phone.radius.m); expect(".phone", "border-radius", I.phone.radius.w, true);
-  expect(".phone", "width", 211.5); expect(".phone", "width", I.phone.width.w, true);
+  expect(".phone", "width", I.phone.width.m); expect(".phone", "width", I.phone.width.w, true);
+  expect(".phone", "height", I.phone.height.m); expect(".phone", "height", I.phone.height.w, true);
   expect(".screen", "transition", `opacity ${I.pills.swap}`);
+  // 판 안쪽 화면 상자(--phone-inner-w/h)는 실측 판 크기 − 테두리 × 2 에서 나온 값이어야 한다(손으로 적은 208 · 456 · 280 · 612 가 실측과 어긋나지 않게)
+  const border = parseFloat(I.phone.border);
+  for (const wide of [false, true]) {
+    const k = wide ? "w" : "m", box = decl(".phone", wide);
+    assert.equal(Number(box["--phone-inner-w"]), I.phone.width[k] - border * 2, `.phone${wide ? "(넓은)" : ""} --phone-inner-w ${box["--phone-inner-w"]} ≠ 실측 너비 ${I.phone.width[k]} − 테두리 ${border} × 2`);
+    assert.equal(Number(box["--phone-inner-h"]), I.phone.height[k] - border * 2, `.phone${wide ? "(넓은)" : ""} --phone-inner-h ${box["--phone-inner-h"]} ≠ 실측 높이 ${I.phone.height[k]} − 테두리 ${border} × 2`);
+  }
   const P = I.pills;
   expect(".pillViewport", "margin-top", P.viewportTop.m);
   expect(".pillViewport", "margin", `${P.viewportTop.w}px auto 0`, true);

@@ -113,7 +113,8 @@ const HEX_IN_VALUE = (v) => String(v).match(/#[0-9a-f]{3,8}\b/gi) ?? [];
 function referenceLiterals() {
   const colors = new Set(), numbers = new Set();
   for (const e of ENTRIES) {
-    if (e.value === null || e.value === undefined) continue;
+    // 짐작 줄(unmeasured — 대입 · 추정)은 참고 앱 값이 아니다: 시험의 375px(화면 폭) 같은 숫자를 '참고 앱 값을 손으로 적음'으로 세지 않는다
+    if (e.value === null || e.value === undefined || e.unmeasured) continue;
     if (e.kind === "color" || typeof e.value === "string") for (const h of HEX_IN_VALUE(e.value)) colors.add(h.toUpperCase());
     if (typeof e.value === "number" && e.value >= 2) numbers.add(e.value);
   }
