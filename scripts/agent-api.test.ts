@@ -8,6 +8,7 @@ import { fitScreen } from "../lib/agent/remote/screen-fit";
 import { agentRunKey, cleanSavedRun } from "../lib/agent/remote/storage";
 import { AGENT_KEY_HEADER, ownerAlias, verifyLiveToken } from "../lib/agent/remote/token";
 import { VAULT_INPUT } from "../lib/agent/vault";
+import { WORK_CARD_TEXT } from "../lib/notice/table";
 
 /*
  * 서버 가상 브라우저 작업의 웹 쪽 규칙 — 진짜 AI 비용이 드는 기능이라 문이 먼저다. 작업 서버는 가짜(fetch 대역).
@@ -266,7 +267,7 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.match(card, /const guide = approve \? \{[^;]*\} : request\?\.kind === "otp" \? OTP_GUIDE : waiting && state\?\.handoff \? handoffGuide\(recipe, state\.handoff\.reason\) : null;/, "사람이 필요할 때 까닭별 안내");
   assert.match(card, /<ol className=\{styles\.guideSteps\}>\{guide\.steps\.map\(/, "안내는 번호 붙은 단계로 보인다");
   assert.match(card, /\{HANDOFF_PRIVACY\}/, "넣는 글자를 저장하지 않는다는 한 줄");
-  assert.match(card, />화면 보기<\/AppButton>/, "닫으면 작은 카드에 [화면 보기]"); assert.match(card, /"직접 하실 차례예요"/, "사람이 필요하면 작은 카드가 그렇게 말한다");
+  assert.match(card, />화면 보기<\/AppButton>/, "닫으면 작은 카드에 [화면 보기]"); assert.match(card, /waiting \? WORK_CARD_TEXT\.waitingLine :/, "사람이 필요하면 작은 카드가 그렇게 말한다(글은 알림 자료 표)"); assert.equal(WORK_CARD_TEXT.waitingLine, "직접 하실 차례예요");
   assert.match(card, /앱을 닫아도 이어져요/);
   assert.doesNotMatch(card, /localStorage|sessionStorage|console\./, "카드는 손님 입력 · 화면을 저장 · 기록하지 않는다");
   for (const text of [...card.matchAll(/>([^<>{}]*[가-힣][^<>{}]*)</g), ...card.matchAll(/"([^"\n]*[가-힣][^"\n]*)"/g)].map((match) => match[1])) assert.doesNotMatch(text, /금고|vault|recipe|handoff|설명서|습니다|합니다/i, `카드의 글: ${text}`);
