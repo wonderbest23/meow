@@ -8,11 +8,12 @@ import { fitScreen } from "../lib/agent/remote/screen-fit";
 import { agentRunKey, cleanSavedRun } from "../lib/agent/remote/storage";
 import { AGENT_KEY_HEADER, ownerAlias, verifyLiveToken } from "../lib/agent/remote/token";
 import { VAULT_INPUT } from "../lib/agent/vault";
+import { WORK_CARD_TEXT } from "../lib/notice/table";
 
 /*
  * 서버 가상 브라우저 작업의 웹 쪽 규칙 — 진짜 AI 비용이 드는 기능이라 문이 먼저다. 작업 서버는 가짜(fetch 대역).
  * 1) 문 걸기: 설정 없음 · 로그인 안 함 · 운영자 아님 · 열리지 않은 일 · 남의 사업 · 하루 상한 → 시작하지 못하고, 작업 서버를 부르지도 않는다
- * 2) 작업 서버로 가는 것: 머리글 x-agent-key + 정해진 여섯 칸뿐(단계 autonomy 포함). owner 는 가명, vault 는 '내 사업 정보' 칸만(개인정보 칸은 자리가 없다)
+ * 2) 작업 서버로 가는 것: 머리글 x-agent-key + 정해진 일곱 칸뿐(단계 autonomy · 저장 허락 allowSave 포함). owner 는 가명, vault 는 '내 사업 정보' 칸만(개인정보 칸은 자리가 없다)
  * 3) 손님에게 가는 것: 열쇠가 없다. 입장권은 그 작업 · 그 손님 것만 통한다
  * 4) 남의 작업: 조회 · 입장권 · 중지 모두 없는 작업과 똑같이 404
  * 5) 화면: 열쇠 · 작업 서버 주소를 모른다. 부르는 서버는 /api/agent/* 뿐. 기능이 꺼져 있으면 지금 화면 그대로
@@ -164,7 +165,8 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   const sent = w.calls[0];
   assert.equal(sent.url, "https://runner.example/runs"); assert.equal(sent.method, "POST");
   assert.equal(sent.headers[AGENT_KEY_HEADER], KEY, "작업 서버로 가는 요청에는 열쇠 머리글이 붙는다");
-  assert.deepEqual(Object.keys(sent.body!).sort(), ["autonomy", "owner", "planId", "recipeId", "vault", "viewport"], "작업 서버로 보내는 칸은 여섯 개뿐(단계 autonomy — scripts/agent-autonomy.test.ts)");
+  assert.deepEqual(Object.keys(sent.body!).sort(), ["allowSave", "autonomy", "owner", "planId", "recipeId", "vault", "viewport"], "작업 서버로 보내는 칸은 일곱 개뿐(단계 autonomy — scripts/agent-autonomy.test.ts · 저장 허락 allowSave — scripts/agent-guest-nosave.test.ts)");
+  assert.equal(sent.body!.allowSave, true, "운영자 실행은 예전처럼 저장할 수 있다");
   assert.equal(sent.body!.autonomy, "ask_irreversible", "단계를 읽지 못하면 기본 단계");
   const alias = await ownerAlias(KEY, OPERATOR.userId);
   assert.equal(sent.body!.owner, alias, "owner 는 가명");
@@ -265,7 +267,7 @@ const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").re
   assert.match(card, /const guide = approve \? \{[^;]*\} : request\?\.kind === "otp" \? OTP_GUIDE : waiting && state\?\.handoff \? handoffGuide\(recipe, state\.handoff\.reason\) : null;/, "사람이 필요할 때 까닭별 안내");
   assert.match(card, /<ol className=\{styles\.guideSteps\}>\{guide\.steps\.map\(/, "안내는 번호 붙은 단계로 보인다");
   assert.match(card, /\{HANDOFF_PRIVACY\}/, "넣는 글자를 저장하지 않는다는 한 줄");
-  assert.match(card, />화면 보기<\/AppButton>/, "닫으면 작은 카드에 [화면 보기]"); assert.match(card, /"직접 하실 차례예요"/, "사람이 필요하면 작은 카드가 그렇게 말한다");
+  assert.match(card, />화면 보기<\/AppButton>/, "닫으면 작은 카드에 [화면 보기]"); assert.match(card, /waiting \? WORK_CARD_TEXT\.waitingLine :/, "사람이 필요하면 작은 카드가 그렇게 말한다(글은 알림 자료 표)"); assert.equal(WORK_CARD_TEXT.waitingLine, "직접 하실 차례예요");
   assert.match(card, /앱을 닫아도 이어져요/);
   assert.doesNotMatch(card, /localStorage|sessionStorage|console\./, "카드는 손님 입력 · 화면을 저장 · 기록하지 않는다");
   for (const text of [...card.matchAll(/>([^<>{}]*[가-힣][^<>{}]*)</g), ...card.matchAll(/"([^"\n]*[가-힣][^"\n]*)"/g)].map((match) => match[1])) assert.doesNotMatch(text, /금고|vault|recipe|handoff|설명서|습니다|합니다/i, `카드의 글: ${text}`);

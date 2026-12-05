@@ -1,0 +1,36 @@
+/*
+ * 직원 연결 아이디어 시안(스위치 PEOPLE_IDEAS_ENABLED · 기본 꺼짐) — 새 모양을 짓지 않고 사람 탭 실측(2-5) · 시트 실측(2-6) 값을 대입한다(lib/talk/measured.json people · createSheet).
+ *   묶음 제목 = 묶음 머리(48 · 17 굵게 · 왼쪽 16) · 고르기 칩 = 칩 실측(32 · 사이 8 · 고르면 검정, 글 15 · 500)
+ *   카드 = 흰 카드 r21 · 사이 12 · 안쪽 16 · 이름 17 굵게 · 설명 14(#000 50%) · [해 보기] = 검정 알약 43
+ *   첫 화면(시트) 줄 = 만들기 시트 줄 바탕 #FAFAFA · 제목 16 · 설명 14 · 줄 높이 = 사람 줄 56 · 큰 단추 = 사람 추가 시트 단추(48)
+ * 시험: scripts/people-ideas.test.ts(값 = 표) · scripts/ui-rules.d/people-ideas.mjs(375 · 412 화면)
+ */
+.wrap { display: grid; gap: 12px; min-width: 0; }
+.head { display: flex; align-items: center; gap: 4px; min-height: 48px; margin: 0; padding: 0 0 0 16px; color: #000000; font-size: 17px; font-weight: 700; }
+.count { color: rgb(0 0 0 / .5); font-weight: 400; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { height: 32px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: #f4f4f4; color: #000000; font-size: 15px; font-weight: 500; cursor: pointer; }
+.chip[aria-pressed="true"] { background: #000000; color: #ffffff; }
+.idea { display: grid; gap: 8px; min-width: 0; padding: 16px; border-radius: 21px; background: #ffffff; }
+.name { margin: 0; color: #000000; font-size: 17px; font-weight: 700; line-height: 22px; word-break: keep-all; }
+.line { margin: 0; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; word-break: keep-all; }
+.when { margin: 0; color: #000000; font-size: 14px; line-height: 18px; word-break: keep-all; }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; margin-top: 4px; }
+.tag { min-width: 0; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; word-break: keep-all; }
+.open { flex: none; min-height: 43px; padding: 0 20px; border: 0; border-radius: 22px; background: #000000; color: #ffffff; font-size: 15px; font-weight: 600; cursor: pointer; }
+.first { display: grid; gap: 16px; min-width: 0; }
+.note { margin: 0; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; text-align: center; word-break: keep-all; }
+.block { display: grid; gap: 8px; min-width: 0; }
+.blockTitle { margin: 0; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; }
+.rows { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 56px; padding: 8px 16px; border: 0; border-radius: 12px; background: #fafafa; color: #000000; font: inherit; font-size: 16px; line-height: 20px; text-align: left; word-break: keep-all; }
+button.row { cursor: pointer; }
+.rowLabel { min-width: 0; }
+.rowValue { flex: none; max-width: 55%; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; text-align: right; }
+.step { justify-content: flex-start; }
+.stepNo { flex: none; color: rgb(0 0 0 / .5); font-size: 14px; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; min-width: 0; }
+.side { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.message { margin: 0; padding: 16px; border-radius: 12px; background: #fafafa; color: #000000; font-size: 16px; line-height: 22px; word-break: keep-all; }
+.action { min-height: 48px; border: 0; border-radius: 24px; background: #000000; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer; }
+.draft { margin: 0; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; text-align: center; word-break: keep-all; }

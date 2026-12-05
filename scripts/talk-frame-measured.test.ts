@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { TALK_ENTRY_LABEL, TALK_HOME } from "../lib/talk/entry";
-import { ko } from "../lib/i18n/messages/ko";
 
 /*
  * 자율 채팅 화면의 틀과 부품은 참고 앱 실측값 그대로(2026-12-04 사장님: "추측으로 구현하면 절대 안 돼", "레이아웃도 그대로 따라가고, 없는 건 냅두고").
@@ -81,7 +80,11 @@ async function main() {
     assert.equal(round.border, `1px solid ${hex(M.frame.buttonBorder)}`); assert.equal(hex(round.color), hex(M.frame.buttonIcon)); assert.equal(hex(round.background), "#ffffff");
     assert.equal(head["padding-left"], px(M.frame.side), "왼쪽 여백 16");
     assert.equal(logo.width, px(M.frame.logo)); assert.equal(logo.height, px(M.frame.logo)); assert.equal(logo.border, `1px solid ${hex(M.frame.logoBorder)}`);
-    assert.ok(!/^\.pill\b/m.test(frameCss), "가운데 이름 알약은 걷어 냈다(2026-12-05 사장님 — 눌러도 아무 일 없는 단추 모양) · 실측값은 표에 남긴다");
+    // 이름 알약 — 쉬는 동안은 없고(2026-12-05 사장님: 눌러도 아무 일 없는 단추 모양을 두지 않는다), 일하는 동안만 눌리는 링크로 뜬다(다시 잼 2026-12-06: 상태 한 줄은 알약 안 이름 밑 — 맨몸 글자는 말풍선과 겹친다)
+    const pill = decl(frameCss, ".pill");
+    assert.equal(pill.border, `1px solid ${hex(M.frame.pillBorder)}`); assert.equal(pill["border-radius"], px(M.status.pillRadius)); assert.equal(hex(pill.background), hex(M.frame.background), "알약 바탕은 안 비치는 화면 바탕색");
+    assert.equal((frame.match(/styles\.pill/g) ?? []).length, 1, "알약은 한 곳에서만 그린다");
+    assert.match(frame, /: status \? <div [^>]*><Link href=\{memory \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\} className=\{styles\.pill\}[^>]*><b>\{TALK_PARTNER\}<\/b>\{status\}<\/Link><\/div> : null;/, "상태가 있을 때만 · 눌리는 링크(프로필 · 내 설정) · 이름 밑에 상태 한 줄");
     assert.equal(fade.height, `calc(${px(M.frame.fade)} + env(safe-area-inset-top))`, "위 100 흐림");
     assert.match(fade.background, /^linear-gradient\(var\(--talk-bg\), transparent\)$/, "바탕색 → 투명");
     assert.equal(fade["pointer-events"], "none");
@@ -155,9 +158,7 @@ async function main() {
     assert.equal(box.width, px(M.typing.width)); assert.equal(box.height, px(M.typing.height)); assert.equal(hex(box.background), hex(M.typing.background));
     assert.equal(dot.width, px(M.typing.dot)); assert.equal(dot.height, px(M.typing.dot)); assert.equal(hex(dot.background), hex(M.typing.dotColor));
     assert.match(talk, /const typing = streaming === message\.id && !message\.text\.trim\(\) && !message\.cards\?\.length/, "흘러나오는 답에 글 · 카드가 아직 없을 때만");
-    // 읽어 주는 이름은 번역 표에서(lib/i18n — 한국어 값은 그대로 '답을 쓰는 중')
-    assert.match(talk, /typing && <p className=\{styles\.typing\} data-talk-typing aria-label=\{tr\("talk\.typing"\)\}><i \/><i \/><i \/><\/p>/, "점 3개");
-    assert.equal(ko["talk.typing"], "답을 쓰는 중", "점 3개 말풍선의 읽어 주는 이름(한국어)");
+    assert.match(talk, /typing && <p className=\{styles\.typing\} data-talk-typing aria-label="답을 쓰는 중"><i \/><i \/><i \/><\/p>/, "점 3개");
   });
 
   await rule("R-FAIL-1 보내기 실패 — [다시 보내기] · 빨간 글 없음 · 입력창 위 회색 띠(37 #F4F4F4 · 14 #7A7A7A) · 연결되면 저절로", () => {

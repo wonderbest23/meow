@@ -3,6 +3,8 @@
  *   · 한 번 부를 때: 응답의 usage(입력 · 출력 · 캐시 쓰기 · 캐시 읽기 토큰) × 모델 단가 = 달러
  *   · 부르기 전: '다음 한 번이 가장 비싸게 나올 때'를 더해도 상한 안인지 본다(check). 넘으면 부르지 않는다
  *   · 장부(Ledger): 실행 횟수와 누적 달러. 프로세스가 여러 번 떠도 합산되게 저장소(LedgerStore)에 부를 때마다 적는다
+ *   · 상한은 두 겹: 서버 전체(totalUsd · maxRuns)와 손님 한 명(ownerUsd · ownerRuns — 장부 줄의 owner 로 센다).
+ *     손님 A 가 자기 상한을 다 써도 손님 B 는 시작된다. 서버 전체 상한에 닿으면 모두 멈춘다. 멈춘 까닭의 겹은 stopScope 로 읽는다
  * 이 파일은 node · 네트워크를 쓰지 않는다 — 파일 장부는 scripts/agent-runner/claude-client.ts, 시험은 메모리 장부.
  */
 
@@ -46,6 +48,8 @@ export function costOf(model: string, usage: UsageLike): number {
 
 export type LedgerRun = {
   id: string; label: string; model: string; startedAt: number; endedAt: number | null;
+  /** 손님 가명(작업 서버) — 손님별 상한을 센다. 예전 줄 · 스크립트 실행에는 없다(서버 전체에만 센다) */
+  owner?: string;
   calls: number; inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number; usd: number;
   /** 차단기가 멈춘 까닭(멈췄을 때만) */
   stopped: string | null;
@@ -66,27 +70,38 @@ export type CostLimits = {
   totalUsd: number;
   /** 전체 실행 횟수 상한 — 장부 기준 */
   maxRuns: number;
+  /** 손님 한 명의 누적 상한(달러) — 장부에서 그 손님 줄만 더한다. owner 가 없는 계량기에는 쓰지 않는다 */
+  ownerUsd: number;
+  /** 손님 한 명의 실행 횟수 상한 — 장부에서 그 손님 줄만 센다 */
+  ownerRuns: number;
   /** 한 실행에서 AI 를 부르는 횟수 상한 */
   maxCalls: number;
   /** 한 번 부를 때 출력 토큰 상한(요청의 max_tokens) */
   maxOutputTokens: number;
 };
-export const DEFAULT_COST_LIMITS: CostLimits = { runUsd: 1.5, totalUsd: 10, maxRuns: 10, maxCalls: 40, maxOutputTokens: 4096 };
+export const DEFAULT_COST_LIMITS: CostLimits = { runUsd: 1.5, totalUsd: 10, maxRuns: 10, ownerUsd: Number.POSITIVE_INFINITY, ownerRuns: Number.POSITIVE_INFINITY, maxCalls: 40, maxOutputTokens: 4096 };
+
+/** 멈춘 까닭의 겹 — run: 이 실행 하나(호출 수 · 한 실행 금액) · owner: 그 손님의 하루 · global: 서버 전체의 하루 */
+export type LimitScope = "run" | "owner" | "global";
 
 /** 처음 부를 때 입력이 얼마나 될지 모른다 — 넉넉히 잡는 토큰 수(도구 정의 약 4,500 + 지시문 + 첫 화면) */
 const FIRST_CALL_INPUT_TOKENS = 12_000;
 /** 한 걸음에 입력이 늘어나는 폭(화면 그림 + 요소 목록 + 지난 답)을 넉넉히 */
 const STEP_GROWTH_TOKENS = 6_000;
 
-export class BudgetError extends Error {}
+export class BudgetError extends Error {
+  /** 어느 겹의 상한인가 — 손님에게 '내 한도'와 '서버 혼잡'을 나눠 말한다 */
+  constructor(message: string, readonly scope: "owner" | "global" = "global") { super(message); }
+}
 
 export class CostMeter {
   private readonly limits: CostLimits;
   private ledger: Ledger;
   private run: LedgerRun | null = null;
   private lastPromptTokens = 0;
+  private scope: LimitScope | null = null;
 
-  constructor(private readonly opts: { store: LedgerStore; model: string; limits?: Partial<CostLimits>; now?: () => number }) {
+  constructor(private readonly opts: { store: LedgerStore; model: string; limits?: Partial<CostLimits>; now?: () => number; /** 손님 가명 — 있으면 손님별 상한을 본다 */ owner?: string }) {
     priceOf(opts.model);
     this.limits = { ...DEFAULT_COST_LIMITS, ...opts.limits };
     this.ledger = opts.store.read() ?? { version: 1, totalUsd: 0, runs: [] };
@@ -99,15 +114,28 @@ export class CostMeter {
   get runCount() { return this.ledger.runs.length; }
   get calls() { return this.run?.calls ?? 0; }
   get current(): LedgerRun | null { return this.run ? { ...this.run } : null; }
+  /** 마지막으로 멈춘 까닭의 겹(멈추지 않았으면 null) */
+  get stopScope(): LimitScope | null { return this.scope; }
+  /** 장부에서 이 손님이 오늘 쓴 돈 · 시작한 횟수(owner 가 없으면 0) */
+  get ownerUsdSpent() { return this.ownerLines().reduce((sum, item) => sum + item.usd, 0); }
+  get ownerRunCount() { return this.ownerLines().length; }
+  private ownerLines(): LedgerRun[] { const owner = this.opts.owner; return owner ? this.ledger.runs.filter((item) => item.owner === owner) : []; }
 
   /** 실행 하나를 장부에 올린다 — 횟수 · 누적 상한에 이미 닿았으면 던진다(AI 를 한 번도 부르지 않는다) */
   begin(id: string, label: string): void {
     // 다른 프로세스가 그동안 적었을 수 있다 — 다시 읽는다
     this.ledger = this.opts.store.read() ?? this.ledger;
-    if (this.ledger.runs.length >= this.limits.maxRuns) throw new BudgetError(`실행 횟수 상한(${this.limits.maxRuns}번)에 닿았어요`);
-    if (this.ledger.totalUsd + this.worstNext() > this.limits.totalUsd) throw new BudgetError(`전체 비용 상한(${this.limits.totalUsd}달러)에 닿았어요`);
-    this.run = { id, label, model: this.opts.model, startedAt: (this.opts.now ?? Date.now)(), endedAt: null, calls: 0, inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, usd: 0, stopped: null };
     this.lastPromptTokens = 0;
+    const worst = this.worstNext();
+    // 손님 한 명의 상한이 먼저 — 그 손님은 서버가 비어도 오늘은 더 못 한다(내 한도). 그다음 서버 전체(모두 거절)
+    if (this.opts.owner) {
+      if (this.ownerRunCount >= this.limits.ownerRuns) { this.scope = "owner"; throw new BudgetError(`손님 하루 실행 횟수 상한(${this.limits.ownerRuns}번)에 닿았어요`, "owner"); }
+      if (this.ownerUsdSpent + worst > this.limits.ownerUsd) { this.scope = "owner"; throw new BudgetError(`손님 하루 비용 상한(${this.limits.ownerUsd}달러)에 닿았어요`, "owner"); }
+    }
+    if (this.ledger.runs.length >= this.limits.maxRuns) { this.scope = "global"; throw new BudgetError(`실행 횟수 상한(${this.limits.maxRuns}번)에 닿았어요`, "global"); }
+    if (this.ledger.totalUsd + worst > this.limits.totalUsd) { this.scope = "global"; throw new BudgetError(`전체 비용 상한(${this.limits.totalUsd}달러)에 닿았어요`, "global"); }
+    this.scope = null;
+    this.run = { id, label, model: this.opts.model, startedAt: (this.opts.now ?? Date.now)(), endedAt: null, ...(this.opts.owner ? { owner: this.opts.owner } : {}), calls: 0, inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, usd: 0, stopped: null };
     this.ledger.runs.push(this.run);
     this.opts.store.write(this.ledger);
   }
@@ -137,12 +165,14 @@ export class CostMeter {
     if (!this.run) return "실행이 장부에 올라가지 않았어요";
     this.sync();
     const worst = this.worstNext();
-    const why = this.run.calls >= this.limits.maxCalls ? `한 실행 호출 상한(${this.limits.maxCalls}번)에 닿았어요`
-      : this.run.usd + worst > this.limits.runUsd ? `한 실행 비용 상한(${this.limits.runUsd}달러)에 닿기 직전이에요`
-      : this.ledger.totalUsd + worst > this.limits.totalUsd ? `전체 비용 상한(${this.limits.totalUsd}달러)에 닿기 직전이에요`
+    const hit: [string, LimitScope] | null = this.run.calls >= this.limits.maxCalls ? [`한 실행 호출 상한(${this.limits.maxCalls}번)에 닿았어요`, "run"]
+      : this.run.usd + worst > this.limits.runUsd ? [`한 실행 비용 상한(${this.limits.runUsd}달러)에 닿기 직전이에요`, "run"]
+      : this.opts.owner && this.ownerUsdSpent + worst > this.limits.ownerUsd ? [`손님 하루 비용 상한(${this.limits.ownerUsd}달러)에 닿기 직전이에요`, "owner"]
+      : this.ledger.totalUsd + worst > this.limits.totalUsd ? [`전체 비용 상한(${this.limits.totalUsd}달러)에 닿기 직전이에요`, "global"]
       : null;
-    if (why) { this.run.stopped = why; this.opts.store.write(this.ledger); }
-    return why;
+    this.scope = hit ? hit[1] : null;
+    if (hit) { this.run.stopped = hit[0]; this.opts.store.write(this.ledger); }
+    return hit ? hit[0] : null;
   }
 
   /** 부른 뒤에 — usage 를 더하고 장부에 적는다 */

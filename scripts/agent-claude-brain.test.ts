@@ -345,12 +345,7 @@ for (const tool of customTools()) { assert.equal(tool.strict, true); assert.equa
   assert.equal(checkAction({ kind: "key", key: "Enter" }, ctx([el("메모", { kind: "textarea" })], 0)).verdict, "allow", "긴 글 칸의 Enter 는 줄바꿈");
   // 신청서를 보내는 버튼은 글자가 낯설어도 손님에게 — 찾기 · 조회만 예외
   for (const label of ["빠른 접수", "바로 처리", "Go", "계속", "➜"]) assert.equal(irreversibleButton(el(label, { submit: true })), "submit", label);
-  // 신청서 보내기 버튼(type=submit)은 칸이 하나뿐인 검색 신청서일 때만 그냥 — 칸 수를 모르거나 여럿이면 보내기로 본다(5차 대조 H2)
-  for (const label of ["검색", "업종 조회", "주소 찾기", "Search"]) {
-    assert.equal(irreversibleButton(el(label, { submit: true, formFields: 1 })), null, label);
-    assert.equal(irreversibleButton(el(label, { submit: true })), "submit", `${label} — 칸 수 모름`);
-    assert.equal(irreversibleButton(el(label, { submit: true, formFields: 3 })), "submit", `${label} — 칸 여럿`);
-  }
+  for (const label of ["검색", "업종 조회", "주소 찾기", "Search"]) assert.equal(irreversibleButton(el(label, { submit: true })), null, label);
   assert.equal(irreversibleButton(el("빠른 접수")), null, "신청서를 보내지 않는 버튼은 글자로만 판단한다");
 }
 

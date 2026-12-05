@@ -142,7 +142,7 @@ async function main() {
     const state = await run.start();
     assert.equal(state.status, "needs_human"); assert.equal(state.handoff?.reason, "submit", "로그인을 건너뛰고 신청서를 채운 뒤 제출 앞에서 넘긴다");
     assert.ok(!seen.some((item) => item.handoff?.reason === "login"), "로그인을 요구하지 않았다");
-    assert.equal(state.steps[1].text, "저장해 둔 시험 가게 로그인을 불러왔어요", "시작하자마자 되돌린다");
+    assert.equal(state.steps[1].text, "저장해 둔 시험 가게 로그인을(를) 불러왔어요", "시작하자마자 되돌린다");
     assert.equal(site.agent("session").length, 1, "되돌리기는 한 번");
     assert.ok(store.dump()[0].lastUsedAt, "마지막으로 쓴 때가 적힌다");
     assert.ok(!JSON.stringify([state, seen]).includes(first.session), "되돌린 로그인 상태가 상태 · 기록에 없다");

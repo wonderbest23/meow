@@ -46,13 +46,12 @@ export function whenLine(at: number, before: number | null, now: number): string
  * 목록 표시(1. · -)와 줄바꿈은 남긴다. [글](주소)는 "글 주소" 로. 흘러나오는 중에도 같은 함수(닫히지 않은 ** 는 그대로 두었다가 닫히면 지운다).
  */
 /** keepBold: 말풍선용 — **굵게** 표시는 남긴다(화면이 말풍선마다 첫 한 번만 굵게, lib/talk/reply-style.ts boldOnce) */
-/** keepCode: 한 줄 안의 `코드` 표시를 남긴다 — 화면이 회색 코드 칸으로 그린다(lib/talk/reply-style.ts codePieces · 실측 12-25-c) */
-export function plainText(text: string, options: { keepBold?: boolean; keepCode?: boolean } = {}): string {
+export function plainText(text: string, options: { keepBold?: boolean } = {}): string {
   return text
     .replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, "$1 $2")
     .replace(/\*\*([^*\n]+?)\*\*/g, options.keepBold ? "\u0000$1\u0001" : "$1").replace(/__([^_\n]+?)__/g, "$1")
     .replace(/(^|[^*\w])\*([^*\n]+?)\*(?=[^*\w]|$)/g, "$1$2")
-    .replace(/`{1,3}([^`]*?)`{1,3}/g, (whole, inner: string) => (options.keepCode && /^`[^`\n]+`$/.test(whole) ? whole : inner))
+    .replace(/`{1,3}([^`]*?)`{1,3}/g, "$1")
     .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "")
     .replace(/^[ \t]*>[ \t]?/gm, "")
     .replace(/^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*:?-{0,}:?[ \t]*$/gm, "")

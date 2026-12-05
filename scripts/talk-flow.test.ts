@@ -77,10 +77,15 @@ async function main() {
     assert.equal(parseTalkRequest({ message: "아무 말", history: [], report: { runId: "../../etc" } })?.report, undefined, "작업 번호 모양이 아니면 버린다");
     const route = read("app/api/talk/route.ts");
     assert.match(route, /readAgentRun\(/, "결과는 작업 서버에서 읽는다(그 손님의 작업일 때만 — 같은 문지기)");
-    assert.match(route, /workReport\(/);
+    assert.match(route, /reportFollowUp\(read\.body\.run, /, "결과는 작업 서버에서 읽은 상태로만(lib/talk/continue.ts → workReport)");
     assert.match(route, /TALK_REPORT_SAID/, "결과 차례의 손님 쪽 말은 서버가 정한 문장(화면이 보낸 글을 쓰지 않는다)");
     // 차례의 도구 = 도구 표(TALK_TOOLS + 켜진 내장 도구 — tools) + 기억이 켜진 운영자만 기억 도구 셋(turnTools) — 결과 차례는 그래도 도구 없이(scripts/talk-memory.test.ts g · scripts/talk-builtin-tools.test.ts 5)
-    assert.match(route, /tools: report \? \[\] : turnTools\b/, "결과 차례는 도구 없이");
+    // 2026-12-05: 막혀서 끝난 일의 결과 차례만 다른 길(웹 검색 · 다른 사이트)로 먼저 알아보도록 도구를 쥔다(otherWay — scripts/talk-blocked-continue.test.ts 3)
+    // 2026-12-06: 끝난 일의 결과 차례는 표 카드 도구 하나만 쥔다(새 일 · 보기 칩 · 다른 카드 없음 — scripts/talk-result-cards.test.ts)
+    assert.match(route, /tools: report && !otherWay \? RESULT_CARD_TOOLS : turnTools\b/, "결과 차례는 표 카드 도구만(다른 길 차례만 예외)");
+    const { RESULT_CARD_TOOLS } = await import("../lib/talk/result-cards");
+    assert.deepEqual(RESULT_CARD_TOOLS.map((tool) => tool.name).sort(), ["show_table"], "결과 차례 도구는 표 카드 하나뿐 — start_work · offer_choices 같은 도구가 끼지 않는다");
+    assert.ok(RESULT_CARD_TOOLS.every((tool) => tool.ends === true), "카드를 부르면 차례가 끝난다(결과 차례는 AI 한 번)");
     assert.match(route, /const base = planOptional \? planOptionalTools\(tools, [^\n]*\) : tools;/, "계획서 옵션 모드만 도구 표를 바꿔 끼운다(lib/talk/plan-optional.ts)");
     assert.match(route, /const turnTools = memory \? \[\.\.\.base, [^\n]*\] : base;/, "도구 목록은 도구 표(기억이 켜졌을 때만 기억 도구를 더한다)");
   });
@@ -174,7 +179,7 @@ async function main() {
     assert.deepEqual(aiBubbles(""), []);
     assert.equal(aiBubbles("오늘은 맑아요.(미리보기 가짜 AI)").at(-1), "오늘은 맑아요.(미리보기 가짜 AI)", "끝난 답의 마지막 글자가 잘리지 않는다(괄호로 끝나도)");
     assert.equal(aiBubbles("알려 드릴게요 [가린 번호] 는 받지 않아요").join(""), "알려 드릴게요 [가린 번호] 는 받지 않아요", "다 쓴 답은 꼬리표 숨김을 거치지 않는다");
-    assert.match(read("app/plan/talk/Talk.tsx"), /talkBubbles\(streaming === message\.id \? holdPartial\(message\.text\) : message\.text, streaming === message\.id \? undefined : message\.parts, \{ keepBold: true, keepCode: true \}\)\.map/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
+    assert.match(read("app/plan/talk/Talk.tsx"), /talkBubbles\(streaming === message\.id \? holdPartial\(message\.text\) : message\.text, streaming === message\.id \? undefined : message\.parts, \{ keepBold: true \}\)\.map/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
   });
 
   await rule("g) 머리줄 — 가운데는 대화 상대 이름(사업 이름 아님) + 그 아래 상태 한 줄", async () => {

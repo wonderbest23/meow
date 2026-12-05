@@ -181,7 +181,7 @@ async function main() {
   };
   const started = await startAgentRun(OPERATOR, { kind: "connect", connectionId: "naver", viewport: { width: 375, height: 600 }, planId: "plan-x", typed: { bizName: "달빛 반찬" } }, adeps);
   assert.equal(started.status, 200);
-  assert.deepEqual(sent[0].body, { owner: OP, kind: "connect", connectionId: "naver", viewport: { width: 375, height: 600 } }, "작업 서버로 가는 것은 네 칸뿐 — 사업 정보는 가지 않는다");
+  assert.deepEqual(sent[0].body, { owner: OP, kind: "connect", connectionId: "naver", viewport: { width: 375, height: 600 }, allowSave: true }, "작업 서버로 가는 것은 다섯 칸뿐(운영자 저장 허락 allowSave — scripts/agent-guest-nosave.test.ts) — 사업 정보는 가지 않는다");
   assert.equal(sent[0].url, "https://runner.example/runs"); assert.equal(sent[0].key, KEY);
   assert.ok(!JSON.stringify(started.body).includes(KEY), "손님에게 열쇠가 가지 않는다");
   for (const id of ["hometax", "gov24", "google", "daangn-business", "없는-서비스", 7, undefined]) {

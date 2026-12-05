@@ -156,14 +156,28 @@ export async function refundRateLimit(name: string, key: string, options: { wind
   await rateLimitDistributed(`${name}:refund`, key, { limit: Number.MAX_SAFE_INTEGER, windowMs: options.windowMs }).catch(() => null);
 }
 
+/** 공유 카운터의 이번 창 수(올리지 않고 읽기만). 공유 카운터가 아니거나 읽지 못하면 null */
+async function distributedCount(bucket: string, key: string, windowMs: number): Promise<number | null> {
+  if (!distributedEnabled()) return null;
+  const supabase = getServerSupabase();
+  if (!supabase) return null;
+  try {
+    const now = Date.now(), start = new Date(now - (now % windowMs)).toISOString();
+    const { data, error } = await supabase.from("rate_limits").select("count").eq("bucket", bucket).eq("key", key).eq("window_start", start).maybeSingle();
+    if (error) return null;
+    return data && typeof (data as { count?: unknown }).count === "number" ? (data as { count: number }).count : 0;
+  } catch { return null; }
+}
+
 /** 이번 창에 돌려준 수 — 공유 카운터일 때만(메모리는 이미 줄였다). 읽지 못하면 0 */
 export async function rateLimitRefunds(name: string, key: string, options: { windowMs: number }): Promise<number> {
-  if (!distributedEnabled()) return 0;
-  const supabase = getServerSupabase();
-  if (!supabase) return 0;
-  try {
-    const now = Date.now(), start = new Date(now - (now % options.windowMs)).toISOString();
-    const { data, error } = await supabase.from("rate_limits").select("count").eq("bucket", `${name}:refund`).eq("key", key).eq("window_start", start).maybeSingle();
-    return !error && data && typeof (data as { count?: unknown }).count === "number" ? (data as { count: number }).count : 0;
-  } catch { return 0; }
+  return (await distributedCount(`${name}:refund`, key, options.windowMs)) ?? 0;
+}
+
+/** 이번 창에 센 수(올리지 않는다) — 공유 카운터, 안 되면 메모리. 하루 검색 수처럼 '남은 수'를 먼저 볼 때 쓴다(lib/talk/server.ts) */
+export async function rateLimitUsed(name: string, key: string, options: { windowMs: number }): Promise<number> {
+  const shared = await distributedCount(name, key, options.windowMs);
+  if (shared !== null) return shared;
+  const hit = bucketFor(name).get(key);
+  return hit && hit.resetAt > Date.now() ? hit.count : 0;
 }

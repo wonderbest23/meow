@@ -1,4 +1,5 @@
 "use client";
+import { withEul, withIGa } from "../../../../lib/josa";
 import { ResourceFitDetails, resourceFitLine } from "./ResourcePanel";
 import { INTAKE_JOB_TIMING } from "../../../../lib/plan-builder/intake-timing";
 import { chaptersForType } from "../../../../lib/plan-builder/blueprint";
@@ -467,7 +468,7 @@ function CostPriceHelper({ disabled, onCommit }: { disabled: boolean; onCommit: 
     <FieldLabel className={styles.costHelperInput}><span>1개당 원가</span><FieldGroup as="span"><input inputMode="numeric" value={costText} placeholder="예: 1500" disabled={disabled} onChange={event => setCostText(event.target.value.replace(/[^\d,]/g, ""))} /><em>원</em></FieldGroup></FieldLabel>
     <div className={styles.chipRow} role="group" aria-label="원가 비율">{COST_RATIO_PRESETS.map(value => <button key={value} type="button" className={styles.chip} aria-pressed={ratio === value} data-selected={ratio === value || undefined} disabled={disabled} onClick={() => setRatio(value)}>원가 {value}%</button>)}</div>
     {result && <div className={styles.costHelperResult}>
-      <p>제안 판매가 <strong>{formatWon(result.price)}</strong> · 1개 팔 때마다 원가를 빼고 {formatWon(result.margin)}이 남아요 (원가 {ratio}% 기준).</p>
+      <p>제안 판매가 <strong>{formatWon(result.price)}</strong> · 1개 팔 때마다 원가를 빼고 {withIGa(formatWon(result.margin))} 남아요 (원가 {ratio}% 기준).</p>
       <AppButton type="button" variant="secondary" className={styles.secondaryButton} disabled={disabled} onClick={() => cost && onCommit(formatWon(result.price), cost)}>이 가격으로 입력<Check size={17} aria-hidden="true" /></AppButton>
     </div>}
   </details>;
@@ -823,7 +824,7 @@ export function ConversationHistory({ snapshot, onEdit, receipt, readOnly = fals
         {message.role === "assistant" && <MessageMeta text={text} at={message.at} />}
         {typed && labelled && answerEntry?.[1].status !== "unknown" && <p className={styles.messageStatus} data-read-as>{withRo(bubbleAnswerText(labelled, text))} 적었어요</p>}
         {/* 범위로 고른 금액('100만원 미만')은 범위 그대로 두고, 계산에 쓴 값만 작게 — 정한 금액처럼 보이지 않게(2026-11-16 점검) */}
-        {labelled && rangeAnswerAmount(labelled, answerEntry?.[1]) !== null && <p className={styles.messageStatus} data-range-value>계산에는 {formatWon(rangeAnswerAmount(labelled, answerEntry?.[1])!)}을 써요</p>}
+        {labelled && rangeAnswerAmount(labelled, answerEntry?.[1]) !== null && <p className={styles.messageStatus} data-range-value>계산에는 {withEul(formatWon(rangeAnswerAmount(labelled, answerEntry?.[1])!))} 써요</p>}
         {receipt && message.id === lastUserId && !notes.length ? <p className={styles.messageStatus} data-receipt>{receipt}</p>
           : message.id === industryAnswerId && replacedIndustry.size > 0 ? <p className={styles.messageStatus}>업종을 바꿨어요</p>
           : changedAnswerIds.has(message.id) && <p className={styles.messageStatus}>답을 바꿨어요</p>}

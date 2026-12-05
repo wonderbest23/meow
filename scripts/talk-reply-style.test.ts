@@ -51,5 +51,5 @@ assert.ok(/\(context\.turn\.reused \?\?= \[\]\)\.push\(\.\.\.reusedFromRows\(car
 const talk = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
 assert.ok(/boldOnce\(/.test(talk) && /<strong>/.test(talk), "화면은 말풍선마다 굵게 한 번");
 // 확정 답의 말풍선(parts — lib/talk/stream-events.ts)도 굵게 표시를 남겨 화면이 한 번만 굵게 한다
-assert.ok(/talkBubbles\([^;]*\{ keepBold: true(, keepCode: true)? \}\)/.test(talk), "말풍선은 parts 로 자르고 굵게 표시를 남긴다(코드 칸 표시도 — 실측 12-25-c)");
+assert.ok(/talkBubbles\([^;]*\{ keepBold: true \}\)/.test(talk), "말풍선은 parts 로 자르고 굵게 표시를 남긴다");
 console.log("talk-reply-style: ok");

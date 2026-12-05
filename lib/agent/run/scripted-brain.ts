@@ -2,7 +2,6 @@ import { prepareFields } from "../fill";
 import type { AgentRecipe } from "../types";
 import { irreversibleButton, sensitiveField, urlAllowed } from "./guard";
 import type { AgentAction, Brain, BrainInput, ScreenElement } from "./types";
-import { withEul } from "../../josa";
 
 /*
  * 가짜 두뇌 — 실제 AI 없이 대본대로 움직인다(비용 0원). 나중의 Claude 두뇌와 같은 Brain 모양이라 그대로 갈아 끼운다.
@@ -106,7 +105,7 @@ export function createScriptedBrain(script: SiteScript = {}): Brain {
       if (script.loginPath?.length && !loggedIn) {
         for (const pattern of [...script.loginPath].reverse()) {
           const target = elements.find((el) => (el.kind === "link" || el.kind === "button" || el.kind === "other") && pattern.test(el.label));
-          if (target) return { kind: "click", ...center(target), note: `${withEul(`'${target.label.replace(/\s+/g, " ").trim().slice(0, 20)}'`)} 눌렀어요` };
+          if (target) return { kind: "click", ...center(target), note: `'${target.label.replace(/\s+/g, " ").trim().slice(0, 20)}'을(를) 눌렀어요` };
         }
       }
 
@@ -118,13 +117,13 @@ export function createScriptedBrain(script: SiteScript = {}): Brain {
         const lastSaid = [...history].reverse().find((item) => item.by === "customer");
         if (lastSaid?.by === "customer" && lastSaid.said === "declined" && history.at(-1) === lastSaid) return { kind: "done", summary: "누르지 않고 여기서 멈췄어요" };
         const links = elements.filter((el) => el.kind === "link" && has(el.label) && !visited.has(el.label));
-        if (lastSaid?.by === "customer" && lastSaid.said === "chose") { const picked = links.find((el) => el.label.trim() === lastSaid.option.trim()); if (picked) { visited.add(picked.label); return { kind: "click", ...center(picked), note: `${withEul(`'${picked.label.trim().slice(0, 20)}'`)} 열었어요` }; } }
+        if (lastSaid?.by === "customer" && lastSaid.said === "chose") { const picked = links.find((el) => el.label.trim() === lastSaid.option.trim()); if (picked) { visited.add(picked.label); return { kind: "click", ...center(picked), note: `'${picked.label.trim().slice(0, 20)}'을(를) 열었어요` }; } }
         const secret = elements.find((el) => (el.kind === "input" || el.kind === "textarea") && sensitiveField(el) && el.inputType !== "password");
         if (secret) return { kind: "click", ...center(secret), note: "인증번호 칸을 골랐어요" };
-        if (links.length === 1) { visited.add(links[0].label); return { kind: "click", ...center(links[0]), note: `${withEul(`'${links[0].label.trim().slice(0, 20)}'`)} 열었어요` }; }
+        if (links.length === 1) { visited.add(links[0].label); return { kind: "click", ...center(links[0]), note: `'${links[0].label.trim().slice(0, 20)}'을(를) 열었어요` }; }
         if (links.length > 1) return { kind: "ask_choice", question: "어느 것을 볼까요?", options: links.slice(0, 4).map((el) => el.label.trim()) };
         const button = elements.find((el) => el.kind === "button" && has(el.label) && !visited.has(el.label));
-        if (button) { visited.add(button.label); return { kind: "click", ...center(button), note: `${withEul(`'${button.label.trim().slice(0, 20)}'`)} 눌렀어요` }; }
+        if (button) { visited.add(button.label); return { kind: "click", ...center(button), note: `'${button.label.trim().slice(0, 20)}'을(를) 눌렀어요` }; }
         if (scrolled.url !== observation.url) scrolled = { url: observation.url, times: 0 };
         if (scrolled.times < 2) { scrolled.times++; return { kind: "scroll", dy: 360, note: "아래쪽을 살펴봤어요" }; }
         return { kind: "fail", reason: "말씀하신 내용을 이 사이트에서 찾지 못했어요" };

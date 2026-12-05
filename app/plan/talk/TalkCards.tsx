@@ -10,6 +10,7 @@ import { AgentBrowserCard } from "../../../components/agent-browser-card";
 import { AgentChoiceCard } from "../../../components/agent-choice-card";
 import { AgentIdentityCard, agentIdentityAsk, IDENTITY_SAID } from "../../../components/agent-identity-card";
 import { useAgentWorkRun } from "../../../components/agent-remote";
+import { workOutcome } from "../../../lib/agent/remote/run-watch";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
 import { TalkPill } from "../../../components/talk-pill";
@@ -108,7 +109,7 @@ type PlanState = { step: "idle" | "direction" | "starting" | "started" | "pay" |
 /** 오른쪽 실행 단추 글 — 승인 카드처럼 동사 한 단어(짧은 명사구) */
 const PLAN_VERB = { make: "만들기", retry: "다시 만들기", pay: "결제", login: "로그인" } as const;
 const PLAN_QUESTION = "사업계획서를 지금 만들까요?";
-const PLAN_WAIT = "만들기 전 대기 중"; // 상태 줄 글 — 승인 카드와 같은 실측 모양(12-9-b, 괄호 없음 · approval.ts approvalStatusPair)
+const PLAN_WAIT = "만들기 전 대기 중 (아직 만들지 않았어요)";
 const PLAN_OFFER = "원하시면 만들어 드려요 · 첫 항목 먼저 보기";
 type IntakeReply = { plan?: { coach?: { revision?: number; design?: unknown }; intake?: { job?: { status?: string; kind?: string } | null }; hasDocuments?: boolean } | null; message?: string; code?: string; started?: boolean; pay?: boolean; login?: boolean };
 const INTAKE = { "content-type": "application/json", "x-business-intake": "2" };
@@ -196,7 +197,7 @@ function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept }: { c
     onStarted: (runId) => onWork(card.id, { runId, at: Date.now() }),
     onMoment: () => onWork(card.id, { at: Date.now() }),
     // 결과 글은 기록(AI 에게 보내는 지난 대화 · 결과 차례가 실패했을 때의 한 줄)에만 적어 둔다 — 화면에는 다시 그리지 않는다
-    onEnd: (state) => onWork(card.id, { at: Date.now(), outcome: { status: state.status === "done" ? "done" : state.status === "stopped" ? "stopped" : "failed", line: (state.status === "done" ? state.result?.summary : state.ended) || (state.status === "done" ? "끝났어요" : "멈췄어요"), ...(state.result?.label ? { label: state.result.label } : {}), ...(state.result?.value ? { value: state.result.value } : {}) } }),
+    onEnd: (state) => onWork(card.id, { at: Date.now(), outcome: workOutcome(state) }),
     onLine,
     onApproved,
     onKept,

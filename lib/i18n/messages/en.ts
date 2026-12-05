@@ -60,7 +60,4 @@ export const en: Catalog = {
   "usage.tomorrow": "tomorrow at {time}",
   "usage.exhausted.at": "You've used all of today's messages. They refill {when}.",
   "usage.exhausted.next": "You've used all of today's messages. They refill tomorrow.",
-
-  // 대화 — AI 가 답을 쓰는 동안 점 셋 말풍선(읽어 주는 이름)
-  "talk.typing": "Writing a reply",
 };

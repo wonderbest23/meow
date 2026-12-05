@@ -2,20 +2,19 @@
  * 어디까지 알아서 할까요 — 자율 채팅 · 실행형 에이전트가 손님에게 묻지 않고 해도 되는 범위. 순수 모듈(next · react · 환경값을 쓰지 않는다 — 작업 서버 러너도 그대로 가져다 쓴다).
  *   ask_all           다 물어보기              찾아보기 · 칸 채우기 · 저장 전에도 묻는다(대화 안에서 글을 쓰는 것만 그냥 한다)
  *   ask_irreversible  되돌리기 어려운 것만 묻기  찾아보기 · 초안 · 칸 채우기 · 저장은 알아서. 남에게 나가는 것(메시지 · 예약 · 전화)은 묻는다   ← 기본
- *   max_auto          최대한 알아서            메시지 · 전화까지 알아서(예약 · 약관 동의는 어느 단계에서도 묻는다 — 사장님 규칙 2026-12-05). 카드 없이 누르는 것은 '보내기' 꼴 버튼뿐 — 비밀 칸 · 금액이 없는 화면에서만
- * 어느 단계에서도 결제 · 송금 · 예약 · 최종 제출 · 삭제(그리고 본인 인증 · 약관 동의)는 묻는다 — mustAsk 가 단계와 상관없이 true 를 돌려준다.
+ *   max_auto          최대한 알아서            메시지 · 예약 · 전화까지 알아서
+ * 어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제(그리고 본인 인증)는 묻는다 — mustAsk 가 단계와 상관없이 true 를 돌려준다.
  * 단계 값이 틀렸거나 모르는 행동이면 묻는 쪽으로 간다(닫힌 쪽이 기본).
  * 서버 브라우저에서 쓰는 곳: lib/agent/run/guard.ts — actionKindOf · buttonKind 가 한 걸음을 이 표의 행동으로 나누고 checkAction 이 mustAsk 로 승인 카드를 띄울지 정한다.
  *   단계가 바꾸는 것은 '되돌릴 수 있는 · 어려운 일반 행동(찾아보기 · 칸 채우기 · 보내기 · 예약) 앞에서 묻느냐'뿐이다.
- *   단계와 상관없이 늘 그대로인 선: 결제 · 송금 · 본인 인증 · 예약 · 약관 동의 · 삭제는 승인해도 엔진이 누르지 않고 화면을 넘긴다(동의 칸은 승인하면 그 칸 하나만) · 비밀번호 · 카드 · 인증번호 칸은 AI 가 넣지 않는다 ·
+ *   단계와 상관없이 늘 그대로인 선: 결제 · 송금 · 최종 제출은 승인해도 누르지 않고 화면을 넘긴다 · 비밀번호 · 카드 · 인증번호 칸은 AI 가 넣지 않는다 ·
  *   주소 규칙(net-guard.ts) · 정부 사이트는 승인해도 누르지 않는다(site-policy.ts).
- *   엔진이 누르는 길은 guard.ts 한 관문 — 기본은 막고(안전한 글: 찾기 · 검색 · 다음 페이지 · 닫기 · 메뉴 · 더보기 · 펼치기 · 탭 · 뒤로만 그냥), 승인한 제출도 (a)–(e) 모두일 때만 엔진이 누른다.
  *   시작 길: 대화 도구 start_work → lib/agent/remote/service.ts(서버가 쿠키에서 읽는다) → 작업 서버 POST /runs { autonomy } → AgentRun. 규칙 시험: scripts/agent-autonomy.test.ts
  * 저장: AutonomyStore(읽기 · 쓰기). 계정 설정을 두는 DB 표가 아직 없어 지금 구현은 계정에 묶인 쿠키(lib/prefs/autonomy-server.ts) · 시험은 메모리.
  * 규칙 시험: scripts/prefs-autonomy.test.ts
  */
 export type AutonomyLevel = "ask_all" | "ask_irreversible" | "max_auto";
-export type ActionKind = "draft" | "look" | "fill" | "save" | "send" | "book" | "call" | "auth" | "pay" | "transfer" | "submit_final" | "delete" | "consent";
+export type ActionKind = "draft" | "look" | "fill" | "save" | "send" | "book" | "call" | "auth" | "pay" | "transfer" | "submit_final" | "delete";
 
 export const AUTONOMY_DEFAULT: AutonomyLevel = "ask_irreversible";
 
@@ -26,7 +25,7 @@ export const AUTONOMY_DEFAULT: AutonomyLevel = "ask_irreversible";
 export const AUTONOMY_LEVELS: ReadonlyArray<{ id: AutonomyLevel; label: string; short: string; line: string }> = [
   { id: "ask_all", label: "다 물어보기", short: "다 물어보기", line: "사이트를 열거나 칸을 채우기 전에도 먼저 물어요." },
   { id: "ask_irreversible", label: "되돌리기 어려운 것만 묻기", short: "어려운 것만 묻기", line: "찾아보기와 초안은 알아서 하고, 남에게 보내는 것은 물어요." },
-  { id: "max_auto", label: "최대한 알아서", short: "최대한 알아서", line: "메시지 보내기 · 전화까지 알아서 해요." },
+  { id: "max_auto", label: "최대한 알아서", short: "최대한 알아서", line: "메시지 보내기 · 예약 · 전화까지 알아서 해요." },
 ];
 /** 슬라이더 칸 번호 → 저장 값(운영 표 account_prefs.autonomy 의 세 값). 숫자가 아니면 기본 단계, 칸 밖이면 가까운 끝 칸 */
 export function autonomyAt(index: number): AutonomyLevel {
@@ -39,7 +38,7 @@ export function autonomyIndex(level: unknown): number {
   return at >= 0 ? at : AUTONOMY_LEVELS.findIndex((item) => item.id === AUTONOMY_DEFAULT);
 }
 /** 세 단계 아래에 늘 보이는 한 줄 */
-export const ALWAYS_ASK_LINE = "어느 단계에서도 결제 · 송금 · 예약 · 본인 인증 · 최종 제출 · 삭제 · 약관 동의는 먼저 물어요.";
+export const ALWAYS_ASK_LINE = "어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요.";
 
 const RANK: Record<AutonomyLevel, number> = { ask_all: 0, ask_irreversible: 1, max_auto: 2 };
 
@@ -53,14 +52,13 @@ export const ACTION_KINDS: Record<ActionKind, { label: string; auto: AutonomyLev
   fill: { label: "신청서 칸 채우기(보내기 전)", auto: "ask_irreversible" },
   save: { label: "내 사업 정보 · 초안 저장", auto: "ask_irreversible" },
   send: { label: "남에게 메시지 · 메일 보내기", auto: "max_auto" },
-  book: { label: "예약 잡기", auto: null },
+  book: { label: "예약 잡기(돈이 들지 않는 것)", auto: "max_auto" },
   call: { label: "전화 걸기", auto: "max_auto" },
   auth: { label: "로그인 · 본인 인증", auto: null },
   pay: { label: "결제", auto: null },
   transfer: { label: "송금 · 이체", auto: null },
   submit_final: { label: "기관 · 업체에 최종 제출", auto: null },
   delete: { label: "삭제 · 해지 · 탈퇴", auto: null },
-  consent: { label: "약관 · 개인정보 동의 칸 켜기", auto: null },
 };
 /** 어느 단계에서도 묻는 일 */
 export const ALWAYS_ASK = (Object.keys(ACTION_KINDS) as ActionKind[]).filter((kind) => ACTION_KINDS[kind].auto === null);

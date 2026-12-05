@@ -60,7 +60,4 @@ export const zh: Catalog = {
   "usage.tomorrow": "明天{time}",
   "usage.exhausted.at": "今天的对话次数已用完，将于{when}恢复。",
   "usage.exhausted.next": "今天的对话次数已用完，明天会恢复。",
-
-  // 대화 — AI 가 답을 쓰는 동안 점 셋 말풍선(읽어 주는 이름)
-  "talk.typing": "正在写回复",
 };

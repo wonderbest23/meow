@@ -3,7 +3,7 @@ import { getPaymentOrder } from "./repository";
 import { getRefundRequest } from "./refund-requests";
 import { orderProduct } from "./refund-effects";
 import { productName } from "./plan-orders";
-import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT } from "./domain";
+import { DOMAIN_PURCHASE_REGISTRATION_AMOUNT } from "./domain";
 import { readDomainRequest } from "../landing/domain-purchase";
 import { resolveTokenBalance } from "../landing/ai-tokens";
 
@@ -37,7 +37,8 @@ export async function refundBasis(requestId: string, now = Date.now()): Promise<
     const months = paidAt ? Math.min(12, Math.max(1, Math.ceil((now - Date.parse(paidAt)) / MONTH_MS))) : null;
     if (product === "domain-purchase" && request?.status !== "registered") { suggested = order.amount; suggestedWhy = "등록 전 — 전액"; }
     else if (months !== null) {
-      const base = product === "domain-purchase" ? DOMAIN_PRODUCT_AMOUNT : Math.min(order.amount, DOMAIN_PRODUCT_AMOUNT);
+      /* 기준은 그 주문에 낸 돈(예전 가격 주문도 맞게) — 대신 사 드린 주문은 등록비를 뺀 연결·호스팅 몫만 */
+      const base = Math.max(0, product === "domain-purchase" ? order.amount - DOMAIN_PURCHASE_REGISTRATION_AMOUNT : order.amount);
       suggested = Math.floor(base * (12 - months) / 12);
       suggestedWhy = `${months}개월 사용(일부라도 쓴 달은 한 달) → ${12 - months}개월분${product === "domain-purchase" ? ` · 등록비 ${won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)} 제외` : ""}. 연결 후 7일 이내면 전액`;
     }

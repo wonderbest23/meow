@@ -187,7 +187,7 @@ async function main() {
   check("오늘 세 번째 작업 → 시작", third.status === 200, String(third.status));
   await waitFor(r3, (state) => state.status === "needs_human");
   const over = await startRun(owner("d"));
-  check("하루 횟수 상한(3번)을 넘으면 429 daily_limit", over.status === 429 && over.json?.reason === "daily_limit", `${over.status} ${over.json?.reason}`);
+  check("서버 전체 하루 횟수 상한(3번)을 넘으면 429 server_limit", over.status === 429 && over.json?.reason === "server_limit", `${over.status} ${over.json?.reason}`);
   save({ r1, r3, receipt: done?.result?.value ?? null });
   if (CONTAINER) console.log(`\n  메모리(docker stats): 브라우저 0개 ${mem0} · 1개 ${mem1} · 2개 ${mem2} · 1개가 신청서를 채운 뒤 ${mem3}`);
 }
@@ -201,7 +201,7 @@ async function restart() {
   const cutOff = await stateOf(r3);
   check("돌던 작업은 '서버가 다시 시작돼 멈췄어요'", cutOff?.status === "stopped" && cutOff?.ended === "서버가 다시 시작돼 멈췄어요", `${cutOff?.status} · ${cutOff?.ended}`);
   const over = await startRun(owner("e"));
-  check("하루 횟수는 다시 떠도 이어서 센다(429 daily_limit)", over.status === 429 && over.json?.reason === "daily_limit", `${over.status} ${over.json?.reason}`);
+  check("하루 횟수는 다시 떠도 이어서 센다(429 server_limit)", over.status === 429 && over.json?.reason === "server_limit", `${over.status} ${over.json?.reason}`);
   const proc = processes();
   if (proc) check("크롬 프로세스 0개 · 좀비 0개", proc.chrome === 0 && proc.zombies === 0, `크롬 ${proc.chrome} · 좀비 ${proc.zombies}`);
   const late = await connect(r1, await signLiveToken(KEY, { runId: r1, owner: owner("a") }));

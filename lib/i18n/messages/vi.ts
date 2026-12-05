@@ -60,7 +60,4 @@ export const vi: Catalog = {
   "usage.tomorrow": "{time} ngày mai",
   "usage.exhausted.at": "Bạn đã dùng hết lượt trò chuyện hôm nay. Lượt mới có lúc {when}.",
   "usage.exhausted.next": "Bạn đã dùng hết lượt trò chuyện hôm nay. Ngày mai sẽ có lượt mới.",
-
-  // 대화 — AI 가 답을 쓰는 동안 점 셋 말풍선(읽어 주는 이름)
-  "talk.typing": "Đang viết câu trả lời",
 };

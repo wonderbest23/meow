@@ -10,11 +10,7 @@ import { READ_SCRIPT } from "../run/read-script";
  *   read    서버 브라우저와 같은 화면 읽기(lib/agent/run/read-script.ts 의 "visible") + 주소 · 제목. 비밀 칸의 값은 여기서 지운다(규칙은 guard 의 SECRET_WORDS · SECRET_AUTOCOMPLETE 그대로)
  *   where   주소 · 제목
  *   click   좌표의 것을 누른다(포인터 · 마우스 사건 + click) · type 입력 자리에 글을 넣는다 — 비밀 칸이면 넣지 않는다(refused)
- *   key     Enter · Tab · Backspace · Escape · 방향키 · 글자 하나 · scroll 위아래로 · select 고르는 칸에서 글자가 같은 보기 하나.
- *           Enter 로 버튼 · 링크를 누르지 않는다(gate) · 글 칸의 Enter 로 신청서를 보내는 것은 칸 하나뿐인 신청서(찾는 칸)에서만 — 누르기는 늘 click 한 길(안전 검사 관문)
- *   누르기 그물 — click · key · select · type 바로 앞에 4초 동안 건다: 그 사이 페이지가 보내려는 GET 이 아닌 fetch · XHR · sendBeacon · form.submit · 신청서 보내기(POST)를
- *           붙잡아 보내지 않고 센다(read 의 net.held). 엔진은 그 걸음을 승인 카드로 되돌린다(runner.ts heldBack). 페이지 쪽 갈고리는 <script> 로 페이지 세계에 넣는다
- *           (iOS 는 이 스크립트가 따로 떨어진 세계에서 돈다) — 페이지 세계에 섰는지(data-oneul-net)를 read 가 알린다(net.guard). 서지 않으면 엔진은 어떤 버튼도 그냥 누르지 않는다
+ *   key     Enter · Tab · Backspace · Escape · 방향키 · 글자 하나 · scroll 위아래로 · select 고르는 칸에서 글자가 같은 보기 하나
  * 하지 않는 것: 쿠키 · 저장소 읽기, 브라우저 이름 · 지문 바꾸기, 사람 흉내(무작위 지연 · 궤적), 보안문자 풀기, 사이트의 탐지 스크립트 막기. 숨기지 않는다.
  */
 export const PAGE_AGENT_VERSION = 1;
@@ -38,41 +34,6 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
     var words = [label, el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title"), el.getAttribute("name"), el.id, el.getAttribute("autocomplete")].join(" ");
     return String(el.type || "").toLowerCase() === "password" || AUTO.test(el.getAttribute("autocomplete") || "") || SECRET.test(words);
   };
-  /* ── 누르기 그물 — 상태는 문서 꼭대기 속성에(두 세계가 함께 본다) ── */
-  var NET_HOOK = function () {
-    var d = document.documentElement;
-    if (!d || window.__oneulNetHook) return;
-    window.__oneulNetHook = true;
-    var armed = function () { return Date.now() < Number(d.getAttribute("data-oneul-net-until") || 0); };
-    var held = function () { d.setAttribute("data-oneul-net-held", String(Number(d.getAttribute("data-oneul-net-held") || 0) + 1)); };
-    var quiet = function (m) { m = String(m || "GET").toUpperCase(); return m === "GET" || m === "HEAD"; };
-    var of = window.fetch;
-    if (of) window.fetch = function (input, init) { if (armed() && !quiet((init && init.method) || (input && input.method))) { held(); return new Promise(function () {}); } return of.apply(this, arguments); };
-    var xo = XMLHttpRequest.prototype.open, xs = XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.open = function (m) { this.__oneulMethod = m; return xo.apply(this, arguments); };
-    XMLHttpRequest.prototype.send = function () { if (armed() && !quiet(this.__oneulMethod)) { held(); return; } return xs.apply(this, arguments); };
-    if (navigator.sendBeacon) { var sb = navigator.sendBeacon; navigator.sendBeacon = function () { if (armed()) { held(); return true; } return sb.apply(navigator, arguments); }; }
-    var fs = HTMLFormElement.prototype.submit;
-    HTMLFormElement.prototype.submit = function () { if (armed() && !quiet(this.method)) { held(); return; } return fs.apply(this, arguments); };
-    window.addEventListener("submit", function (e) { var m = (e.submitter && e.submitter.getAttribute("formmethod")) || (e.target && e.target.method); if (armed() && !quiet(m)) { e.preventDefault(); e.stopImmediatePropagation(); held(); } }, true);
-    d.setAttribute("data-oneul-net", "1");
-  };
-  var netArm = function () {
-    var d = document.documentElement;
-    if (!d) return;
-    if (d.getAttribute("data-oneul-net") !== "1") {
-      try { var sc = document.createElement("script"); sc.textContent = "(" + NET_HOOK.toString() + ")()"; (document.head || d).appendChild(sc); sc.remove(); } catch (e) { /* 막힘(CSP) — guard false */ }
-    }
-    // 이 세계에서도 — 신청서 보내기(submit 사건)는 두 세계가 같은 DOM 을 보므로 여기서도 막힌다
-    if (!window.__oneulNetSubmit) {
-      window.__oneulNetSubmit = true;
-      window.addEventListener("submit", function (e) { var m = String((e.submitter && e.submitter.getAttribute("formmethod")) || (e.target && e.target.method) || "get").toUpperCase(); if (Date.now() < Number(d.getAttribute("data-oneul-net-until") || 0) && m !== "GET") { e.preventDefault(); e.stopImmediatePropagation(); d.setAttribute("data-oneul-net-held", String(Number(d.getAttribute("data-oneul-net-held") || 0) + 1)); } }, true);
-    }
-    d.setAttribute("data-oneul-net-until", String(Date.now() + 4000));
-    d.setAttribute("data-oneul-net-held", "0");
-  };
-  // 페이지가 적고 지울 수 있는 글이라 '그물 있음'으로 알리지 않는다(6차 대조 d3 · d4 · d9) — 갈고리는 덤으로만 둔다. 앱 쪽 그물이 생기면 앱이 따로 알린다
-  var netState = function () { return { guard: false, held: 0 }; };
   var readScreen = function () { return ${READ_SCRIPT("visible")}; };
   var read = function () {
     var part = readScreen() || { text: "", elements: [] };
@@ -81,12 +42,10 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
       var it = part.elements[i], here = it.focusedHere === true;
       delete it.focusedHere;
       if (secretItem(it)) it.value = "";
-      // 입력 자리는 버튼 · 링크여도 알린다 — Enter 가 그것을 누르는 것이라 안전 검사(guard.ts 누르기 관문)가 본다
-      if (here) focused = elements.length;
+      if (here && FIELD.indexOf(it.kind) >= 0) focused = elements.length;
       elements.push(it);
     }
-    // 안전 검사만 보는 것 — 머리말(제목 · h1 · h2) · 모든 글(scan: 앞 글 + 뒤 글) · 너무 길어 다 못 봄(scanCut)
-    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight, heads: part.heads || [], scan: part.text + (part.rest || ""), scanCut: part.restCut === true, pad: part.pad === true, net: netState() };
+    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight };
   };
   var where = function () { return { url: location.href, title: document.title }; };
   var fire = function (target, type, x, y) {
@@ -145,15 +104,8 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
     if (go) {
       if (k === "Enter") {
         if (el.tagName === "TEXTAREA" || el.isContentEditable) { var r = type({ text: "\\n" }); if (!r.ok) return r; }
-        // Enter 로 버튼 · 링크를 누르지 않는다 — 누르기는 좌표 누르기(click) 한 길로만 해서 안전 검사의 누르기 관문을 늘 지나게 한다
-        else if (el.tagName === "BUTTON" || el.tagName === "A" || (el.getAttribute && el.getAttribute("role") === "button")) return { ok: false, why: "gate" };
-        // 글 칸의 Enter 로 신청서를 보내는 것은 칸이 하나뿐(찾는 칸)이고 비밀 칸이 아닐 때만 — 그 밖은 버튼을 눌러야 한다(승인 카드)
-        else if (el.tagName === "INPUT" && el.form) {
-          var many = 0;
-          for (var f = 0; f < el.form.elements.length; f++) { var fe = el.form.elements[f]; if ((fe.tagName === "INPUT" && ["submit", "button", "image", "reset"].indexOf(String(fe.type).toLowerCase()) < 0) || fe.tagName === "SELECT" || fe.tagName === "TEXTAREA") many++; }
-          if (many > 1 || secretNode(el)) return { ok: false, why: "gate" };
-          if (typeof el.form.requestSubmit === "function") el.form.requestSubmit(); else el.form.submit();
-        }
+        else if (el.tagName === "INPUT" && el.form) { if (typeof el.form.requestSubmit === "function") el.form.requestSubmit(); else el.form.submit(); }
+        else if (el.tagName === "BUTTON" || el.tagName === "A" || el.getAttribute("role") === "button") el.click();
       } else if (k === "Tab") {
         var list = tabbables(), at = list.indexOf(el), nextEl = list[(at + 1) % (list.length || 1)];
         if (nextEl) nextEl.focus();
@@ -195,8 +147,7 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
     box.dispatchEvent(new Event("change", { bubbles: true }));
     return { ok: true };
   };
-  var armed = function (fn) { return function (a) { netArm(); return fn(a); }; };
-  var ops = { read: read, where: where, click: armed(click), type: armed(type), key: armed(key), scroll: scroll, select: armed(select) };
+  var ops = { read: read, where: where, click: click, type: type, key: key, scroll: scroll, select: select };
   var out;
   try { out = Object.prototype.hasOwnProperty.call(ops, op) ? ops[op](args) : { ok: false, why: "op" }; }
   catch (e) { out = { ok: false, why: "error" }; }

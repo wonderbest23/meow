@@ -5,36 +5,29 @@ import { loadBusiness, type TalkBusiness } from "./business";
 import { TALK_RULES } from "./prompt";
 import type { TalkHistoryTurn } from "./protocol";
 import { talkResume, type TalkResume } from "./resume";
-import { resultCard, type TalkTool } from "./tools";
+import { NO_BUSINESS, resultCard, type TalkTool } from "./tools";
 
 /*
  * 계획서는 고르는 옵션 — 2026-12-05 사장님: "지금 자율채팅이고 사업기획서 제작은 그냥 별도옵션으로 결제하고 홈페이지개설이나 그런거나, 디자인, 그런것도 참고 앱처럼 하면될것같애 … 지금은 무조건 결제를 유도하는 형태니까".
- * 운영자만 + TALK_PLAN_OPTIONAL=1(기본 꺼짐). 꺼져 있으면 지침 · 도구가 글자까지 지금 그대로다.
- *   지침   role · loose 두 줄만 바꾸고 plan 규칙 하나를 더한다(나머지 규칙 · 안전 문장은 글자 그대로). 첫 사업 문장 뒤에는 대화를 잇고 지금 할 수 있는 일을 말한다
- *   make_plan  고르는 옵션 카드(기존 확인 카드 + optional 표시 — 값을 먼저 보인다). 코드 문: ① 첫 사업 문장 차례 ② 이미 권한 뒤 ③ 손님이 거절한 뒤에는
+ * 같은 날 결정: 이 앱은 범용 AI 에이전트 앱 — 계획서는 평소 잠들어 있고, 사업 · 창업 · 대출 · 투자 · 지원사업 이야기가 나오면 AI 가 한 번 권하고, 손님이 단추나 말로 원하면 기존 계획서 기능이 그대로 켜진다.
+ * 그래서 옵션 모드가 기본이다(모든 손님). 옛 '계획서 먼저'(사업 전용 대화)는 되돌리는 스위치 TALK_PLAN_FORCED=1 하나로만 남긴다.
+ *   지침   범용 비서 규칙 표(lib/talk/prompt.ts TALK_RULES — business · plan 두 줄만 사업 이야기). 안전 문장은 글자 그대로
+ *   make_plan  고르는 옵션 카드(기존 확인 카드 + optional 표시 — 값을 먼저 보인다). 코드 문: ① 첫 사업 문장 차례(그 말이 대출 · 투자 · 지원사업 이야기면 예외) ② 이미 권한 뒤 ③ 손님이 거절한 뒤에는
  *              손님이 원할 때만 낸다 — AI 가 불러도 결제 카드가 강제로 뜨지 않는다. 결제 화면은 손님이 그 카드에서 고를 때만(app/plan/talk/TalkCards.tsx ConfirmPlanCard)
  *   make_homepage  홈페이지(있는 것 또는 지금까지 아는 것으로 만든 초안)를 여는 카드 — 기존 홈페이지 화면(/plan/homepage, 보관함과 같은 주소). 미리보기는 무료, 고치기 · 공개는 그 화면의 결제 규칙 그대로.
  *                  '디자인'(가게 모양 · 색 · 첫 화면)도 이 길이다 — 구현(다른 길): 따로 된 디자인 기능이 없어 홈페이지 디자인 초안 + 그 화면의 AI 고치기로 같은 결과를 낸다
  *   show_card  + files(보관함 — 만든 계획서 · 홈페이지가 모인 탭)
- *   offer_choices  막힌 보기의 안내에서 '계획서를 권하라'는 예를 뺀다
  *   이어 하기  다시 들어왔을 때 다음 일을 계획서가 아니라 대신 해 드리는 일로
  * 손님이 거절했는지 · 이미 권했는지는 화면이 보낸 지난 대화(카드 한 줄 '(화면에 보여 준 카드: 사업계획서 만들기 확인)')에서 읽는다 — 서버는 상태를 두지 않는다.
- * 규칙 시험: scripts/talk-plan-optional.test.ts
+ * 규칙 시험: scripts/talk-plan-optional.test.ts · scripts/talk-general-assistant.test.ts
  */
-export const TALK_PLAN_OPTIONAL_ENV = "TALK_PLAN_OPTIONAL";
-export const talkPlanOptional = (who: { operator: boolean }, env: Record<string, string | undefined> = process.env) => who.operator && env[TALK_PLAN_OPTIONAL_ENV]?.trim() === "1";
+export const TALK_PLAN_FORCED_ENV = "TALK_PLAN_FORCED";
+/** 계획서 옵션(범용 비서) 모드인가 — 기본 켜짐. TALK_PLAN_FORCED=1 이면 옛 '계획서 먼저' 대화로 되돌린다(운영자 · 손님 구분 없음) */
+export const talkPlanOptional = (_who: { operator: boolean }, env: Record<string, string | undefined> = process.env) => env[TALK_PLAN_FORCED_ENV]?.trim() !== "1";
 
-const OPTIONAL_TEXT: Record<string, string> = {
-  role: "You are 오늘창업's agent (대행인) for one Korean founder. Your job is to get things done for them in this chat: talk their business through with them, and carry out the work with your tools - look things up on the web, make the homepage and its design, prepare documents, and the set-up tasks (business registration and the rest) on their behalf. The business plan is a separate paid option the founder may choose; it is never the goal of the conversation. You are not a coach who lectures, warns, or talks them out of what they asked for.",
-  loose: "The founder may describe things loosely or out of order. Work with it: save what they said and let the service fill everything else with its guesses (the 짐작 list in the state block). There is no set-up questionnaire: never ask for budget, prices, costs, hours, counts or any other detail the service can guess or leave unset - none of them blocks a task. Once the business is saved, keep the conversation going: in a sentence or two say what you understood and that the rest is guessed for now and can be changed any time; then do what the founder asked, or, if they asked nothing, name in one line the one or two most useful things you can do right now with your tools for this business (for example make the homepage draft, look up similar places nearby, prepare 사업자등록) and ask which to start. Ask the founder only when you truly cannot do the job without one fact, in one short line. Never ask about something that is already said or already filled in, unless the founder brings it up.",
-};
-const PLAN_RULE = { id: "plan", text: "The business plan is an option, not a step. Never offer it in the turn where the founder first describes the business. Call make_plan when the founder asks for a plan, or at most once when the conversation shows it would clearly help them (a loan, an investor, a partner, a government program, or they want the numbers organized on paper) - then say in one short sentence what it would be for and that they can simply carry on if they do not need it. If the founder declines or ignores it, do not bring it up again unless they ask, and keep helping with everything else. Never press them to pay, and never make any other task wait for the plan." };
-
-/** 옵션 모드의 지침 규칙 — role · loose 만 바꾸고 loose 뒤에 plan 규칙 하나 */
-export function planOptionalRules(base: ReadonlyArray<{ id: string; text: string }> = TALK_RULES): Array<{ id: string; text: string }> {
-  const rules = base.map((item) => (OPTIONAL_TEXT[item.id] ? { id: item.id, text: OPTIONAL_TEXT[item.id] } : item));
-  rules.splice(rules.findIndex((item) => item.id === "loose") + 1, 0, PLAN_RULE);
-  return rules;
+/** 옵션 모드의 지침 규칙 — 범용 비서 규칙 표 그대로(lib/talk/prompt.ts) */
+export function planOptionalRules(): Array<{ id: string; text: string }> {
+  return [...TALK_RULES];
 }
 
 /*
@@ -42,14 +35,19 @@ export function planOptionalRules(base: ReadonlyArray<{ id: string; text: string
  *   원함   '계획서'를 말하고 거절 낱말이 없다 · 권한 바로 뒤의 '응 · 네 · 만들어 줘'
  *   거절   '계획서' + 거절 낱말 · 권한 바로 뒤의 거절 낱말('괜찮아요' · '아니 홈페이지부터'). 그 뒤 손님이 다시 원하면 풀린다
  */
-const OFFER_SHOWN = /\(화면에 보여 준 카드: [^)\n]*만들기 확인\)/;
+const OFFER_CARD = /\(화면에 보여 준 카드: [^)\n]*만들기 확인\)/;
+/** 말로 한 권유(사업화 · 아이디어 답 끝의 "…계획서로 만들어 드릴까요?") — 카드와 똑같이 '권했다'로 센다(대화당 한 번 · 바로 뒤 '응'은 원함) */
+export const OFFER_SAID = /계획서[^\n.?!]{0,20}(?:만들어|써)\s*(?:드릴까요|드려요|드릴게요)/;
+const OFFER_SHOWN = { test: (text: string) => OFFER_CARD.test(text) || OFFER_SAID.test(text) };
 const PLAN_WORD = /계획서|사업\s*계획/;
 const NO_WORD = /괜찮|됐어|됐습|필요\s*없|안\s*(?:만들|써|할|해)|말고|싫|나중에\s*(?:할|볼|만들)|아니|패스|생략|빼\s*(?:줘|고|주)/;
 const YES_WORD = /^\s*(?:응|어\b|네|넵|예|좋아|좋아요|그래|오케이|ok|만들어|해\s*줘|부탁)/i;
+/** 계획서가 쓸모 있는 이야기 — 첫 사업 문장 차례라도 이 말이면 한 번 권할 수 있다 */
+export const PLAN_NEED = /대출|투자|지원\s*사업|지원금|정책\s*자금|정부\s*지원|동업/;
 const wants = (text: string) => PLAN_WORD.test(text) && !NO_WORD.test(text);
 const refuses = (text: string, afterOffer: boolean) => NO_WORD.test(text) && (PLAN_WORD.test(text) || afterOffer);
 
-export type PlanOffer = { offered: boolean; declined: boolean; asked: boolean };
+export type PlanOffer = { offered: boolean; declined: boolean; asked: boolean; /** 이번 말이 대출 · 투자 · 지원사업 이야기인가 */ needs?: boolean };
 export function planOfferState(history: readonly TalkHistoryTurn[], message: string): PlanOffer {
   let offered = false, declined = false, afterOffer = false;
   for (const turn of history) {
@@ -58,25 +56,36 @@ export function planOfferState(history: readonly TalkHistoryTurn[], message: str
     else if (wants(turn.text) || (afterOffer && YES_WORD.test(turn.text))) declined = false;
     afterOffer = false;
   }
-  const said = message.trim();
-  if (refuses(said, afterOffer)) return { offered, declined: true, asked: false };
-  return { offered, declined, asked: wants(said) || (afterOffer && YES_WORD.test(said)) };
+  const said = message.trim(), needs = PLAN_NEED.test(said);
+  if (refuses(said, afterOffer)) return { offered, declined: true, asked: false, needs };
+  return { offered, declined, asked: wants(said) || (afterOffer && YES_WORD.test(said)), needs };
 }
 
-const noBusiness = { error: "no business yet - ask the founder what business they want and save it with save_facts.business first" };
+/*
+ * 손님이 받아들인 AI 의 정의 — 사업화 · 아이디어 답(계획서 권유가 든 글) 바로 뒤에 손님이 계획서를 원하면("그걸로 계획서 만들어 줘" · 권한 뒤 "응"),
+ * 그 AI 글을 손님이 고른 말로 본다. save_facts 의 근거 대조에만 쓴다(context.adopted — 전화 · 서류 · 기억의 대조는 그대로 손님 말만).
+ * 계획서를 원하지 않았거나 바로 앞 AI 글에 권유가 없으면 빈 목록. 규칙 시험: scripts/talk-business-special.test.ts
+ */
+export function adoptedWords(history: readonly TalkHistoryTurn[], message: string): string[] {
+  const last = history.at(-1);
+  if (!last || last.role !== "assistant" || !OFFER_SHOWN.test(last.text)) return [];
+  return planOfferState(history, message).asked ? [last.text] : [];
+}
+
+const noBusiness = NO_BUSINESS;
 
 function optionalMakePlan(base: TalkTool, offer: PlanOffer & { hadBusiness: boolean }): TalkTool {
   return {
     ...base,
-    when: "the founder asks for a business plan, or - at most once - when the conversation shows a plan would clearly help them (a loan, an investor, a partner, a government program). Never in the turn where the business is first described",
-    description: "Show the business plan as an option card with one button (its price is shown on the card). Nothing is written and nothing is charged unless the founder presses it; they can ignore it and keep talking. Do not say the plan is being written. It is refused when the founder did not ask for it in the turn the business was first described, after it was already offered, or after they declined - then simply carry on with the conversation.",
+    when: "they ask for a business plan (in words or by saying yes to your offer), or - at most once - when they talk about their own business, starting one, a loan, investors or a government support program. Not in the turn where a business is first described, unless that message is about a loan, investors or a support program",
+    description: "Show the business plan as an option card with one button (its price is shown on the card). Nothing is written and nothing is charged unless the founder presses it; they can ignore it and keep talking. Do not say the plan is being written. It is refused when they did not ask for it in the turn a business was first described (unless that message is about a loan, investors or a support program), after it was already offered, or after they declined - then simply carry on with the conversation.",
     async run(context, _input, callId) {
       const now = await loadBusiness(context.store, context.ownerHash, context.planId);
       if (!now) return noBusiness;
       if (now.business.hasPlan) { context.emit({ type: "card", card: resultCard("plan", now.business.planId, "만들어 둔 계획서가 있어요.", callId) }); return { shown: "existing plan card", started: false }; }
       // 코드 문 — 손님이 원하지 않았으면 첫 문장 차례 · 권한 뒤 · 거절 뒤에는 내지 않는다(지침과 상관없이)
       if (!offer.asked) {
-        if (!offer.hadBusiness) return { shown: 0, refused: "first description", note: "Not shown: the founder only described the business. The plan is an option they can ask for later - do not mention it now. Keep talking and offer the work you can do with your tools." };
+        if (!offer.hadBusiness && !offer.needs) return { shown: 0, refused: "first description", note: "Not shown: the founder only described the business. The plan is an option they can ask for later - do not mention it now. Keep talking and offer the work you can do with your tools." };
         if (offer.declined) return { shown: 0, refused: "declined", note: "Not shown: the founder said they do not want the plan. Do not bring it up again unless they ask; help with what they asked and carry on." };
         if (offer.offered) return { shown: 0, refused: "already offered", note: "Not shown: the plan was already offered in this conversation. Do not offer it again unless the founder asks; carry on with the conversation." };
       }
@@ -110,7 +119,7 @@ function optionalShowCard(base: TalkTool): TalkTool {
     ...base,
     when: `${base.when}, or 보관함 (everything made so far)`,
     description: `${base.description} Also \`files\`: 보관함, where the plan and the homepage made so far are kept together.`,
-    input_schema: { type: "object", properties: { what: { type: "string", enum: ["plan", "direction", "tasks", "files"] } }, required: ["what"] },
+    input_schema: { type: "object", properties: { what: { type: "string", enum: ["plan", "direction", "files"] } }, required: ["what"] },
     async run(context, input, callId) {
       if (input.what !== "files") return base.run!(context, input, callId);
       context.emit({ type: "card", card: resultCard("files", context.planId ?? "files", "만든 계획서 · 홈페이지 모음", callId) });
@@ -120,21 +129,10 @@ function optionalShowCard(base: TalkTool): TalkTool {
   };
 }
 
-function optionalChoices(base: TalkTool): TalkTool {
-  return {
-    ...base,
-    async run(context, input, callId) {
-      const out = await base.run!(context, input, callId) as Record<string, unknown> | null;
-      return out && typeof out.note === "string" ? { ...out, note: out.note.replace("(for example offer the plan with make_plan)", "(for example do or offer one of the tasks you can do with your tools)") } : out;
-    },
-  };
-}
-
-/** 옵션 모드의 도구 — make_plan · show_card · offer_choices 를 바꾸고 make_homepage 를 make_plan 뒤에 더한다 */
+/** 옵션 모드의 도구 — make_plan · show_card 를 바꾸고 make_homepage 를 make_plan 뒤에 더한다 */
 export function planOptionalTools(base: readonly TalkTool[], offer: PlanOffer & { hadBusiness: boolean }): TalkTool[] {
   return base.flatMap((tool) => tool.name === "make_plan" ? [optionalMakePlan(tool, offer), MAKE_HOMEPAGE]
     : tool.name === "show_card" ? [optionalShowCard(tool)]
-    : tool.name === "offer_choices" ? [optionalChoices(tool)]
     : [tool]);
 }
 

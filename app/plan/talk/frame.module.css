@@ -3,7 +3,7 @@
  *   바탕            흰색(화면이 --talk-bg 로 바꿀 수 있다 — 위 흐림이 그 색을 따른다)
  *   머리줄          막대 바탕 없이 내용 위에 떠 있다. 위 100 은 바탕색 → 투명 흐림(내용이 그 밑으로 지나간다)
  *     왼쪽          44 흰 원 · 테두리 1 #E1E1E1 · 아래로 옅은 그림자(#FAFAFA→#FEFEFE ≈ 검정 2%) · 아이콘 #4C4C4C · 왼쪽 16
- *     가운데        비운다(2026-12-05 사장님 — 눌러도 아무 일 없는 로고 · 이름 알약은 두지 않는다). 진행 중이면 상태 한 줄 13 #B2B2B2 글자만
+ *     가운데        비운다(2026-12-05 사장님 — 눌러도 아무 일 없는 로고 · 이름 알약은 두지 않는다). 일하는 동안만 이름 알약(눌리는 링크 · 흰 바탕 r20 · 테두리 #E0E0E0) 안 이름 밑에 상태 한 줄 13 #B2B2B2
  *                   (참고 앱은 54 로고 원 + 이름 알약 — 실측값은 표에 남긴다) · 미니앱만 가운데 캐릭터 44
  *     오른쪽        참고 앱은 초대 알약 — 우리에 없어 비운다. '새 대화' 단추도 없다
  *   아래 탭 줄      흰 · 위 경계선 없음 · 높이 54(+ 몸짓 막대 자리 = 안전 영역) · 칸 72 가운데 · 아이콘 22 · 글자 없음 · 고른 칸 #000 채움 / 나머지 #B2B2B2 선
@@ -26,7 +26,7 @@
 .roundRight { margin-left: auto; }
 .who { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 50%; display: flex; flex-direction: column; align-items: center; max-width: calc(100% - 136px); transform: translateX(-50%); }
 /* 가운데 자리 — 미니앱 캐릭터 원 · 상태 한 줄. 기억(프로필)은 ☰ 메뉴 한 줄(TalkNav.tsx) */
-/* 손님 모두: 가운데는 상태 한 줄(글자만 · 테두리 · 바탕 없음)뿐 — ☰ 원(44)과 같은 높이 가운데에 */
+/* 손님 모두: 일하는 동안만 가운데에 이름 알약(이름 + 상태 한 줄) — ☰ 원(44)과 같은 높이 가운데에 */
 .whoPlain { justify-content: center; min-height: 44px; pointer-events: none; }
 .logo { display: grid; place-items: center; flex: none; width: 54px; height: 54px; border: 1px solid #e5e5e5; border-radius: 50%; background: #ffffff; overflow: hidden; }
 .logo img { display: block; width: 30px; height: 30px; }
@@ -34,10 +34,13 @@
 .logoMini { width: 44px; height: 44px; }
 .logoMini img { width: 24px; height: 24px; }
 .right { margin-left: auto; pointer-events: auto; }
+/* 일하는 동안의 가운데(참고 앱 다시 잼 2026-12-06): 이름 알약 안, 이름 바로 밑에 회색 한 줄. 알약은 흰 바탕(안 비침) + 옅은 그림자 · 글 폭만큼 넓어지고 아래로 늘어난다 · 가운데 정렬.
+   대화는 알약 밑으로 지나가며 가려진다. 알약은 눌리는 링크다(프로필 · 내 설정) — 눌리지 않는 단추 모양은 두지 않는다(scripts/ui-rules-head-look.mjs).
+   안쪽 여백 4 12 · 이름 줄 높이 18 은 실측 없음(걷어 내기 전 값). 규칙 시험: scripts/ui-rules.d/status-line-readable.mjs */
+.pill { display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; margin: 0; padding: 4px 12px; border: 1px solid #e0e0e0; border-radius: 20px; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: inherit; text-decoration: none; pointer-events: auto; }
+.pill b { max-width: 100%; overflow: hidden; color: #000000; font-size: 16px; font-weight: 700; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .status { max-width: 100%; overflow: hidden; color: #b2b2b2; font-size: 13px; font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .fade { position: absolute; top: 0; left: 0; right: 0; z-index: 11; height: calc(100px + env(safe-area-inset-top)); background: linear-gradient(var(--talk-bg), transparent); pointer-events: none; }
-/* 상태 한 줄(바탕 없는 글자)이 있을 때는 그 밑을 꽉 찬 띠로 — 밑으로 지나가는 말풍선 글이 '생각 중…'과 겹쳐 보이지 않게(6차 대조 · flow-shots 4-1) */
-.page:has([data-talk-plain-status]) .fade { background: linear-gradient(var(--talk-bg) 0, var(--talk-bg) calc(64px + env(safe-area-inset-top)), transparent); }
 
 /* 아래 탭 줄 */
 .tabs { position: relative; z-index: 12; flex: none; display: flex; justify-content: center; height: calc(54px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); border: 0; background: #ffffff; }

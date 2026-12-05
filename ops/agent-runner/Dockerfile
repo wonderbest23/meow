@@ -8,7 +8,6 @@ COPY ops/agent-runner/package.json ops/agent-runner/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY lib/agent ./lib/agent
 COPY lib/prefs/autonomy.ts ./lib/prefs/autonomy.ts
-COPY lib/josa.ts ./lib/josa.ts
 COPY scripts/agent-runner ./scripts/agent-runner
 RUN npx esbuild scripts/agent-runner/main.ts scripts/agent-runner/probe.ts scripts/agent-runner/connect-probe.ts \
       --bundle --platform=node --format=cjs --target=node22 --legal-comments=none \

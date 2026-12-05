@@ -1,10 +1,10 @@
 import { agentDeps } from "../agent/remote/server";
-import { agentRemoteAvailable, readAgentRun, startAgentRun, stopAgentRun, type AgentIdentity } from "../agent/remote/service";
+import { agentRemoteStatus, readAgentRun, startAgentRun, stopAgentRun, type AgentIdentity } from "../agent/remote/service";
 import { accountTarget } from "../agent/remote/notices";
 import { accountConsentStore } from "../consent/ai-consent-server";
 import { AI_CONSENT_VERSION } from "../consent/ai-routes";
 import { landingEmailConfiguration, sendLandingLeadEmail } from "../landing/lead-email";
-import { krwPerUsd, rowCostUsd } from "../llm/cost";
+import { krwPerUsd, rowCostUsd, webSearchCostUsd } from "../llm/cost";
 import { roomMutedServer } from "../talk/room-mute-server";
 import { noticeHandleSecret, openNoticeHandle, sealNoticeHandle } from "../notify-work/handle";
 import { getServerSupabase } from "../persistence";
@@ -58,11 +58,12 @@ export function scheduleToolDeps(identity: TalkIdentity, operator: boolean, inpu
   };
 }
 
-/** 걸음 하나의 비용(원) — 사용량 × 요금표(lib/llm/cost.ts). 요금표에 없는 모델 · 사용량 없음은 0 */
-function costWon(model: string, usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number } | null): number {
+/** 걸음 하나의 비용(원) — 사용량 × 요금표(lib/llm/cost.ts) + 웹 검색 번 수 × 값. 요금표에 없는 모델의 토큰 · 사용량 없음은 0 */
+function costWon(model: string, usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; webSearchRequests?: number } | null): number {
   if (!usage) return 0;
   const usd = rowCostUsd({ kind: "talk", model, ok: true, input_tokens: usage.inputTokens, output_tokens: usage.outputTokens, cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens, created_at: new Date().toISOString() });
-  return usd === null ? 0 : usd * krwPerUsd();
+  // 웹 검색 번 수도 같은 실행 상한에 센다(값은 lib/llm/cost.ts 한 곳)
+  return ((usd ?? 0) + webSearchCostUsd(usage.webSearchRequests ?? 0)) * krwPerUsd();
 }
 
 /** 5분 실행 준비물 — 스위치 · 계정 · 대화 차례 · 서버 대화 기록 · 서버 브라우저 */
@@ -83,7 +84,8 @@ export function sweepDeps(now: () => Date = () => new Date()): SweepDeps {
       const config = talkModelConfig();
       if (!config) return { reason: "failed", text: "", cards: [], costWon: 0, agentRunId: null };
       const agent = agentOf(identity, playbook.ownerHash);
-      const remote = agentRemoteAvailable(agent, agentDeps);
+      // 예약 실행의 서버 브라우저는 따로 둔 문(lib/agent/remote/access.ts scope "schedule") — 손님에게 여는 스위치(AGENT_OPEN_TO_ALL)를 켜도 열리지 않는다
+      const remote = agentRemoteStatus(agent, agentDeps, "schedule").remote;
       const signal = AbortSignal.timeout(110_000);
       const model = talkModelCall(config, { ownerHash: playbook.ownerHash, planId: playbook.body.planId }, signal);
       return scheduledTurn({ playbook, schedule, autonomy }, {

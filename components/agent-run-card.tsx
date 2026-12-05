@@ -14,6 +14,7 @@ import { cleanApprovalSite, cleanApprovalVerb } from "../lib/agent/run/approval"
 import { requestFromHandoff, type RequestAnswer } from "../lib/agent/run/requests";
 import { freshAnswerMessages } from "../lib/agent/run/request-card";
 import { STATUS_WORDS } from "../lib/agent/status-words";
+import { WORK_CARD_TEXT, runStatusBadge } from "../lib/notice/table";
 import type { RunState } from "../lib/agent/run/types";
 import type { AgentRecipe } from "../lib/agent/types";
 import { AgentVaultLoginCard } from "./agent-vault-login-card";
@@ -64,10 +65,8 @@ import theme from "./workspace-theme.module.css";
  * 작업은 서버에서 돈다. 이 부품은 상태를 구독할 뿐이라 화면을 껐다 켜도 지금 상태와 지난 걸음이 다시 보인다.
  * 손님이 넘겨받아 누르고 입력한 것은 서버 브라우저로 바로 보내고, 이 화면 어디에도(상태 · 저장소) 남기지 않는다.
  */
-const STATUS_LABEL: Record<RunState["status"], string> = { running: "진행 중", needs_human: "직접 하실 차례", done: "완료", failed: "멈춤", stopped: "멈춤" };
-const APPROVE_LABEL = "승인 기다리는 중";
-const ANSWER_LABEL = "답 기다리는 중";
-const RUNNING_LINE = "서버에서 진행하고 있어요";
+/* 상태 알약 · 카드 한 줄의 글은 알림 자료 표(lib/notice/table.ts) 한 곳에서 — 이 파일에는 적지 않는다(규칙 시험 scripts/notice-table.test.ts ①) */
+const RUNNING_LINE = WORK_CARD_TEXT.runningLine;
 /** 지우기를 알아채려고 입력칸에 늘 넣어 두는 보이지 않는 글자 */
 const SENTINEL = "​";
 /** 진행 중에 보여 주는 작은 화면의 폭(px) */
@@ -80,11 +79,9 @@ const SMALL_SCREEN = 200;
  */
 export type AgentRunLayout = "popup" | "inline";
 /** 진행 중 한 줄 — 부르는 쪽이 대화 머리줄(이름 아래)에 놓는다. open 은 [화면 보기](이 카드를 대화 안에서 펼친다). null 이면 지운다 */
-/** asking: 사람의 답을 기다리는 카드가 대화에 나와 있다(글 없음) — 대화가 '승인 뒤 점 셋 · 생각 중…'을 거둔다 */
-export type AgentRunLine = { text: string; open(): void; asking?: true } | null;
+export type AgentRunLine = { text: string; open(): void } | null;
 /** (채팅 안) 답이 받아진 승인 카드 — 부르는 쪽이 대화 기록에 남긴다. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
-/** self: 승인하면 엔진이 그 버튼을 직접 누른다(화면을 넘기지 않는다) — 대화가 승인 뒤 'AI 한 줄 + 점 셋'을 보일지 정한다(명세 10 §12-25) */
-export type AgentApproved = ApprovalView & { chosen: ApprovalChoice; self?: boolean };
+export type AgentApproved = ApprovalView & { chosen: ApprovalChoice };
 /** (채팅 안) 대화 기록에 남길 카드 — 답한 선택지 카드 · 끝난 서버 브라우저 카드. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
 export type AgentKept = { kind: "choice"; title: string; question: string; options: ChoiceOption[]; chosen: string } | { kind: "browser"; title: string; emoji?: string; line: string; thumb?: string }
   /** 금고형 로그인 카드 — 저장함(saved) · 새 카드에 대체됨(superseded). 값은 없다 */
@@ -160,7 +157,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const [screenWhy, setScreenWhy] = useState("");
   /* 기기 안 브라우저 — 앱 부품과 잇는 다리(앱 안에서만) · 손님이 ← 로 숨겼는지 */
   const deviceBridge = useRef<DeviceBridge | null>(null);
-  const [deviceOpen, setDeviceOpen] = useState(true);
+  // 휴대폰 안 브라우저 화면은 처음부터 숨긴다 — 대화에는 상태 한 줄만. 손님 손이 필요할 때(로그인 · 본인확인 · 화면 승인 — 화면을 만지는 요청)나 [화면 보기]를 누를 때만 올린다
+  const [deviceOpen, setDeviceOpen] = useState(false);
   /*
    * 화면 그림 칸이 지금 손님 눈에 보이는가 — 그림 칸이 있고 · 화면 안에 들어와 있고 · 앱이 앞에 있을 때만 켬. 꺼지면 작업 서버가 그림을 0장 보낸다(lib/agent/remote/frame-wire.ts)
    * 같은 순간의 바뀜(펼친 카드 ↔ 전체 화면: 그림 칸이 빠졌다 곧바로 생김)은 한 번으로 합쳐 알린다
@@ -494,10 +492,10 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const requestCard = (showMessage: boolean) => request && <AgentRequestCard key={request.id || request.since} request={request} runId={state?.id} onAnswer={answerRequest} doneLabel={approve ? IDENTITY_APPROVED_LABEL : HANDOFF_DONE} showMessage={showMessage} />;
   const approveLine = approve ? (approve.retry ? `아직 승인 전이에요. ${approve.message}` : approve.message) : "";
   const guide = approve ? { title: approveLine, steps: [`${approve.approve!.app}에 온 인증 요청을 승인해요`, `여기로 돌아와 [${IDENTITY_APPROVED_LABEL}]를 눌러요`] } : request?.kind === "otp" ? OTP_GUIDE : waiting && state?.handoff ? handoffGuide(recipe, state.handoff.reason) : null;
-  const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? "다시 연결 중" : retrying ? HANDOVER_TEXT.retrying : approve ? APPROVE_LABEL : quiet ? ANSWER_LABEL : status ? STATUS_LABEL[status] : "불러오는 중"}</span>;
-  const loadingLine = lost ? "작업 서버에 다시 연결하고 있어요" : "작업을 불러오고 있어요";
+  const badge = <span className={styles.badge} data-status={lost ? "lost" : status ?? "lost"}>{lost ? WORK_CARD_TEXT.lostBadge : retrying ? HANDOVER_TEXT.retrying : approve ? WORK_CARD_TEXT.approveBadge : quiet ? WORK_CARD_TEXT.answerBadge : status ? runStatusBadge(status) : WORK_CARD_TEXT.loadingBadge}</span>;
+  const loadingLine = lost ? WORK_CARD_TEXT.lostLine : WORK_CARD_TEXT.loadingLine;
   const endLine = state ? (status === "done" ? state.result?.summary ?? "" : state.ended ?? "") : "";
-  const cardLine = gone ? "작업을 찾지 못했어요" : !state ? loadingLine : status === "running" ? RUNNING_LINE : approve ? approveLine : quiet && request ? request.message : waiting ? "직접 하실 차례예요" : endLine;
+  const cardLine = gone ? WORK_CARD_TEXT.goneLine : !state ? loadingLine : status === "running" ? RUNNING_LINE : approve ? approveLine : quiet && request ? request.message : waiting ? WORK_CARD_TEXT.waitingLine : endLine;
   /* 접힌 카드의 한 줄 — 진행 중에는 지금 하는 일(activity) 한 줄이 바뀐다. 예전 작업 서버(activity 없음)면 마지막 걸음 */
   const foldedLine = status === "running" ? (state?.activity?.label || lastStep || cardLine) : cardLine;
   const size = fitScreen(frame, room, waiting ? Infinity : SMALL_SCREEN);
@@ -506,7 +504,12 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const expanded = inline && active && !gone && ((waiting && !quiet && (!browser || opened)) || peek) && !deviceRun;
   /* 기기 안 브라우저 화면 — 화면을 만지는 새 손님 차례가 오면 다시 연다. AI 차례 · 그 손님 차례에만 보인다(승인 · 선택 카드 차례에는 숨는다) */
   const deviceTurn = deviceRun && request?.screen ? request.id || String(request.since ?? "") : "";
-  useEffect(() => { if (deviceTurn) setDeviceOpen(true); }, [deviceTurn]);
+  // 손님 차례가 오면 올리고, 그 차례가 끝나면(저절로 올렸던 것만) 다시 숨긴다 — 손님이 [화면 보기]로 연 것은 손님이 닫을 때까지 둔다
+  const deviceAutoOpened = useRef(false);
+  useEffect(() => {
+    if (deviceTurn) { deviceAutoOpened.current = true; setDeviceOpen(true); return; }
+    if (deviceAutoOpened.current) { deviceAutoOpened.current = false; setDeviceOpen(false); }
+  }, [deviceTurn]);
   // 브라우저 카드 [열기](opened)도 기기 작업이면 기기 화면을 연다 — 넘겨받기 전체 화면은 서버 작업에만(expanded 가 !deviceRun)
   useEffect(() => { if (deviceRun && opened) setDeviceOpen(true); }, [deviceRun, opened]);
   const deviceShown = deviceRun && !gone && deviceOpen && (status === "running" || Boolean(deviceTurn));
@@ -521,15 +524,13 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const deviceRunNow = useRef(false);
   useEffect(() => { deviceRunNow.current = deviceRun; }, [deviceRun]);
   const lifted = inline && Boolean(onLine) && !expanded && !gone && (!state || status === "running");
-  // 다음 카드가 손님 답을 기다린다 — 앞 카드를 승인한 뒤의 점 셋이 남지 않게 알린다
-  const asking = inline && Boolean(onLine) && !gone && Boolean(request) && handed !== request?.id;
   // 위로 올리는 한 줄 = 실측 다섯 가지 글만(lib/agent/status-words.ts) — 시작 전 · 상태 글이 없는 동안은 '생각 중…'(마지막 걸음 글 · 연결 안내 글은 카드 안에만)
   const liftedText = !state ? STATUS_WORDS.thinking : state.activity?.label ?? STATUS_WORDS.thinking;
   useEffect(() => {
     const send = notify.current.onLine;
     if (!send) return;
-    send(lifted ? { text: liftedText, open: () => { if (deviceRunNow.current) { setDeviceOpen(true); return; } setPeek(true); window.setTimeout(() => section.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60); } } : asking ? { text: "", asking: true, open: () => {} } : null);
-  }, [lifted, liftedText, asking]);
+    send(lifted ? { text: liftedText, open: () => { if (deviceRunNow.current) { setDeviceOpen(true); return; } setPeek(true); window.setTimeout(() => section.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60); } } : null);
+  }, [lifted, liftedText]);
   useEffect(() => () => notify.current.onLine?.(null), []);
   const resultBlock = state && status === "done" ? <>
     {state.result?.value && <dl className={styles.result}><dt>{state.result.label ?? "결과"}</dt><dd>{state.result.value}</dd></dl>}
@@ -596,7 +597,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-approval="" hidden={handed === approval.id || undefined}>
       {handed !== approval.id && <AgentApprovalCard key={approval.id} view={view} questionClassName={questionClassName}
         onAnswer={(choice) => answerRequest({ action: choice })}
-        onDone={(choice) => { setHanded(approval.id); const { thumb: live, ...rest } = view; const copy = still.current.src; void stillFrame(live ?? "").then((exact) => exact || copy).then((thumb) => notify.current.onApproved?.({ ...rest, ...(thumb ? { thumb } : {}), chosen: choice, ...(approval.self ? { self: true } : {}) })); }} />}
+        onDone={(choice) => { setHanded(approval.id); const { thumb: live, ...rest } = view; const copy = still.current.src; void stillFrame(live ?? "").then((exact) => exact || copy).then((thumb) => notify.current.onApproved?.({ ...rest, ...(thumb ? { thumb } : {}), chosen: choice })); }} />}
     </section>;
   }
   if (vaultLogin) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-vault-login="" hidden={handed === vaultLogin.id || undefined}>

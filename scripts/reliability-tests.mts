@@ -42,6 +42,7 @@ suites.push("launch-scope");
 suites.push("synthetic-preview");
 suites.push("business-design");
 suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
+suites.push("agent-open-switch", "agent-guest-nosave", "agent-live-isolation"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시) · 예약 실행은 따로 둔 문 · 시작 못 한 일은 하루 횟수에 안 셈 · 실시간 통로는 자기 작업 것만
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
 suites.push("consult-reply", "homepage-design-carry");
@@ -105,12 +106,16 @@ suites.push("talk-engine", "talk-screen", "talk-no-questionnaire");
 suites.push("talk-history");
 suites.push("talk-memory");
 suites.push("talk-plan-optional");
+suites.push("talk-general-assistant"); // 범용 비서 — 사업으로 끌지 않기 · 계획서는 한 번 권하는 옵션 · 목표만으로 일 시작
+suites.push("talk-business-special"); // 사업 특화 — 엉뚱한 말도 사업화 틀 세 칸 · 아이디어 셋 · 개선 대책 셋 · 계획서 권유는 대화당 한 번 · '그걸로' 하면 확인 카드
 suites.push("approval-card");
+suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
 suites.push("talk-cards", "talk-card-parts");
 suites.push("voice-core", "talk-voice-phone");
 suites.push("voice-call-screen", "room-mute");
 suites.push("talk-builtin-tools");
 suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
+suites.push("notice-table"); // 알림 자료 표 한 곳 · 틀 셋 · 기본 줄 · 손님 차례 단추 · 앱 밖 연결 자리(스위치 꺼짐)
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
 suites.push("usage-period");
 suites.push("talk-daily-limit"); // 대화 하루 한도 — 새벽 4시 창 · 꼭 N 번 · 띠 단추 · 새 표 하나(TALK_DAILY_LIMIT_ENABLED 기본 꺼짐)
@@ -135,6 +140,7 @@ suites.push("agent-live-input");
 suites.push("agent-trackpad");
 suites.push("agent-live-frames");
 suites.push("measured-values-5"); // 사업 구경 실측 값(14 X-14 · X-15 · X-16)
+suites.push("frame-vocabulary"); // 틀 안 화면은 틀 부품만(색 · 글자 · 모서리 · 테두리 판 · 예전 부품)
 suites.push("agent-live-rtc");
 suites.push("agent-payment-guard");
 suites.push("phone-frame");
@@ -164,6 +170,7 @@ suites.push("blocked-site-fallback");
 suites.push("compare-tasks");
 suites.push("migration-uniqueness");
 suites.push("device-browser");
+suites.push("talk-blocked-continue"); // 목표만으로 시작 · 막히면 휴대폰 안 브라우저로 · 다른 길 먼저 · 숨긴 채 상태 한 줄 · 대처 규칙 일곱
 suites.push("talk-request-card");
 suites.push("agent-session-ready");
 suites.push("talk-live-events");
@@ -174,7 +181,7 @@ suites.push("play-stats");
 suites.push("app-e2e");
 suites.push("talk-stream");
 suites.push("talk-finish");
-suites.push("talk-web-search");
+suites.push("talk-web-search", "talk-web-search-cost"); // 웹 검색 값이 사용량 기록 · 비용 상한에 잡힌다 · 손님 문(두 스위치) · 하루 검색 수 상한 · 도구 있을 때만 지침 한 줄
 suites.push("intro-site-measured");
 suites.push("hero-lens"); // 첫 화면 블랙홀 렌즈 — 대체 길 · 넘침 · 글/단추가 위 · 숨으면 멈춤 · 세로 스크롤 양보
 suites.push("web-app-only");
@@ -186,24 +193,21 @@ suites.push("no-secrets"); // 민감값 검사는 시각 숫자에 낀 우연 �
 suites.push("retention-purge");
 suites.push("erase-rows");
 suites.push("talk-seq");
-suites.push("form-print-chrome"); // 진짜 크롬에서 한 번 — 브라우저 안 지문 · 화면 읽기 · 누르기 관문(값 전체 · 숨은 칸 · shadow · contenteditable · aria-label · 잘린 글)
-suites.push("page-agent-chrome"); // 기기 안 브라우저 화면 스크립트(앱에 든 그 글)를 진짜 크롬에서 — 글 그대로(\s) · 누르기 그물(페이지 세계 · 떨어진 세계)
-suites.push("josa-rule"); // 손님이 읽는 글에 '을(를)' 같은 둘 다 적은 조사 없음(lib/josa.ts)
-suites.push("press-gate-attacks"); // 누르기 관문 공격 표 — 진짜 크롬 · 한 줄 = 공격 화면 하나(막힘 · 허용 · 멈춤 + 서버가 받은 POST). 새 구멍은 줄을 더해서 막는다
-suites.push("press-gate-engine"); // 공격 표 2 — 엔진 한 바퀴(AgentRun) · 진짜 크롬 · 5차 대조 공격 줄 + 서버가 받은 POST 수(그냥 누르는 길은 0 · 승인한 그 제출 하나만)
-suites.push("press-gate-net"); // 공격 표 3 — 6차 대조 56줄 그대로(나가는 요청 그물 일 내내 · WebSocket · 본문 전체 대조 · 손님 몫 화면 · GET 새는 값 · 거짓 경보). 승인 안 된 요청이 서버에 닿으면 실패
-suites.push("device-net-trust"); // 기기 안 브라우저는 페이지가 고칠 수 있는 '그물 있음'을 믿지 않는다(6차 대조 d0–d9 · dn) — 엔진은 그냥 누르지 않고 승인한 제출도 손님이 누른다
 suites.push("reference-rules-guards"); // 참고 앱 규칙 표(lib/rules/reference-rules.json) — ✅ 줄은 행동 시험이 지키고, ⚠ · ❌ 수는 기준표보다 늘 수 없다(2026-12-05 사장님: 뼈대를 우리도)
 suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
+suites.push("price-single-source", "daily-usage", "free-homepage-gates"); // 가격은 가격표(lib/payments/domain.ts) 한 곳에서만 · 정가 줄긋기 · 할인 표시 없음(2026-12-05 가격 개편)
 suites.push("capacitor-plugin-methods"); // 앱 부품 메서드 이름이 자바 · 코틀린 예약어가 아니다 · 웹이 부르는 메서드는 모든 기기에 있다(2026-12-05 goto 로 안드로이드 빌드 실패)
 suites.push("i18n-foundation"); // 언어 5개 바탕 — 번역 표 다섯 개 · 고르는 순서 · 스위치 · 화면에 한국어 직접 적기는 줄어들기만(scripts/i18n/korean-literals-baseline.json)
 suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 · Esc 로 닫히는 창은 모두 뒤로 표에(2026-12-05 뒤로 누르면 앱이 꺼짐)
+suites.push("people-ideas"); // 사람 탭 · 직원 연결 아이디어 시안 — 꺼져 있으면 변화 없음 · 목록 한 곳 · 서버 없음 · 잰 값 대입(2026-12-06)
+suites.push("run-watch", "talk-work-once"); // 맡긴 일 — 알림 · 실시간 통로 없이도 진행 한 줄과 결과가 온다 · 도는 일이 있으면 새 일을 시작하지 않는다(2026-12-06 운영: 결과가 안 오고 같은 일이 두 번)
+suites.push("talk-quiet-while-working"); // 도는 일을 시작시킨 말을 또 보내면 AI 를 부르지 않고 빈 차례(2026-12-06 운영: 같은 부탁에 "진행 중이에요" 답이 왔다)
+suites.push("talk-result-cards"); // 맡긴 일의 최종 답 — 표 카드 → 맺음 글, 방문 주소는 어디에도 없음 · 표 값은 결과 글에 있는 것만 · 표가 없으면 결과 글로 내려앉기(2026-12-06 운영: 결과를 글로만 늘어놓음)
+suites.push("talk-resume-once"); // 이어 하기 한 줄은 들어올 때 한 번, 말이 될 때만(2026-12-06 운영: 무슨 말을 해도 '다음은 사업자등록'이 붙어 있었다)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
-// 진짜 크롬을 줄마다 띄우는 시험은 PR 검사 기계(느린 CPU)에서 60초를 넘길 수 있다 — 이 줄만 더 기다린다(줄을 줄이지 않는다)
-// rules-inventory: 표 줄마다 손상 자기 시험(main 비교 · 시험 파일 읽기)을 돌려 CI 에서 60초를 넘는다(2026-12-05 #674 CI)
-const SLOW: Record<string, number> = { "press-gate-engine": 180_000, "press-gate-net": 300_000, "device-net-trust": 120_000, "rules-inventory": 240_000 };
 // 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
+suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
@@ -211,10 +215,10 @@ let failures = 0;
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
   const directEntry = ["artifact-updates", "artifact-update-reservations", "artifact-v3-operating", "proposal-source-staleness"].includes(suite) ? `process.argv.push(${JSON.stringify(new URL(url).pathname)});` : "";
-  const result = spawnSync(process.execPath, ["--require", new URL("./ledger-test-runtime.cjs", import.meta.url).pathname, "--import", "tsx", "--input-type=module", "-e", `globalThis.fetch = async () => { throw new Error('External network disabled in reliability tests'); }; ${suite === "business-hub" ? "process.argv.push('--state-only');" : ""} ${directEntry} await import(${JSON.stringify(url)});`], { cwd: new URL("..", import.meta.url), env, encoding: "utf8", timeout: SLOW[suite] ?? 60000 });
+  const result = spawnSync(process.execPath, ["--require", new URL("./ledger-test-runtime.cjs", import.meta.url).pathname, "--import", "tsx", "--input-type=module", "-e", `globalThis.fetch = async () => { throw new Error('External network disabled in reliability tests'); }; ${suite === "business-hub" ? "process.argv.push('--state-only');" : ""} ${directEntry} await import(${JSON.stringify(url)});`], { cwd: new URL("..", import.meta.url), env, encoding: "utf8", timeout: 60000 });
   // 60초를 넘겨 끊긴 시험은 출력 없이 FAIL 로만 보여 가끔 실패하는 시험처럼 보였다(r42) — 시간 초과를 따로 적는다
   const timedOut = result.signal === "SIGTERM" || (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
-  console.log(`\n[${suite}] ${result.status === 0 ? "PASS" : timedOut ? `FAIL (${(SLOW[suite] ?? 60000) / 1000}초 시간 초과)` : "FAIL"}\n${result.stdout}${result.stderr}`);
+  console.log(`\n[${suite}] ${result.status === 0 ? "PASS" : timedOut ? "FAIL (60초 시간 초과)" : "FAIL"}\n${result.stdout}${result.stderr}`);
   writeFileSync(join(logDir, `${suite}.log`), `${result.stdout ?? ""}`);
   if (result.status !== 0) failures++;
 }

@@ -12,11 +12,7 @@ import { TalkRestCard } from "../../../components/talk-rest-cards";
 import { AppLockScreen } from "../../../components/app-lock-gate";
 import { REST_SAID, type RestCard } from "../../../lib/talk/cards-rest";
 import theme from "../../../components/workspace-theme.module.css";
-import { approvalAck, approvalSaid } from "../../../lib/agent/run/approval";
-import { codePieces } from "../../../lib/talk/reply-style";
-import { t } from "../../../lib/i18n";
-import { workReport } from "../../../lib/talk/report";
-import { talkBubbles } from "../../../lib/talk/stream-events";
+import { approvalSaid } from "../../../lib/agent/run/approval";
 import type { TalkCompare } from "../../../lib/talk/compare";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkCardView } from "../../plan/talk/TalkCards";
@@ -32,8 +28,6 @@ const VIEW: ApprovalView = {
   pairs: [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }, { name: "인증번호", value: "123456" }, { name: "메모", value: "010-0000-0000" }, { name: "요청", value: "4111 1111 1111 1111" }],
   question: "'예약 문의 보내기' 버튼을 누르려고 해요. 눌러도 될까요?",
 };
-/* 승인 뒤 결과 말풍선 — 진짜 결과 차례 코드(lib/talk/report.ts submitEcho)가 만든 글을 대화 화면과 같은 말풍선 규칙(talkBubbles keepCode)으로 */
-const RESULT = talkBubbles(workReport({ status: "done", result: { summary: "홍대점에 2명 예약 문의를 보냈어요.", url: "https://dalbit.example/free/sent", verb: VIEW.verb, entered: [{ name: "who", value: VIEW.pairs?.[0]?.value ?? "" }, { name: "people", value: VIEW.pairs?.[1]?.value ?? "" }], checked: true }, ended: null, goal: VIEW.title })?.say ?? "", undefined, { keepCode: true });
 const CHOICE: ChoiceView = { question: "어느 것을 볼까요?", options: [{ id: "o1", label: "강남점 안내" }, { id: "o2", label: "홍대점 안내" }, { id: "o3", label: "회원 가격" }] };
 const pending = () => new Promise<never>(() => undefined);
 const none = () => undefined;
@@ -74,16 +68,12 @@ export default function TalkCardsFixture() {
       <div className={styles.lines}>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점에 예약 문의 보내 줘</p></div>
         <div className={styles.turn} data-talk-message="assistant"><p className={styles.ai}>네, 맡을게요. 문의를 채우고 보내기 전에 여쭤볼게요.</p></div>
-        {/* 4-1 승인 카드 — 답 기다릴 때 · 답한 뒤 */}
+        {/* 4-1 승인 카드 — 답 기다릴 때 · 답한 뒤(거절 · 승인 둘 다 — 단추 네 칸) */}
         <div className={styles.turn} data-card-fixture="approval-waiting"><AgentApprovalCard view={VIEW} questionClassName={styles.ai} onAnswer={pending} /></div>
         <div className={styles.turn} data-card-fixture="approval-answered"><AgentApprovalCard view={VIEW} chosen="decline" questionClassName={styles.ai} /></div>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">{approvalSaid(VIEW.verb, "decline")}</p></div>
-        {/* 12-25 승인('✓ 보내기')한 뒤 — 손님 말 · AI 한 줄 · 점 셋 → 결과 말풍선 하나(코드 칸). 결과 카드 · 영수증 · 끝 카드 없음 */}
         <div className={styles.turn} data-card-fixture="approval-approved"><AgentApprovalCard view={VIEW} chosen="approve" questionClassName={styles.ai} /></div>
-        <div className={styles.mine}><p className={styles.me} data-talk-message="user">{approvalSaid(VIEW.verb, "approve", true)}</p></div>
-        <div className={styles.turn} data-side="ai" data-card-fixture="approval-ack"><p className={styles.ai}>{approvalAck(VIEW.verb)}</p></div>
-        <div className={styles.turn} data-side="ai" data-typing="" data-card-fixture="approval-dots"><p className={styles.typing} data-talk-typing data-talk-after-yes aria-label={t("ko", "talk.typing")}><i /><i /><i /></p></div>
-        <div className={styles.turn} data-card-fixture="approval-result">{RESULT.map((bubble, n) => <p key={n} className={styles.ai}>{codePieces(bubble).map((part, c) => (part.code ? <code key={c}>{part.text}</code> : part.text))}</p>)}</div>
+        <div className={styles.mine}><p className={styles.me} data-talk-message="user">{approvalSaid(VIEW.verb, "approve")}</p></div>
         {/* 4-2 선택지 카드 — 고르기 전 · 고른 뒤 */}
         <div className={styles.turn} data-card-fixture="choice-waiting"><AgentChoiceCard view={CHOICE} onChoose={pending} /></div>
         <div className={styles.turn} data-card-fixture="choice-answered"><AgentChoiceCard view={CHOICE} chosen="o2" /></div>

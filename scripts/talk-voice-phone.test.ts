@@ -188,7 +188,7 @@ await rule("P2 전화 걸기 도구 — 승인 카드만, 걸지 않는다 · �
   assert.equal(PLACE_CALL_TOOL.activity, "명령 실행 중", "상태 줄 = 참고 앱 실측 다섯 가지(브라우저 밖 작업 — scripts/status-words.test.ts)");
   // 승인 카드의 동사 — '걸기' 한 단어(명세 09: 동사 한 단어), 답한 뒤 손님 말풍선
   assert.equal(approvalSaid("걸기", "approve"), "걸어 주세요."); assert.equal(approvalSaid("걸기", "decline"), "걸지 말고 취소해 주세요.");
-  assert.deepEqual(approvalStatusPair("걸기"), { name: "상태", value: "걸기 전 대기 중" }); // 실측 12-9-b 글 모양(괄호 없음)
+  assert.deepEqual(approvalStatusPair("걸기"), { name: "상태", value: "걸기 전 대기 중 (아직 걸지 않았어요)" });
   // 손님이 말하지 않은 번호 · 막힌 번호는 카드도 내지 않는다
   events.length = 0;
   const bad = await PLACE_CALL_TOOL.run!(context, { purpose: "문의", counterpart: "어딘가", number: "02-9999-0000", questions: ["가격"] }, "tool-2") as Record<string, unknown>;

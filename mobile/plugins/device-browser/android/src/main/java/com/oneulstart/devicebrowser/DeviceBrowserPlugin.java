@@ -42,7 +42,8 @@ import java.util.Set;
  * - 손님이 에이전트 차례에 화면을 만지면 곧바로 멈추고 "touched" 를 알린다. 그 뒤 화면을 바꾸는 걸음은 "paused" 로 거절한다.
  * - 비밀번호 · 인증번호 · 카드 · 주민번호 칸에는 넣지 않고(화면 스크립트가 거절), 그 칸의 값은 읽지 않는다.
  * - 숨기지 않는다: 브라우저 이름 · 지문을 바꾸지 않고, 쿠키 · 저장소를 읽지 않고, 사람 흉내를 내지 않고, 보안문자를 풀지 않는다.
- * - 열 수 있는 주소는 https(개발 빌드만 http://localhost). 다른 앱은 손님 차례에만 연다. 로그인 상태는 이 휴대폰에만 남는다.
+ * - 열 수 있는 주소는 https(개발 빌드만 http://localhost). 사이트가 http 주소로 보내면 같은 주소의 https 로 연다(상한까지). 다른 앱은 손님 차례에만 연다. 로그인 상태는 이 휴대폰에만 남는다.
+ * - 앱이 다시 켜져 페이지를 잃었으면, 다시 붙을 때 서버가 알려 준 마지막 주소(open 의 url)를 연다. 페이지가 있으면 그대로 둔다.
  * 빌드 확인: 이 저장소에는 안드로이드 앱 프로젝트(mobile/android)가 아직 없다 — npx cap add android 뒤에 붙는다.
  */
 @CapacitorPlugin(name = "DeviceBrowser")
@@ -50,12 +51,15 @@ public class DeviceBrowserPlugin extends Plugin {
     private static final Set<String> PAGE_OPS = new HashSet<>(Arrays.asList("where", "read", "click", "type", "key", "scroll", "select"));
     private static final Set<String> MUTATING = new HashSet<>(Arrays.asList("goto", "click", "type", "key", "scroll", "select"));
     private static final int MAX_SHOT = 1_500_000;
+    /** http → https 로 바꿔 연 횟수의 상한(한 페이지가 다 뜰 때까지) — 되돌이를 끊는다 */
+    private static final int MAX_UPGRADES = 5;
     private static final String FAILED = "{\"ok\":false,\"why\":\"error\"}";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
     private boolean agentTurn = true;
     private boolean paused = false;
+    private int upgrades = 0;
     private boolean visible = false;
     /** 웹 화면이 정한 자리(CSS px) */
     private double[] wanted;
@@ -81,6 +85,15 @@ public class DeviceBrowserPlugin extends Plugin {
         if ("https".equals(url.getScheme())) return true;
         String host = url.getHost() == null ? "" : url.getHost().toLowerCase();
         return isDebug() && "http".equals(url.getScheme()) && (host.equals("localhost") || host.equals("127.0.0.1"));
+    }
+
+    /** 사이트가 보낸 http 주소(이 컴퓨터 밖) — 같은 주소의 https. 아니면 null(http 그대로는 열지 않는다) */
+    private Uri upgraded(Uri url) {
+        if (!"http".equals(url.getScheme()) || url.getUserInfo() != null || url.getHost() == null) return null;
+        Uri.Builder secure = url.buildUpon().scheme("https");
+        if (url.getPort() == 80) secure.encodedAuthority(url.getHost());
+        Uri out = secure.build();
+        return openable(out) ? out : null;
     }
 
     /** 손님이 에이전트 차례에 화면을 만졌다(또는 [멈추기]) — 곧바로 멈추고 알린다. 한 차례에 한 번 */
@@ -132,7 +145,13 @@ public class DeviceBrowserPlugin extends Plugin {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
                 String scheme = url.getScheme() == null ? "" : url.getScheme().toLowerCase();
-                if (scheme.equals("http") || scheme.equals("https") || scheme.equals("about")) return request.isForMainFrame() && !openable(url);
+                if (scheme.equals("http") || scheme.equals("https") || scheme.equals("about")) {
+                    if (!request.isForMainFrame() || openable(url)) return false;
+                    // http 로 보냈다 — 같은 주소의 https 로(상한까지). 아니면 열지 않는다
+                    Uri secure = upgraded(url);
+                    if (secure != null && upgrades < MAX_UPGRADES) { upgrades++; view.loadUrl(secure.toString()); }
+                    return true;
+                }
                 // 다른 앱(전화 · 간편인증 앱) — 손님 차례에만 연다
                 if (!agentTurn || paused) {
                     try {
@@ -146,6 +165,9 @@ public class DeviceBrowserPlugin extends Plugin {
                 }
                 return true;
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) { upgrades = 0; }
         });
         // 사이트의 알림창은 기본 모양 그대로 손님에게 — 뜨면 손님 차례로
         view.setWebChromeClient(new WebChromeClient() {
@@ -180,10 +202,18 @@ public class DeviceBrowserPlugin extends Plugin {
 
     @PluginMethod
     public void open(PluginCall call) {
+        String raw = call.getString("url");
         main.post(() -> {
             if (!trustedCaller()) { call.reject("not_allowed"); return; }
+            // url: 다시 붙은 기기에 서버가 알려 준 마지막 주소 — 페이지가 없어 새로 만들 때만 연다(앱이 다시 켜져 화면을 잃었을 때). 있으면 그대로
+            boolean fresh = web == null;
             WebView view = web != null ? web : makeWeb();
             if (view == null) { call.reject("no_view"); return; }
+            if (fresh && raw != null) {
+                Uri url = Uri.parse(raw);
+                Uri target = openable(url) ? url : upgraded(url);
+                if (target != null) view.loadUrl(target.toString());
+            }
             float density = view.getResources().getDisplayMetrics().density;
             JSObject out = new JSObject();
             out.put("width", Math.round(view.getWidth() / density));
@@ -200,9 +230,11 @@ public class DeviceBrowserPlugin extends Plugin {
             JSObject out = new JSObject();
             if (paused || !agentTurn) { out.put("paused", true); call.resolve(out); return; }
             Uri url = Uri.parse(raw);
-            if (!openable(url)) { out.put("ok", false); out.put("why", "blocked"); call.resolve(out); return; }
+            Uri target = openable(url) ? url : upgraded(url);
+            if (target == null) { out.put("ok", false); out.put("why", "blocked"); call.resolve(out); return; }
             WebView view = web;
-            view.loadUrl(url.toString());
+            upgrades = 0;
+            view.loadUrl(target.toString());
             settle(view, 300, 30_000, () -> { out.put("ok", true); call.resolve(out); });
         });
     }

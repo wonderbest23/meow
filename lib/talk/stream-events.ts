@@ -29,11 +29,6 @@ export const TALK_RETRYABLE = new Set(["unavailable", "rate_limited", "timeout"]
 
 const LIST = /^\s*(?:\d{1,2}[.)]|[-*•·])\s+/;
 const PARAGRAPH_GAP = /\n[ \t]*\n+/g;
-/**
- * 말풍선 안의 빈 줄 — 빈 줄처럼 보이지만(보이지 않는 글자 U+2060 한 줄) 말풍선을 나누지 않는다.
- * 실측 12-25-c 결과 말풍선은 하나 안에 빈 줄을 둔 두 문단이다(registry doc10/12-25/result.*). 보통 답의 빈 줄은 예전처럼 말풍선을 나눈다
- */
-export const BUBBLE_INNER_GAP = "\n\u2060\n";
 
 /** 앱 코드 사실: 위치를 0~글 길이로 묶고, 앞 값보다 작으면 앞 값으로 고친다 */
 export function normalizeParts(parts: readonly number[], length: number): number[] {
@@ -99,7 +94,7 @@ export function bubbleParts(text: string): number[] {
 }
 
 /** 화면의 말풍선 — parts 가 있으면 그 위치로, 없으면(예전 기록) 같은 규칙으로 계산. 서식 표시는 말풍선마다 지운다 */
-export function talkBubbles(text: string, parts: readonly number[] | undefined, options: { keepBold?: boolean; keepCode?: boolean } = {}): string[] {
+export function talkBubbles(text: string, parts: readonly number[] | undefined, options: { keepBold?: boolean } = {}): string[] {
   const pieces = parts ? splitByParts(text, parts) : splitByParts(text, bubbleParts(text));
   // keepBold: **굵게** 표시를 남긴다 — 화면이 말풍선마다 첫 한 번만 굵게(lib/talk/reply-style.ts boldOnce)
   return pieces.map((piece) => plainText(piece, options).trim()).filter(Boolean);
