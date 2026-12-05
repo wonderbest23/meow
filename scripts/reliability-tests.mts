@@ -86,7 +86,7 @@ suites.push("guest-ai-budget");
 suites.push("work-narration");
 suites.push("philosophy-voice");
 suites.push("owned-decisions", "said-choice", "meaningless-text", "chat-state-notices", "no-expert-mode");
-suites.push("refund-notice", "refund-request-sms");
+suites.push("refund-notice", "refund-request-sms", "refund-partial-once");
 suites.push("motion-guards");
 suites.push("home-landing-rules");
 suites.push("walkthrough-fixes");

@@ -129,16 +129,22 @@ export async function cancelNicepayPayment(tid: string, reason: string): Promise
   return (await cancelNicepayPaymentDetailed(tid, reason)).ok;
 }
 
+/** 취소 요청 본문 — cancelOrderId 를 주면 그 번호(부분 환불은 환불 요청 번호에서 나온 고정 번호), 없으면 예전처럼 시간 번호 */
+export function nicepayCancelBody(reason: string, cancelAmount?: number, cancelOrderId?: string): string {
+  return JSON.stringify({ reason, orderId: cancelOrderId ?? `cancel_${Date.now()}`, ...(cancelAmount ? { cancelAmt: cancelAmount } : {}) });
+}
+
 /**
  * 결제 취소 — 결과와 실패 사유를 함께 돌려준다(관리자 환불 화면에 그대로 보여 준다).
  * cancelAmount 를 주면 그 금액만 부분 취소, 없으면 전액 취소.
+ * cancelOrderId 는 다시 보내도 같은 취소로 보이게 하는 고정 번호(부분 환불 — lib/payments/partial-cancel.ts).
  */
-export async function cancelNicepayPaymentDetailed(tid: string, reason: string, cancelAmount?: number): Promise<{ ok: boolean; message: string }> {
+export async function cancelNicepayPaymentDetailed(tid: string, reason: string, cancelAmount?: number, cancelOrderId?: string): Promise<{ ok: boolean; message: string }> {
   try {
     const response = await nicepayFetch(`${nicepayEnvironment().api}/payments/${encodeURIComponent(tid)}/cancel`, {
       method: "POST",
       headers: { Authorization: basicAuthHeader(), "Content-Type": "application/json" },
-      body: JSON.stringify({ reason, orderId: `cancel_${Date.now()}`, ...(cancelAmount ? { cancelAmt: cancelAmount } : {}) }),
+      body: nicepayCancelBody(reason, cancelAmount, cancelOrderId),
       signal: AbortSignal.timeout(20_000),
     });
     const raw = (await response.json().catch(() => ({}))) as Record<string, unknown>;
