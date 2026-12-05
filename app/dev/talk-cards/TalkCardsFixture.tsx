@@ -21,6 +21,7 @@ import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkCardView } from "../../plan/talk/TalkCards";
 import { TalkFrame } from "../../plan/talk/TalkFrame";
 import styles from "../../plan/talk/talk.module.css";
+import frame from "../../plan/talk/frame.module.css";
 
 /* 가짜 신청서 화면(썸네일 자리) — 실제 화면 캡처 대신 그린 그림 */
 const THUMB = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="390" height="390"><rect width="390" height="390" fill="#fff"/><rect width="390" height="40" fill="#1f4fb3"/><rect x="20" y="70" width="350" height="36" rx="6" fill="#f1f3f5"/><rect x="20" y="126" width="350" height="36" rx="6" fill="#f1f3f5"/><rect x="20" y="300" width="350" height="44" rx="8" fill="#1f4fb3"/></svg>')}`;
@@ -64,8 +65,10 @@ export default function TalkCardsFixture() {
   /* 잠긴 앱 화면은 ?lock=1 일 때만(화면 전체를 덮는다) */
   const [lock, setLock] = useState(false);
   const [restSaid, setRestSaid] = useState<string[]>([]);
-  useEffect(() => { setLock(new URLSearchParams(window.location.search).get("lock") === "1"); }, []);
-  return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light" data-talk-cards-preview><style>{"body:has([data-talk-cards-preview]) .support-chat-widget { display: none; }"}</style><TalkFrame title="대화 카드 확인" state="thread">
+  // ?status=1 — 머리줄 상태 한 줄이 떠 있는 장면(기억 꺼짐 머리줄의 글자만 상태 한 줄 · scripts/ui-rules.d/head-button-look.mjs)
+  const [status, setStatus] = useState(false);
+  useEffect(() => { const query = new URLSearchParams(window.location.search); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); }, []);
+  return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light" data-talk-cards-preview><style>{"body:has([data-talk-cards-preview]) .support-chat-widget { display: none; }"}</style><TalkFrame title="대화 카드 확인" state="thread" status={status ? <small className={frame.status} role="status" data-talk-activity="">홈택스 여는 중</small> : undefined}>
     <div className={styles.stage}><div className={styles.room}><div className={styles.thread} data-talk-thread>
       <div className={styles.lines}>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점에 예약 문의 보내 줘</p></div>

@@ -1,0 +1,27 @@
+/*
+ * 소개 화면 휴대폰 속 화면 한 대 — 크기 · 안전 영역 · 시계 글자는 phone-screen.tsx 가 실측 표(intro/intro.phone.screen.* — 짐작)에서 읽어 변수(--screen-w 등)로 준다.
+ *   자리 · 줄이는 값은 바깥(intro-site.module.css .screen)이 준다.
+ *   소개 구간의 글 모양(가운데 정렬 · 줄높이 · 자간)이 앱 화면에 스며들지 않게 바깥 값을 앱 기본으로 되돌린다(규칙: 말풍선 왼쪽 정렬)
+ *   위 상태 표시줄(--safe-top) · 아래 홈 막대 자리(--safe-bottom) · 그 사이가 앱 화면(.page 높이를 화면 대신 이 칸에 맞춘다)
+ */
+.screen { box-sizing: border-box; width: calc(var(--screen-w) * 1px); height: calc(var(--screen-h) * 1px); overflow: hidden; background: #ffffff; color: #000000; font-size: 16px; line-height: normal; letter-spacing: 0; text-align: left; pointer-events: none; user-select: none; }
+.statusBar { position: absolute; z-index: 20; top: 0; left: 0; display: block; width: calc(var(--screen-w) * 1px); height: calc(var(--safe-top) * 1px); color: #000000; fill: currentColor; }
+.clock { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; font-size: calc(var(--clock-size) * 1px); font-weight: var(--clock-weight); letter-spacing: -0.02em; fill: currentColor; }
+.app { position: absolute; top: calc(var(--safe-top) * 1px); right: 0; bottom: calc(var(--safe-bottom) * 1px); left: 0; }
+/* 앱 틀(.page)은 높이가 100dvh 다 — 휴대폰 속에서는 안전 영역 사이 칸 높이 */
+.app > .page { height: 100%; }
+
+/*
+ * 늘 밝은 화면 — 운영자 미리보기가 어두운 테마(html[data-app-theme="dark"])여도 판 속은 손님이 보는 밝은 앱 화면 그대로.
+ * 진짜 틀(frame.module.css · talk.module.css 맨 아래)의 어두운 테마 규칙을 같은 자리에서 밝은 값으로 되돌린다(값은 그 파일들의 밝은 값 그대로).
+ * 규칙 시험: scripts/ui-rules.d/intro-phone-fit.mjs(어두운 테마로 바꿔도 판 속 색이 하나도 바뀌지 않는다)
+ */
+:global(html[data-app-theme="dark"]) .screen.screen .page { --talk-bg: #ffffff; color: #000000; }
+:global(html[data-app-theme="dark"]) .screen.screen [data-talk-menu-button] { border-color: #e1e1e1; background: #ffffff; color: #4c4c4c; }
+:global(html[data-app-theme="dark"]) .screen.screen [data-talk-tabs] { background: #ffffff; color: #000000; }
+:global(html[data-app-theme="dark"]) .screen.screen [data-talk-tabs] a[aria-current="page"] { color: #000000; }
+:global(html[data-app-theme="dark"]) .screen.screen .gray { background: #f4f4f4; color: #000000; }
+:global(html[data-app-theme="dark"]) .screen.screen .composer { background: #eaeaea; color: #000000; }
+:global(html[data-app-theme="dark"]) .screen.screen .ink { color: #000000; }
+:global(html[data-app-theme="dark"]) .screen.screen .when { color: #b2b2b2; }
+:global(html[data-app-theme="dark"]) .screen.screen .send { background: #000000; color: #ffffff; }

@@ -206,14 +206,17 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
       if (on !== (a.getAttribute("href") === current)) out.push("고른 탭이 지금 화면(" + current + ")이 아니에요");
     }
   }
+  // 가운데는 비운다 — 로고 원 · 이름 알약 · 프로필 링크 없음(2026-12-05 사장님, 프로필은 ☰ 메뉴 한 줄). 미니앱 화면만 캐릭터 원(scripts/ui-rules.d/head-button-look.mjs)
   const head = document.querySelector("[data-talk-head]"), menu = head?.querySelector("[data-talk-menu-button]"), logo = head?.querySelector("[data-talk-logo]");
-  if (!head || !menu || !logo) out.push("머리줄(☰ 원 · 로고 원)이 없어요");
+  if (head && head.querySelector("[data-talk-profile-link]")) out.push("머리줄 가운데에 프로필 링크가 있어요 — ☰ 메뉴 한 줄로");
+  if (head && logo && !head.closest("[data-miniapp-screen]")) out.push("머리줄 가운데에 로고 원이 있어요(미니앱 화면만)");
+  if (!head || !menu) out.push("머리줄(☰ 원)이 없어요");
   else {
     if (cs(head).backgroundColor !== "rgba(0, 0, 0, 0)") out.push("머리줄에 막대 바탕이 있어요(" + cs(head).backgroundColor + ")");
-    const m = menu.getBoundingClientRect(), l = logo.getBoundingClientRect();
+    const m = menu.getBoundingClientRect(), l = logo?.getBoundingClientRect();
     if (!near(m.width, M.frame.button) || !near(m.height, M.frame.button) || !near(m.left, M.frame.side)) out.push("☰ 원 " + m.width + "×" + m.height + " · 왼쪽 " + m.left + " ≠ 44×44 · 16");
     if (cs(menu).borderTopColor !== rgb(M.frame.buttonBorder)) out.push("☰ 원 테두리 " + cs(menu).borderTopColor);
-    if (!near(l.width, M.frame.logo) || !near(l.left + l.width / 2, W / 2)) out.push("로고 원 " + l.width + " · 가운데에서 " + Math.round(l.left + l.width / 2 - W / 2) + "px");
+    if (l && (!near(l.width, M.frame.logo) || !near(l.left + l.width / 2, W / 2))) out.push("로고 원 " + l.width + " · 가운데에서 " + Math.round(l.left + l.width / 2 - W / 2) + "px");
   }
   if (document.querySelector("a[href*='new=1'], [aria-label='새 대화']")) out.push("새 대화 단추가 있어요");
   // '대화' 입구는 한 화면에 한 벌 — 대화 틀 안에 기존 메뉴(프로필 시트 단추 · 왼쪽 메뉴)가 같이 있으면 '대화' 줄이 두 군데(탭 줄 · 프로필 시트)가 된다
@@ -469,8 +472,15 @@ async function talkMemory(page, width, mobile) {
   const word = `봄날꽃집${width}`;
   await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
-  const link = await page.evaluate(`document.querySelector("[data-talk-head] [data-talk-profile-link]")?.getAttribute("href") ?? null`).catch(() => null);
-  if (link !== "/plan/talk/profile") { violations.push(`${width}px · 기억 · 검사 못 함: 대화 머리줄 가운데가 프로필 링크가 아니에요(${link})`); return; }
+  // 프로필(기억)은 ☰ 메뉴 한 줄(머리줄 가운데 알약은 걷어 냄 — 2026-12-05 사장님)
+  const openDrawer = async () => {
+    await page.evaluate(`document.querySelector("[data-talk-head] [data-talk-menu-button]")?.click()`).catch(() => {});
+    await page.waitForSelector("[data-talk-drawer] [data-talk-profile-link]", { timeout: 5000 }).catch(() => {});
+  };
+  await openDrawer();
+  const link = await page.evaluate(`document.querySelector("[data-talk-drawer] [data-talk-profile-link]")?.getAttribute("href") ?? null`).catch(() => null);
+  if (link !== "/plan/talk/profile") { violations.push(`${width}px · 기억 · 검사 못 함: ☰ 메뉴에 프로필 줄이 없어요(${link})`); return; }
+  await page.keyboard.press("Escape").catch(() => {}); await page.waitForFunction(`!document.querySelector("[data-talk-drawer]")`, { timeout: 5000 }).catch(() => {});
   const say = async (text, expect) => {
     const before = await page.evaluate(`document.querySelectorAll("[data-talk-message=assistant]").length`);
     const input = await page.$("[data-talk-composer] textarea"); await input.click(); await input.type(text, { delay: 2 });
@@ -480,7 +490,8 @@ async function talkMemory(page, width, mobile) {
     if (!got.includes(expect)) violations.push(`${width}px · 기억 · '${text}' 뒤에 '${expect}'가 나오지 않았어요(${got.slice(0, 80)})`);
   };
   const openProfile = async () => {
-    await page.evaluate(`document.querySelector("[data-talk-profile-link]").click()`);
+    await openDrawer();
+    await page.evaluate(`document.querySelector("[data-talk-drawer] [data-talk-profile-link]").click()`);
     await page.waitForSelector("[data-talk-profile] [data-memory-card], [data-talk-profile] [role=status]", { timeout: 20000 }).catch(() => {});
   };
   const titles = () => page.evaluate(`[...document.querySelectorAll("[data-memory-card] [data-memory-title]")].map(el => el.innerText.trim())`);
