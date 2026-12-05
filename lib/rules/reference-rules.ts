@@ -27,6 +27,8 @@ export type ReferenceRule = {
   guardedBy: RuleGuard[];
   /** 🚫 — 왜 못/안 따르는지와 대신 하는 일 */
   whyNot?: string;
+  /** main 과 rule 문장이 달라졌을 때 그 까닭(같은 id 로 몰래 바꾸지 않게) */
+  textChangedBecause?: string;
   /** 감사 판정과 다르게 고친 까닭 · 남은 빈 곳 */
   note?: string;
   /** 감사 보고서가 읽지 못한 문서에서 새로 찾은 줄(unread-docs) · 읽은 문서를 다시 읽어 더한 줄(reread) */
@@ -50,7 +52,7 @@ export const RULE_AREAS: Record<RuleArea, string> = {
  * 결정 — kind "사장님 원문" 은 text 가 사장님이 한 말 그대로(meaning 은 우리 풀이),
  * "운영 규칙(사장님 원문 아님)" 은 사장님 말이 아니라 운영 문서(source)에서 온 규칙이다.
  */
-export type OwnerDecision = { id: string; date: string; kind: "사장님 원문" | "운영 규칙(사장님 원문 아님)"; text: string; meaning?: string; source?: string };
+export type OwnerDecision = { id: string; date: string; kind: "사장님 원문" | "운영 규칙(사장님 원문 아님)"; text: string; meaning?: string; source?: string; /** 이 결정이 다루는 규칙 줄 id — 나빠짐 · 🚫 의 근거로 이 결정을 들 수 있는 줄 */ covers?: string[] };
 type Table = { _: string; ownerDecisions: OwnerDecision[]; rules: ReferenceRule[] };
 export const REFERENCE_RULES_TABLE = table as unknown as Table;
 export const REFERENCE_RULES: ReferenceRule[] = REFERENCE_RULES_TABLE.rules;

@@ -19,10 +19,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 규칙 표 검사(scripts/rules-inventory.test.ts)가 main 의 표와 비교한다 — CI 에서 origin/main 이 없으면 그 검사가 실패한다
-      - name: Fetch main for rules inventory baseline
-        run: git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
-
       - name: Setup Node
         uses: actions/setup-node@v4
         with:

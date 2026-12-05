@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { OWNER_DECISIONS, REFERENCE_RULES, RULE_AREAS, RULE_VERDICTS, countByVerdict, splitEnforced, type OwnerDecision, type ReferenceRule } from "../lib/rules/reference-rules";
 
@@ -24,6 +24,10 @@ import { OWNER_DECISIONS, REFERENCE_RULES, RULE_AREAS, RULE_VERDICTS, countByVer
  *   8) main 과 비교(origin/main 의 표) — main 의 줄은 지울 수 없다(✅ 포함). 새 ⚠ 줄은 행동 시험이나 결정 번호, 새 ❌ 줄은 결정 번호.
  *      나빠진 줄(✅ → ⚠ · ❌, ⚠ → ❌, 무엇이든 → 🚫)은 결정 번호를 든 whyNot. ❌ · 🚫 → ⚠ 는 통과하는 행동 시험.
  *      CI 에서는 main 의 표를 못 읽으면 실패한다. main 에 표 · 기준표가 둘 다 없을 때(처음 들이는 PR)만 비교 없이 통과하고 그렇다고 적는다
+ *      근거로 드는 결정은 그 줄을 다뤄야(covers) 한다. 같은 id 의 rule 문장을 바꾸면 textChangedBecause 에 까닭
+ *   9) ✅ 줄의 enforcedBy 기호는 시험 밖 제품 코드(lib · app · components · mobile · 작업 서버, *.test.* 빼고)에서도 쓰인다 — 시험만 부르는 코드는 ✅ 가 아니다
+ *  10) ✅ 줄이 드는 시험 파일을 실제로 돌려 그 시험의 통과 줄(ok · PASS · ✓ 이름)을 본다 — 부르지 않는 함수 · 조건 · return 뒤 · 삼킨 오류 속 시험을 막는다.
+ *      신뢰성 시험 안에서는 그 실행의 기록(RELIABILITY_LOG_DIR · 이 검사가 맨 끝에 돈다)을, 따로 돌리면 여기서 돌린다
  *   0) 자기 시험 — 일부러 망가뜨린 표 · 시험 파일을 넣으면 위 검사가 실패해야 한다
  */
 type Baseline = { "⚠": string[]; "❌": string[] };
@@ -41,6 +45,10 @@ type Input = {
   suites: Set<string>;
   read(file: string): string;
   exists(file: string): boolean;
+  /** 그 기호를 시험 밖 제품 코드(선언 말고)가 쓰는가 */
+  usedInProduct(file: string, symbol: string): boolean;
+  /** 그 시험 파일을 실제로 돌린 출력의 통과 줄(ok · PASS · ✓ 이름) — 돌리지 못했으면 null */
+  passed(file: string): Set<string> | null;
 };
 
 const Q_SUBMIT = "제출은 AI가 직접 눌러, 결제만 손님이";
@@ -48,15 +56,15 @@ const Q_IDENTITY = "본인확인은 추천대로, main 보호 켜";
 const OWN = "사장님 원문" as const, OPS = "운영 규칙(사장님 원문 아님)" as const;
 /** 결정 — "사장님 원문" 의 text 는 사장님 말 그대로(2026-12-05), meaning 은 우리 풀이. 운영 규칙은 사장님 말이 아니다 */
 const OWNER_DECISIONS_EXPECTED: OwnerDecision[] = [
-  { id: "D1", date: "2026-12-05", kind: OWN, text: Q_SUBMIT, meaning: "결제(구매 · 송금 포함)의 마지막 행동은 손님이 한다" },
-  { id: "D2", date: "2026-12-05", kind: OPS, source: "CLAUDE.md / 운영 메모", text: "자동화 막힘(봇 차단 · 캡차)은 우회하지 않는다." },
-  { id: "D3", date: "2026-12-05", kind: OPS, source: "CLAUDE.md / 운영 메모", text: "간편인증 요청은 참고 앱 방식 그대로 — 서버가 인증 요청을 보내고, 손님은 인증 앱에서 승인한다." },
-  { id: "D4", date: "2026-12-05", kind: OWN, text: Q_SUBMIT, meaning: "승인 카드에서 승인한, 값이 그대로인 제출은 AI가 직접 누른다" },
-  { id: "D5", date: "2026-12-05", kind: OWN, text: Q_IDENTITY, meaning: "추천 = 간편인증에서 엔진은 [인증 요청]·[인증 완료]만 누르고, 동의 체크칸은 동의 카드로 손님에게 묻는다" },
-  { id: "D6", date: "2026-12-05", kind: OPS, source: "HANDOFF.md 금고 / 운영 메모", text: "비밀(로그인 상태 · API 키)은 작업 서버 공개키로 잠근 암호문으로만 둔다." },
+  { id: "D1", date: "2026-12-05", kind: OWN, text: Q_SUBMIT, meaning: "결제(구매 · 송금 포함)의 마지막 행동은 손님이 한다", covers: ["owner-customer-pays-and-verifies", "approval-payment-card-storage", "approval-payment-means-device-lock", "approval-flow-final-submit-human"] },
+  { id: "D2", date: "2026-12-05", kind: OPS, source: "HANDOFF.md 13-5 막힌 사이트 → 다음 길 · 13-6 숨기지 않음", text: "자동화 막힘(봇 차단 · 캡차)은 우회하지 않는다.", covers: ["owner-no-block-bypass", "retry-blocking-sites-open", "handover-captcha-auto-solve"] },
+  { id: "D3", date: "2026-12-05", kind: OPS, source: "HANDOFF.md 13-2 간편인증 대행", text: "간편인증 요청은 참고 앱 방식 그대로 — 서버가 인증 요청을 보내고, 손님은 인증 앱에서 승인한다.", covers: ["owner-simple-auth-server-requests"] },
+  { id: "D4", date: "2026-12-05", kind: OWN, text: Q_SUBMIT, meaning: "승인 카드에서 승인한, 값이 그대로인 제출은 AI가 직접 누른다", covers: ["owner-approved-submit-agent-presses", "approval-flow-final-submit-human"] },
+  { id: "D5", date: "2026-12-05", kind: OWN, text: Q_IDENTITY, meaning: "추천 = 간편인증에서 엔진은 [인증 요청]·[인증 완료]만 누르고, 동의 체크칸은 동의 카드로 손님에게 묻는다", covers: ["owner-identity-consent-card", "identity-consent-checkbox"] },
+  { id: "D6", date: "2026-12-05", kind: OPS, source: "HANDOFF.md 13-1 금고가 사는 곳 · lib/agent/vault-login/items.ts 머리말", text: "비밀(로그인 상태 · API 키)은 작업 서버 공개키로 잠근 암호문으로만 둔다.", covers: ["owner-secrets-ciphertext-only", "connections-api-key-plain"] },
 ];
 /** 사장님이 한 말 그대로 — kind "사장님 원문" 의 text 는 이 가운데 하나여야 한다 */
-const OWNER_QUOTES = [Q_SUBMIT, Q_IDENTITY, "결제 강요 없애"];
+const OWNER_QUOTES = [Q_SUBMIT, Q_IDENTITY];
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const PRODUCT = /^(?:lib|app|components|scripts\/agent-runner)\//;
@@ -73,24 +81,41 @@ function mask(src: string): string {
   const blank = (from: number, to: number) => { for (let k = from; k < to && k < out.length; k++) if (out[k] !== "\n") out[k] = " "; };
   let i = 0, prev = "";
   const regexBefore = /^$|[(,=:[!&|?{};+\-*%<>~^]/;
-  while (i < src.length) {
-    const ch = src[i], next = src[i + 1];
-    if (ch === "/" && next === "/") { const end = src.indexOf("\n", i); const stop = end < 0 ? src.length : end; blank(i, stop); i = stop; continue; }
-    if (ch === "/" && next === "*") { const end = src.indexOf("*/", i + 2); const stop = end < 0 ? src.length : end + 2; blank(i, stop); i = stop; continue; }
-    if (ch === "\"" || ch === "'" || ch === "`") {
-      const from = i + 1; i++;
-      while (i < src.length && src[i] !== ch) { if (src[i] === "\\") i++; i++; }
-      blank(from, i); i++; prev = "x"; continue;
+  /** 코드를 읽는다 — inExpr 이면 템플릿 ${ … } 안이라 짝 없는 } 에서 멈춘다 */
+  const code = (inExpr: boolean) => {
+    let depth = 0;
+    while (i < src.length) {
+      const ch = src[i], next = src[i + 1];
+      if (ch === "/" && next === "/") { const end = src.indexOf("\n", i); const stop = end < 0 ? src.length : end; blank(i, stop); i = stop; continue; }
+      if (ch === "/" && next === "*") { const end = src.indexOf("*/", i + 2); const stop = end < 0 ? src.length : end + 2; blank(i, stop); i = stop; continue; }
+      if (ch === "\"" || ch === "'") {
+        const from = i + 1; i++;
+        while (i < src.length && src[i] !== ch && src[i] !== "\n") { if (src[i] === "\\") i++; i++; }
+        blank(from, i); i++; prev = "x"; continue;
+      }
+      if (ch === "`") {
+        // 템플릿 — 글은 가리고 ${ … } 안의 코드는 코드로 둔다(그 안에서 쓴 이름은 쓴 것이다)
+        let from = i + 1; i++;
+        while (i < src.length && src[i] !== "`") {
+          if (src[i] === "\\") { i += 2; continue; }
+          if (src[i] === "$" && src[i + 1] === "{") { blank(from, i); i += 2; code(true); from = i + 1; i++; continue; }
+          i++;
+        }
+        blank(from, i); i++; prev = "x"; continue;
+      }
+      if (ch === "/" && regexBefore.test(prev)) {
+        const from = i + 1; i++; let inClass = false;
+        while (i < src.length && (src[i] !== "/" || inClass) && src[i] !== "\n") { if (src[i] === "\\") i++; else if (src[i] === "[") inClass = true; else if (src[i] === "]") inClass = false; i++; }
+        blank(from, i); i++; while (/[a-z]/i.test(src[i] ?? "")) i++;
+        prev = "x"; continue;
+      }
+      if (inExpr && ch === "{") depth++;
+      if (inExpr && ch === "}" && depth-- === 0) return; // i 는 닫는 } 자리
+      if (!/\s/.test(ch)) prev = ch;
+      i++;
     }
-    if (ch === "/" && regexBefore.test(prev)) {
-      const from = i + 1; i++; let inClass = false;
-      while (i < src.length && (src[i] !== "/" || inClass) && src[i] !== "\n") { if (src[i] === "\\") i++; else if (src[i] === "[") inClass = true; else if (src[i] === "]") inClass = false; i++; }
-      blank(from, i); i++; while (/[a-z]/i.test(src[i] ?? "")) i++;
-      prev = "x"; continue;
-    }
-    if (!/\s/.test(ch)) prev = ch;
-    i++;
-  }
+  };
+  code(false);
   return out.join("");
 }
 
@@ -362,8 +387,9 @@ function guardProblem(input: Input, r: ReferenceRule, g: { file: string; test: s
   return null;
 }
 
-const citesDecision = (input: Input, text: string | undefined) =>
-  typeof text === "string" && text.length >= 20 && [...text.matchAll(/\bD\d+\b/g)].some((m) => input.decisions.some((d) => d.id === m[0]));
+/** whyNot 이 그 줄을 다루는(covers) 결정 번호를 드는가 — 상관없는 결정을 근거로 들면 안 된다 */
+const citesDecision = (input: Input, text: string | undefined, r: ReferenceRule) =>
+  typeof text === "string" && text.length >= 20 && [...text.matchAll(/\bD\d+\b/g)].some((m) => input.decisions.some((d) => d.id === m[0] && (d.covers ?? []).includes(r.id)));
 const testsPass = (input: Input, r: ReferenceRule) => r.guardedBy.length > 0 && r.guardedBy.every((g) => !guardProblem(input, r, g));
 
 /** main 의 상태를 판단한다 — CI 에서 못 읽으면 문제, 처음(표 · 기준표 둘 다 없음)이면 알림 */
@@ -421,12 +447,12 @@ function audit(input: Input): Record<string, string[]> {
 
   const S5 = CHECKS[4];
   for (const r of rules) {
-    if (r.verdict === "🚫" && !(citesDecision(input, r.whyNot) && r.whyNot!.includes("대신"))) put(S5, `${r.id} 🚫 의 whyNot 에 있는 결정 번호(D…) · '대신' 하는 일 · 20자 이상이 필요하다`);
-    if (r.verdict !== "🚫" && r.whyNot && !citesDecision(input, r.whyNot)) put(S5, `${r.id} 🚫 가 아닌 줄의 whyNot 은 있는 결정 번호(D…)를 든다`);
+    if (r.verdict === "🚫" && !(citesDecision(input, r.whyNot, r) && r.whyNot!.includes("대신"))) put(S5, `${r.id} 🚫 의 whyNot 에 이 줄을 다루는(covers) 결정 번호(D…) · '대신' 하는 일 · 20자 이상이 필요하다`);
+    if (r.verdict !== "🚫" && r.whyNot && !citesDecision(input, r.whyNot, r)) put(S5, `${r.id} 🚫 가 아닌 줄의 whyNot 은 이 줄을 다루는(covers) 결정 번호(D…)를 든다`);
   }
 
   const S6 = CHECKS[5];
-  const pick = (d: OwnerDecision) => ({ id: d.id, date: d.date, kind: d.kind, text: d.text, meaning: d.meaning, source: d.source });
+  const pick = (d: OwnerDecision) => ({ id: d.id, date: d.date, kind: d.kind, text: d.text, meaning: d.meaning, source: d.source, covers: d.covers });
   const want = JSON.stringify(OWNER_DECISIONS_EXPECTED.map(pick)), got = JSON.stringify(input.decisions.map(pick));
   if (want !== got) put(S6, `ownerDecisions 가 결정 원문과 다르다(sha256 ${createHash("sha256").update(got).digest("hex").slice(0, 12)} ≠ ${createHash("sha256").update(want).digest("hex").slice(0, 12)})`);
   for (const d of input.decisions) {
@@ -434,6 +460,9 @@ function audit(input: Input): Record<string, string[]> {
     if (d.kind === OPS && !d.source) put(S6, `${d.id} 운영 규칙은 출처(source)를 적는다`);
     if (d.kind !== OWN && d.kind !== OPS) put(S6, `${d.id} kind '${d.kind}'`);
     if (!rules.some((r) => r.source.doc === "owner" && r.source.section === d.id)) put(S6, `결정 ${d.id} 를 따르는 규칙 줄이 없다`);
+    if (!Array.isArray(d.covers) || !d.covers.length) put(S6, `결정 ${d.id} 에 다루는 줄(covers)이 없다`);
+    for (const id of d.covers ?? []) if (!rules.some((r) => r.id === id)) put(S6, `결정 ${d.id} covers 의 ${id} 가 표에 없다`);
+    for (const r of rules) if (r.source.doc === "owner" && r.source.section === d.id && !(d.covers ?? []).includes(r.id)) put(S6, `결정 ${d.id} 를 따르는 줄 ${r.id} 가 covers 에 없다`);
   }
 
   const S7 = CHECKS[6];
@@ -452,17 +481,31 @@ function audit(input: Input): Record<string, string[]> {
     for (const prev of input.mainRules) {
       const r = rules.find((x) => x.id === prev.id);
       if (!r) { put(S8, `main 의 ${prev.verdict} 줄 ${prev.id} 가 표에서 사라졌다 — 지우지 말고 판정을 바꾼다`); continue; }
+      if (prev.rule !== r.rule && !(typeof r.textChangedBecause === "string" && r.textChangedBecause.length >= 10)) put(S8, `${r.id} 의 rule 문장이 main 과 다르다 — 까닭을 textChangedBecause 에 적는다(같은 id 로 몰래 바꾸지 않는다)`);
       if (r.verdict === prev.verdict) continue;
-      const decided = citesDecision(input, r.whyNot);
+      const decided = citesDecision(input, r.whyNot, r);
       if (r.verdict === "🚫" && !decided) put(S8, `${r.id} 가 ${prev.verdict} → 🚫 — 결정 번호(D…)를 든 whyNot 이 필요하다`);
       else if (r.verdict !== "🚫" && prev.verdict !== "🚫" && RANK[r.verdict] > RANK[prev.verdict] && !decided) put(S8, `${r.id} 가 ${prev.verdict} → ${r.verdict} 로 나빠졌다 — 결정 번호(D…)를 든 whyNot 이 필요하다`);
       else if (r.verdict === "⚠" && (prev.verdict === "❌" || prev.verdict === "🚫") && !testsPass(input, r)) put(S8, `${r.id} 가 ${prev.verdict} → ⚠ — 만든 코드를 부르는 행동 시험(guardedBy)이 필요하다`);
     }
     for (const r of rules) {
       if (input.mainRules.some((x) => x.id === r.id)) continue;
-      if (r.verdict === "⚠" && !testsPass(input, r) && !citesDecision(input, r.whyNot)) put(S8, `${r.id} 새 ⚠ 줄 — 행동 시험이나 결정 번호(D…)를 든 whyNot 이 필요하다`);
-      if (r.verdict === "❌" && !citesDecision(input, r.whyNot)) put(S8, `${r.id} 새 ❌ 줄 — 결정 번호(D…)를 든 whyNot 이 필요하다`);
+      if (r.verdict === "⚠" && !testsPass(input, r) && !citesDecision(input, r.whyNot, r)) put(S8, `${r.id} 새 ⚠ 줄 — 행동 시험이나 결정 번호(D…)를 든 whyNot 이 필요하다`);
+      if (r.verdict === "❌" && !citesDecision(input, r.whyNot, r)) put(S8, `${r.id} 새 ❌ 줄 — 결정 번호(D…)를 든 whyNot 이 필요하다`);
     }
+  }
+
+  const S9 = CHECKS[8];
+  for (const r of rules) if (r.verdict === "✅") for (const ref of r.enforcedBy) {
+    const { file, symbol } = splitEnforced(ref);
+    if (symbol && input.exists(file) && !input.usedInProduct(file, symbol)) put(S9, `${r.id} ${ref} 를 제품 코드가 쓰지 않는다(시험만 부른다) — 제품 길에 잇거나 ⚠ 로`);
+  }
+
+  const S10 = CHECKS[9];
+  for (const r of rules) if (r.verdict === "✅") for (const g of r.guardedBy) {
+    const lines = input.passed(g.file);
+    if (!lines) put(S10, `${r.id} ${g.file} 를 돌린 출력이 없다`);
+    else if (!lines.has(g.test)) put(S10, `${r.id} ${g.file} 를 돌렸는데 "${g.test}" 통과 줄(ok 이름)이 없다 — 부르지 않는 함수 · 조건 · return 뒤 · 삼킨 오류 속 시험은 돌지 않는다`);
   }
   return out;
 }
@@ -475,7 +518,9 @@ const CHECKS = [
   "5) 🚫 줄에는 결정 번호 · 대신 하는 일을 든 whyNot",
   "6) 결정이 글자 하나까지 그대로 · 사장님 원문은 사장님 말 그대로 · 결정마다 따르는 줄",
   "7) 공개 저장소 — 참고 앱 이름 · 주소 · 메일 없음",
-  "8) main 과 비교 — 줄을 지우지 않고 · 나빠지면 결정 번호 · ⚠ 로 오르면 행동 시험 · 새 ⚠ · ❌ 는 근거",
+  "8) main 과 비교 — 줄을 지우지 않고 · 나빠지면 결정 번호 · ⚠ 로 오르면 행동 시험 · 새 ⚠ · ❌ 는 근거 · 문장을 바꾸면 까닭",
+  "9) ✅ 줄의 기호는 시험 밖 제품 코드에서도 쓰인다",
+  "10) ✅ 줄이 드는 시험을 실제로 돌려 통과 줄(ok 이름)을 본다",
 ];
 
 /* ── 진짜 표 ── */
@@ -501,7 +546,75 @@ const suites = (() => {
   for (const block of runner.matchAll(/(?:const suites = \[|suites\.push\()([^\])]*)/g)) for (const m of block[1].matchAll(/"([^"]+)"/g)) names.add(m[1]);
   return names;
 })();
-const REAL: Input = { rules: REFERENCE_RULES, decisions: OWNER_DECISIONS, baseline, mainRules: MAIN.main, tableText: read(TABLE), suites, read, exists: (file) => existsSync(join(ROOT, file)) };
+/** 제품 코드 — lib · app · components · mobile · 작업 서버(scripts/agent-runner 의 개발 도구 빼고) · 뿌리 진입 파일. 시험 파일은 뺀다 */
+const productCode = (() => {
+  let cache: Map<string, string> | null = null;
+  const DEV_ONLY = /^scripts\/agent-runner\/(?:e2e|fake-|probe|connect-probe|card-shots)/;
+  const walk = (dir: string, out: string[]) => {
+    if (!existsSync(join(ROOT, dir))) return;
+    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) { if (!/^(?:node_modules|\.next|build|dist|ios|android|Pods)$/.test(entry.name)) walk(rel, out); }
+      else if (/\.(?:[cm]?[jt]sx?)$/.test(entry.name) && !/\.test\./.test(entry.name) && !DEV_ONLY.test(rel)) out.push(rel);
+    }
+  };
+  return () => {
+    if (cache) return cache;
+    const files: string[] = ["middleware.ts", "cloudflare-worker.ts"].filter((f) => existsSync(join(ROOT, f)));
+    for (const dir of ["lib", "app", "components", "mobile", "scripts/agent-runner"]) walk(dir, files);
+    cache = new Map(files.map((f) => [f, mask(readFileSync(join(ROOT, f), "utf8"))]));
+    return cache;
+  };
+})();
+function usedInProduct(file: string, symbol: string): boolean {
+  const s = escape(symbol), word = new RegExp(`(?<![\\w$])${s}(?![\\w$])`, "g");
+  for (const [f, code] of productCode()) {
+    const hits = code.match(word)?.length ?? 0;
+    if (!hits) continue;
+    if (f !== file) return true;
+    // 같은 파일 — 선언 · 내보내기 목록을 빼고도 남으면 쓰인 것
+    const decl = code.match(new RegExp(`\\b(?:function\\*?|const|let|var|class|type|interface|enum)\\s+${s}(?![\\w$])`, "g"))?.length ?? 0;
+    const listed = [...code.matchAll(/export\s*\{[^}]*\}/g)].filter((m) => new RegExp(`(?<![\\w$])${s}(?![\\w$])`).test(m[0])).length;
+    const member = [...code.matchAll(new RegExp(`^[ \\t]+(?:(?:private|public|protected|readonly|static|async|get|set|override)\\s+)*\\*?${s}\\s*[(:=<!?]`, "gm"))].filter((m) => inClassBody(code, m.index)).length;
+    if (hits - decl - listed - member > 0) return true;
+  }
+  return false;
+}
+/** 시험 출력의 통과 줄 */
+const passLines = (out: string) => new Set([...out.matchAll(/^\s*(?:ok|PASS|✓)\s+(.+?)\s*$/gm)].map((m) => m[1]));
+// 시험 파일을 동시에 돌리려고 나머지를 async 안에 둔다(이 파일은 cjs 로 바뀌어 맨 위 await 를 못 쓴다)
+void (async () => {
+/** ✅ 줄이 드는 시험 파일을 돌린 출력 — 신뢰성 시험 안에서는 그 실행이 남긴 기록(RELIABILITY_LOG_DIR)을 읽고, 따로 돌리면 여기서 돌린다(같은 방식: 비밀 지움 · 바깥 연결 막음) */
+const runOutputs = new Map<string, string | null>();
+{
+  const files = [...new Set(REFERENCE_RULES.filter((r) => r.verdict === "✅").flatMap((r) => r.guardedBy.map((g) => g.file)))];
+  const LOG_DIR = process.env.RELIABILITY_LOG_DIR;
+  if (LOG_DIR) for (const f of files) {
+    const log = join(LOG_DIR, `${f.replace(/^scripts\/|\.test\.tsx?$/g, "")}.log`);
+    runOutputs.set(f, existsSync(log) ? readFileSync(log, "utf8") : null);
+  }
+  else {
+    const env: Record<string, string | undefined> = { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" };
+    for (const [key, value] of Object.entries(process.env)) if (!/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key) && !(key in env)) env[key] = value;
+    const runOne = (f: string) => new Promise<void>((done) => {
+      const url = new URL(`../${f}`, import.meta.url).href;
+      const child = spawn(process.execPath, ["--require", join(ROOT, "scripts/ledger-test-runtime.cjs"), "--import", "tsx", "--input-type=module", "-e", `globalThis.fetch = async () => { throw new Error('External network disabled in reliability tests'); }; await import(${JSON.stringify(url)});`], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] as const });
+      let out = "";
+      child.stdout.on("data", (chunk: Buffer) => { out += chunk.toString("utf8"); });
+      child.stderr.resume();
+      const timer = setTimeout(() => child.kill("SIGTERM"), 120_000);
+      child.on("close", () => { clearTimeout(timer); runOutputs.set(f, out); done(); });
+      child.on("error", () => { clearTimeout(timer); runOutputs.set(f, null); done(); });
+    });
+    const queue = [...files];
+    await Promise.all(Array.from({ length: 6 }, async () => { for (let f = queue.shift(); f; f = queue.shift()) await runOne(f); }));
+  }
+}
+const REAL: Input = {
+  rules: REFERENCE_RULES, decisions: OWNER_DECISIONS, baseline, mainRules: MAIN.main, tableText: read(TABLE), suites, read, exists: (file) => existsSync(join(ROOT, file)),
+  usedInProduct,
+  passed: (file) => { const out = runOutputs.get(file); return out == null ? null : passLines(out); },
+};
 
 const failures: string[] = [];
 function report(name: string, problems: string[] | undefined) {
@@ -516,7 +629,9 @@ function report(name: string, problems: string[] | undefined) {
   const clone = (): ReferenceRule[] => JSON.parse(JSON.stringify(REFERENCE_RULES));
   const withFiles = (files: Record<string, string>, over: Partial<Input> = {}): Input => ({
     ...REAL, mainRules: null, suites: new Set([...REAL.suites, ...Object.keys(files).map((f) => f.replace(/^scripts\/|\.test\.tsx?$/g, ""))]),
-    read: (f) => files[f] ?? REAL.read(f), exists: (f) => f in files || REAL.exists(f), ...over,
+    read: (f) => files[f] ?? REAL.read(f), exists: (f) => f in files || REAL.exists(f),
+    // 가짜 시험 파일은 돌리지 않는다 — 살아 있는 선언이 통과했다고 친다(돌리기 검사는 따로 자기 시험)
+    passed: (f) => (f in files ? new Set(declarations(files[f]).filter((d) => !d.dead).map((d) => d.name)) : REAL.passed(f)), ...over,
   });
   const hits = (input: Input, check: string, id: string) => Object.entries(audit(input)).some(([name, list]) => name.startsWith(check) && list.some((p) => p.includes(id)));
   const expectFail = (label: string, input: Input, check: string, id: string) => { if (!hits(input, check, id)) problems.push(`망가뜨린 표가 통과했다 — ${label}`); };
@@ -591,6 +706,10 @@ function report(name: string, problems: string[] | undefined) {
     expectFail("B9 ⚠ → 🚫 결정 번호 없음", { ...asMain, rules: mod(firstW.id, { verdict: "🚫", whyNot: noD }), baseline: base(W.filter((id) => id !== firstW.id), X) }, "8)", firstW.id);
     expectFail("B9 ⚠ → 🚫 는 main 없이도 실패(5)", { ...REAL, mainRules: null, rules: mod(firstW.id, { verdict: "🚫", whyNot: noD }), baseline: base(W.filter((id) => id !== firstW.id), X) }, "5)", firstW.id);
     expectFail("B10 ⚠ 를 기준표에 올리지 않음", { ...REAL, rules: mod(firstOk.id, { verdict: "⚠" }) }, "4)", firstOk.id);
+    expectFail("B11 ❌ → 🚫 에 그 줄을 다루지 않는 결정(D2)을 듦", { ...asMain, rules: mod(firstX.id, { verdict: "🚫", whyNot: "운영 규칙 D2 때문에 따르지 않는다. 대신 다음 길로 간다." }), baseline: base(W, X.filter((id) => id !== firstX.id)) }, "5)", firstX.id);
+    expectFail("B12 같은 id 로 rule 문장만 바꿈", { ...asMain, rules: mod(firstOk.id, { rule: firstOk.rule + " — 몰래 바꾼 뒷부분" }) }, "8)", firstOk.id);
+    expectPass("B12b 문장을 바꾸고 까닭을 적음(대조군)", { ...asMain, rules: mod(firstOk.id, { rule: firstOk.rule + " — 바꾼 뒷부분", textChangedBecause: "명세 문서를 다시 읽고 뒷부분을 더했다" }) }, firstOk.id);
+    expectFail("B13 ✅ 줄 시험의 통과 줄이 없다(돌지 않은 시험)", { ...REAL, passed: (f) => (firstOk.guardedBy.some((g) => g.file === f) ? new Set<string>() : REAL.passed(f)) }, "10)", firstOk.id);
     expectPass("B0 main 과 같은 표(대조군)", asMain, firstX.id);
   }
   // 6) 결정 글을 고치면 실패 · 원문 아닌 글을 원문이라 하면 실패
@@ -602,10 +721,17 @@ function report(name: string, problems: string[] | undefined) {
   if (mainVerdict(unreachable, false).problems.length || !/경고/.test(mainVerdict(unreachable, false).notice)) problems.push("내 컴퓨터에서 main 을 못 읽으면 경고만 해야 한다");
   const first = mainVerdict({ kind: "absent", ref: "origin/main" }, true);
   if (first.problems.length || first.main !== null || !/처음/.test(first.notice)) problems.push("처음(main 에 표 · 기준표 없음)은 알리고 통과해야 한다");
-  report("0) 자기 시험 — 망가뜨린 표 · 시험 파일(T1~T14 · B1~B10 · 결정 · main 못 읽음)은 실패한다", problems);
+  // 9) 시험만 부르는 기호로 ✅ — 제품 코드에서 쓰이지 않는다
+  {
+    const row: ReferenceRule = { ...fakeRow("x1"), enforcedBy: ["lib/talk/seq-sync.ts:placeLive"] };
+    const input = withFiles({ [FAKE]: `import { placeLive } from "../lib/talk/seq-sync";\n${RUN}rule("x1", () => { placeLive(9, { seq: 10, prevSeq: 9 }); });\n` }, { rules: [...clone(), row] });
+    expectFail("S9 시험만 부르는 기호로 ✅", input, "9)", FID);
+  }
+  if (!passLines("ok   가) 이름\n  ok 나) 이름\nPASS 다)\n  ✓ 라)\nFAIL 마)\n").has("가) 이름") || passLines("FAIL 마)\n").size) problems.push("통과 줄 읽기가 틀렸다");
+  report("0) 자기 시험 — 망가뜨린 표 · 시험 파일(T1~T14 · B1~B13 · 결정 · 제품 코드 · main 못 읽음)은 실패한다", problems);
 }
 
-/* ── 1) ~ 8) 진짜 표 ── */
+/* ── 1) ~ 10) 진짜 표 ── */
 if (MAIN.notice) console.log(MAIN.notice);
 const found = audit(REAL);
 if (MAIN.problems.length) (found[CHECKS[7]] ??= []).unshift(...MAIN.problems);
@@ -615,3 +741,4 @@ for (const name of Object.keys(found)) if (!CHECKS.includes(name)) report(name, 
 const c = countByVerdict();
 console.log(`규칙 ${REFERENCE_RULES.length}줄 — ✅ ${c["✅"]} · ⚠ ${c["⚠"]} · ❌ ${c["❌"]} · 🚫 ${c["🚫"]}`);
 if (failures.length) { console.log(`\n${failures.length}개 규칙 실패`); process.exit(1); }
+})();
