@@ -21,7 +21,7 @@ import { talkGate } from "../../../lib/talk/gate";
 import { talkResume } from "../../../lib/talk/resume";
 import { agentDeps } from "../../../lib/agent/remote/server";
 import { activeRuns } from "../../../lib/agent/remote/active-runs";
-import { workActive } from "../../../lib/talk/work-active";
+import { quietRepeat, workActive } from "../../../lib/talk/work-active";
 import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdentity, readAgentRun, removeAgentIdentity, startAgentRun, stopAgentRun } from "../../../lib/agent/remote/service";
 import { attachmentBlocks, attachmentUploads, fileMetaOf, filesLine, TALK_BODY_BYTES } from "../../../lib/talk/attach";
 import { runningWorkState } from "../../../lib/talk/stop";
@@ -119,6 +119,13 @@ export async function POST(request: Request) {
   const otherWay = Boolean(followUp?.avoid);
 
   // 서버 기록 — 같은 말 번호면 한 줄. 시작 기록은 AI 를 기다리게 하지 않고, 끝 기록은 답을 닫기 전에 적는다
+  /*
+   * 일이 도는 중 그 일을 시작시킨 말을 또 보냈다 — AI 를 부르지 않고 빈 차례로 끝낸다(손님 말풍선만 쌓이고 답 · 비용 0, 진행은 머리줄 한 줄 · 결과는 한 번).
+   * 화면이 보낸 일 번호는 이 손님 이름으로 작업 서버에 다시 묻는다(남의 일 · 없는 번호면 AI 가 답한다). 답이 없었으니 하루 횟수에서 뺀다(lib/talk/work-active.ts)
+   */
+  const quiet = !report && await quietRepeat(turn, { status: async (runId) => (talkRemoteAvailable(identity) ? (await pendingAgentRequest(identity, runId, agentDeps))?.status ?? null : null) });
+  if (quiet) void refundTalkTurn(identity.userId).catch(() => undefined);
+
   const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message || filesLine(fileMetaOf(turn.attachments ?? [])));
   const encoder = new TextEncoder(), abort = new AbortController();
   // 서버가 끝까지(명세 10 §12-5) — 스위치 + 서버 기록이 있으면 손님 연결이 끊겨도 AI 차례를 멈추지 않고 기록을 끝까지 적는다(lib/talk/finish-turn.ts)
@@ -133,6 +140,7 @@ export async function POST(request: Request) {
       // 받은 말의 번호를 흐름 첫 줄로(스위치) — 아니면 시작 기록은 AI 를 기다리게 하지 않는다
       if (seqHistory && recorder) { const accepted = await recorder.accepted().catch(() => null); if (accepted) emit({ type: "accepted", ...accepted }); }
       else void recorder?.begin();
+      if (quiet) { emit({ type: "done", reason: "end", steps: 0 }); await recorder?.finish(false).catch(() => undefined); closed = true; try { controller.close(); } catch { /* 이미 닫힘 */ } return; }
       try {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);

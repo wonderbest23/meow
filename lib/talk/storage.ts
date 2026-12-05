@@ -10,6 +10,7 @@ import { cleanRestCard, isRestCard, restHistoryLine } from "./cards-rest";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkResultKind, TalkRow, TalkTaskOutcome } from "./protocol";
 import { cleanAttachName, filesLine, type TalkFileMeta } from "./attach";
 import { cleanReactions } from "./reactions";
+import { WORK_RUNNING_MARK } from "./work-active";
 
 /*
  * 자율 채팅의 대화 기록 — 이 기기(localStorage)에 사업별로 둔다. 서버 기록(TALK_HISTORY_ENABLED=1 · lib/talk/history.ts)이 켜져 있으면 화면이 열 때 서버 기록과 합친다(서버가 기준 — lib/talk/history-sync.ts).
@@ -161,7 +162,7 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
   return messages.flatMap((message): TalkHistoryTurn[] => {
     if (message.failed) return [];
     const shown = (message.cards ?? []).map((card) => card.kind === "work"
-      ? (card.outcome ? `(맡은 일의 결과: ${card.title} — ${card.outcome.line}${card.outcome.value ? ` · ${card.outcome.label ?? "결과"} ${card.outcome.value}` : ""})` : `(서버에서 하고 있는 일: ${card.title} — ${card.line})`)
+      ? (card.outcome ? `(맡은 일의 결과: ${card.title} — ${card.outcome.line}${card.outcome.value ? ` · ${card.outcome.label ?? "결과"} ${card.outcome.value}` : ""})` : `${WORK_RUNNING_MARK} ${card.title} — ${card.line})`)
       : card.kind === "approval"
       ? `(승인 카드: ${card.title} — ${card.question} → 손님 답: ${card.chosen === "approve" ? card.verb : "취소"})`
       : card.kind === "choice"
