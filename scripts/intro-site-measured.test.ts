@@ -188,7 +188,7 @@ rule("첫 화면 — 판 12/23 · 아래 40/81 · 높이 화면−16/32 · 글 3
   assert.match(hero, /NASA\/JPL-Caltech/, "우리 영상의 출처 줄은 남긴다");
 });
 
-rule("흰 판 · 바닥 — 아래 32/60 · 그림자 4겹 · 바닥 #fafafa 544/644 · 제목 28/44 · 알약 44/48 · 맨 아래 줄 179.5/154 · 링크 2열", () => {
+rule("흰 판 · 바닥 — 아래 32/60 · 그림자 4겹 · 바닥 #fafafa · 높이 = 위 여백 + 제목 두 줄 + 알약 + 아래 여백 · 제목 28/44 · 알약 44/48 · 로고 · © · 링크 줄은 그리지 않음(법정 바닥글 하나)", () => {
   expect(".white", "border-radius", `0 0 ${M.white.round.m}px ${M.white.round.m}px`);
   expect(".white", "border-radius", `0 0 ${M.white.round.w}px ${M.white.round.w}px`, true);
   expect(".white", "box-shadow", M.white.shadow);
