@@ -10,6 +10,7 @@ import { phoneFeature, phoneDailyCalls, phoneMaxSeconds, TALK_PHONE_ENABLED_ENV 
 import { PHONE_OUTCOMES, outcomeOf, PHONE_OUTCOME_KEYS } from "../lib/phone/outcome";
 import { checkPhoneNumber } from "../lib/phone/number";
 import { mergeTranscript } from "../lib/phone/transcript";
+import { mv } from "../lib/measured/index.mjs";
 import { groundedSummary, summaryText } from "../lib/phone/summary";
 import { phoneDisclosure, phoneScript } from "../lib/phone/script";
 import { readTicket, signTicket, type PhoneTicket } from "../lib/phone/ticket";
@@ -341,11 +342,13 @@ await rule("P12 새 API 길 — 전화 · 음성 시작은 동의 표, 상태 �
 await rule("입력창 — 🎤 · 📞 단추는 실측 자리 · 크기(명세 10 §3-10 + 이 작업의 uiautomator 경계)", () => {
   const measured = JSON.parse(read("lib/talk/measured-voice.json")) as Record<string, Record<string, number | string>>;
   const css = read("app/plan/talk/talk.module.css"), talk = read("app/plan/talk/Talk.tsx"), voice = read("app/plan/talk/TalkVoice.tsx");
-  assert.equal(measured.mic.touchWidth, 44); assert.equal(measured.mic.touchHeight, 48); assert.equal(measured.mic.icon, 24); assert.equal(measured.mic.gapToCircle, 5); assert.equal(measured.phone.ink, 16);
+  // 값은 실측 표(lib/measured/registry.json)에서 읽는다 — 숫자를 시험에 다시 적지 않는다
+  const W = mv("voice/mic.touchWidth"), H = mv("voice/mic.touchHeight"), I = mv("voice/mic.icon"), G = mv("voice/mic.gapToCircle");
+  assert.deepEqual([measured.mic.touchWidth, measured.mic.touchHeight, measured.mic.icon, measured.mic.gapToCircle, measured.phone.ink], [W, H, I, G, mv("voice/phone.ink")]);
   assert.match(css, /grid-template-areas: "plus text mic send"/, "한 줄: [+] 글 🎤 ●");
   assert.match(css, /grid-template-areas: "text text text text" "plus \. mic send"/, "여러 줄: 글은 위, [+] · 🎤 · ● 는 아래 줄");
-  assert.match(css, /\.mic \{[^}]*width: 44px;[^}]*height: 48px;[^}]*margin-right: 5px;/);
-  assert.match(css, /\.mic svg \{ width: 24px; height: 24px; \}/);
+  assert.match(css, new RegExp(`\\.mic \\{[^}]*width: ${W}px;[^}]*height: ${H}px;[^}]*margin-right: ${G}px;`));
+  assert.match(css, new RegExp(`\\.mic svg \\{ width: ${I}px; height: ${I}px; \\}`));
   assert.match(voice, /aria-label=\{listening \? "받아쓰기 중지" : "받아쓰기"\}/, "단추 이름(02 사실: 받아쓰기 · 받아쓰기 중지)");
   // 빈 칸의 검정 원 = 음성 대화(10 §3-10) — 음성 대화 화면 스위치(TALK_VOICE_CALL_ENABLED)가 켜진 운영자에게만, 글이 없을 때만. 화면 값은 대입(23 C-10, scripts/voice-call-screen.test.ts)
   assert.match(talk, /voiceCall && !draft\.trim\(\) && !tray\.length\s*\? <button type="button" className=\{styles\.send\} aria-label="음성 대화"/, "빈 칸 · 스위치일 때만 검정 원이 음성 대화");

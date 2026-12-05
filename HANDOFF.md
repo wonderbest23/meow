@@ -629,3 +629,14 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **바꿀 수 있는 값**: `APP_E2E_ONLY=375|414` (한 대만) · `APP_E2E_PORT`(기본 60481, 세 개 씀) · `APP_E2E_OUT_ROOT` · `APP_E2E_IOS_DEVICES`. 한 바퀴 약 3분(아이폰 한 대, 빌드 포함 첫 실행은 더).
 - **규칙 시험** `scripts/app-e2e.test.ts`(신뢰성 시험에 묶음): 아이폰 · 안드로이드 단계 표가 같다 · 결과 표(실패 단계 까닭 · 캡처 · 뒤 단계 '건너뜀') · 시험 빌드는 복사본 설정만 · 내려받기 없음 · erase 는 oneul-e2e-* 만.
 - **한계**: 넘겨받기 화면은 가짜 가게(이 Mac)로만 본다 — 실제 사이트 · 실제 로그인 · 결제 · 푸시 알림은 이 시험 밖이다. 화면 서버가 next dev 라 운영 빌드에서만 나는 CSS 순서 문제는 `scripts/ui-rules.mjs`(PR 검사)가 본다.
+
+## 17. 참고 앱 실측 값 한 곳 — `lib/measured/registry.json` (2026-12-05)
+
+사장님 규칙(2026-12-05): 참고 앱에서 잰 값은 **한 번만 적는다.** 그다음부터 만드는 화면은 이 기록으로 자동 확인하고 고친다. 이미 잰 값을 다시 재러 참고 앱에 가지 않는다.
+
+- **정본은 `lib/measured/registry.json` 하나.** 줄마다 화면(screen) · 부품(element) · 속성(property) · 종류(색 · 크기 · 간격 · 글자 · 문구 · 순서 · 시각) · 값 · 단위 · 출처(명세 문서 · 절, 예 `10 §12-25` · 캡처 이름)가 있다. 저장소 밖 명세 09 · 10 · 11 의 값과 예전 JSON 표 11개(`lib/talk/measured*.json` · `cards-rest-values.json` · `memory-measured.json` · `app-code-tokens.json` · `lib/connect/apps-measured.json` · `lib/landing/intro-site-measured.json`)를 모두 옮겨 담았다.
+- **예전 JSON 표는 사본이다.** 값을 바꿀 때는 `registry.json` 을 고치고 `node scripts/measured/sync.mjs --write` 로 사본을 맞춘다. 사본을 손으로 고치면 `scripts/measured-registry.test.ts` 가 떨어진다.
+- **고친 화면은 이 표로 확인한다.** 새 시험은 숫자를 적지 말고 `import { mv } from "../lib/measured/index.mjs"` → `mv("voice/mic.icon")` 처럼 표에서 읽는다. 표에 없는 id 를 읽으면 시험이 떨어진다.
+- **다시 재는 것은 `unmeasured: true` 줄뿐.** 대입 · 추정 · 못 봄 값이 여기에 든다. 새로 재면 그 줄의 값을 채우고 `unmeasured` 를 지운다(출처 절도 적는다).
+- **확인 범위 시험** `scripts/measured-coverage.test.ts`(신뢰성 시험): 아무 시험도 읽지 않는 잰 값을 화면별로, 숫자를 직접 적은 시험을 파일별로 보여 준다. 지금 있는 빈 곳으로는 떨어지지 않지만, 시험에 참고 앱 값을 숫자로 **새로** 적으면 떨어진다(기준선 `scripts/measured/hardcoded-baseline.json`). 숫자를 표 읽기로 바꿔 줄었으면 `node scripts/measured/coverage.mjs --update-baseline`. 전체 목록은 `node scripts/measured/coverage.mjs --all`.
+- **공개 저장소**: 캡처 그림 · 개인정보 · 서버 주소 · 참고 앱 이름은 넣지 않는다. 값과 짧은 말만(시험 4번이 본다).
