@@ -265,7 +265,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     if (input.recipeId !== undefined && !recipe) return fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요.");
     const startUrl = typeof input.startUrl === "string" ? input.startUrl.trim() : "";
     if (startUrl && (startUrl.length > 500 || startUrl === "about:blank" || !checkUrl(startUrl).ok)) return fail(400, "AGENT_BAD_START", "그 주소는 열 수 없어요. https 로 시작하는 공개 사이트만 열어요.");
-    if (!startUrl && !recipe) return fail(400, "AGENT_NO_START", "어느 사이트에서 시작할지 알려 주세요.");
+    // 시작 주소 · 설명서가 없어도 목표만으로 시작한다 — 처음 열 곳은 작업 서버의 두뇌가 목표에서 정한다(주소 규칙 · 승인 관문은 그대로)
     let plan: AgentPlan | null = null;
     if (input.planId !== undefined) {
       if (typeof input.planId !== "string" || !PLAN_ID.test(input.planId)) return fail(404, "AGENT_PLAN_NOT_FOUND", "사업을 찾지 못했어요.");

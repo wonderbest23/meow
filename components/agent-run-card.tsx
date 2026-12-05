@@ -158,7 +158,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const [screenWhy, setScreenWhy] = useState("");
   /* 기기 안 브라우저 — 앱 부품과 잇는 다리(앱 안에서만) · 손님이 ← 로 숨겼는지 */
   const deviceBridge = useRef<DeviceBridge | null>(null);
-  const [deviceOpen, setDeviceOpen] = useState(true);
+  // 휴대폰 안 브라우저 화면은 처음부터 숨긴다 — 대화에는 상태 한 줄만. 손님 손이 필요할 때(로그인 · 본인확인 · 화면 승인 — 화면을 만지는 요청)나 [화면 보기]를 누를 때만 올린다
+  const [deviceOpen, setDeviceOpen] = useState(false);
   /*
    * 화면 그림 칸이 지금 손님 눈에 보이는가 — 그림 칸이 있고 · 화면 안에 들어와 있고 · 앱이 앞에 있을 때만 켬. 꺼지면 작업 서버가 그림을 0장 보낸다(lib/agent/remote/frame-wire.ts)
    * 같은 순간의 바뀜(펼친 카드 ↔ 전체 화면: 그림 칸이 빠졌다 곧바로 생김)은 한 번으로 합쳐 알린다
@@ -504,7 +505,12 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const expanded = inline && active && !gone && ((waiting && !quiet && (!browser || opened)) || peek) && !deviceRun;
   /* 기기 안 브라우저 화면 — 화면을 만지는 새 손님 차례가 오면 다시 연다. AI 차례 · 그 손님 차례에만 보인다(승인 · 선택 카드 차례에는 숨는다) */
   const deviceTurn = deviceRun && request?.screen ? request.id || String(request.since ?? "") : "";
-  useEffect(() => { if (deviceTurn) setDeviceOpen(true); }, [deviceTurn]);
+  // 손님 차례가 오면 올리고, 그 차례가 끝나면(저절로 올렸던 것만) 다시 숨긴다 — 손님이 [화면 보기]로 연 것은 손님이 닫을 때까지 둔다
+  const deviceAutoOpened = useRef(false);
+  useEffect(() => {
+    if (deviceTurn) { deviceAutoOpened.current = true; setDeviceOpen(true); return; }
+    if (deviceAutoOpened.current) { deviceAutoOpened.current = false; setDeviceOpen(false); }
+  }, [deviceTurn]);
   // 브라우저 카드 [열기](opened)도 기기 작업이면 기기 화면을 연다 — 넘겨받기 전체 화면은 서버 작업에만(expanded 가 !deviceRun)
   useEffect(() => { if (deviceRun && opened) setDeviceOpen(true); }, [deviceRun, opened]);
   const deviceShown = deviceRun && !gone && deviceOpen && (status === "running" || Boolean(deviceTurn));

@@ -108,6 +108,13 @@ export const ROLE_LINE = "You operate a web browser on behalf of a person in Kor
 export const DEAD_END_LINE = `When the way you tried does not work (a page is missing or shows an error, a link leads nowhere, or the information is not where you expected), do not hand this to the customer yet. Try another way yourself: a different page or menu of the same site, the site's own search, or a public web search. Try at most ${ALTERNATE_TRIES} different ways. If none of them works, call give_up with one short line that says what you tried and what is left. This is only for dead ends: logins, CAPTCHAs, robot checks, and pages that block automated visits still follow the rules above.`;
 
 /**
+ * 시작 주소 · 설명서 없이 목표만 받았을 때 처음 열 곳(범용 비서 — 2026-12-05 사장님: 사이트 이름만 말해도 바로 시작).
+ * 사이트 이름을 외우는 표는 두지 않는다 — 두뇌가 목표에서 정한다. 그 사이트의 검색 결과 주소로 바로 가거나, 사실을 묻는 일이면 공개 웹 검색부터.
+ * 두뇌가 연 주소도 같은 주소 규칙(내부 주소 막기)과 승인 관문을 지난다. 규칙 시험: scripts/talk-blocked-continue.test.ts
+ */
+export const GOAL_ONLY_START = "No start address was given: decide where to start from the goal yourself and open it with open_url. When the goal names a site, open that site's own search results address with the words already in it (for example https://<that site>/search?q=<words>), not its front page. When it asks for a fact or names no site, start with a public web search. Never ask the customer where to start.";
+
+/**
  * 지시문 — 목표 · 손님이 알려 준 정보 · 규칙. 실행 내내 한 글자도 바뀌지 않는다(캐시).
  * 기본 길은 메모 없이 목표 문장만으로 길을 찾는 것이다. 잘 아는 사이트면(작업 설명서 recipe) 그 사이트 메모와 칸 표가 덧붙을 뿐 — 규칙 표는 두 경우에 같다.
  */
@@ -125,8 +132,8 @@ export function buildSystemPrompt(input: { goal: string; recipe?: AgentRecipe; v
   const job = [
     "The customer asked for this, in their own words:",
     `<goal>${input.goal}</goal>`,
-    start ? `Start by opening ${start} with open_url.` : "Decide where to start and open it with open_url.",
-    `The task's own sites: ${sites.join(", ") || "(the start address)"}.`,
+    start ? `Start by opening ${start} with open_url.` : GOAL_ONLY_START,
+    `The task's own sites: ${sites.join(", ") || (start ? "(the start address)" : "(none yet - the customer's details go into no site)")}.`,
     "Find the way yourself: read the screen, decide the next step, and stop when the goal is met. Reading and looking around is free; anything hard to undo goes to the customer first (see the rules).",
     "It is finished when you have what the customer asked for. Put the answer itself in finish.summary (the facts you found, not a description of what you did).",
   ];

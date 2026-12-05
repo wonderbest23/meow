@@ -481,10 +481,11 @@ export class RunnerCore {
       }
       const startUrl = raw.startUrl === undefined ? "" : raw.startUrl;
       if (typeof startUrl !== "string" || startUrl.length > 500 || (startUrl && (startUrl === "about:blank" || !checkUrl(startUrl, gate).ok))) return { status: 400, body: { error: "bad_start" } };
-      if (!startUrl && !recipe) return { status: 400, body: { error: "no_start" } };
+      // 시작 주소 · 설명서가 없어도 목표만으로 시작한다(범용 비서) — 두뇌가 목표에서 처음 열 곳(그 사이트 검색 주소 · 웹 검색)을 정한다(lib/agent/run/claude-brain.ts GOAL_ONLY_START).
+      // 두뇌가 여는 주소도 같은 주소 규칙(lib/agent/run/guard.ts · net-guard.ts)을 지난다 — 내부 주소 막기 · 승인 관문은 그대로
       // 검증 전용 스위치에서는 어떤 일이든 가짜 사이트에서 시작한다(작업 설명서 일과 같다) — 설명서 없는 일은 가짜 가게(/free)
-      const start = verify ? (recipe ? verify.start : `${verify.start}free`) : startUrl || recipe!.site!.url;
-      plan = { ...(recipe ? { recipe } : {}), task: { goal, start }, allow: verify ? [...verify.allow] : recipe ? targetOf(recipe)!.allow : [], start, planId, vault };
+      const start = verify ? (recipe ? verify.start : `${verify.start}free`) : startUrl || recipe?.site?.url || "";
+      plan = { ...(recipe ? { recipe } : {}), task: { goal, ...(start ? { start } : {}) }, allow: verify ? [...verify.allow] : recipe ? targetOf(recipe)!.allow : [], ...(start ? { start } : {}), planId, vault };
     } else {
       const { planId, recipeId } = raw;
       if (typeof planId !== "string" || !PLAN_ID.test(planId) || typeof recipeId !== "string") return bad;

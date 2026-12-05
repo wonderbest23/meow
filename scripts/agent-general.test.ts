@@ -268,7 +268,6 @@ async function main() {
     const owner = "o".repeat(32);
     for (const startUrl of ["https://10.0.0.1/", "file:///etc/passwd", "http://shop.example/", "https://localhost/"]) assert.equal((await post({ owner, goal: "가게 영업시간 찾아 줘", startUrl })).status, 400, `나쁜 시작 주소: ${startUrl}`);
     assert.equal((await post({ owner, goal: "", startUrl: SHOP })).status, 400, "목표가 비었다");
-    assert.equal((await post({ owner, goal: "가게 영업시간 찾아 줘" })).status, 400, "시작할 곳도 설명서도 없다");
     const started = await post({ owner, goal: "가게 영업시간 찾아 줘", startUrl: SHOP });
     assert.equal(started.status, 200, JSON.stringify(started.body));
     const runId = (started.body as { runId: string }).runId;
@@ -281,6 +280,10 @@ async function main() {
     assert.deepEqual(late.body, { ok: false, error: "not_pending" });
     assert.equal(made.length, 1);
     assert.ok(!made[0].recipe, "두뇌를 만들 때 설명서를 넘기지 않는다");
+    // 2026-12-05 범용 비서: 시작할 곳도 설명서도 없어도 받는다 — 처음 열 곳은 두뇌가 목표에서 정한다(예전: 400 no_start · scripts/talk-blocked-continue.test.ts 1)
+    const free = await post({ owner, goal: "가게 영업시간 찾아 줘" });
+    assert.equal(free.status, 200, `목표만으로도 시작한다 — ${JSON.stringify(free.body)}`);
+    assert.equal(made.at(-1)?.start, undefined, "두뇌에게 지어낸 시작 주소를 주지 않는다");
   });
 
   await rule("5) 페이지가 시켜서 다른 사이트에 손님 정보를 넣으려 하면 막힌다", async () => {

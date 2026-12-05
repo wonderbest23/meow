@@ -166,6 +166,7 @@ suites.push("blocked-site-fallback");
 suites.push("compare-tasks");
 suites.push("migration-uniqueness");
 suites.push("device-browser");
+suites.push("talk-blocked-continue"); // 목표만으로 시작 · 막히면 휴대폰 안 브라우저로 · 다른 길 먼저 · 숨긴 채 상태 한 줄 · 대처 규칙 일곱
 suites.push("talk-request-card");
 suites.push("agent-session-ready");
 suites.push("talk-live-events");

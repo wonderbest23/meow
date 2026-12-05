@@ -49,6 +49,7 @@ import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
 import { useTalkLiveEvents } from "../../../lib/talk/live-events-client";
 import styles from "./talk.module.css";
 import { useBackLayer } from "../../../lib/client/back-stack";
+import { deviceBrowserPlugin } from "../../../lib/agent/device/bridge";
 
 /*
  * 자율 채팅 화면 — 하나의 대화 흐름. 틀과 부품은 참고 앱 실측(저장소 밖 10 문서 2장 · 3장, 표 lib/talk/measured.json)대로다(2026-12-04 사장님: "추측으로 구현하면 절대 안 돼").
@@ -270,7 +271,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
       if (got) patch(reply.id, () => got); else fail(TALK_MESSAGES.failed);
     };
     try {
-      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
+      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(deviceBrowserPlugin() !== null ? { deviceBrowser: true } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string; link?: { href?: unknown; label?: unknown } } } | null;
         const why = body?.error?.message;

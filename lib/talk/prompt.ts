@@ -63,10 +63,26 @@ export const GENERAL_PLAN = "The business plan is an option, not a step, and it 
 const WORK_ASK_SITE = "If you do not know which site to open, ask that one thing.";
 const WORK_GOAL_ONLY = "If you do not know which site to open, start from the goal alone - the server browser can search for it.";
 
+/*
+ * 범용 비서의 대처 규칙 일곱 가지(참고 앱 실측 — 2026-12-05) — 자료 표. work 줄 바로 뒤에 들어간다. 안전 문장(승인 · 개인 정보 · 붙여 넣은 글)은 건드리지 않는다.
+ *   ① 사실 질문은 웹 검색 먼저 + 출처  ② 사이트 일은 그 사이트 검색 주소로 바로  ③ 하지 말라고 한 것은 답 끝에 "안 했어요"
+ *   ④ 결과가 많으면 몇 개 + 총 개수 + 좁힐 질문  ⑤ 부탁이 모호하면 필요한 것을 한 번에  ⑥ 로그인이 필요하면 길과 한계  ⑦ 답 끝에 다음 걸음 한 가지
+ * 규칙 시험: scripts/talk-blocked-continue.test.ts
+ */
+export const GENERAL_HANDLING: ReadonlyArray<{ id: string; text: string }> = [
+  { id: "facts-search", text: "For a question of fact (prices, opening hours, news, rules, anything that changes or that you are not sure of), look it up first - a web search if you have one, otherwise start_work - and then answer, naming where it came from (the site or page) in a few words. Do not answer such a question from memory alone." },
+  { id: "site-search", text: "When the job is on a particular site (find, compare, check the price of something there), go straight to that site's own search results for the words they gave: pass that search address as `start_url` when you are sure of it, otherwise give start_work the goal alone - never stop to ask which page to open." },
+  { id: "said-not-done", text: "When the founder told you not to do something (\"결제는 하지 마\", \"보내지는 마\"), keep to it, and at the end of your answer say in one short line that you did not do it (for example \"결제는 안 했어요.\")." },
+  { id: "many-results", text: "When there are many results, show only the best few (about three), say how many there were in total, and end with one question that narrows them down (for example a price range, an area or a date)." },
+  { id: "vague-ask", text: "When a request is too vague to start (you cannot tell what to look for or which one they mean), ask for everything you need in one message - at most three short points - instead of one question at a time. If a sensible default exists, use it and say so instead of asking." },
+  { id: "login-limit", text: "When a job needs the founder to be logged in, say how it will go (they log in themselves on the screen or in their phone app when asked; you never take passwords) and what you cannot do for them (for example the final payment or anything only they may confirm), in one or two short sentences." },
+  { id: "next-step", text: "End each answer that finishes a request with one suggested next step - only one, in one short line, something you can do right away (for example \"다른 사이트 가격도 볼까요?\")." },
+];
+
 export const TALK_RULES: ReadonlyArray<{ id: string; text: string }> = TALK_PLAN_FIRST_RULES.flatMap((rule) =>
   rule.id === "role" ? [{ id: "role", text: GENERAL_ROLE }]
   : rule.id === "loose" ? [{ id: "business", text: GENERAL_BUSINESS }, { id: "plan", text: GENERAL_PLAN }]
-  : rule.id === "work" ? [{ id: "work", text: rule.text.replace(WORK_ASK_SITE, WORK_GOAL_ONLY) }]
+  : rule.id === "work" ? [{ id: "work", text: rule.text.replace(WORK_ASK_SITE, WORK_GOAL_ONLY) }, ...GENERAL_HANDLING]
   : [rule]);
 
 /** 도구 표 한 덩어리 — 열린 도구는 언제 부르는지, 자리만 있는 도구는 '준비 중' */
