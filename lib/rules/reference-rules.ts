@@ -4,7 +4,7 @@ import table from "./reference-rules.json";
  * 참고 앱 운영 규칙 목록(lib/rules/reference-rules.json) 읽기.
  * 2026-12-05 사장님: "참고 앱에서 가져온 규칙도 우리한테 적용해야 해. 뼈대 자체를 우리도 구축해야 해."
  * 표의 판정(verdict)
- *   ✅ 지킴 — 코드(enforcedBy)가 있고, 그 코드를 실제로 불러 행동을 확인하는 시험(guardedBy)이 매 PR 돈다
+ *   ✅ 지킴 — 코드(enforcedBy)가 있고, 그 기호를 불러 행동을 확인하는 이름 붙은 시험(guardedBy)이 매 PR 돈다
  *   ⚠ 일부 — 코드는 있으나 빠진 부분이 있거나 행동 시험이 없다
  *   ❌ 없음 — 아직 만들지 않았다
  *   🚫 따르지 않음 — 일부러 다르게 한다. whyNot 에 이유와 대신 하는 일
@@ -23,7 +23,7 @@ export type ReferenceRule = {
   verdict: RuleVerdict;
   /** "파일:기호" — 이 규칙을 지키는 코드 */
   enforcedBy: string[];
-  /** 그 코드를 불러 행동을 확인하는 시험(파일 + 시험 안에 그대로 있는 이름 · 단언 문구) */
+  /** 그 코드를 불러 행동을 확인하는 시험(파일 + rule · test · it 선언 이름 그대로 — 그 시험 안에서 enforcedBy 기호를 부른다) */
   guardedBy: RuleGuard[];
   /** 🚫 — 왜 못/안 따르는지와 대신 하는 일 */
   whyNot?: string;
