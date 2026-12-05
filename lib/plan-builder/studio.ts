@@ -227,6 +227,8 @@ export function studioLockedStep(tab: StudioTab, steps: ReadonlyArray<{ id: Jour
   if (step === "chat") return null;
   /* 유지보수는 대화를 마치면 열린다 — 공개 전에는 시작 준비 할 일만, 점검·실적은 공개한 뒤(칸 안에서 나눈다 · 2026-11-10 4쪽 → 3쪽) */
   if (step === "care") return workspaceOpen ? null : step;
+  /* 홈페이지는 무료다(2026-12-05) — 계획서가 끝나기(결제) 전에도 대화를 마치면 연다 */
+  if (step === "homepage") return workspaceOpen ? null : step;
   const index = steps.findIndex(item => item.id === step);
   if (index <= 0) return null;
   return steps[index].state !== "todo" || steps[index - 1].state === "done" ? null : step;

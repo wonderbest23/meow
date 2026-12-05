@@ -100,7 +100,7 @@ ok(() => {
   assert.match(css, /\.readingBar\[data-fact-mode\] \.tocToggle \{ min-width:min\(100%, 9rem\); \}/);
   assert.match(read("../app/plan/studio/Studio.tsx"), /rightTab === "homepage" && homepage === "published" && publicUrl[\s\S]{0,200}>공유<\/button>/);
   assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /금액·숫자에 색 칠하기/);
-  assert.match(read("../app/plan/homepage/HomepageScreen.tsx"), /글·사진 고치기와 공개는 결제하면 열려요/);
+  assert.match(read("../app/plan/homepage/HomepageScreen.tsx"), /글·사진 고치기와 공개는 로그인하면 열려요\(무료\)/);
 });
 
 console.log(`walkthrough-fixes: ${passed} checks passed`);
