@@ -76,7 +76,11 @@ const ID = "[\\w$]";
  * 같은 길이로 가린다 — 주석은 빈칸, 문자열 · 템플릿 · 정규식은 따옴표(/)만 남기고 속을 빈칸으로. 줄바꿈과 자리는 그대로라
  * 가린 글에서 찾은 자리로 원문을 읽을 수 있다(글자 속 이름 · 주석 속 선언은 코드가 아니다)
  */
-function mask(src: string): string {
+/** 같은 글은 한 번만 가린다 — 순수 함수라 결과를 기억해 둔다(자기 시험이 같은 파일을 여러 번 읽어 CI 에서 60초를 넘겼다, 2026-12-05) */
+const memo = <T extends (s: string) => string>(fn: T) => { const seen = new Map<string, string>(); return (s: string) => { let v = seen.get(s); if (v === undefined) { v = fn(s); seen.set(s, v); } return v; }; };
+const mask = memo(maskOnce);
+const blankDead = memo(blankDeadOnce);
+function maskOnce(src: string): string {
   const out = src.split("");
   const blank = (from: number, to: number) => { for (let k = from; k < to && k < out.length; k++) if (out[k] !== "\n") out[k] = " "; };
   let i = 0, prev = "";
@@ -152,7 +156,7 @@ function statementEnd(code: string, from: number): number {
 }
 
 /** 죽은 갈래를 빈칸으로 — if (false) · if (0) · while (false) 의 몸통, false && … · 0 && … 의 오른쪽 */
-function blankDead(code: string): string {
+function blankDeadOnce(code: string): string {
   const out = code.split("");
   const blank = (from: number, to: number) => { for (let k = from; k < to && k < out.length; k++) if (out[k] !== "\n") out[k] = " "; };
   const FALSY = String.raw`(?:false|0|!\s*1|!\s*true|null|undefined|void\s+0|""|''|\x60\x60)`;
