@@ -196,6 +196,17 @@ async function revokeConnection(store: ConnectStore, ring: KeyRing, record: Conn
   } catch { /* 철회는 시도만 — 지우는 일은 이어진다 */ }
 }
 
+/**
+ * 보관 기간 청소(lib/retention/purge.ts) — 허락 기간이 지난 연결을 지우기 전에, 탈퇴와 같은 길로 철회를 시도한다(연결 하나의 철회가 실패해도 진행 · 지우기는 청소가 한다).
+ * 열쇠(ring)는 꼭 있어야 한다 — 열쇠를 못 읽으면 청소가 이 길을 부르지 않고 그 규칙을 다음 청소로 미룬다(retentionRevokeHooks · 철회 없이 지우지 않게)
+ */
+export async function revokeExpiredConnections(store: ConnectStore, ring: KeyRing, fetcher: Fetch, rows: ReadonlyArray<{ id: string; ownerHash: string }>): Promise<void> {
+  for (const row of rows) {
+    const record = await store.get(row.ownerHash, row.id).catch(() => null);
+    if (record) await revokeConnection(store, ring, record, fetcher);
+  }
+}
+
 /** 회원 탈퇴 — 모든 연결의 철회를 시도(열쇠가 없거나 실패해도 진행)하고 세 표의 그 계정 줄을 지운다 */
 export async function removeOwnerConnections(ownerHash: string, store: ConnectStore, ring: KeyRing | null, fetcher: Fetch): Promise<number> {
   if (ring) for (const record of await store.list(ownerHash).catch(() => [])) await revokeConnection(store, ring, record, fetcher);

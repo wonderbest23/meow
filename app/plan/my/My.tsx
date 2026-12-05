@@ -3,8 +3,9 @@ import { ChevronRight } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { APPS_HREF } from "../../../lib/connect/apps";
 import { MY_LABEL } from "../../../lib/talk/entry";
-import { ACCOUNT_CARD, CONTROL_SCREENS, isControl, isSoon, MY_MENU_GROUPS, type MenuRow } from "../../../lib/prefs/settings-menu";
+import { ACCOUNT_CARD, CONTROL_SCREENS, isAction, isControl, isSoon, MY_MENU_GROUPS, type MenuRow } from "../../../lib/prefs/settings-menu";
 import { AiConsentValue } from "../../../components/ai-consent/AiConsentSetting";
+import { EraseRow } from "./EraseRow";
 import { MenuIcon } from "./MenuIcon";
 import { SoonRow } from "./SoonRow";
 import { AppOnlyRow } from "./AppOnlyRow";
@@ -38,7 +39,8 @@ function RowLink({ row }: { row: Extract<MenuRow, { href: string }> }) {
 
 function MenuRows({ rows }: { rows: ReadonlyArray<MenuRow> }) {
   return <div className={`${styles.card} ${styles.rows}`} data-my-group-rows="">
-    {rows.map((row) => isControl(row) ? <Link key={row.id} className={styles.row} href={CONTROL_SCREENS[row.control]} data-my-row={row.id} data-my-control={row.id}>
+    {rows.map((row) => isAction(row) ? <EraseRow key={row.id} kind={row.action === "erase-talk" ? "talk" : "offers"} />
+      : isControl(row) ? <Link key={row.id} className={styles.row} href={CONTROL_SCREENS[row.control]} data-my-row={row.id} data-my-control={row.id}>
         <MenuIcon name={row.icon} className={styles.rowIcon} />
         <span className={styles.rowLabel} data-my-row-label="">{row.label}</span>
         {row.control === "ai-consent" && <AiConsentValue className={styles.rowValue} />}

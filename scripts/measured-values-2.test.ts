@@ -110,7 +110,7 @@ async function main() {
     assert.match(host, /<ol className=\{styles\.steps\}/, "목록이 번호 단계가 아니에요");
     const steps = decl(css, ".steps"), no = decl(css, ".stepNo"), single = decl(css, ".single");
     assert.equal(steps.gap, px(S.stepGap)); assert.equal(no.width, px(S.step)); assert.equal(low(no.background), low(S.stepBackground)); assert.equal(no["border-radius"], "50%");
-    assert.equal(single.height, px(S.single)); assert.equal(low(single.background), "#000000"); assert.equal(single["border-radius"], "999px");
+    assert.equal(single.height, px(S.single)); assert.equal(low(single.background), low(S.yes.background)); assert.equal(single["border-radius"], "999px");
   });
 
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }

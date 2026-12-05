@@ -110,6 +110,7 @@ suites.push("talk-builtin-tools");
 suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
 suites.push("usage-period");
+suites.push("talk-daily-limit"); // 대화 하루 한도 — 새벽 4시 창 · 꼭 N 번 · 띠 단추 · 새 표 하나(TALK_DAILY_LIMIT_ENABLED 기본 꺼짐)
 suites.push("measured-values-2"); // 내 설정 · AI 동의 실측 값(14 X-09 · X-17 · Y-42)
 suites.push("explore-showcase", "explore-crowdfund");
 suites.push("measured-values-4"); // 로그인 안내 · 사람 탭 실측 값(14 X-20 · X-21 · Y-47 · Y-55)
@@ -176,7 +177,10 @@ suites.push("vault-info");
 suites.push("connect-apps");
 suites.push("agent-vault-login");
 suites.push("no-secrets"); // 민감값 검사는 시각 숫자에 낀 우연 일치로 떨어지지 않는다(scripts/lib/no-secrets.ts)
+suites.push("retention-purge");
+suites.push("erase-rows");
 suites.push("talk-seq");
+suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 let failures = 0;

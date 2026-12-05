@@ -46,6 +46,8 @@
   },
   "vars": {
     "TALK_HISTORY_ENABLED": "1",
+    // 대화 하루 한도(#673) — 사장님 "한도 정해 놓자 참고 앱처럼"(2026-12-05). 매일 새벽 4시에 다시 참. 가격(#637)은 아직 보류.
+    "TALK_DAILY_LIMIT_ENABLED": "1",
     "OPENAI_MODEL": "gpt-5.6-sol",
     "PAYMENTS_ENABLED": "true",
     "PLATFORM_OPERATOR_NAME": "제이피미디어",

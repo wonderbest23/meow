@@ -52,7 +52,7 @@ async function main() {
     const css = read(CSS), R = V.row;
     const card = decl(css, ".card");
     assert.equal(card.border, "0", "테두리 판이 남아 있어요"); assert.ok(!card["border-radius"], "둥근 판 모서리가 남아 있어요"); assert.equal(card.padding, `${px(R.padY)} 0`);
-    assert.equal(decl(css, ".list li + li")["border-top"], "1px solid var(--ui-hair)", "줄 사이 구분선 #E5E5E5(--ui-hair)");
+    assert.equal(decl(css, ".list li + li")["border-top"], "1px solid var(--ui-hair)", `줄 사이 구분선 ${R.line}(--ui-hair)`);
     const name = decl(css, ".name"); assert.equal(name["font-size"], px(R.title)); assert.equal(name["font-weight"], String(R.titleWeight)); assert.equal(name["line-height"], px(R.titleLine)); assert.equal(name.color, "var(--ui-ink)");
     const line = decl(css, ".line"); assert.equal(line["font-size"], px(R.sub)); assert.equal(line.color, "var(--ui-sub)"); assert.equal(line.margin, `${px(R.gap)} 0 0`);
     for (const selector of [".card .meta", ".facts"]) { const faint = decl(css, selector); assert.equal(faint["font-size"], px(R.faint), selector); assert.equal(faint.color, "var(--ui-faint)", selector); }
@@ -109,8 +109,9 @@ async function main() {
 
   rule("손님 말풍선 연달아 — 이은 쪽 모서리 6(대입: AI 쪽 16-3 실측)", () => {
   const css = readFileSync(new URL("../app/plan/talk/talk.module.css", import.meta.url), "utf8");
-  assert.match(css, /\.lines > \.mine \+ \.mine > \.me \{ border-top-right-radius: 6px; \}/);
-  assert.match(css, /\.lines > \.mine:has\(\+ \.mine\) > \.me \{ border-bottom-right-radius: 6px; \}/);
+  const joined = `${V.bubbleGroup.joined}px`; // 실측 표 mv5/bubbleGroup.joined
+  assert.ok(css.includes(`.lines > .mine + .mine > .me { border-top-right-radius: ${joined}; }`));
+  assert.ok(css.includes(`.lines > .mine:has(+ .mine) > .me { border-bottom-right-radius: ${joined}; }`));
 });
 
 if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }

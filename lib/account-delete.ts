@@ -27,13 +27,15 @@ import { removeArtifactRows } from "./artifacts/store";
  *
  * 지우는 것: 로그인 계정, 플랜(답변·본문), 프로젝트, 상담 내역, 추천 선호, 실행형 에이전트 금고(저장한 사이트 로그인 상태 · 금고형 로그인 표 agent_vault_items — 스위치가 켜졌을 때),
  *   실행형 에이전트 계정별 표 6개(자율 단계 · 서류 상황판 · 작업 알림 4개 — lib/agent/work-rows-delete.ts),
- *   예약 작업 · 앱 안 알림 · 먼저 하는 제안 표 7개(lib/schedule/delete.ts), 알림 받을 기기(push_devices — lib/push/devices.ts).
+ *   예약 작업 · 앱 안 알림 · 먼저 하는 제안 표 7개(lib/schedule/delete.ts), 알림 받을 기기(push_devices — lib/push/devices.ts),
+ *   이용 한도 칸(rate_limits 의 계정 번호 칸 — 전화 분 · 대화 횟수).
  *   앱 연결(MCP) 표 3개 connections · connection_secrets · connection_events(토큰 철회를 먼저 시도 — lib/connect/service.ts).
+ * 보관 기간이 지난 줄은 탈퇴 전에도 lib/retention/purge.ts 가 하루 한 번 지운다.
  * 남기는 것: 결제·환불 기록 — 전자상거래법상 보존 의무가 있어 삭제할 수 없다.
  *   대신 계정 식별자(owner_id)를 끊어 사람과 연결되지 않게 분리한다.
  */
 export interface AccountDeleteResult {
-  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentVaultLog?: number; agentWork?: Record<string, number>; schedules?: Record<string, number>; pushDevices?: number; appDevices?: Record<string, number> };
+  deleted: { plans: number; projects: number; conversations: number; preferences: number; consultSessions?: number; serviceRequests?: number; businessChecks?: number; alertContacts?: number; agentVault?: number; agentVaultLog?: number; agentWork?: Record<string, number>; schedules?: Record<string, number>; pushDevices?: number; appDevices?: Record<string, number>; usageCounters?: number };
   keptForLegalRetention: { paymentOrders: number; refundRequests: number };
 }
 
@@ -94,6 +96,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await optionalDelete("account_login_sessions", "user_id", userId);
     // 사업(대화)별 알림 끄기(표가 없으면 건너뜀)
     await optionalDelete("talk_room_prefs", "owner_hash", ownerHash);
+    // 대화 하루 한도 사용량(숫자만 — 표가 없으면 건너뜀)
+    await optionalDelete("talk_daily_usage", "user_id", userId);
 
     // 3-3) 실행형 에이전트 금고 — 저장한 사이트 로그인 상태(암호문 줄)를 실제로 지운다. 실패해도 탈퇴는 이어진다(남은 줄은 쓰지 않으면 보관 기간 뒤 지워진다)
     result.deleted.agentVault = await removeAgentVaultFor(userId, new SupabaseSealedStore(supabase)).catch((error) => { console.error("[account-delete] agent vault delete failed", error instanceof Error ? error.message : "unknown"); return 0; });
@@ -139,6 +143,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await removeArtifactRows(supabase, ownerHash);
     // 4-7) 앱 연결(MCP) — 연결마다 토큰 철회를 시도(열쇠가 없거나 실패해도 진행)하고 연결 · 봉인한 열쇠 · 사용 기록 줄을 지운다. 표가 없으면 건너뛰고, 그 밖의 오류는 던진다
     await removeOwnerConnections(ownerHash, new SupabaseConnectStore(supabase), await connectDeps.keyRing(), connectDeps.fetch);
+    // 4-8) 이용 한도 칸(전화 분 · 대화 횟수 — key 가 계정 번호인 칸) — 예전엔 탈퇴 뒤에도 하루 칸이 남았다(lib/retention/rules.ts counters)
+    result.deleted.usageCounters = await optionalDelete("rate_limits", "key", userId);
 
     /*
      * 5) 결제·환불 — 법정 보존 대상이라 지우지 않는다.

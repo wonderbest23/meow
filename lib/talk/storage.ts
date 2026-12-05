@@ -134,6 +134,16 @@ export function forgetTalk(planId: string) {
   if (typeof window === "undefined") return;
   try { window.localStorage.removeItem(talkKey(planId)); } catch { /* 없음 */ }
 }
+/** 이 기기의 대화 전부(사업 전 · 사업마다)를 지운다 — 내 설정 '대화 기록 지우기'. 서버만 지우면 다음에 열 때 기기 기록을 다시 올린다(history-sync) */
+export const TALK_KEEP_KEYS = ["oneulstart.talk.last"] as const;
+export function forgetAllTalk() {
+  if (typeof window === "undefined") return 0;
+  try {
+    const keys = Object.keys(window.localStorage).filter((key) => key.startsWith("oneulstart.talk.") && !(TALK_KEEP_KEYS as readonly string[]).includes(key));
+    for (const key of keys) window.localStorage.removeItem(key);
+    return keys.length;
+  } catch { return 0; }
+}
 /** 사업이 생겼다 — '새 대화' 자리를 비운다(대화는 그 사업 자리에 적는다) */
 export function clearNewTalk() {
   if (typeof window === "undefined") return;
