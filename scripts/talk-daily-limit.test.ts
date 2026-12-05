@@ -156,3 +156,6 @@ main().then(() => {
   if (failures.length) { console.log(`\n${failures.length}개 실패`); process.exit(1); }
   console.log("\n대화 하루 한도 규칙 통과");
 });
+
+// 2026-12-05 사장님 "한도 정해 놓자 참고 앱처럼" — 운영 설정에 하루 한도가 켜져 있어야 한다.
+assert.match(read("wrangler.jsonc"), /"TALK_DAILY_LIMIT_ENABLED": "1"/, "운영 설정(wrangler.jsonc)에 TALK_DAILY_LIMIT_ENABLED=1 (사장님 결정 2026-12-05)");
