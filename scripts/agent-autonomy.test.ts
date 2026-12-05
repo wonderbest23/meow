@@ -287,7 +287,7 @@ async function main() {
 
   await rule("6) 작업 서버 코드가 가져다 쓰는 파일은 모두 이미지에 들어간다", async () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-    const staged = (file: string) => file.startsWith("lib/agent/") || file.startsWith("scripts/agent-runner/") || file === "lib/prefs/autonomy.ts";
+    const staged = (file: string) => file.startsWith("lib/agent/") || file.startsWith("scripts/agent-runner/") || file === "lib/prefs/autonomy.ts" || file === "lib/josa.ts";
     const seen = new Set<string>(), queue = ["scripts/agent-runner/main.ts", "scripts/agent-runner/probe.ts", "scripts/agent-runner/connect-probe.ts"];
     while (queue.length) {
       const file = queue.shift()!;
@@ -308,6 +308,8 @@ async function main() {
     const read = (path: string) => readFileSync(join(root, path), "utf8");
     assert.match(read("ops/agent-runner/stage.sh"), /cp lib\/prefs\/autonomy\.ts/, "stage.sh 가 단계 표를 담는다");
     assert.match(read("ops/agent-runner/Dockerfile"), /COPY lib\/prefs\/autonomy\.ts/, "Dockerfile 이 단계 표를 담는다");
+    assert.match(read("ops/agent-runner/Dockerfile"), /COPY lib\/josa\.ts/, "Dockerfile 이 조사 고르기를 담는다(엔진 기록 · 카드 글)");
+    assert.match(read("ops/agent-runner/Dockerfile.dockerignore"), /^!lib\/josa\.ts$/m);
     assert.match(read("ops/agent-runner/Dockerfile.dockerignore"), /^!lib\/prefs\/autonomy\.ts$/m, "빌드 자리에서 빠지지 않는다");
     assert.ok(!/^import /m.test(read("lib/prefs/autonomy.ts")), "단계 표는 다른 파일을 가져오지 않는다(이미지에 한 파일만 넣어도 된다)");
   });

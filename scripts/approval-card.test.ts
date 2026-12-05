@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { APPROVAL_CHECKED, APPROVAL_DECLINE, approvalPairs, approvalSaid, approvalSite, approvalStatusPair, cleanApprovalEmoji, cleanApprovalPairs, secretValue, verbForButton } from "../lib/agent/run/approval";
+import { APPROVAL_CHECKED, APPROVAL_DECLINE, approvalPairs, approvalSaid, showAfterYes, approvalSite, approvalStatusPair, cleanApprovalEmoji, cleanApprovalPairs, secretValue, verbForButton } from "../lib/agent/run/approval";
 import { cleanRequest, RequestBook } from "../lib/agent/run/requests";
 import { AgentRun } from "../lib/agent/run/runner";
 import type { AgentAction, Brain, ScreenElement } from "../lib/agent/run/types";
@@ -329,6 +329,13 @@ async function main() {
     assert.match(talk, /<div key=\{`\$\{message\.id\}-after-yes`\} className=\{styles\.turn\} data-side="ai" data-typing="" data-talk-after-yes-turn="">/, "점 셋은 따로 된 AI 쪽 덩어리");
     assert.equal((await talkStyles()).gap, `${M.dots.gapFromAck}px`, "AI 한 줄 → 점 셋 간격(진짜 크롬에서 그린 값)");
     assert.match(talk, /afterYes \? STATUS_WORDS\.thinking/); assert.equal(STATUS_THINKING, M.dots.status, "그동안 머리줄 글");
+    // 다음 카드가 손님 답을 기다리면 점 셋 · '생각 중…'을 거둔다(5차 대조 M7 — 예전에는 PR 검사 밖 flow-shots 에서만 봤다). 대화 화면은 이 함수 하나로 정한다
+    assert.match(talk, /const afterYes = showAfterYes\(\{ ackId, lastId: messages\.at\(-1\)\?\.id, streaming: Boolean\(streaming\), asking: Boolean\(workLine\?\.asking\) \}\);/, "Talk.tsx 가 showAfterYes 로 정한다");
+    assert.equal(showAfterYes({ ackId: "a", lastId: "a", streaming: false, asking: false }), true, "승인 뒤 한 줄이 마지막 — 점 셋");
+    assert.equal(showAfterYes({ ackId: "a", lastId: "a", streaming: false, asking: true }), false, "다음 카드가 답을 기다리면 점 셋 없음");
+    assert.equal(showAfterYes({ ackId: "a", lastId: "a", streaming: true, asking: false }), false, "답이 흘러나오는 중이면 없음");
+    assert.equal(showAfterYes({ ackId: "a", lastId: "b", streaming: false, asking: false }), false, "결과 말이 오면 없음");
+    assert.equal(showAfterYes({ ackId: null, lastId: "a", streaming: false, asking: false }), false);
     // 참고 앱은 답해도 카드의 줄이 바뀌지 않는다 — 12-25 는 처음부터 '상태' 줄이 없고(표 answeredCard.statusPair), 12-9 는 답하기 전 · 뒤 모두 있다
     assert.equal(M.answeredCard.statusPair, false);
     assert.equal(mv("doc10/12-9/pairs.statusPairAfterDecline"), "있음");
@@ -571,7 +578,7 @@ async function main() {
     const URL_ = "https://shop.example/";
     const box = (i: number) => ({ x: 20, y: 20 + i * 60, w: 300, h: 40 });
     const btn = (label: string, more: Partial<ScreenElement> = {}, i = 0): ScreenElement => ({ label, kind: "button", rect: box(i), ...more });
-    const ctxOf = (elements: ScreenElement[], focused: number | null, autonomy = "ask_irreversible") => ({ observation: { url: URL_, title: "", text: "", elements, focused }, allow: ["shop.example"], allowedTexts: [], autonomy, typing: "free" as const });
+    const ctxOf = (elements: ScreenElement[], focused: number | null, autonomy = "ask_irreversible") => ({ observation: { url: URL_, title: "", text: "", elements, focused, net: { guard: true } }, allow: ["shop.example"], allowedTexts: [], autonomy, typing: "free" as const });
     const LEVELS = ["ask_all", "ask_irreversible", "max_auto"] as const;
     const notPressed = (web: FakeWeb, label: string) => !web.log.some((item) => item.by === "agent" && item.what === "click" && item.label === label);
     const handed = (state: { request?: { kind: string } | null; requests?: Array<{ kind: string }> }) => state.request?.kind === "browser" || Boolean(state.requests?.some((item) => item.kind === "browser"));

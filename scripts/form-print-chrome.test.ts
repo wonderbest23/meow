@@ -99,7 +99,7 @@ async function main() {
     const payLike = read.elements.find((el) => el.label === "제출" && el.kind === "button")!;
     assert.ok(payLike.texts?.includes("Pay now"), `aria-label 이 texts 에 — ${JSON.stringify(payLike)}`);
     // 보통 링크 · 위험한 낱말 · 잘린 글 · 민감한 신청서
-    const ctx = (elements: ScreenElement[], focused: number | null = null) => ({ observation: { url: "https://shop.example/", title: "", text: read.text, elements, focused }, allow: ["shop.example"], allowedTexts: [], autonomy: "max_auto", typing: "free" as const });
+    const ctx = (elements: ScreenElement[], focused: number | null = null) => ({ observation: { url: "https://shop.example/", title: "", text: read.text, elements, focused, net: { guard: true } }, allow: ["shop.example"], allowedTexts: [], autonomy: "max_auto", typing: "free" as const });
     const at = (el: ScreenElement) => ({ kind: "click" as const, x: el.rect.x + 2, y: el.rect.y + 2 });
     const hours = read.elements.find((el) => el.label === "영업시간 보기")!, give = read.elements.find((el) => el.label === "후원하기")!;
     assert.equal(hours.nav, true, "보통 링크");

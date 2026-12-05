@@ -1,8 +1,9 @@
 import puppeteer, { type Browser, type CDPSession, type Frame, type KeyInput, type Page } from "puppeteer-core";
+import { siteName } from "../../lib/agent/run/net-guard";
 import { sensitiveField } from "../../lib/agent/run/guard";
 import { keyAllowed, PLAIN_KEYS } from "../../lib/agent/remote/input";
-import { FORM_PRINT_SCRIPT, READ_SCRIPT, SCAN_CAP } from "../../lib/agent/run/read-script";
-import type { BrowserDriver, HumanInput, ScreenElement, ScreenRead } from "../../lib/agent/run/types";
+import { FORM_PRINT_SCRIPT, READ_SCRIPT, SCAN_CAP, SUBMIT_SPEC_SCRIPT } from "../../lib/agent/run/read-script";
+import type { BrowserDriver, HumanInput, NetMode, NetSeen, ScreenElement, ScreenRead, SubmitSpec } from "../../lib/agent/run/types";
 
 /*
  * 이 Mac 의 크롬을 띄우는 드라이버(개발용) — 나중에 클라우드 브라우저 드라이버로 갈아 끼운다(같은 BrowserDriver 모양).
@@ -12,6 +13,10 @@ import type { BrowserDriver, HumanInput, ScreenElement, ScreenRead } from "../..
  *     창 없는 크롬을 막는 사이트(쿠팡 판매자센터 …)가 있어서다. 그래도 막는 사이트는 열지 않는다(lib/agent/connections.ts 의 blocked)
  *   · 디버그 포트를 열지 않는다(pipe) — 다른 크롬(9333)과 겹치지 않는다
  *   · 화면 프레임(JPEG)과 손님 입력은 메모리로만 흐른다. 디스크 · 로그에 쓰지 않는다
+ *   · 누르기 그물(guardNet) — 브라우저 전체에 요청 가로채기(CDP Fetch, 브라우저 대상 — 새 창 · 다른 출처 틀 · 일꾼까지 첫 요청부터)를 건다.
+ *     엔진이 그물을 건 동안(손님이 승인하지 않은 누르기 · 넣기 · 고르기) 페이지가 보내려는 GET 이 아닌 요청(신청서 · fetch · XHR · 비컨)과
+ *     손님 값이 둘 이상 든 GET 은 붙잡아 두고 보내지 않는다(held — 엔진이 승인 카드로 되돌린다). 승인한 제출(allow — SubmitSpec)과 같은 요청 하나만 보낸다.
+ *     다른 사이트로 가는 비컨 · 요청 가운데 손님 값이 없는 것은 조용히 붙잡는다(보내지 않고 묻지도 않는다). 그물을 풀면(손님 차례) 새 요청은 그대로 간다
  */
 export type Frame64 = { data: string; width: number; height: number };
 export type LocalChromeOptions = {
@@ -40,6 +45,12 @@ const HUMAN_KEYS = new Set(PLAIN_KEYS);
 /** 화면 안 입력 자리가 비밀 칸(비밀번호)인가 — 값은 읽지 않는다. 틀(iframe) 안의 자리는 그 틀에서 본다 */
 const FOCUSED_SECRET = "(() => { const el = document.activeElement; return document.hasFocus() && !!el && el.tagName === 'INPUT' && String(el.type).toLowerCase() === 'password'; })()";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** 화면 안에서 돌리기 — 실패는 기본값으로. puppeteer 는 떨어진 틀(누르기 그물이 붙잡은 이동 중)에서 약속이 아니라 바로 던지므로 감싼다 */
+async function tryEval<T>(run: () => Promise<unknown>, fallback: T): Promise<T> {
+  // 끝없이 기다리지 않는다(10초) — 이동이 멈춘 틀에서 puppeteer 가 새 문서를 기다리며 답하지 않을 때가 있다
+  let timer: NodeJS.Timeout | undefined;
+  try { return await Promise.race([run(), new Promise<T>((resolve) => { timer = setTimeout(() => resolve(fallback), 10_000); })]) as T; } catch { return fallback; } finally { clearTimeout(timer); }
+}
 
 const READ = READ_SCRIPT("visible");
 
@@ -64,6 +75,7 @@ export class LocalChromeDriver implements BrowserDriver {
       args: ["--no-first-run", "--no-default-browser-check", "--disable-sync", `--window-size=${this.viewport.width},${this.viewport.height}`, ...(this.opts.extraArgs ?? [])],
     });
     const browser = this.browser;
+    await this.gateRequests();
     // 닫지 않았는데 끊기면(크롬이 죽음 · 메모리 부족) 알린다 — close() 는 먼저 this.browser 를 비우므로 여기 오지 않는다
     browser.on("disconnected", () => { if (this.browser === browser) { this.browser = null; this.opts.onGone?.(); } });
     const [first] = await this.browser.pages();
@@ -88,22 +100,65 @@ export class LocalChromeDriver implements BrowserDriver {
     page.on("dialog", (dialog) => { void (dialog.type() === "alert" ? dialog.accept() : dialog.dismiss()).catch(() => {}); });
     // 맨 위 창이 POST 로 옮겨 간 횟수(신청서 보내기) — 값 · 주소는 남기지 않고 횟수만
     page.on("request", (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame() && request.method() !== "GET") this.posts++; });
-    void this.gateRequests(page);
+    // 닫힌 shadow DOM 을 지켜본다(화면 읽기가 안의 글을 못 읽는 것을 안다) — 페이지 DOM 은 바꾸지 않고 창 안 WeakSet 에만 적는다
+    void page.evaluateOnNewDocument(`(() => { const key = Symbol.for("oneul.closedShadow"); if (window[key]) return; const seen = new WeakSet(); Object.defineProperty(window, key, { value: seen }); const own = Element.prototype.attachShadow; Element.prototype.attachShadow = function (init) { const root = own.call(this, init); if (init && init.mode === "closed") seen.add(this); return root; }; })()`).catch(() => {});
   }
 
-  /** 문서 요청(페이지 이동 · 틀)마다 주소 규칙을 묻는다 — 그림 · 글꼴 같은 딸린 요청은 그대로 둔다 */
-  private async gateRequests(page: Page) {
-    const allow = this.opts.allowRequest;
-    if (!allow) return;
-    try {
-      await page.setRequestInterception(true);
-      page.on("request", (request) => {
-        if (request.isInterceptResolutionHandled()) return;
-        const url = request.url();
-        if (request.resourceType() !== "document" || url === "about:blank") { void request.continue().catch(() => {}); return; }
-        void Promise.resolve().then(() => allow(url)).catch(() => false).then((ok) => (ok ? request.continue() : request.abort("blockedbyclient"))).catch(() => {});
-      });
-    } catch { /* 창이 바로 닫힌 경우 */ }
+  /* ── 누르기 그물 · 주소 규칙 — 브라우저 전체 요청 가로채기(CDP Fetch, 브라우저 대상) ── */
+  private fetchSession: CDPSession | null = null;
+  private net: { mode: NetMode | null; held: string[]; allowed: number } = { mode: null, held: [], allowed: 0 };
+  private async gateRequests() {
+    const session = await this.browser!.target().createCDPSession();
+    this.fetchSession = session;
+    type Paused = { requestId: string; resourceType: string; request: { url: string; method: string; postData?: string; postDataEntries?: Array<{ bytes?: string }>; headers: Record<string, string> } };
+    session.on("Fetch.requestPaused", (event: Paused) => {
+      void this.decide(event).then((verdict) => {
+        if (verdict === "go") return session.send("Fetch.continueRequest", { requestId: event.requestId });
+        if (verdict === "block") return session.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" });
+        // 문서 이동(신청서 보내기)은 브라우저 안에서 '204 내용 없음'으로 답한다 — 서버에는 아무것도 가지 않고, 브라우저는 지금 화면(채운 값 그대로)에 머문다
+        if (event.resourceType === "Document") return session.send("Fetch.fulfillRequest", { requestId: event.requestId, responseCode: 204, responseHeaders: [] });
+        // fetch · XHR · 비컨은 붙잡아 둔다(보내지 않는다). 창이 닫히면 함께 사라진다
+        return undefined;
+      }).catch(() => {});
+    });
+    await session.send("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] });
+  }
+
+  /** 요청 하나 — go 보낸다 · block 끊는다(주소 규칙) · hold 붙잡고 엔진에 알린다 · quiet 조용히 붙잡는다 */
+  private async decide(event: { resourceType: string; request: { url: string; method: string; postData?: string; postDataEntries?: Array<{ bytes?: string }>; headers: Record<string, string> } }): Promise<"go" | "block" | "hold" | "quiet"> {
+    const { url, method } = event.request;
+    if (event.resourceType === "Document" && url !== "about:blank" && this.opts.allowRequest) {
+      const ok = await Promise.resolve().then(() => this.opts.allowRequest!(url)).catch(() => false);
+      if (!ok) return "block";
+    }
+    const mode = this.net.mode;
+    if (!mode || mode.trust) return "go";
+    const body = event.request.postData ?? (event.request.postDataEntries ?? []).map((part) => Buffer.from(part.bytes ?? "", "base64").toString("utf8")).join("");
+    const plain = (text: string) => { try { return decodeURIComponent(text.replace(/\+/g, " ")); } catch { return text; } };
+    const values = [...new Set((mode.values ?? []).map((value) => value.trim()).filter((value) => value.length >= 2))];
+    const verb = method.toUpperCase();
+    if (verb === "GET" || verb === "HEAD" || verb === "OPTIONS") {
+      // 손님 값이 둘 이상 든 GET(GET 신청서) — 찾는 말 하나는 그대로
+      const query = plain(url.split("?")[1] ?? "");
+      return values.filter((value) => query.includes(value)).length >= 2 ? this.hold(verb, url) : "go";
+    }
+    if (mode.allow && sameSubmit(mode.allow, url, verb, event.request.headers, body)) { this.net.allowed++; this.net.mode = { ...mode, allow: null }; return "go"; }
+    const unread = !event.request.postData && Boolean(event.request.postDataEntries?.length) && body === "";
+    const carries = unread || values.some((value) => body.includes(value) || plain(body).includes(value));
+    let first = false;
+    try { const host = siteName(this.page.url()), to = siteName(url); first = Boolean(host) && (to === host || to.endsWith(`.${host}`) || host.endsWith(`.${to}`)); } catch { first = false; }
+    // 다른 사이트로 가는 것 · 비컨 가운데 손님 값이 없는 것 — 보내지 않고 묻지도 않는다(분석 도구 같은 것)
+    if (!carries && (!first || event.resourceType === "Ping")) return "quiet";
+    return this.hold(verb, url);
+  }
+  private hold(verb: string, url: string): "hold" { let path = ""; try { path = new URL(url).pathname.slice(0, 60); } catch { /* 모름 */ } this.net.held.push(`${verb} ${path}`); return "hold"; }
+
+  /** 누르기 그물을 건다(null 이면 푼다) — 건 순간부터 붙잡은 것 · 보낸 것을 새로 센다 */
+  async guardNet(mode: NetMode | null) { this.net = { mode, held: [], allowed: 0 }; }
+  async netSeen(): Promise<NetSeen> { await sleep(60); return { held: this.net.held.length, allowed: this.net.allowed, ...(this.net.held[0] ? { first: this.net.held[0] } : {}) }; }
+  /** 그 자리 버튼이 보낼 제출의 모양 — 맨 위 문서에서만(틀 안 버튼이면 null — 엔진은 누르지 않는다) */
+  async submitSpec(x: number, y: number): Promise<SubmitSpec | null> {
+    return tryEval<SubmitSpec | null>(() => this.page.mainFrame().evaluate(SUBMIT_SPEC_SCRIPT(x, y)), null);
   }
 
   /** 화면 실시간 보기 — 지금 보는 창의 프레임을 흘린다 */
@@ -154,7 +209,7 @@ export class LocalChromeDriver implements BrowserDriver {
    */
   async type(text: string) {
     if (/[\u0000-\u0009\u000b-\u001f\u007f]/.test(text)) throw new Error("control");
-    if (text.includes("\n") && !await this.page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return Boolean(el && (el.tagName === "TEXTAREA" || el.isContentEditable)); }).catch(() => false)) throw new Error("newline");
+    if (text.includes("\n") && !await tryEval(() => this.page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return Boolean(el && (el.tagName === "TEXTAREA" || el.isContentEditable)); }), false)) throw new Error("newline");
     await this.page.keyboard.type(text);
   }
   /** 키 — '\r' · '\n' 은 Enter 와 같다(안전 검사도 Enter 로 본다) */
@@ -162,7 +217,7 @@ export class LocalChromeDriver implements BrowserDriver {
   async scroll(dy: number) { await this.page.mouse.wheel({ deltaY: dy }); await sleep(150); }
   /** 고르는 칸 — 맥 크롬은 선택지 목록을 화면 밖 창으로 띄워 그림에 나오지 않고 키로도 바뀌지 않는다. 사람이 고른 것과 같게 값과 바뀜 알림(input · change)을 준다 */
   async select(x: number, y: number, option: string) {
-    const done = await this.page.evaluate((px: number, py: number, text: string) => {
+    const done = await tryEval(() => this.page.evaluate((px: number, py: number, text: string) => {
       const hit = document.elementFromPoint(px, py);
       const label = hit ? hit.closest("label") : null;
       const select = hit ? (hit.closest("select") ?? (label ? label.querySelector("select") : null)) : null;
@@ -174,19 +229,26 @@ export class LocalChromeDriver implements BrowserDriver {
       select.dispatchEvent(new Event("input", { bubbles: true }));
       select.dispatchEvent(new Event("change", { bubbles: true }));
       return true;
-    }, x, y, option).catch(() => false);
+    }, x, y, option), false);
     await this.settle();
     return done;
   }
   private posts = 0;
   navPosts() { return this.posts; }
   async url() { return this.page.url(); }
-  async title() { return this.page.title().catch(() => ""); }
+  async title() { return tryEval(() => this.page.title(), ""); }
 
   /** 누른 뒤 화면이 바뀔 틈 — 이동이 시작됐으면 문서가 뜰 때까지 */
   private async settle() {
     await sleep(250);
-    await this.page.waitForFunction("document.readyState !== 'loading'", { timeout: 15_000 }).catch(() => {});
+    // 짧게 여러 번 묻는다 — 누르기 그물이 붙잡아 둔 이동(보내지 않은 신청서)이 있으면 puppeteer 의 기다리기는 새 문서를 끝없이 기다린다
+    const until = Date.now() + 15_000;
+    while (Date.now() < until) {
+      const state = await Promise.race([tryEval(() => this.page.evaluate("document.readyState"), "gone"), sleep(1000).then(() => "slow")]);
+      if (state !== "loading" && state !== "slow") return;
+      if (state === "slow" && this.net.held.length) return;
+      await sleep(100);
+    }
   }
 
   async read(): Promise<ScreenRead> { return this.readWith("visible"); }
@@ -195,7 +257,7 @@ export class LocalChromeDriver implements BrowserDriver {
   /** 모든 칸의 지문 — 프레임마다 브라우저 안에서 해시만 만들어 차례대로 잇는다(값은 나오지 않는다 · salt 는 일마다 다른 소금). 읽지 못한 프레임은 '?' — 그러면 엔진은 누르지 않는다(guard.ts approvedPressGate (e)) */
   async formPrint(salt: string): Promise<string> {
     const parts: string[] = [];
-    for (const frame of this.frames()) parts.push(String(await frame.evaluate(FORM_PRINT_SCRIPT(salt)).catch(() => "?")));
+    for (const frame of this.frames()) parts.push(String(await tryEval(() => frame.evaluate(FORM_PRINT_SCRIPT(salt)), "?")));
     return parts.join("|");
   }
   /** 손잡이가 가리키는 것을 화면 안으로 데려온다(스크롤만 — 누르거나 값을 넣지 않는다) */
@@ -206,7 +268,7 @@ export class LocalChromeDriver implements BrowserDriver {
     const [frameAt, at] = handle.split(":").map(Number);
     const frame = this.frames()[frameAt];
     if (!frame || !Number.isInteger(at)) return false;
-    const done = await frame.evaluate(READ_SCRIPT({ act, at })).catch(() => null) as { revealed?: boolean } | null;
+    const done = await tryEval<{ revealed?: boolean } | null>(() => frame.evaluate(READ_SCRIPT({ act, at })), null);
     await sleep(250);
     return done?.revealed === true;
   }
@@ -223,10 +285,11 @@ export class LocalChromeDriver implements BrowserDriver {
     const order = mode === "all" ? this.frames() : [];
     const texts: string[] = [], scans: string[] = [];
     const elements: ScreenElement[] = [];
-    let focused: number | null = null, heads: string[] | undefined, restCut = false;
+    let focused: number | null = null, heads: string[] | undefined, restCut = false, pad = false;
     const walk = async (frame: Frame, dx: number, dy: number, depth: number) => {
-      const part = await frame.evaluate(mode === "all" ? READ_SCRIPT("all") : READ).catch(() => null) as { text: string; elements: Array<ScreenElement & { focusedHere?: boolean; at?: number }>; heads?: string[]; rest?: string; restCut?: boolean } | null;
+      const part = await tryEval<{ text: string; elements: Array<ScreenElement & { focusedHere?: boolean; at?: number }>; heads?: string[]; rest?: string; restCut?: boolean; pad?: boolean } | null>(() => frame.evaluate(mode === "all" ? READ_SCRIPT("all") : READ), null);
       if (!part) return;
+      if (part.pad) pad = true;
       texts.push(part.text);
       // 안전 검사가 보는 글 — 프레임마다 앞 글 + 뒤 글. 머리말(제목 · h1 · h2)은 맨 위 문서의 것
       scans.push(part.text + (part.rest ?? ""));
@@ -243,8 +306,8 @@ export class LocalChromeDriver implements BrowserDriver {
       }
       if (depth >= 2) return;
       for (const child of frame.childFrames()) {
-        const host = await child.frameElement().catch(() => null);
-        const box = host ? await host.boundingBox().catch(() => null) : null;
+        const host = await tryEval<Awaited<ReturnType<Frame["frameElement"]>>>(() => child.frameElement(), null);
+        const box = host ? await tryEval<Awaited<ReturnType<NonNullable<typeof host>["boundingBox"]>>>(() => host.boundingBox(), null) : null;
         // 화면 밖 프레임은 boundingBox 가 없을 수 있다 — 'all' 에서는 자리 없이도 읽는다(그 안의 것은 모두 offscreen)
         if (box && box.width > 20 && box.height > 20) await walk(child, Math.round(box.x), Math.round(box.y), depth + 1);
         else if (mode === "all" && host) await walk(child, 100_000, 100_000, depth + 1);
@@ -253,7 +316,7 @@ export class LocalChromeDriver implements BrowserDriver {
     await walk(page.mainFrame(), 0, 0, 0);
     const scan = scans.join("\n");
     // 두뇌가 보는 글은 8000자 — 안전 검사는 모든 글(scan, 20만 자까지). 그보다 길면 모름(scanCut — 엔진은 누르지 않는다)
-    return { text: texts.join("\n").slice(0, 8000), elements, focused, ...(heads ? { heads } : {}), scan: scan.slice(0, SCAN_CAP), ...(restCut || scan.length > SCAN_CAP ? { scanCut: true } : {}) };
+    return { text: texts.join("\n").slice(0, 8000), elements, focused, ...(heads ? { heads } : {}), ...(pad ? { pad: true } : {}), net: { guard: this.fetchSession !== null }, scan: scan.slice(0, SCAN_CAP), ...(restCut || scan.length > SCAN_CAP ? { scanCut: true } : {}) };
   }
 
   /**
@@ -286,7 +349,7 @@ export class LocalChromeDriver implements BrowserDriver {
 
   /** 지금 입력 자리가 비밀 칸(비밀번호)인가 — 붙여넣기 상한(128자)에 쓴다. 값은 읽지 않는다 */
   async focusedSecret(): Promise<boolean> {
-    for (const frame of this.frames()) if (await frame.evaluate(FOCUSED_SECRET).catch(() => false) === true) return true;
+    for (const frame of this.frames()) if (await tryEval(() => frame.evaluate(FOCUSED_SECRET), false) === true) return true;
     return false;
   }
 
@@ -311,7 +374,7 @@ export class LocalChromeDriver implements BrowserDriver {
   }
 
   async close() {
-    const browser = this.browser; this.browser = null; this.pages = []; this.cast = null; this.lastFrame = null;
+    const browser = this.browser; this.browser = null; this.pages = []; this.cast = null; this.lastFrame = null; this.fetchSession = null; this.net = { mode: null, held: [], allowed: 0 };
     if (!browser) return;
     // 닫기가 5초 안에 끝나지 않으면 프로세스를 바로 끝낸다 — 크롬이 남아 메모리를 잡고 있지 않게
     const child = browser.process();
@@ -320,4 +383,25 @@ export class LocalChromeDriver implements BrowserDriver {
     clearTimeout(timer);
     if (child && child.exitCode === null && child.signalCode === null) { try { child.kill("SIGKILL"); } catch { /* 이미 끝남 */ } }
   }
+}
+
+/** 나가는 요청이 승인한 제출(SubmitSpec)과 같은가 — 방법 · 주소(통째) · 모든 이름–값(차례까지). 본문을 못 읽으면 아니다 */
+export function sameSubmit(spec: SubmitSpec, url: string, verb: string, headers: Record<string, string>, body: string): boolean {
+  if (spec.method.toUpperCase() !== verb || spec.action !== url) return false;
+  const raw = Object.entries(headers).find(([name]) => name.toLowerCase() === "content-type")?.[1] ?? "", type = raw.toLowerCase();
+  const want = JSON.stringify(spec.entries.map(([name, value]) => [name, value.replace(/\r\n?/g, "\n")]));
+  let got: Array<[string, string]> = [];
+  if (type.startsWith("application/x-www-form-urlencoded")) got = [...new URLSearchParams(body).entries()];
+  else if (type.startsWith("multipart/form-data")) {
+    const boundary = /boundary=([^;]+)/i.exec(raw)?.[1];
+    if (!boundary) return false;
+    for (const part of body.split(`--${boundary}`).slice(1, -1)) {
+      const [head, ...rest] = part.replace(/^\r\n/, "").split("\r\n\r\n");
+      const name = /name="([^"]*)"/.exec(head)?.[1], file = /filename="([^"]*)"/.exec(head)?.[1];
+      if (name === undefined) return false;
+      got.push([name, file !== undefined ? `file:${file}` : rest.join("\r\n\r\n").replace(/\r\n$/, "")]);
+    }
+  } else if (type.startsWith("text/plain")) got = body.split(/\r\n/).filter(Boolean).map((line) => { const at = line.indexOf("="); return [line.slice(0, at), line.slice(at + 1)] as [string, string]; });
+  else return false;
+  return JSON.stringify(got.map(([name, value]) => [name, value.replace(/\r\n?/g, "\n")])) === want;
 }

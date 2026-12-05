@@ -74,6 +74,12 @@ export function approvalSaid(name: string | undefined, chosen: "approve" | "decl
 /** 승인 뒤 AI 한 줄(실측 12-25: "네, 바로 제출할게요!") — 코드가 만든 말(AI 를 부르지 않는다). 엔진이 그 버튼을 직접 누를 때만 쓴다 */
 export const approvalAck = (name: string | undefined): string => `네, 바로 ${approvalVerb(name).go}!`;
 /**
+ * 승인 뒤 AI 한 줄 아래 점 셋 · 머리줄 '생각 중…'을 보이는가(app/plan/talk/Talk.tsx) — 마지막 말이 그 한 줄이고 · 답이 흘러나오는 중이 아니고 ·
+ * 다음 카드가 손님 답을 기다리지 않을 때만(링크 '볼까요'를 승인한 뒤 제출 카드가 떴으면 점 셋은 거둔다 — 기다리는 카드 아래 점 셋 없음)
+ */
+export const showAfterYes = (input: { ackId: string | null | undefined; lastId: string | undefined; streaming: boolean; asking: boolean }): boolean =>
+  Boolean(input.ackId && input.lastId === input.ackId && !input.streaming && !input.asking);
+/**
  * 결과 말풍선 첫마디 — 실측(12-25-c)은 '제출 완료했어요!' 하나뿐. 다른 동사는 '○○ 완료했어요'를 붙이지 않고 자연스러운 말로(실측 표 result.otherVerbs 는 unmeasured)
  */
 const DONE_WORDS: Record<string, string> = { 제출: "제출 완료했어요!", 보내기: "보냈어요!", 열기: "열었어요!", 누르기: "눌렀어요!", 채우기: "채웠어요!", 걸기: "걸었어요!" };

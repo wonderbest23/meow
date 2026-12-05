@@ -77,15 +77,30 @@ export type ScreenElement = {
   shadow?: boolean;
   /** 이름표(label)거나 칸을 품었다 — 누르면 칸이 바뀐다 */
   control?: boolean;
+  /** CSS ::before · ::after 로 글을 그린다(보이는 글이 DOM 글과 다를 수 있다) — 그냥 누르지도 엔진이 누르지도 않는다 */
+  pseudo?: boolean;
+  /** role=checkbox · switch · radio · aria-checked 로 꾸민 체크 칸(input 이 아님) — 체크 칸과 똑같이 늘 카드 */
+  role?: "checkbox" | "radio";
 };
 
 /** 드라이버가 읽은 화면 글자와 요소 */
 export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 입력이 들어갈 칸(elements 의 순번) */ focused: number | null } & ScreenScan;
 /**
+ * 누르기 그물(드라이버가 할 수 있을 때) — 엔진이 누르는 동안 페이지가 보내려는 것(GET 이 아닌 요청 · 신청서 보내기 · fetch · XHR · 비컨 · 손님 값이 든 GET)을 붙잡아 보내지 않는다.
+ *   guard: 이 화면에서 그물이 선다(없거나 false 면 엔진은 어떤 버튼도 그냥 누르지 않는다 — guard.ts pressRules)
+ */
+export type NetGuard = { guard: boolean };
+/** 승인한 제출 하나의 모양 — 신청서(button.form)가 가는 곳 · 방법 · 모든 칸 이름–값(숨은 칸 포함). 승인 카드를 열 때와 누르기 직전이 같아야 하고, 나가는 요청도 이것과 같아야만 보낸다 */
+export type SubmitSpec = { method: string; action: string; enctype: string; form: number; entries: Array<[string, string]> };
+/** 그물을 거는 방법 — values: 화면에 채운 손님 값(이것이 든 요청은 붙잡는다) · allow: 승인한 제출 하나(같은 요청 한 번만 보낸다) · trust: 손님이 맡긴 일(금고 로그인 · 본인확인 [인증 요청]) */
+export type NetMode = { values?: readonly string[]; allow?: SubmitSpec | null; trust?: boolean };
+/** 그물을 건 뒤 본 것 — held: 붙잡아 보내지 않은 것(엔진이 누른 것 때문) · allowed: 승인한 제출로 보낸 것 */
+export type NetSeen = { held: number; allowed: number; first?: string };
+/**
  * 안전 검사만 보는 것(두뇌에게 가지 않는다) — heads: 문서 제목 · h1 · h2 / scan: 화면의 모든 글(20만 자까지 — 두뇌가 보는 text 는 앞부분만) / scanCut: 그보다 길었다.
  * 돈 · 위험한 낱말 검사는 scan 을 본다. scanCut 이거나 scan 이 없는데 text 가 꽉 찼으면(모름) 엔진은 누르지 않는다(guard.ts screenSafe)
  */
-export type ScreenScan = { heads?: string[]; scan?: string; scanCut?: boolean };
+export type ScreenScan = { heads?: string[]; scan?: string; scanCut?: boolean; /** 서명 패드(넓은 canvas · sign 이름) — 전자 서명은 손님만(guard.ts customerOnly) */ pad?: boolean; /** 누르기 그물이 서는가(드라이버) */ net?: NetGuard };
 
 /** 두뇌가 보는 화면 */
 export type Observation = { url: string; title: string; screenshot?: Uint8Array; text?: string; elements?: ScreenElement[]; focused?: number | null } & ScreenScan;
@@ -132,6 +147,12 @@ export interface BrowserDriver {
   formPrint?(salt: string): Promise<string>;
   /** (있으면) 지금까지 맨 위 창이 GET 이 아닌 방법(신청서 POST)으로 옮겨 간 횟수 — 그냥 누른 것(읽기만 하는 글) 뒤에 제출처럼 바뀌었는지 엔진이 본다(runner.ts submitLike) */
   navPosts?(): number;
+  /** (있으면) 누르기 그물을 건다(null 이면 푼다 — 손님 차례 · 주소 열기) */
+  guardNet?(mode: NetMode | null): Promise<void>;
+  /** (있으면) 그물을 건 뒤 붙잡은 것 · 승인한 제출로 보낸 것 */
+  netSeen?(): Promise<NetSeen>;
+  /** (있으면) 그 자리 버튼이 보낼 제출의 모양(SubmitSpec) — 신청서 버튼이 아니면 null */
+  submitSpec?(x: number, y: number): Promise<SubmitSpec | null>;
   reveal?(handle: string): Promise<boolean>;
   /** (있으면) 손잡이가 가리키는 칸을 입력 자리로 삼기 — 다른 것에 가려져 누를 수 없는 칸에 쓴다(값은 넣지 않는다) */
   focus?(handle: string): Promise<boolean>;

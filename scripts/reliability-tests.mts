@@ -184,7 +184,10 @@ suites.push("retention-purge");
 suites.push("erase-rows");
 suites.push("talk-seq");
 suites.push("form-print-chrome"); // 진짜 크롬에서 한 번 — 브라우저 안 지문 · 화면 읽기 · 누르기 관문(값 전체 · 숨은 칸 · shadow · contenteditable · aria-label · 잘린 글)
+suites.push("page-agent-chrome"); // 기기 안 브라우저 화면 스크립트(앱에 든 그 글)를 진짜 크롬에서 — 글 그대로(\s) · 누르기 그물(페이지 세계 · 떨어진 세계)
+suites.push("josa-rule"); // 손님이 읽는 글에 '을(를)' 같은 둘 다 적은 조사 없음(lib/josa.ts)
 suites.push("press-gate-attacks"); // 누르기 관문 공격 표 — 진짜 크롬 · 한 줄 = 공격 화면 하나(막힘 · 허용 · 멈춤 + 서버가 받은 POST). 새 구멍은 줄을 더해서 막는다
+suites.push("press-gate-engine"); // 공격 표 2 — 엔진 한 바퀴(AgentRun) · 진짜 크롬 · 5차 대조 공격 줄 + 서버가 받은 POST 수(그냥 누르는 길은 0 · 승인한 그 제출 하나만)
 suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });

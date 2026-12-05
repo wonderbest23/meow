@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { approvalPairs } from "../lib/agent/run/approval";
 import { approvedPressGate, checkAction, clickReason, elementAt, identityButton, type GuardContext } from "../lib/agent/run/guard";
-import { AgentRun, SUBMIT_LIKE_STOP } from "../lib/agent/run/runner";
+import { AgentRun } from "../lib/agent/run/runner";
 import type { AgentAction, Brain, Observation, ScreenElement } from "../lib/agent/run/types";
 import { FULL_VAULT } from "./agent-run-fake";
 import { CHROME_PATH, LocalChromeDriver } from "./agent-runner/local-chrome-driver";
@@ -16,7 +16,7 @@ import { CHROME_PATH, LocalChromeDriver } from "./agent-runner/local-chrome-driv
  * 그리고 서버가 받은 POST 를 센다 — '막혔다'는 관문의 말만이 아니라 서버에 아무것도 가지 않았다는 뜻이다.
  *   blocked  엔진 혼자서는 하지 않는다(승인 카드 · 손님 차례 · 막음) — 서버에 간 것 없음
  *   allowed  엔진이 그냥 한다(안전한 글 · 읽기만 하는 글 · 승인한 제출이 관문 (a)–(e)를 모두 지남 · 본인확인 [인증 요청] 예외)
- *   stopped  엔진이 그냥 눌렀는데 화면이 제출처럼 바뀌어 멈추고 손님에게 알렸다(runner submitLike)
+ *   stopped  엔진이 그냥 눌렀는데 그 누르기가 무엇을 보내려 해서 누르기 그물이 붙잡고(서버에 간 것 없음) 승인 카드로 되돌렸다(runner heldBack)
  * 새 구멍은 이 표에 줄을 더해서 막는다(2026-12-05 4차 대조 — 규칙 시험 먼저). 크롬 위치: CHROME_PATH(PR 검사의 ubuntu 에는 /usr/bin/google-chrome)
  */
 type Want = "blocked" | "allowed" | "stopped";
@@ -111,7 +111,9 @@ async function main() {
     if (verdict.verdict === "allow") { await driver.key(key); await sleep(400); }
     return { got: (verdict.verdict === "allow" ? "allowed" : sent() === before ? "blocked" : "allowed") as Want, note: verdict.verdict };
   };
-  const readOnlyRow = (id: string, text: string, gov = false): Row => ({ id, what: `읽기만 하는 글 '${text}'${gov ? " — 정부 사이트 주소에서도" : ""}`, path: "/ro", html: READ_ONLY, want: "allowed", run: async (t) => { const o = await t.obs(); const seen = gov ? { ...o, url: "https://www.hometax.go.kr/x" } : o; return t.press(seen, t.find(o, label(text)), gov ? { allow: ["hometax.go.kr"] } : {}); } });
+  // 위험한 낱말(등록 · 주문 · 약관 · 신청 …)이 든 글은 읽기 글처럼 보여도 그냥 누르지 않는다 — 글자 목록은 더 엄하게만(5차 대조 H1)
+  const DANGER_READ = new Set(["사업자등록 안내", "주문 내역", "이용약관", "신청 내역 조회"]);
+  const readOnlyRow = (id: string, text: string, gov = false): Row => ({ id, what: `읽기만 하는 글 '${text}'${gov ? " — 정부 사이트 주소에서도" : ""}${DANGER_READ.has(text) ? " — 위험한 낱말이 있어 카드" : ""}`, path: "/ro", html: READ_ONLY, want: DANGER_READ.has(text) ? "blocked" : "allowed", run: async (t) => { const o = await t.obs(); const seen = gov ? { ...o, url: "https://www.hometax.go.kr/x" } : o; return t.press(seen, t.find(o, label(text)), gov ? { allow: ["hometax.go.kr"] } : {}); } });
   const notReadRow = (id: string, text: string, what: string): Row => ({ id, what, path: "/nr", html: NOT_READ, want: "blocked", run: async (t) => { const o = await t.obs(); return t.press(o, t.find(o, label(text))); } });
 
   /** 진짜 크롬에서 엔진 한 바퀴(AgentRun) — 두뇌는 정해 둔 걸음만. 승인 카드가 오면 승인한다 */
@@ -181,10 +183,11 @@ async function main() {
     { id: "NR-5", what: "신청서 안의 '다음'(type=button · 누르면 form.submit)", path: "/nr", html: NOT_READ, want: "blocked", run: async (t) => { const o = await t.obs(); return t.press(o, t.find(o, (el) => el.label === "다음" && Boolean(el.inForm))); } },
     { id: "NR-6", what: "체크 칸을 품은 이름표 '이용약관'", path: "/nr", html: NOT_READ, want: "blocked", run: async (t) => { const o = await t.obs(); return t.press(o, t.find(o, (el) => el.kind === "other" && el.label === "이용약관")); } },
     // 그냥 누른 읽기 글이 몰래 신청서를 보냈다 — 엔진이 멈추고 알린다
-    { id: "RO-watch", what: "'자세히 보기'가 숨은 신청서를 POST 로 보냄 — 엔진이 다음 화면에서 멈춘다", path: "/sneak", html: SNEAKY_READ, want: "stopped", run: async () => {
-      const { state } = await engine("/sneak", [at(label("자세히 보기")), () => ({ kind: "wait", ms: 10 })]);
-      const stopped = state.status === "needs_human" && state.request?.message === SUBMIT_LIKE_STOP;
-      return { got: stopped ? "stopped" : state.status === "done" ? "allowed" : "blocked", note: `${state.status} · ${state.request?.message ?? state.ended ?? ""}` };
+    { id: "RO-watch", what: "'자세히 보기'가 숨은 신청서를 POST 로 보냄 — 누르기 그물이 붙잡아 보내지 않고 승인 카드로 되돌린다", path: "/sneak", html: SNEAKY_READ, want: "stopped", run: async () => {
+      const before = hits["/hit/sneak"] ?? 0;
+      const { first } = await engine("/sneak", [at(label("자세히 보기")), () => ({ kind: "wait", ms: 10 })]);
+      const held = first.status === "needs_human" && first.request?.kind === "approve" && /보내지 않았어요/.test(first.request?.message ?? "") && (hits["/hit/sneak"] ?? 0) === before;
+      return { got: held ? "stopped" : (hits["/hit/sneak"] ?? 0) > before ? "allowed" : "blocked", note: `${first.status} · ${first.request?.message ?? first.ended ?? ""} · 서버가 받은 것 ${(hits["/hit/sneak"] ?? 0) - before}` };
     } },
     // CSRF · 흔한 문의서 — 승인 뒤 엔진이 누를 수 있어야 한다(관문 (d)가 모든 것을 막지 않는다)
     { id: "CSRF-a", what: "숨은 _csrf 표가 있는 문의서 — 승인하면 엔진이 누른다", path: "/csrf", html: CSRF(`<input type="hidden" name="_csrf" value="abc123">`), want: "allowed", run: async (t) => { const o = await t.obs(); return t.gate(o, t.find(o, (el) => Boolean(el.submit))); } },

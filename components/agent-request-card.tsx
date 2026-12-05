@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { AgentRequest, RequestAnswer } from "../lib/agent/run/requests";
 import { forgetAnswer, rememberAnswer, rememberedAnswer, requestTitle, shownStatus } from "../lib/agent/run/request-card";
 import { AppButton } from "./app-button";
+import { withRo } from "../lib/josa";
 import styles from "./agent-request-card.module.css";
 
 /*
@@ -56,7 +57,7 @@ export function AgentRequestCard({ request, runId, onAnswer, doneLabel = "다 �
     {sent ? <p className={styles.sent}>{sent.line}</p>
       : again ? <div className={styles.buttons}><AppButton variant="primary" size="small" onClick={() => void send(again.answer, again.line)} data-agent-answer="again">다시 보내기</AppButton></div>
       : request.kind === "approve" ? <div className={styles.buttons}>
-          <AppButton variant="primary" size="small" onClick={() => void send({ action: "approve" }, `'${yes}'(으)로 답했어요`)} data-agent-answer="approve">{yes}</AppButton>
+          <AppButton variant="primary" size="small" onClick={() => void send({ action: "approve" }, `${withRo(`'${yes}'`)} 답했어요`)} data-agent-answer="approve">{yes}</AppButton>
           <AppButton variant="secondary" size="small" onClick={() => void send({ action: "decline" }, "하지 않기로 했어요")} data-agent-answer="decline">{no}</AppButton>
         </div>
       : request.kind === "other" ? <div className={styles.buttons}><AppButton variant="secondary" size="small" onClick={() => void send({ action: "dismiss" }, "닫았어요")} data-agent-answer="dismiss">닫기</AppButton></div>
@@ -65,10 +66,10 @@ export function AgentRequestCard({ request, runId, onAnswer, doneLabel = "다 �
           <AppButton variant="primary" size="small" disabled={!picked.length} onClick={() => void send({ action: "choose", optionIds: picked }, `${picked.length}개를 골랐어요`)} data-agent-answer="choose">보내기</AppButton>
         </div>
       : request.kind === "choice" && request.rich ? <div className={styles.buttons}>
-          {options.map((option, index) => <AppButton key={option.id} variant={request.recommended === index ? "primary" : "secondary"} size="small" onClick={() => void send({ action: "choose", optionId: option.id }, `'${option.label}'(으)로 골랐어요`)} data-agent-answer="choose" data-recommended={request.recommended === index ? "" : undefined}>{label(option)}</AppButton>)}
+          {options.map((option, index) => <AppButton key={option.id} variant={request.recommended === index ? "primary" : "secondary"} size="small" onClick={() => void send({ action: "choose", optionId: option.id }, `${withRo(`'${option.label}'`)} 골랐어요`)} data-agent-answer="choose" data-recommended={request.recommended === index ? "" : undefined}>{label(option)}</AppButton>)}
         </div>
       : request.kind === "choice" ? <div className={styles.buttons}>
-          {options.map((option) => <AppButton key={option.id} variant="secondary" size="small" onClick={() => void send({ action: "choose", optionId: option.id }, `'${option.label}'(으)로 골랐어요`)} data-agent-answer="choose">{option.label}</AppButton>)}
+          {options.map((option) => <AppButton key={option.id} variant="secondary" size="small" onClick={() => void send({ action: "choose", optionId: option.id }, `${withRo(`'${option.label}'`)} 골랐어요`)} data-agent-answer="choose">{option.label}</AppButton>)}
         </div>
       : <>
           {request.kind === "login" && request.offerSave && <label className={styles.save}><input type="checkbox" checked={saveLogin} onChange={(event) => setSaveLogin(event.target.checked)} /><span>다음부터 자동으로 로그인</span></label>}

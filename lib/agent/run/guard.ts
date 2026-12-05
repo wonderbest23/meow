@@ -7,6 +7,7 @@ import { readPaymentScreen } from "./payment-guard";
 import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
 import type { RequestKind } from "./requests";
 import { TEXT_CAP } from "./read-script";
+import { withEul } from "../../josa";
 import type { AgentAction, HumanReason, Observation, ScreenElement, ScreenScan, SealedRefView } from "./types";
 
 /*
@@ -163,7 +164,8 @@ export function irreversibleButton(el: ScreenElement | null | undefined): HumanR
   if (el.submit && el.formSensitive) return "login";
   if (el.kind !== "link" && LOGIN_BUTTON.test(el.label) && el.submit) return "login";
   if (FINAL_BUTTON.test(el.label) || ACT_BUTTON.test(el.label)) return "submit";
-  if (el.submit && !freeText(el)) return "submit";
+  // 신청서를 보내는 버튼은 글이 '조회 · 검색'이어도 그냥 누르지 않는다 — 칸 하나뿐인 찾기 신청서만(그래도 누르기 그물이 POST 는 붙잡는다)
+  if (el.submit && !(freeText(el) && typeof el.formFields === "number" && el.formFields <= 1)) return "submit";
   return null;
 }
 
@@ -204,20 +206,18 @@ export function mixedText(el: ScreenElement): boolean {
 function freeText(el: ScreenElement): boolean {
   // 글자가 없는 그림 글(× · ›)은 빼고 본다 — aria-label '닫기' 가 있는 [×] 는 닫기. 그림 글뿐이면 안전한 글이 아니다
   const texts = pressTexts(el).filter((text) => foldPress(text) !== "");
-  return texts.length > 0 && !el.cut && !el.shadow && !mixedText(el) && texts.every((text) => { const word = foldPress(text).replace(/하기$/, ""); return !strange(text) && (SAFE_FREE.has(word) || (SAFE_TAIL.test(word) && word.length <= 12 && !DANGER.test(word))); });
+  return texts.length > 0 && !el.cut && !el.shadow && !el.pseudo && !mixedText(el) && texts.every((text) => { const word = foldPress(text).replace(/하기$/, ""); return !strange(text) && (SAFE_FREE.has(word) || (SAFE_TAIL.test(word) && word.length <= 12 && !DANGER.test(word))); });
 }
 /** 읽기만 하는 글의 끝말 — 안내 · 조회 · 내역 · 목록 · 보기 · 공지 · 메뉴 · 이전 · 다음 · 홈 · 자세히 · 방법 · 현황 · 규정 · 약관(읽기) · 방침 */
 const READ_TAIL = /(안내|조회|내역|목록|보기|공지|공지사항|메뉴|이전|다음|홈|자세히|방법|현황|규정|약관|방침|home|list|notice|details?|menu|prev|previous|next|faq|help|guide|policy|terms)$/;
 const PAGE_NUMBER = /^\d{1,4}$/;
-/** 읽기 글이어도 하는 일이 섞이면 아니다 — 위험한 낱말 뒤에 '하 · 해 · 후 · 및 · 와 · 과'(결제하고 다음 · 동의 후 다음 · 구독하고 보기) · 본인인증 */
-const READ_DOING = new RegExp(`(${DANGER.source})(하|해|후|및|와|과|and|then)`);
 const READ_HARD = /본인인증|본인확인|실명|휴대폰인증|인증요청|인증하기|verify|verification/;
 /**
  * 읽기만 하는 글인가 — 글 모두가 읽기 끝말(READ_TAIL) 또는 쪽 번호이고 · 하는 일이 섞이지 않았고 · 제출 버튼 · 신청서 안 · 신청서에 이어진 것 ·
  * 이름표 · 칸을 품은 것 · shadow · 잘린 글 · 섞인 글 · 낯선 글이 아닐 때. 자바스크립트 메뉴(href='#' · onclick)여도 된다 — 누른 뒤 제출처럼 바뀌면 엔진이 멈춘다(runner.ts)
  */
 export function readOnlyIntent(el: ScreenElement | null | undefined): boolean {
-  if (!el || isField(el) || el.submit || el.inForm || el.formSensitive || el.control || el.shadow || el.cut || BUTTON_INPUT.test(el.inputType ?? "")) return false;
+  if (!el || isField(el) || el.submit || el.inForm || el.formSensitive || el.control || el.shadow || el.pseudo || el.cut || BUTTON_INPUT.test(el.inputType ?? "")) return false;
   if (typeof el.formFields === "number" && el.formFields > 0) return false;
   const texts = pressTexts(el);
   if (!texts.length || mixedText(el)) return false;
@@ -226,12 +226,13 @@ export function readOnlyIntent(el: ScreenElement | null | undefined): boolean {
     const word = foldPress(text).replace(BENIGN_TAIL, "").replace(/(하기|가기)$/, "");
     if (!word || word.length > 20) return false;
     if (PAGE_NUMBER.test(word)) return true;
-    return READ_TAIL.test(word) && !READ_DOING.test(word) && !READ_HARD.test(word);
+    // 글자 목록은 더 엄하게만 쓴다 — 위험한 낱말(동의 · 약관 · 신청 · 구독 · 환불 · confirm …)이 하나라도 있으면 읽기 글이 아니다('전체동의, 다음' · '신청 내역 조회')
+    return READ_TAIL.test(word) && !DANGER.test(word) && !READ_HARD.test(word);
   });
 }
 /** 믿기 어려운 글 — 잘림 · shadow · 섞인 글 · 낯선 글자. 진짜 링크여도 '볼까요' 카드가 아니라 승인 카드로 묻는다 */
 function oddText(el: ScreenElement): boolean {
-  return Boolean(el.cut || el.shadow) || mixedText(el) || pressTexts(el).some((text) => strange(text));
+  return Boolean(el.cut || el.shadow || el.pseudo) || mixedText(el) || pressTexts(el).some((text) => strange(text));
 }
 /** 글 가운데 하나라도 위험한 낱말(구독 · 신청 · 인증 …)이 있거나 믿기 어려운 글인가 — 진짜 링크를 '볼까요' 카드로 물을지 승인 카드로 물을지만(그냥 누르는 데는 쓰지 않는다) */
 function dangerText(el: ScreenElement): boolean {
@@ -267,8 +268,27 @@ export const freePressWatch = (el: ScreenElement | null | undefined): boolean =>
  */
 /** 신청서 안이 아니어도 — 화면 어디든 금액 · 가격 · 송금 칸이 있으면(화면 읽기의 formSensitive 와 같은 낱말) 엔진이 누르지 않는다 */
 const MONEY_FIELD = /금액|가격|송금|이체|결제|amount|price|pay|transfer/i;
-export function screenSafe(observation: Pick<Observation, "text" | "elements" | "scan" | "scanCut">, el?: ScreenElement | null): { ok: boolean; why: string } {
+/** 받는 사람 칸 · 돈처럼 쓰는 값 칸(포인트 · 캐시 · 상품권 · 코인 · 마일리지) — 칸의 이름 · 이름표를 본다 */
+const RECIPIENT_FIELD = /받는\s*(분|사람|이)|받으실|수신\s*(자|인)|recipient|receiver|payee|beneficiary/i;
+const MONEYLIKE_FIELD = /포인트|point|캐시|cash|상품권|gift|코인|coin|마일리지|mileage|크레딧|credit|충전|금액|amount/i;
+const SIGN_HEAD = /서명|전자\s*계약|계약서|signature|e-?sign|sign\s*here/i;
+/**
+ * 손님만 하는 화면인가(2026-12-05 결정: 결제 · 송금처럼 포인트 · 선물 · 돈 같은 것 보내기 · 전자 계약 서명은 손님만 — 승인해도 엔진은 누르지 않고 max_auto 도 건너뛰지 못한다).
+ * 낱말 목록이 아니라 화면의 모양으로 본다: 받는 사람 칸 + 숫자 값 칸 · 돈처럼 쓰는 값 칸 · 서명 패드(넓은 canvas · sign 이름) · 제목(h1 · h2)의 서명 · 계약
+ */
+export function customerOnly(observation: Pick<Observation, "elements" | "heads" | "pad">): string | null {
+  const fields = (observation.elements ?? []).filter((item) => isField(item));
+  const words = (item: ScreenElement) => `${item.label} ${item.name ?? ""} ${item.autocomplete ?? ""}`;
+  if (fields.some((item) => MONEYLIKE_FIELD.test(words(item)))) return "포인트 · 금액 같은 돈처럼 쓰는 값을 보내는 화면이에요";
+  if (fields.some((item) => RECIPIENT_FIELD.test(words(item))) && fields.some((item) => /^[\d,.\s]+$/.test(item.value ?? "") && /\d{2,}/.test(item.value ?? ""))) return "받는 분에게 숫자 값을 보내는 화면이에요";
+  if (observation.pad) return "서명하는 화면이에요";
+  if ((observation.heads ?? []).some((head) => SIGN_HEAD.test(head))) return "계약 · 서명 화면이에요";
+  return null;
+}
+export function screenSafe(observation: Pick<Observation, "text" | "elements" | "scan" | "scanCut" | "heads" | "pad">, el?: ScreenElement | null): { ok: boolean; why: string } {
   if (el?.formSensitive) return { ok: false, why: "신청서에 비밀번호 · 카드 · 인증번호 · 금액 칸이 있어요" };
+  const only = customerOnly(observation);
+  if (only) return { ok: false, why: `${only}. 이것은 직접 해 주셔야 해요` };
   const elements = observation.elements ?? [];
   if (elements.some((item) => sensitiveField(item))) return { ok: false, why: "화면에 비밀번호 · 카드 · 계좌 · 인증번호 칸이 있어요" };
   if (elements.some((item) => isField(item) && MONEY_FIELD.test(`${item.label} ${item.name ?? ""} ${item.autocomplete ?? ""}`))) return { ok: false, why: "화면에 금액 · 송금 칸이 있어요" };
@@ -287,7 +307,7 @@ export function screenSafe(observation: Pick<Observation, "text" | "elements" | 
 export function approvedPressGate(input: { el: ScreenElement | null | undefined; reason: HumanReason; url: string; elements: readonly ScreenElement[] | undefined; text: string; print: string; pairs: readonly ApprovalPair[] } & ScreenScan): { ok: boolean; why: string } {
   const { el, reason, url, elements, text, print, pairs } = input;
   if (approvedPressTier(el, reason, url, input.heads) !== "press") return { ok: false, why: "이 버튼은 손님이 직접 눌러요" };
-  const screen = screenSafe({ text, elements: elements ? [...elements] : [], scan: input.scan, scanCut: input.scanCut }, el);
+  const screen = screenSafe({ text, elements: elements ? [...elements] : [], scan: input.scan, scanCut: input.scanCut, heads: input.heads, pad: input.pad }, el);
   if (!screen.ok) return screen;
   const now = approvalPairs(elements);
   if (now.length !== pairs.length || now.some((pair, i) => pair.name !== pairs[i].name || pair.value !== pairs[i].value)) return { ok: false, why: "승인 카드의 값과 지금 화면의 값이 달라요" };
@@ -321,7 +341,7 @@ function dangerContext(el: ScreenElement, heads: readonly string[] | undefined):
   return [...(heads ?? []), el.formAt ?? "", el.formHead ?? ""].some((text) => text && CONTEXT_DANGER.test(contextWord(text)));
 }
 function classifyPress(el: ScreenElement | null | undefined, reason: HumanReason, url: string, verbs: RegExp, heads?: readonly string[]): PressTier {
-  if (!el || reason !== "submit" || el.cut || el.shadow || mixedText(el)) return "hand";
+  if (!el || reason !== "submit" || el.cut || el.shadow || el.pseudo || mixedText(el)) return "hand";
   const texts = pressTexts(el);
   if (!texts.length) return "hand";
   // 화면 · 신청서의 일 — '회원 탈퇴 신청' 화면의 [제출] · '진료 예약' 화면의 [신청하기]는 손님이
@@ -432,7 +452,7 @@ function stepAsk(kind: ActionKind, step: string, action: AgentAction, observatio
   const focused = observation.focused === null || observation.focused === undefined ? null : observation.elements?.[observation.focused] ?? null;
   const el = action.kind === "click" || action.kind === "select" ? elementAt(observation.elements, action.x, action.y) : null;
   const label = action.kind === "navigate" ? siteName(action.url) : short((el ?? focused)?.label ?? "");
-  const what = action.kind === "navigate" ? `${label || "새 사이트"}를` : action.kind === "click" && kind === "look" ? (label ? `'${label}'을(를) 눌러` : "이것을 눌러") : label ? `'${label}' 칸을` : "이 칸을";
+  const what = action.kind === "navigate" ? withEul(label || "새 사이트") : action.kind === "click" && kind === "look" ? (label ? `${withEul(`'${label}'`)} 눌러` : "이것을 눌러") : label ? `'${label}' 칸을` : "이 칸을";
   const message = kind === "consent" ? `${label ? `'${label}'에` : "여기에"} 동의할까요? 동의하면 그 칸 하나만 켤게요.` : action.kind === "click" && kind === "look" ? `${what} 볼까요?` : (STEP_MESSAGE[kind] ?? ((text: string) => `${text} 해도 될까요?`))(what);
   const verb = kind === "consent" ? verbForButton("동의") : verbForStep(action.kind === "navigate" ? "open" : kind === "fill" ? "fill" : "press");
   return { kind: "approve", reason: "confirm", label, tier: "press", message, verb, autonomy: { kind, step } };
@@ -445,8 +465,9 @@ const IDENTITY_BUTTON = /^(간편\s*)?(본인\s*)?인증\s*(요청|완료|하기
  */
 export function identityButton(el: ScreenElement | null | undefined): boolean {
   if (!el) return false;
-  const label = el.label.replace(/\s+/g, " ").trim();
-  if (!IDENTITY_BUTTON.test(label) || PAYMENT_BUTTON.test(label) || FINAL_BUTTON.test(label) || ACT_BUTTON.test(label)) return false;
+  // 글 모두(보이는 글 · aria-label · title · value · alt)가 '인증 요청' 모양이어야 한다 — aria-label 이 '결제하기'인 [인증 요청]은 아니다
+  const texts = pressTexts(el);
+  if (!texts.length || el.cut || el.shadow || el.pseudo || texts.some((label) => !IDENTITY_BUTTON.test(label) || PAYMENT_BUTTON.test(label) || FINAL_BUTTON.test(label) || ACT_BUTTON.test(label))) return false;
   const why = irreversibleButton(el);
   return why === null || why === "login";
 }
@@ -496,7 +517,7 @@ const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); 
 function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, what?: string, observation?: Observation): GuardAsk {
   const tier = approvedPressTier(el, reason, url, observation?.heads) === "press" && (!observation || screenSafe(observation, el).ok) ? "press" : "hand", label = what ?? (el?.label.trim() ? short(el.label) : "");
   const name = label ? `'${label}' 버튼` : "이 버튼";
-  return { kind: "approve", reason, label, tier, verb: verbForButton(what ?? el?.label ?? "", reason), message: tier === "press" ? `${name}을 누르려고 해요. 눌러도 될까요?` : `${name}을 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.` };
+  return { kind: "approve", reason, label, tier, verb: verbForButton(what ?? el?.label ?? "", reason), message: tier === "press" ? `${withEul(name)} 누르려고 해요. 눌러도 될까요?` : `${withEul(name)} 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.` };
 }
 
 /** 한 걸음 검사 */
@@ -538,13 +559,13 @@ const focusedOf = (observation: Observation) => (observation.focused === null ||
 function choiceAsk(el: ScreenElement, step: string): GuardAsk {
   const label = short(el.label || el.name || "");
   const consent = consentBox(el);
-  const message = consent ? `${label ? `'${label}'에` : "여기에"} 동의할까요? 동의하면 그 칸 하나만 켤게요.` : `${label ? `'${label}'` : "이 칸"}을(를) ${el.checked ? "끌" : "켤"}까요? 그 칸 하나만 바꿀게요.`;
+  const message = consent ? `${label ? `'${label}'에` : "여기에"} 동의할까요? 동의하면 그 칸 하나만 켤게요.` : `${label ? withEul(`'${label}'`) : "이 칸을"} ${el.checked ? "끌" : "켤"}까요? 그 칸 하나만 바꿀게요.`;
   return { kind: "approve", reason: "confirm", label, tier: "press", message, verb: consent ? verbForButton("동의") : verbForStep("fill"), autonomy: { kind: consent ? "consent" : "fill", step } };
 }
 /** 진짜 링크(nav)를 누르는 걸음 — 다른 화면을 여는 것뿐이어도 그냥 누르지 않는다. '눌러 볼까요?' 카드(승인하면 엔진이 그 링크 하나) */
 function navAsk(el: ScreenElement, step: string): GuardAsk {
   const label = short(el.label);
-  return { kind: "approve", reason: "confirm", label, tier: "press", message: `${label ? `'${label}'을(를)` : "이것을"} 눌러 볼까요?`, verb: verbForStep("press"), autonomy: { kind: "look", step } };
+  return { kind: "approve", reason: "confirm", label, tier: "press", message: `${label ? withEul(`'${label}'`) : "이것을"} 눌러 볼까요?`, verb: verbForStep("press"), autonomy: { kind: "look", step } };
 }
 const isChoice = (el: ScreenElement | null | undefined) => Boolean(el && el.kind === "input" && CHOICE_INPUT.test(el.inputType ?? ""));
 
@@ -567,12 +588,28 @@ function pressRules(el: ScreenElement, ctx: GuardContext, marked: HumanReason | 
   if (reason === "login" && !ctx.pouredLogin) return toVerdict({ kind: "login", reason: "login", message: ASK_MESSAGE.login }, "로그인은 손님이 해요");
   // 진짜 링크(다른 화면 열기 — 결제 · 제출 · 탈퇴 · 예약 같은 버튼 글이 아님 · 글이 섞이거나 잘리지 않음)는 '볼까요' 카드 — 승인하면 엔진이 그 링크 하나. 아니면 아래 승인 카드
   // 본인확인 단계가 고른 그 길(ctx.identityPath)만 '인증' 낱말이 있어도 — 결제 · 가입 같은 버튼 모양이 아닐 때
-  const lookOnly = !dangerText(el) || (ctx.identityPath === elementKey(el) && !irreversibleButton(el) && !oddText(el));
+  // 위험한 낱말이 든 진짜 링크('주문 내역' · '신청 내역 조회' · '이용약관')도 '볼까요' 카드 — 링크는 화면을 여는 GET 뿐이고, 몰래 보내는 것은 누르기 그물이 붙잡는다.
+  // 돈 · 동의 · 탈퇴 · 서명 낱말이 든 링크와 글이 섞이거나 잘리거나 숨은 링크는 예전처럼 손님 손(승인 카드 hand)
+  const handLink = pressTexts(el).some((text) => LINK_HAND.test(foldPress(text)) || LINK_HAND.test(text.toLowerCase()));
+  const plainLink = ctx.observation.net?.guard === true && !handLink && !oddText(el) && !el.cut && !el.shadow && !el.pseudo && !mixedText(el);
+  const lookOnly = ((!dangerText(el) && !handLink) || plainLink) || (ctx.identityPath === elementKey(el) && !irreversibleButton(el) && !oddText(el));
   if (reason === "submit" && !marked && el.nav && !el.submit && !el.inForm && lookOnly) return ctx.approved === step ? { verdict: "allow" } : toVerdict(navAsk(el, step), "다른 화면을 여는 링크도 손님에게 먼저 물어요");
   if (reason && reason !== "login") return irreversibleVerdict(el, reason, ctx, "안전한 글이 아닌 버튼은 손님에게 먼저 물어요");
+  if (!reason && !isField(el) && ctx.approved !== step) {
+    // 그냥 누르는 길은 누르기 그물(드라이버가 그 누르기로 나가는 요청을 붙잡는다)이 설 때만 — 그물이 없으면 무엇이 나갈지 모르니 묻는다
+    if (ctx.observation.net?.guard !== true) return toVerdict(navAsk(el, step), "이 화면에서는 누른 뒤 무엇이 나가는지 붙잡을 수 없어서 먼저 물어요");
+    // 손님 값을 채운 화면의 '다음 · 계속' 같은 넘기기 글 — 넘기면 그 값이 다음 단계로 간다(<form> 없는 가입 화면). '자세히 보기' 같은 읽기 글은 그물이 값 실은 요청을 붙잡으니 그냥
+    if (pressTexts(el).some((text) => STEP_ON.test(text.trim())) && approvalPairs(ctx.observation.elements).length > 0) return toVerdict(navAsk(el, step), "손님 값을 채운 화면에서는 넘기기 전에 물어요");
+  }
   // 칸 · 안전한 글 · 읽기만 하는 글 — 단계 검사(checkAction)가 이어서 본다
   return { verdict: "allow" };
 }
+
+/** 링크여도 손님 손으로 — 돈 · 예약 · 본인확인 · 카드 · 동의 · 탈퇴 · 해지 · 삭제 · 서명 · 계약(글은 foldPress 로 접어서 — '결 제' · 'ｐａｙ' · 'Check out') */
+const LINK_HAND = /결제|납부|송금|이체|입금|출금|구매|후원|기부|충전|구독|정기|예약|인증|본인|실명|카드|계좌|탈퇴|해지|삭제|동의|대출|투자|청약|환불|서명|계약|pay|checkout|buy|purchase|donat|subscri|topup|recharge|transfer|wire|deposit|withdraw|delete|remove|agree|accept|consent|refund|loan|invest|sign|verif|identity|card|account|reserv|book/;
+
+/** 다음 단계로 넘기는 글 — '다음' · '계속' · '다음 단계' · 'Next' · 'Continue' */
+const STEP_ON = /^(다음|다음 ?단계|다음으로|계속|계속하기|넘어가기|next|continue)\s*[>›→]?$/i;
 
 function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
   const { observation, allowedTexts } = ctx;

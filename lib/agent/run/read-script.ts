@@ -35,7 +35,7 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
     const img = el.querySelector && el.querySelector("img[alt]");
     return clean(el.innerText || el.getAttribute("aria-label") || el.title || (img ? img.alt : "") || el.value);
   };
-  const SENSITIVE = /비밀|password|passwd|암호|카드|card|cvc|cvv|유효\s*기간|expir|계좌|account|인증|otp|one-time|code|보안\s*문자|주민|금액|amount|price|결제|송금|이체|pay/i;
+  const SENSITIVE = /비밀|password|passwd|암호|카드|card|cvc|cvv|유효\\s*기간|expir|계좌|account|인증|otp|one-time|code|보안\\s*문자|주민|금액|amount|price|결제|송금|이체|pay/i;
   const forms = new Map();
   const sensitiveForm = form => {
     if (!forms.has(form)) forms.set(form, [...form.elements].some(f => f.type === "password" || /^(cc-|one-time-code|current-password|new-password)/.test(f.autocomplete || "") || SENSITIVE.test([f.name, f.id, f.placeholder, f.getAttribute && f.getAttribute("aria-label"), f.autocomplete, f.labels && f.labels[0] ? f.labels[0].innerText : ""].join(" "))));
@@ -54,12 +54,16 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
     return "";
   };
   const out = [];
-  const nodes = new Set(document.querySelectorAll("a, button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=tab], [onclick]"));
+  const nodes = new Set(document.querySelectorAll("a, button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=tab], [role=checkbox], [role=switch], [role=radio], [aria-checked], [onclick]"));
   // 누를 수 있게 꾸민 것(손가락 커서) 가운데 가장 바깥 것도 넣는다 — 링크 · 버튼 꼬리표 없이 만든 사이트가 많다
   for (const el of document.body ? document.body.querySelectorAll("div, span, li, img, p, em, strong, label") : []) {
     if (getComputedStyle(el).cursor !== "pointer" || (el.parentElement && getComputedStyle(el.parentElement).cursor === "pointer")) continue;
-    if (!el.closest("a, button, [role=button], [role=link], [onclick]")) nodes.add(el);
+    if (!el.closest("a, button, [role=button], [role=link], [role=checkbox], [role=switch], [role=radio], [aria-checked], [onclick]")) nodes.add(el);
   }
+  // 닫힌 shadow DOM 을 품은 것(드라이버가 문서가 뜨기 전에 attachShadow 를 지켜본 것) — 안의 글을 읽을 수 없다
+  const CLOSED = window[Symbol.for("oneul.closedShadow")];
+  // CSS ::before · ::after 로 그린 글이 있는가(그 요소와 안쪽 12개까지)
+  const pseudoText = (el) => [el, ...[...el.querySelectorAll("*")].slice(0, 12)].some(n => ["::before", "::after"].some(p => { const c = getComputedStyle(n, p).content; return !!c && c !== "none" && c !== "normal" && /[\\p{L}\\p{N}]/u.test(c); }));
   let at = -1;
   for (const el of nodes) {
     at++;
@@ -82,13 +86,17 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
     if (covered && MODE !== "all") continue;
     const tag = el.tagName;
     const isSubmit = (tag === "BUTTON" && el.form && (el.type === "submit" || !el.getAttribute("type"))) || (tag === "INPUT" && (el.type === "submit" || el.type === "image"));
-    const kind = tag === "A" || el.getAttribute("role") === "link" ? "link" : tag === "SELECT" ? "select" : tag === "TEXTAREA" ? "textarea"
+    const role = el.getAttribute("role");
+    // role=checkbox · switch · radio · aria-checked 로 꾸민 체크 칸 — 체크 칸으로 읽는다(엔진이 스스로 켜지 않는다 · 동의 칸이면 동의 카드)
+    const fakeChoice = tag !== "INPUT" && (role === "checkbox" || role === "switch" || role === "radio" || el.hasAttribute("aria-checked"));
+    const kind = fakeChoice ? "input" : tag === "A" || role === "link" ? "link" : tag === "SELECT" ? "select" : tag === "TEXTAREA" ? "textarea"
       : tag === "INPUT" ? (["submit", "button", "image", "reset"].includes(el.type) ? "button" : "input") : tag === "BUTTON" || el.getAttribute("role") === "button" ? "button" : "other";
     const item = { label: labelOf(el), kind, rect: { x: Math.round(Math.max(r.left, 0)), y: Math.round(Math.max(r.top, 0)), w: Math.round(Math.min(r.right, vw) - Math.max(r.left, 0)), h: Math.round(Math.min(r.bottom, vh) - Math.max(r.top, 0)) } };
     if (tag === "INPUT") item.inputType = el.type;
+    if (fakeChoice) { item.inputType = role === "radio" ? "radio" : "checkbox"; item.role = role === "radio" ? "radio" : "checkbox"; item.checked = el.getAttribute("aria-checked") === "true"; }
     if (el.name) item.name = String(el.name).slice(0, 60);
     if (el.autocomplete) item.autocomplete = el.autocomplete;
-    if (kind === "input" || kind === "textarea" || kind === "select") item.value = el.type === "password" ? "" : String(el.value || "").slice(0, 200);
+    if ((kind === "input" && !fakeChoice) || kind === "textarea" || kind === "select") item.value = el.type === "password" ? "" : String(el.value || "").slice(0, 200);
     if (tag === "SELECT") item.options = [...el.options].map(o => clean(o.text)).filter(Boolean).slice(0, 40);
     if (isSubmit) item.submit = true;
     if (tag === "INPUT" && (el.type === "checkbox" || el.type === "radio")) item.checked = !!el.checked;
@@ -112,8 +120,9 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
       const img = el.querySelector && el.querySelector("img[alt]");
       // 열린 shadow DOM 을 품은 것 — 보이는 글이 innerText 에 없다. 그 안 글도 모으고, 엔진은 이런 것을 그냥 누르지 않는다(shadow)
       const hosts = [el, ...[...el.querySelectorAll("*")].slice(0, 200)].filter(n => n.shadowRoot);
-      if (hosts.length) item.shadow = true;
-      const raws = [el.innerText, el.getAttribute("aria-label"), el.title, el.value, el.alt, img ? img.alt : "", ...hosts.map(h => h.shadowRoot.textContent)].map(t => (t == null ? "" : String(t)).replace(/\s+/g, " ").trim()).filter(Boolean);
+      if (hosts.length || (CLOSED && (CLOSED.has(el) || [...el.querySelectorAll("*")].slice(0, 200).some(n => CLOSED.has(n))))) item.shadow = true;
+      if (pseudoText(el)) item.pseudo = true;
+      const raws = [el.innerText, el.getAttribute("aria-label"), el.title, el.value, el.alt, img ? img.alt : "", ...hosts.map(h => h.shadowRoot.textContent)].map(t => (t == null ? "" : String(t)).replace(/\\s+/g, " ").trim()).filter(Boolean);
       if (raws.some(t => t.length > 80)) item.cut = true;
       const texts = [...new Set(raws.map(t => t.slice(0, 80)))].filter(t => t !== item.label).slice(0, 6);
       if (texts.length) item.texts = texts;
@@ -130,7 +139,9 @@ export const READ_SCRIPT = (mode: "visible" | "all" | { act: "reveal" | "focus";
   // 두뇌가 보는 글은 앞 6000자 — 돈 · 위험한 낱말 검사(guard.ts screenSafe)는 그 뒤(rest, 20만 자까지)도 본다. 그보다 길면 restCut — 엔진은 누르지 않는다
   const all = (document.body ? document.body.innerText : "").replace(/[ \\t]+/g, " ");
   const heads = [document.title, ...[...document.querySelectorAll("h1, h2")].slice(0, 6).map(h => h.innerText)].map(clean).filter(Boolean);
-  const read = { text: all.slice(0, ${TEXT_CAP}), elements: out.slice(0, 400), heads };
+  // 서명 패드 — 넓은 그림판(canvas) 또는 이름 · 꼬리표에 sign · 서명이 든 것. 전자 서명은 손님만(guard.ts customerOnly)
+  const pad = [...document.querySelectorAll("canvas")].some(c => { const r = c.getBoundingClientRect(); return r.width >= 120 && r.height >= 50; }) || [...document.querySelectorAll("[id], [class], [name]")].slice(0, 3000).some(el => /sign(ature)?[-_ ]?pad|signature|서명/i.test(String(el.id || "") + " " + String(el.getAttribute("class") || "") + " " + String(el.getAttribute("name") || "")));
+  const read = { text: all.slice(0, ${TEXT_CAP}), elements: out.slice(0, 400), heads, pad };
   if (all.length > ${TEXT_CAP}) { read.rest = all.slice(${TEXT_CAP}, ${SCAN_CAP}); if (all.length > ${SCAN_CAP}) read.restCut = true; }
   return read;
 })()`;
@@ -165,7 +176,8 @@ export const FORM_PRINT_SCRIPT = (salt: string) => `(() => {
       const tag = str(el.tagName).toUpperCase(), type = str(el.type).toLowerCase();
       if (el.shadowRoot) roots.push(el.shadowRoot);
       if (tag === "FORM") { eat("\\u0003form\\u0002" + str(el.action) + "\\u0002" + attr(el, "action") + "\\u0002" + attr(el, "method")); continue; }
-      if (tag === "BUTTON" || (tag === "INPUT" && ["submit", "button", "image", "reset"].includes(type))) { eat("\\u0003act\\u0002" + attr(el, "formaction") + "\\u0002" + attr(el, "formmethod")); continue; }
+      // 버튼이 어느 신청서에 붙었는가(form= 속성 · 풀린 신청서의 차례) — 승인 뒤 버튼을 다른 신청서로 옮기면 지문이 달라진다
+      if (tag === "BUTTON" || (tag === "INPUT" && ["submit", "button", "image", "reset"].includes(type))) { eat("\\u0003act\\u0002" + attr(el, "formaction") + "\\u0002" + attr(el, "formmethod") + "\\u0002" + attr(el, "form") + "\\u0002" + attr(el, "formenctype") + "\\u0002" + (el.form ? Array.prototype.indexOf.call(document.forms, el.form) : -1)); continue; }
       if (tag === "INPUT") {
         // 숨은 위조 방지 표(csrf · token)는 값만 지문에 넣고 칸 수에는 세지 않는다 — 값이 바뀌면 지문이 달라진다(승인 뒤 바뀜 = 누르지 않음)
         if (type === "hidden" && TOKEN.test(str(el.name))) { eat("\\u0005token\\u0002" + str(el.name) + "\\u0002" + str(el.value)); continue; }
@@ -179,4 +191,21 @@ export const FORM_PRINT_SCRIPT = (salt: string) => `(() => {
     }
   }
   return "p2:" + filled + ":" + total + ":" + a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+})()`;
+
+/*
+ * 그 자리 버튼이 보낼 제출의 모양 — 신청서(button.form · form= 속성까지 풀린 것) · 가는 곳(formaction 우선) · 방법 · 인코딩 · 모든 칸 이름–값(숨은 칸 · 위조 방지 표 포함, new FormData(form, button)).
+ * 승인 카드를 열 때와 누르기 직전에 같아야 하고, 드라이버의 누르기 그물은 이것과 똑같은 요청 하나만 내보낸다(scripts/agent-runner/local-chrome-driver.ts).
+ * 버튼이 아니거나 신청서에 붙지 않았으면 null — 그러면 엔진은 누르지 않는다(손님이).
+ */
+export const SUBMIT_SPEC_SCRIPT = (x: number, y: number) => `(() => {
+  const hit = document.elementFromPoint(${Number(x)}, ${Number(y)});
+  const btn = hit && hit.closest ? hit.closest("button, input[type=submit], input[type=image]") : null;
+  if (!btn || !btn.form || (btn.tagName === "BUTTON" && btn.type !== "submit")) return null;
+  const form = btn.form;
+  let data;
+  try { data = new FormData(form, btn); } catch (e) { data = new FormData(form); if (btn.name) data.append(btn.name, btn.value); }
+  const entries = [];
+  for (const [k, v] of data) entries.push([String(k), typeof v === "string" ? v.replace(/\\r\\n?/g, "\\n") : "file:" + v.name]);
+  return { method: String(btn.getAttribute("formmethod") || form.getAttribute("method") || "get").toLowerCase(), action: String(btn.hasAttribute("formaction") ? btn.formAction : form.action), enctype: String(btn.hasAttribute("formenctype") ? btn.formEnctype : form.enctype || ""), form: Array.prototype.indexOf.call(document.forms, form), entries };
 })()`;

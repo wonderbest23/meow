@@ -205,7 +205,7 @@ async function main() {
     // 화면 읽기 글은 하나 — 서버 브라우저 드라이버와 기기 화면 스크립트가 같은 글을 쓴다
     assert.ok(PAGE_AGENT_SOURCE.includes(READ_SCRIPT("visible")), "기기 화면 스크립트가 서버 브라우저와 같은 화면 읽기 글을 품는다");
     const chrome = uncomment(read("./agent-runner/local-chrome-driver.ts"));
-    assert.match(chrome, /import \{ (FORM_PRINT_SCRIPT, )?READ_SCRIPT(, SCAN_CAP)? \} from "\.\.\/\.\.\/lib\/agent\/run\/read-script";/, "서버 브라우저도 같은 읽기 글을 가져온다");
+    assert.match(chrome, /import \{ (FORM_PRINT_SCRIPT, )?READ_SCRIPT(, SCAN_CAP)?(, SUBMIT_SPEC_SCRIPT)? \} from "\.\.\/\.\.\/lib\/agent\/run\/read-script";/, "서버 브라우저도 같은 읽기 글을 가져온다");
     assert.doesNotMatch(chrome, /const READ_SCRIPT\s*=/, "서버 브라우저 드라이버에 읽기 글 사본이 없다");
     // 엔진이 하는 걸음(runner.execute) → 기기 걸음 이름. 새 행동 종류가 없다
     const runner = uncomment(read("../lib/agent/run/runner.ts"));
@@ -216,7 +216,11 @@ async function main() {
     for (const method of ["open", "goto", "screenshot", "click", "type", "key", "scroll", "select", "url", "title", "read", "human", "exportSession", "restoreSession", "close"]) assert.equal(typeof (DeviceBrowserDriver.prototype as unknown as Record<string, unknown>)[method], "function", `기기 드라이버에 ${method}`);
     // 기기가 보낸 화면은 서버 브라우저의 ScreenRead 모양으로만 들어온다(모르는 칸 · 긴 글은 버린다)
     const cleaned = cleanDeviceRead({ url: "https://apply.test/", title: "t", text: "가".repeat(9000), elements: [{ label: "x".repeat(300), kind: "weird", rect: { x: -5, y: 3.4, w: 10, h: 10 }, extra: "버림", value: "v" }], focused: 7, cookies: "버림" });
-    assert.deepEqual(Object.keys(cleaned).sort(), ["elements", "focused", "text", "title", "url"]);
+    assert.deepEqual(Object.keys(cleaned).sort(), ["elements", "focused", "held", "net", "text", "title", "url"]);
+    // 누르기 그물을 알리지 않는 예전 앱 · 이상한 값 — 그물 없음(그냥 누르는 길 없이 묻는다) · 붙잡은 수 0
+    assert.deepEqual(cleaned.net, { guard: false }); assert.equal(cleaned.held, 0);
+    assert.deepEqual(cleanDeviceRead({ url: "https://apply.test/", title: "", text: "", elements: [], focused: null, net: { guard: "true", held: -3 } }).net, { guard: false });
+    assert.equal(cleanDeviceRead({ url: "https://apply.test/", title: "", text: "", elements: [], focused: null, net: { guard: true, held: 2 } }).held, 2);
     assert.equal(cleaned.text.length, 8000); assert.equal(cleaned.elements[0].label.length, 80); assert.equal(cleaned.elements[0].kind, "other"); assert.equal(cleaned.elements[0].value, undefined, "누르는 것의 값은 받지 않는다"); assert.equal(cleaned.focused, null);
     assert.deepEqual(cleaned.elements[0].rect, { x: 0, y: 3, w: 10, h: 10 });
     assert.equal(cleanDeviceRead({ url: "javascript:alert(1)" }).url, "", "주소는 http(s) · about:blank 만");
@@ -451,7 +455,14 @@ async function main() {
 
   // ── 6) 숨기지 않음 — 화면 스크립트 · 앱 부품 ────────────────────────────
   {
-    const code = PAGE_AGENT_SOURCE.replace(JSON.stringify(SECRET_WORDS.source), "\"\"");
+    const whole = PAGE_AGENT_SOURCE.replace(JSON.stringify(SECRET_WORDS.source), "\"\"");
+    // 누르기 그물(NET_HOOK)은 페이지가 스스로 보내려는 것을 붙잡기만 한다 — 그 밖의 글에는 보내기 낱말이 아예 없고,
+    // 그물 안에서는 새 요청 · 주소 · 소켓을 만들지 않고 원래 함수는 페이지가 준 그대로(apply(…, arguments))만 부른다(5차 대조 H2)
+    const hookStart = whole.indexOf("var NET_HOOK = function () {"), hookEnd = whole.indexOf("var netArm = function () {");
+    assert.ok(hookStart > 0 && hookEnd > hookStart, "그물 글을 찾았다");
+    const hook = whole.slice(hookStart, hookEnd), code = whole.slice(0, hookStart) + whole.slice(hookEnd);
+    assert.doesNotMatch(hook, /new XMLHttpRequest|WebSocket|https?:|fetch\(\s*["'`]|\.open\(\s*["'`]|sendBeacon\(\s*["'`]/, "그물은 새 요청을 만들지 않는다");
+    for (const call of hook.match(/\b(of|xo|xs|sb|fs)\.(apply|call)\([^)]*\)/g) ?? []) assert.match(call, /\.apply\((this|navigator), arguments\)$/, `원래 함수는 페이지가 준 그대로만 — ${call}`);
     for (const [pattern, why] of [[/document\.cookie/, "쿠키 읽기"], [/localStorage|sessionStorage|indexedDB/, "저장소 읽기"], [/navigator\.(webdriver|userAgent|plugins|languages)/, "브라우저 정보 건드리기"], [/defineProperty\s*\(\s*navigator/, "자동화 표시 숨기기"], [/Math\.random/, "사람 흉내(무작위)"], [/captcha|recaptcha|hcaptcha/i, "보안문자 풀기"], [/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/, "화면 밖으로 보내기"]] as const) {
       assert.doesNotMatch(code, pattern, `화면 스크립트에 ${why}가 없다`);
     }

@@ -49,7 +49,7 @@ async function main() {
   });
 
   const shop = "https://smartstore.naver.com/shop";
-  const page = (elements: Array<{ label: string; kind: "button" | "link"; submit?: boolean; nav?: boolean }>) => ({ url: shop, title: "", text: "가게", elements: elements.map((el, index) => ({ ...el, rect: { x: 0, y: index * 50, w: 100, h: 40 } })), focused: null });
+  const page = (elements: Array<{ label: string; kind: "button" | "link"; submit?: boolean; nav?: boolean }>) => ({ url: shop, title: "", text: "가게", elements: elements.map((el, index) => ({ ...el, rect: { x: 0, y: index * 50, w: 100, h: 40 } })), focused: null, net: { guard: true } });
   const base = (obs: ReturnType<typeof page>) => ({ observation: obs, allow: ["naver.com"], allowedTexts: [], typing: "free" as const });
   const link = page([{ label: "자세히 보기", kind: "link", nav: true }]);
   const click = { kind: "click" as const, x: 10, y: 10 };

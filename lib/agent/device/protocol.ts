@@ -73,7 +73,7 @@ export function cleanDeviceUrl(value: unknown): string {
 }
 
 /** 기기가 읽어 보낸 화면 — 서버 브라우저의 ScreenRead 와 같은 모양으로 다듬는다. 비밀 칸의 값은 여기서 한 번 더 지운다(guard.sensitiveField) */
-export function cleanDeviceRead(raw: unknown): ScreenRead & { url: string; title: string } {
+export function cleanDeviceRead(raw: unknown): ScreenRead & { url: string; title: string; held: number } {
   const input = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   const list = Array.isArray(input.elements) ? input.elements.slice(0, DEVICE_LIMITS.elements) : [];
   const elements: ScreenElement[] = [];
@@ -93,7 +93,8 @@ export function cleanDeviceRead(raw: unknown): ScreenRead & { url: string; title
     if (typeof el.checked === "boolean") out.checked = el.checked;
     // 누르기 관문(guard.ts)이 보는 표시 — 서버 브라우저의 화면 읽기와 같은 모양(없으면 더 조심스럽게 본다)
     if (Array.isArray(el.texts)) { const texts = el.texts.slice(0, 6).map((text) => str(text, DEVICE_LIMITS.label)).filter(Boolean); if (texts.length) out.texts = texts; }
-    for (const flag of ["cut", "nav", "tab", "inForm", "shadow", "control"] as const) if (el[flag] === true) out[flag] = true;
+    for (const flag of ["cut", "nav", "tab", "inForm", "shadow", "control", "pseudo"] as const) if (el[flag] === true) out[flag] = true;
+    if (el.role === "checkbox" || el.role === "radio") out.role = el.role;
     if (typeof el.formAt === "string") out.formAt = str(el.formAt, 120);
     if (typeof el.formHead === "string" && el.formHead) out.formHead = str(el.formHead, DEVICE_LIMITS.label);
     if (typeof el.formFields === "number") out.formFields = int(el.formFields, 0, 1000);
@@ -104,7 +105,9 @@ export function cleanDeviceRead(raw: unknown): ScreenRead & { url: string; title
   const focused = typeof input.focused === "number" && Number.isInteger(input.focused) && input.focused >= 0 && input.focused < elements.length ? input.focused : null;
   const heads = Array.isArray(input.heads) ? input.heads.slice(0, DEVICE_LIMITS.heads).map((text) => str(text, DEVICE_LIMITS.label)).filter(Boolean) : undefined;
   const scan = typeof input.scan === "string" ? input.scan : undefined;
-  return { url: cleanDeviceUrl(input.url), title: str(input.title, DEVICE_LIMITS.title), text: str(input.text, DEVICE_LIMITS.text), elements, focused, ...(heads ? { heads } : {}), ...(scan !== undefined ? { scan: scan.slice(0, DEVICE_LIMITS.scan) } : {}), ...(input.scanCut === true || (scan?.length ?? 0) > DEVICE_LIMITS.scan ? { scanCut: true } : {}) };
+  // 누르기 그물이 페이지 세계에 섰는가 · 붙잡은 수(page-agent.ts) — 기기는 믿지 않는다: guard 는 true 일 때만
+  const net = input.net && typeof input.net === "object" ? input.net as Record<string, unknown> : {};
+  return { net: { guard: net.guard === true }, held: int(net.held, 0, 10_000), ...(input.pad === true ? { pad: true } : {}), url: cleanDeviceUrl(input.url), title: str(input.title, DEVICE_LIMITS.title), text: str(input.text, DEVICE_LIMITS.text), elements, focused, ...(heads ? { heads } : {}), ...(scan !== undefined ? { scan: scan.slice(0, DEVICE_LIMITS.scan) } : {}), ...(input.scanCut === true || (scan?.length ?? 0) > DEVICE_LIMITS.scan ? { scanCut: true } : {}) };
 }
 
 /** 서버 → 기기 걸음의 인자 — 작업 서버가 만들지만 기기 쪽(lib/agent/device/bridge.ts)도 받기 전에 같은 표로 다시 본다 */

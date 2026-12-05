@@ -198,6 +198,10 @@ async function main() {
 
     // 4-3 — 로그인 · 화면 넘겨받기는 서버 브라우저 카드(명세 10 §4-3 — scripts/talk-cards.test.ts): 썸네일 · 경과 시간 · 검정 [열기]. 펼친 안내 단계 · 창은 [열기] 전에는 없다
     await say(`${SHOP} 에서 주문 내역 확인해 줘`);
+    // '주문 내역'은 '주문' 낱말이 든 진짜 링크 — 그냥 누르지 않고 '볼까요' 카드([누르기]) 먼저. 승인하면 엔진이 그 링크를 열고 로그인 화면에서 서버 브라우저 카드가 온다
+    await request("approve");
+    assert.equal(await lastYes(), "누르기", "위험 낱말 링크는 '볼까요' 카드");
+    await page.evaluate(() => { const all = document.querySelectorAll<HTMLElement>("[data-agent-approval] [data-agent-answer=approve]"); all[all.length - 1].click(); });
     await until("서버 브라우저 카드", () => page.$("[data-agent-run-card]:not([hidden]) [data-agent-browser]"), 90_000);
     await sleep(2200);
     const browserLook = await page.evaluate(() => {

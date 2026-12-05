@@ -1,4 +1,4 @@
-import type { BrowserDriver, HumanInput, ScreenRead } from "../run/types";
+import type { BrowserDriver, HumanInput, NetSeen, ScreenRead } from "../run/types";
 import { cleanDeviceRead, cleanDeviceUrl, DEVICE_LIMITS, DEVICE_MUTATING, parseDeviceMessage, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
 
 /*
@@ -143,9 +143,13 @@ export class DeviceBrowserDriver implements BrowserDriver {
   async url() { return (await this.where()).url; }
   async title() { return (await this.where()).title; }
   async read(): Promise<ScreenRead> {
-    const { text, elements, focused, heads, scan, scanCut } = cleanDeviceRead(await this.call("read"));
-    return { text, elements, focused, ...(heads ? { heads } : {}), ...(scan !== undefined ? { scan } : {}), ...(scanCut ? { scanCut } : {}) };
+    const { text, elements, focused, heads, scan, scanCut, pad, net } = cleanDeviceRead(await this.call("read"));
+    return { text, elements, focused, ...(heads ? { heads } : {}), ...(scan !== undefined ? { scan } : {}), ...(scanCut ? { scanCut } : {}), ...(pad ? { pad } : {}), ...(net ? { net } : {}) };
   }
+  /** 누르기 그물은 화면 스크립트가 걸음(click · key · select · type)마다 스스로 건다 — 여기서는 아무것도 보내지 않는다 */
+  async guardNet(): Promise<void> {}
+  /** 그물이 붙잡은 수 — 화면을 한 번 읽어 본다 */
+  async netSeen(): Promise<NetSeen> { const { held } = cleanDeviceRead(await this.call("read")); return { held, allowed: 0 }; }
   /** 손님은 기기 화면을 직접 만진다 — 넘겨받기 입력 통로를 쓰지 않는다 */
   async human(input: HumanInput): Promise<void> { void input; }
   /** 로그인 상태는 손님 휴대폰에 남는다 — 금고로 가져오지 않는다 */

@@ -63,7 +63,7 @@ export class FakeWeb implements BrowserDriver {
   async read(): Promise<ScreenRead> {
     const elements = this.elements(), text = this.page().text ?? "";
     this.reads.push({ url: this.at, text });
-    return { text, elements, focused: this.focused ? elements.findIndex((el) => el.label === this.focused) : null };
+    return { text, elements, focused: this.focused ? elements.findIndex((el) => el.label === this.focused) : null, net: { guard: true } }; // 가짜 화면은 아무것도 사이트로 보내지 않는다 — 누르기 그물이 선 것과 같다
   }
   async human(input: HumanInput) {
     if (input.type === "tap") this.press("human", input.x, input.y);
