@@ -5,6 +5,7 @@ import { Mic } from "lucide-react";
 import { ensureMicrophone } from "../../../lib/native-device";
 import { browserDictation, DICTATION_LINES, dictationDraft, fakeDictation, MIC_OFF_ALERT, pickDictation, recognitionOf, vendorDictation, type DictationEngine, type DictationSession } from "../../../lib/voice/dictation";
 import styles from "./talk.module.css";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /*
  * 입력창 🎤 받아쓰기 — 참고 앱 실측 자리 · 크기(lib/talk/measured-voice.json: 누르는 자리 44×48 · 선 마이크 24 · 원 왼쪽 5, 명세 10 §3-10 [+] 글 🎤 ●).
@@ -43,6 +44,8 @@ export function TalkMic({ draft, onDraft, onError }: { draft: string; onDraft(te
     void talkCallFeatures().then((features) => { if (alive && features.voice) setEngine(engineFor(features)); });
     return () => { alive = false; session.current?.cancel(); };
   }, []);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(listening, () => { session.current?.cancel(); onDraft(base.current); });
   useEffect(() => {
     if (!listening) return;
     const escape = (event: KeyboardEvent) => { if (event.key !== "Escape") return; session.current?.cancel(); onDraft(base.current); };

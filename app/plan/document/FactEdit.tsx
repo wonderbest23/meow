@@ -26,6 +26,7 @@ import intake from "../chat/intake.module.css";
 import styles from "./DocumentWorkspace.module.css";
 import { AppButton } from "../../../components/app-button";
 import { FieldGroup, FieldHelp, FieldLabel } from "../../../components/app-field";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 const HEADERS = { "x-business-intake": "2" };
 
@@ -248,6 +249,8 @@ export function FactPopover({ edit, questionId, anchor, onClose, onSaved }: { ed
     if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true });
     return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, [opener]);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(true, onClose);
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     addEventListener("keydown", close);
