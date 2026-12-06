@@ -150,10 +150,10 @@ async function main() {
     const round = block(handover, ".round");
     assert.equal(prop(round, "height"), `${size}px`, "위 원 크기 = 실측 표");
     // 375 · 412 폭 — 판 상자와 세 원 상자가 하나도 겹치지 않는다(가리는 양 0)
-    const right = Number(prop(block(handover, ".menu"), "right")!.replace("px", "")), width = Number(prop(block(handover, ".menu"), "width")!.replace("px", ""));
+    const menuRight = Number(prop(block(handover, ".menu"), "right")!.replace("px", "")), menuWidth = Number(prop(block(handover, ".menu"), "width")!.replace("px", ""));
     const between = Number(prop(block(handover, ".topRight"), "gap")!.replace("px", ""));
     for (const W of [375, 412]) {
-      const panelBox = { left: W - right - width, right: W - right, top: Number(circleTop![1]) + size + gap };
+      const panelBox: { left: number; right: number; top: number } = { left: W - menuRight - menuWidth, right: W - menuRight, top: Number(circleTop![1]) + size + gap };
       const circles = [{ left: side, right: side + size }, { left: W - side - size - between - size, right: W - side - size - between }, { left: W - side - size, right: W - side }];
       for (const circle of circles) {
         const across = panelBox.left < circle.right && circle.left < panelBox.right;
