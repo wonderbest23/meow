@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { APPS_HREF } from "../../../lib/connect/apps";
-import { MY_LABEL } from "../../../lib/talk/entry";
 import { ACCOUNT_CARD, CONTROL_SCREENS, isAction, isControl, isSoon, MY_MENU_GROUPS, type MenuRow } from "../../../lib/prefs/settings-menu";
 import { AiConsentValue } from "../../../components/ai-consent/AiConsentSetting";
 import { t, type Locale } from "../../../lib/i18n";
@@ -14,6 +13,7 @@ import { MenuIcon } from "./MenuIcon";
 import { SoonRow } from "./SoonRow";
 import { AppOnlyRow } from "./AppOnlyRow";
 import styles from "./my.module.css";
+import { MY_FRAME, MyHead } from "./MyHead";
 
 /*
  * 내 설정 화면 — 참고 앱 실측 구조(저장소 밖 명세 10 의 2-7 · 원본 캡처). 순서 · 묶음 · 줄은 lib/prefs/settings-menu.ts 의 표.
@@ -28,7 +28,6 @@ import styles from "./my.module.css";
  * 규칙 시험: scripts/settings-menu.test.ts · scripts/prefs-autonomy.test.ts · scripts/ui-rules.mjs('내 설정' — 실측 치수를 getComputedStyle 로)
  */
 /** 화면 제목 = 아래 탭 줄 다섯째 칸 · 서랍 줄 이름(lib/talk/entry.ts 한 곳) */
-export const MY_TITLE = MY_LABEL;
 
 export type MyConnection = { id: string; name: string };
 
@@ -58,13 +57,13 @@ function MenuRows({ rows, locale, extra }: { rows: ReadonlyArray<MenuRow>; local
   </div>;
 }
 
-export default function My({ usage, connections, email, operatorRows = [], locale = "ko", localeRow }: { usage: { percent: number | null; headline: string; detail: string }; connections: ReadonlyArray<MyConnection> | null; email: string | null; /** 운영자 + 새 스위치일 때만 개인정보 · 보안 묶음 끝에 붙는 줄(연결 권한 · 공유 · 금고 사용 기록 · 계정 보호) */ operatorRows?: ReadonlyArray<MenuRow>; /** 화면 언어(lib/i18n/server.ts requestLocale) — 스위치가 꺼져 있으면 언제나 ko */ locale?: Locale; /** 언어 줄(운영자 + I18N_ENABLED=1 일 때만) — 앱 사용 묶음 끝 */ localeRow?: ReactNode }) {
+export default function My({ usage, connections, email, operatorRows = [], locale = "ko", localeRow, servedAt }: { usage: { percent: number | null; headline: string; detail: string }; connections: ReadonlyArray<MyConnection> | null; email: string | null; /** 운영자 + 새 스위치일 때만 개인정보 · 보안 묶음 끝에 붙는 줄(연결 권한 · 공유 · 금고 사용 기록 · 계정 보호) */ operatorRows?: ReadonlyArray<MenuRow>; /** 화면 언어(lib/i18n/server.ts requestLocale) — 스위치가 꺼져 있으면 언제나 ko */ locale?: Locale; /** 언어 줄(운영자 + I18N_ENABLED=1 일 때만) — 앱 사용 묶음 끝 */ localeRow?: ReactNode; /** 서버가 그린 때 — 미리 받은 화면이 오래됐으면 보인 뒤 새로 받는다(사용량 · 연결 이름) */ servedAt?: number }) {
   const connected = connections?.length ?? null;
   const title = t(locale, "my.title");
-  return <TalkSideScreen title={title} current="my" tone="gray">
+  return <TalkSideScreen title={title} {...MY_FRAME} servedAt={servedAt}>
     <LocaleProvider locale={locale}>
     <div className={styles.screen} data-my-screen="" lang={locale}>
-      <h1 className={styles.bigTitle}>{title}</h1>
+      <MyHead title={title} />
 
       <section className={`${styles.card} ${styles.usage}`} aria-labelledby="my-usage" data-my-section="usage">
         <div className={styles.usageHead}>

@@ -8,7 +8,8 @@ import { requestLocale } from "../../../lib/i18n/server";
 import { usageSummaryIn } from "../../../lib/i18n/settings";
 import { readTalkUsage } from "../../../lib/prefs/usage-server";
 import { talkPageGate } from "../../../lib/talk/server";
-import My, { MY_TITLE } from "./My";
+import My from "./My";
+import { MY_TITLE } from "./MyHead";
 import type { MenuRow } from "../../../lib/prefs/settings-menu";
 import { connectionSettingsEnabled } from "../../../lib/agent/connection-settings";
 import { vaultActivityEnabled } from "../../../lib/agent/vault-activity-view";
@@ -43,7 +44,7 @@ export default async function MyPage() {
   // 화면 언어 — 운영자 + I18N_ENABLED=1 일 때만 고른 언어 → 브라우저 언어 → 한국어(lib/i18n/server.ts). 꺼져 있으면 한국어 · 언어 줄 없음 · 남은 고른 언어는 지운다
   const { locale, enabled, setting } = await requestLocale({ operator: gate.sees });
   return <>
-    <My usage={usageSummaryIn(locale, usage, new Date())} connections={connections} email={identity.email} operatorRows={operatorRows} locale={locale} localeRow={enabled ? <LocalePicker locale={locale} setting={setting} /> : undefined} />
+    <My usage={usageSummaryIn(locale, usage, new Date())} connections={connections} email={identity.email} operatorRows={operatorRows} locale={locale} localeRow={enabled ? <LocalePicker locale={locale} setting={setting} /> : undefined} servedAt={Date.now()} />
     {!enabled && setting !== null && <LocaleCookieClear />}
   </>;
 }

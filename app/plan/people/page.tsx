@@ -5,7 +5,8 @@ import { friendsPageOn } from "../../../lib/people/friends-server";
 import { peopleIdeasFor } from "../../../lib/people/ideas";
 import { staffMapPageOn } from "../../../lib/staff-map/server";
 import { talkPageGate } from "../../../lib/talk/server";
-import People, { PEOPLE_TITLE } from "./People";
+import People from "./People";
+import { PEOPLE_TITLE } from "./PeopleHead";
 
 export const metadata: Metadata = { title: "사람 | 오늘창업" };
 export const dynamic = "force-dynamic";
