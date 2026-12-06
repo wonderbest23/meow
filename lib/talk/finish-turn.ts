@@ -1,5 +1,6 @@
 import type { ServerTalk } from "./history-sync";
 import type { TalkMessage } from "./protocol";
+import type { TalkQueued } from "./work-line-keep";
 
 /*
  * 서버가 끝까지 — 앱 쪽 끊김(강제 종료 · 비행기 모드)은 '중단'이 아니다(명세 10 §12-5 [실측]).
@@ -43,13 +44,21 @@ export type RecoverInput = {
  * 연결이 안 되거나 아직 없거나 만드는 중이면 다시 붙기 간격으로 다시 묻는다. 포기 시각까지 못 받으면 null.
  */
 export async function recoverTalkAnswer(input: RecoverInput): Promise<TalkMessage | null> {
+  return (await recoverTalkTurn(input))?.answer ?? null;
+}
+
+/**
+ * 끊긴 차례를 서버 기록에서 — 답과 함께, 그 차례에서 줄 선 부탁(손님 말 줄의 queued)도 받는다.
+ * 끊겨서 화면이 queued 흐름을 못 받았어도 서버가 끝까지 한 차례의 줄이 사라지지 않게(lib/talk/work-line-keep.ts). 서버는 줄을 답을 끝내기 전에 적는다
+ */
+export async function recoverTalkTurn(input: RecoverInput & { saidId?: string }): Promise<{ answer: TalkMessage; queued: TalkQueued[] } | null> {
   const until = input.now() + (input.giveUpMs ?? TALK_FINISH_GIVE_UP_MS);
   for (let tries = 0; input.now() < until; tries++) {
     await input.sleep(Math.min(TALK_RECONNECT_STEPS_MS[Math.min(tries, TALK_RECONNECT_STEPS_MS.length - 1)], Math.max(0, until - input.now())));
     const got = await input.read().catch((): ServerTalk => ({ enabled: false }));
     if (!got.enabled) continue;
     const answer = got.messages.find((message) => message.id === input.answerId);
-    if (answer && !(got.sending ?? []).includes(input.answerId)) return answer;
+    if (answer && !(got.sending ?? []).includes(input.answerId)) return { answer, queued: (input.saidId && got.messages.find((message) => message.id === input.saidId)?.queued) || [] };
   }
   return null;
 }
