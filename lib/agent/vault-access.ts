@@ -3,6 +3,7 @@ import { runnerConfig } from "./remote/config";
 import type { AgentIdentity } from "./remote/service";
 import { ownerAlias } from "./remote/token";
 import { DAY_MS, delegationState, grantDays, renewIntervalMs, type DelegationState } from "./vault-phone/rules";
+import { agentAccess } from "./remote/access";
 
 /*
  * 서버 금고(웹 손님 — 작업 서버 열쇠 AGENT_VAULT_KEY 로 잠근 줄)의 접근 허락. 시험: scripts/vault-access.test.ts
@@ -116,7 +117,7 @@ async function open(identity: AgentIdentity | null, deps: AccessDeps) {
   const config = runnerConfig(env);
   if (!vaultAccessEnabled(env) || !config) return NOT_FOUND;
   if (!identity) return fail(401, "ACCOUNT_LOGIN_REQUIRED", "로그인이 필요해요.");
-  if (!deps.isOperator(identity.email)) return NOT_FOUND;
+  if (!agentAccess(identity.email, deps, "operator")) return NOT_FOUND;
   if (!deps.store) return TROUBLE;
   return { userId: identity.userId, owner: await ownerAlias(config.key, identity.userId), store: deps.store };
 }

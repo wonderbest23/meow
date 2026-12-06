@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
-import { agentDeps } from "../agent/remote/server";
 import { connectKeyRingFromEnv } from "../connect/config";
+import { seesOperatorFeaturesByEmail } from "../landing/editor-preview";
 import { completeJson, type LLMConfig } from "../llm/complete";
 import { anthropicConfigFrom } from "../llm/config";
 import { withUsageContext } from "../llm/usage-context";
@@ -41,7 +41,7 @@ export async function staffGoogleReady(): Promise<boolean> {
 
 export const staffMapDeps: StaffMapDeps = {
   get env() { return process.env as Record<string, string | undefined>; },
-  isOperator: (email) => agentDeps.isOperator(email),
+  isOperator: seesOperatorFeaturesByEmail,
   synthetic: () => syntheticPreviewEnabled(),
   previewCookie: staffMapPreviewCookie,
   keyRing,

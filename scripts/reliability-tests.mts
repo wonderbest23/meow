@@ -43,6 +43,7 @@ suites.push("synthetic-preview");
 suites.push("business-design");
 suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
 suites.push("agent-open-switch", "agent-guest-nosave", "agent-live-isolation"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시) · 예약 실행은 따로 둔 문 · 시작 못 한 일은 하루 횟수에 안 셈 · 실시간 통로는 자기 작업 것만
+suites.push("open-all-signed-in"); // 모두에게 열기 — 운영자에게만 보이던 문을 로그인한 모든 계정에게 한 스위치로 · 돈 · 한도 · 관리는 운영자만 · 문 목록 한 표(lib/access/feature-gates.ts) · 꺼지면 무변화(2026-12-06 사장님 "그냥 다 열어")
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
 suites.push("consult-reply", "homepage-design-carry");
@@ -218,6 +219,8 @@ Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE
 suites.push("agent-operator-daily-limit"); // 맡긴 일 하루 시작 상한 — 손님 10 그대로 · 운영자는 따로(AGENT_OPERATOR_DAILY_RUN_LIMIT 기본 60) · 운영자 판정은 서버 쪽 운영자 문에서만(2026-12-06 밤새 시험으로 사장님 계정이 막힘)
 suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
 suites.push("agent-request-shape", "agent-fail-kinds", "agent-irreversible-table"); // 조작 엔진 실물 시험의 구멍 셋(2026-12-06) — AI 요청 모양(오류 결과에는 글만) · 실패 까닭 한 표(없는 주소 · 내부 주소 · 사이트 막음 · AI 오류) · 되돌리기 어려운 상태 변경 한 표(담기 포함 · 읽기 링크 빼고)
+suites.push("where-to-run"); // 맡긴 일을 어디서 돌릴지 표 하나(lib/agent/where.ts) — 모든 칸에 답 · 앱 안 + 기기 문 열림 + 지금 보는 일은 휴대폰 안 먼저 · 예약 · 앱 밖 · 문 닫힘은 서버 · 문이 닫혀 있으면 예전과 한 글자도 같음 · 끊기면 멈춤 한 줄(2026-12-06 사장님: 휴대폰 먼저)
+suites.push("wait-wake-table", "wait-wake-limits", "wait-wake-off"); // 기다렸다 깨어나 잇기 한 표(조건 감시 · 다른 사람 답) — 종류 × 결과 갈래 모든 칸 · 하루 한도 우회 없음 · 깨어나도 승인 카드 길 · 문 꺼짐 = 지금 그대로(TALK_WAIT_ENABLED, 기본 꺼짐)
 suites.push("request-gate"); // 서버 크롬 문서 문지기(2026-12-06 운영: 넘겨받은 화면의 네이버 로그인이 ERR_BLOCKED_BY_CLIENT) — 공개 사이트 http 이동은 https 로 올림(307) · 내부 · 자기 주소 차단 그대로 · 이름 풀이 실패는 30초만 · 막으면 기록 한 줄 + 일의 기록 한 줄 · 다른 도메인 로그인 왕복이 끊기지 않음
 suites.push("login-branches", "dead-ends"); // 로그인이 틀리면 같은 금고 카드를 까닭 한 줄과 다시 · 사이트가 받아 준 뒤에만 금고에 저장(시험 값은 그 일의 메모리) · 세 번째면 화면 · 바뀐 저장 로그인은 성공한 새 값으로만 / 막다른 곳 없음 — 막힘 · 로그인 풀림 · 시간 초과 · 아직 로그인 화면마다 표의 한 줄 + 다음 자리 하나(가짜 사이트 · AI 0)
 suites.push("talk-thinking"); // 진행은 대화 안 '생각하는 중' 덩어리에만(머리줄에 진행 글 없음) · 끝나면 접히고 누르면 펼침 · 단계 글에 주소 쿼리 · 비밀 값 · 오류 원문 없음 · 다시 열어도 남음(2026-12-06 사장님: "채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼")

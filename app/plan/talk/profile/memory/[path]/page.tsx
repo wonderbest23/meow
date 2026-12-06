@@ -21,7 +21,7 @@ const PATH = /^[A-Za-z0-9_-]{8,64}$/;
 export default async function TalkMemoryPage({ params }: { params: Promise<{ path: string }> }) {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkLogin />; notFound(); }
-  const memory = talkMemoryServer({ operator: gate.operator });
+  const memory = talkMemoryServer({ operator: gate.sees });
   const { path } = await params;
   if (!memory || !PATH.test(path)) notFound();
   const row = await memory.get(gate.identity.ownerHash, path);

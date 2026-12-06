@@ -58,7 +58,7 @@ export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown
   // 첨부를 받을 수 없는 까닭은 따로 알린다(개수 · 형식 · 크기) — 글은 입력창으로 돌아간다
   const attached = parseTalkAttachments((body as { attachments?: unknown } | null)?.attachments);
   if (!attached.ok) return refuse(400, "TALK_BAD_ATTACHMENT", ATTACH_REFUSED[attached.why]);
-  if (attached.items.length && !talkExtrasOn(gate.operator, deps.env)) return refuse(403, "TALK_ATTACH_CLOSED", "사진 · 파일 보내기는 아직 준비 중이에요.");
+  if (attached.items.length && !talkExtrasOn(gate.sees, deps.env)) return refuse(403, "TALK_ATTACH_CLOSED", "사진 · 파일 보내기는 아직 준비 중이에요.");
   const request = parseTalkRequest(body);
   if (!request) return refuse(400, "TALK_BAD_REQUEST", "보낸 말을 읽지 못했어요. 조금 짧게 다시 보내 주세요.");
   if (!deps.modelReady()) return refuse(503, "TALK_NOT_READY", TALK_MESSAGES.closed);

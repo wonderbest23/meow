@@ -59,8 +59,8 @@ async function main() {
   // 5) 스위치 · 연결
   assert.equal(playStatsEnabled({}), false); assert.equal(playStatsEnabled({ PLAY_STATS_ENABLED: "1" }), true);
   const api = readFileSync("lib/play/api.ts", "utf8");
-  assert.ok(api.indexOf("playStatsEnabled()") < api.indexOf("talkIdentity()") && /agentDeps\.isOperator\(who\.email\)/.test(api), "스위치가 먼저, 운영자만");
-  assert.ok(/if \(playStatsEnabled\(\) && agentDeps\.isOperator\(identity\.email\)\) void updateStats/.test(readFileSync("app/api/talk/route.ts", "utf8")), "대화 차례 셈은 스위치 · 운영자일 때만, 기다리지 않는다");
+  assert.ok(api.indexOf("playStatsEnabled()") < api.indexOf("talkIdentity()") && /if \(!who \|\| !seesOperatorFeatures\(who\)\) return off;/.test(api), "스위치가 먼저, 운영자(또는 모두에게 열기)만");
+  assert.ok(/if \(playStatsEnabled\(\) && sees\) void updateStats/.test(readFileSync("app/api/talk/route.ts", "utf8")), "대화 차례 셈은 스위치 · 운영자일 때만, 기다리지 않는다");
   assert.ok(/SupabasePlayStore\(supabase\)\.removeOwner/.test(readFileSync("lib/account-delete.ts", "utf8")), "탈퇴하면 지운다");
   assert.ok(/20261207182000_play_stats\.sql[\s\S]*?onlyWhen: \{ env: "PLAY_STATS_ENABLED"/.test(readFileSync("lib/schema-readiness.ts", "utf8")));
   console.log("play-stats: ok");

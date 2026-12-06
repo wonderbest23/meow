@@ -27,10 +27,14 @@ import { stopWorkTool, type StopOutcome } from "./stop";
 import { changeWorkTool } from "./change-work";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
+import type { WaitToolDeps } from "../wait/tool";
 import { SETTINGS_TOOLS } from "./settings-tool";
 import { REST_CARD_TOOLS } from "./cards-rest";
 import type { WorkResult } from "./result-cards";
 import { CONNECT_NEED_TOOLS, connectCardShown, WORK_AFTER_CONNECT_CARD } from "./connect-need";
+import { connectionForSite } from "../agent/connections";
+import { routeOrDefault, serverBrowserClosed } from "../agent/site-routes";
+import { whereToRun, type WorkJob } from "../agent/where";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -100,10 +104,14 @@ export type TalkToolContext = {
   phone?: TalkPhone;
   /** 예약 초안 쓰기(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만 있다(lib/schedule/tool.ts). 확정은 손님 단추뿐 */
   schedule?: ScheduleToolDeps;
+  /** 기다렸다 깨어나 잇기(wait_for · stop_wait · wait_reply) — TALK_WAIT_ENABLED 일 때만 있다(lib/wait/server.ts talkWaitWiring). 도구 자체도 그때만 덧붙는다(lib/wait/wire.ts) */
+  wait?: WaitToolDeps;
   /** 결과물(문서 · 그림 · 미니앱) 만들기 — 스위치 TALK_ARTIFACTS_ENABLED + 운영자일 때만 있다(lib/artifacts/server.ts talkArtifacts) */
   artifacts?: TalkArtifacts;
   /** 손님 휴대폰 안 앱 브라우저를 쓸 수 있는가 — 앱 손님 + 스위치 + 운영자일 때만 true(lib/talk/continue.ts talkDeviceBrowser). 사이트별 처리 순서 표(lib/agent/site-routes.ts)의 device_browser 길 */
   deviceBrowser?: boolean;
+  /** 이 차례가 시작하는 일의 종류(lib/agent/where.ts) — 없으면 now(손님이 지금 보고 있는 대화). 예약 실행은 scheduled */
+  workJob?: WorkJob;
   /** 이 차례에 다시 열지 않을 사이트(주소 끝) — 서버 브라우저를 막은 곳. start_work 가 거절하고, 다른 길로 시작하는 일의 목표에 '다른 길' 표시를 붙인다(lib/talk/continue.ts) */
   avoidSites?: string[];
   /** 설정 여는 카드(open_settings) — 운영자 + AGENT_CONNECTION_SETTINGS_ENABLED 일 때만 true(lib/talk/settings-tool.ts). AI 는 설정을 바꾸지 못하고 여는 카드만 낸다 */
@@ -161,6 +169,15 @@ export function workTitle(raw: unknown, goal: string): string | null {
   return title;
 }
 const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()]/g, "");
+/**
+ * 서버 쪽에 이 일에 쓸 저장된 로그인이 있는가(lib/agent/where.ts 의 serverLogin) — 그 사이트를 연결해 뒀거나(연결 표 · 서버가 읽은 연결 상태),
+ * 본인확인이 있는 일에 본인확인 정보를 맡겨 뒀다(값은 오지 않는다 — 줄이 있는지만). 못 읽으면 없음. 기기 길이 열려 있을 때만 부른다
+ */
+async function serverLoginFor(context: TalkToolContext, site: string, identity: boolean): Promise<boolean> {
+  const link = site ? connectionForSite(site) : undefined;
+  if (link && ((await context.connections?.().catch(() => null)) ?? []).some((row) => row.id === link.id && row.connected)) return true;
+  return identity && (await context.identitySaved?.().catch(() => false)) === true;
+}
 /** 근거 구절이 손님 말 안에 있는가 — 띄어쓰기 · 문장부호는 뜻을 바꾸지 않는다 */
 export function saidByFounder(quote: string, said: readonly string[]): boolean {
   const needle = squash(quote);
@@ -392,24 +409,29 @@ export const TALK_TOOLS: TalkTool[] = [
       const site = startUrl || recipe?.site?.url || "";
       if (onAvoidedSite(site, context.avoidSites)) return { error: "that site does not let the server browser in - it is refused in this turn. Use a different site that has the same information, or a web search; never try to get around the block", started: false };
       const sendGoal = context.avoidSites?.length ? carriedGoal(goal, context.avoidSites[0], [], "other") : goal;
-      // 서버 브라우저를 막는 것을 이미 아는 사이트(표) — 서버 브라우저로는 시작하지 않는다. 기기 길이 열려 있으면 그 자리에서 휴대폰 안 브라우저로, 아니면 다른 길 먼저(lib/talk/blocked.ts)
-      const peek = closedSiteAnswer(site, { deviceBrowser: context.deviceBrowser });
-      if (peek && peek.next === "device_browser" && context.deviceBrowser) {
+      /*
+       * 어디서 돌릴지 — 표 하나(lib/agent/where.ts). 기기 길이 열려 있을 때(앱 안 + 기기 문 = context.deviceBrowser)만 묻는다:
+       * 닫혀 있으면 표의 답은 언제나 server 라 묻지 않고 아래 예전 길 그대로(연결 상태 · 본인확인 같은 추가 읽기도 없다 — scripts/where-to-run.test.ts 가 고정)
+       */
+      const pick = context.deviceBrowser ? whereToRun({ inApp: true, door: true, job: context.workJob ?? "now", serverLogin: await serverLoginFor(context, site, Boolean(app)), serverBlocked: serverBrowserClosed(site), siteDevice: routeOrDefault(site).routes.device_browser.ok }) : null;
+      if (pick?.where === "device") {
         const onDevice = await context.work.start({ goal: sendGoal, ...(startUrl ? { startUrl } : recipe?.site?.url ? { startUrl: recipe.site.url } : {}), ...(context.planId ? { planId: context.planId } : {}), where: "device" });
         if (onDevice.ok) {
+          // 서버 브라우저를 막는 것을 이미 아는 사이트(표)면 그 한 줄('…막아요. 휴대폰 안 브라우저로 … 열어 이어서 할게요'), 아니면 손님에게 말한 계획 한 줄
+          const blockedSay = closedSiteAnswer(site, { deviceBrowser: true })?.say;
           context.emit({ type: "card", card: { ...base, runId: onDevice.runId } });
-          context.turn?.say.push(peek.say);
-          return { status: "started", started: true, where: "device", name: title, note: "This site does not let the server browser in, so the work is running in the browser inside the founder's phone. Its screen stays hidden and one status line shows the progress; the founder is asked only when their hand is needed (login, identity check, approval). It is NOT finished - do not say it is done. Your turn ends here." };
+          context.turn?.say.push(blockedSay ?? line);
+          return { status: "started", started: true, where: "device", why: pick.why, name: title, note: `${blockedSay ? "This site does not let the server browser in, so the work is running in the browser inside the founder's phone." : "The work is running in the browser inside the founder's phone (inside this app)."} Its screen stays hidden and one status line shows the progress; the founder is asked only when their hand is needed (login, identity check, approval). It is NOT finished - do not say it is done. Your turn ends here.` };
         }
       }
-      // 기기 길이 없거나 열지 못했다 — 서버 브라우저로는 시작하지 않고, 이 차례에 다른 길(웹 검색 · 같은 정보가 있는 다른 사이트)로 먼저 알아본다
-      const closed = peek ? closedSiteAnswer(site, { ...context, deviceBrowser: false }) : null;
+      // 휴대폰 안에서 돌리지 않거나 열지 못했다 — 서버 브라우저를 막는 것을 이미 아는 사이트(표)면 서버 브라우저로는 시작하지 않고, 이 차례에 다른 길(웹 검색 · 같은 정보가 있는 다른 사이트)로 먼저 알아본다(lib/talk/blocked.ts)
+      const closed = closedSiteAnswer(site, { ...context, deviceBrowser: false });
       if (closed) { (context.avoidSites ??= []).push(...closedSites(site)); return closed; }
       const started = await context.work.start({ goal: sendGoal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), ...(context.planId ? { planId: context.planId } : {}) });
       if (!started.ok) return { error: "could not start", say: started.message || "지금은 시작하지 못했어요." };
       context.emit({ type: "card", card: { ...base, runId: started.runId, ...(app ? { identity: { app } } : {}) } });
       context.turn?.say.push(line);
-      return { status: "started", started: true, name: title, note: "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here." };
+      return { status: "started", started: true, ...(pick ? { where: "server", why: pick.where === "server" ? pick.why : "휴대폰 안에서 시작하지 못해 서버 브라우저로" } : {}), name: title, note: "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here." };
     },
   },
   {

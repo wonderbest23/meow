@@ -53,6 +53,12 @@
     "AGENT_SCHEDULE_OPEN_TO_ALL": "1",
     "TALK_WEB_SEARCH_OPEN_TO_ALL": "1",
     "TALK_EXTRAS_OPEN": "1",
+    // 운영자에게만 보이던 나머지 문도 한 스위치로(lib/landing/editor-preview.ts openAllToSignedIn · 표 lib/access/feature-gates.ts) — 기억 · 결과물 · 예약 · 연결하기 · 금고 ·
+    // 알림 기기 · 화면 언어 · 내 설정 줄 · 실시간 통로 · 놀이 등. 돈 · 한도 · 관리(결제 없이 쓰기 · 시험 구매자 · 운영자 한도 · 공지 보내기 · 2단계 인증 · 지우기)는 그대로 운영자만.
+    "OPEN_ALL_TO_SIGNED_IN": "1",
+    // 폰 안 브라우저(기기 안 브라우저, lib/agent/device) — 사장님 "폰 안 브라우저 · 폰 기능을 더 쓰자"(2026-12-06). 문은 위 스위치가 연다. 기기 쪽 안전 규칙은 그대로
+    // (비밀 칸에 넣지 않음 · 손님이 만지면 멈춤 · 되돌리기 어려운 제출은 손님이 누름). 앱이 '부품 있음'을 알릴 때만 쓰인다
+    "DEVICE_BROWSER_ENABLED": "1",
     // 기준 시각 이전 것 숨기기(lib/visibility/hidden-before.ts) — 이 시각 전에 만든 사업 · 한 말 · 기억 · 결과물은 읽을 때 뺀다(지우지 않음 · 결제 기록 그대로).
     // 사장님 "오픈 전이고 쓰는 사람은 우리뿐, 과감하게"(2026-12-06). 되돌리려면 이 줄을 지우고 배포 — 원본이 그대로라 다시 보인다.
     "HIDE_BEFORE": "2026-12-06T13:00:00+09:00",

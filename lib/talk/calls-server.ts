@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { agentDeps } from "../agent/remote/server";
 import { phoneDailyCalls, phoneFeature, phoneMaxSeconds, callSigningKey } from "../phone/config";
 import { createFakePhone } from "../phone/providers/fake";
 import { livePhoneVendor } from "../phone/providers";
@@ -15,6 +14,7 @@ import { recordCallMinutes, type CallKind } from "./call-usage";
 import { loadBusiness } from "./business";
 import type { TalkIdentity } from "./gate";
 import { talkStore } from "./server";
+import { seesOperatorFeatures } from "../landing/editor-preview";
 
 /*
  * 음성 · 전화 대행의 서버 쪽 연결 — 스위치 · 운영자 · 업체 · 하루 상한 · 통화 분 · 서명 열쇠를 한 곳에서 고른다.
@@ -36,10 +36,10 @@ async function previewOn(): Promise<boolean> {
 export type TalkCallFeatures = { phone: boolean; voice: boolean; voiceCall: boolean; preview: boolean };
 export async function talkCallFeatures(identity: TalkIdentity | null): Promise<TalkCallFeatures> {
   if (!identity) return { phone: false, voice: false, voiceCall: false, preview: false };
-  const operator = agentDeps.isOperator(identity.email), preview = await previewOn();
-  const phone = preview ? phoneFeature({ operator, preview: true }) : phoneFeature({ operator, env: process.env, needKey: true }) && Boolean(livePhoneVendor());
-  const voice = voiceFeature({ operator, env: process.env, preview });
-  return { phone, voice, voiceCall: voice && (preview || voiceCallEnabled(process.env)), preview: preview && operator };
+  const sees = seesOperatorFeatures(identity), preview = await previewOn();
+  const phone = preview ? phoneFeature({ operator: sees, preview: true }) : phoneFeature({ operator: sees, env: process.env, needKey: true }) && Boolean(livePhoneVendor());
+  const voice = voiceFeature({ operator: sees, env: process.env, preview });
+  return { phone, voice, voiceCall: voice && (preview || voiceCallEnabled(process.env)), preview: preview && sees };
 }
 
 const firstTime = async (bucket: string, id: string) => (await checkRateLimit(bucket, id, { limit: 1, windowMs: DAY_MS })).ok;

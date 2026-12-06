@@ -13,6 +13,6 @@ export const dynamic = "force-dynamic";
 export default async function VaultActivityPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title="금고 사용 기록" next="/plan/my/activity" />; notFound(); }
-  if (!gate.operator || !vaultActivityEnabled()) notFound();
+  if (!gate.sees || !vaultActivityEnabled()) notFound();
   return <SubScreen id="activity" title="금고 사용 기록" tone="gray"><VaultActivity /></SubScreen>;
 }
