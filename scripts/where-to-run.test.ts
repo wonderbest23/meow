@@ -298,7 +298,7 @@ async function main() {
     assert.ok(!/where|device/i.test(code("lib/agent/run/guard.ts")), "안전 검사에 기기 · where 갈래가 없다");
     const { pressTier } = await import("../lib/agent/run/guard");
     assert.equal(pressTier.length, 3, "누가 누르나는 단추 · 까닭 · 주소로만 정한다(어디서 도는지는 받지 않는다)");
-    for (const label of ["신청서 제출", "결제하기", "최종 확인"]) assert.equal(pressTier({ label, kind: "button", rect: { x: 0, y: 0, w: 10, h: 10 }, submit: true }, label === "결제하기" ? "payment" : "submit", "https://shop.example/"), "hand", `${label}: 손님이 누른다`);
+    for (const label of ["회원 탈퇴", "결제하기", "송금하기"]) assert.equal(pressTier({ label, kind: "button", rect: { x: 0, y: 0, w: 10, h: 10 }, submit: true }, label === "결제하기" ? "payment" : "submit", "https://shop.example/"), "hand", `${label}: 손님이 누른다`);
     const agent = code("lib/agent/device/page-agent.ts");
     assert.ok((agent.match(/if \(secretNode\(el\)\) return \{ ok: false, why: "secret" \};/g) ?? []).length >= 2, "기기 화면 스크립트는 비밀 칸에 넣지 않는다");
     const core = code("scripts/agent-runner/remote/core.ts");

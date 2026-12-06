@@ -111,6 +111,7 @@ suites.push("talk-plan-optional");
 suites.push("talk-general-assistant"); // 범용 비서 — 사업으로 끌지 않기 · 계획서는 한 번 권하는 옵션 · 목표만으로 일 시작
 suites.push("talk-business-special"); // 사업 특화 — 엉뚱한 말도 사업화 틀 세 칸 · 아이디어 셋 · 개선 대책 셋 · 계획서 권유는 대화당 한 번 · '그걸로' 하면 확인 카드
 suites.push("approval-card");
+suites.push("approval-values-hold", "approval-answer-flow"); // 승인한 값 그대로만 누른다(바뀌면 다시 묻는다 · 최종 제출 D4) · 카드 답 순서(곧바로 답함 · 실패면 되돌림 · 저절로 다시 보내지 않음) · 원본 링크 줄
 suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
 suites.push("talk-cards", "talk-card-parts");
 suites.push("voice-core", "talk-voice-phone");

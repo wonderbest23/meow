@@ -174,16 +174,22 @@ async function main() {
     assert.ok(held.requests[0].tools?.some((tool) => (tool as { name?: string }).name === "stop_before"), "stop_before 도구");
   });
 
-  await rule("② 멈춰 둘 수 있는 것은 되돌리기 어려운 단추만 · 결제 · 최종 제출은 멈춘 뒤에도 손님이 누른다", async () => {
+  await rule("② 멈춰 둘 수 있는 것은 되돌리기 어려운 단추만 · 결제 · 탈퇴는 멈춘 뒤에도 손님이 누른다(최종 제출은 D4 로 승인하면 엔진이)", async () => {
     const plain = await shopRun("자세히 보기", { hold: true });
     assert.notEqual(plain.state.request?.kind, "approve", "되돌릴 수 있는 링크는 카드로 멈추지 않는다(막힘 → 다시 생각)");
-    for (const label of ["결제하기", "신청서 제출"]) {
+    for (const label of ["결제하기", "회원 탈퇴"]) {
       const hand = await shopRun(label, { hold: true, kind: "button", submit: true });
       assert.equal(hand.state.request?.kind, "approve", label);
       assert.match(hand.state.request!.message, /직접 눌러 주셔야 해요/, `${label}: 손님 몫 그대로`);
       assert.equal(await hand.run.answer(hand.state.request!.id, { action: "approve" }), true);
       assert.equal(hand.web.agent("click").some((item) => item.label === label), false, `${label}: 승인해도 엔진은 누르지 않는다`);
     }
+    // 최종 제출(사장님 결정 D4) — 멈춘 뒤 승인하면 값이 그대로일 때 엔진이 그 단추 하나만
+    const final = await shopRun("신청서 제출", { hold: true, kind: "button", submit: true });
+    assert.equal(final.state.request?.kind, "approve");
+    assert.match(final.state.request!.message, /이어서 할까요/, "최종 제출은 엔진 몫");
+    await final.run.answer(final.state.request!.id, { action: "approve" });
+    assert.equal(final.web.agent("click").filter((item) => item.label === "신청서 제출").length, 1, "승인하면 한 번 누른다");
   });
 
   /* ───────── ③ [취소] 뒤 ───────── */
@@ -217,7 +223,7 @@ async function main() {
   });
 
   /* ───────── ④ 단추 글 ───────── */
-  await rule("④ 엔진이 누르는 단추 카드의 오른쪽 단추 = 사이트 단추 이름 그대로(손님이 누르는 결제 · 최종 제출은 표의 동사) · 상태 줄 '[단추] 누르기 직전에서 멈춤'", async () => {
+  await rule("④ 엔진이 누르는 단추 카드의 오른쪽 단추 = 사이트 단추 이름 그대로(손님이 누르는 결제 · 탈퇴는 표의 동사) · 상태 줄 '[단추] 누르기 직전에서 멈춤'", async () => {
     assert.equal(mv("act/2b-cart/card.rightButton"), "사이트 단추 이름");
     for (const label of ["카트에 넣기", "장바구니 담기", "예약하기", "메시지 전송", "동의하고 계속"]) {
       const held = await shopRun(label, { hold: true });
@@ -226,8 +232,8 @@ async function main() {
       assert.equal(approvalStatusPair(label).value, `[${label}] 누르기 직전에서 멈춰 두었어요`);
     }
     assert.match(String(mv("act/2b-cart/card.statusPair")), /누르기 직전/);
-    // 손님이 직접 누르는 단추(결제 · 최종 제출 — hand)는 승인해도 엔진이 누르지 않고 화면을 넘긴다 → 사이트 이름이 아니라 표의 동사 한 낱말(결제 카드 실측 '결제')
-    for (const label of ["결제하기", "신청서 제출"]) {
+    // 손님이 직접 누르는 단추(결제 · 탈퇴 — hand)는 승인해도 엔진이 누르지 않고 화면을 넘긴다 → 사이트 이름이 아니라 표의 동사 한 낱말(결제 카드 실측 '결제')
+    for (const label of ["결제하기", "회원 탈퇴"]) {
       const hand = await shopRun(label, { hold: true, kind: "button", submit: true });
       assert.equal(hand.state.request?.verb, verbForButton(label), `${label}: 손님이 누르는 단추는 표의 동사`);
       assert.notEqual(hand.state.request?.verb, label, `${label}: 사이트 이름을 쓰면 엔진이 누를 것처럼 읽힌다`);

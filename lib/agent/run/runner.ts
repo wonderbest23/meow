@@ -12,6 +12,7 @@ import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
 import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
 import { approvalButton, approvalPairs, approvalSite, declineCloses, declinedLine } from "./approval";
+import { valuesChanged, valuesStamp, VALUES_CHANGED_MESSAGE, VALUES_CHANGED_STEP } from "./approved-values";
 import { PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
@@ -128,7 +129,7 @@ export function taskTitle(goal: string): string {
   return one.length > 22 ? `${one.slice(0, 22)}…` : one || "맡긴 일";
 }
 /** 승인받은 버튼 — 엔진이 그 버튼 하나만 누를 수 있게 어디의 무엇인지 적어 둔다(손님 화면으로 가지 않는다) */
-type PendingPress = { requestId: string; url: string; x: number; y: number; key: string | null; reason: HumanReason; tier: "hand" | "press"; label: string; /** 단계 때문에 물은 걸음 — 승인하면 이 걸음 하나만 한다 */ step?: { key: string; action: AgentAction }; /** 결제 승인 카드에 보인 내용 — 승인하면 이것이 동의 금액 */ payment?: PaymentSnapshot };
+type PendingPress = { requestId: string; url: string; x: number; y: number; key: string | null; reason: HumanReason; tier: "hand" | "press"; label: string; /** 단계 때문에 물은 걸음 — 승인하면 이 걸음 하나만 한다 */ step?: { key: string; action: AgentAction }; /** 결제 승인 카드에 보인 내용 — 승인하면 이것이 동의 금액 */ payment?: PaymentSnapshot; /** 카드를 열 때 화면 입력값의 도장(approved-values.ts) — 누르기 직전과 다르면 다시 묻는다 */ values?: string };
 
 export class AgentRun {
   private readonly opts: RunOptions;
@@ -382,8 +383,12 @@ export class AgentRun {
     let pressed = false;
     try {
       const url = await driver.url();
-      const el = url === press.url ? elementAt((await driver.read()).elements, press.x, press.y) : null;
-      if (el && elementKey(el) === press.key && irreversibleButton(el) === press.reason && pressTier(el, press.reason, url) === "press") {
+      // 두뇌가 본 화면과 같은 방식으로 읽는다(observe — 금고 값 · 본인확인 칸은 비운 것) — 카드를 열 때 찍은 값 도장과 견주려고
+      const observation = url === press.url ? await this.observe(url) : null;
+      const el = observation ? elementAt(observation.elements, press.x, press.y) : null;
+      if (observation && el && elementKey(el) === press.key && irreversibleButton(el) === press.reason && pressTier(el, press.reason, url) === "press") {
+        // 승인한 뒤 화면의 값이 바뀌었다 — 누르지 않고 바뀐 값으로 승인 카드를 다시 연다(approved-values.ts · 사장님 결정 D4)
+        if (valuesChanged(press.values, observation.elements)) { this.reaskChanged(press, observation); return; }
         await driver.click(press.x, press.y);
         this.actions++;
         pressed = true;
@@ -394,6 +399,17 @@ export class AgentRun {
     if (pressed) { this.record("agent", `승인받고 '${press.label}' 버튼을 눌렀어요`); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
     else { this.record("system", "화면이 바뀌어서 누르지 않았어요"); this.history.push({ by: "agent", action: { kind: "click", x: press.x, y: press.y }, outcome: "blocked", reason: "the screen changed after the customer approved, so nothing was pressed - look at the screen again" }); }
     await this.carryOn();
+  }
+
+  /** 승인한 뒤 값이 바뀐 단추 — 누르지 않고, 지금 화면의 값으로 같은 단추의 승인 카드를 다시 연다(다시 승인하면 그 값이 새 기준) */
+  private reaskChanged(press: PendingPress, observation: Observation) {
+    if (!this.running()) return;
+    this.record("system", VALUES_CHANGED_STEP);
+    const action: AgentAction = { kind: "click", x: press.x, y: press.y };
+    this.history.push({ by: "agent", action, outcome: "asked", reason: "the values on the screen changed after the customer approved, so nothing was pressed - asking again with the new values" });
+    const verdict = checkAction(action, this.guardContext(observation));
+    if (verdict.verdict === "ask" && verdict.ask.kind === "approve") this.pause({ ...verdict.ask, message: VALUES_CHANGED_MESSAGE }, observation, action);
+    else this.pause({ kind: "approve", reason: press.reason, label: press.label, tier: press.tier, message: VALUES_CHANGED_MESSAGE }, observation, action);
   }
 
   /** 단계 때문에 물은 걸음을 손님이 승인했다 — 같은 화면에서 같은 걸음일 때만, 다른 안전 규칙을 다시 지나서 그 걸음 하나만 한다 */
@@ -810,7 +826,7 @@ export class AgentRun {
       this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };
     } else if (ask.kind === "approve") {
       const el = action?.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null;
-      this.press = { requestId: request.id, url: observation.url, x: action?.kind === "click" ? action.x : 0, y: action?.kind === "click" ? action.y : 0, key: el ? elementKey(el) : null, reason, tier: el ? ask.tier ?? "hand" : "hand", label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "", ...(paid ? { payment: paid.snapshot } : {}) };
+      this.press = { requestId: request.id, url: observation.url, x: action?.kind === "click" ? action.x : 0, y: action?.kind === "click" ? action.y : 0, key: el ? elementKey(el) : null, reason, tier: el ? ask.tier ?? "hand" : "hand", label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "", ...(paid ? { payment: paid.snapshot } : {}), values: valuesStamp(observation.elements) };
     }
   }
 

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
  * 규칙 — 손님에게 하는 '누가 누르나' 약속은 되돌리기 어려운 상태 변경 표(lib/agent/run/guard.ts IRREVERSIBLE_TABLE)에서 만든다
  *   (2026-12-06 운영 실제 AI 3건 시험 K: AI 가 "제출은 승인을 받은 뒤에만 할게요"라고 말했는데, 실제로는 최종 제출 단추('Submit order')를
  *   손님이 직접 누르게 넘겼다 — 표의 tier hand. 말과 동작이 달랐다. 지침의 "Never submit, pay … without their approval" 이 그 말을 낳았다).
+ *   (2026-12-06 뒤: 사장님 결정 D4 로 최종 제출은 표에서 press 가 됐다 — 승인한 값 그대로일 때 AI 가 누른다. 그래서 '제출은 승인 뒤에' 는 이제 맞는 약속이고 '제출은 직접 눌러 주세요' 가 틀린 약속이다.)
  *   표(누가 누르는지)는 바꾸지 않는다. 바뀌는 것은 약속 문장뿐 — 표에서 만든 한 문장(lib/agent/press-promise.ts)만 쓴다.
  *   1) 만든 문장이 표를 따른다 — hand 줄은 '손님이 직접 누름(승인해도 AI 는 안 누름)', press 줄은 '승인 뒤 AI 가 누름', 손님이 누르는 사이트 표(site-policy)까지.
  *      표에 줄을 더하면 이름이 없을 때 떨어진다(이름 표 = 표의 종류)
@@ -76,14 +77,15 @@ async function main() {
   await rule("4) 검사기가 실제로 잡는다 — 운영에서 나온 말 · 예전 지침 문장", () => {
     const caught = (text: string) => mod?.promiseConflicts?.(text).length ?? 0;
     for (const bad of [
-      "네, 맡을게요. 주문 양식에 이름을 채울게요. 제출은 승인을 받은 뒤에만 할게요.",
+      "네, 맡을게요. 주문 양식에 이름을 채울게요. 결제는 승인을 받은 뒤에만 할게요.",
+      "제출은 직접 눌러 주세요.",
       "결제 · 제출 · 보내기는 꼭 먼저 여쭤볼게요.",
       "Never submit, pay, send, delete or agree to anything without their approval.",
       "Reading and looking around need no permission; anything hard to undo (submit, pay, send, delete, agree) is asked by an approval card when the moment comes, and payment and final submission are always the founder's to press.",
       "Anything a browser can do on public websites (look up, compare, fill in forms - submit, pay, send and delete only with their approval), web research, documents.",
       "보내기는 손님이 직접 누르세요.",
     ]) assert.ok(caught(bad) > 0, `잡아야 함: ${bad}`);
-    for (const good of ["신청서를 채우고 제출 앞에서 멈출게요.", "결제는 안 했어요.", "보내기 전에 여쭤볼게요.", "제출은 직접 눌러 주세요.", mod?.pressPromiseKo?.() ?? ""]) assert.equal(caught(good), 0, `괜찮은 말: ${good}`);
+    for (const good of ["신청서를 채우고 제출 앞에서 멈출게요.", "결제는 안 했어요.", "보내기 전에 여쭤볼게요.", "결제는 직접 눌러 주세요.", "제출은 승인을 받은 뒤에만 할게요.", mod?.pressPromiseKo?.() ?? ""]) assert.equal(caught(good), 0, `괜찮은 말: ${good}`);
   });
 
   if (failures.length) { console.error(`\n${failures.length}개 실패`); process.exit(1); }

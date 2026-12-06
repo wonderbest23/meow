@@ -3,8 +3,8 @@ import { SITE_POLICIES } from "./run/site-policy";
 
 /*
  * '누가 누르나' 약속 — 손님에게 하는 말(대화 지침 · start_work 설명 · 첫 대화 안내)은 되돌리기 어려운 상태 변경 표(run/guard.ts IRREVERSIBLE_TABLE)에서 만든다.
- *   tier hand   손님이 화면에서 직접 누른다 — AI 는 그 앞에서 멈추고, 승인해도 누르지 않는다(결제 · 송금 · 탈퇴 · 최종 제출 · 신청)
- *   tier press  승인 카드로 여쭤본 뒤 AI 가 그 단추 하나만 누른다(삭제 · 예약 · 담기 · 보내기 · 동의)
+ *   tier hand   손님이 화면에서 직접 누른다 — AI 는 그 앞에서 멈추고, 승인해도 누르지 않는다(결제 · 송금 · 탈퇴)
+ *   tier press  승인 카드로 여쭤본 뒤 AI 가 그 단추 하나만 누른다(최종 제출 · 신청 · 삭제 · 예약 · 담기 · 보내기 · 동의 — 승인한 값 그대로일 때만, run/approved-values.ts)
  *   손님이 모두 누르는 사이트  run/site-policy.ts 에서 pressAfterApproval: false 인 곳(정부 사이트)
  * 표(누가 누르는지)는 여기서 바꾸지 않는다 — 표가 바뀌면 문장이 따라 바뀐다. 2026-12-06 운영: AI 가 "제출은 승인을 받은 뒤에만 할게요"라고 했는데
  *   실제로는 제출 단추를 손님에게 넘겼다(지침의 "Never submit, pay … without their approval" 이 그 말을 낳았다).
@@ -32,7 +32,7 @@ const handSites = () => SITE_POLICIES.filter((item) => !item.policy.pressAfterAp
 
 /** AI 에게 가는 한 덩어리(영어 지침) — 대화 지침의 일 맡기기 줄 · start_work 설명이 이것을 쓴다 */
 export function pressPromiseRule(): string {
-  return `Who presses a button that is hard to undo is fixed by 오늘창업, and what you promise must match it. The founder presses these themselves on the screen - you stop right before them and never press them, not even after approval: ${enList("hand")}. You press these only after the founder approves them on an approval card: ${enList("press")}. On sites ending in ${handSites()} (government sites) the founder presses every one of them. So never promise to do a founder-pressed one "after approval" or "with approval": say you stop before it and that they press it (for example "제출 앞에서 멈출게요. 제출은 직접 눌러 주세요.").`;
+  return `Who presses a button that is hard to undo is fixed by 오늘창업, and what you promise must match it. The founder presses these themselves on the screen - you stop right before them and never press them, not even after approval: ${enList("hand")}. You press these only after the founder approves them on an approval card: ${enList("press")}. On sites ending in ${handSites()} (government sites) the founder presses every one of them. So never promise to do a founder-pressed one "after approval" or "with approval": say you stop before it and that they press it (for example "결제 앞에서 멈출게요. 결제는 직접 눌러 주세요.").`;
 }
 
 /** 손님에게 보이는 한 줄(첫 대화 안내) */
