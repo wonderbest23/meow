@@ -36,6 +36,8 @@ export function mergeTalk(server: readonly TalkMessage[], allDevice: readonly Ta
     const local = { ...(mine?.files?.length ? { files: mine.files } : {}), ...(mine?.reactions?.length ? { reactions: mine.reactions } : {}),
       // 생각하는 중 덩어리 — 서버 줄에 없으면(예전 답 · 아직 만드는 중) 이 기기 것을 남긴다
       ...(mine?.thinking && !message.thinking ? { thinking: mine.thinking } : {}),
+      // 줄 선 부탁 — 서버 줄에 없으면(서버가 적기 전 · 예전 줄) 이 기기 것을 남긴다(lib/talk/work-line-keep.ts)
+      ...(mine?.queued?.length && !message.queued?.length ? { queued: mine.queued } : {}),
       ...(mine?.from ? { from: mine.from } : {}) };
     if (mine && deviceAhead(mine, message)) { const better = { ...message, cards: mine.cards }; upload.push(better); return { ...better, ...local }; }
     return { ...message, ...local };

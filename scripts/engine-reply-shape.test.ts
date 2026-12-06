@@ -137,9 +137,9 @@ async function main() {
     assert.deepEqual(dueAsks(asks, [card(true), second, report], [null, "r1"]), [], "결과 차례가 가는 중이어도 기다린다");
     assert.deepEqual(dueAsks(asks, [card(true), second, report], [null]), asks, "결과 차례가 끝나면 보낸다");
     const again = againTurns(asks, [card(true), second, report], () => "m3", 9);
-    assert.deepEqual(again, [{ id: "m3", role: "user", text: SECOND, at: 9, again: { of: "m2" } }], "글은 처음 그 말 그대로 · 처음 말 번호");
+    assert.deepEqual(again, [{ id: "m3", role: "user", text: SECOND, at: 9, again: { of: "m2", key: "m2:1" } }], "글은 처음 그 말 그대로 · 처음 말 번호 · 다시 보낸 항목 열쇠(lib/talk/work-line-keep.ts)");
     // 다시 보낸 말이 또 줄 서면(다른 일이 돌았다) 처음 번호를 지킨다
-    assert.deepEqual(againTurns([{ runId: "run-x", id: "m3", order: 1 }], again, () => "m4", 10)[0].again, { of: "m2" });
+    assert.deepEqual(againTurns([{ runId: "run-x", id: "m3", order: 1 }], again, () => "m4", 10)[0].again, { of: "m2", key: "m3:1" });
     const talk = read("app/plan/talk/Talk.tsx");
     assert.match(talk, /if \(message\.again\) return \[\];/, "숨은 차례는 말풍선으로 그리지 않는다");
     assert.match(talk, /event\.type === "queued"\) \{\n\s+asks\.current\.push\(\{ runId: event\.runId, id: said\.id, \.\.\.\(event\.goal \? \{ goal: event\.goal \} : \{\}\), order: event\.order \}\)/, "queued 알림을 받으면 그 말(목표 · 순서)을 기억한다");

@@ -1,4 +1,5 @@
 import type { TalkMessage } from "./protocol";
+import { againKey } from "./work-line-keep";
 
 /*
  * 줄 세운 부탁 — 앞 일이 도는 중에 손님이 보낸 다른 부탁(start_work 가 queued 로 돌려준 말 · lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued).
@@ -25,9 +26,10 @@ export function dueAsks(asks: readonly QueuedAsk[], messages: readonly TalkMessa
  * 글이 없으면(사진만 보낸 말) 다시 보내지 않는다
  */
 export function againTurns(due: readonly QueuedAsk[], messages: readonly TalkMessage[], makeId: () => string, now: number): TalkMessage[] {
-  return due.flatMap(({ id, goal }): TalkMessage[] => {
+  return due.flatMap(({ id, goal, order }): TalkMessage[] => {
     const first = messages.find((message) => message.id === id);
     const text = goal?.trim() || first?.text.trim() || "";
-    return first?.role === "user" && text ? [{ id: makeId(), role: "user", text, at: now, again: { of: first.again?.of ?? first.id } }] : [];
+    // 열쇠(줄 선 말 번호:순서) — 이 항목이 이미 다시 갔음을 기록에 남긴다(앱을 다시 열어도 두 번 가지 않게, lib/talk/work-line-keep.ts)
+    return first?.role === "user" && text ? [{ id: makeId(), role: "user", text, at: now, again: { of: first.again?.of ?? first.id, key: againKey(id, order) } }] : [];
   });
 }

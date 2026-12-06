@@ -76,9 +76,9 @@ async function main() {
     assert.ok(/\[TALK_FINISH_HEADER\]: "1"/.test(route) && TALK_FINISH_HEADER === "x-talk-finish", "화면에 끝까지 모드를 알린다");
     const talk = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
     assert.ok(/res\.headers\.get\(TALK_FINISH_HEADER\) === "1"/.test(talk), "화면은 머리글을 본다");
-    assert.ok(/recoverTalkAnswer\(/.test(talk), "흐름이 끊기면 서버 기록에서 끝난 답을 받는다");
+    assert.ok(/recoverTalkTurn\(\{ answerId: reply\.id, saidId: said\.id/.test(talk), "흐름이 끊기면 서버 기록에서 끝난 답을(그 차례에서 줄 선 부탁과 함께) 받는다");
     assert.ok(/last\.failed \|\| last\.cut \? \[CONTINUE\]/.test(talk), "칩은 서버 쪽 끊김(failed · cut)에만 — 앱 쪽 끊김은 채워진 답이라 칩이 없다");
-    assert.ok(/for \(const id of server\.sending \?\? \[\]\) void recoverTalkAnswer\(/.test(talk), "앱을 껐다 열었을 때 만드는 중인 답도 끝까지 받아 채운다(12-5 강제 종료)");
+    assert.ok(/for \(const id of server\.sending \?\? \[\]\) \{ const saidId = [^;]+; void recoverTalkTurn\(/.test(talk), "앱을 껐다 열었을 때 만드는 중인 답도 끝까지 받아 채운다(12-5 강제 종료 — 그 차례에서 줄 선 부탁도)");
     assert.ok(/setActivity\(""\); \}, 11_000\)/.test(talk), "끊긴 뒤 약 11초에 상태 줄 · 타자 중만 걷는다(12-5 실측)");
     const historyRoute = readFileSync(new URL("../app/api/talk/history/route.ts", import.meta.url), "utf8");
     assert.ok(/talkFinishOnServerEnabled\(\) \? \{\} : \{ sending: \[\] \}/.test(historyRoute), "스위치가 꺼져 있으면 만드는 중 목록을 주지 않는다(지금과 같음)");
