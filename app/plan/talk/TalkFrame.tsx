@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { TalkDrawer, TalkTabBar, type TalkTabId } from "./TalkNav";
 import Link from "next/link";
 import { TALK_PARTNER, TALK_PILL_LABEL, TALK_SETTINGS_HREF } from "./talk-partner";
 import { TALK_PROFILE_HREF, useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
 import { ScreenBackdrop } from "../../../components/screen-backdrop";
+import { useFrameViewport } from "./use-frame-viewport";
 import styles from "./frame.module.css";
 
 export { TALK_PARTNER };
@@ -43,6 +44,9 @@ export function TalkFrame({ title, state, sheet, busy, working = false, planId, 
   const [drawer, setDrawer] = useState(false);
   const mini = variant === "miniapp";
   useEffect(() => { setDrawer(false); }, [path]);
+  // 키보드가 뜨면 아래 탭 줄을 걷고 · 앱 웹 화면이 홈 막대 자리를 잃으면 틀 아래를 띄운다(use-frame-viewport.ts — 규칙 시험 scripts/tab-bar-place.test.ts)
+  const frameRef = useRef<HTMLElement>(null);
+  const keyboard = useFrameViewport(frameRef);
   // 기억이 켜진 계정만(talk-memory.tsx): 대화 화면을 떠날 때 한 덩어리 정리 · 프로필(기억)은 ☰ 메뉴 한 줄
   const memory = useTalkMemory();
   useMemoryArchiveBeacon(memory && current === "talk" && state === "thread", planId);
@@ -56,7 +60,7 @@ export function TalkFrame({ title, state, sheet, busy, working = false, planId, 
    */
   const center = mini ? <div className={styles.who}><span className={`${styles.logo} ${styles.logoMini}`} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span></div>
     : working ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status=""><Link href={memory ? TALK_PROFILE_HREF : TALK_SETTINGS_HREF} className={styles.pill} aria-label={memory ? TALK_PILL_LABEL.profile : TALK_PILL_LABEL.settings} data-talk-work-pill=""><b>{TALK_PARTNER}</b></Link></div> : null;
-  return <main className={styles.page} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone}>
+  return <main ref={frameRef} className={styles.page} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone} data-keyboard={keyboard ? "up" : undefined}>
     <ScreenBackdrop tone={tone} />
     <div className={styles.body} inert={drawer}>{children}</div>
     <div className={styles.fade} aria-hidden="true" />

@@ -11,7 +11,7 @@
  * 실측이 없는 값(지금 값 유지 · 이웃 값에서 가져옴): 머리줄 위 여백(안전 영역 + 12 — 웹에는 상태줄이 없다) · 로고 크기(30) · 알약 안쪽 4 12 · 서랍 위 여백 · 줄 묶음 좌우 8.
  * 규칙 시험: scripts/talk-frame-measured.test.ts(값) · scripts/ui-rules.mjs 규칙 ⑨(계산된 값 · 375 · 412)
  */
-.page { --talk-bg: #ffffff; --talk-top: calc(env(safe-area-inset-top) + 94px); position: relative; box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: var(--talk-bg); color: #000000; font-size: 1rem; letter-spacing: 0; word-break: keep-all; }
+.page { --talk-bg: #ffffff; --talk-top: calc(env(safe-area-inset-top) + 94px); position: relative; box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; padding-bottom: var(--frame-home-fix, 0px); overflow: hidden; background: var(--talk-bg); color: #000000; font-size: 1rem; letter-spacing: 0; word-break: keep-all; }
 .page[data-screen-bg="gray"] { --talk-bg: #f7f7f7; }
 .page * { box-sizing: border-box; }
 .page :is(button, a, textarea) { -webkit-tap-highlight-color: transparent; }
@@ -47,6 +47,12 @@
 .tab { display: grid; place-items: center; width: 72px; height: 54px; color: #b2b2b2; text-decoration: none; }
 .tab[aria-current="page"] { color: #000000; }
 .tab svg { width: 22px; height: 22px; }
+/*
+ * 탭 줄 자리(참고 앱 실측 KB 03 '아래 탭 줄 자리' · '키보드가 떴을 때 아래 탭 줄') — 판단은 use-frame-viewport.ts 한 곳, 규칙 시험 scripts/tab-bar-place.test.ts
+ *   키보드가 뜨면 탭 줄을 걷는다 — 입력줄이 키보드 바로 위(참고 앱은 탭 줄이 키보드에 가려진다)
+ *   앱 웹 화면이 아래 가림 자리(홈 막대)를 잃으면 틀 아래 여백(--frame-home-fix, 위 .page)만큼 띄운다 — 탭 줄이 홈 막대 자리에 놓이면 첫 누름이 빠진다
+ */
+.page[data-keyboard="up"] .tabs { display: none; }
 
 /* ☰ 서랍 */
 .drawerScrim { position: absolute; inset: 0; z-index: 30; width: 100%; padding: 0; border: 0; background: rgb(0 0 0 / 0.5); cursor: pointer; animation: talk-fade .18s ease-out; }
