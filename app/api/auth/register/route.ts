@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createServerAuthClient, emailConfirmationEnabled } from "../../../../lib/account-auth";
+import { accountConsentStore } from "../../../../lib/consent/ai-consent-server";
+import { recordSignupConsent } from "../../../../lib/consent/ai-consent-service";
 import { getServerSupabase } from "../../../../lib/persistence";
 import { PLATFORM_POLICY_VERSION } from "../../../../lib/platform-legal/domain";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
@@ -12,6 +14,9 @@ const schema = z.object({
   terms: z.literal(true),
   privacy: z.literal(true),
   aiNotice: z.literal(true),
+  /** AI 국외 이전 동의 — 다른 약관과 따로 받는 체크(선택). 양식이 보여 준 문구 버전과 함께 온다 */
+  aiTransfer: z.boolean().optional(),
+  aiTransferVersion: z.string().max(40).optional(),
 });
 
 function confirmationPending() {
@@ -74,6 +79,10 @@ export async function POST(request: Request) {
       });
       if (error) throw error;
     }
+
+    // AI 국외 이전 동의 — 체크했으면 계정 기록(app_metadata, 새 표 없음)에 남긴다. 못 남겨도 가입은 그대로(화면에 들어올 때 묻는다)
+    const transferSaved = input.aiTransfer === true && await (async () => recordSignupConsent(accountConsentStore(), user.id, input.aiTransfer, input.aiTransferVersion, new Date()))().catch(() => false);
+    if (transferSaved) console.info("[ai-consent]", JSON.stringify({ event: "agreed_at_signup", version: input.aiTransferVersion }));
 
     // Guest ownership and cookies are changed only by the verified login/callback routes.
     return confirmationPending();

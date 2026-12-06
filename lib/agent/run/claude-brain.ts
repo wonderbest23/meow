@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { prepareFields } from "../fill";
 import type { AgentRecipe, AgentVault } from "../types";
 import type { CostMeter, LimitScope } from "./cost-meter";
+import { aiFailKind, FAIL_KINDS } from "./fail-kinds";
 import type { AgentAction, Brain, BrainInput, HumanReason, Observation, SealedRefView } from "./types";
 
 /*
@@ -281,6 +282,54 @@ export function describeScreen(observation: Observation, sealed: readonly Sealed
 type Pending = { id: string; computer: boolean; action: AgentAction | null };
 type Block = Anthropic.ContentBlockParam;
 
+/**
+ * 도구 결과 차례 — tool_result 블록을 모두 앞에 두고, 오류 결과(is_error) 안에서는 글만 남긴다.
+ * 오류 결과 안에 있던 화면 글 · 그림은 같은 차례의 결과 블록들 뒤로 옮긴다(API: is_error 인 결과의 content 는 모두 text 여야 한다 — 아니면 400).
+ * 2026-12-06 실물: 막힘 결과에 화면 그림을 넣어 보내 다음 호출이 400 으로 죽었다(손님이 승인 카드에서 [취소]한 뒤도 같은 모양)
+ */
+export function toolResultTurn(results: readonly Anthropic.ToolResultBlockParam[]): Block[] {
+  const moved: Block[] = [];
+  const blocks = results.map((result): Anthropic.ToolResultBlockParam => {
+    if (!result.is_error || typeof result.content === "string" || !result.content) return result;
+    const content = result.content as Block[];
+    const text = content.filter((block) => block.type === "text");
+    moved.push(...content.filter((block) => block.type !== "text"));
+    return { ...result, content: (text.length ? text : [{ type: "text", text: "Not done." }]) as Anthropic.ToolResultBlockParam["content"] };
+  });
+  return [...blocks, ...moved];
+}
+
+/**
+ * AI 에 보내는 요청 모양 규칙 — 어긴 것을 글로 돌려준다(없으면 빈 목록). 시험이 모든 걸음 결과에 대해 돈다(scripts/agent-request-shape.test.ts).
+ *   1) is_error 인 tool_result 의 content 는 모두 text
+ *   2) user 차례 안에서 tool_result 는 다른 블록보다 앞
+ *   3) assistant 의 tool_use 마다 바로 다음 user 차례에 같은 id 의 tool_result 가 하나 · 짝 없는 tool_result 없음
+ *   4) 차례는 user 로 시작해 user · assistant 가 번갈아 온다
+ */
+export function requestShapeProblems(params: Pick<Anthropic.MessageCreateParamsNonStreaming, "messages">): string[] {
+  const problems: string[] = [];
+  const list = params.messages;
+  const blocksOf = (message: Anthropic.MessageParam) => (typeof message.content === "string" ? [] : (message.content as Block[]));
+  if (list[0] && list[0].role !== "user") problems.push("첫 차례가 user 가 아니에요");
+  list.forEach((message, index) => {
+    if (index > 0 && list[index - 1].role === message.role) problems.push(`${index}번 차례: ${message.role} 가 잇따라 와요`);
+    const blocks = blocksOf(message);
+    if (message.role === "user") {
+      let seenOther = false;
+      for (const block of blocks) {
+        if (block.type !== "tool_result") { seenOther = true; continue; }
+        if (seenOther) problems.push(`${index}번 차례: tool_result 앞에 다른 블록이 있어요`);
+        if (block.is_error && Array.isArray(block.content) && block.content.some((part) => part.type !== "text")) problems.push(`${index}번 차례: is_error 결과에 글이 아닌 블록(${block.content.filter((part) => part.type !== "text").map((part) => part.type).join(", ")})이 있어요`);
+      }
+      const results = blocks.filter((block): block is Anthropic.ToolResultBlockParam => block.type === "tool_result").map((block) => block.tool_use_id);
+      const before = index > 0 && list[index - 1].role === "assistant" ? blocksOf(list[index - 1]).filter((block): block is Anthropic.ToolUseBlockParam => block.type === "tool_use").map((block) => block.id) : [];
+      for (const id of before) if (results.filter((item) => item === id).length !== 1) problems.push(`${index}번 차례: tool_use ${id} 의 결과가 하나가 아니에요`);
+      for (const id of results) if (!before.includes(id)) problems.push(`${index}번 차례: 짝 없는 tool_result ${id}`);
+    }
+  });
+  return problems;
+}
+
 export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readonly messages: Anthropic.MessageParam[] } {
   const { call, meter } = options;
   const messages: Anthropic.MessageParam[] = [];
@@ -312,7 +361,8 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
     if (last?.by === "engine" && last.did === "left") return { text: `The browser reached an address that is not allowed (${last.reason}) and was moved to a blank page. Nothing was read there. Do not go back to it; choose a different step.`, error: true };
     if (action.kind === "ask_human") return { text: "The customer took over, finished their part, and handed the screen back. Continue from the current screen.", error: false };
     if (last?.by === "human" && before?.by === "agent" && before.outcome === "asked") return { text: `Not done by you: the safety layer handed this step to the customer instead (${before.reason ?? "customer-only action"}). The customer has finished their part and handed the screen back. Continue from the current screen.`, error: true };
-    if (last?.by === "agent" && last.outcome === "blocked") return { text: `Blocked by the safety layer and not done: ${last.reason ?? "not allowed"}. Choose a different step.`, error: true };
+    // 막힌 까닭의 종류를 알면(없는 주소 · 내부 주소 …) 그 종류의 설명 — 없는 주소를 안전 막힘으로 말하지 않는다(fail-kinds.ts)
+    if (last?.by === "agent" && last.outcome === "blocked") return { text: last.fail && FAIL_KINDS[last.fail].brain ? FAIL_KINDS[last.fail].brain : `Blocked by the safety layer and not done: ${last.reason ?? "not allowed"}. Choose a different step.`, error: true };
     return { text: "OK", error: false };
   }
 
@@ -336,6 +386,8 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
     type: "tool_result", tool_use_id: target.id, ...(target.computer ? { toolset_name: "computer" } : {}), ...(error ? { is_error: true } : {}),
     content: content as Anthropic.ToolResultBlockParam["content"],
   });
+  /** 도구 결과 차례 한 벌 — 요청 모양 규칙(requestShapeProblems)을 이 한 곳이 지킨다 */
+  const resultTurn = (results: ReadonlyArray<{ target: Pending; content: Block[]; error: boolean }>, held: readonly Anthropic.ToolResultBlockParam[] = []): Block[] => toolResultTurn([...held, ...results.map((item) => resultBlock(item.target, item.content, item.error))]);
 
   /** tool_use 한 블록 → 엔진의 한 걸음(들). 엔진 걸음이 아닌 것(screenshot · 못 하는 행동)은 answer 로 바로 답한다 */
   function toActions(block: Anthropic.ToolUseBlock, input: BrainInput): { actions: AgentAction[] } | { answer: string; error: boolean } {
@@ -392,7 +444,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
       if (pending) {
         const outcome = outcomeOf(input, pending.action);
         trace({ type: "result", n: traceN, status: outcome.error ? outcome.text : "ok" });
-        messages.push({ role: "user", content: [...held, resultBlock(pending, [{ type: "text", text: outcome.text }, ...screenBlocks(input)], outcome.error)] });
+        messages.push({ role: "user", content: resultTurn([{ target: pending, content: [{ type: "text", text: outcome.text }, ...screenBlocks(input)], error: outcome.error }], held) });
         pending = null; held = [];
       } else if (!messages.length) {
         messages.push({ role: "user", content: [{ type: "text", text: "Begin the job. The browser has just opened." }, ...screenBlocks(input)] });
@@ -417,9 +469,10 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
             messages,
           });
         } catch (error) {
-          // 오류 글에는 요청 내용이 섞일 수 있다 — 종류만 남긴다
+          // 오류 글에는 요청 내용이 섞일 수 있다 — 종류만 남긴다. 손님 말은 실패 종류 표에서(요청 오류 · 붐빔 · 서비스 오류 · 연결 실패를 나눈다)
           const status = typeof (error as { status?: unknown })?.status === "number" ? ` ${(error as { status: number }).status}` : "";
-          return stop(`AI 호출 실패: ${error instanceof Error ? error.name : "error"}${status}`, "AI 에 연결하지 못해서 멈췄어요");
+          const kind = aiFailKind(error);
+          return stop(`AI 호출 실패: ${error instanceof Error ? error.name : "error"}${status} (${kind})`, FAIL_KINDS[kind].customer);
         }
         const spent = meter.add(response.usage);
         // 받은 그대로 대화에 붙인다(생각 블록 포함) — 지난 대화는 고치지 않는다
@@ -442,7 +495,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
         const mapped = toActions(use, input);
         const target: Pending = { id: use.id, computer: use.toolset_name === "computer", action: null };
         if ("answer" in mapped) {
-          messages.push({ role: "user", content: [resultBlock(target, [{ type: "text", text: mapped.answer }, ...(use.name === "screenshot" ? screenBlocks(input) : [])], mapped.error), ...extra] });
+          messages.push({ role: "user", content: toolResultTurn([resultBlock(target, [{ type: "text", text: mapped.answer }, ...(use.name === "screenshot" ? screenBlocks(input) : [])], mapped.error), ...extra]) });
           continue;
         }
         const [first, ...rest] = mapped.actions;

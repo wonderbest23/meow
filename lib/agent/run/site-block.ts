@@ -9,6 +9,8 @@
  * 2026-12-04 작업 서버(화면 있는 크롬)에서 잰 모양: 정부24 = HTTP 200 + 주소 /mbuster/ + "서비스 접속이 차단되었습니다 … 현재 접속하신 단말에서는 접속이 불가능합니다".
  * 막힌 화면이 200 으로 오는 사이트가 있어 번호만으로 보지 않는다. 규칙 시험: scripts/blocked-site-fallback.test.ts
  */
+import { failLine } from "./fail-kinds";
+
 export type SiteBlockKind = "blocked" | "install" | "check";
 export type SiteBlock = { kind: SiteBlockKind; /** 무엇을 보고 알았는지(기록 · 시험용, 손님에게 보이지 않는다) */ signal: string };
 export type BlockScreen = { url: string; title: string; text: string; /** 첫 문서의 HTTP 번호 — 바로 앞 걸음이 주소 열기였을 때만(없으면 null) */ status?: number | null };
@@ -41,8 +43,8 @@ export function detectSiteBlock(screen: BlockScreen): SiteBlock | null {
 
 /** 손님에게 보이는 한 줄 — 사이트 이름만 넣는다(번호 · 장치 이름 · 내부 말 없음) */
 export function blockedLine(siteName: string, kind: Exclude<SiteBlockKind, "check">): string {
-  const subject = withSubject(siteName);
-  return kind === "install" ? `${subject} 보안 프로그램을 깔아야 해서 서버 브라우저로는 열 수 없어요` : `${subject} 서버 브라우저 접속을 막았어요`;
+  // 문장은 실패 종류 표(fail-kinds.ts) 한 곳에 있다
+  return failLine(kind === "install" ? "site_install" : "site_blocked", withSubject(siteName));
 }
 
 /** 이름 뒤에 '이/가' — 받침에 맞춘다(한글이 아니면 '가') */

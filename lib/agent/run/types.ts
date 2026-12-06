@@ -1,5 +1,6 @@
 import type { IdentityPart } from "../identity";
 import type { AgentRecipe, AgentVault, HandoffReason } from "../types";
+import type { FailKind } from "./fail-kinds";
 import type { AgentRequest } from "./requests";
 
 /*
@@ -120,7 +121,8 @@ export interface BrowserDriver {
 
 /** 두뇌에게 건네는 지난 걸음 — 손님이 넘겨받은 동안의 일은 '넘겨받았다'는 사실만 있다 */
 export type HistoryItem =
-  | { by: "agent"; action: AgentAction; outcome: "ok" | "blocked" | "asked"; reason?: string }
+  /** fail: 막힌 까닭의 종류(fail-kinds.ts — 없는 주소 · 내부 주소 …). 있으면 두뇌에게 그 종류의 설명이 간다 */
+  | { by: "agent"; action: AgentAction; outcome: "ok" | "blocked" | "asked"; reason?: string; fail?: FailKind }
   | { by: "human"; reason: HumanReason }
   /** 엔진이 두뇌에게 묻지 않고 한 일 — identity: 금고의 본인확인 정보를 넣고 인증 요청을 보냈고, 손님이 앱에서 승인했다(값은 없다) · pressed: 손님이 승인한 그 버튼 하나를 눌렀다 */
   | { by: "engine"; did: "identity" }

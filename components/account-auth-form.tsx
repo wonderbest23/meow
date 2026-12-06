@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { ConsentList } from "./consent-list";
+import { AI_CONSENT_LEAD, AI_CONSENT_SIGNUP_LABEL, aiConsentLines } from "../lib/consent/ai-consent-text";
+import type { AiTransferNotice } from "../lib/platform-legal/domain";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { googleClientId } from "../lib/google-client-id";
 import { leavePhoneFrame } from "../lib/client/phone-frame";
@@ -118,6 +120,21 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [aiNotice, setAiNotice] = useState(false);
+  /*
+   * AI 국외 이전 동의 — 다른 약관과 묶지 않고 따로 받는 체크(2026-12-06 사장님: 대화 중이 아니라 가입할 때).
+   * 글은 동의 카드와 같은 자료(GET /api/consent/ai 의 notice)에서 온다. 자료를 못 받으면 이 줄을 그리지 않는다(그때는 화면에 들어올 때 묻는다).
+   */
+  const [aiTransfer, setAiTransfer] = useState(false);
+  const [transfer, setTransfer] = useState<{ version: string; notice: AiTransferNotice } | null>(null);
+  useEffect(() => {
+    if (mode !== "register" || transfer) return;
+    let alive = true;
+    void fetch("/api/consent/ai", { cache: "no-store", credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { version?: unknown; notice?: AiTransferNotice } | null) => { if (alive && body && typeof body.version === "string" && body.notice?.rows?.length) setTransfer({ version: body.version, notice: body.notice }); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [mode, transfer]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(initialMessage);
   const [messageError, setMessageError] = useState(initialMessageError);
@@ -290,7 +307,7 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
         await payload(await fetch("/api/auth/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...recoveryTokens, password }) }));
         setPassword(""); setPasswordConfirm(""); setMessage("새 비밀번호를 저장했어요."); await onReset?.();
       } else if (mode === "register") {
-        const result = await payload<{ authenticated: boolean; confirmationRequired?: boolean; message?: string }>(await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, terms, privacy, aiNotice }) }));
+        const result = await payload<{ authenticated: boolean; confirmationRequired?: boolean; message?: string }>(await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, terms, privacy, aiNotice, ...(transfer ? { aiTransfer, aiTransferVersion: transfer.version } : {}) }) }));
         if (result.confirmationRequired) {
           setMode("login"); setPassword(""); setPasswordConfirm("");
           setMessage(result.message ?? "확인 메일의 링크로 이메일을 인증한 후 로그인해 주세요.");
@@ -365,7 +382,11 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
           { key: "terms", label: "이용약관 동의", href: "/terms" },
           { key: "privacy", label: "개인정보 수집·이용 동의", href: "/privacy" },
           { key: "aiNotice", label: "인공지능·국외 처리 안내 확인", href: "/ai-notice" },
-        ]} values={{ terms, privacy, aiNotice }} onChange={(next) => { setTerms(Boolean(next.terms)); setPrivacy(Boolean(next.privacy)); setAiNotice(Boolean(next.aiNotice)); }} />}
+          ...(transfer ? [{
+            key: "aiTransfer", label: AI_CONSENT_SIGNUP_LABEL, required: false, href: transfer.notice.policyHref,
+            note: <span data-signup-ai-consent="">{AI_CONSENT_LEAD}{aiConsentLines(transfer.notice).map((line, index) => <span key={index} className={styles.consentLine}><b>{line.name}</b> {line.value}</span>)}</span>,
+          }] : []),
+        ]} values={{ terms, privacy, aiNotice, aiTransfer }} onChange={(next) => { setTerms(Boolean(next.terms)); setPrivacy(Boolean(next.privacy)); setAiNotice(Boolean(next.aiNotice)); setAiTransfer(Boolean(next.aiTransfer)); }} />}
         {/* 오류는 박스 없이 13px 빨간 글 한 줄(입력칸 테두리가 빨갛게 바뀐다). 안내(메일을 보냈어요 등)는 예전 그대로 */}
         {problemShown ? <p role="alert" id={formErrorId} className={styles.formError}>{problemShown}</p> : null}
         {message && (messageError ? <p role="alert" id={problemShown ? undefined : formErrorId} className={styles.formError}>{message}</p> : <p role="status" className={accountStyles.message}>{message}</p>)}
