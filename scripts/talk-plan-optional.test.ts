@@ -125,7 +125,7 @@ async function main() {
     for (const base of TALK_PLAN_FIRST_RULES) if (!["role", "loose", "work"].includes(base.id)) assert.equal(byId.get(base.id), base.text, `규칙 ${base.id} 글자 그대로`);
     // 2026-12-05: work 뒤에 대처 규칙 일곱 줄(GENERAL_HANDLING — scripts/talk-blocked-continue.test.ts 5)
     // 2026-12-06: plan 뒤에 사업 특화 세 줄(GENERAL_BUSINESS_SPECIAL — scripts/talk-business-special.test.ts)
-    assert.equal(rules.length, TALK_PLAN_FIRST_RULES.length + 1 + 7 + 3);
+    assert.equal(rules.length, TALK_PLAN_FIRST_RULES.length + 1 + 7 + 4); // 2026-12-06 저녁: 첫마디 규칙(biz-start) 한 줄 더
     const loose = byId.get("business")!, plan = byId.get("plan")!, role = byId.get("role")!;
     assert.ok(!/make_plan/.test(loose), "사업이 저장되면 바로 계획서를 권하던 문장이 없다");
     assert.match(loose, /no set-up questionnaire/i, "질문표 없음은 그대로");

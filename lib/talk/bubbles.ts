@@ -56,7 +56,9 @@ function longCuts(text: string, from: number, to: number): number[] {
   while (text.slice(start, to).trim().length > TALK_BUBBLE_MAX) {
     const lead = text.slice(start).length - text.slice(start).trimStart().length;
     const window = text.slice(start + lead, start + lead + TALK_BUBBLE_MAX);
-    const ends = [...window.matchAll(/[.!?。…](?=\s)|\n/g)].map((match) => match.index! + match[0].length);
+    // 목록 번호의 점("3.")은 문장 끝이 아니다 — 번호만 앞 말풍선에 남고 내용이 다음 말풍선으로 넘어가지 않게. 번호 줄 앞(새 항목이 시작하는 줄바꿈)이 가장 좋은 자리다
+    const items = [...window.matchAll(/\n(?=[ \t]*\d{1,2}[.)]\s)/g)].map((match) => match.index! + match[0].length);
+    const ends = items.filter((index) => index > 1).length ? items : [...window.matchAll(/(?<!(?:^|\n)[ \t]*\d{1,2})[.!?。…](?=\s)|\n/g)].map((match) => match.index! + match[0].length);
     const spaces = [...window.matchAll(/\s/g)].map((match) => match.index!);
     const at = (ends.filter((index) => index > 0).at(-1) ?? spaces.filter((index) => index > 0).at(-1) ?? TALK_BUBBLE_MAX);
     start = start + lead + at;
