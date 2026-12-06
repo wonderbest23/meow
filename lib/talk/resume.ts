@@ -1,4 +1,3 @@
-import { AGENT_RECIPES } from "../agent/recipes";
 import type { TalkBusiness } from "./business";
 import type { TalkMessage } from "./protocol";
 
@@ -9,13 +8,12 @@ import type { TalkMessage } from "./protocol";
  */
 export type TalkResume = { done: string; next: string; say: string; /** 사업이 마지막으로 바뀐 때(ms) — 대화 GET 이 붙인다(resumeWithTime) */ at?: number };
 
-export function talkResume(business: TalkBusiness | null): TalkResume | null {
-  if (!business) return null;
-  if (!business.hasPlan) return { done: "사업 내용을 적어 뒀어요", next: "사업계획서 만들기", say: "사업계획서 만들어 줘" };
-  // 다음으로 권하는 일: 대신 실행해 드리는 일(화면을 띄우는 방식)이 먼저, 없으면 찾기 · 비교 같은 열린 일 — '찾기'가 설명서 순서상 앞에 있어도 본 줄기(사업자등록)를 먼저 권한다
-  const ready = AGENT_RECIPES.filter((recipe) => recipe.status === "ready");
-  const task = ready.find((recipe) => recipe.mode === "screen") ?? ready[0];
-  return task ? { done: "사업계획서까지 만들었어요", next: task.title, say: `${task.title} 해 줘` } : null;
+/*
+ * 2026-12-06 사장님: "그냥 자율 채팅 형태인데, 내 사업이 있다면 그 사업을 첨부해서 끌고 나가면 되잖아" — 저장된 사업은 대화에 붙는 자료일 뿐,
+ * 정해진 순서(계획서 → 사업자등록)로 끌지 않는다. 이미 운영 중인 사업에 '다음은 사업자등록'이 뜨던 것이 이 줄이었다. 사업 단계로 만든 한 줄은 더 없다.
+ */
+export function talkResume(_business: TalkBusiness | null): TalkResume | null {
+  return null;
 }
 
 /** 대화 GET 이 한 줄에 사업이 마지막으로 바뀐 때를 붙인다 — 읽을 수 없으면 붙이지 않는다(그때는 6번 판단을 건너뛴다) */

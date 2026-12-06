@@ -1,4 +1,3 @@
-import { AGENT_RECIPES } from "../agent/recipes";
 import { STATUS_WORDS } from "../agent/status-words";
 import { planLandingReadiness } from "../landing/from-plan";
 import { loadBusiness, type TalkBusiness } from "./business";
@@ -141,8 +140,5 @@ export function planOptionalTools(base: readonly TalkTool[], offer: PlanOffer & 
 
 /** 다시 들어왔을 때 — 계획서가 없어도 다음 일은 대신 해 드리는 일(계획서로 이끌지 않는다). 계획서가 있으면 지금 그대로 */
 export function planOptionalResume(business: TalkBusiness | null): TalkResume | null {
-  if (!business || business.hasPlan) return talkResume(business);
-  const ready = AGENT_RECIPES.filter((recipe) => recipe.status === "ready");
-  const task = ready.find((recipe) => recipe.mode === "screen") ?? ready[0];
-  return task ? { done: "사업 내용을 적어 뒀어요", next: task.title, say: `${task.title} 해 줘` } : { done: "사업 내용을 적어 뒀어요", next: "홈페이지 만들기", say: "홈페이지 만들어 줘" };
+  return talkResume(business);
 }
