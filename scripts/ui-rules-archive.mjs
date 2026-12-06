@@ -10,6 +10,8 @@
  *   5. 미니앱 '대화에서 보기' → 대화의 그 카드 말풍선(data-talk-found) · 보관함 '지우기' → '이 파일을 지울까요?' 한 번 → 줄이 사라진다
  * 캡처 폴더를 주면 단계마다 그림을 남긴다(12-8-… · R-FILE-…).
  */
+import { mv } from "../lib/measured/index.mjs";
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const near = (a, b, d = 1.5) => Math.abs(a - b) <= d;
 
@@ -100,9 +102,10 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
   await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
   await say("행사 안내 PDF 문서 만들어 줘");
   await sleep(4000);
-  // 4-1. 문서 카드(대입: 미니앱 알약) → 파일 · 그림 카드(대입: 12-11 185×150) → 그림 보기(12-11-b)
-  const docCard = await page.evaluate(() => { const card = [...document.querySelectorAll('[data-artifact-card="document"]')].pop(); if (!card) return null; const r = card.getBoundingClientRect(); return { href: card.getAttribute("href"), height: r.height, right: r.right }; });
-  want(docCard && /^\/api\/artifacts\/[^/]+\/file/.test(docCard.href ?? "") && near(docCard.height, 56) && docCard.right <= width, `문서 카드 ${docCard ? `${docCard.href} · ${Math.round(docCard.height)}` : "없음"} ≠ 파일 열기 · 56(미니앱 알약 대입)`);
+  // 4-1. 문서 카드(실측 415 · 416: 할 일 카드 + 파일 카드 → 누르면 보기 시트 — 자세한 검사는 scripts/ui-rules.d/doc-card.mjs) → 그림 카드(대입: 12-11 185×150) → 그림 보기(12-11-b)
+  const docCard = await waitFor(page, () => { const card = [...document.querySelectorAll('[data-artifact-card="document"]')].pop(); if (!card) return null; const r = card.getBoundingClientRect(); return { role: card.getAttribute("role"), task: !!card.closest("[data-artifact-doc]")?.querySelector("[data-artifact-task]"), height: r.height, right: r.right }; }, null, 15000);
+  const docHeight = mv("doc-card/file.inset") + mv("doc-card/file.preview") + mv("doc-card/file.band");
+  want(docCard && docCard.role === "button" && docCard.task && near(docCard.height, docHeight) && docCard.right <= width, `문서 카드 ${docCard ? JSON.stringify(docCard) : "없음"} ≠ 할 일 카드 + 파일 카드(누르면 보기 시트) · 높이 ${docHeight}`);
   await say("가게 포스터 그림 만들어 줘");
   await page.waitForSelector('[data-artifact-card="image"]', { timeout: 20000 }).catch(() => {});
   const image = await page.evaluate(() => { const card = [...document.querySelectorAll('[data-artifact-card="image"]')].pop(); if (!card) return null; const r = card.getBoundingClientRect(); return { width: r.width, height: r.height }; });
