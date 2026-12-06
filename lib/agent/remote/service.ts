@@ -18,6 +18,7 @@ import type { VaultLogStore } from "../vault-log-store";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
 import { cleanCompare } from "../../talk/compare";
+import { staffLearnEnabled } from "../../staff-learn/config";
 import { agentAccess, type AgentScope } from "./access";
 import { dailyRunLimit, operatorDailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
@@ -37,6 +38,9 @@ import { agentQueueEnabled, cleanEstablishment, DEFAULT_POLL_AFTER_S, withStarti
  *                        서버가 읽는다(deps.readAutonomy — 운영 표 account_prefs, 표가 없으면 계정에 묶인 쿠키). 시작 몸통(손님 기기 · 대화 도구)에 실린 autonomy 는 쓰지 않는다 — AI 가 도구 입력으로 단계를 올리지 못한다.
  *                        읽은 값도 세 값 가운데 하나일 때만, 아니면(없음 · 이상함 · 읽기 실패) 기본 ask_irreversible
  *   승인 요청의 답       answerAgentRun — 그 손님의 작업일 때만, 대기 중인 그 카드에만 먹는다(작업 서버가 확인). 대화에서 말로 답했을 때 대화 엔진이 부른다(lib/talk/tools.ts answer_request)
+ *   보여 주며 가르치기    { kind: "learn", startUrl } 로 시작한다 — 스위치 STAFF_LEARN_ENABLED="1" 일 때만(lib/staff-learn/config.ts). 시작 주소 규칙 · 문 걸기 · 하루 상한은 자유 과제와 같다.
+ *                        작업 서버로 가는 것은 { owner, kind, startUrl, viewport } 뿐(사업 정보 · 단계 · 금고는 가지 않는다). 기기 안 브라우저로는 열지 않는다.
+ *                        끝난 뒤 기록은 takeLearnRecording 이 한 번만 받아 온다(작업 서버 POST /runs/:id/recording — 그 손님의 가명일 때만)
  *   연결하기             { kind: "connect", connectionId } 로 시작한다 — 열려 있고 로그인 상태를 받는 서비스만(lib/agent/connections.ts). 문 걸기 · 하루 상한은 같다.
  *                        작업 서버로 가는 것은 { owner, kind, connectionId, viewport } 뿐(사업 정보는 가지 않는다)
  *   알림 표             noticeHandle 이 있으면 { notify } 한 칸이 더 간다 — 계정 번호를 이 서버만 여는 열쇠로 봉인한 글(작업 서버는 열지 못한다). 상태가 바뀌면 작업 서버가 그대로 돌려준다(lib/agent/remote/events.ts)
@@ -270,15 +274,25 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   const DAILY = () => fail(429, "AGENT_DAILY_LIMIT", "오늘은 더 시작할 수 없어요. 내일 다시 눌러 주세요.");
   // 어디서 열까 — device: 손님 휴대폰 안 브라우저(lib/agent/device). 스위치(DEVICE_BROWSER_ENABLED=1)가 켜져 있을 때만 · 연결하기에는 쓰지 않는다. 하루 횟수를 세기 전에 거른다
   const device = input.where === "device";
-  if (input.where !== undefined && (!device || input.kind === "connect")) return fail(400, "AGENT_BAD_WHERE", "그 방법으로는 열 수 없어요.");
+  if (input.where !== undefined && (!device || input.kind === "connect" || input.kind === "learn")) return fail(400, "AGENT_BAD_WHERE", "그 방법으로는 열 수 없어요.");
   if (device && !deviceBrowserEnabled(deps.env)) return NOT_OPEN();
   let send: Record<string, unknown>;
-  if (input.kind === "connect") {
-    // 앱 · 서비스 연결 — 사업을 고르지 않는다(계정에 붙는다). 사업 정보는 보내지 않는다
-    const connection = findConnection(input.connectionId);
-    if (!connection || !connectionStartable(connection)) return fail(400, "AGENT_CONNECTION_CLOSED", "이 서비스는 아직 연결할 수 없어요.");
+  if (input.kind === "learn" || input.kind === "connect") {
+    // 보여 주며 가르치기(learn) · 앱 연결(connect) — 사업을 고르지 않는다(계정에 붙는다). 사업 정보는 보내지 않는다. 하루 상한은 한 곳에서 센다
+    let base: Record<string, unknown>;
+    if (input.kind === "learn") {
+      // 보여 주며 가르치기 — 스위치가 꺼져 있으면 없는 일. 시작 주소는 https 공개 주소만(작업 서버에서도 다시 본다)
+      if (!staffLearnEnabled(deps.env)) return NOT_OPEN();
+      const startUrl = typeof input.startUrl === "string" ? input.startUrl.trim() : "";
+      if (!startUrl || startUrl.length > 500 || startUrl === "about:blank" || !checkUrl(startUrl).ok) return fail(400, "AGENT_BAD_START", "그 주소는 열 수 없어요. https 로 시작하는 공개 사이트만 열어요.");
+      base = { kind: "learn", startUrl };
+    } else {
+      const connection = findConnection(input.connectionId);
+      if (!connection || !connectionStartable(connection)) return fail(400, "AGENT_CONNECTION_CLOSED", "이 서비스는 아직 연결할 수 없어요.");
+      base = { kind: "connect", connectionId: connection.id };
+    }
     if (!(await deps.countDailyStart(identity!.userId, startLimit(identity!, deps)))) return DAILY();
-    send = { owner: pass.owner, kind: "connect", connectionId: connection.id, viewport: runnerViewport(input.viewport) };
+    send = { owner: pass.owner, ...base, viewport: runnerViewport(input.viewport) };
   } else if (input.goal !== undefined) {
     // 자유 과제 — 목표 문장으로 시작한다. 작업 설명서는 있으면 참고 메모, 사업은 있으면 그 정보를 함께 보낸다
     const goal = typeof input.goal === "string" ? input.goal.replace(/\s+/g, " ").trim().slice(0, 300) : "";
@@ -425,6 +439,20 @@ export async function stopAgentRun(identity: AgentIdentity | null, runId: unknow
 }
 
 /** 대기 중인 승인 요청 카드 — 그 손님의 작업일 때만. 요청 장부를 모르는 예전 작업 서버면 handoff 를 같은 틀로 읽는다(그때는 id 가 비어 말로 답할 수 없다) */
+/**
+ * 보여 주며 가르치기의 기록을 한 번 받아 온다 — 문 걸기는 실행 시작과 같다(remote). 작업 서버가 그 가명의 기록일 때만 내주고, 내주면 지운다.
+ * 받은 모양은 여기서 보지 않는다 — 부르는 쪽(lib/staff-learn/service.ts)이 같은 규칙으로 다시 짓는다(cleanLearnEvents)
+ */
+export async function takeLearnRecording(identity: AgentIdentity | null, runId: unknown, deps: AgentDeps): Promise<AgentResult<{ events: unknown; truncated: boolean; start: string }>> {
+  const pass = await gate(identity, deps);
+  if (blocked(pass)) return pass;
+  if (typeof runId !== "string" || !RUN_ID.test(runId)) return NOT_FOUND();
+  const res = await callRunner(pass.config, deps, `/runs/${encodeURIComponent(runId)}/recording`, { method: "POST", body: { owner: pass.owner } });
+  if (!res) return RUNNER_DOWN();
+  if (res.status !== 200) return NOT_FOUND();
+  return { status: 200, body: { events: res.json.events, truncated: res.json.truncated === true, start: typeof res.json.start === "string" ? res.json.start : "" } };
+}
+
 export async function pendingAgentRequest(identity: AgentIdentity | null, runId: unknown, deps: AgentDeps): Promise<{ runId: string; status: RunState["status"]; request: AgentRequest | null } | null> {
   const own = await ownRun(runId, identity, deps);
   if (blocked(own)) return null;

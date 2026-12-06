@@ -57,6 +57,8 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   { file: "app/plan/people/page.tsx", see: 2, operator: 0, open: ["직원 연결 아이디어 시안(PEOPLE_IDEAS_ENABLED)", "일 지도 입구(STAFF_MAP_ENABLED — 기본 꺼짐)"], keep: [] },
   { file: "app/plan/people/work-map/page.tsx", see: 1, operator: 0, open: ["일 지도 화면(STAFF_MAP_ENABLED — 기본 꺼짐)"], keep: [] },
   { file: "lib/staff-map/server.ts", see: 1, operator: 0, open: ["일 지도 — 판단을 넘긴다"], keep: [] },
+  { file: "lib/staff-learn/config.ts", see: 1, operator: 0, open: ["보여 주며 가르치기 스위치 판단(staffLearnOn — 넘겨받은 sees + STAFF_LEARN_ENABLED)"], keep: [] },
+  { file: "lib/staff-learn/service.ts", see: 1, operator: 0, open: ["보여 주며 가르치기 — 마치기 · 목록 · 확정 · 지우기(넘겨받은 판단 · STAFF_LEARN_ENABLED — 기본 꺼짐)"], keep: [] },
   { file: "lib/staff-map/service.ts", see: 0, operator: 0, wired: 1, wiredBy: ["lib/staff-map/server.ts"], open: ["일 지도 길 — 권한 받기 · 훑기(넘겨받은 판단 · 하루 훑기 횟수 · AI 호출 상한은 그대로)"], keep: [] },
   // 내 설정
   { file: "app/plan/my/page.tsx", see: 3, operator: 2, open: ["연결 권한 줄 · 금고 사용 기록 줄 · 화면 언어"], keep: ["대화 사용량의 한도 숫자(운영자 몫)", "계정 보호(2단계 인증) 줄"] },
