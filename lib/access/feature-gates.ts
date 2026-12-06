@@ -55,7 +55,10 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   // 둘러보기 · 사람
   { file: "app/plan/explore/page.tsx", see: 1, operator: 0, open: ["둘러보기 참고 보드"], keep: [] },
   { file: "app/plan/explore/showcase/[id]/page.tsx", see: 0, operator: 1, open: [], keep: ["실제 결제 자리(돈)"] },
-  { file: "app/plan/people/page.tsx", see: 1, operator: 0, open: ["직원 연결 아이디어 시안(PEOPLE_IDEAS_ENABLED)"], keep: [] },
+  { file: "app/plan/people/page.tsx", see: 2, operator: 0, open: ["직원 연결 아이디어 시안(PEOPLE_IDEAS_ENABLED)", "일 지도 입구(STAFF_MAP_ENABLED 그대로)"], keep: [] },
+  { file: "app/plan/people/work-map/page.tsx", see: 1, operator: 0, open: ["일 지도 화면(직원 연결 1단계 · STAFF_MAP_ENABLED 그대로)"], keep: [] },
+  { file: "lib/staff-map/server.ts", see: 1, operator: 0, open: ["일 지도 길 — 판단을 넘긴다(하루 훑기 횟수는 계정마다 그대로)"], keep: [] },
+  { file: "lib/staff-map/service.ts", see: 0, operator: 0, wired: 1, wiredBy: ["lib/staff-map/server.ts"], open: ["일 지도 문(넘겨받은 판단)"], keep: [] },
   // 내 설정
   { file: "app/plan/my/page.tsx", see: 3, operator: 2, open: ["연결 권한 줄 · 금고 사용 기록 줄 · 화면 언어"], keep: ["대화 사용량의 한도 숫자(운영자 몫)", "계정 보호(2단계 인증) 줄"] },
   { file: "app/plan/my/account-security/page.tsx", see: 1, operator: 0, open: ["계정 보호 허브(로그인된 기기 보기 · 끊기)"], keep: [] },
