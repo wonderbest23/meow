@@ -9,6 +9,7 @@ import { krwPerUsd, rowCostUsd, webSearchCostUsd } from "../llm/cost";
 import { roomMutedServer } from "../talk/room-mute-server";
 import { noticeHandleSecret, openNoticeHandle, sealNoticeHandle } from "../notify-work/handle";
 import { getServerSupabase } from "../persistence";
+import { syntheticPreviewUser } from "../synthetic-preview";
 import { pushActivity } from "../push/server";
 import { normalizeAutonomy, type AutonomyLevel } from "../prefs/autonomy";
 import { talkMaxSteps, talkModel } from "../talk/config";
@@ -74,7 +75,8 @@ export function sweepDeps(now: () => Date = () => new Date()): SweepDeps {
   const identityOf = async (playbook: Playbook): Promise<RunnerIdentity | null> => {
     const userId = await userIdFor(playbook.body.route, playbook.ownerHash);
     if (!userId) return null;
-    const email = (await accountTarget(userId).catch(() => ({ email: null }))).email ?? null;
+    // 합성 미리보기(lib/synthetic-preview.ts — 운영에서는 늘 undefined)는 계정 표가 없다 — 합성 계정의 메일(syn-…@synthetic.invalid)로 운영자를 가린다
+    const email = syntheticPreviewUser(userId)?.email ?? (await accountTarget(userId).catch(() => ({ email: null }))).email ?? null;
     const consent = await accountConsentStore().read(userId).catch(() => null);
     return { userId, email, operator: seesOperatorFeaturesByEmail(email), consented: consent?.version === AI_CONSENT_VERSION };
   };

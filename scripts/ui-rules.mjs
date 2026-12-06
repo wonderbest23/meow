@@ -46,6 +46,7 @@
  *      검정 전체 화면 · 위 흰 원 44(← · AI 차례에만 [멈추기]) · 손님 차례에만 흰 알약 [다 했어요] 135×54 r27 17 굵게 · 앱 안 브라우저 자리는 위 원 아래 12 ~ 아래 알약 위 12.
  *      확인 화면 /dev/device-browser?fixture=agent|human(합성 미리보기 전용) · 375 · 412px 넘침 없음. 소스 · 동작 규칙은 scripts/device-browser.test.ts
  *   실측 값 맞추기(14 문서 3장 X- · Y- 행 — 표 lib/talk/measured-values.json · scripts/ui-rules-measured-values.mjs · 소스 쪽 scripts/measured-values.test.ts) — 말풍선 → 카드 2 · 결과물 시트 · 아래 시트 손잡이 · 제목
+ *   프로필 3칸(한 일 · 예약한 작업 · 기억)은 폴더 규칙 scripts/ui-rules.d/profile-tabs.mjs(375 · 412px — 칸 셋 · 예약 상세 · ⋮ · 지우기 확인 창 · 멈춤 ↔ 다시 켜기 · 고치기는 대화로 · 달력)
  * 주요 화면: 홈(로그인 전) → 대화(첫 말 · 질문 · 질문 도중 실행 부탁) → 사업 방향 → 결제 화면 → 실행판 · 앱 · 서비스 연결 · 준비 화면 · 사무실 주소 찾기(/plan/agent) → 자율 채팅(/plan/talk). 375px · 1440px 둘 다.
  * 합성 미리보기(가짜 AI · 메모리 DB)에 붙어 돈다. 운영과 같은 빌드로 볼 것: bash scripts/preview/build.sh && bash scripts/preview/start.sh 60207
  *   node scripts/ui-rules.mjs http://127.0.0.1:60207     (CHROME_PATH 로 크롬 위치를 바꿀 수 있다)
@@ -449,7 +450,7 @@ const PROFILE_SCREEN = (kind, title) => `((M, kind, title) => {
   if (!near(b.width, F.back) || !near(b.height, F.back) || !near(b.left, F.backLeft) || cs(back).borderTopLeftRadius !== "50%" && !near(parseFloat(cs(back).borderTopLeftRadius), F.back / 2)) out.push("← 원 " + b.width + "×" + b.height + " · 왼쪽 " + b.left + " ≠ 44 · 16");
   if (kind === "detail") {
     const D = M.detail, t = q("[data-memory-detail-title]"), d = q("[data-memory-detail-date]"), body = q("[data-memory-detail-body]");
-    if (back.getAttribute("href") !== "/plan/talk/profile") out.push("← 가 기억 목록으로 가지 않아요");
+    if (back.getAttribute("href") !== "/plan/talk/profile?tab=memory") out.push("← 가 기억 목록으로 가지 않아요");
     if (!t || cs(t).fontSize !== D.titleSize + "px" || cs(t).fontWeight !== "700" || cs(t).color !== rgb(D.titleColor)) out.push("제목이 22 · 굵게 · 검정이 아니에요");
     else if ((t.innerText || "").trim() !== title) out.push("제목 '" + (t.innerText || "").trim() + "' ≠ '" + title + "'");
     if (!d || cs(d).fontSize !== D.dateSize + "px" || cs(d).color !== rgb(D.dateColor) || !/^\\d{4}\\. \\d{1,2}\\. \\d{1,2} 오[전후] \\d{1,2}:\\d{2}$/.test((d.innerText || "").trim())) out.push("날짜 · 시각이 15 · #7F7F7F · 'yyyy. M. d a h:mm' 이 아니에요(" + (d ? d.innerText : "없음") + ")");
@@ -521,7 +522,13 @@ async function talkMemory(page, width, mobile) {
   const openProfile = async () => {
     await openDrawer();
     await page.evaluate(`document.querySelector("[data-talk-drawer] [data-talk-profile-link]").click()`);
-    await page.waitForSelector("[data-talk-profile] [data-memory-card], [data-talk-profile] [role=status]", { timeout: 20000 }).catch(() => {});
+    await page.waitForSelector("[data-talk-profile='']", { timeout: 30000 }).catch(() => {});
+    // 들어가면 한 일 칸(scripts/ui-rules.d/profile-tabs.mjs) — 기억 칸을 고른다
+    for (let i = 0; i < 30; i += 1) { // 화면이 살아난 뒤에야 눌린다 — 고른 칸이 바뀔 때까지
+      await page.evaluate(`document.querySelector("[data-talk-profile-tab=memory]")?.click()`); await sleep(200);
+      if (await page.evaluate(`document.querySelector("[data-talk-profile-tab=memory]")?.getAttribute("aria-selected") === "true"`).catch(() => false)) break;
+    }
+    await page.waitForSelector("[data-talk-profile] [data-memory-card], [data-talk-profile-panel=memory] [role=status]", { timeout: 20000 }).catch(() => {});
   };
   const titles = () => page.evaluate(`[...document.querySelectorAll("[data-memory-card] [data-memory-title]")].map(el => el.innerText.trim())`);
   await say(`${word} 기억해`, "기억해 둘게요");
@@ -529,10 +536,10 @@ async function talkMemory(page, width, mobile) {
   if (!(await page.$("[data-talk-profile]"))) { violations.push(`${width}px · 기억 · 검사 못 함: 프로필이 뜨지 않았어요(${page.url().replace(BASE, "")})`); return; }
   await check(page, "기억 · 프로필", width); await profileRule(page, width, "기억 · 프로필", "memory", word);
   await at412(page, width, mobile, async () => { await check(page, "기억 · 프로필(412)", 412); await profileRule(page, 412, "기억 · 프로필(412)", "memory", word); });
-  // 한 일 · 예약한 작업 칸 — 아직 없는 기능이라 준비 중 한 줄. 고른 칸이 바뀐다
+  // 한 일 칸 — 고른 칸이 바뀐다(빈 화면 실측은 ⑳)
   await page.evaluate(`document.querySelector("[data-talk-profile-tab=done]").click()`); await sleep(200);
   await profileRule(page, width, "기억 · 프로필(한 일 칸)", "done", "");
-  if (!(await page.$("[data-talk-profile-panel=done] [role=status]"))) violations.push(`${width}px · 기억 · 한 일 칸에 준비 중 줄이 없어요`);
+  if (!(await page.$("[data-talk-profile-panel=done] [data-profile-done]"))) violations.push(`${width}px · 기억 · 한 일 칸에 빈 화면이 없어요`);
   await page.evaluate(`document.querySelector("[data-talk-profile-tab=memory]").click()`); await sleep(200);
   // 상세 — 대화에서 적은 기억 카드를 누른다
   await page.evaluate(`[...document.querySelectorAll("[data-memory-card]")].find(el => el.querySelector("[data-memory-title]")?.innerText.trim() === ${JSON.stringify(word)})?.click()`);
@@ -1602,7 +1609,10 @@ try {
         await measure(page, at, "내 설정 › 알림", [...MEASURED_SUB, ...MEASURED_ALERTS], [...GAPS_SUB("[data-my-alert-kind=allow]"), ...GAPS_ALERTS]);
         const switchOn = () => page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.checked`);
         const settled = () => page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
-        if (await page.evaluate(`document.querySelectorAll("[data-my-switch] input[role=switch]").length`) !== 3) violations.push(`${at}px · 내 설정 › 알림 · 작업 알림 스위치가 세 개가 아니에요`);
+        // 작업 알림 스위치 셋(lib/prefs/settings-menu.ts WORK_ALERT_SWITCHES 차례) + 예약 작업이 열린 계정이면 '예약한 일 알림' 하나(app/plan/my/ScheduleAlertSwitch.tsx) — 그 밖의 스위치는 없다
+        const switches = await page.evaluate(`[...document.querySelectorAll("[data-my-switch]")].filter(el => el.querySelector("input[role=switch]")).map(el => el.getAttribute("data-my-switch"))`).catch(() => []);
+        const WORK_SWITCHES = ["enabled", "progress", "hidden"], extra = switches.filter((id) => !WORK_SWITCHES.includes(id));
+        if (switches.filter((id) => WORK_SWITCHES.includes(id)).join(",") !== WORK_SWITCHES.join(",") || extra.some((id) => id !== "system_owned_actions") || extra.length > 1) violations.push(`${at}px · 내 설정 › 알림 · 작업 알림 스위치가 세 개(+ 예약한 일 알림 하나)가 아니에요(${switches.join(" · ")})`);
         else {
           const before = await switchOn();
           await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`); await settled();

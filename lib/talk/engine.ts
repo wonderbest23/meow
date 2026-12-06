@@ -25,6 +25,8 @@ const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_AC
  */
 export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void; /** Anthropic 서버 도구(웹 검색 — lib/talk/web-search-server.ts) */ serverTools?: Array<Record<string, unknown>>; onServerTool?(name: string): void }) => Promise<ToolTurnResult>;
 /** fallback: AI 가 아무 말도 하지 않고 끝났을 때 대화에 나갈 한 줄(결과 차례 — lib/talk/report.ts). 말했으면 붙이지 않는다 */
+/** AI 먼저 말 앞에 두는 손님 자리 — 앱 화면에서 대화를 연 것(손님이 한 말이 아니다) */
+export const TALK_OPENED_BY_APP = "(앱 화면에서 대화를 열었어요)";
 export type TalkTurnInput = { message: string; history: TalkHistoryTurn[]; state: string; fallback?: string; /** 차례 끝에 한 번 — 나간 글 · 낸 카드 수를 보고 덧붙일 줄을 돌려준다(없으면 빈 글) */ ensure?: (said: string, cards: number) => string; /** 이번 말에 붙인 사진 · 파일 블록(lib/talk/attach.ts attachmentBlocks) — 손님 말 앞에 놓인다 */ attachments?: TurnBlock[]; /** AI 글을 흘려보내지 않고 걸음마다 모았다가 이것을 거친 글만 한 번에 낸다(결과 차례의 숫자 대조 — lib/talk/result-cards.ts groundedSaid). 거른 글이 비면 아무것도 내지 않는다 */ guard?: (text: string) => string };
 export type TalkTurnDeps = { model: TalkModel; system: string; tools: readonly TalkTool[]; context: TalkToolContext; maxSteps: number; /** AI 호출 다시 시도(TALK_MODEL_RETRY — 기본 꺼짐) */ retry?: boolean; /** Anthropic 서버 도구(TALK_WEB_SEARCH_ENABLED — 기본 꺼짐) */ serverTools?: Array<Record<string, unknown>> };
 export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: string[] };
@@ -32,7 +34,8 @@ export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: 
 /** 지난 대화를 AI 에게 줄 모양으로 — 글만, 길이 제한, 손님 말로 시작, 개인 식별 정보 모양은 가린다 */
 export function talkMessages(input: TalkTurnInput): TurnMessage[] {
   const turns = input.history.filter((turn) => (turn.role === "user" || turn.role === "assistant") && typeof turn.text === "string" && turn.text.trim()).slice(-TALK_LIMITS.historyTurns);
-  while (turns.length && turns[0].role !== "user") turns.shift();
+  // AI 가 먼저 한 말로 시작하면(예: 프로필 ⋮ → 고치기의 먼저 말 — 지금 예약 설정) 버리지 않고 앞에 손님 자리 한 줄을 둔다(모델은 손님 말로 시작해야 한다)
+  if (turns.length && turns[0].role !== "user") turns.unshift({ role: "user", text: TALK_OPENED_BY_APP });
   const past: TurnMessage[] = turns.map((turn) => ({ role: turn.role, content: maskPii(turn.text.trim().slice(0, TALK_LIMITS.historyText)) }));
   // 사업 상태(서버가 만든 자료)는 손님 말 앞 블록에 — 지침(캐시)에는 넣지 않는다
   // 첨부(그림 · 문서)는 맨 앞, 사업 상태 · 손님 말은 그 뒤 글 블록 — 캐시 꼬리는 글 블록에 걸린다. 첨부만 보낸 말이면 손님 말 블록이 없다

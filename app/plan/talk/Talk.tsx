@@ -55,6 +55,7 @@ import { TalkMic, talkCallFeatures } from "./TalkVoice";
 import { TalkVoiceCall } from "./TalkVoiceCall";
 import type { CallScreenAction } from "../../../lib/voice/call-screen";
 import type { VoiceReply } from "../../../lib/voice/session";
+import { useScheduleEditOpen } from "./talk-profile";
 import { patchCallCard, type CallPatch } from "../../../lib/talk/call-card";
 import { useTalkLiveEvents } from "../../../lib/talk/live-events-client";
 import styles from "./talk.module.css";
@@ -145,6 +146,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   /** 보내기 전에 고른 사진 · 파일(app/plan/talk/talk-attach.ts) · 보낸 말의 첨부(서버에 닿을 때까지 이 화면 메모리에만) */
   const [tray, setTray] = useState<PickedAttachment[]>([]);
   const attached = useRef(new Map<string, PickedAttachment[]>());
+  /** 프로필의 예약 고치기(?schedule-edit=)로 들어온 예약 번호 — AI 가 먼저 묻는다(talk-profile.tsx) */
+  const [editSchedule, setEditSchedule] = useState<string | null>(null);
   const all = useRef<TalkMessage[]>([]);
   const plan = useRef<string | null>(null);
   const queue = useRef<string[]>([]);
@@ -199,6 +202,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     if (opened.draft) setDraft(opened.draft);
     if (opened.start) startOnce.current = opened.start;
     if (opened.runId) setOpenRun(opened.runId);
+    if (opened.scheduleEdit) setEditSchedule(opened.scheduleEdit);
     const fresh = params.get("new") === "1";
     // 대화 찾기 결과의 사업 전 대화(?thread=new)는 마지막 사업 대화로 가지 않는다(lib/talk/search.ts talkJumpHref)
     const wanted = params.get("planId") ?? (fresh || opensNewThread(params) ? null : lastPlan());
@@ -469,6 +473,10 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     const timer = window.setTimeout(() => thread.current?.querySelector("[data-talk-open-run]")?.scrollIntoView({ block: "center" }), 120);
     return () => window.clearTimeout(timer);
   }, [ready, openRun, update]);
+
+  /* 프로필의 예약 고치기(?schedule-edit=)로 들어왔으면 — AI 가 먼저 말풍선 둘(지금 설정 · 말로 바꿔 달라, app/plan/talk/talk-profile.tsx) */
+  const addEdit = useCallback((message: TalkMessage) => { update((current) => [...current, message]); pushServerTalk(plan.current, { messages: [message] }); stick.current = true; }, [update]);
+  useScheduleEditOpen(ready, editSchedule, addEdit, uid);
 
   /* 초안이 들어왔으면(둘러보기 · 사례) 입력창에 커서를 둔다 — 보내는 것은 손님 */
   useEffect(() => { if (ready && draft) box.current?.focus(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ready]);

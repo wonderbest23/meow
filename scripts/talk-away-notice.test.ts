@@ -54,6 +54,7 @@ function memory() { const map = new Map<string, string>(); return { getItem: (k:
 async function main() {
   const { AwayNotices, AWAY_NOTICE, awayHref, awayWorkCards, noticeLine, onChatScreen, readPostedNotices } = await import("../lib/talk/away-notice");
   const { talkJumpHref } = await import("../lib/talk/search");
+  const { t } = await import("../lib/i18n");
   const { MemoryTalkHistoryStore, TalkHistory } = await import("../lib/talk/history");
   const { SCHEDULE_RESULT_ID } = await import("../lib/schedule/runner");
   const notice = (key: string, planId: string | null = "p1") => ({ key, name: "오늘창업", line: `${key} 결과`, href: awayHref(planId) });
@@ -139,7 +140,8 @@ async function main() {
     const nav = read("app/plan/talk/TalkNav.tsx");
     assert.match(nav, /count = tab\.id === "talk" && !on \? unseen : 0/, "대화 탭에만 · 대화 화면에 있을 때는 없음");
     assert.match(nav, /<span className=\{styles\.badge\} aria-hidden="true" data-talk-badge=\{count > 9 \? "9\+" : String\(count\)\} \/>/, "숫자는 그림(탭 칸에 글자를 두지 않는다 — ui-rules)");
-    assert.match(nav, /aria-label=\{tab\.label\} \{\.\.\.\(count \? \{ "aria-description": `새 결과 \$\{count\}개` \} : \{\}\)\}/, "읽어 주기는 칸 이름 + 새 결과 수");
+    assert.match(nav, /aria-label=\{tab\.label\} \{\.\.\.\(count \? \{ "aria-description": tr\("tabs\.newResults", \{ n: count \}\) \} : \{\}\)\}/, "읽어 주기는 칸 이름 + 새 결과 수");
+    assert.equal(t("ko", "tabs.newResults", { n: 3 }), "새 결과 3개", "새 결과 수 글(번역 표)");
   });
 
   await rule("f) 서버가 적은 결과 — 예약한 일(sch-…)만 · 자기 계정 · 기준 시각 전 빼고 · after 뒤 · 오래된 것 먼저", async () => {
