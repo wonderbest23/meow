@@ -28,7 +28,6 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   { file: "lib/agent/remote/access.ts", see: 2, operator: 0, wired: 1, wiredBy: ["lib/agent/remote/server.ts"], open: ["대행 · 연결하기 · 본인확인 정보 · 금고형 로그인 · 로그인 저장 · 폰 안 브라우저(기기 안 브라우저) · 예약 실행 문(remote · operator · schedule)"], keep: ["limit 문 — 더 큰 하루 상한(운영자 60)은 진짜 운영자만"] },
   // 대화 · 기억 · 결과물
   { file: "lib/talk/memory.ts", see: 1, operator: 0, open: ["기억 문(talkMemoryGate)"], keep: [] },
-  { file: "lib/talk/entry.ts", see: 1, operator: 0, open: ["앱 첫 화면을 대화로(home)"], keep: [] },
   { file: "lib/talk/service.ts", see: 1, operator: 1, open: ["사진 · 파일 보내기(talkExtrasOn)"], keep: ["대화 하루 말 수 한도(운영자 몫 · 손님 30)"] },
   { file: "app/api/talk/route.ts", see: 2, operator: 2, open: ["놀이 기록 · 내장 도구 · 폰 안 브라우저 · 서류 · 결과물 · 예약 · 연결 설정 카드 · 대화 카드('나중에' 한 줄 포함) · 기억 · 계획서 선택 · 웹 검색 문"], keep: ["입장 제한(ENTRY_GATE) 통과", "웹 검색 하루 상한(손님은 셈 · 운영자만 상한 없음)"] },
   { file: "app/api/talk/history/route.ts", see: 2, operator: 0, open: ["되감기 때 기억도 같이 되감기"], keep: [] },
