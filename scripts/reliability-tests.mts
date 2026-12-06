@@ -206,6 +206,7 @@ suites.push("i18n-foundation"); // 언어 5개 바탕 — 번역 표 다섯 개 
 suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 · Esc 로 닫히는 창은 모두 뒤로 표에(2026-12-05 뒤로 누르면 앱이 꺼짐)
 suites.push("people-ideas"); // 사람 탭 · 직원 연결 아이디어 시안 — 꺼져 있으면 변화 없음 · 목록 한 곳 · 서버 없음 · 잰 값 대입(2026-12-06)
 suites.push("staff-map"); // 직원 연결 1단계 일 지도 — 원문 · 주소 · 전화 · 이름 없음 · 꺼짐 = 변화 없음 · AI 호출 상한 · 읽기 전용 · 알림 9할 메일함(2026-12-06)
+suites.push("people-friends"); // 친구 · 사람별 공개 범위 · 한 사람 막기 — 꺼짐 = 변화 없음 · 한 표 · 요청 · 수락 · 막기 · 남의 AI 대화는 자리만 · 계정 값 없음 · 새 표 하나(2026-12-06)
 suites.push("run-watch", "talk-work-once"); // 맡긴 일 — 알림 · 실시간 통로 없이도 진행 한 줄과 결과가 온다 · 도는 일이 있으면 새 일을 시작하지 않는다(2026-12-06 운영: 결과가 안 오고 같은 일이 두 번)
 suites.push("talk-quiet-while-working"); // 도는 일을 시작시킨 말을 또 보내면 AI 를 부르지 않고 빈 차례(2026-12-06 운영: 같은 부탁에 "진행 중이에요" 답이 왔다)
 suites.push("talk-mid-change"); // 도는 중 조건을 바꾸면 앞 일을 조용히 거두고 바뀐 조건으로 하나만 다시 — 한 계정에 일 하나 · 거둔 일 결과 · '멈췄어요' 없음(2026-12-06 참고 앱 행동 측정 상황 5)
@@ -213,6 +214,7 @@ suites.push("talk-result-cards"); // 맡긴 일의 최종 답 — 표 카드 →
 suites.push("talk-resume-once"); // 이어 하기 한 줄은 들어올 때 한 번, 말이 될 때만(2026-12-06 운영: 무슨 말을 해도 '다음은 사업자등록'이 붙어 있었다)
 suites.push("hidden-before"); // 기준 시각 이전 것 숨기기 — 목록을 읽는 모든 길이 같은 한 관문(사업 · 대화 · 기억 · 결과물 · 기기 저장본) · 지우지 않음 · 되돌림 · 결제 그대로 · 끄면 무변화(2026-12-06 사장님: 오픈 전 옛 대화 · 옛 사업 치우기)
 suites.push("talk-connect-card"); // 연결이 필요한 일 → 사이트를 열지 않고 연결 카드(하나 = 한 장 · 여럿 = 목록) → 카드 바로 뒤 되말하기(날짜 풀기) → '나중에'는 AI 없이 한 줄 · 카드 살아 있음 · 과장 안심 문구 없음(2026-12-06 행동 실측 3 · 6)
+suites.push("app-first-screen"); // 앱 로그인 전 첫 화면 = 새 대화의 로그인 안내(옛 사업 첫 화면 없음) · 로그인 뒤 대화를 쓸 수 있는 계정은 누구나 대화 · 고리 없음(2026-12-06 사장님: 시뮬레이터 앱이 웹과 다른 옛 화면)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 // 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다

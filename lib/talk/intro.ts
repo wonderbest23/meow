@@ -10,8 +10,12 @@ import type { TalkMessage } from "./protocol";
  * (기록에 넣으면 다른 기기에서 받은 지난 대화 뒤에 붙거나 서버에 손님 대화처럼 올라간다). 고른 단계(INTRO_PICK_ID)만 손님 말로 기록에 남아 다른 기기에서도 고른 것으로 보이고, AI 에게 손님 말처럼 보내 AI 가 이어서 일한다(참고 앱 4-2). 답을 못 받은 고른 단계는 기록에서 뺀다(isIntro + 답 번호 확인, Talk.tsx).
  */
 export const INTRO_IDS = ["intro-hello", "intro-can"] as const;
+/** 인사 한 줄 — 첫 대화의 첫 말풍선과 로그인 전 대화 화면(app/plan/talk/TalkLogin.tsx — 앱의 로그인 전 첫 화면)이 같은 말을 쓴다 */
+export const TALK_GREETING = "안녕하세요, 오늘창업이에요";
+/** 로그인 전 대화 화면의 단추 하나 — 처음 온 손님에게는 '로그인'보다 '시작'(누르면 로그인 · 가입 화면) */
+export const TALK_START_LABEL = "시작하기";
 export const INTRO_TEXTS = [
-  "안녕하세요, 오늘창업이에요. 하실 일을 말씀만 하시면 제가 대신 해 드려요.",
+  `${TALK_GREETING}. 하실 일을 말씀만 하시면 제가 대신 해 드려요.`,
   "몇 가지 알려 드릴게요.\n• 사이트에서 할 일은 제 컴퓨터로 대신 해요. 본인 인증만 직접 해 주세요.\n• 찾아보기, 비교하기, 서류 챙기기도 맡겨 주세요.\n• 결제 · 제출 · 보내기는 꼭 먼저 여쭤볼게요.",
 ] as const;
 export const INTRO_QUESTION = "어디까지 알아서 할까요?";

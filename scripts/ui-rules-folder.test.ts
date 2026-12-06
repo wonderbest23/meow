@@ -14,9 +14,11 @@ import { FOLDER_WIDTHS, loadFolderRules, RULE_FILE, runFolderRules } from "./ui-
  *   3) 이름이 번호(⑯ · 16- …)이거나 기본 내보내기가 함수가 아니면 시작하지 않는다
  *   4) 지금 폴더의 모든 파일이 그 모양이고, 예시 규칙이 가짜 화면에서 실제로 돈다
  *   5) ui-rules.mjs 는 폴더를 한 곳에서 한 번 부른다(본 고리가 끝난 뒤, 브라우저를 닫기 전) — 폴더 파일을 따로 가져오지 않는다
+ *   6) 규칙이 직접 연 창을 공통 검사(check)에 넘기면 inPhoneFrame 으로 감싼다 — 규칙은 그 함수를 받는다.
+ *      감싸지 않은 창은 공통 검사가 page.top 을 못 찾아 '검사 못 함'(…reading 'frames')으로 터졌다(2026-12-06 #720 — 가짜 check 로만 돌려 본 규칙을 올림)
  */
 
-type Ctx = { page: FakePage; BASE: string; width: number; mobile: boolean; check: (page: unknown, screen: string, width: number) => Promise<void>; violations: string[]; sleep: (ms: number) => Promise<void> };
+type Ctx = { page: FakePage; BASE: string; width: number; mobile: boolean; check: (page: unknown, screen: string, width: number) => Promise<void>; violations: string[]; sleep: (ms: number) => Promise<void>; inPhoneFrame: (page: FakePage) => FakePage };
 type FakePage = { calls: string[]; goto(url: string): Promise<null>; setViewport(v: { width: number }): Promise<void>; setUserAgent(ua: string): Promise<void>; setExtraHTTPHeaders(h: Record<string, string>): Promise<void>; $(sel: string): Promise<object | null>; type(sel: string, text: string): Promise<void>; evaluate(fn: unknown): Promise<unknown> };
 
 function fakeBrowser() {
@@ -47,7 +49,7 @@ async function main() {
   try {
     // 1 · 2) 이름 순으로 · 폭마다 · 새 창에서 돈다. 위반은 모이고, 터진 규칙은 '검사 못 함'
     writeFileSync(join(temp, "b-second.mjs"), `export default async function second(ctx) { ctx.page.calls.push("second " + ctx.width); if (!ctx.mobile) ctx.violations.push(ctx.width + "px · 둘째 · 넓은 화면 위반"); }\n`);
-    writeFileSync(join(temp, "a-first.mjs"), `export default async function first(ctx) { ctx.page.calls.push("first " + ctx.width + " " + ctx.BASE); await ctx.check(ctx.page, "첫째 화면", ctx.width); }\n`);
+    writeFileSync(join(temp, "a-first.mjs"), `export default async function first(ctx) { ctx.page.calls.push("first " + ctx.width + " " + ctx.BASE + " wrap " + typeof ctx.inPhoneFrame); await ctx.check(ctx.page, "첫째 화면", ctx.width); }\n`);
     writeFileSync(join(temp, "c-broken.mjs"), `export default async function broken() { throw new Error("화면이 뜨지 않음"); }\n`);
     writeFileSync(join(temp, "README.txt"), "규칙 파일이 아니다 — 무시\n");
     const rules = await loadFolderRules(pathToFileURL(temp + "/"));
@@ -59,8 +61,8 @@ async function main() {
     assert.deepEqual(FOLDER_WIDTHS, [375, 1440], "본 고리와 같은 두 폭");
     assert.equal(browser.pages.length, 2, "폭마다 새 창 하나");
     assert.equal(browser.closed, 2, "끝나면 창을 닫는다");
-    assert.deepEqual(browser.pages[0].calls.filter((call) => /^(first|second)/.test(call)), ["first 375 http://127.0.0.1:1", "second 375"], "375 에서 이름 순으로 돈다");
-    assert.deepEqual(browser.pages[1].calls.filter((call) => /^(first|second)/.test(call)), ["first 1440 http://127.0.0.1:1", "second 1440"], "1440 에서도");
+    assert.deepEqual(browser.pages[0].calls.filter((call) => /^(first|second)/.test(call)), ["first 375 http://127.0.0.1:1 wrap function", "second 375"], "375 에서 이름 순으로 돈다 · 규칙이 inPhoneFrame 을 받는다(6)");
+    assert.deepEqual(browser.pages[1].calls.filter((call) => /^(first|second)/.test(call)), ["first 1440 http://127.0.0.1:1 wrap function", "second 1440"], "1440 에서도");
     assert.ok(browser.pages[0].calls.includes("viewport 375") && browser.pages[0].calls.includes("ua"), "휴대폰 폭은 본 고리처럼 휴대폰으로 연다");
     assert.ok(!browser.pages[1].calls.includes("ua"), "넓은 화면은 휴대폰 흉내 없이");
     assert.deepEqual(checked, ["첫째 화면@375", "첫째 화면@1440"], "규칙이 공통 check(대비 · 넘침)를 쓴다");
@@ -107,7 +109,14 @@ async function main() {
   assert.match(main, /await context\.close\(\);\n  \}\n[\s\S]{0,400}await \(await import\("\.\/ui-rules-folder\.mjs"\)\)\.runFolderRules\(\{ browser, BASE, check, violations, sleep, inPhoneFrame \}\);[\s\S]{0,40}\} finally \{ await browser\.close\(\); \}/, "본 고리 다음 · 브라우저 닫기 전에 부른다");
   assert.ok(!/ui-rules\.d\//.test(main.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")), "ui-rules.mjs 가 폴더 파일을 직접 가져오지 않는다(새 규칙은 이 파일을 고치지 않는다)");
 
-  console.log("ui-rules-folder: 폴더 규칙이 이름 순 · 폭마다 실제로 돈다 · 위반 모임 · 터지면 '검사 못 함' · 번호 이름 거절 · 예시 규칙 돎 · 한 곳에서 부름 — 통과");
+  // 6) 직접 연 창을 공통 검사에 넘기면 inPhoneFrame 으로 감싼다 — 규칙이 그 함수를 받고(1 의 a-first), 폴더의 규칙 파일은 모두 그 모양
+  for (const file of readdirSync(new URL("./ui-rules.d/", import.meta.url)).filter((name) => name.endsWith(".mjs"))) {
+    const source = readFileSync(new URL(`./ui-rules.d/${file}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    if (!/createBrowserContext\(/.test(source) || !/\bcheck\(/.test(source)) continue;
+    assert.match(source, /inPhoneFrame\(await context\.newPage\(\)\)|inPhoneFrame\(await [a-zA-Z]+\.newPage\(\)\)/, `${file}: 직접 연 창을 공통 검사에 넘기는데 inPhoneFrame 으로 감싸지 않았어요`);
+  }
+
+  console.log("ui-rules-folder: 폴더 규칙이 이름 순 · 폭마다 실제로 돈다 · 위반 모임 · 터지면 '검사 못 함' · 번호 이름 거절 · 예시 규칙 돎 · 한 곳에서 부름 · 직접 연 창은 감싼다 — 통과");
 }
 
 void main().catch((error) => { console.error(error); process.exit(1); });
