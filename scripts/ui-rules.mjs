@@ -269,6 +269,9 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
   return out;
 })(${JSON.stringify(MEASURED)}, ${JSON.stringify(screen)}, ${JSON.stringify(current)})`;
 async function measured(page, width, name, screen = "talk", current = "/plan/talk") {
+  // 참고 앱 실측값은 키보드가 내려간 화면에서 잰 값 — 글 칸에 초점(키보드)이면 탭 줄이 걷히므로(참고 앱과 같게, 그 상태는 scripts/ui-rules.d/tab-bar-place.mjs 가 따로 잰다) 재기 전에 초점을 뺀다
+  await page.evaluate(`document.activeElement?.blur()`).catch(() => {});
+  await sleep(100);
   const found = await page.evaluate(MEASURE(screen, current)).catch(error => [`검사 실패 ${String(error).slice(0, 100)}`]);
   for (const line of found) violations.push(`${width}px · ${name} · 실측: ${line}`);
 }
