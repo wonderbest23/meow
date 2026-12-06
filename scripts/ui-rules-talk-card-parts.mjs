@@ -13,6 +13,11 @@
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
  */
 import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
+import { mv } from "../lib/measured/index.mjs";
+
+const hexRgb = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
+/** 승인 카드 원본 링크 줄 — 실측 표에서(act/2b-cart/card.link.*) */
+const LINK = { color: hexRgb(mv("act/2b-cart/card.link.color")), size: `${mv("act/2b-cart/card.link.fontSize")}px`, weight: mv("act/2b-cart/card.link.weight") };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -23,7 +28,7 @@ const PROFILES = {
   ...Object.fromEntries(ANSWERED_CELLS.map((cell) => [`승인 카드 답한 뒤 ${cell.name}`, (b) => b.bg === cellLook(cell).bg && b.color === cellLook(cell).color && b.height === 44 && b.pill && b.text.startsWith("✓") === cell.chosen])),
   "서버 브라우저 카드 [열기]": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 42 && b.size === "16px" && b.pill,
   "선택지 줄": (b) => b.choiceRow && b.height >= 40 && b.radius === 14 && b.size === "16px",
-  "승인 카드 원본 링크 줄": (b) => b.approvalLink && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(17,105,229)" && b.weight === 400 && b.size === "16px" && b.underline,
+  "승인 카드 원본 링크 줄": (b) => b.approvalLink && b.bg === "rgba(0,0,0,0)" && b.color === LINK.color && b.weight === LINK.weight && b.size === LINK.size && b.underline,
   "만료 알약 안 [다시 열기]": (b) => b.inExpired && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.weight >= 700 && b.size === "16px",
   "금고 로그인 접기": (b) => b.vault === "pending" && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.height === 48 && b.pill,
   "금고 로그인 눈": (b) => b.vault === "pending" && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(146,146,146)" && b.height === 44,
