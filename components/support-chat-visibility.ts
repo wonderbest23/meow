@@ -10,7 +10,15 @@ import { onTalkFrame } from "../lib/talk/entry";
  * 결제 화면은 동의 목록의 › 를 덮었고 아래 결제 줄과 겹쳤다 · 고객센터 화면에서는 같은 기능이 두 번이다(메뉴의 '고객센터'로 갈 수 있다)
  * · 사업 작업실은 대화 입력칸 · 마무리 단추와 겹쳤다(390px, 점검 2026-10-23) — 대화 화면(/plan/chat)과 같이 띄우지 않는다
  */
+/*
+ * 챗봇(떠 있는 '고객센터' 단추 + AI 상담 창)을 화면에 띄울지 — 2026-12-06 사장님: 화면에서 뺀다, 나중에 고객센터 쪽으로 되살린다.
+ * 꺼져 있으면 어느 화면에서도 단추 · 창이 뜨지 않고 안 읽은 답 숫자도 묻지 않는다. 고객센터는 프로필 메뉴 → 양식 화면(/account/support).
+ * 단추 · 창 · 서버 길 코드는 그대로 둔다. 규칙 시험: scripts/support-chatbot-off.test.ts
+ */
+export const SUPPORT_CHATBOT_ON: boolean = false;
+
 export function supportChatHidden(pathname: string, onPublicSite: boolean) {
+  if (!SUPPORT_CHATBOT_ON) return true;
   return pathname.startsWith("/admin") || pathname === "/plan/chat" || pathname === "/plan/studio" || pathname === "/plan/talk" || pathname === "/plan/proposal" || pathname === "/plan/pay" || pathname === "/account" || pathname === "/account/support" || pathname.startsWith("/launch") || pathname.startsWith("/customer-site") || onPublicSite;
 }
 
