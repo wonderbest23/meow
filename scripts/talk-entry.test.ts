@@ -169,7 +169,7 @@ const ON = { TALK_ENABLED: "1", OPEN_ALL_TO_SIGNED_IN: "0" }, OPEN = { TALK_ENAB
     assert.equal(talkHomeRedirect({ entry: customerOpen, pathname: "/plan", search: "" }), TALK_HOME, "손님에게 열면(TALK_OPEN_TO_ALL=1) 손님도 /plan → /plan/talk");
     assert.equal(talkHomeRedirect({ entry: null, pathname: "/plan", search: "" }), null, "모르는 동안은 보내지 않는다");
     const page = uncomment(read("app/plan/PlanHome.tsx"));
-    assert.match(page, /return stay \? <PlanList \/> : null;/, "어디로 갈지 알기 전에는 옛 첫 화면(PlanList)을 그리지 않는다 — 보낼 곳이 없을 때만 그린다");
+    assert.match(page, /return stay \? <PlanList \/> : <PlanLoading fullPage \/>;/, "어디로 갈지 알기 전에는 옛 첫 화면(PlanList)을 그리지 않는다(불러오는 모양만) — 보낼 곳이 없을 때만 그린다");
     assert.match(page, /if \(target\) router\.replace\(target\); else setStay\(true\);/, "뒤로 가기에 /plan 이 남지 않게 replace · 보낼 곳이 없으면 그대로 그린다");
     assert.ok(!/sessionStorage/.test(page), "한 번 보냈다는 표시가 없다 — /plan 은 열 때마다 대화로(옛 첫 화면이 남지 않는다)");
   }
