@@ -20,7 +20,7 @@ const NOT_READY = () => NextResponse.json({ error: { code: "TALK_MEMORY_NOT_READ
 async function open(request: Request, context: { params: Promise<{ path: string }> }) {
   const gate = talkMemoryGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
   if (!gate.ok) return { refused: NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: gate.status, headers: NO_STORE }) } as const;
-  const memory = talkMemoryServer({ operator: gate.operator });
+  const memory = talkMemoryServer({ operator: gate.sees });
   const { path } = await context.params;
   if (!memory || !PATH.test(path ?? "")) return { refused: MISSING() } as const;
   return { memory, ownerHash: gate.identity.ownerHash, path } as const;

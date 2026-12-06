@@ -130,7 +130,7 @@ async function main() {
   await rule("h) 문 · 스위치 · 표", () => {
     assert.equal(socialEnabled({}), false); assert.equal(socialEnabled({ SOCIAL_ENABLED: "1" }), true);
     assert.match(read("app/api/social/route.ts"), /systemActionsHandlers\(/);
-    assert.match(read("app/plan/my/social/page.tsx"), /!gate\.operator \|\| !socialEnabled\(\)/);
+    assert.match(read("app/plan/my/social/page.tsx"), /!gate\.sees \|\| !socialEnabled\(\)/);
     assert.match(read("lib/consent/ai-routes.ts"), /path: "\/api\/social"/);
     assert.match(read("lib/schema-readiness.ts"), /social_profiles.*onlyWhen: \{ env: "SOCIAL_ENABLED"/);
     assert.match(read("lib/account-delete.ts"), /removeSocialRows\(supabase, ownerHash\)/);

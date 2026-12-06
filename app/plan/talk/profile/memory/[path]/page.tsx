@@ -21,17 +21,17 @@ const PATH = /^[A-Za-z0-9_-]{8,64}$/;
 /*
  * 기억 하나(에피소드 상세) — 참고 앱 실측(10 문서 12-2): 하위 화면(← 원) · 제목 22 굵게(두 줄) · 날짜 · 시각 15 회색 · 본문 17 문단들(`코드` 는 고정폭 회색 바탕).
  * 오른쪽 위 ✎(고치기) 원 44 — MemoryEdit.tsx(제목 · 본문 고치기 → PATCH · 지우기는 확인 창 뒤 DELETE /api/talk/memories/[path]).
- * 문: 프로필과 같다(자율 채팅 문 + 기억이 이 계정에게 열림 — talkMemoryFor). 남의 기억 · 없는 번호면 404.
+ * 문: 프로필과 같다(자율 채팅 문 + 기억 스위치 + 볼 수 있는 계정 gate.sees — lib/talk/memory-server.ts). 남의 기억 · 없는 번호면 404.
  */
 export default async function TalkMemoryPage({ params }: { params: Promise<{ path: string }> }) {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkLogin />; notFound(); }
-  const memory = talkMemoryServer({ operator: gate.operator });
+  const memory = talkMemoryServer({ operator: gate.sees });
   const { path } = await params;
   if (!memory || !PATH.test(path)) notFound();
   const row = await memory.get(gate.identity.ownerHash, path);
   if (!row) notFound();
-  const tr = translator((await requestLocale({ operator: gate.operator })).locale);
+  const tr = translator((await requestLocale({ operator: gate.sees })).locale);
   return <main className={`${styles.page} ${styles.detail}`} data-talk-memory={row.path} data-screen-bg="white">
     <ScreenBackdrop />
     <Link href={profileHref("memory")} className={styles.back} aria-label={tr("profile.back.memory")} data-talk-profile-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>

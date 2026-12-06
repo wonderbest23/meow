@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function AccountSecurityPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title="계정 보호" next="/plan/my/account-security" />; notFound(); }
-  if (!gate.operator || !accountSecurityEnabled()) notFound();
+  if (!gate.sees || !accountSecurityEnabled()) notFound();
   const ctx = await accountSecurityContext(gate.identity);
   const initial = accountSecurityScreen(await ctx.store.read(ctx.owner), await ctx.sessions.list(ctx.userId), ctx.sessionId, ctx.now);
   return <SubScreen id="account-security" title="계정 보호" tone="gray">

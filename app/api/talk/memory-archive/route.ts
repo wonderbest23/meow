@@ -21,7 +21,7 @@ const DAY_MS = 86_400_000;
 /*
  * memory_archive_now — 대화 한 덩어리를 기억 하나로 정리한다(참고 앱: 매개변수 없음 · 대화 한 덩어리마다 저절로, 10 문서 12-2 실측).
  * 대화 화면을 떠날 때(화면이 숨겨질 때) 화면이 몸통 없이(또는 사업 번호만) 보낸다(app/plan/talk/talk-memory.tsx 의 useMemoryArchiveBeacon). 정리는 lib/talk/memory-archive.ts.
- * AI 를 부르는 길이라 동의표(lib/consent/ai-routes.ts)의 '막는 길'이다. 문: 기억이 꺼져 있거나 이 계정에게 열리지 않았으면(talkMemoryFor) 404. 서버 대화 기록(TALK_HISTORY_ENABLED)이 꺼져 있으면 정리할 말이 없어 { status: "off" }.
+ * AI 를 부르는 길이라 동의표(lib/consent/ai-routes.ts)의 '막는 길'이다. 문: 기억이 꺼져 있거나 볼 수 있는 계정(운영자 또는 모두에게 열기 — gate.sees)이 아니면 404. 서버 대화 기록(TALK_HISTORY_ENABLED)이 꺼져 있으면 정리할 말이 없어 { status: "off" }.
  * 비용: 덩어리 하나에 AI 한 번(이미 정리한 덩어리 · 손님 말이 없는 덩어리는 부르지 않는다) · 계정당 하루 40번까지.
  */
 export async function POST(request: Request) {
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   if (limited) return limited;
   const gate = talkMemoryGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
   if (!gate.ok) return NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: gate.status, headers: NO_STORE });
-  const memory = talkMemoryServer({ operator: gate.operator });
+  const memory = talkMemoryServer({ operator: gate.sees });
   const history = talkHistoryServer();
   if (!memory || !history) return NextResponse.json({ status: "off" }, { headers: NO_STORE });
   const config = talkModelConfig();

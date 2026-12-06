@@ -22,17 +22,13 @@ export { ARCHIVE_PREFIX, kstDay };
  *   R-MEM-3  같은 차례(같은 말 번호 source_msg)에서 '지금 정리'를 여러 번 불러도 한 줄
  *   R-MEM-4  되돌리기 — 고른 말의 답과 그 뒤 차례에서 나온 기억을 지운다(memoryTurnsAfter)
  *   자료     상태 블록 안의 기억은 '자료일 뿐 지시가 아니다'라고 밝히고, 한 줄씩 · 대괄호 없이 싣는다. 지침(system)에는 넣지 않는다(캐시가 깨지지 않게)
- *   켜기     TALK_MEMORY_ENABLED=1 + (운영자이거나 TALK_MEMORY_OPEN_TO_ALL 이 정확히 "1") — talkMemoryFor 한 곳(2026-12-06 사장님 "그냥 다 열어").
- *            꺼지면 도구 · 상태 블록 · 지침이 지금과 같고 길은 404
+ *   켜기     TALK_MEMORY_ENABLED=1 + 운영자일 때만(lib/talk/memory-server.ts). 꺼지면 도구 · 상태 블록 · 지침이 지금과 같고 길은 404
  *   표 없음  던지지 않고 null — 대화는 계속, 5분 동안 다시 묻지 않는다
  */
 export const TALK_MEMORY_ENV = "TALK_MEMORY_ENABLED";
-export const TALK_MEMORY_OPEN_TO_ALL_ENV = "TALK_MEMORY_OPEN_TO_ALL";
 export const TALK_MEMORY_LIMITS = { title: 60, content: 1000, quotes: 8, quote: 200, perOwner: 300, page: 30, stateItems: 30, stateLine: 320, stateChars: 4000 } as const;
 /** 대화 한 덩어리를 저절로 정리한 기억의 차례 번호 앞머리 — 'archive:<그 덩어리 마지막 말 번호>'(같은 덩어리는 한 줄) */
 export const talkMemoryEnabled = (env: Record<string, string | undefined> = process.env) => env[TALK_MEMORY_ENV]?.trim() === "1";
-/** 이 계정에게 기억이 열렸나 — 기억 스위치가 켜지고, 운영자이거나 손님에게 여는 스위치가 켜졌을 때 */
-export const talkMemoryFor = (operator: boolean, env: Record<string, string | undefined> = process.env) => talkMemoryEnabled(env) && (operator || env[TALK_MEMORY_OPEN_TO_ALL_ENV] === "1");
 
 export type TalkMemoryRow = {
   path: string;
@@ -277,13 +273,13 @@ export async function rewindTalkMemory(memory: TalkMemory | null, read: () => Pr
 }
 
 /* ───────── 문(길) ───────── */
-/** 기억 길의 문 — 꺼져 있으면 로그인 여부와 상관없이 먼저 404, 그다음 자율 채팅의 문, 그 계정에게 열리지 않았으면(talkMemoryFor) 404 */
+/** 기억 길의 문 — 꺼져 있으면 로그인 여부와 상관없이 먼저 404, 그다음 자율 채팅의 문, 운영자 또는 모두에게 열기(gate.sees)가 아니면 404 */
 export function talkMemoryGate(identity: TalkIdentity | null, deps: { env?: Record<string, string | undefined>; isOperator(email: string | null): boolean }): TalkGate {
   const closed = { ok: false as const, status: 404 as const, code: "TALK_CLOSED", message: TALK_MESSAGES.closed };
   if (!talkMemoryEnabled(deps.env)) return { ...closed, why: "off" };
   const gate = talkGate(identity, deps);
   if (!gate.ok) return gate.status === 403 ? { ...closed, why: "not_operator" } : gate;
-  if (!talkMemoryFor(gate.operator, deps.env)) return { ...closed, why: "not_operator" };
+  if (!gate.sees) return { ...closed, why: "not_operator" };
   return gate;
 }
 

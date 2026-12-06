@@ -116,7 +116,7 @@ async function main() {
     assert.ok("error" in (await tool.run!(context, { kind: "suggestions", head: "x", items: [{ label: "하나" }] }, "call3") as object), "제안이 모자라면 카드 없음");
     assert.ok("error" in (await tool.run!({ ...(context as object), restCards: false } as never, { kind: "login", site: "a" }, "call4") as object), "꺼진 계정은 도구가 거절");
     assert.match(read("lib/talk/tools.ts"), /\.\.\.REST_CARD_TOOLS,/, "도구 목록에 있다");
-    assert.match(read("app/api/talk/route.ts"), /restCards: restCardsOn\(agentDeps\.isOperator\(identity\.email\)\)/, "/api/talk 가 스위치를 넣는다");
+    assert.match(read("app/api/talk/route.ts"), /restCards: restCardsOn\(sees\)/, "/api/talk 가 스위치를 넣는다");
   });
 
   await check("6) 멈춘 일 — 실측 12-17: '중단됨' 줄 · 카드를 그리지 않는다(참고 앱도 없음) · 이어 하기는 이미 있는 [이어서 해 줘] 칩", () => {
@@ -180,8 +180,8 @@ async function main() {
     assert.match(gate, /useEffect\(\(\) => \{ if \(!locked\) return; setAsking\(true\); setWhy\(""\); void unlock\(\); \}, \[locked, unlock\]\);/, "잠기면 곧바로 시스템 확인 창(실측 12-18)");
     assert.match(gate, /if \(asking\) return <div className=\{styles\.screen\}[^>]*data-app-lock-asking="" \/>;/, "확인 창이 떠 있는 동안 = 빈 흰 화면(앱 내용 · 잠금 그림 없음)");
     assert.match(read("lib/app-lock.ts"), /rowLabel: "앱 잠금 활성화"/, "설정 줄 이름(실측 12-18-b)");
-    assert.match(read("app/plan/my/lock/page.tsx"), /if \(!appLockOn\(gate\.operator\)\) notFound\(\);/, "스위치가 꺼져 있으면 없는 화면");
-    assert.match(read("app/plan/my/privacy/page.tsx"), /appLockOn\(gate\.operator\) && /, "들어가는 줄도 스위치 뒤");
+    assert.match(read("app/plan/my/lock/page.tsx"), /if \(!appLockOn\(gate\.sees\)\) notFound\(\);/, "스위치가 꺼져 있으면 없는 화면");
+    assert.match(read("app/plan/my/privacy/page.tsx"), /appLockOn\(gate\.sees\) && /, "들어가는 줄도 스위치 뒤");
     assert.match(read("app/plan/my/lock/AppLockSwitch.tsx"), /if \(!credential\) \{ setNote\(APP_LOCK_TEXT\.noDeviceLock\); return; \}/, "기기 잠금이 없으면 켜지지 않고 토스트(실측 12-3-c)");
   });
 

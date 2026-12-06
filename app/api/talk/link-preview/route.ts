@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   if (request.headers.get("sec-fetch-site") === "cross-site") return NextResponse.json({ error: { code: "FORBIDDEN", message: "요청을 처리하지 못했어요." } }, { status: 403, headers: NO_STORE });
   const gate = talkGate(await agentIdentity(), { isOperator: agentDeps.isOperator });
   if (!gate.ok) return NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: gate.status, headers: NO_STORE });
-  if (!talkExtrasOn(gate.operator)) return NextResponse.json({ error: { code: "TALK_EXTRAS_CLOSED", message: "아직 준비 중이에요." } }, { status: 403, headers: NO_STORE });
+  if (!talkExtrasOn(gate.sees)) return NextResponse.json({ error: { code: "TALK_EXTRAS_CLOSED", message: "아직 준비 중이에요." } }, { status: 403, headers: NO_STORE });
   const limited = await enforceRateLimit("talk-link-preview", request, { limit: 30, windowMs: 60_000, message: "잠시 뒤에 다시 열어 주세요." });
   if (limited) return limited;
   const asked = new URL(request.url).searchParams.get("url") ?? "";

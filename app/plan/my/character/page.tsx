@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function CharacterPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title="AI 캐릭터" next="/plan/my/character" />; notFound(); }
-  if (!gate.operator || !characterEnabled()) notFound();
+  if (!gate.sees || !characterEnabled()) notFound();
   const ctx = characterContext(gate.identity);
   return <SubScreen id="character" title="AI 캐릭터" tone="gray"><CharacterPanel initial={characterScreen(await ctx.store.read(ctx.owner))} /></SubScreen>;
 }

@@ -1,6 +1,6 @@
 import { normalizeAutonomy, type AutonomyLevel } from "../prefs/autonomy";
 import type { TalkCard } from "../talk/protocol";
-import { playbookDailyRunLimit, scheduleEnabled, scheduleOpenToAll, SCHEDULE_LIMITS } from "./config";
+import { playbookDailyRunLimit, scheduleEnabled, SCHEDULE_LIMITS } from "./config";
 import { ACTIVITY_TEXT, buildActivityMail, type ActivityKind, type ActivityRow, type ActivityStore, type NoticeSettingsStore } from "./notices";
 import { koreaDayStart, nextRunAt } from "./rule";
 import type { Playbook, PlaybookRun, RunLogLine, RunStatus, Schedule, ScheduleStore } from "./store";
@@ -136,10 +136,10 @@ async function runOne(deps: SweepDeps, schedule: Schedule, now: Date): Promise<"
     if (!(await deps.activity.hasSince(playbook.ownerHash, "schedule_limit", koreaDayStart(now)))) await notify(deps, { playbook, runId: run.id, kind: "schedule_limit" });
     return "skipped";
   }
-  // 계정을 다시 찾지 못하면, 또는 손님에게 여는 스위치가 꺼졌는데 운영자가 아니면 실행하지 않는다(켜 두었다가 끄면 손님 예약은 다시 멈춘다)
+  // 운영자만 — 계정을 다시 찾지 못하거나 운영자가 아니면 실행하지 않는다
   const identity = await deps.identityFor(playbook).catch(() => null);
   if (!identity) return (await skip("no_account", "계정을 찾지 못해 건너뜀")).outcome;
-  if (!identity.operator && !scheduleOpenToAll(deps.env)) return (await skip("not_operator", "운영자 계정이 아니라 건너뜀")).outcome;
+  if (!identity.operator) return (await skip("not_operator", "운영자 계정이 아니라 건너뜀")).outcome;
   if (!identity.consented) return (await skip("no_consent", "AI 사용 동의가 없어 건너뜀")).outcome;
 
   const autonomy = runAutonomy(normalizeAutonomy(await deps.accountAutonomy(playbook.ownerHash).catch(() => "ask_all")), playbook.autonomy);

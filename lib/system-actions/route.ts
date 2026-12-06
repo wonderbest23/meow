@@ -24,7 +24,7 @@ export type SystemActionsRoute<Ctx> = {
 
 export async function systemActionsGate(enabled: () => boolean): Promise<{ ok: true; identity: TalkIdentity } | { ok: false }> {
   const gate = talkGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
-  if (!gate.ok || !gate.operator || !enabled()) return { ok: false };
+  if (!gate.ok || !gate.sees || !enabled()) return { ok: false };
   return { ok: true, identity: gate.identity };
 }
 

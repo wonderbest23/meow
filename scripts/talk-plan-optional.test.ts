@@ -114,7 +114,7 @@ async function main() {
     assert.equal(talkSystemPrompt(), talkSystemPrompt({ tools: TALK_TOOLS }));
     assert.ok(talkSystemPrompt({ mode: "plan-first" }).includes(TALK_PLAN_FIRST_RULES.find((item) => item.id === "loose")!.text));
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /talkPlanOptional\(\{ operator: agentDeps\.isOperator\(/, "/api/talk 이 운영자 판별과 함께 스위치를 본다");
+    assert.match(route, /talkPlanOptional\(\{ operator: sees \}\)/, "/api/talk 이 운영자 판별과 함께 스위치를 본다");
     assert.match(route, /planOptionalTools\(/); assert.match(route, /planOptionalRules\(\)/); assert.match(route, /planOptionalResume\(/);
   });
 

@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
  *   d) R-MEM-4 되돌리기    고른 말 뒤의 차례(고른 말의 답 포함)에서 나온 기억만 지운다
  *   e) 자료일 뿐           상태 블록 안의 기억은 한 줄씩 · 대괄호를 못 연다 · 지침(system)에 들어가지 않는다 · 기억 안의 지시를 AI 가 따라 부른 지우기는 코드가 막는다
  *   f) '기억해' · '잊어'   손님 말 그 차례에 바로 반영(대본 모델로 엔진을 끝까지 돌린다)
- *   g) 스위치 · 여는 문   TALK_MEMORY_ENABLED 가 "1" 이 아니거나, 운영자가 아니고 TALK_MEMORY_OPEN_TO_ALL 도 "1" 이 아니면 null — 도구 · 상태 블록 · 지침 모두 지금과 같다 · 길은 404
+ *   g) 스위치 · 운영자만   TALK_MEMORY_ENABLED 가 "1" 이 아니거나 운영자가 아니면 null — 도구 · 상태 블록 · 지침 모두 지금과 같다 · 길은 404
  *   h) 표가 없으면         던지지 않고 null(대화는 계속) · 탈퇴는 그 계정 기억을 지운다(표가 없으면 0줄, 그 밖의 오류는 던진다) · 운영 상태는 '선택'
  *   i) SQL · 길 · 동의표   반복 실행 안전 · RLS · 서비스 열쇠만 · 말 번호 유일 · 크기 제약 · 새 길은 동의표 예외(AI 를 부르지 않는다)
  */
@@ -251,16 +251,13 @@ async function main() {
     assert.match(gone.text, /기억에서 지웠어요/);
   });
 
-  await rule("g) 스위치 · 여는 문 — 꺼져 있거나 이 계정에게 열리지 않았으면 null(도구 · 상태 블록 · 지침이 지금과 같다)", () => {
+  await rule("g) 스위치 · 운영자만 — 꺼져 있거나 운영자가 아니면 null(도구 · 상태 블록 · 지침이 지금과 같다)", () => {
     assert.equal(talkMemoryEnabled({}), false, "기본은 꺼짐");
     assert.equal(talkMemoryEnabled({ TALK_MEMORY_ENABLED: "0" }), false);
     assert.equal(talkMemoryEnabled({ TALK_MEMORY_ENABLED: "1" }), true);
     assert.equal(talkMemoryServer({ operator: true }, {}), null, "꺼짐 → null");
-    assert.equal(talkMemoryServer({ operator: false }, { TALK_MEMORY_ENABLED: "1" }), null, "여는 스위치가 꺼지면 손님은 null");
+    assert.equal(talkMemoryServer({ operator: false }, { TALK_MEMORY_ENABLED: "1" }), null, "운영자가 아니면 null(손님에게 열기는 약관 검토 뒤)");
     assert.ok(talkMemoryServer({ operator: true }, { TALK_MEMORY_ENABLED: "1" }), "켜짐 + 운영자 → 저장소");
-    assert.ok(talkMemoryServer({ operator: false }, { TALK_MEMORY_ENABLED: "1", TALK_MEMORY_OPEN_TO_ALL: "1" }), "켜짐 + 손님에게 여는 스위치 → 손님도 저장소(2026-12-06 사장님 '그냥 다 열어')");
-    assert.equal(talkMemoryServer({ operator: false }, { TALK_MEMORY_OPEN_TO_ALL: "1" }), null, "기억 스위치가 꺼지면 여는 스위치만으로는 없다");
-    assert.equal(talkMemoryServer({ operator: false }, { TALK_MEMORY_ENABLED: "1", TALK_MEMORY_OPEN_TO_ALL: "true" }), null, "정확히 \"1\" 만 연다");
     const route = read("app/api/talk/route.ts");
     assert.match(route, /talkMemoryServer\(/, "/api/talk 가 기억 저장소를 고른다");
     assert.match(route, /system: talkSystemPrompt\(\{ \.\.\.\(turnTools === TALK_TOOLS \? \{\} : \{ tools: turnTools \}\), \.\.\.\(planOptional \? \{ rules: planOptionalRules\(\) \} : \{ mode: "plan-first" as const \}\) \}\)/, "지침의 도구 목록 = 이번 차례에 주는 도구(꺼지면 기억 도구가 지침에도 없다 — 도구 표 그대로면 예전 호출)");
@@ -269,7 +266,7 @@ async function main() {
     assert.ok(!talkSystemPrompt().includes("memory_archive_now"), "꺼지면 지침에 기억 도구가 없다");
   });
 
-  await rule("g) 길의 문 — 꺼짐 404(로그인 전에도) · 로그인 401 · 열리지 않은 손님 404 · 켜짐 + 운영자 · 여는 스위치면 손님도 통과", () => {
+  await rule("g) 길의 문 — 꺼짐 404(로그인 전에도) · 로그인 401 · 운영자 아님 404 · 켜짐 + 운영자만 통과", () => {
     const isOperator = (email: string | null) => email === "boss@example.com";
     const who = { userId: "u", email: "boss@example.com", ownerHash: "h" };
     const on = { TALK_ENABLED: "1", TALK_MEMORY_ENABLED: "1" };
@@ -278,10 +275,7 @@ async function main() {
     const login = talkMemoryGate(null, { env: on, isOperator });
     assert.ok(!login.ok && login.status === 401);
     const customer = talkMemoryGate({ ...who, email: "guest@example.com" }, { env: { ...on, TALK_OPEN_TO_ALL: "1" }, isOperator });
-    assert.ok(!customer.ok && customer.status === 404, "손님에게 대화를 열어도 기억 여는 스위치가 꺼지면 운영자만");
-    assert.ok(talkMemoryGate({ ...who, email: "guest@example.com" }, { env: { ...on, TALK_OPEN_TO_ALL: "1", TALK_MEMORY_OPEN_TO_ALL: "1" }, isOperator }).ok, "기억 여는 스위치를 켜면 손님도 통과");
-    const closedTalk = talkMemoryGate({ ...who, email: "guest@example.com" }, { env: { ...on, TALK_MEMORY_OPEN_TO_ALL: "1" }, isOperator });
-    assert.ok(!closedTalk.ok && closedTalk.status === 404, "대화 자체가 손님에게 닫혀 있으면 기억 여는 스위치만으로는 못 지난다");
+    assert.ok(!customer.ok && customer.status === 404, "손님에게 대화를 열어도 기억은 운영자만");
     assert.ok(talkMemoryGate(who, { env: on, isOperator }).ok);
     for (const path of ["app/api/talk/memories/route.ts", "app/api/talk/memories/[path]/route.ts"]) {
       const source = read(path);
@@ -421,13 +415,13 @@ async function main() {
     assert.ok(!/data-talk-profile-link/.test(frame), "머리줄 가운데에는 늘 떠 있는 프로필 링크를 두지 않는다(2026-12-05 사장님)");
     assert.equal((frame.match(/TALK_PROFILE_HREF/g) ?? []).length, 2, "프로필 주소는 가져오기 + 일하는 동안의 알약 한 곳뿐");
     // 바꾼 까닭: 2026-12-06 사장님 결정 — 진행 글이 대화 안 덩어리로 옮겨 알약이 뜨는 조건이 status → working 으로 바뀌었다(알약 한 곳 · 프로필 주소 두 번 검사는 그대로)
-    // 프로필(3칸 — 한 일 · 예약 · 기억)이 켜진 계정(기억 또는 예약 스위치 — lib/talk/profile-server.ts, scripts/talk-profile-tabs.test.ts a)
+    // 프로필(3칸 — 한 일 · 예약 · 기억)이 켜진 계정(기억 또는 예약 스위치 + 볼 수 있는 계정 — lib/talk/profile-server.ts, scripts/talk-profile-tabs.test.ts a)
     assert.match(frame, /: working \? <div [^>]*><Link href=\{profile \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\}/, "일하는 동안만");
     assert.match(read("app/plan/talk/TalkNav.tsx"), /\{profile && <Link href=\{TALK_PROFILE_HREF\}[^>]*data-talk-profile-link=""/, "프로필은 ☰ 메뉴 한 줄 — 프로필이 켜졌을 때만(실측 12-2 들어가는 길)");
-    assert.match(read("app/plan/talk/page.tsx"), /TalkMemoryProvider on=\{Boolean\(talkMemoryServer\(\{ operator: gate\.operator \}\)\)\}/, "켜짐은 서버가 정한다(스위치 + 운영자)");
+    assert.match(read("app/plan/talk/page.tsx"), /TalkMemoryProvider on=\{Boolean\(talkMemoryServer\(\{ operator: gate\.sees \}\)\)\}/, "켜짐은 서버가 정한다(스위치 + 운영자 또는 모두에게 열기)");
     for (const page of ["app/plan/talk/profile/page.tsx", "app/plan/talk/profile/memory/[path]/page.tsx"]) {
       const source = read(page);
-      assert.match(source, /talkPageGate\(\)/, `${page}: 자율 채팅 문`); assert.match(source, /talkMemoryServer\(\{ operator: gate\.operator \}\)/, `${page}: 기억 스위치 + 운영자`); assert.match(source, /notFound\(\)/, `${page}: 아니면 404`);
+      assert.match(source, /talkPageGate\(\)/, `${page}: 자율 채팅 문`); assert.match(source, /talkMemoryServer\(\{ operator: gate\.sees \}\)/, `${page}: 기억 스위치 + 운영자(또는 모두에게 열기)`); assert.match(source, /notFound\(\)/, `${page}: 아니면 404`);
     }
     // 프로필 틀은 기억 또는 예약 스위치로 열리고(lib/talk/profile-server.ts), 기억 칸 자료는 기억 스위치가 켜졌을 때만 읽는다
     assert.match(read("app/plan/talk/profile/page.tsx"), /on\.memory \? talkMemoryServer\(/, "기억 칸 자료는 기억 스위치일 때만");

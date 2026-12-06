@@ -18,7 +18,7 @@ export default async function MiniappPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title="미니앱" next={`/plan/miniapp/${encodeURIComponent(id)}`} />; notFound(); }
-  if (!artifactsOpen(gate.operator) || !isArtifactId(id)) notFound();
+  if (!artifactsOpen(gate.sees) || !isArtifactId(id)) notFound();
   const store = artifactStore(), owner = gate.identity.ownerHash;
   const [found, version, state] = await Promise.all([store.read(owner, id), store.version(owner, id), store.readState(owner, id)].map((work) => work.catch(() => null))) as [Awaited<ReturnType<typeof store.read>>, Awaited<ReturnType<typeof store.version>>, Awaited<ReturnType<typeof store.readState>>];
   if (!found || found.summary.kind !== "miniapp" || version?.content.kind !== "miniapp") notFound();

@@ -4,17 +4,17 @@ import { readFileSync } from "node:fs";
 /*
  * 예약 작업 규칙(자율 채팅) — 실제 AI 0 · 운영 DB 0(메모리 저장소 · 가짜 AI · 가짜 DB). 근거: 저장소 밖 명세 04 의 4절 · 규칙 20~24, 설계 13 의 4-4 · 4-5 · E1~E18 · 6장 SQL.
  *   a) 하는 때        규칙 모양 검사 · 다음 시각(한국 시간 · 매주 · 매달 말일 · 한 번 · 까지)
- *   b) 초안           대화 도구 draft_schedule → 초안(draft) + 확인 카드(실측 선택지 카드 모양) · 이 계정에게 예약이 열렸을 때만(scheduleFor) AI 에게 보인다 · 비밀 모양은 거절
+ *   b) 초안           대화 도구 draft_schedule → 초안(draft) + 확인 카드(실측 선택지 카드 모양) · 운영자 + 스위치일 때만 AI 에게 보인다 · 비밀 모양은 거절
  *   c) 확정은 사람만   AI 도구로는 확정 · 멈춤 · 지우기를 못 한다(E18) — 화면 동작(create/toggle/delete_scheduled_action)만. 두 번 눌러도 한 번
  *   d) 스위치         TALK_SCHEDULE_ENABLED 가 "1" 이 아니면 5분 실행이 저장소도 부르지 않는다
  *   e) 한 번만        같은 예약 · 같은 때를 두 실행기가 동시에 집어도 실행 줄은 하나 · 실행 중에 죽어도 그 때를 다시 집지 않는다
  *   f) 같은 엔진      가짜 AI 로 runTalkTurn 한 차례 → 그 대화에 오늘창업 말(서버 기록) + 실행 줄 + 알림(앱 안 목록 · 메일 줄)
- *   g) 초안 · 멈춤    draft · paused 는 실행 0(E1 · E2) · 겹치면 skipped(E8) · 하루 상한(E16, 알림 하루 한 번) · 운영자(손님에게 여는 스위치가 꺼졌을 때) · 동의가 없으면 건너뜀
+ *   g) 초안 · 멈춤    draft · paused 는 실행 0(E1 · E2) · 겹치면 skipped(E8) · 하루 상한(E16, 알림 하루 한 번) · 운영자 · 동의가 없으면 건너뜀
  *   h) 자율 단계      서버 브라우저 일은 min(계정, 절차) 단계로 시작(E4) · 24시간(또는 다음 예약 전) 기다림 → expired + 알림 + 작업 멈춤(E7)
  *   i) 비용 상한      걸음 비용이 상한에 닿으면 다음 걸음을 부르지 않고 'stopped' + 알림
  *   j) 알림           끝 · 실패 · 확인 필요 · 멈춤만 · 같은 실행 · 같은 종류 한 통 · '스스로 한 일'을 끄면 끝 · 실패 메일만 끈다 · 밤에는 아침 8시 · 메일에 단추 없음
  *   k) 기록 · 탈퇴    카드 저장 거르기 · 지난 대화 한 줄 · 탈퇴 때 표 7개(순서) · 표가 없으면 0줄 · 그 밖의 오류는 던진다
- *   l) 연결           SQL(설계 13 그대로 · RLS · 서비스 열쇠만) · 운영 상태 '선택' · 5분 실행 걸음 · 동의 표 · API 문(예약은 scheduleFor · 제안 · 넘겨받기는 운영자만)
+ *   l) 연결           SQL(설계 13 그대로 · RLS · 서비스 열쇠만) · 운영 상태 '선택' · 5분 실행 걸음 · 동의 표 · API 문은 운영자만
  */
 const failures: string[] = [];
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -119,18 +119,13 @@ async function main() {
       assert.ok(turn.say[0]?.includes(`‘${name}’${particle} 하려면`), `${name} → ${particle}: ${turn.say[0]}`);
     }
   });
-  await rule("b) 이 계정에게 예약이 열렸을 때만 AI 에게 보인다(운영자 또는 손님에게 여는 스위치 — context.schedule 이 없으면 도구 목록에 없음)", async () => {
+  await rule("b) 운영자 + 스위치일 때만 AI 에게 보인다(context.schedule 이 없으면 도구 목록에 없음)", async () => {
     const model = scripted([reply("네")]);
     await runTalkTurn({ message: "안녕", history: [], state: "" }, { model, system: "s", tools: TALK_TOOLS, context: { ownerHash: OWNER, planId: null, said: [], store: business, remoteAvailable: false, now: () => MON_8, emit: () => undefined }, maxSteps: 1 });
     assert.ok(!model.tools[0].includes("draft_schedule"), "준비물이 없으면 도구가 없다");
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /schedule: scheduleToolDeps\(identity, agentDeps\.isOperator\(identity\.email\)/, "/api/talk 는 운영자 여부를 넘긴다");
-    assert.match(read("lib/schedule/server.ts"), /if \(!scheduleFor\(operator\)\) return undefined;/, "이 계정에게 열리지 않았으면 준비물이 없다");
-    const { scheduleFor } = await import("../lib/schedule/config");
-    assert.equal(scheduleFor(true, { TALK_SCHEDULE_ENABLED: "1" }), true, "운영자 + 스위치");
-    assert.equal(scheduleFor(false, { TALK_SCHEDULE_ENABLED: "1" }), false, "손님에게 여는 스위치가 꺼지면 손님은 없다");
-    assert.equal(scheduleFor(false, { TALK_SCHEDULE_ENABLED: "1", TALK_SCHEDULE_OPEN_TO_ALL: "1" }), true, "켜면 손님도");
-    assert.equal(scheduleFor(true, { TALK_SCHEDULE_OPEN_TO_ALL: "1" }), false, "예약 스위치가 꺼지면 아무도 없다");
+    assert.match(route, /schedule: scheduleToolDeps\(identity, sees,/, "/api/talk 는 운영자 여부를 넘긴다");
+    assert.match(read("lib/schedule/server.ts"), /if \(!operator \|\| !scheduleEnabled\(\)\) return undefined;/, "운영자 + 스위치가 아니면 준비물이 없다");
   });
   await rule("b) 저장 전 코드 검사 — 이름 2~30자 · 할 일 · 비밀번호 · 주민번호 · 카드 모양 거절 · 이름이 겹치면 ' 2'", async () => {
     assert.ok(!checkDraft({ name: "a", task: "x", rule: { freq: "daily", at: "09:00" } }).ok);
@@ -324,7 +319,7 @@ async function main() {
     assert.equal(limited.turns.length, 1, "하루 한 번만 실행");
     assert.equal(limited.activity.rows.filter((row) => row.kind === "schedule_limit").length, 1, "상한 알림은 하루 한 번");
   });
-  await rule("g) 운영자가 아니거나(손님에게 여는 스위치가 꺼졌을 때) · 계정을 못 찾거나 · AI 동의가 없으면 AI 를 부르지 않고 건너뜀 · 켜면 손님 예약도 돈다", async () => {
+  await rule("g) 운영자가 아니거나 · 계정을 못 찾거나 · AI 동의가 없으면 AI 를 부르지 않고 건너뜀", async () => {
     for (const [identity, code] of [[{ userId: "u", email: "x@example.com", operator: false, consented: true }, "not_operator"], [null, "no_account"], [{ userId: "u", email: "op@example.com", operator: true, consented: false }, "no_consent"]] as const) {
       const store = memoryScheduleStore();
       const id = await confirmed(store);
@@ -332,15 +327,6 @@ async function main() {
       await sweepSchedules(deps);
       assert.equal(turns.length, 0, code);
       assert.equal((await store.runs(OWNER, id, 5))[0]?.errorCode, code);
-    }
-    // 손님에게 여는 스위치(TALK_SCHEDULE_OPEN_TO_ALL)를 켜면 손님 예약도 돈다 — 동의가 없으면 그래도 건너뜀
-    for (const [consented, ran] of [[true, 1], [false, 0]] as const) {
-      const store = memoryScheduleStore();
-      const id = await confirmed(store);
-      const { deps, turns } = sweepFor(store, { env: { TALK_SCHEDULE_ENABLED: "1", TALK_SCHEDULE_OPEN_TO_ALL: "1" }, identityFor: async () => ({ userId: "u", email: "x@example.com", operator: false, consented }) });
-      await sweepSchedules(deps);
-      assert.equal(turns.length, ran, `손님 · 동의 ${consented}`);
-      if (!consented) assert.equal((await store.runs(OWNER, id, 5))[0]?.errorCode, "no_consent");
     }
   });
 
@@ -506,7 +492,7 @@ async function main() {
     assert.match(sql, /grant all on [\s\S]*to service_role;/);
     assert.ok(!/drop table|truncate/i.test(sql), "지우는 SQL 없음");
   });
-  await rule("l) 운영 상태 — 표가 없어도 스위치가 꺼져 있으면 '선택'(운영 ready 유지) · 동의 표 · API 문(예약은 scheduleFor · 제안 · 넘겨받기는 운영자만)", async () => {
+  await rule("l) 운영 상태 — 표가 없어도 스위치가 꺼져 있으면 '선택'(운영 ready 유지) · 동의 표 · API 문은 운영자만", async () => {
     const { MIGRATION_CHECKS, evaluateMigrations } = await import("../lib/schema-readiness");
     const check = MIGRATION_CHECKS.find((item) => item.file === "20261206130000_schedules_offers.sql");
     assert.ok(check && check.onlyWhen?.env === "TALK_SCHEDULE_ENABLED");
@@ -518,19 +504,17 @@ async function main() {
     const { aiConsentRoute, AI_CONSENT_EXEMPT } = await import("../lib/consent/ai-routes");
     assert.ok(aiConsentRoute("/api/talk/offers", "POST"), "제안 만들기는 AI — 동의 먼저");
     for (const path of ["/api/talk/actions", "/api/talk/screen-data", "/api/talk/offers/impressions", "/api/talk/notification-settings"]) assert.ok(AI_CONSENT_EXEMPT.some((item) => item.path === path && item.why.length > 10), path);
-    const api = read("lib/schedule/api.ts");
-    assert.match(api, /const schedule = scheduleFor\(gate\.operator\), suggest = gate\.operator && suggestEnabled\(\), handoff = gate\.operator && handoffEnabled\(\);/, "예약은 손님에게 여는 스위치를 따르고 제안 · 넘겨받기는 운영자만");
-    assert.match(api, /if \(!open\) return \{ ok: false, response: apiFail\(404, "TALK_FEATURE_CLOSED"/, "열리지 않은 기능은 404");
+    assert.match(read("lib/schedule/api.ts"), /if \(!gate\.sees \|\| !open\)/, "대화만 연 손님은 아니고, 운영자 또는 모두에게 열기");
     assert.deepEqual(scheduledTools().map((tool) => tool.name).sort(), [...SCHEDULED_TOOL_NAMES].sort());
   });
 
-  await rule("l) 앱 안 알림 목록은 만들지 않는다(참고 앱에 없음 — 명세 10 의 12-7 실측) · 알림 설정 화면에 '예약한 일 알림' 한 줄(system_owned_actions · 예약이 이 계정에게 열렸을 때)", async () => {
+  await rule("l) 앱 안 알림 목록은 만들지 않는다(참고 앱에 없음 — 명세 10 의 12-7 실측) · 알림 설정 화면에 '예약한 일 알림' 한 줄(system_owned_actions · 운영자 + 스위치)", async () => {
     const { existsSync } = await import("node:fs");
     assert.ok(!existsSync(new URL("../app/api/talk/activity", import.meta.url)), "알림함 길 없음");
     const { SCHEDULE_ACTIONS } = await import("../lib/schedule/actions");
     assert.deepEqual([...SCHEDULE_ACTIONS], ["create_scheduled_action", "toggle_scheduled_action", "delete_scheduled_action"]);
     const page = read("app/plan/my/alerts/page.tsx");
-    assert.match(page, /scheduleFor\(gate\.operator\) \? await noticeSettingsServer\(\)\.read\(identity\.ownerHash\)/);
+    assert.match(page, /gate\.sees && scheduleEnabled\(\) \? await noticeSettingsServer\(\)\.read\(identity\.ownerHash\)/);
     assert.match(page, /<WorkAlerts initial=\{workAlerts\}>\{scheduleAlerts !== null \? <ScheduleAlertSwitch initial=\{scheduleAlerts\} \/> : null\}<\/WorkAlerts>/, "같은 묶음 안의 한 줄(묶음 사이 간격이 실측대로)");
     const row = read("app/plan/my/ScheduleAlertSwitch.tsx");
     assert.match(row, /className=\{styles\.pill\}/, "같은 화면의 실측 알약 줄 모양");

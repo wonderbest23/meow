@@ -123,10 +123,10 @@ async function startMany(identity: AgentIdentity, body: Record<string, unknown>,
     const fn = service.match(/function startLimit\(([^)]*)\)[^{]*\{([\s\S]*?)\n\}/);
     assert.ok(fn, "startLimit 한 곳");
     assert.match(fn[1], /^identity: AgentIdentity, deps: Pick<AgentDeps, "env" \| "isOperator">$/, "받는 것은 서버가 읽은 계정과 서버 설정뿐");
-    assert.match(fn[2], /agentAccess\(identity\.email, deps, "operator"\)/, "운영자 판정은 기존 운영자 문 그대로");
+    assert.match(fn[2], /agentAccess\(identity\.email, deps, "limit"\)/, "운영자 판정은 운영자 문의 limit 칸(진짜 운영자만 · 어떤 스위치로도 열리지 않음 — lib/agent/remote/access.ts)");
     assert.doesNotMatch(fn[2], /\b(input|body|headers?|request|req)\b/, "요청에서 온 값을 보지 않는다");
-    assert.equal(service.split("deps.countDailyStart(").length - 1, 3, "세는 곳은 세 군데(연결하기 · 자유 과제 · 작업 설명서)");
-    assert.equal(service.split("deps.countDailyStart(identity!.userId, startLimit(identity!, deps))").length - 1, 3, "세는 곳은 모두 같은 상한 함수를 쓴다");
+    assert.equal(service.split("deps.countDailyStart(").length - 1, 4, "세는 곳은 네 군데(연결하기 · 자유 과제 · 작업 설명서 · 기다림 만들기 countAgentDailyStart)");
+    assert.equal(service.split("deps.countDailyStart(identity!.userId, startLimit(identity!, deps))").length - 1, 4, "세는 곳은 모두 같은 상한 함수를 쓴다");
     assert.equal((service.match(/operatorDailyRunLimit\(/g) ?? []).length, 1, "운영자 상한을 읽는 곳은 한 곳");
     // 운영 연결 — 장부는 하나, 운영자 판정은 계정 이메일(isEditorPreviewAccount)
     const server = uncomment(readFileSync(new URL("../lib/agent/remote/server.ts", import.meta.url), "utf8"));

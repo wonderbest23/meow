@@ -173,7 +173,7 @@ async function main() {
     for (const bad of ["fr", "", null, 7, "ko;"]) assert.equal(locales.chooseLocale({ signedIn: true, enabled: true, value: bad }).status, 400, String(bad));
     const route = read("app/api/locale/route.ts");
     assert.match(route, /isSameOriginRequest\(request\)/, "다른 사이트에서 부르지 못한다");
-    assert.match(route, /i18nEnabled\(\{ operator: isEditorPreviewAccount\(user\?\.email\) \}\)/, "운영자 판정은 대화의 문과 같은 목록");
+    assert.match(route, /i18nEnabled\(\{ operator: seesOperatorFeatures\(user\) \}\)/, "운영자(또는 모두에게 열기) 판정은 대화의 문과 같은 곳");
     assert.ok(!/export async function GET/.test(route), "쓰기 길 하나뿐");
   });
 
@@ -184,7 +184,7 @@ async function main() {
     assert.match(screen, /localRows\(operatorRows, locale\)/, "운영자 줄도");
     assert.match(screen, /<LocaleProvider locale=\{locale\}>/, "안쪽 화면 부품(동의 값)도 같은 언어");
     assert.match(screen, /lang=\{locale\}/, "글자 모양 · 읽기 프로그램이 그 언어로");
-    assert.match(page, /requestLocale\(\{ operator: gate\.operator \}\)/, "언어는 문이 알려 준 운영자 여부로");
+    assert.match(page, /requestLocale\(\{ operator: gate\.sees \}\)/, "언어는 문이 알려 준 값(운영자 또는 모두에게 열기)으로");
     assert.match(page, /localeRow=\{enabled \? <LocalePicker/, "언어 줄은 스위치 + 운영자일 때만");
     assert.match(page, /\{!enabled && setting !== null && <LocaleCookieClear \/>\}/, "꺼졌는데 남은 고른 언어는 지운다");
     assert.match(picker, /<select /, "기기 기본 고르기(새 창 · 시트 없음)");

@@ -35,8 +35,8 @@ const list = (id: string) => mv(id) as string[];
 async function main() {
   const view = await import("../lib/talk/profile-view");
   const { talkProfileOn } = await import("../lib/talk/profile-server");
-  const { scheduleFor, scheduleOpenToAll } = await import("../lib/schedule/config");
-  const { talkMemoryFor, talkMemoryGate, MemoryTalkMemoryStore, TalkMemory } = await import("../lib/talk/memory");
+  const { talkMemoryGate, MemoryTalkMemoryStore, TalkMemory } = await import("../lib/talk/memory");
+  const { OPEN_ALL_ENV, seesOperatorFeatures } = await import("../lib/landing/editor-preview");
   const { talkMemoryServer } = await import("../lib/talk/memory-server");
   const { takeTalkOpen } = await import("../lib/talk/explore-start");
   const { aiBubbles } = await import("../lib/talk/bubbles");
@@ -50,42 +50,37 @@ async function main() {
   // 2026-12-04(금) 22:32 한국 시간 = 13:32Z (참고 앱 캡처 12-2-b 를 찍은 때)
   const AT_2232 = new Date("2026-12-04T13:32:00Z");
   const ON = { TALK_MEMORY_ENABLED: "1", TALK_SCHEDULE_ENABLED: "1" };
-  const OPEN = { ...ON, TALK_MEMORY_OPEN_TO_ALL: "1", TALK_SCHEDULE_OPEN_TO_ALL: "1" };
   const actionDeps = (store: ReturnType<typeof memoryScheduleStore>, ownerHash: string) => ({ ownerHash, now: AT_2232, scheduleOn: true, suggestOn: false, schedules: () => store, offers: () => { throw new Error("no offers"); }, confirmInput: async () => ({ autonomy: "ask_irreversible" as const, route: null }) });
 
-  await rule("a) 모두에게 열기 — 여는 스위치가 켜지면 로그인한 손님도 · 꺼지면 운영자만 · 들어가는 길은 ☰ 메뉴 한 줄", () => {
-    assert.equal(talkProfileOn({ operator: false }, ON), null, "여는 스위치가 꺼지면 손님에게는 없다(지금과 같음)");
-    assert.deepEqual(talkProfileOn({ operator: false }, OPEN), { memory: true, schedule: true }, "켜지면 손님도 세 칸 모두");
-    assert.deepEqual(talkProfileOn({ operator: false }, { ...ON, TALK_SCHEDULE_OPEN_TO_ALL: "1" }), { memory: false, schedule: true }, "칸마다 따로 연다");
-    assert.equal(talkProfileOn({ operator: false }, { TALK_MEMORY_OPEN_TO_ALL: "1", TALK_SCHEDULE_OPEN_TO_ALL: "1" }), null, "기능 스위치가 꺼져 있으면 여는 스위치만으로는 없다");
-    assert.equal(talkProfileOn({ operator: false }, { ...ON, TALK_MEMORY_OPEN_TO_ALL: "true", TALK_SCHEDULE_OPEN_TO_ALL: " 1" }), null, "정확히 \"1\" 만 연다");
-    assert.deepEqual(talkProfileOn({ operator: true }, ON), { memory: true, schedule: true }, "운영자는 기능 스위치만");
+  await rule("a) 모두에게 열기 — 볼 수 있는 계정(gate.sees: 운영자 또는 OPEN_ALL_TO_SIGNED_IN)에게 기능 스위치대로 · 들어가는 길은 ☰ 메뉴 한 줄", () => {
+    // talkProfileOn · talkMemoryServer 의 operator 자리 = 부르는 쪽이 넘기는 gate.sees(판단 한 곳 lib/landing/editor-preview.ts seesOperatorFeatures · 문 목록 lib/access/feature-gates.ts)
+    // 바꾼 까닭: 칸마다 두던 여는 스위치(TALK_MEMORY_OPEN_TO_ALL · TALK_SCHEDULE_OPEN_TO_ALL)는 main 의 모두에게 열기 스위치 하나로 합쳤다(같은 일을 두 곳에서 정하지 않게)
+    assert.equal(talkProfileOn({ operator: false }, ON), null, "볼 수 없는 계정에게는 없다");
+    assert.deepEqual(talkProfileOn({ operator: true }, ON), { memory: true, schedule: true }, "볼 수 있으면 세 칸 모두");
+    assert.deepEqual(talkProfileOn({ operator: true }, { TALK_SCHEDULE_ENABLED: "1" }), { memory: false, schedule: true }, "칸마다 기능 스위치");
+    assert.equal(talkProfileOn({ operator: true }, { TALK_MEMORY_ENABLED: "true", TALK_SCHEDULE_ENABLED: "yes" }), null, "기능 스위치는 \"1\" 만");
     assert.equal(talkProfileOn({ operator: true }, {}), null, "둘 다 꺼짐이면 없다");
-    assert.equal(scheduleFor(false, ON), false); assert.equal(scheduleFor(false, OPEN), true); assert.equal(scheduleFor(true, {}), false); assert.equal(scheduleOpenToAll({}), false);
-    assert.equal(talkMemoryFor(false, ON), false); assert.equal(talkMemoryFor(false, OPEN), true);
-    assert.equal(talkMemoryServer({ operator: false }, ON), null, "기억 저장소 — 손님은 여는 스위치까지");
-    assert.ok(talkMemoryServer({ operator: false }, OPEN), "켜지면 손님도 기억 저장소");
+    assert.equal(talkMemoryServer({ operator: false }, ON), null, "기억 저장소 — 볼 수 없는 계정은 없다");
+    assert.ok(talkMemoryServer({ operator: true }, ON), "볼 수 있으면 기억 저장소");
+    // 손님이 볼 수 있게 되는 것은 모두에게 열기 스위치 하나 — 꺼지면 운영자만(지금과 같음)
     const isOperator = (email: string | null) => email === "boss@example.com";
     const guest = { userId: "g", email: "guest@example.com", ownerHash: "h" };
-    assert.ok(!talkMemoryGate(guest, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", ...ON }, isOperator }).ok, "기억 길 — 여는 스위치가 꺼지면 손님 404");
-    assert.ok(talkMemoryGate(guest, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", ...OPEN }, isOperator }).ok, "켜지면 손님 통과");
-    // 서버의 문 — 예약 길 · 대화 도구 · 5분 실행 · 알림 설정이 모두 같은 판단(scheduleFor)
-    assert.match(code("lib/schedule/api.ts"), /const schedule = scheduleFor\(gate\.operator\), suggest = gate\.operator && suggestEnabled\(\), handoff = gate\.operator && handoffEnabled\(\);/, "예약만 열고 제안 · 넘겨받기는 운영자만 그대로");
-    assert.match(code("lib/schedule/server.ts"), /if \(!scheduleFor\(operator\)\) return undefined;/, "대화 도구 준비물");
-    assert.match(code("lib/schedule/runner.ts"), /if \(!identity\.operator && !scheduleOpenToAll\(deps\.env\)\) return \(await skip\("not_operator"/, "5분 실행 — 여는 스위치가 꺼지면 손님 예약은 건너뜀");
-    assert.match(code("app/plan/my/alerts/page.tsx"), /scheduleFor\(gate\.operator\) \? await noticeSettingsServer\(\)/, "알림 설정의 예약한 일 줄");
-    // 운영 설정에 켜 둔다 — 기능 스위치 둘 + 여는 스위치 둘
+    assert.equal(seesOperatorFeatures(guest, {}), false, "스위치가 꺼지면 손님은 못 본다");
+    assert.equal(seesOperatorFeatures(guest, { [OPEN_ALL_ENV]: "1" }), true, "켜지면 로그인한 손님도");
+    assert.ok(!talkMemoryGate(guest, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", ...ON }, isOperator }).ok, "기억 길 — 모두에게 열기가 꺼지면 손님 404");
+    assert.ok(talkMemoryGate(guest, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", [OPEN_ALL_ENV]: "1", ...ON }, isOperator }).ok, "켜지면 손님 통과");
+    // 운영 설정에 켜 둔다 — 기능 스위치 둘 + 모두에게 열기
     const wrangler = read("wrangler.jsonc");
-    for (const name of ["TALK_MEMORY_ENABLED", "TALK_MEMORY_OPEN_TO_ALL", "TALK_SCHEDULE_ENABLED", "TALK_SCHEDULE_OPEN_TO_ALL"]) assert.match(wrangler, new RegExp(`"${name}": "1"`), `wrangler.jsonc ${name}`);
+    for (const name of ["TALK_MEMORY_ENABLED", "TALK_SCHEDULE_ENABLED", OPEN_ALL_ENV]) assert.match(wrangler, new RegExp(`"${name}": "1"`), `wrangler.jsonc ${name}`);
     // 들어가는 길 — ☰ 메뉴 한 줄 · 머리줄 가운데 링크 없음 · 일하는 동안 알약
     assert.match(code("app/plan/talk/TalkNav.tsx"), /\{profile && <Link href=\{TALK_PROFILE_HREF\}[^>]*data-talk-profile-link=""/);
     assert.ok(!/data-talk-profile-link/.test(code("app/plan/talk/TalkFrame.tsx")), "머리줄 가운데에 늘 떠 있는 링크 없음");
-    assert.match(code("app/plan/talk/page.tsx"), /TalkProfileProvider on=\{Boolean\(talkProfileOn\(\{ operator: gate\.operator \}\)\)\}/, "켜짐은 서버가 정한다");
+    assert.match(code("app/plan/talk/page.tsx"), /TalkProfileProvider on=\{Boolean\(talkProfileOn\(\{ operator: gate\.sees \}\)\)\}/, "켜짐은 서버가 정한다");
     for (const page of ["app/plan/talk/profile/page.tsx", "app/plan/talk/profile/schedule/[id]/page.tsx", "app/plan/talk/profile/schedule/[id]/run/[runId]/page.tsx"]) {
       const source = code(page);
-      assert.match(source, /talkPageGate\(\)/, `${page}: 자율 채팅 문`); assert.match(source, /talkProfileOn\(\{ operator: gate\.operator \}\)/, `${page}: 스위치`); assert.match(source, /notFound\(\)/, `${page}: 아니면 404`);
+      assert.match(source, /talkPageGate\(\)/, `${page}: 자율 채팅 문`); assert.match(source, /talkProfileOn\(\{ operator: gate\.sees \}\)/, `${page}: 스위치`); assert.match(source, /notFound\(\)/, `${page}: 아니면 404`);
     }
-    assert.match(code("app/plan/talk/profile/memory/[path]/page.tsx"), /talkMemoryServer\(\{ operator: gate\.operator \}\)/);
+    assert.match(code("app/plan/talk/profile/memory/[path]/page.tsx"), /talkMemoryServer\(\{ operator: gate\.sees \}\)/);
     assert.equal(view.profileTab(undefined), "done", "들어오면 첫 칸(한 일)"); assert.equal(view.profileTab("toString"), "done");
     assert.equal(view.profileHref("scheduled"), "/plan/talk/profile?tab=scheduled"); assert.equal(view.profileHref("done"), "/plan/talk/profile");
   });

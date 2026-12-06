@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function VaultInfoPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title="금고" next="/plan/my/vault-info" />; notFound(); }
-  if (!gate.operator || !vaultInfoEnabled()) notFound();
+  if (!gate.sees || !vaultInfoEnabled()) notFound();
   const ctx = await vaultInfoContext(gate.identity);
   return <SubScreen id="vault-info" title="금고" tone="gray">
     <ActionPanel id="vault-info" endpoint="/api/vault-info" initial={vaultInfoScreen(await ctx.store.read(ctx.owner))} />

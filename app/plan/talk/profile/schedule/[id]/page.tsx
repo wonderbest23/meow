@@ -27,14 +27,14 @@ export const dynamic = "force-dynamic";
 export default async function TalkScheduleDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkLogin />; notFound(); }
-  const on = talkProfileOn({ operator: gate.operator });
+  const on = talkProfileOn({ operator: gate.sees });
   const { id } = await params;
   if (!on?.schedule || !SCHEDULE_ID.test(id)) notFound();
   const entry = await scheduleStoreServer().entry(gate.identity.ownerHash, { scheduleId: id }).catch(() => null);
   if (!entry || entry.schedule.status === "draft") notFound();
   const runs = await scheduleStoreServer().runs(gate.identity.ownerHash, entry.schedule.id, PROFILE_RUNS_SHOWN).catch(() => []);
   const rows = profileRunRows(runs, Date.now(), entry.schedule.id);
-  const tr = translator((await requestLocale({ operator: gate.operator })).locale);
+  const tr = translator((await requestLocale({ operator: gate.sees })).locale);
   return <main className={profile.page} data-profile-schedule-detail={entry.schedule.id} data-screen-bg="white">
     <ScreenBackdrop />
     <Link href={profileHref("scheduled")} className={profile.back} aria-label={tr("profile.back.scheduled")} data-talk-profile-back=""><ArrowLeft size={24} strokeWidth={2} aria-hidden="true" /></Link>

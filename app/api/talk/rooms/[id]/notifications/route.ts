@@ -1,4 +1,5 @@
-import { agentDeps, agentIdentity, agentJson, crossSiteBlocked } from "../../../../../../lib/agent/remote/server";
+import { agentIdentity, agentJson, crossSiteBlocked } from "../../../../../../lib/agent/remote/server";
+import { seesOperatorFeaturesByEmail } from "../../../../../../lib/landing/editor-preview";
 import { readBoundedJson } from "../../../../../../lib/http/bounded-json";
 import { setRoomNotifications } from "../../../../../../lib/talk/room-mute";
 import { roomMuteStore } from "../../../../../../lib/talk/room-mute-server";
@@ -11,5 +12,5 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   if (cross) return cross;
   const { id } = await context.params;
   const body = await readBoundedJson(request, 1024).catch(() => null);
-  return agentJson(await setRoomNotifications(await agentIdentity(), id, body, { isOperator: agentDeps.isOperator, store: roomMuteStore() }) as never);
+  return agentJson(await setRoomNotifications(await agentIdentity(), id, body, { isOperator: seesOperatorFeaturesByEmail, store: roomMuteStore() }) as never);
 }

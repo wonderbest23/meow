@@ -73,7 +73,7 @@ async function main() {
   // 5) 스위치 · 문
   assert.equal(talkEventsEnabled({}), false); assert.equal(talkEventsEnabled({ TALK_EVENTS_ENABLED: "1" }), true);
   const route = readFileSync("app/api/talk/events/route.ts", "utf8");
-  assert.ok(route.indexOf("talkEventsEnabled(env)") < route.indexOf("talkGate(") && /!checked\.ok \|\| !checked\.operator\) return OFF\(\)/.test(route), "스위치가 먼저, 운영자만");
+  assert.ok(route.indexOf("talkEventsEnabled(env)") < route.indexOf("talkGate(") && /!checked\.ok \|\| !checked\.sees\) return OFF\(\)/.test(route), "스위치가 먼저, 운영자(또는 모두에게 열기)만");
   assert.ok(/text\/event-stream/.test(route) && /request\.signal\.aborted/.test(route) && /stopAt/.test(route), "SSE · 끊으면 멈춤 · 만료에 닫음");
   const auth = readFileSync("app/api/talk/events/authorization/route.ts", "utf8");
   assert.ok(/crossSiteBlocked/.test(auth) && /talkEventsEnabled/.test(auth) && /validStreamId/.test(auth), "연장 길 — 다른 사이트 막기 · 스위치 · 번호 모양");

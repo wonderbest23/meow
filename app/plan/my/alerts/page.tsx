@@ -11,7 +11,7 @@ import { WorkAlerts } from "../WorkAlerts";
 import { AlertsOffNotice } from "../AlertsOffNotice";
 import { pushEnabled } from "../../../../lib/push/config";
 import { ScheduleAlertSwitch } from "../ScheduleAlertSwitch";
-import { scheduleFor } from "../../../../lib/schedule/config";
+import { scheduleEnabled } from "../../../../lib/schedule/config";
 import { noticeSettingsServer } from "../../../../lib/schedule/server";
 import styles from "../my.module.css";
 
@@ -32,9 +32,9 @@ export default async function AlertsPage() {
   // 작업 서버 가명이 없거나(꺼진 서버) 읽지 못하면 null(스위치를 잠그고 왜인지 보인다)
   const workAlerts = await workNoticeOwner(identity.userId).then(async (owner) => { if (!owner) return null; const prefs = await serverWorkPrefsStore().read(owner); return { enabled: prefs.enabled, progress: prefs.progress, hidden: prefs.hidden }; }).catch(() => null);
   // 예약한 일 알림(system_owned_actions) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만 줄이 생긴다. 못 읽으면 기본(켜짐)
-  const scheduleAlerts = scheduleFor(gate.operator) ? await noticeSettingsServer().read(identity.ownerHash).then((value) => value.systemOwnedActions).catch(() => true) : null;
+  const scheduleAlerts = gate.sees && scheduleEnabled() ? await noticeSettingsServer().read(identity.ownerHash).then((value) => value.systemOwnedActions).catch(() => true) : null;
   return <SubScreen id="alerts" title={MY_SUB_SCREENS.alerts.title} tone="white">
-    {gate.operator && pushEnabled() ? <AlertsOffNotice /> : null}
+    {gate.sees && pushEnabled() ? <AlertsOffNotice /> : null}
     <WorkAlerts initial={workAlerts}>{scheduleAlerts !== null ? <ScheduleAlertSwitch initial={scheduleAlerts} /> : null}</WorkAlerts>
     <div className={styles.pills}>
       {ALERT_LINKS.map((link) => <div key={link.id} className={styles.pillItem}>

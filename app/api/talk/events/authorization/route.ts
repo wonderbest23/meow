@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   if (cross) return cross;
   if (!talkEventsEnabled(process.env)) return NextResponse.json({ error: { code: "TALK_EVENTS_OFF", message: "아직 준비 중이에요." } }, { status: 404, headers: NO_STORE });
   const checked = talkGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
-  if (!checked.ok || !checked.operator) return NextResponse.json({ error: { code: "TALK_EVENTS_OFF", message: "아직 준비 중이에요." } }, { status: checked.ok ? 403 : checked.status, headers: NO_STORE });
+  if (!checked.ok || !checked.sees) return NextResponse.json({ error: { code: "TALK_EVENTS_OFF", message: "아직 준비 중이에요." } }, { status: checked.ok ? 403 : checked.status, headers: NO_STORE });
   const limited = await enforceRateLimit("talk-events-auth", request, { limit: 20, windowMs: 60_000 });
   if (limited) return limited;
   const body = await readBoundedJson(request, 1_000).catch(() => null) as { stream_id?: unknown } | null;

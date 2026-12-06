@@ -27,6 +27,6 @@ export default async function TalkPage() {
   if (vaultAccessEnabled()) await renewVaultAccessOnVisit(await talkIdentity(), vaultAccessDeps());
   // 결과물 스위치를 켠 운영자 — 답한 승인 카드 · 끝난 브라우저 카드의 화면 캡처를 보관함에도(lib/artifacts/capture-client.ts)
   // 기억(TALK_MEMORY_ENABLED — lib/talk/memory-server.ts)이 켜져 있으면 떠날 때 대화 한 덩어리를 정리한다.
-  // 프로필(로그인 + 기억 또는 예약 스위치 — lib/talk/profile-server.ts)이 켜져 있으면 ☰ 메뉴에 프로필 줄 · 일하는 동안 알약이 프로필로 간다
-  return <TalkProfileProvider on={Boolean(talkProfileOn({ operator: gate.operator }))}><TalkMemoryProvider on={Boolean(talkMemoryServer({ operator: gate.operator }))}><Talk extras={talkExtrasOn(gate.operator)} artifacts={artifactsOpen(gate.operator)} /></TalkMemoryProvider></TalkProfileProvider>;
+  // 프로필(기억 또는 예약 스위치 + 볼 수 있는 계정 — lib/talk/profile-server.ts)이 켜져 있으면 ☰ 메뉴에 프로필 줄 · 일하는 동안 알약이 프로필로 간다
+  return <TalkProfileProvider on={Boolean(talkProfileOn({ operator: gate.sees }))}><TalkMemoryProvider on={Boolean(talkMemoryServer({ operator: gate.sees }))}><Talk extras={talkExtrasOn(gate.sees)} artifacts={artifactsOpen(gate.sees)} /></TalkMemoryProvider></TalkProfileProvider>;
 }
