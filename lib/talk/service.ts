@@ -4,6 +4,7 @@ import { dailyLimitLine } from "./limits";
 import { TALK_MESSAGES, type TalkHistoryTurn, type TalkRequest } from "./protocol";
 import { ATTACH_REFUSED, parseTalkAttachments } from "./attach";
 import { talkExtrasOn } from "./extras";
+import { siteFront } from "./result-link";
 
 /*
  * /api/talk 가 AI 를 부르기 전에 거치는 문과 상한 — next 전용 기능을 쓰지 않아 시험이 그대로 돈다(scripts/talk-engine.test.ts).
@@ -43,7 +44,9 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
   const shown = (Array.isArray(input.shown) ? input.shown : []).filter((choice): choice is string => typeof choice === "string" && choice.length > 0 && choice.length <= 60).slice(0, 6);
   const runId = typeof input.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.runId) ? input.runId : "";
   const reported = (input.report ?? {}) as Record<string, unknown>;
-  const report = typeof reported.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(reported.runId) ? { runId: reported.runId } : null;
+  // site: 결과 링크 카드의 사이트 — 첫 화면 주소로만 받는다(경로 · 쿼리는 버린다 — lib/talk/result-link.ts)
+  const site = siteFront(reported.site);
+  const report = typeof reported.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(reported.runId) ? { runId: reported.runId, ...(site ? { site } : {}) } : null;
   const clientMsgId = typeof input.clientMsgId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.clientMsgId) ? input.clientMsgId : "";
   const replied = (input.replyTo ?? {}) as Record<string, unknown>;
   const quote = typeof replied.text === "string" ? replied.text.replace(/\s+/g, " ").trim().slice(0, 200) : "";

@@ -1,0 +1,8 @@
+/*
+ * 통화 방 몸통(2026-12-06 실측 — 측정 폴더 screens 135, registry call-room/*): 머리줄 아래 받은 때(가운데 회색 — 대화 화면 날짜 줄과 같은 .when)
+ *   → 받아쓰기 말풍선(대화 화면 .ai · .me 그대로, 줄 사이 8 — 대화 화면 다른 쪽 말 사이 대입) → 짧아도 맨 아래에 '통화 끝 · 때'(실측: 입력줄 자리 바로 위).
+ */
+.room { box-sizing: border-box; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; padding: calc(env(safe-area-inset-top) + 76px) 12px calc(env(safe-area-inset-bottom) + 24px); }
+.lines { display: grid; gap: 8px; min-width: 0; }
+.room .end { margin-top: auto; padding-top: 16px; margin-bottom: 0; }
+.back { align-self: center; color: #000000; font-size: 15px; text-decoration: underline; }

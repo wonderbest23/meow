@@ -1,5 +1,6 @@
 "use client";
 
+import { DrawerCalls } from "./DrawerCalls";
 import { DrawerMiniapps } from "./DrawerMiniapps";
 import Link from "next/link";
 import { Brain, CreditCard, FileText, Globe, LayoutGrid } from "lucide-react";
@@ -66,6 +67,8 @@ export function TalkDrawer({ open, current, planId, onClose }: { open: boolean; 
       </nav>
       {/* 사용자 미니앱 줄 · 새 미니앱 만들기(실측 12-1-a — DrawerMiniapps.tsx) */}
       <DrawerMiniapps />
+      {/* 전화한 일은 따로 한 칸(2026-12-06 실측 — DrawerCalls.tsx). 전화 기능이 꺼져 있거나 건 전화가 없으면 아무것도 없다 */}
+      <DrawerCalls />
       <p className={styles.drawerLabel}>내 사업</p>
       <nav className={styles.drawerList} aria-label="내 사업">
         <Link href="/plan?view=all" className={styles.drawerRow}><LayoutGrid aria-hidden="true" />사업 목록</Link>

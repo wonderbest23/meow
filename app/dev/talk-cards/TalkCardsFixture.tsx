@@ -36,7 +36,7 @@ const pending = () => new Promise<never>(() => undefined);
 const none = () => undefined;
 /* 우리에게만 있는 카드(명세 10 §7) — 틀은 그대로, 단추만 잰 부품. 사업계획서 만들기 카드만 승인 카드 부품 그대로(09 §5-1). 누르지 않으면 아무 데도 묻지 않는다 */
 const ours = { live: true, hasPlan: false, onOpen: none, onPlanReady: none, onWork: none, onSay: none, onLine: none, onApproved: none, onKept: none };
-/* 비교 카드(명세 16 §2) — 가짜 상품 · 그린 그림. 셋째 이름은 길게 해 한 줄 … 자름을 본다 */
+/* 비교 카드(명세 16 §2) — 가짜 상품 · 그린 그림. 셋째 이름은 길게 해 한 줄 … 자름을 본다. 상품 다섯: 카드는 셋 + [모두 보기], 새 화면은 다섯(다섯째는 그림 없음) */
 const BOTTLES = (n: number) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="#fff"/>${Array.from({ length: n }, (_, i) => `<rect x="${22 + i * 22}" y="24" width="16" height="84" rx="6" fill="#bcd3e0"/>`).join("")}</svg>`)}`;
 const COMPARE: TalkCompare = {
   emoji: "💧", title: "생수 2L × 12개 최저가 비교", line: "많이 팔린 목록 기준으로 확인한 2L 12개입 빠른 배송 최저가 3개예요.", columns: ["상품", "가격"],
@@ -45,6 +45,8 @@ const COMPARE: TalkCompare = {
     { name: "가람 생수 무라벨 (2L × 12개)", sub: "5,840원 · 내일(토) 도착", url: "https://shop.example/p/1", image: BOTTLES(2) },
     { name: "나래 샘물 (2L × 12개)", sub: "5,990원 · 내일(토) 도착", url: "https://shop.example/p/2", image: BOTTLES(3) },
     { name: "다솜 생수 무라벨 큰 묶음 상품 이름이 아주 긴 경우 (2L × 12개)", sub: "6,020원 · 내일(토) 도착", url: "https://shop.example/p/3", image: BOTTLES(4) },
+    { name: "라온 샘물 (2L × 12개)", sub: "6,180원 · 모레(일) 도착", url: "https://shop.example/p/4", image: BOTTLES(2) },
+    { name: "마루 생수 (2L × 12개)", sub: "6,300원 · 모레(일) 도착", url: "https://shop.example/p/5" },
   ],
 };
 

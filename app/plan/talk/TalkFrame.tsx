@@ -27,21 +27,25 @@ const TAB_OF: Record<string, TalkTabId> = { "/plan/talk": "talk", "/plan/explore
 /** 머리줄 오른쪽 원 하나(실측 2-1 · 12-2: 화면에 따라 초대 · 사람 추가 · 없음) — 왼쪽 ☰ 원과 같은 44 원. data 는 화면 규칙이 찾는 이름표(data-<data>) */
 export type TalkHeadAction = { label: string; icon: ReactNode; onClick(): void; data: string };
 
-export function TalkFrame({ title, state, sheet, busy, working = false, planId, tone = "white", action, variant, right, children }: {
+export function TalkFrame({ title, state, sheet, busy, working = false, planId, tone = "white", action, variant, right, heading, children }: {
   /** 이 화면의 이름(문서 제목 · 낭독용) — 머리줄에는 대화 상대 이름이 놓인다 */
   title: string; state: "empty" | "thread" | "loading" | "login"; sheet?: boolean; busy?: boolean;
   /** 일하는 중 — 이름 알약만 뜬다. 진행 글은 머리줄에 두지 않는다(대화 안 '생각하는 중' 덩어리 — 2026-12-06 사장님 결정, app/plan/talk/TalkThinking.tsx) */ working?: boolean;
   /** 지금 대화의 사업 — 서랍의 계획서 · 홈페이지 줄 */ planId?: string | null;
   /** 화면 바탕(위 흐림 · 앱 상태 표시줄 · 홈 막대 자리도 이 색) — 실측 흰(대화 · 둘러보기 · 보관함) / 회색 #F7F7F7(사람 · 나) */ tone?: "white" | "gray";
   /** 머리줄 오른쪽 원(없으면 없음) */ action?: TalkHeadAction;
-  /** 미니앱 화면(참고 앱 실측 12-8): 아래 탭 줄 없음 · 가운데 캐릭터 44(이름 알약 없음) · 오른쪽 원 단추(right) */ variant?: "miniapp";
+  /** 미니앱 화면(참고 앱 실측 12-8): 아래 탭 줄 없음 · 가운데 캐릭터 44(이름 알약 없음) · 오른쪽 원 단추(right)
+   *  통화 방(2026-12-06 실측 — lib/talk/call-rooms.ts): 아래 탭 줄 없음 · 가운데 제목 두 줄(heading) */ variant?: "miniapp" | "room";
+  /** 통화 방 머리줄 가운데 두 줄 */ heading?: { title: string; sub: string };
   /** 머리줄 오른쪽 단추(미니앱 화면의 ⋯ 원 44) */ right?: ReactNode;
   children?: ReactNode;
 }) {
   const path = (usePathname() || "").replace(/\/$/, "");
   const current = TAB_OF[path] ?? null;
   const [drawer, setDrawer] = useState(false);
-  const mini = variant === "miniapp";
+  const mini = variant === "miniapp", room = variant === "room";
+  // 아래 탭 줄이 없는 변형 — 미니앱 화면(실측 12-8) · 통화 방(실측 — lib/talk/call-rooms.ts)
+  const noTabs = mini || room;
   useEffect(() => { setDrawer(false); }, [path]);
   // 기억이 켜진 계정만(talk-memory.tsx): 대화 화면을 떠날 때 한 덩어리 정리 · 프로필(기억)은 ☰ 메뉴 한 줄
   const memory = useTalkMemory();
@@ -52,16 +56,18 @@ export function TalkFrame({ title, state, sheet, busy, working = false, planId, 
    *   진행 글(상태 한 줄)은 알약에 넣지 않는다 — 대화 안 덩어리로(2026-12-06 사장님 결정). 알약은 눌리는 링크다(기억이 켜진 계정은 프로필 · 그 밖은 내 설정)
    *   기억이 켜진 계정의 프로필(기억)은 ☰ 메뉴의 한 줄로 들어간다(TalkNav.tsx TalkDrawer)
    *   미니앱 화면        가운데 캐릭터 원(그림만 — 단추 모양이 아니다, 실측 12-8)
+   *   통화 방            가운데 제목 두 줄(글만 — 단추 모양이 아니다, 2026-12-06 실측)
    * 규칙 시험: scripts/ui-rules.d/head-button-look.mjs(머리줄의 단추 모양 = 링크 · 단추)
    */
   const center = mini ? <div className={styles.who}><span className={`${styles.logo} ${styles.logoMini}`} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span></div>
+    : room && heading ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-room-head=""><b className={styles.roomTitle}>{heading.title}</b><span className={styles.roomSub}>{heading.sub}</span></div>
     : working ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status=""><Link href={memory ? TALK_PROFILE_HREF : TALK_SETTINGS_HREF} className={styles.pill} aria-label={memory ? TALK_PILL_LABEL.profile : TALK_PILL_LABEL.settings} data-talk-work-pill=""><b>{TALK_PARTNER}</b></Link></div> : null;
   return <main className={styles.page} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone}>
     <ScreenBackdrop tone={tone} />
     <div className={styles.body} inert={drawer}>{children}</div>
     <div className={styles.fade} aria-hidden="true" />
     <TalkHead drawer={drawer} onMenu={() => setDrawer(true)} inert={drawer} center={center} action={action} right={right} />
-    {!mini && <TalkTabBar current={current} />}
+    {!noTabs && <TalkTabBar current={current} />}
     <TalkDrawer open={drawer} current={current} planId={planId} onClose={() => setDrawer(false)} />
   </main>;
 }

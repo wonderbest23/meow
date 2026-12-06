@@ -62,12 +62,24 @@
 .drawerEmoji { flex: none; width: 24px; font-size: 22px; line-height: 24px; text-align: center; }
 .drawerDim { color: #b2b2b2; }
 .drawerNote { margin: 4px 22px 0; color: #999999; font-size: 13px; line-height: 1.4; }
+/*
+ * ☰ 서랍 '통화' 묶음 · 통화 방 머리줄(2026-12-06 실측 — 측정 폴더 act2/20-outside 서랍 · screens 135, 1dp = 2.625px · 값의 정본 registry call-room/*):
+ *   가는 줄 1 #EDEDED(묶음 이름 위) · 묶음 이름 = 위 .drawerLabel · 줄: 📞 선 그림 16 + 제목 17 #000(서랍 줄 글과 같은 글자 높이) / 회색 한 줄 13 #B2B2B2(글자 높이로 추정)
+ *   제목 윗선 → 회색 줄 윗선 22.5(59px) · 방 머리줄: 가운데 제목 16 굵게 / 한 줄 13 — 둘 다 #000, 두 줄 가운데가 ☰ 원 가운데 높이(글자 높이로 추정)
+ */
+.drawerRule { height: 1px; margin: 20px 22px 0; border: 0; background: #ededed; }
+.drawerCall { display: grid; gap: 1px; min-width: 0; padding: 8px 14px; border-radius: 18px; color: #000000; text-decoration: none; }
+.drawerCallTitle { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; font-size: 17px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.drawerCallTitle svg { flex: none; width: 16px; height: 16px; }
+.drawerCallSub { overflow: hidden; color: #b2b2b2; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.roomTitle { max-width: 100%; overflow: hidden; color: #000000; font-size: 16px; font-weight: 600; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.roomSub { max-width: 100%; overflow: hidden; color: #000000; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes talk-drawer { from { transform: translateX(-100%); } to { transform: none; } }
 @keyframes talk-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* 어두운 화면 테마 — 참고 앱 실측은 밝은 화면만이라, 어두운 테마에서는 같은 자리에 지금 토큰을 쓴다 */
 :global(html[data-app-theme="dark"]) .page { --talk-bg: var(--app-base); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .page :is(.round, .logo, .tabs, .drawer) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
-:global(html[data-app-theme="dark"]) .page :is(.drawerTitle, .drawerRow, .tab[aria-current="page"]) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page :is(.drawerTitle, .drawerRow, .drawerCall, .roomTitle, .roomSub, .tab[aria-current="page"]) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .page .drawerRow[aria-current="page"] { background: var(--app-raised); }
 @media (prefers-reduced-motion: reduce) { .drawer, .drawerScrim { animation: none; } }

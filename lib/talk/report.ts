@@ -12,7 +12,7 @@ import { resultCardState, type WorkResult } from "./result-cards";
  *   card   여러 개를 견준 결과(run.result.compare)면 비교 카드 — 작업 서버 자료로 코드가 만든다(lib/talk/compare.ts). 대화에는 카드가 먼저, 그다음 AI 말(참고 앱 명세 16 §2 · 캡처 16-3).
  *          AI 에게는 이름 · 값만 자료로 준다(상품 주소 · 그림 주소는 주지 않는다)
  *   work   끝난 일이면 표 카드 자료(결과 글) — 결과 차례 AI 가 표 카드를 낼 수 있다(lib/talk/result-cards.ts). 표 값은 결과 글에 있는 것만(코드가 견준다).
- *          짜임: 표 → 맺음 글. 방문한 주소는 자료에 없다(링크 카드는 다음 PR)
+ *          짜임: 표 → 링크 → 맺음 글. 방문한 주소는 자료에 없다(링크 카드는 코드가 사이트 첫 화면 주소 하나로 놓는다 — lib/talk/result-link.ts, AI 자료에는 없다)
  * 근거: 참고 앱은 일이 끝나면 결과를 대화 말풍선(AI 답)으로 전한다(명세 01 §2-3 실제 흐름 · §3-3 '일하는 중 결과 = 말풍선').
  * 규칙 시험: scripts/talk-flow.test.ts (a)
  */
