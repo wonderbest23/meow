@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { TalkHistoryChange, TalkHistoryPut, TalkHistoryRow, TalkHistoryStore, TalkPage, TalkRewind } from "./history";
+import type { TalkHistoryChange, TalkHistoryHit, TalkHistoryPut, TalkHistoryRow, TalkHistoryStore, TalkPage, TalkPostedQuery, TalkRewind, TalkSearchQuery } from "./history";
 import { TALK_SEQ_LIMIT, type TalkPageQuery } from "./seq";
 
 /*
@@ -14,6 +14,8 @@ type DbError = { code?: string | null } | null;
 const fromDb = (row: DbRow): TalkHistoryRow => ({ seq: Number(row.seq), clientMsgId: row.client_msg_id, role: row.role, kind: row.kind, status: row.status, text: row.text ?? "", cards: row.cards ?? null, choices: row.choices ?? null, meta: row.meta ?? null, at: row.at });
 const fail = (what: string, error: DbError) => Object.assign(new Error(`대화 기록: ${what}에 실패했어요`), { code: error?.code ?? "unknown" });
 const MISSING_TABLE = new Set(["PGRST205", "42P01"]);
+/** LIKE 무늬 — 손님이 쓴 % _ \ 는 글자 그대로(앞에 \). PostgREST 는 * 를 % 로 읽으니 * 자리도 아무 글자로 두고, 맞춰 보기는 TalkHistory.search 가 화면 글에서 다시 한다 */
+export const talkLikePattern = (text: string) => `%${text.split("*").map((part) => part.replace(/[\\%_]/g, (hit) => `\\${hit}`)).join("%")}%`;
 
 export class SupabaseTalkHistoryStore implements TalkHistoryStore {
   /** 한 요청 안에서 같은 대화를 여러 번 찾지 않게 */
@@ -139,6 +141,29 @@ export class SupabaseTalkHistoryStore implements TalkHistoryStore {
     if (removed.error) throw fail("모두 지우기", removed.error);
     this.threads.clear();
     return (messages.count ?? 0) + (removed.count ?? 0);
+  }
+
+  /* ── 찾기 · 다른 화면 결과 알림 — 계정(owner_hash)을 먼저 건다(표의 유일 색인 owner_hash · client_msg_id 가 이 계정 줄로 좁힌다). 새 색인 없음 ── */
+  private async withPlanKeys(ownerHash: string, rows: Array<DbRow & { thread_id: string }>): Promise<TalkHistoryHit[]> {
+    const ids = [...new Set(rows.map((row) => row.thread_id))];
+    if (!ids.length) return [];
+    const threads = await this.client.from(THREADS).select("id,plan_key").eq("owner_hash", ownerHash).in("id", ids);
+    if (threads.error) throw fail("대화 찾기", threads.error);
+    const keys = new Map(((threads.data ?? []) as Array<{ id: string; plan_key: string }>).map((row) => [row.id, row.plan_key]));
+    // 대화 줄이 없으면(그 사이 지워짐) 그 말도 뺀다
+    return rows.flatMap((row) => (keys.has(row.thread_id) ? [{ ...fromDb(row), planKey: keys.get(row.thread_id)! }] : []));
+  }
+  async search(ownerHash: string, query: TalkSearchQuery) {
+    const base = this.client.from(MESSAGES).select(`${COLUMNS},thread_id`).eq("owner_hash", ownerHash).neq("kind", "report").neq("status", "sending").ilike("text", talkLikePattern(query.text));
+    const { data, error } = await (query.since ? base.gte("at", query.since.toISOString()) : base).order("at", { ascending: false }).order("seq", { ascending: false }).limit(query.limit);
+    if (error) throw fail("찾기", error);
+    return this.withPlanKeys(ownerHash, (data ?? []) as Array<DbRow & { thread_id: string }>);
+  }
+  async posted(ownerHash: string, query: TalkPostedQuery) {
+    const after = query.since && query.since > query.after ? query.since : query.after;
+    const { data, error } = await this.client.from(MESSAGES).select(`${COLUMNS},thread_id`).eq("owner_hash", ownerHash).eq("role", "assistant").eq("kind", "server").like("client_msg_id", talkLikePattern(query.prefix).slice(1)).gt("at", after.toISOString()).order("at", { ascending: true }).limit(query.limit);
+    if (error) throw fail("새 결과 읽기", error);
+    return this.withPlanKeys(ownerHash, (data ?? []) as Array<DbRow & { thread_id: string }>);
   }
 
   /* ── 번호 · 이어 받기(lib/talk/seq.ts) — TALK_SEQ_ENABLED 일 때만 불린다. log_epoch · rewind_floor_seq 칸은 20261207171000_talk_seq.sql ── */

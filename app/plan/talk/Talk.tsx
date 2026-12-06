@@ -38,7 +38,8 @@ import { TalkFrame } from "./TalkFrame";
 import { TalkRunWatch } from "./TalkRunWatch";
 import { TalkThinkingBlock } from "./TalkThinking";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
-import { useTalkFind, useTalkSendOnce } from "./use-talk-extras";
+import { useTalkFind, useTalkJump, useTalkSendOnce } from "./use-talk-extras";
+import { opensNewThread } from "../../../lib/talk/search";
 import { keepCapture } from "../../../lib/artifacts/capture-client";
 import { TalkAttachMenu } from "./TalkAttachMenu";
 import { TalkLinkPreview } from "./TalkLinkPreview";
@@ -183,7 +184,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     if (opened.draft) setDraft(opened.draft);
     if (opened.runId) setOpenRun(opened.runId);
     const fresh = params.get("new") === "1";
-    const wanted = params.get("planId") ?? (fresh ? null : lastPlan());
+    // 대화 찾기 결과의 사업 전 대화(?thread=new)는 마지막 사업 대화로 가지 않는다(lib/talk/search.ts talkJumpHref)
+    const wanted = params.get("planId") ?? (fresh || opensNewThread(params) ? null : lastPlan());
     if (fresh) { clearNewTalk(); clearServerNewTalk(); }
     if (!wanted) { all.current = readTalk(null); setMessages(all.current); setReady(true); if (!fresh) void syncServer(null, all.current); return; }
     plan.current = wanted; setPlanId(wanted);
@@ -345,6 +347,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   // 보관함 '미니앱' 줄 → 저절로 보내기 · 보관함 '대화에서 보기' → 그 카드까지(실측 12-8 · R-FILE-1 — use-talk-extras.ts)
   useTalkSendOnce(ready, send);
   useTalkFind(ready, messages);
+  // 대화 찾기 결과 → 그 말까지 내려 잠깐 강조(?msg= — use-talk-extras.ts)
+  useTalkJump(ready, messages);
 
   /* 음성 대화(TalkVoiceCall) — 확정된 손님 말은 위 보내기 길 그대로(말풍선 · 하루 횟수 · 동의가 채팅과 같다). 답 말풍선이 자라는 만큼 글 조각을 돌려준다 */
   const [voiceCall, setVoiceCall] = useState<{ preview: boolean } | null>(null);
@@ -591,7 +595,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
               const top = thinking.top.get(message.id);
               return [when.has(message.id) ? <p key={`${message.id}-when`} className={styles.when} data-talk-when>{when.get(message.id)}</p> : null,
               top ? <TalkThinkingBlock key={`${message.id}-thinking`} view={top} toolUsed={streaming === message.id && toolUsed} /> : null, message.role === "user"
-              ? <div key={message.id} className={styles.mine} data-side="me">
+              ? <div key={message.id} className={styles.mine} data-side="me" data-talk-id={message.id}>
                   <p className={styles.me} data-talk-message="user" data-talk-bubble="" data-queued={waiting.includes(message.id) ? "" : undefined} data-unsent={message.sendError ? "" : undefined} {...press({ id: message.id, text: message.text, role: "user", part: 0, rewind: message.sendError ? undefined : rewindAsk(message.id) })}>
                     {message.replyTo && <span className={styles.quote} data-talk-reply-quote>{message.replyTo.text}</span>}
                     {message.text}

@@ -164,6 +164,11 @@ export function forgetAllTalk() {
     return keys.length;
   } catch { return 0; }
 }
+/** 마지막으로 이야기한 사업(대화 화면이 적어 둔 것 — Talk.tsx LAST_KEY 와 같은 열쇠). 다른 화면 결과 알림이 그 대화의 일 카드를 본다 */
+export function lastTalkPlan(): string | null {
+  if (typeof window === "undefined") return null;
+  try { return window.localStorage.getItem(TALK_KEEP_KEYS[0]); } catch { return null; }
+}
 /** 사업이 생겼다 — '새 대화' 자리를 비운다(대화는 그 사업 자리에 적는다) */
 export function clearNewTalk() {
   if (typeof window === "undefined") return;
