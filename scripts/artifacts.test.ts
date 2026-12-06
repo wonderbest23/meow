@@ -5,7 +5,8 @@ import { fakeArtifactAuthor, type ArtifactAuthor } from "../lib/artifacts/author
 import { artifactsEnabled, ARTIFACT_LIMITS, TALK_ARTIFACTS_ENABLED_ENV } from "../lib/artifacts/config";
 import { cleanDocSpec, docSpecMarkdown } from "../lib/artifacts/document";
 import { renderDocFile } from "../lib/artifacts/document-render";
-import { fakeImageEngine, imageEngineFrom } from "../lib/artifacts/image";
+import { artifactsOpen } from "../lib/artifacts/server";
+import { claudeSvgEngine, cleanSvg, CLAUDE_SVG_ENGINE, fakeImageEngine, imageEngineFrom } from "../lib/artifacts/image";
 import { ARTIFACT_MEASURED } from "../lib/artifacts/measured";
 import { applyBridgeOp, BRIDGE_MARK, cleanBridgeOps, cleanMiniappHtml, miniappSrcdoc, miniappWrapper, MINIAPP_CSP, MINIAPP_RELAY, MINIAPP_SANDBOX, readBridgeMessage, scriptJson } from "../lib/artifacts/miniapp";
 import { artifactIcon, makeImage, makeMiniapp, type ArtifactDeps } from "../lib/artifacts/service";
@@ -153,7 +154,10 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
     assert.equal(TALK_ARTIFACTS_ENABLED_ENV, "TALK_ARTIFACTS_ENABLED");
     assert.equal(artifactsEnabled({}), false); assert.equal(artifactsEnabled({ TALK_ARTIFACTS_ENABLED: "true" }), false); assert.equal(artifactsEnabled({ TALK_ARTIFACTS_ENABLED: "1" }), true);
     const server = read("lib/artifacts/server.ts");
-    assert.match(server, /export const artifactsOpen = \(operator: boolean[^)]*\) => operator && artifactsEnabled\(env\);/, "운영자 + 스위치");
+    // 2026-12-06 사장님: "관련된 결과물을 다 연결시켜 놓으면 되잖아" — 운영자 문을 풀고 스위치만 본다(로그인은 길마다 따로 확인)
+    assert.match(server, /export const artifactsOpen = \(_operator: boolean[^)]*\) => artifactsEnabled\(env\);/, "스위치만 — 로그인한 모든 계정");
+    assert.equal(artifactsOpen(false, { TALK_ARTIFACTS_ENABLED: "1" }), true, "운영자가 아니어도 열린다"); assert.equal(artifactsOpen(true, {}), false, "스위치가 꺼져 있으면 운영자도 닫힌다");
+    assert.match(read("wrangler.jsonc"), /"TALK_ARTIFACTS_ENABLED": "1"/, "운영에서 켜져 있다");
     assert.match(read("app/api/talk/route.ts"), /artifacts: talkArtifacts\(\{ operator: sees,/);
     assert.match(read("lib/artifacts/api.ts"), /if \(!artifactsOpen\(gate\.sees\)\) return \{ ok: false, response: notFound\(\) \};/, "보관함 길도 같은 문(아니면 404)");
     for (const name of ["make_document", "make_image", "make_miniapp", "list_artifacts"]) assert.ok(TALK_TOOLS.some((item) => item.name === name), `${name} 이 도구 표에`);
@@ -243,6 +247,31 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
     assert.ok(!/<script/.test(svg) && svg.match(/<svg/g)?.length === 1 && svg.includes("&lt;/svg&gt;"), "손님 글은 글자로만 들어간다(태그가 되지 않는다)");
     const made = await makeImage(deps(), { ownerHash: OWNER, planId: null, title: "포스터", brief: "카페", shape: "landscape" });
     assert.ok(made.ok && made.version.content.kind === "image" && made.version.content.mime === "image/svg+xml");
+  });
+
+  await rule("그림: 업체 열쇠가 없으면 AI 가 도형 · 글자 그림(SVG)으로 — 스크립트 · 바깥 주소 · 끼워 넣기는 버린다 · 다른 엔진의 SVG 는 여전히 거절", async () => {
+    const good = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#f60"/><text x="50" y="55">A</text></svg>`;
+    const writer = async () => "설명 한 줄\n```svg\n" + good + "\n```";
+    assert.equal(imageEngineFrom({}, false, undefined, writer)?.name, CLAUDE_SVG_ENGINE, "열쇠가 없으면 AI 그림 엔진");
+    assert.equal(imageEngineFrom({}, true, undefined, writer)?.name, "fake", "합성 미리보기는 그대로 가짜");
+    const clean = cleanSvg(good); assert.ok(clean && clean.includes("xmlns=") && clean.startsWith("<svg"), "깨끗한 그림은 통과(xmlns 를 붙인다)");
+    assert.equal(cleanSvg("앞말 " + good + " 뒷말"), clean, "둘레 말은 떼어 낸다");
+    const bad = [
+      `<svg viewBox="0 0 1 1"><script>alert(1)</script></svg>`, `<svg viewBox="0 0 1 1" onload="alert(1)"></svg>`, `<svg viewBox="0 0 1 1"><rect ONCLICK = "x()"/></svg>`,
+      `<svg viewBox="0 0 1 1"><foreignObject><b>x</b></foreignObject></svg>`, `<svg viewBox="0 0 1 1"><image href="https://example.com/a.png"/></svg>`,
+      `<svg viewBox="0 0 1 1"><a href="javascript:alert(1)"><rect/></a></svg>`, `<svg viewBox="0 0 1 1"><use href="#a"/></svg>`, `<svg viewBox="0 0 1 1"><style>@import url(https://example.com/a.css)</style></svg>`,
+      `<svg viewBox="0 0 1 1"><rect fill="url(https://example.com/a)"/></svg>`, `<svg viewBox="0 0 1 1"><animate attributeName="href" to="x"/></svg>`, `<svg viewBox="0 0 1 1"><iframe src="x"/></svg>`,
+      `<!DOCTYPE svg [<!ENTITY a "b">]><svg viewBox="0 0 1 1">&a;</svg>`, `<svg><rect/></svg>`, `<svg viewBox="0 0 1 1"><rect/>`, `<svg viewBox="0 0 1 1"></svg><svg viewBox="0 0 1 1"></svg>`, "", "그릴 수 없어요",
+      `<svg viewBox="0 0 1 1">${"<rect/>".repeat(20000)}</svg>`,
+    ];
+    for (const raw of bad) assert.equal(cleanSvg(raw), null, `버린다: ${raw.slice(0, 60)}`);
+    const made = await makeImage(deps({ image: claudeSvgEngine(writer) }), { ownerHash: OWNER, planId: null, title: "로고", brief: "카페 로고", shape: "square" });
+    assert.ok(made.ok && made.version.content.kind === "image" && made.version.content.mime === "image/svg+xml", "AI 그림은 보관함에 들어간다");
+    for (const raw of [bad[0], bad[1], "그릴 수 없어요"]) { const out = await claudeSvgEngine(async () => raw).generate({ prompt: "x", title: "x", shape: "square" }); assert.equal(out.ok, false, "더러운 답은 실패로(카드 없음)"); }
+    assert.equal((await claudeSvgEngine(async () => null).generate({ prompt: "x", title: "x", shape: "square" })).ok, false);
+    const service = read("lib/artifacts/service.ts");
+    assert.match(service, /deps\.image\.name !== "fake" && deps\.image\.name !== CLAUDE_SVG_ENGINE/, "SVG 를 받는 엔진은 가짜와 AI 그림 둘뿐");
+    assert.match(read("app/api/artifacts/[id]/file/route.ts"), /const inline = content\.mime !== "image\/svg\+xml"/, "SVG 는 우리 주소에서 문서로 띄우지 않는다(그대로)");
   });
 
   await rule("파일 받기 길: SVG · 문서는 늘 내려받기(우리 주소에서 띄우지 않는다) · nosniff · 미니앱 HTML 은 이 길로 나가지 않는다 · 쓰기 길은 다른 사이트 요청을 막는다", async () => {

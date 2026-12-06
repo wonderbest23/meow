@@ -1,4 +1,5 @@
 import { completeJson, completeText, type LLMConfig } from "../llm/complete";
+import { SVG_AUTHOR_RULES, type SvgWriter } from "./image";
 import type { DocFormat, DocSpec } from "./types";
 
 /*
@@ -10,7 +11,7 @@ import type { DocFormat, DocSpec } from "./types";
  * 규칙 시험: scripts/artifacts.test.ts
  */
 export const ARTIFACT_AUTHOR_MARK = "[오늘창업 결과물 만들기]";
-export const ARTIFACT_USAGE = { miniapp: "artifact_miniapp", document: "artifact_document" } as const;
+export const ARTIFACT_USAGE = { miniapp: "artifact_miniapp", document: "artifact_document", image: "artifact_image" } as const;
 
 export type MiniappAsk = { title: string; brief: string; previous?: string; business?: string };
 export type DocumentAsk = { title: string; format: DocFormat; brief: string; previous?: DocSpec; business?: string };
@@ -84,3 +85,12 @@ export const fakeArtifactAuthor: ArtifactAuthor = {
     ] };
   },
 };
+
+/** 클로드가 그림(SVG)을 쓰는 길 — 그림 업체 열쇠가 없을 때의 그림 엔진(lib/artifacts/image.ts claudeSvgEngine)이 부른다. 사용량은 artifact_image */
+export function aiSvgWriter(config: LLMConfig, options: { signal?: AbortSignal; business?: () => Promise<string> } = {}): SvgWriter {
+  return async (ask) => completeText(config, {
+    system: SVG_AUTHOR_RULES,
+    user: userOf([["그릴 것", ask.title], ["부탁", ask.prompt], ["캔버스", `${ask.width} x ${ask.height}`], ["사업 메모(손님이 말한 것)", options.business ? await options.business().catch(() => "") : undefined]]),
+    maxOutputTokens: 8_000, kind: ARTIFACT_USAGE.image, timeoutMs: 90_000, allowFallback: false, signal: options.signal,
+  });
+}

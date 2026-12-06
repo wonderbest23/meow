@@ -89,11 +89,54 @@ export function openaiImageEngine(input: { key: string; model?: string; fetch?: 
   };
 }
 
-/** 쓸 엔진 — 없으면 null('준비 중'). synthetic: 합성 미리보기인가(부르는 쪽이 lib/synthetic-preview.ts 로 넘긴다) */
-export function imageEngineFrom(env: Record<string, string | undefined> = process.env, synthetic = false, fetchImpl?: typeof fetch): ImageEngine | null {
+/*
+ * 클로드가 쓰는 그림(SVG) — 그림 업체 열쇠 없이도 로고 · 아이콘 · 간단한 포스터처럼 도형과 글자로 된 그림을 만든다(2026-12-06 사장님: "클로드 API 로도 못 만드는 거였어?").
+ * 쓴 것은 그대로 믿지 않는다 — cleanSvg 가 통과시킨 것만 저장한다: <svg> 한 덩어리 · viewBox 있음 · 스크립트 · 이벤트 속성 · foreignObject · 바깥 주소(href · url()) 없음.
+ * 사진 느낌의 그림은 못 만든다(그건 실제 그림 업체 — openaiImageEngine).
+ */
+export const CLAUDE_SVG_ENGINE = "claude-svg";
+export const SVG_AUTHOR_RULES = [
+  "You draw one image as a single standalone SVG document and output only the SVG - no prose, no code fences.",
+  "Start with <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 W H\"> using the canvas size you are given, and end with </svg>.",
+  "Use only shapes, paths, gradients and text. No <script>, no event attributes, no <foreignObject>, no <image>, no external links, fonts or url() to anything outside the file.",
+  "For a logo: a simple distinctive mark plus the name, 2-3 colors, generous margins, readable at small size. Text uses font-family=\"sans-serif\" and is written exactly as the request gives it (Korean stays Korean).",
+  "Keep it under 30,000 characters.",
+].join("\n");
+export type SvgWriter = (ask: { title: string; prompt: string; width: number; height: number }) => Promise<string | null>;
+
+/** 저장해도 되는 SVG 만 돌려준다 — 아니면 null */
+export function cleanSvg(raw: string): string | null {
+  const start = raw.indexOf("<svg"), end = raw.lastIndexOf("</svg>");
+  if (start < 0 || end < start || /<!DOCTYPE|<!ENTITY/i.test(raw)) return null;
+  const svg = raw.slice(start, end + 6).replace(/<!--[\s\S]*?-->/g, "");
+  if (svg.length > 120_000 || !/^<svg[^>]*\bviewBox\s*=/.test(svg)) return null;
+  if (/<\s*(script|foreignObject|iframe|object|embed|image|use|a|style|link|meta|animate|set)\b/i.test(svg)) return null;
+  if ((svg.match(/<svg\b/gi) ?? []).length !== 1 || /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/i.test(svg)) return null;
+  if (/\son[a-z]+\s*=/i.test(svg) || /javascript:|data:|@import|<!DOCTYPE|<!ENTITY|<\?/i.test(svg)) return null;
+  if (/(?:href|src)\s*=\s*["'](?!#)/i.test(svg) || /url\(\s*["']?(?!#)/i.test(svg)) return null;
+  return /xmlns\s*=/.test(svg) ? svg : svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+}
+
+export function claudeSvgEngine(write: SvgWriter): ImageEngine {
+  return {
+    name: CLAUDE_SVG_ENGINE,
+    async generate({ prompt, title, shape }) {
+      const [width, height] = SIZE[shape] ?? SIZE.square;
+      const raw = await write({ title, prompt, width, height }).catch(() => null);
+      const svg = raw ? cleanSvg(raw) : null;
+      if (!svg) return { ok: false, message: "그림을 만들지 못했어요." };
+      const bytes = new TextEncoder().encode(svg);
+      if (bytes.length > ARTIFACT_LIMITS.image) return { ok: false, message: "그림이 너무 커요." };
+      return { ok: true, mime: "image/svg+xml", bytes };
+    },
+  };
+}
+
+/** 쓸 엔진 — 그림 업체 열쇠가 있으면 그 업체, 없으면 클로드가 쓰는 그림(svg 를 쓸 길을 받았을 때), 그것도 없으면 null('준비 중'). synthetic: 합성 미리보기인가 */
+export function imageEngineFrom(env: Record<string, string | undefined> = process.env, synthetic = false, fetchImpl?: typeof fetch, svg?: SvgWriter): ImageEngine | null {
   const name = env[ARTIFACT_IMAGE_ENGINE_ENV]?.trim();
   const key = env[ARTIFACT_IMAGE_API_KEY_ENV]?.trim();
   if (name === "openai" && key && !synthetic) return openaiImageEngine({ key, model: env[ARTIFACT_IMAGE_MODEL_ENV]?.trim(), fetch: fetchImpl });
   if (name === "fake" || synthetic) return fakeImageEngine;
-  return null;
+  return svg ? claudeSvgEngine(svg) : null;
 }
