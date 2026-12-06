@@ -24,6 +24,8 @@
       "zone_name": "oneulstart.com"
     }
   ],
+  // 서버 묶음 크기 한도(압축 전 63.9MiB)를 넘어 배포가 막혔다(2026-12-06, #749) — 묶을 때 줄여 쓴다. 함수 이름은 wrangler 기본(keep_names)대로 남는다.
+  "minify": true,
   "compatibility_date": "2026-07-14",
   "compatibility_flags": [
     "nodejs_compat",
