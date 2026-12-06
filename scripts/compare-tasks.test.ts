@@ -119,7 +119,7 @@ async function main() {
     const byLevel = tasks.C07.extra!.byLevel as Record<string, { humanSteps: number }>;
     assert.deepEqual(Object.keys(byLevel).sort(), ["ask_all", "ask_irreversible", "max_auto"]);
     assert.ok(byLevel.ask_all.humanSteps > byLevel.ask_irreversible.humanSteps, "다 물어보기는 더 자주 묻는다(엔진의 안전 검사가 정한 값)");
-    assert.ok(byLevel.max_auto.humanSteps >= 1, "최대한 알아서도 최종 제출은 손님이 한다");
+    assert.ok(byLevel.max_auto.humanSteps >= 1, "최대한 알아서도 최종 제출은 먼저 묻는다(승인 카드 — 손님 차례 한 번 이상)");
     assert.deepEqual(tasks.C10.extra!.noticeKeys, ["done", "failed", "need_login"], "성공 · 실패 · 로그인 필요에서만 알림(진행 중은 조용히)");
     assert.deepEqual(tasks.C10.extra!.noticeActions, ["확인하기"], "알림 단추는 [확인하기] 하나 — 알림에서 승인하지 않는다");
     assert.equal(tasks.C12.extra!.resumeChip, CONTINUE_CHIP);

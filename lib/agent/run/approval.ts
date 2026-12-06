@@ -121,6 +121,23 @@ export function declinedLine(name: string | undefined, site?: string): string {
   const where = site?.replace(/\s+/g, " ").trim().slice(0, 20);
   return `${approvalWords(name).dont} 않고 ${where ? `${where} ` : ""}브라우저를 닫았어요.`;
 }
+/** 승인받고 엔진이 그 단추를 누른 뒤의 작업 기록 한 줄(runner.ts pressApproved) — 결과 차례 · 화면이 이 꼴로 '눌렀다'를 안다 */
+export const pressedStep = (label: string): string => `승인받고 '${label}' 버튼을 눌렀어요`;
+/** 작업 기록 한 줄이 '승인받고 눌렀다'면 그 단추 이름 */
+export function pressedLabel(text: string): string | null {
+  const hit = /^승인받고 '(.{1,80})' 버튼을 눌렀어요$/.exec(text.trim());
+  return hit ? hit[1] : null;
+}
+/** 결과 차례의 맺음 한 줄 앞말 — 무엇을 눌렀는지('[장바구니 담기]를 눌렀어요.'). 뒤에 결과 한 문장이 붙는다(lib/talk/report.ts) */
+export const pressedSaid = (label: string): string => `[${label.replace(/\s+/g, " ").trim().slice(0, 40)}] 단추를 눌렀어요.`;
+/** 승인했지만 엔진이 아직 누르기 전에 [멈추기]를 눌렀다 — 손님 말풍선. 무엇을(일 이름) 무엇을 누르지 말라는지(단추 이름) 둘 다 */
+export function approvalCancelSaid(name: string | undefined, title?: string): string {
+  const what = title?.replace(/\s+/g, " ").trim().slice(0, 30);
+  const label = cleanButtonLabel(name) ?? approvalVerb(name).verb;
+  return `${what ? `'${what}' — ` : ""}승인한 [${label}] 누르지 말고 브라우저를 닫아 주세요.`;
+}
+/** 이미 누른 뒤에 [멈추기]를 눌렀을 때 한 줄 */
+export const APPROVAL_TOO_LATE = "이미 눌러서 되돌릴 수 없어요.";
 /** declinedLine 이 만든 한 줄인가 — 결과 차례가 AI 없이 그대로 전한다(lib/talk/report.ts) */
 export const isDeclinedLine = (text: string) => /^\S.{0,40} 않고 .{0,24}브라우저를 닫았어요\.$/.test(text.replace(/\s+/g, " ").trim());
 /**

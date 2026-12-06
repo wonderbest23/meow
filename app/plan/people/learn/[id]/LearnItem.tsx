@@ -11,9 +11,9 @@ import styles from "../learn.module.css";
 
 /*
  * 가르친 업무 하나(/plan/people/learn/<번호>) — 코드가 지은 초안을 그대로 보인다(걸음 · 쓰는 곳 · 확인할 것 · 멈출 조건).
- *   [이대로 쓰기]  초안일 때만 — 사람이 눌러야 확정(POST …/confirm). AI · 대화 도구가 부르는 길은 없다. 확정해도 아직 실행하지 않는다(3단계)
+ *   [이대로 쓰기]  초안일 때만 — 이 화면의 누름으로만 업무가 된다(POST …/confirm). AI · 대화 도구가 부르는 길은 없다. 확정해도 아직 실행하지 않는다(3단계)
  *   [지우기]       한 번 더 묻고 지운다(DELETE) → 목록으로
- * 사람 몫 걸음(로그인 · 결제 · 최종 제출 · 비밀 칸 …)은 '사람이 해요' 꼬리표.
+ * 사람 몫 걸음(로그인 · 결제 · 송금 · 서명 · 비밀 칸 · 정부 사이트 단추 — 표 guard.ts pressTier 의 hand)은 '사람이 해요' 꼬리표(lib/staff-learn/draft.ts tapBy).
  */
 type Phase = { kind: "idle" } | { kind: "busy" } | { kind: "confirmed" } | { kind: "asking" } | { kind: "error" };
 

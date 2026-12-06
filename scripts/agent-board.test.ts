@@ -84,7 +84,7 @@ assert.doesNotMatch(task.slice(soonReturn, task.indexOf("const fields = prepareF
 const openTag = task.match(/<AppButton as="a"[^>]*href=\{recipe\.site\.url\}[^>]*>/)?.[0] ?? "";
 assert.match(openTag, /target="_blank"/, "사이트는 새 창으로");
 assert.match(openTag, /rel="noopener noreferrer"/, "새 창은 rel noopener");
-assert.match(task, /제출은 \{siteName\}에서 직접 누르셔야 해요/, "제출은 손님이 직접 — 단추 아래 한 줄");
+assert.match(task, /\{sitePressLineKo\(recipe\.site, siteName\)\}/, "누가 누르나 — 단추 아래 한 줄은 표에서 만든 문장(정부 사이트는 제출까지 손님이 · scripts/press-claims-match-table.test.ts)");
 for (const recipe of AGENT_RECIPES) if (recipe.status === "ready") {
   assert.ok(recipe.site || recipe.page, `${recipe.id}: 열린 일은 열 사이트나 제 화면이 있다`);
   assert.ok(recipe.fields.some((field) => !field.customerOnly), `${recipe.id}: 열린 일은 준비할 칸이 있다`);

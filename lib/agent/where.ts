@@ -12,7 +12,7 @@ import { DEVICE_LIMITS } from "./device/protocol";
  *   문     기기 길을 여는 조건(스위치 DEVICE_BROWSER_ENABLED · 운영자 · 서버 계정 · 앱 부품)은 lib/talk/continue.ts talkDeviceBrowser · lib/agent/remote/service.ts 가 정한다.
  *          이 표는 '문이 열려 있을 때 어디를 먼저 고르는가'만. 앱 밖이거나 문이 닫혀 있으면 표의 답은 언제나 server 라, 부르는 쪽은 그때 표를 부르지 않고 예전 길 그대로 간다
  *   사이트  사이트마다 되나/안 되나 · 막힌 뒤 다음 길은 lib/agent/site-routes.ts — 여기는 그 줄의 '휴대폰 안 브라우저 칸이 열려 있는가' 하나만 입력으로 받는다
- *   안전   비밀 칸에 넣지 않음 · 손님이 화면을 만지면 멈춤 · 결제 · 최종 제출은 손님이 누름 — 어디서 돌든 같은 엔진 · 같은 검사(lib/agent/run/guard.ts). 이 표는 그것을 바꾸지 않는다
+ *   안전   비밀 칸에 넣지 않음 · 손님이 화면을 만지면 멈춤 · 결제 · 송금 · 서명처럼 표(guard.ts IRREVERSIBLE_TABLE)의 hand 단추는 손님이 누름 — 어디서 돌든 같은 엔진 · 같은 검사(lib/agent/run/guard.ts). 이 표는 그것을 바꾸지 않는다
  * 이 파일은 작업 서버 이미지에도 들어간다(lib/agent 통째) — lib/agent 밖을 가져오지 않는다.
  * 규칙 시험: scripts/where-to-run.test.ts(모든 칸에 답 · 죽은 줄 없음 · 줄을 더하면 시험이 저절로 늘어남 · 문이 닫혀 있으면 예전과 한 글자도 같음)
  */

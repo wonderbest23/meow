@@ -5,7 +5,7 @@ import type { TalkTool } from "../talk/tools";
 
 /*
  * 대화 도구 draft_schedule — "매주 월요일 9시에 ○○ 해 줘" → 예약 초안(draft)을 쓰고 확인 카드를 낸다. AI 는 확정하지 못한다(설계 13 E18):
- *   카드의 [예약하기]를 손님이 눌러야 create_scheduled_action(이름)이 간다(/api/talk/actions). [그만두기]는 delete_scheduled_action.
+ *   손님이 카드에서 [예약하기]를 고른 뒤에만 create_scheduled_action(이름)이 간다(/api/talk/actions). [그만두기]는 delete_scheduled_action.
  *   카드 모양은 참고 앱 실측 선택지 카드(명세 10 의 4-2 — components/agent-choice-card.tsx) 그대로 — 설계 13 의 4-4 · 4-7 '예약 확정은 선택지 카드'.
  * 운영자 + TALK_SCHEDULE_ENABLED 일 때만 AI 에게 보인다(context.schedule 이 있을 때만 — /api/talk 가 넣는다).
  * 시각 계산 · 검사는 코드(lib/schedule/rule.ts · service.ts)가 한다. 규칙 시험: scripts/talk-schedules.test.ts

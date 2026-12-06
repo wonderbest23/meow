@@ -10,7 +10,7 @@ import { createRtcClient, type RtcClient, type VideoLike } from "../lib/agent/re
 import { keyInput, moveCoalescer, pasteInputs, supports, type LiveCaps } from "../lib/agent/remote/input";
 import type { LiveConnect, LiveField, LiveLink } from "../lib/agent/remote/live";
 import { clampPan, fitScreen, panBy, zoomUseful, zoomView, type ScreenZoom } from "../lib/agent/remote/screen-fit";
-import { cleanApprovalSite, cleanApprovalVerb } from "../lib/agent/run/approval";
+import { APPROVAL_TOO_LATE, approvalCancelSaid, cleanApprovalSite, cleanApprovalVerb, declineCloses, pressedLabel } from "../lib/agent/run/approval";
 import { requestFromHandoff, type RequestAnswer } from "../lib/agent/run/requests";
 import { freshAnswerMessages } from "../lib/agent/run/request-card";
 import { STATUS_WORDS } from "../lib/agent/status-words";
@@ -83,7 +83,7 @@ export type AgentRunLayout = "popup" | "inline";
 /** 진행 중 한 줄 — 부르는 쪽이 대화 머리줄(이름 아래)에 놓는다. open 은 [화면 보기](이 카드를 대화 안에서 펼친다). null 이면 지운다 */
 export type AgentRunLine = { text: string; open(): void } | null;
 /** (채팅 안) 답이 받아진 승인 카드 — 부르는 쪽이 대화 기록에 남긴다. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
-export type AgentApproved = ApprovalView & { chosen: ApprovalChoice };
+export type AgentApproved = ApprovalView & { chosen: ApprovalChoice; /** 손님 말풍선을 따로 줄 때(승인한 뒤 엔진이 누르기 전에 [멈추기] — approval.ts approvalCancelSaid). 없으면 approvalSaid */ said?: string };
 /** (채팅 안) 대화 기록에 남길 카드 — 답한 선택지 카드 · 끝난 서버 브라우저 카드. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
 export type AgentKept = { kind: "choice"; title: string; question: string; options: ChoiceOption[]; chosen: string } | { kind: "browser"; title: string; emoji?: string; line: string; thumb?: string }
   /** 금고형 로그인 카드 — 저장함(saved) · 새 카드에 대체됨(superseded). 값은 없다 */
@@ -458,6 +458,30 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const vaultLogin = inline && request?.kind === "login" && request.vault && request.id ? request : null;
   /* 답하지 않은 금고형 로그인 카드가 새 카드에 대체되면(명세 10 §12-13) 옛 카드를 흐린 알약으로 대화 기록에 남긴다 */
   const liveVault = useRef<{ id: string; site: string } | null>(null);
+  /*
+   * 승인한 뒤 엔진이 그 단추를 누르기 전 — 카드를 곧바로 대화 기록으로 넘기지 않고 여기 둔다(답한 모양 그대로). 그동안 카드 아래 [멈추기]가 살아 있다:
+   * 누르면 일을 멈춘다(엔진은 누르기 직전에 멈춤을 보고 누르지 않는다 — runner.ts pressApproved). 작업 기록에 새 줄이 적히면(눌렀다 · 못 눌렀다) 그때 대화 기록으로 넘긴다.
+   * 이미 눌렀으면 '이미 눌러서 되돌릴 수 없어요' 한 줄. 되돌리기 어려운 단추 카드(declineCloses)만 — 단계 카드 · 전화는 예전 그대로.
+   * from: 승인을 누른 순간의 작업 기록 줄 수(그 뒤의 줄만 본다 — 서버 답보다 엔진의 누름이 먼저 와도 놓치지 않는다)
+   */
+  const [pressing, setPressing] = useState<{ id: string; view: ApprovalView; from: number; cancel: boolean } | null>(null);
+  const answeredAt = useRef(0);
+  const keepApproved = (view: ApprovalView, choice: ApprovalChoice, said?: string) => { const { thumb: live, ...rest } = view; const copy = still.current.src; void stillFrame(live ?? "").then((exact) => exact || copy).then((thumb) => notify.current.onApproved?.({ ...rest, ...(thumb ? { thumb } : {}), chosen: choice, ...(said ? { said } : {}) })); };
+  useEffect(() => {
+    if (!pressing || !state) return;
+    const fresh = state.steps.slice(pressing.from);
+    const pressed = fresh.some((step) => step.by === "agent" && pressedLabel(step.text) !== null);
+    const ended = state.status === "done" || state.status === "failed" || state.status === "stopped";
+    let next: { choice: ApprovalChoice; said?: string; late?: boolean } | null = null;
+    if (pressed) next = { choice: "approve", late: pressing.cancel };
+    else if (pressing.cancel) { if (ended) next = { choice: "decline", said: approvalCancelSaid(pressing.view.verb, pressing.view.title) }; }
+    else if (fresh.length > 0 || ended || (request?.id && request.id !== pressing.id)) next = { choice: "approve" };
+    if (!next) return;
+    keepApproved(pressing.view, next.choice, next.said);
+    if (next.late) notify.current.onKept?.({ kind: "said", text: APPROVAL_TOO_LATE });
+    setPressing(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keepApproved 는 ref 만 읽는다
+  }, [state, pressing, request?.id]);
   /* 금고 카드에 방금 넣은 아이디(메모리만) — 틀려서 같은 카드가 다시 뜨면 채워 둔다. 비밀번호는 두지 않는다 */
   const typedUser = useRef<{ site: string; username: string } | null>(null);
   useEffect(() => {
@@ -600,7 +624,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       : <p className={styles.guideTitle}>{endLine}</p>}
   </div>;
   const peekButton = <button type="button" className={styles.peek} onClick={() => (deviceRun ? setDeviceOpen(true) : setPeek(true))} data-agent-run-open="">화면 보기</button>;
-  const stopButton = status === "running" && <AppButton variant="secondary" className={styles.action} loading={busy} onClick={() => { setBusy(true); link.current?.stop(); }}>멈추기</AppButton>;
+  /* 승인한 단추를 엔진이 누르기 전이면(pressing) 그 멈춤을 '취소'로 적는다 — 손님 말풍선에 무엇을 취소했는지(approvalCancelSaid) */
+  const stopButton = status === "running" && <AppButton variant="secondary" className={styles.action} loading={busy} onClick={() => { setBusy(true); setPressing((now) => (now ? { ...now, cancel: true } : now)); link.current?.stop(); }}>멈추기</AppButton>;
 
   /*
    * 채팅 안 펼침 — dialog(팝업)를 쓰지 않는다. 카드가 대화 흐름 안에서 펼쳐지고 접힌다(입력창 · 대화는 그대로).
@@ -611,12 +636,20 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
    */
   // 기기 안 브라우저 화면은 어느 모양 옆에나 함께 그린다(body 로 뜨는 전체 화면)
   const body = (() => {
+  /*
+   * 승인했고 엔진이 아직 누르기 전 — 답한 카드 그대로(두 단추 모두 못 누름 · scripts/approval-card.test.ts 4) + 아래에 이미 있는 [멈추기] 단추(stopButton) 그대로.
+   * 누르면 일을 멈추고, 누르기 전에 멈췄으면 손님 말풍선에 무엇을 취소했는지(approvalCancelSaid), 이미 눌렀으면 되돌릴 수 없다는 한 줄(APPROVAL_TOO_LATE)
+   */
+  if (pressing) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-approval="" data-pressing="">
+    <AgentApprovalCard key={`pressing-${pressing.id}`} view={pressing.view} chosen="approve" questionClassName={questionClassName} />
+    {stopButton}
+  </section>;
   if (approval) {
     const view: ApprovalView = { title, ...(emoji ? { emoji } : {}), ...(cleanApprovalSite(approval.site) ? { site: cleanApprovalSite(approval.site) } : {}), ...(thumb ? { thumb } : {}), pairs: approval.pairs ?? [], /* 오른쪽 단추 글 = 사이트 단추 이름 그대로 또는 표의 동사(approval.ts cleanApprovalVerb 가 거른다 · 예전 작업 서버는 싣지 않는다 — 그때는 '진행') */ verb: cleanApprovalVerb(approval.verb) ?? "진행", question: approval.message };
     return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-approval="" hidden={handed === approval.id || undefined}>
       {handed !== approval.id && <AgentApprovalCard key={approval.id} view={view} questionClassName={questionClassName}
-        onAnswer={(choice) => answerRequest({ action: choice })}
-        onDone={(choice) => { setHanded(approval.id); const { thumb: live, ...rest } = view; const copy = still.current.src; void stillFrame(live ?? "").then((exact) => exact || copy).then((thumb) => notify.current.onApproved?.({ ...rest, ...(thumb ? { thumb } : {}), chosen: choice })); }} />}
+        onAnswer={(choice) => { answeredAt.current = state?.steps.length ?? 0; return answerRequest({ action: choice }); }}
+        onDone={(choice) => { setHanded(approval.id); if (choice === "approve" && declineCloses(view.verb)) setPressing({ id: approval.id, view, from: answeredAt.current, cancel: false }); else keepApproved(view, choice); }} />}
     </section>;
   }
   if (vaultLogin) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-vault-login="" hidden={handed === vaultLogin.id || undefined}>
