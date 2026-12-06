@@ -343,8 +343,11 @@ const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 /** 계산 결과를 마크다운 표로 — AI 생성 본문에 주입한다. */
 export function financialsToMarkdown(
   r: FinancialResult,
-  opts?: { growthLabel?: string | null; growthPct?: number; staffIncluded?: boolean; monthlyCapacity?: number },
+  opts?: { growthLabel?: string | null; growthPct?: number; staffIncluded?: boolean; monthlyCapacity?: number; /** 그래프를 붙일지(기본 붙임) — 그래프 눈금은 원 단위라 해외 사업은 끈다 */ charts?: boolean },
+  /** 금액 쓰는 법 — 기본은 원('12,500원'). 해외 사업은 그 나라 통화(lib/overseas/money.ts formatMoney) */
+  money: (n: number) => string = won,
 ): string {
+  const won = money;
   const parts: string[] = [];
 
   if (r.unit) {
@@ -402,12 +405,12 @@ export function financialsToMarkdown(
 
     // 그림 두 장 — 월별 영업손익(어느 달부터 매달 남는지)과
     // 누적 손익(언제 본전인지). 서로 다른 질문에 답한다.
-    const monthlyChart = buildMonthlyProfitChart(r);
+    const monthlyChart = opts?.charts === false ? null : buildMonthlyProfitChart(r);
     if (monthlyChart) {
       parts.push(`### ${monthlyChart.title}`);
       parts.push(chartFence(monthlyChart));
     }
-    const chart = buildCumulativeChart(r);
+    const chart = opts?.charts === false ? null : buildCumulativeChart(r);
     if (chart) {
       parts.push(`### ${chart.title}`);
       parts.push(chartFence(chart));
@@ -423,7 +426,8 @@ export function financialsToMarkdown(
  * 재무표를 싣는 섹션은 하나뿐이고, 나머지 섹션에는 이 요약만 넘겨
  * 같은 표가 문서에 여러 번 반복되지 않게 한다.
  */
-export function financialsToReference(r: FinancialResult): string {
+export function financialsToReference(r: FinancialResult, money: (n: number) => string = won): string {
+  const won = money;
   const lines: string[] = [];
   if (r.unit) {
     lines.push(`- 판매가 ${won(r.unit.unitPrice)} / 변동비 ${won(r.unit.unitVariableCost)} / 건당 공헌이익 ${won(r.unit.contributionMargin)} (이익률 ${r.unit.contributionMarginPct}%)`);

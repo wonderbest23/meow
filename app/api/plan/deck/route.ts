@@ -19,6 +19,7 @@ import { PPT_GENERATION_VERIFIED, PPT_PREPARING_MESSAGE } from "../../../../lib/
 import { readSavedProposal } from "../../../../lib/plan-builder/proposal-editor";
 import { renderableProposal } from "../../../../lib/plan-builder/proposal-revision";
 import { planFinancialReference } from "../../../../lib/plan-builder/intake-core";
+import { verifiedCountryAnswers } from "../../../../lib/overseas/access";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -158,7 +159,7 @@ export async function POST(req: Request) {
       body.planType = saved.planType;
       body.sections = snapshot.sections;
       body.allAnswers = saved.answers;
-      businessContext = coachContext(coach, planFinancialReference(coach, saved.answers));
+      businessContext = coachContext(coach, planFinancialReference(coach, verifiedCountryAnswers(saved.answers, identity.hash, identity.email)));
     }
   }
 

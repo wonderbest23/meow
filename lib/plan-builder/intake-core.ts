@@ -5,6 +5,7 @@ import { COACH_FIELD_LABELS } from "./coach-presentation";
 import { coachAmount, coachAmountLower, monthlyVolumeFromCapacity } from "./coach-feasibility";
 import { coachDocumentRevision, coachFinancialReference, type CoachField, type CoachState } from "./coach";
 import { calculateFinancials, financialsToReference } from "./financials";
+import { overseasFinancialReference, planCountry } from "../overseas/plan";
 import { acceptsFreeChoice, FREE_CHOICE_MAX_CHARS, amountCheckPrompt, coreQuestions, detailQuestions, getIntakeQuestion, intakeCandidates, intakeSectorOptions, pricePrompt, structureQuestions, structureUnitCostQuestion, type IntakeMode, type IntakeQuestion } from "./intake-questions";
 import { INDUSTRY_HINTS, PRICE_BASIS, amountRanges, periodMonths, rangeMidpoint, scaledAmountRanges, sectorChipOptions } from "./intake-options";
 import { descriptionSector } from "./intake-sector";
@@ -558,6 +559,9 @@ export function intakeDetailChecks(coach: CoachState, intake: IntakeState, scena
 
 /** 계획 하나의 손익 참고 문장. 진단 계획이면 실적·처리량을 반영한 intake 계산, 아니면 대화 필드 계산. 모든 소비처가 이 함수를 거친다. */
 export function planFinancialReference(coach: CoachState, answers: ServerPlan["answers"]): string {
+  // 해외 사업(스위치 + 나라 칸)은 그 나라 통화로 계산한 참고 문장(lib/overseas/plan.ts) — 한국 사업은 아래 예전 길 그대로
+  const country = planCountry(answers);
+  if (country) return overseasFinancialReference(coach, country);
   const intake = readIntake(answers);
   return intake ? intakeFinancialReference(coach, intake) : coachFinancialReference(coach);
 }

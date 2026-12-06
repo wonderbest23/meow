@@ -15,6 +15,8 @@ suites.push("proposal-blueprint", "proposal-revision", "proposal-render", "propo
 suites.push("proposal-editor");
 suites.push("proposal-rewrite");
 suites.push("proposal-business");
+// 해외 사업 일반 규칙(나라 표 출처 · 통화 일치 · 한국 계획서 그대로) — 2026-12-05
+suites.push("overseas-business");
 suites.push("document-refresh");
 suites.push("proposal-background");
 suites.push("deck-export-state");
