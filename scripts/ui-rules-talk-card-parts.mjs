@@ -6,12 +6,18 @@
  *   선택지 줄(§4-2)                흰 줄 40 이상 · r14 · 16
  *   둘러보기 칩(§2-4)              32 알약 · #F4F4F4/#000 · 15 · 500(앱 코드 typeCapsuleLabel)
  *   만료 알약 안 [다시 열기](#588)  흰 '만료됨' 알약(§4-3) 안의 글 단추 — 바탕 없음 · #000 굵게 16
+ *   승인 카드 원본 링크 줄(2026-12-06 상황 2-나 screens 762)  [data-agent-approval-link] 안에서만 — 바탕 없음 · #1169E5 보통 16 · 밑줄
  *   금고형 로그인 카드(명세 10 §12-10 · §12-1, [data-vault-login-card] 안에서만) — 접기 48 · 눈 44 #929292 · '기억나지 않나요?' 14 #4C4C4C ·
  *     [로그인] 44 알약(#000 / 칸 빔 #C0C0C0) · 보호 안내 줄 흰 r12 13 #999 · 접힌 알약 흰 52
  * 그리고: 단추에 그라데이션 바탕이 없다 · '사업계획서 만들기' 카드는 승인 카드 모양(흰 r28 · [취소] 왼쪽 · 끝 줄 '상태' · 질문은 다음 말풍선) · 칩 사이 8 · 375 · 412px 가로 넘침 없음.
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
  */
 import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
+import { mv } from "../lib/measured/index.mjs";
+
+const hexRgb = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; };
+/** 승인 카드 원본 링크 줄 — 실측 표에서(act/2b-cart/card.link.*) */
+const LINK = { color: hexRgb(mv("act/2b-cart/card.link.color")), size: `${mv("act/2b-cart/card.link.fontSize")}px`, weight: mv("act/2b-cart/card.link.weight") };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -22,6 +28,7 @@ const PROFILES = {
   ...Object.fromEntries(ANSWERED_CELLS.map((cell) => [`승인 카드 답한 뒤 ${cell.name}`, (b) => b.bg === cellLook(cell).bg && b.color === cellLook(cell).color && b.height === 44 && b.pill && b.text.startsWith("✓") === cell.chosen])),
   "서버 브라우저 카드 [열기]": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 42 && b.size === "16px" && b.pill,
   "선택지 줄": (b) => b.choiceRow && b.height >= 40 && b.radius === 14 && b.size === "16px",
+  "승인 카드 원본 링크 줄": (b) => b.approvalLink && b.bg === "rgba(0,0,0,0)" && b.color === LINK.color && b.weight === LINK.weight && b.size === LINK.size && b.underline,
   "만료 알약 안 [다시 열기]": (b) => b.inExpired && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.weight >= 700 && b.size === "16px",
   "금고 로그인 접기": (b) => b.vault === "pending" && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.height === 48 && b.pill,
   "금고 로그인 눈": (b) => b.vault === "pending" && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(146,146,146)" && b.height === 44,
@@ -38,7 +45,7 @@ async function measure(page) {
     const look = (el) => {
       const s = getComputedStyle(el), b = el.getBoundingClientRect();
       return { where: el.closest("[data-card-fixture]")?.getAttribute("data-card-fixture") ?? "?", text: (el.textContent || "").trim().slice(0, 20), bg: rgb(s.backgroundColor), image: s.backgroundImage, color: rgb(s.color), weight: Number(s.fontWeight), size: s.fontSize,
-        height: Math.round(b.height * 10) / 10, radius: parseFloat(s.borderTopLeftRadius), pill: parseFloat(s.borderTopLeftRadius) >= b.height / 2 - 0.5, opacity: s.opacity, choiceRow: Boolean(el.closest("[data-agent-choice] li")), inExpired: Boolean(el.closest("[data-agent-browser-expired]")), vault: el.closest("[data-vault-login-card]")?.getAttribute("data-vault-login-card") ?? "", right: b.right };
+        height: Math.round(b.height * 10) / 10, radius: parseFloat(s.borderTopLeftRadius), pill: parseFloat(s.borderTopLeftRadius) >= b.height / 2 - 0.5, opacity: s.opacity, choiceRow: Boolean(el.closest("[data-agent-choice] li")), inExpired: Boolean(el.closest("[data-agent-browser-expired]")), approvalLink: el.matches("[data-agent-approval-link]"), underline: /underline/.test(s.textDecorationLine), vault: el.closest("[data-vault-login-card]")?.getAttribute("data-vault-login-card") ?? "", right: b.right };
     };
     const buttons = [...document.querySelectorAll("[data-card-fixture] :is(button, a[href])")].filter((el) => el.getBoundingClientRect().height > 0).map(look);
     const plan = document.querySelector("[data-card-fixture=plan-confirm] [data-talk-card=confirm-plan]");
