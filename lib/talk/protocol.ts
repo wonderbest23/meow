@@ -82,8 +82,11 @@ export type TalkEvent =
   | { type: "error"; code: string; message: string }
   /** 말로 멈춘 일 — 화면이 그 일 카드에 '멈춤' 결과를 바로 적는다(lib/talk/stop.ts) */
   | { type: "stopped"; runId: string; line: string }
-  /** 앞 일이 도는 중이라 이 말(다른 부탁)은 줄 세웠다 — 화면이 그 일의 결과 차례 뒤에 이 말을 다시 보낸다(lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued). 화면에 그리는 것은 없다 */
-  | { type: "queued"; runId: string }
+  /**
+   * 앞 일이 도는 중(또는 이 차례에 막 시작)이라 이 부탁은 줄 세웠다 — 화면이 그 일의 결과 차례 뒤에 goal 만 숨은 차례로 다시 보낸다(lib/talk/work-line.ts · lib/talk/queued-asks.ts).
+   * goal: 그 일의 목표 문장(120자 안팎) · order: 이 차례에서 줄 선 순서(1부터). 화면에 그리는 것은 없다
+   */
+  | { type: "queued"; runId: string; goal?: string; order: number }
   | TalkStreamEvent;
 /** end: 다 말함 · asked: 질문으로 끝남 · steps: 걸음 상한 · failed: AI 호출 실패 */
 export type TalkEndReason = "end" | "asked" | "steps" | "failed";

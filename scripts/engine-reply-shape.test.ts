@@ -10,6 +10,7 @@ import { AgentRun } from "../lib/agent/run/runner";
 import type { Observation } from "../lib/agent/run/types";
 import type { TalkEvent, TalkMessage } from "../lib/talk/protocol";
 import { againTurns, dueAsks } from "../lib/talk/queued-asks";
+import { QUEUED_SAY } from "../lib/talk/work-line";
 import { REPORT_FAIL_WAYS, workReport } from "../lib/talk/report";
 import { sameAsk, WORK_RUNNING_MARK } from "../lib/talk/work-active";
 import type { TalkToolContext } from "../lib/talk/tools";
@@ -106,18 +107,20 @@ async function main() {
     assert.equal(queued.started.length, 0, "앞 일이 도는 동안 새 일을 시작하지 않는다(한 번에 하나)");
     assert.equal(queued.cards, 0); assert.equal(queued.text, "", `알림 말풍선 없음: ${queued.text}`);
     assert.equal(queued.calls, 1, "그 차례는 거기서 끝난다(AI 를 한 번 더 부르지 않는다)");
-    assert.deepEqual(queued.queued, [{ type: "queued", runId: "run-first" }], "화면이 다시 보낼 수 있게 그 일 번호를 알린다");
+    assert.deepEqual(queued.queued, [{ type: "queued", runId: "run-first", goal: SECOND, order: 1 }], "화면이 다시 보낼 수 있게 그 일 번호 · 목표 문장 · 순서를 알린다");
     assert.equal(WORK_ONE_AT_A_TIME.queued, "queued");
     // 결과가 곧 오는 중(방금 끝난 일)이어도 줄 세운다 — 결과 차례 뒤에 다시 온다
     const ending = await talkTurn(SECOND, { watching: "run-first", active: { runId: "run-first", state: "ended" } });
     assert.equal(ending.queued.length, 1); assert.equal(ending.started.length, 0);
   });
 
-  await rule("① 같은 부탁 · 화면이 지켜보지 않는 일 · 도는 일 없음 — 예전 그대로(답 없음 · 답 없음 · 바로 시작)", async () => {
+  await rule("① 같은 부탁 · 화면이 지켜보지 않는 일 · 도는 일 없음 — 답 없음 · 줄 + 한 줄 · 바로 시작", async () => {
     const same = await talkTurn(FIRST, { watching: "run-first" });
     assert.equal(same.queued.length, 0, "같은 부탁은 줄 세우지 않는다(#709 — 결과는 처음 일의 결과 한 번)"); assert.equal(same.text, ""); assert.equal(same.started.length, 0);
+    // 규칙이 바뀌었다(2026-12-06 lib/talk/work-line.ts): 지켜보지 않는 일 뒤의 부탁도 버리지 않고 줄에 세우고, 이어서 한다는 한 줄을 남긴다 — 화면은 그 일을 따로 지켜본다
     const other = await talkTurn(SECOND, { watching: "run-elsewhere" });
-    assert.equal(other.queued.length, 0, "화면이 지켜보지 않는 일(다른 기기)은 결과 차례가 이 화면에 오지 않는다 — 줄 세우지 않는다"); assert.equal(other.started.length, 0);
+    assert.equal(other.queued.length, 1, "화면이 지켜보지 않는 일(다른 기기) 뒤에도 줄 세운다"); assert.equal(other.started.length, 0);
+    assert.equal(other.text, QUEUED_SAY, `답 없이 끝나지 않는다 — 이어서 한다는 한 줄: ${other.text}`);
     const free = await talkTurn(SECOND, { watching: "run-first", active: null });
     assert.equal(free.started.length, 1, "도는 일이 없으면 바로 시작"); assert.equal(free.queued.length, 0);
   });
@@ -128,7 +131,7 @@ async function main() {
     const card = (outcome: boolean): TalkMessage => ({ id: "a1", role: "assistant", text: "", at: 1, cards: [{ kind: "work", id: "w1", title: "책 가격 확인", line: "", goal: FIRST, runId: "run-first", ...(outcome ? { outcome: { status: "done" as const, line: "끝" } } : {}) } as never] });
     const second: TalkMessage = { id: "m2", role: "user", text: SECOND, at: 2 };
     const report: TalkMessage = { id: "r1", role: "user", text: "(결과)", at: 3, report: { runId: "run-first" } };
-    const asks = [{ runId: "run-first", id: "m2" }];
+    const asks = [{ runId: "run-first", id: "m2", order: 1 }];
     assert.deepEqual(dueAsks(asks, [card(false), second], []), [], "앞 일이 아직 돌면 기다린다");
     assert.deepEqual(dueAsks(asks, [card(true), second, report], ["r1"]), [], "앞 일의 결과 차례가 줄에 있으면 기다린다");
     assert.deepEqual(dueAsks(asks, [card(true), second, report], [null, "r1"]), [], "결과 차례가 가는 중이어도 기다린다");
@@ -136,10 +139,10 @@ async function main() {
     const again = againTurns(asks, [card(true), second, report], () => "m3", 9);
     assert.deepEqual(again, [{ id: "m3", role: "user", text: SECOND, at: 9, again: { of: "m2" } }], "글은 처음 그 말 그대로 · 처음 말 번호");
     // 다시 보낸 말이 또 줄 서면(다른 일이 돌았다) 처음 번호를 지킨다
-    assert.deepEqual(againTurns([{ runId: "run-x", id: "m3" }], again, () => "m4", 10)[0].again, { of: "m2" });
+    assert.deepEqual(againTurns([{ runId: "run-x", id: "m3", order: 1 }], again, () => "m4", 10)[0].again, { of: "m2" });
     const talk = read("app/plan/talk/Talk.tsx");
     assert.match(talk, /if \(message\.again\) return \[\];/, "숨은 차례는 말풍선으로 그리지 않는다");
-    assert.match(talk, /event\.type === "queued"\) asks\.current\.push\(\{ runId: event\.runId, id: said\.id \}\)/, "queued 알림을 받으면 그 말을 기억한다");
+    assert.match(talk, /event\.type === "queued"\) \{\n\s+asks\.current\.push\(\{ runId: event\.runId, id: said\.id, \.\.\.\(event\.goal \? \{ goal: event\.goal \} : \{\}\), order: event\.order \}\)/, "queued 알림을 받으면 그 말(목표 · 순서)을 기억한다");
     assert.match(talk, /flushAsks\(\);\n    void pump\(\);/, "차례가 끝날 때마다 다시 보낼 말을 본다");
     assert.match(talk, /\.\.\.\(said\.again \? \{ again: said\.again \} : \{\}\)/, "다시 보낸 차례는 처음 말 번호를 함께 보낸다");
   });

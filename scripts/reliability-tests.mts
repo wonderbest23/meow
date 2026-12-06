@@ -43,6 +43,7 @@ suites.push("synthetic-preview");
 suites.push("business-design");
 suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
 suites.push("agent-open-switch", "agent-guest-nosave", "agent-live-isolation"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시) · 예약 실행은 따로 둔 문 · 시작 못 한 일은 하루 횟수에 안 셈 · 실시간 통로는 자기 작업 것만
+suites.push("open-to-all-pairs"); // 모두에게 열기(*_OPEN_TO_ALL)가 켜진 기능은 주 값(…_ENABLED)도 켜짐 — wrangler.jsonc vars 짝 검사(2026-12-06 웹 검색 · 예약이 운영에서 꺼져 있던 버그)
 suites.push("open-all-signed-in", "open-to-all"); // open-to-all = 로그인한 계정은 운영자든 아니든 같은 문 · 같은 한도(코드 기본값, 2026-12-06 사장님 "그냥 오픈하라고") · 모두에게 열기 — 운영자에게만 보이던 문을 로그인한 모든 계정에게 한 스위치로 · 돈 · 한도 · 관리는 운영자만 · 문 목록 한 표(lib/access/feature-gates.ts) · 꺼지면 무변화(2026-12-06 사장님 "그냥 다 열어")
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
@@ -215,6 +216,7 @@ suites.push("staff-learn"); // 직원 연결 2단계 보여 주며 가르치기 
 suites.push("run-watch", "talk-work-once"); // 맡긴 일 — 알림 · 실시간 통로 없이도 진행 한 줄과 결과가 온다 · 도는 일이 있으면 새 일을 시작하지 않는다(2026-12-06 운영: 결과가 안 오고 같은 일이 두 번)
 suites.push("talk-quiet-while-working"); // 도는 일을 시작시킨 말을 또 보내면 AI 를 부르지 않고 빈 차례(2026-12-06 운영: 같은 부탁에 "진행 중이에요" 답이 왔다)
 suites.push("talk-mid-change"); // 도는 중 조건을 바꾸면 앞 일을 조용히 거두고 바뀐 조건으로 하나만 다시 — 한 계정에 일 하나 · 거둔 일 결과 · '멈췄어요' 없음(2026-12-06 참고 앱 행동 측정 상황 5)
+suites.push("talk-work-line"); // 일 줄 관문 하나(lib/talk/work-line.ts) — 시작 · 줄 · 조용히 셋뿐(버림 없음) · 한 말에 일 여러 개면 하나 시작 + 나머지는 목표 문장만 순서대로 줄 · 지켜보지 않는 일 뒤 부탁도 줄 + 한 줄 · change_work 도 같은 관문(2026-12-06)
 suites.push("talk-result-cards"); // 맡긴 일의 최종 답 — 표 카드 → 맺음 글, 방문 주소는 어디에도 없음 · 표 값은 결과 글에 있는 것만 · 표가 없으면 결과 글로 내려앉기(2026-12-06 운영: 결과를 글로만 늘어놓음)
 suites.push("work-number-guard"); // 맡긴 일 답의 숫자 — 맺음 글 · 결과에 나가는 숫자는 그 일에서 엔진이 읽은 화면 글에 있어야 한다(쉼표 · 띄어쓰기 · 한글 자리 · 12/24시각은 같은 수, (계산) 표시만 예외), 없으면 그 줄을 빼고 한 마디 · 기록에는 뺀 줄 수만(2026-12-06 운영 실제 AI 시험: 화면에 없는 '전일 대비 28.9원')
 suites.push("talk-resume-once"); // 이어 하기 한 줄은 들어올 때 한 번, 말이 될 때만(2026-12-06 운영: 무슨 말을 해도 '다음은 사업자등록'이 붙어 있었다)
