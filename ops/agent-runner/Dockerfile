@@ -1,5 +1,5 @@
 # 오늘창업 작업 서버(가상 브라우저 + 두뇌) 컨테이너 — ops/agent-runner/README.md
-# 빌드 자리(context)는 저장소 루트(또는 deploy.sh 가 올린 /opt/oneul-agent/app): lib/agent · lib/prefs/autonomy.ts · scripts/agent-runner · ops/agent-runner 만 쓴다.
+# 빌드 자리(context)는 저장소 루트(또는 deploy.sh 가 올린 /opt/oneul-agent/app): lib/agent · lib/prefs/autonomy.ts · lib/rules/human-demands.json · scripts/agent-runner · ops/agent-runner 만 쓴다.
 
 # ── 1) 묶기: 필요한 소스만 한 파일로(esbuild). 이 단계의 node_modules 는 최종 이미지에 들어가지 않는다
 FROM node:22-bookworm-slim AS build
@@ -8,6 +8,7 @@ COPY ops/agent-runner/package.json ops/agent-runner/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY lib/agent ./lib/agent
 COPY lib/prefs/autonomy.ts ./lib/prefs/autonomy.ts
+COPY lib/rules/human-demands.json ./lib/rules/human-demands.json
 COPY scripts/agent-runner ./scripts/agent-runner
 RUN npx esbuild scripts/agent-runner/main.ts scripts/agent-runner/probe.ts scripts/agent-runner/connect-probe.ts \
       --bundle --platform=node --format=cjs --target=node22 --legal-comments=none \

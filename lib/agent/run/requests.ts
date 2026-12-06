@@ -67,7 +67,8 @@ export type RequestSpec = Pick<AgentRequest, "kind" | "reason" | "message"> & Pa
 
 /** 종류마다 받는 답 — 표에 없는 답은 버린다 */
 const ACCEPTS: Record<RequestKind, ReadonlyArray<RequestAction>> = {
-  login: ["done", "dismiss"], otp: ["done", "dismiss"], browser: ["done", "dismiss"], approve: ["approve", "decline", "dismiss"], choice: ["choose", "dismiss"], other: ["dismiss"],
+  // login 의 choose — 금고 카드에 실은 로그인 화면의 다른 길(아이디 찾기 · 일회용 번호 …) 가운데 하나(보기 번호로만 · vault-login/ways.ts)
+  login: ["done", "dismiss", "choose"], otp: ["done", "dismiss"], browser: ["done", "dismiss"], approve: ["approve", "decline", "dismiss"], choice: ["choose", "dismiss"], other: ["dismiss"],
 };
 /** 종류마다 손님이 화면을 만져야 하는가(기본값) — login 은 앱 승인이면 false 로 바꿔 연다 */
 const SCREEN: Record<RequestKind, boolean> = { login: true, otp: true, browser: true, approve: false, choice: false, other: false };
@@ -81,6 +82,8 @@ export function secretLooking(text: string): boolean {
 export function answerFits(request: Pick<AgentRequest, "kind" | "options" | "multiple">, answer: RequestAnswer): boolean {
   if (!ACCEPTS[request.kind].includes(answer.action)) return false;
   if (answer.action !== "choose") return true;
+  // 로그인 카드는 실어 둔 보기 번호로만 고른다(짧은 답 value 는 받지 않는다)
+  if (request.kind === "login") return answer.optionId !== undefined && answer.optionIds === undefined && (request.options ?? []).some((option) => option.id === answer.optionId);
   // 여러 개 고르기 — multiple 카드에서만, 모두 보기 안의 번호
   if (answer.optionIds !== undefined) return request.multiple === true && answer.optionIds.length > 0 && answer.optionIds.every((id) => (request.options ?? []).some((option) => option.id === id));
   if (answer.optionId !== undefined) return (request.options ?? []).some((option) => option.id === answer.optionId);

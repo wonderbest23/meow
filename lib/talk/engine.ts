@@ -92,7 +92,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       // AI 글 첫 조각 바로 앞 — 입력 중(thinking + typing), 걸음마다 한 번
       if (!typed) { typed = true; emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true }); }
       gap = false; spoke = true; wrote = true; emit({ type: "text", text, seg: step });
-    }, ...(deps.serverTools?.length ? { serverTools: deps.serverTools, onServerTool: (name: string) => { toolUsed = true; toolCalls.push(name); emit({ type: "activity", state: "tool", label: SERVER_TOOL_ACTIVITY[name] ?? TALK_THINKING }); } } : {}) });
+    }, ...(deps.serverTools?.length ? { serverTools: deps.serverTools, onServerTool: (name: string) => { toolUsed = true; toolCalls.push(name); emit({ type: "activity", state: "tool", label: SERVER_TOOL_ACTIVITY[name] ?? TALK_THINKING, tool: name }); } } : {}) });
     emit({ type: "activity", state: "thinking", label: TALK_THINKING });
     let answer = await call();
     // 다시 시도(스위치) — 다시 해 볼 만한 실패만, 걸음마다 한 번. 그 걸음에 나간 글은 먼저 거둔다(도구는 실패한 걸음에서 실행되지 않았다)
@@ -122,7 +122,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       toolCalls.push(call.name);
       // 지금 하는 일 한 줄 — 도구 표의 쉬운 한국어(AI 가 지은 말도, 도구 영문 이름도 아니다)
       toolUsed = true;
-      emit({ type: "activity", state: "tool", label: tool.activity });
+      emit({ type: "activity", state: "tool", label: tool.activity, tool: call.name });
       // 차례 끝 — 보기 칩은 늘, 일 시작은 시작했을 때만(도구가 결과를 보고 정한다). 끝난 뒤에는 덧말 걸음이 없다(같은 말 두 번 · 끼어드는 질문 없음)
       try { const out = await tool.run(context, call.input, call.id); reply(out); if (typeof tool.ends === "function" ? tool.ends(out) : tool.ends) ended = true; }
       catch { reply({ error: "the tool failed - say you could not do it right now" }, true); }

@@ -65,6 +65,7 @@ export const en: Catalog = {
   "profile.tab.scheduled": "Scheduled",
   "profile.tab.memory": "Memories",
   "profile.tabs": "Profile sections",
+  "profile.section.done": "What {subject} did",
   "profile.section.scheduled": "Scheduled tasks",
   "profile.section.memory": "Our memories",
   "profile.soon": "Coming soon. For now, you can ask in the chat.",

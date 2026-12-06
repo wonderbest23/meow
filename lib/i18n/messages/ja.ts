@@ -65,6 +65,7 @@ export const ja: Catalog = {
   "profile.tab.scheduled": "予約した作業",
   "profile.tab.memory": "一緒の記録",
   "profile.tabs": "プロフィールの項目",
+  "profile.section.done": "{subject}がしたこと",
   "profile.section.scheduled": "予約しておいた作業",
   "profile.section.memory": "一緒の記録",
   "profile.soon": "準備中です。今はチャットでお願いできます。",

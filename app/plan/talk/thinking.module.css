@@ -1,0 +1,21 @@
+/*
+ * 대화 안 '생각하는 중' 덩어리(TalkThinking.tsx) — 값은 모두 우리 것 표(lib/look/ours.json thinking.vars)의 변수다. 숫자 · 색을 여기에 적지 않는다(scripts/talk-thinking.test.ts 6).
+ * 대화 줄(.lines)의 바로 아래 자식으로도(AI 답 위), 말풍선 묶음(.turn) 안에서도(일 카드 앞) 놓인다 — 대화 줄의 '모든 자식 바깥 여백 0' 규칙보다 앞서게 속성 이름표를 함께 건다.
+ * 덩어리에는 data-side 가 없다 — 말풍선 이어 붙이기 모서리 규칙(talk.module.css)이 덩어리 앞뒤 말풍선을 '이어진 것'으로 보지 않게.
+ */
+.block[data-talk-thinking] { box-sizing: border-box; display: grid; justify-items: start; min-width: 0; max-width: var(--think-max); margin: var(--think-gap) 0 var(--think-after); }
+[data-side="me"] + [data-side] > .block[data-talk-thinking]:first-child { margin-top: 0; }
+.head { display: inline-flex; align-items: center; gap: var(--think-icon-gap); min-height: var(--think-head-hit); margin: 0; padding: 0; border: 0; background: none; color: var(--think-head-color); font: inherit; font-size: var(--think-head-size); font-weight: 400; line-height: var(--think-head-line); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.chevron { flex: none; width: var(--think-icon); height: var(--think-icon); transition: transform var(--think-turn) ease; }
+.head[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+.list { display: grid; gap: var(--think-line-gap); min-width: 0; margin: var(--think-list-top) 0 0 var(--think-rail-indent); padding: 0 0 0 var(--think-rail-pad); border-left: var(--think-rail-width) solid var(--think-rail); list-style: none; }
+.list li { min-width: 0; margin: 0; color: var(--think-line-color); font-size: var(--think-line-size); line-height: var(--think-line-height); overflow-wrap: anywhere; }
+/* 지금 도는 줄 — 은은한 반짝임(글자 위로 밝은 띠가 지나간다) */
+.list li[data-current] { background-image: linear-gradient(90deg, var(--think-shine-base) 0%, var(--think-shine-base) 40%, var(--think-shine-peak) 50%, var(--think-shine-base) 60%, var(--think-shine-base) 100%); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: think-shine var(--think-shine-period) linear infinite; }
+/* 확인을 기다리는 줄 — 멈춰 있다(반짝이지 않고 조금 진하게) */
+.block[data-state="waiting"] .list li[data-current] { animation: none; background-image: none; color: var(--think-wait-color); }
+@keyframes think-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .list li[data-current] { animation: none; background-image: none; color: var(--think-wait-color); }
+  .chevron { transition: none; }
+}

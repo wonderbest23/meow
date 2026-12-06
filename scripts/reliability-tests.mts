@@ -204,6 +204,7 @@ suites.push("capacitor-plugin-methods"); // 앱 부품 메서드 이름이 자�
 suites.push("i18n-foundation"); // 언어 5개 바탕 — 번역 표 다섯 개 · 고르는 순서 · 스위치 · 화면에 한국어 직접 적기는 줄어들기만(scripts/i18n/korean-literals-baseline.json)
 suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 · Esc 로 닫히는 창은 모두 뒤로 표에(2026-12-05 뒤로 누르면 앱이 꺼짐)
 suites.push("people-ideas"); // 사람 탭 · 직원 연결 아이디어 시안 — 꺼져 있으면 변화 없음 · 목록 한 곳 · 서버 없음 · 잰 값 대입(2026-12-06)
+suites.push("staff-map"); // 직원 연결 1단계 일 지도 — 원문 · 주소 · 전화 · 이름 없음 · 꺼짐 = 변화 없음 · AI 호출 상한 · 읽기 전용 · 알림 9할 메일함(2026-12-06)
 suites.push("run-watch", "talk-work-once"); // 맡긴 일 — 알림 · 실시간 통로 없이도 진행 한 줄과 결과가 온다 · 도는 일이 있으면 새 일을 시작하지 않는다(2026-12-06 운영: 결과가 안 오고 같은 일이 두 번)
 suites.push("talk-quiet-while-working"); // 도는 일을 시작시킨 말을 또 보내면 AI 를 부르지 않고 빈 차례(2026-12-06 운영: 같은 부탁에 "진행 중이에요" 답이 왔다)
 suites.push("talk-mid-change"); // 도는 중 조건을 바꾸면 앞 일을 조용히 거두고 바뀐 조건으로 하나만 다시 — 한 계정에 일 하나 · 거둔 일 결과 · '멈췄어요' 없음(2026-12-06 참고 앱 행동 측정 상황 5)
@@ -220,6 +221,8 @@ suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하�
 suites.push("agent-request-shape", "agent-fail-kinds", "agent-irreversible-table"); // 조작 엔진 실물 시험의 구멍 셋(2026-12-06) — AI 요청 모양(오류 결과에는 글만) · 실패 까닭 한 표(없는 주소 · 내부 주소 · 사이트 막음 · AI 오류) · 되돌리기 어려운 상태 변경 한 표(담기 포함 · 읽기 링크 빼고)
 suites.push("request-gate"); // 서버 크롬 문서 문지기(2026-12-06 운영: 넘겨받은 화면의 네이버 로그인이 ERR_BLOCKED_BY_CLIENT) — 공개 사이트 http 이동은 https 로 올림(307) · 내부 · 자기 주소 차단 그대로 · 이름 풀이 실패는 30초만 · 막으면 기록 한 줄 + 일의 기록 한 줄 · 다른 도메인 로그인 왕복이 끊기지 않음
 suites.push("login-branches", "dead-ends"); // 로그인이 틀리면 같은 금고 카드를 까닭 한 줄과 다시 · 사이트가 받아 준 뒤에만 금고에 저장(시험 값은 그 일의 메모리) · 세 번째면 화면 · 바뀐 저장 로그인은 성공한 새 값으로만 / 막다른 곳 없음 — 막힘 · 로그인 풀림 · 시간 초과 · 아직 로그인 화면마다 표의 한 줄 + 다음 자리 하나(가짜 사이트 · AI 0)
+suites.push("talk-thinking"); // 진행은 대화 안 '생각하는 중' 덩어리에만(머리줄에 진행 글 없음) · 끝나면 접히고 누르면 펼침 · 단계 글에 주소 쿼리 · 비밀 값 · 오류 원문 없음 · 다시 열어도 남음(2026-12-06 사장님: "채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼")
+suites.push("human-demands"); // 손님에게 넘기는 장면 표(lib/rules/human-demands.json) — 요구 종류 × 결과 갈래 칸마다 카드 · 다음 행동이 정해져 있고, 돌림(done) 칸은 가짜 사이트에서 실제로 돈다 · 로그인 화면의 다른 길(아이디 찾기 …) · 2단계 앱 승인 기다림 · 시간 지남 → 다시 보낼지(2026-12-06 사장님 "예측은 할 수 있어야지")
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;

@@ -1,4 +1,5 @@
 import { maskPii, maskPiiNumbers } from "./pii";
+import { cleanThinking, THINKING_LIMITS, thinkingDone, thinkingSee, thinkingStart, type TalkThinking } from "./thinking";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "./protocol";
 import { TALK_SEQ_LIMIT, talkSeqEnabled, type TalkAccepted, type TalkPageQuery, type TalkPrior } from "./seq";
 import { cleanTalkCard, TALK_KEEP } from "./storage";
@@ -31,10 +32,10 @@ export { talkAnswerId };
 export type TalkHistoryRole = "user" | "assistant";
 export type TalkHistoryKind = "said" | "answer" | "report" | "server";
 export type TalkHistoryStatus = "sending" | "received" | "cut" | "done";
-export type TalkHistoryMeta = { replyTo?: TalkReply; report?: { runId: string }; /** 앞 차례 보기 칩을 눌러 보낸 말(lib/talk/seq.ts) */ context?: { kind: "choice"; index: number } };
+export type TalkHistoryMeta = { replyTo?: TalkReply; report?: { runId: string }; /** 앞 차례 보기 칩을 눌러 보낸 말(lib/talk/seq.ts) */ context?: { kind: "choice"; index: number }; /** AI 답의 생각하는 중 덩어리(lib/talk/thinking.ts) — 있는 meta 칸에 넣는다(표는 그대로) */ thinking?: TalkThinking };
 export type TalkHistoryRow = { seq: number; clientMsgId: string; role: TalkHistoryRole; kind: TalkHistoryKind; status: TalkHistoryStatus; text: string; cards: TalkCard[] | null; choices: string[] | null; meta: TalkHistoryMeta | null; at: string };
 export type TalkHistoryPut = Omit<TalkHistoryRow, "seq">;
-export type TalkHistoryChange = Partial<Pick<TalkHistoryRow, "status" | "text" | "cards" | "choices">>;
+export type TalkHistoryChange = Partial<Pick<TalkHistoryRow, "status" | "text" | "cards" | "choices" | "meta">>;
 
 /** 저장소 — 모든 일은 계정(ownerHash) 안에서만. 남의 대화 · 남의 말은 읽지도 바꾸지도 못한다 */
 export interface TalkHistoryStore {
@@ -87,7 +88,9 @@ function safeMeta(meta: TalkHistoryMeta | null | undefined): TalkHistoryMeta | n
   const replyTo = meta?.replyTo && typeof meta.replyTo.text === "string" && meta.replyTo.text.trim() ? { text: maskPii(meta.replyTo.text).slice(0, 200), role: meta.replyTo.role === "user" ? "user" as const : "assistant" as const } : null;
   const report = meta?.report && /^[A-Za-z0-9_-]{1,80}$/.test(meta.report.runId) ? { runId: meta.report.runId } : null;
   const context = meta?.context?.kind === "choice" && Number.isInteger(meta.context.index) && meta.context.index >= 0 && meta.context.index < 6 ? { kind: "choice" as const, index: meta.context.index } : null;
-  return replyTo || report || context ? { ...(replyTo ? { replyTo } : {}), ...(report ? { report } : {}), ...(context ? { context } : {}) } : null;
+  // 생각하는 중 덩어리 — 줄 글은 다시 거르고(주소 · 비밀 값 · 오류 원문 없음) DB 칸(2048바이트)에 들게 줄인다
+  const thinking = meta?.thinking ? cleanThinking(meta.thinking, THINKING_LIMITS.metaBytes) : null;
+  return replyTo || report || context || thinking ? { ...(replyTo ? { replyTo } : {}), ...(report ? { report } : {}), ...(context ? { context } : {}), ...(thinking ? { thinking } : {}) } : null;
 }
 const CLIENT_ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** 서버에 적기 전에 반드시 거친다 — 가리기 · 길이 · 모양. 모양이 틀린 말은 null(적지 않는다) */
@@ -96,7 +99,7 @@ export function safeTalkRow(row: TalkHistoryPut): TalkHistoryPut | null {
   return { ...row, text: safeText(row.text ?? "", row.role), cards: safeCards(row.cards), choices: safeChoices(row.choices), meta: safeMeta(row.meta) };
 }
 function safeChange(change: TalkHistoryChange, role: TalkHistoryRole): TalkHistoryChange {
-  return { ...(change.status ? { status: change.status } : {}), ...(change.text !== undefined ? { text: safeText(change.text, role) } : {}), ...("cards" in change ? { cards: safeCards(change.cards) } : {}), ...("choices" in change ? { choices: safeChoices(change.choices) } : {}) };
+  return { ...(change.status ? { status: change.status } : {}), ...(change.text !== undefined ? { text: safeText(change.text, role) } : {}), ...("cards" in change ? { cards: safeCards(change.cards) } : {}), ...("choices" in change ? { choices: safeChoices(change.choices) } : {}), ...("meta" in change ? { meta: safeMeta(change.meta) } : {}) };
 }
 
 /* ───────── 서버 기록 ↔ 화면의 말 ───────── */
@@ -105,6 +108,7 @@ export function rowToMessage(row: TalkHistoryRow, now = Date.now(), withSeq = ta
   const at = Date.parse(row.at) || now;
   const cut = row.status === "cut" || (row.status === "sending" && now - at > TALK_HISTORY_LIMITS.staleSendingMs);
   const empty = !row.text.trim() && !row.cards?.length;
+  const thinking = row.role === "assistant" && row.meta?.thinking ? cleanThinking(row.meta.thinking, THINKING_LIMITS.metaBytes) : null;
   return {
     // 글 없이 끊긴 답은 화면이 지금 쓰는 실패 한 줄과 같게(빈 말풍선은 기록에서 버려진다)
     id: row.clientMsgId, role: row.role, text: row.role === "assistant" && cut && empty ? TALK_MESSAGES.failed : row.text, at,
@@ -112,6 +116,8 @@ export function rowToMessage(row: TalkHistoryRow, now = Date.now(), withSeq = ta
     ...(row.role === "assistant" && cut ? (empty ? { failed: true } : { cut: true }) : {}),
     ...(row.kind === "report" && row.meta?.report ? { report: row.meta.report } : {}),
     ...(row.meta?.replyTo ? { replyTo: row.meta.replyTo } : {}),
+    // 생각하는 중 덩어리 — 다시 열어도 남는다(AI 답에만)
+    ...(thinking ? { thinking } : {}),
     // 서버 번호는 대화 번호를 켰을 때만 싣는다(TALK_SEQ_ENABLED — 꺼져 있으면 지금과 같은 모양)
     ...(row.seq > 0 && withSeq ? { seq: row.seq } : {}),
   };
@@ -121,7 +127,7 @@ export function messageToRow(message: TalkMessage): TalkHistoryPut | null {
   if (message.sendError || !CLIENT_ID.test(message.id)) return null;
   const kind: TalkHistoryKind = message.role === "user" ? (message.report ? "report" : "said") : message.id.endsWith("-a") ? "answer" : "server";
   const status: TalkHistoryStatus = message.role === "user" ? "received" : message.failed || message.cut ? "cut" : "done";
-  return { clientMsgId: message.id, role: message.role, kind, status, text: message.text, cards: message.cards ?? null, choices: message.choices ?? null, meta: { ...(message.replyTo ? { replyTo: message.replyTo } : {}), ...(message.report ? { report: message.report } : {}) }, at: new Date(Number.isFinite(message.at) ? message.at : Date.now()).toISOString() };
+  return { clientMsgId: message.id, role: message.role, kind, status, text: message.text, cards: message.cards ?? null, choices: message.choices ?? null, meta: { ...(message.replyTo ? { replyTo: message.replyTo } : {}), ...(message.report ? { report: message.report } : {}), ...(message.role === "assistant" && message.thinking ? { thinking: message.thinking } : {}) }, at: new Date(Number.isFinite(message.at) ? message.at : Date.now()).toISOString() };
 }
 
 /* ───────── 메모리 저장소(시험 · 개발) ───────── */
@@ -361,6 +367,8 @@ export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string,
   if (!history || !turn.clientMsgId) return null;
   const clientMsgId = turn.clientMsgId, answerId = talkAnswerId(clientMsgId), startPlan = turn.planId ?? null;
   const got = { text: "", cards: [] as TalkCard[], choices: null as string[] | null, planId: startPlan }, reader = talkStreamText();
+  // 생각하는 중 덩어리 — 화면과 같은 함수로 같은 줄을 모아 답 줄의 meta 에 남긴다(다른 기기 · 새로 고침에도 남게)
+  let thinking: TalkThinking | undefined = thinkingStart(now(), turn.report ? "report" : "ask");
   let begun: Promise<unknown> | null = null;
   let said: { row: TalkHistoryRow; created: boolean } | null = null;
   const begin = () => (begun ??= (async () => {
@@ -368,7 +376,7 @@ export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string,
     said = await history.record(ownerHash, startPlan, { clientMsgId, role: "user", kind: turn.report ? "report" : "said", status: "received", text: saidText, cards: null, choices: null, meta: { ...(turn.replyTo ? { replyTo: turn.replyTo } : {}), ...(turn.report ? { report: turn.report } : {}), ...(turn.context ? { context: turn.context } : {}) }, at });
     const answer = await history.record(ownerHash, startPlan, { clientMsgId: answerId, role: "assistant", kind: "answer", status: "sending", text: "", cards: null, choices: null, meta: null, at: new Date(now() + 1).toISOString() });
     // 같은 말을 다시 보냈다(앞 답이 끊겼거나 닿지 못했다) — 앞 답 줄을 다시 '보내는 중'으로
-    if (answer && !answer.created) await history.change(ownerHash, answerId, "assistant", { status: "sending", text: "", cards: null, choices: null });
+    if (answer && !answer.created) await history.change(ownerHash, answerId, "assistant", { status: "sending", text: "", cards: null, choices: null, meta: null });
   })());
   return {
     begin,
@@ -381,6 +389,7 @@ export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string,
       return { clientMsgId, seq: row.seq, prevSeq: found?.prevSeq ?? 0 };
     },
     see(event: TalkEvent) {
+      thinking = thinkingSee(thinking, event, now());
       // 글 조각 · 거둠(retract) · 확정 답 — 화면과 같은 규칙(lib/talk/stream-events.ts)
       if (event.type === "text" || event.type === "retract" || event.type === "assistant") got.text = reader.apply(got.text, event);
       else if (event.type === "card") got.cards.push(event.card);
@@ -391,7 +400,8 @@ export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string,
     async finish(cut: boolean) {
       await begin();
       if (!startPlan && got.planId) await history.adopt(ownerHash, got.planId);
-      await history.change(ownerHash, answerId, "assistant", { status: cut ? "cut" : "done", text: got.text, cards: got.cards.length ? got.cards : null, choices: got.choices });
+      thinking = thinkingDone(thinking, now(), cut);
+      await history.change(ownerHash, answerId, "assistant", { status: cut ? "cut" : "done", text: got.text, cards: got.cards.length ? got.cards : null, choices: got.choices, meta: thinking ? { thinking } : null });
     },
   };
 }

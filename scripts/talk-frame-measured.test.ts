@@ -84,7 +84,8 @@ async function main() {
     const pill = decl(frameCss, ".pill");
     assert.equal(pill.border, `1px solid ${hex(M.frame.pillBorder)}`); assert.equal(pill["border-radius"], px(M.status.pillRadius)); assert.equal(hex(pill.background), hex(M.frame.background), "알약 바탕은 안 비치는 화면 바탕색");
     assert.equal((frame.match(/styles\.pill/g) ?? []).length, 1, "알약은 한 곳에서만 그린다");
-    assert.match(frame, /: status \? <div [^>]*><Link href=\{profile \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\} className=\{styles\.pill\}[^>]*><b>\{TALK_PARTNER\}<\/b>\{status\}<\/Link><\/div> : null;/, "상태가 있을 때만 · 눌리는 링크(프로필 · 내 설정) · 이름 밑에 상태 한 줄");
+    // 바꾼 까닭: 2026-12-06 사장님 결정 — 진행 글은 대화 안 '생각하는 중' 덩어리(app/plan/talk/TalkThinking.tsx). 알약에는 이름만 — 진행 글이 들어오면 떨어진다
+    assert.match(frame, /: working \? <div [^>]*><Link href=\{profile \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\} className=\{styles\.pill\}[^>]*><b>\{TALK_PARTNER\}<\/b><\/Link><\/div> : null;/, "일하는 동안만 · 눌리는 링크(프로필 · 내 설정) · 이름만(진행 글 없음)");
     assert.equal(fade.height, `calc(${px(M.frame.fade)} + env(safe-area-inset-top))`, "위 100 흐림");
     assert.match(fade.background, /^linear-gradient\(var\(--talk-bg\), transparent\)$/, "바탕색 → 투명");
     assert.equal(fade["pointer-events"], "none");
@@ -141,24 +142,35 @@ async function main() {
     assert.match(talk, /"전송 안 됨"/); assert.match(talk, /"전송됨"/); assert.match(talk, /"읽음"/);
   });
 
-  await rule("R-STATUS-1 진행은 머리줄 한 줄(13 #B2B2B2)뿐 — 점 깜빡 · [화면 보기] · 대화 안 '끝났어요' 줄 없음", () => {
-    const status = decl(frameCss, ".status");
-    assert.equal(status["font-size"], px(M.status.size)); assert.equal(hex(status.color), hex(M.status.color));
-    assert.equal(talk.split("data-talk-activity").length - 1, 1, "상태 한 줄은 하나");
-    assert.match(talk, /status=\{statusLine\}/, "머리줄에 놓인다");
-    const line = talk.slice(talk.indexOf("const statusLine"), talk.indexOf("return <TalkFrame"));
-    assert.ok(!/<button|<i |화면 보기|workLine\.open/.test(line), "상태 한 줄에는 글만 — 점 깜빡 · [화면 보기] 없음");
+  /*
+   * 바꾼 까닭(2026-12-06 사장님 결정 "[참고 앱]은 상단에 진행중이 뜨잖아. 우리는 채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼"):
+   * 진행은 참고 앱의 머리줄 한 줄(13 #B2B2B2) 대신 대화 안 '생각하는 중' 덩어리 하나. 글 크기 13 은 실측 상태 줄 값을 그대로 빌린다(우리 것 표 lib/look/ours.json).
+   * 점 깜빡 · [화면 보기] · 대화 안 '끝났어요' 줄 없음은 그대로 지킨다.
+   */
+  await rule("R-STATUS-1 진행은 대화 안 '생각하는 중' 덩어리뿐(머리줄 한 줄 대신) — 머리줄 진행 글 · 점 깜빡 · [화면 보기] · 대화 안 '끝났어요' 줄 없음", () => {
+    const ours = JSON.parse(read("lib/look/ours.json")).thinking.vars as Record<string, string>;
+    assert.equal(ours["--think-line-size"], px(M.status.size), "단계 줄 글 크기 = 실측 상태 줄 13"); assert.equal(ours["--think-head-size"], px(M.status.size), "머리 글 크기 = 실측 상태 줄 13");
+    assert.ok(!/data-talk-activity/.test(talk), "옛 상태 한 줄(머리줄 · 대화 안)이 없다");
+    assert.ok(!/status=\{/.test(talk) && /working=\{working\}/.test(talk), "머리줄에는 이름 알약만(진행 글을 넘기지 않는다)");
+    assert.ok(!/^\.status \{/m.test(frameCss), "머리줄 상태 줄 모양(.status)을 남기지 않는다");
+    const block = read("app/plan/talk/TalkThinking.tsx");
+    assert.ok(!/<i |화면 보기|workLine\.open|<a /.test(block), "덩어리에는 글과 펼침 단추만 — 점 깜빡 · [화면 보기] 없음");
     const work = part(cards, "WorkCard");
     assert.ok(!/<FoldedLine/.test(work), "일 카드는 끝나도 대화에 '끝났어요 · 멈췄어요' 줄을 남기지 않는다(결과는 AI 가 말로 — 4-4)");
-    assert.ok(!/준비하는 중/.test(work), "진행 중 줄도 대화에 없다");
+    assert.ok(!/준비하는 중/.test(work), "진행 중 줄도 일 카드에 없다(덩어리에만)");
   });
 
-  await rule("R-STATUS-2 타자 중 말풍선 — 48×33 #F4F4F4 · 점 3개 5 #AAAAAA · 답 글이 오기 전에만", () => {
-    const box = decl(talkCss, ".typing"), dot = decl(talkCss, ".typing i");
-    assert.equal(box.width, px(M.typing.width)); assert.equal(box.height, px(M.typing.height)); assert.equal(hex(box.background), hex(M.typing.background));
-    assert.equal(dot.width, px(M.typing.dot)); assert.equal(dot.height, px(M.typing.dot)); assert.equal(hex(dot.background), hex(M.typing.dotColor));
-    assert.match(talk, /const typing = streaming === message\.id && !message\.text\.trim\(\) && !message\.cards\?\.length/, "흘러나오는 답에 글 · 카드가 아직 없을 때만");
-    assert.match(talk, /typing && <p className=\{styles\.typing\} data-talk-typing aria-label="답을 쓰는 중"><i \/><i \/><i \/><\/p>/, "점 3개");
+  // 바꾼 까닭(2026-12-06 사장님 결정): 답 글 앞의 타자 중 점 셋(실측 3-2) 자리를 '생각하는 중' 덩어리가 대신한다 — 같은 자리(답 말풍선 바로 앞) · 같은 때(글 · 카드가 오면 멈춤)
+  await rule("R-STATUS-2 답 글이 오기 전 — 점 셋 말풍선 대신 '생각하는 중' 덩어리(답 말풍선 바로 앞 · 글 · 카드가 오면 멈춤)", async () => {
+    assert.ok(!/data-talk-typing|styles\.typing/.test(talk), "점 셋 말풍선을 그리지 않는다");
+    assert.ok(!/^\.typing\b/m.test(talkCss), "점 셋 모양(.typing)을 남기지 않는다");
+    assert.match(talk, /const typing = streaming === message\.id && !message\.text\.trim\(\) && !message\.cards\?\.length/, "흘러나오는 답에 글 · 카드가 아직 없을 때(묶음 모서리 규칙 data-typing)");
+    assert.match(talk, /top \? <TalkThinkingBlock key=\{`\$\{message\.id\}-thinking`\} view=\{top\}/, "덩어리는 그 답 말풍선 바로 앞");
+    const { thinkingStart, thinkingSee } = await import("../lib/talk/thinking");
+    const begun = thinkingStart(1_000, "ask");
+    assert.ok(!begun.endedAt, "보내자마자 도는 중");
+    assert.ok(thinkingSee(begun, { type: "text", text: "네" }, 2_000)?.endedAt, "답 글이 오면 멈춘다");
+    assert.ok(thinkingSee(begun, { type: "card", card: { kind: "result", id: "r", planId: "p", what: "plan", title: "t", line: "l", href: "/x" } }, 2_000)?.endedAt, "카드가 오면 멈춘다");
   });
 
   await rule("R-FAIL-1 보내기 실패 — [다시 보내기] · 빨간 글 없음 · 입력창 위 회색 띠(37 #F4F4F4 · 14 #7A7A7A) · 연결되면 저절로", () => {

@@ -65,6 +65,7 @@ export const vi: Catalog = {
   "profile.tab.scheduled": "Việc đã hẹn",
   "profile.tab.memory": "Ghi nhớ chung",
   "profile.tabs": "Mục hồ sơ",
+  "profile.section.done": "Việc {subject} đã làm",
   "profile.section.scheduled": "Việc đã hẹn sẵn",
   "profile.section.memory": "Ghi nhớ chung",
   "profile.soon": "Đang chuẩn bị. Hiện bạn có thể nhờ trong cuộc trò chuyện.",

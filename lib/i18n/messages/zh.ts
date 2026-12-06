@@ -65,6 +65,7 @@ export const zh: Catalog = {
   "profile.tab.scheduled": "已预约的任务",
   "profile.tab.memory": "共同记录",
   "profile.tabs": "资料分栏",
+  "profile.section.done": "{subject}做过的事",
   "profile.section.scheduled": "已预约的事项",
   "profile.section.memory": "共同记录",
   "profile.soon": "正在准备中。现在可以在对话中提出请求。",

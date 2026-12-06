@@ -273,7 +273,9 @@ async function main() {
 
   await rule("6) 작업 서버 코드가 가져다 쓰는 파일은 모두 이미지에 들어간다", async () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-    const staged = (file: string) => file.startsWith("lib/agent/") || file.startsWith("scripts/agent-runner/") || file === "lib/prefs/autonomy.ts";
+    // 폴더 밖에서 한 파일씩 넣는 것 — 넣는 세 곳(stage.sh · Dockerfile · .dockerignore)에 모두 적혀 있어야 하고, 엔진이 실제로 가져다 써야 한다(아래)
+    const singles = ["lib/prefs/autonomy.ts", "lib/rules/human-demands.json"];
+    const staged = (file: string) => file.startsWith("lib/agent/") || file.startsWith("scripts/agent-runner/") || singles.includes(file);
     const seen = new Set<string>(), queue = ["scripts/agent-runner/main.ts", "scripts/agent-runner/probe.ts", "scripts/agent-runner/connect-probe.ts"];
     while (queue.length) {
       const file = queue.shift()!;
@@ -291,10 +293,15 @@ async function main() {
       }
     }
     assert.ok(seen.has("lib/prefs/autonomy.ts"), "엔진이 단계 표를 가져다 쓴다");
+    assert.ok(seen.has("lib/rules/human-demands.json"), "엔진이 손님에게 넘기는 장면 표를 가져다 쓴다");
     const read = (path: string) => readFileSync(join(root, path), "utf8");
-    assert.match(read("ops/agent-runner/stage.sh"), /cp lib\/prefs\/autonomy\.ts/, "stage.sh 가 단계 표를 담는다");
-    assert.match(read("ops/agent-runner/Dockerfile"), /COPY lib\/prefs\/autonomy\.ts/, "Dockerfile 이 단계 표를 담는다");
-    assert.match(read("ops/agent-runner/Dockerfile.dockerignore"), /^!lib\/prefs\/autonomy\.ts$/m, "빌드 자리에서 빠지지 않는다");
+    const stage = read("ops/agent-runner/stage.sh"), docker = read("ops/agent-runner/Dockerfile"), ignore = read("ops/agent-runner/Dockerfile.dockerignore");
+    for (const file of singles) {
+      const at = file.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+      assert.match(stage, new RegExp(`^cp ${at} "\\$OUT/${at}"$`, "m"), `stage.sh 가 ${file} 를 담는다`);
+      assert.match(docker, new RegExp(`^COPY ${at} \\./${at}$`, "m"), `Dockerfile 이 ${file} 를 담는다`);
+      assert.match(ignore, new RegExp(`^!${at}$`, "m"), `빌드 자리에서 ${file} 가 빠지지 않는다`);
+    }
     assert.ok(!/^import /m.test(read("lib/prefs/autonomy.ts")), "단계 표는 다른 파일을 가져오지 않는다(이미지에 한 파일만 넣어도 된다)");
   });
 

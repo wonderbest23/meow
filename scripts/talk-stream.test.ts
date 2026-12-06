@@ -137,7 +137,9 @@ const textOf = (events: TalkEvent[]) => { const reader = talkStreamText(); let t
     const { TALK_TYPING } = await import("../lib/talk/stream-events");
     assert.equal(TALK_TYPING, "입력하는 중", "thinking + typing:true 는 '입력 중' 활동 줄(앱 안 상태 Typing)");
     const talkSrc = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
-    assert.ok(/setToolUsed\(Boolean\(event\.toolUsed\)\)/.test(talkSrc) && /data-tool-used=\{toolUsed/.test(talkSrc), "화면은 도구 씀 상태를 들고 활동 줄에 단다(activity_tool_used_local)");
+    // 바꾼 까닭(2026-12-06 사장님 결정 — 진행은 머리줄 한 줄이 아니라 대화 안 '생각하는 중' 덩어리): 도구 씀 표시는 그 덩어리에 단다
+    const blockSrc = readFileSync(new URL("../app/plan/talk/TalkThinking.tsx", import.meta.url), "utf8");
+    assert.ok(/setToolUsed\(Boolean\(event\.toolUsed\)\)/.test(talkSrc) && /<TalkThinkingBlock[^>]*toolUsed=\{[^}]*toolUsed\}/.test(talkSrc) && /data-tool-used=\{toolUsed/.test(blockSrc), "화면은 도구 씀 상태를 들고 생각하는 중 덩어리에 단다(activity_tool_used_local)");
   }
 console.log("talk-stream: ok");
 }

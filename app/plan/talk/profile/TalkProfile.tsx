@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CalendarDays, Clock3, List, NotebookText, Pencil, Plus, Share2, X } from "lucide-react";
-import { useT } from "../../../../lib/i18n/client";
+import { useLocale, useT } from "../../../../lib/i18n/client";
 import { kstDay, memoryDayLabel, memorySummary, type MemoryItem } from "../../../../lib/talk/memory-view";
 import { calendarMonths, calendarWeeks, memoryFullDate, PROFILE_CREATE_ASK, profileHref, profileRecommendHref, type ProfileDoneItem, type ProfileSchedule, type ProfileTab } from "../../../../lib/talk/profile-view";
-import { hasFinalConsonant } from "../../../../lib/josa";
+import { withIGa } from "../../../../lib/josa";
 import { TALK_PARTNER } from "../talk-partner";
 import { ScreenBackdrop } from "../../../../components/screen-backdrop";
 import { ProfileDone, ProfileSchedules } from "./ProfileTabs";
@@ -37,12 +37,11 @@ const TABS: ReadonlyArray<{ id: Tab; Icon: typeof List }> = [
   { id: "scheduled", Icon: Clock3 },
   { id: "memory", Icon: NotebookText },
 ];
-/** 한 일 칸 제목 — '<이름>이/가 한 일'(실측 꼴) */
-const DONE_SECTION = `${TALK_PARTNER}${hasFinalConsonant(TALK_PARTNER) ? "이" : "가"} 한 일`;
 type MemoriesBody = { items?: MemoryItem[]; next_cursor?: string | null; day_counts?: Record<string, number> } | null;
 
 export function TalkProfile({ tab: first, on, initial, schedules, done = [], now }: { tab: Tab; on: { memory: boolean; schedule: boolean }; initial: { items: MemoryItem[]; next: string | null } | null; schedules: ProfileSchedule[] | null; done?: ProfileDoneItem[]; now: number }) {
   const tr = useT();
+  const locale = useLocale();
   const [tab, setTab] = useState<Tab>(first);
   const [items, setItems] = useState<MemoryItem[]>(initial?.items ?? []);
   const [next, setNext] = useState<string | null>(initial?.next ?? null);
@@ -121,7 +120,7 @@ export function TalkProfile({ tab: first, on, initial, schedules, done = [], now
     const last = groups.at(-1);
     if (last && last.label === label) last.items.push(item); else groups.push({ label, items: [item] });
   }
-  const section = tab === "done" ? DONE_SECTION : tr(tab === "scheduled" ? "profile.section.scheduled" : "profile.section.memory");
+  const section = tab === "done" ? tr("profile.section.done", { subject: locale === "ko" ? withIGa(TALK_PARTNER) : TALK_PARTNER }) : tr(tab === "scheduled" ? "profile.section.scheduled" : "profile.section.memory");
   const week = tr("profile.calendar.week").split(" ");
   const card = (item: MemoryItem) => <li key={item.path}>
     <Link href={`/plan/talk/profile/memory/${encodeURIComponent(item.path)}`} className={styles.card} data-memory-card={item.path}>

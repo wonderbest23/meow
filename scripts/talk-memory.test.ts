@@ -420,8 +420,9 @@ async function main() {
     // 쉬는 동안 머리줄 가운데에는 프로필 링크(로고 · 이름 알약)를 두지 않는다(2026-12-05 사장님). 뺌 하나: 일하는 동안만 뜨는 이름 알약(다시 잼 2026-12-06) — 그 한 곳에서만 프로필 주소를 쓴다
     assert.ok(!/data-talk-profile-link/.test(frame), "머리줄 가운데에는 늘 떠 있는 프로필 링크를 두지 않는다(2026-12-05 사장님)");
     assert.equal((frame.match(/TALK_PROFILE_HREF/g) ?? []).length, 2, "프로필 주소는 가져오기 + 일하는 동안의 알약 한 곳뿐");
+    // 바꾼 까닭: 2026-12-06 사장님 결정 — 진행 글이 대화 안 덩어리로 옮겨 알약이 뜨는 조건이 status → working 으로 바뀌었다(알약 한 곳 · 프로필 주소 두 번 검사는 그대로)
     // 프로필(3칸 — 한 일 · 예약 · 기억)이 켜진 계정(기억 또는 예약 스위치 — lib/talk/profile-server.ts, scripts/talk-profile-tabs.test.ts a)
-    assert.match(frame, /: status \? <div [^>]*><Link href=\{profile \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\}/, "상태가 있을 때만");
+    assert.match(frame, /: working \? <div [^>]*><Link href=\{profile \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\}/, "일하는 동안만");
     assert.match(read("app/plan/talk/TalkNav.tsx"), /\{profile && <Link href=\{TALK_PROFILE_HREF\}[^>]*data-talk-profile-link=""/, "프로필은 ☰ 메뉴 한 줄 — 프로필이 켜졌을 때만(실측 12-2 들어가는 길)");
     assert.match(read("app/plan/talk/page.tsx"), /TalkMemoryProvider on=\{Boolean\(talkMemoryServer\(\{ operator: gate\.operator \}\)\)\}/, "켜짐은 서버가 정한다(스위치 + 운영자)");
     for (const page of ["app/plan/talk/profile/page.tsx", "app/plan/talk/profile/memory/[path]/page.tsx"]) {

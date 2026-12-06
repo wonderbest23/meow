@@ -8,6 +8,7 @@ import { TalkSheet } from "../../../components/talk-sheet";
 import { PEOPLE_GROUPS, PERSON_NAME_MAX, addPerson, personHref, readPeople, searchPeople, type PeopleGroupId, type Person } from "../../../lib/people/store";
 import { talkAskHref } from "../../../lib/talk/asks";
 import { PeopleIdeasSlot } from "./PeopleIdeas";
+import { StaffMapSlot } from "./StaffMapEntry";
 import styles from "./people.module.css";
 
 export const PEOPLE_TITLE = "사람";
@@ -20,7 +21,10 @@ export const PEOPLE_TITLE = "사람";
  *   [직원 연결]은 대화 초안만 넣는다(직원 업무 이어받기는 따로 설계 중) — 표의 열쇠 ?ask=staff(lib/talk/asks.ts).
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
  */
-export default function People({ ideas = false }: { /** 직원 연결 아이디어 시안(스위치 PEOPLE_IDEAS_ENABLED · 기본 꺼짐 — lib/people/ideas.ts) */ ideas?: boolean }) {
+export default function People({ ideas = false, staff = false }: {
+  /** 직원 연결 아이디어 시안(스위치 PEOPLE_IDEAS_ENABLED · 기본 꺼짐 — lib/people/ideas.ts) */ ideas?: boolean;
+  /** 일 지도 입구(직원 연결 1단계 · 스위치 STAFF_MAP_ENABLED · 기본 꺼짐 — lib/staff-map) */ staff?: boolean;
+}) {
   const [people, setPeople] = useState<Person[]>([]);
   const [query, setQuery] = useState("");
   const [folded, setFolded] = useState<Record<PeopleGroupId, boolean>>({ staff: false, partner: false });
@@ -73,6 +77,7 @@ export default function People({ ideas = false }: { /** 직원 연결 아이디�
           <p className={styles.emptyText}>직원이 하던 업무를 대화에서 이어받을 수 있어요.</p>
           <Link href={talkAskHref("staff")} className={styles.emptyButton}>직원 연결</Link>
         </section>
+        <StaffMapSlot on={staff} />
         <PeopleIdeasSlot on={ideas} />
       </div>
     </div>

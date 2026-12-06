@@ -1,0 +1,38 @@
+{
+  "_": "우리 것 생김새 표(2026-12-06) — 참고 앱에 없는 우리 부품의 색 · 간격 · 글자 · 움직임 값. 참고 앱 실측 표(lib/measured/registry.json)와 섞지 않는다. 나중에 생김새를 우리 모양으로 바꿀 때 이 표만 고친다(부품 CSS 는 var(--…)만 쓴다 — lib/look/ours.ts). from: 실측 표에서 빌려 온 값의 id — 시험이 지금도 같은 값인지 본다(scripts/talk-thinking.test.ts 6).",
+  "thinking": {
+    "_": "대화 안 '생각하는 중' 덩어리(app/plan/talk/TalkThinking.tsx · thinking.module.css · 2026-12-06 사장님 결정 — 진행은 대화 안에, GPT 처럼)",
+    "vars": {
+      "--think-gap": "12px",
+      "--think-after": "6px",
+      "--think-max": "calc(100% - 30px)",
+      "--think-head-size": "13px",
+      "--think-head-line": "18px",
+      "--think-head-color": "#7A7A7A",
+      "--think-head-hit": "32px",
+      "--think-icon": "14px",
+      "--think-icon-gap": "4px",
+      "--think-list-top": "2px",
+      "--think-rail": "#EAEAEA",
+      "--think-rail-width": "2px",
+      "--think-rail-indent": "6px",
+      "--think-rail-pad": "10px",
+      "--think-line-size": "13px",
+      "--think-line-height": "18px",
+      "--think-line-gap": "4px",
+      "--think-line-color": "#9A9A9A",
+      "--think-wait-color": "#555555",
+      "--think-shine-base": "#9A9A9A",
+      "--think-shine-peak": "#1A1A1A",
+      "--think-shine-period": "1.6s",
+      "--think-turn": "0.2s"
+    },
+    "from": {
+      "--think-gap": "mv5/bubbleGroup.typingGap",
+      "--think-head-size": "talk/status.size",
+      "--think-line-size": "talk/status.size",
+      "--think-head-color": "talk/fail.color",
+      "--think-rail": "talk/input.background"
+    }
+  }
+}
