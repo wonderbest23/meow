@@ -51,6 +51,10 @@
 .lines > .mine + .mine > .me { border-top-right-radius: 6px; }
 .lines > .mine:has(+ .mine) > .me { border-bottom-right-radius: 6px; }
 .mine { display: grid; justify-items: end; min-width: 0; }
+/* 내 말풍선 위 작은 두 줄 — 출처(둘러보기 [시작] · lib/talk/from.ts): 첫 줄 어디서 고른 일 · 둘째 줄 일의 이름. 말풍선과 같은 오른쪽 끝, 글이 길면 한 줄로 줄인다 */
+.from { display: grid; justify-items: end; max-width: calc(100% - 30px); min-width: 0; margin: 0 4px 4px 0; color: var(--app-muted); font-size: 12px; line-height: 16px; text-align: right; }
+.from > span, .from > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.from > b { color: var(--app-text); font-size: 13px; font-weight: 600; }
 .me { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: var(--talk-me); box-shadow: none; color: var(--talk-me-text); font-size: 16px; line-height: 19px; white-space: pre-wrap; }
 .quote { display: block; max-width: 100%; margin: 0 0 4px; padding: 0 0 0 8px; border-left: 2px solid rgb(255 255 255 / .6); color: rgb(255 255 255 / .86); font-size: 13px; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .receipt { margin-top: 8px; margin-bottom: 0; color: #b2b2b2; font-size: 12px; line-height: 14px; text-align: right; }

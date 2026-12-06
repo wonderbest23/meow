@@ -56,11 +56,11 @@ export const referenceReady = (task: Pick<ReferenceTask, "tools">) => task.tools
 export const referenceTasksIn = (chip: ReferenceChip) => chip === "recommended" ? REFERENCE_TASKS.filter(referenceReady) : [...REFERENCE_TASKS.filter((task) => task.chip === chip)].sort((a, b) => Number(referenceReady(b)) - Number(referenceReady(a)));
 export const referenceStartHref = (task: ReferenceTask) => (referenceReady(task) ? `/plan/talk?task=${encodeURIComponent(REF + task.id)}` : null);
 export const welcomeStartHref = (id: string) => `/plan/talk?task=${encodeURIComponent(`${REF}welcome-${id}`)}`;
-/** 주소의 ref: 번호 → 보낼 문장. 없거나 아직 안 되는 일은 null */
-export function referenceSentence(taskId: string): string | null {
+/** 주소의 ref: 번호 → 보낼 문장 · 그 일의 이름(내 말풍선 위 작은 두 줄의 둘째 줄 — lib/talk/from.ts). 없거나 아직 안 되는 일은 null */
+export function referenceStart(taskId: string): { say: string; title: string } | null {
   if (!taskId.startsWith(REF)) return null;
   const id = taskId.slice(REF.length);
-  if (id.startsWith("welcome-")) return WELCOME_SUGGESTIONS.find((item) => `welcome-${item.id}` === id)?.say ?? null;
+  if (id.startsWith("welcome-")) { const item = WELCOME_SUGGESTIONS.find((each) => `welcome-${each.id}` === id); return item ? { say: item.say, title: item.label } : null; }
   const task = REFERENCE_TASKS.find((item) => item.id === id);
-  return task && referenceReady(task) ? task.say : null;
+  return task && referenceReady(task) ? { say: task.say, title: task.title } : null;
 }

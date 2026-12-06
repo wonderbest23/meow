@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 
 /*
  * 자율 채팅 — 보내기 · 열기 · 말풍선 다루기 규칙(실제 AI 0 · 작업 서버 0). 참고 앱 동등 재점검(2026-12-04, 저장소 밖 07 문서 4장)의 대화 화면 항목.
- *   a) 주소로 열기      ?task= · ?showcase= 는 입력창 초안(보내지 않는다) · ?run= 은 그 작업을 연다(알림 메일 [확인하기] 주소와 같은 모양) · 꺼낸 뒤 주소에서 지운다
+ *   a) 주소로 열기      ?task=(둘러보기 [시작])는 바로 보낼 말(2026-12-06 참고 앱 행동 표 — 보내는 쪽 규칙은 scripts/talk-explore-start.test.ts) · ?showcase= 는 입력창 초안(보내지 않는다) ·
+ *                       ?run= 은 그 작업을 연다(알림 메일 [확인하기] 주소와 같은 모양) · 꺼낸 뒤 주소에서 지운다
  *   b) 보내기 실패      연결이 끊겨 못 보낸 말은 말풍선이 남고 '전송 안 됨' + 입력창 위 띠, 연결되면 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9) ·
  *                       서버가 거절한 말은 말풍선을 거두고 쓴 말을 입력창에, 까닭은 띠에 · 끊긴 차례는 하루 횟수에서 뺀다 · 한도 문구에 다시 차는 시각
  *   c) 같은 말 번호     화면은 말마다 번호(clientMsgId)를 싣고, 저절로 다시 보낼 때도 같은 번호 · 서버는 같은 번호를 하루 횟수에 두 번 세지 않는다
@@ -33,15 +34,16 @@ async function main() {
   const { EXPLORE_TASKS } = await import("../lib/explore/tasks");
   const talk = read("app/plan/talk/Talk.tsx");
 
-  await rule("a) ?task= 는 입력창 초안 — 보내지 않고, 주소에서 지운다(새로 고침해도 다시 넣지 않는다)", () => {
+  await rule("a) ?task= 는 바로 보낼 말(초안 아님) — 주소에서 지운다(새로 고침해도 다시 보내지 않는다) · 다른 초안은 보내지 않는다", () => {
     const task = EXPLORE_TASKS.find((item) => item.status === "ready")!;
     const page = browser(`/plan/talk?planId=p1&task=${task.id}`);
     const first = takeTalkOpen(page.win);
-    assert.equal(first.draft, task.say, "그 일의 문장이 초안");
+    assert.equal(first.draft, null, "입력창 초안이 아니다");
+    assert.equal(first.start?.text, task.say, "그 일의 문장을 바로 보낸다");
     assert.equal(page.url(), "/plan/talk?planId=p1", "task 만 지운다");
     assert.deepEqual(takeTalkOpen(page.win), { draft: null, runId: null }, "두 번째는 없다");
     assert.match(talk, /const opened = takeTalkOpen\(window\);\s*if \(opened\.draft\) setDraft\(opened\.draft\);/, "화면은 초안을 입력창에 넣는다");
-    assert.ok(!/send\(opened|startSay/.test(talk), "열 때 저절로 보내지 않는다");
+    assert.ok(!/send\(opened|startSay/.test(talk), "초안은 열 때 저절로 보내지 않는다(바로 보내는 것은 opened.start 하나)");
   });
 
   await rule("a) ?showcase= — 사업 구경 [이 사업처럼 시작하기] 주소를 열면 사업 표의 문장이 초안(보내지 않는다) · 표에 없는 글은 지우기만", async () => {

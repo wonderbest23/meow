@@ -8,7 +8,8 @@ import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
 import { holdPartial, whenLine } from "../../../lib/talk/bubbles";
 import { talkBubbles, talkStreamText } from "../../../lib/talk/stream-events";
 import { TALK_LIMITS } from "../../../lib/talk/config";
-import { takeTalkOpen } from "../../../lib/talk/explore-start";
+import { takeTalkOpen, type TalkStart } from "../../../lib/talk/explore-start";
+import { TALK_FROM_LINE, type TalkFrom } from "../../../lib/talk/from";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "../../../lib/talk/protocol";
 import { REWIND_BODY, rewindTo } from "../../../lib/talk/rewind";
@@ -143,6 +144,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   /** 지금 서버로 가고 있는 말 · 연결이 끊겨 다시 보낼 말 */
   const flying = useRef<string | null>(null);
   const pending = useRef(new Set<string>());
+  /** 둘러보기 [시작]에서 온 바로 보낼 말 — 지난 대화를 확인한 뒤(ready) 한 번만 보낸다 */
+  const startOnce = useRef<TalkStart | null>(null);
   const thread = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const stick = useRef(true);
@@ -178,9 +181,10 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
    * 확인 전에는 지난 대화를 그리지 않는다(같은 기기를 쓰는 다른 계정의 대화가 잠깐이라도 보이지 않게). 없는 사업 · 남의 사업이면 그 기록을 지우고 새 대화로.
    */
   useEffect(() => {
-    // 둘러보기 [시작](?task=) · 사례(?showcase=) · 사람 · 보관함 탭(?ask=)은 입력창 초안, 알림 [확인하기](?run=)는 그 작업 — 다른 주소 바꾸기보다 먼저 꺼내고 주소에서 지운다(새로 고침 · 뒤로 가기로 다시 넣지 않게)
+    // 둘러보기 [시작](?task=)은 바로 보낼 말, 사례(?showcase=) · 사람 · 보관함 탭(?ask=)은 입력창 초안, 알림 [확인하기](?run=)는 그 작업 — 다른 주소 바꾸기보다 먼저 꺼내고 주소에서 지운다(새로 고침 · 뒤로 가기로 다시 넣지 않게)
     const opened = takeTalkOpen(window);
     if (opened.draft) setDraft(opened.draft);
+    if (opened.start) startOnce.current = opened.start;
     if (opened.runId) setOpenRun(opened.runId);
     const fresh = params.get("new") === "1";
     const wanted = params.get("planId") ?? (fresh ? null : lastPlan());
@@ -331,10 +335,11 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   /** 끊겨서 못 보낸 말 가운데 아직 줄에 없는 것 — 새 말보다 먼저 줄 세운다(말한 차례대로 가게) */
   const backlog = useCallback(() => all.current.filter((message) => message.sendError && pending.current.has(message.id) && !queue.current.includes(message.id) && message.id !== flying.current).map((message) => message.id), []);
 
-  const send = useCallback((text: string, replyTo?: TalkReply | null, files: PickedAttachment[] = []): string | null => {
+  /** from: 손님 말의 출처(둘러보기 [시작] — 말풍선 위 작은 두 줄, lib/talk/from.ts) */
+  const send = useCallback((text: string, replyTo?: TalkReply | null, files: PickedAttachment[] = [], from?: TalkFrom): string | null => {
     const said = text.replace(/\s+$/g, "").trim().slice(0, TALK_LIMITS.message);
     if (!said && !files.length) return null;
-    const message: TalkMessage = { id: uid(), role: "user", text: said, at: Date.now(), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files: fileMetaOf(files) } : {}) };
+    const message: TalkMessage = { id: uid(), role: "user", text: said, at: Date.now(), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files: fileMetaOf(files) } : {}), ...(from ? { from } : {}) };
     if (files.length) attached.current.set(message.id, files);
     update((current) => [...current, message]);
     queue.current.push(...backlog(), message.id); setWaiting([...queue.current]);
@@ -344,6 +349,13 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   }, [backlog, pump, update]);
   // 보관함 '미니앱' 줄 → 저절로 보내기 · 보관함 '대화에서 보기' → 그 카드까지(실측 12-8 · R-FILE-1 — use-talk-extras.ts)
   useTalkSendOnce(ready, send);
+  // 둘러보기 [시작] — 묻지 않고 바로 손님 말로 보낸다(말풍선 위에 출처 두 줄 · scripts/talk-explore-start.test.ts)
+  useEffect(() => {
+    if (!ready || !startOnce.current) return;
+    const start = startOnce.current;
+    startOnce.current = null;
+    send(start.text, null, [], start.from);
+  }, [ready, send]);
   useTalkFind(ready, messages);
 
   /* 음성 대화(TalkVoiceCall) — 확정된 손님 말은 위 보내기 길 그대로(말풍선 · 하루 횟수 · 동의가 채팅과 같다). 답 말풍선이 자라는 만큼 글 조각을 돌려준다 */
@@ -592,6 +604,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
               return [when.has(message.id) ? <p key={`${message.id}-when`} className={styles.when} data-talk-when>{when.get(message.id)}</p> : null,
               top ? <TalkThinkingBlock key={`${message.id}-thinking`} view={top} toolUsed={streaming === message.id && toolUsed} /> : null, message.role === "user"
               ? <div key={message.id} className={styles.mine} data-side="me">
+                  {message.from && <p className={styles.from} data-talk-from=""><span>{TALK_FROM_LINE[message.from.kind]}</span><b>{message.from.title}</b></p>}
                   <p className={styles.me} data-talk-message="user" data-talk-bubble="" data-queued={waiting.includes(message.id) ? "" : undefined} data-unsent={message.sendError ? "" : undefined} {...press({ id: message.id, text: message.text, role: "user", part: 0, rewind: message.sendError ? undefined : rewindAsk(message.id) })}>
                     {message.replyTo && <span className={styles.quote} data-talk-reply-quote>{message.replyTo.text}</span>}
                     {message.text}
