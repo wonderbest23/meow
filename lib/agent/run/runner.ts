@@ -19,6 +19,7 @@ import { defaultAnswerMessage, requestCardEnabled } from "./request-card";
 import { loginSaveAllowed } from "./site-policy";
 import { blockedLine, detectSiteBlock } from "./site-block";
 import { FAIL_KINDS, failLine, hostLookupKind, resolvedKind, type FailKind } from "./fail-kinds";
+import { groundNumbers, NumberBook, UNCHECKED_NOTE, valuesGrounded } from "./number-guard";
 import { routeFor } from "../site-routes";
 import type { AgentAction, AgentTask, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunActivity, RunState, ScreenElement, ScreenRead, SealedAccess, SealedRefView } from "./types";
 
@@ -158,6 +159,8 @@ export class AgentRun {
   private blocked = 0;
   private lastSignature = "";
   private repeats = 0;
+  /** 이 일에서 엔진이 읽은 화면 글의 숫자 열쇠 — 글은 남기지 않고 메모리에만(맺음 글 대조 · number-guard.ts) */
+  private readonly numbers = new NumberBook();
   private humanTouched = false;
   /** 금고의 로그인을 넣은 화면 주소 — 그 화면에서만 에이전트가 로그인 버튼을 누른다 */
   private pouredLoginUrl: string | null = null;
@@ -208,6 +211,8 @@ export class AgentRun {
     this.sites = [...new Set([...(opts.allow ?? []), ...(opts.task?.sites ?? []), this.task.start ? siteName(this.task.start) : "", this.hint?.site ? siteName(this.hint.site.url) : ""].map((item) => item.trim().toLowerCase()).filter(Boolean))];
     this.book = new RequestBook(this.now);
     this.payment = opts.payment ? new PaymentGuard(goal) : null;
+    // 손님이 부탁에 적은 숫자(날짜 · 개수 · 금액)는 손님 말이라 확인된 수로 본다
+    this.numbers.add(goal);
     this.data = { id: opts.id, recipeId: this.hint?.id ?? "", title: this.title, goal, ...(opts.where ? { where: opts.where } : {}), status: "running", activity: null, request: null, requests: [], steps: [], handoff: null, result: null, ended: null, startedAt: this.now(), endedAt: null };
   }
 
@@ -592,6 +597,9 @@ export class AgentRun {
     const hidden = this.identity.poured && step ? new Set(step.fields.map((field) => findIdentityElement(read.elements, field.label, "field")).filter(Boolean)) : null;
     const elements = keys || hidden ? read.elements.map((el) => keys?.has(elementKey(el)) || hidden?.has(el) ? { ...el, value: "" } : el) : read.elements;
     const observation: Observation = { url, title, text: read.text, elements, focused: read.focused };
+    // 읽은 화면의 숫자 열쇠를 모은다(가린 칸 값은 이미 비었다) — 맺음 글 · 결과의 숫자는 이 일에서 읽은 화면에 있던 수만 나간다
+    this.numbers.add(title); this.numbers.add(read.text);
+    for (const el of elements) { this.numbers.add(el.label); this.numbers.add(el.value); }
     // 금고 값을 가려지지 않는 칸에 넣은 화면이면 그림을 주지 않는다
     if (brain.wantsScreenshot && !this.tainted && !this.identity.poured) observation.screenshot = await driver.screenshot();
     return observation;
@@ -660,7 +668,15 @@ export class AgentRun {
           }
           // 결제 뒤 확인 번호를 봤으면 결과에 싣는다(두뇌가 다른 결과를 적었으면 그대로)
           const paid = !action.result && this.payment?.confirmation ? { label: "확인 번호", value: this.payment.confirmation } : action.result;
-          this.data.result = { summary, label: paid?.label, value: paid?.value, ...(action.compare ? { compare: action.compare } : {}) };
+          // 맺음 글 · 결과의 숫자 대조(판정은 코드 — number-guard.ts): 이 일에서 읽은 화면에 없는 숫자가 든 줄은 빼고 한 마디, 기록에는 뺀 줄 수만
+          const checked = groundNumbers(summary, this.numbers);
+          const receiptOk = !paid?.value || !groundNumbers(paid.value, this.numbers, { note: false }).dropped;
+          // 결과 표도 같은 규칙 — 칸 하나라도 확인 못 한 숫자면 표를 싣지 않는다(지은 값이 든 표는 반쯤 맞아도 나가지 않게)
+          const compareOk = !action.compare || valuesGrounded(action.compare, this.numbers);
+          const unchecked = checked.dropped + (receiptOk ? 0 : 1) + (compareOk ? 0 : 1);
+          // 번호 · 표만 뺐으면(요약은 그대로) 요약 끝에 한 마디
+          const told = (receiptOk && compareOk) || checked.dropped ? checked.text : `${checked.text} ${UNCHECKED_NOTE}`;
+          this.data.result = { summary: told, label: receiptOk ? paid?.label : undefined, value: receiptOk ? paid?.value : undefined, ...(action.compare && compareOk ? { compare: action.compare } : {}), ...(unchecked ? { unchecked } : {}) };
           await this.finish("done", null); break;
         }
         if (action.kind === "fail") { await this.finish("failed", action.reason); break; }

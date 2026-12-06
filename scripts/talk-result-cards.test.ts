@@ -48,7 +48,8 @@ async function main() {
   await rule("1) 결과 차례에 손님에게 가는 어떤 값에도 방문 주소가 없다 — 도구는 show_table 하나 · 작업 서버가 주소를 적지 않는다 · 상태 응답에 pages 없음", async () => {
     assert.deepEqual((RESULT_CARD_TOOLS as TalkTool[]).map((item) => item.name), ["show_table"], "결과 차례 도구는 표 하나(show_page 없음)");
     assert.ok(done.work, "끝난 일의 결과 차례에는 표 자료(결과 글)가 있다");
-    assert.deepEqual(Object.keys(done.work!).sort(), ["facts", "table"], "카드 자료에 방문한 쪽이 없다");
+    // known — 맺음 글 숫자 대조에만 쓰는 글(손님 부탁 · 비교 카드 · 제한 줄, scripts/work-number-guard.test.ts). 아래 주소 검사가 그 글도 함께 본다
+    assert.deepEqual(Object.keys(done.work!).sort(), ["facts", "known", "table"], "카드 자료에 방문한 쪽이 없다");
     // 작업 서버가 (옛 판처럼) pages 를 보내도 AI 자료 · 손님에게 가는 한 줄에 주소가 실리지 않는다
     assertNoSecrets([done.state, done.say, done.work], ["https://", "http://", "shop.example", "show_page", "방문한 쪽"], "결과 차례의 AI 자료 · 한 줄 · 카드 자료");
     assert.ok(!readyTools(RESULT_CARD_TOOLS, context(done.work).ctx).some((item) => item.name !== "show_table"));

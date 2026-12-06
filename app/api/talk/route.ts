@@ -28,7 +28,7 @@ import { attachmentBlocks, attachmentUploads, fileMetaOf, filesLine, TALK_BODY_B
 import { runningWorkState } from "../../../lib/talk/stop";
 import { CHANGE_WORK_STATE, supersededReport } from "../../../lib/talk/change-work";
 import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
-import { RESULT_CARD_TOOLS, resultSaid } from "../../../lib/talk/result-cards";
+import { groundedSaid, RESULT_CARD_TOOLS, resultSaid } from "../../../lib/talk/result-cards";
 import { reportFollowUp, talkDeviceBrowser } from "../../../lib/talk/continue";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
@@ -246,7 +246,7 @@ export async function POST(request: Request) {
         // 사실 질문은 웹 검색 먼저(웹 검색이 붙은 차례에만 — lib/talk/web-sources.ts): AI 에게 가는 start_work 설명에 한 문장 + 인용 출처를 답 끝 '출처' 줄로(깨끗한 주소만). 검색이 없으면 모델 · 답 그대로
         const search = webSearchTurn({ serverTools: webSearch, voice: turn.channel === "voice" });
         const turnModel = search.wrap(talkModelCall(config, context, abort.signal));
-        const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(search.ensure ? { ensure: search.ensure } : {}), ...(report?.work && !otherWay ? { ensure: resultSaid(report.work) } : {}), ...(attachments ? { attachments } : {}) },
+        const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(search.ensure ? { ensure: search.ensure } : {}), ...(report?.work && !otherWay ? { ensure: resultSaid(report.work) } : {}), ...(report?.work && !otherWay ? { guard: groundedSaid(report.work) } : {}), ...(attachments ? { attachments } : {}) },
           { model: searchMeter && webSearch.length ? meteredWebSearchModel(turnModel, searchMeter) : turnModel, system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }) + talkWebSearchRuleFor(webSearch), tools: report && !otherWay ? RESULT_CARD_TOOLS : turnTools, context, maxSteps: report && !otherWay ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";

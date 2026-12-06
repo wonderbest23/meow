@@ -1,4 +1,5 @@
 import { STATUS_WORDS } from "../agent/status-words";
+import { groundNumbers, numberBookOf } from "../agent/run/number-guard";
 import { cardBeforeWords, compareCard } from "./compare";
 import type { TalkCard } from "./protocol";
 import type { TalkTool } from "./tools";
@@ -14,8 +15,11 @@ import type { TalkTool } from "./tools";
  * 내려앉기: 표가 나가지 않았고(안 부름 · 거절 · 입력 못 읽음) 결과 글의 숫자가 AI 말에 없으면 작업 서버 결과 글을 덧붙인다(resultSaid — 엔진의 ensure). 값이 손님에게 반드시 간다.
  * 규칙 시험: scripts/talk-result-cards.test.ts
  */
-/** 결과 차례의 카드 자료 — facts: 표 값을 견줄 결과 글 · table: 작업 서버가 이미 비교 카드를 줬다 */
-export type WorkResult = { facts: string; table: boolean };
+/**
+ * 결과 차례의 카드 자료 — facts: 표 값을 견줄 결과 글 · table: 작업 서버가 이미 비교 카드를 줬다
+ * known: 맺음 글의 숫자 대조에만 함께 쓰는 글(손님 부탁 · 이미 보인 비교 카드 · 제한 줄) — 표 카드 · 내려앉기는 facts 에서만
+ */
+export type WorkResult = { facts: string; table: boolean; known?: string };
 
 const flat = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
@@ -67,6 +71,17 @@ export function resultSaid(work: WorkResult): (said: string, cards: number) => s
     const told = new Set(numbers(said));
     return numbers(work.facts).some((value) => !told.has(value)) ? flat(work.facts, 600) : "";
   };
+}
+
+/**
+ * 맺음 글의 숫자 대조 — 결과 차례 AI 의 말에서 결과 글에 없는 숫자가 든 줄을 뺀다(lib/agent/run/number-guard.ts · 판정은 코드).
+ * 결과 글은 작업 서버가 이미 화면 글과 대조한 글이다(runner.ts) — 그래서 맺음 글의 숫자도 화면에 있던 수만 남는다. 뺀 값은 내려앉기(resultSaid)가 결과 글로 다시 싣는다.
+ * work.known(손님 부탁 · 이미 보인 비교 카드 · 제한 줄)의 숫자도 확인된 수다 — 작업 서버가 대조해 보낸 자료이거나 손님 말이다.
+ * 엔진은 이 차례의 AI 글을 흘려보내지 않고 모았다가 이것을 거친 뒤 낸다(lib/talk/engine.ts guard)
+ */
+export function groundedSaid(work: WorkResult): (said: string) => string {
+  const book = numberBookOf(work.facts, work.known);
+  return (said) => groundNumbers(said, book, { note: false }).text;
 }
 
 /** 결과 차례 AI 에게 주는 자료 · 규칙 — 번호 붙은 결과 줄(표는 이 번호로만 고른다). 주소는 주지 않는다 */

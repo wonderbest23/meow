@@ -70,6 +70,8 @@ export const RULES: readonly string[] = [
   "Saved logins: if the turn lists a saved login for this site, use use_saved_login. You never see the stored value.",
 ];
 
+/** 결과 숫자 규칙 — 엔진이 맺음 글의 숫자를 읽은 화면과 견준다(number-guard.ts). 셈한 수는 (계산) 표시로만 지난다 */
+export const NUMBER_RULE = "In finish.summary copy every number exactly as a page showed it, one fact per short sentence. Never add a number no page showed: the service checks each number against the pages it read and removes any sentence whose number is not there. If you worked a number out yourself (a sum or a difference), write (계산) right after it.";
 const LOCAL_HOST = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
 
 /**
@@ -137,6 +139,7 @@ export function buildSystemPrompt(input: { goal: string; recipe?: AgentRecipe; v
     `The task's own sites: ${sites.join(", ") || (start ? "(the start address)" : "(none yet - the customer's details go into no site)")}.`,
     "Find the way yourself: read the screen, decide the next step, and stop when the goal is met. Reading and looking around is free; anything hard to undo goes to the customer first (see the rules).",
     "It is finished when you have what the customer asked for. Put the answer itself in finish.summary (the facts you found, not a description of what you did).",
+    NUMBER_RULE,
   ];
   // 잘 아는 사이트 메모 — 있을 때만 덧붙는다
   const memo = recipe

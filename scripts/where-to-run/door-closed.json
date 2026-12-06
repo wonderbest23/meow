@@ -814,7 +814,8 @@
         "say": "129,000원이에요",
         "work": {
           "facts": "129,000원이에요",
-          "table": false
+          "table": false,
+          "known": "청소기 최저가"
         }
       }
     },

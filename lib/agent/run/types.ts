@@ -194,7 +194,7 @@ export type RunState = {
   /** 사람이 필요한 순간 — needs_human 일 때만. request 에서 만들어진다(요청 장부를 모르는 예전 화면이 읽는다) */
   handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean; /** 손님이 방금 같은 까닭으로 마쳤다고 했는데 아직 끝나지 않아 다시 넘겼다 */ retry?: boolean; /** 화면에서 할 일이 없다 — 손님은 휴대폰의 이 앱에서 승인만 하고 [인증했어요]를 누른다(화면을 펼치지 않는다) */ approve?: { app: string } } | null;
   /** 끝났을 때 — 한 일 요약과 결과(접수 번호 등) */
-  result: { summary: string; label?: string; value?: string; compare?: unknown } | null;
+  result: { summary: string; label?: string; value?: string; compare?: unknown; /** 숫자 대조(number-guard.ts)로 뺀 줄 수 — 화면 글은 남기지 않고 이 수만(작업 서버 기록 · 로그) */ unchecked?: number } | null;
   /** 실패 · 중지 까닭(쉬운 말) */
   ended: string | null;
   /** 사이트가 서버 브라우저를 막아서 끝났을 때만 — 대화가 이것을 보고 다음 길(lib/agent/site-routes.ts)로 넘어간다. 글 · 화면 내용은 없다 */

@@ -25,7 +25,7 @@ const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_AC
  */
 export type TalkModel = (request: { system: string; tools: ToolDefinition[]; messages: TurnMessage[]; onText(chunk: string): void; /** Anthropic 서버 도구(웹 검색 — lib/talk/web-search-server.ts) */ serverTools?: Array<Record<string, unknown>>; onServerTool?(name: string): void }) => Promise<ToolTurnResult>;
 /** fallback: AI 가 아무 말도 하지 않고 끝났을 때 대화에 나갈 한 줄(결과 차례 — lib/talk/report.ts). 말했으면 붙이지 않는다 */
-export type TalkTurnInput = { message: string; history: TalkHistoryTurn[]; state: string; fallback?: string; /** 차례 끝에 한 번 — 나간 글 · 낸 카드 수를 보고 덧붙일 줄을 돌려준다(없으면 빈 글) */ ensure?: (said: string, cards: number) => string; /** 이번 말에 붙인 사진 · 파일 블록(lib/talk/attach.ts attachmentBlocks) — 손님 말 앞에 놓인다 */ attachments?: TurnBlock[] };
+export type TalkTurnInput = { message: string; history: TalkHistoryTurn[]; state: string; fallback?: string; /** 차례 끝에 한 번 — 나간 글 · 낸 카드 수를 보고 덧붙일 줄을 돌려준다(없으면 빈 글) */ ensure?: (said: string, cards: number) => string; /** 이번 말에 붙인 사진 · 파일 블록(lib/talk/attach.ts attachmentBlocks) — 손님 말 앞에 놓인다 */ attachments?: TurnBlock[]; /** AI 글을 흘려보내지 않고 걸음마다 모았다가 이것을 거친 글만 한 번에 낸다(결과 차례의 숫자 대조 — lib/talk/result-cards.ts groundedSaid). 거른 글이 비면 아무것도 내지 않는다 */ guard?: (text: string) => string };
 export type TalkTurnDeps = { model: TalkModel; system: string; tools: readonly TalkTool[]; context: TalkToolContext; maxSteps: number; /** AI 호출 다시 시도(TALK_MODEL_RETRY — 기본 꺼짐) */ retry?: boolean; /** Anthropic 서버 도구(TALK_WEB_SEARCH_ENABLED — 기본 꺼짐) */ serverTools?: Array<Record<string, unknown>> };
 export type TalkTurnResult = { reason: TalkEndReason; steps: number; toolCalls: string[] };
 
@@ -81,9 +81,11 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     seg = step;
     const spokeBefore: boolean = spoke;
     // 걸음이 바뀌면 문단도 바뀐다 — 도구를 부르기 전의 말과 그 뒤의 말이 한 줄로 붙지 않게, 이 걸음의 첫 글 앞에 빈 줄 하나
-    let gap = spoke, typed = false, wrote = false;
+    let gap = spoke, typed = false, wrote = false, held = "";
     const call = () => deps.model({ system: deps.system, tools: definitions, messages, onText: (chunk) => {
       if (!chunk) return;
+      // 거르는 차례 — 한 조각도 먼저 내보내지 않는다(거르기 전 숫자가 화면에 잠깐이라도 비치지 않게)
+      if (input.guard) { held += chunk; return; }
       const text = gap ? `\n\n${chunk.replace(/^\s+/, "")}` : chunk;
       if (gap && !chunk.trim()) return;
       // AI 글 첫 조각 바로 앞 — 입력 중(thinking + typing), 걸음마다 한 번
@@ -95,9 +97,19 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 다시 시도(스위치) — 다시 해 볼 만한 실패만, 걸음마다 한 번. 그 걸음에 나간 글은 먼저 거둔다(도구는 실패한 걸음에서 실행되지 않았다)
     if (!answer.ok && deps.retry && TALK_RETRYABLE.has(answer.failure ?? "")) {
       if (wrote) emit({ type: "retract", seg: step });
-      spoke = spokeBefore; gap = spokeBefore; typed = false; wrote = false;
+      spoke = spokeBefore; gap = spokeBefore; typed = false; wrote = false; held = "";
       emit({ type: "activity", state: "retrying", label: TALK_RETRYING });
       answer = await call();
+    }
+    // 거르는 차례 — 모은 글을 거른 뒤 한 번에(실패한 부름의 글은 버린다)
+    if (input.guard) {
+      const kept = answer.ok ? input.guard(held).trim() : "";
+      held = "";
+      if (kept) {
+        emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true });
+        emit({ type: "text", text: `${gap ? "\n\n" : ""}${kept}`, seg: step });
+        gap = false; spoke = true; wrote = true;
+      }
     }
     if (!answer.ok) {
       // 거절 · 잘림 · 호출 실패 — 그 걸음의 도구는 실행하지 않는다
