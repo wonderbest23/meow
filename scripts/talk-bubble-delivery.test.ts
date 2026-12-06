@@ -127,6 +127,15 @@ async function main() {
       assert.match(piece, /[.!?。…]$/, "문장 끝에서 자른다");
     }
     assert.equal(pieces.join(" "), long, "자르기만 하고 글자는 그대로");
+    // 규칙: 어떤 말풍선도 목록 번호만 남기고 끝나지 않는다("3." 뒤 내용이 다음 말풍선으로 넘어가는 버그 — 2026-12-06 사장님 캡처). 항목 길이를 바꿔 가며 상한 근처를 훑는다
+    for (let size = 20; size <= 140; size += 7) for (const mark of [".", ")"]) {
+      const body = "가".repeat(size) + "예요.";
+      const listed = "먼저 말씀드려요.\n\n" + [1, 2, 3, 4, 5, 6].map((n) => `${n}${mark} 이름 ${n}\n- 설명: ${body}\n- 까닭: ${body}`).join("\n\n");
+      for (const piece of aiBubbles(listed)) {
+        assert.ok(!/(?:^|\n)[ \t]*\d{1,2}[.)][ \t]*$/.test(piece), `번호만 남은 말풍선 끝(${size}${mark}): …${piece.slice(-30)}`);
+        assert.ok(!/^[ \t]*\d{1,2}[.)][ \t]*$/.test(piece), "번호뿐인 말풍선");
+      }
+    }
     for (const text of [...SAMPLES, long, `${long}\n\n1. 목록\n2. 둘`]) assert.deepEqual(aiBubbles(text), S.splitByParts(text, S.bubbleParts(text)), "aiBubbles(알림 말풍선 수) = 서버 parts 로 자른 화면 말풍선");
     assert.equal(S.TALK_BUBBLE_MAX, max, "자르는 상한은 실측 표 값");
     assert.ok(!new RegExp(`\\b${max}\\b`).test(read("lib/talk/bubbles.ts").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")), "lib/talk/bubbles.ts 에 상한 숫자를 직접 적지 않는다(실측 표 사본 JSON 에서 읽는다)");

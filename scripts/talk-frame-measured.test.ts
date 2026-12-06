@@ -257,7 +257,7 @@ async function main() {
     assert.equal(hex(firstCard.background), hex(M.choice.background)); assert.equal(firstCard["border-radius"], px(M.choice.radius)); assert.equal(firstCard.padding, px(M.choice.pad)); assert.equal(firstCard["max-width"], px(M.choice.width));
     assert.match(pick, /<input type="range" min=\{0\} max=\{LAST\} step=\{1\} value=\{index\} disabled=\{done \|\| busy\}/, "막대 하나 — 고른 뒤에는 더 못 민다");
     assert.match(first, /const LAST = AUTONOMY_LEVELS\.length - 1;/, "보기는 내 설정과 같은 세 단계");
-    assert.match(first, /const START = autonomyIndex\("ask_irreversible"\);/, "처음 자리는 가운데(기본 단계)");
+    assert.match(first, /const START = autonomyIndex\("max_auto"\);/, "처음 자리는 오른쪽 끝(최대한 알아서)");
     assert.match(pick, /fetch\("\/api\/prefs\/autonomy", \{ method: "PUT"/, "고르면 내 설정과 같은 곳에 저장");
     assert.match(pick, /\{level\.label\}<\/b>\s*<p className=\{styles\.line\}>\{level\.line\}<\/p>/, "밀면 위의 이름 · 한 줄이 그 단계로 바뀐다");
     assert.match(choiceTsx, /disabled=\{Boolean\(picked\)\}/, "고른 뒤에는 더 못 누른다");
