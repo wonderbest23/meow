@@ -60,7 +60,7 @@ async function main() {
   await rule("3) 엔진 — 없는 주소는 '없는 주소'로 두뇌와 손님에게, 그 주소로는 가지 않는다", async () => {
     const web = new FakeWeb({ [SHOP]: { text: "가게" } });
     const seen: BrainInput[] = [];
-    const nowhere: AgentAction = { kind: "navigate", url: "https://xn--12345-no-such.example/" };
+    const nowhere: AgentAction = { kind: "navigate", url: "https://www.no-such-site-12345.example/" };
     const run = new AgentRun({ id: "run-f", task: { goal: "첫 화면 제목 알려 줘" }, vault: FULL_VAULT, brain: steps([nowhere, nowhere, nowhere, { kind: "done", summary: "끝" }], seen), driver: web, stepDelayMs: 0, sleep: async () => {}, resolveHost: async (host: string) => { if (host.includes("no-such")) throw dnsError("ENOTFOUND"); return ["93.184.216.34"]; } });
     const state = await run.start();
     assert.equal(web.agent("goto").length, 0, "없는 주소로는 가지 않았다");
