@@ -5,6 +5,7 @@ import Link from "next/link";
 import { whenLine } from "../../../../lib/talk/bubbles";
 import { CALL_ROOM_TEXT, callRooms, readCallRoomQuery, type CallRoom } from "../../../../lib/talk/call-rooms";
 import { readTalk } from "../../../../lib/talk/storage";
+import { useT } from "../../../../lib/i18n/client";
 import { TalkFrame } from "../TalkFrame";
 import { TALK_PARTNER } from "../talk-partner";
 import talk from "../talk.module.css";
@@ -21,10 +22,11 @@ export default function CallRoomScreen() {
     const key = readCallRoomQuery(window.location.search);
     setRoom(key ? callRooms([{ planId: key.planId, messages: readTalk(key.planId) }]).find((one) => one.id === key.id) ?? null : null);
   }, []);
+  const tr = useT();
   const now = Date.now();
-  if (room === undefined) return <TalkFrame title="통화" state="loading" variant="room" />;
-  if (!room) return <TalkFrame title="통화" state="thread" variant="room" heading={{ title: "통화", sub: CALL_ROOM_TEXT.sub(TALK_PARTNER) }}>
-    <div className={styles.room} data-call-room="missing"><p className={talk.when}>이 기기에서 이 통화를 찾지 못했어요.</p><Link href="/plan/talk" className={styles.back}>대화로 가기</Link></div>
+  if (room === undefined) return <TalkFrame title={tr("call.title")} state="loading" variant="room" />;
+  if (!room) return <TalkFrame title={tr("call.title")} state="thread" variant="room" heading={{ title: tr("call.title"), sub: CALL_ROOM_TEXT.sub(TALK_PARTNER) }}>
+    <div className={styles.room} data-call-room="missing"><p className={talk.when}>{tr("call.missing")}</p><Link href="/plan/talk" className={styles.back}>{tr("call.back")}</Link></div>
   </TalkFrame>;
   return <TalkFrame title={room.title} state="thread" variant="room" planId={room.planId} heading={{ title: room.title, sub: CALL_ROOM_TEXT.head(TALK_PARTNER, room) }}>
     <div className={styles.room} data-call-room={room.id}>

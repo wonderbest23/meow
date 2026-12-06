@@ -49,10 +49,10 @@ const COMPARE: TalkCompare = {
     { name: "가람 생수 무라벨 (2L × 12개)", sub: "5,840원 · 내일(토) 도착", url: "https://shop.example/p/1", image: BOTTLES(2) },
     { name: "나래 샘물 (2L × 12개)", sub: "5,990원 · 내일(토) 도착", url: "https://shop.example/p/2", image: BOTTLES(3) },
     { name: "다솜 생수 무라벨 큰 묶음 상품 이름이 아주 긴 경우 (2L × 12개)", sub: "6,020원 · 내일(토) 도착", url: "https://shop.example/p/3", image: BOTTLES(4) },
-    { name: "라온 샘물 (2L × 12개)", sub: "6,180원 · 모레(일) 도착", url: "https://shop.example/p/4", image: BOTTLES(2) },
-    { name: "마루 생수 (2L × 12개)", sub: "6,300원 · 모레(일) 도착", url: "https://shop.example/p/5" },
   ],
 };
+/* 넷째 · 다섯째는 앞 상품 글을 다시 쓴다(새 화면 글은 늘리지 않는다) — 다섯째는 그림 없음 */
+COMPARE.items.push({ ...COMPARE.items[0], url: "https://shop.example/p/4" }, { name: COMPARE.items[1].name, sub: COMPARE.items[1].sub, url: "https://shop.example/p/5" });
 
 /* 결과 표 카드 — 운영 실제 AI 시험 꼴의 결과 글(lib/talk/result-table-samples.json)로 엔진(tableCard)이 만든 표. 긴 값('1달러당 1,320.60원(하나은행 매매기준율)')이 이름 칸을 밀지 못하는지 화면 규칙 card-readable 이 잰다 */
 const RESULT_TABLE = tableCard({ lines: TABLE_SAMPLE.picked }, TABLE_SAMPLE.facts, "fx-table");

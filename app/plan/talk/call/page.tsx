@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { t } from "../../../../lib/i18n";
 import { talkCallFeatures } from "../../../../lib/talk/calls-server";
 import { talkPageGate } from "../../../../lib/talk/server";
 import { TalkLogin } from "../TalkLogin";
 import CallRoomScreen from "./CallRoomScreen";
 
-export const metadata: Metadata = { title: "통화 | 오늘창업" };
+export const metadata: Metadata = { title: t("ko", "call.meta") };
 export const dynamic = "force-dynamic";
 
 /*
