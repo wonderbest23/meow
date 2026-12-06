@@ -2,6 +2,7 @@ import { deviceBrowserEnabled } from "../agent/device/protocol";
 import { siteName } from "../agent/run/net-guard";
 import type { RunState } from "../agent/run/types";
 import { routeOrDefault } from "../agent/site-routes";
+import { whereToRun } from "../agent/where";
 import type { TalkCard } from "./protocol";
 import { ANOTHER_WAY_MARK, blockedNext, workReport, type WorkReportRun } from "./report";
 
@@ -66,7 +67,12 @@ export async function reportFollowUp(run: WorkReportRun & Partial<Pick<RunState,
   if (run.status !== "failed" || !run.blocked) return plain();
   const blocked = { ...run, blocked: run.blocked };
   const { route, next } = blockedNext(blocked, { deviceBrowser: context.deviceBrowser });
-  if (next !== "device_browser" || !context.startDevice) return plain();
+  /*
+   * 어디서 이어 갈지 — 표 하나(lib/agent/where.ts). 기기 길이 열려 있을 때(앱 안 + 기기 문)만 묻는다: 서버에서 막힌 일 · 지금 보고 있는 대화 ·
+   * 그 사이트 줄의 다음 길이 휴대폰 안 브라우저인가(사이트 표의 휴대폰 칸 · 이미 기기에서 막혔으면 아님). 서버 로그인은 막힌 사이트에서 답을 바꾸지 않는다(표의 server-blocked 줄이 먼저)
+   */
+  const pick = context.deviceBrowser ? whereToRun({ inApp: true, door: true, job: "now", serverLogin: false, serverBlocked: true, siteDevice: next === "device_browser" }) : null;
+  if (pick?.where !== "device" || !context.startDevice) return plain();
   const goal = flat(run.goal) || flat(run.title) || "맡긴 일";
   const startUrl = /^https:\/\//.test(route.web) && siteName(route.web) === siteName(`https://${run.blocked.site}/`) ? route.web : `https://${run.blocked.site}/`;
   const started = await context.startDevice({ goal: carriedGoal(goal, run.blocked.site, run.steps ?? [], "device"), startUrl, where: "device", ...(context.planId ? { planId: context.planId } : {}) }).catch(() => ({ ok: false as const }));
