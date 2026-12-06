@@ -77,7 +77,11 @@ async function main() {
     const talk = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
     assert.ok(/res\.headers\.get\(TALK_FINISH_HEADER\) === "1"/.test(talk), "화면은 머리글을 본다");
     assert.ok(/recoverTalkAnswer\(/.test(talk), "흐름이 끊기면 서버 기록에서 끝난 답을 받는다");
-    assert.ok(/last\.failed \|\| last\.cut \? \[CONTINUE\]/.test(talk), "칩은 서버 쪽 끊김(failed · cut)에만 — 앱 쪽 끊김은 채워진 답이라 칩이 없다");
+    // 칩은 실패 표가 고른다(lib/talk/fail-table.ts) — 서버 쪽 끊김(failed · cut)에만, 채워진 답에는 없다
+    assert.ok(/talkFailChips\(last, CONTINUE\)/.test(talk), "답 아래 칩은 실패 표가 고른다");
+    const { talkFailChips } = await import("../lib/talk/fail-table");
+    assert.deepEqual(talkFailChips({ text: "조금 쓰다가", cut: true }, "이어서 해 줘"), ["이어서 해 줘"], "칩은 서버 쪽 끊김(failed · cut)에만");
+    assert.equal(talkFailChips({ text: "서버 기록에서 채운 끝난 답이에요." }, "이어서 해 줘"), null, "앱 쪽 끊김은 채워진 답이라 칩이 없다");
     assert.ok(/for \(const id of server\.sending \?\? \[\]\) void recoverTalkAnswer\(/.test(talk), "앱을 껐다 열었을 때 만드는 중인 답도 끝까지 받아 채운다(12-5 강제 종료)");
     assert.ok(/setActivity\(""\); \}, 11_000\)/.test(talk), "끊긴 뒤 약 11초에 상태 줄 · 타자 중만 걷는다(12-5 실측)");
     const historyRoute = readFileSync(new URL("../app/api/talk/history/route.ts", import.meta.url), "utf8");

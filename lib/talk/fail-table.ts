@@ -14,7 +14,7 @@ import { TALK_MESSAGES } from "./protocol";
  *            · resend · wait · later · tomorrow · login · invite · usage · shorter · attach · consent · reopen: 손님이 할 일(띠에 한 줄 · 쓴 말은 입력창으로)
  *            · other: 같은 부탁을 다시 해도 같다(칩 없음 — 다른 부탁을)
  *   server   서버가 보낸 한 줄을 쓸 수 있나(같은 종류인데 때 · 크기가 들어간 문장 — 하루 한도 '○시에 다시', 첨부 '5MB까지'). 그래도 손님 말 검사(customerLine)를 지나야 한다
- * 표에 없는 코드 · 코드 없는 실패는 빠짐없이 기본 줄로 떨어진다(코드 없는 실패는 상태 번호로: 응답 없음 · 5xx = 저절로 다시, 429 = 붐빔, 그 밖 = unknown).
+ * 표에 없는 코드 · 코드 없는 실패는 빠짐없이 기본 줄로 떨어진다(코드 없는 실패는 상태 번호로: 응답 없음 · 408 · 5xx = 저절로 다시, 429 = 붐빔, 그 밖 = unknown).
  * 서버(엔진 · 대화 길)는 이 표로 문장을 만들고, 화면(app/plan/talk/Talk.tsx)은 받은 코드를 이 표로 다시 읽는다 — 서버 글을 그대로 믿지 않는다.
  * 규칙 시험: scripts/talk-fail-table.test.ts(서버 길의 모든 코드 · AI 실패 이름이 표에 있다 · 표에 없는 코드는 기본 줄 · 줄 꼴 · 화면 · 엔진이 표를 거친다)
  * 이 파일은 순수 함수뿐이다(화면 · 서버 · 시험 어디서 불러도 같다). 맡긴 일(서버 브라우저)의 실패 까닭 표는 lib/agent/run/fail-kinds.ts 따로다.
@@ -84,7 +84,7 @@ export function talkFailure(input: { code?: unknown; status?: number; message?: 
   const known = code ? BY_CODE.get(code) : undefined;
   // 코드 없는 응답 없음 · 5xx 는 다시 하면 되는 실패(참고 앱: 5xx · 통신은 다시 시도, 4xx 는 문구). 모르는 코드를 단 실패는 기본 줄 — 같은 실패를 5초마다 되풀이하지 않게
   const kind: TalkFailKind = known ?? (input.status === undefined || code ? (code ? "unknown" : "ai_failed")
-    : input.status === 0 || input.status >= 500 ? "server_down"
+    : input.status === 0 || input.status === 408 || input.status >= 500 ? "server_down"
     : input.status === 429 ? "busy"
     : "unknown");
   const row = TALK_FAIL_TABLE[kind];

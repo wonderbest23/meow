@@ -60,6 +60,7 @@ async function main() {
       [{ status: 502, message: "<html>Bad gateway</html>" }, "server_down", "auto"],
       [{ status: 503, code: "SOMETHING_NEW", message: leak }, "unknown", "resend"],
       [{ status: 429 }, "busy", "resend"],
+      [{ status: 408 }, "server_down", "auto"],
       [{ status: 400, message: leak }, "unknown", "resend"],
       [{ status: 418, code: 42, message: "이상한 일" }, "unknown", "resend"],
       [{ code: "brand_new_failure", message: leak }, "unknown", "resend"],

@@ -7,7 +7,8 @@ import { middleware } from "../middleware";
 import { ACCESS_COOKIE_NAME, GUEST_COOKIE_NAME, SYNTHETIC_COOKIE_NAME, aiConsentBlocks, consentSubject, readConsent, signConsent } from "../lib/consent/ai-consent-gate";
 import { createConsentFetch, DECLINE_QUIET_MS } from "../lib/consent/ai-consent-client";
 import { agreeConsent, consentStatus, memoryConsentStore, readAccountConsent, rememberConsentRun, withdrawConsent } from "../lib/consent/ai-consent-service";
-import { AI_CONSENT_COOKIE, AI_CONSENT_DECLINED_CODE, AI_CONSENT_EXEMPT, AI_CONSENT_REQUIRED_CODE, AI_CONSENT_ROUTES, AI_CONSENT_VERSION, aiConsentRoute, routePattern } from "../lib/consent/ai-routes";
+import { talkFailure } from "../lib/talk/fail-table";
+import { AI_CONSENT_COOKIE, AI_CONSENT_DECLINED_CODE, AI_CONSENT_EXEMPT, AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE, AI_CONSENT_ROUTES, AI_CONSENT_VERSION, aiConsentRoute, routePattern } from "../lib/consent/ai-routes";
 import { aiTransferNotice, createLegalDocument, defaultPlatformLegalSettings, type PlatformLegalSettings } from "../lib/platform-legal/domain";
 import { AUTH_ACCESS_COOKIE, GUEST_COOKIE } from "../lib/identity-tokens";
 import { SYNTHETIC_UID_COOKIE } from "../lib/synthetic-preview";
@@ -294,7 +295,12 @@ assert.ok(!/isOperator|operator/i.test(read("lib/consent/ai-consent-gate.ts")), 
 // 쓴 말 보존 — 동의하지 않아 보내지 않은 말(둘러보기 [시작]으로 넘어온 문장 포함)은 입력창으로 돌아온다
 const talk = read("app/plan/talk/Talk.tsx");
 // 동의 안 함/필요 답(403 · 까닭 있음)은 거절 길(refused)로 간다 — 말풍선을 거두고 까닭은 입력창 위 띠, 쓴 말은 입력창으로(입력창이 비어 있을 때). 저절로 다시 보내지 않는다
-assert.match(talk, /const why = body\?\.error\?\.message;\s*if \(said\.report\) fail\([^)]*\); else if \(why\) refused\(why\);/, "자율 채팅이 거절 답을 거절(쓴 말 보존) 길로 보내지 않아요");
+// 거절 답은 실패 표(lib/talk/fail-table.ts)를 지나 — 동의 코드는 거절 길(저절로 다시 아님), 띠의 한 줄은 동의 문구
+assert.match(talk, /talkFailure\(\{ status: res\.status, code: body\?\.error\?\.code, message: body\?\.error\?\.message \}\), why = failure\.line;\s*if \(said\.report\) fail\([^;]*\); else if \(failure\.next === "auto"\) offline\(\); else refused\(why\);/, "자율 채팅이 거절 답을 거절(쓴 말 보존) 길로 보내지 않아요");
+for (const [code, message] of [[AI_CONSENT_REQUIRED_CODE, AI_CONSENT_MESSAGES.required], [AI_CONSENT_DECLINED_CODE, AI_CONSENT_MESSAGES.declined]] as const) {
+  const failure = talkFailure({ status: 403, code, message });
+  assert.ok(failure.next !== "auto" && failure.line === message, `${code}: 동의 거절은 거절 길(쓴 말 보존) · 동의 문구 그대로`);
+}
 assert.match(talk, /const refused = [\s\S]{0,400}setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\)/, "보내지 못한 말을 입력창으로 돌려놓지 않아요");
 assert.ok(!/const refused = \(why: string\) => \{[^}]*pending\.current\.add/.test(talk), "거절된 말을 저절로 다시 보내면 안 돼요");
 // 둘러보기 [시작] · 사례 문장은 보내지 않고 입력창 초안으로 — 동의 전에는 아무것도 나가지 않고, 거절해도 초안이 남는다

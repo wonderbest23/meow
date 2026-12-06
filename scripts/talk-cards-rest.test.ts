@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { talkFailChips } from "../lib/talk/fail-table";
 
 /*
  * 대화 카드 나머지 — 2026-12-05 사장님: "안 되는 것이 있으면 안 돼 … 구현했어요, 대입했어요로 무조건 해결해라".
@@ -124,7 +125,9 @@ async function main() {
     assert.doesNotMatch(talk, /TalkInterrupted|중단됨/, "대화에 '중단됨' 표시가 없다");
     assert.doesNotMatch(read("components/talk-rest-cards.tsx"), /data-talk-interrupted/, "부품에도 없다");
     assert.deepEqual((values.interrupted as { vars: object }).vars, {}, "값 없음(실측 = 표시 없음)");
-    assert.match(talk, /last\.failed \|\| last\.cut \? \[CONTINUE\]/, "이어 하기 칩");
+    // 칩은 실패 표의 다음 행동으로(lib/talk/fail-table.ts — AI 회사 거절만 칩 없음). 끊긴 · 실패한 답은 여전히 [이어서 해 줘]
+    assert.match(talk, /talkFailChips\(last, CONTINUE\)/, "답 아래 칩은 실패 표가 고른다");
+    assert.deepEqual(talkFailChips({ text: "조금 쓰다가", cut: true }, "이어서 해 줘"), ["이어서 해 줘"], "이어 하기 칩");
   });
 
   await check("7) 사람 프로필 나머지 — 줄 넷(관계 · 공개 범위 · 연락처 그룹 · 당부) · 메뉴 셋(이름 바꾸기 · 차단 · 연락처 삭제) · 차단하면 부탁 초안 없음", async () => {
