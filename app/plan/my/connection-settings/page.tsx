@@ -28,11 +28,11 @@ export default async function ConnectionSettingsListPage() {
       <div className={`${styles.card} ${styles.rows}`} data-connection-settings-list="">
         {result.body.items.map((item) => <Link key={item.id} href={`/plan/my/connection-settings/${item.id}`} className={styles.row} data-connection-row={item.id}>
           <span className={styles.tile} aria-hidden="true">{item.name.slice(0, 1)}</span>
-          <span className={styles.two}><b>{item.name}</b><span>{item.changed ? `직접 정한 일 ${item.changed}개` : "모두 묻기"} · {CONNECTION_AUDIENCES.find((entry) => entry.id === item.audience)!.label}</span></span>
+          <span className={styles.two}><b>{item.name}</b><span>{item.changed ? `직접 정한 묶음 ${item.changed}개` : "모두 먼저 묻기"} · {CONNECTION_AUDIENCES.find((entry) => entry.id === item.audience)!.label}</span></span>
           <ChevronRight className={styles.chev} aria-hidden="true" />
         </Link>)}
       </div>
-      <p className={styles.note}>연결마다 알아서 할 일 · 물어볼 일 · 하지 않을 일을 정해요. 오늘창업 AI 는 이 설정을 바꿀 수 없어요.</p>
+      <p className={styles.note}>연결마다 읽기 · 쓰기와 지우기를 바로 할지 · 먼저 물을지 · 하지 않을지 정해요. 오늘창업 AI 는 이 설정을 바꿀 수 없어요.</p>
     </> : <p className={styles.empty} role="alert">{result.body.error.message}</p>}
   </SubScreen>;
 }

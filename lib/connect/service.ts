@@ -1,4 +1,5 @@
 import { fromBase64, open, seal, toBase64, type Envelope, type KeyRing } from "../agent/vault-sealed/crypto";
+import { connectionForSite } from "../agent/connections";
 import type { AgentIdentity, AgentResult } from "../agent/remote/service";
 import { connectCallbackUrl, CONNECT_PENDING_TTL_MS, mcpConnectEnabled, mcpCustomUrlAllowed } from "./config";
 import { findMcpEntry, MCP_CATALOG, MCP_KEY_PREFIX, type McpCatalogEntry } from "./mcp-catalog";
@@ -25,6 +26,8 @@ export type ConnectDeps = {
   keyRing(): Promise<KeyRing | null>;
   now?: () => Date;
   newId?: () => string;
+  /** 끊을 때 그 서비스(연결 목록의 연결)의 서버 브라우저 로그인 · 맡긴 로그인도 지운다 — lib/agent/connections-service.ts wipeConnectionLogins. 없으면 건너뜀 */
+  siteLogins?: (identity: AgentIdentity, connectionId: string) => Promise<number>;
 };
 type Ready = { identity: AgentIdentity; store: ConnectStore; ring: KeyRing; custom: boolean };
 type Fail = { status: number; body: { error: { code: string; message: string } } };
@@ -173,7 +176,7 @@ export async function finishConnect(identity: AgentIdentity | null, query: { cod
 }
 
 /** 끊기 — 기록 → 철회(있으면) → 비밀 · 연결 줄 삭제 */
-export async function disconnectMcp(identity: AgentIdentity | null, id: unknown, deps: ConnectDeps): Promise<AgentResult<{ ok: true; removed: number }>> {
+export async function disconnectMcp(identity: AgentIdentity | null, id: unknown, deps: ConnectDeps): Promise<AgentResult<{ ok: true; removed: number; logins: number }>> {
   const ready = await connectGate(identity, deps);
   if (isFail(ready)) return ready;
   if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return CONNECT_NOT_FOUND();
@@ -181,7 +184,11 @@ export async function disconnectMcp(identity: AgentIdentity | null, id: unknown,
   if (!record) return CONNECT_NOT_FOUND();
   await ready.store.log({ ownerHash: record.ownerHash, connectionId: id, provider: record.provider, action: "disconnect", result: "ok" }).catch(() => undefined);
   await revokeConnection(ready.store, ready.ring, record, deps.fetch);
-  return { status: 200, body: { ok: true, removed: await ready.store.remove(record.ownerHash, id) } };
+  const removed = await ready.store.remove(record.ownerHash, id);
+  // 같은 서비스의 서버 브라우저 로그인 상태 · 맡긴 로그인도 한 문으로(그 손님 것만) — 실패해도 연결 끊기는 이미 끝났다
+  const site = connectionForSite(record.serverUrl);
+  const logins = site && deps.siteLogins && identity ? await deps.siteLogins(identity, site.id).catch(() => 0) : 0;
+  return { status: 200, body: { ok: true, removed, logins } };
 }
 
 async function revokeConnection(store: ConnectStore, ring: KeyRing, record: ConnectionRecord, fetcher: Fetch): Promise<void> {

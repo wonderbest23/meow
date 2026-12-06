@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Check, ChevronDown, ChevronRight, Eye, EyeOff, Globe, Lock, Minimize2 } from "lucide-react";
 import { VAULT_CARD_TEXT, vaultCardTitle, vaultForgotSaid } from "../lib/agent/vault-login/card";
 import { sealForRunner, type TransitBox } from "../lib/agent/vault-login/transit";
+import { SAFETY_NOTE_HREF } from "../lib/prefs/settings-menu";
 import styles from "./agent-vault-login-card.module.css";
 import { TalkPill } from "./talk-pill";
 
@@ -109,6 +111,6 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
     </div>
     <TalkPill type="submit" size="half" tone={filled ? "go" : "off"} className={styles.submit} disabled={!filled} loading={busy} data-vault-login-submit="">{VAULT_CARD_TEXT.submit}</TalkPill>
     {why && <p className={styles.why} role="alert">{why}</p>}
-    <a className={styles.notice} href={VAULT_CARD_TEXT.noticeHref} target="_blank" rel="noopener noreferrer" data-vault-login-notice=""><Lock size={18} aria-hidden="true" className={styles.lock} /><span>{VAULT_CARD_TEXT.notice}</span><ChevronRight size={18} aria-hidden="true" className={styles.lock} /></a>
+    <Link className={styles.notice} href={SAFETY_NOTE_HREF} data-vault-login-notice=""><Lock size={18} aria-hidden="true" className={styles.lock} /><span>{VAULT_CARD_TEXT.notice}</span><ChevronRight size={18} aria-hidden="true" className={styles.lock} /></Link>
   </form>;
 }

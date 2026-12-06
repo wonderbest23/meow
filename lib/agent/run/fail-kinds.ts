@@ -19,7 +19,8 @@ export type FailKind =
   | "code_wrong" | "code_not_yet" | "code_expired" | "approval_wait" | "approval_not_yet" | "approval_expired" | "human_declined"
   | "handoff_timeout" | "browser_gone" | "browser_open" | "site_blocked" | "site_install"
   | "safety_blocked" | "off_site" | "too_many_steps" | "too_long" | "repeat_loop" | "screen_error" | "engine_error"
-  | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network" | "ai_refused" | "ai_cut" | "ai_no_tool" | "ai_stuck";
+  | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network" | "ai_refused" | "ai_cut" | "ai_no_tool" | "ai_stuck"
+  | "identity_not_sent";
 
 export type FailRow = { why: string; brain: string; reason: string; ways: readonly [string, string] | null; turn?: string; safety: boolean; retry: boolean; ends?: true };
 export type FailEntry = FailRow & { /** 손님에게 보이는 한 줄(까닭 + 물음 · 할 일) — reason · ways · turn 에서 만든다 */ customer: string; /** customer 가 물음으로 끝나는가(대신할 길이 있는가) */ ask: boolean };
@@ -139,6 +140,12 @@ const ROWS: Readonly<Record<FailKind, FailRow>> = {
     brain: "The phone app approval request expired. The customer is asked whether to send it again; if they agree the service presses the site's resend button once.",
     reason: "승인 시간이 지났어요.",
     ways: ["알림을 다시 보낼까요", "그만둘까요"], safety: false, retry: false,
+  },
+  identity_not_sent: {
+    why: "손님이 인증 요청을 보내지 말라고 했어요(본인확인 앞에서 멈춤)",
+    brain: "The customer told the service not to send the identity verification request, so the task stopped right before it. Nothing was sent to the verification app.",
+    reason: "인증 요청을 보내기 전에 멈췄어요.",
+    ways: null, turn: "다시 하려면 말씀해 주세요.", safety: false, retry: false,
   },
   human_declined: {
     why: "손님이 하지 않기로 했어요(카드를 닫음)",

@@ -232,6 +232,10 @@ suites.push("login-branches", "dead-ends"); // 로그인이 틀리면 같은 금
 suites.push("talk-bubble-delivery"); // 답 말풍선이 오는 모양 — 최종 답은 말풍선 단위로 한꺼번에(보인 말풍선은 늘지 않음) · 위로 올린 채 새 답이면 입력창 위 알약 · 400자 넘는 말풍선은 문장 끝에서(상한은 실측 표) · 실시간 말은 앞 번호가 비면 빈 곳만 받고 epoch 이 바뀌면 처음부터
 suites.push("support-chatbot-off"); // 챗봇(떠 있는 고객센터 단추 + AI 상담 창)은 꺼져 있다 — 모든 화면에서 숨김 · 숨긴 동안 서버에 묻지 않음 · 고객센터는 양식 화면으로 · 코드는 남김(2026-12-06 사장님)
 suites.push("talk-thinking"); // 진행은 대화 안 '생각하는 중' 덩어리에만(머리줄에 진행 글 없음) · 끝나면 접히고 누르면 펼침 · 단계 글에 주소 쿼리 · 비밀 값 · 오류 원문 없음 · 다시 열어도 남음(2026-12-06 사장님: "채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼")
+suites.push("connection-login-method", "card-safety-link"); // 연결 상세 '로그인 방법' 줄(종류만 · 값은 안 보임) · 로그인 · 연결 카드의 안심 안내 줄은 앱 안 안내 화면으로(새 창 금지, 2026-12-06)
+suites.push("schedule-vault-grant"); // 금고 허락이 끝나면 맡긴 로그인을 쓰는 예약을 멈추고 알림(lib/schedule/vault-gate.ts, 2026-12-06)
+suites.push("disconnect-wipe"); // 연결 끊기 = 그 손님 · 그 연결의 맡긴 로그인 · 2단계 키 · 로그인 상태까지 한 문(lib/agent/site-login-wipe.ts, 2026-12-06)
+suites.push("identity-methods"); // 간편인증 수단 표(lib/rules/identity-methods.json) — 화면에 수단이 여럿이면 인증 요청 전에 고르기 카드, 닫거나 멈추면 보내지 않고 끝(2026-12-06)
 suites.push("human-demands"); // 손님에게 넘기는 장면 표(lib/rules/human-demands.json) — 요구 종류 × 결과 갈래 칸마다 카드 · 다음 행동이 정해져 있고, 돌림(done) 칸은 가짜 사이트에서 실제로 돈다 · 로그인 화면의 다른 길(아이디 찾기 …) · 2단계 앱 승인 기다림 · 시간 지남 → 다시 보낼지(2026-12-06 사장님 "예측은 할 수 있어야지")
 suites.push("no-ai-turns"); // AI 를 부르지 않고 끝나는 차례는 한 표(lib/talk/no-ai-turns.ts) — 설정 고르기는 서버가 저장하고 한 줄로 답함(AI 0 · 하루 말 수 0), 대화 API 의 판단은 모두 AI 를 부르기 전(2026-12-06 운영 실제 AI 시험 B: 자율 단계를 고르자 AI 가 인사를 또 함)
 suites.push("push-ask-moment"); // 알림 허용 질문이 뜨는 때는 한 표(lib/push/ask-moment.ts) 24칸 — 일이 끝난 뒤 · 키보드 · 기다리는 카드 · 답 만드는 중이 없을 때 한 번(시험 C: 도는 중 · 키보드가 뜬 채로 덮음)

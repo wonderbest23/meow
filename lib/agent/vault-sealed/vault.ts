@@ -6,6 +6,7 @@ import { cleanTotpSeed, totpCode } from "../vault-login/totp";
 import type { VaultCustody } from "../vault-phone/runner-keys";
 import { open, rewrap, seal, type Binding, type Envelope, type KeyRing } from "./crypto";
 import type { SealedKind, SealedRow, SealedStore } from "./store";
+import { wipeSiteLogins } from "../site-login-wipe";
 
 /*
  * 봉인된 금고 — 사이트 로그인(아이디 · 비밀번호)과 로그인 상태(쿠키 묶음)를 잠가 둔다.
@@ -170,11 +171,8 @@ export class SealedVault {
 
   /** 사이트 연결 끊기 — 그 사이트의 로그인 · 2단계 키 · 로그인 상태를 모두 실제로 지운다(참고 앱 [연결 끊기] = 금고에서 영구 삭제). 지운 줄 수 */
   async removeSite(customerId: string, site: string): Promise<number> {
-    const host = scopeHost(site);
-    if (!host) return 0;
-    let removed = 0;
-    for (const row of await this.store.list(customerId)) if (row.site === host && (row.kind === "login" || row.kind === "totp" || row.kind === "session")) removed += await this.store.remove(customerId, row.id);
-    return removed;
+    // 한 문(lib/agent/site-login-wipe.ts) — 그 손님 · 그 사이트의 로그인 · 2단계 키 · 로그인 상태
+    return wipeSiteLogins(this.store, customerId, { site });
   }
 
   /** 저장한 로그인 지우기 — 줄을 실제로 지운다 */

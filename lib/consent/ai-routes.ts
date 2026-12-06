@@ -94,7 +94,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/plan/landing/source", why: "최신 사업 정보 미리 보기(GET) — AI 를 부르지 않는다" },
   { path: "/api/agent/connections", why: "연결 목록 · 끊기 — AI 없음(같은 파일의 다른 함수가 대행을 시작할 뿐)" },
   { path: "/api/agent/connections/[id]", why: "연결 끊기 — AI 없음" },
-  { path: "/api/agent/connections/[id]/permissions", why: "연결 권한(알아서 · 묻기 · 끄기) 읽기 · 저장 — 손님 화면만, AI 를 부르지 않는다(AI 도구가 아니다)" },
+  { path: "/api/agent/connections/[id]/permissions", why: "연결 권한(읽기 · 쓰기와 지우기 × 바로 하기 · 먼저 묻기 · 하지 않기) 읽기 · 저장 — 손님 화면만, AI 를 부르지 않는다(AI 도구가 아니다)" },
   { path: "/api/agent/sharing/connections/[source]", why: "연결 공유 단계 저장 — 손님 화면만, AI 를 부르지 않는다" },
   { path: "/api/agent/connection-settings", why: "연결 권한 · 공유 목록 읽기(GET) — AI 를 부르지 않는다" },
   { path: "/api/account/authenticator", why: "계정 2단계 인증 등록 · 확인 · 끄기(로그인 서버) — AI 를 부르지 않는다" },

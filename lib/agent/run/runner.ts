@@ -6,7 +6,7 @@ import { loginWays, wayKind, wayNames, waysHint, type LoginWayKind } from "../va
 import { APPROVAL_APP, approvalShown, CODE_WRONG, codeShown, DEMAND_SAY, demandCell, demandLine, demandOf, foundIdIn, isCodeField, resendButton, TIME_PASSED } from "./demands";
 import { connectionForSite } from "../connections";
 import { prepareFields } from "../fill";
-import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, identityScreenShown, type IdentityStep } from "../identity";
+import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, IDENTITY_PICK_MESSAGE, identityMethodsOn, identityPickedLine, identityScreenShown, type IdentityStep } from "../identity";
 import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
@@ -186,7 +186,11 @@ export class AgentRun {
   /** 시작할 때 되돌린 로그인 상태의 자리 — 손님이 다시 로그인하면 이 자리에 새로 넣는다 */
   private restored: { site: string; label: string; cookieSite: string } | null = null;
   /** 본인확인 단계 — tried: 이번 실행에서 이미 시도했다(한 번만) · opened: 이미 누른 '여는 길' · poured: 값을 넣은 화면이 아직 떠 있다(두뇌에게 그림 · 값을 주지 않는다) · retries: 승인을 다시 기다린 횟수 */
-  private identity = { tried: false, opened: new Set<string>(), poured: false, retries: 0 };
+  /*
+   * 본인확인 — method: 고른 수단(표 lib/rules/identity-methods.json 의 id) · pick: 대기 중인 수단 고르기 카드 · sent: 인증 요청을 보냈는가.
+   * 화면에 수단이 둘 이상 보이면 손님에게 고르기 카드로 묻고, 그 카드를 닫거나(보내지 마) 일을 멈추면 인증 요청을 보내지 않고 끝낸다(identity_not_sent).
+   */
+  private identity = { tried: false, opened: new Set<string>(), poured: false, retries: 0, method: null as string | null, pick: null as { requestId: string; ids: Record<string, string> } | null, reached: false, sent: false };
   /** 바로 앞 걸음이 주소 열기였으면 그 첫 문서의 HTTP 번호(site-block.ts) · 사람 확인 화면을 손님에게 넘긴 횟수(잇달아 두 번째면 막힘) */
   private navStatus: number | null = null;
   private gateChecks = 0;
@@ -290,6 +294,7 @@ export class AgentRun {
       return true;
     }
     if (request.kind === "choice" && this.resend?.requestId === request.id) { await this.resendChosen(request, answer); return true; }
+    if (request.kind === "choice" && this.identity.pick?.requestId === request.id) { await this.identityChosen(request, answer); return true; }
     if (request.kind === "choice") {
       const option = answer.action === "choose" ? chosenLabel(request, answer) || "(고르지 않음)" : "(고르지 않음)";
       this.record("human", answer.action === "choose" ? `'${option}'을(를) 골랐어요` : "고르지 않았어요");
@@ -316,6 +321,8 @@ export class AgentRun {
     if (pending.kind === "approve" || pending.kind === "choice") {
       this.book.answer(pending.id, { action: "dismiss" });
       this.press = null;
+      // 수단 고르기 카드였으면 손님이 화면에서 직접 본인확인을 한 것으로 본다 — 엔진은 다시 넣지 않는다
+      if (this.identity.pick?.requestId === pending.id) { this.identity.pick = null; this.identity.tried = true; }
       this.data.status = "running"; this.segmentStart = this.now();
       await this.handedBack(pending, choice);
     } else await this.answer(pending.id, { action: "done" }, choice);
@@ -428,6 +435,8 @@ export class AgentRun {
 
   /** 손님이 멈췄다 — 서버가 닫을 때(기다림 상한 · 다시 시작)는 까닭을 넘긴다 */
   async stop(reason = "멈췄어요"): Promise<RunState> {
+    // 본인확인 화면까지 왔지만 인증 요청은 아직 — 손님이 멈췄으면 보내지 않았다는 한 줄로 끝낸다(서버가 닫는 까닭은 그대로)
+    if (reason === "멈췄어요" && this.identity.reached && !this.identity.sent) reason = failLine("identity_not_sent");
     if (this.data.status === "running" || this.data.status === "needs_human") await this.finish("stopped", reason);
     return this.state;
   }
@@ -1046,12 +1055,23 @@ export class AgentRun {
       }
       return "none";
     }
+    this.identity.reached = true;
+    // 인증 수단 — 화면에 보이는 수단(표의 낱말)이 둘 이상이면 손님이 고른다. 하나면 그것, 없으면 설명서의 기본 수단
+    let methodAt: ScreenElement | null = null;
+    if (!this.identity.method) {
+      const on = identityMethodsOn((await this.everything()).elements);
+      if (on.length >= 2) { this.askIdentityMethod(on.map((item) => item.method)); return "paused"; }
+      this.identity.method = on[0]?.method.id ?? step.method;
+      methodAt = on[0] ? await this.bringMethod(on[0].method.id) : null;
+    } else methodAt = await this.bringMethod(this.identity.method);
     this.identity.tried = true;
     this.actions++;
     this.record("agent", `${site}에 본인 정보를 넣는 중이에요`);
     try {
       this.identity.poured = true;
-      if (step.provider) { const pick = await this.bring(step.provider, "press"); if (pick && !irreversibleButton(pick)) await driver.click(center(pick).x, center(pick).y); }
+      // 수단 누르기 — 화면에서 찾은 수단이 있으면 그것, 없으면 설명서가 가리키는 인증 회사(예전 길)
+      const pick = methodAt ?? (step.provider ? await this.bring(step.provider, "press") : null);
+      if (pick && !irreversibleButton(pick) && !identityButton(pick)) await driver.click(center(pick).x, center(pick).y);
       for (const field of step.fields) {
         if (field.prefix) {
           // 휴대폰 앞자리(010 …)를 고르는 칸 — 이미 맞으면 그대로 둔다
@@ -1074,14 +1094,48 @@ export class AgentRun {
       this.pause({ kind: "login", reason: "login", message: IDENTITY_FALLBACK }, observation);
       return "paused";
     }
+    this.identity.sent = true;
     this.record("agent", "인증 요청을 보냈어요");
     this.pauseApprove(step, false);
     return "paused";
   }
 
+  /** 화면에 수단이 여럿 — 손님에게 고르기 카드(표 순서 · 앱 이름). 고르면 그 수단으로 넣고 인증 요청, 닫으면(보내지 마) 보내지 않고 멈춘다 */
+  private askIdentityMethod(methods: ReadonlyArray<{ id: string; app: string }>) {
+    // 카드 보기는 여섯까지(장부 규칙) — 표 순서로 앞의 것
+    const shown = methods.slice(0, 6);
+    const request = this.open({ kind: "choice", reason: "login", message: IDENTITY_PICK_MESSAGE, options: shown.map((method) => method.app) });
+    this.identity.pick = { requestId: request.id, ids: Object.fromEntries((request.options ?? []).map((option, index) => [option.id, shown[index].id])) };
+  }
+
+  private async identityChosen(request: AgentRequest, answer: RequestAnswer) {
+    const pick = this.identity.pick!;
+    this.identity.pick = null;
+    const method = answer.action === "choose" && answer.optionId ? pick.ids[answer.optionId] : undefined;
+    if (!method || !IDENTITY_METHODS[method]) {
+      // 닫음 · 보내지 마 — 인증 요청을 보내지 않고 멈춘다
+      this.record("human", "인증 요청을 보내지 않기로 했어요");
+      await this.finish("stopped", failLine("identity_not_sent"));
+      return;
+    }
+    this.identity.method = method;
+    this.record("human", identityPickedLine(chosenLabel(request, answer) || IDENTITY_METHODS[method].app));
+    await this.carryOn();
+  }
+
+  /** 고른 수단의 단추 · 링크를 지금 화면에서 다시 찾는다(화면 밖이면 보이게) */
+  private async bringMethod(id: string): Promise<ScreenElement | null> {
+    const { driver } = this.opts;
+    const seen = identityMethodsOn((await driver.read()).elements).find((item) => item.method.id === id)?.element ?? null;
+    if (seen || !driver.readAll || !driver.reveal) return seen;
+    const off = identityMethodsOn((await driver.readAll()).elements).find((item) => item.method.id === id)?.element;
+    if (!off?.handle || !await driver.reveal(off.handle)) return null;
+    return identityMethodsOn((await driver.read()).elements).find((item) => item.method.id === id)?.element ?? null;
+  }
+
   /** 손님 차례 — 화면에서 할 일은 없다. 휴대폰 앱에서 승인하고 [인증했어요] */
   private pauseApprove(step: IdentityStep, retry: boolean) {
-    const method = IDENTITY_METHODS[step.method];
+    const method = IDENTITY_METHODS[this.identity.method ?? step.method] ?? IDENTITY_METHODS[step.method];
     this.open({ kind: "login", reason: "login", message: method.approve, screen: false, app: method.app, ...(retry ? { retry: true } : {}) });
   }
 

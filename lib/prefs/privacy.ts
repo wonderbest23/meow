@@ -19,7 +19,7 @@ export const PRIVACY_FACTS: ReadonlyArray<PrivacyFact> = [
   { id: "expire", title: `${CONNECTION_KEEP_DAYS}일 안 쓰면 지워져요`, line: `${CONNECTION_KEEP_DAYS}일 동안 쓰지 않은 연결은 저절로 지워요.`,
     basis: [{ file: "lib/agent/connections.ts", has: /export const CONNECTION_KEEP_DAYS = \d+;/ }, { file: "lib/agent/vault-api.ts", has: /export function vaultRowExpired/ }] },
   { id: "disconnect", title: "끊으면 실제로 지워요", line: "연결을 끊거나 회원 탈퇴를 하면 그 암호문 줄을 지워요.",
-    basis: [{ file: "lib/agent/connections-service.ts", has: /deps\.vault\.remove\(/ }, { file: "lib/account-delete.ts", has: /removeAgentVaultFor\(/ }] },
+    basis: [{ file: "lib/agent/connections-service.ts", has: /wipeSiteLogins\(deps\.vault, / }, { file: "lib/agent/site-login-wipe.ts", has: /await store\.remove\(owner, row\.id\)/ }, { file: "lib/account-delete.ts", has: /removeAgentVaultFor\(/ }] },
   { id: "alias", title: "작업 서버에는 가명으로 가요", line: "작업 서버는 계정 번호 · 이메일 대신 가명으로 손님을 구분해요.",
     basis: [{ file: "lib/agent/remote/token.ts", has: /export async function ownerAlias/ }] },
   { id: "chat-local", title: "대화 기록은 이 기기에 있어요", line: "대화 기록은 서버에 저장하지 않아서 다른 기기에서는 보이지 않아요.",

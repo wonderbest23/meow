@@ -1,7 +1,8 @@
+import type { AccessVerdict } from "../agent/vault-access";
 import { normalizeAutonomy, type AutonomyLevel } from "../prefs/autonomy";
 import type { TalkCard } from "../talk/protocol";
 import { playbookDailyRunLimit, scheduleEnabled, SCHEDULE_LIMITS } from "./config";
-import { ACTIVITY_TEXT, buildActivityMail, type ActivityKind, type ActivityRow, type ActivityStore, type NoticeSettingsStore } from "./notices";
+import { ACTIVITY_REASON_TEXT, ACTIVITY_TEXT, buildActivityMail, type ActivityKind, type ActivityReason, type ActivityRow, type ActivityStore, type NoticeSettingsStore } from "./notices";
 import { koreaDayStart, nextRunAt } from "./rule";
 import type { Playbook, PlaybookRun, RunLogLine, RunStatus, Schedule, ScheduleStore } from "./store";
 
@@ -15,6 +16,7 @@ import type { Playbook, PlaybookRun, RunLogLine, RunStatus, Schedule, ScheduleSt
  *   하루 상한     계정의 오늘(한국 날짜) 실행 수가 상한이면 'skipped' + 하루 한 번 알림(E16)
  *   운영자만      실행할 때 그 계정이 아직 운영자인지 다시 본다(메일 주소 → 운영자 목록). 아니면 'skipped'
  *   동의          계정에 지금 판의 AI 국외 이전 동의가 없으면(철회했거나 문구 판이 바뀜) AI 를 부르지 않고 'skipped'(lib/consent)
+ *   금고 허락      맡긴 로그인을 쓰는 예약은 서버 금고 허락이 끝났으면(기간 지남 · 끔) AI 를 부르지 않고 'skipped' + 예약 멈춤 + 알림(메일, 끌 수 없음 — E17 · lib/schedule/vault-gate.ts)
  *   자율 단계     min(계정, 절차)(E4). 서버 브라우저 일은 그 단계로 시작하고, 되돌리기 어려운 걸음은 작업 서버가 승인 카드로 멈춘다(기존 길 그대로)
  *   결과          AI 의 말 · 카드를 그 대화에 오늘창업 말(서버 기록)로 남기고 + 알림(앱 안 목록 · 메일). 실행 한 번 = 실행 줄 한 줄(E3)
  *   기다림        서버 브라우저 일을 시작했으면 '진행 중' + 기다림 상한(24시간 또는 다음 예약 전, E7). 지나면 'expired' + 알림 · 작업 멈춤
@@ -40,6 +42,8 @@ export type SweepDeps = {
   /** 서버 브라우저 일의 지금 상태 · 멈추기(없으면 기다림 상한만 본다) */
   agentPhase?(run: PlaybookRun, identity: RunnerIdentity): Promise<AgentRunPhase | null>;
   stopAgent?(run: PlaybookRun, identity: RunnerIdentity): Promise<void>;
+  /** 금고 허락 문(lib/schedule/vault-gate.ts) — 맡긴 로그인을 쓰는 예약이면 허락 판정, 쓰지 않으면 "open", 못 읽으면 null. 없으면(스위치 꺼짐) 묻지 않는다 */
+  vaultGate?(playbook: Playbook, identity: RunnerIdentity): Promise<AccessVerdict | null>;
   /** 기기 알림(웹 푸시) 한 통 — 없으면 앱 안 목록 · 메일만 */
   push?(row: ActivityRow, playbook: Playbook): Promise<unknown>;
   log?(line: string): void;
@@ -58,10 +62,11 @@ export const SCHEDULE_RESULT_ID = (runId: string) => `sch-${runId}`;
 const line = (step: number, at: Date, result: RunLogLine["result"], text: string): RunLogLine => ({ step, at: at.toISOString(), result, line: text.slice(0, 120) });
 
 /** 알림 한 줄 — 끌 수 있는 종류는 설정을 본다. 앱 안 목록에는 늘 남고, 메일만 끈다 */
-async function notify(deps: SweepDeps, input: { playbook: Playbook; runId: string | null; kind: ActivityKind; mail?: boolean }) {
+async function notify(deps: SweepDeps, input: { playbook: Playbook; runId: string | null; kind: ActivityKind; mail?: boolean; reason?: ActivityReason }) {
+  if (input.reason && ACTIVITY_REASON_TEXT[input.reason].kind !== input.kind) throw new Error("activity reason kind mismatch");
   const owned = ACTIVITY_TEXT[input.kind].owned;
   const allowed = owned ? (await deps.settings.read(input.playbook.ownerHash).catch(() => ({ systemOwnedActions: true }))).systemOwnedActions : true;
-  const row = await deps.activity.add({ ownerHash: input.playbook.ownerHash, kind: input.kind, runId: input.runId, route: input.playbook.body.route, name: input.playbook.name, mail: (input.mail ?? true) && allowed && Boolean(input.playbook.body.route), now: deps.now().getTime() });
+  const row = await deps.activity.add({ ownerHash: input.playbook.ownerHash, kind: input.kind, runId: input.runId, route: input.playbook.body.route, name: input.playbook.name, mail: (input.mail ?? true) && allowed && Boolean(input.playbook.body.route), now: deps.now().getTime(), ...(input.reason ? { reason: input.reason } : {}) });
   // 기기 알림(웹 푸시)은 메일과 같은 때만 — 같은 종류 · 같은 끄기 · 작업 알림이 이미 보낸 소식은 보내지 않는다(E3). 실패해도 실행은 이어 간다
   if (row && row.mailState !== "none" && deps.push) await deps.push(row, input.playbook).catch(() => undefined);
   return row;
@@ -141,6 +146,16 @@ async function runOne(deps: SweepDeps, schedule: Schedule, now: Date): Promise<"
   if (!identity) return (await skip("no_account", "계정을 찾지 못해 건너뜀")).outcome;
   if (!identity.operator) return (await skip("not_operator", "운영자 계정이 아니라 건너뜀")).outcome;
   if (!identity.consented) return (await skip("no_consent", "AI 사용 동의가 없어 건너뜀")).outcome;
+  // 금고 허락(E17) — 맡긴 로그인을 쓰는 예약인데 허락이 끝났으면(기간 지남 · 끔) AI 를 부르지 않고 예약을 멈춘 뒤 알린다.
+  // 그대로 두면 때마다 작업 서버가 금고 줄을 열지 못해 실패만 쌓인다. 다시 켜기는 손님이(허락을 이은 뒤 예약 다시 켜기). 못 읽으면(null) 그대로 — 작업 서버 금고 API 가 막는다
+  const vault = deps.vaultGate ? await deps.vaultGate(playbook, identity).catch(() => null) : null;
+  if (vault === "grant_required" || vault === "delegation_off") {
+    const reason: ActivityReason = vault === "delegation_off" ? "vault_grant_off" : "vault_grant_expired";
+    const { run } = await skip("vault_grant", vault === "delegation_off" ? "금고 허락이 꺼져 있어 예약을 멈춤" : "금고 허락 기간이 끝나 예약을 멈춤");
+    await deps.store.setState(playbook.ownerHash, schedule.id, { status: "paused", nextRunAt: null, playbookStatus: "paused" }, now);
+    await notify(deps, { playbook, runId: run.id, kind: ACTIVITY_REASON_TEXT[reason].kind, reason });
+    return "skipped";
+  }
 
   const autonomy = runAutonomy(normalizeAutonomy(await deps.accountAutonomy(playbook.ownerHash).catch(() => "ask_all")), playbook.autonomy);
   const run = await deps.store.insertRun({ ...base, status: "running", log: [line(0, now, "ok", "예약 시각이 되어 시작")], errorCode: null, endedAt: null });

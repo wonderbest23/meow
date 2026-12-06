@@ -12,7 +12,7 @@ export const SETTINGS_TOOLS: TalkTool[] = [{
   name: "open_settings", status: "ready", activity: STATUS_WORDS.command,
   ends: (result) => (result as { status?: unknown } | null)?.status === "shown",
   available: (context) => context.settingsCards === true,
-  when: "the founder asks you to change a privacy or security setting: what a connected app may do on its own (알아서 · 묻기 · 끄기), whether things learned from a connected app may be told to other people, saved logins (금고), how much you may tell a person (공개 범위), two-step sign-in or signed-in devices",
+  when: "the founder asks you to change a privacy or security setting: what a connected app may do on its own (읽기 · 쓰기와 지우기 × 바로 하기 · 먼저 묻기 · 하지 않기), whether things learned from a connected app may be told to other people, saved logins (금고), how much you may tell a person (공개 범위), two-step sign-in or signed-in devices",
   description: `You cannot change these settings yourself - only the founder can, on the settings screen. Show a card that opens the right screen. Pass \`target\`: ${Object.keys(SETTINGS_TARGETS).join(" | ")} (connection = what a connected app may do; sharing = telling others what you learned from a connected app; vault = saved logins; people_level = how much you may tell a person; protection = two-step sign-in and signed-in devices). Pass \`connection\` (a connection id like naver, coupang-wing, instagram) only when the founder named one app. After this say one short sentence that they can change it on the screen the card opens. Never say you changed it.`,
   input_schema: { type: "object", properties: { target: { type: "string", enum: Object.keys(SETTINGS_TARGETS) }, connection: { type: "string" } }, required: ["target"] },
   async run(context, input, callId) {
