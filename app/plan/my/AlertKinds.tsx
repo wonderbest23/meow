@@ -24,7 +24,7 @@ export function AlertKinds() {
     setNote(saved ? "saved" : "failed");
   };
 
-  return <div data-my-alert-kinds={values ? "" : "loading"}>
+  return <div className={styles.alertKinds} data-my-alert-kinds={values ? "" : "loading"}>
     <div className={styles.pills}>
       {ALERT_KINDS.map((kind) => <div key={kind.id} className={styles.pillItem}>
         <label className={styles.pill} data-my-alert-kind={kind.id}>

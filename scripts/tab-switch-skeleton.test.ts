@@ -37,6 +37,7 @@ const FRESH: Record<string, string> = {
 /** 문 말고 더 기다리지만 그리는 값이 켜짐 표시뿐인 탭 — 까닭 한 줄 */
 const FRESH_NOT_NEEDED: Record<string, string> = {
   "/plan/talk": "서버 쪽 기다림은 금고 접근 갱신(그리는 값 아님)뿐 — 대화 기록은 화면이 열릴 때 직접 받는다",
+  "/plan/people": "서버 쪽 기다림은 일 지도 입구 켜짐(운영자 스위치 · 미리보기 쿠키)뿐 — 손님 값이 아니다. 사람 목록은 이 기기 저장에서 읽는다",
 };
 
 rule("1) 탭 줄 링크는 화면 전체를 미리 받는다 — false 는 소개 화면 그림 하나뿐", () => {

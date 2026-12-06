@@ -1569,7 +1569,8 @@ try {
       if (!(await page.$("[data-my-switch]"))) violations.push(`${at}px · 내 설정 › 알림 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
       else {
         await check(page, "내 설정 › 알림", at);
-        await measure(page, at, "내 설정 › 알림", [...MEASURED_SUB, ...MEASURED_ALERTS], [...GAPS_SUB("[data-my-switch=enabled]"), ...GAPS_ALERTS]);
+        // 첫 카드는 알림 종류 다섯 줄의 '알림 받기'(app/plan/my/AlertKinds.tsx — 알림 화면 맨 위 묶음)
+        await measure(page, at, "내 설정 › 알림", [...MEASURED_SUB, ...MEASURED_ALERTS], [...GAPS_SUB("[data-my-alert-kind=allow]"), ...GAPS_ALERTS]);
         const switchOn = () => page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.checked`);
         const settled = () => page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
         if (await page.evaluate(`document.querySelectorAll("[data-my-switch] input[role=switch]").length`) !== 3) violations.push(`${at}px · 내 설정 › 알림 · 작업 알림 스위치가 세 개가 아니에요`);
