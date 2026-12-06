@@ -1,6 +1,8 @@
 name: PR checks
 
-# PR 을 올리면(그리고 고칠 때마다) 병합 전에 규칙 시험을 돌립니다. 하나라도 떨어지면 빨간 표시가 뜹니다.
+# PR 을 올리면(그리고 고칠 때마다) 규칙 시험을 돌립니다. 하나라도 떨어지면 빨간 표시가 뜹니다.
+# 병합을 막는 것은 checks(신뢰성 시험 + 운영과 같은 빌드) 하나 — 화면 규칙(screen-rules)은 오픈 전까지 병합을 막지 않고 따로 돈다(2026-12-06 사장님: "일단 배포하고 그 안에서 따로 검사" · "응").
+# 화면 규칙이 빨갛면 배포 뒤 바로 고쳐 올린다. 손님에게 열 때 screen-rules 도 main 보호의 필수 검사로 되돌린다.
 # 1) 신뢰성 시험(칩을 누르면 그대로 저장 · 다음 질문 규칙 포함)  2) 화면 규칙(입력칸 글씨 대비 · 375px 넘침) — 운영과 같은 빌드를 가짜 AI 로 띄워 실제 크롬으로 본다.
 # 운영 DB · 실제 AI · 결제는 쓰지 않습니다(scripts/preview/env.sh).
 on:
@@ -35,6 +37,25 @@ jobs:
 
       - name: Reliability tests (rules included)
         run: node --import tsx scripts/reliability-tests.mts
+
+      - name: Build preview (production build, fake AI, memory DB)
+        run: bash scripts/preview/build.sh
+
+  screen-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Build preview (production build, fake AI, memory DB)
         run: bash scripts/preview/build.sh
