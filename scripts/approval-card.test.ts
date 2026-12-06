@@ -100,8 +100,8 @@ async function main() {
     const brain: Brain = { wantsScreenshot: false, async next() { return { kind: "click", ...web.spot("제출하기") } as AgentAction; } };
     const state = await new AgentRun({ id: "run-card", task: { goal: "예약 신청서를 내 줘", start: SHOP }, vault: FULL_VAULT, brain, driver: web, stepDelayMs: 0, sleep: async () => {} }).start();
     assert.equal(state.request?.kind, "approve", `승인 카드가 열린다 — ${state.request?.kind ?? state.status}`);
-    assert.deepEqual(state.request?.options?.map((item) => item.label), ["제출", "취소"], "단추 글 [제출, 취소] — 최종 제출은 손님이 누르는 단추라 표의 동사(엔진이 누르는 단추만 사이트 이름 그대로 · 2026-12-06 실측)");
-    assert.equal(state.request?.verb, "제출");
+    assert.deepEqual(state.request?.options?.map((item) => item.label), ["제출하기", "취소"], "단추 글 [제출하기, 취소] — 최종 제출도 승인하면 엔진이 누르는 단추라(사장님 결정 D4) 사이트 단추 이름 그대로(2026-12-06 실측)");
+    assert.equal(state.request?.verb, "제출하기");
     assert.equal(state.request?.site, "shop.example/form", "사이트 주소 한 줄 — 물음표 · # 뒤(손님 정보가 섞일 수 있다)는 버린다");
     assert.deepEqual(state.request?.pairs, [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }], "이름–값은 채워진 보통 칸만");
     assertNoSecrets(state, SECRET_VALUES, "작업 상태 어디에도 민감한 값이 없다");

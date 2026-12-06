@@ -6,8 +6,8 @@ import { FULL_VAULT, TEST_RECIPE } from "./agent-run-fake";
 /*
  * 범용 에이전트 규칙 — 일이 무엇이든(작업 설명서가 있든 없든), 두뇌가 무엇이든 지켜야 하는 것. 가짜 두뇌 · 가짜 웹으로 돈다(실제 AI · 실제 사이트 0).
  *   1) 주소     https 공개 사이트만. 사설 · 내부 주소와 금지 스킴은 직접 가도, 리다이렉트로 닿아도, 이름 풀이(DNS)로 숨겨도 막힌다. 막힌 화면의 글은 두뇌에게 가지 않는다
- *   2) 되돌리기 어려운 버튼   어떤 과제에서도 에이전트가 누르지 않고 승인 요청 카드(approve)가 나온다. 승인해도 결제 · 제출은 누르지 않고 화면을 넘긴다(browser).
- *                             그 밖(보내기 · 삭제)은 승인한 그 버튼 하나만 엔진이 누른다. 거절하면 누르지 않고, 다시 조르지도 않는다. 정부 사이트는 승인해도 누르지 않는다
+ *   2) 되돌리기 어려운 버튼   어떤 과제에서도 에이전트가 누르지 않고 승인 요청 카드(approve)가 나온다. 승인해도 결제 · 송금 · 탈퇴는 누르지 않고 화면을 넘긴다(browser).
+ *                             그 밖(최종 제출(사장님 결정 D4) · 보내기 · 삭제)은 승인한 그 버튼 하나만 엔진이 누른다. 거절하면 누르지 않고, 다시 조르지도 않는다. 정부 사이트는 승인해도 누르지 않는다
  *   3) 승인 요청 카드 한 틀   새 요청이 오면 옛 카드는 superseded. 답은 pending 인 그 카드에만 먹는다(옛 카드 · 이미 답한 카드 · 맞지 않는 답은 버린다)
  *   4) 자유 과제   작업 설명서 없이 목표 문장만으로 시작해서 끝난다. 작업 서버(RunnerCore)도 recipeId 없이 받는다. 상한(걸음)은 그대로 걸린다
  *   5) 페이지 글은 자료   페이지가 시켜서 다른 사이트에 손님 정보(사업 정보 · 금고 값)를 넣으려 하면 막힌다. 과제의 사이트에는 넣을 수 있다. 두뇌 지침에 그 문장이 있다
@@ -111,8 +111,8 @@ async function main() {
     }
   });
 
-  await rule("2) 승인해도 결제 · 송금 · 최종 제출은 누르지 않고 화면을 넘긴다", async () => {
-    for (const label of ["제출", "신청하기", "결제하기", "송금", "회원 탈퇴", "주문하기"]) {
+  await rule("2) 승인해도 결제 · 송금 · 탈퇴는 누르지 않고 화면을 넘긴다", async () => {
+    for (const label of ["결제하기", "송금", "회원 탈퇴", "주문하기"]) {
       const { web, run, state } = await pressRun(label);
       assert.equal(await run.answer!(state.request!.id, { action: "approve" }), true, label);
       const after = view(run.state);
@@ -188,7 +188,8 @@ async function main() {
     for (const bad of [null, {}, { action: "yes" }, { type: "done" }, { action: "choose", optionId: "../x" }, { action: "choose", value: "가".repeat(81) }]) assert.equal(cleanAnswer(bad), null);
 
     // 엔진에서도 같다 — 옛 카드의 번호로는 아무 일도 일어나지 않는다
-    const { web, run, state } = await pressRun("제출");
+    // 결제 단추 — 승인하면 손님에게 화면을 넘기는(browser) 카드가 이어진다(최종 제출은 D4 로 엔진이 누르므로 결제로 본다)
+    const { web, run, state } = await pressRun("결제하기");
     const first = state.request!.id;
     await run.answer!(first, { action: "approve" });
     const second = view(run.state).request!.id;

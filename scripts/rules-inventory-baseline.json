@@ -2,7 +2,6 @@
   "⚠": [
     "approval-answer-fail-no-auto-retry",
     "approval-answer-message-once",
-    "approval-answer-shown-at-once",
     "approval-approve-then-agent-submits",
     "approval-by-chat-words",
     "approval-cards-from-server-only",
@@ -41,7 +40,6 @@
     "limits-call-per-counterpart",
     "memory-reset-vs-delete",
     "memory-schedule-tools-limited",
-    "owner-approved-submit-agent-presses",
     "owner-identity-consent-card",
     "owner-secrets-ciphertext-only",
     "owner-simple-auth-server-requests",

@@ -84,7 +84,7 @@ export function cleanButtonLabel(raw: unknown): string | undefined {
 }
 /**
  * 카드 오른쪽 단추 글 — 승인하면 엔진이 바로 그 사이트 단추를 누르는 카드(press)는 사이트 단추 이름 그대로(참고 앱 실측 2026-12-06 상황 2-나).
- * 손님이 직접 누르는 단추(결제 · 송금 · 탈퇴 · 최종 제출 — hand)는 승인해도 엔진이 누르지 않고 화면을 넘기므로 표의 동사 한 낱말(결제 카드 실측 '결제').
+ * 손님이 직접 누르는 단추(결제 · 송금 · 탈퇴 · 서명 · 발행 — hand)는 승인해도 엔진이 누르지 않고 화면을 넘기므로 표의 동사 한 낱말(결제 카드 실측 '결제').
  * 사이트 이름을 쓸 수 없는 글이어도 동사 한 낱말(verbForButton)
  */
 export const approvalButton = (label: string, reason?: string, tier: "press" | "hand" = "press"): string => (tier === "press" ? cleanButtonLabel(label) : undefined) ?? verbForButton(label, reason);
@@ -193,6 +193,16 @@ export function cleanApprovalPairs(raw: unknown): ApprovalPair[] {
 export const cleanApprovalVerb = (raw: unknown): string | undefined => (typeof raw === "string" && ALL_VERBS.some((item) => item.verb === raw) ? raw : cleanButtonLabel(raw) === raw ? (raw as string) : undefined);
 /** 바깥에서 온 사이트 줄 — 주소 모양(호스트 + 경로)만, 60자 */
 export const cleanApprovalSite = (raw: unknown): string | undefined => (typeof raw === "string" && /^[a-z0-9.-]+(:\d{2,5})?(\/[^\s?#]*)?$/i.test(raw.replace(/…$/, "")) ? raw.slice(0, 60) : undefined);
+/**
+ * 카드 본문 아래 원본 링크 줄(파란 밑줄 — 참고 앱 실측 2026-12-06 상황 2-나 screens 762) — 주소 줄(cleanApprovalSite)이 웹 주소 모양일 때만 https 로.
+ * 전화 카드(번호) · 주소가 아닌 글은 링크가 없다. 물음표 · # 뒤는 주소 줄에서 이미 버렸다(손님 정보가 섞이지 않는다)
+ */
+export function approvalLink(site: unknown): string | undefined {
+  const clean = cleanApprovalSite(site);
+  if (!clean || clean.endsWith("…")) return undefined;
+  const host = clean.split("/")[0].replace(/:\d+$/, "");
+  return /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(host) ? `https://${clean}` : undefined;
+}
 /** 승인 카드 제목 앞의 이모지 — 이모지 한 개(합친 이모지 · 피부색 포함)만. 글자 · 여러 개는 버린다 */
 export const cleanApprovalEmoji = (raw: unknown): string | undefined => {
   if (typeof raw !== "string") return undefined;

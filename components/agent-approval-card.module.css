@@ -29,6 +29,9 @@
 .pairs dt { color: #7f7f7f; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 .pairs dd { margin: 0; color: #000000; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; }
 
+/* 원본 링크 줄 — 실측 2026-12-06 상황 2-나(screens 762): 본문 아래 · 값과 같은 16 · #1169E5 밑줄 · 긴 주소는 줄바꿈 */
+.link { display: block; min-width: 0; margin-top: 14px; color: #1169e5; font-size: 16px; line-height: 1.4; text-decoration: underline; overflow-wrap: anywhere; }
+
 .card .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin-top: 12px; }
 .card .buttons button { position: relative; box-sizing: border-box; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 999px; font-family: inherit; font-size: 17px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 1; cursor: pointer; transition: transform .15s ease; }
 /* 누르는 자리는 48 — 알약(44) 위아래로 2씩 */

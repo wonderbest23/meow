@@ -20,7 +20,7 @@ export type ReferenceTask = { id: string; chip: Exclude<ReferenceChip, "recommen
 
 const doc = ["doc"] as const, web = ["browser"] as const, call = ["phone"] as const, attach = ["attachment"] as const;
 export const REFERENCE_TASKS: ReadonlyArray<ReferenceTask> = [
-  { id: "work-form", chip: "work", emoji: "📝", title: "서류 · 양식 채우기", line: "신청서 칸을 순서대로 채워 둬요. 제출은 직접.", say: "신청서 양식 채우는 것 도와줘", tools: web },
+  { id: "work-form", chip: "work", emoji: "📝", title: "서류 · 양식 채우기", line: "신청서 칸을 순서대로 채우고, 제출은 여쭤본 뒤에.", say: "신청서 양식 채우는 것 도와줘", tools: web },
   { id: "work-inbox_replies", chip: "work", emoji: "✉️", title: "메일 답장 정리", line: "답할 메일을 추리고 답장 초안을 써요.", say: "받은 메일 중에 답할 것 정리하고 답장 초안 써 줘", tools: doc },
   { id: "work-renewal", chip: "work", emoji: "🔁", title: "갱신 · 기한 챙기기", line: "계약 · 신고 · 면허 기한을 모아 미리 알려요.", say: "챙겨야 할 갱신 기한 정리해서 알려 줘", tools: doc },
   { id: "headset-agent", chip: "work", emoji: "🎧", title: "고객센터 대신 연결", line: "고객센터에 대신 전화해 물어보고 정리해요.", say: "고객센터에 대신 전화해서 물어봐 줘", tools: call },

@@ -12,7 +12,7 @@ import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
  * 규칙: 답한 승인 카드의 단추 모양은 (단추 역할 × 고름) 네 칸 모두가 실측 표(lib/measured/registry.json)에 있고, 화면이 네 칸 모두 그 값과 같다.
  *   — 한쪽 답(거절)만 재서 '고른 쪽 · 안 고른 쪽'으로 칠하면 다른 쪽 답(승인)이 실측과 달라진다(#674 가 고치려던 것).
  * 그리고 이 조각의 울타리: 화면 모양을 맞추는 일은 누가 버튼을 누르는지를 바꾸지 않는다 —
- *   승인해도 최종 제출 · 결제는 엔진이 누르지 않고 화면을 넘긴다(lib/agent/run/guard.ts pressTier). #674 는 이 둘을 한 PR 에 섞어 대조에서 여섯 번 떨어졌다.
+ *   승인해도 결제 · 송금 · 탈퇴는 엔진이 누르지 않고 화면을 넘긴다(lib/agent/run/guard.ts pressTier — 최종 제출은 사장님 결정 D4 로 승인한 값 그대로일 때 엔진이, scripts/approval-values-hold.test.ts). #674 는 이 둘을 한 PR 에 섞어 대조에서 여섯 번 떨어졌다.
  * 진짜 브라우저에서 계산된 색은 화면 규칙 ⑪ · ⑰(scripts/ui-rules.mjs)이 같은 표(scripts/answered-card-cells.mjs)로 본다.
  */
 // 시험에서는 CSS 모듈을 '이름 그대로' 돌려준다(styles.yes → "yes") — 카드가 단추에 어떤 역할 이름을 붙이는지 보려고
@@ -96,10 +96,12 @@ rule("4) 카드가 그 네 칸을 그린다 — 두 답 모두에서 두 단추 
   }
 });
 
-rule("5) 울타리 — 승인해도 최종 제출 · 결제 버튼은 엔진이 누르지 않고 화면을 넘긴다(모양 조각은 누르는 쪽을 바꾸지 않는다)", () => {
+rule("5) 울타리 — 승인해도 결제 · 송금 · 탈퇴 버튼은 엔진이 누르지 않고 화면을 넘긴다(모양 조각은 누르는 쪽을 바꾸지 않는다)", () => {
   const button = (label: string) => ({ ref: 1, tag: "button", role: "button", label, x: 10, y: 10, w: 80, h: 40 }) as unknown as Parameters<typeof pressTier>[0];
-  assert.equal(pressTier(button("제출하기"), "submit", "https://shop.example/form"), "hand", "최종 제출");
   assert.equal(pressTier(button("결제하기"), "submit", "https://shop.example/pay"), "hand", "결제");
+  assert.equal(pressTier(button("송금하기"), "submit", "https://shop.example/pay"), "hand", "송금");
+  assert.equal(pressTier(button("회원 탈퇴"), "submit", "https://shop.example/my"), "hand", "탈퇴");
+  assert.equal(pressTier(button("제출하기"), "submit", "https://www.gov.kr/form"), "hand", "정부 사이트는 최종 제출도 손님이");
   assert.equal(pressTier(button("문의 보내기"), "submit", "https://shop.example/form"), "press", "대조군 — 그 밖의 승인한 버튼은 예전처럼 엔진이 누른다");
 });
 
