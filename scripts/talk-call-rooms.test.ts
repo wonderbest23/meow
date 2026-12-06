@@ -46,7 +46,7 @@ async function main() {
     assert.equal((read("app/plan/talk/TalkNav.tsx").match(/<DrawerCalls \/>/g) ?? []).length, 1, "서랍에 한 번");
     assert.match(page, /if \(!\(await talkCallFeatures\(gate\.identity\)\)\.phone\) notFound\(\);/, "전화 기능이 꺼진 계정은 방 주소가 없는 화면");
     assert.match(page, /if \(!gate\.ok\) \{ if \(gate\.why === "login"\) return <TalkLogin \/>; notFound\(\); \}/, "문은 대화 화면과 같다");
-    assert.match(read("lib/talk/calls-server.ts"), /const phone = preview \? phoneFeature\(\{ operator, preview: true \}\) : phoneFeature\(\{ operator, env: process\.env, needKey: true \}\) && Boolean\(livePhoneVendor\(\)\);/, "운영은 업체가 없으면 꺼짐(그대로)");
+    assert.match(read("lib/talk/calls-server.ts"), /const phone = preview \? phoneFeature\(\{ operator(?:: \w+)?, preview: true \}\) : phoneFeature\(\{ operator(?:: \w+)?, env: process\.env, needKey: true \}\) && Boolean\(livePhoneVendor\(\)\);/, "운영은 업체가 없으면 꺼짐(그대로)");
   });
 
   await rule("2) 서랍 줄 = [걸기]를 누른 카드만 · 최근 것 먼저 · 같은 카드 한 번 · 상한", () => {
