@@ -133,6 +133,37 @@ export function hardcodedOf(rel, ref = referenceLiterals()) {
   return counts;
 }
 
+/*
+ * 미리보기 · 그림 찍기 스크립트(scripts/preview/*.mjs)가 화면 크기를 숫자로 적지 않는다 — mv("…screen.width") 로 실측 표에서 읽는다.
+ *   표의 크기 줄(width · height · safeTop · safeBottom, 짐작 줄 포함) 값이 width · height · x · y · top · left · deviceScaleFactor 자리에
+ *   숫자 그대로(375 · "375px" · 780 / 375) 나오면 센다. 0 · 1 은 세지 않는다.
+ */
+export const PREVIEW_DIR = "scripts/preview/";
+const SIZE_PROP = /^(?:width|height|safeTop|safeBottom)$/;
+export function previewSizeValues() {
+  const out = new Set();
+  for (const e of ENTRIES) if (SIZE_PROP.test(e.property) && typeof e.value === "number" && e.value >= 2) out.add(e.value);
+  return out;
+}
+/** 글 하나에서 크기 자리에 숫자로 적힌 표 값 → ["width: 375", …] */
+export function previewSizeLiteralsIn(text, values = previewSizeValues()) {
+  const found = [];
+  for (const m of stripComments(text).matchAll(/\b(width|height|x|y|top|left|deviceScaleFactor)\s*:\s*([^,}\n;]*)/g)) {
+    for (const n of m[2].matchAll(/(?<![\w.$#])(\d+(?:\.\d+)?)(?:px)?(?![\w.])/g)) if (values.has(Number(n[1]))) found.push(`${m[1]}: ${n[1]}`);
+  }
+  return found;
+}
+export function previewSizeLiterals() {
+  const values = previewSizeValues();
+  const out = {};
+  if (!existsSync(new URL(PREVIEW_DIR, ROOT))) return out;
+  for (const name of readdirSync(new URL(PREVIEW_DIR, ROOT))) if (name.endsWith(".mjs")) {
+    const found = previewSizeLiteralsIn(read(`${PREVIEW_DIR}${name}`), values);
+    if (found.length) out[`${PREVIEW_DIR}${name}`] = found;
+  }
+  return out;
+}
+
 export function analyze() {
   const files = checkFiles();
   const ref = referenceLiterals();
