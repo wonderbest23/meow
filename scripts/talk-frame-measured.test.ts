@@ -85,7 +85,7 @@ async function main() {
     assert.equal(pill.border, `1px solid ${hex(M.frame.pillBorder)}`); assert.equal(pill["border-radius"], px(M.status.pillRadius)); assert.equal(hex(pill.background), hex(M.frame.background), "알약 바탕은 안 비치는 화면 바탕색");
     assert.equal((frame.match(/styles\.pill/g) ?? []).length, 1, "알약은 한 곳에서만 그린다");
     // 바꾼 까닭: 2026-12-06 사장님 결정 — 진행 글은 대화 안 '생각하는 중' 덩어리(app/plan/talk/TalkThinking.tsx). 알약에는 이름만 — 진행 글이 들어오면 떨어진다
-    assert.match(frame, /: working \? <div [^>]*><Link href=\{memory \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\} className=\{styles\.pill\}[^>]*><b>\{TALK_PARTNER\}<\/b><\/Link><\/div> : null;/, "일하는 동안만 · 눌리는 링크(프로필 · 내 설정) · 이름만(진행 글 없음)");
+    assert.match(frame, /: working \? <div [^>]*><Link href=\{profile \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\} className=\{styles\.pill\}[^>]*><b>\{TALK_PARTNER\}<\/b><\/Link><\/div> : null;/, "일하는 동안만 · 눌리는 링크(프로필 · 내 설정) · 이름만(진행 글 없음)");
     assert.equal(fade.height, `calc(${px(M.frame.fade)} + env(safe-area-inset-top))`, "위 100 흐림");
     assert.match(fade.background, /^linear-gradient\(var\(--talk-bg\), transparent\)$/, "바탕색 → 투명");
     assert.equal(fade["pointer-events"], "none");

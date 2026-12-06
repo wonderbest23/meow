@@ -115,6 +115,9 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     if (!message.text.trim() && !cards.length && !(message.role === "user" && cleanFiles(message.files).length)) return [];
     const reported = (message.report ?? {}) as Record<string, unknown>;
     const report = message.role === "user" && str(reported.runId, 80) && /^[A-Za-z0-9_-]+$/.test(reported.runId) ? { runId: reported.runId } : null;
+    // 줄 세웠던 부탁을 다시 보낸 숨은 차례(말풍선으로 그리지 않는다 — lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued)
+    const againOf = ((message.again ?? {}) as Record<string, unknown>).of;
+    const again = message.role === "user" && str(againOf, 80) && /^[A-Za-z0-9_-]+$/.test(againOf) ? { of: againOf } : null;
     const sendError = message.role === "user" && str(message.sendError, 200) && message.sendError.trim() ? message.sendError : null;
     const replied = (message.replyTo ?? {}) as Record<string, unknown>;
     const replyTo = str(replied.text, 200) && replied.text.trim() ? { text: replied.text, role: replied.role === "user" ? "user" as const : "assistant" as const } : null;
@@ -127,7 +130,7 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const thinking = message.role === "assistant" ? cleanThinking(message.thinking) : null;
     // 손님 말의 출처(둘러보기 [시작] — lib/talk/from.ts) — 손님 말에만
     const from = message.role === "user" ? cleanTalkFrom(message.from) : null;
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}), ...(from ? { from } : {}) }];
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(again ? { again } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}), ...(from ? { from } : {}) }];
   }).slice(-TALK_KEEP);
 }
 

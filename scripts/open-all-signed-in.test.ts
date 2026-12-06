@@ -22,14 +22,16 @@ import { talkMemoryGate } from "../lib/talk/memory";
 
 /*
  * 모두에게 열기(OPEN_ALL_TO_SIGNED_IN) — 운영자에게만 보이던 문을 로그인한 모든 계정에게 여는 스위치 하나(2026-12-06 사장님 "그냥 다 열어, 어차피 손님 없다").
+ * 2026-12-06 두 번째 지시("운영자 손님을 왜 나누냐고 그냥 오픈하라고 어차피 우리밖에 안 써") — 코드 기본값이 켜짐 · 하루 한도도 운영자 값 하나(대화 200 · 맡긴 일 60).
+ *   같은 문 · 같은 한도의 일반 규칙은 scripts/open-to-all.test.ts. 이 시험은 스위치의 모양 · 표 · 남기는 문 · 닫았을 때를 본다.
  * 규칙(이 시험이 매 PR 지킨다):
- *   1) 판단은 한 곳 — lib/landing/editor-preview.ts seesOperatorFeatures(운영자 또는 스위치 · 로그인 전은 늘 아님). 스위치는 정확히 "1" 일 때만
- *   2) 대화 문 — 켜지면 손님도 대화 · 기억 · 첫 화면(gate.sees), 진짜 운영자 값(gate.operator)은 그대로라 손님 하루 한도는 손님 몫
- *   3) 대행 문 — 켜지면 remote · operator(연결하기 · 금고 · 본인확인 · 폰 안 브라우저) · schedule 이 손님에게 열리고, limit(더 큰 하루 상한)만 운영자에게
+ *   1) 판단은 한 곳 — lib/landing/editor-preview.ts seesOperatorFeatures(운영자 또는 스위치 · 로그인 전은 늘 아님). 스위치는 기본 켜짐, 정확히 "0" 일 때만 닫힘
+ *   2) 대화 문 — 켜지면 손님도 대화 · 기억 · 첫 화면(gate.sees), 진짜 운영자 값(gate.operator)은 그대로지만 하루 한도는 운영자 값 하나
+ *   3) 대행 문 — 켜지면 remote · operator(연결하기 · 금고 · 본인확인 · 폰 안 브라우저) · schedule · limit(더 큰 하루 상한)이 모두 손님에게
  *   4) 표 하나 — lib/access/feature-gates.ts 가 모든 운영자 문을 (가)/(나)로 적는다. 표에 없는 새 문 · 수가 달라진 문이 생기면 실패
- *   5) (나)는 닫힌 채 — 돈 · 한도 · 관리(결제 없이 쓰기 · 시험 구매자 · 공지 보내기 · 2단계 인증 · 지우기 · 입장 제한)는 켜도 운영자만
- *   6) 꺼져 있으면 변화 없음 — 모든 계정 × 문에서 전과 같은 답
- *   7) 운영 설정 — wrangler.jsonc 에 켜져 있고(폰 안 브라우저 스위치 포함), 스위치 이름을 읽는 곳은 한 곳, 손님 한도는 그대로
+ *   5) (나)는 닫힌 채 — 돈 · 관리 · 보안(결제 없이 쓰기 · 시험 구매자 · 공지 보내기 · 2단계 인증 · 지우기 · 입장 제한 · 웹 검색 비용 상한)은 켜도 운영자만
+ *   6) 닫으면("0") 예전 그대로 — 모든 계정 × 문에서 그 전과 같은 답
+ *   7) 운영 설정 — 환경값 없이도 켜짐(코드 기본값) · wrangler.jsonc 가 닫지 않고 폰 안 브라우저 스위치가 켜져 있고, 스위치 이름을 읽는 곳은 한 곳
  */
 const failures: string[] = [];
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -90,7 +92,9 @@ const NO_EMAIL: TalkIdentity = { userId: "user-n", email: null, ownerHash: "hash
 const PEOPLE = [OPERATOR, CUSTOMER, NO_EMAIL];
 const isOperator = (email: string | null) => isEditorPreviewAccount(email);
 const ON = { [OPEN_ALL_ENV]: "1" };
-const OFF_VALUES = [{}, { [OPEN_ALL_ENV]: "" }, { [OPEN_ALL_ENV]: "true" }, { [OPEN_ALL_ENV]: " 1" }, { [OPEN_ALL_ENV]: "01" }, { [OPEN_ALL_ENV]: "0" }];
+/** 켜짐 — 기본(환경값 없음)이 켜짐이다. 정확히 "0"(앞뒤 빈칸 무시)만 닫는다 */
+const ON_VALUES = [ON, {}, { [OPEN_ALL_ENV]: "" }, { [OPEN_ALL_ENV]: "true" }, { [OPEN_ALL_ENV]: " 1" }, { [OPEN_ALL_ENV]: "01" }];
+const OFF_VALUES = [{ [OPEN_ALL_ENV]: "0" }, { [OPEN_ALL_ENV]: " 0 " }];
 const SCOPES: AgentScope[] = ["remote", "operator", "schedule", "limit"];
 
 /** 이 PR 전의 대행 문(기준) — 꺼져 있을 때 답이 이것과 같아야 한다 */
@@ -101,10 +105,10 @@ function agentAccessBefore(email: string | null, env: Record<string, string | un
 }
 
 async function main() {
-  await rule("1) 판단은 한 곳 — 운영자 또는 스위치(정확히 \"1\") · 로그인 전은 늘 아님 · 운영자 목록 자체는 그대로", () => {
+  await rule("1) 판단은 한 곳 — 운영자 또는 스위치(기본 켜짐 · 정확히 \"0\" 만 닫힘) · 로그인 전은 늘 아님 · 운영자 목록 자체는 그대로", () => {
     assert.equal(OPEN_ALL_ENV, "OPEN_ALL_TO_SIGNED_IN");
-    assert.equal(openAllToSignedIn(ON), true);
-    for (const env of OFF_VALUES) assert.equal(openAllToSignedIn(env), false, `꺼짐이어야 한다: ${JSON.stringify(env)}`);
+    for (const env of ON_VALUES) assert.equal(openAllToSignedIn(env), true, `켜짐이어야 한다: ${JSON.stringify(env)}`);
+    for (const env of OFF_VALUES) assert.equal(openAllToSignedIn(env), false, `닫힘이어야 한다: ${JSON.stringify(env)}`);
     for (const env of [ON, ...OFF_VALUES]) {
       assert.equal(seesOperatorFeatures(null, env), false, "로그인 전은 늘 아님");
       assert.equal(seesOperatorFeatures(undefined, env), false, "로그인 전은 늘 아님");
@@ -119,12 +123,14 @@ async function main() {
       assert.equal(seesOperatorFeaturesByEmail(CUSTOMER.email), true, "이메일만 넘기는 자리도 같은 판단");
       assert.equal(isEditorPreviewAccount(CUSTOMER.email), false);
       delete process.env[OPEN_ALL_ENV];
-      assert.equal(seesOperatorFeaturesByEmail(CUSTOMER.email), false);
+      assert.equal(seesOperatorFeaturesByEmail(CUSTOMER.email), true, "환경값이 없어도(코드 기본값) 열린다");
+      process.env[OPEN_ALL_ENV] = "0";
+      assert.equal(seesOperatorFeaturesByEmail(CUSTOMER.email), false, "\"0\" 으로 닫으면 운영자만");
       assert.equal(seesOperatorFeaturesByEmail(OPERATOR.email), true);
     } finally { if (saved === undefined) delete process.env[OPEN_ALL_ENV]; else process.env[OPEN_ALL_ENV] = saved; }
   });
 
-  await rule("2) 대화 문 — 켜지면 손님도 대화 · 기억 · 첫 화면(sees) · 진짜 운영자 값은 그대로라 손님 하루 한도는 손님 몫", () => {
+  await rule("2) 대화 문 — 켜지면 손님도 대화 · 기억 · 첫 화면(sees) · 진짜 운영자 값은 그대로지만 하루 한도는 운영자 값 하나", () => {
     const env = { TALK_ENABLED: "1", TALK_MEMORY_ENABLED: "1", ...ON };
     const customer = talkGate(CUSTOMER, { env, isOperator });
     assert.ok(customer.ok, "켜지면 손님도 대화 문을 지난다");
@@ -134,8 +140,8 @@ async function main() {
     assert.ok(talkMemoryGate(CUSTOMER, { env, isOperator }).ok, "기억 문도");
     assert.deepEqual(talkEntryOf(customer), { open: true, home: true }, "앱 첫 화면도 대화");
     const limitEnv = { ...env, TALK_DAILY_TURN_LIMIT: "200", TALK_CUSTOMER_DAILY_TURNS: "30" };
-    assert.equal(talkTurnLimitFor(customer.operator, limitEnv), talkCustomerDailyTurnLimit(limitEnv), "하루 말 수는 손님 한도");
-    assert.notEqual(talkTurnLimitFor(customer.operator, limitEnv), talkDailyTurnLimit(limitEnv), "운영자 한도를 받지 않는다");
+    assert.equal(talkTurnLimitFor(customer.operator, limitEnv), talkDailyTurnLimit(limitEnv), "하루 말 수는 운영자 값 하나(2026-12-06 \"그냥 오픈\")");
+    assert.equal(talkTurnLimitFor(customer.operator, { ...limitEnv, [OPEN_ALL_ENV]: "0" }), talkCustomerDailyTurnLimit(limitEnv), "닫으면 손님 한도");
     // 기능마다 둔 스위치는 그대로 — 모두에게 열기는 '누구인가'만 바꾼다
     assert.equal(appLockOn(customer.sees, { APP_LOCK_ENABLED: "1" }), true);
     assert.equal(appLockOn(customer.sees, {}), false, "기능 스위치가 꺼져 있으면 그대로 꺼짐");
@@ -143,27 +149,29 @@ async function main() {
     assert.equal(restCardsOn(customer.sees, { TALK_CARDS_REST_ENABLED: "1" }), true);
     assert.equal(restCardsOn(customer.sees, {}), false);
     assert.equal(talkExtrasOn(customer.sees, {}), true);
-    // TALK_OPEN_TO_ALL 만 켜면 대화만 열린다(전과 같다)
-    const talkOnly = talkGate(CUSTOMER, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1" }, isOperator });
+    // 모두에게 열기를 닫고 TALK_OPEN_TO_ALL 만 켜면 대화만 열린다(전과 같다)
+    const talkOnly = talkGate(CUSTOMER, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", [OPEN_ALL_ENV]: "0" }, isOperator });
     assert.ok(talkOnly.ok && talkOnly.sees === false && talkOnly.operator === false, "대화만 연 스위치는 다른 문을 열지 않는다");
     // 대화가 꺼져 있으면(비상 끄기) 켜도 닫힘
     assert.equal(talkGate(CUSTOMER, { env: ON, isOperator }).ok, false, "TALK_ENABLED 가 없으면 아무도 못 쓴다");
     assert.equal(talkGate(null, { env, isOperator }).ok, false, "로그인 전은 그대로 로그인 안내");
   });
 
-  await rule("3) 대행 문 — 켜지면 대행 · 연결하기 · 금고 · 본인확인 · 폰 안 브라우저 · 예약 실행이 손님에게, 더 큰 하루 상한(limit)만 운영자에게", () => {
-    const deps = { env: ON, isOperator };
-    for (const scope of ["remote", "operator", "schedule"] as const) {
-      assert.equal(agentAccess(CUSTOMER.email, deps, scope), true, `${scope} 문이 손님에게 열린다`);
-      assert.equal(agentAccess(NO_EMAIL.email, deps, scope), true, `${scope} 문이 이메일 없는 계정에게도`);
+  await rule("3) 대행 문 — 켜지면 대행 · 연결하기 · 금고 · 본인확인 · 폰 안 브라우저 · 예약 실행 · 더 큰 하루 상한(limit)까지 손님에게", () => {
+    for (const env of [ON, {}]) {
+      const deps = { env, isOperator };
+      for (const scope of SCOPES) {
+        assert.equal(agentAccess(CUSTOMER.email, deps, scope), true, `${scope} 문이 손님에게 열린다 ${JSON.stringify(env)}`);
+        assert.equal(agentAccess(NO_EMAIL.email, deps, scope), true, `${scope} 문이 이메일 없는 계정에게도`);
+      }
     }
-    assert.equal(agentAccess(CUSTOMER.email, deps, "limit"), false, "더 큰 하루 상한은 진짜 운영자만");
-    assert.equal(agentAccess(OPERATOR.email, deps, "limit"), true);
-    assert.equal(agentAccess(CUSTOMER.email, { env: { AGENT_OPEN_TO_ALL: "1", AGENT_SCHEDULE_OPEN_TO_ALL: "1", AGENT_OPERATOR_DAILY_RUN_LIMIT: "200", ...ON }, isOperator }, "limit"), false, "어떤 스위치를 켜도");
+    assert.equal(agentAccess(OPERATOR.email, { env: ON, isOperator }, "limit"), true);
+    const closed = { [OPEN_ALL_ENV]: "0" };
+    assert.equal(agentAccess(CUSTOMER.email, { env: { AGENT_OPEN_TO_ALL: "1", AGENT_SCHEDULE_OPEN_TO_ALL: "1", AGENT_OPERATOR_DAILY_RUN_LIMIT: "200", ...closed }, isOperator }, "limit"), false, "닫으면 더 큰 하루 상한은 다른 스위치로 열리지 않는다");
     // 폰 안 브라우저(기기 안 브라우저) — 대화 쪽 문과 작업 시작 쪽 문이 둘 다 열린다. 스위치가 꺼져 있으면 그대로 닫힘
     const deviceEnv = { DEVICE_BROWSER_ENABLED: "1" };
     assert.equal(talkDeviceBrowser({ remote: true, asked: true, operator: seesOperatorFeatures(CUSTOMER, ON), env: deviceEnv }), true, "대화에서 폰 안 브라우저를 손님에게");
-    assert.equal(talkDeviceBrowser({ remote: true, asked: true, operator: seesOperatorFeatures(CUSTOMER, {}), env: deviceEnv }), false, "꺼져 있으면 운영자만");
+    assert.equal(talkDeviceBrowser({ remote: true, asked: true, operator: seesOperatorFeatures(CUSTOMER, { [OPEN_ALL_ENV]: "0" }), env: deviceEnv }), false, "닫으면 운영자만");
     assert.equal(talkDeviceBrowser({ remote: true, asked: true, operator: seesOperatorFeatures(CUSTOMER, ON), env: {} }), false, "폰 안 브라우저 스위치가 꺼져 있으면 닫힘");
     assert.equal(talkDeviceBrowser({ remote: true, asked: false, operator: true, env: deviceEnv }), false, "앱이 '부품 있음'을 알리지 않으면 닫힘");
     const service = codeOf(read("lib/agent/remote/service.ts"), "service.ts");
@@ -218,7 +226,7 @@ async function main() {
     assert.deepEqual(problems, []);
   });
 
-  await rule("5) (나)는 닫힌 채 — 결제 없이 쓰기 · 시험 구매자 · 공지 보내기 · 2단계 인증 · 지우기 · 입장 제한 · 운영자 한도는 켜도 운영자만", () => {
+  await rule("5) (나)는 닫힌 채 — 결제 없이 쓰기 · 시험 구매자 · 공지 보내기 · 2단계 인증 · 지우기 · 입장 제한 · 웹 검색 비용 상한은 켜도 운영자만", () => {
     const saved = process.env[OPEN_ALL_ENV];
     try {
       process.env[OPEN_ALL_ENV] = "1";
@@ -233,19 +241,20 @@ async function main() {
       const row = FEATURE_GATES.find((item) => item.file === file);
       assert.ok(row && row.open.length === 0 && row.keep.length > 0, `${file}: 표에 (나)로만 적혀야 한다`);
     }
-    // 대화 · 놀이 · 사용량의 하루 한도는 진짜 운영자 값으로 — 판단 줄이 그대로 남아 있다
+    // 대화 · 놀이 · 사용량의 하루 한도 — 부르는 곳은 진짜 운영자 값을 넘기고, 표(lib/account-limits.ts)가 모두에게 열기를 보고 운영자 값 하나로 준다(scripts/open-to-all.test.ts)
     assert.match(codeOf(read("lib/talk/service.ts")), /accountLimit\("talk-turns", gate\.operator, deps\.env\)/);
+    assert.match(codeOf(read("lib/account-limits.ts")), /row\.limit\(operator \|\| openAllToSignedIn\(env\), env\)/, "한도는 표 한 곳에서 하나로");
     assert.match(codeOf(read("app/plan/my/page.tsx")), /readTalkUsage\(identity\.userId, \{ operator: gate\.operator \}\)/);
     assert.match(codeOf(read("app/plan/my/page.tsx")), /gate\.operator && accountProtectionEnabled\(\)/, "2단계 인증 줄은 운영자만");
     assert.match(codeOf(read("lib/play/api.ts")), /accountLimit\("talk-turns", agentDeps\.isOperator\(who\.email\)\)/);
     const talk = codeOf(read("app/api/talk/route.ts"));
     assert.match(talk, /entryDecision\(\{ userId: who\.userId, operator: agentDeps\.isOperator\(who\.email\)/, "입장 제한은 운영자만 통과");
     assert.match(talk, /const operator = agentDeps\.isOperator\(identity\.email\);\s*const searchMeter = !operator && talkWebSearchOpen\(sees\)/, "웹 검색 상한은 손님에게 그대로");
-    assert.equal(agentAccess(CUSTOMER.email, { env: ON, isOperator }, "limit"), false);
   });
 
-  await rule("6) 꺼져 있으면 변화 없음 — 모든 계정 × 문에서 전과 같은 답", () => {
-    const envs = [...OFF_VALUES, { AGENT_OPEN_TO_ALL: "1" }, { AGENT_SCHEDULE_OPEN_TO_ALL: "1" }, { AGENT_OPEN_TO_ALL: "1", AGENT_SCHEDULE_OPEN_TO_ALL: "1" }];
+  await rule("6) 닫으면(\"0\") 예전 그대로 — 모든 계정 × 문에서 그 전과 같은 답", () => {
+    const closed = { [OPEN_ALL_ENV]: "0" };
+    const envs = [...OFF_VALUES, { AGENT_OPEN_TO_ALL: "1", ...closed }, { AGENT_SCHEDULE_OPEN_TO_ALL: "1", ...closed }, { AGENT_OPEN_TO_ALL: "1", AGENT_SCHEDULE_OPEN_TO_ALL: "1", ...closed }];
     for (const env of envs) {
       for (const who of PEOPLE) {
         assert.equal(seesOperatorFeatures(who, env), isOperator(who.email), `${who.userId} ${JSON.stringify(env)}: 보이는 것 = 운영자`);
@@ -260,11 +269,12 @@ async function main() {
     }
   });
 
-  await rule("7) 운영 설정 — 모두에게 열기 · 폰 안 브라우저가 켜져 있고, 스위치 이름을 읽는 곳은 한 곳, 손님 한도는 그대로", () => {
+  await rule("7) 운영 설정 — 환경값 없이도 켜짐(코드 기본값) · wrangler.jsonc 가 닫지 않음 · 폰 안 브라우저 켜짐 · 스위치 이름을 읽는 곳은 한 곳", () => {
     const vars = (JSON.parse(read("wrangler.jsonc").replace(/^\s*\/\/.*$/gm, "")) as { vars: Record<string, string> }).vars;
-    assert.equal(vars[OPEN_ALL_ENV], "1", "wrangler.jsonc vars 에 모두에게 열기");
+    assert.equal(openAllToSignedIn({}), true, "환경값이 없어도 켜짐");
+    assert.equal(openAllToSignedIn({ ...vars }), true, "wrangler.jsonc vars 가 모두에게 열기를 닫지 않는다");
     assert.equal(vars.DEVICE_BROWSER_ENABLED, "1", "wrangler.jsonc vars 에 폰 안 브라우저");
-    assert.equal(talkTurnLimitFor(false, { ...vars }), talkCustomerDailyTurnLimit({ ...vars }), "손님 대화 한도는 손님 몫 그대로");
+    assert.equal(talkTurnLimitFor(false, { ...vars }), talkDailyTurnLimit({ ...vars }), "운영 설정에서 운영자가 아닌 계정도 운영자 대화 한도");
     assert.equal(dailyRunLimit({ ...vars, [OPEN_ALL_ENV]: undefined }), dailyRunLimit({ ...vars }), "맡긴 일 하루 상한은 스위치와 무관");
     const readers = sourceFiles().filter((file) => /OPEN_ALL_TO_SIGNED_IN|OPEN_ALL_ENV\]/.test(codeOf(read(file))));
     assert.deepEqual(readers, ["lib/landing/editor-preview.ts"], "스위치 이름을 읽는 곳은 한 곳");

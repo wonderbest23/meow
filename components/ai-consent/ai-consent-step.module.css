@@ -1,0 +1,21 @@
+/*
+ * AI 국외 이전 동의 단계(components/ai-consent/AiConsentStep.tsx) — 로그인 화면과 같은 자리 · 같은 글 크기(components/account-auth-form.module.css):
+ * 폭 320 · 로고 32 · 제목 18/700 · 설명 14 회색 → 동의 목록(가입 양식과 같은 부품) → 주 단추(검정, 폭 가득) → 작은 밑줄 링크.
+ * 한 화면(375×667)에 들어간다 — 긴 글은 요약 부품 안 '자세히'에 접혀 있다. 아래는 아이폰 홈 막대 자리만큼 띄운다.
+ */
+.step { width: min(320px, calc(100% - 40px)); margin: 0 auto; padding: calc(32px + env(safe-area-inset-top, 0px)) 0 calc(32px + env(safe-area-inset-bottom, 0px)); color: var(--app-text); }
+.head { display: grid; justify-items: center; gap: 12px; margin: 0 0 20px; text-align: center; }
+.logo { display: block; width: auto; height: 32px; }
+.title { margin: 4px 0 0; font-size: 1.125rem; line-height: 1.4; font-weight: 700; color: var(--app-text); }
+.sub { margin: 0; font-size: .875rem; line-height: 1.6; color: var(--app-muted); text-wrap: balance; }
+.list { margin: 0; }
+.list ul { padding-top: 0; }
+.loading, .problem { margin: 12px 0 0; font-size: .8125rem; line-height: 1.5; text-align: center; color: var(--app-muted); }
+.problem { text-align: left; color: var(--app-danger); }
+.step .primary { width: 100%; margin: 20px 0 0; }
+.links { display: flex; justify-content: center; margin: 12px 0 0; }
+
+/* '동의하지 않음' 뒤 — AI 없이 할 수 있는 것(시트의 같은 목록 모양) */
+.steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; font-size: .9375rem; line-height: 1.5; color: var(--app-body); word-break: keep-all; }
+.stepNo { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #f2f2f2; font-size: .75rem; font-weight: 600; color: var(--app-text); }

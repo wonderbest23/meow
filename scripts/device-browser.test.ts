@@ -8,6 +8,7 @@ import { PAGE_AGENT_SOURCE } from "../lib/agent/device/page-agent";
 import { AGENT_KEY_HEADER, signLiveToken } from "../lib/agent/remote/token";
 import { startAgentRun, type AgentDeps, type AgentIdentity } from "../lib/agent/remote/service";
 import { memoryLedger } from "../lib/agent/run/cost-meter";
+import { failLine } from "../lib/agent/run/fail-kinds";
 import { SECRET_WORDS } from "../lib/agent/run/guard";
 import { READ_SCRIPT } from "../lib/agent/run/read-script";
 import { HUMAN_TOOK_MESSAGE } from "../lib/agent/run/runner";
@@ -380,7 +381,7 @@ async function main() {
     assert.equal((await h.state(runId)).status, "running");
     await h.advance(2_000);
     const failed = await h.settle(runId, (run) => run.status === "failed");
-    assert.equal(failed.ended, "브라우저를 열지 못했어요"); assert.equal(h.chromeOpened, 0);
+    assert.equal(failed.ended, failLine("browser_open")); assert.equal(h.chromeOpened, 0);
     // 드라이버: 끊긴 동안의 읽기는 다시 보내고, 화면을 바꾸는 걸음은 다시 보내지 않는다
     const sent: DeviceCommand[] = [];
     const driver = new DeviceBrowserDriver({ schedule: () => () => {} });
@@ -429,7 +430,8 @@ async function main() {
     const refused = await startAgentRun(OPERATOR, body, off.deps);
     assert.equal(refused.status, 403, "스위치가 꺼져 있으면 기기 안 브라우저로 시작하지 않는다"); assert.equal(off.sent.length, 0, "작업 서버를 부르지 않는다"); assert.equal(off.counted, 0, "하루 횟수도 세지 않는다");
     const on = world({ [DEVICE_BROWSER_ENV]: "1" });
-    assert.equal((await startAgentRun(CUSTOMER, body, on.deps)).status, 403, "켜져 있어도 운영자만");
+    assert.equal((await startAgentRun(CUSTOMER, body, world({ [DEVICE_BROWSER_ENV]: "1", OPEN_ALL_TO_SIGNED_IN: "0" }).deps)).status, 403, "켜져 있어도 모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)");
+    assert.equal((await startAgentRun(CUSTOMER, body, world({ [DEVICE_BROWSER_ENV]: "1" }).deps)).status, 200, "기본(모두에게 열기)에서는 손님도 기기 안 브라우저로 시작한다");
     assert.equal((await startAgentRun(OPERATOR, body, on.deps)).status, 200);
     assert.equal(on.sent.at(-1)?.where, "device", "작업 서버에 where:\"device\" 를 싣는다");
     assert.equal((await startAgentRun(OPERATOR, { ...body, where: "server-side?" }, on.deps)).status, 400, "모르는 where");

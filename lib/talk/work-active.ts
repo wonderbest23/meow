@@ -43,10 +43,19 @@ export function workAsk(history: ReadonlyArray<{ role: string; text: string }>):
   return null;
 }
 
+/**
+ * 이 말이 도는 일을 시작시킨 그 부탁인가 — 같은 말 · 다른 말의 판단은 여기 한 곳(대화 API 의 AI 전 판단 quietRepeat · start_work 문지기가 같이 쓴다).
+ *   같은 말  → 답 없이 끝(#709)   다른 말 → start_work 가 줄 세운다(앞 일의 결과 뒤에 따로 답 — lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued)
+ * 공백 · 문장부호 · 기호 · 대소문자 차이는 무시하고, 아주 짧은 답류(QUIET_MIN_CHARS 이하)는 같은 말로 보지 않는다. 규칙 시험: scripts/engine-reply-shape.test.ts ①
+ */
+export function sameAsk(message: string, history: ReadonlyArray<{ role: string; text: string }>): boolean {
+  const said = squash(message), asked = workAsk(history);
+  return said.length > QUIET_MIN_CHARS && asked !== null && squash(asked) === said;
+}
+
 export async function quietRepeat(turn: { message: string; history: ReadonlyArray<{ role: string; text: string }>; runId?: string; report?: unknown; attachments?: ReadonlyArray<unknown> }, deps: { status(runId: string): Promise<string | null> }): Promise<boolean> {
   if (!turn.runId || turn.report || turn.attachments?.length) return false;
-  const said = squash(turn.message), asked = workAsk(turn.history);
-  if (said.length <= QUIET_MIN_CHARS || !asked || squash(asked) !== said) return false;
+  if (!sameAsk(turn.message, turn.history)) return false;
   // 실제로 돌고 있을 때만 — 승인 · 선택 기다림(needs_human)은 손님 답이 삼켜지면 일이 묶이고, 끝난 일은 결과가 화면에 안 닿았을 수 있다
   return (await deps.status(turn.runId).catch(() => null)) === "running";
 }

@@ -218,9 +218,11 @@ if (callsAnthropic) assert.match(vendors, /Anthropic/, "동의 카드 받는 곳
 assert.match(read("lib/llm/complete.ts"), /function envAlternate/, "대체 호출 함수가 바뀌었어요 — 받는 곳 근거(lib/platform-legal/domain.ts 머리 주석)를 다시 보세요");
 assert.equal(aiTransferNotice(defaultPlatformLegalSettings).policyHref, "/ai-notice#ai-transfer");
 assert.match(read("components/platform-legal-page.tsx"), /id=\{section\.id\}/, "'자세히 보기'가 해당 절로 가지 않아요");
-const host = read("components/ai-consent/AiConsentHost.tsx");
-assert.ok(!/Anthropic|OpenAI|미국|서울/.test(host), "동의 카드가 받는 곳 · 나라를 직접 적었어요 — 처리방침 자료(aiTransferNotice)에서만 가져와요");
-for (const need of ["data-ai-consent-to", "data-ai-consent-country", "data-ai-consent-items", "rows[0]?.purpose", "rows[0]?.retention", "notice.policyHref", "동의하고 시작", "동의하지 않음", "notice.freeActions"]) assert.ok(host.includes(need), `동의 카드에 ${need} 가 없어요`);
+// 카드 글은 요약 부품(받는 곳 · 보내는 것 · 쓰는 곳 · 보관 — 가입 양식 · 동의 단계와 같은 것)과 카드 단추로 나뉜다
+const host = read("components/ai-consent/AiConsentHost.tsx"), card = host + read("components/ai-consent/AiConsentSummary.tsx");
+assert.match(host, /<AiConsentSummary notice=\{notice\} look="sheet" \/>/, "동의 카드가 요약 부품을 쓰지 않아요");
+assert.ok(!/Anthropic|OpenAI|미국|서울/.test(card), "동의 카드가 받는 곳 · 나라를 직접 적었어요 — 처리방침 자료(aiTransferNotice)에서만 가져와요");
+for (const need of ["data-ai-consent-to", "data-ai-consent-country", "data-ai-consent-items", "rows[0]?.purpose", "rows[0]?.retention", "notice.policyHref", "동의하고 시작", "동의하지 않음", "notice.freeActions"]) assert.ok(card.includes(need), `동의 카드에 ${need} 가 없어요`);
 assert.ok(defaultPlatformLegalSettings.overseasRefusalImpact.length > 10 && aiTransferNotice(defaultPlatformLegalSettings).freeActions.length >= 2, "거부해도 할 수 있는 것 안내가 없어요");
 console.log("d) 카드의 받는 곳 · 나라 · 항목 · 목적 · 보관 = 처리방침(한 자료) · 문구 지문");
 

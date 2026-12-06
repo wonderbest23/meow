@@ -9,6 +9,7 @@ import { CONNECT_SAFE_LINE } from "../lib/talk/connect-need";
 import { REST_LOGIN_HINT, REST_OTP_WAIT, REST_SAID, REST_SUPERSEDED_TAIL, restDoneLine, type RestCard, type RestState } from "../lib/talk/cards-rest";
 import { restVars } from "../lib/talk/cards-rest-vars";
 import { VAULT_CARD_TEXT } from "../lib/agent/vault-login/card";
+import { SAFETY_NOTE_HREF } from "../lib/prefs/settings-menu";
 import styles from "./talk-rest-cards.module.css";
 
 /*
@@ -19,7 +20,6 @@ import styles from "./talk-rest-cards.module.css";
  *   멈춘 일  표시 없음(실측 12-17 — 참고 앱은 '중단됨' 줄 · 카드를 그리지 않는다)
  * 칸에 넣은 글자는 이 부품 상태에만 있다 — 어디에도 보내거나 남기지 않는다(우리는 비밀번호 · 카드 번호를 받지 않는다: [로그인]은 직접 넣는 넘겨받기로 간다).
  */
-const LOGIN_SAFE_HREF = "/plan/my/privacy";
 type Say = (text: string) => void;
 
 function Done({ line }: { line: string }) {
@@ -31,7 +31,7 @@ function Superseded({ icon, title }: { icon: ReactNode; title: string }) {
   </p>;
 }
 function Safe() {
-  return <Link href={LOGIN_SAFE_HREF} className={styles.safe} data-rest-safe=""><Lock className={styles.safeIcon} aria-hidden="true" /><span>{REST_LOGIN_HINT.safe}</span><ChevronRight className={styles.safeIcon} aria-hidden="true" /></Link>;
+  return <Link href={SAFETY_NOTE_HREF} className={styles.safe} data-rest-safe=""><Lock className={styles.safeIcon} aria-hidden="true" /><span>{REST_LOGIN_HINT.safe}</span><ChevronRight className={styles.safeIcon} aria-hidden="true" /></Link>;
 }
 
 function LoginCard({ card, onSay }: { card: Extract<RestCard, { kind: "login" }>; onSay: Say }) {
@@ -82,7 +82,7 @@ function OtpCard({ card, onSay }: { card: Extract<RestCard, { kind: "otp" }>; on
 function PaymentCard({ card, onOpened }: { card: Extract<RestCard, { kind: "payment" }>; onOpened(id: string): void }) {
   return <div className={`${styles.card} ${styles.pay}`} data-rest-card="payment" role="group" aria-label={card.title}>
     <div className={styles.payHead}>
-      <Link href={LOGIN_SAFE_HREF} className={styles.payShield} aria-label="보안 안내" data-rest-safe=""><ShieldCheck aria-hidden="true" /></Link>
+      <Link href={SAFETY_NOTE_HREF} className={styles.payShield} aria-label="보안 안내" data-rest-safe=""><ShieldCheck aria-hidden="true" /></Link>
       <span className={styles.payTitle}>{card.title}</span>
     </div>
     <p className={styles.payLine}>{card.line}</p>
@@ -101,6 +101,7 @@ function ConnectOne({ card }: { card: Extract<RestCard, { kind: "connections" }>
       <span className={styles.payShield} aria-hidden="true"><span className={styles.conIcon}>{[...name][0]}</span></span>
       <span className={styles.payTitle}>{name}</span>
     </div>
+    {/* 안심 안내 한 문장 — 연결 카드에서는 누르지 않는 글(실측: 카드 안 누를 곳은 [연결하기] 하나 — act/3/connectCard.buttons). 누르는 안내 줄은 로그인 카드 */}
     <p className={styles.payLine} data-rest-connect-safe="">{CONNECT_SAFE_LINE}</p>
     <Link href={id ? appHref(id) : agentConnectionsHref(card.planId)} className={`${styles.go} ${styles.payGo}`} aria-label={`${name} 연결하기`} data-rest-go="">연결하기</Link>
   </div>;

@@ -30,6 +30,10 @@ export type PlaybookBody = {
   planId: string | null;
   /** 메일 받을 계정을 다시 찾는 봉인(lib/notify-work/handle.ts — 확정할 때 그 자리에 있던 계정) */
   route: string | null;
+  /** 고치기 초안이면 바꿀 예약 번호 — 손님이 [예약하기]로 확정할 때 그 예약을 지운다(프로필 ⋮ → 고치기 → 대화, lib/schedule/service.ts) */
+  replaces?: string | null;
+  /** 카드 앞 이모지 하나(참고 앱 예약 카드 '이모지 + 이름' 실측 12-2-b) — AI 가 초안에 고른다 · 없으면 화면이 기본 이모지 */
+  emoji?: string | null;
 };
 export type PlaybookSource = { kind: "demo" | "document" | "apps" | "chat"; ref: string; at: string };
 export type Playbook = { id: string; ownerHash: string; name: string; status: PlaybookStatus; version: number; body: PlaybookBody; autonomy: AutonomyLevel; sources: PlaybookSource[]; createdAt: string; updatedAt: string; confirmedAt: string | null };

@@ -23,7 +23,8 @@ import { WORK_CARD_TEXT } from "../lib/notice/table";
  * 9) 진행 화면: 팝업은 dialog(초점 가두기 · Esc · 뒤로 가기 = 닫기, 닫아도 작업은 계속), 사람이 필요할 때 안내 단계가 보인다
  */
 const KEY = "k".repeat(40);
-const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY };
+// 모두에게 열기를 닫은 때("0" — 비상 끄기)의 운영자만 문을 본다. 기본(켜짐)에서 손님도 같은 문 · 같은 한도인 것은 scripts/open-to-all.test.ts(2026-12-06 "그냥 오픈")
+const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY, OPEN_ALL_TO_SIGNED_IN: "0" };
 const OPERATOR: AgentIdentity = { userId: "user-operator", email: "op@example.com", ownerHash: "hash-op" };
 const CUSTOMER: AgentIdentity = { userId: "user-customer", email: "someone@example.com", ownerHash: "hash-someone" };
 const OTHER_OPERATOR: AgentIdentity = { userId: "user-operator-2", email: "op2@example.com", ownerHash: "hash-op2" };

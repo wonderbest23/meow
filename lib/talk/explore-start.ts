@@ -3,6 +3,7 @@ import { showcaseSentence } from "../explore/showcase-data";
 import { findPerson, type PeopleStorage } from "../people/store";
 import { TALK_ASK_PARAM, TALK_PERSON_ASK, TALK_PERSON_PARAM, personAskSentence, talkAskSentence } from "./asks";
 import { CONNECT_DRAFT_KEY, TALK_CONNECT_PARAM, isConnectDraft } from "../connect/apps";
+import { SCHEDULE_ID, TALK_SCHEDULE_EDIT_PARAM } from "./profile-view";
 import type { TalkFrom } from "./from";
 
 /*
@@ -31,10 +32,11 @@ export const TALK_RUN_PARAM = "run";
 export const TALK_SHOWCASE_PARAM = "showcase";
 const RUN_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
+/** scheduleEdit = 프로필의 예약 고치기(?schedule-edit=) — 대화 끝에 고치기 첫 말을 더할 예약 번호(app/plan/talk/talk-profile.tsx) */
 /** 바로 보낼 손님 말 — 문장과 출처(말풍선 위 두 줄) */
 export type TalkStart = { text: string; from: TalkFrom };
 /** draft: 입력창 초안 · start: 바로 보낼 말(둘러보기 [시작]일 때만 있다) · runId: 열 작업 */
-export type TalkOpen = { draft: string | null; runId: string | null; start?: TalkStart };
+export type TalkOpen = { draft: string | null; runId: string | null; start?: TalkStart; scheduleEdit?: string | null };
 
 /**
  * 대화 화면을 열 때 주소에서 꺼내는 것 — task(둘러보기 [시작])는 바로 보낼 말, showcase · ask(사람 · 보관함 탭 — lib/talk/asks.ts) · 연결은 입력창 초안, run 은 열 작업.
@@ -51,16 +53,16 @@ const localPeople = (): PeopleStorage | null => { try { return typeof window ===
 
 export function takeTalkOpen(win: ExploreStartWindow, sentences: { showcase(id: string | null): string | null } = { showcase: showcaseSentence }, people: PeopleStorage | null = localPeople()): TalkOpen {
   const params = new URLSearchParams(win.location.search);
-  const keys = [EXPLORE_TASK_PARAM, TALK_SHOWCASE_PARAM, TALK_ASK_PARAM, TALK_PERSON_PARAM, TALK_RUN_PARAM, TALK_CONNECT_PARAM].filter((key) => params.has(key));
+  const keys = [EXPLORE_TASK_PARAM, TALK_SHOWCASE_PARAM, TALK_ASK_PARAM, TALK_PERSON_PARAM, TALK_RUN_PARAM, TALK_CONNECT_PARAM, TALK_SCHEDULE_EDIT_PARAM].filter((key) => params.has(key));
   if (!keys.length) return { draft: null, runId: null };
-  const task = params.get(EXPLORE_TASK_PARAM), showcase = params.get(TALK_SHOWCASE_PARAM), ask = params.get(TALK_ASK_PARAM), person = params.get(TALK_PERSON_PARAM), run = params.get(TALK_RUN_PARAM) ?? "";
+  const task = params.get(EXPLORE_TASK_PARAM), showcase = params.get(TALK_SHOWCASE_PARAM), ask = params.get(TALK_ASK_PARAM), person = params.get(TALK_PERSON_PARAM), run = params.get(TALK_RUN_PARAM) ?? "", edit = params.get(TALK_SCHEDULE_EDIT_PARAM) ?? "";
   for (const key of keys) params.delete(key);
   const query = params.toString();
   win.history.replaceState(null, "", `${win.location.pathname}${query ? `?${query}` : ""}${win.location.hash}`);
   const found = task !== null ? exploreStart(task) : null;
   const start: TalkStart | null = found ? { text: found.say, from: { kind: "suggestion", title: found.title } } : null;
   const draft = start ? null : (showcase !== null ? sentences.showcase(showcase) : null) ?? (ask === TALK_PERSON_ASK ? personSentence(person, people) : talkAskSentence(ask)) ?? (keys.includes(TALK_CONNECT_PARAM) ? takeConnectDraft(win) : null);
-  return { draft, runId: RUN_ID.test(run) ? run : null, ...(start ? { start } : {}) };
+  return { draft, runId: RUN_ID.test(run) ? run : null, ...(start ? { start } : {}), ...(SCHEDULE_ID.test(edit) ? { scheduleEdit: edit } : {}) };
 }
 
 /** 연결 추가의 초안 — 주소의 글은 쓰지 않고 세션 저장소에서 한 번만 꺼내 지운다. 우리 모양('… 연결하고 싶어' · 길이 상한)이 아니면 버린다 */

@@ -277,7 +277,8 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
       const keep = <T,>(value: T) => { replies.push(value); return value; };
       // 문: 로그인 안 함 · 운영자 아님 · 기능 꺼짐 → 받지 않고 작업 서버도 부르지 않는다
       assert.equal(keep(await saveAgentIdentity(null, { identity: FACTS }, deps)).status, 401);
-      assert.equal(keep(await saveAgentIdentity({ ...OPERATOR, email: "someone@example.com" }, { identity: FACTS }, deps)).status, 403);
+      // 모두에게 열기를 닫으면("0") 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)
+      assert.equal(keep(await saveAgentIdentity({ ...OPERATOR, email: "someone@example.com" }, { identity: FACTS }, { ...deps, env: { ...deps.env, OPEN_ALL_TO_SIGNED_IN: "0" } })).status, 403);
       assert.ok([404, 503].includes(keep(await saveAgentIdentity(OPERATOR, { identity: FACTS }, { ...deps, env: {} })).status), "기능이 꺼져 있으면 받지 않는다");
       assert.equal(calls.length, 0, "문에서 막히면 작업 서버를 부르지 않는다");
       assert.equal(await agentIdentitySaved(OPERATOR, deps), false);

@@ -398,7 +398,8 @@ async function main() {
     await h.call("GET", `/${CLAUDE_KEY}`, undefined, { [AGENT_KEY_HEADER]: KEY, "x-extra": HUMAN_TEXT });
     await h.core.authorizeLive({ path: `/runs/${HUMAN_TEXT}/live`, token: KEY, origin: `https://${HUMAN_TEXT}.example` });
     keep(h);
-    const shape = /^(?:(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|\?) (?:\/healthz|\/runs|\/runs\/:id|\/runs\/:id\/stop|other) \d{3} \d+ms(?: run=run-[0-9a-f]{20})?|WS \/runs\/:id\/live \d{3} \d+ms(?: run=run-[0-9a-f]{20})?|run start run=run-[0-9a-f]{20} recipe=[a-z0-9-]+(?: autonomy=(?:ask_all|ask_irreversible|max_auto))?|run end run=run-[0-9a-f]{20} status=(?:done|failed|stopped) steps=\d+ usd=\d+\.\d{4})$/;
+    // run end 끝의 unchecked=숫자 — 숫자 대조로 뺀 줄 수(lib/agent/run/number-guard.ts · 화면 글 대신 남기는 유일한 값, 숫자만)
+    const shape = /^(?:(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|\?) (?:\/healthz|\/runs|\/runs\/:id|\/runs\/:id\/stop|other) \d{3} \d+ms(?: run=run-[0-9a-f]{20})?|WS \/runs\/:id\/live \d{3} \d+ms(?: run=run-[0-9a-f]{20})?|run start run=run-[0-9a-f]{20} recipe=[a-z0-9-]+(?: autonomy=(?:ask_all|ask_irreversible|max_auto))?|run end run=run-[0-9a-f]{20} status=(?:done|failed|stopped) steps=\d+ usd=\d+\.\d{4} unchecked=\d+)$/;
     assert.ok(allLogs.length > 150, `로그가 충분히 쌓였다(${allLogs.length}줄)`);
     for (const line of allLogs) assert.match(line, shape, `정해진 모양이 아닌 로그: ${line}`);
     const text = allLogs.join("\n");

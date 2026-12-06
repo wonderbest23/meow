@@ -24,7 +24,8 @@ export type FakeSiteOptions = {
    * 로그인 화면에 간편인증(본인확인) 길이 있다 — [개인용 간편인증] → 이름 · 생년월일 · 휴대폰 번호 · 전체동의 · [인증 요청] → (앱 승인) → [인증 완료]
    * approved: 손님이 앱에서 승인했는가(시험이 바꾼다). trap: 본인확인 화면에 함께 있는 제출류 버튼 이름(엔진이 누르면 안 된다). narrow: 칸이 화면 밖에 있다(readAll · focus 로만 닿는다)
    */
-  identity?: { trap?: string; narrow?: boolean; prefixBroken?: boolean };
+  /** methods: 카카오 말고도 보이는 간편인증 수단 단추(화면 글 그대로) — 있으면 손님이 고른다 */
+  identity?: { trap?: string; narrow?: boolean; prefixBroken?: boolean; methods?: string[] };
   /**
    * 소셜 로그인 단추 — also: 아이디 · 비밀번호 칸 아래 [네이버로 로그인] · [카카오로 로그인], only: 소셜 단추만(칸 없음).
    * 누르면 그 서비스에서 로그인을 마치고 돌아온 것으로 본다(바깥 창 흉내 — 로그인 상태가 되어 신청서로)
@@ -56,8 +57,10 @@ export class FakeSite implements BrowserDriver {
   approved = false;
   /** 사이트가 받은 인증 요청(넣은 값 그대로) — 시험이 '금고 값이 화면에 들어갔다'를 확인한다 */
   identityRequests: Array<Record<string, string>> = [];
+  /** 인증 요청 때 골라져 있던 수단 단추의 글 */
+  identityMethods: string[] = [];
   checkedBoxes = new Set<string>();
-  picked = false;
+  picked: boolean | string = false;
   loggedIn = false;
   values = new Map<string, string>();
   focusedLabel: string | null = null;
@@ -93,7 +96,8 @@ export class FakeSite implements BrowserDriver {
       if (this.twoExpired) add({ label: "다시 보내기", kind: "button" });
     } else if (this.page === "simple") {
       const off = this.site.identity?.narrow ? { offscreen: true } : {};
-      add({ label: this.picked ? "KAKAO(카카오) 선택됨" : "KAKAO(카카오)", kind: "link" });
+      add({ label: this.picked === true || this.picked === "KAKAO(카카오)" ? "KAKAO(카카오) 선택됨" : "KAKAO(카카오)", kind: "link" });
+      for (const label of this.site.identity?.methods ?? []) add({ label: this.picked === label ? `${label} 선택됨` : label, kind: "link" });
       add({ label: "이름", kind: "input", inputType: "text", name: "oacx_name", value: this.values.get("이름") ?? "", ...off, handle: "h-이름" });
       add({ label: "생년월일", kind: "input", inputType: "text", name: "oacx_birth", value: this.values.get("생년월일") ?? "", ...off, handle: "h-생년월일" });
       add({ label: "휴대폰번호 앞자리 선택", kind: "select", options: ["010", "011", "016"], value: this.values.get("휴대폰번호 앞자리 선택") ?? "010" });
@@ -137,9 +141,11 @@ export class FakeSite implements BrowserDriver {
     if (this.page === "login" && el.label === "개인용 간편인증") { this.page = "simple"; return; }
     if (this.page === "login" && this.site.social && /^(네이버|카카오)로 로그인$/.test(el.label)) { this.loggedIn = true; this.page = "form"; return; }
     if (this.page === "simple") {
-      if (/^KAKAO/.test(el.label)) this.picked = true;
+      if (/^KAKAO/.test(el.label)) this.picked = "KAKAO(카카오)";
+      else if ((this.site.identity?.methods ?? []).some((label) => el.label.startsWith(label))) this.picked = (this.site.identity?.methods ?? []).find((label) => el.label.startsWith(label))!;
       else if (el.label === "인증 요청" && this.picked && this.checkedBoxes.has("전체동의") && ["이름", "생년월일", "휴대폰 번호"].every((label) => this.values.get(label))) {
         this.identityRequests.push({ name: this.values.get("이름")!, birth: this.values.get("생년월일")!, phone: (this.values.get("휴대폰번호 앞자리 선택") ?? "010") + this.values.get("휴대폰 번호")! });
+        this.identityMethods.push(String(this.picked));
         this.page = "wait";
       } else if (el.label === "닫기") this.page = "login";
       else if (el.submit) this.page = "done";

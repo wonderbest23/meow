@@ -9,6 +9,7 @@ import { blockedLine } from "../lib/agent/run/site-block";
 import type { AgentAction, Brain, BrainInput } from "../lib/agent/run/types";
 import { FakeWeb } from "./agent-general-fake";
 import { FULL_VAULT } from "./agent-run-fake";
+import { mv } from "../lib/measured/index.mjs";
 
 /*
  * 실패 종류 규칙 — 막히거나 멈춘 까닭을 한 표(lib/agent/run/fail-kinds.ts)로 나눠 말한다. 가짜 AI · 가짜 웹(0원).
@@ -40,12 +41,16 @@ async function main() {
       const sentences = line.split(/(?<=[.?!])\s+/).filter(Boolean);
       assert.ok(sentences.length <= 2, `${kind}: 두 문장까지 — ${line}`);
       assert.equal(line.trim().endsWith("?"), entry.ask, `${kind}: 물음은 ask 일 때만 — ${line}`);
-      if (entry.ask) assert.ok(sentences.length === 2, `${kind}: 까닭 한 문장 뒤에 물음 — ${line}`);
+      // 까닭 문장 수(잰 값) + 물음 하나
+      if (entry.ask) assert.equal(sentences.length, (mv("act/2-fail/answer.reasonSentences") as number) + 1, `${kind}: 까닭 한 문장 뒤에 물음 — ${line}`);
       if (!entry.safety) assert.ok(!/내부|안전/.test(line) && !/internal|private|local/i.test(entry.brain), `${kind}: 안전 막힘이 아닌데 내부 · 안전을 말한다 — ${line}`);
       // 'AI 에 연결하지 못해서'는 연결 실패에만
       if (kind !== "ai_network") assert.ok(!line.includes("연결하지 못해서"), `${kind}: 연결 실패가 아닌데 '연결하지 못해서' — ${line}`);
-      // 주소 · 사이트 종류는 두뇌에게도 설명이 있다(AI 오류는 두뇌가 받지 못한다)
-      if (!kind.startsWith("ai_")) assert.ok(entry.brain.length > 20, `${kind}: 두뇌 설명`);
+      // 두뇌가 받을 수 있는 종류(막힌 걸음의 까닭)는 두뇌 설명이 있다. 일을 끝내는 줄(ends — AI 오류 · 상한 · 안전 막힘 끝)만 두뇌가 받지 못한다
+      if (entry.ends) assert.equal(entry.brain, "", `${kind}: 끝내는 줄인데 두뇌 설명이 있다`);
+      else assert.ok(entry.brain.length > 20, `${kind}: 두뇌 설명`);
+      // AI 오류 종류는 모두 일을 끝낸다(두뇌가 받지 못한다)
+      if (kind.startsWith("ai_")) assert.ok(entry.ends, `${kind}: AI 오류는 끝내는 줄`);
     }
   });
 
@@ -81,7 +86,7 @@ async function main() {
       assert.equal(web.agent("goto").length, 0, `${ip}: 가지 않았다`);
       const last = seen[1].history[seen[1].history.length - 1];
       assert.ok(last.by === "agent" && last.fail === "internal_address", `${ip}: ${JSON.stringify(last)}`);
-      assert.match(state.ended ?? "", /안전 규칙에 막혀서 멈췄어요: 내부 주소는 열지 않아요/, `${ip}: 안전 막힘 말 그대로`);
+      assert.equal(state.ended, failLine("internal_address"), `${ip}: 끝 말은 표의 내부 주소 줄(안전 막힘이라고 밝힘)`);
     }
     // 잠깐 못 푼 이름도 열지 않는다(다음에 다시 풀어 본다)
     const web = new FakeWeb({ [SHOP]: { text: "가게" } });
@@ -115,7 +120,10 @@ async function main() {
       const meter = new CostMeter({ store: memoryLedger(), model: CLAUDE_BRAIN_MODEL, limits: {} }); meter.begin("r", "시험");
       const brain = createClaudeBrain({ call: async () => { throw thrown; }, meter, allow: [] });
       const action = await brain.next({ goal: "열어 줘", vault: FULL_VAULT, sealed: [], observation: { url: "about:blank", title: "", text: "", elements: [], focused: null }, history: [] });
-      assert.deepEqual(action, { kind: "fail", reason: FAIL_KINDS[kind as keyof typeof FAIL_KINDS].customer }, kind);
+      // 오류 부호가 있으면 까닭 문장 끝 괄호에 그대로(참고 앱 실측: 오류 부호를 괄호로)
+      const status = error instanceof Error ? undefined : (error as { status: number }).status;
+      assert.deepEqual(action, { kind: "fail", reason: failLine(kind as keyof typeof FAIL_KINDS, undefined, status) }, kind);
+      if (status !== undefined) assert.ok(action.kind === "fail" && action.reason.includes(`(오류 ${status})`), `${kind}: 오류 부호`);
     }
     assert.notEqual(FAIL_KINDS.ai_request.customer, FAIL_KINDS.ai_network.customer);
   });

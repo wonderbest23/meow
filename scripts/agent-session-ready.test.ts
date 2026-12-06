@@ -74,7 +74,7 @@ async function main() {
   assert.deepEqual((await agentEstablishment(identity, asked.deps as never)).body, { establishment: { state: "core_queued", pollAfterS: 4 } });
   assert.deepEqual(asked.seen, ["/establishment"]);
   assert.deepEqual((await agentEstablishment(identity, deps(true, [{ status: 404, body: {} }]).deps as never)).body, { establishment: { state: "core_ready" } }, "예전 작업 서버(길 모름)는 준비됨");
-  assert.equal((await agentEstablishment({ ...identity, email: "guest@example.com" }, asked.deps as never)).status, 403, "운영자만");
+  assert.equal((await agentEstablishment({ ...identity, email: "guest@example.com" }, { ...(asked.deps as object), env: { ...((asked.deps as { env?: object }).env ?? {}), OPEN_ALL_TO_SIGNED_IN: "0" } } as never)).status, 403, "모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)");
 
   // 5) 화면 — 준비될 때까지 묻기
   let clock = 0;

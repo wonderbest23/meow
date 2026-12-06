@@ -49,7 +49,7 @@ rule("3) 기본 단계에서 표의 예를 누르려 하면 승인 카드 — �
   }
   // 실측 그대로 — 상품 쪽의 [카트에 넣기] 링크
   const cart = checkAction(click, ctx(el("카트에 넣기", "link")));
-  assert.ok(cart.verdict === "ask" && cart.ask.kind === "approve" && cart.ask.tier === "press" && cart.ask.verb === "담기", JSON.stringify(cart));
+  assert.ok(cart.verdict === "ask" && cart.ask.kind === "approve" && cart.ask.tier === "press" && cart.ask.verb === "카트에 넣기", JSON.stringify(cart));
 });
 
 rule("4) 뚜렷한 읽기 링크는 걸리지 않고 그냥 열린다 · 같은 글이 단추면 넉넉하게 묻는다", () => {

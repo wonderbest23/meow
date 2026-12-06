@@ -9,6 +9,7 @@ import { PEOPLE_GROUPS, PERSON_NAME_MAX, addPerson, personHref, readPeople, sear
 import { talkAskHref } from "../../../lib/talk/asks";
 import { FriendsSlot } from "./FriendsSection";
 import { PeopleIdeasSlot } from "./PeopleIdeas";
+import { StaffLearnSlot } from "./LearnEntry";
 import { StaffMapSlot } from "./StaffMapEntry";
 import styles from "./people.module.css";
 import { PEOPLE_FRAME, PeopleHead } from "./PeopleHead";
@@ -23,9 +24,10 @@ import { PEOPLE_FRAME, PeopleHead } from "./PeopleHead";
  *   친구(계정끼리 · 요청 · 수락 · 공개 범위 · 막기)는 FriendsSlot — 스위치가 꺼져 있으면 아무것도 그리지 않는다(FriendsSection.tsx).
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
  */
-export default function People({ ideas = false, staff = false, friends = false }: {
+export default function People({ ideas = false, staff = false, learn = false, friends = false }: {
   /** 직원 연결 아이디어 시안(스위치 PEOPLE_IDEAS_ENABLED · 기본 꺼짐 — lib/people/ideas.ts) */ ideas?: boolean;
   /** 일 지도 입구(직원 연결 1단계 · 스위치 STAFF_MAP_ENABLED · 기본 꺼짐 — lib/staff-map) */ staff?: boolean;
+  /** 업무 가르치기 입구(직원 연결 2단계 · 스위치 STAFF_LEARN_ENABLED · 기본 꺼짐 — lib/staff-learn) */ learn?: boolean;
   /** 친구(계정끼리) 칸(스위치 PEOPLE_FRIENDS_ENABLED · 기본 꺼짐 — lib/people/friends.ts) */ friends?: boolean;
 }) {
   const [people, setPeople] = useState<Person[]>([]);
@@ -80,6 +82,7 @@ export default function People({ ideas = false, staff = false, friends = false }
           <Link href={talkAskHref("staff")} className={styles.emptyButton}>직원 연결</Link>
         </section>
         <StaffMapSlot on={staff} />
+        <StaffLearnSlot on={learn} />
         <PeopleIdeasSlot on={ideas} />
       </div>
     </div>

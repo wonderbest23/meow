@@ -1,5 +1,6 @@
 import type { ConnectionRow } from "../agent/connections-service";
 import { CONNECTION_CATEGORIES, type ConnectionCategory } from "../agent/connections";
+import type { LoginMethod } from "../agent/login-method";
 import MEASURED from "./apps-measured.json";
 
 /*
@@ -19,7 +20,8 @@ export const appHref = (key: string) => `${APPS_HREF}/${encodeURIComponent(key)}
 
 /** 화면에 가는 한 줄 — 주소 · 판별 규칙 · 암호문 · 열쇠는 싣지 않는다 */
 export type AppState = "connected" | "ready" | "soon" | "each-time" | "blocked";
-export type AppItem = { key: string; category: ConnectionCategory; name: string; summary: string; state: AppState; reason: string | null; connectedAt: string | null; lastUsedAt: string | null };
+/** login: 로그인 방법(종류만 — 값은 싣지 않는다) */
+export type AppItem = { key: string; category: ConnectionCategory; name: string; summary: string; state: AppState; reason: string | null; connectedAt: string | null; lastUsedAt: string | null; login: LoginMethod | null };
 
 /** 서비스 표 + 금고 줄 → 화면 줄. connected 는 금고에 로그인 상태가 있는 것, ready 는 지금 이 계정이 [연결하기]를 시작할 수 있는 것(canConnect)만 */
 export function appItems(input: { rows: ReadonlyArray<ConnectionRow>; canConnect: boolean }): AppItem[] {
@@ -30,7 +32,7 @@ export function appItems(input: { rows: ReadonlyArray<ConnectionRow>; canConnect
       : row.status === "ready" && input.canConnect ? "ready"
       : "soon";
     const reason = state === "soon" ? row.reason ?? "지금은 연결을 시작할 수 없어요. 준비되면 여기서 바로 연결해요." : state === "blocked" || state === "each-time" ? row.reason : null;
-    return { key: row.id, category: row.category, name: row.name, summary: row.summary, state, reason, connectedAt: row.connectedAt, lastUsedAt: row.lastUsedAt };
+    return { key: row.id, category: row.category, name: row.name, summary: row.summary, state, reason, connectedAt: row.connectedAt, lastUsedAt: row.lastUsedAt, login: row.login ?? null };
   });
 }
 

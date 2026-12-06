@@ -13,6 +13,9 @@ import { AGENT_KEY_HEADER, runnerKeyMatches, usableRunnerKey, verifyLiveToken } 
 import { CLAUDE_BRAIN_MODEL } from "../../../lib/agent/run/claude-brain";
 import { siteHostOf } from "../../../lib/agent/run/end-lines";
 import { createConnectBrain } from "../../../lib/agent/run/connect-brain";
+import { createLearnBrain } from "../../../lib/agent/run/learn-brain";
+import { LEARN_LIMITS } from "../../../lib/staff-learn/config";
+import { LearnRecorder, learnPage, type LearnEvent, type LearnSnapshot } from "../../../lib/staff-learn/record";
 import { BudgetError, CostMeter, type LedgerStore } from "../../../lib/agent/run/cost-meter";
 import { checkUrl, type UrlGate } from "../../../lib/agent/run/net-guard";
 import { answerFits, cleanAnswer } from "../../../lib/agent/run/requests";
@@ -44,6 +47,10 @@ import { cleanPermissionTable } from "../../../lib/agent/connection-settings";
  *     POST /runs/:id/answer {requestId, answer, saveLogin?} → {ok:true} | {ok:false, error:"not_pending"} — 승인 요청 카드의 답. answer 는 {action, optionId?, optionIds?, value?} 한 모양(대화에서 말로 답했을 때 오늘창업 서버가 부른다). 대기 중인 그 카드가 아니면 ok:false
  *     POST /runs {owner, kind:"connect", connectionId, viewport} → {runId} — 앱 · 서비스 연결(lib/agent/connections.ts). 로그인 화면을 열고 손님에게 넘긴 뒤,
  *          로그인이 확인되면 로그인 상태를 금고에 넣고 끝난다. AI 를 부르지 않는다(장부에 0원으로 남는다). 금고가 꺼져 있으면 503 {error:"vault_off"}
+ *     POST /runs {owner, kind:"learn", startUrl, viewport} → {runId} — 보여 주며 가르치기(lib/staff-learn). 시작 화면을 열고 곧바로 사람에게 넘긴다(AI 0번 · 금고 없음 · 기기 브라우저 아님).
+ *          넘겨받기 입력마다 브라우저에 넣기 직전에 '무엇을 눌렀나 · 어느 칸에 넣었나'를 이름으로만 적는다(lib/staff-learn/record.ts — 좌표 · 그림 · 비밀 칸 값 · 붙여 넣은 글 없음).
+ *          [다 했어요]로 끝나면(done) 기록을 메모리에 30분 둔다. 멈춤 · 시간 초과면 버린다
+ *     POST /runs/:id/recording {owner} → {events, truncated, start} — 그 기록을 한 번만 내준다(내주면 지운다). 주인이 아니거나 없으면 404
  *     GET  /runs/:id → 상태(owner 포함 · 화면 그림과 입력 내용 없음)   POST /runs/:id/stop
  *     POST /identity {owner, identity:{name, birth, phone}} → {ok:true} — 본인확인 정보를 금고에 잠가 둔다(lib/agent/identity.ts). 이 서버만 금고 열쇠를 갖는다.
  *          받은 값은 금고에 넣는 것 말고 어디에도(로그 · 요약 · 상태) 쓰지 않는다. 금고가 꺼져 있으면 503 {error:"vault_off"} · 모양이 틀리면 400(어느 칸인지만)
@@ -287,7 +294,11 @@ type Live = {
   device: { driver: DeviceBrowserDriver; sink: LiveSink | null } | null;
   /** 저장 금지 실행(POST /runs allowSave:false — 손님) — 금고 없이 돌고 saveLogin 을 받지 않는다 */
   saveOff: boolean;
+  /** 보여 주며 가르치기 — 넘겨받기 입력의 이름 기록(lib/staff-learn/record.ts). 다른 작업은 null */
+  learn: { recorder: LearnRecorder; start: string } | null;
 };
+/** 끝난 보여 주기의 기록 — 오늘창업 서버가 한 번 받아 가면 지운다 · 받아 가지 않으면 keepMs 뒤에 지운다 */
+type Learned = { owner: string; events: LearnEvent[]; truncated: boolean; start: string; until: number };
 
 const header = (headers: HttpRequest["headers"], name: string) => { const value = headers[name]; return Array.isArray(value) ? value[0] : value; };
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -319,6 +330,7 @@ export class RunnerCore {
   private readonly live = new Map<string, Live>();
   /** 자리 잡기 — 브라우저를 여는 동안에도 동시 실행 수에 들어간다(runId → owner) */
   private readonly slots = new Map<string, string>();
+  private readonly learned = new Map<string, Learned>();
   /** 지금 도는 지켜보기 수 — 실행 중인 일과 같은 자리 상한(maxConcurrent)을 나눠 쓴다 */
   private watching = 0;
   private readonly now: () => number;
@@ -344,8 +356,12 @@ export class RunnerCore {
     return { interrupted, removed: this.sweep() };
   }
 
+  /** 받아 가지 않은 보여 주기 기록 지우기(30분) */
+  private sweepLearned() { for (const [id, kept] of this.learned) if (kept.until <= this.now()) this.learned.delete(id); }
+
   /** 끝난 지 오래된 요약 지우기(24시간) */
   sweep(): number {
+    this.sweepLearned();
     let removed = 0;
     for (const item of this.deps.summaries.all()) if (item.endedAt !== null && item.endedAt + this.deps.config.summaryTtlMs <= this.now()) { this.deps.summaries.remove(item.id); removed++; }
     return removed;
@@ -418,6 +434,16 @@ export class RunnerCore {
           reply = { status: 200, body: fits ? { ok: true } : { ok: false, error: "not_pending" } };
         }
       }
+      else if (req.method === "POST" && id && parts.length === 3 && parts[2] === "recording") {
+        // 보여 주기 기록을 한 번만 내준다 — 주인(가명)이 같을 때만. 내주면 지운다
+        route = "/runs/:id/recording"; runId = id;
+        const body = await req.body();
+        this.sweepLearned();
+        const kept = this.learned.get(id);
+        if (!isObject(body) || typeof body.owner !== "string" || !OWNER.test(body.owner)) reply = { status: 400, body: { error: "bad_request" } };
+        else if (!kept || kept.owner !== body.owner) reply = { status: 404, body: { error: "not_found" } };
+        else { this.learned.delete(id); reply = { status: 200, body: { events: kept.events, truncated: kept.truncated, start: kept.start } }; }
+      }
       else if (req.method === "POST" && id && parts.length === 3 && parts[2] === "stop") {
         route = "/runs/:id/stop"; runId = id;
         const live = this.live.get(id);
@@ -468,16 +494,26 @@ export class RunnerCore {
     // 휴대폰 금고 손님 — 허락이 오기 전에는 서버 열쇠로 새 항목을 만들지 않게 표시한다
     if (raw.custody === "phone") this.deps.phoneKeys?.markPhone(owner);
     // 저장 금지 실행(손님) — false 일 때만. 로그인 상태 저장이 목적인 연결하기는 열지 않는다
-    const saveOff = raw.allowSave === false;
+    // 보여 주며 가르치기(learn)도 저장 금지 실행 — 로그인을 저장하지 않고 금고 · 금고형 로그인 카드를 붙이지 않는다
+    const saveOff = raw.allowSave === false || raw.kind === "learn";
     if (saveOff && raw.kind === "connect") return bad;
     const verify = this.deps.config.verify && this.deps.verifyTarget ? this.deps.verifyTarget : null;
     const viewport = cleanViewport(raw.viewport);
     // 주소 규칙에 더할 것 — 검증 전용 스위치의 가짜 사이트(내 컴퓨터) · 우리 자신의 주소(오늘창업 사이트 · 이 서버)
     const gate: UrlGate = { local: verify ? [...verify.allow] : [], self: [...(this.deps.config.selfHosts ?? []), ...this.deps.config.allowedOrigins.map((origin) => origin.replace(/^https?:\/\//, "").replace(/:\d+$/, "")).filter((host) => host.includes(".") && !/^[\d.]+$/.test(host))] };
     /** recipe: 참고 메모(자유 과제에는 없다) · task: 과제 · allow: 과제의 사이트에 더할 것 */
-    let plan: { recipe?: AgentRecipe; task?: AgentTask; allow: string[]; start?: string; planId: string; vault: AgentVault; connect?: { connection: AgentConnection; site: string; cookieSite: string } };
+    let plan: { recipe?: AgentRecipe; task?: AgentTask; allow: string[]; start?: string; planId: string; vault: AgentVault; connect?: { connection: AgentConnection; site: string; cookieSite: string }; learn?: { start: string } };
 
-    if (raw.kind === "connect") {
+    if (raw.kind === "learn") {
+      // 보여 주며 가르치기 — 시작 화면을 열고 곧바로 사람에게(AI 0번). 기기 안 브라우저 · 금고는 쓰지 않는다. 검증 전용 스위치에서는 가짜 사이트에서 시작한다
+      const startUrl = typeof raw.startUrl === "string" ? raw.startUrl : "";
+      if (!startUrl || startUrl.length > 500 || startUrl === "about:blank" || !checkUrl(startUrl, gate).ok) return { status: 400, body: { error: "bad_start" } };
+      if (raw.where !== undefined) return { status: 400, body: { error: "bad_where" } };
+      const start = verify ? `${verify.start}login` : startUrl;
+      let host = "";
+      try { host = new URL(start).host.replace(/^www\./, ""); } catch { return { status: 400, body: { error: "bad_start" } }; }
+      plan = { task: { goal: "업무 보여 주기", title: "업무 가르치기", start }, allow: verify ? [...verify.allow] : [host], start, planId: "", vault: {}, learn: { start } };
+    } else if (raw.kind === "connect") {
       // 앱 · 서비스 연결 — 열려 있고 로그인 상태를 받는 서비스만. 금고가 없으면 맡아 둘 곳이 없으니 시작하지 않는다
       const found = typeof raw.connectionId === "string" ? (this.deps.connections ?? findConnection)(raw.connectionId) : undefined;
       if (!found || !connectionStartable(found)) return { status: 400, body: { error: "connection_unavailable" } };
@@ -541,14 +577,14 @@ export class RunnerCore {
     this.slots.set(id, owner);
 
     try {
-      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map(), device: null, saveOff, trial: null } as unknown as Live;
+      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map(), device: null, saveOff, trial: null, learn: plan.learn ? { recorder: new LearnRecorder(this.now), start: plan.learn.start } : null } as unknown as Live;
       // 기기 안 브라우저 — 서버 크롬을 띄우지 않는다. 손님이 에이전트 차례에 화면을 만지면 엔진이 곧바로 멈추고 손님 차례로(runner.humanTook)
       const deviceDriver = device ? new DeviceBrowserDriver({ size: viewport, schedule: this.schedule, turnNow: () => (live.run?.state.status === "running" ? "agent" : "human"), ...(this.deps.deviceLimits ? { limits: this.deps.deviceLimits } : {}) }) : null;
       if (deviceDriver) { live.device = { driver: deviceDriver, sink: null }; deviceDriver.onTouched = () => { live.run?.humanTook(); }; }
       const made = deviceDriver ? { driver: deviceDriver as RemoteDriver, dispose: async () => {} } : await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.castFrame(live, frame), onGone: () => this.browserGone(live), onBlocked: (why) => { live.run?.pageBlocked(why); } });
       live.driver = made.driver;
       this.castWhenSeen(live); // 아직 붙은 기기가 없다 — 화면 중계를 멈춰 둔다
-      const { connect } = plan;
+      const { connect, learn } = plan;
       // 기기 안 브라우저 · 저장 금지 실행(손님)은 금고를 붙이지 않는다 — 저장 제안 · 저장 · 금고형 로그인 카드가 모두 금고에 달려 있다(lib/agent/run/runner.ts)
       const sealed = device || saveOff ? undefined : this.deps.sealedFor?.(owner, id);
       const vaultLogin = Boolean(this.deps.saveVaultItem && !connect && !device && !saveOff);
@@ -559,9 +595,9 @@ export class RunnerCore {
         id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now, ...(device ? { where: "device" as const } : {}),
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
         ...(connect ? { pin: true } : { autonomy, ...(connectionModes ? { connectionModes } : {}), ...(this.deps.paymentGuard ? { payment: true } : {}) }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
-        // 연결하기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
-        brain: connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
-        limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
+        // 연결하기 · 보여 주며 가르치기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
+        brain: learn ? createLearnBrain(learn.start) : connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
+        limits: { maxSteps: connect || learn ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
         // 기기 안 브라우저는 금고를 쓰지 않는다 — 로그인 상태는 손님 휴대폰에 남고, 본인확인 · 인증번호는 손님이 직접
         // 저장 금지 실행(손님)도 금고를 붙이지 않는다 — 저장 제안 · 저장 · 금고형 로그인 카드가 모두 금고에 달려 있다(lib/agent/run/runner.ts)
         ...(device || saveOff ? {} : { sealed: live.trial ?? sealed }), ...(live.trial ? { trial: live.trial } : {}), ...(vaultLogin ? { vaultLogin: true } : {}), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
@@ -570,6 +606,12 @@ export class RunnerCore {
         ...(verify ? { sessions: { matches: () => true, cookieSite: () => verify.allow[0] } } : {}),
         onChange: (state) => this.onChange(live, state),
         onEnd: async (state) => {
+          // 보여 주기가 [다 했어요]로 끝났으면 — 열린 칸을 마지막 화면으로 닫고 기록을 30분 둔다(브라우저를 닫기 전에 읽는다). 멈춤 · 시간 초과는 버린다
+          if (live.learn && state.status === "done") {
+            const recording = live.learn.recorder.finish(await this.learnSnapshot(live));
+            this.learned.set(id, { owner, events: recording.events, truncated: recording.truncated, start: learnPage(live.learn.start), until: this.now() + LEARN_LIMITS.keepMs });
+          }
+          live.learn = null;
           this.clearTimers(live);
           meter.end();
           this.live.delete(id); this.slots.delete(id);
@@ -583,14 +625,15 @@ export class RunnerCore {
           for (const rtc of rtcs) rtc.session.close();
           await made.dispose().catch(() => {});
           const usd = meter.current?.usd ?? 0;
-          this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)}`);
+          // 숫자 대조로 뺀 줄 수(unchecked) — 화면 글 없이 수만 남긴다(lib/agent/run/number-guard.ts)
+          this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)} unchecked=${state.result?.unchecked ?? 0}`);
         },
       });
       this.live.set(id, live);
       this.deps.summaries.put(this.kept(live, this.publicState(live)));
       // 손님을 기다린 시간까지 합친 절대 상한 — 넘겨받기가 여러 번이어도 브라우저를 끝없이 잡고 있지 않는다
-      live.wallTimer = this.schedule(() => { void live.run.stop("시간이 너무 오래 걸려서 멈췄어요"); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
-      this.deps.log(`run start run=${id} ${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}${connect ? "" : ` autonomy=${autonomy}`}${device ? " where=device" : ""}`);
+      live.wallTimer = this.schedule(() => { void live.run.stop(failLine("too_long")); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
+      this.deps.log(`run start run=${id} ${learn ? "learn=demo" : `${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}`}${connect || learn ? "" : ` autonomy=${autonomy}`}${device ? " where=device" : ""}`);
       void live.run.start();
       return { status: 200, body: { runId: id, ...(saveOff ? { saveOff: true } : {}) } };
     } catch {
@@ -656,9 +699,16 @@ export class RunnerCore {
   private async applyInput(live: Live, input: HumanInput) {
     try {
       if (input.type === "paste" && input.text.length > LIVE_INPUT_LIMITS.pasteSecret && await (live.driver.focusedSecret?.() ?? Promise.resolve(false)).catch(() => true)) return;
+      // 보여 주며 가르치기 — 브라우저에 넣기 직전에 이름으로만 적는다(입력 글은 보지 않는다 · 사람 차례일 때만)
+      if (live.learn && live.run.state.status === "needs_human") await live.learn.recorder.note(input, () => this.learnSnapshot(live)).catch(() => {});
       // 사람이 필요한 순간에만 받는다(엔진이 확인)
       await live.run.humanInput(input);
     } catch { /* 브라우저가 바쁘거나 닫힘 — 입력 하나를 버린다 */ }
+  }
+
+  /** 보여 주기 기록용 화면 — 주소와 요소 이름(드라이버는 비밀 칸 값을 읽지 않는다). 못 읽으면 null */
+  private async learnSnapshot(live: Live): Promise<LearnSnapshot | null> {
+    try { const [url, screen] = await Promise.all([live.driver.url(), live.driver.read()]); return { url, screen }; } catch { return null; }
   }
 
   private clearTimers(live: Live) {

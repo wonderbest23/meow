@@ -17,7 +17,6 @@
     "autonomy-stop-anytime",
     "autonomy-web-search-for-reads",
     "connections-account-delete-wipes",
-    "connections-disconnect-wipes",
     "connections-key-on-phone",
     "connections-reauth-card",
     "connections-vault-log-actions-table",
@@ -46,7 +45,6 @@
     "owner-identity-consent-card",
     "owner-secrets-ciphertext-only",
     "owner-simple-auth-server-requests",
-    "retry-ai-failure-retry",
     "retry-limit-keeps-input",
     "retry-reconnect-catch-up",
     "retry-request-signal-refetch",
@@ -61,6 +59,7 @@
     "status-clear-after-silence",
     "status-error-text-shape",
     "status-handoff-three-docs",
+    "status-next-suggestion",
     "status-notice-read-clears-others",
     "status-unknown-state-clears"
   ],
@@ -86,14 +85,11 @@
     "handover-stop-before-login-verbal",
     "identity-ask-while-waiting",
     "identity-consent-checkbox",
-    "identity-stop-before-auth",
     "limits-auto-use-notice",
     "limits-credits-plans",
     "limits-keep-running-work",
-    "memory-schedule-stop-on-grant-expiry",
     "retry-call-connect-1-2-4",
     "status-first-reply-shape",
-    "status-next-suggestion",
     "status-two-bubble-progress"
   ]
 }

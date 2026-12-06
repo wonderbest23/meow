@@ -26,7 +26,8 @@ import { SealedVault } from "../lib/agent/vault-sealed/vault";
  * 10) 탈퇴: 그 계정의 기록을 지운다. 운영 표는 넣기 · 읽기만(고치기 · 지우기는 탈퇴 함수 하나)
  */
 const KEY = `runner-key-MARK-${"k".repeat(40)}`;
-const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY, AGENT_VAULT_LOG_ENABLED: "1" };
+// 모두에게 열기를 닫은 때("0" — 비상 끄기)의 운영자만 문을 본다. 기본(켜짐)에서 손님도 같은 문 · 같은 한도인 것은 scripts/open-to-all.test.ts(2026-12-06 "그냥 오픈")
+const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY, AGENT_VAULT_LOG_ENABLED: "1", OPEN_ALL_TO_SIGNED_IN: "0" };
 const PLAIN = "비밀번호-평문-MARK-5521";
 const T0 = Date.parse("2026-12-07T03:00:00Z");
 const MIN = 60_000, DAY = 86_400_000;

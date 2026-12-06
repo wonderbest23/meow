@@ -6,6 +6,8 @@ export default async function noticeMore({ page, BASE, mobile, check, sleep, vio
   if (!mobile) return;
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=%2Fplan%2Fmy`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
   await page.evaluate(`document.cookie = "syn_calls=1; path=/; max-age=900"`).catch(() => undefined);
+  // 대화 화면에 들어가기 전에 AI 동의 — 동의 기록이 없으면 대화 화면 대신 동의 단계로 간다(scripts/ui-rules.d/ai-consent-step.mjs 가 본다)
+  await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => s.agreed ? 200 : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(r => r.status))`).catch(() => undefined);
   for (const width of [375, 412]) {
     await page.setViewport({ width, height: 860, isMobile: true, hasTouch: true });
     await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);

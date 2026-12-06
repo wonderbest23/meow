@@ -31,7 +31,40 @@ export default async function tabBarPlace({ page, BASE, width, violations, sleep
     await sleep(600);
     return page.evaluate(LOOK);
   };
+  // 들어가는 동안의 주소 옮김 · 화면 오류를 적어 둔다 — 못 들어갔을 때 까닭을 위반 글에 남기려고(검사 자체는 그대로)
+  const trail = [], t0 = Date.now();
+  const onNav = (frame) => { if (frame === page.mainFrame()) trail.push(`${Date.now() - t0}:${frame.url().replace(BASE, "").slice(0, 60)}`); };
+  const onErr = (error) => trail.push(`${Date.now() - t0}:오류 ${String(error?.message ?? error).slice(0, 120)}`);
+  const onLog = (message) => { if (message.type() === "error") trail.push(`${Date.now() - t0}:콘솔 ${message.text().slice(0, 120)}`); };
+  page.on("framenavigated", onNav); page.on("pageerror", onErr); page.on("console", onLog);
+  const quiet = () => { page.off("framenavigated", onNav); page.off("pageerror", onErr); page.off("console", onLog); };
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk")}`, { waitUntil: "domcontentloaded", timeout: 120000 });
+  // 동의 기록이 없는 계정은 서버 문이 AI 동의 단계(/account/ai-consent)로 먼저 보낸다(앞선 규칙이 동의를 거둔 뒤일 수 있다) — 동의하고 대화 화면으로
+  // 둘 다 안 뜨면 '어디에 무엇이 떠 있었는지'를 위반 글에 남긴다(까닭 없이 '못 찾음'으로 끝나지 않게)
+  // 로그인 직후 화면이 한 번 더 새로 읽힐 수 있다(계정 바뀜 · 동의 확인 길) — 그때 기다리기가 '화면이 바뀜' 오류로 끊긴다. 같은 조건을 같은 60초 안에서 다시 기다린다
+  const until = Date.now() + 60000;
+  const waitFor = async (selector) => {
+    for (;;) {
+      const left = until - Date.now();
+      if (left <= 0) return false;
+      const result = await page.waitForSelector(selector, { timeout: left }).then(() => true).catch((error) => { trail.push(`${Date.now() - t0}:기다리기 ${String(error?.message ?? error).slice(0, 90)}`); return /timeout|exceeded/i.test(String(error?.message ?? error)) ? false : null; });
+      if (result !== null) return result;
+      await sleep(200);
+    }
+  };
+  const entered = await waitFor("[data-talk-tabs], [data-ai-consent-step=ask]");
+  if (!entered) {
+    const seen = await page.evaluate(() => ({ at: location.pathname + location.search, step: document.querySelector("[data-ai-consent-step]")?.getAttribute("data-ai-consent-step") ?? null, alert: (document.querySelector("[role=alert]")?.textContent || "").trim().slice(0, 80), title: document.title.slice(0, 40), text: (document.body?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 160) })).catch((error) => ({ error: String(error).slice(0, 120) }));
+    const consent = await page.evaluate(`fetch("/api/consent/ai", { cache: "no-store" }).then(async r => ({ status: r.status, agreed: (await r.json().catch(() => null))?.agreed ?? null }))`).catch(() => null);
+    const dom = await page.evaluate(() => ({ ready: document.readyState, html: document.documentElement.outerHTML.length, frame: !!document.querySelector("[data-talk-frame]"), tabs: !!document.querySelector("[data-talk-tabs]"), mains: [...document.querySelectorAll("main, [role=status], [aria-busy]")].map((el) => `${el.tagName}.${[...el.attributes].map((a) => a.name).filter((n) => n.startsWith("data-") || n.startsWith("aria-")).join(",")}`).slice(0, 6), kids: [...(document.querySelector(".plan-ui")?.children ?? [])].map((el) => `${el.tagName}${el.hidden ? "(hidden)" : ""}:${(el.className || "").toString().slice(0, 24)}:${el.childElementCount}`).slice(0, 8), ua: navigator.userAgent.includes("OneulstartApp"), inner: innerHeight })).catch((error) => ({ error: String(error).slice(0, 80) }));
+    quiet();
+    fail(`검사 못 함: 로그인 뒤 대화 화면도 AI 동의 단계도 뜨지 않았어요(${JSON.stringify({ ...seen, consent, dom, trail: trail.slice(-14) })})`);
+    return;
+  }
+  quiet();
+  if (await page.evaluate("location.pathname") === "/account/ai-consent") {
+    await page.evaluate(() => { document.querySelector("[data-ai-consent-step] input[type=checkbox]")?.click(); document.querySelector("[data-ai-consent-step-agree]")?.click(); });
+  }
   await page.waitForSelector("[data-talk-tabs]", { timeout: 60000 });
   const agreed = await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) })).then(r => r.status)`).catch(() => 0);
   if (!(Number(agreed) >= 200 && Number(agreed) < 300)) { fail(`검사 못 함: AI 동의 기록이 안 됐어요(${agreed})`); return; }

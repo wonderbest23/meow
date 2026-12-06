@@ -274,8 +274,9 @@ async function main() {
     assert.ok(!off.ok && off.status === 404, "꺼짐 → 404(있는 줄도 모르게)");
     const login = talkMemoryGate(null, { env: on, isOperator });
     assert.ok(!login.ok && login.status === 401);
-    const customer = talkMemoryGate({ ...who, email: "guest@example.com" }, { env: { ...on, TALK_OPEN_TO_ALL: "1" }, isOperator });
-    assert.ok(!customer.ok && customer.status === 404, "손님에게 대화를 열어도 기억은 운영자만");
+    const customer = talkMemoryGate({ ...who, email: "guest@example.com" }, { env: { ...on, TALK_OPEN_TO_ALL: "1", OPEN_ALL_TO_SIGNED_IN: "0" }, isOperator });
+    assert.ok(!customer.ok && customer.status === 404, "손님에게 대화만 열면 기억은 운영자만 — 모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)");
+    assert.ok(talkMemoryGate({ ...who, email: "guest@example.com" }, { env: on, isOperator }).ok, "기본(모두에게 열기)에서는 손님도 기억 문을 지난다");
     assert.ok(talkMemoryGate(who, { env: on, isOperator }).ok);
     for (const path of ["app/api/talk/memories/route.ts", "app/api/talk/memories/[path]/route.ts"]) {
       const source = read(path);
@@ -415,13 +416,16 @@ async function main() {
     assert.ok(!/data-talk-profile-link/.test(frame), "머리줄 가운데에는 늘 떠 있는 프로필 링크를 두지 않는다(2026-12-05 사장님)");
     assert.equal((frame.match(/TALK_PROFILE_HREF/g) ?? []).length, 2, "프로필 주소는 가져오기 + 일하는 동안의 알약 한 곳뿐");
     // 바꾼 까닭: 2026-12-06 사장님 결정 — 진행 글이 대화 안 덩어리로 옮겨 알약이 뜨는 조건이 status → working 으로 바뀌었다(알약 한 곳 · 프로필 주소 두 번 검사는 그대로)
-    assert.match(frame, /: working \? <div [^>]*><Link href=\{memory \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\}/, "일하는 동안만");
-    assert.match(read("app/plan/talk/TalkNav.tsx"), /\{memory && <Link href=\{TALK_PROFILE_HREF\}[^>]*data-talk-profile-link=""/, "프로필(기억)은 ☰ 메뉴 한 줄 — 기억이 켜졌을 때만(실측 12-2 들어가는 길)");
-    assert.match(read("app/plan/talk/page.tsx"), /TalkMemoryProvider on=\{Boolean\(talkMemoryServer\(\{ operator: gate\.sees \}\)\)\}/, "켜짐은 서버가 정한다(스위치 + 운영자)");
+    // 프로필(3칸 — 한 일 · 예약 · 기억)이 켜진 계정(기억 또는 예약 스위치 + 볼 수 있는 계정 — lib/talk/profile-server.ts, scripts/talk-profile-tabs.test.ts a)
+    assert.match(frame, /: working \? <div [^>]*><Link href=\{profile \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\}/, "일하는 동안만");
+    assert.match(read("app/plan/talk/TalkNav.tsx"), /\{profile && <Link href=\{TALK_PROFILE_HREF\}[^>]*data-talk-profile-link=""/, "프로필은 ☰ 메뉴 한 줄 — 프로필이 켜졌을 때만(실측 12-2 들어가는 길)");
+    assert.match(read("app/plan/talk/page.tsx"), /TalkMemoryProvider on=\{Boolean\(talkMemoryServer\(\{ operator: gate\.sees \}\)\)\}/, "켜짐은 서버가 정한다(스위치 + 운영자 또는 모두에게 열기)");
     for (const page of ["app/plan/talk/profile/page.tsx", "app/plan/talk/profile/memory/[path]/page.tsx"]) {
       const source = read(page);
       assert.match(source, /talkPageGate\(\)/, `${page}: 자율 채팅 문`); assert.match(source, /talkMemoryServer\(\{ operator: gate\.sees \}\)/, `${page}: 기억 스위치 + 운영자(또는 모두에게 열기)`); assert.match(source, /notFound\(\)/, `${page}: 아니면 404`);
     }
+    // 프로필 틀은 기억 또는 예약 스위치로 열리고(lib/talk/profile-server.ts), 기억 칸 자료는 기억 스위치가 켜졌을 때만 읽는다
+    assert.match(read("app/plan/talk/profile/page.tsx"), /on\.memory \? talkMemoryServer\(/, "기억 칸 자료는 기억 스위치일 때만");
   });
 
   await rule("k) 화면 글 — 날짜 묶음(오늘 · 어제 · yyyy. M. d, 한국 날짜) · 날짜 시각 · 요약 한 줄 · 문단 · `코드` 조각", () => {
@@ -466,11 +470,10 @@ async function main() {
     has(".body p", `font-size: ${M.detail.bodySize}px`, `line-height: ${M.detail.bodyLine}px`);
     has(".body p + p", `margin-top: ${M.detail.paragraphGap}px`);
     has(".body code", `background: ${M.detail.code}`, "monospace");
-    // 참고 앱의 공유 원 · 로고 위 ✎ · 달력 단추 · 상세 ✎ 는 누른 뒤 화면을 재지 못했다 — 넣지 않는다(실측 대기)
-    for (const file of ["app/plan/talk/profile/TalkProfile.tsx", "app/plan/talk/profile/memory/[path]/page.tsx"]) {
-      const source = read(file);
-      assert.ok(!/Share|Pencil|Calendar|공유|달력/.test(source.replace(/\/\*[\s\S]*?\*\//g, "")), `${file}: 재지 못한 단추가 들어갔다`);
-    }
+    // 참고 앱의 공유 원 · 로고 위 ✎ · 달력 단추 · 상세 ✎ — 실측 자리에 다 있다(2026-12-05 사장님: 비워 두지 않는다 · 동작은 scripts/talk-profile-tabs.test.ts g)
+    const profileSource = read("app/plan/talk/profile/TalkProfile.tsx");
+    for (const mark of ["data-talk-profile-share", "data-talk-profile-edit", 'data-talk-profile-tool="calendar"']) assert.ok(profileSource.includes(mark), `프로필에 ${mark} 가 없다`);
+    assert.match(read("app/plan/talk/profile/memory/[path]/page.tsx"), /<MemoryEdit path=\{row\.path\}/, "기억 상세 ✎ = 고치기");
   });
 
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }

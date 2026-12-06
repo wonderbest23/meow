@@ -36,7 +36,9 @@ import { checkRateLimit, refundRateLimit } from "../lib/rate-limit";
  */
 const KEY = "k".repeat(40);
 const RUNNER = "https://runner.example";
-const BASE = { AGENT_RUNNER_URL: RUNNER, AGENT_RUNNER_KEY: KEY };
+// 이 파일은 모두에게 열기를 닫았을 때(OPEN_ALL_TO_SIGNED_IN 값 0 — 비상 끄기)의 손님 스위치 AGENT_OPEN_TO_ALL · AGENT_SCHEDULE_OPEN_TO_ALL 을 본다.
+// 기본(켜짐)에서 로그인한 계정 모두가 같은 문 · 같은 한도인 것은 scripts/open-to-all.test.ts(2026-12-06 사장님 "운영자 손님을 왜 나누냐고 그냥 오픈하라고")
+const BASE = { AGENT_RUNNER_URL: RUNNER, AGENT_RUNNER_KEY: KEY, OPEN_ALL_TO_SIGNED_IN: "0" };
 const OFF = { ...BASE }, ON = { ...BASE, [AGENT_OPEN_TO_ALL_ENV]: "1" };
 const OPERATOR: AgentIdentity = { userId: "user-op", email: "op@example.com", ownerHash: "hash-op" };
 const CUSTOMER: AgentIdentity = { userId: "user-c1", email: "c1@example.com", ownerHash: "hash-c1" };
@@ -332,7 +334,7 @@ function walk(dir: string, out: string[] = []): string[] {
       if (OPERATOR_SCOPE_ONLY.has(file)) {
         const calls = uncomment(read(file)).match(/\bagentAccess\([^)]*\)/g) ?? [];
         assert.ok(calls.length > 0 && calls.every((call) => /, "operator"\)$/.test(call)), `${file}: 운영자 칸("operator")만 써야 한다 — AGENT_OPEN_TO_ALL 로 열리면 안 된다: ${calls.join(" · ")}`);
-        const env = { AGENT_OPEN_TO_ALL: "1", AGENT_SCHEDULE_OPEN_TO_ALL: "1" };
+        const env = { AGENT_OPEN_TO_ALL: "1", AGENT_SCHEDULE_OPEN_TO_ALL: "1", OPEN_ALL_TO_SIGNED_IN: "0" }; // 모두에게 열기를 닫았을 때
         assert.equal(agentAccess(CUSTOMER.email, { env, isOperator: (email) => email === OPERATOR.email }, "operator"), false, "대행 스위치 둘로는 운영자 칸이 열리지 않는다");
         continue;
       }

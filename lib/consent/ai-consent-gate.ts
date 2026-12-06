@@ -58,7 +58,8 @@ async function hmac(material: string, text: string) {
   if (!key) { key = await crypto.subtle.importKey("raw", encoder.encode(material), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); keyCache.set(material, key); }
   return b64url(await crypto.subtle.sign("HMAC", key, encoder.encode(text)));
 }
-async function subjectTag(subject: string) {
+/** 누구인지(해시) — 동의 쿠키 · 동의 단계 건너뛰기 표시가 같은 값을 쓴다(되돌려 알 수 없는 짧은 해시) */
+export async function subjectTag(subject: string) {
   return b64url(await crypto.subtle.digest("SHA-256", encoder.encode(`ai-consent-subject|${subject}`))).slice(0, 22);
 }
 
