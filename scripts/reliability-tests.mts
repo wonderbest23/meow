@@ -110,6 +110,7 @@ suites.push("talk-memory");
 suites.push("talk-plan-optional");
 suites.push("talk-general-assistant"); // 범용 비서 — 사업으로 끌지 않기 · 계획서는 한 번 권하는 옵션 · 목표만으로 일 시작
 suites.push("talk-business-special"); // 사업 특화 — 엉뚱한 말도 사업화 틀 세 칸 · 아이디어 셋 · 개선 대책 셋 · 계획서 권유는 대화당 한 번 · '그걸로' 하면 확인 카드
+suites.push("talk-latest-first"); // 이번 말 먼저 — 지난 일(만든 것 · 멈춘 일 · 기억의 다음 단계)은 참고 자료, 이번 말이 가리킬 때만 잇는다 · 인사엔 인사만(2026-12-07 운영 "Hi" → 앞 일 목록)
 suites.push("approval-card");
 suites.push("approval-values-hold", "approval-answer-flow"); // 승인한 값 그대로만 누른다(바뀌면 다시 묻는다 · 최종 제출 D4) · 카드 답 순서(곧바로 답함 · 실패면 되돌림 · 저절로 다시 보내지 않음) · 원본 링크 줄
 suites.push("approval-after-press"); // 승인 뒤 맺음(누른 단추 + 결과 한 말풍선 · 카드는 원래 결과 링크 하나) · 승인한 카드 아래 [멈추기](엔진이 누르기 전이면 누르지 않고 한 줄 · 이미 눌렀으면 되돌릴 수 없다는 한 줄)
@@ -191,6 +192,7 @@ suites.push("play-stats");
 suites.push("app-e2e");
 suites.push("talk-stream");
 suites.push("talk-finish");
+suites.push("talk-switches-on"); // 운영에서 켠 끝까지 모드 · 대화 카드 스위치 — vars 켜짐 · 짝(서버 기록) · 새 표 없음 · 끊긴 답을 서버가 끝까지 · 배포 뒤 데우기(2026-12-07)
 suites.push("talk-web-search", "talk-web-search-cost"); // 웹 검색 값이 사용량 기록 · 비용 상한에 잡힌다 · 손님 문(두 스위치) · 하루 검색 수 상한 · 도구 있을 때만 지침 한 줄
 suites.push("talk-web-search-first"); // 사실 질문은 웹 검색(일 시작 없음) + 깨끗한 출처 줄 · 사이트 일은 일 시작 · 스위치 꺼짐이면 그대로(가짜 AI 대본)
 suites.push("intro-site-measured");
