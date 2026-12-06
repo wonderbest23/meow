@@ -118,7 +118,7 @@ async function main() {
     const system = talkSystemPrompt();
     // 일 카드 기록 줄 — 괄호 속 기록 하나, 지시 꼴 없음
     const records = history.flatMap((turn) => turn.text.split("\n").filter((line) => line.startsWith("(")));
-    assert.equal(records.length, 3, `일 카드 기록 셋 — ${records.join(" / ")}`);
+    assert.deepEqual(records.map((line) => PAST_JOBS.find((job) => line.startsWith(`(맡은 일의 결과: ${job} — `))), PAST_JOBS, `일 카드 기록은 지난 일마다 하나 — ${records.join(" / ")}`);
     for (const line of records) {
       assert.ok(!system.includes(line) && !state.includes(line), `지난 일 기록은 지난 대화 자리에만 — ${line}`);
       assert.match(line, /^\(맡은 일의 결과: .+\)$/, `기록 꼴 — ${line}`);
