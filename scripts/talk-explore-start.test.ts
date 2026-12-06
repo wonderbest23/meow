@@ -121,7 +121,7 @@ rule("4) Talk.tsx — 처음 열 때 다른 주소 바꾸기보다 먼저 꺼내
 rule("5) 내 말풍선 위 작은 두 줄 — 출처를 그리고 · 기기 저장본이 지키고 · 서버 기록과 합쳐도 남는다", () => {
   const talk = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
   assert.match(talk, /\{message\.from && <p className=\{styles\.from\} data-talk-from=""><span>\{TALK_FROM_LINE\[message\.from\.kind\]\}<\/span><b>\{message\.from\.title\}<\/b><\/p>\}/, "말풍선 위 두 줄(어디서 고른 일 · 제목)");
-  const mine = talk.indexOf('<div key={message.id} className={styles.mine} data-side="me">'), label = talk.indexOf("{message.from && <p className={styles.from}"), bubble = talk.indexOf('<p className={styles.me} data-talk-message="user"');
+  const mine = talk.indexOf('<div key={message.id} className={styles.mine} data-side="me"'), label = talk.indexOf("{message.from && <p className={styles.from}"), bubble = talk.indexOf('<p className={styles.me} data-talk-message="user"');
   assert.ok(mine > 0 && mine < label && label < bubble, "내 말 묶음 안 · 말풍선보다 위");
   assert.match(talk, /\.\.\.\(from \? \{ from \} : \{\}\)/, "보내는 말에 출처를 붙인다");
   assert.ok(TALK_FROM_LINE.suggestion.length > 0 && !/제안/.test(TALK_FROM_LINE.suggestion), "첫 줄은 우리 말(참고 앱 문구를 옮기지 않는다)");

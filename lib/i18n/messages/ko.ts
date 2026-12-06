@@ -67,6 +67,30 @@ export const ko = {
   "usage.tomorrow": "내일 {time}",
   "usage.exhausted.at": "오늘 쓸 수 있는 대화를 다 썼어요. {when}에 다시 채워져요.",
   "usage.exhausted.next": "오늘 쓸 수 있는 대화를 다 썼어요. 내일 다시 채워져요.",
+
+  // 내 계정 › 동의 표 · 기다리는 일 화면
+  "consents.failed": "지금은 바꾸지 못했어요. 잠시 후 다시 눌러 주세요.",
+  "consents.stage.on": "다시 받아요.",
+  "consents.stage.off": "껐어요. 진행 단계 안내 문자를 보내지 않아요.",
+  "consents.loading": "동의 상태를 불러오는 중이에요",
+  "consents.loadFailed": "동의 상태를 불러오지 못했어요. 새로고침해 주세요.",
+  "consents.agreed": "동의함",
+  "consents.agreed.on": "동의함 · {day}",
+  "consents.not": "동의하지 않음",
+  "consents.not.on": "동의하지 않음 · {day}",
+  "consents.required": "필수 · {state}",
+  "consents.register": "번호 등록",
+  "consents.withdraw": "동의 철회",
+  "consents.agree": "동의하기",
+  "consents.doc": "전문 보기",
+  "waits.title": "기다리는 일",
+  "waits.list": "기다리는 일 목록",
+  "waits.back": "대화로 돌아가기",
+  "waits.empty": "기다리는 일이 없어요. 대화에서 '자리 나면 알려 줘'처럼 부탁하면 여기에 생겨요.",
+  "waits.failed": "지금 읽지 못했어요. 잠시 뒤에 다시 열어 주세요.",
+  "waits.stop": "그만두기",
+  "waits.stopping": "그만두는 중",
+  "waits.notices": "알림",
 } as const;
 
 export type MessageKey = keyof typeof ko;
