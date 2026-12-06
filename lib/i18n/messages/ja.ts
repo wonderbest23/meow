@@ -15,6 +15,8 @@ export const ja: Catalog = {
   "my.usage.title": "今日の利用状況",
   "my.usage.percent": "{n}% 使用",
   "my.usage.joined": "{headline}。{detail}",
+  "my.usage.work": "お任せの作業は1日{n}回まで始められます。",
+  "my.usage.work.operator": "運営者アカウントのため、お任せの作業は1日{n}回まで始められます。",
   "my.connections.title": "連携中のアプリ",
   "my.connections.count": "{n}件",
   "my.connections.none": "まだ連携しているアプリはありません",

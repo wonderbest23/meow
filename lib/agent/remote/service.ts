@@ -19,7 +19,8 @@ import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
 import { cleanCompare } from "../../talk/compare";
 import { agentAccess, type AgentScope } from "./access";
-import { dailyRunLimit, operatorDailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
+import { runnerConfig, type RunnerConfig } from "./config";
+import { accountLimit } from "../../account-limits";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
 import { agentQueueEnabled, cleanEstablishment, DEFAULT_POLL_AFTER_S, withStartingRetry, type Establishment } from "./session-ready";
 
@@ -248,10 +249,10 @@ export async function runnerAutonomy(identity: AgentIdentity, deps: Pick<AgentDe
  * 이 계정의 하루 시작 상한 — 손님은 AGENT_DAILY_RUN_LIMIT(기본 10) 그대로, 운영자는 AGENT_OPERATOR_DAILY_RUN_LIMIT(기본 60).
  * 장부(계정마다 한 줄)는 같고 숫자만 다르다. 운영자인지는 서버가 읽은 계정과 운영자 문(./access.ts scope "operator")으로만 정한다 — 요청에 실린 값은 보지 않는다.
  * 손님 상한이 0(모두 막기)이면 운영자도 막히고, 운영자가 손님보다 덜 받지는 않는다(규칙 시험 scripts/agent-operator-daily-limit.test.ts)
+ * 숫자는 계정 한도 표(lib/account-limits.ts) 한 곳에서 — 내 설정 사용량 카드도 같은 표를 읽는다(scripts/account-limits.test.ts)
  */
 function startLimit(identity: AgentIdentity, deps: Pick<AgentDeps, "env" | "isOperator">): number {
-  const base = dailyRunLimit(deps.env);
-  return base > 0 && agentAccess(identity.email, deps, "limit") ? Math.max(base, operatorDailyRunLimit(deps.env)) : base;
+  return accountLimit("work-starts", agentAccess(identity.email, deps, "limit"), deps.env);
 }
 
 /**

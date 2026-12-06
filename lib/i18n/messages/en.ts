@@ -15,6 +15,8 @@ export const en: Catalog = {
   "my.usage.title": "Today's usage",
   "my.usage.percent": "{n}% used",
   "my.usage.joined": "{headline}. {detail}",
+  "my.usage.work": "You can start up to {n} tasks a day.",
+  "my.usage.work.operator": "Operator account: you can start up to {n} tasks a day.",
   "my.connections.title": "Connected apps",
   "my.connections.count": "{n}",
   "my.connections.none": "No apps connected yet",

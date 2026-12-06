@@ -33,7 +33,8 @@ await rule("1) 스위치 — 환경값이 없으면 꺼짐(설정 null) · \"1\"
   assert.equal(mod.dailyLimitEnabled({}), false);
   for (const value of ["0", "true", "yes", " ", ""]) assert.equal(mod.dailyLimitEnabled({ TALK_DAILY_LIMIT_ENABLED: value }), false, `'${value}' 은 꺼짐`);
   assert.equal(mod.dailyLimitConfig(false, {}), null, "꺼져 있으면 설정 없음 → 지금 하루 말 수 그대로");
-  const { talkTurnLimitFor } = await import("../lib/talk/config");
+  const { accountLimit } = await import("../lib/account-limits");
+  const talkTurnLimitFor = (operator: boolean, env: Record<string, string>) => accountLimit("talk-turns", operator, env);
   const on = { TALK_DAILY_LIMIT_ENABLED: "1" };
   assert.deepEqual(mod.dailyLimitConfig(false, on), { allowance: talkTurnLimitFor(false, on), resetHour: 4 }, "손님 한도 · 새벽 4시(참고 앱 실측)");
   assert.deepEqual(mod.dailyLimitConfig(true, on), { allowance: talkTurnLimitFor(true, on), resetHour: 4 }, "운영자 한도");

@@ -15,6 +15,8 @@ export const vi: Catalog = {
   "my.usage.title": "Mức dùng hôm nay",
   "my.usage.percent": "Đã dùng {n}%",
   "my.usage.joined": "{headline}. {detail}",
+  "my.usage.work": "Bạn có thể bắt đầu tối đa {n} việc mỗi ngày.",
+  "my.usage.work.operator": "Tài khoản quản trị: bạn có thể bắt đầu tối đa {n} việc mỗi ngày.",
   "my.connections.title": "Ứng dụng đã kết nối",
   "my.connections.count": "{n}",
   "my.connections.none": "Bạn chưa kết nối ứng dụng nào",

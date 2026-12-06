@@ -42,6 +42,8 @@ import { TalkThinkingBlock } from "./TalkThinking";
 import { TalkNewAnswer } from "./TalkNewAnswer";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
 import { useTalkFind, useTalkSendOnce } from "./use-talk-extras";
+import { useTyping } from "./use-typing";
+import { pushAskMoment } from "../../../lib/push/ask-moment";
 import { keepCapture } from "../../../lib/artifacts/capture-client";
 import { TalkAttachMenu } from "./TalkAttachMenu";
 import { TalkLinkPreview } from "./TalkLinkPreview";
@@ -403,15 +405,19 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     pushServerTalk(plan.current, { rewind: id });
   }, []);
 
-  /* 첫 대화 선택지에서 고른 단계 — 손님 말풍선으로 남기고 AI 가 이어서 일한다(참고 앱 실측 4-2: 고르면 손님 말풍선 + AI 가 이어 말함). 보내는 길은 손님 말과 같은 줄(queue → pump) */
-  const picked = useCallback((label: string) => {
+  /* 첫 대화 선택지에서 고른 단계 — 손님 말풍선 + 저장한 서버가 돌려준 한 줄(그 답)로 끝난다. AI 를 부르지 않는다(줄 세우기 · 보내기 없음 · 하루 말 수 0).
+     2026-12-06 운영: 고른 이름을 손님 말처럼 AI 에게 보내자 AI 가 인사를 또 했다. AI 없이 끝나는 차례는 한 표 lib/talk/no-ai-turns.ts(scripts/no-ai-turns.test.ts).
+     기록은 서버 기록으로 올린다 — 다른 기기에서도 고른 것으로 보이고, 다음 말에 AI 가 고른 단계를 안다(답이 있으니 기록에서 빠지지 않는다) */
+  const picked = useCallback((label: string, line: string) => {
     if (all.current.some((message) => message.id === INTRO_PICK_ID)) return;
     setActed(true);
-    update((current) => [...current, { id: INTRO_PICK_ID, role: "user", text: label, at: Date.now() }]);
-    queue.current.push(...backlog(), INTRO_PICK_ID); setWaiting([...queue.current]);
+    const at = Date.now();
+    const pick: TalkMessage = { id: INTRO_PICK_ID, role: "user", text: label, at };
+    const reply: TalkMessage = { id: talkAnswerId(INTRO_PICK_ID), role: "assistant", text: line, at: at + 1 };
+    update((current) => [...current, pick, reply]);
     stick.current = true;
-    void pump();
-  }, [backlog, pump, update]);
+    pushServerTalk(plan.current, { messages: [pick, reply] });
+  }, [update]);
 
   /* 알림 [확인하기](?run=)로 들어왔으면 — 이 기기 대화에 그 작업 카드가 있으면 그 카드를 펼쳐 보이고, 없으면(다른 기기 · 지운 대화) 그 작업 카드를 하나 더한다.
      그 손님의 작업인지는 카드가 작업 서버에 물을 때 문지기(/api/agent/*)가 본다 — 남의 작업이면 '작업을 찾지 못했어요' */
@@ -569,10 +575,20 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     if (to !== index) { movedOut.add(card.id); moved.set(messages[to].id, [...(moved.get(messages[to].id) ?? []), card]); }
   } });
   const rest = restStates(messages, payOpened.ids);
+  /*
+   * 알림 허용 질문이 뜨는 때 — 한 표(lib/push/ask-moment.ts). 일이 끝난 뒤 · 키보드 · 기다리는 카드 · 답 만드는 중이 없을 때 한 번(scripts/push-ask-moment.test.ts).
+   * 2026-12-06 운영: 일을 맡기자마자(도는 중 · 키보드가 뜬 채로) 전체 화면 질문이 덮었다. 한 번 보이면 그대로 둔다(키보드가 떠도 사라지지 않는다)
+   */
+  const keyboardUp = useTyping();
+  const workCards = messages.flatMap((message) => message.cards ?? []).flatMap((card) => (card.kind === "work" ? [card] : []));
+  const workState = unfinished.length || (workCards.length && !workCards.at(-1)?.outcome) ? "running" : workCards.length ? "ended" : "none";
+  const moment = pushAskMoment({ work: workState, keyboard: keyboardUp, cardWaiting: [...rest.values()].some((item) => item.state === "waiting"), replying: Boolean(streaming || waiting.length || sending) });
+  const [askPush, setAskPush] = useState(false);
+  useEffect(() => { if (moment.answer === "show") setAskPush(true); }, [moment.answer]);
   /* 생각하는 중 덩어리를 어디에 그릴지 — 한 곳(lib/talk/thinking.ts). 위로 올라오던 한 줄(전화 · 줄 서기)도 덩어리가 없으면 대화 맨 아래 덩어리로 */
   const thinking = thinkingPlan(messages, { streaming, busy: new Set([...waiting, ...(sending ? [sending] : [])]), line: workLine?.text ?? null, calling: messages.some((message) => message.cards?.some((card) => card.kind === "call" && Boolean(card.live) && !card.ended)), waiting: thinkingWaitingTurns(messages, rest), writing: talkWriting(messages, streaming), now: Date.now() });
   const cardView = (card: TalkCard) => {
-    const view = <TalkCardView key={card.id} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
+    const view = <TalkCardView key={card.id} pushAsk={askPush} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
     const shown = card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
     // 맡긴 일의 생각하는 중 덩어리는 그 일 카드 바로 앞 — 승인 · 선택 카드는 일 카드 자리에서 나오므로 덩어리 아래에 온다
     const block = thinking.work.get(card.id);

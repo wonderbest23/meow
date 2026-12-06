@@ -41,6 +41,7 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .conn .connHead b { font-weight: 500; }
 .usagePct { flex: none; color: var(--ui-usage-pct); font-size: 13px; line-height: 17px; }
 .usageNote { margin: 5px 0 0; color: var(--ui-usage-note); font-size: 13px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
+.usageWork { margin: 10px 0 0; color: var(--ui-usage-note); font-size: 13px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
 .meter { height: 8px; margin-top: 10px; border-radius: 999px; background: var(--ui-meter); overflow: hidden; }
 .meter i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: var(--ui-ink); }
 
