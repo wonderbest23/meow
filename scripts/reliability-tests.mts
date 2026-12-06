@@ -165,6 +165,7 @@ suites.push("no-competitor-name");
 // 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(lib/client/screen-backdrop.ts)
 suites.push("screen-backdrop");
 suites.push("talk-error-shape");
+suites.push("talk-fail-table"); // 대화 실패 표 한 곳 — 모든 오류 코드 · AI 실패 이름이 표에, 표에 없는 것은 기본 줄, 서버 글은 검사 뒤에만, 다음 행동(저절로 다시 · 이어서 · 칩 없음)
 suites.push("talk-reply-style");
 suites.push("talk-schedules", "talk-offers", "web-push");
 suites.push("artifacts", "artifacts-archive");

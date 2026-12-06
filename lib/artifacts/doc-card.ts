@@ -76,5 +76,21 @@ const base = (card: DocRef) => `/api/artifacts/${encodeURIComponent(card.artifac
 export const docFileHref = (card: DocRef) => `${base(card)}/file?v=${card.version}`;
 /** 그 판의 파일 정보 + 미리보기 글 */
 export const docMetaHref = (card: DocRef) => `${docFileHref(card)}&meta=1`;
+/** 그 판의 미리보기 글만 — 파일을 그리지 않는 가벼운 길(앱을 막 띄웠을 때 미리보기가 파일 그리기를 기다려 하얗게 비던 것) */
+export const docPreviewHref = (card: DocRef) => `${docFileHref(card)}&preview=1`;
+
+/** 카드 정보 · 미리보기를 못 받았을 때 다시 묻는 간격(ms) — 앱을 막 띄워 로그인 쿠키 · 연결이 아직일 때 영영 비지 않게 */
+export const DOC_LOAD_RETRY_MS = [1000, 2000, 4000] as const;
+
+/** 받을 때까지 — 처음 한 번 + 간격마다 한 번씩. 끝내 못 받으면 null(던지지 않는다) */
+export async function docLoad<T>(get: () => Promise<T | null>, wait: (ms: number) => Promise<void>, delays: readonly number[] = DOC_LOAD_RETRY_MS): Promise<T | null> {
+  for (let attempt = 0; ; attempt++) {
+    const got = await get().catch(() => null);
+    if (got !== null && got !== undefined) return got;
+    if (attempt >= delays.length) return null;
+    await wait(delays[attempt]);
+  }
+}
+
 /** 그 판의 글(보기 시트) */
 export const docSpecHref = (card: DocRef) => `${base(card)}?v=${card.version}`;

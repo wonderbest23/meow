@@ -101,7 +101,10 @@ async function main() {
     assert.equal(stale.cut, true, "3분 넘게 '보내는 중'이면 서버가 멈춘 것");
     assert.equal(rowToMessage({ ...row, status: "sending", at: new Date(clock).toISOString() }, clock).cut, undefined, "막 시작한 답은 끊김이 아니다");
     const talk = read("app/plan/talk/Talk.tsx");
-    assert.match(talk, /last\.failed \|\| last\.cut \? \[CONTINUE\]/, "끊긴 답 끝에 [이어서 해 줘]");
+    const { talkFailChips } = await import("../lib/talk/fail-table");
+    // 칩은 실패 표의 다음 행동으로(lib/talk/fail-table.ts — AI 회사 거절만 칩 없음). 끊긴 · 실패한 답은 여전히 [이어서 해 줘]
+    assert.match(talk, /talkFailChips\(last, CONTINUE\)/, "답 아래 칩은 실패 표가 고른다");
+    assert.deepEqual(talkFailChips({ text: "조금 쓰다가", cut: true }, "이어서 해 줘"), ["이어서 해 줘"], "끊긴 답 끝에 [이어서 해 줘]");
     const { cleanTalkMessages } = await import("../lib/talk/storage");
     assert.equal(cleanTalkMessages([shown])[0].cut, true, "기기 기록도 끊김 표시를 지킨다");
   });

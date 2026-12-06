@@ -11,6 +11,7 @@ import { talkMaxSteps } from "../../../lib/talk/config";
 import { runTalkTurn } from "../../../lib/talk/engine";
 import { serverBrowserState, talkSystemPrompt } from "../../../lib/talk/prompt";
 import { TALK_MESSAGES, type TalkEvent } from "../../../lib/talk/protocol";
+import { talkFailLine } from "../../../lib/talk/fail-table";
 import { turnWasCut } from "../../../lib/talk/limits";
 import { DAILY_LIMIT_LINK, dailyLimitEnabled } from "../../../lib/talk/daily-limit";
 import { refundTalkTurn, talkAdmissionDeps, talkIdentity, talkModelCall, talkModelConfig, talkRemoteAvailable, talkStore, talkWorkDeps } from "../../../lib/talk/server";
@@ -266,7 +267,7 @@ export async function POST(request: Request) {
         if (turnWasCut(result, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
       } catch {
         cut = true;
-        emit({ type: "error", code: "failed", message: TALK_MESSAGES.failed });
+        emit({ type: "error", code: "failed", message: talkFailLine("failed") });
         // 글이 나오다 끊겼다(명세 02 §2-1 system chat_response_interrupted)
         if (shown.text) emit({ type: "system", event: "chat_response_interrupted" });
         emit({ type: "done", reason: "failed", steps: 0 });

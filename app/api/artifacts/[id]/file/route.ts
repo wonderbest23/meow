@@ -14,6 +14,7 @@ export const runtime = "nodejs";
  * 결과물 파일 받기 — 문서는 저장된 내용(DocSpec)으로 그때 그린다(?format=pptx|docx|xlsx|pdf, 없으면 만든 형식 · ?v=판). 그림 · 화면 캡처 · 서류 묶음(zip)은 저장된 바이트 그대로.
  * 우리 주소에서 스크립트가 돌 수 있는 것은 화면에 띄우지 않는다: SVG 그림은 늘 내려받기(attachment — <img> 로는 그대로 보인다) · 문서도 내려받기 · nosniff.
  *   (응답마다 붙는 공통 정책은 middleware.ts 가 덮어써서 여기서 정책을 따로 걸 수 없다 — 그래서 '띄우지 않기'로 막는다. SVG 는 가짜 엔진만 만든다 — lib/artifacts/service.ts)
+ * ?preview=1 (문서만) — 미리보기 글만, 파일을 그리지 않고. 카드가 먼저 그릴 수 있게.
  * ?meta=1 (문서만) — 파일 대신 그 파일의 정보(이름 · 형식 · 바이트 수 · 쪽 수)와 미리보기 글(앞 몇 덩어리)만 JSON 으로. 대화 안 파일 카드가 쓴다(lib/artifacts/doc-card.ts · 실측 416).
  * 미니앱 HTML 은 이 길로 내보내지 않는다. AI 를 부르지 않는다. 문은 lib/artifacts/api.ts.
  */
@@ -45,6 +46,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const bytes = Uint8Array.from(atob(content.base64), (char) => char.charCodeAt(0));
     return new Response(new Blob([bytes as BlobPart], { type: "application/zip" }), { headers: { ...NO_STORE, "Content-Type": "application/zip", "Content-Disposition": disposition("attachment", content.name.endsWith(".zip") ? content.name : `${content.name}.zip`) } });
   }
+  // 미리보기 글만(문서만) — 파일을 그리지 않고 바로. 대화 안 파일 카드가 정보(?meta=1)와 따로 먼저 받는다(앱을 막 띄웠을 때 하얀 칸 — scripts/talk-doc-card.test.ts 7)
+  if (url.searchParams.get("preview") === "1") return NextResponse.json({ preview: docPreviewSpec(content.spec) }, { headers: NO_STORE });
   const wanted = url.searchParams.get("format");
   const format = wanted === null ? content.format : isDocFormat(wanted) ? wanted : null;
   if (!format) return notFound();

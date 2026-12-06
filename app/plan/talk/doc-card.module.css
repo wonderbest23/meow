@@ -21,3 +21,8 @@
 .fileText { position: absolute; top: 14px; right: 16px; left: 56px; display: block; }
 .fileName { display: block; overflow: hidden; font-size: 16px; font-weight: 400; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
 .fileMeta { display: block; margin-top: 5px; color: #7a7a7a; font-size: 13px; line-height: 15px; white-space: nowrap; }
+/* 미리보기 글을 받기 전 — 제목 아래 회색 줄 넷(반 크기 몸 안이라 두 배 값). 하얀 빈칸을 남기지 않는다 */
+.placeholder { display: grid; gap: 18px; margin-top: 22px; }
+.placeholder i { display: block; height: 14px; border-radius: 7px; background: #ececec; }
+.placeholder i:nth-child(2) { width: 82%; }
+.placeholder i:nth-child(4) { width: 64%; }
