@@ -5,7 +5,7 @@ import { AppButton } from "../../../../components/app-button";
 import { SettingsCard, SettingsHeader, SettingsRow, SettingsSection, SettingsSegment, SettingsToggle } from "../../../../components/settings-row";
 import { useThemePreference } from "../../../../components/app-theme";
 import { THEME_OPTIONS } from "../../../../lib/client/app-theme";
-import { SUPPORT_BADGE_KEY } from "../../../../components/support-chat-visibility";
+import { SUPPORT_BADGE_KEY, SUPPORT_CHATBOT_ON } from "../../../../components/support-chat-visibility";
 import { hydrateFromServer, isSamplePlan, lastHydrationFailed, loadState, type Plan } from "../../../../lib/plan-builder/plan-store";
 import { planDisplayName } from "../../../../lib/plan-builder/business-name";
 import { homepageHref } from "../../../../lib/plan-builder/journey";
@@ -44,10 +44,10 @@ export default function Preferences() {
           control={<SettingsSegment label="화면 테마" items={THEME_OPTIONS.map(([value, label]) => ({ value, label }))} value={themePref} onChange={setThemePref} />} />
       </SettingsCard>
     </SettingsSection>
-    <SettingsSection id="pref-alerts" title="알림" description="상담 단추와 손님 문의 알림이에요.">
+    <SettingsSection id="pref-alerts" title="알림" description={SUPPORT_CHATBOT_ON ? "상담 단추와 손님 문의 알림이에요." : "손님 문의 알림이에요."}>
       <SettingsCard mobile="band">
-        <SettingsRow inline title="상담 단추 새 답변 숫자" descriptionId="pref-badge-desc" description="읽지 않은 답변 수를 띄워요."
-          control={<SettingsToggle checked={badge} onChange={changeBadge} label="상담 단추 새 답변 숫자" describedBy="pref-badge-desc" />} />
+        {SUPPORT_CHATBOT_ON && <SettingsRow inline title="상담 단추 새 답변 숫자" descriptionId="pref-badge-desc" description="읽지 않은 답변 수를 띄워요."
+          control={<SettingsToggle checked={badge} onChange={changeBadge} label="상담 단추 새 답변 숫자" describedBy="pref-badge-desc" />} />}
         {plans === null ? <SettingsRow title="문의 알림 번호" description="사업 목록을 불러오는 중…" />
           : plans.length === 0 ? <SettingsRow title="문의 알림 번호" description={stale ? "사업 목록을 불러오지 못했어요. 새로고침해 다시 확인해 주세요." : "사업을 시작하고 홈페이지를 만들면, 손님 문의를 문자로 받을 번호를 정할 수 있어요."} />
           : plans.map(plan => <SettingsRow key={plan.id} title={plans.length > 1 ? `문의 알림 번호 · ${planDisplayName(plan)}` : "문의 알림 번호"}
