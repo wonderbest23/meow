@@ -274,7 +274,7 @@ async function main() {
   await rule("6) 작업 서버 코드가 가져다 쓰는 파일은 모두 이미지에 들어간다", async () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
     // 폴더 밖에서 한 파일씩 넣는 것 — 넣는 세 곳(stage.sh · Dockerfile · .dockerignore)에 모두 적혀 있어야 하고, 엔진이 실제로 가져다 써야 한다(아래)
-    const singles = ["lib/prefs/autonomy.ts", "lib/rules/human-demands.json", "lib/rules/identity-methods.json"];
+    const singles = ["lib/prefs/autonomy.ts", "lib/rules/human-demands.json", "lib/rules/identity-methods.json", "lib/staff-learn/config.ts", "lib/staff-learn/record.ts", "lib/staff-map/scrub.ts", "lib/staff-map/types.ts", "lib/talk/pii.ts"];
     const staged = (file: string) => file.startsWith("lib/agent/") || file.startsWith("scripts/agent-runner/") || singles.includes(file);
     const seen = new Set<string>(), queue = ["scripts/agent-runner/main.ts", "scripts/agent-runner/probe.ts", "scripts/agent-runner/connect-probe.ts"];
     while (queue.length) {

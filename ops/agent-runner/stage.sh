@@ -6,11 +6,17 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 OUT="${1:?모을 폴더를 주세요}"
 rm -rf "$OUT"
-mkdir -p "$OUT/lib/prefs" "$OUT/lib/rules" "$OUT/scripts" "$OUT/ops"
+mkdir -p "$OUT/lib/prefs" "$OUT/lib/rules" "$OUT/lib/staff-learn" "$OUT/lib/staff-map" "$OUT/lib/talk" "$OUT/scripts" "$OUT/ops"
 cp -R lib/agent "$OUT/lib/agent"
 cp lib/prefs/autonomy.ts "$OUT/lib/prefs/autonomy.ts"
 cp lib/rules/human-demands.json "$OUT/lib/rules/human-demands.json"
 cp lib/rules/identity-methods.json "$OUT/lib/rules/identity-methods.json"
+# 보여 주며 가르치기 기록기(이름만 적기 · 가리기) — 순수 모듈 다섯 개
+cp lib/staff-learn/config.ts "$OUT/lib/staff-learn/config.ts"
+cp lib/staff-learn/record.ts "$OUT/lib/staff-learn/record.ts"
+cp lib/staff-map/scrub.ts "$OUT/lib/staff-map/scrub.ts"
+cp lib/staff-map/types.ts "$OUT/lib/staff-map/types.ts"
+cp lib/talk/pii.ts "$OUT/lib/talk/pii.ts"
 cp -R scripts/agent-runner "$OUT/scripts/agent-runner"
 cp -R ops/agent-runner "$OUT/ops/agent-runner"
 # 혹시 섞여 있더라도 올리지 않는다

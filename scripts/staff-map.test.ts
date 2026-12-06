@@ -245,7 +245,7 @@ const memoryStorage = () => { const map = new Map<string, string>(); return { ge
   await rule("나3) 화면 — 사람 탭은 꺼지면 그대로(입구 자리는 null) · 일 지도 화면은 404 · 운영 설정 · 미리보기 설정에 켜 두지 않았다", () => {
     const page = code(read("app/plan/people/page.tsx")), people = code(read("app/plan/people/People.tsx")), entry = code(read("app/plan/people/StaffMapEntry.tsx"));
     assert.match(page, /staff=\{await staffMapPageOn\(gate\.sees\)\}/, "문이 준 값(운영자 또는 모두에게 열기) + 스위치로만");
-    assert.match(people, /function People\(\{ ideas = false, staff = false, friends = false \}/, "넘겨받지 않으면 꺼짐");
+    assert.match(people, /function People\(\{ ideas = false, staff = false, learn = false, friends = false \}/, "넘겨받지 않으면 꺼짐");
     assert.match(people, /<StaffMapSlot on=\{staff\} \/>/);
     assert.match(entry, /export function StaffMapSlot\(\{ on \}: \{ on: boolean \}\) \{\s*return on \? <StaffMapEntry \/> : null;\s*\}/, "꺼져 있으면 아무것도 그리지 않는다");
     assert.match(people, /<Link href=\{talkAskHref\("staff"\)\} className=\{styles\.emptyButton\}>직원 연결<\/Link>/, "빈 상태 [직원 연결] 은 그대로");
