@@ -50,3 +50,6 @@ export function waitLimits(env: Env = process.env): WaitLimits {
 
 /** 깨어나 손님 없이 시작하는 일의 자율 단계 상한 — 되돌리기 어려운 걸음(결제 · 제출 · 예약 확정 · 보내기)은 승인 카드로 묻는다 */
 export const WAKE_AUTONOMY_CEILING = "ask_irreversible" as const;
+
+/** 기다림 화면 — 기기 알림 · 메일 · 앱 안 알림이 여는 곳(app/plan/talk/waits) */
+export const WAIT_SCREEN_HREF = "/plan/talk/waits";

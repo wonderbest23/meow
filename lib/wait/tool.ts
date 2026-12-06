@@ -29,9 +29,9 @@ export function waitStateLine(waits: readonly Wait[], now: Date): string {
   const items = waits.map((wait) => {
     const until = `${dayOf(wait.deadline)}까지`;
     const blocked = wait.status === "blocked" ? " · 확인이 막혀 천천히 보는 중" : "";
-    if (wait.check.how === "page") return `‘${wait.name}’ 화면 확인 ${wait.checks}/${wait.maxChecks}번 · ${until}${blocked}`;
+    if ("url" in wait.check) return `‘${wait.name}’ ${wait.check.how === "session" ? "로그인 화면" : "화면"} 확인 ${wait.checks}/${wait.maxChecks}번 · ${until}${blocked}`;
     if (wait.check.how === "clock") return `‘${wait.name}’ ${Date.parse(wait.check.at) > now.getTime() ? "정한 시각을 기다리는 중" : "곧 시작"} · ${until}`;
-    return `‘${wait.name}’ 답 ${wait.got.length}/${wait.check.of} · ${until}${blocked}`;
+    return `‘${wait.name}’ 답 ${wait.got.length}/${wait.check.of}${wait.check.how === "mail" ? " · 연결된 메일을 보는 중" : ""} · ${until}${blocked}`;
   });
   return `[기다리는 일] ${items.join(" / ")}`;
 }
@@ -48,13 +48,13 @@ export const WAIT_TOOLS: TalkTool[] = [
     name: "wait_for", status: "ready", activity: STATUS_WORDS.command,
     available: (context) => Boolean(context.wait),
     when: "the founder wants you to keep watching for something that has not happened yet and then tell them or carry on: a seat, ticket, table or slot opening up, a price going below a number, a sold-out item coming back, a window opening at a set time, or answers they are waiting for from other people",
-    description: "Open one WAIT that wakes up later. kind `condition`: watch a public https page; `check` = { url, test, everyMin? }. kind `time`: wake at a set Korean time; `check` = { at: YYYY-MM-DDTHH:MM }. kind `reply`: wait until `need` of `of` places answer; `check` = { need, of, from?: short names }. The founder tells you in chat when an answer comes (then call wait_reply). `until` = last day YYYY-MM-DD (optional; there is a maximum). `resume` = { do: notify } to only tell them, or { do: continue, goal: one sentence of what to do next, startUrl? } to carry on. Waking never pays, books, submits or sends by itself: the next job stops at an approval card for anything irreversible, so write the goal as '... and ask me before confirming'. Ask one short question instead of guessing a page address or a number. Pass `name` (a short Korean noun phrase, 2-30 characters). Opening a wait counts as one job for today's limit.",
+    description: "Open one WAIT that wakes up later. kind `condition`: watch a public https page; `check` = { url, test, everyMin? }. kind `time`: wake at a set Korean time; `check` = { at: YYYY-MM-DDTHH:MM }. kind `reply`: wait until `need` of `of` places answer; `check` = { need, of, from?: short names, mail?: { connection, thread } }. The founder tells you in chat when an answer comes (then call wait_reply). Only if a connected mailbox tool already gave you a connection id and a thread id for this conversation, pass them as `mail` and the server also reads new replies in that thread by itself (who and when only); otherwise leave `mail` out. A page that needs the founder's login is fine for `condition`: the server uses the login they already saved for that site, or asks them to connect it. `until` = last day YYYY-MM-DD (optional; there is a maximum). `resume` = { do: notify } to only tell them, or { do: continue, goal: one sentence of what to do next, startUrl? } to carry on. Waking never pays, books, submits or sends by itself: the next job stops at an approval card for anything irreversible, so write the goal as '... and ask me before confirming'. Ask one short question instead of guessing a page address or a number. Pass `name` (a short Korean noun phrase, 2-30 characters). Opening a wait counts as one job for today's limit.",
     input_schema: {
       type: "object",
       properties: {
         name: { type: "string" },
         kind: { type: "string", enum: ["condition", "time", "reply"] },
-        check: { type: "object", properties: { url: { type: "string" }, test: TEST_SCHEMA, everyMin: { type: "integer" }, at: { type: "string" }, need: { type: "integer" }, of: { type: "integer" }, from: { type: "array", items: { type: "string" } } } },
+        check: { type: "object", properties: { url: { type: "string" }, test: TEST_SCHEMA, everyMin: { type: "integer" }, at: { type: "string" }, need: { type: "integer" }, of: { type: "integer" }, from: { type: "array", items: { type: "string" } }, mail: { type: "object", properties: { connection: { type: "string" }, thread: { type: "string" } }, required: ["connection", "thread"] } } },
         until: { type: "string", description: "Optional last day YYYY-MM-DD (inclusive, Korean date)" },
         resume: { type: "object", properties: { do: { type: "string", enum: ["notify", "continue"] }, goal: { type: "string" }, startUrl: { type: "string" } }, required: ["do"] },
       },
@@ -94,7 +94,7 @@ export const WAIT_TOOLS: TalkTool[] = [
       const counted = await context.wait.reply(nameOf(input), typeof input.from === "string" ? input.from : null);
       if (!counted.ok) return { status: "not_found", error: counted.why === "busy" ? "it is being checked right now — try again" : "no open reply wait with that name — use a name from [기다리는 일]" };
       const wait = counted.wait;
-      const got = wait.got.length, of = wait.check.how === "inbox" ? wait.check.of : 0;
+      const got = wait.got.length, of = "of" in wait.check ? wait.check.of : 0;
       if (counted.outcome !== "met") return { status: "counted", name: wait.name, got, of, note: "Not all answers are in yet. Say how many are in, in one short sentence." };
       if (counted.resume?.do !== "continue") return { status: "woke", name: wait.name, got, of, note: "All the answers are in. Tell the founder." };
       context.turn?.say.push(WAIT_TABLE.resumeLines.present);

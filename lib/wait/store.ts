@@ -27,6 +27,8 @@ export interface WaitStore {
   /** 열린 기다림 가운데 그 이름 */
   byName(ownerHash: string, name: string): Promise<Wait | null>;
   get(id: string): Promise<Wait | null>;
+  /** 손님의 기다림 — 열린 것 먼저(만든 순서), 그다음 끝난 것(최근에 끝난 것부터). 화면 목록(lib/wait/screen.ts) */
+  recent(ownerHash: string, limit: number): Promise<Wait[]>;
   due(now: Date, limit: number): Promise<Wait[]>;
   claim(wait: Wait, now: Date, leaseMs: number): Promise<Wait | null>;
   save(prev: Wait, next: Wait): Promise<Wait | null>;
@@ -77,6 +79,10 @@ export function memoryWaitStore(seed: { random?: () => string } = {}): WaitStore
     async open(ownerHash) { return openOf(ownerHash).map(clone); },
     async byName(ownerHash, name) { const row = openOf(ownerHash).find((item) => item.name === name); return row ? clone(row) : null; },
     async get(waitId) { const row = waits.get(waitId); return row ? clone(row) : null; },
+    async recent(ownerHash, limit) {
+      const ended = [...waits.values()].filter((row) => row.ownerHash === ownerHash && !isOpen(row)).sort((a, b) => (b.endedAt ?? b.updatedAt).localeCompare(a.endedAt ?? a.updatedAt));
+      return [...openOf(ownerHash), ...ended].slice(0, limit).map(clone);
+    },
     async due(now, limit) {
       return [...waits.values()].filter((row) => isDue(row, now)).sort((a, b) => (a.nextCheckAt ?? "").localeCompare(b.nextCheckAt ?? "")).slice(0, limit).map(clone);
     },

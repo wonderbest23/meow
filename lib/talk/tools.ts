@@ -5,6 +5,7 @@ import { agentBoardHref, agentTaskHref } from "../agent/links";
 import { AGENT_RECIPES } from "../agent/recipes";
 import { remoteRecipe } from "../agent/remote/service";
 import { cleanApprovalEmoji } from "../agent/run/approval";
+import { pressPromiseRule } from "../agent/press-promise";
 import { checkUrl } from "../agent/run/net-guard";
 import { STATUS_WORDS, type ToolStatusWord } from "../agent/status-words";
 import { answerFits, type AgentRequest, type RequestAnswer } from "../agent/run/requests";
@@ -345,7 +346,7 @@ export const TALK_TOOLS: TalkTool[] = [
     async run(context) {
       context.turn?.say.push(`말씀만 하시면 웬만한 일은 제가 맡아요. 특히 잘 아는 일: ${AGENT_RECIPES.filter((recipe) => recipe.status === "ready").map((recipe) => recipe.title).join(", ")}.`);
       return {
-        can_do: "Anything a browser can do on public websites (look up, compare, fill in forms - submit, pay, send and delete only with their approval), web research, documents. Not limited to the lists below.",
+        can_do: "Anything a browser can do on public websites (look up, compare, fill in forms - stopping before hard-to-undo buttons as the rules say), web research, documents. Not limited to the lists below.",
         open_now: AGENT_RECIPES.filter((recipe) => recipe.status === "ready").map((recipe) => ({ id: recipe.id, name: recipe.title, what: recipe.summary, founder_does: recipe.customerActions })),
         being_prepared: AGENT_RECIPES.filter((recipe) => recipe.status !== "ready").map((recipe) => ({ id: recipe.id, name: recipe.title })),
       };
@@ -356,7 +357,7 @@ export const TALK_TOOLS: TalkTool[] = [
     // 시작했으면(또는 입력 카드 · 넣을 내용 카드를 냈으면) 차례가 끝난다 — 손님이 일을 맡긴 차례에 덧말 · 설정 질문이 붙지 않는다. 시작하지 못했으면 AI 가 이어서 말한다
     ends: (result) => ["started", "waiting_for_identity_form", "values_shown", "already_running", "result_coming"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
     when: "they ask you to do, check, find or fill in something on a website - anything a browser can do, listed or not",
-    description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), `title` (the name of the job as a short Korean noun phrase - 2 to 20 characters, for example 예약 문의 보내기 or 주문 폼 입력 - never the founder's own sentence or a request like ...해 줘; it heads the approval card), `emoji` (one emoji that fits the job, for example 📝), and, only when you know them, where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task - only a memo that helps the browser agent). Both are optional: by default start from the goal alone. Reading and looking around need no permission. Anything hard to undo (submit, pay, send, delete, agree) is asked with an approval card when the moment comes, and payment and final submission are always pressed by the founder. Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
+    description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), `title` (the name of the job as a short Korean noun phrase - 2 to 20 characters, for example 예약 문의 보내기 or 주문 폼 입력 - never the founder's own sentence or a request like ...해 줘; it heads the approval card), `emoji` (one emoji that fits the job, for example 📝), and, only when you know them, where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task - only a memo that helps the browser agent). Both are optional: by default start from the goal alone. Reading and looking around need no permission. " + pressPromiseRule() + " Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
     input_schema: { type: "object", properties: {
       goal: { type: "string", description: "What to get done, in the founder's words (one or two sentences)." },
       plan: { type: "string", description: "One short Korean sentence for the founder: what you will do, how far, and where you stop." },

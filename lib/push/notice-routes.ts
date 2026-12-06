@@ -17,7 +17,7 @@ import { vapidConfig, webPushEnabled } from "./web-push";
  *   POST /api/push/web-read    { run } — 이 기기에서 그 작업을 열었다: 미뤄 둔 알림을 버리고 다른 기기 알림을 닫는다(참고 앱 read · 1-6)
  *                              { hidden: true } — '내용 숨김'을 켰다: 모든 기기의 떠 있는 알림을 닫는다
  *   POST /api/push/dismiss     { tag } — 손님이 알림을 밀어 지웠다(서비스워커가 보냄): 이 기기 · 이 자리 48시간 안 보냄
- *   POST /api/push/announce    { kind: notice, title, body, link?, audience: me } — 운영자 공지(운영자 본인 브라우저로). 광고 동의 · 앱 공지는 #644(/api/push/promo · /api/push/notice)
+ *   POST /api/push/announce    { kind: notice, title, body, link?, audience: me } — 운영자 공지(운영자 본인 브라우저로). 광고 수신 동의는 내 계정 › 동의 표(계정 기록, /api/account/consents) · 앱 공지는 #644(/api/push/notice)
  */
 const NO_STORE = { "Cache-Control": "private, no-store, max-age=0" };
 const fail = (status: number, code: string, message: string) => NextResponse.json({ error: { code, message } }, { status, headers: NO_STORE });

@@ -127,7 +127,10 @@ async function startMany(identity: AgentIdentity, body: Record<string, unknown>,
     assert.doesNotMatch(fn[2], /\b(input|body|headers?|request|req)\b/, "요청에서 온 값을 보지 않는다");
     assert.equal(service.split("deps.countDailyStart(").length - 1, 4, "세는 곳은 네 군데(연결하기 · 자유 과제 · 작업 설명서 · 기다림 만들기 countAgentDailyStart)");
     assert.equal(service.split("deps.countDailyStart(identity!.userId, startLimit(identity!, deps))").length - 1, 4, "세는 곳은 모두 같은 상한 함수를 쓴다");
-    assert.equal((service.match(/operatorDailyRunLimit\(/g) ?? []).length, 1, "운영자 상한을 읽는 곳은 한 곳");
+    // 운영자 상한을 읽는 곳은 한 곳 — 2026-12-06 부터 계정 한도 표(lib/account-limits.ts, 내 설정도 같은 표를 읽는다 · scripts/account-limits.test.ts)
+    const limits = uncomment(readFileSync(new URL("../lib/account-limits.ts", import.meta.url), "utf8"));
+    assert.equal((service.match(/operatorDailyRunLimit\(/g) ?? []).length + (limits.match(/operatorDailyRunLimit\(/g) ?? []).length, 1, "운영자 상한을 읽는 곳은 한 곳");
+    assert.match(fn[2], /accountLimit\("work-starts", agentAccess\(identity\.email, deps, "limit"\), deps\.env\)/, "상한 숫자는 계정 한도 표에서");
     // 운영 연결 — 장부는 하나, 운영자 판정은 계정 이메일(isEditorPreviewAccount)
     const server = uncomment(readFileSync(new URL("../lib/agent/remote/server.ts", import.meta.url), "utf8"));
     assert.equal((server.match(/const AGENT_\w*DAILY\w*BUCKET\w* = /g) ?? []).length, 1, "하루 장부 이름은 하나");

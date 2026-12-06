@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { APPS_HREF } from "../../../lib/connect/apps";
-import { MY_LABEL } from "../../../lib/talk/entry";
 import { ACCOUNT_CARD, CONTROL_SCREENS, isAction, isControl, isSoon, MY_MENU_GROUPS, type MenuRow } from "../../../lib/prefs/settings-menu";
 import { AiConsentValue } from "../../../components/ai-consent/AiConsentSetting";
 import { t, type Locale } from "../../../lib/i18n";
@@ -14,11 +13,13 @@ import { MenuIcon } from "./MenuIcon";
 import { SoonRow } from "./SoonRow";
 import { AppOnlyRow } from "./AppOnlyRow";
 import styles from "./my.module.css";
+import { MY_FRAME, MyHead } from "./MyHead";
 
 /*
  * 내 설정 화면 — 참고 앱 실측 구조(저장소 밖 명세 10 의 2-7 · 원본 캡처). 순서 · 묶음 · 줄은 lib/prefs/settings-menu.ts 의 표.
  *   회색 바탕 #F7F7F7 + 흰 카드 r20 · 카드 사이 12 · 큰 제목 22
  *   사용량 카드   제목 17 #111 + 오른쪽 'n% 사용' 13 #999 / 안내 13 #B7B7B7 / 막대 8(검정 / #EEE). 쓴 양을 읽지 못하면 %와 막대 없이 한도만(지어내지 않는다)
+ *                 맨 아래 맡긴 일 한도 한 줄(안내와 같은 글 모양) — 대화 한도와 같이 계정 한도 표(lib/account-limits.ts)에서, 운영자면 운영자 한도라고
  *                 참고 앱의 아래 줄(초기화 표 링크)은 우리에게 그 기능이 없어 만들지 않는다
  *   연결 카드     제목 + 개수(#7F7F7F) / 연결한 서비스 이름 + › → 기존 '앱 · 서비스 연결' 화면(연결 추가 · 끊기는 그 화면에서)
  *   묶음          라벨 14 #949494(카드 안쪽 글과 같은 자리) + (안내 카드) + 줄 카드: 줄 53 = 아이콘 + 이름 17 #000 + › #B2B2B2, 줄 사이 구분선은 글 시작점부터
@@ -28,7 +29,6 @@ import styles from "./my.module.css";
  * 규칙 시험: scripts/settings-menu.test.ts · scripts/prefs-autonomy.test.ts · scripts/ui-rules.mjs('내 설정' — 실측 치수를 getComputedStyle 로)
  */
 /** 화면 제목 = 아래 탭 줄 다섯째 칸 · 서랍 줄 이름(lib/talk/entry.ts 한 곳) */
-export const MY_TITLE = MY_LABEL;
 
 export type MyConnection = { id: string; name: string };
 
@@ -58,13 +58,13 @@ function MenuRows({ rows, locale, extra }: { rows: ReadonlyArray<MenuRow>; local
   </div>;
 }
 
-export default function My({ usage, connections, email, operatorRows = [], locale = "ko", localeRow }: { usage: { percent: number | null; headline: string; detail: string }; connections: ReadonlyArray<MyConnection> | null; email: string | null; /** 운영자 + 새 스위치일 때만 개인정보 · 보안 묶음 끝에 붙는 줄(연결 권한 · 공유 · 금고 사용 기록 · 계정 보호) */ operatorRows?: ReadonlyArray<MenuRow>; /** 화면 언어(lib/i18n/server.ts requestLocale) — 스위치가 꺼져 있으면 언제나 ko */ locale?: Locale; /** 언어 줄(운영자 + I18N_ENABLED=1 일 때만) — 앱 사용 묶음 끝 */ localeRow?: ReactNode }) {
+export default function My({ usage, limits, operator = false, connections, email, operatorRows = [], locale = "ko", localeRow, servedAt }: { usage: { percent: number | null; headline: string; detail: string }; /** 이 계정의 하루 한도(lib/account-limits.ts — 막는 곳과 같은 표) */ limits?: { talkTurns: number; workStarts: number }; /** 운영자 계정이면 맡긴 일 줄이 운영자 한도라고 말한다 */ operator?: boolean; connections: ReadonlyArray<MyConnection> | null; email: string | null; /** 운영자 + 새 스위치일 때만 개인정보 · 보안 묶음 끝에 붙는 줄(연결 권한 · 공유 · 금고 사용 기록 · 계정 보호) */ operatorRows?: ReadonlyArray<MenuRow>; /** 화면 언어(lib/i18n/server.ts requestLocale) — 스위치가 꺼져 있으면 언제나 ko */ locale?: Locale; /** 언어 줄(운영자 + I18N_ENABLED=1 일 때만) — 앱 사용 묶음 끝 */ localeRow?: ReactNode; /** 서버가 그린 때 — 미리 받은 화면이 오래됐으면 보인 뒤 새로 받는다(사용량 · 연결 이름) */ servedAt?: number }) {
   const connected = connections?.length ?? null;
   const title = t(locale, "my.title");
-  return <TalkSideScreen title={title} current="my" tone="gray">
+  return <TalkSideScreen title={title} {...MY_FRAME} servedAt={servedAt}>
     <LocaleProvider locale={locale}>
     <div className={styles.screen} data-my-screen="" lang={locale}>
-      <h1 className={styles.bigTitle}>{title}</h1>
+      <MyHead title={title} />
 
       <section className={`${styles.card} ${styles.usage}`} aria-labelledby="my-usage" data-my-section="usage">
         <div className={styles.usageHead}>
@@ -73,6 +73,8 @@ export default function My({ usage, connections, email, operatorRows = [], local
         </div>
         <p className={styles.usageNote} data-my-usage-note="">{usage.percent === null ? t(locale, "my.usage.joined", { headline: usage.headline, detail: usage.detail }) : usage.detail}</p>
         {usage.percent !== null && <div className={styles.meter} role="progressbar" aria-label={t(locale, "my.usage.title")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={usage.percent} data-my-meter=""><i style={{ width: `${usage.percent}%` }} /></div>}
+        {/* 맡긴 일 한도 — 막는 곳(작업 시작 문)과 같은 표에서. 운영자 계정이면 운영자 한도라고(2026-12-06 운영: 운영자도 손님 한도처럼 보였다 — scripts/account-limits.test.ts) */}
+        {limits && <p className={styles.usageWork} data-my-usage-work="">{t(locale, operator ? "my.usage.work.operator" : "my.usage.work", { n: limits.workStarts })}</p>}
       </section>
 
       <Link className={`${styles.card} ${styles.conn}`} href={APPS_HREF} data-my-section="links" data-my-connections="">

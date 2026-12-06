@@ -13,6 +13,7 @@ import styles from "./profile.module.css";
  *   ← 원 · 가운데 로고 원 80 · 이름 · 나눔 단추 3칸(아이콘만: 목록 · 시계 · 공책) · 묶음 제목.
  *   셋째 칸 = 기억: 날짜 묶음(오늘 · 어제 · yyyy. M. d + 개수) · 카드(제목 두 줄까지 + 요약 한 줄) · 최신이 위 · 카드를 누르면 상세.
  *   첫째(한 일) · 둘째(예약한 작업) 칸은 아직 없는 기능이라 우리 '준비 중' 한 줄(내 설정의 준비 중 줄과 같은 말)만 — 기억 칸으로 연다.
+ *   둘째 칸에는 기다림 문이 켜졌을 때만 '기다리는 일' 화면 링크 한 줄(app/plan/talk/waits — 그 칸 자체는 다른 작업이 고치는 중).
  *   다음 쪽은 목록 끝이 보이면 /api/talk/memories?cursor= 로 이어 받는다(30개씩).
  * 넣지 않은 것(실측 대기): 오른쪽 공유 원 · 로고 위 ✎ · 묶음 제목 옆 달력 단추(날짜로 찾기) · 기억이 하나도 없을 때의 빈 화면 모양.
  */
@@ -24,7 +25,7 @@ const TABS: ReadonlyArray<{ id: Tab; label: string; Icon: typeof List }> = [
 ];
 const SOON = "준비 중이에요. 지금은 대화에서 부탁할 수 있어요.";
 
-export function TalkProfile({ initial, now }: { initial: { items: MemoryItem[]; next: string | null } | null; now: number }) {
+export function TalkProfile({ initial, now, waitsHref = null }: { initial: { items: MemoryItem[]; next: string | null } | null; now: number; /** 기다리는 일 화면 — 기다림 문이 켜졌을 때만 */ waitsHref?: string | null }) {
   const [tab, setTab] = useState<Tab>("memory");
   const [items, setItems] = useState<MemoryItem[]>(initial?.items ?? []);
   const [next, setNext] = useState<string | null>(initial?.next ?? null);
@@ -71,6 +72,7 @@ export function TalkProfile({ initial, now }: { initial: { items: MemoryItem[]; 
     </div>
     <section role="tabpanel" aria-label={current.label} data-talk-profile-panel={tab}>
       <h2 className={styles.section} data-talk-profile-section="">{current.label}</h2>
+      {tab === "scheduled" && waitsHref && <div className={styles.cards}><Link href={waitsHref} className={styles.card} data-talk-profile-waits=""><strong className={styles.cardTitle}>기다리는 일</strong><span className={styles.cardSummary}>자리 · 가격 · 답을 지켜보는 일 →</span></Link></div>}
       {tab !== "memory" ? <p className={styles.soon} role="status">{SOON}</p> : <>
         {groups.map((group) => <div key={group.label} data-memory-group="">
           <p className={styles.day} data-memory-day=""><b>{group.label}</b><span data-memory-count="">{group.items.length}</span></p>

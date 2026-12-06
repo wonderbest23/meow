@@ -8,7 +8,7 @@ import theme from "../../../components/workspace-theme.module.css";
 import styles from "./push-ask.module.css";
 
 /*
- * 앱 알림 묻기 전 화면 — 앱(아이폰 · 안드로이드)에서 처음 일을 맡긴 직후 한 번(명세 06 6-1). 웹은 같은 자리에 선택지 카드(TalkPushAsk).
+ * 앱 알림 묻기 전 화면 — 앱(아이폰 · 안드로이드)에서 일이 끝난 뒤 한 번(뜨는 때는 한 표 lib/push/ask-moment.ts — 도는 중 · 키보드가 떠 있으면 안 뜬다). 웹은 같은 자리에 선택지 카드(TalkPushAsk).
  * 구현(앱 코드 틀 대입): 23 문서 C-11 '알림 묻기 전 화면' = 같은 묶음의 평문 권한 묻기 화면 틀 — 아이콘 46(위 99) · 제목 22 medium 자간 −0.24 가운데
  *   최대 320(위 169) · 설명 16 자간 −0.3 textSecondary 폭 278(위 243) · 거절 뒤 '설정 › …' 13 medium #6B6B6B · 바닥 단추 328×62 '허용하기' / '설정 열기' 18 medium.
  *   그림(244×285)은 참고 앱 그림이라 가져오지 않는다.

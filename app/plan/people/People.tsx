@@ -11,8 +11,8 @@ import { FriendsSlot } from "./FriendsSection";
 import { PeopleIdeasSlot } from "./PeopleIdeas";
 import { StaffMapSlot } from "./StaffMapEntry";
 import styles from "./people.module.css";
+import { PEOPLE_FRAME, PeopleHead } from "./PeopleHead";
 
-export const PEOPLE_TITLE = "사람";
 
 /*
  * 사람 탭 — 참고 앱 실측 2-5(값은 lib/talk/measured.json people · people.module.css):
@@ -45,11 +45,9 @@ export default function People({ ideas = false, staff = false, friends = false }
     setFolded((value) => ({ ...value, [group]: false }));
   };
 
-  return <TalkSideScreen title={PEOPLE_TITLE} current="people" tone="gray" side={16} action={{ label: "사람 추가", icon: <UserPlus aria-hidden="true" />, onClick: () => setAdding(true), data: "people-add" }}>
+  return <TalkSideScreen {...PEOPLE_FRAME} action={{ label: "사람 추가", icon: <UserPlus aria-hidden="true" />, onClick: () => setAdding(true), data: "people-add" }}>
     <div className={styles.screen} data-people="">
-      <div className={styles.top}>
-        <h1 className={styles.title} data-page-title="">{PEOPLE_TITLE}</h1>
-      </div>
+      <PeopleHead />
       <label className={styles.search} data-people-search="">
         <Search aria-hidden="true" />
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름, 묶음 검색" aria-label="사람 찾기" enterKeyHint="search" />

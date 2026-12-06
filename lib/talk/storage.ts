@@ -11,6 +11,7 @@ import { cleanRestCard, isRestCard, restHistoryLine } from "./cards-rest";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkResultKind, TalkRow, TalkTaskOutcome } from "./protocol";
 import { cleanAttachName, filesLine, type TalkFileMeta } from "./attach";
 import { cleanReactions } from "./reactions";
+import { cleanTalkFrom } from "./from";
 import { WORK_RUNNING_MARK } from "./work-active";
 import { backupBeforeHiding, deviceHiddenBefore, visibleAt } from "../visibility/hidden-before";
 
@@ -124,7 +125,9 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const files = message.role === "user" ? cleanFiles(message.files) : [], reactions = cleanReactions(message.reactions);
     // 생각하는 중 덩어리 — AI 답에만(lib/talk/thinking.ts)
     const thinking = message.role === "assistant" ? cleanThinking(message.thinking) : null;
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}) }];
+    // 손님 말의 출처(둘러보기 [시작] — lib/talk/from.ts) — 손님 말에만
+    const from = message.role === "user" ? cleanTalkFrom(message.from) : null;
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}), ...(from ? { from } : {}) }];
   }).slice(-TALK_KEEP);
 }
 
@@ -163,6 +166,11 @@ export function forgetAllTalk() {
     for (const key of keys) window.localStorage.removeItem(key);
     return keys.length;
   } catch { return 0; }
+}
+/** 마지막으로 이야기한 사업(대화 화면이 적어 둔 것 — Talk.tsx LAST_KEY 와 같은 열쇠). 다른 화면 결과 알림이 그 대화의 일 카드를 본다 */
+export function lastTalkPlan(): string | null {
+  if (typeof window === "undefined") return null;
+  try { return window.localStorage.getItem(TALK_KEEP_KEYS[0]); } catch { return null; }
 }
 /** 사업이 생겼다 — '새 대화' 자리를 비운다(대화는 그 사업 자리에 적는다) */
 export function clearNewTalk() {

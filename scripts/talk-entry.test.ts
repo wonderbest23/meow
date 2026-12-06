@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { agentRemoteStatus, startAgentRun, type AgentDeps, type AgentIdentity } from "../lib/agent/remote/service";
 import { AI_CONSENT_EXEMPT, aiConsentRoute } from "../lib/consent/ai-routes";
 import { readTalkUsage } from "../lib/prefs/usage-server";
-import { TALK_DEFAULTS, talkCustomerDailyTurnLimit, talkDailyTurnLimit, talkOpenToAll, talkTurnLimitFor } from "../lib/talk/config";
+import { TALK_DEFAULTS, talkCustomerDailyTurnLimit, talkDailyTurnLimit, talkOpenToAll } from "../lib/talk/config";
+import { accountLimit } from "../lib/account-limits";
+// 이 계정의 하루 말 수는 계정 한도 표 한 곳(lib/account-limits.ts) — 예전 talkTurnLimitFor 와 같은 값을 그 표에서 본다
+const talkTurnLimitFor = (operator: boolean, env?: Record<string, string>) => accountLimit("talk-turns", operator, env);
 import { onTalkScreen, readTalkEntry, TALK_ENTRY_CLOSED, TALK_ENTRY_LABEL, TALK_HOME, TALK_HOME_SENT_KEY, TALK_STATUS_PATH, talkEntryOf, talkHomeRedirect } from "../lib/talk/entry";
 import { talkGate, type TalkIdentity } from "../lib/talk/gate";
 import { admitTalkTurn, type TalkAdmissionDeps } from "../lib/talk/service";

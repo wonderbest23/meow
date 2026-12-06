@@ -32,10 +32,11 @@ export function mergeTalk(server: readonly TalkMessage[], allDevice: readonly Ta
   const upload: TalkMessage[] = [];
   const merged: TalkMessage[] = server.map((message) => {
     const mine = device.find((item) => item.id === message.id);
-    // 첨부 이름 · 말풍선 반응은 이 기기에만 있다(서버 기록에 칸이 없다) — 서버 말에 옮겨 붙인다
+    // 첨부 이름 · 말풍선 반응 · 손님 말의 출처(lib/talk/from.ts)는 이 기기에만 있다(서버 기록에 칸이 없다) — 서버 말에 옮겨 붙인다
     const local = { ...(mine?.files?.length ? { files: mine.files } : {}), ...(mine?.reactions?.length ? { reactions: mine.reactions } : {}),
       // 생각하는 중 덩어리 — 서버 줄에 없으면(예전 답 · 아직 만드는 중) 이 기기 것을 남긴다
-      ...(mine?.thinking && !message.thinking ? { thinking: mine.thinking } : {}) };
+      ...(mine?.thinking && !message.thinking ? { thinking: mine.thinking } : {}),
+      ...(mine?.from ? { from: mine.from } : {}) };
     if (mine && deviceAhead(mine, message)) { const better = { ...message, cards: mine.cards }; upload.push(better); return { ...better, ...local }; }
     return { ...message, ...local };
   });

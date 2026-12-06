@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { agentDeps } from "../agent/remote/server";
-import { talkTurnLimitFor } from "../talk/config";
+import { accountLimit } from "../account-limits";
 import { talkIdentity } from "../talk/server";
 import { playStatsEnabled } from "./stats";
 import { seesOperatorFeatures } from "../landing/editor-preview";
@@ -12,6 +12,6 @@ export async function playGate(): Promise<{ ok: true; ownerHash: string; dailyLi
   if (!playStatsEnabled()) return off;
   const who = await talkIdentity();
   if (!who || !seesOperatorFeatures(who)) return off;
-  // 하루 말 수 한도는 진짜 운영자만 운영자 몫(모두에게 열기로 열린 손님은 손님 한도)
-  return { ok: true, ownerHash: who.ownerHash, dailyLimit: talkTurnLimitFor(agentDeps.isOperator(who.email)) };
+  // 하루 말 수 한도는 진짜 운영자만 운영자 몫(모두에게 열기로 열린 손님은 손님 한도) — 계정 한도 표(lib/account-limits.ts)
+  return { ok: true, ownerHash: who.ownerHash, dailyLimit: accountLimit("talk-turns", agentDeps.isOperator(who.email)) };
 }
