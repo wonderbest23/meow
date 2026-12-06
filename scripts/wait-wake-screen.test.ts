@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { ko } from "../lib/i18n/messages/ko";
 import { readFileSync } from "node:fs";
 
 /*
@@ -90,7 +91,9 @@ const strip = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
   assert.match(profile, /tab === "scheduled" && waitsHref/, "예약한 작업 칸에 링크 한 줄");
   const view = strip(read("app/plan/talk/waits/TalkWaits.tsx"));
   assert.match(view, /row\.open &&/, "[그만두기]는 열린 줄만");
-  assert.match(view, /그만두기/);
+  // 단추 글은 번역 표에서 읽는다(lib/i18n/messages/ko.ts) — 화면에 한국어를 직접 적지 않는다
+  assert.match(view, /tr\("waits\.stop"\)/, "[그만두기] 단추 글은 번역 표에서");
+  assert.equal(ko["waits.stop"], "그만두기");
 
   // ⑥ 청소
   const rule = RETENTION_RULES.find((item) => item.table === "talk_waits");

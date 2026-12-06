@@ -179,7 +179,8 @@ async function main() {
     assert.deepEqual([circle.width, circle.height, circle["border-radius"]], [px("talk/latest.circle"), px("talk/latest.circle"), "50%"]);
     assert.match(circle.border, new RegExp(`1px solid ${hex("talk/latest.border")}`));
     assert.deepEqual([icon.width, icon.height], [px("talk/latest.icon"), px("talk/latest.icon")]);
-    assert.match(talk, /\{away && <button type="button" className=\{styles\.latest\}[^>]*onClick=\{latest\}/, "아래에 있지 않을 때만 · 누르면 맨 아래로");
+    // 새 답이 와 있으면 그 자리에 새 답 알약(#740 talk-bubble-delivery) — 둘 다 아래에 있지 않을 때만, 누르면 맨 아래로
+    assert.match(talk, /\{away && \(fresh \? <TalkNewAnswer [^}]*\} onOpen=\{latest\} \/> : <button type="button" className=\{styles\.latest\}[^>]*onClick=\{latest\}/, "아래에 있지 않을 때만 · 누르면 맨 아래로");
     assert.match(talk, /const latest = \(\) => \{[^}]*node\.scrollTo\(\{ top: node\.scrollHeight/, "맨 아래로 내린다");
     assert.match(talk, /setAway\(!stick\.current\)/, "찾기로 옛 말에 내려와 아래에서 멀면 단추가 뜬다");
   });

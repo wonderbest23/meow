@@ -5,6 +5,7 @@ import { ACCOUNT_CONSENT_KINDS, MARKETING_CONSENT_LINE, consentDay, marketingRes
 import rowStyles from "../ai-consent/ai-consent-row.module.css";
 import styles from "./account-consents.module.css";
 import { loadAccountProfile } from "./use-account-profile";
+import { useT } from "../../lib/i18n/client";
 
 /*
  * 내 계정 › 동의 — 동의 종류 × 상태 × 바꾼 때를 한 표로(표: lib/consent/account-consents.ts). 줄 모양은 AI 국외 이전 줄(AiConsentRow)과 같다.
@@ -16,6 +17,7 @@ import { loadAccountProfile } from "./use-account-profile";
 type Busy = "stage-alerts" | "marketing" | null;
 
 export function AccountConsents({ ai }: { ai: ReactElement<{ docHref?: string }> }) {
+  const tr = useT();
   const [rows, setRows] = useState<ConsentRow[] | "failed" | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [notes, setNotes] = useState<Partial<Record<ConsentRow["id"], string>>>({});
@@ -40,7 +42,7 @@ export function AccountConsents({ ai }: { ai: ReactElement<{ docHref?: string }>
     const response = await fetch("/api/account/consents", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "marketing", agreed }) }).catch(() => null);
     const body = await response?.json().catch(() => null) as { consent?: ConsentRow; error?: { message?: string } } | null;
     if (response?.ok && body?.consent) { replace(body.consent); note("marketing", marketingResultLine(body.consent)); }
-    else note("marketing", body?.error?.message ?? "지금은 바꾸지 못했어요. 잠시 후 다시 눌러 주세요.");
+    else note("marketing", body?.error?.message ?? tr("consents.failed"));
     setBusy(null);
   };
   const setStage = async (enabled: boolean) => {
@@ -49,13 +51,13 @@ export function AccountConsents({ ai }: { ai: ReactElement<{ docHref?: string }>
     const body = await response?.json().catch(() => null) as { contact?: { agreedAt: string; enabled: boolean } | null; error?: { message?: string } } | null;
     if (response?.ok && body?.contact) {
       replace({ id: "stage-alerts", agreed: body.contact.enabled, at: body.contact.enabled ? body.contact.agreedAt : new Date().toISOString(), registered: true });
-      note("stage-alerts", body.contact.enabled ? "다시 받아요." : "껐어요. 진행 단계 안내 문자를 보내지 않아요.");
-    } else note("stage-alerts", body?.error?.message ?? "지금은 바꾸지 못했어요. 잠시 후 다시 눌러 주세요.");
+      note("stage-alerts", body.contact.enabled ? tr("consents.stage.on") : tr("consents.stage.off"));
+    } else note("stage-alerts", body?.error?.message ?? tr("consents.failed"));
     setBusy(null);
   };
 
-  if (rows === null) return <p className={styles.status} role="status">동의 상태를 불러오는 중이에요</p>;
-  if (rows === "failed") return <p className={styles.status} role="alert">동의 상태를 불러오지 못했어요. 새로고침해 주세요.</p>;
+  if (rows === null) return <p className={styles.status} role="status">{tr("consents.loading")}</p>;
+  if (rows === "failed") return <p className={styles.status} role="alert">{tr("consents.loadFailed")}</p>;
 
   return <div className={styles.list} data-account-consents="">
     {ACCOUNT_CONSENT_KINDS.map((kind) => {
@@ -63,18 +65,18 @@ export function AccountConsents({ ai }: { ai: ReactElement<{ docHref?: string }>
       const row = rows.find((item) => item.id === kind.id);
       if (!row) return null;
       const day = consentDay(row.at);
-      const state = row.agreed ? `동의함${day ? ` · ${day}` : ""}` : `동의하지 않음${day ? ` · ${day}` : ""}`;
+      const state = row.agreed ? (day ? tr("consents.agreed.on", { day }) : tr("consents.agreed")) : (day ? tr("consents.not.on", { day }) : tr("consents.not"));
       const action = kind.required ? null
-        : kind.id === "stage-alerts" && !row.registered ? <a className={rowStyles.button} href={kind.doc} data-consent-action="register">번호 등록</a>
+        : kind.id === "stage-alerts" && !row.registered ? <a className={rowStyles.button} href={kind.doc} data-consent-action="register">{tr("consents.register")}</a>
         : <button type="button" className={rowStyles.button} disabled={busy === kind.id} data-consent-action={row.agreed ? "withdraw" : "agree"}
-            onClick={() => void (kind.id === "marketing" ? setMarketing(!row.agreed) : setStage(!row.agreed))}>{row.agreed ? "동의 철회" : "동의하기"}</button>;
+            onClick={() => void (kind.id === "marketing" ? setMarketing(!row.agreed) : setStage(!row.agreed))}>{row.agreed ? tr("consents.withdraw") : tr("consents.agree")}</button>;
       return <div key={kind.id} className={rowStyles.row} data-consent-kind={kind.id} data-consent-state={row.agreed ? "agreed" : "not"}>
         <span className={rowStyles.text}>
           <b>{kind.label}</b>
-          <span>{kind.required ? `필수 · ${state}` : state}</span>
+          <span>{kind.required ? tr("consents.required", { state }) : state}</span>
           {kind.id === "marketing" && <span className={rowStyles.note}>{MARKETING_CONSENT_LINE}</span>}
           {notes[kind.id] && <span className={rowStyles.note} role="status">{notes[kind.id]}</span>}
-          {kind.doc && !(kind.id === "stage-alerts" && !row.registered) && <a className={rowStyles.doc} href={kind.doc}>전문 보기</a>}
+          {kind.doc && !(kind.id === "stage-alerts" && !row.registered) && <a className={rowStyles.doc} href={kind.doc}>{tr("consents.doc")}</a>}
         </span>
         {action}
       </div>;
