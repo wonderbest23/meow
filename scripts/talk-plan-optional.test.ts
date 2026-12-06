@@ -281,8 +281,8 @@ async function main() {
 
   await rule("h) 이어 하기 · 저장 — 다시 들어와도 계획서로 이끌지 않고, 새 카드는 기기 기록에 남는다", () => {
     const business = { planId: "p", title: "달빛", revision: 1, known: [], guessed: [], keys: [], hasDirection: false, hasPlan: false, ready: true };
-    const resume = optional.planOptionalResume(business as never)!;
-    assert.ok(resume && !/계획서/.test(`${resume.next} ${resume.say}`), JSON.stringify(resume));
+    // 2026-12-06 저장된 사업은 대화에 붙는 자료일 뿐 — 계획서로도 사업자등록으로도 끌지 않는다(운영 중인 사업에 '다음은 사업자등록'이 뜨던 줄)
+    for (const hasPlan of [false, true]) assert.equal(optional.planOptionalResume({ ...business, hasPlan } as never), null, "사업 단계로 만든 '다음은 ○○' 한 줄은 없다");
     const homepage = cleanTalkCard({ kind: "result", id: "r", planId: "p", what: "homepage", title: "홈페이지", line: "x", href: "/plan/homepage?planId=p" });
     const files = cleanTalkCard({ kind: "result", id: "f", planId: "p", what: "files", title: "보관함", line: "x", href: "/plan/files" });
     const offer = cleanTalkCard({ kind: "confirm-plan", id: "c", planId: "p", title: "사업계획서", line: "x", revision: 1, optional: true });

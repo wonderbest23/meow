@@ -140,9 +140,9 @@ const runCard = read("components/agent-run-card.tsx"), remote = read("components
 
   const business = (over: Partial<TalkBusiness>): TalkBusiness => ({ planId: "p", title: "달빛", revision: 1, known: [], guessed: [], keys: [], hasDirection: false, hasPlan: false, ready: true, ...over });
   assert.equal(talkResume(null), null);
-  // 질문 차례('이어서 정할게요')는 없다 — 사업을 적었으면 다음은 계획서(말하지 않은 칸은 짐작으로 둔다)
-  assert.deepEqual(talkResume(business({ guessed: [{ label: "주요 고객", value: "직장인", guess: true }] })), { done: "사업 내용을 적어 뒀어요", next: "사업계획서 만들기", say: "사업계획서 만들어 줘" });
-  assert.deepEqual(talkResume(business({ hasPlan: true })), { done: "사업계획서까지 만들었어요", next: "사업자등록", say: "사업자등록 해 줘" });
+  // 2026-12-06 사업 단계로 끄는 한 줄은 없다 — 저장된 사업은 대화에 붙는 자료(계획서 → 사업자등록 순서로 끌지 않는다)
+  assert.equal(talkResume(business({ guessed: [{ label: "주요 고객", value: "직장인", guess: true }] })), null);
+  assert.equal(talkResume(business({ hasPlan: true })), null);
   assert.ok(/data-talk-resume/.test(talk) && talk.split("<TalkPill").length - 1 === 1, "다시 들어왔을 때: 한 줄 + 단추 하나");
   assert.ok(!/STARTERS|data-talk-starters/.test(talk) && /\[\.\.\.introMessages\(introAt\), \.\.\.messages\]/.test(talk), "빈 화면 · 예시 칩 대신 첫 대화(인사 · 할 수 있는 일 · 자율 단계 선택지 — 참고 앱 실측 3-12)");
 }

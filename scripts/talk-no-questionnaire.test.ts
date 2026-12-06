@@ -195,8 +195,7 @@ async function main() {
     assert.ok(!/make_plan/.test(general), "범용 표: 사업이 저장돼도 계획서를 바로 권하지 않는다(계획서는 plan 줄 — 옵션)");
     assert.match(ask, /real alternatives/i); assert.match(ask, /never offer amounts of money or number ranges/i);
     const business = { planId: "p", title: "달빛", revision: 1, known: [], guessed: [], keys: [], hasDirection: false, hasPlan: false, ready: true };
-    const resume = talkResume(business as never)!;
-    assert.ok(resume && !/이어서 정할게요|정하기/.test(`${resume.next} ${resume.say}`) && resume.say === "사업계획서 만들어 줘", `다시 들어오면 질문 차례가 아니라 다음 일 — ${JSON.stringify(resume)}`);
+    for (const hasPlan of [false, true]) assert.equal(talkResume({ ...business, hasPlan } as never), null, "다시 들어와도 질문 차례 · 정해진 다음 단계로 끌지 않는다(사업은 대화에 붙는 자료)");
   });
 
   if (failures.length) { console.error(`talk-no-questionnaire: ${failures.length}개 실패`); process.exit(1); }

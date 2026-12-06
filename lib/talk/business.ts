@@ -108,7 +108,8 @@ export function businessState(business: TalkBusiness | null): string {
     `[손님이 말한 것]\n${rows(business.known)}`,
     `[서비스가 먼저 정해 둔 것(짐작)]\n${rows(business.guessed)}`,
     `[save_facts 칸 이름]\n${business.keys.map((item) => `${item.key}=${item.label}`).join(", ")}`,
-    `[진행] 사업 방향 정리: ${business.hasDirection ? "했어요" : "아직"} · 사업계획서: ${business.hasPlan ? "있어요" : "아직"}`,
+    ...(business.hasPlan ? ["[만들어 둔 것] 사업계획서"] : []),
+    "This saved business is background for the conversation, not a checklist: do not steer toward 사업자등록, opening steps or a plan unless they ask. They may already be running it.",
   ].join("\n");
 }
 
