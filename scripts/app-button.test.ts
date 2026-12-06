@@ -94,7 +94,7 @@ for (const stop of ["cta-from", "cta-to", "cta-hover-from", "cta-hover-to"]) {
 const users = [
   "app/account/page.tsx", "app/account/support/SupportCenter.tsx", "app/plan/BusinessEmptyState.tsx", "app/plan/BusinessRailTree.tsx",
   "app/plan/DeletedBusinessGuard.tsx", "app/plan/GenerationProgress.tsx", "app/plan/MarketEvidencePanel.tsx", "app/plan/MissingBusiness.tsx",
-  "app/plan/PlanGate.tsx", "app/plan/PlanList.tsx", "app/plan/PlanLoading.tsx", "app/plan/chat/BriefEditor.tsx", "app/plan/chat/BusinessBrief.tsx",
+  "app/plan/PlanGate.tsx", "app/plan/PlanList.tsx", "app/plan/chat/BriefEditor.tsx", "app/plan/chat/BusinessBrief.tsx",
   "app/plan/chat/BusinessIntake.tsx", "app/plan/chat/intake-ui/IdeaExploration.tsx", "app/plan/chat/intake-ui/IntakePanels.tsx",
   "app/plan/chat/intake-ui/ResourcePanel.tsx", "app/plan/chat/page.tsx", "app/plan/document/DocumentWorkspace.tsx", "app/plan/document/FactEdit.tsx",
   "app/plan/homepage/HomepageScreen.tsx", "app/plan/homepage/PublishedMenu.tsx", "app/plan/inquiries/page.tsx", "app/plan/me/page.tsx",
@@ -111,6 +111,8 @@ for (const path of users) {
   assert.match(source, /import \{ AppButton(?:, [^}]+)? \} from "[./]+(?:components\/)?app-button";/, `${path}: 공통 버튼을 가져오지 않는다`);
   assert.match(source, /<AppButton\s(?:[^<>]|\{[^{}]*\})*?\bvariant=/, `${path}: 공통 버튼을 쓰지 않는다`);
 }
+// 로딩이 늦어질 때 [다시 시도]는 공통 버튼이 아니라 참고 앱 시작 막의 검정 알약 한 벌(components/screen-state 의 ScreenFail — 2026-12-06)
+assert.match(read("app/plan/PlanLoading.tsx"), /<ScreenFail line=/, "로딩 늦어짐은 참고 앱 시작 막 모양(ScreenFail)");
 // 대표 화면 — 감사에서 갈라져 있던 주 버튼 다섯 곳
 assert.match(read("app/account/page.tsx"), /<AppButton variant="primary" loading=\{busy\} onClick=\{confirmLinkSignIn\}>/, "계정 확인 단추");
 assert.match(read("app/plan/BusinessEmptyState.tsx"), /<AppButton variant="primary" href="\/plan\/chat\?new=1">시작하기/, "빈 사업 목록 시작하기");

@@ -252,6 +252,8 @@
   --ui-ask-shadow: 0 12px 40px rgb(0 0 0 / .16);
   --ui-lift: 0 4px 8px rgb(0 0 0 / .04);
   --ui-empty-title: #4d4d4d; /* 빈 상태 제목(12-2-a — 로그인 안내 TalkLoginGate) */
+  --ui-danger-text: #db1a1d; /* 내 계정 '계정 삭제' 글자 줄(2026-12-06 캡처 709 — lib/measured account/plain.dangerColor) */
+  --ui-legal: rgb(0 0 0 / .302); /* 로그인 단추 아래 동의 문장(참고 앱 앱 코드 textTertiary — lib/measured login/consent.color) */
 }
 :global(html[data-app-theme="dark"]) :where(.tokens, .theme) {
   --ui-ink: var(--app-text);
@@ -285,6 +287,8 @@
   --ui-ask-body: var(--app-muted);
   --ui-ask-button: var(--app-raised);
   --ui-danger: #ff453a;
+  --ui-danger-text: #ff453a;
+  --ui-legal: var(--app-faint);
   --ui-ask-scrim: var(--app-scrim);
 }
 :global(html[data-app-theme="dark"]) .theme :is(input, textarea, select) { color-scheme: dark; }

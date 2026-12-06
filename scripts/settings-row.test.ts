@@ -20,12 +20,13 @@ for (const name of ["SettingsHeader", "SettingsHelpLink", "SettingsSection", "Se
 }
 assert.match(component, /<input type="checkbox" role="switch"/, "토글은 실제 체크박스(role=switch)");
 assert.match(component, /<details className=\{styles\.disclosure\}/, "펼치는 행은 실제 <details>");
+// /plan/me 는 2026-12-06 참고 앱 '내 계정' 실측 틀(하위 화면 SubScreen + 흰 카드 줄 MeRows)로 옮겼다 — 규칙은 scripts/ref-look-me-login-loading.test.ts. 탈퇴 · 로그아웃 줄(AccountActions)은 보안 화면이 이 부품으로 계속 쓴다
 const users = [
-  "app/plan/me/page.tsx", "app/plan/me/AccountActions.tsx", "app/account/support/SupportCenter.tsx", "app/plan/info/page.tsx",
+  "app/plan/me/AccountActions.tsx", "app/account/support/SupportCenter.tsx", "app/plan/info/page.tsx",
   "app/plan/settings/SettingsIndex.tsx", "app/plan/settings/preferences/Preferences.tsx", "app/plan/settings/security/Security.tsx", "app/plan/settings/devices/Devices.tsx",
 ];
 for (const path of users) assert.match(read(path), /from "(?:\.\.\/)+components\/settings-row";/, `${path}: 설정 행 카드 공용 부품을 쓰지 않는다`);
-for (const path of ["app/plan/me/page.tsx", "app/account/support/SupportCenter.tsx", "app/plan/settings/preferences/Preferences.tsx"]) {
+for (const path of ["app/account/support/SupportCenter.tsx", "app/plan/settings/preferences/Preferences.tsx"]) {
   assert.match(read(path), /<SettingsRow\b/, `${path}: 행을 공용 SettingsRow 로 그리지 않는다`);
   assert.match(read(path), /<SettingsCard\b/, `${path}: 카드를 공용 SettingsCard 로 그리지 않는다`);
 }

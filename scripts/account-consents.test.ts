@@ -144,7 +144,8 @@ async function main() {
     assert.equal(AD_UNSUBSCRIBE_PATH, "/plan/me?to=consents");
     assert.equal(pushPath(AD_UNSUBSCRIBE_PATH), AD_UNSUBSCRIBE_PATH, "알림 주소 거르기에서 수신거부 길이 바뀌어요");
     assert.match(AD_UNSUBSCRIBE_LINE, /내 계정 › 동의/);
-    assert.match(read("app/plan/me/page.tsx"), /<SettingsSection id="me-consents" title="동의">/);
+    // 2026-12-06 내 계정이 참고 앱 내 계정 틀(MeGroup 묶음 + 흰 카드)로 옮겨 묶음 부품 이름만 바뀌었다 — 자리(id me-consents)와 이름은 그대로
+    assert.match(read("app/plan/me/page.tsx"), /<MeGroup id="me-consents" title="동의">/);
     // ?to=consents 로 들어오면 표가 그 칸으로 내려 준다
     assert.match(read("components/account-consents/AccountConsents.tsx"), /new URLSearchParams\(window\.location\.search\)\.get\("to"\) === "consents"\) document\.getElementById\("me-consents"\)\?\.scrollIntoView\(/, "수신거부 길로 들어와도 동의 칸으로 내려가지 않아요");
   });

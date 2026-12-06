@@ -150,7 +150,8 @@ assert.ok(reduced, "움직임 줄이기 설정을 따르지 않는다");
  * 움직임 줄이기 — 도는 표시는 천천히(2.4s). 전역(globals.css *) · 화면 틀(.page * { animation:none !important })이 모든 움직임을 끄므로
  * !important + 한 단계 높인 선택자로 이겨야 한다(예전 animation-duration:2.4s 만으로는 져서 멈춘 그림이 됐다 — 움직임 조사 2026-11-17)
  */
-assert.match(reduced[1], /\.spin\.spin, \.ring\.ring \{ animation:loadingSpin 2\.4s linear infinite !important; \}/, "움직임 줄이기 — 도는 표시는 천천히, 전역·틀 규칙보다 앞서게");
+// 2026-12-06 화면 로딩의 원(.ring)은 점 셋 궤도(components/screen-state Orbit — 움직임 줄이기면 멈춤)으로 바뀌었다. 작은 회전(.spin)만 천천히 돈다
+assert.match(reduced[1], /\.spin\.spin \{ animation:loadingSpin 2\.4s linear infinite !important; \}/, "움직임 줄이기 — 도는 표시는 천천히, 전역·틀 규칙보다 앞서게");
 assert.match(reduced[1], /\.dots i \{ animation:none; \}/, "움직임 줄이기 — 튀는 점은 그대로 멈춘다");
 // 틀 규칙이 .spin.spin(클래스 둘)보다 높아지면 위 예외가 다시 진다 — 움직임을 통째로 끄는 !important 규칙은 '클래스 하나 + *' 꼴만
 for (const path of modules) {

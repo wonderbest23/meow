@@ -8,6 +8,7 @@ import StudioLoading from "./studio/loading";
 import BusinessAppChrome from "./BusinessAppChrome";
 import AppFrame from "./AppFrame";
 import frame from "./chat/page.module.css";
+import { MeLoading } from "./me/MeHead";
 
 const noop = () => () => {};
 /* 설정 쪽 화면 — 진짜 화면과 같은 머리(✕/‹ · 제목)를 먼저 그린다. 예전엔 머리 없는 빈 화면에 로딩만 보였다가 머리가 나타났다(2026-11-08 전수조사). 제목·뒤로 주소는 각 page/layout 과 같게 */
@@ -16,7 +17,6 @@ const SETTINGS: Record<string, [string, "close" | "back" | undefined, string]> =
   "/plan/settings/preferences": ["환경설정", "back", "/plan/settings"],
   "/plan/settings/security": ["보안", "back", "/plan/settings"],
   "/plan/settings/devices": ["기기 및 앱", "back", "/plan/settings"],
-  "/plan/me": ["내 계정", "back", "/plan/settings"],
   "/plan/info": ["약관·정책", "back", "/plan"],
   /* 결제 — 뒤로 주소는 상품마다 다르지만 로딩 동안은 내 사업으로 */
   "/plan/pay": ["결제", undefined, "/plan"],
@@ -38,6 +38,8 @@ export default function Loading() {
   /* 작업실은 왼쪽 메뉴 없이 머리줄만 — 들어가는 동안 예전 화면 틀이 잠깐 보이지 않게 */
   if (pathname === "/plan/studio" || pathname === "/plan/studio/") return <StudioLoading />;
   const path = pathname.replace(/\/$/, "");
+  /* 내 계정 — 진짜 화면과 같은 하위 화면 틀(← 원 + 가운데 제목, 회색 바탕). 예전 사업용 틀(AppFrame)은 쓰지 않는다 */
+  if (path === "/plan/me") return <MeLoading />;
   const titles: Record<string, string> = { "/plan": "내 사업", "/plan/workspace": care ? "유지보수" : "내 사업", "/plan/document": "사업계획서", "/plan/homepage": "홈페이지", "/plan/inquiries": "손님 문의" };
   /* 첫 화면(/plan)은 진짜 화면과 같은 머리(계정 알약·아바타, PC 는 머리 없음)로 — 예전엔 '← 내 사업' 머리줄이 잠깐 보였다가 바뀌어 머리가 두 번 그려졌다(2026-11-02 전수조사) */
   if (titles[path]) return <main className={frame.page} data-plan-view={path === "/plan" ? "plans" : undefined}><BusinessAppChrome title={titles[path]} active={path === "/plan/inquiries" ? "inquiries" : path === "/plan" ? "new" : "plans"} backHref={path === "/plan" ? "/" : "/plan"} home={path === "/plan"}><PlanLoading fill variant="compact" note="화면을 불러오고 있어요" /></BusinessAppChrome></main>;

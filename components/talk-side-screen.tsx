@@ -54,9 +54,12 @@ export function TalkLoginGate({ line, next, label = "로그인하기" }: { line:
   </div>;
 }
 
+/** 로그인 전 안내 한 줄 — 옆 화면 · 내 계정(/plan/me) · 예전 화면의 '로그인이 필요해요'(PlanGate)가 같은 말 */
+export const SIDE_LOGIN_LINE = "로그인하면 볼 수 있어요";
+
 /** 로그인 전 — 한 줄 + 단추 하나 */
 export function TalkSideLogin({ title, next }: { title: string; next: string }) {
   return <TalkFrame title={title} state="login">
-    <TalkLoginGate line="로그인하면 볼 수 있어요" next={next} />
+    <TalkLoginGate line={SIDE_LOGIN_LINE} next={next} />
   </TalkFrame>;
 }
