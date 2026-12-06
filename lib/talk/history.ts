@@ -6,6 +6,7 @@ import { cleanTalkCard, TALK_KEEP } from "./storage";
 import { talkAnswerId } from "./history-sync";
 import { talkStreamText } from "./stream-events";
 import { visibleAt } from "../visibility/hidden-before";
+import { cleanSearchQuery, searchSnippet, TALK_SEARCH } from "./search";
 
 /*
  * 자율 채팅 대화 기록 — 서버 저장(표 talk_threads · talk_messages, 마이그레이션 20261205130000_talk_history.sql).
@@ -32,7 +33,7 @@ export { talkAnswerId };
 export type TalkHistoryRole = "user" | "assistant";
 export type TalkHistoryKind = "said" | "answer" | "report" | "server";
 export type TalkHistoryStatus = "sending" | "received" | "cut" | "done";
-export type TalkHistoryMeta = { replyTo?: TalkReply; report?: { runId: string }; /** 앞 차례 보기 칩을 눌러 보낸 말(lib/talk/seq.ts) */ context?: { kind: "choice"; index: number }; /** AI 답의 생각하는 중 덩어리(lib/talk/thinking.ts) — 있는 meta 칸에 넣는다(표는 그대로) */ thinking?: TalkThinking };
+export type TalkHistoryMeta = { replyTo?: TalkReply; report?: { runId: string }; /** 앞 차례 보기 칩을 눌러 보낸 말(lib/talk/seq.ts) */ context?: { kind: "choice"; index: number }; /** AI 답의 생각하는 중 덩어리(lib/talk/thinking.ts) — 있는 meta 칸에 넣는다(표는 그대로) */ thinking?: TalkThinking; /** 줄 세웠던 부탁을 앞 일이 끝난 뒤 다시 보낸 숨은 차례 — 처음 보낸 말 번호(lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued) */ again?: { of: string } };
 export type TalkHistoryRow = { seq: number; clientMsgId: string; role: TalkHistoryRole; kind: TalkHistoryKind; status: TalkHistoryStatus; text: string; cards: TalkCard[] | null; choices: string[] | null; meta: TalkHistoryMeta | null; at: string };
 export type TalkHistoryPut = Omit<TalkHistoryRow, "seq">;
 export type TalkHistoryChange = Partial<Pick<TalkHistoryRow, "status" | "text" | "cards" | "choices" | "meta">>;
@@ -65,7 +66,15 @@ export interface TalkHistoryStore {
   page(ownerHash: string, planKey: string, query: TalkPageQuery): Promise<TalkPage>;
   /** 되감기 — 그 대화에 만드는 중인 답(staleMs 안)이 있으면 rewind_in_progress, 대상이 그 대화에 없으면 conflict. 되감으면 logEpoch +1 · rewindFloorSeq = 대상 번호 */
   rewindTo(ownerHash: string, planKey: string, clientMsgId: string, staleAfter: Date): Promise<TalkRewind>;
+  /* ── 찾기 · 다른 화면 결과 알림(lib/talk/search.ts · lib/talk/away-notice.ts) ── */
+  /** 글에 찾는 말(text — 큰 · 작은 글자 가리지 않음)이 든 말 — 숨은 결과 차례(report) · 만드는 중 답(sending) · since 전 말은 빼고, 새것 먼저 limit 개 + 그 말의 대화(planKey) */
+  search(ownerHash: string, query: TalkSearchQuery): Promise<TalkHistoryHit[]>;
+  /** 서버가 적은 오늘창업 말(kind server · 말 번호가 prefix 로 시작) 중 after 뒤 · since 뒤 것 — 오래된 것 먼저 limit 개 + planKey */
+  posted(ownerHash: string, query: TalkPostedQuery): Promise<TalkHistoryHit[]>;
 }
+export type TalkHistoryHit = TalkHistoryRow & { planKey: string };
+export type TalkSearchQuery = { text: string; limit: number; since?: Date | null };
+export type TalkPostedQuery = { after: Date; prefix: string; limit: number; since?: Date | null };
 export type TalkPage = { rows: TalkHistoryRow[]; readSeq: number; lastSeq: number; headSeq: number; hasMore: boolean; logEpoch: number; rewindFloorSeq: number };
 export type TalkRewind = { ok: true; removed: number } | { ok: false; code: "rewind_in_progress" | "conflict" };
 
@@ -90,7 +99,8 @@ function safeMeta(meta: TalkHistoryMeta | null | undefined): TalkHistoryMeta | n
   const context = meta?.context?.kind === "choice" && Number.isInteger(meta.context.index) && meta.context.index >= 0 && meta.context.index < 6 ? { kind: "choice" as const, index: meta.context.index } : null;
   // 생각하는 중 덩어리 — 줄 글은 다시 거르고(주소 · 비밀 값 · 오류 원문 없음) DB 칸(2048바이트)에 들게 줄인다
   const thinking = meta?.thinking ? cleanThinking(meta.thinking, THINKING_LIMITS.metaBytes) : null;
-  return replyTo || report || context || thinking ? { ...(replyTo ? { replyTo } : {}), ...(report ? { report } : {}), ...(context ? { context } : {}), ...(thinking ? { thinking } : {}) } : null;
+  const again = meta?.again && /^[A-Za-z0-9_-]{1,80}$/.test(meta.again.of) ? { of: meta.again.of } : null;
+  return replyTo || report || context || thinking || again ? { ...(replyTo ? { replyTo } : {}), ...(report ? { report } : {}), ...(context ? { context } : {}), ...(thinking ? { thinking } : {}), ...(again ? { again } : {}) } : null;
 }
 const CLIENT_ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** 서버에 적기 전에 반드시 거친다 — 가리기 · 길이 · 모양. 모양이 틀린 말은 null(적지 않는다) */
@@ -115,6 +125,7 @@ export function rowToMessage(row: TalkHistoryRow, now = Date.now(), withSeq = ta
     ...(row.cards?.length ? { cards: row.cards } : {}), ...(row.choices?.length ? { choices: row.choices } : {}),
     ...(row.role === "assistant" && cut ? (empty ? { failed: true } : { cut: true }) : {}),
     ...(row.kind === "report" && row.meta?.report ? { report: row.meta.report } : {}),
+    ...(row.role === "user" && row.meta?.again ? { again: row.meta.again } : {}),
     ...(row.meta?.replyTo ? { replyTo: row.meta.replyTo } : {}),
     // 생각하는 중 덩어리 — 다시 열어도 남는다(AI 답에만)
     ...(thinking ? { thinking } : {}),
@@ -127,7 +138,7 @@ export function messageToRow(message: TalkMessage): TalkHistoryPut | null {
   if (message.sendError || !CLIENT_ID.test(message.id)) return null;
   const kind: TalkHistoryKind = message.role === "user" ? (message.report ? "report" : "said") : message.id.endsWith("-a") ? "answer" : "server";
   const status: TalkHistoryStatus = message.role === "user" ? "received" : message.failed || message.cut ? "cut" : "done";
-  return { clientMsgId: message.id, role: message.role, kind, status, text: message.text, cards: message.cards ?? null, choices: message.choices ?? null, meta: { ...(message.replyTo ? { replyTo: message.replyTo } : {}), ...(message.report ? { report: message.report } : {}), ...(message.role === "assistant" && message.thinking ? { thinking: message.thinking } : {}) }, at: new Date(Number.isFinite(message.at) ? message.at : Date.now()).toISOString() };
+  return { clientMsgId: message.id, role: message.role, kind, status, text: message.text, cards: message.cards ?? null, choices: message.choices ?? null, meta: { ...(message.replyTo ? { replyTo: message.replyTo } : {}), ...(message.report ? { report: message.report } : {}), ...(message.role === "assistant" && message.thinking ? { thinking: message.thinking } : {}), ...(message.role === "user" && message.again ? { again: message.again } : {}) }, at: new Date(Number.isFinite(message.at) ? message.at : Date.now()).toISOString() };
 }
 
 /* ───────── 메모리 저장소(시험 · 개발) ───────── */
@@ -235,6 +246,16 @@ export class MemoryTalkHistoryStore implements TalkHistoryStore {
     thread.logEpoch = (thread.logEpoch ?? 1) + 1; thread.rewindFloorSeq = target.seq;
     return { ok: true, removed };
   }
+  private hit = (row: TalkHistoryRow & { ownerHash: string; threadId: number }): TalkHistoryHit => ({ ...this.plain(row), planKey: this.threads.find((item) => item.id === row.threadId)?.planKey ?? NEW_THREAD });
+  async search(ownerHash: string, query: TalkSearchQuery) {
+    const text = query.text.toLowerCase();
+    return this.rows.filter((row) => row.ownerHash === ownerHash && row.kind !== "report" && row.status !== "sending" && row.text.toLowerCase().includes(text) && visibleAt(row.at, query.since ?? null))
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.seq - a.seq).slice(0, query.limit).map(this.hit);
+  }
+  async posted(ownerHash: string, query: TalkPostedQuery) {
+    return this.rows.filter((row) => row.ownerHash === ownerHash && row.role === "assistant" && row.kind === "server" && row.clientMsgId.startsWith(query.prefix) && Date.parse(row.at) > query.after.getTime() && visibleAt(row.at, query.since ?? null))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.seq - b.seq).slice(0, query.limit).map(this.hit);
+  }
   /** 시험용 — 적힌 줄 그대로(가리기 확인) */
   dump() { return this.rows.map((row) => structuredClone(row)); }
 }
@@ -259,7 +280,7 @@ export class TalkHistory {
     this.now = options.now ?? Date.now; this.random = options.random ?? Math.random; this.log = options.log ?? ((line) => console.warn(line)); this.down = options.down ?? { until: 0 };
     this.hideBefore = options.hideBefore ?? null;
   }
-  private shown = (rows: TalkHistoryRow[]) => (this.hideBefore ? rows.filter((row) => visibleAt(row.at, this.hideBefore)) : rows);
+  private shown = <T extends TalkHistoryRow>(rows: T[]): T[] => (this.hideBefore ? rows.filter((row) => visibleAt(row.at, this.hideBefore)) : rows);
   /** 응답에 싣는 기준(켜져 있을 때만 — 화면이 기기 저장본을 같은 기준으로 거른다) */
   private cutField() { return this.hideBefore ? { hiddenBefore: this.hideBefore.toISOString() } : {}; }
   private async safe<T>(what: string, work: () => Promise<T>): Promise<T | null> {
@@ -354,10 +375,25 @@ export class TalkHistory {
   rewindChecked(ownerHash: string, planId: string | null, clientMsgId: string) {
     return this.safe("rewind", () => this.store.rewindTo(ownerHash, planKeyOf(planId), clientMsgId, new Date(this.now() - TALK_HISTORY_LIMITS.staleSendingMs)));
   }
+  /* ── 찾기 · 다른 화면 결과 알림 — 읽기 관문(shown)을 똑같이 지난다: 기준 시각 전 말은 찾기에도 알림에도 나가지 않는다 ── */
+  /** 대화 찾기(lib/talk/search.ts) — 이 계정의 말 중 찾는 말이 화면 글에 든 것, 새것 먼저. 숨은 결과 차례 · 만드는 중 답은 없다. 못 읽으면 null */
+  search(ownerHash: string, text: string, limit: number = TALK_SEARCH.limit) {
+    return this.safe("search", async () => {
+      const query = cleanSearchQuery(text);
+      if (!query) return [];
+      // 저장소는 글 그대로 맞춰 본다 — 화면 글(굵게 표시를 지운 글)에서 다시 맞춰 보고 남는 것만(그래서 넉넉히 받는다)
+      const rows = this.shown(await this.store.search(ownerHash, { text: query, limit: limit * 2, since: this.hideBefore }));
+      return rows.filter((row) => row.kind !== "report" && row.status !== "sending" && searchSnippet(row.text, query)).slice(0, limit);
+    });
+  }
+  /** 서버가 적은 결과(예약한 일 — 말 번호 prefix) 중 after 뒤 것 — 다른 화면 결과 알림(GET /api/talk/notices). 오래된 것 먼저. 못 읽으면 null */
+  posted(ownerHash: string, after: Date, prefix: string, limit: number) {
+    return this.safe("posted", async () => this.shown(await this.store.posted(ownerHash, { after, prefix, limit, since: this.hideBefore })).filter((row) => row.role === "assistant" && row.kind === "server" && row.clientMsgId.startsWith(prefix)));
+  }
 }
 
 /* ───────── /api/talk 의 한 차례를 적는다 ───────── */
-export type TalkTurnInput = { planId?: string; clientMsgId?: string; message: string; replyTo?: TalkReply; report?: { runId: string }; context?: { kind: "choice"; index: number } };
+export type TalkTurnInput = { planId?: string; clientMsgId?: string; message: string; replyTo?: TalkReply; report?: { runId: string }; context?: { kind: "choice"; index: number }; again?: { of: string } };
 /**
  * 차례 하나 — 시작하면 손님 말(받음) + AI 답(보내는 중)을 적고, 흘려보낸 글 · 카드 · 보기 칩을 모았다가 끝에 완료 · 끊김으로 바꾼다.
  * 서버 기록이 꺼져 있거나 말 번호가 없으면 null(아무것도 적지 않는다). 시작 기록은 AI 를 기다리게 하지 않는다(finish 가 기다린다).
@@ -373,7 +409,7 @@ export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string,
   let said: { row: TalkHistoryRow; created: boolean } | null = null;
   const begin = () => (begun ??= (async () => {
     const at = new Date(now()).toISOString();
-    said = await history.record(ownerHash, startPlan, { clientMsgId, role: "user", kind: turn.report ? "report" : "said", status: "received", text: saidText, cards: null, choices: null, meta: { ...(turn.replyTo ? { replyTo: turn.replyTo } : {}), ...(turn.report ? { report: turn.report } : {}), ...(turn.context ? { context: turn.context } : {}) }, at });
+    said = await history.record(ownerHash, startPlan, { clientMsgId, role: "user", kind: turn.report ? "report" : "said", status: "received", text: saidText, cards: null, choices: null, meta: { ...(turn.replyTo ? { replyTo: turn.replyTo } : {}), ...(turn.report ? { report: turn.report } : {}), ...(turn.context ? { context: turn.context } : {}), ...(turn.again ? { again: turn.again } : {}) }, at });
     const answer = await history.record(ownerHash, startPlan, { clientMsgId: answerId, role: "assistant", kind: "answer", status: "sending", text: "", cards: null, choices: null, meta: null, at: new Date(now() + 1).toISOString() });
     // 같은 말을 다시 보냈다(앞 답이 끊겼거나 닿지 못했다) — 앞 답 줄을 다시 '보내는 중'으로
     if (answer && !answer.created) await history.change(ownerHash, answerId, "assistant", { status: "sending", text: "", cards: null, choices: null, meta: null });

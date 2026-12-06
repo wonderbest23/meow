@@ -47,9 +47,15 @@ async function main() {
     assert.match(done.state, /only (these|this)/i, "자료에 없는 것을 더하지 말라고 적는다");
     assert.match(done.state, /set-up question/i, "그 차례에 사업 설정 질문을 열지 않는다");
     assert.match(done.say, /맑고 낮 최고 5도/, "AI 가 말하지 않아도 나갈 덧말에 결과가 들어 있다");
+    // 끝내지 못한 일의 덧말 = 실패 답 꼴(까닭 한 문장 + 두 길 물음 — 참고 앱 실측 2026-12-06 상황 4). 두뇌의 까닭 한 줄은 그 까닭을 쓰고, AI 에게 맡긴다(fixed 아님)
+    const { failShape } = await import("../lib/agent/run/fail-kinds");
     const failed = workReport({ status: "failed", result: null, ended: "사이트가 열리지 않았어요", goal: "x" })!;
-    assert.match(failed.say, /하지 못했어요/); assert.match(failed.say, /사이트가 열리지 않았어요/);
-    assert.ok(workReport({ status: "stopped", result: null, ended: null, goal: "x" })!.say.length > 0, "멈춘 일도 한 줄");
+    const failedShape = failShape(failed.say);
+    assert.ok(failedShape?.ways, `실패 덧말은 까닭 + 두 길 물음: ${failed.say}`);
+    assert.equal(failedShape.reason, "사이트가 열리지 않았어요.", "까닭은 작업 서버가 준 까닭 그대로");
+    assert.ok(!failed.fixed, "까닭만 있는 두뇌 글은 AI 가 꼴을 채운다");
+    const stopped = workReport({ status: "stopped", result: null, ended: null, goal: "x" })!;
+    assert.match(stopped.say, /^끝까지 하지 못했어요\. .+, 아니면 .+\?$/, "까닭이 없으면 '끝까지 하지 못했어요.' + 두 길 물음");
     assert.equal(workReport({ status: "running", result: null, ended: null, goal: "x" }), null, "돌고 있는 일은 결과 차례를 만들지 않는다");
     assert.equal(workReport({ status: "needs_human", result: null, ended: null, goal: "x" }), null);
     // 작업 서버의 글에 지시가 섞여도 그대로 '자료' 칸 안에만 — 줄바꿈으로 칸을 벗어나지 않는다
@@ -182,7 +188,8 @@ async function main() {
     assert.deepEqual(aiBubbles(""), []);
     assert.equal(aiBubbles("오늘은 맑아요.(미리보기 가짜 AI)").at(-1), "오늘은 맑아요.(미리보기 가짜 AI)", "끝난 답의 마지막 글자가 잘리지 않는다(괄호로 끝나도)");
     assert.equal(aiBubbles("알려 드릴게요 [가린 번호] 는 받지 않아요").join(""), "알려 드릴게요 [가린 번호] 는 받지 않아요", "다 쓴 답은 꼬리표 숨김을 거치지 않는다");
-    assert.match(read("app/plan/talk/Talk.tsx"), /talkBubbles\(streaming === message\.id \? holdPartial\(message\.text\) : message\.text, streaming === message\.id \? undefined : message\.parts, \{ keepBold: true \}\)\.map/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
+    // 흘러나오는 중에는 다 쓴 말풍선만(settledBubbles — 같은 빈 줄 규칙 · 말풍선 단위로 한꺼번에, talk-bubble-delivery 1) · 확정 뒤에는 parts
+    assert.match(read("app/plan/talk/Talk.tsx"), /\(streaming === message\.id && !message\.parts \? settledBubbles\(message\.text, \{ keepBold: true \}\) : talkBubbles\(message\.text, message\.parts, \{ keepBold: true \}\)\)\.map/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
   });
 
   // 바꾼 까닭(2026-12-06 사장님 결정): 이름 아래 상태 한 줄 자리를 없앴다 — 진행 글은 대화 안 덩어리(app/plan/talk/TalkThinking.tsx)
@@ -204,7 +211,9 @@ async function main() {
     assert.equal(whenLine(new Date(2026, 11, 3, 9, 5).getTime(), null, now), "어제 오전 9:05");
     assert.equal(whenLine(new Date(2026, 10, 30, 9, 5).getTime(), null, now), "2026. 11. 30");
     const talk = read("app/plan/talk/Talk.tsx");
-    assert.match(talk, /holdPartial\(message\.text\)/, "흘러나오는 중인 답에만 반쪽 꼬리표를 숨긴다");
+    // 반쪽 꼬리표 숨김은 흘러나오는 중 그리는 함수(settledBubbles) 안으로 옮겼다 — 화면은 그 함수를 부르고, 그 함수가 holdPartial 을 먼저 부른다
+    assert.match(talk, /streaming === message\.id && !message\.parts \? settledBubbles\(message\.text/, "흘러나오는 중인 답에만 반쪽 꼬리표를 숨긴다(화면)");
+    assert.match(read("lib/talk/stream-events.ts"), /export function settledBubbles\([\s\S]*?\): string\[\] \{\s*const held = holdPartial\(text\)/, "흘러나오는 중인 답에만 반쪽 꼬리표를 숨긴다(settledBubbles 가 holdPartial 먼저)");
     const sent = talk.indexOf("setSeen(said.id)"), ok = talk.indexOf("if (!res.ok || !res.body)");
     assert.ok(sent > ok && ok > 0, "'읽음'은 서버가 받은 뒤(응답이 온 뒤)에만");
     assert.match(talk, /message\.id === seen \? "읽음"/, "'읽음'은 서버가 받은 말에만"); assert.match(talk, /data-talk-receipt/); assert.match(talk, /data-talk-when/);

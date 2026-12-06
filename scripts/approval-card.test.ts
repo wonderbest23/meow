@@ -100,7 +100,7 @@ async function main() {
     const brain: Brain = { wantsScreenshot: false, async next() { return { kind: "click", ...web.spot("제출하기") } as AgentAction; } };
     const state = await new AgentRun({ id: "run-card", task: { goal: "예약 신청서를 내 줘", start: SHOP }, vault: FULL_VAULT, brain, driver: web, stepDelayMs: 0, sleep: async () => {} }).start();
     assert.equal(state.request?.kind, "approve", `승인 카드가 열린다 — ${state.request?.kind ?? state.status}`);
-    assert.deepEqual(state.request?.options?.map((item) => item.label), ["제출", "취소"], "단추 글 [제출, 취소]");
+    assert.deepEqual(state.request?.options?.map((item) => item.label), ["제출", "취소"], "단추 글 [제출, 취소] — 최종 제출은 손님이 누르는 단추라 표의 동사(엔진이 누르는 단추만 사이트 이름 그대로 · 2026-12-06 실측)");
     assert.equal(state.request?.verb, "제출");
     assert.equal(state.request?.site, "shop.example/form", "사이트 주소 한 줄 — 물음표 · # 뒤(손님 정보가 섞일 수 있다)는 버린다");
     assert.deepEqual(state.request?.pairs, [{ name: "예약자", value: "테스트 손님" }, { name: "인원", value: "2명" }], "이름–값은 채워진 보통 칸만");
@@ -125,10 +125,15 @@ async function main() {
     // 답한 단추 색(역할 × 고름 네 칸)은 실측 표에서 읽어 견준다 — scripts/rule-answered-card-cells.test.ts
     // app/globals.css 의 'button:disabled { opacity: .46 !important }' 를 이겨야 한다 — !important 없이는 #7A7A7A 가 #BCBCBC 로 보인다(미리보기에서 겪음)
     assert.match(block(cardCss, ".card .buttons button:disabled"), /opacity:\s*1 !important/, "못 누르는 단추도 흐리게 하지 않는다");
-    assert.equal(approvalSaid("제출", "decline"), "제출하지 말고 취소해 주세요.", "실측 글 그대로");
-    assert.equal(approvalSaid("보내기", "decline"), "보내지 말고 취소해 주세요.");
+    // 되돌리기 어려운 단추 카드의 거절 = 브라우저를 닫는다(2026-12-06 실측 상황 2-다) · 단계 카드 · 전화는 그 걸음만 취소(2026-12-04 명세 09)
+    assert.equal(approvalSaid("제출", "decline"), "제출하지 말고 브라우저를 닫아 주세요.");
+    assert.equal(approvalSaid("보내기", "decline"), "보내지 말고 브라우저를 닫아 주세요.");
+    assert.equal(approvalSaid("카트에 넣기", "decline"), "카트에 넣지 말고 브라우저를 닫아 주세요.", "사이트 단추 이름에서 말 모양");
+    assert.equal(approvalSaid("채우기", "decline"), "채우지 말고 취소해 주세요.", "단계 카드는 브라우저를 닫지 않는다");
     assert.equal(approvalSaid("제출", "approve"), "제출해 주세요.");
-    assert.deepEqual(approvalStatusPair("제출"), { name: "상태", value: "제출 전 대기 중 (아직 제출하지 않았어요)" }, "상태 줄 — 실측 글 그대로");
+    assert.equal(approvalSaid("카트에 넣기", "approve"), "[카트에 넣기] 눌러 주세요.");
+    assert.deepEqual(approvalStatusPair("제출"), { name: "상태", value: "제출 전 대기 중 (아직 제출하지 않았어요)" }, "표의 동사 — 상태 줄 실측 글 그대로(명세 09)");
+    assert.deepEqual(approvalStatusPair("카트에 넣기"), { name: "상태", value: "[카트에 넣기] 누르기 직전에서 멈춰 두었어요" }, "사이트 단추 카드 — 어느 단추 직전에서 멈췄는지(2026-12-06 실측 상황 2-나)");
     // 대화 화면: 받아진 답 → 답한 승인 카드 + 손님 말풍선. 이 말은 줄을 세우지 않는다(AI 를 부르지 않는다)
     const start = talk.indexOf("const approved = useCallback("), end = talk.indexOf("}, [update]);", start);
     assert.ok(start > 0 && end > start, "대화 화면에 승인 답을 받는 곳이 있다");
@@ -177,6 +182,9 @@ async function main() {
     assert.deepEqual(request?.pairs, [{ name: "예약자", value: "테스트 손님" }], "오늘창업 서버를 지날 때 다시 거른다");
     assert.equal(request?.site, undefined, "주소 줄에 물음표 뒤가 붙어 오면 버린다");
     assert.equal(cleanRequest({ id: "req-2", kind: "approve", status: "pending", reason: "submit", message: "m", since: 1, verb: "rm -rf" })?.verb, undefined, "표에 없는 동사는 버린다");
+    // 사이트 단추 이름은 짧고 글자뿐인 단추 모양만 — 영문만이면 행동 낱말이 있어야 하고, 길거나 · 숫자가 많거나 · 비밀번호 모양 · 꺾쇠 글은 버린다
+    for (const bad of ["rm -rf", "x".repeat(13), "1234-5678 결제", "<script>", "abc123!@#xyz", "결제\n하기 아주 길게 이어진 단추 이름"]) assert.equal(cleanRequest({ id: "req-4", kind: "approve", status: "pending", reason: "submit", message: "m", since: 1, verb: bad })?.verb, undefined, `버린다: ${bad}`);
+    for (const good of ["카트에 넣기", "바로구매", "Add to cart", "신청하기"]) assert.equal(cleanRequest({ id: "req-5", kind: "approve", status: "pending", reason: "submit", message: "m", since: 1, verb: good })?.verb, good, `싣는다: ${good}`);
     assert.equal(cleanRequest({ id: "req-3", kind: "login", status: "pending", reason: "login", message: "m", since: 1, pairs: [{ name: "예약자", value: "a" }] })?.pairs, undefined, "승인 카드가 아니면 싣지 않는다");
     assert.match(cardCode, /cleanApprovalPairs\(view\.pairs\)/, "화면 부품도 그리기 전에 거른다(작업 서버가 손님 기기로 바로 보내는 상태에도)");
     const book = new RequestBook(() => 1);

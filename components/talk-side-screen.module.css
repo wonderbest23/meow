@@ -7,6 +7,14 @@
 .column { box-sizing: border-box; display: grid; align-content: start; gap: 16px; width: 100%; min-width: 0; padding: var(--talk-top) 20px 28px; color: var(--app-text); font-size: 1rem; line-height: 1.5625; word-break: keep-all; }
 .column > * { min-width: 0; }
 
+/* 탭 화면 큰 제목(TalkSideTitle) — 진짜 화면과 들어가는 동안(각 화면의 '<이름>Head.tsx')이 같이 쓴다. 값은 각 화면 실측 그대로(옮기기 전 화면마다의 .bigTitle · .title · .top).
+   화면마다의 CSS 가 아니라 이 틀의 CSS 에 두는 까닭: 들어가는 동안 모양이 화면마다의 CSS(explore.module.css 등)를 기다리면 그 모양마저 못 그려
+   위 단계의 빈 화면(탭 줄도 없음)이 떴다(2026-12-06 미리보기에서 잼). 규칙 시험: scripts/tab-switch-skeleton.test.ts · scripts/ui-rules.d/tab-switch-skeleton.mjs */
+.titleInk { margin: 0; color: var(--ui-ink); font-size: 22px; font-weight: 700; line-height: 1.2; }
+.titlePage { margin: 0; color: var(--ui-ink); font-size: 22px; font-weight: 700; line-height: 28px; }
+.titleSpaced { margin-bottom: 20px; }
+.titleRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+
 /* 로그인 안내(대화 · 옆 화면 같은 부품 TalkLoginGate) — 참고 앱 빈 상태 실측(10 §12-2-a): 제목 17 #4D4D4D · 검정 알약 45 × 158 · 흰 글 17
    색은 토큰(--ui-empty-title #4D4D4D · --ui-ink #000 · --ui-on-ink #FFF, 어두운 화면은 토큰이 잇는다). 실측 대기: 제목 → 단추 간격(지금 18 — 참고 앱은 사이에 설명 줄이 있다) · 제목 · 단추 글 굵기(지금 400 · 600) · 어두운 화면 */
 .gate { margin: auto; max-width: 420px; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }

@@ -46,23 +46,21 @@
     "owner-identity-consent-card",
     "owner-secrets-ciphertext-only",
     "owner-simple-auth-server-requests",
-    "retry-ai-failure-retry",
     "retry-limit-keeps-input",
     "retry-reconnect-catch-up",
     "retry-request-signal-refetch",
     "retry-rewind-in-progress",
     "retry-same-message-once",
     "retry-send-fail-keeps-bubble",
-    "retry-seq-gap-epoch",
     "retry-seq-per-room",
     "retry-server-finishes-on-disconnect",
     "retry-voice-1-2-4",
-    "status-bubbles-split",
     "status-call-speaker-keys",
     "status-call-summary-card",
     "status-clear-after-silence",
     "status-error-text-shape",
     "status-handoff-three-docs",
+    "status-next-suggestion",
     "status-notice-read-clears-others",
     "status-unknown-state-clears"
   ],
@@ -95,7 +93,6 @@
     "memory-schedule-stop-on-grant-expiry",
     "retry-call-connect-1-2-4",
     "status-first-reply-shape",
-    "status-next-suggestion",
     "status-two-bubble-progress"
   ]
 }

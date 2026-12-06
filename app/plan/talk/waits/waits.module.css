@@ -1,0 +1,17 @@
+/*
+ * 기다리는 일 — 프로필 틀(profile.module.css 의 page · back · cards · card · section · soon)을 그대로 쓰고, 이 화면에만 있는 것만 여기에.
+ *   제목  ← 원(44)과 같은 줄, 원 오른쪽 12 · 19 굵게(프로필 이름과 같은 크기)
+ *   줄    카드 안 글 두 줄(14 #969696 — 프로필 요약과 같은 색 · 크기), 길면 줄바꿈(자르지 않는다 — 막힌 까닭을 다 읽게)
+ *   단추  [그만두기] 카드 오른쪽 · 높이 36 · 흰 바탕 테두리(눌러 끝내는 단추라 눈에 띄지 않게)
+ */
+.title { box-sizing: border-box; min-height: 44px; margin: 0; padding-left: 56px; color: #000000; font-size: 19px; font-weight: 700; line-height: 44px; }
+.title + section { margin-top: 16px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.line { display: block; margin: 6px 0 0; color: #969696; font-size: 14px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
+.stop { flex: 0 0 auto; box-sizing: border-box; min-height: 36px; padding: 0 14px; border: 1px solid #e1e1e1; border-radius: 18px; background: #ffffff; color: #000000; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.stop:disabled { color: #969696; cursor: default; }
+.stop:focus-visible { outline: 2px solid var(--app-focus-ring, #2563eb); outline-offset: 2px; }
+
+:global(html[data-app-theme="dark"]) .title { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stop { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }

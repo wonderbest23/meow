@@ -267,9 +267,11 @@ async function main() {
     const { AI_CONSENT_EXEMPT } = await import("../lib/consent/ai-routes");
     assert.ok(AI_CONSENT_EXEMPT.some((item) => item.path === "/api/push/devices"));
   });
-  await rule("g) 권한을 묻는 때 — 처음 일을 맡긴 직후(서버 작업이 시작된 일 카드 아래) · 손님이 누른 뒤에만 · 앱 안 · 미지원 · 이미 물었으면 안 묻는다", () => {
+  // 묻는 때는 2026-12-06 운영 실제 AI 시험 C 로 바뀌었다 — 맡긴 직후(도는 일 옆)에 떠 키보드 · 진행 화면을 덮었다. 이제 일이 끝난 뒤 한 번(표 lib/push/ask-moment.ts, scripts/push-ask-moment.test.ts)
+  await rule("g) 권한을 묻는 때 — 일이 끝난 뒤(표가 '보임'일 때 끝난 일 카드 아래) · 손님이 누른 뒤에만 · 앱 안 · 미지원 · 이미 물었으면 안 묻는다", () => {
     const cards = read("app/plan/talk/TalkCards.tsx");
-    assert.match(cards, /\{live && card\.runId && !card\.outcome \? <><TalkPushAsk \/><TalkNoticeSync runId=\{card\.runId\} \/><\/> : null\}/);
+    assert.match(cards, /\{live && card\.runId && !card\.outcome \? <TalkNoticeSync runId=\{card\.runId\} \/> : null\}/, "도는 일 카드 아래는 알림 지킴이만");
+    assert.match(cards, /\{live && pushAsk && card\.outcome \? <TalkPushAsk \/> : null\}/, "질문은 끝난 일 카드 아래, 표가 보임이라고 한 뒤");
     const ask = read("app/plan/talk/TalkPushAsk.tsx");
     assert.match(ask, /끝나거나 확인이 필요할 때 알려 드릴까요\?/);
     assert.match(ask, /<AgentChoiceCard /, "실측 선택지 카드 모양");

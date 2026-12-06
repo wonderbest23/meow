@@ -20,6 +20,8 @@ export type ConsentItem = {
   href?: string;
   /** 줄 아래 작은 설명 */
   note?: ReactNode;
+  /** 줄 아래 펼치는 내용(단추 · 링크가 있는 요약) — 체크 줄(label) 밖에 둔다. 안에 두면 누를 때 체크가 같이 바뀐다 */
+  detail?: ReactNode;
 };
 
 /** "개인정보 수집·이용 동의" → ["개인정보 수집·이용 ", "동의"] — 마지막 낱말을 따로 떼어 (필수)와 묶는다 */
@@ -57,6 +59,7 @@ export function ConsentList({ items, values, onChange, allLabel = "약관 전체
         </label>
         {/* 웹은 새 창, 앱 안은 화면 위에 문서를 띄운다 — 앱에서 새 창은 앱 밖으로 나가 동의하던 화면을 잃었다 */}
         {item.href ? <DocLink className={styles.view} href={item.href} title={item.label} aria-label={`${item.label} 내용 보기`}><ChevronRight /></DocLink> : null}
+        {item.detail ?? null}
       </li>)}
     </ul>
   </div>;

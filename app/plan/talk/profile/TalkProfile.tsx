@@ -18,6 +18,7 @@ import tabs from "./tabs.module.css";
  *   ← 원 · 가운데 로고 원 80 · 이름 · 나눔 단추 3칸(아이콘만: 목록 · 시계 · 공책) · 묶음 제목.
  *   셋째 칸 = 함께한 기록: 날짜 묶음(오늘 · 어제 · yyyy. M. d + 개수) · 카드(제목 두 줄까지 + 요약 한 줄) · 최신이 위 · 카드를 누르면 상세(→ ✎ 고치기 · 지우기).
  *   첫째(한 일) · 둘째(예약한 작업) 칸은 ProfileTabs.tsx. 들어오면 첫 칸(한 일)이 골라져 있다(캡처 12-2-a) — 주소 ?tab= 이면 그 칸.
+ *   둘째 칸에는 기다림 문이 켜졌을 때만 '기다리는 일' 화면 링크 한 줄(app/plan/talk/waits).
  *   칸이 이 계정에게 열리지 않았으면(기억 · 예약 — lib/talk/profile-server.ts) 그 칸은 우리 '준비 중' 한 줄.
  *   다음 쪽은 목록 끝이 보이면 /api/talk/memories?cursor= 로 이어 받는다(30개씩).
  * 오른쪽 공유 원 44 — 구현(실측 자리) · 누르면 오늘창업 주소 공유(휴대폰 공유 시트 · 없으면 복사, 구현(앱 코드: share_invite_link 역할)).
@@ -39,7 +40,7 @@ const TABS: ReadonlyArray<{ id: Tab; Icon: typeof List }> = [
 ];
 type MemoriesBody = { items?: MemoryItem[]; next_cursor?: string | null; day_counts?: Record<string, number> } | null;
 
-export function TalkProfile({ tab: first, on, initial, schedules, done = [], now }: { tab: Tab; on: { memory: boolean; schedule: boolean }; initial: { items: MemoryItem[]; next: string | null } | null; schedules: ProfileSchedule[] | null; done?: ProfileDoneItem[]; now: number }) {
+export function TalkProfile({ tab: first, on, initial, schedules, done = [], now, waitsHref = null }: { tab: Tab; on: { memory: boolean; schedule: boolean }; initial: { items: MemoryItem[]; next: string | null } | null; schedules: ProfileSchedule[] | null; done?: ProfileDoneItem[]; now: number; /** 기다리는 일 화면 — 기다림 문이 켜졌을 때만 */ waitsHref?: string | null }) {
   const tr = useT();
   const locale = useLocale();
   const [tab, setTab] = useState<Tab>(first);
@@ -150,6 +151,7 @@ export function TalkProfile({ tab: first, on, initial, schedules, done = [], now
       {tab === "memory" && on.memory && <button type="button" className={tabs.tool} aria-label={calendarOpen || day ? tr("profile.calendar.close") : tr("profile.calendar")} aria-expanded={calendarOpen} onClick={() => (calendarOpen || day ? close() : void openCalendar())} data-talk-profile-tool="calendar">
         {calendarOpen || day ? <span className={tabs.toolClose} data-talk-profile-tool-close=""><X size={16} strokeWidth={2.5} aria-hidden="true" /></span> : <CalendarDays size={24} strokeWidth={2} aria-hidden="true" />}
       </button>}
+      {tab === "scheduled" && waitsHref && <div className={styles.cards}><Link href={waitsHref} className={styles.card} data-talk-profile-waits=""><strong className={styles.cardTitle}>기다리는 일</strong><span className={styles.cardSummary}>자리 · 가격 · 답을 지켜보는 일 →</span></Link></div>}
       {tab === "done" ? <ProfileDone items={done} now={now} />
         : tab === "scheduled" ? (on.schedule ? <ProfileSchedules key={(schedules ?? []).map((item) => `${item.id}:${item.on}`).join(",")} initial={schedules} now={now} /> : <p className={styles.soon} role="status">{tr("profile.soon")}</p>)
         : !on.memory ? <p className={styles.soon} role="status">{tr("profile.soon")}</p>

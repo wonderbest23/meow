@@ -1,0 +1,4 @@
+{
+  "_": "말풍선 자르기 값 — 사본. 값은 lib/measured/registry.json 에서 고치고 node scripts/measured/sync.mjs --write",
+  "maxChars": 400
+}

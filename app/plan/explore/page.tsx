@@ -4,7 +4,8 @@ import { TalkSideLogin } from "../../../components/talk-side-screen";
 import { AGENT_RECIPES } from "../../../lib/agent/recipes";
 import { EXPLORE_TASKS } from "../../../lib/explore/tasks";
 import { talkPageGate } from "../../../lib/talk/server";
-import Explore, { EXPLORE_TITLE } from "./Explore";
+import Explore from "./Explore";
+import { EXPLORE_TITLE } from "./ExploreHead";
 import ReferenceExplore from "./ReferenceExplore";
 import { exploreReferenceBoard } from "../../../lib/explore/reference-config";
 

@@ -28,7 +28,7 @@ export const WITHDRAWN_LINE = "손님이 조건을 바꿔서 이 일은 거두�
 export const CHANGE_WORK_STATE = "If the founder's latest message changes a condition of that same request (a different place, item, date, number or site - keep everything else they asked), call change_work with the whole request rewritten with the new condition: not start_work, not stop_work, and never say the earlier work stopped. A separate extra request is not a change.";
 
 /** 다시 시작한 결과 · 그 밖에 차례를 끝내는 결과(start_work 와 같은 뜻) */
-const ENDS = new Set(["restarted", "waiting_for_identity_form", "already_running", "result_coming"]);
+const ENDS = new Set(["restarted", "waiting_for_identity_form", "already_running", "result_coming", "queued"]);
 
 /**
  * 결과 차례가 거둔 일의 것인가 — 같은 손님의 다른 일이 지금 돌고 있으면 앞 일의 결과는 말하지 않는다(한 번에 한 가지라 다른 일이 돈다는 것은 조건을 바꿔 다시 시작했다는 뜻).

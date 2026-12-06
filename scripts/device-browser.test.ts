@@ -8,6 +8,7 @@ import { PAGE_AGENT_SOURCE } from "../lib/agent/device/page-agent";
 import { AGENT_KEY_HEADER, signLiveToken } from "../lib/agent/remote/token";
 import { startAgentRun, type AgentDeps, type AgentIdentity } from "../lib/agent/remote/service";
 import { memoryLedger } from "../lib/agent/run/cost-meter";
+import { failLine } from "../lib/agent/run/fail-kinds";
 import { SECRET_WORDS } from "../lib/agent/run/guard";
 import { READ_SCRIPT } from "../lib/agent/run/read-script";
 import { HUMAN_TOOK_MESSAGE } from "../lib/agent/run/runner";
@@ -380,7 +381,7 @@ async function main() {
     assert.equal((await h.state(runId)).status, "running");
     await h.advance(2_000);
     const failed = await h.settle(runId, (run) => run.status === "failed");
-    assert.equal(failed.ended, "브라우저를 열지 못했어요"); assert.equal(h.chromeOpened, 0);
+    assert.equal(failed.ended, failLine("browser_open")); assert.equal(h.chromeOpened, 0);
     // 드라이버: 끊긴 동안의 읽기는 다시 보내고, 화면을 바꾸는 걸음은 다시 보내지 않는다
     const sent: DeviceCommand[] = [];
     const driver = new DeviceBrowserDriver({ schedule: () => () => {} });

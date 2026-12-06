@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { agentRemoteStatus, startAgentRun, type AgentDeps, type AgentIdentity } from "../lib/agent/remote/service";
 import { AI_CONSENT_EXEMPT, aiConsentRoute } from "../lib/consent/ai-routes";
 import { readTalkUsage } from "../lib/prefs/usage-server";
-import { TALK_DEFAULTS, talkCustomerDailyTurnLimit, talkDailyTurnLimit, talkOpenToAll, talkTurnLimitFor } from "../lib/talk/config";
+import { TALK_DEFAULTS, talkCustomerDailyTurnLimit, talkDailyTurnLimit, talkOpenToAll } from "../lib/talk/config";
+import { accountLimit } from "../lib/account-limits";
+// 이 계정의 하루 말 수는 계정 한도 표 한 곳(lib/account-limits.ts) — 예전 talkTurnLimitFor 와 같은 값을 그 표에서 본다
+const talkTurnLimitFor = (operator: boolean, env?: Record<string, string>) => accountLimit("talk-turns", operator, env);
 import { onTalkScreen, readTalkEntry, TALK_ENTRY_CLOSED, TALK_ENTRY_LABEL, TALK_HOME, TALK_HOME_SENT_KEY, TALK_STATUS_PATH, talkEntryOf, talkHomeRedirect } from "../lib/talk/entry";
 import { talkGate, type TalkIdentity } from "../lib/talk/gate";
 import { admitTalkTurn, type TalkAdmissionDeps } from "../lib/talk/service";
@@ -13,8 +16,9 @@ import { admitTalkTurn, type TalkAdmissionDeps } from "../lib/talk/service";
  * 1) 손님에게 열기 스위치(TALK_OPEN_TO_ALL): 꺼짐(기본)이면 손님 403 · 켜짐이면 대화는 통과(operator: false). 대화 자체가 꺼져 있으면 누구나 404
  * 2) 하루 말 수: 손님은 TALK_CUSTOMER_DAILY_TURNS(기본 30) · 운영자는 TALK_DAILY_TURN_LIMIT(기본 200, 운영 150) 그대로. 내 설정의 한도도 같은 값
  * 3) 켜도 서버 브라우저 대행(start_work · /api/agent/*)과 서류 준비는 운영자만 — 대행의 문(lib/agent/remote/service.ts)은 스위치를 모른다
- * 4) 상태 길(GET /api/talk/status): { open, home } 두 값뿐 · 언제나 200 · 이메일 없음 · AI 없음. home(첫 화면을 대화로)은 운영자만
- * 5) 첫 화면: 운영자가 이 탭에서 /plan 을 처음 열면 /plan/talk · 손님 · 로그인 전 · 모르는 동안 · /plan?view=all · 두 번째부터는 그대로
+ * 4) 상태 길(GET /api/talk/status): { open, home } 두 값뿐 · 언제나 200 · 이메일 없음 · AI 없음. home(첫 화면을 대화로)은 대화를 쓸 수 있는 계정 모두(2026-12-06 범용 대화 앱)
+ * 5) 첫 화면: 대화를 쓸 수 있는 계정(운영자 · 손님에게 열면 손님)이 이 탭에서 /plan 을 처음 열면 /plan/talk · 못 쓰는 손님 · 로그인 전 · 모르는 동안 · /plan?view=all · 두 번째부터는 그대로
+ *    (앱 안 · 로그인 전 첫 화면은 scripts/app-first-screen.test.ts)
  * 6) 메뉴: 왼쪽 메뉴 · 서랍(RailMenu) 첫 줄 · 접은 왼쪽 줄 첫 칸 · 휴대폰 프로필 시트 첫 줄에 '대화' — 기존 줄과 같은 모양(같은 클래스), open 이 아니면 그리지 않는다
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -126,7 +130,7 @@ const ON = { TALK_ENABLED: "1" }, OPEN = { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: 
   {
     assert.deepEqual(talkEntryOf(talkGate(OPERATOR, { env: ON, isOperator })), { open: true, home: true }, "운영자: 메뉴 '대화' + 첫 화면 대화");
     assert.deepEqual(talkEntryOf(talkGate(CUSTOMER, { env: ON, isOperator })), { open: false, home: false }, "손님(스위치 꺼짐): 아무것도 안 보인다");
-    assert.deepEqual(talkEntryOf(talkGate(CUSTOMER, { env: OPEN, isOperator })), { open: true, home: false }, "손님(스위치 켜짐): 메뉴 '대화'만 — 첫 화면은 그대로");
+    assert.deepEqual(talkEntryOf(talkGate(CUSTOMER, { env: OPEN, isOperator })), { open: true, home: true }, "손님(스위치 켜짐): 메뉴 '대화' + 첫 화면 대화(2026-12-06 범용 대화 앱)");
     assert.deepEqual(talkEntryOf(talkGate(null, { env: ON, isOperator })), TALK_ENTRY_CLOSED, "로그인 전: 닫힘");
     assert.deepEqual(talkEntryOf(talkGate(OPERATOR, { env: {}, isOperator })), TALK_ENTRY_CLOSED, "대화가 꺼져 있으면 운영자에게도 닫힘(빈 화면으로 보내지 않는다)");
     assert.deepEqual(readTalkEntry({ open: true, home: true, email: "op@example.com", why: "ok" }), { open: true, home: true }, "모르는 칸은 버린다");
@@ -151,7 +155,7 @@ const ON = { TALK_ENABLED: "1" }, OPEN = { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: 
 
   // ── 5) 첫 화면 ──
   {
-    const op = { open: true, home: true }, customerOpen = { open: true, home: false };
+    const op = { open: true, home: true }, customerOpen = talkEntryOf(talkGate(CUSTOMER, { env: OPEN, isOperator }));
     assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan", search: "", sent: false }), TALK_HOME, "운영자 /plan → /plan/talk");
     assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan/", search: "", sent: false }), TALK_HOME);
     assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan", search: "?", sent: false }), TALK_HOME);
@@ -159,11 +163,12 @@ const ON = { TALK_ENABLED: "1" }, OPEN = { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: 
     assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan", search: "?view=all", sent: false }), null, "내 사업(/plan?view=all)은 그대로");
     for (const path of ["/plan/talk", "/plan/document", "/plan/explore", "/", "/plan/studio"]) assert.equal(talkHomeRedirect({ entry: op, pathname: path, search: "", sent: false }), null, `${path} 는 보내지 않는다`);
     assert.equal(talkHomeRedirect({ entry: TALK_ENTRY_CLOSED, pathname: "/plan", search: "", sent: false }), null, "손님 /plan 은 그대로");
-    assert.equal(talkHomeRedirect({ entry: customerOpen, pathname: "/plan", search: "", sent: false }), null, "손님에게 열어도 손님 첫 화면은 그대로");
+    assert.equal(talkHomeRedirect({ entry: customerOpen, pathname: "/plan", search: "", sent: false }), TALK_HOME, "손님에게 열면(TALK_OPEN_TO_ALL=1) 손님도 /plan → /plan/talk");
+    assert.equal(talkHomeRedirect({ entry: customerOpen, pathname: "/plan", search: "", sent: true }), null, "손님도 한 번 보낸 뒤에는 그대로(고리 막기)");
     assert.equal(talkHomeRedirect({ entry: null, pathname: "/plan", search: "", sent: false }), null, "모르는 동안은 보내지 않는다");
-    const page = uncomment(read("app/plan/page.tsx"));
-    assert.match(page, /return <><TalkHome \/><PlanList \/><\/>;/, "첫 화면(PlanList)은 그대로 그리고, 보내는 조각은 아무것도 그리지 않는다");
-    assert.match(page, /function TalkHome\(\)[\s\S]*return null;\s*\}/, "보내는 조각은 그리는 것이 없다");
+    const page = uncomment(read("app/plan/PlanHome.tsx"));
+    assert.match(page, /return <><TalkHome inApp=\{inApp\} talkOn=\{talkOn\} \/><PlanList \/><\/>;/, "첫 화면(PlanList)은 그대로 그리고, 보내는 조각은 아무것도 그리지 않는다");
+    assert.match(page, /function TalkHome\([^)]*\)[\s\S]*return null;\s*\}/, "보내는 조각은 그리는 것이 없다");
     assert.ok(page.indexOf(`sessionStorage.setItem(TALK_HOME_SENT_KEY, "1")`) > 0 && page.indexOf(`sessionStorage.setItem(TALK_HOME_SENT_KEY, "1")`) < page.indexOf("router.replace(target)"), "보내기 전에 '보냈다'를 적는다(고리 막기) · 뒤로 가기에 /plan 이 남지 않게 replace");
     assert.match(page, /let sent = true;/, "저장소를 못 읽으면 보내지 않는다(고리가 생기지 않게)");
     assert.equal(TALK_HOME_SENT_KEY, "oneulstart:talk-home-sent");

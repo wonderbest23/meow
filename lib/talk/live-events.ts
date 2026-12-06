@@ -6,7 +6,8 @@ import type { TalkMessage } from "./protocol";
  *
  *   GET  /api/talk/events?rooms=키,키(5개까지)&after=번호,번호  → text/event-stream
  *        stream {stream_id, expires_in}                        처음 한 번 — 이 줄기의 번호와 남은 초
- *        room   {room_id, kind:"advanced", last_seq, element?}  새 말. 새 말이 하나이고 다 됐으면 그 말(v:1)을 실어 보내고, 아니면 번호만(화면이 빠진 것을 받는다)
+ *        room   {room_id, kind:"advanced", last_seq, prev_seq, element?}  새 말. prev_seq = 이 사건 앞의 마지막 번호. 새 말이 하나이고 다 됐으면 그 말(v:1)을 실어 보내고,
+ *                                                                 아니면 번호만 — 화면은 앞 번호가 이어지면 붙이고 비면 빈 곳만 받는다(lib/talk/live-apply.ts)
  *        room   {room_id, kind:"pending", on, mine}            답 준비 중 켜짐/꺼짐(mine = 손님이 보낸 차례)
  *        room   {room_id, kind:"removed"}                      대화가 지워짐(다른 기기에서 새 대화로 비움)
  *        sync   {v:1, rev}                                     방 목록이 바뀜(사업이 생김 · 지워짐) — rev 는 방 키 목록의 지문
@@ -53,7 +54,7 @@ export function parseRooms(rooms: string | null, after: string | null): Array<{ 
 /* ── 사건 ── */
 export type LiveEvent =
   | { event: "stream"; data: { stream_id: string; expires_in: number } }
-  | { event: "room"; data: { room_id: string; kind: "advanced"; last_seq: number; element?: { v: 1; message: TalkMessage } } }
+  | { event: "room"; data: { room_id: string; kind: "advanced"; last_seq: number; prev_seq: number; element?: { v: 1; message: TalkMessage } } }
   | { event: "room"; data: { room_id: string; kind: "pending"; on: boolean; mine: boolean } }
   | { event: "room"; data: { room_id: string; kind: "removed" } }
   | { event: "sync"; data: { v: 1; rev: string } };
@@ -108,7 +109,7 @@ export class RoomWatcher {
       const last = read.rows.at(-1);
       if (read.lastSeq > was.seq) {
         const one = fresh.length === 1 && fresh[0].status !== "sending" ? fresh[0] : null;
-        out.push({ event: "room", data: { room_id: key, kind: "advanced", last_seq: read.lastSeq, ...(one ? { element: { v: 1 as const, message: rowToMessage(one, this.now()) } } : {}) } });
+        out.push({ event: "room", data: { room_id: key, kind: "advanced", last_seq: read.lastSeq, prev_seq: was.seq, ...(one ? { element: { v: 1 as const, message: rowToMessage(one, this.now()) } } : {}) } });
       }
       // 답 준비 중 — 끝줄이 '보내는 중'인 오늘창업 답이거나, 손님 말 뒤로 아직 답 줄이 없을 때
       const pending = Boolean(last && ((last.role === "assistant" && last.status === "sending") || (last.role === "user" && last.status === "received")));

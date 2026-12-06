@@ -28,7 +28,6 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   { file: "lib/agent/remote/access.ts", see: 2, operator: 0, wired: 1, wiredBy: ["lib/agent/remote/server.ts"], open: ["대행 · 연결하기 · 본인확인 정보 · 금고형 로그인 · 로그인 저장 · 폰 안 브라우저(기기 안 브라우저) · 예약 실행 문(remote · operator · schedule)"], keep: ["limit 문 — 더 큰 하루 상한(운영자 60)은 진짜 운영자만"] },
   // 대화 · 기억 · 결과물
   { file: "lib/talk/memory.ts", see: 1, operator: 0, open: ["기억 문(talkMemoryGate)"], keep: [] },
-  { file: "lib/talk/entry.ts", see: 1, operator: 0, open: ["앱 첫 화면을 대화로(home)"], keep: [] },
   { file: "lib/talk/service.ts", see: 1, operator: 1, open: ["사진 · 파일 보내기(talkExtrasOn)"], keep: ["대화 하루 말 수 한도(운영자 몫 · 손님 30)"] },
   { file: "app/api/talk/route.ts", see: 2, operator: 2, open: ["놀이 기록 · 내장 도구 · 폰 안 브라우저 · 서류 · 결과물 · 예약 · 연결 설정 카드 · 대화 카드('나중에' 한 줄 포함) · 기억 · 계획서 선택 · 웹 검색 문"], keep: ["입장 제한(ENTRY_GATE) 통과", "웹 검색 하루 상한(손님은 셈 · 운영자만 상한 없음)"] },
   { file: "app/api/talk/history/route.ts", see: 2, operator: 0, open: ["되감기 때 기억도 같이 되감기"], keep: [] },
@@ -62,7 +61,7 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   { file: "lib/staff-map/server.ts", see: 1, operator: 0, open: ["일 지도 — 판단을 넘긴다"], keep: [] },
   { file: "lib/staff-map/service.ts", see: 0, operator: 0, wired: 1, wiredBy: ["lib/staff-map/server.ts"], open: ["일 지도 길 — 권한 받기 · 훑기(넘겨받은 판단 · 하루 훑기 횟수 · AI 호출 상한은 그대로)"], keep: [] },
   // 내 설정
-  { file: "app/plan/my/page.tsx", see: 3, operator: 2, open: ["연결 권한 줄 · 금고 사용 기록 줄 · 화면 언어"], keep: ["대화 사용량의 한도 숫자(운영자 몫)", "계정 보호(2단계 인증) 줄"] },
+  { file: "app/plan/my/page.tsx", see: 3, operator: 4, open: ["연결 권한 줄 · 금고 사용 기록 줄 · 화면 언어"], keep: ["대화 사용량의 한도 숫자(운영자 몫)", "맡긴 일 한도 줄의 숫자 · '운영자 계정' 표시(계정 한도 표 lib/account-limits.ts — 막는 곳과 같은 진짜 운영자 값)", "계정 보호(2단계 인증) 줄"] },
   { file: "app/plan/my/account-security/page.tsx", see: 1, operator: 0, open: ["계정 보호 허브(로그인된 기기 보기 · 끊기)"], keep: [] },
   { file: "app/plan/my/activity/page.tsx", see: 1, operator: 0, open: ["금고 사용 기록"], keep: [] },
   { file: "app/plan/my/alerts/page.tsx", see: 2, operator: 0, open: ["예약 알림 설정 · 알림 꺼짐 안내"], keep: [] },

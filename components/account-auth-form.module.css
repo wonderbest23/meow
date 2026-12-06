@@ -75,9 +75,6 @@
 
 /* 약관 동의 — 공용 동의 목록(동그란 체크·(필수)·›). 예전 회색 상자·밑줄 링크 대신 */
 .root .form .consentList { margin: 18px 0 4px; }
-/* AI 국외 이전 동의 줄의 이름–값(동의 카드와 같은 자료) — 한 줄에 하나씩 */
-.root .form .consentList .consentLine { display: block; margin-top: 2px; overflow-wrap: anywhere; }
-.root .form .consentList .consentLine b { font-weight: 600; }
 /* 비밀번호 보기 단추 — 칸 오른쪽 안쪽, 누르는 자리 44px */
 .root .form .passwordCell { position: relative; }
 .root .form .passwordCell .input { padding-right: 52px; } /* 보기 단추 자리 */

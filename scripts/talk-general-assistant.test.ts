@@ -67,6 +67,7 @@ async function main() {
   const { talkModel, TALK_USAGE_KIND } = await import("../lib/talk/config");
   const { talkHistory } = await import("../lib/talk/storage");
   const { INTRO_TEXTS } = await import("../lib/talk/intro");
+  const { pressPromiseKo, pressPromiseRule } = await import("../lib/agent/press-promise");
   const { agentServiceBrief } = await import("../lib/agent/service-brief");
   const optional = await import("../lib/talk/plan-optional");
   type Store = Parameters<typeof startBusiness>[0];
@@ -139,9 +140,10 @@ async function main() {
     assert.deepEqual(TALK_RULES.map((item) => item.id), TALK_PLAN_FIRST_RULES.flatMap((item) => item.id === "loose" ? ["business", "plan", ...special] : item.id === "work" ? ["work", ...handling] : [item.id]), "규칙 순서 그대로(대처 규칙은 work 바로 뒤 · 사업 특화 셋은 plan 바로 뒤)");
     const work = TALK_RULES.find((item) => item.id === "work")!.text, old = before.get("work")!;
     assert.equal(work, old.replace("If you do not know which site to open, ask that one thing.", "If you do not know which site to open, start from the goal alone - the server browser can search for it."));
-    for (const kept of ["anything hard to undo (submit, pay, send, delete, agree) is asked by an approval card when the moment comes, and payment and final submission are always the founder's to press."]) assert.ok(work.includes(kept), "승인 문장 그대로");
+    // 누가 누르나 약속은 되돌리기 어려운 상태 변경 표에서 만든 문장 하나(lib/agent/press-promise.ts · scripts/press-promise.test.ts — 2026-12-06 운영: '승인 뒤 제출' 약속이 실제 동작과 달랐다)
+    assert.ok(work.includes(pressPromiseRule()), "일 맡기기 줄에 표에서 만든 약속");
     for (const id of ["pasted", "identity", "private", "requests", "honest", "legal"]) assert.ok(TALK_RULES.some((item) => item.id === id && item.text === before.get(id)), `${id} 그대로`);
-    assert.match(TALK_RULES.find((item) => item.id === "role")!.text, /Never submit, pay, send, delete or agree to anything without their approval/);
+    assert.match(TALK_RULES.find((item) => item.id === "role")!.text, /Never press a button that is hard to undo on your own: who presses each one is fixed by 오늘창업/);
     assert.match(TALK_RULES.find((item) => item.id === "role")!.text, /When a way is blocked, take another way and tell them in one short line/);
   });
 
@@ -243,7 +245,7 @@ async function main() {
 
   await rule("i) 첫 인사는 범용 — 창업 · 계획서 말 없음, 짧게", () => {
     for (const text of INTRO_TEXTS) assert.ok(!/창업에|사업|계획서/.test(text.replace("오늘창업", "")), text);
-    assert.match(INTRO_TEXTS[1], /먼저 여쭤볼게요/, "결제 · 제출 · 보내기는 먼저 묻는다");
+    assert.ok(INTRO_TEXTS[1].includes(`• ${pressPromiseKo()}`), "누가 누르나 — 표에서 만든 한 줄(직접 누르는 것 · 여쭤본 뒤 누르는 것)");
   });
 
   if (failures.length) { console.error(`talk-general-assistant: ${failures.length}개 실패`); process.exit(1); }

@@ -95,7 +95,8 @@ async function main() {
     const actions = decl(css, ".actions"), button = decl(css, ".actions button"), no = decl(css, ".actions .no"), yes = decl(css, ".actions .yes");
     assert.equal(actions["grid-template-columns"], "1fr 1fr"); assert.equal(actions.gap, px(S.buttonGap)); assert.equal(actions["margin-top"], px(S.buttonsTop));
     assert.equal(button.height, px(S.button)); assert.equal(button["border-radius"], "999px");
-    const strong = decl(css, ".sheet.sheet .actions :is(.no, .yes), .sheet.sheet .body .single");
+    // [확인]은 아래에 붙은 단추 줄(.foot)에 있다 — 내용만 스크롤(scripts/ui-rules.d/sheet-open-top.mjs ③)
+    const strong = decl(css, ".sheet.sheet .actions :is(.no, .yes), .sheet.sheet .foot .single");
     assert.equal(strong["border-radius"], "999px !important", "알약 모서리 — 사이트 전역 단추 규칙(모서리 12 · !important)보다 센 선택자로");
     assert.equal(decl(css, ".sheet.sheet .actions .no")["font-weight"], `${S.no.weight} !important`, "거절 굵기 — 전역 단추 규칙(700 · !important)보다 세게");
     assert.equal(decl(css, ".sheet.sheet .actions .yes")["font-weight"], `${S.yes.weight} !important`); assert.equal(button["font-size"], px(S.buttonText));

@@ -26,7 +26,7 @@ const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
   for (const env of [{}, { TALK_WAIT_ENABLED: "" }, { TALK_WAIT_ENABLED: "0" }, { TALK_WAIT_ENABLED: "true" }]) {
     const result = await sweepWaits({
       env, now: () => { touched.push("now"); return new Date(); }, store: trap as never, limits: trap as never,
-      probe: async () => { touched.push("probe"); return { state: "met" as const }; },
+      probes: { page: async () => { touched.push("page"); return { state: "met" as const }; }, session: async () => { touched.push("session"); return { state: "met" as const }; }, mail: async () => { touched.push("mail"); return { state: "met" as const }; } },
       identityFor: async () => { touched.push("identity"); return null; },
       startWork: async () => { touched.push("start"); return { ok: false as const, why: "x" }; },
       record: async () => { touched.push("record"); return false; },
@@ -73,7 +73,8 @@ const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
   assert.match(wrangler, /"crons": \["\*\/5 \* \* \* \*"\]/, "예약 실행 주기는 그대로(새 실행 주기를 더하지 않는다)");
 
   // ④ 문 이름 · 새 표만 · DB 준비 점검
-  for (const file of ["server.ts", "config.ts", "wire.ts", "tool.ts", "service.ts", "sweep.ts"]) {
+  // 금고 · 메일 연결의 문은 기존 규칙을 빌려 쓰는 한 파일(lib/wait/borrowed-gates.ts — scripts/wait-wake-session.test.ts · wait-wake-mail.test.ts 가 본다)에만
+  for (const file of ["server.ts", "config.ts", "wire.ts", "tool.ts", "service.ts", "sweep.ts", "screen.ts", "session-probe.ts", "mail-probe.ts"]) {
     const source = strip(read(`lib/wait/${file}`));
     assert.ok(!/isOperator|operator\b|agentAccess\([^)]*"operator"\)/.test(source), `lib/wait/${file}: 기다림 문은 운영자를 가르지 않는다(로그인한 모든 계정)`);
   }

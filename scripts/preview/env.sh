@@ -48,6 +48,8 @@ export TALK_MEMORY_ENABLED="${TALK_MEMORY_ENABLED:-1}"
 # 예약 작업(대화 상대 프로필의 예약 칸 · 상세 · 실행 기록) — 미리보기에서도 켠다(운영은 wrangler.jsonc 에 켜 둠). 화면 규칙 scripts/ui-rules.d/profile-tabs.mjs 가 본다.
 # 실행은 합성 미리보기 전용 길(/api/dev/synthetic-schedule-run)이 가짜 AI 로 한 번 돌린다
 export TALK_SCHEDULE_ENABLED="${TALK_SCHEDULE_ENABLED:-1}"
+# 서버 대화 기록 — 운영과 같게 켠다(운영은 켜져 있음). 저장은 프로세스 메모리. 대화 찾기 · 다른 화면 결과 알림이 이 기록을 읽는다(scripts/ui-rules.d/talk-search.mjs · away-notice.mjs)
+export TALK_HISTORY_ENABLED="${TALK_HISTORY_ENABLED:-1}"
 # 결과물 만들기(문서 · 이미지 · 미니앱 — lib/artifacts) — 합성 미리보기에서만 켠다(운영 기본값은 꺼짐). 내용은 가짜 AI, 그림은 가짜 엔진
 export TALK_ARTIFACTS_ENABLED="${TALK_ARTIFACTS_ENABLED:-1}"
 # 연결 권한 · 공유 · 금고 사용 기록 · 계정 보호(내 설정 하위 화면) — 미리보기에서만 켠다(운영 기본값은 꺼짐). 운영자 계정에게만, 저장은 프로세스 메모리

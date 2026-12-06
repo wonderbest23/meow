@@ -18,7 +18,7 @@ import { BROWSER_GONE_REASON, HANDOFF_TIMEOUT_REASON, memorySummaries, readConfi
  *   ① 문서 이동이 주소 규칙에 막힘(넘겨받은 화면) → 카드의 한 줄이 '이 주소는 열 수 없어요 — 까닭. 뒤로 가서 …'
  *   ② 로그인했던(저장해 둔) 로그인이 풀림 · 만료 → '로그인이 풀렸어요. 다시 로그인해 주세요.'
  *   ③ 저장된 아이디 · 비밀번호가 안 먹음 → '아이디나 비밀번호가 맞지 않아요. 다시 입력해 주세요.'(같은 금고 카드 — scripts/login-branches.test.ts 와 같은 길)
- *   ④ 손님 차례 시간 초과로 닫힘 · 서버 브라우저가 스스로 닫힘 → 끝 한 줄 '… 다시 시작해 주세요'
+ *   ④ 손님 차례 시간 초과로 닫힘 · 서버 브라우저가 스스로 닫힘 → 끝 한 줄 '까닭. 처음부터 다시 …, 아니면 …?'(실패 답 꼴)
  *   ⑤ 손님이 [다 했어요]를 눌렀는데 아직 로그인 화면 → '아직 로그인이 안 됐어요. 다시 로그인해 주세요.'(같은 종류의 카드 다시 · 머리말 겹침 없음)
  */
 const ROOT = new URL("../", import.meta.url);
@@ -103,7 +103,7 @@ await rule("③ 저장된 아이디 · 비밀번호가 안 먹으면 → '아이
   nextPlace(now, "login_wrong");
 });
 
-await rule("④ 손님 차례 시간 초과로 닫힘 · 서버 브라우저가 스스로 닫힘 → 끝 한 줄 '… 다시 시작해 주세요'", async () => {
+await rule("④ 손님 차례 시간 초과로 닫힘 · 서버 브라우저가 스스로 닫힘 → 끝 한 줄 '까닭 + 처음부터 다시 · 다른 길 물음'", async () => {
   const w = await world();
   const id = await w.start(owner("timeout"));
   const first = await w.settle(id);
@@ -114,7 +114,7 @@ await rule("④ 손님 차례 시간 초과로 닫힘 · 서버 브라우저가 
   const ended = await w.settle(id, first);
   assert.equal(HANDOFF_TIMEOUT_REASON, failLine("handoff_timeout"));
   nextPlace(ended, "handoff_timeout");
-  assert.match(ended.ended!, /다시 시작해 주세요/, "다음에 할 것 하나");
+  assert.match(ended.ended!, /처음부터 다시 해 드릴까요, 아니면 .+\?$/, "다음에 할 것 — 다른 길 두 가지를 한 물음으로");
 
   const g = await world();
   const id2 = await g.start(owner("gone"));
@@ -123,7 +123,7 @@ await rule("④ 손님 차례 시간 초과로 닫힘 · 서버 브라우저가 
   const gone = await g.settle(id2, before);
   assert.equal(BROWSER_GONE_REASON, failLine("browser_gone"));
   nextPlace(gone, "browser_gone");
-  assert.match(gone.ended!, /다시 시작해 주세요/);
+  assert.match(gone.ended!, /처음부터 다시 해 드릴까요, 아니면 .+\?$/);
 });
 
 await rule("⑤ [다 했어요]를 눌렀는데 아직 로그인 화면 → '아직 로그인이 안 됐어요. 다시 로그인해 주세요.'(같은 종류의 카드 다시 · 머리말 겹침 없음)", async () => {
