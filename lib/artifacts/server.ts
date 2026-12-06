@@ -2,7 +2,7 @@ import type { LLMConfig } from "../llm/complete";
 import { withUsageContext } from "../llm/usage-context";
 import { getServerSupabase } from "../persistence";
 import { syntheticPreviewEnabled } from "../synthetic-preview";
-import { aiArtifactAuthor, fakeArtifactAuthor, type ArtifactAuthor } from "./author";
+import { aiArtifactAuthor, aiSvgWriter, fakeArtifactAuthor, type ArtifactAuthor } from "./author";
 import { artifactsEnabled } from "./config";
 import { imageEngineFrom } from "./image";
 import { MemoryArtifactStore, SupabaseArtifactStore, type ArtifactStore } from "./store";
@@ -45,8 +45,8 @@ export function hideOldArtifacts(store: ArtifactStore, cut: Date | null): Artifa
   };
 }
 
-/** 이 계정이 결과물을 쓸 수 있는가 — 스위치 + 운영자(손님에게 여는 것은 약관 검토 뒤) */
-export const artifactsOpen = (operator: boolean, env: Record<string, string | undefined> = process.env) => operator && artifactsEnabled(env);
+/** 이 계정이 결과물을 쓸 수 있는가 — 스위치만 본다. 대화에 들어온 계정이면 모두(2026-12-06 사장님: 운영자만 보이던 기능은 로그인한 모든 계정에 연다 — "관련된 것을 다 연결"). operator 는 부르는 쪽 모양을 지키려고 받기만 한다 */
+export const artifactsOpen = (_operator: boolean, env: Record<string, string | undefined> = process.env) => artifactsEnabled(env);
 
 /** 대화 도구에 넘길 것 — 문을 지나지 못하면 undefined(엔진이 도구를 AI 에게 주지 않는다) */
 export function talkArtifacts(input: { operator: boolean; config: LLMConfig; context: { ownerHash: string; readonly planId: string | null }; signal: AbortSignal; business(): Promise<string>; env?: Record<string, string | undefined> }): TalkArtifacts | undefined {
@@ -54,5 +54,5 @@ export function talkArtifacts(input: { operator: boolean; config: LLMConfig; con
   const ai = aiArtifactAuthor(input.config, { signal: input.signal });
   const scoped = <T>(work: () => Promise<T>) => withUsageContext({ planId: input.context.planId ?? undefined, ownerHash: input.context.ownerHash }, work);
   const author: ArtifactAuthor = syntheticPreviewEnabled() ? fakeArtifactAuthor : { miniapp: (ask) => scoped(() => ai.miniapp(ask)), document: (ask) => scoped(() => ai.document(ask)) };
-  return { store: artifactStore(), author, image: imageEngineFrom(input.env ?? process.env, syntheticPreviewEnabled()), business: input.business };
+  return { store: artifactStore(), author, image: imageEngineFrom(input.env ?? process.env, syntheticPreviewEnabled(), undefined, (ask) => scoped(() => aiSvgWriter(input.config, { signal: input.signal, business: input.business })(ask))), business: input.business };
 }

@@ -2,7 +2,7 @@ import { maskPii } from "../talk/pii";
 import type { ArtifactAuthor } from "./author";
 import { ARTIFACT_LIMITS } from "./config";
 import { cleanDocSpec } from "./document";
-import type { ImageEngine, ImageShape } from "./image";
+import { CLAUDE_SVG_ENGINE, type ImageEngine, type ImageShape } from "./image";
 import { cleanMiniappHtml } from "./miniapp";
 import type { ArtifactStore } from "./store";
 import { IMAGE_MIMES, type ArtifactContent, type ArtifactKind, type ArtifactSummary, type ArtifactVersion, type DocFormat, type DocSpec } from "./types";
@@ -98,6 +98,6 @@ export async function makeImage(deps: ArtifactDeps, input: MakeInput & { shape: 
   if (!out?.ok) return { ok: false, code: "author_failed" };
   if (!IMAGE_MIMES.includes(out.mime) || !out.bytes.length || out.bytes.length > ARTIFACT_LIMITS.image) return { ok: false, code: "invalid", why: "image" };
   // SVG(글 · 스크립트를 품을 수 있다)는 우리 가짜 엔진이 만든 것만 받는다 — 실제 엔진은 PNG · JPEG · WebP 만
-  if (out.mime === "image/svg+xml" && deps.image.name !== "fake") return { ok: false, code: "invalid", why: "svg_from_engine" };
+  if (out.mime === "image/svg+xml" && deps.image.name !== "fake" && deps.image.name !== CLAUDE_SVG_ENGINE) return { ok: false, code: "invalid", why: "svg_from_engine" };
   return save(deps, input, "image", title, null, { kind: "image", mime: out.mime, prompt: brief, engine: deps.image.name, base64: toBase64(out.bytes) }, brief);
 }

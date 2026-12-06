@@ -206,7 +206,7 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
     assert.match(talk, /const shots = useRef\(artifacts\);/);
     assert.match(talk, /if \(shots\.current && card\.thumb\) keepCapture\(\{ cardId, title: card\.title, image: card\.thumb, planId: plan\.current \}\);/, "답한 승인 카드");
     assert.match(talk, /if \(shots\.current && card\.kind === "browser" && card\.thumb\) keepCapture\(/, "끝난 브라우저 카드");
-    assert.match(code("app/plan/talk/page.tsx"), /<Talk [^>]*artifacts=\{artifactsOpen\(gate\.sees\)\}[^>]*\/>/, "스위치를 켠 운영자만 보낸다");
+    assert.match(code("app/plan/talk/page.tsx"), /<Talk [^>]*artifacts=\{artifactsOpen\(gate\.sees\)\}[^>]*\/>/, "결과물 문(스위치)이 열렸을 때만 보낸다");
     const route = code("app/api/artifacts/captures/route.ts");
     for (const need of [/crossSiteBlocked\(request\)/, /enforceRateLimit\("artifact-capture"/, /artifactApiGate\(\)/, /readBoundedJson\(request, /, /archiveCapture\(/]) assert.match(route, need);
     const file = code("app/api/artifacts/[id]/file/route.ts");

@@ -3,7 +3,7 @@ import { archiveLinks } from "./archive-actions";
 import { DOC_FORMAT_INFO, type ArtifactKind, type ArtifactSummary, type MadeKind } from "./types";
 
 /*
- * 보관함 화면의 결과물 부분 — 결과물 스위치(TALK_ARTIFACTS_ENABLED)를 켠 운영자에게만 보인다(app/plan/files/page.tsx 가 artifactsOpen 으로 넘긴다).
+ * 보관함 화면의 결과물 부분 — 결과물 스위치(TALK_ARTIFACTS_ENABLED)가 켜져 있으면 보인다(app/plan/files/page.tsx 가 artifactsOpen 으로 넘긴다).
  *   만들기 시트  참고 앱 실측 2-6 의 종류 줄 순서 그대로 문서 · 이미지 · 미니앱 — 그다음 우리 세 줄(사업계획서 · 홈페이지 · 서류)은 지우지 않고 그대로.
  *               줄 모양은 우리 줄과 같다(files.module.css .kind — 실측 88 · 사이 8 · #FAFAFA · 타일 48). 누르면 대화 초안(lib/talk/asks.ts — 우리 줄과 같은 길)
  *               설명 글은 우리 말로 썼다(참고 앱 문구를 옮기지 않는다)

@@ -1,7 +1,6 @@
 /*
  * 결과물(문서 · 이미지 · 미니앱) 설정 — 환경값 이름과 상한을 한 곳에. 값은 코드 · 로그 · 응답에 쓰지 않는다.
- *   TALK_ARTIFACTS_ENABLED   "1" 일 때만 켜진다(기본 꺼짐 — 운영 wrangler.jsonc 에는 없다). 켜도 운영자 계정에게만(lib/artifacts/talk.ts 의 문)
- *                            손님에게 여는 것은 약관 검토 뒤(2026-12-04 23시 사장님 결정: 새 기능은 운영자만 + 스위치)
+ *   TALK_ARTIFACTS_ENABLED   "1" 일 때만 켜진다. 운영 wrangler.jsonc 에서 켜 두었고 로그인한 모든 계정에 열린다(2026-12-06 사장님: "관련된 결과물을 다 연결")
  *   ARTIFACT_IMAGE_ENGINE    그림 만들기 엔진 이름 — "openai"(실제 그림 API · 열쇠 필요) · "fake"(미리보기 그림 — 실제 AI 를 부르지 않는다).
  *                            비어 있으면 합성 미리보기에서만 fake, 운영에서는 '그림 만들기는 준비 중'(실제 업체는 사장님 결정 뒤 — 보고서에 후보)
  *   ARTIFACT_IMAGE_API_KEY   실제 그림 업체 열쇠 — 워커 비밀값으로 넣는다(lib/artifacts/image.ts imageEngineFrom 이 읽는다). ARTIFACT_IMAGE_MODEL 로 모델을 바꿀 수 있다(기본 gpt-image-1)

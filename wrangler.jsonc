@@ -51,6 +51,7 @@
     // 손님에게 모두 열기 — 사장님 "그냥 다 열어, 어차피 손님 없다"(2026-12-06). 운영자에게 켜져 있는 것을 로그인한 모든 계정에게.
     // 새 대화 · 대신 조작(서버 브라우저) · 예약한 일 · 웹 검색 · 사진/파일 첨부. 하루 한도는 운영자와 같은 값 하나(대화 200번 · 맡긴 일 60번 — lib/account-limits.ts, 2026-12-06).
     "TALK_OPEN_TO_ALL": "1",
+    "TALK_ARTIFACTS_ENABLED": "1",
     "AGENT_OPEN_TO_ALL": "1",
     "AGENT_SCHEDULE_OPEN_TO_ALL": "1",
     "TALK_WEB_SEARCH_OPEN_TO_ALL": "1",
