@@ -94,6 +94,8 @@ async function detail(page, base, at, where, violations) {
 
 /** 대화 첫 화면 — 인사 · 할 수 있는 일(AI 말풍선 둘, 2 간격) → 선택지 카드: 이웃 쪽 왼쪽 모서리 6 · 바깥 20 */
 async function bubbles(page, base, at, where, violations) {
+  // 대화 화면에 들어가기 전에 AI 동의 — 동의 기록이 없으면 대화 화면 대신 동의 단계로 간다(scripts/ui-rules.d/ai-consent-step.mjs 가 본다)
+  await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => s.agreed ? 200 : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(r => r.status))`).catch(() => {});
   await page.goto(`${base}/plan/talk?new=1`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await page.waitForSelector("[data-talk-intro] [data-talk-bubble]", { timeout: 30000 }).catch(() => {});
   const got = await page.evaluate(() => [...document.querySelectorAll("[data-talk-intro] [data-talk-bubble]")].map((el) => { const cs = getComputedStyle(el); return [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(parseFloat); }));

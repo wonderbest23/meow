@@ -89,10 +89,11 @@ async function main() {
 
     // 인증번호 화면 넘김을 받는다 — 연결 중 장면을 찍으려고 화면 그림은 처음부터 막아 둔다(전체 화면을 연 뒤 푼다)
     await page.evaluate(() => { (window as unknown as { __holdFrames: boolean }).__holdFrames = true; });
-    // 동의 기록이 없는 계정이면 대화 화면에 들어올 때 AI 보내기 동의 카드가 뜬다(말을 보내기 전) — 동의한다(scripts/talk-preview/frame-shots.ts 와 같은 길)
-    if (await page.waitForSelector("dialog[data-ai-consent=ask]", { timeout: 6000 }).catch(() => null)) {
-      await page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-ai-consent-agree]")?.click());
-      await until("동의 카드 닫힘", () => page.evaluate(() => !document.querySelector<HTMLDialogElement>("dialog[data-ai-consent]")?.open));
+    // 동의 기록이 없는 계정이면 대화 화면 대신 동의 단계(/account/ai-consent)가 먼저 뜬다 — 체크하고 동의한다(scripts/talk-preview/frame-shots.ts 와 같은 길)
+    if (await page.waitForSelector("[data-ai-consent-step=ask]", { timeout: 6000 }).catch(() => null)) {
+      await page.evaluate(() => document.querySelector<HTMLInputElement>("[data-ai-consent-step] input[type=checkbox]")?.click());
+      await page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-ai-consent-step-agree]")?.click());
+      await until("대화 화면으로 돌아옴", () => page.evaluate(() => location.pathname.startsWith("/plan/talk") && !!document.querySelector("[data-talk-composer] textarea")));
     }
     await type(`${SHOP} 회원 가격 확인해 줘`); await send();
     await until("인증번호 화면 넘김", async () => { const now = await runCard(); return now?.status === "needs_human" && now.request === "otp" && now.open ? now : null; }, 90_000);

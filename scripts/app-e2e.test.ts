@@ -22,11 +22,11 @@ const androidSteps = [...android.matchAll(/^\s*\["(\d+)", "([^"]+)", async/gm)].
 assert.ok(iosSteps.length >= 15, `아이폰 단계가 너무 적어요(${iosSteps.length})`);
 assert.deepEqual(androidSteps, iosSteps, "아이폰 · 안드로이드 흐름의 단계가 같아야 해요");
 assert.deepEqual(iosSteps.map((step) => step.slice(0, 2)), iosSteps.map((_, index) => String(index + 1).padStart(2, "0")), "단계 번호는 01 부터 빠짐없이");
-for (const must of ["앱 열기", "합성 로그인", "대화 탭", "들어올 때 AI 동의", "사업 한 문장", "동의 창 없이 바로 보냄", "AI 답", "탭 2 둘러보기", "탭 3 사람", "탭 4 보관함", "탭 5 내 설정", "넘겨받기 전체 화면", "길게 누르기"]) {
+for (const must of ["앱 열기", "합성 로그인", "대화 탭", "들어가기 전 AI 동의 단계", "사업 한 문장", "동의 창 없이 바로 보냄", "AI 답", "탭 2 둘러보기", "탭 3 사람", "탭 4 보관함", "탭 5 내 설정", "넘겨받기 전체 화면", "길게 누르기"]) {
   assert.ok(iosSteps.some((step) => step.includes(must)), `흐름에 '${must}' 단계가 있어야 해요`);
 }
 
-// 동의는 들어올 때(02) 받는다 — 06 은 동의 창 없이 보낸 뒤 '답이 온다'를 본다 — 가짜 AI 답의 고정 꼬리표(fake-anthropic.mjs talkScript 의 mark)로, 두 흐름 모두
+// 동의는 대화 화면에 들어가기 전 단계(02)에서 받는다 — 06 은 동의 창 없이 보낸 뒤 '답이 온다'를 본다 — 가짜 AI 답의 고정 꼬리표(fake-anthropic.mjs talkScript 의 mark)로, 두 흐름 모두
 {
   const mark = /const mark = "([^"]+)"/.exec(read("scripts/synthetic-e2e/fake-anthropic.mjs"))?.[1];
   assert.ok(mark, "가짜 AI 대본의 꼬리표(mark)를 찾을 수 있어야 해요");
