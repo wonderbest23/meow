@@ -172,8 +172,12 @@ async function main() {
     }
     assert.deepEqual([...new Set(owners)], ["components/agent-choice-card.module.css"], `번호 칸 선택지가 두 벌이에요: ${owners.join(", ")}`);
     const first = read("app/plan/talk/TalkFirst.tsx");
-    assert.match(first, /<AgentChoiceCard /, "첫 대화 선택지는 같은 부품");
-    assert.ok(!/<button/.test(first), "첫 대화 선택지가 단추를 따로 그리지 않는다");
+    // 첫 대화의 자율 단계는 번호 줄이 아니라 밀어서 고르는 막대(2026-12-06 사장님) — 막대는 내 설정의 막대 한 벌, 단추는 '이대로 할게요' 하나
+    assert.match(first, /import slider from "\.\.\/my\/my\.module\.css";/, "첫 대화 막대는 내 설정의 막대 생김새를 그대로 쓴다(막대가 두 벌이 아니다)");
+    assert.ok(!/AgentChoiceCard/.test(first), "첫 대화는 번호 줄 선택지를 쓰지 않는다");
+    assert.equal((first.match(/<button/g) ?? []).length, 1, "단추는 고른 것을 저장하는 하나뿐");
+    const firstCss = read("app/plan/talk/talk-first.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.ok(!/\.(track|fill|thumb|dot|range)\b/.test(firstCss), "첫 대화 카드가 막대 생김새를 따로 정하지 않는다");
   });
 
   await rule("4-1) 썸네일 = 그 순간 서버 화면 — 카드가 보이는 동안 그림을 받고, 대화 기록에는 지워지지 않는 그림(data 주소)으로 남긴다", async () => {

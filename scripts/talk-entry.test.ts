@@ -10,7 +10,7 @@ import { accountLimit } from "../lib/account-limits";
 // 기본(켜짐)에서 로그인한 계정 모두가 같은 문 · 같은 한도인 것은 scripts/open-to-all.test.ts(2026-12-06 사장님 "운영자 손님을 왜 나누냐고 그냥 오픈하라고")
 process.env.OPEN_ALL_TO_SIGNED_IN = "0";
 const talkTurnLimitFor = (operator: boolean, env?: Record<string, string>) => accountLimit("talk-turns", operator, env ? { OPEN_ALL_TO_SIGNED_IN: "0", ...env } : undefined);
-import { onTalkScreen, readTalkEntry, TALK_ENTRY_CLOSED, TALK_ENTRY_LABEL, TALK_HOME, TALK_HOME_SENT_KEY, TALK_STATUS_PATH, talkEntryOf, talkHomeRedirect } from "../lib/talk/entry";
+import { onTalkScreen, readTalkEntry, TALK_ENTRY_CLOSED, TALK_ENTRY_LABEL, TALK_HOME, TALK_STATUS_PATH, talkEntryOf, talkHomeRedirect } from "../lib/talk/entry";
 import { talkGate, type TalkIdentity } from "../lib/talk/gate";
 import { admitTalkTurn, type TalkAdmissionDeps } from "../lib/talk/service";
 
@@ -160,22 +160,18 @@ const ON = { TALK_ENABLED: "1", OPEN_ALL_TO_SIGNED_IN: "0" }, OPEN = { TALK_ENAB
   // ── 5) 첫 화면 ──
   {
     const op = { open: true, home: true }, customerOpen = talkEntryOf(talkGate(CUSTOMER, { env: OPEN, isOperator }));
-    assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan", search: "", sent: false }), TALK_HOME, "운영자 /plan → /plan/talk");
-    assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan/", search: "", sent: false }), TALK_HOME);
-    assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan", search: "?", sent: false }), TALK_HOME);
-    assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan", search: "", sent: true }), null, "이 탭에서 한 번 보낸 뒤에는 /plan 그대로(대화 화면의 왼쪽 단추 · '새 대화'가 되돌아오지 않게)");
-    assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan", search: "?view=all", sent: false }), null, "내 사업(/plan?view=all)은 그대로");
-    for (const path of ["/plan/talk", "/plan/document", "/plan/explore", "/", "/plan/studio"]) assert.equal(talkHomeRedirect({ entry: op, pathname: path, search: "", sent: false }), null, `${path} 는 보내지 않는다`);
-    assert.equal(talkHomeRedirect({ entry: TALK_ENTRY_CLOSED, pathname: "/plan", search: "", sent: false }), null, "손님 /plan 은 그대로");
-    assert.equal(talkHomeRedirect({ entry: customerOpen, pathname: "/plan", search: "", sent: false }), TALK_HOME, "손님에게 열면(TALK_OPEN_TO_ALL=1) 손님도 /plan → /plan/talk");
-    assert.equal(talkHomeRedirect({ entry: customerOpen, pathname: "/plan", search: "", sent: true }), null, "손님도 한 번 보낸 뒤에는 그대로(고리 막기)");
-    assert.equal(talkHomeRedirect({ entry: null, pathname: "/plan", search: "", sent: false }), null, "모르는 동안은 보내지 않는다");
+    assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan", search: "" }), TALK_HOME, "운영자 /plan → /plan/talk");
+    assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan/", search: "" }), TALK_HOME);
+    assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan", search: "?" }), TALK_HOME);
+    assert.equal(talkHomeRedirect({ entry: op, pathname: "/plan", search: "?view=all" }), null, "내 사업(/plan?view=all)은 그대로");
+    for (const path of ["/plan/talk", "/plan/document", "/plan/explore", "/", "/plan/studio"]) assert.equal(talkHomeRedirect({ entry: op, pathname: path, search: "" }), null, `${path} 는 보내지 않는다`);
+    assert.equal(talkHomeRedirect({ entry: TALK_ENTRY_CLOSED, pathname: "/plan", search: "" }), null, "손님 /plan 은 그대로");
+    assert.equal(talkHomeRedirect({ entry: customerOpen, pathname: "/plan", search: "" }), TALK_HOME, "손님에게 열면(TALK_OPEN_TO_ALL=1) 손님도 /plan → /plan/talk");
+    assert.equal(talkHomeRedirect({ entry: null, pathname: "/plan", search: "" }), null, "모르는 동안은 보내지 않는다");
     const page = uncomment(read("app/plan/PlanHome.tsx"));
-    assert.match(page, /return <><TalkHome inApp=\{inApp\} talkOn=\{talkOn\} \/><PlanList \/><\/>;/, "첫 화면(PlanList)은 그대로 그리고, 보내는 조각은 아무것도 그리지 않는다");
-    assert.match(page, /function TalkHome\([^)]*\)[\s\S]*return null;\s*\}/, "보내는 조각은 그리는 것이 없다");
-    assert.ok(page.indexOf(`sessionStorage.setItem(TALK_HOME_SENT_KEY, "1")`) > 0 && page.indexOf(`sessionStorage.setItem(TALK_HOME_SENT_KEY, "1")`) < page.indexOf("router.replace(target)"), "보내기 전에 '보냈다'를 적는다(고리 막기) · 뒤로 가기에 /plan 이 남지 않게 replace");
-    assert.match(page, /let sent = true;/, "저장소를 못 읽으면 보내지 않는다(고리가 생기지 않게)");
-    assert.equal(TALK_HOME_SENT_KEY, "oneulstart:talk-home-sent");
+    assert.match(page, /return stay \? <PlanList \/> : null;/, "어디로 갈지 알기 전에는 옛 첫 화면(PlanList)을 그리지 않는다 — 보낼 곳이 없을 때만 그린다");
+    assert.match(page, /if \(target\) router\.replace\(target\); else setStay\(true\);/, "뒤로 가기에 /plan 이 남지 않게 replace · 보낼 곳이 없으면 그대로 그린다");
+    assert.ok(!/sessionStorage/.test(page), "한 번 보냈다는 표시가 없다 — /plan 은 열 때마다 대화로(옛 첫 화면이 남지 않는다)");
   }
 
   // ── 6) 메뉴 — 같은 모양, open 일 때만 ──

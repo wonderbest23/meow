@@ -1075,9 +1075,9 @@ try {
       const userCount = () => page.evaluate(`document.querySelectorAll("[data-talk-message=user]").length`);
       if (!(await page.$("[data-talk-composer] textarea"))) violations.push(`${width}px · 자율 채팅 · 검사 못 함: 화면이 열리지 않았어요(${page.url().replace(BASE, "")})`);
       else {
-        // R-FIRST-1 — 첫 대화: 인사 → 할 수 있는 일(AI 말풍선 둘) → 자율 단계 선택지 셋. 빈 화면 칩 없음
-        const opening = await page.evaluate(`({ intro: document.querySelectorAll("[data-talk-intro] [data-talk-bubble]").length, choices: document.querySelectorAll("[data-talk-choice] button").length, starters: !!document.querySelector("[data-talk-starters]") })`);
-        if (opening.intro !== 2 || opening.choices !== 3 || opening.starters) violations.push(`${width}px · 자율 채팅(첫 대화) · 인사 · 할 수 있는 일 · 자율 단계 선택지가 아니에요(${JSON.stringify(opening)})`);
+        // R-FIRST-1 — 첫 대화: 인사 → 할 수 있는 일(AI 말풍선 둘) → 자율 단계 3칸 막대 + 단추 하나. 빈 화면 칩 없음
+        const opening = await page.evaluate(`({ intro: document.querySelectorAll("[data-talk-intro] [data-talk-bubble]").length, choices: Number(document.querySelector("[data-talk-choice] input[type=range]")?.max ?? -1) + 1, go: document.querySelectorAll("[data-talk-choice] button").length, starters: !!document.querySelector("[data-talk-starters]") })`);
+        if (opening.intro !== 2 || opening.choices !== 3 || opening.go !== 1 || opening.starters) violations.push(`${width}px · 자율 채팅(첫 대화) · 인사 · 할 수 있는 일 · 자율 단계 선택지가 아니에요(${JSON.stringify(opening)})`);
         await measured(page, width, "자율 채팅(첫 대화)");
         await talkCheck("자율 채팅(첫 대화)");
         // R-INPUT-1 — 빈 칸에서 보내기 원을 눌러도 아무것도 보내지 않는다

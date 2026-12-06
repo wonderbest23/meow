@@ -8,13 +8,13 @@ import type { TalkGate } from "./gate";
  *             home = 앱을 열면 대화가 첫 화면 — 대화를 쓸 수 있는 계정 모두(2026-12-06 범용 대화 앱: 손님에게 열면(TALK_OPEN_TO_ALL) 손님의 첫 화면도 대화)
  *   로그인 전 앱 안(OneulstartApp)에서 첫 화면(/ · /plan)을 열면 옛 사업 첫 화면(옛 Home · PlanList) 대신 새 대화의 로그인 안내(/plan/talk 의 TalkLogin)로 —
  *             appSignedOutHome 한 함수를 미들웨어(middleware.ts — 그리기 전에 307, 로그인 여부는 쿠키만 lib/talk/app-home.ts)와 화면(app/plan/PlanHome.tsx — 낡은 쿠키)이 같이 부른다.
- *             대화가 꺼져 있으면(TALK_ENABLED 없음 — 비상 끄기) 보내지 않는다(없는 화면으로 보내지 않게). 웹 브라우저는 그대로(새 소개 화면).
+ *             대화가 꺼져 있으면(TALK_ENABLED 없음 — 비상 끄기) 보내지 않는다(없는 화면으로 보내지 않게). 웹 브라우저는 / 만 그대로(새 소개 화면), /plan 은 앱과 같다.
  *   메뉴     왼쪽 메뉴 · 메뉴 서랍(app/plan/RailMenu.tsx)의 첫 줄, 접은 왼쪽 줄(BusinessAppChrome), 휴대폰 머리줄의 프로필 시트(ProfileMenu) 첫 줄.
  *             기존 줄과 같은 모양(같은 클래스)을 그대로 쓴다. open 이 아니면 아무것도 그리지 않는다(손님 화면은 전과 같다)
- *   첫 화면   /plan(주소 뒤에 아무것도 없을 때)을 이 탭에서 처음 열면 운영자는 /plan/talk 로 간다. 한 번 보낸 뒤에는 /plan 이 기존 첫 화면 그대로다 —
- *             대화 화면의 왼쪽 단추 · '새 대화'(/plan)로 되돌아가는 고리를 막고, 운영자가 손님 첫 화면을 그대로 볼 수 있게.
- *             /plan?view=all(내 사업) 같은 다른 주소는 보내지 않는다.
- *             로그인 전 보내기(appSignedOutHome)는 이 표시를 읽지도 적지도 않는다 — 로그인 전 /plan/talk 는 어디로도 보내지 않으니 고리가 없다.
+ *   첫 화면   /plan(주소 뒤에 아무것도 없을 때)은 대화를 쓸 수 있는 계정이면 열 때마다 /plan/talk 로 간다 — 옛 사업 첫 화면(아래 칸 둘짜리)은 대화가 켜져 있는 동안 나오지 않는다
+ *             (2026-12-06 사장님: "배포했다며 하단바도 그대로인데?" — 예전에는 이 탭에서 한 번 보낸 뒤 /plan 이 옛 화면 그대로였다).
+ *             /plan?view=all(내 사업) 같은 다른 주소는 보내지 않는다. 로그인 전에는 웹 브라우저도 /plan → 새 대화의 로그인 안내(appSignedOutHome).
+ *             고리 없음: /plan/talk 가 /plan 으로 돌려보내는 것은 대화를 못 쓰는 계정뿐이고, 그 계정은 /plan 에서 보내지 않는다.
  * 규칙 시험: scripts/talk-entry.test.ts · scripts/app-first-screen.test.ts
  */
 export const TALK_HOME = "/plan/talk";
@@ -22,8 +22,6 @@ export const TALK_STATUS_PATH = "/api/talk/status";
 export const TALK_ENTRY_LABEL = "대화";
 /** 아래 탭 줄 다섯째 칸(참고 앱의 '나') = 내 설정 화면(/plan/my) — 칸 이름 · 서랍 줄 · 화면 제목이 이 이름 하나를 쓴다 */
 export const MY_LABEL = "내 설정";
-/** 이 탭에서 첫 화면을 대화로 한 번 보냈다는 표시(sessionStorage) */
-export const TALK_HOME_SENT_KEY = "oneulstart:talk-home-sent";
 
 export type TalkEntry = { open: boolean; home: boolean };
 export const TALK_ENTRY_CLOSED: TalkEntry = { open: false, home: false };
@@ -35,15 +33,19 @@ export function talkEntryOf(gate: TalkGate): TalkEntry {
 
 /** 앱 안의 첫 화면 주소 — 로그인 전에 이 둘이 옛 사업 첫 화면(app/home-page.tsx Home · app/plan/PlanList.tsx)을 그렸다 */
 export const APP_FIRST_PATHS = ["/", "/plan"] as const;
+/** 웹 브라우저에서 옛 사업 첫 화면을 그리던 주소 — / 는 소개 화면이라 그대로 둔다 */
+export const WEB_FIRST_PATHS = ["/plan"] as const;
 
 /**
  * 앱 안 · 로그인 전 첫 화면 — 보낼 주소(새 대화의 로그인 안내), 아니면 null(그 화면 그대로).
- * 웹 브라우저 · 로그인한 계정 · 대화가 꺼져 있음 · 다른 주소는 보내지 않는다. 주소 뒤 ?… 는 보지 않는다(/plan?view=all 도 같은 옛 화면이다).
+ * 로그인한 계정 · 대화가 꺼져 있음 · 다른 주소 · 웹 브라우저의 / 는 보내지 않는다. 주소 뒤 ?… 는 보지 않는다(/plan?view=all 도 같은 옛 화면이다).
  */
 export function appSignedOutHome(input: { inApp: boolean; signedIn: boolean; talkOn: boolean; pathname: string }): string | null {
-  if (!input.inApp || input.signedIn || !input.talkOn) return null;
+  if (input.signedIn || !input.talkOn) return null;
   const path = input.pathname.length > 1 ? input.pathname.replace(/\/+$/, "") || "/" : input.pathname;
-  return (APP_FIRST_PATHS as readonly string[]).includes(path) ? TALK_HOME : null;
+  // 웹 브라우저의 / 는 소개 화면 그대로 — 웹에서 보내는 것은 옛 사업 첫 화면(/plan)뿐이다(2026-12-06 사장님: "배포했다며 하단바도 그대로인데?")
+  const paths: readonly string[] = input.inApp ? APP_FIRST_PATHS : WEB_FIRST_PATHS;
+  return paths.includes(path) ? TALK_HOME : null;
 }
 
 /** 상태 길의 답을 읽는다 — 정확히 true 인 값만 true, 그 밖의 칸은 버린다. home 은 open 일 때만 */
@@ -54,8 +56,8 @@ export function readTalkEntry(raw: unknown): TalkEntry {
 }
 
 /** 지금 화면에서 대화로 보낼까 — 보낼 주소, 아니면 null. entry 를 아직 모르면(null) 보내지 않는다 */
-export function talkHomeRedirect(input: { entry: TalkEntry | null; pathname: string; search: string; sent: boolean }): string | null {
-  if (!input.entry?.home || input.sent) return null;
+export function talkHomeRedirect(input: { entry: TalkEntry | null; pathname: string; search: string }): string | null {
+  if (!input.entry?.home) return null;
   const path = input.pathname.length > 1 ? input.pathname.replace(/\/+$/, "") : input.pathname;
   if (path !== "/plan") return null;
   if (input.search.replace(/^\?/, "") !== "") return null;
