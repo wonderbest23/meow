@@ -6,7 +6,10 @@ import { readTalkUsage } from "../lib/prefs/usage-server";
 import { TALK_DEFAULTS, talkCustomerDailyTurnLimit, talkDailyTurnLimit, talkOpenToAll } from "../lib/talk/config";
 import { accountLimit } from "../lib/account-limits";
 // 이 계정의 하루 말 수는 계정 한도 표 한 곳(lib/account-limits.ts) — 예전 talkTurnLimitFor 와 같은 값을 그 표에서 본다
-const talkTurnLimitFor = (operator: boolean, env?: Record<string, string>) => accountLimit("talk-turns", operator, env);
+// 이 파일은 모두에게 열기를 닫았을 때(값 0 — 비상 끄기)의 손님 스위치(TALK_OPEN_TO_ALL) · 손님 몫 한도를 본다.
+// 기본(켜짐)에서 로그인한 계정 모두가 같은 문 · 같은 한도인 것은 scripts/open-to-all.test.ts(2026-12-06 사장님 "운영자 손님을 왜 나누냐고 그냥 오픈하라고")
+process.env.OPEN_ALL_TO_SIGNED_IN = "0";
+const talkTurnLimitFor = (operator: boolean, env?: Record<string, string>) => accountLimit("talk-turns", operator, env ? { OPEN_ALL_TO_SIGNED_IN: "0", ...env } : undefined);
 import { onTalkScreen, readTalkEntry, TALK_ENTRY_CLOSED, TALK_ENTRY_LABEL, TALK_HOME, TALK_HOME_SENT_KEY, TALK_STATUS_PATH, talkEntryOf, talkHomeRedirect } from "../lib/talk/entry";
 import { talkGate, type TalkIdentity } from "../lib/talk/gate";
 import { admitTalkTurn, type TalkAdmissionDeps } from "../lib/talk/service";
@@ -28,7 +31,7 @@ const uncomment = (source: string) => source.replace(/^\s*\/\/.*$/gm, "").replac
 const OPERATOR: TalkIdentity = { userId: "user-op", email: "op@example.com", ownerHash: "hash-op" };
 const CUSTOMER: TalkIdentity = { userId: "user-c", email: "someone@example.com", ownerHash: "hash-c" };
 const isOperator = (email: string | null) => email === "op@example.com";
-const ON = { TALK_ENABLED: "1" }, OPEN = { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1" };
+const ON = { TALK_ENABLED: "1", OPEN_ALL_TO_SIGNED_IN: "0" }, OPEN = { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", OPEN_ALL_TO_SIGNED_IN: "0" };
 
 (async () => {
   // ── 1) 손님에게 열기 스위치 ──
@@ -54,7 +57,8 @@ const ON = { TALK_ENABLED: "1" }, OPEN = { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: 
   // ── 2) 하루 말 수 — 손님 30 · 운영자 그대로 ──
   {
     assert.equal(TALK_DEFAULTS.customerDailyTurns, 30);
-    assert.equal(talkTurnLimitFor(false, {}), 30, "손님 기본 30");
+    assert.equal(talkTurnLimitFor(false, {}), 30, "닫았을 때 손님 기본 30");
+    assert.equal(accountLimit("talk-turns", false, {}), 200, "기본(모두에게 열기)에서는 운영자가 아닌 계정도 운영자 값 200");
     assert.equal(talkTurnLimitFor(true, {}), talkDailyTurnLimit({}), "운영자는 지금 값(TALK_DAILY_TURN_LIMIT)");
     assert.equal(talkTurnLimitFor(true, {}), 200, "운영자 기본 200(지금과 같다)");
     assert.equal(talkTurnLimitFor(true, { TALK_DAILY_TURN_LIMIT: "150" }), 150, "운영의 150 그대로");

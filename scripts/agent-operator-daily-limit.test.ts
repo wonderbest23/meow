@@ -12,7 +12,8 @@ import { startAgentRun, type AgentDeps, type AgentIdentity } from "../lib/agent/
  * 4) 환경값이 이상하면(없음 · 글자 · 0 · 음수 · 200 초과 · 소수) 기본값. 손님 상한이 0(모두 막기)이면 운영자도 막힌다
  */
 const KEY = "k".repeat(40);
-const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY, [AGENT_OPEN_TO_ALL_ENV]: "1" };
+// 모두에게 열기를 닫은 때("0" — 비상 끄기)의 운영자만 문을 본다. 기본(켜짐)에서 손님도 같은 문 · 같은 한도인 것은 scripts/open-to-all.test.ts(2026-12-06 "그냥 오픈")
+const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY, [AGENT_OPEN_TO_ALL_ENV]: "1", OPEN_ALL_TO_SIGNED_IN: "0" };
 const OPERATOR: AgentIdentity = { userId: "user-operator", email: "op@example.com", ownerHash: "hash-op" };
 const CUSTOMER: AgentIdentity = { userId: "user-customer", email: "someone@example.com", ownerHash: "hash-someone" };
 const GOAL = { goal: "네이버에서 오늘 날씨를 찾아 줘" };

@@ -95,13 +95,15 @@ async function main() {
     const firstScreen = (entry: TalkEntry) => talkHomeRedirect({ entry, pathname: "/plan", search: "", sent: false });
     assert.equal(firstScreen(talkEntryOf(talkGate(OPERATOR, { env: ON, isOperator }))), TALK_HOME, "운영자 → 대화");
     assert.equal(firstScreen(talkEntryOf(talkGate(CUSTOMER, { env: OPEN, isOperator }))), TALK_HOME, "손님에게 열면(TALK_OPEN_TO_ALL=1) 손님도 → 대화");
-    assert.equal(firstScreen(talkEntryOf(talkGate(CUSTOMER, { env: ON, isOperator }))), null, "손님에게 열지 않았으면 손님은 /plan 그대로");
+    assert.equal(firstScreen(talkEntryOf(talkGate(CUSTOMER, { env: ON, isOperator }))), TALK_HOME, "기본(모두에게 열기 — 2026-12-06 \"그냥 오픈\")에서는 손님도 → 대화");
+    assert.equal(firstScreen(talkEntryOf(talkGate(CUSTOMER, { env: { ...ON, OPEN_ALL_TO_SIGNED_IN: "0" }, isOperator }))), null, "모두에게 열기를 닫고(값 0) 손님에게 열지 않았으면 손님은 /plan 그대로");
     assert.deepEqual(talkEntryOf(talkGate(OPERATOR, { env: {}, isOperator })), TALK_ENTRY_CLOSED, "대화가 꺼져 있으면 아무도 보내지 않는다");
     const page = uncomment(read("app/plan/talk/page.tsx"));
     assert.match(page, /if \(!gate\.ok\) \{ if \(gate\.why === "login"\) return <TalkLogin \/>; if \(gate\.why === "not_operator"\) redirect\("\/plan"\); notFound\(\); \}/, "로그인 전 = 로그인 안내 · 못 쓰는 계정 = /plan · 꺼짐 = 없는 화면");
   });
 
   await rule("5) 고리 없음 — 앱 · 웹 × 로그인 × 계정 × 스위치 모든 경우에 / 에서 몇 걸음 안에 멈추고 멈춘 화면이 맞다", () => {
+    // openToAll — 손님에게 열린 세상(기본: 모두에게 열기 켜짐) · false 는 모두에게 열기를 닫은(값 0) 세상
     type World = { inApp: boolean; signedIn: boolean; operator: boolean; talkOn: boolean; openToAll: boolean; sent: boolean };
     /** 한 걸음 — 미들웨어(로그인 쿠키면 / → /plan) · 서버(appSignedOutHome) · 화면(TalkHome) · 대화 화면의 문을 차례로. 멈추면 화면 이름 */
     const step = (world: World, path: string): { go: string } | { screen: string } => {
@@ -114,14 +116,14 @@ async function main() {
         const to = appSignedOutHome({ ...world, pathname: "/plan" });
         if (to) return { go: to };
         if (!world.signedIn) return { screen: "PlanList(로그인 전 · 대화 꺼짐)" };
-        const env = { ...(world.talkOn ? { TALK_ENABLED: "1" } : {}), ...(world.openToAll ? { TALK_OPEN_TO_ALL: "1" } : {}) };
+        const env = { ...(world.talkOn ? { TALK_ENABLED: "1" } : {}), ...(world.openToAll ? { TALK_OPEN_TO_ALL: "1" } : { OPEN_ALL_TO_SIGNED_IN: "0" }) };
         const entry = talkEntryOf(talkGate(world.operator ? OPERATOR : CUSTOMER, { env, isOperator }));
         const target = talkHomeRedirect({ entry, pathname: "/plan", search: "", sent: world.sent });
         if (target) { world.sent = true; return { go: target }; }
         return { screen: "PlanList" };
       }
       if (path === TALK_HOME) {
-        const env = { ...(world.talkOn ? { TALK_ENABLED: "1" } : {}), ...(world.openToAll ? { TALK_OPEN_TO_ALL: "1" } : {}) };
+        const env = { ...(world.talkOn ? { TALK_ENABLED: "1" } : {}), ...(world.openToAll ? { TALK_OPEN_TO_ALL: "1" } : { OPEN_ALL_TO_SIGNED_IN: "0" }) };
         const gate = talkGate(world.signedIn ? (world.operator ? OPERATOR : CUSTOMER) : null, { env, isOperator });
         if (gate.ok) return { screen: "Talk" };
         if (gate.why === "login") return { screen: "TalkLogin" };

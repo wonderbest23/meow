@@ -129,7 +129,9 @@ async function main() {
     assert.equal(parseTalkRequest(body)?.attachments?.length, 1);
     assert.equal(parseTalkRequest({ message: "", history: [] }), null, "글도 첨부도 없으면 받지 않는다");
     assert.equal((await admitTalkTurn(identity, body, admission(true))).ok, true, "운영자");
-    const closed = await admitTalkTurn(identity, body, admission(false));
+    // 모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)
+    assert.equal((await admitTalkTurn(identity, body, admission(false))).ok, true, "기본(모두에게 열기)에서는 손님도 첨부");
+    const closed = await admitTalkTurn(identity, body, admission(false, { OPEN_ALL_TO_SIGNED_IN: "0" }));
     assert.ok(!closed.ok && closed.status === 403 && closed.code === "TALK_ATTACH_CLOSED", "손님은 스위치가 꺼져 있으면 첨부를 받지 않는다");
     assert.equal((await admitTalkTurn(identity, { message: "안녕", history: [] }, admission(false))).ok, true, "글만은 손님도(대화가 열려 있으면)");
     assert.equal((await admitTalkTurn(identity, body, admission(false, { TALK_EXTRAS_OPEN: "1" }))).ok, true, "스위치를 켜면 손님도");

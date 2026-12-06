@@ -56,8 +56,10 @@ async function main() {
     assert.ok(!login.ok && login.status === 401 && login.why === "login", "로그인 안 함 → 401");
     const closedToAll = talkGate(null, { env: {}, isOperator });
     assert.ok(!closedToAll.ok && closedToAll.status === 404, "꺼져 있으면 로그인 여부보다 먼저 404");
-    const customer = talkGate(CUSTOMER, { env: ON, isOperator });
-    assert.ok(!customer.ok && customer.status === 403 && customer.why === "not_operator", "운영자 아님 → 403");
+    // 모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)
+    const customer = talkGate(CUSTOMER, { env: { ...ON, OPEN_ALL_TO_SIGNED_IN: "0" }, isOperator });
+    assert.ok(!customer.ok && customer.status === 403 && customer.why === "not_operator", "운영자 아님 → 403(닫았을 때)");
+    assert.ok(talkGate(CUSTOMER, { env: ON, isOperator }).ok, "기본(모두에게 열기)에서는 운영자가 아닌 계정도 열린다");
     assert.equal(!customer.ok && customer.message, TALK_MESSAGES.closed, "운영자가 아닌 계정에는 꺼져 있을 때와 같은 말");
     assert.ok(talkGate(OPERATOR, { env: ON, isOperator }).ok, "켜져 있고 운영자 계정이면 열린다");
   }
@@ -76,7 +78,7 @@ async function main() {
   }
   {
     const body = { message: "동네 반찬가게 하고 싶어요", history: [] };
-    for (const [identity, env, status] of [[OPERATOR, {}, 404], [null, ON, 401], [CUSTOMER, ON, 403]] as const) {
+    for (const [identity, env, status] of [[OPERATOR, {}, 404], [null, ON, 401], [CUSTOMER, { ...ON, OPEN_ALL_TO_SIGNED_IN: "0" }, 403]] as const) {
       const { deps, seen } = admission({ env });
       const result = await admitTalkTurn(identity, body, deps);
       assert.ok(!result.ok && result.status === status, `문 ${status}`);

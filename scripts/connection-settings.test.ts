@@ -82,7 +82,7 @@ async function main() {
     const deps = { env: ON, isOperator: (email: string | null) => email === "op@x", store };
     assert.deepEqual(await api.runnerPermissionTable(id, deps), { naver: { look: "auto" } });
     assert.equal(await api.runnerPermissionTable(id, { ...deps, env: {} }), null, "스위치 꺼짐 → 싣지 않음");
-    assert.equal(await api.runnerPermissionTable({ ...id, email: "guest@x" }, deps), null, "운영자 아님 → 싣지 않음");
+    assert.equal(await api.runnerPermissionTable({ ...id, email: "guest@x" }, { ...deps, env: { ...ON, OPEN_ALL_TO_SIGNED_IN: "0" } }), null, "운영자 아님 → 싣지 않음 — 모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)");
     const broken = { ...store, read: async () => { throw new Error("down"); } };
     assert.deepEqual(await api.runnerPermissionTable(id, { ...deps, store: broken }), {}, "못 읽으면 빈 표(모두 묻기)");
     assert.deepEqual(cleanPermissionTable({ naver: { look: "auto", pay: "auto", fly: "ask" }, nowhere: { look: "off" }, instagram: "x" }), { naver: { look: "auto" } });
@@ -126,7 +126,7 @@ async function main() {
     const id = { userId: "u", email: "op@x", ownerHash: "own" };
     const deps = { env: ON, isOperator: (email: string | null) => email === "op@x", store };
     assert.equal((await api.readConnectionSettings(id, "naver", { ...deps, env: {} })).status, 404);
-    assert.equal((await api.readConnectionSettings({ ...id, email: "g@x" }, "naver", deps)).status, 404);
+    assert.equal((await api.readConnectionSettings({ ...id, email: "g@x" }, "naver", { ...deps, env: { ...ON, OPEN_ALL_TO_SIGNED_IN: "0" } })).status, 404, "모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)");
     assert.equal((await api.readConnectionSettings(null, "naver", deps)).status, 401);
     assert.equal((await api.readConnectionSettings(id, "nowhere", deps)).status, 404);
     const first = await api.readConnectionSettings(id, "naver", deps);

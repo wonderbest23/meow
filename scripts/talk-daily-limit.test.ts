@@ -38,7 +38,8 @@ await rule("1) 스위치 — 환경값이 없으면 꺼짐(설정 null) · \"1\"
   const on = { TALK_DAILY_LIMIT_ENABLED: "1" };
   assert.deepEqual(mod.dailyLimitConfig(false, on), { allowance: talkTurnLimitFor(false, on), resetHour: 4 }, "손님 한도 · 새벽 4시(참고 앱 실측)");
   assert.deepEqual(mod.dailyLimitConfig(true, on), { allowance: talkTurnLimitFor(true, on), resetHour: 4 }, "운영자 한도");
-  assert.equal(mod.dailyLimitConfig(false, { ...on, TALK_CUSTOMER_DAILY_TURNS: "12" })?.allowance, 12, "숫자는 환경값에서");
+  assert.equal(mod.dailyLimitConfig(false, { ...on, TALK_CUSTOMER_DAILY_TURNS: "12", OPEN_ALL_TO_SIGNED_IN: "0" })?.allowance, 12, "숫자는 환경값에서(모두에게 열기를 닫았을 때의 손님 몫)");
+  assert.equal(mod.dailyLimitConfig(false, { ...on, TALK_DAILY_TURN_LIMIT: "150", TALK_CUSTOMER_DAILY_TURNS: "12" })?.allowance, 150, "기본(모두에게 열기)에서는 운영자 값 하나 — 숫자는 환경값에서");
   for (const [raw, hour] of [["0", 0], ["23", 23], ["24", 4], ["-1", 4], ["4.5", 4], ["abc", 4], ["", 4]] as const) assert.equal(mod.dailyLimitConfig(false, { ...on, TALK_DAILY_LIMIT_RESET_HOUR: raw })?.resetHour, hour, `다시 차는 시각 '${raw}'`);
   // 기본값의 근거 — 한 마디 원가 약 20원(손님 기본 30마디 ≈ 600원/일). 원가 숫자는 코드 안 설명에만, 화면에는 없다
   assert.equal(mod.TALK_TURN_COST_KRW_HINT, 20);

@@ -225,7 +225,8 @@ async function main() {
   /* ── 7) 스위치 · 알림 · 연결 ── */
   {
     assert.equal((await phoneVaultTransfer(identity, { op: "pending" }, { ...env.deps, enabled: false })).status, 404, "스위치가 꺼져 있으면 없는 길");
-    assert.equal((await phoneVaultTransfer(identity, { op: "pending" }, { ...env.deps, isOperator: () => false })).status, 404, "운영자가 아니면 없는 길");
+    const closedToAll = async <T,>(run: () => Promise<T>): Promise<T> => { const saved = process.env.OPEN_ALL_TO_SIGNED_IN; process.env.OPEN_ALL_TO_SIGNED_IN = "0"; try { return await run(); } finally { if (saved === undefined) delete process.env.OPEN_ALL_TO_SIGNED_IN; else process.env.OPEN_ALL_TO_SIGNED_IN = saved; } };
+    assert.equal((await closedToAll(() => phoneVaultTransfer(identity, { op: "pending" }, { ...env.deps, isOperator: () => false }))).status, 404, "운영자가 아니면 없는 길 — 모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)");
     assert.equal((await phoneVaultTransfer(null, { op: "pending" }, env.deps)).status, 401, "로그인 필요");
     const id = "55555555-eeee-4eee-8eee-555555555555";
     const apns = transferRequestApns(id, { account: "tag", topic: "com.oneulstart.app" });
