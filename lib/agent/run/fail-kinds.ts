@@ -8,7 +8,7 @@
  * 내부 주소 차단은 그대로다: 이름을 풀지 못한 주소도(없는 이름 · 잠깐 못 풂) 열지 않는다 — 까닭만 따로 말한다(규칙 시험: scripts/agent-fail-kinds.test.ts).
  * 이 파일은 아무것도 가져오지 않는다(작업 서버 · 웹 어디서 불러도 같다).
  */
-export type FailKind = "no_such_host" | "host_lookup" | "internal_address" | "page_blocked" | "site_blocked" | "site_install" | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network";
+export type FailKind = "no_such_host" | "host_lookup" | "internal_address" | "page_blocked" | "login_wrong" | "login_wrong_screen" | "login_wrong_thrice" | "login_lost" | "login_not_yet" | "handoff_timeout" | "browser_gone" | "site_blocked" | "site_install" | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network";
 
 export type FailEntry = { why: string; brain: string; customer: string; ask: boolean; safety: boolean };
 
@@ -38,6 +38,50 @@ export const FAIL_KINDS: Readonly<Record<FailKind, FailEntry>> = {
     brain: "The browser did not open that page: the address rule blocked this navigation (for example an internal or private address, or our own service). Do not try to open it again in any form; go back and choose a different step.",
     customer: "이 주소는 열 수 없어요 — {subject}. 화면에서 뒤로 가서 다른 길로 해 주세요.",
     ask: false, safety: true,
+  },
+  // 엔진이 금고의 로그인을 넣고 눌렀는데 사이트가 받지 않았다(vault-login/login-watch.ts) — 같은 카드를 다시(세 번째면 화면 넘겨받기). 틀린 값은 저장하지 않는다
+  login_wrong: {
+    why: "사이트가 아이디나 비밀번호가 맞지 않다고 했어요",
+    brain: "The site did not accept the login the service entered (wrong ID or password). The customer is asked to enter it again on the login card. Do not type a password yourself and do not press the login button again.",
+    customer: "아이디나 비밀번호가 맞지 않아요. 다시 입력해 주세요.",
+    ask: false, safety: false,
+  },
+  login_wrong_screen: {
+    why: "사이트가 아이디나 비밀번호가 맞지 않다고 했어요(카드를 쓸 수 없는 일)",
+    brain: "The site did not accept the login the service entered (wrong ID or password). The customer will log in on the live screen. Do not type a password yourself.",
+    customer: "아이디나 비밀번호가 맞지 않아요. 화면에서 직접 로그인해 주세요.",
+    ask: false, safety: false,
+  },
+  login_wrong_thrice: {
+    why: "같은 사이트에서 로그인이 세 번 맞지 않았어요",
+    brain: "The login failed three times on this site. The customer will log in on the live screen. Do not try the login again yourself.",
+    customer: "세 번 맞지 않았어요. 화면에서 직접 로그인해 주세요.",
+    ask: false, safety: false,
+  },
+  // 막다른 곳 없음(2026-12-06 사장님 "안 되거나 로그인이 풀리면 거기에 상응하는 답변도 없어") — 넘겨받은 화면 · 도는 일이 막히면 무엇이 · 왜 · 다음에 할 것 하나를 한 줄로(scripts/dead-ends.test.ts)
+  login_lost: {
+    why: "로그인했던 사이트가 다시 로그인 화면을 보여요(로그인 풀림 · 만료)",
+    brain: "The site logged the customer out or the saved login expired (it shows the login screen again). The customer is asked to log in again. Do not type a password yourself.",
+    customer: "로그인이 풀렸어요. 다시 로그인해 주세요.",
+    ask: false, safety: false,
+  },
+  login_not_yet: {
+    why: "손님이 마쳤다고 했는데 아직 로그인 화면이에요",
+    brain: "The customer said they finished, but the site still shows the login screen. The customer is asked to log in again (the same kind of card as before). Do not type a password yourself.",
+    customer: "아직 로그인이 안 됐어요. 다시 로그인해 주세요.",
+    ask: false, safety: false,
+  },
+  handoff_timeout: {
+    why: "손님 차례를 기다리는 시간이 지났어요",
+    brain: "The customer did not finish on the screen in time, so the task was closed. There is nothing more to do in this task.",
+    customer: "기다리는 시간이 지나서 닫았어요. 다시 시작해 주세요",
+    ask: false, safety: false,
+  },
+  browser_gone: {
+    why: "서버 브라우저가 스스로 닫혔어요",
+    brain: "The server browser closed by itself, so the task stopped. There is nothing more to do in this task.",
+    customer: "서버 브라우저가 닫혀서 멈췄어요. 다시 시작해 주세요",
+    ask: false, safety: false,
   },
   site_blocked: {
     why: "사이트가 서버 브라우저 접속을 막았어요",
@@ -88,6 +132,12 @@ export const FAIL_KIND_NAMES = Object.keys(FAIL_KINDS) as FailKind[];
 /** 손님에게 보이는 한 줄 — {subject} 가 있으면 채운다 */
 export function failLine(kind: FailKind, subject = "그 사이트가"): string {
   return FAIL_KINDS[kind].customer.replace("{subject}", subject);
+}
+
+/** 이 글이 표의 손님 말인가({subject} 자리는 무엇이든) — 화면이 그 앞에 다른 머리말('아직 끝나지 않은 것 같아요')을 덧붙이지 않게 */
+export function isFailLine(text: string): boolean {
+  const escape = (part: string) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return FAIL_KIND_NAMES.some((kind) => new RegExp(`^${FAIL_KINDS[kind].customer.split("{subject}").map(escape).join(".+")}$`).test(text.trim()));
 }
 
 /** 없는 이름을 뜻하는 이름 풀이 오류 부호(Node dns.lookup · getaddrinfo) */

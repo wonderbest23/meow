@@ -13,6 +13,7 @@ import { AppLockScreen } from "../../../components/app-lock-gate";
 import { REST_SAID, type RestCard } from "../../../lib/talk/cards-rest";
 import theme from "../../../components/workspace-theme.module.css";
 import { approvalSaid } from "../../../lib/agent/run/approval";
+import { failLine } from "../../../lib/agent/run/fail-kinds";
 import type { TalkCompare } from "../../../lib/talk/compare";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkCardView } from "../../plan/talk/TalkCards";
@@ -87,6 +88,9 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-card-fixture="vault-login-pending"><AgentVaultLoginCard site="the-internet.herokuapp.com" onSave={pending} /></div>
         <div className={styles.turn} data-card-fixture="vault-login-folded"><AgentVaultLoginCard site="the-internet.herokuapp.com" defaultFolded onSave={pending} /></div>
         <div className={styles.turn} data-card-fixture="vault-login-saved"><AgentVaultLoginCard site="the-internet.herokuapp.com" state="saved" /><p className={styles.ai}>로그인 정보를 확인했어요. 바로 로그인해 볼게요.</p></div>
+        {/* 보낸 뒤(사이트가 받아 준 뒤에 저장) · 틀려서 다시 뜬 카드(까닭 한 줄 + 방금 넣은 아이디, 비밀번호는 비움) — lib/agent/vault-login/trial.ts · login-watch.ts */}
+        <div className={styles.turn} data-card-fixture="vault-login-sent"><AgentVaultLoginCard site="the-internet.herokuapp.com" state="sent" /></div>
+        <div className={styles.turn} data-card-fixture="vault-login-retry"><AgentVaultLoginCard site="the-internet.herokuapp.com" notice={failLine("login_wrong")} defaultUsername="tomsmith" onSave={pending} /></div>
         {/* 우리에게만 있는 카드 — 사업계획서 만들기(승인 카드 부품) · 결과물 · 본인확인 · 보기 칩 · 다시 들어왔을 때 줄 */}
         <div className={styles.turn} data-card-fixture="plan-confirm"><TalkCardView {...ours} card={{ kind: "confirm-plan", id: "c1", planId: "p-preview", title: "사업계획서", line: "지금까지 정한 내용으로 만들어요.", revision: 1 }} /></div>
         <div className={styles.turn} data-card-fixture="result"><TalkCardView {...ours} card={{ kind: "result", id: "r1", planId: "p-preview", what: "plan", title: "사업계획서", line: "만들어 둔 계획서가 있어요.", href: "/plan/document?planId=p-preview" }} /></div>

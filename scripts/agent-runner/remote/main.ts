@@ -207,6 +207,8 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
       return vaultLogEnabled(env) ? loggedSaveIdentity(save, vaultLog ?? (async () => { throw new Error("no log"); })) : save;
     })() } : {}),
     ...(vault && transitKey ? { saveVaultItem: (owner: string, item: unknown) => saveVaultItemOnRunner(vault, transitKey!, owner, item) } : {}),
+    // 카드 값은 먼저 그 일의 메모리 금고에(같은 상자 · 같은 개인키) — 사이트가 로그인을 받아 주면 위 saveVaultItem 으로 저장(lib/agent/vault-login/trial.ts)
+    ...(vault && transitKey ? { openVaultItem: (into: SealedVault, owner: string, item: unknown) => saveVaultItemOnRunner(into, transitKey!, owner, item) } : {}),
     verifyTarget: fake ? { allow: [fakeHost], start: `http://${fakeHost}/` } : undefined,
     ...(events.notify ? { notify: events.notify } : {}),
     ...(createRtc ? { createRtc } : {}),

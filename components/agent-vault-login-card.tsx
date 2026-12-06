@@ -11,13 +11,15 @@ import { TalkPill } from "./talk-pill";
  * 금고형 로그인 카드(자율 채팅 — 서버 브라우저가 로그인 화면에서 멈췄을 때) — 참고 앱 실측(저장소 밖 명세 10 §12-10 · §12-1 · §12-13)의 모양 그대로.
  *   pending     펼친 카드: 지구 아이콘 + '<사이트> 로그인' + 접기 / 입력칸 2개(아이디 · 비밀번호 + 눈) / '기억나지 않나요? ⌄'(떠 있는 메뉴 두 줄) / [로그인](칸이 비면 꺼진 회색) / 자물쇠 안내 상자 ›
  *               접으면 흰 알약(지구 + 제목 한 줄) — 누르면 다시 펼친다
- *   saved       답한 뒤 회색 알약 '✓ 로그인 정보를 저장했어요'(12-1)
+ *   saved       (예전 대화 기록) 회색 알약 '✓ 로그인 정보를 저장했어요'(12-1)
+ *   sent        답한 뒤 회색 알약 '로그인 정보를 받았어요' — 금고 저장은 사이트가 로그인을 받아 준 뒤 엔진이 하고 일의 기록에 한 줄(lib/agent/vault-login/trial.ts)
+ *   notice      틀려서 다시 뜬 카드 — 까닭 한 줄(실패 종류 표 login_wrong)을 칸 위에. 아이디는 방금 넣은 것으로 채워 두고 비밀번호는 비운다(defaultUsername)
  *   superseded  새 카드가 와서 대체된 옛 카드 — 흐린 지구 + 흐린 제목 + '가장 최근 카드에 답해 주세요'(자리가 모자라면 …). 누를 수 없다(12-13)
  * 값이 가는 곳은 /api/agent/vault-login 하나 — 비밀번호는 이 기기에서 작업 서버 공개키로 잠근 상자(lib/agent/vault-login/transit.ts)로만 간다. 대화(AI) · 대화 기록 · 이 기기 저장소 · 분석에는 가지 않는다.
  * 입력칸은 상태에 값을 두지 않는다(비제어 입력, 단 [로그인] 켜짐을 알려고 '비었는가'만 본다). 보내고 나면 칸을 비운다.
  * 단추는 대화 카드 단추 한 벌(components/talk-pill — go · off)을 쓴다. 규칙 시험: scripts/agent-vault-login.test.ts
  */
-export type VaultLoginCardState = "pending" | "saved" | "superseded";
+export type VaultLoginCardState = "pending" | "saved" | "sent" | "superseded";
 export type VaultLoginSaveResult = { ok: true } | { ok: false; why: string };
 
 /** 상자로 잠가 /api/agent/vault-login 에 보낸다 — 공개키는 GET 으로 그때그때 받는다(이 기기에 두지 않는다) */
@@ -35,9 +37,13 @@ export async function saveVaultLoginFromCard(site: string, username: string, pas
   } catch { return { ok: false, why: "연결이 고르지 않아 저장하지 못했어요. 다시 눌러 주세요." }; }
 }
 
-export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = false, onSave = saveVaultLoginFromCard, onSaved, onSay, onOtherWay }: {
+export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = false, notice, defaultUsername, onSave = saveVaultLoginFromCard, onSaved, onSay, onOtherWay }: {
   site: string;
   state?: VaultLoginCardState;
+  /** 틀려서 다시 뜬 카드의 까닭 한 줄 */
+  notice?: string;
+  /** 다시 뜬 카드 — 손님이 방금 넣은 아이디(이 화면의 메모리에서만. 비밀번호는 다시 넣는다) */
+  defaultUsername?: string;
   /** 확인 화면 — 접힌 모양으로 시작 */
   defaultFolded?: boolean;
   /** 저장하는 길 — 기본은 /api/agent/vault-login(시험 · 확인 화면은 가짜) */
@@ -60,6 +66,7 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
   const title = vaultCardTitle(site);
 
   if (state === "saved") return <p className={styles.saved} data-vault-login-card="saved"><Check size={20} aria-hidden="true" className={styles.check} /><span>{VAULT_CARD_TEXT.saved}</span></p>;
+  if (state === "sent") return <p className={styles.saved} data-vault-login-card="sent"><Lock size={18} aria-hidden="true" className={styles.check} /><span>{VAULT_CARD_TEXT.sent}</span></p>;
   if (state === "superseded") return <p className={styles.superseded} data-vault-login-card="superseded"><Globe size={19} aria-hidden="true" className={styles.dimGlobe} /><span className={styles.dimText}><span className={styles.dimTitle}>{title}</span> {VAULT_CARD_TEXT.superseded}</span></p>;
   if (folded) return <button type="button" className={styles.folded} onClick={() => setFolded(false)} aria-label={`${title} ${VAULT_CARD_TEXT.expand}`} data-vault-login-card="folded"><Globe size={24} aria-hidden="true" className={styles.globe} /><span className={styles.title}>{title}</span></button>;
 
@@ -82,8 +89,9 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
       <strong className={styles.title}>{title}</strong>
       <button type="button" className={styles.fold} onClick={() => setFolded(true)} aria-label={VAULT_CARD_TEXT.collapse} data-vault-login-fold=""><Minimize2 size={28} aria-hidden="true" /></button>
     </header>
+    {notice && <p className={styles.why} role="status" data-vault-login-retry="">{notice}</p>}
     <div className={styles.fields}>
-      <input className={styles.input} id={`${id}-user`} name="username" type="text" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={200} placeholder={VAULT_CARD_TEXT.username} aria-label={VAULT_CARD_TEXT.username} />
+      <input className={styles.input} id={`${id}-user`} name="username" defaultValue={defaultUsername} type="text" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={200} placeholder={VAULT_CARD_TEXT.username} aria-label={VAULT_CARD_TEXT.username} />
       <span className={styles.secret}>
         <input className={styles.input} id={`${id}-pw`} name="password" type={shown ? "text" : "password"} autoComplete="off" maxLength={200} placeholder={VAULT_CARD_TEXT.password} aria-label={VAULT_CARD_TEXT.password} />
         <button type="button" className={styles.eye} onClick={() => setShown((value) => !value)} aria-label={shown ? "비밀번호 가리기" : "비밀번호 보기"} aria-pressed={shown}>{shown ? <EyeOff size={24} aria-hidden="true" /> : <Eye size={24} aria-hidden="true" />}</button>
@@ -95,7 +103,7 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
         {(["username", "password"] as const).map((which) => <button key={which} type="button" role="menuitem" className={styles.menuItem} onClick={() => { setMenu(false); onSay?.(vaultForgotSaid(which)); }}>{vaultForgotSaid(which)}</button>)}
       </div>}
     </div>
-    {/* 아이디 · 비밀번호 말고 직접 로그인하는 길 — 늘 보이고 칸이 비어도 누른다(네이버 · 카카오 아이디로 가입한 사이트 · 우리 추가) */}
+    {/* 아이디 · 비밀번호 말고 직접 로그인하는 길 — 늘 보이고 칸이 비어도 누른다(네이버 · 카카오 아이디로 가입한 사이트 — 사이트 단추 이름 그대로 보이기 전의 대신 길) */}
     <div className={`${styles.forgotRow} ${styles.otherRow}`}>
       <button type="button" className={styles.forgot} onClick={() => { setMenu(false); onOtherWay?.(); }} data-vault-login-other="">{VAULT_CARD_TEXT.otherWay}</button>
     </div>

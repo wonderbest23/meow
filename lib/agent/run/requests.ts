@@ -166,6 +166,8 @@ export class RequestBook {
   closeAll() { const at = this.now(); for (const item of this.items) if (item.status === "pending") { item.status = "expired"; item.closedAt = at; } }
 
   get pending(): AgentRequest | null { return this.items.find((item) => item.status === "pending") ?? null; }
+  /** 대기 중인 카드의 한 줄을 바꾼다 — 손님 차례 동안 막다른 까닭이 새로 생겼을 때(엔진만 부른다 · 번호 · 종류는 그대로) */
+  renote(message: string) { const pending = this.pending; if (pending) pending.message = message; }
   /** 지난 카드까지(최근 20장) — 사본 */
   list(): AgentRequest[] { return this.items.slice(-20).map((item) => ({ ...item, ...(item.options ? { options: item.options.map((option) => ({ ...option })) } : {}), ...(item.pairs ? { pairs: item.pairs.map((pair) => ({ ...pair })) } : {}) })); }
 }

@@ -1,6 +1,10 @@
 import { connectionGuide, connectionStartable, findConnection, type AgentConnection } from "../../../lib/agent/connections";
 import { cleanIdentity, type IdentityFacts } from "../../../lib/agent/identity";
 import type { RunnerSaveResult } from "../../../lib/agent/vault-login/runner-save";
+import { failLine } from "../../../lib/agent/run/fail-kinds";
+import { scopeHost } from "../../../lib/agent/vault-login/scope";
+import { TrialLogins } from "../../../lib/agent/vault-login/trial";
+import type { SealedVault } from "../../../lib/agent/vault-sealed/vault";
 import { findRecipe } from "../../../lib/agent/recipes";
 import type { PhoneKeyManager } from "../../../lib/agent/vault-phone/runner-keys";
 import { BROWSER_GONE, CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, HANDOVER_TIMING } from "../../../lib/agent/remote/handover";
@@ -205,6 +209,8 @@ export type CoreDeps = {
   saveIdentity?: (owner: string, facts: IdentityFacts) => Promise<void>;
   /** 금고형 로그인 항목을 여는 · 넣는 길(lib/agent/vault-login/runner-save.ts) — 없으면(스위치 꺼짐 · 열쇠 없음) 받지 않는다 */
   saveVaultItem?: (owner: string, item: unknown) => Promise<RunnerSaveResult>;
+  /** 금고형 로그인 상자를 주어진 금고(이 실행의 메모리 금고)에 여는 길 — 있으면 카드 값은 사이트가 로그인을 받아 준 뒤에만 진짜 금고에 들어간다(lib/agent/vault-login/trial.ts) */
+  openVaultItem?: (into: SealedVault, owner: string, item: unknown) => Promise<RunnerSaveResult>;
   /** 검증 전용 스위치가 켜졌을 때 갈 곳(컨테이너 안 가짜 사이트) — 연결하기도 그 사이트의 로그인 화면(start + "login")으로 간다 */
   verifyTarget?: { allow: readonly string[]; start: string };
   recipes?: (id: string) => AgentRecipe | undefined;
@@ -243,9 +249,9 @@ export type LiveAttach = { bin: boolean; view: boolean; /** 기기 안 브라우
 export { CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED };
 /** 붙자마자 기기에 알리는 것 — 받는 입력 · 살아 있음 신호 간격. 예전 작업 서버는 보내지 않는다(기기는 그때 예전 입력만 쓴다) */
 export const LIVE_HELLO = { v: 3, tick: HANDOVER_TIMING.heartbeatMs, inputs: [...LIVE_INPUTS], frames: ["bin"] };
-export const BROWSER_GONE_REASON = "서버 브라우저가 닫혀서 멈췄어요";
+export const BROWSER_GONE_REASON = failLine("browser_gone");
 export const RESTART_REASON = "서버가 다시 시작돼 멈췄어요";
-export const HANDOFF_TIMEOUT_REASON = "기다리는 시간이 지나서 닫았어요. 다시 시작해 주세요";
+export const HANDOFF_TIMEOUT_REASON = failLine("handoff_timeout");
 const RUN_ID = /^run-[0-9a-f]{20}$/;
 /** 손님 가명 — 오늘창업 서버가 열쇠로 섞어 만든 32글자(계정 번호 · 이메일이 아니다) */
 const OWNER = /^[A-Za-z0-9_-]{32}$/;
@@ -258,6 +264,8 @@ const CONNECT_MAX_STEPS = 12;
 
 type Live = {
   id: string; owner: string; planId: string; run: AgentRun; driver: RemoteDriver; meter: CostMeter;
+  /** 금고형 로그인 카드로 받은 시험 값(메모리) — 없으면 카드 값이 곧바로 금고에 */
+  trial: TrialLogins | null;
   sinks: Set<LiveSink>; handoffTimer: Cancel | null; wallTimer: Cancel | null; fieldsTimer: ReturnType<typeof setInterval> | null; lastFields: string;
   /** 알림 — 봉인된 표(없으면 알리지 않는다) · 마지막으로 알린 상태 · 손님 화면이 마지막으로 붙어 있던 시각 */
   notify: string | null; notified: string; seenAt: number | null;
@@ -432,7 +440,11 @@ export class RunnerCore {
     if (!isObject(raw) || typeof raw.owner !== "string" || !OWNER.test(raw.owner)) return { status: 400, body: { error: "bad_request" } };
     if (!this.deps.saveVaultItem) return { status: 503, body: { error: "vault_off" } };
     let result: RunnerSaveResult;
-    try { result = await this.deps.saveVaultItem(raw.owner, raw.item); } catch { return { status: 502, body: { error: "vault_unavailable" } }; }
+    // 이 손님의 일이 그 사이트의 금고형 로그인 카드를 기다리는 중이면 — 금고가 아니라 그 일의 시험 자리로(사이트가 로그인을 받아 준 뒤에 저장, lib/agent/vault-login/trial.ts)
+    const item = isObject(raw.item) ? raw.item : null;
+    const site = item && item.kind === "login" && typeof item.site === "string" ? scopeHost(item.site) : "";
+    const waiting = site ? [...this.live.values()].find((live) => live.owner === raw.owner && live.trial && live.run.state.status === "needs_human" && live.run.state.request?.vault === site) : undefined;
+    try { result = waiting?.trial ? await waiting.trial.put(site, raw.item) : await this.deps.saveVaultItem(raw.owner, raw.item); } catch { return { status: 502, body: { error: "vault_unavailable" } }; }
     if (!result.ok) return { status: 400, body: { error: "bad_item", field: result.field } };
     return { status: 200, body: { ok: true, saved: result.saved } };
   }
@@ -521,7 +533,7 @@ export class RunnerCore {
     this.slots.set(id, owner);
 
     try {
-      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map(), device: null, saveOff } as unknown as Live;
+      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map(), device: null, saveOff, trial: null } as unknown as Live;
       // 기기 안 브라우저 — 서버 크롬을 띄우지 않는다. 손님이 에이전트 차례에 화면을 만지면 엔진이 곧바로 멈추고 손님 차례로(runner.humanTook)
       const deviceDriver = device ? new DeviceBrowserDriver({ size: viewport, schedule: this.schedule, turnNow: () => (live.run?.state.status === "running" ? "agent" : "human"), ...(this.deps.deviceLimits ? { limits: this.deps.deviceLimits } : {}) }) : null;
       if (deviceDriver) { live.device = { driver: deviceDriver, sink: null }; deviceDriver.onTouched = () => { live.run?.humanTook(); }; }
@@ -529,6 +541,12 @@ export class RunnerCore {
       live.driver = made.driver;
       this.castWhenSeen(live); // 아직 붙은 기기가 없다 — 화면 중계를 멈춰 둔다
       const { connect } = plan;
+      // 기기 안 브라우저 · 저장 금지 실행(손님)은 금고를 붙이지 않는다 — 저장 제안 · 저장 · 금고형 로그인 카드가 모두 금고에 달려 있다(lib/agent/run/runner.ts)
+      const sealed = device || saveOff ? undefined : this.deps.sealedFor?.(owner, id);
+      const vaultLogin = Boolean(this.deps.saveVaultItem && !connect && !device && !saveOff);
+      // 금고형 로그인 카드의 값은 사이트가 로그인을 받아 준 뒤에만 금고에 — 그 전에는 이 실행의 메모리(lib/agent/vault-login/trial.ts)
+      const save = this.deps.saveVaultItem, open = this.deps.openVaultItem;
+      live.trial = sealed && vaultLogin && save && open ? new TrialLogins(sealed, (into, who, item) => open(into, who, item), async (item) => (await save(owner, item).catch((): RunnerSaveResult => ({ ok: false, field: "" }))).ok) : null;
       live.run = new AgentRun({
         id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now, ...(device ? { where: "device" as const } : {}),
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
@@ -538,7 +556,7 @@ export class RunnerCore {
         limits: { maxSteps: connect ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
         // 기기 안 브라우저는 금고를 쓰지 않는다 — 로그인 상태는 손님 휴대폰에 남고, 본인확인 · 인증번호는 손님이 직접
         // 저장 금지 실행(손님)도 금고를 붙이지 않는다 — 저장 제안 · 저장 · 금고형 로그인 카드가 모두 금고에 달려 있다(lib/agent/run/runner.ts)
-        ...(device || saveOff ? {} : { sealed: this.deps.sealedFor?.(owner, id) }), ...(this.deps.saveVaultItem && !connect && !device && !saveOff ? { vaultLogin: true } : {}), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
+        ...(device || saveOff ? {} : { sealed: live.trial ?? sealed }), ...(live.trial ? { trial: live.trial } : {}), ...(vaultLogin ? { vaultLogin: true } : {}), stepDelayMs: this.deps.stepDelayMs ?? 700, ...(this.deps.identityWaitMs === undefined ? {} : { identityWaitMs: this.deps.identityWaitMs }),
         ...(connect ? { connect: { site: connect.site, label: `${connect.connection.name} 로그인`, cookieSite: connect.cookieSite } } : {}),
         // 저장해 둔 로그인 상태 — 이 일의 사이트에 속한 것만 되돌린다. 검증 전용 스위치에서는 모든 일이 가짜 사이트로 가므로 저장된 로그인도 모두 그 사이트 것이다
         ...(verify ? { sessions: { matches: () => true, cookieSite: () => verify.allow[0] } } : {}),
