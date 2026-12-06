@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { openAppSettings } from "../../../lib/native-device";
 import theme from "../../../components/workspace-theme.module.css";
 import styles from "./push-ask.module.css";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /*
  * 앱 알림 묻기 전 화면 — 앱(아이폰 · 안드로이드)에서 일이 끝난 뒤 한 번(뜨는 때는 한 표 lib/push/ask-moment.ts — 도는 중 · 키보드가 떠 있으면 안 뜬다). 웹은 같은 자리에 선택지 카드(TalkPushAsk).
@@ -16,6 +17,8 @@ import styles from "./push-ask.module.css";
 export function PushAskScreen({ onAllow, onLater }: { onAllow(): Promise<{ ok: true } | { ok: false; why: string }>; onLater(): void }) {
   const [denied, setDenied] = useState(false);
   const [busy, setBusy] = useState(false);
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
+  useBackLayer(true, () => { if (!busy) onLater(); }); // 뒤로 = [나중에]
   if (typeof document === "undefined") return null;
   return createPortal(<div className={`${theme.tokens} ${styles.screen}`} role="dialog" aria-modal="true" aria-labelledby="push-ask-title" data-push-ask-screen="">
     <Bell className={styles.icon} aria-hidden="true" />

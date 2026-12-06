@@ -9,6 +9,7 @@ import { createVoiceSession, type VoiceReply, type VoiceSession, type VoiceView 
 import { TALK_PARTNER } from "./talk-partner";
 import { ScreenBackdrop } from "../../../components/screen-backdrop";
 import styles from "./voice-call.module.css";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /*
  * 음성 대화 화면 — 동작 여섯(lib/voice/call-screen.ts): enter_voice_call(with_video) · hang_up_call · toggle_call_mute · toggle_call_speaker · minimize_call · expand_call.
@@ -86,6 +87,9 @@ export function TalkVoiceCall({ preview, ask, action, onAction }: {
   useEffect(() => { if (screen.phase !== "ended" && screen.phase !== "failed") return; const timer = window.setTimeout(() => setScreen(CALL_IDLE), screen.phase === "failed" ? ENDED_MS * 2 : ENDED_MS); return () => window.clearTimeout(timer); }, [screen.phase]);
   // 화면을 떠나면 끊는다
   useEffect(() => () => { void end(); }, []);
+
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
+  useBackLayer(screen.open && !screen.minimized, () => act({ kind: screen.phase === "connecting" || screen.phase === "live" ? "minimize_call" : "hang_up_call" })); // 통화 중이면 작게, 아니면 닫기
 
   if (!screen.open) return null;
   const status = callStatusText(screen), clock = screen.phase === "live" && screen.liveAt ? elapsedLabel(now - screen.liveAt) : "";

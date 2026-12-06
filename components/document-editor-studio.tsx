@@ -16,7 +16,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DeliveryItem } from "../lib/delivery/package-assembler";
 import {
   inspectDocumentDraft,
@@ -26,6 +26,8 @@ import {
   type DocumentDraftVersion,
 } from "../lib/delivery/document-drafts";
 import { DeliveryDocumentPreview } from "./delivery-document-preview";
+import { askConfirm } from "./confirm-dialog";
+import { useBackLayer } from "../lib/client/back-stack";
 
 type AssistMode = "spellcheck" | "simplify" | "concretize" | "evidence";
 
@@ -182,6 +184,24 @@ export function DocumentEditorStudio({
     setMessage(`${block.label}을 현재 항목 아래에 넣었습니다. 내용을 확인하고 저장해주세요.`);
   };
 
+  /* 닫기 한 길 — 화면의 [닫기] · Esc · 안드로이드 뒤로 단추(lib/client/back-stack.ts)가 모두 이것을 부른다. 저장 안 한 수정이 있으면 묻는다. 묻는 중에 또 누르면 쉰다 */
+  const asking = useRef(false);
+  const requestClose = async () => {
+    if (asking.current) return;
+    if (dirty) {
+      asking.current = true;
+      const ok = await askConfirm({ message: "수정 내용을 저장하지 않고 닫을까요?", confirmLabel: "닫기" }).finally(() => { asking.current = false; });
+      if (!ok) return;
+    }
+    onClose();
+  };
+  useBackLayer(true, requestClose);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) void requestClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   return <div className="document-editor-studio" role="dialog" aria-modal="true" aria-label={`${item.title} 수정`}> 
     <header className="document-editor-header">
       <div><small>결과물 수정</small><strong>{item.title}</strong><span>{selectedVersion ? `${selectedVersion}차 수정본` : "처음 만들어진 문서"}</span></div>
@@ -189,7 +209,7 @@ export function DocumentEditorStudio({
         <button className={checkOpen ? "active" : ""} onClick={() => setCheckOpen((open) => !open)}><ShieldCheck /> 최종 점검</button>
         <button className={historyOpen ? "active" : ""} onClick={() => setHistoryOpen((open) => !open)}><History /> 판 기록</button>
         <button className="document-editor-save" disabled={busy !== "idle" || !dirty} onClick={() => void save()}>{busy === "saving" ? <LoaderCircle className="spin" /> : <Save />} 저장</button>
-        <button className="document-editor-close" title="문서 수정 닫기" aria-label="문서 수정 닫기" onClick={onClose}>닫기</button>
+        <button className="document-editor-close" title="문서 수정 닫기" aria-label="문서 수정 닫기" onClick={() => void requestClose()}>닫기</button>
       </nav>
     </header>
 

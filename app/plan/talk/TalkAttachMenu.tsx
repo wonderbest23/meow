@@ -6,6 +6,7 @@ import { Camera, Image as ImageIcon, Paperclip, Plug } from "lucide-react";
 import { APPS_HREF } from "../../../lib/connect/apps";
 import { TALK_FILE_ACCEPT, TALK_IMAGE_ACCEPT } from "../../../lib/talk/attach";
 import styles from "./talk.module.css";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /*
  * 첨부(+) 상자 — 입력창 위 작은 상자(참고 앱 실측 10 §3-11 · 값은 lib/talk/measured.json attach): 흰 상자 왼쪽 16 · 270 · r24 · 줄 58 · 회색 타일 40 + 글 17.
@@ -21,6 +22,8 @@ import styles from "./talk.module.css";
 export const ATTACH_READY = false;
 
 export function TalkAttachMenu({ pickable, onPick, onClose }: { planId: string | null; pickable: boolean; onPick(files: File[]): void; onClose(): void }) {
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
+  useBackLayer(true, onClose);
   const photos = useRef<HTMLInputElement | null>(null), camera = useRef<HTMLInputElement | null>(null), files = useRef<HTMLInputElement | null>(null);
   const take = (input: HTMLInputElement | null) => { const chosen = [...(input?.files ?? [])]; if (input) input.value = ""; onClose(); if (chosen.length) onPick(chosen); };
   const open = ATTACH_READY && pickable;

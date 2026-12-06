@@ -13,6 +13,7 @@ import {
   vaultDevices, vaultStatus, type VaultDevice, type VaultStatus,
 } from "../lib/native-vault";
 import styles from "./phone-vault.module.css";
+import { useBackLayer } from "../lib/client/back-stack";
 
 /*
  * 연결 화면 맨 위 '휴대폰 금고' 줄 + 설정 시트 + 새 기기 옮기기 카드(명세 06 7-1 ~ 7-3 · 03 3-7 · 3-8).
@@ -31,6 +32,8 @@ export function PhoneVaultLine({ transferId }: { transferId: string | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [card, setCard] = useState<Card | null>(null);
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
+  useBackLayer(Boolean(card), () => { if (card?.kind === "step") void cancelVaultTransfer(card.id); else setCard(null); }); // 카드의 [나중에] · [취소] · [확인]과 같다
   const reload = useCallback(async () => { const next = await vaultStatus(); setStatus(next); return next; }, []);
 
   // 옛 휴대폰 — 알림(transfer_request)을 눌렀거나 앱을 열었을 때 승인을 기다리는 옮기기가 있으면 카드

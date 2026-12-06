@@ -516,7 +516,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   };
   const latest = () => { const node = thread.current; if (!node) return; stick.current = true; setAway(false); setMark(null); node.scrollTo({ top: node.scrollHeight, behavior: "smooth" }); };
   // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
-  useBackLayer(Boolean(sheet || attach), () => { setSheet(null); setAttach(false); });
+  useBackLayer(Boolean(sheet), () => setSheet(null)); // 첨부 상자는 그 부품(TalkAttachMenu)이 따로 한 층
   useEffect(() => {
     if (!sheet && !attach) return;
     const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setSheet(null); setAttach(false); } };

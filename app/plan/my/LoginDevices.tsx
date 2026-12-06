@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import styles from "./settings-detail.module.css";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /*
  * 로그인된 기기 — 참고 앱 login-devices · login_session_revoke(id) · login_session_revoke_others().
@@ -15,6 +16,8 @@ export function LoginDevices() {
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  // 안드로이드 뒤로 단추(lib/client/back-stack.ts)
+  useBackLayer(ask, () => { if (!busy) setAsk(false); });
   const load = useCallback(() => fetch("/api/account/login-sessions", { cache: "no-store" }).then(async (res) => { const data = await res.json().catch(() => null) as { items?: Item[]; error?: { message?: string } } | null; if (res.ok && data?.items) setItems(data.items); else setFailed(data?.error?.message ?? "지금은 기기 목록을 읽지 못했어요."); }).catch(() => setFailed("지금은 기기 목록을 읽지 못했어요.")), []);
   useEffect(() => { void load(); }, [load]);
   const call = async (url: string, method: string, body?: unknown, done?: string) => {
