@@ -15,6 +15,8 @@ export const zh: Catalog = {
   "my.usage.title": "今日用量",
   "my.usage.percent": "已用 {n}%",
   "my.usage.joined": "{headline}。{detail}",
+  "my.usage.work": "每天最多可开始 {n} 个委托任务。",
+  "my.usage.work.operator": "运营者账号：每天最多可开始 {n} 个委托任务。",
   "my.connections.title": "已连接的应用",
   "my.connections.count": "{n} 个",
   "my.connections.none": "还没有连接任何应用",

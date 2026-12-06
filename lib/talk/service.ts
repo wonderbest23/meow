@@ -1,4 +1,5 @@
-import { talkTurnLimitFor, TALK_LIMITS } from "./config";
+import { TALK_LIMITS } from "./config";
+import { accountLimit } from "../account-limits";
 import { talkGate, type TalkGate, type TalkIdentity } from "./gate";
 import { dailyLimitLine } from "./limits";
 import { TALK_MESSAGES, type TalkHistoryTurn, type TalkRequest } from "./protocol";
@@ -63,8 +64,8 @@ export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown
   if (!request) return refuse(400, "TALK_BAD_REQUEST", "보낸 말을 읽지 못했어요. 조금 짧게 다시 보내 주세요.");
   if (!deps.modelReady()) return refuse(503, "TALK_NOT_READY", TALK_MESSAGES.closed);
   if (await deps.planCapReached(request.planId).catch(() => false)) return refuse(429, "TALK_PLAN_CAP", TALK_MESSAGES.planCap);
-  // 운영자는 TALK_DAILY_TURN_LIMIT, 손님(TALK_OPEN_TO_ALL 로 열었을 때)은 TALK_CUSTOMER_DAILY_TURNS
-  const limit = talkTurnLimitFor(gate.operator, deps.env);
+  // 운영자는 TALK_DAILY_TURN_LIMIT, 손님(TALK_OPEN_TO_ALL 로 열었을 때)은 TALK_CUSTOMER_DAILY_TURNS — 계정 한도 표(lib/account-limits.ts, 내 설정과 같은 값)
+  const limit = accountLimit("talk-turns", gate.operator, deps.env);
   if (limit <= 0) return refuse(429, "TALK_DAILY_LIMIT", TALK_MESSAGES.dailyLimit);
   // 같은 말을 다시 보낸 것(보내기 실패 뒤 [다시 보내기])이면 세지 않는다
   const first = request.clientMsgId && deps.firstMessage ? await deps.firstMessage(gate.identity.userId, request.clientMsgId).catch(() => true) : true;

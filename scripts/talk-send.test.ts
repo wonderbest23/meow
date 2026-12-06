@@ -84,7 +84,8 @@ async function main() {
     assert.match(talk, /catch \{ if \(reached && finish\) await recover\(\); else if \(reached \|\| said\.report\) fail\(TALK_MESSAGES\.failed\); else offline\(\); \}/, "연결이 끊겨도 끊김으로(답을 받기 시작한 뒤면 답 실패 — 서버가 끝까지 하는 차례면 서버 기록에서 채움, scripts/talk-finish.test.ts)");
     assert.ok(!/다시 보내기|data-talk-resend|data-talk-unsent/.test(talk), "[다시 보내기] · 빨간 까닭 줄이 없다");
     assert.match(talk, /filter\(\(message\) => !message\.sendError && !\(isIntro\(message\.id\) && !all\.current\.some\(\(answer\) => answer\.id === talkAnswerId\(message\.id\)\)\)\)/, "닿지 못한 말 · 첫 대화 고정 글 · 답 못 받은 고른 단계는 기록에서 뺀다");
-    assert.match(talk, /const picked = useCallback[\s\S]{0,400}queue\.current\.push\(\.\.\.backlog\(\), INTRO_PICK_ID\)[\s\S]{0,120}void pump\(\);/, "Y-70 첫 대화 선택지를 고르면 AI 가 이어서 일한다(참고 앱 4-2)");
+    // Y-70 은 2026-12-06 운영 실제 AI 시험 B 로 바뀌었다 — 고르면 AI 가 이어 말하던 것이 인사를 또 했다. 이제 서버가 저장하고 정해진 한 줄로 답한다(AI 0번, scripts/no-ai-turns.test.ts)
+    assert.match(talk, /const picked = useCallback\(\(label: string, line: string\)[\s\S]{0,700}id: talkAnswerId\(INTRO_PICK_ID\), role: "assistant", text: line[\s\S]{0,200}pushServerTalk\(/, "Y-70 첫 대화 선택지를 고르면 손님 말풍선 + 서버의 한 줄로 끝난다(AI 를 부르지 않는다)");
   });
 
   await rule("b) 한도 문구에 다시 차는 시각 — 한국 시각 · 오늘/내일", async () => {

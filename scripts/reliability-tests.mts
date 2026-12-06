@@ -227,6 +227,10 @@ suites.push("request-gate"); // 서버 크롬 문서 문지기(2026-12-06 운영
 suites.push("login-branches", "dead-ends"); // 로그인이 틀리면 같은 금고 카드를 까닭 한 줄과 다시 · 사이트가 받아 준 뒤에만 금고에 저장(시험 값은 그 일의 메모리) · 세 번째면 화면 · 바뀐 저장 로그인은 성공한 새 값으로만 / 막다른 곳 없음 — 막힘 · 로그인 풀림 · 시간 초과 · 아직 로그인 화면마다 표의 한 줄 + 다음 자리 하나(가짜 사이트 · AI 0)
 suites.push("talk-thinking"); // 진행은 대화 안 '생각하는 중' 덩어리에만(머리줄에 진행 글 없음) · 끝나면 접히고 누르면 펼침 · 단계 글에 주소 쿼리 · 비밀 값 · 오류 원문 없음 · 다시 열어도 남음(2026-12-06 사장님: "채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼")
 suites.push("human-demands"); // 손님에게 넘기는 장면 표(lib/rules/human-demands.json) — 요구 종류 × 결과 갈래 칸마다 카드 · 다음 행동이 정해져 있고, 돌림(done) 칸은 가짜 사이트에서 실제로 돈다 · 로그인 화면의 다른 길(아이디 찾기 …) · 2단계 앱 승인 기다림 · 시간 지남 → 다시 보낼지(2026-12-06 사장님 "예측은 할 수 있어야지")
+suites.push("no-ai-turns"); // AI 를 부르지 않고 끝나는 차례는 한 표(lib/talk/no-ai-turns.ts) — 설정 고르기는 서버가 저장하고 한 줄로 답함(AI 0 · 하루 말 수 0), 대화 API 의 판단은 모두 AI 를 부르기 전(2026-12-06 운영 실제 AI 시험 B: 자율 단계를 고르자 AI 가 인사를 또 함)
+suites.push("push-ask-moment"); // 알림 허용 질문이 뜨는 때는 한 표(lib/push/ask-moment.ts) 24칸 — 일이 끝난 뒤 · 키보드 · 기다리는 카드 · 답 만드는 중이 없을 때 한 번(시험 C: 도는 중 · 키보드가 뜬 채로 덮음)
+suites.push("account-limits"); // 하루 한도(대화 말 수 · 맡긴 일 시작 수)는 한 표(lib/account-limits.ts) — 막는 값 = 내 설정에 보이는 값, 운영자는 운영자 한도로 보임(시험 I: 운영자도 '하루 30마디')
+suites.push("press-promise"); // '누가 누르나' 약속은 되돌리기 어려운 상태 변경 표(IRREVERSIBLE_TABLE)에서 만든 문장뿐 — 지침 · 도구 · 첫 대화에 다른 약속 없음(시험 K: "제출은 승인 뒤에"라고 하고 제출 단추를 손님에게 넘김)
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;

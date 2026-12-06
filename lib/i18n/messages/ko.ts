@@ -19,6 +19,8 @@ export const ko = {
   "my.usage.title": "오늘 사용량",
   "my.usage.percent": "{n}% 사용",
   "my.usage.joined": "{headline}. {detail}",
+  "my.usage.work": "맡긴 일은 하루 {n}번까지 시작할 수 있어요.",
+  "my.usage.work.operator": "운영자 계정이라 맡긴 일은 하루 {n}번까지 시작할 수 있어요.",
   "my.connections.title": "앱 · 서비스 연결",
   "my.connections.count": "{n}개",
   "my.connections.none": "아직 연결한 서비스가 없어요",

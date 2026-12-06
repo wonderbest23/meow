@@ -114,12 +114,15 @@ async function main() {
     for (const item of GENERAL_BUSINESS_SPECIAL) for (const word of ["도시락", "반찬", "카페", "스마트스토어", "네일", "빵집"]) assert.ok(!item.text.includes(word), `${item.id} 에 업종 말(${word})`);
   });
 
-  await rule("2) 안전 문장은 원문 그대로 — 옛 표와 같은 줄은 글자까지 같고, 세 줄은 더해지기만 했다", () => {
+  await rule("2) 안전 문장은 원문 그대로 — 옛 표와 같은 줄은 글자까지 같고, 세 줄은 더해지기만 했다", async () => {
     const before = new Map(TALK_PLAN_FIRST_RULES.map((item) => [item.id, item.text]));
     for (const id of ["beginner", "save", "speak", "ask", "cards", "stop", "attached", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"]) assert.equal(TALK_RULES.find((item) => item.id === id)?.text, before.get(id), `${id} 글자 그대로`);
     const role = TALK_RULES.find((item) => item.id === "role")!.text;
-    assert.match(role, /Never submit, pay, send, delete or agree to anything without their approval/);
-    assert.match(TALK_RULES.find((item) => item.id === "work")!.text, /payment and final submission are always the founder's to press/);
+    // 누가 누르나 약속은 되돌리기 어려운 상태 변경 표에서 만든 문장(lib/agent/press-promise.ts — 2026-12-06 운영: '승인 뒤 제출' 약속이 실제 동작(손님이 누름)과 달랐다)
+    assert.match(role, /Never press a button that is hard to undo on your own: who presses each one is fixed by 오늘창업/);
+    const { pressPromiseRule } = await import("../lib/agent/press-promise");
+    assert.ok(TALK_RULES.find((item) => item.id === "work")!.text.includes(pressPromiseRule()), "일 맡기기 줄에 표에서 만든 약속");
+    assert.match(pressPromiseRule(), /never press them, not even after approval/);
     const without = TALK_RULES.filter((item) => !GENERAL_BUSINESS_SPECIAL.some((extra) => extra.id === item.id));
     assert.equal(without.length, TALK_RULES.length - 3);
     assert.deepEqual(without.map((item) => item.id), ["role", "beginner", "business", "plan", ...TALK_RULES.map((item) => item.id).slice(TALK_RULES.findIndex((item) => item.id === "save"))], "다른 줄의 순서는 그대로");
