@@ -251,9 +251,15 @@ async function main() {
     assert.equal(decl(choiceCss, ".rows").gap, px(M.choice.rowGap));
     assert.equal(no.width, px(M.choice.number)); assert.equal(hex(no.background), hex(M.choice.numberBackground)); assert.equal(no["font-size"], px(M.choice.numberText)); assert.equal(hex(no.color), hex(M.choice.numberColor));
     const pick = part(first, "AutonomyChoice");
-    assert.match(pick, /<AgentChoiceCard view=\{\{ question: INTRO_QUESTION, options: OPTIONS \}\}/, "첫 대화 선택지도 같은 부품");
-    assert.match(first, /const OPTIONS = AUTONOMY_LEVELS\.map/, "보기는 내 설정과 같은 세 단계");
+    // 첫 대화의 자율 단계는 밀어서 고르는 3칸 막대(2026-12-06 사장님 — 참고 앱의 번호 선택지와 일부러 다르다). 묶음 값은 선택지 카드와 같다
+    const firstCss = read("app/plan/talk/talk-first.module.css");
+    const firstCard = decl(firstCss, ".card");
+    assert.equal(hex(firstCard.background), hex(M.choice.background)); assert.equal(firstCard["border-radius"], px(M.choice.radius)); assert.equal(firstCard.padding, px(M.choice.pad)); assert.equal(firstCard["max-width"], px(M.choice.width));
+    assert.match(pick, /<input type="range" min=\{0\} max=\{LAST\} step=\{1\} value=\{index\} disabled=\{done \|\| busy\}/, "막대 하나 — 고른 뒤에는 더 못 민다");
+    assert.match(first, /const LAST = AUTONOMY_LEVELS\.length - 1;/, "보기는 내 설정과 같은 세 단계");
+    assert.match(first, /const START = autonomyIndex\("ask_irreversible"\);/, "처음 자리는 가운데(기본 단계)");
     assert.match(pick, /fetch\("\/api\/prefs\/autonomy", \{ method: "PUT"/, "고르면 내 설정과 같은 곳에 저장");
+    assert.match(pick, /\{level\.label\}<\/b>\s*<p className=\{styles\.line\}>\{level\.line\}<\/p>/, "밀면 위의 이름 · 한 줄이 그 단계로 바뀐다");
     assert.match(choiceTsx, /disabled=\{Boolean\(picked\)\}/, "고른 뒤에는 더 못 누른다");
     // 4-2 고른 뒤: 고른 줄만 흰 + 오른쪽 ✓(다른 줄은 흐려짐) — 전역의 '못 누르는 단추 흐림'이 고른 줄까지 흐리게 했다(미리보기에서 opacity 0.46 으로 잼)
     assert.equal(decl(choiceCss, ".card .rows button:disabled").opacity, "1 !important", "고른 줄은 흐리지 않는다(전역 button:disabled 의 !important 를 이긴다)");
