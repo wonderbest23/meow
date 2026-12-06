@@ -19,7 +19,7 @@ import { admitTalkTurn } from "../../../lib/talk/service";
 import { pendingRequestState, TALK_TOOLS, type TalkToolContext } from "../../../lib/talk/tools";
 import { talkGate } from "../../../lib/talk/gate";
 import { resumeWithTime, talkResume } from "../../../lib/talk/resume";
-import { agentDeps } from "../../../lib/agent/remote/server";
+import { agentDeps, agentVaultStore } from "../../../lib/agent/remote/server";
 import { activeRuns } from "../../../lib/agent/remote/active-runs";
 import { quietRepeat, workActive } from "../../../lib/talk/work-active";
 import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdentity, readAgentRun, removeAgentIdentity, startAgentRun, stopAgentRun } from "../../../lib/agent/remote/service";
@@ -42,9 +42,11 @@ import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/serve
 import { meteredWebSearchModel, talkWebSearchMeter, talkWebSearchOpen, talkWebSearchRuleFor, talkWebSearchServerTools } from "../../../lib/talk/web-search-server";
 import { webSearchTurn } from "../../../lib/talk/web-sources";
 import { adoptedWords, planOfferState, planOptionalResume, planOptionalRules, planOptionalTools, talkPlanOptional } from "../../../lib/talk/plan-optional";
-import { talkModelRetryEnabled } from "../../../lib/talk/stream-events";
+import { bubbleParts, talkModelRetryEnabled } from "../../../lib/talk/stream-events";
 import { keepTurnAlive, talkFinishOnServerEnabled, TALK_FINISH_HEADER } from "../../../lib/talk/finish-turn";
 import { restCardsOn } from "../../../lib/talk/cards-rest";
+import { connectDeferReply } from "../../../lib/talk/connect-need";
+import { listConnections } from "../../../lib/agent/connections-service";
 import { talkReplayEvents, talkResend, talkSeqEnabled, TALK_IN_PROGRESS } from "../../../lib/talk/seq";
 
 export const runtime = "nodejs";
@@ -129,6 +131,10 @@ export async function POST(request: Request) {
    * 일이 실제로 도는 중(승인 기다림 · 끝난 일 제외) 그 일을 시작시킨 말을 또 보냈다 — AI 를 부르지 않고 빈 차례로 끝낸다(손님 말풍선만 쌓이고 답 · 비용 0, 진행은 머리줄 한 줄 · 결과는 한 번).
    * 화면이 보낸 일 번호는 이 손님 이름으로 작업 서버에 다시 묻는다(남의 일 · 없는 번호면 AI 가 답한다). 하루 횟수는 되돌리지 않는다 — 횟수는 말 번호당 한 번만 세므로 되돌리면 같은 번호로 거듭 보내 한도가 늘어난다(lib/talk/work-active.ts)
    */
+  /*
+   * 연결 카드를 낸 바로 다음 말이 '나중에 할게'류 — AI 를 부르지 않고 한 줄로 받는다(다시 권하지 않는다 · 카드는 그대로 살아 있다). 대화 카드 스위치(운영자 + TALK_CARDS_REST_ENABLED)일 때만(lib/talk/connect-need.ts)
+   */
+  const later = !report && restCardsOn(agentDeps.isOperator(identity.email)) ? connectDeferReply(turn) : null;
   const quiet = superseded || (!report && await quietRepeat(turn, { status: async (runId) => (talkRemoteAvailable(identity) ? (await pendingAgentRequest(identity, runId, agentDeps))?.status ?? null : null) }));
 
   const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message || filesLine(fileMetaOf(turn.attachments ?? [])));
@@ -146,6 +152,7 @@ export async function POST(request: Request) {
       if (seqHistory && recorder) { const accepted = await recorder.accepted().catch(() => null); if (accepted) emit({ type: "accepted", ...accepted }); }
       else void recorder?.begin();
       if (quiet) { emit({ type: "done", reason: "end", steps: 0 }); await recorder?.finish(false).catch(() => undefined); closed = true; try { controller.close(); } catch { /* 이미 닫힘 */ } return; }
+      if (later) { emit({ type: "text", text: later, seg: 1 }); emit({ type: "assistant", text: later, parts: bubbleParts(later) }); emit({ type: "done", reason: "end", steps: 0 }); await recorder?.finish(false).catch(() => undefined); closed = true; try { controller.close(); } catch { /* 이미 닫힘 */ } return; }
       try {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
@@ -194,6 +201,8 @@ export async function POST(request: Request) {
           settingsCards: agentDeps.isOperator(identity.email) && connectionSettingsEnabled(),
           // 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만(lib/talk/cards-rest.ts)
           restCards: restCardsOn(agentDeps.isOperator(identity.email)),
+          // 연결 상태(연결 표 id · 연결됨만) — 연결 카드가 이미 연결된 서비스를 뺀다(lib/talk/connect-need.ts). 금고 값은 없다
+          connections: async () => { const listed = await listConnections(identity, { ...agentDeps, vault: agentVaultStore() }); return "items" in listed.body ? listed.body.items.map((item) => ({ id: item.id, connected: item.connected })) : []; },
           // 끝난 일의 결과 차례 — 표 카드가 견줄 결과 글(lib/talk/result-cards.ts)
           ...(report?.work && !otherWay ? { workResult: report.work } : {}),
         };

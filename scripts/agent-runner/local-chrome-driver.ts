@@ -3,6 +3,7 @@ import { sensitiveField } from "../../lib/agent/run/guard";
 import { keyAllowed, PLAIN_KEYS } from "../../lib/agent/remote/input";
 import { READ_SCRIPT } from "../../lib/agent/run/read-script";
 import type { BrowserDriver, HumanInput, ScreenElement, ScreenRead } from "../../lib/agent/run/types";
+import { blockedWhere, type RequestVerdict } from "./request-gate";
 
 /*
  * 이 Mac 의 크롬을 띄우는 드라이버(개발용) — 나중에 클라우드 브라우저 드라이버로 갈아 끼운다(같은 BrowserDriver 모양).
@@ -29,7 +30,9 @@ export type LocalChromeOptions = {
    * 리다이렉트는 걸음마다 다시 묻는다 — 공개 사이트가 내부 주소로 넘겨도 그 주소에는 요청이 나가지 않는다(lib/agent/run/net-guard.ts).
    * 엔진(runner.ts)도 닿은 주소를 다시 보지만, 그것은 '읽지 않는다'까지다. 여기는 '보내지도 않는다'다.
    */
-  allowRequest?: (url: string) => boolean | Promise<boolean>;
+  allowRequest?: (url: string) => boolean | RequestVerdict | Promise<boolean | RequestVerdict>;
+  /** 문서 요청 하나를 막았다 — 자리(호스트 + 경로만)와 까닭. 작업 서버가 기록 한 줄 + 일의 상태 글로 잇는다(request-gate.ts) */
+  onBlocked?: (blocked: { host: string; path: string; why: string }) => void;
   /** 브라우저가 스스로 죽었다(close 를 부르지 않았는데 끊김) — 작업 서버가 작업을 멈추고 기기에 4410 browser_gone 을 보낸다 */
   onGone?: () => void;
 };
@@ -99,7 +102,14 @@ export class LocalChromeDriver implements BrowserDriver {
         if (request.isInterceptResolutionHandled()) return;
         const url = request.url();
         if (request.resourceType() !== "document" || url === "about:blank") { void request.continue().catch(() => {}); return; }
-        void Promise.resolve().then(() => allow(url)).catch(() => false).then((ok) => (ok ? request.continue() : request.abort("blockedbyclient"))).catch(() => {});
+        void Promise.resolve().then(() => allow(url)).catch((): boolean => false).then((raw) => {
+          const verdict: RequestVerdict = raw === true ? { kind: "go" } : raw === false ? { kind: "block", why: "주소 규칙에 막혔어요" } : raw;
+          if (verdict.kind === "go") return request.continue();
+          // 공개 사이트의 http 이동 — 차단 화면 대신 https 로 올려 보낸다. 올린 주소도 이 문지기를 다시 지난다
+          if (verdict.kind === "upgrade") return request.respond({ status: 307, headers: { location: verdict.to }, body: "" });
+          this.opts.onBlocked?.({ ...blockedWhere(url), why: verdict.why });
+          return request.abort("blockedbyclient");
+        }).catch(() => {});
       });
     } catch { /* 창이 바로 닫힌 경우 */ }
   }

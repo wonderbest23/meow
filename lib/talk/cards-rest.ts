@@ -22,10 +22,14 @@ export type RestCard =
   | { kind: "login"; id: string; title: string; line: string; site: string }
   | { kind: "otp"; id: string; title: string; line: string; service: string }
   | { kind: "payment"; id: string; title: string; line: string; planId: string }
-  | { kind: "connections"; id: string; title: string; line: string; planId?: string; apps: string[] }
+  /**
+   * 연결 카드 — 서비스가 하나면 카드 한 장([연결하기] 하나 + 안내 한 문장), 여럿이면 목록 카드(줄마다 [연결하기]). 생김새는 apps 수로 정한다(components/talk-rest-cards.tsx).
+   * ids: apps 와 같은 차례의 우리 연결 표 id(모르면 빈 글) · then: 카드 바로 뒤 말풍선 — 연결하면 바로 해 줄 일(날짜는 풀어서, lib/talk/connect-need.ts). 연결 · 미룸과 상관없이 늘 '대기'(살아 있다)
+   */
+  | { kind: "connections"; id: string; title: string; line: string; planId?: string; apps: string[]; ids?: string[]; then?: string }
   | { kind: "suggestions"; id: string; title: string; line: string; items: { emoji: string; label: string }[] };
 
-export const REST_LIMITS = { site: 60, service: 40, head: 120, label: 80, items: 4, minItems: 2, apps: 4, app: 30 } as const;
+export const REST_LIMITS = { site: 60, service: 40, head: 120, label: 80, items: 4, minItems: 2, apps: 4, app: 30, then: 200 } as const;
 /** 카드 제목(앱 코드 B/bh.java 의 규칙을 우리 말로) */
 export const REST_TITLE = {
   login: (name: string) => `${name} 로그인`,
@@ -54,6 +58,8 @@ export const REST_OTP_WAIT = "인증번호는 보통 1분 안에 도착해요";
 
 const clip = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 const PLAN_ID = /^[A-Za-z0-9_-]{1,80}$/;
+/** 우리 연결 표 id 모양(lib/agent/connections.ts · connection-catalog.ts) — 아니면 빈 글(연결 화면 목록으로) */
+const CONNECTION_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** 이모지 한 글자(글자 · 숫자 · 기호 묶음이 아닌 것)만 — 아니면 기본 ✨ */
 const emojiOf = (value: unknown) => { const text = clip(value, 16); return text && !/[\p{L}\p{N}]/u.test(text) && [...text].length <= 4 ? text : "✨"; };
 
@@ -65,7 +71,14 @@ export function cleanRestCard(raw: unknown): RestCard | null {
   if (card.kind === "login") { const site = clip(card.site, REST_LIMITS.site); return site ? { kind: "login", id, title: REST_TITLE.login(site), line: "로그인이 필요해요", site } : null; }
   if (card.kind === "otp") { const service = clip(card.service, REST_LIMITS.service); return service ? { kind: "otp", id, title: REST_TITLE.otp(service), line: REST_OTP_WAIT, service } : null; }
   if (card.kind === "payment") { const planId = clip(card.planId, 80); return PLAN_ID.test(planId) ? { kind: "payment", id, title: REST_TITLE.payment, line: "카드 정보는 결제 화면에서 직접 넣어요. AI는 볼 수 없어요", planId } : null; }
-  if (card.kind === "connections") { const planId = clip(card.planId, 80); const apps = [...new Set((Array.isArray(card.apps) ? card.apps : []).map((app) => clip(app, REST_LIMITS.app)).filter(Boolean))].slice(0, REST_LIMITS.apps); return { kind: "connections", id, title: REST_TITLE.connections, line: apps.length ? apps.join(" · ") : "연결한 앱을 보고 더하거나 끊어요", ...(PLAN_ID.test(planId) ? { planId } : {}), apps }; }
+  if (card.kind === "connections") {
+    const planId = clip(card.planId, 80), rawIds = Array.isArray(card.ids) ? card.ids : [];
+    const pairs = (Array.isArray(card.apps) ? card.apps : []).map((app, at) => ({ app: clip(app, REST_LIMITS.app), id: clip(rawIds[at], 40) })).filter((pair) => pair.app);
+    const kept = pairs.filter((pair, at) => pairs.findIndex((other) => other.app === pair.app) === at).slice(0, REST_LIMITS.apps);
+    const apps = kept.map((pair) => pair.app), ids = kept.map((pair) => (CONNECTION_ID.test(pair.id) ? pair.id : ""));
+    const then = clip(card.then, REST_LIMITS.then);
+    return { kind: "connections", id, title: REST_TITLE.connections, line: apps.length ? apps.join(" · ") : "연결한 앱을 보고 더하거나 끊어요", ...(PLAN_ID.test(planId) ? { planId } : {}), apps, ...(ids.some(Boolean) ? { ids } : {}), ...(then ? { then } : {}) };
+  }
   if (card.kind === "suggestions") {
     const title = clip(card.title, REST_LIMITS.head);
     const seen = new Set<string>();
@@ -119,12 +132,14 @@ export function restDoneLine(card: RestCard, said: string): string {
   return said;
 }
 
+/** 연결 카드를 낸 차례의 기록 표시 — 손님이 바로 뒤에 '나중에'라고 하면 서버가 AI 없이 한 줄로 받는다(lib/talk/connect-need.ts connectDeferReply) */
+export const CONNECT_CARD_MARK = "(연결 카드:";
 /** AI 에게 다음 차례에 보이는 한 줄(값 · 비밀은 원래 없다) */
 export function restHistoryLine(card: RestCard): string {
   if (card.kind === "login") return `(로그인 카드: ${card.title} — 손님은 칸에 비밀번호를 넣지 않는다. 손님이 '${REST_SAID.login}'라고 하면 서버 브라우저를 넘겨 직접 로그인하게 한다)`;
   if (card.kind === "otp") return `(인증 코드 카드: ${card.title} — 손님이 '${REST_SAID.otp}'라고 하면 화면을 넘긴다)`;
   if (card.kind === "payment") return `(결제 카드 등록 카드 — 카드 번호는 받지 않는다. 손님은 결제 화면에서 직접 넣는다)`;
-  if (card.kind === "connections") return `(연결된 앱 및 서비스 카드 — 손님이 연결 화면을 연다)`;
+  if (card.kind === "connections") return `${CONNECT_CARD_MARK} ${card.apps.join(" · ") || "연결 목록"} — 손님이 위 카드의 [연결하기]로 직접 연결한다(비밀번호는 받지 않는다 · 연결됐는지는 need_connection 이 다시 본다)${card.then ? ` · 연결하면 할 일: ${card.then.replace(/\*\*/g, "")}` : ""})`;
   return `(제안 카드: ${card.title} — ${card.items.map((item) => item.label).join(" · ")})`;
 }
 

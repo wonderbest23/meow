@@ -401,6 +401,15 @@ function talkScript(body, system, plainOnly = false) {
   }
   // 결과물 만들기(lib/artifacts/talk.ts — 결과물 스위치를 켠 운영자에게만 도구가 온다): 미니앱 · 문서 · 그림 부탁이면 그 도구를 부른다(만들면 차례가 끝난다 — 결과 걸음이 없다)
   const offered = name => (body.tools ?? []).some(tool => tool?.name === name);
+  // 연결이 필요한 일(lib/talk/connect-need.ts — 대화 카드 스위치를 켠 운영자에게만 도구가 온다): 손님 계정이 있어야 하는 메일 · 일정 부탁 → 사이트를 열지 않고 연결 카드 + 연결하면 바로 할 일(손님이 말한 날짜 · 시각 그대로 — 푸는 것은 코드)
+  if (offered("need_connection") && /메일|일정|캘린더/.test(packed) && /줘|주세요|해주|알려|만들어|넣어/.test(packed) && !/연결/.test(packed)) {
+    const calendar = /일정|캘린더/.test(packed);
+    const services = calendar ? ["구글 캘린더", "네이버 캘린더", "Microsoft 365"] : [/지메일|구글/.test(packed) ? "지메일" : "네이버 메일"];
+    const when = said.match(/(?:다다음|다음|이번)\s*주\s*[월화수목금토일]요일(?:\s*(?:오전|오후)?\s*\d{1,2}\s*시(?:\s*반)?)?|(?:오늘|내일|모레)(?:\s*(?:오전|오후)?\s*\d{1,2}\s*시(?:\s*반)?)?/)?.[0];
+    const what = said.match(/([가-힣]+)\s*일정/)?.[1];
+    const then = calendar ? `${when ? `${when.replace(/에$/, "")} ` : ""}${what ? `${what} ` : ""}일정을 바로 넣어 둘게요` : "안 읽은 메일 수부터 바로 확인해 드릴게요";
+    return { text: `${calendar ? "일정을 넣을 캘린더" : services[0]}부터 연결해야 해요${mark}.`, calls: [{ name: "need_connection", input: { services, then } }] };
+  }
   // 주제 없이 '미니앱 만들어 줘'만 — 보관함 만들기 시트 '미니앱' 줄이 저절로 보내는 말(참고 앱 실측 12-8): 만들지 않고 말풍선 셋(소개 · '예를 들면' + 번호 3 · 주제를 물음)
   if (offered("make_document") && packed === "문서만들어줘") return { text: `PDF · PPT · 워드 · 엑셀 문서를 바로 받을 수 있게 만들어 드릴 수 있어요.\n\n예를 들면\n\n1. 가게 메뉴판 PDF\n2. 개업 행사 안내 PPT\n3. 한 달 매출 정리 엑셀\n\n어떤 내용의 문서가 필요하신지 말씀해 주세요${mark}.`, calls: [] };
   if (offered("make_image") && packed === "이미지만들어줘") return { text: `가게에 쓸 그림을 만들어 드릴 수 있어요.\n\n예를 들면\n\n1. 개업 알림 포스터\n2. SNS 올릴 신메뉴 이미지\n3. 가게 앞 안내판 그림\n\n어떤 그림이 필요하신지 말씀해 주세요${mark}.`, calls: [] };

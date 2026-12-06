@@ -7,7 +7,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import type { IdentityFacts } from "../../../lib/agent/identity";
 import { createClaudeBrain } from "../../../lib/agent/run/claude-brain";
 import { createScriptedBrain, scriptFor } from "../../../lib/agent/run/scripted-brain";
-import { checkUrl, privateAddress } from "../../../lib/agent/run/net-guard";
+import { createRequestGate } from "../request-gate";
 import type { SealedAccess } from "../../../lib/agent/run/types";
 import { keyRingFrom, VAULT_KEY_ENV } from "../../../lib/agent/vault-sealed/crypto";
 import { RemoteSealedStore, vaultApiUrl } from "../../../lib/agent/vault-sealed/remote-store";
@@ -196,20 +196,8 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
   // 주소 규칙 — 글자(https 공개 주소만) + 이름 풀이(내부 주소로 풀리는 이름은 막는다). 검증 전용 스위치에서는 가짜 사이트(내 컴퓨터)만 더 열린다
   const gate = { local: fake ? [fakeHost] : [], self: [...(config.selfHosts ?? []), ...config.allowedOrigins.map((origin) => origin.replace(/^https?:\/\//, "").replace(/:\d+$/, "")).filter((host) => host.includes(".") && !/^[\d.]+$/.test(host))] };
   const resolveHost = async (host: string) => (await lookup(host, { all: true })).map((item) => item.address);
-  const known = new Map<string, boolean>();
-  const allowRequest = async (url: string) => {
-    if (!checkUrl(url, gate).ok) return false;
-    let host = "";
-    try { const parsed = new URL(url); if (parsed.protocol !== "https:") return true; host = parsed.hostname.toLowerCase(); } catch { return false; }
-    if (/^[\d.]+$/.test(host) || host.startsWith("[")) return true;
-    let fine = known.get(host);
-    if (fine === undefined) {
-      try { const found = await resolveHost(host); fine = found.length > 0 && !found.some((ip) => privateAddress(ip)); } catch { fine = false; }
-      if (known.size > 2000) known.clear();
-      known.set(host, fine);
-    }
-    return fine;
-  };
+  // 문서 요청 문지기 — 공개 사이트의 http 이동은 https 로 올리고, 이름 풀이 실패는 30초만 기억한다(scripts/agent-runner/request-gate.ts)
+  const allowRequest = createRequestGate({ gate, resolveHost });
 
   const core = new RunnerCore({
     config, log, ledgerFor: dayLedgers(dataDir), summaries: fileSummaries(dataDir), sealedFor, ...(phone.keys ? { phoneKeys: phone.keys } : {}), resolveHost,
@@ -224,9 +212,11 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
     ...(createRtc ? { createRtc } : {}),
     // 결제 지킴이 — 기본 꺼짐(AGENT_PAYMENT_GUARD=1 만 켬)
     ...(readPaymentSwitch(env) ? { paymentGuard: true } : {}),
-    async createDriver({ runId, viewport, onFrame, onGone }) {
+    async createDriver({ runId, viewport, onFrame, onGone, onBlocked }) {
       const workspace = await runWorkspace(workRoot, runId);
-      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, onGone, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
+      // 막은 문서 요청은 기록 한 줄(호스트 + 경로 + 까닭 — 쿼리 · 값 없이) + 일의 상태 글로(core → runner.pageBlocked)
+      const blocked = (where: { host: string; path: string; why: string }) => { log(`document blocked run=${runId} host=${where.host} path=${where.path} why=${where.why}`); onBlocked?.(where.why); };
+      return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, onGone, onBlocked: blocked, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
     },
     // 작업 설명서는 참고 메모 — 자유 과제에는 없다(두뇌는 목표와 시작 주소로 돈다)
     createBrain: ({ recipe, allow, start, screen, meter }) => call

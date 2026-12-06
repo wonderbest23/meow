@@ -30,6 +30,7 @@ import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
 import { SETTINGS_TOOLS } from "./settings-tool";
 import { REST_CARD_TOOLS } from "./cards-rest";
 import type { WorkResult } from "./result-cards";
+import { CONNECT_NEED_TOOLS, connectCardShown, WORK_AFTER_CONNECT_CARD } from "./connect-need";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -111,6 +112,8 @@ export type TalkToolContext = {
   restCards?: boolean;
   /** 맡긴 일의 결과 차례에만 — 표 카드가 견줄 결과 글(lib/talk/result-cards.ts). AI 는 여기 없는 값으로 카드를 만들지 못한다 */
   workResult?: WorkResult;
+  /** 이 손님의 연결 상태(연결 표 id · 연결됨) — 연결 카드가 이미 연결된 서비스를 빼는 데만 쓴다(lib/talk/connect-need.ts). 값 · 비밀은 없다 */
+  connections?: () => Promise<ReadonlyArray<{ id: string; connected: boolean }>>;
 };
 export type TalkTool = {
   name: string;
@@ -346,6 +349,8 @@ export const TALK_TOOLS: TalkTool[] = [
       hint_recipe: { type: "string", description: "Optional. Id of a listed task (for example biz-registration), when the request is one of them." },
     }, required: ["goal", "plan", "title"] },
     async run(context, input, callId) {
+      // 이 차례에 연결 카드를 냈다 — 사이트를 열지 않는다(연결한 뒤에 시작 · lib/talk/connect-need.ts)
+      if (connectCardShown(context)) return WORK_AFTER_CONNECT_CARD;
       const off = { error: "the server browser is not available for this account right now - say 오늘창업 is preparing it (\"준비하고 있어요\") and help with what is possible" };
       const goal = text(input.goal, 300), plan = text(input.plan, 200), startUrl = typeof input.start_url === "string" ? input.start_url.trim().slice(0, 500) : "";
       // 작업 설명서는 참고 메모 — 열린 일일 때만 붙고, 모르는 이름은 그냥 무시한다
@@ -502,6 +507,8 @@ export const TALK_TOOLS: TalkTool[] = [
   // 결과물 만들기(문서 · 그림 · 미니앱 · 목록) — lib/artifacts/talk.ts. context.artifacts 가 있을 때만 AI 에게 준다
   ...ARTIFACT_TOOLS,
   ...REST_CARD_TOOLS,
+  // 연결이 필요한 일 → 연결 카드 → 되말하기(lib/talk/connect-need.ts) — 대화 카드 스위치 그대로(context.restCards)
+  ...CONNECT_NEED_TOOLS,
   // 아래 둘은 다른 작업자가 만들고 있다(아직 main 에 없다) — 자리만 둔다. 들어오면 run 을 달고 status 를 ready 로 바꾸면 지침 · 도구 목록이 따라 바뀐다
   { name: "connect_app", status: "soon", activity: STATUS_WORDS.command, when: "the founder wants to connect an app or service (스마트스토어, 인스타그램 …)", description: "Connect one of the founder's apps or services so 오늘창업 can work with it.", input_schema: { type: "object", properties: { app: { type: "string" } }, required: ["app"] } },
   { name: "find_offices", status: "soon", activity: STATUS_WORDS.command, when: "the founder wants a 소호오피스 / shared office found and compared", description: "Find and compare 소호오피스 options for the founder's area and budget.", input_schema: { type: "object", properties: { area: { type: "string" } }, required: ["area"] } },
