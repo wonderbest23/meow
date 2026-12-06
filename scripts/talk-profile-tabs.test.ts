@@ -72,11 +72,11 @@ async function main() {
     assert.ok(!talkMemoryGate(guest, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", [OPEN_ALL_ENV]: "0", ...ON }, isOperator }).ok, "기억 길 — 모두에게 열기를 닫으면(값 0) 손님 404");
     assert.ok(talkMemoryGate(guest, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", ...ON }, isOperator }).ok, "기억 길 — 기본에서는 손님 통과");
     assert.ok(talkMemoryGate(guest, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", [OPEN_ALL_ENV]: "1", ...ON }, isOperator }).ok, "켜지면 손님 통과");
-    // 운영 설정: 모두에게 열기는 켜져 있고, 기억 · 예약 기능 스위치는 아직 운영에 켜지 않는다(꺼진 채 병합 — 켜면 상태 점검이 talk_memories · 예약 표들을 필수로 보고, 손님 계정마다 실제 AI 비용이 든다.
-    // 운영 DB 에 표가 있는지 확인하고 사장님 OK 를 받은 뒤 이 두 줄을 켜는 PR 에서 이 줄도 함께 바꾼다)
+    // 운영 설정: 모두에게 열기 · 기억 · 예약 기능 스위치가 모두 켜져 있다(운영 DB 에 talk_memories · 예약 표들 확인 2026-12-06 — 켜면 상태 점검이 이 표들을 필수로 본다).
+    // 프로필 3칸이 운영에서 로그인한 모든 계정에게 실제로 보이는 조건이라, 셋 중 하나라도 빠지면 실패한다
     const wrangler = read("wrangler.jsonc");
     assert.match(wrangler, new RegExp(`"${OPEN_ALL_ENV}": "1"`), `wrangler.jsonc ${OPEN_ALL_ENV}`);
-    for (const name of ["TALK_MEMORY_ENABLED", "TALK_SCHEDULE_ENABLED"]) assert.doesNotMatch(wrangler, new RegExp(`"${name}": "1"`), `wrangler.jsonc ${name} — 운영 DB 확인 · 사장님 OK 전에는 꺼짐`);
+    for (const name of ["TALK_MEMORY_ENABLED", "TALK_SCHEDULE_ENABLED"]) assert.match(wrangler, new RegExp(`"${name}": "1"`), `wrangler.jsonc ${name} — 운영에서 켜짐`);
     // 들어가는 길 — ☰ 메뉴 한 줄 · 머리줄 가운데 링크 없음 · 일하는 동안 알약
     assert.match(code("app/plan/talk/TalkNav.tsx"), /\{profile && <Link href=\{TALK_PROFILE_HREF\}[^>]*data-talk-profile-link=""/);
     assert.ok(!/data-talk-profile-link/.test(code("app/plan/talk/TalkFrame.tsx")), "머리줄 가운데에 늘 떠 있는 링크 없음");

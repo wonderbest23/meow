@@ -50,11 +50,23 @@
     "TALK_HISTORY_ENABLED": "1",
     // 손님에게 모두 열기 — 사장님 "그냥 다 열어, 어차피 손님 없다"(2026-12-06). 운영자에게 켜져 있는 것을 로그인한 모든 계정에게.
     // 새 대화 · 대신 조작(서버 브라우저) · 예약한 일 · 웹 검색 · 사진/파일 첨부. 하루 한도는 운영자와 같은 값 하나(대화 200번 · 맡긴 일 60번 — lib/account-limits.ts, 2026-12-06).
+    // '…_OPEN_TO_ALL' 은 누구에게 열지만 정한다 — 기능을 켜는 주 값(…_ENABLED)이 따로 켜져 있어야 실제로 돈다(짝 검사: scripts/open-to-all-pairs.test.ts).
+    // 대화의 주 값은 비밀값으로 켜 둠(wrangler secret — vars 에 같은 이름을 두면 배포가 이름 겹침으로 실패).
     "TALK_OPEN_TO_ALL": "1",
     "TALK_ARTIFACTS_ENABLED": "1",
     "AGENT_OPEN_TO_ALL": "1",
+    // 예약 실행이 쓰는 서버 브라우저 문 — 예약 자체는 아래 TALK_SCHEDULE_ENABLED 가 켠다
     "AGENT_SCHEDULE_OPEN_TO_ALL": "1",
+    // 웹 검색(Anthropic 서버 도구, 한 번 $0.01 ≈ 14원 + 찾은 글 입력 토큰) — 손님 한 사람 하루 30번 상한(TALK_WEB_SEARCH_DAILY_PER_USER 기본값, lib/talk/web-search-server.ts)
+    "TALK_WEB_SEARCH_ENABLED": "1",
     "TALK_WEB_SEARCH_OPEN_TO_ALL": "1",
+    // 예약한 일(5분 실행) · 앱 안 알림 — 계정 하루 20번 · 실행 한 번 AI 비용 500원 상한(lib/schedule/config.ts). 운영 DB 표 확인 2026-12-06
+    "TALK_SCHEDULE_ENABLED": "1",
+    // 기억(대화 덩어리 정리에 AI 한 번 · 계정 하루 40번 상한 — app/api/talk/memory-archive/route.ts). 표 talk_memories 확인 2026-12-06
+    "TALK_MEMORY_ENABLED": "1",
+    // 먼저 하는 제안 — 하루 처음 열 때 AI 한 번 · 계정 하루 3개(lib/schedule/config.ts TALK_SUGGEST_DAILY_LIMIT)
+    "TALK_SUGGEST_ENABLED": "1",
+    // 위 넷은 모두에게 열기(OPEN_ALL_TO_SIGNED_IN, 아래)로 로그인한 모든 계정에게 열린다 — 코드의 문이 gate.sees 를 넘긴다
     "TALK_EXTRAS_OPEN": "1",
     // 운영자에게만 보이던 나머지 문도 한 스위치로(lib/landing/editor-preview.ts openAllToSignedIn · 표 lib/access/feature-gates.ts) — 기억 · 결과물 · 예약 · 연결하기 · 금고 ·
     // 알림 기기 · 화면 언어 · 내 설정 줄 · 실시간 통로 · 놀이 · 하루 한도(운영자 값 하나) 등. 돈 · 관리(결제 없이 쓰기 · 시험 구매자 · 공지 보내기 · 2단계 인증 · 지우기)는 그대로 운영자만.
