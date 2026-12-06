@@ -170,6 +170,9 @@ async function main() {
     const schedule = land.slice(land.indexOf("done.current = true"));
     assert.doesNotMatch(schedule.slice(0, schedule.indexOf("}, [")), /return \(\) =>/, "말 목록이 바뀔 때 잡은 타이머를 지우지 않는다");
     assert.match(land, /if \(!ready \|\| !id \|\| done\.current\) return;/, "그 말이 보일 때까지 기다렸다가 한 번만");
+    // 2026-12-07 PR 검사: 말이 기록에 있어도 0.4초에 말풍선이 아직 그려지지 않았으면 그대로 포기했다 — 정해진 횟수까지 다시 본다
+    assert.match(land, /if \(!node\) \{ if \(tries > 1\) land\(tries - 1\); return; \}/, "말풍선이 아직 없으면 포기하지 않고 다시 본다");
+    assert.match(extras, /const LAND_TRIES = \d+;/, "다시 보는 횟수는 한 곳");
   });
 
   await rule("e) 최신으로 단추 — 위로 올려 읽는 동안만 · 누름 칸 48 안 흰 원 36 · 오른 6 · 입력창 위 3 · 꺾쇠 20", () => {

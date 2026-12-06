@@ -64,6 +64,9 @@ export function useTalkJump(ready: boolean, messages: readonly TalkMessage[]) {
  * 서버 기록 합치기로 말 목록이 바뀌어 다시 그려져도 잡은 타이머는 지우지 않는다 — 떠날 때만 멈춘다
  * (2026-12-06: 기다리는 0.4초 사이 말 목록이 바뀌면 effect 정리가 타이머를 지웠고 다시 걸지 않아 '대화에서 보기'가 말풍선에 닿지 못했다 — scripts/talk-search.test.ts)
  */
+/** 말풍선이 그려지기를 기다리는 횟수(0.4초씩 — 약 6초) */
+const LAND_TRIES = 15;
+
 function useLandOnce(ready: boolean, id: string | null, mark: string, clearMs?: number) {
   const done = useRef(false);
   const timers = useRef<number[]>([]);
@@ -71,13 +74,15 @@ function useLandOnce(ready: boolean, id: string | null, mark: string, clearMs?: 
   useEffect(() => {
     if (!ready || !id || done.current) return;
     done.current = true;
-    // 대화 화면이 맨 아래로 내린 뒤에 — 그 말을 가운데로
-    timers.current.push(window.setTimeout(() => {
+    // 대화 화면이 맨 아래로 내린 뒤에 — 그 말을 가운데로. 말이 기록에 있어도 말풍선이 아직 그려지지 않았으면(느린 기기 · 서버 기록 합치기 직후) 잠깐씩 다시 본다
+    // (2026-12-07 PR 검사: 0.4초에 말풍선이 없으면 그대로 포기해 '대화에서 보기'가 말풍선에 닿지 못했다 — 최대 LAND_TRIES 번)
+    const land = (tries: number) => timers.current.push(window.setTimeout(() => {
       const node = document.querySelector(`[data-talk-id="${CSS.escape(id)}"]`);
-      if (!node) return;
+      if (!node) { if (tries > 1) land(tries - 1); return; }
       node.scrollIntoView({ block: "center" });
       node.setAttribute(mark, "");
       if (clearMs) timers.current.push(window.setTimeout(() => node.removeAttribute(mark), clearMs));
     }, 400));
+    land(LAND_TRIES);
   }, [ready, id, mark, clearMs]);
 }
