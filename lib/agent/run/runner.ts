@@ -1,5 +1,6 @@
 import type { AgentRecipe, AgentVault } from "../types";
 import { fillAllowed, scopeHost } from "../vault-login/scope";
+import { vaultCardFits } from "../vault-login/other-way";
 import { connectionForSite } from "../connections";
 import { prepareFields } from "../fill";
 import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, identityScreenShown, type IdentityStep } from "../identity";
@@ -697,7 +698,9 @@ export class AgentRun {
     const approval = ask.kind === "approve" ? { options: approveOptions(verb), verb, site: approvalSite(action?.kind === "navigate" && ask.autonomy ? action.url : observation.url), pairs: paid ? paid.pairs : action?.kind === "navigate" && ask.autonomy ? [] : approvalPairs(observation.elements) } : {};
     // 금고형 로그인 카드 — 이 사이트(묶음)에 저장한 로그인이 없을 때만. 값은 카드 → 금고로 가고, 손님이 [로그인]을 누르면 엔진이 금고에서 채운다
     const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url)
-      && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url))) ? scopeHost(siteOf(observation.url)) : "";
+      && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url)))
+      // 소셜 로그인 단추만 있는 화면 · 부탁에 소셜 가입이라고 한 일은 아이디 · 비밀번호 카드로 못 들어간다 — 처음부터 화면 넘겨받기(vault-login/other-way.ts)
+      && vaultCardFits({ elements: observation.elements, goal: this.task.goal }) ? scopeHost(siteOf(observation.url)) : "";
     const request = this.open({ kind: ask.kind, reason, message: paid?.message || ask.message || askMessage(reason), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
     if (ask.kind === "approve" && ask.autonomy && action) {
       // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다

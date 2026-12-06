@@ -8,6 +8,7 @@ import { appHref } from "../lib/connect/apps";
 import { CONNECT_SAFE_LINE } from "../lib/talk/connect-need";
 import { REST_LOGIN_HINT, REST_OTP_WAIT, REST_SAID, REST_SUPERSEDED_TAIL, restDoneLine, type RestCard, type RestState } from "../lib/talk/cards-rest";
 import { restVars } from "../lib/talk/cards-rest-vars";
+import { VAULT_CARD_TEXT } from "../lib/agent/vault-login/card";
 import styles from "./talk-rest-cards.module.css";
 
 /*
@@ -56,6 +57,10 @@ function LoginCard({ card, onSay }: { card: Extract<RestCard, { kind: "login" }>
         <button type="button" role="menuitem" onClick={() => send(REST_SAID.loginForgotId)}>아이디 · 이메일이 기억나지 않아요</button>
         <button type="button" role="menuitem" onClick={() => send(REST_SAID.loginForgotPassword)}>비밀번호를 몰라요</button>
       </span>}
+    </span>
+    {/* 아이디 · 비밀번호 말고 직접 로그인하는 길 — 칸을 채우지 않아도 '직접 로그인할게요'(화면 넘겨받기)를 보낸다(네이버 · 카카오 아이디로 가입한 사이트 · 우리 추가) */}
+    <span className={styles.forgotWrap}>
+      <button type="button" className={styles.forgot} onClick={() => send(REST_SAID.login)} data-rest-login-other="">{VAULT_CARD_TEXT.otherWay}</button>
     </span>
     <button type="submit" className={styles.go} disabled={!ready} data-rest-go="">로그인</button>
     <Safe />
