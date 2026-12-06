@@ -3,6 +3,7 @@ import type { AgentDeps, AgentIdentity, AgentResult } from "./remote/service";
 import { ownerAlias, runnerKeyMatches, usableRunnerKey } from "./remote/token";
 import { VAULT_LOG_NOTE, cleanVaultLog, displayDays, displayGroups, logPage, mergeGets, summarizeWeek, vaultLogEnabled, type VaultLogGroup, type VaultLogSummary } from "./vault-log";
 import type { VaultLogStore } from "./vault-log-store";
+import { agentAccess } from "./remote/access";
 
 /*
  * 금고 사용 기록의 두 길(시험: scripts/agent-vault-log.test.ts)
@@ -43,7 +44,7 @@ export async function readVaultActivity(identity: AgentIdentity | null, before: 
   const config = runnerConfig(env);
   if (!vaultLogEnabled(env) || !config || !deps.store) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
   if (!identity) return fail(401, "ACCOUNT_LOGIN_REQUIRED", "로그인이 필요해요.");
-  if (!deps.isOperator(identity.email)) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
+  if (!agentAccess(identity.email, deps, "operator")) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
   const now = deps.now?.() ?? new Date();
   try {
     const owner = await ownerAlias(config.key, identity.userId);

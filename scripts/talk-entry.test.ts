@@ -118,7 +118,7 @@ const ON = { TALK_ENABLED: "1" }, OPEN = { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: 
     const route = uncomment(read("app/api/talk/route.ts"));
     assert.match(route, /const remote = talkRemoteAvailable\(identity\);/, "대화의 서버 브라우저 = 대행과 같은 판단(agentRemoteStatus — 운영자)");
     assert.match(route, /\.\.\.\(remote \? \{ work: \{/, "start_work 의 실행 길(work)은 그 판단이 참일 때만 붙는다");
-    assert.match(route, /documents: talkDocuments\(\{ operator: agentDeps\.isOperator\(identity\.email\)/, "서류 준비도 운영자만");
+    assert.match(route, /documents: talkDocuments\(\{ operator: sees,/, "서류 준비도 운영자(또는 모두에게 열기)만");
     assert.match(read("lib/talk/server.ts"), /export const talkRemoteAvailable = \(identity: TalkIdentity\) => agentRemoteStatus\(identity, agentDeps\)\.remote;/);
   }
 

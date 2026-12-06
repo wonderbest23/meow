@@ -15,7 +15,7 @@ export const notFound = () => NextResponse.json({ error: { code: "NOT_FOUND", me
 export async function artifactApiGate(): Promise<{ ok: true; ownerHash: string } | { ok: false; response: NextResponse }> {
   const gate = talkGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
   if (!gate.ok) return { ok: false, response: gate.why === "login" ? NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: 401, headers: NO_STORE }) : notFound() };
-  if (!artifactsOpen(gate.operator)) return { ok: false, response: notFound() };
+  if (!artifactsOpen(gate.sees)) return { ok: false, response: notFound() };
   return { ok: true, ownerHash: gate.identity.ownerHash };
 }
 

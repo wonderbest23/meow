@@ -33,14 +33,15 @@ export default async function MyPage() {
     // 금고를 읽지 못하면 목록을 지어내지 않는다(null → 이름 없이 '앱 · 서비스 연결' 카드만 보인다)
     listConnections(identity, { ...agentDeps, vault: agentVaultStore() }).then((result) => ("items" in result.body ? result.body.items.filter((item) => item.connected).map((item) => ({ id: item.id, name: item.name })) : null)).catch(() => null),
   ]);
-  // 운영자 + 새 스위치일 때만 생기는 줄(참고 앱 개인정보 · 보안 묶음의 권한 · 계정 보호 자리) — 손님에게 여는 것은 약관 검토 뒤
-  const operatorRows: MenuRow[] = gate.operator ? [
-    ...(connectionSettingsEnabled() ? [{ id: "connection-settings", label: t("ko", "my.row.connection-settings"), icon: "plug" as const, href: "/plan/my/connection-settings" }] : []),
-    ...(vaultActivityEnabled() ? [{ id: "vault-activity", label: t("ko", "my.row.vault-activity"), icon: "doc" as const, href: "/plan/my/activity" }] : []),
-    ...(accountProtectionEnabled() ? [{ id: "protection", label: t("ko", "my.row.protection"), icon: "shield" as const, href: "/plan/my/protection" }] : []),
-  ] : [];
+  // 새 스위치일 때만 생기는 줄(참고 앱 개인정보 · 보안 묶음의 권한 · 계정 보호 자리)
+  // 권한 · 금고 기록 줄은 모두에게 열기(gate.sees)로 열리고, 계정 보호(2단계 인증) 줄은 진짜 운영자만(강제가 운영자에게만 걸린다 — lib/account-auth.ts)
+  const operatorRows: MenuRow[] = [
+    ...(gate.sees && connectionSettingsEnabled() ? [{ id: "connection-settings", label: t("ko", "my.row.connection-settings"), icon: "plug" as const, href: "/plan/my/connection-settings" }] : []),
+    ...(gate.sees && vaultActivityEnabled() ? [{ id: "vault-activity", label: t("ko", "my.row.vault-activity"), icon: "doc" as const, href: "/plan/my/activity" }] : []),
+    ...(gate.operator && accountProtectionEnabled() ? [{ id: "protection", label: t("ko", "my.row.protection"), icon: "shield" as const, href: "/plan/my/protection" }] : []),
+  ];
   // 화면 언어 — 운영자 + I18N_ENABLED=1 일 때만 고른 언어 → 브라우저 언어 → 한국어(lib/i18n/server.ts). 꺼져 있으면 한국어 · 언어 줄 없음 · 남은 고른 언어는 지운다
-  const { locale, enabled, setting } = await requestLocale({ operator: gate.operator });
+  const { locale, enabled, setting } = await requestLocale({ operator: gate.sees });
   return <>
     <My usage={usageSummaryIn(locale, usage, new Date())} connections={connections} email={identity.email} operatorRows={operatorRows} locale={locale} localeRow={enabled ? <LocalePicker locale={locale} setting={setting} /> : undefined} />
     {!enabled && setting !== null && <LocaleCookieClear />}

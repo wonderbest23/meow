@@ -3,6 +3,7 @@ import type { ApnsMessage } from "../../push/payload";
 import type { FcmMessage } from "../../push/fcm";
 import { unb64 } from "./proof";
 import type { PhoneVaultDeps, PhoneVaultIdentity, PhoneVaultReply } from "./service";
+import { agentAccess } from "../remote/access";
 
 /*
  * 새 기기로 휴대폰 금고 열쇠 옮기기 — 서버 길(2026-12-06). 시험: scripts/phone-vault-transfer.test.ts · 암호: transfer-crypto.ts(기준 구현)
@@ -60,7 +61,7 @@ export function publicTransfer(row: TransferRow, now: number) {
 export async function phoneVaultTransfer(identity: PhoneVaultIdentity, raw: unknown, deps: TransferDeps): Promise<PhoneVaultReply> {
   if (!deps.enabled) return NOT_FOUND;
   if (!identity) return fail(401, "UNAUTHORIZED", "로그인이 필요해요.");
-  if (!deps.isOperator(identity.email)) return NOT_FOUND;
+  if (!agentAccess(identity.email, deps, "operator")) return NOT_FOUND;
   if (!deps.store || !deps.transfers) return TROUBLE;
   const userId = identity.userId, transfers = deps.transfers;
   const body = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};

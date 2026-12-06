@@ -17,7 +17,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/, MONTH = /^\d{4}-\d{2}$/;
 export async function GET(request: Request) {
   const gate = talkMemoryGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
   if (!gate.ok) return NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: gate.status, headers: NO_STORE });
-  const memory = talkMemoryServer({ operator: gate.operator });
+  const memory = talkMemoryServer({ operator: gate.sees });
   if (!memory) return NextResponse.json({ error: { code: "TALK_CLOSED", message: "아직 준비 중이에요." } }, { status: 404, headers: NO_STORE });
   const params = new URL(request.url).searchParams;
   const date = DAY.test(params.get("date") ?? "") ? params.get("date")! : undefined;

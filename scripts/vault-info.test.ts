@@ -82,8 +82,8 @@ async function main() {
     assert.equal(vaultInfoEnabled({ VAULT_INFO_ENABLED: "1" }), false, "열쇠 없으면 닫힘");
     assert.equal(vaultInfoEnabled({ VAULT_INFO_ENABLED: "1", PROFILE_VAULT_KEY: "v1:x" }), true);
     assert.match(read("app/api/vault-info/route.ts"), /systemActionsHandlers\(/);
-    assert.match(read("lib/system-actions/route.ts"), /!gate\.operator \|\| !enabled\(\)/);
-    assert.match(read("app/plan/my/vault-info/page.tsx"), /!gate\.operator \|\| !vaultInfoEnabled\(\)/);
+    assert.match(read("lib/system-actions/route.ts"), /!gate\.sees \|\| !enabled\(\)/);
+    assert.match(read("app/plan/my/vault-info/page.tsx"), /!gate\.sees \|\| !vaultInfoEnabled\(\)/);
     assert.match(read("lib/consent/ai-routes.ts"), /path: "\/api\/vault-info"/);
     assert.match(read("lib/schema-readiness.ts"), /vault_info_docs.*onlyWhen: \{ env: "VAULT_INFO_ENABLED"/);
     assert.match(read("lib/account-delete.ts"), /optionalDelete\("vault_info_docs", "owner_hash", ownerHash\)/);

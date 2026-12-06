@@ -59,7 +59,7 @@ async function main() {
   });
   await rule("e) 기본 꺼짐 · 운영자 + 스위치", () => {
     assert.equal(exploreReferenceBoard({}), false); assert.equal(exploreReferenceBoard({ EXPLORE_REFERENCE_BOARD: "1" }), true);
-    assert.match(read("app/plan/explore/page.tsx"), /if \(gate\.operator && exploreReferenceBoard\(\)\) return <ReferenceExplore \/>;/);
+    assert.match(read("app/plan/explore/page.tsx"), /if \(gate\.sees && exploreReferenceBoard\(\)\) return <ReferenceExplore \/>;/);
   });
   if (failures.length) { console.log(`\n${failures.length} rule(s) failed`); process.exit(1); }
   console.log("\nexplore-reference-board rules passed");

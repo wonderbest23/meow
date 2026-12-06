@@ -44,7 +44,7 @@ assert.match(notice, /visibilitychange/, "설정에서 돌아오면 다시 본�
 assert.match(notice, /styles\.pill\b/, "알림 화면의 알약 줄(실측 2-7-3) 그대로");
 assert.ok(!/requestPermission/.test(notice), "(e) 안내 줄은 권한을 묻지 않는다");
 const page = read("app/plan/my/alerts/page.tsx");
-assert.match(page, /gate\.operator && pushEnabled\(\) \? <AlertsOffNotice \/> : null/, "운영자 + 앱 알림 스위치일 때만");
+assert.match(page, /gate\.sees && pushEnabled\(\) \? <AlertsOffNotice \/> : null/, "운영자(또는 모두에게 열기) + 앱 알림 스위치일 때만");
 assert.ok(page.indexOf("<AlertsOffNotice") < page.indexOf("<WorkAlerts"), "알림 화면 맨 위");
 const push = read("lib/native-push.ts");
 assert.match(push, /export async function appPushPermission\(\)/);

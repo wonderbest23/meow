@@ -180,8 +180,8 @@ async function main() {
     assert.match(read("app/api/account-security/route.ts"), /systemActionsHandlers\(/);
     assert.match(read("app/api/account-security/phone-sign-in/route.ts"), /if \(!accountSecurityEnabled\(\)\)/);
     assert.match(read("app/api/account-security/phone-sign-in/route.ts"), /limit: 5, windowMs: 60_000/);
-    assert.match(read("app/plan/my/account-security/page.tsx"), /!gate\.operator \|\| !accountSecurityEnabled\(\)/);
-    assert.match(read("lib/system-actions/route.ts"), /!gate\.operator \|\| !enabled\(\)/);
+    assert.match(read("app/plan/my/account-security/page.tsx"), /!gate\.sees \|\| !accountSecurityEnabled\(\)/);
+    assert.match(read("lib/system-actions/route.ts"), /!gate\.sees \|\| !enabled\(\)/);
     const routes = read("lib/consent/ai-routes.ts");
     assert.match(routes, /path: "\/api\/account-security"/); assert.match(routes, /path: "\/api\/account-security\/phone-sign-in"/);
     assert.match(read("lib/schema-readiness.ts"), /account_security_docs.*onlyWhen: \{ env: "ACCOUNT_SECURITY_ENABLED"/);

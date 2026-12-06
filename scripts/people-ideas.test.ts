@@ -50,7 +50,7 @@ const LIST = "lib/people/ideas.ts", VIEW = "app/plan/people/PeopleIdeas.tsx", ST
     for (const value of ["true", "0", "", "on", " 1"]) assert.equal(peopleIdeasEnabled({ [PEOPLE_IDEAS_ENV]: value }), false, `"${value}" 는 켜짐이 아니다`);
     assert.equal(peopleIdeasEnabled({ [PEOPLE_IDEAS_ENV]: "1" }), true);
     const page = code(read("app/plan/people/page.tsx")), people = code(read("app/plan/people/People.tsx")), view = code(read(VIEW));
-    assert.match(page, /if \(!gate\.ok\) \{[\s\S]*?notFound\(\); \}\s*return <People ideas=\{peopleIdeasFor\(gate\.operator\)\} staff=\{await staffMapPageOn\(gate\.operator\)\} \/>;/, "문을 지난 뒤 서버가 판정한 운영자 값으로 정한다(일 지도 입구도 같은 값 — lib/staff-map)");
+    assert.match(page, /if \(!gate\.ok\) \{[\s\S]*?notFound\(\); \}\s*return <People ideas=\{peopleIdeasFor\(gate\.sees\)\} staff=\{await staffMapPageOn\(gate\.operator\)\} \/>;/, "문을 지난 뒤 서버가 판정한 값으로 정한다 — 아이디어는 운영자 또는 모두에게 열기(gate.sees), 일 지도 입구는 진짜 운영자 값(gate.operator · lib/staff-map)");
     assert.ok(!page.includes("peopleIdeasEnabled"), "화면이 스위치 값만 보고 정하지 않는다");
     assert.match(people, /function People\(\{ ideas = false, staff = false \}/, "넘겨받지 않으면 꺼짐(아이디어 · 일 지도 입구 모두)");
     assert.equal(people.match(/PeopleIdeas/g)?.length, 3, "사람 화면이 아이디어를 아는 곳은 불러오기 한 줄 · 자리 한 줄뿐");

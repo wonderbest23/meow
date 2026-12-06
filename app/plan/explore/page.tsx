@@ -25,6 +25,6 @@ export default async function ExplorePage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={EXPLORE_TITLE} next="/plan/explore" />; notFound(); }
   // 참고 앱 판(칩 9 · 일감 22) — 운영자 + EXPLORE_REFERENCE_BOARD 일 때만. 아니면 지금 일감 표
-  if (gate.operator && exploreReferenceBoard()) return <ReferenceExplore />;
+  if (gate.sees && exploreReferenceBoard()) return <ReferenceExplore />;
   return <Explore selfSteps={SELF_STEPS} />;
 }

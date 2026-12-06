@@ -262,7 +262,7 @@ async function main() {
     assert.match(read("lib/account-delete.ts"), /removePushDeviceRows\(supabase, userId\)/);
     assert.match(read("app/api/auth/logout/route.ts"), /forgetPushDeviceOnLogout\(/);
     const route = read("app/api/push/devices/route.ts");
-    assert.match(route, /if \(!agentDeps\.isOperator\(identity\.email\) \|\| !webPushEnabled\(\) \|\| !vapidConfig\(\)\)/);
+    assert.match(route, /if \(!seesOperatorFeatures\(identity\) \|\| !webPushEnabled\(\) \|\| !vapidConfig\(\)\)/);
     assert.match(route, /export async function DELETE[\s\S]*끄기는 스위치 · 운영자와 상관없이 늘 된다/);
     const { AI_CONSENT_EXEMPT } = await import("../lib/consent/ai-routes");
     assert.ok(AI_CONSENT_EXEMPT.some((item) => item.path === "/api/push/devices"));

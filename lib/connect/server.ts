@@ -1,4 +1,4 @@
-import { isEditorPreviewAccount } from "../landing/editor-preview";
+import { seesOperatorFeaturesByEmail } from "../landing/editor-preview";
 import { getServerSupabase, serverPersistenceMode } from "../persistence";
 import { syntheticPreviewEnabled } from "../synthetic-preview";
 import type { KeyRing } from "../agent/vault-sealed/crypto";
@@ -28,7 +28,7 @@ function store(): ConnectStore | null {
 export const connectDeps: ConnectDeps = {
   get env() { return process.env as Record<string, string | undefined>; },
   fetch: (input, init) => fetch(input, init),
-  isOperator: (email) => isEditorPreviewAccount(email),
+  isOperator: seesOperatorFeaturesByEmail,
   store,
   keyRing,
 };

@@ -18,6 +18,6 @@ export async function featureGate(need: "schedule" | "suggest" | "handoff" | "an
   if (!gate.ok) return { ok: false, response: apiFail(gate.status, gate.code, gate.message) };
   const schedule = scheduleEnabled(), suggest = suggestEnabled(), handoff = handoffEnabled();
   const open = need === "schedule" ? schedule : need === "suggest" ? suggest : need === "handoff" ? handoff : schedule || suggest || handoff;
-  if (!gate.operator || !open) return { ok: false, response: apiFail(404, "TALK_FEATURE_CLOSED", "아직 준비 중이에요.") };
+  if (!gate.sees || !open) return { ok: false, response: apiFail(404, "TALK_FEATURE_CLOSED", "아직 준비 중이에요.") };
   return { ok: true, identity: gate.identity, schedule, suggest, handoff };
 }

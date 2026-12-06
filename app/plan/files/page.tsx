@@ -16,5 +16,5 @@ export default async function FilesPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={FILES_TITLE} next="/plan/files" />; notFound(); }
   // 결과물(문서 · 이미지 · 미니앱)은 스위치 TALK_ARTIFACTS_ENABLED + 운영자에게만(lib/artifacts/server.ts)
-  return <Files artifacts={artifactsOpen(gate.operator)} />;
+  return <Files artifacts={artifactsOpen(gate.sees)} />;
 }

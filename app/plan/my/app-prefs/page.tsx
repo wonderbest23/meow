@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function AppPrefsPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title="앱 설정" next="/plan/my/app-prefs" />; notFound(); }
-  if (!gate.operator || !appPrefsEnabled()) notFound();
+  if (!gate.sees || !appPrefsEnabled()) notFound();
   const ctx = appPrefsContext(gate.identity);
   return <SubScreen id="app-prefs" title="앱 설정" tone="gray"><AppPrefsPanel initial={appPrefsScreen(await ctx.store.read(ctx.owner))} /></SubScreen>;
 }

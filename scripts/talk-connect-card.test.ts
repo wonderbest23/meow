@@ -165,7 +165,7 @@ async function main() {
     const post = route.slice(route.indexOf("export async function POST"), route.indexOf("export async function GET"));
     const ask = post.indexOf("connectDeferReply(turn)"), model = post.indexOf("talkModelCall("), engine = post.indexOf("await runTalkTurn(");
     assert.ok(ask > 0 && ask < model && ask < engine, "AI 를 부르기 전에 판단한다");
-    assert.match(post, /const later = !report && restCardsOn\(agentDeps\.isOperator\(identity\.email\)\) \? connectDeferReply\(turn\) : null;/, "대화 카드 스위치(운영자 + TALK_CARDS_REST_ENABLED) 뒤");
+    assert.match(post, /const later = !report && restCardsOn\(sees\) \? connectDeferReply\(turn\) : null;/, "대화 카드 스위치(운영자 + TALK_CARDS_REST_ENABLED) 뒤");
     assert.match(post, /if \(later\) \{ emit\(\{ type: "text", text: later, seg: 1 \}\); emit\(\{ type: "assistant", text: later, parts: bubbleParts\(later\) \}\); emit\(\{ type: "done", reason: "end", steps: 0 \}\);/, "한 줄 + 확정 답 + done(AI 0번)");
     const end = post.slice(post.indexOf("if (later) {"), post.indexOf("\n", post.indexOf("if (later) {")));
     assert.ok(!end.includes("refundTalkTurn"), "하루 횟수는 되돌리지 않는다(말 번호당 한 번 센다)");
