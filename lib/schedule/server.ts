@@ -8,13 +8,14 @@ import { krwPerUsd, rowCostUsd, webSearchCostUsd } from "../llm/cost";
 import { roomMutedServer } from "../talk/room-mute-server";
 import { noticeHandleSecret, openNoticeHandle, sealNoticeHandle } from "../notify-work/handle";
 import { getServerSupabase } from "../persistence";
+import { syntheticPreviewUser } from "../synthetic-preview";
 import { pushActivity } from "../push/server";
 import { normalizeAutonomy, type AutonomyLevel } from "../prefs/autonomy";
 import { talkMaxSteps, talkModel } from "../talk/config";
 import type { TalkIdentity } from "../talk/gate";
 import { talkHistoryServer } from "../talk/history-server";
 import { talkModelCall, talkModelConfig, talkStore } from "../talk/server";
-import { playbookRunCostCapWon, scheduleEnabled } from "./config";
+import { playbookRunCostCapWon, scheduleEnabled, scheduleFor } from "./config";
 import { activityStoreFor, memoryActivityStore, memoryNoticeSettings, noticeSettingsFor, type ActivityStore, type NoticeSettingsStore } from "./notices";
 import { flushActivityMail, sweepSchedules, type RunnerIdentity, type SweepDeps } from "./runner";
 import { draftSchedule } from "./service";
@@ -47,9 +48,9 @@ async function userIdFor(route: string | null, ownerHash: string): Promise<strin
   return route ? openNoticeHandle(noticeHandleSecret(process.env), route, ownerHash) : null;
 }
 
-/** /api/talk 가 넣는 대화 도구 준비물 — 운영자 + 스위치 켜짐일 때만(아니면 undefined → AI 에게 도구가 보이지 않는다) */
+/** /api/talk 가 넣는 대화 도구 준비물 — 이 계정에게 예약이 열렸을 때만(scheduleFor — 아니면 undefined → AI 에게 도구가 보이지 않는다) */
 export function scheduleToolDeps(identity: TalkIdentity, operator: boolean, input: { planId: () => string | null; autonomy: AutonomyLevel | null; now?: () => Date }): ScheduleToolDeps | undefined {
-  if (!operator || !scheduleEnabled()) return undefined;
+  if (!scheduleFor(operator)) return undefined;
   return {
     async draft(raw) {
       const saved = await draftSchedule(scheduleStoreServer(), { ownerHash: identity.ownerHash, planId: input.planId(), ...raw, autonomy: input.autonomy ?? "ask_irreversible", now: input.now?.() ?? new Date() });
@@ -71,7 +72,8 @@ export function sweepDeps(now: () => Date = () => new Date()): SweepDeps {
   const identityOf = async (playbook: Playbook): Promise<RunnerIdentity | null> => {
     const userId = await userIdFor(playbook.body.route, playbook.ownerHash);
     if (!userId) return null;
-    const email = (await accountTarget(userId).catch(() => ({ email: null }))).email ?? null;
+    // 합성 미리보기(lib/synthetic-preview.ts — 운영에서는 늘 undefined)는 계정 표가 없다 — 합성 계정의 메일(syn-…@synthetic.invalid)로 운영자를 가린다
+    const email = syntheticPreviewUser(userId)?.email ?? (await accountTarget(userId).catch(() => ({ email: null }))).email ?? null;
     const consent = await accountConsentStore().read(userId).catch(() => null);
     return { userId, email, operator: agentDeps.isOperator(email), consented: consent?.version === AI_CONSENT_VERSION };
   };

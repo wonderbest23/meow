@@ -5,11 +5,14 @@
  *   PLAYBOOK_DAILY_RUN_LIMIT    계정 하나의 하루(한국 날짜) 실행 수(기본 20 — 설계 13 의 4-5 · E16). 넘으면 멈추고 알린다
  *   PLAYBOOK_RUN_COST_CAP_WON   실행 한 번의 AI 비용 상한(원, 기본 500 — 설계 13 의 4-5). 넘으면 다음 걸음을 부르지 않고 멈춘다
  *   TALK_SUGGEST_DAILY_LIMIT    계정 하나가 하루에 받는 제안 수(기본 3)
- * 둘 다 운영자 계정만(손님에게 여는 것은 약관 검토 뒤 — 2026-12-04 사장님 결정). 문은 lib/schedule/gate.ts.
+ *   TALK_SCHEDULE_OPEN_TO_ALL   정확히 "1" 이면 예약을 로그인한 손님에게도 연다(2026-12-06 사장님 "그냥 다 열어"). 꺼지면 운영자만(지금과 같음).
+ *                               손님 예약도 하루 실행 수 · 한 번 비용 상한은 그대로. 서버 브라우저가 필요한 걸음은 따로 둔 문(AGENT_SCHEDULE_OPEN_TO_ALL)이 정한다.
+ * 먼저 하는 제안(TALK_SUGGEST_ENABLED)과 넘겨받기는 여는 스위치와 상관없이 운영자만. 판단은 scheduleFor 한 곳.
  */
 type Env = Record<string, string | undefined>;
 
 export const TALK_SCHEDULE_ENABLED_ENV = "TALK_SCHEDULE_ENABLED";
+export const TALK_SCHEDULE_OPEN_TO_ALL_ENV = "TALK_SCHEDULE_OPEN_TO_ALL";
 export const TALK_SUGGEST_ENABLED_ENV = "TALK_SUGGEST_ENABLED";
 export const PLAYBOOK_DAILY_RUN_LIMIT_ENV = "PLAYBOOK_DAILY_RUN_LIMIT";
 export const PLAYBOOK_RUN_COST_CAP_ENV = "PLAYBOOK_RUN_COST_CAP_WON";
@@ -26,6 +29,9 @@ const whole = (raw: string | undefined, fallback: number, min: number, max: numb
 };
 
 export const scheduleEnabled = (env: Env = process.env) => env[TALK_SCHEDULE_ENABLED_ENV]?.trim() === "1";
+export const scheduleOpenToAll = (env: Env = process.env) => env[TALK_SCHEDULE_OPEN_TO_ALL_ENV] === "1";
+/** 이 계정에게 예약이 열렸나 — 예약 스위치가 켜지고, 운영자이거나 손님에게 여는 스위치가 켜졌을 때 */
+export const scheduleFor = (operator: boolean, env: Env = process.env) => scheduleEnabled(env) && (operator || scheduleOpenToAll(env));
 export const suggestEnabled = (env: Env = process.env) => env[TALK_SUGGEST_ENABLED_ENV]?.trim() === "1";
 export const playbookDailyRunLimit = (env: Env = process.env) => whole(env[PLAYBOOK_DAILY_RUN_LIMIT_ENV], SCHEDULE_DEFAULTS.dailyRuns, 0, 500);
 export const playbookRunCostCapWon = (env: Env = process.env) => whole(env[PLAYBOOK_RUN_COST_CAP_ENV], SCHEDULE_DEFAULTS.costCapWon, 0, 100_000);

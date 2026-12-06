@@ -53,6 +53,12 @@
     "AGENT_SCHEDULE_OPEN_TO_ALL": "1",
     "TALK_WEB_SEARCH_OPEN_TO_ALL": "1",
     "TALK_EXTRAS_OPEN": "1",
+    // 대화 상대 프로필 3칸(한 일 · 예약한 작업 · 함께한 기록) — 같은 날 사장님 "그냥 다 열어". 기억 · 예약 기능을 켜고 로그인한 모든 계정에게 연다.
+    // 기억 저절로 정리는 덩어리마다 AI 한 번(계정당 하루 40번), 예약 실행은 계정당 하루 20번 · 한 번 500원 상한. 끄려면 OPEN_TO_ALL 줄만 지우면 운영자만 남는다.
+    "TALK_MEMORY_ENABLED": "1",
+    "TALK_MEMORY_OPEN_TO_ALL": "1",
+    "TALK_SCHEDULE_ENABLED": "1",
+    "TALK_SCHEDULE_OPEN_TO_ALL": "1",
     // 기준 시각 이전 것 숨기기(lib/visibility/hidden-before.ts) — 이 시각 전에 만든 사업 · 한 말 · 기억 · 결과물은 읽을 때 뺀다(지우지 않음 · 결제 기록 그대로).
     // 사장님 "오픈 전이고 쓰는 사람은 우리뿐, 과감하게"(2026-12-06). 되돌리려면 이 줄을 지우고 배포 — 원본이 그대로라 다시 보인다.
     "HIDE_BEFORE": "2026-12-06T13:00:00+09:00",

@@ -1,5 +1,5 @@
 {
-  "total": 9446,
+  "total": 9415,
   "rule": "app/ · components/ 의 한국어 글 덩어리 수 — 늘면 PR 검사가 떨어진다. 새 문구는 lib/i18n/messages/ko.ts",
   "how": "node scripts/i18n/korean-literals.mjs --list · --update-baseline"
 }

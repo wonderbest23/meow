@@ -28,6 +28,8 @@ async function rule(name: string, body: () => Promise<void> | void) {
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const num = (id: string) => mv(id) as number;
+/** 동작 길(/api/talk/actions)의 성공 답 — HTTP 상태 번호(참고 앱 값 아님) */
+const HTTP_OK = 200;
 const list = (id: string) => mv(id) as string[];
 
 async function main() {
@@ -114,7 +116,7 @@ async function main() {
     const input = { now: AT_2232, autonomy: "ask_irreversible" as const, route: null };
     for (const name of ["아침 브리핑", "주간 매출", "한 번 확인"]) assert.ok((await confirmScheduledAction(store, OWNER, { name }, input)).ok);
     const paused = await runTalkAction({ kind: "toggle_scheduled_action", payload: { id: b.ok ? b.entry.schedule.id : "", paused: true } }, actionDeps(store, OWNER));
-    assert.equal(paused.status, 200, "목록 스위치 = toggle_scheduled_action");
+    assert.equal(paused.status, HTTP_OK, "목록 스위치 = toggle_scheduled_action");
     const items = view.profileSchedules(await store.entries(OWNER));
     assert.deepEqual(items.map((item) => [item.name, item.on, item.emoji]), [["아침 브리핑", true, "☀️"], ["주간 매출", false, "⏰"], ["한 번 확인", true, "⏰"]], "초안 · 남의 것 없음 · 글자 이모지는 ⏰");
     const groups = view.profileScheduleGroups(items);
@@ -162,7 +164,7 @@ async function main() {
     assert.equal(stranger.status, 404, "남의 예약은 지우지 못한다");
     assert.equal((await store.entries(OWNER)).length, 1, "그대로 있다");
     const own = await runTalkAction({ kind: "delete_scheduled_action", payload: { id } }, actionDeps(store, OWNER));
-    assert.equal(own.status, 200); assert.equal((await store.entries(OWNER)).length, 0, "내 예약은 지워진다");
+    assert.equal(own.status, HTTP_OK); assert.equal((await store.entries(OWNER)).length, 0, "내 예약은 지워진다");
   });
 
   await rule("e) 고치기는 대화로 — 손님 말풍선 없이 AI 가 먼저 두 말풍선 · 둘째는 묻는 말 · 주소에서 지운다 · 남의 번호면 아무것도 없다", async () => {
@@ -252,7 +254,7 @@ async function main() {
     const weeks = view.calendarWeeks("2026-12", { "2026-12-04": 19, "2026-12-05": 6, "2026-12-06": 3 }, "2026-12-06");
     assert.deepEqual(weeks[0].map((cell) => cell?.day ?? null), [null, null, 1, 2, 3, 4, 5], "12월 1일은 화요일 — 일요일 칸부터(실측 088)");
     const flat = weeks.flat().filter((cell): cell is NonNullable<typeof cell> => Boolean(cell));
-    assert.equal(flat.length, 31);
+    assert.equal(flat.length, new Date(Date.UTC(2026, 12, 0)).getUTCDate(), "12월은 날이 모두 들어 있다");
     assert.deepEqual(flat.filter((cell) => cell.count).map((cell) => [cell.day, cell.count]), [[4, 19], [5, 6], [6, 3]], "날짜 아래 개수");
     assert.deepEqual(flat.filter((cell) => cell.today).map((cell) => cell.day), [6], "오늘 표시");
     assert.equal(mv("profile/calendar.onlyCountedDays"), true);
@@ -312,7 +314,7 @@ async function main() {
     has(".menu button", `height: ${px("profile/menu.row")}`, `color: ${hex("profile/menu.textColor")}`, `font-size: ${px("profile/menu.textSize")}`);
     has(".menu .danger", `color: ${hex("profile/menu.deleteColor")}`);
     // 확인 창(실측 073)
-    has(".confirm", `width: min(${px("profile/confirm.width")}, calc(100% - 32px))`, `border-radius: ${px("profile/confirm.radius")}`, `border: 1px solid ${hex("profile/confirm.border")}`, `background: ${hex("profile/confirm.background")}`, `padding: ${px("profile/confirm.padTop")} ${px("profile/confirm.padSide")} ${px("profile/confirm.padBottom")}`);
+    has(".confirm", `width: min(${px("profile/confirm.width")}, calc(100% - ${2 * num("profile/scheduled.cardSide")}px))`, `border-radius: ${px("profile/confirm.radius")}`, `border: 1px solid ${hex("profile/confirm.border")}`, `background: ${hex("profile/confirm.background")}`, `padding: ${px("profile/confirm.padTop")} ${px("profile/confirm.padSide")} ${px("profile/confirm.padBottom")}`);
     has(".confirm::backdrop", `rgb(0 0 0 / ${mv("profile/confirm.scrim")})`);
     has(".confirmtext", `color: ${hex("profile/confirm.textColor")}`, `line-height: ${px("profile/confirm.textLine")}`);
     has(".confirmbuttons", `gap: ${px("profile/confirm.buttonGap")}`, `margin-top: ${px("profile/confirm.textToButtons")}`);
@@ -327,8 +329,8 @@ async function main() {
     has('.runline[data-kind="step"]', `color: ${hex("profile/run.messageColor")}`);
     has(".runline + .runline", `margin-top: ${px("profile/run.lineGap")}`);
     // 달력(실측 088 · 089)
-    has(".calendarweek", `color: ${hex("profile/calendar.weekColor")}`, `border-bottom: 1px solid ${hex("profile/calendar.weekLine")}`);
-    has(".calendargrid", `grid-template-columns: repeat(7, ${px("profile/calendar.column")})`, `grid-auto-rows: ${px("profile/calendar.row")}`);
+    has(".calendarweek", `grid-template-columns: repeat(7, minmax(0, ${px("profile/calendar.column")}))`, `color: ${hex("profile/calendar.weekColor")}`, `border-bottom: 1px solid ${hex("profile/calendar.weekLine")}`);
+    has(".calendargrid", `grid-template-columns: repeat(7, minmax(0, ${px("profile/calendar.column")}))`, `grid-auto-rows: ${px("profile/calendar.row")}`);
     has(".calendarday", `width: ${px("profile/calendar.cell")}`, `color: ${hex("profile/calendar.dayColor")}`);
     has(".calendarday small", `color: ${hex("profile/calendar.countColor")}`);
     has('.calendarday[data-today] > span', `width: ${px("profile/calendar.today")}`, `background: ${hex("profile/calendar.todayBackground")}`, `color: ${hex("profile/calendar.todayColor")}`);
@@ -366,6 +368,10 @@ async function main() {
     for (const key of ["profile.menu.edit", "profile.menu.pause", "profile.menu.resume", "profile.menu.delete", "profile.confirm.cancel", "profile.confirm.delete", "profile.detail.runs", "profile.calendar", "profile.calendar.close"]) assert.ok(t("en", key as never).length > 0 && !/[가-힣]/.test(t("en", key as never)), `${key}: 다른 언어 표에도`);
     const dev = code("app/api/dev/synthetic-schedule-run/route.ts");
     assert.match(dev, /if \(!syntheticPreviewEnabled\(\)\) return syntheticPreviewNotFound\(\);/, "합성 미리보기에서만(운영 404)");
+    assert.match(dev, /const gate = await talkPageGate\(\);\s*if \(!gate\.ok\) return/, "로그인한 계정만");
+    assert.match(dev, /store\.entries\(gate\.identity\.ownerHash\)/, "당기는 예약은 그 계정 것만");
+    assert.doesNotMatch(dev, /Date\.now\(\) \+|AHEAD/, "시각을 앞으로 당기지 않는다 — 실행 기록 날짜가 실제 시각 그대로");
+    assert.match(read("lib/schedule/server.ts"), /const email = syntheticPreviewUser\(userId\)\?\.email \?\? \(await accountTarget\(userId\)/, "예약 실행의 운영자 가리기 — 합성 미리보기만 합성 메일(운영에서는 syntheticPreviewUser 가 늘 undefined)");
     assert.match(read("scripts/preview/env.sh"), /export TALK_SCHEDULE_ENABLED="\$\{TALK_SCHEDULE_ENABLED:-1\}"/, "미리보기에서 예약 칸까지 켜서 화면 규칙이 본다");
   });
 

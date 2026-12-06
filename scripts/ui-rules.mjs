@@ -1569,7 +1569,10 @@ try {
         await measure(page, at, "내 설정 › 알림", [...MEASURED_SUB, ...MEASURED_ALERTS], [...GAPS_SUB("[data-my-switch=enabled]"), ...GAPS_ALERTS]);
         const switchOn = () => page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.checked`);
         const settled = () => page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
-        if (await page.evaluate(`document.querySelectorAll("[data-my-switch] input[role=switch]").length`) !== 3) violations.push(`${at}px · 내 설정 › 알림 · 작업 알림 스위치가 세 개가 아니에요`);
+        // 작업 알림 스위치 셋(lib/prefs/settings-menu.ts WORK_ALERT_SWITCHES 차례) + 예약 작업이 열린 계정이면 '예약한 일 알림' 하나(app/plan/my/ScheduleAlertSwitch.tsx) — 그 밖의 스위치는 없다
+        const switches = await page.evaluate(`[...document.querySelectorAll("[data-my-switch]")].filter(el => el.querySelector("input[role=switch]")).map(el => el.getAttribute("data-my-switch"))`).catch(() => []);
+        const WORK_SWITCHES = ["enabled", "progress", "hidden"], extra = switches.filter((id) => !WORK_SWITCHES.includes(id));
+        if (switches.filter((id) => WORK_SWITCHES.includes(id)).join(",") !== WORK_SWITCHES.join(",") || extra.some((id) => id !== "system_owned_actions") || extra.length > 1) violations.push(`${at}px · 내 설정 › 알림 · 작업 알림 스위치가 세 개(+ 예약한 일 알림 하나)가 아니에요(${switches.join(" · ")})`);
         else {
           const before = await switchOn();
           await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`); await settled();

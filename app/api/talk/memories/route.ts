@@ -11,7 +11,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/, MONTH = /^\d{4}-\d{2}$/;
 
 /*
  * 기억 목록 — 참고 앱 GET bubbles(cursor, date) 와 같은 범위: 최신부터 · 쪽 넘김(cursor) · 날짜 하나(date, 한국 날짜) + 달력 부품의 날짜별 개수(day_counts, month 한 달).
- * 문: 기억이 꺼져 있으면(TALK_MEMORY_ENABLED) 로그인 여부와 상관없이 404, 운영자가 아니면 404(lib/talk/memory.ts talkMemoryGate). AI 를 부르지 않는다.
+ * 문: 기억이 꺼져 있으면(TALK_MEMORY_ENABLED) 로그인 여부와 상관없이 404, 이 계정에게 열리지 않았으면 404(lib/talk/memory.ts talkMemoryGate · talkMemoryFor). AI 를 부르지 않는다.
  * 기억 하나 보기 · 고치기 · 지우기는 ./[path]/route.ts. 규칙 시험: scripts/talk-memory.test.ts
  */
 export async function GET(request: Request) {
