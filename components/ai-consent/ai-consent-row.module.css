@@ -1,10 +1,14 @@
-/* 내 설정의 동의 줄 — app/plan/my/my.module.css 의 .row 와 같은 값(높이 56 이상 · 안쪽 10 14 · r12 · 1px 선) */
-.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 56px; padding: 10px 14px; border: 1px solid var(--app-line, #e5e8eb); border-radius: 12px; background: var(--app-surface, #fff); color: var(--app-text, #191f28); }
-.text { display: grid; gap: 1px; min-width: 0; }
-.text b { font-size: .9375rem; font-weight: 650; line-height: 1.45; }
-.text > span { color: var(--app-body, #333d4b); font-size: .875rem; line-height: 1.6; word-break: keep-all; }
-.text > .note { color: var(--app-muted, #4e5968); font-size: .8125rem; }
-/* 전문 보기 — 이미 있는 문서로 가는 작은 밑줄 글(내 계정 동의 표) */
-.text > .doc { justify-self: start; color: var(--app-muted, #4e5968); font-size: .8125rem; line-height: 1.6; text-decoration: underline; text-underline-offset: 2px; }
-.button { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 40px; text-decoration: none; padding: 0 14px; border: 1px solid var(--app-line, #e5e8eb); border-radius: 10px; background: var(--app-surface, #fff); color: var(--app-text, #191f28); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+/*
+ * 내 계정 › 동의 줄 — 참고 앱 '내 계정' 화면의 스위치 카드 실측(lib/measured/registry.json account/card.* · account/switch.*):
+ *   흰 카드 · 모서리 20 · 선 없음 · 글 안쪽 좌우 20 · 위 17 · 이름 17 보통 굵기 검정 · 설명 14 회색(--ui-sub)
+ *   카드 사이는 표(account-consents.module.css)가 준다. 오른쪽 단추(동의 · 철회)는 [대입] 우리 작은 단추(참고 앱은 스위치 — 철회 전 안내 카드를 거쳐야 해서 단추 유지).
+ */
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-width: 0; min-height: 3.25rem; padding: 1.0625rem 1.25rem .875rem; border-radius: 20px; background: var(--ui-card, #fff); color: var(--ui-ink, #000); }
+.text { display: grid; gap: 2px; min-width: 0; }
+.text b { color: var(--ui-ink, #000); font-size: 1.0625rem; font-weight: 400; line-height: 1.375rem; }
+.text > span { color: var(--ui-sub, #7f7f7f); font-size: .875rem; line-height: 1.4; word-break: keep-all; }
+.text > .note { color: var(--ui-sub, #7f7f7f); font-size: .8125rem; }
+/* 전문 보기 — 이미 있는 문서로 가는 작은 밑줄 글 */
+.text > .doc { justify-self: start; margin-top: 2px; color: var(--ui-sub, #7f7f7f); font-size: .875rem; line-height: 1.4; text-decoration: underline; text-underline-offset: 2px; }
+.button { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 36px; text-decoration: none; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ui-soft, #f2f2f2); color: var(--ui-ink, #000); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .button:disabled { opacity: .6; cursor: default; }

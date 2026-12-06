@@ -7,6 +7,7 @@ import { AiConsentSummary } from "./ai-consent/AiConsentSummary";
 import type { AiTransferNotice } from "../lib/platform-legal/domain";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { googleClientId } from "../lib/google-client-id";
+import { SNS_START_LABEL } from "../lib/account/login-look";
 import { leavePhoneFrame } from "../lib/client/phone-frame";
 import { nativeIdToken, nativePlatform } from "../lib/native-app";
 import { prepareAccountSignIn } from "../lib/plan-builder/plan-store";
@@ -245,11 +246,13 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
           });
           if (parent.childElementCount > 0) { setGoogleReady(true); setGoogleUnavailable(false); window.clearTimeout(timeout); return; }
           gis.renderButton(parent, {
-            /* 공식 원형 아이콘 버튼 — 카카오 원형 버튼과 나란히 둔다 */
-            type: "icon",
-            theme: "outline",
+            /* 공식 버튼(가로 알약)을 우리 알약 단추 크기로 깐다 — 보이는 모양은 위에 얹은 그림(참고 앱 로그인 단추) */
+            type: "standard",
+            theme: "filled_black",
             size: "large",
-            shape: "circle",
+            shape: "pill",
+            text: "continue_with",
+            width: Math.min(400, Math.max(200, Math.round(parent.clientWidth || 317))),
             locale: "ko",
           });
           if (parent.childElementCount > 0) { setGoogleReady(true); setGoogleUnavailable(false); window.clearTimeout(timeout); return; }
@@ -400,21 +403,21 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
             : <AppButton variant="link" size="small" onClick={() => switchMode("login")}>{mode === "register" ? "이미 계정이 있어요 · 로그인" : "로그인으로 돌아가기"}</AppButton>}
         </nav>
         {entry && <section className={styles.sns} aria-label="SNS 간편 로그인">
-          <p className={styles.snsTitle}>SNS 계정으로 간편 로그인/회원가입</p>
+          {/* 참고 앱 로그인 화면(앱 코드, registry login/*): 폭 가득(최대 317) 알약 단추 60 · 사이 7 · 아이콘 칸 28 + 6 + 글 18 medium. 카카오 노랑 · 구글 검정(밝은 화면) · 애플 검정 */}
           <div className={styles.snsRow}>
-            {/* 구글은 공식 원형 아이콘 버튼(GIS)을 그대로 쓴다. 카카오는 노란 바탕 원형 */}
-            {native === "ios" && <button type="button" className={styles.apple} disabled={busy} onClick={() => nativeLogin("apple")} aria-label="애플로 로그인">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.02-1.5-2.62-1.7-3.19-1.72-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.75 2.21 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.67-2.15.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.33-3.53zM14.18 6.13c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.98-.5 2.59-1.23z" /></svg>
-            </button>}
-            {native ? nativeGoogle && <button type="button" className={styles.google} disabled={busy} onClick={() => nativeLogin("google")} aria-label="구글로 로그인">
-              <span className={styles.googlePlaceholder} aria-hidden="true"><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg></span>
+            <button type="button" className={styles.kakao} disabled={busy} onClick={kakao}>
+              <span className={styles.snsIcon} aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C6.9 3 2.8 6.2 2.8 10.1c0 2.5 1.7 4.7 4.2 6l-.9 3.3c-.1.3.3.6.6.4l3.9-2.6c.5.1 1 .1 1.4.1 5.1 0 9.2-3.2 9.2-7.2S17.1 3 12 3z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.kakao}</span>
+            </button>
+            {/* 웹 구글은 공식 버튼(GIS)이 누름을 받는다 — 보이는 알약은 그 위에 얹은 그림(포인터 통과) */}
+            {native ? nativeGoogle && <button type="button" className={styles.google} disabled={busy} onClick={() => nativeLogin("google")}>
+              <span className={styles.googlePlaceholder} aria-hidden="true"><span className={styles.snsIcon}><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.google}</span></span>
             </button> : <div className={styles.google} aria-busy={!googleReady && !googleUnavailable}>
-              <span className={styles.googlePlaceholder} aria-hidden="true"><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg></span>
+              <span className={styles.googlePlaceholder} aria-hidden="true"><span className={styles.snsIcon}><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.google}</span></span>
               <div ref={googleButtonRef} className={styles.googleReal} />
             </div>}
-            <button type="button" className={styles.kakao} disabled={busy} onClick={kakao} aria-label="카카오로 로그인">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C6.9 3 2.8 6.2 2.8 10.1c0 2.5 1.7 4.7 4.2 6l-.9 3.3c-.1.3.3.6.6.4l3.9-2.6c.5.1 1 .1 1.4.1 5.1 0 9.2-3.2 9.2-7.2S17.1 3 12 3z" /></svg>
-            </button>
+            {native === "ios" && <button type="button" className={styles.apple} disabled={busy} onClick={() => nativeLogin("apple")}>
+              <span className={styles.snsIcon} aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.02-1.5-2.62-1.7-3.19-1.72-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.75 2.21 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.67-2.15.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.33-3.53zM14.18 6.13c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.98-.5 2.59-1.23z" /></svg></span><span className={styles.snsLabel}>{SNS_START_LABEL.apple}</span>
+            </button>}
           </div>
           {!native && googleUnavailable && <p className={styles.note}>구글 연결이 지연돼요. 이메일이나 카카오로 로그인해 주세요.</p>}
           {/* 로그인 탭에서도 보인다 — 처음 쓰는 SNS 계정은 로그인 버튼으로 바로 가입된다 */}

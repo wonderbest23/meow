@@ -1,17 +1,16 @@
 .wrap { width:100%; min-width:0; min-height:320px; margin:0 auto; padding:40px 24px; display:flex; flex-direction:column; align-items:center; justify-content:center; box-sizing:border-box; letter-spacing:0; }
+/* 카드 안 같은 작은 자리 — 점 셋만 들어갈 높이 */
+.wrap[data-variant=compact] { min-height:96px; padding:24px 16px; }
 .status { composes: tokens from "../../components/workspace-theme.module.css"; display:flex; align-items:center; gap:12px; min-width:0; color:var(--app-text); letter-spacing:0; }
 .status p { margin:0; font-size:1rem; font-weight:600; line-height:1.65; word-break:keep-all; overflow-wrap:anywhere; }
 .dots { composes: tokens from "../../components/workspace-theme.module.css"; display:flex; align-items:center; justify-content:center; gap:6px; flex-shrink:0; height:24px; }
 .dots i { display:block; width:8px; height:8px; border-radius:50%; background:var(--app-primary); animation:loadingDot 1.4s ease-in-out infinite; }
 .dots i:nth-child(2) { animation-delay:.16s; }
 .dots i:nth-child(3) { animation-delay:.32s; }
-/* 화면 로딩: 얇은 원(트랙 + 돌아가는 호) + 작은 회색 글씨 */
-.loader { composes: tokens from "../../components/workspace-theme.module.css"; display:flex; flex-direction:column; align-items:center; gap:16px; text-align:center; opacity:0; animation:loaderIn .24s ease .15s forwards; }
-.loader p { max-width:24em; margin:0; color:var(--app-muted); font-size:.875rem; font-weight:500; line-height:1.6; word-break:keep-all; }
-.ring { composes: tokens from "../../components/workspace-theme.module.css"; display:block; width:32px; height:32px; box-sizing:border-box; border:3px solid var(--app-line); border-top-color:var(--app-primary); border-radius:50%; animation:loadingSpin .75s cubic-bezier(.45,.05,.55,.95) infinite; }
+/* 화면 로딩: 점 셋(components/screen-state 의 Orbit — 참고 앱 앱 코드 값). 늦어지면 한 줄 + [다시 시도](ScreenFail) */
+.loader { display:flex; flex-direction:column; align-items:center; text-align:center; opacity:0; animation:loaderIn .24s ease .15s forwards; }
 /* 늦어질 때 — 다시 시도 단추는 눌려야 한다(고정 로딩은 원래 눌리지 않게 둔다) */
 .slow { pointer-events:auto !important; }
-.loader p.slowNote { margin-top:-10px; font-size:.8125rem; }
 .fullPage { min-height:100dvh; }
 .fill { flex:1; min-height:240px; max-width:none; }
 /* 화면을 채우는 로딩은 틀과 상관없이 화면 한가운데에 고정 — 메뉴·머리말은 그대로 눌린다 */
@@ -28,8 +27,9 @@
 @keyframes loadingSpin { to { transform:rotate(360deg); } }
 @keyframes loaderIn { to { opacity:1; } }
 /*
- * 움직임 줄이기 — 튀는 점·나타나기는 멈추고, 도는 표시(원 링 · 작은 회전 · composes 로 빌린 아이콘)는 진행 중임을 알 수 있게 천천히(2.4s) 돈다.
+ * 움직임 줄이기 — 튀는 점·나타나기는 멈추고, 작은 회전(Spinner · composes 로 빌린 아이콘)은 진행 중임을 알 수 있게 천천히(2.4s) 돈다.
+ * 화면 로딩의 점 셋(Orbit)은 참고 앱처럼 멈춘다(components/screen-state.module.css).
  * 전역(globals.css 의 animation-duration .01ms !important)과 화면 틀(.page * { animation:none !important })이 모든 움직임을 끄므로
  * 여기만 !important + 한 단계 높인 선택자(.spin.spin)로 그 둘을 이긴다. 다른 움직임은 그대로 멈춘다(움직임 조사 2026-11-17).
  */
-@media(prefers-reduced-motion:reduce) { .dots i { animation:none; } .spin.spin, .ring.ring { animation:loadingSpin 2.4s linear infinite !important; } .loader { animation:none; opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .dots i { animation:none; } .spin.spin { animation:loadingSpin 2.4s linear infinite !important; } .loader { animation:none; opacity:1; } }

@@ -1,15 +1,13 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
-import { ChevronRight, Copy, FolderOpen, Receipt } from "lucide-react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Copy, FolderOpen, Receipt } from "lucide-react";
 import { hydrateFromServer, lastHydrationFailed, isSamplePlan, loadState, type PlanState } from "../../../lib/plan-builder/plan-store";
 import { businessEntryHref } from "../../../lib/plan-builder/business-hub";
 import { planDisplayName } from "../../../lib/plan-builder/business-name";
 import type { PaymentHistoryItem } from "../../../lib/payments/plan-orders";
 import { displayOrderName, PAYMENT_STATUS_LABEL as STATUS_LABEL } from "../../../lib/payments/order-display";
-import PlanGate from "../PlanGate";
 import styles from "./PlanMe.module.css";
-import { StatusBadge, type StatusTone } from "../../../components/status-badge";
 import { usePlanStage } from "../use-plan-stage";
 import PlanLoading from "../PlanLoading";
 import { EmptyState } from "../BusinessEmptyState";
@@ -17,9 +15,13 @@ import { loadAuthSession } from "../../../lib/client/auth-session";
 import { apiMessage, userErrorMessage } from "../../../lib/client/user-error";
 import { AppButton } from "../../../components/app-button";
 import { TextArea } from "../../../components/app-field";
-import { SettingsAvatar, SettingsCard, SettingsHeader, SettingsHelpLink, SettingsRow, SettingsSection } from "../../../components/settings-row";
+import { ScreenFail } from "../../../components/screen-state";
+import { SIDE_LOGIN_LINE, TalkLoginGate } from "../../../components/talk-side-screen";
 import { PLAN_VIEW_ALL } from "../MobileTabBar";
+import { SubScreen } from "../my/SubScreen";
 import { DeleteAccountRow, LogoutRow } from "./AccountActions";
+import { MeCard, MeGroup, MeRow } from "./MeRows";
+import { ME_TITLE } from "./MeHead";
 import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
 import { AccountConsents } from "../../../components/account-consents/AccountConsents";
 import { useAccountProfile } from "../../../components/account-consents/use-account-profile";
@@ -30,7 +32,9 @@ import { useAccountProfile } from "../../../components/account-consents/use-acco
  * 예전에는 레일의 계정 버튼이 /account로 나갔다. 그 화면은 옛 진단 퍼널의
  * 것이라 헤더도 흐름도 달라서 앱 밖으로 튕겨 나가는 느낌이었다.
  * 내 정보·내 사업·결제 내역을 셸 안에서 한 화면에 모은다.
- * lovable 구조 3단계 — 설정 행 카드(components/settings-row)로: 로그인 정보 → 내 사업 → 결제 내역 → 계정 정리.
+ * 2026-12-06 참고 앱 '내 계정' 실측 모양으로 다시 지음(사장님: '참고 앱 것을 학습해서 바꿔 달라') — 하위 화면 틀(← 원 + 가운데 제목 · 회색 바탕, app/plan/my/SubScreen)
+ *   → 계정 정보 카드 → 내 사업 → 결제 내역 → 동의 → 카드 밖 글자 줄(로그아웃 · 회원 탈퇴). 줄 부품: ./MeRows.tsx · 값: lib/measured/registry.json 의 account/*.
+ *   결제 · 환불 · 탈퇴의 흐름 · 문구는 예전 그대로(모양만). #me-info · #me-business · #me-payments · #me-consents 닻 · ?to=consents 그대로.
  * 로그인 수단(카카오·애플) 표시·연결은 지금 서버가 알려 주지 않아(/api/auth/session 은 이메일만) 행을 두지 않는다 — 시안 문서에 적음.
  * 계정 정보(2026-12-06): 이름 · 전화번호는 우리가 실제로 가진 값만(간편 가입의 이름 · 진행 단계 안내에 등록한 번호, 가린 값) — 없으면 줄을 만들지 않는다.
  *   생년월일 · 사용 국가는 받지 않고, AI 학습 동의는 학습에 쓰지 않아서, 위치 약관은 위치 기능이 없어서 줄이 없다.
@@ -40,7 +44,7 @@ import { useAccountProfile } from "../../../components/account-consents/use-acco
 const BAD_STATUS = new Set(["canceled", "partial_canceled", "aborted", "expired", "failed"]);
 
 /* 이용 상태 — 문서마다 결제하는 사람도 있다(모든 문서 / 결제한 문서 있음 / 없음 / 확인 못 함) */
-const USAGE: Record<"all" | "some" | "free" | "unknown", { label: string; description: string; tone: StatusTone }> = {
+const USAGE: Record<"all" | "some" | "free" | "unknown", { label: string; description: string; tone: "success" | "neutral" | "warning" }> = {
   all: { label: "모든 사업계획서 이용 중", description: "결제한 계획서를 열 수 있어요.", tone: "success" },
   some: { label: "결제한 사업계획서 이용 중", description: "결제한 계획서를 열 수 있어요.", tone: "success" },
   free: { label: "결제한 사업계획서 없음", description: "계획서는 결제 뒤에 열려요.", tone: "neutral" },
@@ -163,17 +167,11 @@ export default function PlanMePage() {
     }
   }
 
-  const header = <SettingsHeader title="내 계정" mobile="hidden" aside={<SettingsHelpLink href="/account/support">도움말</SettingsHelpLink>} />;
-  if (account === null && loadFailed) return <div className={styles.page}>{header}<p className={styles.notice} role="alert">계정 정보를 불러오지 못했어요. 연결을 확인한 뒤 새로고침해 주세요.</p></div>;
-  if (account === null) return <div className={styles.page}>{header}<PlanLoading fill note="계정 정보를 불러오는 중…" /></div>;
-  if (!account.authenticated) {
-    return (
-      <div className={styles.page}>
-        {header}
-        <PlanGate reason="login_required" />
-      </div>
-    );
-  }
+  /* 하위 화면 틀(← 원 + 가운데 제목) — 들어가는 동안(loading.tsx)과 같은 머리 */
+  const frame = (children: ReactNode) => <SubScreen id="me" title={ME_TITLE} tone="gray">{children}</SubScreen>;
+  if (account === null && loadFailed) return frame(<ScreenFail line="계정 정보를 불러오지 못했어요. 연결을 확인한 뒤 새로고침해 주세요." />);
+  if (account === null) return frame(<PlanLoading fill note="계정 정보를 불러오는 중…" />);
+  if (!account.authenticated) return frame(<TalkLoginGate line={SIDE_LOGIN_LINE} next="/plan/me" />);
 
   /* 내 사업 — 예시 문서는 빼고, 최근에 손댄 순서로. 예전엔 옛 '사업 정보' 칸만 봐서 사업이 있어도 '없습니다'라고 했다 */
   const myPlans = (state?.plans ?? []).filter((plan) => !isSamplePlan(plan.id)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -183,86 +181,69 @@ export default function PlanMePage() {
     catch { setCopied("복사하지 못했어요. 길게 눌러 직접 복사해 주세요."); }
   };
 
-  return (
-    <div className={styles.page}>
-      {header}
+  return frame(<div className={styles.page}>
+    {/* 계정 정보 — 참고 앱 첫 카드(이름 · 아이디 · 전화 …)처럼 이름 → 이메일 → 전화번호(가진 값만) → 이용 상태 */}
+    <MeCard id="me-info">
+      {info.filter((row) => row.id === "name").map((row) => <MeRow key={row.id} title={row.label} value={<span data-account-info={row.id}>{row.value}</span>} />)}
+      <MeRow title="이메일" value={account.email ?? "-"}
+        action={account.email ? <AppButton type="button" variant="text" size="compact" className={styles.copy} aria-label="이메일 복사" title="이메일 복사" onClick={() => void copyEmail(account.email ?? "")}><Copy size={16} strokeWidth={1.8} aria-hidden="true" /></AppButton> : undefined}
+        after={copied ? <p className={styles.rowNotice} role="status">{copied}</p> : undefined} />
+      {info.filter((row) => row.id === "phone").map((row) => <MeRow key={row.id} title={row.label} value={<span data-account-info={row.id}>{row.value}</span>} />)}
+      <MeRow title="이용 상태" value={usage.label} tone={account.usage === "unknown" ? "danger" : undefined} />
+    </MeCard>
 
-      <SettingsSection id="me-info" title="로그인 정보">
-        <SettingsCard>
-          {info.filter((row) => row.id === "name").map((row) => <SettingsRow key={row.id} title={row.label} description={<span className={styles.phoneOnly} data-account-info={row.id}>{row.value}</span>} control={<span className={styles.mono}>{row.value}</span>} />)}
-          <SettingsRow title="이메일" description={account.email ? <span className={styles.phoneOnly}>{account.email}</span> : "이메일 없이 로그인한 계정이에요."}
-            control={account.email ? <>
-              <span className={styles.mono}>{account.email}</span>
-              <AppButton type="button" variant="text" size="compact" className={styles.copy} aria-label="이메일 복사" title="이메일 복사" onClick={() => void copyEmail(account.email ?? "")}><Copy size={16} strokeWidth={1.8} aria-hidden="true" /></AppButton>
-            </> : <span className={styles.mono}>-</span>}>
-            {copied && <p className={styles.rowNotice} role="status">{copied}</p>}
-          </SettingsRow>
-          {info.filter((row) => row.id === "phone").map((row) => <SettingsRow key={row.id} title={row.label} description={<span className={styles.phoneOnly} data-account-info={row.id}>{row.value}</span>} control={<span className={styles.mono}>{row.value}</span>} />)}
-          <SettingsRow title="이용 상태" control={<StatusBadge tone={usage.tone} done={account.usage === "all"}>{usage.label}</StatusBadge>} />
-          <LogoutRow />
-        </SettingsCard>
-      </SettingsSection>
+    <MeGroup id="me-business" title="내 사업" aside={myPlans.length ? `사업 ${myPlans.length}개` : undefined}>
+      <MeCard>
+        {myPlans.length ? <>
+          {myPlans.slice(0, 5).map((plan) => <PlanRow key={plan.id} plan={plan} />)}
+          {/* 사업이 없으면 볼 목록도 없다 — 빈 목록으로 가는 줄을 두지 않는다(PC 점검 2026-10-24) */}
+          <MeRow title="전체 보기" href={`/plan?view=${PLAN_VIEW_ALL}`} />
+        </> : plansStale ? <>
+          <p className={styles.notice} role="alert">사업 목록을 불러오지 못했어요. 새로고침해 다시 확인해 주세요.</p>
+          <MeRow title="전체 보기" href={`/plan?view=${PLAN_VIEW_ALL}`} />
+        </> : <EmptyState icon={FolderOpen} heading="p" size="compact" title="아직 시작한 사업이 없어요." actions={<AppButton href="/plan/chat?new=1" variant="secondary">새 대화로 시작하기</AppButton>} />}
+      </MeCard>
+    </MeGroup>
 
-      <SettingsSection id="me-business" title="내 사업" description={myPlans.length ? `사업 ${myPlans.length}개` : undefined}
-        /* 사업이 없으면 볼 목록도 없다 — 빈 목록으로 가는 단추를 두지 않는다(PC 점검 2026-10-24) */
-        aside={(myPlans.length > 0 || plansStale) && <AppButton href={`/plan?view=${PLAN_VIEW_ALL}`} variant="secondary" size="compact" className={styles.cardAction}>전체 보기<ChevronRight size={14} aria-hidden="true" /></AppButton>}>
-        <SettingsCard>
-          {myPlans.length ? myPlans.slice(0, 5).map((plan) => {
-            const name = planDisplayName(plan);
-            return <SettingsRow key={plan.id} leading={<SettingsAvatar tone="soft">{name.trim().charAt(0) || "사"}</SettingsAvatar>}
-              title={planDisplayName(plan)} description={`${new Date(plan.updatedAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 수정`}
-              control={<>
-                {/* 상태 이름은 내 사업 목록과 같은 함수로(planStage) — 목록 '유지보수', 여기 '문서 완성'으로 달랐다(손님 여정 2026-11-30 2회차 장면 75 · 76) */}
-                <PlanStageBadge plan={plan} />
-                <AppButton href={businessEntryHref(plan)} variant="soft" size="compact" className={styles.open} aria-label={`${name} 열기`}>열기</AppButton>
-              </>} />;
-          }) : (
-            plansStale ? <p className={styles.notice} role="alert">사업 목록을 불러오지 못했어요. 새로고침해 다시 확인해 주세요.</p> : <EmptyState icon={FolderOpen} heading="p" size="compact" title="아직 시작한 사업이 없어요." actions={<AppButton href="/plan/chat?new=1" variant="secondary">새 대화로 시작하기<ChevronRight size={18} aria-hidden="true" /></AppButton>} />
-          )}
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection id="me-payments" title="결제 내역">
-        <SettingsCard>
-          {payments === null ? <PlanLoading variant="compact" note="결제 내역을 불러오는 중…" /> : payments.length === 0 ? (
-            paymentsFailed ? <p className={styles.notice} role="alert">결제 내역을 불러오지 못했어요. 새로고침해 주세요.</p> : <EmptyState icon={Receipt} heading="p" size="compact" title="아직 결제 내역이 없어요." />
-          ) : payments.map((item) => {
-            const refund = refunds[item.orderId];
-            return (
-              <Fragment key={item.orderId}>
-                <SettingsRow title={displayOrderName(item.orderName) || "-"}
-                  description={`${item.amount.toLocaleString("ko-KR")}원 · ${new Date(item.paidAt ?? item.createdAt).toLocaleDateString("ko-KR")}`}
-                  control={<>
-                    <StatusBadge tone={item.status === "done" ? "success" : BAD_STATUS.has(item.status) ? "danger" : "neutral"}>
-                      {STATUS_LABEL[item.status] ?? item.status}
-                    </StatusBadge>
-                    {/* 환불이 끝나면 주문은 '환불됨'으로 바뀐다 — 그래도 요청 결과는 보여 준다 */}
-                    {refund && !(refund.status === "done" && (item.status === "refunded" || item.status === "partial_canceled")) ? (
-                      <StatusBadge tone={refund.status === "done" ? "success" : refund.status === "rejected" ? "danger" : "neutral"}>
-                        {REFUND_LABEL[refund.status]}
-                      </StatusBadge>
-                    ) : item.status === "confirming" ? (
-                      <AppButton type="button" variant="soft" size="compact" className={styles.refundBtn} disabled={recheckBusy === item.orderId} onClick={() => void recheck(item.orderId)}>
-                        {recheckBusy === item.orderId ? "확인 중…" : "결제 다시 확인"}
-                      </AppButton>
-                    ) : item.status !== "done" ? null : item.method === "APPLE_IAP" || item.method === "GOOGLE_IAP" ? (
-                      /* 앱에서 결제한 주문은 스토어가 환불한다 — 여기서 접수하면 처리할 수 없다 */
-                      <small className={styles.rowHint}>{item.method === "APPLE_IAP" ? "App Store에서 환불 신청" : "Google Play에서 환불 신청"}</small>
-                    ) : refundsFailed ? (
-                      /* 환불 상태를 못 읽었으면 '환불 요청'을 다시 보이지 않는다(이미 접수했을 수 있다) */
-                      <small className={styles.rowHint}>환불 상태를 확인하지 못했어요</small>
-                    ) : (
-                      <AppButton type="button" variant="secondary" size="compact" className={styles.refundBtn} aria-expanded={refundFor === item.orderId} onClick={() => { setRefundFor(refundFor === item.orderId ? null : item.orderId); setRefundReason(""); setRefundMessage(""); }}>
-                        환불 요청
-                      </AppButton>
-                    )}
-                  </>}>
+    <MeGroup id="me-payments" title="결제 내역">
+      <MeCard>
+        {payments === null ? <PlanLoading variant="compact" note="결제 내역을 불러오는 중…" /> : payments.length === 0 ? (
+          paymentsFailed ? <p className={styles.notice} role="alert">결제 내역을 불러오지 못했어요. 새로고침해 주세요.</p> : <EmptyState icon={Receipt} heading="p" size="compact" title="아직 결제 내역이 없어요." />
+        ) : payments.map((item) => {
+          const refund = refunds[item.orderId];
+          return (
+            <Fragment key={item.orderId}>
+              <MeRow title={displayOrderName(item.orderName) || "-"}
+                sub={`${item.amount.toLocaleString("ko-KR")}원 · ${new Date(item.paidAt ?? item.createdAt).toLocaleDateString("ko-KR")}`}
+                /* 주문 상태 — 끝남은 검정, 취소 · 실패는 빨강, 그 밖은 회색(참고 앱 줄 오른쪽 값) */
+                value={STATUS_LABEL[item.status] ?? item.status} tone={item.status === "done" ? "ink" : BAD_STATUS.has(item.status) ? "danger" : undefined}
+                action={<>
+                  {/* 환불이 끝나면 주문은 '환불됨'으로 바뀐다 — 그래도 요청 결과는 보여 준다 */}
+                  {refund && !(refund.status === "done" && (item.status === "refunded" || item.status === "partial_canceled")) ? (
+                    <span className={styles.rowValue} data-tone={refund.status === "rejected" ? "danger" : refund.status === "done" ? "ink" : undefined}>{REFUND_LABEL[refund.status]}</span>
+                  ) : item.status === "confirming" ? (
+                    <AppButton type="button" variant="soft" size="compact" className={styles.refundBtn} disabled={recheckBusy === item.orderId} onClick={() => void recheck(item.orderId)}>
+                      {recheckBusy === item.orderId ? "확인 중…" : "결제 다시 확인"}
+                    </AppButton>
+                  ) : item.status !== "done" ? null : item.method === "APPLE_IAP" || item.method === "GOOGLE_IAP" ? (
+                    /* 앱에서 결제한 주문은 스토어가 환불한다 — 여기서 접수하면 처리할 수 없다 */
+                    <small className={styles.rowHint}>{item.method === "APPLE_IAP" ? "App Store에서 환불 신청" : "Google Play에서 환불 신청"}</small>
+                  ) : refundsFailed ? (
+                    /* 환불 상태를 못 읽었으면 '환불 요청'을 다시 보이지 않는다(이미 접수했을 수 있다) */
+                    <small className={styles.rowHint}>환불 상태를 확인하지 못했어요</small>
+                  ) : (
+                    <AppButton type="button" variant="soft" size="compact" className={styles.refundBtn} aria-expanded={refundFor === item.orderId} onClick={() => { setRefundFor(refundFor === item.orderId ? null : item.orderId); setRefundReason(""); setRefundMessage(""); }}>
+                      환불 요청
+                    </AppButton>
+                  )}
+                </>}
+                after={<>
                   {refund?.status === "rejected" && refund.adminNote ? <p className={styles.rowNotice}>사유: {refund.adminNote}</p> : null}
                   {recheckMessage[item.orderId] ? <p className={styles.rowNotice} role="status">{recheckMessage[item.orderId]}</p> : null}
-                </SettingsRow>
-                {refundFor === item.orderId && (
-                  <SettingsRow stack title="환불 사유" description="사업계획서 작성이 시작된 뒤에는 AI 작성 비용이 들어 단순 변심 환불은 되지 않아요.">
+                  {refundFor === item.orderId && (
                     <div className={styles.refundForm}>
+                      <p className={styles.refundTitle}>환불 사유</p>
+                      <p className={styles.refundGuide}>사업계획서 작성이 시작된 뒤에는 AI 작성 비용이 들어 단순 변심 환불은 되지 않아요.</p>
                       <TextArea
                         aria-label="환불 사유"
                         rows={3}
@@ -278,31 +259,32 @@ export default function PlanMePage() {
                         </AppButton>
                       </div>
                     </div>
-                  </SettingsRow>
-                )}
-              </Fragment>
-            );
-          })}
-        </SettingsCard>
-        {refundMessage && <p className={styles.refundMessage} role="status">{refundMessage}</p>}
-      </SettingsSection>
+                  )}
+                </>} />
+            </Fragment>
+          );
+        })}
+      </MeCard>
+      {refundMessage && <p className={styles.refundMessage} role="status">{refundMessage}</p>}
+    </MeGroup>
 
-      {/* 동의 — 종류 × 상태 × 바꾼 때 한 표. AI 국외 이전 줄은 이미 있는 철회 · 다시 동의 줄 그대로(모든 손님) */}
-      <SettingsSection id="me-consents" title="동의">
-        <AccountConsents ai={<AiConsentRow />} />
-      </SettingsSection>
+    {/* 동의 — 종류 × 상태 × 바꾼 때 한 표. AI 국외 이전 줄은 이미 있는 철회 · 다시 동의 줄 그대로(모든 손님). 줄은 참고 앱 스위치 카드 모양 */}
+    <MeGroup id="me-consents" title="동의">
+      <AccountConsents ai={<AiConsentRow />} />
+    </MeGroup>
 
-      <SettingsSection id="me-danger" title="계정 정리">
-        <SettingsCard>
-          <DeleteAccountRow email={account.email} />
-        </SettingsCard>
-      </SettingsSection>
-    </div>
-  );
+    {/* 계정 정리 — 참고 앱처럼 카드 밖 글자 줄: 로그아웃(검정) → 회원 탈퇴(빨강) */}
+    <section id="me-danger" className={styles.plainGroup} aria-label="계정 정리">
+      <LogoutRow look="plain" />
+      <DeleteAccountRow email={account.email} look="plain" />
+    </section>
+  </div>);
 }
 
-/** 사업 단계 배지 — 훅이라 목록 줄마다 따로 그린다 */
-function PlanStageBadge({ plan }: { plan: Parameters<typeof usePlanStage>[0] }) {
-  const { label, tone, stage } = usePlanStage(plan);
-  return <StatusBadge tone={tone} done={tone === "success" && stage !== "chat"}>{label}</StatusBadge>;
+/** 내 사업 한 줄 — 이름 · 수정한 날 · 오른쪽 단계(회색) · 줄 전체가 그 사업으로. 상태 이름은 내 사업 목록과 같은 함수로(usePlanStage(plan)) — 목록 '유지보수', 여기 '문서 완성'으로 달랐다(손님 여정 2026-11-30 2회차 장면 75 · 76) */
+function PlanRow({ plan }: { plan: Parameters<typeof usePlanStage>[0] }) {
+  const { label, tone } = usePlanStage(plan);
+  const name = planDisplayName(plan);
+  return <MeRow title={<span aria-label={`${name} 열기`}>{planDisplayName(plan)}</span>} sub={`${new Date(plan.updatedAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 수정`}
+    value={label} tone={tone === "success" ? "ink" : tone === "danger" ? "danger" : undefined} href={businessEntryHref(plan)} />;
 }

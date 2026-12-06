@@ -55,10 +55,11 @@ for (const [text, background] of [["success", "success-bg"], ["selected-text", "
 const users = [
   "app/account/support/SupportCenter.tsx", "app/plan/PlanList.tsx", "app/plan/PlanRailNav.tsx", "app/plan/workspace/WorkspaceContent.tsx",
   "app/plan/workspace/LaunchWorkspace.tsx", "app/plan/document/DocumentReadContent.tsx", "app/plan/document/DocumentWorkspace.tsx",
-  "app/plan/homepage/HomepageScreen.tsx", "components/homepage-kit-panel.tsx", "app/plan/inquiries/page.tsx", "app/plan/me/page.tsx",
+  "app/plan/homepage/HomepageScreen.tsx", "components/homepage-kit-panel.tsx", "app/plan/inquiries/page.tsx",
   "app/plan/studio/StudioIntakeSummary.tsx", "app/plan/chat/intake-ui/IntakePanels.tsx",
   "app/plan/chat/intake-ui/StudioEditTurns.tsx", "app/plan/chat/BusinessBrief.tsx", "components/next-services.tsx",
 ];
+// /plan/me 결제 상태는 2026-12-06 내 계정 줄 모양(하위 화면 틀)에 맞춰 오른쪽 회색 값 글(끝남 검정 · 실패 빨강)로 바꿨다 — 배지 대신(scripts/ref-look-me-login-loading.test.ts)
 for (const path of users) assert.match(read(path), /<StatusBadge tone=/, `${path}: 공통 상태 배지를 쓰지 않는다`);
 
 const VISUAL = /(?:^|[\s;{])(?:font-size|font-weight|padding|border-radius|background|color)\s*:/;
