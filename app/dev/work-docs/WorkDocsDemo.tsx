@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { keepTyping } from "../../../lib/client/keep-typing";
 import { ArrowUp } from "lucide-react";
 import { WorkChecklistCard } from "../../../components/work-checklist-card";
 import { boardCard, memoryWorkStore, type WorkCard } from "../../../lib/work/checklist";
@@ -79,7 +80,7 @@ export default function WorkDocsDemo() {
         </div>}
       </div>
       <div className={styles.dock}>
-        <form className={styles.composer} data-talk-composer onSubmit={(event) => { event.preventDefault(); send(draft); }}>
+        <form className={styles.composer} data-talk-composer onMouseDown={keepTyping} onSubmit={(event) => { event.preventDefault(); send(draft); }}>
           <textarea value={draft} rows={1} aria-label="메시지" placeholder="세무사에게 받은 글을 붙여 넣어 보세요" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(draft); } }} />
           <div className={styles.bar}><button type="submit" className={styles.send} aria-label="보내기" data-on={draft.trim() ? "" : undefined}><ArrowUp aria-hidden="true" /></button></div>
         </form>
