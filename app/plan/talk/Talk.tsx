@@ -19,7 +19,7 @@ import { keptPlace } from "../../../lib/talk/kept-place";
 import { reopenAsked } from "../../../lib/talk/reopen";
 import { resumeForVisit, type TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
-import { thinkingEnd, thinkingInto, thinkingOn, thinkingPlan, thinkingStart, workPatchOf, workPlaceAt } from "../../../lib/talk/thinking";
+import { thinkingEnd, thinkingInto, thinkingOn, thinkingPlan, thinkingStart, thinkingWaitingTurns, workPatchOf, workPlaceAt } from "../../../lib/talk/thinking";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
 import { boldOnce } from "../../../lib/talk/reply-style";
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
@@ -559,7 +559,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   } });
   const rest = restStates(messages, payOpened.ids);
   /* 생각하는 중 덩어리를 어디에 그릴지 — 한 곳(lib/talk/thinking.ts). 위로 올라오던 한 줄(전화 · 줄 서기)도 덩어리가 없으면 대화 맨 아래 덩어리로 */
-  const thinking = thinkingPlan(messages, { streaming, busy: new Set([...waiting, ...(sending ? [sending] : [])]), line: workLine?.text ?? null, calling: messages.some((message) => message.cards?.some((card) => card.kind === "call" && Boolean(card.live) && !card.ended)), now: Date.now() });
+  const thinking = thinkingPlan(messages, { streaming, busy: new Set([...waiting, ...(sending ? [sending] : [])]), line: workLine?.text ?? null, calling: messages.some((message) => message.cards?.some((card) => card.kind === "call" && Boolean(card.live) && !card.ended)), waiting: thinkingWaitingTurns(messages, rest), now: Date.now() });
   const cardView = (card: TalkCard) => {
     const view = <TalkCardView key={card.id} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
     const shown = card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;

@@ -55,7 +55,15 @@ export const thinkingDoneWord = (time: string) => `${time} 동안 생각함`;
 export const THINKING_TOOL_WORDS: Readonly<Record<string, string>> = {
   start_work: "일 맡기는 중",
   stop_work: "맡긴 일 멈추는 중",
+  change_work: "맡긴 일 조건 바꾸는 중",
+  need_connection: "연결할 곳 확인하는 중",
   answer_request: "확인한 답 전하는 중",
+  make_document: "문서 만드는 중",
+  make_image: "그림 만드는 중",
+  make_miniapp: "미니앱 만드는 중",
+  list_artifacts: "보관함 찾아보는 중",
+  draft_schedule: "일정 초안 만드는 중",
+  place_call: "전화 준비하는 중",
   save_facts: "사업 정보 적는 중",
   get_business: "사업 정보 보는 중",
   make_plan: "계획서 준비하는 중",
@@ -282,11 +290,28 @@ export const thinkingEnded = (state: ThinkingState) => state === "done" || state
 const lastAt = (lines: readonly TalkThinkingLine[], fallback: number) => lines.at(-1)?.at ?? fallback;
 const endOf = (thinking: TalkThinking): ThinkingState => (thinking.end === "failed" ? "failed" : thinking.end === "stopped" ? "stopped" : "done");
 
+/** 손님을 기다리는 카드 — AI 차례가 이 카드로 끝나면 그 차례의 덩어리는 '확인을 기다리는 중'에서 멈춘다(lib/talk/cards-rest.ts 종류) */
+export const THINKING_WAIT_CARDS: ReadonlySet<string> = new Set(["login", "otp", "payment", "connections"]);
+/**
+ * 손님을 기다리는 AI 차례 — 기다리는 카드가 아직 대기(rest: lib/talk/cards-rest.ts restStates)이고 그 뒤 손님 말이 없을 때.
+ * 손님이 답하거나 다음 말을 하면 빠진다(덩어리가 접힌다). 대화 기록에서 계산하므로 다시 열어도 같다
+ */
+export function thinkingWaitingTurns(messages: readonly TalkMessage[], rest: ReadonlyMap<string, { state: string }>): Set<string> {
+  const out = new Set<string>();
+  messages.forEach((message, index) => {
+    if (message.role !== "assistant" || !message.thinking) return;
+    if (messages.slice(index + 1).some((later) => later.role === "user")) return;
+    if ((message.cards ?? []).some((card) => THINKING_WAIT_CARDS.has(card.kind) && rest.get(card.id)?.state === "waiting")) out.add(message.id);
+  });
+  return out;
+}
+
 /**
  * 대화 전체에서 덩어리를 어디에 그릴지 정한다 — 그리는 쪽(Talk.tsx)은 이 표대로만 놓는다.
  * streaming: 지금 흘러나오는 AI 답 번호 · busy: 아직 답을 기다리는 손님 말 번호(줄 선 말 · 보내는 중) · line: 위로 올라온 한 줄 · calling: 전화 중
+ * waiting: 손님을 기다리는 카드로 끝난 AI 차례(thinkingWaitingTurns)
  */
-export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming?: string | null; busy?: ReadonlySet<string>; line?: string | null; calling?: boolean; now?: number } = {}): ThinkingPlan {
+export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming?: string | null; busy?: ReadonlySet<string>; line?: string | null; calling?: boolean; waiting?: ReadonlySet<string>; now?: number } = {}): ThinkingPlan {
   const now = opts.now ?? Date.now();
   const top = new Map<string, ThinkingView>(), work = new Map<string, ThinkingView>(), merged = new Set<string>();
   const byId = new Map(messages.map((message) => [message.id, message]));
@@ -310,9 +335,15 @@ export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming
   for (const message of messages) {
     if (message.role !== "assistant" || !message.thinking || merged.has(message.id)) continue;
     const thinking = message.thinking;
-    const state: ThinkingState = thinking.endedAt ? endOf(thinking) : opts.streaming === message.id ? "live" : message.failed ? "failed" : "done";
+    let state: ThinkingState = thinking.endedAt ? endOf(thinking) : opts.streaming === message.id ? "live" : message.failed ? "failed" : "done";
+    let lines = thinking.lines;
+    // 차례가 손님을 기다리는 카드로 끝났으면 '확인을 기다리는 중'에서 멈춰 둔다(카드는 덩어리 아래 · 기록에는 적지 않고 그릴 때만)
+    if (state === "done" && opts.waiting?.has(message.id)) {
+      state = "waiting";
+      if (lines.at(-1)?.text !== THINKING_WORDS.wait) lines = [...lines, { text: THINKING_WORDS.wait, at: thinking.endedAt ?? lastAt(lines, thinking.startedAt) }].slice(-THINKING_LIMITS.lines);
+    }
     const endedAt = thinkingEnded(state) ? thinking.endedAt ?? lastAt(thinking.lines, thinking.startedAt) : undefined;
-    top.set(message.id, { key: `top-${message.id}`, state, lines: thinking.lines, startedAt: thinking.startedAt, ...(endedAt ? { endedAt } : {}) });
+    top.set(message.id, { key: `top-${message.id}`, state, lines, startedAt: thinking.startedAt, ...(endedAt ? { endedAt } : {}) });
   }
   const running = [...work.values()].some((view) => !thinkingEnded(view.state));
   const extra = opts.line && !running ? { key: "extra", state: "live" as const, lines: [{ text: opts.calling ? THINKING_WORDS.call : liftedWord(opts.line), at: now }], startedAt: now } : null;

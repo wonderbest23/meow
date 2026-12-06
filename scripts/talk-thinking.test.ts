@@ -86,6 +86,20 @@ async function main() {
     // 엔진이 도구 이름을 싣는다(덩어리 한 줄 표를 고르는 데 — AI 가 지은 말 · 영문 이름은 화면에 안 나간다)
     assert.match(read("lib/talk/engine.ts"), /emit\(\{ type: "activity", state: "tool", label: tool\.activity, tool: call\.name \}\)/);
     assert.ok(Object.values(t.THINKING_TOOL_WORDS).every((word) => /[가-힣]/.test(word) && !/[a-z_]{3,}/.test(word)), "도구 표는 쉬운 한국어");
+    // AI 가 부를 수 있는 도구(lib · app 의 status: "ready" 도구 정의 전부)마다 덩어리 한 줄이 표에 있다 — 새 도구가 뭉뚱그린 '할 일 처리하는 중'으로 새지 않게(2026-12-06 캡처: 연결 카드 도구)
+    const toolNames = new Set<string>();
+    const walk = (dir: string): string[] => readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(`${dir}/${entry.name}`) : /\.tsx?$/.test(entry.name) ? [`${dir}/${entry.name}`] : []));
+    for (const file of [...walk("lib"), ...walk("app")]) {
+      const source = read(file);
+      for (const hit of source.matchAll(/name:\s*(?:"([a-z_]+)"|([A-Z_]+)),\s*status:\s*"ready"/g)) {
+        const name = hit[1] ?? source.match(new RegExp(`(?:export )?const ${hit[2]} = "([a-z_]+)"`))?.[1];
+        assert.ok(name, `${file}: 도구 이름 상수 ${hit[2]} 를 못 읽었어요`);
+        toolNames.add(name);
+      }
+    }
+    assert.ok(toolNames.size >= 20 && toolNames.has("start_work") && toolNames.has("need_connection"), `도구 정의를 다 찾았다(${toolNames.size}개)`);
+    const missing = [...toolNames].filter((name) => !t.THINKING_TOOL_WORDS[name]);
+    assert.deepEqual(missing, [], `덩어리 한 줄이 없는 도구: ${missing.join(", ")}`);
   });
 
   await rule("2) 끝나면 접히고(기본) 누르면 펼쳐진다 — 'N초 동안 생각함' · 멈춤 · 끝내지 못함", () => {
@@ -233,6 +247,20 @@ async function main() {
     assert.ok(view.indexOf("<TalkThinkingBlock") < view.indexOf("{shown}") && view.indexOf("<TalkThinkingBlock") > -1, "덩어리 → 카드 순서");
     const css = read("app/plan/talk/thinking.module.css");
     assert.match(css, /\[data-state="waiting"\][^{]*\[data-current\][^{]*\{[^}]*animation: none/, "기다리는 줄은 반짝이지 않는다(멈춰 있다)");
+    // AI 차례가 손님을 기다리는 카드(연결 · 로그인 · 인증 코드 · 결제 카드)로 끝나도 같다 — 손님이 답하거나 다음 말을 하면 접힌다(카드는 덩어리 아래 AI 말 안)
+    const ask: Msg = { id: "c", role: "user", text: "캘린더에 일정 넣어 줘", at: T0 + 30_000 };
+    const turn: Msg = { id: "c-a", role: "assistant", text: "", at: T0 + 31_000, thinking: { startedAt: T0 + 30_000, endedAt: T0 + 33_000, end: "done", lines: [{ text: "부탁 읽는 중", at: T0 + 30_000 }] }, cards: [{ kind: "connections", id: "cc", title: "연결된 앱 및 서비스", line: "캘린더를 연결해 주세요", apps: ["캘린더"] } as Card] };
+    const live = [ask, turn];
+    const waits = t.thinkingWaitingTurns(live, new Map([["cc", { state: "waiting" }]]));
+    assert.deepEqual([...waits], ["c-a"], "손님을 기다리는 카드로 끝난 AI 차례");
+    const parked = t.thinkingPlan(live, { waiting: waits }).top.get("c-a")!;
+    assert.equal(parked.state, "waiting");
+    assert.equal(parked.lines.at(-1)?.text, t.THINKING_WORDS.wait, "마지막 줄이 '확인을 기다리는 중'");
+    const later: Msg = { id: "d", role: "user", text: "나중에 할게", at: T0 + 40_000 };
+    assert.equal(t.thinkingWaitingTurns([...live, later], new Map([["cc", { state: "waiting" }]])).size, 0, "손님이 다음 말을 하면 기다림이 끝난다");
+    assert.equal(t.thinkingWaitingTurns(live, new Map([["cc", { state: "answered", said: "연결했어요" }]])).size, 0, "답한 카드는 기다리지 않는다");
+    assert.equal(t.thinkingPlan(live, {}).top.get("c-a")?.state, "done", "기다리는 카드가 없으면 접힌다");
+    assert.match(talk, /thinkingPlan\([^;]*waiting: thinkingWaitingTurns\(messages, rest\)/, "화면은 기다리는 차례를 thinkingPlan 에 넘긴다");
   });
 
   await rule("6) 생김새 값은 우리 것 표(lib/look/ours.json) 한 곳 — CSS 에 숫자 · 색 직접 없음 · 빌린 값은 실측 표 그대로", async () => {

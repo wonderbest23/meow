@@ -16,6 +16,7 @@ import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
  *   05 멈춤          도는 일을 멈추면 '멈춤 · N초'로 접힘
  *   06 다시 열기      새로 고침해도 덩어리가 접힌 채 남음
  *   07 끝내지 못함    (대화 카드 확인 화면 ?thinking=1 — 실패를 꾸며 낼 수 없어 같은 부품의 고정 장면)
+ *   08 연결 카드      AI 차례가 연결 카드로 끝나면 덩어리는 '확인을 기다리는 중'에서 멈추고 카드는 아래 · '나중에' 하면 접힘(대화 카드 스위치는 이 미리보기에서만)
  *   SHOTS=<저장소 밖 폴더> node --import tsx scripts/talk-preview/thinking-shots.ts     포트: PORT_BASE(기본 60491)부터 세 개
  */
 const BASE = Number(process.env.PORT_BASE || 60491);
@@ -37,7 +38,7 @@ async function main() {
     AGENT_DATA_DIR: `${data}/data`, AGENT_VAULT_KEY: `v1:${randomBytes(32).toString("base64")}`, AGENT_VAULT_API_URL: `${APP}/api/agent/vault`, AGENT_FAKE_SITE_PORT: String(FAKE_PORT), ANTHROPIC_API_KEY: undefined,
   });
   assert.ok(runner?.fake, "작업 서버(검증 전용)가 떴다");
-  const app = spawn("bash", ["-c", `source scripts/preview/env.sh && exec node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port ${APP_PORT}`], { env: { ...process.env, AGENT_RUNNER_URL: `http://127.0.0.1:${RUNNER_PORT}`, AGENT_RUNNER_KEY: key, TALK_ENABLED: "1", SYNTHETIC_TALK_DELAY_MS: "600" }, stdio: process.env.APP_LOG ? "inherit" : "ignore" });
+  const app = spawn("bash", ["-c", `source scripts/preview/env.sh && exec node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port ${APP_PORT}`], { env: { ...process.env, AGENT_RUNNER_URL: `http://127.0.0.1:${RUNNER_PORT}`, AGENT_RUNNER_KEY: key, TALK_ENABLED: "1", TALK_CARDS_REST_ENABLED: "1", SYNTHETIC_TALK_DELAY_MS: "600" }, stdio: process.env.APP_LOG ? "inherit" : "ignore" });
   const browser = await puppeteer.launch({ executablePath: CHROME_PATH, headless: true, pipe: true, args: ["--lang=ko-KR"] });
   const failures: string[] = [];
   const check = (ok: unknown, what: string) => { console.log(`  ${ok ? "통과" : "실패"} · ${what}`); if (!ok) failures.push(what); };
@@ -123,6 +124,21 @@ async function main() {
     await shot(c.page, "07-끝내지못함");
     const failedHead = await c.page.$eval("[data-thinking-fixture=failed] [data-thinking-head]", (el) => (el.textContent ?? "").trim());
     check(/^끝내지 못함 · /.test(failedHead), `끝내지 못하면 '끝내지 못함 · N초'(${failedHead})`);
+
+    console.log("라 — 연결 카드로 끝난 차례");
+    const d = await open();
+    await say(d.page, "네이버 메일에서 안 읽은 메일 몇 통인지 알려 줘");
+    await until("연결 카드", () => d.page.$("[data-talk-card=connections]"), 90_000);
+    await still(d.page); await bottom(d.page); await sleep(300);
+    const parked = await block(d.page);
+    await shot(d.page, "08-연결카드-기다림");
+    console.log("  연결 카드:", JSON.stringify(parked));
+    check(parked?.state === "waiting" && parked.lines.at(-1) === "확인을 기다리는 중", "연결 카드가 뜨면 '확인을 기다리는 중'에서 멈춘다");
+    const cardBelow = await d.page.evaluate(() => { const el = [...document.querySelectorAll("[data-talk-thread] [data-talk-thinking]")].at(-1), card = [...document.querySelectorAll("[data-talk-card=connections]")].at(-1); return Boolean(el && card && el.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING); });
+    check(cardBelow, "연결 카드가 덩어리 아래에 온다");
+    await say(d.page, "나중에 할게");
+    const moved = await until("다음 말 뒤 접힘", async () => { const blocks = await d.page.evaluate(() => [...document.querySelectorAll("[data-talk-thread] [data-talk-thinking]")].map((el) => el.getAttribute("data-state"))); return blocks.length && !blocks.includes("waiting") && !blocks.includes("live") ? blocks : null; }, 60_000).catch(() => null);
+    check(Boolean(moved), `손님이 다음 말을 하면 기다리던 덩어리가 접힌다(${JSON.stringify(moved)})`);
   } finally {
     await browser.close().catch(() => undefined);
     app.kill("SIGTERM");
