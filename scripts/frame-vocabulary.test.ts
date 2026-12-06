@@ -15,6 +15,7 @@ import { mv } from "../lib/measured/index.mjs";
  * 새 화면을 틀 안에 만들면 FRAME_SCREENS 에 한 줄 더한다. 화면에서 재는 쪽: scripts/ui-rules.d/showcase-frame.mjs
  */
 export const FRAME_SCREENS: ReadonlyArray<{ name: string; css: readonly string[]; tsx: readonly string[] }> = [
+  { name: "사람 탭 친구 칸 · 친구 요청 화면", css: ["app/plan/people/friends.module.css"], tsx: ["app/plan/people/FriendsSection.tsx", "app/plan/people/add/AddFriend.tsx"] },
   { name: "사업 구경(목록 · 상세)", css: ["app/plan/explore/showcase.module.css"], tsx: ["app/plan/explore/ShowcaseSection.tsx", "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", "app/plan/explore/showcase/[id]/InvestPanel.tsx", "app/plan/explore/showcase/[id]/OwnerSheet.tsx"] },
   { name: "일 지도(직원 연결 1단계)", css: ["app/plan/people/work-map/work-map.module.css"], tsx: ["app/plan/people/work-map/WorkMap.tsx"] },
 ];

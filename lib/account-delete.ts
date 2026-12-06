@@ -96,6 +96,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await optionalDelete("account_login_sessions", "user_id", userId);
     // 사업(대화)별 알림 끄기(표가 없으면 건너뜀)
     await optionalDelete("talk_room_prefs", "owner_hash", ownerHash);
+    // 친구 · 공개 범위 · 막기 — 내가 본 줄과 남이 나를 본 줄 모두(표가 없으면 건너뜀)
+    await optionalDelete("people_links", "owner_hash", ownerHash);
+    await optionalDelete("people_links", "peer_hash", ownerHash);
     // 대화 하루 한도 사용량(숫자만 — 표가 없으면 건너뜀)
     await optionalDelete("talk_daily_usage", "user_id", userId);
     // 무료 기능 하루 상한 숫자(AI 채우기는 식별 해시, 사진은 계정 id — 표가 없으면 건너뜀)
