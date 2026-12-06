@@ -54,7 +54,7 @@ export const AGENT_RECIPES: AgentRecipe[] = [
   { id: "domain", stage: "판매", title: "도메인 · 홈페이지", summary: "쓸 수 있는 주소를 찾고 신청 화면을 채워 드려요.", mode: "screen",
     customerActions: ["로그인", "결제"], fields: [f("원하는 이름", { vaultKey: "brandName" })], done: "내 주소로 홈페이지가 열려요.", status: "soon" },
   { id: "smartstore-join", stage: "판매", title: "스마트스토어 입점", summary: "입점 신청서에 넣을 내용을 준비해 드려요.", mode: "screen",
-    site: { name: "스마트스토어 판매자센터", url: "https://sell.smartstore.naver.com/" }, customerActions: ["네이버 로그인", "본인 인증", "제출"], fields: [f("스토어 이름", { vaultKey: "mallName" }), f("파는 것", { vaultKey: "items" }), f("상호", { vaultKey: "bizName" }), me("대표자 정보 · 정산 계좌")], done: "스토어 주소가 생겨요.", status: "soon" },
+    site: { name: "스마트스토어 판매자센터", url: "https://sell.smartstore.naver.com/" }, customerActions: ["네이버 로그인", "본인 인증", "제출 승인"], fields: [f("스토어 이름", { vaultKey: "mallName" }), f("파는 것", { vaultKey: "items" }), f("상호", { vaultKey: "bizName" }), me("대표자 정보 · 정산 계좌")], done: "스토어 주소가 생겨요.", status: "soon" },
   { id: "product-listing", stage: "판매", title: "상품 등록", summary: "상품 글과 사진을 만들어 판매처에 올려요.", mode: "official",
     customerActions: ["처음 한 번 판매처 연결"], fields: [f("파는 것", { vaultKey: "items" })], done: "판매처에 상품이 보여요.", status: "soon" },
   { id: "local-listing", stage: "판매", title: "네이버 플레이스 · 카카오 채널 · 당근 등록", summary: "가게 정보를 채워 드려요.", mode: "screen",

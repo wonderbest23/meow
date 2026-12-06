@@ -9,7 +9,7 @@ import { learnIdOk, type LearnPlaybook, type LearnStore } from "./store";
  *   문        스위치 STAFF_LEARN_ENABLED 가 꺼져 있으면 없는 길(404) · 로그인 안 함 401 · 볼 수 있는 계정(넘겨받은 판단 — 로그인한 모든 계정, lib/access/feature-gates.ts (가))이 아니면 404
  *   마치기    { runId, name } — 작업 서버에서 기록을 한 번 받아(takeLearnRecording) 다시 짓고(cleanLearnEvents) → 코드가 초안을 짓고(draftFromRecording)
  *             → 마지막 문(playbookViolations)을 넘은 것만 기존 표 playbooks 에 초안으로. AI 0번. 이름은 계정 안에서 하나(겹치면 ' 2' …)
- *   확정      초안 → 확정(사람이 눌러야만 — 대화 도구 · AI 가 부르는 길이 없다, 설계 13 E18). 확정해도 아직 실행하지 않는다(3단계)
+ *   확정      초안 → 확정(사장님이 화면에서 고른 뒤에만 — 대화 도구 · AI 가 부르는 길이 없다, 설계 13 E18). 확정해도 아직 실행하지 않는다(3단계)
  *   남의 것   다른 계정의 번호는 없는 것(404)과 똑같이 답한다
  * 규칙 시험: scripts/staff-learn.test.ts
  */

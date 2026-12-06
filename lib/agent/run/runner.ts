@@ -11,7 +11,7 @@ import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
 import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
-import { approvalButton, approvalPairs, approvalSite, declineCloses, declinedLine } from "./approval";
+import { approvalButton, approvalPairs, approvalSite, declineCloses, declinedLine, pressedStep } from "./approval";
 import { valuesChanged, valuesStamp, VALUES_CHANGED_MESSAGE, VALUES_CHANGED_STEP } from "./approved-values";
 import { PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
@@ -32,7 +32,7 @@ import type { AgentAction, AgentTask, Brain, BrowserDriver, HistoryItem, HumanIn
  *   (칸 표 · 손님 몫 · 본인확인 단계). 안전은 설명서의 허용 사이트 목록이 아니라 일반 규칙이 지킨다(guard.ts · net-guard.ts · scripts/agent-general.test.ts).
  *   주소        가기 전(이동) · 닿은 뒤(누르다가 넘어감 · 리다이렉트) 모두 본다. 내부 주소에 닿았으면 화면을 읽지 않고 떠난다. 이름이 내부 주소로 풀리는지도 묻는다(resolveHost)
  *   승인 요청   손님에게 넘기는 일은 모두 한 틀(requests.ts)이다 — login · otp · browser · approve · choice. 새 요청이 오면 옛 카드는 무효, 답은 대기 중인 카드에만 먹는다
- *   되돌리기 어려운 버튼   approve 카드로 묻는다. 승인하면: 결제 · 제출은 화면을 넘기고(browser), 그 밖은 엔진이 그 버튼 하나만 누른다. 거절하면 다시 묻지 않는다
+ *   되돌리기 어려운 버튼   approve 카드로 묻는다. 승인하면: 표(guard.ts pressTier)의 hand(결제 · 송금 · 탈퇴 · 서명 · 발행 · 정부 사이트)는 화면을 넘기고(browser), press(최종 제출 · 신청 · 담기 · 보내기 …)는 승인한 값 그대로일 때 엔진이 그 버튼 하나만 누른다. 거절하면 다시 묻지 않는다
  *   단계        손님이 고른 '어디까지 알아서 할까요'(autonomy — 없거나 이상하면 기본 ask_irreversible)를 안전 검사에 넘긴다. 단계 때문에 묻는 걸음은 승인하면
  *               엔진이 그 걸음 하나만 한다(같은 화면 · 같은 걸음일 때만, 다른 규칙은 다시 본다). 거절하면 그 걸음을 다시 묻지 않는다
  *   상태 한 줄   지금 하는 일(activity)이 걸음마다 바뀐다 — 손님 화면은 서버 화면 대신 이 한 줄을 보여 준다
@@ -141,6 +141,8 @@ export class AgentRun {
   private readonly gate: UrlGate;
   private readonly book: RequestBook;
   private press: PendingPress | null = null;
+  /** 승인받고 엔진이 누르려는 단추 — 누르기 전에 손님이 멈추면(승인한 카드 아래 [멈추기]) 누르지 않고 '…않고 …닫았어요' 한 줄로 끝낸다. verb 는 그 카드의 단추 글 */
+  private pressing: { press: PendingPress; verb?: string } | null = null;
   /** 손님이 누르지 말라고 한 버튼 */
   private readonly declined = new Set<string>();
   /** 이름 풀이 결과(이 실행 동안) — null 이면 열어도 된다, 아니면 열지 않는 까닭의 종류 */
@@ -291,7 +293,7 @@ export class AgentRun {
         // 승인했지만 이 단계에서는 에이전트가 누르지 않는다 — 화면을 넘긴다
         this.history.push({ by: "customer", said: "handed", label });
         this.open({ kind: "browser", reason: press.reason, message: `화면에서 '${label}' 버튼을 직접 눌러 주세요` });
-      } else await this.pressApproved(press);
+      } else await this.pressApproved(press, request.verb);
       return true;
     }
     if (request.kind === "choice" && this.resend?.requestId === request.id) { await this.resendChosen(request, answer); return true; }
@@ -376,11 +378,12 @@ export class AgentRun {
   }
 
   /** 손님이 승인한 그 버튼 하나를 엔진이 누른다 — 같은 화면 · 같은 자리 · 같은 버튼일 때만. 아니면 누르지 않고 두뇌가 화면을 다시 본다 */
-  private async pressApproved(press: PendingPress) {
+  private async pressApproved(press: PendingPress, verb?: string) {
     const { driver } = this.opts;
     this.data.status = "running";
     this.segmentStart = this.now();
     let pressed = false;
+    this.pressing = { press, ...(verb ? { verb } : {}) };
     try {
       const url = await driver.url();
       // 두뇌가 본 화면과 같은 방식으로 읽는다(observe — 금고 값 · 본인확인 칸은 비운 것) — 카드를 열 때 찍은 값 도장과 견주려고
@@ -388,15 +391,20 @@ export class AgentRun {
       const el = observation ? elementAt(observation.elements, press.x, press.y) : null;
       if (observation && el && elementKey(el) === press.key && irreversibleButton(el) === press.reason && pressTier(el, press.reason, url) === "press") {
         // 승인한 뒤 화면의 값이 바뀌었다 — 누르지 않고 바뀐 값으로 승인 카드를 다시 연다(approved-values.ts · 사장님 결정 D4)
-        if (valuesChanged(press.values, observation.elements)) { this.reaskChanged(press, observation); return; }
+        if (valuesChanged(press.values, observation.elements)) { this.pressing = null; this.reaskChanged(press, observation); return; }
+        // 누르기 직전 — 그사이 손님이 멈췄으면(승인한 카드 아래 [멈추기]) 누르지 않는다
+        if (!this.running()) return;
+        // 여기서부터는 누른다 — 이 뒤에 온 멈춤은 '누르지 않았다'고 적지 않는다
+        this.pressing = null;
         await driver.click(press.x, press.y);
         this.actions++;
         pressed = true;
       }
     } catch { /* 누르지 못했다 — 아래에서 두뇌에게 알린다 */ }
+    finally { this.pressing = null; }
     // 누르는 그 순간 손님이 화면을 넘겨받았다(기기 안 브라우저를 만짐) — 누르지 않은 것을 '눌렀어요'라고 적지 않는다. 이어 가기는 손님의 [다 했어요] 뒤에
     if (!this.running()) return;
-    if (pressed) { this.record("agent", `승인받고 '${press.label}' 버튼을 눌렀어요`); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
+    if (pressed) { this.record("agent", pressedStep(press.label)); this.history.push({ by: "engine", did: "pressed", label: press.label }); }
     else { this.record("system", "화면이 바뀌어서 누르지 않았어요"); this.history.push({ by: "agent", action: { kind: "click", x: press.x, y: press.y }, outcome: "blocked", reason: "the screen changed after the customer approved, so nothing was pressed - look at the screen again" }); }
     await this.carryOn();
   }
@@ -453,6 +461,8 @@ export class AgentRun {
   async stop(reason = "멈췄어요"): Promise<RunState> {
     // 본인확인 화면까지 왔지만 인증 요청은 아직 — 손님이 멈췄으면 보내지 않았다는 한 줄로 끝낸다(서버가 닫는 까닭은 그대로)
     if (reason === "멈췄어요" && this.identity.reached && !this.identity.sent) reason = failLine("identity_not_sent");
+    // 승인한 단추를 엔진이 아직 누르기 전 — 누르지 않고 끝낸다. 무엇을 안 했고 무엇을 닫았는지 한 줄([취소] 뒤 한 줄과 같은 꼴 — 결과 차례가 AI 없이 전한다)
+    if (reason === "멈췄어요" && this.pressing) { const { press, verb } = this.pressing; reason = declinedLine(verb ?? press.label, press.url ? routeFor(press.url)?.name : undefined); }
     if (this.data.status === "running" || this.data.status === "needs_human") await this.finish("stopped", reason);
     return this.state;
   }

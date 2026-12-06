@@ -7,7 +7,7 @@ import { NOTICE_ACTION_LABEL, NOTICE_TONE, WORK_NOTICE_TEXT, safeDeepLink, sound
  *   2. 손님이 지금 그 화면을 보고 있으면 보내지 않는다
  *   3. 밤(21시 ~ 8시, 한국 시간)에는 울리는 수단(문자 · 알림톡)을 미루거나 건너뛴다 — 단계 안내 문자(lib/notify/journey-alerts.ts)와 같은 시간대
  *   4. 알림이 여는 주소는 우리 도메인 아래 경로뿐
- *   5. 알림의 단추는 [확인하기] 하나 — 승인 · 결제 · 제출은 화면 안에서 손님이 직접
+ *   5. 알림의 단추는 [확인하기] 하나 — 승인은 알림이 아니라 앱 화면 안의 승인 카드에서
  */
 
 export { SITE_ORIGIN, safeDeepLink } from "./content";

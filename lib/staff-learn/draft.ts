@@ -1,4 +1,4 @@
-import { buttonKind, irreversibleButton } from "../agent/run/guard";
+import { buttonKind, irreversibleButton, pressTier } from "../agent/run/guard";
 import type { ScreenElement } from "../agent/run/types";
 import { ACTION_KINDS, type ActionKind } from "../prefs/autonomy";
 import { LEARN_LIMITS, STOP_ALWAYS } from "./config";
@@ -8,7 +8,8 @@ import { LEARN_PICKED, LEARN_VALUE_PASTED, LEARN_VALUE_PERSON, learnSecretField,
  * 기록 → 업무 절차 초안 — 코드만(AI 0번). 기존 표 playbooks 의 body 칸(lib/schedule/store.ts PlaybookBody — trigger · steps · connections · checks · stops · task · planId · route)에
  * 걸음마다 '쓰는 곳 · 화면 단서 · 값 출처 · 누가'를 더한 모양으로 넣는다(설계 13 의 4-2).
  *   걸음     첫 걸음은 늘 시작 화면 열기. 그다음 기록 한 줄 = 걸음 하나(같은 칸을 이어 고친 것은 마지막 값 하나 · Tab 은 걸음이 아니다)
- *   행동 종류 단추는 되돌리기 어려운 상태 변경 표(guard.ts irreversibleButton · buttonKind) 그대로 — 결제 · 송금 · 최종 제출 · 로그인은 '사람이 해요'(설계 13 E6)
+ *   행동 종류 단추는 되돌리기 어려운 상태 변경 표(guard.ts irreversibleButton · buttonKind) 그대로. 누가 하나도 같은 표(guard.ts pressTier) — hand 줄(결제 · 송금 · 탈퇴 · 서명 · 발행) ·
+ *            로그인 · 이름 모를 신청서 단추 · 정부 사이트의 단추는 '사람이 해요', press 줄(최종 제출 · 신청 · 담기 · 보내기 …)은 AI 걸음 — 실행할 때 엔진이 승인 카드로 먼저 묻는다(사장님 결정 D4)
  *   값 출처   sample(보여 줄 때 넣은 값 — 가린 뒤) · person(비밀 칸 — 사람이 직접) · ask(붙여 넣은 값 — 어디서 가져올지 정해야 함) · none
  *   멈출 조건 '처음 보는 화면 · 값이면 멈춤'은 늘 들어간다
  * 저장 전 마지막 문 playbookViolations — 필수 칸 · 종류 표 · 글자 상한 · 가릴 것이 남은 글 · 좌표 · 그림 칸이 하나라도 있으면 저장하지 않는다(AI 가 아니라 코드가 본다)
@@ -31,8 +32,8 @@ export type LearnBody = {
 };
 export type LearnDraft = { name: string; body: LearnBody; cut: boolean };
 
-/** 사람이 직접 하는 행동 — 결제 · 송금 · 최종 제출 · 로그인(설계 13 E6 · 작업 서버의 손님 몫과 같다) */
-const PERSON_KINDS = new Set<ActionKind>(["pay", "transfer", "submit_final", "auth"]);
+/** 어느 사이트에서든 늘 사람 몫인 행동 — 결제 · 송금 · 로그인(표의 hand 줄 · 작업 서버의 손님 몫과 같다) */
+const PERSON_KINDS = new Set<ActionKind>(["pay", "transfer", "auth"]);
 const BODY_KEYS = ["trigger", "steps", "connections", "sites", "checks", "stops", "task", "planId", "route"].sort().join(",");
 const STEP_KEYS = new Set(["line", "kind", "where", "clue", "input", "sample", "by"]);
 /** 기록 · 초안 어디에도 있으면 안 되는 칸 이름(좌표 · 크기 · 화면 그림) */
@@ -46,6 +47,15 @@ const siteOf = (page: string) => page.split("/")[0] ?? "";
 /** 기록의 대상 → 표 검사가 읽는 요소 모양(이름 · 종류만 — 좌표는 없다) */
 function asElement(target: LearnTarget): ScreenElement {
   return { label: target.label, kind: target.kind, ...(target.type ? { inputType: target.type } : {}), ...(target.name ? { name: target.name } : {}), ...(target.submit ? { submit: true } : {}), ...(target.secretForm ? { formSensitive: true } : {}), rect: { x: 0, y: 0, w: 0, h: 0 } };
+}
+/**
+ * 단추 · 링크를 누른 걸음을 누가 하나 — 표(guard.ts pressTier)가 정한다. 되돌리기 어렵지 않으면 AI, press 면 AI(엔진이 승인 카드로 먼저 묻는다), hand 면 사람.
+ * page 는 기록의 화면 주소(호스트 + 경로) — 정부 사이트(site-policy)는 모든 단추가 사람 몫이다
+ */
+export function tapBy(target: LearnTarget, page: string): "ai" | "person" {
+  const el = asElement(target);
+  const reason = irreversibleButton(el);
+  return !reason || pressTier(el, reason, `https://${page}`) === "press" ? "ai" : "person";
 }
 /** 단추 · 링크를 누른 걸음의 행동 종류 — 되돌리기 어려운 표에 걸리면 그 종류, 아니면 찾아보기 */
 export function tapKind(target: LearnTarget): ActionKind {
@@ -62,7 +72,7 @@ function stepFor(event: LearnEvent): LearnStep | null {
     case "tap": {
       if (!target || !clue) return { line: "이름을 읽지 못한 곳 누르기", kind: "look", where, clue: "", input: "none", by: "person" };
       const kind = tapKind(target);
-      return { line: `${name} 누르기`, kind, where, clue, input: "none", by: PERSON_KINDS.has(kind) ? "person" : "ai" };
+      return { line: `${name} 누르기`, kind, where, clue, input: "none", by: PERSON_KINDS.has(kind) ? "person" : tapBy(target, where) };
     }
     case "pick": return { line: `${name} ${event.value === LEARN_PICKED ? "고르기" : "고르지 않기"}`, kind: "fill", where, clue, input: "none", by: target ? "ai" : "person" };
     case "key": return event.key === "Tab" ? null : { line: `${clue ? `${name}에서 ` : ""}${event.key === "Enter" ? "Enter" : "Esc"} 누르기`, kind: "look", where, clue, input: "none", by: "ai" };
@@ -109,6 +119,12 @@ export function draftFromRecording(events: readonly LearnEvent[], input: { name:
   };
 }
 
+/** 저장된 누르기 걸음이 표에서 사람 몫인가 — 되돌리기 어려운 행동 종류(찾아보기 · 채우기가 아닌 것)일 때 단추로도 링크로도 본다 */
+function savedTapPerson(step: Record<string, unknown>): boolean {
+  if (step.kind === "look" || step.kind === "fill" || typeof step.clue !== "string" || typeof step.where !== "string") return false;
+  return (["button", "link"] as const).some((kind) => tapBy({ kind, label: step.clue as string, ...(kind === "button" ? { submit: true } : {}) }, step.where as string) === "person");
+}
+
 /** 저장 전 마지막 문 — 어긴 것을 글로(빈 목록이면 통과). 사람 탭 화면 · 저장소가 이것을 지나야 한다 */
 export function playbookViolations(name: unknown, body: unknown): string[] {
   const out: string[] = [];
@@ -142,8 +158,9 @@ export function playbookViolations(name: unknown, body: unknown): string[] {
     if (step.input === "sample") text(step.sample, LEARN_LIMITS.value, `steps[${i}].sample`, true);
     else if (step.sample !== undefined) out.push(`steps[${i}].sample: 보여 준 값이 아닌데 있음`);
     if (typeof step.sample === "string" && (step.sample === LEARN_VALUE_PERSON || step.sample === LEARN_VALUE_PASTED)) out.push(`steps[${i}].sample: 표시 글`);
-    // 사람 몫 — 비밀 칸 · 붙여 넣은 값 · 결제 · 송금 · 최종 제출 · 로그인은 늘 사람이(설계 13 E6)
-    if ((step.input === "person" || step.input === "ask" || PERSON_KINDS.has(step.kind as ActionKind)) && step.by !== "person") out.push(`steps[${i}]: 사람이 할 걸음인데 ai`);
+    // 사람 몫 — 비밀 칸 · 붙여 넣은 값 · 결제 · 송금 · 로그인, 그리고 표(pressTier)가 hand 로 정한 단추(탈퇴 · 서명 · 발행 · 이름 모를 신청서 단추 · 정부 사이트)는 늘 사람이.
+    // 저장된 걸음에는 단추 · 링크 구분이 없으니 둘 다로 보고 하나라도 사람 몫이면 사람
+    if ((step.input === "person" || step.input === "ask" || PERSON_KINDS.has(step.kind as ActionKind) || savedTapPerson(step)) && step.by !== "person") out.push(`steps[${i}]: 사람이 할 걸음인데 ai`);
   }
   for (const key of ["connections", "checks", "stops", "sites"] as const) if (!Array.isArray(b[key]) || (b[key] as unknown[]).length > 20) out.push(`${key}: 목록이 아님`);
   for (const [i, line] of (Array.isArray(b.checks) ? b.checks : []).entries()) text(line, LEARN_LIMITS.line, `checks[${i}]`);

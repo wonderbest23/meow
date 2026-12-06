@@ -6,13 +6,17 @@ import { call, ConnectError, type Fetch } from "./oauth";
  * MCP 서버에서 도구 목록만 받는다(Streamable HTTP · JSON-RPC 2.0 — initialize → notifications/initialized → tools/list).
  * 이 PR(A2)은 연결 · 보관 · 목록까지 — 도구를 부르지 않는다(tools/call 은 PR-B 에서 우리 문을 거쳐서만).
  * 받은 목록은 '고정본'으로 줄여 저장하고 해시를 남긴다(설계 13 의 3-6 · 3-9): 이름 64자 · 설명 600자 · 입력 모양 8KB · 도구 100개까지.
- *   목록 서버(review: reviewed)  검토표에 있는 도구만 보인다. 결제 · 송금 · 최종 제출 종류는 1단계에서 내보내지 않는다
+ *   목록 서버(review: reviewed)  검토표에 있는 도구만 보인다. 결제 · 송금 · 최종 제출 종류는 1단계에서 내보내지 않는다(아래 MCP_BLOCKED_KINDS)
  *   목록 서버(pending) · 주소로 넣은 서버  받은 도구가 모두 보이되 종류 없음 = 늘 묻기
  * 서버가 붙인 힌트(readOnlyHint 등)로 덜 엄격하게 바꾸지 않는다 — 여기서는 힌트를 저장하지 않는다.
  */
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
 export const TOOL_NAME_MAX = 64, TOOL_DESCRIPTION_MAX = 600, TOOL_SCHEMA_MAX = 8 * 1024, TOOLS_MAX = 100, TOOL_PAGES_MAX = 5;
-/** 1단계에서 MCP 로 내보내지 않는 행동 종류 — 넘길 화면이 없다(설계 3-6) */
+/**
+ * 1단계에서 MCP 로 내보내지 않는 행동 종류(설계 3-6) — 결제 · 송금은 표(run/guard.ts)의 hand 라 손님이 눌러야 하는데 넘길 화면이 없다.
+ * 최종 제출(submit_final)은 표에서 press(승인한 값 그대로면 엔진이 — 사장님 결정 D4)지만, '값 그대로'는 화면의 칸을 찍어 견주는 도장(run/approved-values.ts)으로만 알 수 있어
+ * 화면 없는 MCP 에서는 지킬 수 없다 — 그래서 막아 둔다(손님이 직접 눌러야 해서가 아니다). 같은 행동 종류에 서명 · 발행(hand)도 들어 있다.
+ */
 export const MCP_BLOCKED_KINDS: ReadonlySet<ActionKind> = new Set(["pay", "transfer", "submit_final"]);
 
 export type PinnedTool = { name: string; description: string; inputSchema: unknown; kind: ActionKind | null; visible: boolean };
