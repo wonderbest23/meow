@@ -1,7 +1,7 @@
 /*
  * 이어 하기 한 줄("여기까지 했어요 … 다음은 ○○")은 들어올 때 한 번, 말이 될 때만 — 2026-12-06 운영: "뭔 내용만 해도 사업자등록 버튼이 고정되어 있으니 헷갈려".
  * 재현(가짜 AI 미리보기): 대화 GET 이 늦게 오면, 손님이 그새 보낸 말의 답 뒤에 한 줄이 다시 붙어 남았다.
- *   ① 사업 문장 한 번 → 다시 들어오면 한 줄이 하나 보인다
+ *   ① 사업 문장 한 번 → 다시 들어와도 사업 단계로 끄는 한 줄은 없다(#755 — 예전에는 하나 보였다)
  *   ② 말을 두 번 보내고 답이 온 뒤 [data-talk-resume] 0개
  *   ③ 대화 GET 을 3초 늦춘 채 다시 들어와 바로 말을 보낸다 → 답이 오고 늦은 GET 이 닿은 뒤에도 0개(재현 장면)
  *   ④ 사업과 상관없는 말을 한 뒤 다시 들어오면 0개(대화가 다른 일로 넘어갔다)
@@ -35,10 +35,11 @@ export default async function talkResumeOnce({ page, BASE, width, violations, sl
     await say("동네에서 작은 책방을 해 보려고 해요"); await quiet(); await sleep(1500);
     if (!(await page.evaluate(() => new URL(location.href).searchParams.get("planId")))) { fail("검사 못 함: 사업 문장 뒤에 사업이 생기지 않았어요"); return; }
 
-    // ① 다시 들어오면 한 번
+    // ① 다시 들어와도 사업 단계로 끄는 '다음은 ○○' 한 줄은 없다 — #755 사장님: 저장된 사업은 대화에 붙는 자료일 뿐 정해진 순서(계획서 → 사업자등록)로 끌지 않는다
+    //    (예전 ① '다시 들어오면 한 번'을 바꿈 — lib/talk/resume.ts talkResume 이 늘 null. 단위 쪽 scripts/talk-screen.test.ts)
     await open("/plan/talk");
-    await until("한 줄", async () => (await count()) > 0, 10000).catch(() => {}); await sleep(500);
-    if ((await count()) !== 1) fail(`다시 들어왔을 때 한 줄이 ${await count()}개예요(1개여야 해요)`);
+    await sleep(4000);
+    if (await count()) fail(`다시 들어왔을 때 사업 단계로 끄는 한 줄이 ${await count()}개 떠요(#755 뒤로는 없어야 해요)`);
 
     // ② 말을 두 번 보내고 답이 온 뒤 0개
     await say("동네 책방 이름 지을 때 주의할 점 알려 줘"); await quiet();

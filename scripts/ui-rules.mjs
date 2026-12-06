@@ -11,7 +11,7 @@
  *      받는 곳 · 나라 · 항목이 보인다. [동의하지 않음]을 눌러도 화면이 깨지지 않는다(입력창이 남는다). 철회하면 다시 묻는다(scripts/ai-transfer-consent.test.ts 의 화면 쪽).
  *   ⑦ 첫 화면(2026-12-04 참고 사이트 구조) — 바닥글 법정 표기가 펼쳐져 다 보이고, 본문 링크는 열리는 화면 · 있는 구간으로만 가며, 틀 없이 연 1440px 넓은 화면도 넘침이 없다.
  *      배경 값 그대로 · 링크 경로 파일은 scripts/home-landing-rules.test.ts(신뢰성 시험)가 본다.
- *   ⑧ 대화 입구(2026-12-04 사장님: "대화 기능도 API는 다 추가해 놓고 왜 없냐") — 운영자는 /plan 을 처음 열면 대화로 가고 휴대폰 프로필 시트 첫 줄이 '대화', 손님은 /plan · 시트가 그대로(scripts/talk-entry.test.ts 의 화면 쪽).
+ *   ⑧ 대화 입구(2026-12-04 사장님: "대화 기능도 API는 다 추가해 놓고 왜 없냐") — 대화를 쓸 수 있는 계정은 /plan 을 열 때마다 대화로 가고(고리 없음) 옛 화면(내 사업)의 휴대폰 프로필 시트 첫 줄이 '대화'(scripts/talk-entry.test.ts 의 화면 쪽).
  *   ⑨ 자율 채팅(/plan/talk) · 둘러보기 · 내 설정의 틀과 대화 부품은 참고 앱 실측값 그대로(표는 lib/talk/measured.json):
  *      아래 탭 줄 54 · 아이콘만 · 5칸 ⑫(고른 칸 #000 / 나머지 #B2B2B2) · 머리줄 44 원 · 로고 원 54 · 새 대화 단추 없음 · AI 말풍선 #F4F4F4 r20 최대 = 화면 − 54 ·
  *      손님 말풍선 그림자 없음 · 입력창 48 알약 #EAEAEA · 보내기 원 35 은 글이 있을 때만 보낸다 · 대화 안 진행 카드 · '끝났어요' 줄 · [화면 보기] 없음 ·
@@ -1209,7 +1209,8 @@ try {
     /*
      * 대화 입구(scripts/talk-entry.test.ts 의 화면 쪽) — 운영자(syn-1)도 운영자가 아닌 계정(syn-ui-*)도 같다(손님도 대화가 열린다 — 2026-12-06 사장님 "운영자 손님을 왜 나누냐고 그냥 오픈하라고" ·
      * 규칙 시험 scripts/open-to-all.test.ts. 예전 규칙 '손님은 /plan 그대로 · 시트에 대화 없음'을 바꿈):
-     * 이 탭에서 /plan 을 처음 열면 /plan/talk · 두 번째 /plan 은 기존 첫 화면 그대로 · 프로필 시트 첫 줄이 '대화'이고 누르면 /plan/talk. 375px 넘침 없음.
+     * /plan 은 열 때마다 /plan/talk(#751 — 옛 사업 첫 화면은 대화가 켜져 있는 동안 나오지 않는다. 예전 규칙 '두 번째 /plan 은 옛 첫 화면 그대로'를 바꿈) ·
+     * 고리 없음(대화 화면이 /plan 으로 되돌려 보내지 않고 그대로 머문다) · 옛 화면(/plan?view=all 내 사업)의 프로필 시트 첫 줄이 '대화'이고 누르면 /plan/talk. 375px 넘침 없음.
      */
     {
       const here = () => pathOf(viewOf(page.top));
@@ -1218,10 +1219,7 @@ try {
       // 주소 뒤 꼬리(?planId= — 대화 화면이 지금 사업을 붙인다)는 보지 않는다
       const herePath = () => here().split("?")[0];
       const waitPath = async (path, ms) => { for (let i = 0; i < ms / 250 && herePath() !== path; i++) await sleep(250); return herePath() === path; };
-      // '처음 열면' 표시는 탭마다(sessionStorage) — 계정을 바꿀 때마다 지워 두 계정이 같은 처음을 본다
-      const fresh = () => page.evaluate(`(() => { try { sessionStorage.removeItem("oneulstart:talk-home-sent"); } catch {} })()`).catch(() => {});
       for (const [uid, who, name] of [[`syn-ui-${width}`, "손님", "손님"], ["syn-1", "운영자", "운영자"]]) {
-        await fresh();
         await page.goto(`${BASE}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent("/plan")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
         // 동의 기록이 없는 계정(처음 온 손님)은 대화 앞에서 AI 동의 단계를 한 번 거친다(그 화면은 scripts/ui-rules.d/ai-consent-step.mjs 가 본다) — 동의하고 대화에 닿는지까지 본다
         for (let i = 0; i < 48 && herePath() !== "/plan/talk" && herePath() !== "/account/ai-consent"; i++) await sleep(250);
@@ -1232,9 +1230,15 @@ try {
         if (!(await waitPath("/plan/talk", 15000))) { violations.push(`${width}px · 대화 입구(${who}) · /plan 을 처음 열었는데 대화로 가지 않았어요(${here()})`); continue; }
         await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
         await check(page, `대화 입구(${name} · 첫 화면 → 대화)`, width);
+        // 두 번째 /plan 도 대화로 — 옛 사업 첫 화면이 다시 나오면 안 된다(#751 사장님: "배포했다며 하단바도 그대로인데?")
         await page.goto(`${BASE}/plan`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-        await sleep(3000);
-        if (here() !== "/plan") violations.push(`${width}px · 대화 입구(${who}) · 두 번째 /plan 도 대화로 보냈어요(${here()}) — 대화 화면의 왼쪽 단추 · '새 대화'가 되돌아와요`);
+        if (!(await waitPath("/plan/talk", 15000))) violations.push(`${width}px · 대화 입구(${who}) · 두 번째 /plan 에서 대화로 가지 않았어요(${here()}) — 옛 사업 첫 화면이 다시 나와요`);
+        // 고리 없음 — 대화 화면이 /plan 으로 돌려보내 /plan ↔ /plan/talk 를 오가지 않는다(대화를 쓸 수 있는 계정은 대화에 머문다)
+        else { await sleep(3000); if (herePath() !== "/plan/talk") violations.push(`${width}px · 대화 입구(${who}) · 대화 화면이 다른 곳으로 되돌려 보냈어요(${here()}) — /plan ↔ 대화 고리`); }
+        // 프로필 시트는 옛 화면(내 사업 /plan?view=all — /plan 에서 보내지 않는 주소)의 머리줄에 남아 있다
+        await page.goto(`${BASE}/plan?view=all`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await sleep(1500);
+        if (herePath() !== "/plan") violations.push(`${width}px · 대화 입구(${who}) · 검사 못 함: 내 사업(/plan?view=all)이 열리지 않았어요(${here()})`);
         else if (!(await openSheet())) violations.push(`${width}px · 대화 입구(${who}) · 검사 못 함: 머리줄에 프로필 단추가 없어요`);
         else {
           await sleep(600);
@@ -1637,7 +1641,8 @@ try {
         const settled = () => page.waitForFunction(`!document.querySelector("[data-my-autonomy]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-autonomy] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
         const slide = async id => { await page.evaluate(`(() => { const input = document.querySelector("[data-my-autonomy-range]"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "${LEVELS.indexOf(id)}"); input.dispatchEvent(new Event("input", { bubbles: true })); })()`); await settled(); };
         // 손잡이 가운데 = 그 칸(칸 끝에서 27.5 안쪽부터 같은 간격) · 고른 칸 이름만 굵게 검정 · 요약 카드가 그 단계
-        const thumbAt = () => page.evaluate(`(() => { const t = document.querySelector("[data-my-autonomy-track]").getBoundingClientRect(), h = document.querySelector("[data-my-autonomy-thumb]").getBoundingClientRect(), i = Number(document.querySelector("[data-my-autonomy-range]").value); const want = t.left + 27.5 + i * (t.width - 55) / 2; return { off: Math.round(((h.left + h.right) / 2 - want) * 10) / 10, on: document.querySelector("[data-autonomy-option][data-on]")?.getAttribute("data-autonomy-option"), summary: document.querySelector("[data-my-autonomy-summary] b")?.textContent }; })()`);
+        // 손잡이는 미끄러져 가는 움직임(left .32s · 살짝 지나쳤다 돌아옴 — #752)이 있어, 움직임이 끝난 뒤 멈춘 자리를 잰다(움직이는 중에 재면 -2px 쯤 지나친 자리가 잡혔다)
+        const thumbAt = () => page.evaluate(`(async () => { await Promise.all(document.querySelector("[data-my-autonomy-thumb]").getAnimations().map(a => a.finished.catch(() => {}))); const t = document.querySelector("[data-my-autonomy-track]").getBoundingClientRect(), h = document.querySelector("[data-my-autonomy-thumb]").getBoundingClientRect(), i = Number(document.querySelector("[data-my-autonomy-range]").value); const want = t.left + 27.5 + i * (t.width - 55) / 2; return { off: Math.round(((h.left + h.right) / 2 - want) * 10) / 10, on: document.querySelector("[data-autonomy-option][data-on]")?.getAttribute("data-autonomy-option"), summary: document.querySelector("[data-my-autonomy-summary] b")?.textContent }; })()`);
         for (const id of ["max_auto", "ask_all", "ask_irreversible"]) {
           await slide(id);
           if (await level() !== id) violations.push(`${at}px · 내 설정 › 단계 · '${id}' 칸으로 옮겨도 바뀌지 않았어요(${await level()})`);
