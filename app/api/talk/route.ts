@@ -29,6 +29,7 @@ import { runningWorkState } from "../../../lib/talk/stop";
 import { CHANGE_WORK_STATE, supersededReport } from "../../../lib/talk/change-work";
 import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
 import { groundedSaid, RESULT_CARD_TOOLS, resultSaid } from "../../../lib/talk/result-cards";
+import { resultLinkCard, type TalkLinkCard } from "../../../lib/talk/result-link";
 import { reportFollowUp, talkDeviceBrowser } from "../../../lib/talk/continue";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
@@ -119,6 +120,8 @@ export async function POST(request: Request) {
   let followUp: Awaited<ReturnType<typeof reportFollowUp>> = null;
   // 거둔 일의 뒤늦은 결과(조건을 바꿔 다시 시작 — lib/talk/change-work.ts) — 같은 손님의 다른 일이 지금 돌고 있으면 앞 일의 결과는 말하지 않는다(AI 없이 빈 차례). 묻지 못했으면 보통 결과 차례
   let superseded = false;
+  // 결과 링크 카드 — 끝난 일의 결과 차례에만, 그 사이트 첫 화면 주소 하나(작업 설명서 사이트가 먼저 · 없으면 화면이 보낸 시작 사이트를 다시 거름). AI 에게는 주지 않는다(lib/talk/result-link.ts)
+  let resultLink: TalkLinkCard | null = null;
   if (turn.report) {
     superseded = talkRemoteAvailable(identity) && supersededReport(turn.report.runId, await activeRuns(identity, agentDeps).then((result) => ("runs" in result.body ? result.body.runs : null)).catch(() => null));
     const read = talkRemoteAvailable(identity) && !superseded ? await readAgentRun(identity, turn.report.runId, agentDeps).catch(() => null) : null;
@@ -127,6 +130,7 @@ export async function POST(request: Request) {
       startDevice: async (spec) => { const result = await startAgentRun(identity, spec, startDeps); return "runId" in result.body ? { ok: true as const, runId: result.body.runId } : { ok: false as const }; },
     }) : null;
     report = followUp?.report ?? null;
+    if (report?.work && !followUp?.avoid && read && "run" in read.body) resultLink = resultLinkCard({ recipeId: read.body.run.recipeId, site: turn.report.site, runId: turn.report.runId });
     if (!report && !superseded) return NextResponse.json({ error: { code: "TALK_REPORT_NOT_READY", message: "아직 결과를 읽지 못했어요." } }, { status: 409, headers: NO_STORE });
   }
   // 다른 길로 알아보는 결과 차례 — 도구를 쥐고 여러 걸음(보통 차례처럼). 그 밖의 결과 차례는 도구 없이 한 걸음
@@ -241,6 +245,8 @@ export async function POST(request: Request) {
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)
         if (report?.card) emit({ type: "card", card: report.card });
+        // 결과 링크 카드 — 화면은 표 카드 뒤 · 맺음 글 앞에, 표가 없으면 말 뒤에 놓는다(lib/talk/result-cards.ts turnCards)
+        if (resultLink) emit({ type: "card", card: resultLink });
         // 휴대폰 안 브라우저로 이어서 시작한 일의 작업 카드 — AI 말보다 먼저(lib/talk/continue.ts)
         if (followUp?.card) emit({ type: "card", card: followUp.card });
         // 이번 말에 붙인 사진 · 파일 — 그 차례 AI 에게만(어디에도 남기지 않는다)

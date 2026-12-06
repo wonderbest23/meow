@@ -10,8 +10,11 @@ import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
  * 맡긴 일의 최종 답 짜임(표 카드 → 맺음 글)을 375px 에서 눌러 보기 — 이 Mac · 실제 AI 0원 · 실제 사이트 0번. PR 검사에는 넣지 않는다(크롬 필요).
  * 작업 서버 자리에는 이 파일의 작은 가짜 서버(시작 → 몇 초 뒤 끝 · 요약 글 + 방문한 쪽 둘)를 띄우고, 대화 AI 는 미리보기 가짜 AI(scripts/synthetic-e2e/fake-anthropic.mjs).
  * 결과 차례는 진짜 /api/talk 길(lib/talk/report.ts → lib/talk/result-cards.ts)을 그대로 지난다 — 가짜 AI 가 고른 표 줄을 코드가 결과 글과 견준다.
- *   A 값이 있는 항목 넷 → 표 카드 + 맺음 글(가짜 작업 서버가 방문한 쪽을 보내도 링크 카드 없음 — 링크 카드는 다음 PR)
- *   B 방문한 쪽 없음 · 항목 하나 → 카드 없이 말만
+ *   A 값이 있는 항목 넷 → 표 카드 → 링크 카드(그 일이 열린 사이트 첫 화면 하나 — 방문한 쪽 주소는 어디에도 없다) → 맺음 글
+ *   B 방문한 쪽 없음 · 항목 하나 → 표 없이 답 글 → 링크 카드
+ *   C 표 카드 [모두 보기] → 앱 안 새 화면(확인 화면 /dev/talk-cards)
+ *   D 걸고 끝난 전화 카드(이 기기 기록) + 미리보기 전화 쿠키 → ☰ 서랍 '통화' 줄 → 통화 방
+ *   E 'PDF 문서 만들어 줘' → 할 일 카드 + 파일 카드 → 보기 시트 → 보관함 ⋯ 대화에서 보기
  *   SHOTS=<저장소 밖 폴더> node --import tsx scripts/talk-preview/result-cards-shots.ts     포트: PORT_BASE(기본 60531)부터 두 개
  */
 const BASE = Number(process.env.PORT_BASE || 60531);
@@ -84,22 +87,24 @@ async function main() {
       const turns = [...document.querySelectorAll<HTMLElement>("[data-talk-message=assistant]")];
       const last = turns.at(-1);
       if (!last) return null;
-      return [...last.children].map((el) => el.matches("[data-talk-card=compare]") ? "표" : el.matches("[data-talk-link-preview]") ? "링크" : el.matches("[data-talk-bubble]") ? "말" : el.tagName.toLowerCase());
+      return [...last.children].map((el) => el.matches("[data-talk-card=compare]") ? "표" : el.matches("[data-talk-card=link]") ? "링크" : el.matches("[data-talk-bubble]") ? "말" : el.tagName.toLowerCase());
     });
     const scrollEnd = (page: Page) => page.evaluate(() => { const node = document.querySelector("[data-talk-thread]"); if (node) node.scrollTop = node.scrollHeight; });
 
-    console.log("A 값이 있는 항목 넷 → 표 카드 + 맺음 글(링크 카드 없음)");
+    console.log("A 값이 있는 항목 넷 → 표 카드 → 링크 카드 → 맺음 글");
     const a = await open();
     await say(a, `${SHOP} 에서 무선 청소기 최저가 알려 줘`);
-    const order = await until("결과 차례의 카드", async () => { const got = await layout(a); return got && got.includes("표") && got.includes("말") ? got : null; }, 90_000).catch(() => null);
+    const order = await until("결과 차례의 카드", async () => { const got = await layout(a); return got && got.includes("표") && got.includes("말") && got.includes("링크") ? got : null; }, 90_000).catch(() => null);
     await sleep(1200); await scrollEnd(a); await sleep(400);
     console.log("  짜임:", JSON.stringify(order));
-    check(order && !order.includes("링크") && order.indexOf("표") < order.indexOf("말"), "표 카드 → 맺음 글 순서(링크 카드 없음)");
+    check(order && order.indexOf("표") < order.indexOf("링크") && order.indexOf("링크") < order.indexOf("말"), "표 카드 → 링크 카드 → 맺음 글 순서");
     const table = await a.$$eval("[data-talk-compare-row]", (rows) => rows.map((row) => (row.textContent ?? "").trim()));
     console.log("  표 줄:", JSON.stringify(table));
     check(table.length === 4, `표에 결과 글의 항목 넷(${table.length})`);
-    const links = await a.$$eval("[data-talk-message=assistant] [data-talk-link-preview]", (els) => els.length);
-    check(links === 0, `가짜 작업 서버가 방문한 쪽을 보내도 링크 카드는 없다(${links})`);
+    const links = await a.$$eval("[data-talk-message=assistant]:last-of-type [data-talk-card=link] a", (els) => els.map((el) => ({ href: el.getAttribute("href"), target: el.getAttribute("target"), rel: el.getAttribute("rel") })));
+    check(links.length === 1 && links[0].href === SHOP && links[0].target === "_blank" && /noopener/.test(links[0].rel ?? ""), `링크 카드 하나 · 사이트 첫 화면 · 앱 밖으로(${JSON.stringify(links)})`);
+    const html = await a.evaluate(() => document.querySelector("[data-talk-thread]")?.innerHTML ?? "");
+    check(!/search\?q=|insecure\.example/.test(html), "방문한 쪽 주소(검색 쪽 · 평문 주소)는 대화 어디에도 없다");
     const overflow = await a.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     check(!overflow, "375px 에서 가로로 넘치지 않는다");
     await shot(a, "A-표-맺음");
@@ -107,15 +112,71 @@ async function main() {
     const box = await a.$("[data-talk-message=assistant]:last-of-type");
     if (box && SHOTS) { await box.screenshot({ path: `${SHOTS}/A-결과차례-확대.png` }); console.log(`  캡처: ${SHOTS}/A-결과차례-확대.png`); }
 
-    console.log("B 방문한 쪽 없음 · 항목 하나 → 카드 없이 말만");
+    console.log("B 방문한 쪽 없음 · 항목 하나 → 표 없이 답 글 → 링크 카드");
     const b = await open();
     await say(b, `${SHOP} 에서 무선 청소기 하나만 가격 알려 줘`);
     const plain = await until("결과 말", async () => { const texts = await b.$$eval("[data-talk-message=assistant]", (els) => els.map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim())); return texts.find((text) => /2,510원/.test(text)) ?? null; }, 90_000).catch(() => "");
     await sleep(1000); await scrollEnd(b);
-    const cardsB = await b.$$eval("[data-talk-card=compare], [data-talk-message=assistant] [data-talk-link-preview]", (els) => els.length);
+    const cardsB = await b.$$eval("[data-talk-card=compare]", (els) => els.length);
     check(plain, `결과가 말로 왔다 — ${String(plain).slice(0, 50)}`);
     check(cardsB === 0, `항목이 하나면 표 카드가 없다(${cardsB})`);
-    await shot(b, "B-카드없음-말만");
+    const orderB = await until("B 링크 카드", async () => { const got = await layout(b); return got && got.includes("링크") ? got : null; }, 30_000).catch(() => null);
+    check(orderB && orderB.lastIndexOf("말") < orderB.indexOf("링크"), `답 글 → 링크 카드(${JSON.stringify(orderB)})`);
+    await shot(b, "B-답글-링크카드");
+
+    console.log("C 표 카드 [모두 보기] → 앱 안 새 화면");
+    const c = await open();
+    await c.goto(`${APP}/dev/talk-cards`, { waitUntil: "networkidle2", timeout: 300_000 });
+    await until("비교 카드", () => c.$("[data-compare-fixture] [data-talk-compare-all-open]"));
+    await c.evaluate(() => document.querySelector("[data-compare-fixture] [data-talk-compare]")?.scrollIntoView({ block: "center" }));
+    await sleep(400); await shot(c, "C-표카드-모두보기-알약");
+    await c.evaluate(() => (document.querySelector("[data-compare-fixture] [data-talk-compare-all-open]") as HTMLElement | null)?.click());
+    const all = await until("모두 보기 화면", () => c.$("[data-talk-compare-all]"), 10_000).catch(() => null);
+    check(all, "[모두 보기] → 새 화면");
+    await sleep(500); await shot(c, "C-모두보기-화면");
+    await c.keyboard.press("Escape");
+    check(await c.waitForFunction(() => !document.querySelector("[data-talk-compare-all]"), { timeout: 5000 }).then(() => true).catch(() => false), "뒤로(Esc) → 닫힘");
+
+    console.log("D 걸고 끝난 전화 → ☰ 서랍 '통화' 줄 → 통화 방");
+    const d = await open();
+    await d.setCookie({ name: "syn_calls", value: "1", url: APP });
+    await d.evaluate(() => {
+      const at = Date.now() - 600_000, ticket = `${"a".repeat(24)}.${"b".repeat(43)}`, key = "oneulstart.talk.new";
+      const card = { kind: "call", id: "callshot1", title: "명함 견적 문의", line: "한빛인쇄에 전화해서 물어볼게요.", counterpart: "한빛인쇄", number: "02-1234-5678", questions: ["명함 100장 값"], disclosure: "오늘창업 AI 가 대신 거는 전화예요.", ticket, chosen: "approve", live: ticket,
+        ended: { outcome: "answered", at: at + 90_000, from: at + 5_000, lines: [{ side: "them", text: "네, 한빛인쇄입니다." }, { side: "me", text: "안녕하세요, 가게 대신 전화드렸어요. 명함 100장 값이 궁금해요." }, { side: "them", text: "100장이면 만 이천 원이에요." }] } };
+      localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key) ?? "[]"), { id: "callshot1-m", role: "assistant", text: "", at, cards: [card] }]));
+    });
+    await d.goto(`${APP}/plan/explore`, { waitUntil: "networkidle2", timeout: 300_000 });
+    await until("☰", () => d.$("[data-talk-menu-button]"));
+    await d.evaluate(() => (document.querySelector("[data-talk-menu-button]") as HTMLElement | null)?.click());
+    const row = await until("서랍 통화 줄", () => d.$("[data-drawer-call='callshot1']"), 15_000).catch(() => null);
+    check(row, "서랍에 '통화' 줄");
+    await sleep(600); await shot(d, "D-서랍-통화줄");
+    await d.evaluate(() => (document.querySelector("[data-drawer-call='callshot1']") as HTMLElement | null)?.click());
+    const room = await until("통화 방", () => d.$("[data-call-room='callshot1']"), 60_000).catch(() => null);
+    check(room, "줄 → 통화 방");
+    await sleep(500); await shot(d, "D-통화방");
+
+    console.log("E 'PDF 문서 만들어 줘' → 할 일 카드 + 파일 카드 → 보기 시트 → 보관함 대화에서 보기");
+    const e = await open();
+    await say(e, "가게 행사 안내 PDF 문서 만들어 줘");
+    const meta = await until("파일 카드 정보 줄", async () => { const text = await e.evaluate(() => [...document.querySelectorAll('[data-artifact-card="document"]')].at(-1)?.querySelector("[data-artifact-file-meta]")?.textContent ?? ""); return /KB|MB/.test(text) ? text : null; }, 90_000).catch(() => null);
+    check(meta && /^\d+페이지 · \d+(KB|\.\dMB) · pdf$/.test(meta), `정보 줄 '${meta}'`);
+    await e.evaluate(() => [...document.querySelectorAll("[data-artifact-doc]")].at(-1)?.scrollIntoView({ block: "center" }));
+    await sleep(500); await shot(e, "E-할일카드-파일카드");
+    await e.evaluate(() => ([...document.querySelectorAll('[data-artifact-card="document"]')].at(-1) as HTMLElement | undefined)?.click());
+    const sheet = await until("보기 시트 글", () => e.$("[data-doc-viewer-body] h2"), 30_000).catch(() => null);
+    check(sheet, "파일 카드 → 보기 시트(글)");
+    await sleep(700); await shot(e, "E-보기시트");
+    await e.keyboard.press("Escape"); await sleep(400);
+    await e.goto(`${APP}/plan/files`, { waitUntil: "networkidle2", timeout: 300_000 });
+    const docRow = await until("보관함 문서 줄", () => e.$('[data-files-item="document"]'), 30_000);
+    await docRow.click({ button: "right" }); await sleep(400);
+    await shot(e, "E-보관함-문서메뉴");
+    await e.evaluate(() => (document.querySelector('[data-files-menu-item="chat"]') as HTMLElement | null)?.click());
+    const found = await until("대화에서 보기", () => e.evaluate(() => !!document.querySelector('[data-talk-found] [data-artifact-card="document"]')).then((ok) => ok || null), 60_000).catch(() => null);
+    check(found, "보관함 ⋯ 대화에서 보기 → 그 문서 카드가 든 말");
+    await sleep(700); await shot(e, "E-대화에서보기-도착");
   } finally {
     await browser.close().catch(() => undefined);
     app.kill("SIGTERM");

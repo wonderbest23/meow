@@ -7,7 +7,7 @@ import { STATUS_WORDS } from "../../../lib/agent/status-words";
 import { outcomeOf } from "../../../lib/phone/outcome";
 import { summaryText } from "../../../lib/phone/summary";
 import type { PhoneCallView } from "../../../lib/phone/types";
-import { callApprovalView, type CallPatch } from "../../../lib/talk/call-card";
+import { callApprovalView, callEndedLines, type CallPatch } from "../../../lib/talk/call-card";
 import type { TalkCallCard as Card } from "../../../lib/talk/protocol";
 import styles from "./talk.module.css";
 
@@ -41,7 +41,9 @@ export function TalkCallCard({ card, onCall, onApproved, onLine }: { card: Card;
         if (now.live) { onLine({ text: STATUS_WORDS.command, open() { /* 통화 중 카드는 실측 대기 */ } }); timer = window.setTimeout(tick, POLL_MS); return; }
         const outcome = outcomeOf(now.outcome);
         onLine(null);
-        onCall(card.id, { ended: { outcome, at: now.endedAt ?? Date.now() } }, summaryText({ counterpart: card.counterpart, outcome, summary: now.summary ?? null }));
+        // 받아쓰기는 끝날 때 카드에 남긴다 — ☰ 서랍 '통화' 줄의 통화 방(통화표는 끝나고 30분이면 읽을 수 없다)
+        const from = now.answeredAt ?? now.startedAt, lines = callEndedLines(now.lines);
+        onCall(card.id, { ended: { outcome, at: now.endedAt ?? Date.now(), ...(from ? { from } : {}), ...(lines.length ? { lines } : {}) } }, summaryText({ counterpart: card.counterpart, outcome, summary: now.summary ?? null }));
         return;
       }
       // 표가 끝났거나(기한) 계속 읽지 못하면 끝난 것으로 — 결과는 모름(연결 실패 문구)

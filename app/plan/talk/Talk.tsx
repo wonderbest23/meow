@@ -35,6 +35,7 @@ import { TalkPill } from "../../../components/talk-pill";
 import { STATUS_WORDS } from "../../../lib/agent/status-words";
 import { rememberApprovalThumb, TalkCardView, type WorkPatch } from "./TalkCards";
 import { turnCards } from "../../../lib/talk/result-cards";
+import { workSite } from "../../../lib/talk/result-link";
 import { restStates } from "../../../lib/talk/cards-rest";
 import { usePayOpened } from "./pay-opened";
 import { AutonomyChoice } from "./TalkFirst";
@@ -545,7 +546,9 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     if (holder) pushServerTalk(plan.current, { messages: [holder] });
     const runId = change.runId ?? (before?.kind === "work" ? before.runId : undefined);
     if (!change.outcome || before?.kind !== "work" || before.outcome || !runId || all.current.some((message) => message.report?.runId === runId)) return;
-    const notice: TalkMessage = { id: uid(), role: "user", text: TALK_REPORT_SAID, at: Math.max(Date.now(), change.at ?? 0) + 1, report: { runId } };
+    // site: 결과 링크 카드의 사이트(일 카드의 시작 주소 · 설명서 사이트 → 첫 화면 주소만 — lib/talk/result-link.ts)
+    const site = workSite(before);
+    const notice: TalkMessage = { id: uid(), role: "user", text: TALK_REPORT_SAID, at: Math.max(Date.now(), change.at ?? 0) + 1, report: { runId, ...(site ? { site } : {}) } };
     update((current) => [...current, notice]);
     queue.current.push(notice.id); setWaiting([...queue.current]); stick.current = true;
     void pump();

@@ -78,6 +78,10 @@
  * 다른 화면 결과 알림(실측 2026-12-06 065 — registry talk-notice/*): 머리줄 원 위끝과 같은 높이 · 좌우 10 · 높이 74 · r24 · 테두리 1 #E0E0E0 · 흰 바탕(☰ · 가운데 · 오른쪽 원을 덮는다) ·
  *   얼굴 원 44(왼 13 · 위 13 · 테두리 #E5E5E5) · 이름 15 굵게(왼 69 · 위 12.6) · 4 아래 결과 첫 줄 15 · 아래 손잡이 32×3 #E5E5E5(아래 6.5).
  *   실측 없는 값: 그림자(머리줄 원 그림자 대입) · 글 줄 높이 18 · 글 오른쪽 여백 16(머리줄 좌우 16 대입) · 얼굴 원 안 로고 24(미니앱 캐릭터 44 안 24 대입) · 나타날 때 .2초(서랍 대입)
+ *
+ * ☰ 서랍 '통화' 묶음 · 통화 방 머리줄(2026-12-06 실측 — 측정 폴더 act2/20-outside 서랍 · screens 135, 1dp = 2.625px · 값의 정본 registry call-room/*):
+ *   가는 줄 1 #EDEDED(묶음 이름 위) · 묶음 이름 = 위 .drawerLabel · 줄: 📞 선 그림 16 + 제목 17 #000(서랍 줄 글과 같은 글자 높이) / 회색 한 줄 13 #B2B2B2(글자 높이로 추정)
+ *   제목 윗선 → 회색 줄 윗선 22.5(59px) · 방 머리줄: 가운데 제목 16 굵게 / 한 줄 13 — 둘 다 #000, 두 줄 가운데가 ☰ 원 가운데 높이(글자 높이로 추정)
  */
 .awayWrap { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 10px; right: 10px; z-index: 20; }
 .away { position: relative; display: block; height: 74px; border: 1px solid #e0e0e0; border-radius: 24px; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #000000; text-decoration: none; touch-action: none; animation: talk-away .2s ease-out; }
@@ -89,13 +93,20 @@
 .awayText > span { font-weight: 400; }
 .awayHandle { position: absolute; left: 50%; bottom: 6.5px; width: 32px; height: 3px; border-radius: 2px; background: #e5e5e5; transform: translateX(-50%); }
 @keyframes talk-away { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.drawerRule { height: 1px; margin: 20px 22px 0; border: 0; background: #ededed; }
+.drawerCall { display: grid; gap: 1px; min-width: 0; padding: 8px 14px; border-radius: 18px; color: #000000; text-decoration: none; }
+.drawerCallTitle { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; font-size: 17px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.drawerCallTitle svg { flex: none; width: 16px; height: 16px; }
+.drawerCallSub { overflow: hidden; color: #b2b2b2; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.roomTitle { max-width: 100%; overflow: hidden; color: #000000; font-size: 16px; font-weight: 600; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.roomSub { max-width: 100%; overflow: hidden; color: #000000; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes talk-drawer { from { transform: translateX(-100%); } to { transform: none; } }
 @keyframes talk-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* 어두운 화면 테마 — 참고 앱 실측은 밝은 화면만이라, 어두운 테마에서는 같은 자리에 지금 토큰을 쓴다 */
 :global(html[data-app-theme="dark"]) .page { --talk-bg: var(--app-base); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .page :is(.round, .logo, .tabs, .drawer) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
-:global(html[data-app-theme="dark"]) .page :is(.drawerTitle, .drawerRow, .tab[aria-current="page"]) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page :is(.drawerTitle, .drawerRow, .drawerCall, .roomTitle, .roomSub, .tab[aria-current="page"]) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .page .drawerRow[aria-current="page"] { background: var(--app-raised); }
 :global(html[data-app-theme="dark"]) .page :is(.away, .awayFace) { border-color: var(--app-line); background: var(--app-surface); }
 :global(html[data-app-theme="dark"]) .page :is(.awayText > *, .drawerSearch) { color: var(--app-text); }
