@@ -41,12 +41,17 @@ function TabIcon({ id, on }: { id: TalkTabId; on: boolean }) {
   return <svg {...common}><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.7-3.6 3.8-5.8 7.5-5.8s6.8 2.2 7.5 5.8z" /></svg>;
 }
 
-/** prefetch={false} — 소개 화면 휴대폰 속 그림 화면(components/intro-site/phone-screen.tsx)이 같은 탭 줄을 그릴 때 첫 화면이 대화 화면들을 미리 받지 않게 */
+/**
+ * 탭 줄 링크는 화면 전체를 미리 받는다(prefetch 기본 true) — 탭 화면은 요청마다 서버가 그리는 화면이라, 들어가는 동안 모양까지만 받으면 누를 때마다 서버에 다시 물어
+ * 본문이 1초쯤 하얗게 비었다(2026-12-06 운영). 미리 받은 화면은 최대 5분 묵을 수 있어, 서버 값을 그리는 탭(내 설정)은 보인 뒤 새로 받는다(components/fresh-after-show.tsx).
+ * prefetch={false} — 소개 화면 휴대폰 속 그림 화면(components/intro-site/phone-screen.tsx)이 같은 탭 줄을 그릴 때 첫 화면이 대화 화면들을 미리 받지 않게.
+ * 규칙 시험: scripts/tab-switch-skeleton.test.ts · scripts/ui-rules.d/tab-switch-skeleton.mjs
+ */
 export function TalkTabBar({ current, prefetch }: { current: TalkTabId | null; prefetch?: false }) {
   // 대화 탭 숫자 — 다른 화면에 있을 때 온 결과 수(TalkAwayNotice · lib/talk/away-notice.ts). 대화 화면에 들어올 때까지 남는다
   const { unseen } = useAwayState();
   return <nav className={styles.tabs} aria-label="아래 메뉴" data-talk-tabs="">
-    {TALK_TABS.map((tab) => { const on = tab.id === current, count = tab.id === "talk" && !on ? unseen : 0; return <Link key={tab.id} href={tab.href} prefetch={prefetch} className={styles.tab} aria-label={tab.label} {...(count ? { "aria-description": `새 결과 ${count}개` } : {})} aria-current={on ? "page" : undefined}>
+    {TALK_TABS.map((tab) => { const on = tab.id === current, count = tab.id === "talk" && !on ? unseen : 0; return <Link key={tab.id} href={tab.href} prefetch={prefetch ?? true} className={styles.tab} aria-label={tab.label} {...(count ? { "aria-description": `새 결과 ${count}개` } : {})} aria-current={on ? "page" : undefined}>
       <TabIcon id={tab.id} on={on} />
       {/* 숫자는 그림(CSS 가 data 값을 그린다) — 칸 이름은 그대로 아이콘 + aria-label, 숫자는 aria-description 으로 읽힌다 */}
       {count > 0 && <span className={styles.badge} aria-hidden="true" data-talk-badge={count > 9 ? "9+" : String(count)} />}

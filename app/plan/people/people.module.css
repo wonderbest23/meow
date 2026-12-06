@@ -8,8 +8,6 @@
  * 대입: 묶음 고르기 단추 = 둘러보기 칩 실측(2-4: 32 알약 · 15 · 500 · 고르면 검정) · 시트 안 입력칸 = 12-10-a 입력칸 실측.
  */
 .screen { display: grid; gap: 12px; min-width: 0; }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
-.title { margin: 0; color: #000000; font-size: 22px; font-weight: 700; line-height: 28px; }
 .search { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 16px; border-radius: 23px; background: #ededed; color: #7a7a7a; }
 .search:focus-within { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
 .search svg { flex: none; width: 20px; height: 20px; }

@@ -11,6 +11,7 @@ import { cleanRestCard, isRestCard, restHistoryLine } from "./cards-rest";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkResultKind, TalkRow, TalkTaskOutcome } from "./protocol";
 import { cleanAttachName, filesLine, type TalkFileMeta } from "./attach";
 import { cleanReactions } from "./reactions";
+import { cleanTalkFrom } from "./from";
 import { WORK_RUNNING_MARK } from "./work-active";
 import { backupBeforeHiding, deviceHiddenBefore, visibleAt } from "../visibility/hidden-before";
 
@@ -124,7 +125,9 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const files = message.role === "user" ? cleanFiles(message.files) : [], reactions = cleanReactions(message.reactions);
     // 생각하는 중 덩어리 — AI 답에만(lib/talk/thinking.ts)
     const thinking = message.role === "assistant" ? cleanThinking(message.thinking) : null;
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}) }];
+    // 손님 말의 출처(둘러보기 [시작] — lib/talk/from.ts) — 손님 말에만
+    const from = message.role === "user" ? cleanTalkFrom(message.from) : null;
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}), ...(from ? { from } : {}) }];
   }).slice(-TALK_KEEP);
 }
 

@@ -237,6 +237,7 @@ suites.push("press-promise"); // '누가 누르나' 약속은 되돌리기 어�
 suites.push("talk-card-readable"); // 카드에서 손님이 읽어야 할 것은 온전히(운영 실제 AI 시험 2026-12-06) — 결과 표 줄은 (이름, 값) 둘 다 · 값은 문장 조각이 아님 · 긴 값이 이름 칸을 밀지 못함 / 넘겨받는 카드의 할 일 문장 전체가 카드 다음 말풍선 / 넘겨받기 ··· 판이 위 원과 겹치지 않음
 suites.push("talk-search", "talk-away-notice"); // 대화 찾기(자기 계정 것만 · 숨긴 것 제외 · 누르면 그 말로 · 최신으로 단추 · 빈/불러오는 중) · 다른 화면 결과 알림(대화 화면에서는 안 뜸 · 약 4초 · 누르면 그 대화 · 겹치면 차례로) — 2026-12-06 참고 앱 실측
 suites.push("rules-inventory");
+suites.push("tab-switch-skeleton", "alert-kinds", "tab-bar-place"); // 탭을 바꿔도 뼈대(제목 · 탭 줄)는 바로 보인다 · 알림 종류 다섯 줄은 기기 알림이 꺼져 있어도 줄과 저장이 있다 · 아래 탭 줄은 늘 같은 자리 · 키보드가 뜨면 가려진다(2026-12-06)
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

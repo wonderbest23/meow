@@ -9,7 +9,6 @@
  * 대입: 나눔 모서리(알약) · 고른 칸 그림자 없음 · 파일 줄(56 · 타일 40 — 사람 줄 실측) · 설명 회색 #7A7A7A(3-6 실측색).
  */
 .screen { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: calc(100dvh - var(--talk-top) - 54px - 28px - env(safe-area-inset-bottom)); }
-.title { margin: 0; color: #000000; font-size: 22px; font-weight: 700; line-height: 28px; }
 .segment { box-sizing: border-box; display: flex; gap: 2px; height: 42px; padding: 4px; border-radius: 21px; background: #f3f3f3; }
 .segment button { flex: 1; height: 34px; padding: 0; border: 0; border-radius: 17px; background: transparent; color: #7a7a7a; font-size: 15px; font-weight: 600; cursor: pointer; }
 .segment button[aria-selected="true"] { background: #ffffff; color: #000000; }

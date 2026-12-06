@@ -269,6 +269,9 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
   return out;
 })(${JSON.stringify(MEASURED)}, ${JSON.stringify(screen)}, ${JSON.stringify(current)})`;
 async function measured(page, width, name, screen = "talk", current = "/plan/talk") {
+  // 참고 앱 실측값은 키보드가 내려간 화면에서 잰 값 — 글 칸에 초점(키보드)이면 탭 줄이 걷히므로(참고 앱과 같게, 그 상태는 scripts/ui-rules.d/tab-bar-place.mjs 가 따로 잰다) 재기 전에 초점을 뺀다
+  await page.evaluate(`document.activeElement?.blur()`).catch(() => {});
+  await sleep(100);
   const found = await page.evaluate(MEASURE(screen, current)).catch(error => [`검사 실패 ${String(error).slice(0, 100)}`]);
   for (const line of found) violations.push(`${width}px · ${name} · 실측: ${line}`);
 }
@@ -1569,7 +1572,8 @@ try {
       if (!(await page.$("[data-my-switch]"))) violations.push(`${at}px · 내 설정 › 알림 · 검사 못 함: 화면이 뜨지 않았어요(${page.url().replace(BASE, "")})`);
       else {
         await check(page, "내 설정 › 알림", at);
-        await measure(page, at, "내 설정 › 알림", [...MEASURED_SUB, ...MEASURED_ALERTS], [...GAPS_SUB("[data-my-switch=enabled]"), ...GAPS_ALERTS]);
+        // 첫 카드는 알림 종류 다섯 줄의 '알림 받기'(app/plan/my/AlertKinds.tsx — 알림 화면 맨 위 묶음)
+        await measure(page, at, "내 설정 › 알림", [...MEASURED_SUB, ...MEASURED_ALERTS], [...GAPS_SUB("[data-my-alert-kind=allow]"), ...GAPS_ALERTS]);
         const switchOn = () => page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.checked`);
         const settled = () => page.waitForFunction(`!document.querySelector("[data-my-work-alerts]")?.hasAttribute("aria-busy") && document.querySelector("[data-my-work-alerts] [role=status]")?.textContent`, { timeout: 10000 }).catch(() => {});
         if (await page.evaluate(`document.querySelectorAll("[data-my-switch] input[role=switch]").length`) !== 3) violations.push(`${at}px · 내 설정 › 알림 · 작업 알림 스위치가 세 개가 아니에요`);

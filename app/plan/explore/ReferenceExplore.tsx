@@ -5,7 +5,7 @@ import { StatusBadge } from "../../../components/status-badge";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { REFERENCE_CHIPS, WELCOME_SUGGESTIONS, referenceStartHref, referenceTasksIn, welcomeStartHref, type ReferenceChip } from "../../../lib/explore/reference-board";
 import { EXPLORE_TOOLS } from "../../../lib/explore/tasks";
-import { EXPLORE_TITLE } from "./Explore";
+import { EXPLORE_FRAME, ExploreHead } from "./ExploreHead";
 import { BUILTIN_TILES } from "../../../lib/explore/builtin-tiles";
 import tiles from "./builtin-tiles.module.css";
 import styles from "./explore.module.css";
@@ -19,9 +19,9 @@ import styles from "./explore.module.css";
 export default function ReferenceExplore() {
   const [chip, setChip] = useState<ReferenceChip>("recommended");
   const tasks = referenceTasksIn(chip);
-  return <TalkSideScreen title={EXPLORE_TITLE} current="explore">
+  return <TalkSideScreen {...EXPLORE_FRAME}>
     <div className={styles.screen} data-explore-screen="" data-explore-board="reference">
-      <h1 className={styles.bigTitle}>{EXPLORE_TITLE}</h1>
+      <ExploreHead />
       <div className={styles.chips} role="group" aria-label="처음이면" data-explore-welcome="">
         {WELCOME_SUGGESTIONS.map((item) => <a key={item.id} href={welcomeStartHref(item.id)} className={styles.chip} data-explore-welcome-item={item.id}><span className={styles.chipEmoji} aria-hidden="true">{item.emoji}</span>{item.label}</a>)}
       </div>

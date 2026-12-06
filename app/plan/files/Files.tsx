@@ -16,8 +16,8 @@ import { usePress } from "../talk/TalkPress";
 import { FileMenu, type FileMenuTarget } from "./FileMenu";
 import type { ArtifactKind, ArtifactSummary } from "../../../lib/artifacts/types";
 import styles from "./files.module.css";
+import { FILES_FRAME, FilesHead } from "./FilesHead";
 
-export const FILES_TITLE = "보관함";
 
 /*
  * 보관함 탭 — 참고 앱 실측 2-6(값은 lib/talk/measured.json files · createSheet · files.module.css):
@@ -86,9 +86,9 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
     <p className={styles.emptyText} data-files-empty-text="">{text}</p>
   </div>;
 
-  return <TalkSideScreen title={FILES_TITLE} current="files" side={16}>
+  return <TalkSideScreen {...FILES_FRAME}>
     <div className={styles.screen} data-files="" aria-busy={loaded ? undefined : true}>
-      <h1 className={styles.title} data-page-title="">{FILES_TITLE}</h1>
+      <FilesHead />
       <div className={styles.segment} role="tablist" aria-label="보관함 보기" data-files-segment="">
         <button type="button" role="tab" aria-selected={tab === "files"} onClick={() => setTab("files")}>파일</button>
         <button type="button" role="tab" aria-selected={tab === "media"} onClick={() => setTab("media")}>미디어</button>
