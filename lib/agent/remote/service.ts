@@ -87,6 +87,8 @@ export type PublicRunState = RunState;
 const RUN_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const PLAN_ID = /^[^\s\u0000-\u001f]{1,120}$/;
 const TIMEOUT_MS = 10_000;
+/** 조건을 바꿔 다시 시작할 때 거둔 일의 자리가 비기를 기다리는 횟수 · 간격 — 브라우저를 닫는 데 걸리는 시간(보통 1초 안) 넉넉히, 대화 한 차례 안에서(최대 약 4초) */
+const REPLACE_WAITS = 8, REPLACE_WAIT_MS = 500;
 const fail = (status: number, code: string, message: string): AgentResult<never> => ({ status, body: { error: { code, message } } });
 const NOT_READY = () => fail(503, "AGENT_NOT_READY", "아직 준비 중이에요.");
 const LOGIN = () => fail(401, "ACCOUNT_LOGIN_REQUIRED", "로그인이 필요해요.");
@@ -308,9 +310,18 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   // 대기열 스위치(AGENT_QUEUE_ENABLED — lib/agent/remote/session-ready.ts): 작업 서버가 다시 켜지는 중이면 1·2·4·8초(×0.8~1.2)로 다시 부르고, 바쁘면 거절 대신 줄을 세운다
   const queue = agentQueueEnabled(deps.env);
   const call = () => callRunner(pass.config, deps, "/runs", { method: "POST", body: send });
-  const res = queue ? await withStartingRetry(call, { sleep: deps.sleep ?? realSleep }) : await call();
+  let answer = queue ? await withStartingRetry(call, { sleep: deps.sleep ?? realSleep }) : await call();
   // 여기부터 손님에게 작업 번호를 주지 못하고 끝나는 길은 모두 센 시작을 돌려준다(시작하지 않은 일은 하루 횟수에 세지 않는다 — scripts/agent-open-switch.test.ts)
   const unstarted = async <T,>(result: AgentResult<T>): Promise<AgentResult<T>> => { try { await deps.refundDailyStart?.(identity!.userId); } catch { /* 돌려주지 못해도 답은 그대로 */ } return result; };
+  /*
+   * 조건을 바꿔 다시 시작(lib/talk/change-work.ts — replacing = 방금 거둔 일 번호, 작업 서버로는 보내지 않는다): 작업 서버가 그 일의 자리를 아직 비우는 중이면(409 owner_active 가 그 일)
+   * 거둔 일에 다시 붙지 않고 잠깐 기다렸다 다시 부른다. 하루 횟수는 위에서 한 번만 셌다 · 끝내 비지 않으면 시작하지 않고 돌려준다(scripts/talk-mid-change.test.ts)
+   */
+  const replacing = typeof input.replacing === "string" && RUN_ID.test(input.replacing) ? input.replacing : null;
+  const closing = () => replacing !== null && answer?.status === 409 && answer.json.reason === "owner_active" && answer.json.runId === replacing;
+  for (let wait = 0; closing() && wait < REPLACE_WAITS; wait += 1) { await (deps.sleep ?? realSleep)(REPLACE_WAIT_MS); answer = await call(); }
+  if (closing()) return unstarted(fail(409, "AGENT_PREVIOUS_CLOSING", "앞의 일을 닫는 중이라 아직 시작하지 못했어요. 잠시 뒤 다시 말씀해 주세요."));
+  const res = answer;
   if (queue && res?.status === 429 && res.json.reason === "busy") return unstarted(queued({ state: "core_queued", pollAfterS: typeof res.json.pollAfterS === "number" ? res.json.pollAfterS : DEFAULT_POLL_AFTER_S }));
   // 작업 서버가 스스로 거절했을 때 — 까닭(reason)에 맞는 말로. 모르는 429 는 하루 상한으로 본다
   if (res?.status === 429) return unstarted(res.json.reason === "busy" ? fail(429, "AGENT_BUSY", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요.") : DAILY());

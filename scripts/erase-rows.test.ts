@@ -54,7 +54,8 @@ async function main() {
   const talkRow = ERASE_ROWS.find((row) => row.kind === "talk")!;
   assert.equal(talkRow.url, "/api/talk/history?all=1");
   assert.match(read("app/api/talk/history/route.ts"), /params\.get\("all"\) === "1" \? await history\.clearAll\(checked\.ownerHash\)/);
-  assert.match(read("lib/talk/history.ts"), /clearAll\(ownerHash: string\) \{ return this\.safe\("clear-all", \(\) => this\.store\.removeOwner\(ownerHash\)\); \}/);
+  // 기준 시각(HIDE_BEFORE) 전 숨긴 말만 남긴다(lib/visibility/hidden-before.ts · scripts/hidden-before.test.ts R3) — 그 계정 안에서만인 것은 같다
+  assert.match(read("lib/talk/history.ts"), /clearAll\(ownerHash: string\) \{ return this\.safe\("clear-all", \(\) => this\.store\.removeOwner\(ownerHash, this\.hideBefore\)\); \}/);
   assert.match(read("app/api/talk/offers/route.ts"), /export async function DELETE[\s\S]*\.eq\("owner_hash", gate\.identity\.ownerHash\)\.lt\("day", koreaDay\(new Date\(\)\)\)/);
   {
     const store = new MemoryTalkHistoryStore(() => Date.parse("2027-01-01T00:00:00Z"));

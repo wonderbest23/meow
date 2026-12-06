@@ -20,6 +20,7 @@ import { APPROVAL_DECLINE } from "../../../lib/agent/run/approval";
 import { TalkCompareCard } from "../../../components/talk-compare-card";
 import { TalkRestCard } from "../../../components/talk-rest-cards";
 import { isRestCard, type RestState } from "../../../lib/talk/cards-rest";
+import { boldOnce } from "../../../lib/talk/reply-style";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
 import type { ThinkingRun } from "../../../lib/talk/thinking";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
@@ -78,7 +79,11 @@ export function TalkCardView({ rest, onRestOpened, card, live, hasPlan, reopened
   // 설정 여는 카드(R6) — AI 가 바꿀 수 없는 설정을 손님이 직접 바꾸는 화면으로(lib/talk/settings-tool.ts)
   if (card.kind === "settings") return <TalkSettingsCard card={card} />;
   // 대화 카드 나머지(lib/talk/cards-rest.ts) — 답함 · 대체 상태는 Talk 가 대화 기록에서 계산해 rest 로 준다
-  if (isRestCard(card)) return <div className={styles.run} data-talk-card={card.kind}><TalkRestCard card={card} state={rest ?? { state: "waiting" }} onSay={onSay} {...(onRestOpened ? { onOpened: onRestOpened } : {})} /></div>;
+  // 연결 카드는 바로 뒤에 '연결하면 바로 해 줄 일' 말풍선을 함께 그린다(card.then — lib/talk/connect-need.ts). 굵게는 처음 한 곳만
+  if (isRestCard(card)) return <>
+    <div className={styles.run} data-talk-card={card.kind}><TalkRestCard card={card} state={rest ?? { state: "waiting" }} onSay={onSay} {...(onRestOpened ? { onOpened: onRestOpened } : {})} /></div>
+    {card.kind === "connections" && card.then ? <p className={styles.ai} data-talk-bubble="" data-talk-connect-then="">{boldOnce(card.then).map((piece, k) => (piece.bold ? <strong key={k}>{piece.text}</strong> : piece.text))}</p> : null}
+  </>;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />

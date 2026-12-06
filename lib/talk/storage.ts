@@ -12,6 +12,7 @@ import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkResultKind, TalkRow, T
 import { cleanAttachName, filesLine, type TalkFileMeta } from "./attach";
 import { cleanReactions } from "./reactions";
 import { WORK_RUNNING_MARK } from "./work-active";
+import { backupBeforeHiding, deviceHiddenBefore, visibleAt } from "../visibility/hidden-before";
 
 /*
  * 자율 채팅의 대화 기록 — 이 기기(localStorage)에 사업별로 둔다. 서버 기록(TALK_HISTORY_ENABLED=1 · lib/talk/history.ts)이 켜져 있으면 화면이 열 때 서버 기록과 합친다(서버가 기준 — lib/talk/history-sync.ts).
@@ -127,13 +128,26 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
   }).slice(-TALK_KEEP);
 }
 
+/*
+ * 기기 대화 저장본 — 기준 시각(서버가 알려 준 hiddenBefore, lib/visibility/hidden-before.ts) 전에 한 말은 읽을 때 빼고,
+ * 덮어쓰기 전에 원래 사본을 한 번 남긴다(oneulstart.talk.<key>:hidden-backup). 숨긴 말은 다시 보이지도 서버로 올라가지도 않는다.
+ */
 export function readTalk(planId: string | null): TalkMessage[] {
   if (typeof window === "undefined") return [];
-  try { return cleanTalkMessages(JSON.parse(window.localStorage.getItem(talkKey(planId)) ?? "[]")); } catch { return []; }
+  try { return shownTalk(cleanTalkMessages(JSON.parse(window.localStorage.getItem(talkKey(planId)) ?? "[]"))); } catch { return []; }
 }
 export function writeTalk(planId: string | null, messages: TalkMessage[]) {
   if (typeof window === "undefined") return;
-  try { window.localStorage.setItem(talkKey(planId), JSON.stringify(cleanTalkMessages(messages))); } catch { /* 저장소가 막혀 있으면 이번 화면에서만 이어진다 */ }
+  try {
+    const key = talkKey(planId), before = window.localStorage.getItem(key);
+    // 숨길 말이 든 원래 사본은 덮기 전에 한 번 남긴다(서버 기록이 꺼져 있던 시절 말 보호)
+    if (before && deviceHiddenBefore() && shownTalk(cleanTalkMessages(JSON.parse(before))).length !== cleanTalkMessages(JSON.parse(before)).length) backupBeforeHiding(key, before);
+    window.localStorage.setItem(talkKey(planId), JSON.stringify(shownTalk(cleanTalkMessages(messages))));
+  } catch { /* 저장소가 막혀 있으면 이번 화면에서만 이어진다 */ }
+}
+/** 기준 시각 전에 한 말을 뺀다 — 기준은 기기가 기억한 값(없으면 그대로). mergeTalk 도 같은 함수를 쓴다 */
+export function shownTalk(messages: TalkMessage[], cut: Date | null = deviceHiddenBefore()): TalkMessage[] {
+  return cut ? messages.filter((message) => visibleAt(message.at, cut)) : messages;
 }
 /** 이 계정의 사업이 아니거나 지워진 사업의 대화 — 이 기기에서 지운다 */
 export function forgetTalk(planId: string) {

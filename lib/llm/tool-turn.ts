@@ -117,12 +117,14 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
       if (blocks[index].type === "server_tool_use" && typeof blocks[index].name === "string") params.onServerTool?.(blocks[index].name as string);
     }
     else if (payload.type === "content_block_delta" && blocks[index]) {
-      const delta = (payload.delta ?? {}) as { type?: string; text?: string; partial_json?: string; thinking?: string; signature?: string };
+      const delta = (payload.delta ?? {}) as { type?: string; text?: string; partial_json?: string; thinking?: string; signature?: string; citation?: unknown };
       const block = blocks[index];
       if (delta.type === "text_delta" && typeof delta.text === "string") { block.text = `${typeof block.text === "string" ? block.text : ""}${delta.text}`; params.onText?.(delta.text); }
       else if (delta.type === "input_json_delta" && typeof delta.partial_json === "string") partial.set(index, `${partial.get(index) ?? ""}${delta.partial_json}`);
       else if (delta.type === "thinking_delta" && typeof delta.thinking === "string") block.thinking = `${typeof block.thinking === "string" ? block.thinking : ""}${delta.thinking}`;
       else if (delta.type === "signature_delta" && typeof delta.signature === "string") block.signature = delta.signature;
+      // 웹 검색 인용(citations_delta — 하나씩 온다, 공식 문서 build-with-claude/citations). 블록에 받은 그대로 쌓아 다음 걸음에 돌려보낸다(encrypted_index 는 돌려보내야 한다). 출처 줄은 lib/talk/web-sources.ts 가 읽는다
+      else if (delta.type === "citations_delta" && delta.citation && typeof delta.citation === "object") block.citations = [...(Array.isArray(block.citations) ? block.citations : []), delta.citation];
     } else if (payload.type === "content_block_stop" && blocks[index]?.type === "tool_use") {
       // 도구 입력은 다 받은 뒤 엄격히 읽는다 — 잘렸거나 틀린 JSON 을 반쯤 읽어 실행하지 않는다
       const raw = partial.get(index) ?? "";

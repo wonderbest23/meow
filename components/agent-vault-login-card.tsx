@@ -35,7 +35,7 @@ export async function saveVaultLoginFromCard(site: string, username: string, pas
   } catch { return { ok: false, why: "연결이 고르지 않아 저장하지 못했어요. 다시 눌러 주세요." }; }
 }
 
-export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = false, onSave = saveVaultLoginFromCard, onSaved, onSay }: {
+export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = false, onSave = saveVaultLoginFromCard, onSaved, onSay, onOtherWay }: {
   site: string;
   state?: VaultLoginCardState;
   /** 확인 화면 — 접힌 모양으로 시작 */
@@ -46,6 +46,8 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
   onSaved?: () => void;
   /** '기억나지 않나요' 메뉴에서 고른 말 — 손님 말로 대화에 보낸다 */
   onSay?: (text: string) => void;
+  /** '다른 방법으로 로그인(네이버 · 카카오 등)' — 부르는 쪽이 같은 요청을 화면 넘겨받기로 연다(AI 를 부르지 않는다 · lib/agent/vault-login/other-way.ts) */
+  onOtherWay?: () => void;
 }) {
   const id = useId();
   const form = useRef<HTMLFormElement | null>(null);
@@ -92,6 +94,10 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
       {menu && <div className={styles.menu} role="menu" data-vault-login-menu="">
         {(["username", "password"] as const).map((which) => <button key={which} type="button" role="menuitem" className={styles.menuItem} onClick={() => { setMenu(false); onSay?.(vaultForgotSaid(which)); }}>{vaultForgotSaid(which)}</button>)}
       </div>}
+    </div>
+    {/* 아이디 · 비밀번호 말고 직접 로그인하는 길 — 늘 보이고 칸이 비어도 누른다(네이버 · 카카오 아이디로 가입한 사이트 · 우리 추가) */}
+    <div className={`${styles.forgotRow} ${styles.otherRow}`}>
+      <button type="button" className={styles.forgot} onClick={() => { setMenu(false); onOtherWay?.(); }} data-vault-login-other="">{VAULT_CARD_TEXT.otherWay}</button>
     </div>
     <TalkPill type="submit" size="half" tone={filled ? "go" : "off"} className={styles.submit} disabled={!filled} loading={busy} data-vault-login-submit="">{VAULT_CARD_TEXT.submit}</TalkPill>
     {why && <p className={styles.why} role="alert">{why}</p>}

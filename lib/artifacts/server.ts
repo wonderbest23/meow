@@ -7,6 +7,7 @@ import { artifactsEnabled } from "./config";
 import { imageEngineFrom } from "./image";
 import { MemoryArtifactStore, SupabaseArtifactStore, type ArtifactStore } from "./store";
 import type { TalkArtifacts } from "./talk";
+import { hiddenBefore, visibleAt } from "../visibility/hidden-before";
 
 /*
  * 결과물 서버 쪽 연결 — /api/talk(도구) · /api/artifacts/*(보관함 읽기 · 내려받기 · 저장 칸)가 같이 쓴다.
@@ -17,11 +18,31 @@ import type { TalkArtifacts } from "./talk";
  */
 const MEMORY_KEY = "__oneulstartArtifactMemory";
 
-export function artifactStore(): ArtifactStore {
+export function artifactStore(env: Record<string, string | undefined> = process.env): ArtifactStore {
   const supabase = getServerSupabase();
-  if (supabase) return new SupabaseArtifactStore(supabase);
+  if (supabase) return hideOldArtifacts(new SupabaseArtifactStore(supabase), hiddenBefore(env));
   const holder = globalThis as typeof globalThis & { [MEMORY_KEY]?: MemoryArtifactStore };
-  return (holder[MEMORY_KEY] ??= new MemoryArtifactStore());
+  return hideOldArtifacts((holder[MEMORY_KEY] ??= new MemoryArtifactStore()), hiddenBefore(env));
+}
+
+/**
+ * 기준 시각(HIDE_BEFORE) 전에 만든 결과물은 보관함 목록 · 열기 · 판 · 저장 칸 · 고치기에서 없는 것과 같다(원본은 그대로 — 지우기도 막는다).
+ * 기준이 없으면 저장소 그대로. 규칙 시험: scripts/hidden-before.test.ts
+ */
+export function hideOldArtifacts(store: ArtifactStore, cut: Date | null): ArtifactStore {
+  if (!cut) return store;
+  const shownId = async (ownerHash: string, id: string) => { const found = await store.read(ownerHash, id); return !!found && visibleAt(found.summary.createdAt, cut); };
+  return {
+    list: (ownerHash) => store.list(ownerHash).then((rows) => rows.filter((row) => visibleAt(row.createdAt, cut))),
+    read: (ownerHash, id) => store.read(ownerHash, id).then((found) => (found && visibleAt(found.summary.createdAt, cut) ? found : null)),
+    version: async (ownerHash, id, version) => ((await shownId(ownerHash, id)) ? store.version(ownerHash, id, version) : null),
+    create: (ownerHash, input) => store.create(ownerHash, input),
+    addVersion: async (ownerHash, id, input) => ((await shownId(ownerHash, id)) ? store.addVersion(ownerHash, id, input) : null),
+    remove: async (ownerHash, id) => ((await shownId(ownerHash, id)) ? store.remove(ownerHash, id) : false),
+    update: async (ownerHash, id, change) => ((await shownId(ownerHash, id)) ? store.update(ownerHash, id, change) : null),
+    readState: async (ownerHash, id) => ((await shownId(ownerHash, id)) ? store.readState(ownerHash, id) : null),
+    writeState: async (ownerHash, id, ops) => ((await shownId(ownerHash, id)) ? store.writeState(ownerHash, id, ops) : null),
+  };
 }
 
 /** 이 계정이 결과물을 쓸 수 있는가 — 스위치 + 운영자(손님에게 여는 것은 약관 검토 뒤) */

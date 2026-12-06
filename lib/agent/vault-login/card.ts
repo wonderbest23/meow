@@ -12,6 +12,8 @@ export const VAULT_CARD_TEXT = {
   forgot: "로그인 정보가 기억나지 않나요?",
   forgotUsername: "아이디나 이메일이 기억나지 않아요",
   forgotPassword: "비밀번호를 모르겠어요",
+  /** 아이디 · 비밀번호 말고 손님이 직접 로그인하는 길 — 늘 보이는 한 줄, 누르면 같은 요청을 화면 넘겨받기로 연다(우리 추가 — lib/agent/vault-login/other-way.ts) */
+  otherWay: "다른 방법으로 로그인(네이버 · 카카오 등)",
   /** 큰 단추(12-10) */
   submit: "로그인",
   /** 맨 아래 안내 상자 두 줄(12-10) — 누르면 우리 개인정보 처리방침의 금고 설명(새 탭) */
