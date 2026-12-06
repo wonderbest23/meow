@@ -19,7 +19,9 @@ import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkCardView } from "../../plan/talk/TalkCards";
 import { TalkFrame } from "../../plan/talk/TalkFrame";
 import styles from "../../plan/talk/talk.module.css";
-import frame from "../../plan/talk/frame.module.css";
+import { TalkThinkingBlock } from "../../plan/talk/TalkThinking";
+import type { ThinkingState, ThinkingView } from "../../../lib/talk/thinking";
+import SAMPLES from "../../../lib/talk/thinking-samples.json";
 
 /* 가짜 신청서 화면(썸네일 자리) — 실제 화면 캡처 대신 그린 그림 */
 const THUMB = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="390" height="390"><rect width="390" height="390" fill="#fff"/><rect width="390" height="40" fill="#1f4fb3"/><rect x="20" y="70" width="350" height="36" rx="6" fill="#f1f3f5"/><rect x="20" y="126" width="350" height="36" rx="6" fill="#f1f3f5"/><rect x="20" y="300" width="350" height="44" rx="8" fill="#1f4fb3"/></svg>')}`;
@@ -53,6 +55,9 @@ const PAY: RestCard = { kind: "payment", id: "rp1", title: "결제 카드 등록
 const LINKS: RestCard = { kind: "connections", id: "rc1", title: "연결된 앱 및 서비스", line: "구글 캘린더 · 기기 캘린더 · 마이크로소프트 365", planId: "p-preview", apps: ["구글 캘린더", "기기 캘린더", "마이크로소프트 365"] };
 const SUGGEST: RestCard = { kind: "suggestions", id: "rs1", title: "끌리는 걸 하나 골라 보세요.", line: "", items: [{ emoji: "🧾", label: "이번 달 부가세 신고 준비하기" }, { emoji: "📦", label: "거래처 세 곳에 납품 일정 묻기" }, { emoji: "📣", label: "주말 할인 소식을 인스타그램에 올리기 — 사진은 지난주에 찍은 것으로" }, { emoji: "✨", label: "미니앱 새로 만들기" }] };
 const WAIT = { state: "waiting" } as const;
+/* 생각하는 중 덩어리(?thinking=1) — 끝(접힘) · 멈춤 · 끝내지 못함 · 확인 기다림(승인 카드와 함께) · 도는 중. 글은 lib/talk/thinking-samples.json, 시각은 고정 값(머리 글 'N초'가 늘 같게) */
+const T0 = 1_700_000_000_000;
+const SCENES = SAMPLES.scenes.map((scene) => ({ ...scene, view: { key: `fx-${scene.fixture}`, state: scene.state as ThinkingState, startedAt: T0, ...("seconds" in scene && scene.seconds ? { endedAt: T0 + scene.seconds * 1000 } : {}), lines: scene.lines.map((text, index) => ({ text, at: T0 + index * 3_000 })) } satisfies ThinkingView }));
 
 /* /plan 화면과 같은 바깥 표식(app/plan/layout.tsx 의 plan-ui · 테마) — 없으면 globals.css 의 사이트 전역 단추 정규화(모서리 · 굵기 !important)가 카드 단추를 덮는다 */
 export default function TalkCardsFixture() {
@@ -61,14 +66,20 @@ export default function TalkCardsFixture() {
   /* 잠긴 앱 화면은 ?lock=1 일 때만(화면 전체를 덮는다) */
   const [lock, setLock] = useState(false);
   const [restSaid, setRestSaid] = useState<string[]>([]);
-  // ?status=1 — 머리줄 상태 한 줄이 떠 있는 장면(기억 꺼짐 머리줄의 글자만 상태 한 줄 · scripts/ui-rules.d/head-button-look.mjs)
+  // ?status=1 — 일하는 중 장면(머리줄에는 이름 알약만 · 진행 글 없음 — scripts/ui-rules.d/head-button-look.mjs · status-line-readable.mjs)
   const [status, setStatus] = useState(false);
-  useEffect(() => { const query = new URLSearchParams(window.location.search); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); }, []);
-  return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light" data-talk-cards-preview><style>{"body:has([data-talk-cards-preview]) .support-chat-widget { display: none; }"}</style><TalkFrame title="대화 카드 확인" state="thread" status={status ? <small className={frame.status} role="status" data-talk-activity="">홈택스 여는 중</small> : undefined}>
+  // ?thinking=1 — 대화 안 '생각하는 중' 덩어리 다섯 상태(scripts/ui-rules.d/thinking-in-chat.mjs · status-line-readable.mjs)
+  const [thinking, setThinking] = useState(false);
+  useEffect(() => { const query = new URLSearchParams(window.location.search); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); setThinking(query.get("thinking") === "1"); }, []);
+  return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light" data-talk-cards-preview><style>{"body:has([data-talk-cards-preview]) .support-chat-widget { display: none; }"}</style><TalkFrame title="대화 카드 확인" state="thread" working={status}>
     <div className={styles.stage}><div className={styles.room}><div className={styles.thread} data-talk-thread>
       <div className={styles.lines}>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점에 예약 문의 보내 줘</p></div>
         <div className={styles.turn} data-talk-message="assistant"><p className={styles.ai}>네, 맡을게요. 문의를 채우고 보내기 전에 여쭤볼게요.</p></div>
+        {thinking && <>
+          <div className={styles.mine}><p className={styles.me} data-talk-message="user">{SAMPLES.ask}</p></div>
+          {SCENES.map((scene) => <div key={scene.fixture} className={styles.turn} data-thinking-fixture={scene.fixture}><TalkThinkingBlock view={scene.view} />{"reply" in scene && scene.reply ? <p className={styles.ai}>{scene.reply}</p> : null}{"approval" in scene && scene.approval ? <AgentApprovalCard view={VIEW} questionClassName={styles.ai} onAnswer={pending} /> : null}</div>)}
+        </>}
         {/* 4-1 승인 카드 — 답 기다릴 때 · 답한 뒤(거절 · 승인 둘 다 — 단추 네 칸) */}
         <div className={styles.turn} data-card-fixture="approval-waiting"><AgentApprovalCard view={VIEW} questionClassName={styles.ai} onAnswer={pending} /></div>
         <div className={styles.turn} data-card-fixture="approval-answered"><AgentApprovalCard view={VIEW} chosen="decline" questionClassName={styles.ai} /></div>

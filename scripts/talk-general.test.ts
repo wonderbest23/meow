@@ -131,9 +131,11 @@ async function main() {
     assert.ok(/\/answer/.test(live) && /requestId/.test(live), "단추로 답하면 요청 번호와 함께 간다");
     assert.ok(/data-answered/.test(request) && /role="alert"/.test(request), "누르면 곧바로 답함 · 실패하면 까닭 한 줄");
     assert.ok(/request\?\.kind === "otp" \? OTP_GUIDE/.test(runCard) && /인증번호를 직접 넣어 주세요/.test(read("lib/agent/guide.ts")), "인증번호를 넘길 때는 인증번호 안내가 나온다(로그인 안내가 아니다)");
-    // 활동 한 줄 — 대화 화면도 한 줄만(쌓지 않는다), 글 조각이 오거나 끝나면 지운다
-    assert.ok(/event\.type === "activity"/.test(talk) && /data-talk-activity/.test(talk), "대화 화면이 활동 한 줄을 그린다");
-    assert.equal(talk.split("data-talk-activity").length - 1, 1, "활동 한 줄은 하나");
+    // 활동 — 바꾼 까닭(2026-12-06 사장님 결정): 대화 화면은 활동을 한 줄로 바꿔 그리지 않고 '생각하는 중' 덩어리 한 곳에 쌓는다(lib/talk/thinking.ts · TalkThinking.tsx).
+    // 덩어리는 차례마다 하나 — 그리는 곳은 그리기 부품 하나, 어디에 그릴지는 thinkingPlan 한 곳
+    assert.ok(/event\.type === "activity"/.test(talk) && /thinkingOn\(message, event, Date\.now\(\)\)/.test(talk), "대화 화면이 활동을 덩어리에 적는다");
+    assert.equal(talk.split("data-talk-activity").length - 1, 0, "옛 활동 한 줄은 없다");
+    assert.equal(talk.split("thinkingPlan(").length - 1, 1, "덩어리 자리는 한 곳에서 정한다");
   });
 
   await rule("5) 활동 한 줄 — AI 를 부르기 전 thinking · 도구 직전 tool(실측 다섯 가지 표) · done 뒤에는 없다", async () => {

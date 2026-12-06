@@ -46,10 +46,23 @@ async function main() {
     assert.match(service, /state === "tool" \? STATUS_WORDS\.browse : STATUS_WORDS\.thinking/, "모르는 글은 state 로(도구 → 웹 둘러보는 중, 그 밖 → 생각 중…)");
   });
 
-  await rule("화면 — 상태 줄은 표의 글 그대로('…' 덧붙이지 않음) · 글이 오면 입력 중… · 카드가 뜨면 사라짐", () => {
+  /*
+   * 바꾼 까닭(2026-12-06 사장님 결정 "우리는 채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼"): 대화 화면은 머리줄 상태 줄을 그리지 않는다 —
+   * 진행은 대화 안 '생각하는 중' 덩어리(우리 것 문구 lib/talk/thinking.ts THINKING_WORDS). 덩어리 줄도 표에서만 고르고(활동 글 · AI 가 지은 말을 그대로 쓰지 않는다),
+   * 표의 다섯 가지 글이 오면 덩어리 문구 하나로 바꾼다. 작업 서버 · 작업 카드 · 대화 엔진은 지금처럼 이 표에서만 고른다.
+   */
+  await rule("화면 — 머리줄 상태 줄 없음(대화 안 덩어리) · 덩어리 줄은 표에서만 · 글이 오면 입력 중… · 카드가 뜨면 사라짐", async () => {
     const talk = read("app/plan/talk/Talk.tsx"), card = read("components/agent-run-card.tsx");
     assert.ok(!/statusText\.replace\(\/…\$\/, ""\)\}…/.test(talk) && !/\}…<\/small>/.test(talk), "대화 상태 줄이 글 뒤에 '…'를 덧붙여요(웹 둘러보는 중… — 실측은 '…' 없음)");
-    assert.match(talk, /data-talk-activity="">\{statusText\}<\/small>/, "상태 줄 = 표의 글 그대로");
+    assert.ok(!/data-talk-activity/.test(talk), "머리줄 상태 줄이 없다(진행은 대화 안 덩어리)");
+    const thinking = await import("../lib/talk/thinking" as string) as { activityWord(event: object): string | null; liftedWord(text: string): string; THINKING_WORDS: Record<string, string>; THINKING_TOOL_WORDS: Record<string, string> };
+    const words = new Set([...Object.values(thinking.THINKING_WORDS), ...Object.values(thinking.THINKING_TOOL_WORDS)]);
+    for (const label of MEASURED) {
+      const said = thinking.activityWord({ type: "activity", state: "tool", label });
+      assert.ok(said === null || words.has(said), `활동 글 '${label}' 의 덩어리 줄 '${said}' 이 덩어리 표에 없어요`);
+      assert.ok(words.has(thinking.liftedWord(label)), `올라온 한 줄 '${label}' 이 덩어리 표의 말로 바뀌지 않아요`);
+    }
+    assert.ok(words.has(thinking.activityWord({ type: "activity", state: "tool", label: "아무 글이나 AI 가 지은 말", tool: "모르는_도구" }) ?? ""), "모르는 도구 · 지은 말은 표의 '할 일 처리하는 중'");
     const typed = [...talk.matchAll(/setActivity\("([^"]+)"\)/g)].map((match) => match[1]);
     assert.deepEqual(typed, [], `대화 화면이 상태 글을 손으로 적었어요(표에서만): ${typed.join(" · ")}`);
     // 머리줄로 올리는 한 줄(onLine)도 표에서만 — 대화 · 통화 · 작업 카드 모두

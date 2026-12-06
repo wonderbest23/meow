@@ -137,17 +137,20 @@ async function main() {
     assert.equal(retry.calls(), 2, "시작하지 못한 결과에는 AI 가 이어서 말한다");
   });
 
-  await rule("c) 진행 중 — 머리줄 이름 아래 상태 한 줄 하나 · 대화 안에 큰 일 카드가 없다", async () => {
+  // 바꾼 까닭(2026-12-06 사장님 결정 "우리는 채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼"): 진행은 머리줄 한 줄 대신 대화 안 '생각하는 중' 덩어리 하나
+  await rule("c) 진행 중 — 대화 안 '생각하는 중' 덩어리(머리줄 한 줄 대신) · 대화 안에 큰 일 카드가 없다", async () => {
     const talk = read("app/plan/talk/Talk.tsx"), cards = read("app/plan/talk/TalkCards.tsx"), frame = read("app/plan/talk/TalkFrame.tsx"), runCard = read("components/agent-run-card.tsx");
-    assert.equal(talk.split("data-talk-activity").length - 1, 1, "상태 한 줄은 하나");
-    assert.ok(!/styles\.dots/.test(talk), "점 셋과 한 줄을 섞은 진행 말풍선은 없다(상태 한 줄은 머리줄 — 답 글이 오기 전 점 셋 말풍선은 참고 앱 실측 3-2 · scripts/talk-frame-measured.test.ts)");
-    assert.match(talk, /status=\{statusLine\}/, "상태 한 줄은 머리줄(TalkFrame)에 놓인다");
-    assert.match(frame, /status\?: ReactNode/);
-    assert.match(talk, /onLine=\{setWorkLine\}|onLine=\{onWorkLine\}/, "돌고 있는 일의 한 줄도 같은 자리로 올라간다(대화 안에 따로 그리지 않는다)");
+    assert.equal(talk.split("data-talk-activity").length - 1, 0, "머리줄 상태 한 줄은 없다");
+    assert.ok(!/styles\.dots/.test(talk), "점 셋과 한 줄을 섞은 진행 말풍선은 없다");
+    assert.match(talk, /working=\{working\}/, "머리줄에는 일하는 중(이름 알약)만 넘긴다");
+    assert.ok(!/status\?: ReactNode/.test(frame) && /working\?: boolean/.test(frame), "머리줄 틀은 진행 글을 받지 않는다");
+    assert.match(talk, /onLine=\{setWorkLine\}|onLine=\{onWorkLine\}/, "줄 서기 · 전화 한 줄도 같은 곳(덩어리 — thinkingPlan 의 line)으로 간다(대화 안에 따로 그리지 않는다)");
+    assert.match(talk, /line: workLine\?\.text \?\? null/, "올라온 한 줄은 덩어리 자리를 정하는 한 곳으로");
     const work = part(cards, "WorkCard");
     assert.match(work, /onLine/, "일 카드는 진행 중 한 줄을 위로 넘긴다");
+    assert.match(work, /onState: \(state\) => onWork\(card\.id, \{ run: state \}\)/, "일 카드는 걸음을 덩어리로 넘긴다");
     assert.match(runCard, /if \(inline && onLine && !expanded/, "채팅 안 작업 카드: 진행 중에는(사람이 필요 없을 때) 대화 안에 그리지 않는다");
-    assert.match(talk, /15_000/, "마지막 활동 소식 뒤 15초가 지나면 한 줄을 지운다(02 §5)");
+    assert.match(talk, /15_000/, "마지막 활동 소식 뒤 15초가 지나면 일하는 중을 내린다(02 §5)");
   });
 
   await rule("d) 같은 말 두 번 없음 — AI 가 말했으면 도구 덧말을 붙이지 않고, 말하지 않았으면 덧말 한 번", async () => {
@@ -182,11 +185,12 @@ async function main() {
     assert.match(read("app/plan/talk/Talk.tsx"), /talkBubbles\(streaming === message\.id \? holdPartial\(message\.text\) : message\.text, streaming === message\.id \? undefined : message\.parts, \{ keepBold: true \}\)\.map/, "AI 답은 말풍선 여러 개로 그린다(확정 답의 parts, 없으면 같은 빈 줄 규칙 — lib/talk/stream-events.ts)");
   });
 
-  await rule("g) 머리줄 — 가운데는 대화 상대 이름(사업 이름 아님) + 그 아래 상태 한 줄", async () => {
+  // 바꾼 까닭(2026-12-06 사장님 결정): 이름 아래 상태 한 줄 자리를 없앴다 — 진행 글은 대화 안 덩어리(app/plan/talk/TalkThinking.tsx)
+  await rule("g) 머리줄 — 가운데는 대화 상대 이름(사업 이름 아님)만 · 진행 글 없음", async () => {
     const frame = read("app/plan/talk/TalkFrame.tsx");
     assert.match(frame, /TALK_PARTNER/, "머리줄 이름은 정해진 대화 상대 이름");
     assert.ok(!/\{title\}<\/span>/.test(frame), "머리줄 알약에 사업 이름(title)을 그리지 않는다");
-    assert.match(frame, /\{status\}/, "이름 아래 상태 한 줄 자리");
+    assert.ok(!/\{status\}/.test(frame), "이름 아래 진행 글 자리가 없다");
   });
 
   await rule("h) 대화 줄 — 반쪽 꼬리표 숨김 · 받은 뒤에만 읽음 · 날짜 줄 · 끊긴 답에 이어서 해 줘", async () => {
