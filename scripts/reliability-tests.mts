@@ -183,6 +183,7 @@ suites.push("app-e2e");
 suites.push("talk-stream");
 suites.push("talk-finish");
 suites.push("talk-web-search", "talk-web-search-cost"); // 웹 검색 값이 사용량 기록 · 비용 상한에 잡힌다 · 손님 문(두 스위치) · 하루 검색 수 상한 · 도구 있을 때만 지침 한 줄
+suites.push("talk-web-search-first"); // 사실 질문은 웹 검색(일 시작 없음) + 깨끗한 출처 줄 · 사이트 일은 일 시작 · 스위치 꺼짐이면 그대로(가짜 AI 대본)
 suites.push("intro-site-measured");
 suites.push("screen-rules-load"); // 화면 규칙 파일이 모두 읽힌다(합치기로 생긴 같은 import 두 줄 등)
 suites.push("hero-lens"); // 첫 화면 블랙홀 렌즈 — 대체 길 · 넘침 · 글/단추가 위 · 숨으면 멈춤 · 세로 스크롤 양보

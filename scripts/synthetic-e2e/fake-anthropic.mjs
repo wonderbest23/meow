@@ -70,6 +70,12 @@ globalThis.fetch = async (input, init) => {
   const system = Array.isArray(body.system) ? body.system.map(b => b.text).join("\n") : String(body.system ?? "");
   if (!schema) { const m = system.match(/출력 스키마: (\{[\s\S]*\})\s*$/); if (m) { try { schema = JSON.parse(m[1]); } catch {} } }
   const wantsJson = !!schema || /유효한 JSON 객체 하나만/.test(system);
+  // 자율 채팅 + 서버 웹 검색(웹 검색이 붙은 차례에만 tools 에 web_search_20260209 와 지침 [웹 검색] 줄이 온다 — lib/talk/web-search-server.ts · lib/talk/web-sources.ts):
+  // 읽기만 하면 되는 물음이면 서버 검색 한 번 + 인용 붙은 답(start_work 없음). 사이트에서 해야 하는 일 · 도구 결과 걸음은 아래 대본(start_work 등) 그대로
+  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts") && body.tools.some(tool => tool?.type === "web_search_20260209") && system.includes("[웹 검색]")) {
+    const script = webSearchScript(body);
+    if (script) return webSearchStream(script);
+  }
   // 자율 채팅(/api/talk — 도구를 쥔 대화): 도구 목록에 save_facts 가 있으면 대본대로 글 · 도구 부름을 흘려보낸다(아래 talkScript)
   if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts")) return talkStream(talkScript(body, system));
   // 자율 채팅의 결과 차례 + 표 카드 도구(lib/talk/result-cards.ts): 번호 붙은 결과 줄 가운데 '이름 값원' 줄이 둘 이상이면 그 번호로 표 — 말은 맺음 한 줄
@@ -484,6 +490,55 @@ function resultCardsScript(body) {
     ...(names.includes("show_table") && lines.length >= 2 ? [{ name: "show_table", input: { lines } }] : []),
   ];
   return calls.length ? { text: "구매는 안 했어요. 더 알아볼 게 있으면 말씀해 주세요(미리보기 가짜 AI).", calls } : null;
+}
+
+/*
+ * 웹 검색 대본 — 가짜 AI 의 판단(진짜 AI 는 지침 · 도구 설명을 읽고 스스로 고른다. 제품 코드는 손님 말을 가르지 않는다):
+ *   특정 사이트에서 해야 하는 일(로그인 · 신청 · 예약 · 구매 · 'OO에서 찾아/비교')이면 null → 아래 대본이 start_work
+ *   읽기만 하면 되는 물음(물음표 · 얼마 · 언제 · 몇 · 어디 · 뭐 · 알려)이면 검색 한 번 + 인용 셋. 인용 주소는 일부러 지저분하게 —
+ *   쿼리에 이름 · 전화번호, 경로에 주민등록번호 모양, 아이디 · 비밀번호 칸, http — 출처 줄 거름(safeSourceUrl)이 무엇을 내보내는지 본다
+ */
+const FAKE_SOURCES = [
+  { url: "https://minwon.example.kr/fees/resident-copy?name=%ED%99%8D%EA%B8%B8%EB%8F%99&phone=010-1234-5678#top", title: "민원 수수료 안내(합성)" },
+  { url: "https://blog.example.com/post/900101-1234567", title: "후기 글(합성)" },
+  { url: "https://user:secret@login.example.com/account", title: "로그인 페이지(합성)" },
+  { url: "http://plain.example.com/fees", title: "옛 안내(합성)" },
+];
+function webSearchScript(body) {
+  const last = body.messages?.at(-1);
+  if (last?.role !== "user" || !Array.isArray(last.content) || last.content.some(block => block?.type === "tool_result")) return null;
+  const said = String(last.content.filter(block => block?.type === "text").at(-1)?.text ?? "").trim();
+  if (!said || said.startsWith("[지금")) return null;
+  const packed = said.replace(/\s+/g, "");
+  if (/로그인|신청|예약|구매|주문|결제|제출|가입|채워|작성해/.test(packed) || /에서.*(찾아|검색|비교|최저가)/.test(packed)) return null;
+  if (!/[?？]$|얼마|언제|몇|어디|뭐|무엇|알려/.test(packed)) return null;
+  return { query: said.slice(0, 60), text: "찾아보니 온라인 발급은 무료이고 창구에서는 한 통에 400원이에요(합성 검색 결과). 민원 수수료 안내 기준이에요(미리보기 가짜 AI).", sources: FAKE_SOURCES };
+}
+let searchCall = 0;
+function webSearchStream({ query, text, sources }) {
+  const encoder = new TextEncoder();
+  const sse = payload => encoder.encode(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
+  const id = `srvtoolu_synthetic_${++searchCall}`;
+  console.log(`[fake-anthropic] talk web_search ${sources.length} sources`);
+  return new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(sse({ type: "message_start", message: { id: "msg_synthetic", type: "message", role: "assistant", content: [], usage: { input_tokens: 0, output_tokens: 0 } } }));
+      // 1) 서버 검색 — 입력은 조각으로, 결과는 블록 시작에 한꺼번에(공식 문서 web-search-tool 의 흐름 예)
+      controller.enqueue(sse({ type: "content_block_start", index: 0, content_block: { type: "server_tool_use", id, name: "web_search", input: {} } }));
+      controller.enqueue(sse({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ query }) } }));
+      controller.enqueue(sse({ type: "content_block_stop", index: 0 }));
+      controller.enqueue(sse({ type: "content_block_start", index: 1, content_block: { type: "web_search_tool_result", tool_use_id: id, content: sources.map(source => ({ type: "web_search_result", url: source.url, title: source.title, encrypted_content: "synthetic", page_age: null })) } }));
+      controller.enqueue(sse({ type: "content_block_stop", index: 1 }));
+      // 2) 답 — 글 조각 뒤 인용(citations_delta)이 하나씩
+      controller.enqueue(sse({ type: "content_block_start", index: 2, content_block: { type: "text", text: "" } }));
+      for (const piece of text.match(/.{1,8}/gsu) ?? [text]) controller.enqueue(sse({ type: "content_block_delta", index: 2, delta: { type: "text_delta", text: piece } }));
+      for (const source of sources) controller.enqueue(sse({ type: "content_block_delta", index: 2, delta: { type: "citations_delta", citation: { type: "web_search_result_location", url: source.url, title: source.title, encrypted_index: "synthetic", cited_text: "합성 인용" } } }));
+      controller.enqueue(sse({ type: "content_block_stop", index: 2 }));
+      controller.enqueue(sse({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 0, server_tool_use: { web_search_requests: 1 } } }));
+      controller.enqueue(sse({ type: "message_stop" }));
+      controller.close();
+    },
+  }), { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
 let talkCall = 0;
