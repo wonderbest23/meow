@@ -1,6 +1,7 @@
 import type { AgentRecipe, AgentVault } from "../types";
 import { fillAllowed, scopeHost } from "../vault-login/scope";
 import { vaultCardFits } from "../vault-login/other-way";
+import { LOGIN_LOOK_MS, LOGIN_MAX_FAILS, loginOutcome, pressesLogin, type LoginTrial } from "../vault-login/login-watch";
 import { connectionForSite } from "../connections";
 import { prepareFields } from "../fill";
 import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, identityScreenShown, type IdentityStep } from "../identity";
@@ -96,6 +97,8 @@ export type RunOptions = {
   sealed?: SealedAccess;
   /** 금고형 로그인 카드로 묻는가(작업 서버가 금고형 로그인을 받을 수 있을 때 — 스위치 AGENT_VAULT_LOGIN_ENABLED). 로그인 화면에서 저장한 로그인이 없으면 화면 넘겨받기 대신 카드 */
   vaultLogin?: boolean;
+  /** 금고형 로그인 카드로 막 받은 값(작업 서버 메모리) — 사이트가 로그인을 받아 준 뒤에만 금고에 저장한다(lib/agent/vault-login/trial.ts). 없으면 예전처럼 카드 값이 곧바로 금고에 */
+  trial?: LoginTrial;
   /** 연결하기 작업 — 끝날 때 로그인 상태를 금고의 이 자리(site)에 넣는다. cookieSite 는 쿠키가 속한 주소(없으면 site) */
   connect?: { site: string; label: string; cookieSite?: string };
   /** 시작할 때 되돌릴 로그인 상태 고르기 — 없으면 '작업 설명서의 사이트에 속한 금고 줄'. cookieSite 는 그 줄의 쿠키가 속한 주소(없으면 자리 이름 그대로) */
@@ -159,6 +162,13 @@ export class AgentRun {
   /** 금고 값을 '가려지지 않는 칸'에 넣은 화면 — 이 화면에 있는 동안 두뇌에게 화면 그림을 주지 않고 그 칸의 값을 지운다 */
   private tainted: { url: string; keys: Set<string> } | null = null;
   private sealedRefs: SealedRefView[] = [];
+  /** 금고의 로그인을 넣고 누른 뒤 사이트가 받아 줬는지 지켜보는 중(vault-login/login-watch.ts) — site: 금고 자리 · trial: 카드로 막 받은 시험 값인가 */
+  private login: { site: string; host: string; trial: boolean; pressed: boolean; looks: number } | null = null;
+  /** 사이트(묶음 호스트)마다 로그인이 틀린 횟수 — 세 번째면 카드 대신 화면 넘겨받기 */
+  private readonly loginFails = new Map<string, number>();
+  /** 이 일에서 로그인이 된 적이 있는가(되돌린 로그인 상태 · 엔진이 확인한 로그인 · 손님이 화면에서 한 로그인) — 다시 로그인 화면이면 '로그인이 풀렸어요' · 마지막 로그인 카드가 화면 넘겨받기였는가 */
+  private loggedIn = false;
+  private lastLoginScreen = false;
   /** 시작할 때 되돌린 로그인 상태의 자리 — 손님이 다시 로그인하면 이 자리에 새로 넣는다 */
   private restored: { site: string; label: string; cookieSite: string } | null = null;
   /** 본인확인 단계 — tried: 이번 실행에서 이미 시도했다(한 번만) · opened: 이미 누른 '여는 길' · poured: 값을 넣은 화면이 아직 떠 있다(두뇌에게 그림 · 값을 주지 않는다) · retries: 승인을 다시 기다린 횟수 */
@@ -295,6 +305,10 @@ export class AgentRun {
   /** 손님이 화면에서 직접 마치고 돌려줬다(login · otp · browser) */
   private async handedBack(request: AgentRequest, choice: { saveLogin?: boolean }) {
     const { reason } = request, offerSave = request.offerSave === true;
+    // 손님이 화면을 넘겨받아 직접 했다 — 카드로 받은 시험 값이 그대로 들어갔는지 확인할 수 없으니 버린다(확인되지 않은 값은 저장하지 않는다). 금고 카드에 답한 것은 그대로
+    if (!request.vault) { this.login = null; await this.opts.trial?.dropAll(); }
+    // 화면에서 손님이 로그인했다 — 그 뒤 로그인 화면이 다시 오면 '로그인이 풀렸어요'. 금고 카드에 답한 것은 엔진이 로그인을 확인한 뒤에(loginLook)
+    if (request.kind === "login" && !request.app) { this.lastLoginScreen = !request.vault; if (!request.vault) this.loggedIn = true; }
     let url = "";
     try { url = await this.opts.driver.url(); } catch { /* 아래에서 실패 처리 */ }
     if (!(await this.addressOk(url)).ok) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); return; }
@@ -399,6 +413,8 @@ export class AgentRun {
     const line = failLine("page_blocked", why.replace(/[\s.]+$/, "").slice(0, 60));
     const last = this.data.steps[this.data.steps.length - 1];
     if (last?.by === "system" && last.text === line) return;
+    // 손님 차례면 카드의 한 줄도 그 까닭으로 — 크롬 오류 화면만 남지 않게(막다른 곳 없음)
+    if (this.data.status === "needs_human") this.book.renote(line);
     this.record("system", line);
   }
 
@@ -586,6 +602,13 @@ export class AgentRun {
         // 결제 지킴이 — 결제됐는지 모르는 동안 화면마다 확인 번호 · '내역 없음'을 본다
         if (this.payment) this.paymentWatch(observation);
 
+        // 금고의 로그인을 넣고 누른 뒤 — 사이트가 받아 줬는지 엔진이 먼저 본다(AI 를 부르지 않는다). 틀렸으면 같은 카드를 다시, 맞았으면 그때 저장
+        if (this.login?.pressed) {
+          const look = await this.loginLook(observation);
+          if (look === "paused") break;
+          if (look === "again") continue;
+        }
+
         // 본인확인 단계 — 두뇌에게 묻기 전에 엔진이 한다(두뇌는 그 값을 보지 못한다)
         const did = await this.identityStep(observation);
         if (did === "paused") break;
@@ -671,6 +694,7 @@ export class AgentRun {
         catch { await this.finish("failed", "화면을 다루다가 문제가 생겨 멈췄어요"); break; }
         if (!this.running()) break;
         this.history.push({ by: "agent", action, outcome: "ok" });
+        if (this.login && !this.login.pressed && pressesLogin(action, action.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null, (el) => irreversibleButton(el) === "login")) this.login.pressed = true;
         this.record("agent", describe(action, observation, this.sealedRefs));
         if (this.opts.stepDelayMs) await this.sleep(this.opts.stepDelayMs);
       }
@@ -699,6 +723,9 @@ export class AgentRun {
     // 손님이 방금 같은 까닭으로 넘겨받았는데 곧바로 다시 넘어왔다 — 화면이 '아직 끝나지 않은 것 같아요'를 보여 준다
     const last = this.history[this.history.length - 1];
     const retry = last?.by === "human" && last.reason === reason && ask.kind !== "approve";
+    // 로그인 화면으로 다시 왔다 — 손님이 방금 마쳤다고 했으면 '아직 안 됐어요'(같은 화면 다시), 로그인된 적이 있으면 '로그인이 풀렸어요'(실패 종류 표 — 막다른 곳 없음)
+    const loginAgain = ask.kind === "login" && reason === "login" ? (retry ? "login_not_yet" : this.loggedIn || this.restored ? "login_lost" : null) : null;
+    if (loginAgain) ask = { ...ask, message: failLine(loginAgain) };
     // 연결하기 작업은 저장을 따로 묻지 않는다(연결이 곧 동의) — 끝날 때 넣는다
     const offerSave = ask.kind === "login" && Boolean(this.opts.sealed) && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url);
     /*
@@ -712,7 +739,9 @@ export class AgentRun {
     const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url)
       && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url)))
       // 소셜 로그인 단추만 있는 화면 · 부탁에 소셜 가입이라고 한 일은 아이디 · 비밀번호 카드로 못 들어간다 — 처음부터 화면 넘겨받기(vault-login/other-way.ts)
-      && vaultCardFits({ elements: observation.elements, goal: this.task.goal }) ? scopeHost(siteOf(observation.url)) : "";
+      && vaultCardFits({ elements: observation.elements, goal: this.task.goal })
+      // 손님이 화면에서 로그인하고 마쳤다고 했는데 아직 로그인 화면 — 같은 화면을 다시(카드로 바꾸지 않는다)
+      && !(retry && this.lastLoginScreen) ? scopeHost(siteOf(observation.url)) : "";
     const request = this.open({ kind: ask.kind, reason, message: paid?.message || ask.message || askMessage(reason), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
     if (ask.kind === "approve" && ask.autonomy && action) {
       // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다
@@ -721,6 +750,33 @@ export class AgentRun {
       const el = action?.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null;
       this.press = { requestId: request.id, url: observation.url, x: action?.kind === "click" ? action.x : 0, y: action?.kind === "click" ? action.y : 0, key: el ? elementKey(el) : null, reason, tier: el ? ask.tier ?? "hand" : "hand", label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "", ...(paid ? { payment: paid.snapshot } : {}) };
     }
+  }
+
+  /**
+   * 로그인을 누른 뒤의 화면 — 엔진이 본다(vault-login/login-watch.ts). AI 를 부르지 않는다.
+   *   맞았다: 카드로 받은 시험 값이면 이때 금고에 저장하고 한 줄 · 틀렸다: 사이트의 오류 창을 닫고, 시험 값은 버리고(옛 값은 그대로), 같은 카드를 까닭 한 줄과 다시(세 번째면 화면 넘겨받기)
+   */
+  private async loginLook(observation: Observation): Promise<"paused" | "again" | "go"> {
+    const watch = this.login!;
+    const seen = loginOutcome(observation, ++watch.looks);
+    if (seen.kind === "wait") { await this.sleep(LOGIN_LOOK_MS); return "again"; }
+    this.login = null;
+    if (seen.kind === "hand") { if (watch.trial) await this.opts.trial?.drop(watch.site); return "go"; }
+    if (seen.kind === "ok") {
+      this.loginFails.delete(watch.host); this.loggedIn = true;
+      if (watch.trial && this.opts.trial) this.record("system", await this.opts.trial.confirm(watch.site) ? "로그인 정보를 저장했어요" : "로그인은 됐지만 로그인 정보를 저장하지 못했어요. 다음에 다시 넣어 주세요");
+      return "go";
+    }
+    if (seen.close) { try { const at = center(seen.close); await this.opts.driver.click(at.x, at.y); this.actions++; } catch { /* 닫지 못해도 카드는 띄운다 */ } }
+    if (watch.trial) await this.opts.trial?.drop(watch.site);
+    const fails = (this.loginFails.get(watch.host) ?? 0) + 1;
+    this.loginFails.set(watch.host, fails);
+    const card = fails < LOGIN_MAX_FAILS && this.opts.vaultLogin && this.opts.sealed && !this.opts.connect && loginSaveAllowed(observation.url) && Boolean(watch.host);
+    const offerSave = Boolean(this.opts.sealed) && !this.opts.connect && loginSaveAllowed(observation.url);
+    this.open(card
+      ? { kind: "login", reason: "login", message: failLine("login_wrong"), vault: watch.host, screen: false, retry: true }
+      : { kind: "login", reason: "login", message: failLine(fails >= LOGIN_MAX_FAILS ? "login_wrong_thrice" : "login_wrong_screen"), ...(offerSave ? { offerSave: true } : {}), retry: true });
+    return "paused";
   }
 
   /* ── 결제 지킴이(payment-guard.ts) ── */
@@ -910,6 +966,8 @@ export class AgentRun {
           // 지금 페이지의 호스트를 함께 준다 — 금고가 그 사이트 · 하위 주소 · 같은 서비스 묶음이 아니면 열지 않는다(lib/agent/vault-login/scope.ts)
           await this.opts.sealed!.use(ref.id, action.part, (plain) => driver.type(plain), { host: siteOf(observation.url) });
           this.pouredLoginUrl = observation.url;
+          // 비밀번호를 넣었다 — 로그인을 누르면 사이트가 받아 줬는지 지켜본다(저장해 둔 값이든 카드로 막 받은 값이든)
+          if (action.part === "password" && ref.kind === "login") this.login = { site: ref.site, host: scopeHost(siteOf(observation.url)), trial: this.opts.trial?.owns(ref.id) ?? false, pressed: false, looks: 0 };
         }
         break;
       }

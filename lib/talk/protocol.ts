@@ -46,7 +46,7 @@ export type TalkCard =
   /** 끝난 서버 브라우저 카드(화면 넘겨받기) — 화면이 남긴다. '만료' 모양(흐린 썸네일 · 흰 알약)으로 남는다(명세 10 §4-3). 썸네일은 저장하지 않는다. line = 넘겨받을 때의 안내 한 줄 */
   | { kind: "browser"; id: string; title: string; line: string; emoji?: string }
   /** 금고형 로그인 카드가 남긴 알약 — 화면이 남긴다. saved: 금고에 저장함(✓ 회색 알약) · superseded: 새 카드가 와서 대체됨(흐린 알약, 누를 수 없음). 값은 없다(components/agent-vault-login-card.tsx) */
-  | { kind: "vault_login"; id: string; title: string; line: string; site: string; state: "saved" | "superseded" }
+  | { kind: "vault_login"; id: string; title: string; line: string; site: string; state: "saved" | "sent" | "superseded" }
   /** 전화 대행 카드 — 도구 place_call 이 낸다(lib/phone/tool.ts). 승인 카드로 그리고, 답과 통화 진행은 화면이 적어 둔다(lib/talk/call-card.ts — chosen · live · ended) */
   | TalkCallCard
   /** 예약 확인 카드 — AI 가 쓴 초안(draft_schedule). 손님이 [예약하기]를 눌러야 확정된다(lib/schedule/tool.ts · 실측 선택지 카드 모양) */
