@@ -24,7 +24,8 @@ export type DeviceDriverOptions = {
   /** 엔진의 지금 차례(작업 서버가 준다) — 엔진은 상태 알림보다 먼저 걸음을 할 때가 있다(승인 직후 그 버튼 누르기). 화면을 바꾸는 걸음 직전에 맞춘다 */
   turnNow?: () => DeviceTurn;
 };
-type Pending = { command: DeviceCommand; resolve(value: unknown): void; reject(error: Error): void; cancel: (() => void) | null; sent: boolean };
+/** deadline: 처음 보낸 때 + 그 걸음의 기다림 — 다시 붙어 다시 보내도 늘지 않는다(2026-12-07 운영: 1.2초마다 다시 붙어 기다림이 처음부터 돌아 6분 넘게 running) */
+type Pending = { command: DeviceCommand; resolve(value: unknown): void; reject(error: Error): void; cancel: (() => void) | null; sent: boolean; deadline: number | null };
 
 export class DeviceGoneError extends Error { constructor() { super("device_gone"); } }
 
@@ -44,11 +45,13 @@ export class DeviceBrowserDriver implements BrowserDriver {
   private everLinked = false;
   private lastUrl = "";
   private readonly schedule: (fn: () => void, ms: number) => () => void;
+  private readonly now: () => number;
   private readonly limits: { stepMs: number; gotoMs: number; connectMs: number };
 
   constructor(private readonly opts: DeviceDriverOptions = {}) {
     this.size = opts.size ?? { width: 412, height: 640 };
     this.schedule = opts.schedule ?? ((fn, ms) => { const timer = setTimeout(fn, ms); (timer as { unref?: () => void }).unref?.(); return () => clearTimeout(timer); });
+    this.now = opts.now ?? Date.now;
     this.limits = { stepMs: opts.limits?.stepMs ?? DEVICE_LIMITS.stepMs, gotoMs: opts.limits?.gotoMs ?? DEVICE_LIMITS.gotoMs, connectMs: opts.limits?.connectMs ?? DEVICE_LIMITS.connectMs };
   }
 
@@ -95,11 +98,16 @@ export class DeviceBrowserDriver implements BrowserDriver {
 
   private post(command: DeviceCommand) { try { this.send?.(command); } catch { /* 끊긴 통로 — link(null) 이 곧 온다 */ } }
   private settle(item: Pending, value: unknown) { this.pending.delete(item.command.seq); item.cancel?.(); item.resolve(value); }
+  /**
+   * 걸음 보내기 — 기다림은 처음 보낸 때부터 한 번만 잰다. 끊겼다 다시 붙어 다시 보내면 남은 시간만 기다린다(시계를 처음부터 다시 돌리지 않는다).
+   * 그래서 통로가 붙었다 끊기기를 되풀이해도(답이 통로를 못 지나는 경우 포함) 걸음은 한도 안에 실패하고 엔진이 멈춘다 — 영영 running 이 없다
+   */
   private dispatch(item: Pending) {
     if (!this.send) return;
     item.sent = true;
     item.cancel?.();
-    item.cancel = this.schedule(() => { if (this.pending.delete(item.command.seq)) item.reject(new Error("timeout")); }, item.command.op === "goto" ? this.limits.gotoMs : this.limits.stepMs);
+    item.deadline ??= this.now() + (item.command.op === "goto" ? this.limits.gotoMs : this.limits.stepMs);
+    item.cancel = this.schedule(() => { if (this.pending.delete(item.command.seq)) item.reject(new Error("timeout")); }, Math.max(item.deadline - this.now(), 0));
     this.post(item.command);
   }
   /** 기기가 없으면 다시 붙기를 기다린다 — 넘으면 기다리던 걸음을 모두 실패로(엔진이 멈춘다) */
@@ -117,7 +125,7 @@ export class DeviceBrowserDriver implements BrowserDriver {
     // 엔진이 하는 걸음이면 엔진 차례다 — 기기에 알린 차례가 늦었으면(손님 차례로 남아 있으면) 먼저 알린다. 만져서 멈춘 것(에이전트 차례 중)은 그대로 둔다
     if (DEVICE_MUTATING.has(op) && this.turn === "human" && this.opts.turnNow?.() === "agent") this.setTurn("agent");
     return new Promise((resolve, reject) => {
-      const item: Pending = { command: { seq: ++this.seq, op, ...(args ? { args } : {}) }, resolve, reject, cancel: null, sent: false };
+      const item: Pending = { command: { seq: ++this.seq, op, ...(args ? { args } : {}) }, resolve, reject, cancel: null, sent: false, deadline: null };
       this.pending.set(item.command.seq, item);
       if (this.send) this.dispatch(item); else this.armDeviceWait();
     });

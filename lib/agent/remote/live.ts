@@ -14,6 +14,7 @@ import { BROWSER_GONE, CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, realClock, startWat
  *                      화면이 보이는지 바뀌면 { type: "view", on } — 안 보이면 작업 서버가 그림을 0장 보낸다. 그림은 blob 주소로 넘기고 최근 2개만 살려 둔다
  *                      { event: "hello", data: { v, tick, inputs } }(붙자마자 — 예전 작업 서버는 보내지 않는다) · { event: "tick" }(살아 있음 — hello 의 tick 간격마다)
  *   끊김               4410 = 작업이 끝남(까닭 browser_gone 이면 서버 브라우저가 닫힘) — 다시 붙지 않는다 · 4401 = 입장권 만료 — 곧바로 다시 붙는다 · 그 밖 = 1 · 2 · 4 …초 뒤 다시
+ *                      (간격은 통로가 10초 넘게 살아 있었을 때만 1초로 돌아간다 — 붙자마자 끊기는 통로를 1초마다 새로 만들지 않는다)
  *   감시 고리          통로가 없으면 5초, 있으면 60초마다 입장권을 새로 받아 두고 · 통로를 검사하고 · 못 보낸 답을 보낸다. 앱으로 돌아오면 1초 뒤 검사(lib/agent/remote/handover.ts)
  *   손님 → 작업 서버   { type: "input", input: { type: "tap" | "text" | "key" | "scroll", … } } · { type: "resume", saveLogin }(요청 장부를 모르는 예전 작업 서버)   (좌표는 0~1 비율)
  *                      { type: "ack", seq }(받은 이진 그림) · { type: "view", on }(화면 그림 칸이 보이는가)
@@ -80,6 +81,11 @@ type SocketLike = { readyState: number; binaryType?: string; onmessage: ((event:
 export type LiveEnv = { /** 이 기기가 기기 안 브라우저를 돌릴 수 있다(앱의 DeviceBrowser 부품) — 붙을 때 device=1. 기기 작업이 아니면 작업 서버가 무시한다 */ device?: boolean; clock: HandoverClock; socket(url: string): SocketLike; fetch: typeof fetch; document: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">; /** 그림 → blob 주소 만들기 · 지우기(없으면 브라우저 URL.createObjectURL) */ objectUrl?: { create(jpeg: Uint8Array): string; revoke(url: string): void } };
 const blobUrls: NonNullable<LiveEnv["objectUrl"]> = { create: (jpeg) => URL.createObjectURL(new Blob([jpeg.slice()], { type: "image/jpeg" })), revoke: (url) => URL.revokeObjectURL(url) };
 const OPEN = 1;
+/**
+ * 다시 붙기 간격(1 · 2 · 4 …15초)을 처음으로 돌리는 것은 통로가 이만큼 살아 있었을 때만 — 붙자마자 메시지를 받고 곧 끊기는 통로(답이 통로를 못 지남 · 서버가 곧바로 닫음)를
+ * 1초마다 새로 만들지 않는다(2026-12-07 운영: 같은 일 · 같은 화면이 분당 47번 새로 붙었다)
+ */
+export const LIVE_STABLE_MS = 10_000;
 
 export function remoteLive(runId: string, first?: LiveTicket | null, env: Partial<LiveEnv> = {}): LiveConnect {
   const api = `/api/agent/runs/${encodeURIComponent(runId)}`;
@@ -87,7 +93,7 @@ export function remoteLive(runId: string, first?: LiveTicket | null, env: Partia
     const clock = env.clock ?? realClock, doc = env.document ?? document, request = env.fetch ?? ((input, init) => fetch(input, init));
     const open = env.socket ?? ((url: string) => new WebSocket(url) as unknown as SocketLike);
     const urls = env.objectUrl ?? blobUrls;
-    let ticket = first ?? null, socket: SocketLike | null = null, closed = false, ended = false, tries = 0, timer: Cancel | null = null, connecting = false;
+    let ticket = first ?? null, socket: SocketLike | null = null, closed = false, ended = false, tries = 0, timer: Cancel | null = null, connecting = false, openedAt = 0;
     /* 화면 그림 — 지금 보이는가(카드가 알린다) · 이 통로에 마지막으로 알린 값 · 살려 둔 blob 주소(최근 2개) */
     let viewing = true, told: boolean | null = null;
     const shown: string[] = [];
@@ -121,20 +127,18 @@ export function remoteLive(runId: string, first?: LiveTicket | null, env: Partia
         // 입장권은 맨 끝에 — 앞에 이진 그림 · 지금 화면이 보이는지(예전 작업 서버는 모르는 칸이라 무시한다)
         const ws = open(`${used.url}?frames=bin&view=${viewing ? 1 : 0}${env.device ? "&device=1" : ""}&token=${encodeURIComponent(used.token)}`);
         ws.binaryType = "arraybuffer";
-        socket = ws; heartbeat = false; lastMessageAt = clock.now(); told = viewing;
+        socket = ws; heartbeat = false; lastMessageAt = clock.now(); openedAt = clock.now(); told = viewing;
         ws.onmessage = (event) => {
           lastMessageAt = clock.now();
           if (typeof event.data !== "string") {
             const wire = readFrame(event.data);
             if (!wire) return;
-            tries = 0;
             say({ type: "ack", seq: wire.seq });
             showFrame(urls.create(wire.jpeg), wire.width, wire.height, true);
             return;
           }
           let message: { event?: string; data?: unknown };
           try { message = JSON.parse(String(event.data)) as { event?: string; data?: unknown }; } catch { return; }
-          tries = 0;
           if (message.event === "state") { const state = message.data as RunState; if (ENDED.has(state.status)) finish(); handlers.onState(state); }
           else if (message.event === "frame") { const frame = message.data as { data: string; width: number; height: number }; showFrame(`data:image/jpeg;base64,${frame.data}`, frame.width, frame.height, false); }
           else if (message.event === "fields") handlers.onFields(message.data as LiveField[]);
@@ -154,6 +158,8 @@ export function remoteLive(runId: string, first?: LiveTicket | null, env: Partia
           if (event.code === CLOSE_RUN_ENDED) { finish(); if (event.reason === BROWSER_GONE) handlers.onBrowserGone?.(); return; }
           // 4401: 입장권 만료 — 미리 받아 둔 입장권(또는 새 입장권)으로 곧바로 다시 붙는다
           if (event.code === CLOSE_TOKEN_EXPIRED) { tries = 0; void connect(); return; }
+          // 한동안 살아 있던 통로가 끊겼으면 1초부터 — 붙자마자 끊긴 통로는 간격을 늘려 간다(LIVE_STABLE_MS)
+          if (clock.now() - openedAt >= LIVE_STABLE_MS) tries = 0;
           retry();
         };
         ws.onerror = () => { try { ws.close(); } catch { /* 이미 닫힘 */ } };
