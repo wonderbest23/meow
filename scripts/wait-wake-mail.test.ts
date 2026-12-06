@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { secretsIn } from "./lib/no-secrets";
 
 /*
  * 규칙 시험 — 답을 받는 길 넓히기: 연결된 메일(MCP)에서 그 스레드의 새 답만 읽기(표 lib/rules/wait-wake.json 의 확인 길 mail · 읽는 도구 표 mailReaders).
@@ -25,6 +26,7 @@ const strip = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
   type Wait = import("../lib/wait/machine").Wait;
   type ConnectionRecord = import("../lib/connect/store").ConnectionRecord;
   type McpCatalogEntry = import("../lib/connect/mcp-catalog").McpCatalogEntry;
+  type MemoryStore = InstanceType<typeof MemoryConnectStore>;
 
   const START = Date.parse("2026-12-10T00:00:00Z");
   const OWNER = "h".repeat(64);
@@ -63,7 +65,7 @@ const strip = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
     return { calls, fn: fn as unknown as typeof fetch, toolCalls: () => calls.filter((call) => call.method === "tools/call") };
   }
   const wait = { id: "0123abcd-0000-4000-8000-000000000002", ownerHash: OWNER, route: "sealed", name: "회신 기다림", kind: "reply", createdAt, check: { how: "mail", need: 1, of: 1, from: [], connection: "connection-1", thread: "thread-1" } } as unknown as Wait;
-  const deps = (store: MemoryConnectStore, server: ReturnType<typeof mcpServer>, patch: Record<string, unknown> = {}) => ({
+  const deps = (store: MemoryStore, server: ReturnType<typeof mcpServer>, patch: Record<string, unknown> = {}) => ({
     store, ring, fetch: server.fn, now: () => new Date(START + 300_000), allowed: async () => true, readers: [READER], catalog: (id: string) => (id === ENTRY.id ? ENTRY : undefined), ...patch,
   });
 
@@ -98,7 +100,7 @@ const strip = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
     assert.equal(calls[0].auth, "Bearer access-token-value", "열쇠는 머리글에만");
     assert.ok(!server.calls.some((call) => JSON.stringify(call.params ?? {}).includes("send_email")), "보내기 도구는 부르지 않는다");
     assert.deepEqual(store.events.map((event) => [event.action, event.tool, event.context, event.result]), [["token_sent", "get_thread", "wait", "pending"]], "보내기 전에 사용 기록(무엇을 읽었는지 · 결과 내용은 없음)");
-    assert.ok(!/비밀|본문|제목|계좌|123-456|kim@example/.test(JSON.stringify(result)), "본문 · 제목 · 주소는 결과에 없다");
+    assert.deepEqual(secretsIn(result, ["비밀", "본문", "제목", "계좌", "123-456", "kim@example"]), [], "본문 · 제목 · 계좌 번호 · 주소는 결과에 없다");
   }
   // 글로 온 답(content text JSON) · 이름 없는 보낸 사람 · 목록 밖 모양
   {
@@ -114,7 +116,7 @@ const strip = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
   }
 
   // ④ 막힘(channel)
-  const blockedWith = async (why: string, store: MemoryConnectStore, server: ReturnType<typeof mcpServer>, patch: Record<string, unknown> = {}, calls = 0) => {
+  const blockedWith = async (why: string, store: MemoryStore, server: ReturnType<typeof mcpServer>, patch: Record<string, unknown> = {}, calls = 0) => {
     assert.deepEqual(await mailProbe(deps(store, server, patch))(wait), { state: "blocked", reason: "channel" }, why);
     assert.equal(server.toolCalls().length, calls, `${why}: 도구 부름 ${calls}`);
   };

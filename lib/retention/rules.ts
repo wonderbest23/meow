@@ -70,6 +70,7 @@ export const RETENTION_RULES: readonly RetentionRule[] = [
   { id: "connection-events", feature: "연결된 앱", table: "connection_events", column: "at", days: RETENTION_DAYS.usage, basis: "구현(대입): 연결 사용 기록 365일 — 참고 앱 '사용 기록 365일'" },
   { id: "vault-log", feature: "대행에 맡긴 로그인 상태 · 본인확인 정보", table: "agent_vault_log", column: "at", days: RETENTION_DAYS.usage, basis: "구현(대입): 금고 사용 기록 365일 — 참고 앱 '쓰기 전 기록 365일'" },
   { id: "progress-displays", feature: "앱 알림", table: "push_progress_displays", column: "updated_at", days: RETENTION_DAYS.inactive, basis: "구현(대입): 잠금 화면 진행 표시 기록 30일 — 참고 앱 '백그라운드 작업 30일'" },
+  { id: "waits-ended", feature: "기다렸다 깨어나 잇기", table: "talk_waits", column: "ended_at", whereNotNull: "ended_at", days: RETENTION_DAYS.inactive, basis: "구현(대입): 끝난(깨어남 · 기한 지남 · 확인 다 씀 · 그만둠) 기다림은 끝난 때부터 30일 — 참고 앱 '백그라운드 작업 30일', 열린 기다림은 지우지 않음 · 알림 줄(talk_wait_notices)은 외래키 cascade 로 함께" },
 ];
 
 /** 하루 한 번 — KST 4시 0~4분(5분 예약 실행이 한 번 걸리는 창) */

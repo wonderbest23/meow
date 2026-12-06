@@ -1,9 +1,10 @@
-import { ACTIVITY_HREF, mailAfter } from "../schedule/notices";
+import { mailAfter } from "../schedule/notices";
 import { runAutonomy } from "../schedule/runner";
 import type { AutonomyLevel } from "../prefs/autonomy";
 import type { TalkCard } from "../talk/protocol";
-import { fillWaitLine, WAIT_TABLE } from "../rules/wait-wake";
-import { WAKE_AUTONOMY_CEILING } from "./config";
+import { needConnectionCard } from "../talk/connect-need";
+import { blockSpec, fillWaitLine, WAIT_TABLE } from "../rules/wait-wake";
+import { WAIT_SCREEN_HREF, WAKE_AUTONOMY_CEILING } from "./config";
 import type { Wait, WaitStep } from "./machine";
 import type { WaitNoticeRow, WaitStore } from "./store";
 
@@ -13,7 +14,9 @@ import type { WaitNoticeRow, WaitStore } from "./store";
  *   잇기          조건 맞음 + continue 면 맡긴 일 길(startWork — 운영은 startAgentRun: 같은 문 · 같은 하루 상한 · 같은 승인 카드)로 한 번 시작한다.
  *                 자율 단계는 wakeAutonomy(계정) — '되돌리기 어려운 것은 묻기'보다 느슨할 수 없다(결제 · 제출 · 예약 확정 · 보내기를 자동으로 누르지 않음).
  *                 동의가 없거나 문이 닫혔거나 거절당하면 시작하지 않고 그 까닭을 한 줄로 — 다시 시도하지 않는다(기다림은 이미 깨어남)
- *   대화          알림 한 줄(+ 잇기 한 줄 · 작업 카드)을 그 대화에 오늘창업 말로 남긴다
+ *   대화          알림 한 줄(+ 잇기 한 줄 · 작업 카드)을 그 대화에 오늘창업 말로 남긴다. 막힌 까닭의 카드가 connect 면(로그인이 필요해요) 그 사이트 연결 카드 한 장
+ *                 (lib/talk/connect-need.ts 의 같은 카드 — 연결은 손님이 직접, 비밀번호를 받지 않는다)
+ *   여는 곳        알림 · 메일 · 기기 알림은 기다림 화면(WAIT_SCREEN_HREF)을 연다
  *   기기 알림     메일과 같은 때만(표의 mail · 받을 계정 봉인이 있을 때)
  */
 export type WakeIdentity = { userId: string; consented: boolean };
@@ -43,7 +46,7 @@ export async function deliverStep(deps: DeliverDeps, step: WaitStep): Promise<{ 
   const { wait, notice } = step;
   if (!notice) return { noticed: false, started: false };
   const now = deps.now();
-  const row = await deps.store.addNotice({ wait, notice, href: ACTIVITY_HREF, mailAfter: mailAfter(now.getTime()), now });
+  const row = await deps.store.addNotice({ wait, notice, href: WAIT_SCREEN_HREF, mailAfter: mailAfter(now.getTime()), now });
   if (!row) return { noticed: false, started: false };
 
   let resumeText = "";
@@ -60,12 +63,18 @@ export async function deliverStep(deps: DeliverDeps, step: WaitStep): Promise<{ 
     if (result.ok) {
       started = true;
       resumeText = WAIT_TABLE.resumeLines.started;
-      const startUrl = resume.startUrl ?? (wait.check.how === "page" ? wait.check.url : undefined);
+      const startUrl = resume.startUrl ?? ("url" in wait.check ? wait.check.url : undefined);
       cards.push({ kind: "work", id: `wait-${wait.id}`, ...(wait.planId ? { planId: wait.planId } : {}), title: wait.name, line: resumeText, goal: resume.goal, ...(startUrl ? { startUrl } : {}), runId: result.runId, at: now.getTime() });
       await deps.store.save(wait, { ...wait, agentRunId: result.runId }).catch(() => null);
     } else resumeText = fillWaitLine(WAIT_TABLE.resumeLines.notStarted, { why: result.why });
   }
 
+  // 로그인이 필요해요 — 그 사이트 연결 카드 한 장(표의 blockReasons card)
+  if (notice.outcome === "blocked" && blockSpec(wait.blockedReason)?.card === "connect" && "url" in wait.check) {
+    const host = new URL(wait.check.url).hostname.replace(/^www\./, "");
+    const made = needConnectionCard({ id: `wait-${wait.id}-connect-${notice.atCheck}`, services: [host], then: "이어서 지켜볼게요", now, planId: wait.planId });
+    if (made.ok) cards.push(made.card);
+  }
   const text = `${row.line}${resumeText ? ` ${resumeText}` : ""}`;
   if (deps.record) await deps.record(wait, { id: WAIT_RESULT_ID(wait, notice), text, cards }).catch(() => false);
   if (deps.push && row.mailState === "pending") await deps.push(row, wait).catch(() => undefined);

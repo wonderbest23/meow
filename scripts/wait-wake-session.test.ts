@@ -184,9 +184,12 @@ const strip = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
   assert.match(server, /session: sessionProbe\(\{[^}]*ownerFor: \(wait\) => vaultOwnerFor\(/, "5분 실행이 로그인 화면 확인 함수를 넘긴다 — 가명은 금고 문을 지난 계정만");
   // 금고 문은 기다림 문과 따로 한 파일 — 기존 규칙을 그대로 빌려 쓴다(맡긴 일의 금고와 같은 agentAccess operator · 작업 서버 열쇠로 만든 가명)
   const gates = strip(read("lib/wait/borrowed-gates.ts"));
-  assert.match(gates, /agentAccess\([^)]*"operator"\)/, "금고를 쓸 수 있는 계정 = 맡긴 일의 금고와 같은 문(agentAccess operator)");
+  assert.match(gates, /agentVaultAllowed\(who\.email, agentDeps\)/, "금고를 쓸 수 있는 계정 = 맡긴 일의 금고와 같은 한 함수");
+  assert.ok(!/remote\/access["']/.test(read("lib/wait/borrowed-gates.ts")), "서버 브라우저 문(access.ts)을 새로 가져다 쓰지 않는다 — 맡긴 일의 금고 함수를 빌린다");
   assert.match(gates, /ownerAlias\(/, "작업 서버에는 가명만");
-  assert.match(strip(read("lib/agent/remote/service.ts")), /const canSave = agentAccess\(identity!\.email, deps, "operator"\);/, "빌려 쓰는 규칙이 맡긴 일의 금고 규칙과 같은 함수 · 같은 범위");
+  const remoteService = strip(read("lib/agent/remote/service.ts"));
+  assert.match(remoteService, /export const agentVaultAllowed = \(email: string \| null, deps: [^)]*\): boolean => agentAccess\(email, deps, "operator"\);/, "금고 함수 = 운영자 범위(agentAccess operator)");
+  assert.match(remoteService, /const canSave = agentVaultAllowed\(identity!\.email, deps\);/, "빌려 쓰는 규칙이 맡긴 일의 금고 규칙과 같은 함수 · 같은 범위");
 
   console.log("wait-wake-session: 금고 꺼내 쓰기 5갈래 · 읽기 판정 7갈래 · 작업 서버 길 5 · 오늘창업 서버 길 10 통과");
 })().catch((error) => { console.error(error); process.exit(1); });

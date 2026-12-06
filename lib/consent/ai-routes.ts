@@ -145,6 +145,7 @@ export const AI_CONSENT_EXEMPT: readonly AiExempt[] = [
   { path: "/api/talk/screen-data", why: "예약 목록 · 실행 기록 · 알림 설정 · 오늘 제안 읽기(GET) — AI 를 부르지 않는다(제안 만들기는 POST /api/talk/offers)" },
   { path: "/api/talk/offers/impressions", why: "제안이 보였다고 세기 — AI 를 부르지 않는다" },
   { path: "/api/talk/notification-settings", why: "알림 설정('에이전트가 스스로 한 일') 저장 — AI 를 부르지 않는다" },
+  { path: "/api/talk/waits", why: "기다리는 일 목록 · 알림 줄 읽기(GET) · 그만두기 하나(POST — 저장소만). AI 를 부르지 않는다(확인은 5분 실행이 화면 · 메일을 읽어 코드가 견준다 — AI 없음)" },
   { path: "/api/push/devices", why: "알림 받을 기기(웹 푸시) 등록 · 지우기 — AI 를 부르지 않는다" },
   { path: "/api/account-security", why: "계정 보호(전화 확인 · 인증 앱 · 기기 · 나라 · 초기화) — AI 를 부르지 않는다" },
   { path: "/api/account-security/phone-sign-in", why: "전화번호 로그인(로그인 전) — AI 를 부르지 않는다" },

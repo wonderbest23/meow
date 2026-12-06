@@ -261,6 +261,17 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
     const plain = await createWait({ ...w.svc, mailReady: undefined }, { ownerHash: "owner-2", planId: null, route: null }, example("mail"));
     assert.ok(plain.ok && plain.wait.check.how === "inbox", "메일 연결 확인이 없으면 손님 말 길");
   }
+  // 메일 번호 모양 — 메일 서버가 준 불투명한 번호만(base64 모양은 받고, @ 가 섞인 주소 · 빈 값 · 긴 값 · 빠진 칸은 받지 않는다)
+  {
+    const w = world();
+    const draft = (mail: unknown) => ({ ...example("mail"), check: { need: 1, of: 1, from: [], mail } });
+    const good = await createWait(w.svc, { ownerHash: "owner-9", planId: null, route: null }, draft({ connection: "c-1", thread: "AAMkAGI2T+/x=" }));
+    assert.ok(good.ok && good.wait.check.how === "mail", "base64 모양 스레드 번호는 받는다(비밀번호 모양으로 오인하지 않는다)");
+    for (const bad of [{ connection: "c-1", thread: "kim@example.com" }, { connection: "c 1", thread: "t-1" }, { connection: "c-1", thread: "" }, { connection: "c-1", thread: "x".repeat(201) }, { connection: "c-1" }]) {
+      const out = await createWait(w.svc, { ownerHash: "owner-8", planId: null, route: null }, draft(bad));
+      assert.ok(!out.ok && out.code === "bad", `받지 않는 메일 번호: ${JSON.stringify(bad).slice(0, 60)}`);
+    }
+  }
 
   // ③ 해당 없는 칸 — 모든 사건 × 모든 상태에서 생기지 않는다(기계 바로) · 표에 없는 길 바꾸기는 거절
   const EVENTS: WaitEvent[] = [
