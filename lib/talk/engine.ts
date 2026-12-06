@@ -5,6 +5,7 @@ import { TALK_MESSAGES, type TalkEndReason, type TalkEvent, type TalkHistoryTurn
 import { readyTools, TALK_THINKING, type TalkTool, type TalkToolContext } from "./tools";
 import { TALK_LIMITS } from "./config";
 import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
+import { stepJoin } from "./bubbles";
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
 
 /** 서버 도구가 도는 동안의 상태 한 줄 — 내장 웹 검색과 같은 실측 이름 */
@@ -60,11 +61,11 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   const speakIfSilent = () => {
     if (!spoke) {
       const line = [[...new Set(turn.say.filter(Boolean))].join(" "), turn.question].filter(Boolean).join("\n\n");
-      if (line) { spoke = true; emit({ type: "text", text: line, seg: seg || 1 }); }
+      if (line) { emit({ type: "text", text: `${stepJoin(final)}${line}`, seg: seg || 1 }); spoke = true; }
     }
     // 예전 값을 다시 썼는데 AI 가 밝히지 않았으면 한 줄(lib/talk/reply-style.ts · 명세 01 ② C-13)
     const note = reusedNote(turn.reused ?? [], final);
-    if (note) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${note}`, seg: seg || 1 }); spoke = true; }
+    if (note) { emit({ type: "text", text: `${stepJoin(final)}${note}`, seg: seg || 1 }); spoke = true; }
     // 늘 붙는 줄 — 멈춤 답의 완료형(도구가 '멈췄다'를 돌려줄 때만 생긴다 · lib/talk/stop.ts). AI 가 말을 했어도 그 뒤 새 문단으로
     // 내려앉기 — 지금까지 나간 글 · 낸 카드 수를 보고 덧붙일 줄(결과 차례: 표가 없고 결과 값이 말에 없으면 작업 서버 결과 글 — lib/talk/result-cards.ts resultSaid)
     const more = input.ensure?.(final, turn.cards);
@@ -72,7 +73,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 이미 나간 글과 같은 줄은 다시 붙이지 않는다(말 없이 끝나 결과 글이 방금 나간 경우)
     const tail = turn.tail.filter((line) => line && !final.includes(line)).join(" ");
     turn.tail = [];
-    if (tail) { emit({ type: "text", text: `${spoke ? "\n\n" : ""}${tail}`, seg: seg || 1 }); spoke = true; turn.tail = []; }
+    if (tail) { emit({ type: "text", text: `${stepJoin(final)}${tail}`, seg: seg || 1 }); spoke = true; turn.tail = []; }
   };
   const tools = readyTools(deps.tools, context), definitions = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
   const messages = talkMessages(input), toolCalls: string[] = [];
@@ -80,11 +81,12 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   for (let step = 1; step <= deps.maxSteps; step++) {
     seg = step;
     const spokeBefore: boolean = spoke;
-    // 걸음이 바뀌면 문단도 바뀐다 — 도구를 부르기 전의 말과 그 뒤의 말이 한 줄로 붙지 않게, 이 걸음의 첫 글 앞에 빈 줄 하나
+    // 걸음이 바뀌면 문단도 바뀐다 — 도구를 부르기 전의 말과 그 뒤의 말이 한 줄로 붙지 않게, 이 걸음의 첫 글 앞에 빈 줄 하나.
+    // 앞 말이 문장 중간(쉼표)에서 끝났으면 한 칸만 — '네,' 조각이 말풍선 하나로 남지 않게(lib/talk/bubbles.ts stepJoin)
     let gap = spoke, typed = false, wrote = false;
     const call = () => deps.model({ system: deps.system, tools: definitions, messages, onText: (chunk) => {
       if (!chunk) return;
-      const text = gap ? `\n\n${chunk.replace(/^\s+/, "")}` : chunk;
+      const text = gap ? `${stepJoin(final)}${chunk.replace(/^\s+/, "")}` : chunk;
       if (gap && !chunk.trim()) return;
       // AI 글 첫 조각 바로 앞 — 입력 중(thinking + typing), 걸음마다 한 번
       if (!typed) { typed = true; emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true }); }
@@ -129,6 +131,6 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   }
   // 걸음 상한 — 더 부르지 않고 정직하게 멈춘다
   speakIfSilent();
-  emit({ type: "text", text: `${spoke ? "\n\n" : ""}${TALK_MESSAGES.steps}`, seg: deps.maxSteps + 1 });
+  emit({ type: "text", text: `${stepJoin(final)}${TALK_MESSAGES.steps}`, seg: deps.maxSteps + 1 });
   return close("steps", deps.maxSteps);
 }

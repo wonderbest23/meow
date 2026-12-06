@@ -9,6 +9,7 @@ import { whenLine } from "../../../lib/talk/bubbles";
 import { settledBubbles, talkBubbles, talkStreamText, talkWriting } from "../../../lib/talk/stream-events";
 import { answerMark, newAnswerPreview, type AnswerMark } from "../../../lib/talk/new-answer";
 import { applyLive } from "../../../lib/talk/live-apply";
+import { stuckAfterScroll, watchBottom } from "../../../lib/client/stick-bottom";
 import { TALK_LIMITS } from "../../../lib/talk/config";
 import { takeTalkOpen } from "../../../lib/talk/explore-start";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
@@ -150,6 +151,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   const thread = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const stick = useRef(true);
+  const lastTop = useRef(0); // 마지막 스크롤 사건의 scrollTop — 붙음은 손님이 위로 올릴 때만 풀린다(stuckAfterScroll)
   const press = usePress(setMenu);
   /** 화면을 연 때 — 대화가 비어 있을 때 첫 대화 고정 글의 시각 */
   const [openedAt] = useState(() => Date.now());
@@ -459,9 +461,13 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   }, [draft]);
   /* 새 말 · 흘러나오는 글을 따라 내려간다 — 손님이 위로 올려 읽는 중이면 그대로 둔다 */
   useEffect(() => { const node = thread.current; if (node && stick.current) node.scrollTop = node.scrollHeight; }, [messages, resumeLine, acted, streaming]);
+  /* 마지막 항목은 늘 입력칸 위 — 맨 아래에 붙어 있으면 칸(키보드 · 띠 · 입력칸 높이) · 내용(카드 그림 · 생각 덩어리 줄)의 크기가 바뀔 때마다 맨 아래로(lib/client/stick-bottom.ts) */
+  useEffect(() => { const node = thread.current; if (!node) return; return watchBottom(node, () => stick.current); }, [ready]);
+  /* 맨 아래로 바로 — 입력칸을 누르면(키보드가 뜬다) 최신 것이 입력칸 위에 보이게 */
+  const toBottom = () => { const node = thread.current; if (!node) return; stick.current = true; setAway(false); setMark(null); node.scrollTop = node.scrollHeight; };
   const onScroll = () => {
     const node = thread.current; if (!node) return;
-    stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; setAway(!stick.current);
+    stick.current = stuckAfterScroll(stick.current, node.scrollTop, lastTop.current, node.scrollHeight - node.scrollTop - node.clientHeight); lastTop.current = node.scrollTop; setAway(!stick.current);
     if (stick.current) setMark(null); else setMark((was) => was ?? answerMark(messages, streaming));
   };
   const latest = () => { const node = thread.current; if (!node) return; stick.current = true; setAway(false); setMark(null); node.scrollTo({ top: node.scrollHeight, behavior: "smooth" }); };
@@ -657,7 +663,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
           <button type="button" className={styles.plus} aria-label="첨부" aria-expanded={attach} onClick={() => setAttach((open) => !open)}><Plus aria-hidden="true" /></button>
           <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send"
             placeholder={reply ? "답장 쓰기" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
-            onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey} onFocus={() => setAttach(false)} />
+            onChange={(event) => setDraft(event.target.value)} onKeyDown={onKey} onFocus={() => { setAttach(false); toBottom(); }} />
           <TalkMic draft={draft} onDraft={setDraft} onError={setBand} />
           {/* 빈 칸의 검정 원 = 음성 대화(enter_voice_call) — 음성 대화 스위치가 켜진 운영자만. 글을 쓰면 보내기 원으로 돌아간다 */}
           {voiceCall && !draft.trim() && !tray.length

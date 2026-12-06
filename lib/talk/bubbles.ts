@@ -2,6 +2,8 @@ import BUBBLE from "./bubble-measured.json";
 
 /*
  * AI 답 하나를 말풍선 여러 개로 — 빈 줄(문단)이 경계다. 목록(번호 · 점)으로 시작하는 문단은 앞 문단과 같은 말풍선에 남는다(목록 첫 줄에서 갈라지지 않게).
+ * 쉼표(문장 중간)로 끝난 문단 뒤에서도 나누지 않는다 — '네,' 한 조각만 말풍선으로 뜨지 않게(2026-12-06 운영 앱 시험 · scripts/talk-screen-fit.test.ts L).
+ * 걸음 사이(도구 앞 말 → 도구 뒤 말)도 같은 규칙으로 잇는다(stepJoin — lib/talk/engine.ts).
  * 한 말풍선이 상한(실측 표 talk/bubble.maxChars — 사본 lib/talk/bubble-measured.json)을 넘으면 상한 안의 마지막 문장 끝에서 자른다.
  * 근거: 참고 앱은 한 답을 여러 말풍선으로 자른다(명세 01 §2-2 '한 메시지 = 여러 말풍선' · 02 §2-1 parts · 21 S1 400자). 우리는 글 안의 빈 줄을 경계로 읽는다(저장 모양은 그대로).
  * 화면(lib/talk/stream-events.ts talkBubbles) · 서버의 확정 답 parts · 알림의 말풍선 수(lib/push/room-fields.ts)가 이 한 곳의 자르기를 쓴다.
@@ -10,6 +12,11 @@ import BUBBLE from "./bubble-measured.json";
 /** 말풍선 하나의 글자 상한(명세 01 ② B-7 · 21 S1) — 넘으면 문장 끝에서 자른다 */
 export const TALK_BUBBLE_MAX: number = BUBBLE.maxChars;
 const LIST = /^\s*(?:\d{1,2}[.)]|[-*•·])\s+/;
+/** 문장 중간에서 끝난 글 — 쉼표로 끝남 */
+const MID_SENTENCE = /[,，、]\s*$/;
+export const endsMidSentence = (text: string): boolean => MID_SENTENCE.test(text);
+/** 앞 글 뒤에 새 걸음의 말을 붙일 때 사이 — 앞 글이 없으면 없음, 문장 중간이면 한 칸(한 문장으로), 아니면 빈 줄(새 문단 · 새 말풍선) */
+export const stepJoin = (said: string): string => (!said.trim() ? "" : endsMidSentence(said) ? " " : "\n\n");
 const PARAGRAPH_GAP = /\n[ \t]*\n+/g;
 
 /** 앱 코드 사실: 위치를 0~글 길이로 묶고, 앞 값보다 작으면 앞 값으로 고친다 */
@@ -35,13 +42,14 @@ export function splitByParts(text: string, parts: readonly number[] | undefined)
   return out;
 }
 
-/** 문단(빈 줄) 범위 — 목록으로 시작하는 문단은 앞 문단에 붙는다 */
+/** 문단(빈 줄) 범위 — 목록으로 시작하는 문단 · 쉼표로 끝난 문단 뒤의 문단은 앞 문단에 붙는다 */
 export function paragraphRanges(text: string): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
   let start = 0;
   const push = (from: number, to: number) => {
     if (!text.slice(from, to).trim()) return;
-    if (ranges.length && LIST.test(text.slice(from, to).replace(/^\s*\n/, ""))) ranges[ranges.length - 1][1] = to;
+    const last = ranges.at(-1);
+    if (last && (LIST.test(text.slice(from, to).replace(/^\s*\n/, "")) || endsMidSentence(text.slice(last[0], last[1])))) last[1] = to;
     else ranges.push([from, to]);
   };
   for (const gap of text.matchAll(PARAGRAPH_GAP)) { push(start, gap.index!); start = gap.index! + gap[0].length; }

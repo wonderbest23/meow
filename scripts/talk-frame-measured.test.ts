@@ -87,7 +87,8 @@ async function main() {
     // 바꾼 까닭: 2026-12-06 사장님 결정 — 진행 글은 대화 안 '생각하는 중' 덩어리(app/plan/talk/TalkThinking.tsx). 알약에는 이름만 — 진행 글이 들어오면 떨어진다
     assert.match(frame, /: working \? <div [^>]*><Link href=\{memory \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\} className=\{styles\.pill\}[^>]*><b>\{TALK_PARTNER\}<\/b><\/Link><\/div> : null;/, "일하는 동안만 · 눌리는 링크(프로필 · 내 설정) · 이름만(진행 글 없음)");
     assert.equal(fade.height, `calc(${px(M.frame.fade)} + env(safe-area-inset-top))`, "위 100 흐림");
-    assert.match(fade.background, /^linear-gradient\(var\(--talk-bg\), transparent\)$/, "바탕색 → 투명");
+    // 바탕색 → 투명은 그대로, 단추 띠(머리줄 위 여백 + 단추)까지는 바탕색 그대로 — 글이 단추 옆 · 밑으로 비치지 않게(2026-12-06 운영 앱 시험 · 띠 위치 규칙은 talk-screen-fit E)
+    assert.match(fade.background, /^linear-gradient\(var\(--talk-bg\) calc\([^()]*(?:\([^()]*\)[^()]*)*\), transparent\)$/, "바탕색 → 투명");
     assert.equal(fade["pointer-events"], "none");
     assert.ok(!/새 대화|SquarePen|new=1/.test(frame + nav), "머리줄 · 서랍에 새 대화가 없다");
     assert.match(frame, /aria-expanded=\{drawer\}/, "☰ 은 서랍을 연다(다른 화면으로 가지 않는다)");
