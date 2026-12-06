@@ -1,6 +1,7 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import type { StopOutcome } from "./stop";
 import type { TalkTool, TalkToolContext } from "./tools";
+import { admitWork } from "./work-line";
 
 /*
  * 도는 중 조건 바꾸기 — 서버 일이 도는 중에 손님이 그 부탁의 조건을 바꾸면 앞 일을 조용히 거두고, 바뀐 조건으로 하나만 다시 시작한다.
@@ -12,6 +13,7 @@ import type { TalkTool, TalkToolContext } from "./tools";
  *   멈춤         stop_work(lib/talk/stop.ts) — 멈춘 것 · 닫은 것을 완료형으로
  *   조건 바꿈     change_work(이 파일) — 거둔 일은 '멈췄어요'라고 말하지 않는다. 손님에게 보이는 것은 다시 한다는 한 줄뿐
  * 코드가 지키는 것:
+ *   줄을 건너뛰지 않는다       시작은 start_work 와 같은 관문(lib/talk/work-line.ts admitWork) — 다른 일이 돌거나 이 차례에 막 시작한 일이 있으면 줄에 선다
  *   한 계정에 도는 일은 하나   앞 일을 멈춘 뒤에만 시작한다(멈추지 못했으면 시작하지 않는다). 방금 거둔 일이 작업 서버 자리를 아직 비우는 중이면
  *                            그 일에 다시 붙지 않고 기다렸다 다시 부른다(lib/agent/remote/service.ts startAgentRun 의 replacing). 다른 일이 돌고 있으면 시작하지 않는다(start_work 의 WORK_ONE_AT_A_TIME)
  *   거둔 일의 뒤늦은 결과       그 일 카드에 'stopped' 소식(WITHDRAWN_LINE — 화면에는 그리지 않고 지난 대화 기록에만)을 새 카드보다 먼저 보내 화면이 결과 차례를 세우지 않는다.
@@ -58,6 +60,10 @@ export function changeWorkTool(start: () => TalkTool | undefined): TalkTool {
     async run(context, input, callId) {
       const work = context.work, startWork = start();
       if (!work?.stop || !startWork?.run) return { status: "not_changed", started: false, error: "no work is running right now - nothing was changed. If they asked for something, use start_work" };
+      // 줄을 건너뛰지 않는다 — 같은 관문(lib/talk/work-line.ts). 바꿀 일은 도는 그 일이라 앞에 선 일로 세지 않고, 이 차례에 막 시작한 일이 있으면
+      // 그 일을 거두지 않고 start_work 로 넘겨 줄에 세운다(같은 말인지는 start_work 가 같은 관문으로 가른다 — 여기서 손님 말을 견주지 않는다)
+      const gate = admitWork({ busy: null, watching: context.watching ?? null, startedThisTurn: context.turn?.startedThisTurn ?? null, sameAsk: false });
+      if (gate !== "start") return startWork.run(context, input, callId);
       // 거둘 일 — 작업 서버에 물은 번호(화면이 보낸 말을 믿지 않는다)
       const before = await work.active?.().catch(() => null) ?? null;
       const stopped = await work.stop().catch((): StopOutcome => ({ ok: false, why: "failed" }));
