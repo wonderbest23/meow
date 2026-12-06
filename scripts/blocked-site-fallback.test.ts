@@ -181,7 +181,7 @@ async function main() {
     assert.equal(again.blocked?.signal, "HTTP 403");
   });
 
-  await rule("5a) 대화 — 표에서 막힌 사이트는 일을 시작하지 않고 다음 길을 말한다(웹 손님 = 손님이 그 단계만 · 앱 손님 = 폰 안 브라우저)", async () => {
+  await rule("5a) 대화 — 표에서 막힌 사이트는 서버 브라우저로 시작하지 않는다(웹 손님 = 다음 길 · 앱 손님 = 그 자리에서 폰 안 브라우저로 시작)", async () => {
     const { TALK_TOOLS } = await import("../lib/talk/tools");
     const tool = TALK_TOOLS.find((item) => item.name === "start_work")!;
     const run = async (startUrl: string, deviceBrowser: boolean) => {
@@ -199,8 +199,10 @@ async function main() {
     assert.equal(webCase.result.status, "site_blocks_server_browser");
     assert.equal(webCase.result.next, "customer_step");
     assert.match(webCase.say.join(" "), /정부24는 서버 브라우저 접속을 막아요\. 이 단계는 정부24 앱에서 직접 해 주셔야 해요/);
+    // 2026-12-05: 앱 손님(기기 길이 열림)은 다음 길을 말하고 끝내지 않고 그 자리에서 휴대폰 안 브라우저로 시작한다(scripts/talk-blocked-continue.test.ts 2c)
     const appCase = await run("https://plus.gov.kr/", true);
-    assert.equal(appCase.result.next, "device_browser");
+    assert.equal(appCase.result.status, "started"); assert.equal(appCase.result.where, "device");
+    assert.deepEqual(appCase.started.map((spec) => (spec as { where?: string }).where), ["device"], "서버 브라우저가 아니라 휴대폰 안 브라우저로만");
     assert.match(appCase.say.join(" "), /휴대폰 안 브라우저로 정부24를 열어/);
     const hometax = await run("https://hometax.go.kr/", false);
     assert.equal(hometax.started.length, 1, "열리는 사이트는 그대로 시작");

@@ -72,6 +72,11 @@ globalThis.fetch = async (input, init) => {
   const wantsJson = !!schema || /유효한 JSON 객체 하나만/.test(system);
   // 자율 채팅(/api/talk — 도구를 쥔 대화): 도구 목록에 save_facts 가 있으면 대본대로 글 · 도구 부름을 흘려보낸다(아래 talkScript)
   if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts")) return talkStream(talkScript(body, system));
+  // 자율 채팅의 결과 차례 + 표 카드 도구(lib/talk/result-cards.ts): 번호 붙은 결과 줄 가운데 '이름 값원' 줄이 둘 이상이면 그 번호로 표 — 말은 맺음 한 줄
+  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "show_table")) {
+    const script = resultCardsScript(body);
+    if (script) return talkStream(script);
+  }
   // 자율 채팅의 결과 차례(lib/talk/report.ts — 도구 없음): 작업 서버가 준 '요약' 줄만 써서 한두 문장으로 전한다(지어내지 않는다)
   if (body.stream === true && system.includes("[자율 채팅 규칙]") && JSON.stringify(body.messages?.at(-1) ?? "").includes("[맡긴 일의 결과")) {
     const block = JSON.stringify(body.messages.at(-1)).split("[맡긴 일의 결과")[1] ?? "";
@@ -207,7 +212,7 @@ const workName = packed => /예약문의|문의보내/.test(packed) ? { title: "
  *   손님 말을 받았으면     가려진 개인 식별 번호 → 받지 않는다고 말한다 · '매주 월요일 9시에 … 해 줘'(예약 도구가 열렸을 때) → draft_schedule(초안만) · 일 이름 + 부탁 → start_work(hint_recipe) · https 주소 + 부탁 → start_work(start_url, 설명서 없는 자유 과제) · 대기 중인 승인 요청에 맞는 말 → answer_request · 일 이름 + 물음 → 답만 ·
  *                        계획서 만들기 → make_plan · 할 수 있는 일 → list_tasks · 사업이 없으면 그 말로 save_facts.business + make_plan · 칸 이름표의 낱말이 든 사실(예산은 3천만 원) → 그 말만 save_facts.facts
  */
-function talkScript(body, system) {
+function talkScript(body, system, plainOnly = false) {
   const mark = "(미리보기 가짜 AI)";
   // 계획서 옵션 모드(운영자 + TALK_PLAN_OPTIONAL=1) — 도구 목록에 make_homepage 가 있을 때
   const optional = (body.tools ?? []).some(tool => tool?.name === "make_homepage");
@@ -218,9 +223,11 @@ function talkScript(body, system) {
   const last = blocksOf(body.messages?.at(-1));
   const results = last.filter(block => block?.type === "tool_result");
   // 사업 상태 블록은 이번 손님 말 앞에 붙어 온다 — 도구 결과를 받은 걸음에서는 그 앞의 손님 말에서 찾는다
-  const asked = [...(body.messages ?? [])].reverse().find(message => message.role === "user" && blocksOf(message).some(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태")));
+  // 상태 머리: 사업 상태(사업이 있거나 계획서가 켜졌을 때) 또는 머리 한 줄(lib/talk/business.ts talkStateHead — 범용 비서)
+  const isState = text => String(text).startsWith("[지금 사업 상태") || String(text).startsWith("[지금 상태");
+  const asked = [...(body.messages ?? [])].reverse().find(message => message.role === "user" && blocksOf(message).some(block => block?.type === "text" && isState(block.text)));
   // 사진 · 파일 블록(lib/talk/attach.ts)이 사업 상태 앞에 올 수 있다 — 상태는 그 글 블록, 손님 말은 그 뒤 글 블록(첨부만 보낸 말이면 없다)
-  const askedBlocks = blocksOf(asked), stateAt = askedBlocks.findIndex(block => block?.type === "text" && String(block.text).startsWith("[지금 사업 상태"));
+  const askedBlocks = blocksOf(asked), stateAt = askedBlocks.findIndex(block => block?.type === "text" && isState(block.text));
   const state = String(askedBlocks[stateAt]?.text ?? askedBlocks[0]?.text ?? ""), said = String(askedBlocks.slice(stateAt + 1).filter(block => block?.type === "text").at(-1)?.text ?? "").trim();
   const sentFiles = askedBlocks.slice(0, Math.max(0, stateAt)).filter(block => block?.type === "image" || block?.type === "document" || block?.type === "text");
   // 칸 이름표(읽어 넣는 자리) — 손님 말에 그 칸 이름의 낱말이 가장 많이 든 칸에 그 말의 값만 넣는다. 묻는 목록이 아니다
@@ -288,7 +295,7 @@ function talkScript(body, system) {
     if (plan && optional) return { text: plan.out.refused ? `네, 그 이야기도 계속 도와 드릴게요. 필요한 서류나 할 일을 말씀해 주시면 바로 할게요${mark}.` : plan.out.shown === "option card" ? (/계획서/.test(said) ? `네, 지금까지 이야기한 내용으로 사업계획서를 만들어 드릴 수 있어요${mark}.` : `그런 자리에는 사업계획서가 있으면 도움이 돼요. 원하시면 만들어 드리고, 필요 없으면 그냥 이어서 말씀하셔도 돼요${mark}.`) : `만들어 둔 계획서가 있어요${mark}.`, calls: [] };
     if (plan) return { text: plan.out.error ? `먼저 어떤 사업인지 한 문장으로 알려 주세요${mark}.` : `지금까지 정한 내용으로 사업계획서를 만들 수 있어요${mark}.`, calls: [] };
     const tasks = done.find(item => item.name === "list_tasks");
-    if (tasks) return { text: `지금은 ${(tasks.out.open_now ?? []).map(item => item.name).join(", ")}을(를) 대신 해 드려요. ${(tasks.out.being_prepared ?? []).slice(0, 3).map(item => item.name).join(", ")} 같은 일은 준비하고 있어요${mark}.`, calls: [] };
+    if (tasks) return { text: `말씀만 하시면 웬만한 일은 맡아요. 특히 ${(tasks.out.open_now ?? []).map(item => item.name).join(", ")}은(는) 잘 알아요. ${(tasks.out.being_prepared ?? []).slice(0, 3).map(item => item.name).join(", ")} 같은 일은 준비하고 있어요${mark}.`, calls: [] };
     const forgot = done.find(item => item.name === "forget_identity");
     if (forgot) return { text: forgot.out.removed ? `맡겨 두신 본인 정보를 지웠어요. 다음에 필요하면 다시 여쭤볼게요${mark}.` : `맡겨 두신 본인 정보가 없어요${mark}.`, calls: [] };
     // 기억(lib/talk/memory.ts — 기억이 켜진 운영자 차례에만 도구가 있다)
@@ -298,18 +305,27 @@ function talkScript(body, system) {
     if (shown?.out.error) return { text: `아직 만들어 둔 것이 없어요. 먼저 만들어 드릴까요${mark}?`, calls: [] };
     return { text: `여기에서 열어 볼 수 있어요${mark}.`, calls: [] };
   }
-  const hasBusiness = !state.includes("아직 만든 사업이 없어요"), keys = keysFrom(state), packed = squash(said);
+  const hasBusiness = !state.includes("아직 만든 사업이 없어요") && !state.startsWith("[지금 상태"), keys = keysFrom(state), packed = squash(said);
+  // 범용 비서(옵션 모드 기본): 사업 상태가 붙지 않은 차례에는 손님이 자기 사업을 말할 때만 사업을 만든다(지침 business 줄) — 날씨 · 번역 · 예약 같은 말에는 save_facts 를 부르지 않는다
+  // 사업을 '말하는' 문장만 — 일을 맡기는 부탁('가게 포스터 그림 만들어 줘')은 사업 설명이 아니다(홈페이지 부탁은 아래 wantHome 이 사업과 함께 받는다)
+  const asksWork = /해줘|해주세요|만들어줘|만들어주세요|찾아줘|알려줘|보여줘|열어줘|그려줘/.test(packed);
+  const businessTalk = /싶|하려|려고|준비\s*중|생각이|차리|창업|팔\s*거|가게|사업/.test(said) && !/[?？]\s*$/.test(said) && (!asksWork || /홈페이지|웹사이트|디자인|계획서/.test(packed));
+  const planNeed = /지원사업|대출|투자|동업|정책자금/.test(packed);
   // 계획서 옵션 모드 — 거절 · 홈페이지(디자인) · 보관함 · 계획서가 도움이 될 이야기(지원사업 · 대출 · 투자 · 동업)
   if (optional) {
     const lastAi = blocksOf([...(body.messages ?? [])].reverse().find(message => message.role === "assistant")).map(block => block?.text ?? "").join("\n");
     const refuse = /괜찮|됐어|필요없|안만들|말고|싫|아니|패스/.test(packed) && (/계획서/.test(packed) || lastAi.includes("만들기 확인"));
     if (refuse) return { text: `알겠어요, 계획서는 빼고 할게요. 홈페이지 초안이나 사업자등록 중에 무엇부터 할까요?${mark}`, calls: [] };
+    // 사업 특화 대본은 맨 뒤 차례다 — 손님이 도구로 할 일을 맡긴 말(미니앱 · 문서 · 그림 · 예약 · 사이트 일 …)은 낱말('매출 장부 미니앱 만들어 줘'의 '매출')이 겹쳐도 가로채지 않는다.
+    // 특화 대본 없이 같은 말을 한 번 더 읽어, 저장 · 계획서(특화 대본의 받아들임이 스스로 하는 일) 말고 다른 도구를 부르면 그쪽이 이긴다. 규칙 시험: scripts/talk-business-special.test.ts 8)
+    const special = plainOnly ? null : bizSpecial({ said, packed, lastAi, body, blocksOf, hasBusiness, mark });
+    if (special && !talkScript(body, system, true).calls.some(call => !BIZ_OWN_CALLS.includes(call.name))) return special;
     // 홈페이지 · 디자인을 해 달라는 부탁일 때만("로고 디자인을 해 주고 싶어요" 같은 사업 설명은 아니다)
     const wantHome = /홈페이지|웹사이트|디자인/.test(packed) && /해줘|해주세요|만들어줘|만들어주세요|부탁|보여줘|열어줘/.test(packed);
-    if (!hasBusiness) return { text: "", calls: [{ name: "save_facts", input: { business: said } }, ...(/계획서/.test(said) ? [{ name: "make_plan", input: {} }] : []), ...(wantHome ? [{ name: "make_homepage", input: {} }] : [])] };
+    if (!hasBusiness && (state.includes("아직 만든 사업이 없어요") || businessTalk)) return { text: "", calls: [{ name: "save_facts", input: { business: said } }, ...(/계획서/.test(said) || planNeed ? [{ name: "make_plan", input: {} }] : []), ...(wantHome ? [{ name: "make_homepage", input: {} }] : [])] };
     if (wantHome) return { text: "", calls: [{ name: "make_homepage", input: {} }] };
     if (/보관함/.test(packed)) return { text: "", calls: [{ name: "show_card", input: { what: "files" } }] };
-    if (/지원사업|대출|투자|동업|정책자금/.test(packed) && !/계획서/.test(packed)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
+    if (hasBusiness && planNeed && !/계획서/.test(packed)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
   }
   const named = rows.find(([title]) => title && packed.includes(squash(title))), namedSoon = soon.find(title => packed.includes(squash(title).slice(0, 5)));
   const request = /해줘|해줄|해주|부탁|도와|대신|맡/.test(packed);
@@ -383,16 +399,52 @@ function talkScript(body, system) {
   // 설명서 없는 자유 과제 — 말에 https 주소가 있고 부탁이면 그 주소에서 바로 시작한다
   const link = said.match(/https:\/\/[^\s]+/);
   if (link && /줘|주세요|해주|확인|찾아|알려|읽어|부탁/.test(packed)) return { text: "", calls: [{ name: "start_work", input: { goal: said.replace(link[0], "").replace(/^\s*(에서|에)\s+/, "").trim() || said, plan: "읽기만 하고, 누르기 전에는 먼저 여쭤볼게요.", ...workName(packed), start_url: link[0] } }] };
+  // 범용 비서 — 표에 없는 일도 목표만으로 시작한다(시작 주소 · 설명서 없이)
+  if (optional && /찾아|알아봐|확인|비교|조회|예약|신청/.test(packed) && /줘|주세요|해주|부탁/.test(packed)) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: "찾아보기만 하고, 누르기 전에는 먼저 여쭤볼게요.", ...workName(packed) } }] };
   if (named) return { text: `${named[0]}은 문을 열기 전에 해 두면 돼요. 준비되면 제가 대신 준비해 드리고, ${(named[2] ?? "").replace("손님이 직접: ", "")}만 직접 하시면 돼요${mark}.`, calls: [] };
   if (/계획서/.test(said) && /만들|짜|써/.test(said)) return { text: "", calls: [{ name: "make_plan", input: {} }] };
   if (/(뭘|무엇을|어떤일을?)해줄|할수있는일|해줄수있는일/.test(packed)) return { text: "", calls: [{ name: "list_tasks", input: {} }] };
   // 첫 사업 문장 — 저장하고 같은 걸음에 계획서 확인 카드(누르기 전에는 아무것도 시작하지 않는다). 질문 · 보기 없음
-  if (!hasBusiness) return { text: "", calls: [{ name: "save_facts", input: { business: said } }, { name: "make_plan", input: {} }] };
-  if (/보여|열어/.test(said)) return { text: "", calls: [{ name: "show_card", input: { what: /계획서/.test(said) ? "plan" : /방향/.test(said) ? "direction" : "tasks" } }] };
+  if (!hasBusiness && !optional) return { text: "", calls: [{ name: "save_facts", input: { business: said } }, { name: "make_plan", input: {} }] };
+  if (/보여|열어/.test(said)) return { text: "", calls: [{ name: "show_card", input: { what: /방향/.test(said) ? "direction" : "plan" } }] };
   // 손님이 스스로 말한 사실(칸 이름의 낱말이 든 말)만 그 말의 값으로 넣는다
   const fact = factOf(said, keys);
   if (fact) return { text: "", calls: [{ name: "save_facts", input: { facts: [fact] } }] };
-  return { text: optional ? `네, 알겠어요. 홈페이지 초안을 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.` : `네, 알겠어요. 이어서 사업계획서를 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.`, calls: [] };
+  return { text: optional ? (hasBusiness ? `네, 알겠어요. 홈페이지 초안을 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.` : `네, 알겠어요. 찾아보거나 사이트에서 대신 할 일이 있으면 말씀해 주세요${mark}.`) : `네, 알겠어요. 이어서 사업계획서를 만들거나 사업자등록을 준비해 드릴 수 있어요${mark}.`, calls: [] };
+}
+
+/*
+ * 사업 특화 대본(지침 biz-shape · biz-ideas · biz-improve — lib/talk/prompt.ts GENERAL_BUSINESS_SPECIAL)의 모양만 흉내 낸다. 진짜 AI 의 품질이 아니라 흐름을 0원으로 본다.
+ *   사업화   '사업화 · 돈 벌 · 장사로 …' 말 → 한 줄 정의 · 누가 돈을 내나요 · 무엇을 파나요 · 처음 한 달 작은 실험(위험 · 불법 낱말이면 합법적인 가까운 모양) + 계획서 권유(대화에서 처음일 때만). 저장하지 않는다
+ *   아이디어  '아이디어' + 부탁 → 세 개(한 줄 정의 · 왜 지금 · 처음 할 일) + 짐작이라고 밝힘 + 권유(처음일 때만)
+ *   개선     매출 · 손님이 줄었다 같은 운영 고민 → 이번 주 대책 셋(무엇을 · 어떻게 · 기대하는 변화) + 바로 만들 수 있는 것 한 줄(계획서 권유 없음)
+ *   받아들임  바로 앞 AI 글에 '한 줄 정의'가 있고 계획서를 원하면(그걸로 · 응) → 그 정의 그대로 save_facts.business + make_plan(기존 확인 카드)
+ */
+const BIZ_OWN_CALLS = ["save_facts", "make_plan"];
+const PLAN_OFFER_SAID = /계획서[^\n.?!]{0,20}(?:만들어|써)\s*(?:드릴까요|드려요|드릴게요)|만들기 확인\)/;
+function bizSpecial({ said, packed, lastAi, body, blocksOf, hasBusiness, mark }) {
+  const offeredBefore = (body.messages ?? []).some(message => message.role === "assistant" && PLAN_OFFER_SAID.test(blocksOf(message).map(block => block?.text ?? "").join("\n")));
+  const offer = offeredBefore ? "" : "\n\n마음에 드시면 이걸로 계획서를 만들어 드릴까요?";
+  // 받아들임 — 정의 줄이 여러 개(아이디어 셋)면 '두 번째 · 세 번째'로 고른다
+  const defs = [...lastAi.matchAll(/한 줄 정의: ([^\n]+)/g)].map(hit => hit[1].trim());
+  if (defs.length && (/계획서/.test(packed) || /^(응|네|좋아|그래)/.test(said.trim())) && !/싫|말고|아니|괜찮/.test(packed)) {
+    const pick = /세\s*번째|3번/.test(said) ? 2 : /두\s*번째|2번/.test(said) ? 1 : 0;
+    return { text: "", calls: [...(hasBusiness ? [] : [{ name: "save_facts", input: { business: defs[Math.min(pick, defs.length - 1)] } }]), { name: "make_plan", input: {} }] };
+  }
+  if (/아이디어/.test(packed) && /추천|알려|뭐|있을까|줘|좋을/.test(packed)) {
+    return { text: `지금 아는 것만으로 세 가지 골라 봤어요. 숫자는 확인하지 않은 짐작이에요.\n\n1. 한 줄 정의: 동네 1인 가구에 주 2회 집밥 꾸러미를 배달하는 구독\n   - 왜 지금: 혼자 사는 집이 늘어 소량 구매를 찾는 사람이 많아요(짐작)\n   - 처음 할 일: 이웃 10명에게 시식 꾸러미를 나눠 반응을 받아 봐요\n2. 한 줄 정의: 동네 가게 사진 · 소개 글을 대신 만들어 주는 온라인 대행\n   - 왜 지금: 작은 가게도 지도 앱 사진과 글로 손님을 받아요(짐작)\n   - 처음 할 일: 근처 가게 3곳에 무료로 한 번 만들어 드려 봐요\n3. 한 줄 정의: 주말 반나절 동네 체험 수업을 열어 수강료를 받는 모임\n   - 왜 지금: 가까운 곳에서 짧게 배우는 수업을 찾는 사람이 있어요(짐작)\n   - 처음 할 일: 모집 글 하나로 한 번 열어 다섯 명을 모아 봐요${offeredBefore ? "" : "\n\n마음에 드는 쪽을 계획서로 만들어 드릴까요?"}${mark}`, calls: [] };
+  }
+  if (/사업화|사업으로|사업이될|사업될|돈벌|돈이될|돈될|돈되|장사로|팔아볼|팔수있/.test(packed)) {
+    const topic = said.replace(/[?？!.~]+\s*$/, "").replace(/\s*(?:을|를)?\s*(?:이걸로|이거로|그걸로)?\s*(?:으로|로)?\s*(?:사업화|사업으로|사업이|사업|돈이|돈을|돈|장사로|팔아|팔 수).*$/, "").trim() || said.trim();
+    const risky = /도박|마약|해킹|불법|몰래|훔치|짝퉁|대리\s*시험/.test(said);
+    const lead = risky ? `그대로는 법에 걸릴 수 있어서, 합법적인 가까운 모양으로 바꿔 정리했어요.` : `「${topic}」을(를) 사업 모양으로 정리해 볼게요.`;
+    const subject = risky ? "돈을 걸지 않는 보드게임 · 퀴즈 모임" : topic;
+    return { text: `${lead}\n\n- 한 줄 정의: ${subject}을(를) 주제로 굿즈와 짧은 영상을 온라인으로 파는 작은 사업\n- 누가 돈을 내나요: ${subject}에 공감하는 20~30대와 선물을 찾는 사람\n- 무엇을 파나요: ${subject}을(를) 담은 스티커 · 엽서 묶음과 짧은 영상\n- 처음 한 달 작은 실험: SNS에 글 3개를 올리고 미리 주문 10건을 받아 봐요${offer}${mark}`, calls: [] };
+  }
+  if (/매출|손님이?(?:줄|없|안와|뚝)|장사가?안|적자|안팔/.test(packed)) {
+    return { text: `이번 주에 바로 해 볼 수 있는 대책 세 가지예요.\n\n1. 무엇을: 가장 많이 팔리는 메뉴 하나에 묶음 할인을 붙여요\n   - 어떻게: 계산대 옆과 SNS에 한 줄 안내를 올려요\n   - 기대하는 변화: 손님 한 명이 쓰는 돈이 늘어요\n2. 무엇을: 지난달 단골에게 다시 오라는 안내를 보내요\n   - 어떻게: 연락처를 남긴 손님에게 쿠폰 한 장을 보내요\n   - 기대하는 변화: 다시 오는 손님이 늘어요\n3. 무엇을: 지도 앱 가게 정보와 사진을 새로 고쳐요\n   - 어떻게: 대표 사진 3장과 영업시간을 오늘 바꿔요\n   - 기대하는 변화: 처음 찾는 손님이 늘어요\n\n원하시면 가격표 · 홍보 문구 · 경쟁 가게 비교를 바로 만들어 드릴게요${mark}.`, calls: [] };
+  }
+  return null;
 }
 
 /*
@@ -416,6 +468,22 @@ function workIntakeJson(system, body) {
     items.push({ name, reason: line, due, where, source: source_, condition });
   }
   return JSON.stringify({ items, unread });
+}
+
+/** 결과 차례의 표 카드(가짜 AI) — 자료(요약)에서만 고른다. 고를 것이 없으면 null(예전 결과 차례 대본으로) */
+function resultCardsScript(body) {
+  const last = body.messages?.at(-1);
+  const all = Array.isArray(last?.content) ? last.content.map(block => block?.text ?? "").join("\n") : String(last?.content ?? "");
+  const block = all.split("[맡긴 일의 결과")[1] ?? "";
+  if (!/상태: 끝남/.test(block)) return null;
+  const summary = (block.match(/\n요약: ([^\n]*)/) ?? [])[1] ?? "";
+  const names = body.tools.map(tool => tool?.name);
+  // 번호 붙은 결과 줄("[2] 가람 핸디 2,510원") 가운데 값이 있는 줄의 번호만 고른다 — 글자는 쓰지 않는다
+  const lines = [...block.matchAll(/\[(\d+)\] ([^\n\\"]*)/g)].filter(match => /\s[\d,]+원/.test(match[2])).map(match => Number(match[1]));
+  const calls = [
+    ...(names.includes("show_table") && lines.length >= 2 ? [{ name: "show_table", input: { lines } }] : []),
+  ];
+  return calls.length ? { text: "구매는 안 했어요. 더 알아볼 게 있으면 말씀해 주세요(미리보기 가짜 AI).", calls } : null;
 }
 
 let talkCall = 0;

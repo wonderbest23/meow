@@ -6,6 +6,7 @@ import { LOCAL_ADDRESS_PENDING, LOCAL_HOURS_PENDING } from "../lib/landing/brain
 import { kitPieces, revealProps, useKitMotion, type BusinessDesignProps } from "./brainwave-business-pieces";
 import motion from "./brainwave-business-motion.module.css";
 import styles from "./brainwave-business-gallery.module.css";
+import { useBackLayer } from "../lib/client/back-stack";
 
 /*
  * 07 Mobile App 킷 → 갤러리형. 인테리어·부동산·사진·웨딩·숙박처럼 사진이 곧 실력인 업종.
@@ -42,6 +43,8 @@ export function BusinessGallery0_421({ overrides, hidden, sectionOrder, onPick, 
   const motionRef = useKitMotion(!onPick);
   // 작업 사례 크게 보기 — 공개 화면에서만(편집 화면에서 누르면 사진 바꾸기)
   const [viewing, setViewing] = useState<string | null>(null);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(Boolean(viewing), () => setViewing(null));
   useEffect(() => {
     if (!viewing) return;
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") setViewing(null); };

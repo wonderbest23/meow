@@ -1,4 +1,5 @@
-import { afterServerBlocked, routeFacts, routeSay, serverBrowserClosed, type RouteKind } from "../agent/site-routes";
+import { siteName } from "../agent/run/net-guard";
+import { afterServerBlocked, routeFacts, routeFor, routeSay, serverBrowserClosed, type RouteKind } from "../agent/site-routes";
 
 /*
  * 대화 엔진의 '막힘' 규칙 — 서버 브라우저를 막는 사이트에서 다음 길로 넘어간다. 길과 순서는 사이트별 표 하나(lib/agent/site-routes.ts)에서만 나온다.
@@ -16,8 +17,17 @@ export function closedSiteAnswer(url: string, context: { deviceBrowser?: boolean
   context.turn?.say.push(say);
   return {
     status: "site_blocks_server_browser", started: false, site: route.name, next, facts: routeFacts(route, next), say,
-    note: "Nothing was started: this site does not let the server browser in (seen on our work server). Tell the founder the next way from `facts` in plain words - one thing for them to do - and do not call start_work again for this site.",
+    note: next === "device_browser"
+      ? "Nothing was started: this site does not let the server browser in (seen on our work server). Tell the founder the next way from `facts` in plain words - one thing for them to do - and do not call start_work again for this site."
+      : `Nothing was started on ${route.name}: it does not let the server browser in (seen on our work server). Do not end here: first try to get what the founder asked another way in this turn - a web search if you have one, or start_work on a different site that has the same information (${route.name} is refused). If that works, answer and end with one short line in brackets that ${route.name} was blocked and what you used instead. Only if it is something only ${route.name} can do, tell them the next way from \`facts\` in plain words - one thing for them to do. Never try to get around the block.`,
   };
+}
+
+/** 막힌 사이트 줄의 주소 끝 전부(표에 없으면 그 주소 끝 하나) — 이 차례에 다시 열지 않을 곳 */
+export function closedSites(url: string): string[] {
+  const route = routeFor(url);
+  const own = siteName(url);
+  return [...new Set([...(route?.hosts ?? []), ...(own ? [own] : [])])];
 }
 
 /** 이름 뒤에 '은/는' — 받침에 맞춘다(한글이 아니면 '는') */

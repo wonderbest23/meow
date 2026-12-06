@@ -307,7 +307,7 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
   assert.equal(studioLockedStep("chat", readyOnly, false), null);
   const designed = studioSteps(steps("done", "todo", "todo", "todo"), true);
   assert.equal(studioLockedStep("plan", designed, true), null, "대화를 마치면 계획서가 열린다");
-  assert.equal(studioLockedStep("homepage", designed, true), "homepage", "홈페이지는 계획서를 마쳐야");
+  assert.equal(studioLockedStep("homepage", designed, true), null, "홈페이지는 무료라 계획서(결제)를 기다리지 않고 대화를 마치면 열린다(2026-12-05)");
   assert.equal(studioLockedStep("operations", designed, true), null, "유지보수는 대화를 마치면 열린다 — 공개 전에는 시작 준비를 보여 준다");
   assert.equal(studioLockedStep("operations", studioSteps(steps("done", "done", "done", "todo"), true), true), null, "홈페이지를 공개하면 유지보수가 열린다");
   assert.equal(studioLockedStep("plan", studioSteps(steps("done", "active", "todo", "todo"), true), true), null, "문서가 이미 있으면 막히지 않는다");

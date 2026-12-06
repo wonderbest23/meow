@@ -6,6 +6,7 @@ import { businessState, loadBusiness, type BusinessStore } from "../../lib/talk/
 import { TALK_USAGE_KIND, talkMaxOutputTokens, talkModel, talkModelTakesFallbacks } from "../../lib/talk/config";
 import { runTalkTurn, type TalkModel } from "../../lib/talk/engine";
 import { serverBrowserState, talkSystemPrompt } from "../../lib/talk/prompt";
+import { adoptedWords } from "../../lib/talk/plan-optional";
 import type { TalkEvent, TalkHistoryTurn } from "../../lib/talk/protocol";
 import { TALK_TOOLS, type TalkToolContext } from "../../lib/talk/tools";
 
@@ -67,7 +68,7 @@ async function main() {
     if (MAX_CALLS - calls < 2) { stopped ||= "남은 호출이 2번 미만"; break; }
     const events: TalkEvent[] = [];
     const current = await loadBusiness(store, owner, planId);
-    const context: TalkToolContext = { ownerHash: owner, planId, said: [...history.filter((turn) => turn.role === "user").map((turn) => turn.text), message], store, remoteAvailable: process.env.REMOTE === "1", now: () => new Date(), emit: (event) => events.push(event), ...(lastChoices ? { lastChoices } : {}) };
+    const context: TalkToolContext = { ownerHash: owner, planId, said: [...history.filter((turn) => turn.role === "user").map((turn) => turn.text), message], adopted: adoptedWords(history, message), store, remoteAvailable: process.env.REMOTE === "1", now: () => new Date(), emit: (event) => events.push(event), ...(lastChoices ? { lastChoices } : {}) };
     console.log(`\n손님: ${message}`);
     const result = await runTalkTurn({ message, history: [...history], state: `${businessState(current?.business ?? null)}\n${serverBrowserState(process.env.REMOTE === "1")}` }, { model: call, system: talkSystemPrompt(), tools: TALK_TOOLS, context, maxSteps: Math.min(4, MAX_CALLS - calls) });
     planId = context.planId;

@@ -5,6 +5,7 @@ import { ERASE_CANCEL, ERASE_FAILED, ERASE_OPTIONS_PATH, ERASE_ROWS, type EraseK
 import { forgetAllTalk } from "../../../lib/talk/storage";
 import { MenuIcon } from "./MenuIcon";
 import styles from "./my.module.css";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /*
  * 내 설정의 '지우기' 줄 하나 — 줄(아이콘 + 이름, 실측 2-7)을 누르면 가운데 확인 창(실측 3-8 되돌리기 창과 같은 치수)이 한 번 묻는다.
@@ -30,6 +31,8 @@ export function EraseRow({ kind }: { kind: EraseKind }) {
     return () => { alive = false; };
   }, [kind]);
 
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(asking, () => { if (!busy) setAsking(false); });
   useEffect(() => {
     if (!asking) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !busy) setAsking(false); };

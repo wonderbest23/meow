@@ -27,6 +27,14 @@ export type ShowcaseBusiness = {
   id: string; name: string; owner: string; category: ShowcaseCategoryId; stage: ShowcaseStage; region: string;
   line: string; story: string; costBand: ShowcaseCostBand; revenue: { min: number; max: number } | null;
   did: readonly string[]; cheers: number; postedAt: string;
+  /** 대표 그림(그림 글자 하나) */
+  emoji: string;
+  /** 어떤 사업인지 — 무엇을 파는지 · 누가 사는지 · 문 연 달(영업 중일 때만, YYYY-MM) */
+  about: { sells: string; buyers: string; since: string | null };
+  /** 하는 사람 — 한 줄 이력 · 지금까지 한 사업 수(이 사업 포함). 얼굴은 사진이 아니라 이름 첫 글자 원 */
+  ownerProfile: { career: string; ventures: number };
+  /** 소식(진행 글) — 최신이 위 */
+  updates: ReadonlyArray<{ at: string; text: string }>;
   /** 조각투자(모의) 모집 — 아이디어 단계는 없다 */
   campaign?: ShowcaseCampaign;
 };
@@ -59,12 +67,33 @@ export const SHOWCASE_SORTS: ReadonlyArray<{ id: ShowcaseSort; label: string }> 
 
 /* 조각투자(모의) — 가상 돈으로만. 결제 · 계좌 · 송금 · 본인확인 칸은 만들지 않는다(실제 모집은 온라인소액투자중개업 등록이 먼저). 계산은 lib/explore/crowdfund.ts */
 export const SHOWCASE_INVEST_NOTICE = "모의 투자예요 · 실제 돈이 오가지 않아요";
+/** 보상형은 투자가 아니다 — 안내 줄도 '참여'로 */
+export const SHOWCASE_REWARD_NOTICE = "모의 참여예요 · 실제 돈이 오가지 않아요";
 export const SHOWCASE_INVEST_AMOUNTS = [1_000, 2_000, 5_000, 10_000, 50_000] as const;
 export type ShowcaseCampaignBase = { goal: number; raised: number; backers: number; startsAt: string; endsAt: string; feeRate: number };
 export type ShowcaseCampaign =
   | (ShowcaseCampaignBase & { kind: "revenue"; terms: RevenueShareTerms })
-  | (ShowcaseCampaignBase & { kind: "equity"; terms: EquityTerms; dividendExample: number });
-export const SHOWCASE_CAMPAIGN_KIND_LABEL: Record<ShowcaseCampaign["kind"], string> = { revenue: "수익배분형", equity: "지분형" };
+  | (ShowcaseCampaignBase & { kind: "equity"; terms: EquityTerms; dividendExample: number })
+  | (ShowcaseCampaignBase & { kind: "reward"; deliverBy: string; rewards: ReadonlyArray<ShowcaseReward> });
+export type ShowcaseReward = { amount: number; title: string; note: string };
+export const SHOWCASE_CAMPAIGN_KIND_LABEL: Record<ShowcaseCampaign["kind"], string> = { revenue: "수익배분형", equity: "지분형", reward: "보상형" };
+/*
+ * 돌려받는 방식 — 두 가지를 모두 그린다(법률 조사 2026-12-06).
+ *   reward 보상형: 돈이 아니라 물건 · 이용권으로 돌려받는다.
+ *   share  수익 나눔형(수익배분형 · 지분형): 번 돈을 나눠 받는다 — 금융 등록 · 제휴가 먼저라 화면에 '준비 중'을 붙이고 모의로만 돈다.
+ * 수익 나눔형 글에는 '보장 · 확정 · 무조건' 같은 말을 쓰지 않고, 예상 · 가정과 '원금을 잃을 수 있어요'를 함께 보인다(시험이 본다).
+ */
+export type ShowcasePayback = "reward" | "share";
+export const showcasePayback = (campaign: Pick<ShowcaseCampaign, "kind">): ShowcasePayback => (campaign.kind === "reward" ? "reward" : "share");
+export const SHOWCASE_PAYBACK_LABEL: Record<ShowcasePayback, string> = { reward: "보상형", share: "수익 나눔형" };
+export const SHOWCASE_SHARE_SOON = "준비 중";
+export const SHOWCASE_LOSS_LINE = "원금을 잃을 수 있어요";
+export const SHOWCASE_TAX_LINE = "받을 때 세금 15.4%를 떼요";
+/** 고를 수 있는 금액 — 보상형은 보상 목록의 금액, 수익 나눔형은 SHOWCASE_INVEST_AMOUNTS(남은 금액 안에서) */
+export function showcaseAmounts(campaign: ShowcaseCampaign): number[] {
+  const remaining = Math.max(0, campaign.goal - campaign.raised);
+  return (campaign.kind === "reward" ? campaign.rewards.map((reward) => reward.amount) : [...SHOWCASE_INVEST_AMOUNTS]).filter((value) => value <= remaining);
+}
 
 /* 협업 제안 — 고르기만(글 · 연락처 없음) */
 export type ShowcaseCollabKind = "sell-together" | "buy-together" | "promo-swap";
@@ -77,7 +106,7 @@ export const SHOWCASE_QUESTION_MAX = 200;
 
 const r = (min: number, max: number) => ({ min, max });
 
-const BUSINESSES: ReadonlyArray<Omit<ShowcaseBusiness, "campaign">> = [
+const BUSINESSES: ReadonlyArray<Omit<ShowcaseBusiness, "campaign" | "emoji" | "about" | "ownerProfile" | "updates">> = [
   // 음식
   { id: "sodam-banchan", name: "소담찬방", owner: "김윤슬", category: "food", stage: "open", region: "서울 은평구", line: "동네 1인 가구에 일주일 반찬을 배달해요", story: "혼자 사는 이웃이 많은 골목이라 반찬 네 가지를 주 1회 묶어 보내요. 메뉴는 매주 바꾸고, 남는 재료는 다음 주 메뉴에 써요.", costBand: "5to20m", revenue: r(600, 900), did: ["idea-shape", "plan-write", "biz-registration", "menu-board"], cheers: 214, postedAt: "2026-10-02" },
   { id: "morning-green", name: "아침초록 샐러드", owner: "박도담", category: "food", stage: "prep", region: "경기 성남시", line: "출근 전 문 앞에 샐러드를 두고 가요", story: "사무실이 많은 동네에서 새벽에 만든 샐러드를 7시 전에 배달하려고 해요. 지금은 주방 자리를 알아보고 있어요.", costBand: "20to50m", revenue: null, did: ["idea-shape", "startup-budget", "profit-check"], cheers: 97, postedAt: "2026-11-21" },
@@ -130,50 +159,118 @@ const BUSINESSES: ReadonlyArray<Omit<ShowcaseBusiness, "campaign">> = [
 /*
  * 모의 모집 표 — 금액은 원 · 기간은 날짜. 지어낸 값이다(예시 사업과 같다).
  *   수익배분형 [목표, 모은 돈, 참여자, 시작, 마감, 예시 수수료율, 배분율(한 달 매출의), 기간(달), 상환 상한 배수]
+ *   보상형     [목표, 모은 돈, 참여자, 시작, 마감, 예시 수수료율, 보상을 보내는 달, 보상 목록(금액 · 무엇 · 덧말)] — 돈이 아니라 물건 · 이용권으로 돌려받는다
  *   지분형     [목표, 모은 돈, 참여자, 시작, 마감, 예시 수수료율, 기존 주식 수, 예시 1년 배당 총액]  — 주당 1,000원(1,000원 = 1주)
  * 청약 기간은 10일 이상(시행령 제118조의16③1의2) · 목표는 발행 한도(30억 원) 안(시험이 본다).
  */
 type R = ["revenue", number, number, number, string, string, number, number, number, number];
 type Q = ["equity", number, number, number, string, string, number, number, number];
-const CAMPAIGNS: Record<string, R | Q> = {
-  "sodam-banchan": ["revenue", 10_000_000, 7_420_000, 186, "2026-11-20", "2027-01-19", 0.06, 0.03, 24, 1.5],
-  "alley-lunchbox": ["revenue", 20_000_000, 18_350_000, 412, "2026-11-10", "2027-01-09", 0.06, 0.025, 36, 1.4],
+type W = ["reward", number, number, number, string, string, number, string, Array<[number, string, string]>];
+const CAMPAIGNS: Record<string, R | Q | W> = {
+  "sodam-banchan": ["revenue", 10_000_000, 7_420_000, 186, "2026-11-20", "2027-01-19", 0.06, 0.065, 24, 1.5],
+  "alley-lunchbox": ["revenue", 20_000_000, 18_350_000, 412, "2026-11-10", "2027-01-09", 0.06, 0.05, 36, 1.4],
   "roasting-alley": ["equity", 15_000_000, 6_210_000, 97, "2026-11-25", "2027-02-23", 0.07, 100_000, 3_000_000],
-  "camping-second": ["revenue", 5_000_000, 1_830_000, 64, "2026-11-28", "2027-01-27", 0.06, 0.04, 24, 1.3],
-  "closet-crew": ["revenue", 8_000_000, 8_000_000, 233, "2026-11-01", "2026-12-31", 0.06, 0.03, 24, 1.5],
-  "tangerine-letter": ["revenue", 6_000_000, 4_960_000, 301, "2026-11-15", "2027-01-14", 0.05, 0.05, 24, 1.4],
+  "camping-second": ["revenue", 5_000_000, 1_830_000, 64, "2026-11-28", "2027-01-27", 0.06, 0.06, 24, 1.3],
+  "closet-crew": ["revenue", 8_000_000, 8_000_000, 233, "2026-11-01", "2026-12-31", 0.06, 0.07, 24, 1.5],
+  "tangerine-letter": ["reward", 6_000_000, 4_960_000, 301, "2026-11-15", "2027-01-14", 0.05, "2027-02", [[10_000, "귤청 1병", "500g · 택배비 포함"], [30_000, "귤 5kg 한 상자", "손편지와 같이 · 택배비 포함"], [55_000, "귤 5kg 두 상자", "두 곳으로 나눠 보낼 수 있어요"]]],
   "block-playground": ["equity", 20_000_000, 9_100_000, 122, "2026-11-18", "2027-02-16", 0.07, 150_000, 4_000_000],
-  "ten-minute-english": ["revenue", 3_000_000, 920_000, 41, "2026-12-01", "2027-01-30", 0.06, 0.05, 24, 1.3],
-  "walk-buddy": ["revenue", 4_000_000, 3_120_000, 158, "2026-11-22", "2027-01-21", 0.06, 0.04, 24, 1.5],
+  "ten-minute-english": ["revenue", 3_000_000, 920_000, 41, "2026-12-01", "2027-01-30", 0.06, 0.045, 24, 1.3],
+  "walk-buddy": ["revenue", 4_000_000, 3_120_000, 158, "2026-11-22", "2027-01-21", 0.06, 0.05, 24, 1.5],
   "tail-kitchen": ["equity", 25_000_000, 13_700_000, 205, "2026-11-12", "2027-02-10", 0.07, 200_000, 6_000_000],
-  "fingertip-garden": ["revenue", 10_000_000, 5_640_000, 139, "2026-11-26", "2027-01-25", 0.06, 0.03, 24, 1.5],
+  "fingertip-garden": ["revenue", 10_000_000, 5_640_000, 139, "2026-11-26", "2027-01-25", 0.06, 0.075, 24, 1.5],
   "one-page-home": ["revenue", 3_000_000, 1_140_000, 37, "2026-11-30", "2027-01-29", 0.06, 0.05, 24, 1.3],
   "turns-on-again": ["equity", 30_000_000, 21_480_000, 264, "2026-11-08", "2027-02-06", 0.07, 200_000, 8_000_000],
-  "slow-leather": ["revenue", 5_000_000, 2_270_000, 88, "2026-11-24", "2027-01-23", 0.06, 0.04, 24, 1.4],
+  "slow-leather": ["revenue", 5_000_000, 2_270_000, 88, "2026-11-24", "2027-01-23", 0.06, 0.065, 24, 1.4],
   "clay-hands": ["equity", 30_000_000, 11_900_000, 176, "2026-11-16", "2027-02-14", 0.07, 300_000, 5_000_000],
-  "laundry-run": ["revenue", 15_000_000, 12_880_000, 297, "2026-11-14", "2027-01-13", 0.06, 0.03, 36, 1.5],
-  "tidy-day": ["revenue", 6_000_000, 2_050_000, 73, "2026-11-27", "2027-01-26", 0.06, 0.04, 24, 1.4],
-  "morning-green": ["equity", 30_000_000, 8_640_000, 141, "2026-11-21", "2027-02-19", 0.07, 300_000, 0],
+  "laundry-run": ["revenue", 15_000_000, 12_880_000, 297, "2026-11-14", "2027-01-13", 0.06, 0.07, 36, 1.5],
+  "tidy-day": ["revenue", 6_000_000, 2_050_000, 73, "2026-11-27", "2027-01-26", 0.06, 0.055, 24, 1.4],
+  "morning-green": ["reward", 30_000_000, 8_640_000, 141, "2026-11-21", "2027-02-19", 0.07, "2027-04", [[10_000, "샐러드 1회 이용권", "문 열면 쓸 수 있어요"], [50_000, "샐러드 6회 이용권", "한 번은 덤이에요"], [100_000, "샐러드 13회 이용권", "석 달 안에 써요"]]],
   "green-span": ["equity", 5_000_000, 1_210_000, 52, "2026-11-25", "2027-02-23", 0.07, 50_000, 0],
   "after-work-writing": ["equity", 3_000_000, 640_000, 29, "2026-11-17", "2027-02-15", 0.07, 30_000, 0],
   "butler-instead": ["equity", 4_000_000, 1_560_000, 48, "2026-11-12", "2027-02-10", 0.07, 40_000, 0],
   "scalp-pause": ["equity", 40_000_000, 9_880_000, 117, "2026-11-19", "2027-02-17", 0.07, 400_000, 0],
   "seat-left": ["equity", 50_000_000, 27_300_000, 389, "2026-11-05", "2027-02-03", 0.07, 500_000, 0],
-  "yarn-skein": ["equity", 4_000_000, 2_480_000, 91, "2026-11-14", "2027-02-12", 0.07, 40_000, 0],
+  "yarn-skein": ["reward", 4_000_000, 2_480_000, 91, "2026-11-14", "2027-02-12", 0.07, "2027-03", [[20_000, "컵받침 뜨개 키트", "실 · 바늘 · 영상 설명"], [40_000, "목도리 뜨개 키트", "실 · 바늘 · 영상 설명"], [58_000, "키트 두 가지", "컵받침 + 목도리"]]],
   "paddy-stay": ["equity", 100_000_000, 46_500_000, 528, "2026-11-02", "2027-01-31", 0.07, 1_000_000, 0],
 };
 function campaignOf(id: string): ShowcaseCampaign | undefined {
   const row = CAMPAIGNS[id];
   if (!row) return undefined;
   const [kind, goal, raised, backers, startsAt, endsAt, feeRate] = row;
+  if (kind === "reward") { const [, , , , , , , deliverBy, rewards] = row as W; return { kind, goal, raised, backers, startsAt, endsAt, feeRate, deliverBy, rewards: rewards.map(([amount, title, note]) => ({ amount, title, note })) }; }
   if (kind === "revenue") { const [, , , , , , , shareRate, months, capMultiple] = row as R; return { kind, goal, raised, backers, startsAt, endsAt, feeRate, terms: { basis: "revenue", shareRate, months, capMultiple } }; }
   const [, , , , , , , sharesBefore, dividendExample] = row as Q;
   return { kind, goal, raised, backers, startsAt, endsAt, feeRate, terms: { pricePerShare: 1_000, sharesBefore }, dividendExample };
 }
+/*
+ * 하는 사람 · 어떤 사업인지 — [그림 글자, 한 줄 이력, 지금까지 한 사업 수, 무엇을 파는지, 누가 사는지, 문 연 달(영업 중만)]. 모두 지어낸 예시다.
+ */
+const ABOUT: Record<string, [string, string, number, string, string, string | null]> = {
+  "sodam-banchan": ["🍲", "급식실 조리사 8년", 1, "반찬 네 가지 주 1회 묶음", "동네 1인 가구", "2025-11"],
+  "morning-green": ["🥗", "호텔 조리부 5년", 1, "새벽에 만든 샐러드", "근처 사무실 직장인", null],
+  "alley-lunchbox": ["🍱", "단체 급식 영양사 6년", 2, "8천 원 포장 도시락", "아파트 단지 주민 · 근처 직장인", "2025-03"],
+  "wheel-bunsik": ["🚚", "분식집 아르바이트 3년", 1, "떡볶이 · 어묵", "주말 장터 손님", null],
+  "roasting-alley": ["☕", "카페 바리스타 7년", 2, "직접 볶은 원두 봉투", "동네 주민 · 작은 카페", "2025-06"],
+  "camping-second": ["⛺", "캠핑 동호회 운영 4년", 1, "손질한 중고 캠핑용품", "캠핑을 막 시작한 사람", "2026-02"],
+  "green-span": ["🪴", "꽃집 직원 3년", 1, "작은 화분 식물", "집에서 식물을 키우는 사람", null],
+  "closet-crew": ["👗", "옷가게 판매 5년", 2, "빈티지 옷", "저녁 방송을 보는 20 · 30대", "2025-09"],
+  "tangerine-letter": ["🍊", "귤 농사 돕기 10년", 1, "귤 5kg 상자 · 귤청", "산지에서 바로 받고 싶은 가정", "2025-11"],
+  "block-playground": ["🧩", "초등 방과후 강사 6년", 1, "블록 코딩 수업", "초등학생 학부모", "2025-08"],
+  "after-work-writing": ["✍️", "출판사 편집자 7년", 1, "6주 글쓰기 모임", "퇴근 뒤 글을 쓰고 싶은 직장인", null],
+  "hand-classroom": ["📱", "복지관 봉사 2년", 1, "스마트폰 쓰는 법 수업", "동네 어르신", null],
+  "ten-minute-english": ["🗣️", "영어 학원 강사 5년", 1, "아침 10분 일대일 회화", "출근 전 직장인", "2026-01"],
+  "walk-buddy": ["🐕", "동물병원 보조 3년", 1, "40분 강아지 산책", "낮에 집을 비우는 보호자", "2025-12"],
+  "tail-kitchen": ["🦴", "제과점 5년", 2, "재료 하나로 만든 강아지 간식", "간식 성분을 따지는 보호자", "2025-05"],
+  "butler-instead": ["🐈", "고양이 임시 보호 4년", 1, "집으로 가는 고양이 돌봄", "여행 가는 고양이 보호자", null],
+  "fur-studio": ["📷", "웨딩 사진 보조 3년", 1, "반려동물 가족사진", "반려동물과 사는 가족", null],
+  "fingertip-garden": ["💅", "네일숍 직원 6년", 1, "예약제 네일 관리", "동네 직장인", "2025-07"],
+  "scalp-pause": ["💆", "미용실 디자이너 9년", 2, "30분 두피 관리", "퇴근길 남성 직장인", null],
+  "lip-diary": ["💄", "화장품 매장 판매 4년", 1, "식물성 립밤", "성분을 따지는 20대", null],
+  "seat-left": ["💈", "예약 서비스 개발 5년", 2, "미용실 빈 시간 알림", "동네 미용실 · 근처 손님", null],
+  "one-page-home": ["🖥️", "웹 디자이너 6년", 1, "한 장짜리 가게 홈페이지", "작은 가게 사장님", "2026-03"],
+  "turns-on-again": ["💻", "컴퓨터 수리점 8년", 2, "고친 중고 노트북", "대학생 · 취업 준비생", "2025-04"],
+  "shop-photo-shine": ["🖼️", "사진 보정 프리랜서 2년", 1, "메뉴 사진 보정", "동네 음식점", null],
+  "slow-leather": ["👜", "가죽 공방 수강 3년", 1, "손바느질 가죽 지갑", "선물을 찾는 30대", "2026-01"],
+  "clay-hands": ["🏺", "도예 전공 · 공방 강사 5년", 2, "도자기 원데이 클래스", "주말 나들이 커플 · 가족", "2025-02"],
+  "yarn-skein": ["🧶", "뜨개 모임 운영 4년", 1, "처음 뜨는 사람용 키트", "뜨개를 시작하는 사람", null],
+  "dawn-candle": ["🕯️", "향초 수업 수강 1년", 1, "여행지 향 캔들", "숙소 주인 · 여행객", null],
+  "laundry-run": ["🧺", "세탁소 직원 5년", 1, "가져가서 빨아 오는 빨래", "원룸에 사는 직장인", "2025-06"],
+  "tidy-day": ["🧹", "이삿짐 회사 4년", 1, "반나절 집 정리", "이사 앞둔 가정", "2025-10"],
+  "paddy-stay": ["🏡", "게스트하우스 매니저 3년", 1, "하루 한 팀 시골 숙소", "조용히 쉬고 싶은 가족", null],
+  "two-wheel-repair": ["🚲", "자전거 가게 직원 6년", 1, "집 앞 자전거 수리", "자전거로 출퇴근하는 사람", null],
+};
+/* 소식(진행 글) — 최신이 위. 없는 사업은 구역을 그리지 않는다. 지어낸 예시다 */
+const UPDATES: Record<string, Array<[string, string]>> = {
+  "alley-lunchbox": [["2026-12-01", "저녁 예약이 하루 서른 개를 넘었어요"], ["2026-11-18", "두 번째 조리대를 들였어요"], ["2026-11-10", "모집을 시작했어요"]],
+  "sodam-banchan": [["2026-11-29", "배달 동네를 한 곳 더 늘렸어요"], ["2026-11-20", "모집을 시작했어요"]],
+  "turns-on-again": [["2026-11-27", "대학 두 곳과 공동 구매를 했어요"], ["2026-11-08", "모집을 시작했어요"]],
+  "tangerine-letter": [["2026-12-02", "올해 첫 수확 상자를 보냈어요"], ["2026-11-15", "모집을 시작했어요"]],
+  "morning-green": [["2026-12-03", "주방 자리 두 곳을 보고 왔어요"], ["2026-11-21", "모집을 시작했어요"]],
+  "yarn-skein": [["2026-11-30", "목도리 키트 시제품이 나왔어요"], ["2026-11-14", "모집을 시작했어요"]],
+  "roasting-alley": [["2026-11-28", "납품 카페가 네 곳이 됐어요"], ["2026-11-25", "모집을 시작했어요"]],
+  "laundry-run": [["2026-12-02", "건조기를 한 대 더 들였어요"], ["2026-11-14", "모집을 시작했어요"]],
+};
 export const SHOWCASE_BUSINESSES: ReadonlyArray<ShowcaseBusiness> = BUSINESSES.map((business) => {
   const campaign = campaignOf(business.id);
-  return campaign ? { ...business, campaign } : { ...business };
+  const [emoji, career, ventures, sells, buyers, since] = ABOUT[business.id];
+  const more = { emoji, about: { sells, buyers, since }, ownerProfile: { career, ventures }, updates: (UPDATES[business.id] ?? []).map(([at, text]) => ({ at, text })) };
+  return campaign ? { ...business, ...more, campaign } : { ...business, ...more };
 });
+
+/** 지금 단계 한 줄 — 영업 중이면 '운영 n개월째'(문 연 달부터), 아니면 단계 이름 */
+export function showcaseStageLine(business: Pick<ShowcaseBusiness, "stage" | "about">, now: Date): string {
+  if (business.stage !== "open" || !business.about.since) return showcaseStageLabel(business.stage);
+  const [year, month] = business.about.since.split("-").map(Number);
+  const kst = new Date(now.getTime() + 9 * 3_600_000);
+  const months = (kst.getUTCFullYear() - year) * 12 + (kst.getUTCMonth() + 1 - month);
+  return `운영 ${Math.max(1, months)}개월째`;
+}
+/** 참여한 사람들 얼굴 원에 넣을 글자(지어낸 별명 첫 글자) — 사업마다 같은 다섯 */
+const BACKER_INITIALS = ["단", "하", "솔", "봄", "결", "온", "별", "린", "율", "담", "새", "누"];
+export function showcaseBackerFaces(business: Pick<ShowcaseBusiness, "id">, count = 5): string[] {
+  const start = [...business.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  return Array.from({ length: count }, (_, index) => BACKER_INITIALS[(start + index * 5) % BACKER_INITIALS.length]);
+}
 
 /** 모집이 열려 있나 — 시작일 0시부터 마감일 23:59(한국 시간)까지 */
 export function showcaseCampaignOpen(campaign: Pick<ShowcaseCampaignBase, "startsAt" | "endsAt">, now: Date): boolean {

@@ -1,6 +1,7 @@
 import type { IntakeSnapshot } from "../../../../lib/plan-builder/intake-types";
 import type { GenerationProgress } from "../../../../lib/plan-builder/generation-progress";
 import { formatWon } from "../../../../lib/plan-builder/intake-options";
+import { withRo } from "../../../../lib/josa";
 import { parseWonAmount } from "../../../../lib/plan-builder/answer-number";
 import { getIntakeQuestion } from "../../../../lib/plan-builder/intake-questions";
 
@@ -79,7 +80,7 @@ export function marginLogItem(plan: IntakeSnapshot): (WorkLogItem & { anchor: st
   const vat = plan.intake.sector === "education" ? 0 : Math.round(priceWon / 11);
   const afterVat = margin - vat;
   const vatNote = vat > 0 && afterVat > 0 ? ` · 부가세를 빼면 ${formatWon(afterVat)}` : "";
-  return { id: "margin", anchor, text: "남는 돈을 계산했어요", sub: margin >= 0 ? `${unit}에 ${formatWon(margin)}${vatNote}` : `${unit}에 ${formatWon(-margin)} 손해`, detail: [`판매 가격 ${formatWon(priceWon)}`, `드는 비용 ${formatWon(costWon)}`, ...(vatNote ? [`부가세(일반과세자 가정, 판매 가격의 1/11) ${formatWon(vat)} — 계획서는 이 값을 뺀 ${formatWon(afterVat)}으로 계산해요`] : [])] };
+  return { id: "margin", anchor, text: "남는 돈을 계산했어요", sub: margin >= 0 ? `${unit}에 ${formatWon(margin)}${vatNote}` : `${unit}에 ${formatWon(-margin)} 손해`, detail: [`판매 가격 ${formatWon(priceWon)}`, `드는 비용 ${formatWon(costWon)}`, ...(vatNote ? [`부가세(일반과세자 가정, 판매 가격의 1/11) ${formatWon(vat)} — 계획서는 이 값을 뺀 ${withRo(formatWon(afterVat))} 계산해요`] : [])] };
 }
 
 /** 고치기 제안 — 바꿀 곳이 몇 군데인지 */

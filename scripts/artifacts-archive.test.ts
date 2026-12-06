@@ -86,7 +86,10 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
     assert.deepEqual([M.menu, M.mark, M.more, M.tabBar, M.namePill], [44, 44, 44, false, false]);
     const frame = code("app/plan/talk/TalkFrame.tsx"), css = read("app/plan/talk/frame.module.css");
     assert.match(frame, /\{!mini && <TalkTabBar current=\{current\} \/>\}/, "탭 줄 없음");
-    assert.ok(!/styles\.pill/.test(frame), "이름 알약 없음(미니앱도 · 손님 화면도)");
+    // 이름 알약 — 미니앱 화면 · 쉬는 손님 화면에는 없다. 뺌 하나: 일하는 동안(status 가 있을 때)의 눌리는 링크 알약(다시 잼 2026-12-06 — 상태 한 줄이 말풍선과 겹쳐 안 읽혔다. scripts/talk-frame-measured.test.ts R-LAYOUT-2)
+    assert.equal((frame.match(/styles\.pill/g) ?? []).length, 1, "이름 알약은 한 곳뿐");
+    assert.match(frame, /: status \? <div [^>]*><Link href=[^>]*className=\{styles\.pill\}/, "그 한 곳은 미니앱이 아니고 상태가 있을 때만 · 눌리는 링크");
+    assert.ok(frame.indexOf("styles.pill") > frame.indexOf(": status ?") && !/mini[^;]*styles\.pill/.test(frame.slice(0, frame.indexOf(": status ?"))), "미니앱 갈래에는 이름 알약 없음");
     assert.match(frame, /const center = mini \? <div className=\{styles\.who\}><span className=\{`\$\{styles\.logo\} \$\{styles\.logoMini\}`\} data-talk-logo="">/, "미니앱 가운데는 캐릭터 원만");
     assert.match(frame, /\{right && <div className=\{styles\.right\}>\{right\}<\/div>\}/);
     assert.match(css, new RegExp(`\\.logoMini \\{ width: ${M.mark}px; height: ${M.mark}px; \\}`));

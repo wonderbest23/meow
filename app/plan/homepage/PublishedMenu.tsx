@@ -6,6 +6,7 @@ import { ChevronDown, Copy, ExternalLink, EyeOff } from "lucide-react";
 import { showCopyText } from "../../../components/confirm-dialog";
 import styles from "./PublishedMenu.module.css";
 import { AppButton } from "../../../components/app-button";
+import { useBackLayer } from "../../../lib/client/back-stack";
 
 /**
  * 머리줄 '✓ 공개됨' — 누르면 작은 메뉴(주소 복사 · 새 창으로 보기 · 공개 멈추기). 예전엔 공개 뒤 이 단추가 잠겨 아무 일도 하지 않았다.
@@ -51,6 +52,8 @@ export default function PublishedMenu({ className, publicPath, disabled, onUnpub
   }, [open]);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   const finish = () => { setOpen(false); button.current?.focus(); };
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(open, finish);
   const url = () => `${window.location.origin}${publicPath}`;
   const copy = async () => {
     finish();

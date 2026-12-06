@@ -1,0 +1,106 @@
+import { STATUS_WORDS } from "../agent/status-words";
+import { cardBeforeWords, compareCard } from "./compare";
+import type { TalkCard } from "./protocol";
+import type { TalkTool } from "./tools";
+
+/*
+ * 맡긴 일의 최종 답 짜임 — 표 카드 → 맺음 글(참고 앱 실측 2026-12-06: 일이 끝나면 표 카드 → 링크 카드 → 맺음 글이 한 차례로 온다. 링크 카드는 이 PR 에서 뺐다 — 다음 PR).
+ * 결과 차례(lib/talk/report.ts)의 AI 에게만 도구 하나를 준다. 카드 글자는 AI 가 쓰지 못한다 — 코드가 작업 서버 결과 글에서 놓는다:
+ *   show_table  표(이름 | 값) — 이미 있는 비교 카드 부품(lib/talk/compare.ts). AI 는 값을 한 글자도 쓰지 않는다: 코드가 결과 글을 줄로 나눠 번호를 붙여 주고, AI 는 줄 번호만 고른다(입력칸은 lines 뿐).
+ *               이름 · 값 가르기 · 제목 · 열 이름은 코드. 모르는 번호 · 중복 · 둘 미만 · 가를 수 없는 줄 · 길이 넘는 줄이면 표 없음(글자 대조를 덧대지 않는다 — 대조 네 번 FAIL 뒤 구조를 바꿈)
+ *               작업 서버가 이미 비교 카드를 줬으면(work.table) 주지 않는다
+ * 방문한 주소는 어디에도 없다 — 작업 서버가 적지 않고(runner.ts), 상태 응답 · AI 자료 · 카드 · 화면 어디로도 가지 않는다(주소에 인증 값이 섞일 수 있다 — 대조 2회 FAIL).
+ * 도구를 부르면 차례가 끝난다(ends) — 결과 차례는 AI 를 한 번만 부르고(maxSteps 1), 맺음 글은 같은 답 안에서 도구 앞에 쓴다. 입력을 못 읽은 도구도 차례를 끝낸다(unread — 걸음 상한 문구 없음).
+ * 내려앉기: 표가 나가지 않았고(안 부름 · 거절 · 입력 못 읽음) 결과 글의 숫자가 AI 말에 없으면 작업 서버 결과 글을 덧붙인다(resultSaid — 엔진의 ensure). 값이 손님에게 반드시 간다.
+ * 규칙 시험: scripts/talk-result-cards.test.ts
+ */
+/** 결과 차례의 카드 자료 — facts: 표 값을 견줄 결과 글 · table: 작업 서버가 이미 비교 카드를 줬다 */
+export type WorkResult = { facts: string; table: boolean };
+
+const flat = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+/** 결과 글을 줄로 — 문장 끝 · 쉼표(뒤에 띄어쓰기 — 숫자 사이 쉼표는 아니다) · 가운뎃점 · 줄바꿈에서 가른다. 줄마다 결과 글의 연속된 부분 글자 그대로 */
+export const RESULT_LINES_MAX = 20;
+export function resultLines(facts: string): string[] {
+  return facts.split(/[.!?。](?=\s|$)|[,、;](?=\s)|\s·\s|\n/u).map((line) => line.trim()).filter(Boolean).slice(0, RESULT_LINES_MAX);
+}
+
+/** 표 카드의 고정 문구 — AI 가 쓰지 않는다(숫자 없음) */
+export const RESULT_TABLE_WORDS = { title: "찾은 결과", columns: ["항목", "값"] } as const;
+const NUMBER_WORD = /^[-−+]?\p{Nd}/u;
+/**
+ * 한 줄을 이름 | 값으로 — 코드가 가른다. 값 = 줄의 마지막 숫자 낱말부터 끝까지(바로 앞 낱말도 숫자로 시작하면 거기서부터 — "3시간 20분"), 이름 = 그 앞.
+ * 줄 끝의 맺음말(…이에요 · …입니다)과 이름 끝의 쌍점은 뗀다 — 떼기만 하므로 이름 · 값은 그 줄의 연속된 부분 글자다. 가를 수 없으면(숫자 낱말 없음 · 이름 없음) null
+ */
+function splitLine(line: string): { name: string; value: string } | null {
+  const body = line.replace(/(?:이에요|예요|입니다|이었어요|였어요|이고|이며)$/u, "");
+  const words = [...body.matchAll(/\S+/g)];
+  let at = words.findLastIndex((word) => NUMBER_WORD.test(word[0]));
+  if (at < 0) return null;
+  while (at > 0 && NUMBER_WORD.test(words[at - 1][0])) at -= 1;
+  const start = words[at].index ?? 0;
+  const name = body.slice(0, start).trim().replace(/[:：=]$/u, "").trim(), value = body.slice(start).trim();
+  return /\p{L}/u.test(name) && value ? { name, value } : null;
+}
+
+/**
+ * 표 카드 — AI 는 줄 번호만 고른다(input.lines). 카드의 글자는 전부 코드가 놓는다: 이름 · 값은 고른 줄에서 가른 그대로, 제목 · 열 이름은 고정 문구.
+ * 거절(null): 번호가 정수가 아님 · 없는 번호 · 중복 · 둘 미만 · 가를 수 없는 줄이 하나라도 있음 · 비교 카드 부품이 글자를 잘랐음(길이 넘음 — 잘린 숫자가 나가지 않게)
+ */
+export function tableCard(input: Record<string, unknown>, facts: string, id: string): Extract<TalkCard, { kind: "compare" }> | null {
+  const lines = resultLines(facts), picked = Array.isArray(input.lines) ? input.lines : [];
+  if (picked.length < 2 || new Set(picked).size !== picked.length || !picked.every((n) => Number.isInteger(n) && n >= 1 && n <= lines.length)) return null;
+  const rows = picked.map((n) => splitLine(lines[(n as number) - 1]));
+  if (rows.some((row) => !row)) return null;
+  const card = compareCard({ title: RESULT_TABLE_WORDS.title, line: "", columns: [...RESULT_TABLE_WORDS.columns], rows, items: [] }, id);
+  return card && card.compare.rows.length === rows.length && card.compare.rows.every((row, index) => row.name === rows[index]!.name && row.value === rows[index]!.value) ? card : null;
+}
+
+/**
+ * 내려앉기 — 차례 끝에 엔진이 부른다(ensure). 표가 나가지 않았고 결과 글의 숫자 가운데 AI 말에 없는 것이 있으면 작업 서버 결과 글을 그대로 돌려준다(덧붙일 줄).
+ * AI 가 지은 값은 쓰지 않는다. 표가 나갔거나(카드가 값을 보인다) 작업 서버 비교 카드가 있으면 빈 글
+ */
+export function resultSaid(work: WorkResult): (said: string, cards: number) => string {
+  const numbers = (text: string) => text.normalize("NFKC").replace(/(\d),(?=\d)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? [];
+  return (said, cards) => {
+    if (work.table || cards > 0) return "";
+    const told = new Set(numbers(said));
+    return numbers(work.facts).some((value) => !told.has(value)) ? flat(work.facts, 600) : "";
+  };
+}
+
+/** 결과 차례 AI 에게 주는 자료 · 규칙 — 번호 붙은 결과 줄(표는 이 번호로만 고른다). 주소는 주지 않는다 */
+export function resultCardState(work: WorkResult): string[] {
+  if (work.table) return ["Result cards: a comparison table is already shown - do not call show_table."];
+  const lines = resultLines(work.facts);
+  if (lines.length < 2) return [];
+  return [
+    "결과 줄(표는 이 번호로만 고른다):", ...lines.map((line, index) => `[${index + 1}] ${line}`),
+    "Result cards: if two or more of the numbered lines above are items with a value each (prices, times, amounts), call show_table with `lines` = the numbers of those lines only (not sentences without a value). You do not write the table's text - the code builds it from the lines.",
+    "If you call show_table, write your words first in the same reply: the table appears above your words, so do not list the rows again - say only the closing line (what you did not do, e.g. you did not buy anything, and what they can ask next). If you do not call it, say the values in your words.",
+  ];
+}
+
+/** 이 카드는 같은 AI 차례의 말보다 먼저 놓는다(표 → 말). 그 밖의 카드는 말 뒤 */
+export function turnCards(cards: readonly TalkCard[]): { before: TalkCard[]; after: TalkCard[] } {
+  return { before: cards.filter(cardBeforeWords), after: cards.filter((card) => !cardBeforeWords(card)) };
+}
+
+export const RESULT_CARD_TOOLS: TalkTool[] = [
+  {
+    name: "show_table", status: "ready", activity: STATUS_WORDS.command, ends: true,
+    available: (context) => Boolean(context.workResult) && context.workResult!.table !== true,
+    when: "the finished job's result has two or more items with a value each",
+    description: "Show the job's result as a table card. Pass only `lines`: the numbers of the numbered result lines that are items with a value (two or more, each once). The code builds the table from those lines - you cannot write names, values, a title or column names.",
+    input_schema: { type: "object", properties: { lines: { type: "array", items: { type: "integer" }, minItems: 2, maxItems: 10 } }, required: ["lines"] },
+    unread: () => {},
+    async run(context, input, callId) {
+      const work = context.workResult;
+      if (!work || work.table) return { status: "refused", error: "no table for this turn" };
+      const card = tableCard(input, work.facts, `table-${callId}`);
+      if (!card) return { status: "refused", error: "those line numbers do not make a table (unknown or repeated number, fewer than two, or a line without a value) - the result is told in words instead" };
+      context.emit({ type: "card", card });
+      return { status: "shown", rows: card.compare.rows.length };
+    },
+  },
+];

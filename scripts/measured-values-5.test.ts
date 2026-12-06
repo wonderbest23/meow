@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { mv } from "../lib/measured/index.mjs";
 
 /*
  * 실측 값 맞추기 5 — 사업 구경(14 문서 3장 X-14 · X-15 · X-16). 표 lib/talk/measured-values-5.json.
@@ -8,7 +9,10 @@ import { readFileSync } from "node:fs";
  *   X-15  상세 = 하위 화면(R-LAYOUT-3: ← 원 44 + 가운데 제목 · 아래 탭 줄 없음) · [이 사업처럼 시작하기] = 검정 알약 48 · 응원 · 저장 · 단골 = 칩
  *   X-16  모의 투자 금액 · 협업 종류 = 칩 · [모의 투자하기] · [제안 남기기] · [질문 남기기] = 검정 알약 48(못 누를 때 '준비 중' 알약) · 모은 돈 막대 = 사용량 막대(8 · #EEE / #000)
  *   대화  AI 말풍선 연달아 — 이웃 쪽 왼쪽 모서리 6 · 바깥 20 · 타자 중 점 셋은 묶음 아님(앞과 12) — 참고 앱 캡처 16-3 등 픽셀(카드 담당에게서 넘어온 값)
- * 실측 대기(그대로 둠): 손님 말풍선 연달아 모서리 · 고르기 상자 · '예시' 배지 · 펼침 단추 · 테두리 판 · 늘리기/줄이기 · 경고 띠 · [더 보기] · [조건 지우기] · [취소] 단추
+ *   X-17  (2026-12-06) 상세 = 회색 하위 화면 위 흰 카드 층(모서리 20 · 카드 사이 12 · 안쪽 16 — 나 탭 카드) · 얼굴 원 = 사람 탭 얼굴 40 · 사업 이름 21 굵게 ·
+ *         값 줄(왼쪽 17 · 오른쪽 15 · 줄 53) · 아래 고정 검정 알약 하나. 예전 '실측 대기' 부품(고르기 상자 · 배지 · 펼침 단추 · 테두리 판 · 경고 띠)은 없앴다 —
+ *         틀 안 화면은 틀 부품만(scripts/frame-vocabulary.test.ts).
+ * 실측 대기(그대로 둠): 손님 말풍선 연달아 모서리
  */
 const failures: string[] = [];
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -60,7 +64,7 @@ async function main() {
 
   await rule("X-15 상세 = 하위 화면(← 원 44 + 가운데 제목 · 탭 줄 없음) — 둘러보기로 돌아간다 · 들어가는 동안도 같은 틀", () => {
     const src = read(DETAIL), loading = read("app/plan/explore/showcase/[id]/loading.tsx");
-    assert.match(src, /<SubScreen id="showcase" title=\{SHOWCASE_DETAIL_TITLE\} tone="white" back=\{SHOWCASE_BACK\}>/, "하위 화면 틀");
+    assert.match(src, /<SubScreen id="showcase" title=\{SHOWCASE_DETAIL_TITLE\} tone="gray" back=\{SHOWCASE_BACK\}>/, "하위 화면 틀(회색 바탕 — 카드 층이 놓인다)");
     assert.match(src, /SHOWCASE_BACK = \{ href: "\/plan\/explore#showcase", label: "둘러보기로 돌아가기" \}/);
     assert.ok(!/TalkSideScreen/.test(src), "탭 줄이 남은 옆 화면 틀(TalkSideScreen)이 남아 있어요");
     assert.ok(!/data-showcase-back/.test(src), "글자 '← 둘러보기' 단추가 남아 있어요(← 원이 대신한다)");
@@ -70,8 +74,9 @@ async function main() {
 
   await rule("X-15 · X-16 주 단추 = 검정 알약 48(explore .sheetStart) · 못 누를 때 '준비 중' 알약 값", () => {
     const detail = read(DETAIL), invest = read(INVEST), css = read(CSS);
-    assert.match(tag(detail, 'data-showcase-action="start"'), /^<Link href=\{start\} className=\{explore\.sheetStart\}/, "[이 사업처럼 시작하기]");
-    for (const [src, marker] of [[invest, 'data-showcase-action="invest"'], [detail, 'data-showcase-action="collab"'], [detail, 'data-showcase-action="question"']] as const)
+    assert.match(tag(detail, 'data-showcase-dock-start=""'), /^<Link href=\{start\} className=\{explore\.sheetStart\} data-showcase-action="start"/, "[이 사업처럼 시작하기](아래 고정)");
+    assert.match(tag(read("app/plan/explore/showcase/[id]/OwnerSheet.tsx"), 'data-showcase-owner-close=""'), /^<button type="button" className=\{`\$\{explore\.sheetStart\} \$\{styles\.press\}`\}/, "프로필 시트 [닫기]");
+    for (const [src, marker] of [[detail, 'data-showcase-action="invest"'], [detail, 'data-showcase-action="invest-cancel"'], [detail, 'data-showcase-action="collab"'], [detail, 'data-showcase-action="question"']] as const)
       assert.match(tag(src, marker), /^<button type="button" className=\{`\$\{explore\.sheetStart\} \$\{styles\.press\}`\}/, `${marker}: 검정 알약 48 이 아니에요`);
     const off = decl(css, ".press:disabled"); assert.equal(off.background, "var(--ui-chip)"); assert.equal(off.color, "var(--ui-sub)");
     assert.equal(decl(css, ".press").border, "0");
@@ -79,7 +84,7 @@ async function main() {
 
   await rule("X-15 · X-16 누름 칩 = 둘러보기 칩 — 응원 · 저장 · 단골 · 협업 종류 · 모의 투자 금액", () => {
     const detail = read(DETAIL), invest = read(INVEST);
-    for (const [src, marker] of [[detail, 'data-showcase-action="cheer"'], [detail, 'data-showcase-action="save"'], [detail, 'data-showcase-action="regular"'], [detail, "data-showcase-collab="], [invest, "data-showcase-amount="]] as const) {
+    for (const [src, marker] of [[detail, 'data-showcase-action="cheer"'], [detail, 'data-showcase-action="save"'], [detail, 'data-showcase-action="regular"'], [detail, "data-showcase-collab="], [invest, "data-showcase-amount={value}"]] as const) {
       const found = tag(src, marker);
       assert.match(found, /^<button (?:key=\{[^}]+\} )?type="button" className=\{explore\.chip\}/, `${marker}: 칩이 아니에요 — ${found.slice(0, 80)}`);
       assert.match(found, /aria-pressed=/, `${marker}: 눌림 상태`);
@@ -91,6 +96,26 @@ async function main() {
     const css = read(CSS), M = V.meter;
     const bar = decl(css, ".bar"); assert.equal(bar.height, px(M.height)); assert.equal(bar.background, "var(--ui-meter)"); assert.equal(bar["border-radius"], "999px");
     assert.equal(decl(css, ".bar span").background, "var(--ui-ink)");
+  });
+
+  await rule("X-17 상세 층 = 흰 카드(모서리 20 · 사이 12 · 안쪽 16) · 얼굴 원 40 · 이름 21 굵게 · 값 줄 17 / 15 · 줄 53 · 아래 고정 알약 하나", () => {
+    const css = read(CSS), detail = read(DETAIL), section = read(SECTION);
+    const layer = decl(css, ".layer");
+    assert.equal(layer["border-radius"], px(mv("doc10/2-7/card.radius"))); assert.equal(layer.padding, px(mv("doc10/2-7/card.side"))); assert.equal(layer.background, "var(--ui-card)");
+    assert.equal(decl(css, ".detail").gap, px(mv("doc10/2-7/card.gap")));
+    const face = decl(css, ".face");
+    assert.equal(face.width, px(mv("talk/people.face"))); assert.equal(face.height, px(mv("talk/people.face"))); assert.equal(face["border-radius"], "50%"); assert.equal(face.background, "var(--ui-chip)"); assert.equal(face["font-size"], px(mv("talk/people.nameText")));
+    const name = decl(css, ".title h1"); assert.equal(name["font-size"], px(mv("doc10/12-4/name.fontSize"))); assert.equal(name["font-weight"], "700");
+    assert.equal(decl(css, ".rows div")["min-height"], px(mv("doc10/2-7/row.height")));
+    assert.equal(decl(css, ".rows dt")["font-size"], px(mv("mv2/switchRow.title"))); const value = decl(css, ".rows dd"); assert.equal(value["font-size"], px(mv("mv2/valueRow.value"))); assert.equal(value.color, "var(--ui-value)");
+    assert.equal(decl(css, ".grid2")["grid-template-columns"], "repeat(2, minmax(0, 1fr))", "두 칸 격자");
+    assert.equal(decl(css, ".card")["grid-template-columns"], `${px(mv("doc10/2-4/row.emojiSize"))} minmax(0, 1fr)`, "목록 줄 = 왼쪽 원 40 + 글"); assert.equal(Number(mv("doc10/2-4/row.emojiSize")) + parseFloat(decl(css, ".card")["column-gap"]), Number(mv("doc10/2-4/row.textLeft")) - Number(mv("doc10/2-4/divider.side")), "원 → 글 = 글 시작 71 − 좌우 16");
+    for (const src of [detail, section]) assert.match(tag(src, 'data-showcase-face=""'), /^<span className=\{styles\.face\}/, "얼굴 원");
+    for (const id of ["hero", "owner", "about", "risks", "news", "backers", "more"]) assert.match(detail, new RegExp(`className=\\{[^}]*styles\\.layer[^}]*\\} data-showcase-layer="${id}"`), `층 '${id}' 이 카드`);
+    for (const id of ["numbers", "returns", "fee"]) assert.match(read(INVEST), new RegExp(`className=\\{styles\\.layer\\} data-showcase-layer="${id}"`), `층 '${id}' 이 카드`);
+    const order = ["hero", "owner", "about", "<InvestPanel", "risks", "news", "backers", "more", "data-showcase-dock"].map((id) => detail.indexOf(id.startsWith("<") || id.startsWith("data-") ? id : `data-showcase-layer="${id}"`));
+    assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), "층 순서: 맨 위 → 하는 사람 → 어떤 사업 → 숫자 · 수익 · 수수료 → 위험 → 소식 → 참여한 사람들 → 더 하기 → 아래 고정");
+    assert.equal(decl(css, ".dock").position, "sticky"); assert.equal(decl(css, ".dock").bottom, "0");
   });
 
   await rule("대화 — AI 말풍선 연달아: 이웃 쪽 왼쪽 모서리 6 · 바깥 20 · 타자 중 점 셋은 묶음 아님(앞과 12, 앞 모서리 그대로)", () => {

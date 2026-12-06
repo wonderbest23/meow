@@ -17,7 +17,7 @@ export type ToolDefinition = { name: string; description: string; input_schema: 
 export type TurnBlock = { type: string; [key: string]: unknown };
 export type TurnMessage = { role: "user" | "assistant"; content: string | TurnBlock[] };
 export type ToolCall = { id: string; name: string; input: Record<string, unknown>; /** JSON 으로 읽지 못한 원문 — 있으면 실행하지 않는다 */ invalid?: string };
-export type TurnUsage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number };
+export type TurnUsage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; /** 서버 웹 검색 번 수(usage.server_tool_use.web_search_requests) — 0 이면 없다. 값은 lib/llm/cost.ts 한 곳 */ webSearchRequests?: number };
 export type ToolTurnResult = {
   ok: boolean;
   /** 받은 블록 그대로(글 · 생각 · 도구 부름) — 다음 요청의 assistant 내용으로 그대로 쓴다 */
@@ -40,6 +40,10 @@ export type ToolTurnParams = {
   /** 거절을 다른 모델로 이어 받게 할지(서버 쪽 대체, beta) — 모델이 받는 이름일 때만 켠다(lib/talk/config.ts) */
   fallbacks?: boolean;
   onText?: (chunk: string) => void;
+  /** Anthropic 서버 도구(예: 웹 검색 web_search_20260209) — 정의 그대로 tools 끝에 붙인다(eager_input_streaming 없음). 서버가 실행하고 결과 블록이 같은 답에 온다 */
+  serverTools?: Array<Record<string, unknown>>;
+  /** 서버 도구가 돌기 시작할 때(server_tool_use 블록 시작) — 상태 한 줄을 내는 데만 쓴다 */
+  onServerTool?: (name: string) => void;
 };
 
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
@@ -64,7 +68,7 @@ export function toolTurnBody(model: string, params: ToolTurnParams) {
     stream: true,
     output_config: { effort },
     system: [{ type: "text", text: params.system, cache_control: { type: "ephemeral" } }],
-    tools: params.tools.map((tool) => ({ ...tool, eager_input_streaming: true })),
+    tools: [...params.tools.map((tool) => ({ ...tool, eager_input_streaming: true })), ...(params.serverTools ?? [])],
     messages: withTailCache(params.messages),
     ...(params.fallbacks ? { fallbacks: "default" } : {}),
   };
@@ -74,7 +78,7 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
   const startedAt = Date.now();
   const empty = (failure: LLMFailure["code"]): ToolTurnResult => ({ ok: false, content: [], text: "", calls: [], stopReason: null, usage: null, failure });
   const done = async (result: ToolTurnResult) => {
-    const usage = result.usage ? { inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, cacheReadTokens: result.usage.cacheReadTokens, cacheWriteTokens: result.usage.cacheWriteTokens } : undefined;
+    const usage = result.usage ? { inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, cacheReadTokens: result.usage.cacheReadTokens, cacheWriteTokens: result.usage.cacheWriteTokens, ...(result.usage.webSearchRequests ? { webSearchRequests: result.usage.webSearchRequests } : {}) } : undefined;
     console.log("[llm] call", JSON.stringify({ kind: params.kind, provider: "anthropic", model: config.model, ok: result.ok, validation: "tools", code: result.failure, stop: result.stopReason, elapsedMs: Date.now() - startedAt, inputTokens: usage?.inputTokens ?? null, outputTokens: usage?.outputTokens ?? null, cacheRead: usage?.cacheReadTokens ?? null }));
     await recordLlmUsage(params.kind, "anthropic", result.ok, usage, { model: config.model, elapsedMs: Date.now() - startedAt, ...(result.failure ? { failureCode: result.failure } : {}) });
     return result;
@@ -108,7 +112,10 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
   const handle = (payload: Record<string, unknown>) => {
     const index = typeof payload.index === "number" ? payload.index : -1;
     if (payload.type === "message_start") usage = { ...usage, ...((payload.message as { usage?: Record<string, unknown> } | undefined)?.usage ?? {}) };
-    else if (payload.type === "content_block_start" && index >= 0) blocks[index] = { ...(payload.content_block as TurnBlock) };
+    else if (payload.type === "content_block_start" && index >= 0) {
+      blocks[index] = { ...(payload.content_block as TurnBlock) };
+      if (blocks[index].type === "server_tool_use" && typeof blocks[index].name === "string") params.onServerTool?.(blocks[index].name as string);
+    }
     else if (payload.type === "content_block_delta" && blocks[index]) {
       const delta = (payload.delta ?? {}) as { type?: string; text?: string; partial_json?: string; thinking?: string; signature?: string };
       const block = blocks[index];
@@ -122,6 +129,10 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
       let input: unknown = {};
       try { input = raw.trim() ? JSON.parse(raw) : {}; } catch { invalid.set(index, raw); }
       blocks[index].input = input && typeof input === "object" && !Array.isArray(input) ? input : (invalid.set(index, raw), {});
+    } else if (payload.type === "content_block_stop" && blocks[index]?.type === "server_tool_use") {
+      // 서버 도구 입력도 조각으로 온다 — 다음 걸음에 그대로 돌려보내도록 읽어 둔다(우리가 실행하지 않는다)
+      const raw = partial.get(index) ?? "";
+      try { const input = raw.trim() ? JSON.parse(raw) : blocks[index].input ?? {}; if (input && typeof input === "object" && !Array.isArray(input)) blocks[index].input = input; } catch { /* 서버가 실행한 입력 — 못 읽으면 받은 그대로 */ }
     } else if (payload.type === "message_delta") {
       usage = { ...usage, ...((payload.usage as Record<string, unknown> | undefined) ?? {}) };
       const reason = (payload.delta as { stop_reason?: string } | undefined)?.stop_reason;
@@ -151,8 +162,10 @@ export async function streamToolTurn(config: LLMConfig, params: ToolTurnParams):
     ? [{ id: block.id, name: block.name, input: block.input as Record<string, unknown>, ...(invalid.has(index) ? { invalid: invalid.get(index) } : {}) }] : []));
   const failure: LLMFailure["code"] | undefined = broken ?? (!completed ? "unavailable" : stopReason === "refusal" ? "refusal" : stopReason === "max_tokens" || stopReason === "model_context_window_exceeded" ? "output_limit" : undefined);
   const seen = Object.keys(usage).length > 0;
+  // 서버 웹 검색 번 수 — 검색은 토큰과 따로 '번'으로 청구된다(사용량 기록에 값 줄로 남긴다 — lib/llm/usage.ts)
+  const searches = count((usage.server_tool_use as { web_search_requests?: unknown } | undefined)?.web_search_requests);
   return done({
     ok: !failure, content, text, calls, stopReason, ...(failure ? { failure } : {}),
-    usage: seen ? { inputTokens: count(usage.input_tokens) + count(usage.cache_read_input_tokens) + count(usage.cache_creation_input_tokens), outputTokens: count(usage.output_tokens), cacheReadTokens: count(usage.cache_read_input_tokens), cacheWriteTokens: count(usage.cache_creation_input_tokens) } : null,
+    usage: seen ? { inputTokens: count(usage.input_tokens) + count(usage.cache_read_input_tokens) + count(usage.cache_creation_input_tokens), outputTokens: count(usage.output_tokens), cacheReadTokens: count(usage.cache_read_input_tokens), cacheWriteTokens: count(usage.cache_creation_input_tokens), ...(searches ? { webSearchRequests: searches } : {}) } : null,
   });
 }

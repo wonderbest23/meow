@@ -138,7 +138,7 @@ export async function notifyPaymentComplete(orderId: string, firstCompletion: bo
     const result: PaymentNoticeResult = { claimed };
 
     const operatorTask = async () => {
-      // 시험 결제(앱 심사·TestFlight)는 문자 없이 '시험'을 붙인 메일로만 — 실제 매출처럼 '결제 완료 49,000원' 문자가 오면 헷갈린다
+      // 시험 결제(앱 심사·TestFlight)는 문자 없이 '시험'을 붙인 메일로만 — 실제 매출처럼 '결제 완료' 금액 문자가 오면 헷갈린다
       if (isSandboxOrder(paid)) {
         await deps.operatorEmail(`시험 결제 · ${paid.order_name} ${won(paid.amount)}`, [`상품: ${paid.order_name}`, `금액: ${won(paid.amount)} (청구 안 됨)`, `주문번호: ${paid.order_id}`, "", "애플·구글 시험 결제(TestFlight·앱 심사)예요. 실제 매출이 아니에요."]);
         result.operator = "sandbox:email";

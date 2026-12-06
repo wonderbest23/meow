@@ -108,7 +108,7 @@ function fakeDevice(page: Page) {
     if (touchWhen?.(command)) { touchWhen = null; touch(); }
     const answer = (result: unknown) => reply.current({ type: "device", seq: command.seq, ok: true, result });
     if (command.op === "turn") { turn = command.args!.who as "agent" | "human"; if (turn === "agent") paused = false; answer(null); return; }
-    // 앱 부품과 같다(DeviceBrowserPlugin.swift run · goto): 만져서 멈췄거나 손님 차례면 화면을 바꾸는 걸음은 paused
+    // 앱 부품과 같다(DeviceBrowserPlugin.swift run · navigate): 만져서 멈췄거나 손님 차례면 화면을 바꾸는 걸음은 paused
     if ((paused || turn === "human") && DEVICE_MUTATING.has(command.op)) { reply.current({ type: "device", seq: command.seq, ok: false, error: "paused" }); return; }
     if (command.op === "type" && isSecret(doc().activeElement)) typedIntoSecret.push(String(command.args!.text));
     done.push(command);
@@ -477,7 +477,7 @@ async function main() {
     let touched: (() => void) | null = null, removed = 0;
     const plugin: DeviceBrowserPlugin = {
       open: async () => { calls.push("open"); return { width: 390, height: 600 }; },
-      goto: async ({ url }) => { calls.push(`goto ${url}`); return url.includes("blocked") ? { ok: false, why: "blocked" } : { ok: true }; },
+      navigate: async ({ url }) => { calls.push(`goto ${url}`); return url.includes("blocked") ? { ok: false, why: "blocked" } : { ok: true }; },
       run: async ({ op }) => { calls.push(`run ${op}`); await tick(); return op === "type" ? { paused: true } : op === "read" ? { result: JSON.stringify({ text: "화면", elements: [] }) } : { result: JSON.stringify({ ok: true }) }; },
       turn: async ({ who }) => { calls.push(`turn ${who}`); },
       pause: async () => { calls.push("pause"); touched?.(); },
@@ -526,9 +526,57 @@ async function main() {
     const core = uncomment(readFileSync(new URL("./agent-runner/remote/core.ts", import.meta.url), "utf8"));
     assert.match(core, /if \(wants\?\.device && live\.device\)/);
     assert.match(core, /if \(raw\.type === "device"\) \{ if \(live\.device\?\.sink === sink\) live\.device\.driver\.receive\(raw\); return; \}/);
-    assert.match(core, /\.\.\.\(device \? \{\} : \{ sealed: this\.deps\.sealedFor\?\.\(owner, id\) \}\)/, "기기 작업은 금고를 쓰지 않는다");
+    assert.match(core, /\.\.\.\(device \|\| saveOff \? \{\} : \{ sealed: this\.deps\.sealedFor\?\.\(owner, id\) \}\)/, "기기 작업은 금고를 쓰지 않는다(손님 저장 금지 실행도 — scripts/agent-guest-nosave.test.ts)");
   }
-  console.log("device-browser: 프로토콜 같음 · 만지면 멈춤 · 비밀 칸 안 채움 · 기록에 값 없음 · 스위치 · 숨기지 않음 — 통과");
+  // ── 8) 시뮬레이터 실물에서 찾은 것(2026-12-06) — 앱이 다시 열려 페이지를 잃었을 때 · 사이트가 http 주소로 보낼 때 ─────────────
+  //   규칙 ㉠ 기기가 다시 붙으면 마지막으로 연 주소를 'open{url}' 로 다시 알린다 — 앱 부품은 페이지가 없을 때만 그 주소를 연다(있으면 그대로 · 손님이 친 글을 지우지 않는다)
+  //          (실물: 손님 차례에 앱이 다시 켜지자 기기 화면이 '여는 중…' 그대로 멈췄다 — 손님이 인증번호를 넣을 화면이 없었다)
+  //   규칙 ㉡ 사이트가 http 주소로 보내면 같은 주소의 https 로 연다(브라우저의 'HTTPS 우선'과 같다) · http 그대로는 열지 않는다 · 되돌이는 상한까지
+  //          (실물: 쇼핑몰 첫 화면이 http 모바일 주소로 보내자 막혀서 빈 흰 화면 — 글 0자)
+  {
+    // ㉠ 드라이버
+    const sent: DeviceCommand[] = [];
+    const driver = new DeviceBrowserDriver({ schedule: () => () => {} });
+    driver.link((command) => sent.push(command));
+    assert.ok(!sent.some((command) => command.op === "open"), "처음 붙을 때는 아무 주소도 다시 열지 않는다(엔진이 연다)");
+    const going = driver.goto("https://apply.test/form");
+    driver.receive({ type: "device", seq: sent.at(-1)!.seq, ok: true, result: { ok: true } });
+    await going;
+    const reading = driver.read();
+    driver.receive({ type: "device", seq: sent.at(-1)!.seq, ok: true, result: { url: "https://apply.test/form/2", title: "t", text: "화면", elements: [] } });
+    await reading;
+    driver.setTurn("human");
+    driver.link(null);
+    const again: DeviceCommand[] = [];
+    driver.link((command) => again.push(command));
+    assert.deepEqual(again.map((command) => [command.op, command.args]), [["turn", { who: "human" }], ["open", { url: "https://apply.test/form/2" }]], "다시 붙으면 차례 → 마지막 주소로 open{url}");
+    await driver.close();
+    // ㉠ 약속 · 다리
+    assert.deepEqual(cleanDeviceCommand({ seq: 1, op: "open", args: { url: "https://apply.test/x" } }), { seq: 1, op: "open", args: { url: "https://apply.test/x" } });
+    assert.deepEqual(cleanDeviceCommand({ seq: 1, op: "open", args: { url: "javascript:alert(1)" } }), { seq: 1, op: "open" }, "열 수 없는 주소는 버리고 열기만");
+    assert.deepEqual(cleanDeviceCommand({ seq: 1, op: "open", args: { url: "about:blank" } }), { seq: 1, op: "open" });
+    const opened: unknown[] = [];
+    const plugin = { open: async (options: unknown) => { opened.push(options); return { width: 1, height: 1 }; }, hide: async () => {}, addListener: () => ({ remove() {} }) } as unknown as DeviceBrowserPlugin;
+    const bridge = createDeviceBridge(plugin, () => {});
+    bridge.handle({ seq: 1, op: "open" }); bridge.handle({ seq: 2, op: "open", args: { url: "https://apply.test/x" } });
+    for (let i = 0; i < 10; i++) await tick();
+    assert.deepEqual(opened, [{}, { url: "https://apply.test/x" }], "다리는 주소를 앱 부품에 그대로 넘긴다");
+    bridge.dispose();
+    // ㉠ · ㉡ 앱 부품(두 앱 같은 규칙)
+    const pluginRoot = new URL("../mobile/plugins/device-browser/", import.meta.url);
+    const swift = uncomment(readFileSync(new URL("ios/Sources/DeviceBrowserPlugin/DeviceBrowserPlugin.swift", pluginRoot), "utf8"));
+    const java = uncomment(readFileSync(new URL("android/src/main/java/com/oneulstart/devicebrowser/DeviceBrowserPlugin.java", pluginRoot), "utf8"));
+    const openOf = (source: string, start: RegExp) => { const at = source.search(start); assert.ok(at >= 0, "open 이 있다"); return source.slice(at, at + 1200); };
+    assert.match(openOf(swift, /@objc func open\(/), /let fresh = self\.webs\.isEmpty[\s\S]*if fresh, let raw = call\.getString\("url"\)/, "iOS: 주소는 페이지가 없을 때(새로 만든 화면)만 연다");
+    assert.match(openOf(java, /public void open\(PluginCall call\)/), /boolean fresh = web == null;[\s\S]*if \(fresh && raw != null\)/, "안드로이드: 같은 규칙");
+    for (const [name, source, define, maxName] of [["iOS", swift, /static func upgraded\(_ url: URL\) -> URL\?/, /static let maxUpgrades = \d+/], ["안드로이드", java, /private Uri upgraded\(Uri url\)/, /static final int MAX_UPGRADES = \d+/]] as const) {
+      assert.match(source, define, `${name}: http → https 바꾸기가 한 곳`);
+      assert.match(source, maxName, `${name}: 되돌이 상한`);
+      assert.ok((source.match(/upgraded\(/g) ?? []).length >= 3, `${name}: 주소 열기(navigate) · 사이트가 보낸 이동 두 곳 모두 같은 바꾸기를 쓴다`);
+      assert.doesNotMatch(source, /"http:\/\/" \+|scheme = "http"/, `${name}: https 를 http 로 낮추지 않는다`);
+    }
+  }
+  console.log("device-browser: 프로토콜 같음 · 만지면 멈춤 · 비밀 칸 안 채움 · 기록에 값 없음 · 스위치 · 숨기지 않음 · 다시 붙으면 페이지 되살림 · http→https — 통과");
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });

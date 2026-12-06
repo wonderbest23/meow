@@ -145,7 +145,6 @@ export function aiEditErrorMessage(status: number, code?: string | null, message
   const korean = typeof message === "string" && /[가-힣]/.test(message) && message.length <= 300 ? message.trim() : "";
   /* '토큰'·[대괄호 단추 이름]은 사장님에게 낯설었다(감사 r36) — 'AI 수정 횟수'와, 이 안내 아래에 붙는 단추 이름으로 말한다 */
   if (code === "TOKENS_REQUIRED") return "AI 수정 횟수를 다 썼어요. 아래 ‘AI 수정 충전하기’로 충전한 뒤 다시 말씀해 주세요.";
-  if (code === "HOMEPAGE_PAYMENT_REQUIRED" || (status === 402 && !code)) return "홈페이지를 결제한 뒤 쓸 수 있어요. 아래 ‘결제하러 가기’를 눌러 주세요.";
   if (code === "LOGIN_REQUIRED" || status === 401) return "로그인이 풀렸어요. 다시 로그인한 뒤 말씀해 주세요.";
   if (code === "PLAN_REQUIRED") return "계획서에서 만든 홈페이지만 대화로 고칠 수 있어요. 먼저 대화로 사업계획서를 만들어 주세요.";
   if (code === "BAD_REQUEST") return "무엇을 어떻게 바꿀지 조금 더 적어 주세요(2~1,000자).";

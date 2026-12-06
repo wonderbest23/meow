@@ -3,8 +3,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { TalkDrawer, TalkTabBar, type TalkTabId } from "./TalkNav";
-import { TALK_PARTNER } from "./talk-partner";
-import { useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
+import Link from "next/link";
+import { TALK_PARTNER, TALK_PILL_LABEL, TALK_SETTINGS_HREF } from "./talk-partner";
+import { TALK_PROFILE_HREF, useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
 import { ScreenBackdrop } from "../../../components/screen-backdrop";
 import styles from "./frame.module.css";
 
@@ -13,7 +14,7 @@ export { TALK_PARTNER };
 /*
  * 자율 채팅 · 둘러보기 · 내 설정의 화면 틀 — 참고 앱 실측(10 문서 2-1 공통 틀 · 2-3 서랍 · 3-1 상태 한 줄)대로 다시 만들었다(2026-12-04 사장님: "레이아웃도 그대로 따라가고, 없는 건 냅두고").
  *   머리줄  떠 있는 ☰ 원(서랍) · 가운데 로고 원 + 이름 알약(기억이 켜진 계정만 — 프로필 링크. 상태가 있으면 두 줄 — 이름 아래 회색 한 줄) · 위 100 흐림.
- *           기억이 꺼지면 가운데는 비우고 상태 한 줄만 글자로(눌리지 않는 단추 모양을 두지 않는다 — 2026-12-05). 새로 시작하는 단추는 없다
+ *           쉬는 동안 가운데는 비우고(눌리지 않는 단추 모양을 두지 않는다 — 2026-12-05), 일하는 동안만 눌리는 이름 알약 안에 상태 한 줄(2026-12-06). 새로 시작하는 단추는 없다
  *   아래    탭 줄(대화 · 둘러보기 · 내 설정 — 아이콘만)
  *   서랍    탭 목록 + 우리에게만 있는 화면(내 사업 · 계획서 · 홈페이지)
  * 값은 frame.module.css 머리 주석 · lib/talk/measured.json. 이름은 사업 이름이 아니라 대화 상대 이름(TALK_PARTNER — 우리 이름 · 우리 로고).
@@ -46,13 +47,14 @@ export function TalkFrame({ title, state, sheet, busy, status, planId, tone = "w
   useMemoryArchiveBeacon(memory && current === "talk" && state === "thread", planId);
   /*
    * 가운데(2026-12-05 사장님: "중앙에 … 오늘창업 같은버튼이 필요한게맞아? 필요한일이없을것같은데") — 단추처럼 생긴 것은 눌러서 무언가 될 때만 둔다.
-   *   손님 모두(기억이 켜진 계정도) 비운다. 진행 중이면 상태 한 줄만 테두리 · 바탕 없는 글자로(머리줄 높이 · 양쪽 원 자리는 그대로)
+   *   손님 모두(기억이 켜진 계정도) 쉬는 동안은 비운다. 일하는 동안만 이름 알약(이름 + 그 밑 상태 한 줄)이 뜬다 — 참고 앱 다시 잼(2026-12-06): 상태 글은 알약 안에 있어
+   *   밑으로 지나가는 대화와 겹치지 않는다. 알약은 눌리는 링크다(기억이 켜진 계정은 프로필 · 그 밖은 내 설정). 맨몸 글자로 두면 말풍선과 겹쳐 읽을 수 없다(2026-12-06 운영)
    *   기억이 켜진 계정의 프로필(기억)은 ☰ 메뉴의 한 줄로 들어간다(TalkNav.tsx TalkDrawer)
    *   미니앱 화면        가운데 캐릭터 원(그림만 — 단추 모양이 아니다, 실측 12-8)
    * 규칙 시험: scripts/ui-rules.d/head-button-look.mjs(머리줄의 단추 모양 = 링크 · 단추)
    */
   const center = mini ? <div className={styles.who}><span className={`${styles.logo} ${styles.logoMini}`} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span></div>
-    : status ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status="">{status}</div> : null;
+    : status ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status=""><Link href={memory ? TALK_PROFILE_HREF : TALK_SETTINGS_HREF} className={styles.pill} aria-label={memory ? TALK_PILL_LABEL.profile : TALK_PILL_LABEL.settings} data-talk-work-pill=""><b>{TALK_PARTNER}</b>{status}</Link></div> : null;
   return <main className={styles.page} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone}>
     <ScreenBackdrop tone={tone} />
     <div className={styles.body} inert={drawer}>{children}</div>

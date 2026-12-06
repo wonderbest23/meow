@@ -10,8 +10,9 @@ import { cleanDeviceCommand, type DeviceCommand, type DeviceError, type DeviceTu
  */
 export type DeviceRect = { x: number; y: number; width: number; height: number };
 export type DeviceBrowserPlugin = {
-  open(options: Record<string, never>): Promise<{ width?: number; height?: number }>;
-  goto(options: { url: string }): Promise<{ ok?: boolean; why?: string; paused?: boolean }>;
+  /** url — 다시 붙은 기기가 페이지를 잃었을 때만 그 주소를 연다(앱 부품이 판단 — 페이지가 있으면 그대로) */
+  open(options: { url?: string }): Promise<{ width?: number; height?: number }>;
+  navigate(options: { url: string }): Promise<{ ok?: boolean; why?: string; paused?: boolean }>;
   run(options: { op: string; args: Record<string, unknown> }): Promise<{ result?: string; paused?: boolean }>;
   turn(options: { who: DeviceTurn }): Promise<void>;
   pause(options: Record<string, never>): Promise<void>;
@@ -60,9 +61,9 @@ export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: 
     const { seq, op, args = {} } = command;
     try {
       switch (op) {
-        case "open": { const size = await plugin.open({}); return { seq, ok: true, result: { width: size?.width ?? 0, height: size?.height ?? 0 } }; }
+        case "open": { const size = await plugin.open(typeof args.url === "string" ? { url: args.url } : {}); return { seq, ok: true, result: { width: size?.width ?? 0, height: size?.height ?? 0 } }; }
         case "goto": {
-          const reply = await plugin.goto({ url: String(args.url) });
+          const reply = await plugin.navigate({ url: String(args.url) });
           if (reply?.paused) return { seq, ok: false, error: "paused" };
           return { seq, ok: true, result: reply?.ok ? { ok: true } : { ok: false, why: reply?.why ?? "blocked" } };
         }

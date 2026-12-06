@@ -28,7 +28,8 @@ async function ownRows(identity: AgentIdentity | null, deps: ConnectionDeps) {
 }
 
 export async function listConnections(identity: AgentIdentity | null, deps: ConnectionDeps): Promise<AgentResult<{ canConnect: boolean; items: ConnectionRow[] }>> {
-  const canConnect = agentRemoteStatus(identity, deps).remote && Boolean(deps.vault);
+  // 연결하기(로그인 상태 저장)는 이번에 손님에게 열지 않는다 — 서버 브라우저 스위치(AGENT_OPEN_TO_ALL)와 상관없이 운영자 문(scope "operator")
+  const canConnect = agentRemoteStatus(identity, deps, "operator").remote && Boolean(deps.vault);
   // 금고를 읽지 못해도 목록은 보인다(연결 상태만 비운다)
   const own = await ownRows(identity, deps).catch(() => null);
   const items = AGENT_CONNECTIONS.map((item): ConnectionRow => {
