@@ -8,7 +8,7 @@
  * 내부 주소 차단은 그대로다: 이름을 풀지 못한 주소도(없는 이름 · 잠깐 못 풂) 열지 않는다 — 까닭만 따로 말한다(규칙 시험: scripts/agent-fail-kinds.test.ts).
  * 이 파일은 아무것도 가져오지 않는다(작업 서버 · 웹 어디서 불러도 같다).
  */
-export type FailKind = "no_such_host" | "host_lookup" | "internal_address" | "page_blocked" | "login_wrong" | "login_wrong_screen" | "login_wrong_thrice" | "login_lost" | "login_not_yet" | "handoff_timeout" | "browser_gone" | "site_blocked" | "site_install" | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network";
+export type FailKind = "no_such_host" | "host_lookup" | "internal_address" | "page_blocked" | "login_wrong" | "login_wrong_screen" | "login_wrong_thrice" | "login_lost" | "login_not_yet" | "login_wrong_ways" | "login_blocked" | "code_wrong" | "code_not_yet" | "code_expired" | "approval_wait" | "approval_not_yet" | "approval_expired" | "human_declined" | "handoff_timeout" | "browser_gone" | "site_blocked" | "site_install" | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network";
 
 export type FailEntry = { why: string; brain: string; customer: string; ask: boolean; safety: boolean };
 
@@ -69,6 +69,61 @@ export const FAIL_KINDS: Readonly<Record<FailKind, FailEntry>> = {
     why: "손님이 마쳤다고 했는데 아직 로그인 화면이에요",
     brain: "The customer said they finished, but the site still shows the login screen. The customer is asked to log in again (the same kind of card as before). Do not type a password yourself.",
     customer: "아직 로그인이 안 됐어요. 다시 로그인해 주세요.",
+    ask: false, safety: false,
+  },
+  // 손님에게 넘기는 장면 표(lib/rules/human-demands.json)의 칸이 쓰는 줄 — 엔진은 표에서 이 이름을 읽는다(scripts/human-demands.test.ts)
+  login_wrong_ways: {
+    why: "사이트가 아이디나 비밀번호가 맞지 않다고 했어요(화면에 다른 로그인 길이 있음)",
+    brain: "The site did not accept the login. The customer is asked to enter it again on the card, or to pick one of the other ways the login screen shows (find ID, one-time number, QR). Do not type a password yourself.",
+    customer: "아이디나 비밀번호가 맞지 않아요. 카드에 다시 넣거나 {subject} 가운데 골라 말해 주세요.",
+    ask: false, safety: false,
+  },
+  login_blocked: {
+    why: "사이트가 로그인을 막았어요(계정 잠김 · 비정상 접근)",
+    brain: "The site locked the account or refused the login as unusual access. Do not try to get past it and do not try the login again.",
+    customer: "사이트가 로그인을 막았어요(잠김 · 비정상 접근). 사이트에서 푼 뒤 다시 시작해 주세요.",
+    ask: false, safety: false,
+  },
+  code_wrong: {
+    why: "사이트가 인증번호가 맞지 않다고 했어요",
+    brain: "The site did not accept the verification code the customer typed. The customer is asked to type it again on the screen. Never type a code yourself.",
+    customer: "인증번호가 맞지 않아요. 화면에 다시 넣어 주세요.",
+    ask: false, safety: false,
+  },
+  code_not_yet: {
+    why: "손님이 마쳤다고 했는데 아직 인증번호 화면이에요",
+    brain: "The customer said they finished, but the site still shows the verification code screen. The customer is asked to type the code and confirm it on the screen. Never type a code yourself.",
+    customer: "아직 인증번호 확인이 안 됐어요. 화면에 넣고 확인까지 눌러 주세요.",
+    ask: false, safety: false,
+  },
+  code_expired: {
+    why: "인증번호 유효시간이 지났어요",
+    brain: "The verification code expired. The customer is asked whether to get a new code; if they agree the service presses the site's resend button once.",
+    customer: "인증 시간이 지났어요. 인증번호를 다시 받을까요?",
+    ask: true, safety: false,
+  },
+  approval_wait: {
+    why: "사이트가 휴대폰 앱 승인을 기다려요(2단계 인증)",
+    brain: "The site accepted the password and now waits for the customer to approve a sign-in notification in their phone app. Wait for the customer; do not press anything on this screen.",
+    customer: "로그인은 통과했고 휴대폰 앱으로 승인 알림이 갔어요. 앱에서 승인한 뒤 알려 주세요.",
+    ask: false, safety: false,
+  },
+  approval_not_yet: {
+    why: "손님이 승인했다고 했는데 아직 승인을 기다리는 화면이에요",
+    brain: "The customer said they approved, but the site still waits for the phone app approval. The customer is asked to approve it in the app again.",
+    customer: "아직 승인이 안 됐어요. 휴대폰 앱에서 승인한 뒤 다시 알려 주세요.",
+    ask: false, safety: false,
+  },
+  approval_expired: {
+    why: "앱 승인 유효시간이 지났어요",
+    brain: "The phone app approval request expired. The customer is asked whether to send it again; if they agree the service presses the site's resend button once.",
+    customer: "승인 시간이 지났어요. 알림을 다시 보낼까요?",
+    ask: true, safety: false,
+  },
+  human_declined: {
+    why: "손님이 하지 않기로 했어요(카드를 닫음)",
+    brain: "The customer closed the request and chose not to do it, so the task stopped. There is nothing more to do in this task.",
+    customer: "하지 않기로 하셔서 멈췄어요. 다시 하려면 말씀해 주세요.",
     ask: false, safety: false,
   },
   handoff_timeout: {
