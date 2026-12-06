@@ -190,6 +190,12 @@ function cleanActivity(raw: unknown): RunActivity | null {
   return { state, label };
 }
 
+/**
+ * 금고(로그인 상태 저장 · 꺼내 쓰기)를 쓸 수 있는 계정 — 로그인 저장은 연결하기와 같은 일이라 운영자만(./access.ts scope "operator").
+ * 맡긴 일의 canSave 와 기다림의 로그인 화면 확인(lib/wait/borrowed-gates.ts)이 이 한 함수를 쓴다.
+ */
+export const agentVaultAllowed = (email: string | null, deps: Pick<AgentDeps, "env" | "isOperator">): boolean => agentAccess(email, deps, "operator");
+
 /** canSave: 끝난 뒤 '로그인 상태 저장' 제안을 보일 수 있나 — 로그인 저장은 연결하기와 같은 일이라 운영자만(./access.ts scope "operator") */
 function publicState(json: Record<string, unknown>, runId: string, env?: Record<string, string | undefined>, canSave = true): PublicRunState {
   const state = json as Partial<RunState>;
@@ -308,7 +314,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   }
   if (device) send = { ...send, where: "device" };
   // 로그인 저장 · 금고는 운영자만(./access.ts scope "operator") — 작업 서버가 그 실행 내내 지키도록 늘 싣는다(손님 = allowSave:false → 금고 없이 · saveLogin 무시)
-  const canSave = agentAccess(identity!.email, deps, "operator");
+  const canSave = agentVaultAllowed(identity!.email, deps);
   send = { ...send, allowSave: canSave };
   // 알림 받을 손님의 봉인된 표 — 작업 서버가 상태가 바뀔 때 POST /api/agent/runs/:id/event 로 돌려준다(계정 번호는 봉인 안에만)
   const muted = deps.roomMuted ? await deps.roomMuted(identity!.ownerHash, typeof send.planId === "string" ? send.planId : null).catch(() => false) : false;

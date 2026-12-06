@@ -77,6 +77,15 @@ export function supabaseWaitStore(db: SupabaseClient): WaitStore {
       check(found.error, "open");
       return (found.data as Row[] ?? []).map(toWait);
     },
+    async recent(ownerHash, limit) {
+      const first = await db.from("talk_waits").select("*").eq("owner_hash", ownerHash).in("status", OPEN).order("created_at", { ascending: true }).limit(limit);
+      check(first.error, "recent open");
+      const open = (first.data as Row[] ?? []).map(toWait);
+      if (open.length >= limit) return open;
+      const found = await db.from("talk_waits").select("*").eq("owner_hash", ownerHash).not("status", "in", `(${OPEN.join(",")})`).order("ended_at", { ascending: false }).limit(limit - open.length);
+      check(found.error, "recent");
+      return [...open, ...(found.data as Row[] ?? []).map(toWait)];
+    },
     async byName(ownerHash, name) {
       const found = await db.from("talk_waits").select("*").eq("owner_hash", ownerHash).eq("name", name).in("status", OPEN).limit(1).maybeSingle();
       check(found.error, "by name");
@@ -147,7 +156,7 @@ export function withWaitFallback(primary: WaitStore | null, fallback: WaitStore)
   }) as WaitStore[K];
   return {
     mode: () => (useDb ? "db" : "memory"),
-    create: wrap("create"), open: wrap("open"), byName: wrap("byName"), get: wrap("get"), due: wrap("due"), claim: wrap("claim"), save: wrap("save"),
+    create: wrap("create"), open: wrap("open"), recent: wrap("recent"), byName: wrap("byName"), get: wrap("get"), due: wrap("due"), claim: wrap("claim"), save: wrap("save"),
     addNotice: wrap("addNotice"), notices: wrap("notices"), pendingMail: wrap("pendingMail"), markMail: wrap("markMail"),
   };
 }
