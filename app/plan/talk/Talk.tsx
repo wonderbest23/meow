@@ -14,6 +14,7 @@ import { TALK_LIMITS } from "../../../lib/talk/config";
 import { takeTalkOpen, type TalkStart } from "../../../lib/talk/explore-start";
 import { TALK_FROM_LINE, type TalkFrom } from "../../../lib/talk/from";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
+import { talkFailChips, talkFailLine, talkFailure } from "../../../lib/talk/fail-table";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkMessage, type TalkReply } from "../../../lib/talk/protocol";
 import { REWIND_BODY, rewindTo } from "../../../lib/talk/rewind";
 import { fileMetaOf } from "../../../lib/talk/attach";
@@ -326,8 +327,9 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
       const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.again ? { again: said.again } : {}), ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(deviceBrowserPlugin() !== null ? { deviceBrowser: true } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string; link?: { href?: unknown; label?: unknown } } } | null;
-        const why = body?.error?.message;
-        if (said.report) fail(why || TALK_MESSAGES.failed); else if (why) refused(why); else offline();
+        // 실패 표 한 곳(lib/talk/fail-table.ts) — 코드로 손님 한 줄 + 다음 행동. 표에 없는 코드는 기본 줄, 응답 없음 · 5xx 는 저절로 다시
+        const failure = talkFailure({ status: res.status, code: body?.error?.code, message: body?.error?.message }), why = failure.line;
+        if (said.report) fail(failure.next === "auto" ? talkFailLine("failed") : why); else if (failure.next === "auto") offline(); else refused(why);
         const link = body?.error?.link;
         // 안쪽 주소(/ 로 시작, // 아님)만 단추로 — 밖으로 나가는 주소는 그리지 않는다
         if (why && typeof link?.href === "string" && /^\/(?!\/)/.test(link.href) && typeof link.label === "string") setBandLink({ for: why, href: link.href, label: link.label });
@@ -349,7 +351,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
           else if (event.type === "choices") patch(reply.id, (message) => ({ ...message, choices: event.options }));
           else if (event.type === "plan") adoptPlan(event.planId, event.title);
           else if (event.type === "accepted") patch(said.id, (message) => ({ ...message, seq: event.seq }));
-          else if (event.type === "error") fail(event.message);
+          else if (event.type === "error") fail(talkFailure({ code: event.code, message: event.message }).line);
           // 앞 일이 도는 중이라 줄 세운 부탁 — 그 일의 결과 차례 뒤에 다시 보낸다(아래 flushAsks)
           else if (event.type === "queued") {
             asks.current.push({ runId: event.runId, id: said.id, ...(event.goal ? { goal: event.goal } : {}), order: event.order });
@@ -613,7 +615,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   /* 이어 하기 한 줄 — 들어올 때 한 번, 말이 될 때만(이번 방문에 보냈으면 · 기다리는 중 · 도는 일 · 칩 · 사업 뒤 다른 말이면 없음) */
   const resume = ready ? resumeForVisit({ line: resumeLine, thread: messages, acted, busy: Boolean(streaming || waiting.length), working: unfinished.length > 0 || Boolean(workLine?.text) }) : null;
   // 이어 하기 줄이 보일 때는 그 단추 하나만(보기 칩이 있으면 줄이 뜨지 않는다 — resumeForVisit)
-  const chips = last && last.role === "assistant" && !streaming && !waiting.length && !resume ? (last.failed || last.cut ? [CONTINUE] : last.choices?.length ? last.choices : null) : null;
+  const chips = last && last.role === "assistant" && !streaming && !waiting.length && !resume ? talkFailChips(last, CONTINUE) : null;
   /* 첫 대화(고정 글) — 기록이 아니라 그릴 때만 맨 앞에 붙인다. 시각은 첫 말 바로 앞(대화가 비어 있으면 화면을 연 때) */
   const introAt = (messages.find((message) => !message.report && !message.again)?.at ?? openedAt) - INTRO_IDS.length;
   const view = ready ? [...introMessages(introAt), ...messages] : messages;

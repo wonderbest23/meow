@@ -2,6 +2,7 @@ import { reusedNote } from "./reply-style";
 import type { ToolDefinition, ToolTurnResult, TurnBlock, TurnMessage } from "../llm/tool-turn";
 import { maskPii } from "./pii";
 import { TALK_MESSAGES, type TalkEndReason, type TalkEvent, type TalkHistoryTurn } from "./protocol";
+import { talkFailLine } from "./fail-table";
 import { readyTools, TALK_THINKING, type TalkTool, type TalkToolContext } from "./tools";
 import { TALK_LIMITS } from "./config";
 import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
@@ -116,7 +117,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     }
     if (!answer.ok) {
       // 거절 · 잘림 · 호출 실패 — 그 걸음의 도구는 실행하지 않는다
-      emit({ type: "error", code: answer.failure ?? "failed", message: TALK_MESSAGES.failed });
+      emit({ type: "error", code: answer.failure ?? "failed", message: talkFailLine(answer.failure ?? "failed") });
       return close("failed", step);
     }
     // 서버 도구(웹 검색)가 서버 쪽 걸음 상한에 닿아 멈췄다 — 받은 블록을 그대로 돌려보내 이어 가게 한다(손님 말을 더하지 않는다). 한 걸음으로 센다

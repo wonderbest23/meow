@@ -8,6 +8,7 @@ import type { LLMConfig } from "../lib/llm/complete";
 import { USAGE_KIND_LABELS } from "../lib/llm/cost";
 import { streamToolTurn, toolTurnBody, type ToolTurnResult } from "../lib/llm/tool-turn";
 import { setLlmUsageListener } from "../lib/llm/usage";
+import { talkFailLine } from "../lib/talk/fail-table";
 import { readCoach } from "../lib/plan-builder/coach";
 import { REQUEST_FIRST_RULE } from "../lib/plan-builder/intake-extraction";
 import type { ServerPlan } from "../lib/plan-builder/plan-server-store";
@@ -335,7 +336,8 @@ async function main() {
       const failing: TalkModel = async () => ({ ...turn([{ name: "make_plan" }]), ok: false, failure });
       const failed = await say("계획서 만들어 줘", { model: failing });
       assert.equal(failed.result.reason, "failed"); assert.deepEqual(failed.result.toolCalls, [], `${failure}: 도구를 실행하지 않는다`);
-      assert.ok(failed.events.some((event) => event.type === "error" && event.message === TALK_MESSAGES.failed) && failed.cards.length === 0);
+      // 실패 이름마다 표의 줄(lib/talk/fail-table.ts — 거절은 '다른 부탁을', 잘림은 '범위를 좁혀', 그 밖은 '다시 보내')
+      assert.ok(failed.events.some((event) => event.type === "error" && event.code === failure && event.message === talkFailLine(failure)) && failed.cards.length === 0);
     }
   }
 

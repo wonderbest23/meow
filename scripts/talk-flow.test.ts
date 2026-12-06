@@ -217,7 +217,11 @@ async function main() {
     const sent = talk.indexOf("setSeen(said.id)"), ok = talk.indexOf("if (!res.ok || !res.body)");
     assert.ok(sent > ok && ok > 0, "'읽음'은 서버가 받은 뒤(응답이 온 뒤)에만");
     assert.match(talk, /message\.id === seen \? "읽음"/, "'읽음'은 서버가 받은 말에만"); assert.match(talk, /data-talk-receipt/); assert.match(talk, /data-talk-when/);
-    assert.match(talk, /last\.failed(?: \|\| last\.cut)? \? \[CONTINUE\]/, "끊긴 답 아래에는 '이어서 해 줘' 칩 하나(누르면 그 말이 손님 말로 간다)");
+    // 칩은 실패 표의 다음 행동으로 고른다(lib/talk/fail-table.ts — 거절만 칩 없음). 끊긴 답 · 실패한 답은 여전히 '이어서 해 줘' 하나
+    assert.match(talk, /talkFailChips\(last, CONTINUE\)/, "끊긴 답 아래 칩은 실패 표가 고른다");
+    const { talkFailChips } = await import("../lib/talk/fail-table");
+    assert.deepEqual(talkFailChips({ text: "조금 쓰다가", cut: true }, "이어서 해 줘"), ["이어서 해 줘"], "끊긴 답 아래에는 '이어서 해 줘' 칩 하나(누르면 그 말이 손님 말로 간다)");
+    assert.deepEqual(talkFailChips({ text: "지금은 답하지 못했어요. 잠시 뒤에 다시 보내 주세요.", failed: true }, "이어서 해 줘"), ["이어서 해 줘"], "실패한 답 아래에도");
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙이 지켜지지 않아요`); process.exitCode = 1; }
