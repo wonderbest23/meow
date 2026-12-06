@@ -205,7 +205,10 @@ async function main() {
     const ctx = { ownerHash: "owner", planId: null, said: [goal], store: { loadPlan: async () => null, save: async () => { throw new Error("저장하면 안 된다"); } }, remoteAvailable: true, now: () => new Date("2026-12-04T03:00:00Z"), emit: (event: TalkEvent) => events.push(event), turn: { say: [], question: "", cards: 0 },
       work: { start: async () => ({ ok: true, runId: "run-0123456789abcdef0123" }), pending: async () => null, answer: async () => true } } as unknown as TalkToolContext;
     await tool.run!(ctx, { goal, plan: "문의를 채우고 보내기 전에 여쭤볼게요.", title: "예약 문의 보내기", emoji: "📅", start_url: "https://shop.example/" }, "call-1");
+    // 차례마다 새 기록 — 한 차례 안의 둘째 start_work 는 줄에 선다(lib/talk/work-line.ts), 이 규칙은 차례 셋의 제목을 본다
+    (ctx as { turn: unknown }).turn = { say: [], question: "", cards: 0 };
     await tool.run!(ctx, { goal, plan: "문의를 채우고 보내기 전에 여쭤볼게요.", start_url: "https://shop.example/" }, "call-2");
+    (ctx as { turn: unknown }).turn = { say: [], question: "", cards: 0 };
     await tool.run!(ctx, { goal, plan: "문의를 채우고 보내기 전에 여쭤볼게요.", title: goal, emoji: "abc", start_url: "https://shop.example/" }, "call-3");
     const made = events.flatMap((event) => (event.type === "card" ? [event.card as { title: string; emoji?: string }] : []));
     assert.deepEqual(made.map((card) => [card.title, card.emoji ?? ""]), [["예약 문의 보내기", "📅"], ["맡긴 일", ""], ["맡긴 일", ""]], "AI 가 지은 이름 + 이모지, 없거나 손님 문장이면 '맡긴 일'(손님 문장을 제목으로 쓰지 않는다)");

@@ -324,13 +324,22 @@
   },
   "start_work · 도는 일이 있음 · deviceBrowser=undefined": {
     "result": {
-      "status": "already_running",
+      "status": "queued",
       "started": false,
-      "note": "A job is already running for this founder (or has just ended and its result is about to be told). Nothing new was started. Say nothing. Your turn ends here."
+      "note": "Another job of this founder is still running, so this request was not started now. It is kept and comes back to you by itself right after that job ends - do it then. The founder is told in one short line that you will continue after the earlier job (\"앞 일이 끝나면 이어서 할게요.\"). Your turn ends here."
     },
     "started": [],
-    "events": [],
-    "say": [],
+    "events": [
+      {
+        "type": "queued",
+        "runId": "run-busy",
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "order": 1
+      }
+    ],
+    "say": [
+      "앞 일이 끝나면 이어서 할게요."
+    ],
     "calls": [
       "active"
     ],
@@ -707,13 +716,22 @@
   },
   "start_work · 도는 일이 있음 · deviceBrowser=false": {
     "result": {
-      "status": "already_running",
+      "status": "queued",
       "started": false,
-      "note": "A job is already running for this founder (or has just ended and its result is about to be told). Nothing new was started. Say nothing. Your turn ends here."
+      "note": "Another job of this founder is still running, so this request was not started now. It is kept and comes back to you by itself right after that job ends - do it then. The founder is told in one short line that you will continue after the earlier job (\"앞 일이 끝나면 이어서 할게요.\"). Your turn ends here."
     },
     "started": [],
-    "events": [],
-    "say": [],
+    "events": [
+      {
+        "type": "queued",
+        "runId": "run-busy",
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "order": 1
+      }
+    ],
+    "say": [
+      "앞 일이 끝나면 이어서 할게요."
+    ],
     "calls": [
       "active"
     ],

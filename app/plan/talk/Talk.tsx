@@ -88,6 +88,9 @@ const LAST_KEY = "oneulstart.talk.last";
 /** 연결이 끊겨 못 보낸 말을 다시 보내 보는 간격(연결이 돌아왔다는 신호가 오면 바로) */
 /* 끊긴 말 저절로 재전송 — 실측 12-5: 연결이 돌아오면 바로 다시 보낸다(우리도 online 이벤트에서 바로). 5초 간격은 online 이벤트를 놓친 경우의 보조 확인(손님 눈에 안 보임) */
 const RETRY_MS = 5_000;
+/** 카드 없이 줄 앞에 선 일을 지켜보는 부품의 이름 앞머리 · 그 일의 상태 한 줄은 그리지 않는다 */
+const LINE_WATCH = "line-";
+const quietLine = () => undefined;
 /** 입력창 글 한 줄 · 최대 5줄 높이(talk.module.css 와 같은 값) */
 const ONE_LINE = 48, MAX_LINES_HEIGHT = 110;
 const uid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `m${Date.now()}${Math.random().toString(16).slice(2)}`);
@@ -153,6 +156,9 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   const queue = useRef<string[]>([]);
   /** 줄 세운 부탁 — 앞 일(runId)이 도는 중에 보낸 다른 부탁(말 번호). 그 일의 결과 차례가 끝나면 숨은 차례로 다시 보낸다(lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued) */
   const asks = useRef<QueuedAsk[]>([]);
+  /** 카드 없이 줄 앞에 선 일(다른 기기에서 시작 등) — 화면이 따로 지켜보고(TalkRunWatch), 끝나면 endedRuns 에 넣어 줄 선 부탁을 다시 보낸다 */
+  const [lineRuns, setLineRuns] = useState<string[]>([]);
+  const endedRuns = useRef(new Set<string>());
   const busy = useRef(false);
   /** 지금 서버로 가고 있는 말 · 연결이 끊겨 다시 보낼 말 */
   const flying = useRef<string | null>(null);
@@ -257,7 +263,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
    * 손님 말풍선은 처음 그 말 하나 · 답은 앞 일의 답 뒤에 따로(lib/talk/queued-asks.ts). 차례가 끝날 때마다 본다
    */
   const flushAsks = useCallback(() => {
-    const due = dueAsks(asks.current, all.current, [...queue.current, flying.current]);
+    const due = dueAsks(asks.current, all.current, [...queue.current, flying.current], endedRuns.current);
     if (!due.length) return;
     asks.current = asks.current.filter((ask) => !due.includes(ask));
     const again = againTurns(due, all.current, uid, Date.now());
@@ -343,7 +349,11 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
           else if (event.type === "accepted") patch(said.id, (message) => ({ ...message, seq: event.seq }));
           else if (event.type === "error") fail(event.message);
           // 앞 일이 도는 중이라 줄 세운 부탁 — 그 일의 결과 차례 뒤에 다시 보낸다(아래 flushAsks)
-          else if (event.type === "queued") asks.current.push({ runId: event.runId, id: said.id });
+          else if (event.type === "queued") {
+            asks.current.push({ runId: event.runId, id: said.id, ...(event.goal ? { goal: event.goal } : {}), order: event.order });
+            // 이 화면에 카드가 없는 앞 일 — 따로 지켜본다(끝나면 lineEnded)
+            if (!all.current.some((message) => message.cards?.some((card) => card.kind === "work" && card.runId === event.runId))) setLineRuns((runs) => (runs.includes(event.runId) ? runs : [...runs, event.runId]));
+          }
           // 말로 멈춘 일 — 그 일 카드에 '멈춤'을 바로 적는다(결과 차례가 같은 멈춤을 또 말하지 않게 · lib/talk/stop.ts)
           else if (event.type === "stopped") update((current) => current.map((message) => (message.cards?.some((card) => card.kind === "work" && card.runId === event.runId && !card.outcome) ? { ...message, cards: message.cards.map((card) => (card.kind === "work" && card.runId === event.runId && !card.outcome ? { ...card, outcome: { status: "stopped" as const, line: event.line } } : card)) } : message)));
           // 서버 기록에도(멈춘 일 · 조건을 바꿔 거둔 일) — 다시 연 화면 · 다른 기기가 그 일의 결과 차례를 다시 세우지 않게(lib/talk/change-work.ts)
@@ -366,6 +376,16 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     flushAsks();
     void pump();
   }, [adoptPlan, flushAsks, patch, update]);
+
+  /** 카드 없이 지켜본 앞 일이 끝났다 — 그 뒤에 줄 선 부탁을 다시 보낸다(상태 한 줄은 그리지 않는다) */
+  const lineEnded = useCallback((cardId: string, patch: WorkPatch) => {
+    if (!patch.outcome) return;
+    const runId = cardId.slice(LINE_WATCH.length);
+    endedRuns.current.add(runId);
+    setLineRuns((runs) => runs.filter((run) => run !== runId));
+    flushAsks();
+    void pump();
+  }, [flushAsks, pump]);
 
   /** 끊겨서 못 보낸 말 가운데 아직 줄에 없는 것 — 새 말보다 먼저 줄 세운다(말한 차례대로 가게) */
   const backlog = useCallback(() => all.current.filter((message) => message.sendError && pending.current.has(message.id) && !queue.current.includes(message.id) && message.id !== flying.current).map((message) => message.id), []);
@@ -731,6 +751,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     </div>
     {/* 아직 끝나지 않은 일마다 지킴이 하나 — 알림 · 실시간 통로 없이도 진행 한 줄과 끝난 결과가 온다(TalkRunWatch) */}
     {ready && unfinished.map((run) => <TalkRunWatch key={run.cardId} cardId={run.cardId} runId={run.runId} onWork={saveWork} onLine={onWatchLine} />)}
+    {/* 카드 없이 줄 앞에 선 일(다른 기기에서 시작 등) — 끝나면 줄 선 부탁을 다시 보낸다 */}
+    {ready && lineRuns.map((runId) => <TalkRunWatch key={`${LINE_WATCH}${runId}`} cardId={`${LINE_WATCH}${runId}`} runId={runId} onWork={lineEnded} onLine={quietLine} />)}
     {voiceCall && <TalkVoiceCall preview={voiceCall.preview} ask={voiceAsk} action={callAction} />}
   </TalkFrame>;
 }

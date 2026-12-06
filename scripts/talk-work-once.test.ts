@@ -19,6 +19,11 @@ async function rule(name: string, body: () => Promise<void> | void) {
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 type Model = (request: { system: string; tools: unknown[]; messages: Array<{ role: string; content: unknown }>; onText(chunk: string): void }) => Promise<unknown>;
 const call = { id: "call-1", name: "start_work", input: { goal: "책 가격 알려 줘. 사지는 마", plan: "네, 맡을게요. 먼저 검색 결과를 열어 볼게요.", title: "책 가격 확인", emoji: "🔎" } };
+/*
+ * 1) · 2) 의 차례는 '기다리다 같은 말을 한 번 더 보냈다'이다 — 그 일을 시작시킨 말이 기록에 있다(SAME).
+ * 2026-12-06 규칙이 바뀌었다(lib/talk/work-line.ts): 다른 부탁은 지켜보지 않는 일 뒤에도 줄에 서고 한 줄을 남긴다. 같은 말만 답 없이 끝 — 그래서 기록을 같은 말로 맞춘다
+ */
+const SAME = { history: [{ role: "user", text: call.input.goal }, { role: "assistant", text: "(서버에서 하고 있는 일: 책 가격 확인)" }], watching: "run-old" };
 const step = (text: string, calls: Array<typeof call> = []) => ({ ok: true as const, calls, content: [...(text ? [{ type: "text", text }] : []), ...calls.map((item) => ({ type: "tool_use", ...item }))] });
 
 async function main() {
@@ -37,7 +42,7 @@ async function main() {
   };
 
   await rule("1) 도는 일이 있으면 start_work 는 시작하지 않는다 — 작업 서버 0번 · 카드 0장 · 답 없이 차례 끝", async () => {
-    const busy = await turn(async () => ({ runId: "run-old", state: "running" }));
+    const busy = await turn(async () => ({ runId: "run-old", state: "running" }), SAME);
     assert.equal(busy.started.length, 0, "작업 서버에 새 일을 시작하지 않는다(비용이 두 번 들지 않는다)");
     assert.equal(busy.cards.length, 0, "일 카드를 하나 더 내지 않는다");
     assert.equal(busy.text.trim(), "", `답도 하지 않는다(참고 앱 실측: '진행 중이에요' 같은 답 없음): ${busy.text}`);
@@ -46,7 +51,7 @@ async function main() {
   });
 
   await rule("2) 화면이 아직 모르는 끝 — 새로 시작하지 않고 답도 없다(결과는 일 지킴이가 가져온다)", async () => {
-    const ended = await turn(async () => ({ runId: "run-old", state: "ended" }));
+    const ended = await turn(async () => ({ runId: "run-old", state: "ended" }), SAME);
     assert.equal(ended.started.length, 0); assert.equal(ended.cards.length, 0);
     assert.equal(ended.text.trim(), "", ended.text);
     assert.match(read("app/plan/talk/Talk.tsx"), /current\.filter\(\(message\) => message\.id !== reply\.id \|\| message\.text\.trim\(\) \|\| message\.cards\?\.length\)/, "빈 답은 화면이 말풍선으로 남기지 않는다");

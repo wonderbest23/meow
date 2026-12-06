@@ -37,6 +37,7 @@ import { connectionForSite } from "../agent/connections";
 import { routeOrDefault, serverBrowserClosed } from "../agent/site-routes";
 import { whereToRun, type WorkJob } from "../agent/where";
 import { sameAsk } from "./work-active";
+import { admitWork, aheadRun, queuedGoal, queueLine, QUEUED_FULL_SAY, QUEUED_PER_TURN, QUEUED_SAY, type WorkGate } from "./work-line";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -80,7 +81,7 @@ export type TalkToolContext = {
    * 이번 차례의 기록(엔진이 만든다) — AI 가 말 없이 도구만 불렀을 때 화면에 보일 한 줄을 도구 결과에서 조립한다.
    * say: 도구가 한 일의 한 줄(저장했어요 · 카드의 한 줄 …) · question: 보기 칩에 딸린 질문 문장 · cards: 이번 차례에 낸 카드 수
    */
-  turn?: { say: string[]; question: string; cards: number; /** 차례 끝에 늘 붙는 줄(멈춤 답의 완료형 — lib/talk/stop.ts) */ tail?: string[]; /** 손님이 이번 말에 말하지 않은 예전 값을 쓴 이름(lib/talk/reply-style.ts) */ reused?: string[]; message?: string };
+  turn?: { say: string[]; question: string; cards: number; /** 차례 끝에 늘 붙는 줄(멈춤 답의 완료형 — lib/talk/stop.ts) */ tail?: string[]; /** 손님이 이번 말에 말하지 않은 예전 값을 쓴 이름(lib/talk/reply-style.ts) */ reused?: string[]; message?: string; /** 이 차례에 막 시작한 일 번호 — 한 말에 일 여러 개면 둘째부터 그 뒤에 줄 선다(lib/talk/work-line.ts) */ startedThisTurn?: string; /** 이 차례에 줄 세운 수(QUEUED_PER_TURN 까지) */ queued?: number };
   /** 지난 대화(화면이 보낸 것) — 도는 일을 시작시킨 말과 이번 말이 같은지 가리는 데만 쓴다(lib/talk/work-active.ts sameAsk) */
   history?: ReadonlyArray<{ role: string; text: string }>;
   /** 화면이 지켜보는 끝나지 않은 일 번호 — 그 일이 끝나면 화면이 결과 차례를 보내므로, 그 일 뒤에만 다른 부탁을 줄 세운다 */
@@ -249,11 +250,35 @@ export function taskCard(recipe: AgentRecipe, plan: Pick<ServerPlan, "id" | "tit
 
 /**
  * 한 번에 한 가지 — 도는 일이 있는 동안 같은 대화에서 새 일을 시작하지 않는다(2026-12-06 운영: 기다리다 같은 말을 또 보내자 같은 일이 하나 더 시작됐다). start_work 가 그때 돌려주는 상태.
- *   running · ended  그 일을 시작시킨 같은 부탁(또는 화면이 지켜보지 않는 일) — 새 일 없이 답 없이 끝(#709)
- *   queued           다른 부탁 — 버리지 않고 줄 세운다. 화면이 앞 일의 결과 차례 뒤에 그 말을 다시 보내 따로 답한다(참고 앱 실측 2026-12-06 06-two: 알림 말풍선 없음 · 첫 답 뒤 둘째 답)
- * 같은 말 · 다른 말 판단은 lib/talk/work-active.ts sameAsk 한 곳. 규칙 시험: scripts/talk-work-once.test.ts · scripts/engine-reply-shape.test.ts ①
+ *   running · ended  그 일을 시작시킨 같은 부탁 — 새 일 없이 답 없이 끝(#709)
+ *   queued           다른 부탁 · 한 말의 둘째 일부터 · 화면이 지켜보지 않는 일 뒤 — 버리지 않고 줄 세운다. 화면이 앞 일의 결과 차례 뒤에 그 목표 문장만 다시 보내 따로 답한다(참고 앱 실측 2026-12-06 06-two: 알림 말풍선 없음 · 첫 답 뒤 둘째 답)
+ * 시작 · 줄 · 조용히 판단은 lib/talk/work-line.ts admitWork 한 곳(같은 말 판단은 lib/talk/work-active.ts sameAsk). 규칙 시험: scripts/talk-work-line.test.ts · scripts/talk-work-once.test.ts · scripts/engine-reply-shape.test.ts ①
  */
 export const WORK_ONE_AT_A_TIME = { running: "already_running", ended: "result_coming", queued: "queued" } as const;
+
+/**
+ * 관문(lib/talk/work-line.ts)이 시작하지 말라고 한 부탁 — 줄에 세우거나(queue) 조용히 넘긴다(quiet). 버리는 길은 없다.
+ *   queue  화면에 queued(앞 일 번호 · 목표 문장 · 순서)를 알린다. 화면이 앞 일 결과 뒤에 그 목표만 다시 보낸다. 알림 말풍선은 없다(참고 앱 실측 — 점 셋 유지)
+ *          화면이 지켜보지 않는 일 뒤라면(다른 기기에서 시작 등) '앞 일이 끝나면 이어서 할게요' 한 줄을 남긴다
+ *   quiet  도는 일을 시작시킨 같은 말 — 새 일도 답도 없다(#709)
+ */
+function waitInLine(context: TalkToolContext, gate: WorkGate, admit: "queue" | "quiet", goal: string) {
+  const runId = aheadRun(gate) ?? "";
+  if (admit === "quiet") return { status: gate.busy?.state === "ended" ? WORK_ONE_AT_A_TIME.ended : WORK_ONE_AT_A_TIME.running, started: false, note: "This is the same request as the job already running (or just ended - its result is about to be told). Nothing new was started. Say nothing. Your turn ends here." };
+  const order = (context.turn?.queued ?? 0) + 1;
+  // 한 말에서 줄 세울 수 있는 수를 넘었다 — 말없이 버리지 않고 다시 말해 달라는 한 줄을 남긴다
+  if (order > QUEUED_PER_TURN) {
+    if (!context.turn?.say.includes(QUEUED_FULL_SAY)) context.turn?.say.push(QUEUED_FULL_SAY);
+    return { status: "line_full", started: false, note: `Only ${QUEUED_PER_TURN} requests from one message can wait in line, so this one was not kept. The founder is told in one short line to ask for the rest again after the earlier jobs ("${QUEUED_FULL_SAY}").` };
+  }
+  if (context.turn) context.turn.queued = order;
+  context.emit({ type: "queued", runId, goal: queuedGoal(goal), order });
+  if (queueLine(gate)) {
+    context.turn?.say.push(QUEUED_SAY);
+    return { status: WORK_ONE_AT_A_TIME.queued, started: false, note: `Another job of this founder is still running, so this request was not started now. It is kept and comes back to you by itself right after that job ends - do it then. The founder is told in one short line that you will continue after the earlier job ("${QUEUED_SAY}"). Your turn ends here.` };
+  }
+  return { status: WORK_ONE_AT_A_TIME.queued, started: false, note: "Another job is still running (or was just started in this turn), so this request was not started now. It is kept and comes back to you by itself right after that job's result is told - do it then. Say nothing now. Your turn ends here." };
+}
 
 export const TALK_TOOLS: TalkTool[] = [
   {
@@ -398,14 +423,11 @@ export const TALK_TOOLS: TalkTool[] = [
       }
       if (!goal) return { error: "goal is empty - pass what the founder asked for" };
       // 도는 일이 있으면 새 일을 시작하지 않는다 — 같은 부탁을 또 보내도 일 · 카드 · 비용이 두 번 생기지 않는다(WORK_ONE_AT_A_TIME). 막힌 뒤 다른 길로 잇는 차례(avoidSites)는 앞 일이 이미 끝난 뒤다
-      const busy = context.avoidSites?.length ? null : await context.work.active?.().catch(() => null);
-      // 참고 앱 실측(2026-12-06): 입력창은 막히지 않고 '진행 중이에요' 같은 답도 없다 — 새 일도 답도 없이 차례가 끝난다(빈 답은 화면이 말풍선으로 남기지 않는다)
-      // 다른 부탁이고 화면이 그 일을 지켜보고 있으면 — 버리지 않고 줄 세운다(화면이 앞 일의 결과 차례 뒤에 이 말을 다시 보낸다). 같은 부탁 · 화면이 모르는 일은 예전처럼 답 없이 끝
-      if (busy && busy.runId === context.watching && !sameAsk(context.turn?.message ?? "", context.history ?? [])) {
-        context.emit({ type: "queued", runId: busy.runId });
-        return { status: WORK_ONE_AT_A_TIME.queued, started: false, note: "Another job is still running, so this new request was not started now. It is kept and comes back to you by itself right after the running job's result is told - do it then. Say nothing now. Your turn ends here." };
-      }
-      if (busy) return { status: busy.state === "running" ? WORK_ONE_AT_A_TIME.running : WORK_ONE_AT_A_TIME.ended, started: false, note: "A job is already running for this founder (or has just ended and its result is about to be told). Nothing new was started. Say nothing. Your turn ends here." };
+      const busy = context.avoidSites?.length ? null : (await context.work.active?.().catch(() => null)) ?? null;
+      // 시작 · 줄 · 조용히 — 판단은 관문 하나(lib/talk/work-line.ts). 버리는 길은 없다
+      const gate: WorkGate = { busy, watching: context.watching ?? null, startedThisTurn: context.turn?.startedThisTurn ?? null, sameAsk: sameAsk(context.turn?.message ?? "", context.history ?? []) };
+      const admit = admitWork(gate);
+      if (admit !== "start") return waitInLine(context, gate, admit, goal);
       if (known && !recipe && !startUrl) { context.turn?.say.push(`${known.title}: 아직 준비하고 있어요.`); return { status: "being_prepared", name: known.title, started: false, say: `${known.title}: 아직 준비하고 있어요.` }; }
       if (startUrl && (startUrl === "about:blank" || !checkUrl(startUrl).ok)) return { error: "that address cannot be opened: only public https sites. Ask the founder for the site, or use a public https address you are sure of" };
       // 시작 주소 · 설명서가 없어도 목표만으로 시작한다(범용 비서 — 목표가 기본 길). 작업 서버 쪽 필수 검사(lib/agent/remote/service.ts AGENT_NO_START)는 그 파일 담당이 푼다
@@ -433,6 +455,7 @@ export const TALK_TOOLS: TalkTool[] = [
       if (pick?.where === "device") {
         const onDevice = await context.work.start({ goal: sendGoal, ...(startUrl ? { startUrl } : recipe?.site?.url ? { startUrl: recipe.site.url } : {}), ...(context.planId ? { planId: context.planId } : {}), where: "device" });
         if (onDevice.ok) {
+          if (context.turn) context.turn.startedThisTurn = onDevice.runId;
           // 서버 브라우저를 막는 것을 이미 아는 사이트(표)면 그 한 줄('…막아요. 휴대폰 안 브라우저로 … 열어 이어서 할게요'), 아니면 손님에게 말한 계획 한 줄
           const blockedSay = closedSiteAnswer(site, { deviceBrowser: true })?.say;
           context.emit({ type: "card", card: { ...base, runId: onDevice.runId } });
@@ -445,6 +468,7 @@ export const TALK_TOOLS: TalkTool[] = [
       if (closed) { (context.avoidSites ??= []).push(...closedSites(site)); return closed; }
       const started = await context.work.start({ goal: sendGoal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), ...(context.planId ? { planId: context.planId } : {}) });
       if (!started.ok) return { error: "could not start", say: started.message || "지금은 시작하지 못했어요." };
+      if (context.turn) context.turn.startedThisTurn = started.runId;
       context.emit({ type: "card", card: { ...base, runId: started.runId, ...(app ? { identity: { app } } : {}) } });
       context.turn?.say.push(line);
       return { status: "started", started: true, ...(pick ? { where: "server", why: pick.where === "server" ? pick.why : "휴대폰 안에서 시작하지 못해 서버 브라우저로" } : {}), name: title, note: "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here." };
