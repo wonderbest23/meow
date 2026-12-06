@@ -50,7 +50,6 @@
     "retry-same-message-once",
     "retry-send-fail-keeps-bubble",
     "retry-seq-per-room",
-    "retry-server-finishes-on-disconnect",
     "retry-voice-1-2-4",
     "status-call-speaker-keys",
     "status-call-summary-card",

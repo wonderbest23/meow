@@ -36,3 +36,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # 배포 직후 첫 손님이 7~11초 기다리던 문제 — 새 서버를 미리 몇 번 불러 데운다.
+      # 실패해도 배포는 성공으로 둔다(|| true) · 한 번에 30초까지(-m 30). 시험: scripts/talk-switches-on.test.ts
+      - name: Warm up after deploy
+        run: |
+          for i in 1 2 3; do
+            curl -s -o /dev/null -w "plan/talk %{http_code} %{time_total}s\n" -m 30 https://oneulstart.com/plan/talk || true
+            curl -s -o /dev/null -w "home %{http_code} %{time_total}s\n" -m 30 https://oneulstart.com/ || true
+          done
