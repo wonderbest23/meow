@@ -17,7 +17,8 @@ async function waitFor(page, fn, arg, timeout = 20000) {
   for (let spent = 0; spent < timeout; spent += 300) { const got = await page.evaluate(fn, arg).catch(() => null); if (got) return got; await sleep(300); }
   return null;
 }
-const agree = page => page.evaluate(() => document.querySelector("[data-ai-consent-agree]")?.click()).catch(() => {});
+/** 대화 화면에 들어가기 전에 AI 동의 — 동의 기록이 없으면 대화 화면 대신 동의 단계로 간다(scripts/ui-rules.d/ai-consent-step.mjs 가 본다) */
+const agree = page => page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => s.agreed ? 200 : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(r => r.status))`).catch(() => {});
 
 export async function ruleArchive({ page, base, width, violations, check, shots, shot }) {
   const at = `${width}px · 미니앱 · 보관함`;
@@ -26,10 +27,11 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
   const say = async text => {
     const box = await page.$("[data-talk-composer] textarea"); if (!box) return false;
     // 휴대폰에서는 Enter 가 줄바꿈이다 — 보내기 원을 누른다
-    await box.click(); await box.type(text, { delay: 2 }); await page.evaluate(() => document.querySelector("[data-talk-composer] button[type=submit]")?.click()); await sleep(400); await agree(page); return true;
+    await box.click(); await box.type(text, { delay: 2 }); await page.evaluate(() => document.querySelector("[data-talk-composer] button[type=submit]")?.click()); await sleep(400); return true;
   };
   // 1. 보관함 [+] → '미니앱' 줄
   await page.goto(`${base}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/files")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  await agree(page);
   await page.waitForSelector("[data-files-plus]", { timeout: 20000 }).catch(() => {});
   await page.evaluate(() => document.querySelector("[data-files-plus]")?.click());
   if (!(await page.waitForSelector('[data-files-kind="miniapp"]', { timeout: 8000 }).catch(() => null))) { violations.push(`${at} · 만들기 시트에 '미니앱' 줄이 없어요(결과물 스위치?)`); return; }

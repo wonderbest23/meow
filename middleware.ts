@@ -3,6 +3,7 @@ import { adminClosedOnHost, closedForLaunch } from "./lib/launch-scope";
 import { adminCookieName, resolveScope, verifyAdminSessionToken } from "./lib/support-chat/admin-session";
 import { STUDIO_REDIRECT, studioRedirectHref } from "./lib/plan-builder/studio";
 import { aiConsentBlocks } from "./lib/consent/ai-consent-gate";
+import { aiConsentStepRedirect } from "./lib/consent/ai-consent-step";
 import { AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE } from "./lib/consent/ai-routes";
 import { retiredSampleHref } from "./lib/plan-builder/sample-id";
 import { isAppRequest, webAppOnlyBlocks, webAppOnlyEnabled } from "./lib/landing/app-download";
@@ -131,6 +132,20 @@ export async function middleware(request: NextRequest) {
   const webStaysHome = webAppOnlyEnabled() && !isAppRequest(request.headers.get("user-agent"));
   if (pathname === "/" && !webStaysHome && request.cookies.has("venture_refresh") && request.nextUrl.searchParams.get("copyEdit") !== "1") {
     return withSecurityHeaders(NextResponse.redirect(new URL("/plan", request.url)));
+  }
+
+  /*
+   * AI 국외 이전 동의는 가입 · 로그인 단계에서(2026-12-06 사장님: "하단 팝업 형태로 왜 뜨냐") — 대화 화면(lib/consent/ai-routes.ts 의 표)에 들어오는
+   * 로그인한 계정이 이 기기에 동의 쿠키가 없으면, 화면 대신 동의 확인 길로 보낸다(기록이 있으면 쿠키를 다시 만들어 돌아오고, 없으면 한 화면짜리 동의 단계).
+   * 앱(OneulstartApp) · 웹이 같은 길이다. 이 판단은 보내기만 한다 — AI 길의 문은 아래 그대로(lib/consent/ai-consent-step.ts).
+   */
+  if (!pathname.startsWith("/api/")) {
+    const step = await aiConsentStepRedirect({ pathname, search: request.nextUrl.search, method: request.method, cookie: (name) => request.cookies.get(name)?.value });
+    if (step) {
+      const toStep = NextResponse.redirect(new URL(step, request.url));
+      toStep.headers.set("Cache-Control", "private, no-store, max-age=0");
+      return withSecurityHeaders(toStep);
+    }
   }
 
   // Default-deny gate for the admin API surface. Even if a new /api/admin/* route

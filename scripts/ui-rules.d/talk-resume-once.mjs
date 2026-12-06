@@ -24,10 +24,14 @@ export default async function talkResumeOnce({ page, BASE, width, violations, sl
   await page.setRequestInterception(true);
   page.on("request", onRequest);
   try {
-    await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk?new=1")}`, { waitUntil: "domcontentloaded", timeout: 120000 });
-    await until("입력칸", () => page.$("[data-talk-composer] textarea"));
-    const agreed = await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) })).then(r => r.status)`).catch(() => 0);
+    // 대화 화면에 들어가기 전에 AI 동의 — 동의 기록이 없으면 대화 화면 대신 동의 단계로 간다(scripts/ui-rules.d/ai-consent-step.mjs 가 본다)
+    // 로그인 화면 이동이 다 끝난 뒤에 동의를 남긴다(이동 중에 부르면 '실행 맥락이 사라짐'으로 검사 못 함 — 2026-12-06 전체 돌림에서 한 번)
+    await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/my")}`, { waitUntil: "networkidle2", timeout: 120000 });
+    const agree = () => page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => s.agreed ? 200 : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(r => r.status))`).catch(() => 0);
+    const agreed = (await agree()) || (await sleep(1000), await agree());
     if (!(Number(agreed) >= 200 && Number(agreed) < 300)) { fail(`검사 못 함: AI 동의 기록이 안 됐어요(${agreed})`); return; }
+    await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await until("입력칸", () => page.$("[data-talk-composer] textarea"));
     await say("동네에서 작은 책방을 해 보려고 해요"); await quiet(); await sleep(1500);
     if (!(await page.evaluate(() => new URL(location.href).searchParams.get("planId")))) { fail("검사 못 함: 사업 문장 뒤에 사업이 생기지 않았어요"); return; }
 

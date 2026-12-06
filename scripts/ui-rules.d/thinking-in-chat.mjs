@@ -32,10 +32,13 @@ export default async function thinkingInChat({ page, BASE, width, violations, sl
   });
   const click = () => page.evaluate(() => { const head = [...document.querySelectorAll("[data-talk-thread] [data-talk-thinking] [data-thinking-head]")].at(-1); head?.click(); return Boolean(head); });
 
-  await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk?new=1")}`, { waitUntil: "domcontentloaded", timeout: 120000 });
-  await until("입력칸", () => page.$("[data-talk-composer] textarea")).catch(() => null);
-  const agreed = await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) })).then(r => r.status)`).catch(() => 0);
+  // 대화 화면에 들어가기 전에 AI 동의 — 동의 기록이 없으면 대화 화면 대신 동의 단계로 간다(scripts/ui-rules.d/ai-consent-step.mjs 가 본다)
+  await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/my")}`, { waitUntil: "networkidle2", timeout: 120000 });
+  const agree = () => page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => s.agreed ? 200 : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(r => r.status))`).catch(() => 0);
+  const agreed = (await agree()) || (await sleep(1000), await agree());
   if (!(Number(agreed) >= 200 && Number(agreed) < 300)) { fail(`검사 못 함: AI 동의 기록이 안 됐어요(${agreed})`); return; }
+  await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+  await until("입력칸", () => page.$("[data-talk-composer] textarea")).catch(() => null);
   // 들어올 때 뜬 동의 카드(기록 전에 떴으면)는 [동의]로 닫는다 — 이 규칙은 동의 카드를 보지 않는다(ui-rules.mjs consentCard 가 본다)
   await sleep(800);
   await page.evaluate(() => document.querySelector("[data-ai-consent-agree]")?.click()).catch(() => {});

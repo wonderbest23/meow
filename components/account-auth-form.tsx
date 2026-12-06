@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { ConsentList } from "./consent-list";
-import { AI_CONSENT_LEAD, AI_CONSENT_SIGNUP_LABEL, aiConsentLines } from "../lib/consent/ai-consent-text";
+import { AI_CONSENT_LEAD, AI_CONSENT_SIGNUP_LABEL } from "../lib/consent/ai-consent-text";
+import { AiConsentSummary } from "./ai-consent/AiConsentSummary";
 import type { AiTransferNotice } from "../lib/platform-legal/domain";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { googleClientId } from "../lib/google-client-id";
@@ -384,7 +385,9 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
           { key: "aiNotice", label: "인공지능·국외 처리 안내 확인", href: "/ai-notice" },
           ...(transfer ? [{
             key: "aiTransfer", label: AI_CONSENT_SIGNUP_LABEL, required: false, href: transfer.notice.policyHref,
-            note: <span data-signup-ai-consent="">{AI_CONSENT_LEAD}{aiConsentLines(transfer.notice).map((line, index) => <span key={index} className={styles.consentLine}><b>{line.name}</b> {line.value}</span>)}</span>,
+            // 한 줄 안내만 줄 아래에, 받는 곳 · 보내는 것 · 쓰는 곳 · 보관은 동의 단계 · 시트와 같은 요약(긴 글은 '자세히')
+            note: <span data-signup-ai-consent="">{AI_CONSENT_LEAD}</span>,
+            detail: <AiConsentSummary notice={transfer.notice} look="list" />,
           }] : []),
         ]} values={{ terms, privacy, aiNotice, aiTransfer }} onChange={(next) => { setTerms(Boolean(next.terms)); setPrivacy(Boolean(next.privacy)); setAiNotice(Boolean(next.aiNotice)); setAiTransfer(Boolean(next.aiTransfer)); }} />}
         {/* 오류는 박스 없이 13px 빨간 글 한 줄(입력칸 테두리가 빨갛게 바뀐다). 안내(메일을 보냈어요 등)는 예전 그대로 */}

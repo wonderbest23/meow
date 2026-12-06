@@ -82,9 +82,10 @@ const STEPS = [
     shell("monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1");
     await wait((nodes) => nodes.find((node) => node.cls === "android.webkit.WebView"), "웹 화면", 30_000);
   }],
-  ["02", "합성 로그인 - 들어올 때 AI 동의 - 대화 화면", async () => {
-    // 동의 기록이 없는 계정은 대화 화면에 들어올 때 동의 카드를 본다(말을 보내기 전 — 2026-12-06). 동의하고 시작한다
-    await wait(named("동의하고 시작"), "AI 국외 이전 동의 카드(들어올 때)", 60_000);
+  ["02", "합성 로그인 - 들어가기 전 AI 동의 단계 - 대화 화면", async () => {
+    // 동의 기록이 없는 계정은 대화 화면 대신 동의 단계(한 화면 · 시트 아님)를 먼저 본다(2026-12-06). 체크하고 [동의하고 시작] → 대화 화면
+    await wait(named("동의하고 시작"), "AI 국외 이전 동의 단계(들어가기 전)", 60_000);
+    await tap(containing("AI 국외 이전"), "동의 체크 줄(이름 글자를 누르면 체크된다 — 화면 순서상 › 문서 링크보다 앞)");
     await tap(named("동의하고 시작"), "동의하고 시작");
     await wait(named("대화"), "아래 탭 '대화'", 60_000);
     await wait(composer, "입력창");

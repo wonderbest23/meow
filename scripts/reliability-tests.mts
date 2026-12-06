@@ -146,6 +146,8 @@ suites.push("agent-payment-guard");
 suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("ai-consent-at-signup");
+suites.push("ai-consent-step"); // 동의 단계 — 대화 화면 위 시트 대신 로그인 직후 한 화면(2026-12-06)
+suites.push("sheet-open-top"); // 아래에서 올라오는 시트 전부가 열린 모양 규칙(scripts/ui-rules.d/sheet-open-top.mjs) 표에 있다
 suites.push("talk-entry");
 suites.push("connect-mcp");
 suites.push("app-push", "phone-vault", "push-shared-table", "app-device", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
