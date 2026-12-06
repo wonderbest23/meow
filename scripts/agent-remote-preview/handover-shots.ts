@@ -202,7 +202,7 @@ async function main() {
     await click("[data-handover=help-close]");
     await until("시트 닫힘", async () => !(await page.$("[data-handover-help]")), 5_000);
     // 375 · 412 × 812 — 더 보기 판 · 사용법 시트가 참고 앱 경계 그대로(scripts/agent-trackpad.test.ts 10 의 화면 쪽)
-    //   판: 원 위끝 + 32.4 · 오른쪽 27.8 · 169.9 × 86.5 → ? · ··· 원 아래 11.6 을 가린다(참고 앱도 11.8 — 0 이 아니다) · ← 원 · 메뉴 글은 안 가린다 · 화면 안
+    //   판: 원 아래끝 + 틈 12(실측 표 handover/morePanel.gapBelowButton — 참고 앱은 11.8 가림, 일부러 다름) · 오른쪽 27.8 · 169.9 × 86.5 · 원을 하나도 가리지 않는다 · 화면 안
     //   시트: 높이 50% · 처음 보이는 줄은 참고 앱 간격대로 · 나머지는 시트 안 스크롤로 마지막 줄까지 다 보인다 · 글이 옆으로 넘치지 않는다
     for (const [w, h] of [[375, 812], [412, 812]] as const) {
       await page.setViewport({ width: w, height: h, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
@@ -214,11 +214,11 @@ async function main() {
       const rows = await page.$$eval("[role=menu] button", (els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }));
       console.log(`  ${w}×${h} 판:`, JSON.stringify(panel), "줄:", JSON.stringify(rows.map((r) => Math.round((r.y + r.h / 2 - dots.y) * 10) / 10)));
       const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 0.6, `${w}×${h}: ${what} ${b} — ${a}`);
-      near(panel.y - dots.y, 32.4, "판 위끝 = 원 위끝 +"); near(w - (panel.x + panel.w), 27.8, "판 오른쪽"); near(panel.w, 169.9, "판 폭"); near(panel.h, 86.5, "판 높이");
-      near(dots.y + dots.h - panel.y, 11.6, "원 아래를 가리는 양(참고 앱 11.8)"); near(helpRound.y + helpRound.h - panel.y, 11.6, "? 원 아래를 가리는 양");
+      near(panel.y - (dots.y + dots.h), 12, "판 위끝 = ··· 원 아래끝 + 틈"); near(w - (panel.x + panel.w), 27.8, "판 오른쪽"); near(panel.w, 169.9, "판 폭"); near(panel.h, 86.5, "판 높이");
+      near(panel.y - (helpRound.y + helpRound.h), 12, "판 위끝 = ? 원 아래끝 + 틈(가리는 양 0)");
       assert.ok(panel.x >= 0 && panel.x + panel.w <= w, `${w}×${h}: 판이 화면 안`);
       assert.ok(panel.x > back.x + back.w, `${w}×${h}: ← 원은 가리지 않는다`);
-      assert.equal(rows.length, 2); near(rows[0].y + rows[0].h / 2 - dots.y, 57.5, "첫 줄 가운데 = 원 위끝 +"); near(rows[1].y + rows[1].h / 2 - dots.y, 93.5, "둘째 줄 가운데 = 원 위끝 +");
+      assert.equal(rows.length, 2); near(rows[0].y + rows[0].h / 2 - panel.y, 25.1, "첫 줄 가운데 = 판 위끝 +"); near(rows[1].y + rows[1].h / 2 - panel.y, 61.1, "둘째 줄 가운데 = 판 위끝 +");
       assert.ok(rows[0].y + rows[0].h / 2 - 8 > dots.y + dots.h, `${w}×${h}: 첫 줄 글은 원 아래에 다 보인다`);
       await sleep(200); await shot(`2-9-03-더보기메뉴-${w}x${h}`);
       await click("[data-handover=menu]"); await until("메뉴 닫힘", async () => !(await page.$("[role=menu]")), 5_000);
