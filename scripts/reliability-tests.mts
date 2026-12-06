@@ -204,6 +204,7 @@ suites.push("run-watch", "talk-work-once"); // 맡긴 일 — 알림 · 실시�
 suites.push("talk-quiet-while-working"); // 도는 일을 시작시킨 말을 또 보내면 AI 를 부르지 않고 빈 차례(2026-12-06 운영: 같은 부탁에 "진행 중이에요" 답이 왔다)
 suites.push("talk-result-cards"); // 맡긴 일의 최종 답 — 표 카드 → 맺음 글, 방문 주소는 어디에도 없음 · 표 값은 결과 글에 있는 것만 · 표가 없으면 결과 글로 내려앉기(2026-12-06 운영: 결과를 글로만 늘어놓음)
 suites.push("talk-resume-once"); // 이어 하기 한 줄은 들어올 때 한 번, 말이 될 때만(2026-12-06 운영: 무슨 말을 해도 '다음은 사업자등록'이 붙어 있었다)
+suites.push("hidden-before"); // 기준 시각 이전 것 숨기기 — 목록을 읽는 모든 길이 같은 한 관문(사업 · 대화 · 기억 · 결과물 · 기기 저장본) · 지우지 않음 · 되돌림 · 결제 그대로 · 끄면 무변화(2026-12-06 사장님: 오픈 전 옛 대화 · 옛 사업 치우기)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 // 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다

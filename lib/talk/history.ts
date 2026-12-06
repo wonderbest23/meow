@@ -4,6 +4,7 @@ import { TALK_SEQ_LIMIT, talkSeqEnabled, type TalkAccepted, type TalkPageQuery, 
 import { cleanTalkCard, TALK_KEEP } from "./storage";
 import { talkAnswerId } from "./history-sync";
 import { talkStreamText } from "./stream-events";
+import { visibleAt } from "../visibility/hidden-before";
 
 /*
  * 자율 채팅 대화 기록 — 서버 저장(표 talk_threads · talk_messages, 마이그레이션 20261205130000_talk_history.sql).
@@ -47,15 +48,15 @@ export interface TalkHistoryStore {
   adopt(ownerHash: string, fromKey: string, toKey: string): Promise<void>;
   /** 고른 말 뒤의 말을 지운다(고른 말은 남는다). 지운 수 */
   rewind(ownerHash: string, planKey: string, clientMsgId: string): Promise<number>;
-  /** 대화 하나를 통째로 지운다. 지운 말 수 */
-  clear(ownerHash: string, planKey: string): Promise<number>;
+  /** 대화 하나를 통째로 지운다. 지운 말 수. keepBefore: 그 시각 전 말(숨긴 말)은 남긴다 — 남은 말이 있으면 대화도 남는다 */
+  clear(ownerHash: string, planKey: string, keepBefore?: Date | null): Promise<number>;
   markRead(ownerHash: string, planKey: string, seq: number): Promise<void>;
   /** 대화당 말을 keep 개만 남긴다(오래된 것부터 지운다). 지운 수 */
   trim(ownerHash: string, planKey: string, keep: number): Promise<number>;
   /** before 뒤로 말이 없는 대화를 지운다(모든 계정). 지운 대화 수 */
   prune(before: Date): Promise<number>;
-  /** 회원 탈퇴 — 그 계정의 대화 · 말을 모두 지운다. 지운 줄 수 */
-  removeOwner(ownerHash: string): Promise<number>;
+  /** 회원 탈퇴 — 그 계정의 대화 · 말을 모두 지운다. 지운 줄 수. keepBefore: '대화 기록 지우기'가 숨긴 말(그 시각 전)은 남긴다(탈퇴는 넘기지 않는다) */
+  removeOwner(ownerHash: string, keepBefore?: Date | null): Promise<number>;
   /* ── 번호 · 이어 받기(lib/talk/seq.ts — TALK_SEQ_ENABLED 일 때만 부른다) ── */
   /** 말 번호로 한 줄 + 같은 대화의 바로 앞 말 번호(없으면 0) */
   find(ownerHash: string, clientMsgId: string): Promise<{ row: TalkHistoryRow; prevSeq: number } | null>;
@@ -172,12 +173,12 @@ export class MemoryTalkHistoryStore implements TalkHistoryStore {
     this.rows = this.rows.filter((row) => !(row.threadId === thread.id && row.seq > target.seq));
     return before - this.rows.length;
   }
-  async clear(ownerHash: string, planKey: string) {
+  async clear(ownerHash: string, planKey: string, keepBefore?: Date | null) {
     const thread = this.thread(ownerHash, planKey);
     if (!thread) return 0;
     const before = this.rows.length;
-    this.rows = this.rows.filter((row) => row.threadId !== thread.id);
-    this.threads = this.threads.filter((item) => item !== thread);
+    this.rows = this.rows.filter((row) => row.threadId !== thread.id || !visibleAt(row.at, keepBefore ?? null));
+    if (!this.rows.some((row) => row.threadId === thread.id)) this.threads = this.threads.filter((item) => item !== thread);
     return before - this.rows.length;
   }
   async markRead(ownerHash: string, planKey: string, seq: number) { const thread = this.thread(ownerHash, planKey); if (thread && seq > thread.readSeq) thread.readSeq = Math.min(seq, thread.lastSeq); }
@@ -196,10 +197,10 @@ export class MemoryTalkHistoryStore implements TalkHistoryStore {
     this.threads = this.threads.filter((item) => !ids.has(item.id));
     return old.length;
   }
-  async removeOwner(ownerHash: string) {
+  async removeOwner(ownerHash: string, keepBefore?: Date | null) {
     const before = this.rows.length + this.threads.length;
-    this.rows = this.rows.filter((row) => row.ownerHash !== ownerHash);
-    this.threads = this.threads.filter((item) => item.ownerHash !== ownerHash);
+    this.rows = this.rows.filter((row) => row.ownerHash !== ownerHash || !visibleAt(row.at, keepBefore ?? null));
+    this.threads = this.threads.filter((item) => item.ownerHash !== ownerHash || this.rows.some((row) => row.threadId === item.id));
     return before - this.rows.length - this.threads.length;
   }
   async find(ownerHash: string, clientMsgId: string) {
@@ -235,7 +236,7 @@ export class MemoryTalkHistoryStore implements TalkHistoryStore {
 /* ───────── 서비스 — 가리기 · 상한 · 보관 · 고장 나도 대화는 계속 ───────── */
 /** 표가 없다 · 칸이 없다는 오류 — 이때는 잠깐 서버 기록을 쉰다(지금처럼 기기 저장만) */
 const MISSING = new Set(["PGRST205", "42P01", "42703", "PGRST204"]);
-export type TalkHistoryOptions = { now?: () => number; random?: () => number; log?: (line: string) => void; /** '표 없음'으로 쉬는 시각 — 요청마다 새로 만드는 서버에서도 같이 쓰게 밖에서 넘길 수 있다 */ down?: { until: number } };
+export type TalkHistoryOptions = { now?: () => number; random?: () => number; log?: (line: string) => void; /** '표 없음'으로 쉬는 시각 — 요청마다 새로 만드는 서버에서도 같이 쓰게 밖에서 넘길 수 있다 */ down?: { until: number }; /** 기준 시각(HIDE_BEFORE) — 그 전에 한 말은 읽을 때 빼고, 올리지 않고, 지우기 길에서도 남긴다(lib/visibility/hidden-before.ts) */ hideBefore?: Date | null };
 
 /**
  * 서버 기록을 쓰는 곳은 모두 이것을 거친다. 실패하면 던지지 않고 null — 대화(/api/talk)는 서버 기록 없이 그대로 이어진다.
@@ -246,9 +247,15 @@ export class TalkHistory {
   private readonly now: () => number;
   private readonly random: () => number;
   private readonly log: (line: string) => void;
+  /** 대화 기록 읽기 관문 — 기준 시각 전 말은 화면 · 이어 받기 · 실시간 통로 어디에도 나가지 않는다 */
+  readonly hideBefore: Date | null;
   constructor(private readonly store: TalkHistoryStore, options: TalkHistoryOptions = {}) {
     this.now = options.now ?? Date.now; this.random = options.random ?? Math.random; this.log = options.log ?? ((line) => console.warn(line)); this.down = options.down ?? { until: 0 };
+    this.hideBefore = options.hideBefore ?? null;
   }
+  private shown = (rows: TalkHistoryRow[]) => (this.hideBefore ? rows.filter((row) => visibleAt(row.at, this.hideBefore)) : rows);
+  /** 응답에 싣는 기준(켜져 있을 때만 — 화면이 기기 저장본을 같은 기준으로 거른다) */
+  private cutField() { return this.hideBefore ? { hiddenBefore: this.hideBefore.toISOString() } : {}; }
   private async safe<T>(what: string, work: () => Promise<T>): Promise<T | null> {
     if (this.now() < this.down.until) return null;
     try { return await work(); } catch (error) {
@@ -261,11 +268,12 @@ export class TalkHistory {
   }
   read(ownerHash: string, planId: string | null) {
     return this.safe("read", async () => {
-      const listed = await this.store.list(ownerHash, planKeyOf(planId));
+      const raw = await this.store.list(ownerHash, planKeyOf(planId));
+      const listed = { ...raw, rows: this.shown(raw.rows) };
       const now = this.now();
       // 아직 만드는 중인 AI 답(3분 안) — 흐름이 끊긴 화면이 끝날 때까지 다시 묻는다(lib/talk/finish-turn.ts)
       const sending = listed.rows.filter((row) => row.role === "assistant" && row.status === "sending" && now - (Date.parse(row.at) || now) <= TALK_HISTORY_LIMITS.staleSendingMs).map((row) => row.clientMsgId);
-      return { messages: listed.rows.map((row) => rowToMessage(row, now)), readSeq: listed.readSeq, lastSeq: listed.lastSeq, sending };
+      return { messages: listed.rows.map((row) => rowToMessage(row, now)), readSeq: listed.readSeq, lastSeq: listed.lastSeq, sending, ...this.cutField() };
     });
   }
   /** 말 하나를 적는다(같은 번호면 그대로). 손님 차례가 새로 생기면 대화당 상한을 맞추고, 가끔 오래된 대화를 지운다 */
@@ -296,7 +304,8 @@ export class TalkHistory {
       for (const message of messages.slice(0, TALK_HISTORY_LIMITS.upload)) {
         const row = messageToRow(message);
         const clean = row && safeTalkRow(row);
-        if (!clean) continue;
+        // 숨긴 말(기준 전)은 옛 기기가 보내도 올리지 않는다
+        if (!clean || !visibleAt(clean.at, this.hideBefore)) continue;
         const put = await this.store.put(ownerHash, planKey, clean);
         if (put.created) saved += 1;
         else if (put.row.role === "assistant" && clean.cards && JSON.stringify(put.row.cards) !== JSON.stringify(clean.cards)) { await this.store.update(ownerHash, clean.clientMsgId, { cards: clean.cards }); saved += 1; }
@@ -307,12 +316,13 @@ export class TalkHistory {
   }
   adopt(ownerHash: string, planId: string) { return this.safe("adopt", () => this.store.adopt(ownerHash, NEW_THREAD, planKeyOf(planId))); }
   rewind(ownerHash: string, planId: string | null, clientMsgId: string) { return this.safe("rewind", () => this.store.rewind(ownerHash, planKeyOf(planId), clientMsgId)); }
-  clear(ownerHash: string, planId: string | null) { return this.safe("clear", () => this.store.clear(ownerHash, planKeyOf(planId))); }
-  /** 이 계정의 모든 대화(사업 전 · 사업마다) — 내 설정 '대화 기록 지우기'(lib/prefs/erase-rows.ts) */
-  clearAll(ownerHash: string) { return this.safe("clear-all", () => this.store.removeOwner(ownerHash)); }
+  /** 새 대화 · 대화 지우기 — 숨긴 말(기준 전)은 남긴다(되돌리면 다시 보이게) */
+  clear(ownerHash: string, planId: string | null) { return this.safe("clear", () => this.store.clear(ownerHash, planKeyOf(planId), this.hideBefore)); }
+  /** 이 계정의 모든 대화(사업 전 · 사업마다) — 내 설정 '대화 기록 지우기'(lib/prefs/erase-rows.ts). 숨긴 말은 남긴다 */
+  clearAll(ownerHash: string) { return this.safe("clear-all", () => this.store.removeOwner(ownerHash, this.hideBefore)); }
   markRead(ownerHash: string, planId: string | null, seq: number) { return this.safe("read-mark", () => this.store.markRead(ownerHash, planKeyOf(planId), Math.max(0, Math.floor(seq)))); }
   /** after 번호 뒤의 줄과 마지막 번호 — 실시간 통로(lib/talk/live-events.ts)가 짧은 주기로 본다. 대화가 없으면 lastSeq 0 */
-  tail(ownerHash: string, planKey: string, after: number) { return this.safe("tail", () => this.store.list(ownerHash, planKey, Math.max(0, Math.floor(after)))); }
+  tail(ownerHash: string, planKey: string, after: number) { return this.safe("tail", async () => { const listed = await this.store.list(ownerHash, planKey, Math.max(0, Math.floor(after))); return { ...listed, rows: this.shown(listed.rows) }; }); }
   /* ── 번호 · 이어 받기(lib/talk/seq.ts) ── */
   /** 같은 말 번호의 앞 차례 — 손님 말 줄 · AI 답 줄 · 손님 말의 앞 번호. 못 읽으면 null */
   prior(ownerHash: string, clientMsgId: string): Promise<TalkPrior> {
@@ -325,11 +335,14 @@ export class TalkHistory {
   }
   page(ownerHash: string, planId: string | null, query: TalkPageQuery) {
     return this.safe("page", async () => {
-      const page = await this.store.page(ownerHash, planKeyOf(planId), query);
-      const last = page.rows.at(-1)?.seq ?? query.afterSeq ?? 0, now = this.now();
+      const raw = await this.store.page(ownerHash, planKeyOf(planId), query);
+      // 숨긴 말을 빼도 다음 번호(nextAfter)는 원본 기준으로 — 화면이 숨긴 줄 뒤로 넘어간다. 앞쪽 읽기에서 숨긴 줄이 나오면 그 앞은 모두 숨긴 것
+      const rows = this.shown(raw.rows), olderHidden = query.beforeSeq !== undefined && rows.length < raw.rows.length;
+      const page = { ...raw, rows, hasMore: olderHidden ? false : raw.hasMore };
+      const last = raw.rows.at(-1)?.seq ?? query.afterSeq ?? 0, now = this.now();
       // 아직 만드는 중인 AI 답(3분 안) — read 와 같은 규칙(lib/talk/finish-turn.ts)
       const sending = page.rows.filter((row) => row.role === "assistant" && row.status === "sending" && now - (Date.parse(row.at) || now) <= TALK_HISTORY_LIMITS.staleSendingMs).map((row) => row.clientMsgId);
-      return { messages: page.rows.map((row) => rowToMessage(row, now, true)), sending, readSeq: page.readSeq, lastSeq: page.lastSeq, headSeq: page.headSeq, hasMore: page.hasMore, nextAfter: last, logEpoch: page.logEpoch, rewindFloorSeq: page.rewindFloorSeq };
+      return { messages: page.rows.map((row) => rowToMessage(row, now, true)), sending, readSeq: page.readSeq, lastSeq: page.lastSeq, headSeq: page.headSeq, hasMore: page.hasMore, nextAfter: last, logEpoch: page.logEpoch, rewindFloorSeq: page.rewindFloorSeq, ...this.cutField() };
     });
   }
   rewindChecked(ownerHash: string, planId: string | null, clientMsgId: string) {

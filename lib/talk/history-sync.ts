@@ -1,5 +1,6 @@
 import type { TalkCard, TalkMessage } from "./protocol";
-import { cleanTalkMessages, TALK_KEEP } from "./storage";
+import { cleanTalkMessages, shownTalk, TALK_KEEP } from "./storage";
+import { deviceHiddenBefore, rememberHiddenBefore } from "../visibility/hidden-before";
 
 /*
  * 대화 화면이 열릴 때 서버 기록과 이 기기 기록을 합친다(app/plan/talk/Talk.tsx). 서버가 기준이다.
@@ -22,7 +23,9 @@ const deviceAhead = (device: TalkMessage, server: TalkMessage) => {
   return a > b || (a === b && lastAt(device.cards) > lastAt(server.cards));
 };
 
-export function mergeTalk(server: readonly TalkMessage[], device: readonly TalkMessage[]): { merged: TalkMessage[]; upload: TalkMessage[] } {
+/** cut: 기준 시각(서버가 알려 준 hiddenBefore) — 그 전 기기 말은 합치지도 올리지도 않는다(기기 사본은 lib/talk/storage.ts 가 덮기 전에 남긴다) */
+export function mergeTalk(server: readonly TalkMessage[], allDevice: readonly TalkMessage[], cut: Date | null = deviceHiddenBefore()): { merged: TalkMessage[]; upload: TalkMessage[] } {
+  const device = shownTalk([...allDevice], cut);
   const onServer = new Map(server.map((message) => [message.id, message]));
   const upload: TalkMessage[] = [];
   const merged: TalkMessage[] = server.map((message) => {
@@ -54,6 +57,8 @@ export async function fetchServerTalk(planId: string | null): Promise<ServerTalk
     const res = await fetch(`/api/talk/history${query(planId)}`, { cache: "no-store" });
     const body = res.ok ? await res.json() as { enabled?: boolean; messages?: unknown; readSeq?: number; lastSeq?: number; sending?: unknown; logEpoch?: unknown } : null;
     if (!body?.enabled) { if (res.ok) off = true; return { enabled: false }; }
+    // 기준 시각 — 서버가 숨긴 말을 이 기기 저장본에서도 뺀다(값이 없다는 답이면 기준을 지운다 = 되돌림)
+    rememberHiddenBefore((body as { hiddenBefore?: unknown }).hiddenBefore);
     const sending = (Array.isArray(body.sending) ? body.sending : []).filter((id): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(id)).slice(0, 20);
     return { enabled: true, messages: cleanTalkMessages(body.messages), readSeq: Number(body.readSeq) || 0, lastSeq: Number(body.lastSeq) || 0, sending, ...(Number.isInteger(body.logEpoch) && (body.logEpoch as number) > 0 ? { logEpoch: body.logEpoch as number } : {}) };
   } catch { return { enabled: false }; }
