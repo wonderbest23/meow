@@ -44,6 +44,8 @@ export const MY_SUB_SCREENS = {
   appLock: { href: "/plan/my/app-lock", title: "앱 잠금" },
   widget: { href: "/plan/my/widget", title: "위젯" },
 } as const;
+/** 로그인 · 연결 카드 안의 안심 안내 줄이 여는 곳 — 이 화면(아래 안내 카드 '맡긴 정보는 이렇게 다뤄요'와 같은 곳). 앱 안에서 연다(새 창 금지 — 시험 scripts/card-safety-link.test.ts) */
+export const SAFETY_NOTE_HREF: string = MY_SUB_SCREENS.privacy.href;
 /** 바꾸는 설정 줄 → 그 하위 화면(스위치 줄) */
 export const CONTROL_SCREENS: Record<MenuControl, string> = { "ai-consent": MY_SUB_SCREENS.aiConsent.href };
 

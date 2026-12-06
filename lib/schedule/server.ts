@@ -1,6 +1,7 @@
-import { agentDeps } from "../agent/remote/server";
+import { agentDeps, agentVaultStore } from "../agent/remote/server";
 import { agentRemoteStatus, readAgentRun, startAgentRun, stopAgentRun, type AgentIdentity } from "../agent/remote/service";
 import { accountTarget } from "../agent/remote/notices";
+import { vaultAccessStore } from "../agent/vault-access-server";
 import { accountConsentStore } from "../consent/ai-consent-server";
 import { AI_CONSENT_VERSION } from "../consent/ai-routes";
 import { landingEmailConfiguration, sendLandingLeadEmail } from "../landing/lead-email";
@@ -22,6 +23,7 @@ import { memoryScheduleStore, type Playbook, type ScheduleStore } from "./store"
 import { supabaseScheduleStore, withFallback } from "./store-supabase";
 import type { ScheduleToolDeps } from "./tool";
 import { scheduledTurn } from "./turn";
+import { scheduleVaultGate } from "./vault-gate";
 
 /*
  * 예약 작업의 서버 쪽 연결(서버 전용) — 저장(운영 DB 표 · 표가 없거나 DB 가 없으면 이 서버의 메모리) · 문 · 대화 도구 · 5분 실행 · 메일.
@@ -79,6 +81,8 @@ export function sweepDeps(now: () => Date = () => new Date()): SweepDeps {
   return {
     env: process.env, now, store: scheduleStoreServer(), activity: activityServer(), settings: noticeSettingsServer(),
     identityFor: identityOf,
+    // 금고 허락이 끝나면 맡긴 로그인을 쓰는 예약을 멈춘다(E17) — 스위치 AGENT_VAULT_ACCESS_ENABLED 가 꺼져 있으면 문이 없다
+    vaultGate: scheduleVaultGate({ env: process.env, access: vaultAccessStore(), vault: agentVaultStore(), now: () => now().getTime() }),
     accountAutonomy: async (ownerHash) => normalizeAutonomy(await agentDeps.readAutonomy?.(ownerHash)),
     async turn({ playbook, schedule, autonomy, identity }) {
       const config = talkModelConfig();

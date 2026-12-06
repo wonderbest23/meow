@@ -24,15 +24,25 @@ export const ACTIVITY_TEXT: Record<ActivityKind, { title: string; line: string; 
   schedule_limit: { title: "오늘 예약 실행을 다 썼어요", line: "{name} — 오늘은 더 실행하지 않고 내일 다시 해요.", owned: false },
   schedule_cost: { title: "비용 상한에 닿아 멈췄어요", line: "{name} — 이번 실행은 여기까지 했어요.", owned: false },
 };
+/**
+ * 까닭 표 — 같은 저장 종류에 글만 다른 알림(운영 표 talk_activity 의 종류 제약을 바꾸지 않는다). 저장 종류는 뜻이 가장 가까운 칸, 끌 수 없는 칸에 둔다.
+ *   vault_grant_*  금고 허락이 끝나(기간 지남 · 끔) 맡긴 로그인을 쓰는 예약을 멈췄다(규칙 memory-schedule-stop-on-grant-expiry · 시험 scripts/schedule-vault-grant.test.ts)
+ */
+export type ActivityReason = "vault_grant_expired" | "vault_grant_off";
+export const ACTIVITY_REASON_TEXT: Record<ActivityReason, { kind: ActivityKind; title: string; line: string }> = {
+  vault_grant_expired: { kind: "schedule_expired", title: "금고 허락 기간이 끝나 예약을 멈췄어요", line: "{name} — 맡긴 로그인을 쓰는 예약이에요. 오늘창업을 열면 허락이 다시 이어지고, 예약은 다시 켜기로 켤 수 있어요." },
+  vault_grant_off: { kind: "schedule_expired", title: "금고 허락을 꺼서 예약을 멈췄어요", line: "{name} — 맡긴 로그인을 쓰는 예약이에요. 허락을 다시 켠 뒤 예약을 다시 켜 주세요." },
+};
 export const ACTIVITY_HREF = WORK_SCREEN_PATH;
 const NAME_MAX = 40;
-export function activityText(kind: ActivityKind, name: string): { title: string; line: string } {
+export function activityText(kind: ActivityKind, name: string, reason?: ActivityReason): { title: string; line: string } {
   const short = [...name.trim()].slice(0, NAME_MAX).join("") || "예약한 일";
-  return { title: ACTIVITY_TEXT[kind].title, line: ACTIVITY_TEXT[kind].line.replace("{name}", `‘${short}’`) };
+  const text = reason ? ACTIVITY_REASON_TEXT[reason] : ACTIVITY_TEXT[kind];
+  return { title: text.title, line: text.line.replace("{name}", `‘${short}’`) };
 }
 
 export type ActivityRow = { id: string; ownerHash: string; kind: ActivityKind; title: string; line: string; href: string; runId: string | null; route: string | null; mailState: "none" | "pending" | "sent" | "skipped"; mailAfter: string | null; seenAt: string | null; createdAt: string };
-export type ActivityInput = Pick<ActivityRow, "ownerHash" | "kind" | "runId" | "route"> & { name: string; mail: boolean; now: number };
+export type ActivityInput = Pick<ActivityRow, "ownerHash" | "kind" | "runId" | "route"> & { name: string; mail: boolean; now: number; /** 글만 다른 알림(까닭 표) — kind 는 그 줄의 저장 종류여야 한다 */ reason?: ActivityReason };
 /** 화면에 가는 칸(봉인 · 메일 상태는 가지 않는다) */
 export type PublicActivity = Pick<ActivityRow, "id" | "kind" | "title" | "line" | "href" | "createdAt"> & { seen: boolean };
 export const publicActivity = (row: ActivityRow): PublicActivity => ({ id: row.id, kind: row.kind, title: row.title, line: row.line, href: row.href, createdAt: row.createdAt, seen: Boolean(row.seenAt) });
@@ -70,7 +80,7 @@ export function memoryActivityStore(): ActivityStore & { rows: ActivityRow[] } {
     rows,
     async add(input) {
       if (input.runId && rows.some((row) => row.runId === input.runId && row.kind === input.kind)) return null;
-      const text = activityText(input.kind, input.name);
+      const text = activityText(input.kind, input.name, input.reason);
       const row: ActivityRow = { id: `act-${++counter}`, ownerHash: input.ownerHash, kind: input.kind, ...text, href: ACTIVITY_HREF, runId: input.runId, route: input.route, mailState: input.mail ? "pending" : "none", mailAfter: input.mail ? mailAfter(input.now) : null, seenAt: null, createdAt: new Date(input.now).toISOString() };
       rows.push(row);
       return clone(row);
@@ -102,7 +112,7 @@ const toActivity = (row: Row): ActivityRow => ({ id: String(row.id), ownerHash: 
 function supabaseActivityStore(db: SupabaseClient): ActivityStore {
   return {
     async add(input) {
-      const text = activityText(input.kind, input.name);
+      const text = activityText(input.kind, input.name, input.reason);
       const saved = await db.from("talk_activity").insert({ owner_hash: input.ownerHash, kind: input.kind, title: text.title, line: text.line, href: ACTIVITY_HREF, run_id: input.runId, route: input.route, mail_state: input.mail ? "pending" : "none", mail_after: input.mail ? mailAfter(input.now) : null, created_at: new Date(input.now).toISOString() }).select("*").single();
       if (saved.error?.code === UNIQUE) return null;
       check(saved.error, "add");

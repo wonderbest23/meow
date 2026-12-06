@@ -4,9 +4,11 @@ import { AGENT_CONNECTIONS, connectionForSite, findConnection, type AgentConnect
 /*
  * 연결별 권한 · 공유 — 참고 앱 앱 코드 사실(저장소 밖 명세 03 의 113 · 118 · 119 · 253 · 283 · 284줄).
  *   권한  save_connection_permission(provider, connection_id, kind, mode) → PUT …/permissions {kind, mode}
- *         = 연결 하나 × 행동 종류(kind) 하나마다 모드(mode) 하나. 모드는 셋: 알아서(auto) · 묻기(ask) · 끄기(off). 표에 없으면 '묻기'(R27).
+ *         = 연결 하나 × 묶음(kind) 하나마다 모드(mode) 하나 — 묶음 둘(읽기 · 쓰기와 지우기) × 모드 셋(바로 하기 auto · 먼저 묻기 ask · 하지 않기 off)이 한 표(CONNECTION_GROUPS · CONNECTION_MODES).
+ *         묶음은 행동 종류(ActionKind)를 나눈 것 — 걸음의 행동 종류는 되돌리기 어려운 상태 변경 표(guard.ts IRREVERSIBLE_TABLE · actionKindOf)가 정하고, 이 표가 그 종류를 묶음으로 올린다.
+ *         예전 저장값(행동 하나마다 'permission:<행동>')은 그대로 읽는다 — 같은 묶음의 새 값과 겹치면 닫힌 쪽. 묶음을 저장하면 그 묶음의 예전 줄은 지운다. 표에 없으면 '먼저 묻기'(R27).
  *         엔진(lib/agent/run/guard.ts checkAction)은 걸음마다, 그 걸음의 사이트가 연결 목록의 어느 연결인지 찾아 이 표를 본다.
- *         어느 단계에서도 묻는 행동(결제 · 송금 · 최종 제출 · 삭제 — ACTION_KINDS.auto 가 null)은 '알아서'를 고를 수 없다(묻기 · 끄기만).
+ *         어느 단계에서도 묻는 행동(결제 · 송금 · 최종 제출 · 삭제 — ACTION_KINDS.auto 가 null)은 쓰기 묶음이 '바로 하기'여도 묻는다(modeFor 가 닫는다).
  *   공유  save_connection_sharing(source, audience) → PUT …/sharing/connections/{source} {audience}
  *         연결한 앱에서 알게 된 내용을 다른 사람에게 말하는가 — '말하지 않음'(기본) / '공개 범위에 따라'(그 사람의 단계 안에서만, '처음 만난 사이'에겐 안 함).
  *         audience 의 실제 값 이름은 앱 코드에 없다 — 우리가 정한 none · by_level(대입: 명세 03 118줄 화면 설명 두 줄).
@@ -19,9 +21,9 @@ export const connectionSettingsEnabled = (env: Record<string, string | undefined
 
 export type ConnectionMode = "auto" | "ask" | "off";
 export const CONNECTION_MODES: ReadonlyArray<{ id: ConnectionMode; label: string; line: string }> = [
-  { id: "auto", label: "알아서", line: "묻지 않고 해요." },
-  { id: "ask", label: "묻기", line: "하기 전에 먼저 물어요." },
-  { id: "off", label: "끄기", line: "이 연결에서는 하지 않아요." },
+  { id: "auto", label: "바로 하기", line: "묻지 않고 해요." },
+  { id: "ask", label: "먼저 묻기", line: "하기 전에 먼저 물어요." },
+  { id: "off", label: "하지 않기", line: "이 연결에서는 하지 않아요." },
 ];
 /** 표에 없을 때(R27) */
 export const CONNECTION_MODE_DEFAULT: ConnectionMode = "ask";
@@ -45,22 +47,65 @@ export const CONNECTION_KINDS: ReadonlyArray<{ id: ConnectionKind; label: string
 ];
 const KIND_IDS = new Set<string>(CONNECTION_KINDS.map((item) => item.id));
 export const isConnectionKind = (value: unknown): value is ConnectionKind => typeof value === "string" && KIND_IDS.has(value);
+/* ───────── 권한 묶음 — 읽기 · 쓰기와 지우기(한 표) ───────── */
+export type ConnectionGroup = "read" | "write";
+export const CONNECTION_GROUPS: ReadonlyArray<{ id: ConnectionGroup; label: string; line: string; glyph: "search" | "checklist"; kinds: readonly ConnectionKind[] }> = [
+  { id: "read", label: "읽기", line: "찾아보고 읽기만 하는 일", glyph: "search", kinds: ["look"] },
+  { id: "write", label: "쓰기 · 지우기", line: "칸 채우기 · 저장 · 보내기 · 예약 · 결제 · 지우기처럼 무언가를 바꾸는 일", glyph: "checklist", kinds: ["fill", "save", "send", "book", "pay", "transfer", "submit_final", "delete"] },
+];
+/** 쓰기 묶음을 '바로 하기'로 두어도 늘 먼저 묻는 것 — 어느 단계에서도 묻는 행동(ACTION_KINDS.auto 가 null) */
+export const ALWAYS_ASK_NOTE = "정하지 않은 일은 하기 전에 먼저 물어요. 결제 · 송금 · 최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 물어요.";
+const GROUP_IDS = new Set<string>(CONNECTION_GROUPS.map((item) => item.id));
+export const isConnectionGroup = (value: unknown): value is ConnectionGroup => typeof value === "string" && GROUP_IDS.has(value);
+export const groupOf = (kind: ConnectionKind): ConnectionGroup => CONNECTION_GROUPS.find((item) => item.kinds.includes(kind))!.id;
+export const groupLabel = (group: ConnectionGroup) => CONNECTION_GROUPS.find((item) => item.id === group)!.label;
+/** 연결 × 묶음 → 모드(저장된 것만) */
+export type ConnectionGroupTable = Readonly<Record<string, Readonly<Partial<Record<ConnectionGroup, ConnectionMode>>>>>;
+const OPEN_RANK: Record<ConnectionMode, number> = { off: 0, ask: 1, auto: 2 };
+/** 둘 이상이 겹치면 닫힌 쪽(하지 않기 → 먼저 묻기 → 바로 하기) */
+export const closedOf = (modes: ReadonlyArray<ConnectionMode | undefined>): ConnectionMode | undefined => modes.filter((mode): mode is ConnectionMode => Boolean(mode)).sort((a, b) => OPEN_RANK[a] - OPEN_RANK[b])[0];
+/**
+ * 엔진이 보는 행동 표 — 묶음 표를 행동 종류마다 펼치고 예전 줄(행동 하나마다)과 겹치면 닫힌 쪽. 작업 서버로는 이 모양 그대로 간다(작업 서버 쪽은 바뀌지 않는다).
+ * 늘 묻는 행동의 '바로 하기'는 modeFor 가 '먼저 묻기'로 닫는다.
+ */
+export function expandGroups(groups: ConnectionGroupTable, legacy: ConnectionPermissionTable = {}): ConnectionPermissionTable {
+  const out: Record<string, Partial<Record<ConnectionKind, ConnectionMode>>> = {};
+  for (const connectionId of new Set([...Object.keys(groups), ...Object.keys(legacy)])) {
+    for (const item of CONNECTION_KINDS) {
+      const mode = closedOf([legacy[connectionId]?.[item.id], groups[connectionId]?.[groupOf(item.id)]]);
+      if (mode) (out[connectionId] ??= {})[item.id] = mode;
+    }
+  }
+  return out;
+}
+/** 화면에 보일 묶음의 모드 — 저장된 묶음 값, 없으면 예전 줄 가운데 닫힌 쪽, 그것도 없으면 '먼저 묻기' */
+export function groupModeFor(groups: ConnectionGroupTable, legacy: ConnectionPermissionTable, connectionId: string, group: ConnectionGroup): ConnectionMode {
+  const saved = groups[connectionId]?.[group];
+  if (saved) return saved;
+  const kinds = CONNECTION_GROUPS.find((item) => item.id === group)!.kinds;
+  return closedOf(kinds.map((kind) => legacy[connectionId]?.[kind])) ?? CONNECTION_MODE_DEFAULT;
+}
+
 /** 이 행동에서 고를 수 있는 모드 — 어느 단계에서도 묻는 행동은 '알아서'가 없다 */
 export const modesFor = (kind: ConnectionKind): ConnectionMode[] => (ACTION_KINDS[kind].auto === null ? ["ask", "off"] : ["auto", "ask", "off"]);
 
 /** 연결 × 행동 → 모드. 저장된 것만 담는다(없으면 기본 '묻기') */
 export type ConnectionPermissionTable = Readonly<Record<string, Readonly<Partial<Record<ConnectionKind, ConnectionMode>>>>>;
 
-/** 권한 하나 저장 입력 검사 — 연결 · 행동 · 모드가 다 맞아야. 틀리면 손님에게 보일 한 줄 */
-export function cleanPermission(connectionId: unknown, raw: unknown): { connection: AgentConnection; kind: ConnectionKind; mode: ConnectionMode } | string {
+/** 권한 하나 저장 입력 검사 — 연결 · 묶음(kind: read | write) · 모드가 다 맞아야. 틀리면 손님에게 보일 한 줄 */
+export function cleanPermission(connectionId: unknown, raw: unknown): { connection: AgentConnection; group: ConnectionGroup; mode: ConnectionMode } | string {
   const connection = findConnection(connectionId);
   if (!connection) return "모르는 연결이에요.";
   const body = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  if (!isConnectionKind(body.kind)) return "모르는 행동이에요.";
+  if (!isConnectionGroup(body.kind)) return "읽기 · 쓰기와 지우기 가운데 하나를 골라 주세요.";
   const mode = body.mode;
-  if (mode !== "auto" && mode !== "ask" && mode !== "off") return "알아서 · 묻기 · 끄기 가운데 하나를 골라 주세요.";
-  if (!modesFor(body.kind).includes(mode)) return "이 행동은 늘 먼저 물어요. 묻기나 끄기만 고를 수 있어요.";
-  return { connection, kind: body.kind, mode };
+  if (mode !== "auto" && mode !== "ask" && mode !== "off") return "바로 하기 · 먼저 묻기 · 하지 않기 가운데 하나를 골라 주세요.";
+  return { connection, group: body.kind, mode };
+}
+/** 작업 서버 쪽 칸 하나 검사(행동 종류 × 모드) — 고를 수 없는 '알아서'는 거절 */
+function cleanKindCell(connectionId: string, kind: unknown, mode: unknown): { kind: ConnectionKind; mode: ConnectionMode } | null {
+  if (!findConnection(connectionId) || !isConnectionKind(kind) || (mode !== "auto" && mode !== "ask" && mode !== "off") || !modesFor(kind).includes(mode)) return null;
+  return { kind, mode };
 }
 
 /** 작업 서버로 가는 표를 다시 걸러 받는다 — 모르는 연결 · 행동 · 모드 · 고를 수 없는 '알아서'는 버린다(버린 칸은 기본 '묻기') */
@@ -70,8 +115,8 @@ export function cleanPermissionTable(raw: unknown): ConnectionPermissionTable {
   for (const [connectionId, row] of Object.entries(raw as Record<string, unknown>).slice(0, AGENT_CONNECTIONS.length)) {
     if (!findConnection(connectionId) || !row || typeof row !== "object" || Array.isArray(row)) continue;
     for (const [kind, mode] of Object.entries(row as Record<string, unknown>)) {
-      const clean = cleanPermission(connectionId, { kind, mode });
-      if (typeof clean === "string") continue;
+      const clean = cleanKindCell(connectionId, kind, mode);
+      if (!clean) continue;
       (out[connectionId] ??= {})[clean.kind] = clean.mode;
     }
   }
@@ -127,7 +172,7 @@ export const AI_FORBIDDEN_SETTING_ACTIONS = [
 
 export type SettingsTarget = "connection" | "sharing" | "vault" | "people_level" | "protection";
 export const SETTINGS_TARGETS: Readonly<Record<SettingsTarget, { title: string; line: string; href: string }>> = {
-  connection: { title: "연결 권한", line: "연결마다 알아서 · 묻기 · 끄기는 직접 골라 주세요. 제가 바꿀 수는 없어요.", href: "/plan/my/connection-settings" },
+  connection: { title: "연결 권한", line: "연결마다 읽기 · 쓰기와 지우기를 바로 하기 · 먼저 묻기 · 하지 않기 가운데 직접 골라 주세요. 제가 바꿀 수는 없어요.", href: "/plan/my/connection-settings" },
   sharing: { title: "연결한 앱 공유", line: "연결한 앱으로 알게 된 내용을 누구에게 말할지는 직접 골라 주세요. 제가 바꿀 수는 없어요.", href: "/plan/my/connection-settings" },
   vault: { title: "맡긴 로그인 · 금고", line: "맡긴 로그인은 직접 보고 지울 수 있어요. 제가 바꿀 수는 없어요.", href: "/plan/agent/connections" },
   people_level: { title: "공개 범위", line: "사람마다 어디까지 말할지는 직접 골라 주세요. 제가 바꿀 수는 없어요.", href: "/plan/people" },

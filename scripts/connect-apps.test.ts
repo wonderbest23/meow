@@ -28,10 +28,10 @@ function rule(name: string, body: () => void) {
 
 const row = (id: string, connected: boolean): ConnectionRow => {
   const item = AGENT_CONNECTIONS.find((candidate) => candidate.id === id)!;
-  return { id, name: item.name, category: item.category, summary: item.summary, status: item.status, reason: item.reason ?? null, saves: id !== "hometax" && id !== "gov24", connected, connectedAt: connected ? "2026-12-01T01:00:00Z" : null, lastUsedAt: null };
+  return { id, name: item.name, category: item.category, summary: item.summary, status: item.status, reason: item.reason ?? null, saves: id !== "hometax" && id !== "gov24", connected, connectedAt: connected ? "2026-12-01T01:00:00Z" : null, lastUsedAt: null, login: connected ? { kind: "direct" } : null };
 };
 // 목록은 단일 출처 — 서버(lib/agent/connections-service.ts listConnections)와 같게 서비스 표 + 연결 목록(lib/agent/connection-catalog.ts)의 준비 중 · 연결 불가 줄
-const CATALOG_ROWS: ConnectionRow[] = catalogConnections().map((item) => ({ ...item, reason: item.reason ?? null, connected: false, connectedAt: null, lastUsedAt: null }));
+const CATALOG_ROWS: ConnectionRow[] = catalogConnections().map((item) => ({ ...item, reason: item.reason ?? null, connected: false, connectedAt: null, lastUsedAt: null, login: null }));
 const ROWS: ConnectionRow[] = [...AGENT_CONNECTIONS.map((item) => row(item.id, item.id === "naver" || item.id === "instagram")), ...CATALOG_ROWS];
 const MEASURED = JSON.parse(read("lib/connect/apps-measured.json")) as Record<string, Record<string, { v: number | string; from: string }> | string>;
 
@@ -72,7 +72,7 @@ rule("2) 줄 = 우리 서비스 표뿐 · 상태 · [연결하기]는 지금 시
   assert.equal(state("naver"), "connected"); assert.equal(state("coupang-wing"), "ready"); assert.equal(state("google"), "soon");
   assert.equal(state("hometax"), "each-time", "로그인 상태를 저장하지 않는 정부 사이트"); assert.equal(state("gov24"), "blocked");
   for (const item of on) if (item.state === "blocked" || item.state === "soon" || item.state === "each-time") assert.ok(item.reason, `${item.name}: 왜 안 되는지 한 줄`);
-  for (const item of on) assert.deepEqual(Object.keys(item).sort(), ["category", "connectedAt", "key", "lastUsedAt", "name", "reason", "state", "summary"], "화면에 가는 칸 — 주소 · 판별 규칙 · 암호문 없음");
+  for (const item of on) assert.deepEqual(Object.keys(item).sort(), ["category", "connectedAt", "key", "lastUsedAt", "login", "name", "reason", "state", "summary"], "화면에 가는 칸 — 주소 · 판별 규칙 · 암호문 없음(login 은 종류만 — scripts/connection-login-method.test.ts)");
   assert.deepEqual(connectedApps(on).map((item) => item.key), ["naver", "instagram"]);
 });
 

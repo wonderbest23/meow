@@ -4,7 +4,9 @@ import { existsSync, readFileSync } from "node:fs";
 /*
  * 연결별 권한 · 공유 · 설정 여는 카드 규칙 — 실제 AI 0 · 운영 DB 0(메모리 저장소).
  * 근거: 저장소 밖 명세 03 의 113 · 118 · 119 · 253 · 283 · 284줄(참고 앱 앱 코드 사실 save_connection_permission(provider, connection_id, kind, mode) · save_connection_sharing(source, audience)).
- *   a) R27 한 표        연결 × 행동 × 모드(알아서 · 묻기 · 끄기) · 표에 없으면 묻기 · 늘 묻는 행동(결제 · 송금 · 최종 제출 · 삭제)은 '알아서'를 못 고른다(저장도 거절)
+ *   a) R27 한 표        연결 × 묶음 둘(읽기 · 쓰기와 지우기) × 모드 셋(바로 하기 · 먼저 묻기 · 하지 않기) · 표에 없으면 묻기 · 늘 묻는 행동(결제 · 송금 · 최종 제출 · 삭제)은 '바로 하기'여도 묻는다
+ *   h) 묶음 = 행동 종류를 나눈 것 — 되돌리기 어려운 상태 변경 표(guard.ts)가 정하는 행동 종류가 모두 한 묶음에 든다(읽기 = 찾아보기만)
+ *   i) 예전 저장값 옮김 — 행동 하나마다 저장된 줄은 그대로 읽히고(엔진 표가 예전과 같다), 묶음을 저장하면 그 묶음의 예전 줄이 지워진다 · 겹치면 닫힌 쪽
  *   b) 엔진이 본다      guard.checkAction 이 걸음 직전에 그 표를 본다 — 끄기 → 막음 · 묻기 → 승인 카드(단계가 '최대한 알아서'여도) · 알아서 → 묻지 않음(단계가 '다 물어보기'여도). 연결 밖 사이트는 표와 상관없다
  *                      표가 없으면(스위치 꺼짐) 예전 그대로. 결제 버튼은 표가 '알아서'여도 묻는다 · 꺼 두면 묻지도 않고 막는다
  *   c) 작업 서버로       서버가 표를 읽어 POST /runs 에 싣는다(스위치 · 운영자일 때만) — 작업 서버는 표를 다시 거른다(모르는 칸 · 고를 수 없는 '알아서' 버림)
@@ -24,28 +26,60 @@ const ON = { AGENT_CONNECTION_SETTINGS_ENABLED: "1" };
 
 async function main() {
   const settings = await import("../lib/agent/connection-settings");
-  const { CONNECTION_KINDS, modeFor, modesFor, cleanPermission, cleanPermissionTable, connectionModeAt, mayShareFromConnection, audienceFor, AI_FORBIDDEN_SETTING_ACTIONS, settingsLinkCard, cleanSettingsLinkCard, SETTINGS_TARGETS } = settings;
+  const { CONNECTION_KINDS, CONNECTION_GROUPS, CONNECTION_MODES, expandGroups, groupOf, modeFor, modesFor, cleanPermission, cleanPermissionTable, connectionModeAt, mayShareFromConnection, audienceFor, AI_FORBIDDEN_SETTING_ACTIONS, settingsLinkCard, cleanSettingsLinkCard, SETTINGS_TARGETS } = settings;
   const { checkAction } = await import("../lib/agent/run/guard");
   const { memoryConnectionPrefsStore } = await import("../lib/agent/connection-settings-store");
   const api = await import("../lib/agent/connection-settings-api");
   const { TALK_TOOLS, readyTools } = await import("../lib/talk/tools");
   const { cleanTalkCard } = await import("../lib/talk/storage");
 
-  await rule("a) 표에 없으면 묻기 · 늘 묻는 행동은 '알아서' 없음 · 저장도 거절", () => {
+  await rule("a) 표에 없으면 묻기 · 늘 묻는 행동은 '바로 하기'여도 묻는다 · 묶음 둘 × 모드 셋만 저장", () => {
     assert.equal(modeFor({}, "naver", "look"), "ask");
     assert.equal(modeFor({ naver: { look: "auto" } }, "naver", "look"), "auto");
+    const writeAuto = expandGroups({ naver: { write: "auto" } });
     for (const kind of ["pay", "transfer", "submit_final", "delete"] as const) {
       assert.deepEqual(modesFor(kind), ["ask", "off"], kind);
-      assert.equal(typeof cleanPermission("naver", { kind, mode: "auto" }), "string", `${kind} auto 는 거절`);
       assert.equal(modeFor({ naver: { [kind]: "auto" } } as never, "naver", kind), "ask", `${kind} 표에 auto 가 있어도 묻기`);
+      assert.equal(modeFor(writeAuto, "naver", kind), "ask", `쓰기 묶음이 바로 하기여도 ${kind} 는 묻기`);
+      assert.equal(modeFor(expandGroups({ naver: { write: "off" } }), "naver", kind), "off", `쓰기 묶음을 꺼 두면 ${kind} 도 하지 않음`);
     }
-    assert.deepEqual(modesFor("look"), ["auto", "ask", "off"]);
-    assert.equal(typeof cleanPermission("없는연결", { kind: "look", mode: "ask" }), "string");
-    assert.equal(typeof cleanPermission("naver", { kind: "fly", mode: "ask" }), "string");
-    assert.equal(typeof cleanPermission("naver", { kind: "look", mode: "maybe" }), "string");
-    const ok = cleanPermission("naver", { kind: "send", mode: "off" });
-    assert.ok(typeof ok !== "string" && ok.mode === "off" && ok.kind === "send");
-    assert.ok(CONNECTION_KINDS.every((item) => item.glyph && item.label), "줄마다 이름 · 아이콘");
+    assert.equal(modeFor(writeAuto, "naver", "fill"), "auto"); assert.equal(modeFor(writeAuto, "naver", "look"), "ask", "쓰기 묶음은 읽기에 닿지 않는다");
+    assert.deepEqual(CONNECTION_GROUPS.map((group) => group.id), ["read", "write"], "묶음은 둘");
+    assert.deepEqual(CONNECTION_MODES.map((mode) => mode.id), ["auto", "ask", "off"], "모드는 셋");
+    assert.equal(typeof cleanPermission("없는연결", { kind: "read", mode: "ask" }), "string");
+    for (const kind of ["fly", "look", "pay"]) assert.equal(typeof cleanPermission("naver", { kind, mode: "ask" }), "string", `묶음이 아닌 '${kind}' 는 저장하지 않는다`);
+    assert.equal(typeof cleanPermission("naver", { kind: "read", mode: "maybe" }), "string");
+    const ok = cleanPermission("naver", { kind: "write", mode: "off" });
+    assert.ok(typeof ok !== "string" && ok.mode === "off" && ok.group === "write");
+    assert.ok(CONNECTION_GROUPS.every((item) => item.glyph && item.label && item.line), "줄마다 이름 · 아이콘 · 한 줄");
+  });
+
+  await rule("h) 묶음 = 행동 종류를 나눈 것 — 되돌리기 어려운 상태 변경 표가 정하는 행동 종류가 모두 한 묶음에 든다(읽기 = 찾아보기만)", async () => {
+    const { IRREVERSIBLE_TABLE, actionKindOf } = await import("../lib/agent/run/guard");
+    for (const item of CONNECTION_KINDS) assert.equal(CONNECTION_GROUPS.filter((group) => group.kinds.includes(item.id)).length, 1, `${item.id} 는 묶음 하나에만`);
+    assert.deepEqual(CONNECTION_GROUPS.find((group) => group.id === "read")!.kinds, ["look"]);
+    const kinds = new Set(CONNECTION_KINDS.map((item) => item.id as string));
+    for (const row of IRREVERSIBLE_TABLE) if (kinds.has(row.action)) assert.equal(groupOf(row.action as never), "write", `되돌리기 어려운 '${row.kind}'(${row.action}) 는 쓰기 · 지우기 묶음`);
+    assert.equal(typeof actionKindOf, "function");
+  });
+
+  await rule("i) 예전 저장값 옮김 — 행동 하나마다 저장된 줄은 그대로 읽히고, 묶음을 저장하면 그 묶음의 예전 줄이 지워진다 · 겹치면 닫힌 쪽", async () => {
+    const { prefsFromRows } = await import("../lib/agent/connection-settings-store");
+    const oldRows = [{ connection_id: "naver", setting: "permission:look", value: "auto" }, { connection_id: "naver", setting: "permission:send", value: "off" }, { connection_id: "naver", setting: "permission:fill", value: "auto" }, { connection_id: "instagram", setting: "permission:pay", value: "off" }];
+    const before = prefsFromRows(oldRows);
+    assert.deepEqual(before.permissions, { naver: { look: "auto", send: "off", fill: "auto" }, instagram: { pay: "off" } }, "엔진 표가 예전 저장값과 똑같다");
+    const view = api.connectionSettingsView("naver", before, "none")!;
+    assert.deepEqual(view.permissions.map((row) => [row.kind, row.mode]), [["read", "auto"], ["write", "off"]], "화면의 묶음 값 — 예전 줄 가운데 닫힌 쪽");
+    const store = memoryConnectionPrefsStore(new Map([["own", oldRows.map((row) => ({ ...row }))]]));
+    await store.savePermission("own", "naver", "write", "ask");
+    const after = await store.read("own");
+    assert.deepEqual(after.legacy.naver, { look: "auto" }, "쓰기 묶음의 예전 줄(보내기 · 칸 채우기)은 지워지고 읽기 줄은 남는다");
+    assert.equal(modeFor(after.permissions, "naver", "send"), "ask"); assert.equal(modeFor(after.permissions, "naver", "look"), "auto");
+    assert.deepEqual(after.legacy.instagram, { pay: "off" }, "다른 연결의 예전 줄은 그대로");
+    // 겹치면 닫힌 쪽 — 지우지 못한 예전 줄이 남아도 더 열리지 않는다
+    assert.equal(modeFor(prefsFromRows([...oldRows, { connection_id: "naver", setting: "permission:write", value: "auto" }]).permissions, "naver", "send"), "off");
+    assert.ok(!read(MIGRATION).includes("permission:read"), "운영 DB 표 · 제약은 그대로(묶음 이름도 기존 'permission:<글자>' 제약 안)");
+    assert.match("permission:write", /^permission:[a-z_]{2,20}$/);
   });
 
   const shop = "https://smartstore.naver.com/shop";
@@ -75,9 +109,27 @@ async function main() {
     assert.equal(checkAction(click, { ...base(send), autonomy: "max_auto", connectionModes: { naver: { send: "off" } } }).verdict, "block");
   });
 
+  await rule("j) 엔진이 묶음 표를 본다 — 묶음으로 저장 → 작업 서버로 가는 표 → 걸음 직전 검사(읽기 · 쓰기 걸음은 되돌리기 어려운 상태 변경 표가 가른다)", async () => {
+    const { actionKindOf } = await import("../lib/agent/run/guard");
+    assert.equal(groupOf(actionKindOf(click, link) as never), "read", "되돌릴 수 있는 링크 누르기는 읽기 걸음");
+    const store = memoryConnectionPrefsStore();
+    const id = { userId: "u", email: "op@x", ownerHash: "own" };
+    const deps = { env: ON, isOperator: (email: string | null) => email === "op@x", store };
+    await store.savePermission("own", "naver", "read", "off");
+    await store.savePermission("own", "naver", "write", "auto");
+    const table = cleanPermissionTable(await api.runnerPermissionTable(id, deps));
+    assert.equal(checkAction(click, { ...base(link), autonomy: "max_auto", connectionModes: table }).verdict, "block", "읽기 하지 않기 → 읽는 걸음 막음");
+    const send = page([{ label: "보내기", kind: "button", submit: true }]), pay = page([{ label: "결제하기", kind: "button", submit: true }]);
+    assert.equal(checkAction(click, { ...base(send), autonomy: "ask_all", connectionModes: table }).verdict, "allow", "쓰기 바로 하기 → 보내기는 묻지 않음");
+    assert.equal(checkAction(click, { ...base(pay), autonomy: "max_auto", connectionModes: table }).verdict, "ask", "쓰기 바로 하기여도 결제는 묻는다");
+    await store.savePermission("own", "naver", "write", "off");
+    const closed = cleanPermissionTable(await api.runnerPermissionTable(id, deps));
+    assert.equal(checkAction(click, { ...base(send), autonomy: "max_auto", connectionModes: closed }).verdict, "block", "쓰기 하지 않기 → 보내기 막음");
+  });
+
   await rule("c) 작업 서버로 — 스위치 · 운영자일 때만 싣고, 작업 서버는 표를 다시 거른다", async () => {
     const store = memoryConnectionPrefsStore();
-    await store.savePermission("own", "naver", "look", "auto");
+    await store.savePermission("own", "naver", "read", "auto");
     const id = { userId: "u", email: "op@x", ownerHash: "own" };
     const deps = { env: ON, isOperator: (email: string | null) => email === "op@x", store };
     assert.deepEqual(await api.runnerPermissionTable(id, deps), { naver: { look: "auto" } });
@@ -133,10 +185,12 @@ async function main() {
     assert.equal(first.status, 200);
     const view = first.body as import("../lib/agent/connection-settings-api").ConnectionSettingsView;
     assert.ok(view.permissions.every((row) => row.mode === "ask"), "처음엔 모두 묻기");
+    assert.deepEqual(view.permissions.map((row) => row.kind), ["read", "write"], "줄은 묶음 둘");
+    assert.ok(view.permissions.every((row) => row.modes.map((mode) => mode.id).join() === "auto,ask,off"), "묶음마다 모드 셋");
+    assert.match(view.note, /결제 · 송금 · 최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 물어요/);
     assert.equal(view.sharing.audience, "none");
-    assert.deepEqual(view.permissions.find((row) => row.kind === "pay")!.modes.map((mode) => mode.id), ["ask", "off"]);
-    const saved = await api.saveConnectionPermission(id, "naver", { kind: "look", mode: "auto" }, deps);
-    assert.equal((saved.body as typeof view).permissions.find((row) => row.kind === "look")!.mode, "auto");
+    const saved = await api.saveConnectionPermission(id, "naver", { kind: "read", mode: "auto" }, deps);
+    assert.equal((saved.body as typeof view).permissions.find((row) => row.kind === "read")!.mode, "auto");
     assert.equal((await api.saveConnectionPermission(id, "naver", { kind: "pay", mode: "auto" }, deps)).status, 400);
     const shared = await api.saveConnectionSharing(id, "naver", { audience: "by_level" }, deps);
     assert.equal((shared.body as typeof view).sharing.audience, "by_level");

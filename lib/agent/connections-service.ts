@@ -3,6 +3,7 @@ import { catalogConnections } from "./connection-catalog";
 import { runnerConfig } from "./remote/config";
 import { agentRemoteStatus, type AgentDeps, type AgentIdentity, type AgentResult } from "./remote/service";
 import { ownerAlias } from "./remote/token";
+import { loginMethodOf, type LoginMethod } from "./login-method";
 import { liveVaultRows } from "./vault-api";
 import { noteDisconnect } from "./vault-log-api";
 import type { SealedStore } from "./vault-sealed/store";
@@ -17,7 +18,8 @@ import { wipeSiteLogins } from "./site-login-wipe";
  */
 /** vaultLog: 금고 사용 기록 — 끊으면 '끊음' 한 줄(없으면 적지 않는다) */
 export type ConnectionDeps = Pick<AgentDeps, "env" | "isOperator" | "vaultLog"> & { vault: SealedStore | null; now?: () => Date };
-export type ConnectionRow = PublicConnection & { connected: boolean; connectedAt: string | null; lastUsedAt: string | null };
+/** login: 로그인 방법(종류만 — lib/agent/login-method.ts). 값 · 암호문은 싣지 않는다 */
+export type ConnectionRow = PublicConnection & { connected: boolean; connectedAt: string | null; lastUsedAt: string | null; login: LoginMethod | null };
 
 const fail = (status: number, code: string, message: string): AgentResult<never> => ({ status, body: { error: { code, message } } });
 
@@ -25,7 +27,7 @@ async function ownRows(identity: AgentIdentity | null, deps: ConnectionDeps) {
   const config = runnerConfig(deps.env);
   if (!config || !identity || !deps.vault) return null;
   const owner = await ownerAlias(config.key, identity.userId);
-  return { owner, rows: (await liveVaultRows(deps.vault, owner, deps.now?.() ?? new Date())).filter((row) => row.kind === "session") };
+  return { owner, rows: await liveVaultRows(deps.vault, owner, deps.now?.() ?? new Date()) };
 }
 
 export async function listConnections(identity: AgentIdentity | null, deps: ConnectionDeps): Promise<AgentResult<{ canConnect: boolean; items: ConnectionRow[] }>> {
@@ -34,11 +36,12 @@ export async function listConnections(identity: AgentIdentity | null, deps: Conn
   // 금고를 읽지 못해도 목록은 보인다(연결 상태만 비운다)
   const own = await ownRows(identity, deps).catch(() => null);
   const items = AGENT_CONNECTIONS.map((item): ConnectionRow => {
-    const row = own?.rows.find((candidate) => connectionForSite(candidate.site)?.id === item.id);
-    return { ...publicConnection(item), connected: Boolean(row), connectedAt: row?.createdAt ?? null, lastUsedAt: row?.lastUsedAt ?? null };
+    const mine = own?.rows.filter((candidate) => connectionForSite(candidate.site)?.id === item.id) ?? [];
+    const row = mine.find((candidate) => candidate.kind === "session");
+    return { ...publicConnection(item), connected: Boolean(row), connectedAt: row?.createdAt ?? null, lastUsedAt: row?.lastUsedAt ?? null, login: loginMethodOf(mine) };
   });
   // 참고 앱 목록의 나머지는 '준비 중' 줄로 뒤에(lib/agent/connection-catalog.ts — 시작할 수 없다)
-  const soon = catalogConnections().map((item): ConnectionRow => ({ ...item, connected: false, connectedAt: null, lastUsedAt: null }));
+  const soon = catalogConnections().map((item): ConnectionRow => ({ ...item, connected: false, connectedAt: null, lastUsedAt: null, login: null }));
   return { status: 200, body: { canConnect, items: [...items, ...soon] } };
 }
 

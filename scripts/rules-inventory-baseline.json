@@ -90,7 +90,6 @@
     "limits-auto-use-notice",
     "limits-credits-plans",
     "limits-keep-running-work",
-    "memory-schedule-stop-on-grant-expiry",
     "retry-call-connect-1-2-4",
     "status-first-reply-shape",
     "status-next-suggestion",

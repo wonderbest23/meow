@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ArrowLeft, Unplug } from "lucide-react";
 import { useConnectRun } from "../../../../../components/agent-connect";
 import { CONNECTION_CATEGORIES, CONNECTION_KEEP_DAYS } from "../../../../../lib/agent/connections";
+import { entrustedLine, LOGIN_METHOD_TEXT } from "../../../../../lib/agent/login-method";
 import { APPS_HREF, appDay, appsLookVars, type AppItem, type AppState } from "../../../../../lib/connect/apps";
 import { AppTile } from "../AppTile";
 import styles from "../apps.module.css";
@@ -16,6 +17,7 @@ import { ScreenBackdrop } from "../../../../../components/screen-backdrop";
  *   머리줄          목록과 같은 ← 원 44 + 가운데 제목(+ 없음)
  *   위              앱 칸 + 이름 19 굵게 + 분류 · 상태 한 줄(대입: 미니앱 시트 위 — 12-8-e)
  *   사실 줄         할 수 있는 일 · 연결한 날 · 마지막으로 쓴 날(대입: 앱 줄 59 · 이름 16 / 설명 15 회색)
+ *   로그인 방법      금고 줄 종류만(lib/agent/login-method.ts) — '아이디 / 비밀번호'(값은 가림) · '직접 로그인'. 값은 화면에 오지 않는다
  *   [연결 끊기]     빨간 줄(대입: 미니앱 시트 '삭제' 줄 40) → 확인 창(실측: 열쇠 안내창 12-12 모양) '○○ 연결을 끊을까요?' → 한 번 더 누르면 지운다(03 사실)
  *   연결 전         검정 알약 [연결하기](대입: 안내창 검정 알약 48) — 누르면 기존 연결 팝업에서 손님이 직접 로그인. 지금 시작할 수 없으면 까닭 한 줄
  */
@@ -59,7 +61,8 @@ export function AppDetail({ item }: { item: AppItem }) {
       {connected ? <>
         <div><dt>연결한 날</dt><dd>{appDay(item.connectedAt) || "기록이 없어요"}</dd></div>
         <div><dt>마지막으로 쓴 날</dt><dd>{appDay(item.lastUsedAt) || "아직 쓰지 않았어요"} · {CONNECTION_KEEP_DAYS}일 동안 쓰지 않으면 저절로 끊겨요</dd></div>
-        <div><dt>맡긴 것</dt><dd>서버 브라우저에 한 번 직접 로그인해 둔 상태만 잠가서 둬요. 비밀번호는 받지 않아요.</dd></div>
+        {item.login && <div data-apps-login={item.login.kind}><dt>{LOGIN_METHOD_TEXT.label}</dt><dd>{LOGIN_METHOD_TEXT[item.login.kind].value} · {LOGIN_METHOD_TEXT[item.login.kind].note}</dd></div>}
+        <div><dt>맡긴 것</dt><dd>{entrustedLine(item.login)}</dd></div>
       </> : item.reason ? <div><dt>{STATE_LINE[item.state]}</dt><dd>{item.reason}</dd></div>
         : <div><dt>연결하면</dt><dd>한 번만 직접 로그인하면 다음부터 로그인 없이 이어서 해요.</dd></div>}
     </dl>
