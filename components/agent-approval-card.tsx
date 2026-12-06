@@ -13,10 +13,10 @@ import styles from "./agent-approval-card.module.css";
  *     단추     반반 · 사이 8 · 높이 48 알약. 왼쪽 '취소'(옅은 회색 바탕 · 빨간 글자 · 보통 굵기 17) · 오른쪽 동사 한 단어(검정 바탕 · 흰 글자 굵게 17)
  *   질문은 카드 안이 아니라 카드 **다음** 말풍선(questionClassName — 대화의 AI 답 모양).
  *   상태 알약('답 기다리는 중') · '화면 보기' 글자 단추 · 파란 테두리는 없다.
- *   답한 뒤: 카드 바탕이 옅은 회색, 고른 단추는 흰 바탕 + '✓', 안 고른 단추는 짙은 회색 바탕 흰 글자 — 둘 다 더는 못 누른다(내용은 접히지 않고 그대로).
+ *   답한 뒤: 카드 바탕이 옅은 회색, 고른 단추에 '✓'. 색은 (단추 역할 × 고름) 네 칸 실측 그대로(CSS 머리말) — 실행 단추는 고르든 안 고르든 짙은 회색, [취소]는 골랐으면 옅은 빨강 · 안 골랐으면 흰 바탕 빨간 글자. 둘 다 더는 못 누른다(내용은 접히지 않고 그대로).
  *   손님 말풍선은 부르는 쪽(대화 화면)이 자동으로 하나 더한다(approval.ts approvalSaid).
  * 이름–값은 그리기 전에 한 번 더 거른다(cleanApprovalPairs — 비밀번호 · 인증번호 · 카드 모양 값은 보이지 않는다). 작업 서버가 손님 기기로 바로 보내는 상태에도 같은 둑.
- * 실측이 없는 것(고른 쪽이 실행 단추일 때의 글자색 · 썸네일을 눌렀을 때 · 카드가 여럿일 때 · 만료)은 새로 짓지 않았다.
+ * 실측이 없는 것(썸네일을 눌렀을 때 · 카드가 여럿일 때 · 만료)은 새로 짓지 않았다.
  */
 export type ApprovalChoice = "approve" | "decline";
 export type ApprovalView = { title: string; emoji?: string; site?: string; thumb?: string; pairs?: ApprovalPair[]; verb: string; question: string };

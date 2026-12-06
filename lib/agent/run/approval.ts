@@ -30,6 +30,7 @@ const VERB_TABLE: ReadonlyArray<{ pattern: RegExp; verb: ApprovalVerb }> = [
   { pattern: /신청|접수|apply/gi, verb: verb("신청", "신청하지", "신청해 주세요.") },
   { pattern: /가입|sign\s*up|join|register/gi, verb: verb("가입", "가입하지", "가입해 주세요.") },
   { pattern: /등록/g, verb: verb("등록", "등록하지", "등록해 주세요.") },
+  { pattern: /담기|담아|넣기|장바구니|카트|add\s+to\s+(cart|bag|basket)/gi, verb: verb("담기", "담지", "담아 주세요.") },
   { pattern: /보내|전송|발송|send/gi, verb: verb("보내기", "보내지", "보내 주세요.") },
   { pattern: /삭제|지우|delete|remove/gi, verb: verb("삭제", "삭제하지", "삭제해 주세요.") },
   { pattern: /탈퇴|withdraw|unsubscribe/gi, verb: verb("탈퇴", "탈퇴하지", "탈퇴해 주세요.") },

@@ -59,6 +59,7 @@ import { personProfile } from "./ui-rules-person-profile.mjs";
 import { compareCardRule } from "./ui-rules-compare-card.mjs";
 import { talkExtras } from "./ui-rules-talk-extras.mjs";
 import { measuredValues } from "./ui-rules-measured-values.mjs";
+import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
 
 const BASE = (process.argv[2] || "http://127.0.0.1:60207").replace(/\/$/, "");
 const CHROME = process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome");
@@ -1247,13 +1248,13 @@ try {
             thumb: { ratio: Math.round((tb.width / tb.height) * 100) / 100, border: `${ts.borderTopWidth} ${rgb(ts.borderTopColor)}`, radius: ts.borderTopLeftRadius, opacity: ts.opacity, inner: Math.round(box.width - tb.width) },
             open: pill(open), expired: pill(expired), reopen: pill(reopen) };
         };
-        return { waiting: one("waiting"), answered: one("answered"), choice: { waiting: choiceOf("waiting"), answered: choiceOf("answered") }, browser: { live: browserOf("live"), expired: browserOf("expired") }, ai: ai ? { size: getComputedStyle(ai).fontSize, color: rgb(getComputedStyle(ai).color) } : null, page: document.body.innerText };
+        return { waiting: one("waiting"), answered: one("answered"), approved: one("approved"), choice: { waiting: choiceOf("waiting"), answered: choiceOf("answered") }, browser: { live: browserOf("live"), expired: browserOf("expired") }, ai: ai ? { size: getComputedStyle(ai).fontSize, color: rgb(getComputedStyle(ai).color) } : null, page: document.body.innerText };
       }).catch(() => null);
       const at = `${width}px · 대화 카드`;
-      if (!measured?.waiting || !measured.answered || !measured.choice.waiting || !measured.choice.answered || !measured.browser.live || !measured.browser.expired) violations.push(`${at} · 검사 못 함: /dev/talk-cards 가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
+      if (!measured?.waiting || !measured.answered || !measured.approved || !measured.choice.waiting || !measured.choice.answered || !measured.browser.live || !measured.browser.expired) violations.push(`${at} · 검사 못 함: /dev/talk-cards 가 뜨지 않았어요(${page.url().replace(BASE, "")})`);
       else {
         const want = (ok, what) => { if (!ok) violations.push(`${at} · ${what}`); };
-        for (const [name, card] of [["답 기다릴 때", measured.waiting], ["답한 뒤", measured.answered]]) {
+        for (const [name, card] of [["답 기다릴 때", measured.waiting], ["답한 뒤(거절)", measured.answered], ["답한 뒤(승인)", measured.approved]]) {
           want(card.radius === "28px", `${name}: 모서리 ${card.radius} ≠ 28px`);
           want(card.border === "0px", `${name}: 테두리 ${card.border} ≠ 없음`);
           want(card.pad === "18px", `${name}: 안쪽 여백 ${card.pad} ≠ 18px`);
@@ -1277,10 +1278,17 @@ try {
         want(waiting.no.bg === "rgb(244,244,244)" && waiting.no.color === "rgb(219,26,29)" && waiting.no.weight === 400 && waiting.no.text === "취소", `[취소] ${JSON.stringify(waiting.no)} ≠ #F4F4F4 · #DB1A1D · 보통 굵기`);
         want(waiting.yes.bg === "rgb(0,0,0)" && waiting.yes.color === "rgb(255,255,255)" && waiting.yes.weight >= 700 && /^[가-힣]{2,3}$/.test(waiting.yes.text), `[실행] ${JSON.stringify(waiting.yes)} ≠ #000 · #FFF · 굵게 · 동사 한 단어`);
         want(!waiting.no.disabled && !waiting.yes.disabled, "답 기다릴 때: 단추가 눌려야 해요");
-        want(answered.bg === "rgb(244,244,244)", `답한 뒤: 카드 바탕 ${answered.bg} ≠ #F4F4F4`);
-        want(answered.no.disabled && answered.yes.disabled, "답한 뒤: 두 단추 모두 못 눌러야 해요");
-        want(answered.no.bg === "rgb(249,249,249)" && answered.no.color === "rgb(232,135,137)" && answered.no.text.startsWith("✓"), `답한 뒤 고른 [취소] ${JSON.stringify(answered.no)} ≠ #F9F9F9 · ✓ · #E88789`);
-        want(answered.yes.bg === "rgb(122,122,122)" && answered.yes.color === "rgb(249,249,249)", `답한 뒤 안 고른 단추 ${JSON.stringify(answered.yes)} ≠ #7A7A7A · #F9F9F9`);
+        /* 답한 뒤 — 거절 · 승인 두 카드의 단추 네 칸(역할 × 고름)을 모두 실측 표 값과 견준다(scripts/answered-card-cells.mjs) */
+        for (const [name, card, choice] of [["답한 뒤(거절)", answered, "decline"], ["답한 뒤(승인)", measured.approved, "approve"]]) {
+          want(card.bg === "rgb(244,244,244)", `${name}: 카드 바탕 ${card.bg} ≠ #F4F4F4`);
+          want(card.no.disabled && card.yes.disabled, `${name}: 두 단추 모두 못 눌러야 해요`);
+          for (const cell of ANSWERED_CELLS) {
+            const button = card[cell.role], chosen = (cell.role === "yes") === (choice === "approve");
+            if (cell.chosen !== chosen) continue;
+            const look = cellLook(cell);
+            want(button.bg === look.bg && button.color === look.color && button.text.startsWith("✓") === cell.chosen, `${name} ${cell.name} ${JSON.stringify({ bg: button.bg, color: button.color, text: button.text })} ≠ 실측 표 ${cell.bgId} ${look.bg} · ${cell.colorId} ${look.color}${cell.chosen ? " · ✓" : " · ✓ 없음"}`);
+          }
+        }
         want(!/123456|010-0000-0000|4111/.test(measured.page), "민감한 값(인증번호 · 전화 · 카드 모양)이 화면에 보여요");
         /* 선택지 카드 — 명세 10 §4-2 */
         for (const [name, card] of [["선택지 고르기 전", measured.choice.waiting], ["선택지 고른 뒤", measured.choice.answered]]) {

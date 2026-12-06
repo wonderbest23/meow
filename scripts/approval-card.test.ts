@@ -122,10 +122,7 @@ async function main() {
     assert.match(cardCode, /chosen === choice \? <span aria-hidden="true">✓ <\/span>/, "고른 쪽에 ✓");
     assert.ok(/\{mark\("decline"\)\}/.test(cardCode) && /\{mark\("approve"\)\}/.test(cardCode));
     assert.match(block(cardCss, ".card[data-answered]"), /background:\s*#f4f4f4/i, "답한 카드는 #F4F4F4");
-    const other = block(cardCss, ".card .buttons button:disabled:not([data-chosen])");
-    assert.match(other, /background:\s*#7a7a7a/i); assert.match(other, /color:\s*#f9f9f9/i);
-    assert.match(block(cardCss, ".card .buttons button[data-chosen]"), /background:\s*#f9f9f9/i, "고른 단추는 #F9F9F9");
-    assert.match(block(cardCss, ".card .buttons .no[data-chosen]"), /color:\s*#e88789/i, "고른 [취소]는 옅은 빨강 #E88789");
+    // 답한 단추 색(역할 × 고름 네 칸)은 실측 표에서 읽어 견준다 — scripts/rule-answered-card-cells.test.ts
     // app/globals.css 의 'button:disabled { opacity: .46 !important }' 를 이겨야 한다 — !important 없이는 #7A7A7A 가 #BCBCBC 로 보인다(미리보기에서 겪음)
     assert.match(block(cardCss, ".card .buttons button:disabled"), /opacity:\s*1 !important/, "못 누르는 단추도 흐리게 하지 않는다");
     assert.equal(approvalSaid("제출", "decline"), "제출하지 말고 취소해 주세요.", "실측 글 그대로");
