@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AgentApprovalCard, type ApprovalView } from "../../../components/agent-approval-card";
 import { AgentBrowserCard } from "../../../components/agent-browser-card";
 import { AgentChoiceCard, type ChoiceView } from "../../../components/agent-choice-card";
+import { AgentHandoverScreen, type HandoverScreenProps } from "../../../components/agent-handover-screen";
 import { AgentIdentityCard } from "../../../components/agent-identity-card";
 import { AgentVaultLoginCard } from "../../../components/agent-vault-login-card";
 import { TalkPill } from "../../../components/talk-pill";
@@ -12,10 +13,13 @@ import { TalkRestCard } from "../../../components/talk-rest-cards";
 import { AppLockScreen } from "../../../components/app-lock-gate";
 import { REST_SAID, type RestCard } from "../../../lib/talk/cards-rest";
 import theme from "../../../components/workspace-theme.module.css";
+import { HANDOFF_DONE } from "../../../lib/agent/guide";
 import { approvalSaid } from "../../../lib/agent/run/approval";
 import { failLine } from "../../../lib/agent/run/fail-kinds";
 import type { TalkCompare } from "../../../lib/talk/compare";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
+import { tableCard } from "../../../lib/talk/result-cards";
+import TABLE_SAMPLE from "../../../lib/talk/result-table-samples.json";
 import { TalkCardView } from "../../plan/talk/TalkCards";
 import { TalkFrame } from "../../plan/talk/TalkFrame";
 import styles from "../../plan/talk/talk.module.css";
@@ -48,6 +52,17 @@ const COMPARE: TalkCompare = {
   ],
 };
 
+/* 결과 표 카드 — 운영 실제 AI 시험 꼴의 결과 글(lib/talk/result-table-samples.json)로 엔진(tableCard)이 만든 표. 긴 값('1달러당 1,320.60원(하나은행 매매기준율)')이 이름 칸을 밀지 못하는지 화면 규칙 card-readable 이 잰다 */
+const RESULT_TABLE = tableCard({ lines: TABLE_SAMPLE.picked }, TABLE_SAMPLE.facts, "fx-table");
+/* 손님에게 넘기는 카드 — 운영 실제 AI 시험에서 카드 한 줄에 잘렸던 길이의 할 일 문장(전체는 카드 다음 말풍선) */
+const HANDOVER_LINE = "이름, 전화번호, 피자 크기(중간)를 모두 채웠어요. 화면 아래의 'Submit order' 버튼을 눌러 제출해 주세요.";
+
+/* 넘겨받기 전체 화면(?handover=1) — 서버 화면 없이 '연결 중'. ··· 판이 위 원과 겹치지 않는지 화면 규칙 card-readable 이 잰다. 누르거나 넣어도 아무 데도 보내지 않는다 */
+const HANDOVER: HandoverScreenProps = {
+  frame: { width: 390, height: 844 }, attachImage: none, attachVideo: none, videoOn: false, connecting: true, notice: "", retrying: false, canAct: true, doneLabel: HANDOFF_DONE, doneBusy: false,
+  onDone: none, onBack: none, caps: () => null, sendPointer: none, sendScroll: none, tapAt: none, focusAt: none, paste: none, keyboardOpen: false, toggleKeyboard: none, onRecenter: none, proxy: null,
+};
+
 /* 대화 카드 나머지(lib/talk/cards-rest.ts) — 값은 lib/talk/cards-rest-values.json. 상태는 restStates 가 내는 셋(기다림 · 답함 · 대체됨)을 하나씩 */
 const LOGIN: RestCard = { kind: "login", id: "rl1", title: "the-internet 로그인", line: "로그인이 필요해요", site: "the-internet" };
 const OTP: RestCard = { kind: "otp", id: "ro1", title: "홈택스 인증 코드", line: "인증번호는 보통 1분 안에 도착해요", service: "홈택스" };
@@ -70,7 +85,9 @@ export default function TalkCardsFixture() {
   const [status, setStatus] = useState(false);
   // ?thinking=1 — 대화 안 '생각하는 중' 덩어리 다섯 상태(scripts/ui-rules.d/thinking-in-chat.mjs · status-line-readable.mjs)
   const [thinking, setThinking] = useState(false);
-  useEffect(() => { const query = new URLSearchParams(window.location.search); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); setThinking(query.get("thinking") === "1"); }, []);
+  // ?handover=1 — 넘겨받기 전체 화면(scripts/ui-rules.d/card-readable.mjs)
+  const [handover, setHandover] = useState(false);
+  useEffect(() => { const query = new URLSearchParams(window.location.search); setLock(query.get("lock") === "1"); setStatus(query.get("status") === "1"); setThinking(query.get("thinking") === "1"); setHandover(query.get("handover") === "1"); }, []);
   return <div className={`plan-ui ${theme.theme}`} data-workspace-theme="light" data-talk-cards-preview><style>{"body:has([data-talk-cards-preview]) .support-chat-widget { display: none; }"}</style><TalkFrame title="대화 카드 확인" state="thread" working={status}>
     <div className={styles.stage}><div className={styles.room}><div className={styles.thread} data-talk-thread>
       <div className={styles.lines}>
@@ -91,7 +108,7 @@ export default function TalkCardsFixture() {
         <div className={styles.turn} data-card-fixture="choice-answered"><AgentChoiceCard view={CHOICE} chosen="o2" /></div>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점 안내</p></div>
         {/* 4-3 서버 브라우저 카드 — 넘겨받는 중 · 끝(만료) */}
-        <div className={styles.turn} data-card-fixture="browser-live"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} since={Date.now() - 65_000} onOpen={() => undefined} /></div>
+        <div className={styles.turn} data-card-fixture="browser-live"><AgentBrowserCard title="주문 폼 입력" emoji="📝" line={HANDOVER_LINE} thumb={THUMB} since={Date.now() - 65_000} onOpen={() => undefined} questionClassName={styles.ai} /></div>
         <div className={styles.turn} data-card-fixture="browser-expired"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} expired onReopen={() => setSaid((list) => [...list, BROWSER_REOPEN_SAID])} reopened={said.length > 0} /></div>
         {said.map((text, index) => <div key={index} className={styles.mine}><p className={styles.me} data-talk-message="user" data-reopen-said="">{text}</p></div>)}
         {/* 12-10 · 12-13 · 12-1 금고형 로그인 카드 — 대체된 옛 카드 · 펼침(대기) · 접힘 · 답한 뒤. 시험 사이트 · 저장은 가짜(어디에도 보내지 않는다) */}
@@ -112,6 +129,8 @@ export default function TalkCardsFixture() {
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">생수 2L 12개 최저가 찾아 줘</p></div>
         <div className={styles.turn} data-compare-fixture=""><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={COMPARE} /></div>
           <p className={styles.ai}>가장 싼 건 가람 생수 무라벨 5,840원이에요.</p></div>
+        {/* 결과 표 카드(엔진이 결과 글에서 만든 표) — 화면 규칙 scripts/ui-rules.d/card-readable.mjs */}
+        {RESULT_TABLE ? <div className={styles.turn} data-table-fixture="result"><div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={RESULT_TABLE.compare} /></div></div> : null}
         {/* 대화 카드 나머지 — 금고 로그인(대기 · 대체됨 · 답함) · 인증 코드 · 결제 카드 · 연결 · 제안(고르기 전 · 고른 뒤) · 중단됨 · 사진 없는 비교 줄 · 잠긴 앱 화면. 화면 규칙 ㉒ 이 잰다 */}
         <div className={styles.turn} data-rest-fixture="login-superseded"><TalkRestCard card={{ ...LOGIN, id: "rl0" }} state={{ state: "superseded" }} onSay={none} /></div>
         <div className={styles.turn} data-rest-fixture="login-waiting"><TalkRestCard card={LOGIN} state={WAIT} onSay={(text) => setRestSaid((list) => [...list, text])} /></div>
@@ -127,5 +146,6 @@ export default function TalkCardsFixture() {
       </div>
     </div></div></div>
     {lock && <div data-rest-fixture="app-lock"><AppLockScreen why="" onUnlock={none} /></div>}
+    {handover && <AgentHandoverScreen {...HANDOVER} />}
   </TalkFrame></div>;
 }

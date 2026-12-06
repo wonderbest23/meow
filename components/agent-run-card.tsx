@@ -637,7 +637,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   }
   /* 서버 브라우저 카드 — [열기]를 누르기 전 · 전체 화면에서 [← 대화로]로 돌아온 뒤(누르면 넘겨받기 전체 화면이 body 위로 뜬다) */
   if (browser && !opened) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-browser="">
-    <AgentBrowserCard title={title} {...(emoji ? { emoji } : {})} line={browser.retry && !isFailLine(browser.message) ? `아직 끝나지 않은 것 같아요. ${browser.message}` : browser.message} {...(thumb ? { thumb } : {})} since={browser.since}
+    <AgentBrowserCard title={title} {...(emoji ? { emoji } : {})} line={browser.retry && !isFailLine(browser.message) ? `아직 끝나지 않은 것 같아요. ${browser.message}` : browser.message} {...(thumb ? { thumb } : {})} since={browser.since} questionClassName={questionClassName}
       onOpen={() => { setOpened(true); setBig(true); }} />
   </section>;
   /* 끝난 일은 대화 안에 그리지 않는다(명세 10 §4-4) — 결과는 AI 가 말로 전한다 */

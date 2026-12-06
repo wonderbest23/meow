@@ -51,7 +51,7 @@ await check("1) 카드 모양 — 참고 앱 실측 값(캡처 16-3)", () => {
   const head = rule(css, ".head");
   has(head, "font-size", /^15px$/, "표 머리 15"); has(head, "color", /^#aaaaaa$/i, "표 머리 #AAAAAA"); has(head, "border-bottom", /^1px solid #dbdbdb$/i, "머리 아래 1 #DBDBDB");
   const row = rule(css, ".row");
-  has(row, "height", /^22px$/, "표 줄 22(줄 간격 22.1)"); has(row, "font-size", /^15px$/, "표 줄 15");
+  has(row, "min-height", /^22px$/, "표 줄 22(줄 간격 22.1) — 한 줄일 때. 값이 두 줄이면 커진다(scripts/talk-card-readable.test.ts G2)"); has(row, "font-size", /^15px$/, "표 줄 15");
   has(rule(css, ".row .key"), "color", /^#707070$/i, "1등이 아닌 줄의 이름 #707070");
   has(rule(css, ".row .value"), "color", /^#000000$/i, "값(가격) #000");
   has(rule(css, ".row .value"), "text-align", /^right$/, "값은 오른쪽 정렬");
