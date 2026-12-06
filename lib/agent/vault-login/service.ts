@@ -1,4 +1,5 @@
 import { agentBlocked, agentCallRunner, agentFail, agentGate, type AgentDeps, type AgentIdentity, type AgentResult } from "../remote/service";
+import { wipeSiteLogins } from "../site-login-wipe";
 import { liveVaultRows } from "../vault-api";
 import type { SealedKind } from "../vault-sealed/store";
 import { cleanVaultItem, VAULT_ITEM_KINDS, vaultLoginEnabled } from "./items";
@@ -74,11 +75,9 @@ export async function removeVaultLogin(identity: AgentIdentity | null, body: unk
   const site = typeof input.site === "string" ? scopeHost(input.site) : "", id = typeof input.id === "string" && UUID.test(input.id) ? input.id : "";
   if (!site && !id) return fieldFail("site");
   try {
+    if (site) return { status: 200, body: { removed: await wipeSiteLogins(store, pass.owner, { site }) } };
     let removed = 0;
-    for (const row of await store.list(pass.owner)) {
-      const hit = id ? row.id === id && LOGIN_KINDS.has(row.kind) : row.site === site && (row.kind === "login" || row.kind === "totp" || row.kind === "session");
-      if (hit) removed += await store.remove(pass.owner, row.id);
-    }
+    for (const row of await store.list(pass.owner)) if (row.id === id && LOGIN_KINDS.has(row.kind)) removed += await store.remove(pass.owner, row.id);
     return { status: 200, body: { removed } };
   } catch { return agentFail(502, "AGENT_VAULT_UNAVAILABLE", "지금은 지우지 못했어요. 잠시 후 다시 해 주세요."); }
 }

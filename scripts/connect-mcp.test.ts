@@ -307,7 +307,7 @@ await rule("9) 끊기 · 탈퇴 — 기록 → 철회 → 줄 삭제(남의 것 
   assert.equal((await disconnectMcp({ ...operator, ownerHash: "hashZ" }, id, deps)).status, 404, "다른 계정의 연결");
   const revokes = () => server.seen.filter((call) => call.url.endsWith("/revoke")).map((call) => new URLSearchParams(call.body).get("token_type_hint"));
   const result = await disconnectMcp(operator, id, deps);
-  assert.equal(result.status, 200); assert.deepEqual(result.body, { ok: true, removed: 1 });
+  assert.equal(result.status, 200); assert.deepEqual(result.body, { ok: true, removed: 1, logins: 0 }, "노션은 서버 브라우저 연결 목록에 없어 지울 로그인이 없다");
   assert.deepEqual(revokes(), ["refresh_token", "access_token"], "갱신 · 접근 열쇠 철회");
   assert.equal(store.connections.size + store.secrets.size, 0);
   assert.equal(store.events.at(-1)?.action, "disconnect");

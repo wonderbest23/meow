@@ -6,12 +6,13 @@ import { ownerAlias } from "./remote/token";
 import { liveVaultRows } from "./vault-api";
 import { noteDisconnect } from "./vault-log-api";
 import type { SealedStore } from "./vault-sealed/store";
+import { wipeSiteLogins } from "./site-login-wipe";
 
 /*
  * 손님 화면용 '앱 · 서비스 연결' — /api/agent/connections 가 부르는 한 곳(규칙 시험 scripts/agent-vault-api.test.ts).
  *   목록     서비스 목록은 누구에게나 보인다. canConnect 는 기능이 켜져 있고(작업 서버 주소 · 열쇠 · 금고 저장소) 운영자 계정일 때만 true —
  *            아니면 화면이 [연결] 대신 '준비 중'을 보인다. 내 연결 상태는 로그인한 본인 것만(가명으로 좁힌다)
- *   끊기     로그인한 본인의 그 서비스 줄을 실제로 지운다 — 내 것을 지우는 일이라 운영자 문은 걸지 않는다
+ *   끊기     로그인한 본인의 그 서비스 줄(맡긴 로그인 · 2단계 키 · 로그인 상태)을 실제로 지운다 — 내 것을 지우는 일이라 운영자 문은 걸지 않는다
  * 손님에게 가는 것은 서비스 이름 · 설명 · 상태와 연결한 때 · 마지막으로 쓴 때뿐이다. 암호문 · 가명 · 줄 번호 · 로그인 주소는 가지 않는다.
  */
 /** vaultLog: 금고 사용 기록 — 끊으면 '끊음' 한 줄(없으면 적지 않는다) */
@@ -47,15 +48,18 @@ export async function disconnectConnection(identity: AgentIdentity | null, conne
   const connection = findConnection(connectionId);
   if (!connection) return fail(404, "AGENT_CONNECTION_NOT_FOUND", "서비스를 찾지 못했어요.");
   try {
-    const own = await ownRows(identity, deps);
-    let removed = 0;
-    for (const row of own?.rows ?? []) {
-      if (connectionForSite(row.site)?.id !== connection.id) continue;
-      const gone = await deps.vault.remove(own!.owner, row.id);
-      removed += gone;
-      // 끊음 한 줄 — 지운 뒤에 적는다(기록 실패로 끊기를 막지 않는다)
-      if (gone > 0) await noteDisconnect(deps.vaultLog?.(), deps.env, own!.owner, row.site, deps.now?.() ?? new Date());
-    }
-    return { status: 200, body: { ok: true, removed } };
+    return { status: 200, body: { ok: true, removed: await wipeConnectionLogins(identity, connection.id, deps) } };
   } catch { return fail(502, "AGENT_VAULT_UNAVAILABLE", "지금은 끊지 못했어요. 잠시 후 다시 눌러 주세요."); }
+}
+
+/**
+ * 한 연결의 로그인을 모두 지운다 — 맡긴 로그인 · 2단계 키 · 서버 브라우저 로그인 상태(한 문 lib/agent/site-login-wipe.ts). 그 손님(가명) 것 · 그 연결의 줄만.
+ * 서버 브라우저 연결 끊기(위) · MCP 연결 끊기(lib/connect/service.ts — 그 서비스 주소가 이 목록의 연결이면)가 같이 부른다. 지운 줄마다 '끊음' 한 줄(기록 실패로 끊기를 막지 않는다)
+ */
+export async function wipeConnectionLogins(identity: AgentIdentity, connectionId: string, deps: ConnectionDeps): Promise<number> {
+  const config = runnerConfig(deps.env);
+  if (!config || !deps.vault) return 0;
+  const owner = await ownerAlias(config.key, identity.userId), now = deps.now?.() ?? new Date();
+  const rows = await liveVaultRows(deps.vault, owner, now);
+  return wipeSiteLogins(deps.vault, owner, { connectionId }, rows, (row) => noteDisconnect(deps.vaultLog?.(), deps.env, owner, row.site, now));
 }

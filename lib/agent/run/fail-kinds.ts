@@ -8,7 +8,7 @@
  * 내부 주소 차단은 그대로다: 이름을 풀지 못한 주소도(없는 이름 · 잠깐 못 풂) 열지 않는다 — 까닭만 따로 말한다(규칙 시험: scripts/agent-fail-kinds.test.ts).
  * 이 파일은 아무것도 가져오지 않는다(작업 서버 · 웹 어디서 불러도 같다).
  */
-export type FailKind = "no_such_host" | "host_lookup" | "internal_address" | "page_blocked" | "login_wrong" | "login_wrong_screen" | "login_wrong_thrice" | "login_lost" | "login_not_yet" | "login_wrong_ways" | "login_blocked" | "code_wrong" | "code_not_yet" | "code_expired" | "approval_wait" | "approval_not_yet" | "approval_expired" | "human_declined" | "handoff_timeout" | "browser_gone" | "site_blocked" | "site_install" | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network";
+export type FailKind = "no_such_host" | "host_lookup" | "internal_address" | "page_blocked" | "login_wrong" | "login_wrong_screen" | "login_wrong_thrice" | "login_lost" | "login_not_yet" | "login_wrong_ways" | "login_blocked" | "code_wrong" | "code_not_yet" | "code_expired" | "approval_wait" | "approval_not_yet" | "approval_expired" | "human_declined" | "handoff_timeout" | "browser_gone" | "site_blocked" | "site_install" | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network" | "identity_not_sent";
 
 export type FailEntry = { why: string; brain: string; customer: string; ask: boolean; safety: boolean };
 
@@ -119,6 +119,12 @@ export const FAIL_KINDS: Readonly<Record<FailKind, FailEntry>> = {
     brain: "The phone app approval request expired. The customer is asked whether to send it again; if they agree the service presses the site's resend button once.",
     customer: "승인 시간이 지났어요. 알림을 다시 보낼까요?",
     ask: true, safety: false,
+  },
+  identity_not_sent: {
+    why: "손님이 인증 요청을 보내지 말라고 했어요(본인확인 앞에서 멈춤)",
+    brain: "The customer told the service not to send the identity verification request, so the task stopped right before it. Nothing was sent to the verification app.",
+    customer: "인증 요청을 보내기 전에 멈췄어요. 다시 하려면 말씀해 주세요.",
+    ask: false, safety: false,
   },
   human_declined: {
     why: "손님이 하지 않기로 했어요(카드를 닫음)",

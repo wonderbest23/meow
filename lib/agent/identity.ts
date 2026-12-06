@@ -1,3 +1,4 @@
+import table from "../rules/identity-methods.json";
 import type { ScreenElement } from "./run/types";
 
 /*
@@ -23,9 +24,18 @@ export const IDENTITY_SITE = "identity.self";
 export const IDENTITY_APPROVED_LABEL = "인증했어요";
 export const IDENTITY_LABEL = "본인확인 정보";
 
-/** 인증 수단 — 지금은 카카오톡 하나(기본). 더할 때는 여기에 한 줄 */
-export const IDENTITY_METHODS = { kakao: { app: "카카오톡", approve: "카카오톡에서 [인증하기]를 눌러 주세요" } } as const;
-export type IdentityMethodId = keyof typeof IDENTITY_METHODS;
+/**
+ * 인증 수단 — 정본은 표 한 곳(lib/rules/identity-methods.json). 수단을 더할 때는 표에 줄 하나(코드 · 사이트별 규칙을 덧붙이지 않는다).
+ * 엔진은 본인확인 화면에서 표의 낱말에 맞는 단추 · 링크를 모아(identityMethodsOn) 둘 이상이면 손님에게 고르기 카드로 묻는다.
+ */
+export type IdentityMethodId = string;
+export type IdentityMethod = { id: IdentityMethodId; app: string; words: string; approve: string };
+export const IDENTITY_METHOD_TABLE = table as { card: { message: string; pickedLine: string }; methods: IdentityMethod[] };
+export const IDENTITY_METHOD_LIST: readonly IdentityMethod[] = IDENTITY_METHOD_TABLE.methods;
+export const IDENTITY_METHODS: Readonly<Record<IdentityMethodId, Pick<IdentityMethod, "app" | "approve">>> = Object.fromEntries(IDENTITY_METHOD_LIST.map((method) => [method.id, { app: method.app, approve: method.approve }]));
+/** 고르기 카드의 한 줄 · 고른 뒤 기록 한 줄 */
+export const IDENTITY_PICK_MESSAGE = IDENTITY_METHOD_TABLE.card.message;
+export const identityPickedLine = (app: string) => IDENTITY_METHOD_TABLE.card.pickedLine.replace("{app}", app);
 
 /**
  * 값을 칸에 넣는 모양.
@@ -93,6 +103,28 @@ export function findIdentityElement(elements: readonly ScreenElement[], source: 
     if (what === "field" ? !(INPUT.has(el.kind) && !TOGGLE.has(el.inputType ?? "") && !el.submit) : what === "select" ? el.kind !== "select" : what === "check" ? !(el.kind === "input" && TOGGLE.has(el.inputType ?? "")) : !(PRESS.has(el.kind) || (el.kind === "input" && el.submit))) return false;
     return words(el).some((text) => pattern.test(text));
   }) ?? null;
+}
+
+/** 이 화면 글(단추 · 링크 이름)이 어느 수단인가 — 맞는 줄이 여럿이면 가장 길게 맞는 줄(예: '삼성 PASS' 는 삼성패스). 없으면 null */
+export function identityMethodOf(label: string): IdentityMethod | null {
+  const text = label.replace(/\s+/g, " ").trim();
+  if (!text || text.length > 30) return null;
+  let best: IdentityMethod | null = null, length = 0;
+  for (const method of IDENTITY_METHOD_LIST) {
+    const hit = text.match(matcher(method.words));
+    if (hit && hit[0].length > length) { best = method; length = hit[0].length; }
+  }
+  return best;
+}
+/** 본인확인 화면에 보이는 수단들 — 누르는 것(단추 · 링크)만, 수단마다 하나, 표 순서. 손님에게 보일 이름은 표의 앱 이름 */
+export function identityMethodsOn(elements: readonly ScreenElement[]): Array<{ method: IdentityMethod; element: ScreenElement }> {
+  const found = new Map<IdentityMethodId, ScreenElement>();
+  for (const el of elements) {
+    if (!(PRESS.has(el.kind) || (el.kind === "input" && TOGGLE.has(el.inputType ?? ""))) || el.submit) continue;
+    const method = identityMethodOf(el.label);
+    if (method && !found.has(method.id)) found.set(method.id, el);
+  }
+  return IDENTITY_METHOD_LIST.filter((method) => found.has(method.id)).map((method) => ({ method, element: found.get(method.id)! }));
 }
 
 /** 본인확인 화면인가 — 칸이 모두 있고 인증 요청 버튼이 있다(화면 밖으로 넘친 것까지 본 목록으로 판단한다) */

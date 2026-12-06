@@ -1,0 +1,18 @@
+{
+  "about": "간편인증 수단 표 — 엔진(lib/agent/identity.ts · run/runner.ts identityStep)과 시험(scripts/identity-methods.test.ts)이 같이 읽는 정본. 본인확인 화면에서 이 표의 낱말에 맞는 단추 · 링크를 화면 순서와 상관없이 표 순서로 모아, 둘 이상 보이면 손님에게 고르기 카드로 묻는다. 하나면 그것, 없으면 작업 설명서의 기본 수단. 사이트 이름이 든 규칙은 두지 않는다 — 수단을 더할 때는 줄 하나만 더한다.",
+  "card": {
+    "message": "어떤 앱으로 인증할까요? 고른 앱으로 인증 요청을 보내요.",
+    "pickedLine": "{app}(으)로 인증할게요"
+  },
+  "methods": [
+    { "id": "kakao", "app": "카카오톡", "words": "카카오|KAKAO|Kakao|kakao", "approve": "카카오톡에서 [인증하기]를 눌러 주세요" },
+    { "id": "naver", "app": "네이버", "words": "네이버|NAVER|Naver|naver", "approve": "네이버 앱에서 인증 요청을 승인해 주세요" },
+    { "id": "toss", "app": "토스", "words": "토스|TOSS|Toss|toss", "approve": "토스 앱에서 인증 요청을 승인해 주세요" },
+    { "id": "pass", "app": "PASS", "words": "통신사|PASS", "approve": "PASS 앱에서 인증 요청을 승인해 주세요" },
+    { "id": "payco", "app": "페이코", "words": "페이코|PAYCO|payco", "approve": "페이코 앱에서 인증 요청을 승인해 주세요" },
+    { "id": "samsung", "app": "삼성패스", "words": "삼성\\s*(패스|PASS|Pass)|Samsung\\s*Pass|SAMSUNG\\s*PASS", "approve": "삼성패스에서 인증 요청을 승인해 주세요" },
+    { "id": "kb", "app": "KB국민인증서", "words": "KB\\s*(국민|모바일)|국민\\s*인증서", "approve": "KB스타뱅킹 앱에서 인증 요청을 승인해 주세요" },
+    { "id": "shinhan", "app": "신한인증서", "words": "신한", "approve": "신한 SOL 앱에서 인증 요청을 승인해 주세요" },
+    { "id": "bank", "app": "금융인증서", "words": "금융\\s*인증서", "approve": "금융인증서 앱에서 인증 요청을 승인해 주세요" }
+  ]
+}
