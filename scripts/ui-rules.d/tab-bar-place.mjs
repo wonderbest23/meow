@@ -33,7 +33,14 @@ export default async function tabBarPlace({ page, BASE, width, violations, sleep
   };
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk")}`, { waitUntil: "domcontentloaded", timeout: 120000 });
   // 동의 기록이 없는 계정은 서버 문이 AI 동의 단계(/account/ai-consent)로 먼저 보낸다(앞선 규칙이 동의를 거둔 뒤일 수 있다) — 동의하고 대화 화면으로
-  await page.waitForSelector("[data-talk-tabs], [data-ai-consent-step=ask]", { timeout: 60000 });
+  // 둘 다 안 뜨면 '어디에 무엇이 떠 있었는지'를 위반 글에 남긴다(까닭 없이 '못 찾음'으로 끝나지 않게)
+  const entered = await page.waitForSelector("[data-talk-tabs], [data-ai-consent-step=ask]", { timeout: 60000 }).then(() => true).catch(() => false);
+  if (!entered) {
+    const seen = await page.evaluate(() => ({ at: location.pathname + location.search, step: document.querySelector("[data-ai-consent-step]")?.getAttribute("data-ai-consent-step") ?? null, alert: (document.querySelector("[role=alert]")?.textContent || "").trim().slice(0, 80), title: document.title.slice(0, 40), text: (document.body?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 160) })).catch((error) => ({ error: String(error).slice(0, 120) }));
+    const consent = await page.evaluate(`fetch("/api/consent/ai", { cache: "no-store" }).then(async r => ({ status: r.status, agreed: (await r.json().catch(() => null))?.agreed ?? null }))`).catch(() => null);
+    fail(`검사 못 함: 로그인 뒤 대화 화면도 AI 동의 단계도 뜨지 않았어요(${JSON.stringify({ ...seen, consent })})`);
+    return;
+  }
   if (await page.evaluate("location.pathname") === "/account/ai-consent") {
     await page.evaluate(() => { document.querySelector("[data-ai-consent-step] input[type=checkbox]")?.click(); document.querySelector("[data-ai-consent-step-agree]")?.click(); });
   }
