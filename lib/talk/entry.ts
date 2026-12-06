@@ -48,6 +48,20 @@ export function appSignedOutHome(input: { inApp: boolean; signedIn: boolean; tal
   return paths.includes(path) ? TALK_HOME : null;
 }
 
+/**
+ * 로그인 쿠키가 있는 사람의 첫 화면 — 대화가 로그인한 누구에게나 열려 있으면(gate.ts talkOpenToEveryone) 미들웨어가 그리기 전에 한 번에 /plan/talk 로.
+ * 예전에는 / → 307 /plan → 빈 /plan 화면(PlanHome) → 화면이 로그인 확인 · /api/talk/status 를 차례로 묻고 → /plan/talk 로 다시 옮겼다.
+ * 배포 직후처럼 서버가 식어 있으면 걸음마다 몇 초씩 들어, 앱이 로고 뒤 약 20초 동안 빈 회색 화면을 보였다(2026-12-06 22:44 운영).
+ * 쿠키가 낡았으면 /plan/talk 가 로그인 안내를 그린다(고리 없음). 주소 뒤 ?… 가 있으면(?view=all · ?copyEdit=1) 그대로 둔다 — talkHomeRedirect 와 같다.
+ * 웹 브라우저의 / 는 부르는 쪽(미들웨어)이 로그인한 사람을 원래 /plan 으로 보내던 때만 부른다.
+ */
+export function signedInFirstScreen(input: { signedIn: boolean; openToEveryone: boolean; pathname: string; search: string }): string | null {
+  if (!input.signedIn || !input.openToEveryone) return null;
+  if (input.search.replace(/^\?/, "") !== "") return null;
+  const path = input.pathname.length > 1 ? input.pathname.replace(/\/+$/, "") || "/" : input.pathname;
+  return (APP_FIRST_PATHS as readonly string[]).includes(path) ? TALK_HOME : null;
+}
+
 /** 상태 길의 답을 읽는다 — 정확히 true 인 값만 true, 그 밖의 칸은 버린다. home 은 open 일 때만 */
 export function readTalkEntry(raw: unknown): TalkEntry {
   const input = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};

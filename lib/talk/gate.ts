@@ -18,6 +18,15 @@ export type TalkIdentity = { userId: string; email: string | null; ownerHash: st
 export type TalkGateWhy = "ok" | "off" | "login" | "not_operator";
 export type TalkGate = { ok: true; identity: TalkIdentity; operator: boolean; sees: boolean } | { ok: false; why: Exclude<TalkGateWhy, "ok">; status: 404 | 401 | 403; code: string; message: string };
 
+/**
+ * 로그인한 계정이면 누구나 대화 문을 지나는가 — 계정을 묻지 않고 스위치만으로 아는 경우(손님에게 열기 · 모두에게 열기).
+ * 미들웨어가 로그인 쿠키만 보고 첫 화면(/ · /plan)을 그리기 전에 대화로 바로 보낼 때 쓴다(lib/talk/entry.ts signedInFirstScreen).
+ * talkGate 와 같은 판단이어야 한다 — 시험 scripts/first-screen-one-hop.test.ts 가 모든 스위치 조합으로 맞춰 본다.
+ */
+export function talkOpenToEveryone(env: Record<string, string | undefined> = process.env): boolean {
+  return talkEnabled(env) && (openAllToSignedIn(env) || talkOpenToAll(env));
+}
+
 export function talkGate(identity: TalkIdentity | null, deps: { env?: Record<string, string | undefined>; isOperator(email: string | null): boolean }): TalkGate {
   if (!talkEnabled(deps.env)) return { ok: false, why: "off", status: 404, code: "TALK_CLOSED", message: TALK_MESSAGES.closed };
   if (!identity) return { ok: false, why: "login", status: 401, code: "ACCOUNT_LOGIN_REQUIRED", message: TALK_MESSAGES.login };

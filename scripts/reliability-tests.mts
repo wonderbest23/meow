@@ -228,6 +228,7 @@ suites.push("hidden-before"); // 기준 시각 이전 것 숨기기 — 목록�
 suites.push("talk-connect-card"); // 연결이 필요한 일 → 사이트를 열지 않고 연결 카드(하나 = 한 장 · 여럿 = 목록) → 카드 바로 뒤 되말하기(날짜 풀기) → '나중에'는 AI 없이 한 줄 · 카드 살아 있음 · 과장 안심 문구 없음(2026-12-06 행동 실측 3 · 6)
 suites.push("talk-profile-tabs"); // 대화 상대 프로필 3칸(한 일 · 예약한 작업 · 기억) — 삭제 확인 창 · 멈춤 ↔ 다시 켜기 · 고치기는 대화로(AI 먼저) · 달력 날짜 거르기 · 로그인한 모든 계정
 suites.push("app-first-screen"); // 앱 로그인 전 첫 화면 = 새 대화의 로그인 안내(옛 사업 첫 화면 없음) · 로그인 뒤 대화를 쓸 수 있는 계정은 누구나 대화 · 고리 없음(2026-12-06 사장님: 시뮬레이터 앱이 웹과 다른 옛 화면)
+suites.push("first-screen-one-hop"); // 첫 화면은 서버가 한 걸음에 대화로 · 정하는 동안 빈 화면 없음 · 대화 서버 길은 문 하나만 기다린다(2026-12-06 배포 직후 앱 회색 빈 화면 약 20초)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 // 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
