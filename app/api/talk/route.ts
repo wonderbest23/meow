@@ -28,7 +28,7 @@ import { attachmentBlocks, attachmentUploads, fileMetaOf, filesLine, TALK_BODY_B
 import { runningWorkState } from "../../../lib/talk/stop";
 import { CHANGE_WORK_STATE, supersededReport } from "../../../lib/talk/change-work";
 import { TALK_REPORT_SAID, workReport } from "../../../lib/talk/report";
-import { RESULT_CARD_TOOLS, resultSaid } from "../../../lib/talk/result-cards";
+import { groundedSaid, RESULT_CARD_TOOLS, resultSaid } from "../../../lib/talk/result-cards";
 import { reportFollowUp, talkDeviceBrowser } from "../../../lib/talk/continue";
 import { talkTurnRecorder } from "../../../lib/talk/history";
 import { talkHistoryServer } from "../../../lib/talk/history-server";
@@ -141,6 +141,10 @@ export async function POST(request: Request) {
    * 연결 카드를 낸 바로 다음 말이 '나중에 할게'류 — AI 를 부르지 않고 한 줄로 받는다(다시 권하지 않는다 · 카드는 그대로 살아 있다). 대화 카드 스위치(운영자 + TALK_CARDS_REST_ENABLED)일 때만(lib/talk/connect-need.ts)
    */
   const later = !report && restCardsOn(sees) ? connectDeferReply(turn) : null;
+  /*
+   * 끝내지 못한 일의 끝 한 줄이 이미 실패 답 꼴이면(엔진 표의 말 · [취소] 뒤 '…않고 …닫았어요' — lib/talk/report.ts fixed) AI 를 부르지 않고 그 한 줄을 그대로 전한다
+   */
+  const fixed = report?.fixed && !otherWay ? report.say : null;
   const quiet = superseded || (!report && await quietRepeat(turn, { status: async (runId) => (talkRemoteAvailable(identity) ? (await pendingAgentRequest(identity, runId, agentDeps))?.status ?? null : null) }));
 
   const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message || filesLine(fileMetaOf(turn.attachments ?? [])));
@@ -159,6 +163,7 @@ export async function POST(request: Request) {
       else void recorder?.begin();
       if (quiet) { emit({ type: "done", reason: "end", steps: 0 }); await recorder?.finish(false).catch(() => undefined); closed = true; try { controller.close(); } catch { /* 이미 닫힘 */ } return; }
       if (later) { emit({ type: "text", text: later, seg: 1 }); emit({ type: "assistant", text: later, parts: bubbleParts(later) }); emit({ type: "done", reason: "end", steps: 0 }); await recorder?.finish(false).catch(() => undefined); closed = true; try { controller.close(); } catch { /* 이미 닫힘 */ } return; }
+      if (fixed) { emit({ type: "text", text: fixed, seg: 1 }); emit({ type: "assistant", text: fixed, parts: bubbleParts(fixed) }); emit({ type: "done", reason: "end", steps: 0 }); await recorder?.finish(false).catch(() => undefined); closed = true; try { controller.close(); } catch { /* 이미 닫힘 */ } return; }
       try {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
@@ -176,6 +181,8 @@ export async function POST(request: Request) {
           ownerHash: identity.ownerHash, planId: current?.business.planId ?? null,
           said: [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message],
           adopted: adoptedWords(turn.history, turn.message),
+          // 도는 일을 시작시킨 말과 이번 말이 같은지(같으면 답 없이 · 다르면 줄 세움 — lib/talk/work-active.ts sameAsk) · 화면이 지켜보는 일
+          history: turn.history, ...(turn.runId ? { watching: turn.runId } : {}),
           store: talkStore, remoteAvailable: remote, now: () => new Date(), emit,
           identitySaved: () => agentIdentitySaved(identity, agentDeps),
           identityAvailable: async () => { const result = await readAgentIdentity(identity, agentDeps); return "available" in result.body && result.body.available === true; },
@@ -246,7 +253,7 @@ export async function POST(request: Request) {
         // 사실 질문은 웹 검색 먼저(웹 검색이 붙은 차례에만 — lib/talk/web-sources.ts): AI 에게 가는 start_work 설명에 한 문장 + 인용 출처를 답 끝 '출처' 줄로(깨끗한 주소만). 검색이 없으면 모델 · 답 그대로
         const search = webSearchTurn({ serverTools: webSearch, voice: turn.channel === "voice" });
         const turnModel = search.wrap(talkModelCall(config, context, abort.signal));
-        const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(search.ensure ? { ensure: search.ensure } : {}), ...(report?.work && !otherWay ? { ensure: resultSaid(report.work) } : {}), ...(attachments ? { attachments } : {}) },
+        const result = await runTalkTurn({ message: report ? TALK_REPORT_SAID : said, history: turn.history, state: report ? `${state}\n${report.state}` : state, ...(report ? { fallback: report.say } : {}), ...(search.ensure ? { ensure: search.ensure } : {}), ...(report?.work && !otherWay ? { ensure: resultSaid(report.work) } : {}), ...(report?.work && !otherWay ? { guard: groundedSaid(report.work) } : {}), ...(attachments ? { attachments } : {}) },
           { model: searchMeter && webSearch.length ? meteredWebSearchModel(turnModel, searchMeter) : turnModel, system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }) + talkWebSearchRuleFor(webSearch), tools: report && !otherWay ? RESULT_CARD_TOOLS : turnTools, context, maxSteps: report && !otherWay ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";

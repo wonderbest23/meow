@@ -51,6 +51,10 @@
 .lines > .mine + .mine > .me { border-top-right-radius: 6px; }
 .lines > .mine:has(+ .mine) > .me { border-bottom-right-radius: 6px; }
 .mine { display: grid; justify-items: end; min-width: 0; }
+/* 내 말풍선 위 작은 두 줄 — 출처(둘러보기 [시작] · lib/talk/from.ts): 첫 줄 어디서 고른 일 · 둘째 줄 일의 이름. 말풍선과 같은 오른쪽 끝, 글이 길면 한 줄로 줄인다 */
+.from { display: grid; justify-items: end; max-width: calc(100% - 30px); min-width: 0; margin: 0 4px 4px 0; color: var(--app-muted); font-size: 12px; line-height: 16px; text-align: right; }
+.from > span, .from > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.from > b { color: var(--app-text); font-size: 13px; font-weight: 600; }
 .me { box-sizing: border-box; max-width: calc(100% - 30px); margin: 0; padding: 10px 13px; border-radius: 20px; background: var(--talk-me); box-shadow: none; color: var(--talk-me-text); font-size: 16px; line-height: 19px; white-space: pre-wrap; }
 .quote { display: block; max-width: 100%; margin: 0 0 4px; padding: 0 0 0 8px; border-left: 2px solid rgb(255 255 255 / .6); color: rgb(255 255 255 / .86); font-size: 13px; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .receipt { margin-top: 8px; margin-bottom: 0; color: #b2b2b2; font-size: 12px; line-height: 14px; text-align: right; }
@@ -75,9 +79,15 @@
 .resume p span { display: block; color: var(--app-muted); font-size: .75rem; }
 .resume p b { color: var(--app-text); font-weight: 600; }
 
-/* 최신으로 — 위로 올려 읽는 동안만, 입력창 바로 위 오른쪽 */
-.latest { position: absolute; right: 16px; bottom: 12px; z-index: 3; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #4c4c4c; cursor: pointer; }
-.latest svg { width: 22px; height: 22px; }
+/*
+ * 최신으로 — 위로 올려 읽는 동안만(대화 찾기로 옛 말에 내려왔을 때도), 입력창 바로 위 오른쪽.
+ *   누름 칸 48(talk/latest.size) · 오른끝 6 · 입력창 위끝에서 3, 안에 보이는 흰 원 36(테두리 1 #E1E1E1) · 아래 꺾쇠 20 #4C4C4C(실측 2026-12-06 038 — registry talk/latest.*). 그림자는 머리줄 원 그림자 대입
+ */
+.latest { position: absolute; right: 6px; bottom: 3px; z-index: 3; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #4c4c4c; cursor: pointer; }
+.latest::before { content: ""; position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: 36px; height: 36px; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); transform: translate(-50%, -50%); }
+.latest svg { position: relative; width: 20px; height: 20px; }
+/* 대화 찾기에서 누른 말 — 잠깐(TALK_SEARCH.highlightMs) 말풍선 둘레를 강조(use-talk-extras.ts useTalkJump). 색은 찾기 결과의 맞은 글자 색 대입(talk-search/jump.highlightColor) */
+.mine[data-talk-jumped] .me, .turn[data-talk-jumped] .ai { outline: 2px solid #4797ef; outline-offset: 2px; transition: outline-color .3s ease-out; }
 
 /* 보내기 실패 · 거절 띠 — 입력창 바로 위, 가로 꽉 */
 .band { box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 37px; margin: 0 0 10px; padding: 8px 16px; background: #f4f4f4; color: #7a7a7a; font-size: 14px; line-height: 18px; text-align: center; }
@@ -218,7 +228,9 @@
 /* 어두운 화면 테마 — 참고 앱 실측은 밝은 화면만이라, 어두운 테마에서는 같은 자리에 --app-* 토큰을 쓴다 */
 :global(html[data-app-theme="dark"]) .stage :is(.ai, .band, .composer) { background: var(--app-raised); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage :is(.composer textarea, .plus, .mic, .receipt, .when) { color: var(--app-text); }
-:global(html[data-app-theme="dark"]) .stage :is(.chip, .menu, .rewind, .attach, .latest) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage :is(.chip, .menu, .rewind, .attach) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage .latest { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .stage .latest::before { border-color: var(--app-line); background: var(--app-surface); }
 :global(html[data-app-theme="dark"]) .stage .rewindRow button { background: var(--app-raised); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .send { background: var(--app-inverse); color: var(--app-on-inverse); }
 :global(html[data-app-theme="dark"]) .stage :is(.sheet header strong, .close) { color: var(--app-text); }

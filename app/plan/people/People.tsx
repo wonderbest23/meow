@@ -9,10 +9,11 @@ import { PEOPLE_GROUPS, PERSON_NAME_MAX, addPerson, personHref, readPeople, sear
 import { talkAskHref } from "../../../lib/talk/asks";
 import { FriendsSlot } from "./FriendsSection";
 import { PeopleIdeasSlot } from "./PeopleIdeas";
+import { StaffLearnSlot } from "./LearnEntry";
 import { StaffMapSlot } from "./StaffMapEntry";
 import styles from "./people.module.css";
+import { PEOPLE_FRAME, PeopleHead } from "./PeopleHead";
 
-export const PEOPLE_TITLE = "사람";
 
 /*
  * 사람 탭 — 참고 앱 실측 2-5(값은 lib/talk/measured.json people · people.module.css):
@@ -23,9 +24,10 @@ export const PEOPLE_TITLE = "사람";
  *   친구(계정끼리 · 요청 · 수락 · 공개 범위 · 막기)는 FriendsSlot — 스위치가 꺼져 있으면 아무것도 그리지 않는다(FriendsSection.tsx).
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
  */
-export default function People({ ideas = false, staff = false, friends = false }: {
+export default function People({ ideas = false, staff = false, learn = false, friends = false }: {
   /** 직원 연결 아이디어 시안(스위치 PEOPLE_IDEAS_ENABLED · 기본 꺼짐 — lib/people/ideas.ts) */ ideas?: boolean;
   /** 일 지도 입구(직원 연결 1단계 · 스위치 STAFF_MAP_ENABLED · 기본 꺼짐 — lib/staff-map) */ staff?: boolean;
+  /** 업무 가르치기 입구(직원 연결 2단계 · 스위치 STAFF_LEARN_ENABLED · 기본 꺼짐 — lib/staff-learn) */ learn?: boolean;
   /** 친구(계정끼리) 칸(스위치 PEOPLE_FRIENDS_ENABLED · 기본 꺼짐 — lib/people/friends.ts) */ friends?: boolean;
 }) {
   const [people, setPeople] = useState<Person[]>([]);
@@ -45,11 +47,9 @@ export default function People({ ideas = false, staff = false, friends = false }
     setFolded((value) => ({ ...value, [group]: false }));
   };
 
-  return <TalkSideScreen title={PEOPLE_TITLE} current="people" tone="gray" side={16} action={{ label: "사람 추가", icon: <UserPlus aria-hidden="true" />, onClick: () => setAdding(true), data: "people-add" }}>
+  return <TalkSideScreen {...PEOPLE_FRAME} action={{ label: "사람 추가", icon: <UserPlus aria-hidden="true" />, onClick: () => setAdding(true), data: "people-add" }}>
     <div className={styles.screen} data-people="">
-      <div className={styles.top}>
-        <h1 className={styles.title} data-page-title="">{PEOPLE_TITLE}</h1>
-      </div>
+      <PeopleHead />
       <label className={styles.search} data-people-search="">
         <Search aria-hidden="true" />
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름, 묶음 검색" aria-label="사람 찾기" enterKeyHint="search" />
@@ -82,6 +82,7 @@ export default function People({ ideas = false, staff = false, friends = false }
           <Link href={talkAskHref("staff")} className={styles.emptyButton}>직원 연결</Link>
         </section>
         <StaffMapSlot on={staff} />
+        <StaffLearnSlot on={learn} />
         <PeopleIdeasSlot on={ideas} />
       </div>
     </div>

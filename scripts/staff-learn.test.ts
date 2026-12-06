@@ -229,8 +229,51 @@ async function main() {
     assert.deepEqual(Object.keys(sent[sent.length - 1]).sort(), ["allowSave", "kind", "owner", "startUrl", "viewport"]);
   });
 
+  await rule("마) 화면 · 길 — 꺼지면 입구 · 화면이 없다 · 길은 서비스 문만 지난다 · 확정은 초안 화면의 누름에서만 · AI 를 부르지 않는다 · 화면 글은 번역 표", async () => {
+    const { readFileSync, readdirSync, statSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const ROOT = new URL("..", import.meta.url).pathname;
+    const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+    const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    // 스위치가 꺼지면 화면 문도 닫힌다(넘겨받은 판정이 참이어도)
+    const { staffLearnOn } = await import("../lib/staff-learn/config");
+    assert.equal(staffLearnOn({ sees: true, env: {} }), false, "꺼짐");
+    assert.equal(staffLearnOn({ sees: false, env: { [STAFF_LEARN_ENV]: "1" } }), false, "판정이 거짓");
+    assert.equal(staffLearnOn({ sees: true, env: { [STAFF_LEARN_ENV]: "1" } }), true);
+    // 사람 탭 입구 — on 이 거짓이면 아무것도 그리지 않는다 · 사람 탭은 스위치 판정을 그대로 넘긴다
+    assert.match(code("app/plan/people/LearnEntry.tsx"), /on \? <StaffLearnEntry \/> : null/);
+    assert.match(code("app/plan/people/page.tsx"), /learn=\{staffLearnPageOn\(gate\.sees\)\}/);
+    assert.match(code("lib/staff-learn/server.ts"), /staffLearnPageOn = \(sees: boolean\) => staffLearnOn\(\{ sees \}\)/);
+    for (const page of ["app/plan/people/learn/page.tsx", "app/plan/people/learn/[id]/page.tsx"]) assert.match(code(page), /if \(!staffLearnPageOn\(gate\.sees\)[^\n]*\) notFound\(\);/, `${page}: 꺼지면 없는 화면`);
+    // 길 — /api/people/learn* 은 서비스 문(learnGate 를 지나는 함수)과 서버 연결(learnDeps)만 부른다 · 쓰는 길은 다른 사이트에서 막힌다
+    const routes: string[] = [];
+    const walk = (dir: string) => { for (const name of readdirSync(join(ROOT, dir))) { const path = `${dir}/${name}`; if (statSync(join(ROOT, path)).isDirectory()) walk(path); else if (name === "route.ts") routes.push(path); } };
+    walk("app/api/people/learn");
+    assert.deepEqual(routes.sort(), ["app/api/people/learn/[id]/confirm/route.ts", "app/api/people/learn/[id]/route.ts", "app/api/people/learn/route.ts"]);
+    for (const path of routes) {
+      const src = code(path);
+      assert.match(src, /learnDeps\)/, `${path}: 서버 연결로 서비스를 부른다`);
+      assert.ok(!/lib\/llm|anthropic|completeJson|talkModelCall/.test(src), `${path}: AI 를 부르지 않는다`);
+      for (const m of src.matchAll(/export async function (POST|DELETE)[\s\S]*?\n}/g)) assert.match(m[0], /crossSiteBlocked\(request\)/, `${path} ${m[1]}: 다른 사이트 막기`);
+    }
+    assert.ok(!/lib\/llm|anthropic|completeJson/.test(code("lib/staff-learn/server.ts")), "서버 연결도 AI 를 부르지 않는다");
+    // 확정 — 확정 길(POST …/confirm)을 부르는 화면은 초안 화면 하나(누름 처리기 안) · 대화 도구 · 대화 엔진은 이 기능을 모른다
+    const screens = ["app/plan/people/learn/Learn.tsx", "app/plan/people/learn/[id]/LearnItem.tsx", "app/plan/people/LearnEntry.tsx", "app/plan/people/learn/loading.tsx", "app/plan/people/learn/[id]/loading.tsx"];
+    for (const path of screens) assert.equal(/\/confirm`/.test(code(path)), path.endsWith("LearnItem.tsx"), `${path}: 확정 길`);
+    assert.match(code("app/plan/people/learn/[id]/LearnItem.tsx"), /onClick=\{\(\) => void confirm\(\)\} data-staff-learn-confirm/);
+    for (const path of ["lib/talk/tools.ts", "lib/schedule/tool.ts"]) assert.ok(!/staff-learn|confirmLearn|people\/learn/.test(read(path)), `${path}: 대화 도구에 가르치기 길이 없다`);
+    // 화면 글 — 한국어를 직접 적지 않고 번역 표에서(learn.* 열쇠는 다섯 언어 모두)
+    const HANGUL = /[가-힯]/;
+    for (const path of screens) assert.ok(!HANGUL.test(code(path)), `${path}: 한국어 직접 적기 없음`);
+    const { CATALOGS } = await import("../lib/i18n");
+    const keys = Object.keys(CATALOGS.ko).filter((key) => key.startsWith("learn."));
+    assert.ok(keys.length >= 30, "learn.* 열쇠");
+    const used = screens.map(code).join("\n") + code("app/plan/people/learn/page.tsx");
+    for (const key of keys) assert.ok(used.includes(`"${key}"`), `${key}: 쓰지 않는 열쇠`);
+  });
+
   if (failures.length) { console.log(`\nstaff-learn: ${failures.length}개 실패`); process.exit(1); }
-  console.log("staff-learn: 기록기(이름만 · 비밀 · 붙여넣기 표시) · 받는 쪽 다시 짓기 · 작업 서버 learn(AI 0 · 한 번만 · 멈추면 버림) · 초안 · 마지막 문 · 문 · 확정 · 시작 길 통과");
+  console.log("staff-learn: 기록기(이름만 · 비밀 · 붙여넣기 표시) · 받는 쪽 다시 짓기 · 작업 서버 learn(AI 0 · 한 번만 · 멈추면 버림) · 초안 · 마지막 문 · 문 · 확정 · 시작 길 · 화면 · 길 통과");
 }
 
 function harness() {

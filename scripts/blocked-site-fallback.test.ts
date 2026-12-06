@@ -255,8 +255,8 @@ async function main() {
       assert.match(line, /요\.$|요\.?["']?$/, `${item.id}/${kind}: 해요체로 끝난다 — ${line}`);
     }
     for (const item of SITE_ROUTES) for (const kind of ["blocked", "install"] as const) assert.ok(!INTERNAL.test(blockedLine(item.name, kind)));
-    assert.equal(blockedLine("홈택스", "blocked"), "홈택스가 서버 브라우저 접속을 막았어요");
-    assert.equal(blockedLine("온라인법인설립", "install"), "온라인법인설립이 보안 프로그램을 깔아야 해서 서버 브라우저로는 열 수 없어요");
+    assert.equal(blockedLine("홈택스", "blocked"), "홈택스가 서버 브라우저 접속을 막았어요.", "실패 답 꼴 — 까닭 한 문장(마침표), 다음 길은 결과 차례가 표로 싣는다");
+    assert.equal(blockedLine("온라인법인설립", "install"), "온라인법인설립이 보안 프로그램을 깔아야 해서 서버 브라우저로는 열 수 없어요.");
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙이 떨어졌어요`); process.exit(1); }

@@ -10,7 +10,10 @@ import { isEditorPreviewAccount, OPEN_ALL_ENV, openAllToSignedIn, seesOperatorFe
 import { sandboxPurchaseAllowed } from "../lib/payments/iap-orders";
 import { peopleIdeasFor } from "../lib/people/ideas";
 import { restCardsOn } from "../lib/talk/cards-rest";
-import { talkCustomerDailyTurnLimit, talkDailyTurnLimit, talkTurnLimitFor } from "../lib/talk/config";
+import { talkCustomerDailyTurnLimit, talkDailyTurnLimit } from "../lib/talk/config";
+import { accountLimit } from "../lib/account-limits";
+// 하루 말 수는 계정 한도 표 한 곳(lib/account-limits.ts, scripts/account-limits.test.ts) — 예전 talkTurnLimitFor 와 같은 값
+const talkTurnLimitFor = (operator: boolean, env?: Record<string, string | undefined>) => accountLimit("talk-turns", operator, env);
 import { talkDeviceBrowser } from "../lib/talk/continue";
 import { talkEntryOf } from "../lib/talk/entry";
 import { talkExtrasOn } from "../lib/talk/extras";
@@ -231,10 +234,10 @@ async function main() {
       assert.ok(row && row.open.length === 0 && row.keep.length > 0, `${file}: 표에 (나)로만 적혀야 한다`);
     }
     // 대화 · 놀이 · 사용량의 하루 한도는 진짜 운영자 값으로 — 판단 줄이 그대로 남아 있다
-    assert.match(codeOf(read("lib/talk/service.ts")), /talkTurnLimitFor\(gate\.operator, deps\.env\)/);
+    assert.match(codeOf(read("lib/talk/service.ts")), /accountLimit\("talk-turns", gate\.operator, deps\.env\)/);
     assert.match(codeOf(read("app/plan/my/page.tsx")), /readTalkUsage\(identity\.userId, \{ operator: gate\.operator \}\)/);
     assert.match(codeOf(read("app/plan/my/page.tsx")), /gate\.operator && accountProtectionEnabled\(\)/, "2단계 인증 줄은 운영자만");
-    assert.match(codeOf(read("lib/play/api.ts")), /talkTurnLimitFor\(agentDeps\.isOperator\(who\.email\)\)/);
+    assert.match(codeOf(read("lib/play/api.ts")), /accountLimit\("talk-turns", agentDeps\.isOperator\(who\.email\)\)/);
     const talk = codeOf(read("app/api/talk/route.ts"));
     assert.match(talk, /entryDecision\(\{ userId: who\.userId, operator: agentDeps\.isOperator\(who\.email\)/, "입장 제한은 운영자만 통과");
     assert.match(talk, /const operator = agentDeps\.isOperator\(identity\.email\);\s*const searchMeter = !operator && talkWebSearchOpen\(sees\)/, "웹 검색 상한은 손님에게 그대로");

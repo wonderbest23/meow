@@ -26,6 +26,8 @@ export default async function headButtonLook({ page, BASE, width, violations, sl
   // 로그인 전(폭마다 새 창이라 아직 로그인 안 함)
   await run("로그인 안내", "/plan/talk");
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/dev/talk-cards")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  // 대화 화면에 들어가기 전에 AI 동의(동의 기록이 없으면 대화 화면 대신 동의 단계로 간다 — scripts/ui-rules.d/ai-consent-step.mjs 가 본다)
+  await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => s.agreed ? 200 : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(r => r.status))`).catch(() => {});
   await run("기억 꺼짐", "/dev/talk-cards");
   await run("기억 꺼짐 · 일하는 중", "/dev/talk-cards?status=1", "[data-talk-head] [data-talk-work-pill]");
   const status = await page.evaluate(`({ pill: !!document.querySelector("[data-talk-head] [data-talk-work-pill]"), line: !!document.querySelector("[data-talk-head] [data-talk-activity]") })`).catch(() => ({ pill: false, line: false }));
@@ -49,7 +51,6 @@ export default async function headButtonLook({ page, BASE, width, violations, sl
   let href = null;
   for (let i = 0; i < 60 && !href; i++) {
     await sleep(500);
-    await page.evaluate(`document.querySelector("[data-ai-consent-agree]")?.click()`).catch(() => {});
     href = await page.evaluate(`[...document.querySelectorAll('[data-artifact-card="miniapp"]')].at(-1)?.getAttribute("href") ?? null`).catch(() => null);
   }
   if (!href) { violations.push(`${width}px · 머리줄 단추 모양(미니앱) · 검사 못 함: 미니앱 카드가 오지 않았어요`); return; }

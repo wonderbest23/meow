@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { TalkSideLogin } from "../../../components/talk-side-screen";
 import { talkPageGate } from "../../../lib/talk/server";
 import { artifactsOpen } from "../../../lib/artifacts/server";
-import Files, { FILES_TITLE } from "./Files";
+import Files from "./Files";
+import { FILES_TITLE } from "./FilesHead";
 
 export const metadata: Metadata = { title: "보관함 | 오늘창업" };
 export const dynamic = "force-dynamic";

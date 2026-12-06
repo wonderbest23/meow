@@ -121,7 +121,7 @@ assert.throws(() => new CostMeter({ store: memoryLedger(), model: "claude-unknow
   assert.equal(req.model, CLAUDE_BRAIN_MODEL); assert.equal(req.max_tokens, meter.maxOutputTokens);
   const tools = req.tools as unknown as Array<Record<string, unknown>>;
   assert.equal(tools[0].type, "computer_toolset_20260801"); assert.ok(!("name" in tools[0]) && !("display_width_px" in tools[0]), "도구 묶음에는 이름 · 화면 크기를 주지 않는다");
-  assert.deepEqual(tools.slice(1).map((tool) => tool.name), ["open_url", "select_option", "ask_human", "ask_choice", "use_saved_login", "finish", "give_up"]);
+  assert.deepEqual(tools.slice(1).map((tool) => tool.name), ["open_url", "select_option", "ask_human", "ask_choice", "stop_before", "use_saved_login", "finish", "give_up"]);
   assert.deepEqual(req.tool_choice, { type: "auto", disable_parallel_tool_use: true }, "도구를 강제하지 않고(400) 한 번에 한 걸음");
   assert.ok(!("thinking" in req), "생각 끄기 설정을 보내지 않는다(400)");
   const system = req.system as Array<{ text: string; cache_control?: unknown }>;

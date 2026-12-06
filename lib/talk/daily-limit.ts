@@ -1,4 +1,4 @@
-import { talkTurnLimitFor } from "./config";
+import { accountLimit } from "../account-limits";
 import type { TalkUsage } from "../prefs/usage";
 
 /*
@@ -39,7 +39,7 @@ const resetHourOf = (raw: string | undefined) => {
 /** 꺼져 있으면 null(지금 하루 말 수 그대로) */
 export function dailyLimitConfig(operator: boolean, env: Env = process.env): DailyLimitConfig | null {
   if (!dailyLimitEnabled(env)) return null;
-  return { allowance: talkTurnLimitFor(operator, env), resetHour: resetHourOf(env[TALK_DAILY_LIMIT_RESET_HOUR_ENV]) };
+  return { allowance: accountLimit("talk-turns", operator, env), resetHour: resetHourOf(env[TALK_DAILY_LIMIT_RESET_HOUR_ENV]) };
 }
 
 const KST_MS = 9 * 3_600_000;

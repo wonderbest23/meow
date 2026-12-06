@@ -2,11 +2,13 @@
 
 import { DrawerMiniapps } from "./DrawerMiniapps";
 import Link from "next/link";
-import { Brain, CreditCard, FileText, Globe, LayoutGrid } from "lucide-react";
+import { Brain, CreditCard, FileText, Globe, LayoutGrid, Search } from "lucide-react";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
 import { MY_LABEL, TALK_ENTRY_LABEL, TALK_HOME } from "../../../lib/talk/entry";
 import { TALK_PARTNER } from "./talk-partner";
 import { TALK_PROFILE_HREF, useTalkMemory } from "./talk-memory";
+import { useAwayState } from "./away-store";
+import { TALK_SEARCH, TALK_SEARCH_TEXT } from "../../../lib/talk/search";
 import styles from "./frame.module.css";
 
 /*
@@ -39,11 +41,20 @@ function TabIcon({ id, on }: { id: TalkTabId; on: boolean }) {
   return <svg {...common}><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.7-3.6 3.8-5.8 7.5-5.8s6.8 2.2 7.5 5.8z" /></svg>;
 }
 
-/** prefetch={false} — 소개 화면 휴대폰 속 그림 화면(components/intro-site/phone-screen.tsx)이 같은 탭 줄을 그릴 때 첫 화면이 대화 화면들을 미리 받지 않게 */
+/**
+ * 탭 줄 링크는 화면 전체를 미리 받는다(prefetch 기본 true) — 탭 화면은 요청마다 서버가 그리는 화면이라, 들어가는 동안 모양까지만 받으면 누를 때마다 서버에 다시 물어
+ * 본문이 1초쯤 하얗게 비었다(2026-12-06 운영). 미리 받은 화면은 최대 5분 묵을 수 있어, 서버 값을 그리는 탭(내 설정)은 보인 뒤 새로 받는다(components/fresh-after-show.tsx).
+ * prefetch={false} — 소개 화면 휴대폰 속 그림 화면(components/intro-site/phone-screen.tsx)이 같은 탭 줄을 그릴 때 첫 화면이 대화 화면들을 미리 받지 않게.
+ * 규칙 시험: scripts/tab-switch-skeleton.test.ts · scripts/ui-rules.d/tab-switch-skeleton.mjs
+ */
 export function TalkTabBar({ current, prefetch }: { current: TalkTabId | null; prefetch?: false }) {
+  // 대화 탭 숫자 — 다른 화면에 있을 때 온 결과 수(TalkAwayNotice · lib/talk/away-notice.ts). 대화 화면에 들어올 때까지 남는다
+  const { unseen } = useAwayState();
   return <nav className={styles.tabs} aria-label="아래 메뉴" data-talk-tabs="">
-    {TALK_TABS.map((tab) => { const on = tab.id === current; return <Link key={tab.id} href={tab.href} prefetch={prefetch} className={styles.tab} aria-label={tab.label} aria-current={on ? "page" : undefined}>
+    {TALK_TABS.map((tab) => { const on = tab.id === current, count = tab.id === "talk" && !on ? unseen : 0; return <Link key={tab.id} href={tab.href} prefetch={prefetch ?? true} className={styles.tab} aria-label={tab.label} {...(count ? { "aria-description": `새 결과 ${count}개` } : {})} aria-current={on ? "page" : undefined}>
       <TabIcon id={tab.id} on={on} />
+      {/* 숫자는 그림(CSS 가 data 값을 그린다) — 칸 이름은 그대로 아이콘 + aria-label, 숫자는 aria-description 으로 읽힌다 */}
+      {count > 0 && <span className={styles.badge} aria-hidden="true" data-talk-badge={count > 9 ? "9+" : String(count)} />}
     </Link>; })}
   </nav>;
 }
@@ -57,8 +68,8 @@ export function TalkDrawer({ open, current, planId, onClose }: { open: boolean; 
   return <>
     <button type="button" className={styles.drawerScrim} aria-label="메뉴 닫기" onClick={onClose} />
     <aside ref={ref} className={styles.drawer} role="dialog" aria-modal="true" aria-label="메뉴" data-talk-drawer="" onClickCapture={(event) => { if ((event.target as Element).closest("a[href]")) onClose(); }}>
-      {/* 이름 오른쪽(참고 앱의 검색 자리)은 비워 둔다 — 우리에 검색이 없다. 닫기는 막 누르기 · Esc */}
-      <div className={styles.drawerHead}><strong className={styles.drawerTitle}>{TALK_PARTNER}</strong></div>
+      {/* 이름 오른쪽 돋보기 = 대화 찾기(실측 2026-12-06 002 · lib/talk/search.ts). 닫기는 막 누르기 · Esc */}
+      <div className={styles.drawerHead}><strong className={styles.drawerTitle}>{TALK_PARTNER}</strong><Link href={TALK_SEARCH.path} className={styles.drawerSearch} aria-label={TALK_SEARCH_TEXT.open} data-talk-search-open=""><Search aria-hidden="true" /></Link></div>
       <nav className={styles.drawerList} aria-label="화면">
         {TALK_TABS.map((tab) => <Link key={tab.id} href={tab.href} className={styles.drawerRow} aria-current={tab.id === current ? "page" : undefined}><TabIcon id={tab.id} on={false} />{tab.label}</Link>)}
         {/* 기억이 켜진 계정만: 대화 상대 프로필(기억) — 머리줄 가운데 알약을 걷어 내고 들어가는 길을 여기로(실측 12-2 들어가는 길) */}

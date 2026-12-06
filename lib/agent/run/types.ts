@@ -18,8 +18,11 @@ export type HumanReason = HandoffReason;
 /** 두뇌가 고르는 한 걸음. note 는 손님에게 보일 쉬운 말(없으면 엔진이 만든다) */
 export type AgentAction =
   | { kind: "navigate"; url: string; note?: string }
-  /** irreversible: 두뇌가 스스로 '되돌릴 수 없는 버튼'이라고 표시 — 표시하면 반드시 손님에게 넘어간다(표시하지 않아도 guard 가 버튼 글자로 잡는다) */
-  | { kind: "click"; x: number; y: number; irreversible?: "submit" | "payment"; note?: string }
+  /**
+   * irreversible: 두뇌가 스스로 '되돌릴 수 없는 버튼'이라고 표시 — 표시하면 반드시 손님에게 넘어간다(표시하지 않아도 guard 가 버튼 글자로 잡는다)
+   * hold: 손님이 하지 말라고 한 단계의 단추 — 누르지 않고 그 바로 앞에서 승인 카드를 연다(단계 · 연결 '알아서'와 상관없이 늘 묻는다 · 참고 앱 실측 2026-12-06 상황 2-나)
+   */
+  | { kind: "click"; x: number; y: number; irreversible?: "submit" | "payment"; hold?: true; note?: string }
   | { kind: "type"; text: string; note?: string }
   | { kind: "key"; key: string; note?: string }
   /** 고르는 칸(드롭다운)에서 선택지 하나를 고른다 — 선택지 목록은 화면 그림에 나오지 않는 브라우저가 많아(맥 크롬) 누르기 · 키로는 못 고른다 */
@@ -194,7 +197,7 @@ export type RunState = {
   /** 사람이 필요한 순간 — needs_human 일 때만. request 에서 만들어진다(요청 장부를 모르는 예전 화면이 읽는다) */
   handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean; /** 손님이 방금 같은 까닭으로 마쳤다고 했는데 아직 끝나지 않아 다시 넘겼다 */ retry?: boolean; /** 화면에서 할 일이 없다 — 손님은 휴대폰의 이 앱에서 승인만 하고 [인증했어요]를 누른다(화면을 펼치지 않는다) */ approve?: { app: string } } | null;
   /** 끝났을 때 — 한 일 요약과 결과(접수 번호 등) */
-  result: { summary: string; label?: string; value?: string; compare?: unknown } | null;
+  result: { summary: string; label?: string; value?: string; compare?: unknown; /** 숫자 대조(number-guard.ts)로 뺀 줄 수 — 화면 글은 남기지 않고 이 수만(작업 서버 기록 · 로그) */ unchecked?: number } | null;
   /** 실패 · 중지 까닭(쉬운 말) */
   ended: string | null;
   /** 사이트가 서버 브라우저를 막아서 끝났을 때만 — 대화가 이것을 보고 다음 길(lib/agent/site-routes.ts)로 넘어간다. 글 · 화면 내용은 없다 */

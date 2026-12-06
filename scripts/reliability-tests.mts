@@ -147,8 +147,11 @@ suites.push("agent-payment-guard");
 suites.push("phone-frame");
 suites.push("ai-transfer-consent");
 suites.push("ai-consent-at-signup");
+suites.push("ai-consent-step"); // 동의 단계 — 대화 화면 위 시트 대신 로그인 직후 한 화면(2026-12-06)
+suites.push("sheet-open-top"); // 아래에서 올라오는 시트 전부가 열린 모양 규칙(scripts/ui-rules.d/sheet-open-top.mjs) 표에 있다
 suites.push("talk-entry");
 suites.push("connect-mcp");
+suites.push("account-consents"); // 내 계정 › 동의 표(종류 × 상태 × 바꾼 때) — 끄면 광고 알림 · 진행 단계 문자 · AI 길이 실제로 멈춘다 · 계정 정보는 가진 값만(2026-12-06)
 suites.push("app-push", "phone-vault", "push-shared-table", "app-device", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
 suites.push("portal-tokens"); // 포털 화면은 색 토큰을 입는다(앱 알림 묻기 화면이 투명하게 떴던 일)
 suites.push("app-push", "phone-vault", "push-shared-table", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
@@ -212,6 +215,7 @@ suites.push("run-watch", "talk-work-once"); // 맡긴 일 — 알림 · 실시�
 suites.push("talk-quiet-while-working"); // 도는 일을 시작시킨 말을 또 보내면 AI 를 부르지 않고 빈 차례(2026-12-06 운영: 같은 부탁에 "진행 중이에요" 답이 왔다)
 suites.push("talk-mid-change"); // 도는 중 조건을 바꾸면 앞 일을 조용히 거두고 바뀐 조건으로 하나만 다시 — 한 계정에 일 하나 · 거둔 일 결과 · '멈췄어요' 없음(2026-12-06 참고 앱 행동 측정 상황 5)
 suites.push("talk-result-cards"); // 맡긴 일의 최종 답 — 표 카드 → 맺음 글, 방문 주소는 어디에도 없음 · 표 값은 결과 글에 있는 것만 · 표가 없으면 결과 글로 내려앉기(2026-12-06 운영: 결과를 글로만 늘어놓음)
+suites.push("work-number-guard"); // 맡긴 일 답의 숫자 — 맺음 글 · 결과에 나가는 숫자는 그 일에서 엔진이 읽은 화면 글에 있어야 한다(쉼표 · 띄어쓰기 · 한글 자리 · 12/24시각은 같은 수, (계산) 표시만 예외), 없으면 그 줄을 빼고 한 마디 · 기록에는 뺀 줄 수만(2026-12-06 운영 실제 AI 시험: 화면에 없는 '전일 대비 28.9원')
 suites.push("talk-resume-once"); // 이어 하기 한 줄은 들어올 때 한 번, 말이 될 때만(2026-12-06 운영: 무슨 말을 해도 '다음은 사업자등록'이 붙어 있었다)
 suites.push("hidden-before"); // 기준 시각 이전 것 숨기기 — 목록을 읽는 모든 길이 같은 한 관문(사업 · 대화 · 기억 · 결과물 · 기기 저장본) · 지우지 않음 · 되돌림 · 결제 그대로 · 끄면 무변화(2026-12-06 사장님: 오픈 전 옛 대화 · 옛 사업 치우기)
 suites.push("talk-connect-card"); // 연결이 필요한 일 → 사이트를 열지 않고 연결 카드(하나 = 한 장 · 여럿 = 목록) → 카드 바로 뒤 되말하기(날짜 풀기) → '나중에'는 AI 없이 한 줄 · 카드 살아 있음 · 과장 안심 문구 없음(2026-12-06 행동 실측 3 · 6)
@@ -223,12 +227,22 @@ suites.push("agent-operator-daily-limit"); // 맡긴 일 하루 시작 상한 �
 suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
 suites.push("agent-request-shape", "agent-fail-kinds", "agent-irreversible-table"); // 조작 엔진 실물 시험의 구멍 셋(2026-12-06) — AI 요청 모양(오류 결과에는 글만) · 실패 까닭 한 표(없는 주소 · 내부 주소 · 사이트 막음 · AI 오류) · 되돌리기 어려운 상태 변경 한 표(담기 포함 · 읽기 링크 빼고)
 suites.push("where-to-run"); // 맡긴 일을 어디서 돌릴지 표 하나(lib/agent/where.ts) — 모든 칸에 답 · 앱 안 + 기기 문 열림 + 지금 보는 일은 휴대폰 안 먼저 · 예약 · 앱 밖 · 문 닫힘은 서버 · 문이 닫혀 있으면 예전과 한 글자도 같음 · 끊기면 멈춤 한 줄(2026-12-06 사장님: 휴대폰 먼저)
-suites.push("wait-wake-table", "wait-wake-limits", "wait-wake-off"); // 기다렸다 깨어나 잇기 한 표(조건 감시 · 다른 사람 답) — 종류 × 결과 갈래 모든 칸 · 하루 한도 우회 없음 · 깨어나도 승인 카드 길 · 문 꺼짐 = 지금 그대로(TALK_WAIT_ENABLED, 기본 꺼짐)
+suites.push("wait-wake-table", "wait-wake-limits", "wait-wake-off", "wait-wake-session", "wait-wake-mail", "wait-wake-screen"); // 기다렸다 깨어나 잇기 한 표(조건 감시 · 다른 사람 답) — 확인 길 × 결과 갈래 모든 칸 · 하루 한도 우회 없음 · 깨어나도 승인 카드 길 · 문 꺼짐 = 지금 그대로(TALK_WAIT_ENABLED, 기본 꺼짐) · 로그인 화면은 맡겨 둔 로그인으로(AI 없음) · 연결된 메일의 새 답만(누구 · 언제만) · 기다림 화면 · 끝난 줄 청소
 suites.push("request-gate"); // 서버 크롬 문서 문지기(2026-12-06 운영: 넘겨받은 화면의 네이버 로그인이 ERR_BLOCKED_BY_CLIENT) — 공개 사이트 http 이동은 https 로 올림(307) · 내부 · 자기 주소 차단 그대로 · 이름 풀이 실패는 30초만 · 막으면 기록 한 줄 + 일의 기록 한 줄 · 다른 도메인 로그인 왕복이 끊기지 않음
 suites.push("login-branches", "dead-ends"); // 로그인이 틀리면 같은 금고 카드를 까닭 한 줄과 다시 · 사이트가 받아 준 뒤에만 금고에 저장(시험 값은 그 일의 메모리) · 세 번째면 화면 · 바뀐 저장 로그인은 성공한 새 값으로만 / 막다른 곳 없음 — 막힘 · 로그인 풀림 · 시간 초과 · 아직 로그인 화면마다 표의 한 줄 + 다음 자리 하나(가짜 사이트 · AI 0)
+suites.push("talk-bubble-delivery"); // 답 말풍선이 오는 모양 — 최종 답은 말풍선 단위로 한꺼번에(보인 말풍선은 늘지 않음) · 위로 올린 채 새 답이면 입력창 위 알약 · 400자 넘는 말풍선은 문장 끝에서(상한은 실측 표) · 실시간 말은 앞 번호가 비면 빈 곳만 받고 epoch 이 바뀌면 처음부터
+suites.push("support-chatbot-off"); // 챗봇(떠 있는 고객센터 단추 + AI 상담 창)은 꺼져 있다 — 모든 화면에서 숨김 · 숨긴 동안 서버에 묻지 않음 · 고객센터는 양식 화면으로 · 코드는 남김(2026-12-06 사장님)
 suites.push("talk-thinking"); // 진행은 대화 안 '생각하는 중' 덩어리에만(머리줄에 진행 글 없음) · 끝나면 접히고 누르면 펼침 · 단계 글에 주소 쿼리 · 비밀 값 · 오류 원문 없음 · 다시 열어도 남음(2026-12-06 사장님: "채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼")
 suites.push("human-demands"); // 손님에게 넘기는 장면 표(lib/rules/human-demands.json) — 요구 종류 × 결과 갈래 칸마다 카드 · 다음 행동이 정해져 있고, 돌림(done) 칸은 가짜 사이트에서 실제로 돈다 · 로그인 화면의 다른 길(아이디 찾기 …) · 2단계 앱 승인 기다림 · 시간 지남 → 다시 보낼지(2026-12-06 사장님 "예측은 할 수 있어야지")
+suites.push("no-ai-turns"); // AI 를 부르지 않고 끝나는 차례는 한 표(lib/talk/no-ai-turns.ts) — 설정 고르기는 서버가 저장하고 한 줄로 답함(AI 0 · 하루 말 수 0), 대화 API 의 판단은 모두 AI 를 부르기 전(2026-12-06 운영 실제 AI 시험 B: 자율 단계를 고르자 AI 가 인사를 또 함)
+suites.push("push-ask-moment"); // 알림 허용 질문이 뜨는 때는 한 표(lib/push/ask-moment.ts) 24칸 — 일이 끝난 뒤 · 키보드 · 기다리는 카드 · 답 만드는 중이 없을 때 한 번(시험 C: 도는 중 · 키보드가 뜬 채로 덮음)
+suites.push("account-limits"); // 하루 한도(대화 말 수 · 맡긴 일 시작 수)는 한 표(lib/account-limits.ts) — 막는 값 = 내 설정에 보이는 값, 운영자는 운영자 한도로 보임(시험 I: 운영자도 '하루 30마디')
+suites.push("press-promise"); // '누가 누르나' 약속은 되돌리기 어려운 상태 변경 표(IRREVERSIBLE_TABLE)에서 만든 문장뿐 — 지침 · 도구 · 첫 대화에 다른 약속 없음(시험 K: "제출은 승인 뒤에"라고 하고 제출 단추를 손님에게 넘김)
+suites.push("talk-card-readable"); // 카드에서 손님이 읽어야 할 것은 온전히(운영 실제 AI 시험 2026-12-06) — 결과 표 줄은 (이름, 값) 둘 다 · 값은 문장 조각이 아님 · 긴 값이 이름 칸을 밀지 못함 / 넘겨받는 카드의 할 일 문장 전체가 카드 다음 말풍선 / 넘겨받기 ··· 판이 위 원과 겹치지 않음
+suites.push("talk-search", "talk-away-notice"); // 대화 찾기(자기 계정 것만 · 숨긴 것 제외 · 누르면 그 말로 · 최신으로 단추 · 빈/불러오는 중) · 다른 화면 결과 알림(대화 화면에서는 안 뜸 · 약 4초 · 누르면 그 대화 · 겹치면 차례로) — 2026-12-06 참고 앱 실측
+suites.push("engine-reply-shape"); // 맡긴 일의 답 · 멈춤 모양(2026-12-06 참고 앱 행동 측정) — 도는 중 다른 부탁은 줄 세워 앞 답 뒤에 따로 · 하지 말라고 한 단계는 바로 앞 승인 카드 · [취소]면 브라우저 닫고 한 줄 · 단추 글은 사이트 이름 그대로 · 실패 답 = 까닭 한 문장 + 두 길 물음(표의 모든 줄) · AI 실패는 한 번 더(상한)
 suites.push("rules-inventory");
+suites.push("tab-switch-skeleton", "alert-kinds", "tab-bar-place"); // 탭을 바꿔도 뼈대(제목 · 탭 줄)는 바로 보인다 · 알림 종류 다섯 줄은 기기 알림이 꺼져 있어도 줄과 저장이 있다 · 아래 탭 줄은 늘 같은 자리 · 키보드가 뜨면 가려진다(2026-12-06)
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
