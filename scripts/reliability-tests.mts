@@ -183,6 +183,7 @@ suites.push("app-e2e");
 suites.push("talk-stream");
 suites.push("talk-finish");
 suites.push("talk-web-search", "talk-web-search-cost"); // 웹 검색 값이 사용량 기록 · 비용 상한에 잡힌다 · 손님 문(두 스위치) · 하루 검색 수 상한 · 도구 있을 때만 지침 한 줄
+suites.push("talk-web-search-first"); // 사실 질문은 웹 검색(일 시작 없음) + 깨끗한 출처 줄 · 사이트 일은 일 시작 · 스위치 꺼짐이면 그대로(가짜 AI 대본)
 suites.push("intro-site-measured");
 suites.push("screen-rules-load"); // 화면 규칙 파일이 모두 읽힌다(합치기로 생긴 같은 import 두 줄 등)
 suites.push("hero-lens"); // 첫 화면 블랙홀 렌즈 — 대체 길 · 넘침 · 글/단추가 위 · 숨으면 멈춤 · 세로 스크롤 양보
@@ -190,6 +191,7 @@ suites.push("web-app-only");
 suites.push("vault-info");
 suites.push("connect-apps");
 suites.push("agent-vault-login");
+suites.push("vault-login-other-way"); // 로그인 카드에는 아이디 · 비밀번호 말고 직접 로그인하는 길이 늘 하나 — '다른 방법' 줄 → 같은 요청을 화면 넘겨받기(AI 0번) · 소셜 화면은 처음부터 넘겨받기 · [다 했어요] 뒤 이어짐(가짜 사이트)
 suites.push("db-client-write-lockdown"); // 손님 역할의 DB 쓰기 정책 0 · projects 쓰기 권한 거둠 · 앱은 운영 키로만
 suites.push("no-secrets"); // 민감값 검사는 시각 숫자에 낀 우연 일치로 떨어지지 않는다(scripts/lib/no-secrets.ts)
 suites.push("retention-purge");
@@ -204,14 +206,18 @@ suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 �
 suites.push("people-ideas"); // 사람 탭 · 직원 연결 아이디어 시안 — 꺼져 있으면 변화 없음 · 목록 한 곳 · 서버 없음 · 잰 값 대입(2026-12-06)
 suites.push("run-watch", "talk-work-once"); // 맡긴 일 — 알림 · 실시간 통로 없이도 진행 한 줄과 결과가 온다 · 도는 일이 있으면 새 일을 시작하지 않는다(2026-12-06 운영: 결과가 안 오고 같은 일이 두 번)
 suites.push("talk-quiet-while-working"); // 도는 일을 시작시킨 말을 또 보내면 AI 를 부르지 않고 빈 차례(2026-12-06 운영: 같은 부탁에 "진행 중이에요" 답이 왔다)
+suites.push("talk-mid-change"); // 도는 중 조건을 바꾸면 앞 일을 조용히 거두고 바뀐 조건으로 하나만 다시 — 한 계정에 일 하나 · 거둔 일 결과 · '멈췄어요' 없음(2026-12-06 참고 앱 행동 측정 상황 5)
 suites.push("talk-result-cards"); // 맡긴 일의 최종 답 — 표 카드 → 맺음 글, 방문 주소는 어디에도 없음 · 표 값은 결과 글에 있는 것만 · 표가 없으면 결과 글로 내려앉기(2026-12-06 운영: 결과를 글로만 늘어놓음)
 suites.push("talk-resume-once"); // 이어 하기 한 줄은 들어올 때 한 번, 말이 될 때만(2026-12-06 운영: 무슨 말을 해도 '다음은 사업자등록'이 붙어 있었다)
+suites.push("hidden-before"); // 기준 시각 이전 것 숨기기 — 목록을 읽는 모든 길이 같은 한 관문(사업 · 대화 · 기억 · 결과물 · 기기 저장본) · 지우지 않음 · 되돌림 · 결제 그대로 · 끄면 무변화(2026-12-06 사장님: 오픈 전 옛 대화 · 옛 사업 치우기)
+suites.push("talk-connect-card"); // 연결이 필요한 일 → 사이트를 열지 않고 연결 카드(하나 = 한 장 · 여럿 = 목록) → 카드 바로 뒤 되말하기(날짜 풀기) → '나중에'는 AI 없이 한 줄 · 카드 살아 있음 · 과장 안심 문구 없음(2026-12-06 행동 실측 3 · 6)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
 // 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
 suites.push("agent-operator-daily-limit"); // 맡긴 일 하루 시작 상한 — 손님 10 그대로 · 운영자는 따로(AGENT_OPERATOR_DAILY_RUN_LIMIT 기본 60) · 운영자 판정은 서버 쪽 운영자 문에서만(2026-12-06 밤새 시험으로 사장님 계정이 막힘)
 suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
 suites.push("agent-request-shape", "agent-fail-kinds", "agent-irreversible-table"); // 조작 엔진 실물 시험의 구멍 셋(2026-12-06) — AI 요청 모양(오류 결과에는 글만) · 실패 까닭 한 표(없는 주소 · 내부 주소 · 사이트 막음 · AI 오류) · 되돌리기 어려운 상태 변경 한 표(담기 포함 · 읽기 링크 빼고)
+suites.push("request-gate"); // 서버 크롬 문서 문지기(2026-12-06 운영: 넘겨받은 화면의 네이버 로그인이 ERR_BLOCKED_BY_CLIENT) — 공개 사이트 http 이동은 https 로 올림(307) · 내부 · 자기 주소 차단 그대로 · 이름 풀이 실패는 30초만 · 막으면 기록 한 줄 + 일의 기록 한 줄 · 다른 도메인 로그인 왕복이 끊기지 않음
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;

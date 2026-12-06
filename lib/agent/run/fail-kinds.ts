@@ -8,7 +8,7 @@
  * 내부 주소 차단은 그대로다: 이름을 풀지 못한 주소도(없는 이름 · 잠깐 못 풂) 열지 않는다 — 까닭만 따로 말한다(규칙 시험: scripts/agent-fail-kinds.test.ts).
  * 이 파일은 아무것도 가져오지 않는다(작업 서버 · 웹 어디서 불러도 같다).
  */
-export type FailKind = "no_such_host" | "host_lookup" | "internal_address" | "site_blocked" | "site_install" | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network";
+export type FailKind = "no_such_host" | "host_lookup" | "internal_address" | "page_blocked" | "site_blocked" | "site_install" | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network";
 
 export type FailEntry = { why: string; brain: string; customer: string; ask: boolean; safety: boolean };
 
@@ -31,6 +31,13 @@ export const FAIL_KINDS: Readonly<Record<FailKind, FailEntry>> = {
     brain: "Blocked by the safety layer and not done: this address is internal, private, or local, and this browser never opens such addresses. Do not try it again in any form; choose a different step.",
     customer: "내부망 주소라서 열지 않았어요. 공개된 사이트 주소를 알려 주시겠어요?",
     ask: true, safety: true,
+  },
+  // 서버 크롬의 문서 문지기(scripts/agent-runner/request-gate.ts)가 이동 하나를 막았다 — 크롬 오류 화면만 남기지 않고 이 한 줄을 일의 기록에. {subject} 자리에는 문지기의 까닭
+  page_blocked: {
+    why: "주소 규칙이 이 페이지 이동을 막았어요",
+    brain: "The browser did not open that page: the address rule blocked this navigation (for example an internal or private address, or our own service). Do not try to open it again in any form; go back and choose a different step.",
+    customer: "이 주소는 열 수 없어요 — {subject}. 화면에서 뒤로 가서 다른 길로 해 주세요.",
+    ask: false, safety: true,
   },
   site_blocked: {
     why: "사이트가 서버 브라우저 접속을 막았어요",

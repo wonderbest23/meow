@@ -19,6 +19,7 @@ import type { RunState } from "../lib/agent/run/types";
 import type { AgentRecipe } from "../lib/agent/types";
 import { AgentVaultLoginCard } from "./agent-vault-login-card";
 import { vaultCardTitle } from "../lib/agent/vault-login/card";
+import { asScreenLogin } from "../lib/agent/vault-login/other-way";
 import { AgentApprovalCard, type ApprovalChoice, type ApprovalView } from "./agent-approval-card";
 import { AgentBrowserCard } from "./agent-browser-card";
 import { AgentChoiceCard, type ChoiceOption } from "./agent-choice-card";
@@ -105,6 +106,10 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const [handed, setHanded] = useState("");
   /* (채팅 안) 서버 브라우저 카드의 [열기]를 눌렀다 — 전체 화면을 띄운다(돌아오면 다시 카드). 지금 떠 있는 넘겨받기(끝나면 대화 기록으로 넘긴다) */
   const [opened, setOpened] = useState(false);
+  /* 금고 카드에서 '다른 방법으로 로그인(네이버 · 카카오 등)'을 고른 요청 번호 — 그 요청은 화면 넘겨받기로 본다(lib/agent/vault-login/other-way.ts) */
+  const [otherWay, setOtherWay] = useState("");
+  const otherWayRef = useRef("");
+  const trackRef = useRef<((next: RunState) => void) | null>(null);
   const liveBrowser = useRef<{ title: string; emoji?: string; line: string } | null>(null);
   const wantThumb = useRef(false);
   /*
@@ -210,7 +215,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     const track = (next: RunState) => {
       // 넓힌 카드의 answerMessage — 대화에 한 번만(이 탭 메모리에 붙였다고 적는다 · lib/agent/run/request-card.ts)
       if (next.id && next.requests?.some((item) => item.rich && item.answerMessage)) for (const text of freshAnswerMessages(next.id, next.requests.filter((item) => item.rich))) notify.current.onKept?.({ kind: "said", text });
-      const pending = next.request?.status === "pending" ? next.request : null;
+      const asked = next.request?.status === "pending" ? next.request : null;
+      // 금고 카드에서 '다른 방법으로 로그인'을 고른 요청 — 같은 번호를 화면 차례로 본다(아래 chooseOtherWay)
+      const pending = asked && asked.id && otherWayRef.current === asked.id ? asScreenLogin(asked) : asked;
       const current = handover.current;
       if (current && pending?.screen && pending.id && pending.id !== current.requestId) { current.dispose(); handover.current = null; }
       else if (current) current.update({ pendingId: pending?.id ?? null, status: next.requests?.find((item) => item.id === current.requestId)?.status ?? null });
@@ -224,6 +231,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
         machine.open(pending.id);
       }
     };
+    trackRef.current = track;
     const rtc = createRtcClient({ send: (message) => link.current?.rtc?.(message), onState: (next) => setVideoOn(next === "playing") });
     rtcRef.current = rtc;
     // 기기 안 브라우저 작업이면 작업 서버가 걸음을 보낸다 — 앱 부품이 있을 때만 다리를 놓는다(웹 · 예전 앱은 없음)
@@ -435,7 +443,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   /* 앱 승인 차례 — 서버가 인증 요청까지 보냈고 손님은 앱에서 승인만 한다. 화면을 만질 일이 없다 */
   const approve = waiting && !gone && state?.handoff?.approve ? state.handoff : null;
   /* 승인 요청 카드 — 대기 중인 요청 하나. 요청 장부를 모르는 예전 작업 서버면 handoff 를 같은 틀로 읽는다(그때는 번호가 없어 [다 했어요]만 된다) */
-  const request = waiting && !gone ? (state?.request?.status === "pending" ? state.request : requestFromHandoff(state?.handoff)) : null;
+  const asked = waiting && !gone ? (state?.request?.status === "pending" ? state.request : requestFromHandoff(state?.handoff)) : null;
+  /* 금고 카드에서 '다른 방법으로 로그인'을 고른 요청은 같은 번호 그대로 화면 넘겨받기 — 손님이 화면에서 로그인하고 [다 했어요](AI 를 부르지 않는다) */
+  const request = asked && asked.id && asked.id === otherWay ? asScreenLogin(asked) : asked;
   /* 화면을 만질 일이 없는 요청(앱 승인 · 버튼 승인 · 선택) — 카드를 펼치지 않는다 */
   const quiet = Boolean(request && !request.screen);
   /* (채팅 안) 승인 카드 차례 — 썸네일은 그 순간의 서버 화면 */
@@ -478,6 +488,12 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     observer.observe(node);
     return () => { observer.disconnect(); look.card = false; tellView(); };
   }, [cardLook, tellView]);
+  /* 금고 카드의 '다른 방법으로 로그인' — 같은 요청을 화면 차례로 보고 실시간 화면을 바로 연다. AI 도 작업 서버도 부르지 않는다(답은 손님의 [다 했어요]) */
+  const chooseOtherWay = (id: string) => {
+    otherWayRef.current = id; setOtherWay(id);
+    if (state) trackRef.current?.(state);
+    setOpened(true); setBig(true);
+  };
   const answerRequest = async (reply: RequestAnswer, save = false): Promise<AnswerResult> => {
     proxy.current?.blur();
     if (!request?.id) { link.current?.resume(save); return { ok: true }; }
@@ -603,6 +619,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   if (vaultLogin) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-vault-login="" hidden={handed === vaultLogin.id || undefined}>
     {handed !== vaultLogin.id && <AgentVaultLoginCard key={vaultLogin.id} site={vaultLogin.vault!}
       onSay={(text) => notify.current.onSay?.(text)}
+      onOtherWay={() => chooseOtherWay(vaultLogin.id)}
       onSaved={() => { setHanded(vaultLogin.id); void answerRequest({ action: "done" }); notify.current.onKept?.({ kind: "vault_login", title: vaultCardTitle(vaultLogin.vault!), site: vaultLogin.vault!, state: "saved" }); }} />}
   </section>;
   if (choice) {

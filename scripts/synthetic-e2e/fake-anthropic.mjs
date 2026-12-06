@@ -70,6 +70,12 @@ globalThis.fetch = async (input, init) => {
   const system = Array.isArray(body.system) ? body.system.map(b => b.text).join("\n") : String(body.system ?? "");
   if (!schema) { const m = system.match(/출력 스키마: (\{[\s\S]*\})\s*$/); if (m) { try { schema = JSON.parse(m[1]); } catch {} } }
   const wantsJson = !!schema || /유효한 JSON 객체 하나만/.test(system);
+  // 자율 채팅 + 서버 웹 검색(웹 검색이 붙은 차례에만 tools 에 web_search_20260209 와 지침 [웹 검색] 줄이 온다 — lib/talk/web-search-server.ts · lib/talk/web-sources.ts):
+  // 읽기만 하면 되는 물음이면 서버 검색 한 번 + 인용 붙은 답(start_work 없음). 사이트에서 해야 하는 일 · 도구 결과 걸음은 아래 대본(start_work 등) 그대로
+  if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts") && body.tools.some(tool => tool?.type === "web_search_20260209") && system.includes("[웹 검색]")) {
+    const script = webSearchScript(body);
+    if (script) return webSearchStream(script);
+  }
   // 자율 채팅(/api/talk — 도구를 쥔 대화): 도구 목록에 save_facts 가 있으면 대본대로 글 · 도구 부름을 흘려보낸다(아래 talkScript)
   if (body.stream === true && Array.isArray(body.tools) && body.tools.some(tool => tool?.name === "save_facts")) return talkStream(talkScript(body, system));
   // 자율 채팅의 결과 차례 + 표 카드 도구(lib/talk/result-cards.ts): 번호 붙은 결과 줄 가운데 '이름 값원' 줄이 둘 이상이면 그 번호로 표 — 말은 맺음 한 줄
@@ -350,6 +356,13 @@ function talkScript(body, system, plainOnly = false) {
   if (/본인정보/.test(packed) && /지워|삭제/.test(packed)) return { text: "", calls: [{ name: "forget_identity", input: {} }] };
   // 말로 멈추기 — 돌고 있는 일이 있고 멈춰 달라는 말이면 한 줄(앞으로 할 일) 뒤 stop_work. 멈춘 것 · 닫은 것 · 안 할 것은 서비스가 붙인다
   if (state.includes("[돌고 있는 일]") && /멈춰|그만|중단|취소해/.test(packed)) return { text: `네, 바로 멈출게요${mark}.`, calls: [{ name: "stop_work", input: {} }] };
+  // 도는 중 조건 바꾸기 — 돌고 있는 일이 있고 '○○ 말고 △△(으)로' 꼴이면 앞 부탁의 ○○ 를 △△ 로 바꿔 change_work(앞 일은 조용히 거두고 하나만 다시 — lib/talk/change-work.ts). 진짜 AI 는 꼴이 아니라 뜻으로 가른다
+  const swap = state.includes("[돌고 있는 일]") ? said.match(/(\S+?)\s*말고\s*(\S+?)(?:으로|로)(?:\s|$)/) : null;
+  if (swap) {
+    const before = [...(body.messages ?? [])].reverse().filter(message => message.role === "user" && typeof message.content === "string").map(message => message.content).find(text => text.includes(swap[1])) ?? said;
+    const goal = before.split(swap[1]).join(swap[2]);
+    return { text: "", calls: [{ name: "change_work", input: { goal, plan: `${swap[2]} 기준으로 바로 다시 알아볼게요${mark}.`, ...workName(goal.replace(/\s/g, "")) } }] };
+  }
   // 사진 · 파일을 받았다 — 무엇을 받았는지만 말한다(가짜 AI 는 그림을 읽지 못한다)
   if (sentFiles.length) { const images = sentFiles.filter(block => block.type === "image").length, files = sentFiles.length - images; return { text: `${[images ? `사진 ${images}장` : "", files ? `파일 ${files}개` : ""].filter(Boolean).join(", ")}을 받았어요${mark}.`, calls: [] }; }
   // 대기 중인 승인 요청 — 손님 말이 그 요청의 답이면 넘긴다(요청이 없으면 넘기지 않는다)
@@ -388,6 +401,15 @@ function talkScript(body, system, plainOnly = false) {
   }
   // 결과물 만들기(lib/artifacts/talk.ts — 결과물 스위치를 켠 운영자에게만 도구가 온다): 미니앱 · 문서 · 그림 부탁이면 그 도구를 부른다(만들면 차례가 끝난다 — 결과 걸음이 없다)
   const offered = name => (body.tools ?? []).some(tool => tool?.name === name);
+  // 연결이 필요한 일(lib/talk/connect-need.ts — 대화 카드 스위치를 켠 운영자에게만 도구가 온다): 손님 계정이 있어야 하는 메일 · 일정 부탁 → 사이트를 열지 않고 연결 카드 + 연결하면 바로 할 일(손님이 말한 날짜 · 시각 그대로 — 푸는 것은 코드)
+  if (offered("need_connection") && /메일|일정|캘린더/.test(packed) && /줘|주세요|해주|알려|만들어|넣어/.test(packed) && !/연결/.test(packed)) {
+    const calendar = /일정|캘린더/.test(packed);
+    const services = calendar ? ["구글 캘린더", "네이버 캘린더", "Microsoft 365"] : [/지메일|구글/.test(packed) ? "지메일" : "네이버 메일"];
+    const when = said.match(/(?:다다음|다음|이번)\s*주\s*[월화수목금토일]요일(?:\s*(?:오전|오후)?\s*\d{1,2}\s*시(?:\s*반)?)?|(?:오늘|내일|모레)(?:\s*(?:오전|오후)?\s*\d{1,2}\s*시(?:\s*반)?)?/)?.[0];
+    const what = said.match(/([가-힣]+)\s*일정/)?.[1];
+    const then = calendar ? `${when ? `${when.replace(/에$/, "")} ` : ""}${what ? `${what} ` : ""}일정을 바로 넣어 둘게요` : "안 읽은 메일 수부터 바로 확인해 드릴게요";
+    return { text: `${calendar ? "일정을 넣을 캘린더" : services[0]}부터 연결해야 해요${mark}.`, calls: [{ name: "need_connection", input: { services, then } }] };
+  }
   // 주제 없이 '미니앱 만들어 줘'만 — 보관함 만들기 시트 '미니앱' 줄이 저절로 보내는 말(참고 앱 실측 12-8): 만들지 않고 말풍선 셋(소개 · '예를 들면' + 번호 3 · 주제를 물음)
   if (offered("make_document") && packed === "문서만들어줘") return { text: `PDF · PPT · 워드 · 엑셀 문서를 바로 받을 수 있게 만들어 드릴 수 있어요.\n\n예를 들면\n\n1. 가게 메뉴판 PDF\n2. 개업 행사 안내 PPT\n3. 한 달 매출 정리 엑셀\n\n어떤 내용의 문서가 필요하신지 말씀해 주세요${mark}.`, calls: [] };
   if (offered("make_image") && packed === "이미지만들어줘") return { text: `가게에 쓸 그림을 만들어 드릴 수 있어요.\n\n예를 들면\n\n1. 개업 알림 포스터\n2. SNS 올릴 신메뉴 이미지\n3. 가게 앞 안내판 그림\n\n어떤 그림이 필요하신지 말씀해 주세요${mark}.`, calls: [] };
@@ -484,6 +506,55 @@ function resultCardsScript(body) {
     ...(names.includes("show_table") && lines.length >= 2 ? [{ name: "show_table", input: { lines } }] : []),
   ];
   return calls.length ? { text: "구매는 안 했어요. 더 알아볼 게 있으면 말씀해 주세요(미리보기 가짜 AI).", calls } : null;
+}
+
+/*
+ * 웹 검색 대본 — 가짜 AI 의 판단(진짜 AI 는 지침 · 도구 설명을 읽고 스스로 고른다. 제품 코드는 손님 말을 가르지 않는다):
+ *   특정 사이트에서 해야 하는 일(로그인 · 신청 · 예약 · 구매 · 'OO에서 찾아/비교')이면 null → 아래 대본이 start_work
+ *   읽기만 하면 되는 물음(물음표 · 얼마 · 언제 · 몇 · 어디 · 뭐 · 알려)이면 검색 한 번 + 인용 셋. 인용 주소는 일부러 지저분하게 —
+ *   쿼리에 이름 · 전화번호, 경로에 주민등록번호 모양, 아이디 · 비밀번호 칸, http — 출처 줄 거름(safeSourceUrl)이 무엇을 내보내는지 본다
+ */
+const FAKE_SOURCES = [
+  { url: "https://minwon.example.kr/fees/resident-copy?name=%ED%99%8D%EA%B8%B8%EB%8F%99&phone=010-1234-5678#top", title: "민원 수수료 안내(합성)" },
+  { url: "https://blog.example.com/post/900101-1234567", title: "후기 글(합성)" },
+  { url: "https://user:secret@login.example.com/account", title: "로그인 페이지(합성)" },
+  { url: "http://plain.example.com/fees", title: "옛 안내(합성)" },
+];
+function webSearchScript(body) {
+  const last = body.messages?.at(-1);
+  if (last?.role !== "user" || !Array.isArray(last.content) || last.content.some(block => block?.type === "tool_result")) return null;
+  const said = String(last.content.filter(block => block?.type === "text").at(-1)?.text ?? "").trim();
+  if (!said || said.startsWith("[지금")) return null;
+  const packed = said.replace(/\s+/g, "");
+  if (/로그인|신청|예약|구매|주문|결제|제출|가입|채워|작성해/.test(packed) || /에서.*(찾아|검색|비교|최저가)/.test(packed)) return null;
+  if (!/[?？]$|얼마|언제|몇|어디|뭐|무엇|알려/.test(packed)) return null;
+  return { query: said.slice(0, 60), text: "찾아보니 온라인 발급은 무료이고 창구에서는 한 통에 400원이에요(합성 검색 결과). 민원 수수료 안내 기준이에요(미리보기 가짜 AI).", sources: FAKE_SOURCES };
+}
+let searchCall = 0;
+function webSearchStream({ query, text, sources }) {
+  const encoder = new TextEncoder();
+  const sse = payload => encoder.encode(`event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`);
+  const id = `srvtoolu_synthetic_${++searchCall}`;
+  console.log(`[fake-anthropic] talk web_search ${sources.length} sources`);
+  return new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(sse({ type: "message_start", message: { id: "msg_synthetic", type: "message", role: "assistant", content: [], usage: { input_tokens: 0, output_tokens: 0 } } }));
+      // 1) 서버 검색 — 입력은 조각으로, 결과는 블록 시작에 한꺼번에(공식 문서 web-search-tool 의 흐름 예)
+      controller.enqueue(sse({ type: "content_block_start", index: 0, content_block: { type: "server_tool_use", id, name: "web_search", input: {} } }));
+      controller.enqueue(sse({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ query }) } }));
+      controller.enqueue(sse({ type: "content_block_stop", index: 0 }));
+      controller.enqueue(sse({ type: "content_block_start", index: 1, content_block: { type: "web_search_tool_result", tool_use_id: id, content: sources.map(source => ({ type: "web_search_result", url: source.url, title: source.title, encrypted_content: "synthetic", page_age: null })) } }));
+      controller.enqueue(sse({ type: "content_block_stop", index: 1 }));
+      // 2) 답 — 글 조각 뒤 인용(citations_delta)이 하나씩
+      controller.enqueue(sse({ type: "content_block_start", index: 2, content_block: { type: "text", text: "" } }));
+      for (const piece of text.match(/.{1,8}/gsu) ?? [text]) controller.enqueue(sse({ type: "content_block_delta", index: 2, delta: { type: "text_delta", text: piece } }));
+      for (const source of sources) controller.enqueue(sse({ type: "content_block_delta", index: 2, delta: { type: "citations_delta", citation: { type: "web_search_result_location", url: source.url, title: source.title, encrypted_index: "synthetic", cited_text: "합성 인용" } } }));
+      controller.enqueue(sse({ type: "content_block_stop", index: 2 }));
+      controller.enqueue(sse({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 0, server_tool_use: { web_search_requests: 1 } } }));
+      controller.enqueue(sse({ type: "message_stop" }));
+      controller.close();
+    },
+  }), { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
 let talkCall = 0;

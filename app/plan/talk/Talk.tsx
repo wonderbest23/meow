@@ -303,6 +303,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
           else if (event.type === "error") fail(event.message);
           // 말로 멈춘 일 — 그 일 카드에 '멈춤'을 바로 적는다(결과 차례가 같은 멈춤을 또 말하지 않게 · lib/talk/stop.ts)
           else if (event.type === "stopped") update((current) => current.map((message) => (message.cards?.some((card) => card.kind === "work" && card.runId === event.runId && !card.outcome) ? { ...message, cards: message.cards.map((card) => (card.kind === "work" && card.runId === event.runId && !card.outcome ? { ...card, outcome: { status: "stopped" as const, line: event.line } } : card)) } : message)));
+          // 서버 기록에도(멈춘 일 · 조건을 바꿔 거둔 일) — 다시 연 화면 · 다른 기기가 그 일의 결과 차례를 다시 세우지 않게(lib/talk/change-work.ts)
+          if (event.type === "stopped") { const holder = all.current.find((message) => message.cards?.some((card) => card.kind === "work" && card.runId === event.runId)); if (holder) pushServerTalk(plan.current, { messages: [holder] }); }
         };
         for (;;) {
           const { done, value } = await reader.read();
