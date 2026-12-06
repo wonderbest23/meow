@@ -11,7 +11,7 @@ import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
 import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
-import { approvalPairs, approvalSite, verbForButton } from "./approval";
+import { approvalButton, approvalPairs, approvalSite, declineCloses, declinedLine } from "./approval";
 import { PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
 import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net-guard";
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
@@ -232,7 +232,7 @@ export class AgentRun {
     if (!this.opened) {
       this.opened = true;
       this.segmentStart = this.now();
-      try { await this.opts.driver.open(); } catch { await this.finish("failed", "브라우저를 열지 못했어요"); return this.state; }
+      try { await this.opts.driver.open(); } catch { await this.finish("failed", failLine("browser_open")); return this.state; }
       this.record("system", `${this.title} 작업을 시작했어요`);
       await this.restoreSaved();
     }
@@ -266,6 +266,9 @@ export class AgentRun {
         if (press?.step) this.declined.add(press.step.key);
         this.record("human", `'${label}'은(는) 누르지 않기로 했어요`);
         this.history.push({ by: "customer", said: "declined", label });
+        // 되돌리기 어려운 단추의 카드 — [취소] = 그 단추를 누르지 않고 브라우저를 닫고 끝(참고 앱 실측 2026-12-06 상황 2-다). 무엇을 안 했고 무엇을 닫았는지 한 줄.
+        // 단계 카드(열기 · 누르기 · 채우기)는 그 걸음만 하지 않고 이어 간다
+        if (!press?.step && declineCloses(request.verb)) { await this.finish("stopped", declinedLine(request.verb, press?.url ? routeFor(press.url)?.name : undefined)); return true; }
         await this.carryOn();
       } else if (press.step) await this.stepApproved(press, press.step);
       else if (press.payment && this.payment) {
@@ -335,7 +338,7 @@ export class AgentRun {
     if (request.kind === "otp" && this.code) this.code.answered = true;
     let url = "";
     try { url = await this.opts.driver.url(); } catch { /* 아래에서 실패 처리 */ }
-    if (!(await this.addressOk(url)).ok) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); return; }
+    if (!(await this.addressOk(url)).ok) { await this.finish("failed", failLine("off_site")); return; }
     this.record("human", HANDOFF_STEP);
     this.history.push({ by: "human", reason });
     if (reason === "payment" && this.payment?.state === "handed" && await this.paymentChecked()) return;
@@ -487,7 +490,7 @@ export class AgentRun {
     try { await this.opts.driver.goto("about:blank"); } catch { /* 떠나지 못해도 아래에서 멈출 수 있다 */ }
     this.history.push({ by: "engine", did: "left", reason: why });
     this.record("system", "열면 안 되는 주소로 넘어가서 돌아왔어요");
-    if (++this.blocked >= this.limits.maxBlocked) await this.finish("failed", `안전 규칙에 막혀서 멈췄어요: ${why}`);
+    if (++this.blocked >= this.limits.maxBlocked) await this.finish("failed", failLine("safety_blocked", why));
   }
 
   /** 금고 목록 — 저장소가 잠깐 안 되면 빈 목록으로 이어 간다(작업을 멈추지 않는다) */
@@ -603,15 +606,15 @@ export class AgentRun {
     try {
       while (this.running()) {
         const spent = this.activeMs + (this.now() - this.segmentStart);
-        if (this.actions >= this.limits.maxSteps) { await this.finish("failed", "걸음이 너무 많아져서 멈췄어요"); break; }
-        if (spent >= this.limits.maxActiveMs) { await this.finish("failed", "시간이 너무 오래 걸려서 멈췄어요"); break; }
+        if (this.actions >= this.limits.maxSteps) { await this.finish("failed", failLine("too_many_steps")); break; }
+        if (spent >= this.limits.maxActiveMs) { await this.finish("failed", failLine("too_long")); break; }
 
         // 화면을 읽기 전에 주소부터 — 누르다가(또는 리다이렉트로) 닿으면 안 되는 곳에 닿았으면 그 화면은 읽지도 않는다
         const here = await this.opts.driver.url();
         const address = await this.addressOk(here);
         if (!this.running()) break;
         if (!address.ok) {
-          if (this.opts.pin) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); break; }
+          if (this.opts.pin) { await this.finish("failed", failLine("off_site")); break; }
           await this.leave(address.why);
           continue;
         }
@@ -668,7 +671,7 @@ export class AgentRun {
         if (action.kind === "ask_choice") {
           const options = [...new Set(action.options.map((option) => option.replace(/\s+/g, " ").trim().slice(0, 40)).filter(Boolean))].slice(0, 5);
           const question = action.question.replace(/\s+/g, " ").trim().slice(0, 200);
-          if (options.length < 2 || !question) { this.history.push({ by: "agent", action, outcome: "blocked", reason: "a choice needs a question and at least two options" }); if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", "안전 규칙에 막혀서 멈췄어요: 물어볼 보기가 없어요"); break; } continue; }
+          if (options.length < 2 || !question) { this.history.push({ by: "agent", action, outcome: "blocked", reason: "a choice needs a question and at least two options" }); if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", failLine("safety_blocked", "물어볼 보기가 없어요")); break; } continue; }
           this.history.push({ by: "agent", action, outcome: "asked" });
           this.open({ kind: "choice", reason: "confirm", message: question, options });
           break;
@@ -678,7 +681,7 @@ export class AgentRun {
         const tip = this.payment ? tipBlock(action, observation, this.history) : null;
         if (tip) {
           this.history.push({ by: "agent", action: scrub(action), outcome: "blocked", reason: tip });
-          if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", "안전 규칙에 막혀서 멈췄어요: 팁은 손님이 정해요"); break; }
+          if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", failLine("safety_blocked", "팁은 손님이 정해요")); break; }
           continue;
         }
         const verdict = checkAction(action, this.guardContext(observation));
@@ -707,8 +710,8 @@ export class AgentRun {
         const stop: { why: string; fail?: FailKind } | null = verdict.verdict === "block" ? verdict : resolved && !resolved.ok ? resolved : null;
         if (stop) {
           this.history.push({ by: "agent", action: scrub(action), outcome: "blocked", reason: stop.why, ...(stop.fail ? { fail: stop.fail } : {}) });
-          // 막힌 까닭의 종류를 알면 그 종류의 손님 말로(없는 주소를 '안전 규칙'으로 말하지 않는다) — 내부 주소 같은 안전 막힘은 예전 말 그대로
-          if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", stop.fail && !FAIL_KINDS[stop.fail].safety ? failLine(stop.fail) : `안전 규칙에 막혀서 멈췄어요: ${stop.why}`); break; }
+          // 막힌 까닭의 종류를 알면 그 종류의 손님 말로(없는 주소를 '안전 규칙'으로 말하지 않는다) — 종류가 없는 안전 막힘은 표의 safety_blocked 에 까닭을 실어
+          if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", stop.fail ? failLine(stop.fail) : failLine("safety_blocked", stop.why)); break; }
           continue;
         }
         this.doing(activityFor(action));
@@ -718,10 +721,10 @@ export class AgentRun {
         const signature = `${observation.url}|${JSON.stringify(scrub(action))}|${screen}`;
         this.repeats = signature === this.lastSignature ? this.repeats + 1 : 1;
         this.lastSignature = signature;
-        if (this.repeats > this.limits.maxRepeat) { await this.finish("failed", "같은 행동을 되풀이해서 멈췄어요"); break; }
+        if (this.repeats > this.limits.maxRepeat) { await this.finish("failed", failLine("repeat_loop")); break; }
 
         try { await this.execute(action, observation); }
-        catch { await this.finish("failed", "화면을 다루다가 문제가 생겨 멈췄어요"); break; }
+        catch { await this.finish("failed", failLine("screen_error")); break; }
         if (!this.running()) break;
         this.history.push({ by: "agent", action, outcome: "ok" });
         if (this.login && !this.login.pressed && pressesLogin(action, action.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null, (el) => irreversibleButton(el) === "login")) this.login.pressed = true;
@@ -730,7 +733,7 @@ export class AgentRun {
       }
     } catch {
       // 오류 내용은 기록하지 않는다(화면 글 · 값이 섞여 있을 수 있다)
-      if (this.running()) await this.finish("failed", "작업 중 문제가 생겨 멈췄어요");
+      if (this.running()) await this.finish("failed", failLine("engine_error"));
     } finally {
       this.pumping = false;
     }
@@ -762,7 +765,7 @@ export class AgentRun {
      * 승인 카드의 자료(참고 앱 실측 — 저장소 밖 명세 09 §3): 사이트 주소 한 줄 · 지금 화면에 채워진 칸의 이름–값 · 단추 동사 한 단어.
      * 이름–값은 두뇌가 본 화면(observe — 금고 값 · 본인확인 칸은 이미 비워 둔 것)에서 읽고, 민감한 칸 · 값은 approval.ts 가 뺀다. 다른 사이트를 여는 걸음이면 그 사이트의 주소
      */
-    const verb = ask.kind === "approve" ? ask.verb ?? verbForButton(ask.label ?? "", reason) : "";
+    const verb = ask.kind === "approve" ? ask.verb ?? approvalButton(ask.label ?? "", reason, ask.tier ?? "hand") : "";
     // 결제 승인 카드(결제 지킴이)는 이름–값이 상품 · 합계 · 예약 조건, 글이 '차이 먼저' 한 줄
     const approval = ask.kind === "approve" ? { options: approveOptions(verb), verb, site: approvalSite(action?.kind === "navigate" && ask.autonomy ? action.url : observation.url), pairs: paid ? paid.pairs : action?.kind === "navigate" && ask.autonomy ? [] : approvalPairs(observation.elements) } : {};
     // 금고형 로그인 카드 — 이 사이트(묶음)에 저장한 로그인이 없을 때만. 값은 카드 → 금고로 가고, 손님이 [로그인]을 누르면 엔진이 금고에서 채운다
@@ -1071,7 +1074,7 @@ export class AgentRun {
     const { driver } = this.opts, step = this.hint!.identity!;
     let url = "";
     try { url = await driver.url(); } catch { /* 아래에서 실패 처리 */ }
-    if (!(await this.addressOk(url)).ok) { await this.finish("failed", "허용된 사이트 밖으로 나가서 멈췄어요"); return this.state; }
+    if (!(await this.addressOk(url)).ok) { await this.finish("failed", failLine("off_site")); return this.state; }
     this.record("human", IDENTITY_APPROVED_STEP);
     this.data.status = "running";
     this.lastSignature = ""; this.repeats = 0;

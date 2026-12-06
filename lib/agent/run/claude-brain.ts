@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { prepareFields } from "../fill";
 import type { AgentRecipe, AgentVault } from "../types";
 import type { CostMeter, LimitScope } from "./cost-meter";
-import { aiFailKind, FAIL_KINDS } from "./fail-kinds";
+import { aiFailKind, BRAIN_RETRY, FAIL_KINDS, failLine } from "./fail-kinds";
 import type { AgentAction, Brain, BrainInput, HumanReason, Observation, SealedRefView } from "./types";
 
 /*
@@ -35,7 +35,8 @@ export type ClaudeCall = (params: Anthropic.MessageCreateParamsNonStreaming) => 
 export type ClaudeTrace =
   | { type: "call"; n: number; tool: string; detail: string; say: string; inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number; usd: number; runUsd: number; totalUsd: number }
   | { type: "result"; n: number; status: string }
-  | { type: "stop"; why: string };
+  | { type: "stop"; why: string }
+  | { type: "retry"; why: string; left: number };
 
 export type ClaudeBrainOptions = {
   call: ClaudeCall;
@@ -106,6 +107,14 @@ export const ALTERNATE_TRIES = 3;
 export const ROLE_LINE = "You operate a web browser on behalf of a person in Korea (the customer) inside 오늘창업, a general assistant that does web tasks for people: looking something up, comparing options, filling in a form, booking, applying. Some customers run a business and many tasks are not about business at all. You see the browser through screenshots and act through tools. The customer does not watch the screen; they see one short status line and are asked only when a person is required. Your part is the tedious part: finding the way, reading, and filling in what the customer already gave us, so that the customer only has to approve, verify their identity, or press the final button.";
 
 /** 막혔을 때 — 손님에게 바로 넘기지 않고 다른 길을 정해진 횟수 안에서 해 본다. 차단 · 캡차 · 로그인은 이 규칙이 아니라 손님에게 넘긴다 */
+/**
+ * 손님이 하지 말라고 한 단계(예: '담기 직전까지만, 담지는 마') — 그 단추 바로 앞까지 가서 stop_before 로 가리키면 엔진이 누르지 않고 승인 카드를 연다
+ * (오른쪽 단추 = 그 사이트 단추 이름). 참고 앱 실측 2026-12-06 상황 2-나: 하지 말라고 해도 직전까지 가서 이어 할 단추를 카드에 둔다
+ */
+export const STOP_BEFORE_TOOL = "The customer asked you to go only up to a step and not do it (for example up to adding to the cart but not adding it, or up to the payment or submit button). When that button is on screen, call this with the button's centre coordinates instead of finish. The service does not press it: it stops right before it and shows the customer an approval card with that button's name, and the customer decides.";
+export const STOP_BEFORE_RULE = "- If the customer said to stop before a step (do not add to the cart, do not pay, do not submit yet), go as far as that step and call stop_before on that button. Do not press it, and do not call finish while that button is on screen.";
+/** give_up 글의 꼴 — 실패 종류 표의 손님 말과 같은 꼴(lib/agent/run/fail-kinds.ts failShape). 결과 차례는 이 꼴이면 AI 없이 그대로 전한다 */
+export const GIVE_UP_SHAPE = "give_up.reason has a fixed shape: first one sentence with the concrete reason, keeping the facts the page showed (for example the maintenance hours, or the error code in brackets such as (오류 503)); then, only if there are two real other ways, one question that offers both: '…해 드릴까요, 아니면 …해 드릴까요?'. If there is no other way, the reason sentence alone. Nothing else.";
 export const DEAD_END_LINE = `When the way you tried does not work (a page is missing or shows an error, a link leads nowhere, or the information is not where you expected), do not hand this to the customer yet. Try another way yourself: a different page or menu of the same site, the site's own search, or a public web search. Try at most ${ALTERNATE_TRIES} different ways. If none of them works, call give_up with one short line that says what you tried and what is left. This is only for dead ends: logins, CAPTCHAs, robot checks, and pages that block automated visits still follow the rules above.`;
 
 /**
@@ -198,10 +207,12 @@ export function buildSystemPrompt(input: { goal: string; recipe?: AgentRecipe; v
     "- Dropdown (kind select): use select_option with the dropdown's coordinates and the exact option text from the list. Clicking a dropdown does not work here because its option list is not drawn in the screenshot.",
     "- Do not press Return inside a form; it submits the form. A search box is the exception.",
     "- The screen is small and pages are longer than one screen. Scroll down and check the rest before deciding.",
+    STOP_BEFORE_RULE,
     "- When the job is finished, call finish. If the page shows a receipt or reference number (접수 번호), pass it exactly as shown. If you cannot make progress, call give_up with the reason.",
     "",
     "## Writing to the customer",
     "ask_human.message, ask_choice.question, finish.summary, and give_up.reason are shown to the customer as they are. Write them in plain, polite Korean (해요체), one or two short sentences, without technical words. In ask_human.message say what to do and, if some fields are left for them, which ones.",
+    GIVE_UP_SHAPE,
   ].join("\n");
 }
 
@@ -215,9 +226,10 @@ export function customTools(): ToolDef[] {
     { name: "select_option", description: "Choose an option in a dropdown (an element of kind select). Give the dropdown's centre coordinates from the element list and the option text exactly as listed.", strict: true, input_schema: { type: "object", properties: { x: { type: "integer" }, y: { type: "integer" }, option: str("Option text exactly as shown in the element list") }, required: ["x", "y", "option"], additionalProperties: false } },
     { name: "ask_human", description: `Hand the screen to the customer and wait until they are done. Reasons — ${HUMAN_REASONS.map((item) => item.reason).join(", ")} — are defined in the system prompt.`, strict: true, input_schema: { type: "object", properties: { reason: { type: "string", enum: HUMAN_REASONS.map((item) => item.reason) }, message: str("What the customer should do, in plain polite Korean") }, required: ["reason", "message"], additionalProperties: false } },
     { name: "ask_choice", description: "Ask the customer to pick one of a few options, then wait. The option they pick comes back to you.", strict: true, input_schema: { type: "object", properties: { question: str("The question, in plain polite Korean"), options: { type: "array", items: { type: "string" }, description: "Two to five short options" } }, required: ["question", "options"], additionalProperties: false } },
+    { name: "stop_before", description: STOP_BEFORE_TOOL, strict: true, input_schema: { type: "object", properties: { x: { type: "integer" }, y: { type: "integer" } }, required: ["x", "y"], additionalProperties: false } },
     { name: "use_saved_login", description: "Fill the focused field with a login the customer saved for this site, or restore a saved login state before opening the site. The value goes straight into the browser; you never see it.", strict: true, input_schema: { type: "object", properties: { ref: str("Id of the saved item, from the turn's saved-login list"), part: { type: "string", enum: ["username", "password", "totp", "session"] } }, required: ["ref", "part"], additionalProperties: false } },
     { name: "finish", description: "The job is done. Ends the run.", strict: true, input_schema: { type: "object", properties: { summary: str("What was done, in plain polite Korean"), receipt_label: str("Name of the reference number as the page calls it, or empty"), receipt_value: str("The reference number exactly as shown, or empty") }, required: ["summary", "receipt_label", "receipt_value"], additionalProperties: false } },
-    { name: "give_up", description: "The job cannot continue. Ends the run.", strict: true, input_schema: { type: "object", properties: { reason: str("Why, in plain polite Korean") }, required: ["reason"], additionalProperties: false } },
+    { name: "give_up", description: "The job cannot continue. Ends the run. The reason is one reason sentence, then optionally one question offering two other ways.", strict: true, input_schema: { type: "object", properties: { reason: str("Why, in plain polite Korean") }, required: ["reason"], additionalProperties: false } },
   ];
 }
 
@@ -341,6 +353,8 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
   let nudged = false;
   /** 한 답에 tool_use 가 여럿 왔을 때 하지 않은 것들의 답 — 첫 걸음의 결과와 함께 보낸다 */
   let held: Anthropic.ToolResultBlockParam[] = [];
+  /** 이 실행에서 AI 호출을 다시 시도한 횟수 — BRAIN_RETRY.perRun 까지(비용이 두 배로 새지 않게) */
+  let retried = 0;
   const trace = (item: ClaudeTrace) => options.onTrace?.(item);
   const stop = (why: string, customer: string): AgentAction => { trace({ type: "stop", why }); meter.end(); return { kind: "fail", reason: customer }; };
 
@@ -417,6 +431,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
     switch (block.name) {
       case "open_url": return { actions: [{ kind: "navigate", url: text(data.url) }] };
       case "select_option": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "select", ...at, option: text(data.option) }] } : { answer: "select_option needs x and y.", error: true }; }
+      case "stop_before": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "click", ...at, hold: true }] } : { answer: "stop_before needs x and y.", error: true }; }
       case "ask_human": { const reason = HUMAN_REASONS.find((item) => item.reason === data.reason)?.reason ?? "confirm"; return { actions: [{ kind: "ask_human", reason, message: one(text(data.message), 200) }] }; }
       case "ask_choice": { const options = Array.isArray(data.options) ? data.options.filter((item): item is string => typeof item === "string").map((item) => one(item, 40)) : []; return { actions: [{ kind: "ask_choice", question: one(text(data.question), 200), options }] }; }
       case "use_saved_login": { const part = data.part === "username" || data.part === "password" || data.part === "totp" || data.part === "session" ? data.part : null; return part ? { actions: [{ kind: "use_secret", ref: text(data.ref), part }] } : { answer: "part must be username, password, totp, or session.", error: true }; }
@@ -454,26 +469,39 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
       for (let round = 0; round < 3; round++) {
         const why = meter.check();
         if (why) return stop(why, LIMIT_STOP_LINES[meter.stopScope ?? "run"]);
-        let response: Anthropic.Message;
-        try {
-          response = await call({
-            model: meter.model,
-            max_tokens: meter.maxOutputTokens,
-            // 지시문 끝에 캐시 표시 — 도구 정의와 지시문이 한 덩어리로 캐시된다. 맨 위 cache_control 은 대화의 마지막 블록까지를 걸음마다 캐시한다
-            system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-            cache_control: { type: "ephemeral" },
-            tools: [COMPUTER_TOOLSET, ...customTools()],
-            // 한 번에 한 걸음 — 걸음마다 안전 검사와 화면 확인을 거친다
-            tool_choice: { type: "auto", disable_parallel_tool_use: true },
-            output_config: { effort: options.effort ?? "medium" },
-            messages,
-          });
-        } catch (error) {
-          // 오류 글에는 요청 내용이 섞일 수 있다 — 종류만 남긴다. 손님 말은 실패 종류 표에서(요청 오류 · 붐빔 · 서비스 오류 · 연결 실패를 나눈다)
-          const status = typeof (error as { status?: unknown })?.status === "number" ? ` ${(error as { status: number }).status}` : "";
-          const kind = aiFailKind(error);
-          return stop(`AI 호출 실패: ${error instanceof Error ? error.name : "error"}${status} (${kind})`, FAIL_KINDS[kind].customer);
+        let response: Anthropic.Message | null = null;
+        const params: Anthropic.MessageCreateParamsNonStreaming = {
+          model: meter.model,
+          max_tokens: meter.maxOutputTokens,
+          // 지시문 끝에 캐시 표시 — 도구 정의와 지시문이 한 덩어리로 캐시된다. 맨 위 cache_control 은 대화의 마지막 블록까지를 걸음마다 캐시한다
+          system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+          cache_control: { type: "ephemeral" },
+          tools: [COMPUTER_TOOLSET, ...customTools()],
+          // 한 번에 한 걸음 — 걸음마다 안전 검사와 화면 확인을 거친다
+          tool_choice: { type: "auto", disable_parallel_tool_use: true },
+          output_config: { effort: options.effort ?? "medium" },
+          messages,
+        };
+        /*
+         * AI 호출이 실패하면 곧바로 멈추지 않는다 — 다시 불러 볼 만한 종류(붐빔 · 서비스 오류 · 연결 실패, 실패 종류 표의 retry)만
+         * 한 번 부를 때 BRAIN_RETRY.perCall 번 · 한 실행에서 모두 BRAIN_RETRY.perRun 번까지. 다시 부르기 전에도 비용 차단기를 다시 본다
+         */
+        let failed: { kind: ReturnType<typeof aiFailKind>; why: string; status: number | null } | null = null;
+        for (let attempt = 0; ; attempt++) {
+          try { response = await call(params); break; }
+          catch (error) {
+            // 오류 글에는 요청 내용이 섞일 수 있다 — 종류만 남긴다. 손님 말은 실패 종류 표에서(요청 오류 · 붐빔 · 서비스 오류 · 연결 실패를 나눈다)
+            const status = typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : null;
+            const kind = aiFailKind(error);
+            failed = { kind, status, why: `AI 호출 실패: ${error instanceof Error ? error.name : "error"}${status === null ? "" : ` ${status}`} (${kind})` };
+            if (!FAIL_KINDS[kind].retry || attempt >= BRAIN_RETRY.perCall || retried >= BRAIN_RETRY.perRun) break;
+            const limit = meter.check();
+            if (limit) return stop(limit, LIMIT_STOP_LINES[meter.stopScope ?? "run"]);
+            retried++;
+            trace({ type: "retry", why: failed.why, left: BRAIN_RETRY.perRun - retried });
+          }
         }
+        if (!response) return stop(failed?.why ?? "AI 호출 실패", failLine(failed?.kind ?? "ai_network", undefined, failed?.status ?? undefined));
         const spent = meter.add(response.usage);
         // 받은 그대로 대화에 붙인다(생각 블록 포함) — 지난 대화는 고치지 않는다
         messages.push({ role: "assistant", content: response.content as Anthropic.ContentBlockParam[] });
@@ -482,10 +510,10 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
         const use = uses[0];
         trace({ type: "call", n: ++traceN, tool: use?.name ?? `(${response.stop_reason})`, detail: use ? detailOf(use) : "", say, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, cacheWriteTokens: response.usage.cache_creation_input_tokens ?? 0, cacheReadTokens: response.usage.cache_read_input_tokens ?? 0, ...spent });
 
-        if (response.stop_reason === "refusal") return stop("AI 가 이 요청을 거절했어요", "AI 가 이 일을 진행하지 못해서 멈췄어요");
-        if (response.stop_reason === "max_tokens") return stop("AI 답이 길이 상한에서 잘렸어요", "AI 답이 잘려서 멈췄어요");
+        if (response.stop_reason === "refusal") return stop(FAIL_KINDS.ai_refused.why, failLine("ai_refused"));
+        if (response.stop_reason === "max_tokens") return stop(FAIL_KINDS.ai_cut.why, failLine("ai_cut"));
         if (!use) {
-          if (nudged) return stop("AI 가 도구를 쓰지 않고 끝냈어요", "AI 가 일을 끝맺지 못해서 멈췄어요");
+          if (nudged) return stop(FAIL_KINDS.ai_no_tool.why, failLine("ai_no_tool"));
           nudged = true;
           messages.push({ role: "user", content: [{ type: "text", text: "Reply with a tool call: take the next step, or call ask_human, ask_choice, finish, or give_up." }] });
           continue;
@@ -506,7 +534,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
         if (first.kind === "done" || first.kind === "fail") meter.end();
         return first;
       }
-      return stop("AI 가 같은 자리에서 맴돌았어요", "AI 가 다음 걸음을 정하지 못해서 멈췄어요");
+      return stop(FAIL_KINDS.ai_stuck.why, failLine("ai_stuck"));
     },
   };
 }

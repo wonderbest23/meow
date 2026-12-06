@@ -282,7 +282,10 @@ async function main() {
     const restarted: unknown[] = [];
     const out = await reportFollowUp(state as never, { deviceBrowser: true, startDevice: async (spec) => { restarted.push(spec); return { ok: true as const, runId: "run-x" }; } });
     assert.equal(restarted.length, 0, "기기로 다시 시작하지 않는다"); assert.equal(out?.card, undefined); assert.equal(out?.avoid, undefined, "다른 길 도구도 쥐지 않는다");
-    assert.match(out!.report.say, /^끝까지 하지 못했어요\./, "한 줄 알림");
+    // 한 줄 알림 — 끝 한 줄이 실패 종류 표의 줄(까닭 + 두 길 물음, #733)이면 AI 를 부르지 않고 그 줄 그대로
+    const { isFailLine } = await import("../lib/agent/run/fail-kinds");
+    assert.ok(isFailLine(out!.report.say), `한 줄 알림 — 실패 종류 표의 줄: ${out!.report.say}`);
+    assert.equal(out!.report.fixed, true, "AI 를 부르지 않고 그 줄 그대로");
     assert.ok(!/\n/.test(out!.report.say));
     // 서버로 이어 갈 수 없는 까닭 — 기기 로그인 상태는 휴대폰에만 있다
     await assert.rejects(driver.exportSession(), /device_browser_keeps_session_on_phone/);

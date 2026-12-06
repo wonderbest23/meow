@@ -589,7 +589,7 @@ export class RunnerCore {
       this.live.set(id, live);
       this.deps.summaries.put(this.kept(live, this.publicState(live)));
       // 손님을 기다린 시간까지 합친 절대 상한 — 넘겨받기가 여러 번이어도 브라우저를 끝없이 잡고 있지 않는다
-      live.wallTimer = this.schedule(() => { void live.run.stop("시간이 너무 오래 걸려서 멈췄어요"); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
+      live.wallTimer = this.schedule(() => { void live.run.stop(failLine("too_long")); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
       this.deps.log(`run start run=${id} ${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}${connect ? "" : ` autonomy=${autonomy}`}${device ? " where=device" : ""}`);
       void live.run.start();
       return { status: 200, body: { runId: id, ...(saveOff ? { saveOff: true } : {}) } };

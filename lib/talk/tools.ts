@@ -36,6 +36,7 @@ import { CONNECT_NEED_TOOLS, connectCardShown, WORK_AFTER_CONNECT_CARD } from ".
 import { connectionForSite } from "../agent/connections";
 import { routeOrDefault, serverBrowserClosed } from "../agent/site-routes";
 import { whereToRun, type WorkJob } from "../agent/where";
+import { sameAsk } from "./work-active";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -80,6 +81,10 @@ export type TalkToolContext = {
    * say: 도구가 한 일의 한 줄(저장했어요 · 카드의 한 줄 …) · question: 보기 칩에 딸린 질문 문장 · cards: 이번 차례에 낸 카드 수
    */
   turn?: { say: string[]; question: string; cards: number; /** 차례 끝에 늘 붙는 줄(멈춤 답의 완료형 — lib/talk/stop.ts) */ tail?: string[]; /** 손님이 이번 말에 말하지 않은 예전 값을 쓴 이름(lib/talk/reply-style.ts) */ reused?: string[]; message?: string };
+  /** 지난 대화(화면이 보낸 것) — 도는 일을 시작시킨 말과 이번 말이 같은지 가리는 데만 쓴다(lib/talk/work-active.ts sameAsk) */
+  history?: ReadonlyArray<{ role: string; text: string }>;
+  /** 화면이 지켜보는 끝나지 않은 일 번호 — 그 일이 끝나면 화면이 결과 차례를 보내므로, 그 일 뒤에만 다른 부탁을 줄 세운다 */
+  watching?: string;
   /**
    * 서버 브라우저 일(작업 서버) — 이 계정이 쓸 수 있을 때만 있다. start: 목표로 시작 · pending: 지금 돌고 있는 일의 대기 중인 승인 요청 · answer: 그 요청에 답을 넘긴다(먹었으면 true)
    * 어느 것도 본인확인 정보 · 금고 값을 주고받지 않는다
@@ -242,8 +247,13 @@ export function taskCard(recipe: AgentRecipe, plan: Pick<ServerPlan, "id" | "tit
   return { kind: "task", id, planId: plan.id, recipeId: recipe.id, title: recipe.title, line: actions.length ? `${actions.join(" · ")}만 직접 하시면 돼요.` : recipe.summary, rows, startable, href: agentTaskHref(recipe.id, plan.id), ...(app ? { identity: { app } } : {}) };
 }
 
-/** 한 번에 한 가지 — 도는 일이 있는 동안 같은 대화에서 새 일을 시작하지 않는다(2026-12-06 운영: 기다리다 같은 말을 또 보내자 같은 일이 하나 더 시작됐다). start_work 가 그때 돌려주는 상태. 규칙 시험: scripts/talk-work-once.test.ts */
-export const WORK_ONE_AT_A_TIME = { running: "already_running", ended: "result_coming" } as const;
+/**
+ * 한 번에 한 가지 — 도는 일이 있는 동안 같은 대화에서 새 일을 시작하지 않는다(2026-12-06 운영: 기다리다 같은 말을 또 보내자 같은 일이 하나 더 시작됐다). start_work 가 그때 돌려주는 상태.
+ *   running · ended  그 일을 시작시킨 같은 부탁(또는 화면이 지켜보지 않는 일) — 새 일 없이 답 없이 끝(#709)
+ *   queued           다른 부탁 — 버리지 않고 줄 세운다. 화면이 앞 일의 결과 차례 뒤에 그 말을 다시 보내 따로 답한다(참고 앱 실측 2026-12-06 06-two: 알림 말풍선 없음 · 첫 답 뒤 둘째 답)
+ * 같은 말 · 다른 말 판단은 lib/talk/work-active.ts sameAsk 한 곳. 규칙 시험: scripts/talk-work-once.test.ts · scripts/engine-reply-shape.test.ts ①
+ */
+export const WORK_ONE_AT_A_TIME = { running: "already_running", ended: "result_coming", queued: "queued" } as const;
 
 export const TALK_TOOLS: TalkTool[] = [
   {
@@ -355,7 +365,7 @@ export const TALK_TOOLS: TalkTool[] = [
   {
     name: "start_work", status: "ready", activity: STATUS_WORDS.command,
     // 시작했으면(또는 입력 카드 · 넣을 내용 카드를 냈으면) 차례가 끝난다 — 손님이 일을 맡긴 차례에 덧말 · 설정 질문이 붙지 않는다. 시작하지 못했으면 AI 가 이어서 말한다
-    ends: (result) => ["started", "waiting_for_identity_form", "values_shown", "already_running", "result_coming"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
+    ends: (result) => ["started", "waiting_for_identity_form", "values_shown", "already_running", "result_coming", "queued"].includes(String((result as { status?: unknown } | null)?.status ?? "")),
     when: "they ask you to do, check, find or fill in something on a website - anything a browser can do, listed or not",
     description: "Start working in the server browser right away, from one goal sentence. There is no button for the founder to press and no confirmation step: the work is running when this returns. Pass `goal` (what the founder asked, in their words), `plan` (the ONE Korean sentence you tell the founder: what you will do, how far you go, and where you stop), `title` (the name of the job as a short Korean noun phrase - 2 to 20 characters, for example 예약 문의 보내기 or 주문 폼 입력 - never the founder's own sentence or a request like ...해 줘; it heads the approval card), `emoji` (one emoji that fits the job, for example 📝), and, only when you know them, where to begin: `start_url` (a public https address you are sure of) and/or `hint_recipe` (the id of a listed task - only a memo that helps the browser agent). Both are optional: by default start from the goal alone. Reading and looking around need no permission. " + pressPromiseRule() + " Internal, private or non-https addresses are refused. For a task that needs 간편인증 the card's own form collects the identity details once before starting; you never see them.",
     input_schema: { type: "object", properties: {
@@ -390,7 +400,12 @@ export const TALK_TOOLS: TalkTool[] = [
       // 도는 일이 있으면 새 일을 시작하지 않는다 — 같은 부탁을 또 보내도 일 · 카드 · 비용이 두 번 생기지 않는다(WORK_ONE_AT_A_TIME). 막힌 뒤 다른 길로 잇는 차례(avoidSites)는 앞 일이 이미 끝난 뒤다
       const busy = context.avoidSites?.length ? null : await context.work.active?.().catch(() => null);
       // 참고 앱 실측(2026-12-06): 입력창은 막히지 않고 '진행 중이에요' 같은 답도 없다 — 새 일도 답도 없이 차례가 끝난다(빈 답은 화면이 말풍선으로 남기지 않는다)
-      if (busy) return { status: busy.state === "running" ? "already_running" : "result_coming", started: false, note: "A job is already running for this founder (or has just ended and its result is about to be told). Nothing new was started. Say nothing. Your turn ends here." };
+      // 다른 부탁이고 화면이 그 일을 지켜보고 있으면 — 버리지 않고 줄 세운다(화면이 앞 일의 결과 차례 뒤에 이 말을 다시 보낸다). 같은 부탁 · 화면이 모르는 일은 예전처럼 답 없이 끝
+      if (busy && busy.runId === context.watching && !sameAsk(context.turn?.message ?? "", context.history ?? [])) {
+        context.emit({ type: "queued", runId: busy.runId });
+        return { status: WORK_ONE_AT_A_TIME.queued, started: false, note: "Another job is still running, so this new request was not started now. It is kept and comes back to you by itself right after the running job's result is told - do it then. Say nothing now. Your turn ends here." };
+      }
+      if (busy) return { status: busy.state === "running" ? WORK_ONE_AT_A_TIME.running : WORK_ONE_AT_A_TIME.ended, started: false, note: "A job is already running for this founder (or has just ended and its result is about to be told). Nothing new was started. Say nothing. Your turn ends here." };
       if (known && !recipe && !startUrl) { context.turn?.say.push(`${known.title}: 아직 준비하고 있어요.`); return { status: "being_prepared", name: known.title, started: false, say: `${known.title}: 아직 준비하고 있어요.` }; }
       if (startUrl && (startUrl === "about:blank" || !checkUrl(startUrl).ok)) return { error: "that address cannot be opened: only public https sites. Ask the founder for the site, or use a public https address you are sure of" };
       // 시작 주소 · 설명서가 없어도 목표만으로 시작한다(범용 비서 — 목표가 기본 길). 작업 서버 쪽 필수 검사(lib/agent/remote/service.ts AGENT_NO_START)는 그 파일 담당이 푼다
