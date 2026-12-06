@@ -1,40 +1,34 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import PlanList from "./PlanList";
 import { useAccount } from "./use-account";
 import { useTalkEntry } from "./use-talk-entry";
-import { appSignedOutHome, TALK_HOME_SENT_KEY, talkHomeRedirect } from "../../lib/talk/entry";
+import { appSignedOutHome, talkHomeRedirect } from "../../lib/talk/entry";
 
 /*
- * 첫 화면을 대화로(lib/talk/entry.ts) — 대화를 쓸 수 있는 계정(운영자 · 손님에게 열면 손님도)이 이 탭에서 /plan 을 처음 열면 /plan/talk 로 보낸다(참고 앱처럼 대화가 첫 화면).
- * 로그인 전 · 대화를 못 쓰는 계정 · 상태를 모르는 동안은 아무것도 하지 않는다(그리는 것도 없다 — 아래 목록 화면은 전과 같다).
- * 한 번 보낸 뒤에는 이 탭에서 /plan 이 기존 첫 화면 그대로다(대화 화면의 왼쪽 단추 · '새 대화'가 /plan 으로 온다 — 되돌아가는 고리 막기).
- * 앱 안 · 로그인 전(쿠키는 있는데 로그인이 풀린 경우 — 미들웨어는 쿠키만 보고 지나간다)도 같은 규칙(appSignedOutHome)으로 새 대화의 로그인 안내로 보낸다.
- *   inApp · talkOn 은 서버가 넘긴다(lib/talk/app-home-server.ts). 로그인 전 보내기는 '보냈다' 표시(TALK_HOME_SENT_KEY)를 읽지도 적지도 않는다.
+ * 첫 화면을 대화로(lib/talk/entry.ts) — /plan 을 열면 대화를 쓸 수 있는 계정은 열 때마다 /plan/talk 로, 로그인 전이면 새 대화의 로그인 안내로 보낸다(앱 · 웹 같다).
+ * 어디로 갈지 알기 전에는 옛 사업 첫 화면(PlanList)을 그리지 않는다 — 옛 화면이 잠깐 보였다 바뀌거나, 한 번 다녀온 뒤 옛 화면이 그대로 남던 것을 막는다
+ * (2026-12-06 사장님: "배포했다며 하단바도 그대로인데?"). 옛 화면을 그리는 것은 대화를 못 쓰는 계정 · 대화가 꺼져 있을 때 · /plan?view=all 같은 다른 주소뿐이다.
+ * 로그인 전 보내기는 보통 미들웨어(middleware.ts)가 그리기 전에 한다 — 여기는 쿠키가 낡은 경우의 안전망. inApp · talkOn 은 서버가 넘긴다(lib/talk/app-home-server.ts).
  */
-function TalkHome({ inApp, talkOn }: { inApp: boolean; talkOn: boolean }) {
+export default function PlanHome({ inApp, talkOn }: { inApp: boolean; talkOn: boolean }) {
   const router = useRouter();
   const account = useAccount("/plan");
   const entry = useTalkEntry(account);
+  const [stay, setStay] = useState(false);
   useEffect(() => {
-    if (account && !account.authenticated) {
-      const signedOut = appSignedOutHome({ inApp, talkOn, signedIn: false, pathname: window.location.pathname });
-      if (signedOut) router.replace(signedOut);
+    if (!account) return;
+    const { pathname, search } = window.location;
+    if (!account.authenticated) {
+      const signedOut = appSignedOutHome({ inApp, talkOn, signedIn: false, pathname });
+      if (signedOut) router.replace(signedOut); else setStay(true);
       return;
     }
-    let sent = true;
-    try { sent = sessionStorage.getItem(TALK_HOME_SENT_KEY) === "1"; } catch { /* 저장소를 못 쓰면 보내지 않는다 — 고리가 생기지 않게 */ }
-    const target = talkHomeRedirect({ entry, pathname: window.location.pathname, search: window.location.search, sent });
-    if (!target) return;
-    try { sessionStorage.setItem(TALK_HOME_SENT_KEY, "1"); } catch { return; }
-    router.replace(target);
+    if (!entry) return;
+    const target = talkHomeRedirect({ entry, pathname, search });
+    if (target) router.replace(target); else setStay(true);
   }, [account, entry, inApp, talkOn, router]);
-  return null;
-}
-
-// /plan — 내 플랜 목록(대시보드). 앱 안 · 로그인 전이면 미들웨어가 그리기 전에 보낸다(쿠키가 없을 때)
-export default function PlanHome({ inApp, talkOn }: { inApp: boolean; talkOn: boolean }) {
-  return <><TalkHome inApp={inApp} talkOn={talkOn} /><PlanList /></>;
+  return stay ? <PlanList /> : null;
 }
