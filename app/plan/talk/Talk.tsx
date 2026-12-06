@@ -5,8 +5,10 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowUp, AudioLines, ChevronDown, CircleAlert, Plus, X } from "lucide-react";
 import { hydrateFromServer } from "../../../lib/plan-builder/plan-store";
-import { holdPartial, whenLine } from "../../../lib/talk/bubbles";
-import { talkBubbles, talkStreamText } from "../../../lib/talk/stream-events";
+import { whenLine } from "../../../lib/talk/bubbles";
+import { settledBubbles, talkBubbles, talkStreamText, talkWriting } from "../../../lib/talk/stream-events";
+import { answerMark, newAnswerPreview, type AnswerMark } from "../../../lib/talk/new-answer";
+import { applyLive } from "../../../lib/talk/live-apply";
 import { TALK_LIMITS } from "../../../lib/talk/config";
 import { takeTalkOpen } from "../../../lib/talk/explore-start";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
@@ -37,6 +39,7 @@ import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
 import { TalkRunWatch } from "./TalkRunWatch";
 import { TalkThinkingBlock } from "./TalkThinking";
+import { TalkNewAnswer } from "./TalkNewAnswer";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
 import { useTalkFind, useTalkSendOnce } from "./use-talk-extras";
 import { keepCapture } from "../../../lib/artifacts/capture-client";
@@ -127,8 +130,9 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   const [draft, setDraft] = useState("");
   const [multi, setMulti] = useState(false);
   const [attach, setAttach] = useState(false);
-  /** 위로 올려 읽는 중 — '최신으로' 원 */
+  /** 위로 올려 읽는 중 — '최신으로' 원 · 올리기 시작할 때 보이던 마지막 AI 말풍선 자리(그 뒤 새 답이면 알약 — lib/talk/new-answer.ts) */
   const [away, setAway] = useState(false);
+  const [mark, setMark] = useState<AnswerMark | null>(null);
   /** 답장 중인 말풍선 · 길게 눌러 연 메뉴 · 알림 링크(?run=)로 연 작업 */
   const [reply, setReply] = useState<TalkReply | null>(null);
   const [menu, setMenu] = useState<PressTarget | null>(null);
@@ -169,8 +173,11 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     // 서버가 끝까지(명세 10 §12-5 강제 종료) — 앱을 껐다 연 사이 아직 만드는 중인 답은 끝날 때까지 다시 받아 채운다(lib/talk/finish-turn.ts)
     for (const id of server.sending ?? []) void recoverTalkAnswer({ answerId: id, read: () => fetchServerTalk(key), sleep: wakeableSleep, now: Date.now }).then((got) => { if (got && plan.current === key) update((current) => current.map((message) => (message.id === id ? got : message))); });
   }, [update]);
-  // 실시간 통로(TALK_EVENTS_ENABLED · 운영자 — lib/talk/live-events.ts): 다른 기기 · 서버에서 대화가 바뀌면 서버 기록과 다시 합친다(꺼져 있으면 요청 한 번 뒤 그만)
-  useTalkLiveEvents(ready ? planId ?? "new" : null, () => { if (!busy.current) void syncServer(plan.current, all.current); });
+  /** 실시간으로 받은 말 — 받는 사이 다른 대화로 옮겼거나 답이 돌기 시작했으면 버린다 */
+  const liveApply = useCallback((key: string | null) => (change: (current: TalkMessage[]) => TalkMessage[]) => { if (plan.current === key && !busy.current) update(change); }, [update]);
+  // 실시간 통로(TALK_EVENTS_ENABLED · 운영자 — lib/talk/live-events.ts): 다른 기기 · 서버에서 대화가 바뀌면 — 앞 번호가 이어지면 붙이고, 비면 빈 곳만 받고,
+  // epoch 이 바뀌었거나 번호를 모르면 서버 기록과 처음부터 다시 합친다(lib/talk/live-apply.ts · 꺼져 있으면 요청 한 번 뒤 그만)
+  useTalkLiveEvents(ready ? planId ?? "new" : null, (data) => { if (!busy.current) void applyLive(data, { current: () => all.current, apply: liveApply(plan.current), full: () => void syncServer(plan.current, all.current), fetchAfter: (afterSeq) => fetchServerTalk(plan.current, afterSeq), knownEpoch: () => knownEpoch(plan.current), read: (seq) => pushServerTalk(plan.current, { read: seq }) }); });
   const patch = useCallback((id: string, change: (message: TalkMessage) => TalkMessage) => update((current) => current.map((message) => (message.id === id ? change(message) : message))), [update]);
 
   /*
@@ -452,8 +459,12 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   }, [draft]);
   /* 새 말 · 흘러나오는 글을 따라 내려간다 — 손님이 위로 올려 읽는 중이면 그대로 둔다 */
   useEffect(() => { const node = thread.current; if (node && stick.current) node.scrollTop = node.scrollHeight; }, [messages, resumeLine, acted, streaming]);
-  const onScroll = () => { const node = thread.current; if (!node) return; stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; setAway(!stick.current); };
-  const latest = () => { const node = thread.current; if (!node) return; stick.current = true; setAway(false); node.scrollTo({ top: node.scrollHeight, behavior: "smooth" }); };
+  const onScroll = () => {
+    const node = thread.current; if (!node) return;
+    stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; setAway(!stick.current);
+    if (stick.current) setMark(null); else setMark((was) => was ?? answerMark(messages, streaming));
+  };
+  const latest = () => { const node = thread.current; if (!node) return; stick.current = true; setAway(false); setMark(null); node.scrollTo({ top: node.scrollHeight, behavior: "smooth" }); };
   // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
   useBackLayer(Boolean(sheet || attach), () => { setSheet(null); setAttach(false); });
   useEffect(() => {
@@ -559,7 +570,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   } });
   const rest = restStates(messages, payOpened.ids);
   /* 생각하는 중 덩어리를 어디에 그릴지 — 한 곳(lib/talk/thinking.ts). 위로 올라오던 한 줄(전화 · 줄 서기)도 덩어리가 없으면 대화 맨 아래 덩어리로 */
-  const thinking = thinkingPlan(messages, { streaming, busy: new Set([...waiting, ...(sending ? [sending] : [])]), line: workLine?.text ?? null, calling: messages.some((message) => message.cards?.some((card) => card.kind === "call" && Boolean(card.live) && !card.ended)), waiting: thinkingWaitingTurns(messages, rest), now: Date.now() });
+  const thinking = thinkingPlan(messages, { streaming, busy: new Set([...waiting, ...(sending ? [sending] : [])]), line: workLine?.text ?? null, calling: messages.some((message) => message.cards?.some((card) => card.kind === "call" && Boolean(card.live) && !card.ended)), waiting: thinkingWaitingTurns(messages, rest), writing: talkWriting(messages, streaming), now: Date.now() });
   const cardView = (card: TalkCard) => {
     const view = <TalkCardView key={card.id} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
     const shown = card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
@@ -574,6 +585,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   /* 링크 미리보기 — 말 안의 첫 주소 하나, 그 주소가 든 말풍선 다음(손님 · AI 둘 다 · 흘러나오는 중에는 아직) */
   const linkAfter = (text: string, message: TalkMessage) => { if (!extras || streaming === message.id) return null; const url = firstLink(text); return url && firstLink(message.text) === url ? <TalkLinkPreview key={`${message.id}-link`} url={url} /> : null; };
   const shownBand = cut ? TALK_MESSAGES.unsent : band;
+  /* 새 답 알약 — 위로 올린 뒤 새로 보인 첫 말풍선(lib/talk/new-answer.ts) */
+  const fresh = away && mark ? newAnswerPreview(messages, streaming, mark) : null;
 
   /* 일하는 중인가 — AI 차례가 돌거나 맡긴 일이 돌 때. 머리줄에는 이름 알약만 뜬다(진행 글은 대화 안 덩어리 — 2026-12-06 사장님 결정) */
   const working = Boolean(activity || workLine?.text || (watchLine && unfinished.some((run) => run.runId === watchLine.runId)));
@@ -602,7 +615,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
               : <div key={message.id} className={styles.turn} data-side="ai" data-talk-message="assistant" data-talk-id={message.id} data-talk-intro={isIntro(message.id) ? "" : undefined} data-failed={message.failed ? "" : undefined} data-typing={typing ? "" : undefined}>
                   {/* 맡긴 일의 결과 — 표 카드가 말(맺음 글)보다 먼저(lib/talk/result-cards.ts turnCards) */}
                   {turnCards(message.cards ?? []).before.map(cardView)}
-                  {talkBubbles(streaming === message.id ? holdPartial(message.text) : message.text, streaming === message.id ? undefined : message.parts, { keepBold: true }).map((bubble) => ({ bubble, text: bubble.replace(/\*\*/g, "") })).flatMap(({ bubble, text }, n) => [<p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{boldOnce(bubble).map((piece, k) => (piece.bold ? <strong key={k}>{piece.text}</strong> : piece.text))}</p>, linkAfter(text, message)])}
+                  {(streaming === message.id && !message.parts ? settledBubbles(message.text, { keepBold: true }) : talkBubbles(message.text, message.parts, { keepBold: true })).map((bubble) => ({ bubble, text: bubble.replace(/\*\*/g, "") })).flatMap(({ bubble, text }, n) => [<p key={n} className={styles.ai} data-talk-bubble="" {...(streaming === message.id ? {} : press({ id: message.id, text, role: "assistant", part: n }))}>{boldOnce(bubble).map((piece, k) => (piece.bold ? <strong key={k}>{piece.text}</strong> : piece.text))}</p>, linkAfter(text, message)])}
                   {turnCards(message.cards ?? []).after.filter((card) => !movedOut.has(card.id)).map(cardView)}
                 </div>,
               message.id === INTRO_IDS[1] ? <AutonomyChoice key="intro-choice" answered={introPick} onPicked={picked} /> : null,
@@ -616,7 +629,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
           </div>
         </div>
 
-        {away && <button type="button" className={styles.latest} aria-label="최신 대화로" onClick={latest} data-talk-latest><ChevronDown aria-hidden="true" /></button>}
+        {/* 위로 올려 읽는 중 — 그사이 새 답이 오면 입력창 위 알약(얼굴 + 답 첫머리 · 실측 10 §12-2), 아니면 ∨ 원. 둘 다 누르면 맨 아래로 */}
+        {away && (fresh ? <TalkNewAnswer text={fresh.text} onOpen={latest} /> : <button type="button" className={styles.latest} aria-label="최신 대화로" onClick={latest} data-talk-latest><ChevronDown aria-hidden="true" /></button>)}
 
         {menu && <TalkMenu target={menu} onReply={(next) => { setReply(next); box.current?.focus(); }} onRewind={rewind} onReact={reactTo} onClose={() => setMenu(null)} />}
 

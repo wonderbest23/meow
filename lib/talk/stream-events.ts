@@ -1,4 +1,4 @@
-import { plainText } from "./bubbles";
+import { bubbleParts, holdPartial, paragraphRanges, plainText, splitByParts } from "./bubbles";
 import type { TalkEvent, TalkMessage } from "./protocol";
 
 /*
@@ -19,85 +19,45 @@ export type TalkStreamEvent = TalkRetractEvent | TalkAssistantEvent | TalkSystem
 export const TALK_RETRYING = "다시 시도하는 중";
 /** thinking + typing:true 의 활동 줄(명세 01 §2-3 `JADX/b12.java:100-113` 앱 안 상태 Typing — 앱 고정 문구 "Typing…"). 구현(대입): 우리 thinking 문구("생각하는 중", lib/talk/tools.ts) 모양에 맞춘 우리말 */
 export const TALK_TYPING = "입력하는 중";
-/** 말풍선 하나의 글자 상한(명세 01 ② B-7) — 넘으면 문장 끝에서 자른다 */
-export const TALK_BUBBLE_MAX = 400;
+/** 말풍선 자르기는 lib/talk/bubbles.ts 한 곳(상한은 실측 표 talk/bubble.maxChars) — 예전 자리에서 부르던 이름 그대로 */
+export { bubbleParts, normalizeParts, splitByParts, TALK_BUBBLE_MAX } from "./bubbles";
 /** AI 호출 다시 시도 — 운영자 스위치(기본 꺼짐). 켜도 걸음마다 한 번, 다시 해도 같은 실패는 다시 부르지 않는다 */
 export const TALK_MODEL_RETRY_ENV = "TALK_MODEL_RETRY";
 export const talkModelRetryEnabled = (env: Record<string, string | undefined> = process.env) => env[TALK_MODEL_RETRY_ENV]?.trim() === "1";
 /** 다시 불러 볼 만한 실패 — 연결 · 혼잡 · 시간 초과. 요청 모양 · 인증 · 거절 · 취소는 다시 해도 같다 */
 export const TALK_RETRYABLE = new Set(["unavailable", "rate_limited", "timeout"]);
 
-const LIST = /^\s*(?:\d{1,2}[.)]|[-*•·])\s+/;
-const PARAGRAPH_GAP = /\n[ \t]*\n+/g;
-
-/** 앱 코드 사실: 위치를 0~글 길이로 묶고, 앞 값보다 작으면 앞 값으로 고친다 */
-export function normalizeParts(parts: readonly number[], length: number): number[] {
-  const out: number[] = [];
-  for (const raw of parts) {
-    const value = Math.min(length, Math.max(0, Number.isFinite(raw) ? Math.floor(raw) : 0));
-    out.push(out.length && value < out[out.length - 1] ? out[out.length - 1] : value);
-  }
-  return out;
-}
-
-/** 자르는 위치로 말풍선 조각을 — 앞뒤 빈칸은 다듬고 빈 조각은 버린다 */
-export function splitByParts(text: string, parts: readonly number[] | undefined): string[] {
-  const cuts = normalizeParts(parts ?? [], text.length);
-  const out: string[] = [];
-  let from = 0;
-  for (const cut of [...cuts, text.length]) {
-    const piece = text.slice(from, cut).replace(/^\s*\n|\s+$/g, "").trim();
-    if (piece) out.push(piece);
-    from = cut;
-  }
-  return out;
-}
-
-/** 문단(빈 줄) 범위 — 목록으로 시작하는 문단은 앞 문단에 붙는다(lib/talk/bubbles.ts aiBubbles 와 같은 경계) */
-function paragraphRanges(text: string): Array<[number, number]> {
-  const ranges: Array<[number, number]> = [];
-  let start = 0;
-  const push = (from: number, to: number) => {
-    if (!text.slice(from, to).trim()) return;
-    if (ranges.length && LIST.test(text.slice(from, to).replace(/^\s*\n/, ""))) ranges[ranges.length - 1][1] = to;
-    else ranges.push([from, to]);
-  };
-  for (const gap of text.matchAll(PARAGRAPH_GAP)) { push(start, gap.index!); start = gap.index! + gap[0].length; }
-  push(start, text.length);
-  return ranges;
-}
-
-/** 말풍선 하나가 상한을 넘으면 상한 안의 마지막 문장 끝(없으면 줄바꿈 · 빈칸)에서 자른 시작 위치들 */
-function longCuts(text: string, from: number, to: number): number[] {
-  const cuts: number[] = [];
-  let start = from;
-  while (text.slice(start, to).trim().length > TALK_BUBBLE_MAX) {
-    const lead = text.slice(start).length - text.slice(start).trimStart().length;
-    const window = text.slice(start + lead, start + lead + TALK_BUBBLE_MAX);
-    const ends = [...window.matchAll(/[.!?。…](?=\s)|\n/g)].map((match) => match.index! + match[0].length);
-    const spaces = [...window.matchAll(/\s/g)].map((match) => match.index!);
-    const at = (ends.filter((index) => index > 0).at(-1) ?? spaces.filter((index) => index > 0).at(-1) ?? TALK_BUBBLE_MAX);
-    start = start + lead + at;
-    cuts.push(start);
-  }
-  return cuts;
-}
-
-/** 확정 답의 parts — 빈 줄 경계 + 400자 넘는 말풍선은 문장 끝에서 */
-export function bubbleParts(text: string): number[] {
-  const parts: number[] = [];
-  paragraphRanges(text).forEach(([from, to], index) => {
-    if (index) parts.push(from);
-    parts.push(...longCuts(text, from, to));
-  });
-  return parts;
-}
-
 /** 화면의 말풍선 — parts 가 있으면 그 위치로, 없으면(예전 기록) 같은 규칙으로 계산. 서식 표시는 말풍선마다 지운다 */
 export function talkBubbles(text: string, parts: readonly number[] | undefined, options: { keepBold?: boolean } = {}): string[] {
   const pieces = parts ? splitByParts(text, parts) : splitByParts(text, bubbleParts(text));
   // keepBold: **굵게** 표시를 남긴다 — 화면이 말풍선마다 첫 한 번만 굵게(lib/talk/reply-style.ts boldOnce)
   return pieces.map((piece) => plainText(piece, options).trim()).filter(Boolean);
+}
+
+/** 목록 표시('12. ' · '- ')인지 정해지는 글자 수 — 빈칸을 뺀 문단 첫 네 글자면 목록인지 아닌지 더는 바뀌지 않는다 */
+const LIST_DECIDED = 4;
+/**
+ * 흘러나오는 동안 보일 말풍선 — 다 쓴(더는 바뀌지 않는) 것만. 참고 앱 실측: 최종 답은 글자가 흘러나오지 않고 말풍선 단위로 한꺼번에 뜬다
+ * (1초 캡처에서 반쯤 쓴 말풍선 0번 — 저장소 밖 행동 표 03 가). 화면(Talk.tsx) · 새 답 알약(lib/talk/new-answer.ts)이 같은 함수를 쓴다.
+ *   닫히지 않은 꼬리표 · 링크 앞까지만 본다(holdPartial). 자르는 위치(bubbleParts)마다 그 뒤가 정해졌을 때만 앞 말풍선이 다 쓴 것이다 —
+ *   상한에서 자른 곳은 바로 정해지고, 빈 줄 경계는 다음 문단이 목록(앞 말풍선에 붙는다)이 아닌 것이 정해져야 한다.
+ *   마지막 말풍선은 확정 답(assistant · parts)이 와야 보인다 — 흐름만으로는 다 썼는지 모른다.
+ */
+export function settledBubbles(text: string, options: { keepBold?: boolean } = {}): string[] {
+  const held = holdPartial(text), parts = bubbleParts(held), ranges = paragraphRanges(held);
+  const starts = new Set(ranges.map(([from]) => from)), lastStart = ranges.at(-1)?.[0];
+  let settled = 0;
+  for (const cut of parts) {
+    if (starts.has(cut) && cut === lastStart && held.slice(cut).trimStart().length < LIST_DECIDED) break;
+    settled += 1;
+  }
+  return settled ? talkBubbles(held.slice(0, parts[settled - 1]), parts.slice(0, settled - 1), options) : [];
+}
+/** 흐르는 답 가운데 아직 보이는 말풍선 · 카드가 없는 것 — 그동안 '생각하는 중' 덩어리가 '답 쓰는 중'으로 돈다(lib/talk/thinking.ts thinkingPlan) */
+export function talkWriting(messages: readonly TalkMessage[], streaming: string | null): string | null {
+  const message = streaming ? messages.find((item) => item.id === streaming) : undefined;
+  if (!message || message.parts || message.cards?.length) return null;
+  return settledBubbles(message.text).length ? null : message.id;
 }
 
 /**
