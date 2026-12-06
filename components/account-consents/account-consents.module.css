@@ -1,0 +1,3 @@
+/* 내 계정 › 동의 표 — 줄은 AI 국외 이전 줄(ai-consent-row.module.css)과 같은 모양, 줄 사이 8 */
+.list { display: grid; gap: 8px; min-width: 0; }
+.status { margin: 0; padding: 10px 14px; color: var(--app-muted, #4e5968); font-size: .875rem; line-height: 1.6; }

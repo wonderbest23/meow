@@ -21,6 +21,8 @@ import { SettingsAvatar, SettingsCard, SettingsHeader, SettingsHelpLink, Setting
 import { PLAN_VIEW_ALL } from "../MobileTabBar";
 import { DeleteAccountRow, LogoutRow } from "./AccountActions";
 import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
+import { AccountConsents } from "../../../components/account-consents/AccountConsents";
+import { useAccountProfile } from "../../../components/account-consents/use-account-profile";
 
 /*
  * /plan/me — 마이페이지.
@@ -30,6 +32,9 @@ import { AiConsentRow } from "../../../components/ai-consent/AiConsentRow";
  * 내 정보·내 사업·결제 내역을 셸 안에서 한 화면에 모은다.
  * lovable 구조 3단계 — 설정 행 카드(components/settings-row)로: 로그인 정보 → 내 사업 → 결제 내역 → 계정 정리.
  * 로그인 수단(카카오·애플) 표시·연결은 지금 서버가 알려 주지 않아(/api/auth/session 은 이메일만) 행을 두지 않는다 — 시안 문서에 적음.
+ * 계정 정보(2026-12-06): 이름 · 전화번호는 우리가 실제로 가진 값만(간편 가입의 이름 · 진행 단계 안내에 등록한 번호, 가린 값) — 없으면 줄을 만들지 않는다.
+ *   생년월일 · 사용 국가는 받지 않고, AI 학습 동의는 학습에 쓰지 않아서, 위치 약관은 위치 기능이 없어서 줄이 없다.
+ * 동의(2026-12-06): 동의 종류 × 상태 × 바꾼 때를 한 표로(components/account-consents · lib/consent/account-consents.ts). 광고 알림의 수신거부 길이 여기(#me-consents).
  */
 
 const BAD_STATUS = new Set(["canceled", "partial_canceled", "aborted", "expired", "failed"]);
@@ -90,6 +95,9 @@ export default function PlanMePage() {
   const [loadFailed, setLoadFailed] = useState(false);
   /** 이메일 복사 결과 — 읽기 프로그램에도 알린다 */
   const [copied, setCopied] = useState("");
+  /** 계정 정보 줄(이름 · 전화번호 — 가진 값만)과 동의 표가 함께 읽는 답 */
+  const profile = useAccountProfile(account?.authenticated === true);
+  const info = profile && profile !== "failed" ? profile.info : [];
 
   useEffect(() => {
     let alive = true;
@@ -181,6 +189,7 @@ export default function PlanMePage() {
 
       <SettingsSection id="me-info" title="로그인 정보">
         <SettingsCard>
+          {info.filter((row) => row.id === "name").map((row) => <SettingsRow key={row.id} title={row.label} description={<span className={styles.phoneOnly} data-account-info={row.id}>{row.value}</span>} control={<span className={styles.mono}>{row.value}</span>} />)}
           <SettingsRow title="이메일" description={account.email ? <span className={styles.phoneOnly}>{account.email}</span> : "이메일 없이 로그인한 계정이에요."}
             control={account.email ? <>
               <span className={styles.mono}>{account.email}</span>
@@ -188,6 +197,7 @@ export default function PlanMePage() {
             </> : <span className={styles.mono}>-</span>}>
             {copied && <p className={styles.rowNotice} role="status">{copied}</p>}
           </SettingsRow>
+          {info.filter((row) => row.id === "phone").map((row) => <SettingsRow key={row.id} title={row.label} description={<span className={styles.phoneOnly} data-account-info={row.id}>{row.value}</span>} control={<span className={styles.mono}>{row.value}</span>} />)}
           <SettingsRow title="이용 상태" control={<StatusBadge tone={usage.tone} done={account.usage === "all"}>{usage.label}</StatusBadge>} />
           <LogoutRow />
         </SettingsCard>
@@ -277,9 +287,9 @@ export default function PlanMePage() {
         {refundMessage && <p className={styles.refundMessage} role="status">{refundMessage}</p>}
       </SettingsSection>
 
-      {/* AI 국외 이전 동의 철회 · 다시 동의 — 모든 손님(내 설정 /plan/my 는 지금 운영자만 열린다) */}
-      <SettingsSection id="me-privacy" title="개인정보">
-        <AiConsentRow />
+      {/* 동의 — 종류 × 상태 × 바꾼 때 한 표. AI 국외 이전 줄은 이미 있는 철회 · 다시 동의 줄 그대로(모든 손님) */}
+      <SettingsSection id="me-consents" title="동의">
+        <AccountConsents ai={<AiConsentRow />} />
       </SettingsSection>
 
       <SettingsSection id="me-danger" title="계정 정리">
