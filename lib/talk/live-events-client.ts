@@ -8,11 +8,11 @@ import { liveGiveUp, parseSse, reconnectDelay, renewAfterMs } from "./live-event
  *   · 끊기면 1 · 2 · 4 · 8 · 15 · 30초(Retry-After 머리글을 따른다). 잘 붙었다가 서버가 만료로 닫으면 곧바로 다시
  *   · 화면이 뒤로 가면 끊고, 앞으로 오면 다시 연다
  *   · stream 사건의 expires_in 25초 전에 POST /api/talk/events/authorization 으로 연장
- *   · room advanced · removed · pending 꺼짐 → onChange(화면이 서버 기록과 다시 합친다 — 이미 있는 syncServer)
+ *   · room advanced · removed · pending 꺼짐 → onChange(그 사건) — 화면이 붙이기 · 빈 곳 받기 · 처음부터를 가른다(lib/talk/live-apply.ts)
  *   · 꺼짐 · 로그인 · 운영자 아님(404 · 401 · 403)이면 이 화면에서는 다시 붙지 않는다(스위치가 꺼진 지금은 요청 한 번뿐)
  * 규칙 시험: scripts/talk-live-events.test.ts
  */
-export function useTalkLiveEvents(room: string | null, onChange: () => void) {
+export function useTalkLiveEvents(room: string | null, onChange: (data: Record<string, unknown>) => void) {
   const latest = useRef(onChange);
   useEffect(() => { latest.current = onChange; });
   useEffect(() => {
@@ -45,7 +45,7 @@ export function useTalkLiveEvents(room: string | null, onChange: () => void) {
               const id = data.stream_id;
               if (renew) clearTimeout(renew);
               renew = setTimeout(() => { void fetch("/api/talk/events/authorization", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stream_id: id }) }).catch(() => undefined); }, renewAfterMs(data.expires_in));
-            } else if (item.event === "room" && (data.kind === "advanced" || data.kind === "removed" || (data.kind === "pending" && data.on === false))) latest.current();
+            } else if (item.event === "room" && (data.kind === "advanced" || data.kind === "removed" || (data.kind === "pending" && data.on === false))) latest.current(data);
           }
         }
         // 서버가 만료로 닫았다 — 곧바로 다시(붙은 직후 빠진 것을 받는다). 금방 닫혔으면 간격을 늘인다(헛돌지 않게)
