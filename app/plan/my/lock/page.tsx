@@ -13,6 +13,6 @@ export const dynamic = "force-dynamic";
 export default async function AppLockPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={APP_LOCK_TEXT.title} next="/plan/my/lock" />; notFound(); }
-  if (!appLockOn(gate.operator)) notFound();
+  if (!appLockOn(gate.sees)) notFound();
   return <SubScreen id="lock" title={APP_LOCK_TEXT.title} tone="gray"><AppLockSwitch /></SubScreen>;
 }

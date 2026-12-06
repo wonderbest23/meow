@@ -13,9 +13,7 @@
 /* 흰 바탕 — 옆 화면 틀의 스크롤 판 전체(틀 · 머리줄은 공통 틀 담당) */
 :global([data-side-screen]):has(.screen) { background: var(--ui-card); }
 .screen { display: grid; align-content: start; min-width: 0; }
-/* 공통 틀 기둥 안쪽(휴대폰 20) → 실측 좌우 16 */
-@media (max-width: 1023px) { .screen { margin-inline: -4px; } }
-.bigTitle { margin: 0; color: var(--ui-ink); font-size: 22px; font-weight: 700; line-height: 1.2; }
+/* 좌우 16(실측)은 틀 값(side 16 — 이름Head.tsx 의 틀 값)이 정한다 — 들어가는 동안 모양과 같은 자리 */
 
 /* 칩 줄 — 한 줄로 두고 옆으로 민다. 화면 끝까지 넓혀 끝이 잘려 보이지 않게(첫 칩은 왼 16) */
 .chips { display: flex; gap: 8px; min-width: 0; margin: 16px -16px 0; padding: 0 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }

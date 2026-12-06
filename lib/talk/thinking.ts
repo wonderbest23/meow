@@ -39,6 +39,7 @@ export const THINKING_WORDS = {
   ask: "부탁 읽는 중",
   report: "결과 정리하는 중",
   wait: "확인을 기다리는 중",
+  write: "답 쓰는 중",
   resume: "이어서 하는 중",
   search: "웹 검색하는 중",
   browse: "웹 둘러보는 중",
@@ -84,6 +85,9 @@ export const THINKING_TOOL_WORDS: Readonly<Record<string, string>> = {
   memory_archive_now: "기억 정리하는 중",
   edit_episode: "기억 고치는 중",
   delete_episode: "기억 지우는 중",
+  wait_for: "기다릴 일 걸어 두는 중",
+  stop_wait: "기다리던 일 그만두는 중",
+  wait_reply: "받은 답 세는 중",
 };
 
 /* ───────── 한 줄 거르기 ───────── */
@@ -306,12 +310,15 @@ export function thinkingWaitingTurns(messages: readonly TalkMessage[], rest: Rea
   return out;
 }
 
+/** 그릴 때만 붙는 '답 쓰는 중' 줄(기록에는 적지 않는다) */
+const withWriting = (lines: readonly TalkThinkingLine[], at: number): TalkThinkingLine[] => (lines.at(-1)?.text === THINKING_WORDS.write ? [...lines] : [...lines, { text: THINKING_WORDS.write, at }].slice(-THINKING_LIMITS.lines));
+
 /**
  * 대화 전체에서 덩어리를 어디에 그릴지 정한다 — 그리는 쪽(Talk.tsx)은 이 표대로만 놓는다.
  * streaming: 지금 흘러나오는 AI 답 번호 · busy: 아직 답을 기다리는 손님 말 번호(줄 선 말 · 보내는 중) · line: 위로 올라온 한 줄 · calling: 전화 중
- * waiting: 손님을 기다리는 카드로 끝난 AI 차례(thinkingWaitingTurns)
+ * waiting: 손님을 기다리는 카드로 끝난 AI 차례(thinkingWaitingTurns) · writing: 답을 쓰기 시작했지만 아직 다 쓴 말풍선이 없는 AI 답(lib/talk/stream-events.ts talkWriting)
  */
-export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming?: string | null; busy?: ReadonlySet<string>; line?: string | null; calling?: boolean; waiting?: ReadonlySet<string>; now?: number } = {}): ThinkingPlan {
+export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming?: string | null; busy?: ReadonlySet<string>; line?: string | null; calling?: boolean; waiting?: ReadonlySet<string>; writing?: string | null; now?: number } = {}): ThinkingPlan {
   const now = opts.now ?? Date.now();
   const top = new Map<string, ThinkingView>(), work = new Map<string, ThinkingView>(), merged = new Set<string>();
   const byId = new Map(messages.map((message) => [message.id, message]));
@@ -328,9 +335,10 @@ export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming
     else if (card.outcome?.status === "failed") state = "failed";
     else if (!card.outcome) state = card.thinking?.wait ? "waiting" : "live";
     else if (answer ? !answer.thinking?.endedAt && (opts.streaming === answer.id) : Boolean(notice && opts.busy?.has(notice.id))) state = "live";
+    else if (answer && opts.writing === answer.id) state = "live";
     else state = "done";
     const endedAt = thinkingEnded(state) ? (state === "done" ? answer?.thinking?.endedAt : undefined) ?? card.thinking?.endedAt ?? card.at ?? lastAt(lines, startedAt) : undefined;
-    work.set(card.id, { key: `work-${card.id}`, state, lines, startedAt, ...(endedAt ? { endedAt } : {}) });
+    work.set(card.id, { key: `work-${card.id}`, state, lines: answer && opts.writing === answer.id ? withWriting(lines, answer.thinking?.endedAt ?? lastAt(lines, startedAt)) : lines, startedAt, ...(endedAt ? { endedAt } : {}) });
   }
   for (const message of messages) {
     if (message.role !== "assistant" || !message.thinking || merged.has(message.id)) continue;
@@ -342,6 +350,8 @@ export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming
       state = "waiting";
       if (lines.at(-1)?.text !== THINKING_WORDS.wait) lines = [...lines, { text: THINKING_WORDS.wait, at: thinking.endedAt ?? lastAt(lines, thinking.startedAt) }].slice(-THINKING_LIMITS.lines);
     }
+    // 답을 쓰기 시작했지만 아직 다 쓴 말풍선이 없으면 '답 쓰는 중'으로 돈다 — 말풍선은 한꺼번에 오니 그사이 빈 곳이 없게(그릴 때만 · 요약 시간은 쓰기 시작한 때까지)
+    if (state === "done" && opts.writing === message.id) { state = "live"; lines = withWriting(lines, thinking.endedAt ?? lastAt(lines, thinking.startedAt)); }
     const endedAt = thinkingEnded(state) ? thinking.endedAt ?? lastAt(thinking.lines, thinking.startedAt) : undefined;
     top.set(message.id, { key: `top-${message.id}`, state, lines, startedAt: thinking.startedAt, ...(endedAt ? { endedAt } : {}) });
   }

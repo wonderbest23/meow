@@ -98,12 +98,12 @@ async function main() {
 
   await rule("5) /api/talk 는 켜졌을 때만 새 도구를 더한다 — 공유 파일은 그대로", async () => {
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /const builtin = talkBuiltinTools\(\{ operator: agentDeps\.isOperator\(identity\.email\) \}\)/, "운영자 판별은 같은 곳");
+    assert.match(route, /const builtin = talkBuiltinTools\(\{ operator: sees \}\)/, "운영자 판별은 같은 곳");
     assert.match(route, /const tools = talkToolsWith\(builtin\)/);
     assert.match(route, /system: talkSystemPrompt\(\{ \.\.\.\(turnTools === TALK_TOOLS \? \{\} : \{ tools: turnTools \}\), \.\.\.\(planOptional \? \{ rules: planOptionalRules\(\) \} : \{ mode: "plan-first" as const \}\) \}\)/, "꺼졌을 때 지침 호출이 예전과 같다(turnTools = 도구 표 + 켜졌을 때만 기억 도구)");
     assert.match(route, /const turnTools = memory \? \[\.\.\.base, [^\n]*\] : base;/);
     // 계획서 옵션 모드(기본 — 범용 비서)는 도구 표를 바꿔 끼운다. TALK_PLAN_FORCED=1 이면 base = tools(scripts/talk-plan-optional.test.ts)
-    assert.match(route, /const base = planOptional \? planOptionalTools\(tools, [^\n]*\) : tools;/);
+    assert.match(route, /const planTools = planOptional \? planOptionalTools\(tools, [^\n]*\) : tools;\n[^\n]*\n\s*const base = withWaitTools\(planTools, waits\?\.tools \?\? null\);/);
     assert.match(route, /tools: report && !otherWay \? RESULT_CARD_TOOLS : turnTools/, "결과 차례는 내장 도구 없이 표 카드 도구만(막혀서 다른 길로 알아보는 차례만 예외 — scripts/talk-blocked-continue.test.ts 3 · scripts/talk-result-cards.test.ts)");
     assert.ok(!/builtin/.test(read("lib/talk/tools.ts")) && !/builtin/.test(read("lib/talk/prompt.ts")), "공유 파일(tools.ts · prompt.ts)은 손대지 않는다");
   });

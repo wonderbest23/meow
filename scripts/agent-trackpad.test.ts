@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { mv } from "../lib/measured/index.mjs";
 import type { HandoverClock } from "../lib/agent/remote/handover";
 import { LEGACY_INPUTS, LIVE_INPUTS } from "../lib/agent/remote/input";
 import { readTrackpadMode, TRACKPAD_KEY, writeTrackpadMode } from "../lib/agent/remote/storage";
@@ -292,7 +293,7 @@ async function main() {
     assert.match(card, /tapAt=\{tapAt\} focusAt=\{focusField\}/, "카드는 같은 입력칸 판단(focusField)을 넘긴다");
   });
 
-  await rule("10) 375 · 412 × 812 — 더 보기 판 · 사용법 시트는 참고 앱 경계 그대로(가리는 양도 · 스크롤도 참고 앱 그대로)", () => {
+  await rule("10) 375 · 412 × 812 — 더 보기 판 · 사용법 시트는 참고 앱 경계 그대로(판 위끝만 일부러 다름 — 원을 가리지 않고 아래 틈 · 스크롤은 참고 앱 그대로)", () => {
     const { css, tsx } = ui!;
     const block = (selector: string) => { const at = css.indexOf(`${selector} {`); assert.ok(at >= 0, `${selector} 규칙`); return css.slice(at, css.indexOf("}", at)); };
     const prop = (selector: string, name: string) => { const hit = block(selector).match(new RegExp(`[{;]\\s*${name}: ([^;]+);`)); assert.ok(hit, `${selector} { ${name} }`); return hit![1].trim(); };
@@ -308,32 +309,34 @@ async function main() {
       sheetTop: 1200 / 2400, firstName: dp(1444 - 1200), name: dp(48), nameToLine: dp(5), line: dp(41), gap: dp(47),
     };
     // 더 보기 판 — 원 위끝(안전 영역 + 16)에서 잰 자리 · 오른쪽 · 폭 · 안쪽 여백 · 모서리 · 그림자
-    const top = prop(".menu", "top").match(/^calc\(env\(safe-area-inset-top, 0px\) \+ 16px \+ ([\d.]+)px\)$/);
-    assert.ok(top, `.menu top 은 원 위끝(안전 영역 + 16) + 실측 거리 — ${prop(".menu", "top")}`);
-    const fromCircle = Number(top![1]), right = px(prop(".menu", "right")), width = px(prop(".menu", "width"));
+    //   위끝만 일부러 참고 앱과 다르다(2026-12-06 운영 실제 AI 시험: 판이 위 원과 겹쳐 그려짐 = 결함) — 원 아래끝 + 틈(실측 표 handover/morePanel.gapBelowButton, 다른 길). scripts/talk-card-readable.test.ts J2
+    const SIZE = mv("doc10/2-9/headButton.size") as number, GAP = mv("handover/morePanel.gapBelowButton") as number;
+    const top = prop(".menu", "top").match(/^calc\(env\(safe-area-inset-top, 0px\) \+ 16px \+ ([\d.]+)px \+ ([\d.]+)px\)$/);
+    assert.ok(top, `.menu top 은 원 위끝(안전 영역 + 16) + 원 크기 + 틈 — ${prop(".menu", "top")}`);
+    assert.equal(Number(top![1]), SIZE, "원 크기(실측 표)"); assert.equal(Number(top![2]), GAP, "틈(실측 표)");
+    const fromCircle = SIZE + GAP, right = px(prop(".menu", "right")), width = px(prop(".menu", "width"));
     const pad = prop(".menu", "padding").split(/\s+/).map(px); assert.equal(pad.length, 3, "padding 위 · 좌우 · 아래");
     const [padTop, padSide, padBottom] = pad, row = px(prop(".menuItem", "height"));
     assert.equal(prop(".menu", "box-sizing"), "border-box", "폭 안에 여백");
-    assert.ok(Math.abs(fromCircle - (REF.panelTop - REF.circleTop)) < 0.1, `판 위끝 = 원 위끝 + ${(REF.panelTop - REF.circleTop).toFixed(2)} — ${fromCircle}`);
+    assert.ok(fromCircle > REF.panelTop - REF.circleTop, `판 위끝은 참고 앱(원 위끝 + ${(REF.panelTop - REF.circleTop).toFixed(2)})보다 아래 — 원을 가리지 않는다 · ${fromCircle}`);
     assert.ok(Math.abs(right - (REF.screenW - REF.panelRight)) < 0.1, `판 오른쪽 ${(REF.screenW - REF.panelRight).toFixed(2)} — ${right}`);
     assert.ok(Math.abs(width - (REF.panelRight - REF.panelLeft)) < 0.1, `판 폭 ${(REF.panelRight - REF.panelLeft).toFixed(2)} — ${width}`);
     assert.ok(Math.abs(padSide - (REF.rowLeft - REF.panelLeft)) < 0.1 && Math.abs(padSide - (REF.panelRight - REF.rowRight)) < 0.1, `줄 좌우 여백 8 — ${padSide}`);
     const panelH = padTop + 2 * row + padBottom;
     assert.ok(Math.abs(panelH - (REF.panelBottom - REF.panelTop)) < 0.1, `판 높이 ${(REF.panelBottom - REF.panelTop).toFixed(2)} — ${panelH}`);
-    assert.ok(Math.abs(fromCircle + padTop + row / 2 - (REF.text1 - REF.circleTop)) < 0.1, "첫 줄 글 가운데 = 원 위끝 + 57.5(실측 자리 그대로)");
-    assert.ok(Math.abs(fromCircle + padTop + row * 1.5 - (REF.text2 - REF.circleTop)) < 0.3, "둘째 줄 글 가운데 = 원 위끝 + 93.7");
+    assert.ok(Math.abs(padTop + row / 2 - (REF.text1 - REF.panelTop)) < 0.1, `첫 줄 글 가운데 = 판 위끝 + ${(REF.text1 - REF.panelTop).toFixed(1)}(판 안 자리는 실측 그대로)`);
+    assert.ok(Math.abs(padTop + row * 1.5 - (REF.text2 - REF.panelTop)) < 0.3, `둘째 줄 글 가운데 = 판 위끝 + ${(REF.text2 - REF.panelTop).toFixed(1)}`);
     assert.ok(Math.abs(px(prop(".menu", "border-radius")) - REF.corner) < 0.1, `판 모서리 ${REF.corner.toFixed(2)}`);
     const shadow = prop(".menu", "box-shadow").match(/^0 0 ([\d.]+)px rgb\(0 0 0 \/ (\.\d+)\)$/);
     assert.ok(shadow && Math.abs(Number(shadow[1]) - 2 * REF.shadowSigma) < 0.1 && Number(shadow[2]) === 0.18, `판 그림자 0 0 ${(2 * REF.shadowSigma).toFixed(1)}px .18 — ${prop(".menu", "box-shadow")}`);
-    // 375 · 412 폭에서 자리 계산 — 화면 밖으로 안 나가고, ← 원 · 메뉴 글은 안 가리고, ? · ··· 원 아래는 참고 앱만큼만 가린다
+    // 375 · 412 폭에서 자리 계산 — 화면 밖으로 안 나가고, ← 원 · 메뉴 글은 안 가리고, ? · ··· 원은 하나도 가리지 않는다(원 아래끝과 판 사이 틈)
     for (const W of [375, 412]) {
-      const circle = { top: 16, bottom: 60 }, back = { right: 16 + 44 }, help = { left: W - 16 - 44 - 10 - 44 };
+      const circle = { top: 16, bottom: 16 + SIZE }, back = { right: 16 + SIZE }, help = { left: W - 16 - SIZE - 10 - SIZE };
       const panel = { left: W - right - width, right: W - right, top: 16 + fromCircle, bottom: 16 + fromCircle + panelH };
       assert.ok(panel.left >= 0 && panel.right <= W, `${W}: 판이 화면 안 — ${panel.left}..${panel.right}`);
       assert.ok(panel.left > back.right, `${W}: ← 원은 가리지 않는다`);
       assert.ok(panel.left <= help.left, `${W}: ? 원 폭 전체가 판 아래(참고 앱도 561 < 780)`);
-      const covered = circle.bottom - panel.top, refCovered = REF.circleBottom - REF.panelTop;
-      assert.ok(Math.abs(covered - refCovered) < 0.3, `${W}: 원 아래를 ${refCovered.toFixed(1)} 가린다(참고 앱 그대로, 0 이 아니다) — ${covered.toFixed(1)}`);
+      assert.equal(panel.top - circle.bottom, GAP, `${W}: 판은 ? · ··· 원 아래끝에서 틈 ${GAP} 아래 — 가리는 양 0(참고 앱은 ${(REF.circleBottom - REF.panelTop).toFixed(1)} 가림 — 일부러 다름)`);
       assert.ok(panel.top + padTop + row / 2 - 8 > circle.bottom, `${W}: 첫 줄 글(16)은 원 아래에 다 보인다`);
     }
     // 사용법 시트 — 높이 50% · 스크롤(참고 앱 ScrollView) · 첫 이름 93 · 항목 간격 53.7

@@ -113,13 +113,31 @@ async function main() {
     const state = await run.start();
     assert.equal(state.status, "needs_human", "카트에 넣기 앞에서 승인 카드");
     assert.equal(state.request?.kind, "approve");
+    const calledBefore = requests.length;
     assert.equal(await run.answer(state.request!.id, { action: "decline" }), true);
-    assert.equal(requests.length, 3, "거절 뒤 AI 를 한 번 더 불렀다");
+    // 되돌리기 어려운 단추 카드의 [취소] = 브라우저를 닫고 끝(2026-12-06 행동 측정 2-다 · scripts/engine-reply-shape.test.ts ③) — AI 를 다시 부르지 않는다
+    assert.equal(requests.length, calledBefore, "단추 카드 거절 뒤에는 AI 를 다시 부르지 않는다");
     for (const request of requests) assert.deepEqual(requestShapeProblems(request), [], requestShapeProblems(request).join(" / "));
-    const result = lastUser(requests[2]).find((block) => block.type === "tool_result")!;
-    assert.equal(result.is_error, true); assert.match(JSON.stringify(result.content), /said no/);
     assert.ok(!web.agent("click").some((item) => item.label === "카트에 넣기"), "거절한 버튼은 눌리지 않았다");
-    assert.equal(run.state.status, "failed");
+    assert.equal(run.state.status, "stopped");
+
+    // 단계 카드(다 물어보기)의 [취소] — 그 걸음만 하지 않고 이어 간다: 다음 AI 요청도 모양 규칙을 지키고 '안 했다'를 오류 결과로 받는다
+    const web2 = new ShotWeb({ [SHOP]: { text: "상품 쪽", elements: [{ label: "자세히 보기", kind: "link", to: `${SHOP}more` }] }, [`${SHOP}more`]: { text: "자세히" } });
+    const script = [
+      () => reply([use("open_url", { url: SHOP })]),
+      () => { const at = web2.spot("자세히 보기"); return reply([use("left_click", { coordinate: [at.x, at.y] }, true)]); },
+      () => reply([use("give_up", { reason: "자세히 보기를 열지 않아서 멈췄어요." })]),
+    ];
+    const second = fakeClaude(script);
+    const run2 = new AgentRun({ id: "run-shape-2", task: { goal: "상품을 찾아 줘", start: SHOP }, vault: FULL_VAULT, brain: createClaudeBrain({ call: second.call, meter: meter(), allow: ["shop.example"] }), driver: web2, stepDelayMs: 0, sleep: async () => {}, autonomy: "ask_all" });
+    const asked = await run2.start();
+    assert.equal(asked.request?.kind, "approve", `단계 카드 — ${asked.status}`);
+    assert.equal(await run2.answer(asked.request!.id, { action: "decline" }), true);
+    assert.equal(second.requests.length, script.length, "단계 카드 거절 뒤 AI 를 다시 불러 대본 끝(give_up)까지 갔다");
+    for (const request of second.requests) assert.deepEqual(requestShapeProblems(request), [], requestShapeProblems(request).join(" / "));
+    const result = lastUser(second.requests[script.length - 1]).find((block) => block.type === "tool_result")!;
+    assert.equal(result.is_error, true); assert.match(JSON.stringify(result.content), /said no/);
+    assert.equal(run2.state.status, "failed");
   });
 
   if (failures.length) { console.log(`\n${failures.length} rule(s) failed`); process.exit(1); }

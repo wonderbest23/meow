@@ -144,7 +144,7 @@ async function main() {
     assert.equal(docCards(events).length, 0, "카드 없음");
     assert.equal(touched + ai.calls, 0, "저장소 · 서류 AI 에 닿지 않는다");
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /talkDocuments\(\{ operator: agentDeps\.isOperator\(identity\.email\)/, "/api/talk 는 운영자일 때만 서류 연결을 만든다");
+    assert.match(route, /talkDocuments\(\{ operator: sees,/, "/api/talk 는 운영자(또는 모두에게 열기)일 때만 서류 연결을 만든다");
     assert.ok(route.indexOf("admitTalkTurn(") < route.indexOf("talkDocuments("), "문을 지난 뒤에 만든다");
   });
 

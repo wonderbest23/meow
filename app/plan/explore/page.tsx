@@ -4,7 +4,8 @@ import { TalkSideLogin } from "../../../components/talk-side-screen";
 import { AGENT_RECIPES } from "../../../lib/agent/recipes";
 import { EXPLORE_TASKS } from "../../../lib/explore/tasks";
 import { talkPageGate } from "../../../lib/talk/server";
-import Explore, { EXPLORE_TITLE } from "./Explore";
+import Explore from "./Explore";
+import { EXPLORE_TITLE } from "./ExploreHead";
 import ReferenceExplore from "./ReferenceExplore";
 import { exploreReferenceBoard } from "../../../lib/explore/reference-config";
 
@@ -25,6 +26,6 @@ export default async function ExplorePage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={EXPLORE_TITLE} next="/plan/explore" />; notFound(); }
   // 참고 앱 판(칩 9 · 일감 22) — 운영자 + EXPLORE_REFERENCE_BOARD 일 때만. 아니면 지금 일감 표
-  if (gate.operator && exploreReferenceBoard()) return <ReferenceExplore />;
+  if (gate.sees && exploreReferenceBoard()) return <ReferenceExplore />;
   return <Explore selfSteps={SELF_STEPS} />;
 }

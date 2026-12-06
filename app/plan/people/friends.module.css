@@ -1,0 +1,47 @@
+/*
+ * 사람 탭 · 친구 칸 · 친구 요청 화면 — 틀 안 화면이라 틀 부품만 쓴다(시험: scripts/frame-vocabulary.test.ts · 화면 규칙 scripts/ui-rules.d/people-friends.mjs).
+ * 카드 · 사람 줄 · 얼굴 · 이름 · 시트 입력칸 · 검정 알약은 people.module.css 값을 그대로 쓴다(참고 앱 실측 2-5 · 12-10-a).
+ * 여기에는 같은 앱의 같은 종류 부품 값만(lib/measured/registry.json):
+ *   머리줄   묶음 머리 48 · 글 17 굵게(사람 탭 묶음 머리)
+ *   작은 알약 둘러보기 칩(32 알약 · 글 15 — 고르면 검정)
+ *   단계 칸   연한 바탕 타일(모서리 16) · 이름 17 · 설명 13(사람 프로필 단계 줄과 같은 뜻)
+ *   설명 줄   14 회색 — 색은 실측 색 토큰(--ui-*)만
+ */
+.head { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 0 0 8px; }
+.title { display: flex; gap: 4px; margin: 0; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 22px; }
+.invite { display: grid; place-items: center; width: 48px; height: 48px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ui-icon); cursor: pointer; }
+.invite svg { width: 20px; height: 20px; }
+.who { display: grid; flex: 1; min-width: 0; }
+.sub { overflow: hidden; color: var(--ui-sub); font-size: 13px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.acts { display: flex; flex: none; gap: 6px; }
+.pill { height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ui-chip); color: var(--ui-ink); font-size: 15px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.pill[data-strong] { background: var(--ui-ink); color: var(--ui-on-ink); }
+.pill:disabled { opacity: .5; cursor: default; }
+.note { margin: 0; padding: 4px 8px 16px; color: var(--ui-sub); font-size: 14px; line-height: 18px; word-break: keep-all; }
+.error { margin: 0; padding: 0 8px 12px; color: var(--ui-danger); font-size: 14px; line-height: 18px; word-break: keep-all; }
+.subHead { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 44px; padding: 0 8px; border: 0; border-top: 1px solid var(--ui-card-line); background: none; color: var(--ui-sub); font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.subHead svg { width: 16px; height: 16px; margin-left: auto; transition: transform .15s ease-out; }
+.subHead[aria-expanded="false"] svg { transform: rotate(180deg); }
+.sheetLine { margin: 0; color: var(--ui-sub); font-size: 14px; line-height: 18px; word-break: keep-all; }
+.levels { display: grid; gap: 8px; }
+.level { display: grid; gap: 2px; padding: 12px 16px; border: 0; border-radius: 16px; background: var(--ui-chip); color: var(--ui-ink); text-align: left; cursor: pointer; }
+.level strong { font-size: 17px; line-height: 21px; }
+.level span { color: var(--ui-sub); font-size: 13px; line-height: 16px; word-break: keep-all; }
+.level[aria-checked="true"] { background: var(--ui-ink); color: var(--ui-on-ink); }
+.level[aria-checked="true"] span { color: var(--ui-on-ink); opacity: .75; }
+.level:disabled { cursor: default; }
+.briefForm { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
+.briefLabel { grid-column: 1 / -1; color: var(--ui-ink); font-size: 15px; font-weight: 600; }
+/* 여러 줄 칸 — 시트 입력칸과 같은 바탕 · 글(휴대폰 입력칸 글 16 — 확대 막기), 모서리는 타일 16 */
+.brief { box-sizing: border-box; width: 100%; min-width: 0; min-height: 64px; padding: 10px 16px; border: 0; border-radius: 16px; background: var(--ui-chip); color: var(--ui-ink); font: inherit; font-size: 16px; line-height: 21px; resize: none; }
+.brief::placeholder { color: var(--ui-sub); }
+.sheetActs { display: grid; gap: 8px; }
+.plain, .danger { min-height: 48px; border: 0; border-radius: 999px; background: var(--ui-chip); color: var(--ui-ink); font-size: 16px; font-weight: 600; cursor: pointer; }
+.danger { color: var(--ui-danger); font-weight: 700; }
+.plain:disabled, .danger:disabled { opacity: .5; cursor: default; }
+/* 친구 요청 화면(/plan/people/add) — 흰 카드 하나(사람 탭 카드) 안에 얼굴 · 이름 · 한 줄 · 입력칸 · 검정 알약 */
+.addCard { display: grid; justify-items: center; gap: 12px; padding: 24px 16px; text-align: center; }
+.addCard > form, .addCard > a { justify-self: stretch; }
+.addName { margin: 0; color: var(--ui-ink); font-size: 21px; font-weight: 700; line-height: 26px; word-break: break-all; }
+.bigFace { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--ui-chip); color: var(--ui-icon); font-size: 21px; font-weight: 700; }
+.back { display: grid; place-items: center; min-height: 48px; border-radius: 999px; background: var(--ui-chip); color: var(--ui-ink); font-size: 16px; font-weight: 600; text-decoration: none; }

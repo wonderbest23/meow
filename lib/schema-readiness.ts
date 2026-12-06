@@ -84,6 +84,7 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261206130000_schedules_offers.sql", feature: "자율 채팅 예약 작업 · 앱 안 알림 · 먼저 하는 제안(절차 · 예약 · 실행 기록 · 알림 · 제안 · 알림 설정)", tables: ["people", "playbooks", "schedules", "playbook_runs", "talk_activity", "talk_offers", "talk_notice_settings"], onlyWhen: { env: "TALK_SCHEDULE_ENABLED", label: "자율 채팅 예약 작업을 켠 경우" } },
   { file: "20261207120000_agent_vault_log.sql", feature: "금고 사용 기록(값을 쓰기 전에 한 줄 — 없으면 기록을 켠 작업 서버가 금고를 쓰지 않아요)", tables: ["agent_vault_log"], functions: ["agent_vault_log_forget"], onlyWhen: { env: "AGENT_VAULT_LOG_ENABLED", label: "금고 사용 기록을 켠 경우" } },
   { file: "20261207160000_talk_room_prefs.sql", feature: "사업(대화)별 알림 끄기", tables: ["talk_room_prefs"], onlyWhen: { env: "TALK_ROOM_MUTE_ENABLED", label: "사업별 알림 끄기를 켠 경우" } },
+  { file: "20261209100000_people_links.sql", feature: "친구(계정끼리) · 사람별 공개 범위 · 한 사람 막기", tables: ["people_links"], onlyWhen: { env: "PEOPLE_FRIENDS_ENABLED", label: "친구 기능을 켠 경우" } },
   { file: "20261207180000_talk_handoffs.sql", feature: "이름 붙은 큰 일(계획 · 진행 기록 · 결과 · 결과 확인 배지)", tables: ["talk_handoffs"], onlyWhen: { env: "TALK_HANDOFF_ENABLED", label: "큰 일을 켠 경우" } },
   { file: "20261207181000_entry_gate.sql", feature: "입장 제한(초대 코드 · 혼잡 문)", tables: ["entry_invite_codes", "entry_passes", "entry_active"], functions: ["entry_use_invite"], onlyWhen: { env: "ENTRY_GATE_ENABLED", label: "입장 제한을 켠 경우" } },
   { file: "20261208100000_daily_usage_counters.sql", feature: "무료 기능 하루 상한(홈페이지 AI 채우기 하루 3번 · 무료 계정 사진 장수 · 바이트) — 없으면 AI 채우기와 사진 올리기가 막혀요", tables: ["daily_usage_counters"], functions: ["bump_daily_usage", "release_daily_usage"] },
@@ -105,6 +106,7 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261205000224_talk_daily_usage.sql", feature: "대화 하루 한도(새벽 4시에 다시 참 · 사용량 %)", tables: ["talk_daily_usage"], functions: ["bump_talk_daily_usage", "refund_talk_daily_usage"], onlyWhen: { env: "TALK_DAILY_LIMIT_ENABLED", label: "대화 하루 한도를 켠 경우" } },
   { file: "20261207171000_talk_seq.sql", feature: "자율 채팅 대화 번호 · 되감기 기록 번호(epoch)", columns: [["talk_threads", "log_epoch"], ["talk_threads", "rewind_floor_seq"]], onlyWhen: { env: "TALK_SEQ_ENABLED", label: "대화 번호 · 이어 받기를 켠 경우" } },
   { file: "20261014120000_iap_payment_methods.sql", feature: "앱 인앱결제(애플·구글) 결제 기록(없으면 앱 결제가 반영되지 않아요)", manual: "payment_orders 결제 수단 제약에 APPLE_IAP·GOOGLE_IAP 가 있는지 SQL 편집기에서 확인" },
+  { file: "20261206023911_talk_waits.sql", feature: "기다렸다 깨어나 잇기(조건 지켜보기 · 정한 시각 · 다른 사람 답 — 기다림 · 알림)", tables: ["talk_waits", "talk_wait_notices"], onlyWhen: { env: "TALK_WAIT_ENABLED", label: "기다렸다 깨어나 잇기를 켠 경우" } },
 ];
 
 /** 코드가 쓰지만 마이그레이션이 만들지 않는 것 — 손으로 만들어야 한다 */

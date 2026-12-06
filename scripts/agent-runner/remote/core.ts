@@ -19,6 +19,7 @@ import { answerFits, cleanAnswer } from "../../../lib/agent/run/requests";
 import { DEFAULT_POLL_AFTER_S, runnerEstablishment } from "../../../lib/agent/remote/session-ready";
 import { AgentRun } from "../../../lib/agent/run/runner";
 import { DeviceBrowserDriver } from "../../../lib/agent/device/driver";
+import { cleanWatch, watchOnce } from "./watch";
 import { createFrameGate, type FrameGate } from "./frame-gate";
 import { RTC_LIMITS, type RtcFactory, type RtcSession } from "./rtc";
 import type { AgentTask, Brain, BrowserDriver, HumanInput, RunState, SealedAccess } from "../../../lib/agent/run/types";
@@ -49,6 +50,9 @@ import { cleanPermissionTable } from "../../../lib/agent/connection-settings";
  *     GET  /vault/item → {ok:true, vault} — 금고형 로그인을 맡을 수 있는가(값은 오가지 않는다)
  *     POST /vault/item {owner, item} → {ok:true, saved:[겉모습]} — 금고형 로그인(사이트 아이디 · 비밀번호 · 2단계 키 · 앱 비밀번호 · API 키 · 주소 · 전화 — lib/agent/vault-login).
  *          비밀 칸은 손님 브라우저가 이 서버 공개키로 잠근 상자다 — 이 서버가 열어 곧바로 금고에 봉인한다. 스위치 · 열쇠가 없으면 503 {error:"vault_off"} · 모양이 틀리면 400(어느 칸인지만)
+ *     POST /watch {owner, watchId, url, test} → {state} | {state:"blocked", reason} — 기다림의 지켜보기 한 번(watch.ts · lib/wait/session-probe.ts). 맡겨 둔 그 사이트 로그인 상태로
+ *          그 화면을 읽어 판정만 돌려준다. 두뇌 · 하루 실행 장부를 쓰지 않는다 · 글자를 치지 않는다 · 화면을 중계하지 않는다. 모양이 틀리면 400 · 자리가 없으면 429 {reason:"busy"}
+ *          (실행 중인 일과 같은 자리 상한) · 금고가 꺼진 서버면 브라우저를 열지 않고 {state:"blocked", reason:"login"}
  *     GET  /healthz → 열쇠 없이 {ok:true} 만
  *     where:"device"(작업 · 자유 과제) — 손님 휴대폰 안 브라우저로 연다(lib/agent/device). 서버 크롬을 띄우지 않고, 엔진의 걸음은 device=1 로 붙은 손님 기기가 실행한다.
  *          금고(로그인 상태 · 본인확인)를 쓰지 않는다 — 로그인 · 인증은 손님이 자기 휴대폰에서 직접. 연결하기에는 쓰지 않는다(400)
@@ -315,6 +319,8 @@ export class RunnerCore {
   private readonly live = new Map<string, Live>();
   /** 자리 잡기 — 브라우저를 여는 동안에도 동시 실행 수에 들어간다(runId → owner) */
   private readonly slots = new Map<string, string>();
+  /** 지금 도는 지켜보기 수 — 실행 중인 일과 같은 자리 상한(maxConcurrent)을 나눠 쓴다 */
+  private watching = 0;
   private readonly now: () => number;
   private readonly schedule: (fn: () => void, ms: number) => Cancel;
   private closing = false;
@@ -386,7 +392,9 @@ export class RunnerCore {
       else if (req.method === "POST" && req.path === "/runs") { route = "/runs"; reply = await this.startRun(await req.body()); runId = isObject(reply.body) && typeof reply.body.runId === "string" && reply.status === 200 ? reply.body.runId : ""; }
       // 본인확인 정보를 맡을 수 있는가(금고가 켜져 있는가) — 값은 오가지 않는다
       // 세션 세우기 상태(lib/agent/remote/session-ready.ts) — 이 손님이 지금 시작할 수 있는가 · 줄 서야 하는가. 값은 상태 이름과 다시 물을 초만
-      else if (req.method === "POST" && req.path === "/establishment") { route = "/establishment"; const body = await req.body(); reply = isObject(body) && typeof body.owner === "string" && OWNER.test(body.owner) ? { status: 200, body: runnerEstablishment({ closing: this.closing, ownerActive: [...this.slots.values()].includes(body.owner), busy: this.slots.size >= this.deps.config.maxConcurrent, pollAfterS: DEFAULT_POLL_AFTER_S }) } : { status: 400, body: { error: "bad_request" } }; }
+      else if (req.method === "POST" && req.path === "/establishment") { route = "/establishment"; const body = await req.body(); reply = isObject(body) && typeof body.owner === "string" && OWNER.test(body.owner) ? { status: 200, body: runnerEstablishment({ closing: this.closing, ownerActive: [...this.slots.values()].includes(body.owner), busy: this.slots.size + this.watching >= this.deps.config.maxConcurrent, pollAfterS: DEFAULT_POLL_AFTER_S }) } : { status: 400, body: { error: "bad_request" } }; }
+      // 기다림의 지켜보기 한 번(lib/wait/session-probe.ts) — 맡겨 둔 로그인 상태로 그 화면을 읽어 판정만. 두뇌 · 하루 실행 장부를 쓰지 않는다
+      else if (req.method === "POST" && req.path === "/watch") { route = "/watch"; reply = await this.watch(await req.body()); }
       else if (req.method === "GET" && req.path === "/identity") { route = "/identity"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveIdentity) } }; }
       else if (req.method === "POST" && req.path === "/identity") { route = "/identity"; reply = await this.saveIdentity(await req.body()); }
       else if (req.method === "GET" && req.path === "/vault/item") { route = "/vault/item"; reply = { status: 200, body: { ok: true, vault: Boolean(this.deps.saveVaultItem) } }; }
@@ -522,7 +530,7 @@ export class RunnerCore {
 
     // 손님당 동시 1개 → 동시 실행 상한 → 하루 횟수 · 금액 상한. 여기부터 자리를 잡을 때까지 기다림(await)이 없다
     for (const [id, who] of this.slots) if (who === owner) return { status: 409, body: { reason: "owner_active", runId: id, ...(this.live.get(id)?.saveOff ? { saveOff: true } : {}) } };
-    if (this.slots.size >= this.deps.config.maxConcurrent) return { status: 429, body: { reason: "busy", pollAfterS: DEFAULT_POLL_AFTER_S } };
+    if (this.slots.size + this.watching >= this.deps.config.maxConcurrent) return { status: 429, body: { reason: "busy", pollAfterS: DEFAULT_POLL_AFTER_S } };
     const id = `run-${[...crypto.getRandomValues(new Uint8Array(10))].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
     const { config } = this.deps;
     // 장부는 하루 하나 — 줄마다 손님 가명이 붙어 손님별 상한과 서버 전체 상한을 함께 센다(다시 떠도 이어서 센다)
@@ -575,19 +583,48 @@ export class RunnerCore {
           for (const rtc of rtcs) rtc.session.close();
           await made.dispose().catch(() => {});
           const usd = meter.current?.usd ?? 0;
-          this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)}`);
+          // 숫자 대조로 뺀 줄 수(unchecked) — 화면 글 없이 수만 남긴다(lib/agent/run/number-guard.ts)
+          this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)} unchecked=${state.result?.unchecked ?? 0}`);
         },
       });
       this.live.set(id, live);
       this.deps.summaries.put(this.kept(live, this.publicState(live)));
       // 손님을 기다린 시간까지 합친 절대 상한 — 넘겨받기가 여러 번이어도 브라우저를 끝없이 잡고 있지 않는다
-      live.wallTimer = this.schedule(() => { void live.run.stop("시간이 너무 오래 걸려서 멈췄어요"); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
+      live.wallTimer = this.schedule(() => { void live.run.stop(failLine("too_long")); }, config.runMaxMs + 2 * config.handoffTimeoutMs);
       this.deps.log(`run start run=${id} ${connect ? "connect" : recipe ? "recipe" : "task"}=${connect ? connect.connection.id : recipe ? recipe.id : "free"}${connect ? "" : ` autonomy=${autonomy}`}${device ? " where=device" : ""}`);
       void live.run.start();
       return { status: 200, body: { runId: id, ...(saveOff ? { saveOff: true } : {}) } };
     } catch {
       this.slots.delete(id); this.live.delete(id); meter.end();
       return { status: 500, body: { error: "server_error" } };
+    }
+  }
+
+  /**
+   * 지켜보기 한 번(watch.ts) — 모양이 틀리면 400 · 자리가 없으면 429(다음 차례에) · 금고가 없는 서버면 브라우저를 열지 않고 막힘(login).
+   * 금고 창구는 맡긴 일과 같은 sealedFor(가명, 기다림 번호 — 금고 사용 기록의 '어느 작업'). 화면은 중계하지 않는다. 답은 판정만
+   */
+  async watch(raw: unknown): Promise<HttpReply> {
+    const input = cleanWatch(raw);
+    if (!input) return { status: 400, body: { error: "bad_request" } };
+    if (this.closing || this.slots.size + this.watching >= this.deps.config.maxConcurrent) return { status: 429, body: { reason: "busy", pollAfterS: DEFAULT_POLL_AFTER_S } };
+    if (!this.deps.sealedFor) return { status: 200, body: { state: "blocked", reason: "login" } };
+    this.watching += 1;
+    try {
+      const verdict = await watchOnce({ url: input.url, test: input.test }, {
+        sealed: this.deps.sealedFor(input.owner, input.watchId),
+        open: async () => {
+          const made = await this.deps.createDriver({ runId: input.watchId, owner: input.owner, viewport: cleanViewport(null), onFrame: () => {}, onGone: () => {} });
+          try {
+            if (typeof made.driver.open === "function") await made.driver.open();
+            try { const done = made.driver.setViewing?.(false); if (done) void done.catch(() => {}); } catch { /* 중계 없음 */ }
+          } catch (error) { await made.dispose().catch(() => {}); throw error; }
+          return made;
+        },
+      });
+      return { status: 200, body: verdict.state === "blocked" ? { state: verdict.state, reason: verdict.reason } : { state: verdict.state } };
+    } finally {
+      this.watching -= 1;
     }
   }
 

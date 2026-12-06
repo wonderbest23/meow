@@ -56,7 +56,7 @@ async function main() {
     assert.equal(message?.kind, "notice");
   });
 
-  await rule("f) 광고 — 동의한 손님만 · 제목 앞 (광고) · 본문 끝 수신거부 · 누르면 알림 설정 · 밤에는 안 보냄", () => {
+  await rule("f) 광고 — 동의한 손님만 · 제목 앞 (광고) · 본문 끝 수신거부 · 누르면 광고 수신을 끄는 자리 · 밤에는 안 보냄", () => {
     const item = { kind: "ad" as const, title: "새 기능", body: "계획서 비교 기능이 생겼어요." };
     assert.equal(announcementMessage(item, { account: "acc", adConsent: false, now: kst(13) }), null);
     assert.equal(announcementMessage(item, { account: "acc", adConsent: true, now: kst(22) }), null);
@@ -64,7 +64,9 @@ async function main() {
     assert.ok(ad.title.startsWith("(광고) "));
     assert.ok(ad.body.endsWith(AD_UNSUBSCRIBE_LINE));
     assert.equal(ad.deeplink, AD_UNSUBSCRIBE_PATH);
-    assert.match(read("lib/push/server.ts"), /const adConsent = false;/, "광고 동의는 #644 가 맡는다 — 잇기 전까지 웹 광고는 보내지 않는다");
+    // 동의는 계정의 광고성 정보 수신 기록에서만 — 끄면 꾸러미가 만들어지지 않는 것은 scripts/account-consents.test.ts 3) 이 보내는 길을 직접 돌려 본다
+    assert.match(read("lib/push/server.ts"), /const adConsent = item\.kind === "ad" \? await adConsentFor\(marketingConsentStore\(\), userId\) : false;/, "광고 알림이 계정의 광고 수신 기록을 읽지 않아요");
+    assert.equal(AD_UNSUBSCRIBE_PATH, "/plan/me?to=consents", "수신거부 길은 광고 수신 줄이 있는 내 계정 › 동의");
   });
 
   await rule("g) 운영자만 · 기본 꺼짐 · 표는 onlyWhen · 탈퇴 때 함께 지워짐", () => {

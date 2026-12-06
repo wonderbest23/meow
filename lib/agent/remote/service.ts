@@ -19,7 +19,8 @@ import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
 import { cleanCompare } from "../../talk/compare";
 import { agentAccess, type AgentScope } from "./access";
-import { dailyRunLimit, operatorDailyRunLimit, runnerConfig, type RunnerConfig } from "./config";
+import { runnerConfig, type RunnerConfig } from "./config";
+import { accountLimit } from "../../account-limits";
 import { AGENT_KEY_HEADER, ownerAlias, signLiveToken } from "./token";
 import { agentQueueEnabled, cleanEstablishment, DEFAULT_POLL_AFTER_S, withStartingRetry, type Establishment } from "./session-ready";
 
@@ -189,6 +190,12 @@ function cleanActivity(raw: unknown): RunActivity | null {
   return { state, label };
 }
 
+/**
+ * 금고(로그인 상태 저장 · 꺼내 쓰기)를 쓸 수 있는 계정 — 로그인 저장은 연결하기와 같은 일이라 운영자만(./access.ts scope "operator").
+ * 맡긴 일의 canSave 와 기다림의 로그인 화면 확인(lib/wait/borrowed-gates.ts)이 이 한 함수를 쓴다.
+ */
+export const agentVaultAllowed = (email: string | null, deps: Pick<AgentDeps, "env" | "isOperator">): boolean => agentAccess(email, deps, "operator");
+
 /** canSave: 끝난 뒤 '로그인 상태 저장' 제안을 보일 수 있나 — 로그인 저장은 연결하기와 같은 일이라 운영자만(./access.ts scope "operator") */
 function publicState(json: Record<string, unknown>, runId: string, env?: Record<string, string | undefined>, canSave = true): PublicRunState {
   const state = json as Partial<RunState>;
@@ -248,15 +255,23 @@ export async function runnerAutonomy(identity: AgentIdentity, deps: Pick<AgentDe
  * 이 계정의 하루 시작 상한 — 손님은 AGENT_DAILY_RUN_LIMIT(기본 10) 그대로, 운영자는 AGENT_OPERATOR_DAILY_RUN_LIMIT(기본 60).
  * 장부(계정마다 한 줄)는 같고 숫자만 다르다. 운영자인지는 서버가 읽은 계정과 운영자 문(./access.ts scope "operator")으로만 정한다 — 요청에 실린 값은 보지 않는다.
  * 손님 상한이 0(모두 막기)이면 운영자도 막히고, 운영자가 손님보다 덜 받지는 않는다(규칙 시험 scripts/agent-operator-daily-limit.test.ts)
+ * 숫자는 계정 한도 표(lib/account-limits.ts) 한 곳에서 — 내 설정 사용량 카드도 같은 표를 읽는다(scripts/account-limits.test.ts)
  */
 function startLimit(identity: AgentIdentity, deps: Pick<AgentDeps, "env" | "isOperator">): number {
-  const base = dailyRunLimit(deps.env);
-  return base > 0 && agentAccess(identity.email, deps, "operator") ? Math.max(base, operatorDailyRunLimit(deps.env)) : base;
+  return accountLimit("work-starts", agentAccess(identity.email, deps, "limit"), deps.env);
+}
+
+/**
+ * 맡긴 일 하루 시작 장부에 한 번 센다(같은 장부 · 같은 상한) — 서버 브라우저를 바로 열지 않는 맡긴 일(기다렸다 깨어나 잇기 · lib/wait/server.ts)이
+ * 만들 때 쓴다. 상한 안이면 true. 깨어나 실제로 시작하는 일은 startAgentRun 이 따로 센다
+ */
+export async function countAgentDailyStart(identity: AgentIdentity, deps: Pick<AgentDeps, "env" | "isOperator" | "countDailyStart">): Promise<boolean> {
+  return deps.countDailyStart(identity!.userId, startLimit(identity!, deps));
 }
 
 export async function startAgentRun(identity: AgentIdentity | null, body: unknown, deps: AgentDeps): Promise<AgentResult<{ runId: string; live: LiveTicket }>> {
   const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
-  // 연결하기(로그인 상태 저장) · 기기 안 브라우저는 이번에 손님에게 열지 않는다 — 스위치와 상관없이 운영자 문
+  // 연결하기(로그인 상태 저장) · 기기 안 브라우저는 운영자 문(./access.ts scope "operator") — AGENT_OPEN_TO_ALL 로는 열리지 않고 모두에게 열기(OPEN_ALL_TO_SIGNED_IN)로 열린다
   const pass = await gate(identity, deps, input.kind === "connect" || input.where !== undefined ? "operator" : "remote");
   if (blocked(pass)) return pass;
   const DAILY = () => fail(429, "AGENT_DAILY_LIMIT", "오늘은 더 시작할 수 없어요. 내일 다시 눌러 주세요.");
@@ -299,7 +314,7 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   }
   if (device) send = { ...send, where: "device" };
   // 로그인 저장 · 금고는 운영자만(./access.ts scope "operator") — 작업 서버가 그 실행 내내 지키도록 늘 싣는다(손님 = allowSave:false → 금고 없이 · saveLogin 무시)
-  const canSave = agentAccess(identity!.email, deps, "operator");
+  const canSave = agentVaultAllowed(identity!.email, deps);
   send = { ...send, allowSave: canSave };
   // 알림 받을 손님의 봉인된 표 — 작업 서버가 상태가 바뀔 때 POST /api/agent/runs/:id/event 로 돌려준다(계정 번호는 봉인 안에만)
   const muted = deps.roomMuted ? await deps.roomMuted(identity!.ownerHash, typeof send.planId === "string" ? send.planId : null).catch(() => false) : false;

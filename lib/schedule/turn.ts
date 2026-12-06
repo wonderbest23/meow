@@ -57,6 +57,8 @@ export async function scheduledTurn(input: { playbook: Playbook; schedule: Sched
   const context: TalkToolContext = {
     ownerHash: playbook.ownerHash, planId: current?.business.planId ?? null, said: [playbook.body.task], store: deps.store,
     remoteAvailable: Boolean(work), now: deps.now, emit,
+    // 예약한 일 — 손님이 앱을 보고 있지 않을 때 돈다: 어디서 돌릴지 표(lib/agent/where.ts)의 scheduled 줄 = 서버 브라우저
+    workJob: "scheduled",
     ...(work ? { work: {
       start: (spec) => work.start(spec, autonomy),
       // 화면 없는 차례에는 손님이 답할 대기 요청이 없다

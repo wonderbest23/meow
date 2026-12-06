@@ -26,7 +26,7 @@ const CLIENT_ID = /^[A-Za-z0-9_-]{1,100}$/;
 async function gate() {
   const checked = talkGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
   if (!checked.ok) return { refused: NextResponse.json({ error: { code: checked.code, message: checked.message } }, { status: checked.status, headers: NO_STORE }) } as const;
-  return { ownerHash: checked.identity.ownerHash, operator: checked.operator } as const;
+  return { ownerHash: checked.identity.ownerHash, sees: checked.sees } as const;
 }
 const planOf = (raw: unknown) => (typeof raw === "string" && PLAN_ID.test(raw) ? raw : null);
 
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
       if (rewound && !rewound.ok) { refusedRewind = { code: rewound.code }; throw new Error("rewind refused"); }
       return rewound;
     };
-    await rewindTalkMemory(talkMemoryServer({ operator: checked.operator }), () => history.read(checked.ownerHash, planId), checked.ownerHash, rewind, cut).catch((error) => { if (!refusedRewind) throw error; });
+    await rewindTalkMemory(talkMemoryServer({ operator: checked.sees }), () => history.read(checked.ownerHash, planId), checked.ownerHash, rewind, cut).catch((error) => { if (!refusedRewind) throw error; });
     const refused = refusedRewind as { code: keyof typeof TALK_REWIND_ERRORS } | null;
     if (refused) return NextResponse.json({ error: { code: refused.code, message: TALK_REWIND_ERRORS[refused.code].message } }, { status: TALK_REWIND_ERRORS[refused.code].status, headers: NO_STORE });
   }

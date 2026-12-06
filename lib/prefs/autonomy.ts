@@ -37,8 +37,8 @@ export function autonomyIndex(level: unknown): number {
   const at = AUTONOMY_LEVELS.findIndex((item) => item.id === level);
   return at >= 0 ? at : AUTONOMY_LEVELS.findIndex((item) => item.id === AUTONOMY_DEFAULT);
 }
-/** 세 단계 아래에 늘 보이는 한 줄 */
-export const ALWAYS_ASK_LINE = "어느 단계에서도 결제 · 송금 · 최종 제출 · 삭제는 먼저 물어요.";
+/** 세 단계 아래에 늘 보이는 한 줄 — 누가 누르나는 되돌리기 어려운 상태 변경 표(lib/agent/run/guard.ts)와 같게(결제 · 송금 · 최종 제출은 손님이 직접, 삭제는 여쭤본 뒤 — scripts/press-promise.test.ts) */
+export const ALWAYS_ASK_LINE = "어느 단계에서도 결제 · 송금 · 최종 제출은 직접 누르시게 넘기고, 삭제는 먼저 물어요.";
 
 const RANK: Record<AutonomyLevel, number> = { ask_all: 0, ask_irreversible: 1, max_auto: 2 };
 

@@ -96,6 +96,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await optionalDelete("account_login_sessions", "user_id", userId);
     // 사업(대화)별 알림 끄기(표가 없으면 건너뜀)
     await optionalDelete("talk_room_prefs", "owner_hash", ownerHash);
+    // 친구 · 공개 범위 · 막기 — 내가 본 줄과 남이 나를 본 줄 모두(표가 없으면 건너뜀)
+    await optionalDelete("people_links", "owner_hash", ownerHash);
+    await optionalDelete("people_links", "peer_hash", ownerHash);
     // 대화 하루 한도 사용량(숫자만 — 표가 없으면 건너뜀)
     await optionalDelete("talk_daily_usage", "user_id", userId);
     // 무료 기능 하루 상한 숫자(AI 채우기는 식별 해시, 사진은 계정 id — 표가 없으면 건너뜀)
@@ -131,6 +134,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await optionalDelete("account_security_docs", "owner_hash", ownerHash);
     // 4-4) 예약 작업 · 앱 안 알림 · 먼저 하는 제안(실행 기록 → 예약 → 절차 순서) — 표가 없으면 건너뛰고, 그 밖의 오류는 던진다(lib/schedule/delete.ts)
     result.deleted.schedules = await removeScheduleRows(supabase, ownerHash);
+    // 4-4a) 기다렸다 깨어나 잇기(lib/wait) — 알림 줄 → 기다림 순서. 표가 없으면 건너뜀
+    await optionalDelete("talk_wait_notices", "owner_hash", ownerHash);
+    await optionalDelete("talk_waits", "owner_hash", ownerHash);
     // 4-4b) 앱 설정 문서(언어 · 탭 · 안내 · 대화방 · 신고 요약 — lib/app-prefs). 표가 없으면 건너뜀
     await optionalDelete("app_prefs_docs", "owner_hash", ownerHash);
     // 4-4b) 이름 붙은 큰 일(lib/handoff) — 표가 없으면 건너뛴다

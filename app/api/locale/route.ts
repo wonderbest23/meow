@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "../../../lib/account-auth";
 import { isSameOriginRequest } from "../../../lib/http/same-origin";
 import { chooseLocale, i18nEnabled, LOCALE_COOKIE } from "../../../lib/i18n/locales";
-import { isEditorPreviewAccount } from "../../../lib/landing/editor-preview";
+import { seesOperatorFeatures } from "../../../lib/landing/editor-preview";
 
 export const runtime = "nodejs";
 const NO_STORE = { "Cache-Control": "private, no-store, max-age=0" };
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   if (!sameSite(request)) return NextResponse.json({ error: { code: "FORBIDDEN" } }, { status: 403, headers: NO_STORE });
   const user = await getAuthenticatedUser().catch(() => null);
   const body = await request.json().catch(() => null) as { locale?: unknown } | null;
-  const choice = chooseLocale({ signedIn: !!user, enabled: i18nEnabled({ operator: isEditorPreviewAccount(user?.email) }), value: body?.locale });
+  const choice = chooseLocale({ signedIn: !!user, enabled: i18nEnabled({ operator: seesOperatorFeatures(user) }), value: body?.locale });
   const response = NextResponse.json(choice.body, { status: choice.status, headers: NO_STORE });
   if (choice.cookie === "clear") response.cookies.delete(LOCALE_COOKIE);
   else if (choice.cookie) response.cookies.set(LOCALE_COOKIE, choice.cookie.set, { httpOnly: false, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: YEAR_SECONDS });

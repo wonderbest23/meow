@@ -244,13 +244,13 @@ const memoryStorage = () => { const map = new Map<string, string>(); return { ge
 
   await rule("나3) 화면 — 사람 탭은 꺼지면 그대로(입구 자리는 null) · 일 지도 화면은 404 · 운영 설정 · 미리보기 설정에 켜 두지 않았다", () => {
     const page = code(read("app/plan/people/page.tsx")), people = code(read("app/plan/people/People.tsx")), entry = code(read("app/plan/people/StaffMapEntry.tsx"));
-    assert.match(page, /staff=\{await staffMapPageOn\(gate\.operator\)\}/, "문이 준 운영자 값 + 스위치로만");
-    assert.match(people, /function People\(\{ ideas = false, staff = false \}/, "넘겨받지 않으면 꺼짐");
+    assert.match(page, /staff=\{await staffMapPageOn\(gate\.sees\)\}/, "문이 준 값(운영자 또는 모두에게 열기) + 스위치로만");
+    assert.match(people, /function People\(\{ ideas = false, staff = false, friends = false \}/, "넘겨받지 않으면 꺼짐");
     assert.match(people, /<StaffMapSlot on=\{staff\} \/>/);
     assert.match(entry, /export function StaffMapSlot\(\{ on \}: \{ on: boolean \}\) \{\s*return on \? <StaffMapEntry \/> : null;\s*\}/, "꺼져 있으면 아무것도 그리지 않는다");
     assert.match(people, /<Link href=\{talkAskHref\("staff"\)\} className=\{styles\.emptyButton\}>직원 연결<\/Link>/, "빈 상태 [직원 연결] 은 그대로");
     const workPage = code(read("app/plan/people/work-map/page.tsx"));
-    assert.match(workPage, /if \(!\(await staffMapPageOn\(gate\.operator\)\)\) notFound\(\);/);
+    assert.match(workPage, /if \(!\(await staffMapPageOn\(gate\.sees\)\)\) notFound\(\);/);
     assert.ok(!read("wrangler.jsonc").includes(STAFF_MAP_ENV), "운영 설정에 켜 두지 않는다(사장님 OK 뒤 따로)");
     assert.ok(!read("scripts/preview/env.sh").includes(STAFF_MAP_ENV), "미리보기는 쿠키로만 켠다(사람 탭 기본 화면 시험이 그대로 돈다)");
     const server = code(read("lib/staff-map/server.ts"));

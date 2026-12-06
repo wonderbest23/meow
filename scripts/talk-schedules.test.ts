@@ -124,7 +124,7 @@ async function main() {
     await runTalkTurn({ message: "안녕", history: [], state: "" }, { model, system: "s", tools: TALK_TOOLS, context: { ownerHash: OWNER, planId: null, said: [], store: business, remoteAvailable: false, now: () => MON_8, emit: () => undefined }, maxSteps: 1 });
     assert.ok(!model.tools[0].includes("draft_schedule"), "준비물이 없으면 도구가 없다");
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /schedule: scheduleToolDeps\(identity, agentDeps\.isOperator\(identity\.email\)/, "/api/talk 는 운영자 여부를 넘긴다");
+    assert.match(route, /schedule: scheduleToolDeps\(identity, sees,/, "/api/talk 는 운영자 여부를 넘긴다");
     assert.match(read("lib/schedule/server.ts"), /if \(!operator \|\| !scheduleEnabled\(\)\) return undefined;/, "운영자 + 스위치가 아니면 준비물이 없다");
   });
   await rule("b) 저장 전 코드 검사 — 이름 2~30자 · 할 일 · 비밀번호 · 주민번호 · 카드 모양 거절 · 이름이 겹치면 ' 2'", async () => {
@@ -504,7 +504,7 @@ async function main() {
     const { aiConsentRoute, AI_CONSENT_EXEMPT } = await import("../lib/consent/ai-routes");
     assert.ok(aiConsentRoute("/api/talk/offers", "POST"), "제안 만들기는 AI — 동의 먼저");
     for (const path of ["/api/talk/actions", "/api/talk/screen-data", "/api/talk/offers/impressions", "/api/talk/notification-settings"]) assert.ok(AI_CONSENT_EXEMPT.some((item) => item.path === path && item.why.length > 10), path);
-    assert.match(read("lib/schedule/api.ts"), /if \(!gate\.operator \|\| !open\)/, "손님에게 대화를 열어도 운영자만");
+    assert.match(read("lib/schedule/api.ts"), /if \(!gate\.sees \|\| !open\)/, "대화만 연 손님은 아니고, 운영자 또는 모두에게 열기");
     assert.deepEqual(scheduledTools().map((tool) => tool.name).sort(), [...SCHEDULED_TOOL_NAMES].sort());
   });
 
@@ -514,7 +514,7 @@ async function main() {
     const { SCHEDULE_ACTIONS } = await import("../lib/schedule/actions");
     assert.deepEqual([...SCHEDULE_ACTIONS], ["create_scheduled_action", "toggle_scheduled_action", "delete_scheduled_action"]);
     const page = read("app/plan/my/alerts/page.tsx");
-    assert.match(page, /gate\.operator && scheduleEnabled\(\) \? await noticeSettingsServer\(\)\.read\(identity\.ownerHash\)/);
+    assert.match(page, /gate\.sees && scheduleEnabled\(\) \? await noticeSettingsServer\(\)\.read\(identity\.ownerHash\)/);
     assert.match(page, /<WorkAlerts initial=\{workAlerts\}>\{scheduleAlerts !== null \? <ScheduleAlertSwitch initial=\{scheduleAlerts\} \/> : null\}<\/WorkAlerts>/, "같은 묶음 안의 한 줄(묶음 사이 간격이 실측대로)");
     const row = read("app/plan/my/ScheduleAlertSwitch.tsx");
     assert.match(row, /className=\{styles\.pill\}/, "같은 화면의 실측 알약 줄 모양");

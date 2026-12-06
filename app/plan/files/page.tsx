@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { TalkSideLogin } from "../../../components/talk-side-screen";
 import { talkPageGate } from "../../../lib/talk/server";
 import { artifactsOpen } from "../../../lib/artifacts/server";
-import Files, { FILES_TITLE } from "./Files";
+import Files from "./Files";
+import { FILES_TITLE } from "./FilesHead";
 
 export const metadata: Metadata = { title: "보관함 | 오늘창업" };
 export const dynamic = "force-dynamic";
@@ -16,5 +17,5 @@ export default async function FilesPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={FILES_TITLE} next="/plan/files" />; notFound(); }
   // 결과물(문서 · 이미지 · 미니앱)은 스위치 TALK_ARTIFACTS_ENABLED + 운영자에게만(lib/artifacts/server.ts)
-  return <Files artifacts={artifactsOpen(gate.operator)} />;
+  return <Files artifacts={artifactsOpen(gate.sees)} />;
 }

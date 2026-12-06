@@ -129,7 +129,7 @@ async function main() {
 
   // ── /api/talk 연결 ──
   const route = readFileSync(new URL("../app/api/talk/route.ts", import.meta.url), "utf8");
-  assert.match(route, /const searchMeter = !operator && talkWebSearchOpen\(operator\) \? talkWebSearchMeter\(identity\.userId\) : null;/, "손님만 하루 상한");
+  assert.match(route, /const searchMeter = !operator && talkWebSearchOpen\(sees\) \? talkWebSearchMeter\(identity\.userId\) : null;/, "손님만 하루 상한");
   assert.match(route, /remaining: await searchMeter\.remaining\(\)/, "남은 수로 붙인다");
   assert.match(route, /model: searchMeter && webSearch\.length \? meteredWebSearchModel\(turnModel, searchMeter\) : turnModel/, "걸음마다 센다");
   assert.match(route, /mode: "plan-first" as const \}\) \}\) \+ talkWebSearchRuleFor\(webSearch\), tools/, "도구가 붙은 차례에만 지침 끝에 한 줄");

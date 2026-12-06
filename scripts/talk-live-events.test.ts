@@ -5,7 +5,7 @@
  *   3) room — 새 말이면 advanced(한 줄이고 다 됐으면 그 말을 실음) · 답 준비 중 켜짐/꺼짐 pending · 대화가 지워지면 removed. 바뀐 것만
  *   4) 다시 붙기 · 보는 주기 1 · 2 · 4 · 8 · 15 · 30초, Retry-After 를 따른다, 꺼짐 · 로그인 · 운영자 아님이면 다시 붙지 않는다
  *   5) 스위치(TALK_EVENTS_ENABLED) 꺼짐이면 404, 운영자만 — 길 · 화면 연결 확인
- *   6) 화면 — 뒤로 가면 끊고 앞으로 오면 다시, 바뀌면 이미 있는 서버 합치기(syncServer)
+ *   6) 화면 — 뒤로 가면 끊고 앞으로 오면 다시, 받은 사건은 화면이 앞 번호로 판단(applyLive — 이어지면 붙이고 비면 빈 곳만 · 그 규칙은 talk-bubble-delivery 4)
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,10 +16,11 @@ const row = (seq: number, role: "user" | "assistant", status: TalkHistoryRow["st
 
 async function main() {
   // 1) 모양
-  const chunk = sseChunk({ event: "room", data: { room_id: "plan-1", kind: "advanced", last_seq: 7 } });
-  assert.equal(chunk, 'event: room\ndata: {"room_id":"plan-1","kind":"advanced","last_seq":7}\n\n');
+  // advanced 에 앞 번호(prev_seq)가 붙었다 — 화면이 빈 번호만 받으려면 이 사건 앞의 마지막 번호가 있어야 한다(talk-bubble-delivery 4)
+  const chunk = sseChunk({ event: "room", data: { room_id: "plan-1", kind: "advanced", last_seq: 7, prev_seq: 6 } });
+  assert.equal(chunk, 'event: room\ndata: {"room_id":"plan-1","kind":"advanced","last_seq":7,"prev_seq":6}\n\n');
   const parsed = parseSse(chunk + ": ping\n\nevent: weird\ndata: {}\n\nevent: sync\ndata: {broken\n\nevent: stream\ndata: {\"stream_id\":\"a\"");
-  assert.deepEqual(parsed.events, [{ event: "room", data: { room_id: "plan-1", kind: "advanced", last_seq: 7 } }], "주석 · 모르는 이름 · 깨진 JSON 은 버린다");
+  assert.deepEqual(parsed.events, [{ event: "room", data: { room_id: "plan-1", kind: "advanced", last_seq: 7, prev_seq: 6 } }], "주석 · 모르는 이름 · 깨진 JSON 은 버린다");
   assert.equal(parsed.rest, 'event: stream\ndata: {"stream_id":"a"', "덜 온 덩어리는 다음으로 넘긴다");
 
   // 2) 줄기 번호 · 연장
@@ -41,11 +42,11 @@ async function main() {
   rows = [...rows, row(3, "user", "received", "다른 기기에서")];
   const step1 = await watcher.tick();
   assert.equal(step1.length, 2);
-  assert.deepEqual(step1[0].data, { room_id: "plan-1", kind: "advanced", last_seq: 3, element: { v: 1, message: { id: "m3", role: "user", text: "다른 기기에서", at: 1_000_003 } } }, "새 말 하나 → 그 말을 실어 보낸다");
+  assert.deepEqual(step1[0].data, { room_id: "plan-1", kind: "advanced", last_seq: 3, prev_seq: 2, element: { v: 1, message: { id: "m3", role: "user", text: "다른 기기에서", at: 1_000_003 } } }, "새 말 하나 → 그 말을 실어 보낸다");
   assert.deepEqual(step1[1].data, { room_id: "plan-1", kind: "pending", on: true, mine: true }, "손님 말 뒤 답이 없으면 준비 중");
   rows = [...rows, row(4, "assistant", "sending", "")];
   const step2 = await watcher.tick();
-  assert.deepEqual(step2.map((item) => item.data), [{ room_id: "plan-1", kind: "advanced", last_seq: 4 }], "아직 보내는 중인 답은 번호만(화면이 빠진 것을 받는다) · 준비 중은 그대로라 다시 보내지 않는다");
+  assert.deepEqual(step2.map((item) => item.data), [{ room_id: "plan-1", kind: "advanced", last_seq: 4, prev_seq: 3 }], "아직 보내는 중인 답은 번호만(화면이 빠진 것을 받는다) · 준비 중은 그대로라 다시 보내지 않는다");
   rows = rows.map((item) => item.seq === 4 ? { ...item, status: "done", text: "답" } : item);
   assert.deepEqual((await watcher.tick()).map((item) => item.data), [{ room_id: "plan-1", kind: "pending", on: false, mine: true }], "답이 끝나면 번호는 그대로여도 준비 중 꺼짐");
   assert.equal(watcher.nextDelay, 1000, "바뀌었으면 1초");
@@ -60,6 +61,7 @@ async function main() {
   const fresh = new RoomWatcher([{ key: "new", after: 0 }], read);
   const first = await fresh.tick();
   assert.equal((first[0].data as { kind?: string }).kind, "advanced", "번호 없이 붙으면 붙은 직후 한 번 알린다(빠진 것 받기)");
+  assert.equal((first[0].data as { prev_seq?: number }).prev_seq, 0, "번호 없이 붙었으면 앞 번호 0 — 화면은 제 번호와 비교해 판단");
   const failing = new RoomWatcher([{ key: "x", after: 3 }], async () => null);
   assert.deepEqual(await failing.tick(), [], "못 읽으면 아무것도 보내지 않는다");
 
@@ -73,7 +75,7 @@ async function main() {
   // 5) 스위치 · 문
   assert.equal(talkEventsEnabled({}), false); assert.equal(talkEventsEnabled({ TALK_EVENTS_ENABLED: "1" }), true);
   const route = readFileSync("app/api/talk/events/route.ts", "utf8");
-  assert.ok(route.indexOf("talkEventsEnabled(env)") < route.indexOf("talkGate(") && /!checked\.ok \|\| !checked\.operator\) return OFF\(\)/.test(route), "스위치가 먼저, 운영자만");
+  assert.ok(route.indexOf("talkEventsEnabled(env)") < route.indexOf("talkGate(") && /!checked\.ok \|\| !checked\.sees\) return OFF\(\)/.test(route), "스위치가 먼저, 운영자(또는 모두에게 열기)만");
   assert.ok(/text\/event-stream/.test(route) && /request\.signal\.aborted/.test(route) && /stopAt/.test(route), "SSE · 끊으면 멈춤 · 만료에 닫음");
   const auth = readFileSync("app/api/talk/events/authorization/route.ts", "utf8");
   assert.ok(/crossSiteBlocked/.test(auth) && /talkEventsEnabled/.test(auth) && /validStreamId/.test(auth), "연장 길 — 다른 사이트 막기 · 스위치 · 번호 모양");
@@ -85,7 +87,9 @@ async function main() {
   assert.ok(/visibilitychange/.test(client) && /visibilityState === "visible"\) void open\(\); else clear\(\)/.test(client), "뒤로 가면 끊고 앞으로 오면 다시");
   assert.ok(/retry-after/.test(client) && /liveGiveUp\(res\.status\)/.test(client) && /renewAfterMs/.test(client), "Retry-After · 그만두기 · 연장");
   const talk = readFileSync("app/plan/talk/Talk.tsx", "utf8");
-  assert.ok(/useTalkLiveEvents\(ready \? planId \?\? "new" : null, \(\) => \{ if \(!busy\.current\) void syncServer\(plan\.current, all\.current\); \}\)/.test(talk), "화면은 이미 있는 서버 합치기로 받는다");
+  // 화면은 사건을 받아 applyLive 로 — 처음부터 다시 합치기(syncServer)는 그 안의 full 로 남는다(앞 번호가 비지 않으면 받으러 가지 않음 · talk-bubble-delivery 4)
+  assert.ok(/useTalkLiveEvents\(ready \? planId \?\? "new" : null, \(data\) => \{ if \(!busy\.current\) void applyLive\(data, \{/.test(talk) && /full: \(\) => void syncServer\(plan\.current, all\.current\)/.test(talk), "화면은 받은 사건으로 판단하고, 처음부터는 이미 있는 서버 합치기로");
+  assert.ok(/latest\.current\(data\)/.test(client), "통로는 받은 사건(data)을 화면에 넘긴다");
   assert.ok(talk.indexOf("useTalkLiveEvents(") < talk.indexOf("const empty = ready"), "훅은 그리기 전 위쪽에");
   console.log("talk-live-events: ok");
 }

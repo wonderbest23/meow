@@ -275,7 +275,8 @@ async function main() {
   await rule("3-12 위로 올렸을 때만 '최신으로' 원 48", () => {
     const latest = decl(talkCss, ".latest");
     assert.equal(latest.width, px(M.latest.size)); assert.equal(latest.height, px(M.latest.size)); assert.equal(latest["border-radius"], "50%");
-    assert.match(talk, /\{away && <button type="button" className=\{styles\.latest\}/, "아래에 있지 않을 때만");
+    // 위로 올린 채 새 답이 오면 그 자리를 새 답 알약이 대신한다(실측 10 §12-2 · talk-bubble-delivery 2) — ∨ 원은 여전히 아래에 있지 않을 때만
+    assert.match(talk, /\{away && \(fresh \? <TalkNewAnswer [^}]*\} onOpen=\{latest\} \/> : <button type="button" className=\{styles\.latest\}/, "아래에 있지 않을 때만");
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 실측 규칙이 지켜지지 않아요`); process.exitCode = 1; }

@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const env = process.env;
   if (!talkEventsEnabled(env)) return OFF();
   const checked = talkGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
-  if (!checked.ok || !checked.operator) return OFF();
+  if (!checked.ok || !checked.sees) return OFF();
   const history = talkHistoryServer();
   if (!history) return OFF();
   const limited = await enforceRateLimit("talk-events", request, { limit: 30, windowMs: 60_000 });

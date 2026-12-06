@@ -5,13 +5,17 @@ import type { TalkGate } from "./gate";
  * 순수 모듈(서버 · 화면 · 시험이 같이 쓴다). 아무것도 가져오지 않는다(문의 모양만 type 으로).
  *   상태 길   GET /api/talk/status → { open, home } 두 값뿐(이메일 · 운영자 목록 · 까닭은 싣지 않는다)
  *             open = 이 계정이 대화를 쓸 수 있다(자율 채팅의 문 lib/talk/gate.ts 를 통과) → 메뉴 첫 줄 '대화'가 보인다
- *             home = 앱을 열면 대화가 첫 화면 — 운영자 계정만(손님에게 열어도 손님의 첫 화면은 그대로)
- *   메뉴      왼쪽 메뉴 · 메뉴 서랍(app/plan/RailMenu.tsx)의 첫 줄, 접은 왼쪽 줄(BusinessAppChrome), 휴대폰 머리줄의 프로필 시트(ProfileMenu) 첫 줄.
+ *             home = 앱을 열면 대화가 첫 화면 — 대화를 쓸 수 있는 계정 모두(2026-12-06 범용 대화 앱: 손님에게 열면(TALK_OPEN_TO_ALL) 손님의 첫 화면도 대화)
+ *   로그인 전 앱 안(OneulstartApp)에서 첫 화면(/ · /plan)을 열면 옛 사업 첫 화면(옛 Home · PlanList) 대신 새 대화의 로그인 안내(/plan/talk 의 TalkLogin)로 —
+ *             appSignedOutHome 한 함수를 미들웨어(middleware.ts — 그리기 전에 307, 로그인 여부는 쿠키만 lib/talk/app-home.ts)와 화면(app/plan/PlanHome.tsx — 낡은 쿠키)이 같이 부른다.
+ *             대화가 꺼져 있으면(TALK_ENABLED 없음 — 비상 끄기) 보내지 않는다(없는 화면으로 보내지 않게). 웹 브라우저는 그대로(새 소개 화면).
+ *   메뉴     왼쪽 메뉴 · 메뉴 서랍(app/plan/RailMenu.tsx)의 첫 줄, 접은 왼쪽 줄(BusinessAppChrome), 휴대폰 머리줄의 프로필 시트(ProfileMenu) 첫 줄.
  *             기존 줄과 같은 모양(같은 클래스)을 그대로 쓴다. open 이 아니면 아무것도 그리지 않는다(손님 화면은 전과 같다)
  *   첫 화면   /plan(주소 뒤에 아무것도 없을 때)을 이 탭에서 처음 열면 운영자는 /plan/talk 로 간다. 한 번 보낸 뒤에는 /plan 이 기존 첫 화면 그대로다 —
  *             대화 화면의 왼쪽 단추 · '새 대화'(/plan)로 되돌아가는 고리를 막고, 운영자가 손님 첫 화면을 그대로 볼 수 있게.
  *             /plan?view=all(내 사업) 같은 다른 주소는 보내지 않는다.
- * 규칙 시험: scripts/talk-entry.test.ts
+ *             로그인 전 보내기(appSignedOutHome)는 이 표시를 읽지도 적지도 않는다 — 로그인 전 /plan/talk 는 어디로도 보내지 않으니 고리가 없다.
+ * 규칙 시험: scripts/talk-entry.test.ts · scripts/app-first-screen.test.ts
  */
 export const TALK_HOME = "/plan/talk";
 export const TALK_STATUS_PATH = "/api/talk/status";
@@ -24,9 +28,22 @@ export const TALK_HOME_SENT_KEY = "oneulstart:talk-home-sent";
 export type TalkEntry = { open: boolean; home: boolean };
 export const TALK_ENTRY_CLOSED: TalkEntry = { open: false, home: false };
 
-/** 문의 결과 → 화면에 보낼 두 값. 손님에게 열었어도 home 은 운영자만 */
+/** 문의 결과 → 화면에 보낼 두 값. 대화를 쓸 수 있으면(운영자 · 손님에게 연 손님) 첫 화면도 대화 */
 export function talkEntryOf(gate: TalkGate): TalkEntry {
-  return gate.ok ? { open: true, home: gate.operator } : TALK_ENTRY_CLOSED;
+  return gate.ok ? { open: true, home: true } : TALK_ENTRY_CLOSED;
+}
+
+/** 앱 안의 첫 화면 주소 — 로그인 전에 이 둘이 옛 사업 첫 화면(app/home-page.tsx Home · app/plan/PlanList.tsx)을 그렸다 */
+export const APP_FIRST_PATHS = ["/", "/plan"] as const;
+
+/**
+ * 앱 안 · 로그인 전 첫 화면 — 보낼 주소(새 대화의 로그인 안내), 아니면 null(그 화면 그대로).
+ * 웹 브라우저 · 로그인한 계정 · 대화가 꺼져 있음 · 다른 주소는 보내지 않는다. 주소 뒤 ?… 는 보지 않는다(/plan?view=all 도 같은 옛 화면이다).
+ */
+export function appSignedOutHome(input: { inApp: boolean; signedIn: boolean; talkOn: boolean; pathname: string }): string | null {
+  if (!input.inApp || input.signedIn || !input.talkOn) return null;
+  const path = input.pathname.length > 1 ? input.pathname.replace(/\/+$/, "") || "/" : input.pathname;
+  return (APP_FIRST_PATHS as readonly string[]).includes(path) ? TALK_HOME : null;
 }
 
 /** 상태 길의 답을 읽는다 — 정확히 true 인 값만 true, 그 밖의 칸은 버린다. home 은 open 일 때만 */

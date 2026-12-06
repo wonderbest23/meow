@@ -2,7 +2,7 @@ import { mustAsk, normalizeAutonomy, type ActionKind, type AutonomyLevel } from 
 import { fillScope } from "../vault-login/scope";
 import { loginSaveAllowed, sitePolicy } from "./site-policy";
 import { connectionModeAt, type ConnectionPermissionTable } from "../connection-settings";
-import { APPROVAL_DECLINE, verbForButton, verbForStep } from "./approval";
+import { APPROVAL_DECLINE, approvalButton, verbForButton, verbForStep } from "./approval";
 import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
 import type { RequestKind } from "./requests";
 import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefView } from "./types";
@@ -341,11 +341,18 @@ export const kindForReason = (reason: HumanReason): RequestKind => KIND_FOR[reas
 
 const toVerdict = (ask: GuardAsk, why: string): GuardVerdict => ({ verdict: "ask", action: { kind: "ask_human", reason: ask.reason, message: ask.message }, ask, why });
 const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); return one.length > 20 ? `${one.slice(0, 20)}…` : one; };
-/** 되돌리기 어려운 버튼 → approve 카드 */
-function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, what?: string): GuardAsk {
+/**
+ * 되돌리기 어려운 버튼 → approve 카드. 오른쪽 단추 글은 그 사이트 단추 이름 그대로(approval.ts approvalButton — 쓸 수 없는 글이면 동사 한 낱말).
+ * hold: 손님이 하지 말라고 한 단계 — 바로 앞에서 멈춰 두었다고 말하고 이어 할지 묻는다(누르는 사람 규칙 tier 는 같다)
+ */
+function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, opts: { what?: string; hold?: boolean } = {}): GuardAsk {
+  const { what, hold = false } = opts;
   const tier = pressTier(el, reason, url), label = what ?? (el?.label.trim() ? short(el.label) : "");
   const name = label ? `'${label}' 버튼` : "이 버튼";
-  return { kind: "approve", reason, label, tier, verb: verbForButton(what ?? el?.label ?? "", reason), message: tier === "press" ? `${name}을 누르려고 해요. 눌러도 될까요?` : `${name}을 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.` };
+  // 누르는 사람 규칙(tier)은 hold 여도 같다 — 결제 · 송금 · 탈퇴 · 최종 제출은 멈춰 둔 뒤에도 손님이 직접
+  const message = hold ? (tier === "press" ? `${name} 바로 앞에서 멈춰 두었어요. 이어서 할까요?` : `${name} 바로 앞에서 멈춰 두었어요. 이 버튼은 직접 눌러 주셔야 해요.`)
+    : tier === "press" ? `${name}을 누르려고 해요. 눌러도 될까요?` : `${name}을 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.`;
+  return { kind: "approve", reason, label, tier, verb: what ? verbForButton(what, reason) : approvalButton(el?.label ?? "", reason, tier), message };
 }
 
 /** 한 걸음 검사 */
@@ -395,6 +402,14 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
     case "click": {
       const el = elementAt(observation.elements, action.x, action.y);
       if (el && ctx.declined?.has(elementKey(el))) return { verdict: "block", why: "손님이 하지 않기로 한 버튼이에요" };
+      // 손님이 하지 말라고 한 단계(hold) — 누르지 않고 그 단추 바로 앞에서 승인 카드. 되돌리기 어려운 단추(표의 줄 · 제출 단추)일 때만이고, 연결에서 꺼 둔 행동이면 묻지도 않는다
+      if (action.hold) {
+        const own = irreversibleButton(el);
+        if (!el || (own !== "submit" && own !== "payment")) return { verdict: "block", why: "되돌리기 어려운 단추만 멈춰 둘 수 있어요" };
+        const conn = ctx.connectionModes ? connectionModeAt(ctx.connectionModes, observation.url, buttonKind(el, own)) : null;
+        if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
+        return toVerdict(approveAsk(el, own, observation.url, { hold: true }), "손님이 하지 말라고 한 단계라서 바로 앞에서 멈춰요");
+      }
       if (action.irreversible) {
         const own = irreversibleButton(el);
         // 비밀 칸 · 로그인 버튼 · 두뇌가 결제라고 한 것은 예전 그대로(승인 카드 — 결제는 hand)
@@ -461,7 +476,7 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
         if (secret) return toVerdict(fieldAsk(focused, secret), "에이전트가 입력하지 않는 칸이에요");
         const search = focused.inputType === "search" || SEARCH_FIELD.test(`${focused.label} ${focused.name ?? ""}`);
         // 고르는 칸에서 눌러도 신청서가 나간다(크롬에서 확인) — 줄바꿈이 되는 긴 글 칸만 빼고 모두
-        if (!(search && typing === "free") && (focused.kind === "input" || focused.kind === "select" || focused.submit)) return toVerdict(approveAsk(null, irreversibleButton(focused) ?? "submit", observation.url, "Enter"), "Enter 는 신청서를 보낼 수 있어요");
+        if (!(search && typing === "free") && (focused.kind === "input" || focused.kind === "select" || focused.submit)) return toVerdict(approveAsk(null, irreversibleButton(focused) ?? "submit", observation.url, { what: "Enter" }), "Enter 는 신청서를 보낼 수 있어요");
       }
       if (focused && sensitiveField(focused) && action.key.length === 1) return toVerdict(fieldAsk(focused, sensitiveField(focused)!), "에이전트가 입력하지 않는 칸이에요");
       return { verdict: "allow" };

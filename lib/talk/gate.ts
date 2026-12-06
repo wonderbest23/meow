@@ -1,5 +1,6 @@
 import { TALK_MESSAGES } from "./protocol";
 import { talkEnabled, talkOpenToAll } from "./config";
+import { openAllToSignedIn } from "../landing/editor-preview";
 
 /*
  * 자율 채팅의 문 — 화면(/plan/talk)과 API(/api/talk)가 같이 쓴다. next 전용 기능을 쓰지 않아 시험이 그대로 돈다.
@@ -7,18 +8,21 @@ import { talkEnabled, talkOpenToAll } from "./config";
  *   로그인 안 함 → 401 · 운영자 계정 아님 → 403(안내 문구는 꺼져 있을 때와 같다)
  *   손님에게 열기(TALK_OPEN_TO_ALL 이 "1") → 운영자가 아닌 로그인 계정도 통과한다(operator: false). 기본은 꺼짐.
  *     대화만 열린다 — 서버 브라우저 대행(start_work)은 /api/agent/* 와 같은 문(lib/agent/remote/service.ts)이 따로 운영자만 통과시키고,
- *     하루 말 수는 손님 한도(TALK_CUSTOMER_DAILY_TURNS)를 쓴다(lib/talk/config.ts talkTurnLimitFor).
+ *     하루 말 수는 손님 한도(TALK_CUSTOMER_DAILY_TURNS)를 쓴다(계정 한도 표 lib/account-limits.ts).
  * 운영자 판별은 실행형 에이전트와 같은 곳(lib/agent/remote/server.ts 의 agentDeps.isOperator → HOMEPAGE_EDITOR_PREVIEW_EMAILS)을 넘겨받는다.
+ *   operator = 진짜 운영자(한도 · 지우기 같은 (나) 문이 쓴다) · sees = 운영자에게만 보이던 기능을 볼 수 있나(운영자, 또는 모두에게 열기 OPEN_ALL_TO_SIGNED_IN —
+ *   lib/landing/editor-preview.ts). 모두에게 열기가 켜지면 대화도 열린다. 어느 문이 어느 값을 쓰는지는 lib/access/feature-gates.ts 표.
  * 규칙 시험: scripts/talk-engine.test.ts · scripts/talk-entry.test.ts
  */
 export type TalkIdentity = { userId: string; email: string | null; ownerHash: string };
 export type TalkGateWhy = "ok" | "off" | "login" | "not_operator";
-export type TalkGate = { ok: true; identity: TalkIdentity; operator: boolean } | { ok: false; why: Exclude<TalkGateWhy, "ok">; status: 404 | 401 | 403; code: string; message: string };
+export type TalkGate = { ok: true; identity: TalkIdentity; operator: boolean; sees: boolean } | { ok: false; why: Exclude<TalkGateWhy, "ok">; status: 404 | 401 | 403; code: string; message: string };
 
 export function talkGate(identity: TalkIdentity | null, deps: { env?: Record<string, string | undefined>; isOperator(email: string | null): boolean }): TalkGate {
   if (!talkEnabled(deps.env)) return { ok: false, why: "off", status: 404, code: "TALK_CLOSED", message: TALK_MESSAGES.closed };
   if (!identity) return { ok: false, why: "login", status: 401, code: "ACCOUNT_LOGIN_REQUIRED", message: TALK_MESSAGES.login };
   const operator = deps.isOperator(identity.email);
-  if (!operator && !talkOpenToAll(deps.env)) return { ok: false, why: "not_operator", status: 403, code: "TALK_NOT_OPEN", message: TALK_MESSAGES.closed };
-  return { ok: true, identity, operator };
+  const sees = operator || openAllToSignedIn(deps.env ?? process.env);
+  if (!sees && !talkOpenToAll(deps.env)) return { ok: false, why: "not_operator", status: 403, code: "TALK_NOT_OPEN", message: TALK_MESSAGES.closed };
+  return { ok: true, identity, operator, sees };
 }

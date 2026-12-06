@@ -3,9 +3,13 @@ import { adminClosedOnHost, closedForLaunch } from "./lib/launch-scope";
 import { adminCookieName, resolveScope, verifyAdminSessionToken } from "./lib/support-chat/admin-session";
 import { STUDIO_REDIRECT, studioRedirectHref } from "./lib/plan-builder/studio";
 import { aiConsentBlocks } from "./lib/consent/ai-consent-gate";
+import { aiConsentStepRedirect } from "./lib/consent/ai-consent-step";
 import { AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE } from "./lib/consent/ai-routes";
 import { retiredSampleHref } from "./lib/plan-builder/sample-id";
 import { isAppRequest, webAppOnlyBlocks, webAppOnlyEnabled } from "./lib/landing/app-download";
+import { appSignedOutHome } from "./lib/talk/entry";
+import { signedInByCookies } from "./lib/talk/app-home";
+import { talkEnabled } from "./lib/talk/config";
 
 // Admin API endpoints that must stay reachable without an existing admin session:
 // the session endpoint is how an operator logs in, checks status, and logs out.
@@ -127,10 +131,32 @@ export async function middleware(request: NextRequest) {
    * 웹도 같다 — 로그인한 사람은 첫 화면(home-page.tsx)이 내 사업으로 보내는데, 화면에서 보내면 소개 화면이 잠깐 보였다(2026-11-08 전수조사).
    * 어드민 홈 문구 미리보기(?copyEdit=1)만 그대로 둔다.
    */
+  /*
+   * 앱 안 · 로그인 전 첫 화면(2026-12-06 사장님: 시뮬레이터 앱이 웹과 다른 옛 사업 첫 화면) — / · /plan 을 그리기 전에 새 대화의 로그인 안내(/plan/talk)로.
+   * 규칙은 lib/talk/entry.ts appSignedOutHome 한 함수(웹 · 로그인 · 대화 꺼짐 · 다른 주소는 그대로). 로그인 여부는 쿠키가 있는지만(lib/talk/app-home.ts — 위 venture_refresh 와 같은 방식).
+   * 쿠키가 낡았으면 여기서는 로그인으로 보고 지나간다 — /plan 화면(app/plan/PlanHome.tsx)이 같은 규칙으로 보낸다. 시험: scripts/app-first-screen.test.ts
+   */
+  const appHome = appSignedOutHome({ inApp: isAppRequest(request.headers.get("user-agent")), signedIn: signedInByCookies(request.cookies), talkOn: talkEnabled(), pathname });
+  if (appHome) return withSecurityHeaders(NextResponse.redirect(new URL(appHome, request.url)));
+
   // 웹은 앱으로만이 켜져 있으면 웹 브라우저는 /plan 으로 보내지 않는다(막힌 /plan → / → /plan 으로 맴돈다). 앱 안은 그대로 내 사업으로.
   const webStaysHome = webAppOnlyEnabled() && !isAppRequest(request.headers.get("user-agent"));
   if (pathname === "/" && !webStaysHome && request.cookies.has("venture_refresh") && request.nextUrl.searchParams.get("copyEdit") !== "1") {
     return withSecurityHeaders(NextResponse.redirect(new URL("/plan", request.url)));
+  }
+
+  /*
+   * AI 국외 이전 동의는 가입 · 로그인 단계에서(2026-12-06 사장님: "하단 팝업 형태로 왜 뜨냐") — 대화 화면(lib/consent/ai-routes.ts 의 표)에 들어오는
+   * 로그인한 계정이 이 기기에 동의 쿠키가 없으면, 화면 대신 동의 확인 길로 보낸다(기록이 있으면 쿠키를 다시 만들어 돌아오고, 없으면 한 화면짜리 동의 단계).
+   * 앱(OneulstartApp) · 웹이 같은 길이다. 이 판단은 보내기만 한다 — AI 길의 문은 아래 그대로(lib/consent/ai-consent-step.ts).
+   */
+  if (!pathname.startsWith("/api/")) {
+    const step = await aiConsentStepRedirect({ pathname, search: request.nextUrl.search, method: request.method, cookie: (name) => request.cookies.get(name)?.value });
+    if (step) {
+      const toStep = NextResponse.redirect(new URL(step, request.url));
+      toStep.headers.set("Cache-Control", "private, no-store, max-age=0");
+      return withSecurityHeaders(toStep);
+    }
   }
 
   // Default-deny gate for the admin API surface. Even if a new /api/admin/* route

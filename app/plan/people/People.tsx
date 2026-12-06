@@ -7,11 +7,12 @@ import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { TalkSheet } from "../../../components/talk-sheet";
 import { PEOPLE_GROUPS, PERSON_NAME_MAX, addPerson, personHref, readPeople, searchPeople, type PeopleGroupId, type Person } from "../../../lib/people/store";
 import { talkAskHref } from "../../../lib/talk/asks";
+import { FriendsSlot } from "./FriendsSection";
 import { PeopleIdeasSlot } from "./PeopleIdeas";
 import { StaffMapSlot } from "./StaffMapEntry";
 import styles from "./people.module.css";
+import { PEOPLE_FRAME, PeopleHead } from "./PeopleHead";
 
-export const PEOPLE_TITLE = "사람";
 
 /*
  * 사람 탭 — 참고 앱 실측 2-5(값은 lib/talk/measured.json people · people.module.css):
@@ -19,11 +20,13 @@ export const PEOPLE_TITLE = "사람";
  *   참고 앱 큰 제목 줄 오른쪽의 파란 글 단추는 '새 묶음'이다 — 우리 묶음은 정해져 있어(직원 · 거래처) 그 단추를 두지 않는다(lib/talk/measured-values-4.json).
  *   사람은 이 기기에만 저장한다(lib/people/store.ts). 줄을 누르면 사람 프로필(/plan/people/<번호> — 실측 12-4, 지우기는 프로필 ⋯ 메뉴).
  *   [직원 연결]은 대화 초안만 넣는다(직원 업무 이어받기는 따로 설계 중) — 표의 열쇠 ?ask=staff(lib/talk/asks.ts).
+ *   친구(계정끼리 · 요청 · 수락 · 공개 범위 · 막기)는 FriendsSlot — 스위치가 꺼져 있으면 아무것도 그리지 않는다(FriendsSection.tsx).
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
  */
-export default function People({ ideas = false, staff = false }: {
+export default function People({ ideas = false, staff = false, friends = false }: {
   /** 직원 연결 아이디어 시안(스위치 PEOPLE_IDEAS_ENABLED · 기본 꺼짐 — lib/people/ideas.ts) */ ideas?: boolean;
   /** 일 지도 입구(직원 연결 1단계 · 스위치 STAFF_MAP_ENABLED · 기본 꺼짐 — lib/staff-map) */ staff?: boolean;
+  /** 친구(계정끼리) 칸(스위치 PEOPLE_FRIENDS_ENABLED · 기본 꺼짐 — lib/people/friends.ts) */ friends?: boolean;
 }) {
   const [people, setPeople] = useState<Person[]>([]);
   const [query, setQuery] = useState("");
@@ -42,11 +45,9 @@ export default function People({ ideas = false, staff = false }: {
     setFolded((value) => ({ ...value, [group]: false }));
   };
 
-  return <TalkSideScreen title={PEOPLE_TITLE} current="people" tone="gray" side={16} action={{ label: "사람 추가", icon: <UserPlus aria-hidden="true" />, onClick: () => setAdding(true), data: "people-add" }}>
+  return <TalkSideScreen {...PEOPLE_FRAME} action={{ label: "사람 추가", icon: <UserPlus aria-hidden="true" />, onClick: () => setAdding(true), data: "people-add" }}>
     <div className={styles.screen} data-people="">
-      <div className={styles.top}>
-        <h1 className={styles.title} data-page-title="">{PEOPLE_TITLE}</h1>
-      </div>
+      <PeopleHead />
       <label className={styles.search} data-people-search="">
         <Search aria-hidden="true" />
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름, 묶음 검색" aria-label="사람 찾기" enterKeyHint="search" />
@@ -65,6 +66,7 @@ export default function People({ ideas = false, staff = false }: {
             </Link>)}
           </section>;
         })}
+        <FriendsSlot on={friends} />
         <section className={`${styles.card} ${styles.empty}`} data-people-empty="">
           <svg className={styles.emptyArt} viewBox="0 0 78 78" aria-hidden="true">
             <circle cx="39" cy="39" r="39" fill="#F4F4F4" />
