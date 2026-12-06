@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { Check } from "lucide-react";
-import { INTRO_QUESTION } from "../../../lib/talk/intro";
+import { INTRO_PICK_DONE, INTRO_PICK_GO, INTRO_QUESTION } from "../../../lib/talk/intro";
 import { AUTONOMY_LEVELS, autonomyAt, autonomyIndex } from "../../../lib/prefs/autonomy";
 import { settingReply } from "../../../lib/talk/no-ai-turns";
 import slider from "../my/my.module.css";
@@ -54,8 +54,8 @@ export function AutonomyChoice({ answered, onPicked }: { answered: string | null
         </div>
       </div>
       {done
-        ? <p className={styles.done}><Check size={18} aria-hidden="true" />골랐어요</p>
-        : <button type="button" className={styles.go} onClick={() => void save()} disabled={busy} data-talk-choice-go="">이대로 할게요</button>}
+        ? <p className={styles.done}><Check size={18} aria-hidden="true" />{INTRO_PICK_DONE}</p>
+        : <button type="button" className={styles.go} onClick={() => void save()} disabled={busy} data-talk-choice-go="">{INTRO_PICK_GO}</button>}
       {why && <p className={styles.why} role="alert">{why}</p>}
     </section>
   </div>;

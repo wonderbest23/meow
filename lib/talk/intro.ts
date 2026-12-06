@@ -20,6 +20,9 @@ export const INTRO_TEXTS = [
   `몇 가지 알려 드릴게요.\n• 사이트에서 할 일은 제 컴퓨터로 대신 해요. 본인 인증만 직접 해 주세요.\n• 찾아보기, 비교하기, 서류 챙기기도 맡겨 주세요.\n• ${pressPromiseKo()}`,
 ] as const;
 export const INTRO_QUESTION = "어디까지 알아서 할까요?";
+/** 첫 대화의 자율 단계 막대 — 고른 자리를 저장하는 단추 · 고른 뒤 단추 자리에 남는 한 줄(app/plan/talk/TalkFirst.tsx) */
+export const INTRO_PICK_GO = "이대로 할게요";
+export const INTRO_PICK_DONE = "골랐어요";
 
 export function introMessages(now: number): TalkMessage[] {
   return INTRO_IDS.map((id, index) => ({ id, role: "assistant" as const, text: INTRO_TEXTS[index], at: now + index }));
