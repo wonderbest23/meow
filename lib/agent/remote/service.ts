@@ -254,6 +254,14 @@ function startLimit(identity: AgentIdentity, deps: Pick<AgentDeps, "env" | "isOp
   return base > 0 && agentAccess(identity.email, deps, "limit") ? Math.max(base, operatorDailyRunLimit(deps.env)) : base;
 }
 
+/**
+ * 맡긴 일 하루 시작 장부에 한 번 센다(같은 장부 · 같은 상한) — 서버 브라우저를 바로 열지 않는 맡긴 일(기다렸다 깨어나 잇기 · lib/wait/server.ts)이
+ * 만들 때 쓴다. 상한 안이면 true. 깨어나 실제로 시작하는 일은 startAgentRun 이 따로 센다
+ */
+export async function countAgentDailyStart(identity: AgentIdentity, deps: Pick<AgentDeps, "env" | "isOperator" | "countDailyStart">): Promise<boolean> {
+  return deps.countDailyStart(identity!.userId, startLimit(identity!, deps));
+}
+
 export async function startAgentRun(identity: AgentIdentity | null, body: unknown, deps: AgentDeps): Promise<AgentResult<{ runId: string; live: LiveTicket }>> {
   const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
   // 연결하기(로그인 상태 저장) · 기기 안 브라우저는 운영자 문(./access.ts scope "operator") — AGENT_OPEN_TO_ALL 로는 열리지 않고 모두에게 열기(OPEN_ALL_TO_SIGNED_IN)로 열린다

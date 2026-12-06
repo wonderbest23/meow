@@ -131,6 +131,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     await optionalDelete("account_security_docs", "owner_hash", ownerHash);
     // 4-4) 예약 작업 · 앱 안 알림 · 먼저 하는 제안(실행 기록 → 예약 → 절차 순서) — 표가 없으면 건너뛰고, 그 밖의 오류는 던진다(lib/schedule/delete.ts)
     result.deleted.schedules = await removeScheduleRows(supabase, ownerHash);
+    // 4-4a) 기다렸다 깨어나 잇기(lib/wait) — 알림 줄 → 기다림 순서. 표가 없으면 건너뜀
+    await optionalDelete("talk_wait_notices", "owner_hash", ownerHash);
+    await optionalDelete("talk_waits", "owner_hash", ownerHash);
     // 4-4b) 앱 설정 문서(언어 · 탭 · 안내 · 대화방 · 신고 요약 — lib/app-prefs). 표가 없으면 건너뜀
     await optionalDelete("app_prefs_docs", "owner_hash", ownerHash);
     // 4-4b) 이름 붙은 큰 일(lib/handoff) — 표가 없으면 건너뛴다

@@ -22,8 +22,8 @@ export async function webPushTarget(userId: string): Promise<Pick<ChannelTarget,
   const devices = await pushDevicesServer().active(userId).catch(() => []);
   return devices.length ? { webPush: devices } : {};
 }
-/** 예약 작업 알림 한 줄(앱 안 목록에 적힌 것과 같은 글)을 그 계정 기기들에 — 밤에는 소리 없이(기기 알림은 밤에도 간다) */
-export async function pushActivity(row: ActivityRow, userId: string, now = Date.now()) {
+/** 예약 작업 알림 한 줄(앱 안 목록에 적힌 것과 같은 글)을 그 계정 기기들에 — 밤에는 소리 없이(기기 알림은 밤에도 간다). 기다렸다 깨어난 알림(lib/wait/server.ts)도 같은 글 칸으로 */
+export async function pushActivity(row: Pick<ActivityRow, "id" | "runId" | "createdAt" | "title" | "line" | "href">, userId: string, now = Date.now()) {
   const target = await webPushTarget(userId);
   if (!target.webPush) return { status: "no_target" as const };
   return pushToDevices(target.webPush as never, (_device, account) => pushMessage({ account, kind: "schedule", tag: `schedule:${row.runId ?? row.id}`, stamp: Date.parse(row.createdAt) || now, title: row.title, body: row.line, deeplink: row.href, silent: inQuietHours(now) }), channelDeps());
