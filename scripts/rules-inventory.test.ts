@@ -729,9 +729,10 @@ function report(name: string, problems: string[] | undefined) {
   const first = mainVerdict({ kind: "absent", ref: "origin/main" }, true);
   if (first.problems.length || first.main !== null || !/처음/.test(first.notice)) problems.push("처음(main 에 표 · 기준표 없음)은 알리고 통과해야 한다");
   // 9) 시험만 부르는 기호로 ✅ — 제품 코드에서 쓰이지 않는다
+  //    예: 시험용 메모리 장부(memoryLedger — 이름부터 시험용이라 제품이 부르지 않는다). 전에 쓰던 placeLive 는 화면이 부르게 됐다(lib/talk/live-apply.ts · 말풍선 묶음 PR)
   {
-    const row: ReferenceRule = { ...fakeRow("x1"), enforcedBy: ["lib/talk/seq-sync.ts:placeLive"] };
-    const input = withFiles({ [FAKE]: `import { placeLive } from "../lib/talk/seq-sync";\n${RUN}rule("x1", () => { placeLive(9, { seq: 10, prevSeq: 9 }); });\n` }, { rules: [...clone(), row] });
+    const row: ReferenceRule = { ...fakeRow("x1"), enforcedBy: ["lib/agent/run/cost-meter.ts:memoryLedger"] };
+    const input = withFiles({ [FAKE]: `import { memoryLedger } from "../lib/agent/run/cost-meter";\n${RUN}rule("x1", () => { memoryLedger(null); });\n` }, { rules: [...clone(), row] });
     expectFail("S9 시험만 부르는 기호로 ✅", input, "9)", FID);
   }
   if (!passLines("ok   가) 이름\n  ok 나) 이름\nPASS 다)\n  ✓ 라)\nFAIL 마)\n").has("가) 이름") || passLines("FAIL 마)\n").size) problems.push("통과 줄 읽기가 틀렸다");

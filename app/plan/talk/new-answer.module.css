@@ -1,0 +1,12 @@
+/*
+ * 새 답 알약 — 참고 앱 실측(lib/measured/registry.json):
+ *   폭 글만큼 · 275까지(doc10/12-2/pill.width — 좁은 화면이면 입력창처럼 양옆 16 talk/input.side) · 높이 48(pill.height) · 입력창 위 10(pill.toComposer)
+ *   얼굴 17(face.size) · 글 16 #4C4C4C 한 줄 · 넘치면 …(preview.*) · 안쪽 왼 11 · 얼굴 뒤 12 · 오른 12(m1206/newAnswer.* — 캡처 03-resend s_0027.1)
+ *   바탕 흰색 = ∨ 원(doc10/3-12/latestButton.background). 테두리 · 그림자는 재지 않아 ∨ 원(talk.module.css .latest)과 같게(대입)
+ * 규칙 시험: scripts/talk-bubble-delivery.test.ts 2) · 화면: scripts/ui-rules.d/bubble-delivery.mjs
+ */
+.pill { position: absolute; left: 0; right: 0; bottom: 10px; z-index: 3; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: fit-content; max-width: min(275px, calc(100% - 16px * 2)); height: 48px; margin: 0 auto; padding-top: 0; padding-bottom: 0; padding-left: 11px; padding-right: 12px; border: 1px solid #e1e1e1; border-radius: calc(48px / 2); background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.face { flex: none; width: 17px; height: 17px; border-radius: 50%; object-fit: cover; }
+.text { min-width: 0; overflow: hidden; color: #4c4c4c; font-size: 16px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+:global(html[data-app-theme="dark"]) .pill { border-color: var(--app-line); background: var(--app-surface); }
+:global(html[data-app-theme="dark"]) .text { color: var(--app-text); }
