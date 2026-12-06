@@ -190,6 +190,27 @@ async function main() {
     assert.match(dc, /<div role="button" tabIndex=\{0\} className=\{styles\.file\}[^>]*data-artifact-card="document"[^>]*onClick=\{show\} onKeyDown=\{onKey\}>/, "카드를 누르면 보기 시트(내려받기는 시트의 저장) · 글 덩어리를 품으니 button 대신 role=button + Enter/Space");
   });
 
+  await rule("7) 미리보기 칸은 비어 있지 않다 — 파일 그리기를 기다리지 않고(따로 가벼운 길) · 못 받으면 1 · 2 · 4초 다시 묻고 · 받기 전에는 제목 자리 표시", async () => {
+    const { docPreviewHref, docLoad, DOC_LOAD_RETRY_MS } = await import("../lib/artifacts/doc-card");
+    // 앱을 막 띄웠을 때 하얀 칸(2026-12-06): 미리보기 글이 무거운 파일 그리기(PDF 글꼴 받기 · 쪽 세기) 뒤에 같은 답으로 와서, 그동안 · 실패하면 영영 비었다
+    assert.equal(docPreviewHref(card), `/api/artifacts/${card.artifactId}/file?v=${card.version}&preview=1`, "미리보기 글만 받는 길");
+    const at = route.indexOf('url.searchParams.get("preview") === "1"');
+    assert.ok(at > route.indexOf("artifactApiGate()") && at < route.indexOf("renderDocFile("), "미리보기 길은 같은 문을 지나고 파일을 그리기 전에 답한다");
+    assert.match(route.slice(at, at + 300), /NextResponse\.json\(\{ preview: docPreviewSpec\(content\.spec\) \}, \{ headers: NO_STORE \}\)/, "미리보기 글만 · 저장 안 함");
+    assert.match(dc, /previewKey = docPreviewHref\(card\)/); assert.match(dc, /docLoad\(\(\) => get\(previewKey\)/, "화면은 미리보기 글을 따로 받는다");
+    assert.match(dc, /docLoad\(\(\) => get\(key\)/, "파일 정보도 따로(하나가 늦어도 다른 하나는 먼저)");
+    assert.deepEqual([...DOC_LOAD_RETRY_MS], [1000, 2000, 4000], "다시 묻는 간격(참고 앱 재시도 목록 1 · 2 · 4 꼴)");
+    const waited: number[] = [];
+    let calls = 0;
+    const got = await docLoad(async () => (++calls < 3 ? null : "ok"), async (ms) => { waited.push(ms); }, DOC_LOAD_RETRY_MS);
+    assert.equal(got, "ok"); assert.deepEqual(waited, [1000, 2000], "받을 때까지 간격대로");
+    calls = 0; waited.length = 0;
+    assert.equal(await docLoad(async () => { calls++; throw new Error("x"); }, async (ms) => { waited.push(ms); }, DOC_LOAD_RETRY_MS), null, "끝내 못 받으면 null(던지지 않는다)");
+    assert.equal(calls, DOC_LOAD_RETRY_MS.length + 1, "처음 한 번 + 다시 세 번까지");
+    assert.match(dc, /preview \? <div className=\{styles\.mini\}><DocBody spec=\{preview\} \/><\/div> : <div className=\{styles\.mini\} data-artifact-file-placeholder=""><DocBody spec=\{\{ title: card\.title, sections: \[\] \}\} \/>/, "받기 전에는 제목 + 회색 줄 자리 표시(하얀 빈칸 없음)");
+    assert.match(dcss, /\n\.placeholder \{/, "자리 표시 회색 줄");
+  });
+
   if (failures.length) { console.log(`\n${failures.length}개 문서 카드 규칙이 지켜지지 않아요`); process.exit(1); }
   console.log("talk-doc-card: 크기 · 쪽 줄 · 파일 정보 길 · 할 일 카드 · 카드 모양 · 보기 시트 · 대화에서 보기 통과");
 }
