@@ -1,3 +1,4 @@
+import { founderPressesAll } from "./press-promise";
 import type { AgentRecipe, HandoffReason } from "./types";
 
 /*
@@ -21,9 +22,13 @@ const STEPS: Record<HandoffReason, string[]> = {
   login: ["아래 화면에서 로그인 방법을 골라요", "로그인을 끝까지 마쳐요", `아래 [${HANDOFF_DONE}]를 눌러요`],
   captcha: ["아래 화면의 보안 문자를 보이는 대로 넣어요", `아래 [${HANDOFF_DONE}]를 눌러요`],
   payment: ["아래 화면에서 금액을 확인해요", "결제를 직접 마쳐요", `아래 [${HANDOFF_DONE}]를 눌러요`],
-  submit: ["아래 화면에서 내용을 확인해요", "맞으면 화면의 [제출]을 직접 눌러요", `누른 뒤 아래 [${HANDOFF_DONE}]를 눌러요`],
+  /* 여기로 넘어오는 단추는 표의 hand 줄(탈퇴 · 서명 …) — 이름이 사이트마다 달라 "그 단추" */
+  submit: ["아래 화면에서 내용을 확인해요", "맞으면 화면의 그 단추를 직접 눌러요", `누른 뒤 아래 [${HANDOFF_DONE}]를 눌러요`],
   confirm: ["아래 화면을 확인해요", `필요한 것을 직접 누른 뒤 아래 [${HANDOFF_DONE}]를 눌러요`],
 };
+
+/** 정부 사이트(run/site-policy.ts pressAfterApproval: false)는 제출까지 손님이 — 그 단추가 [제출] */
+const GOV_SUBMIT_STEPS = ["아래 화면에서 내용을 확인해요", /* 정부 사이트 */ "맞으면 화면의 [제출]을 직접 눌러요", `누른 뒤 아래 [${HANDOFF_DONE}]를 눌러요`];
 
 /** 인증번호 칸 앞에서 넘겨받을 때 — 에이전트는 인증번호를 넣지 않는다 */
 export const OTP_GUIDE = { title: "인증번호를 직접 넣어 주세요", steps: ["문자나 앱으로 온 인증번호를 아래 화면에 넣어요", "화면의 확인 버튼을 직접 눌러요", `아래 [${HANDOFF_DONE}]를 눌러요`] };
@@ -31,5 +36,6 @@ export const OTP_GUIDE = { title: "인증번호를 직접 넣어 주세요", ste
 export function handoffGuide(recipe: Pick<AgentRecipe, "site" | "guide"> | null | undefined, reason: HandoffReason): { title: string; steps: string[] } {
   const known = reason in TITLE ? reason : "confirm";
   const steps = recipe?.guide?.[known];
-  return { title: TITLE[known](recipe?.site?.name ?? "사이트"), steps: steps?.length ? steps : STEPS[known] };
+  const fallback = known === "submit" && recipe?.site && founderPressesAll(recipe.site.url) ? GOV_SUBMIT_STEPS : STEPS[known];
+  return { title: TITLE[known](recipe?.site?.name ?? "사이트"), steps: steps?.length ? steps : fallback };
 }

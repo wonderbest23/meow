@@ -187,7 +187,7 @@ async function main() {
     assert.ok(view.permissions.every((row) => row.mode === "ask"), "처음엔 모두 묻기");
     assert.deepEqual(view.permissions.map((row) => row.kind), ["read", "write"], "줄은 묶음 둘");
     assert.ok(view.permissions.every((row) => row.modes.map((mode) => mode.id).join() === "auto,ask,off"), "묶음마다 모드 셋");
-    assert.match(view.note, /결제 · 송금 · 최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 물어요/);
+    assert.match(view.note, /최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 묻고, 결제 · 송금은 직접 누르시게 넘겨요/, "늘 묻는 줄 — 누가 누르나는 표 그대로(scripts/press-claims-match-table.test.ts)");
     assert.equal(view.sharing.audience, "none");
     const saved = await api.saveConnectionPermission(id, "naver", { kind: "read", mode: "auto" }, deps);
     assert.equal((saved.body as typeof view).permissions.find((row) => row.kind === "read")!.mode, "auto");

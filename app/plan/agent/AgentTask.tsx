@@ -9,6 +9,7 @@ import { FieldLabel, TextField } from "../../../components/app-field";
 import { StatusBadge } from "../../../components/status-badge";
 import { displayValue, prepareFields } from "../../../lib/agent/fill";
 import { agentBoardHref, agentTaskHref } from "../../../lib/agent/links";
+import { sitePressLineKo } from "../../../lib/agent/press-promise";
 import { findRecipe } from "../../../lib/agent/recipes";
 import { TYPED_MAX } from "../../../lib/agent/typed";
 import type { PreparedField, VaultKey } from "../../../lib/agent/types";
@@ -22,7 +23,7 @@ import { useAgentPlan } from "./use-agent-plan";
 /*
  * 준비 화면 — 일 한 장. 입력 화면이 아니라 "이렇게 넣을게요" 확인 화면이다: 계획서 · 대화에서 알아서 채운 값이 다 채워진 채로 보이고(lib/agent/vault.ts),
  * 짐작한 값에는 작은 '짐작' 표시, 틀린 줄만 [고치기]로 고친다. 빈 입력칸을 늘어놓지 않는다 — 입력칸은 [고치기] · [넣기]를 누른 그 줄에만 열린다.
- * 로그인 · 확인 · 제출은 손님이 그 사이트에서 직접 한다.
+ * 로그인 · 확인과 표의 손님 몫(결제 · 서명 …)은 손님이 그 사이트에서 직접 한다. 정부 사이트는 제출까지 — 단추 아래 한 줄은 lib/agent/press-promise.ts sitePressLineKo 가 만든다.
  * 서버에서 대신 진행할 수 있는 계정에는 아래 고정 단추가 [서버에서 진행하기](주) · [사이트 열기](보조)로 바뀌고, 누르면 화면 전체 팝업이 뜨고 맨 위에 작은 작업 카드가 남는다.
  * 칸은 prepareFields 순서 그대로: 값(복사 · 고치기) / 사이트에서 직접 고르는 칸 · 해당 없는 칸 · 빈 칸(안내 한 줄 + 넣기) / 손님만 넣는 칸(입력칸 없음 — 받지도 저장하지도 않는다).
  */
@@ -149,7 +150,7 @@ export default function AgentTask() {
         {remote.canStart && <AppButton variant="primary" className={styles.open} loading={remote.starting} onClick={() => void remote.start()} data-agent-remote="start">서버에서 진행하기</AppButton>}
         <AppButton as="a" variant={remote.enabled ? "secondary" : "primary"} className={styles.open} href={recipe.site.url} target="_blank" rel="noopener noreferrer" data-agent-open="">{siteName} 열기<ExternalLink size={16} aria-hidden="true" /></AppButton>
         {remote.error && <small role="alert">{remote.error}</small>}
-        <small>제출은 {siteName}에서 직접 누르셔야 해요</small>
+        <small>{sitePressLineKo(recipe.site, siteName)}</small>
       </div>}
     </div>
   </AgentFrame>;

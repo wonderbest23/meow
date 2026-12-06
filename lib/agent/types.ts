@@ -6,7 +6,7 @@ import type { IdentityStep } from "./identity";
  *   screen   : 로그인 필요한 일. 손님 화면에 그 사이트를 띄우고 준비한 값을 채운다(지금은 값 준비 + 복사, 다음은 자동 채우기)
  *   official : 손님 없이 도는 일. 사이트의 공식 연결 방식
  *   guide    : 못 품는 일(은행 앱 · 현장 · 법으로 묶인 일). 준비물과 순서만 안내
- * 규칙(scripts/agent-recipes.test.ts): 본인 인증 · 결제 · 서명 · 제출은 늘 손님 몫, 개인 식별 정보는 금고에 넣지 않는다.
+ * 규칙(scripts/agent-recipes.test.ts): 본인 인증 · 결제 · 서명은 늘 손님이(정부 사이트는 제출까지 — run/site-policy.ts), 개인 식별 정보는 금고에 넣지 않는다.
  */
 export type AgentMode = "remote" | "screen" | "official" | "guide";
 export type AgentStage = "준비" | "등록" | "돈" | "판매" | "홍보" | "세금" | "사람" | "지원";

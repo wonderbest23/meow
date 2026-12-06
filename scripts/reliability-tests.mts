@@ -112,6 +112,7 @@ suites.push("talk-general-assistant"); // 범용 비서 — 사업으로 끌지 
 suites.push("talk-business-special"); // 사업 특화 — 엉뚱한 말도 사업화 틀 세 칸 · 아이디어 셋 · 개선 대책 셋 · 계획서 권유는 대화당 한 번 · '그걸로' 하면 확인 카드
 suites.push("approval-card");
 suites.push("approval-values-hold", "approval-answer-flow"); // 승인한 값 그대로만 누른다(바뀌면 다시 묻는다 · 최종 제출 D4) · 카드 답 순서(곧바로 답함 · 실패면 되돌림 · 저절로 다시 보내지 않음) · 원본 링크 줄
+suites.push("approval-after-press"); // 승인 뒤 맺음(누른 단추 + 결과 한 말풍선 · 카드는 원래 결과 링크 하나) · 승인한 카드 아래 [멈추기](엔진이 누르기 전이면 누르지 않고 한 줄 · 이미 눌렀으면 되돌릴 수 없다는 한 줄)
 suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
 suites.push("talk-cards", "talk-card-parts");
 suites.push("voice-core", "talk-voice-phone");
@@ -250,6 +251,7 @@ suites.push("human-demands"); // 손님에게 넘기는 장면 표(lib/rules/hum
 suites.push("no-ai-turns"); // AI 를 부르지 않고 끝나는 차례는 한 표(lib/talk/no-ai-turns.ts) — 설정 고르기는 서버가 저장하고 한 줄로 답함(AI 0 · 하루 말 수 0), 대화 API 의 판단은 모두 AI 를 부르기 전(2026-12-06 운영 실제 AI 시험 B: 자율 단계를 고르자 AI 가 인사를 또 함)
 suites.push("push-ask-moment"); // 알림 허용 질문이 뜨는 때는 한 표(lib/push/ask-moment.ts) 24칸 — 일이 끝난 뒤 · 키보드 · 기다리는 카드 · 답 만드는 중이 없을 때 한 번(시험 C: 도는 중 · 키보드가 뜬 채로 덮음)
 suites.push("account-limits"); // 하루 한도(대화 말 수 · 맡긴 일 시작 수)는 한 표(lib/account-limits.ts) — 막는 값 = 내 설정에 보이는 값, 운영자는 운영자 한도로 보임(시험 I: 운영자도 '하루 30마디')
+suites.push("press-claims-match-table"); // 손님이 읽는 '누가 누르나' 글(일 화면 · 안내 · 직원 배우기 초안 · 연결 권한 줄 · 에이전트 쪽 코드 전체)이 표의 hand / press 와 같다 — 정부 사이트만 제출까지 손님이(2026-12-07 D4 뒤 남은 옛 문구)
 suites.push("press-promise"); // '누가 누르나' 약속은 되돌리기 어려운 상태 변경 표(IRREVERSIBLE_TABLE)에서 만든 문장뿐 — 지침 · 도구 · 첫 대화에 다른 약속 없음(시험 K: "제출은 승인 뒤에"라고 하고 제출 단추를 손님에게 넘김)
 suites.push("talk-card-readable"); // 카드에서 손님이 읽어야 할 것은 온전히(운영 실제 AI 시험 2026-12-06) — 결과 표 줄은 (이름, 값) 둘 다 · 값은 문장 조각이 아님 · 긴 값이 이름 칸을 밀지 못함 / 넘겨받는 카드의 할 일 문장 전체가 카드 다음 말풍선 / 넘겨받기 ··· 판이 위 원과 겹치지 않음
 suites.push("talk-search", "talk-away-notice"); // 대화 찾기(자기 계정 것만 · 숨긴 것 제외 · 누르면 그 말로 · 최신으로 단추 · 빈/불러오는 중) · 다른 화면 결과 알림(대화 화면에서는 안 뜸 · 약 4초 · 누르면 그 대화 · 겹치면 차례로) — 2026-12-06 참고 앱 실측

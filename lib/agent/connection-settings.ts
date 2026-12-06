@@ -53,8 +53,11 @@ export const CONNECTION_GROUPS: ReadonlyArray<{ id: ConnectionGroup; label: stri
   { id: "read", label: "읽기", line: "찾아보고 읽기만 하는 일", glyph: "search", kinds: ["look"] },
   { id: "write", label: "쓰기 · 지우기", line: "칸 채우기 · 저장 · 보내기 · 예약 · 결제 · 지우기처럼 무언가를 바꾸는 일", glyph: "checklist", kinds: ["fill", "save", "send", "book", "pay", "transfer", "submit_final", "delete"] },
 ];
-/** 쓰기 묶음을 '바로 하기'로 두어도 늘 먼저 묻는 것 — 어느 단계에서도 묻는 행동(ACTION_KINDS.auto 가 null) */
-export const ALWAYS_ASK_NOTE = "정하지 않은 일은 하기 전에 먼저 물어요. 결제 · 송금 · 최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 물어요.";
+/**
+ * 쓰기 묶음을 '바로 하기'로 두어도 늘 먼저 묻는 것 — 어느 단계에서도 묻는 행동(ACTION_KINDS.auto 가 null).
+ * 누가 누르나는 되돌리기 어려운 상태 변경 표(run/guard.ts)와 같게: 최종 제출 · 지우기는 먼저 묻고, 결제 · 송금은 손님이 직접(hand)
+ */
+export const ALWAYS_ASK_NOTE = "정하지 않은 일은 하기 전에 먼저 물어요. 최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 묻고, 결제 · 송금은 직접 누르시게 넘겨요.";
 const GROUP_IDS = new Set<string>(CONNECTION_GROUPS.map((item) => item.id));
 export const isConnectionGroup = (value: unknown): value is ConnectionGroup => typeof value === "string" && GROUP_IDS.has(value);
 export const groupOf = (kind: ConnectionKind): ConnectionGroup => CONNECTION_GROUPS.find((item) => item.kinds.includes(kind))!.id;

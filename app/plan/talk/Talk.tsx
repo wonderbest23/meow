@@ -599,7 +599,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
    * 작업 서버가 받은 말이라 '읽음'을 붙인다. 썸네일은 이 기기 메모리에만(rememberApprovalThumb).
    */
   const approved = useCallback((card: AgentApproved) => {
-    const at = Date.now(), cardId = uid(), said: TalkMessage = { id: uid(), role: "user", text: approvalSaid(card.verb, card.chosen), at: at + 1 };
+    const at = Date.now(), cardId = uid(), said: TalkMessage = { id: uid(), role: "user", text: card.said ?? approvalSaid(card.verb, card.chosen), at: at + 1 };
     if (card.thumb) rememberApprovalThumb(cardId, card.thumb);
     if (shots.current && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });
     const kept: TalkCard = { kind: "approval", id: cardId, title: card.title, line: "", ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), pairs: card.pairs ?? [], verb: card.verb, question: card.question, chosen: card.chosen };

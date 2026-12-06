@@ -1,4 +1,4 @@
-import { isDeclinedLine } from "../agent/run/approval";
+import { isDeclinedLine, pressedLabel, pressedSaid } from "../agent/run/approval";
 import { failShape, isFailLine, waysQuestion } from "../agent/run/fail-kinds";
 import type { RunState } from "../agent/run/types";
 import { afterServerBlocked, routeFacts, routeOrDefault, routeSay, type RouteKind } from "../agent/site-routes";
@@ -15,6 +15,8 @@ import { resultCardState, type WorkResult } from "./result-cards";
  *          AI 에게는 이름 · 값만 자료로 준다(상품 주소 · 그림 주소는 주지 않는다)
  *   work   끝난 일이면 표 카드 자료(결과 글) — 결과 차례 AI 가 표 카드를 낼 수 있다(lib/talk/result-cards.ts). 표 값은 결과 글에 있는 것만(코드가 견준다).
  *          짜임: 표 → 링크 → 맺음 글. 방문한 주소는 자료에 없다(링크 카드는 코드가 사이트 첫 화면 주소 하나로 놓는다 — lib/talk/result-link.ts, AI 자료에는 없다)
+ *   pressed 승인받고 엔진이 누른 단추(작업 기록의 '승인받고 …을 눌렀어요' 줄 — approval.ts pressedStep). 맺음 글은 '무엇을 눌렀고 → 어떻게 됐는지' 한 말풍선
+ *          (참고 앱 실측 명세 09 after-submit · 10 §12-25: 결과 글 말풍선 1개, 끝 카드 · 영수증 카드 없음). 링크 카드는 위 work 의 그 카드 하나(웹 주소일 때만 — result-link.ts)
  *   fixed  끝내지 못한 일의 끝 한 줄이 엔진 표의 줄(lib/agent/run/fail-kinds.ts) · [취소] 뒤 '…않고 …닫았어요' · 두 길 물음까지 갖춘 두뇌의 give_up 글이면
  *          AI 를 부르지 않고 그 한 줄을 그대로 전한다(실패 답 꼴 failShape). 참고 앱 실측 2026-12-06 상황 2-가 · 2-다 · 4
  * 근거: 참고 앱은 일이 끝나면 결과를 대화 말풍선(AI 답)으로 전한다(명세 01 §2-3 실제 흐름 · §3-3 '일하는 중 결과 = 말풍선').
@@ -50,6 +52,8 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
   if (run.status === "failed" && run.blocked) return blockedReport({ ...run, blocked: run.blocked }, context);
   const summary = flat(run.result?.summary), label = flat(run.result?.label, 40), value = flat(run.result?.value, 120), ended = flat(run.ended), goal = flat(run.goal, 300);
   const finished = run.status === "done";
+  // 승인받고 엔진이 누른 단추 — 작업 서버 기록 줄에서만(화면이 보낸 글이 아니다)
+  const pressed = [...new Set((run.steps ?? []).filter((step) => step.by === "agent").map((step) => pressedLabel(step.text)).filter((label): label is string => Boolean(label)).map((label) => flat(label, 40)))];
   // 끝 한 줄이 이미 실패 답 꼴이면 AI 를 부르지 않고 그대로 — 엔진 표의 줄 · [취소] 뒤 한 줄 · 두 길 물음까지 갖춘 두뇌 글.
   // 까닭만 있는 두뇌 글은 AI 가 꼴을 채운다(대신할 길이 있는지는 AI 가 자료로 판단)
   const shaped = !finished && ended ? failShape(ended) : null;
@@ -59,7 +63,7 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
   const card = finished ? compareCard(run.result?.compare, `compare-${run.id ?? "run"}`) : null;
   const compared = card ? (card.compare.rows.length ? card.compare.rows.map((row) => `${row.name} ${row.value}`) : card.compare.items.map((item) => [item.name, item.sub].filter(Boolean).join(" "))).join(" · ") : "";
   // known: 맺음 글의 숫자 대조에 결과 글과 함께 쓰는 글 — 손님 부탁 · 이미 보인 비교 카드 · 제한 줄(lib/talk/result-cards.ts groundedSaid). 표 카드는 facts 에서만 만든다
-  const work: WorkResult | null = finished ? { facts: [summary, label && value ? `${label}: ${value}` : value].filter(Boolean).join(" "), table: Boolean(card), known: [goal, card ? `${card.title} ${card.line} ${compared}` : "", limit].filter(Boolean).join("\n") } : null;
+  const work: WorkResult | null = finished ? { facts: [summary, label && value ? `${label}: ${value}` : value].filter(Boolean).join(" "), table: Boolean(card), known: [goal, card ? `${card.title} ${card.line} ${compared}` : "", limit, pressed.join(" ")].filter(Boolean).join("\n") } : null;
   const lines = [
     "[맡긴 일의 결과 — 작업 서버가 준 자료]",
     ...(goal ? [`맡긴 일: ${goal}`] : []),
@@ -67,6 +71,8 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
     ...(summary ? [`요약: ${summary}`] : []),
     ...(label && value ? [`${label}: ${value}`] : value ? [`결과: ${value}`] : []),
     ...(!finished && ended ? [`까닭: ${ended}`] : []),
+    ...(pressed.length ? [`승인받고 누른 단추: ${pressed.map((item) => `[${item}]`).join(" · ")}`] : []),
+    ...(pressed.length && finished ? ["Pressed rule: begin your answer with which button you pressed after their approval, in a few words (for example \"[주문하기] 단추를 눌렀어요.\"), then how it turned out - all in one short message."] : []),
     ...(limit ? [`제한: ${limit}`, "Limit rule: end your answer with this limit in one short line in brackets, in plain words - do not hide it and do not make it the main point."] : []),
     ...(card ? [`비교 카드(대화에 이미 보임): ${flat(card.title, 60)} — ${flat(compared, 600)}`, "The comparison card is already shown above your words. Do not repeat every row; say the best one in a sentence."] : []),
     ...(work ? resultCardState(work) : []),
@@ -78,7 +84,7 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
   // AI 가 아무 말도 하지 않았을 때 — 까닭 한 문장(끝 한 줄이 손님 말 꼴이면 그것, 아니면 '끝까지 하지 못했어요.') + 두 길 물음
   const reason = shaped?.reason ?? "끝까지 하지 못했어요.";
   const said = finished
-    ? [summary || "맡기신 일을 끝냈어요.", label && value ? `${label}: ${value}` : value].filter(Boolean).join(" ")
+    ? [pressed.length ? pressedSaid(pressed[pressed.length - 1]) : "", summary || "맡기신 일을 끝냈어요.", label && value ? `${label}: ${value}` : value].filter(Boolean).join(" ")
     : fixed ? fixed.line : `${reason} ${waysQuestion(REPORT_FAIL_WAYS)}`;
   const say = limit ? `${said} (${limit})` : said;
   return { state: lines.join("\n"), say, ...(card ? { card } : {}), ...(work ? { work } : {}), ...(fixed && !limit ? { fixed: true as const } : {}) };

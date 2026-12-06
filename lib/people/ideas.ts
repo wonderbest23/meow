@@ -96,9 +96,9 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   },
   {
     id: "paper", name: "직원 서류 준비", line: "근로계약서 · 급여 · 4대 보험 서류를 준비해 둬요.", when: "직원을 새로 뽑거나 월급날이 다가올 때", tag: "law", need: "근로",
-    first: { note: "AI는 준비까지만 해요. 서명과 제출은 사장님이 승인해요.", action: "서류 준비 시작", blocks: [
+    first: { note: "AI는 서류를 준비해요. 서명과 4대 보험 신고 제출은 사장님이 직접 눌러요.", action: "서류 준비 시작", blocks: [
       { kind: "picks", title: "어떤 직원", options: ["정규직", "시간제", "단기"], on: 1 },
-      { kind: "list", title: "준비할 서류", rows: [{ label: "근로계약서", value: "초안" }, { label: "급여 명세서", value: "매달" }, { label: "4대 보험 취득 신고", value: "제출 전 승인" }, { label: "주휴수당 계산", value: "주마다" }] },
+      { kind: "list", title: "준비할 서류", rows: [{ label: "근로계약서", value: "초안" }, { label: "급여 명세서", value: "매달" }, { label: "4대 보험 취득 신고", value: "제출은 직접" }, { label: "주휴수당 계산", value: "주마다" }] },
     ] },
   },
   {

@@ -1,5 +1,5 @@
 import { IRREVERSIBLE_TABLE, type IrreversibleKind } from "./run/guard";
-import { SITE_POLICIES } from "./run/site-policy";
+import { SITE_POLICIES, sitePolicy } from "./run/site-policy";
 
 /*
  * '누가 누르나' 약속 — 손님에게 하는 말(대화 지침 · start_work 설명 · 첫 대화 안내)은 되돌리기 어려운 상태 변경 표(run/guard.ts IRREVERSIBLE_TABLE)에서 만든다.
@@ -50,6 +50,44 @@ export function pressPromiseKo(): string {
 const APPROVAL = /approv|permission|승인|허락|허가|여쭤|여쭙|물어|묻고|묻는|확인\s*받|확인을\s*받/i;
 const FOUNDER_PRESSES = /founder'?s?\s+(?:to\s+)?press|pressed\s+by\s+the\s+founder|presses\s+(?:it|them|these)\s+themselves|직접\s*(?:누르|눌러)|손님이\s*누르/i;
 const CLAUSE = /(?<=[.!?。])\s+|\n+|;|\s-\s|—|,\s*(?:and|but|while|so)\s|(?:고|며|지만|는데),\s/;
+
+/* ── 손님이 읽는 '누가 누르나' 문구 — 화면 · 안내 글도 표에서 만든다(규칙 시험 scripts/press-claims-match-table.test.ts) ── */
+
+/** 표의 hand 줄 이름(한국어) — "결제 · 송금 · 탈퇴 · 해지 · 서명 · 발행" */
+export const handNamesKo = (): string => koList("hand");
+/** 모두 손님이 누르는 사이트인가(정부 사이트 — run/site-policy.ts pressAfterApproval: false) */
+export const founderPressesAll = (url: string): boolean => !sitePolicy(url).pressAfterApproval;
+/** 일 목록 화면 머리 한 줄 — 인증 + 표의 hand 줄은 늘 손님이, 정부 사이트는 제출까지 손님이(site-policy) */
+export const pressBoardLineKo = (): string => `인증 · ${handNamesKo()}은 늘 직접 누르세요. 정부 사이트에서는 제출도 직접 눌러요.`;
+/** 한 사이트의 일 화면 아래 한 줄 — 정부 사이트면 제출까지, 아니면 표의 hand 줄만 손님이 직접 */
+export const sitePressLineKo = (site: { url: string }, name: string): string => (founderPressesAll(site.url) ? govSiteLine(name) : `${handNamesKo()}은 ${name}에서 직접 누르셔야 해요`);
+const govSiteLine = (name: string) => /* 정부 사이트의 한 줄 — 제출까지 손님이 */ `제출은 ${name}에서 직접 누르셔야 해요`;
+
+/** 정부 사이트(모두 손님이 누르는 곳)를 말하는 마디인가 — 이름은 site-policy 표의 까닭 글에서(띄어쓰기 무시) */
+const GOV_NAMES = [...new Set(["정부사이트", "governmentsite", ...SITE_POLICIES.filter((item) => !item.policy.pressAfterApproval).flatMap((item) => [item.suffix, ...item.why.split(/[()·…,]/)])]
+  .map((name) => name.replace(/\s+/g, "").toLowerCase()).filter((name) => name.length >= 2))];
+export const govClause = (clause: string): boolean => { const flat = clause.replace(/\s+/g, "").toLowerCase(); return GOV_NAMES.some((name) => flat.includes(name)); };
+/** 옛 정책(press 줄도 손님이)의 말 모양 — '…은 직접.' · '… 몫' · '…이 누름 · 한다' 꼴(주어는 손님 · 사람 · 사장님 · 본인) */
+const OLD_FOUNDER = /직접\s*(?:누르|눌러|[.)]|$)|(?:손님|사람|사장님|본인|founder)\s*(?:의\s*)?몫|(?:손님|사람|사장님|본인)\s*(?:이|께서)\s*(?:직접|누르|누름|눌러|한다|해요|합니다)|always the founder'?s|founder'?s to press/i;
+/** 옛 정책 말을 볼 때의 마디 — 문장 · 쉼표로 나누고 줄표로는 나누지 않는다(걸음 글 뒤에 줄표로 붙는 '누가' 꼬리표를 걸음과 한 마디로 본다) */
+const OLD_CLAUSE = /(?<=[.!?。])\s+|\n+|;|,\s/;
+/**
+ * 손님이 읽는 글 · 안내의 '누가 누르나'가 표와 다른 마디 — promiseConflicts(지침 검사)에 옛 정책 말 모양을 더하고, 정부 사이트를 말하는 마디는 뺀다(그곳은 제출도 손님이 — site-policy).
+ * site: 그 글이 한 사이트의 일이면 그 주소 — 정부 사이트면 '제출은 직접'이 맞는 말이다
+ */
+export function pressClaimConflicts(text: string, site?: string): string[] {
+  const own = site && founderPressesAll(site) ? promiseConflicts(text).filter((clause) => !OLD_FOUNDER.test(clause) && !FOUNDER_PRESSES.test(clause)) : promiseConflicts(text);
+  return [...new Set([...own, ...oldPolicyClaims(text, site)])].filter((clause) => !govClause(clause));
+}
+/** 옛 정책(press 줄도 손님이 누른다)의 말만 — 저장소 전체 검사가 쓴다. 정부 사이트 일 · 정부 사이트 마디는 맞는 말이라 뺀다 */
+export function oldPolicyClaims(text: string, site?: string): string[] {
+  if (site && founderPressesAll(site)) return [];
+  const pressRows = IRREVERSIBLE_TABLE.filter((row) => row.tier === "press");
+  // 따옴표 · 꺾쇠로 묶은 단추 이름은 단추 하나 — hand 낱말이 하나라도 섞였으면 그 단추 전체가 hand 다(guard.ts HAND_BUTTON 과 같은 판정)
+  const handLabel = (label: string) => IRREVERSIBLE_TABLE.some((row) => row.tier === "hand" && row.words.test(label));
+  const unquote = (clause: string) => clause.replace(/'([^']+)'|\[([^\]]+)\]/g, (whole, a?: string, b?: string) => (handLabel(a ?? b ?? "") ? " " : whole));
+  return text.split(OLD_CLAUSE).map((clause) => clause.trim()).filter(Boolean).filter((clause) => OLD_FOUNDER.test(clause) && pressRows.some((row) => row.words.test(unquote(clause))) && !govClause(clause));
+}
 
 export function promiseConflicts(text: string): string[] {
   let rest = text;

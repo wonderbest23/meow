@@ -10,7 +10,7 @@ import styles from "./agent-request-card.module.css";
  * 승인 요청 카드 — 에이전트가 손님에게 넘기는 일은 모두 이 부품 하나가 그린다(lib/agent/run/requests.ts 의 한 틀).
  *   login    화면에서 직접 로그인(다음부터 자동으로 로그인 묻기) · 휴대폰 앱에서 승인만 하는 일이면 [인증했어요] 하나
  *   otp      인증번호를 화면에 직접 넣은 뒤 [다 했어요]
- *   browser  화면 넘겨받기(보안문자 · 결제 · 최종 제출) 뒤 [다 했어요]
+ *   browser  화면 넘겨받기(보안문자 · 결제 · 서명 · 정부 사이트 제출 — guard.ts pressTier 의 hand) 뒤 [다 했어요]
  *   approve  되돌리기 어려운 버튼 — [승인] [하지 않을래요]
  *   choice   보기 가운데 하나
  * 답은 한 모양({ action, optionId? })으로 한 길(onAnswer)로만 간다. 누르면 곧바로 '답함'으로 바뀌고, 서버가 받지 못했으면 되돌린 뒤 까닭 한 줄을 보인다.

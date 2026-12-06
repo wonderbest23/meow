@@ -10,7 +10,7 @@ import { answerAction, cleanAnswerItem, cleanOptionLook, cleanRequestExtras, OTH
  *   종류(kind)
  *     login    로그인 · 본인인증. screen 이 true 면 화면에서 직접, false 면 휴대폰 앱에서 승인만(app 에 앱 이름)
  *     otp      문자 · 앱으로 온 인증번호를 화면에 직접 넣는다(에이전트는 그 칸에 입력하지 않는다)
- *     browser  화면 넘겨받기 — 보안문자 · 자동화 차단 · 결제 · 최종 제출처럼 손님이 화면에서 직접 해야 하는 것
+ *     browser  화면 넘겨받기 — 보안문자 · 자동화 차단 · 결제 · 서명 · 정부 사이트 제출처럼(guard.ts pressTier 의 hand) 손님이 화면에서 직접 해야 하는 것
  *     approve  되돌리기 어려운 행동을 해도 되는지 — 답은 예/아니오. 카드 자료(사이트 주소 · 단추 동사 · 이름–값)는 approval.ts 가 만들고 거른다
  *     choice   선택지 — 답은 보기 가운데 하나
  *   상태(status)  pending → answered(답함) | dismissed(손님이 닫음) | superseded(새 요청이 와서 무효) | expired(기다리다 작업이 끝남) — 이 길로만 바뀐다
