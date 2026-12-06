@@ -390,6 +390,18 @@ export class AgentRun {
    * 손님이 에이전트 차례에 화면을 직접 만졌다(기기 안 브라우저) — 곧바로 멈추고 손님 차례로 넘긴다(화면 넘겨받기 요청 하나). 손님이 [다 했어요]면 이어서 한다.
    * 돌던 걸음은 다음 확인(running)에서 멈춘다. 손님 차례 · 끝난 작업이면 아무것도 하지 않는다(false)
    */
+  /**
+   * 서버 크롬이 문서 이동 하나를 막았다(scripts/agent-runner/request-gate.ts) — 손님이 넘겨받은 화면이어도 크롬 오류 화면만 남기지 않고
+   * 까닭 한 줄(실패 종류 표 page_blocked)을 일의 기록에 적는다. 상태 · 카드는 바꾸지 않는다. 같은 줄을 잇따라 두 번 적지 않는다
+   */
+  pageBlocked(why: string) {
+    if (this.data.status !== "running" && this.data.status !== "needs_human") return;
+    const line = failLine("page_blocked", why.replace(/[\s.]+$/, "").slice(0, 60));
+    const last = this.data.steps[this.data.steps.length - 1];
+    if (last?.by === "system" && last.text === line) return;
+    this.record("system", line);
+  }
+
   humanTook(message = HUMAN_TOOK_MESSAGE): boolean {
     if (this.data.status !== "running") return false;
     this.press = null;

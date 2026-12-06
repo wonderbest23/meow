@@ -192,7 +192,7 @@ export type CoreDeps = {
   createRtc?: RtcFactory;
   /** 결제 지킴이(lib/agent/run/payment-guard.ts) — AGENT_PAYMENT_GUARD=1 일 때만 true. 꺼져 있으면 결제 버튼은 예전처럼 승인 카드 → 화면 넘김만 */
   paymentGuard?: boolean;
-  createDriver: (input: { runId: string; owner: string; viewport: Viewport; onFrame: (frame: Frame) => void; /** 브라우저가 스스로 죽었다(닫지 않았는데 끊김) — 작업을 멈추고 기기에 4410 browser_gone */ onGone: () => void }) => Promise<{ driver: RemoteDriver; dispose: () => Promise<void> }>;
+  createDriver: (input: { runId: string; owner: string; viewport: Viewport; onFrame: (frame: Frame) => void; /** 브라우저가 스스로 죽었다(닫지 않았는데 끊김) — 작업을 멈추고 기기에 4410 browser_gone */ onGone: () => void; /** 서버 크롬이 문서 이동 하나를 막았다 — 까닭 한 줄(일의 상태 글로) */ onBlocked?: (why: string) => void }) => Promise<{ driver: RemoteDriver; dispose: () => Promise<void> }>;
   /** recipe 는 참고 메모 — 자유 과제에는 없다. allow 는 과제의 사이트 */
   createBrain: (input: { runId: string; recipe?: AgentRecipe; task: AgentTask; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
   /** 이름이 어느 주소로 풀리는지(DNS) — 내부 주소로 풀리는 이름을 막는 데 쓴다. 없으면 글자 규칙만 본다(시험) */
@@ -525,7 +525,7 @@ export class RunnerCore {
       // 기기 안 브라우저 — 서버 크롬을 띄우지 않는다. 손님이 에이전트 차례에 화면을 만지면 엔진이 곧바로 멈추고 손님 차례로(runner.humanTook)
       const deviceDriver = device ? new DeviceBrowserDriver({ size: viewport, schedule: this.schedule, turnNow: () => (live.run?.state.status === "running" ? "agent" : "human"), ...(this.deps.deviceLimits ? { limits: this.deps.deviceLimits } : {}) }) : null;
       if (deviceDriver) { live.device = { driver: deviceDriver, sink: null }; deviceDriver.onTouched = () => { live.run?.humanTook(); }; }
-      const made = deviceDriver ? { driver: deviceDriver as RemoteDriver, dispose: async () => {} } : await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.castFrame(live, frame), onGone: () => this.browserGone(live) });
+      const made = deviceDriver ? { driver: deviceDriver as RemoteDriver, dispose: async () => {} } : await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.castFrame(live, frame), onGone: () => this.browserGone(live), onBlocked: (why) => { live.run?.pageBlocked(why); } });
       live.driver = made.driver;
       this.castWhenSeen(live); // 아직 붙은 기기가 없다 — 화면 중계를 멈춰 둔다
       const { connect } = plan;
