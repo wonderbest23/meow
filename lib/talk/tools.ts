@@ -24,6 +24,7 @@ import { ARTIFACT_TOOLS, type TalkArtifacts } from "../artifacts/talk";
 import { archiveBundle } from "../artifacts/archive";
 import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
 import { stopWorkTool, type StopOutcome } from "./stop";
+import { changeWorkTool } from "./change-work";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
 import { SETTINGS_TOOLS } from "./settings-tool";
@@ -79,7 +80,7 @@ export type TalkToolContext = {
    */
   work?: {
     /** where:"device" — 손님 휴대폰 안 브라우저로(deviceBrowser 가 true 일 때만 부른다 · 문지기는 lib/agent/remote/service.ts) */
-    start(spec: { goal: string; startUrl?: string; recipeId?: string; planId?: string; where?: "device" }): Promise<{ ok: true; runId: string } | { ok: false; message: string }>;
+    start(spec: { goal: string; startUrl?: string; recipeId?: string; planId?: string; where?: "device"; /** 조건을 바꿔 다시 시작할 때 방금 거둔 일 번호(lib/talk/change-work.ts) */ replacing?: string }): Promise<{ ok: true; runId: string } | { ok: false; message: string }>;
     pending(): Promise<{ runId: string; request: Pick<AgentRequest, "id" | "kind" | "message" | "options"> } | null>;
     answer(runId: string, requestId: string, answer: RequestAnswer): Promise<boolean>;
     /**
@@ -431,6 +432,8 @@ export const TALK_TOOLS: TalkTool[] = [
     },
   },
   stopWorkTool,
+  // 도는 중 조건 바꾸기 — 시작하는 길은 이 표의 start_work 하나(표가 다 만들어진 뒤에 찾는다)
+  changeWorkTool(() => TALK_TOOLS.find((tool) => tool.name === "start_work")),
   {
     name: "show_card", status: "ready", activity: STATUS_WORDS.command,
     when: "they want to see their business plan or business direction that already exists",

@@ -356,6 +356,13 @@ function talkScript(body, system, plainOnly = false) {
   if (/본인정보/.test(packed) && /지워|삭제/.test(packed)) return { text: "", calls: [{ name: "forget_identity", input: {} }] };
   // 말로 멈추기 — 돌고 있는 일이 있고 멈춰 달라는 말이면 한 줄(앞으로 할 일) 뒤 stop_work. 멈춘 것 · 닫은 것 · 안 할 것은 서비스가 붙인다
   if (state.includes("[돌고 있는 일]") && /멈춰|그만|중단|취소해/.test(packed)) return { text: `네, 바로 멈출게요${mark}.`, calls: [{ name: "stop_work", input: {} }] };
+  // 도는 중 조건 바꾸기 — 돌고 있는 일이 있고 '○○ 말고 △△(으)로' 꼴이면 앞 부탁의 ○○ 를 △△ 로 바꿔 change_work(앞 일은 조용히 거두고 하나만 다시 — lib/talk/change-work.ts). 진짜 AI 는 꼴이 아니라 뜻으로 가른다
+  const swap = state.includes("[돌고 있는 일]") ? said.match(/(\S+?)\s*말고\s*(\S+?)(?:으로|로)(?:\s|$)/) : null;
+  if (swap) {
+    const before = [...(body.messages ?? [])].reverse().filter(message => message.role === "user" && typeof message.content === "string").map(message => message.content).find(text => text.includes(swap[1])) ?? said;
+    const goal = before.split(swap[1]).join(swap[2]);
+    return { text: "", calls: [{ name: "change_work", input: { goal, plan: `${swap[2]} 기준으로 바로 다시 알아볼게요${mark}.`, ...workName(goal.replace(/\s/g, "")) } }] };
+  }
   // 사진 · 파일을 받았다 — 무엇을 받았는지만 말한다(가짜 AI 는 그림을 읽지 못한다)
   if (sentFiles.length) { const images = sentFiles.filter(block => block.type === "image").length, files = sentFiles.length - images; return { text: `${[images ? `사진 ${images}장` : "", files ? `파일 ${files}개` : ""].filter(Boolean).join(", ")}을 받았어요${mark}.`, calls: [] }; }
   // 대기 중인 승인 요청 — 손님 말이 그 요청의 답이면 넘긴다(요청이 없으면 넘기지 않는다)
