@@ -184,11 +184,11 @@ export default function PlanMePage() {
   return frame(<div className={styles.page}>
     {/* 계정 정보 — 참고 앱 첫 카드(이름 · 아이디 · 전화 …)처럼 이름 → 이메일 → 전화번호(가진 값만) → 이용 상태 */}
     <MeCard id="me-info">
-      {info.filter((row) => row.id === "name").map((row) => <MeRow key={row.id} title={row.label} value={row.value} data={{ "data-account-info": row.id }} />)}
+      {info.filter((row) => row.id === "name").map((row) => <MeRow key={row.id} title={row.label} value={<span data-account-info={row.id}>{row.value}</span>} />)}
       <MeRow title="이메일" value={account.email ?? "-"}
         action={account.email ? <AppButton type="button" variant="text" size="compact" className={styles.copy} aria-label="이메일 복사" title="이메일 복사" onClick={() => void copyEmail(account.email ?? "")}><Copy size={16} strokeWidth={1.8} aria-hidden="true" /></AppButton> : undefined}
         after={copied ? <p className={styles.rowNotice} role="status">{copied}</p> : undefined} />
-      {info.filter((row) => row.id === "phone").map((row) => <MeRow key={row.id} title={row.label} value={row.value} data={{ "data-account-info": row.id }} />)}
+      {info.filter((row) => row.id === "phone").map((row) => <MeRow key={row.id} title={row.label} value={<span data-account-info={row.id}>{row.value}</span>} />)}
       <MeRow title="이용 상태" value={usage.label} tone={account.usage === "unknown" ? "danger" : undefined} />
     </MeCard>
 
