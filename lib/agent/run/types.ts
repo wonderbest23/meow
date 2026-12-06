@@ -18,8 +18,11 @@ export type HumanReason = HandoffReason;
 /** 두뇌가 고르는 한 걸음. note 는 손님에게 보일 쉬운 말(없으면 엔진이 만든다) */
 export type AgentAction =
   | { kind: "navigate"; url: string; note?: string }
-  /** irreversible: 두뇌가 스스로 '되돌릴 수 없는 버튼'이라고 표시 — 표시하면 반드시 손님에게 넘어간다(표시하지 않아도 guard 가 버튼 글자로 잡는다) */
-  | { kind: "click"; x: number; y: number; irreversible?: "submit" | "payment"; note?: string }
+  /**
+   * irreversible: 두뇌가 스스로 '되돌릴 수 없는 버튼'이라고 표시 — 표시하면 반드시 손님에게 넘어간다(표시하지 않아도 guard 가 버튼 글자로 잡는다)
+   * hold: 손님이 하지 말라고 한 단계의 단추 — 누르지 않고 그 바로 앞에서 승인 카드를 연다(단계 · 연결 '알아서'와 상관없이 늘 묻는다 · 참고 앱 실측 2026-12-06 상황 2-나)
+   */
+  | { kind: "click"; x: number; y: number; irreversible?: "submit" | "payment"; hold?: true; note?: string }
   | { kind: "type"; text: string; note?: string }
   | { kind: "key"; key: string; note?: string }
   /** 고르는 칸(드롭다운)에서 선택지 하나를 고른다 — 선택지 목록은 화면 그림에 나오지 않는 브라우저가 많아(맥 크롬) 누르기 · 키로는 못 고른다 */

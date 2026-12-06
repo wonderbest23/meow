@@ -47,9 +47,15 @@ async function main() {
     assert.match(done.state, /only (these|this)/i, "자료에 없는 것을 더하지 말라고 적는다");
     assert.match(done.state, /set-up question/i, "그 차례에 사업 설정 질문을 열지 않는다");
     assert.match(done.say, /맑고 낮 최고 5도/, "AI 가 말하지 않아도 나갈 덧말에 결과가 들어 있다");
+    // 끝내지 못한 일의 덧말 = 실패 답 꼴(까닭 한 문장 + 두 길 물음 — 참고 앱 실측 2026-12-06 상황 4). 두뇌의 까닭 한 줄은 그 까닭을 쓰고, AI 에게 맡긴다(fixed 아님)
+    const { failShape } = await import("../lib/agent/run/fail-kinds");
     const failed = workReport({ status: "failed", result: null, ended: "사이트가 열리지 않았어요", goal: "x" })!;
-    assert.match(failed.say, /하지 못했어요/); assert.match(failed.say, /사이트가 열리지 않았어요/);
-    assert.ok(workReport({ status: "stopped", result: null, ended: null, goal: "x" })!.say.length > 0, "멈춘 일도 한 줄");
+    const failedShape = failShape(failed.say);
+    assert.ok(failedShape?.ways, `실패 덧말은 까닭 + 두 길 물음: ${failed.say}`);
+    assert.equal(failedShape.reason, "사이트가 열리지 않았어요.", "까닭은 작업 서버가 준 까닭 그대로");
+    assert.ok(!failed.fixed, "까닭만 있는 두뇌 글은 AI 가 꼴을 채운다");
+    const stopped = workReport({ status: "stopped", result: null, ended: null, goal: "x" })!;
+    assert.match(stopped.say, /^끝까지 하지 못했어요\. .+, 아니면 .+\?$/, "까닭이 없으면 '끝까지 하지 못했어요.' + 두 길 물음");
     assert.equal(workReport({ status: "running", result: null, ended: null, goal: "x" }), null, "돌고 있는 일은 결과 차례를 만들지 않는다");
     assert.equal(workReport({ status: "needs_human", result: null, ended: null, goal: "x" }), null);
     // 작업 서버의 글에 지시가 섞여도 그대로 '자료' 칸 안에만 — 줄바꿈으로 칸을 벗어나지 않는다

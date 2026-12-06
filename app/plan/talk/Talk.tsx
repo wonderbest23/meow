@@ -20,6 +20,7 @@ import { reopenAsked } from "../../../lib/talk/reopen";
 import { resumeForVisit, type TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
 import { thinkingEnd, thinkingInto, thinkingOn, thinkingPlan, thinkingStart, thinkingWaitingTurns, workPatchOf, workPlaceAt } from "../../../lib/talk/thinking";
+import { againTurns, dueAsks, type QueuedAsk } from "../../../lib/talk/queued-asks";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
 import { boldOnce } from "../../../lib/talk/reply-style";
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
@@ -139,6 +140,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   const all = useRef<TalkMessage[]>([]);
   const plan = useRef<string | null>(null);
   const queue = useRef<string[]>([]);
+  /** 줄 세운 부탁 — 앞 일(runId)이 도는 중에 보낸 다른 부탁(말 번호). 그 일의 결과 차례가 끝나면 숨은 차례로 다시 보낸다(lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued) */
+  const asks = useRef<QueuedAsk[]>([]);
   const busy = useRef(false);
   /** 지금 서버로 가고 있는 말 · 연결이 끊겨 다시 보낼 말 */
   const flying = useRef<string | null>(null);
@@ -230,6 +233,20 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     setTitle(nextTitle);
   }, []);
 
+  /*
+   * 줄 세운 부탁을 다시 보낸다 — 앞 일이 끝났고 그 일의 결과 차례도 끝났으면, 처음 보낸 그 말을 숨은 차례(again)로 줄 끝에 세운다.
+   * 손님 말풍선은 처음 그 말 하나 · 답은 앞 일의 답 뒤에 따로(lib/talk/queued-asks.ts). 차례가 끝날 때마다 본다
+   */
+  const flushAsks = useCallback(() => {
+    const due = dueAsks(asks.current, all.current, [...queue.current, flying.current]);
+    if (!due.length) return;
+    asks.current = asks.current.filter((ask) => !due.includes(ask));
+    const again = againTurns(due, all.current, uid, Date.now());
+    if (!again.length) return;
+    update((current) => [...current, ...again]);
+    queue.current.push(...again.map((message) => message.id)); setWaiting([...queue.current]); stick.current = true;
+  }, [update]);
+
   /* 줄 선 말을 차례대로 보낸다 — 한 번에 하나. 답은 그 말 바로 아래에 흘러나온다 */
   const pump = useCallback(async () => {
     if (busy.current) return;
@@ -279,7 +296,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
       if (got) patch(reply.id, () => got); else fail(TALK_MESSAGES.failed);
     };
     try {
-      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(deviceBrowserPlugin() !== null ? { deviceBrowser: true } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
+      const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.again ? { again: said.again } : {}), ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(deviceBrowserPlugin() !== null ? { deviceBrowser: true } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null) as { error?: { code?: string; message?: string; link?: { href?: unknown; label?: unknown } } } | null;
         const why = body?.error?.message;
@@ -306,6 +323,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
           else if (event.type === "plan") adoptPlan(event.planId, event.title);
           else if (event.type === "accepted") patch(said.id, (message) => ({ ...message, seq: event.seq }));
           else if (event.type === "error") fail(event.message);
+          // 앞 일이 도는 중이라 줄 세운 부탁 — 그 일의 결과 차례 뒤에 다시 보낸다(아래 flushAsks)
+          else if (event.type === "queued") asks.current.push({ runId: event.runId, id: said.id });
           // 말로 멈춘 일 — 그 일 카드에 '멈춤'을 바로 적는다(결과 차례가 같은 멈춤을 또 말하지 않게 · lib/talk/stop.ts)
           else if (event.type === "stopped") update((current) => current.map((message) => (message.cards?.some((card) => card.kind === "work" && card.runId === event.runId && !card.outcome) ? { ...message, cards: message.cards.map((card) => (card.kind === "work" && card.runId === event.runId && !card.outcome ? { ...card, outcome: { status: "stopped" as const, line: event.line } } : card)) } : message)));
           // 서버 기록에도(멈춘 일 · 조건을 바꿔 거둔 일) — 다시 연 화면 · 다른 기기가 그 일의 결과 차례를 다시 세우지 않게(lib/talk/change-work.ts)
@@ -325,8 +344,9 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     update((current) => thinkingInto(current, reply.id, (message) => thinkingEnd(message, Date.now())));
     update((current) => current.filter((message) => message.id !== reply.id || message.text.trim() || message.cards?.length));
     busy.current = false; flying.current = null; setStreaming(null); setActivity(""); setSending(null);
+    flushAsks();
     void pump();
-  }, [adoptPlan, patch, update]);
+  }, [adoptPlan, flushAsks, patch, update]);
 
   /** 끊겨서 못 보낸 말 가운데 아직 줄에 없는 것 — 새 말보다 먼저 줄 세운다(말한 차례대로 가게) */
   const backlog = useCallback(() => all.current.filter((message) => message.sendError && pending.current.has(message.id) && !queue.current.includes(message.id) && message.id !== flying.current).map((message) => message.id), []);
@@ -530,7 +550,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   // 이어 하기 줄이 보일 때는 그 단추 하나만(보기 칩이 있으면 줄이 뜨지 않는다 — resumeForVisit)
   const chips = last && last.role === "assistant" && !streaming && !waiting.length && !resume ? (last.failed || last.cut ? [CONTINUE] : last.choices?.length ? last.choices : null) : null;
   /* 첫 대화(고정 글) — 기록이 아니라 그릴 때만 맨 앞에 붙인다. 시각은 첫 말 바로 앞(대화가 비어 있으면 화면을 연 때) */
-  const introAt = (messages.find((message) => !message.report)?.at ?? openedAt) - INTRO_IDS.length;
+  const introAt = (messages.find((message) => !message.report && !message.again)?.at ?? openedAt) - INTRO_IDS.length;
   const view = ready ? [...introMessages(introAt), ...messages] : messages;
   /* 읽음 · 전송 상태 — 손님 말 아래 오른쪽 한 줄. 그 뒤로 AI 답 글 · 카드가 오면 사라진다(끊겨 못 보낸 말은 계속 '전송 안 됨') */
   const lastSpoken = view.findLastIndex(spoke);
@@ -539,7 +559,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     : index < lastSpoken ? null
     : message.id === seen ? "읽음" : message.id === sending ? "전송됨" : null;
   /* 날짜 · 시각 줄 — 보이는 말(숨은 결과 차례 제외) 사이가 30분 넘게 비거나 날짜가 바뀌면 그 무리 맨 위에 한 번 */
-  const shownAt = view.filter((message) => !message.report);
+  const shownAt = view.filter((message) => !message.report && !message.again);
   const when = new Map(shownAt.flatMap((message, index) => { const line = whenLine(message.at, index ? shownAt[index - 1].at : null, Date.now()); return line ? [[message.id, line] as const] : []; }));
   /* 일 · 값 요약 · 서류 카드 가운데 마지막 하나만 살아 있다(서버 작업 하나에 화면 하나). 알림 링크(?run=)로 연 작업은 지난 것이어도 붙는다 */
   const lastWork = messages.flatMap((message) => message.cards ?? []).filter((card) => card.kind === "work" || card.kind === "task" || card.kind === "documents").at(-1)?.id;
@@ -586,6 +606,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
           <div className={styles.lines} aria-live="polite">
             {view.flatMap((message, index) => {
               if (message.report) return [];
+              // 줄 세웠던 부탁을 다시 보낸 숨은 차례 — 손님 말풍선은 처음 그 말 하나
+              if (message.again) return [];
               const said = receipt(message, index);
               const typing = streaming === message.id && !message.text.trim() && !message.cards?.length;
               const top = thinking.top.get(message.id);

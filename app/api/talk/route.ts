@@ -141,6 +141,10 @@ export async function POST(request: Request) {
    * 연결 카드를 낸 바로 다음 말이 '나중에 할게'류 — AI 를 부르지 않고 한 줄로 받는다(다시 권하지 않는다 · 카드는 그대로 살아 있다). 대화 카드 스위치(운영자 + TALK_CARDS_REST_ENABLED)일 때만(lib/talk/connect-need.ts)
    */
   const later = !report && restCardsOn(sees) ? connectDeferReply(turn) : null;
+  /*
+   * 끝내지 못한 일의 끝 한 줄이 이미 실패 답 꼴이면(엔진 표의 말 · [취소] 뒤 '…않고 …닫았어요' — lib/talk/report.ts fixed) AI 를 부르지 않고 그 한 줄을 그대로 전한다
+   */
+  const fixed = report?.fixed && !otherWay ? report.say : null;
   const quiet = superseded || (!report && await quietRepeat(turn, { status: async (runId) => (talkRemoteAvailable(identity) ? (await pendingAgentRequest(identity, runId, agentDeps))?.status ?? null : null) }));
 
   const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message || filesLine(fileMetaOf(turn.attachments ?? [])));
@@ -159,6 +163,7 @@ export async function POST(request: Request) {
       else void recorder?.begin();
       if (quiet) { emit({ type: "done", reason: "end", steps: 0 }); await recorder?.finish(false).catch(() => undefined); closed = true; try { controller.close(); } catch { /* 이미 닫힘 */ } return; }
       if (later) { emit({ type: "text", text: later, seg: 1 }); emit({ type: "assistant", text: later, parts: bubbleParts(later) }); emit({ type: "done", reason: "end", steps: 0 }); await recorder?.finish(false).catch(() => undefined); closed = true; try { controller.close(); } catch { /* 이미 닫힘 */ } return; }
+      if (fixed) { emit({ type: "text", text: fixed, seg: 1 }); emit({ type: "assistant", text: fixed, parts: bubbleParts(fixed) }); emit({ type: "done", reason: "end", steps: 0 }); await recorder?.finish(false).catch(() => undefined); closed = true; try { controller.close(); } catch { /* 이미 닫힘 */ } return; }
       try {
         // 남의 사업 · 없는 사업 번호면 사업이 없는 것으로 본다(새로 시작)
         const current = await loadBusiness(talkStore, identity.ownerHash, turn.planId ?? null);
@@ -176,6 +181,8 @@ export async function POST(request: Request) {
           ownerHash: identity.ownerHash, planId: current?.business.planId ?? null,
           said: [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message],
           adopted: adoptedWords(turn.history, turn.message),
+          // 도는 일을 시작시킨 말과 이번 말이 같은지(같으면 답 없이 · 다르면 줄 세움 — lib/talk/work-active.ts sameAsk) · 화면이 지켜보는 일
+          history: turn.history, ...(turn.runId ? { watching: turn.runId } : {}),
           store: talkStore, remoteAvailable: remote, now: () => new Date(), emit,
           identitySaved: () => agentIdentitySaved(identity, agentDeps),
           identityAvailable: async () => { const result = await readAgentIdentity(identity, agentDeps); return "available" in result.body && result.body.available === true; },

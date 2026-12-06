@@ -612,7 +612,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   // 기기 안 브라우저 화면은 어느 모양 옆에나 함께 그린다(body 로 뜨는 전체 화면)
   const body = (() => {
   if (approval) {
-    const view: ApprovalView = { title, ...(emoji ? { emoji } : {}), ...(cleanApprovalSite(approval.site) ? { site: cleanApprovalSite(approval.site) } : {}), ...(thumb ? { thumb } : {}), pairs: approval.pairs ?? [], /* 동사는 표에 있는 한 단어만(예전 작업 서버는 동사를 싣지 않는다 — 그때는 '진행') */ verb: cleanApprovalVerb(approval.verb) ?? "진행", question: approval.message };
+    const view: ApprovalView = { title, ...(emoji ? { emoji } : {}), ...(cleanApprovalSite(approval.site) ? { site: cleanApprovalSite(approval.site) } : {}), ...(thumb ? { thumb } : {}), pairs: approval.pairs ?? [], /* 오른쪽 단추 글 = 사이트 단추 이름 그대로 또는 표의 동사(approval.ts cleanApprovalVerb 가 거른다 · 예전 작업 서버는 싣지 않는다 — 그때는 '진행') */ verb: cleanApprovalVerb(approval.verb) ?? "진행", question: approval.message };
     return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-approval="" hidden={handed === approval.id || undefined}>
       {handed !== approval.id && <AgentApprovalCard key={approval.id} view={view} questionClassName={questionClassName}
         onAnswer={(choice) => answerRequest({ action: choice })}

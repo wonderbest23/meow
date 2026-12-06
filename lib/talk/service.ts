@@ -45,11 +45,14 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
   const reported = (input.report ?? {}) as Record<string, unknown>;
   const report = typeof reported.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(reported.runId) ? { runId: reported.runId } : null;
   const clientMsgId = typeof input.clientMsgId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.clientMsgId) ? input.clientMsgId : "";
+  // 줄 세웠던 부탁을 다시 보낸 숨은 차례(lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued) — 처음 보낸 말 번호만. 결과 차례와 함께 오면 결과 차례로 본다
+  const againOf = ((input.again ?? {}) as Record<string, unknown>).of;
+  const again = !report && typeof againOf === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(againOf) ? { of: againOf } : null;
   const replied = (input.replyTo ?? {}) as Record<string, unknown>;
   const quote = typeof replied.text === "string" ? replied.text.replace(/\s+/g, " ").trim().slice(0, 200) : "";
   // 앞 차례 보기 칩과 같은 말 = 그 칩을 눌러 보낸 말(명세 02 §2-2 context — 어느 단추인지)
   const choice = shown.indexOf(message);
-  return { ...(clientMsgId ? { clientMsgId } : {}), ...(choice >= 0 ? { context: { kind: "choice" as const, index: choice } } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}), ...(attached.items.length ? { attachments: attached.items } : {}), ...(input.channel === "voice" ? { channel: "voice" as const } : {}), ...(input.deviceBrowser === true ? { deviceBrowser: true as const } : {}) };
+  return { ...(clientMsgId ? { clientMsgId } : {}), ...(choice >= 0 ? { context: { kind: "choice" as const, index: choice } } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}), ...(again ? { again } : {}), ...(attached.items.length ? { attachments: attached.items } : {}), ...(input.channel === "voice" ? { channel: "voice" as const } : {}), ...(input.deviceBrowser === true ? { deviceBrowser: true as const } : {}) };
 }
 
 export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown, deps: TalkAdmissionDeps): Promise<TalkAdmission> {
