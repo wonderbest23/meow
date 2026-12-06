@@ -10,6 +10,8 @@ import { consentBridge } from "../../lib/consent/ai-consent-client";
 import { AI_CONSENT_STEP_API } from "../../lib/consent/ai-consent-step";
 import { AI_CONSENT_LEAD, AI_CONSENT_SIGNUP_LABEL } from "../../lib/consent/ai-consent-text";
 import { safeNextPath } from "../../lib/http/safe-next";
+import { useT } from "../../lib/i18n/client";
+import type { MessageKey } from "../../lib/i18n/messages/ko";
 import type { AiTransferNotice } from "../../lib/platform-legal/domain";
 import { AiConsentSummary } from "./AiConsentSummary";
 import styles from "./ai-consent-step.module.css";
@@ -24,9 +26,12 @@ import styles from "./ai-consent-step.module.css";
  * 규칙 시험: scripts/ai-consent-step.test.ts S5 · 화면 scripts/ui-rules.d/ai-consent-step.mjs
  */
 type Status = { agreed: boolean; version: string; account?: boolean; notice: AiTransferNotice };
-const LOAD_FAILED = "안내를 불러오지 못했어요. 잠시 후 다시 열어 주세요.";
+/* 안내 글은 번역 표 열쇠로 들고 있다가 그릴 때 읽는다(서버가 준 글은 그대로) */
+const LOAD_FAILED: MessageKey = "aiStep.loadFailed", NEED_CHECK: MessageKey = "aiStep.needCheck", SAVE_FAILED: MessageKey = "aiStep.saveFailed";
+const OWN: readonly string[] = [LOAD_FAILED, NEED_CHECK, SAVE_FAILED];
 
 export function AiConsentStep({ next }: { next: string | null }) {
+  const tr = useT();
   const back = safeNextPath(next) ?? "/plan";
   const [status, setStatus] = useState<Status | null>(null);
   const [checked, setChecked] = useState(false);
@@ -51,12 +56,12 @@ export function AiConsentStep({ next }: { next: string | null }) {
 
   const agree = async () => {
     if (!status || busy) return;
-    if (!checked) { setProblem("동의하려면 위 줄에 체크해 주세요."); return; }
+    if (!checked) { setProblem(NEED_CHECK); return; }
     setBusy(true); setProblem(null);
     const response = await fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: status.version }) }).catch(() => null);
     if (!response?.ok) {
       const body = await response?.json().catch(() => null) as { error?: { message?: string } } | null;
-      setProblem(body?.error?.message ?? "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요.");
+      setProblem(body?.error?.message ?? SAVE_FAILED);
       setBusy(false);
       return;
     }
@@ -73,26 +78,27 @@ export function AiConsentStep({ next }: { next: string | null }) {
   };
 
   const notice = status?.notice;
+  const said = problem && OWN.includes(problem) ? tr(problem as MessageKey) : problem;
   return <main className={`${theme.tokens} ${accountStyles.page} account-page plan-ui`} data-ai-consent-step={declined ? "declined" : notice ? "ask" : "loading"}>
     <section className={styles.step} aria-labelledby="ai-consent-step-title">
       <header className={styles.head}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className={styles.logo} src={DEFAULT_LOGO.src} alt="오늘창업" width={DEFAULT_LOGO.width} height={DEFAULT_LOGO.height} />
-        <h1 id="ai-consent-step-title" className={styles.title}>{declined ? "AI 없이 할 수 있어요" : "AI에 보내기 전에 동의해 주세요"}</h1>
-        {declined && notice ? <p className={styles.sub}>{notice.refusal} 내 설정에서 언제든 동의할 수 있어요.</p> : <p className={styles.sub}>{AI_CONSENT_LEAD}</p>}
+        <img className={styles.logo} src={DEFAULT_LOGO.src} alt={tr("aiStep.logo")} width={DEFAULT_LOGO.width} height={DEFAULT_LOGO.height} />
+        <h1 id="ai-consent-step-title" className={styles.title}>{tr(declined ? "aiStep.title.declined" : "aiStep.title")}</h1>
+        {declined && notice ? <p className={styles.sub}>{notice.refusal} {tr("aiStep.later")}</p> : <p className={styles.sub}>{AI_CONSENT_LEAD}</p>}
       </header>
-      {!notice ? <p className={problem ? styles.problem : styles.loading} role={problem ? "alert" : "status"}>{problem ?? "안내를 불러오고 있어요"}</p>
+      {!notice ? <p className={problem ? styles.problem : styles.loading} role={problem ? "alert" : "status"}>{said ?? tr("aiStep.loading")}</p>
         : declined ? <>
           <ol className={styles.steps}>{notice.freeActions.map((line, index) => <li key={line}><span className={styles.stepNo} aria-hidden="true">{index + 1}</span><span>{line}</span></li>)}</ol>
-          <AppButton variant="inverse" className={styles.primary} onClick={() => window.location.replace(back)} data-ai-consent-step-continue="">확인</AppButton>
+          <AppButton variant="inverse" className={styles.primary} onClick={() => window.location.replace(back)} data-ai-consent-step-continue="">{tr("aiStep.ok")}</AppButton>
         </> : <>
           <ConsentList className={styles.list} items={[{
             key: "aiTransfer", label: AI_CONSENT_SIGNUP_LABEL, required: false, href: notice.policyHref,
             detail: <AiConsentSummary notice={notice} look="list" />,
           }]} values={{ aiTransfer: checked }} onChange={(value) => { setChecked(Boolean(value.aiTransfer)); setProblem(null); }} />
-          {problem ? <p className={styles.problem} role="alert">{problem}</p> : null}
-          <AppButton variant="inverse" className={styles.primary} data-incomplete={!checked || undefined} aria-disabled={busy || undefined} onClick={() => void agree()} data-ai-consent-step-agree="">{busy ? "저장하고 있어요" : "동의하고 시작"}</AppButton>
-          <div className={styles.links}><AppButton variant="link" size="small" onClick={() => void decline()} data-ai-consent-step-decline="">동의하지 않고 계속</AppButton></div>
+          {problem ? <p className={styles.problem} role="alert">{said}</p> : null}
+          <AppButton variant="inverse" className={styles.primary} data-incomplete={!checked || undefined} aria-disabled={busy || undefined} onClick={() => void agree()} data-ai-consent-step-agree="">{tr(busy ? "aiStep.saving" : "aiStep.agree")}</AppButton>
+          <div className={styles.links}><AppButton variant="link" size="small" onClick={() => void decline()} data-ai-consent-step-decline="">{tr("aiStep.decline")}</AppButton></div>
         </>}
     </section>
   </main>;

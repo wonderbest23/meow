@@ -91,6 +91,18 @@ export const ko = {
   "waits.stop": "그만두기",
   "waits.stopping": "그만두는 중",
   "waits.notices": "알림",
+  "aiStep.loadFailed": "안내를 불러오지 못했어요. 잠시 후 다시 열어 주세요.",
+  "aiStep.needCheck": "동의하려면 위 줄에 체크해 주세요.",
+  "aiStep.saveFailed": "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요.",
+  "aiStep.logo": "오늘창업",
+  "aiStep.title": "AI에 보내기 전에 동의해 주세요",
+  "aiStep.title.declined": "AI 없이 할 수 있어요",
+  "aiStep.later": "내 설정에서 언제든 동의할 수 있어요.",
+  "aiStep.loading": "안내를 불러오고 있어요",
+  "aiStep.ok": "확인",
+  "aiStep.saving": "저장하고 있어요",
+  "aiStep.agree": "동의하고 시작",
+  "aiStep.decline": "동의하지 않고 계속",
 } as const;
 
 export type MessageKey = keyof typeof ko;
