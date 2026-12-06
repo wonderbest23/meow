@@ -6,6 +6,7 @@ import { cleanTalkCard, TALK_KEEP } from "./storage";
 import { talkAnswerId } from "./history-sync";
 import { talkStreamText } from "./stream-events";
 import { visibleAt } from "../visibility/hidden-before";
+import { cleanSearchQuery, searchSnippet, TALK_SEARCH } from "./search";
 
 /*
  * 자율 채팅 대화 기록 — 서버 저장(표 talk_threads · talk_messages, 마이그레이션 20261205130000_talk_history.sql).
@@ -65,7 +66,15 @@ export interface TalkHistoryStore {
   page(ownerHash: string, planKey: string, query: TalkPageQuery): Promise<TalkPage>;
   /** 되감기 — 그 대화에 만드는 중인 답(staleMs 안)이 있으면 rewind_in_progress, 대상이 그 대화에 없으면 conflict. 되감으면 logEpoch +1 · rewindFloorSeq = 대상 번호 */
   rewindTo(ownerHash: string, planKey: string, clientMsgId: string, staleAfter: Date): Promise<TalkRewind>;
+  /* ── 찾기 · 다른 화면 결과 알림(lib/talk/search.ts · lib/talk/away-notice.ts) ── */
+  /** 글에 찾는 말(text — 큰 · 작은 글자 가리지 않음)이 든 말 — 숨은 결과 차례(report) · 만드는 중 답(sending) · since 전 말은 빼고, 새것 먼저 limit 개 + 그 말의 대화(planKey) */
+  search(ownerHash: string, query: TalkSearchQuery): Promise<TalkHistoryHit[]>;
+  /** 서버가 적은 오늘창업 말(kind server · 말 번호가 prefix 로 시작) 중 after 뒤 · since 뒤 것 — 오래된 것 먼저 limit 개 + planKey */
+  posted(ownerHash: string, query: TalkPostedQuery): Promise<TalkHistoryHit[]>;
 }
+export type TalkHistoryHit = TalkHistoryRow & { planKey: string };
+export type TalkSearchQuery = { text: string; limit: number; since?: Date | null };
+export type TalkPostedQuery = { after: Date; prefix: string; limit: number; since?: Date | null };
 export type TalkPage = { rows: TalkHistoryRow[]; readSeq: number; lastSeq: number; headSeq: number; hasMore: boolean; logEpoch: number; rewindFloorSeq: number };
 export type TalkRewind = { ok: true; removed: number } | { ok: false; code: "rewind_in_progress" | "conflict" };
 
@@ -235,6 +244,16 @@ export class MemoryTalkHistoryStore implements TalkHistoryStore {
     thread.logEpoch = (thread.logEpoch ?? 1) + 1; thread.rewindFloorSeq = target.seq;
     return { ok: true, removed };
   }
+  private hit = (row: TalkHistoryRow & { ownerHash: string; threadId: number }): TalkHistoryHit => ({ ...this.plain(row), planKey: this.threads.find((item) => item.id === row.threadId)?.planKey ?? NEW_THREAD });
+  async search(ownerHash: string, query: TalkSearchQuery) {
+    const text = query.text.toLowerCase();
+    return this.rows.filter((row) => row.ownerHash === ownerHash && row.kind !== "report" && row.status !== "sending" && row.text.toLowerCase().includes(text) && visibleAt(row.at, query.since ?? null))
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.seq - a.seq).slice(0, query.limit).map(this.hit);
+  }
+  async posted(ownerHash: string, query: TalkPostedQuery) {
+    return this.rows.filter((row) => row.ownerHash === ownerHash && row.role === "assistant" && row.kind === "server" && row.clientMsgId.startsWith(query.prefix) && Date.parse(row.at) > query.after.getTime() && visibleAt(row.at, query.since ?? null))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.seq - b.seq).slice(0, query.limit).map(this.hit);
+  }
   /** 시험용 — 적힌 줄 그대로(가리기 확인) */
   dump() { return this.rows.map((row) => structuredClone(row)); }
 }
@@ -259,7 +278,7 @@ export class TalkHistory {
     this.now = options.now ?? Date.now; this.random = options.random ?? Math.random; this.log = options.log ?? ((line) => console.warn(line)); this.down = options.down ?? { until: 0 };
     this.hideBefore = options.hideBefore ?? null;
   }
-  private shown = (rows: TalkHistoryRow[]) => (this.hideBefore ? rows.filter((row) => visibleAt(row.at, this.hideBefore)) : rows);
+  private shown = <T extends TalkHistoryRow>(rows: T[]): T[] => (this.hideBefore ? rows.filter((row) => visibleAt(row.at, this.hideBefore)) : rows);
   /** 응답에 싣는 기준(켜져 있을 때만 — 화면이 기기 저장본을 같은 기준으로 거른다) */
   private cutField() { return this.hideBefore ? { hiddenBefore: this.hideBefore.toISOString() } : {}; }
   private async safe<T>(what: string, work: () => Promise<T>): Promise<T | null> {
@@ -353,6 +372,21 @@ export class TalkHistory {
   }
   rewindChecked(ownerHash: string, planId: string | null, clientMsgId: string) {
     return this.safe("rewind", () => this.store.rewindTo(ownerHash, planKeyOf(planId), clientMsgId, new Date(this.now() - TALK_HISTORY_LIMITS.staleSendingMs)));
+  }
+  /* ── 찾기 · 다른 화면 결과 알림 — 읽기 관문(shown)을 똑같이 지난다: 기준 시각 전 말은 찾기에도 알림에도 나가지 않는다 ── */
+  /** 대화 찾기(lib/talk/search.ts) — 이 계정의 말 중 찾는 말이 화면 글에 든 것, 새것 먼저. 숨은 결과 차례 · 만드는 중 답은 없다. 못 읽으면 null */
+  search(ownerHash: string, text: string, limit: number = TALK_SEARCH.limit) {
+    return this.safe("search", async () => {
+      const query = cleanSearchQuery(text);
+      if (!query) return [];
+      // 저장소는 글 그대로 맞춰 본다 — 화면 글(굵게 표시를 지운 글)에서 다시 맞춰 보고 남는 것만(그래서 넉넉히 받는다)
+      const rows = this.shown(await this.store.search(ownerHash, { text: query, limit: limit * 2, since: this.hideBefore }));
+      return rows.filter((row) => row.kind !== "report" && row.status !== "sending" && searchSnippet(row.text, query)).slice(0, limit);
+    });
+  }
+  /** 서버가 적은 결과(예약한 일 — 말 번호 prefix) 중 after 뒤 것 — 다른 화면 결과 알림(GET /api/talk/notices). 오래된 것 먼저. 못 읽으면 null */
+  posted(ownerHash: string, after: Date, prefix: string, limit: number) {
+    return this.safe("posted", async () => this.shown(await this.store.posted(ownerHash, { after, prefix, limit, since: this.hideBefore })).filter((row) => row.role === "assistant" && row.kind === "server" && row.clientMsgId.startsWith(prefix)));
   }
 }
 

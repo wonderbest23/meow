@@ -235,6 +235,7 @@ suites.push("push-ask-moment"); // 알림 허용 질문이 뜨는 때는 한 표
 suites.push("account-limits"); // 하루 한도(대화 말 수 · 맡긴 일 시작 수)는 한 표(lib/account-limits.ts) — 막는 값 = 내 설정에 보이는 값, 운영자는 운영자 한도로 보임(시험 I: 운영자도 '하루 30마디')
 suites.push("press-promise"); // '누가 누르나' 약속은 되돌리기 어려운 상태 변경 표(IRREVERSIBLE_TABLE)에서 만든 문장뿐 — 지침 · 도구 · 첫 대화에 다른 약속 없음(시험 K: "제출은 승인 뒤에"라고 하고 제출 단추를 손님에게 넘김)
 suites.push("talk-card-readable"); // 카드에서 손님이 읽어야 할 것은 온전히(운영 실제 AI 시험 2026-12-06) — 결과 표 줄은 (이름, 값) 둘 다 · 값은 문장 조각이 아님 · 긴 값이 이름 칸을 밀지 못함 / 넘겨받는 카드의 할 일 문장 전체가 카드 다음 말풍선 / 넘겨받기 ··· 판이 위 원과 겹치지 않음
+suites.push("talk-search", "talk-away-notice"); // 대화 찾기(자기 계정 것만 · 숨긴 것 제외 · 누르면 그 말로 · 최신으로 단추 · 빈/불러오는 중) · 다른 화면 결과 알림(대화 화면에서는 안 뜸 · 약 4초 · 누르면 그 대화 · 겹치면 차례로) — 2026-12-06 참고 앱 실측
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;

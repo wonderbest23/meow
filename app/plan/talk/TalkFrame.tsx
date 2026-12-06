@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { TalkDrawer, TalkTabBar, type TalkTabId } from "./TalkNav";
+import { TalkAwayNotice } from "./TalkAwayNotice";
 import Link from "next/link";
 import { TALK_PARTNER, TALK_PILL_LABEL, TALK_SETTINGS_HREF } from "./talk-partner";
 import { TALK_PROFILE_HREF, useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
@@ -62,6 +63,8 @@ export function TalkFrame({ title, state, sheet, busy, working = false, planId, 
     <div className={styles.fade} aria-hidden="true" />
     <TalkHead drawer={drawer} onMenu={() => setDrawer(true)} inert={drawer} center={center} action={action} right={right} />
     {!mini && <TalkTabBar current={current} />}
+    {/* 다른 화면에 있을 때 온 맡긴 일 · 예약한 일 결과 — 머리줄 자리에 약 4초(대화 화면 · 로그인 안내에서는 없음, TalkAwayNotice.tsx) */}
+    {state !== "login" && <TalkAwayNotice />}
     <TalkDrawer open={drawer} current={current} planId={planId} onClose={() => setDrawer(false)} />
   </main>;
 }
