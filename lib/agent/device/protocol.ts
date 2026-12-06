@@ -45,7 +45,16 @@ export const DEVICE_LIMITS = {
   shot: 1_500_000,
   /** 넣는 글 · 키 이름 길이 */
   typeText: 500, key: 20,
+  /**
+   * 기기 → 작업 서버 답 한 줄의 상한(바이트) — 가장 큰 답(화면 그림 shot 1.5MB + 모양)이 지나간다. 작업 서버는 기기 작업의 기기 통로만 이 크기로 받고(그 밖은 8KB 그대로),
+   * 기기는 이보다 큰 답을 보내지 않는다(그림은 빈 그림 · 나머지는 failed — lib/agent/device/bridge.ts). 2026-12-07 운영: 화면 그림 답이 8KB 통로를 못 지나 통로가 끊기고 1.2초마다 다시 붙었다
+   */
+  replyBytes: 2_000_000,
 } as const;
+/** 기기가 보낼 한 줄의 바이트 수(통로에 실리는 모양 그대로 — JSON) */
+export function deviceReplyBytes(message: object): number {
+  return new TextEncoder().encode(JSON.stringify({ ...message, type: "device" })).length;
+}
 /** 기기가 할 수 있는 키 — 서버 브라우저 넘겨받기와 같은 이름(lib/agent/remote/input.ts 의 PLAIN_KEYS 가운데 페이지 안에서 흉내 낼 수 있는 것) */
 export const DEVICE_KEYS: readonly string[] = ["Enter", "Tab", "Backspace", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 

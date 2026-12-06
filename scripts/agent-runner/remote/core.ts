@@ -579,7 +579,7 @@ export class RunnerCore {
     try {
       const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map(), device: null, saveOff, trial: null, learn: plan.learn ? { recorder: new LearnRecorder(this.now), start: plan.learn.start } : null } as unknown as Live;
       // 기기 안 브라우저 — 서버 크롬을 띄우지 않는다. 손님이 에이전트 차례에 화면을 만지면 엔진이 곧바로 멈추고 손님 차례로(runner.humanTook)
-      const deviceDriver = device ? new DeviceBrowserDriver({ size: viewport, schedule: this.schedule, turnNow: () => (live.run?.state.status === "running" ? "agent" : "human"), ...(this.deps.deviceLimits ? { limits: this.deps.deviceLimits } : {}) }) : null;
+      const deviceDriver = device ? new DeviceBrowserDriver({ size: viewport, schedule: this.schedule, now: this.now, turnNow: () => (live.run?.state.status === "running" ? "agent" : "human"), ...(this.deps.deviceLimits ? { limits: this.deps.deviceLimits } : {}) }) : null;
       if (deviceDriver) { live.device = { driver: deviceDriver, sink: null }; deviceDriver.onTouched = () => { live.run?.humanTook(); }; }
       const made = deviceDriver ? { driver: deviceDriver as RemoteDriver, dispose: async () => {} } : await this.deps.createDriver({ runId: id, owner, viewport, onFrame: (frame) => this.castFrame(live, frame), onGone: () => this.browserGone(live), onBlocked: (why) => { live.run?.pageBlocked(why); } });
       live.driver = made.driver;
@@ -851,6 +851,9 @@ export class RunnerCore {
     line(101);
     return { ok: true, runId: id, exp: claims.exp };
   }
+
+  /** 기기 안 브라우저로 도는 작업인가 — 붙는 문(main.ts)이 기기 답을 받을 큰 통로를 이 작업에만 연다 */
+  deviceRun(runId: string): boolean { return Boolean(this.live.get(runId)?.device); }
 
   /** 붙은 뒤 — 지금 상태 · 마지막 화면부터 보내고, 입장권이 만료되면 끊는다. 받은 입력은 넘겨받기 통로로만 간다 */
   attach(runId: string, exp: number, sink: LiveSink, wants?: LiveAttach): { onMessage(raw: unknown): void; detach(): void } {

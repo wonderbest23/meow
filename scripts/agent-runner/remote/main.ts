@@ -28,6 +28,7 @@ import { kstDay, readConfig, RunnerCore, VERIFY_ENV, type Env, type LiveSink, ty
 import { startDisplay, wantsHeaded } from "./display";
 import { createRtcFactory, readRtcConfig } from "./rtc";
 import { readPaymentSwitch } from "../../../lib/agent/run/payment-guard";
+import { DEVICE_LIMITS } from "../../../lib/agent/device/protocol";
 import { dayLedgers, fileSummaries, pruneLedgers } from "./files";
 
 /*
@@ -39,6 +40,11 @@ import { dayLedgers, fileSummaries, pruneLedgers } from "./files";
 export const VAULT_API_URL_ENV = "AGENT_VAULT_API_URL";
 /** 손님 기기 → 작업 서버 웹소켓 한 줄의 상한(바이트) */
 export const LIVE_MAX_PAYLOAD = 8192;
+/**
+ * 붙는 통로 고르기 — 기기 안 브라우저 작업에 그것을 돌리는 앱(device=1)이 붙을 때만 기기 답(화면 읽기 · 화면 그림)이 지나는 큰 통로(DEVICE_LIMITS.replyBytes).
+ * 그 밖(보기만 하는 화면 · 서버 브라우저 작업)은 LIVE_MAX_PAYLOAD 그대로. 2026-12-07 운영: 기기 답이 8KB 통로에 막혀 통로가 끊기기를 되풀이했다
+ */
+export function liveDoor(wantsDevice: boolean, deviceRun: boolean): "device" | "plain" { return wantsDevice && deviceRun ? "device" : "plain"; }
 /**
  * 금고 저장소를 만드는 자리 — 갈아 끼우는 곳은 여기 하나다.
  *   AGENT_VAULT_API_URL 이 있으면  오늘창업 서버의 금고 API(예: https://oneulstart.com/api/agent/vault)를 거쳐 운영 DB 에 둔다 — 다시 떠도 남는다.
@@ -244,12 +250,14 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
 
   // 손님 기기에서 오는 한 줄의 상한 — 붙여넣기 1000자(한글 3바이트) + 모양이 들어가는 크기(lib/agent/remote/input.ts)
   const sockets = new WebSocketServer({ noServer: true, maxPayload: LIVE_MAX_PAYLOAD, perMessageDeflate: false });
+  const deviceSockets = new WebSocketServer({ noServer: true, maxPayload: DEVICE_LIMITS.replyBytes, perMessageDeflate: false });
   server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     void (async () => {
       const url = new URL(req.url ?? "/", "http://runner");
       const auth = await core.authorizeLive({ path: url.pathname, token: url.searchParams.get("token"), origin: req.headers.origin });
       if (!auth.ok) return reject(socket, auth.status);
-      sockets.handleUpgrade(req, socket, head, (ws: WebSocket) => {
+      const door = liveDoor(url.searchParams.get("device") === "1", core.deviceRun(auth.runId)) === "device" ? deviceSockets : sockets;
+      door.handleUpgrade(req, socket, head, (ws: WebSocket) => {
         const sink: LiveSink = {
           send(message) {
             if (ws.readyState !== ws.OPEN) return;
@@ -286,7 +294,7 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
     async close() {
       clearInterval(sweeper);
       await core.shutdown();
-      for (const ws of sockets.clients) ws.terminate();
+      for (const ws of [...sockets.clients, ...deviceSockets.clients]) ws.terminate();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await fake?.close();

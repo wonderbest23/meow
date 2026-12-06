@@ -1,4 +1,4 @@
-import { cleanDeviceCommand, type DeviceCommand, type DeviceError, type DeviceTurn } from "./protocol";
+import { cleanDeviceCommand, DEVICE_LIMITS, deviceReplyBytes, type DeviceCommand, type DeviceError, type DeviceTurn } from "./protocol";
 
 /*
  * 손님 기기 쪽 — 작업 서버가 보낸 걸음(lib/agent/device/protocol.ts)을 앱 부품(mobile/plugins/device-browser, 이름 DeviceBrowser)으로 실행하고 답한다.
@@ -47,6 +47,15 @@ export type DeviceBridge = {
 const noop = () => {};
 const parse = (text: unknown): unknown => { try { return typeof text === "string" ? JSON.parse(text) as unknown : null; } catch { return null; } };
 
+/**
+ * 통로를 지나는 크기로 — 상한(DEVICE_LIMITS.replyBytes)보다 큰 답은 통로를 끊는다(작업 서버가 1009 로 닫음 → 다시 붙기 되풀이). 그런 답은 보내지 않는다:
+ * 화면 그림은 빈 그림(두뇌는 그림 없이 화면 글로), 그 밖은 failed(엔진이 그 걸음을 실패로 받는다)
+ */
+export function fitReply(command: DeviceCommand, reply: DeviceOutgoing): DeviceOutgoing {
+  if (deviceReplyBytes(reply) <= DEVICE_LIMITS.replyBytes) return reply;
+  return command.op === "shot" ? { seq: command.seq, ok: true, result: { jpeg: "" } } : { seq: command.seq, ok: false, error: "failed" };
+}
+
 export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: DeviceOutgoing) => void): DeviceBridge {
   let chain: Promise<void> = Promise.resolve();
   let disposed = false;
@@ -84,7 +93,7 @@ export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: 
       if (disposed) return;
       const command = cleanDeviceCommand(data);
       if (!command) return;
-      chain = chain.then(async () => { const reply = await execute(command); if (!disposed) send(reply); });
+      chain = chain.then(async () => { const reply = await execute(command); if (!disposed) send(fitReply(command, reply)); });
     },
     pause() { if (!disposed) void plugin.pause({}).catch(noop); },
     show(rect) { if (!disposed) void plugin.show({ x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) }).catch(noop); },
