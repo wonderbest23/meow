@@ -32,6 +32,11 @@ export default async function tabBarPlace({ page, BASE, width, violations, sleep
     return page.evaluate(LOOK);
   };
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk")}`, { waitUntil: "domcontentloaded", timeout: 120000 });
+  // 동의 기록이 없는 계정은 서버 문이 AI 동의 단계(/account/ai-consent)로 먼저 보낸다(앞선 규칙이 동의를 거둔 뒤일 수 있다) — 동의하고 대화 화면으로
+  await page.waitForSelector("[data-talk-tabs], [data-ai-consent-step=ask]", { timeout: 60000 });
+  if (await page.evaluate("location.pathname") === "/account/ai-consent") {
+    await page.evaluate(() => { document.querySelector("[data-ai-consent-step] input[type=checkbox]")?.click(); document.querySelector("[data-ai-consent-step-agree]")?.click(); });
+  }
   await page.waitForSelector("[data-talk-tabs]", { timeout: 60000 });
   const agreed = await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) })).then(r => r.status)`).catch(() => 0);
   if (!(Number(agreed) >= 200 && Number(agreed) < 300)) { fail(`검사 못 함: AI 동의 기록이 안 됐어요(${agreed})`); return; }

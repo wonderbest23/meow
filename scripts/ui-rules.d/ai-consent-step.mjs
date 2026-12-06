@@ -104,6 +104,12 @@ export default async function aiConsentStep({ page, BASE, width, mobile, check, 
     page.top?.off?.("request", onRequest);
   }
   // 처음 상태로 — 뒤 규칙은 '이미 동의한 운영자'로 대화 화면에 들어간다
-  await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => s.agreed ? 200 : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(r => r.status))`).catch(() => {});
+  // 다시 동의한 것을 확인한다(조용히 실패하면 뒤 규칙이 까닭 모르게 동의 단계에 멈춘다) — 세 번까지 다시 해 보고, 그래도 아니면 여기서 이름 붙여 알린다
+  let restored = false;
+  for (let i = 0; i < 3 && !restored; i++) {
+    restored = await page.evaluate(`fetch("/api/consent/ai", { cache: "no-store" }).then(r => r.json()).then(s => s.agreed ? true : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(() => fetch("/api/consent/ai", { cache: "no-store" })).then(r => r.json()).then(t => !!t.agreed))`).catch(() => false);
+    if (!restored) await sleep(1000);
+  }
+  if (!restored) violations.push(`${width}px · ai-consent-step · 끝에 운영자 계정의 동의를 되돌리지 못했어요(뒤 규칙이 동의 단계에 멈춰요)`);
   if (mobile) await page.setViewport({ width, height: runs[0].height, isMobile: true, hasTouch: true }).catch(() => {});
 }
