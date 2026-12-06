@@ -141,7 +141,13 @@ rule("4-2) 대화 화면은 초안을 세션 저장소에서 한 번만 꺼낸�
 
 rule("5) AI 는 연결 · 권한을 바꾸지 못한다 — 열린 대화 도구에 연결 추가 · 끊기 · 권한 바꾸기가 없다", () => {
   const ready = readyTools(TALK_TOOLS).map((tool) => tool.name);
-  for (const name of ready) assert.doesNotMatch(name, /connect|disconnect|permission|grant|revoke|scope|oauth|mcp/i, `열린 도구 ${name}`);
+  // 이름에 connection 이 들어가도 연결을 바꾸지 않고 카드만 내는 도구 한 가지 — 이름 검사에서만 빼고, 바로 아래에서 '바꾸지 못함'을 따로 시험한다
+  const CARD_ONLY = "need_connection";
+  for (const name of ready) if (name !== CARD_ONLY) assert.doesNotMatch(name, /connect|disconnect|permission|grant|revoke|scope|oauth|mcp/i, `열린 도구 ${name}`);
+  const cardOnly = TALK_TOOLS.find((tool) => tool.name === CARD_ONLY);
+  assert.ok(cardOnly, `${CARD_ONLY} 가 도구 표에 있다`);
+  assert.deepEqual(Object.keys(cardOnly.input_schema.properties ?? {}).sort(), ["services", "then"], `${CARD_ONLY} 가 받는 것은 서비스 이름 · 되말하기 글뿐(추가 · 끊기 · 권한 값 없음)`);
+  assert.doesNotMatch(read("lib/talk/connect-need.ts"), /connections-service|vault|disconnect|revoke|grant|oauth/i, `${CARD_ONLY} 는 연결 · 금고 · 권한 코드를 부르지 않는다(연결 상태는 대화 API 가 준 읽기 함수로만)`);
 });
 
 rule("6) 화면 소스 — 나 탭 카드 · [+] 메뉴 · 상세 · 끊기 확인 · 로고 그림 · 문구 원문 없음", () => {

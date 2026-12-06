@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, CreditCard, Eye, EyeOff, Globe, KeyRound, Lock, Minimize2, Plug, ShieldCheck, Smartphone } from "lucide-react";
 import { agentConnectionsHref } from "../lib/agent/links";
+import { appHref } from "../lib/connect/apps";
+import { CONNECT_SAFE_LINE } from "../lib/talk/connect-need";
 import { REST_LOGIN_HINT, REST_OTP_WAIT, REST_SAID, REST_SUPERSEDED_TAIL, restDoneLine, type RestCard, type RestState } from "../lib/talk/cards-rest";
 import { restVars } from "../lib/talk/cards-rest-vars";
 import styles from "./talk-rest-cards.module.css";
@@ -83,7 +85,24 @@ function PaymentCard({ card, onOpened }: { card: Extract<RestCard, { kind: "paym
   </div>;
 }
 
+/*
+ * 연결 카드 — 서비스가 하나면 카드 한 장([연결하기] 하나 + 안내 한 문장 — 행동 실측 3, 틀은 결제 카드 등록과 같은 흰 카드 · 검정 알약 대입),
+ * 여럿이면 목록 카드(줄마다 [연결하기] — 실측 12-19). 우리 연결 표에 있는 서비스는 그 연결 화면, 모르는 서비스는 연결 목록으로. 카드는 아무것도 받지 않는다
+ */
+function ConnectOne({ card }: { card: Extract<RestCard, { kind: "connections" }> }) {
+  const name = card.apps[0], id = card.ids?.[0];
+  return <div className={`${styles.card} ${styles.pay}`} data-rest-card="connect" role="group" aria-label={`${name} 연결`}>
+    <div className={styles.payHead}>
+      <span className={styles.payShield} aria-hidden="true"><span className={styles.conIcon}>{[...name][0]}</span></span>
+      <span className={styles.payTitle}>{name}</span>
+    </div>
+    <p className={styles.payLine} data-rest-connect-safe="">{CONNECT_SAFE_LINE}</p>
+    <Link href={id ? appHref(id) : agentConnectionsHref(card.planId)} className={`${styles.go} ${styles.payGo}`} aria-label={`${name} 연결하기`} data-rest-go="">연결하기</Link>
+  </div>;
+}
+
 function Connections({ card }: { card: Extract<RestCard, { kind: "connections" }> }) {
+  if (card.apps.length === 1) return <ConnectOne card={card} />;
   const href = agentConnectionsHref(card.planId);
   return <div className={styles.con} data-rest-card="connections" role="group" aria-label={card.title}>
     <div className={styles.conHead}>
@@ -91,9 +110,9 @@ function Connections({ card }: { card: Extract<RestCard, { kind: "connections" }
       <Link href={href} className={styles.conMore} data-rest-con-more="">더보기 ›</Link>
     </div>
     {card.apps.length > 0 && <ul className={styles.conRows}>
-      {card.apps.map((app) => <li key={app} className={styles.conRow} data-rest-con-row="">
+      {card.apps.map((app, at) => <li key={app} className={styles.conRow} data-rest-con-row="">
         <span className={styles.conIcon} aria-hidden="true">{[...app][0]}</span><span className={styles.conName}>{app}</span>
-        <Link href={href} className={styles.conGo} aria-label={`${app} 연결하기`}>연결하기</Link>
+        <Link href={card.ids?.[at] ? appHref(card.ids[at]) : href} className={styles.conGo} aria-label={`${app} 연결하기`}>연결하기</Link>
       </li>)}
     </ul>}
   </div>;
