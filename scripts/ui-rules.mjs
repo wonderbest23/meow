@@ -276,9 +276,15 @@ const clickText = (page, text) => page.evaluate(`(() => { const n = ${norm}; con
 
 /* 규칙 ⑥ — AI 국외 이전 동의 카드. AI 길 요청(lib/consent/ai-routes.ts 의 몇 개만 — 화면 쪽 붙잡기와 같은 표를 여기서 다시 쓰지 않고 '대표 길'만 본다) */
 const AI_PATHS = /\/api\/(talk|plan\/chat(\/|$)|plan\/questions|plan\/suggest|agent\/runs$)/;
+/*
+ * 2026-12-06 — 로그인한 계정은 대화 화면에 '들어올 때' 카드가 뜬다(말을 보내기 전). 말을 보낸 뒤에는 뜨지 않는다(noCardAfterSend).
+ * 규칙 시험: scripts/ai-consent-at-signup.test.ts
+ */
 async function consentCard(page, width, screen, { decline = false } = {}) {
   await page.waitForSelector("dialog[data-ai-consent=ask]", { timeout: 15000 }).catch(() => {});
-  if (!(await page.$("dialog[data-ai-consent=ask]"))) { violations.push(`${width}px · ${screen} · 첫 말을 보냈는데 AI 동의 카드가 뜨지 않았어요`); return false; }
+  if (!(await page.$("dialog[data-ai-consent=ask]"))) { violations.push(`${width}px · ${screen} · 동의 기록이 없는 계정이 대화 화면에 들어왔는데 AI 동의 카드가 뜨지 않았어요`); return false; }
+  const saidAlready = await page.evaluate(`document.querySelectorAll("[data-talk-message=user]").length`).catch(() => 0);
+  if (saidAlready) violations.push(`${width}px · ${screen} · 말을 보낸 뒤에 AI 동의 카드가 떴어요(들어올 때 받아야 해요)`);
   const leaked = [];
   const onRequest = request => { if (request.method() !== "GET" && AI_PATHS.test(new URL(request.url()).pathname)) leaked.push(new URL(request.url()).pathname); };
   page.top.on("request", onRequest);
@@ -300,6 +306,15 @@ async function consentCard(page, width, screen, { decline = false } = {}) {
   page.top.off("request", onRequest);
   // 카드가 떠 있던 동안(동의 전) AI 길 요청은 0 — 동의했으면 그 뒤에 나간 것만 있다
   if (decline && leaked.length) violations.push(`${width}px · ${screen} · 동의하지 않았는데 AI 길 요청이 나갔어요(${leaked.join(", ")})`);
+  return true;
+}
+
+/* 말을 보낸 뒤에는 동의 창이 뜨지 않는다 — 보내고 잠깐 지켜본다 */
+async function noCardAfterSend(page, width, screen, ms = 2500) {
+  for (let waited = 0; waited < ms; waited += 250) {
+    if (await page.evaluate(`!!document.querySelector("dialog[data-ai-consent]")?.open`).catch(() => false)) { violations.push(`${width}px · ${screen} · 말을 보낸 뒤에 AI 동의 창이 떴어요`); return false; }
+    await sleep(250);
+  }
   return true;
 }
 
@@ -889,11 +904,12 @@ try {
     // 대화 — 합성 로그인 뒤 첫 말
     await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-ui-${width}&next=%2Fplan%2Fstudio%3Fnew%3D1`, { waitUntil: "networkidle2", timeout: 120000 });
     await sleep(2500);
+    // 규칙 ⑥ — 동의 기록이 없는 계정은 대화 화면에 들어올 때 동의 카드를 본다(말을 쓰기 전). 동의한 뒤 보낸 말에는 카드가 끼어들지 않는다
+    await consentCard(page, width, "대화(들어올 때)");
     const box = await page.$("textarea");
     if (box) { await box.click(); await box.type("아파트 단지 상가에서 혼자 수제 도시락 가게를 열고 싶어요. 도시락 하나 8,000원에 포장으로만 팔아요.", { delay: 2 }); await check(page, "대화(첫 말 입력)", width); await page.keyboard.press("Enter"); await clickText(page, "보내기"); }
-    // 규칙 ⑥ — 첫 말은 AI 로 가기 전에 동의 카드를 띄운다. 동의하면 쓴 말이 그대로 간다
-    if (box) await consentCard(page, width, "대화(첫 말)");
-    await sleep(8000);
+    if (box) await noCardAfterSend(page, width, "대화(첫 말)");
+    await sleep(5500);
     await check(page, "대화(질문)", width);
     /*
      * 질문 도중 실행 부탁('사업자등록 해 줘') — 답 한 줄과 단추 하나가 뜨고, 서버로 가지 않고, 진행 중이던 질문은 남는다(scripts/agent-chat.test.ts 의 화면 쪽).
@@ -1005,6 +1021,12 @@ try {
     {
       await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk?new=1")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
       await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
+      /*
+       * 규칙 ⑥ — 들어올 때 받는다. 375px: 이 기기에서 처음 온 계정(syn-1)이라 들어오자마자 묻는다.
+       * 1440px: 같은 계정이 375px(다른 기기)에서 이미 동의했다 — 계정 기록으로 다시 묻지 않아야 한다.
+       */
+      if (mobile) await consentCard(page, width, "자율 채팅(들어올 때)");
+      else { await sleep(2500); if (await page.$("dialog[data-ai-consent=ask]")) violations.push(`${width}px · 자율 채팅(들어올 때) · 다른 기기에서 이미 동의한 계정인데 다시 물었어요`); }
       const composer = () => page.evaluate(`(() => { const box = document.querySelector("[data-talk-composer] textarea"), send = document.querySelector("[data-talk-composer] button[type=submit]"); if (!box || !send) return "입력창이 없어요"; if (box.disabled || box.readOnly) return "입력창이 막혀 있어요"; const hit = el => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.bottom <= innerHeight + 1 && top && el.contains(top); }; return hit(box) && hit(send) ? "" : "입력창 · 보내기 단추가 가려져 있어요"; })()`);
       const talkCheck = async name => { const problem = await composer(); if (problem) violations.push(`${width}px · ${name} · ${problem}`); await check(page, name, width); };
       const talkSay = async text => { const input = await page.$("[data-talk-composer] textarea"); await input.click(); await input.type(text, { delay: 2 }); };
@@ -1028,12 +1050,8 @@ try {
         const statusLines = [...readFileSync(new URL("../lib/agent/status-words.ts", import.meta.url), "utf8").matchAll(/^\s+\w+: "([^"]+)",$/gm)].map((match) => match[1]);
         await page.evaluate(`(() => { window.__statusSeen = []; const note = () => { const t = (document.querySelector("[data-talk-activity]")?.textContent || "").trim(); if (t && window.__statusSeen.at(-1) !== t) window.__statusSeen.push(t); }; window.__statusWatch?.disconnect(); window.__statusWatch = new MutationObserver(note); window.__statusWatch.observe(document.body, { subtree: true, childList: true, characterData: true }); })()`);
         await talkSend();
-        /*
-         * 규칙 ⑥ — 375px: 다른 계정(syn-1)이라 다시 묻는다(같은 기기에서 계정을 바꾸면 다시 묻는다).
-         * 1440px: 같은 계정이 375px(다른 기기)에서 이미 동의했다 — 계정 기록으로 다시 묻지 않아야 한다.
-         */
-        if (mobile) await consentCard(page, width, "자율 채팅(첫 말)");
-        else { await sleep(2500); if (await page.$("dialog[data-ai-consent=ask]")) violations.push(`${width}px · 자율 채팅(첫 말) · 다른 기기에서 이미 동의한 계정인데 다시 물었어요`); }
+        // 규칙 ⑥ — 말을 보낸 뒤에는 동의 창이 뜨지 않는다(들어올 때 끝났다)
+        await noCardAfterSend(page, width, "자율 채팅(첫 말)");
         /*
          * R-NOQ-1 — 접수 질문표 없음: 사업 문장 한 번 → 금액 질문 · 보기 칩 없이 답한다.
          * 범용 비서(2026-12-05): 계획서는 옵션 — 사업을 처음 말한 차례에는 계획서 카드를 내밀지 않는다(대출 · 투자 · 지원 사업 이야기가 아니면).
@@ -1112,15 +1130,24 @@ try {
           await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true }); await sleep(500);
         }
         /*
-         * 규칙 ⑥ — 철회 · 거부. 설정의 철회와 같은 길(DELETE /api/consent/ai)로 철회하면 다시 묻고, [동의하지 않음]을 눌러도 화면이 깨지지 않는다(입력창이 열려 있다).
+         * 규칙 ⑥ — 철회 · 거부. 설정의 철회와 같은 길(DELETE /api/consent/ai)로 철회하면 다음에 대화 화면에 들어올 때 다시 묻고, [동의하지 않음]을 눌러도 화면이 깨지지 않는다(입력창이 열려 있다).
+         * 거부한 뒤 말을 보내면 창은 다시 뜨지 않고(대화 중에 끼어들지 않는다) 쓴 말이 입력창으로 돌아온다.
          */
         const withdrawn = await page.evaluate(`fetch("/api/consent/ai", { method: "DELETE" }).then(r => r.status)`).catch(() => 0);
         if (withdrawn !== 200) violations.push(`${width}px · 자율 채팅(동의 철회) · 철회가 되지 않았어요(${withdrawn})`);
         await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
         await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
         if (await page.$("[data-talk-composer] textarea")) {
-          await talkSay("철회한 뒤 보낸 말이에요"); await talkSend();
-          if (await consentCard(page, width, "자율 채팅(철회 뒤)", { decline: true })) {
+          if (await consentCard(page, width, "자율 채팅(철회 뒤 들어올 때)", { decline: true })) {
+            const leakedAfter = [];
+            const onSay = request => { if (request.method() !== "GET" && AI_PATHS.test(new URL(request.url()).pathname)) leakedAfter.push(new URL(request.url()).pathname); };
+            page.top.on("request", onSay);
+            await talkSay("철회한 뒤 보낸 말이에요"); await talkSend();
+            await noCardAfterSend(page, width, "자율 채팅(동의 안 함 뒤 보낸 말)");
+            page.top.off("request", onSay);
+            if (leakedAfter.length) violations.push(`${width}px · 자율 채팅(동의 안 함 뒤) · 동의하지 않았는데 AI 길 요청이 나갔어요(${leakedAfter.join(", ")})`);
+            const kept = await page.evaluate(`document.querySelector("[data-talk-composer] textarea")?.value || ""`).catch(() => "");
+            if (!kept.includes("철회한 뒤 보낸 말이에요")) violations.push(`${width}px · 자율 채팅(동의 안 함 뒤) · 보내지 못한 말이 입력창으로 돌아오지 않았어요`);
             const problem = await composer();
             if (problem) violations.push(`${width}px · 자율 채팅(동의 안 함 뒤) · ${problem}`);
             await check(page, "자율 채팅(동의 안 함 뒤)", width);

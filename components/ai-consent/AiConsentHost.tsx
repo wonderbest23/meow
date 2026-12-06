@@ -1,12 +1,18 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { createConsentFetch, registerConsentBridge, type ConsentAnswer } from "../../lib/consent/ai-consent-client";
+import { createConsentFetch, registerConsentBridge, type ConsentAnswer, type ConsentFetch } from "../../lib/consent/ai-consent-client";
+import { aiConsentEntryScreen } from "../../lib/consent/ai-routes";
 import type { AiTransferNotice } from "../../lib/platform-legal/domain";
 import styles from "./ai-consent.module.css";
 
 /*
- * 첫 대화 전 AI 국외 이전 동의 카드 — 모든 화면(app/layout.tsx)에 붙는다.
+ * AI 국외 이전 동의 카드 — 모든 화면(app/layout.tsx)에 붙는다.
+ * 언제 뜨나(2026-12-06 사장님: "채팅 중에 뜨니까 이상해 — 가입할 때 동의하게 해"):
+ *   가입 양식(components/account-auth-form.tsx)에서 동의한 계정 → 뜨지 않는다
+ *   간편 가입 · 동의 기록이 없는 기존 회원 → 대화 화면(AI_CONSENT_ENTRY_SCREENS)에 들어올 때 한 번. 말을 보낸 뒤에는 뜨지 않는다
+ *   로그인 전 손님 · 그 밖의 화면 → 전처럼 처음 AI 를 쓰려 할 때
  * 화면마다 고치지 않는다: window.fetch 를 한 번 감싸(lib/consent/ai-consent-client.ts) AI 길로 가는 요청을 동의 전까지 붙잡고, 이 카드를 띄운다.
  * 카드 문구(받는 곳 · 나라 · 항목 · 목적 · 보관)는 서버가 처리방침과 같은 자료(aiTransferNotice)에서 만들어 준다 — 여기서 쓰지 않는다.
  *   [동의하고 시작] → 서버에 동의 기록 → 붙잡아 둔 요청을 보낸다
@@ -14,7 +20,7 @@ import styles from "./ai-consent.module.css";
  * 모양은 참고 앱 실측 부품 그대로(상세 시트 틀 + 승인 카드 이름–값 · 단추 줄 — components/ai-consent/ai-consent.module.css 머리 주석).
  * 규칙 시험: scripts/ai-transfer-consent.test.ts · scripts/ui-rules.mjs(375px 넘침 · 동의 · 거부) · scripts/measured-values-2.test.ts · scripts/ui-rules-measured-values-2.mjs(실측 값)
  */
-type Status = { agreed: boolean; version: string; notice: AiTransferNotice };
+type Status = { agreed: boolean; version: string; account?: boolean; notice: AiTransferNotice };
 type View = { step: "ask" | "declined"; status: Status; saving: boolean; failed: string | null };
 
 export function AiConsentHost() {
@@ -22,10 +28,13 @@ export function AiConsentHost() {
   const [view, setView] = useState<View | null>(null);
   const waiter = useRef<((answer: ConsentAnswer) => void) | null>(null);
   const latest = useRef<Status | null>(null);
+  const consentFetch = useRef<ConsentFetch | null>(null);
+  const pathname = usePathname();
+  const onEntryScreen = useRef(false);
 
   useEffect(() => {
     const win = window as typeof window & { __oneulAiConsentFetch?: boolean };
-    if (win.__oneulAiConsentFetch) return;
+    if (win.__oneulAiConsentFetch) { const had = window.fetch as Partial<ConsentFetch>; if (typeof had.enter === "function") consentFetch.current = had as ConsentFetch; return; }
     win.__oneulAiConsentFetch = true;
     const base = window.fetch.bind(window);
     const readStatus = async (): Promise<Status | null> => {
@@ -40,10 +49,22 @@ export function AiConsentHost() {
       if (!status) return "declined";
       return new Promise<ConsentAnswer>((resolve) => { waiter.current = resolve; setView({ step: "ask", status, saving: false, failed: null }); });
     };
-    const wrapped = createConsentFetch(base, { origin: window.location.origin, status: async () => Boolean((await readStatus())?.agreed), ask });
+    const wrapped = createConsentFetch(base, {
+      origin: window.location.origin, status: async () => Boolean((await readStatus())?.agreed), ask,
+      entry: async () => { const status = await readStatus(); return status ? { agreed: Boolean(status.agreed), account: Boolean(status.account) } : null; },
+    });
     window.fetch = wrapped;
+    consentFetch.current = wrapped;
     registerConsentBridge({ ask, setAgreed: (value) => wrapped.setAgreed(value) });
   }, []);
+
+  // 대화 화면에 들어올 때 한 번 — 위 effect(붙잡기 걸기)보다 뒤에 돈다. 같은 화면 안에서 주소만 바뀌면 다시 묻지 않는다
+  useEffect(() => {
+    const on = aiConsentEntryScreen(pathname), was = onEntryScreen.current;
+    onEntryScreen.current = on;
+    if (on && !was) void consentFetch.current?.enter();
+    if (!on && was) consentFetch.current?.leave();
+  }, [pathname]);
 
   useEffect(() => {
     const node = dialog.current;

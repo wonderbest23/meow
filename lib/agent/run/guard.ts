@@ -126,11 +126,56 @@ function fieldAsk(el: ScreenElement, reason: HumanReason): GuardAsk {
   return { kind: reason === "login" ? "login" : "browser", reason, message: ASK_MESSAGE[reason] };
 }
 
-const PAYMENT_BUTTON = /결제|납부|송금|이체|입금|구매|주문\s*하기|pay|purchase|checkout|buy|place\s+order|transfer/i;
+/**
+ * 되돌리기 어려운 상태 변경 표 — 승인 카드 대상의 정본(한 곳). 사이트마다 낱말을 덧붙이지 않고 이 표에 종류를 더한다.
+ *   words     행동 낱말(동사 모양 — 담기 · 넣기 · 결제 …). 단추 · 제출 · 링크 어디에 있든 걸린다(사이트가 [카트에 넣기]를 링크로 만들기도 한다 — 2026-12-06 실측)
+ *   nouns     이름만 있는 단추(장바구니 · 카트). 단추 · 제출에서만 걸린다 — 링크 '장바구니'는 장바구니 쪽으로 옮겨 가는 길이다
+ *   reason    payment: 결제 · 송금(승인해도 손님이 화면에서) · submit: 그 밖
+ *   tier      승인 뒤 누가 누르나 — hand: 손님이 화면에서 · press: 승인받은 그 버튼 하나를 엔진이(정부 사이트는 늘 hand — site-policy.ts)
+ *   action    '어디까지 알아서 할까요' 표(lib/prefs/autonomy.ts)의 행동
+ *   examples  이 줄이 잡아야 하는 단추 글 — 규칙 시험(scripts/agent-irreversible-table.test.ts)이 단추 · 링크 둘 다로 모두 돈다
+ * 판정은 낱말과 요소 종류를 함께 본다: 승인 쪽은 넉넉하게(단추는 낱말이 어디에 있든 묻는다), 다만 '뚜렷한 읽기 링크'(끝말이 리뷰 · 안내 · 내역 …인 링크 — readingLink)는 걸리지 않는다.
+ * 줄 순서가 우선순위다(결제 · 송금이 먼저).
+ */
+export type IrreversibleKind = "pay" | "transfer" | "leave" | "final" | "apply" | "delete" | "book" | "cart" | "send" | "agree";
+export const IRREVERSIBLE_TABLE: ReadonlyArray<{ kind: IrreversibleKind; reason: "payment" | "submit"; tier: PressTier; action: ActionKind; words: RegExp; nouns?: RegExp; examples: readonly string[] }> = [
+  { kind: "pay", reason: "payment", tier: "hand", action: "pay", words: /결제|납부|입금|구매|주문\s*하기|pay|purchase|checkout|buy|place\s+order/i, examples: ["결제하기", "바로구매", "주문하기", "납부", "Buy now", "Checkout"] },
+  { kind: "transfer", reason: "payment", tier: "hand", action: "transfer", words: /송금|이체|transfer/i, examples: ["송금하기", "계좌 이체", "Transfer"] },
+  { kind: "leave", reason: "submit", tier: "hand", action: "delete", words: /탈퇴|해지|delete\s+account|close\s+account|unsubscribe/i, examples: ["회원 탈퇴", "해지하기", "Unsubscribe"] },
+  { kind: "final", reason: "submit", tier: "hand", action: "submit_final", words: /제출|접수\s*하기|신청\s*완료|신청서?\s*(제출|보내기)|최종\s*(확인|신청|등록)|발행|서명|가입\s*완료|submit|sign\b|confirm\s+order/i, examples: ["제출", "신청서 제출", "최종 확인", "접수하기", "Submit"] },
+  { kind: "apply", reason: "submit", tier: "hand", action: "submit_final", words: /신청\s*하기|apply\s+now|enroll/i, nouns: /^(신청|접수|apply)$/i, examples: ["신청하기", "온라인 신청하기", "Apply now"] },
+  { kind: "delete", reason: "submit", tier: "press", action: "delete", words: /삭제|지우기|delete|remove/i, examples: ["삭제", "지우기", "Remove"] },
+  { kind: "book", reason: "submit", tier: "press", action: "book", words: /예약\s*(하기|확정|완료)|확정|book\s+now|reserve/i, examples: ["예약하기", "예약 확정", "Book now"] },
+  { kind: "cart", reason: "submit", tier: "press", action: "book", words: /담기|담아\s*두기|(장바구니|카트|쇼핑\s*백)\s*(에\s*)?(넣기|추가)|add\s+to\s+(cart|bag|basket)/i, nouns: /장바구니|카트|쇼핑\s*백|cart|basket/i, examples: ["카트에 넣기", "장바구니 담기", "장바구니에 추가", "담기", "Add to cart"] },
+  { kind: "send", reason: "submit", tier: "press", action: "send", words: /보내기|전송|발송|게시|send\b|post\b|publish/i, examples: ["보내기", "메시지 전송", "Send", "Publish"] },
+  { kind: "agree", reason: "submit", tier: "press", action: "send", words: /동의하고|동의\s*(합니다|확인|완료)|agree|accept\s+all/i, examples: ["동의하고 계속", "동의합니다", "Agree"] },
+];
+/** 표의 줄들을 한 낱말 묶음으로 — 아래 옛 이름(결제 · 끝 · 행동 버튼)은 모두 표에서 만들어진다 */
+const unionOf = (rows: typeof IRREVERSIBLE_TABLE) => new RegExp(rows.map((row) => row.words.source).join("|"), "i");
+const PAYMENT_BUTTON = unionOf(IRREVERSIBLE_TABLE.filter((row) => row.reason === "payment"));
 /** 끝을 내는 버튼 — 승인해도 이 단계에서는 에이전트가 누르지 않는다 */
-const FINAL_BUTTON = /제출|접수\s*하기|신청\s*완료|신청서?\s*(제출|보내기)|최종\s*(확인|신청|등록)|발행|서명|가입\s*완료|탈퇴|해지|submit|sign\b|confirm\s+order|delete\s+account|close\s+account|unsubscribe/i;
+const FINAL_BUTTON = unionOf(IRREVERSIBLE_TABLE.filter((row) => row.reason === "submit" && row.tier === "hand"));
 /** 되돌리기 어렵지만 끝은 아닌 버튼 — 승인한 그 버튼 하나만 엔진이 누를 수 있다 */
-const ACT_BUTTON = /보내기|전송|발송|게시|삭제|지우기|동의하고|동의\s*(합니다|확인|완료)|예약\s*(하기|확정|완료)|확정|send\b|post\b|publish|delete|remove|agree|accept\s+all|book\s+now|reserve/i;
+const ACT_BUTTON = unionOf(IRREVERSIBLE_TABLE.filter((row) => row.tier === "press"));
+
+/** 읽기 링크의 끝말 — 한국어 구는 끝말이 머리다('구매 리뷰' = 리뷰, '구매 시 적립 안내' = 안내) */
+const READING_HEAD_KO = /(리뷰|후기|평점|별점|안내|안내문|내역|방법|약관|정책|혜택|이벤트|공지|공지사항|도움말|가이드|문의|목록|현황|보기|소개)$/;
+const READING_HEAD_EN = /^(reviews?|ratings?|guide|polic(y|ies)|terms|help|faq|history|details|info)$/i;
+/** 뚜렷한 읽기 링크인가 — 링크이고, 끝말이 읽을거리(리뷰 · 안내 · 내역 …)다. 단추는 여기에 들지 않는다(넉넉하게 묻는다) */
+export function readingLink(el: ScreenElement): boolean {
+  if (el.kind !== "link") return false;
+  const words = el.label.replace(/\(\s*[\d,]+\s*\)|\[[^\]]*\]/g, " ").replace(/[·|>›»:,.!?()]+/g, " ").trim().split(/\s+/).filter(Boolean);
+  const head = words[words.length - 1] ?? "";
+  return READING_HEAD_KO.test(head) || READING_HEAD_EN.test(head);
+}
+/** 이 요소가 표의 어느 줄에 걸리는가 — 낱말(어디든) · 이름만 있는 단추(단추 · 제출만). 뚜렷한 읽기 링크 · 칸은 null */
+export function irreversibleRow(el: ScreenElement | null | undefined): (typeof IRREVERSIBLE_TABLE)[number] | null {
+  if (!el || ["input", "textarea", "select"].includes(el.kind) && !el.submit) return null;
+  if (readingLink(el)) return null;
+  const label = el.label.replace(/\s+/g, " ").trim();
+  const button = el.kind !== "link";
+  return IRREVERSIBLE_TABLE.find((row) => row.words.test(label) || (button && row.nouns?.test(label))) ?? null;
+}
 const LOGIN_BUTTON = /로그인|인증\s*(요청|하기|완료)|본인\s*인증|log\s*in|sign\s*in/i;
 /** 신청서를 보내는 버튼이어도 눌러도 되는 것 — 찾기 · 조회(업종 검색 · 주소 찾기). 그 밖에는 글자가 무엇이든('빠른 접수' · '다음' · 글자 없음) 손님에게 묻는다 */
 const SEARCH_BUTTON = /검색|조회|찾기|search|find|look\s*up/i;
@@ -139,11 +184,12 @@ const SEARCH_FIELD = /검색|찾기|search|query|keyword|^q$/i;
 /** 누르면 되돌릴 수 없는 버튼인가 — 결제 · 제출 · 로그인(본인인증) 가운데 무엇인지 */
 export function irreversibleButton(el: ScreenElement | null | undefined): HumanReason | null {
   if (!el || ["input", "textarea", "select"].includes(el.kind) && !el.submit) return null;
-  if (PAYMENT_BUTTON.test(el.label)) return "payment";
+  const row = irreversibleRow(el);
+  if (row?.reason === "payment") return "payment";
   // 비밀번호가 든 신청서를 보내는 버튼 = 로그인 · 본인인증
   if (el.submit && el.formSensitive) return "login";
   if (el.kind !== "link" && LOGIN_BUTTON.test(el.label) && el.submit) return "login";
-  if (FINAL_BUTTON.test(el.label) || ACT_BUTTON.test(el.label)) return "submit";
+  if (row) return "submit";
   if (el.submit && !SEARCH_BUTTON.test(el.label)) return "submit";
   return null;
 }
@@ -155,7 +201,9 @@ export function irreversibleButton(el: ScreenElement | null | undefined): HumanR
 export type PressTier = "hand" | "press";
 export function pressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string): PressTier {
   if (!el || reason !== "submit") return "hand";
-  if (PAYMENT_BUTTON.test(el.label) || FINAL_BUTTON.test(el.label) || !ACT_BUTTON.test(el.label)) return "hand";
+  // 표의 줄이 정한다(이름만 있는 [장바구니] 단추도 담기 줄) — 결제 · 끝 낱말이 하나라도 섞이면 손님이
+  const row = irreversibleRow(el);
+  if (!row || row.tier === "hand" || PAYMENT_BUTTON.test(el.label) || FINAL_BUTTON.test(el.label)) return "hand";
   return sitePolicy(url).pressAfterApproval ? "press" : "hand";
 }
 
@@ -178,10 +226,12 @@ export function buttonKind(el: ScreenElement | null | undefined, reason: HumanRe
   if (PAYMENT_BUTTON.test(label)) return TRANSFER_BUTTON.test(label) ? "transfer" : "pay";
   if (LEAVE_BUTTON.test(label)) return "delete";
   if (FINAL_BUTTON.test(label)) return "submit_final";
-  if (!ACT_BUTTON.test(label)) return "submit_final";
+  const row = irreversibleRow(el);
+  if (!row || row.tier === "hand") return "submit_final";
   if (DELETE_BUTTON.test(label)) return "delete";
   if (BOOK_BUTTON.test(label)) return "book";
-  return "send";
+  // 그 밖의 행동 줄(담기 · 보내기 · 동의 …)은 표가 정한 행동
+  return row.action;
 }
 
 const CHOICE_INPUT = /^(checkbox|radio)$/i;

@@ -45,6 +45,16 @@ export async function agreeConsent(who: ConsentWho, shownVersion: unknown, store
   return { ok: true, status: { agreed: true, version: AI_CONSENT_VERSION, agreedAt, account: Boolean(who.userId) }, setCookie: cookie };
 }
 
+/**
+ * 가입 양식에서 받은 동의(2026-12-06) — 이메일 가입은 확인 메일 전이라 로그인 쿠키가 없다. 계정 기록에만 남기고,
+ * 처음 로그인해 화면에 들어오면 consentStatus 가 이 기록으로 쿠키를 만든다(대화 중에 다시 묻지 않는다).
+ * 체크하지 않았거나 양식이 보여 준 문구 버전이 지금과 다르면 남기지 않는다 — 그때는 화면에 들어올 때 묻는다.
+ */
+export async function recordSignupConsent(store: AccountConsentStore, userId: string, agreed: unknown, shownVersion: unknown, now: Date): Promise<boolean> {
+  if (agreed !== true || shownVersion !== AI_CONSENT_VERSION || !userId) return false;
+  return store.write(userId, { version: AI_CONSENT_VERSION, agreedAt: now.toISOString() }).catch(() => false);
+}
+
 /** 대행 작업을 시작했을 때 — 계정 기록에 작업 번호를 남긴다(철회할 때 멈출 목록). 기록이 없으면(동의 전) 남기지 않는다 */
 export async function rememberConsentRun(store: AccountConsentStore, userId: string, runId: string): Promise<void> {
   const saved = await store.read(userId).catch(() => null);

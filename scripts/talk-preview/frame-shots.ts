@@ -62,13 +62,13 @@ async function main() {
     const held: HTTPRequest[] = [];
     const onRequest = (request: HTTPRequest) => { if (hold && request.method() === "POST" && new URL(request.url()).pathname === "/api/talk") held.push(request); else void request.continue(); };
     page.on("request", onRequest);
-    await say("동네 아파트 상가에서 반찬가게를 열고 싶어요"); await sendNow();
-    // 첫 AI 요청이면 동의 카드 — 동의한다
+    // 동의 기록이 없는 계정이면 대화 화면에 들어올 때 동의 카드가 뜬다(말을 보내기 전 — 2026-12-06) — 동의한다
     if (await page.waitForSelector("dialog[data-ai-consent=ask]", { timeout: 6000 }).catch(() => null)) {
       await shot("참고-AI동의카드");
       await page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-ai-consent-agree]")?.click());
       await until("동의 카드 닫힘", () => page.evaluate(() => !document.querySelector<HTMLDialogElement>("dialog[data-ai-consent]")?.open));
     }
+    await say("동네 아파트 상가에서 반찬가게를 열고 싶어요"); await sendNow();
     await until("붙잡은 요청", async () => held.length > 0, 15_000);
     await until("타자 중 말풍선", () => page.$("[data-talk-typing]"));
     await shot("3-2-타자중-3-1-상태한줄-3-5-전송됨");
