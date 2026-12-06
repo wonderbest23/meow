@@ -36,6 +36,8 @@ import { connectionSettingsEnabled } from "../../../lib/agent/connection-setting
 import { talkMemoryServer } from "../../../lib/talk/memory-server";
 import { talkPhone } from "../../../lib/talk/calls-server";
 import { scheduleToolDeps } from "../../../lib/schedule/server";
+import { talkWaitWiring } from "../../../lib/wait/server";
+import { withWaitState, withWaitTools } from "../../../lib/wait/wire";
 import { normalizeAutonomy } from "../../../lib/prefs/autonomy";
 import { talkArtifacts } from "../../../lib/artifacts/server";
 import { talkBuiltinTools, talkToolsWith } from "../../../lib/talk/builtin/server";
@@ -164,6 +166,8 @@ export async function POST(request: Request) {
         const pending = waiting?.request ? { runId: waiting.runId, request: waiting.request } : null;
         // 지금 도는 일 — 있으면 손님이 말로 멈출 수 있다(stop_work · lib/talk/stop.ts)
         const running = Boolean(waiting && (waiting.status === "running" || waiting.status === "needs_human"));
+        // 기다렸다 깨어나 잇기(TALK_WAIT_ENABLED — 로그인한 모든 계정, lib/wait/server.ts) — 꺼져 있으면 null: context 칸 · 도구 · 상태 줄이 하나도 생기지 않는다
+        const waits = talkWaitWiring(identity, { planId: () => context.planId });
         const context: TalkToolContext = {
           ownerHash: identity.ownerHash, planId: current?.business.planId ?? null,
           said: [...turn.history.filter((item) => item.role === "user").map((item) => item.text), turn.message],
@@ -197,6 +201,8 @@ export async function POST(request: Request) {
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
           // 예약 초안(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만. 확정은 손님 단추(/api/talk/actions)뿐(lib/schedule/tool.ts)
           schedule: scheduleToolDeps(identity, agentDeps.isOperator(identity.email), { planId: () => context.planId, autonomy: autonomy ? normalizeAutonomy(autonomy) : null }),
+          // 기다림 만들기 · 그만두기 · 답 알리기 — 문이 켜졌을 때만 칸이 있다. 깨어나도 결제 · 제출 · 예약 확정은 승인 카드 길 그대로(lib/wait/tool.ts)
+          ...(waits ? { wait: waits.deps } : {}),
           // 설정 여는 카드(open_settings) — 운영자 + 스위치일 때만. AI 는 금고 · 권한 · 공개 범위를 바꾸지 못한다(lib/talk/settings-tool.ts)
           settingsCards: agentDeps.isOperator(identity.email) && connectionSettingsEnabled(),
           // 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만(lib/talk/cards-rest.ts)
@@ -211,11 +217,15 @@ export async function POST(request: Request) {
         // 계획서는 고르는 옵션(기본 — 범용 비서, lib/talk/plan-optional.ts) — 계획서 카드를 강제로 내지 않고 홈페이지 · 보관함 도구를 더한다. TALK_PLAN_FORCED=1 이면 옛 '계획서 먼저' 대화
         const planOptional = talkPlanOptional({ operator: agentDeps.isOperator(identity.email) });
         const offer = planOfferState(turn.history, turn.message);
-        const base = planOptional ? planOptionalTools(tools, { ...offer, hadBusiness: Boolean(current) }) : tools;
+        const planTools = planOptional ? planOptionalTools(tools, { ...offer, hadBusiness: Boolean(current) }) : tools;
+        // 기다림 도구는 문이 켜졌을 때만 덧붙는다 — 꺼짐이면 같은 배열(지침도 예전 그대로, lib/wait/wire.ts)
+        const base = withWaitTools(planTools, waits?.tools ?? null);
         const turnTools = memory ? [...base, ...talkMemoryTools(memory, { sourceMsg: turn.clientMsgId ?? `turn-${crypto.randomUUID()}` })] : base;
         const memoryState = memory && !report ? await memory.state(identity.ownerHash) : null;
+        // 열린 기다림 한 줄(문이 켜졌고 결과 차례가 아닐 때만 — 꺼짐이면 상태 덩어리 그대로)
+        const waitLine = waits && !report ? await waits.state().catch(() => null) : null;
         // 사업 상태는 사업이 있거나 계획서가 켜졌을 때(손님이 원함 · 옛 스위치)만 붙인다 — 그 밖에는 머리 한 줄(lib/talk/business.ts talkStateHead)
-        const state = `${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true)}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}`;
+        const state = withWaitState(`${talkStateHead(current?.business ?? null, { planOn: !planOptional || offer.asked })}\n${serverBrowserState(remote)}\n[본인확인 정보(간편인증용 — 값은 금고에만 있다)] ${identitySaved ? "받았어요" : "아직 받지 않았어요"}${remote ? `\n${pendingRequestState(pending?.request ?? null)}` : ""}${running ? `\n${runningWorkState(true)}` : ""}${running ? ` ${CHANGE_WORK_STATE}` : ""}${turn.channel === "voice" ? "\n[음성 대화] 손님이 말로 했고 답은 소리로 읽힌다 — 짧은 문장 두세 개로, 목록 · 표 · 주소 없이" : ""}${memoryState ? `\n${memoryState}` : ""}`, waitLine);
         // 답장 — 고른 말풍선 글을 손님 말 앞에 붙여 AI 가 무엇에 대한 말인지 알게 한다(손님이 쓴 글처럼 보이지 않게 따옴표 줄로)
         const said = turn.replyTo ? `[${turn.replyTo.role === "user" ? "내가 앞서 한 말" : "오늘창업이 앞서 한 말"}에 답장: "${turn.replyTo.text}"]\n${turn.message}` : turn.message;
         // 결과 차례의 비교 카드 — 작업 서버 자료로 만든 카드가 AI 말보다 먼저(lib/talk/report.ts)

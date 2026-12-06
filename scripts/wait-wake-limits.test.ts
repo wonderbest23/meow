@@ -127,7 +127,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
     assert.equal(once.counted.length, 1, "확인 · 깨어남은 만들기 장부를 다시 세지 않는다");
     assert.equal(once.starts.length, 1, "깨어나 잇는 일은 맡긴 일 시작 길(그 길이 하루 상한을 센다)로 한 번");
     assert.match(read("lib/wait/server.ts"), /countStart:[\s\S]{0,200}countAgentDailyStart\(/, "운영 연결은 맡긴 일과 같은 장부 · 같은 상한 함수");
-    assert.match(read("lib/agent/remote/service.ts"), /export async function countAgentDailyStart[\s\S]{0,300}startLimit\(identity, deps\)/, "같은 상한(startLimit)");
+    assert.match(read("lib/agent/remote/service.ts"), /export async function countAgentDailyStart[\s\S]{0,300}deps\.countDailyStart\(identity!?\.userId, startLimit\(identity!?, deps\)\)/, "같은 상한(startLimit)");
   }
 
   // ④ 확인은 AI 를 부르지 않는다
@@ -145,7 +145,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
   assert.match(read("lib/wait/server.ts"), /agentRemoteStatus\([^)]*"schedule"\)/, "손님이 보지 않는 동안 시작하는 일은 예약 실행과 같은 문(scope schedule)");
   for (const name of readdirSync(new URL("../lib/wait/", import.meta.url)).filter((file) => file.endsWith(".ts"))) {
     const source = read(`lib/wait/${name}`);
-    assert.ok(!/answerAgentRun|\.answer\(|approve/.test(source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")), `lib/wait/${name}: 승인 요청에 답하지 않는다(누르는 것은 손님)`);
+    assert.ok(!/answerAgentRun|\.answer\(|approve/.test(source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")), `lib/wait/${name}: 승인 요청에 답하지 않는다(누르는 것은 손님)`);
   }
 
   // ⑥ 동의 없음 · 시작 거절
@@ -252,7 +252,8 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
     const stopped = await byName("stop_wait").run!(context, { name: "기차 취소표" }, "call-3") as { status?: string };
     assert.equal(stopped.status, "cancelled");
     assert.match(waitStateLine([], new Date(START)), /없어요/);
-    const listed = waitStateLine([(await createWait(w.deps, owner(), draft("reply")) as { wait: Wait }).wait], new Date(START));
+    const several = WAIT_TABLE.examples.map((item) => item.draft as { kind?: string; check?: { need?: number } }).find((item) => item.kind === "reply" && (item.check?.need ?? 1) > 1)!;
+    const listed = waitStateLine([(await createWait(w.deps, owner(), several) as { wait: Wait }).wait], new Date(START));
     assert.ok(listed.includes("인테리어 견적 3곳") && listed.includes("0/3"), "상태 줄에 이름 · 받은 답 수");
   }
 

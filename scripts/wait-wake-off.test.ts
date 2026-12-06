@@ -9,7 +9,8 @@ import { readFileSync } from "node:fs";
  *   ④ 문 이름에 운영자 판별이 없다 · 새 DB 표는 새 표만(다른 표를 바꾸지 않는다) · DB 준비 점검은 문을 켰을 때만
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+// 주석 지우기 — 한 번에 왼쪽부터(줄 주석 안의 "/*" · 블록 주석 안의 "//" 가 서로를 먹지 않게)
+const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
 
 (async () => {
   const { sweepWaits } = await import("../lib/wait/sweep");
@@ -59,7 +60,7 @@ const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replac
   const route = strip(read("app/api/talk/route.ts"));
   assert.match(route, /const waits = talkWaitWiring\(identity, \{/, "대화 API 는 문을 지난 준비물만 받는다");
   assert.match(route, /\.\.\.\(waits \? \{ wait: waits\.deps \} : \{\}\)/, "꺼짐이면 context 에 wait 칸이 없다");
-  assert.match(route, /withWaitTools\(base, waits\?\.tools \?\? null\)/, "도구 목록은 withWaitTools 를 거친다");
+  assert.match(route, /const base = withWaitTools\(planTools, waits\?\.tools \?\? null\);/, "도구 목록은 withWaitTools 를 거친다(그 뒤 기억 도구 · 지침은 예전 그대로 base 를 읽는다)");
   assert.match(route, /withWaitState\(/, "상태 덩어리는 withWaitState 를 거친다");
   const service = strip(read("lib/plan-builder/section-service.ts"));
   assert.match(service, /const waits = await step\("talk_waits", \(\) => sweepTalkWaits\(\)\);/);

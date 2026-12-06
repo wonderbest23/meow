@@ -27,6 +27,7 @@ import { stopWorkTool, type StopOutcome } from "./stop";
 import { changeWorkTool } from "./change-work";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
+import type { WaitToolDeps } from "../wait/tool";
 import { SETTINGS_TOOLS } from "./settings-tool";
 import { REST_CARD_TOOLS } from "./cards-rest";
 import type { WorkResult } from "./result-cards";
@@ -100,6 +101,8 @@ export type TalkToolContext = {
   phone?: TalkPhone;
   /** 예약 초안 쓰기(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만 있다(lib/schedule/tool.ts). 확정은 손님 단추뿐 */
   schedule?: ScheduleToolDeps;
+  /** 기다렸다 깨어나 잇기(wait_for · stop_wait · wait_reply) — TALK_WAIT_ENABLED 일 때만 있다(lib/wait/server.ts talkWaitWiring). 도구 자체도 그때만 덧붙는다(lib/wait/wire.ts) */
+  wait?: WaitToolDeps;
   /** 결과물(문서 · 그림 · 미니앱) 만들기 — 스위치 TALK_ARTIFACTS_ENABLED + 운영자일 때만 있다(lib/artifacts/server.ts talkArtifacts) */
   artifacts?: TalkArtifacts;
   /** 손님 휴대폰 안 앱 브라우저를 쓸 수 있는가 — 앱 손님 + 스위치 + 운영자일 때만 true(lib/talk/continue.ts talkDeviceBrowser). 사이트별 처리 순서 표(lib/agent/site-routes.ts)의 device_browser 길 */

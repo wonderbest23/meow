@@ -86,7 +86,7 @@ async function main() {
     const { RESULT_CARD_TOOLS } = await import("../lib/talk/result-cards");
     assert.deepEqual(RESULT_CARD_TOOLS.map((tool) => tool.name).sort(), ["show_table"], "결과 차례 도구는 표 카드 하나뿐 — start_work · offer_choices 같은 도구가 끼지 않는다");
     assert.ok(RESULT_CARD_TOOLS.every((tool) => tool.ends === true), "카드를 부르면 차례가 끝난다(결과 차례는 AI 한 번)");
-    assert.match(route, /const base = planOptional \? planOptionalTools\(tools, [^\n]*\) : tools;/, "계획서 옵션 모드만 도구 표를 바꿔 끼운다(lib/talk/plan-optional.ts)");
+    assert.match(route, /const planTools = planOptional \? planOptionalTools\(tools, [^\n]*\) : tools;\n[^\n]*\n\s*const base = withWaitTools\(planTools, waits\?\.tools \?\? null\);/, "계획서 옵션 모드만 도구 표를 바꿔 끼운다(lib/talk/plan-optional.ts)");
     assert.match(route, /const turnTools = memory \? \[\.\.\.base, [^\n]*\] : base;/, "도구 목록은 도구 표(기억이 켜졌을 때만 기억 도구를 더한다)");
   });
 

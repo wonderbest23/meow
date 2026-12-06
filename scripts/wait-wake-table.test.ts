@@ -143,13 +143,16 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
     assert.equal(w.starts.length, absentResume ? 1 : 0, `${cell.kind} × ${cell.outcome}: 맡긴 일 시작 ${absentResume ? "한 번" : "없음"}`);
     if (absentResume) assert.ok(w.records.some((record) => record.cards.some((card) => (card as { kind?: string; runId?: string }).kind === "work" && (card as { runId?: string }).runId === "run-1")), "깨어나 시작한 일은 작업 카드로 대화에");
   }
-  assert.equal(applicable, 15, "해당하는 칸 15");
+  assert.equal(applicable, 14, "해당하는 칸 14");
 
   // reply × met — 손님이 대화에서 마지막 답을 알려 주면 그 차례에 이어 갈 목표를 돌려준다
   {
     const w = world();
-    const wait = await w.make("reply");
+    // 여러 곳의 답을 기다리는 사례(몇 곳 가운데 몇 곳)로 — 덜 옴 · 같은 곳 두 번 · 마지막 답을 모두 본다
+    const several = WAIT_TABLE.examples.map((item) => item.draft as { kind?: string; check?: { need?: number } }).find((item) => item.kind === "reply" && (item.check?.need ?? 1) > 1)!;
+    const wait = await w.make("reply", several);
     const need = (wait.check as { need: number }).need;
+    assert.ok(need > 1);
     for (let i = 0; i < need - 1; i++) { const out = await replyWait(w.svc, "owner-1", wait.name, `곳${i + 1}`); assert.ok(out.ok && out.outcome === null, "아직 덜 옴"); }
     const same = await replyWait(w.svc, "owner-1", wait.name, "곳1");
     assert.ok(same.ok && same.outcome === null, "같은 곳의 답은 한 번만 센다");
@@ -174,7 +177,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
       }
     }
   }
-  assert.equal(unreachable, 3, "해당 없는 칸 3");
+  assert.equal(unreachable, 4, "해당 없는 칸 4(시각 × 막힘 · 풀림 · 횟수, 답 × 횟수)");
 
   // ④ 끝난 기다림은 더 바뀌지 않는다
   for (const outcome of ["met", "expired", "cancelled", "capped"] as const) {

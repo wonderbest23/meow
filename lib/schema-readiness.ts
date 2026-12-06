@@ -105,6 +105,7 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261205000224_talk_daily_usage.sql", feature: "대화 하루 한도(새벽 4시에 다시 참 · 사용량 %)", tables: ["talk_daily_usage"], functions: ["bump_talk_daily_usage", "refund_talk_daily_usage"], onlyWhen: { env: "TALK_DAILY_LIMIT_ENABLED", label: "대화 하루 한도를 켠 경우" } },
   { file: "20261207171000_talk_seq.sql", feature: "자율 채팅 대화 번호 · 되감기 기록 번호(epoch)", columns: [["talk_threads", "log_epoch"], ["talk_threads", "rewind_floor_seq"]], onlyWhen: { env: "TALK_SEQ_ENABLED", label: "대화 번호 · 이어 받기를 켠 경우" } },
   { file: "20261014120000_iap_payment_methods.sql", feature: "앱 인앱결제(애플·구글) 결제 기록(없으면 앱 결제가 반영되지 않아요)", manual: "payment_orders 결제 수단 제약에 APPLE_IAP·GOOGLE_IAP 가 있는지 SQL 편집기에서 확인" },
+  { file: "20261206023911_talk_waits.sql", feature: "기다렸다 깨어나 잇기(조건 지켜보기 · 정한 시각 · 다른 사람 답 — 기다림 · 알림)", tables: ["talk_waits", "talk_wait_notices"], onlyWhen: { env: "TALK_WAIT_ENABLED", label: "기다렸다 깨어나 잇기를 켠 경우" } },
 ];
 
 /** 코드가 쓰지만 마이그레이션이 만들지 않는 것 — 손으로 만들어야 한다 */
