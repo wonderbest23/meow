@@ -213,7 +213,8 @@ async function main() {
   const deps = (over = {}) => ({ enabled: true, isOperator: (email: string | null) => email === "op@example.com", store: vstore, runner, now, ...over });
   const op = { userId: USER, email: "op@example.com" };
   assert.equal((await phoneVaultState(op, deps({ enabled: false }))).status, 404, "스위치가 꺼져 있으면 없는 길");
-  assert.equal((await phoneVaultState({ userId: OTHER, email: "guest@example.com" }, deps())).status, 404, "운영자만");
+  const closedToAll = async <T,>(run: () => Promise<T>): Promise<T> => { const saved = process.env.OPEN_ALL_TO_SIGNED_IN; process.env.OPEN_ALL_TO_SIGNED_IN = "0"; try { return await run(); } finally { if (saved === undefined) delete process.env.OPEN_ALL_TO_SIGNED_IN; else process.env.OPEN_ALL_TO_SIGNED_IN = saved; } };
+  assert.equal((await closedToAll(() => phoneVaultState({ userId: OTHER, email: "guest@example.com" }, deps()))).status, 404, "모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)");
   const reg = { keyId: keys.keyId, signPk, logPk: b64(keys.logPk), proof: accountProof(keys, USER) };
   assert.equal((await registerAccountKey(op, { ...reg, proof: accountProof(keys, OTHER) }, deps())).status, 400, "증명이 다른 계정 것");
   assert.equal((await registerAccountKey(op, { ...reg, keyId: "0".repeat(16) }, deps())).status, 400, "key_id 가 공개키와 다르면");

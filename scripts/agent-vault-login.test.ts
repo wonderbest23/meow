@@ -159,7 +159,8 @@ async function main() {
     const item = { kind: "login", site: "the-internet.herokuapp.com", username: MARK_USER, password: await sealForRunner(keys.publicKey, "password", MARK_PASS), totp: await sealForRunner(keys.publicKey, "totp", MARK_SEED) };
     // 문: 로그인 안 함 · 운영자 아님 · 스위치 꺼짐 · 공개키 없음 → 작업 서버를 부르지 않는다
     assert.equal((await saveVaultLogin(null, { item }, deps)).status, 401);
-    assert.equal((await saveVaultLogin({ ...OPERATOR, email: "guest@example.com" }, { item }, deps)).status, 403);
+    // 모두에게 열기를 닫으면("0") 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)
+    assert.equal((await saveVaultLogin({ ...OPERATOR, email: "guest@example.com" }, { item }, { ...deps, env: { ...env, OPEN_ALL_TO_SIGNED_IN: "0" } })).status, 403);
     assert.equal((await saveVaultLogin(OPERATOR, { item }, { ...deps, env: { ...env, [VAULT_LOGIN_ENV]: "" } })).status, 403);
     assert.equal((await saveVaultLogin(OPERATOR, { item }, { ...deps, env: { ...env, AGENT_VAULT_TRANSIT_PUBLIC_KEY: "" } })).status, 403);
     assert.equal(sent.length, 0, "문에서 막히면 작업 서버를 부르지 않는다");

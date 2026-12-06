@@ -67,7 +67,7 @@ export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown
   if (!request) return refuse(400, "TALK_BAD_REQUEST", "보낸 말을 읽지 못했어요. 조금 짧게 다시 보내 주세요.");
   if (!deps.modelReady()) return refuse(503, "TALK_NOT_READY", TALK_MESSAGES.closed);
   if (await deps.planCapReached(request.planId).catch(() => false)) return refuse(429, "TALK_PLAN_CAP", TALK_MESSAGES.planCap);
-  // 운영자는 TALK_DAILY_TURN_LIMIT, 손님(TALK_OPEN_TO_ALL 로 열었을 때)은 TALK_CUSTOMER_DAILY_TURNS — 계정 한도 표(lib/account-limits.ts, 내 설정과 같은 값)
+  // 계정 한도 표(lib/account-limits.ts, 내 설정과 같은 값) — 모두에게 열기(기본 켜짐)면 로그인한 모두가 운영자 값 TALK_DAILY_TURN_LIMIT, 닫으면 손님은 TALK_CUSTOMER_DAILY_TURNS
   const limit = accountLimit("talk-turns", gate.operator, deps.env);
   if (limit <= 0) return refuse(429, "TALK_DAILY_LIMIT", TALK_MESSAGES.dailyLimit);
   // 같은 말을 다시 보낸 것(보내기 실패 뒤 [다시 보내기])이면 세지 않는다

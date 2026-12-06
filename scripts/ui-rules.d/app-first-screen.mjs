@@ -5,7 +5,8 @@
  *   a) / · /plan · /plan?view=all → 주소가 /plan/talk · 로그인 안내 하나(제목 한 줄 = 인사 · 단추 하나 '시작하기') · 옛 사업 첫 화면 문구가 화면 어디에도 없다 · 공통 검사(대비 · 넘침)
  *   b) 글씨 1 · 1.3 · 1.6배(앱의 큰 글씨처럼 글자 크기만 키운다)에서 제목과 단추가 겹치지 않고 · 화면 밖으로 나가지 않고 · 글이 잘리지 않고 · 아래 탭 줄 · 머리줄에 가리지 않는다
  *   c) 웹 브라우저(앱 표시 없음)의 / 는 그대로(보내지 않는다)
- *   d) 로그인한 뒤 — 운영자(합성 syn-1)는 /plan → /plan/talk 대화 화면, 대화를 못 쓰는 손님(syn-901 · 미리보기는 손님에게 열지 않음)이 /plan/talk 에 오면 /plan(없는 화면 아님)
+ *   d) 로그인한 뒤 — 운영자(합성 syn-1)도 운영자가 아닌 계정(syn-901)도 /plan → /plan/talk 대화 화면, /plan/talk 는 그대로 대화 화면
+ *      (손님도 대화가 열린다 — 2026-12-06 사장님 "운영자 손님을 왜 나누냐고 그냥 오픈하라고" · 규칙 시험 scripts/open-to-all.test.ts. 예전 규칙 '대화를 못 쓰는 손님은 /plan 으로'를 바꿈)
  *      동의 기록이 없는 계정은 그 앞에서 AI 동의 단계(/account/ai-consent)를 한 번 거친다 — 동의한 뒤 닿는 곳이 위와 같아야 한다
  */
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -100,7 +101,7 @@ export default async function appFirstScreen({ page: shared, BASE, width, mobile
   } finally { await web.context.close().catch(() => {}); }
 
   // d) 로그인한 뒤
-  for (const [uid, from, want, label] of [["syn-1", "/plan", "/plan/talk", "운영자 로그인 뒤 /plan"], ["syn-901", "/plan/talk", "/plan", "대화를 못 쓰는 손님 로그인 뒤 /plan/talk"]]) {
+  for (const [uid, from, want, label] of [["syn-1", "/plan", "/plan/talk", "운영자 로그인 뒤 /plan"], ["syn-901", "/plan", "/plan/talk", "운영자가 아닌 계정 로그인 뒤 /plan(손님도 대화가 열린다)"], ["syn-901", "/plan/talk", "/plan/talk", "운영자가 아닌 계정 로그인 뒤 /plan/talk(손님도 대화가 열린다)"]]) {
     const signed = await open(APP_UA);
     try {
       await signed.page.goto(`${BASE}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent(from)}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});

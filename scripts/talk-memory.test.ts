@@ -274,8 +274,9 @@ async function main() {
     assert.ok(!off.ok && off.status === 404, "꺼짐 → 404(있는 줄도 모르게)");
     const login = talkMemoryGate(null, { env: on, isOperator });
     assert.ok(!login.ok && login.status === 401);
-    const customer = talkMemoryGate({ ...who, email: "guest@example.com" }, { env: { ...on, TALK_OPEN_TO_ALL: "1" }, isOperator });
-    assert.ok(!customer.ok && customer.status === 404, "손님에게 대화를 열어도 기억은 운영자만");
+    const customer = talkMemoryGate({ ...who, email: "guest@example.com" }, { env: { ...on, TALK_OPEN_TO_ALL: "1", OPEN_ALL_TO_SIGNED_IN: "0" }, isOperator });
+    assert.ok(!customer.ok && customer.status === 404, "손님에게 대화만 열면 기억은 운영자만 — 모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)");
+    assert.ok(talkMemoryGate({ ...who, email: "guest@example.com" }, { env: on, isOperator }).ok, "기본(모두에게 열기)에서는 손님도 기억 문을 지난다");
     assert.ok(talkMemoryGate(who, { env: on, isOperator }).ok);
     for (const path of ["app/api/talk/memories/route.ts", "app/api/talk/memories/[path]/route.ts"]) {
       const source = read(path);

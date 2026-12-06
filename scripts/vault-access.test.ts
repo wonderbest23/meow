@@ -21,7 +21,8 @@ import { SealedVault } from "../lib/agent/vault-sealed/vault";
  * 8) AI 는 못 바꾼다: 대화 도구 · 프롬프트에 이 길이 없다(손님 길 하나뿐)
  */
 const KEY = `runner-key-MARK-${"k".repeat(40)}`;
-const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY, AGENT_VAULT_ACCESS_ENABLED: "1" };
+// 모두에게 열기를 닫은 때("0" — 비상 끄기)의 운영자만 문을 본다. 기본(켜짐)에서 손님도 같은 문 · 같은 한도인 것은 scripts/open-to-all.test.ts(2026-12-06 "그냥 오픈")
+const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY, AGENT_VAULT_ACCESS_ENABLED: "1", OPEN_ALL_TO_SIGNED_IN: "0" };
 const T0 = Date.parse("2026-12-07T03:00:00Z");
 const H = 3_600_000, D = 86_400_000;
 

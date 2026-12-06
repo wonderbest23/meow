@@ -1200,8 +1200,9 @@ try {
       }
     }
     /*
-     * 대화 입구(scripts/talk-entry.test.ts 의 화면 쪽) — 손님(syn-ui-*): /plan 은 그대로 · 휴대폰 머리줄의 프로필 시트에 '대화' 없음.
-     * 운영자(syn-1): 이 탭에서 /plan 을 처음 열면 /plan/talk · 두 번째 /plan 은 기존 첫 화면 그대로 · 프로필 시트 첫 줄이 '대화'이고 누르면 /plan/talk. 375px 넘침 없음.
+     * 대화 입구(scripts/talk-entry.test.ts 의 화면 쪽) — 운영자(syn-1)도 운영자가 아닌 계정(syn-ui-*)도 같다(손님도 대화가 열린다 — 2026-12-06 사장님 "운영자 손님을 왜 나누냐고 그냥 오픈하라고" ·
+     * 규칙 시험 scripts/open-to-all.test.ts. 예전 규칙 '손님은 /plan 그대로 · 시트에 대화 없음'을 바꿈):
+     * 이 탭에서 /plan 을 처음 열면 /plan/talk · 두 번째 /plan 은 기존 첫 화면 그대로 · 프로필 시트 첫 줄이 '대화'이고 누르면 /plan/talk. 375px 넘침 없음.
      */
     {
       const here = () => pathOf(viewOf(page.top));
@@ -1210,33 +1211,31 @@ try {
       // 주소 뒤 꼬리(?planId= — 대화 화면이 지금 사업을 붙인다)는 보지 않는다
       const herePath = () => here().split("?")[0];
       const waitPath = async (path, ms) => { for (let i = 0; i < ms / 250 && herePath() !== path; i++) await sleep(250); return herePath() === path; };
-      await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-ui-${width}&next=${encodeURIComponent("/plan")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-      await sleep(3000);
-      if (here() !== "/plan") violations.push(`${width}px · 대화 입구(손님) · 손님의 /plan 이 ${here()} 로 바뀌었어요`);
-      else if (!(await openSheet())) violations.push(`${width}px · 대화 입구(손님) · 검사 못 함: 머리줄에 프로필 단추가 없어요`);
-      else {
-        await sleep(600);
-        const rows = await sheetRows();
-        if (!rows?.length) violations.push(`${width}px · 대화 입구(손님) · 검사 못 함: 프로필 시트가 열리지 않았어요`);
-        else if (rows.includes("대화")) violations.push(`${width}px · 대화 입구(손님) · 손님 프로필 시트에 '대화'가 보여요(${rows.join(", ")})`);
-        await check(page, "첫 화면(손님 · 프로필 시트)", width);
-      }
-      await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
-      if (!(await waitPath("/plan/talk", 12000))) violations.push(`${width}px · 대화 입구(운영자) · /plan 을 처음 열었는데 대화로 가지 않았어요(${here()})`);
-      else {
+      // '처음 열면' 표시는 탭마다(sessionStorage) — 계정을 바꿀 때마다 지워 두 계정이 같은 처음을 본다
+      const fresh = () => page.evaluate(`(() => { try { sessionStorage.removeItem("oneulstart:talk-home-sent"); } catch {} })()`).catch(() => {});
+      for (const [uid, who, name] of [[`syn-ui-${width}`, "손님", "손님"], ["syn-1", "운영자", "운영자"]]) {
+        await fresh();
+        await page.goto(`${BASE}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent("/plan")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        // 동의 기록이 없는 계정(처음 온 손님)은 대화 앞에서 AI 동의 단계를 한 번 거친다(그 화면은 scripts/ui-rules.d/ai-consent-step.mjs 가 본다) — 동의하고 대화에 닿는지까지 본다
+        for (let i = 0; i < 48 && herePath() !== "/plan/talk" && herePath() !== "/account/ai-consent"; i++) await sleep(250);
+        if (herePath() === "/account/ai-consent") {
+          await page.waitForSelector("[data-ai-consent-step=ask]", { timeout: 20000 }).catch(() => {});
+          await page.evaluate(() => { document.querySelector("[data-ai-consent-step] input[type=checkbox]")?.click(); document.querySelector("[data-ai-consent-step-agree]")?.click(); }).catch(() => {});
+        }
+        if (!(await waitPath("/plan/talk", 15000))) { violations.push(`${width}px · 대화 입구(${who}) · /plan 을 처음 열었는데 대화로 가지 않았어요(${here()})`); continue; }
         await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});
-        await check(page, "대화 입구(첫 화면 → 대화)", width);
+        await check(page, `대화 입구(${name} · 첫 화면 → 대화)`, width);
         await page.goto(`${BASE}/plan`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
         await sleep(3000);
-        if (here() !== "/plan") violations.push(`${width}px · 대화 입구(운영자) · 두 번째 /plan 도 대화로 보냈어요(${here()}) — 대화 화면의 왼쪽 단추 · '새 대화'가 되돌아와요`);
-        else if (!(await openSheet())) violations.push(`${width}px · 대화 입구(운영자) · 검사 못 함: 머리줄에 프로필 단추가 없어요`);
+        if (here() !== "/plan") violations.push(`${width}px · 대화 입구(${who}) · 두 번째 /plan 도 대화로 보냈어요(${here()}) — 대화 화면의 왼쪽 단추 · '새 대화'가 되돌아와요`);
+        else if (!(await openSheet())) violations.push(`${width}px · 대화 입구(${who}) · 검사 못 함: 머리줄에 프로필 단추가 없어요`);
         else {
           await sleep(600);
           const rows = await sheetRows();
-          if (rows?.[0] !== "대화") violations.push(`${width}px · 대화 입구(운영자) · 프로필 시트 첫 줄이 '대화'가 아니에요(${(rows ?? []).join(", ")})`);
-          await check(page, "대화 입구(운영자 프로필 시트)", width);
+          if (rows?.[0] !== "대화") violations.push(`${width}px · 대화 입구(${who}) · 프로필 시트 첫 줄이 '대화'가 아니에요(${(rows ?? []).join(", ")})`);
+          await check(page, `대화 입구(${name} 프로필 시트)`, width);
           await page.evaluate(`[...document.querySelectorAll('[aria-label="프로필 메뉴 목록"] a')].find(e => e.innerText.trim() === "대화")?.click()`).catch(() => {});
-          if (rows?.[0] === "대화" && !(await waitPath("/plan/talk", 12000))) violations.push(`${width}px · 대화 입구(운영자) · 프로필 시트의 '대화'를 눌러도 대화가 열리지 않았어요(${here()})`);
+          if (rows?.[0] === "대화" && !(await waitPath("/plan/talk", 12000))) violations.push(`${width}px · 대화 입구(${who}) · 프로필 시트의 '대화'를 눌러도 대화가 열리지 않았어요(${here()})`);
         }
       }
     }
