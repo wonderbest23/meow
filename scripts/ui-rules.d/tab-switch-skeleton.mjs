@@ -28,7 +28,7 @@ export default async function tabSwitchSkeleton({ page, BASE, width, violations,
   await page.waitForSelector("[data-talk-tabs]", { timeout: 60000 });
   await sleep(1500);
 
-  for (const round of [1, 2]) {
+  for (const again of [false, true]) {
     for (const tab of TABS) {
       const frames = await page.evaluate(async ({ label, href, title }) => {
         const out = [];
@@ -47,7 +47,7 @@ export default async function tabSwitchSkeleton({ page, BASE, width, violations,
         return out;
       }, tab);
       const after = frames.filter((frame) => frame.path === tab.href);
-      const name = `${round === 1 ? "처음" : "다시"} ${tab.label}`;
+      const name = `${again ? "다시" : "처음"} ${tab.label}`;
       if (!after.length) { fail(`${name}: 탭을 눌러도 주소가 ${tab.href} 로 바뀌지 않았어요`); continue; }
       const noTabs = after.find((frame) => !frame.tabs);
       if (noTabs) fail(`${name}: 누른 뒤 ${noTabs.t}ms 그림에 탭 줄이 없어요`);
@@ -59,7 +59,7 @@ export default async function tabSwitchSkeleton({ page, BASE, width, violations,
       }
       const ready = after.find((frame) => frame.state && frame.state !== "loading");
       if (!ready) fail(`${name}: 2.5초가 지나도 진짜 화면이 뜨지 않았어요`);
-      else if (round === 2 && ready.t > 150) fail(`${name}: 다시 누른 탭인데 진짜 화면까지 ${ready.t}ms 걸렸어요(0.15초 안이어야 — 누를 때마다 서버에 다시 묻는 중)`);
+      else if (again && ready.t > 150) fail(`${name}: 다시 누른 탭인데 진짜 화면까지 ${ready.t}ms 걸렸어요(0.15초 안이어야 — 누를 때마다 서버에 다시 묻는 중)`);
       await sleep(400);
     }
   }

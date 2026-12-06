@@ -61,8 +61,9 @@ rule("2) 글 넣는 칸 — 글 상자 · 글 입력 · 고칠 수 있는 칸만
 });
 
 rule("3) 아래 가림 자리를 잃었나 — 앱 안 · 키보드 아래 · 처음 잰 자리보다 1~48px 줄면 그만큼", () => {
-  assert.equal(HOME_FIX_MAX, 48);
-  assert.equal(GAP_BASELINE_MAX, 120);
+  // 상한은 모듈 상수에서 읽고 그 경계에서 동작을 본다(숫자를 시험에 따로 적지 않는다)
+  assert.equal(homeFix({ app: true, keyboard: false, baseline: GAP_BASELINE_MAX, gap: GAP_BASELINE_MAX - HOME_FIX_MAX }), HOME_FIX_MAX, "상한만큼 줄면 그만큼");
+  assert.equal(homeFix({ app: true, keyboard: false, baseline: GAP_BASELINE_MAX, gap: GAP_BASELINE_MAX - HOME_FIX_MAX * 2 }), 0, "상한을 넘게 줄면 홈 막대가 아니다");
   assert.equal(homeFix({ app: true, keyboard: false, baseline: 84, gap: 50 }), 34, "운영 앱에서 잰 값: 812 − 728 = 84 → 812 − 762 = 50 → 34 띄움");
   assert.equal(homeFix({ app: true, keyboard: false, baseline: 84, gap: 84 }), 0, "그대로면 0");
   assert.equal(homeFix({ app: true, keyboard: false, baseline: 84, gap: 90 }), 0, "더 넓어지면 0");
@@ -98,7 +99,7 @@ rule("4) 틀이 그린다 — 키보드가 뜨면 탭 줄을 걷고 · 띄울 �
   const frame = code("app/plan/talk/TalkFrame.tsx"), css = code("app/plan/talk/frame.module.css");
   assert.match(frame, /import \{ useFrameViewport \} from "\.\/use-frame-viewport";/);
   assert.match(frame, /const keyboard = useFrameViewport\(frameRef\);/);
-  assert.match(frame, /<main ref=\{frameRef\} className=\{styles\.page\}/, "틀(main)이 잰다");
+  assert.match(frame, /<main className=\{styles\.page\} ref=\{frameRef\}/, "틀(main)이 잰다");
   assert.match(frame, /data-keyboard=\{keyboard \? "up" : undefined\}/);
   assert.ok(!frame.includes("--frame-home-fix"), "띄울 값은 틀이 아니라 문서 맨 위(탭을 바꿔도 첫 그림부터 같은 자리)");
   assert.match(css, /\.page \{[^}]*padding-bottom: var\(--frame-home-fix, 0px\);[^}]*\}/, "띄울 값은 틀 아래 여백");

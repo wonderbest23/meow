@@ -60,7 +60,7 @@ export function TalkFrame({ title, state, sheet, busy, working = false, planId, 
    */
   const center = mini ? <div className={styles.who}><span className={`${styles.logo} ${styles.logoMini}`} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span></div>
     : working ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status=""><Link href={memory ? TALK_PROFILE_HREF : TALK_SETTINGS_HREF} className={styles.pill} aria-label={memory ? TALK_PILL_LABEL.profile : TALK_PILL_LABEL.settings} data-talk-work-pill=""><b>{TALK_PARTNER}</b></Link></div> : null;
-  return <main ref={frameRef} className={styles.page} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone} data-keyboard={keyboard ? "up" : undefined}>
+  return <main className={styles.page} ref={frameRef} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone} data-keyboard={keyboard ? "up" : undefined}>
     <ScreenBackdrop tone={tone} />
     <div className={styles.body} inert={drawer}>{children}</div>
     <div className={styles.fade} aria-hidden="true" />
