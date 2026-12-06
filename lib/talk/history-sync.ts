@@ -1,5 +1,6 @@
 import type { TalkCard, TalkMessage } from "./protocol";
 import { cleanTalkMessages, TALK_KEEP } from "./storage";
+import { workPlaceAt } from "./thinking";
 
 /*
  * 대화 화면이 열릴 때 서버 기록과 이 기기 기록을 합친다(app/plan/talk/Talk.tsx). 서버가 기준이다.
@@ -15,7 +16,8 @@ export type ServerTalk = { enabled: true; messages: TalkMessage[]; readSeq: numb
 
 /** 일 카드가 얼마나 나아갔나 — 결과가 있으면 2, 작업 번호가 있으면 1, 같으면 마지막 소식 시각 */
 const progress = (cards: readonly TalkCard[] | undefined) => (cards ?? []).reduce((sum, card) => sum + ((card.kind === "work" || card.kind === "task") && card.outcome ? 2 : 0) + (card.kind === "work" && card.runId ? 1 : 0), 0);
-const lastAt = (cards: readonly TalkCard[] | undefined) => Math.max(0, ...(cards ?? []).map((card) => (card.kind === "work" && card.at ? card.at : 0)));
+/* 일 카드의 생각하는 중 덩어리(걸음)가 더 쌓였어도 기기 쪽이 앞선 것이다(lib/talk/thinking.ts workPlaceAt) */
+const lastAt = (cards: readonly TalkCard[] | undefined) => Math.max(0, ...(cards ?? []).map((card) => (card.kind === "work" ? workPlaceAt(card) : 0)));
 const deviceAhead = (device: TalkMessage, server: TalkMessage) => {
   if (!device.cards?.length) return false;
   const a = progress(device.cards), b = progress(server.cards);
@@ -28,7 +30,9 @@ export function mergeTalk(server: readonly TalkMessage[], device: readonly TalkM
   const merged: TalkMessage[] = server.map((message) => {
     const mine = device.find((item) => item.id === message.id);
     // 첨부 이름 · 말풍선 반응은 이 기기에만 있다(서버 기록에 칸이 없다) — 서버 말에 옮겨 붙인다
-    const local = { ...(mine?.files?.length ? { files: mine.files } : {}), ...(mine?.reactions?.length ? { reactions: mine.reactions } : {}) };
+    const local = { ...(mine?.files?.length ? { files: mine.files } : {}), ...(mine?.reactions?.length ? { reactions: mine.reactions } : {}),
+      // 생각하는 중 덩어리 — 서버 줄에 없으면(예전 답 · 아직 만드는 중) 이 기기 것을 남긴다
+      ...(mine?.thinking && !message.thinking ? { thinking: mine.thinking } : {}) };
     if (mine && deviceAhead(mine, message)) { const better = { ...message, cards: mine.cards }; upload.push(better); return { ...better, ...local }; }
     return { ...message, ...local };
   });

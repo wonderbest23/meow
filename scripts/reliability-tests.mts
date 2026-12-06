@@ -212,6 +212,7 @@ Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE
 suites.push("agent-operator-daily-limit"); // 맡긴 일 하루 시작 상한 — 손님 10 그대로 · 운영자는 따로(AGENT_OPERATOR_DAILY_RUN_LIMIT 기본 60) · 운영자 판정은 서버 쪽 운영자 문에서만(2026-12-06 밤새 시험으로 사장님 계정이 막힘)
 suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
 suites.push("agent-request-shape", "agent-fail-kinds", "agent-irreversible-table"); // 조작 엔진 실물 시험의 구멍 셋(2026-12-06) — AI 요청 모양(오류 결과에는 글만) · 실패 까닭 한 표(없는 주소 · 내부 주소 · 사이트 막음 · AI 오류) · 되돌리기 어려운 상태 변경 한 표(담기 포함 · 읽기 링크 빼고)
+suites.push("talk-thinking"); // 진행은 대화 안 '생각하는 중' 덩어리에만(머리줄에 진행 글 없음) · 끝나면 접히고 누르면 펼침 · 단계 글에 주소 쿼리 · 비밀 값 · 오류 원문 없음 · 다시 열어도 남음(2026-12-06 사장님: "채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼")
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;

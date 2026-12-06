@@ -1,4 +1,5 @@
 import { scopeHost } from "../agent/vault-login/scope";
+import { cleanThinking } from "./thinking";
 import { cleanSettingsLinkCard } from "../agent/connection-settings";
 import { callCardHistory, cleanCallCard } from "./call-card";
 import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
@@ -64,12 +65,14 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
   if (card.kind === "work") {
     // 일 카드 — 시작 주소는 https 만, 작업 번호 · 설명서 이름은 글자 모양만 받는다(저장소의 값으로 다른 곳에 붙지 않게)
     if (!str(card.goal, 300) || !card.goal) return null;
-    const outcome = cleanOutcome(card.outcome), app = (card.identity as { app?: unknown } | undefined)?.app;
+    const outcome = cleanOutcome(card.outcome), app = (card.identity as { app?: unknown } | undefined)?.app, thinking = cleanThinking(card.thinking);
     return { kind: "work", id: card.id, title: card.title, line: card.line, goal: card.goal,
       ...(str(card.planId, 120) && card.planId ? { planId: card.planId } : {}), ...(str(card.startUrl, 500) && /^https:\/\//.test(card.startUrl) ? { startUrl: card.startUrl } : {}),
       ...(str(card.recipeId, 60) && /^[a-z0-9-]+$/.test(card.recipeId) ? { recipeId: card.recipeId } : {}), ...(str(card.runId, 80) && /^[A-Za-z0-9_-]+$/.test(card.runId) ? { runId: card.runId } : {}),
       ...(typeof app === "string" ? { identity: { app: app.slice(0, 20) } } : {}), ...(typeof card.at === "number" && Number.isFinite(card.at) ? { at: card.at } : {}), ...(outcome ? { outcome } : {}),
-      ...(cleanApprovalEmoji(card.emoji) ? { emoji: cleanApprovalEmoji(card.emoji) } : {}) };
+      ...(cleanApprovalEmoji(card.emoji) ? { emoji: cleanApprovalEmoji(card.emoji) } : {}),
+      // 생각하는 중 덩어리(이 일의 걸음) — 줄 글은 다시 거르고 크기를 본다(lib/talk/thinking.ts)
+      ...(thinking ? { thinking } : {}) };
   }
   if (card.kind === "approval") {
     // 답한 승인 카드 — 이름–값은 저장할 때도 다시 거른다(민감한 값은 이 기기에도 남기지 않는다). 썸네일 칸은 없다
@@ -118,7 +121,9 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const parts = message.role === "assistant" && Array.isArray(message.parts) && message.parts.length <= 64 && message.parts.every((value) => Number.isInteger(value) && value >= 0 && value <= length) ? message.parts as number[] : null;
     // 붙인 사진 · 파일은 이름 · 종류 · 크기만(손님 말에만) · 말풍선 반응(lib/talk/reactions.ts)
     const files = message.role === "user" ? cleanFiles(message.files) : [], reactions = cleanReactions(message.reactions);
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}) }];
+    // 생각하는 중 덩어리 — AI 답에만(lib/talk/thinking.ts)
+    const thinking = message.role === "assistant" ? cleanThinking(message.thinking) : null;
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}) }];
   }).slice(-TALK_KEEP);
 }
 

@@ -6,6 +6,7 @@
  *                 화면은 글 조각이 오거나 차례가 끝나면 지운다. 모르는 state 가 오면 지운다
  * 카드는 도구 결과로만 생긴다(AI 가 말로 단추를 지어내지 않는다). 카드마다 제목 · 한 줄 · 단추 하나.
  */
+import type { TalkThinking } from "./thinking";
 import type { WorkCard } from "../work/checklist";
 import type { TalkArtifactCard } from "../artifacts/types";
 import type { TalkCompare } from "./compare";
@@ -23,7 +24,7 @@ export type TalkCard =
    * 본인확인이 필요한 일만 runId 없이 나와 전용 입력 카드를 한 번 거친 뒤 화면이 시작한다(identity). 값은 이 카드 · 대화에 없다.
    * at: 이 카드에서 손님에게 마지막으로 무슨 일이 있었던 때(새 승인 요청 · 끝) — 화면이 대화를 시간 순서대로 놓는 데 쓴다
    */
-  | { kind: "work"; id: string; planId?: string; title: string; line: string; goal: string; startUrl?: string; recipeId?: string; runId?: string; identity?: { app: string }; at?: number; outcome?: TalkTaskOutcome; /** 승인 카드 제목 앞의 이모지(AI 가 고른 것 — start_work emoji) */ emoji?: string }
+  | { kind: "work"; id: string; planId?: string; title: string; line: string; goal: string; startUrl?: string; recipeId?: string; runId?: string; identity?: { app: string }; at?: number; outcome?: TalkTaskOutcome; /** 승인 카드 제목 앞의 이모지(AI 가 고른 것 — start_work emoji) */ emoji?: string; /** 대화 안 생각하는 중 덩어리 — 이 일의 걸음(lib/talk/thinking.ts) */ thinking?: TalkThinking }
   /** (예전 대화에 남은 카드) 값 요약 — 지금은 만들지 않는다. 화면은 시작 단추 없이 내용만 보인다 */
   /** 작업 카드 — 대신 해 드리는 일의 값 요약. startable 이면 [시작하기](채팅 안에서 서버 브라우저가 펼쳐진다), 아니면 [넣을 내용 보기] */
   | { kind: "task"; id: string; planId: string; recipeId: string; title: string; line: string; rows: TalkRow[]; startable: boolean; href: string; /** 본인확인이 있는 일 — [시작하기]를 누르면 전용 입력 카드가 이름 · 생년월일 · 휴대폰 번호를 한 번 받는다(이미 맡겼으면 건너뛴다). 값은 이 카드 · 대화에 없다 */ identity?: { app: string }; /** 서버 작업이 끝난 뒤의 결과 — 화면이 적어 둔다(새로 열어도 완료 카드로 남는다) */ outcome?: TalkTaskOutcome }
@@ -66,7 +67,7 @@ export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: str
 export type TalkActivityState = "thinking" | "tool" | "retrying";
 export type TalkEvent =
   /** typing · toolUsed · seg · retract · assistant · system — lib/talk/stream-events.ts */
-  | { type: "activity"; state: TalkActivityState; label: string; typing?: boolean; toolUsed?: boolean }
+  | { type: "activity"; state: TalkActivityState; label: string; typing?: boolean; toolUsed?: boolean; /** 도는 도구 이름 — 화면이 생각하는 중 덩어리의 한 줄로(lib/talk/thinking.ts 표) */ tool?: string }
   | { type: "text"; text: string; seg?: number }
   | TalkAcceptedEvent
   | { type: "card"; card: TalkCard }
@@ -90,7 +91,7 @@ export type TalkReply = { text: string; role: "user" | "assistant" };
 /** report: 화면이 보낸 숨은 결과 차례(말풍선으로 그리지 않는다) — 같은 작업의 결과를 두 번 묻지 않게 기록에 남긴다 */
 /** sendError: 손님 말이 서버에 닿지 못했다(연결) — 말풍선은 남고 아래 '전송 안 됨', 연결되면 화면이 같은 번호로 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9). replyTo: 답장한 말풍선 */
 /** cut: 글이 조금 나오다 끊긴 AI 답(서버 기록의 '끊김') — 끝에 [이어서 해 줘] 칩. 글이 하나도 없이 끊겼으면 failed */
-export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice"; /** 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) */ parts?: number[]; /** 서버 기록 번호(lib/talk/seq.ts) — 서버가 받은 말에만 */ seq?: number };
+export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice"; /** 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) */ parts?: number[]; /** 서버 기록 번호(lib/talk/seq.ts) — 서버가 받은 말에만 */ seq?: number; /** 대화 안 생각하는 중 덩어리 — AI 답에만(lib/talk/thinking.ts) */ thinking?: TalkThinking };
 
 export const TALK_MESSAGES = {
   closed: "아직 준비 중이라 대화를 열지 못했어요. 잠시 뒤에 다시 와 주세요.",

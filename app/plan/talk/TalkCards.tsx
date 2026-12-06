@@ -21,6 +21,7 @@ import { TalkCompareCard } from "../../../components/talk-compare-card";
 import { TalkRestCard } from "../../../components/talk-rest-cards";
 import { isRestCard, type RestState } from "../../../lib/talk/cards-rest";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
+import type { ThinkingRun } from "../../../lib/talk/thinking";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import { TalkCallCard, type CallSave } from "./TalkCall";
@@ -38,7 +39,7 @@ import styles from "./talk.module.css";
  *   확인     승인 카드 부품 그대로(명세 09 §5-1 — 흰 카드 r28 · 제목 '사업계획서 만들기' · 끝 줄 '상태' · [취소] 왼쪽 / [만들기] 오른쪽 · 질문은 카드 다음 말풍선).
  *            [만들기] → 기존 작성 흐름을 시작한다(사업 방향 정리 → 작성 시작). 결제 · 무료 범위 규칙은 기존 그대로 — 결제 · 로그인이 필요하면 같은 카드의 오른쪽 단추가 [결제] · [로그인]이 된다
  *   일       말 한마디로 시작한 서버 작업(도구 start_work). 시작 단추가 없다 — 카드가 나올 때 일은 이미 돌고 있다:
- *            진행 중에는 대화 안에 아무것도 그리지 않고 상태 한 줄을 머리줄(이름 아래)로 올린다(onLine · [화면 보기]) → 사람이 필요하면 승인 요청 카드(components/agent-request-card.tsx).
+ *            진행 중에는 카드를 그리지 않고 걸음을 대화 안 '생각하는 중' 덩어리에 한 줄씩 적는다(onState → 일 카드의 thinking · lib/talk/thinking.ts — 2026-12-06 사장님 결정) → 사람이 필요하면 승인 요청 카드(components/agent-request-card.tsx).
  *            선택이면 선택지 카드(components/agent-choice-card.tsx), 로그인 · 화면 넘겨받기면 서버 브라우저 카드(components/agent-browser-card.tsx) — 참고 앱 실측 명세 10 §4-2 · §4-3.
  *            답한 선택지 카드 · 끝난 브라우저 카드도 대화 기록에 남는다(Talk 의 onKept — 고른 줄 ✓ + 손님 말풍선 / '만료' 모양)
  *            끝난 브라우저 카드의 [다시 열기]는 손님 대신 '브라우저를 다시 열어 줘'를 onSay 로 보낸다(본인확인 카드 · 보기 칩과 같은 길 — lib/talk/reopen.ts). 이미 말했으면(reopened) 못 누른다
@@ -53,7 +54,8 @@ import styles from "./talk.module.css";
 type Open = (sheet: { title: string; href: string }) => void;
 const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks, homepage: Globe, files: Inbox };
 
-export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome };
+/** 일 카드에 적어 둘 것 — run 은 작업 서버 상태(걸음 · 상태)를 그대로 주면 Talk 가 덩어리 줄로 바꿔 적는다(lib/talk/thinking.ts workPatchOf) */
+export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome; run?: ThinkingRun };
 /** 답한 승인 카드의 썸네일 — 이 기기 메모리에만 둔다(대화 기록 · 저장소에 넣지 않는다. 새로 열면 썸네일 없이 보인다) */
 const APPROVAL_THUMBS = new Map<string, string>();
 export const rememberApprovalThumb = (cardId: string, thumb: string) => { APPROVAL_THUMBS.set(cardId, thumb); if (APPROVAL_THUMBS.size > 20) APPROVAL_THUMBS.delete(APPROVAL_THUMBS.keys().next().value!); };
@@ -189,15 +191,17 @@ function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extra
   </>;
 }
 
-/* ── 일 카드: 말 한마디로 시작한 서버 작업 ── 시작 단추가 없다. 진행 중 한 줄은 머리줄로 → (필요할 때만) 승인 · 선택지 · 브라우저 카드 → 끝나면 아무것도 그리지 않는다(결과는 AI 가 말로) */
+/* ── 일 카드: 말 한마디로 시작한 서버 작업 ── 시작 단추가 없다. 진행은 대화 안 덩어리로(onState) → (필요할 때만) 승인 · 선택지 · 브라우저 카드 → 끝나면 아무것도 그리지 않는다(결과는 AI 가 말로) */
 function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept }: { card: Extract<TalkCard, { kind: "work" }>; live: boolean; onWork(cardId: string, patch: WorkPatch): void; onSay(text: string): void; onLine(line: AgentRunLine): void; onApproved(card: AgentApproved): void; onKept(card: AgentKept): void }) {
   // 끝난 일 · 지난 카드는 서버 작업에 붙지 않는다(서버 작업 하나에 화면 하나)
   const active = live && !card.outcome;
   const run = useAgentWorkRun(active ? { runId: card.runId, goal: card.goal, startUrl: card.startUrl, recipeId: card.recipeId, planId: card.planId, title: card.title, ...(card.emoji ? { emoji: card.emoji } : {}) } : null, {
     onStarted: (runId) => onWork(card.id, { runId, at: Date.now() }),
     onMoment: () => onWork(card.id, { at: Date.now() }),
+    // 도는 동안의 상태마다 — 새 걸음은 생각하는 중 덩어리의 한 줄이 된다(Talk 의 saveWork → workPatchOf)
+    onState: (state) => onWork(card.id, { run: state }),
     // 결과 글은 기록(AI 에게 보내는 지난 대화 · 결과 차례가 실패했을 때의 한 줄)에만 적어 둔다 — 화면에는 다시 그리지 않는다
-    onEnd: (state) => onWork(card.id, { at: Date.now(), outcome: workOutcome(state) }),
+    onEnd: (state) => onWork(card.id, { at: Date.now(), outcome: workOutcome(state), run: state }),
     onLine,
     onApproved,
     onKept,
@@ -221,7 +225,7 @@ function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept }: { c
   if (run.card) return <div className={styles.run} data-talk-card="work" data-running>{run.card}</div>;
   if (form && card.identity && needsForm) return <AgentIdentityCard app={card.identity.app} onSaved={() => { setForm(false); void begin(); onSay(IDENTITY_SAID); }} onSkip={() => { setForm(false); void begin(); }} />;
   /*
-   * 끝난 일 · 지난 일 · 시작 전에는 대화에 아무것도 그리지 않는다 — 진행은 머리줄 한 줄, 결과는 AI 가 말로(참고 앱 실측 4-4 · R-STATUS-1).
+   * 끝난 일 · 지난 일 · 시작 전에는 카드를 그리지 않는다 — 진행은 대화 안 덩어리(Talk 가 이 카드 앞에 그린다), 결과는 AI 가 말로(참고 앱 실측 4-4 · R-STATUS-1).
    * 일을 시작하지 못했을 때의 까닭 한 줄만 남긴다(말 없이 사라지지 않게).
    */
   return run.error ? <p className={styles.cardError} role="alert" data-talk-card="work">{run.error}</p> : null;

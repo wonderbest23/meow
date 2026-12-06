@@ -9,7 +9,7 @@ import { CHROME_PATH } from "../agent-runner/local-chrome-driver";
 /*
  * 맡긴 일의 진행 표시 · 결과 · 같은 부탁 두 번을 375px 에서 눌러 보기 — 이 Mac · 실제 AI 0원 · 실제 사이트 0번. PR 검사에는 넣지 않는다(크롬 필요).
  * 진짜 작업 서버 코드를 검증 전용 스위치(대본 두뇌 + 가짜 가게)로 띄우고, 대화 AI 는 미리보기 가짜 AI. 작업 서버 → 웹 알림(event)은 꺼 둔다(알림 없이도 결과가 와야 한다).
- *   A 대화가 길 때 일을 맡긴다 → 상태 한 줄이 말풍선과 겹치지 않고 읽힌다 → 끝나면 결과가 말로 온다
+ *   A 대화가 길 때 일을 맡긴다 → 대화 안 '생각하는 중' 덩어리의 지금 줄이 말풍선 · 카드와 겹치지 않고 읽힌다(머리줄에는 진행 글 없음) → 끝나면 결과가 말로 온다
  *   B 일이 도는 중(선택 대기)에 같은 부탁을 또 보낸다 → 새 일이 시작되지 않는다 · 처음 일의 결과가 온다
  *   C 일이 도는 중에 탭이 가려졌다 돌아온다 → 결과가 온다
  *   D 실시간 통로(웹소켓)가 한 번도 붙지 못한다 → 그래도 진행 한 줄이 뜨고 결과가 온다(일 지킴이 — lib/agent/remote/run-watch.ts)
@@ -58,16 +58,16 @@ async function main() {
     const shot = async (page: Page, name: string) => { await page.evaluate(() => document.querySelectorAll("nextjs-portal").forEach((el) => el.remove())).catch(() => undefined); if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${name}.png` }); console.log(`  캡처: ${SHOTS}/${name}.png`); } };
     const say = async (page: Page, text: string) => { const box = await until("입력칸", () => page.$("[data-talk-composer] textarea")); await box.click(); await box.type(text, { delay: 2 }); await page.evaluate(() => (document.querySelector("[data-talk-composer] button[type=submit]") as HTMLButtonElement).click()); };
     const aiTexts = (page: Page) => page.$$eval("[data-talk-message=assistant]", (els) => els.map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()));
-    const quiet = (page: Page) => until("차례가 끝난다", async () => !(await page.$("[data-talk-typing]")) && !(await page.$("[data-talk-receipt]")), 60_000);
-    /** 상태 한 줄을 읽을 수 있는가 — 바탕이 있고(안 비침) 말풍선 · 카드와 겹치지 않는다 */
+    const quiet = (page: Page) => until("차례가 끝난다", async () => !(await page.$("[data-talk-thinking][data-state=live]")) && !(await page.$("[data-talk-receipt]")), 60_000);
+    /** 진행 줄을 읽을 수 있는가 — 대화 안 도는 덩어리의 지금 줄. 바탕(대화 칸) 위에 있고 말풍선 · 카드와 겹치지 않는다. head: 머리줄에 진행 글이 있나(없어야 한다) */
     const statusLook = (page: Page) => page.evaluate(() => {
-      const line = document.querySelector<HTMLElement>("[data-talk-activity]");
+      const line = document.querySelector<HTMLElement>("[data-talk-thinking][data-state=live] [data-thinking-line][data-current], [data-talk-thinking][data-state=waiting] [data-thinking-line][data-current]");
       if (!line) return null;
       const box = line.getBoundingClientRect();
       let filled = false;
       for (let el: HTMLElement | null = line; el && !el.hasAttribute("data-talk-frame"); el = el.parentElement) { const s = getComputedStyle(el); if (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(s.backgroundColor) && Number(s.opacity) > 0.9) { const m = s.backgroundColor.match(/[\d.]+/g) ?? []; if (m.length < 4 || Number(m[3]) >= 0.9) { filled = true; break; } } }
       const over = [...document.querySelectorAll<HTMLElement>("[data-talk-bubble], [data-talk-card], [data-talk-when]")].filter((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.bottom > box.top + 1 && b.top < box.bottom - 1 && b.right > box.left + 1 && b.left < box.right - 1; }).map((el) => (el.textContent ?? "").slice(0, 16));
-      return { text: (line.textContent ?? "").trim(), top: Math.round(box.top), bottom: Math.round(box.bottom), left: Math.round(box.left), right: Math.round(box.right), filled, over, color: getComputedStyle(line).color };
+      return { head: Boolean(document.querySelector("[data-talk-head] [data-talk-activity]")), text: (line.textContent ?? "").trim(), top: Math.round(box.top), bottom: Math.round(box.bottom), left: Math.round(box.left), right: Math.round(box.right), filled, over, color: getComputedStyle(line).color };
     });
 
     // A — 대화가 길 때 일을 맡긴다
@@ -82,7 +82,7 @@ async function main() {
     let shotA = false, resultA = "";
     while (Date.now() < endA) {
       const look = await statusLook(a.page).catch(() => null);
-      if (look) { seen.push(look); if (!shotA && look.text !== "생각 중…" && look.text !== "입력 중…") { shotA = true; await shot(a.page, "A1-진행중-상태한줄"); } }
+      if (look) { seen.push(look); if (!shotA && look.text !== "부탁 읽는 중" && look.text !== "일 맡기는 중") { shotA = true; await shot(a.page, "A1-진행중-덩어리"); } }
       const texts = await aiTexts(a.page);
       resultA = texts.find((text) => /9시/.test(text)) ?? "";
       // 지점을 묻는 선택 카드가 뜨면 강남점을 고른다
@@ -90,12 +90,11 @@ async function main() {
       if (resultA) break;
       await sleep(60);
     }
-    if (!shotA && seen.length) await shot(a.page, "A1-진행중-상태한줄");
-    console.log("  상태 한 줄(본 것):", JSON.stringify([...new Map(seen.map((look) => [look.text, look])).values()]));
-    check(seen.length > 0, "일이 도는 동안 상태 한 줄이 떴다");
-    check(seen.length > 0 && seen.every((look) => look.filled), "상태 한 줄에 바탕이 있다(뒤 글이 비치지 않는다)");
-    // 대화는 알약 밑으로 지나간다(참고 앱 실측) — 겹쳐도 알약 바탕이 안 비치면 읽힌다
-    check(seen.some((look) => look.over.length) ? seen.every((look) => look.filled) : true, "말풍선이 밑으로 지나가도 알약 바탕이 가려 글이 겹쳐 보이지 않는다");
+    if (!shotA && seen.length) await shot(a.page, "A1-진행중-덩어리");
+    console.log("  덩어리 지금 줄(본 것):", JSON.stringify([...new Map(seen.map((look) => [look.text, look])).values()]));
+    check(seen.length > 0, "일이 도는 동안 대화 안 덩어리에 진행 줄이 떴다");
+    check(seen.every((look) => !look.head), "머리줄에는 진행 글이 없다(대화 안 덩어리에만)");
+    check(seen.every((look) => !look.over.length), "덩어리 줄이 말풍선 · 카드와 겹치지 않는다");
     check(resultA, `끝난 일의 결과가 대화에 말로 왔다 — ${resultA.slice(0, 60)}`);
     await sleep(800); await shot(a.page, "A2-끝-결과");
     console.log(`  이 화면이 붙은 작업: ${a.started.length}개`);
