@@ -9,12 +9,13 @@ import { pushMessage, type PushMessage } from "./web-push";
  *   맞추기       화면을 열면 진행 중 작업 목록과 맞춰, 목록에 없는 작업 알림은 닫는다(참고 앱 GET api/task-progress/displays · q10.java:110–170)
  *   운영자 공지  내용 숨김이어도 본문을 그대로(참고 앱 operator_notice · n10.java:382)
  *   광고        동의한 손님에게만 · 제목 앞 (광고) · 본문 끝 수신거부 길 · 밤(21~8시)에는 보내지 않음(참고 앱 ad_notice · n10.java:478–480 + 정보통신망법 제50조).
- *               동의 저장 · 스위치는 #644(push_promo_consent · /api/push/promo)가 맡는다 — 여기는 꾸러미 규칙만, 웹 광고 보내기는 #644 뒤에 그 동의를 읽어 잇는다
+ *               동의는 계정 하나에 한 기록(내 계정 › 동의 표의 광고성 정보 수신 — lib/consent/account-consents.ts). 보내는 쪽(lib/push/server.ts)이 그 기록을 읽어 넘긴다
  */
 export const DISMISS_MS = 48 * 3600_000;
 export const SLOT = /^(work|schedule):[A-Za-z0-9_-]{1,80}$/;
-export const AD_UNSUBSCRIBE_PATH = "/plan/my/alerts";
-export const AD_UNSUBSCRIBE_LINE = "수신거부: 내 설정 › 알림";
+/** 수신거부 길 — 광고 수신을 끄는 줄이 있는 자리(내 계정 › 동의). 알림 주소는 # 을 버리므로(pushPath) ?to=consents 로 — 동의 표가 그 자리로 내려 준다 */
+export const AD_UNSUBSCRIBE_PATH = "/plan/me?to=consents";
+export const AD_UNSUBSCRIBE_LINE = "수신거부: 내 계정 › 동의";
 
 /** 지우기 신호 꾸러미 — 짧은 글 한 줄(브라우저는 푸시마다 보이는 알림을 요구한다). 서비스워커가 같은 자리에 소리 없이 띄우고 곧바로 닫는다 */
 export const CLEAR_BODY = "다른 기기에서 확인했어요";

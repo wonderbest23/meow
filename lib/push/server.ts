@@ -6,6 +6,8 @@ import { pushDevicesServer } from "./logout";
 import { pushMessage, vapidConfig, webPushEnabled, type PushDeviceTarget } from "./web-push";
 import { announcementMessage, clearMessage, memoryDismissStore, supabaseDismissStore, type Announcement, type DismissStore } from "./notice-sync";
 import { getServerSupabase } from "../persistence";
+import { adConsentFor } from "../consent/account-consents";
+import { marketingConsentStore } from "../consent/account-consents-server";
 
 /*
  * 웹 푸시의 서버 쪽 연결(서버 전용) — 작업 알림의 web_push 길 · 예약 작업 알림. 기기 저장 · 로그아웃 때 지우기는 lib/push/logout.ts.
@@ -42,11 +44,11 @@ export async function pushClear(userId: string, tag: string, except?: string | n
   if (!devices.length) return { status: "no_target" as const };
   return pushToDevices(devices, (_device, account) => clearMessage(account, tag), channelDeps());
 }
-/** 운영자 공지 한 통을 한 계정의 기기들에 — 광고는 #644 의 동의(push_promo_consent)를 읽어 잇기 전까지 보내지 않는다 */
+/** 운영자 공지 한 통을 한 계정의 기기들에 — 광고는 그 계정의 광고성 정보 수신 기록(내 계정 › 동의, lib/consent/account-consents.ts)이 '동의'일 때만 */
 export async function pushAnnouncement(userId: string, item: Announcement, now = Date.now()) {
   const target = await webPushTarget(userId);
   if (!target.webPush) return { status: "no_target" as const };
-  const adConsent = false;
+  const adConsent = item.kind === "ad" ? await adConsentFor(marketingConsentStore(), userId) : false;
   const probe = announcementMessage(item, { account: "probe", adConsent, now });
   if (!probe) return { status: "not_for_this" as const };
   return pushToDevices(target.webPush as never, (_device, account) => announcementMessage(item, { account, adConsent, now })!, channelDeps());
