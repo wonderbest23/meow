@@ -124,7 +124,26 @@ public class OneulDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "callShow", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callHide", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeShared", returnType: CAPPluginReturnPromise),
     ]
+    private var shareObserver: NSObjectProtocol?
+
+    /// 공유 받은 것을 둔 채 앱이 앞으로 왔다(OneulShareIn.arrivedIfPending) — 대화 화면이면 신호만(쓰던 글 그대로), 아니면 대화 화면을 연다
+    /// (로그인 전이면 로그인 안내 → 로그인 뒤 대화 화면이 꺼낸다 — lib/talk/share-in.ts)
+    override public func load() {
+        shareObserver = NotificationCenter.default.addObserver(forName: .oneulShareIn, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            let path = self.bridge?.webView?.url?.path ?? ""
+            if path == "/plan/talk" || path == "/plan/talk/" { self.notifyListeners("shareIn", data: [:]) }
+            else if let talk = OneulLinks.target("oneulstart://chat") { OneulLinks.open(talk) }
+        }
+    }
+
+    /// 다른 앱에서 공유 받아 둔 것 꺼내기(대화 화면) — 꺼내면 지운다. 없거나 한 시간 지났으면 빈 답
+    @objc func takeShared(_ call: CAPPluginCall) {
+        guard trusted(call) else { return }
+        call.resolve(OneulShareIn.take() ?? [:])
+    }
 
     /// 이 앱의 설정 화면 열기 — 알림을 거절한 뒤 '설정 열기'(23 문서 C-11 알림 묻기 전 화면 틀).
     /// target "notifications"(참고 앱 코드 os_settings: notifications · 내 설정 › 알림의 꺼짐 안내 줄) — iOS 16 부터는 이 앱의 알림 설정 화면, 그 전은 앱 설정 화면

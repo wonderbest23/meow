@@ -1,4 +1,5 @@
 import { nativePlatform } from "./native-app";
+import { parseSharedIn, type SharedIn } from "./talk/share-in";
 
 /*
  * 앱 기기 부품(OneulDevice — 아이폰 OneulDevicePlugin.swift · 안드로이드 device/OneulDevicePlugin.kt)을 웹 화면에서 부르는 다리.
@@ -6,6 +7,7 @@ import { nativePlatform } from "./native-app";
  * 규칙 시험: scripts/app-device.test.ts
  *   앱 잠금(명세 10 의 12-3): 기기 잠금을 빌려 쓴다(앱 비밀번호 없음). 기기에 화면 잠금이 없으면 켜지지 않는다(reason "no_device_lock").
  *   마이크(명세 10 의 12-6): 앱 설명 없이 곧바로 시스템 창 · 거절은 조용히 · 다시 물을 수 없으면 앱 안내 창([취소] [설정 열기]) — 모두 앱 안에서.
+ *   공유 받기: 다른 앱의 '공유'로 받아 기기에 둔 것을 대화 화면이 꺼낸다(takeShared · 신호 shareIn — 규칙 시험 scripts/share-in.test.ts).
  */
 export const DEVICE_PLUGIN = "OneulDevice";
 export const NO_DEVICE_LOCK = "no_device_lock";
@@ -17,7 +19,9 @@ type DevicePlugin = {
   callShow(input: { name: string; connectedAt?: number; muted: boolean }): Promise<void>;
   callHide(): Promise<void>;
   openSettings(input?: { target?: "notifications" }): Promise<void>;
-  addListener?(event: "callHangUp", callback: () => void): Promise<{ remove(): void }> | { remove(): void };
+  /** 다른 앱에서 공유 받아 기기에 둔 것 — 꺼내면 기기에서 지워진다(lib/talk/share-in.ts). 이 메서드가 없는 옛 앱도 있다 */
+  takeShared?(): Promise<unknown>;
+  addListener?(event: "callHangUp" | "shareIn", callback: () => void): Promise<{ remove(): void }> | { remove(): void };
 };
 type CapacitorLike = { Plugins?: Record<string, unknown>; isPluginAvailable?: (name: string) => boolean; registerPlugin?: (name: string) => unknown };
 
@@ -71,4 +75,16 @@ export async function openAppSettings(target?: "notifications"): Promise<boolean
   const plugin = device();
   if (!plugin) return false;
   return plugin.openSettings(target ? { target } : undefined).then(() => true, () => false);
+}
+
+/** 다른 앱에서 공유 받은 것 꺼내기(대화 화면만 부른다 — 로그인 뒤) — 꺼내면 기기에서 지워진다. 웹 · 옛 앱 · 받은 것 없음 · 모양이 틀림은 null */
+export async function takeSharedIn(): Promise<SharedIn | null> {
+  const plugin = device();
+  if (!plugin?.takeShared) return null;
+  return parseSharedIn(await plugin.takeShared().catch(() => null));
+}
+/** 대화 화면이 떠 있는 동안 기기가 새로 공유 받았다는 신호(안드로이드: 앱이 떠 있을 때 공유 · 아이폰: 앱이 다시 앞으로 왔을 때) */
+export async function onSharedIn(callback: () => void): Promise<() => void> {
+  const handle = await device()?.addListener?.("shareIn", callback);
+  return () => handle?.remove();
 }

@@ -38,6 +38,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="oneulstart.com" android:pathPrefix="/plan/talk" />
             </intent-filter>
+
+            <!-- 다른 앱에서 공유 받기 — 공유 시트의 앱 줄에 오늘창업이 나온다(하나 · 여럿, 모든 형식 — 섞어 보낸 여럿도). 받은 것은 대화 입력칸으로, 보내지 않는다.
+                 받지 않는 형식(동영상 등)은 앱이 한 줄로 알린다. 규칙: lib/talk/share-in.ts · device/OneulShareIn.kt -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
         </activity>
 
         <!-- 파이어베이스 푸시 받는 곳(데이터 메시지만 — 화면 알림은 앱이 만든다) -->

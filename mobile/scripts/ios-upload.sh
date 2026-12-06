@@ -5,7 +5,7 @@
 # 팀에 등록된 아이폰이 없어서 개발용 서명으로는 아카이브할 수 없다. 그래서 순서가 이렇다:
 #   1. 서명 없이 아카이브한다.
 #   2. 권한 파일을 임시 서명으로 넣는다. 넣지 않으면 배포 서명에서 이 권한이 빠진다.
-#      위젯(OneulWidgets.appex — 앱 묶음 공유 폴더)을 먼저, 그다음 앱(애플 로그인 · 푸시 · Time Sensitive · 앱 묶음)을 서명한다.
+#      위젯(OneulWidgets.appex — 앱 묶음 공유 폴더) · 공유 확장(OneulShare.appex — 같은 묶음 폴더)을 먼저, 그다음 앱(애플 로그인 · 푸시 · Time Sensitive · 앱 묶음)을 서명한다.
 #   3. 배포 서명으로 내보내면서 올린다.
 #
 # 올리기 전에 project.pbxproj 의 CURRENT_PROJECT_VERSION(빌드 번호)을 1 올려야 한다. 같은 번호는 다시 올릴 수 없다.
@@ -22,6 +22,8 @@ xcodebuild -project App.xcodeproj -scheme App -configuration Release \
 
 codesign --force --sign - --entitlements OneulWidgets/OneulWidgets.entitlements --generate-entitlement-der \
   "$ARCHIVE/Products/Applications/App.app/PlugIns/OneulWidgets.appex"
+codesign --force --sign - --entitlements OneulShare/OneulShare.entitlements --generate-entitlement-der \
+  "$ARCHIVE/Products/Applications/App.app/PlugIns/OneulShare.appex"
 codesign --force --sign - --entitlements App/App.entitlements --generate-entitlement-der \
   "$ARCHIVE/Products/Applications/App.app"
 

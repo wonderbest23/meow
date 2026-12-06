@@ -38,7 +38,8 @@ import { TalkRunWatch } from "./TalkRunWatch";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
 import { useTalkFind, useTalkSendOnce } from "./use-talk-extras";
 import { keepCapture } from "../../../lib/artifacts/capture-client";
-import { TalkAttachMenu } from "./TalkAttachMenu";
+import { ATTACH_READY, TalkAttachMenu } from "./TalkAttachMenu";
+import { useShareIn } from "./use-share-in";
 import { TalkLinkPreview } from "./TalkLinkPreview";
 import { readPicked, type PickedAttachment } from "./talk-attach";
 import frame from "./frame.module.css";
@@ -419,8 +420,10 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   useEffect(() => { if (ready && draft) box.current?.focus(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ready]);
 
   const submit = () => { if (!draft.trim() && !tray.length) return; send(draft, reply, tray); setDraft(""); setReply(null); setTray([]); setAttach(false); box.current?.focus(); };
-  /* 첨부 상자에서 고른 사진 · 파일 — 줄이고 읽어서 보내기 전 목록에(받지 못한 것은 까닭을 입력창 위 띠에) */
-  const pick = (files: File[]) => { void readPicked(files, tray).then(({ items, refused }) => { if (items.length) setTray((current) => [...current, ...items]); setBand(refused ?? ""); }); };
+  /* 첨부 상자에서 고른 · 다른 앱에서 공유 받은 사진 · 파일 — 줄이고 읽어서 보내기 전 목록에(받지 못한 것은 까닭을 입력창 위 띠에, 공유 받기의 까닭 줄 lead 가 앞) */
+  const pick = (files: File[], lead = "") => { void readPicked(files, tray).then(({ items, refused }) => { if (items.length) setTray((current) => [...current, ...items]); setBand([lead, refused ?? ""].filter(Boolean).join(" ")); }); };
+  /* 다른 앱에서 공유 받기(app/plan/talk/use-share-in.ts) — 글 · 링크는 입력칸 초안, 사진 · 파일은 위 pick, 보내는 것은 손님 */
+  useShareIn({ ready, attachOpen: ATTACH_READY && extras, draft: () => box.current?.value ?? "", tray: () => tray.length, onDraft: (text) => { setDraft(text); box.current?.focus(); }, onFiles: (files, lead) => pick(files, lead), onLine: setBand });
   /* 말풍선 반응 — 이 기기 대화 기록에 적는다(lib/talk/reactions.ts) */
   const reactTo = (id: string, part: number, emoji: string) => patch(id, (message) => react(message, part, emoji, Date.now()));
   const onKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {

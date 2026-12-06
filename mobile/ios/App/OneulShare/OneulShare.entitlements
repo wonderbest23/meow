@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 앱과 공유 확장이 함께 쓰는 폴더(받은 것을 잠깐 둠) — 위젯과 같은 묶음. 애플 개발자 화면에서 com.oneulstart.app.share 에도 App Groups 를 켜야 한다 -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.oneulstart.app</string>
+	</array>
+</dict>
+</plist>

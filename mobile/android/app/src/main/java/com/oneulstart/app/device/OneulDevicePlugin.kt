@@ -47,6 +47,14 @@ class OneulDevicePlugin : Plugin() {
 
     override fun load() {
         OneulCallNotice.onHangUp = { notifyListeners("callHangUp", JSObject()) }
+        OneulShareIn.onArrived = { notifyListeners("shareIn", JSObject()) }
+    }
+
+    /** 다른 앱에서 공유 받아 둔 것 꺼내기(대화 화면 — lib/talk/share-in.ts) — 꺼내면 지운다. 없거나 한 시간 지났으면 빈 답 */
+    @PluginMethod
+    fun takeShared(call: PluginCall) {
+        if (!trusted(call)) return
+        call.resolve(OneulShareIn.take(context) ?: JSObject())
     }
 
     /** 통화 중 알림 보이기 · 고치기(이름 · 연결된 시각 · 음소거) — 통화 화면(app/plan/talk/voice)이 부른다 */

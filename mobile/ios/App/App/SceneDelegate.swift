@@ -28,6 +28,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         OneulAppLock.shared.unlockIfNeeded()
+        // 다른 앱에서 공유 받아 둔 것이 있으면 대화 화면으로(공유 확장 OneulShare → OneulShareIn.swift)
+        OneulShareIn.arrivedIfPending()
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {

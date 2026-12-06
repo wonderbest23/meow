@@ -29,6 +29,10 @@
 		B7A100192FF1000100B7A1EE /* OneulWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B7A100182FF1000100B7A1EE /* OneulWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B7A100322FF1000100B7A1EE /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B7A100312FF1000100B7A1EE /* WidgetKit.framework */; };
 		B7A100342FF1000100B7A1EE /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B7A100332FF1000100B7A1EE /* SwiftUI.framework */; };
+		B7A100B12FF1000100B7A1EE /* OneulShareIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100B02FF1000100B7A1EE /* OneulShareIn.swift */; };
+		B7A100B22FF1000100B7A1EE /* OneulShareIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100B02FF1000100B7A1EE /* OneulShareIn.swift */; };
+		B7A100A22FF1000100B7A1EE /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A100A12FF1000100B7A1EE /* ShareViewController.swift */; };
+		B7A100A62FF1000100B7A1EE /* OneulShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B7A100A52FF1000100B7A1EE /* OneulShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -38,6 +42,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = B7A100242FF1000100B7A1EE;
 			remoteInfo = OneulWidgets;
+		};
+		B7A100AB2FF1000100B7A1EE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B7A100AA2FF1000100B7A1EE;
+			remoteInfo = OneulShare;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -49,6 +60,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				B7A100192FF1000100B7A1EE /* OneulWidgets.appex in Embed Foundation Extensions */,
+				B7A100A62FF1000100B7A1EE /* OneulShare.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -81,6 +93,11 @@
 		B7A100182FF1000100B7A1EE /* OneulWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OneulWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B7A100312FF1000100B7A1EE /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		B7A100332FF1000100B7A1EE /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		B7A100B02FF1000100B7A1EE /* OneulShareIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneulShareIn.swift; sourceTree = "<group>"; };
+		B7A100A12FF1000100B7A1EE /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		B7A100A32FF1000100B7A1EE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B7A100A42FF1000100B7A1EE /* OneulShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OneulShare.entitlements; sourceTree = "<group>"; };
+		B7A100A52FF1000100B7A1EE /* OneulShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OneulShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -101,6 +118,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B7A100A82FF1000100B7A1EE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -110,6 +134,7 @@
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				B7A100202FF1000100B7A1EE /* OneulWidgets */,
+				B7A100A02FF1000100B7A1EE /* OneulShare */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -119,6 +144,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				B7A100182FF1000100B7A1EE /* OneulWidgets.appex */,
+				B7A100A52FF1000100B7A1EE /* OneulShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -131,6 +157,7 @@
 				B7A100032FF1000100B7A1EE /* OneulVaultPlugin.swift */,
 				B7A100902FF1000100B7A1EE /* OneulDevicePlugin.swift */,
 				B7A100922FF1000100B7A1EE /* VaultTransfer.swift */,
+				B7A100B02FF1000100B7A1EE /* OneulShareIn.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -157,6 +184,16 @@
 			path = OneulWidgets;
 			sourceTree = "<group>";
 		};
+		B7A100A02FF1000100B7A1EE /* OneulShare */ = {
+			isa = PBXGroup;
+			children = (
+				B7A100A12FF1000100B7A1EE /* ShareViewController.swift */,
+				B7A100A32FF1000100B7A1EE /* Info.plist */,
+				B7A100A42FF1000100B7A1EE /* OneulShare.entitlements */,
+			);
+			path = OneulShare;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -173,6 +210,7 @@
 			);
 			dependencies = (
 				B7A100272FF1000100B7A1EE /* PBXTargetDependency */,
+				B7A100AC2FF1000100B7A1EE /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -199,6 +237,23 @@
 			productReference = B7A100182FF1000100B7A1EE /* OneulWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		B7A100AA2FF1000100B7A1EE /* OneulShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B7A100AD2FF1000100B7A1EE /* Build configuration list for PBXNativeTarget "OneulShare" */;
+			buildPhases = (
+				B7A100A72FF1000100B7A1EE /* Sources */,
+				B7A100A82FF1000100B7A1EE /* Frameworks */,
+				B7A100A92FF1000100B7A1EE /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = OneulShare;
+			productName = OneulShare;
+			productReference = B7A100A52FF1000100B7A1EE /* OneulShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -209,6 +264,9 @@
 				LastUpgradeCheck = 0920;
 				TargetAttributes = {
 					B7A100242FF1000100B7A1EE = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					B7A100AA2FF1000100B7A1EE = {
 						CreatedOnToolsVersion = 16.0;
 					};
 					504EC3031FED79650016851F = {
@@ -236,6 +294,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				B7A100242FF1000100B7A1EE /* OneulWidgets */,
+				B7A100AA2FF1000100B7A1EE /* OneulShare */,
 			);
 		};
 /* End PBXProject section */
@@ -262,6 +321,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B7A100A92FF1000100B7A1EE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -276,6 +342,7 @@
 				B7A100912FF1000100B7A1EE /* OneulDevicePlugin.swift in Sources */,
 				B7A100932FF1000100B7A1EE /* VaultTransfer.swift in Sources */,
 				B7A100062FF1000100B7A1EE /* WorkActivityAttributes.swift in Sources */,
+				B7A100B12FF1000100B7A1EE /* OneulShareIn.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -290,6 +357,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B7A100A72FF1000100B7A1EE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B7A100A22FF1000100B7A1EE /* ShareViewController.swift in Sources */,
+				B7A100B22FF1000100B7A1EE /* OneulShareIn.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -297,6 +373,11 @@
 			isa = PBXTargetDependency;
 			target = B7A100242FF1000100B7A1EE /* OneulWidgets */;
 			targetProxy = B7A100262FF1000100B7A1EE /* PBXContainerItemProxy */;
+		};
+		B7A100AC2FF1000100B7A1EE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B7A100AA2FF1000100B7A1EE /* OneulShare */;
+			targetProxy = B7A100AB2FF1000100B7A1EE /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -523,6 +604,54 @@
 			};
 			name = Release;
 		};
+		B7A100AE2FF1000100B7A1EE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = OneulShare/OneulShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 7;
+				DEVELOPMENT_TEAM = 79LFPKSH3X;
+				INFOPLIST_FILE = OneulShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneulstart.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B7A100AF2FF1000100B7A1EE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = OneulShare/OneulShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 7;
+				DEVELOPMENT_TEAM = 79LFPKSH3X;
+				INFOPLIST_FILE = OneulShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.oneulstart.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -549,6 +678,15 @@
 			buildConfigurations = (
 				B7A100292FF1000100B7A1EE /* Debug */,
 				B7A100302FF1000100B7A1EE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B7A100AD2FF1000100B7A1EE /* Build configuration list for PBXNativeTarget "OneulShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B7A100AE2FF1000100B7A1EE /* Debug */,
+				B7A100AF2FF1000100B7A1EE /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
