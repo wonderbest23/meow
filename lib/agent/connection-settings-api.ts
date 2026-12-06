@@ -2,6 +2,7 @@ import { AGENT_CONNECTIONS, findConnection } from "./connections";
 import { CONNECTION_AUDIENCES, CONNECTION_KINDS, CONNECTION_MODES, SHARING_NOTE, audienceFor, cleanAudience, cleanPermission, connectionSettingsEnabled, modeFor, modesFor, type ConnectionAudience, type ConnectionKind, type ConnectionMode, type ConnectionPermissionTable } from "./connection-settings";
 import type { ConnectionPrefsStore } from "./connection-settings-store";
 import type { AgentIdentity, AgentResult } from "./remote/service";
+import { agentAccess } from "./remote/access";
 
 /*
  * 연결별 권한 · 공유의 손님 길(시험: scripts/connection-settings.test.ts)
@@ -16,7 +17,7 @@ const fail = (status: number, code: string, message: string): AgentResult<never>
 function gate(identity: AgentIdentity | null, deps: ConnectionSettingsDeps): AgentResult<never> | { store: ConnectionPrefsStore; identity: AgentIdentity } {
   if (!connectionSettingsEnabled(deps.env ?? process.env) || !deps.store) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
   if (!identity) return fail(401, "ACCOUNT_LOGIN_REQUIRED", "로그인이 필요해요.");
-  if (!deps.isOperator(identity.email)) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
+  if (!agentAccess(identity.email, deps, "operator")) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
   return { store: deps.store, identity };
 }
 

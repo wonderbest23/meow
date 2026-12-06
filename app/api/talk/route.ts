@@ -20,6 +20,7 @@ import { pendingRequestState, TALK_TOOLS, type TalkToolContext } from "../../../
 import { talkGate } from "../../../lib/talk/gate";
 import { resumeWithTime, talkResume } from "../../../lib/talk/resume";
 import { agentDeps, agentVaultStore } from "../../../lib/agent/remote/server";
+import { seesOperatorFeatures } from "../../../lib/landing/editor-preview";
 import { activeRuns } from "../../../lib/agent/remote/active-runs";
 import { quietRepeat, workActive } from "../../../lib/talk/work-active";
 import { agentIdentitySaved, answerAgentRun, pendingAgentRequest, readAgentIdentity, readAgentRun, removeAgentIdentity, startAgentRun, stopAgentRun } from "../../../lib/agent/remote/service";
@@ -78,6 +79,9 @@ export async function POST(request: Request) {
   const config = talkModelConfig();
   if (!config) return NextResponse.json({ error: { code: "TALK_NOT_READY", message: TALK_MESSAGES.closed } }, { status: 503, headers: NO_STORE });
   const { identity, request: turn } = admitted;
+  // 운영자에게만 보이던 기능(도구 · 카드 · 기억 · 놀이 · 예약 …)을 볼 수 있나 — 운영자, 또는 모두에게 열기(lib/landing/editor-preview.ts · 표 lib/access/feature-gates.ts).
+  // 한도 · 입장 제한 · 검색 상한은 진짜 운영자(agentDeps.isOperator)로 본다
+  const sees = seesOperatorFeatures(identity);
   /*
    * 같은 말 번호를 다시 보냈다(명세 02 §2-2 · ②-1) — TALK_SEQ_ENABLED + 서버 기록일 때 AI 를 다시 부르지 않는다(lib/talk/seq.ts).
    * 끝난 답은 기록에서 그대로 흘려보내고, 아직 만드는 중이면 409. 끊긴 답 · 처음 보는 번호는 보통 차례
@@ -90,21 +94,21 @@ export async function POST(request: Request) {
     return new Response(lines, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE, "X-Accel-Buffering": "no" } });
   }
   // 놀이 요소(PLAY_STATS_ENABLED · 운영자 — lib/play/stats.ts): 대화 한 차례 XP(다시 보낸 같은 말은 세지 않음) · 오늘 말 수. 기다리지 않는다(실패해도 대화는 그대로)
-  if (playStatsEnabled() && agentDeps.isOperator(identity.email)) void updateStats(playStoreServer(), identity.ownerHash, new Date(), (stats) => addTurn(stats, new Date())).catch(() => undefined);
+  if (playStatsEnabled() && sees) void updateStats(playStoreServer(), identity.ownerHash, new Date(), (stats) => addTurn(stats, new Date())).catch(() => undefined);
   // '어디까지 알아서 할까요' — 쿠키는 요청 안에서 미리 읽어 둔다(답을 흘려보내는 중에는 읽지 않는다). AI 의 도구 입력으로는 바뀌지 않는다
   const autonomy = await agentDeps.readAutonomy?.(identity.ownerHash).catch(() => null) ?? null;
   const startDeps = { ...agentDeps, readAutonomy: async () => autonomy };
   // 전화 대행(place_call) — 운영자 + TALK_PHONE_ENABLED 일 때만(lib/talk/calls-server.ts). 쿠키를 읽으므로 답을 흘려보내기 전에
   const phone = await talkPhone(identity).catch(() => undefined);
   // 내장 도구(날씨 · 길찾기 · X 검색 · 당근 매물 · 주차장) — 운영자 + 스위치 + 업체가 있을 때만. 없으면 도구 표 · 지침이 예전 그대로(lib/talk/builtin/server.ts)
-  const builtin = talkBuiltinTools({ operator: agentDeps.isOperator(identity.email) });
+  const builtin = talkBuiltinTools({ operator: sees });
   const tools = talkToolsWith(builtin);
   /*
    * 결과 차례 — 화면이 '이 작업이 끝났다'(작업 번호만)를 보냈다. 결과는 작업 서버에서 직접 읽는다(그 손님의 작업일 때만 — /api/agent/* 와 같은 문지기).
    * 화면이 보낸 글은 쓰지 않고, 손님 쪽 말은 정해진 한 줄. AI 는 한 걸음으로 결과를 말로 전하고, 쥐는 도구는 표 카드 하나뿐(lib/talk/report.ts · lib/talk/result-cards.ts · scripts/talk-flow.test.ts)
    */
-  // 손님 휴대폰 안 브라우저 — 앱이 '부품 있음'을 알렸고(turn.deviceBrowser) 스위치 DEVICE_BROWSER_ENABLED=1 · 운영자일 때만(lib/talk/continue.ts). 꺼져 있으면 아무것도 달라지지 않는다
-  const deviceBrowser = talkDeviceBrowser({ remote: talkRemoteAvailable(identity), asked: turn.deviceBrowser === true, operator: agentDeps.isOperator(identity.email) });
+  // 손님 휴대폰 안 브라우저 — 앱이 '부품 있음'을 알렸고(turn.deviceBrowser) 스위치 DEVICE_BROWSER_ENABLED=1 · 운영자 또는 모두에게 열기일 때만(lib/talk/continue.ts). 꺼져 있으면 아무것도 달라지지 않는다
+  const deviceBrowser = talkDeviceBrowser({ remote: talkRemoteAvailable(identity), asked: turn.deviceBrowser === true, operator: sees });
   let report: ReturnType<typeof workReport> = null;
   /*
    * 막혀서 끝난 일 — 끝내지 않는다(lib/talk/continue.ts). 기기 길이 열려 있으면 그 자리에서 하던 일(목표 · 지금까지 한 것)을 들고 휴대폰 안 브라우저로 다시 시작하고(새 작업 카드),
@@ -134,7 +138,7 @@ export async function POST(request: Request) {
   /*
    * 연결 카드를 낸 바로 다음 말이 '나중에 할게'류 — AI 를 부르지 않고 한 줄로 받는다(다시 권하지 않는다 · 카드는 그대로 살아 있다). 대화 카드 스위치(운영자 + TALK_CARDS_REST_ENABLED)일 때만(lib/talk/connect-need.ts)
    */
-  const later = !report && restCardsOn(agentDeps.isOperator(identity.email)) ? connectDeferReply(turn) : null;
+  const later = !report && restCardsOn(sees) ? connectDeferReply(turn) : null;
   const quiet = superseded || (!report && await quietRepeat(turn, { status: async (runId) => (talkRemoteAvailable(identity) ? (await pendingAgentRequest(identity, runId, agentDeps))?.status ?? null : null) }));
 
   const recorder = talkTurnRecorder(talkHistoryServer(), identity.ownerHash, turn, report ? TALK_REPORT_SAID : turn.message || filesLine(fileMetaOf(turn.attachments ?? [])));
@@ -190,26 +194,26 @@ export async function POST(request: Request) {
             } } : {}),
           } } : {}),
           // 서류 준비 — 운영자에게만. 이번 말에 붙여 넣은 글 · 첨부한 사진 · 파일을 읽는다(lib/talk/attach.ts). 저장 위치는 lib/talk/server.ts talkWorkStore 한 곳
-          documents: talkDocuments({ operator: agentDeps.isOperator(identity.email), deps: talkWorkDeps(config, { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, abort.signal), message: turn.message, files: attachmentUploads(turn.attachments ?? []), business: () => talkDocumentFacts(talkStore, identity.ownerHash, context.planId) }),
+          documents: talkDocuments({ operator: sees, deps: talkWorkDeps(config, { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, abort.signal), message: turn.message, files: attachmentUploads(turn.attachments ?? []), business: () => talkDocumentFacts(talkStore, identity.ownerHash, context.planId) }),
           ...(phone ? { phone } : {}),
           // 결과물(문서 · 그림 · 미니앱) — 스위치 + 운영자에게만. 사업 메모는 손님이 말한 값만(서류와 같은 함수)
-          artifacts: talkArtifacts({ operator: agentDeps.isOperator(identity.email), config, context: { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, signal: abort.signal, business: async () => (await talkDocumentFacts(talkStore, identity.ownerHash, context.planId)).map((fact) => `${fact.label}: ${fact.value}`).join("\n") }),
+          artifacts: talkArtifacts({ operator: sees, config, context: { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, signal: abort.signal, business: async () => (await talkDocumentFacts(talkStore, identity.ownerHash, context.planId)).map((fact) => `${fact.label}: ${fact.value}`).join("\n") }),
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),
           // 예약 초안(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만. 확정은 손님 단추(/api/talk/actions)뿐(lib/schedule/tool.ts)
-          schedule: scheduleToolDeps(identity, agentDeps.isOperator(identity.email), { planId: () => context.planId, autonomy: autonomy ? normalizeAutonomy(autonomy) : null }),
+          schedule: scheduleToolDeps(identity, sees, { planId: () => context.planId, autonomy: autonomy ? normalizeAutonomy(autonomy) : null }),
           // 설정 여는 카드(open_settings) — 운영자 + 스위치일 때만. AI 는 금고 · 권한 · 공개 범위를 바꾸지 못한다(lib/talk/settings-tool.ts)
-          settingsCards: agentDeps.isOperator(identity.email) && connectionSettingsEnabled(),
+          settingsCards: sees && connectionSettingsEnabled(),
           // 대화 카드 나머지(show_request_card) — 운영자 + TALK_CARDS_REST_ENABLED 일 때만(lib/talk/cards-rest.ts)
-          restCards: restCardsOn(agentDeps.isOperator(identity.email)),
+          restCards: restCardsOn(sees),
           // 연결 상태(연결 표 id · 연결됨만) — 연결 카드가 이미 연결된 서비스를 뺀다(lib/talk/connect-need.ts). 금고 값은 없다
           connections: async () => { const listed = await listConnections(identity, { ...agentDeps, vault: agentVaultStore() }); return "items" in listed.body ? listed.body.items.map((item) => ({ id: item.id, connected: item.connected })) : []; },
           // 끝난 일의 결과 차례 — 표 카드가 견줄 결과 글(lib/talk/result-cards.ts)
           ...(report?.work && !otherWay ? { workResult: report.work } : {}),
         };
         // 기억(TALK_MEMORY_ENABLED + 운영자만, lib/talk/memory.ts) — 켜져 있으면 기억 도구를 더하고 상태 블록 끝에 기억 칸(자료일 뿐 지시가 아니다)을 싣는다. 지침은 기억 내용과 상관없이 같다
-        const memory = talkMemoryServer({ operator: agentDeps.isOperator(identity.email) });
+        const memory = talkMemoryServer({ operator: sees });
         // 계획서는 고르는 옵션(기본 — 범용 비서, lib/talk/plan-optional.ts) — 계획서 카드를 강제로 내지 않고 홈페이지 · 보관함 도구를 더한다. TALK_PLAN_FORCED=1 이면 옛 '계획서 먼저' 대화
-        const planOptional = talkPlanOptional({ operator: agentDeps.isOperator(identity.email) });
+        const planOptional = talkPlanOptional({ operator: sees });
         const offer = planOfferState(turn.history, turn.message);
         const base = planOptional ? planOptionalTools(tools, { ...offer, hadBusiness: Boolean(current) }) : tools;
         const turnTools = memory ? [...base, ...talkMemoryTools(memory, { sourceMsg: turn.clientMsgId ?? `turn-${crypto.randomUUID()}` })] : base;
@@ -227,8 +231,8 @@ export async function POST(request: Request) {
         // 일반 웹 검색(Anthropic 서버 도구 — TALK_WEB_SEARCH_ENABLED=1 이고 (운영자 또는 TALK_WEB_SEARCH_OPEN_TO_ALL=1), 기본 꺼짐 · lib/talk/web-search-server.ts). 결과 차례에는 붙이지 않는다
         // 손님은 하루 검색 수 상한(TALK_WEB_SEARCH_DAILY_PER_USER) — 남은 수로 붙이고, 걸음마다 쓴 번 수를 센다. 운영자는 상한 없음. 검색 값은 사용량 기록 · 사업별 비용 상한에 잡힌다(lib/llm/usage.ts)
         const operator = agentDeps.isOperator(identity.email);
-        const searchMeter = !operator && talkWebSearchOpen(operator) ? talkWebSearchMeter(identity.userId) : null;
-        const webSearch = report && !otherWay ? [] : talkWebSearchServerTools({ operator, model: config.model, builtin, ...(searchMeter ? { remaining: await searchMeter.remaining().catch(() => 0) } : {}) });
+        const searchMeter = !operator && talkWebSearchOpen(sees) ? talkWebSearchMeter(identity.userId) : null;
+        const webSearch = report && !otherWay ? [] : talkWebSearchServerTools({ operator: sees, model: config.model, builtin, ...(searchMeter ? { remaining: await searchMeter.remaining().catch(() => 0) } : {}) });
         // 사실 질문은 웹 검색 먼저(웹 검색이 붙은 차례에만 — lib/talk/web-sources.ts): AI 에게 가는 start_work 설명에 한 문장 + 인용 출처를 답 끝 '출처' 줄로(깨끗한 주소만). 검색이 없으면 모델 · 답 그대로
         const search = webSearchTurn({ serverTools: webSearch, voice: turn.channel === "voice" });
         const turnModel = search.wrap(talkModelCall(config, context, abort.signal));
@@ -269,5 +273,5 @@ export async function GET(request: Request) {
   if (!gate.ok) return NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: gate.status, headers: NO_STORE });
   const planId = new URL(request.url).searchParams.get("planId");
   const current = planId && planId.length <= 120 ? await loadBusiness(talkStore, gate.identity.ownerHash, planId).catch(() => null) : null;
-  return NextResponse.json({ business: current ? { planId: current.business.planId, title: current.business.title, hasPlan: current.business.hasPlan, hasDirection: current.business.hasDirection } : null, resume: resumeWithTime(talkPlanOptional({ operator: agentDeps.isOperator(gate.identity.email) }) ? planOptionalResume(current?.business ?? null) : talkResume(current?.business ?? null), current?.plan.updatedAt) }, { headers: NO_STORE });
+  return NextResponse.json({ business: current ? { planId: current.business.planId, title: current.business.title, hasPlan: current.business.hasPlan, hasDirection: current.business.hasDirection } : null, resume: resumeWithTime(talkPlanOptional({ operator: gate.sees }) ? planOptionalResume(current?.business ?? null) : talkResume(current?.business ?? null), current?.plan.updatedAt) }, { headers: NO_STORE });
 }

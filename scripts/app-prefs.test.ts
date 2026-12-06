@@ -92,7 +92,7 @@ async function main() {
     assert.equal(appPrefsEnabled({}), false); assert.equal(appPrefsEnabled({ APP_PREFS_ENABLED: "1" }), true);
     assert.match(read("app/api/app-prefs/route.ts"), /systemActionsHandlers\(/);
     assert.match(read("app/api/app-prefs/share-card/route.tsx"), /systemActionsGate\(\(\) => appPrefsEnabled\(\)\)/);
-    assert.match(read("app/plan/my/app-prefs/page.tsx"), /!gate\.operator \|\| !appPrefsEnabled\(\)/);
+    assert.match(read("app/plan/my/app-prefs/page.tsx"), /!gate\.sees \|\| !appPrefsEnabled\(\)/);
     assert.match(read("lib/consent/ai-routes.ts"), /path: "\/api\/app-prefs"/);
     assert.match(read("lib/schema-readiness.ts"), /app_prefs_docs.*onlyWhen: \{ env: "APP_PREFS_ENABLED"/);
     assert.match(read("lib/account-delete.ts"), /optionalDelete\("app_prefs_docs", "owner_hash", ownerHash\)/);

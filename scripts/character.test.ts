@@ -80,7 +80,7 @@ async function main() {
   await rule("e) 문 · 스위치 · 표", () => {
     assert.equal(characterEnabled({}), false); assert.equal(characterEnabled({ CHARACTER_ENABLED: "1" }), true);
     assert.match(read("app/api/character/route.ts"), /systemActionsHandlers\(/);
-    assert.match(read("app/plan/my/character/page.tsx"), /!gate\.operator \|\| !characterEnabled\(\)/);
+    assert.match(read("app/plan/my/character/page.tsx"), /!gate\.sees \|\| !characterEnabled\(\)/);
     assert.match(read("lib/consent/ai-routes.ts"), /path: "\/api\/character"/);
     assert.match(read("lib/schema-readiness.ts"), /character_docs.*onlyWhen: \{ env: "CHARACTER_ENABLED"/);
     assert.match(read("lib/account-delete.ts"), /optionalDelete\("character_docs", "owner_hash", ownerHash\)/);

@@ -26,7 +26,7 @@ export const TALK_ENTRY_CLOSED: TalkEntry = { open: false, home: false };
 
 /** 문의 결과 → 화면에 보낼 두 값. 손님에게 열었어도 home 은 운영자만 */
 export function talkEntryOf(gate: TalkGate): TalkEntry {
-  return gate.ok ? { open: true, home: gate.operator } : TALK_ENTRY_CLOSED;
+  return gate.ok ? { open: true, home: gate.sees } : TALK_ENTRY_CLOSED;
 }
 
 /** 상태 길의 답을 읽는다 — 정확히 true 인 값만 true, 그 밖의 칸은 버린다. home 은 open 일 때만 */

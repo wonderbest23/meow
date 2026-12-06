@@ -131,7 +131,7 @@ async function main() {
     assert.deepEqual(merged.map((day) => [day.day, day.groups.length]), [["2026-12-03", 2], ["2026-12-02", 1]]);
     assert.equal(view.VAULT_ACTIVITY_ENV, "AGENT_VAULT_LOG_ENABLED", "#614 와 같은 스위치");
     assert.match(read("app/plan/my/VaultActivity.tsx"), /\/api\/agent\/access-log/);
-    assert.match(read("app/plan/my/activity/page.tsx"), /!gate\.operator \|\| !vaultActivityEnabled\(\)\) notFound\(\)/);
+    assert.match(read("app/plan/my/activity/page.tsx"), /!gate\.sees \|\| !vaultActivityEnabled\(\)\) notFound\(\)/);
   });
 
   await rule("f) 길 · 동의표 · SQL · 탈퇴", () => {

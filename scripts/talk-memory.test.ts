@@ -417,10 +417,10 @@ async function main() {
     // 바꾼 까닭: 2026-12-06 사장님 결정 — 진행 글이 대화 안 덩어리로 옮겨 알약이 뜨는 조건이 status → working 으로 바뀌었다(알약 한 곳 · 프로필 주소 두 번 검사는 그대로)
     assert.match(frame, /: working \? <div [^>]*><Link href=\{memory \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\}/, "일하는 동안만");
     assert.match(read("app/plan/talk/TalkNav.tsx"), /\{memory && <Link href=\{TALK_PROFILE_HREF\}[^>]*data-talk-profile-link=""/, "프로필(기억)은 ☰ 메뉴 한 줄 — 기억이 켜졌을 때만(실측 12-2 들어가는 길)");
-    assert.match(read("app/plan/talk/page.tsx"), /TalkMemoryProvider on=\{Boolean\(talkMemoryServer\(\{ operator: gate\.operator \}\)\)\}/, "켜짐은 서버가 정한다(스위치 + 운영자)");
+    assert.match(read("app/plan/talk/page.tsx"), /TalkMemoryProvider on=\{Boolean\(talkMemoryServer\(\{ operator: gate\.sees \}\)\)\}/, "켜짐은 서버가 정한다(스위치 + 운영자)");
     for (const page of ["app/plan/talk/profile/page.tsx", "app/plan/talk/profile/memory/[path]/page.tsx"]) {
       const source = read(page);
-      assert.match(source, /talkPageGate\(\)/, `${page}: 자율 채팅 문`); assert.match(source, /talkMemoryServer\(\{ operator: gate\.operator \}\)/, `${page}: 기억 스위치 + 운영자`); assert.match(source, /notFound\(\)/, `${page}: 아니면 404`);
+      assert.match(source, /talkPageGate\(\)/, `${page}: 자율 채팅 문`); assert.match(source, /talkMemoryServer\(\{ operator: gate\.sees \}\)/, `${page}: 기억 스위치 + 운영자(또는 모두에게 열기)`); assert.match(source, /notFound\(\)/, `${page}: 아니면 404`);
     }
   });
 

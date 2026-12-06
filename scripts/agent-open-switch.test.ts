@@ -323,10 +323,20 @@ function walk(dir: string, out: string[] = []): string[] {
     }
     // (나) access.ts 를 가져다 쓰는 파일은 서버 브라우저 문뿐 — 다른 기능(서류 · 결과물 · 전화 · 예약 · 기억 · 금고 …)이 이 스위치로 열리지 않게
     const ALLOWED = new Set(["lib/agent/remote/service.ts", "lib/agent/remote/active-runs.ts"]);
+    // 운영자 칸(scope "operator")만 쓰는 문 — AGENT_OPEN_TO_ALL 로는 열리지 않고 모두에게 열기(OPEN_ALL_TO_SIGNED_IN, scripts/open-all-signed-in.test.ts)로만 열린다(2026-12-06)
+    const OPERATOR_SCOPE_ONLY = new Set(["lib/agent/connection-settings-api.ts", "lib/agent/vault-log-api.ts", "lib/agent/vault-access.ts", "lib/agent/vault-phone/service.ts", "lib/agent/vault-phone/transfer.ts"]);
     for (const file of code) {
       if (file === "lib/agent/remote/access.ts") continue;
       const imports = /from\s+["'][^"']*remote\/access["']/.test(read(file)) || (file.startsWith("lib/agent/remote/") && /from\s+["']\.\/access["']/.test(read(file)));
-      if (imports) assert.ok(ALLOWED.has(file), `${file}: access.ts 를 새로 가져다 쓴다 — 손님에게 여는 범위가 넓어진다. 정말 열 일이면 이 목록과 시험을 같이 고치세요`);
+      if (!imports) continue;
+      if (OPERATOR_SCOPE_ONLY.has(file)) {
+        const calls = uncomment(read(file)).match(/\bagentAccess\([^)]*\)/g) ?? [];
+        assert.ok(calls.length > 0 && calls.every((call) => /, "operator"\)$/.test(call)), `${file}: 운영자 칸("operator")만 써야 한다 — AGENT_OPEN_TO_ALL 로 열리면 안 된다: ${calls.join(" · ")}`);
+        const env = { AGENT_OPEN_TO_ALL: "1", AGENT_SCHEDULE_OPEN_TO_ALL: "1" };
+        assert.equal(agentAccess(CUSTOMER.email, { env, isOperator: (email) => email === OPERATOR.email }, "operator"), false, "대행 스위치 둘로는 운영자 칸이 열리지 않는다");
+        continue;
+      }
+      assert.ok(ALLOWED.has(file), `${file}: access.ts 를 새로 가져다 쓴다 — 손님에게 여는 범위가 넓어진다. 정말 열 일이면 이 목록과 시험을 같이 고치세요`);
     }
     // (다) 서버 브라우저 문을 가진 파일은 운영자 판별을 직접 부르지 않는다
     const DOORS = ["lib/agent/remote/service.ts", "lib/agent/remote/active-runs.ts", "lib/agent/remote/session-ready.ts", "lib/agent/remote/token.ts", "lib/agent/connections-service.ts", "lib/talk/server.ts", ...walk("app/api/agent/runs"), ...walk("app/api/agent/status"), ...walk("app/api/agent/session")];

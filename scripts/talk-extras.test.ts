@@ -182,7 +182,7 @@ async function main() {
     assert.match(menu, /accept=\{TALK_IMAGE_ACCEPT\} multiple/); assert.match(menu, /capture="environment"/); assert.match(menu, /accept=\{TALK_FILE_ACCEPT\} multiple/);
     assert.match(menu, /const open = ATTACH_READY && pickable;/);
     assert.match(read("app/plan/talk/Talk.tsx"), /<TalkAttachMenu planId=\{planId\} pickable=\{extras\}/);
-    assert.match(read("app/plan/talk/page.tsx"), /<Talk extras=\{talkExtrasOn\(gate\.operator\)\}[^>]*\/>/);
+    assert.match(read("app/plan/talk/page.tsx"), /<Talk extras=\{talkExtrasOn\(gate\.sees\)\}[^>]*\/>/);
   });
 
   /* ───────── c) 길게 누르기 ───────── */
@@ -270,7 +270,7 @@ async function main() {
   await rule("d) /api/talk/link-preview — 자율 채팅 문 · 새 기능 스위치 · 1분 30번 · 다른 사이트 요청 막기 · AI 를 부르지 않는 길로 표에 적힘", () => {
     const route = read("app/api/talk/link-preview/route.ts");
     assert.match(route, /talkGate\(await agentIdentity\(\), \{ isOperator: agentDeps\.isOperator \}\)/);
-    assert.match(route, /if \(!talkExtrasOn\(gate\.operator\)\)/);
+    assert.match(route, /if \(!talkExtrasOn\(gate\.sees\)\)/);
     assert.match(route, /enforceRateLimit\("talk-link-preview", request, \{ limit: 30, windowMs: 60_000/);
     assert.match(route, /request\.headers\.get\("sec-fetch-site"\) === "cross-site"/, "다른 사이트에서 온 요청은 막는다");
     assert.match(route, /fetchLinkPreview\(url, \{ fetch, resolve: dohResolve\(\) \}\)/);
