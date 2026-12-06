@@ -44,3 +44,7 @@ jobs:
           bash scripts/preview/start.sh 60207 > preview.log 2>&1 &
           for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:60207/ && break; sleep 2; done
           CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)" node scripts/ui-rules.mjs http://127.0.0.1:60207
+
+      - name: Preview server log (only when a check failed)
+        if: failure()
+        run: tail -n 120 preview.log || true
