@@ -137,7 +137,7 @@ export function writeTalk(planId: string | null, messages: TalkMessage[]) {
     const key = talkKey(planId), before = window.localStorage.getItem(key);
     // 숨길 말이 든 원래 사본은 덮기 전에 한 번 남긴다(서버 기록이 꺼져 있던 시절 말 보호)
     if (before && deviceHiddenBefore() && shownTalk(cleanTalkMessages(JSON.parse(before))).length !== cleanTalkMessages(JSON.parse(before)).length) backupBeforeHiding(key, before);
-    window.localStorage.setItem(key, JSON.stringify(shownTalk(cleanTalkMessages(messages))));
+    window.localStorage.setItem(talkKey(planId), JSON.stringify(shownTalk(cleanTalkMessages(messages))));
   } catch { /* 저장소가 막혀 있으면 이번 화면에서만 이어진다 */ }
 }
 /** 기준 시각 전에 한 말을 뺀다 — 기준은 기기가 기억한 값(없으면 그대로). mergeTalk 도 같은 함수를 쓴다 */
