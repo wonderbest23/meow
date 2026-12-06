@@ -145,6 +145,7 @@ suites.push("agent-live-rtc");
 suites.push("agent-payment-guard");
 suites.push("phone-frame");
 suites.push("ai-transfer-consent");
+suites.push("ai-consent-at-signup");
 suites.push("talk-entry");
 suites.push("connect-mcp");
 suites.push("app-push", "phone-vault", "push-shared-table", "app-device", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만

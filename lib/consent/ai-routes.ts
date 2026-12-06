@@ -18,6 +18,19 @@ export const AI_CONSENT_MESSAGES = {
   declined: "AI에 동의하지 않아 이 기능은 쉬어요. 직접 쓰고 고치는 것은 그대로 할 수 있고, 동의는 내 설정에서 언제든 할 수 있어요.",
 } as const;
 
+/**
+ * 동의를 화면에 들어올 때 받는 화면(2026-12-06 사장님: "채팅 중에 뜨니까 이상해 — 애초에 가입할 때 동의하게 해").
+ * 로그인한 계정이 이 화면에 들어왔는데 동의 기록이 없으면 그때 한 번 묻는다(가입 양식에서 동의했으면 묻지 않는다).
+ * 이 화면에서는 말을 보낸 뒤에 동의 창이 끼어들지 않는다 — 화면 쪽 붙잡기(lib/consent/ai-consent-client.ts)의 enter · leave.
+ *   /plan(가입 · 로그인 직후 첫 화면) · 대화 화면 셋. 뒤에 다른 주소가 붙는 /plan/* 은 맨 앞 줄에 걸리지 않는다
+ */
+export const AI_CONSENT_ENTRY_SCREENS = ["/plan", "/plan/talk", "/plan/studio", "/plan/chat"] as const;
+export function aiConsentEntryScreen(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return AI_CONSENT_ENTRY_SCREENS.some((screen) => screen === "/plan" ? path === screen : path === screen || path.startsWith(`${screen}/`));
+}
+
 type Method = "POST" | "PUT" | "PATCH" | "DELETE" | "GET";
 export type AiRoute = { path: string; methods: readonly Method[]; what: string; /** 같은 길의 다른 메서드 중 AI 를 안 부르는 것(GET 은 적지 않아도 읽기로 본다) */ plain?: Partial<Record<Method, string>> };
 export type AiExempt = { path: string; why: string };

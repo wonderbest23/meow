@@ -7,6 +7,9 @@ import { AI_CONSENT_DECLINED_CODE, AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE
  *     카드에서 [동의하고 시작] → 붙잡아 둔 요청을 그때 보낸다(쓴 말이 사라지지 않는다)
  *     [동의하지 않음] → 요청을 보내지 않고 '동의 안 함' 답(403 AI_CONSENT_DECLINED)을 돌려준다 — 화면은 평소의 오류 한 줄로 보여 주고 깨지지 않는다
  *   서버가 '동의 필요'(문구 버전이 바뀜 · 다른 기기에서 철회)로 답하면 카드를 다시 띄우고, 동의하면 한 번만 다시 보낸다.
+ * 화면에 들어올 때 받기(2026-12-06) — 로그인한 계정이 대화 화면(lib/consent/ai-routes.ts 의 AI_CONSENT_ENTRY_SCREENS)에 들어오면 enter() 가 그때 한 번 묻는다.
+ *   그 화면에 있는 동안에는 말을 보낸 뒤에 카드를 띄우지 않는다: 동의 안 함 → 보내지 않고 '동의 안 함' 답만(쓴 말은 입력창으로 돌아온다). 화면을 떠나면 leave().
+ *   로그인 전 손님 · 그 밖의 화면은 전과 같다(처음 AI 를 쓰려 할 때 묻는다).
  * AI 가 아닌 요청 · 다른 출처 요청은 손대지 않는다. 서버 문지기(middleware)가 따로 있어 이 붙잡기를 우회해도 AI 는 불리지 않는다.
  * 규칙 시험: scripts/ai-transfer-consent.test.ts(가짜 fetch 로 동의 전 내보낸 요청 수가 0 인지 센다)
  */
@@ -18,7 +21,10 @@ export type ConsentClientDeps = {
   ask(): Promise<ConsentAnswer>;
   origin: string;
   now?: () => number;
+  /** 화면에 들어올 때 읽는 상태 — 동의했는지 · 로그인한 계정인지. 못 읽으면 null(전처럼 보낼 때 묻는다) */
+  entry?(): Promise<{ agreed: boolean; account: boolean } | null>;
 };
+export type EntryResult = ConsentAnswer | "skipped";
 
 /** 동의하지 않은 직후 잠깐(같은 동작이 여러 요청을 한꺼번에 보낼 때) 카드를 다시 띄우지 않는 시간 */
 export const DECLINE_QUIET_MS = 2_000;
@@ -43,7 +49,13 @@ async function saysConsentRequired(response: Response) {
   try { const body = await response.clone().json() as { code?: unknown; error?: { code?: unknown } }; return body.code === AI_CONSENT_REQUIRED_CODE || body.error?.code === AI_CONSENT_REQUIRED_CODE; } catch { return false; }
 }
 
-export type ConsentFetch = typeof fetch & { setAgreed(value: boolean | null): void; agreed(): boolean | null };
+export type ConsentFetch = typeof fetch & {
+  setAgreed(value: boolean | null): void;
+  agreed(): boolean | null;
+  /** 동의를 받는 화면에 들어왔다 — 계정인데 기록이 없으면 지금 한 번 묻는다. 이 뒤로 leave() 까지는 보낸 뒤에 묻지 않는다 */
+  enter(): Promise<EntryResult>;
+  leave(): void;
+};
 
 export function createConsentFetch(base: typeof fetch, deps: ConsentClientDeps): ConsentFetch {
   const now = deps.now ?? (() => Date.now());
@@ -51,6 +63,9 @@ export function createConsentFetch(base: typeof fetch, deps: ConsentClientDeps):
   let checking: Promise<boolean> | null = null;
   let asking: Promise<ConsentAnswer> | null = null;
   let declinedAt = -Infinity;
+  /** 들어올 때 이미 물은 화면에 있다 — 보낸 뒤에는 카드를 띄우지 않는다 */
+  let quiet = false;
+  let entering: Promise<EntryResult> | null = null;
 
   const known = async () => {
     if (agreed !== null) return agreed;
@@ -73,13 +88,27 @@ export function createConsentFetch(base: typeof fetch, deps: ConsentClientDeps):
     // Request 객체는 한 번 보내면 다시 못 쓰므로, 다시 보낼 때를 위해 먼저 복사해 둔다
     const replay = typeof input === "object" && !(input instanceof URL) ? input.clone() : null;
     const send = (first: boolean) => base(first || !replay ? input : replay, init);
-    if (!(await known()) && (await askOnce()) !== "agreed") return declinedResponse();
+    // 들어올 때 묻는 중이면 그 답을 기다린다(카드는 이미 떠 있다 — 보낸 뒤에 새로 띄우는 것이 아니다)
+    if (entering) await entering.catch(() => null);
+    if (!(await known()) && (quiet || (await askOnce()) !== "agreed")) return declinedResponse();
     const response = await send(true);
     if (!(await saysConsentRequired(response))) return response;
     agreed = false;
-    if ((await askOnce()) !== "agreed") return declinedResponse();
+    if (quiet || (await askOnce()) !== "agreed") return declinedResponse();
     return send(false);
   }) as ConsentFetch;
+  wrapped.enter = () => entering ??= (async (): Promise<EntryResult> => {
+    const state = await deps.entry?.().catch(() => null) ?? null;
+    if (!state) return "skipped";
+    if (state.agreed) { agreed = true; quiet = true; return "agreed"; }
+    agreed = false;
+    // 로그인 전 손님은 가입 때 받는다 — 여기서 묻지 않는다
+    if (!state.account) return "skipped";
+    quiet = true;
+    declinedAt = -Infinity;
+    return askOnce();
+  })().finally(() => { entering = null; });
+  wrapped.leave = () => { quiet = false; };
   wrapped.setAgreed = (value) => { agreed = value; if (value) declinedAt = -Infinity; };
   wrapped.agreed = () => agreed;
   return wrapped;
