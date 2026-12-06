@@ -8,6 +8,7 @@ import { planAccountLinkingEnabled } from "./account-linking";
 import { OPERATING_KEY } from "./operating-records";
 import { PROPOSAL_KEY } from "./proposal-editor";
 import { assertPlanAvailable, planStateReadTable, readPlanQuarantine } from "./quarantine.server";
+import { hiddenBefore, visibleAt, visiblePlanState } from "../visibility/hidden-before";
 
 export interface ServerBusinessProfile {
   name: string;
@@ -145,7 +146,16 @@ export async function loadDeletedPlanIds(ownerHash: string): Promise<string[]> {
   return deletedIds((data as { deleted?: unknown } | null)?.deleted);
 }
 
+/*
+ * 사업 읽기 관문 — 화면 · 대화 · 계획서 · 홈페이지 길이 모두 여기를 지난다. 기준 시각(HIDE_BEFORE) 전에 만든 사업은 빼고 돌려준다
+ * (원본은 그대로 — lib/visibility/hidden-before.ts). 저장 길은 원본(loadRawPlanState · 표)을 읽고 병합하므로 숨긴 사업이 지워지지 않는다.
+ */
 export async function loadPlanState(ownerHash: string): Promise<ServerPlanState> {
+  return visiblePlanState(await loadRawPlanState(ownerHash), hiddenBefore(), EMPTY_BUSINESS);
+}
+
+/** 원본 그대로(숨기기 없이) — 저장 · 지우기처럼 원본을 고쳐 쓰는 길만. 화면에 보여 줄 것을 여기서 읽지 않는다(scripts/hidden-before.test.ts R1) */
+export async function loadRawPlanState(ownerHash: string): Promise<ServerPlanState> {
   const supabase = getServerSupabase();
   if (!supabase) {
     return structuredClone(memoryStore.get(ownerHash) ?? { ...EMPTY, business: { ...EMPTY_BUSINESS } });
@@ -317,6 +327,17 @@ function checkSaveGuard(stored: ServerPlanState, guard?: PlanSaveGuard) {
     || (guard.planUpdatedAt !== undefined && (plan?.updatedAt ?? null) !== guard.planUpdatedAt)) throw new Error("PLAN_VERSION_CONFLICT");
 }
 
+/*
+ * 숨긴 사업(원본에 있고 기준 전에 만든 것)은 들어와도 조용히 뺀다 — 옛 기기 · 옛 탭이 덮지 않게(원본 그대로).
+ * 원본에 없는 사업은 받는다: 기준 시각 전에 배포됐을 때 그사이 만든 사업을 버리면 되돌려도 돌아오지 않는다(받아 두면 숨겨질 뿐).
+ */
+function withoutHiddenPlans(state: ServerPlanState, stored: ServerPlanState): ServerPlanState {
+  const cut = hiddenBefore();
+  if (!cut) return state;
+  const plans = state.plans.filter((plan) => visibleAt(stored.plans.find((item) => item.id === plan.id)?.createdAt, cut));
+  return plans.length === state.plans.length ? state : { ...state, plans, activePlanId: state.activePlanId && plans.some((plan) => plan.id === state.activePlanId) ? state.activePlanId : null };
+}
+
 export async function savePlanState(ownerHash: string, state: ServerPlanState, guard?: PlanSaveGuard): Promise<void> {
   const supabase = getServerSupabase();
   const planIds = [...state.plans.map(plan => plan.id), ...(guard ? [guard.planId] : [])];
@@ -325,7 +346,7 @@ export async function savePlanState(ownerHash: string, state: ServerPlanState, g
     if (planAccountLinkingEnabled() && memoryClaims.has(ownerHash)) throw new Error("PLAN_OWNER_CHANGED");
     const stored = structuredClone(memoryStore.get(ownerHash) ?? EMPTY);
     checkSaveGuard(stored, guard);
-    memoryStore.set(ownerHash, structuredClone(mergeStates(stored, normalizeState(state))));
+    memoryStore.set(ownerHash, structuredClone(mergeStates(stored, withoutHiddenPlans(normalizeState(state), stored))));
     return;
   }
   // Compare-and-swap prevents simultaneous tabs/workers replacing an owner's whole document collection.
@@ -342,7 +363,7 @@ export async function savePlanState(ownerHash: string, state: ServerPlanState, g
   if (readError) throw new Error("PLAN_LOAD_FAILED");
   const stored = normalizeState(row?.data as Partial<ServerPlanState> | undefined);
   checkSaveGuard(stored, guard);
-  const clean = mergeStates(stored, normalizeState(state));
+  const clean = mergeStates(stored, withoutHiddenPlans(normalizeState(state), stored));
   // Hidden records remain byte-for-byte intact; the database trigger also enforces this.
   if (quarantine.profileBlocked && row?.data) {
     const original = row.data as ServerPlanState;
@@ -426,7 +447,8 @@ export async function deletePlanById(ownerHash: string, planId: string): Promise
     };
   };
   if (!supabase) {
-    const next = deleteFrom(await loadPlanState(ownerHash));
+    // 원본에서 지운다 — 숨긴 사업까지 함께 덮어 지우지 않게
+    const next = deleteFrom(await loadRawPlanState(ownerHash));
     if (next) memoryStore.set(ownerHash, next);
     return;
   }

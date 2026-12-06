@@ -89,11 +89,18 @@ export class SupabaseTalkHistoryStore implements TalkHistoryStore {
     if (error) throw fail("되돌리기", error);
     return data?.length ?? 0;
   }
-  async clear(ownerHash: string, planKey: string) {
+  async clear(ownerHash: string, planKey: string, keepBefore?: Date | null) {
     const threadId = await this.threadId(ownerHash, planKey, false);
     if (!threadId) return 0;
-    const messages = await this.client.from(MESSAGES).delete({ count: "exact" }).eq("owner_hash", ownerHash).eq("thread_id", threadId);
+    const all = this.client.from(MESSAGES).delete({ count: "exact" }).eq("owner_hash", ownerHash).eq("thread_id", threadId);
+    // 숨긴 말(기준 전)은 남긴다 — 남은 말이 있으면 대화 줄도 남긴다(lib/visibility/hidden-before.ts)
+    const messages = await (keepBefore ? all.gte("at", keepBefore.toISOString()) : all);
     if (messages.error) throw fail("지우기", messages.error);
+    if (keepBefore) {
+      const left = await this.client.from(MESSAGES).select("seq").eq("owner_hash", ownerHash).eq("thread_id", threadId).limit(1);
+      if (left.error) throw fail("지우기", left.error);
+      if ((left.data ?? []).length) { this.threads.delete(`${ownerHash}:${planKey}`); return messages.count ?? 0; }
+    }
     const thread = await this.client.from(THREADS).delete().eq("owner_hash", ownerHash).eq("id", threadId);
     if (thread.error) throw fail("지우기", thread.error);
     this.threads.delete(`${ownerHash}:${planKey}`);
@@ -119,7 +126,20 @@ export class SupabaseTalkHistoryStore implements TalkHistoryStore {
     if (error) throw fail("오래된 대화 지우기", error);
     return count ?? 0;
   }
-  async removeOwner(ownerHash: string) { return removeTalkHistoryRows(this.client, ownerHash); }
+  async removeOwner(ownerHash: string, keepBefore?: Date | null) {
+    if (!keepBefore) return removeTalkHistoryRows(this.client, ownerHash);
+    // '대화 기록 지우기' — 숨긴 말(기준 전)은 남기고, 말이 하나도 남지 않은 대화 줄만 지운다
+    const messages = await this.client.from(MESSAGES).delete({ count: "exact" }).eq("owner_hash", ownerHash).gte("at", keepBefore.toISOString());
+    if (messages.error) throw fail("모두 지우기", messages.error);
+    const left = await this.client.from(MESSAGES).select("thread_id").eq("owner_hash", ownerHash).limit(5000);
+    if (left.error) throw fail("모두 지우기", left.error);
+    const keep = [...new Set(((left.data ?? []) as Array<{ thread_id: string }>).map((row) => row.thread_id))];
+    const threads = this.client.from(THREADS).delete({ count: "exact" }).eq("owner_hash", ownerHash);
+    const removed = await (keep.length ? threads.not("id", "in", `(${keep.join(",")})`) : threads);
+    if (removed.error) throw fail("모두 지우기", removed.error);
+    this.threads.clear();
+    return (messages.count ?? 0) + (removed.count ?? 0);
+  }
 
   /* ── 번호 · 이어 받기(lib/talk/seq.ts) — TALK_SEQ_ENABLED 일 때만 불린다. log_epoch · rewind_floor_seq 칸은 20261207171000_talk_seq.sql ── */
   async find(ownerHash: string, clientMsgId: string) {

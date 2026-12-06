@@ -7,6 +7,7 @@ import type { SampleDoc } from "./samples";
 import { isSamplePlan } from "./sample-id";
 import { filterQuarantinedCache, parseQuarantineNotice, quarantineChangesCache, readQuarantineNotice } from "./quarantine-cache";
 import { fetchWithTimeout } from "../client/user-error";
+import { backupBeforeHiding, deviceHiddenBefore, rememberHiddenBefore, visiblePlanState } from "../visibility/hidden-before";
 
 export { isSamplePlan };
 
@@ -49,9 +50,16 @@ function stateCacheKey() {
   return owner ? `${KEY}:${owner}` : KEY;
 }
 
+/*
+ * 기기 저장본을 읽고 쓰는 모든 길(loadState · persist · pushToServer)이 지나는 거르기 — 격리(귀속 확인 중) + 기준 시각 전 사업 숨기기.
+ * 기준은 서버가 /api/plan/state 응답의 hiddenBefore 로 알려 준다(lib/visibility/hidden-before.ts). 숨기기 전 기기 사본은 한 번 남긴다(:hidden-backup).
+ */
 function safeCachedState(state: PlanState): PlanState {
   const raw = localStorage.getItem(`${stateCacheKey()}:quarantine`);
-  return filterQuarantinedCache(state, raw ? readQuarantineNotice(JSON.parse(raw)) : null, EMPTY_BUSINESS);
+  const allowed = filterQuarantinedCache(state, raw ? readQuarantineNotice(JSON.parse(raw)) : null, EMPTY_BUSINESS);
+  const visible = visiblePlanState(allowed, deviceHiddenBefore(), EMPTY_BUSINESS);
+  if (visible !== allowed) backupBeforeHiding(stateCacheKey(), localStorage.getItem(stateCacheKey()));
+  return visible;
 }
 
 function applyQuarantineNotice(value: unknown) {
@@ -1079,6 +1087,8 @@ export async function hydrateFromServer(autoPush = true): Promise<PlanState> {
       }
       writeCachedAccountKey(nextAccount);
       verifiedAccountKey = nextAccount;
+      // 기준 시각 — 서버가 숨긴 사업을 이 기기 저장본에서도 뺀다(값이 없다는 답이면 기준을 지운다 = 되돌림)
+      rememberHiddenBefore(payload.hiddenBefore);
       const server = migrate(payload);
       applyQuarantineNotice(payload.quarantine);
       const cached = loadState();
