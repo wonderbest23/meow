@@ -7,6 +7,7 @@ import { cleanScheduleCard, scheduleCardLine } from "../schedule/card";
 import type { WorkCard } from "../work/checklist";
 import { cleanArtifactCard } from "../artifacts/card";
 import { compareCard } from "./compare";
+import { cleanLinkCard, siteFront } from "./result-link";
 import { cleanRestCard, isRestCard, restHistoryLine } from "./cards-rest";
 import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkResultKind, TalkRow, TalkTaskOutcome } from "./protocol";
 import { cleanAttachName, filesLine, type TalkFileMeta } from "./attach";
@@ -61,6 +62,8 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
   if (!str(card.id, 120) || !str(card.title, 80) || !str(card.line, 300)) return null;
   // 비교 카드 — 저장소의 자료도 처음처럼 다시 거른다(https 주소만 · 길이 · 상한)
   if (card.kind === "compare") return compareCard(card.compare, card.id);
+  // 링크 카드 — 주소는 그 사이트 첫 화면 주소로 다시 줄인다(저장된 경로 · 쿼리를 믿지 않는다 — lib/talk/result-link.ts)
+  if (card.kind === "link") return cleanLinkCard(card);
   // 설정 여는 카드 — 주소는 표에서만 다시 만든다(저장된 주소를 믿지 않는다)
   if (card.kind === "settings") return cleanSettingsLinkCard(card);
   if (typeof card.kind === "string" && isRestCard({ kind: card.kind })) return cleanRestCard(card);
@@ -114,7 +117,8 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const choices = (Array.isArray(message.choices) ? message.choices : []).filter((choice): choice is string => str(choice, 60) && choice.length > 0).slice(0, 5);
     if (!message.text.trim() && !cards.length && !(message.role === "user" && cleanFiles(message.files).length)) return [];
     const reported = (message.report ?? {}) as Record<string, unknown>;
-    const report = message.role === "user" && str(reported.runId, 80) && /^[A-Za-z0-9_-]+$/.test(reported.runId) ? { runId: reported.runId } : null;
+    const site = siteFront(reported.site);
+    const report = message.role === "user" && str(reported.runId, 80) && /^[A-Za-z0-9_-]+$/.test(reported.runId) ? { runId: reported.runId, ...(site ? { site } : {}) } : null;
     // 줄 세웠던 부탁을 다시 보낸 숨은 차례(말풍선으로 그리지 않는다 — lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued)
     const againOf = ((message.again ?? {}) as Record<string, unknown>).of;
     const again = message.role === "user" && str(againOf, 80) && /^[A-Za-z0-9_-]+$/.test(againOf) ? { of: againOf } : null;
@@ -209,6 +213,8 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       ? restHistoryLine(card)
       : card.kind === "compare"
       ? `(비교 카드: ${card.title} — ${card.compare.rows.map((row) => `${row.name} ${row.value}`).join(" · ") || card.compare.items.map((item) => item.name).join(" · ")})`
+      : card.kind === "link"
+      ? "(결과 사이트 링크 카드를 보여 줬다)" // 주소 · 호스트는 AI 에게 다시 보내지 않는다(lib/talk/result-link.ts)
       : card.kind === "documents"
       ? `(서류 목록 board ${card.card.boardId}: ${card.title} — ${card.line}${documentsAsk(card.card)})`
       : card.kind === "task" && card.outcome

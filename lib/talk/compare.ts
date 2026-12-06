@@ -13,6 +13,14 @@ export type TalkCompareItem = { name: string; sub: string; url: string; image?: 
 export type TalkCompare = { emoji?: string; title: string; line: string; columns: [string, string]; rows: TalkCompareRow[]; items: TalkCompareItem[] };
 
 export const COMPARE_LIMITS = { title: 60, line: 200, column: 12, rows: 10, items: 5, name: 80, value: 30, sub: 60, url: 500 } as const;
+/**
+ * 대화 안 표 카드에는 상품 줄을 셋까지만 — 상품 줄이 있으면 맨 아래 흰 알약 [모두 보기] → 앱 안 새 화면(큰 표 + 두 칸 격자, 상품 전부 · components/talk-compare-all.tsx).
+ * 참고 앱 실측(2026-12-06 측정 폴더 02 · 08: 상품 넷 → 카드에 셋 + [모두 보기], 표만 있는 카드에는 [모두 보기] 없음). 규칙 시험: scripts/talk-compare-all.test.ts
+ */
+export const COMPARE_CARD_ITEMS = 3;
+export const COMPARE_ALL_TEXT = { open: "모두 보기", back: "대화로 돌아가기", count: (n: number) => `${n}개 항목` } as const;
+/** [모두 보기]가 있는가 — 상품 줄이 있을 때만(표만 있으면 카드가 이미 다 보인다) */
+export const compareHasAll = (compare: Pick<TalkCompare, "items">) => compare.items.length > 0;
 /** 상품 이름 앞 번호(참고 앱 캡처 16-3 의 1️⃣ 2️⃣ 3️⃣) */
 export const COMPARE_KEYCAPS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣"] as const;
 

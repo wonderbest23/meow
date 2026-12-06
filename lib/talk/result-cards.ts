@@ -5,7 +5,7 @@ import type { TalkCard } from "./protocol";
 import type { TalkTool } from "./tools";
 
 /*
- * 맡긴 일의 최종 답 짜임 — 표 카드 → 맺음 글(참고 앱 실측 2026-12-06: 일이 끝나면 표 카드 → 링크 카드 → 맺음 글이 한 차례로 온다. 링크 카드는 이 PR 에서 뺐다 — 다음 PR).
+ * 맡긴 일의 최종 답 짜임 — 표 카드 → 링크 카드 → 맺음 글(참고 앱 실측 2026-12-06: 일이 끝나면 이 셋이 한 차례로 온다). 링크 카드는 AI 도구가 아니라 코드가 놓는다(lib/talk/result-link.ts).
  * 결과 차례(lib/talk/report.ts)의 AI 에게만 도구 하나를 준다. 카드 글자는 AI 가 쓰지 못한다 — 코드가 작업 서버 결과 글에서 놓는다:
  *   show_table  표(이름 | 값) — 이미 있는 비교 카드 부품(lib/talk/compare.ts). AI 는 값을 한 글자도 쓰지 않는다: 코드가 결과 글을 줄로 나눠 번호를 붙여 주고, AI 는 줄 번호만 고른다(입력칸은 lines 뿐).
  *               이름 · 값 가르기 · 제목 · 열 이름은 코드. 모르는 번호 · 중복 · 둘 미만 · 표 줄이 아닌 줄 · 길이 넘는 줄이면 표 없음(글자 대조를 덧대지 않는다 — 대조 네 번 FAIL 뒤 구조를 바꿈)
@@ -13,6 +13,7 @@ import type { TalkTool } from "./tools";
  *               (운영 실제 AI 시험 2026-12-06: 이름 없는 값 · '28.9원(-2.14%) 하락했고' 같은 조각이 표에 나감). AI 자료의 그런 줄에는 '표 줄 아님' 표시를 붙인다
  *               작업 서버가 이미 비교 카드를 줬으면(work.table) 주지 않는다
  * 방문한 주소는 어디에도 없다 — 작업 서버가 적지 않고(runner.ts), 상태 응답 · AI 자료 · 카드 · 화면 어디로도 가지 않는다(주소에 인증 값이 섞일 수 있다 — 대조 2회 FAIL).
+ *   링크 카드의 주소는 방문 주소가 아니라 그 일의 사이트 첫 화면 주소 하나(경로 · 쿼리 · 해시 없음)다.
  * 도구를 부르면 차례가 끝난다(ends) — 결과 차례는 AI 를 한 번만 부르고(maxSteps 1), 맺음 글은 같은 답 안에서 도구 앞에 쓴다. 입력을 못 읽은 도구도 차례를 끝낸다(unread — 걸음 상한 문구 없음).
  * 내려앉기: 표가 나가지 않았고(안 부름 · 거절 · 입력 못 읽음) 결과 글의 숫자가 AI 말에 없으면 작업 서버 결과 글을 덧붙인다(resultSaid — 엔진의 ensure). 값이 손님에게 반드시 간다.
  * 규칙 시험: scripts/talk-result-cards.test.ts
@@ -110,9 +111,13 @@ export function resultCardState(work: WorkResult): string[] {
   ];
 }
 
-/** 이 카드는 같은 AI 차례의 말보다 먼저 놓는다(표 → 말). 그 밖의 카드는 말 뒤 */
+/**
+ * 같은 AI 차례 안의 카드 자리 — 표(비교) 카드는 말보다 먼저(표 → 말). 그 밖의 카드는 말 뒤.
+ * 링크 카드(lib/talk/result-link.ts)는 표가 있으면 표 바로 뒤 · 말 앞(표 → 링크 → 맺음 글), 표가 없으면 말 뒤(답 글 → 링크) — 참고 앱 실측 순서. 서버가 낸 차례와 상관없이 이 자리에 그린다
+ */
 export function turnCards(cards: readonly TalkCard[]): { before: TalkCard[]; after: TalkCard[] } {
-  return { before: cards.filter(cardBeforeWords), after: cards.filter((card) => !cardBeforeWords(card)) };
+  const tables = cards.filter(cardBeforeWords), links = cards.filter((card) => card.kind === "link"), rest = cards.filter((card) => !cardBeforeWords(card) && card.kind !== "link");
+  return tables.length ? { before: [...tables, ...links], after: rest } : { before: [], after: [...rest, ...links] };
 }
 
 export const RESULT_CARD_TOOLS: TalkTool[] = [

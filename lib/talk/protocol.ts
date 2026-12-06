@@ -57,11 +57,15 @@ export type TalkCard =
   | TalkArtifactCard
   /** 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것이면 작업 서버 자료로 코드가 만든다(AI 말이 아니다 — lib/talk/compare.ts · 참고 앱 실측 명세 16 §2) */
   | { kind: "compare"; id: string; title: string; line: string; compare: TalkCompare }
+  /** 링크 카드 — 끝난 맡긴 일의 결과 사이트 첫 화면 주소 하나(코드가 놓는다 · AI 는 주소를 모른다 — lib/talk/result-link.ts). 누르면 앱 밖 브라우저 */
+  | { kind: "link"; id: string; title: string; line: string; url: string }
   /** 설정 여는 카드 — AI 가 바꿀 수 없는 설정(금고 · 연결 권한 · 공유 · 공개 범위 · 계정 보호)을 바꿔 달라고 하면 그 화면을 여는 카드만(lib/talk/settings-tool.ts) */
   | SettingsLinkCard
   /** 대화 카드 나머지 — 금고 로그인 · 인증 코드 · 결제 카드 · 연결 · 제안(lib/talk/cards-rest.ts · 운영자 + TALK_CARDS_REST_ENABLED) */
   | RestCard;
-export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; ended?: { outcome: string; at: number } };
+export type TalkCallCard = { kind: "call"; id: string; title: string; line: string; counterpart: string; number: string; questions: string[]; disclosure: string; /** 서버가 서명한 통화표(승인 전) */ ticket: string; chosen?: "approve" | "decline"; /** 건 뒤의 통화표 */ live?: string; /** 끝 — 결과 · 끝난 때 · 받은 때 · 확정된 받아쓰기(통화 방 — lib/talk/call-rooms.ts. AI 에게는 보내지 않는다) */ ended?: { outcome: string; at: number; from?: number; lines?: TalkCallLine[] } };
+/** 통화 받아쓰기 한 줄 — me = 우리 쪽(오늘창업 AI) · them = 상대 */
+export type TalkCallLine = { side: "me" | "them"; text: string };
 export type TalkResultKind = "plan" | "direction" | "tasks" | "homepage" | "files";
 export type TalkTaskOutcome = { status: "done" | "failed" | "stopped"; line: string; label?: string; value?: string };
 
@@ -89,7 +93,7 @@ export type TalkEndReason = "end" | "asked" | "steps" | "failed";
 
 export type TalkHistoryTurn = { role: "user" | "assistant"; text: string };
 /** shown: 바로 앞 AI 차례에 화면에 보인 보기 칩(같은 보기를 잇달아 내지 않으려고 함께 보낸다) */
-export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다 */ report?: { runId: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply; /** 이번 말에 붙인 사진 · 파일(lib/talk/attach.ts) */ attachments?: TalkAttachment[]; /** 음성 대화에서 한 말(명세 02 사실: channel chat | voice) — voice 일 때만 */ channel?: "voice"; /** 앞 차례 보기 칩을 눌러 보낸 말 — 몇 번째 칩(명세 02 §2-2 context, lib/talk/service.ts) */ context?: { kind: "choice"; index: number }; /** 앱이 휴대폰 안 브라우저 부품을 갖고 있다(lib/agent/device/bridge.ts) — 서버는 스위치 · 운영자와 함께 본다(lib/talk/continue.ts talkDeviceBrowser) */ deviceBrowser?: true; /** 줄 세웠던 부탁을 앞 일이 끝난 뒤 다시 보낸 차례 — 처음 보낸 말 번호. 기록에 숨은 줄로 남는다(손님 말풍선은 처음 그 말 하나) */ again?: { of: string } };
+export type TalkRequest = { planId?: string; message: string; history: TalkHistoryTurn[]; shown?: string[]; /** 지금 돌고 있는 서버 작업 — 대기 중인 승인 요청을 손님 말로 답할 수 있게 */ runId?: string; /** 결과 차례 — 이 작업이 끝났다. 서버가 작업 서버에서 결과를 읽어 AI 가 말로 전한다(lib/talk/report.ts). message 는 쓰지 않는다. site: 그 일 카드의 결과 사이트 첫 화면 주소(링크 카드 — 서버가 다시 거른다, lib/talk/result-link.ts) */ report?: { runId: string; site?: string }; /** 화면이 붙인 말 번호 — 같은 말을 다시 보내도 하루 횟수를 한 번만 센다 */ clientMsgId?: string; /** 말풍선 하나에 답장 — 그 말풍선 글(200자까지) */ replyTo?: TalkReply; /** 이번 말에 붙인 사진 · 파일(lib/talk/attach.ts) */ attachments?: TalkAttachment[]; /** 음성 대화에서 한 말(명세 02 사실: channel chat | voice) — voice 일 때만 */ channel?: "voice"; /** 앞 차례 보기 칩을 눌러 보낸 말 — 몇 번째 칩(명세 02 §2-2 context, lib/talk/service.ts) */ context?: { kind: "choice"; index: number }; /** 앱이 휴대폰 안 브라우저 부품을 갖고 있다(lib/agent/device/bridge.ts) — 서버는 스위치 · 운영자와 함께 본다(lib/talk/continue.ts talkDeviceBrowser) */ deviceBrowser?: true; /** 줄 세웠던 부탁을 앞 일이 끝난 뒤 다시 보낸 차례 — 처음 보낸 말 번호. 기록에 숨은 줄로 남는다(손님 말풍선은 처음 그 말 하나) */ again?: { of: string } };
 /** 답장 — 길게 눌러 고른 말풍선 하나의 글과 누구의 말인지 */
 export type TalkReply = { text: string; role: "user" | "assistant" };
 
@@ -97,7 +101,7 @@ export type TalkReply = { text: string; role: "user" | "assistant" };
 /** report: 화면이 보낸 숨은 결과 차례(말풍선으로 그리지 않는다) — 같은 작업의 결과를 두 번 묻지 않게 기록에 남긴다 */
 /** sendError: 손님 말이 서버에 닿지 못했다(연결) — 말풍선은 남고 아래 '전송 안 됨', 연결되면 화면이 같은 번호로 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9). replyTo: 답장한 말풍선 */
 /** cut: 글이 조금 나오다 끊긴 AI 답(서버 기록의 '끊김') — 끝에 [이어서 해 줘] 칩. 글이 하나도 없이 끊겼으면 failed */
-export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string }; sendError?: string; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice"; /** 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) */ parts?: number[]; /** 서버 기록 번호(lib/talk/seq.ts) — 서버가 받은 말에만 */ seq?: number; /** 대화 안 생각하는 중 덩어리 — AI 답에만(lib/talk/thinking.ts) */ thinking?: TalkThinking; /** 손님 말의 출처 — 말풍선 위 작은 두 줄(둘러보기 [시작] · lib/talk/from.ts). 이 기기에만 */ from?: TalkFrom; /** 줄 세웠던 부탁을 앞 일이 끝난 뒤 화면이 다시 보낸 숨은 차례(말풍선으로 그리지 않는다) — 처음 보낸 말 번호 */ again?: { of: string } };
+export type TalkMessage = { id: string; role: "user" | "assistant"; text: string; at: number; cards?: TalkCard[]; choices?: string[]; failed?: boolean; cut?: boolean; report?: { runId: string; site?: string }; sendError?: string; replyTo?: TalkReply; /** 붙인 사진 · 파일의 이름 · 종류 · 크기(첨부 자체는 남기지 않는다) */ files?: TalkFileMeta[]; /** 말풍선 반응 — 손님이 길게 눌러 고른 이모지(lib/talk/reactions.ts) */ reactions?: TalkReaction[]; /** 음성 대화에서 오간 말(lib/voice/talk-lines.ts) */ channel?: "voice"; /** 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) */ parts?: number[]; /** 서버 기록 번호(lib/talk/seq.ts) — 서버가 받은 말에만 */ seq?: number; /** 대화 안 생각하는 중 덩어리 — AI 답에만(lib/talk/thinking.ts) */ thinking?: TalkThinking; /** 손님 말의 출처 — 말풍선 위 작은 두 줄(둘러보기 [시작] · lib/talk/from.ts). 이 기기에만 */ from?: TalkFrom; /** 줄 세웠던 부탁을 앞 일이 끝난 뒤 화면이 다시 보낸 숨은 차례(말풍선으로 그리지 않는다) — 처음 보낸 말 번호 */ again?: { of: string } };
 
 export const TALK_MESSAGES = {
   closed: "아직 준비 중이라 대화를 열지 못했어요. 잠시 뒤에 다시 와 주세요.",

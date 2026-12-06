@@ -1,0 +1,30 @@
+/*
+ * 문서 보기 시트 — 참고 앱 실측(2026-12-06 측정 폴더 417, 값은 lib/measured/registry.json doc-viewer/* · 시험 scripts/talk-doc-card.test.ts):
+ *   위끝 61(화면 맨 위에서) · 막 · 모서리 32 · 손잡이 = 아래 시트 부품 그대로(components/talk-sheet.module.css — 시트 안쪽 16)
+ *   머리: 원 위 = 시트 위에서 35(손잡이 13 + 22) · 원 바깥 = 화면 끝에서 23(16 + 7) · 저장 ↔ 공유 9 · 원 테두리 #E1E1E1 · 선 · 이름 #4C4C4C
+ *   원 크기 44 = 대입(우리 하위 화면 머리줄 원 — 실측 원 45.7) · 이름 글 17 = 추정
+ *   가는 줄: 원 아래 25 · #E5E5E5 · 왼끝 21(16 + 5)
+ *   글: 왼끝 20(16 + 4) · 줄 아래 18 · 덩어리 사이 12 · 글 16/20(글 크기 추정 · 줄 실측) · 제목 21/26 굵게(글 크기 추정 · 줄 실측)
+ *   표: 옆으로 밀림 · 테두리 #E5E5E5 · 모서리 8 · 칸 안쪽 8 12 · 머리 줄 아래 #E5E5E5 · 몸 줄 사이 #F2F2F2 · 세로줄 없음
+ * 시트 class 보다 강하게 [data-doc-viewer-sheet] 를 붙인다(CSS 파일 차례가 바뀌어도 이 값이 이긴다).
+ */
+.sheet[data-doc-viewer-sheet] { top: 61px; max-height: none; }
+.head { display: flex; align-items: center; padding-top: 22px; margin-left: 7px; margin-right: 7px; }
+.round { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; color: #4c4c4c; cursor: pointer; text-decoration: none; }
+.round svg { display: block; width: 24px; height: 24px; }
+.name { flex: 1; min-width: 0; display: flex; justify-content: center; margin: 0 12px; color: #4c4c4c; font-size: 17px; line-height: 22px; white-space: nowrap; }
+.name span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.name span + span { flex: none; }
+.tools { display: flex; flex: none; gap: 9px; }
+.rule { height: 1px; margin: 0; margin-top: 25px; margin-left: 5px; margin-right: 5px; border: 0; background: #e5e5e5; }
+.body { padding-top: 18px; padding-left: 4px; padding-right: 4px; padding-bottom: 24px; }
+.status { margin: 0 0 12px; color: #7a7a7a; font-size: 15px; line-height: 20px; }
+.doc { display: grid; gap: 12px; min-width: 0; color: #000000; overflow-wrap: anywhere; }
+.doc h2, .doc h3 { margin: 0; font-size: 21px; font-weight: 700; line-height: 26px; }
+.doc p, .doc li { margin: 0; font-size: 16px; line-height: 20px; }
+.doc ul { display: grid; gap: 4px; margin: 0; padding-left: 20px; }
+.scroller { overflow-x: auto; border: 1px solid #e5e5e5; border-radius: 8px; overscroll-behavior-x: contain; }
+.doc table { min-width: 100%; border-collapse: collapse; }
+.doc th, .doc td { padding: 8px 12px; min-width: 120px; font-size: 16px; line-height: 20px; text-align: left; vertical-align: top; overflow-wrap: normal; }
+.doc th { border-bottom: 1px solid #e5e5e5; font-weight: 700; white-space: nowrap; }
+.doc tbody tr + tr td { border-top: 1px solid #f2f2f2; }
