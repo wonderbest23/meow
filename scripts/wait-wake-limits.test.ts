@@ -59,7 +59,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
       env: ENV, now: () => new Date(t), store, limits,
       countStart: opts.countStart ?? (async () => { counted.push("x"); return true; }),
       refundStart: async () => { refunded.push("x"); },
-      probe: async () => { probes += 1; return probeResult; },
+      probes: { page: async () => { probes += 1; return probeResult; } },
       identityFor: async () => ({ userId: "u-1", consented: opts.consented ?? true }),
       startWork: opts.startWork ?? (async (wait: Wait) => { starts.push(wait.id); return { ok: true as const, runId: "run-1" }; }),
       record: async (_wait: Wait, message: { id: string; text: string; cards: unknown[] }) => { records.push(message); return true; },
@@ -131,7 +131,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
   }
 
   // ④ 확인은 AI 를 부르지 않는다
-  for (const file of ["probes.ts", "sweep.ts", "machine.ts", "spec.ts", "service.ts", "store.ts"]) {
+  for (const file of ["probes.ts", "session-probe.ts", "mail-probe.ts", "screen.ts", "sweep.ts", "machine.ts", "spec.ts", "service.ts", "store.ts"]) {
     const source = read(`lib/wait/${file}`);
     assert.ok(!/from "\.\.\/(llm|talk\/engine|talk\/server)/.test(source) && !/talkModelCall|runTalkTurn|anthropic/i.test(source), `lib/wait/${file}: AI 를 모른다`);
   }
@@ -179,7 +179,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
     const second = await createWait(race.deps, owner(), draft("condition"));
     assert.ok(second.ok);
     race.probe({ state: "met" });
-    const slowProbe = { ...race.deps, probe: async () => { await cancelWait(race.deps, "owner-1", second.wait.name); return { state: "met" as const }; } };
+    const slowProbe = { ...race.deps, probes: { page: async () => { await cancelWait(race.deps, "owner-1", second.wait.name); return { state: "met" as const }; } } };
     await sweepWaits(slowProbe);
     const after = (await race.store.get(second.wait.id))!;
     assert.equal(after.status, "cancelled", "그만둔 것이 이긴다");
