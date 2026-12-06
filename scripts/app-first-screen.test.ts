@@ -39,7 +39,7 @@ async function main() {
     for (const pathname of ["/", "/plan", "/plan/"]) assert.equal(appSignedOutHome({ ...on, pathname }), TALK_HOME, `${pathname} → 새 대화의 로그인 안내`);
     assert.equal(TALK_HOME, "/plan/talk");
     assert.equal(appSignedOutHome({ ...on, inApp: false, pathname: "/" }), null, "웹 브라우저는 그대로(새 소개 화면)");
-    assert.equal(appSignedOutHome({ ...on, inApp: false, pathname: "/plan" }), null, "웹 브라우저 /plan 도 그대로");
+    assert.equal(appSignedOutHome({ ...on, inApp: false, pathname: "/plan" }), TALK_HOME, "웹 브라우저 /plan 도 새 대화의 로그인 안내로(옛 사업 첫 화면이 아니다)");
     assert.equal(appSignedOutHome({ ...on, signedIn: true, pathname: "/" }), null, "로그인했으면 보내지 않는다(로그인 뒤 길은 따로)");
     assert.equal(appSignedOutHome({ ...on, signedIn: true, pathname: "/plan" }), null);
     assert.equal(appSignedOutHome({ ...on, talkOn: false, pathname: "/plan" }), null, "대화가 꺼져 있으면(비상 끄기) 없는 화면으로 보내지 않는다");
@@ -67,12 +67,13 @@ async function main() {
     assert.ok(!/appSignedOutHome|redirect\(/.test(uncomment(read("app/page.tsx"))), "첫 화면 파일은 따로 보내지 않는다(보내기는 미들웨어 한 곳)");
     const plan = uncomment(read("app/plan/page.tsx"));
     assert.match(plan, /const \{ inApp, talkOn \} = await appHomeHints\(\);\s*return <PlanHome inApp=\{inApp\} talkOn=\{talkOn\} \/>;/, "/plan 은 화면 안전망에 쓸 두 값만 넘긴다");
-    assert.match(uncomment(read("lib/talk/app-home-server.ts")), /return \{ inApp, talkOn: inApp && talkEnabled\(\) \};/, "웹 브라우저면 대화 스위치도 넘기지 않는다");
+    assert.match(uncomment(read("lib/talk/app-home-server.ts")), /return \{ inApp, talkOn: talkEnabled\(\) \};/, "대화 스위치는 앱 · 웹 같이 넘긴다(웹의 /plan 도 로그인 전이면 보낸다)");
     const client = uncomment(read("app/plan/PlanHome.tsx"));
-    const stale = client.slice(client.indexOf("if (account && !account.authenticated)"), client.indexOf("let sent = true;"));
-    assert.match(stale, /appSignedOutHome\(\{ inApp, talkOn, signedIn: false, pathname: window\.location\.pathname \}\)/, "낡은 쿠키(미들웨어는 로그인, 확인은 로그인 전) — 화면이 같은 규칙으로 보낸다");
+    const stale = client.slice(client.indexOf("if (!account.authenticated)"), client.indexOf("if (!entry) return;"));
+    assert.match(stale, /appSignedOutHome\(\{ inApp, talkOn, signedIn: false, pathname \}\)/, "낡은 쿠키(미들웨어는 로그인, 확인은 로그인 전) — 화면이 같은 규칙으로 보낸다");
     assert.match(stale, /return;\s*\}\s*$/, "로그인 전이면 대화 첫 화면 보내기(talkHomeRedirect)로 가지 않는다");
-    assert.ok(!/TALK_HOME_SENT_KEY/.test(stale), "로그인 전 보내기는 '보냈다' 표시를 읽지도 적지도 않는다");
+    assert.ok(!/sessionStorage/.test(client), "한 번 보냈다는 표시를 두지 않는다 — /plan 은 열 때마다 같은 규칙");
+    assert.match(client, /const \[stay, setStay\] = useState\(false\);[\s\S]*return stay \? <PlanList \/> : null;/, "어디로 갈지 알기 전에는 옛 사업 첫 화면을 그리지 않는다");
   });
 
   await rule("3) 로그인 전 대화 화면 = 인사 한 줄 + 단추 하나 · 사업 전용 문구 없음", () => {
@@ -92,7 +93,7 @@ async function main() {
 
   await rule("4) 로그인한 뒤 — 대화를 쓸 수 있는 계정은 누구나 /plan → /plan/talk · 못 쓰는 계정은 /plan/talk → /plan", () => {
     const ON = { TALK_ENABLED: "1" }, OPEN = { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1" };
-    const firstScreen = (entry: TalkEntry) => talkHomeRedirect({ entry, pathname: "/plan", search: "", sent: false });
+    const firstScreen = (entry: TalkEntry) => talkHomeRedirect({ entry, pathname: "/plan", search: "" });
     assert.equal(firstScreen(talkEntryOf(talkGate(OPERATOR, { env: ON, isOperator }))), TALK_HOME, "운영자 → 대화");
     assert.equal(firstScreen(talkEntryOf(talkGate(CUSTOMER, { env: OPEN, isOperator }))), TALK_HOME, "손님에게 열면(TALK_OPEN_TO_ALL=1) 손님도 → 대화");
     assert.equal(firstScreen(talkEntryOf(talkGate(CUSTOMER, { env: ON, isOperator }))), TALK_HOME, "기본(모두에게 열기 — 2026-12-06 \"그냥 오픈\")에서는 손님도 → 대화");
@@ -104,7 +105,7 @@ async function main() {
 
   await rule("5) 고리 없음 — 앱 · 웹 × 로그인 × 계정 × 스위치 모든 경우에 / 에서 몇 걸음 안에 멈추고 멈춘 화면이 맞다", () => {
     // openToAll — 손님에게 열린 세상(기본: 모두에게 열기 켜짐) · false 는 모두에게 열기를 닫은(값 0) 세상
-    type World = { inApp: boolean; signedIn: boolean; operator: boolean; talkOn: boolean; openToAll: boolean; sent: boolean };
+    type World = { inApp: boolean; signedIn: boolean; operator: boolean; talkOn: boolean; openToAll: boolean };
     /** 한 걸음 — 미들웨어(로그인 쿠키면 / → /plan) · 서버(appSignedOutHome) · 화면(TalkHome) · 대화 화면의 문을 차례로. 멈추면 화면 이름 */
     const step = (world: World, path: string): { go: string } | { screen: string } => {
       if (path === "/") {
@@ -118,8 +119,8 @@ async function main() {
         if (!world.signedIn) return { screen: "PlanList(로그인 전 · 대화 꺼짐)" };
         const env = { ...(world.talkOn ? { TALK_ENABLED: "1" } : {}), ...(world.openToAll ? { TALK_OPEN_TO_ALL: "1" } : { OPEN_ALL_TO_SIGNED_IN: "0" }) };
         const entry = talkEntryOf(talkGate(world.operator ? OPERATOR : CUSTOMER, { env, isOperator }));
-        const target = talkHomeRedirect({ entry, pathname: "/plan", search: "", sent: world.sent });
-        if (target) { world.sent = true; return { go: target }; }
+        const target = talkHomeRedirect({ entry, pathname: "/plan", search: "" });
+        if (target) return { go: target };
         return { screen: "PlanList" };
       }
       if (path === TALK_HOME) {
@@ -134,24 +135,25 @@ async function main() {
     };
     const bools = [false, true];
     let cases = 0;
-    for (const inApp of bools) for (const signedIn of bools) for (const operator of bools) for (const talkOn of bools) for (const openToAll of bools) for (const sent of bools) {
-      const world: World = { inApp, signedIn, operator, talkOn, openToAll, sent };
-      const label = JSON.stringify({ inApp, signedIn, operator, talkOn, openToAll, sent });
+    for (const inApp of bools) for (const signedIn of bools) for (const operator of bools) for (const talkOn of bools) for (const openToAll of bools) for (const start of ["/", "/plan"]) {
+      const world: World = { inApp, signedIn, operator, talkOn, openToAll };
+      const label = JSON.stringify({ inApp, signedIn, operator, talkOn, openToAll, start });
       const seen: string[] = [];
-      let path = "/", screen = "";
+      let path = start, screen = "";
       for (let i = 0; i < 6 && !screen; i++) {
-        assert.ok(!seen.includes(path) || path === "/plan", `${label}: ${seen.join(" → ")} → ${path} 고리`);
+        assert.ok(!seen.includes(path), `${label}: ${seen.join(" → ")} → ${path} 고리`);
         seen.push(path);
         const next = step(world, path);
         if ("screen" in next) screen = next.screen; else path = next.go;
       }
       assert.ok(screen, `${label}: 여섯 걸음 안에 멈추지 않는다(${seen.join(" → ")})`);
-      assert.ok(seen.filter((p) => p === "/plan").length <= 2, `${label}: /plan 을 두 번 넘게 지난다(${seen.join(" → ")})`);
       cases++;
       if (inApp && !signedIn && talkOn) assert.equal(screen, "TalkLogin", `${label}: 앱 · 로그인 전 · 대화 켜짐 → 새 대화의 로그인 안내`);
       if (inApp && !signedIn) assert.ok(!(talkOn && /PlanList|Home/.test(screen)), `${label}: 앱 · 로그인 전에 옛 사업 첫 화면이 나왔다(${screen})`);
-      if (!inApp && !signedIn) assert.equal(screen, "옛 Home(웹 · 소개 화면)", `${label}: 웹 · 로그인 전 → 첫 화면 그대로`);
-      if (signedIn && talkOn && (operator || openToAll) && !sent) assert.equal(screen, "Talk", `${label}: 대화를 쓸 수 있는 계정 → 대화`);
+      if (!inApp && !signedIn && start === "/") assert.equal(screen, "옛 Home(웹 · 소개 화면)", `${label}: 웹 · 로그인 전 / → 소개 화면 그대로`);
+      if (!inApp && !signedIn && start === "/plan" && talkOn) assert.equal(screen, "TalkLogin", `${label}: 웹 · 로그인 전 /plan → 새 대화의 로그인 안내(옛 사업 첫 화면이 아니다)`);
+      if (talkOn && (!signedIn || operator || openToAll)) assert.ok(!/PlanList/.test(screen), `${label}: 대화가 켜져 있고 쓸 수 있는데 옛 사업 첫 화면이 나왔다(${screen})`);
+      if (signedIn && talkOn && (operator || openToAll)) assert.equal(screen, "Talk", `${label}: 대화를 쓸 수 있는 계정 → 대화(몇 번을 열어도)`);
       if (signedIn && talkOn && !operator && !openToAll) assert.equal(screen, "PlanList", `${label}: 대화를 못 쓰는 계정 → 내 사업 첫 화면(없는 화면이 아니다)`);
       if (signedIn && !talkOn) assert.equal(screen, "PlanList", `${label}: 대화가 꺼져 있으면 → 내 사업 첫 화면`);
     }

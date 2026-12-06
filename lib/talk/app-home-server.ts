@@ -8,5 +8,5 @@ import { talkEnabled } from "./config";
  */
 export async function appHomeHints(): Promise<{ inApp: boolean; talkOn: boolean }> {
   const inApp = isAppRequest((await headers()).get("user-agent"));
-  return { inApp, talkOn: inApp && talkEnabled() };
+  return { inApp, talkOn: talkEnabled() };
 }

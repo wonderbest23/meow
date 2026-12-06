@@ -441,7 +441,7 @@ function talkScript(body, system, plainOnly = false) {
 /*
  * 사업 특화 대본(지침 biz-shape · biz-ideas · biz-improve — lib/talk/prompt.ts GENERAL_BUSINESS_SPECIAL)의 모양만 흉내 낸다. 진짜 AI 의 품질이 아니라 흐름을 0원으로 본다.
  *   사업화   '사업화 · 돈 벌 · 장사로 …' 말 → 한 줄 정의 · 누가 돈을 내나요 · 무엇을 파나요 · 처음 한 달 작은 실험(위험 · 불법 낱말이면 합법적인 가까운 모양) + 계획서 권유(대화에서 처음일 때만). 저장하지 않는다
- *   아이디어  '아이디어' + 부탁 → 세 개(한 줄 정의 · 왜 지금 · 처음 할 일) + 짐작이라고 밝힘 + 권유(처음일 때만)
+ *   아이디어  '아이디어' + 부탁 → 세 개(번호 + 이름 — 한 문장) + 짐작이라고 밝힘 + 권유(처음일 때만)
  *   개선     매출 · 손님이 줄었다 같은 운영 고민 → 이번 주 대책 셋(무엇을 · 어떻게 · 기대하는 변화) + 바로 만들 수 있는 것 한 줄(계획서 권유 없음)
  *   받아들임  바로 앞 AI 글에 '한 줄 정의'가 있고 계획서를 원하면(그걸로 · 응) → 그 정의 그대로 save_facts.business + make_plan(기존 확인 카드)
  */
@@ -451,13 +451,13 @@ function bizSpecial({ said, packed, lastAi, body, blocksOf, hasBusiness, mark })
   const offeredBefore = (body.messages ?? []).some(message => message.role === "assistant" && PLAN_OFFER_SAID.test(blocksOf(message).map(block => block?.text ?? "").join("\n")));
   const offer = offeredBefore ? "" : "\n\n마음에 드시면 이걸로 계획서를 만들어 드릴까요?";
   // 받아들임 — 정의 줄이 여러 개(아이디어 셋)면 '두 번째 · 세 번째'로 고른다
-  const defs = [...lastAi.matchAll(/한 줄 정의: ([^\n]+)/g)].map(hit => hit[1].trim());
+  const defs = [...lastAi.matchAll(/(?:한 줄 정의: |^\d\. )([^\n]+)/gm)].map(hit => hit[1].trim());
   if (defs.length && (/계획서/.test(packed) || /^(응|네|좋아|그래)/.test(said.trim())) && !/싫|말고|아니|괜찮/.test(packed)) {
     const pick = /세\s*번째|3번/.test(said) ? 2 : /두\s*번째|2번/.test(said) ? 1 : 0;
     return { text: "", calls: [...(hasBusiness ? [] : [{ name: "save_facts", input: { business: defs[Math.min(pick, defs.length - 1)] } }]), { name: "make_plan", input: {} }] };
   }
   if (/아이디어/.test(packed) && /추천|알려|뭐|있을까|줘|좋을/.test(packed)) {
-    return { text: `지금 아는 것만으로 세 가지 골라 봤어요. 숫자는 확인하지 않은 짐작이에요.\n\n1. 한 줄 정의: 동네 1인 가구에 주 2회 집밥 꾸러미를 배달하는 구독\n   - 왜 지금: 혼자 사는 집이 늘어 소량 구매를 찾는 사람이 많아요(짐작)\n   - 처음 할 일: 이웃 10명에게 시식 꾸러미를 나눠 반응을 받아 봐요\n2. 한 줄 정의: 동네 가게 사진 · 소개 글을 대신 만들어 주는 온라인 대행\n   - 왜 지금: 작은 가게도 지도 앱 사진과 글로 손님을 받아요(짐작)\n   - 처음 할 일: 근처 가게 3곳에 무료로 한 번 만들어 드려 봐요\n3. 한 줄 정의: 주말 반나절 동네 체험 수업을 열어 수강료를 받는 모임\n   - 왜 지금: 가까운 곳에서 짧게 배우는 수업을 찾는 사람이 있어요(짐작)\n   - 처음 할 일: 모집 글 하나로 한 번 열어 다섯 명을 모아 봐요${offeredBefore ? "" : "\n\n마음에 드는 쪽을 계획서로 만들어 드릴까요?"}${mark}`, calls: [] };
+    return { text: `지금 아는 것만으로 세 가지 골라 봤어요. 숫자는 확인하지 않은 짐작이에요.\n\n1. 동네 집밥 꾸러미 구독 — 혼자 사는 이웃에게 주 2회 배달해요.\n2. 동네 가게 사진 · 소개 글 대행 — 온라인으로 혼자 시작할 수 있어요.\n3. 주말 반나절 체험 수업 — 모집 글 하나로 열 수 있어요.${offeredBefore ? "" : "\n\n마음에 드는 쪽을 계획서로 만들어 드릴까요?"}${mark}`, calls: [] };
   }
   if (/사업화|사업으로|사업이될|사업될|돈벌|돈이될|돈될|돈되|장사로|팔아볼|팔수있/.test(packed)) {
     const topic = said.replace(/[?？!.~]+\s*$/, "").replace(/\s*(?:을|를)?\s*(?:이걸로|이거로|그걸로)?\s*(?:으로|로)?\s*(?:사업화|사업으로|사업이|사업|돈이|돈을|돈|장사로|팔아|팔 수).*$/, "").trim() || said.trim();

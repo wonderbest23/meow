@@ -94,8 +94,8 @@ async function main() {
 
   await rule("1) 지침에 세 규칙이 있다 — plan 줄 바로 뒤 · 사업 이야기일 때만 켜지는 조건 · 업종 말 없음", () => {
     const ids = TALK_RULES.map((item) => item.id), at = ids.indexOf("plan");
-    assert.deepEqual(GENERAL_BUSINESS_SPECIAL.map((item) => item.id), ["biz-shape", "biz-ideas", "biz-improve"]);
-    assert.deepEqual(ids.slice(at + 1, at + 4), ["biz-shape", "biz-ideas", "biz-improve"], "plan 줄 바로 뒤");
+    assert.deepEqual(GENERAL_BUSINESS_SPECIAL.map((item) => item.id), ["biz-shape", "biz-start", "biz-ideas", "biz-improve"]);
+    assert.deepEqual(ids.slice(at + 1, at + 5), ["biz-shape", "biz-start", "biz-ideas", "biz-improve"], "plan 줄 바로 뒤");
     const system = talkSystemPrompt();
     for (const item of GENERAL_BUSINESS_SPECIAL) assert.ok(system.includes(item.text), `지침에 ${item.id}`);
     assert.equal(system, talkSystemPrompt({ rules: optional.planOptionalRules() }), "옵션 모드 지침도 같은 표");
@@ -104,9 +104,12 @@ async function main() {
     // (가) 사업화 — 틀 세 칸 · 비웃지 않기 · 불법은 가까운 합법 모양 · 받아들이기 전엔 저장하지 않음 · 권유는 대화당 한 번 · 받아들이면 save_facts → make_plan
     const shape = text("biz-shape");
     for (const must of [/^When they ask you to turn something into a business/, /joke, an odd remark or a single word/, /never laugh it off/, /"어렵다"/, /who pays \(누가 돈을 내는지\)/, /what is sold \(무엇을 파는지\)/, /first month \(처음 한 달 작은 실험\)/, /nearest legal shape/, /not their business yet: do not save it until they adopt it/, /at most once in the whole conversation, in words or as a card/, /never add that offer again at the end of your answers to their other requests/, /counts as their words/, /save_facts/, /then call make_plan so the confirmation card appears/]) assert.match(shape, must);
-    // (나) 아이디어 — 상황에 맞춘 3개 · 한 줄 정의 · 왜 지금 · 처음 할 일 · 확인한 숫자만(웹 검색 · 출처), 아니면 짐작
+    // (가2) 첫마디 — 종류만 말했으면 바로 채워 권하지 않고, 되짚기 + 가벼운 질문 둘까지(고르기 쉬운 보기 · 건너뛰기) → 정리 뒤에만 권유
+    const start = text("biz-start");
+    for (const must of [/^When they first say they want to start a particular kind of business/, /do not fill in the customer, the product and the numbers yourself/, /do not offer the plan in that turn/, /say back in one or two sentences what you understood/, /at most two light questions/, /two or three example answers they can simply pick/, /they can skip them/, /only after that may the plan be offered/]) assert.match(start, must);
+    // (나) 아이디어 — 상황에 맞춘 3개 · 이름 + 한 문장 · 딸린 줄 없음 · 확인한 숫자만(웹 검색 · 출처), 아니면 짐작
     const ideas = text("biz-ideas");
-    for (const must of [/^When they ask for business ideas/, /not give an obvious generic list/, /do not question them first/, /three ideas fitted to what you know of them \(memory, the saved business, their area, budget and skills/, /one-line definition, why now, and the first thing to do/, /only when you have checked them - with a web search if you have one, naming the source/, /짐작이에요/, /unless the plan was already offered/]) assert.match(ideas, must);
+    for (const must of [/^When they ask for business ideas/, /not give an obvious generic list/, /do not question them first/, /three ideas fitted to what you know of them \(memory, the saved business, their area, budget and skills/, /each idea is its name and one plain sentence on why it suits them/, /No labelled sub-lines under an idea/, /no first tasks or to-do steps unless they ask how to start/, /only when you have checked them - with a web search if you have one, naming the source/, /짐작이에요/, /unless the plan was already offered/]) assert.match(ideas, must);
     // (다) 개선 — 이번 주 대책 3개(무엇을 · 어떻게 · 기대하는 변화) · 이 앱으로 실제 만들 수 있는 것만 · 숫자는 한 번에 하나
     const improve = text("biz-improve");
     for (const must of [/^When they bring a problem in a business they already run/, /skip general advice/, /three measures they can start this week/, /what to do, how to do it, and the change to expect/, /only things your tools or this chat can really produce/, /가격표 · 홍보 문구 · 경쟁 가게 비교/, /Never hold the measures back for numbers/, /single number instead - one at a time, never a list/]) assert.match(improve, must);
@@ -124,7 +127,7 @@ async function main() {
     assert.ok(TALK_RULES.find((item) => item.id === "work")!.text.includes(pressPromiseRule()), "일 맡기기 줄에 표에서 만든 약속");
     assert.match(pressPromiseRule(), /never press them, not even after approval/);
     const without = TALK_RULES.filter((item) => !GENERAL_BUSINESS_SPECIAL.some((extra) => extra.id === item.id));
-    assert.equal(without.length, TALK_RULES.length - 3);
+    assert.equal(without.length, TALK_RULES.length - GENERAL_BUSINESS_SPECIAL.length);
     assert.deepEqual(without.map((item) => item.id), ["role", "beginner", "business", "plan", ...TALK_RULES.map((item) => item.id).slice(TALK_RULES.findIndex((item) => item.id === "save"))], "다른 줄의 순서는 그대로");
     // 사업으로 끌고 가는 옛 문장이 돌아오지 않았다
     for (const push of [/turn what they say into a workable business/i, /write the business plan, and carry out/i, /ask the founder what business/i, /what business they want/i]) assert.ok(!push.test(talkSystemPrompt()), `${push}`);
@@ -199,7 +202,7 @@ async function main() {
     // 아이디어 셋 → "두 번째 걸로 계획서 만들어 줘" → 두 번째 정의가 저장
     const ideas = conversation();
     const listed = await ideas.say("요즘 해 볼 만한 사업 아이디어 추천해 줘");
-    const second = [...listed.text.matchAll(/한 줄 정의: ([^\n]+)/g)][1][1].trim();
+    const second = [...listed.text.matchAll(/^\d\. ([^\n]+)/gm)][1][1].trim();
     const picked = await ideas.say("두 번째 걸로 계획서 만들어 줘");
     assert.ok(picked.cards.some((item) => item.kind === "confirm-plan"), `확인 카드 — ${picked.text}`);
     assert.ok(JSON.stringify((await loadBusiness(store, ideas.ownerHash, ideas.planId))!.plan.answers).includes(second.slice(0, 20)), "고른 아이디어가 저장됐다");
@@ -220,9 +223,10 @@ async function main() {
     assert.match(read("scripts/talk-preview/real-check.ts"), /adopted: adoptedWords\(history, message\)/);
   });
 
-  await rule("7) 아이디어 3개(한 줄 정의 · 왜 지금 · 처음 할 일 · 짐작 표시) · 개선 대책 3개(무엇을 · 어떻게 · 기대하는 변화) + 바로 만들 것", async () => {
+  await rule("7) 아이디어 3개(이름 + 한 문장 · 딸린 줄 없음 · 짐작 표시) · 개선 대책 3개(무엇을 · 어떻게 · 기대하는 변화) + 바로 만들 것", async () => {
     const ideas = await conversation().say("사업 아이디어 추천해 줘");
-    for (const label of ["한 줄 정의", "왜 지금", "처음 할 일"]) assert.equal((ideas.text.match(new RegExp(label, "g")) ?? []).length, 3, `${label} 셋 — ${ideas.text}`);
+    assert.equal((ideas.text.match(/^\d\. \S/gm) ?? []).length, 3, `번호 줄 셋 — ${ideas.text}`);
+    assert.ok(!/한 줄 정의|왜 지금|할 일/.test(ideas.text) && !/^\s*-\s/m.test(ideas.text), `딸린 줄 · 할 일 목록 없이 짧게 — ${ideas.text}`);
     assert.match(ideas.text, /짐작/, "확인하지 않은 숫자는 짐작이라고 밝힌다");
     assert.match(ideas.text, /마음에 드는 쪽을 계획서로 만들어 드릴까요\?/);
     const talk = conversation();
