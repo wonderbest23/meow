@@ -62,6 +62,7 @@ const OWNER_DECISIONS_EXPECTED: OwnerDecision[] = [
   { id: "D4", date: "2026-12-05", kind: OWN, text: Q_SUBMIT, meaning: "승인 카드에서 승인한, 값이 그대로인 제출은 AI가 직접 누른다", covers: ["owner-approved-submit-agent-presses", "approval-flow-final-submit-human"] },
   { id: "D5", date: "2026-12-05", kind: OWN, text: Q_IDENTITY, meaning: "추천 = 간편인증에서 엔진은 [인증 요청]·[인증 완료]만 누르고, 동의 체크칸은 동의 카드로 손님에게 묻는다", covers: ["owner-identity-consent-card", "identity-consent-checkbox"] },
   { id: "D6", date: "2026-12-05", kind: OPS, source: "HANDOFF.md 13-1 금고가 사는 곳 · lib/agent/vault-login/items.ts 머리말", text: "비밀(로그인 상태 · API 키)은 작업 서버 공개키로 잠근 암호문으로만 둔다.", covers: ["owner-secrets-ciphertext-only", "connections-api-key-plain"] },
+  { id: "D7", date: "2026-12-06", kind: OPS, source: "2026-12-06 사장님 시뮬레이터 지적(앱 첫 화면이 웹과 다른 옛 모습) · HANDOFF.md 14장 범용 비서로 뒤집음", text: "앱 안 첫 화면은 로그인 전에도 새 대화 화면이다 — 옛 사업 첫 화면을 보이지 않는다.", covers: ["owner-app-signed-out-talk-home"] },
 ];
 /** 사장님이 한 말 그대로 — kind "사장님 원문" 의 text 는 이 가운데 하나여야 한다 */
 const OWNER_QUOTES = [Q_SUBMIT, Q_IDENTITY];
