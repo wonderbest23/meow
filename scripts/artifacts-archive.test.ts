@@ -250,7 +250,7 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 
   await rule("☰ 서랍 미니앱 줄(실측 12-1-a) — 탭 줄 다음 · 이모지 + 이름 · 뺀 것은 없다 · 흐린 '새 미니앱 만들기'는 시트와 같은 바로 보내기 · 회색 안내 2줄 · 스위치가 꺼지면 묶음이 없다", () => {
     const view = code("app/plan/talk/DrawerMiniapps.tsx"), nav = code("app/plan/talk/TalkNav.tsx");
-    assert.ok(nav.indexOf("TALK_TABS.map") < nav.indexOf("<DrawerMiniapps />") && nav.indexOf("<DrawerMiniapps />") < nav.indexOf("내 사업"), "탭 줄 다음, 내 사업 앞");
+    assert.ok(nav.indexOf("TALK_TABS.map") < nav.indexOf("<DrawerMiniapps />") && nav.indexOf("<DrawerMiniapps />") < nav.indexOf('tr("drawer.business")'), "탭 줄 다음, 내 사업 앞(글은 번역 표 drawer.business)");
     assert.match(view, /item\.kind === "miniapp" && item\.inTab !== false/);
     assert.match(view, /href=\{miniappHref\(app\.id\)\}/);
     assert.match(view, /onClick=\{\(\) => queueTalkSend\(session\(\), "miniapp"\)\}/);

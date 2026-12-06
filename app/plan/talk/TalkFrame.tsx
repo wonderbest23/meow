@@ -9,6 +9,7 @@ import { TALK_PARTNER, TALK_PILL_LABEL, TALK_SETTINGS_HREF } from "./talk-partne
 import { TALK_PROFILE_HREF, useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
 import { ScreenBackdrop } from "../../../components/screen-backdrop";
 import { useTalkProfile } from "./talk-profile";
+import { useT } from "../../../lib/i18n/client";
 import { useFrameViewport } from "./use-frame-viewport";
 import styles from "./frame.module.css";
 
@@ -79,8 +80,9 @@ export function TalkFrame({ title, state, sheet, busy, working = false, planId, 
  * onMenu 가 없으면(소개 화면의 그림 화면) ☰ 은 눌러도 아무 일 없다 — 그 화면은 통째로 inert 다.
  */
 export function TalkHead({ drawer = false, onMenu, inert, center, action, right }: { drawer?: boolean; onMenu?(): void; inert?: boolean; center?: ReactNode; action?: TalkHeadAction; right?: ReactNode }) {
+  const tr = useT();
   return <header className={styles.head} data-talk-head="" inert={inert}>
-    <button type="button" className={styles.round} aria-label="메뉴 열기" aria-expanded={drawer} aria-haspopup="dialog" onClick={onMenu} data-talk-menu-button="">
+    <button type="button" className={styles.round} aria-label={tr("drawer.open")} aria-expanded={drawer} aria-haspopup="dialog" onClick={onMenu} data-talk-menu-button="">
       {/* 줄 두 개(참고 앱의 ☰ 은 두 줄) */}
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 9h14M5 15h14" /></svg>
     </button>

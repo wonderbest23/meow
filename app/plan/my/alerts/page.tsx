@@ -14,9 +14,11 @@ import { pushEnabled } from "../../../../lib/push/config";
 import { ScheduleAlertSwitch } from "../ScheduleAlertSwitch";
 import { scheduleEnabled } from "../../../../lib/schedule/config";
 import { noticeSettingsServer } from "../../../../lib/schedule/server";
+import { t } from "../../../../lib/i18n";
+import { TALK_PARTNER } from "../../talk/talk-partner";
 import styles from "../my.module.css";
 
-export const metadata: Metadata = { title: "알림 | 오늘창업" };
+export const metadata: Metadata = { title: t("ko", "alerts.meta", { name: TALK_PARTNER }) };
 export const dynamic = "force-dynamic";
 
 /*

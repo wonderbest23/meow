@@ -7,10 +7,12 @@ import { talkProfileOn } from "../../../../lib/talk/profile-server";
 import { PROFILE_TAB_PARAM, profileDoneItems, profileSchedules, profileTab } from "../../../../lib/talk/profile-view";
 import { activityServer, scheduleStoreServer } from "../../../../lib/schedule/server";
 import { WAIT_SCREEN_HREF, waitEnabled } from "../../../../lib/wait/config";
+import { t } from "../../../../lib/i18n";
+import { TALK_PARTNER } from "../talk-partner";
 import { TalkLogin } from "../TalkLogin";
 import { TalkProfile } from "./TalkProfile";
 
-export const metadata: Metadata = { title: "오늘창업 · 프로필 | 오늘창업" };
+export const metadata: Metadata = { title: t("ko", "profile.meta.page", { name: TALK_PARTNER }) };
 export const dynamic = "force-dynamic";
 
 /*
