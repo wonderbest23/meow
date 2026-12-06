@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { keepTyping } from "../../../lib/client/keep-typing";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowUp, AudioLines, ChevronDown, CircleAlert, Plus, X } from "lucide-react";
@@ -739,7 +740,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
         {reply && <p className={styles.replying} data-talk-replying><span>{reply.role === "user" ? "내 말" : "오늘창업"}에 답장 · {reply.text}</span><button type="button" aria-label="답장 취소" onClick={() => setReply(null)}><X size={16} aria-hidden="true" /></button></p>}
         {/* 첨부(+) — 입력창 위 작은 상자(실측 3-11 · TalkAttachMenu) */}
         {attach && <TalkAttachMenu planId={planId} pickable={extras} onPick={pick} onClose={() => setAttach(false)} />}
-        <form className={styles.composer} data-talk-composer data-multi={multi ? "" : undefined} onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <form className={styles.composer} data-talk-composer onMouseDown={keepTyping} data-multi={multi ? "" : undefined} onSubmit={(event) => { event.preventDefault(); submit(); }}>
           <button type="button" className={styles.plus} aria-label="첨부" aria-expanded={attach} onClick={() => setAttach((open) => !open)}><Plus aria-hidden="true" /></button>
           <textarea ref={box} value={draft} rows={1} maxLength={TALK_LIMITS.message} aria-label="메시지" enterKeyHint="send"
             placeholder={reply ? "답장 쓰기" : chips ? "답하거나, 궁금한 걸 물어보세요" : "무엇이든 물어보세요"}
