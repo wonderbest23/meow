@@ -6,6 +6,7 @@ import { TALK_MESSAGES, type TalkHistoryTurn, type TalkRequest } from "./protoco
 import { ATTACH_REFUSED, parseTalkAttachments } from "./attach";
 import { talkExtrasOn } from "./extras";
 import { siteFront } from "./result-link";
+import { cleanAgain } from "./work-line-keep";
 
 /*
  * /api/talk 가 AI 를 부르기 전에 거치는 문과 상한 — next 전용 기능을 쓰지 않아 시험이 그대로 돈다(scripts/talk-engine.test.ts).
@@ -50,8 +51,7 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
   const report = typeof reported.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(reported.runId) ? { runId: reported.runId, ...(site ? { site } : {}) } : null;
   const clientMsgId = typeof input.clientMsgId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.clientMsgId) ? input.clientMsgId : "";
   // 줄 세웠던 부탁을 다시 보낸 숨은 차례(lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued) — 처음 보낸 말 번호만. 결과 차례와 함께 오면 결과 차례로 본다
-  const againOf = ((input.again ?? {}) as Record<string, unknown>).of;
-  const again = !report && typeof againOf === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(againOf) ? { of: againOf } : null;
+  const again = !report ? cleanAgain(input.again) : null;
   const replied = (input.replyTo ?? {}) as Record<string, unknown>;
   const quote = typeof replied.text === "string" ? replied.text.replace(/\s+/g, " ").trim().slice(0, 200) : "";
   // 앞 차례 보기 칩과 같은 말 = 그 칩을 눌러 보낸 말(명세 02 §2-2 context — 어느 단추인지)

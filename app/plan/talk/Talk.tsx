@@ -26,10 +26,11 @@ import { resumeForVisit, type TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
 import { thinkingEnd, thinkingInto, thinkingOn, thinkingPlan, thinkingStart, thinkingWaitingTurns, workPatchOf, workPlaceAt } from "../../../lib/talk/thinking";
 import { againTurns, dueAsks, type QueuedAsk } from "../../../lib/talk/queued-asks";
+import { keptAsks, newAsks, withQueued } from "../../../lib/talk/work-line-keep";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
 import { boldOnce } from "../../../lib/talk/reply-style";
 import { clearServerNewTalk, fetchServerTalk, mergeTalk, pushServerTalk, talkAnswerId } from "../../../lib/talk/history-sync";
-import { recoverTalkAnswer, TALK_FINISH_BAND, TALK_FINISH_HEADER, wakeableSleep } from "../../../lib/talk/finish-turn";
+import { recoverTalkTurn, TALK_FINISH_BAND, TALK_FINISH_HEADER, wakeableSleep } from "../../../lib/talk/finish-turn";
 import { epochChanged, keepAcrossEpoch, knownEpoch, rememberEpoch } from "../../../lib/talk/seq-sync";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { approvalSaid } from "../../../lib/agent/run/approval";
@@ -192,7 +193,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     all.current = [...merged, ...fresh]; setMessages(all.current);
     pushServerTalk(key, { messages: upload, ...(server.lastSeq ? { read: server.lastSeq } : {}) });
     // 서버가 끝까지(명세 10 §12-5 강제 종료) — 앱을 껐다 연 사이 아직 만드는 중인 답은 끝날 때까지 다시 받아 채운다(lib/talk/finish-turn.ts)
-    for (const id of server.sending ?? []) void recoverTalkAnswer({ answerId: id, read: () => fetchServerTalk(key), sleep: wakeableSleep, now: Date.now }).then((got) => { if (got && plan.current === key) update((current) => current.map((message) => (message.id === id ? got : message))); });
+    for (const id of server.sending ?? []) { const saidId = id.endsWith("-a") ? id.slice(0, -2) : undefined; void recoverTalkTurn({ answerId: id, saidId, read: () => fetchServerTalk(key), sleep: wakeableSleep, now: Date.now }).then((got) => { if (got && plan.current === key) update((current) => current.map((message) => (message.id === id ? got.answer : message.id === saidId && got.queued.length ? got.queued.reduce(withQueued, message) : message))); }); }
   }, [update]);
   /** 실시간으로 받은 말 — 받는 사이 다른 대화로 옮겼거나 답이 돌기 시작했으면 버린다 */
   const liveApply = useCallback((key: string | null) => (change: (current: TalkMessage[]) => TalkMessage[]) => { if (plan.current === key && !busy.current) update(change); }, [update]);
@@ -319,9 +320,10 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
       setBand(TALK_FINISH_BAND);
       // 끊긴 뒤 약 11초에 상태 줄 · 타자 중만 걷는다(10 §12-5 [실측] — 띠는 남는다)
       const quiet = window.setTimeout(() => { setStreaming(null); setActivity(""); }, 11_000);
-      const got = await recoverTalkAnswer({ answerId: reply.id, read: () => fetchServerTalk(plan.current), sleep: wakeableSleep, now: Date.now });
+      const got = await recoverTalkTurn({ answerId: reply.id, saidId: said.id, read: () => fetchServerTalk(plan.current), sleep: wakeableSleep, now: Date.now });
       window.clearTimeout(quiet); setBand("");
-      if (got) patch(reply.id, () => got); else fail(TALK_MESSAGES.failed);
+      // 끊긴 사이 서버가 줄 세운 부탁도 손님 말에 — 다시 세우기는 기록에서(lib/talk/work-line-keep.ts)
+      if (got) { patch(reply.id, () => got.answer); if (got.queued.length) patch(said.id, (message) => got.queued.reduce(withQueued, message)); } else fail(TALK_MESSAGES.failed);
     };
     try {
       const res = await fetch("/api/talk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(plan.current ? { planId: plan.current } : {}), clientMsgId: said.id, ...(said.again ? { again: said.again } : {}), ...(said.replyTo ? { replyTo: said.replyTo } : {}), message: said.text, history, ...(shown?.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(said.report ? { report: said.report } : {}), ...(deviceBrowserPlugin() !== null ? { deviceBrowser: true } : {}), ...(attached.current.get(said.id)?.length ? { attachments: attached.current.get(said.id)!.map(({ kind, name, mediaType, data }) => ({ kind, name, mediaType, data })) } : {}) }) });
@@ -355,6 +357,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
           // 앞 일이 도는 중이라 줄 세운 부탁 — 그 일의 결과 차례 뒤에 다시 보낸다(아래 flushAsks)
           else if (event.type === "queued") {
             asks.current.push({ runId: event.runId, id: said.id, ...(event.goal ? { goal: event.goal } : {}), order: event.order });
+            // 대화 기록에도 — 앱을 닫았다 열어도 줄이 남게(lib/talk/work-line-keep.ts)
+            patch(said.id, (message) => withQueued(message, { runId: event.runId, ...(event.goal ? { goal: event.goal } : {}), order: event.order }));
             // 이 화면에 카드가 없는 앞 일 — 따로 지켜본다(끝나면 lineEnded)
             if (!all.current.some((message) => message.cards?.some((card) => card.kind === "work" && card.runId === event.runId))) setLineRuns((runs) => (runs.includes(event.runId) ? runs : [...runs, event.runId]));
           }
@@ -390,6 +394,18 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     flushAsks();
     void pump();
   }, [flushAsks, pump]);
+
+  /* 앱을 닫았다 열어도 줄 선 부탁이 남게 — 대화 기록(손님 말의 queued)에서 아직 다시 가지 않은 항목을 줄에 다시 세운다(lib/talk/work-line-keep.ts) */
+  useEffect(() => {
+    if (!ready) return;
+    const added = newAsks(keptAsks(all.current, Date.now()), asks.current);
+    if (!added.length) return;
+    asks.current = [...asks.current, ...added];
+    const loose = added.map((ask) => ask.runId).filter((runId) => !all.current.some((message) => message.cards?.some((card) => card.kind === "work" && card.runId === runId)));
+    if (loose.length) setLineRuns((runs) => [...new Set([...runs, ...loose])]);
+    flushAsks();
+    void pump();
+  }, [ready, messages, flushAsks, pump]);
 
   /** 끊겨서 못 보낸 말 가운데 아직 줄에 없는 것 — 새 말보다 먼저 줄 세운다(말한 차례대로 가게) */
   const backlog = useCallback(() => all.current.filter((message) => message.sendError && pending.current.has(message.id) && !queue.current.includes(message.id) && message.id !== flying.current).map((message) => message.id), []);
