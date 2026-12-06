@@ -122,7 +122,7 @@ export async function talkExtras({ page, width, violations, talkSay, talkSend, c
     for (const [name, url, card] of [["링크 미리보기", "https://link.preview.example/page", true], ["링크 미리보기 · 그림", "https://link.preview.example/with-image", true], ["링크 미리보기 · 내부 주소", "https://inside.preview.example/admin", false]]) {
       await talkSay(`이 글 ${url} 재미있네요`); await talkSend();
       const shown = await page.waitForFunction(`(() => { const bubble = [...document.querySelectorAll("[data-talk-message=user]")].find(el => el.innerText.includes(${JSON.stringify(url)})); const next = bubble?.nextElementSibling; return next?.matches("[data-talk-link-preview]") && (!${JSON.stringify(url.includes("with-image"))} || next.querySelector("img")?.complete); })()`, { timeout: card ? 15000 : 6000 }).then(() => true).catch(() => false);
-      await page.waitForFunction(`!document.querySelector("[data-talk-typing]")`, { timeout: 20000 }).catch(() => {});
+      await page.waitForFunction(`!document.querySelector("[data-talk-thinking][data-state=live]")`, { timeout: 20000 }).catch(() => {});
       await sleep(600);
       if (!card) { if (shown) say(name, ["사설 주소로 풀리는 이름인데 미리보기 카드가 그려졌어요"]); continue; }
       if (!shown) { say(name, ["주소를 보냈는데 미리보기 카드가 뜨지 않았어요"]); continue; }

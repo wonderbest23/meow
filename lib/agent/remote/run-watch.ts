@@ -19,7 +19,8 @@ export const RUN_WATCH = {
   goneAfter: 3,
 } as const;
 
-export type WatchedRun = Pick<RunState, "status" | "result" | "ended"> & { activity?: { label?: string } | null };
+/** steps: 걸음 기록(쉬운 말 한 줄씩) — 대화 안 생각하는 중 덩어리가 한 줄씩 쌓는다(lib/talk/thinking.ts workThinking) */
+export type WatchedRun = Pick<RunState, "status" | "result" | "ended"> & { activity?: { label?: string } | null; steps?: RunState["steps"] };
 /** 한 번 물은 답 — state: 지금 상태 · gone: 없는 작업(남의 것 · 지워짐) · retry: 이번에는 못 읽음 */
 export type RunRead = { kind: "state"; run: WatchedRun } | { kind: "gone" } | { kind: "retry" };
 export type RunWatchClock = { after(fn: () => void, ms: number): () => void };
@@ -50,6 +51,8 @@ export function watchRun(opts: {
   read(): Promise<RunRead>; clock: RunWatchClock; doc: RunWatchDoc;
   /** 도는 중의 상태 한 줄(없으면 null — 사람 차례 · 아직 모름) */
   onLine?(text: string | null): void;
+  /** 읽은 상태 그대로(걸음 · 상태) — 도는 동안 읽을 때마다(끝난 상태는 onEnd 가 같은 모양으로 받는다) */
+  onState?(run: WatchedRun): void;
   onEnd(run: WatchedRun): void; onGone?(): void;
 }): { stop(): void } {
   let stopped = false, asking = false, missing = 0, failed = 0, timer: (() => void) | null = null;
@@ -67,6 +70,7 @@ export function watchRun(opts: {
     else if (got.kind === "state") {
       missing = 0;
       if (runEnded(got.run.status)) { finish(); opts.onEnd(got.run); return; }
+      opts.onState?.(got.run);
       opts.onLine?.(got.run.status === "running" ? got.run.activity?.label || null : null);
     }
     next();

@@ -13,7 +13,8 @@ export default async function talkResumeOnce({ page, BASE, width, violations, sl
   const until = async (what, probe, ms = 60000) => { const end = Date.now() + ms; for (;;) { const value = await probe().catch(() => null); if (value) return value; if (Date.now() > end) throw new Error(`기다리다 멈춤: ${what}`); await sleep(150); } };
   const open = async (path) => { await page.goto(`${BASE}${path}`, { waitUntil: "domcontentloaded", timeout: 120000 }); await until("입력칸", () => page.$("[data-talk-composer] textarea")); };
   const say = async (text) => { const box = await until("입력칸", () => page.$("[data-talk-composer] textarea")); await box.click(); await box.type(text, { delay: 1 }); await page.evaluate(() => document.querySelector("[data-talk-composer] button[type=submit]")?.click()); };
-  const quiet = async () => { await sleep(400); await until("차례가 끝난다", async () => !(await page.$("[data-talk-typing]")) && !(await page.$("[data-talk-receipt]"))); };
+  // 차례가 끝남 = 도는 덩어리가 없다(답 글 앞 점 셋 대신 생각하는 중 덩어리 — 2026-12-06 사장님 결정)
+  const quiet = async () => { await sleep(400); await until("차례가 끝난다", async () => !(await page.$("[data-talk-thinking][data-state=live]")) && !(await page.$("[data-talk-receipt]"))); };
   const count = () => page.$$eval("[data-talk-resume]", (els) => els.length);
   let slow = false;
   const onRequest = (request) => {

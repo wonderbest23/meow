@@ -53,7 +53,7 @@ async function main() {
       const problems = await page.evaluate((width) => {
         const out: string[] = [];
         if (document.scrollingElement!.scrollWidth > width + 1) out.push(`옆으로 넘침 ${document.scrollingElement!.scrollWidth}px`);
-        if (document.querySelectorAll("[data-talk-activity]").length > 1) out.push("상태 줄이 둘 이상");
+        if (document.querySelectorAll("[data-talk-thinking][data-state=live]").length > 1) out.push("도는 덩어리가 둘 이상");
         if (document.querySelector("dialog[open]")) out.push("팝업이 떠 있다");
         return out;
       }, W);
@@ -63,7 +63,7 @@ async function main() {
     const end = async () => { await page.evaluate(() => { const node = document.querySelector("[data-talk-thread]"); if (node) node.scrollTop = node.scrollHeight; }); await sleep(300); };
     const say = async (text: string) => { const box = await until("입력칸", () => page.$("[data-talk-composer] textarea")); await box.click(); await box.type(text, { delay: 2 }); await page.evaluate(() => (document.querySelector("[data-talk-composer] button[type=submit]") as HTMLButtonElement).click()); };
     const aiTexts = () => page.$$eval("[data-talk-message=assistant]", (els) => els.map((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim()));
-    const header = () => page.$eval("[data-talk-activity]", (el) => (el.textContent ?? "").trim()).catch(() => "");
+    const header = () => page.$eval("[data-talk-thinking][data-state=live] [data-thinking-line]:last-child", (el) => (el.textContent ?? "").trim()).catch(() => "");
     const request = (kind: string) => until(`${kind} 카드`, () => page.$(`[data-agent-run-card]:not([hidden]) [data-agent-request=${kind}]`), 90_000);
 
     // 1 — 한 문장 → AI 한 문장 → 진행 중 한 줄은 머리줄에
@@ -74,7 +74,7 @@ async function main() {
     assert.equal(first.split("읽기만 하고").length - 1, 1, `같은 말 두 번 없음: ${first}`);
     assert.ok(!/여쭤볼게요\. .*\?|그동안/.test(first.replace("먼저 여쭤볼게요.", "")), `설정 질문이 붙지 않는다: ${first}`);
     assert.equal(await page.$("[data-talk-choices] button"), null, "보기 칩이 없다");
-    const running = await until("진행 한 줄(머리줄)", async () => { const text = await page.$eval("[data-talk-activity]", (el) => (el.textContent ?? "").trim()).catch(() => ""); return text || null; }, 30_000, 40).catch(() => "");
+    const running = await until("진행 줄(생각하는 중 덩어리)", async () => { const text = await page.$eval("[data-talk-thinking][data-state=live] [data-thinking-line]:last-child", (el) => (el.textContent ?? "").trim()).catch(() => ""); return text || null; }, 30_000, 40).catch(() => "");
     if (running) { assert.equal(await page.$("[data-agent-run-card]:not([hidden])"), null, "진행 중에는 대화 안에 작업 카드가 없다"); await end(); await shot("02-진행중-머리줄-한줄"); }
     else console.log("  (진행 한 줄은 너무 빨라 캡처하지 못했어요 — 곧바로 선택 카드로 갔어요)");
 
@@ -104,7 +104,7 @@ async function main() {
     // 3 — 끝나면 AI 가 말로 결과(명세 10 §4-4 — 대화 안에 '끝났어요 · ✓' 줄이 없다)
     await until("끝난 일 카드가 사라진다", async () => !(await page.$("[data-talk-card=work]")), 90_000);
     // 답이 끝까지 흘러나온 뒤(상태 줄 없음 · 끝 글자까지) 찍는다 — 끝난 답은 잘리지 않고, 같은 문장이 두 번 나오지 않는다
-    const settled = async (count: number) => until(`결과 답 ${count}개가 끝까지`, async () => { const done = (await aiTexts()).filter((text) => /\(미리보기 가짜 AI\)$/.test(text) && /(끝냈어요|확인했어요|마쳤어요|하지 못했어요)/.test(text) && !/이어서 할게요/.test(text)); return done.length >= count && !(await page.$("[data-talk-activity]")) ? done : null; }, 60_000);
+    const settled = async (count: number) => until(`결과 답 ${count}개가 끝까지`, async () => { const done = (await aiTexts()).filter((text) => /\(미리보기 가짜 AI\)$/.test(text) && /(끝냈어요|확인했어요|마쳤어요|하지 못했어요)/.test(text) && !/이어서 할게요/.test(text)); return done.length >= count && !(await page.$("[data-talk-thinking][data-state=live]")) ? done : null; }, 60_000);
     const once = (text: string) => { const sentences = text.replace(/\(미리보기 가짜 AI\)$/, "").split(/(?<=[.요])\s+/).map((item) => item.trim()).filter(Boolean); assert.equal(new Set(sentences).size, sentences.length, `같은 문장이 두 번: ${text}`); };
     const told = await settled(1); once(told.at(-1)!); assert.match(told.at(-1)!, /10시/, `결과 값이 말로 전해진다: ${told.at(-1)}`);
     assert.equal(await page.$("[data-talk-card=work][data-folded]"), null, "끝난 일의 접힌 줄이 없다");
@@ -189,7 +189,7 @@ async function main() {
     console.log("  브라우저 카드 만료:", JSON.stringify(expired));
     assert.deepEqual(expired, { pill: "만료됨 · 다시 열기", time: false, open: false, thumb: "0.46", still: true }, "만료 모양(흐린 썸네일 — 지워지지 않는 그림으로)");
     // 멈춘 결과도 AI 가 말로 전한다(카드에 끝 줄을 그리지 않는다 — 명세 10 §4-4)
-    const toldStop = await until("멈춘 결과를 말로", async () => { const told = await stopTold(); return told.length > toldBefore && !(await page.$("[data-talk-activity]")) ? told : null; }, 60_000);
+    const toldStop = await until("멈춘 결과를 말로", async () => { const told = await stopTold(); return told.length > toldBefore && !(await page.$("[data-talk-thinking][data-state=live]")) ? told : null; }, 60_000);
     console.log("  멈춘 뒤 AI:", toldStop.at(-1));
     const order = (await page.evaluate(`(() => { const lines = [...document.querySelectorAll("[data-talk-message]")]; return [lines.findLastIndex((el) => el.querySelector("[data-agent-browser][data-expired]")), lines.findLastIndex((el) => /끝까지 하지 못했어요/.test(el.textContent || ""))]; })()`)) as number[];
     assert.ok(order[0] >= 0 && order[0] < order[1], `만료 카드 → AI 의 결과 말 순서가 아니에요(${order})`);
@@ -210,13 +210,13 @@ async function main() {
     await sleep(400);
     assert.equal(await reopenSaid(), 1, "세 번 눌러도 손님 말은 하나");
     assert.ok(await page.$eval("[data-talk-card=browser] [data-agent-browser-reopen]", (el) => (el as HTMLButtonElement).disabled), "누른 뒤에는 못 누른다");
-    const posted = await until("손님 말이 AI 에게 갔다(읽음)", async () => !(await page.$("[data-talk-activity]")) && (await page.evaluate(() => [...document.querySelectorAll("[data-talk-message=user]")].some((el) => (el.textContent ?? "").includes("브라우저를 다시 열어 줘") && !el.hasAttribute("data-unsent")))), 60_000);
+    const posted = await until("손님 말이 AI 에게 갔다(읽음)", async () => !(await page.$("[data-talk-thinking][data-state=live]")) && (await page.evaluate(() => [...document.querySelectorAll("[data-talk-message=user]")].some((el) => (el.textContent ?? "").includes("브라우저를 다시 열어 줘") && !el.hasAttribute("data-unsent")))), 60_000);
     assert.ok(posted);
     // 그 말의 AI 답이 끝까지 흘러나온 뒤 다음 장면으로(답이 흐르는 동안은 되돌리기를 고를 수 없다) — 대화 글이 1.5초 그대로이고 상태 줄 · 타자 점이 없을 때
     let lastText = "", still = 0;
     await until("다시 열기 뒤 AI 답이 끝까지", async () => {
       const now = await page.evaluate(() => document.querySelector("[data-talk-thread]")?.textContent ?? "");
-      if (now === lastText && !(await page.$("[data-talk-activity]")) && !(await page.$("[data-talk-typing]"))) still += 1; else { still = 0; lastText = now; }
+      if (now === lastText && !(await page.$("[data-talk-thinking][data-state=live]")) && !(await page.$("[data-talk-thinking][data-state=live]"))) still += 1; else { still = 0; lastText = now; }
       return still >= 6;
     }, 60_000, 250);
     // 7 — 말풍선 길게 누르기(손가락 0.45초) → [답장] [복사] [여기로 되돌리기]
@@ -257,7 +257,7 @@ async function main() {
     assert.equal(await page.$("[data-talk-resend]"), null, "[다시 보내기] 단추가 없다");
     await end(); await shot("10-보내기실패-전송안됨");
     const aiBefore = (await aiTexts()).length;
-    await until("저절로 다시 보낸 말에 답", async () => !(await page.$("[data-talk-band]")) && !(await page.$("[data-talk-activity]")) && (await aiTexts()).length > aiBefore, 60_000);
+    await until("저절로 다시 보낸 말에 답", async () => !(await page.$("[data-talk-band]")) && !(await page.$("[data-talk-thinking][data-state=live]")) && (await aiTexts()).length > aiBefore, 60_000);
     assert.equal((await page.$$("[data-talk-message=user]")).length, before + 1, "다시 보내도 손님 말은 하나");
     page.off("request", block); await page.setRequestInterception(false);
     await sleep(600); await end(); await shot("11-다시보낸뒤");

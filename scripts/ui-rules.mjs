@@ -259,10 +259,12 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
     const thread = document.querySelector("[data-talk-thread]");
     if (thread) {
       if (thread.querySelector("[data-talk-card=work][data-folded]")) out.push("대화 안에 일 카드의 접힌 줄(끝났어요 · 준비하는 중)이 있어요");
-      if (thread.querySelector("[data-talk-activity], [data-talk-work-line]")) out.push("대화 안에 진행 상태 줄이 있어요(머리줄에만)");
+      // 진행은 대화 안 '생각하는 중' 덩어리에만(2026-12-06 사장님 결정) — 옛 상태 줄 · 일 진행 줄을 덩어리 밖에 그리지 않는다
+      if (thread.querySelector("[data-talk-activity], [data-talk-work-line]")) out.push("대화 안에 덩어리 밖 진행 상태 줄이 있어요(생각하는 중 덩어리에만)");
       if ([...thread.querySelectorAll("button, a")].some(el => /화면 보기|다시 보내기/.test(el.innerText || ""))) out.push("대화 안에 [화면 보기] · [다시 보내기]가 있어요");
     }
-    if (document.querySelector("[data-talk-head] [data-talk-activity] button")) out.push("상태 한 줄에 단추가 있어요");
+    // 바꾼 까닭(2026-12-06 사장님 결정): 머리줄에는 진행 글이 없다 — 상태 한 줄 자체가 있으면 떨어진다(예전: 상태 한 줄 안 단추만 봤다)
+    if (document.querySelector("[data-talk-head] [data-talk-activity]")) out.push("머리줄에 진행 글이 있어요(대화 안 덩어리에만)");
   }
   return out;
 })(${JSON.stringify(MEASURED)}, ${JSON.stringify(screen)}, ${JSON.stringify(current)})`;
@@ -1046,9 +1048,14 @@ try {
         if (await userCount() !== before) violations.push(`${width}px · 자율 채팅(빈 칸 보내기) · 글이 없는데 보내졌어요`);
         await talkSay("아파트 단지 상가에서 혼자 수제 도시락 가게를 열고 싶어요. 도시락 하나 8,000원에 포장으로만 팔아요.");
         await talkCheck("자율 채팅(입력 중)");
-        // 상태 한 줄 = 참고 앱 실측 다섯 가지 글만(lib/agent/status-words.ts · 명세 16) — 보내는 순간부터 머리줄 상태 글을 모두 모은다
-        const statusLines = [...readFileSync(new URL("../lib/agent/status-words.ts", import.meta.url), "utf8").matchAll(/^\s+\w+: "([^"]+)",$/gm)].map((match) => match[1]);
-        await page.evaluate(`(() => { window.__statusSeen = []; const note = () => { const t = (document.querySelector("[data-talk-activity]")?.textContent || "").trim(); if (t && window.__statusSeen.at(-1) !== t) window.__statusSeen.push(t); }; window.__statusWatch?.disconnect(); window.__statusWatch = new MutationObserver(note); window.__statusWatch.observe(document.body, { subtree: true, childList: true, characterData: true }); })()`);
+        /*
+         * 생각하는 중 덩어리(2026-12-06 사장님 결정 — 머리줄 상태 한 줄을 대신한다) — 보내는 순간부터 덩어리의 머리 글 · 단계 줄을 모두 모은다.
+         *   단계 줄은 덩어리 문구 표(lib/talk/thinking.ts THINKING_WORDS · THINKING_TOOL_WORDS)의 말만 · 첫 줄은 '부탁 읽는 중' · 머리줄에는 진행 글이 한 번도 없다
+         */
+        const thinkingSource = readFileSync(new URL("../lib/talk/thinking.ts", import.meta.url), "utf8");
+        const tableOf = (name) => { const from = thinkingSource.indexOf(`export const ${name}`); const body = thinkingSource.slice(from, thinkingSource.indexOf("};", from)); return [...body.matchAll(/^\s+\w+: "([^"]+)",$/gm)].map((match) => match[1]); };
+        const thinkingWords = [...tableOf("THINKING_WORDS"), ...tableOf("THINKING_TOOL_WORDS")];
+        await page.evaluate(`(() => { window.__thinkSeen = []; window.__thinkHeads = []; window.__headStatus = 0; const note = () => { if (document.querySelector("[data-talk-head] [data-talk-activity]")) window.__headStatus += 1; for (const block of document.querySelectorAll("[data-talk-thinking][data-state=live]")) { const head = (block.querySelector("[data-thinking-head]")?.textContent || "").trim(); if (head && window.__thinkHeads.at(-1) !== head) window.__thinkHeads.push(head); for (const li of block.querySelectorAll("[data-thinking-line]")) { const t = (li.textContent || "").trim(); if (t && !window.__thinkSeen.includes(t)) window.__thinkSeen.push(t); } } }; window.__statusWatch?.disconnect(); window.__statusWatch = new MutationObserver(note); window.__statusWatch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); })()`);
         await talkSend();
         // 규칙 ⑥ — 말을 보낸 뒤에는 동의 창이 뜨지 않는다(들어올 때 끝났다)
         await noCardAfterSend(page, width, "자율 채팅(첫 말)");
@@ -1057,24 +1064,27 @@ try {
          * 범용 비서(2026-12-05): 계획서는 옵션 — 사업을 처음 말한 차례에는 계획서 카드를 내밀지 않는다(대출 · 투자 · 지원 사업 이야기가 아니면).
          * 손님이 말로 원하면(아래 '사업계획서 만들어 줘') 그때 계획서 확인 카드가 뜬다(scripts/talk-general-assistant.test.ts f · 화면 쪽).
          */
-        await page.waitForFunction(`document.querySelectorAll("[data-talk-message=user]").length >= 1 && [...document.querySelectorAll("[data-talk-message=assistant]")].some(el => el.innerText.trim()) && !(document.querySelector("[data-talk-activity]")?.textContent || "").trim()`, { timeout: 30000 }).catch(() => {});
+        await page.waitForFunction(`document.querySelectorAll("[data-talk-message=user]").length >= 1 && [...document.querySelectorAll("[data-talk-message=assistant]")].some(el => el.innerText.trim()) && !document.querySelector("[data-talk-thinking][data-state=live]")`, { timeout: 30000 }).catch(() => {});
         await sleep(800);
         const firstTurn = await page.evaluate(`({ plan: !!document.querySelector("[data-talk-card=confirm-plan]"), chips: document.querySelectorAll("[data-talk-choices] button").length, said: [...document.querySelectorAll("[data-talk-message=assistant]")].map(el => el.innerText).join(" ") })`);
         if (!firstTurn.said.trim()) violations.push(`${width}px · 자율 채팅(첫 말) · 사업 문장 뒤에 AI 답이 오지 않았어요`);
         if (firstTurn.plan) violations.push(`${width}px · 자율 채팅(첫 말) · 사업을 처음 말한 차례에 계획서 카드를 내밀었어요(계획서는 옵션 — 손님이 원할 때)`);
         if (firstTurn.chips || /(얼마|예산|금액|몇\s*시간)[^.?!]*\?/.test(firstTurn.said)) violations.push(`${width}px · 자율 채팅(첫 말) · 금액 질문이나 보기 칩이 나왔어요(접수 질문표는 없어요)`);
-        // 말로 켜기 — '사업계획서 만들어 줘' 한 마디 → 계획서 확인 카드 · 카드가 뜨면 상태 줄이 사라진다(실측)
+        // 말로 켜기 — '사업계획서 만들어 줘' 한 마디 → 계획서 확인 카드 · 카드가 뜨면 덩어리가 멈춘다(실측: 카드가 뜨면 상태 줄이 사라짐)
         await talkSay("사업계획서 만들어 줘"); await talkSend();
         await page.waitForSelector("[data-talk-card=confirm-plan]", { timeout: 30000 }).catch(() => {});
         await sleep(800);
         const planTurn = await page.evaluate(`({ plan: !!document.querySelector("[data-talk-card=confirm-plan]") })`);
         if (!planTurn.plan) violations.push(`${width}px · 자율 채팅(계획서 부탁) · '사업계획서 만들어 줘' 뒤에 계획서 확인 카드가 나오지 않았어요`);
         {
-          const seen = await page.evaluate(`window.__statusSeen || []`), left = await page.evaluate(`(document.querySelector("[data-talk-activity]")?.textContent || "").trim()`);
-          const odd = seen.filter((line) => !statusLines.includes(line));
-          if (statusLines.length !== 5 || odd.length) violations.push(`${width}px · 자율 채팅(첫 말) · 상태 줄에 실측 다섯 가지가 아닌 글이 떴어요(${odd.join(" · ") || "표를 읽지 못함"})`);
-          if (!seen.includes(statusLines[0])) violations.push(`${width}px · 자율 채팅(첫 말) · 보낸 뒤 상태 줄이 '${statusLines[0]}'로 시작하지 않았어요(${seen.join(" → ") || "없음"})`);
-          if (planTurn.plan && left) violations.push(`${width}px · 자율 채팅(첫 말) · 카드가 떴는데 상태 줄 '${left}'이 남아 있어요(실측: 카드가 뜨면 사라짐)`);
+          const seen = await page.evaluate(`window.__thinkSeen || []`), heads = await page.evaluate(`window.__thinkHeads || []`), headStatus = await page.evaluate(`window.__headStatus || 0`);
+          const left = await page.evaluate(`!!document.querySelector("[data-talk-thinking][data-state=live]")`);
+          const odd = seen.filter((line) => !thinkingWords.includes(line));
+          if (thinkingWords.length < 10 || odd.length) violations.push(`${width}px · 자율 채팅(첫 말) · 생각하는 중 덩어리에 문구 표에 없는 줄이 떴어요(${odd.join(" · ") || "표를 읽지 못함"})`);
+          if (seen[0] !== "부탁 읽는 중") violations.push(`${width}px · 자율 채팅(첫 말) · 보낸 뒤 덩어리가 '부탁 읽는 중'으로 시작하지 않았어요(${seen.join(" → ") || "없음"})`);
+          if (!heads.includes("생각하는 중")) violations.push(`${width}px · 자율 채팅(첫 말) · 도는 동안 덩어리 머리 글이 '생각하는 중'이 아니었어요(${heads.join(" → ") || "덩어리 없음"})`);
+          if (headStatus) violations.push(`${width}px · 자율 채팅(첫 말) · 머리줄에 진행 글이 떴어요(${headStatus}번 — 진행은 대화 안 덩어리에만)`);
+          if (planTurn.plan && left) violations.push(`${width}px · 자율 채팅(첫 말) · 카드가 떴는데 덩어리가 아직 돌고 있어요(실측: 카드가 뜨면 멈춤)`);
         }
         // 규칙 ⑨ — 실측값(빈 입력창일 때 잰다)
         await measured(page, width, "자율 채팅(대화 중)");
@@ -1117,7 +1127,7 @@ try {
           await page.setOfflineMode(false);
           const resent = await page.waitForFunction(`!document.querySelector("[data-talk-band]") && [...document.querySelectorAll("[data-talk-receipt]")].every(el => el.innerText.trim() !== "전송 안 됨")`, { timeout: 20000 }).then(() => true).catch(() => false);
           if (!resent) violations.push(`${width}px · 자율 채팅(보내기 실패) · 연결이 돌아와도 저절로 보내지지 않았어요`);
-          await page.waitForFunction(`!document.querySelector("[data-talk-typing]")`, { timeout: 20000 }).catch(() => {});
+          await page.waitForFunction(`!document.querySelector("[data-talk-thinking][data-state=live]")`, { timeout: 20000 }).catch(() => {});
           await sleep(800);
         }
         // 412px — 참고 앱 캡처와 같은 폭(1080 / 2.625). 휴대폰 폭에서만(1440 은 틀 안 430)

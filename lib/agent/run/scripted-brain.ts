@@ -103,6 +103,9 @@ export function createScriptedBrain(script: SiteScript = {}): Brain {
         }
         return { kind: "ask_human", reason: "login", message };
       }
+      // 2-0) 인증번호를 받는 단추가 있고 인증번호 칸은 아직 없다(아이디 찾기 같은 다른 길의 페이지) — 받기를 누른다. 번호는 사이트가 아는 손님 휴대폰으로 가고, 칸은 손님 몫(엔진이 otp 카드)
+      const sendCode = elements.find((el) => (el.kind === "button" || el.kind === "link") && !el.submit && /인증\s*(번호|코드)\s*(받기|요청|전송|보내기)$/.test(el.label.replace(/\s+/g, " ").trim()));
+      if (sendCode && !elements.some((el) => (el.kind === "input" || el.kind === "textarea") && /인증\s*(번호|코드)/.test(el.label))) return { kind: "click", ...center(sendCode), note: `'${sendCode.label.trim().slice(0, 20)}'을(를) 눌렀어요` };
       const loggedIn = history.some((item) => item.by === "human" && item.reason === "login");
       if (script.loginPath?.length && !loggedIn) {
         for (const pattern of [...script.loginPath].reverse()) {

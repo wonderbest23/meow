@@ -1,0 +1,133 @@
+{
+  "about": "손님에게 넘기는 장면 표(정본) — 사이트가 손님만 가진 것을 요구하는 종류 × 그 뒤 결과 갈래. 칸마다 어떤 카드로 넘기고(종류의 card) 결과에서 다음에 무엇을 하는지(next)를 정한다. 엔진(lib/agent/run/demands.ts → runner.ts)과 시험(scripts/human-demands.test.ts)이 여기서 읽는다. state: done = 가짜 사이트에서 실제로 돌려 보는 칸 · todo = 미구현(정한 대로 아직 안 감) · na = 해당 없음(note 에 까닭). line 은 실패 종류 표(lib/agent/run/fail-kinds.ts)의 이름. 사이트별 규칙은 두지 않는다 — 화면 글 · 칸 모양을 읽는 일반 규칙만(2026-12-06 사장님: \"우리가 그래도 예측은 할 수 있어야지\").",
+  "cards": ["login", "otp", "browser", "approve", "choice"],
+  "outcomes": [
+    { "id": "ok", "name": "잘 됨" },
+    { "id": "wrong", "name": "값이 틀림" },
+    { "id": "expired", "name": "시간 지남" },
+    { "id": "declined", "name": "거절 · 닫음 · 답 없음" },
+    { "id": "blocked", "name": "사이트가 막음" },
+    { "id": "lost", "name": "나중에 다시 풀림" }
+  ],
+  "nexts": [
+    { "id": "continue", "name": "하던 일 이어서" },
+    { "id": "same_card", "name": "같은 카드 다시(까닭 한 줄)" },
+    { "id": "pick_way", "name": "다른 길 고르기(고르기 카드)" },
+    { "id": "wait", "name": "기다림(카드 그대로)" },
+    { "id": "say_stop", "name": "대화 한 줄로 알리고 멈춤" }
+  ],
+  "demands": [
+    { "id": "credentials", "name": "아이디 · 비밀번호", "card": "login", "cells": {
+      "ok": { "state": "done", "next": "continue", "note": "사이트가 받아 준 뒤에만 금고에 저장하고 한 줄" },
+      "wrong": { "state": "done", "next": "same_card", "line": "login_wrong", "lineWays": "login_wrong_ways", "note": "같은 금고 카드 + 까닭 한 줄. 로그인 화면에 다른 길(아이디 찾기 · 일회용 번호 · QR …)이 보이면 그 이름을 카드의 보기로 싣고 한 줄에 함께 — 고르면 엔진이 그 페이지로 간다. 세 번째면 화면 넘겨받기" },
+      "expired": { "state": "na", "note": "아이디 · 비밀번호 입력에는 사이트 유효시간이 없다 — 답이 늦으면 '거절 · 닫음 · 답 없음' 칸" },
+      "declined": { "state": "done", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "done", "next": "say_stop", "line": "login_blocked", "note": "계정 잠김 · 비정상 접근 글 — 돌아가지 않는다" },
+      "lost": { "state": "done", "next": "same_card", "line": "login_lost", "note": "로그인했던 · 되돌린 로그인 뒤 다시 로그인 화면" }
+    } },
+    { "id": "second_password", "name": "2차 비밀번호 · PIN", "card": "browser", "cells": {
+      "ok": { "state": "todo", "next": "continue" },
+      "wrong": { "state": "todo", "next": "same_card" },
+      "expired": { "state": "na", "note": "입력에 유효시간이 없다" },
+      "declined": { "state": "todo", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "로그인과 함께 다시 묻는다 — 아이디 · 비밀번호 줄" }
+    } },
+    { "id": "personal_info", "name": "본인 정보(이름 · 생년월일 · 전화)", "card": "browser", "cells": {
+      "ok": { "state": "todo", "next": "continue", "note": "금고에 있으면 엔진이 넣는다(본인확인 단계) — 없을 때 넘기는 길은 미구현" },
+      "wrong": { "state": "todo", "next": "same_card" },
+      "expired": { "state": "na", "note": "입력에 유효시간이 없다" },
+      "declined": { "state": "todo", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "한 번 넣으면 끝" }
+    } },
+    { "id": "code", "name": "문자 · 메일 · OTP 인증번호", "card": "otp", "cells": {
+      "ok": { "state": "done", "next": "continue", "note": "인증번호를 보냈다는 화면 + 인증번호 칸 → 엔진이 otp 카드(AI 0번). 엔진은 그 칸에 넣지 않는다" },
+      "wrong": { "state": "done", "next": "same_card", "line": "code_wrong" },
+      "expired": { "state": "done", "next": "pick_way", "line": "code_expired", "note": "다시 받기 / 그만두기 — 다시 받기를 고르면 엔진이 화면의 다시 받기 단추를 누르고 같은 카드" },
+      "declined": { "state": "done", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "인증번호는 한 번 쓰고 끝 — 다시 풀리면 아이디 · 비밀번호 줄" }
+    } },
+    { "id": "app_approval", "name": "휴대폰 앱 승인 알림(2단계)", "card": "login", "cells": {
+      "ok": { "state": "done", "next": "continue", "note": "입력칸 없이 '앱에서 승인해 주세요' 화면 → 엔진이 앱 승인 카드(화면 안 펼침). 손님이 승인했다고 하면 화면을 다시 보고 이어서" },
+      "wrong": { "state": "done", "next": "same_card", "line": "approval_not_yet", "note": "넣는 값은 없다 — 승인했다고 했는데 아직 기다리는 화면이면 같은 카드" },
+      "expired": { "state": "done", "next": "pick_way", "line": "approval_expired", "note": "다시 보내기 / 그만두기" },
+      "declined": { "state": "done", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "다시 풀리면 아이디 · 비밀번호 줄에서 다시 시작" }
+    } },
+    { "id": "qr", "name": "QR 찍기", "card": "browser", "cells": {
+      "ok": { "state": "todo", "next": "continue" },
+      "wrong": { "state": "na", "note": "넣는 값이 없다" },
+      "expired": { "state": "todo", "next": "pick_way" },
+      "declined": { "state": "todo", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "다시 풀리면 아이디 · 비밀번호 줄" }
+    } },
+    { "id": "cert_ars", "name": "인증서 · ARS", "card": "browser", "cells": {
+      "ok": { "state": "todo", "next": "continue" },
+      "wrong": { "state": "todo", "next": "same_card" },
+      "expired": { "state": "todo", "next": "pick_way" },
+      "declined": { "state": "todo", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "다시 풀리면 아이디 · 비밀번호 줄" }
+    } },
+    { "id": "simple_auth", "name": "간편인증", "card": "login", "cells": {
+      "ok": { "state": "todo", "next": "continue", "note": "본인확인 단계(runner identityStep)가 있다 — 이 표의 가짜 사이트 돌림은 아직 없음" },
+      "wrong": { "state": "todo", "next": "same_card" },
+      "expired": { "state": "todo", "next": "pick_way" },
+      "declined": { "state": "todo", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "다시 풀리면 아이디 · 비밀번호 줄" }
+    } },
+    { "id": "captcha", "name": "보안문자 · 퍼즐", "card": "browser", "cells": {
+      "ok": { "state": "todo", "next": "continue" },
+      "wrong": { "state": "todo", "next": "same_card" },
+      "expired": { "state": "na", "note": "새 그림이 나올 뿐 — 값이 틀림과 같다" },
+      "declined": { "state": "done", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "한 번 풀면 끝" }
+    } },
+    { "id": "terms", "name": "약관 동의", "card": "approve", "cells": {
+      "ok": { "state": "todo", "next": "continue" },
+      "wrong": { "state": "na", "note": "넣는 값이 없다" },
+      "expired": { "state": "na", "note": "동의에는 유효시간이 없다" },
+      "declined": { "state": "todo", "next": "say_stop" },
+      "blocked": { "state": "na", "note": "동의 단추를 사이트가 막지 않는다 — 막힘은 그 앞 단계의 줄" },
+      "lost": { "state": "na", "note": "한 번 동의하면 끝" }
+    } },
+    { "id": "choice", "name": "여럿 중 고르기", "card": "choice", "cells": {
+      "ok": { "state": "done", "next": "continue" },
+      "wrong": { "state": "na", "note": "보기 밖 답은 받지 않는다" },
+      "expired": { "state": "na", "note": "새 요청이 오면 옛 카드는 무효(superseded) — 시간으로 닫히지 않는다" },
+      "declined": { "state": "done", "next": "continue", "note": "고르지 않았다고 두뇌에게 알리고 다른 길로" },
+      "blocked": { "state": "na", "note": "고르기는 사이트와 상관없다" },
+      "lost": { "state": "na", "note": "고르기는 다시 풀리지 않는다" }
+    } },
+    { "id": "irreversible", "name": "되돌리기 어려운 행동 승인", "card": "approve", "cells": {
+      "ok": { "state": "todo", "next": "continue", "note": "승인 카드 · 그 단추 하나만 누름(runner pressApproved) — 이 표의 가짜 사이트 돌림은 아직 없음" },
+      "wrong": { "state": "todo", "next": "same_card", "note": "화면이 바뀌면 누르지 않음" },
+      "expired": { "state": "na", "note": "새 요청이 오면 옛 카드는 무효" },
+      "declined": { "state": "todo", "next": "continue", "note": "누르지 않고 다시 묻지 않음" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "한 번 누르면 끝" }
+    } },
+    { "id": "payment", "name": "결제", "card": "browser", "cells": {
+      "ok": { "state": "todo", "next": "continue", "note": "결제 버튼은 손님이 화면에서(사장님 결정)" },
+      "wrong": { "state": "todo", "next": "same_card" },
+      "expired": { "state": "todo", "next": "pick_way" },
+      "declined": { "state": "todo", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "결제는 다시 풀리지 않는다" }
+    } },
+    { "id": "document", "name": "자료(주소 · 파일 · 사진)", "card": "browser", "cells": {
+      "ok": { "state": "todo", "next": "continue" },
+      "wrong": { "state": "todo", "next": "same_card" },
+      "expired": { "state": "na", "note": "올리기에 유효시간이 없다" },
+      "declined": { "state": "todo", "next": "say_stop", "line": "human_declined" },
+      "blocked": { "state": "todo", "next": "say_stop" },
+      "lost": { "state": "na", "note": "한 번 올리면 끝" }
+    } }
+  ]
+}
