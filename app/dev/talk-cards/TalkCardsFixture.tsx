@@ -68,10 +68,12 @@ export default function TalkCardsFixture() {
       <div className={styles.lines}>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">홍대점에 예약 문의 보내 줘</p></div>
         <div className={styles.turn} data-talk-message="assistant"><p className={styles.ai}>네, 맡을게요. 문의를 채우고 보내기 전에 여쭤볼게요.</p></div>
-        {/* 4-1 승인 카드 — 답 기다릴 때 · 답한 뒤 */}
+        {/* 4-1 승인 카드 — 답 기다릴 때 · 답한 뒤(거절 · 승인 둘 다 — 단추 네 칸) */}
         <div className={styles.turn} data-card-fixture="approval-waiting"><AgentApprovalCard view={VIEW} questionClassName={styles.ai} onAnswer={pending} /></div>
         <div className={styles.turn} data-card-fixture="approval-answered"><AgentApprovalCard view={VIEW} chosen="decline" questionClassName={styles.ai} /></div>
         <div className={styles.mine}><p className={styles.me} data-talk-message="user">{approvalSaid(VIEW.verb, "decline")}</p></div>
+        <div className={styles.turn} data-card-fixture="approval-approved"><AgentApprovalCard view={VIEW} chosen="approve" questionClassName={styles.ai} /></div>
+        <div className={styles.mine}><p className={styles.me} data-talk-message="user">{approvalSaid(VIEW.verb, "approve")}</p></div>
         {/* 4-2 선택지 카드 — 고르기 전 · 고른 뒤 */}
         <div className={styles.turn} data-card-fixture="choice-waiting"><AgentChoiceCard view={CHOICE} onChoose={pending} /></div>
         <div className={styles.turn} data-card-fixture="choice-answered"><AgentChoiceCard view={CHOICE} chosen="o2" /></div>
