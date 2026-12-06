@@ -7,6 +7,7 @@ import Link from "next/link";
 import { TALK_PARTNER, TALK_PILL_LABEL, TALK_SETTINGS_HREF } from "./talk-partner";
 import { TALK_PROFILE_HREF, useMemoryArchiveBeacon, useTalkMemory } from "./talk-memory";
 import { ScreenBackdrop } from "../../../components/screen-backdrop";
+import { useTalkProfile } from "./talk-profile";
 import styles from "./frame.module.css";
 
 export { TALK_PARTNER };
@@ -42,19 +43,19 @@ export function TalkFrame({ title, state, sheet, busy, status, planId, tone = "w
   const [drawer, setDrawer] = useState(false);
   const mini = variant === "miniapp";
   useEffect(() => { setDrawer(false); }, [path]);
-  // 기억이 켜진 계정만(talk-memory.tsx): 대화 화면을 떠날 때 한 덩어리 정리 · 프로필(기억)은 ☰ 메뉴 한 줄
-  const memory = useTalkMemory();
+  // 기억이 켜진 계정(talk-memory.tsx): 대화 화면을 떠날 때 한 덩어리 정리 · 프로필이 켜진 계정(talk-profile.tsx — 로그인 + 기억 또는 예약 스위치): 프로필(3칸)은 ☰ 메뉴 한 줄 · 일하는 동안의 알약
+  const memory = useTalkMemory(), profile = useTalkProfile();
   useMemoryArchiveBeacon(memory && current === "talk" && state === "thread", planId);
   /*
    * 가운데(2026-12-05 사장님: "중앙에 … 오늘창업 같은버튼이 필요한게맞아? 필요한일이없을것같은데") — 단추처럼 생긴 것은 눌러서 무언가 될 때만 둔다.
    *   손님 모두(기억이 켜진 계정도) 쉬는 동안은 비운다. 일하는 동안만 이름 알약(이름 + 그 밑 상태 한 줄)이 뜬다 — 참고 앱 다시 잼(2026-12-06): 상태 글은 알약 안에 있어
-   *   밑으로 지나가는 대화와 겹치지 않는다. 알약은 눌리는 링크다(기억이 켜진 계정은 프로필 · 그 밖은 내 설정). 맨몸 글자로 두면 말풍선과 겹쳐 읽을 수 없다(2026-12-06 운영)
-   *   기억이 켜진 계정의 프로필(기억)은 ☰ 메뉴의 한 줄로 들어간다(TalkNav.tsx TalkDrawer)
+   *   밑으로 지나가는 대화와 겹치지 않는다. 알약은 눌리는 링크다(프로필이 켜진 계정은 프로필 · 그 밖은 내 설정). 맨몸 글자로 두면 말풍선과 겹쳐 읽을 수 없다(2026-12-06 운영)
+   *   프로필이 켜진 계정의 프로필(한 일 · 예약한 작업 · 기억)은 ☰ 메뉴의 한 줄로 들어간다(TalkNav.tsx TalkDrawer)
    *   미니앱 화면        가운데 캐릭터 원(그림만 — 단추 모양이 아니다, 실측 12-8)
    * 규칙 시험: scripts/ui-rules.d/head-button-look.mjs(머리줄의 단추 모양 = 링크 · 단추)
    */
   const center = mini ? <div className={styles.who}><span className={`${styles.logo} ${styles.logoMini}`} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span></div>
-    : status ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status=""><Link href={memory ? TALK_PROFILE_HREF : TALK_SETTINGS_HREF} className={styles.pill} aria-label={memory ? TALK_PILL_LABEL.profile : TALK_PILL_LABEL.settings} data-talk-work-pill=""><b>{TALK_PARTNER}</b>{status}</Link></div> : null;
+    : status ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status=""><Link href={profile ? TALK_PROFILE_HREF : TALK_SETTINGS_HREF} className={styles.pill} aria-label={profile ? TALK_PILL_LABEL.profile : TALK_PILL_LABEL.settings} data-talk-work-pill=""><b>{TALK_PARTNER}</b>{status}</Link></div> : null;
   return <main className={styles.page} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone}>
     <ScreenBackdrop tone={tone} />
     <div className={styles.body} inert={drawer}>{children}</div>

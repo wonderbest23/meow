@@ -397,7 +397,10 @@ function talkScript(body, system, plainOnly = false) {
     const at = `${String(hour).padStart(2, "0")}:00`;
     const rule = every === "매일" ? { freq: "daily", at } : every === "매달" ? { freq: "monthly", monthday: Number(monthday ?? 1), at } : { freq: "weekly", days: [1 + "월화수목금토일".indexOf(day ?? "월")], at };
     const task = said.replace(/^.*?\d{1,2}시(?:에|마다)?\s*/, "").trim() || said;
-    return { text: "", calls: [{ name: "draft_schedule", input: { name: task.replace(/\s*(해\s*줘|해\s*주세요|부탁해)\s*$/, "").slice(0, 20) || "예약한 일", task, rule } }] };
+    // 프로필 ⋮ → 고치기로 온 대화(앞 AI 말 '지금 ‘이름’은 … 하도록 되어 있어요' — lib/talk/profile-view.ts)면 그 예약을 바꾸는 초안(replaces · 같은 이름 · 할 일은 그대로)
+    const editing = [...history.matchAll(/지금 ‘([^’]+)’[은는] [^\n]*?에 ‘([^’]+)’ 하도록 되어 있어요/g)].at(-1);
+    if (editing) return { text: "", calls: [{ name: "draft_schedule", input: { name: editing[1], task: editing[2], rule, replaces: editing[1], emoji: "📝" } }] };
+    return { text: "", calls: [{ name: "draft_schedule", input: { name: task.replace(/\s*(해\s*줘|해\s*주세요|부탁해)\s*$/, "").slice(0, 20) || "예약한 일", task, rule, emoji: "📝" } }] };
   }
   // 결과물 만들기(lib/artifacts/talk.ts — 결과물 스위치를 켠 운영자에게만 도구가 온다): 미니앱 · 문서 · 그림 부탁이면 그 도구를 부른다(만들면 차례가 끝난다 — 결과 걸음이 없다)
   const offered = name => (body.tools ?? []).some(tool => tool?.name === name);
