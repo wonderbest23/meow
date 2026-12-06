@@ -6,11 +6,13 @@
  *   b) 글씨 1 · 1.3 · 1.6배(앱의 큰 글씨처럼 글자 크기만 키운다)에서 제목과 단추가 겹치지 않고 · 화면 밖으로 나가지 않고 · 글이 잘리지 않고 · 아래 탭 줄 · 머리줄에 가리지 않는다
  *   c) 웹 브라우저(앱 표시 없음)의 / 는 그대로(보내지 않는다)
  *   d) 로그인한 뒤 — 운영자(합성 syn-1)는 /plan → /plan/talk 대화 화면, 대화를 못 쓰는 손님(syn-901 · 미리보기는 손님에게 열지 않음)이 /plan/talk 에 오면 /plan(없는 화면 아님)
+ *      동의 기록이 없는 계정은 그 앞에서 AI 동의 단계(/account/ai-consent)를 한 번 거친다 — 동의한 뒤 닿는 곳이 위와 같아야 한다
  */
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const APP_UA = `${IPHONE} OneulstartApp`;
 const GREETING = "안녕하세요, 오늘창업이에요";
 const START = "시작하기";
+const CONSENT_STEP = "/account/ai-consent";
 const OLD_LINES = ["생각이 사업이 되는 순간", "오늘은 어떤 사업을 시작해볼까요?", "쿠키 공방"];
 
 const READ = `(() => {
@@ -103,7 +105,16 @@ export default async function appFirstScreen({ page: shared, BASE, width, mobile
     try {
       await signed.page.goto(`${BASE}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent(from)}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
       let path = "";
-      for (let i = 0; i < 20 && path !== want; i++) { await sleep(500); path = await signed.page.evaluate("location.pathname").catch(() => ""); }
+      const land = async () => { for (let i = 0; i < 20 && path !== want && path !== CONSENT_STEP; i++) { await sleep(500); path = await signed.page.evaluate("location.pathname").catch(() => ""); } };
+      await land();
+      // 동의 기록이 없는 계정은 대화 화면 앞에서 AI 동의 단계를 한 번 거친다(scripts/ui-rules.d/ai-consent-step.mjs 가 그 화면을 본다) — 여기서는 동의하고, 가려던 곳에 닿는지까지 본다
+      if (path === CONSENT_STEP) {
+        await signed.page.waitForSelector("[data-ai-consent-step=ask]", { timeout: 20000 }).catch(() => {});
+        await signed.page.evaluate(() => { document.querySelector("[data-ai-consent-step] input[type=checkbox]")?.click(); document.querySelector("[data-ai-consent-step-agree]")?.click(); }).catch(() => {});
+        path = "";
+        for (let i = 0; i < 30 && path !== want; i++) { await sleep(500); path = await signed.page.evaluate("location.pathname").catch(() => ""); }
+        if (path === CONSENT_STEP) at(label, "동의했는데 동의 단계에 그대로 있어요");
+      }
       if (path !== want) at(label, `${want} 로 가지 않아요(${path})`);
       const gate = await signed.page.evaluate(`!!document.querySelector("[data-talk-login-gate]")`).catch(() => false);
       if (gate) at(label, "로그인했는데 로그인 안내가 보여요");
