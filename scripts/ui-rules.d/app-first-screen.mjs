@@ -47,13 +47,14 @@ const SCALE = (scale) => `(() => {
   return out;
 })()`;
 
-export default async function appFirstScreen({ page: shared, BASE, width, mobile, check, violations, sleep }) {
+export default async function appFirstScreen({ page: shared, BASE, width, mobile, check, violations, sleep, inPhoneFrame }) {
   if (!mobile) return;
   const browser = shared.browser?.();
   if (!browser?.createBrowserContext) return; // 진짜 브라우저에서만(폴더 시험의 가짜 창 제외)
   const open = async (ua) => {
     const context = await browser.createBrowserContext();
-    const page = await context.newPage();
+    // 공통 검사(check)는 감싼 창(page.top)을 본다 — 직접 연 창도 폴더 고리와 같게 감싼다(감싸지 않으면 '검사 못 함')
+    const page = inPhoneFrame(await context.newPage());
     await page.setUserAgent(ua);
     await page.setViewport({ width, height: 812, isMobile: true, hasTouch: true });
     await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.96.${width % 250}.1` });

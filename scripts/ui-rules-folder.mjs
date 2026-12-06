@@ -4,9 +4,10 @@
  *
  * 새 화면 규칙 넣는 법 — ui-rules.mjs 는 고치지 않는다:
  *   scripts/ui-rules.d/<이름>.mjs 한 파일(번호 아님 — 소문자 · 숫자 · '-', 첫 글자는 영문자. 예: device-screen.mjs)
- *   export default async function 이름({ page, BASE, width, mobile, check, violations, sleep }) { … }
+ *   export default async function 이름({ page, BASE, width, mobile, check, violations, sleep, inPhoneFrame }) { … }
  *     page        폭마다 새 창(휴대폰 폭은 본 고리처럼 아이폰으로 연다 · 1440 은 휴대폰 틀 안을 본다 — inPhoneFrame). 로그인 등 상태는 규칙이 직접 만든다
- *     check       공통 검사(입력칸 대비 · 가로 넘침) — check(page, "화면 이름", 폭)
+ *     check       공통 검사(입력칸 대비 · 가로 넘침) — check(page, "화면 이름", 폭). page 는 inPhoneFrame 으로 감싼 창이어야 한다(공통 검사가 page.top 을 본다)
+ *     inPhoneFrame 규칙이 직접 연 창(createBrowserContext → newPage)을 공통 검사에 넘길 때 감싸는 함수 — 감싸지 않으면 '검사 못 함'(…reading 'frames')으로 터진다(2026-12-06 #720)
  *     violations  위반 한 줄씩 push(`${폭}px · 화면 · 무엇`)
  *   규칙이 터지면 '검사 못 함' 위반으로 남고 다음 규칙은 돈다. 시험: scripts/ui-rules-folder.test.ts
  */
@@ -45,7 +46,7 @@ export async function runFolderRules({ browser, BASE, check, violations, sleep, 
       // 본 고리와 다른 주소로 — 요청 한도를 나눠 쓴다
       await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.98.${width % 250}.1` });
       for (const rule of list) {
-        try { await rule.run({ page, BASE, width, mobile, check, violations, sleep }); }
+        try { await rule.run({ page, BASE, width, mobile, check, violations, sleep, inPhoneFrame }); }
         catch (error) { violations.push(`${width}px · ${rule.name} · 검사 못 함: ${String(error?.message ?? error).slice(0, 160)}`); }
         // 다음 규칙은 같은 폭에서 시작한다(규칙이 412 등으로 바꿔 놓아도)
         await page.setViewport({ width, height: mobile ? 812 : 900, isMobile: mobile, hasTouch: mobile }).catch(() => {});
