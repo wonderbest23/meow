@@ -155,6 +155,7 @@ async function main() {
     const talk = read("app/plan/talk/Talk.tsx");
     assert.match(talk, /event\.type === "stopped"\) update\(/, "화면은 'stopped' 소식으로 그 카드에 결과를 바로 적는다(결과 차례를 세우지 않는 길)");
     assert.match(talk, /if \(!change\.outcome \|\| before\?\.kind !== "work" \|\| before\.outcome/, "결과가 이미 적힌 카드는 결과 차례를 다시 세우지 않는다");
+    assert.match(talk, /if \(event\.type === "stopped"\) \{ const holder = [^\n]*pushServerTalk\(plan\.current, \{ messages: \[holder\] \}\)/, "거둔 카드의 결과 줄을 서버 기록에도 — 다시 연 화면 · 다른 기기도 결과 차례를 세우지 않는다");
   });
 
   await rule("5) 같은 말 · 멈춤은 그대로 — 같은 말은 AI 를 부르지 않고, 멈춤은 완료형 · 새 일 없음", async () => {
@@ -167,7 +168,7 @@ async function main() {
 
   await rule("6) 판단은 모델 — 상태 줄에 세 갈래가 다 있고, 조건 바꿈 코드는 손님 말을 낱말로 가르지 않는다", () => {
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /runningWorkState\(true\)\} \$\{CHANGE_WORK_STATE\}/, "도는 일 상태 줄 = 같은 말 · 멈춤(runningWorkState) + 조건 바꿈");
+    assert.match(route, /\$\{running \? `\\n\$\{runningWorkState\(true\)\}` : ""\}\$\{running \? ` \$\{CHANGE_WORK_STATE\}` : ""\}/, "도는 일 상태 줄 = 같은 말 · 멈춤(runningWorkState) + 조건 바꿈");
     assert.match(runningWorkState(true), /stop_work/); assert.match(runningWorkState(true), /repeats/);
     assert.match(CHANGE_WORK_STATE, /change_work/);
     const src = read("lib/talk/change-work.ts").replace(/\/\*[\s\S]*?\*\//g, "");
