@@ -148,6 +148,23 @@ async function main() {
       return { out, cards: events.flatMap((event) => (event.type === "card" ? [event.card] : [])) };
     };
     const none = { offered: false, declined: false, asked: false };
+    // 규칙: AI 가 권한 바로 뒤의 말이 그 권유를 두고 되묻는 말이면("만들수있어?" · "얼마야?" · "그게 뭔데?") AI 가 부른 카드는 뜬다 — 권해 놓고 "이미 보여 드린 카드"라며 안 뜨던 버그(2026-12-06 운영)
+    const offerLine = "마음에 드시면 이걸로 계획서를 만들어 드릴까요?";
+    for (const reply of ["만들수있어?", "얼마야?", "그게 뭔데?", "어떻게 만들어 주는데", "응", "만들어 줘"]) {
+      const state = optional.planOfferState([{ role: "user", text: "컨설팅 사업 하고 싶어" }, { role: "assistant", text: offerLine }], reply);
+      assert.equal((await run({ ...state, hadBusiness: true })).cards.length, 1, `권유 바로 뒤 "${reply}" — 카드가 뜬다`);
+    }
+    for (const reply of ["괜찮아요", "아니 홈페이지부터", "나중에 할게"]) {
+      const state = optional.planOfferState([{ role: "user", text: "컨설팅 사업 하고 싶어" }, { role: "assistant", text: offerLine }], reply);
+      assert.equal((await run({ ...state, hadBusiness: true })).cards.length, 0, `권유 바로 뒤 거절 "${reply}" — 카드 없음`);
+    }
+    // 권유에서 한 차례 지난 뒤의 다른 말에는 여전히 다시 내지 않는다
+    for (const reply of ["근데 내일 날씨는?", "정책자금 대출도 알아보고 있어요", "홈페이지 주소는 어디서 사?"]) {
+      const state = optional.planOfferState([{ role: "user", text: "컨설팅 사업 하고 싶어" }, { role: "assistant", text: offerLine }], reply);
+      assert.equal((await run({ ...state, hadBusiness: true })).cards.length, 0, `권유 바로 뒤 다른 이야기 "${reply}" — 다시 내지 않는다`);
+    }
+    const later = optional.planOfferState([{ role: "user", text: "컨설팅 사업 하고 싶어" }, { role: "assistant", text: offerLine }, { role: "user", text: "로고도 만들 수 있니" }, { role: "assistant", text: "이름 후보부터 정해 드릴게요." }], "전화도 해 줘");
+    assert.equal((await run({ ...later, hadBusiness: true })).cards.length, 0, "권유에서 멀어진 뒤에는 다시 내지 않는다");
     for (const [why, offer] of [["첫 사업 문장 차례", { ...none, hadBusiness: false }], ["이미 권함", { ...none, offered: true, hadBusiness: true }], ["거절함", { ...none, declined: true, hadBusiness: true }]] as const) {
       const { out, cards } = await run(offer);
       assert.equal(cards.length, 0, `${why} — 카드 없음`);

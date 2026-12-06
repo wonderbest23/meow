@@ -44,10 +44,12 @@ const NO_WORD = /괜찮|됐어|됐습|필요\s*없|안\s*(?:만들|써|할|해)|
 const YES_WORD = /^\s*(?:응|어\b|네|넵|예|좋아|좋아요|그래|오케이|ok|만들어|해\s*줘|부탁)/i;
 /** 계획서가 쓸모 있는 이야기 — 첫 사업 문장 차례라도 이 말이면 한 번 권할 수 있다 */
 export const PLAN_NEED = /대출|투자|지원\s*사업|지원금|정책\s*자금|정부\s*지원|동업/;
+/** 권유 바로 뒤, 그 권유를 두고 되묻는 말(응 · 네는 아니지만 다른 이야기도 아니다) — "만들 수 있어?" · "얼마야?" · "그게 뭔데?" */
+const ABOUT_OFFER = /만들|할\s*수|가능|되나|될까|얼마|가격|비용|무료|공짜|뭔데|뭐야|뭐예요|어떻게|그걸|그거|이걸|이거/;
 const wants = (text: string) => PLAN_WORD.test(text) && !NO_WORD.test(text);
 const refuses = (text: string, afterOffer: boolean) => NO_WORD.test(text) && (PLAN_WORD.test(text) || afterOffer);
 
-export type PlanOffer = { offered: boolean; declined: boolean; asked: boolean; /** 이번 말이 대출 · 투자 · 지원사업 이야기인가 */ needs?: boolean };
+export type PlanOffer = { offered: boolean; declined: boolean; asked: boolean; /** 바로 앞 AI 말이 권유였고 이번 말이 그 권유를 두고 되묻는 말이다 — AI 가 make_plan 을 부르면 카드를 낸다("만들 수 있어?"처럼 응 · 네가 아닌 되물음도, 2026-12-06 운영: 권해 놓고 "이미 보여 드린 카드"라며 안 뜸) */ replying?: boolean; /** 이번 말이 대출 · 투자 · 지원사업 이야기인가 */ needs?: boolean };
 export function planOfferState(history: readonly TalkHistoryTurn[], message: string): PlanOffer {
   let offered = false, declined = false, afterOffer = false;
   for (const turn of history) {
@@ -58,7 +60,8 @@ export function planOfferState(history: readonly TalkHistoryTurn[], message: str
   }
   const said = message.trim(), needs = PLAN_NEED.test(said);
   if (refuses(said, afterOffer)) return { offered, declined: true, asked: false, needs };
-  return { offered, declined, asked: wants(said) || (afterOffer && YES_WORD.test(said)), needs };
+  const asked = wants(said) || (afterOffer && YES_WORD.test(said));
+  return { offered, declined, asked, ...(!asked && afterOffer && ABOUT_OFFER.test(said) ? { replying: true } : {}), needs };
 }
 
 /*
@@ -84,7 +87,7 @@ function optionalMakePlan(base: TalkTool, offer: PlanOffer & { hadBusiness: bool
       if (!now) return noBusiness;
       if (now.business.hasPlan) { context.emit({ type: "card", card: resultCard("plan", now.business.planId, "만들어 둔 계획서가 있어요.", callId) }); return { shown: "existing plan card", started: false }; }
       // 코드 문 — 손님이 원하지 않았으면 첫 문장 차례 · 권한 뒤 · 거절 뒤에는 내지 않는다(지침과 상관없이)
-      if (!offer.asked) {
+      if (!offer.asked && !offer.replying) {
         if (!offer.hadBusiness && !offer.needs) return { shown: 0, refused: "first description", note: "Not shown: the founder only described the business. The plan is an option they can ask for later - do not mention it now. Keep talking and offer the work you can do with your tools." };
         if (offer.declined) return { shown: 0, refused: "declined", note: "Not shown: the founder said they do not want the plan. Do not bring it up again unless they ask; help with what they asked and carry on." };
         if (offer.offered) return { shown: 0, refused: "already offered", note: "Not shown: the plan was already offered in this conversation. Do not offer it again unless the founder asks; carry on with the conversation." };
