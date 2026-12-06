@@ -7,7 +7,7 @@
  * 단계 값이 틀렸거나 모르는 행동이면 묻는 쪽으로 간다(닫힌 쪽이 기본).
  * 서버 브라우저에서 쓰는 곳: lib/agent/run/guard.ts — actionKindOf · buttonKind 가 한 걸음을 이 표의 행동으로 나누고 checkAction 이 mustAsk 로 승인 카드를 띄울지 정한다.
  *   단계가 바꾸는 것은 '되돌릴 수 있는 · 어려운 일반 행동(찾아보기 · 칸 채우기 · 보내기 · 예약) 앞에서 묻느냐'뿐이다.
- *   단계와 상관없이 늘 그대로인 선: 결제 · 송금 · 탈퇴는 승인해도 누르지 않고 화면을 넘긴다(최종 제출은 승인한 값 그대로일 때만 엔진이 — 사장님 결정 D4) · 비밀번호 · 카드 · 인증번호 칸은 AI 가 넣지 않는다 ·
+ *   단계와 상관없이 늘 그대로인 선: 결제 · 송금 · 탈퇴 · 서명 · 발행은 승인해도 누르지 않고 화면을 넘긴다(최종 제출은 승인한 값 그대로일 때만 엔진이 — 사장님 결정 D4) · 비밀번호 · 카드 · 인증번호 칸은 AI 가 넣지 않는다 ·
  *   주소 규칙(net-guard.ts) · 정부 사이트는 승인해도 누르지 않는다(site-policy.ts).
  *   시작 길: 대화 도구 start_work → lib/agent/remote/service.ts(서버가 쿠키에서 읽는다) → 작업 서버 POST /runs { autonomy } → AgentRun. 규칙 시험: scripts/agent-autonomy.test.ts
  * 저장: AutonomyStore(읽기 · 쓰기). 계정 설정을 두는 DB 표가 아직 없어 지금 구현은 계정에 묶인 쿠키(lib/prefs/autonomy-server.ts) · 시험은 메모리.
@@ -37,8 +37,8 @@ export function autonomyIndex(level: unknown): number {
   const at = AUTONOMY_LEVELS.findIndex((item) => item.id === level);
   return at >= 0 ? at : AUTONOMY_LEVELS.findIndex((item) => item.id === AUTONOMY_DEFAULT);
 }
-/** 세 단계 아래에 늘 보이는 한 줄 — 누가 누르나는 되돌리기 어려운 상태 변경 표(lib/agent/run/guard.ts)와 같게(결제 · 송금 · 탈퇴는 손님이 직접, 최종 제출 · 삭제는 여쭤본 뒤 — scripts/press-promise.test.ts) */
-export const ALWAYS_ASK_LINE = "어느 단계에서도 결제 · 송금 · 탈퇴는 직접 누르시게 넘기고, 최종 제출 · 삭제는 먼저 물어요.";
+/** 세 단계 아래에 늘 보이는 한 줄 — 누가 누르나는 되돌리기 어려운 상태 변경 표(lib/agent/run/guard.ts)와 같게(결제 · 송금 · 탈퇴 · 서명 · 발행은 손님이 직접, 최종 제출 · 삭제는 여쭤본 뒤 — scripts/press-promise.test.ts) */
+export const ALWAYS_ASK_LINE = "어느 단계에서도 결제 · 송금 · 탈퇴 · 서명은 직접 누르시게 넘기고, 최종 제출 · 삭제는 먼저 물어요.";
 
 const RANK: Record<AutonomyLevel, number> = { ask_all: 0, ask_irreversible: 1, max_auto: 2 };
 

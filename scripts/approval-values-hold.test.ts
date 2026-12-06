@@ -11,7 +11,7 @@ import { FULL_VAULT } from "./agent-run-fake";
  *   1) 도장   값 · 고름 · 켜짐이 바뀌면 도장이 바뀐다. 자리만 밀리면 같다. 단추 글 · 숨은 칸은 보지 않는다. 도장에 손님 값이 글로 남지 않는다
  *   2) 엔진이 누르는 줄(press)의 모든 예 단추 — 승인한 뒤 화면 값이 그대로면 그 단추 하나를 한 번 누른다.
  *      승인한 뒤 값이 바뀌면 누르지 않고 바뀐 값을 실은 승인 카드를 다시 연다 · 다시 승인하면 그때 한 번 누른다 · 다시 거절하면 누르지 않는다
- *   3) 최종 제출 · 신청(사장님 결정 D4) — 승인하면 엔진이 누른다(화면을 넘기지 않는다). 결제 · 송금 · 탈퇴는 승인해도 손님이 · 정부 사이트는 모두 손님이
+ *   3) 최종 제출 · 신청(사장님 결정 D4) — 승인하면 엔진이 누른다(화면을 넘기지 않는다). 결제 · 송금 · 탈퇴 · 서명 · 발행은 승인해도 손님이 · 정부 사이트는 모두 손님이
  * 가짜 두뇌 · 가짜 웹(실제 AI · 실제 사이트 0).
  */
 const failures: string[] = [];
@@ -112,6 +112,31 @@ async function main() {
     assert.equal(pressTier(button("신청서 제출"), "submit", "https://shop.example/"), "press");
     assert.equal(pressTier(button("신청서 제출"), "submit", "https://www.hometax.go.kr/"), "hand");
     assert.equal(pressTier(button("탈퇴하기"), "submit", "https://shop.example/"), "hand");
+  });
+
+  await rule("3) 서명 · 발행 낱말이 하나라도 섞인 단추는 승인해도 손님이 · 제출 · 신청은 값 그대로일 때만 엔진이", async () => {
+    const hand = ["서명하기", "전자서명 제출", "세금계산서 발행", "Sign and submit", "계약서 서명 후 제출", "E-sign"];
+    for (const label of hand) {
+      const { run, state, presses } = await pressRun(label);
+      assert.equal(state.request?.kind, "approve", `묻는다: ${label}`);
+      await run.answer(state.request!.id, { action: "approve" });
+      assert.equal(presses(), 0, `승인해도 엔진은 누르지 않는다: ${label}`);
+      assert.equal(view(run.state).request?.kind, "browser", `화면을 넘긴다: ${label}`);
+    }
+    for (const label of ["제출하기", "신청하기"]) {
+      const same = await pressRun(label);
+      await same.run.answer(same.state.request!.id, { action: "approve" });
+      assert.equal(same.presses(), 1, `값 그대로면 엔진이 한 번: ${label}`);
+      const moved = await pressRun(label);
+      moved.web.values.set(`${moved.start}|메모`, "바뀐 값");
+      await moved.run.answer(moved.state.request!.id, { action: "approve" });
+      assert.equal(moved.presses(), 0, `값이 바뀌면 누르지 않는다: ${label}`);
+      assert.equal(view(moved.run.state).request?.message, VALUES_CHANGED_MESSAGE, label);
+    }
+    // 로그인 · 가입의 sign 은 서명이 아니다(로그인 단추 길 그대로)
+    const button = (label: string): ScreenElement => ({ label, kind: "button", rect: { x: 0, y: 0, w: 1, h: 1 } });
+    for (const label of ["Sign in", "Sign up"]) assert.ok(!IRREVERSIBLE_TABLE.find((row) => row.kind === "sign")!.words.test(label), label);
+    for (const label of hand) assert.equal(pressTier(button(label), "submit", "https://shop.example/"), "hand", label);
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 실패`); process.exit(1); }

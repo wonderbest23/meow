@@ -84,7 +84,7 @@ export function cleanButtonLabel(raw: unknown): string | undefined {
 }
 /**
  * 카드 오른쪽 단추 글 — 승인하면 엔진이 바로 그 사이트 단추를 누르는 카드(press)는 사이트 단추 이름 그대로(참고 앱 실측 2026-12-06 상황 2-나).
- * 손님이 직접 누르는 단추(결제 · 송금 · 탈퇴 — hand)는 승인해도 엔진이 누르지 않고 화면을 넘기므로 표의 동사 한 낱말(결제 카드 실측 '결제').
+ * 손님이 직접 누르는 단추(결제 · 송금 · 탈퇴 · 서명 · 발행 — hand)는 승인해도 엔진이 누르지 않고 화면을 넘기므로 표의 동사 한 낱말(결제 카드 실측 '결제').
  * 사이트 이름을 쓸 수 없는 글이어도 동사 한 낱말(verbForButton)
  */
 export const approvalButton = (label: string, reason?: string, tier: "press" | "hand" = "press"): string => (tier === "press" ? cleanButtonLabel(label) : undefined) ?? verbForButton(label, reason);
