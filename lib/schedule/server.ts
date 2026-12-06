@@ -22,6 +22,7 @@ import { memoryScheduleStore, type Playbook, type ScheduleStore } from "./store"
 import { supabaseScheduleStore, withFallback } from "./store-supabase";
 import type { ScheduleToolDeps } from "./tool";
 import { scheduledTurn } from "./turn";
+import { seesOperatorFeaturesByEmail } from "../landing/editor-preview";
 
 /*
  * 예약 작업의 서버 쪽 연결(서버 전용) — 저장(운영 DB 표 · 표가 없거나 DB 가 없으면 이 서버의 메모리) · 문 · 대화 도구 · 5분 실행 · 메일.
@@ -73,7 +74,7 @@ export function sweepDeps(now: () => Date = () => new Date()): SweepDeps {
     if (!userId) return null;
     const email = (await accountTarget(userId).catch(() => ({ email: null }))).email ?? null;
     const consent = await accountConsentStore().read(userId).catch(() => null);
-    return { userId, email, operator: agentDeps.isOperator(email), consented: consent?.version === AI_CONSENT_VERSION };
+    return { userId, email, operator: seesOperatorFeaturesByEmail(email), consented: consent?.version === AI_CONSENT_VERSION };
   };
   const agentOf = (identity: RunnerIdentity, ownerHash: string): AgentIdentity => ({ userId: identity.userId, email: identity.email, ownerHash });
   return {

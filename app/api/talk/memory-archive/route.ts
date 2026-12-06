@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   if (limited) return limited;
   const gate = talkMemoryGate(await talkIdentity(), { isOperator: agentDeps.isOperator });
   if (!gate.ok) return NextResponse.json({ error: { code: gate.code, message: gate.message } }, { status: gate.status, headers: NO_STORE });
-  const memory = talkMemoryServer({ operator: gate.operator });
+  const memory = talkMemoryServer({ operator: gate.sees });
   const history = talkHistoryServer();
   if (!memory || !history) return NextResponse.json({ status: "off" }, { headers: NO_STORE });
   const config = talkModelConfig();

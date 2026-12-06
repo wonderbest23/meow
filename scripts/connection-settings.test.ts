@@ -117,7 +117,7 @@ async function main() {
     const tampered = cleanTalkCard({ ...settingsLinkCard("vault", "c3"), href: "https://evil.example/" });
     assert.deepEqual(tampered, settingsLinkCard("vault", "c3"));
     assert.equal(cleanSettingsLinkCard({ kind: "settings", id: "c4", target: "nope", title: "t", line: "l", href: "/" }), null);
-    assert.match(read("app/api/talk/route.ts"), /settingsCards: agentDeps\.isOperator\(identity\.email\) && connectionSettingsEnabled\(\)/);
+    assert.match(read("app/api/talk/route.ts"), /settingsCards: sees && connectionSettingsEnabled\(\)/);
     assert.match(read("app/plan/talk/TalkCards.tsx"), /card\.kind === "settings"\) return <TalkSettingsCard/);
   });
 
@@ -158,7 +158,7 @@ async function main() {
     assert.match(read("lib/account-delete.ts"), /optionalDelete\("agent_connection_prefs", "owner_hash", ownerHash\)/);
     assert.match(read("lib/schema-readiness.ts"), /20261207170000_connection_prefs_login_sessions\.sql[^\n]*onlyWhen/);
     for (const file of ["app/plan/my/connection-settings/page.tsx", "app/plan/my/connection-settings/[id]/page.tsx"]) { assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), file); assert.match(read(file), /notFound\(\)/); }
-    assert.match(read("app/plan/my/page.tsx"), /gate\.operator \? \[/);
+    assert.match(read("app/plan/my/page.tsx"), /gate\.sees && connectionSettingsEnabled\(\) \? \[/);
   });
 
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }

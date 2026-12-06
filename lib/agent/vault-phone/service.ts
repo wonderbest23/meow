@@ -2,6 +2,7 @@ import { accountProofMessage, keyIdOf, unb64, verifyEd25519 } from "./proof";
 import { delegationState, grantDays } from "./rules";
 import type { PushDeviceStore } from "../../push/app-devices";
 import type { PhoneVaultStore } from "./store";
+import { agentAccess } from "../remote/access";
 
 /*
  * 휴대폰 금고 길(Workers) 규칙(2026-12-06) — app/api/agent/phone-vault 가 부른다. 시험: scripts/phone-vault.test.ts
@@ -37,7 +38,7 @@ const TROUBLE = fail(503, "UNAVAILABLE", "지금은 금고를 바꿀 수 없어�
 function gate(identity: PhoneVaultIdentity, deps: PhoneVaultDeps) {
   if (!deps.enabled) return NOT_FOUND;
   if (!identity) return fail(401, "UNAUTHORIZED", "로그인이 필요해요.");
-  if (!deps.isOperator(identity.email)) return NOT_FOUND;
+  if (!agentAccess(identity.email, deps, "operator")) return NOT_FOUND;
   if (!deps.store) return TROUBLE;
   return { userId: identity.userId, store: deps.store };
 }

@@ -16,5 +16,5 @@ export const dynamic = "force-dynamic";
 export default async function PeoplePage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={PEOPLE_TITLE} next="/plan/people" />; notFound(); }
-  return <People ideas={peopleIdeasFor(gate.operator)} />;
+  return <People ideas={peopleIdeasFor(gate.sees)} />;
 }

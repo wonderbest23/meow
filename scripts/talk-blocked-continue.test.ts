@@ -103,7 +103,7 @@ async function main() {
     for (const bad of ["true", 1, "1", {}]) assert.equal(parseTalkRequest({ message: "안녕", history: [], deviceBrowser: bad })?.deviceBrowser, undefined, `모양이 틀리면 없음: ${JSON.stringify(bad)}`);
     assert.match(code("app/plan/talk/Talk.tsx"), /\.\.\.\(deviceBrowserPlugin\(\) !== null \? \{ deviceBrowser: true \} : \{\}\)/, "앱 부품이 있을 때만 알린다");
     const route = code("app/api/talk/route.ts");
-    assert.match(route, /talkDeviceBrowser\(\{ remote: talkRemoteAvailable\(identity\), asked: turn\.deviceBrowser === true, operator: agentDeps\.isOperator\(identity\.email\) \}\)/, "대화 API 가 같은 함수로 정한다");
+    assert.match(route, /talkDeviceBrowser\(\{ remote: talkRemoteAvailable\(identity\), asked: turn\.deviceBrowser === true, operator: sees \}\)/, "대화 API 가 같은 함수로 정한다");
     assert.match(route, /deviceBrowser, \.\.\.\(followUp\?\.avoid/, "도구 문맥에 기기 길 여부를 넘긴다");
     assert.match(route, /reportFollowUp\(read\.body\.run, \{\s*deviceBrowser,/, "결과 차례도 같은 값");
     assert.match(read("lib/agent/device/protocol.ts"), /return source\[DEVICE_BROWSER_ENV\] === "1";/, "스위치 기본값은 꺼짐 그대로");

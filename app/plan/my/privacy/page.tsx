@@ -25,7 +25,7 @@ export default async function PrivacyPage() {
       {PRIVACY_FACTS.map((fact) => <div key={fact.id} data-my-fact={fact.id}><dt>{fact.title}</dt><dd>{fact.line}</dd></div>)}
     </dl>
     {/* 앱 잠금(참고 앱 계정 보호 › 앱 잠금, 명세 10 §12-3) — 운영자 + APP_LOCK_ENABLED 일 때만 */}
-    {appLockOn(gate.operator) && <div className={styles.pills}><div className={styles.pillItem}>
+    {appLockOn(gate.sees) && <div className={styles.pills}><div className={styles.pillItem}>
       <Link className={styles.pill} href="/plan/my/lock" data-my-app-lock-link=""><span className={styles.pillLabel}>{APP_LOCK_TEXT.title}</span><ChevronRight className={styles.chev} size={20} aria-hidden="true" /></Link>
     </div></div>}
   </SubScreen>;

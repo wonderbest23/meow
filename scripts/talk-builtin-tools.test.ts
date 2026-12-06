@@ -98,7 +98,7 @@ async function main() {
 
   await rule("5) /api/talk 는 켜졌을 때만 새 도구를 더한다 — 공유 파일은 그대로", async () => {
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /const builtin = talkBuiltinTools\(\{ operator: agentDeps\.isOperator\(identity\.email\) \}\)/, "운영자 판별은 같은 곳");
+    assert.match(route, /const builtin = talkBuiltinTools\(\{ operator: sees \}\)/, "운영자 판별은 같은 곳");
     assert.match(route, /const tools = talkToolsWith\(builtin\)/);
     assert.match(route, /system: talkSystemPrompt\(\{ \.\.\.\(turnTools === TALK_TOOLS \? \{\} : \{ tools: turnTools \}\), \.\.\.\(planOptional \? \{ rules: planOptionalRules\(\) \} : \{ mode: "plan-first" as const \}\) \}\)/, "꺼졌을 때 지침 호출이 예전과 같다(turnTools = 도구 표 + 켜졌을 때만 기억 도구)");
     assert.match(route, /const turnTools = memory \? \[\.\.\.base, [^\n]*\] : base;/);

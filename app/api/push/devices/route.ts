@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { agentDeps, agentIdentity, crossSiteBlocked } from "../../../../lib/agent/remote/server";
+import { agentIdentity, crossSiteBlocked } from "../../../../lib/agent/remote/server";
 import { readBoundedJson } from "../../../../lib/http/bounded-json";
 import { deviceInput, DEVICE_ID } from "../../../../lib/push/devices";
 import { PUSH_DEVICE_COOKIE, pushDevicesServer } from "../../../../lib/push/logout";
@@ -8,6 +8,7 @@ import { pushJson, pushServiceDeps } from "../../../../lib/push/app-server";
 import { isAppRegistration, registerPushDevice } from "../../../../lib/push/service";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { talkIdentity } from "../../../../lib/talk/server";
+import { seesOperatorFeatures } from "../../../../lib/landing/editor-preview";
 
 export const runtime = "nodejs";
 
@@ -26,14 +27,14 @@ const fail = (status: number, code: string, message: string) => NextResponse.jso
 async function gate() {
   const identity = await talkIdentity();
   if (!identity) return { ok: false as const, response: fail(401, "LOGIN_REQUIRED", "로그인이 필요해요.") };
-  if (!agentDeps.isOperator(identity.email) || !webPushEnabled() || !vapidConfig()) return { ok: false as const, response: fail(404, "PUSH_CLOSED", "아직 준비 중이에요.") };
+  if (!seesOperatorFeatures(identity) || !webPushEnabled() || !vapidConfig()) return { ok: false as const, response: fail(404, "PUSH_CLOSED", "아직 준비 중이에요.") };
   return { ok: true as const, identity };
 }
 
 export async function GET() {
   const identity = await talkIdentity();
   const config = vapidConfig();
-  const open = Boolean(identity && agentDeps.isOperator(identity.email) && webPushEnabled() && config);
+  const open = Boolean(seesOperatorFeatures(identity) && webPushEnabled() && config);
   return NextResponse.json(open ? { enabled: true, publicKey: config!.publicKey } : { enabled: false, publicKey: null }, { headers: NO_STORE });
 }
 

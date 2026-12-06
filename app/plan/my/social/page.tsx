@@ -15,6 +15,6 @@ export const dynamic = "force-dynamic";
 export default async function SocialPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title="친구 · 프로필" next="/plan/my/social" />; notFound(); }
-  if (!gate.operator || !socialEnabled()) notFound();
+  if (!gate.sees || !socialEnabled()) notFound();
   return <SubScreen id="social" title="친구 · 프로필" tone="gray"><SocialPanel initial={await socialScreen(await socialContext(gate.identity))} /></SubScreen>;
 }

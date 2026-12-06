@@ -273,13 +273,13 @@ export async function rewindTalkMemory(memory: TalkMemory | null, read: () => Pr
 }
 
 /* ───────── 문(길) ───────── */
-/** 기억 길의 문 — 꺼져 있으면 로그인 여부와 상관없이 먼저 404, 그다음 자율 채팅의 문, 운영자가 아니면 404(손님에게 여는 것은 약관 검토 뒤) */
+/** 기억 길의 문 — 꺼져 있으면 로그인 여부와 상관없이 먼저 404, 그다음 자율 채팅의 문, 운영자 또는 모두에게 열기(gate.sees)가 아니면 404 */
 export function talkMemoryGate(identity: TalkIdentity | null, deps: { env?: Record<string, string | undefined>; isOperator(email: string | null): boolean }): TalkGate {
   const closed = { ok: false as const, status: 404 as const, code: "TALK_CLOSED", message: TALK_MESSAGES.closed };
   if (!talkMemoryEnabled(deps.env)) return { ...closed, why: "off" };
   const gate = talkGate(identity, deps);
   if (!gate.ok) return gate.status === 403 ? { ...closed, why: "not_operator" } : gate;
-  if (!gate.operator) return { ...closed, why: "not_operator" };
+  if (!gate.sees) return { ...closed, why: "not_operator" };
   return gate;
 }
 

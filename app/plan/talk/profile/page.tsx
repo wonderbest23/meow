@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function TalkProfilePage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkLogin />; notFound(); }
-  const memory = talkMemoryServer({ operator: gate.operator });
+  const memory = talkMemoryServer({ operator: gate.sees });
   if (!memory) notFound();
   const first = await memory.list(gate.identity.ownerHash, {});
   return <TalkProfile initial={first ? { items: first.items.map(memoryItem), next: first.nextCursor } : null} now={Date.now()} />;

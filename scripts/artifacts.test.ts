@@ -154,8 +154,8 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
     assert.equal(artifactsEnabled({}), false); assert.equal(artifactsEnabled({ TALK_ARTIFACTS_ENABLED: "true" }), false); assert.equal(artifactsEnabled({ TALK_ARTIFACTS_ENABLED: "1" }), true);
     const server = read("lib/artifacts/server.ts");
     assert.match(server, /export const artifactsOpen = \(operator: boolean[^)]*\) => operator && artifactsEnabled\(env\);/, "운영자 + 스위치");
-    assert.match(read("app/api/talk/route.ts"), /artifacts: talkArtifacts\(\{ operator: agentDeps\.isOperator\(identity\.email\)/);
-    assert.match(read("lib/artifacts/api.ts"), /if \(!artifactsOpen\(gate\.operator\)\) return \{ ok: false, response: notFound\(\) \};/, "보관함 길도 같은 문(아니면 404)");
+    assert.match(read("app/api/talk/route.ts"), /artifacts: talkArtifacts\(\{ operator: sees,/);
+    assert.match(read("lib/artifacts/api.ts"), /if \(!artifactsOpen\(gate\.sees\)\) return \{ ok: false, response: notFound\(\) \};/, "보관함 길도 같은 문(아니면 404)");
     for (const name of ["make_document", "make_image", "make_miniapp", "list_artifacts"]) assert.ok(TALK_TOOLS.some((item) => item.name === name), `${name} 이 도구 표에`);
     const off = readyTools(TALK_TOOLS, context().ctx).map((item) => item.name), on = readyTools(TALK_TOOLS, context(deps()).ctx).map((item) => item.name);
     for (const name of ["make_document", "make_image", "make_miniapp", "list_artifacts"]) { assert.ok(!off.includes(name), `${name}: 꺼져 있으면 안 준다`); assert.ok(on.includes(name), `${name}: 켜져 있으면 준다`); }
@@ -282,7 +282,7 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
     const view = read("app/plan/files/Files.tsx");
     assert.ok(view.indexOf("ARTIFACT_SHEET_ROWS.map") < view.indexOf("FILE_KINDS.map"), "참고 앱 줄이 먼저");
     assert.match(view, /\{artifacts && ARTIFACT_SHEET_ROWS\.map/, "스위치를 켠 운영자에게만");
-    assert.match(read("app/plan/files/page.tsx"), /<Files artifacts=\{artifactsOpen\(gate\.operator\)\} \/>/);
+    assert.match(read("app/plan/files/page.tsx"), /<Files artifacts=\{artifactsOpen\(gate\.sees\)\} \/>/);
     const items = artifactFileItems([
       { id: "a", kind: "document", title: "메뉴판", icon: null, planId: null, format: "pdf", version: 2, createdAt: "2026-12-03T00:00:00Z", updatedAt: "2026-12-04T00:00:00Z", deletable: true, chatKey: null, inTab: true },
       { id: "b", kind: "miniapp", title: "장부", icon: "📒", planId: null, format: null, version: 1, createdAt: "2026-12-03T00:00:00Z", updatedAt: "2026-12-03T00:00:00Z", deletable: true, chatKey: null, inTab: true },
