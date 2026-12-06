@@ -96,10 +96,11 @@ export const SHEET_SCENES = [
     id: "profile-menu", css: "app/plan/ProfileMenu.module.css", what: "내 사업 › 프로필 메뉴 시트(휴대폰)",
     sheet: "[role=dialog][aria-label='프로필 메뉴'][data-anchor=sheet]", title: "[role=dialog][aria-label='프로필 메뉴'] p", actions: null, noActions: "메뉴 목록 — 단추 줄이 없다(①②만)",
     async open({ page, BASE, sleep, uid }) {
-      // 대화 화면(/plan)이라 동의한 계정으로 — 동의 단계는 scripts/ui-rules.d/ai-consent-step.mjs 가 본다
+      // 동의한 계정으로 — 동의 단계는 scripts/ui-rules.d/ai-consent-step.mjs 가 본다
       await page.goto(`${BASE}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent("/plan/my")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
       await page.evaluate(() => fetch("/api/consent/ai").then((r) => r.json()).then((s) => s.agreed ? null : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }))).catch(() => {});
-      await page.goto(`${BASE}/plan`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+      // 프로필 시트는 옛 화면(내 사업)의 머리줄에 있다 — /plan 은 열 때마다 대화(틀에 프로필 단추 없음)로 가서(#751) /plan 에서는 열리지 않는다
+      await page.goto(`${BASE}/plan?view=all`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
       await page.waitForSelector("button[aria-label^='프로필 메뉴 열기']", { timeout: 15000 }).catch(() => {});
       await page.evaluate(() => [...document.querySelectorAll("button[aria-label^='프로필 메뉴 열기']")].find((el) => el.getBoundingClientRect().width > 0)?.click());
       await sleep(900);
