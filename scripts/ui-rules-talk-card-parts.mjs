@@ -1,7 +1,7 @@
 /*
  * 화면 규칙 ⑰ — 대화 카드 안 단추는 참고 앱에서 잰 부품만(2026-12-04 사장님: "스스로 추측하거나 임의로 하지 말고 그대로 학습해").
  * 확인 화면 /dev/talk-cards(합성 미리보기 전용)의 모든 카드 · 칩 단추를 getComputedStyle 로 재서, 아래 잰 모양 중 하나와 같아야 한다.
- *   승인 카드 단추(명세 09 §5-1)   44 알약 — 실행 #000/#FFF 굵게 · 거절 #F4F4F4/#DB1A1D 보통 · 답한 뒤 고른 쪽 #F9F9F9 · 안 고른 쪽 #7A7A7A/#F9F9F9
+ *   승인 카드 단추(명세 09 §5-1)   44 알약 — 실행 #000/#FFF 굵게 · 거절 #F4F4F4/#DB1A1D 보통 · 답한 뒤는 (역할 × 고름) 네 칸 — 실측 표에서 읽는다(scripts/answered-card-cells.mjs)
  *   서버 브라우저 카드 [열기](§4-3) 42 알약 · #000/#FFF 굵게 · 16
  *   선택지 줄(§4-2)                흰 줄 40 이상 · r14 · 16
  *   둘러보기 칩(§2-4)              32 알약 · #F4F4F4/#000 · 15 · 500(앱 코드 typeCapsuleLabel)
@@ -11,14 +11,15 @@
  * 그리고: 단추에 그라데이션 바탕이 없다 · '사업계획서 만들기' 카드는 승인 카드 모양(흰 r28 · [취소] 왼쪽 · 끝 줄 '상태' · 질문은 다음 말풍선) · 칩 사이 8 · 375 · 412px 가로 넘침 없음.
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
  */
+import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 잰 단추 모양 — 이름: 맞는지 보는 함수 */
 const PROFILES = {
   "승인 카드 실행": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 44 && b.pill,
   "승인 카드 거절": (b) => b.bg === "rgb(244,244,244)" && b.color === "rgb(219,26,29)" && b.weight === 400 && b.height === 44 && b.pill,
-  "승인 카드 답한 뒤 고른 쪽": (b) => b.bg === "rgb(249,249,249)" && b.height === 44 && b.pill && b.text.startsWith("✓"),
-  "승인 카드 답한 뒤 안 고른 쪽": (b) => b.bg === "rgb(122,122,122)" && b.color === "rgb(249,249,249)" && b.height === 44 && b.pill,
+  ...Object.fromEntries(ANSWERED_CELLS.map((cell) => [`승인 카드 답한 뒤 ${cell.name}`, (b) => b.bg === cellLook(cell).bg && b.color === cellLook(cell).color && b.height === 44 && b.pill && b.text.startsWith("✓") === cell.chosen])),
   "서버 브라우저 카드 [열기]": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 42 && b.size === "16px" && b.pill,
   "선택지 줄": (b) => b.choiceRow && b.height >= 40 && b.radius === 14 && b.size === "16px",
   "만료 알약 안 [다시 열기]": (b) => b.inExpired && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.weight >= 700 && b.size === "16px",
