@@ -71,6 +71,7 @@ export const vi: Catalog = {
   "profile.section.scheduled": "Việc đã hẹn sẵn",
   "profile.section.memory": "Ghi nhớ chung",
   "profile.soon": "Đang chuẩn bị. Hiện bạn có thể nhờ trong cuộc trò chuyện.",
+  "profile.waits.summary": "Theo dõi chỗ trống, giá và phản hồi →",
   "profile.back.talk": "Quay lại trò chuyện",
   "profile.back.scheduled": "Quay lại danh sách việc đã hẹn",
   "profile.back.memory": "Quay lại danh sách ghi nhớ",

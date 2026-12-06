@@ -71,6 +71,7 @@ export const zh: Catalog = {
   "profile.section.scheduled": "已预约的事项",
   "profile.section.memory": "共同记录",
   "profile.soon": "正在准备中。现在可以在对话中提出请求。",
+  "profile.waits.summary": "关注空位、价格和回复的事 →",
   "profile.back.talk": "返回对话",
   "profile.back.scheduled": "返回预约列表",
   "profile.back.memory": "返回记录列表",

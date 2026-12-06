@@ -451,9 +451,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const violations = [], sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   const check = async (page, name, width) => { const wide = await page.evaluate(`document.documentElement.scrollWidth - innerWidth`); if (wide > 0) violations.push(`${width}px · ${name} · 가로 넘침 ${wide}`); };
   const SIZES = [[375, 812], [412, 915]];
+  // 혼자 돌릴 때는 휴대폰 폭만 보므로 휴대폰 틀(iframe)이 없다 — 공통 고리의 inPhoneFrame 과 같은 모양(page.top = 맨 위 창)으로만 감싼다
+  const inPhoneFrame = (top) => new Proxy(top, { get(target, key) { if (key === "top") return target; const value = target[key]; return typeof value === "function" ? value.bind(target) : value; } });
   try {
     for (const [width, height] of SIZES) {
-      const context = await browser.createBrowserContext(), page = await context.newPage();
+      const context = await browser.createBrowserContext(), page = inPhoneFrame(await context.newPage());
       await page.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
       await page.setViewport({ width, height, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       await profileTabs({ page, BASE, width, mobile: true, check, violations, sleep, shots });

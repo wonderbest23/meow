@@ -77,6 +77,7 @@ export const ko = {
   "profile.section.scheduled": "예약해 둔 일",
   "profile.section.memory": "함께한 기록",
   "profile.soon": "준비 중이에요. 지금은 대화에서 부탁할 수 있어요.",
+  "profile.waits.summary": "자리 · 가격 · 답을 지켜보는 일 →",
   "profile.back.talk": "대화로 돌아가기",
   "profile.back.scheduled": "예약 목록으로 돌아가기",
   "profile.back.memory": "기억 목록으로 돌아가기",

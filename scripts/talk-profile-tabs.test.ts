@@ -5,7 +5,7 @@ import { mv } from "../lib/measured/index.mjs";
 /*
  * 대화 상대 프로필 3칸(한 일 · 예약한 작업 · 함께한 기록) 규칙 — 실제 AI 0 · 운영 DB 0.
  * 근거: 참고 앱 실측(저장소 밖 명세 10 의 12-2 · 2026-12-06 화면 실측 058 ~ 090). 값은 lib/measured/registry.json 의 profile/* 줄에서 읽는다.
- *   a) 모두에게 열기     로그인한 모든 계정(2026-12-06 사장님 "그냥 다 열어") — 기억 · 예약 스위치 + 손님에게 여는 스위치(wrangler.jsonc 에 켜 둠).
+ *   a) 모두에게 열기     로그인한 모든 계정(2026-12-06 사장님 "그냥 다 열어") — 기억 · 예약 스위치 + 손님에게 여는 스위치. 기억 · 예약 스위치는 운영에 아직 켜지 않음(운영 DB 표 확인 뒤).
  *                        여는 스위치가 꺼지면 지금처럼 운영자만. 들어가는 길은 ☰ 메뉴 한 줄(머리줄 가운데 링크 없음 — 2026-12-05 사장님)
  *   b) 예약 줄 글        '매일 오전 7:24 · 9시간 뒤 실행' 꼴 · 멈춘 예약은 하는 때만
  *   c) 묶음              켜진 반복 → 켜진 한 번 → 멈춘 예약(실측: 멈추면 아래 묶음으로 옮겨 간다) · 추천 3개
@@ -69,9 +69,11 @@ async function main() {
     assert.equal(seesOperatorFeatures(guest, { [OPEN_ALL_ENV]: "1" }), true, "켜지면 로그인한 손님도");
     assert.ok(!talkMemoryGate(guest, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", ...ON }, isOperator }).ok, "기억 길 — 모두에게 열기가 꺼지면 손님 404");
     assert.ok(talkMemoryGate(guest, { env: { TALK_ENABLED: "1", TALK_OPEN_TO_ALL: "1", [OPEN_ALL_ENV]: "1", ...ON }, isOperator }).ok, "켜지면 손님 통과");
-    // 운영 설정에 켜 둔다 — 기능 스위치 둘 + 모두에게 열기
+    // 운영 설정: 모두에게 열기는 켜져 있고, 기억 · 예약 기능 스위치는 아직 운영에 켜지 않는다(꺼진 채 병합 — 켜면 상태 점검이 talk_memories · 예약 표들을 필수로 보고, 손님 계정마다 실제 AI 비용이 든다.
+    // 운영 DB 에 표가 있는지 확인하고 사장님 OK 를 받은 뒤 이 두 줄을 켜는 PR 에서 이 줄도 함께 바꾼다)
     const wrangler = read("wrangler.jsonc");
-    for (const name of ["TALK_MEMORY_ENABLED", "TALK_SCHEDULE_ENABLED", OPEN_ALL_ENV]) assert.match(wrangler, new RegExp(`"${name}": "1"`), `wrangler.jsonc ${name}`);
+    assert.match(wrangler, new RegExp(`"${OPEN_ALL_ENV}": "1"`), `wrangler.jsonc ${OPEN_ALL_ENV}`);
+    for (const name of ["TALK_MEMORY_ENABLED", "TALK_SCHEDULE_ENABLED"]) assert.doesNotMatch(wrangler, new RegExp(`"${name}": "1"`), `wrangler.jsonc ${name} — 운영 DB 확인 · 사장님 OK 전에는 꺼짐`);
     // 들어가는 길 — ☰ 메뉴 한 줄 · 머리줄 가운데 링크 없음 · 일하는 동안 알약
     assert.match(code("app/plan/talk/TalkNav.tsx"), /\{profile && <Link href=\{TALK_PROFILE_HREF\}[^>]*data-talk-profile-link=""/);
     assert.ok(!/data-talk-profile-link/.test(code("app/plan/talk/TalkFrame.tsx")), "머리줄 가운데에 늘 떠 있는 링크 없음");

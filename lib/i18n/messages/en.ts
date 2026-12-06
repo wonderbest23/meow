@@ -71,6 +71,7 @@ export const en: Catalog = {
   "profile.section.scheduled": "Scheduled tasks",
   "profile.section.memory": "Our memories",
   "profile.soon": "Coming soon. For now, you can ask in the chat.",
+  "profile.waits.summary": "Watching for seats, prices and replies →",
   "profile.back.talk": "Back to chat",
   "profile.back.scheduled": "Back to scheduled tasks",
   "profile.back.memory": "Back to memories",

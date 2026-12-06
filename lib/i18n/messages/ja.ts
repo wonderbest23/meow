@@ -71,6 +71,7 @@ export const ja: Catalog = {
   "profile.section.scheduled": "予約しておいた作業",
   "profile.section.memory": "一緒の記録",
   "profile.soon": "準備中です。今はチャットでお願いできます。",
+  "profile.waits.summary": "空き・価格・返事を見守る仕事 →",
   "profile.back.talk": "チャットに戻る",
   "profile.back.scheduled": "予約一覧に戻る",
   "profile.back.memory": "記録一覧に戻る",

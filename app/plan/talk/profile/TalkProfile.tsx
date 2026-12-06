@@ -151,7 +151,7 @@ export function TalkProfile({ tab: first, on, initial, schedules, done = [], now
       {tab === "memory" && on.memory && <button type="button" className={tabs.tool} aria-label={calendarOpen || day ? tr("profile.calendar.close") : tr("profile.calendar")} aria-expanded={calendarOpen} onClick={() => (calendarOpen || day ? close() : void openCalendar())} data-talk-profile-tool="calendar">
         {calendarOpen || day ? <span className={tabs.toolClose} data-talk-profile-tool-close=""><X size={16} strokeWidth={2.5} aria-hidden="true" /></span> : <CalendarDays size={24} strokeWidth={2} aria-hidden="true" />}
       </button>}
-      {tab === "scheduled" && waitsHref && <div className={styles.cards}><Link href={waitsHref} className={styles.card} data-talk-profile-waits=""><strong className={styles.cardTitle}>기다리는 일</strong><span className={styles.cardSummary}>자리 · 가격 · 답을 지켜보는 일 →</span></Link></div>}
+      {tab === "scheduled" && waitsHref && <div className={styles.cards}><Link href={waitsHref} className={styles.card} data-talk-profile-waits=""><strong className={styles.cardTitle}>{tr("waits.title")}</strong><span className={styles.cardSummary}>{tr("profile.waits.summary")}</span></Link></div>}
       {tab === "done" ? <ProfileDone items={done} now={now} />
         : tab === "scheduled" ? (on.schedule ? <ProfileSchedules key={(schedules ?? []).map((item) => `${item.id}:${item.on}`).join(",")} initial={schedules} now={now} /> : <p className={styles.soon} role="status">{tr("profile.soon")}</p>)
         : !on.memory ? <p className={styles.soon} role="status">{tr("profile.soon")}</p>
