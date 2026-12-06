@@ -219,6 +219,7 @@ suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하�
 suites.push("agent-request-shape", "agent-fail-kinds", "agent-irreversible-table"); // 조작 엔진 실물 시험의 구멍 셋(2026-12-06) — AI 요청 모양(오류 결과에는 글만) · 실패 까닭 한 표(없는 주소 · 내부 주소 · 사이트 막음 · AI 오류) · 되돌리기 어려운 상태 변경 한 표(담기 포함 · 읽기 링크 빼고)
 suites.push("request-gate"); // 서버 크롬 문서 문지기(2026-12-06 운영: 넘겨받은 화면의 네이버 로그인이 ERR_BLOCKED_BY_CLIENT) — 공개 사이트 http 이동은 https 로 올림(307) · 내부 · 자기 주소 차단 그대로 · 이름 풀이 실패는 30초만 · 막으면 기록 한 줄 + 일의 기록 한 줄 · 다른 도메인 로그인 왕복이 끊기지 않음
 suites.push("login-branches", "dead-ends"); // 로그인이 틀리면 같은 금고 카드를 까닭 한 줄과 다시 · 사이트가 받아 준 뒤에만 금고에 저장(시험 값은 그 일의 메모리) · 세 번째면 화면 · 바뀐 저장 로그인은 성공한 새 값으로만 / 막다른 곳 없음 — 막힘 · 로그인 풀림 · 시간 초과 · 아직 로그인 화면마다 표의 한 줄 + 다음 자리 하나(가짜 사이트 · AI 0)
+suites.push("human-demands"); // 손님에게 넘기는 장면 표(lib/rules/human-demands.json) — 요구 종류 × 결과 갈래 칸마다 카드 · 다음 행동이 정해져 있고, 돌림(done) 칸은 가짜 사이트에서 실제로 돈다 · 로그인 화면의 다른 길(아이디 찾기 …) · 2단계 앱 승인 기다림 · 시간 지남 → 다시 보낼지(2026-12-06 사장님 "예측은 할 수 있어야지")
 suites.push("rules-inventory");
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;

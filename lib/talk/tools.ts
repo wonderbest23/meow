@@ -139,7 +139,7 @@ export const TALK_THINKING = STATUS_WORDS.thinking;
 export function pendingRequestState(request: Pick<AgentRequest, "kind" | "message" | "options"> | null): string {
   if (!request) return "[대기 중인 승인 요청] 없어요";
   const how: Record<AgentRequest["kind"], string> = {
-    login: "the founder does it themselves (on the screen or in their phone app); when their message says it is done, answer_request done",
+    login: `the founder does it themselves (on the screen or in their phone app); when their message says it is done, answer_request done${request.options?.length ? `; when it picks one of the other ways the login screen shows, answer_request choose with that option (${request.options.map((option) => `"${option.label}"`).join(", ")})` : ""}`,
     otp: "the founder types the code on the screen themselves; when their message says it is done, answer_request done",
     browser: "the founder does this on the screen themselves; when their message says it is done, answer_request done",
     approve: "when their message agrees, answer_request approve; when it refuses, answer_request decline",
