@@ -95,7 +95,9 @@ export function createScriptedBrain(script: SiteScript = {}): Brain {
             return observation.focused === passwordAt ? { kind: "use_secret", ref: login.id, part: "password" } : { kind: "click", ...center(elements[passwordAt]), note: "비밀번호 칸을 골랐어요" };
           }
           const button = elements.find((el) => irreversibleButton(el) === "login");
-          const pressed = history.filter((item) => item.by === "agent" && item.action.kind === "click" && item.outcome === "ok" && item.action.note === "로그인 버튼을 눌렀어요").length;
+          // 이 값(금고 번호)의 비밀번호를 넣은 뒤로 누른 적이 있는가 — 틀려서 새 값을 받으면 그 값으로 한 번 더 누른다
+          const poured = history.findLastIndex((item) => item.by === "agent" && item.action.kind === "use_secret" && item.action.ref === login.id && item.action.part === "password" && item.outcome === "ok");
+          const pressed = history.slice(poured + 1).filter((item) => item.by === "agent" && item.action.kind === "click" && item.outcome === "ok" && item.action.note === "로그인 버튼을 눌렀어요").length;
           if (button && !pressed) return { kind: "click", ...center(button), note: "로그인 버튼을 눌렀어요" };
           // 넣었는데도 로그인 화면이면(비밀번호가 바뀜 등) 손님에게
         }

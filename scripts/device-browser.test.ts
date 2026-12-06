@@ -526,7 +526,11 @@ async function main() {
     const core = uncomment(readFileSync(new URL("./agent-runner/remote/core.ts", import.meta.url), "utf8"));
     assert.match(core, /if \(wants\?\.device && live\.device\)/);
     assert.match(core, /if \(raw\.type === "device"\) \{ if \(live\.device\?\.sink === sink\) live\.device\.driver\.receive\(raw\); return; \}/);
-    assert.match(core, /\.\.\.\(device \|\| saveOff \? \{\} : \{ sealed: this\.deps\.sealedFor\?\.\(owner, id\) \}\)/, "기기 작업은 금고를 쓰지 않는다(손님 저장 금지 실행도 — scripts/agent-guest-nosave.test.ts)");
+    // 금고 한 벌을 먼저 만들고(기기 · 저장 금지면 없음), 시험 로그인 자리(lib/agent/vault-login/trial.ts)는 그 금고가 있을 때만 그 위에 — 기기 · 저장 금지면 실행에 아무것도
+    assert.match(core, /const sealed = device \|\| saveOff \? undefined : this\.deps\.sealedFor\?\.\(owner, id\);/, "기기 작업은 금고를 쓰지 않는다(손님 저장 금지 실행도 — scripts/agent-guest-nosave.test.ts)");
+    assert.match(core, /live\.trial = sealed && vaultLogin && /, "시험 로그인 자리는 금고가 있을 때만");
+    assert.match(core, /\.\.\.\(device \|\| saveOff \? \{\} : \{ sealed: live\.trial \?\? sealed \}\)/, "기기 작업은 금고를 쓰지 않는다(손님 저장 금지 실행도)");
+    assert.equal((core.match(/this\.deps\.sealedFor\?\.\(/g) ?? []).length, 1, "실행에 금고를 주는 곳은 한 곳");
   }
   // ── 8) 시뮬레이터 실물에서 찾은 것(2026-12-06) — 앱이 다시 열려 페이지를 잃었을 때 · 사이트가 http 주소로 보낼 때 ─────────────
   //   규칙 ㉠ 기기가 다시 붙으면 마지막으로 연 주소를 'open{url}' 로 다시 알린다 — 앱 부품은 페이지가 없을 때만 그 주소를 연다(있으면 그대로 · 손님이 친 글을 지우지 않는다)

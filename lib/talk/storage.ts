@@ -86,7 +86,7 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
   }
   if (card.kind === "call") return cleanCallCard(card);
   if (card.kind === "browser") { const emoji = cleanApprovalEmoji(card.emoji); return { kind: "browser", id: card.id, title: card.title, line: card.line, ...(emoji ? { emoji } : {}) }; }
-  if (card.kind === "vault_login") { const site = str(card.site, 200) ? scopeHost(card.site) : ""; return site && (card.state === "saved" || card.state === "superseded") ? { kind: "vault_login", id: card.id, title: card.title, line: card.line, site, state: card.state } : null; }
+  if (card.kind === "vault_login") { const site = str(card.site, 200) ? scopeHost(card.site) : ""; return site && (card.state === "saved" || card.state === "sent" || card.state === "superseded") ? { kind: "vault_login", id: card.id, title: card.title, line: card.line, site, state: card.state } : null; }
   if (card.kind === "schedule") return cleanScheduleCard(card);
   if (card.kind === "documents") { const work = cleanWorkCard(card.card); return work ? { kind: "documents", id: card.id, title: card.title, line: card.line, card: work, ...(str(card.note, 4000) && card.note ? { note: card.note } : {}) } : null; }
   // 결과물 카드(문서 · 그림 · 미니앱 — lib/artifacts/card.ts)

@@ -30,11 +30,17 @@ export type FakeSiteOptions = {
    * 누르면 그 서비스에서 로그인을 마치고 돌아온 것으로 본다(바깥 창 흉내 — 로그인 상태가 되어 신청서로)
    */
   social?: "also" | "only";
+  /** 틀린 아이디 · 비밀번호일 때 — modal: '아이디 또는 비밀번호를 다시 확인해 주세요' 창 + [확인](눌러야 닫힘) · 없으면 알림창(드라이버가 닫음 — 글이 남지 않고 로그인 화면 그대로) */
+  wrongShows?: "modal";
+  /** 로그인 뒤 인증번호 화면(문자) — 맞는 번호를 넣고 [확인]을 눌러야 신청서로. [다시 받기]도 있다 */
+  otp?: { code: string };
 };
 
 export class FakeSite implements BrowserDriver {
   log: FakeLog[] = [];
-  page: "blank" | "login" | "simple" | "wait" | "form" | "done" | "evil" = "blank";
+  page: "blank" | "login" | "otp" | "simple" | "wait" | "form" | "done" | "evil" = "blank";
+  /** 틀린 로그인 오류 창이 떠 있는가 · 닫힌 횟수 · 인증번호를 다시 보낸 횟수 */
+  errorModal = false; errorsClosed = 0; otpResent = 0;
   /** 손님이 휴대폰 앱에서 승인했는가 */
   approved = false;
   /** 사이트가 받은 인증 요청(넣은 값 그대로) — 시험이 '금고 값이 화면에 들어갔다'를 확인한다 */
@@ -54,6 +60,7 @@ export class FakeSite implements BrowserDriver {
     let y = 20;
     const add = (el: Omit<ScreenElement, "rect">) => { out.push({ ...el, rect: { x: 20, y, w: 300, h: 40 } }); y += 60; };
     if (this.page === "login") {
+      if (this.errorModal) add({ label: "확인", kind: "button" });
       if (this.site.social !== "only") {
         add({ label: "아이디", kind: "input", inputType: "text", name: "user", value: this.values.get("아이디") ?? "" });
         add({ label: "비밀번호", kind: "input", inputType: "password", name: "pw", value: "" });
@@ -62,6 +69,10 @@ export class FakeSite implements BrowserDriver {
       }
       if (this.site.social) for (const label of ["네이버로 로그인", "카카오로 로그인"]) add({ label, kind: "link" });
       if (this.site.identity) add({ label: "개인용 간편인증", kind: "link" });
+    } else if (this.page === "otp") {
+      add({ label: "인증번호", kind: "input", inputType: "text", name: "otp", autocomplete: "one-time-code", value: this.values.get("인증번호") ?? "" });
+      add({ label: "확인", kind: "button", submit: true });
+      add({ label: "다시 받기", kind: "button" });
     } else if (this.page === "simple") {
       const off = this.site.identity?.narrow ? { offscreen: true } : {};
       add({ label: this.picked ? "KAKAO(카카오) 선택됨" : "KAKAO(카카오)", kind: "link" });
@@ -90,6 +101,12 @@ export class FakeSite implements BrowserDriver {
     if (el.inputType === "checkbox") { if (this.checkedBoxes.has("전체동의")) this.checkedBoxes.delete("전체동의"); else this.checkedBoxes.add("전체동의"); return; }
     if (el.kind === "input" || el.kind === "select") { this.focusedLabel = el.label; return; }
     this.focusedLabel = null;
+    if (this.page === "login" && this.errorModal && el.label === "확인") { this.errorModal = false; this.errorsClosed++; return; }
+    if (this.page === "otp") {
+      if (el.label === "다시 받기") this.otpResent++;
+      else if (el.label === "확인") { if (this.values.get("인증번호") === this.site.otp?.code) { this.loggedIn = true; this.page = "form"; } this.values.delete("인증번호"); }
+      return;
+    }
     if (this.page === "login" && el.label === "개인용 간편인증") { this.page = "simple"; return; }
     if (this.page === "login" && this.site.social && /^(네이버|카카오)로 로그인$/.test(el.label)) { this.loggedIn = true; this.page = "form"; return; }
     if (this.page === "simple") {
@@ -104,7 +121,8 @@ export class FakeSite implements BrowserDriver {
     if (this.page === "wait") { if (el.label === "인증 완료" && this.approved) { this.loggedIn = true; this.page = "form"; for (const label of ["이름", "생년월일", "휴대폰 번호"]) this.values.delete(label); } return; }
     if (this.page === "login" && el.label === "로그인") {
       const { account } = this.site;
-      if (!account || (this.values.get("아이디") === account.username && this.values.get("비밀번호") === account.password)) { this.loggedIn = true; this.page = "form"; }
+      if (!account || (this.values.get("아이디") === account.username && this.values.get("비밀번호") === account.password)) { if (this.site.otp) this.page = "otp"; else { this.loggedIn = true; this.page = "form"; } }
+      else if (this.site.wrongShows === "modal") this.errorModal = true;
       this.values.delete("아이디"); this.values.delete("비밀번호");
     } else if (this.page === "form" && el.submit) this.page = "done";
     else if (this.page === "form" && el.label === "제휴 사이트") this.page = "evil";
@@ -136,7 +154,7 @@ export class FakeSite implements BrowserDriver {
   async focus(handle: string) { const el = this.elements().find((item) => item.handle === handle); if (!el) return false; this.focusedLabel = el.label; return true; }
   async read(): Promise<ScreenRead> { return this.snapshot(this.elements().filter((el) => !el.offscreen)); }
   private snapshot(elements: ScreenElement[]): ScreenRead {
-    const text = this.page === "login" ? `로그인 ${this.site.captcha ? "보안문자를 입력하세요" : ""}` : this.page === "simple" ? "간편인증 정보를 입력하세요" : this.page === "wait" ? "휴대폰 앱에서 인증을 완료한 뒤 인증 완료를 눌러 주세요" : this.page === "form" ? "신청서" : this.page === "done" ? `접수되었습니다. 접수 번호: ${this.site.receipt ?? "R-20261203-0001"}` : "";
+    const text = this.page === "login" ? `로그인 ${this.site.captcha ? "보안문자를 입력하세요" : ""}${this.errorModal ? " 아이디 또는 비밀번호를 다시 확인해 주세요." : ""}` : this.page === "otp" ? "휴대폰으로 받은 인증번호를 넣어 주세요" : this.page === "simple" ? "간편인증 정보를 입력하세요" : this.page === "wait" ? "휴대폰 앱에서 인증을 완료한 뒤 인증 완료를 눌러 주세요" : this.page === "form" ? "신청서" : this.page === "done" ? `접수되었습니다. 접수 번호: ${this.site.receipt ?? "R-20261203-0001"}` : "";
     return { text, elements, focused: this.focusedLabel ? elements.findIndex((el) => el.label === this.focusedLabel) : null };
   }
   async human(input: HumanInput) {
