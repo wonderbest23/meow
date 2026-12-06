@@ -5,7 +5,7 @@
  *   서버 브라우저 카드 [열기](§4-3) 42 알약 · #000/#FFF 굵게 · 16
  *   선택지 줄(§4-2)                흰 줄 40 이상 · r14 · 16
  *   둘러보기 칩(§2-4)              32 알약 · #F4F4F4/#000 · 15 · 500(앱 코드 typeCapsuleLabel)
- *   승인 카드 원본 링크 줄(#763 · 실측 2026-12-06 상황 2-나) 본문 아래 글 링크 — 바탕 없음 · 앱 링크 색(실측 표 tokens/color.accentLink 밝은 쪽) · 16 · 보통 · 밑줄
+ *   승인 카드 원본 링크 줄(#763 · 실측 2026-12-06 상황 2-나) 본문 아래 글 링크 — 바탕 없음 · 앱 링크 색(실측 표 tokens/color.accentLink 밝은 쪽) · 값 글과 같은 크기 · 밑줄
  *   만료 알약 안 [다시 열기](#588)  흰 '만료됨' 알약(§4-3) 안의 글 단추 — 바탕 없음 · #000 굵게 16
  *   금고형 로그인 카드(명세 10 §12-10 · §12-1, [data-vault-login-card] 안에서만) — 접기 48 · 눈 44 #929292 · '기억나지 않나요?' 14 #4C4C4C ·
  *     [로그인] 44 알약(#000 / 칸 빔 #C0C0C0) · 보호 안내 줄 흰 r12 13 #999 · 접힌 알약 흰 52
@@ -13,10 +13,12 @@
  * 소스 쪽 규칙은 scripts/talk-card-parts.test.ts. scripts/ui-rules.mjs 가 휴대폰 폭에서 부른다.
  */
 import { ANSWERED_CELLS, cellLook } from "./answered-card-cells.mjs";
-import { mv } from "../lib/measured/index.mjs";
+import { mv, px } from "../lib/measured/index.mjs";
 
 /** 앱 링크 색 — 실측 표 값 '밝은/어두운' 중 밝은 쪽(화면은 밝은 모양) → rgb(r,g,b) */
 const LINK_RGB = (() => { const hex = String(mv("tokens/color.accentLink")).split("/")[0]; const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16},${(n >> 8) & 255},${n & 255})`; })();
+/** 원본 링크 줄 글 크기 = 이름–값의 값 글 크기(#763 실측 '값과 같은 16') — 굵기는 실측이 없어 보지 않는다 */
+const LINK_SIZE = px("doc09/3/pairValue.fontSize");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -27,7 +29,7 @@ const PROFILES = {
   ...Object.fromEntries(ANSWERED_CELLS.map((cell) => [`승인 카드 답한 뒤 ${cell.name}`, (b) => b.bg === cellLook(cell).bg && b.color === cellLook(cell).color && b.height === 44 && b.pill && b.text.startsWith("✓") === cell.chosen])),
   "서버 브라우저 카드 [열기]": (b) => b.bg === "rgb(0,0,0)" && b.color === "rgb(255,255,255)" && b.weight >= 700 && b.height === 42 && b.size === "16px" && b.pill,
   "선택지 줄": (b) => b.choiceRow && b.height >= 40 && b.radius === 14 && b.size === "16px",
-  "승인 카드 원본 링크 줄": (b) => b.approvalLink && b.bg === "rgba(0,0,0,0)" && b.color === LINK_RGB && b.size === "16px" && b.weight === 400 && b.underline,
+  "승인 카드 원본 링크 줄": (b) => b.approvalLink && b.bg === "rgba(0,0,0,0)" && b.color === LINK_RGB && b.size === LINK_SIZE && b.underline,
   "만료 알약 안 [다시 열기]": (b) => b.inExpired && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.weight >= 700 && b.size === "16px",
   "금고 로그인 접기": (b) => b.vault === "pending" && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(0,0,0)" && b.height === 48 && b.pill,
   "금고 로그인 눈": (b) => b.vault === "pending" && b.bg === "rgba(0,0,0,0)" && b.color === "rgb(146,146,146)" && b.height === 44,
