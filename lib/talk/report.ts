@@ -57,8 +57,9 @@ export function workReport(run: WorkReportRun, context: WorkReportContext = {}):
   // 일부 페이지만 막혀 열리는 다른 페이지로 대신 봤다 — 결과 끝에 제한을 한 줄로 밝힌다(참고 앱 실측: 쿠팡 검색 결과 → 베스트셀러 목록, 답 끝 괄호 한 줄)
   const limit = limitLine(run.detours);
   const card = finished ? compareCard(run.result?.compare, `compare-${run.id ?? "run"}`) : null;
-  const work: WorkResult | null = finished ? { facts: [summary, label && value ? `${label}: ${value}` : value].filter(Boolean).join(" "), table: Boolean(card) } : null;
   const compared = card ? (card.compare.rows.length ? card.compare.rows.map((row) => `${row.name} ${row.value}`) : card.compare.items.map((item) => [item.name, item.sub].filter(Boolean).join(" "))).join(" · ") : "";
+  // known: 맺음 글의 숫자 대조에 결과 글과 함께 쓰는 글 — 손님 부탁 · 이미 보인 비교 카드 · 제한 줄(lib/talk/result-cards.ts groundedSaid). 표 카드는 facts 에서만 만든다
+  const work: WorkResult | null = finished ? { facts: [summary, label && value ? `${label}: ${value}` : value].filter(Boolean).join(" "), table: Boolean(card), known: [goal, card ? `${card.title} ${card.line} ${compared}` : "", limit].filter(Boolean).join("\n") } : null;
   const lines = [
     "[맡긴 일의 결과 — 작업 서버가 준 자료]",
     ...(goal ? [`맡긴 일: ${goal}`] : []),

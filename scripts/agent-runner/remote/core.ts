@@ -583,7 +583,8 @@ export class RunnerCore {
           for (const rtc of rtcs) rtc.session.close();
           await made.dispose().catch(() => {});
           const usd = meter.current?.usd ?? 0;
-          this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)}`);
+          // 숫자 대조로 뺀 줄 수(unchecked) — 화면 글 없이 수만 남긴다(lib/agent/run/number-guard.ts)
+          this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)} unchecked=${state.result?.unchecked ?? 0}`);
         },
       });
       this.live.set(id, live);
