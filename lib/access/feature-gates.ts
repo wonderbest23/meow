@@ -26,7 +26,7 @@ export type FeatureGateRow = {
 export const FEATURE_GATES: FeatureGateRow[] = [
   // 판단 자체
   { file: "lib/landing/editor-preview.ts", see: 4, operator: 2, open: ["모두에게 열기 스위치 · seesOperatorFeatures(운영자 또는 스위치, 로그인 전은 늘 아님)"], keep: ["isEditorPreviewAccount — 운영자 목록 그 자체((나) 문이 그대로 부른다)"] },
-  { file: "lib/talk/gate.ts", see: 1, operator: 0, wired: 1, wiredBy: ["lib/talk/server.ts"], open: ["대화 문 — sees(운영자 또는 모두에게 열기)이면 대화가 열린다 · gate.sees 를 넘긴다"], keep: ["gate.operator 는 진짜 운영자 그대로(2단계 인증 줄 · 지우기가 쓴다 — 한도는 표가 하나로)"] },
+  { file: "lib/talk/gate.ts", see: 2, operator: 0, wired: 1, wiredBy: ["lib/talk/server.ts"], open: ["대화 문 — sees(운영자 또는 모두에게 열기)이면 대화가 열린다 · gate.sees 를 넘긴다", "talkOpenToEveryone — 같은 스위치로 로그인한 누구나 대화 문을 지나는지(미들웨어가 첫 화면 / · /plan 을 그리기 전에 대화로 보낸다 · 문과 같은 답인지 scripts/first-screen-one-hop.test.ts)"], keep: ["gate.operator 는 진짜 운영자 그대로(2단계 인증 줄 · 지우기가 쓴다 — 한도는 표가 하나로)"] },
   { file: "lib/agent/remote/access.ts", see: 2, operator: 0, wired: 1, wiredBy: ["lib/agent/remote/server.ts"], open: ["대행 · 연결하기 · 본인확인 정보 · 금고형 로그인 · 로그인 저장 · 폰 안 브라우저(기기 안 브라우저) · 예약 실행 문 · 더 큰 하루 상한(remote · operator · schedule · limit)"], keep: [] },
   { file: "lib/account-limits.ts", see: 1, operator: 0, open: ["하루 한도 — 모두에게 열기면 운영자 값 하나(대화 200 · 맡긴 일 60)"], keep: [] },
   // 대화 · 기억 · 결과물

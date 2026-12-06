@@ -73,7 +73,7 @@ async function main() {
     assert.match(stale, /appSignedOutHome\(\{ inApp, talkOn, signedIn: false, pathname \}\)/, "낡은 쿠키(미들웨어는 로그인, 확인은 로그인 전) — 화면이 같은 규칙으로 보낸다");
     assert.match(stale, /return;\s*\}\s*$/, "로그인 전이면 대화 첫 화면 보내기(talkHomeRedirect)로 가지 않는다");
     assert.ok(!/sessionStorage/.test(client), "한 번 보냈다는 표시를 두지 않는다 — /plan 은 열 때마다 같은 규칙");
-    assert.match(client, /const \[stay, setStay\] = useState\(false\);[\s\S]*return stay \? <PlanList \/> : null;/, "어디로 갈지 알기 전에는 옛 사업 첫 화면을 그리지 않는다");
+    assert.match(client, /const \[stay, setStay\] = useState\(false\);[\s\S]*return stay \? <PlanList \/> : <PlanLoading fullPage \/>;/, "어디로 갈지 알기 전에는 옛 사업 첫 화면을 그리지 않는다(불러오는 모양만 — 빈 화면도 아니다)");
   });
 
   await rule("3) 로그인 전 대화 화면 = 인사 한 줄 + 단추 하나 · 사업 전용 문구 없음", () => {

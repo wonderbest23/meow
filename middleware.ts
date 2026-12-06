@@ -7,7 +7,8 @@ import { aiConsentStepRedirect } from "./lib/consent/ai-consent-step";
 import { AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE } from "./lib/consent/ai-routes";
 import { retiredSampleHref } from "./lib/plan-builder/sample-id";
 import { isAppRequest, webAppOnlyBlocks, webAppOnlyEnabled } from "./lib/landing/app-download";
-import { appSignedOutHome } from "./lib/talk/entry";
+import { appSignedOutHome, signedInFirstScreen } from "./lib/talk/entry";
+import { talkOpenToEveryone } from "./lib/talk/gate";
 import { signedInByCookies } from "./lib/talk/app-home";
 import { talkEnabled } from "./lib/talk/config";
 
@@ -139,10 +140,17 @@ export async function middleware(request: NextRequest) {
   const appHome = appSignedOutHome({ inApp: isAppRequest(request.headers.get("user-agent")), signedIn: signedInByCookies(request.cookies), talkOn: talkEnabled(), pathname });
   if (appHome) return withSecurityHeaders(NextResponse.redirect(new URL(appHome, request.url)));
 
+  /*
+   * 로그인한 사람의 첫 화면을 한 걸음에(lib/talk/entry.ts signedInFirstScreen) — 대화가 로그인한 누구에게나 열려 있으면 / · /plan 을 그리기 전에 바로 /plan/talk 로.
+   * 예전 길(/ → /plan → 빈 화면에서 로그인 · 대화 상태를 묻고 → /plan/talk)은 배포 직후 식은 서버에서 앱이 약 20초 빈 회색 화면을 보였다(2026-12-06). 시험: scripts/first-screen-one-hop.test.ts
+   */
+  const signedInHome = signedInFirstScreen({ signedIn: signedInByCookies(request.cookies), openToEveryone: talkOpenToEveryone(), pathname, search: request.nextUrl.search });
+  if (signedInHome && pathname !== "/") return withSecurityHeaders(NextResponse.redirect(new URL(signedInHome, request.url)));
+
   // 웹은 앱으로만이 켜져 있으면 웹 브라우저는 /plan 으로 보내지 않는다(막힌 /plan → / → /plan 으로 맴돈다). 앱 안은 그대로 내 사업으로.
   const webStaysHome = webAppOnlyEnabled() && !isAppRequest(request.headers.get("user-agent"));
   if (pathname === "/" && !webStaysHome && request.cookies.has("venture_refresh") && request.nextUrl.searchParams.get("copyEdit") !== "1") {
-    return withSecurityHeaders(NextResponse.redirect(new URL("/plan", request.url)));
+    return withSecurityHeaders(NextResponse.redirect(new URL(signedInHome ?? "/plan", request.url)));
   }
 
   /*

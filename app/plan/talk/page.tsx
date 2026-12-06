@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { after } from "next/server";
 import { talkExtrasOn } from "../../../lib/talk/extras";
-import { talkIdentity, talkPageGate } from "../../../lib/talk/server";
+import { talkPageGate } from "../../../lib/talk/server";
 import { renewVaultAccessOnVisit, vaultAccessEnabled } from "../../../lib/agent/vault-access";
 import { vaultAccessDeps } from "../../../lib/agent/vault-access-server";
 import { artifactsOpen } from "../../../lib/artifacts/server";
@@ -26,7 +27,8 @@ export default async function TalkPage() {
   // 대화를 못 쓰는 로그인 계정은 내 사업 첫 화면으로(로그인 안내에서 로그인한 손님이 없는 화면을 보지 않게 · /plan 은 그 계정을 여기로 되돌리지 않는다). 꺼져 있으면 없는 화면
   if (!gate.ok) { if (gate.why === "login") return <TalkLogin />; if (gate.why === "not_operator") redirect("/plan"); notFound(); }
   // 서버 금고 접근 허락 — 오늘창업을 열면 갱신(AGENT_VAULT_ACCESS_ENABLED · 운영자만, 갱신 간격에 한 번만 쓴다 · lib/agent/vault-access.ts)
-  if (vaultAccessEnabled()) await renewVaultAccessOnVisit(await talkIdentity(), vaultAccessDeps());
+  // 화면을 그린 뒤에(after) — 그리기 전에 기다리는 바깥 호출을 늘리지 않는다. 문이 이미 확인한 계정을 그대로 넘긴다(로그인 확인을 한 번 더 하지 않는다 · scripts/first-screen-one-hop.test.ts)
+  if (vaultAccessEnabled()) { const identity = gate.identity; after(() => renewVaultAccessOnVisit(identity, vaultAccessDeps())); }
   // 결과물 스위치를 켠 운영자 — 답한 승인 카드 · 끝난 브라우저 카드의 화면 캡처를 보관함에도(lib/artifacts/capture-client.ts)
   // 기억(TALK_MEMORY_ENABLED — lib/talk/memory-server.ts)이 켜져 있으면 떠날 때 대화 한 덩어리를 정리한다.
   // 프로필(기억 또는 예약 스위치 + 볼 수 있는 계정 — lib/talk/profile-server.ts)이 켜져 있으면 ☰ 메뉴에 프로필 줄 · 일하는 동안 알약이 프로필로 간다
