@@ -10,7 +10,8 @@ import type { PhoneKeyManager } from "../../../lib/agent/vault-phone/runner-keys
 import { BROWSER_GONE, CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, HANDOVER_TIMING } from "../../../lib/agent/remote/handover";
 import { LIVE_INPUT_LIMITS, LIVE_INPUTS, parseHumanInput } from "../../../lib/agent/remote/input";
 import { AGENT_KEY_HEADER, runnerKeyMatches, usableRunnerKey, verifyLiveToken } from "../../../lib/agent/remote/token";
-import { CLAUDE_BRAIN_MODEL } from "../../../lib/agent/run/claude-brain";
+import { CLAUDE_BRAIN_MODEL, type ClaudeTrace } from "../../../lib/agent/run/claude-brain";
+import { CallLog, callTally, type CallLine } from "../../../lib/agent/run/call-log";
 import { siteHostOf } from "../../../lib/agent/run/end-lines";
 import { createConnectBrain } from "../../../lib/agent/run/connect-brain";
 import { createLearnBrain } from "../../../lib/agent/run/learn-brain";
@@ -183,11 +184,17 @@ export const kstDay = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString()
 /** 오늘창업 서버 · 손님 화면에 주는 상태 — 화면 그림 · 입력 내용은 없다 */
 export type PublicRun = RunState & { owner: string; planId: string };
 
-/** 끝난(또는 돌던) 작업 요약을 두는 곳 — 파일(main.ts) · 메모리(시험) */
-export interface SummaryStore { all(): PublicRun[]; put(run: PublicRun): void; remove(id: string): void }
+/**
+ * 끝난(또는 돌던) 작업 요약을 두는 곳 — 파일(main.ts) · 메모리(시험).
+ * putCalls: AI 호출 한 번마다 한 줄(lib/agent/run/call-log.ts — 도구 이름과 숫자뿐). 요약 옆에 두고 remove 가 함께 지운다(보관 기간이 같다)
+ */
+export interface SummaryStore { all(): PublicRun[]; put(run: PublicRun): void; remove(id: string): void; putCalls?(id: string, lines: readonly CallLine[]): void; calls?(id: string): CallLine[] | null }
 export function memorySummaries(): SummaryStore {
-  const map = new Map<string, string>();
-  return { all: () => [...map.values()].map((text) => JSON.parse(text) as PublicRun), put: (run) => { map.set(run.id, JSON.stringify(run)); }, remove: (id) => { map.delete(id); } };
+  const map = new Map<string, string>(), calls = new Map<string, string>();
+  return {
+    all: () => [...map.values()].map((text) => JSON.parse(text) as PublicRun), put: (run) => { map.set(run.id, JSON.stringify(run)); }, remove: (id) => { map.delete(id); calls.delete(id); },
+    putCalls: (id, lines) => { calls.set(id, JSON.stringify(lines)); }, calls: (id) => { const text = calls.get(id); return text ? (JSON.parse(text) as CallLine[]) : null; },
+  };
 }
 
 export type Frame = { data: string; width: number; height: number };
@@ -209,7 +216,8 @@ export type CoreDeps = {
   paymentGuard?: boolean;
   createDriver: (input: { runId: string; owner: string; viewport: Viewport; onFrame: (frame: Frame) => void; /** 브라우저가 스스로 죽었다(닫지 않았는데 끊김) — 작업을 멈추고 기기에 4410 browser_gone */ onGone: () => void; /** 서버 크롬이 문서 이동 하나를 막았다 — 까닭 한 줄(일의 상태 글로) */ onBlocked?: (why: string) => void }) => Promise<{ driver: RemoteDriver; dispose: () => Promise<void> }>;
   /** recipe 는 참고 메모 — 자유 과제에는 없다. allow 는 과제의 사이트 */
-  createBrain: (input: { runId: string; recipe?: AgentRecipe; task: AgentTask; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter }) => Brain;
+  /** onTrace: AI 호출마다의 기록 — core 가 받아 도구 이름과 숫자만 호출 줄(CallLog)로 남긴다 */
+  createBrain: (input: { runId: string; recipe?: AgentRecipe; task: AgentTask; allow: readonly string[]; start?: string; screen: Viewport; meter: CostMeter; onTrace?: (item: ClaudeTrace) => void }) => Brain;
   /** 이름이 어느 주소로 풀리는지(DNS) — 내부 주소로 풀리는 이름을 막는 데 쓴다. 없으면 글자 규칙만 본다(시험) */
   resolveHost?: (host: string) => Promise<string[]>;
   /** 금고 창구(손님 한 명) — 없으면 금고 없이 돈다. runId 는 사용 기록의 '어느 작업'(lib/agent/vault-log-access.ts) */
@@ -296,6 +304,8 @@ type Live = {
   saveOff: boolean;
   /** 보여 주며 가르치기 — 넘겨받기 입력의 이름 기록(lib/staff-learn/record.ts). 다른 작업은 null */
   learn: { recorder: LearnRecorder; start: string } | null;
+  /** AI 호출 한 번마다 한 줄(도구 이름과 숫자뿐) — 요약을 저장할 때 옆에 함께 저장한다 */
+  calls: CallLog;
 };
 /** 끝난 보여 주기의 기록 — 오늘창업 서버가 한 번 받아 가면 지운다 · 받아 가지 않으면 keepMs 뒤에 지운다 */
 type Learned = { owner: string; events: LearnEvent[]; truncated: boolean; start: string; until: number };
@@ -374,6 +384,8 @@ export class RunnerCore {
     const bare = <T extends { pairs?: unknown }>(request: T): T => { const { pairs, ...rest } = request; void pairs; return rest as T; };
     return { ...run, request: run.request ? bare(run.request) : run.request, requests: run.requests?.map(bare) };
   }
+  /** 호출 줄 저장 — 요약을 저장할 때마다 함께(돌던 중 서버가 다시 떠도 그때까지의 줄이 남는다) */
+  private saveCalls(live: Live) { try { this.deps.summaries.putCalls?.(live.id, live.calls.lines()); } catch { /* 기록 실패는 일을 멈추지 않는다 */ } }
   private stored(id: string): PublicRun | null { return this.deps.summaries.all().find((item) => item.id === id) ?? null; }
   private lookup(id: string): PublicRun | null { const live = this.live.get(id); return live ? this.publicState(live) : this.stored(id); }
 
@@ -577,7 +589,7 @@ export class RunnerCore {
     this.slots.set(id, owner);
 
     try {
-      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map(), device: null, saveOff, trial: null, learn: plan.learn ? { recorder: new LearnRecorder(this.now), start: plan.learn.start } : null } as unknown as Live;
+      const live = { id, owner, planId: plan.planId, meter, sinks: new Set<LiveSink>(), handoffTimer: null, wallTimer: null, fieldsTimer: null, lastFields: "", notify, notified: "", seenAt: null, gone: false, inputs: Promise.resolve(), moveSlot: null, pressed: null, gates: new Map(), casting: true, rtcs: new Map(), device: null, saveOff, trial: null, learn: plan.learn ? { recorder: new LearnRecorder(this.now), start: plan.learn.start } : null, calls: new CallLog() } as unknown as Live;
       // 기기 안 브라우저 — 서버 크롬을 띄우지 않는다. 손님이 에이전트 차례에 화면을 만지면 엔진이 곧바로 멈추고 손님 차례로(runner.humanTook)
       const deviceDriver = device ? new DeviceBrowserDriver({ size: viewport, schedule: this.schedule, now: this.now, turnNow: () => (live.run?.state.status === "running" ? "agent" : "human"), ...(this.deps.deviceLimits ? { limits: this.deps.deviceLimits } : {}) }) : null;
       if (deviceDriver) { live.device = { driver: deviceDriver, sink: null }; deviceDriver.onTouched = () => { live.run?.humanTook(); }; }
@@ -596,7 +608,7 @@ export class RunnerCore {
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
         ...(connect ? { pin: true } : { autonomy, ...(connectionModes ? { connectionModes } : {}), ...(this.deps.paymentGuard ? { payment: true } : {}) }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
         // 연결하기 · 보여 주며 가르치기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
-        brain: learn ? createLearnBrain(learn.start) : connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter }),
+        brain: learn ? createLearnBrain(learn.start) : connect ? createConnectBrain(connect.connection) : this.deps.createBrain({ runId: id, ...(recipe ? { recipe } : {}), task: plan.task ?? { goal: recipe?.title ?? "" }, allow: target.allow, start: plan.start, screen: made.driver.size ?? viewport, meter, onTrace: (item) => live.calls.add(item) }),
         limits: { maxSteps: connect || learn ? CONNECT_MAX_STEPS : config.runMaxSteps, maxActiveMs: config.runMaxMs },
         // 기기 안 브라우저는 금고를 쓰지 않는다 — 로그인 상태는 손님 휴대폰에 남고, 본인확인 · 인증번호는 손님이 직접
         // 저장 금지 실행(손님)도 금고를 붙이지 않는다 — 저장 제안 · 저장 · 금고형 로그인 카드가 모두 금고에 달려 있다(lib/agent/run/runner.ts)
@@ -616,6 +628,7 @@ export class RunnerCore {
           meter.end();
           this.live.delete(id); this.slots.delete(id);
           this.deps.summaries.put(this.kept(live, this.publicState(live, state)));
+          this.saveCalls(live);
           this.emit(live, state);
           for (const sink of live.sinks) sink.close(CLOSE_RUN_ENDED, live.gone ? BROWSER_GONE : "ended");
           live.sinks.clear();
@@ -626,7 +639,7 @@ export class RunnerCore {
           await made.dispose().catch(() => {});
           const usd = meter.current?.usd ?? 0;
           // 숫자 대조로 뺀 줄 수(unchecked) — 화면 글 없이 수만 남긴다(lib/agent/run/number-guard.ts)
-          this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)} unchecked=${state.result?.unchecked ?? 0}`);
+          this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)} unchecked=${state.result?.unchecked ?? 0} ${callTally(live.calls.lines())}`);
         },
       });
       this.live.set(id, live);
@@ -805,6 +818,7 @@ export class RunnerCore {
   private onChange(live: Live, state: RunState) {
     const publicState = this.publicState(live, state);
     this.deps.summaries.put(this.kept(live, publicState));
+    this.saveCalls(live);
     this.broadcast(live, { event: "state", data: publicState });
     if (state.status === "running" || state.status === "needs_human") void live.driver.url().then((url) => { live.site = siteHostOf(url) ?? live.site ?? null; }, () => undefined);
     this.emit(live, state);
