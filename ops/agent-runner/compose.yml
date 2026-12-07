@@ -40,7 +40,9 @@ services:
       - seccomp=./seccomp-chrome.json
     init: true
     restart: unless-stopped
-    stop_grace_period: 20s
+    # 내려가기 — SIGTERM 을 받으면 새 일은 받지 않고 돌던 일이 끝나기를 AGENT_DRAIN_MAX_MINUTES(기본 · 최대 25분)까지 기다린다.
+    # 이 값은 그 한도 + 정리 여유(30초)보다 길어야 한다 — 짧으면 도커가 기다리다 죽이고(SIGKILL) 돌던 일이 '다시 시작돼 멈췄어요'로 끝난다(scripts/agent-runner-drain.test.ts 가 맞춰 본다)
+    stop_grace_period: 26m
     networks:
       - agent
     healthcheck:

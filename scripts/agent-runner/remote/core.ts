@@ -60,7 +60,7 @@ import { cleanPermissionTable } from "../../../lib/agent/connection-settings";
  *     POST /watch {owner, watchId, url, test} → {state} | {state:"blocked", reason} — 기다림의 지켜보기 한 번(watch.ts · lib/wait/session-probe.ts). 맡겨 둔 그 사이트 로그인 상태로
  *          그 화면을 읽어 판정만 돌려준다. 두뇌 · 하루 실행 장부를 쓰지 않는다 · 글자를 치지 않는다 · 화면을 중계하지 않는다. 모양이 틀리면 400 · 자리가 없으면 429 {reason:"busy"}
  *          (실행 중인 일과 같은 자리 상한) · 금고가 꺼진 서버면 브라우저를 열지 않고 {state:"blocked", reason:"login"}
- *     GET  /healthz → 열쇠 없이 {ok:true} 만
+ *     GET  /healthz → 열쇠 없이 {ok:true, draining, active} — 내려가는 중인가 · 남은 일 수(숫자만). 내려가는 중(drain)에는 POST /runs 가 503 {error:"shutting_down"}(웹이 다시 부른다)
  *     where:"device"(작업 · 자유 과제) — 손님 휴대폰 안 브라우저로 연다(lib/agent/device). 서버 크롬을 띄우지 않고, 엔진의 걸음은 device=1 로 붙은 손님 기기가 실행한다.
  *          금고(로그인 상태 · 본인확인)를 쓰지 않는다 — 로그인 · 인증은 손님이 자기 휴대폰에서 직접. 연결하기에는 쓰지 않는다(400)
  *   작업 서버 → 오늘창업 서버(알림) — POST /runs 에 notify(봉인된 표, lib/notify-work/handle.ts — 이 서버는 열지 못한다)가 왔으면,
@@ -99,6 +99,8 @@ export type RemoteConfig = {
   ownerDailyUsd?: number; ownerDailyRuns?: number;
   /** 끝난 작업 요약을 두는 시간 */
   summaryTtlMs: number;
+  /** 내려갈 때(SIGTERM · 새 판 올리기) 돌던 일이 끝나기를 기다리는 한도 — DRAIN. 없거나 0 이면 곧바로 멈춘다(예전 동작 · 시험) */
+  drainMaxMs?: number;
   brain: "claude" | "scripted";
   /** 검증 전용 스위치 — 켜면 컨테이너 안 가짜 사이트로만 간다 */
   verify: boolean;
@@ -123,6 +125,16 @@ export const DAILY_LIMIT_ENV = {
   legacyUsd: "AGENT_DAILY_USD_LIMIT", legacyRuns: "AGENT_DAILY_RUN_LIMIT",
 } as const;
 export const DAILY_LIMIT_DEFAULTS = { globalUsd: 5, globalRuns: 10, ownerUsd: 2, ownerRuns: 5 } as const;
+
+/**
+ * 내려가기 한도 — 설정값 하나(AGENT_DRAIN_MAX_MINUTES). 새 판을 올리면(docker compose up --force-recreate) 도커가 SIGTERM 을 보내고,
+ * 작업 서버는 새 일을 받지 않은 채(POST /runs 503 shutting_down) 돌던 일이 스스로 끝나기를 이 시간까지 기다린 뒤 내려간다.
+ *   기본 25분 = 한 실행이 움직이는 시간 상한(AGENT_RUN_MAX_MINUTES 기본 25) — 배포 순간에 움직이던 일은 제 상한까지 다 돌 수 있다.
+ *   손님 차례(승인 · 로그인 대기)인 일도 같은 한도까지만 기다리고, 닿으면 RESTART_REASON 한 줄로 멈춘다(끝없이 기다리지 않는다).
+ *   위쪽 끝도 25분 — compose.yml stop_grace_period(26m)가 '한도 + exitMarginMs(브라우저 정리 · 종료)'보다 길어야 도커가 기다리다 죽이지(SIGKILL) 않는다.
+ *   규칙 시험: scripts/agent-runner-drain.test.ts(compose 값과 이 표가 맞는지도 본다)
+ */
+export const DRAIN = { env: "AGENT_DRAIN_MAX_MINUTES", defaultMinutes: 25, maxMinutes: 25, exitMarginMs: 30_000, composeGrace: "26m" } as const;
 
 /** 환경값에서 설정을 읽는다. 시작하면 안 되는 까닭이 있으면 그 까닭(값은 넣지 않는다 — 이름만) */
 export function readConfig(env: Env): { ok: true; config: RemoteConfig; warnings: string[] } | { ok: false; reasons: string[] } {
@@ -163,6 +175,7 @@ export function readConfig(env: Env): { ok: true; config: RemoteConfig; warnings
     ownerDailyUsd: num(DAILY_LIMIT_ENV.ownerUsd, DAILY_LIMIT_DEFAULTS.ownerUsd, 0.01, 500),
     ownerDailyRuns: Math.floor(num(DAILY_LIMIT_ENV.ownerRuns, DAILY_LIMIT_DEFAULTS.ownerRuns, 1, 1000)),
     summaryTtlMs: 24 * 3_600_000,
+    drainMaxMs: num(DRAIN.env, DRAIN.defaultMinutes, 0, DRAIN.maxMinutes) * 60_000,
     brain: wantScripted ? "scripted" : "claude",
     verify,
     port: Math.floor(num("AGENT_PORT", 18311, 1, 65535)),
@@ -172,6 +185,7 @@ export function readConfig(env: Env): { ok: true; config: RemoteConfig; warnings
   if (reasons.length) return { ok: false, reasons };
   if (!config.allowedOrigins.length) warnings.push("AGENT_ALLOWED_ORIGINS 가 비어 있어요 — 손님 기기는 화면에 붙을 수 없어요");
   if ((config.ownerDailyUsd ?? 0) > config.dailyUsd || (config.ownerDailyRuns ?? 0) > config.dailyRuns) warnings.push("손님 한 명의 하루 상한이 서버 전체 상한보다 커요 — 서버 전체 상한이 먼저 닿아요");
+  if ((config.drainMaxMs ?? 0) < config.runMaxMs) warnings.push(`${DRAIN.env} 가 한 실행 시간 상한(AGENT_RUN_MAX_MINUTES)보다 짧아요 — 새 판을 올릴 때 움직이던 일이 한도에 닿아 멈출 수 있어요`);
   if (!env.AGENT_VAULT_KEY) warnings.push("AGENT_VAULT_KEY 가 없어요 — 로그인 저장(금고)은 꺼 두고 작업만 돌아요");
   if (verify) warnings.push(`검증 전용 스위치(${VERIFY_ENV}=1)가 켜져 있어요 — 모든 작업이 컨테이너 안 가짜 사이트로 가요. 운영에서는 반드시 꺼야 해요`);
   return { ok: true, config, warnings };
@@ -336,6 +350,9 @@ export class RunnerCore {
   private readonly now: () => number;
   private readonly schedule: (fn: () => void, ms: number) => Cancel;
   private closing = false;
+  /** 내려가기(drain) — 한 번만 돈다 · 돌던 일이 다 끝나면 기다림을 깨운다 */
+  private draining: Promise<{ finished: number; stopped: number }> | null = null;
+  private drainWake: (() => void) | null = null;
 
   constructor(private readonly deps: CoreDeps) {
     this.now = deps.now ?? Date.now;
@@ -343,6 +360,12 @@ export class RunnerCore {
   }
 
   get activeCount() { return this.slots.size; }
+
+  /** GET /healthz — 숫자와 참/거짓만. active = 자리를 잡은 일 + 도는 지켜보기 */
+  health(): { ok: true; draining: boolean; active: number } { return { ok: true, draining: this.closing, active: this.slots.size + this.watching }; }
+
+  /** 자리가 하나 비었다 — 내려가는 중이고 남은 일이 0 이면 기다림을 깨운다 */
+  private wakeDrain() { if (this.drainWake && this.slots.size + this.watching === 0) this.drainWake(); }
 
   /** 다시 떴을 때 — 돌던 작업은 '서버가 다시 시작돼 멈췄어요'로 닫고, 오래된 요약은 지운다 */
   recover(): { interrupted: number; removed: number } {
@@ -401,7 +424,8 @@ export class RunnerCore {
     try {
       const parts = req.path.split("/").filter(Boolean);
       const id = parts[0] === "runs" && RUN_ID.test(parts[1] ?? "") ? parts[1] : "";
-      if (req.method === "GET" && req.path === "/healthz") { route = "/healthz"; reply = { status: 200, body: { ok: true } }; }
+      // 열쇠 없이 — 살아 있음 · 내려가는 중인가 · 남은 일 수(숫자만, 손님 · 작업 번호 없음). deploy.sh 가 '남은 일 0' 을 기다릴 때 읽는다
+      if (req.method === "GET" && req.path === "/healthz") { route = "/healthz"; reply = { status: 200, body: this.health() }; }
       else if (!runnerKeyMatches(this.deps.config.runnerKey, header(req.headers, AGENT_KEY_HEADER))) reply = { status: 401, body: { error: "unauthorized" } };
       // 그 손님의 진행 중 작업 목록(머리글 x-agent-owner = 가명) — 화면을 열 때 알림 · 카드를 맞춘다(참고 앱 GET api/task-progress/displays, 명세 04 의 2-6)
       else if (req.method === "GET" && req.path === "/runs") { route = "/runs"; const owner = header(req.headers, "x-agent-owner") ?? ""; reply = OWNER.test(owner) ? { status: 200, body: { runs: [...this.live.values()].filter((live) => live.owner === owner && (live.run.state.status === "running" || live.run.state.status === "needs_human")).map((live) => ({ id: live.id, status: live.run.state.status })) } } : { status: 400, body: { error: "bad_request" } }; }
@@ -627,6 +651,8 @@ export class RunnerCore {
           const usd = meter.current?.usd ?? 0;
           // 숫자 대조로 뺀 줄 수(unchecked) — 화면 글 없이 수만 남긴다(lib/agent/run/number-guard.ts)
           this.deps.log(`run end run=${id} status=${state.status} steps=${state.steps.length} usd=${usd.toFixed(4)} unchecked=${state.result?.unchecked ?? 0}`);
+          // 브라우저 · 프로필을 다 치운 뒤에 — 내려가는 중이면 남은 일이 0 인지 본다
+          this.wakeDrain();
         },
       });
       this.live.set(id, live);
@@ -638,6 +664,7 @@ export class RunnerCore {
       return { status: 200, body: { runId: id, ...(saveOff ? { saveOff: true } : {}) } };
     } catch {
       this.slots.delete(id); this.live.delete(id); meter.end();
+      this.wakeDrain();
       return { status: 500, body: { error: "server_error" } };
     }
   }
@@ -667,6 +694,7 @@ export class RunnerCore {
       return { status: 200, body: verdict.state === "blocked" ? { state: verdict.state, reason: verdict.reason } : { state: verdict.state } };
     } finally {
       this.watching -= 1;
+      this.wakeDrain();
     }
   }
 
@@ -914,7 +942,37 @@ export class RunnerCore {
     };
   }
 
-  /** 내려갈 때 — 새 작업을 받지 않고, 도는 작업을 모두 닫는다(브라우저 · 프로필 정리 포함) */
+  /**
+   * 내려가기(SIGTERM · 새 판 올리기 — main.ts) — 새 일은 받지 않고(POST /runs 503 shutting_down · /watch 429 · /establishment failed),
+   * 돌던 일은 config.drainMaxMs(DRAIN) 안에 스스로 끝나기를 기다린다. 그 안에 끝난 일은 제 결과(done · failed · stopped)로 기록된다.
+   * 한도에 닿으면 남은 일(손님 차례를 기다리는 일 포함)은 shutdown() 이 RESTART_REASON 한 줄과 함께 멈춘다. 그동안 붙은 화면 · 답 · 넘겨받기는 그대로 통한다.
+   * 로그는 숫자만(남은 일 수 · 한도 초 · 끝난 수 · 멈춘 수)
+   */
+  drain(): Promise<{ finished: number; stopped: number }> {
+    if (this.draining) return this.draining;
+    this.closing = true;
+    this.draining = (async () => {
+      const limit = Math.max(0, this.deps.config.drainMaxMs ?? 0);
+      const before = new Set(this.live.keys());
+      this.deps.log(`drain start active=${this.slots.size + this.watching} limit=${Math.round(limit / 1000)}s`);
+      if (limit > 0 && this.slots.size + this.watching > 0) {
+        await new Promise<void>((resolve) => {
+          let cancel: Cancel | null = null;
+          const wake = () => { this.drainWake = null; cancel?.(); resolve(); };
+          this.drainWake = wake;
+          cancel = this.schedule(wake, limit);
+        });
+      }
+      const left = this.live.size;
+      const finished = [...before].filter((id) => !this.live.has(id)).length;
+      await this.shutdown();
+      this.deps.log(`drain end finished=${finished} stopped=${left}`);
+      return { finished, stopped: left };
+    })();
+    return this.draining;
+  }
+
+  /** 곧바로 내려갈 때(내려가기 한도에 닿음 · 시험 정리) — 새 작업을 받지 않고, 도는 작업을 모두 닫는다(브라우저 · 프로필 정리 포함) */
   async shutdown(): Promise<void> {
     this.closing = true;
     // 닫히면서 마지막 상태가 손님 화면에 가고(onChange), 통로는 onEnd 가 끊는다

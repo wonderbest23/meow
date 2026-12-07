@@ -77,7 +77,7 @@ const save = (data) => { if (STATE_FILE) writeFileSync(STATE_FILE, JSON.stringif
 async function main() {
   console.log("[1] 잠금 — 열쇠");
   const health = await api("GET", "/healthz", { key: null });
-  check("healthz 는 열쇠 없이 {ok:true} 만", health.status === 200 && JSON.stringify(health.json) === '{"ok":true}', JSON.stringify(health.json));
+  check("healthz 는 열쇠 없이 {ok, draining, active} 만(숫자 · 참거짓)", health.status === 200 && /^\{"ok":true,"draining":false,"active":\d+\}$/.test(JSON.stringify(health.json)), JSON.stringify(health.json));
   check("응답 머리글에 버전 · 서버 종류가 없다", !health.headers.get("x-powered-by") && !health.headers.get("server"));
   for (const [method, path] of [["GET", "/runs/run-00000000000000000000"], ["POST", "/runs"], ["POST", "/runs/run-00000000000000000000/stop"], ["GET", "/"], ["GET", "/vault"], ["GET", "/health"]]) {
     const none = await api(method, path, { key: null, body: method === "POST" ? { owner: owner("x"), planId: "p", recipeId: "biz-registration", vault: VAULT } : undefined });

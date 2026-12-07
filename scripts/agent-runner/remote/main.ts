@@ -24,7 +24,7 @@ import { claudeCall } from "../claude-client";
 import { FAKE_SITE_PORT, startFakeSite } from "../fake-site";
 import { LocalChromeDriver } from "../local-chrome-driver";
 import { createWorkspace, WORKSPACE_ROOT } from "../workspace";
-import { kstDay, readConfig, RunnerCore, VERIFY_ENV, type Env, type LiveSink, type RunEventOut } from "./core";
+import { DRAIN, kstDay, readConfig, RunnerCore, VERIFY_ENV, type Env, type LiveSink, type RunEventOut } from "./core";
 import { startDisplay, wantsHeaded } from "./display";
 import { createRtcFactory, readRtcConfig } from "./rtc";
 import { readPaymentSwitch } from "../../../lib/agent/run/payment-guard";
@@ -135,7 +135,7 @@ async function chromeStarts(root: string, env: Env): Promise<boolean> {
 
 const reject = (socket: Duplex, status: number) => { socket.write(`HTTP/1.1 ${status} ${status === 403 ? "Forbidden" : status === 404 ? "Not Found" : status === 429 ? "Too Many Requests" : "Unauthorized"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); socket.destroy(); };
 
-export async function startRemote(env: Env = process.env): Promise<{ close(): Promise<void>; port: number; fake: Awaited<ReturnType<typeof startFakeSite>> | null } | null> {
+export async function startRemote(env: Env = process.env): Promise<{ close(): Promise<void>; /** close() 가 늦어도 이 시간 안에는 내려간다(내려가기 한도 + 정리 여유 — core.ts DRAIN) */ closeWithinMs: number; port: number; fake: Awaited<ReturnType<typeof startFakeSite>> | null } | null> {
   const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
   const read = readConfig(env);
   if (!read.ok) { for (const reason of read.reasons) console.error(`시작하지 않아요: ${reason}`); return null; }
@@ -291,9 +291,11 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
 
   return {
     port: config.port, fake,
+    closeWithinMs: (config.drainMaxMs ?? 0) + DRAIN.exitMarginMs,
     async close() {
       clearInterval(sweeper);
-      await core.shutdown();
+      // 새 일은 받지 않고 돌던 일이 끝나기를 한도까지 기다린다 — 그동안 HTTP · 화면 통로는 그대로 열려 있다(답 · 넘겨받기 · 상태 조회)
+      await core.drain();
       for (const ws of [...sockets.clients, ...deviceSockets.clients]) ws.terminate();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
