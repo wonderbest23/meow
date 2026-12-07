@@ -1,5 +1,5 @@
-import { withEul, withIeyo } from "../josa";
-import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT } from "../payments/domain";
+import { withIeyo } from "../josa";
+import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT } from "../payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../plan-builder/deck-availability";
 import { journeyStepsText } from "../plan-builder/journey-steps";
 
@@ -74,7 +74,7 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     label: "가격·결제",
     description: "상품별 가격과 결제 방식",
     items: [
-      { id: "pay-price", question: "가격은 얼마인가요?", answer: `사업계획서는 사업 하나당 ${withIeyo(won(PACKAGE_AMOUNT))}. 계획서로 만든 홈페이지는 무료로 고치고 공개할 수 있어요(AI로 다시 채우기는 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지). 내 도메인 연결(1년)은 ${won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 주소 첫해 등록비 ${withEul(won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT))} 더해 ${withIeyo(won(DOMAIN_PURCHASE_PRODUCT_AMOUNT))}. 모두 1회 결제이며 구독이 아니에요.`, keywords: ["가격", "얼마", "비용", "요금"] },
+      { id: "pay-price", question: "가격은 얼마인가요?", answer: `사업계획서는 사업 하나당 ${withIeyo(won(PACKAGE_AMOUNT))}. 계획서로 만든 홈페이지는 무료로 고치고 공개할 수 있어요(AI로 다시 채우기는 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지). 이미 가진 도메인 연결(1년)은 ${withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}. 모두 1회 결제이며 구독이 아니에요.`, keywords: ["가격", "얼마", "비용", "요금"] },
       { id: "pay-scope", question: "결제하면 무엇이 열리나요?", answer: `사업계획서를 결제하면 그 사업의 계획서 전체 항목 작성과 ${FILES} 내려받기가 열려요. ${PPT_NOTE} 홈페이지 만들기·편집·공개는 결제 없이 무료예요.`, keywords: ["결제하면", "뭐가 열려", "포함", "범위"] },
       { id: "pay-method", question: "결제 수단은 무엇인가요?", answer: "신용·체크카드로 결제할 수 있으며 나이스페이 결제창에서 안전하게 진행돼요. 결제가 승인되면 바로 열려요.", appAnswer: APP_PAY_METHOD, keywords: ["결제 수단", "카드", "계좌이체", "카카오페이", "토스"] },
       { id: "pay-multi", question: "한 계정으로 여러 사업을 결제할 수 있나요?", answer: "네. 사업마다 따로 결제하는 방식이라 한 계정에서 여러 사업을 각각 결제할 수 있어요. 결제 내역은 메뉴의 ‘내 계정’에서 확인해요.", keywords: ["여러 번", "여러 사업", "여러 문서", "추가 결제", "또 결제"], link: { href: "/plan/me", label: "마이페이지 열기" } },
@@ -147,7 +147,7 @@ const APP_FACT_SWAPS = new Map<string, string>([
 
 export const supportPlatformFacts = [
   "오늘창업은 대화로 사업안을 정리하고(‘새 대화’, /plan/chat?new=1), 그 내용으로 사업계획서를 만들고(/plan/document), 계획서로 홈페이지를 만들고(/plan/homepage), 공개 후 유지보수(홈페이지 고치기·실적 관리)까지 한 사업 안에서 이어가는 서비스예요. 만든 사업은 왼쪽 메뉴 ‘내 사업’(/plan)에, 홈페이지로 들어온 손님 문의는 모든 사업 것이 왼쪽 메뉴 ‘손님 문의’(/plan/inquiries, 예전 이름 ‘내 문의’)에 모여요. 문서 유형을 고르는 화면이나 섹션마다 누르는 ‘이 섹션 만들기’ 버튼은 없어요.",
-  `가격: 사업계획서 사업 하나당 ${won(PACKAGE_AMOUNT)}, 홈페이지 편집·공개는 무료(AI 채우기는 한 사람당 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번), 내 도메인 연결 1년 ${won(DOMAIN_PRODUCT_AMOUNT)}, 이미 산 도메인의 갱신 ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(연결 ${won(DOMAIN_PRODUCT_AMOUNT)} + 첫해 등록비 ${won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)}). 묶음 상품과 홈페이지 단독 상품은 없어요. 모두 1회 결제이며 구독이 아니에요.`,
+  `가격: 사업계획서 사업 하나당 ${won(PACKAGE_AMOUNT)}, 홈페이지 편집·공개는 무료(AI 채우기는 한 사람당 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번), 이미 가진 도메인 연결 1년 ${won(DOMAIN_PRODUCT_AMOUNT)}. 새 도메인을 대신 사 드리지는 않아요(도메인은 등록 업체에서 직접 산 뒤 연결). 묶음 상품과 홈페이지 단독 상품은 없어요. 모두 1회 결제이며 구독이 아니에요.`,
   WEB_PAY_FACT,
   `무료 범위: 대화, 무료 창업 상담, 사업 방향 정리는 무료예요. ${FREE_RULE}.`,
   `사업계획서를 결제하면 그 사업의 전체 항목 작성과 ${FILES} 내려받기가 열려요. ${PPT_NOTE}`,
