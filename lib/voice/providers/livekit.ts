@@ -2,8 +2,10 @@ import { VoiceError, type VoiceTransport, type VoiceVendor } from "../types";
 import type { VoiceEnv } from "../config";
 
 /*
- * 전송 자리 — LiveKit(실시간 음성 방). 자리만 있다(wired: false — 열쇠를 넣어도 음성 단추는 켜지지 않는다).
- * 공식 문서에서 확인한 것(2026-12-04):
+ * 전송 자리의 예비 — LiveKit(실시간 음성 방). 입장 표 발급 코드는 연결됨(wired: true). 지금 음성 대화는 이 자리를 쓰지 않는다:
+ *   손님 기기가 받아쓰기 업체(Soniox)에 짧은 열쇠로 직접 붙고, 말소리는 서버 길(ElevenLabs)로 받는다 — 방 안에서 듣고 말하는 프로그램(에이전트)이 없으므로
+ *   방이 필요 없다. 전송 자리는 '기기 안'(lib/voice/providers/device.ts)이 맡는다. 방 안 프로그램을 따로 둔 서버에 올리면 이 업체로 바꿔 끼운다.
+ * 공식 문서에서 확인한 것(2026-12-04, 2026-12-07 다시 읽음 — 문서는 서명 방식을 적지 않고 '비밀값으로 서명'만 적는다. HS256 은 공식 서버 SDK 의 AccessToken):
  *   입장 표   JWT. 서버에서만 만든다("Generating a token requires API keys so it must be created on a backend server").
  *             서명 HS256 · 비밀값은 API secret(UTF-8) · iss = API key · sub = 참가자 이름 · nbf · exp · video: { room, roomJoin, canPublish, canSubscribe }
  *             (docs.livekit.io/frontends/reference/tokens-grants · 공식 서버 SDK livekit/node-sdks 의 AccessToken.ts). 표 기본 수명은 SDK 에서 6시간 — 여기서는 10분으로 짧게.
@@ -13,7 +15,7 @@ import type { VoiceEnv } from "../config";
  *             방 안에서 듣고 말하는 프로그램(에이전트)은 계속 떠 있는 Python/Node 프로세스라 Workers 에서는 못 돌린다 — 따로 둔 서버나 LiveKit Cloud 에 올린다.
  * 확인 못 한 것: 실제 서버가 이 표를 받아 주는지(가입 · 열쇠가 없어 불러 보지 않았다), 방 나가기 API 를 꼭 불러야 하는지.
  */
-export const LIVEKIT_VENDOR: VoiceVendor = { id: "livekit", slot: "transport", label: "LiveKit", keys: ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"], wired: false, docs: "https://docs.livekit.io/frontends/reference/tokens-grants/" };
+export const LIVEKIT_VENDOR: VoiceVendor = { id: "livekit", slot: "transport", label: "LiveKit", keys: ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"], wired: true, docs: "https://docs.livekit.io/frontends/reference/tokens-grants/" };
 export const LIVEKIT_TICKET_SECONDS = 600;
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

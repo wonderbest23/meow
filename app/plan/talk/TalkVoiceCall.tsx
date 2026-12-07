@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Minimize2, Mic, MicOff, PhoneOff, Volume1, Volume2 } from "lucide-react";
 import { browserSink, browserVoiceProviders } from "../../../lib/voice/browser";
+import { vendorVoiceProviders } from "../../../lib/voice/vendor-browser";
+import { browserMic } from "../../../lib/client/voice-mic";
 import { CALL_BUTTONS, CALL_IDLE, callScreenStep, callStatusText, elapsedLabel, followSession, phaseOf, speakerVolume, type CallScreen, type CallScreenAction } from "../../../lib/voice/call-screen";
 import { createFakeSink, createFakeVoice } from "../../../lib/voice/providers/fake";
 import { createVoiceSession, type VoiceReply, type VoiceSession, type VoiceView } from "../../../lib/voice/session";
@@ -15,10 +17,11 @@ import styles from "./voice-call.module.css";
  * 들어가는 자리: 입력창이 비었을 때의 검정 원(참고 앱: 빈 칸의 검정 원 = 음성 대화). 글을 쓰면 보내기 원으로 돌아간다.
  * 통화는 기존 상태 기계(lib/voice/session.ts) 그대로 — 손님 말(확정된 받아쓰기)은 대화의 보내기 길(ask = Talk 의 send)로 가서 말풍선 · 하루 횟수 · 동의가 채팅과 같다.
  * 시작 · 끝은 /api/talk/voice(하루 상한 · 통화 분). 미리보기는 가짜 업체(소리 없음). 이 기기에 음성 인식이 없으면 '통화를 연결할 수 없어요'.
+ * 시작 답에 vendor: true 가 오면 업체 음성(lib/voice/vendor-browser.ts — 받아쓰기 Soniox 직접 · 말소리 ElevenLabs 서버 길), 없으면 지금처럼 브라우저 음성.
  * 화면 값 — 대입: 23-앱코드값 C-10 '음성 · 통화 화면 틀'(callControl 원 48 #FFF + 그림자 · 끊기 accentCallEnd #EE1717 · callBar #000@0.9 글 #FFF) · 상태 글 C-10 코드 그대로.
  * 규칙 시험: scripts/voice-call-screen.test.ts · scripts/ui-rules.d/notice-more.mjs(#620 뒤)
  */
-type Ticket = { callId: string; ticket: string };
+type Ticket = { callId: string; ticket: string; vendor?: boolean };
 const voiceApi = (body: Record<string, unknown>) => fetch("/api/talk/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(async (res) => ({ ok: res.ok, body: (await res.json().catch(() => null)) as (Partial<Ticket> & { error?: { message?: string } }) | null })).catch(() => ({ ok: false, body: null }));
 const ENDED_MS = 1500;
 
@@ -52,10 +55,18 @@ export function TalkVoiceCall({ preview, ask, action, onAction }: {
     if (!reply.ok || !reply.body?.ticket || !reply.body.callId) { setWhy(reply.body?.error?.message ?? ""); setScreen((current) => ({ ...current, phase: "failed" })); return; }
     ticket.current = { callId: reply.body.callId, ticket: reply.body.ticket };
     const fake = preview ? createFakeVoice({ pause: () => new Promise((resolve) => setTimeout(resolve, 60)) }) : null;
-    const providers = fake?.providers ?? browserVoiceProviders(window as never, () => speakerVolume(speaker.current));
+    // 서버가 업체 길이 켜져 있다고 하면(vendor: true) 업체 음성(받아쓰기 Soniox · 말소리 ElevenLabs), 아니면 지금처럼 브라우저 음성
+    const held = ticket.current.ticket;
+    const vendor = !fake && reply.body.vendor === true ? vendorVoiceProviders({
+      api: (body, signal) => fetch("/api/talk/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal }),
+      ticket: () => held, Socket: WebSocket as never, mic: browserMic(window as never), Audio: Audio as never,
+      objectUrl: { create: (blob) => URL.createObjectURL(blob), revoke: (url) => URL.revokeObjectURL(url) },
+      volume: () => speakerVolume(speaker.current), muted: () => current.current.muted,
+    }) : null;
+    const providers = fake?.providers ?? vendor?.providers ?? browserVoiceProviders(window as never, () => speakerVolume(speaker.current));
     if (!providers) { setScreen((current) => ({ ...current, phase: "failed" })); void end(); return; }
     const call = createVoiceSession({
-      providers, sink: fake ? createFakeSink() : browserSink(window as never), enabled: true, callId: ticket.current.callId, identity: "me",
+      providers, sink: fake ? createFakeSink() : vendor ? vendor.sink : browserSink(window as never), enabled: true, callId: ticket.current.callId, identity: "me",
       reply: (text, signal) => askRef.current(text, signal),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now: () => Date.now(),
       onChange: (next) => { setView(next); setScreen((current) => followSession(current, phaseOf(next.state, next.failure), Date.now())); if (next.state === "ended") void end(); },
