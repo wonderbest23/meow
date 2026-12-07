@@ -262,6 +262,7 @@ suites.push("talk-search", "talk-away-notice"); // 대화 찾기(자기 계정 �
 suites.push("engine-reply-shape"); // 맡긴 일의 답 · 멈춤 모양(2026-12-06 참고 앱 행동 측정) — 도는 중 다른 부탁은 줄 세워 앞 답 뒤에 따로 · 하지 말라고 한 단계는 바로 앞 승인 카드 · [취소]면 브라우저 닫고 한 줄 · 단추 글은 사이트 이름 그대로 · 실패 답 = 까닭 한 문장 + 두 길 물음(표의 모든 줄) · AI 실패는 한 번 더(상한)
 suites.push("talk-result-link", "talk-compare-all", "talk-call-rooms", "talk-doc-card"); // 맡긴 일 결과 링크 카드 — 결과로 내보이는 주소는 그 사이트 첫 화면 하나(방문 주소 규칙 그대로) · 표 카드 [모두 보기] — 카드는 상품 셋 + 알약, 새 화면은 뒤로 표에 오름 · 전화한 일은 ☰ 서랍 한 칸 → 통화 방(꺼짐 = 변화 없음) · 대화 안 문서 = 할 일 카드 + 파일 카드(쪽 · 크기) → 앱 안 보기 시트(2026-12-06 실측)
 suites.push("rules-inventory");
+suites.push("auth-session-survives"); // 로그인은 앱을 강제 종료해도 남는다 — 로그인 쿠키는 모두 수명 · 액세스 만료 시 미들웨어가 그리기 전에 갱신 · 서버 컴포넌트는 갱신 토큰을 소모하지 않는다(2026-12-07 앱 강제 종료 뒤 로그아웃)
 suites.push("tab-switch-skeleton", "alert-kinds", "tab-bar-place"); // 탭을 바꿔도 뼈대(제목 · 탭 줄)는 바로 보인다 · 알림 종류 다섯 줄은 기기 알림이 꺼져 있어도 줄과 저장이 있다 · 아래 탭 줄은 늘 같은 자리 · 키보드가 뜨면 가려진다(2026-12-06)
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
