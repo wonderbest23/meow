@@ -14,16 +14,21 @@ import { FREE_PLAN_LIMIT, FREE_SECTION_COUNT } from "./free-tier";
 /**
  * 이 문서에서 무료 생성을 더 해도 되는지.
  *
- * '무료로 써 본 문서'는 결제되지 않았으면서 본문이 하나라도 만들어진 문서다.
+ * '무료로 써 본 문서'는 결제되지 않았으면서 본문이 하나라도 만들어진 문서다 — 지운 문서까지 센다.
+ * 예전엔 지금 목록에 있는 문서로만 세어, 본문을 받은 문서를 지우고 새로 만들면 다시 무료가 됐다.
+ * 지운 문서 기록(freeUsedDeletedIds — plan-server-store.ts loadFreeUsedDeletedIds)을 반드시 함께 넘긴다.
  * 지금 문서가 이미 그중 하나면 계속 쓸 수 있다 — 두 번째 무료 섹션을 쓰다가
  * 갑자기 막히면 안 된다.
+ * 규칙 시험: scripts/rule-free-count-includes-deleted.test.ts
  */
 export function freePlanLimitReached(
   planId: string | undefined,
   plans: Array<{ id: string; sections?: Record<string, { markdown?: string } | undefined> | null }>,
   paidPlanIds: Set<string>,
+  deletedUsedIds: readonly string[],
 ): boolean {
   const used = new Set<string>();
+  for (const id of deletedUsedIds) if (id && !paidPlanIds.has(id)) used.add(id);
   for (const p of plans) {
     if (!p?.id || paidPlanIds.has(p.id)) continue;
     const hasBody = Object.values(p.sections ?? {}).some((sec) => Boolean(sec?.markdown));

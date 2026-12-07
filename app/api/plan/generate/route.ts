@@ -9,7 +9,7 @@ import { findConsistencyIssues, issuesForSection } from "../../../../lib/plan-bu
 import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { resolvePlanAccess, checkSectionAccess, freePlanLimitReached } from "../../../../lib/plan-builder/access";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
-import { loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
+import { loadFreeUsedDeletedIds, loadPlanState } from "../../../../lib/plan-builder/plan-server-store";
 import { firstGenerationRecorded, recordFirstGeneration, REWRITE_CLOSED_CODE, REWRITE_CLOSED_MESSAGE } from "../../../../lib/plan-builder/first-generation";
 import { loadPlanEvidence, evidenceForSection, toPromptEvidence, sectionUsesEvidence } from "../../../../lib/plan-builder/market-research";
 import { buildPlanBusinessContext } from "../../../../lib/plan-builder/context/build";
@@ -164,7 +164,8 @@ export async function POST(req: Request) {
    * 결제한 문서는 세지 않고, 이미 무료로 쓰기 시작한 문서도 막지 않는다.
    */
   if (!access.paid && !access.allAccess) {
-    if (freePlanLimitReached(body.planId, savedState.plans, access.paidPlanIds)) {
+    // 지운 문서(본문이 있던 것)까지 센다 — 지우고 새로 만들어 다시 무료가 되지 않게
+    if (freePlanLimitReached(body.planId, savedState.plans, access.paidPlanIds, await loadFreeUsedDeletedIds(identity.hash))) {
       return NextResponse.json(
         {
           error: "free_plan_limit",

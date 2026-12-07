@@ -55,6 +55,12 @@ export interface ServerPlanState {
    * (홈페이지·문의는 이미 지워진 채로).
    */
   deletedPlanIds?: string[];
+  /*
+   * 지운 사업 중 본문이 하나라도 있던 것(무료로 써 본 문서) — 지워도 무료 문서 수(FREE_PLAN_LIMIT)에 계속 센다.
+   * 예전엔 지금 목록에 있는 문서로만 세어, 본문을 받은 문서를 지우고 새로 만들면 다시 무료가 됐다(lib/plan-builder/access.ts).
+   * 지우는 길(deletePlanById)만 더하고, 저장 · 병합은 서버에 있던 값을 그대로 둔다 — 화면이 보낸 값으로 줄지 않는다.
+   */
+  freeUsedDeletedIds?: string[];
 }
 
 const MAX_DELETED_IDS = 200;
@@ -63,6 +69,14 @@ function deletedIds(input: unknown): string[] {
 }
 function withDeleted(state: ServerPlanState, planId: string): string[] {
   return [...(state.deletedPlanIds ?? []).filter(id => id !== planId), planId].slice(-MAX_DELETED_IDS);
+}
+/** 본문이 하나라도 있던 사업을 지우면 '무료로 써 본 문서' 기록에 남긴다(결제 여부는 세는 쪽 — access.ts — 이 거른다) */
+function withFreeUsed(state: ServerPlanState, planId: string): { freeUsedDeletedIds?: string[] } {
+  const plan = state.plans.find(p => p.id === planId);
+  const hadBody = Boolean(plan && Object.values(plan.sections ?? {}).some(section => Boolean(section?.markdown)));
+  const kept = (state.freeUsedDeletedIds ?? []).filter(id => id !== planId);
+  const next = hadBody ? [...kept, planId] : state.freeUsedDeletedIds ?? [];
+  return next.length ? { freeUsedDeletedIds: next.slice(-MAX_DELETED_IDS) } : {};
 }
 
 const EMPTY_BUSINESS: ServerBusinessProfile = { name: "", description: "", role: "", industry: "", region: "", stage: "" };
@@ -111,6 +125,7 @@ export function normalizeState(input: Partial<ServerPlanState> | null | undefine
   const b = (input?.business ?? {}) as Partial<ServerBusinessProfile>;
   const plans = Array.isArray(input?.plans) ? input!.plans! : [];
   const deleted = deletedIds((input as { deletedPlanIds?: unknown } | null | undefined)?.deletedPlanIds);
+  const freeUsed = deletedIds((input as { freeUsedDeletedIds?: unknown } | null | undefined)?.freeUsedDeletedIds);
   return {
     business: {
       name: str(b.name, 120),
@@ -133,7 +148,8 @@ export function normalizeState(input: Partial<ServerPlanState> | null | undefine
         : {}),
     })),
     activePlanId: typeof input?.activePlanId === "string" ? input.activePlanId.slice(0, 60) : null,
-    ...(deleted.length ? { deletedPlanIds: deleted } : {})
+    ...(deleted.length ? { deletedPlanIds: deleted } : {}),
+    ...(freeUsed.length ? { freeUsedDeletedIds: freeUsed } : {})
   };
 }
 
@@ -144,6 +160,14 @@ export async function loadDeletedPlanIds(ownerHash: string): Promise<string[]> {
   const { data, error } = await getServerSupabase()!.from("plan_states").select("deleted:data->deletedPlanIds").eq("owner_hash", ownerHash).maybeSingle();
   if (error) throw new Error("PLAN_LOAD_FAILED");
   return deletedIds((data as { deleted?: unknown } | null)?.deleted);
+}
+
+/** 이 주인이 지운 사업 중 본문이 있던 것 — 무료 문서 수를 셀 때 지금 목록과 함께 센다(lib/plan-builder/access.ts freePlanLimitReached) */
+export async function loadFreeUsedDeletedIds(ownerHash: string): Promise<string[]> {
+  if (!getServerSupabase()) return structuredClone(memoryStore.get(ownerHash)?.freeUsedDeletedIds ?? []);
+  const { data, error } = await getServerSupabase()!.from("plan_states").select("used:data->freeUsedDeletedIds").eq("owner_hash", ownerHash).maybeSingle();
+  if (error) throw new Error("PLAN_LOAD_FAILED");
+  return deletedIds((data as { used?: unknown } | null)?.used);
 }
 
 /*
@@ -244,7 +268,8 @@ function mergeStates(stored: ServerPlanState, incoming: ServerPlanState): Server
         : stored.activePlanId && byId.has(stored.activePlanId)
           ? stored.activePlanId
           : plans[0]?.id ?? null,
-    ...(stored.deletedPlanIds?.length ? { deletedPlanIds: stored.deletedPlanIds } : {})
+    ...(stored.deletedPlanIds?.length ? { deletedPlanIds: stored.deletedPlanIds } : {}),
+    ...(stored.freeUsedDeletedIds?.length ? { freeUsedDeletedIds: stored.freeUsedDeletedIds } : {})
   };
 }
 
@@ -422,7 +447,7 @@ export async function deletePlanById(ownerHash: string, planId: string): Promise
       }
       const plans = stored.plans.filter(plan => plan.id !== planId);
       if (plans.length === stored.plans.length && stored.deletedPlanIds?.includes(planId)) return;
-      const next = { ...stored, plans, activePlanId: stored.activePlanId === planId ? plans[0]?.id ?? null : stored.activePlanId, deletedPlanIds: withDeleted(stored, planId) };
+      const next = { ...stored, plans, activePlanId: stored.activePlanId === planId ? plans[0]?.id ?? null : stored.activePlanId, deletedPlanIds: withDeleted(stored, planId), ...withFreeUsed(stored, planId) };
       const active = plans.find(plan => plan.id === next.activePlanId) ?? plans[0];
       const result = await supabase.rpc("commit_plan_state", {
         p_owner_hash: ownerHash, p_expected_at: row?.updated_at ?? null, p_data: next,
@@ -444,6 +469,7 @@ export async function deletePlanById(ownerHash: string, planId: string): Promise
       plans,
       activePlanId: stored.activePlanId === planId ? plans[0]?.id ?? null : stored.activePlanId,
       deletedPlanIds: withDeleted(stored, planId),
+      ...withFreeUsed(stored, planId),
     };
   };
   if (!supabase) {
