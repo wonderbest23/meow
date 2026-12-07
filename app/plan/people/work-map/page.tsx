@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { DeviceAccountClaim } from "../../../../components/device-account-claim";
+import { planOwnerKey } from "../../../../lib/plan-builder/account-linking";
 import { TalkSideLogin } from "../../../../components/talk-side-screen";
 import { WORK_MAP_HREF } from "../../../../lib/staff-map/config";
 import { staffGoogleReady, staffMapPageOn, staffMapPreviewCookie } from "../../../../lib/staff-map/server";
@@ -19,5 +21,5 @@ export default async function WorkMapPage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={WORK_MAP_TEXT.title} next={WORK_MAP_HREF} />; notFound(); }
   if (!(await staffMapPageOn(gate.sees))) notFound();
-  return <WorkMapScreen google={await staffGoogleReady()} preview={await staffMapPreviewCookie()} />;
+  return <><DeviceAccountClaim account={planOwnerKey(gate.identity.ownerHash)} /><WorkMapScreen google={await staffGoogleReady()} preview={await staffMapPreviewCookie()} /></>;
 }

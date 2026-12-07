@@ -50,6 +50,13 @@ button.row:focus-visible, a.row:focus-visible { outline: 2px solid #000000; outl
 .label { flex: 1; min-width: 0; overflow: hidden; color: #000000; font-size: 17px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .value { display: inline-flex; flex: none; align-items: center; gap: 8px; color: #7d7d7d; font-size: 15px; line-height: 20px; }
 .chevron { flex: none; width: 20px; height: 20px; color: #afafaf; }
+/*
+ * 큰 글씨(text-size-adjust 200%)에서 줄 이름이 '정…' 으로 잘리지 않는다 — 이름은 줄을 바꾸고, 값은 남는 자리에서 줄을 바꾼다. 보통 글씨는 한 줄 그대로(2026-12-07 사이트 점검 B-79)
+ * 규칙: scripts/ui-rules.d/tabs-big-text.mjs
+ */
+.row { padding-block: 8px; }
+.label { flex: 1 1 auto; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.value { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; text-align: right; overflow-wrap: anywhere; }
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
 :global(html[data-app-theme="dark"]) :is(.screen) { background: var(--ui-page); color: var(--ui-ink); }

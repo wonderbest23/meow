@@ -76,7 +76,11 @@ async function main() {
     // 화면: /api/plan/state 를 직접 받는 곳은 plan-store + 서버가 거른 값을 그대로 쓰는 두 화면뿐
     assert.deepEqual(filesMatching(/fetch(WithTimeout)?\(\s*["'`]\/api\/plan\/state/), ["app/plan/BusinessRailTree.tsx", "app/plan/studio/Studio.tsx", "lib/plan-builder/plan-store.ts"]);
     // 기기 사업 저장본 열쇠 · 기기 대화 저장본은 정해진 파일에서만(거르기를 비켜 가는 읽기 금지)
-    assert.deepEqual(filesMatching(/["'`]oneul-plan-demo-v1/), ["lib/plan-builder/plan-store.ts"]);
+    assert.deepEqual(filesMatching(/["'`]oneul-plan-demo-v1/), [
+      "lib/plan-builder/device-data.ts", // 기기 저장 칸 표 — 로그아웃 때 지울 열쇠 이름만 적는다(읽지 않는다, 아래 줄이 본다)
+      "lib/plan-builder/plan-store.ts",
+    ]);
+    assert.deepEqual([...read("lib/plan-builder/device-data.ts").matchAll(/\.getItem\(([^)]*)\)/g)].map((m) => m[1]), ["DEVICE_ACCOUNT_KEY"], "기기 저장 칸 표는 계정 표 말고는 읽지 않는다(사업 저장본을 거르기 없이 읽지 않게)");
     assert.deepEqual(filesMatching(/talkKey\(/), ["lib/talk/storage.ts"]);
     assert.match(read("lib/plan-builder/plan-store.ts"), /function safeCachedState[\s\S]{0,400}visiblePlanState\(allowed, deviceHiddenBefore\(\)/, "기기 사업 저장본 거르기");
     assert.match(read("lib/talk/storage.ts"), /export function readTalk[\s\S]{0,200}shownTalk\(/, "기기 대화 저장본 거르기");

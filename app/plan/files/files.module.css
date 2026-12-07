@@ -43,7 +43,8 @@
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
 :global(html[data-app-theme="dark"]) :is(.segment, .itemTile, .photo, .kind) { background: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) .segment button { color: var(--ui-sub); }
-:global(html[data-app-theme="dark"]) .segment button[aria-selected="true"] { background: var(--ui-card); color: var(--ui-ink); }
+/* 고른 칸은 바탕(--ui-chip)보다 밝게 — 예전 --ui-card 는 바탕보다 어두워 고른 칸이 거의 안 보였다(2026-12-07 사이트 점검 B-74 · 규칙 시험 scripts/site-check-tabs.test.ts) */
+:global(html[data-app-theme="dark"]) .segment button[aria-selected="true"] { background: var(--app-line-strong); color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.emptyTitle, .item, .kind) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.itemTile) { color: var(--ui-icon); }
 :global(html[data-app-theme="dark"]) :is(.kindText) { color: var(--ui-sub); }

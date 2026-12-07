@@ -13,7 +13,18 @@
 .search svg { flex: none; width: 20px; height: 20px; }
 .search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; color: #000000; font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
 .search input::placeholder { color: #8a8a8a; }
-.list { display: grid; gap: 12px; }
+/* 초점 테두리는 둥근 칸(:focus-within) 하나만 — 안쪽 입력칸에 사이트 공통 초점 테두리(globals.css)가 겹쳐 네모 테두리가 하나 더 보였다(2026-12-07 사이트 점검 B-69) */
+.search input:focus-visible { outline: none; }
+/* 검색 결과 없음 한 줄 — 빈 상태 설명 글 값(14 · 회색 50%) 그대로 */
+.noMatch { margin: 0; padding: 4px 8px; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/*
+ * 큰 글씨(text-size-adjust 200%)에서 잘림 없음 — 보통 글씨에서는 실측 값(검색 46 · 묶음 머리 48) 그대로, 글자가 커지면 칸이 늘어난다.
+ * 예전엔 높이를 박고 묶음이 칸 폭을 넘어 접기 화살표가 화면 밖으로 잘렸다(2026-12-07 사이트 점검 B-77). 규칙: scripts/ui-rules.d/tabs-big-text.mjs
+ */
+.screen { grid-template-columns: minmax(0, 1fr); }
+.search { height: auto; min-height: 46px; }
+.groupHead > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .card { min-width: 0; background: #ffffff; border-radius: 21px; padding: 0 8px; }
 .groupHead { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 48px; padding: 0 0 0 8px; border: 0; background: none; color: #000000; font-size: 17px; font-weight: 700; text-align: left; cursor: pointer; }
 .count { color: #999999; font-weight: 400; }
@@ -52,7 +63,7 @@
 :global(html[data-app-theme="dark"]) :is(.search, .fold, .face) { color: var(--ui-icon); }
 :global(html[data-app-theme="dark"]) :is(.groupHead, .row, .emptyTitle, .field) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .search input { color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) :is(.count, .emptyText.emptyText, .sheetNote.sheetNote) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.count, .emptyText.emptyText, .sheetNote.sheetNote, .noMatch) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) .picks.picks button { background: var(--ui-chip); color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) .picks.picks button[aria-pressed="true"] { background: var(--ui-ink); color: var(--ui-on-ink); }
 :global(html[data-app-theme="dark"]) :is(.emptyButton, .submit) { background: var(--ui-ink); color: var(--ui-on-ink); }

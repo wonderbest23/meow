@@ -153,7 +153,7 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
     assert.match(menu, /archiveActions\(summary\)\.filter\(\(action\) => action !== "share" \|\| sharing\)/, "공유 시트가 없는 기기에서는 공유 줄을 그리지 않는다");
     assert.match(menu, /className=\{talk\.menu\} role="menu"/, "상자는 말풍선 길게 누르기 실측 부품");
     assert.match(code("app/plan/files/Files.tsx"), /\.\.\.press\(\{ id: item\.key, text: item\.title, role: "assistant" \}\)/, "길게 누르기 · 오른쪽 클릭(usePress)");
-    assert.match(code("app/plan/files/Files.tsx"), /onClick: notAfterPress/, "메뉴가 뜬 뒤 손을 뗀 누름은 열기가 아니다");
+    assert.match(code("app/plan/files/Files.tsx"), /onClick: \(event: MouseEvent\) => \{ notAfterPress\(event\); if \(!event\.defaultPrevented && /, "메뉴가 뜬 뒤 손을 뗀 누름은 열기가 아니다(앱 안 열기도 그 뒤에만)");
   });
 
   await rule("R-FILE-2 지우기는 한 번 묻는다 · 여러 개면 개수를 말한다 — 묻는 창은 실측 3-8 확인창 모양, 못 지우면 까닭 한 줄", () => {

@@ -90,6 +90,11 @@ export default async function staffMap({ page, BASE, mobile, check, sleep, viola
     // [지우기]
     await press("[data-work-map-clear]");
     await sleep(300);
+    // 지우는 단추는 한 번 묻는다 — 묻는 줄이 뜨고 지도는 아직 그대로, [지우기]를 눌러야 지운다
+    const asked = await page.evaluate(`({ ask: Boolean(document.querySelector("[data-work-map-clear-ask]")), map: Boolean(document.querySelector("[data-work-map-empty], [data-work-map-item], [data-work-map-summary]")) })`);
+    if (!asked.ask || !asked.map) say(size, `[지우기]가 묻지 않고 바로 지웠어요(${JSON.stringify(asked)})`);
+    await press("[data-work-map-clear-yes]");
+    await sleep(300);
     const cleared = await page.evaluate(`({ map: Boolean(document.querySelector("[data-work-map-empty], [data-work-map-item], [data-work-map-summary]")), connect: Boolean(document.querySelector("[data-work-map-connect]")), stored: Boolean(localStorage.getItem(${JSON.stringify(STORE)})) })`);
     if (cleared.map || !cleared.connect || cleared.stored) say(size, `[지우기] 뒤에도 지도가 남아요(${JSON.stringify(cleared)})`);
   }

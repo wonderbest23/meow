@@ -8,7 +8,8 @@ import { DOC_FORMAT_INFO, type ArtifactKind, type ArtifactSummary, type MadeKind
  *               줄 모양은 우리 줄과 같다(files.module.css .kind — 실측 88 · 사이 8 · #FAFAFA · 타일 48). 누르면 대화 초안(lib/talk/asks.ts — 우리 줄과 같은 길)
  *               설명 글은 우리 말로 썼다(참고 앱 문구를 옮기지 않는다)
  *   파일 목록    만든 결과물 · 대화의 서류 묶음을 기존 파일 줄(files.module.css .item)에 날짜 묶음으로 함께 — 누르면 열기(미니앱은 미니앱 화면 — 실측 12-8),
- *               길게 누르면 동작 메뉴(lib/artifacts/archive-actions.ts). 화면 캡처는 '미디어' 칸
+ *               길게 누르면 동작 메뉴(lib/artifacts/archive-actions.ts). 화면 캡처는 '미디어' 칸, 만든 그림은 '파일' 칸과 '미디어' 칸 둘 다(2026-12-07 사이트 점검 B-64)
+ *               열기는 앱 안에서 보인다 — 문서는 문서 보기 시트(components/talk-doc-viewer.tsx), 그림 · 캡처는 그림 보기(components/image-viewer.tsx — <img> 라 SVG 안 스크립트가 돌지 않는다)
  * 규칙 시험: scripts/artifacts.test.ts · scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs ⑬
  */
 export const ARTIFACT_SHEET_ROWS: ReadonlyArray<{ key: Extract<TalkAskKey, MadeKind>; title: string; text: string }> = [
@@ -41,11 +42,13 @@ export function artifactFileItems(items: ArtifactSummary[]): ArtifactFileItem[] 
     .sort((a, b) => b.at - a.at);
 }
 
-/** 화면 캡처 → '미디어' 칸의 그림(새 것이 앞). src 는 파일 길(그 계정만 — 문이 본다) */
+/** 그림이 보이는 결과물 — '미디어' 칸 · 그림 보기에 들어간다 */
+export const ARTIFACT_PICTURE_KINDS: readonly ArtifactKind[] = ["image", "capture"];
+/** 만든 그림 · 화면 캡처 → '미디어' 칸의 그림(새 것이 앞). src 는 파일 길(그 계정만 — 문이 본다) */
 export type ArtifactMediaItem = { key: string; title: string; src: string; at: number; summary: ArtifactSummary };
 export function artifactMediaItems(items: ArtifactSummary[]): ArtifactMediaItem[] {
   return items
-    .filter((item) => item.kind === "capture")
+    .filter((item) => ARTIFACT_PICTURE_KINDS.includes(item.kind))
     .map((item) => ({ key: `artifact-${item.id}`, title: item.title, src: archiveLinks(item).open, at: Date.parse(item.updatedAt) || 0, summary: item }))
     .sort((a, b) => b.at - a.at);
 }

@@ -64,6 +64,8 @@ export const FRIENDS_TEXT = {
   briefSave: "저장",
   briefSaved: "저장했어요",
   remove: "친구 끊기",
+  removeLine: "친구를 끊으면 다시 요청을 보내고 받아야 이어져요.",
+  removeConfirm: "끊기",
   block: "이 사람 막기",
   blockLine: "막으면 친구가 끊기고, 이 사람은 나에게 요청을 보낼 수 없어요.",
   blockConfirm: "막기",

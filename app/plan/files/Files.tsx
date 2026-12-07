@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ImageViewer } from "../../../components/image-viewer";
+import { DocViewer } from "../../../components/talk-doc-viewer";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Camera, ChevronRight, FileArchive, FileStack, FileText, Globe, ImageIcon, LayoutGrid, ListChecks, Plus, Stamp } from "lucide-react";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
@@ -14,7 +15,7 @@ import { ARTIFACT_SHEET_ROWS, artifactFileItems, artifactMediaItems, type Artifa
 import { queueTalkSend, SEND_KEYS } from "../../../lib/talk/send-once";
 import { usePress } from "../talk/TalkPress";
 import { FileMenu, type FileMenuTarget } from "./FileMenu";
-import type { ArtifactKind, ArtifactSummary } from "../../../lib/artifacts/types";
+import { DOC_FORMAT_INFO, type ArtifactKind, type ArtifactSummary } from "../../../lib/artifacts/types";
 import styles from "./files.module.css";
 import { FILES_FRAME, FilesHead } from "./FilesHead";
 
@@ -50,6 +51,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState<FileMenuTarget | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
+  const [doc, setDoc] = useState<ArtifactSummary | null>(null);
   // 길게 눌러 메뉴가 뜬 뒤 손을 떼며 생기는 누름은 열기가 아니다
   const pressedAt = useRef(0);
   const byKey = useRef(new Map<string, ArtifactSummary>());
@@ -78,6 +80,16 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
     });
     return () => { alive = false; };
   }, [artifacts]);
+  /*
+   * 열기 = 앱 안에서 보기 — 문서는 문서 보기 시트(글 · 저장 · 공유), 그림 · 캡처는 그림 보기(<img> — SVG 안 스크립트가 돌지 않는다).
+   * 예전엔 줄을 누르면 파일 길로 가 내려받기만 됐다(2026-12-07 사이트 점검 B-57). 규칙 시험: scripts/site-check-tabs.test.ts
+   */
+  const openInApp = (summary: ArtifactSummary): boolean => {
+    if (summary.kind === "document") { setDoc(summary); return true; }
+    const at = loaded?.captures.findIndex((item) => item.summary.id === summary.id) ?? -1;
+    if (at >= 0) { setViewing(at); return true; }
+    return false;
+  };
   const groups = useMemo(() => (loaded ? fileGroups<Row>([...fileItems(loaded.plans, loaded.homepages), ...loaded.artifacts].sort((a, b) => b.at - a.at)) : []), [loaded]);
 
   const empty = (title: string, text: string, Icon: typeof FileText) => <div className={styles.empty} data-files-empty="">
@@ -100,7 +112,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
             {group.items.map((item) => {
               if (isArtifact(item)) {
                 const Icon = ARTIFACT_ICON[item.kind], body = <><span className={styles.itemTile}><Icon aria-hidden="true" /></span><span className={styles.itemText}><b>{item.title}</b><small>{item.label}</small></span></>;
-                const own = { className: styles.item, onClick: notAfterPress, "data-files-item": item.kind, ...press({ id: item.key, text: item.title, role: "assistant" }) };
+                const own = { className: styles.item, onClick: (event: MouseEvent) => { notAfterPress(event); if (!event.defaultPrevented && item.kind !== "miniapp" && openInApp(item.summary)) event.preventDefault(); }, "data-files-item": item.kind, ...press({ id: item.key, text: item.title, role: "assistant" }) };
                 return item.kind === "miniapp" ? <Link key={item.key} href={item.href} {...own}>{body}</Link> : <a key={item.key} href={item.href} {...own}>{body}</a>;
               }
               const Icon = KIND_ICON[item.kind]; return <Link key={item.key} href={item.href} className={styles.item} data-files-item={item.kind}>
@@ -116,7 +128,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
           {loaded.media.map((item) => <Link key={item.key} href={item.href} className={styles.photo} aria-label={item.title}>
             <img src={item.src} alt="" loading="lazy" referrerPolicy="no-referrer" />
           </Link>)}
-        </div> : empty("아직 사진이 없어요", "홈페이지에 넣은 사진이\n여기에 모여요", ImageIcon))}
+        </div> : empty("아직 사진이 없어요", "만든 그림과 홈페이지 사진이\n여기에 모여요", ImageIcon))}
     </div>
     <button type="button" className={styles.plus} aria-label="만들기" aria-haspopup="dialog" onClick={() => setSheet(true)} data-files-plus=""><Plus aria-hidden="true" /></button>
     <TalkSheet name="files" title="무엇을 만들어 볼까요?" open={sheet} onClose={() => setSheet(false)}>
@@ -135,6 +147,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
     </TalkSheet>
     {/* 화면 캡처를 누르면 그림 보기(실측 12-11-b) — 썸네일 줄 = 보관함의 캡처들 */}
     {viewing !== null && loaded && <ImageViewer items={loaded.captures.map((item) => ({ key: item.key, src: item.src, title: item.title, at: item.at, save: `${item.src}?download=1` }))} start={viewing} onClose={() => setViewing(null)} />}
-    {menu && <FileMenu target={menu} onClose={() => setMenu(null)} onRemoved={removed} />}
+    {doc && <DocViewer card={{ artifactId: doc.id, version: doc.version }} name={doc.format ? `${doc.title}.${DOC_FORMAT_INFO[doc.format].ext}` : doc.title} onClose={() => setDoc(null)} />}
+    {menu && <FileMenu target={menu} onClose={() => setMenu(null)} onRemoved={removed} onOpen={openInApp} />}
   </TalkSideScreen>;
 }

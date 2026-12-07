@@ -27,7 +27,7 @@ const canShareFiles = () => {
   try { return typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [new File([""], "a.png", { type: "image/png" })] }); } catch { return false; }
 };
 
-export function FileMenu({ target, onClose, onRemoved }: { target: FileMenuTarget; onClose(): void; onRemoved(id: string): void }) {
+export function FileMenu({ target, onClose, onRemoved, onOpen }: { target: FileMenuTarget; onClose(): void; onRemoved(id: string): void; /** 앱 안에서 여는 길(문서 보기 시트 · 그림 보기) — 열었으면 true */ onOpen?(summary: ArtifactSummary): boolean }) {
   const router = useRouter();
   const { summary, rect } = target, links = archiveLinks(summary);
   const [sharing] = useState(canShareFiles);
@@ -53,7 +53,8 @@ export function FileMenu({ target, onClose, onRemoved }: { target: FileMenuTarge
   }, [menu, rect, asking]);
 
   const act = async (action: ArchiveAction) => {
-    if (action === "open") { onClose(); if (summary.kind === "miniapp") router.push(links.open); else window.location.assign(links.open); return; }
+    // 열기 = 앱 안에서 보기(문서 · 그림 — Files.tsx). 그 밖(서류 묶음 zip)은 파일 길. 예전엔 문서 · 그림도 파일 길이라 내려받기만 됐다(2026-12-07 사이트 점검 B-57)
+    if (action === "open") { onClose(); if (summary.kind === "miniapp") router.push(links.open); else if (!onOpen?.(summary)) window.location.assign(links.open); return; }
     if (action === "chat") { onClose(); router.push(links.chat); return; }
     if (action === "delete") { setAsking(true); return; }
     if (action === "save" && links.save) { const anchor = document.createElement("a"); anchor.href = links.save; anchor.download = ""; document.body.append(anchor); anchor.click(); anchor.remove(); onClose(); return; }

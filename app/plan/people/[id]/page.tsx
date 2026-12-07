@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { DeviceAccountClaim } from "../../../../components/device-account-claim";
+import { planOwnerKey } from "../../../../lib/plan-builder/account-linking";
 import { TalkSideLogin } from "../../../../components/talk-side-screen";
 import { talkPageGate } from "../../../../lib/talk/server";
 import PersonProfile from "./PersonProfile";
@@ -15,5 +17,5 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title="사람" next="/plan/people" />; notFound(); }
   const { id } = await params;
-  return <PersonProfile id={decodeURIComponent(id)} />;
+  return <><DeviceAccountClaim account={planOwnerKey(gate.identity.ownerHash)} /><PersonProfile id={decodeURIComponent(id)} /></>;
 }

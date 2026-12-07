@@ -34,6 +34,15 @@ export function archiveActions(item: Pick<ArtifactSummary, "kind" | "deletable">
   return ARCHIVE_ACTION_ORDER.filter((action) => HAS[item.kind].includes(action) && (action !== "delete" || item.deletable));
 }
 
+/**
+ * 받는 파일 이름 = 결과물 제목 + 확장자(예: '가게 포스터.svg'). 파일 이름에 못 쓰는 글자 · 제어 글자는 빼고 80자까지, 비면 대신 이름.
+ * 예전엔 그림이 늘 image.svg · 캡처가 capture.png 로 받아졌다(2026-12-07 사이트 점검 B-57). 규칙 시험: scripts/site-check-tabs.test.ts
+ */
+export function artifactFileName(title: string | null | undefined, ext: string, fallback: string): string {
+  const clean = (title ?? "").normalize("NFC").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "").slice(0, 80).trim();
+  return `${clean || fallback}.${ext}`;
+}
+
 export const TALK_FIND_PARAM = "find";
 export const miniappHref = (id: string) => `/plan/miniapp/${encodeURIComponent(id)}`;
 

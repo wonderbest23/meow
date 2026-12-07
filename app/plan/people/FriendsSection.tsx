@@ -38,6 +38,8 @@ function FriendsSection() {
   const [busy, setBusy] = useState(false);
   const [openLink, setOpenLink] = useState<string | null>(null);
   const [blocking, setBlocking] = useState(false);
+  // 친구 끊기도 한 번 묻는다(막기와 같은 틀 — 2026-12-07 사이트 점검 B-39 의 일반 규칙, 규칙 시험 scripts/site-check-tabs.test.ts)
+  const [removing, setRemoving] = useState(false);
   const [showBlocked, setShowBlocked] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [inviteName, setInviteName] = useState("");
@@ -78,7 +80,7 @@ function FriendsSection() {
     catch { (document.querySelector("[data-friends-invite-link]") as HTMLInputElement | null)?.select(); }
   };
   const closeInvite = () => { setInviting(false); setInvite(null); setCopied(false); };
-  const closeFriend = () => { setOpenLink(null); setBlocking(false); setBriefSaved(false); };
+  const closeFriend = () => { setOpenLink(null); setBlocking(false); setRemoving(false); setBriefSaved(false); };
   const openFriend = (row: FriendView) => { setOpenLink(row.link); setBrief(row.brief); setBriefSaved(false); };
   const saveBrief = async (event: FormEvent) => {
     event.preventDefault();
@@ -130,7 +132,7 @@ function FriendsSection() {
   </section>
 
     <TalkSheet name="friend" title={opened?.name ?? FRIENDS_TEXT.section} open={opened !== null} onClose={closeFriend}>
-      {opened && !blocking && <div className={styles.form}>
+      {opened && !blocking && !removing && <div className={styles.form}>
         <p className={f.sheetLine}>{FRIENDS_TEXT.levelLine}</p>
         <div className={f.levels} role="radiogroup" aria-label={FRIENDS_TEXT.level}>
           {PERSON_LEVELS.map((step) => <button key={step.level} type="button" role="radio" aria-checked={opened.level === step.level} className={f.level} disabled={busy}
@@ -145,8 +147,15 @@ function FriendsSection() {
           <button type="submit" className={f.pill} data-strong="" disabled={busy || brief.trim() === opened.brief} data-friend-brief-save="">{briefSaved ? FRIENDS_TEXT.briefSaved : FRIENDS_TEXT.briefSave}</button>
         </form>
         <div className={f.sheetActs}>
-          <button type="button" className={f.plain} disabled={busy} onClick={async () => { if (await act(opened.link, "remove")) closeFriend(); }} data-friend-remove="">{FRIENDS_TEXT.remove}</button>
+          <button type="button" className={f.plain} disabled={busy} onClick={() => setRemoving(true)} data-friend-remove="">{FRIENDS_TEXT.remove}</button>
           <button type="button" className={f.danger} disabled={busy} onClick={() => setBlocking(true)} data-friend-block="">{FRIENDS_TEXT.block}</button>
+        </div>
+      </div>}
+      {opened && removing && <div className={styles.form} data-friend-remove-ask="">
+        <p className={f.sheetLine}>{FRIENDS_TEXT.removeLine}</p>
+        <div className={f.sheetActs}>
+          <button type="button" className={f.danger} disabled={busy} onClick={async () => { if (await act(opened.link, "remove")) closeFriend(); }} data-friend-remove-confirm="">{FRIENDS_TEXT.removeConfirm}</button>
+          <button type="button" className={f.plain} disabled={busy} onClick={() => setRemoving(false)}>{FRIENDS_TEXT.back}</button>
         </div>
       </div>}
       {opened && blocking && <div className={styles.form}>

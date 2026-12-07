@@ -138,11 +138,18 @@
 .questions li { padding: 12px 14px; border-radius: 16px; background: var(--ui-soft); color: var(--ui-ink); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
 
 /* 주 단추(검정 알약 48, explore .sheetStart)를 단추로 쓸 때 — 테두리 없이, 못 누를 때는 '준비 중' 알약 값 */
-.press { border: 0; padding: 0 16px; font-family: inherit; cursor: pointer; }
+.press { border: 0; padding: 8px 16px; font-family: inherit; cursor: pointer; }
 .press:disabled { background: var(--ui-chip); color: var(--ui-sub); cursor: default; }
 .press:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 /* 아래 고정 — 검정 알약 하나. 화면 아래에 붙어 따라온다 */
 .dock { position: sticky; bottom: 0; z-index: 2; margin: 0 -16px; padding: 20px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--ui-page) 72%, transparent); }
+/*
+ * 아래 고정 막대가 누를 것을 가리지 않는다(2026-12-07 사이트 점검 B-20: 질문 칸을 펴자 [질문 남기기]가 막대 밑에 걸려, 누르니 모의 투자가 됐다).
+ *   막대는 흐름 안(sticky)이라 내용 끝은 늘 막대 위에서 끝난다. 칸을 펼치거나 칸 안으로 초점이 가면 막대 높이(--dock-room)만큼 띄워 보이게 한다(ShowcaseDetail.tsx).
+ *   규칙 시험: scripts/site-check-tabs.test.ts · 화면 규칙 scripts/ui-rules.d/tabs-big-text.mjs
+ */
+.detail { --dock-room: calc(96px + env(safe-area-inset-bottom)); }
+.detail :is(.layer, .open, .open > *) { scroll-margin-bottom: var(--dock-room); }
 
 /* 프로필 시트 안(틀은 둘러보기 시트) */
 .sheetRows { margin-top: 12px; }

@@ -41,6 +41,9 @@ export const WORK_MAP_TEXT = {
   rescan: "다시 훑기",
   clear: "지우기",
   cleared: "이 기기에서 지웠어요.",
+  clearAsk: "일 지도를 이 기기에서 지울까요? 다시 보려면 처음부터 훑어야 해요.",
+  clearYes: "지우기",
+  clearNo: "취소",
   failed: "훑지 못했어요. 잠시 뒤 다시 해 주세요.",
 } as const;
 

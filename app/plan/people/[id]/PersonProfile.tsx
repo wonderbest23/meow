@@ -18,7 +18,8 @@ import { useBackLayer } from "../../../../lib/client/back-stack";
  *   얼굴 · 이름 · 설명 · 검정 알약 [AI에게 부탁하기](대화 초안 — 주소에는 사람 번호만, lib/talk/asks.ts) · 줄 카드 · ⋯ 메뉴
  *   줄 넷(실측 순서): ① 나와의 관계(적은 말, 없으면 '없음') ② 정보 공개 범위(→ 단계 화면 /level) ③ 연락처 그룹(사람 탭 묶음 직원 · 거래처) ④ AI에게 당부(없으면 '없음')
  *   ①③④ 를 누르면 고치는 시트(PersonEdit — 구현(대입) 공개 범위 '자세히' 시트 틀). 
- *   ⋯ 메뉴 세 줄(실측): 이름 바꾸기(시트) · 차단(확인 시트 — 앱 코드 confirm_destructive, 차단하면 [AI에게 부탁하기]가 없어지고 설명 줄이 바뀐다, 다시 누르면 '차단 풀기') · 연락처 삭제(빨강 — 이 기기에서 지우고 사람 탭으로).
+ *   ⋯ 메뉴 세 줄(실측): 이름 바꾸기(시트) · 차단(확인 시트 — 앱 코드 confirm_destructive, 차단하면 [AI에게 부탁하기]가 없어지고 설명 줄이 바뀐다, 다시 누르면 '차단 풀기') ·
+ *     연락처 삭제(빨강 — 차단과 같은 확인 시트로 한 번 묻고, [삭제]를 누르면 이 기기에서 지우고 사람 탭으로. 2026-12-07 사이트 점검 B-39: 예전엔 묻지 않고 지웠다).
  * 사람을 못 찾으면(다른 기기 · 지운 뒤 뒤로 가기) 사람 탭으로 돌아간다. 규칙 시험: scripts/person-profile.test.ts · 화면 규칙 ⑱
  */
 /** 들어가는 동안 · 이 기기 목록을 읽기 전 — 진짜 화면과 같은 머리(← · ⋯)만 먼저 그린다(route-loading 시험) */
@@ -54,7 +55,7 @@ export default function PersonProfile({ id }: { id: string }) {
   const level = PERSON_LEVELS[personLevel(person) - 1];
   const group = PEOPLE_GROUPS.find((item) => item.id === person.group)?.label ?? "";
   const remove = () => { removePerson(window.localStorage, person.id); router.replace("/plan/people"); };
-  const change = (patch: Parameters<typeof updatePerson>[2]) => { const next = updatePerson(window.localStorage, person.id, patch); if (next) setPerson(next); setEdit(null); setMenu(false); };
+  const change = (patch: Parameters<typeof updatePerson>[2] & { remove?: true }) => { if (patch.remove) { remove(); return; } const next = updatePerson(window.localStorage, person.id, patch); if (next) setPerson(next); setEdit(null); setMenu(false); };
   return <main className={styles.screen} data-person-profile={person.id} data-screen-bg="white">
     <ScreenBackdrop />
     <header className={styles.head}>
@@ -65,7 +66,7 @@ export default function PersonProfile({ id }: { id: string }) {
         <ul className={styles.menu} role="menu" data-person-menu="">
           <li role="none"><button type="button" role="menuitem" onClick={() => { setMenu(false); setEdit("name"); }} data-person-rename="">이름 바꾸기</button></li>
           <li role="none"><button type="button" role="menuitem" onClick={() => { if (person.blocked) change({ blocked: false }); else { setMenu(false); setEdit("block"); } }} data-person-block="">{person.blocked ? "차단 풀기" : "차단"}</button></li>
-          <li role="none"><button type="button" role="menuitem" data-danger="" onClick={remove} data-person-remove="">연락처 삭제</button></li>
+          <li role="none"><button type="button" role="menuitem" data-danger="" onClick={() => { setMenu(false); setEdit("remove"); }} data-person-remove="">연락처 삭제</button></li>
         </ul>
       </>}
     </header>

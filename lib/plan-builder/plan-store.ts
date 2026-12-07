@@ -7,6 +7,7 @@ import type { SampleDoc } from "./samples";
 import { isSamplePlan } from "./sample-id";
 import { filterQuarantinedCache, parseQuarantineNotice, quarantineChangesCache, readQuarantineNotice } from "./quarantine-cache";
 import { fetchWithTimeout } from "../client/user-error";
+import { clearCustomerDeviceData } from "./device-data";
 import { backupBeforeHiding, deviceHiddenBefore, rememberHiddenBefore, visiblePlanState } from "../visibility/hidden-before";
 
 export { isSamplePlan };
@@ -363,6 +364,8 @@ export function clearLocalState() {
     }
   } catch {}
   clearConversationDrafts();
+  // 이 기기에 남긴 다른 손님 자료(사람 · 사업 구경 · 대화 · 금고 초안 …)도 같이 — 지울 목록은 한 곳(lib/plan-builder/device-data.ts, 규칙 시험 scripts/device-data-owner.test.ts)
+  clearCustomerDeviceData();
 }
 
 function clearConversationDrafts() {
