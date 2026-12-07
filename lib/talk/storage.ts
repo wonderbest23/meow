@@ -107,7 +107,7 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
 }
 
 function cleanFiles(raw: unknown): TalkFileMeta[] {
-  return (Array.isArray(raw) ? raw : []).flatMap((item): TalkFileMeta[] => { const file = (item ?? {}) as Record<string, unknown>; const name = cleanAttachName(file.name); return (file.kind === "image" || file.kind === "file") && name && typeof file.size === "number" && file.size >= 0 ? [{ kind: file.kind, name, size: Math.round(file.size) }] : []; }).slice(0, 20);
+  return (Array.isArray(raw) ? raw : []).flatMap((item): TalkFileMeta[] => { const file = (item ?? {}) as Record<string, unknown>; const name = cleanAttachName(file.name); return (file.kind === "image" || file.kind === "file" || file.kind === "video") && name && typeof file.size === "number" && file.size >= 0 ? [{ kind: file.kind, name, size: Math.round(file.size), ...(file.kind === "video" && typeof file.seconds === "number" && file.seconds >= 0 ? { seconds: Math.round(file.seconds) } : {}) }] : []; }).slice(0, 20);
 }
 
 export function cleanTalkMessages(raw: unknown): TalkMessage[] {

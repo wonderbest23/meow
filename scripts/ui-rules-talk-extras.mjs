@@ -5,10 +5,14 @@
  *   링크 미리보기 손님 말 안 주소 → 그 말풍선 다음 같은 쪽 카드(그림 없음 288 × 66 r21 #F4F4F4 · 지구 20 #AAAAAA 왼쪽 20 · 글 왼쪽 58 · 제목 16 #000 · 도메인 13 #7A7A7A · 사이 6)
  *               그림 있음 288 × 229 r22 · 안쪽 4 · 그림 158 r18. 시험 주소(link.preview.example)는 미리보기 서버의 가짜 바깥 연결이 답한다(scripts/synthetic-e2e/fake-anthropic.mjs) ·
  *               사설 주소로 풀리는 이름(inside.preview.example)에는 카드가 없다
- *   첨부(+)     줄 글 · 순서가 실측대로이고(보이는 줄만), 앞 세 줄이 보이면 실측 값(줄 58 · 글 17)
+ *   첨부(+)     줄 글 · 순서가 실측대로(네 줄) · 줄 58 · 글 17 → 사진을 고르면 입력창 상자 안 맨 위 썸네일 48(실측 12-21) → 보내면 말풍선 안 사진 185 × 150 반투명 검정 선(실측 12-22)
+ *               → 누르면 그림 보기(검정 · 썸네일 42 × 49, 실측 12-11-b)
+ *   반응 뒤     이모지를 고르면 그 말풍선 아래 모서리에 매달린 반응(앱 코드 x+14 · y+14) · 더보기 → 이모지 판 시트(대입) · '선택' → 들린 말풍선 글 전체가 골라짐(대입)
  * 반환: 지킨 것을 못 지키면 violations 에 한 줄씩.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const M = JSON.parse(readFileSync(new URL("../lib/talk/measured.json", import.meta.url), "utf8"));
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -91,18 +95,38 @@ export async function talkExtras({ page, width, violations, talkSay, talkSend, c
     await page.keyboard.press("Escape"); await sleep(300);
   }
   // 이모지를 고르면 닫힌다 · '선택'은 그 말풍선 글을 고른다
+  const lastAi = `[...document.querySelectorAll("[data-talk-message=assistant] [data-talk-bubble]")].at(-1)`;
   if (await openPress(page, "assistant")) {
     await sleep(400);
-    await page.evaluate(`document.querySelector("[data-talk-react-emoji]")?.click()`); await sleep(300);
+    await page.evaluate(`document.querySelector("[data-talk-react-emoji]")?.click()`); await sleep(400);
     if (await page.$("[data-talk-react]")) say("반응 고르기", ["이모지를 골라도 반응 줄이 닫히지 않았어요"]);
+    const badge = await page.evaluate(`(() => { const b = ${lastAi}?.querySelector("[data-talk-reaction]"); if (!b) return null; const r = b.getBoundingClientRect(), p = b.parentElement.getBoundingClientRect(); return { text: b.innerText.trim(), h: r.height, overlap: p.bottom - r.top, left: r.left - p.left }; })()`);
+    if (!badge || !badge.text.includes(M.react.emojis[0])) say("반응 단 뒤", ["고른 반응이 말풍선에 보이지 않아요"]);
+    else if (Math.abs(badge.left - 14) > 1 || badge.overlap < 4) say("반응 단 뒤", [`반응 자리 왼쪽 ${badge.left} · 걸침 ${badge.overlap}`]);
+    if (shot) await shot("3-7-reaction-badge");
+  }
+  // 더보기 → 이모지 판 → 고르면 그 반응으로 바뀐다
+  if (await openPress(page, "assistant")) {
+    await sleep(400);
+    await page.evaluate(`document.querySelector("[data-talk-react-more]")?.click()`); await sleep(400);
+    const grid = await page.evaluate(`document.querySelectorAll("[data-talk-emoji-sheet] [data-talk-emoji]").length`);
+    if (grid < 60) say("이모지 더 보기", [`이모지 판이 열리지 않았어요(${grid}개)`]);
+    else {
+      await check(page, "자율 채팅(이모지 더 보기)", width);
+      if (shot) await shot("3-7-emoji-sheet");
+      await page.evaluate(`document.querySelector('[data-talk-emoji-sheet] [data-talk-emoji="🎉"]')?.click()`); await sleep(400);
+      const now = await page.evaluate(`${lastAi}?.querySelector("[data-talk-reaction]")?.innerText ?? ""`);
+      if (await page.$("[data-talk-emoji-sheet]") || !now.includes("🎉")) say("이모지 더 보기", ["판에서 고른 반응으로 바뀌지 않았어요"]);
+    }
   }
   if (await openPress(page, "assistant")) {
     await sleep(400);
-    const want = await page.evaluate(`[...document.querySelectorAll("[data-talk-message=assistant] [data-talk-bubble]")].at(-1)?.innerText.trim() ?? ""`);
-    await page.evaluate(`document.querySelector("[data-talk-menu-item=select]")?.click()`); await sleep(400);
-    const picked = await page.evaluate(`String(window.getSelection() ?? "").trim()`);
-    if (await page.$("[data-talk-menu]")) say("선택", ["'선택'을 눌러도 곁 상자가 닫히지 않았어요"]);
-    if (!want || picked.replace(/\s+/g, " ") !== want.replace(/\s+/g, " ")) say("선택", [`'선택'을 눌렀는데 그 말풍선 글이 골라지지 않았어요(${picked.slice(0, 20)})`]);
+    await page.evaluate(`document.querySelector("[data-talk-menu-item=select]")?.click()`); await sleep(500);
+    const state = await page.evaluate(`({ text: document.querySelector("[data-talk-select-text]")?.innerText.trim() ?? "", picked: String(window.getSelection() ?? "").trim(), menu: !!document.querySelector("[data-talk-menu]") })`);
+    if (state.menu) say("선택", ["'선택'을 눌러도 곁 상자가 닫히지 않았어요"]);
+    if (!state.text || state.picked.replace(/\s+/g, " ") !== state.text.replace(/\s+/g, " ")) say("선택", [`들린 말풍선 글 전체가 골라지지 않았어요(${state.picked.slice(0, 20)})`]);
+    else { await check(page, "자율 채팅(글 선택)", width); if (shot) await shot("3-7-select-sheet"); }
+    await page.keyboard.press("Escape"); await sleep(300);
     await page.evaluate(`window.getSelection()?.removeAllRanges()`);
   }
   // ── 첨부(+) 줄
@@ -112,7 +136,39 @@ export async function talkExtras({ page, width, violations, talkSay, talkSend, c
   if (!attach.length || attach.map(item => item.text).join(" ") !== order.join(" ")) say("첨부", [`줄 순서 ${attach.map(item => item.text).join(" · ")} — 실측 순서가 아니에요`]);
   for (const item of attach) if (Math.abs(item.height - M.attach.row) > 1 || item.size !== `${M.attach.text}px`) say("첨부", [`${item.text} 줄 ${item.height} · ${item.size} ≠ ${M.attach.row} · ${M.attach.text}`]);
   if (shot) await shot("3-11-attach");
-  await page.evaluate(`document.querySelector("[data-talk-attach]")?.previousElementSibling?.click()`); await sleep(300);
+  // 사진 하나를 고른다(사진 · 동영상 줄의 파일 입력) → 첨부 줄 → 보내기 → 말풍선 안 사진 → 그림 보기
+  const photo = join(tmpdir(), `talk-ui-photo-${process.pid}.png`);
+  writeFileSync(photo, Buffer.from(PNG, "base64"));
+  const input = await page.$("[data-talk-attach] input[type=file][multiple][accept*='image/']");
+  if (!input) say("첨부", ["사진 · 동영상 줄의 파일 고르기가 없어요"]);
+  else {
+    await input.uploadFile(photo); await sleep(1200);
+    const tile = await page.evaluate(`(() => { const t = document.querySelector("[data-talk-tray-tile]"); if (!t) return null; const r = t.getBoundingClientRect(); const f = t.closest("[data-talk-composer]")?.getBoundingClientRect(); return { w: r.width, h: r.height, left: f ? Math.round(r.left - f.left) : -1, box: f ? Math.round(f.height) : -1, kind: t.getAttribute("data-talk-tray-tile"), remove: !!t.querySelector("[aria-label='첨부 삭제']") }; })()`);
+    if (!tile) say("첨부 줄", ["사진을 골라도 입력창 위 첨부 줄에 칸이 없어요"]);
+    else {
+      if (Math.abs(tile.w - 48) > 1 || Math.abs(tile.h - 48) > 1 || !tile.remove || Math.abs(tile.left - 11) > 1 || Math.abs(tile.box - 111) > 2) say("첨부 줄", [`실측 12-21 과 달라요: 칸 ${tile.w}×${tile.h} · 왼 ${tile.left} · 상자 ${tile.box} · 지우기 ${tile.remove}`]);
+      await check(page, "자율 채팅(첨부 줄)", width);
+      if (shot) await shot("3-11-tray");
+      await talkSay("이 사진 봐 주세요"); await talkSend();
+      await page.waitForFunction(`!!document.querySelector("[data-talk-media-item] img")`, { timeout: 15000 }).catch(() => {});
+      await page.waitForFunction(`!document.querySelector("[data-talk-typing]")`, { timeout: 20000 }).catch(() => {});
+      await sleep(600);
+      const shotBox = await page.evaluate(`(() => { const s = [...document.querySelectorAll("[data-talk-media-item]")].at(-1); if (!s) return null; const r = s.getBoundingClientRect(), c = getComputedStyle(s); return { w: r.width, h: r.height, border: c.borderTopWidth + " " + c.borderTopColor, img: !!s.querySelector("img"), tray: !!document.querySelector("[data-talk-tray-tile]") }; })()`);
+      if (!shotBox) say("말풍선 안 사진", ["보낸 사진이 말풍선에 없어요"]);
+      else {
+        if (Math.abs(shotBox.w - 185) > 1 || Math.abs(shotBox.h - 150) > 1 || shotBox.border !== "1px rgba(0, 0, 0, 0.1)" || !shotBox.img) say("말풍선 안 사진", [`${shotBox.w}×${shotBox.h} · ${shotBox.border} · 그림 ${shotBox.img}`]);
+        if (shotBox.tray) say("첨부 줄", ["보낸 뒤에도 첨부 줄이 남아 있어요"]);
+        await check(page, "자율 채팅(말풍선 안 사진)", width);
+        if (shot) await shot("12-11-photo-bubble");
+        await page.evaluate(`[...document.querySelectorAll("[data-talk-media-item]")].at(-1).click()`); await sleep(600);
+        const viewer = await page.evaluate(`(() => { const v = document.querySelector("[data-talk-viewer]"); if (!v) return null; const b = v.querySelector("[data-talk-viewer-strip] button")?.getBoundingClientRect(); return { bg: getComputedStyle(v).backgroundColor, w: b?.width, h: b?.height, img: !!v.querySelector("img") }; })()`);
+        if (!viewer || viewer.bg !== "rgb(0, 0, 0)" || Math.abs((viewer.w ?? 0) - 42) > 1 || Math.abs((viewer.h ?? 0) - 49) > 1 || !viewer.img) say("그림 보기", [`그림 보기 화면이 실측과 달라요(${JSON.stringify(viewer)})`]);
+        else { await check(page, "자율 채팅(그림 보기)", width); if (shot) await shot("12-11-viewer"); }
+        await page.keyboard.press("Escape"); await sleep(300);
+      }
+    }
+  }
+  if (await page.$("[data-talk-attach]")) { await page.evaluate(`document.querySelector("[data-talk-attach]")?.previousElementSibling?.click()`); await sleep(300); }
   // ── 링크 미리보기: 그림 없음 · 그림 있음(그림은 화면이 바로 불러온다 — 시험 그림만 이 브라우저에서 답한다) · 내부로 풀리는 이름은 카드 없음
   const top = page.top;
   await top.setRequestInterception(true);

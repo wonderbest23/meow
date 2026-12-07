@@ -133,7 +133,7 @@ suites.push("talk-explore-start", "talk-work-tool");
 suites.push("agent-general", "talk-general", "talk-flow", "talk-send");
 suites.push("talk-frame-measured", "five-tabs-measured", "person-profile");
 suites.push("talk-compare-card");
-suites.push("talk-extras");
+suites.push("talk-extras", "talk-extras-2");
 suites.push("status-words"); // 상태 한 줄 = 참고 앱 실측 다섯 가지(명세 16)
 suites.push("talk-frame-measured", "five-tabs-measured");
 suites.push("bidi-names");
