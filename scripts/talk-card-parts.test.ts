@@ -106,7 +106,7 @@ async function main() {
     const talkCss = css("app/plan/talk/talk.module.css");
     const chip = block(talkCss, ".chip");
     has(chip, "height", /32px/, "칩 32"); has(chip, "border-radius", /999px/, "알약"); has(chip, "background", /#f4f4f4/, "#F4F4F4"); has(chip, "color", /#000000/, "#000");
-    has(chip, "font-size", /15px/, "15"); has(chip, "font-weight", /500/, "굵기 500"); has(chip, "border", /0/, "테두리 없음");
+    has(chip, "font-size", /\.9375rem/, "15 = .9375rem(큰 글씨 따라감)"); has(chip, "font-weight", /500/, "굵기 500"); has(chip, "border", /0/, "테두리 없음");
     assert.ok(!/\.chip\[data-ghost\]/.test(talkCss), "점선 칩(모르겠어요)이 따로 없다");
     const explore = css("app/plan/explore/explore.module.css");
     const measured = block(explore, ".chip");

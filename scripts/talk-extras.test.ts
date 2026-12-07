@@ -290,7 +290,8 @@ async function main() {
     assert.match(row, new RegExp(`gap: ${L.textLeft - L.iconLeft - L.icon}px; height: ${L.height}px; padding: 0 ${mv("doc10/12-24/textRight.gap")}px 0 ${L.iconLeft}px;`), "글 오른쪽 여백 = 실측 12-24");
     assert.match(imageRow, new RegExp(`height: ${L.imageHeight - L.imageInset - L.picture}px; padding: 0 ${mv("doc10/12-24/textRight.gap")}px 0 ${L.iconLeft - L.imageInset}px;`));
     assert.match(icon, new RegExp(`width: ${L.icon}px; height: ${L.icon}px; color: ${L.iconColor.toLowerCase()};`));
-    assert.match(title, new RegExp(`color: ${L.titleColor.toLowerCase()}; font-size: ${L.title}px;`)); assert.match(domain, new RegExp(`color: ${L.domainColor.toLowerCase()}; font-size: ${L.domain}px;`));
+    const rem = (value: number) => `${String(+(value / 16).toFixed(4)).replace(/^0\./, "\\.")}rem`; // 글자는 rem(큰 글씨 따라감, 2026-12-07 A-61)
+    assert.match(title, new RegExp(`color: ${L.titleColor.toLowerCase()}; font-size: ${rem(L.title)};`)); assert.match(domain, new RegExp(`color: ${L.domainColor.toLowerCase()}; font-size: ${rem(L.domain)};`));
     assert.match(css, new RegExp(`\\.turn > a\\.link \\{ margin-top: ${L.gap - M.bubble.sameGap}px; \\}`), "같은 쪽 간격 2 + 4 = 6");
     const talk = read("app/plan/talk/Talk.tsx");
     assert.match(talk, /\{linkAfter\(message\.text, message\)\}/, "손님 말풍선 다음");

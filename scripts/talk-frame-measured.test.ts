@@ -41,6 +41,8 @@ function decl(css: string, selector: string): Record<string, string> {
   throw new Error(`CSS 에 '${selector}' 규칙이 없어요`);
 }
 const px = (value: number) => `${value}px`;
+/** 글자 크기 · 줄 높이는 rem(실측 px ÷ 16 — 큰 글씨 설정을 따른다, 2026-12-07 점검 A-66 · 67 · scripts/font-scale-s1.test.ts) */
+const rem = (value: number) => `${String(+(value / 16).toFixed(4)).replace(/^0\./, ".")}rem`;
 const hex = (value: string) => value.toLowerCase();
 /** 함수 · 컴포넌트 하나의 몸통 */
 const part = (source: string, name: string) => { const from = source.indexOf(`function ${name}(`); assert.ok(from >= 0, `${name} 가 없어요`); const next = source.indexOf("\nfunction ", from + 10), nextExport = source.indexOf("\nexport function ", from + 10); const end = [next, nextExport].filter((at) => at > 0).sort((a, b) => a - b)[0]; return source.slice(from, end); };
@@ -101,9 +103,9 @@ async function main() {
     const box = decl(frameCss, ".drawer"), scrim = decl(frameCss, ".drawerScrim"), title = decl(frameCss, ".drawerTitle"), label = decl(frameCss, ".drawerLabel"), row = decl(frameCss, ".drawerRow"), on = decl(frameCss, '.drawerRow[aria-current="page"]'), icon = decl(frameCss, ".drawerRow svg");
     assert.equal(box.width, `min(${px(M.drawer.width)}, 100%)`); assert.equal(hex(box.background), "#ffffff");
     assert.equal(scrim.background, `rgb(0 0 0 / ${M.drawer.scrim})`);
-    assert.equal(title["font-size"], px(M.drawer.title)); assert.equal(title["font-weight"], "700");
-    assert.equal(label["font-size"], px(M.drawer.label)); assert.equal(hex(label.color), hex(M.drawer.labelColor));
-    assert.equal(row["min-height"], px(M.drawer.row)); assert.equal(row.padding, `0 ${px(M.drawer.rowSide)}`); assert.equal(row["font-size"], px(M.drawer.rowText)); assert.equal(hex(row.color), "#000000");
+    assert.equal(title["font-size"], rem(M.drawer.title)); assert.equal(title["font-weight"], "700");
+    assert.equal(label["font-size"], rem(M.drawer.label)); assert.equal(hex(label.color), hex(M.drawer.labelColor));
+    assert.equal(row["min-height"], px(M.drawer.row)); assert.equal(row.padding, `0 ${px(M.drawer.rowSide)}`); assert.equal(row["font-size"], rem(M.drawer.rowText)); assert.equal(hex(row.color), "#000000");
     assert.equal(icon.width, px(M.drawer.rowIcon));
     assert.equal(hex(on.background), hex(M.drawer.selected)); assert.equal(on["border-radius"], px(M.drawer.selectedRadius));
     const drawer = part(nav, "TalkDrawer");
@@ -115,7 +117,7 @@ async function main() {
   await rule("R-BUBBLE-1·2·3·4 말풍선 — AI #F4F4F4 r20 안쪽 10/13 · 16/19 #000 · 손님 그림자 없음 · 최대 = 화면 − 12 − 42 · 같은 쪽 2 · 바뀌면 12", () => {
     const ai = decl(talkCss, ".ai"), me = decl(talkCss, ".me"), lines = decl(talkCss, ".lines");
     assert.equal(hex(ai.background), hex(M.bubble.ai)); assert.equal(ai["border-radius"], px(M.bubble.radius)); assert.equal(ai.padding, `${px(M.bubble.padY)} ${px(M.bubble.padX)}`);
-    assert.equal(ai["font-size"], px(M.bubble.text)); assert.equal(ai["line-height"], px(M.bubble.line)); assert.equal(hex(ai.color), hex(M.bubble.color));
+    assert.equal(ai["font-size"], rem(M.bubble.text)); assert.equal(ai["line-height"], rem(M.bubble.line)); assert.equal(hex(ai.color), hex(M.bubble.color));
     assert.ok(!ai.border && !ai["box-shadow"], "AI 말풍선: 테두리 · 그림자 없음");
     assert.equal(me["border-radius"], px(M.bubble.radius)); assert.equal(me.padding, ai.padding); assert.equal(me["font-size"], ai["font-size"]); assert.equal(me["line-height"], ai["line-height"]);
     assert.equal(me["box-shadow"], "none", "손님 말풍선: 그림자 없음"); assert.ok(!me.border);
@@ -132,9 +134,9 @@ async function main() {
 
   await rule("3-4 · R-RECEIPT-1 시간 줄 12 #B2B2B2 가운데(아래 16) · 읽음은 말풍선 밖 오른쪽 아래 12 #B2B2B2(아래 8)", () => {
     const when = decl(talkCss, ".when"), receipt = decl(talkCss, ".receipt");
-    assert.equal(when["font-size"], px(M.when.size)); assert.equal(hex(when.color), hex(M.when.color)); assert.equal(when["text-align"], "center"); assert.equal(when["margin-bottom"], px(M.when.below));
+    assert.equal(when["font-size"], rem(M.when.size)); assert.equal(hex(when.color), hex(M.when.color)); assert.equal(when["text-align"], "center"); assert.equal(when["margin-bottom"], px(M.when.below));
     assert.ok(!when.background && !when["border-top"] && !when.border, "선 · 바탕 없음");
-    assert.equal(receipt["font-size"], px(M.receipt.size)); assert.equal(hex(receipt.color), hex(M.receipt.color)); assert.equal(receipt["text-align"], "right"); assert.equal(receipt["margin-top"], px(M.receipt.below));
+    assert.equal(receipt["font-size"], rem(M.receipt.size)); assert.equal(hex(receipt.color), hex(M.receipt.color)); assert.equal(receipt["text-align"], "right"); assert.equal(receipt["margin-top"], px(M.receipt.below));
     // 말풍선(<p className={styles.me}>) 안이 아니라 그 다음 형제
     const meAt = talk.indexOf("<p className={`${styles.me}"), bubble = talk.slice(meAt, talk.indexOf("</p>", meAt));
     assert.ok(bubble.length > 0 && !/data-talk-receipt|읽음|data-talk-seen/.test(bubble), "말풍선 안에 읽음이 없다");
@@ -175,7 +177,7 @@ async function main() {
 
   await rule("R-FAIL-1 보내기 실패 — [다시 보내기] · 빨간 글 없음 · 입력창 위 회색 띠(37 #F4F4F4 · 14 #7A7A7A) · 연결되면 저절로", () => {
     const band = decl(talkCss, ".band");
-    assert.equal(band["min-height"], px(M.fail.band), "띠 높이 37(긴 까닭은 줄을 바꾼다)"); assert.equal(hex(band.background), hex(M.fail.background)); assert.equal(band["font-size"], px(M.fail.text)); assert.equal(hex(band.color), hex(M.fail.color));
+    assert.equal(band["min-height"], px(M.fail.band), "띠 높이 37(긴 까닭은 줄을 바꾼다)"); assert.equal(hex(band.background), hex(M.fail.background)); assert.equal(band["font-size"], rem(M.fail.text)); assert.equal(hex(band.color), hex(M.fail.color));
     assert.ok(!/다시 보내기|data-talk-resend|resend\(message\.id\)/.test(talk), "다시 보내기 단추 없음");
     assert.ok(!/\.unsent\b/.test(talkCss) && !/danger/.test(decl(talkCss, ".receipt").color), "빨간 까닭 줄 없음");
     assert.match(talk, /window\.addEventListener\("online", retry\)/, "연결이 돌아오면 다시 보낸다");
@@ -190,7 +192,7 @@ async function main() {
     assert.equal(box["min-height"], px(M.input.height)); assert.equal(hex(box.background), hex(M.input.background)); assert.equal(box["border-radius"], px(M.input.radius));
     assert.equal(dock.padding, `0 ${px(M.input.side)} ${px(M.input.toTabBar)}`, "좌우 16 · 아래 탭 줄까지 5");
     assert.equal(box["padding-right"], px(M.input.circleInset), "원은 오른쪽 안쪽 6");
-    assert.equal(hex(holder.color), hex(M.input.placeholder)); assert.equal(text["font-size"], px(M.input.text));
+    assert.equal(hex(holder.color), hex(M.input.placeholder)); assert.equal(text["font-size"], rem(M.input.text));
     assert.equal(send.width, px(M.input.circle)); assert.equal(send.height, px(M.input.circle)); assert.equal(send["border-radius"], "50%"); assert.equal(hex(send.background), hex(M.input.circleColor));
     assert.equal(plus["padding-left"], px(M.input.plusLeft), "+ 아이콘이 입력창 왼쪽에서 16"); assert.equal(box["padding-left"], "0");
     assert.match(talk, /const submit = \(\) => \{ if \(!draft\.trim\(\) && !tray\.length\) return;/, "글도 첨부도 없으면 보내지 않는다");
@@ -205,7 +207,7 @@ async function main() {
     const dim = decl(talkCss, ".pressDim"), lifted = decl(talkCss, ".lifted"), menu = decl(talkCss, ".menu"), item = decl(talkCss, ".menu button"), icon = decl(talkCss, ".menu svg"), danger = decl(talkCss, ".menu .menuDanger");
     assert.equal(dim.background, `rgb(0 0 0 / ${M.press.dim})`); assert.equal(lifted.transform, `scale(${M.press.lift})`);
     assert.equal(menu.width, px(M.press.box)); assert.equal(menu["border-radius"], px(M.press.radius));
-    assert.equal(item["min-height"], px(M.press.row)); assert.equal(item["font-size"], px(M.press.text)); assert.equal(hex(item.color), hex(M.press.textColor)); assert.equal(icon.width, px(M.press.icon));
+    assert.equal(item["min-height"], px(M.press.row)); assert.equal(item["font-size"], rem(M.press.text)); assert.equal(hex(item.color), hex(M.press.textColor)); assert.equal(icon.width, px(M.press.icon));
     assert.equal(hex(danger.color), hex(M.press.danger));
     assert.ok(!/bottom: 12px|left: 12px; right: 12px/.test(JSON.stringify(menu)), "아래 시트가 아니다");
     assert.match(press, /target\.rect/, "누른 말풍선 자리에서 상자를 띄운다");
@@ -218,8 +220,8 @@ async function main() {
     const box = decl(talkCss, ".rewind"), scrim = decl(talkCss, ".rewindScrim"), title = decl(talkCss, ".rewind strong"), body = decl(talkCss, ".rewind p"), row = decl(talkCss, ".rewindRow"), button = decl(talkCss, ".rewindRow button"), yes = decl(talkCss, ".rewindRow .rewindYes");
     assert.equal(box.width, `min(${px(M.rewind.width)}, calc(100% - 32px))`); assert.equal(box["border-radius"], px(M.rewind.radius)); assert.equal(hex(box.background), "#ffffff");
     assert.equal(scrim.background, `rgb(0 0 0 / ${M.rewind.scrim})`);
-    assert.equal(title["font-size"], px(M.rewind.title)); assert.equal(title["font-weight"], "700"); assert.equal(title["text-align"], "center");
-    assert.equal(body["font-size"], px(M.rewind.body)); assert.equal(hex(body.color), hex(M.rewind.bodyColor)); assert.equal(body["text-align"], "center");
+    assert.equal(title["font-size"], rem(M.rewind.title)); assert.equal(title["font-weight"], "700"); assert.equal(title["text-align"], "center");
+    assert.equal(body["font-size"], rem(M.rewind.body)); assert.equal(hex(body.color), hex(M.rewind.bodyColor)); assert.equal(body["text-align"], "center");
     assert.equal(row.gap, px(M.rewind.gap)); assert.equal(button.height, px(M.rewind.button)); assert.equal(button["border-radius"], "999px"); assert.equal(hex(button.background), hex(M.rewind.buttonBackground)); assert.equal(hex(button.color), "#000000");
     assert.equal(hex(yes.color), hex(M.rewind.danger));
     const dialog = part(press, "RewindDialog");
@@ -268,9 +270,9 @@ async function main() {
 
   await rule("3-11 첨부(+) — 입력창 위 작은 상자(왼쪽 16 · 270 · r24 · 줄 58 · 아이콘 타일 40 · 글 17) · 줄은 실측 순서 그대로 네 줄", () => {
     const box = decl(talkCss, ".attach"), row = decl(talkCss, ".attach a"), tile = decl(talkCss, ".attachTile"), button = decl(talkCss, ".attach button");
-    assert.equal(button["min-height"], px(M.attach.row)); assert.equal(button["font-size"], px(M.attach.text));
+    assert.equal(button["min-height"], px(M.attach.row)); assert.equal(button["font-size"], rem(M.attach.text));
     assert.equal(box.left, px(M.attach.left)); assert.equal(box.width, `min(${px(M.attach.box)}, calc(100% - 32px))`); assert.equal(box["border-radius"], px(M.attach.radius)); assert.equal(hex(box.background), "#ffffff");
-    assert.equal(row["min-height"], px(M.attach.row)); assert.equal(row["font-size"], px(M.attach.text)); assert.equal(tile.width, px(M.attach.tile)); assert.equal(tile.height, px(M.attach.tile));
+    assert.equal(row["min-height"], px(M.attach.row)); assert.equal(row["font-size"], rem(M.attach.text)); assert.equal(tile.width, px(M.attach.tile)); assert.equal(tile.height, px(M.attach.tile));
     assert.match(talk, /<button type="button" className=\{styles\.plus\} aria-label="첨부"/, "입력창 왼쪽 +");
     const menu = read("app/plan/talk/TalkAttachMenu.tsx");
     assert.match(menu, /href=\{APPS_HREF\}/, "연결된 앱 → 나 탭 › 앱 · 서비스 연결(scripts/connect-apps.test.ts)");

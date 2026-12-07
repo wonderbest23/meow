@@ -41,3 +41,11 @@
   /* 폰에서는 창이 화면 전체 높이라 내용이 위에 붙고 아래가 비었다 — 세로 가운데로(넘치면 위부터, 2026-11-27 사장님) */
   .scope.scope { box-sizing: border-box; min-height: 100%; display: flex; flex-direction: column; justify-content: safe center; padding: 56px 20px 24px; }
 }
+
+/*
+ * 어두운 테마 — 팝업은 대화 틀 밖(body 바로 아래)에 붙어 --app-* 토큰이 없다. 어두운 값은 토큰 표(components/workspace-theme.module.css 어두운 벌)와 같은 값을 그대로 적는다.
+ * 2026-12-07 사이트 점검 A-60: 어두운 테마에서 로그인 팝업이 흰 판 위에 어두운 칸 · 안 보이는 [로그인] 단추로 섞였다. 규칙 시험 scripts/rule-dark-theme-colors.test.ts
+ */
+:global(html[data-app-theme="dark"]) .dialog { background: #272726; color: #ffffff; }
+:global(html[data-app-theme="dark"]) .close { color: #a6a6a4; }
+:global(html[data-app-theme="dark"]) .close:hover { background: #2e2e2d; }

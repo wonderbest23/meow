@@ -7,7 +7,8 @@ import { DEFAULT_THEME, isThemePreference, resolveTheme, THEME_ATTRIBUTE, THEME_
  * 1) 시스템/라이트/다크 세 가지, 기본은 라이트, 이 기기에만 저장(localStorage 'oneul-theme')
  * 2) 그리기 전 스크립트가 같은 규칙으로 <html data-app-theme> 를 붙인다(깜빡임 없음)
  * 3) 토큰 파일에 라이트·다크 두 벌이 있고, 표식이 없는 화면(로그인·가입·관리자)은 예전 값 그대로
- * 4) /plan · 고객센터 레이아웃만 테마를 붙이고, 로그인 전 화면(/ · /account)은 붙이지 않는다
+ * 4) /plan · 고객센터 · 로그인 · AI 동의(/account) 레이아웃이 테마를 붙이고, 첫 화면(/)은 붙이지 않는다
+ *    2026-12-07 사이트 점검 A-60: '시스템' + 기기 어두움인데 로그인 · 동의 화면만 밝았다 — 로그인 · 동의도 같은 테마(기본 라이트는 그대로)
  * 5) 프로필 메뉴 '화면 설정'과 환경설정에서 고를 수 있다
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -55,12 +56,12 @@ for (const name of ["--app-bg", "--app-panel", "--app-surface", "--app-text", "-
 assert.match(tokens, /\.tokens, \.theme \{\n  --app-bg: #f7f9fc;/, "표식 없는 화면의 예전 토큰이 바뀌었다");
 
 // 4) 테마를 붙이는 곳
-for (const path of ["app/plan/layout.tsx", "app/account/support/layout.tsx"]) {
+for (const path of ["app/plan/layout.tsx", "app/account/support/layout.tsx", "app/account/layout.tsx"]) {
   assert.match(read(path), /<AppThemeBoot \/>/, `${path}: 그리기 전 테마 스크립트가 없다`);
   assert.match(read(path), /<AppThemeSync \/>/, `${path}: 테마 동기화가 없다`);
 }
-for (const path of ["app/page.tsx", "app/account/page.tsx", "app/home-page.tsx"]) {
-  assert.doesNotMatch(read(path), /AppTheme(Boot|Sync)/, `${path}: 로그인 전 화면은 테마를 붙이지 않는다`);
+for (const path of ["app/page.tsx", "app/home-page.tsx", "app/layout.tsx"]) {
+  assert.doesNotMatch(read(path), /<AppTheme(Boot|Sync)/, `${path}: 첫 화면은 테마를 붙이지 않는다`);
 }
 assert.match(read("components/app-theme.tsx"), /removeAttribute\(THEME_ATTRIBUTE\)/, "로그인 뒤 화면을 떠나면 표식을 뗀다");
 

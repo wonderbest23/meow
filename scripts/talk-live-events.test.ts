@@ -88,9 +88,18 @@ async function main() {
   assert.ok(/retry-after/.test(client) && /liveGiveUp\(res\.status\)/.test(client) && /renewAfterMs/.test(client), "Retry-After · 그만두기 · 연장");
   const talk = readFileSync("app/plan/talk/Talk.tsx", "utf8");
   // 화면은 사건을 받아 applyLive 로 — 처음부터 다시 합치기(syncServer)는 그 안의 full 로 남는다(앞 번호가 비지 않으면 받으러 가지 않음 · talk-bubble-delivery 4)
-  assert.ok(/useTalkLiveEvents\(ready \? planId \?\? "new" : null, \(data\) => \{ if \(!busy\.current\) void applyLive\(data, \{/.test(talk) && /full: \(\) => void syncServer\(plan\.current, all\.current\)/.test(talk), "화면은 받은 사건으로 판단하고, 처음부터는 이미 있는 서버 합치기로");
+  assert.ok(/useTalkLiveEvents\(ready && live \? planId \?\? "new" : null, \(data\) => \{ if \(!busy\.current\) void applyLive\(data, \{/.test(talk) && /full: \(\) => void syncServer\(plan\.current, all\.current\)/.test(talk), "화면은 받은 사건으로 판단하고, 처음부터는 이미 있는 서버 합치기로");
   assert.ok(/latest\.current\(data\)/.test(client), "통로는 받은 사건(data)을 화면에 넘긴다");
   assert.ok(talk.indexOf("useTalkLiveEvents(") < talk.indexOf("const empty = ready"), "훅은 그리기 전 위쪽에");
+  // 규칙: 화면은 꺼진 기능의 주소를 부르지 않는다(2026-12-07 사이트 점검 A-70 — 스위치가 꺼졌는데 대화 화면마다 /api/talk/events 404).
+  //   서버 화면이 스위치를 읽어 live 로 넘기고, 화면은 live 일 때만 통로를 연다. 통로를 여는 곳은 이 한 곳
+  assert.match(readFileSync("app/plan/talk/page.tsx", "utf8"), /<Talk [^>]*live=\{talkEventsEnabled\(\)\}[^>]*\/>/, "대화 화면에 스위치 값을 넘긴다");
+  assert.match(talk, /live = false \}: \{[^}]*live\?: boolean/, "기본은 꺼짐(넘기지 않으면 부르지 않는다)");
+  assert.equal(talk.match(/useTalkLiveEvents\(/g)?.length, 1, "통로를 여는 곳은 하나");
+  assert.match(talk, /<Conversation [^>]*live=\{live\} \/>/, "대화 몸통까지 스위치 값을 넘긴다");
+  const { spawnSync } = await import("node:child_process");
+  const callers = spawnSync("git", ["grep", "-l", "useTalkLiveEvents(", "--", "app", "components", "lib"], { encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean).sort();
+  assert.deepEqual(callers, ["app/plan/talk/Talk.tsx", "lib/talk/live-events-client.ts"], "다른 화면이 스위치 없이 통로를 열지 않는다");
   console.log("talk-live-events: ok");
 }
 main().catch((error) => { console.error(error); process.exit(1); });

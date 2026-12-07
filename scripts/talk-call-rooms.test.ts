@@ -24,7 +24,8 @@ const block = (css: string, selector: string) => {
   return css.slice(at, css.indexOf("}", at));
 };
 const prop = (css: string, selector: string, name: string) => block(css, selector).match(new RegExp(`[;{\\s]${name}:\\s*([^;]+);`))?.[1].trim() ?? "";
-const pxOf = (value: string) => Number(value.match(/^(-?\d+(?:\.\d+)?)px$/)?.[1] ?? NaN);
+// 글자 크기 · 줄 높이는 rem 으로 쓴다(큰 글씨 200% 따라감, 2026-12-07 A-61) — 1rem = 16px 로 읽는다
+const pxOf = (value: string) => { const m = value.match(/^(-?\d*(?:\.\d+)?)(px|rem)$/); return m ? Number(m[1]) * (m[2] === "rem" ? 16 : 1) : NaN; };
 
 const TICKET = `${"a".repeat(24)}.${"b".repeat(43)}`;
 const card = (id: string, extra: Partial<TalkCallCard> = {}): TalkCallCard => ({ kind: "call", id, title: `견적 문의 ${id}`, line: "가게에 전화해서 물어볼게요.", counterpart: "한빛인쇄", number: "02-1234-5678", questions: ["명함 100장 값"], disclosure: "오늘창업 AI 가 대신 거는 전화예요.", ticket: TICKET, ...extra });

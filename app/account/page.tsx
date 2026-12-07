@@ -11,6 +11,7 @@ import theme from "../../components/workspace-theme.module.css";
 import { AppButton } from "../../components/app-button";
 import { safeNextPath } from "../../lib/http/safe-next";
 import { apiMessage, userErrorMessage } from "../../lib/client/user-error";
+import { TALK_HOME } from "../../lib/talk/entry";
 
 /*
  * 로그인 화면. 폼은 로그인 팝업과 같은 것(components/account-auth-form)을 쓰고,
@@ -130,7 +131,7 @@ export default function AccountPage() {
     <main className={`${theme.tokens} ${styles.page} account-page plan-ui`}>
       {/* 머리말은 홈과 같은 것을 쓴다. 마이페이지 아이콘은 끈다 — 지금 보고 있는 화면으로 다시 보내는 단추다.
           로그인 폼은 위에 로고(홈 링크)를 직접 두므로, 로그인 전에는 머리말을 빼 로고가 두 번 보이지 않게 한다. */}
-      {session.authenticated && <SiteHeader light showAccount={false} onHome={() => router.push("/")} onStart={() => router.push("/plan/chat?new=1")} />}
+      {session.authenticated && <SiteHeader light showAccount={false} onHome={() => router.push("/")} onStart={() => router.push(TALK_HOME)} /* [시작하기] = 대화 탭(옛 대화 주소는 서버가 옛 스튜디오로 보낸다 — 2026-12-07 점검 A-2, 규칙 시험 scripts/rule-no-studio-links.test.ts) */ />}
       {session.authenticated ? (
         <div className={styles.loading}><PlanLoading count={2} note="내 계정으로 이동하고 있어요" /></div>
       ) : (

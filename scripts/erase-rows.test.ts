@@ -90,10 +90,12 @@ async function main() {
     const resolve = (css: string) => css.replace(/var\((--ui-[a-z-]+)\)/g, (_all, name: string) => token(name)).replace("z-index: 61", "z-index: 31");
     assert.equal(token("--ui-card"), "#ffffff");
     assert.equal(token("--ui-ink"), "#000000");
+    // 대화 화면은 글자 크기 · 줄 높이를 rem 으로 쓴다(큰 글씨 200% 따라감, 2026-12-07 A-61) — 같은 값인지 px 로 바꿔 견준다
+    const toPx = (css: string) => css.replace(/(font-size|line-height): (\d*\.?\d+)rem/g, (_all, prop: string, value: string) => `${prop}: ${+(Number(value) * 16).toFixed(2)}px`);
     for (const [a, b] of [[".eraseAsk", ".rewind"], [".eraseAsk strong", ".rewind strong"], [".eraseAsk p", ".rewind p"], [".eraseButtons", ".rewindRow"], [".eraseButtons button", ".rewindRow button"], [".eraseButtons .eraseYes", ".rewindRow .rewindYes"]]) {
-      assert.equal(resolve(rule(mine, a)), rule(talk, b), `확인 창 ${a} 가 실측 창(${b})과 다르다`);
+      assert.equal(resolve(rule(mine, a)), toPx(rule(talk, b)), `확인 창 ${a} 가 실측 창(${b})과 다르다`);
     }
-    assert.equal(resolve(rule(mine, ".eraseScrim")).replace("z-index: 60", "z-index: 30"), rule(talk, ".rewindScrim"));
+    assert.equal(resolve(rule(mine, ".eraseScrim")).replace("z-index: 60", "z-index: 30"), toPx(rule(talk, ".rewindScrim")));
   }
 
   // 8) 화면 규칙(375 · 1440) — 폴더 규칙 파일(scripts/ui-rules.d, #620)

@@ -82,7 +82,8 @@ assert.match(auth, /finishIdTokenLoginRef\.current\("google", response\.credenti
 assert.match(auth, /SNS로 계속하면 <DocLink href="\/terms"/, "동의 문장 그대로");
 const authCss = uncomment(read("components/account-auth-form.module.css"));
 const pill = rule(authCss, ".root .form .google,\n.root .form .apple,\n.root .form .kakao");
-assert.match(pill, new RegExp(`height: ${num("login/button.height")}px;`), "단추 높이");
+assert.match(pill, new RegExp(`min-height: ${num("login/button.height")}px;`), "단추 높이(보통 글씨에선 60 그대로)");
+assert.doesNotMatch(pill, /(^|[ ;{])height: /, "고정 높이 금지 — 큰 글씨 200%에서 글이 알약 밖으로 넘쳤다(2026-12-07 사이트 점검 A-61)");
 assert.match(pill, new RegExp(`gap: ${num("login/button.iconGap")}px;`), "아이콘 → 글");
 assert.match(pill, new RegExp(`font-size: ${esc(remOf(num("login/button.label")))}; font-weight: 500;`), "단추 글");
 assert.match(pill, /border-radius: 999px;/, "알약");

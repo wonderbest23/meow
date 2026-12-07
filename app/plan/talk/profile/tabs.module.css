@@ -146,3 +146,5 @@ button.calendarDay:focus-visible { outline: 2px solid var(--app-focus-ring, #256
 :global(html[data-app-theme="dark"]) :is(.editorBody) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .run::before { background: var(--app-line); }
 :global(html[data-app-theme="dark"]) .calendarDay[data-today] > span { background: rgb(0 136 255 / .24); }
+/* 오늘 날짜 칸의 작은 글 — 어두운 바탕에 회색 #70787F 가 묻혔다(scripts/rule-dark-theme-colors.test.ts 대상 칸 검사) */
+:global(html[data-app-theme="dark"]) .calendarDay[data-today] small { color: var(--app-muted); }

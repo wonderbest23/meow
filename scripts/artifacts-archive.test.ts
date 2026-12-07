@@ -254,9 +254,9 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
     assert.ok(nav.indexOf("TALK_TABS.map") < nav.indexOf("<DrawerMiniapps />") && nav.indexOf("<DrawerMiniapps />") < nav.indexOf('tr("drawer.business")'), "탭 줄 다음, 내 사업 앞(글은 번역 표 drawer.business)");
     assert.match(view, /item\.kind === "miniapp" && item\.inTab !== false/);
     assert.match(view, /href=\{miniappHref\(app\.id\)\}/);
-    assert.match(view, /onClick=\{\(\) => queueTalkSend\(session\(\), "miniapp"\)\}/);
+    assert.match(view, /onClick=\{\(event\) => goTalkAction\(\{ send: "miniapp", planId: null \}, event\)\}/, "시트와 같은 바로 보내기(대화 탭에서도 — scripts/rule-menu-send-on-talk.test.ts)");
     assert.match(view, /if \(!apps\) return null;/, "목록이 404(스위치 꺼짐 · 운영자 아님)면 없다");
-    assert.match(read("app/plan/talk/frame.module.css"), /\.drawerNote \{[^}]*font-size: 13px/);
+    assert.match(read("app/plan/talk/frame.module.css"), /\.drawerNote \{[^}]*font-size: \.8125rem/, "13px = .8125rem(큰 글씨 따라감)");
   });
 
   await rule("대화 안 문서 카드(실측 415 · 416: 할 일 카드 + 파일 카드 → 앱 안 보기 시트 — 자세히는 scripts/talk-doc-card.test.ts) · 그림 카드(대입: 12-11 캡처 그림 185×150) → 그림 보기 화면(12-11-b: 검정 · ← · AI 이름 / 날짜 · ↓ 저장 · 썸네일 줄)", () => {
