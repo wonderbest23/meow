@@ -174,14 +174,14 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
   };
 
   /* 구글·애플 ID 토큰을 서버에 넘겨 로그인한다(웹의 구글 버튼과 앱의 휴대폰 로그인 창이 함께 쓴다) */
-  const finishIdTokenLogin = (provider: "google" | "apple", credential: string) => {
+  const finishIdTokenLogin = (provider: "google" | "apple", credential: string, nonce?: string) => {
     setBusy(true);
     setMessage("");
     setMessageError(false);
     void prepareAccountSignIn().then(() => fetch(`/api/auth/${provider}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credential, remember }),
+      body: JSON.stringify({ credential, remember, ...(nonce ? { nonce } : {}) }),
     }))
       .then((r) => payload<{ authenticated: boolean; email: string | null }>(r))
       .then((data) => {
@@ -207,7 +207,7 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
     if (busy) return;
     setMessage(""); setMessageError(false);
     void nativeIdToken(provider, { googleWebClientId: GOOGLE_CLIENT_ID, googleIosClientId: GOOGLE_IOS_CLIENT_ID })
-      .then((token) => finishIdTokenLogin(provider, token))
+      .then(({ token, nonce }) => finishIdTokenLogin(provider, token, nonce))
       .catch((error) => {
         const text = error instanceof Error ? error.message : "";
         /* 사용자가 창을 닫은 경우(애플 1001, 구글 cancel)는 조용히 돌아온다 */

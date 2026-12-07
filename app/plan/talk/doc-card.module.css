@@ -12,7 +12,7 @@
 .taskWhen { display: block; margin-top: 6px; color: #aaaaaa; font-size: 13px; line-height: 17px; }
 .file { box-sizing: border-box; display: block; width: 288px; max-width: 100%; padding: 4px 4px 0; border-radius: 21px; background: #f4f4f4; color: #000000; cursor: pointer; overflow: hidden; -webkit-tap-highlight-color: transparent; }
 .file:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
-.preview { position: relative; display: block; height: 158px; border-radius: 17px; background: #ffffff; overflow: hidden; }
+.preview { --keep-light: "문서 미리보기는 종이(흰 바탕) 그림 그대로"; position: relative; display: block; height: 158px; border-radius: 17px; background: #ffffff; overflow: hidden; }
 /* 그 글을 반 크기로 — 보기 시트와 같은 몸(components/talk-doc-viewer.module.css .doc) */
 .mini { position: absolute; top: 0; left: 0; box-sizing: border-box; width: 200%; padding: 24px 28px; transform: scale(0.5); transform-origin: 0 0; pointer-events: none; }
 .band { position: relative; display: block; height: 66px; margin-left: -4px; margin-right: -4px; }
@@ -23,6 +23,10 @@
 .fileMeta { display: block; margin-top: 5px; color: #7a7a7a; font-size: 13px; line-height: 15px; white-space: nowrap; }
 /* 미리보기 글을 받기 전 — 제목 아래 회색 줄 넷(반 크기 몸 안이라 두 배 값). 하얀 빈칸을 남기지 않는다 */
 .placeholder { display: grid; gap: 18px; margin-top: 22px; }
-.placeholder i { display: block; height: 14px; border-radius: 7px; background: #ececec; }
+.placeholder i { --keep-light: "흰 종이 미리보기 위의 회색 줄"; display: block; height: 14px; border-radius: 7px; background: #ececec; }
 .placeholder i:nth-child(2) { width: 82%; }
 .placeholder i:nth-child(4) { width: 64%; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.task, .file) { background: var(--ui-chip); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.fileMeta) { color: var(--ui-sub); }

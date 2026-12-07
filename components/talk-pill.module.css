@@ -21,3 +21,7 @@
 .pill:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
 .pill:disabled { opacity: 1 !important; cursor: default !important; }
 .pill[aria-busy=true] { cursor: progress !important; }
+
+/* 어두운 테마 — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
+:global(html[data-app-theme="dark"]) .pill[data-tone=no] { background: var(--ui-chip); color: var(--ui-danger-text); }
+:global(html[data-app-theme="dark"]) .pill[data-tone=go] { background: var(--ui-ink); color: var(--ui-on-ink); }

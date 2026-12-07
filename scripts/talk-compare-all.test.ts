@@ -63,7 +63,7 @@ async function main() {
     assert.match(all, /<div ref=\{ref\} className=\{styles\.all\} role="dialog" aria-modal="true"/, "모달 창(초점 가둠)");
     assert.match(all, /onClick=\{onClose\} data-talk-compare-all-back=""/, "‹ = 같은 닫기");
     assert.match(all, /aria-label=\{COMPARE_ALL_TEXT\.back\}/, "‹ 에 이름");
-    assert.match(all, /createPortal\(<div className="plan-ui">[\s\S]*document\.body\)/, "몸(body)에 바로 — 대화 줄 상자에 갇히지 않게");
+    assert.match(all, /createPortal\(<div className=\{`\$\{theme\.tokens\} plan-ui`\}>[\s\S]*document\.body\)/, "몸(body)에 바로 — 대화 줄 상자에 갇히지 않게");
     assert.match(all, /data-screen-bg="white"[\s\S]*<ScreenBackdrop \/>/, "상태 표시줄 · 홈 막대 자리 = 흰 바탕");
     assert.match(prop(allCss, ".all", "position"), /^fixed$/); assert.match(prop(allCss, ".all", "inset"), /^0$/, "화면 전체");
     assert.match(prop(allCss, ".all", "overflow-y"), /^auto$/, "길면 화면 안에서 밀어 본다");

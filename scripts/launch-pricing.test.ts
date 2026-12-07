@@ -35,7 +35,8 @@ const priceBlock = homeSections.slice(homeSections.indexOf('id="price"'), homeSe
 const faqBlock = homeSections.slice(homeSections.indexOf('id="faq"'));
 for (const [name, block] of [["요금표", priceBlock], ["자주 묻는 질문", faqBlock]] as const) {
   assert.match(block, /won\(DOMAIN_PRODUCT_AMOUNT\)/, `첫 화면 ${name}에 도메인 연결 비용이 없다`);
-  assert.match(block, /won\(DOMAIN_PURCHASE_PRODUCT_AMOUNT\)/, `첫 화면 ${name}에 도메인 구매 포함 비용이 없다`);
+  // 도메인 대신 사기는 새 주문을 받지 않는다(결제 준비 길 product_closed) — 첫 화면은 그 값을 말하지 않는다(scripts/rule-advertised-products-on-sale.test.ts)
+  assert.doesNotMatch(block, /DOMAIN_PURCHASE_PRODUCT_AMOUNT/, `첫 화면 ${name}이 팔지 않는 도메인 구매 값을 말한다`);
 }
 // '출시 기념가' 표현은 모든 곳에서 뺐다(대표 결정 2026-11-17)
 assert.equal("LAUNCH_PRICE_LABEL" in paymentDomain, false, "LAUNCH_PRICE_LABEL 상수가 남았다");

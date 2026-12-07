@@ -1,5 +1,5 @@
-import { withEul, withIeyo } from "../josa";
-import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT } from "../payments/domain";
+import { withIeyo } from "../josa";
+import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT } from "../payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../plan-builder/deck-availability";
 import { journeyStepsText } from "../plan-builder/journey-steps";
 
@@ -50,8 +50,8 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     label: "시작하기",
     description: "대화로 사업을 시작하는 방법",
     items: [
-      { id: "start-how", question: "사업계획서는 어떻게 만드나요?", answer: "‘새 대화’에서 하려는 사업을 편하게 이야기하면, 대화가 필요한 내용을 하나씩 물어보며 사업안을 정리해요. 사업안이 정해지면 그 내용으로 사업계획서를 만들고, 이어서 홈페이지 만들기와 유지보수까지 같은 사업에서 이어가요.", keywords: ["어떻게 만들", "시작 방법", "사업계획서 만들", "뭐부터"], link: { href: "/plan/chat?new=1", label: "새 대화 시작하기" } },
-      { id: "start-types", question: "어떤 결과물을 받을 수 있나요?", answer: "대화로 정리한 사업안을 바탕으로 사업계획서를 만들고, 그 계획서로 홈페이지를 만들 수 있어요. 홈페이지를 공개한 뒤에는 ‘유지보수’에서 홈페이지를 고치고 문의와 실적을 관리해요.", keywords: ["유형", "종류", "어떤 문서", "결과물", "뭘 받"], link: { href: "/plan/chat?new=1", label: "새 대화 시작하기" } },
+      { id: "start-how", question: "사업계획서는 어떻게 만드나요?", answer: "‘새 대화’에서 하려는 사업을 편하게 이야기하면, 대화가 필요한 내용을 하나씩 물어보며 사업안을 정리해요. 사업안이 정해지면 그 내용으로 사업계획서를 만들고, 이어서 홈페이지 만들기와 유지보수까지 같은 사업에서 이어가요.", keywords: ["어떻게 만들", "시작 방법", "사업계획서 만들", "뭐부터"], link: { href: "/plan/talk?new=1", label: "새 대화 시작하기" } },
+      { id: "start-types", question: "어떤 결과물을 받을 수 있나요?", answer: "대화로 정리한 사업안을 바탕으로 사업계획서를 만들고, 그 계획서로 홈페이지를 만들 수 있어요. 홈페이지를 공개한 뒤에는 ‘유지보수’에서 홈페이지를 고치고 문의와 실적을 관리해요.", keywords: ["유형", "종류", "어떤 문서", "결과물", "뭘 받"], link: { href: "/plan/talk?new=1", label: "새 대화 시작하기" } },
       { id: "start-which", question: "무슨 사업을 할지 아직 모르겠어요.", answer: "괜찮아요. 상담 창의 ‘AI 창업 상담’에서 나이·예산·관심 업종 같은 조건을 이야기하면 맞는 아이템을 함께 찾아 드려요. 마음에 드는 추천이 나오면 그 내용 그대로 사업계획서 대화를 시작할 수 있어요.", keywords: ["뭘 골라", "추천", "모르겠", "고민", "아이템"] },
       { id: "start-psst", question: "정부지원사업(예비창업패키지 등) 제출용으로도 쓸 수 있나요?", answer: "오늘창업 사업계획서는 실제로 사업을 시작하고 운영하기 위한 실무용 계획서예요. 정부지원사업(예비창업패키지 등)은 공고마다 정해진 양식과 심사 항목이 있어서 그대로 제출하기보다는, 계획서 내용을 공고 양식에 맞게 옮겨 담고 직접 확인해 주세요. Word로 내려받으면 옮겨 쓰기 쉬워요.", keywords: ["PSST", "정부지원", "예비창업", "심사"] },
       { id: "start-time", question: "만드는 데 시간이 얼마나 걸리나요?", answer: "대화는 10~20분 안팎이면 사업안이 정리되고, 계획서 작성은 그 뒤 몇 분 정도 걸려요. 중간에 나가도 대화와 작성 내용은 저장되어 나중에 이어서 할 수 있어요.", keywords: ["시간", "얼마나 걸", "소요", "오래"] },
@@ -74,7 +74,7 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     label: "가격·결제",
     description: "상품별 가격과 결제 방식",
     items: [
-      { id: "pay-price", question: "가격은 얼마인가요?", answer: `사업계획서는 사업 하나당 ${withIeyo(won(PACKAGE_AMOUNT))}. 계획서로 만든 홈페이지는 무료로 고치고 공개할 수 있어요(AI로 다시 채우기는 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지). 내 도메인 연결(1년)은 ${won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 주소 첫해 등록비 ${withEul(won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT))} 더해 ${withIeyo(won(DOMAIN_PURCHASE_PRODUCT_AMOUNT))}. 모두 1회 결제이며 구독이 아니에요.`, keywords: ["가격", "얼마", "비용", "요금"] },
+      { id: "pay-price", question: "가격은 얼마인가요?", answer: `사업계획서는 사업 하나당 ${withIeyo(won(PACKAGE_AMOUNT))}. 계획서로 만든 홈페이지는 무료로 고치고 공개할 수 있어요(AI로 다시 채우기는 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지). 이미 가진 도메인 연결(1년)은 ${withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}. 모두 1회 결제이며 구독이 아니에요.`, keywords: ["가격", "얼마", "비용", "요금"] },
       { id: "pay-scope", question: "결제하면 무엇이 열리나요?", answer: `사업계획서를 결제하면 그 사업의 계획서 전체 항목 작성과 ${FILES} 내려받기가 열려요. ${PPT_NOTE} 홈페이지 만들기·편집·공개는 결제 없이 무료예요.`, keywords: ["결제하면", "뭐가 열려", "포함", "범위"] },
       { id: "pay-method", question: "결제 수단은 무엇인가요?", answer: "신용·체크카드로 결제할 수 있으며 나이스페이 결제창에서 안전하게 진행돼요. 결제가 승인되면 바로 열려요.", appAnswer: APP_PAY_METHOD, keywords: ["결제 수단", "카드", "계좌이체", "카카오페이", "토스"] },
       { id: "pay-multi", question: "한 계정으로 여러 사업을 결제할 수 있나요?", answer: "네. 사업마다 따로 결제하는 방식이라 한 계정에서 여러 사업을 각각 결제할 수 있어요. 결제 내역은 메뉴의 ‘내 계정’에서 확인해요.", keywords: ["여러 번", "여러 사업", "여러 문서", "추가 결제", "또 결제"], link: { href: "/plan/me", label: "마이페이지 열기" } },
@@ -99,7 +99,7 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     label: "예시·결제 전 범위",
     description: "결제 전에 확인할 수 있는 것",
     items: [
-      { id: "sample-free", question: "결제 전에는 어디까지 무료인가요?", answer: `대화는 무료예요(하루에 쓸 수 있는 양만 정해져 있어요). 사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 데까지도 무료예요. ${FREE_RULE}.`, keywords: ["어디까지 무료", "무료 범위", "결제 전", "체험", "무료 체험"], link: { href: "/plan/chat?new=1", label: "사업 이야기 시작하기" } },
+      { id: "sample-free", question: "결제 전에는 어디까지 무료인가요?", answer: `대화는 무료예요(하루에 쓸 수 있는 양만 정해져 있어요). 사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 데까지도 무료예요. ${FREE_RULE}.`, keywords: ["어디까지 무료", "무료 범위", "결제 전", "체험", "무료 체험"], link: { href: "/plan/talk?new=1", label: "사업 이야기 시작하기" } },
       { id: "sample-docs", question: "완성본 예시를 미리 볼 수 있나요?", answer: "네. ‘내 사업’ 화면 아래 ‘완성 예시 보기’를 펼치면 실제 인공지능으로 만든 완성 예시(소그룹 필라테스 ‘퇴근필라’)를 처음부터 끝까지 읽어볼 수 있어요. 첫 화면에서는 다른 예시의 PDF도 받아볼 수 있어요.", keywords: ["샘플", "미리 보", "예시", "완성본"], link: { href: "/plan", label: "완성 예시 보기" } },
       { id: "sample-quality", question: "예시와 내 계획서 품질이 같은가요?", answer: "네. 예시는 별도 손질 없이 실제 서비스와 같은 인공지능·같은 과정으로 만든 문서예요. 대화에서 구체적으로 알려 주실수록 결과도 더 구체적으로 나와요.", keywords: ["품질", "샘플과 같", "예시와 같", "진짜로 이렇게"] },
     ],
@@ -147,7 +147,7 @@ const APP_FACT_SWAPS = new Map<string, string>([
 
 export const supportPlatformFacts = [
   "오늘창업은 대화로 사업안을 정리하고(‘새 대화’, /plan/chat?new=1), 그 내용으로 사업계획서를 만들고(/plan/document), 계획서로 홈페이지를 만들고(/plan/homepage), 공개 후 유지보수(홈페이지 고치기·실적 관리)까지 한 사업 안에서 이어가는 서비스예요. 만든 사업은 왼쪽 메뉴 ‘내 사업’(/plan)에, 홈페이지로 들어온 손님 문의는 모든 사업 것이 왼쪽 메뉴 ‘손님 문의’(/plan/inquiries, 예전 이름 ‘내 문의’)에 모여요. 문서 유형을 고르는 화면이나 섹션마다 누르는 ‘이 섹션 만들기’ 버튼은 없어요.",
-  `가격: 사업계획서 사업 하나당 ${won(PACKAGE_AMOUNT)}, 홈페이지 편집·공개는 무료(AI 채우기는 한 사람당 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번), 내 도메인 연결 1년 ${won(DOMAIN_PRODUCT_AMOUNT)}, 이미 산 도메인의 갱신 ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(연결 ${won(DOMAIN_PRODUCT_AMOUNT)} + 첫해 등록비 ${won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)}). 묶음 상품과 홈페이지 단독 상품은 없어요. 모두 1회 결제이며 구독이 아니에요.`,
+  `가격: 사업계획서 사업 하나당 ${won(PACKAGE_AMOUNT)}, 홈페이지 편집·공개는 무료(AI 채우기는 한 사람당 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번), 이미 가진 도메인 연결 1년 ${won(DOMAIN_PRODUCT_AMOUNT)}. 새 도메인을 대신 사 드리지는 않아요(도메인은 등록 업체에서 직접 산 뒤 연결). 묶음 상품과 홈페이지 단독 상품은 없어요. 모두 1회 결제이며 구독이 아니에요.`,
   WEB_PAY_FACT,
   `무료 범위: 대화(하루에 쓸 수 있는 양만 정해져 있고 매일 다시 채워져요), 무료 창업 상담, 사업 방향 정리는 무료예요. ${FREE_RULE}.`,
   `사업계획서를 결제하면 그 사업의 전체 항목 작성과 ${FILES} 내려받기가 열려요. ${PPT_NOTE}`,

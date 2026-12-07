@@ -28,3 +28,10 @@
 .doc th, .doc td { padding: 8px 12px; min-width: 120px; font-size: 16px; line-height: 20px; text-align: left; vertical-align: top; overflow-wrap: normal; }
 .doc th { border-bottom: 1px solid #e5e5e5; font-weight: 700; white-space: nowrap; }
 .doc tbody tr + tr td { border-top: 1px solid #f2f2f2; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.round) { border-color: var(--ui-ring); background: var(--ui-card); color: var(--ui-icon); }
+:global(html[data-app-theme="dark"]) :is(.name) { color: var(--ui-icon); }
+:global(html[data-app-theme="dark"]) :is(.rule) { background: var(--ui-hair); }
+:global(html[data-app-theme="dark"]) :is(.status) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.doc) { color: var(--ui-ink); }

@@ -39,3 +39,12 @@
 .kindArrow { flex: none; width: 20px; height: 20px; color: #b2b2b2; }
 /* 결과물 줄 · 캡처 그림은 길게 누르면 동작 메뉴(FileMenu) — 휴대폰 기본 링크 메뉴 · 글 고르기가 끼어들지 않게(대화 말풍선 .lines [data-talk-press] 와 같게) */
 .screen [data-talk-press] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.segment, .itemTile, .photo, .kind) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .segment button { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) .segment button[aria-selected="true"] { background: var(--ui-card); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.emptyTitle, .item, .kind) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.itemTile) { color: var(--ui-icon); }
+:global(html[data-app-theme="dark"]) :is(.kindText) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.plus, .kindTile) { border-color: var(--ui-ring); background: var(--ui-card); color: var(--ui-ink); }
