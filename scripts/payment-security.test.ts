@@ -5,6 +5,10 @@ import { readFileSync } from "node:fs";
   const transfer = readFileSync(new URL("../lib/payments/manual-transfer.ts", import.meta.url), "utf8");
   for (const key of ["BANK_NAME", "ACCOUNT_NUMBER", "ACCOUNT_HOLDER"]) assert.match(transfer, new RegExp(`process\\.env\\.MANUAL_TRANSFER_${key}\\?\\.trim\\(\\) \\|\\| ""`), `${key} 기본값 없음`);
   assert.doesNotMatch(transfer, /\d{3,4}-\d{2}-\d{5,7}/, "계좌번호 모양의 숫자가 코드에 없음");
+  // 공개 설정 파일(wrangler.jsonc)에도 두지 않는다 — 여기 적은 값은 누구나 읽는다(2026-12-07)
+  const publicConfig = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  assert.doesNotMatch(publicConfig, /"MANUAL_TRANSFER_[A-Z_]+"\s*:/, "입금 계좌 설정은 공개 설정 파일이 아니라 운영 비밀값에");
+  assert.doesNotMatch(publicConfig, /\d{3,4}-\d{2}-\d{5,7}/, "계좌번호 모양의 숫자가 공개 설정 파일에 없음");
   // 안내 · 관리 화면의 '결제 가능'은 카드 결제 설정으로(계좌이체 설정을 보지 않음 — 계좌이체는 열지 않기로 결정)
   for (const file of ["app/api/platform/readiness/route.ts", "app/plan/info/page.tsx", "app/api/admin/legal/route.ts", "components/platform-legal-page.tsx"]) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
