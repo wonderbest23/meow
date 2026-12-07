@@ -66,8 +66,8 @@ async function main() {
     assert.equal(out.stopped, true);
     assert.deepEqual(events.find((event) => event.type === "stopped"), { type: "stopped", runId: "run-1", line: "말씀하신 대로 멈췄어요." });
     assert.deepEqual(ctx.turn.tail, stopLines({ ok: true, runId: "run-1", closedRequest: true }));
-    assert.match(ctx.turn.tail!.join(" "), /멈추고 .*닫았어요\. 기다리던 승인 요청도 닫았어요\./, "② 완료형");
-    assert.match(ctx.turn.tail!.join(" "), /들어와도 이 일은 더 진행하지 않아요/, "③ 앞으로 하지 않을 것");
+    assert.match(ctx.turn.tail!.join(" "), /하던 일과 기다리던 승인 요청을 멈췄고/, "② 완료형(멈춘 것 · 닫은 요청)");
+    assert.match(ctx.turn.tail!.join(" "), /이제 더 진행하지 않아요/, "③ 앞으로 하지 않을 것");
     assert.equal(typeof stopWorkTool.ends === "function" && stopWorkTool.ends(out), true, "멈췄으면 차례 끝");
   });
 
@@ -99,7 +99,7 @@ async function main() {
     const route = read("app/api/talk/route.ts"), talk = read("app/plan/talk/Talk.tsx");
     assert.match(route, /\.\.\.\(running && turn\.runId \? \{ stop: async \(\) => \{/);
     assert.match(route, /const result = await stopAgentRun\(identity, now\.runId, agentDeps\);/);
-    assert.match(route, /\$\{running \? `\\n\$\{runningWorkState\(true\)\}` : ""\}/);
+    assert.match(route, /\$\{running \? `\\n\$\{runningWorkState\(true, workPlace\(waiting\)\)\}` : ""\}/);
     assert.match(talk, /event\.type === "stopped"\) update\(/);
     assert.match(talk, /outcome: \{ status: "stopped" as const, line: event\.line \}/);
   });

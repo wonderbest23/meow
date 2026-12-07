@@ -240,7 +240,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     rtcRef.current = rtc;
     // 기기 안 브라우저 작업이면 작업 서버가 걸음을 보낸다 — 앱 부품이 있을 때만 다리를 놓는다(웹 · 예전 앱은 없음)
     const plugin = deviceBrowserPlugin();
-    const bridge = plugin ? createDeviceBridge(plugin, (message) => link.current?.device?.(message)) : null;
+    // 마지막으로 찍은 기기 화면 — 기기 일에는 실시간 화면이 없어서, 손님 확인을 기다리는 카드의 미리보기 · 기록에 남길 카드가 이 그림을 쓴다(없으면 미리보기 자리가 없다)
+    const bridge = plugin ? createDeviceBridge(plugin, (message) => link.current?.device?.(message), { onShot: (src) => { lastFrame.current = src; if (wantThumb.current) { setThumb(lastFrame.current); copyStill(); } } }) : null;
     deviceBridge.current = bridge;
     const live = connect({
       onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; runNow.current = { status: next.status, where: next.where ?? null }; setLost(""); setState(next); setBusy(false); track(next); notify.current.onStatus?.(next.status, next); },
@@ -694,7 +695,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   }
   /* 서버 브라우저 카드 — [열기]를 누르기 전 · 전체 화면에서 [← 대화로]로 돌아온 뒤(누르면 넘겨받기 전체 화면이 body 위로 뜬다) */
   if (browser && !opened) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-browser="">
-    <AgentBrowserCard title={title} {...(emoji ? { emoji } : {})} line={browser.retry && !isFailLine(browser.message) ? `아직 끝나지 않은 것 같아요. ${browser.message}` : browser.message} {...(thumb ? { thumb } : {})} since={browser.since} questionClassName={questionClassName}
+    <AgentBrowserCard title={title} {...(emoji ? { emoji } : {})} line={browser.retry && !isFailLine(browser.message) ? `아직 끝나지 않은 것 같아요. ${browser.message}` : browser.message} {...(thumb ? { thumb } : {})} since={browser.since} live={!deviceRun} questionClassName={questionClassName}
       onOpen={() => { setOpened(true); setBig(true); }} />
   </section>;
   /* 끝난 일은 대화 안에 그리지 않는다(명세 10 §4-4) — 결과는 AI 가 말로 전한다 */

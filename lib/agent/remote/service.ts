@@ -472,12 +472,12 @@ export async function takeLearnRecording(identity: AgentIdentity | null, runId: 
   return { status: 200, body: { events: res.json.events, truncated: res.json.truncated === true, start: typeof res.json.start === "string" ? res.json.start : "" } };
 }
 
-export async function pendingAgentRequest(identity: AgentIdentity | null, runId: unknown, deps: AgentDeps): Promise<{ runId: string; status: RunState["status"]; request: AgentRequest | null } | null> {
+export async function pendingAgentRequest(identity: AgentIdentity | null, runId: unknown, deps: AgentDeps): Promise<{ runId: string; status: RunState["status"]; request: AgentRequest | null; /** 손님 휴대폰 안 브라우저에서 도는 일이면 device(없으면 서버 브라우저) */ where?: "device" } | null> {
   const own = await ownRun(runId, identity, deps);
   if (blocked(own)) return null;
   const run = publicState(own.json, own.runId, deps.env, agentAccess(identity!.email, deps, "operator"));
   const request = run.status !== "needs_human" ? null : run.request?.status === "pending" ? run.request : requestFromHandoff(run.handoff);
-  return { runId: own.runId, status: run.status, request };
+  return { runId: own.runId, status: run.status, request, ...(run.where ? { where: run.where } : {}) };
 }
 
 /** 승인 요청 카드의 답 — 그 손님의 작업일 때만 작업 서버에 넘긴다. ok 는 '대기 중인 그 카드에 먹었는가' */

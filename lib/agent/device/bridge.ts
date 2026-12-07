@@ -74,6 +74,8 @@ export type DeviceBridgeOptions = {
   blank?: BlankCheck | null;
   /** 앱 안 브라우저의 너비(CSS px) — 없으면 놓인 자리(show) 너비, 놓인 적 없으면 이 화면 너비(앱 부품은 그때 화면 전체에 놓는다) */
   viewportWidth?: () => number;
+  /** 두뇌에 보낸 화면 그림(빈 그림 아님) — 그대로 그릴 수 있는 data 주소(image/jpeg) — 손님 확인을 기다리는 카드의 미리보기가 마지막으로 찍은 화면을 쓴다(components/agent-run-card.tsx). 이 기기 메모리에서만 */
+  onShot?: (src: string) => void;
 };
 
 /** 줄일 크기 — 화면 너비(최대 SHOT_MAX_WIDTH)보다 넓을 때만. 이미 맞으면 null */
@@ -187,7 +189,12 @@ export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: 
           if (reply?.paused) return { seq, ok: false, error: "paused" };
           return { seq, ok: true, result: reply?.ok ? { ok: true } : { ok: false, why: reply?.why ?? "blocked" } };
         }
-        case "shot": { const reply = await plugin.shot({}); return { seq, ok: true, result: await shotReply(typeof reply?.jpeg === "string" ? reply.jpeg : "") }; }
+        case "shot": {
+          const reply = await plugin.shot({});
+          const result = await shotReply(typeof reply?.jpeg === "string" ? reply.jpeg : "");
+          if (result.jpeg && !disposed) { try { options.onShot?.(`data:image/jpeg;base64,${result.jpeg}`); } catch { /* 미리보기 실패가 걸음을 바꾸지 않는다 */ } }
+          return { seq, ok: true, result };
+        }
         case "turn": await plugin.turn({ who: args.who === "agent" ? "agent" : "human" }); return { seq, ok: true };
         case "close": await plugin.close({}); return { seq, ok: true };
         default: {

@@ -22,10 +22,12 @@ import styles from "./agent-browser-card.module.css";
  *   만료된 카드(할 일이 끝남)와 말풍선 모양을 받지 않는 곳(옛 팝업)에는 없다. 규칙 시험: scripts/talk-card-readable.test.ts J
  * 끝난 일의 카드(ended — 일이 성공 · 실패 · 취소로 끝남, 실행 길과 상관없이): 부제는 끝 상태 한 줄(알림 표 runEndLine)뿐이고 단추가 없다. 그림이 없으면 그림 상자도 없다.
  *   만료된 카드(일은 아직 돈다)도 그림이 없으면 상자가 없고, 부제는 끝말 거름(cleanFinishWords)을 거친다 — 일하던 중의 속말이 기록에 그대로 남지 않게. 규칙 시험: scripts/rule-finished-run-card.test.ts
+ * 미리보기 자리: 보여 줄 그림이 없으면 그리지 않는다. 빈 자리를 잡는 것은 실시간 화면 그림이 곧 오는 진행 중 서버 브라우저 카드(live)뿐 —
+ *   휴대폰 안 브라우저 일(live=false)은 마지막으로 찍은 화면이 있으면 그것을, 없으면 자리 자체가 없다. 규칙 시험: scripts/rule-no-empty-preview.test.ts
  * 손님이 화면에서 누르고 넣은 것은 이 부품이 모른다. 썸네일은 이미 받는 화면 그림을 작게 보일 뿐이고 저장하지 않는다.
  */
 
-export function AgentBrowserCard({ title, emoji, line, thumb, since, expired: expiredProp = false, ended, onOpen, onReopen, reopened = false, questionClassName }: { title: string; emoji?: string; line: string; thumb?: string; /** 넘겨받기를 시작한 때(ms) — 경과 시간 */ since?: number; expired?: boolean; /** 이 카드의 일이 끝났다(성공 · 실패 · 취소) — 끝 상태 한 줄만 */ ended?: RunEnd; onOpen?(): void; /** (만료) [다시 열기] — 손님 대신 다시 열어 달라고 말한다 */ onReopen?(): void; /** (만료) 이 카드로 이미 다시 열어 달라고 했다 — 대화 기록에서 */ reopened?: boolean; /** (대화 안) 할 일 문장 전체를 놓을 다음 말풍선의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string }) {
+export function AgentBrowserCard({ title, emoji, line, thumb, since, live = true, expired: expiredProp = false, ended, onOpen, onReopen, reopened = false, questionClassName }: { title: string; emoji?: string; line: string; thumb?: string; /** 넘겨받기를 시작한 때(ms) — 경과 시간 */ since?: number; /** 실시간 화면 그림이 오는 일인가(서버 브라우저) — 아니면(휴대폰 안 브라우저) 그림이 없을 때 자리를 잡지 않는다 */ live?: boolean; expired?: boolean; /** 이 카드의 일이 끝났다(성공 · 실패 · 취소) — 끝 상태 한 줄만 */ ended?: RunEnd; onOpen?(): void; /** (만료) [다시 열기] — 손님 대신 다시 열어 달라고 말한다 */ onReopen?(): void; /** (만료) 이 카드로 이미 다시 열어 달라고 했다 — 대화 기록에서 */ reopened?: boolean; /** (대화 안) 할 일 문장 전체를 놓을 다음 말풍선의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string }) {
   // 끝난 일의 카드도 기록에 남은(만료된) 카드다 — 경과 시간 · [열기] · 말풍선이 없다
   const expired = expiredProp || Boolean(ended);
   const [now, setNow] = useState(() => Date.now());
@@ -50,7 +52,7 @@ export function AgentBrowserCard({ title, emoji, line, thumb, since, expired: ex
       </div>
     </div>
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    {thumb ? <img className={styles.thumb} src={thumb} alt="서버 브라우저 화면" data-agent-browser-thumb="" /> : expired ? null : <span className={styles.thumb} data-agent-browser-thumb="" data-empty="" />}
+    {thumb ? <img className={styles.thumb} src={thumb} alt="일하던 화면" data-agent-browser-thumb="" /> : expired || !live ? null : <span className={styles.thumb} data-agent-browser-thumb="" data-empty="" />}
     {ended ? null
       : expired ? <p className={styles.expired} data-agent-browser-expired=""><span>만료됨</span>{onReopen ? <>{"\u00a0·\u00a0"}<button type="button" className={styles.reopen} onClick={reopen} disabled={asked || reopened} data-agent-browser-reopen="">다시 열기</button></> : null}</p>
       : <button type="button" className={styles.open} onClick={onOpen} data-agent-browser-open="">열기</button>}
