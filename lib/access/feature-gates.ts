@@ -106,6 +106,7 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   { file: "app/plan/my/protection/two-factor/page.tsx", see: 0, operator: 1, open: [], keep: ["2단계 인증 설정"] },
   { file: "lib/account-auth.ts", see: 0, operator: 2, open: [], keep: ["2단계 인증 강제"] },
   { file: "lib/account-protection-server.ts", see: 0, operator: 1, open: [], keep: ["2단계 인증 길"] },
+  { file: "middleware.ts", see: 0, operator: 1, open: [], keep: ["2단계 인증 강제(미들웨어 갱신)"] },
   { file: "lib/payments/iap-orders.ts", see: 0, operator: 1, open: [], keep: ["시험 구매자"] },
   { file: "lib/plan-builder/access.ts", see: 0, operator: 1, open: [], keep: ["결제 없이 계획서 쓰기"] },
   { file: "lib/project-ai-access.ts", see: 0, operator: 1, open: [], keep: ["결제 없이 AI 채우기"] },
