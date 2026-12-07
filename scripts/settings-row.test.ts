@@ -9,7 +9,7 @@ import { supportFaqCategories } from "../lib/support-chat/faq";
  * 3) 색은 --app-* 토큰만(hex·rgba 없음)
  * 4) PC 설정 메뉴(뒤로 가기 · 설정 검색 · 계정 / 알림·도움 묶음) · 휴대폰 계정 설정 목록(PC 메뉴 묶음 + 보안 · 기기 및 앱)
  * 5) 없는 설정을 만들지 않는다 — 시안의 말투·기본 지역·카카오 알림·대화 제안·'AI가 먼저 묻지 않고 할 일'·화면 캡처 붙이기·로그인 수단 연결은 화면에 없다
- * 6) 휴대폰 설정 화면에는 아래 탭 막대를 둔다(판 아래를 비워 마지막 행이 가리지 않는다)
+ * 6) 휴대폰 아래 막대는 지금 5칸 막대 하나 — 예전 설정 틀(BusinessAppChrome)은 옛 2칸 막대를 그리지 않는다(2026-12-07 점검 C-27 — 규칙 시험 scripts/site-check-doors.test.ts)
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -101,17 +101,14 @@ const prefs = uncomment(read("app/plan/settings/preferences/Preferences.tsx"));
 assert.match(prefs, /SUPPORT_BADGE_KEY/, "상담 단추 숫자는 상담 창 설정과 같은 값");
 assert.match(prefs, /`\$\{homepageHref\(plan\.id\)\}#hk-leads`/, "문의 알림 번호는 그 사업 홈페이지 화면의 알림 번호 칸으로");
 
-// 6) 휴대폰 아래 탭 막대
-for (const path of ["/plan/me", "/plan/info", "/plan/settings", "/plan/settings/preferences", "/plan/settings/devices"]) {
-  assert.match(chrome, new RegExp(`TABBAR_PATHS = \\[[^\\]]*"${path.replace(/\//g, "\\/")}"`), `${path}: 휴대폰 아래 탭 막대가 없다`);
-}
+// 6) 휴대폰 아래 막대 — 예전 틀은 옛 2칸 막대(MobileTabBar)를 그리지 않는다(지금 막대는 대화 틀의 5칸 TalkTabBar 하나)
+assert.doesNotMatch(uncomment(chrome), /<MobileTabBar\b|TABBAR_PATHS/, "예전 설정 틀이 옛 2칸 아래 막대를 그린다");
 // 6-1) 내 설정 › 문의 · 문제 알리기 / 로그아웃 · 회원 탈퇴 — 다른 내 설정 하위 화면과 같은 틀(SubScreen: ← 원 + 가운데 제목 한 번, 떠 있는 옛 아래 단추 없음, 화면 전체 스크롤)
 //   2026-12-07 손님 375px 누르기: 옛 틀(AppFrame)이라 떠 있는 아래 단추 둘 · 제목 두 번 · ‹ 단추였고, 탈퇴 칸의 [탈퇴하기]/[취소]가 아래 띠에 가려 스크롤되지 않았다
 for (const [path, file] of [["/account/support", "app/account/support/SupportCenter.tsx"], ["/plan/settings/security", "app/plan/settings/security/Security.tsx"]] as const) {
   const screen = uncomment(read(file));
   assert.match(screen, /<SubScreen id="[a-z-]+" title=\{[A-Z_]+\} tone="gray">/, `${path}: 내 설정 하위 화면 틀(SubScreen)을 쓰지 않는다`);
   assert.doesNotMatch(screen, /AppFrame|SettingsHeader|BusinessAppChrome/, `${path}: 옛 틀 · 두 번째 제목이 남았다`);
-  assert.doesNotMatch(chrome, new RegExp(`TABBAR_PATHS = \\[[^\\]]*"${path.replace(/\//g, "\\/")}"`), `${path}: 옛 떠 있는 아래 단추 목록에 남았다`);
 }
 assert.doesNotMatch(uncomment(read("app/plan/settings/security/page.tsx")), /AppFrame/, "보안 화면 page 가 옛 틀을 덧씌운다");
 const menuRows = read("lib/prefs/settings-menu.ts");
@@ -123,6 +120,5 @@ assert.match(read("app/plan/settings/security/Security.tsx"), /export const SECU
 const faqLinks = supportFaqCategories.flatMap(category => category.items).flatMap(item => item.link ? [item.link.href] : []);
 assert.ok(faqLinks.length > 0, "자주 묻는 질문 링크를 읽지 못했다");
 for (const href of faqLinks) assert.ok(!href.startsWith("/plan/chat"), `자주 묻는 질문 링크가 옛 대화 주소예요: ${href}`);
-assert.match(read("app/plan/AppChrome.module.css"), /\.surface\[data-tabbar\] \{ padding-bottom:calc\(57px \+ 24px \+ 12px \+ env\(safe-area-inset-bottom\)\); \}/, "탭 막대 자리를 비워 마지막 행이 가리지 않게");
 
 console.log("settings row: ok");

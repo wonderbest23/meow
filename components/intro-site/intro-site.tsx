@@ -14,7 +14,7 @@
  *   글자색: 어두운 구간의 제목은 흰색(실측 — 스크롤 등장 효과 없음). 전역 :where(h1, h2, h3, h4) 글자색이 물려 오지 않게 .site 에서 inherit.
  *   참고 앱의 글 · 이름 · 캐릭터 · 그림 · 영상은 쓰지 않는다. 글은 우리 말, 첫 화면 영상은 우리 우주 영상, 휴대폰 · 카드 화면은 우리 앱을 합성 미리보기(가짜 AI)로 찍은 것.
  *   앱 내려받기 전용(2026-12-05 사장님) — 모든 '시작' 단추는 앱 받기: 휴대폰은 그 기기 가게 링크, PC 는 단추 → QR 카드(실측 358 · r35 · QR 223). 웹 대화로 가는 링크는 없다.
- *   언어 칩 KR(실측 칩 · 메뉴 값, 우리는 한국어 하나) · 도움말 전체 보기(/business-info).
+ *   언어 칩 KR(실측 칩 · 메뉴 값, 우리는 한국어 하나) · 사업자 · 약관 정보(/business-info — 참고 사이트의 '도움말 전체 보기' 자리).
  * 가격은 lib/payments/domain.ts 값을 그대로 쓴다(화면에 숫자를 적어 두지 않는다). 링크는 실제로 열리는 곳으로만.
  */
 import { withIeyo } from "../../lib/josa";
@@ -43,7 +43,12 @@ const RESULT_IMG = "/home-media/showcase/pilates-plan-tall-m.webp";
 
 /* 머리줄 링크(넓은 화면 2개) · ☰ 메뉴(3줄) — 같은 쪽 구간으로 */
 const NAV = [{ href: "#results", label: "결과물" }, { href: "#price", label: "요금" }];
-const MENU = [...NAV, { href: "/business-info", label: "도움말" }];
+/*
+ * 이름 = 가는 곳(규칙 시험 scripts/site-check-doors.test.ts). 로그인 전에 열리는 자주 묻는 질문 · 도움말 화면은 없다(문의 화면의 자주 묻는 질문은 로그인 뒤) —
+ * 그래서 사업자 · 약관 화면(/business-info)으로 가는 줄은 그 이름으로 둔다(2026-12-07 점검 C-59: '도움말'이라 적고 사업자 정보로 갔다)
+ */
+export const BUSINESS_INFO_LINK = { href: "/business-info", label: "사업자 · 약관 정보" } as const;
+const MENU = [...NAV, BUSINESS_INFO_LINK];
 
 type Faq = { q: string; a: ReactNode; links: Array<{ href: string; label: string; external?: boolean }> };
 /** 이 화면을 연 기기 · Play 주소(서버가 사용자 에이전트 · 환경값으로 정해 준다 — app/page.tsx) */
@@ -326,7 +331,7 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
             </div>
             <p className={styles.priceNote}>사업 하나당 · 부가세 포함. 홈페이지는 무료 주소로 공개돼요. 이미 가진 도메인 연결은 1년 {withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}.</p>
             <div id="faq" className={styles.faq}>
-              <div className={styles.faqHeader}><h2 className={styles.faqTitle}>자주 묻는 질문</h2><a className={styles.faqAll} href="/business-info">도움말 전체 보기<ChevronRight size={18} aria-hidden="true" /></a></div>
+              <div className={styles.faqHeader}><h2 className={styles.faqTitle}>자주 묻는 질문</h2><a className={styles.faqAll} href={BUSINESS_INFO_LINK.href}>{BUSINESS_INFO_LINK.label}<ChevronRight size={18} aria-hidden="true" /></a></div>
               <ul className={styles.faqList}>{faqs.map((faq, index) => <FaqItem key={faq.q} faq={faq} index={index} />)}</ul>
             </div>
           </section>
@@ -335,7 +340,7 @@ export function IntroSite({ title, device = "desktop", play = null }: { title: s
       {/* 바닥(흰 판 뒤 · sticky) — 흰 판이 끝나면 드러난다. 높이는 내용이 정한다 */}
       {/*
         * 마지막 시작 단추(실측: 큰 제목 + 검은 알약). 바닥글이 아니다 — 바닥글은 이 아래 법정 바닥글(app/home-page.tsx) 하나뿐(2026-12-05 사장님: "아래약관하고 다있는데 위에또 왜존재하는거야?").
-        * 참고 앱은 여기 로고 · © · SNS · 링크 2열이 있지만, 같은 것이 바로 아래 법정 바닥글(로고 · 링크 · ©)에 있어 두 번 보이지 않게 뺐다. 앱 받기는 이 알약, 도움말은 머리줄 메뉴 · 자주 묻는 질문 '도움말 전체 보기'.
+        * 참고 앱은 여기 로고 · © · SNS · 링크 2열이 있지만, 같은 것이 바로 아래 법정 바닥글(로고 · 링크 · ©)에 있어 두 번 보이지 않게 뺐다. 앱 받기는 이 알약, 사업자 · 약관 정보는 머리줄 메뉴 · 자주 묻는 질문 머리의 링크.
         */}
       <section className={styles.bottom} aria-labelledby="intro-bottom-title">
         <h2 id="intro-bottom-title" className={styles.bottomTitle}>내 사업의 첫날,<br />오늘 시작해요</h2>
