@@ -1,5 +1,5 @@
 import { imageInfo } from "../run/image-size";
-import { cleanDeviceCommand, DEVICE_LIMITS, deviceReplyBytes, SHOT_MAX_WIDTH, type DeviceCommand, type DeviceError, type DeviceTurn } from "./protocol";
+import { cleanDeviceCommand, DEVICE_LIMITS, deviceReplyBytes, SHOT_BLANK, SHOT_MAX_WIDTH, type DeviceCommand, type DeviceError, type DeviceTurn } from "./protocol";
 
 /*
  * 손님 기기 쪽 — 작업 서버가 보낸 걸음(lib/agent/device/protocol.ts)을 앱 부품(mobile/plugins/device-browser, 이름 DeviceBrowser)으로 실행하고 답한다.
@@ -70,6 +70,8 @@ export type ShrinkShot = (jpeg: string, to: ShotSize) => Promise<string>;
 export type DeviceBridgeOptions = {
   /** 그림 줄이기 — 없으면 브라우저 캔버스(canvasShrink). 시험이 바꿔 낀다 */
   shrink?: ShrinkShot | null;
+  /** 빈 그림 판별 — 없으면 브라우저 캔버스(canvasBlank). 시험이 바꿔 낀다 */
+  blank?: BlankCheck | null;
   /** 앱 안 브라우저의 너비(CSS px) — 없으면 놓인 자리(show) 너비, 놓인 적 없으면 이 화면 너비(앱 부품은 그때 화면 전체에 놓는다) */
   viewportWidth?: () => number;
 };
@@ -106,8 +108,49 @@ export const canvasShrink: ShrinkShot = async (jpeg, to) => {
   return url.slice(comma + 1);
 };
 
+/*
+ * 빈 그림(사실상 한 색)은 두뇌에 보내지 않는다 — 2026-12-07 운영: 호출 여섯 번 모두 jpeg 375×475 · 3,765바이트로 바이트 수까지 같았다.
+ * AI 차례에는 기기 화면 카드가 닫혀 앱 안 브라우저가 숨어 있고(isHidden), iOS 의 WKWebView takeSnapshot 은 화면에 그려지지 않는 웹뷰를 빈 그림으로 찍는다(앱 부품 고침은 다음 앱 빌드).
+ * 두뇌는 그 그림을 보고 '화면이 제대로 보이지 않아'라며 손님에게 넘겼다. 그림이 없으면 두뇌는 요소 목록으로 일한다(claude-brain.ts NO_SHOT_LINE).
+ * 기준은 보수적으로: 모든 점의 색 차이(채널마다 가장 밝은 점 − 가장 어두운 점)가 BLANK_SPREAD 이하일 때만 — 글자 한 줄 · 1px 선 · 옅은 띠 하나라도 있으면 그림 그대로.
+ * 판별에 실패하면(그림을 못 풂 · 캔버스 없음) 그림 그대로. 규칙 시험: scripts/device-blank-shot.test.ts
+ */
+/** JPEG 이 한 색 그림에 남기는 흔들림(±2 안팎)보다 조금 넉넉하게 — 사이트의 가장 옅은 구분선(#f0f0f0 = 15 차이)보다 훨씬 작다 */
+export const BLANK_SPREAD = 6;
+/** RGBA 점 묶음이 사실상 한 색인가 — 점이 없으면 false(판단하지 않는다) */
+export function blankPixels(rgba: ArrayLike<number>, spread = BLANK_SPREAD): boolean {
+  if (rgba.length < 4) return false;
+  const low = [255, 255, 255], high = [0, 0, 0];
+  for (let at = 0; at + 3 < rgba.length; at += 4) {
+    for (let channel = 0; channel < 3; channel++) {
+      const value = rgba[at + channel];
+      if (value < low[channel]) low[channel] = value;
+      if (value > high[channel]) high[channel] = value;
+      if (high[channel] - low[channel] > spread) return false;
+    }
+  }
+  return true;
+}
+/** base64 JPEG 이 빈 그림인가 — 실패하면 던진다(부르는 쪽이 그림 그대로 둔다) */
+export type BlankCheck = (jpeg: string) => Promise<boolean>;
+/** 브라우저 캔버스로 그림의 모든 점을 읽어 판별 — 그림은 이 화면 안에서만 다룬다 */
+export const canvasBlank: BlankCheck = async (jpeg) => {
+  const image = new Image();
+  image.src = `data:image/jpeg;base64,${jpeg}`;
+  await image.decode();
+  const width = image.naturalWidth, height = image.naturalHeight;
+  if (!width || !height) throw new Error("size");
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("no_canvas");
+  context.drawImage(image, 0, 0);
+  return blankPixels(context.getImageData(0, 0, width, height).data);
+};
+
 export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: DeviceOutgoing) => void, options: DeviceBridgeOptions = {}): DeviceBridge {
   const shrink = options.shrink === undefined ? (typeof document === "undefined" ? null : canvasShrink) : options.shrink;
+  const blank = options.blank === undefined ? (typeof document === "undefined" ? null : canvasBlank) : options.blank;
   /** 놓인 자리 너비(CSS px) — 숨겨도 앱 부품은 그 자리 크기를 그대로 둔다 */
   let placedWidth = 0;
   const viewportWidth = options.viewportWidth ?? (() => placedWidth || (typeof window === "undefined" ? 0 : window.innerWidth));
@@ -118,6 +161,12 @@ export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: 
     const target = info ? shotTarget(info, viewportWidth()) : null;
     if (!target) return jpeg;
     try { const small = await shrink(jpeg, target); return small || jpeg; } catch { return jpeg; }
+  };
+  /** 화면 그림 답 — 화면 너비로 줄이고, 빈 그림이면 그림 대신 까닭(SHOT_BLANK). 판별에 실패하면 그림 그대로 */
+  const shotReply = async (raw: string): Promise<{ jpeg: string; why?: string }> => {
+    const jpeg = await fitShot(raw);
+    if (!jpeg || !blank) return { jpeg };
+    try { return await blank(jpeg) ? { jpeg: "", why: SHOT_BLANK } : { jpeg }; } catch { return { jpeg }; }
   };
   let chain: Promise<void> = Promise.resolve();
   let disposed = false;
@@ -138,7 +187,7 @@ export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: 
           if (reply?.paused) return { seq, ok: false, error: "paused" };
           return { seq, ok: true, result: reply?.ok ? { ok: true } : { ok: false, why: reply?.why ?? "blocked" } };
         }
-        case "shot": { const reply = await plugin.shot({}); return { seq, ok: true, result: { jpeg: await fitShot(typeof reply?.jpeg === "string" ? reply.jpeg : "") } }; }
+        case "shot": { const reply = await plugin.shot({}); return { seq, ok: true, result: await shotReply(typeof reply?.jpeg === "string" ? reply.jpeg : "") }; }
         case "turn": await plugin.turn({ who: args.who === "agent" ? "agent" : "human" }); return { seq, ok: true };
         case "close": await plugin.close({}); return { seq, ok: true };
         default: {

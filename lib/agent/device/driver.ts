@@ -1,6 +1,6 @@
 import type { BrowserDriver, HumanInput, ScreenRead } from "../run/types";
 import { imageInfo } from "../run/image-size";
-import { cleanDeviceRead, cleanDeviceUrl, DEVICE_LIMITS, DEVICE_MUTATING, parseDeviceMessage, SHOT_MAX_WIDTH, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
+import { cleanDeviceRead, cleanDeviceUrl, DEVICE_LIMITS, DEVICE_MUTATING, parseDeviceMessage, SHOT_BLANK, SHOT_MAX_WIDTH, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
 
 /*
  * 기기 안 브라우저 드라이버 — 서버 브라우저 드라이버(scripts/agent-runner/local-chrome-driver.ts)와 같은 BrowserDriver 모양이다.
@@ -143,9 +143,13 @@ export class DeviceBrowserDriver implements BrowserDriver {
   async open() { await this.call("open"); }
   async goto(url: string) { await this.act("goto", { url }); this.remember(url); }
   private remember(url: unknown) { const clean = cleanDeviceUrl(url); if (clean && clean !== "about:blank") this.lastUrl = clean; }
+  /** 바로 앞 screenshot 이 빈 그림이라 기기가 그림 대신 까닭을 보냈는가(SHOT_BLANK) — 엔진이 두뇌가 보는 화면에 싣는다(호출 기록의 까닭 blank) */
+  lastShotWhy: typeof SHOT_BLANK | null = null;
   async screenshot(): Promise<Uint8Array> {
-    const result = await this.call("shot") as { jpeg?: unknown } | null;
+    this.lastShotWhy = null;
+    const result = await this.call("shot") as { jpeg?: unknown; why?: unknown } | null;
     const data = typeof result?.jpeg === "string" && result.jpeg.length <= DEVICE_LIMITS.shot ? result.jpeg : "";
+    if (!data && result?.why === SHOT_BLANK) this.lastShotWhy = SHOT_BLANK;
     const bytes = Uint8Array.from(Buffer.from(data, "base64"));
     this.learnSize(bytes);
     return bytes;

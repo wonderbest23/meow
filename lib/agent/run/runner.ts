@@ -668,7 +668,11 @@ export class AgentRun {
     this.numbers.add(title); this.numbers.add(read.text);
     for (const el of elements) { this.numbers.add(el.label); this.numbers.add(el.value); }
     // 금고 값을 가려지지 않는 칸에 넣은 화면이면 그림을 주지 않는다
-    if (brain.wantsScreenshot && !this.tainted && !this.identity.poured) observation.screenshot = await driver.screenshot();
+    if (brain.wantsScreenshot && !this.tainted && !this.identity.poured) {
+      observation.screenshot = await driver.screenshot();
+      // 기기가 빈 그림(한 색)이라 그림 대신 까닭을 보냈다 — 두뇌는 그림 없이 요소 목록으로 일하고, 호출 기록에 까닭 blank
+      if (!observation.screenshot.length && driver.lastShotWhy === "blank") observation.screenshotWhy = "blank";
+    }
     return observation;
   }
 
