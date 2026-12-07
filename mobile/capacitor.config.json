@@ -19,7 +19,7 @@
   "android": {
     "allowMixedContent": false
   },
-  "backgroundColor": "#000000",
+  "backgroundColor": "#030308",
   "appendUserAgent": "OneulstartApp",
   "plugins": {
     "Keyboard": {
