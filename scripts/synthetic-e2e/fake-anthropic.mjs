@@ -317,6 +317,8 @@ function talkScript(body, system, plainOnly = false) {
   const asksWork = /해줘|해주세요|만들어줘|만들어주세요|찾아줘|알려줘|보여줘|열어줘|그려줘/.test(packed);
   const businessTalk = /싶|하려|려고|준비\s*중|생각이|차리|창업|팔\s*거|가게|사업/.test(said) && !/[?？]\s*$/.test(said) && (!asksWork || /홈페이지|웹사이트|디자인|계획서/.test(packed));
   const planNeed = /지원사업|대출|투자|동업|정책자금/.test(packed);
+  // 갈림길 보기 칩(offer_choices) — '어느 쪽부터 할지 물어봐' 말에만 글 한 줄 + 보기 둘. 화면 규칙 scripts/ui-rules.d/talk-bottom-visible.mjs 가 대화 맨 아래 칩이 입력창에 가리지 않는지 본다
+  if (/어느쪽.{0,6}(물어|골라)/.test(packed)) return { text: `남은 일이 두 가지예요${mark}.`, calls: [{ name: "offer_choices", input: { question: "어느 쪽을 이어서 할까요?", options: ["홈페이지 초안 이어서 만들기", "사업자등록 신청 준비 이어서 하기"] } }] };
   // 계획서 옵션 모드 — 거절 · 홈페이지(디자인) · 보관함 · 계획서가 도움이 될 이야기(지원사업 · 대출 · 투자 · 동업)
   if (optional) {
     const lastAi = blocksOf([...(body.messages ?? [])].reverse().find(message => message.role === "assistant")).map(block => block?.text ?? "").join("\n");

@@ -61,7 +61,7 @@ export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome
 /** 답한 승인 카드의 썸네일 — 이 기기 메모리에만 둔다(대화 기록 · 저장소에 넣지 않는다. 새로 열면 썸네일 없이 보인다) */
 const APPROVAL_THUMBS = new Map<string, string>();
 export const rememberApprovalThumb = (cardId: string, thumb: string) => { APPROVAL_THUMBS.set(cardId, thumb); if (APPROVAL_THUMBS.size > 20) APPROVAL_THUMBS.delete(APPROVAL_THUMBS.keys().next().value!); };
-export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, hasPlan, reopened = false, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onCall }: { /** 알림 허용 질문을 그려도 되는가 — 대화 화면이 표(lib/push/ask-moment.ts)에 물은 답. 한 번 true 면 그대로 */ pushAsk?: boolean; /** 대화 카드 나머지의 상태(lib/talk/cards-rest.ts restStates) */ rest?: RestState; onRestOpened?(id: string): void; /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; /** (끝난 브라우저 카드) 이 카드 뒤에 손님이 이미 다시 열어 달라고 했다 — 대화 기록에서(lib/talk/reopen.ts reopenAsked) */ reopened?: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void }) {
+export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, hasPlan, reopened = false, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onHold, onCall }: { /** 알림 허용 질문을 그려도 되는가 — 대화 화면이 표(lib/push/ask-moment.ts)에 물은 답. 한 번 true 면 그대로 */ pushAsk?: boolean; /** 대화 카드 나머지의 상태(lib/talk/cards-rest.ts restStates) */ rest?: RestState; onRestOpened?(id: string): void; /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; /** (끝난 브라우저 카드) 이 카드 뒤에 손님이 이미 다시 열어 달라고 했다 — 대화 기록에서(lib/talk/reopen.ts reopenAsked) */ reopened?: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void; /** 일 카드의 승인 · 선택을 누른 때(true) · 답이 실패한 때(false) — 그 카드가 기록에 들어갈 때까지 결과 차례를 맡아 둔다(lib/talk/kept-place.ts) */ onHold?(on: boolean): void }) {
   // 답한 승인 카드 — 단추 없이 답한 모양(회색 + ✓). 질문 말풍선도 그 아래 그대로
   if (card.kind === "approval") return <div className={styles.run} data-talk-card="approval">
     <AgentApprovalCard view={{ title: card.title, ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), ...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {}), pairs: card.pairs, verb: card.verb, question: card.question }} chosen={card.chosen} questionClassName={styles.ai} />
@@ -95,7 +95,7 @@ export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, 
   if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={`준비 ${card.card.ready}/${card.card.total}`} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
   // 도는 일 카드 — 알림 지킴이(TalkNoticeSync). 알림 허용 질문(TalkPushAsk — 꺼져 있거나 이미 물었으면 아무것도 안 그림)은 끝난 일 카드 아래, 표가 '보임'이라고 한 뒤에만
   //   (lib/push/ask-moment.ts — 2026-12-06 운영: 도는 일 옆에서 바로 떠 키보드 · 진행 화면을 덮었다)
-  if (card.kind === "work") return <><WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} />{live && card.runId && !card.outcome ? <TalkNoticeSync runId={card.runId} /> : null}
+  if (card.kind === "work") return <><WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} onHold={onHold} />{live && card.runId && !card.outcome ? <TalkNoticeSync runId={card.runId} /> : null}
     {live && pushAsk && card.outcome ? <TalkPushAsk /> : null}</>;
   return <ValuesCard card={card} live={live} onOpen={onOpen} />;
 }
@@ -202,7 +202,7 @@ function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extra
 }
 
 /* ── 일 카드: 말 한마디로 시작한 서버 작업 ── 시작 단추가 없다. 진행은 대화 안 덩어리로(onState) → (필요할 때만) 승인 · 선택지 · 브라우저 카드 → 끝나면 아무것도 그리지 않는다(결과는 AI 가 말로) */
-function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept }: { card: Extract<TalkCard, { kind: "work" }>; live: boolean; onWork(cardId: string, patch: WorkPatch): void; onSay(text: string): void; onLine(line: AgentRunLine): void; onApproved(card: AgentApproved): void; onKept(card: AgentKept): void }) {
+function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept, onHold }: { card: Extract<TalkCard, { kind: "work" }>; live: boolean; onWork(cardId: string, patch: WorkPatch): void; onSay(text: string): void; onLine(line: AgentRunLine): void; onApproved(card: AgentApproved): void; onKept(card: AgentKept): void; onHold?(on: boolean): void }) {
   // 끝난 일 · 지난 카드는 서버 작업에 붙지 않는다(서버 작업 하나에 화면 하나)
   const active = live && !card.outcome;
   const run = useAgentWorkRun(active ? { runId: card.runId, goal: card.goal, startUrl: card.startUrl, recipeId: card.recipeId, planId: card.planId, title: card.title, ...(card.emoji ? { emoji: card.emoji } : {}) } : null, {
@@ -215,6 +215,7 @@ function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept }: { c
     onLine,
     onApproved,
     onKept,
+    onHold,
     onSay,
     questionClassName: styles.ai,
   });
