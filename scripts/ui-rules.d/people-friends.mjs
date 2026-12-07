@@ -162,6 +162,9 @@ export default async function peopleFriends({ page, BASE, mobile, check, sleep, 
       if (!(await until("[data-friend-sheet]", 5000))) { say("친구 줄을 눌러도 시트가 열리지 않아요"); continue; }
       await look("친구 시트", "[data-friend-sheet]");
       await press("[data-friend-sheet] [data-friend-remove]");
+      // 끊기는 한 번 묻는다 — 묻는 칸이 뜨고 친구 줄은 그대로, [끊기]를 눌러야 끊긴다
+      if (!(await until("[data-friend-sheet] [data-friend-remove-ask]", 3000))) say("[친구 끊기] 가 묻지 않고 바로 끊었어요");
+      await press("[data-friend-sheet] [data-friend-remove-confirm]");
       if (!(await waitRows("friends", "시험 친구 2", false))) say("[친구 끊기] 를 눌러도 친구 줄이 남아 있어요");
     }
   }

@@ -22,14 +22,20 @@ import styles from "./showcase.module.css";
  */
 const PAGE = 6;
 type Chip = "all" | "saved" | ShowcaseCategoryId;
+/*
+ * 고른 칩 · 더 보기 수는 이 탭의 메모리에 둔다 — 상세에서 ← · 뒤로 가기로 돌아오면 같은 목록 길이라야 보던 자리로 돌아간다(components/side-scroll-keeper.tsx · 2026-12-07 사이트 점검 B-23 · B-24).
+ * 저장 칸에는 남기지 않는다(손님 자료가 아니다 — 새로 열면 처음 목록).
+ */
+const kept: { chip: Chip; stage: ShowcaseStage | "all"; cost: ShowcaseCostBand | "all"; sort: ShowcaseSort; shown: number } = { chip: "all", stage: "all", cost: "all", sort: "popular", shown: PAGE };
 
 export default function ShowcaseSection() {
   const repo = useMemo(() => createMockShowcaseRepository(browserShowcaseStorage()), []);
-  const [chip, setChip] = useState<Chip>("all");
-  const [stage, setStage] = useState<ShowcaseStage | "all">("all");
-  const [cost, setCost] = useState<ShowcaseCostBand | "all">("all");
-  const [sort, setSort] = useState<ShowcaseSort>("popular");
-  const [shown, setShown] = useState(PAGE);
+  const [chip, setChip] = useState<Chip>(kept.chip);
+  const [stage, setStage] = useState<ShowcaseStage | "all">(kept.stage);
+  const [cost, setCost] = useState<ShowcaseCostBand | "all">(kept.cost);
+  const [sort, setSort] = useState<ShowcaseSort>(kept.sort);
+  const [shown, setShown] = useState(kept.shown);
+  useEffect(() => { Object.assign(kept, { chip, stage, cost, sort, shown }); }, [chip, stage, cost, sort, shown]);
   const [items, setItems] = useState<Array<{ business: ShowcaseBusiness; cheers: number }> | null>(null);
   const [saved, setSaved] = useState<string[]>([]);
 

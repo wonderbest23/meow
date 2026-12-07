@@ -290,6 +290,7 @@ suites.push("rules-inventory");
 suites.push("auth-session-survives"); // 로그인은 앱을 강제 종료해도 남는다 — 로그인 쿠키는 모두 수명 · 액세스 만료 시 미들웨어가 그리기 전에 갱신 · 서버 컴포넌트는 갱신 토큰을 소모하지 않는다(2026-12-07 앱 강제 종료 뒤 로그아웃)
 suites.push("customer-journey-sim"); // 운영 설정(wrangler.jsonc vars) 그대로, 운영자가 아닌 로그인 손님이 대화 → 계획서 카드 → 결제 길 · 홈페이지 · 대신 해 주기 · 휴대폰 안 브라우저 · 첨부 · 예약 · 웹 검색 · 하루 한도 · 기록 · 내 설정 · 운영자 전용 문까지 실제 라우트 함수로(가짜 AI · 가짜 작업 서버 · 메모리 DB, 2026-12-07)
 suites.push("tab-switch-skeleton", "alert-kinds", "tab-bar-place"); // 탭을 바꿔도 뼈대(제목 · 탭 줄)는 바로 보인다 · 알림 종류 다섯 줄은 기기 알림이 꺼져 있어도 줄과 저장이 있다 · 아래 탭 줄은 늘 같은 자리 · 키보드가 뜨면 가려진다(2026-12-06)
+suites.push("device-data-owner", "site-check-tabs"); // 기기 저장 손님 자료는 계정 열쇠 · 로그아웃 지우기 목록 · 이름 붙인 기기 설정 셋 중 하나(계정을 바꾸면 앞 계정 사람 · 사업 구경이 안 보인다) · 탭 화면 사이트 점검 일반 규칙: 아이콘 속 글자 그대로 색 없음 · 어두운 고른 칸 대비 · 고정 막대 위로 펼친 칸 · 지우기는 한 번 묻기 · 검색 없음 한 줄 · 보관함 앱 안 열기 · 보던 자리 · 큰 글씨 칸(2026-12-07)
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

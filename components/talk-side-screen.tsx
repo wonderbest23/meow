@@ -3,6 +3,7 @@ import Link from "next/link";
 import { TalkFrame, type TalkHeadAction } from "../app/plan/talk/TalkFrame";
 import type { TalkTabId } from "../app/plan/talk/TalkNav";
 import { FreshAfterShow } from "./fresh-after-show";
+import { SideScrollKeeper } from "./side-scroll-keeper";
 import styles from "./talk-side-screen.module.css";
 
 /*
@@ -30,6 +31,8 @@ export function TalkSideScreen({ title, current, tone, side, action, loading, se
       <div className={styles.column} style={side === undefined ? undefined : { paddingLeft: side, paddingRight: side } as CSSProperties}>{children}</div>
     </div>
     {servedAt !== undefined && <FreshAfterShow servedAt={servedAt} />}
+    {/* 보던 자리 — 뒤로 가기 · #구역으로 돌아오면 그 자리로(들어가는 동안 모양에는 두지 않는다: 진짜 화면이 뒤로 가기 표시를 받아야 한다) */}
+    {!loading && <SideScrollKeeper screen={current} />}
   </TalkFrame>;
 }
 

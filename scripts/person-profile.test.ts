@@ -35,6 +35,10 @@ async function main() {
     const profile = code(read("app/plan/people/[id]/PersonProfile.tsx"));
     assert.match(profile, /data-person-menu=""/, "⋯ 메뉴");
     assert.match(profile, /removePerson\(window\.localStorage, person\.id\)[\s\S]*router\.replace\("\/plan\/people"\)/, "'연락처 삭제' → 지우고 사람 탭으로");
+    // 지우는 단추는 확인 한 번(2026-12-07 사이트 점검 B-39) — 메뉴의 '연락처 삭제'는 확인 시트를 열 뿐, 지우기는 확인 시트의 [삭제]에서만
+    assert.match(profile, /data-danger="" onClick=\{\(\) => \{ setMenu\(false\); setEdit\("remove"\); \}\} data-person-remove=""/, "'연락처 삭제'는 바로 지우지 않고 확인 시트를 연다");
+    assert.match(profile, /if \(patch\.remove\) \{ remove\(\); return; \}/, "확인 시트의 [삭제]가 지운다");
+    assert.equal((profile.match(/\bremove\(\)/g) ?? []).length, 1, "지우는 길은 확인 시트 하나");
     assert.match(profile, /data-person-rename=""[\s\S]*data-person-block=""[\s\S]*data-person-remove=""/, "⋯ 메뉴 셋(실측 12-4-c): 이름 바꾸기 · 차단 · 연락처 삭제 — 고치는 시트는 scripts/talk-cards-rest.test.ts 7");
   });
 

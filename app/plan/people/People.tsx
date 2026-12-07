@@ -54,6 +54,8 @@ export default function People({ ideas = false, staff = false, learn = false, fr
         <Search aria-hidden="true" />
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름, 묶음 검색" aria-label="사람 찾기" enterKeyHint="search" />
       </label>
+      {/* 찾는 사람이 없으면 한 줄로 말한다(2026-12-07 사이트 점검 B-31: 묶음 숫자만 0 이 되고 아무 말이 없었다). 규칙 시험: scripts/site-check-tabs.test.ts */}
+      {query.trim() && !shown.length ? <p className={styles.noMatch} role="status" data-people-no-match="">‘{query.trim()}’에 맞는 사람이 없어요</p> : null}
       <div className={styles.list}>
         {PEOPLE_GROUPS.map((item) => {
           const rows = shown.filter((person) => person.group === item.id), closed = folded[item.id];

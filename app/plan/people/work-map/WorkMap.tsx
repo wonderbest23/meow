@@ -18,7 +18,7 @@ import styles from "./work-map.module.css";
  *             되풀이 일이 없으면 '지도가 비었다'가 아니라 '어디를 더 연결하면 채워지는지'를 먼저 보인다
  * 지도는 이 기기에만 둔다(lib/staff-map/device-store.ts — 저장 · 읽기 모두 마지막 문을 넘은 것만). 서버는 지도를 저장하지 않는다.
  */
-type Phase = { kind: "idle" } | { kind: "scanning" } | { kind: "error"; code: string | null } | { kind: "cleared" };
+type Phase = { kind: "idle" } | { kind: "scanning" } | { kind: "error"; code: string | null } | { kind: "cleared" } | { kind: "asking" };
 const FIXTURE_LABEL: Record<string, string> = { office: WORK_MAP_TEXT.previewOffice, alerts: WORK_MAP_TEXT.previewAlerts };
 
 export default function WorkMapScreen({ google, preview }: { google: boolean; preview: boolean }) {
@@ -72,7 +72,13 @@ export default function WorkMapScreen({ google, preview }: { google: boolean; pr
       {map && <MapView map={map} />}
       {map && <div className={styles.chips} data-work-map-actions="">
         <button type="button" className={explore.chip} disabled={busy} onClick={() => setConnect(true)} data-work-map-rescan="">{WORK_MAP_TEXT.rescan}</button>
-        <button type="button" className={explore.chip} disabled={busy} onClick={() => { clearWorkMap(window.localStorage); setMap(null); setConnect(false); setPhase({ kind: "cleared" }); }} data-work-map-clear="">{WORK_MAP_TEXT.clear}</button>
+        {/* 지우는 단추는 한 번 묻는다(2026-12-07 사이트 점검 B-39 의 일반 규칙 — 규칙 시험 scripts/site-check-tabs.test.ts) */}
+        <button type="button" className={explore.chip} disabled={busy} onClick={() => setPhase({ kind: "asking" })} data-work-map-clear="">{WORK_MAP_TEXT.clear}</button>
+      </div>}
+      {map && phase.kind === "asking" && <div className={styles.chips} role="group" aria-label={WORK_MAP_TEXT.clearAsk} data-work-map-clear-ask="">
+        <p className={styles.small}>{WORK_MAP_TEXT.clearAsk}</p>
+        <button type="button" className={explore.chip} onClick={() => { clearWorkMap(window.localStorage); setMap(null); setConnect(false); setPhase({ kind: "cleared" }); }} data-work-map-clear-yes="">{WORK_MAP_TEXT.clearYes}</button>
+        <button type="button" className={explore.chip} onClick={() => setPhase({ kind: "idle" })} data-work-map-clear-no="">{WORK_MAP_TEXT.clearNo}</button>
       </div>}
     </div>
   </SubScreen>;

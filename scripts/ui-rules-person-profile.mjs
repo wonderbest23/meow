@@ -1,7 +1,7 @@
 /*
  * 화면 규칙 ⑱ — 사람 프로필 · 공개 범위 단계 · '자세히' 시트가 참고 앱 실측 값 그대로인가(명세 10 §12-4 · 캡처 12-4-b~e 픽셀 값, 소스 쪽은 scripts/person-profile.test.ts).
  * 사람 탭(규칙 ⑬)에서 사람을 더한 뒤 부른다: 줄을 누르면 프로필 → 값 재기 → 공개 범위 줄 → 단계 화면 값 → 셋째 단계 고르기 → '자세히' 시트(넘기기 · 고르기) → 프로필 값 바뀜
- * → ⋯ → '연락처 삭제' → 사람 탭에 그 줄이 없다. 휴대폰은 375 · 412px 둘 다 넘침 없음. scripts/ui-rules.mjs 의 ⑬ 이 사람마다 부른다.
+ * → ⋯ → '연락처 삭제' → 묻는 시트([취소]면 그대로) → [삭제] → 사람 탭에 그 줄이 없다. 휴대폰은 375 · 412px 둘 다 넘침 없음. scripts/ui-rules.mjs 의 ⑬ 이 사람마다 부른다.
  */
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 누르기는 화면 안 문서에서 — ui-rules.mjs 의 page 는 1440px 에서 evaluate 만 휴대폰 틀(iframe) 안으로 보내고 click · keyboard 는 맨 위 문서로 보낸다 */
@@ -156,7 +156,14 @@ export async function personProfile(page, base, width, who, violations, check, s
   await check(page, `사람 프로필 고친 뒤(${who})`, width);
   who = renamed;
   await tap(page, "[data-person-more]"); await sleep(200);
-  await tap(page, "[data-person-remove]");
+  // 지우는 단추는 한 번 묻는다(2026-12-07 사이트 점검 B-39) — 묻는 시트가 뜨고, [취소]면 그대로 · [삭제]면 지운다
+  await tap(page, "[data-person-remove]"); await sleep(250);
+  want(await page.evaluate(() => Boolean(document.querySelector('[data-person-edit="remove"]')) && Boolean(document.querySelector("[data-person-profile] [data-page-title]"))), "'연락처 삭제'를 눌렀는데 묻는 시트 없이 바로 지웠어요");
+  await tap(page, "[data-person-edit-cancel]"); await sleep(200);
+  want(await page.evaluate(() => !document.querySelector("[data-person-edit]") && Boolean(document.querySelector("[data-person-profile] [data-page-title]"))), "삭제 확인에서 [취소]를 눌렀는데 프로필이 남지 않았어요");
+  await tap(page, "[data-person-more]"); await sleep(200);
+  await tap(page, "[data-person-remove]"); await sleep(250);
+  await tap(page, '[data-person-edit="remove"] [data-person-edit-save]');
   await page.waitForSelector("[data-people]", { timeout: 15000 }).catch(() => {});
   await sleep(300);
   want(!(await page.evaluate((n) => [...document.querySelectorAll("[data-person] [data-person-name]")].some((el) => el.innerText.trim() === n), who)), "'연락처 삭제' 뒤에도 사람 탭에 줄이 남아 있어요");

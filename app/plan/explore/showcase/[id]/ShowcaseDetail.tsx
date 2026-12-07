@@ -65,6 +65,12 @@ export default function ShowcaseDetail({ business, realSlot = false }: { busines
     setState(result.state); setCheers(await repo.cheers(business)); setStatus(done(result.state));
   }
   const toggle = (next: Panel) => setPanel((current) => (current === next ? null : next));
+  // 펼친 칸이 아래 고정 막대 밑에 걸리지 않게 — 펼치면 그 칸 끝(단추)까지 막대 위로 보이게 내린다(CSS scroll-margin-bottom = 막대 높이, 2026-12-07 사이트 점검 B-20)
+  useEffect(() => {
+    if (!panel) return;
+    const frame = window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-showcase-panel="${panel}"]`)?.scrollIntoView({ block: "nearest" }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [panel]);
   const start = showcaseStartHref(business.id);
   const did = business.did.map((id) => EXPLORE_TASKS.find((task) => task.id === id)?.title).filter(Boolean) as string[];
   const stageLine = showcaseStageLine(business, now);

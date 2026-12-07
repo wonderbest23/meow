@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { DeviceAccountClaim } from "../../../../../components/device-account-claim";
+import { planOwnerKey } from "../../../../../lib/plan-builder/account-linking";
 import { TalkSideLogin } from "../../../../../components/talk-side-screen";
 import { showcaseRealPaySlot } from "../../../../../lib/explore/showcase-config";
 import { createMockShowcaseRepository, memoryShowcaseStorage } from "../../../../../lib/explore/showcase-store";
@@ -20,5 +22,5 @@ export default async function ShowcaseDetailPage({ params }: { params: Promise<{
   const business = await createMockShowcaseRepository(memoryShowcaseStorage()).get(id);
   if (!business) notFound();
   // 실제 결제 자리(눌리지 않는 '준비 중') — 운영자 + SHOWCASE_REAL_PAY_SLOT 일 때만. 기본 꺼짐
-  return <ShowcaseDetail business={business} realSlot={gate.operator && showcaseRealPaySlot()} />;
+  return <><DeviceAccountClaim account={planOwnerKey(gate.identity.ownerHash)} /><ShowcaseDetail business={business} realSlot={gate.operator && showcaseRealPaySlot()} /></>;
 }

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { DeviceAccountClaim } from "../../../../../components/device-account-claim";
+import { planOwnerKey } from "../../../../../lib/plan-builder/account-linking";
 import { TalkSideLogin } from "../../../../../components/talk-side-screen";
 import { talkPageGate } from "../../../../../lib/talk/server";
 import PersonLevel, { LEVEL_TITLE } from "./PersonLevel";
@@ -12,5 +14,5 @@ export default async function PersonLevelPage({ params }: { params: Promise<{ id
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={LEVEL_TITLE} next="/plan/people" />; notFound(); }
   const { id } = await params;
-  return <PersonLevel id={decodeURIComponent(id)} />;
+  return <><DeviceAccountClaim account={planOwnerKey(gate.identity.ownerHash)} /><PersonLevel id={decodeURIComponent(id)} /></>;
 }

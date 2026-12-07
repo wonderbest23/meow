@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { DeviceAccountClaim } from "../../../components/device-account-claim";
+import { planOwnerKey } from "../../../lib/plan-builder/account-linking";
 import { TalkSideLogin } from "../../../components/talk-side-screen";
 import { AGENT_RECIPES } from "../../../lib/agent/recipes";
 import { EXPLORE_TASKS } from "../../../lib/explore/tasks";
@@ -27,5 +29,5 @@ export default async function ExplorePage() {
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={EXPLORE_TITLE} next="/plan/explore" />; notFound(); }
   // 참고 앱 판(칩 9 · 일감 22) — 운영자 + EXPLORE_REFERENCE_BOARD 일 때만. 아니면 지금 일감 표
   if (gate.sees && exploreReferenceBoard()) return <ReferenceExplore />;
-  return <Explore selfSteps={SELF_STEPS} />;
+  return <><DeviceAccountClaim account={planOwnerKey(gate.identity.ownerHash)} /><Explore selfSteps={SELF_STEPS} /></>;
 }
