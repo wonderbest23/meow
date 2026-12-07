@@ -17235,6 +17235,12 @@ body:has([aria-label="홈페이지 전체 화면"]) .support-chat-widget { displ
 @media (prefers-reduced-motion: reduce) {
   :where(a[href], button, [role="button"], summary, label:has(> input)):active { scale: none; }
 }
+/*
+ * 앱 밖으로 나갔다 돌아온 뒤 — 다음 손가락을 댈 때까지 누름 모양(축소 · 탭 강조 · 어둡게)을 끈다(lib/client/press-reset.ts).
+ * 손가락이 떨어지기 전에 바깥 브라우저로 넘어가면 웹뷰가 손 뗌을 받지 못해 :active 가 남는다(2026-12-07 운영 iOS 링크 카드). 새 창 링크는 늘 탭 강조 없음.
+ */
+a[target="_blank"], a[target="_blank"] * { -webkit-tap-highlight-color: transparent; }
+html[data-press-reset] :active, html[data-press-reset] :active * { scale: none !important; filter: none !important; -webkit-tap-highlight-color: transparent !important; }
 
 /*
  * 홈페이지 미리보기 — 가짜 브라우저 창(신호등 점·주소창)을 빼고 '미리보기' 이름 + 에디터 버튼 한 줄로(대표 요청 2026-10-15).

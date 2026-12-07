@@ -37,7 +37,7 @@ import { connectionForSite } from "../agent/connections";
 import { routeOrDefault, serverBrowserClosed } from "../agent/site-routes";
 import { phoneCanTakeOver, whereToRun, type WorkJob } from "../agent/where";
 import { sameAsk } from "./work-active";
-import { admitWork, aheadRun, queuedGoal, queueLine, QUEUED_FULL_SAY, QUEUED_PER_TURN, QUEUED_SAY, type WorkGate } from "./work-line";
+import { admitWork, aheadRun, queuedGoal, queueLine, QUEUED_FULL_SAY, QUEUED_PER_TURN, QUEUED_SAY, QUEUED_WAITING_SAY, REAPED_SAY, type WorkGate } from "./work-line";
 
 /*
  * 자율 채팅의 도구 표 — Claude 가 부를 수 있는 일을 한 줄에 하나씩. 전부 이미 있는 기능을 감싼다(새 업무 로직 없음).
@@ -102,6 +102,8 @@ export type TalkToolContext = {
     active?(): Promise<{ runId: string; state: "running" | "ended" } | null>;
     /** 지금 돌고 있는 일을 멈춘다 — 돌고 있는 일이 있을 때만 있다(lib/talk/stop.ts) */
     stop?(): Promise<StopOutcome>;
+    /** 손님 손을 기다리기만 하는, 이 화면이 지켜보지 않는 앞 일을 거둔다(lib/talk/work-line.ts reap — 멈춤과 같은 함수, 남의 일은 못 멈춘다). 거뒀으면 true */
+    reap?(runId: string): Promise<boolean>;
   };
   /** 본인확인 정보를 지금 맡을 수 있는가(작업 서버의 금고가 켜져 있는가) — 없으면 '모름'(입력 카드를 거치지 않고 화면에서 직접 인증) */
   identityAvailable?: () => Promise<boolean>;
@@ -266,18 +268,33 @@ function waitInLine(context: TalkToolContext, gate: WorkGate, admit: "queue" | "
   const runId = aheadRun(gate) ?? "";
   if (admit === "quiet") return { status: gate.busy?.state === "ended" ? WORK_ONE_AT_A_TIME.ended : WORK_ONE_AT_A_TIME.running, started: false, note: "This is the same request as the job already running (or just ended - its result is about to be told). Nothing new was started. Say nothing. Your turn ends here." };
   const order = (context.turn?.queued ?? 0) + 1;
-  // 한 말에서 줄 세울 수 있는 수를 넘었다 — 말없이 버리지 않고 다시 말해 달라는 한 줄을 남긴다
+  // 한 말에서 줄 세울 수 있는 수를 넘었다 — 말없이 버리지 않고 다시 말해 달라는 한 줄을 남긴다(AI 가 먼저 말했어도 보이게 차례 끝 줄 — scripts/rule-queued-ask-visible.test.ts)
   if (order > QUEUED_PER_TURN) {
     if (!context.turn?.say.includes(QUEUED_FULL_SAY)) context.turn?.say.push(QUEUED_FULL_SAY);
+    if (context.turn && !context.turn.tail?.includes(QUEUED_FULL_SAY)) (context.turn.tail ??= []).push(QUEUED_FULL_SAY);
     return { status: "line_full", started: false, note: `Only ${QUEUED_PER_TURN} requests from one message can wait in line, so this one was not kept. The founder is told in one short line to ask for the rest again after the earlier jobs ("${QUEUED_FULL_SAY}").` };
   }
   if (context.turn) context.turn.queued = order;
   context.emit({ type: "queued", runId, goal: queuedGoal(goal), order });
   if (queueLine(gate)) {
-    context.turn?.say.push(QUEUED_SAY);
-    return { status: WORK_ONE_AT_A_TIME.queued, started: false, note: `Another job of this founder is still running, so this request was not started now. It is kept and comes back to you by itself right after that job ends - do it then. The founder is told in one short line that you will continue after the earlier job ("${QUEUED_SAY}"). Your turn ends here.` };
+    // 줄 섰다는 한 줄은 늘 보인다 — AI 가 도구 앞에 '열어 볼게요'라고 말했어도(말없는 차례에만 나가는 say 가 아니라 차례 끝 줄 tail). 앞 일이 손님 손을 기다리면 그 사실을 말한다
+    //   말없는 차례면 say 로 한 번(차례 끝 줄은 이미 나간 글과 같으면 다시 붙지 않는다), AI 가 말했으면 차례 끝 줄로
+    const line = gate.busy?.waiting ? QUEUED_WAITING_SAY : QUEUED_SAY;
+    context.turn?.say.push(line);
+    if (context.turn && !context.turn.tail?.includes(line)) (context.turn.tail ??= []).push(line);
+    return { status: WORK_ONE_AT_A_TIME.queued, started: false, note: `Another job of this founder is still running, so this request was not started now. It is kept and comes back to you by itself right after that job ends - do it then. The founder is told in one short line that you will continue after the earlier job ("${line}"). Your turn ends here.` };
   }
   return { status: WORK_ONE_AT_A_TIME.queued, started: false, note: "Another job is still running (or was just started in this turn), so this request was not started now. It is kept and comes back to you by itself right after that job's result is told - do it then. Say nothing now. Your turn ends here." };
+}
+
+/** 앞 일을 거둔다(reap) — 거뒀으면 그 일 번호, 거둔 사실 한 줄은 차례 끝에 늘 보인다. 못 거뒀으면 null */
+async function reapAhead(context: TalkToolContext, gate: WorkGate): Promise<string | null> {
+  const runId = aheadRun(gate);
+  if (!runId || !context.work?.reap) return null;
+  const ok = await context.work.reap(runId).catch(() => false);
+  if (!ok) return null;
+  if (context.turn && !context.turn.tail?.includes(REAPED_SAY)) (context.turn.tail ??= []).push(REAPED_SAY);
+  return runId;
 }
 
 export const TALK_TOOLS: TalkTool[] = [
@@ -426,8 +443,15 @@ export const TALK_TOOLS: TalkTool[] = [
       const busy = context.avoidSites?.length ? null : (await context.work.active?.().catch(() => null)) ?? null;
       // 시작 · 줄 · 조용히 — 판단은 관문 하나(lib/talk/work-line.ts). 버리는 길은 없다
       const gate: WorkGate = { busy, watching: context.watching ?? null, startedThisTurn: context.turn?.startedThisTurn ?? null, sameAsk: sameAsk(context.turn?.message ?? "", context.history ?? []) };
-      const admit = admitWork(gate);
+      let admit = admitWork(gate);
+      // 손님 손을 기다리기만 하는 앞 일(이 화면이 지켜보지 않음 — 닫은 로그인 화면 등)은 거두고 새 일을 시작한다. 거두지 못하면 줄(보이는 한 줄)
+      if (admit === "reap") {
+        const reaped = await reapAhead(context, gate);
+        admit = reaped ? "start" : "queue";
+        if (reaped && context.work) { const work = context.work; context = { ...context, work: { ...work, active: async () => null, start: (spec) => work.start({ ...spec, replacing: reaped }) } }; }
+      }
       if (admit !== "start") return waitInLine(context, gate, admit, goal);
+      if (!context.work) return off;
       if (known && !recipe && !startUrl) { context.turn?.say.push(`${known.title}: 아직 준비하고 있어요.`); return { status: "being_prepared", name: known.title, started: false, say: `${known.title}: 아직 준비하고 있어요.` }; }
       if (startUrl && (startUrl === "about:blank" || !checkUrl(startUrl).ok)) return { error: "that address cannot be opened: only public https sites. Ask the founder for the site, or use a public https address you are sure of" };
       // 시작 주소 · 설명서가 없어도 목표만으로 시작한다(범용 비서 — 목표가 기본 길). 작업 서버 쪽 필수 검사(lib/agent/remote/service.ts AGENT_NO_START)는 그 파일 담당이 푼다

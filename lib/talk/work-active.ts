@@ -6,17 +6,18 @@
  * 물어보지 못했으면(작업 서버가 잠깐 안 됨) 없는 것으로 본다 — 작업 서버가 같은 손님의 두 번째 일을 스스로 막는다(409 owner_active).
  * 규칙 시험: scripts/talk-work-once.test.ts
  */
-export type WorkActive = { runId: string; state: "running" | "ended" } | null;
+/** waiting: 손님 손을 기다리는 중(needs_human — 로그인 · 승인 · 선택). 화면이 지켜보지 않는 이 일은 새 부탁을 막지 않는다(lib/talk/work-line.ts reap) */
+export type WorkActive = { runId: string; state: "running" | "ended"; waiting?: boolean } | null;
 const RUNNING = new Set(["running", "needs_human"]), ENDED = new Set(["done", "failed", "stopped"]);
 
-export async function workActive(deps: { claimed?: string | null; status(runId: string): Promise<string | null>; list(): Promise<Array<{ id: string }> | null> }): Promise<WorkActive> {
+export async function workActive(deps: { claimed?: string | null; status(runId: string): Promise<string | null>; list(): Promise<Array<{ id: string; status?: string }> | null> }): Promise<WorkActive> {
   if (deps.claimed) {
     const status = await deps.status(deps.claimed).catch(() => null);
-    if (status && RUNNING.has(status)) return { runId: deps.claimed, state: "running" };
+    if (status && RUNNING.has(status)) return { runId: deps.claimed, state: "running", ...(status === "needs_human" ? { waiting: true } : {}) };
     if (status && ENDED.has(status)) return { runId: deps.claimed, state: "ended" };
   }
   const first = (await deps.list().catch(() => null))?.[0];
-  return first ? { runId: first.id, state: "running" } : null;
+  return first ? { runId: first.id, state: "running", ...(first.status === "needs_human" ? { waiting: true } : {}) } : null;
 }
 
 /*

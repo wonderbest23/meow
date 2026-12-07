@@ -90,7 +90,7 @@ export type AgentKept = { kind: "choice"; title: string; question: string; optio
   /** 금고형 로그인 카드 — 저장함(saved) · 새 카드에 대체됨(superseded). 값은 없다 */
   | { kind: "vault_login"; title: string; site: string; state: "saved" | "sent" | "superseded" }
   | { /** 답한 뒤 남길 말(answerMessage — 넓힌 카드, 대화에 한 번만) */ kind: "said"; text: string };
-export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss, onLine, emoji, questionClassName, onApproved, onKept, onHold, onSay }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void; /** (채팅 안) 진행 중 한 줄을 위로 넘긴다 — 주면 진행 중에는 대화 안에 아무것도 그리지 않는다(사람이 필요할 때만 펼친 카드 · 승인 카드) */ onLine?: (line: AgentRunLine) => void; /** (채팅 안) 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** (채팅 안) 승인 카드 다음 말풍선(질문)의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string; /** (채팅 안) 답이 받아진 승인 카드 */ onApproved?: (card: AgentApproved) => void; /** (채팅 안) 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드 · 금고형 로그인 알약) */ onKept?: (card: AgentKept) => void; /** (채팅 안) 승인 · 선택을 누른 때(true) · 답이 실패한 때(false) — 부르는 쪽은 그 카드가 기록에 들어갈 때까지(onApproved · onKept) 이 일의 결과 차례를 맡아 둔다(실시간 순서 = 다시 읽은 순서, lib/talk/kept-place.ts) */ onHold?: (on: boolean) => void; /** (채팅 안) 카드가 손님 대신 대화에 보낼 말 — 금고형 로그인 카드의 '기억나지 않나요' 메뉴 */ onSay?: (text: string) => void }) {
+export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss, onClosed, onLine, emoji, questionClassName, onApproved, onKept, onHold, onSay }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void; /** 손님이 팝업을 닫은 뒤(닫기 · 뒤로 가기 · 넘겨받기가 끝나 닫힘 — 팝업이 만든 기록 한 칸을 되돌린 다음) — 대화 카드에서 연 화면이 그 대화로 돌아갈 때 쓴다 */ onClosed?: () => void; /** (채팅 안) 진행 중 한 줄을 위로 넘긴다 — 주면 진행 중에는 대화 안에 아무것도 그리지 않는다(사람이 필요할 때만 펼친 카드 · 승인 카드) */ onLine?: (line: AgentRunLine) => void; /** (채팅 안) 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** (채팅 안) 승인 카드 다음 말풍선(질문)의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string; /** (채팅 안) 답이 받아진 승인 카드 */ onApproved?: (card: AgentApproved) => void; /** (채팅 안) 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드 · 금고형 로그인 알약) */ onKept?: (card: AgentKept) => void; /** (채팅 안) 승인 · 선택을 누른 때(true) · 답이 실패한 때(false) — 부르는 쪽은 그 카드가 기록에 들어갈 때까지(onApproved · onKept) 이 일의 결과 차례를 맡아 둔다(실시간 순서 = 다시 읽은 순서, lib/talk/kept-place.ts) */ onHold?: (on: boolean) => void; /** (채팅 안) 카드가 손님 대신 대화에 보낼 말 — 금고형 로그인 카드의 '기억나지 않나요' 메뉴 */ onSay?: (text: string) => void }) {
   const inline = layout === "inline";
   const [state, setState] = useState<RunState | null>(null);
   const [lost, setLost] = useState<"" | "lost" | "gone">("");
@@ -144,11 +144,11 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const link = useRef<LiveLink | null>(null);
   const pushed = useRef(false);
-  const notify = useRef({ onStatus, onGone, onDismiss, onLine, onApproved, onKept, onHold, onSay });
+  const notify = useRef({ onStatus, onGone, onDismiss, onClosed, onLine, onApproved, onKept, onHold, onSay });
   const endedNow = useRef(false);
   /* 지금 일 상태 · 실행 길 — 넘겨받은 카드를 기록에 넘길 때 함께 적는다(끝난 일이면 끝 상태 한 줄로 남는다) */
   const runNow = useRef<{ status: RunState["status"] | null; where: RunState["where"] | null }>({ status: null, where: null });
-  useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onLine, onApproved, onKept, onHold, onSay }; });
+  useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onClosed, onLine, onApproved, onKept, onHold, onSay }; });
   /* 넘겨받기 상태 기계 — 화면을 직접 만지는 대기 요청 하나에 하나. notice: 닫히기 전 안내 한 줄 · retrying: [다 했어요]를 다시 보내는 중 */
   const handover = useRef<RequestHandover | null>(null);
   const [notice, setNotice] = useState("");
@@ -275,29 +275,40 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
    * 팝업 열고 닫기 — showModal 이 초점을 팝업 안에 가두고 뒤 화면을 막는다. 열 때 뒤로 가기 한 칸을 만들어 두어 휴대폰의 뒤로 가기가 팝업만 닫는다.
    * 닫아도 연결(위의 connect)은 그대로라 작업은 계속되고 작은 카드가 상태를 이어서 보여 준다.
    */
+  /* 팝업이 닫힌 뒤 알림(onClosed) — 팝업이 만든 기록 한 칸을 되돌렸으면(back) 그 되돌림이 끝난 다음에 부른다(뒤이은 화면 이동이 되돌림에 묻히지 않게). 한 번 닫힘에 한 번 */
+  const closedAfterBack = useCallback((back: boolean) => {
+    const call = () => notify.current.onClosed?.();
+    if (!back) { call(); return; }
+    let done = false;
+    const once = () => { if (done) return; done = true; window.removeEventListener("popstate", once); window.clearTimeout(timer); call(); };
+    window.addEventListener("popstate", once);
+    const timer = window.setTimeout(once, 600);
+  }, []);
   useEffect(() => {
     const node = dialog.current;
     if (!node) return; // 채팅 안 펼침에는 dialog 가 없다
     if (!shown) { if (node.open) node.close(); return; }
     if (!node.open) node.showModal();
     if (!pushed.current) { window.history.pushState({ ...(window.history.state as object | null), agentRunOpen: true }, ""); pushed.current = true; }
-    const onPop = () => { pushed.current = false; setOpen(false); };
+    const onPop = () => { pushed.current = false; setOpen(false); closedAfterBack(false); };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [shown]);
+  }, [shown, closedAfterBack]);
   const close = useCallback(() => {
     proxy.current?.blur();
     setOpen(false);
-    if (pushed.current) { pushed.current = false; window.history.back(); }
+    const back = pushed.current;
+    if (back) { pushed.current = false; window.history.back(); }
+    closedAfterBack(back);
     if (endedNow.current) notify.current.onDismiss?.();
-  }, []);
+  }, [closedAfterBack]);
   /* 넘겨받기가 끝나 닫힘 — 채팅 안 펼침은 접고, 팝업은 열려 있을 때만 닫는다(손님이 닫은 카드를 치우지는 않는다) */
   useEffect(() => {
     shut.current = () => {
       setBig(false); setPeek(false);
-      if (!inline && dialog.current?.open) { proxy.current?.blur(); setOpen(false); if (pushed.current) { pushed.current = false; window.history.back(); } }
+      if (!inline && dialog.current?.open) { proxy.current?.blur(); setOpen(false); const back = pushed.current; if (back) { pushed.current = false; window.history.back(); } closedAfterBack(back); }
     };
-  }, [inline]);
+  }, [inline, closedAfterBack]);
 
   /* 서버 화면이 놓일 자리의 크기 — 바뀔 때마다 다시 잰다(안내 줄 수 · 키보드 · 화면 돌리기) */
   const measure = useCallback((node: HTMLDivElement | null) => {
