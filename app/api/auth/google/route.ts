@@ -19,6 +19,8 @@ const schema = z.object({
   /** GIS 가 준 구글 ID 토큰(JWT) */
   credential: z.string().min(20).max(4096),
   remember: z.boolean().optional(),
+  /** 앱의 구글 로그인이 토큰에 넣은 확인값의 원본(있을 때만) */
+  nonce: z.string().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/).optional(),
 });
 
 export async function POST(request: Request) {
@@ -35,5 +37,5 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: { code: "GOOGLE_LOGIN_FAILED", message: "구글 로그인에 실패했어요. 잠시 후 다시 시도해 주세요." } }, { status: 401 });
   }
-  return signInWithProviderIdToken("google", input.credential, input.remember);
+  return signInWithProviderIdToken("google", input.credential, input.remember, input.nonce);
 }
