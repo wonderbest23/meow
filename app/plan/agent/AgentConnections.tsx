@@ -9,6 +9,8 @@ import { StatusBadge } from "../../../components/status-badge";
 import { CONNECTION_CATEGORIES, CONNECTION_KEEP_DAYS, type ConnectionCategory } from "../../../lib/agent/connections";
 import type { ConnectionRow } from "../../../lib/agent/connections-service";
 import { agentBoardHref } from "../../../lib/agent/links";
+import { talkReturnOf } from "../../../lib/connect/talk-return";
+import { useTalkReturn } from "../../../components/use-talk-return";
 import { AgentFrame, AgentLoading } from "./AgentFrame";
 import styles from "./agent.module.css";
 import { PhoneVaultLine } from "../../../components/phone-vault-sheet";
@@ -37,11 +39,14 @@ export default function AgentConnections() {
   const planId = params.get("planId");
   const transferId = params.get("vault") === "transfer" ? params.get("id") : null;
   const { list, failed, reload, disconnect: cut } = useConnections();
-  const run = useConnectRun(() => void reload());
+  // 대화 카드에서 열었으면(?from=talk — lib/connect/talk-return.ts) 뒤로 · 팝업 닫기 · 연결 끝남이 그 대화로
+  const back = talkReturnOf(params);
+  const toTalk = useTalkReturn(back);
+  const run = useConnectRun((why) => { if (!(back && (why === "done" || why === "gone") && toTalk())) void reload(); }, { onClosed: () => void toTalk() });
   const [category, setCategory] = useState<ConnectionCategory | "all">("all");
   const [cutting, setCutting] = useState<string | null>(null);
   const [cutError, setCutError] = useState<string | null>(null);
-  const backHref = agentBoardHref(planId);
+  const backHref = back?.href ?? agentBoardHref(planId);
 
   if (!list && !failed) return <AgentLoading title={CONNECTIONS_TITLE} />;
   const items = list?.items ?? [];

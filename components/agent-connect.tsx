@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { connectionGuide, findConnection } from "../lib/agent/connections";
 import type { ConnectionRow } from "../lib/agent/connections-service";
 import { remoteLive, type LiveTicket } from "../lib/agent/remote/live";
@@ -45,8 +45,11 @@ function viewport() {
   return { width: Math.round(Math.min(Math.max(window.innerWidth - 32, 320), 480)), height: Math.round(Math.min(Math.max(window.innerHeight - 300, 480), 900)) };
 }
 
-/** 연결하기 작업 하나 — start 로 시작하면 팝업이 뜨고, 닫아도 작은 카드(card)가 그 서비스 자리에 남는다. 끝나면 onEnded(목록을 다시 읽는다) */
-export function useConnectRun(onEnded: () => void) {
+/**
+ * 연결하기 작업 하나 — start 로 시작하면 팝업이 뜨고, 닫아도 작은 카드(card)가 그 서비스 자리에 남는다. 끝나면 onEnded(목록을 다시 읽는다).
+ * onClosed: 손님이 팝업을 닫은 뒤(닫기 · 뒤로 가기 · 로그인이 끝나 닫힘) — 대화 카드에서 연 화면은 여기서 그 대화로 돌아간다(lib/connect/talk-return.ts)
+ */
+export function useConnectRun(onEnded: (why: "done" | "failed" | "stopped" | "gone" | "dismissed") => void, options: { onClosed?: () => void } = {}) {
   const [attached, setAttached] = useState<Attached | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
   const [error, setError] = useState<{ connectionId: string; message: string } | null>(null);
@@ -63,13 +66,26 @@ export function useConnectRun(onEnded: () => void) {
   }, [starting, attached]);
 
   const runId = attached?.runId ?? null, ticket = attached?.ticket ?? null;
+  /*
+   * 화면을 떠나면 끝나지 않은 로그인 일을 거둔다 — 이 일은 손님이 로그인해 주기만 기다리므로, 화면 없이 살아남으면 그 손님의 다음 일을 막는다
+   * (2026-12-07 운영: 대화 카드 → 로그인 화면 [닫기] 뒤 그 일이 '직접 하실 차례'로 남아 새 부탁이 그 뒤에 묶였다 — 규칙 시험 scripts/rule-queued-ask-visible.test.ts ⑥).
+   * 떠남 = 이 부품이 사라짐(다른 화면으로 감) · 페이지가 닫힘(pagehide). 앱을 잠깐 내려 두는 것(문자 인증번호 확인 등)은 떠남이 아니다. 끝난 일은 건드리지 않는다
+   */
+  const ended = useRef(false);
+  useEffect(() => {
+    if (!runId) return;
+    ended.current = false;
+    const reap = () => { if (ended.current) return; ended.current = true; void fetch(`/api/agent/runs/${encodeURIComponent(runId)}/stop`, { method: "POST", keepalive: true }).catch(() => undefined); };
+    window.addEventListener("pagehide", reap);
+    return () => { window.removeEventListener("pagehide", reap); reap(); };
+  }, [runId]);
   const connect = useMemo(() => (runId ? remoteLive(runId, ticket) : null), [runId, ticket]);
   const connection = attached ? findConnection(attached.connectionId) : undefined;
   const card = attached && connect
     ? <AgentRunCard key={attached.runId} connect={connect} title={`${attached.name} 연결`} defaultOpen
         recipe={{ site: { name: attached.name, url: "" }, guide: connection ? { login: connectionGuide(connection) } : undefined }}
-        onStatus={(status) => { if (status === "done" || status === "failed" || status === "stopped") onEnded(); }}
-        onGone={() => { setAttached(null); onEnded(); }} onDismiss={() => { setAttached(null); onEnded(); }} />
+        onStatus={(status) => { if (status === "done" || status === "failed" || status === "stopped") { ended.current = true; onEnded(status); } }}
+        onGone={() => { ended.current = true; setAttached(null); onEnded("gone"); }} onDismiss={() => { setAttached(null); onEnded("dismissed"); }} {...(options.onClosed ? { onClosed: options.onClosed } : {})} />
     : null;
   return { start, starting, error, activeId: attached?.connectionId ?? null, card };
 }

@@ -7,7 +7,9 @@ import { ArrowLeft, Unplug } from "lucide-react";
 import { useConnectRun } from "../../../../../components/agent-connect";
 import { CONNECTION_CATEGORIES, CONNECTION_KEEP_DAYS } from "../../../../../lib/agent/connections";
 import { entrustedLine, LOGIN_METHOD_TEXT } from "../../../../../lib/agent/login-method";
-import { APPS_HREF, appDay, appsLookVars, type AppItem, type AppState } from "../../../../../lib/connect/apps";
+import { APPS_HREF, appDay, appDoLine, appsLookVars, type AppItem, type AppState } from "../../../../../lib/connect/apps";
+import type { TalkReturn } from "../../../../../lib/connect/talk-return";
+import { useTalkReturn } from "../../../../../components/use-talk-return";
 import { AppTile } from "../AppTile";
 import styles from "../apps.module.css";
 import { ScreenBackdrop } from "../../../../../components/screen-backdrop";
@@ -20,15 +22,19 @@ import { ScreenBackdrop } from "../../../../../components/screen-backdrop";
  *   로그인 방법      금고 줄 종류만(lib/agent/login-method.ts) — '아이디 / 비밀번호'(값은 가림) · '직접 로그인'. 값은 화면에 오지 않는다
  *   [연결 끊기]     빨간 줄(대입: 미니앱 시트 '삭제' 줄 40) → 확인 창(실측: 열쇠 안내창 12-12 모양) '○○ 연결을 끊을까요?' → 한 번 더 누르면 지운다(03 사실)
  *   연결 전         검정 알약 [연결하기](대입: 안내창 검정 알약 48) — 누르면 기존 연결 팝업에서 손님이 직접 로그인. 지금 시작할 수 없으면 까닭 한 줄
+ * back(대화 카드에서 열었을 때 — lib/connect/talk-return.ts): ← · 로그인 팝업 닫기 · 연결 끝남 · 끊기 모두 그 대화로. '할 수 있는 일'은 카드가 보인 이름과 어긋나지 않게(appDoLine).
+ *   back 이 없으면(설정에서 들어옴) 예전 그대로 — ← 는 앱 · 서비스 연결 목록, 팝업을 닫으면 이 화면에 작은 카드.
  */
 const STATE_LINE: Record<AppState, string> = { connected: "연결됨", ready: "연결할 수 있어요", soon: "준비 중", "each-time": "쓸 때마다 직접 인증", blocked: "연결할 수 없어요" };
 
-export function AppDetail({ item }: { item: AppItem }) {
+export function AppDetail({ item, back = null }: { item: AppItem; back?: TalkReturn | null }) {
   const router = useRouter();
+  const toTalk = useTalkReturn(back);
   const [asking, setAsking] = useState(false);
   const [cutting, setCutting] = useState(false);
   const [cutFailed, setCutFailed] = useState(false);
-  const run = useConnectRun(() => router.refresh());
+  // 대화에서 왔으면: 연결이 끝나면(done) 곧바로, 실패 · 멈춤은 팝업의 까닭을 본 뒤 닫을 때(onClosed) 그 대화로. 설정에서 왔으면 예전처럼 이 화면을 다시 읽는다
+  const run = useConnectRun((why) => { if (!back || (why !== "done" && why !== "gone") || !toTalk()) router.refresh(); }, { onClosed: () => void toTalk() });
   const connected = item.state === "connected";
   const category = CONNECTION_CATEGORIES.find((cat) => cat.id === item.category)?.label ?? "";
 
@@ -37,7 +43,7 @@ export function AppDetail({ item }: { item: AppItem }) {
     setCutting(true); setCutFailed(false);
     try {
       const res = await fetch(`/api/agent/connections/${encodeURIComponent(item.key)}`, { method: "DELETE" });
-      if (res.ok) { router.replace(APPS_HREF); router.refresh(); return; }
+      if (res.ok) { if (!toTalk()) { router.replace(APPS_HREF); router.refresh(); } return; }
       setCutFailed(true);
     } catch { setCutFailed(true); }
     setCutting(false); setAsking(false);
@@ -46,7 +52,7 @@ export function AppDetail({ item }: { item: AppItem }) {
   return <main className={styles.screen} style={appsLookVars()} data-apps-detail={item.key} data-state={item.state} data-screen-bg="white">
     <ScreenBackdrop tone="white" />
     <header className={styles.head}>
-      <Link href={APPS_HREF} className={styles.circle} aria-label="앱 · 서비스 연결로 돌아가기" data-apps-back=""><ArrowLeft className={styles.headIcon} strokeWidth={2} aria-hidden="true" /></Link>
+      <Link href={back?.href ?? APPS_HREF} onClick={(event) => { if (toTalk()) event.preventDefault(); }} className={styles.circle} aria-label={back?.label ?? "앱 · 서비스 연결로 돌아가기"} data-apps-back="" data-apps-back-to={back ? "talk" : "apps"}><ArrowLeft className={styles.headIcon} strokeWidth={2} aria-hidden="true" /></Link>
       <h1 className={styles.title} data-apps-title="">{item.name}</h1>
       <span aria-hidden="true" />
     </header>
@@ -57,7 +63,7 @@ export function AppDetail({ item }: { item: AppItem }) {
     </div>
 
     <dl className={styles.detailFacts} data-apps-detail-facts="">
-      <div><dt>할 수 있는 일</dt><dd>{item.summary}</dd></div>
+      <div><dt>할 수 있는 일</dt><dd data-apps-detail-do="">{appDoLine(item, back?.asked)}</dd></div>
       {connected ? <>
         <div><dt>연결한 날</dt><dd>{appDay(item.connectedAt) || "기록이 없어요"}</dd></div>
         <div><dt>마지막으로 쓴 날</dt><dd>{appDay(item.lastUsedAt) || "아직 쓰지 않았어요"} · {CONNECTION_KEEP_DAYS}일 동안 쓰지 않으면 저절로 끊겨요</dd></div>

@@ -201,6 +201,13 @@ export async function POST(request: Request) {
             // 이번 차례에 이미 답한 요청을 또 넘기지 않게, 차례 안에서는 다시 묻는다
             pending: async () => { if (!turn.runId) return null; const now = await pendingAgentRequest(identity, turn.runId, agentDeps).catch(() => null); return now?.request ? { runId: now.runId, request: now.request } : null; },
             answer: async (runId, requestId, answer) => { const result = await answerAgentRun(identity, runId, { requestId, answer }, agentDeps); return "ok" in result.body && result.body.ok === true; },
+            // 손님 손을 기다리기만 하는, 이 화면이 지켜보지 않는 앞 일 거두기(lib/talk/work-line.ts reap) — 멈추기와 같은 함수(남의 작업은 못 멈춘다). 그 순간에도 기다리는 중일 때만
+            reap: async (runId) => {
+              const now = await pendingAgentRequest(identity, runId, agentDeps).catch(() => null);
+              if (!now || now.status !== "needs_human") return false;
+              const result = await stopAgentRun(identity, now.runId, agentDeps);
+              return "ok" in result.body && result.body.ok === true;
+            },
             // 말로 멈추기 — 작업 카드 [멈추기]와 같은 함수(남의 작업은 못 멈춘다). 멈추기 직전 상태를 다시 읽어 이미 끝난 일은 멈췄다고 하지 않는다
             ...(running && turn.runId ? { stop: async () => {
               const now = await pendingAgentRequest(identity, turn.runId, agentDeps).catch(() => null);

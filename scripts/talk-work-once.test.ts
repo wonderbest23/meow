@@ -71,7 +71,7 @@ async function main() {
   await rule("4) '도는 중'은 작업 서버에 물은 값 — 화면이 보낸 번호는 다시 묻고, 그 손님의 진행 중 목록도 본다", async () => {
     const status = (map: Record<string, string | null>) => async (runId: string) => map[runId] ?? null;
     assert.deepEqual(await workActive({ claimed: "run-a", status: status({ "run-a": "running" }), list: async () => [] }), { runId: "run-a", state: "running" });
-    assert.deepEqual(await workActive({ claimed: "run-a", status: status({ "run-a": "needs_human" }), list: async () => [] }), { runId: "run-a", state: "running" }, "사람 차례도 도는 중");
+    assert.deepEqual(await workActive({ claimed: "run-a", status: status({ "run-a": "needs_human" }), list: async () => [] }), { runId: "run-a", state: "running", waiting: true }, "사람 차례도 도는 중 — 손님 손을 기다린다는 표시와 함께(lib/talk/work-line.ts reap)");
     for (const end of ["done", "failed", "stopped"]) assert.deepEqual(await workActive({ claimed: "run-a", status: status({ "run-a": end }), list: async () => [] }), { runId: "run-a", state: "ended" });
     assert.deepEqual(await workActive({ claimed: null, status: status({}), list: async () => [{ id: "run-b" }] }), { runId: "run-b", state: "running" }, "화면이 모르는 일(다른 기기 · 새로 연 화면)도 목록에서 잡는다");
     assert.equal(await workActive({ claimed: "run-x", status: status({}), list: async () => [] }), null, "없는 번호 · 빈 목록이면 없음");

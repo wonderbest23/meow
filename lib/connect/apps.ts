@@ -1,5 +1,5 @@
 import type { ConnectionRow } from "../agent/connections-service";
-import { CONNECTION_CATEGORIES, type ConnectionCategory } from "../agent/connections";
+import { CONNECTION_CATEGORIES, withObject, type ConnectionCategory } from "../agent/connections";
 import type { LoginMethod } from "../agent/login-method";
 import MEASURED from "./apps-measured.json";
 
@@ -61,6 +61,21 @@ export function searchApps(items: ReadonlyArray<AppItem>, query: string): AppIte
   const q = fold(query);
   if (!q) return [...items];
   return items.filter((item) => fold(item.name).includes(q) || fold(item.summary).includes(q));
+}
+
+/**
+ * 연결 상세의 '할 수 있는 일' 줄 — 대화 카드에서 열었으면(asked = 카드가 보인 서비스 이름, 예 '네이버 메일') 그 부탁과 어긋나지 않게.
+ *   부탁한 이름이 서비스 이름과 같거나, 서비스 이름 뒤에 붙은 말(예 '메일')을 서비스 표 설명이 이미 말하면 → 표 설명 그대로
+ *   아니면 → 표 설명(다른 일을 말한다)을 쓰지 않고 부탁한 이름으로 한 줄('네이버 메일을 로그인 없이 이어서 해요.')
+ * 서비스마다 문구를 덧붙이지 않는다 — 표 설명과 카드 이름만 견준다. 규칙 시험: scripts/rule-card-screen-returns-to-talk.test.ts
+ */
+export function appDoLine(item: Pick<AppItem, "name" | "summary">, asked: string | null | undefined): string {
+  const said = asked ? fold(asked).replace(/[\p{P}\p{S}]/gu, "") : "";
+  const name = fold(item.name).replace(/[\p{P}\p{S}]/gu, "");
+  if (!said || said === name) return item.summary;
+  const rest = said.startsWith(name) ? said.slice(name.length) : said;
+  if (rest && fold(item.summary).includes(rest)) return item.summary;
+  return `${withObject(asked!.trim())} 로그인 없이 이어서 해요.`;
 }
 
 /** 목록에 없을 때 대화로 넘기는 초안 — 이 기기 세션 저장소의 이름 · 주소 표시 · 글 상한 */

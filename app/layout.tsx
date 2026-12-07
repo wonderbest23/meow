@@ -11,6 +11,7 @@ import { AiConsentHost } from "../components/ai-consent/AiConsentHost";
 import { SupportChatLauncher } from "../components/support-chat-launcher";
 /* 앱(안드로이드) 뒤로 단추 — 열린 창부터 닫고, 없으면 앞 화면(lib/client/back-stack.ts) */
 import { NativeBackButton } from "../components/native-back-button";
+import { PressReset } from "../components/press-reset";
 import { PHONE_FRAME_BOOT_SCRIPT } from "../lib/client/phone-frame";
 import { sharedOpenGraph } from "./site-metadata";
 
@@ -39,7 +40,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         * 본문보다 먼저 돌아야 한다(틀을 그릴 때 맨 위 문서의 앱을 띄우지 않는다) — 그래서 <head> 에 둔다.
         */}
       <head><script dangerouslySetInnerHTML={{ __html: PHONE_FRAME_BOOT_SCRIPT }} /></head>
-      <body>{children}<SupportChatLauncher /><LoginDialogHost /><AuthLinkRescue /><AiConsentHost /><NativeBackButton /></body>
+      <body>{children}<SupportChatLauncher /><LoginDialogHost /><AuthLinkRescue /><AiConsentHost /><NativeBackButton /><PressReset /></body>
     </html>
   );
 }

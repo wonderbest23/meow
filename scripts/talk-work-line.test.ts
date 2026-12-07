@@ -65,10 +65,10 @@ async function main() {
   const asksOf = (id: string, queued: Array<{ runId: string; goal?: string; order: number }>): QueuedAsk[] => queued.map((event) => ({ runId: event.runId, id, ...(event.goal ? { goal: event.goal } : {}), order: event.order }));
   const doneCard = (runId: string): TalkMessage => ({ id: `a-${runId}`, role: "assistant", text: "", at: 1, cards: [{ kind: "work", id: `w-${runId}`, title: "맡긴 일", line: "", goal: "", runId, outcome: { status: "done" as const, line: "끝" } } as never] });
 
-  await rule("1 관문 결과는 start · queue · quiet 셋뿐 — 모든 입력 조합, 버림 없음", () => {
-    assert.deepEqual([...WORK_ADMITS].sort(), ["queue", "quiet", "start"]);
+  await rule("1 관문 결과는 start · queue · quiet · reap 넷뿐 — 모든 입력 조합, 버림 없음(reap = 지켜보지 않는 · 손님 손만 기다리는 앞 일을 거두고 시작 — scripts/rule-queued-ask-visible.test.ts)", () => {
+    assert.deepEqual([...WORK_ADMITS].sort(), ["queue", "quiet", "reap", "start"]);
     let seen = 0;
-    const busies = [null, { runId: "run-a", state: "running" as const }, { runId: "run-a", state: "ended" as const }], watches = [null, "run-a", "run-b"], startedList = [null, "run-s"], sames = [false, true];
+    const busies = [null, { runId: "run-a", state: "running" as const }, { runId: "run-a", state: "running" as const, waiting: true }, { runId: "run-a", state: "ended" as const }], watches = [null, "run-a", "run-b"], startedList = [null, "run-s"], sames = [false, true];
     for (const busy of busies)
       for (const watching of watches)
         for (const startedThisTurn of startedList)
@@ -76,7 +76,8 @@ async function main() {
             const gate: WorkGate = { busy, watching, startedThisTurn, sameAsk };
             const got = admitWork(gate), ahead = Boolean(startedThisTurn || busy);
             assert.ok(WORK_ADMITS.includes(got), `셋 밖의 결과: ${got}`);
-            assert.equal(got, !ahead ? "start" : sameAsk ? "quiet" : "queue", JSON.stringify(gate));
+            const reap = !startedThisTurn && busy?.state === "running" && "waiting" in busy && busy.waiting === true && busy.runId !== watching;
+            assert.equal(got, !ahead ? "start" : sameAsk ? "quiet" : reap ? "reap" : "queue", JSON.stringify(gate));
             // 한 줄은 지켜보지 않는 일 뒤에 섰을 때만(이 차례에 막 시작한 일 뒤는 화면이 그 카드를 갖고 있다)
             assert.equal(queueLine(gate), ahead && !startedThisTurn && busy?.runId !== watching, `한 줄: ${JSON.stringify(gate)}`);
             seen += 1;
