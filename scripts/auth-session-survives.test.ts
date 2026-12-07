@@ -21,7 +21,7 @@ import {
  * 일반 규칙:
  *   1) 로그인 쿠키(액세스 · 갱신)는 모두 수명이 있다 — 세션 쿠키 금지. 쿠키를 쓰는 곳은 한 함수(sessionCookieWrites)뿐이고 속성(httpOnly · secure · lax)은 그대로
  *   2) 액세스가 만료(또는 곧 만료)되고 갱신 토큰이 살아 있으면 미들웨어가 그리기 전에 갱신한다 — 첫 화면이 로그인 안내로 떨어지지 않고, 같은 요청의 화면이 새 토큰을 본다
- *   3) 로그인 서버에 닿지 못하면 쿠키를 그대로 둔다(일시 장애로 로그아웃시키지 않는다) · 거절하면 지운다
+ *   3) 로그인 서버에 닿지 못하거나 잠깐 막히면(5xx · 429 · 408) 쿠키를 그대로 둔다(일시 장애로 로그아웃시키지 않는다) · 갱신 토큰 거절(400 · 401 · 403)만 지운다
  *   4) 쿠키를 쓸 수 없는 곳(서버 컴포넌트)에서는 갱신 토큰을 소모하지 않는다
  *   5) 2단계 인증을 켠 계정의 aal1 세션은 미들웨어 갱신에서도 코드 대기로(느슨해지지 않는다)
  */
@@ -121,14 +121,16 @@ async function main() {
     assert.equal(idle.calls.length, 0, "살아 있는 액세스에 갱신을 불렀다");
   });
 
-  await rule("3) 로그인 서버에 닿지 못하면(네트워크 · 5xx · 이상한 답) 쿠키 그대로 · 갱신 토큰을 거절하면(4xx) 지운다", async () => {
-    for (const reply of [() => { throw new Error("network"); }, () => new Response("down", { status: 503 }), () => new Response("{}", { status: 200 })]) {
+  await rule("3) 로그인 서버에 닿지 못하면(네트워크 · 5xx · 잠깐 막힘 429 · 408 · 그 밖의 4xx · 이상한 답) 쿠키 그대로 · 갱신 토큰을 거절하면(400 · 401 · 403) 지운다", async () => {
+    for (const reply of [() => { throw new Error("network"); }, () => new Response("down", { status: 503 }), () => new Response("busy", { status: 429 }), () => new Response("slow", { status: 408 }), () => new Response("?", { status: 404 }), () => new Response("{}", { status: 200 })]) {
       const server = fakeAuthServer(reply as () => Response);
       assert.equal(await freshenSession({ access: EXPIRED, refresh: "r" }, deps(server.fetcher)), null);
     }
-    const rejected = await freshenSession({ access: EXPIRED, refresh: "r" }, deps(fakeAuthServer(() => new Response("{}", { status: 400 })).fetcher));
-    assert.equal(rejected?.outcome, "rejected");
-    assert.deepEqual(rejected!.writes.filter(loginCookie).map((cookie) => [cookie.name, cookie.maxAge]).sort(), [[SESSION_ACCESS_COOKIE, 0], [SESSION_REFRESH_COOKIE, 0]].sort());
+    for (const status of [400, 401, 403]) {
+      const rejected = await freshenSession({ access: EXPIRED, refresh: "r" }, deps(fakeAuthServer(() => new Response("{}", { status })).fetcher));
+      assert.equal(rejected?.outcome, "rejected", `${status} 은 거절`);
+      assert.deepEqual(rejected!.writes.filter(loginCookie).map((cookie) => [cookie.name, cookie.maxAge]).sort(), [[SESSION_ACCESS_COOKIE, 0], [SESSION_REFRESH_COOKIE, 0]].sort());
+    }
   });
 
   await rule("4) 쿠키를 쓸 수 없는 곳(서버 컴포넌트)에서는 갱신 토큰을 소모하지 않는다 — 갱신 전에 쓸 수 있는지 먼저 본다", () => {

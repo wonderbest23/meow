@@ -84,6 +84,9 @@ export function accessNeedsRefresh(input: { access?: string | null; refresh?: st
 type RefreshedUser = { email?: unknown; factors?: unknown };
 type Refreshed = { access_token: string; refresh_token: string; user: RefreshedUser | null };
 
+/** 갱신 토큰을 실제로 거절한 응답 — 이것만 로그인 쿠키를 지운다. 429 · 408 · 그 밖의 4xx 는 5xx 처럼 쿠키 그대로 */
+export const REFRESH_REJECTED_STATUSES: ReadonlySet<number> = new Set([400, 401, 403]);
+
 export type FreshenDeps = {
   url: string;
   apikey: string;
@@ -95,8 +98,8 @@ export type FreshenDeps = {
 
 /**
  * 미들웨어의 갱신 — 쓸 쿠키 목록(없으면 null = 손대지 않는다).
- *   갱신이 필요 없음 · 로그인 서버에 닿지 못함(시간 초과 · 5xx) → null(쿠키 그대로 — 일시 장애로 로그아웃시키지 않는다)
- *   로그인 서버가 갱신 토큰을 거절(4xx) → 로그인 쿠키 지우기(다음 화면이 로그인 안내를 바로 그린다)
+ *   갱신이 필요 없음 · 로그인 서버에 닿지 못함(시간 초과 · 5xx) · 잠깐 막힘(429 요청 너무 많음 · 408 시간 초과) · 그 밖의 4xx → null(쿠키 그대로 — 일시 장애로 로그아웃시키지 않는다)
+ *   로그인 서버가 갱신 토큰을 실제로 거절(400 · 401 · 403 — REFRESH_REJECTED_STATUSES) → 로그인 쿠키 지우기(다음 화면이 로그인 안내를 바로 그린다)
  *   성공 → 새 로그인 쿠키(수명 있음). 2단계 인증을 켠 계정의 aal1 세션이면 코드 대기 쿠키
  */
 export async function freshenSession(cookies: { access?: string | null; refresh?: string | null }, deps: FreshenDeps): Promise<{ writes: CookieWrite[]; outcome: "refreshed" | "second_factor" | "rejected" } | null> {
@@ -115,7 +118,7 @@ export async function freshenSession(cookies: { access?: string | null; refresh?
   } catch {
     return null;
   }
-  if (response.status >= 400 && response.status < 500) {
+  if (REFRESH_REJECTED_STATUSES.has(response.status)) {
     console.warn("[auth] middleware_refresh_rejected", JSON.stringify({ status: response.status }));
     return { writes: sessionClearWrites(), outcome: "rejected" };
   }
