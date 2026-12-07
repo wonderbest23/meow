@@ -74,8 +74,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 /// WebKit 이 계산하는 페이지 바탕색(underPageBackgroundColor)을 지켜보다가 바뀔 때마다 안전 영역에 옮겨 칠한다
 /// (검은 첫 화면은 검게, 흰 화면은 희게).
 ///
-/// 첫 화면을 불러오는 동안에는 검은 바탕 가운데 로고가 숨 쉬듯 커졌다 작아진다(대표 요청 2026-10-14).
-/// 시작 화면(LaunchScreen.storyboard)과 같은 자리·같은 크기(140pt)라 끊김 없이 이어지고, 페이지가 뜨면 사라진다.
+/// 첫 화면을 불러오는 동안에는 웹 첫 로딩(components/first-loading.tsx)과 같은 우주 바탕(LaunchSpace)이 아주 천천히 다가오고,
+/// 가운데 로고(64pt) 아래쪽에 가는 진행 줄이 지나간다(2026-12-07 사장님 '홈페이지처럼 나사 배경으로' — 예전: 검은 바탕 + 숨 쉬는 로고).
+/// 시작 화면(LaunchScreen.storyboard)과 같은 그림 · 같은 자리 · 같은 크기라 끊김 없이 이어지고, 페이지가 뜨면 서서히 사라진다.
+/// 값은 lib/look/ours.json 의 firstLoading 과 같다(시험 first-loading).
 class MainViewController: CAPBridgeViewController {
     private var pageColorObservation: NSKeyValueObservation?
     private var loadingObservation: NSKeyValueObservation?
@@ -162,33 +164,72 @@ class MainViewController: CAPBridgeViewController {
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5
     }
 
+    /// 웹 첫 로딩과 같은 값(lib/look/ours.json firstLoading) — 바탕 #030308 · 로고 64 · 진행 줄 88×2, 바닥에서 72 · 빛 32 · 1.6초 · 그림 24초에 6%
+    private static let spaceColor = UIColor(red: 3 / 255, green: 3 / 255, blue: 8 / 255, alpha: 1)
+    private static let markSize: CGFloat = 64
+    private static let barWidth: CGFloat = 88
+    private static let barHeight: CGFloat = 2
+    private static let barBottom: CGFloat = 72
+    private static let barSegment: CGFloat = 32
+
     private func showLoadingCover(over host: UIView) {
-        setStatusBarStyle(.lightContent) // 덮개는 검은 바탕
+        setStatusBarStyle(.lightContent) // 덮개는 어두운 우주 바탕
         let cover = UIView(frame: host.bounds)
         cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        cover.backgroundColor = .black
+        cover.backgroundColor = Self.spaceColor
+        cover.clipsToBounds = true
+        let space = UIImageView(image: UIImage(named: "LaunchSpace"))
+        space.contentMode = .scaleAspectFill
+        space.frame = cover.bounds
+        space.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.addSubview(space)
         let logo = UIImageView(image: UIImage(named: "LaunchLogo"))
         logo.contentMode = .scaleAspectFit
         logo.translatesAutoresizingMaskIntoConstraints = false
         cover.addSubview(logo)
+        let track = UIView()
+        track.backgroundColor = UIColor(white: 1, alpha: 0.14)
+        track.layer.cornerRadius = Self.barHeight / 2
+        track.clipsToBounds = true
+        track.translatesAutoresizingMaskIntoConstraints = false
+        cover.addSubview(track)
+        let glow = UIView(frame: CGRect(x: 0, y: 0, width: Self.barSegment, height: Self.barHeight))
+        glow.backgroundColor = UIColor(white: 1, alpha: 0.82)
+        glow.layer.cornerRadius = Self.barHeight / 2
+        track.addSubview(glow)
         NSLayoutConstraint.activate([
             logo.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
             logo.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
-            logo.widthAnchor.constraint(equalToConstant: 140),
-            logo.heightAnchor.constraint(equalToConstant: 140),
+            logo.widthAnchor.constraint(equalToConstant: Self.markSize),
+            logo.heightAnchor.constraint(equalToConstant: Self.markSize),
+            track.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            track.bottomAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.bottomAnchor, constant: -Self.barBottom),
+            track.widthAnchor.constraint(equalToConstant: Self.barWidth),
+            track.heightAnchor.constraint(equalToConstant: Self.barHeight),
         ])
         host.addSubview(cover)
         loadingCover = cover
         loadingStartedAt = Date()
-        let pulse = CABasicAnimation(keyPath: "transform.scale")
-        pulse.fromValue = 1.0
-        pulse.toValue = 1.1
-        pulse.duration = 0.8
-        pulse.autoreverses = true
-        pulse.repeatCount = .infinity
-        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        // '동작 줄이기'를 켠 사람에게는 로고를 움직이지 않는다
-        if !UIAccessibility.isReduceMotionEnabled { logo.layer.add(pulse, forKey: "pulse") }
+        // '동작 줄이기'를 켠 사람에게는 움직이지 않는다 — 진행 줄의 빛은 가운데에 멈춘다
+        if UIAccessibility.isReduceMotionEnabled {
+            glow.frame.origin.x = (Self.barWidth - Self.barSegment) / 2
+            return
+        }
+        let drift = CABasicAnimation(keyPath: "transform.scale")
+        drift.fromValue = 1.0
+        drift.toValue = 1.06
+        drift.duration = 24
+        drift.autoreverses = true
+        drift.repeatCount = .infinity
+        drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        space.layer.add(drift, forKey: "drift")
+        let sweep = CABasicAnimation(keyPath: "position.x")
+        sweep.fromValue = -Self.barSegment / 2
+        sweep.toValue = Self.barWidth + Self.barSegment / 2
+        sweep.duration = 1.6
+        sweep.repeatCount = .infinity
+        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        glow.layer.add(sweep, forKey: "sweep")
     }
 
     private func hideLoadingCover() {
@@ -196,11 +237,10 @@ class MainViewController: CAPBridgeViewController {
         loadingCover = nil
         loadingObservation = nil
         setStatusBarStyle(pageStatusBarStyle)
-        // 너무 빨리 뜨면 깜빡이기만 하니 로고가 한 번은 움직이고 사라지게
+        // 너무 빨리 뜨면 깜빡이기만 하니 진행 줄이 한 번은 지나가고 사라지게 — 웹 첫 로딩과 같은 .42초에 서서히
         let wait = max(0, 0.8 - Date().timeIntervalSince(loadingStartedAt))
-        UIView.animate(withDuration: 0.35, delay: wait, options: [.curveEaseOut], animations: {
+        UIView.animate(withDuration: 0.42, delay: wait, options: [.curveEaseOut], animations: {
             cover.alpha = 0
-            cover.subviews.first?.transform = CGAffineTransform(scaleX: 1.2, y: 1.2)
         }, completion: { _ in cover.removeFromSuperview() })
     }
 }

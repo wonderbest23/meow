@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- 앱 시작 화면 — 검은 바탕 가운데 로고(140pt). 앱이 뜨면 MainViewController 의 로딩 화면이 같은 자리·같은 크기로 이어받아 움직인다 -->
+<!-- 앱 시작 화면 — 웹 첫 로딩(components/first-loading.tsx)과 같은 우주 바탕(LaunchSpace, 화면 채움) + 가운데 로고(64pt). 바탕색 = lib/look/ours.json firstLoading 의 fl-bg(#030308). 앱이 뜨면 MainViewController 의 로딩 화면이 같은 자리·같은 크기로 이어받는다(시험 first-loading) -->
 <document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="17132" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
     <device id="retina4_7" orientation="portrait" appearance="light"/>
     <dependencies>
@@ -16,16 +16,23 @@
                         <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFill" image="LaunchSpace" translatesAutoresizingMaskIntoConstraints="NO" id="spc-bg-01">
+                                <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
+                            </imageView>
                             <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchLogo" translatesAutoresizingMaskIntoConstraints="NO" id="snD-IY-ifK">
-                                <rect key="frame" x="117.5" y="263.5" width="140" height="140"/>
+                                <rect key="frame" x="155.5" y="301.5" width="64" height="64"/>
                                 <constraints>
-                                    <constraint firstAttribute="width" constant="140" id="w140-lg-01"/>
-                                    <constraint firstAttribute="height" constant="140" id="h140-lg-01"/>
+                                    <constraint firstAttribute="width" constant="64" id="w140-lg-01"/>
+                                    <constraint firstAttribute="height" constant="64" id="h140-lg-01"/>
                                 </constraints>
                             </imageView>
                         </subviews>
-                        <color key="backgroundColor" white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+                        <color key="backgroundColor" red="0.011764705882352941" green="0.011764705882352941" blue="0.031372549019607843" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
+                            <constraint firstItem="spc-bg-01" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="spc-t-01"/>
+                            <constraint firstItem="spc-bg-01" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="spc-b-01"/>
+                            <constraint firstItem="spc-bg-01" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="spc-l-01"/>
+                            <constraint firstItem="spc-bg-01" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="spc-r-01"/>
                             <constraint firstItem="snD-IY-ifK" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="cx-lg-01"/>
                             <constraint firstItem="snD-IY-ifK" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="cy-lg-01"/>
                         </constraints>
@@ -38,5 +45,6 @@
     </scenes>
     <resources>
         <image name="LaunchLogo" width="140" height="140"/>
+        <image name="LaunchSpace" width="1440" height="2560"/>
     </resources>
 </document>

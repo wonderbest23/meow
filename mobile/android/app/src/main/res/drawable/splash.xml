@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  앱 시작 화면 — 웹 첫 로딩(components/first-loading.tsx)과 같은 우주 바탕 + 가운데 로고(64dp).
+  바탕색 = lib/look/ours.json 의 firstLoading.vars.(fl-bg), 그림 = 웹 public/loading/space-portrait.webp 와 같은 프레임(가장자리가 바탕색으로 어두워져 화면 크기가 달라도 이음매가 없다).
+  시험: scripts/first-loading.test.ts
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#030308" />
+        </shape>
+    </item>
+    <item>
+        <bitmap android:src="@drawable/splash_space" android:gravity="center" />
+    </item>
+    <item>
+        <bitmap android:src="@drawable/splash_mark" android:gravity="center" />
+    </item>
+</layer-list>
