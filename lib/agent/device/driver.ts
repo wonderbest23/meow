@@ -1,4 +1,5 @@
 import type { BrowserDriver, HumanInput, ScreenRead } from "../run/types";
+import { imageInfo } from "../run/image-size";
 import { cleanDeviceRead, cleanDeviceUrl, DEVICE_LIMITS, DEVICE_MUTATING, parseDeviceMessage, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
 
 /*
@@ -27,6 +28,9 @@ export type DeviceDriverOptions = {
 /** deadline: 처음 보낸 때 + 그 걸음의 기다림 — 다시 붙어 다시 보내도 늘지 않는다(2026-12-07 운영: 1.2초마다 다시 붙어 기다림이 처음부터 돌아 6분 넘게 running) */
 type Pending = { command: DeviceCommand; resolve(value: unknown): void; reject(error: Error): void; cancel: (() => void) | null; sent: boolean; deadline: number | null };
 
+/** 앱 부품의 shot 이 줄이기 시작하는 너비(CSS px) — mobile/plugins/device-browser 의 iOS · Android 같은 값 */
+export const SHOT_MAX_WIDTH = 480;
+
 export class DeviceGoneError extends Error { constructor() { super("device_gone"); } }
 
 export class DeviceBrowserDriver implements BrowserDriver {
@@ -49,7 +53,7 @@ export class DeviceBrowserDriver implements BrowserDriver {
   private readonly limits: { stepMs: number; gotoMs: number; connectMs: number };
 
   constructor(private readonly opts: DeviceDriverOptions = {}) {
-    this.size = opts.size ?? { width: 412, height: 640 };
+    this.size = { ...(opts.size ?? { width: 412, height: 640 }) };
     this.schedule = opts.schedule ?? ((fn, ms) => { const timer = setTimeout(fn, ms); (timer as { unref?: () => void }).unref?.(); return () => clearTimeout(timer); });
     this.now = opts.now ?? Date.now;
     this.limits = { stepMs: opts.limits?.stepMs ?? DEVICE_LIMITS.stepMs, gotoMs: opts.limits?.gotoMs ?? DEVICE_LIMITS.gotoMs, connectMs: opts.limits?.connectMs ?? DEVICE_LIMITS.connectMs };
@@ -142,7 +146,20 @@ export class DeviceBrowserDriver implements BrowserDriver {
   async screenshot(): Promise<Uint8Array> {
     const result = await this.call("shot") as { jpeg?: unknown } | null;
     const data = typeof result?.jpeg === "string" && result.jpeg.length <= DEVICE_LIMITS.shot ? result.jpeg : "";
-    return Uint8Array.from(Buffer.from(data, "base64"));
+    const bytes = Uint8Array.from(Buffer.from(data, "base64"));
+    this.learnSize(bytes);
+    return bytes;
+  }
+  /**
+   * 기기 화면의 진짜 크기(CSS px)를 그림에서 배운다 — 앱 부품의 shot 은 너비 SHOT_MAX_WIDTH 까지는 CSS px 그대로(iOS snapshotWidth · Android 배율 1),
+   * 넘으면 그 너비로 줄인다. 손님이 보낸 viewport 는 앱 안 브라우저 자리와 다를 수 있다 — 두뇌는 이 size 로 그림 좌표를 화면 좌표로 바꾼다(같은 물체를 들고 있다).
+   * 그래서 size 는 바꾸지 않는 물체가 아니라 칸을 고쳐 쓴다. 규칙 시험: scripts/run-finish-words.test.ts
+   */
+  private learnSize(bytes: Uint8Array) {
+    const info = imageInfo(bytes);
+    if (!info) return;
+    if (info.width < SHOT_MAX_WIDTH) { this.size.width = info.width; this.size.height = info.height; return; }
+    this.size.height = Math.round(this.size.width * info.height / info.width);
   }
   async click(x: number, y: number) { await this.act("click", { x: Math.round(x), y: Math.round(y) }); }
   async type(text: string) { for (let at = 0; at < text.length; at += DEVICE_LIMITS.typeText) await this.act("type", { text: text.slice(at, at + DEVICE_LIMITS.typeText) }); }
