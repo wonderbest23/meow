@@ -1,13 +1,27 @@
 (function (op, args) {
   "use strict";
   args = args || {};
-  var SECRET = new RegExp("비밀\\s*번호|패스워드|암호|주민\\s*(등록)?\\s*번호|외국인\\s*등록\\s*번호|카드\\s*번호|유효\\s*기간|cvc|cvv|계좌|인증\\s*번호|인증\\s*코드|보안\\s*(문자|코드|카드)|otp|password|passwd|pwd|pin\\b|ssn|card|account|captcha|one-time", "i");
+  var SECRET = new RegExp("비밀\\s*번호|비번|패스워드|암호|주민\\s*(등록)?\\s*번호|외국인\\s*등록\\s*번호|카드\\s*번호|유효\\s*기간|cvc|cvv|csc|계좌|인증\\s*번호|인증\\s*코드|확인\\s*코드|보안\\s*(문자|코드|카드)|자동\\s*입력\\s*방지|otp|password|passwd|passcode|pwd|pin\\b|ssn|card|account|captcha|one-time|security\\s*code|verification\\s*code|sms\\s*code|expir(y|ation|es)|mm\\s*\\/\\s*yy", "i");
   var AUTO = new RegExp("^(cc-|one-time-code|current-password|new-password)");
   var FIELD = ["input", "textarea", "select"];
   var KEYS = ["Enter","Tab","Backspace","Escape","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Delete","Home","End","Space","PageUp","PageDown"];
+  var norm = function (text) {
+    var s = String(text == null ? "" : text);
+    if (typeof s.normalize === "function") s = s.normalize("NFKC");
+    s = s.replace(/[​-‍⁠﻿­]/g, "").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "").toLowerCase();
+    var one = /^[a-z가-힣ㄱ-ㆎ]$/, tokens = s.split(" "), out = [];
+    for (var i = 0; i < tokens.length; i++) {
+      if (one.test(tokens[i]) && i + 1 < tokens.length && one.test(tokens[i + 1])) {
+        var run = tokens[i];
+        while (i + 1 < tokens.length && one.test(tokens[i + 1])) run += tokens[++i];
+        out.push(run);
+      } else out.push(tokens[i]);
+    }
+    return out.join(" ");
+  };
   var secretItem = function (it) {
     if (!it || FIELD.indexOf(it.kind) < 0) return false;
-    var words = (it.label || "") + " " + (it.name || "") + " " + (it.autocomplete || "");
+    var words = norm((it.label || "") + " " + (it.name || "") + " " + (it.autocomplete || ""));
     return it.inputType === "password" || AUTO.test(it.autocomplete || "") || SECRET.test(words);
   };
   var secretNode = function (el) {
@@ -15,7 +29,7 @@
     var tag = el.tagName;
     if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT" && !el.isContentEditable) return false;
     var label = el.labels && el.labels[0] ? el.labels[0].innerText : "";
-    var words = [label, el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title"), el.getAttribute("name"), el.id, el.getAttribute("autocomplete")].join(" ");
+    var words = norm([label, el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title"), el.getAttribute("name"), el.id, el.getAttribute("autocomplete")].join(" "));
     return String(el.type || "").toLowerCase() === "password" || AUTO.test(el.getAttribute("autocomplete") || "") || SECRET.test(words);
   };
   var readScreen = function () { return (() => {
@@ -87,7 +101,7 @@
       var it = part.elements[i], here = it.focusedHere === true;
       delete it.focusedHere;
       if (secretItem(it)) it.value = "";
-      if (here && FIELD.indexOf(it.kind) >= 0) focused = elements.length;
+      if (here) focused = elements.length;
       elements.push(it);
     }
     return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight, keys: KEYS };

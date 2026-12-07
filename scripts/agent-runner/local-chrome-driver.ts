@@ -224,7 +224,8 @@ export class LocalChromeDriver implements BrowserDriver {
         el.rect = { ...el.rect, x: el.rect.x + dx, y: el.rect.y + dy };
         // 민감한 칸의 값은 읽지 않는다
         if (sensitiveField(el)) el.value = "";
-        if (focusedHere && (el.kind === "input" || el.kind === "textarea" || el.kind === "select")) focused = elements.length;
+        // 포커스는 무엇이든 적는다(단추 · 링크 포함) — 포커스된 단추에서 Enter · Space 는 그 단추를 누르는 것이라 안전 검사(guard.ts pressTarget)가 누르기와 같은 판정을 한다
+        if (focusedHere) focused = elements.length;
         elements.push(el);
       }
       if (depth >= 2) return;
