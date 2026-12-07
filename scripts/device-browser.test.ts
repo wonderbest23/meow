@@ -471,6 +471,23 @@ async function main() {
     assert.equal((swift.match(/callAsyncJavaScript\(/g) ?? []).length, 1, "iOS: 사이트 화면에서 도는 코드는 화면 스크립트 하나(웹이 보낸 코드를 돌리지 않는다)");
     assert.equal((java.match(/evaluateJavascript\(/g) ?? []).length, 1, "안드로이드: 같은 규칙");
     assert.doesNotMatch(swift, /evaluateJavaScript\(/, "iOS: 다른 실행 길이 없다");
+    // 앱 부품은 앱 화면에 뜬 어느 페이지(허용 주소의 다른 사이트 포함)에서든 불릴 수 있다 — 사이트 화면을 보거나(shot · run) 바꾸거나(open · navigate · show) 차례를 푸는(turn) 걸음은
+    // 모두 오늘창업 화면만 부를 수 있다. 덜어 내기만 하는 걸음(pause · hide · close)만 예외. 2026-12-07: shot · turn 이 이 확인 없이 남아 있었다
+    const lessen = new Set(["pause", "hide", "close"]);
+    const methodsOf = (source: string, head: RegExp) => {
+      const heads = [...source.matchAll(head)];
+      return heads.map((m, i) => ({ name: m[1], body: source.slice(m.index!, i + 1 < heads.length ? heads[i + 1].index : source.length) }));
+    };
+    for (const [name, methods] of [
+      ["iOS", methodsOf(swift, /@objc func (\w+)\(_ call: CAPPluginCall\)/g)],
+      ["안드로이드", methodsOf(java, /public void (\w+)\(PluginCall call\)/g)],
+    ] as const) {
+      assert.deepEqual(methods.map((m) => m.name).sort(), ["close", "hide", "navigate", "open", "pause", "run", "shot", "show", "turn"], `${name}: 부품 걸음 목록`);
+      for (const method of methods) {
+        if (lessen.has(method.name)) continue;
+        assert.match(method.body, /trustedCaller\(\)/, `${name}: ${method.name} 은 오늘창업 화면만 부를 수 있다(trustedCaller)`);
+      }
+    }
   }
 
   // ── 7) 손님 기기 쪽 다리(lib/agent/device/bridge.ts) · 화면 연결 — 같은 표로 거르고 · 온 차례대로 · 만짐은 그대로 전한다 ─────
