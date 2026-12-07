@@ -56,8 +56,17 @@ export type ClaudeTrace =
 /**
  * 두뇌에게 간 화면 그림 한 장의 기록 — 값(그림 · 주소 · 화면 글)은 싣지 않는다.
  *   none 의 까닭: withheld(엔진이 가림 — 금고 값을 넣은 화면 · 본인확인 중) · empty(드라이버가 빈 그림 — 기기 앱 부품이 그림을 못 찍음 · 상한 넘음) · unreadable(그림 머리를 못 읽음)
+ *                 · blank(기기가 찍은 그림이 한 색이라 웹 다리가 보내지 않음 — lib/agent/device/bridge.ts blankPixels)
  */
-export type ShotNote = { kind: "png" | "jpeg"; w: number; h: number; bytes: number } | { kind: "none"; why: "withheld" | "empty" | "unreadable" };
+export type ShotNote = { kind: "png" | "jpeg"; w: number; h: number; bytes: number } | { kind: "none"; why: "withheld" | "empty" | "unreadable" | "blank" };
+
+/**
+ * 그림이 없는 차례에 두뇌에게 — 요소 목록이 지금 화면이다. 2026-12-07 운영: 빈 그림을 받은 두뇌가 '화면이 제대로 보이지 않아'라며 손님에게 넘겼다.
+ * 그림이 없다는 것은 손님이 할 일이 아니다 — 넘기지도, 말하지도 않는다. 규칙 시험: scripts/device-blank-shot.test.ts
+ */
+export const NO_SHOT_LINE = "(No screenshot this turn. Use the element list.) The screen text and element list above are the current screen: keep working from them, and check results there (for example a notice, a count, or a changed button). A missing screenshot is not a reason to stop, give up, or ask the customer, and do not mention it to the customer.";
+/** 시스템 지시의 '화면' 칸 — 그림 없는 차례 */
+export const NO_SHOT_RULE = "- Some turns come without a screenshot. Then the screen text and element list are the screen: act on their coordinates as usual and never hand over to the customer or tell them about it because a screenshot is missing.";
 
 export type ClaudeBrainOptions = {
   call: ClaudeCall;
@@ -249,6 +258,7 @@ export function buildSystemPrompt(input: { goal: string; recipe?: AgentRecipe; v
     "",
     "## How the screen works",
     "- Each turn you receive the current screenshot and a text list of the elements on screen: label, kind, centre coordinates, current value. Coordinates are screenshot pixels. You get this automatically after every action, so you do not need the screenshot tool.",
+    NO_SHOT_RULE,
     "- Take one action per turn.",
     "- Text field: left_click it, then type the value on the next turn. If the list shows it already holds the right value, move on.",
     "- Dropdown (kind select): use select_option with the dropdown's coordinates and the exact option text from the list. Clicking a dropdown does not work here because its option list is not drawn in the screenshot.",
@@ -441,9 +451,9 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
     const scale = size && options.screen ? { x: size.width / options.screen.width, y: size.height / options.screen.height } : { x: 1, y: 1 };
     const blocks: Block[] = [{ type: "text", text: describeScreen(input.observation, input.sealed, scale) }];
     if (shot && size) blocks.push({ type: "image", source: { type: "base64", media_type: size.mediaType, data: toBase64(shot) } });
-    else blocks.push({ type: "text", text: "(No screenshot this turn. Use the element list.)" });
-    // 호출 기록에 이 그림이 갔는지 — 엔진이 가렸으면(undefined) withheld, 드라이버가 빈 그림이면 empty, 머리를 못 읽으면 unreadable
-    sentShot = size && shot ? { kind: size.mediaType === "image/png" ? "png" : "jpeg", w: size.width, h: size.height, bytes: shot.length } : { kind: "none", why: !shot ? "withheld" : shot.length === 0 ? "empty" : "unreadable" };
+    else blocks.push({ type: "text", text: NO_SHOT_LINE });
+    // 호출 기록에 이 그림이 갔는지 — 엔진이 가렸으면(undefined) withheld, 기기가 한 색 그림이라 보내지 않았으면 blank, 드라이버가 빈 그림이면 empty, 머리를 못 읽으면 unreadable
+    sentShot = size && shot ? { kind: size.mediaType === "image/png" ? "png" : "jpeg", w: size.width, h: size.height, bytes: shot.length } : { kind: "none", why: !shot ? "withheld" : shot.length === 0 ? (input.observation.screenshotWhy === "blank" ? "blank" : "empty") : "unreadable" };
     return blocks;
   }
   /** 그림 좌표 → 화면 좌표 */

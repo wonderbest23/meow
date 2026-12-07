@@ -134,3 +134,10 @@ export function cleanDeviceCommand(raw: unknown): DeviceCommand | null {
  * 그림은 화면 너비(CSS px)로 간다: Android 부품은 그렇게 찍고, iOS 부품은 화면 배율로 찍어 웹 다리(bridge.ts)가 줄인다
  */
 export const SHOT_MAX_WIDTH = 480;
+
+/**
+ * 기기가 화면 그림 대신 보내는 까닭 — shot 답 { jpeg: "", why: SHOT_BLANK }. 찍힌 그림이 사실상 한 색(빈 그림)이었다는 뜻.
+ * 2026-12-07 운영: 앱 안 브라우저가 숨어 있을 때(AI 차례 · 기기 화면 카드가 닫힘) iOS 부품이 찍은 그림이 매번 같은 한 색 그림이었다 — 두뇌는 그 그림을 보고 '화면이 안 보인다'며 손님에게 넘겼다.
+ * 웹 다리(bridge.ts blankPixels)가 판별해 그림을 보내지 않으면, 두뇌는 그림 없이 요소 목록으로 일하고 호출 기록에는 그림 없음 까닭 blank 가 남는다
+ */
+export const SHOT_BLANK = "blank";

@@ -68,7 +68,8 @@ export type ScreenElement = {
 export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 입력이 들어갈 칸(elements 의 순번) */ focused: number | null };
 
 /** 두뇌가 보는 화면 */
-export type Observation = { url: string; title: string; screenshot?: Uint8Array; text?: string; elements?: ScreenElement[]; focused?: number | null };
+/** screenshotWhy: 그림이 빈 까닭을 드라이버가 알 때 — blank(기기가 찍은 그림이 한 색이라 보내지 않음, lib/agent/device/protocol.ts SHOT_BLANK) */
+export type Observation = { url: string; title: string; screenshot?: Uint8Array; screenshotWhy?: "blank"; text?: string; elements?: ScreenElement[]; focused?: number | null };
 
 /** 금고 값의 어느 부분 — 아이디 · 비밀번호(칸에 입력) · 로그인 상태(쿠키 묶음을 브라우저에 되돌림) */
 /** totp: 사이트 2단계 키로 만든 6자리 코드(시드가 아니다 — lib/agent/vault-login/totp.ts). 이름은 금고 사용 기록의 칸 이름(username · password · totp)과 같다 */
@@ -120,6 +121,8 @@ export interface BrowserDriver {
   close(): Promise<void>;
   /** (있으면) 바로 앞 goto 의 첫 문서 HTTP 번호 — 사이트가 막았는지 알아채는 데만 쓴다(site-block.ts). 모르면 null */
   readonly lastStatus?: number | null;
+  /** (있으면) 바로 앞 screenshot 이 빈 그림이었던 까닭 — 기기 안 브라우저가 한 색 그림 대신 보낸 blank. 모르면 null */
+  readonly lastShotWhy?: "blank" | null;
 }
 
 /** 두뇌에게 건네는 지난 걸음 — 손님이 넘겨받은 동안의 일은 '넘겨받았다'는 사실만 있다 */
