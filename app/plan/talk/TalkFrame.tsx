@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { TalkDrawer, TalkTabBar, type TalkTabId } from "./TalkNav";
 import { TalkAwayNotice } from "./TalkAwayNotice";
 import Link from "next/link";
@@ -11,6 +11,8 @@ import { ScreenBackdrop } from "../../../components/screen-backdrop";
 import { useTalkProfile } from "./talk-profile";
 import { useT } from "../../../lib/i18n/client";
 import { useFrameViewport } from "./use-frame-viewport";
+import { talkLinkAction } from "../../../lib/talk/talk-links";
+import { goTalkAction } from "./use-talk-extras";
 import styles from "./frame.module.css";
 
 export { TALK_PARTNER };
@@ -47,6 +49,20 @@ export function TalkFrame({ title, state, sheet, busy, working = false, planId, 
   const path = (usePathname() || "").replace(/\/$/, "");
   const current = TAB_OF[path] ?? null;
   const [drawer, setDrawer] = useState(false);
+  const router = useRouter();
+  /*
+   * 틀 안의 옛 화면 주소 링크(☰ 서랍 '사업계획서' · '홈페이지' 등 — 서버가 옛 스튜디오로 보낸다)는 따라가지 않고 대화에서 그 일을 시작한다(lib/talk/talk-links.ts 표 한 곳).
+   * 2026-12-07 사이트 점검 A-48 · 49. 새 탭 · 수정 키를 누른 클릭은 그대로 둔다.
+   */
+  const onLink = (event: ReactMouseEvent<HTMLElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = (event.target as Element | null)?.closest?.("a[href]");
+    if (!(anchor instanceof HTMLAnchorElement) || (anchor.target && anchor.target !== "_self")) return;
+    const action = talkLinkAction(anchor.getAttribute("href") ?? "", window.location.origin);
+    if (!action) return;
+    goTalkAction(action, event, (href) => router.push(href));
+    setDrawer(false);
+  };
   const mini = variant === "miniapp", room = variant === "room";
   // 아래 탭 줄이 없는 변형 — 미니앱 화면(실측 12-8) · 통화 방(실측 — lib/talk/call-rooms.ts)
   const noTabs = mini || room;
@@ -69,7 +85,7 @@ export function TalkFrame({ title, state, sheet, busy, working = false, planId, 
   const center = mini ? <div className={styles.who}><span className={`${styles.logo} ${styles.logoMini}`} data-talk-logo=""><img src="/today-startup-mark-2026-128.webp" width="30" height="30" alt="" /></span></div>
     : room && heading ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-room-head=""><b className={styles.roomTitle}>{heading.title}</b><span className={styles.roomSub}>{heading.sub}</span></div>
     : working ? <div className={`${styles.who} ${styles.whoPlain}`} data-talk-plain-status=""><Link href={profile ? TALK_PROFILE_HREF : TALK_SETTINGS_HREF} className={styles.pill} aria-label={profile ? TALK_PILL_LABEL.profile : TALK_PILL_LABEL.settings} data-talk-work-pill=""><b>{TALK_PARTNER}</b></Link></div> : null;
-  return <main className={styles.page} ref={frameRef} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone} data-keyboard={keyboard ? "up" : undefined}>
+  return <main className={styles.page} ref={frameRef} data-talk={state} data-talk-frame="" data-talk-variant={variant} data-sheet={sheet ? "" : undefined} aria-busy={busy || undefined} aria-label={title} data-screen-bg={tone} data-keyboard={keyboard ? "up" : undefined} onClickCapture={onLink}>
     <ScreenBackdrop tone={tone} />
     <div className={styles.body} inert={drawer}>{children}</div>
     <div className={styles.fade} aria-hidden="true" />

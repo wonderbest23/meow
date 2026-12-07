@@ -12,6 +12,7 @@ import { TalkMemoryProvider } from "./talk-memory";
 import { talkProfileOn } from "../../../lib/talk/profile-server";
 import { TalkProfileProvider } from "./talk-profile";
 import { TalkLogin } from "./TalkLogin";
+import { talkEventsEnabled } from "../../../lib/talk/live-events";
 
 export const metadata: Metadata = { title: "오늘창업과 대화 | 오늘창업" };
 export const dynamic = "force-dynamic";
@@ -31,6 +32,7 @@ export default async function TalkPage() {
   if (vaultAccessEnabled()) { const identity = gate.identity; after(() => renewVaultAccessOnVisit(identity, vaultAccessDeps())); }
   // 결과물 스위치를 켠 운영자 — 답한 승인 카드 · 끝난 브라우저 카드의 화면 캡처를 보관함에도(lib/artifacts/capture-client.ts)
   // 기억(TALK_MEMORY_ENABLED — lib/talk/memory-server.ts)이 켜져 있으면 떠날 때 대화 한 덩어리를 정리한다.
+  // 실시간 통로(TALK_EVENTS_ENABLED)가 꺼져 있으면 화면이 /api/talk/events 를 부르지 않는다(live — 규칙 시험 scripts/talk-live-events.test.ts)
   // 프로필(기억 또는 예약 스위치 + 볼 수 있는 계정 — lib/talk/profile-server.ts)이 켜져 있으면 ☰ 메뉴에 프로필 줄 · 일하는 동안 알약이 프로필로 간다
-  return <TalkProfileProvider on={Boolean(talkProfileOn({ operator: gate.sees }))}><TalkMemoryProvider on={Boolean(talkMemoryServer({ operator: gate.sees }))}><Talk extras={talkExtrasOn(gate.sees)} artifacts={artifactsOpen(gate.sees)} /></TalkMemoryProvider></TalkProfileProvider>;
+  return <TalkProfileProvider on={Boolean(talkProfileOn({ operator: gate.sees }))}><TalkMemoryProvider on={Boolean(talkMemoryServer({ operator: gate.sees }))}><Talk extras={talkExtrasOn(gate.sees)} artifacts={artifactsOpen(gate.sees)} live={talkEventsEnabled()} /></TalkMemoryProvider></TalkProfileProvider>;
 }

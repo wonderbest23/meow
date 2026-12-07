@@ -29,6 +29,8 @@ function find(css: string, selector: string): Record<string, string> | null {
 }
 function decl(css: string, selector: string): Record<string, string> { const found = find(css, selector); if (!found) throw new Error(`CSS 에 '${selector}' 규칙이 없어요`); return found; }
 const px = (value: number) => `${value}px`;
+// 대화 화면 글자 크기는 rem(큰 글씨 200% 따라감, 2026-12-07 사이트 점검 A-61) — 16px = 1rem
+const rem = (value: number) => `${String(+(value / 16).toFixed(4)).replace(/^0\./, ".")}rem`;
 const scrim = (alpha: number) => new RegExp(`^rgb\\(0 0 0 / 0?${String(alpha).replace(/^0/, "")}\\)$`);
 
 async function main() {
@@ -68,7 +70,7 @@ async function main() {
     const H = V.sheetHead, head = decl(talkCss, ".sheet header"), title = decl(talkCss, ".sheet header strong"), close = decl(talkCss, ".close");
     assert.ok(!head["border-bottom"], `머리 구분선(${head["border-bottom"]})이 있어요`);
     assert.equal(head.height, px(H.contentTop), "머리 높이 = 내용 위 93");
-    assert.equal(title["font-size"], px(V.sheet.title)); assert.equal(title["font-weight"], String(V.sheet.titleWeight)); assert.equal(title["text-align"], "center");
+    assert.equal(title["font-size"], rem(V.sheet.title)); assert.equal(title["font-weight"], String(V.sheet.titleWeight)); assert.equal(title["text-align"], "center");
     assert.equal(title["padding-top"], px(H.titleTop), "제목 위");
     assert.equal(close.width, px(H.close)); assert.equal(close.height, px(H.close)); assert.equal(close["border-radius"], "50%");
     assert.equal(close.top, px(H.closeTop)); assert.equal(close.right, px(H.closeRight));

@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { findCardMessage, TALK_FIND_PARAM } from "../../../lib/artifacts/archive-actions";
 import type { TalkMessage } from "../../../lib/talk/protocol";
 import { readTalkJump, TALK_SEARCH } from "../../../lib/talk/search";
-import { takeTalkSend } from "../../../lib/talk/send-once";
+import { queueTalkSend, takeTalkSend, TALK_SEND_EVENT } from "../../../lib/talk/send-once";
+import { talkLinkGo, TALK_PATH, type TalkLinkAction } from "../../../lib/talk/talk-links";
 
 /*
  * 대화 화면에 붙는 세 길 — Talk.tsx 에는 부르는 줄만 둔다.
- *   useTalkSendOnce  보관함 만들기 시트 '미니앱' 줄(참고 앱 실측 12-8) — 열 때 세션 저장소의 열쇠를 한 번 꺼내(lib/talk/send-once.ts), 대화가 준비되면 손님 말로 한 번 보낸다
+ *   useTalkSendOnce  보관함 만들기 시트 '미니앱' 줄(참고 앱 실측 12-8) · ☰ 서랍 메뉴 — 열 때, 그리고 이미 열려 있으면 적었다는 알림(TALK_SEND_EVENT)마다
+ *                    세션 저장소의 열쇠를 한 번 꺼내(lib/talk/send-once.ts), 대화가 준비되면 손님 말로 한 번 보낸다(대화 탭에서 누른 메뉴도 같은 일 — 2026-12-07 점검 A-46)
  *   useTalkFind      보관함 '대화에서 보기'(R-FILE-1 · open_chat_file_message) — 주소의 ?find= 카드가 든 말풍선까지 내린다. 이 기기 대화에 없으면 그냥 대화를 연다
  *   useTalkJump      대화 찾기(app/plan/talk/search) 결과 — 주소의 ?msg= 말까지 내려 가운데에 두고 잠깐 강조(TALK_SEARCH.highlightMs). 그 말이 이 기기에 아직 없으면 서버 기록이 들어올 때까지 기다린다
  * 규칙 시험: scripts/artifacts-archive.test.ts · scripts/ui-rules-archive.mjs(규칙 ㉒) · scripts/talk-search.test.ts · scripts/ui-rules.d/talk-search.mjs
@@ -16,14 +18,36 @@ import { takeTalkSend } from "../../../lib/talk/send-once";
 const session = () => { try { return window.sessionStorage; } catch { return null; } };
 
 export function useTalkSendOnce(ready: boolean, send: (text: string) => void) {
-  const taken = useRef<string | null | undefined>(undefined);
-  useEffect(() => { if (taken.current === undefined) taken.current = takeTalkSend(session()); }, []);
+  const [taken, setTaken] = useState<string[]>([]);
   useEffect(() => {
-    if (!ready || !taken.current) return;
-    const text = taken.current;
-    taken.current = null;
+    const take = () => { const text = takeTalkSend(session()); if (text) setTaken((list) => [...list, text]); };
+    take();
+    window.addEventListener(TALK_SEND_EVENT, take);
+    return () => window.removeEventListener(TALK_SEND_EVENT, take);
+  }, []);
+  useEffect(() => {
+    if (!ready || !taken.length) return;
+    const [text] = taken;
+    setTaken((list) => list.slice(1));
     send(text);
-  }, [ready, send]);
+  }, [ready, taken, send]);
+}
+
+/**
+ * 메뉴에서 대화의 일을 시작 — 한 길(☰ 서랍 '새 미니앱 만들기' · 옛 주소 링크(계획서 · 홈페이지) 모두).
+ *   이미 그 대화에 있으면 주소를 바꾸지 않고(이동 막음) 적기만 한다 → 열린 대화 화면이 알림을 듣고 바로 보낸다.
+ *   다른 화면이면 알리지 않고 적은 뒤 그 대화로 간다(push 가 있으면 여기서, 없으면 링크가 간다) → 대화 화면이 열 때 꺼낸다.
+ *   대화 화면에서 다른 사업의 대화로 갈 때는 새로 연다(같은 화면이 주소만 바꾸면 지금 대화가 그 말을 가져간다).
+ * 규칙 시험: scripts/rule-menu-send-on-talk.test.ts
+ */
+export function goTalkAction(action: TalkLinkAction, event?: { preventDefault(): void }, push?: (href: string) => void) {
+  const here = `${window.location.pathname}${window.location.search}`;
+  const go = talkLinkGo(here, action, window.location.origin);
+  if (go.stay) { event?.preventDefault(); if (action.send) queueTalkSend(session(), action.send); return; }
+  if (action.send) queueTalkSend(session(), action.send, Date.now(), false);
+  if (!push) return;
+  event?.preventDefault();
+  if (window.location.pathname.replace(/\/+$/, "") === TALK_PATH) window.location.assign(go.href); else push(go.href);
 }
 
 const FIND = /^[A-Za-z0-9_-]{1,80}$/;

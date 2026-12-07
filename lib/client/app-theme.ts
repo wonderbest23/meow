@@ -1,8 +1,8 @@
 /*
- * 로그인 뒤 화면(/plan · 고객센터)의 화면 테마 — 시스템 / 라이트 / 다크 (lovable 구조 5단계).
+ * 로그인 뒤 화면(/plan · 고객센터)과 로그인 · AI 동의 화면(/account)의 화면 테마 — 시스템 / 라이트 / 다크 (lovable 구조 5단계).
  * 고른 값은 이 기기에만 저장한다(localStorage). 기본은 라이트.
  * <html data-app-theme="light|dark"> 하나로 토큰(components/workspace-theme.module.css)이 바뀐다.
- * 로그인 전 화면(/ · 로그인 · 가입)은 .theme/.tokens 를 쓰지 않거나 이 표식을 지운 뒤 열려 영향이 없다.
+ * 첫 화면(/)은 표식을 지운 뒤 열려 영향이 없다. 로그인 · 가입 · 동의 화면은 2026-12-07(점검 A-60)부터 같은 테마를 따른다(app/account/layout.tsx).
  */
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";

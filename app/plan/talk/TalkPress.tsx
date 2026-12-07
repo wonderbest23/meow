@@ -7,6 +7,7 @@ import type { TalkReply } from "../../../lib/talk/protocol";
 import { TALK_REACTIONS } from "../../../lib/talk/reactions";
 import { REWIND_TITLE } from "../../../lib/talk/rewind";
 import { copyText } from "../../../lib/app-prefs/share-client";
+import { createPressHold, type PressHold } from "../../../lib/talk/press-hold";
 import styles from "./talk.module.css";
 
 /*
@@ -20,27 +21,36 @@ import styles from "./talk.module.css";
  *             그 글을 손잡이로 고르는 화면 + 같은 메뉴 판에 [복사 · 전체 선택](TalkReactions.tsx SelectOverlay).
  *   되돌리기를 누르면 가운데 확인창(316 · r33 · 막 24%): 제목 · 본문(lib/talk/rewind.ts — 시작한 서버 일은 계속된다고 말한다) · 왼쪽 취소(검정) · 오른쪽 되돌리기(빨강).
  * 구현(대입): 상자와 말풍선 사이 8(반응 줄 사이 7 에 가깝게) · 상자 안쪽 6(입력창 원 안쪽 6) · 화면 가장자리 여백 12(말풍선 옆 여백 12) · 아래에 자리가 없을 때 상자는 반응 줄 위.
- * 규칙 시험: scripts/talk-frame-measured.test.ts(R-PRESS-1 · 3-8) · scripts/talk-send.test.ts
+ * 누르기 판정(0.45초 · 움직임 8 · 자리 이동은 끊지 않음)은 lib/talk/press-hold.ts 한 곳.
+ * 규칙 시험: scripts/talk-frame-measured.test.ts(R-PRESS-1 · 3-8) · scripts/talk-send.test.ts · scripts/rule-press-any-focus.test.ts
  */
 type Box = { top: number; bottom: number; left: number; right: number; width: number; height: number };
 /** part: 한 답 안의 몇 번째 말풍선(반응은 말풍선 단위) · node: 누른 말풍선(선택할 글) */
 export type PressTarget = { id: string; text: string; role: TalkReply["role"]; part?: number; rewind?: string; rect?: Box; node?: HTMLElement };
-const HOLD_MS = 450;
 const GAP = 8, EDGE = 12;
 /** 반응 줄 높이 · 말풍선과 사이(실측 3-7) */
 const REACT_HEIGHT = 46, REACT_GAP = 7;
 const boxOf = (node: Element): Box => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
 
 export function usePress(open: (target: PressTarget) => void) {
-  const timer = useRef<number | null>(null), start = useRef<{ x: number; y: number } | null>(null);
-  const clear = () => { if (timer.current !== null) window.clearTimeout(timer.current); timer.current = null; start.current = null; };
+  // 판정은 lib/talk/press-hold.ts 한 곳 — 손가락이 움직였는지로만 끊는다(말풍선이 손가락 밑에서 밀려도 끊지 않는다 · 2026-12-07 점검 A-29)
+  const hold = useRef<PressHold | null>(null);
+  const stop = () => { hold.current?.end(); hold.current = null; };
   return (target: PressTarget) => ({
     "data-talk-press": "",
-    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => { if (event.button !== 0) return; clear(); const node = event.currentTarget; start.current = { x: event.clientX, y: event.clientY }; timer.current = window.setTimeout(() => { clear(); open({ ...target, rect: boxOf(node), node }); }, HOLD_MS); },
-    // 손가락이 움직이면(스크롤) 길게 누르기가 아니다
-    onPointerMove: (event: ReactPointerEvent) => { if (start.current && Math.hypot(event.clientX - start.current.x, event.clientY - start.current.y) > 8) clear(); },
-    onPointerUp: clear, onPointerCancel: clear, onPointerLeave: clear,
-    onContextMenu: (event: ReactMouseEvent<HTMLElement>) => { event.preventDefault(); clear(); open({ ...target, rect: boxOf(event.currentTarget), node: event.currentTarget }); },
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+      if (event.button !== 0) return;
+      stop();
+      const node = event.currentTarget;
+      // 누른 말풍선이 움직여도(입력창 초점이 풀려 탭 줄이 돌아옴 · 자판이 내려감) move · up 이 이 말풍선으로 오게 포인터를 잡는다
+      try { node.setPointerCapture?.(event.pointerId); } catch { /* 이미 놓친 포인터 */ }
+      hold.current = createPressHold(() => { hold.current = null; open({ ...target, rect: boxOf(node), node }); }, { set: (run, ms) => window.setTimeout(run, ms), clear: (id) => window.clearTimeout(id) });
+      hold.current.down(event.clientX, event.clientY);
+    },
+    // 손가락이 움직이면(스크롤 · 끌기) 길게 누르기가 아니다 — 자리 이동(leave)은 까닭이 아니다
+    onPointerMove: (event: ReactPointerEvent) => hold.current?.move(event.clientX, event.clientY),
+    onPointerUp: stop, onPointerCancel: stop,
+    onContextMenu: (event: ReactMouseEvent<HTMLElement>) => { event.preventDefault(); stop(); open({ ...target, rect: boxOf(event.currentTarget), node: event.currentTarget }); },
   });
 }
 

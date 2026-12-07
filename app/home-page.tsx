@@ -18,6 +18,7 @@ import { ftcBusinessCheckUrl, type HomeFooterBusiness } from "../lib/platform-le
 import { SITE_COPY_FIELDS } from "../lib/site-copy/domain";
 import { fetchWithTransientRetry } from "../lib/client/fetch-with-retry";
 import { PHONE_FRAME_WIDE_HOME } from "../lib/client/phone-frame";
+import { TALK_HOME } from "../lib/talk/entry";
 import dynamic from "next/dynamic";
 
 /*
@@ -34,7 +35,9 @@ type Screen = "home" | "start" | "project";
 
 /*
  * 예전 흐름(진단·탐색·미리보기·계좌이체 결제·샘플)은 더 이상 열지 않는다.
- * 지금 서비스는 새 대화(/plan/chat)로 시작하고 카드로만 결제한다(약관 2026-10-05).
+ * 지금 서비스는 대화 탭(/plan/talk — TALK_HOME)으로 시작하고 카드로만 결제한다(약관 2026-10-05).
+ * [시작하기]가 옛 대화 주소(/plan/chat — 서버가 옛 스튜디오로 보낸다)로 가면 앱의 대화 탭과 다른 두 번째 대화 화면이 열렸다(2026-12-07 사이트 점검 A-2).
+ *   규칙 시험: scripts/rule-no-studio-links.test.ts
  * 그 화면 코드는 지웠고, 주소로 열 수 있는 것은 예전에 결제한 결과물(project)과 새 대화로 넘기는 start 뿐.
  */
 const legacyStorageKeys = [
@@ -322,7 +325,7 @@ export default function HomePage({ business = null, intro = INTRO_OFF }: { busin
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (screen === "start") router.replace("/plan/chat?new=1");
+    if (screen === "start") router.replace(TALK_HOME);
   }, [screen, router]);
 
   if (screen === "start") return <div role="status">사업 기획 대화를 열고 있어요.</div>;
@@ -331,5 +334,5 @@ export default function HomePage({ business = null, intro = INTRO_OFF }: { busin
     return <div role="status">예전 결과물을 불러오고 있어요.</div>;
   }
   // 새 기획은 대화로 시작하고, 이미 작성한 예전 결과물 경로(?view=project)는 유지한다.
-  return <Home business={business} intro={intro} onStart={() => router.push("/plan/chat?new=1")} />;
+  return <Home business={business} intro={intro} onStart={() => router.push(TALK_HOME)} />;
 }

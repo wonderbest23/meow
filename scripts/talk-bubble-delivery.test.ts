@@ -198,7 +198,7 @@ async function main() {
     const [event] = await watcher.tick();
     assert.equal((event.data as { prev_seq?: number }).prev_seq, 2, "새 말 사건에 앞 번호");
     assert.match(read("lib/talk/live-events-client.ts"), /latest\.current\(data\)/, "통로는 사건을 화면에 넘긴다");
-    assert.match(talk, /useTalkLiveEvents\(ready \? planId \?\? "new" : null, \(data\) => \{ if \(!busy\.current\) void applyLive\(data, \{/, "화면은 실시간 말을 applyLive 로 받는다");
+    assert.match(talk, /useTalkLiveEvents\(ready && live \? planId \?\? "new" : null, \(data\) => \{ if \(!busy\.current\) void applyLive\(data, \{/, "화면은 실시간 말을 applyLive 로 받는다");
   });
 
   if (failures.length) { console.error(`\n${failures.length}개 실패`); process.exit(1); }

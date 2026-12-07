@@ -132,6 +132,10 @@ suites.push("rule-free-count-includes-deleted"); // 무료로 써 본 문서 수
 suites.push("rule-call-end-says-why"); // 손님이 끊지 않았는데 통화가 끝나면 까닭 한 줄(표 하나 lib/voice/call-end-reason.ts — 서버 404 · 429 · 마이크 없음 · 권한 거절 · 소리 틀 · 받아쓰기 연결 실패 · 통화 중 끊김), 실패 화면은 손님이 닫을 때까지 — 2026-12-07 운영 iOS 시뮬레이터 말없이 닫힘
 suites.push("rule-no-silent-press"); // 눌렀는데 아무 일도 안 하는 단추는 없다 — AI 동의 단계 [동의하고 시작] 8 칸 · 칸이 비면 칸 바로 아래 한 줄 + 빨간 동그라미(누를 때마다) · 동그라미 자체로도 체크 — 2026-12-07 운영 iOS
 suites.push("rule-advertised-products-on-sale"); // 화면이 값과 함께 말하는 상품은 서버가 실제로 파는 상품뿐(판매 중 목록 lib/marketing/new-customer-offers.ts ↔ 결제 준비 길 · 손님 화면 전부) — 2026-12-07 점검 '도메인 구매까지 맡기면 29,900원'
+suites.push("rule-press-any-focus"); // 말풍선 길게 누르기는 입력칸 초점과 상관없이 메뉴를 연다 — 떼기 · 취소 · 8px 넘게 움직임만 취소(벗어남은 취소 아님) · 누른 요소가 포인터를 붙잡는다(lib/talk/press-hold.ts 한 곳) — 2026-12-07 사이트 점검 A-41
+suites.push("rule-menu-send-on-talk"); // 메뉴 항목은 지금 대화 탭에 있어도 같은 일을 한다 — 적기 + 알림, 대화 화면은 열 때와 알림마다 꺼낸다 · 옛 주소 링크(계획서 · 홈페이지)도 같은 길(goTalkAction 하나) — 2026-12-07 사이트 점검 A-46 · 48 · 49
+suites.push("rule-no-studio-links"); // 손님 화면(대화 틀 · 첫 화면 · 로그인)의 링크 · 이동은 옛 스튜디오(/plan/studio · chat · document · homepage)로 가지 않는다 — 예외는 이름과 까닭 — 2026-12-07 사이트 점검 A-2 · 48 · 49
+suites.push("rule-talk-text-scales"); // 375px · 글자 200%에서 대화 · 로그인이 잘리거나 넘치지 않는다 — 대화 CSS 글자는 rem(높이 고정 칸만 이름 붙인 예외) · 로그인 링크 · SNS 단추 줄바꿈 · 빈 입력창은 늘 한 줄 — 2026-12-07 사이트 점검 A-61 · 62
 suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)
 suites.push("voice-core", "talk-voice-phone");

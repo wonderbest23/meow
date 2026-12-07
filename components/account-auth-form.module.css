@@ -35,7 +35,9 @@
 .root .form .primary { width: 100%; margin: 20px 0 0; }
 
 /* 보조 링크(AppButton link — 14px 밑줄 글자) — 단추처럼 보여 로그인 단추와 헷갈렸다 */
-.root .form .links { display: flex; justify-content: center; gap: 24px; margin: 16px 0 0; }
+.root .form .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; margin: 16px 0 0; }
+/* 큰 글씨 200%(2026-12-07 사이트 점검 A-61): 링크가 '회원가/입'처럼 낱말 가운데서 끊겼다 — 링크끼리 줄을 바꾸고 낱말은 끊지 않는다 */
+.root .form .links > * { max-width: 100%; word-break: keep-all; overflow-wrap: break-word; }
 
 /*
  * SNS 간편 로그인 — 참고 앱 로그인 화면(앱 코드, lib/measured/registry.json login/*):
@@ -48,11 +50,12 @@
 .root .form .snsRow { display: grid; gap: 7px; width: 100%; max-width: 317px; }
 .root .form .google,
 .root .form .apple,
-.root .form .kakao { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 60px; margin: 0; padding: 0 20px; border: 0; border-radius: 999px; font: inherit; font-size: 1.125rem; font-weight: 500; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.root .form .kakao { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 60px; margin: 0; padding: 8px 20px; border: 0; border-radius: 999px; font: inherit; font-size: 1.125rem; font-weight: 500; line-height: 1.2; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .root .form .snsIcon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; }
 .root .form .snsIcon svg { display: block !important; width: 22px; height: 22px; }
-.root .form .snsLabel { white-space: nowrap; }
-.root .form .kakao { background: #fee500; color: rgb(0 0 0 / .85); }
+/* 큰 글씨 200%(A-61): 글이 단추 밖으로 넘쳤다 — 보통 크기에선 한 줄(60 안), 넘치면 낱말 단위로 줄을 바꾸고 단추가 늘어난다 */
+.root .form .snsLabel { min-width: 0; text-align: center; word-break: keep-all; overflow-wrap: break-word; }
+.root .form .kakao { background: #fee500; color: rgb(0 0 0 / .85); --keep-light: "카카오 단추는 어두운 테마에서도 노랑 바탕 · 검정 글(카카오 로그인 단추 규정)"; }
 .root .form .kakao svg { fill: rgb(0 0 0 / .85); }
 .root .form .kakao:active:not(:disabled) { filter: brightness(.96); }
 .root .form .apple { background: var(--ui-ink, #000); color: var(--ui-on-ink, #fff); }
@@ -66,7 +69,8 @@
 .root .form .googleReal:empty { display: none; }
 /* 구글이 버튼을 그리는 동안 잠깐 넓게 펼쳐지는 틀이 알약 밖으로 나와 아래 동의 링크를 가렸다 — 알약 안으로 자른다(점검 2026-11-16) */
 .root .form div.google { overflow: hidden; }
-.root .form .googlePlaceholder { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; background: var(--ui-ink, #000); color: var(--ui-on-ink, #fff); pointer-events: none; }
+/* 보이는 글은 이 자리표시(공식 버튼은 그 아래에서 누름만 받는다) — 흐름 안에 두어 큰 글씨에서 글이 길어지면 알약이 함께 늘어난다(A-61) */
+.root .form .googlePlaceholder { position: relative; z-index: 1; flex: 1; align-self: stretch; padding: 8px 20px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; background: var(--ui-ink, #000); color: var(--ui-on-ink, #fff); pointer-events: none; }
 .root .form .note { width: 100%; max-width: 317px; margin: 28px 0 0; color: var(--ui-legal, rgb(0 0 0 / .302)); font-size: .8125rem; line-height: 1.1375rem; text-align: center; word-break: keep-all; }
 .root .form .snsRow + .note { margin-top: 12px; }
 .root .form .note a { color: inherit; text-decoration: underline; padding: 14px 2px; } /* 누르는 자리만 위아래로 넓힌다(줄 간격은 그대로) — 12px 로는 44px 에 못 미쳤다(감사 2026-10-23) */
@@ -90,3 +94,9 @@
 .root .form .reveal svg { display: block !important; width: 20px; height: 20px; }
 /* 폼 뿌리와 입력칸(app-field 는 토큰을 composes 로 직접 든다)에 기본(파란) 포커스 선이 다시 붙는다 — 로그인 화면과 같이 무채색으로(Account.module.css) */
 .root.root, .root.root [data-app-field] { --app-primary:rgb(0 0 0 / .88); --app-focus-ring:rgb(0 0 0 / .4); }
+
+/* 어두운 테마(로그인 · 회원가입 화면도 테마를 따른다 — 2026-12-07 점검 A-60) — 무채색 주 색을 흰 쪽으로 · 동의 상자 바탕 */
+:global(html[data-app-theme="dark"]) .root.root, :global(html[data-app-theme="dark"]) .root.root [data-app-field] { --app-primary: rgb(255 255 255 / .96); --app-focus-ring: rgb(255 255 255 / .5); }
+:global(html[data-app-theme="dark"]) .root .form .consents { background: var(--app-raised); }
+/* 남색 글자 로고는 어두운 바탕에서 묻힌다 — 흰 로고로(app/plan/RailMenu.module.css 와 같은 방법) */
+:global(html[data-app-theme="dark"]) .root .form .logo { filter: brightness(0) invert(1); }

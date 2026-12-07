@@ -158,8 +158,11 @@ async function main() {
     for (const item of ["reply", "copy", "select", "rewind"]) assert.match(menu, new RegExp(`data-talk-menu-item="${item}"`), item);
     assert.match(menu, /target\.rewind && <button/, "되돌리기는 고를 수 있을 때만");
     assert.match(menu, /onContextMenu/, "PC 오른쪽 클릭");
-    assert.match(menu, /HOLD_MS = 450/, "휴대폰 길게 누르기");
-    assert.match(menu, /> 8\) clear\(\)/, "스크롤은 길게 누르기가 아니다");
+    const hold = read("lib/talk/press-hold.ts");
+    assert.match(hold, /holdMs: 450,/, "휴대폰 길게 누르기");
+    assert.match(hold, /slop: 8,/, "스크롤은 길게 누르기가 아니다");
+    assert.match(hold, /> PRESS_HOLD\.slop\) end\(\)/, "움직임이 slop 을 넘으면 끊는다");
+    assert.match(menu, /createPressHold\(/, "말풍선은 그 판정을 쓴다");
     assert.match(talk, /role: "user", part: 0, rewind: message\.sendError \? undefined : rewindAsk\(message\.id\)/, "손님 말에만 되돌리기(못 보낸 말은 빼고)");
     assert.match(talk, /press\(\{ id: message\.id, text, role: "assistant", part: n \}\)/, "AI 말풍선 하나하나(말풍선 단위)");
     assert.match(talk, /send\(draft, reply, tray\)/, "답장을 실어 보낸다");

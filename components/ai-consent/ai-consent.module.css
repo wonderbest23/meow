@@ -88,3 +88,15 @@
 
 @keyframes ai-consent-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
+
+/*
+ * 어두운 테마 — 시트는 화면 틀 밖이라 --app-* 토큰이 없다: 어두운 값은 토큰 표(components/workspace-theme.module.css 어두운 벌)와 같은 값을 그대로 적는다.
+ * 밝은 값(실측)은 그대로 둔다. 2026-12-07 사이트 점검 A-60(어두운 테마에서 동의만 밝음) · 규칙 시험 scripts/rule-dark-theme-colors.test.ts
+ */
+:global(html[data-app-theme="dark"]) :is(.sheet, .foot) { background: #272726; color: #ffffff; }
+:global(html[data-app-theme="dark"]) :is(.title, .rows dd, .steps li, .stepNo) { color: #ffffff; }
+:global(html[data-app-theme="dark"]) :is(.handle, .rule, .stepNo) { background: #2e2e2d; }
+:global(html[data-app-theme="dark"]) :is(.lead, .rows dt, .when, .small, .more, .policy) { color: #a6a6a4; }
+:global(html[data-app-theme="dark"]) .failed { color: #ff867b; }
+:global(html[data-app-theme="dark"]) .actions .no { background: #2e2e2d; color: #ff867b; }
+:global(html[data-app-theme="dark"]) .actions .yes, :global(html[data-app-theme="dark"]) .foot .single { background: rgb(255 255 255 / .96); color: #1f1f1d; }

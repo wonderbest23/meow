@@ -29,3 +29,15 @@
 .linkAccount { margin: 0; padding: 14px 16px; border: 1px solid var(--app-line); border-radius: 12px; background: #f7f9fc; font-size: 1rem; font-weight: 700; color: var(--app-text); overflow-wrap: anywhere; }
 .linkAccount small { display: block; margin-top: 4px; font-size: .75rem; font-weight: 500; color: var(--app-muted); }
 .linkNote { margin: 0; font-size: .8125rem; line-height: 1.65; color: var(--app-body); word-break: keep-all; }
+
+/*
+ * 어두운 테마 — 로그인 · 동의 화면도 테마를 따른다(app/account/layout.tsx 가 테마 표식을 붙인다 · 기본은 라이트 그대로).
+ * 2026-12-07 사이트 점검 A-60: 설정 '시스템' + 기기 어두움인데 로그인 · 동의 화면만 밝았다. 규칙 시험 scripts/rule-dark-theme-colors.test.ts
+ */
+:global(html[data-app-theme="dark"]) .page { background: var(--app-bg, #171716); }
+:global(html[data-app-theme="dark"]) .page:global(.account-page) { --app-primary: rgb(255 255 255 / .96); --app-focus-ring: rgb(255 255 255 / .5); }
+:global(html[data-app-theme="dark"]) :is(.message, .linkAccount) { background: var(--app-raised, #2e2e2d); }
+:global(html[data-app-theme="dark"]) .error { background: var(--app-danger-bg, rgb(225 36 41 / .2)); border-color: var(--app-line, rgb(119 119 113 / .32)); }
+:global(html[data-app-theme="dark"]) .page :global(.site-header) { border-bottom-color: var(--app-line, rgb(119 119 113 / .32)); background: var(--app-bg, #171716); color: var(--app-text, #fff); }
+/* 남색 글자 로고는 어두운 바탕에서 묻힌다 — 흰 로고로(작업실 왼쪽 메뉴와 같은 방법: app/plan/RailMenu.module.css) */
+:global(html[data-app-theme="dark"]) .page :global(.site-header .brand-logo) { filter: brightness(0) invert(1); }

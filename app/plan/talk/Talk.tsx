@@ -108,11 +108,11 @@ const rememberPlan = (planId: string | null) => { try { if (planId) window.local
 const spoke = (message: TalkMessage) => message.role === "assistant" && Boolean(message.text.trim() || message.cards?.length);
 
 /** extras: 사진 · 파일 첨부 · 링크 미리보기를 쓰는 계정(운영자 · 스위치 — lib/talk/extras.ts) · artifacts: 결과물 스위치를 켠 운영자 — 화면 캡처를 보관함에(lib/artifacts/capture-client.ts) */
-export default function Talk({ extras = false, artifacts = false }: { extras?: boolean; artifacts?: boolean }) {
-  return <Suspense fallback={<TalkFrame title="대화" state="loading" busy />}><Conversation extras={extras} artifacts={artifacts} /></Suspense>;
+export default function Talk({ extras = false, artifacts = false, live = false }: { extras?: boolean; artifacts?: boolean; live?: boolean }) {
+  return <Suspense fallback={<TalkFrame title="대화" state="loading" busy />}><Conversation extras={extras} artifacts={artifacts} live={live} /></Suspense>;
 }
 
-function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boolean }) {
+function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts: boolean; live: boolean }) {
   const shots = useRef(artifacts);
   const params = useSearchParams();
   const [planId, setPlanId] = useState<string | null>(null);
@@ -207,8 +207,9 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   /** 실시간으로 받은 말 — 받는 사이 다른 대화로 옮겼거나 답이 돌기 시작했으면 버린다 */
   const liveApply = useCallback((key: string | null) => (change: (current: TalkMessage[]) => TalkMessage[]) => { if (plan.current === key && !busy.current) update(change); }, [update]);
   // 실시간 통로(TALK_EVENTS_ENABLED · 운영자 — lib/talk/live-events.ts): 다른 기기 · 서버에서 대화가 바뀌면 — 앞 번호가 이어지면 붙이고, 비면 빈 곳만 받고,
-  // epoch 이 바뀌었거나 번호를 모르면 서버 기록과 처음부터 다시 합친다(lib/talk/live-apply.ts · 꺼져 있으면 요청 한 번 뒤 그만)
-  useTalkLiveEvents(ready ? planId ?? "new" : null, (data) => { if (!busy.current) void applyLive(data, { current: () => all.current, apply: liveApply(plan.current), full: () => void syncServer(plan.current, all.current), fetchAfter: (afterSeq) => fetchServerTalk(plan.current, afterSeq), knownEpoch: () => knownEpoch(plan.current), read: (seq) => pushServerTalk(plan.current, { read: seq }) }); });
+  // epoch 이 바뀌었거나 번호를 모르면 서버 기록과 처음부터 다시 합친다(lib/talk/live-apply.ts)
+  // 스위치가 꺼져 있으면(live — 서버 화면이 알려 준다) 부르지 않는다 — 꺼진 기능의 주소를 부르면 매번 404 가 남았다(2026-12-07 사이트 점검 A-70)
+  useTalkLiveEvents(ready && live ? planId ?? "new" : null, (data) => { if (!busy.current) void applyLive(data, { current: () => all.current, apply: liveApply(plan.current), full: () => void syncServer(plan.current, all.current), fetchAfter: (afterSeq) => fetchServerTalk(plan.current, afterSeq), knownEpoch: () => knownEpoch(plan.current), read: (seq) => pushServerTalk(plan.current, { read: seq }) }); });
   const patch = useCallback((id: string, change: (message: TalkMessage) => TalkMessage) => update((current) => current.map((message) => (message.id === id ? change(message) : message))), [update]);
 
   /*
@@ -557,9 +558,15 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     const node = box.current, form = node?.form;
     if (!node || !form) return;
     node.style.height = "auto"; form.removeAttribute("data-multi");
-    const next = draft.includes("\n") || node.scrollHeight > ONE_LINE + 1;
+    /*
+     * 한 줄 높이는 글자 크기를 따라 잰다(2026-12-07 사이트 점검 A-61: 큰 글씨 200%에서 빈 입력창 안내 글이 한 줄 48을 넘어
+     * 여러 줄 칸으로 바뀌고 + 가 아래 줄로 밀렸다). 빈 칸은 늘 한 줄 — 안내 글은 한 줄에서 말줄임(talk.module.css ::placeholder)
+     */
+    const style = getComputedStyle(node), lineHeight = parseFloat(style.lineHeight) || 20;
+    const oneLine = Math.max(ONE_LINE, lineHeight + (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0));
+    const next = draft !== "" && (draft.includes("\n") || node.scrollHeight > oneLine + 1);
     if (next) form.setAttribute("data-multi", "");
-    node.style.height = next ? `${Math.min(node.scrollHeight, MAX_LINES_HEIGHT)}px` : "";
+    node.style.height = next ? `${Math.min(node.scrollHeight, MAX_LINES_HEIGHT * Math.max(1, lineHeight / 20))}px` : "";
     setMulti(next);
   }, [draft]);
   /* 새 말 · 흘러나오는 글을 따라 내려간다 — 손님이 위로 올려 읽는 중이면 그대로 둔다 */
