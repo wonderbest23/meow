@@ -1,4 +1,5 @@
 import { blockedScreen, connectionSignedIn, withObject, type AgentConnection } from "../connections";
+import { failLine } from "./fail-kinds";
 import type { AgentAction, Brain, BrainInput } from "./types";
 
 /*
@@ -9,7 +10,8 @@ import type { AgentAction, Brain, BrainInput } from "./types";
  * 이 대본은 아무 칸도 누르거나 채우지 않는다 — 내는 걸음은 이동 · 손님에게 넘기기 · 끝 · 멈춤뿐이다(scripts/agent-connect-run.test.ts).
  */
 export const CONNECT_MAX_RETRY = 2;
-export const CONNECT_RETRY_MESSAGE = "아직 로그인되지 않은 것 같아요. 로그인을 끝까지 마친 뒤 [다 했어요]를 눌러 주세요";
+/** 다시 넘길 때의 한 줄 — 막다른 곳의 말은 실패 종류 표 한 곳에서(scripts/dead-ends.test.ts ⑤) */
+export const CONNECT_RETRY_MESSAGE = failLine("login_not_yet");
 
 export function createConnectBrain(connection: Pick<AgentConnection, "name" | "loginUrl" | "allow" | "loginPage">): Brain {
   return {

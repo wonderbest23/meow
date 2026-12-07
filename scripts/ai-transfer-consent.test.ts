@@ -7,7 +7,8 @@ import { middleware } from "../middleware";
 import { ACCESS_COOKIE_NAME, GUEST_COOKIE_NAME, SYNTHETIC_COOKIE_NAME, aiConsentBlocks, consentSubject, readConsent, signConsent } from "../lib/consent/ai-consent-gate";
 import { createConsentFetch, DECLINE_QUIET_MS } from "../lib/consent/ai-consent-client";
 import { agreeConsent, consentStatus, memoryConsentStore, readAccountConsent, rememberConsentRun, withdrawConsent } from "../lib/consent/ai-consent-service";
-import { AI_CONSENT_COOKIE, AI_CONSENT_DECLINED_CODE, AI_CONSENT_EXEMPT, AI_CONSENT_REQUIRED_CODE, AI_CONSENT_ROUTES, AI_CONSENT_VERSION, aiConsentRoute, routePattern } from "../lib/consent/ai-routes";
+import { talkFailure } from "../lib/talk/fail-table";
+import { AI_CONSENT_COOKIE, AI_CONSENT_DECLINED_CODE, AI_CONSENT_EXEMPT, AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE, AI_CONSENT_ROUTES, AI_CONSENT_VERSION, aiConsentRoute, routePattern } from "../lib/consent/ai-routes";
 import { aiTransferNotice, createLegalDocument, defaultPlatformLegalSettings, type PlatformLegalSettings } from "../lib/platform-legal/domain";
 import { AUTH_ACCESS_COOKIE, GUEST_COOKIE } from "../lib/identity-tokens";
 import { SYNTHETIC_UID_COOKIE } from "../lib/synthetic-preview";
@@ -218,9 +219,11 @@ if (callsAnthropic) assert.match(vendors, /Anthropic/, "동의 카드 받는 곳
 assert.match(read("lib/llm/complete.ts"), /function envAlternate/, "대체 호출 함수가 바뀌었어요 — 받는 곳 근거(lib/platform-legal/domain.ts 머리 주석)를 다시 보세요");
 assert.equal(aiTransferNotice(defaultPlatformLegalSettings).policyHref, "/ai-notice#ai-transfer");
 assert.match(read("components/platform-legal-page.tsx"), /id=\{section\.id\}/, "'자세히 보기'가 해당 절로 가지 않아요");
-const host = read("components/ai-consent/AiConsentHost.tsx");
-assert.ok(!/Anthropic|OpenAI|미국|서울/.test(host), "동의 카드가 받는 곳 · 나라를 직접 적었어요 — 처리방침 자료(aiTransferNotice)에서만 가져와요");
-for (const need of ["data-ai-consent-to", "data-ai-consent-country", "data-ai-consent-items", "rows[0]?.purpose", "rows[0]?.retention", "notice.policyHref", "동의하고 시작", "동의하지 않음", "notice.freeActions"]) assert.ok(host.includes(need), `동의 카드에 ${need} 가 없어요`);
+// 카드 글은 요약 부품(받는 곳 · 보내는 것 · 쓰는 곳 · 보관 — 가입 양식 · 동의 단계와 같은 것)과 카드 단추로 나뉜다
+const host = read("components/ai-consent/AiConsentHost.tsx"), card = host + read("components/ai-consent/AiConsentSummary.tsx");
+assert.match(host, /<AiConsentSummary notice=\{notice\} look="sheet" \/>/, "동의 카드가 요약 부품을 쓰지 않아요");
+assert.ok(!/Anthropic|OpenAI|미국|서울/.test(card), "동의 카드가 받는 곳 · 나라를 직접 적었어요 — 처리방침 자료(aiTransferNotice)에서만 가져와요");
+for (const need of ["data-ai-consent-to", "data-ai-consent-country", "data-ai-consent-items", "rows[0]?.purpose", "rows[0]?.retention", "notice.policyHref", "동의하고 시작", "동의하지 않음", "notice.freeActions"]) assert.ok(card.includes(need), `동의 카드에 ${need} 가 없어요`);
 assert.ok(defaultPlatformLegalSettings.overseasRefusalImpact.length > 10 && aiTransferNotice(defaultPlatformLegalSettings).freeActions.length >= 2, "거부해도 할 수 있는 것 안내가 없어요");
 console.log("d) 카드의 받는 곳 · 나라 · 항목 · 목적 · 보관 = 처리방침(한 자료) · 문구 지문");
 
@@ -283,14 +286,21 @@ console.log("e) 화면: 동의 전 보낸 AI 요청 0 · 거부하면 읽을 수
 assert.match(read("middleware.ts"), /aiConsentBlocks\(/, "미들웨어에 동의 문이 없어요");
 assert.ok(read("middleware.ts").indexOf("aiConsentBlocks(") < read("middleware.ts").lastIndexOf("NextResponse.next()"), "동의 문이 라우트로 넘기기 전에 있어야 해요");
 assert.match(read("app/layout.tsx"), /<AiConsentHost \/>/, "모든 화면에 동의 카드가 붙어 있지 않아요");
-assert.match(read("app/plan/my/My.tsx"), /<AiConsentRow \/>/, "내 설정(/plan/my)에 동의 철회 줄이 없어요");
+assert.match(read("app/plan/my/My.tsx"), /<AiConsentValue /, "내 설정(/plan/my)에 동의 줄이 없어요");
+assert.match(read("app/plan/my/ai-consent/page.tsx"), /<AiConsentSwitch \/>/, "내 설정 › AI 국외 이전 동의 하위 화면에 철회 스위치가 없어요");
+assert.match(read("components/ai-consent/AiConsentSetting.tsx"), /method: "DELETE"/);
 assert.match(read("app/plan/me/page.tsx"), /<AiConsentRow \/>/, "마이페이지(/plan/me — 모든 손님)에 동의 철회 줄이 없어요");
 assert.match(read("components/ai-consent/AiConsentRow.tsx"), /method: "DELETE"/);
 assert.ok(!/isOperator|operator/i.test(read("lib/consent/ai-consent-gate.ts")), "운영자 예외가 있으면 안 돼요");
 // 쓴 말 보존 — 동의하지 않아 보내지 않은 말(둘러보기 [시작]으로 넘어온 문장 포함)은 입력창으로 돌아온다
 const talk = read("app/plan/talk/Talk.tsx");
 // 동의 안 함/필요 답(403 · 까닭 있음)은 거절 길(refused)로 간다 — 말풍선을 거두고 까닭은 입력창 위 띠, 쓴 말은 입력창으로(입력창이 비어 있을 때). 저절로 다시 보내지 않는다
-assert.match(talk, /const why = body\?\.error\?\.message;\s*if \(said\.report\) fail\([^)]*\); else if \(why\) refused\(why\);/, "자율 채팅이 거절 답을 거절(쓴 말 보존) 길로 보내지 않아요");
+// 거절 답은 실패 표(lib/talk/fail-table.ts)를 지나 — 동의 코드는 거절 길(저절로 다시 아님), 띠의 한 줄은 동의 문구
+assert.match(talk, /talkFailure\(\{ status: res\.status, code: body\?\.error\?\.code, message: body\?\.error\?\.message \}\), why = failure\.line;\s*if \(said\.report\) fail\([^;]*\); else if \(failure\.next === "auto"\) offline\(\); else refused\(why\);/, "자율 채팅이 거절 답을 거절(쓴 말 보존) 길로 보내지 않아요");
+for (const [code, message] of [[AI_CONSENT_REQUIRED_CODE, AI_CONSENT_MESSAGES.required], [AI_CONSENT_DECLINED_CODE, AI_CONSENT_MESSAGES.declined]] as const) {
+  const failure = talkFailure({ status: 403, code, message });
+  assert.ok(failure.next !== "auto" && failure.line === message, `${code}: 동의 거절은 거절 길(쓴 말 보존) · 동의 문구 그대로`);
+}
 assert.match(talk, /const refused = [\s\S]{0,400}setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\)/, "보내지 못한 말을 입력창으로 돌려놓지 않아요");
 assert.ok(!/const refused = \(why: string\) => \{[^}]*pending\.current\.add/.test(talk), "거절된 말을 저절로 다시 보내면 안 돼요");
 // 둘러보기 [시작] · 사례 문장은 보내지 않고 입력창 초안으로 — 동의 전에는 아무것도 나가지 않고, 거절해도 초안이 남는다

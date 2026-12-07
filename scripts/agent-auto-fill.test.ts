@@ -5,6 +5,7 @@ import { AGENT_RECIPES, findRecipe } from "../lib/agent/recipes";
 import { cleanTyped } from "../lib/agent/typed";
 import type { VaultKey } from "../lib/agent/types";
 import { autoVault, explicitDate, koreaToday, plannedAnnualSales, sellsOnline, SIMPLIFIED_TAX_ANNUAL_LIMIT, SOLO_EMPLOYEES, withTyped } from "../lib/agent/vault";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 알아서 채우기 규칙 — 손님이 하나하나 넣지 않는다(2026-12-03 사장님: "네가 자동으로 넣어 줬으면"). 실제 AI 없이 도는 순수 함수.
@@ -165,7 +166,7 @@ assert.equal(koreaToday(new Date("2026-12-31T20:00:00Z")), "2027-01-01", "해가
   assert.deepEqual(withTyped(auto, {}), auto, "고친 값이 없으면 그대로");
   const keys = new Set<string>([...Object.keys(merged.vault), ...Object.keys(merged.basis), ...merged.notApplicable]);
   for (const key of keys) assert.ok(key in VAULT_LABEL, `'내 사업 정보' 밖의 칸: ${key}`);
-  assert.ok(!JSON.stringify(merged).match(/900101|010-1234|홍길동/), "개인정보가 섞였다");
+  assertNoSecrets(merged, ["900101", "010-1234", "홍길동"], "개인정보가 섞였다");
   const all = Object.keys(VAULT_LABEL) as VaultKey[];
   assert.ok(all.every((key) => !/resident|phone|account|rrn|birth|name$/i.test(key) || key.endsWith("Name")), "개인정보 칸이 생겼다");
 }

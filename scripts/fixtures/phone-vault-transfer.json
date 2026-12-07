@@ -1,0 +1,17 @@
+{
+  "note": "시험 전용 값(비밀 아님) — 입력(skA · skB · master · nonce · id)과 작업 서버 기준 구현(transfer-crypto.ts)의 기대값",
+  "id": "11111111-aaaa-4aaa-8aaa-222222222222",
+  "skA": "BwoNEBMWGRwfIiUoKy4xNDc6PUBDRklMT1JVWFteYWQ=",
+  "skB": "//79/Pv6+fj39vX08/Lx8O/u7ezr6uno5+bl5OPi4eA=",
+  "master": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+  "nonce": "AAECAwQFBgcICQoL",
+  "expect": {
+    "pkA": "Xc8NimphQTZMtf2X5Hx1Pm8/xyrMFVDtOKUc2SdKjTc=",
+    "pkB": "Pry2khSTRNxU5YFgz5C+2e6h3RToHI6R3lV699ev2RU=",
+    "commit": "O0zjn2S+GPho0YMNBR45mV1MiNiGqutfc2Ri43Bdr2I=",
+    "code": "632162",
+    "nonce": "AAECAwQFBgcICQoL",
+    "ct": "lBFwCr1fkwpCtMKY1EtJyDtGJg56h12xZeplQlyKgVeZxl7rMvJ9J4cTW7N84Jpa",
+    "keyId": "a1c0fcfc91fe4077"
+  }
+}

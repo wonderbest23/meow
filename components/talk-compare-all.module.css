@@ -1,0 +1,30 @@
+/*
+ * 표 카드 [모두 보기] 화면 — 참고 앱 실측(2026-12-06 측정 폴더 08-long 모두 보기 화면 캡처, 1080px = 411dp · 2.625배 · 픽셀로 잰 값). 값의 정본은 lib/measured/registry.json compare-all/*.
+ *   바탕 #FFFFFF · 좌우 20(53px) · ‹ 원 = 하위 화면 머리줄 그대로(44 · 테두리 #E1E1E1 · 아이콘 #4C4C4C · 왼 16 — 실측 120px 는 45.7, 우리 하위 화면 44 대입)
+ *   제목 18 굵게 #000(글자 높이로 추정) · 'n개 항목' 14 #7F7F7F(추정 · 색 실측)
+ *   설명 16 #B2B2B2(추정 · 색 실측) · 표: 줄 간격 29(76px) · 글 16(카드 15 보다 6~10% 넓음 — 추정) · 머리 #B2B2B2 · 이름 #7F7F7F · 값 #000 오른쪽, 줄 선 없음
+ *   격자: 두 칸 · 칸 사이 13(34px) · 그림 높이 112(294px) · 그림 아래 이름 16 굵게 #000(카드 15 굵게보다 7% 넓음 — 추정) · 값 · 종류 14 #7F7F7F(카드와 같은 폭 — 실측) · 다음 줄까지 20(53px)
+ *   대입: 그림 모서리 12(카드 상품 사진) · 설명 · 표 · 격자 사이 여백(쪽 글 링크 줄이 우리에겐 없어 글자 윗선 사이로 맞춤)
+ */
+.all { position: fixed; inset: 0; z-index: 60; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 32px); background: #ffffff; color: #000000; }
+.head { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; }
+.back { position: absolute; left: 16px; top: 0; display: grid; place-items: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; color: #4c4c4c; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.back svg { width: 24px; height: 24px; }
+.back:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+.heading { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 0 60px; text-align: center; }
+.title { margin: 0; overflow: hidden; color: #000000; font-size: 18px; font-weight: 700; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.count { margin: 0; color: #7f7f7f; font-size: 14px; line-height: 18px; }
+.body { display: grid; min-width: 0; padding: 0 20px; }
+.line { margin: 26px 0 0; color: #b2b2b2; font-size: 16px; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; }
+.table { margin-top: 10px; }
+.body > .table:first-child { margin-top: 26px; }
+.head2, .row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; min-height: 29px; font-size: 16px; line-height: 22px; padding-top: 3.5px; box-sizing: border-box; }
+.head2 { color: #b2b2b2; }
+.row .key { flex: 1; min-width: 0; color: #7f7f7f; word-break: keep-all; overflow-wrap: anywhere; }
+.row .value { flex: none; max-width: 45%; color: #000000; text-align: right; overflow-wrap: anywhere; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 13px; row-gap: 20px; margin: 24px 0 0; padding: 0; list-style: none; }
+.item { display: grid; min-width: 0; color: #000000; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.item:focus-visible { outline: 2px solid #000000; outline-offset: 2px; border-radius: 12px; }
+.photo { display: block; box-sizing: border-box; width: 100%; height: 112px; border-radius: 12px; background: #f4f4f4; object-fit: cover; }
+.name { margin-top: 10px; overflow: hidden; color: #000000; font-size: 16px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.sub { margin-top: 2px; overflow: hidden; color: #7f7f7f; font-size: 14px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }

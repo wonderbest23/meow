@@ -13,7 +13,7 @@ import { documentHref } from "../../../lib/plan-builder/business-hub";
 import { homepageHref, payBackHref } from "../../../lib/plan-builder/journey";
 import { Spinner } from "../PlanLoading";
 import { PPT_GENERATION_VERIFIED } from "../../../lib/plan-builder/deck-availability";
-import { BUNDLE_PRODUCT_AMOUNT, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, PACKAGE_AMOUNT } from "../../../lib/payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT } from "../../../lib/payments/domain";
 import { normalizePurchaseDomain, validateRegistrant } from "../../../lib/landing/domain-purchase";
 import { AddressSearchButton } from "../../../components/address-search";
 import { DocLink } from "../../../components/doc-sheet";
@@ -34,8 +34,6 @@ const NO_AGREEMENTS: Agreements = { service: false, privacy: false, aiLimitation
 /** 상품별 제공 시점. 카드 결제는 승인 즉시 열린다(계좌이체처럼 관리자 확인을 기다리지 않는다). */
 const SUPPLY: Record<string, string> = {
   plan: "결제가 승인되면 바로 이 사업계획서의 전체 항목이 열리고 이용이 시작돼요.",
-  homepage: "결제가 승인되면 바로 홈페이지 수정·공개 기능이 열리고 이용이 시작돼요.",
-  bundle: "결제가 승인되면 바로 이 사업계획서의 전체 항목과 홈페이지 수정·공개 기능이 함께 열리고 이용이 시작돼요.",
   domain: "결제가 승인되면 바로 도메인 연결 기능이 열리고 1년 호스팅 기간이 시작돼요.",
   "domain-purchase": "결제가 승인되면 1년 호스팅 기간이 시작되고, 아래 명의자 이름으로 도메인을 등록해 연결 준비를 마칩니다(.com 은 보통 몇 분, .kr·.co.kr 은 영업일 1~2일).",
 };
@@ -58,20 +56,18 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
   const planType = params.get("planType") ?? "";
   /* 돌아갈 곳은 그 사업의 계획서 — 옛 '플랜 개요'로 보내지 않는다 */
   const planHref = planId ? documentHref(planId) : "/plan";
-  // 계획서 결제와 홈페이지 결제는 같은 화면을 쓰되 금액과 안내가 다르다
-  const isHomepage = params.get("product") === "homepage";
-  /* 판매를 마친 예전 상품(regen · tokens) — 예전 링크로 오면 그 사업 화면으로 돌려보낸다(서버도 받지 않는다) */
-  const closedProduct = params.get("product") === "regen" || params.get("product") === "tokens";
+  /*
+   * 판매를 마친 예전 상품 — regen · tokens(2026-11-30), homepage(2026-12-05 홈페이지 무료). 예전 링크로 오면 그 사업 화면으로 돌려보낸다(서버도 받지 않는다).
+   * 묶음(bundle) 링크는 계획서 결제로 보인다 — 홈페이지는 따로 결제할 것이 없다.
+   */
+  const closedProduct = params.get("product") === "regen" || params.get("product") === "tokens" || params.get("product") === "homepage";
   /* 홈페이지 부가 상품 — 도메인 연결+호스팅 1년. 홈페이지가 열린 뒤에만 */
   const isDomain = params.get("product") === "domain";
   /* 도메인 구매 대행 — 살 주소(domain)가 함께 온다 */
   const isDomainPurchase = params.get("product") === "domain-purchase";
   const purchaseDomain = isDomainPurchase ? normalizePurchaseDomain(params.get("domain") ?? "") : null;
-  /* 주력 묶음 — 계획서 + 홈페이지를 한 번에 연다 */
-  const isBundle = params.get("product") === "bundle";
-  const product = isHomepage ? "homepage" : isDomain ? "domain" : isDomainPurchase ? "domain-purchase" : isBundle ? "bundle" : "plan";
+  const product = isDomain ? "domain" : isDomainPurchase ? "domain-purchase" : "plan";
   const COPY: Record<string, { title: string; desc: string; price: number; unit: string }> = {
-    bundle: { title: "사업계획서 + 홈페이지 함께 열기", desc: `이 사업의 사업계획서 전체 항목과 PDF·Word 내려받기, 그리고 계획서로 만든 홈페이지의 수정·공개가 함께 열려요. 따로 사면 ${(PACKAGE_AMOUNT + HOMEPAGE_PRODUCT_AMOUNT).toLocaleString("ko-KR")}원이에요.`, price: BUNDLE_PRODUCT_AMOUNT, unit: "사업계획서 1부 + 홈페이지 1개 · 1회 결제" },
     domain: { title: "내 도메인 연결하고 1년 호스팅", desc: "가비아 등에서 산 도메인(예: mybusiness.kr)을 이 홈페이지에 연결해요. 1년 동안 호스팅·보안 인증서·연결 관리를 맡아 드려요.", price: DOMAIN_PRODUCT_AMOUNT, unit: "홈페이지 1개 · 1년" },
     "domain-purchase": { title: purchaseDomain ? `${purchaseDomain} 사서 연결하기` : "도메인 구매하고 연결하기", desc: `원하는 주소를 이용자 명의로 등록하고 이 홈페이지에 연결해요. 첫해 등록비(${DOMAIN_PURCHASE_REGISTRATION_AMOUNT.toLocaleString("ko-KR")}원)와 1년 동안의 호스팅·보안 인증서·연결 관리가 포함돼요.`, price: DOMAIN_PURCHASE_PRODUCT_AMOUNT, unit: "주소 1개 · 1년" },
   };
@@ -105,7 +101,6 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
   const pickAddress = useCallback((picked: { postalCode: string; address: string }) => setRegistrant(current => ({ ...current, postalCode: picked.postalCode, address: picked.address })), []);
   const setReg = (key: keyof typeof registrant) => (event: { target: { value: string } }) => setRegistrant(current => ({ ...current, [key]: event.target.value }));
   const [info, setInfo] = useState<{ price: number; productName: string; paid: boolean; payable: boolean; authenticated: boolean; unavailable?: boolean } | null>(null);
-  const [homepageInfo, setHomepageInfo] = useState<{ price: number; editable: boolean } | null>(null);
   const started = useRef(false);
   /* 결제 정보를 아예 받지 못함 — 예전엔 '확인하는 중…'에서 영원히 돌았다. 다시 확인 단추를 보인다 */
   const [infoFailed, setInfoFailed] = useState(false);
@@ -126,7 +121,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
    */
   const [native, setNative] = useState<"ios" | "android" | null>(null);
   useEffect(() => { setNative(nativePlatform()); }, []);
-  const appSellable = product === "plan" || product === "bundle" || product === "homepage";
+  const appSellable = product === "plan";
 
   const router = useRouter();
   // 계획서 결제인데 주소에 계획서 종류가 없으면 결제 준비가 거절된다('결제할 사업 정보가 없어요') — 누르면 실패하는 단추를 보이지 않고 그 사업 화면으로 돌려보낸다(거기 결제 단추는 종류를 싣는다)
@@ -148,17 +143,6 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
       .catch(() => {
         if (alive) { setInfo(null); setInfoFailed(true); }
       });
-    if ((isHomepage || isBundle || product === "plan") && planId) {
-      // 홈페이지 가격·구매 여부는 홈페이지 API가 안다 — 계획서·묶음 화면도 묶음 권유를 정하려고 함께 본다
-      fetchWithTimeout(`/api/plan/landing?planId=${encodeURIComponent(planId)}`)
-        .then((r) => { if (!r.ok) throw new Error("landing"); return r.json(); })
-        .then((d) => {
-          if (alive) setHomepageInfo({ price: d.price, editable: Boolean(d.editable) });
-        })
-        .catch(() => {
-          if (alive) setHomepageInfo(null);
-        });
-    }
     return () => {
       alive = false;
     };
@@ -306,26 +290,9 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
    * 불가능했다 — 파는 쪽이 못 팔게 막고 있었다. 상품마다 따로 본다.
    */
   /* 도메인은 '이미 샀다'는 개념이 없다(서버가 중복·갱신 시점을 따로 판정) */
-  /* 묶음은 계획서나 홈페이지 중 하나라도 이미 있으면 살 수 없다(서버 기준과 같게) — 동의를 다 받은 뒤 거절하지 않게 미리 알린다 */
-  const bundleBlocked = isBundle && (info?.paid === true || homepageInfo?.editable === true);
-  const bothOwned = info?.paid === true && homepageInfo?.editable === true;
-  const alreadyOwned = bundleBlocked ? true : extra ? false : isHomepage ? homepageInfo?.editable === true : info?.paid === true;
+  const alreadyOwned = extra ? false : info?.paid === true;
 
   if (closedProduct) return null;
-
-  /* 홈페이지 단독 가격은 그 사업의 계획서를 결제한 분 전용(서버도 같은 기준으로 막는다) — 아직이면 묶음으로 안내한다 */
-  if (isHomepage && planId && info && !info.unavailable && info.paid === false && homepageInfo?.editable !== true) {
-    return (
-      <div className={styles.page}>
-        <div className={styles.card}>
-          <div className={styles.icon} aria-hidden="true"><Unlock size={30} strokeWidth={1.8} /></div>
-          <h1 className={styles.title}>홈페이지는 사업계획서와 함께 열어요</h1>
-          <p className={styles.desc}>홈페이지 단독 {HOMEPAGE_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원은 이 사업의 사업계획서를 결제한 분 전용이에요. 사업계획서 + 홈페이지를 {BUNDLE_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원에 함께 결제해 주세요.</p>
-          <AppButton href={`/plan/pay?${new URLSearchParams({ planId, planType, product: "bundle" }).toString()}`} variant="primary" className={`${styles.primary} ${styles.nav}`}>사업계획서 + 홈페이지 결제하기<ChevronRight size={18} aria-hidden="true" /></AppButton>
-        </div>
-      </div>
-    );
-  }
 
   if (isDomainPurchase && !purchaseDomain) {
     return (
@@ -345,16 +312,15 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
       <div className={styles.page}>
         <div className={styles.card}>
           <div className={styles.icon} aria-hidden="true"><CheckCircle2 size={30} strokeWidth={1.8} /></div>
-          <h1 className={styles.title}>{bundleBlocked && bothOwned ? "사업계획서와 홈페이지가 모두 열려 있어요" : bundleBlocked ? "묶음 대신 남은 상품만 결제해 주세요" : isHomepage ? "홈페이지는 이미 열려 있어요" : "이 사업계획서는 이미 열려 있어요"}</h1>
-          <p className={styles.desc}>{bundleBlocked && bothOwned ? "따로 결제할 것이 없어요." : bundleBlocked ? `${info?.paid ? "사업계획서" : "홈페이지"}는 이미 열려 있어요. ${info?.paid ? "홈페이지" : "사업계획서"}만 따로 결제하면 돼요.` : isHomepage ? "결제가 확인돼서 사진·글·버튼을 고치고 공개할 수 있어요." : "결제가 확인돼서 전체 항목을 쓸 수 있어요."}</p>
-          {bundleBlocked && !bothOwned && planId && <AppButton href={`/plan/pay?${new URLSearchParams({ planId, planType, ...(info?.paid ? { product: "homepage" } : {}) }).toString()}`} variant="primary" className={`${styles.primary} ${styles.nav}`}>{info?.paid ? "홈페이지만 결제하기" : "사업계획서만 결제하기"}<ChevronRight size={18} aria-hidden="true" /></AppButton>}
-          <AppButton variant={bundleBlocked ? "text" : "primary"} href={isHomepage ? (planId ? homepageHref(planId) : "/plan/homepage") : planHref} className={bundleBlocked ? styles.back : `${styles.primary} ${styles.nav}`}>{bundleBlocked ? "← " : null}{isHomepage ? "홈페이지 에디터 열기" : "사업계획서로 돌아가기"}{bundleBlocked ? null : <ChevronRight size={18} aria-hidden="true" />}</AppButton>
+          <h1 className={styles.title}>이 사업계획서는 이미 열려 있어요</h1>
+          <p className={styles.desc}>결제가 확인돼서 전체 항목을 쓸 수 있어요.</p>
+          <AppButton variant="primary" href={planHref} className={`${styles.primary} ${styles.nav}`}>사업계획서로 돌아가기<ChevronRight size={18} aria-hidden="true" /></AppButton>
         </div>
       </div>
     );
   }
 
-  const payAmount: number | null = extra ? extra.price : isHomepage ? (homepageInfo?.price ?? HOMEPAGE_PRODUCT_AMOUNT) : info ? info.price : null;
+  const payAmount: number | null = extra ? extra.price : info ? info.price : null;
   /*
    * 지금 이 화면에서 결제할 수 없는 경우 — 결제 줄·결제 뒤 안내를 빼고 짧은 안내와 돌아가기만 둔다.
    * 앱에서 팔지 않는 상품(도메인)은 '다른 곳에서 사라'고 안내하지 않는다(App Store 3.1.1).
@@ -371,13 +337,9 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
         <div className={styles.summary}>
         {/* 맨 위 그림은 사는 것(여는 것)의 그림 하나 — 결제를 못 여는 때도 경고(!)로 바꾸지 않는다. 그 사정은 아래 결제 줄 자리의 안내가 말한다(손님 여정 3회차 점검 3위) */}
         <div className={styles.icon} aria-hidden="true"><Unlock size={30} strokeWidth={1.8} /></div>
-        <h1 className={styles.title}>{extra ? extra.title : isHomepage ? "홈페이지 수정하고 공개하기" : "사업계획서 전체 열기"}</h1>
+        <h1 className={styles.title}>{extra ? extra.title : "사업계획서 전체 열기"}</h1>
         <p className={styles.desc}>
-          {extra ? extra.desc : isHomepage ? (
-            <>
-              계획서 내용으로 만든 홈페이지를 직접 고치고 인터넷에 공개할 수 있어요.
-            </>
-          ) : (
+          {extra ? extra.desc : (
             <>
               {/* 문서 종류를 고르는 화면은 없어졌다 — 종류 이름(planType)이나 '다른 유형' 안내 대신 이 사업의 계획서로 말한다 */}
               이 사업의 사업계획서 전체 항목이 열리고, 완성 후 {PPT_GENERATION_VERIFIED ? "PDF·Word·발표용 PPT" : "PDF·Word"}로 내려받을 수 있어요.
@@ -386,7 +348,7 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
           )}
         </p>
         {/* 결제 바로 전 — 계획서에 들어갈 답을 한 번 보이고, 다르면 결제 전에 고치게 한다(결제한 계획서는 다시 쓰지 않는다 · 2026-11-30) */}
-        {(product === "plan" || product === "bundle") && planId && !isSamplePlan(planId) && info?.paid === false && !notSoldInApp && <AnswerCheck planId={planId} />}
+        {product === "plan" && planId && !isSamplePlan(planId) && info?.paid === false && !notSoldInApp && <AnswerCheck planId={planId} />}
 
         {notSoldInApp ? null : extra ? (
           <div className={styles.price}>
@@ -399,16 +361,10 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
             <span>결제 정보를 확인하지 못했어요. 연결을 확인해 주세요.</span>
             <AppButton type="button" variant="secondary" className={styles.retry} onClick={() => setInfoAttempt((n) => n + 1)}>다시 확인하기</AppButton>
           </div>
-        ) : isHomepage ? (
-          <div className={styles.price}>
-            {(homepageInfo?.price ?? HOMEPAGE_PRODUCT_AMOUNT).toLocaleString("ko-KR")}원
-            <span>홈페이지 1개 · 1회 결제 · 부가세 포함</span>
-          </div>
         ) : info ? (
           <div className={styles.price}>
             {info.price.toLocaleString("ko-KR")}원
             <span>사업계획서 1부 · 1회 결제 · 부가세 포함</span>
-            {!info.paid && homepageInfo?.editable !== true && <Link className={styles.upsell} href={`/plan/pay?${new URLSearchParams({ planId, planType, product: "bundle" }).toString()}`}>홈페이지까지 함께 열면 {BUNDLE_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원 <span className={styles.upsellTail}><small>따로 사면 {(PACKAGE_AMOUNT + HOMEPAGE_PRODUCT_AMOUNT).toLocaleString("ko-KR")}원</small><ChevronRight size={18} aria-hidden="true" /></span></Link>}
           </div>
         ) : (
           /* 가격 확인 전 — 자리를 비워두면 화면이 덜컥거린다 */
@@ -452,8 +408,8 @@ export default function PlanCheckout({ receiptByEmail = false }: { receiptByEmai
               { key: "privacy", label: "개인정보 수집·이용 동의", href: "/privacy" },
               { key: "aiLimitations", label: "인공지능·국외 처리 안내 확인", href: "/ai-notice" },
               { key: "refund", label: "취소·환불 기준 동의", href: "/refund" },
-              { key: "digitalSupply", label: product === "plan" || product === "bundle" ? "‘사업계획서 만들기’를 누르면 맞춤 작성이 바로 시작됨을 확인" : "결제 즉시 디지털 콘텐츠 제공 시작 확인" },
-              { key: "personalizedDigitalNoRefund", ...(native && (product === "plan" || product === "bundle" || product === "homepage") ? (
+              { key: "digitalSupply", label: product === "plan" ? "‘사업계획서 만들기’를 누르면 맞춤 작성이 바로 시작됨을 확인" : "결제 즉시 디지털 콘텐츠 제공 시작 확인" },
+              { key: "personalizedDigitalNoRefund", ...(native && product === "plan" ? (
                   /* 앱 결제 — 환불은 스토어가 한다. 직접 환불을 약속하지 않는다 */
                   { label: "결제 후 바로 작성 시작과 환불 제한에 동의", note: <>결제가 끝나면 사업계획서 작성이 바로 시작돼요. 작성이 시작되지 못했거나 실패하면 전액 환불 대상이에요. 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않아요(내 사업에 맞춘 디지털 콘텐츠라 전자상거래법 제17조 제2항에 따라 단순 변심에 따른 청약철회가 제한돼요). 앱에서 결제한 주문의 환불은 {storeName}에 신청해요.</> }
                 ) : product === "domain-purchase" ? (

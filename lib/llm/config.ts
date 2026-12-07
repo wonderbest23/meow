@@ -1,5 +1,6 @@
 import { getOpenAIRuntimeConfig } from "../openai/session-config";
 import type { LLMConfig, LLMProvider } from "./complete";
+import { priceFor } from "./cost";
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
 
@@ -77,4 +78,20 @@ export function resolvePlanningLLMConfig(guestHash: string): LLMConfig | null {
   const config = openaiConfigFrom(guestHash);
   if (config) return { ...config, model: process.env.PLANNING_MODEL?.trim() || "gpt-6-astra" };
   return anthropicConfigFrom();
+}
+
+/*
+ * 사업계획서 쓰기(설계도 + 장 생성 + 직접 생성)만의 모델 — PLAN_ANTHROPIC_MODEL. 사업 방향 정리 · 대화 읽기 등 다른 길은 그대로다.
+ * 요금표(lib/llm/cost.ts)에 있는 Claude 모델만 받는다 — 오타 · 모르는 이름이면 무시하고 지금 모델 그대로(유료 손님의 계획서가 깨지지 않게, 비용이 '요금 미확인'으로 빠지지 않게).
+ * 기본은 비어 있다(지금 모델 그대로). 후보 claude-sonnet-5-5 — 실제 AI 로 1~2편 확인한 뒤 켠다. 규칙 시험: scripts/talk-plan-optional.test.ts g)
+ */
+export const PLAN_ANTHROPIC_MODEL_ENV = "PLAN_ANTHROPIC_MODEL";
+export function planWritingModel(env: Record<string, string | undefined> = process.env): string | null {
+  const wanted = env[PLAN_ANTHROPIC_MODEL_ENV]?.trim();
+  return wanted && /^claude-/.test(wanted) && priceFor(wanted) ? wanted : null;
+}
+export function resolvePlanWritingLLMConfig(guestHash: string): LLMConfig | null {
+  const config = resolvePlanningLLMConfig(guestHash);
+  const model = planWritingModel();
+  return config?.provider === "anthropic" && model ? { ...config, model } : config;
 }

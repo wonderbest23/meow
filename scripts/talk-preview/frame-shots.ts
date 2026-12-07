@@ -32,7 +32,7 @@ async function main() {
     const clear = () => page.evaluate(() => { const box = document.querySelector<HTMLTextAreaElement>("[data-talk-composer] textarea")!; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!; set.call(box, ""); box.dispatchEvent(new Event("input", { bubbles: true })); });
     const sendNow = () => page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-talk-composer] button[type=submit]")!.click());
     const users = () => page.evaluate(() => document.querySelectorAll("[data-talk-message=user]").length);
-    const settle = () => until("답이 끝난다", async () => !(await page.$("[data-talk-typing]")) && !(await page.$("[data-talk-activity]")) && (await page.evaluate(() => !document.querySelector("[data-talk-receipt]")?.textContent?.includes("전송됨"))), 30_000).catch(() => undefined);
+    const settle = () => until("답이 끝난다", async () => !(await page.$("[data-talk-thinking][data-state=live]")) && !(await page.$("[data-talk-thinking][data-state=live]")) && (await page.evaluate(() => !document.querySelector("[data-talk-receipt]")?.textContent?.includes("전송됨"))), 30_000).catch(() => undefined);
 
     // 2-1 · 3-12 첫 대화 — 빈 화면 대신 인사 · 할 수 있는 일 · 자율 단계 선택지
     await page.goto(`${APP}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/talk?new=1")}`, { waitUntil: "networkidle2", timeout: 120_000 });
@@ -62,15 +62,16 @@ async function main() {
     const held: HTTPRequest[] = [];
     const onRequest = (request: HTTPRequest) => { if (hold && request.method() === "POST" && new URL(request.url()).pathname === "/api/talk") held.push(request); else void request.continue(); };
     page.on("request", onRequest);
-    await say("동네 아파트 상가에서 반찬가게를 열고 싶어요"); await sendNow();
-    // 첫 AI 요청이면 동의 카드 — 동의한다
-    if (await page.waitForSelector("dialog[data-ai-consent=ask]", { timeout: 6000 }).catch(() => null)) {
-      await shot("참고-AI동의카드");
-      await page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-ai-consent-agree]")?.click());
-      await until("동의 카드 닫힘", () => page.evaluate(() => !document.querySelector<HTMLDialogElement>("dialog[data-ai-consent]")?.open));
+    // 동의 기록이 없는 계정이면 대화 화면 대신 동의 단계(/account/ai-consent)가 먼저 뜬다(2026-12-06) — 체크하고 동의하면 대화 화면으로 돌아온다
+    if (await page.waitForSelector("[data-ai-consent-step=ask]", { timeout: 6000 }).catch(() => null)) {
+      await shot("참고-AI동의단계");
+      await page.evaluate(() => document.querySelector<HTMLInputElement>("[data-ai-consent-step] input[type=checkbox]")?.click());
+      await page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-ai-consent-step-agree]")?.click());
+      await until("대화 화면으로 돌아옴", () => page.evaluate(() => location.pathname.startsWith("/plan/talk") && !!document.querySelector("[data-talk-composer] textarea")));
     }
+    await say("동네 아파트 상가에서 반찬가게를 열고 싶어요"); await sendNow();
     await until("붙잡은 요청", async () => held.length > 0, 15_000);
-    await until("타자 중 말풍선", () => page.$("[data-talk-typing]"));
+    await until("생각하는 중 덩어리(답 글 앞)", () => page.$("[data-talk-thinking][data-state=live]"));
     await shot("3-2-타자중-3-1-상태한줄-3-5-전송됨");
     hold = false; for (const request of held.splice(0)) void request.continue();
     page.off("request", onRequest); await page.setRequestInterception(false);

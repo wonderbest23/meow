@@ -43,6 +43,23 @@ export NEXT_PUBLIC_INTAKE_EDIT_CHAT=1
 export NEXT_PUBLIC_STUDIO=1
 # 자율 채팅(/plan/talk) — 미리보기에서만 켠다(운영 설정 wrangler.jsonc 에는 없다). 운영자 계정(syn-1)에게만 열린다
 export TALK_ENABLED="${TALK_ENABLED:-1}"
+# 자율 채팅 기억(에피소드) — 미리보기에서만 켠다(운영 설정에는 없다 · 기본 꺼짐). 운영자 계정에게만, 프로세스 메모리에 둔다
+export TALK_MEMORY_ENABLED="${TALK_MEMORY_ENABLED:-1}"
+# 예약 작업(대화 상대 프로필의 예약 칸 · 상세 · 실행 기록) — 미리보기에서 켠다(운영은 운영 DB 표 확인 뒤 켠다 · 지금은 꺼짐). 화면 규칙 scripts/ui-rules.d/profile-tabs.mjs 가 본다.
+# 실행은 합성 미리보기 전용 길(/api/dev/synthetic-schedule-run)이 가짜 AI 로 한 번 돌린다
+export TALK_SCHEDULE_ENABLED="${TALK_SCHEDULE_ENABLED:-1}"
+# 서버 대화 기록 — 운영과 같게 켠다(운영은 켜져 있음). 저장은 프로세스 메모리. 대화 찾기 · 다른 화면 결과 알림이 이 기록을 읽는다(scripts/ui-rules.d/talk-search.mjs · away-notice.mjs)
+export TALK_HISTORY_ENABLED="${TALK_HISTORY_ENABLED:-1}"
+# 결과물 만들기(문서 · 이미지 · 미니앱 — lib/artifacts) — 합성 미리보기에서만 켠다(운영 기본값은 꺼짐). 내용은 가짜 AI, 그림은 가짜 엔진
+export TALK_ARTIFACTS_ENABLED="${TALK_ARTIFACTS_ENABLED:-1}"
+# 연결 권한 · 공유 · 금고 사용 기록 · 계정 보호(내 설정 하위 화면) — 미리보기에서만 켠다(운영 기본값은 꺼짐). 운영자 계정에게만, 저장은 프로세스 메모리
+export AGENT_CONNECTION_SETTINGS_ENABLED="${AGENT_CONNECTION_SETTINGS_ENABLED:-1}"
+export AGENT_VAULT_LOG_ENABLED="${AGENT_VAULT_LOG_ENABLED:-1}"
+export ACCOUNT_PROTECTION_ENABLED="${ACCOUNT_PROTECTION_ENABLED:-1}"
+# 사업(대화)별 알림 끄기 — 미리보기에서만 켠다(운영 기본값은 꺼짐). 음성 대화 화면은 미리보기 쿠키(syn_calls=1)를 단 운영자에게 켜진다(lib/talk/calls-server.ts)
+export TALK_ROOM_MUTE_ENABLED="${TALK_ROOM_MUTE_ENABLED:-1}"
+# 사람 탭 · 직원 연결 아이디어 시안(lib/people/ideas.ts) — 미리보기에서만 켠다(운영 설정에는 없다 · 기본 꺼짐). 운영자 계정에게만, 저장 없음
+export PEOPLE_IDEAS_ENABLED="${PEOPLE_IDEAS_ENABLED:-1}"
 # 셸에 남아 있을지 모르는 운영 DB·다른 AI 키를 지운다
 unset SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY OPENAI_API_KEY
 

@@ -10,12 +10,15 @@ async function main() {
   const mode = process.env[RUNNER_MODE_ENV] ?? "dev";
   if (mode !== "dev" && mode !== "server") { console.error(`${RUNNER_MODE_ENV} 는 dev 또는 server 예요`); process.exit(78); }
   let close: () => Promise<void>;
+  // 정리가 걸려도 이 시간 안에는 내려간다 — 개발 모드 10초, server 모드는 내려가기 한도 + 정리 여유(remote/core.ts DRAIN · compose stop_grace_period 보다 짧다)
+  let within = 10_000;
   if (mode === "server") {
     const { startRemote } = await import("./remote/main");
     const remote = await startRemote();
     // 78: 설정이 틀려 시작하지 않음 — 다시 띄워도 같으므로 로그에서 까닭을 보고 고친다
     if (!remote) process.exit(78);
     close = remote.close;
+    within = remote.closeWithinMs;
   } else {
     const { startRunner } = await import("./server");
     const runner = await startRunner();
@@ -26,8 +29,7 @@ async function main() {
   const bye = () => {
     if (closing) return;
     closing = true;
-    // 정리가 걸려도 10초 안에는 내려간다
-    setTimeout(() => process.exit(1), 10_000).unref();
+    setTimeout(() => process.exit(1), within).unref();
     void close().then(() => process.exit(0), () => process.exit(1));
   };
   process.on("SIGINT", bye); process.on("SIGTERM", bye);

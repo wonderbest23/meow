@@ -15,6 +15,7 @@ import { stopLines, stopWorkTool, type StopOutcome } from "../lib/talk/stop";
 import { cleanTalkMessages, talkHistory } from "../lib/talk/storage";
 import { TALK_TOOLS, readyTools, type TalkToolContext } from "../lib/talk/tools";
 import { AI_CONSENT_EXEMPT } from "../lib/consent/ai-routes";
+import { mv } from "../lib/measured/index.mjs";
 
 /*
  * 자율 채팅에 더한 넷 — 참고 앱 실측 · 앱 코드 사실 그대로(저장소 밖 명세 01 · 05 · 10, 대조표 14). 실제 AI 0 · 바깥 연결 0(가짜 fetch · 가짜 이름 풀기).
@@ -129,7 +130,9 @@ async function main() {
     assert.equal(parseTalkRequest(body)?.attachments?.length, 1);
     assert.equal(parseTalkRequest({ message: "", history: [] }), null, "글도 첨부도 없으면 받지 않는다");
     assert.equal((await admitTalkTurn(identity, body, admission(true))).ok, true, "운영자");
-    const closed = await admitTalkTurn(identity, body, admission(false));
+    // 모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)
+    assert.equal((await admitTalkTurn(identity, body, admission(false))).ok, true, "기본(모두에게 열기)에서는 손님도 첨부");
+    const closed = await admitTalkTurn(identity, body, admission(false, { OPEN_ALL_TO_SIGNED_IN: "0" }));
     assert.ok(!closed.ok && closed.status === 403 && closed.code === "TALK_ATTACH_CLOSED", "손님은 스위치가 꺼져 있으면 첨부를 받지 않는다");
     assert.equal((await admitTalkTurn(identity, { message: "안녕", history: [] }, admission(false))).ok, true, "글만은 손님도(대화가 열려 있으면)");
     assert.equal((await admitTalkTurn(identity, body, admission(false, { TALK_EXTRAS_OPEN: "1" }))).ok, true, "스위치를 켜면 손님도");
@@ -182,7 +185,7 @@ async function main() {
     assert.match(menu, /accept=\{`\$\{TALK_IMAGE_ACCEPT\},\$\{TALK_VIDEO_ACCEPT\}`\} multiple/); assert.match(menu, /capture="environment"/); assert.match(menu, /accept=\{TALK_FILE_ACCEPT\} multiple/);
     assert.match(menu, /const open = ATTACH_READY && pickable;/);
     assert.match(read("app/plan/talk/Talk.tsx"), /<TalkAttachMenu planId=\{planId\} pickable=\{extras\}/);
-    assert.match(read("app/plan/talk/page.tsx"), /<Talk extras=\{talkExtrasOn\(gate\.operator\)\} \/>/);
+    assert.match(read("app/plan/talk/page.tsx"), /<Talk extras=\{talkExtrasOn\(gate\.sees\)\}[^>]*\/>/);
   });
 
   /* ───────── c) 길게 누르기 ───────── */
@@ -270,7 +273,7 @@ async function main() {
   await rule("d) /api/talk/link-preview — 자율 채팅 문 · 새 기능 스위치 · 1분 30번 · 다른 사이트 요청 막기 · AI 를 부르지 않는 길로 표에 적힘", () => {
     const route = read("app/api/talk/link-preview/route.ts");
     assert.match(route, /talkGate\(await agentIdentity\(\), \{ isOperator: agentDeps\.isOperator \}\)/);
-    assert.match(route, /if \(!talkExtrasOn\(gate\.operator\)\)/);
+    assert.match(route, /if \(!talkExtrasOn\(gate\.sees\)\)/);
     assert.match(route, /enforceRateLimit\("talk-link-preview", request, \{ limit: 30, windowMs: 60_000/);
     assert.match(route, /request\.headers\.get\("sec-fetch-site"\) === "cross-site"/, "다른 사이트에서 온 요청은 막는다");
     assert.match(route, /fetchLinkPreview\(url, \{ fetch, resolve: dohResolve\(\) \}\)/);
@@ -284,8 +287,8 @@ async function main() {
     assert.match(card, new RegExp(`width: ${L.width}px;`)); assert.match(card, new RegExp(`border-radius: ${L.radius}px;`)); assert.match(card, new RegExp(`background: ${L.background.toLowerCase()};`));
     assert.match(rule_(".link[data-image]"), new RegExp(`padding: ${L.imageInset}px ${L.imageInset}px 0; border-radius: ${L.imageRadius}px;`));
     assert.match(picture, new RegExp(`height: ${L.picture}px; border-radius: ${L.pictureRadius}px;`));
-    assert.match(row, new RegExp(`gap: ${L.textLeft - L.iconLeft - L.icon}px; height: ${L.height}px; padding: 0 14px 0 ${L.iconLeft}px;`), "글 오른쪽 14 = 실측 12-24");
-    assert.match(imageRow, new RegExp(`height: ${L.imageHeight - L.imageInset - L.picture}px; padding: 0 14px 0 ${L.iconLeft - L.imageInset}px;`));
+    assert.match(row, new RegExp(`gap: ${L.textLeft - L.iconLeft - L.icon}px; height: ${L.height}px; padding: 0 ${mv("doc10/12-24/textRight.gap")}px 0 ${L.iconLeft}px;`), "글 오른쪽 여백 = 실측 12-24");
+    assert.match(imageRow, new RegExp(`height: ${L.imageHeight - L.imageInset - L.picture}px; padding: 0 ${mv("doc10/12-24/textRight.gap")}px 0 ${L.iconLeft - L.imageInset}px;`));
     assert.match(icon, new RegExp(`width: ${L.icon}px; height: ${L.icon}px; color: ${L.iconColor.toLowerCase()};`));
     assert.match(title, new RegExp(`color: ${L.titleColor.toLowerCase()}; font-size: ${L.title}px;`)); assert.match(domain, new RegExp(`color: ${L.domainColor.toLowerCase()}; font-size: ${L.domain}px;`));
     assert.match(css, new RegExp(`\\.turn > a\\.link \\{ margin-top: ${L.gap - M.bubble.sameGap}px; \\}`), "같은 쪽 간격 2 + 4 = 6");

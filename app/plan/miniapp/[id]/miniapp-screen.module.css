@@ -1,0 +1,21 @@
+/*
+ * 미니앱 화면 — 참고 앱 실측 12-8(lib/artifacts/measured.ts miniappScreen · miniappMenu · 1dp = 1px).
+ *   본문    머리줄(위 12 + 원 44) 아래부터 화면 끝까지 가둔 틀. 탭 줄이 없어 아래까지 쓴다
+ *   ⋯ 시트  머리 = 아이콘 타일 + 이름 19 굵게 #000 + 종류 '미니앱' 회색 · 줄 40 · 선 아이콘 + 글 17 · 삭제 빨강
+ * 실측 없는 값(이웃 실측에서): 본문 위 틈 12 · 타일 48 원(만들기 시트 타일) · 종류 글 14 #999999(서랍 묶음 라벨 색) · 줄 아이콘 24 · 사이 12 · 빨강 #F96E6E(말풍선 메뉴 되돌리기)
+ */
+.body { position: absolute; top: calc(env(safe-area-inset-top) + 68px); right: 0; bottom: 0; left: 0; display: flex; }
+.frame { flex: 1; width: 100%; height: 100%; border: 0; background: #ffffff; }
+
+.head { display: flex; align-items: center; gap: 12px; margin: 18px 0 12px; }
+.tile { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #f4f4f4; font-size: 24px; line-height: 1; }
+.headText { display: grid; min-width: 0; }
+.name { overflow: hidden; color: #000000; font-size: 19px; font-weight: 700; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.kind { color: #999999; font-size: 14px; line-height: 1.4; }
+
+.rows { display: grid; }
+.row { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0; border: 0; background: transparent; color: #000000; font: inherit; font-size: 17px; line-height: 1.3; text-align: left; cursor: pointer; }
+.row svg { flex: none; width: 24px; height: 24px; }
+.row[data-danger] { color: #f96e6e; }
+/* 이름 바꾸기 입력칸 — 대입: 대화 입력창 실측(#EAEAEA · r24 · 높이 48 · 글 16) */
+.renameInput { box-sizing: border-box; width: 100%; height: 48px; margin: 4px 0 12px; padding: 0 18px; border: 0; border-radius: 24px; background: #eaeaea; color: #000000; font: inherit; font-size: 16px; }

@@ -20,8 +20,6 @@ import { cleanTalkCard, cleanTalkMessages, talkHistory, talkKey } from "../lib/t
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const talk = read("app/plan/talk/Talk.tsx"), cards = read("app/plan/talk/TalkCards.tsx"), css = read("app/plan/talk/talk.module.css");
 const runCard = read("components/agent-run-card.tsx"), remote = read("components/agent-remote.tsx"), page = read("app/plan/talk/page.tsx"), frameSource = read("app/plan/talk/TalkFrame.tsx");
-/** 여는 중괄호에서 짝이 맞는 닫는 중괄호까지 */
-const braces = (source: string, from: number) => { let depth = 0; for (let i = from; i < source.length; i++) { if (source[i] === "{") depth++; else if (source[i] === "}" && --depth === 0) return source.slice(from, i + 1); } return ""; };
 
 // ── 1) 입력창은 언제나 열려 있다 ──
 {
@@ -74,16 +72,17 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
 // ── 3) 카드마다 단추 하나 ──
 {
   const part = (name: string) => { const from = cards.indexOf(`function ${name}(`); const next = cards.indexOf("\nfunction ", from + 10); return cards.slice(from, next < 0 ? undefined : next); };
-  assert.equal(part("ResultCard").split("<AppButton").length - 1, 1, "결과물 카드: [열기] 하나");
-  // 확인 카드 · 작업 카드: 단추들은 한 갈래(조건 사슬 하나) 안에 있다 — 한 상태에 하나만 그려진다
-  const confirm = part("ConfirmPlanCard"), confirmChain = braces(confirm, confirm.indexOf("{state.step === \"started\" ?"));
-  assert.equal(confirm.split("<AppButton").length, confirmChain.split("<AppButton").length, "확인 카드의 단추는 모두 한 조건 사슬 안에");
-  assert.ok(/사업계획서를 지금 만들까요\?/.test(confirm) && />\{state\.step === "failed" \? "다시 만들기" : "만들기"\}</.test(confirm), "확인 카드 문구");
+  // 대화 안 단추는 참고 앱에서 잰 부품(TalkPill · 승인 카드 단추)만 — scripts/talk-card-parts.test.ts
+  assert.equal(part("ResultCard").split("<TalkPill").length - 1, 1, "결과물 카드: [열기] 하나");
+  // 확인 카드(사업계획서 만들기) = 승인 카드 부품: [취소] + 실행 단추 둘뿐, 실행 단추 글은 상태에 따라 하나(만들기 · 다시 만들기 · 결제 · 로그인)
+  const confirm = part("ConfirmPlanCard");
+  assert.equal(confirm.split("<button").length - 1, 2, "확인 카드의 단추는 [취소] · 실행 둘");
+  assert.ok(/const PLAN_QUESTION = "사업계획서를 지금 만들까요\?"/.test(cards) && /make: "만들기", retry: "다시 만들기"/.test(cards) && /state\.step === "failed" \? PLAN_VERB\.retry : PLAN_VERB\.make/.test(confirm), "확인 카드 문구");
   // 일 카드에는 단추가 없다 — 말 한마디로 이미 시작했다(시작 단추 없음). 손님이 누를 것은 승인 요청 카드(작업 카드 안)뿐이다
   const task = part("WorkCard");
-  assert.equal(task.split("<AppButton").length - 1, 0, "일 카드에는 단추가 없다(시작 단추 · 끝난 뒤 단추 모두)");
+  assert.ok(!/<AppButton|<TalkPill|<button/.test(task), "일 카드에는 단추가 없다(시작 단추 · 끝난 뒤 단추 모두)");
   assert.ok(!/시작하기|data-talk-start/.test(cards), "대화 카드 어디에도 [시작하기]가 없다");
-  assert.equal(part("ValuesCard").split("<AppButton").length - 1, 1, "(예전 대화의) 값 요약 카드: [넣을 내용 보기] 하나");
+  assert.equal(part("ValuesCard").split("<TalkPill").length - 1, 1, "(예전 대화의) 값 요약 카드: [넣을 내용 보기] 하나");
   // 손님 문구에 내부 말(영어 낱말)이 없다
   for (const [key, text] of Object.entries(TALK_MESSAGES)) assert.ok(!/[A-Za-z]{2,}/.test(text.replace(/AI/g, "")) && /요\.$|요$/.test(text.replace(/\.$/, "요")), `안내 문구는 쉬운 해요체 — ${key}`);
 }
@@ -141,10 +140,10 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
 
   const business = (over: Partial<TalkBusiness>): TalkBusiness => ({ planId: "p", title: "달빛", revision: 1, known: [], guessed: [], keys: [], hasDirection: false, hasPlan: false, ready: true, ...over });
   assert.equal(talkResume(null), null);
-  // 질문 차례('이어서 정할게요')는 없다 — 사업을 적었으면 다음은 계획서(말하지 않은 칸은 짐작으로 둔다)
-  assert.deepEqual(talkResume(business({ guessed: [{ label: "주요 고객", value: "직장인", guess: true }] })), { done: "사업 내용을 적어 뒀어요", next: "사업계획서 만들기", say: "사업계획서 만들어 줘" });
-  assert.deepEqual(talkResume(business({ hasPlan: true })), { done: "사업계획서까지 만들었어요", next: "사업자등록", say: "사업자등록 해 줘" });
-  assert.ok(/data-talk-resume/.test(talk) && talk.split("<AppButton").length - 1 === 1, "다시 들어왔을 때: 한 줄 + 단추 하나");
+  // 2026-12-06 사업 단계로 끄는 한 줄은 없다 — 저장된 사업은 대화에 붙는 자료(계획서 → 사업자등록 순서로 끌지 않는다)
+  assert.equal(talkResume(business({ guessed: [{ label: "주요 고객", value: "직장인", guess: true }] })), null);
+  assert.equal(talkResume(business({ hasPlan: true })), null);
+  assert.ok(/data-talk-resume/.test(talk) && talk.split("<TalkPill").length - 1 === 1, "다시 들어왔을 때: 한 줄 + 단추 하나");
   assert.ok(!/STARTERS|data-talk-starters/.test(talk) && /\[\.\.\.introMessages\(introAt\), \.\.\.messages\]/.test(talk), "빈 화면 · 예시 칩 대신 첫 대화(인사 · 할 수 있는 일 · 자율 단계 선택지 — 참고 앱 실측 3-12)");
 }
 
@@ -181,7 +180,7 @@ const braces = (source: string, from: number) => { let depth = 0; for (let i = f
   assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie|track\(|analytics|console\./.test(idCard), "입력 카드는 이 기기 저장소 · 분석 · 콘솔에 아무것도 남기지 않는다");
   assert.ok(!/\bvalue=\{|defaultValue=/.test(idCard) && /form\.current\?\.reset\(\)/.test(idCard), "입력칸 값은 상태에 두지 않고(비제어), 보낸 뒤 비운다");
   assert.ok(!/useState<[^>]*(name|birth|phone)[^>]*>\(/.test(idCard.replace(/field\?: Field/g, "")), "이름 · 생년월일 · 번호를 상태에 두지 않는다");
-  assert.equal(idCard.split("<AppButton").length - 1, 1, "입력 카드: 단추 하나");
+  assert.equal(idCard.split("<TalkPill").length - 1, 1, "입력 카드: 단추 하나(잰 검정 알약)");
   assert.equal(idCard.split("<TextField").length - 1, 3, "입력 카드: 이름 · 생년월일 · 휴대폰 번호 세 칸");
   assert.ok(/onSaved\(\): void/.test(idCard) && !/onSaved\([a-z]/.test(idCard), "맡겼다는 사실만 위로 알린다(값은 넘기지 않는다)");
   // 대화 쪽은 값을 모른다 — 카드가 대신 보내는 말은 정해진 한마디

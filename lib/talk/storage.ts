@@ -1,9 +1,21 @@
+import { scopeHost } from "../agent/vault-login/scope";
+import { cleanThinking } from "./thinking";
+import { cleanSettingsLinkCard } from "../agent/connection-settings";
 import { callCardHistory, cleanCallCard } from "./call-card";
 import { cleanApprovalEmoji, cleanApprovalPairs, cleanApprovalSite, cleanApprovalVerb } from "../agent/run/approval";
+import { cleanScheduleCard, scheduleCardLine } from "../schedule/card";
 import type { WorkCard } from "../work/checklist";
-import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkRow, TalkTaskOutcome } from "./protocol";
+import { cleanArtifactCard } from "../artifacts/card";
+import { compareCard } from "./compare";
+import { cleanLinkCard, siteFront } from "./result-link";
+import { cleanRestCard, isRestCard, restHistoryLine } from "./cards-rest";
+import type { TalkCard, TalkHistoryTurn, TalkMessage, TalkResultKind, TalkRow, TalkTaskOutcome } from "./protocol";
 import { cleanAttachName, filesLine, type TalkFileMeta } from "./attach";
 import { cleanReactions } from "./reactions";
+import { cleanTalkFrom } from "./from";
+import { WORK_RUNNING_MARK } from "./work-active";
+import { cleanAgain, cleanQueued } from "./work-line-keep";
+import { backupBeforeHiding, deviceHiddenBefore, visibleAt } from "../visibility/hidden-before";
 
 /*
  * 자율 채팅의 대화 기록 — 이 기기(localStorage)에 사업별로 둔다. 서버 기록(TALK_HISTORY_ENABLED=1 · lib/talk/history.ts)이 켜져 있으면 화면이 열 때 서버 기록과 합친다(서버가 기준 — lib/talk/history-sync.ts).
@@ -49,15 +61,24 @@ function cleanWorkCard(raw: unknown): WorkCard | null {
 export function cleanTalkCard(raw: unknown): TalkCard | null {
   const card = (raw ?? {}) as Record<string, unknown>;
   if (!str(card.id, 120) || !str(card.title, 80) || !str(card.line, 300)) return null;
+  // 비교 카드 — 저장소의 자료도 처음처럼 다시 거른다(https 주소만 · 길이 · 상한)
+  if (card.kind === "compare") return compareCard(card.compare, card.id);
+  // 링크 카드 — 주소는 그 사이트 첫 화면 주소로 다시 줄인다(저장된 경로 · 쿼리를 믿지 않는다 — lib/talk/result-link.ts)
+  if (card.kind === "link") return cleanLinkCard(card);
+  // 설정 여는 카드 — 주소는 표에서만 다시 만든다(저장된 주소를 믿지 않는다)
+  if (card.kind === "settings") return cleanSettingsLinkCard(card);
+  if (typeof card.kind === "string" && isRestCard({ kind: card.kind })) return cleanRestCard(card);
   if (card.kind === "work") {
     // 일 카드 — 시작 주소는 https 만, 작업 번호 · 설명서 이름은 글자 모양만 받는다(저장소의 값으로 다른 곳에 붙지 않게)
     if (!str(card.goal, 300) || !card.goal) return null;
-    const outcome = cleanOutcome(card.outcome), app = (card.identity as { app?: unknown } | undefined)?.app;
+    const outcome = cleanOutcome(card.outcome), app = (card.identity as { app?: unknown } | undefined)?.app, thinking = cleanThinking(card.thinking);
     return { kind: "work", id: card.id, title: card.title, line: card.line, goal: card.goal,
       ...(str(card.planId, 120) && card.planId ? { planId: card.planId } : {}), ...(str(card.startUrl, 500) && /^https:\/\//.test(card.startUrl) ? { startUrl: card.startUrl } : {}),
       ...(str(card.recipeId, 60) && /^[a-z0-9-]+$/.test(card.recipeId) ? { recipeId: card.recipeId } : {}), ...(str(card.runId, 80) && /^[A-Za-z0-9_-]+$/.test(card.runId) ? { runId: card.runId } : {}),
       ...(typeof app === "string" ? { identity: { app: app.slice(0, 20) } } : {}), ...(typeof card.at === "number" && Number.isFinite(card.at) ? { at: card.at } : {}), ...(outcome ? { outcome } : {}),
-      ...(cleanApprovalEmoji(card.emoji) ? { emoji: cleanApprovalEmoji(card.emoji) } : {}) };
+      ...(cleanApprovalEmoji(card.emoji) ? { emoji: cleanApprovalEmoji(card.emoji) } : {}),
+      // 생각하는 중 덩어리(이 일의 걸음) — 줄 글은 다시 거르고 크기를 본다(lib/talk/thinking.ts)
+      ...(thinking ? { thinking } : {}) };
   }
   if (card.kind === "approval") {
     // 답한 승인 카드 — 이름–값은 저장할 때도 다시 거른다(민감한 값은 이 기기에도 남기지 않는다). 썸네일 칸은 없다
@@ -73,11 +94,15 @@ export function cleanTalkCard(raw: unknown): TalkCard | null {
   }
   if (card.kind === "call") return cleanCallCard(card);
   if (card.kind === "browser") { const emoji = cleanApprovalEmoji(card.emoji); return { kind: "browser", id: card.id, title: card.title, line: card.line, ...(emoji ? { emoji } : {}) }; }
+  if (card.kind === "vault_login") { const site = str(card.site, 200) ? scopeHost(card.site) : ""; return site && (card.state === "saved" || card.state === "sent" || card.state === "superseded") ? { kind: "vault_login", id: card.id, title: card.title, line: card.line, site, state: card.state } : null; }
+  if (card.kind === "schedule") return cleanScheduleCard(card);
   if (card.kind === "documents") { const work = cleanWorkCard(card.card); return work ? { kind: "documents", id: card.id, title: card.title, line: card.line, card: work, ...(str(card.note, 4000) && card.note ? { note: card.note } : {}) } : null; }
+  // 결과물 카드(문서 · 그림 · 미니앱 — lib/artifacts/card.ts)
+  if (card.kind === "artifact") return cleanArtifactCard(card);
   if (!str(card.planId, 120)) return null;
   if (card.kind === "task") return str(card.recipeId, 60) && href(card.href) ? { kind: "task", id: card.id, planId: card.planId, recipeId: card.recipeId, title: card.title, line: card.line, rows: cleanRows(card.rows), startable: card.startable === true, href: card.href, ...(typeof (card.identity as { app?: unknown } | undefined)?.app === "string" ? { identity: { app: ((card.identity as { app: string }).app).slice(0, 20) } } : {}), ...(cleanOutcome(card.outcome) ? { outcome: cleanOutcome(card.outcome)! } : {}) } : null;
-  if (card.kind === "confirm-plan") return { kind: "confirm-plan", id: card.id, planId: card.planId, title: card.title, line: card.line, revision: typeof card.revision === "number" ? card.revision : 0 };
-  if (card.kind === "result") return (card.what === "plan" || card.what === "direction" || card.what === "tasks") && href(card.href) ? { kind: "result", id: card.id, planId: card.planId, what: card.what, title: card.title, line: card.line, href: card.href } : null;
+  if (card.kind === "confirm-plan") return { kind: "confirm-plan", id: card.id, planId: card.planId, title: card.title, line: card.line, revision: typeof card.revision === "number" ? card.revision : 0, ...(card.optional === true ? { optional: true as const } : {}) };
+  if (card.kind === "result") return (["plan", "direction", "tasks", "homepage", "files"] as const).some((what) => what === card.what) && href(card.href) ? { kind: "result", id: card.id, planId: card.planId, what: card.what as TalkResultKind, title: card.title, line: card.line, href: card.href } : null;
   return null;
 }
 
@@ -93,28 +118,68 @@ export function cleanTalkMessages(raw: unknown): TalkMessage[] {
     const choices = (Array.isArray(message.choices) ? message.choices : []).filter((choice): choice is string => str(choice, 60) && choice.length > 0).slice(0, 5);
     if (!message.text.trim() && !cards.length && !(message.role === "user" && cleanFiles(message.files).length)) return [];
     const reported = (message.report ?? {}) as Record<string, unknown>;
-    const report = message.role === "user" && str(reported.runId, 80) && /^[A-Za-z0-9_-]+$/.test(reported.runId) ? { runId: reported.runId } : null;
+    const site = siteFront(reported.site);
+    const report = message.role === "user" && str(reported.runId, 80) && /^[A-Za-z0-9_-]+$/.test(reported.runId) ? { runId: reported.runId, ...(site ? { site } : {}) } : null;
+    // 줄 세웠던 부탁을 다시 보낸 숨은 차례(말풍선으로 그리지 않는다 — lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued)
+    const again = message.role === "user" ? cleanAgain(message.again) : null;
+    // 이 말에서 줄 선 부탁들 — 앱을 닫았다 열어도 줄이 남게(lib/talk/work-line-keep.ts)
+    const queued = message.role === "user" ? cleanQueued(message.queued) : [];
     const sendError = message.role === "user" && str(message.sendError, 200) && message.sendError.trim() ? message.sendError : null;
     const replied = (message.replyTo ?? {}) as Record<string, unknown>;
     const replyTo = str(replied.text, 200) && replied.text.trim() ? { text: replied.text, role: replied.role === "user" ? "user" as const : "assistant" as const } : null;
+    // 확정 답의 말풍선 자르는 위치(lib/talk/stream-events.ts) — 정수 · 글 길이 안 · 64개까지
+    const length = message.text.length;
+    const parts = message.role === "assistant" && Array.isArray(message.parts) && message.parts.length <= 64 && message.parts.every((value) => Number.isInteger(value) && value >= 0 && value <= length) ? message.parts as number[] : null;
     // 붙인 사진 · 파일은 이름 · 종류 · 크기만(손님 말에만) · 말풍선 반응(lib/talk/reactions.ts)
     const files = message.role === "user" ? cleanFiles(message.files) : [], reactions = cleanReactions(message.reactions);
-    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}) }];
+    // 생각하는 중 덩어리 — AI 답에만(lib/talk/thinking.ts)
+    const thinking = message.role === "assistant" ? cleanThinking(message.thinking) : null;
+    // 손님 말의 출처(둘러보기 [시작] — lib/talk/from.ts) — 손님 말에만
+    const from = message.role === "user" ? cleanTalkFrom(message.from) : null;
+    return [{ id: message.id, role: message.role, text: message.text, at: message.at, ...(cards.length ? { cards } : {}), ...(choices.length ? { choices } : {}), ...(message.failed === true ? { failed: true } : {}), ...(message.cut === true && message.role === "assistant" ? { cut: true } : {}), ...(report ? { report } : {}), ...(again ? { again } : {}), ...(queued.length ? { queued } : {}), ...(sendError ? { sendError } : {}), ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(reactions.length ? { reactions } : {}), ...(message.channel === "voice" ? { channel: "voice" as const } : {}), ...(parts ? { parts } : {}), ...(Number.isSafeInteger(message.seq) && (message.seq as number) > 0 ? { seq: message.seq as number } : {}), ...(thinking ? { thinking } : {}), ...(from ? { from } : {}) }];
   }).slice(-TALK_KEEP);
 }
 
+/*
+ * 기기 대화 저장본 — 기준 시각(서버가 알려 준 hiddenBefore, lib/visibility/hidden-before.ts) 전에 한 말은 읽을 때 빼고,
+ * 덮어쓰기 전에 원래 사본을 한 번 남긴다(oneulstart.talk.<key>:hidden-backup). 숨긴 말은 다시 보이지도 서버로 올라가지도 않는다.
+ */
 export function readTalk(planId: string | null): TalkMessage[] {
   if (typeof window === "undefined") return [];
-  try { return cleanTalkMessages(JSON.parse(window.localStorage.getItem(talkKey(planId)) ?? "[]")); } catch { return []; }
+  try { return shownTalk(cleanTalkMessages(JSON.parse(window.localStorage.getItem(talkKey(planId)) ?? "[]"))); } catch { return []; }
 }
 export function writeTalk(planId: string | null, messages: TalkMessage[]) {
   if (typeof window === "undefined") return;
-  try { window.localStorage.setItem(talkKey(planId), JSON.stringify(cleanTalkMessages(messages))); } catch { /* 저장소가 막혀 있으면 이번 화면에서만 이어진다 */ }
+  try {
+    const key = talkKey(planId), before = window.localStorage.getItem(key);
+    // 숨길 말이 든 원래 사본은 덮기 전에 한 번 남긴다(서버 기록이 꺼져 있던 시절 말 보호)
+    if (before && deviceHiddenBefore() && shownTalk(cleanTalkMessages(JSON.parse(before))).length !== cleanTalkMessages(JSON.parse(before)).length) backupBeforeHiding(key, before);
+    window.localStorage.setItem(talkKey(planId), JSON.stringify(shownTalk(cleanTalkMessages(messages))));
+  } catch { /* 저장소가 막혀 있으면 이번 화면에서만 이어진다 */ }
+}
+/** 기준 시각 전에 한 말을 뺀다 — 기준은 기기가 기억한 값(없으면 그대로). mergeTalk 도 같은 함수를 쓴다 */
+export function shownTalk(messages: TalkMessage[], cut: Date | null = deviceHiddenBefore()): TalkMessage[] {
+  return cut ? messages.filter((message) => visibleAt(message.at, cut)) : messages;
 }
 /** 이 계정의 사업이 아니거나 지워진 사업의 대화 — 이 기기에서 지운다 */
 export function forgetTalk(planId: string) {
   if (typeof window === "undefined") return;
   try { window.localStorage.removeItem(talkKey(planId)); } catch { /* 없음 */ }
+}
+/** 이 기기의 대화 전부(사업 전 · 사업마다)를 지운다 — 내 설정 '대화 기록 지우기'. 서버만 지우면 다음에 열 때 기기 기록을 다시 올린다(history-sync) */
+export const TALK_KEEP_KEYS = ["oneulstart.talk.last"] as const;
+export function forgetAllTalk() {
+  if (typeof window === "undefined") return 0;
+  try {
+    const keys = Object.keys(window.localStorage).filter((key) => key.startsWith("oneulstart.talk.") && !(TALK_KEEP_KEYS as readonly string[]).includes(key));
+    for (const key of keys) window.localStorage.removeItem(key);
+    return keys.length;
+  } catch { return 0; }
+}
+/** 마지막으로 이야기한 사업(대화 화면이 적어 둔 것 — Talk.tsx LAST_KEY 와 같은 열쇠). 다른 화면 결과 알림이 그 대화의 일 카드를 본다 */
+export function lastTalkPlan(): string | null {
+  if (typeof window === "undefined") return null;
+  try { return window.localStorage.getItem(TALK_KEEP_KEYS[0]); } catch { return null; }
 }
 /** 사업이 생겼다 — '새 대화' 자리를 비운다(대화는 그 사업 자리에 적는다) */
 export function clearNewTalk() {
@@ -133,7 +198,7 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
   return messages.flatMap((message): TalkHistoryTurn[] => {
     if (message.failed) return [];
     const shown = (message.cards ?? []).map((card) => card.kind === "work"
-      ? (card.outcome ? `(맡은 일의 결과: ${card.title} — ${card.outcome.line}${card.outcome.value ? ` · ${card.outcome.label ?? "결과"} ${card.outcome.value}` : ""})` : `(서버에서 하고 있는 일: ${card.title} — ${card.line})`)
+      ? (card.outcome ? `(맡은 일의 결과: ${card.title} — ${card.outcome.line}${card.outcome.value ? ` · ${card.outcome.label ?? "결과"} ${card.outcome.value}` : ""})` : `${WORK_RUNNING_MARK} ${card.title} — ${card.line})`)
       : card.kind === "approval"
       ? `(승인 카드: ${card.title} — ${card.question} → 손님 답: ${card.chosen === "approve" ? card.verb : "취소"})`
       : card.kind === "choice"
@@ -142,6 +207,16 @@ export function talkHistory(messages: readonly TalkMessage[]): TalkHistoryTurn[]
       ? `(화면 넘겨받기 카드: ${card.title} — 끝남)`
       : card.kind === "call"
       ? callCardHistory(card)
+      : card.kind === "schedule"
+      ? scheduleCardLine(card)
+      : card.kind === "settings"
+      ? `(설정 여는 카드: ${card.title} — 손님이 직접 바꾼다)`
+      : isRestCard(card)
+      ? restHistoryLine(card)
+      : card.kind === "compare"
+      ? `(비교 카드: ${card.title} — ${card.compare.rows.map((row) => `${row.name} ${row.value}`).join(" · ") || card.compare.items.map((item) => item.name).join(" · ")})`
+      : card.kind === "link"
+      ? "(결과 사이트 링크 카드를 보여 줬다)" // 주소 · 호스트는 AI 에게 다시 보내지 않는다(lib/talk/result-link.ts)
       : card.kind === "documents"
       ? `(서류 목록 board ${card.card.boardId}: ${card.title} — ${card.line}${documentsAsk(card.card)})`
       : card.kind === "task" && card.outcome

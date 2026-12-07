@@ -1,0 +1,11 @@
+{
+  "code" : "632162",
+  "commit" : "O0zjn2S+GPho0YMNBR45mV1MiNiGqutfc2Ri43Bdr2I=",
+  "ct" : "lBFwCr1fkwpCtMKY1EtJyDtGJg56h12xZeplQlyKgVeZxl7rMvJ9J4cTW7N84Jpa",
+  "nonce" : "AAECAwQFBgcICQoL",
+  "opened" : "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+  "pkA" : "Xc8NimphQTZMtf2X5Hx1Pm8\/xyrMFVDtOKUc2SdKjTc=",
+  "pkB" : "Pry2khSTRNxU5YFgz5C+2e6h3RToHI6R3lV699ev2RU=",
+  "platform" : "ios",
+  "wrongCodeRefused" : true
+}

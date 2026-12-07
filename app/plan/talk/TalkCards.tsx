@@ -1,28 +1,47 @@
 "use client";
 
+import { AgentVaultLoginCard } from "../../../components/agent-vault-login-card";
 import { useEffect, useRef, useState } from "react";
-import { CircleCheck, CircleDashed, Compass, FileText, ListChecks } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CircleCheck, CircleDashed, Compass, FileText, Globe, Inbox, ListChecks } from "lucide-react";
 import { AgentApprovalCard } from "../../../components/agent-approval-card";
+import approval from "../../../components/agent-approval-card.module.css";
 import { AgentBrowserCard } from "../../../components/agent-browser-card";
 import { AgentChoiceCard } from "../../../components/agent-choice-card";
 import { AgentIdentityCard, agentIdentityAsk, IDENTITY_SAID } from "../../../components/agent-identity-card";
-import { AppButton } from "../../../components/app-button";
 import { useAgentWorkRun } from "../../../components/agent-remote";
+import { workOutcome } from "../../../lib/agent/remote/run-watch";
 import type { AgentApproved, AgentKept, AgentRunLine } from "../../../components/agent-run-card";
 import { StatusBadge } from "../../../components/status-badge";
+import { TalkPill } from "../../../components/talk-pill";
+import { nativePlatform } from "../../../lib/native-app";
+import { PACKAGE_AMOUNT } from "../../../lib/payments/domain";
+import { APPROVAL_DECLINE } from "../../../lib/agent/run/approval";
+import { TalkCompareCard } from "../../../components/talk-compare-card";
+import { TalkRestCard } from "../../../components/talk-rest-cards";
+import { isRestCard, type RestState } from "../../../lib/talk/cards-rest";
+import { boldOnce } from "../../../lib/talk/reply-style";
 import type { TalkCard, TalkResultKind, TalkTaskOutcome } from "../../../lib/talk/protocol";
+import type { ThinkingRun } from "../../../lib/talk/thinking";
 import { BROWSER_REOPEN_SAID } from "../../../lib/talk/reopen";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import { TalkCallCard, type CallSave } from "./TalkCall";
+import { TalkScheduleCard } from "./TalkScheduleCard";
+import { TalkSettingsCard } from "./TalkSettingsCard";
+import { TalkPushAsk } from "./TalkPushAsk";
+import { ArtifactCard } from "./ArtifactCard";
+import { TalkLinkPreview } from "./TalkLinkPreview";
+import { TalkNoticeSync } from "./TalkNoticeSync";
 import styles from "./talk.module.css";
 
 /*
  * 대화 사이에 끼는 카드 — 제목 · 한 줄 · 단추 하나. 카드는 도구 결과로만 생긴다(lib/talk/tools.ts).
- * 모양은 기존 채팅의 값 요약 카드(app/plan/agent/agent.module.css .summary — 폭 420 · 안쪽 12 14 · r12)와 그 아래 작은 단추(AppButton small)를 따른다.
- *   결과물   [열기] → 시트(대화 위로 올라온다. 입력창은 남는다)
- *   확인     "사업계획서를 지금 만들까요?" [만들기] → 기존 작성 흐름을 시작한다(사업 방향 정리 → 작성 시작). 결제 · 무료 범위 규칙은 기존 그대로
+ * 단추는 참고 앱에서 잰 부품만 쓴다(scripts/talk-card-parts.test.ts · ui-rules ⑰ — 파란 그라데이션 주 단추 · 흰 테두리 단추가 대화 안에 없다).
+ *   결과물   우리에게만 있는 카드 — 틀은 그대로(명세 10 §7), 단추만 잰 [열기](검정 알약). [열기] → 시트(대화 위로 올라온다. 입력창은 남는다)
+ *   확인     승인 카드 부품 그대로(명세 09 §5-1 — 흰 카드 r28 · 제목 '사업계획서 만들기' · 끝 줄 '상태' · [취소] 왼쪽 / [만들기] 오른쪽 · 질문은 카드 다음 말풍선).
+ *            [만들기] → 기존 작성 흐름을 시작한다(사업 방향 정리 → 작성 시작). 결제 · 무료 범위 규칙은 기존 그대로 — 결제 · 로그인이 필요하면 같은 카드의 오른쪽 단추가 [결제] · [로그인]이 된다
  *   일       말 한마디로 시작한 서버 작업(도구 start_work). 시작 단추가 없다 — 카드가 나올 때 일은 이미 돌고 있다:
- *            진행 중에는 대화 안에 아무것도 그리지 않고 상태 한 줄을 머리줄(이름 아래)로 올린다(onLine · [화면 보기]) → 사람이 필요하면 승인 요청 카드(components/agent-request-card.tsx).
+ *            진행 중에는 카드를 그리지 않고 걸음을 대화 안 '생각하는 중' 덩어리에 한 줄씩 적는다(onState → 일 카드의 thinking · lib/talk/thinking.ts — 2026-12-06 사장님 결정) → 사람이 필요하면 승인 요청 카드(components/agent-request-card.tsx).
  *            선택이면 선택지 카드(components/agent-choice-card.tsx), 로그인 · 화면 넘겨받기면 서버 브라우저 카드(components/agent-browser-card.tsx) — 참고 앱 실측 명세 10 §4-2 · §4-3.
  *            답한 선택지 카드 · 끝난 브라우저 카드도 대화 기록에 남는다(Talk 의 onKept — 고른 줄 ✓ + 손님 말풍선 / '만료' 모양)
  *            끝난 브라우저 카드의 [다시 열기]는 손님 대신 '브라우저를 다시 열어 줘'를 onSay 로 보낸다(본인확인 카드 · 보기 칩과 같은 길 — lib/talk/reopen.ts). 이미 말했으면(reopened) 못 누른다
@@ -35,48 +54,89 @@ import styles from "./talk.module.css";
  *   (예전 대화에 남은 값 요약 카드는 내용만 보인다 — 시작은 말로 한다)
  */
 type Open = (sheet: { title: string; href: string }) => void;
-const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks };
+const ICON: Record<TalkResultKind, typeof FileText> = { plan: FileText, direction: Compass, tasks: ListChecks, homepage: Globe, files: Inbox };
 
-export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome };
+/** 일 카드에 적어 둘 것 — run 은 작업 서버 상태(걸음 · 상태)를 그대로 주면 Talk 가 덩어리 줄로 바꿔 적는다(lib/talk/thinking.ts workPatchOf) */
+export type WorkPatch = { runId?: string; at?: number; outcome?: TalkTaskOutcome; run?: ThinkingRun };
 /** 답한 승인 카드의 썸네일 — 이 기기 메모리에만 둔다(대화 기록 · 저장소에 넣지 않는다. 새로 열면 썸네일 없이 보인다) */
 const APPROVAL_THUMBS = new Map<string, string>();
 export const rememberApprovalThumb = (cardId: string, thumb: string) => { APPROVAL_THUMBS.set(cardId, thumb); if (APPROVAL_THUMBS.size > 20) APPROVAL_THUMBS.delete(APPROVAL_THUMBS.keys().next().value!); };
-export function TalkCardView({ card, live, hasPlan, reopened = false, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onCall }: { /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; /** (끝난 브라우저 카드) 이 카드 뒤에 손님이 이미 다시 열어 달라고 했다 — 대화 기록에서(lib/talk/reopen.ts reopenAsked) */ reopened?: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void }) {
+export function TalkCardView({ pushAsk = false, rest, onRestOpened, card, live, hasPlan, reopened = false, onOpen, onPlanReady, onWork, onSay, onLine, onApproved, onKept, onHold, onCall }: { /** 알림 허용 질문을 그려도 되는가 — 대화 화면이 표(lib/push/ask-moment.ts)에 물은 답. 한 번 true 면 그대로 */ pushAsk?: boolean; /** 대화 카드 나머지의 상태(lib/talk/cards-rest.ts restStates) */ rest?: RestState; onRestOpened?(id: string): void; /** 전화 대행 카드의 답 · 진행을 적어 둔다(app/plan/talk/TalkCall.tsx) */ onCall?: CallSave; card: TalkCard; live: boolean; hasPlan: boolean; /** (끝난 브라우저 카드) 이 카드 뒤에 손님이 이미 다시 열어 달라고 했다 — 대화 기록에서(lib/talk/reopen.ts reopenAsked) */ reopened?: boolean; onOpen: Open; onPlanReady(): void; /** 일 카드에 적어 둘 것 — 시작한 작업 번호 · 손님에게 새 일이 생긴 때 · 끝난 결과 */ onWork(cardId: string, patch: WorkPatch): void; /** 카드가 손님 대신 한마디를 대화에 보낸다(보기 칩을 누른 것과 같다) */ onSay(text: string): void; /** 돌고 있는 일의 상태 한 줄 — 머리줄로 올린다 */ onLine(line: AgentRunLine): void; /** 승인 카드에 답이 받아졌다 — 대화 기록에 남기고 손님 말풍선을 더한다 */ onApproved(card: AgentApproved): void; /** 선택지 카드에 답이 받아졌다 · 넘겨받기가 끝났다 — 대화 기록에 남긴다 */ onKept(card: AgentKept): void; /** 일 카드의 승인 · 선택을 누른 때(true) · 답이 실패한 때(false) — 그 카드가 기록에 들어갈 때까지 결과 차례를 맡아 둔다(lib/talk/kept-place.ts) */ onHold?(on: boolean): void }) {
   // 답한 승인 카드 — 단추 없이 답한 모양(회색 + ✓). 질문 말풍선도 그 아래 그대로
   if (card.kind === "approval") return <div className={styles.run} data-talk-card="approval">
     <AgentApprovalCard view={{ title: card.title, ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), ...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {}), pairs: card.pairs, verb: card.verb, question: card.question }} chosen={card.chosen} questionClassName={styles.ai} />
   </div>;
   // 답한 선택지 카드 — 고른 줄 ✓ · 나머지 흐림(못 누름). 끝난 서버 브라우저 카드 — 흐린 썸네일(이 기기 메모리의 썸네일이 있으면) · 흰 '만료됨 · 다시 열기'
   if (card.kind === "choice") return <div className={styles.run} data-talk-card="choice"><AgentChoiceCard view={{ question: card.question, options: card.options }} chosen={card.chosen} /></div>;
+  if (card.kind === "schedule") return <TalkScheduleCard card={card} onKept={onKept} />;
   if (card.kind === "browser") return <div className={styles.run} data-talk-card="browser"><AgentBrowserCard title={card.title} {...(card.emoji ? { emoji: card.emoji } : {})} line={card.line} {...(APPROVAL_THUMBS.get(card.id) ? { thumb: APPROVAL_THUMBS.get(card.id) } : {})} expired onReopen={() => onSay(BROWSER_REOPEN_SAID)} reopened={reopened} /></div>;
+  // 금고형 로그인 카드가 남긴 알약(답한 뒤 · 대체된 옛 카드 — 명세 10 §12-1 · §12-13)
+  if (card.kind === "vault_login") return <AgentVaultLoginCard site={card.site} state={card.state} />;
   if (card.kind === "call") return onCall ? <TalkCallCard card={card} onCall={onCall} onApproved={onApproved} onLine={onLine} /> : null;
+  // 결과물 카드(lib/artifacts/talk.ts) — 미니앱만 참고 앱 실측 12-1-f 대로. 문서 · 그림은 실측 대기(그리지 않는다)
+  if (card.kind === "artifact") return <ArtifactCard card={card} />;
+  // 비교 카드 — 맡긴 일의 결과가 여러 개를 견준 것(작업 서버 자료로 코드가 만든 카드, 참고 앱 실측 명세 16 §2). 단추 없음 · 상품 줄은 새 창 링크
+  if (card.kind === "compare") return <div className={styles.run} data-talk-card="compare"><TalkCompareCard compare={card.compare} /></div>;
+  // 결과 링크 카드 — 끝난 맡긴 일의 사이트 첫 화면 주소 하나(lib/talk/result-link.ts). 대화 글 링크 미리보기 부품 그대로 — 쪽 제목을 못 읽으면 그리지 않는다 · 누르면 앱 밖 브라우저
+  if (card.kind === "link") return <div className={styles.run} data-talk-card="link"><TalkLinkPreview url={card.url} /></div>;
+  // 설정 여는 카드(R6) — AI 가 바꿀 수 없는 설정을 손님이 직접 바꾸는 화면으로(lib/talk/settings-tool.ts)
+  if (card.kind === "settings") return <TalkSettingsCard card={card} />;
+  // 대화 카드 나머지(lib/talk/cards-rest.ts) — 답함 · 대체 상태는 Talk 가 대화 기록에서 계산해 rest 로 준다
+  // 연결 카드는 바로 뒤에 '연결하면 바로 해 줄 일' 말풍선을 함께 그린다(card.then — lib/talk/connect-need.ts). 굵게는 처음 한 곳만
+  if (isRestCard(card)) return <>
+    <div className={styles.run} data-talk-card={card.kind}><TalkRestCard card={card} state={rest ?? { state: "waiting" }} onSay={onSay} {...(onRestOpened ? { onOpened: onRestOpened } : {})} /></div>
+    {card.kind === "connections" && card.then ? <p className={styles.ai} data-talk-bubble="" data-talk-connect-then="">{boldOnce(card.then).map((piece, k) => (piece.bold ? <strong key={k}>{piece.text}</strong> : piece.text))}</p> : null}
+  </>;
   if (card.kind === "result") return <ResultCard what={card.what} title={card.title} line={card.line} href={card.href} onOpen={onOpen} />;
   if (card.kind === "confirm-plan") return hasPlan
     ? <ResultCard what="plan" title="사업계획서" line="만들어 둔 계획서가 있어요." href={`/plan/document?planId=${encodeURIComponent(card.planId)}`} onOpen={onOpen} />
-    : <ConfirmPlanCard card={card} onOpen={onOpen} onPlanReady={onPlanReady} />;
+    : <ConfirmPlanCard card={card} onPlanReady={onPlanReady} questionClassName={styles.ai} />;
   // 서류 카드도 지난 것은 접힌 한 줄(일 · 값 요약 카드와 같은 규칙 — 마지막 하나만 살아 있다)
   if (card.kind === "documents") return live ? <TalkDocumentsCard card={card} /> : <FoldedLine kind="documents" title={card.title} state={`준비 ${card.card.ready}/${card.card.total}`} done={card.card.total > 0 && card.card.ready >= card.card.total} />;
-  if (card.kind === "work") return <WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} />;
+  // 도는 일 카드 — 알림 지킴이(TalkNoticeSync). 알림 허용 질문(TalkPushAsk — 꺼져 있거나 이미 물었으면 아무것도 안 그림)은 끝난 일 카드 아래, 표가 '보임'이라고 한 뒤에만
+  //   (lib/push/ask-moment.ts — 2026-12-06 운영: 도는 일 옆에서 바로 떠 키보드 · 진행 화면을 덮었다)
+  if (card.kind === "work") return <><WorkCard card={card} live={live} onWork={onWork} onSay={onSay} onLine={onLine} onApproved={onApproved} onKept={onKept} onHold={onHold} />{live && card.runId && !card.outcome ? <TalkNoticeSync runId={card.runId} /> : null}
+    {live && pushAsk && card.outcome ? <TalkPushAsk /> : null}</>;
   return <ValuesCard card={card} live={live} onOpen={onOpen} />;
 }
 
+/* ── 결과물 카드 ── 우리에게만 있는 카드라 틀은 그대로 두고(명세 10 §7), 단추만 참고 앱에서 잰 [열기](검정 알약 42 · 흰 굵은 글 16 — 서버 브라우저 카드 단추) */
 function ResultCard({ what, title, line, href, onOpen }: { what: TalkResultKind; title: string; line: string; href: string; onOpen: Open }) {
   const Icon = ICON[what];
   return <section className={styles.card} data-talk-card="result" data-row>
     <span className={styles.cardIcon}><Icon size={20} aria-hidden="true" /></span>
     <span className={styles.cardText}><strong>{title}</strong><small>{line}</small></span>
-    <AppButton variant="secondary" size="small" onClick={() => onOpen({ title, href })}>열기 →</AppButton>
+    {/* 보관함은 아래 탭 줄의 한 화면이라 시트가 아니라 그 탭으로 간다(시트 안에 탭 줄이 겹치지 않게) */}
+    <TalkPill {...(what === "files" ? { href } : { onClick: () => onOpen({ title, href }) })}>열기</TalkPill>
   </section>;
 }
 
-/* ── 확인 카드: 사업계획서 만들기 ── 비용이 큰 일이라 손님이 눌러야 시작한다. 기존 길(/api/plan/chat)을 그대로 부른다 */
-type PlanState = { step: "idle" | "direction" | "starting" | "started" | "pay" | "login" | "failed"; line: string };
+/*
+ * ── 확인 카드: 사업계획서 만들기 ── 비용이 큰 일이라 손님이 눌러야 시작한다. 기존 길(/api/plan/chat)을 그대로 부른다.
+ * 생김새는 승인 카드 부품 그대로(명세 09 §5-1 — components/agent-approval-card.module.css): 흰 카드 · 제목 · 이름–값의 끝 줄 '상태'(지금 어디까지 왔는지) · [취소] / 동사 한 단어 · 질문은 카드 다음 말풍선.
+ * 누르면 곧바로 답한 모양(카드 회색 · 고른 쪽 ✓ · 안 고른 쪽 짙은 회색)이 되고, 작성이 진행되는 동안 '상태' 줄이 바뀐다.
+ * 결제 · 로그인이 필요하거나 시작하지 못했으면 같은 카드가 다시 열리고 오른쪽 단추가 [결제] · [로그인] · [다시 만들기]가 된다(기존 흐름 그대로 — 결제 화면 · 로그인 화면으로 간다).
+ */
+type PlanState = { step: "idle" | "direction" | "starting" | "started" | "pay" | "login" | "failed" | "declined"; line: string };
+/** 오른쪽 실행 단추 글 — 승인 카드처럼 동사 한 단어(짧은 명사구) */
+const PLAN_VERB = { make: "만들기", retry: "다시 만들기", pay: "결제", login: "로그인" } as const;
+const PLAN_QUESTION = "사업계획서를 지금 만들까요?";
+const PLAN_WAIT = "만들기 전 대기 중 (아직 만들지 않았어요)";
+const PLAN_OFFER = "원하시면 만들어 드려요 · 첫 항목 먼저 보기";
 type IntakeReply = { plan?: { coach?: { revision?: number; design?: unknown }; intake?: { job?: { status?: string; kind?: string } | null }; hasDocuments?: boolean } | null; message?: string; code?: string; started?: boolean; pay?: boolean; login?: boolean };
 const INTAKE = { "content-type": "application/json", "x-business-intake": "2" };
 const requestId = () => crypto.randomUUID();
 
-function ConfirmPlanCard({ card, onOpen, onPlanReady }: { card: Extract<TalkCard, { kind: "confirm-plan" }>; onOpen: Open; onPlanReady(): void }) {
-  const [state, setState] = useState<PlanState>({ step: "idle", line: "사업계획서를 지금 만들까요?" });
+function ConfirmPlanCard({ card, onPlanReady, questionClassName }: { card: Extract<TalkCard, { kind: "confirm-plan" }>; onPlanReady(): void; questionClassName: string }) {
+  const router = useRouter();
+  /*
+   * 고르는 옵션 카드(card.optional — lib/talk/plan-optional.ts)는 '상태' 줄에 값을 먼저 보인다(기존 대화의 '사업계획서 만들기' 아래 줄과 같은 말 — app/plan/chat/BusinessIntake.tsx payNote).
+   * 앱 안에서는 스토어가 값을 정하므로 웹 값을 적지 않는다. 결제 화면은 [만들기]를 고른 뒤에만(아래 go — 기존 길 그대로).
+   */
+  const [state, setState] = useState<PlanState>({ step: "idle", line: card.optional ? PLAN_OFFER : PLAN_WAIT });
+  useEffect(() => {
+    if (card.optional && nativePlatform() === null) setState((now) => (now.step === "idle" ? { ...now, line: `${PLAN_OFFER} · 전체 ${PACKAGE_AMOUNT.toLocaleString("ko-KR")}원` } : now));
+  }, [card.optional]);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const set = (next: PlanState) => { if (alive.current) setState(next); };
@@ -116,29 +176,47 @@ function ConfirmPlanCard({ card, onOpen, onPlanReady }: { card: Extract<TalkCard
     } catch { failed(); }
   }
 
-  const working = state.step === "direction" || state.step === "starting";
-  return <section className={styles.card} data-talk-card="confirm-plan" data-step={state.step}>
-    <strong>{card.title}</strong>
-    <p className={styles.cardLine} role="status">{state.line}</p>
-    {state.step === "started" ? <AppButton variant="secondary" size="small" onClick={() => onOpen({ title: "사업계획서", href: `/plan/document?${query}` })}>열기 →</AppButton>
-      : state.step === "pay" ? <AppButton as="link" href={`/plan/pay?${query}`} variant="primary" size="small">결제하러 가기 →</AppButton>
-      : state.step === "login" ? <AppButton as="link" href={`/account?next=${encodeURIComponent(`/plan/talk?${query}`)}`} variant="primary" size="small">로그인하기</AppButton>
-      : <AppButton variant="primary" size="small" loading={working} onClick={() => void make()}>{state.step === "failed" ? "다시 만들기" : "만들기"}</AppButton>}
-  </section>;
+  /* 답한 모양 — 만드는 중 · 시작함은 [만들기]를 고른 것, [취소]를 누르면 취소를 고른 것. 결제 · 로그인 · 실패는 다시 묻는 카드(아무것도 고르지 않음) */
+  const chosen = state.step === "declined" ? "decline" : state.step === "direction" || state.step === "starting" || state.step === "started" ? "approve" : null;
+  const verb = state.step === "pay" ? PLAN_VERB.pay : state.step === "login" ? PLAN_VERB.login : state.step === "failed" ? PLAN_VERB.retry : PLAN_VERB.make;
+  const go = () => {
+    if (chosen) return;
+    if (state.step === "pay") return router.push(`/plan/pay?${query}`);
+    if (state.step === "login") return router.push(`/account?next=${encodeURIComponent(`/plan/talk?${query}`)}`);
+    void make();
+  };
+  const mark = (side: "approve" | "decline") => (chosen === side ? <span aria-hidden="true">✓ </span> : null);
+  return <>
+    <section className={approval.card} data-talk-card="confirm-plan" data-step={state.step} data-answered={chosen ? "" : undefined} aria-label={`${card.title} 만들기`}>
+      <header className={approval.head}><strong className={approval.title}>{card.title} 만들기</strong></header>
+      <div className={approval.body}>
+        <dl className={approval.pairs}><div><dt>상태</dt><dd role="status">{state.line}</dd></div></dl>
+      </div>
+      <div className={approval.buttons}>
+        <button type="button" className={approval.no} disabled={Boolean(chosen)} data-chosen={chosen === "decline" ? "" : undefined} onClick={() => set({ step: "declined", line: "만들지 않았어요" })}>{mark("decline")}{APPROVAL_DECLINE}</button>
+        <button type="button" className={approval.yes} disabled={Boolean(chosen)} data-chosen={chosen === "approve" ? "" : undefined} onClick={go} data-plan-verb={verb}>{mark("approve")}{verb}</button>
+      </div>
+    </section>
+    <p className={questionClassName} data-agent-approval-question="">{PLAN_QUESTION}</p>
+  </>;
 }
 
-/* ── 일 카드: 말 한마디로 시작한 서버 작업 ── 시작 단추가 없다. 진행 중 한 줄은 머리줄로 → (필요할 때만) 승인 · 선택지 · 브라우저 카드 → 끝나면 아무것도 그리지 않는다(결과는 AI 가 말로) */
-function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept }: { card: Extract<TalkCard, { kind: "work" }>; live: boolean; onWork(cardId: string, patch: WorkPatch): void; onSay(text: string): void; onLine(line: AgentRunLine): void; onApproved(card: AgentApproved): void; onKept(card: AgentKept): void }) {
+/* ── 일 카드: 말 한마디로 시작한 서버 작업 ── 시작 단추가 없다. 진행은 대화 안 덩어리로(onState) → (필요할 때만) 승인 · 선택지 · 브라우저 카드 → 끝나면 아무것도 그리지 않는다(결과는 AI 가 말로) */
+function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept, onHold }: { card: Extract<TalkCard, { kind: "work" }>; live: boolean; onWork(cardId: string, patch: WorkPatch): void; onSay(text: string): void; onLine(line: AgentRunLine): void; onApproved(card: AgentApproved): void; onKept(card: AgentKept): void; onHold?(on: boolean): void }) {
   // 끝난 일 · 지난 카드는 서버 작업에 붙지 않는다(서버 작업 하나에 화면 하나)
   const active = live && !card.outcome;
   const run = useAgentWorkRun(active ? { runId: card.runId, goal: card.goal, startUrl: card.startUrl, recipeId: card.recipeId, planId: card.planId, title: card.title, ...(card.emoji ? { emoji: card.emoji } : {}) } : null, {
     onStarted: (runId) => onWork(card.id, { runId, at: Date.now() }),
     onMoment: () => onWork(card.id, { at: Date.now() }),
+    // 도는 동안의 상태마다 — 새 걸음은 생각하는 중 덩어리의 한 줄이 된다(Talk 의 saveWork → workPatchOf)
+    onState: (state) => onWork(card.id, { run: state }),
     // 결과 글은 기록(AI 에게 보내는 지난 대화 · 결과 차례가 실패했을 때의 한 줄)에만 적어 둔다 — 화면에는 다시 그리지 않는다
-    onEnd: (state) => onWork(card.id, { at: Date.now(), outcome: { status: state.status === "done" ? "done" : state.status === "stopped" ? "stopped" : "failed", line: (state.status === "done" ? state.result?.summary : state.ended) || (state.status === "done" ? "끝났어요" : "멈췄어요"), ...(state.result?.label ? { label: state.result.label } : {}), ...(state.result?.value ? { value: state.result.value } : {}) } }),
+    onEnd: (state) => onWork(card.id, { at: Date.now(), outcome: workOutcome(state), run: state }),
     onLine,
     onApproved,
     onKept,
+    onHold,
+    onSay,
     questionClassName: styles.ai,
   });
   /*
@@ -158,7 +236,7 @@ function WorkCard({ card, live, onWork, onSay, onLine, onApproved, onKept }: { c
   if (run.card) return <div className={styles.run} data-talk-card="work" data-running>{run.card}</div>;
   if (form && card.identity && needsForm) return <AgentIdentityCard app={card.identity.app} onSaved={() => { setForm(false); void begin(); onSay(IDENTITY_SAID); }} onSkip={() => { setForm(false); void begin(); }} />;
   /*
-   * 끝난 일 · 지난 일 · 시작 전에는 대화에 아무것도 그리지 않는다 — 진행은 머리줄 한 줄, 결과는 AI 가 말로(참고 앱 실측 4-4 · R-STATUS-1).
+   * 끝난 일 · 지난 일 · 시작 전에는 카드를 그리지 않는다 — 진행은 대화 안 덩어리(Talk 가 이 카드 앞에 그린다), 결과는 AI 가 말로(참고 앱 실측 4-4 · R-STATUS-1).
    * 일을 시작하지 못했을 때의 까닭 한 줄만 남긴다(말 없이 사라지지 않게).
    */
   return run.error ? <p className={styles.cardError} role="alert" data-talk-card="work">{run.error}</p> : null;
@@ -184,6 +262,6 @@ function ValuesCard({ card, live, onOpen }: { card: Extract<TalkCard, { kind: "t
     <strong>{card.title}</strong>
     {card.rows.length > 0 && <dl className={styles.rows}>{card.rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd><span>{row.value}</span>{row.guess && <StatusBadge tone="neutral">짐작</StatusBadge>}</dd></div>)}</dl>}
     <p className={styles.cardLine}>{card.outcome ? card.outcome.line : card.line}</p>
-    <AppButton variant="secondary" size="small" onClick={() => onOpen({ title: card.title, href: card.href })}>넣을 내용 보기 →</AppButton>
+    <TalkPill onClick={() => onOpen({ title: card.title, href: card.href })}>넣을 내용 보기</TalkPill>
   </section>;
 }

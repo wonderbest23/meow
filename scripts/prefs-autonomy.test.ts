@@ -133,7 +133,7 @@ async function storeRules() {
   const server = read("lib/prefs/usage-server.ts");
   assert.match(server, /syntheticPreviewEnabled\(\)/, "미리보기 값은 합성 미리보기일 때만");
   // 운영자 · 손님 한도가 따로다(TALK_DAILY_TURN_LIMIT · TALK_CUSTOMER_DAILY_TURNS) — 값 비교는 scripts/talk-entry.test.ts 2번
-  assert.match(server, /talkTurnLimitFor\(options\.operator === true\)/, "한도는 자율 채팅의 설정을 그대로 읽는다(운영자/손님 한도)");
+  assert.match(server, /accountLimit\("talk-turns", options\.operator === true\)/, "한도는 대화 문과 같은 계정 한도 표에서 읽는다(운영자/손님 한도 — scripts/account-limits.test.ts)");
   assert.ok(!/bump_rate_limit|checkRateLimit\(/.test(server.replace(/\/\*[\s\S]*?\*\//g, "")), "읽기는 횟수를 올리지 않는다(카운터를 부르지 않고 표를 읽기만 한다)");
 }
 
@@ -188,7 +188,8 @@ async function storeRules() {
   const page = read("app/plan/my/page.tsx"), screen = read("app/plan/my/My.tsx"), autonomyPage = read("app/plan/my/autonomy/page.tsx");
   assert.match(page, /talkPageGate\(\)/, "자율 채팅과 같은 문");
   assert.ok(existsSync(new URL("../app/plan/my/loading.tsx", import.meta.url)), "로딩 모양이 있다");
-  assert.match(screen, /agentConnectionsHref\(/, "연결 목록은 기존 '앱 · 서비스 연결' 화면으로 간다(주소는 기존 함수)");
+  assert.match(screen, /href=\{APPS_HREF\}/, "연결 목록은 나 탭 › 앱 · 서비스 연결로 간다(주소는 lib/connect/apps.ts — scripts/connect-apps.test.ts)");
+  assert.match(autonomyPage, /href=\{APPS_HREF\}[^>]*data-my-autonomy-connections/, "단계 화면 아래 '연결된 앱' 줄도 같은 화면으로(실측 2-7-2)");
   assert.match(autonomyPage, /autonomyStore\(\)\.read\(identity\.ownerHash\)/, "단계 화면은 같은 저장(표 먼저 · 없으면 쿠키)에서 읽는다");
   assert.match(autonomyPage, /<AutonomySlider initial=\{level\} \/>/, "단계 화면은 슬라이더");
   assert.match(read("lib/prefs/autonomy.ts"), /export const ALWAYS_ASK_LINE = "[^"]*결제[^"]*송금[^"]*제출[^"]*삭제[^"]*"/, "그 한 줄에 네 가지가 모두 있다");

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { DOMAIN_PRODUCT_AMOUNT, PACKAGE_AMOUNT } from "../lib/payments/domain";
+const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
 import { readFileSync } from "node:fs";
 import { applyCurrentPlatformPolicy, countryNamesKo, createLegalDocument, defaultPlatformLegalSettings, evaluatePlatformLaunchReadiness, formatRoadAddress, platformLegalSettingsSchema } from "../lib/platform-legal/domain";
 import { ftcBusinessCheckUrl } from "../lib/platform-legal/footer";
@@ -43,10 +45,11 @@ assert.equal(evaluatePlatformLaunchReadiness(complete, { authConfigured: false, 
 
 const business = createLegalDocument("business", complete);
 assert.ok(business.sections[0].items?.some((item) => item.includes("123-45-67890")));
-assert.ok(business.sections.some((section) => section.items?.some((item) => item.includes("49,000원"))));
+assert.ok(business.sections.some((section) => section.items?.some((item) => item.includes(won(PACKAGE_AMOUNT)))));
 const businessText = JSON.stringify(business);
 assert.ok(!businessText.includes("카카오뱅크 계좌이체"), "받지 않는 결제 수단을 안내하지 않는다");
-for (const expected of ["신용·체크카드", "나이스페이먼츠", "49,000원", "19,000원", "사업계획서 + 홈페이지: 59,000원", "59,000원"]) assert.ok(businessText.includes(expected), expected);
+for (const expected of ["신용·체크카드", "나이스페이먼츠", won(PACKAGE_AMOUNT), "만들기·수정·공개: 무료"]) assert.ok(businessText.includes(expected), expected);
+for (const gone of ["사업계획서 + 홈페이지:", "49,000원", "19,000원", "59,000원"]) assert.ok(!businessText.includes(gone), `판매를 마친 값 ${gone}`);
 // 다시 생성 10회 추가는 2026-11-30 판매를 마쳤다 — 판매 목록 · 환불 확인 문장에 없다
 for (const gone of ["다시 생성 10회 추가", "다시 생성 추가 횟수는 남은"]) assert.ok(!businessText.includes(gone), gone);
 // 오픈 범위(2026-10-08): 팔지 않는 상품(AI 수정 토큰·맞춤 홈페이지 제작)은 판매 목록에 없다. 토큰 묶음은 이름으로 본다
@@ -86,9 +89,9 @@ const refund = createLegalDocument("refund", complete);
 assert.match(refund.summary, /단순 변심 환불이 제한/);
 assert.ok(refund.sections.some((section) => section.paragraphs?.some((paragraph) => paragraph.includes("표시·광고 또는 계약 내용과 다르게"))));
 const refundText = JSON.stringify(refund);
-for (const expected of ["reportaproblem.apple.com", "44,250원", "5,940원", "연결을 완료한 날부터 7일 이내", "충전일부터 1년", "승인 취소", "3영업일 이내"]) assert.ok(refundText.includes(expected), expected);
+for (const expected of ["reportaproblem.apple.com", won(Math.floor((DOMAIN_PRODUCT_AMOUNT * 9) / 12)), "5,940원", "연결을 완료한 날부터 7일 이내", "충전일부터 1년", "승인 취소", "3영업일 이내"]) assert.ok(refundText.includes(expected), expected);
 const upgradedPolicy = applyCurrentPlatformPolicy({ ...complete, policyEffectiveDate: "2026-07-19", refundAfterSupply: "이전 기준" });
-assert.equal(upgradedPolicy.policyEffectiveDate, "2026-11-30", "시행일 2026-11-30(결제한 계획서 고치기 조)");
+assert.equal(upgradedPolicy.policyEffectiveDate, "2026-12-05", "시행일 2026-12-05(가격 개편 — 홈페이지 무료 · 묶음 판매 종료)");
 assert.match(upgradedPolicy.serviceSupplyTiming, /NicePay/);
 assert.match(upgradedPolicy.refundAfterSupply, /단순 변심/);
 
@@ -139,7 +142,7 @@ assert.equal(ftcBusinessCheckUrl("123-45"), null);
 const homePage = readFileSync("app/home-page.tsx", "utf8");
 const homeServer = readFileSync("app/page.tsx", "utf8");
 assert.match(homeServer, /export const dynamic = "force-dynamic"/, "home footer reads the live settings on the server");
-assert.match(homeServer, /<HomePage business=\{business\} \/>/, "the server passes the business info to the home page");
+assert.match(homeServer, /<HomePage business=\{business\}(?: intro=\{intro\})? \/>/, "the server passes the business info to the home page");
 assert.match(homePage, /<details className="home-footer-details" open>/, "footer details start open");
 assert.match(homePage, /ftcBusinessCheckUrl\(/, "footer links the FTC business check");
 assert.doesNotMatch(homePage, /사업자 정보를 불러오고 있어요|\/api\/platform\/readiness/, "footer no longer loads the business info late");

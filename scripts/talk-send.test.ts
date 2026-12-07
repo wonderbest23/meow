@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { talkFailure } from "../lib/talk/fail-table";
 import { readFileSync } from "node:fs";
 
 /*
  * 자율 채팅 — 보내기 · 열기 · 말풍선 다루기 규칙(실제 AI 0 · 작업 서버 0). 참고 앱 동등 재점검(2026-12-04, 저장소 밖 07 문서 4장)의 대화 화면 항목.
- *   a) 주소로 열기      ?task= · ?showcase= 는 입력창 초안(보내지 않는다) · ?run= 은 그 작업을 연다(알림 메일 [확인하기] 주소와 같은 모양) · 꺼낸 뒤 주소에서 지운다
+ *   a) 주소로 열기      ?task=(둘러보기 [시작])는 바로 보낼 말(2026-12-06 참고 앱 행동 표 — 보내는 쪽 규칙은 scripts/talk-explore-start.test.ts) · ?showcase= 는 입력창 초안(보내지 않는다) ·
+ *                       ?run= 은 그 작업을 연다(알림 메일 [확인하기] 주소와 같은 모양) · 꺼낸 뒤 주소에서 지운다
  *   b) 보내기 실패      연결이 끊겨 못 보낸 말은 말풍선이 남고 '전송 안 됨' + 입력창 위 띠, 연결되면 저절로 다시 보낸다(단추 없음 — 참고 앱 실측 3-9) ·
  *                       서버가 거절한 말은 말풍선을 거두고 쓴 말을 입력창에, 까닭은 띠에 · 끊긴 차례는 하루 횟수에서 뺀다 · 한도 문구에 다시 차는 시각
  *   c) 같은 말 번호     화면은 말마다 번호(clientMsgId)를 싣고, 저절로 다시 보낼 때도 같은 번호 · 서버는 같은 번호를 하루 횟수에 두 번 세지 않는다
@@ -33,15 +35,16 @@ async function main() {
   const { EXPLORE_TASKS } = await import("../lib/explore/tasks");
   const talk = read("app/plan/talk/Talk.tsx");
 
-  await rule("a) ?task= 는 입력창 초안 — 보내지 않고, 주소에서 지운다(새로 고침해도 다시 넣지 않는다)", () => {
+  await rule("a) ?task= 는 바로 보낼 말(초안 아님) — 주소에서 지운다(새로 고침해도 다시 보내지 않는다) · 다른 초안은 보내지 않는다", () => {
     const task = EXPLORE_TASKS.find((item) => item.status === "ready")!;
     const page = browser(`/plan/talk?planId=p1&task=${task.id}`);
     const first = takeTalkOpen(page.win);
-    assert.equal(first.draft, task.say, "그 일의 문장이 초안");
+    assert.equal(first.draft, null, "입력창 초안이 아니다");
+    assert.equal(first.start?.text, task.say, "그 일의 문장을 바로 보낸다");
     assert.equal(page.url(), "/plan/talk?planId=p1", "task 만 지운다");
     assert.deepEqual(takeTalkOpen(page.win), { draft: null, runId: null }, "두 번째는 없다");
     assert.match(talk, /const opened = takeTalkOpen\(window\);\s*if \(opened\.draft\) setDraft\(opened\.draft\);/, "화면은 초안을 입력창에 넣는다");
-    assert.ok(!/send\(opened|startSay/.test(talk), "열 때 저절로 보내지 않는다");
+    assert.ok(!/send\(opened|startSay/.test(talk), "초안은 열 때 저절로 보내지 않는다(바로 보내는 것은 opened.start 하나)");
   });
 
   await rule("a) ?showcase= — 사업 구경 [이 사업처럼 시작하기] 주소를 열면 사업 표의 문장이 초안(보내지 않는다) · 표에 없는 글은 지우기만", async () => {
@@ -76,33 +79,38 @@ async function main() {
     assert.match(talk, /\(card\.kind === "work" && !!openRun && card\.runId === openRun\)/, "연 작업은 지난 카드여도 펼친다");
   });
 
-  await rule("b) 보내기 실패 — 끊기면 말풍선은 남고 '전송 안 됨' · 띠 · 저절로 다시(단추 없음) · 거절이면 말풍선을 거두고 쓴 말은 입력창에 · 그 말은 AI 기록에 넣지 않는다", () => {
+  await rule("b) 보내기 실패 — 끊기면 말풍선은 남고 '전송 안 됨' · 띠 · 저절로 다시(단추 없음) · 거절이면 말풍선은 '전송 안 됨'으로 남고 쓴 말은 입력창에 · 그 말은 AI 기록에 넣지 않는다", () => {
     assert.match(talk, /const offline = \(\) => \{[\s\S]*?pending\.current\.add\(said\.id\); setCut\(true\);[\s\S]*?sendError: TALK_MESSAGES\.unsent/, "끊기면 말풍선에 '전송 안 됨' 표시를 달고 다시 보낼 말로 둔다");
     assert.ok(!/const offline = \(\) => \{[^}]*setDraft/.test(talk), "끊긴 말은 입력창에 되돌리지 않는다(말풍선이 남고 저절로 보낸다)");
-    assert.match(talk, /const refused = \(why: string\) => \{[\s\S]*?message\.id !== said\.id[\s\S]*?setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\); setBand\(why\);/, "거절은 말풍선을 거두고 쓴 말을 입력창에, 까닭은 띠에");
-    assert.match(talk, /if \(said\.report\) fail\(why \|\| TALK_MESSAGES\.failed\); else if \(why\) refused\(why\); else offline\(\);/, "서버가 까닭을 주면 거절, 아니면(연결 · 관문) 끊김");
-    assert.match(talk, /catch \{ if \(reached \|\| said\.report\) fail\(TALK_MESSAGES\.failed\); else offline\(\); \}/, "연결이 끊겨도 끊김으로(답을 받기 시작한 뒤면 답 실패)");
+    assert.match(talk, /const refused = \(why: string\) => \{[\s\S]*?message\.id === said\.id \? \{ \.\.\.message, sendError: why \}[\s\S]*?setDraft\(\(current\) => \(current\.trim\(\) \? current : said\.text\)\); setBand\(why\);/, "거절은 말풍선을 '전송 안 됨'으로 남기고 쓴 말을 입력창에(비었을 때), 까닭은 띠에 — scripts/talk-error-shape.test.ts");
+    // 거절 답은 실패 표로 읽는다(lib/talk/fail-table.ts) — 까닭 코드가 있으면 거절(표의 한 줄), 코드 없는 응답 없음 · 408 · 5xx 는 끊김(저절로 다시)
+    assert.match(talk, /talkFailure\(\{ status: res\.status, code: body\?\.error\?\.code, message: body\?\.error\?\.message \}\), why = failure\.line;\s*if \(said\.report\) fail\([^;]*\); else if \(failure\.next === "auto"\) offline\(\); else refused\(why\);/, "서버가 까닭을 주면 거절, 아니면(연결 · 관문) 끊김");
+    assert.notEqual(talkFailure({ status: 429, code: "TALK_DAILY_LIMIT", message: "오늘 쓸 수 있는 대화를 다 썼어요. 내일 보내 주세요." }).next, "auto", "까닭 있는 거절은 저절로 다시 보내지 않는다");
+    for (const status of [0, 408, 502, 503]) assert.equal(talkFailure({ status }).next, "auto", `코드 없는 ${status} 는 끊김 — 저절로 다시`);
+    assert.match(talk, /catch \{ if \(reached && finish\) await recover\(\); else if \(reached \|\| said\.report\) fail\(TALK_MESSAGES\.failed\); else offline\(\); \}/, "연결이 끊겨도 끊김으로(답을 받기 시작한 뒤면 답 실패 — 서버가 끝까지 하는 차례면 서버 기록에서 채움, scripts/talk-finish.test.ts)");
     assert.ok(!/다시 보내기|data-talk-resend|data-talk-unsent/.test(talk), "[다시 보내기] · 빨간 까닭 줄이 없다");
-    assert.match(talk, /filter\(\(message\) => !message\.sendError && !isIntro\(message\.id\)\)/, "닿지 못한 말 · 첫 대화 고정 글은 기록에서 뺀다");
+    assert.match(talk, /filter\(\(message\) => !message\.sendError && !\(isIntro\(message\.id\) && !all\.current\.some\(\(answer\) => answer\.id === talkAnswerId\(message\.id\)\)\)\)/, "닿지 못한 말 · 첫 대화 고정 글 · 답 못 받은 고른 단계는 기록에서 뺀다");
+    // Y-70 은 2026-12-06 운영 실제 AI 시험 B 로 바뀌었다 — 고르면 AI 가 이어 말하던 것이 인사를 또 했다. 이제 서버가 저장하고 정해진 한 줄로 답한다(AI 0번, scripts/no-ai-turns.test.ts)
+    assert.match(talk, /const picked = useCallback\(\(label: string, line: string\)[\s\S]{0,700}id: talkAnswerId\(INTRO_PICK_ID\), role: "assistant", text: line[\s\S]{0,200}pushServerTalk\(/, "Y-70 첫 대화 선택지를 고르면 손님 말풍선 + 서버의 한 줄로 끝난다(AI 를 부르지 않는다)");
   });
 
   await rule("b) 한도 문구에 다시 차는 시각 — 한국 시각 · 오늘/내일", async () => {
     const { refillAt, dailyLimitLine } = await import("../lib/talk/limits");
     const now = Date.UTC(2026, 11, 4, 5, 0); // 한국 14:00
     const untilMidnightUtc = (Date.UTC(2026, 11, 5) - now) / 1000; // 공유 카운터의 하루 창 끝 = 한국 다음 날 09:00
-    assert.equal(refillAt(untilMidnightUtc, now), "내일 오전 9:00");
-    assert.equal(refillAt(80 * 60, now), "오늘 오후 3:20");
-    assert.equal(refillAt(3 * 86400, now), "12월 7일 오후 2:00");
-    assert.match(dailyLimitLine(untilMidnightUtc, now), /내일 오전 9:00에 다시 채워져요/);
+    assert.equal(refillAt(untilMidnightUtc, now), "내일 오전 9시");
+    assert.equal(refillAt(80 * 60, now), "오늘 오후 3시 20분");
+    assert.equal(refillAt(3 * 86400, now), "12월 7일 오후 2시");
+    assert.match(dailyLimitLine(untilMidnightUtc, now), /내일 오전 9시에 다시 채워지니 그때 보내 주세요/);
     const { admitTalkTurn } = await import("../lib/talk/service");
     const refused = await admitTalkTurn({ userId: "u", email: "op@example.com", ownerHash: "h" }, { message: "안녕", history: [] }, { env: { TALK_ENABLED: "1", TALK_OPERATOR_ONLY: "0" }, isOperator: () => true, modelReady: () => true, planCapReached: async () => false, countDailyTurn: async () => ({ ok: false, retryAfterSeconds: untilMidnightUtc }), now: () => now });
-    assert.ok(!refused.ok && refused.code === "TALK_DAILY_LIMIT" && /내일 오전 9:00/.test(refused.message), `거절 문구에 시각 (${!refused.ok ? refused.message : ""})`);
+    assert.ok(!refused.ok && refused.code === "TALK_DAILY_LIMIT" && /내일 오전 9시/.test(refused.message), `거절 문구에 시각 (${!refused.ok ? refused.message : ""})`);
   });
 
   await rule("b) 끊긴 차례(AI 가 글 · 카드를 하나도 못 내고 실패)는 하루 횟수에서 뺀다 — 메모리 카운터는 바로 돌아온다", async () => {
     const { turnWasCut } = await import("../lib/talk/limits");
     assert.equal(turnWasCut({ reason: "failed" }, { text: 0, cards: 0 }), true);
-    assert.equal(turnWasCut({ reason: "failed" }, { text: 1, cards: 0 }), false, "글이 나갔으면 센다");
+    assert.equal(turnWasCut({ reason: "failed" }, { text: 1, cards: 0 }), false, "글이 나갔고 손님이 끊었는지 모르면 센다(우리 쪽 오류 규칙은 scripts/usage-period.test.ts 4)");
     assert.equal(turnWasCut({ reason: "failed" }, { text: 0, cards: 1 }), false);
     assert.equal(turnWasCut({ reason: "end" }, { text: 0, cards: 0 }), false);
     const { rateLimit, refundRateLimit } = await import("../lib/rate-limit");
@@ -112,7 +120,7 @@ async function main() {
     await refundRateLimit("talk-send-test", key, { windowMs: 60_000 });
     assert.ok(rateLimit("talk-send-test", key, { limit: 1, windowMs: 60_000 }).ok, "돌려받은 만큼 다시 쓴다");
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /if \(turnWasCut\(result, shown\)\) await refundTalkTurn\(identity\.userId\)/, "차례 끝에 돌려준다");
+    assert.match(route, /if \(turnWasCut\(result, shown, \{ aborted: abort\.signal\.aborted \}\)\) await refundTalkTurn\(identity\.userId\)/, "차례 끝에 돌려준다(우리 쪽 오류로 끊긴 차례 — scripts/usage-period.test.ts 4)");
     assert.match(route, /if \(event\.type === "text" && event\.text\.trim\(\)\) shown\.text \+= 1; if \(event\.type === "card"\) shown\.cards \+= 1;/, "보인 글 · 카드를 센다");
     assert.match(read("lib/talk/server.ts"), /rateLimitRefunds\(TALK_DAILY_BUCKET, userId[\s\S]{0,120}limit: limit \+ back/, "공유 카운터는 돌려준 수만큼 한도에 더한다");
   });
@@ -132,7 +140,7 @@ async function main() {
     assert.equal(counted, 2, "다른 번호는 센다");
   });
 
-  await rule("d) 서식 없음 — 지침이 금지하고, 화면은 표시를 지운다(목록 · 줄바꿈은 남긴다)", async () => {
+  await rule("d) 서식 — 굵게는 말풍선에 한 번 · 제목 · 표 · 코드는 지침이 금지하고 화면은 표시를 지운다(목록 · 줄바꿈은 남긴다)", async () => {
     const { plainText } = await import("../lib/talk/bubbles");
     assert.equal(plainText("**통신판매업** 신고가 먼저예요"), "통신판매업 신고가 먼저예요");
     assert.equal(plainText("## 준비물\n1. 신분증\n2. 임대차계약서"), "준비물\n1. 신분증\n2. 임대차계약서");
@@ -142,8 +150,8 @@ async function main() {
     assert.equal(plainText("| 항목 | 값 |\n|---|---|"), "| 항목 | 값 |\n");
     const { TALK_RULES } = await import("../lib/talk/prompt");
     const format = TALK_RULES.find((item) => item.id === "format");
-    assert.ok(format && /no Markdown/.test(format.text) && /\*\*bold\*\*/.test(format.text) && /# headings/.test(format.text), "지침");
-    assert.match(talk, /aiBubbles\(plainText\(/, "AI 말풍선은 서식을 지운 글");
+    assert.ok(format && /at most once per message bubble/.test(format.text) && /\*\*bold\*\*/.test(format.text) && /no # headings/.test(format.text), "지침 — 굵게는 말풍선에 한 번, 제목 · 표 · 코드 없음(scripts/talk-reply-style.test.ts)");
+    assert.ok(/talkBubbles\(/.test(talk) && /plainText\(piece, options\)/.test(readFileSync(new URL("../lib/talk/stream-events.ts", import.meta.url), "utf8")), "AI 말풍선은 서식을 지운 글(말풍선마다 plainText)");
   });
 
   await rule("e) 길게 누르기 — 곁 상자에 [답장] [복사] [선택] (손님 말 · 보내기 실패한 말 빼고) [되돌리기] · 답장은 그 말풍선 글을 싣는다", async () => {

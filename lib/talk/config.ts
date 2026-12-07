@@ -40,8 +40,7 @@ export const talkMaxOutputTokens = (env: Env = process.env) => whole(env[TALK_MA
 export const talkDailyTurnLimit = (env: Env = process.env) => whole(env[TALK_DAILY_TURN_LIMIT_ENV], TALK_DEFAULTS.dailyTurns, 0, 5000);
 export const talkOpenToAll = (env: Env = process.env) => env[TALK_OPEN_TO_ALL_ENV]?.trim() === "1";
 export const talkCustomerDailyTurnLimit = (env: Env = process.env) => whole(env[TALK_CUSTOMER_DAILY_TURNS_ENV], TALK_DEFAULTS.customerDailyTurns, 0, 5000);
-/** 이 계정의 하루 말 수 — 운영자는 TALK_DAILY_TURN_LIMIT, 손님은 TALK_CUSTOMER_DAILY_TURNS */
-export const talkTurnLimitFor = (operator: boolean, env: Env = process.env) => (operator ? talkDailyTurnLimit(env) : talkCustomerDailyTurnLimit(env));
+/* 이 계정의 하루 말 수(운영자 TALK_DAILY_TURN_LIMIT · 손님 TALK_CUSTOMER_DAILY_TURNS)는 계정 한도 표 lib/account-limits.ts 한 곳에서 고른다 */
 
 /** 거절을 서버 쪽에서 다른 모델로 이어 받는 기능(beta)을 받는 모델 — 이름 앞부분으로 견준다. 표에 없는 모델에는 보내지 않는다 */
 const FALLBACK_MODELS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2"];

@@ -3,7 +3,8 @@ import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { readPlanQuarantine } from "../../../../lib/plan-builder/quarantine.server";
 import { planAccountLinkingEnabled, planOwnerKey } from "../../../../lib/plan-builder/account-linking";
-import { loadPlanState, savePlanState, deletePlanById, normalizeState, preserveServerCoachRecords, type ServerPlanState, loadDeletedPlanIds } from "../../../../lib/plan-builder/plan-server-store";
+import { hiddenBefore } from "../../../../lib/visibility/hidden-before";
+import { loadPlanState, loadRawPlanState, savePlanState, deletePlanById, normalizeState, preserveServerCoachRecords, type ServerPlanState, loadDeletedPlanIds } from "../../../../lib/plan-builder/plan-server-store";
 import { deletePlanHomepage } from "../../../../lib/plan-builder/plan-homepage-cleanup";
 
 export const runtime = "nodejs";
@@ -20,7 +21,9 @@ export async function GET() {
   // 클라이언트가 로그아웃·세션 만료를 감지해 로컬 캐시를 비울 수 있게 인증 여부를 함께 준다
   // accountKey: 로그인한 계정의 캐시 구분값(자격 증명이 아님) — 계정 연결 기능이 꺼져 있어도 준다.
   // 로그아웃 없이 다른 계정으로 로그인했을 때 이전 계정의 기기 저장본을 새 계정에 올리지 않게 화면이 비교한다.
-  return NextResponse.json({ ...state, deletedPlanIds, quarantine, authenticated: identity.userId !== null, ...(identity.userId !== null ? { accountKey: planOwnerKey(identity.hash) } : {}), ...(planAccountLinkingEnabled() ? { ownerKey: planOwnerKey(identity.hash) } : {}) }, { headers: { "Cache-Control": "private, no-store" } });
+  // hiddenBefore: 기준 시각(HIDE_BEFORE)이 켜져 있을 때만 — 화면이 기기 저장본을 같은 기준으로 거른다(꺼져 있으면 칸도 없다 = 지금과 같다)
+  const cut = hiddenBefore();
+  return NextResponse.json({ ...state, deletedPlanIds, quarantine, ...(cut ? { hiddenBefore: cut.toISOString() } : {}), authenticated: identity.userId !== null, ...(identity.userId !== null ? { accountKey: planOwnerKey(identity.hash) } : {}), ...(planAccountLinkingEnabled() ? { ownerKey: planOwnerKey(identity.hash) } : {}) }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 function ownerConflict(ownerHash: string, expected: unknown) {
@@ -46,7 +49,8 @@ async function saveFromRequest(request: Request) {
   const conflict = ownerConflict(identity.hash, body.ownerKey);
   if (conflict) return conflict;
 
-  const stored = await loadPlanState(identity.hash);
+  // 원본으로 — 걸러진 것으로 작업 기록 칸을 지키면 옛 탭이 보낸 숨긴 사업의 기록 칸이 지워질 수 있다(숨긴 사업은 savePlanState 가 뺀다)
+  const stored = await loadRawPlanState(identity.hash);
   try {
     await savePlanState(identity.hash, preserveServerCoachRecords(normalizeState(body), stored));
   } catch (error) {

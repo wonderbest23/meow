@@ -10,6 +10,7 @@
  * 일감을 '지금 되는 일'로 바꾸는 기준: 자율 채팅이 그 일을 실제로 끝까지 한다 — 도구(tools)가 모두 열려 있고, 서버 브라우저를 쓰면 열린 작업 설명서가 있다.
  * 규칙 시험: scripts/explore-tasks.test.ts
  */
+import { referenceStart } from "./reference-board";
 export type ExploreTool = "doc" | "browser" | "attachment" | "phone" | "booking";
 export type ExploreCategoryId = "start" | "money" | "shop" | "paper" | "promo" | "buy";
 export type ExploreStatus = "ready" | "soon";
@@ -116,8 +117,15 @@ export function exploreStartHref(task: Pick<ExploreTask, "id" | "status" | "say"
   return startable(task) ? `/plan/talk?task=${encodeURIComponent(task.id)}` : null;
 }
 
-/** 주소의 일감 번호 → 채팅에 보낼 문장. 표에 없는 번호 · 준비 중인 일은 null(주소를 직접 쳐도 시작되지 않는다) */
-export function exploreSentence(taskId: string | null | undefined): string | null {
+/**
+ * 주소의 일감 번호 → 채팅에 보낼 문장 · 그 일의 이름(내 말풍선 위 작은 두 줄의 둘째 줄 — lib/talk/from.ts).
+ * 표에 없는 번호 · 준비 중인 일은 null(주소를 직접 쳐도 시작되지 않는다)
+ */
+export function exploreStart(taskId: string | null | undefined): { say: string; title: string } | null {
+  // 참고 앱 판(ref: 번호)은 그 표에서 찾는다(lib/explore/reference-board.ts — EXPLORE_REFERENCE_BOARD 켜졌을 때 화면이 쓰는 주소)
+  if (taskId?.startsWith("ref:")) return referenceStart(taskId);
   const task = taskId ? EXPLORE_TASKS.find((item) => item.id === taskId) : undefined;
-  return task && startable(task) ? task.say : null;
+  return task && startable(task) ? { say: task.say, title: task.title } : null;
 }
+/** 주소의 일감 번호 → 채팅에 보낼 문장만(exploreStart 와 같은 판단) */
+export const exploreSentence = (taskId: string | null | undefined): string | null => exploreStart(taskId)?.say ?? null;

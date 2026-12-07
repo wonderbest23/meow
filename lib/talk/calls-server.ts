@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { agentDeps } from "../agent/remote/server";
 import { phoneDailyCalls, phoneFeature, phoneMaxSeconds, callSigningKey } from "../phone/config";
 import { createFakePhone } from "../phone/providers/fake";
 import { livePhoneVendor } from "../phone/providers";
@@ -10,10 +9,12 @@ import type { TalkPhone } from "../phone/tool";
 import { checkRateLimit } from "../rate-limit";
 import { syntheticPreviewEnabled } from "../synthetic-preview";
 import { voiceFeature, voiceDailyCalls } from "../voice/config";
+import { voiceCallEnabled } from "../voice/call-screen";
 import { recordCallMinutes, type CallKind } from "./call-usage";
 import { loadBusiness } from "./business";
 import type { TalkIdentity } from "./gate";
 import { talkStore } from "./server";
+import { seesOperatorFeatures } from "../landing/editor-preview";
 
 /*
  * 음성 · 전화 대행의 서버 쪽 연결 — 스위치 · 운영자 · 업체 · 하루 상한 · 통화 분 · 서명 열쇠를 한 곳에서 고른다.
@@ -31,12 +32,14 @@ async function previewOn(): Promise<boolean> {
   try { return (await cookies()).get(CALLS_PREVIEW_COOKIE)?.value === "1"; } catch { return false; }
 }
 
-export type TalkCallFeatures = { phone: boolean; voice: boolean; preview: boolean };
+/** voiceCall — 음성 대화 화면(lib/voice/call-screen.ts). 음성이 켜져 있고 TALK_VOICE_CALL_ENABLED="1"(미리보기는 켠 것으로) */
+export type TalkCallFeatures = { phone: boolean; voice: boolean; voiceCall: boolean; preview: boolean };
 export async function talkCallFeatures(identity: TalkIdentity | null): Promise<TalkCallFeatures> {
-  if (!identity) return { phone: false, voice: false, preview: false };
-  const operator = agentDeps.isOperator(identity.email), preview = await previewOn();
-  const phone = preview ? phoneFeature({ operator, preview: true }) : phoneFeature({ operator, env: process.env, needKey: true }) && Boolean(livePhoneVendor());
-  return { phone, voice: voiceFeature({ operator, env: process.env, preview }), preview: preview && operator };
+  if (!identity) return { phone: false, voice: false, voiceCall: false, preview: false };
+  const sees = seesOperatorFeatures(identity), preview = await previewOn();
+  const phone = preview ? phoneFeature({ operator: sees, preview: true }) : phoneFeature({ operator: sees, env: process.env, needKey: true }) && Boolean(livePhoneVendor());
+  const voice = voiceFeature({ operator: sees, env: process.env, preview });
+  return { phone, voice, voiceCall: voice && (preview || voiceCallEnabled(process.env)), preview: preview && sees };
 }
 
 const firstTime = async (bucket: string, id: string) => (await checkRateLimit(bucket, id, { limit: 1, windowMs: DAY_MS })).ok;

@@ -68,7 +68,7 @@ async function main() {
     assert.match(first!.value, /^조심스러운 경우\(본전의 절반만 팔릴 때\) 11개 판매 \/ 매출 275,000원 \/ 한 달 -138,003원/, first!.value);
     assert.doesNotMatch(first!.value, /생활비/);
     assert.match(first!.value, /목표 경우 6개월차 120개/);
-    assert.ok(!JSON.stringify(lines).includes("520"), "capacity never appears as first-month sales");
+    assert.ok(!JSON.stringify(lines).includes("520"), "capacity never appears as first-month sales"); // no-secrets: 숫자 값 자체를 보는 시험(민감값 아님)
     assert.ok(!JSON.stringify(lines).includes("8,540,000"), "no capacity-based profit");
     assert.ok(lines.some(line => line.label === "손익분기" && line.value.startsWith("월 21개")), lines.map(line => `${line.label}: ${line.value}`).join("\n"));
     // 같은 숫자를 문서 돈 장(세 경우 표)도 쓴다

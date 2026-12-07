@@ -6,6 +6,8 @@ import { careHref, homepageHref, launchHref } from "../lib/plan-builder/journey"
 import { JOURNEY_ORDER, journeyPrepLabel } from "../lib/plan-builder/journey-steps";
 import { readLandingIdea } from "../lib/plan-builder/landing-idea";
 
+/** 스튜디오 시안(캡처 project-pc)의 새로고침 + 페이지 선택 알약 폭 — 프로필 실측 표(lib/measured/registry.json)의 같은 숫자와 상관없는 값 */
+const SELECT_PILL = 256;
 const id = "business / 1";
 const origin = "http://localhost:8083";
 
@@ -307,7 +309,7 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
   assert.equal(studioLockedStep("chat", readyOnly, false), null);
   const designed = studioSteps(steps("done", "todo", "todo", "todo"), true);
   assert.equal(studioLockedStep("plan", designed, true), null, "대화를 마치면 계획서가 열린다");
-  assert.equal(studioLockedStep("homepage", designed, true), "homepage", "홈페이지는 계획서를 마쳐야");
+  assert.equal(studioLockedStep("homepage", designed, true), null, "홈페이지는 무료라 계획서(결제)를 기다리지 않고 대화를 마치면 열린다(2026-12-05)");
   assert.equal(studioLockedStep("operations", designed, true), null, "유지보수는 대화를 마치면 열린다 — 공개 전에는 시작 준비를 보여 준다");
   assert.equal(studioLockedStep("operations", studioSteps(steps("done", "done", "done", "todo"), true), true), null, "홈페이지를 공개하면 유지보수가 열린다");
   assert.equal(studioLockedStep("plan", studioSteps(steps("done", "active", "todo", "todo"), true), true), null, "문서가 이미 있으면 막히지 않는다");
@@ -498,7 +500,7 @@ console.log("studio navigation ok");
   assert.match(studioCss, /\.topBar \{ min-height:48px;[^}]*grid-template-columns:var\(--studio-chat-w/);
   // 5단계(캡처 project-pc): 미리보기 판 x431 — 오른쪽·아래 8 띄운 r16 판(bg-primary + 판 그림자), 페이지 선택 202 를 새로고침과 함께 256 알약에
   assert.match(studioCss, /\.rightCol \{ grid-column:2; margin:0 8px 8px 1px; border-radius:16px; background:var\(--app-panel\); box-shadow:var\(--app-ring-shadow\);/);
-  assert.match(studioCss, /\.selectWrap \{ display:flex; align-items:center; flex:none; width:256px;/, "새로고침 + 페이지 선택 256 알약");
+  assert.match(studioCss, new RegExp(String.raw`\.selectWrap \{ display:flex; align-items:center; flex:none; width:${SELECT_PILL}px;`), "새로고침 + 페이지 선택 256 알약");
   assert.match(studioCss, /\.selectWrap > div \{ flex:none; width:202px;/, "페이지 선택 202");
 
   // 지금까지 정한 내용 — 남는 돈은 가격과 한 건 비용을 둘 다 숫자로 답했을 때만 계산한다(지어내지 않는다)

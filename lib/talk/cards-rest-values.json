@@ -1,0 +1,200 @@
+{
+  "_": "대화 카드 나머지(금고 로그인 · 인증 코드 · 결제 카드 · 연결 · 제안 · 대체된 카드 · 답한 알약 · 중단됨 · 앱 잠금 · 비교 카드 누름/사진 없음)의 값은 이 파일 한 곳에만 둔다. 부품은 이 값을 CSS 변수(--rc-*)로 받아 그린다(lib/talk/cards-rest-vars.ts). 실측이 새로 오면 여기 값과 src 만 바꾼다. src 의 상태는 '구현(실측)' · '구현(앱 코드)' · '구현(대입)' · '구현(다른 길)' 넷 중 하나.",
+  "login": {
+    "src": "구현(실측) — 저장소 밖 명세 10 §12-10 · 캡처 12-10-a~d(대기 · 펼침 · 접힘). 카드 위아래 안쪽 · 줄 사이는 구현(대입) — 같은 카드의 좌우 안쪽 14 · 입력칸 사이 8",
+    "vars": {
+      "--rc-card-bg": "#ffffff",
+      "--rc-card-radius": "22px",
+      "--rc-card-shadow": "0 2px 10px rgb(0 0 0 / .1)",
+      "--rc-card-pad": "14px",
+      "--rc-card-gap": "8px",
+      "--rc-head-icon": "24px",
+      "--rc-head-icon-color": "#969696",
+      "--rc-title-size": "17px",
+      "--rc-title-line": "22px",
+      "--rc-title-color": "#000000",
+      "--rc-fold-icon": "28px",
+      "--rc-fold-hit": "48px",
+      "--rc-input-bg": "#f4f4f4",
+      "--rc-input-h": "44px",
+      "--rc-input-radius": "12px",
+      "--rc-input-size": "17px",
+      "--rc-input-hint": "#929292",
+      "--rc-eye": "24px",
+      "--rc-forgot-size": "14px",
+      "--rc-forgot-color": "#4c4c4c",
+      "--rc-go-h": "44px",
+      "--rc-go-off-bg": "#c0c0c0",
+      "--rc-go-on-bg": "#000000",
+      "--rc-go-fg": "#ffffff",
+      "--rc-go-size": "17px",
+      "--rc-safe-h": "50px",
+      "--rc-safe-border": "#f0f0f0",
+      "--rc-safe-color": "#999999",
+      "--rc-safe-size": "13px",
+      "--rc-menu-radius": "16px",
+      "--rc-menu-shadow": "0 2px 12px rgb(0 0 0 / .1)",
+      "--rc-menu-row": "40px",
+      "--rc-menu-size": "16px",
+      "--rc-fold-h": "52px",
+      "--rc-fold-w": "328px"
+    }
+  },
+  "otp": {
+    "src": "구현(대입) — 금고 로그인 카드 실측(명세 10 §12-10)의 틀 · 입력칸 · 큰 단추 값 그대로(23-앱코드값 C-6 도 같은 틀 · 카드 입력 r12 · 안쪽 14 를 가리킴). 제목 '○○ 인증 코드' · 기다림 안내 '인증번호는 보통 1분 안에 도착해요'는 구현(앱 코드) — J/bh.java:156~330 · 명세 01",
+    "vars": {}
+  },
+  "payment": {
+    "src": "구현(실측) — 명세 10 §12-20 · 캡처 12-20-a(흰 카드 + 그림자 = 금고 로그인 카드 틀 · 폭 ≈321 · r22 · 안쪽 좌우 14 · 위 16 · 방패 18 #000 → 제목 16 굵게 · 설명 2줄 15 #7F7F7F · 검정 알약 48 '카드 정보 입력' 흰 16 · 안내 상자 없음). 방패를 누르면 보안 안내(개인정보 안내 화면)로 — 구현(대입) 12-10 안내 상자의 갈 곳. 카드 번호는 받지 않는다 → 구현(다른 길): [카드 정보 입력] = 결제 화면(/plan/pay, 시험 결제 길)까지",
+    "vars": {
+      "--rc-pay-w": "321px",
+      "--rc-pay-top": "16px",
+      "--rc-pay-icon": "18px",
+      "--rc-pay-icon-color": "#000000",
+      "--rc-pay-title": "16px",
+      "--rc-pay-line": "15px",
+      "--rc-pay-line-color": "#7f7f7f",
+      "--rc-pay-go-h": "48px",
+      "--rc-pay-go-size": "16px"
+    }
+  },
+  "connections": {
+    "src": "구현(실측) — 명세 10 §12-19 · 캡처 12-19-a(회색 묶음 #F4F4F4 · 폭 = 말풍선 최대 · r22 · 머리 줄 44: 플러그 11 #494949 → 제목 14 중간 굵기 #000 → '더보기 ›' 15 #9F9F9F / 흰 줄 50 · 줄 사이 2 · 좌우 4 · 아래 4 · 아이콘 18 왼 18 → 이름 17 #4C4C4C → '연결하기' 17 #4797EF 바탕 없음). 맨 아래 줄 아래 모서리 = 묶음 r22 − 4. 앱 아이콘은 구현(대입) — 이름 첫 글자 원(앱 상표 그림은 쓰지 않는다). 줄 · 더보기 = 연결 화면으로(실제 연결은 손님이 그 화면에서)",
+    "vars": {
+      "--rc-con-bg": "#f4f4f4",
+      "--rc-con-radius": "22px",
+      "--rc-con-head-h": "44px",
+      "--rc-con-head-pad": "16px",
+      "--rc-con-plug": "11px",
+      "--rc-con-plug-color": "#494949",
+      "--rc-con-title": "14px",
+      "--rc-con-more": "15px",
+      "--rc-con-more-color": "#9f9f9f",
+      "--rc-con-row-bg": "#ffffff",
+      "--rc-con-row-h": "50px",
+      "--rc-con-row-gap": "2px",
+      "--rc-con-inset": "4px",
+      "--rc-con-icon": "18px",
+      "--rc-con-icon-left": "18px",
+      "--rc-con-name": "17px",
+      "--rc-con-name-color": "#4c4c4c",
+      "--rc-con-go": "17px",
+      "--rc-con-go-color": "#4797ef"
+    }
+  },
+  "suggestions": {
+    "src": "구현(실측) — 명세 10 §12-14 · 캡처 12-14-a(회색 묶음 #F4F4F4 r22 · 머리글 16 · 흰 줄 40/53 · 줄 사이 4 · 안쪽 8 · r16 · 아이콘 칸 · 글 시작 42). 아이콘 칸 크기 28 · r8 은 구현(대입) — 글 시작 x≈62 에서 거꾸로 셈",
+    "vars": {
+      "--rc-sug-bg": "#f4f4f4",
+      "--rc-sug-radius": "22px",
+      "--rc-sug-head-pad": "16px",
+      "--rc-sug-head-size": "16px",
+      "--rc-sug-head-line": "19px",
+      "--rc-sug-inset": "8px",
+      "--rc-sug-row-bg": "#ffffff",
+      "--rc-sug-row-h": "40px",
+      "--rc-sug-row-gap": "4px",
+      "--rc-sug-row-radius": "16px",
+      "--rc-sug-row-size": "16px",
+      "--rc-sug-tile": "28px",
+      "--rc-sug-tile-radius": "8px",
+      "--rc-sug-tile-bg": "#ececec",
+      "--rc-sug-tile-gap": "6px",
+      "--rc-sug-row-press": "#ebebeb"
+    }
+  },
+  "answered": {
+    "src": "구현(실측) — 명세 10 §12-1 덤 · 캡처 12-1-e(답한 뒤 접힌 알약 #F6F6F6 · 높이 50 · 완전 둥근 끝 · ✓ #ACACAC · 글 16 #626262 · 다음 말풍선과 12). 같은 차례 안 사이 2 는 구현(앱 코드) gapChatCard 2(23 A-3) — 그만큼 빼서 12 를 맞춤. 좌우 안쪽 16 은 구현(대입) — 제안 카드 머리글 안쪽",
+    "vars": {
+      "--rc-done-bg": "#f6f6f6",
+      "--rc-done-h": "50px",
+      "--rc-done-pad": "16px",
+      "--rc-done-icon": "20px",
+      "--rc-done-icon-color": "#acacac",
+      "--rc-done-size": "16px",
+      "--rc-done-color": "#626262",
+      "--rc-done-after": "12px",
+      "--rc-turn-gap": "2px"
+    }
+  },
+  "superseded": {
+    "src": "구현(실측) — 명세 10 §12-13 · 캡처 12-13-a(#F6F6F6 · 높이 47 · 완전 알약 · 지구 19 #C6C6C6 · 제목 17 #7B7B7B · 꼬리 16 #7B7B7B 자리가 모자라면 … · 위아래 8 · 그림자 없음 · 눌러도 반응 없음)",
+    "vars": {
+      "--rc-old-bg": "#f6f6f6",
+      "--rc-old-h": "47px",
+      "--rc-old-pad": "16px",
+      "--rc-old-icon": "19px",
+      "--rc-old-icon-color": "#c6c6c6",
+      "--rc-old-size": "17px",
+      "--rc-old-tail-size": "16px",
+      "--rc-old-color": "#7b7b7b",
+      "--rc-old-around": "8px"
+    }
+  },
+  "interrupted": {
+    "src": "구현(실측) — 명세 10 §12-17: 참고 앱은 멈춘 일에 '중단됨' 표시 · 카드 · 칩을 그리지 않는다(멈춤 단추도 없고 멈추는 길은 말뿐 · 멈춘 뒤 답은 늦게 한 줄). 그래서 우리도 표시 줄을 그리지 않는다 — 값 없음",
+    "vars": {}
+  },
+  "lock": {
+    "src": "구현(실측) — 잠긴 화면은 명세 10 §12-18(앱을 다시 열면 앱 내용 대신 빈 흰 화면 위에 시스템 본인 확인 창 '<앱 이름> 잠금 해제' · 앱이 그린 잠금 화면 없음 · 바깥을 누르면 취소). 웹에서 시스템 확인 창 = WebAuthn(사용자 확인 필수) — 구현(다른 길). 브라우저가 누름 없이 창을 못 띄우거나 손님이 취소했을 때만 보이는 [잠금 해제] 화면은 구현(앱 코드) — 23-앱코드값 C-1(J/pxe.java:50~265: 세로 간격 24 · 방패 44 · 제목 17 semibold · 검정 캡슐 44 안쪽 32 · 16 · 누름 0.96배). 설정 줄 '앱 잠금 활성화' + 설명 14 #7F7F7F = 구현(실측) §12-18-b. 토스트는 구현(대입) — 새 메시지 알약 48(§12-2-e)을 검정 바탕으로(§12-3-c)",
+    "vars": {
+      "--rc-lock-bg": "#ffffff",
+      "--rc-lock-gap": "24px",
+      "--rc-lock-icon": "44px",
+      "--rc-lock-icon-color": "#000000",
+      "--rc-lock-title": "17px",
+      "--rc-lock-title-pad": "32px",
+      "--rc-lock-go-bg": "#000000",
+      "--rc-lock-go-fg": "#ffffff",
+      "--rc-lock-go-h": "44px",
+      "--rc-lock-go-pad": "32px",
+      "--rc-lock-go-size": "16px",
+      "--rc-lock-press": "0.96",
+      "--rc-toast-bg": "#000000",
+      "--rc-toast-fg": "#ffffff",
+      "--rc-toast-h": "48px",
+      "--rc-toast-size": "15px"
+    }
+  },
+  "compare": {
+    "src": "구현(앱 코드) — 23-앱코드값 C-9 비교 카드(J/e72.java:3775~3870 · ND1.motion press-card): 누름 = 0.96배 · 0.15초 / 사진 없는 줄 = 사진 자리 없이 글이 가로 가득",
+    "vars": {
+      "--rc-cmp-press-scale": "0.96",
+      "--rc-cmp-press-time": "0.15s"
+    }
+  },
+  "person": {
+    "src": "줄 ③ 연락처 그룹 · ④ AI 당부 · 메뉴 이름 바꾸기 · 차단: 구현(실측) — 명세 10 §12-4 · §12-16. 이름 바꾸기 시트 = 구현(실측) §12-16-d(제목 18 굵게 왼 20 · 칸 #F7F7F7 48 r16 지금 이름이 들어 있음 · 키보드 바로 · 오른쪽 아래 '취소' 글 17 #7F7F7F + '저장' 검정 알약 70×48 흰 글). 관계 칸도 같은 시트(구현(대입) — 이름 바꾸기 시트). 당부 = 구현(실측) §12-16-c(큰 여러 줄 상자 #EFEFEF r20 높이 283 · 자리글 18 #A7A7A7 · 좌우 16). 연락처 그룹 시트 머리 = 구현(실측) §12-16-a(제목 17 굵게 왼 28 · 오른쪽 '완료' 17 #4797EF). 우리 묶음은 고정 둘(직원 · 거래처)이라 '새 그룹' 대신 칩 둘 — 구현(앱 코드) 23 C-11(칩 31 캡슐 · 고른 칩 #000/#FFF · 아닌 칩 #EBEBEB). 차단 확인 = 구현(대입) — 명세 10 §12-16 이 적은 가장 비슷한 화면 '이름 바꾸기' 시트 틀(취소 글 + 알약), 알약만 위험 색 accentDanger #F96E6E(23 C-11 confirm_destructive). 칸 글자 16 은 휴대폰에서 칸을 누를 때 화면이 커지지 않게 하는 전역 규칙(input 16 이상)",
+    "vars": {
+      "--rc-p-sheet-title": "18px",
+      "--rc-p-sheet-left": "20px",
+      "--rc-p-input-h": "48px",
+      "--rc-p-input-radius": "16px",
+      "--rc-p-input-size": "16px",
+      "--rc-p-input-bg": "#f7f7f7",
+      "--rc-p-input-pad": "14px",
+      "--rc-p-hint": "#a7a7a7",
+      "--rc-p-note-bg": "#efefef",
+      "--rc-p-note-h": "283px",
+      "--rc-p-note-radius": "20px",
+      "--rc-p-note-size": "18px",
+      "--rc-p-cancel": "17px",
+      "--rc-p-cancel-color": "#7f7f7f",
+      "--rc-p-save-w": "70px",
+      "--rc-p-save-h": "48px",
+      "--rc-p-save-bg": "#000000",
+      "--rc-p-save-fg": "#ffffff",
+      "--rc-p-done": "17px",
+      "--rc-p-done-color": "#4797ef",
+      "--rc-p-group-left": "28px",
+      "--rc-p-chip-h": "31px",
+      "--rc-p-chip-on-bg": "#000000",
+      "--rc-p-chip-on-fg": "#ffffff",
+      "--rc-p-chip-off-bg": "#ebebeb",
+      "--rc-p-chip-off-fg": "#000000",
+      "--rc-p-chip-size": "15px",
+      "--rc-p-chip-gap": "8px",
+      "--rc-p-danger": "#f96e6e"
+    }
+  }
+}

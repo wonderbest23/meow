@@ -23,6 +23,8 @@ type PdfProjectInput = {
   coverFields?: Array<{ label: string; value: string }>;
   /** 첫 장 머리의 '일반 현황' 표 항목(선택) — 입력받은 값만 넣는다 */
   overviewFields?: Array<{ label: string; value: string }>;
+  /** 표지 아래 안내 상자 — null 이면 그리지 않는다(계획서가 아닌 문서 — lib/artifacts/document-render.ts). 없으면 기본 안내 */
+  coverNotice?: string | null;
 };
 
 const PAGE_WIDTH = 595.28;
@@ -373,8 +375,8 @@ class PdfLayout {
       : [["프로젝트", project.title], ["목표 고객", project.customer], ["수익 방식", project.model], ["문서 버전", document.versionLabel], date];
     const gridTop = Math.max(430, typeTop + 100);
     const noticeTop = Math.max(650, gridTop + this.fieldGrid(details, 1, LEFT + 60, CONTENT_WIDTH - 120, gridTop) + 36);
-    this.rect(LEFT, noticeTop, CONTENT_WIDTH, 50, FILL, BORDER);
-    this.drawText(project.sample ? "이 문서는 화면 검증용 가상 사례입니다. 실제 사업 판단에는 사용할 수 없습니다." : "확정 표시가 없는 시장 수치와 가정은 인터뷰, 계약서, 견적서 또는 공식 자료로 다시 확인해야 합니다.", LEFT + 16, noticeTop + 12, { size: 9, color: MUTED, width: CONTENT_WIDTH - 32, lineHeight: 14 });
+    if (project.coverNotice !== null) this.rect(LEFT, noticeTop, CONTENT_WIDTH, 50, FILL, BORDER);
+    if (project.coverNotice !== null) this.drawText(project.coverNotice ?? (project.sample ? "이 문서는 화면 검증용 가상 사례입니다. 실제 사업 판단에는 사용할 수 없습니다." : "확정 표시가 없는 시장 수치와 가정은 인터뷰, 계약서, 견적서 또는 공식 자료로 다시 확인해야 합니다."), LEFT + 16, noticeTop + 12, { size: 9, color: MUTED, width: CONTENT_WIDTH - 32, lineHeight: 14 });
     this.kind = "body";
     this.title = document.title;
     this.chapter = "";

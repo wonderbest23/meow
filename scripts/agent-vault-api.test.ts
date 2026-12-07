@@ -22,7 +22,8 @@ import { SealedVault } from "../lib/agent/vault-sealed/vault";
  * 9) 연결 시작: 문 걸기는 일 시작과 같고, 작업 서버로 가는 것은 { owner, kind, connectionId, viewport } 뿐
  */
 const KEY = `runner-key-MARK-${"k".repeat(40)}`;
-const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY };
+// 모두에게 열기를 닫은 때("0" — 비상 끄기)의 운영자만 문을 본다. 기본(켜짐)에서 손님도 같은 문 · 같은 한도인 것은 scripts/open-to-all.test.ts(2026-12-06 "그냥 오픈")
+const ENV = { AGENT_RUNNER_URL: "https://runner.example", AGENT_RUNNER_KEY: KEY, OPEN_ALL_TO_SIGNED_IN: "0" };
 const PLAIN = JSON.stringify([{ name: "NID_SES", value: "쿠키-평문-MARK-8842", domain: ".naver.com" }]);
 const DAY = 86_400_000;
 const T0 = Date.parse("2026-12-03T03:00:00Z");
@@ -181,7 +182,7 @@ async function main() {
   };
   const started = await startAgentRun(OPERATOR, { kind: "connect", connectionId: "naver", viewport: { width: 375, height: 600 }, planId: "plan-x", typed: { bizName: "달빛 반찬" } }, adeps);
   assert.equal(started.status, 200);
-  assert.deepEqual(sent[0].body, { owner: OP, kind: "connect", connectionId: "naver", viewport: { width: 375, height: 600 } }, "작업 서버로 가는 것은 네 칸뿐 — 사업 정보는 가지 않는다");
+  assert.deepEqual(sent[0].body, { owner: OP, kind: "connect", connectionId: "naver", viewport: { width: 375, height: 600 }, allowSave: true }, "작업 서버로 가는 것은 다섯 칸뿐(운영자 저장 허락 allowSave — scripts/agent-guest-nosave.test.ts) — 사업 정보는 가지 않는다");
   assert.equal(sent[0].url, "https://runner.example/runs"); assert.equal(sent[0].key, KEY);
   assert.ok(!JSON.stringify(started.body).includes(KEY), "손님에게 열쇠가 가지 않는다");
   for (const id of ["hometax", "gov24", "google", "daangn-business", "없는-서비스", 7, undefined]) {

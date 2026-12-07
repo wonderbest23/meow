@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { ArrowLeft, Download, FileText, Play } from "lucide-react";
 import type { TalkFileMeta } from "../../../lib/talk/attach";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
+import { useT } from "../../../lib/i18n/client";
 import { clock } from "./TalkAttachTray";
 import { loadThumbs } from "./talk-media";
 import styles from "./talk-extras.module.css";
@@ -18,20 +19,21 @@ import styles from "./talk-extras.module.css";
 const size = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
 
 export function TalkFiles({ messageId, files, at, onOpen }: { messageId: string; files: TalkFileMeta[]; at: number; onOpen(start: { messageId: string; index: number }): void }) {
+  const tr = useT();
   const [thumbs, setThumbs] = useState<string[]>([]);
   useEffect(() => { let alive = true; void loadThumbs(messageId).then((found) => { if (alive) setThumbs(found); }); return () => { alive = false; }; }, [messageId, at]);
   const shown = files.map((file, index) => ({ file, index })).filter(({ file }) => file.kind !== "file"), docs = files.filter((file) => file.kind === "file");
-  const tile = ({ file, index }: { file: TalkFileMeta; index: number }, style?: CSSProperties, open = true) => <button key={index} type="button" className={styles.shot} style={style} tabIndex={open ? 0 : -1} aria-hidden={open ? undefined : true} aria-label={file.kind === "video" ? `동영상 ${file.name}` : `사진 ${file.name}`} onClick={() => onOpen({ messageId, index })} data-talk-media-item={file.kind}>
+  const tile = ({ file, index }: { file: TalkFileMeta; index: number }, style?: CSSProperties, open = true) => <button key={index} type="button" className={styles.shot} style={style} tabIndex={open ? 0 : -1} aria-hidden={open ? undefined : true} aria-label={tr(file.kind === "video" ? "talk.media.video" : "talk.media.photo", { name: file.name })} onClick={() => onOpen({ messageId, index })} data-talk-media-item={file.kind}>
     {thumbs[index]
       // eslint-disable-next-line @next/next/no-img-element -- 이 기기에 둔 작은 그림
       ? <img src={thumbs[index]} alt="" draggable={false} />
-      : <span className={styles.shotMissing}>{file.kind === "video" ? "동영상을 볼 수 없어요" : "사진을 볼 수 없어요"}</span>}
+      : <span className={styles.shotMissing}>{tr(file.kind === "video" ? "talk.media.videoMissing" : "talk.media.photoMissing")}</span>}
     {file.kind === "video" && <><span className={styles.play}><Play aria-hidden="true" /></span>{file.seconds !== undefined && <span className={styles.shotTime}>{clock(file.seconds)}</span>}</>}
   </button>;
   return <>
     {shown.length === 1 && <div className={styles.media} data-talk-media>{tile(shown[0])}</div>}
     {shown.length > 1 && <div className={styles.media} data-talk-media><Stack count={shown.length} render={(n, style, top) => tile(shown[n], style, top)} /></div>}
-    {docs.length > 0 && <div className={styles.files}>{docs.map((file, n) => <div key={n} className={styles.file} data-talk-file><FileText aria-hidden="true" /><span><strong>{file.name}</strong><small>{(file.name.split(".").pop() ?? "파일").toUpperCase()} · {size(file.size)}</small></span></div>)}</div>}
+    {docs.length > 0 && <div className={styles.files}>{docs.map((file, n) => <div key={n} className={styles.file} data-talk-file><FileText aria-hidden="true" /><span><strong>{file.name}</strong><small>{(file.name.split(".").pop() ?? tr("talk.media.file")).toUpperCase()} · {size(file.size)}</small></span></div>)}</div>}
   </>;
 }
 
@@ -60,6 +62,7 @@ function Stack({ count, render }: { count: number; render(index: number, style: 
 
 export type ViewerShot = { messageId: string; index: number; at: number; name: string };
 export function TalkImageViewer({ shots, start, onClose }: { shots: ViewerShot[]; start: number; onClose(): void }) {
+  const tr = useT();
   const [at, setAt] = useState(start);
   const [images, setImages] = useState<Record<string, string>>({});
   const box = useDialogFocus<HTMLDivElement>(true, { onEscape: onClose });
@@ -75,18 +78,18 @@ export function TalkImageViewer({ shots, start, onClose }: { shots: ViewerShot[]
   }, [shots]);
   const shot = shots[at], src = shot ? images[`${shot.messageId}:${shot.index}`] : undefined;
   const when = shot ? new Date(shot.at).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-  return <div ref={box} className={styles.viewer} role="dialog" aria-modal="true" aria-label="그림 보기" data-talk-viewer>
+  return <div ref={box} className={styles.viewer} role="dialog" aria-modal="true" aria-label={tr("talk.viewer.title")} data-talk-viewer>
     <div className={styles.viewerTop}>
-      <button type="button" aria-label="닫기" onClick={onClose}><ArrowLeft aria-hidden="true" /></button>
-      <span className={styles.viewerTitle}><strong>나</strong><small>{when}</small></span>
-      {src ? <a href={src} download={(shot?.name ?? "사진").replace(/\.[a-z0-9]+$/i, "") + ".jpg"} aria-label="사진 저장"><Download aria-hidden="true" /></a> : <span />}
+      <button type="button" aria-label={tr("talk.close")} onClick={onClose}><ArrowLeft aria-hidden="true" /></button>
+      <span className={styles.viewerTitle}><strong>{tr("talk.viewer.me")}</strong><small>{when}</small></span>
+      {src ? <a href={src} download={(shot?.name ?? tr("talk.viewer.photo")).replace(/\.[a-z0-9]+$/i, "") + ".jpg"} aria-label={tr("talk.viewer.save")}><Download aria-hidden="true" /></a> : <span />}
     </div>
     <div className={styles.viewerBody}>
       {/* eslint-disable-next-line @next/next/no-img-element -- 이 기기에 둔 그림 */}
-      {src ? <img src={src} alt={shot?.name ?? ""} /> : <span>사진을 볼 수 없어요</span>}
+      {src ? <img src={src} alt={shot?.name ?? ""} /> : <span>{tr("talk.media.photoMissing")}</span>}
     </div>
     <div className={styles.viewerStrip} data-talk-viewer-strip>
-      {shots.map((item, n) => { const thumb = images[`${item.messageId}:${item.index}`]; return <button key={`${item.messageId}:${item.index}`} type="button" aria-label={`${n + 1}번째 그림`} aria-current={n === at ? "true" : undefined} onClick={() => setAt(n)}>
+      {shots.map((item, n) => { const thumb = images[`${item.messageId}:${item.index}`]; return <button key={`${item.messageId}:${item.index}`} type="button" aria-label={tr("talk.viewer.nth", { n: n + 1 })} aria-current={n === at ? "true" : undefined} onClick={() => setAt(n)}>
         {/* eslint-disable-next-line @next/next/no-img-element -- 이 기기에 둔 그림 */}
         {thumb && <img src={thumb} alt="" />}
       </button>; })}

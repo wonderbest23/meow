@@ -3,15 +3,16 @@
  *   바탕            흰색(화면이 --talk-bg 로 바꿀 수 있다 — 위 흐림이 그 색을 따른다)
  *   머리줄          막대 바탕 없이 내용 위에 떠 있다. 위 100 은 바탕색 → 투명 흐림(내용이 그 밑으로 지나간다)
  *     왼쪽          44 흰 원 · 테두리 1 #E1E1E1 · 아래로 옅은 그림자(#FAFAFA→#FEFEFE ≈ 검정 2%) · 아이콘 #4C4C4C · 왼쪽 16
- *     가운데        54 흰 원(테두리 #E5E5E5 — 캐릭터 자리는 우리 로고) + 바로 아래 이름 알약(흰 · 테두리 #E0E0E0 · 같은 그림자) · 이름 16 굵게 #000
- *                   상태가 있으면 알약이 두 줄(이름 + 상태 13 #B2B2B2, 약 44 높이 · r20)
+ *     가운데        비운다(2026-12-05 사장님 — 눌러도 아무 일 없는 로고 · 이름 알약은 두지 않는다). 일하는 동안만 이름 알약(눌리는 링크 · 흰 바탕 r20 · 테두리 #E0E0E0) 안 이름 밑에 상태 한 줄 13 #B2B2B2
+ *                   (참고 앱은 54 로고 원 + 이름 알약 — 실측값은 표에 남긴다) · 미니앱만 가운데 캐릭터 44
  *     오른쪽        참고 앱은 초대 알약 — 우리에 없어 비운다. '새 대화' 단추도 없다
  *   아래 탭 줄      흰 · 위 경계선 없음 · 높이 54(+ 몸짓 막대 자리 = 안전 영역) · 칸 72 가운데 · 아이콘 22 · 글자 없음 · 고른 칸 #000 채움 / 나머지 #B2B2B2 선
  *   서랍            328 흰 · 막 50% 검정 · 이름 24 굵게 · 묶음 라벨 13 #999 · 줄 48(좌우 14 · 아이콘 24 · 글 17 #000) · 고른 줄 #F2F2F2 r18
  * 실측이 없는 값(지금 값 유지 · 이웃 값에서 가져옴): 머리줄 위 여백(안전 영역 + 12 — 웹에는 상태줄이 없다) · 로고 크기(30) · 알약 안쪽 4 12 · 서랍 위 여백 · 줄 묶음 좌우 8.
  * 규칙 시험: scripts/talk-frame-measured.test.ts(값) · scripts/ui-rules.mjs 규칙 ⑨(계산된 값 · 375 · 412)
  */
-.page { --talk-bg: #ffffff; --talk-top: calc(env(safe-area-inset-top) + 94px); position: relative; box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: var(--talk-bg); color: #000000; font-size: 1rem; letter-spacing: 0; word-break: keep-all; }
+.page { --talk-bg: #ffffff; --talk-top: calc(env(safe-area-inset-top) + 94px); position: relative; box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; padding-bottom: var(--frame-home-fix, 0px); overflow: hidden; background: var(--talk-bg); color: #000000; font-size: 1rem; letter-spacing: 0; word-break: keep-all; }
+.page[data-screen-bg="gray"] { --talk-bg: #f7f7f7; }
 .page * { box-sizing: border-box; }
 .page :is(button, a, textarea) { -webkit-tap-highlight-color: transparent; }
 .page :is(button, a, summary):focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
@@ -21,36 +22,92 @@
 .head { position: absolute; top: 0; left: 0; right: 0; z-index: 12; display: flex; align-items: flex-start; padding-top: calc(env(safe-area-inset-top) + 12px); padding-left: 16px; padding-right: 16px; pointer-events: none; }
 .round { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #4c4c4c; cursor: pointer; pointer-events: auto; }
 .round svg { width: 22px; height: 22px; }
+/* 머리줄 오른쪽 원(실측 2-1 · 12-2: 44 원, 오른쪽 16) — 왼쪽 ☰ 원과 같은 모양 */
+.roundRight { margin-left: auto; }
 .who { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 50%; display: flex; flex-direction: column; align-items: center; max-width: calc(100% - 136px); transform: translateX(-50%); }
+/* 가운데 자리 — 미니앱 캐릭터 원 · 상태 한 줄. 기억(프로필)은 ☰ 메뉴 한 줄(TalkNav.tsx) */
+/* 손님 모두: 일하는 동안만 가운데에 이름 알약(이름 + 상태 한 줄) — ☰ 원(44)과 같은 높이 가운데에 */
+.whoPlain { justify-content: center; min-height: 44px; pointer-events: none; }
 .logo { display: grid; place-items: center; flex: none; width: 54px; height: 54px; border: 1px solid #e5e5e5; border-radius: 50%; background: #ffffff; overflow: hidden; }
 .logo img { display: block; width: 30px; height: 30px; }
-.pill { display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; margin: 0; padding: 4px 12px; border: 1px solid #e0e0e0; border-radius: 20px; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); }
+/* 미니앱 화면(실측 12-8): 가운데 캐릭터 44 · 이름 알약 없음 · 오른쪽 ⋯ 원 44(왼쪽 ☰ 과 같은 .round). 안 그림 크기는 실측 없음 — 54 일 때의 30 을 같은 비율로 */
+.logoMini { width: 44px; height: 44px; }
+.logoMini img { width: 24px; height: 24px; }
+.right { margin-left: auto; pointer-events: auto; }
+/* 일하는 동안의 가운데(참고 앱 다시 잼 2026-12-06): 이름 알약. 알약은 흰 바탕(안 비침) + 옅은 그림자 · 글 폭만큼 넓어진다 · 가운데 정렬.
+   진행 글(참고 앱은 이름 밑 회색 한 줄)은 두지 않는다 — 대화 안 '생각하는 중' 덩어리(thinking.module.css · 2026-12-06 사장님 결정).
+   대화는 알약 밑으로 지나가며 가려진다. 알약은 눌리는 링크다(프로필 · 내 설정) — 눌리지 않는 단추 모양은 두지 않는다(scripts/ui-rules-head-look.mjs).
+   안쪽 여백 4 12 · 이름 줄 높이 18 은 실측 없음(걷어 내기 전 값). 규칙 시험: scripts/ui-rules.d/status-line-readable.mjs */
+.pill { display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; margin: 0; padding: 4px 12px; border: 1px solid #e0e0e0; border-radius: 20px; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: inherit; text-decoration: none; pointer-events: auto; }
 .pill b { max-width: 100%; overflow: hidden; color: #000000; font-size: 16px; font-weight: 700; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.status { max-width: 100%; overflow: hidden; color: #b2b2b2; font-size: 13px; font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .fade { position: absolute; top: 0; left: 0; right: 0; z-index: 11; height: calc(100px + env(safe-area-inset-top)); background: linear-gradient(var(--talk-bg), transparent); pointer-events: none; }
 
 /* 아래 탭 줄 */
 .tabs { position: relative; z-index: 12; flex: none; display: flex; justify-content: center; height: calc(54px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); border: 0; background: #ffffff; }
-.tab { display: grid; place-items: center; width: 72px; height: 54px; color: #b2b2b2; text-decoration: none; }
+.tab { position: relative; display: grid; place-items: center; width: 72px; height: 54px; color: #b2b2b2; text-decoration: none; }
 .tab[aria-current="page"] { color: #000000; }
 .tab svg { width: 22px; height: 22px; }
+/* 대화 탭 숫자 — 다른 화면에 있을 때 온 결과 수(실측 2026-12-06 065: 검정 16×18 · 흰 굵은 12 · 가운데가 아이콘 가운데에서 오른쪽 8 · 위 9). 숫자는 data 값을 그린다(칸 이름 · 글자 없음 검사는 그대로) */
+.badge { position: absolute; left: calc(50% + 8px); top: calc(50% - 9px); box-sizing: border-box; min-width: 16px; height: 18px; padding: 0 4px; border-radius: 9px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; transform: translate(-50%, -50%); pointer-events: none; }
+.badge::after { content: attr(data-talk-badge); }
+/*
+ * 탭 줄 자리(참고 앱 실측 KB 03 '아래 탭 줄 자리' · '키보드가 떴을 때 아래 탭 줄') — 판단은 use-frame-viewport.ts 한 곳, 규칙 시험 scripts/tab-bar-place.test.ts
+ *   키보드가 뜨면 탭 줄을 걷는다 — 입력줄이 키보드 바로 위(참고 앱은 탭 줄이 키보드에 가려진다)
+ *   앱 웹 화면이 아래 가림 자리(홈 막대)를 잃으면 틀 아래 여백(--frame-home-fix, 위 .page)만큼 띄운다 — 탭 줄이 홈 막대 자리에 놓이면 첫 누름이 빠진다
+ */
+.page[data-keyboard="up"] .tabs { display: none; }
 
 /* ☰ 서랍 */
 .drawerScrim { position: absolute; inset: 0; z-index: 30; width: 100%; padding: 0; border: 0; background: rgb(0 0 0 / 0.5); cursor: pointer; animation: talk-fade .18s ease-out; }
 .drawer { position: absolute; top: 0; bottom: 0; left: 0; z-index: 31; display: flex; flex-direction: column; width: min(328px, 100%); padding: calc(env(safe-area-inset-top) + 12px) 0 calc(env(safe-area-inset-bottom) + 16px); overflow-y: auto; overscroll-behavior: contain; background: #ffffff; animation: talk-drawer .2s ease-out; }
-.drawerHead { display: flex; align-items: center; min-height: 44px; padding: 0 22px; }
+.drawerHead { display: flex; align-items: center; min-height: 44px; padding: 0 20px 0 22px; }
+/* 이름 오른쪽 돋보기 = 대화 찾기(실측 2026-12-06 002: 누름 칸 48 · 선 아이콘 24 #4C4C4C · 서랍 오른끝에서 20 · 이름과 같은 줄 가운데). 머리 높이 44 는 그대로(위아래 -2) */
+.drawerSearch { display: grid; place-items: center; flex: none; width: 48px; height: 48px; margin: -2px 0 -2px auto; border-radius: 50%; color: #4c4c4c; }
+.drawerSearch svg { width: 24px; height: 24px; }
 .drawerTitle { min-width: 0; overflow: hidden; color: #000000; font-size: 24px; font-weight: 700; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .drawerList { display: grid; padding: 8px 8px 0; }
 .drawerLabel { margin: 20px 22px 4px; color: #999999; font-size: 13px; line-height: 1.4; }
 .drawerRow { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 18px; color: #000000; font-size: 17px; line-height: 1.3; text-decoration: none; }
 .drawerRow svg { flex: none; width: 24px; height: 24px; }
 .drawerRow[aria-current="page"] { background: #f2f2f2; border-radius: 18px; }
+/* 서랍의 미니앱 줄(실측 12-1-a): 이모지 24 · 흐린 '새 미니앱 만들기'(대입 #B2B2B2 — 탭 줄 고르지 않은 칸) · 회색 안내 2줄(대입 13 #999999 — 묶음 라벨) */
+.drawerEmoji { flex: none; width: 24px; font-size: 22px; line-height: 24px; text-align: center; }
+.drawerDim { color: #b2b2b2; }
+.drawerNote { margin: 4px 22px 0; color: #999999; font-size: 13px; line-height: 1.4; }
+/*
+ * 다른 화면 결과 알림(실측 2026-12-06 065 — registry talk-notice/*): 머리줄 원 위끝과 같은 높이 · 좌우 10 · 높이 74 · r24 · 테두리 1 #E0E0E0 · 흰 바탕(☰ · 가운데 · 오른쪽 원을 덮는다) ·
+ *   얼굴 원 44(왼 13 · 위 13 · 테두리 #E5E5E5) · 이름 15 굵게(왼 69 · 위 12.6) · 4 아래 결과 첫 줄 15 · 아래 손잡이 32×3 #E5E5E5(아래 6.5).
+ *   실측 없는 값: 그림자(머리줄 원 그림자 대입) · 글 줄 높이 18 · 글 오른쪽 여백 16(머리줄 좌우 16 대입) · 얼굴 원 안 로고 24(미니앱 캐릭터 44 안 24 대입) · 나타날 때 .2초(서랍 대입)
+ *
+ * ☰ 서랍 '통화' 묶음 · 통화 방 머리줄(2026-12-06 실측 — 측정 폴더 act2/20-outside 서랍 · screens 135, 1dp = 2.625px · 값의 정본 registry call-room/*):
+ *   가는 줄 1 #EDEDED(묶음 이름 위) · 묶음 이름 = 위 .drawerLabel · 줄: 📞 선 그림 16 + 제목 17 #000(서랍 줄 글과 같은 글자 높이) / 회색 한 줄 13 #B2B2B2(글자 높이로 추정)
+ *   제목 윗선 → 회색 줄 윗선 22.5(59px) · 방 머리줄: 가운데 제목 16 굵게 / 한 줄 13 — 둘 다 #000, 두 줄 가운데가 ☰ 원 가운데 높이(글자 높이로 추정)
+ */
+.awayWrap { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 10px; right: 10px; z-index: 20; }
+.away { position: relative; display: block; height: 74px; border: 1px solid #e0e0e0; border-radius: 24px; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #000000; text-decoration: none; touch-action: none; animation: talk-away .2s ease-out; }
+.awayFace { position: absolute; left: 13px; top: 13px; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #e5e5e5; border-radius: 50%; background: #ffffff; overflow: hidden; }
+.awayFace img { display: block; width: 24px; height: 24px; }
+.awayText { position: absolute; left: 69px; right: 16px; top: 12.6px; display: grid; gap: 4px; min-width: 0; }
+.awayText > * { overflow: hidden; color: #000000; font-size: 15px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.awayText > b { font-weight: 700; }
+.awayText > span { font-weight: 400; }
+.awayHandle { position: absolute; left: 50%; bottom: 6.5px; width: 32px; height: 3px; border-radius: 2px; background: #e5e5e5; transform: translateX(-50%); }
+@keyframes talk-away { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.drawerRule { height: 1px; margin: 20px 22px 0; border: 0; background: #ededed; }
+.drawerCall { display: grid; gap: 1px; min-width: 0; padding: 8px 14px; border-radius: 18px; color: #000000; text-decoration: none; }
+.drawerCallTitle { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; font-size: 17px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.drawerCallTitle svg { flex: none; width: 16px; height: 16px; }
+.drawerCallSub { overflow: hidden; color: #b2b2b2; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.roomTitle { max-width: 100%; overflow: hidden; color: #000000; font-size: 16px; font-weight: 600; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.roomSub { max-width: 100%; overflow: hidden; color: #000000; font-size: 13px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes talk-drawer { from { transform: translateX(-100%); } to { transform: none; } }
 @keyframes talk-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* 어두운 화면 테마 — 참고 앱 실측은 밝은 화면만이라, 어두운 테마에서는 같은 자리에 지금 토큰을 쓴다 */
 :global(html[data-app-theme="dark"]) .page { --talk-bg: var(--app-base); color: var(--app-text); }
-:global(html[data-app-theme="dark"]) .page :is(.round, .logo, .pill, .tabs, .drawer) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
-:global(html[data-app-theme="dark"]) .page :is(.pill b, .drawerTitle, .drawerRow, .tab[aria-current="page"]) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page :is(.round, .logo, .tabs, .drawer) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page :is(.drawerTitle, .drawerRow, .drawerCall, .roomTitle, .roomSub, .tab[aria-current="page"]) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .page .drawerRow[aria-current="page"] { background: var(--app-raised); }
-@media (prefers-reduced-motion: reduce) { .drawer, .drawerScrim { animation: none; } }
+:global(html[data-app-theme="dark"]) .page :is(.away, .awayFace) { border-color: var(--app-line); background: var(--app-surface); }
+:global(html[data-app-theme="dark"]) .page :is(.awayText > *, .drawerSearch) { color: var(--app-text); }
+@media (prefers-reduced-motion: reduce) { .drawer, .drawerScrim, .away { animation: none; } }

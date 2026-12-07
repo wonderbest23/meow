@@ -16,7 +16,7 @@ import { CLOSE_RUN_ENDED, CLOSE_TOKEN_EXPIRED, cleanVault, HANDOFF_TIMEOUT_REASO
 /*
  * 작업 서버(server 모드) 규칙 — 네트워크 · 브라우저 없이 scripts/agent-runner/remote/core.ts 를 가짜 브라우저로 돌린다.
  * 1) 시작 거부: 열쇠 없음 · 짧음 · Claude 열쇠 없음 · 대본 두뇌를 검증 스위치 없이
- * 2) 인증 표: 서버끼리 길은 x-agent-key 가 맞을 때만(healthz 만 열쇠 없이 {ok:true}), 손님 길은 Origin · 입장권 · owner 가 모두 맞을 때만
+ * 2) 인증 표: 서버끼리 길은 x-agent-key 가 맞을 때만(healthz 만 열쇠 없이 {ok, draining, active}), 손님 길은 Origin · 입장권 · owner 가 모두 맞을 때만
  * 3) 흐름: 입장권으로 붙어 넘겨받기 입력 → 이어 가기 → 끝. 상태에 화면 그림 · 입력 내용이 없다
  * 4) 상한: 손님당 1개 · 동시 실행 · 하루 횟수 · 하루 금액(한국 날짜) · 넘겨받기 대기 · 입장권 만료 · 걸음 수 · 여럿이 함께 쓰는 장부
  * 5) 정부 사이트는 로그인 저장을 받지 않는다(묻지 않고, 저장하라는 답이 와도 무시)
@@ -101,7 +101,7 @@ async function main() {
     for (const env of [{ AGENT_RUNNER_KEY: "short-MARK-key", ANTHROPIC_API_KEY: CLAUDE_KEY }, { AGENT_RUNNER_KEY: KEY }, { ...BASE_ENV, AGENT_BRAIN: "scripted" }]) assert.ok(!/MARK/.test(refuse(env).join()), "까닭에 값이 없다");
     const ok = readConfig(BASE_ENV);
     assert.ok(ok.ok);
-    assert.deepEqual({ ...ok.config, runnerKey: "" }, { runnerKey: "", allowedOrigins: [ORIGIN, "https://app.oneulstart.com"], maxConcurrent: 2, handoffTimeoutMs: 30 * 60_000, runMaxMs: 25 * 60_000, runMaxSteps: 45, runUsd: 1, dailyUsd: 5, dailyRuns: 10, summaryTtlMs: 24 * 3_600_000, brain: "claude", verify: false, selfHosts: [], port: 18311, host: "127.0.0.1" }, "기본 상한");
+    assert.deepEqual({ ...ok.config, runnerKey: "" }, { runnerKey: "", allowedOrigins: [ORIGIN, "https://app.oneulstart.com"], maxConcurrent: 2, handoffTimeoutMs: 30 * 60_000, runMaxMs: 25 * 60_000, runMaxSteps: 45, runUsd: 1, dailyUsd: 5, dailyRuns: 10, ownerDailyUsd: 2, ownerDailyRuns: 5, summaryTtlMs: 24 * 3_600_000, drainMaxMs: 25 * 60_000, brain: "claude", verify: false, selfHosts: [], port: 18311, host: "127.0.0.1" }, "기본 상한");
     assert.ok(ok.warnings.some((text) => /AGENT_VAULT_KEY/.test(text)), "금고 열쇠가 없으면 금고만 끈다고 알린다(시작은 한다)");
     const verify = readConfig({ AGENT_RUNNER_KEY: KEY, AGENT_BRAIN: "scripted", [VERIFY_ENV]: "1" });
     assert.ok(verify.ok && verify.config.brain === "scripted" && verify.config.verify && verify.warnings.some((text) => /검증 전용/.test(text)), "검증 스위치는 켜지면 경고한다");
@@ -117,7 +117,7 @@ async function main() {
     assert.match(id, /^run-[0-9a-f]{20}$/);
     await h.settle(id);
     const health = await h.call("GET", "/healthz", undefined, {});
-    assert.equal(health.status, 200); assert.deepEqual(health.body, { ok: true }, "healthz 는 {ok:true} 만");
+    assert.equal(health.status, 200); assert.deepEqual(health.body, { ok: true, draining: false, active: 1 }, "healthz 는 살아 있음 · 내려가는 중인가 · 남은 일 수(숫자)만 — 손님 · 작업 번호가 없다");
     const guarded: Array<[string, string]> = [["GET", `/runs/${id}`], ["POST", "/runs"], ["POST", `/runs/${id}/stop`], ["GET", "/runs"], ["GET", "/"], ["GET", "/vault"], ["POST", "/healthz"], ["GET", "/healthz/"], ["GET", `/runs/${id}/live`], ["DELETE", `/runs/${id}`], ["GET", "/runs/없는-작업-MARK"]];
     const wrong: Array<Record<string, string>> = [{}, { [AGENT_KEY_HEADER]: "" }, { [AGENT_KEY_HEADER]: `${KEY}x` }, { [AGENT_KEY_HEADER]: KEY.slice(1) }, { [AGENT_KEY_HEADER]: "x".repeat(KEY.length) }, { authorization: `Bearer ${KEY}` }, { "x-agent-key-2": KEY }];
     for (const [method, path] of guarded) for (const headers of wrong) {
@@ -215,13 +215,13 @@ async function main() {
   // ── 4) 상한
   {
     // 손님당 1개 · 동시 실행 2개
-    const h = harness({ AGENT_DAILY_RUN_LIMIT: "3" });
+    const h = harness({ AGENT_GLOBAL_DAILY_RUN_LIMIT: "3" });
     const first = String((await h.start(OWNER_A)).json.runId);
     const again = await h.start(OWNER_A);
     assert.equal(again.status, 409); assert.deepEqual(again.body, { reason: "owner_active", runId: first }, "같은 손님은 돌고 있는 작업을 돌려받는다");
     const second = String((await h.start(OWNER_B)).json.runId);
     const third = await h.start(OWNER_C);
-    assert.equal(third.status, 429); assert.deepEqual(third.body, { reason: "busy" });
+    assert.equal(third.status, 429); assert.deepEqual(third.body, { reason: "busy", pollAfterS: 2 }, "바쁨에는 다시 물을 초(lib/agent/remote/session-ready.ts)");
     assert.equal(h.sites.length, 2, "상한에 걸린 요청은 브라우저를 열지 않는다");
     // 동시에 들어와도 상한을 넘지 못한다
     const burst = harness();
@@ -244,7 +244,7 @@ async function main() {
     const thirdRun = await h.start(OWNER_C);
     assert.equal(thirdRun.status, 200);
     const over = await h.start(OWNER_A);
-    assert.equal(over.status, 429); assert.deepEqual(over.body, { reason: "daily_limit" });
+    assert.equal(over.status, 429); assert.deepEqual(over.body, { reason: "server_limit" }, "서버 전체 하루 횟수 — 손님 A 는 1번만 썼어도 거절(서버 한도)");
     assert.equal(h.sites.length, 3, "하루 상한에 걸리면 브라우저를 열지 않는다");
     // 한국 자정이 지나면 새로 센다
     assert.equal(kstDay(Date.parse("2026-12-03T14:59:59Z")), "2026-12-03"); assert.equal(kstDay(Date.parse("2026-12-03T15:00:00Z")), "2026-12-04"); assert.equal(kstDay(Date.parse("2026-12-31T15:00:00Z")), "2027-01-01");
@@ -256,10 +256,10 @@ async function main() {
   }
   {
     // 하루 금액 — 장부에 이미 쓴 돈이 상한에 닿았으면 시작하지 않는다
-    const h = harness({ AGENT_DAILY_USD_LIMIT: "5" });
+    const h = harness({ AGENT_GLOBAL_DAILY_USD_LIMIT: "5" });
     const spent: Ledger = { version: 1, totalUsd: 4.99, runs: [] };
     h.ledgers.set(kstDay(START), memoryLedger(spent));
-    assert.deepEqual((await h.start(OWNER_A)).body, { reason: "daily_limit" });
+    assert.deepEqual((await h.start(OWNER_A)).body, { reason: "server_limit" }, "서버 전체 하루 금액");
     assert.equal(h.sites.length, 0);
     keep(h);
 
@@ -398,7 +398,9 @@ async function main() {
     await h.call("GET", `/${CLAUDE_KEY}`, undefined, { [AGENT_KEY_HEADER]: KEY, "x-extra": HUMAN_TEXT });
     await h.core.authorizeLive({ path: `/runs/${HUMAN_TEXT}/live`, token: KEY, origin: `https://${HUMAN_TEXT}.example` });
     keep(h);
-    const shape = /^(?:(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|\?) (?:\/healthz|\/runs|\/runs\/:id|\/runs\/:id\/stop|other) \d{3} \d+ms(?: run=run-[0-9a-f]{20})?|WS \/runs\/:id\/live \d{3} \d+ms(?: run=run-[0-9a-f]{20})?|run start run=run-[0-9a-f]{20} recipe=[a-z0-9-]+(?: autonomy=(?:ask_all|ask_irreversible|max_auto))?|run end run=run-[0-9a-f]{20} status=(?:done|failed|stopped) steps=\d+ usd=\d+\.\d{4})$/;
+    // run end 끝의 unchecked=숫자 — 숫자 대조로 뺀 줄 수(lib/agent/run/number-guard.ts · 화면 글 대신 남기는 유일한 값, 숫자만)
+    // 그 뒤 calls=호출 수 와 도구 이름(:결과 종류)=수 묶음 — 이름과 숫자뿐(lib/agent/run/call-log.ts callTally)
+    const shape = /^(?:(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|\?) (?:\/healthz|\/runs|\/runs\/:id|\/runs\/:id\/stop|other) \d{3} \d+ms(?: run=run-[0-9a-f]{20})?|WS \/runs\/:id\/live \d{3} \d+ms(?: run=run-[0-9a-f]{20})?|run start run=run-[0-9a-f]{20} recipe=[a-z0-9-]+(?: autonomy=(?:ask_all|ask_irreversible|max_auto))?|run end run=run-[0-9a-f]{20} status=(?:done|failed|stopped) steps=\d+ usd=\d+\.\d{4} unchecked=\d+ calls=\d+(?: \(?[a-z_]+\)?(?::[a-z_]+)?=\d+(?:,\(?[a-z_]+\)?(?::[a-z_]+)?=\d+)*)?)$/;
     assert.ok(allLogs.length > 150, `로그가 충분히 쌓였다(${allLogs.length}줄)`);
     for (const line of allLogs) assert.match(line, shape, `정해진 모양이 아닌 로그: ${line}`);
     const text = allLogs.join("\n");

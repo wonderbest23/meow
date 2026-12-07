@@ -24,6 +24,8 @@
       "zone_name": "oneulstart.com"
     }
   ],
+  // 서버 묶음 크기 한도(압축 전 63.9MiB)를 넘어 배포가 막혔다(2026-12-06, #749) — 묶을 때 줄여 쓴다. 함수 이름은 wrangler 기본(keep_names)대로 남는다.
+  "minify": true,
   "compatibility_date": "2026-07-14",
   "compatibility_flags": [
     "nodejs_compat",
@@ -46,6 +48,46 @@
   },
   "vars": {
     "TALK_HISTORY_ENABLED": "1",
+    // 손님이 앱을 닫거나 연결이 끊겨도 서버가 AI 차례를 끝까지 하고 대화 기록에 저장한다(lib/talk/finish-turn.ts · 2026-12-07). 짝: 위 TALK_HISTORY_ENABLED(꺼져 있으면 아무 일도 안 함).
+    // 새 표 없음(talk_messages 그대로). 끊긴 뒤에도 AI 답을 끝까지 만드니 그만큼 AI 비용이 든다. 끄려면 이 줄을 지운다. 시험: scripts/talk-switches-on.test.ts
+    "TALK_FINISH_ON_DISCONNECT": "1",
+    // 대화 카드 나머지(로그인 · 인증 코드 · 결제 카드 등록 · 연결 · 제안 카드)와 연결 카드 도구(lib/talk/cards-rest.ts · connect-need.ts · 2026-12-07). 문은 대화 문 그대로(gate.sees).
+    // 새 표 없음. 비밀번호 · 인증 코드 · 카드 번호는 받지 않는다(넘겨받기 화면 · 결제 화면에서 손님이 직접). 끄려면 이 줄을 지운다
+    "TALK_CARDS_REST_ENABLED": "1",
+    // 손님에게 모두 열기 — 사장님 "그냥 다 열어, 어차피 손님 없다"(2026-12-06). 운영자에게 켜져 있는 것을 로그인한 모든 계정에게.
+    // 새 대화 · 대신 조작(서버 브라우저) · 예약한 일 · 웹 검색 · 사진/파일 첨부. 하루 한도는 운영자와 같은 값 하나(대화 200번 · 맡긴 일 60번 — lib/account-limits.ts, 2026-12-06).
+    // '…_OPEN_TO_ALL' 은 누구에게 열지만 정한다 — 기능을 켜는 주 값(…_ENABLED)이 따로 켜져 있어야 실제로 돈다(짝 검사: scripts/open-to-all-pairs.test.ts).
+    // 대화의 주 값은 비밀값으로 켜 둠(wrangler secret — vars 에 같은 이름을 두면 배포가 이름 겹침으로 실패).
+    "TALK_OPEN_TO_ALL": "1",
+    "TALK_ARTIFACTS_ENABLED": "1",
+    "AGENT_OPEN_TO_ALL": "1",
+    // 예약 실행이 쓰는 서버 브라우저 문 — 예약 자체는 아래 TALK_SCHEDULE_ENABLED 가 켠다
+    "AGENT_SCHEDULE_OPEN_TO_ALL": "1",
+    // 웹 검색(Anthropic 서버 도구, 한 번 $0.01 ≈ 14원 + 찾은 글 입력 토큰) — 손님 한 사람 하루 30번 상한(TALK_WEB_SEARCH_DAILY_PER_USER 기본값, lib/talk/web-search-server.ts)
+    "TALK_WEB_SEARCH_ENABLED": "1",
+    "TALK_WEB_SEARCH_OPEN_TO_ALL": "1",
+    // 예약한 일(5분 실행) · 앱 안 알림 — 계정 하루 20번 · 실행 한 번 AI 비용 500원 상한(lib/schedule/config.ts). 운영 DB 표 확인 2026-12-06
+    "TALK_SCHEDULE_ENABLED": "1",
+    // 기억(대화 덩어리 정리에 AI 한 번 · 계정 하루 40번 상한 — app/api/talk/memory-archive/route.ts). 표 talk_memories 확인 2026-12-06
+    "TALK_MEMORY_ENABLED": "1",
+    // 먼저 하는 제안 — 하루 처음 열 때 AI 한 번 · 계정 하루 3개(lib/schedule/config.ts TALK_SUGGEST_DAILY_LIMIT)
+    "TALK_SUGGEST_ENABLED": "1",
+    // 위 넷은 모두에게 열기(OPEN_ALL_TO_SIGNED_IN, 아래)로 로그인한 모든 계정에게 열린다 — 코드의 문이 gate.sees 를 넘긴다
+    "TALK_EXTRAS_OPEN": "1",
+    // 운영자에게만 보이던 나머지 문도 한 스위치로(lib/landing/editor-preview.ts openAllToSignedIn · 표 lib/access/feature-gates.ts) — 기억 · 결과물 · 예약 · 연결하기 · 금고 ·
+    // 알림 기기 · 화면 언어 · 내 설정 줄 · 실시간 통로 · 놀이 · 하루 한도(운영자 값 하나) 등. 돈 · 관리(결제 없이 쓰기 · 시험 구매자 · 공지 보내기 · 2단계 인증 · 지우기)는 그대로 운영자만.
+    // 2026-12-06 부터 코드 기본값이 켜짐(이 줄이 없어도 열린다) — 닫으려면 "0".
+    "OPEN_ALL_TO_SIGNED_IN": "1",
+    // 폰 안 브라우저(기기 안 브라우저, lib/agent/device) — 사장님 "폰 안 브라우저 · 폰 기능을 더 쓰자"(2026-12-06). 문은 위 스위치가 연다. 기기 쪽 안전 규칙은 그대로
+    // (비밀 칸에 넣지 않음 · 손님이 만지면 멈춤 · 되돌리기 어려운 제출은 손님이 누름). 앱이 '부품 있음'을 알릴 때만 쓰인다
+    "DEVICE_BROWSER_ENABLED": "1",
+    // 기준 시각 이전 것 숨기기(lib/visibility/hidden-before.ts) — 이 시각 전에 만든 사업 · 한 말 · 기억 · 결과물은 읽을 때 뺀다(지우지 않음 · 결제 기록 그대로).
+    // 사장님 "오픈 전이고 쓰는 사람은 우리뿐, 과감하게"(2026-12-06). 되돌리려면 이 줄을 지우고 배포 — 원본이 그대로라 다시 보인다.
+    "HIDE_BEFORE": "2026-12-06T13:00:00+09:00",
+    // 사람 탭 · 직원 연결 아이디어 시안(#705) — 운영자 계정에게만 보인다(lib/people/ideas.ts peopleIdeasFor). 사장님이 운영에서 보고 뺄 것을 고른다(2026-12-06).
+    "PEOPLE_IDEAS_ENABLED": "1",
+    // 대화 하루 한도(#673) — 사장님 "한도 정해 놓자 참고 앱처럼"(2026-12-05). 매일 새벽 4시에 다시 참. 가격(#637)은 아직 보류.
+    "TALK_DAILY_LIMIT_ENABLED": "1",
     "OPENAI_MODEL": "gpt-5.6-sol",
     "PAYMENTS_ENABLED": "true",
     "PLATFORM_OPERATOR_NAME": "제이피미디어",
@@ -61,6 +103,10 @@
     "CLOUDFLARE_ZONE_ID": "b8bca144e4ce0ddd7ba6a375271d5c39",
     "CLOUDFLARE_SAAS_CNAME_TARGET": "connect.oneulstart.com",
     // 첫 사업 설명에 붙는 AI 참고 의견(시험 기능). 끄려면 "0". 대시보드에서 바꾼 일반 변수는 배포 때 이 목록으로 덮어써진다.
+    // 새 첫 화면(앱 소개 · 내려받기, #641) — 사장님 "첫 화면 켜"(2026-12-05). 로그인한 손님은 지금처럼 /plan 으로.
+    // 웹은 앱으로만 스위치는 아직 꺼 둠 — Play 스토어 등록 전이라 안드로이드 손님이 막히지 않게.
+    "INTRO_SITE_ENABLED": "1",
+    "INTRO_SITE_OPEN_TO_ALL": "1",
     "INTAKE_LIVE_COMMENT": "1",
     // 첫 사업 설명에 맞춘 답변 추천 칩(시험 기능). 끄려면 "0".
     "INTAKE_ANSWER_SUGGESTIONS": "1",

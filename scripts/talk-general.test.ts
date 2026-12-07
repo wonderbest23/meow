@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { TalkEvent } from "../lib/talk/protocol";
 import type { TalkTool, TalkToolContext } from "../lib/talk/tools";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 자율 채팅 쪽의 범용 에이전트 규칙 — 도구 표와 화면 소스로 본다(실제 AI 0 · 작업 서버 0).
@@ -57,7 +58,9 @@ async function main() {
     const empty = context();
     assert.ok((await tool("start_work").run!(empty.ctx, { goal: " ", plan: "", start_url: "https://example.com/" }, "c") as Record<string, unknown>).error && empty.started.length === 0, "빈 목표");
     const nowhere = context();
-    assert.ok((await tool("start_work").run!(nowhere.ctx, { goal: "뭔가 해 줘", plan: "할게요" }, "c") as Record<string, unknown>).error && nowhere.started.length === 0, "어디서 시작할지 모르면 시작하지 않는다");
+    // 2026-12-05 범용 비서: 시작 주소 · 설명서가 없어도 목표만으로 시작한다(예전: 시작하지 않았다 — 뜻을 바꿨다. 작업 서버가 찾아 간다)
+    assert.equal((await tool("start_work").run!(nowhere.ctx, { goal: "뭔가 해 줘", plan: "할게요" }, "c") as Record<string, unknown>).status, "started", "어디서 시작할지 몰라도 목표만으로 시작한다");
+    assert.ok(nowhere.started.length === 1 && !JSON.stringify(nowhere.started[0]).includes("startUrl"), "시작 주소 없이 목표만");
     const off = context({ remoteAvailable: false, work: undefined });
     const out = await tool("start_work").run!(off.ctx, { goal: "확인", plan: "볼게요", start_url: "https://example.com/" }, "c") as Record<string, unknown>;
     assert.ok(out.error && cardsOf(off.events).length === 0, "서버에서 대신 할 수 없는 계정");
@@ -76,7 +79,7 @@ async function main() {
     assert.equal(waiting.started.length, 0, "본인확인 정보를 받기 전에는 시작하지 않는다");
     const [card] = cardsOf(waiting.events);
     assert.ok(card.kind === "work" && !card.runId && (card.identity as { app?: string })?.app === "카카오톡", "입력 카드를 띄울 카드");
-    assert.ok(!/홍길동|19900101|0100/.test(JSON.stringify([held, card])), "도구 결과 · 카드에 본인 정보 값이 없다");
+    assertNoSecrets([held, card], ["홍길동", "19900101", /0100/], "도구 결과 · 카드에 본인 정보 값이 없다");
     const unknown = context();
     const loose = await tool("start_work").run!(unknown.ctx, { goal: "가게 소개 글 확인", plan: "볼게요", start_url: "https://example.com/", hint_recipe: "no-such-recipe" }, "c") as Record<string, unknown>;
     assert.equal(loose.status, "started", "모르는 설명서 이름은 무시한다(설명서는 메모일 뿐)");
@@ -128,15 +131,19 @@ async function main() {
     assert.ok(/\/answer/.test(live) && /requestId/.test(live), "단추로 답하면 요청 번호와 함께 간다");
     assert.ok(/data-answered/.test(request) && /role="alert"/.test(request), "누르면 곧바로 답함 · 실패하면 까닭 한 줄");
     assert.ok(/request\?\.kind === "otp" \? OTP_GUIDE/.test(runCard) && /인증번호를 직접 넣어 주세요/.test(read("lib/agent/guide.ts")), "인증번호를 넘길 때는 인증번호 안내가 나온다(로그인 안내가 아니다)");
-    // 활동 한 줄 — 대화 화면도 한 줄만(쌓지 않는다), 글 조각이 오거나 끝나면 지운다
-    assert.ok(/event\.type === "activity"/.test(talk) && /data-talk-activity/.test(talk), "대화 화면이 활동 한 줄을 그린다");
-    assert.equal(talk.split("data-talk-activity").length - 1, 1, "활동 한 줄은 하나");
+    // 활동 — 바꾼 까닭(2026-12-06 사장님 결정): 대화 화면은 활동을 한 줄로 바꿔 그리지 않고 '생각하는 중' 덩어리 한 곳에 쌓는다(lib/talk/thinking.ts · TalkThinking.tsx).
+    // 덩어리는 차례마다 하나 — 그리는 곳은 그리기 부품 하나, 어디에 그릴지는 thinkingPlan 한 곳
+    assert.ok(/event\.type === "activity"/.test(talk) && /thinkingOn\(message, event, Date\.now\(\)\)/.test(talk), "대화 화면이 활동을 덩어리에 적는다");
+    assert.equal(talk.split("data-talk-activity").length - 1, 0, "옛 활동 한 줄은 없다");
+    assert.equal(talk.split("thinkingPlan(").length - 1, 1, "덩어리 자리는 한 곳에서 정한다");
   });
 
-  await rule("5) 활동 한 줄 — AI 를 부르기 전 thinking · 도구 직전 tool(표의 쉬운 한국어) · done 뒤에는 없다", async () => {
+  await rule("5) 활동 한 줄 — AI 를 부르기 전 thinking · 도구 직전 tool(실측 다섯 가지 표) · done 뒤에는 없다", async () => {
     const { runTalkTurn } = await import("../lib/talk/engine");
     const { TALK_THINKING } = await import("../lib/talk/tools") as unknown as { TALK_THINKING: string };
-    for (const item of TALK_TOOLS) { const label = (item as unknown as { activity?: string }).activity ?? ""; assert.ok(label && [...label].length <= 12 && /는 중$/.test(label) && !/[A-Za-z_]/.test(label), `도구 ${item.name} 의 활동 한 줄: '${label}'`); }
+    // 도구 줄은 참고 앱 실측 다섯 가지 가운데 검색 · 둘러보기 · 명령 실행(lib/agent/status-words.ts — scripts/status-words.test.ts)
+    const { STATUS_WORDS } = await import("../lib/agent/status-words") as unknown as { STATUS_WORDS: Record<string, string> };
+    for (const item of TALK_TOOLS) { const label = (item as unknown as { activity?: string }).activity ?? ""; assert.ok([STATUS_WORDS.search, STATUS_WORDS.browse, STATUS_WORDS.command].includes(label), `도구 ${item.name} 의 활동 한 줄: '${label}'`); }
     const { ctx, events } = context();
     let step = 0;
     const model = async (request: { onText(chunk: string): void }) => {

@@ -1,3 +1,4 @@
+import { STATUS_WORDS } from "../agent/status-words";
 import type { TalkTool } from "./tools";
 
 /*
@@ -25,10 +26,10 @@ export function stopLines(outcome: Extract<StopOutcome, { ok: true }>): string[]
 export const STOPPED_LINE = "말씀하신 대로 멈췄어요.";
 
 /** 상태 블록 한 줄 — 돌고 있는 일이 있을 때만 */
-export const runningWorkState = (running: boolean) => (running ? "[돌고 있는 일] 서버에서 하고 있는 일이 있어요. The founder can stop it in words: call stop_work when they ask to stop or cancel it." : "");
+export const runningWorkState = (running: boolean) => (running ? "[돌고 있는 일] 서버에서 하고 있는 일이 있어요. The founder can stop it in words: call stop_work when they ask to stop or cancel it. Never write a progress report about it (no \"진행 중이에요\" or \"결과가 나오면 알려 드릴게요\" message): its status line shows the progress and its result is told once when it ends. If the founder only repeats the request that started it, write nothing. A separate new request that needs a website still goes to start_work: it is kept and taken up by itself right after the running job's result is told, so say nothing about waiting." : "");
 
 export const stopWorkTool: TalkTool = {
-  name: "stop_work", status: "ready", activity: "일 멈추는 중",
+  name: "stop_work", status: "ready", activity: STATUS_WORDS.command,
   // 멈췄으면 차례가 끝난다 — 멈춘 뒤 덧말 · 새 질문 걸음이 없다
   ends: (result) => (result as { stopped?: unknown } | null)?.stopped === true,
   when: "work is running in the server browser (the state block says so) and the founder asks you to stop, cancel or not go on with it (\"멈춰\", \"그만\", \"취소해\", \"하지 마\")",

@@ -5,6 +5,9 @@ import { PRIVACY_FACTS } from "../../../../lib/prefs/privacy";
 import { MY_SUB_SCREENS } from "../../../../lib/prefs/settings-menu";
 import { talkPageGate } from "../../../../lib/talk/server";
 import { SubScreen } from "../SubScreen";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { APP_LOCK_TEXT, appLockOn } from "../../../../lib/app-lock";
 import styles from "../my.module.css";
 
 export const metadata: Metadata = { title: "개인정보 · 보안 안내 | 오늘창업" };
@@ -21,5 +24,9 @@ export default async function PrivacyPage() {
     <dl className={styles.facts} data-my-privacy="">
       {PRIVACY_FACTS.map((fact) => <div key={fact.id} data-my-fact={fact.id}><dt>{fact.title}</dt><dd>{fact.line}</dd></div>)}
     </dl>
+    {/* 앱 잠금(참고 앱 계정 보호 › 앱 잠금, 명세 10 §12-3) — 운영자 + APP_LOCK_ENABLED 일 때만 */}
+    {appLockOn(gate.sees) && <div className={styles.pills}><div className={styles.pillItem}>
+      <Link className={styles.pill} href="/plan/my/lock" data-my-app-lock-link=""><span className={styles.pillLabel}>{APP_LOCK_TEXT.title}</span><ChevronRight className={styles.chev} size={20} aria-hidden="true" /></Link>
+    </div></div>}
   </SubScreen>;
 }

@@ -22,6 +22,7 @@ import type { WorkDeps } from "../work/tool";
 import type { WorkAi } from "../work/types";
 import { koreaToday } from "../agent/vault";
 import { talkWorkId } from "./documents";
+import { talkDailyLimitMeter } from "./daily-limit-server";
 
 /*
  * /api/talk · /plan/talk 가 같이 쓰는 서버 쪽 연결 — 로그인 · 운영자 판별은 실행형 에이전트와 같은 곳(lib/agent/remote/server.ts),
@@ -43,7 +44,11 @@ export const talkAdmissionDeps: TalkAdmissionDeps = {
   modelReady: () => Boolean(talkModelConfig()),
   planCapReached: (planId) => planFreeAiCapReached(planId),
   // 끊긴 차례로 돌려준 수만큼 한도를 늘려 센다(lib/talk/limits.ts · refundTalkTurn)
-  countDailyTurn: async (userId, limit) => { const back = await rateLimitRefunds(TALK_DAILY_BUCKET, userId, { windowMs: DAY_MS }); const result = await checkRateLimit(TALK_DAILY_BUCKET, userId, { limit: limit + back, windowMs: DAY_MS }); return { ok: result.ok, retryAfterSeconds: result.retryAfterSeconds }; },
+  // 대화 하루 한도(TALK_DAILY_LIMIT_ENABLED — 새벽 4시 창 · lib/talk/daily-limit.ts)가 켜져 있고 표가 있으면 그것으로, 계량기가 null 이면 기존 공유 카운터로
+  countDailyTurn: async (userId, limit) => {
+    const daily = await talkDailyLimitMeter(false, { allowance: limit })?.admit(userId) ?? null;
+    if (daily !== null) return { ok: daily.ok, retryAfterSeconds: daily.ok ? 0 : daily.retryAfterSeconds };
+    const back = await rateLimitRefunds(TALK_DAILY_BUCKET, userId, { windowMs: DAY_MS }); const result = await checkRateLimit(TALK_DAILY_BUCKET, userId, { limit: limit + back, windowMs: DAY_MS }); return { ok: result.ok, retryAfterSeconds: result.retryAfterSeconds }; },
   // 같은 말 번호는 하루에 한 번만 센다 — 같은 공유 카운터에 '이 번호를 받았다'를 한 칸으로
   firstMessage: async (userId, clientMsgId) => (await checkRateLimit("talk-message-seen", `${userId}:${clientMsgId}`, { limit: 1, windowMs: DAY_MS })).ok,
 };
@@ -60,7 +65,7 @@ export const talkStore: BusinessStore = {
 /** 걸음 하나 — 사용량 기록(llm_usage)에 지금 사업을 붙인다(사업별 비용 상한이 이 길도 센다) */
 export function talkModelCall(config: LLMConfig, context: Pick<TalkToolContext, "ownerHash" | "planId">, signal: AbortSignal): TalkModel {
   return (request) => withUsageContext({ planId: context.planId ?? undefined, ownerHash: context.ownerHash }, () => streamToolTurn(config, {
-    system: request.system, tools: request.tools, messages: request.messages, onText: request.onText,
+    system: request.system, tools: request.tools, messages: request.messages, onText: request.onText, serverTools: request.serverTools, onServerTool: request.onServerTool,
     maxOutputTokens: talkMaxOutputTokens(), effort: "low", kind: TALK_USAGE_KIND, timeoutMs: 60_000, signal, fallbacks: talkModelTakesFallbacks(config.model),
   }));
 }
@@ -89,4 +94,9 @@ export function talkWorkDeps(config: LLMConfig, context: Pick<TalkToolContext, "
 /** 하루 말 횟수 카운터 이름 — 내 설정의 오늘 사용량(lib/prefs/usage.ts)이 같은 이름을 읽는다 */
 const TALK_DAILY_BUCKET = TALK_USAGE_BUCKET;
 /** 끊긴 차례(AI 가 아무것도 못 낸 실패)를 하루 횟수에서 뺀다 */
-export const refundTalkTurn = (userId: string) => refundRateLimit(TALK_DAILY_BUCKET, userId, { windowMs: DAY_MS });
+export const refundTalkTurn = async (userId: string) => {
+  // 하루 한도 계량기가 켜져 있고 돌려주기에 성공하면 그것으로(그 차례를 센 곳), 아니면 기존 공유 카운터
+  const daily = talkDailyLimitMeter(false);
+  if (daily && await daily.refund(userId)) return;
+  await refundRateLimit(TALK_DAILY_BUCKET, userId, { windowMs: DAY_MS });
+};

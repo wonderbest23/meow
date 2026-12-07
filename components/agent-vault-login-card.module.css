@@ -1,0 +1,53 @@
+/*
+ * 금고형 로그인 카드 — 값은 참고 앱 실측(저장소 밖 명세 10 §12-10 · §12-1 · §12-13, 1dp ≈ 1px · sp ≈ px).
+ *   펼친 카드  흰 바탕 · 테두리 없음 · 그림자 약 10 · r22 · 너비 = AI 말풍선 최대(승인 카드와 같은 calc(100% - 30px), 실측 357) · 안쪽 좌우 14
+ *   머리줄     지구 24 #969696 → 제목 17 #000 한 줄 … → 접기(안으로 모이는 대각선 화살표 28 · 누르는 자리 48)
+ *   입력칸     #F4F4F4 · 높이 44 · r12 · 사이 8 · 자리글 17 #929292 · 비밀번호 칸 오른쪽 눈 24
+ *   글 단추    가운데 '기억나지 않나요? ⌄' 14 #4C4C4C → 떠 있는 메뉴(흰 · 그림자 · r16) 두 줄
+ *   [로그인]   높이 44 완전 알약(대화 카드 단추 half 와 같은 값) — 칸이 비면 off(#C0C0C0 바탕 흰 글)
+ *   안내 상자  흰 바탕 · 1px #F0F0F0 테두리 · 높이 50 · 자물쇠 #999999 · 두 줄 13 #999999 · 오른쪽 ›
+ *   접힘       흰 알약 328×52(그림자 그대로) · 지구 + 제목 한 줄
+ *   답한 뒤    #F6F6F6 · 높이 50 · r25 · 너비는 글에 맞춤 · ✓ #ACACAC(20 상자) · 글 16 #626262 · 앞 말풍선과 2 · 다음 말풍선과 12
+ *   대체됨     #F6F6F6 · 그림자 없음 · 너비 349(말풍선 최대 안) · 높이 47 · 완전 알약 · 지구 19 #C6C6C6 · 제목 17 #7B7B7B + 꼬리 16 #7B7B7B(…) · 위아래 8 · 누를 수 없음
+ * 대입: 카드 위아래 간격(펼침 · 접힘)은 승인 카드의 10(명세 09 §5-1) · 머리줄과 입력칸 사이 · 입력칸과 글 단추 사이 · 단추와 안내 상자 사이 12 는 같은 카드 안쪽 간격(승인 카드 단추 위 12)에서 · 안쪽 위아래 14 는 좌우 14 에서.
+ * 단추 규칙은 '.card …' 아래 — 화면 틀의 '.page :is(button)' · 'button:disabled' 보다 앞서게. 못 누르는 단추도 흐리게 하지 않는다.
+ */
+.card { box-sizing: border-box; display: grid; gap: 12px; width: 100%; max-width: calc(100% - 30px); min-width: 0; margin: 10px 0; padding: 14px; border: 0; border-radius: 22px; background: #ffffff; box-shadow: 0 2px 10px rgb(0 0 0 / .1); color: #000000; }
+
+.head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.globe { flex: none; color: #969696; }
+.title { flex: 1; min-width: 0; overflow: hidden; color: #000000; font-size: 17px; font-weight: 400; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.card .fold { flex: none; display: grid; place-items: center; width: 48px; height: 48px; margin: -10px -10px -10px 0; padding: 0; border: 0; border-radius: 999px; background: none; color: #000000; opacity: 1; cursor: pointer; }
+
+.fields { display: grid; gap: 8px; min-width: 0; }
+.input { box-sizing: border-box; width: 100%; min-width: 0; height: 44px; margin: 0; padding: 0 14px; border: 0; border-radius: 12px; background: #f4f4f4; color: #000000; font-family: inherit; font-size: 17px; line-height: 1.2; outline: none; }
+.card .input::placeholder, .card .input[type]::placeholder { color: #929292; opacity: 1; }
+.input:focus-visible { box-shadow: inset 0 0 0 2px #000000; }
+.secret { position: relative; display: block; min-width: 0; }
+.secret .input { padding-right: 48px; }
+.card .eye { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 48px; height: 44px; padding: 0; border: 0; background: none; color: #929292; opacity: 1; cursor: pointer; }
+
+.forgotRow { position: relative; display: flex; justify-content: center; min-width: 0; }
+/* '다른 방법으로 로그인' 줄 — '기억나지 않나요?' 바로 아래 붙인다(같은 글 단추 · 카드 사이 12 를 0 으로 — 우리 추가) */
+.otherRow { margin-top: -12px; }
+.card .forgot { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 6px; border: 0; background: none; color: #4c4c4c; font-family: inherit; font-size: 14px; font-weight: 400; line-height: 1.3; opacity: 1; cursor: pointer; }
+.menu { position: absolute; top: 100%; left: 50%; z-index: 2; display: grid; min-width: 220px; max-width: 100%; padding: 6px 0; border-radius: 16px; background: #ffffff; box-shadow: 0 4px 16px rgb(0 0 0 / .14); transform: translateX(-50%); }
+.card .menuItem { min-height: 44px; padding: 0 16px; border: 0; background: none; color: #000000; font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.3; text-align: left; white-space: nowrap; opacity: 1; cursor: pointer; }
+
+.card .submit { width: 100%; }
+.why { margin: 0; color: #db1a1d; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; word-break: keep-all; }
+
+.notice { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: 50px; padding: 6px 12px; border: 1px solid #f0f0f0; border-radius: 12px; background: #ffffff; color: #999999; font-size: 13px; line-height: 1.35; text-decoration: none; }
+.notice > span { flex: 1; min-width: 0; word-break: keep-all; }
+.lock { flex: none; color: #999999; }
+
+.folded { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 328px; max-width: calc(100% - 30px); height: 52px; margin: 10px 0; padding: 0 14px; border: 0; border-radius: 999px; background: #ffffff; box-shadow: 0 2px 10px rgb(0 0 0 / .1); color: #000000; font-family: inherit; text-align: left; opacity: 1; cursor: pointer; }
+
+.saved { box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; width: fit-content; max-width: calc(100% - 30px); height: 50px; margin: 2px 0 12px; padding: 0 18px 0 14px; border-radius: 25px; background: #f6f6f6; color: #626262; font-size: 16px; line-height: 1; white-space: nowrap; }
+.saved > span { overflow: hidden; text-overflow: ellipsis; }
+.check { flex: none; color: #acacac; }
+
+.superseded { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 349px; max-width: calc(100% - 30px); height: 47px; margin: 8px 0; padding: 0 16px 0 14px; border-radius: 999px; background: #f6f6f6; color: #7b7b7b; font-size: 16px; line-height: 1; pointer-events: none; }
+.dimGlobe { flex: none; color: #c6c6c6; }
+.dimText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dimTitle { font-size: 17px; }

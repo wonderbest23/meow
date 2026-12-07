@@ -1,17 +1,85 @@
+import BUBBLE from "./bubble-measured.json";
+
 /*
  * AI 답 하나를 말풍선 여러 개로 — 빈 줄(문단)이 경계다. 목록(번호 · 점)으로 시작하는 문단은 앞 문단과 같은 말풍선에 남는다(목록 첫 줄에서 갈라지지 않게).
- * 근거: 참고 앱은 한 답을 여러 말풍선으로 자른다(명세 01 §2-2 '한 메시지 = 여러 말풍선' · 02 §2-1 parts). 우리는 글 안의 빈 줄을 경계로 읽는다(저장 모양은 그대로).
- * 규칙 시험: scripts/talk-flow.test.ts (f)
+ * 한 말풍선이 상한(실측 표 talk/bubble.maxChars — 사본 lib/talk/bubble-measured.json)을 넘으면 상한 안의 마지막 문장 끝에서 자른다.
+ * 근거: 참고 앱은 한 답을 여러 말풍선으로 자른다(명세 01 §2-2 '한 메시지 = 여러 말풍선' · 02 §2-1 parts · 21 S1 400자). 우리는 글 안의 빈 줄을 경계로 읽는다(저장 모양은 그대로).
+ * 화면(lib/talk/stream-events.ts talkBubbles) · 서버의 확정 답 parts · 알림의 말풍선 수(lib/push/room-fields.ts)가 이 한 곳의 자르기를 쓴다.
+ * 규칙 시험: scripts/talk-flow.test.ts (f) · scripts/talk-bubble-delivery.test.ts 3)
  */
+/** 말풍선 하나의 글자 상한(명세 01 ② B-7 · 21 S1) — 넘으면 문장 끝에서 자른다 */
+export const TALK_BUBBLE_MAX: number = BUBBLE.maxChars;
 const LIST = /^\s*(?:\d{1,2}[.)]|[-*•·])\s+/;
+const PARAGRAPH_GAP = /\n[ \t]*\n+/g;
 
-export function aiBubbles(text: string): string[] {
-  const out: string[] = [];
-  for (const paragraph of text.split(/\n[ \t]*\n+/).map((item) => item.replace(/^\s*\n|\s+$/g, "")).filter((item) => item.trim())) {
-    if (out.length && LIST.test(paragraph)) out[out.length - 1] = `${out[out.length - 1]}\n\n${paragraph}`;
-    else out.push(paragraph.trim());
+/** 앱 코드 사실: 위치를 0~글 길이로 묶고, 앞 값보다 작으면 앞 값으로 고친다 */
+export function normalizeParts(parts: readonly number[], length: number): number[] {
+  const out: number[] = [];
+  for (const raw of parts) {
+    const value = Math.min(length, Math.max(0, Number.isFinite(raw) ? Math.floor(raw) : 0));
+    out.push(out.length && value < out[out.length - 1] ? out[out.length - 1] : value);
   }
   return out;
+}
+
+/** 자르는 위치로 말풍선 조각을 — 앞뒤 빈칸은 다듬고 빈 조각은 버린다 */
+export function splitByParts(text: string, parts: readonly number[] | undefined): string[] {
+  const cuts = normalizeParts(parts ?? [], text.length);
+  const out: string[] = [];
+  let from = 0;
+  for (const cut of [...cuts, text.length]) {
+    const piece = text.slice(from, cut).replace(/^\s*\n|\s+$/g, "").trim();
+    if (piece) out.push(piece);
+    from = cut;
+  }
+  return out;
+}
+
+/** 문단(빈 줄) 범위 — 목록으로 시작하는 문단은 앞 문단에 붙는다 */
+export function paragraphRanges(text: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let start = 0;
+  const push = (from: number, to: number) => {
+    if (!text.slice(from, to).trim()) return;
+    if (ranges.length && LIST.test(text.slice(from, to).replace(/^\s*\n/, ""))) ranges[ranges.length - 1][1] = to;
+    else ranges.push([from, to]);
+  };
+  for (const gap of text.matchAll(PARAGRAPH_GAP)) { push(start, gap.index!); start = gap.index! + gap[0].length; }
+  push(start, text.length);
+  return ranges;
+}
+
+/** 말풍선 하나가 상한을 넘으면 상한 안의 마지막 문장 끝(없으면 줄바꿈 · 빈칸)에서 자른 시작 위치들 */
+function longCuts(text: string, from: number, to: number): number[] {
+  const cuts: number[] = [];
+  let start = from;
+  while (text.slice(start, to).trim().length > TALK_BUBBLE_MAX) {
+    const lead = text.slice(start).length - text.slice(start).trimStart().length;
+    const window = text.slice(start + lead, start + lead + TALK_BUBBLE_MAX);
+    // 목록 번호의 점("3.")은 문장 끝이 아니다 — 번호만 앞 말풍선에 남고 내용이 다음 말풍선으로 넘어가지 않게. 번호 줄 앞(새 항목이 시작하는 줄바꿈)이 가장 좋은 자리다
+    const items = [...window.matchAll(/\n(?=[ \t]*\d{1,2}[.)]\s)/g)].map((match) => match.index! + match[0].length);
+    const ends = items.filter((index) => index > 1).length ? items : [...window.matchAll(/(?<!(?:^|\n)[ \t]*\d{1,2})[.!?。…](?=\s)|\n/g)].map((match) => match.index! + match[0].length);
+    const spaces = [...window.matchAll(/\s/g)].map((match) => match.index!);
+    const at = (ends.filter((index) => index > 0).at(-1) ?? spaces.filter((index) => index > 0).at(-1) ?? TALK_BUBBLE_MAX);
+    start = start + lead + at;
+    cuts.push(start);
+  }
+  return cuts;
+}
+
+/** 확정 답의 parts — 빈 줄 경계 + 상한 넘는 말풍선은 문장 끝에서 */
+export function bubbleParts(text: string): number[] {
+  const parts: number[] = [];
+  paragraphRanges(text).forEach(([from, to], index) => {
+    if (index) parts.push(from);
+    parts.push(...longCuts(text, from, to));
+  });
+  return parts;
+}
+
+/** 말풍선 글(서식 표시는 그대로) — 화면 · 알림 수가 같은 자르기 */
+export function aiBubbles(text: string): string[] {
+  return splitByParts(text, bubbleParts(text));
 }
 
 /**
@@ -45,15 +113,17 @@ export function whenLine(at: number, before: number | null, now: number): string
  * AI 글의 서식 표시를 지운다 — 대화는 말이라 **굵게** · # 제목 · `코드` · [글](주소) · 표 줄이 글자 그대로 보이면 안 된다(지침에서도 금지 — lib/talk/prompt.ts).
  * 목록 표시(1. · -)와 줄바꿈은 남긴다. [글](주소)는 "글 주소" 로. 흘러나오는 중에도 같은 함수(닫히지 않은 ** 는 그대로 두었다가 닫히면 지운다).
  */
-export function plainText(text: string): string {
+/** keepBold: 말풍선용 — **굵게** 표시는 남긴다(화면이 말풍선마다 첫 한 번만 굵게, lib/talk/reply-style.ts boldOnce) */
+export function plainText(text: string, options: { keepBold?: boolean } = {}): string {
   return text
     .replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, "$1 $2")
-    .replace(/\*\*([^*\n]+?)\*\*/g, "$1").replace(/__([^_\n]+?)__/g, "$1")
+    .replace(/\*\*([^*\n]+?)\*\*/g, options.keepBold ? "\u0000$1\u0001" : "$1").replace(/__([^_\n]+?)__/g, "$1")
     .replace(/(^|[^*\w])\*([^*\n]+?)\*(?=[^*\w]|$)/g, "$1$2")
     .replace(/`{1,3}([^`]*?)`{1,3}/g, "$1")
     .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "")
     .replace(/^[ \t]*>[ \t]?/gm, "")
     .replace(/^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*:?-{0,}:?[ \t]*$/gm, "")
     .replace(/^[ \t]*(?:[-*_][ \t]*){3,}$/gm, "")
-    .replace(/^[ \t]*\*[ \t]+/gm, "- ");
+    .replace(/^[ \t]*\*[ \t]+/gm, "- ")
+    .replace(/\u0000/g, "**").replace(/\u0001/g, "**");
 }

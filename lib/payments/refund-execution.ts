@@ -2,6 +2,7 @@ import { getServerSupabase } from "../persistence";
 import { updateProjectPaymentStatus } from "../project-repository";
 import { cancelNicepayPaymentDetailed, lookupNicepayPayment } from "./nicepay-client";
 import { nicepayEnvironment } from "./nicepay-environment";
+import { cancelPartialOnce } from "./partial-cancel";
 import { getPaymentOrder } from "./repository";
 import { getRefundRequest, type RefundRequest } from "./refund-requests";
 import { closeRefundedProduct, orderProduct } from "./refund-effects";
@@ -54,12 +55,11 @@ export async function rejectRefundRequest(id: string, note: string): Promise<Ref
 }
 
 /** 환불 완료 — 카드 주문은 실제 취소까지, 계좌이체 주문은 manualTransfer 확인이 있어야 기록한다. */
-/** 나이스페이 조회로 '이미 취소됨'을 확인 — 전액이면 cancelled, 일부면 남은 금액(balanceAmt)까지 맞아야 한다 */
-async function alreadyCanceledAtNicepay(tid: string, orderAmount: number, expectedBalance: number): Promise<boolean> {
+/** 나이스페이 조회로 '이미 전액 취소됨'을 확인(부분 취소는 partial-cancel.ts 가 남은 금액으로 본다) */
+async function alreadyCanceledAtNicepay(tid: string, orderAmount: number): Promise<boolean> {
   const found = await lookupNicepayPayment(tid, orderAmount).catch(() => null);
   if (!found || found.resultCode !== "0000" || found.tid !== tid) return false;
-  if (expectedBalance === 0) return found.status === "cancelled";
-  return found.status === "partialCancelled" && found.raw.balanceAmt === expectedBalance;
+  return found.status === "cancelled";
 }
 
 const STUCK_AFTER_MS = 2 * 60_000;
@@ -67,7 +67,7 @@ const STUCK_AFTER_MS = 2 * 60_000;
 /**
  * '처리 중'에 멈춘 요청 마무리 — 카드 취소 뒤 기록 단계에서 끊긴 경우.
  * 주문이 이미 환불 상태면 요청을 완료로 닫고, 아니면 '접수됨'으로 되돌려 다시 처리할 수 있게 한다
- * (다시 누르면 위의 '이미 취소됨' 확인이 두 번 취소되지 않게 막는다).
+ * (다시 누르면 부분 취소는 보내기 전에 나이스페이 남은 금액을 보고, 전액 취소는 '이미 취소됨' 확인으로 두 번 취소되지 않게 막는다).
  */
 export async function recoverStuckRefund(id: string): Promise<RefundRequest> {
   const request = await getRefundRequest(id);
@@ -114,10 +114,19 @@ export async function completeRefundRequest(id: string, input: { amount: number;
 
   // 2. 실제 환급
   let alreadyCanceled = false;
-  if (card) {
-    const result = await cancelNicepayPaymentDetailed(order.paymentKey!, `고객 환불 요청 처리(${request.reason.slice(0, 40)})`, full ? undefined : amount);
+  const cancelReason = `고객 환불 요청 처리(${request.reason.slice(0, 40)})`;
+  if (card && !full) {
+    // 부분 취소는 한 번만 — 환불 요청 번호에서 나온 고정 취소 번호, 보내기 전에 남은 금액부터 본다(lib/payments/partial-cancel.ts)
+    const partial = await cancelPartialOnce({ tid: order.paymentKey!, orderAmount: order.amount, amount, requestId: id, reason: cancelReason });
+    if (partial.kind === "already") alreadyCanceled = true;
+    else if (partial.kind === "failed") {
+      await setRequestStatus(id, "processing", "received").catch(() => null);
+      throw new RefundError(`카드 취소에 실패했습니다: ${partial.message}. 요청은 '접수됨'으로 그대로 두었습니다.`, 502);
+    }
+  } else if (card) {
+    const result = await cancelNicepayPaymentDetailed(order.paymentKey!, cancelReason);
     // 응답만 잃어버리고 취소는 된 경우 — 다시 누르면 '이미 취소된 거래'로 거절된다. 나이스페이 조회로 이미 취소됐는지 본다
-    if (!result.ok && await alreadyCanceledAtNicepay(order.paymentKey!, order.amount, full ? 0 : order.amount - amount)) {
+    if (!result.ok && await alreadyCanceledAtNicepay(order.paymentKey!, order.amount)) {
       alreadyCanceled = true;
     } else if (!result.ok) {
       await setRequestStatus(id, "processing", "received").catch(() => null);

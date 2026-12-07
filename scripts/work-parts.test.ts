@@ -9,6 +9,7 @@ import { makePdf } from "../lib/work/make-pdf";
 import { HEADER_FIELDS, NEED, TEMPLATE_TEXT, docMarkdown, docModel, makeDocument, type MakeInput } from "../lib/work/make";
 import { WORK_TOOL_SPECS, bundleDocuments, prepareDocuments, type WorkDeps } from "../lib/work/tool";
 import { squash, type WorkAi, type WorkBoard, type WorkItem, type WorkStatus } from "../lib/work/types";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 서류 준비 부품(lib/work)의 규칙 — 실제 AI 0원(가짜 AI: 미리 적어 둔 답), 네트워크 없음.
@@ -153,7 +154,7 @@ async function main() {
     assert.ok(!JSON.stringify(docModel(inputs[1][1]).model).includes("2031"), "머리 칸에 없는 사업 정보(개업일 등)는 서류에 넣지 않는다");
     // 주민등록번호 · 카드 번호 · 비밀번호 모양의 값은 넣지 않는다(가짜 번호)
     const pii = docModel({ item, business: [], answers: [{ label: "대표자", value: "900101-1234567" }, { label: "메모", value: "비밀번호는 abcd1234" }], today: TODAY });
-    assert.ok(!JSON.stringify(pii.model).includes("1234567") && !JSON.stringify(pii.model).includes("abcd1234"));
+    assertNoSecrets(pii.model, ["1234567", "abcd1234"], "모델에 가는 글에 개인정보가 없다");
     assert.ok(pii.blanks.includes("대표자"));
   }
 
@@ -323,8 +324,8 @@ async function main() {
     assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(body), "색은 --app-* 토큰만");
     assert.ok(!/animation|transition|transform/.test(body), "움직임 없음");
     assert.ok(/min-height: 44px/.test(rule(cardCss, ".row > summary")), "줄은 손가락 높이 44 이상");
-    assert.equal((cardTsx.match(/<AppButton /g) ?? []).length, 2, "단추는 한 자리(링크 · 단추 둘 중 하나)");
-    assert.ok(/\? <AppButton [^>]*as="a"[\s\S]*: <AppButton /.test(cardTsx) && !/<button|<a /.test(cardTsx), "카드마다 단추 하나");
+    assert.equal((cardTsx.match(/<TalkPill /g) ?? []).length, 2, "단추는 한 자리(링크 · 단추 둘 중 하나 — 대화 카드 잰 알약, scripts/talk-card-parts.test.ts)");
+    assert.ok(/\? <TalkPill href=[\s\S]*: <TalkPill /.test(cardTsx) && !/<button|<a /.test(cardTsx), "카드마다 단추 하나");
     assert.match(cardTsx, /data-talk-card="work"/);
     assert.match(read("app/dev/work-docs/page.tsx"), /if \(process\.env\.NODE_ENV !== "development"\) notFound\(\);/, "시연 화면은 운영에서 열리지 않는다");
   }

@@ -14,7 +14,7 @@ const MAX_MS = 60 * 60_000;
 /*
  * 음성 대화의 시작 · 끝 — 하루 상한(TALK_VOICE_DAILY_CALLS)과 통화 분(사용량)을 서버 시각으로 잰다. 말 한 마디는 /api/talk 로 간다(동의 · 하루 말 횟수 그대로).
  * 참고 앱 코드 사실(명세 05 1-2): 시작 POST api/call {call_id, kind} · 끝 DELETE api/call/{call_id}. 우리는 서명한 시작 표(VoiceTicket)로 같은 일을 한다(표 없음).
- * 문: 로그인 + 운영자 + TALK_VOICE_ENABLED. 음성 대화 화면은 참고 앱 실측이 없어 아직 화면에 단추가 없다('실측 대기') — 이 길은 화면이 오면 쓴다.
+ * 문: 로그인 + 운영자 + TALK_VOICE_ENABLED. 음성 대화 화면(app/plan/talk/TalkVoiceCall.tsx — TALK_VOICE_CALL_ENABLED)이 시작 · 끝에 이 길을 쓴다.
  */
 export async function POST(request: Request) {
   const cross = crossSiteBlocked(request);

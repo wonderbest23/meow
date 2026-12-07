@@ -1,0 +1,11 @@
+/*
+ * 잠긴 앱 화면 · 앱 잠금 토스트 — 값은 모두 lib/talk/cards-rest-values.json lock(앱 코드 23 C-1). 여기에는 배치만.
+ */
+.screen { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--rc-lock-gap); background: var(--rc-lock-bg); }
+.icon { width: var(--rc-lock-icon); height: var(--rc-lock-icon); color: var(--rc-lock-icon-color); }
+.title { margin: 0; padding: 0 var(--rc-lock-title-pad); color: var(--rc-lock-icon-color); font-size: var(--rc-lock-title); font-weight: 600; text-align: center; word-break: keep-all; }
+.go { box-sizing: border-box; height: var(--rc-lock-go-h); padding: 0 var(--rc-lock-go-pad); border: 0; border-radius: 999px; background: var(--rc-lock-go-bg); color: var(--rc-lock-go-fg); font: inherit; font-size: var(--rc-lock-go-size); font-weight: 600; cursor: pointer; transition: transform .15s, opacity .15s; }
+.go:active { transform: scale(var(--rc-lock-press)); opacity: .7; }
+.go:focus-visible { outline: 2px solid var(--rc-lock-go-bg); outline-offset: 2px; }
+.why { min-height: 1.4em; margin: calc(var(--rc-lock-gap) * -0.5) 0 0; color: var(--rc-lock-icon-color); font-size: var(--rc-toast-size); opacity: .5; }
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 1001; display: flex; align-items: center; box-sizing: border-box; max-width: calc(100% - 32px); height: var(--rc-toast-h); padding: 0 20px; border-radius: 999px; background: var(--rc-toast-bg); color: var(--rc-toast-fg); font-size: var(--rc-toast-size); white-space: nowrap; transform: translateX(-50%); }

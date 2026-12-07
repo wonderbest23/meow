@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CROWDFUND_ISSUE_LIMIT, CROWDFUND_MIN_DAYS } from "../lib/explore/crowdfund";
 import {
-  SHOWCASE_BUSINESSES, SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_INVEST_AMOUNTS, SHOWCASE_INVEST_NOTICE, SHOWCASE_STAGES,
-  showcaseById, showcaseCampaignOpen, showcaseList, showcaseSentence, showcaseStartHref,
+  SHOWCASE_BUSINESSES, SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_INVEST_AMOUNTS, SHOWCASE_INVEST_NOTICE, SHOWCASE_LOSS_LINE, SHOWCASE_STAGES, SHOWCASE_TAX_LINE,
+  showcaseAmounts, showcaseBackerFaces, showcaseById, showcaseCampaignOpen, showcaseList, showcasePayback, showcaseSentence, showcaseStageLine, showcaseStartHref,
 } from "../lib/explore/showcase-data";
+import { showcaseRealPaySlot } from "../lib/explore/showcase-config";
+import { SHOWCASE_CASES, showcaseReturns } from "../lib/explore/showcase-returns";
 import { createMockShowcaseRepository, memoryShowcaseStorage, parseShowcaseReactions } from "../lib/explore/showcase-store";
 import { EXPLORE_TASKS } from "../lib/explore/tasks";
 
@@ -15,6 +17,10 @@ import { EXPLORE_TASKS } from "../lib/explore/tasks";
  *   (c) 투자 화면: 모의 투자 안내 줄이 있고, 결제 · 계좌 · 송금 · 본인확인 · 연락처 입력칸이 없다(금액은 단추로만)
  *   (d) 카드 · 상세의 모든 단추는 동작으로 이어진다(onClick 이 있거나 href 가 있다) — 진짜로 눌러 보는 쪽은 ui-rules
  *   (e) [이 사업처럼 시작하기]는 사업 번호만 싣는다(문장은 표에서)
+ *   (g) 새 칸: 하는 사람 · 어떤 사업인지 · 소식이 모든 사업에 있고 값이 말이 된다
+ *   (h) 돌려받는 방식 두 가지(보상형 · 수익 나눔형)가 모두 있다. 수익 나눔형 예상 수익은 세 경우(낮게 < 보통 < 높게)이고, 낮게는 넣은 돈보다 적다 ·
+ *       보통도 터무니없지 않다 · '원금을 잃을 수 있어요' · 세금 줄이 함께 보인다 · '보장 · 확정 · 무조건' 같은 말이 없다(유사수신으로 읽히지 않게)
+ *   (i) 실제 결제 자리는 운영자 전용 스위치 뒤 '준비 중' 하나뿐(기본 꺼짐)
  *   (f) 저장소: 응원 · 저장 · 단골 · 모의 투자 · 협업 · 질문이 저장되고, 손댄 값은 걸러진다
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -65,6 +71,17 @@ const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").re
         assert.ok(c.terms.shareRate > 0 && c.terms.shareRate <= 0.1 && c.terms.months >= 6 && c.terms.months <= 60, `${b.id}: 배분율 0~10% · 기간 6~60개월`);
         assert.ok(c.terms.capMultiple === null || (c.terms.capMultiple > 1 && c.terms.capMultiple <= 3), `${b.id}: 상환 상한 1~3배`);
         assert.ok(c.goal <= CROWDFUND_ISSUE_LIMIT.debt, `${b.id}: 채무증권 한도(15억) 안`);
+      } else if (c.kind === "reward") {
+        assert.match(c.deliverBy, /^2027-(0[1-9]|1[0-2])$/, `${b.id}: 보상을 보내는 달`);
+        assert.ok(c.deliverBy > c.endsAt.slice(0, 7), `${b.id}: 보상은 마감한 다음 달부터 보낸다`);
+        assert.ok(c.rewards.length >= 2 && c.rewards.length <= 4, `${b.id}: 보상 2~4가지`);
+        c.rewards.forEach((reward, index) => {
+          assert.ok(reward.amount >= 1000 && reward.amount % 1000 === 0 && reward.amount <= 300_000, `${b.id}: 보상 금액은 1,000원 단위 · 30만 원까지`);
+          assert.ok(index === 0 || reward.amount > c.rewards[index - 1].amount, `${b.id}: 보상은 금액이 작은 것부터`);
+          assert.ok(reward.title.length >= 2 && reward.title.length <= 16 && reward.note.length >= 2 && reward.note.length <= 24, `${b.id}: 보상 이름 · 덧말 길이`);
+          assert.ok(!/원금|수익|이자|배당|현금|돈으로/.test(reward.title + reward.note), `${b.id}: 보상은 물건 · 이용권이다(돈으로 돌려준다는 말 금지)`);
+        });
+        assert.deepEqual(showcaseAmounts(c), c.rewards.map((reward) => reward.amount), `${b.id}: 고르는 금액 = 보상 목록 금액`);
       } else {
         assert.equal(c.terms.pricePerShare, 1000, `${b.id}: 지분형은 1주 1,000원(1,000원 단위로 살 수 있게)`);
         assert.ok(c.terms.sharesBefore > 0 && c.dividendExample >= 0, `${b.id}: 기존 주식 수 · 예시 배당`);
@@ -72,6 +89,55 @@ const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").re
       }
     }
   }
+  // (g) 새 칸 — 하는 사람 · 어떤 사업인지 · 소식
+  for (const b of SHOWCASE_BUSINESSES) {
+    assert.ok([...new Intl.Segmenter("ko", { granularity: "grapheme" }).segment(b.emoji)].length === 1 && !/[가-힣a-z0-9]/i.test(b.emoji), `${b.id}: 대표 그림은 그림 글자 하나`);
+    assert.ok(b.ownerProfile.career.length >= 4 && b.ownerProfile.career.length <= 16, `${b.id}: 한 줄 이력 4~16자`);
+    assert.ok(Number.isInteger(b.ownerProfile.ventures) && b.ownerProfile.ventures >= 1 && b.ownerProfile.ventures <= 5, `${b.id}: 지금까지 한 사업 수 1~5(이 사업 포함)`);
+    for (const key of ["sells", "buyers"] as const) assert.ok(b.about[key].length >= 4 && b.about[key].length <= 20, `${b.id}: '${key}' 4~20자 — ${b.about[key]}`);
+    if (b.stage === "open") {
+      assert.match(b.about.since ?? "", /^202[4-6]-(0[1-9]|1[0-2])$/, `${b.id}: 영업 중이면 문 연 달이 있다`);
+      assert.ok(b.about.since! <= b.postedAt.slice(0, 7), `${b.id}: 문 연 달은 올린 날보다 앞이다`);
+      assert.match(showcaseStageLine(b, new Date("2026-12-10T12:00:00+09:00")), /^운영 \d+개월째$/, `${b.id}: 지금 단계 = 운영 몇 달째`);
+    } else assert.equal(b.about.since, null, `${b.id}: 영업 전이면 문 연 달이 없다`);
+    assert.ok(!BRANDS.test(`${b.ownerProfile.career} ${b.about.sells} ${b.about.buyers} ${b.updates.map((u) => u.text).join(" ")}`), `${b.id}: 새 칸에 유명 브랜드 이름이 없다`);
+    b.updates.forEach((update, index) => {
+      assert.ok(/^2026-\d{2}-\d{2}$/.test(update.at) && update.at <= "2026-12-04" && update.text.length >= 6 && update.text.length <= 30, `${b.id}: 소식 날짜 · 길이`);
+      assert.ok(index === 0 || update.at < b.updates[index - 1].at, `${b.id}: 소식은 최신이 위`);
+    });
+    if (b.updates.length && b.campaign) assert.equal(b.updates.at(-1)!.at, b.campaign.startsAt, `${b.id}: 첫 소식은 모집을 시작한 날`);
+    assert.equal(showcaseBackerFaces(b).length, 5);
+  }
+  assert.equal(showcaseStageLine(showcaseById("alley-lunchbox")!, new Date("2026-12-10T12:00:00+09:00")), "운영 21개월째", "2025-03 에 문 연 가게는 2026-12 에 21개월째");
+  // (h) 돌려받는 방식 두 가지 · 예상 수익 세 경우
+  assert.ok(SHOWCASE_BUSINESSES.some((b) => b.campaign && showcasePayback(b.campaign) === "reward"), "보상형 예시가 하나 이상 있다");
+  assert.ok(SHOWCASE_BUSINESSES.some((b) => b.campaign && showcasePayback(b.campaign) === "share"), "수익 나눔형 예시가 있다");
+  assert.deepEqual(SHOWCASE_CASES.map((item) => item.label), ["낮게", "보통", "높게"]);
+  for (const b of SHOWCASE_BUSINESSES) {
+    const c = b.campaign;
+    if (!c || c.kind === "reward") { assert.equal(showcaseReturns(b, 10_000), null, `${b.id}: 보상형 · 모집 없는 사업은 예상 수익을 그리지 않는다`); continue; }
+    for (const amount of [1_000, 10_000, 1_000_000]) {
+      const returns = showcaseReturns(b, amount);
+      if (c.kind === "equity" && c.dividendExample === 0) { assert.equal(returns, null, `${b.id}: 이익 전 사업은 예상 수익을 지어내지 않는다`); continue; }
+      assert.ok(returns && returns.cases.length === 3, `${b.id}: 세 경우`);
+      const [low, base, high] = returns!.cases;
+      assert.ok(low.back <= base.back && base.back <= high.back && low.back < high.back, `${b.id}: 낮게 ≤ 보통 ≤ 높게(${amount}원)`);
+      if (returns!.kind === "revenue" && c.kind === "revenue") {
+        assert.ok(low.back < amount, `${b.id}: 낮게는 넣은 돈보다 적게 돌려받는다(${low.back} / ${amount})`);
+        assert.ok(low.back >= amount * 0.4, `${b.id}: 낮게도 터무니없이 낮지 않다`);
+        assert.ok(base.rate > 0 && base.rate / (returns!.months / 12) <= 0.12, `${b.id}: 보통은 1년에 12%를 넘지 않는다(${(base.rate * 100).toFixed(1)}% / ${returns!.months}개월)`);
+        assert.ok(c.terms.capMultiple === null || high.back <= amount * c.terms.capMultiple, `${b.id}: 높게도 상한을 넘지 않는다`);
+        // 합계가 맞는다 — 모두가 받는 돈 합 = 한 달 매출 × 배분율 × 기간(상한 안에서)
+        const all: NonNullable<ReturnType<typeof showcaseReturns>> = showcaseReturns(b, c.goal)!;
+        assert.equal(all.cases[1].back, Math.min(Math.floor(all.cases[1].basis * c.terms.shareRate) * c.terms.months, c.terms.capMultiple === null ? Infinity : c.goal * c.terms.capMultiple), `${b.id}: 목표 전액을 넣은 사람이 받는 돈 = 나누는 돈 전부`);
+      } else {
+        assert.equal(low.back, 0, `${b.id}: 지분형 낮게 = 배당 없음`);
+        assert.ok(base.rate > 0 && base.rate <= 0.08 && high.rate <= 0.12, `${b.id}: 지분형 1년 배당률이 터무니없지 않다(${(base.rate * 100).toFixed(1)}%)`);
+      }
+    }
+  }
+  // (i) 실제 결제 자리 스위치 — 기본 꺼짐
+  assert.equal(showcaseRealPaySlot({}), false); assert.equal(showcaseRealPaySlot({ SHOWCASE_REAL_PAY_SLOT: "true" }), false); assert.equal(showcaseRealPaySlot({ SHOWCASE_REAL_PAY_SLOT: "1" }), true);
   for (const c of cats) assert.ok(SHOWCASE_BUSINESSES.filter((b) => b.category === c).length >= 3, `${c}: 업종마다 3개 이상`);
   for (const s of stages) assert.ok(SHOWCASE_BUSINESSES.some((b) => b.stage === s), `${s}: 단계마다 사업이 있다`);
   for (const c of costs) assert.ok(SHOWCASE_BUSINESSES.some((b) => b.costBand === c), `${c}: 비용대마다 사업이 있다`);
@@ -168,24 +234,42 @@ const storeChecks = (async () => {
   assert.match(explore, /<ShowcaseSection \/>/, "둘러보기 맨 아래에 사업 구경");
   assert.match(SHOWCASE_EXAMPLE_LABEL, /예시/);
   assert.match(section, /\{SHOWCASE_EXAMPLE_LABEL\}/, "목록 머리에 '예시로 만든 사업이에요'");
-  assert.match(section, /data-showcase-card=[\s\S]*?<StatusBadge tone="neutral">예시<\/StatusBadge>/, "카드마다 '예시'");
+  assert.match(section, /data-showcase-card=[\s\S]*?data-showcase-example-mark="">예시<\/span>/, "카드마다 '예시'");
+  assert.match(section, /data-showcase-card=[\s\S]*?data-showcase-face="">\{business\.owner\.slice\(0, 1\)\}/, "카드마다 얼굴 원(이름 첫 글자 — 사진이 아니다)");
   assert.match(detail, /data-showcase-example=""[^>]*>\{SHOWCASE_EXAMPLE_LABEL\}/, "상세 맨 위에 '예시로 만든 사업이에요'");
   assert.match(detail, /대표 \{business\.owner\}\(가명\)/, "대표 이름에 '(가명)'");
   // 투자 화면 — 안내 줄 · 입력칸 없음
   assert.equal(SHOWCASE_INVEST_NOTICE, "모의 투자예요 · 실제 돈이 오가지 않아요");
-  assert.match(invest, /\{SHOWCASE_INVEST_NOTICE\}/, "투자 화면에 모의 투자 안내 줄");
+  assert.match(invest, /data-showcase-invest-notice="">\{payback === "reward" \? SHOWCASE_REWARD_NOTICE : SHOWCASE_INVEST_NOTICE\}/, "투자 화면에 모의 안내 줄(보상형은 '모의 참여')");
+  assert.match(read("lib/explore/showcase-data.ts"), /SHOWCASE_REWARD_NOTICE = "모의 참여예요 · 실제 돈이 오가지 않아요"/);
   assert.ok(!/<input|<TextField|<TextArea|<Select|<textarea|<select|contentEditable/i.test(invest), "투자 화면에 입력칸이 없다(금액은 단추로만)");
   assert.ok(!/계좌|카드 ?번호|송금하|입금|주민|본인 ?확인|휴대폰 ?번호|전화번호|이메일|연락처|비밀번호|결제하기|nicepay|\/api\/payments/i.test(invest + detail), "결제 · 계좌 · 송금 · 본인확인 · 연락처 말과 길이 없다");
   assert.ok(!/fetch\(|\/api\//.test(invest + detail + section), "사업 구경 화면은 서버로 아무것도 보내지 않는다(이 기기 저장)");
-  // 죽은 단추 없음(소스) — 모든 단추는 onClick 이 있거나 href(링크)
+  // (h) 화면 — 세 경우 · 원금 손실 줄 · 세금 줄 · 준비 중 · 보상형, 그리고 약속으로 읽히는 말 금지
+  assert.equal(SHOWCASE_LOSS_LINE, "원금을 잃을 수 있어요"); assert.match(SHOWCASE_TAX_LINE, /세금 15\.4%/);
+  assert.match(invest, /returns\.cases\.map\(/, "세 경우를 나란히 그린다(한 숫자로 단정하지 않는다)");
+  assert.match(invest, /data-showcase-loss="">\{SHOWCASE_LOSS_LINE\}/, "'원금을 잃을 수 있어요'");
+  assert.match(invest, /data-showcase-tax="">\{SHOWCASE_TAX_LINE\}/, "세금 줄");
+  assert.match(invest, /SHOWCASE_PAYBACK_LABEL\.share\} · \$\{SHOWCASE_SHARE_SOON\}/, "수익 나눔형에는 '준비 중'");
+  assert.match(invest, /campaign\.rewards\.map\(/, "보상형은 보상 목록");
+  assert.match(invest, /data-showcase-fee=""/, "수수료를 숨기지 않는다");
+  assert.match(invest, /showcaseReturns\(/, "계산은 분배 계산 코드로(화면에서 새 공식을 짓지 않는다)"); assert.ok(!/shareRate \* [a-z.]*months|\* 12\b/.test(invest), "화면에서 수익을 새로 셈하지 않는다");
+  for (const [name, src] of [["자료", strip(read("lib/explore/showcase-data.ts"))], ["계산", strip(read("lib/explore/showcase-returns.ts"))], ["목록", section], ["상세", detail], ["투자", invest], ["프로필", strip(read("app/plan/explore/showcase/[id]/OwnerSheet.tsx"))]] as const)
+    assert.ok(!/보장|확정|무조건|원금 ?이상|반드시 (받|돌려)|손실 ?없/.test(src), `${name}: 돌려준다는 약속으로 읽히는 말(보장 · 확정 · 무조건 · 원금 이상)이 없다`);
+  // (i) 실제 결제 자리 — 스위치 뒤 눌리지 않는 '준비 중' 하나
+  assert.match(invest, /\{realSlot \? <span className=\{explore\.sheetSoon\} data-showcase-real-slot="">[^<]*준비 중<\/span> : null\}/, "실제 결제 자리는 눌리지 않는 '준비 중'");
+  assert.match(read("app/plan/explore/showcase/[id]/page.tsx"), /realSlot=\{gate\.operator && showcaseRealPaySlot\(\)\}/, "운영자 + 스위치일 때만");
+  // 아래 고정 단추는 하나
+  assert.equal((detail.match(/data-showcase-dock=""/g) ?? []).length, 1, "아래 고정 자리는 하나");
+  // 죽은 단추 없음(소스) — 모든 단추(AppButton · 칩 · 검정 알약 button)는 onClick 이 있거나 href(링크)
   for (const [name, src] of [["목록", section], ["상세", detail], ["투자", invest]] as const) {
-    const buttons = src.match(/<AppButton\b[^>]*>/g) ?? [];
+    const buttons = src.match(/<(?:AppButton|button)\b[^>]*>/g) ?? [];
     assert.ok(buttons.length > 0, `${name}: 단추가 있다`);
     for (const tag of buttons) assert.ok(/onClick=|href=/.test(tag), `${name}: 누를 데가 없는 단추 — ${tag.slice(0, 80)}`);
     assert.ok(!/href="#"|href=\{"#"\}/.test(src), `${name}: '#' 링크가 없다`);
   }
   // 경쟁 제품 이름 없음
-  for (const path of ["lib/explore/showcase-data.ts", "lib/explore/showcase-store.ts", "lib/explore/crowdfund.ts", "app/plan/explore/ShowcaseSection.tsx", "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", "app/plan/explore/showcase/[id]/InvestPanel.tsx", "app/plan/explore/showcase.module.css"]) assert.ok(!/피클|pickle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
+  for (const path of ["lib/explore/showcase-data.ts", "lib/explore/showcase-store.ts", "lib/explore/crowdfund.ts", "app/plan/explore/ShowcaseSection.tsx", "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", "app/plan/explore/showcase/[id]/InvestPanel.tsx", "app/plan/explore/showcase/[id]/OwnerSheet.tsx", "lib/explore/showcase-returns.ts", "app/plan/explore/showcase.module.css"]) assert.ok(!/피클|pickle/i.test(read(path)), `${path}: 경쟁 제품 이름이 없다`);
   const css = read("app/plan/explore/showcase.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css), "색은 토큰(--app-*)만");
 }

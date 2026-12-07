@@ -2,8 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import { activePlan } from "../../lib/plan-builder/plan-store";
-import Link from "next/link";
-import { KeyRound, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
+import { SIDE_LOGIN_LINE, TalkLoginGate } from "../../components/talk-side-screen";
 import { EmptyIcon } from "./BusinessEmptyState";
 import styles from "./PlanGate.module.css";
 import { AppButton } from "../../components/app-button";
@@ -32,20 +32,20 @@ export default function PlanGate({ reason, freeLabels = [], price, sectionTitle 
    */
   const pathname = usePathname();
   const search = typeof window === "undefined" ? "" : window.location.search;
-  const backTo = `/account?next=${encodeURIComponent((pathname || "/plan") + search)}`;
+  const backTo = (pathname || "/plan") + search;
 
-  if (reason === "login_required") {
-    return (
-      <section className={styles.wrap} aria-label="로그인 필요">
-        <EmptyIcon icon={KeyRound} />
-        <h2 className={styles.title}>로그인이 필요해요</h2>
-        {/* '완성 예시 보기'(/plan)는 뺐다 — /plan 이 로그인 화면으로 되돌려 보내 막다른 길이었다(2026-11-02) */}
-        <AppButton href={backTo} variant="primary" className={styles.primary}>
-          로그인 · 회원가입
-        </AppButton>
-      </section>
-    );
-  }
+  /*
+   * 로그인 전 — 대화 · 옆 화면 · 내 계정과 같은 한 벌(TalkLoginGate: 가운데 한 줄 17 + 검정 알약 45 × 158, 참고 앱 빈 상태 실측 12-2-a). 2026-12-06 모양을 하나로 맞춤.
+   * '완성 예시 보기'(/plan)는 뺐다 — /plan 이 로그인 화면으로 되돌려 보내 막다른 길이었다(2026-11-02)
+   */
+  if (reason === "login_required") return <TalkLoginGate line={SIDE_LOGIN_LINE} next={backTo} />;
+
+  // 결제 길(값 그대로 — 로그인 갈래를 빼면서 단추 줄에서 함수로만 옮김)
+  const payHref = () => {
+    const p = typeof window === "undefined" ? null : activePlan();
+    const q = p ? `?planId=${encodeURIComponent(p.id)}&planType=${encodeURIComponent(p.planType)}` : "";
+    return `/plan/pay${q}`;
+  };
 
   return (
     <section className={styles.wrap} aria-label="결제 필요">
@@ -70,11 +70,7 @@ export default function PlanGate({ reason, freeLabels = [], price, sectionTitle 
         </div>
       ) : null}
       <AppButton
-        href={(() => {
-          const p = typeof window === "undefined" ? null : activePlan();
-          const q = p ? `?planId=${encodeURIComponent(p.id)}&planType=${encodeURIComponent(p.planType)}` : "";
-          return `/plan/pay${q}`;
-        })()}
+        href={payHref()}
         variant="primary"
         className={styles.primary}
       >

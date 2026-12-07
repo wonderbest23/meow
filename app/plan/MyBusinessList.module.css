@@ -28,3 +28,5 @@ p.renameHint[id] { flex-basis:100%; margin:2px 0 0; font-size:.8125rem; line-hei
 /* 삭제했어요 같은 짧은 알림 — 비어 있을 때는 자리를 차지하지 않는다(알림 영역은 남겨 둬야 읽어 준다) */
 p.status[role] { margin:0 0 16px; font-size:.875rem; line-height:1.6; color:var(--app-muted); }
 p.status[role][data-empty] { margin:0; }
+.muted { display:inline-flex; align-items:center; gap:3px; flex:none; color:var(--app-muted); font-size:.75rem; } /* 알림 꺼진 사업 — 대입: 대화 목록 칸 muted(명세 04 143줄) 자리를 이름 아래 회색 한 줄 끝에 */
+.muted svg { width:13px; height:13px; flex:none; }

@@ -6,6 +6,8 @@ import { cleanReactions, isReactionEmoji, react, TALK_EMOJI_GROUPS, TALK_MORE_EM
 import { cleanTalkMessages } from "../lib/talk/storage";
 import { TALK_TOOLS } from "../lib/talk/tools";
 import { pickedMeta, tilesOf, type PickedAttachment } from "../app/plan/talk/talk-attach";
+import { mv, px } from "../lib/measured/index.mjs";
+import { ko } from "../lib/i18n/messages/ko";
 
 /*
  * 자율 채팅 둘째 묶음 — 사장님 규칙(2026-12-05 01:10): '실측 대기'로 비우지 않고 실측 → 앱 코드 → 가까운 실측 부품 대입으로 전부 구현.
@@ -24,37 +26,44 @@ async function rule(name: string, body: () => Promise<void> | void) {
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const css = read("app/plan/talk/talk-extras.module.css");
 const block = (selector: string) => { const hit = css.match(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`)); assert.ok(hit, `${selector} 규칙`); return hit![2]; };
+/** 표 값 → 정규식 조각(색은 CSS 에 적은 소문자 꼴) */
+const q = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const hex = (id: string) => q(String(mv(id)).toLowerCase());
+const P = (id: string) => q(px(id));
+const N = (id: string) => Number(mv(id));
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 async function main() {
   await rule("a) 첨부 상자 앞 세 줄이 켜지고(운영자 · 스위치 뒤) 고른 것은 입력창 위 첨부 줄 — 지우기 · 읽는 중 취소(앱 문구 그대로)", () => {
     const menu = read("app/plan/talk/TalkAttachMenu.tsx"), tray = read("app/plan/talk/TalkAttachTray.tsx"), talk = read("app/plan/talk/Talk.tsx");
     assert.match(menu, /export const ATTACH_READY = true;/); assert.match(menu, /const open = ATTACH_READY && pickable;/);
-    assert.match(tray, /aria-label="첨부 삭제"/); assert.match(tray, /aria-label="업로드 중, 탭해서 취소"/);
+    assert.match(tray, /aria-label=\{tr\("talk\.attach\.remove"\)\}/); assert.match(tray, /aria-label=\{tr\("talk\.attach\.cancel"\)\}/);
+    assert.equal(ko["talk.attach.remove"], "첨부 삭제"); assert.equal(ko["talk.attach.cancel"], "업로드 중, 탭해서 취소");
     assert.match(talk, /data-tray=\{tray\.length \|\| reading \? "" : undefined\}[^\n]*>\n\s*<TalkAttachTray items=\{tray\} reading=\{reading\}/, "입력창 상자 안 맨 위(실측 12-21)");
     assert.match(read("app/plan/talk/talk.module.css"), /\.composer\[data-tray\] \{ grid-template-areas: "tray tray tray tray" "plus text mic send"; \}/);
-    assert.match(block(".tray"), /grid-area: tray;[^}]*gap: 8px; height: 63px; padding: 11px 11px 4px;/, "실측: 111 − 48 = 63 · 왼 11");
-    assert.match(block(".tile"), /width: 48px; height: 48px; border-radius: 10px;/, "실측: 썸네일 48 · 반지름 10");
-    assert.match(block(".tileRemove"), /width: 13px; height: 13px;[^}]*background: #6a6a6a;/, "실측: × 원 13 #6A6A6A");
-    assert.match(block(".tileRemove::after"), /inset: -17px;/, "실측: 누름 자리 48(13 + 17 × 2 − 겹침)");
-    assert.match(block(".tileRemove svg"), /width: 8px; height: 8px;/);
-    assert.match(block(".tileTime"), /font-size: 9px; font-weight: 500; font-variant-numeric: tabular-nums;/);
+    const trayHeight = N("doc10/12-21/inputBox.height") - N("doc10/12-21/thumb.size"), trayBottom = trayHeight - N("doc10/12-21/thumb.size") - N("doc10/12-21/thumb.left");
+    assert.match(block(".tray"), new RegExp(`grid-area: tray;[^}]*gap: ${P("app23/attach/tray.gap")}; height: ${trayHeight}px; padding: ${P("doc10/12-21/thumb.left")} ${P("doc10/12-21/thumb.left")} ${trayBottom}px;`), "실측: 상자 − 썸네일 = 첨부 줄 높이 · 왼 = 썸네일 왼쪽");
+    assert.match(block(".tile"), new RegExp(`width: ${P("doc10/12-21/thumb.size")}; height: ${P("doc10/12-21/thumb.size")}; border-radius: ${P("doc10/12-21/thumb.radius")};`), "실측: 썸네일 · 반지름");
+    assert.match(block(".tileRemove"), new RegExp(`width: ${P("doc10/12-21/removeBadge.size")}; height: ${P("doc10/12-21/removeBadge.size")};[^}]*background: ${hex("doc10/12-21/removeBadge.background")};`), "실측: × 원");
+    assert.match(block(".tileRemove::after"), new RegExp(`inset: -${Math.floor((N("doc10/12-21/removeBadge.hit") - N("doc10/12-21/removeBadge.size")) / 2)}px;`), "실측: 누름 자리(원 + 둘레 − 겹침)");
+    assert.match(block(".tileRemove svg"), new RegExp(`width: ${P("app23/attach/removeBadge.icon")}; height: ${P("app23/attach/removeBadge.icon")};`));
+    assert.match(block(".tileTime"), new RegExp(`font-size: ${P("app23/attach/durationBadge.fontSize")}; font-weight: 500; font-variant-numeric: tabular-nums;`));
   });
 
   await rule("b) 말풍선 안 사진 한 장 185 × 150 · r20 · 반투명 검정 선(실측 12-22) · 여러 장 더미 203 × 220 · 파일 r20 12/9/12/11 · 아이콘 36 · 글 164(앱 코드) · 그림 보기 썸네일 42 × 49(실측 12-11-b)", () => {
-    assert.match(block(".shot"), /width: 185px; height: 150px;[^}]*border: 1px solid rgb\(0 0 0 \/ \.1\); border-radius: 20px;/, "실측 12-22");
-    assert.match(block(".stack"), /width: 203px; height: 220px;/);
-    assert.match(block(".file"), /gap: 10px; padding: 9px 12px 11px; border-radius: 20px; background: #f4f4f4;/);
-    assert.match(block(".file svg"), /width: 36px; height: 36px;/);
-    assert.match(block(".file span"), /gap: 4px; width: 164px;/);
-    assert.match(block(".file small"), /font-size: 12px;/);
-    assert.match(read("app/plan/talk/talk.module.css"), /\.linkRow \{[^}]*padding: 0 14px 0 20px;/, "실측 12-24: 링크 카드 글 오른쪽 여백 14");
-    assert.match(block(".viewerStrip button"), /width: 42px; height: 49px;/);
-    assert.match(block(".viewer"), /background: #000000;/);
+    assert.match(block(".shot"), new RegExp(`width: ${P("doc10/12-22/photoBlock.width")}; height: ${P("doc10/12-22/photoBlock.height")};[^}]*border: ${P("doc10/12-22/photoBlock.borderWidth")} solid rgb\\(0 0 0 \\/ \\.1\\); border-radius: ${P("doc10/12-22/photoBlock.radius")};`), "실측 12-22");
+    assert.match(block(".stack"), new RegExp(`width: ${P("app23/attach/stack.width")}; height: ${P("app23/attach/stack.height")};`));
+    assert.match(block(".file"), new RegExp(`gap: ${P("app23/attach/file.gap")}; padding: ${P("app23/attach/file.padTop")} ${P("app23/attach/file.padX")} ${P("app23/attach/file.padBottom")}; border-radius: ${P("app23/attach/file.radius")}; background: ${hex("app23/attach/file.background")};`));
+    assert.match(block(".file svg"), new RegExp(`width: ${P("app23/attach/file.icon")}; height: ${P("app23/attach/file.icon")};`));
+    assert.match(block(".file span"), new RegExp(`gap: ${P("app23/attach/file.lineGap")}; width: ${P("app23/attach/file.textWidth")};`));
+    assert.match(block(".file small"), new RegExp(`font-size: ${P("app23/attach/file.descFontSize")};`));
+    assert.match(read("app/plan/talk/talk.module.css"), new RegExp(`\\.linkRow \\{[^}]*padding: 0 ${P("doc10/12-24/textRight.gap")} 0 \\d+px;`), "실측 12-24: 링크 카드 글 오른쪽 여백");
+    assert.match(block(".viewerStrip button"), new RegExp(`width: ${P("doc10/12-11/thumbStrip.thumbWidth")}; height: ${P("doc10/12-11/thumbStrip.thumbHeight")};`));
+    assert.match(block(".viewer"), new RegExp(`background: ${hex("doc10/12-11/screen.background")};`));
     const talk = read("app/plan/talk/Talk.tsx");
     assert.match(talk, /<TalkFiles messageId=\{message\.id\} files=\{message\.files\}/);
     assert.match(talk, /saveThumbs\(message\.id, tilesOf\(files\)\.map/, "작은 그림은 이 기기(IndexedDB)에");
-    assert.match(read("app/plan/talk/TalkFiles.tsx"), /사진을 볼 수 없어요/, "다른 기기 — 앱 문구");
+    assert.match(read("app/plan/talk/TalkFiles.tsx"), /tr\("talk\.media\.photoMissing"\)/, "다른 기기 — 앱 문구"); assert.equal(ko["talk.media.photoMissing"], "사진을 볼 수 없어요");
   });
 
   await rule("c) 동영상 — 장면 이름 · AI 에게 앞 줄 · 기록에는 동영상 한 줄(길이) · 대기 줄 한 칸 · 앱 문구 거절", async () => {
@@ -85,19 +94,20 @@ async function main() {
     assert.deepEqual(both.reactions?.map((item) => item.actor), ["user", "assistant"]);
     assert.deepEqual(unreact(both, 0).reactions?.map((item) => item.actor), ["assistant"], "떼면 내 것만");
     assert.equal(cleanReactions(both.reactions).length, 2, "AI 반응도 기록에");
-    assert.equal(TALK_EMOJI_GROUPS.length + 1, 10, "분류 10개 = 최근 사용 + 9(실측 12-23)");
-    assert.ok(TALK_MORE_EMOJIS.every(isReactionEmoji) && new Set(TALK_MORE_EMOJIS).size === TALK_MORE_EMOJIS.length && TALK_REACTIONS.length === 7);
+    assert.equal(TALK_EMOJI_GROUPS.length + 1, N("doc10/12-23/categoryIcon.count"), "분류 수 = 최근 사용 + 나머지(실측 12-23)");
+    assert.ok(TALK_MORE_EMOJIS.every(isReactionEmoji) && new Set(TALK_MORE_EMOJIS).size === TALK_MORE_EMOJIS.length && TALK_REACTIONS.length === (mv("doc10/12-23/reactionRow.emojis") as string[]).length);
     const press = read("app/plan/talk/TalkPress.tsx"), talk = read("app/plan/talk/Talk.tsx");
     assert.match(press, /aria-label="이모지 더 보기" onClick=\{\(\) => \{ onClose\(\); onMore\(target\); \}\}/);
     assert.ok(!/aria-disabled="true" data-talk-react-more/.test(press));
     assert.match(talk, /<EmojiSheet /); assert.match(talk, /<ReactionBadge reactions=\{message\.reactions\}/);
     assert.ok(!/event\.type === "reaction"/.test(talk) && !TALK_TOOLS.some((tool) => tool.name === "react_to_message"), "AI 는 반응하지 않는다(실측 12-23)");
     assert.match(talk, /item\.emoji === emoji\) \? unreact\(message, part\) : react\(message, part, emoji, Date\.now\(\)\)/, "같은 이모지를 다시 고르면 뗀다");
-    assert.match(press, /aria-pressed=\{emoji === current\}/); assert.match(read("app/plan/talk/talk.module.css"), /\.react button\[aria-pressed="true"\] \{ border-radius: 50%; background: #e5e5e5; \}/, "실측: 단 반응 #E5E5E5 동그라미");
-    assert.match(block(".sheet"), /height: 50dvh;[^}]*border-radius: 28px 28px 0 0; background: #f6f6f6;/, "실측: 이모지 시트");
-    assert.match(block(".sheetHandle"), /background: #dddddd;/); assert.match(block(".emojiTabs button"), /width: 40px; height: 40px;/);
-    assert.match(block(".emojiGrid"), /repeat\(7, minmax\(0, 1fr\)\)/); assert.match(block(".emojiGrid button"), /height: 58px;/);    assert.match(block(".badge"), /bottom: -14px;[^}]*min-width: 26px; height: 22px;[^}]*border: 1\.5px solid #ffffff;[^}]*background: #f4f4f4;/, "실측 12-23: 26 × 22 · 흰 1.5 고리 · #F4F4F4 / 앱 코드 y+14");
-    assert.match(block('.badge[data-side="ai"]'), /left: 14px;/); assert.match(block('.badge[data-side="me"]'), /right: 8px;/);
+    assert.match(press, /aria-pressed=\{emoji === current\}/); assert.match(read("app/plan/talk/talk.module.css"), new RegExp(`\\.react button\\[aria-pressed="true"\\] \\{ border-radius: 50%; background: ${hex("doc10/12-23/reactionChip.selectedCircle")}; \\}`), "실측: 단 반응 동그라미");
+    assert.match(block(".sheet"), new RegExp(`height: 50dvh;[^}]*border-radius: ${P("doc10/12-23/emojiSheet.radius")} ${P("doc10/12-23/emojiSheet.radius")} 0 0; background: ${hex("doc10/12-23/emojiSheet.background")};`), "실측: 이모지 시트");
+    assert.match(block(".sheetHandle"), new RegExp(`background: ${hex("doc10/12-23/emojiSheet.handle")};`)); assert.match(block(".emojiTabs button"), new RegExp(`width: ${P("doc10/12-23/categoryIcon.size")}; height: ${P("doc10/12-23/categoryIcon.size")};`));
+    assert.match(block(".emojiGrid"), new RegExp(`repeat\\(${N("doc10/12-23/emojiCell.columns")}, minmax\\(0, 1fr\\)\\)`)); assert.match(block(".emojiGrid button"), new RegExp(`height: ${P("doc10/12-23/emojiCell.size")};`));
+    assert.match(block(".badge"), new RegExp(`bottom: -${P("app23/reactions/reactionChip.offsetY")};[^}]*min-width: ${P("doc10/12-23/reactionChip.width")}; height: ${P("doc10/12-23/reactionChip.height")};[^}]*border: ${P("doc10/12-23/reactionChip.ringWidth")} solid ${hex("app23/reactions/reactionChip.ring")};[^}]*background: ${hex("doc10/12-23/reactionChip.background")};`), "실측 12-23: 알약 · 흰 고리 · 바탕 / 앱 코드 y 걸침");
+    assert.match(block('.badge[data-side="ai"]'), new RegExp(`left: ${P("app23/reactions/reactionChip.offsetX")};`)); assert.match(block('.badge[data-side="me"]'), new RegExp(`right: ${P("app23/reactions/reactionChip.meRight")};`));
   });
 
   await rule("e) '선택' — 23 문서 C-4 지목대로: 들린 말풍선(1.04 · 어둡게) 그대로 글 고르기 + 같은 메뉴 판 [복사 · 전체 선택], 처음엔 글 전체", () => {

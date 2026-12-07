@@ -1,0 +1,49 @@
+/*
+ * 대화 찾기 화면 — 참고 앱 실측(2026-12-06 화면 003 · 004 — registry talk-search/*, 1080px = 412dp).
+ *   바탕     #F7F7F7 · 머리줄 · 아래 탭 줄 없음(page.background · page.tabs)
+ *   결과 줄  첫 줄은 머리줄 원 위끝 자리(위 12) 아래 8 · 줄 높이 68 + 사이 선 1 #EAEAEA(좌우 26 안쪽) · 누름 칸 좌우 14 안쪽 · 글 왼끝 26 ·
+ *            위 10 에 맞은 말 17 검정 한 줄(넘치면 …, 맞은 글자만 #4797EF) · 아랫줄 말풍선 아이콘 18 → 4 → 대화 이름 14 · 오른쪽 날짜 14(모두 #ACACAC)
+ *   상태     가운데 돋보기 40 → 16 → 회색 한 줄 16(#ACACAC) — 쓰기 전 실측, 찾는 중 · 없음 · 못 찾음은 같은 모양 대입
+ *   찾기 칸  아래 16(키보드 · 화면 아래) · 왼 16 · 높이 48 흰 알약 r24(테두리 · 그림자 없음) · 돋보기 24 #4C4C4C(왼 13) · 글 왼 44 · 17 검정 · 자리글 #B2B2B2 ·
+ *            지우기 원 18 #E5E5E5(오른 14) 안 X 14 검정 · 오른쪽 8 띄고 닫기 흰 원 48(오른 16) 안 X 24
+ *   실측 없는 값: 결과 줄 글 줄 높이 22 · 아랫줄 위 6 · 누른 줄 바탕 #EDEDED r16 · 닫기 X 색(#4C4C4C — 돋보기 색 대입)
+ */
+.page { position: relative; box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: #f7f7f7; color: #000000; letter-spacing: 0; word-break: keep-all; }
+.page * { box-sizing: border-box; }
+.page :is(button, a) { -webkit-tap-highlight-color: transparent; }
+.page :is(button, a, input):focus-visible { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
+
+.list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: calc(env(safe-area-inset-top) + 20px); }
+.rows { margin: 0; padding: 0 0 8px; list-style: none; }
+.item { display: block; }
+.item:not(:last-child)::after { content: ""; display: block; height: 1px; margin: 0 26px; background: #eaeaea; }
+.row { display: block; height: 68px; margin: 0 14px; padding: 10px 12px 0; border-radius: 16px; color: #000000; text-decoration: none; }
+.row:active { background: #ededed; }
+.title { display: block; overflow: hidden; font-size: 17px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.hit { background: transparent; color: #4797ef; }
+.meta { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 6px; color: #acacac; font-size: 14px; line-height: 18px; }
+.meta svg { flex: none; width: 18px; height: 18px; }
+.place { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.date { flex: none; margin-left: 8px; }
+
+.state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 100%; padding: 0 24px 40px; color: #acacac; text-align: center; }
+.state svg { width: 40px; height: 40px; }
+.state p { margin: 0; font-size: 16px; line-height: 20px; }
+
+.bar { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 16px calc(env(safe-area-inset-bottom) + 16px); }
+.field { position: relative; display: block; flex: 1; min-width: 0; height: 48px; border-radius: 24px; background: #ffffff; }
+.field > svg { position: absolute; left: 13px; top: 12px; width: 24px; height: 24px; color: #4c4c4c; pointer-events: none; }
+.input { display: block; width: 100%; height: 100%; margin: 0; padding: 0 44px 0 44px; border: 0; border-radius: 24px; background: transparent; color: #000000; font: inherit; font-size: 17px; line-height: 22px; outline: none; -webkit-appearance: none; appearance: none; }
+.input::placeholder { color: #b2b2b2; opacity: 1; }
+.input::-webkit-search-cancel-button, .input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.clear { position: absolute; right: 5px; top: 6px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #000000; cursor: pointer; }
+.clear::before { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; border-radius: 50%; background: #e5e5e5; transform: translate(-50%, -50%); }
+.clear svg { position: relative; width: 14px; height: 14px; }
+.close { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: #ffffff; color: #4c4c4c; cursor: pointer; }
+.close svg { width: 24px; height: 24px; }
+
+:global(html[data-app-theme="dark"]) .page { background: var(--app-bg); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page :is(.field, .close) { background: var(--app-surface); }
+:global(html[data-app-theme="dark"]) .page :is(.row, .input) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page .item:not(:last-child)::after { background: var(--app-line); }
+:global(html[data-app-theme="dark"]) .page .row:active { background: var(--app-raised); }

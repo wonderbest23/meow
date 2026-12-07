@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // Each suite runs in memory with credentials removed and external fetch disabled.
 const suites = ["deck-job", "coach-deck-context", "coach-review-fallback", "llm", "llm-cache", "plan-section-service", "section-save-race", "document-edit", "document-table-roundtrip", "document-context", "coach-job-status", "plan-guest-persist", "plan-sync", "plan-account-linking", "plan-demo-store", "auth-session-input", "plan-cache-owner", "plan-quarantine-cache", "payment-security", "plan-payment-status", "business-hub", "business-journeys", "operating-records", "operating-analysis", "business-navigation", "launch-missions", "landing-from-plan", "plan-landing-chain", "landing-save", "landing-business-content"];
@@ -38,7 +41,10 @@ suites.push("schema-readiness");
 suites.push("launch-scope");
 suites.push("synthetic-preview");
 suites.push("business-design");
-suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-connections", "agent-vault-api", "agent-connect-run", "agent-offices", "agent-identity");
+suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-runner-drain", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
+suites.push("agent-open-switch", "agent-guest-nosave", "agent-live-isolation"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시) · 예약 실행은 따로 둔 문 · 시작 못 한 일은 하루 횟수에 안 셈 · 실시간 통로는 자기 작업 것만
+suites.push("open-to-all-pairs"); // 모두에게 열기(*_OPEN_TO_ALL)가 켜진 기능은 주 값(…_ENABLED)도 켜짐 — wrangler.jsonc vars 짝 검사(2026-12-06 웹 검색 · 예약이 운영에서 꺼져 있던 버그)
+suites.push("open-all-signed-in", "open-to-all"); // open-to-all = 로그인한 계정은 운영자든 아니든 같은 문 · 같은 한도(코드 기본값, 2026-12-06 사장님 "그냥 오픈하라고") · 모두에게 열기 — 운영자에게만 보이던 문을 로그인한 모든 계정에게 한 스위치로 · 돈 · 한도 · 관리는 운영자만 · 문 목록 한 표(lib/access/feature-gates.ts) · 꺼지면 무변화(2026-12-06 사장님 "그냥 다 열어")
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
 suites.push("consult-reply", "homepage-design-carry");
@@ -64,6 +70,7 @@ suites.push("landing-layout-seo-s3");
 suites.push("font-scale-s1");
 suites.push("plan-quality-q2");
 suites.push("plan-quality-q3");
+suites.push("measured-values-6");
 suites.push("plan-quality-q4");
 suites.push("plan-quality-q5");
 suites.push("plan-quality-q6");
@@ -85,7 +92,7 @@ suites.push("guest-ai-budget");
 suites.push("work-narration");
 suites.push("philosophy-voice");
 suites.push("owned-decisions", "said-choice", "meaningless-text", "chat-state-notices", "no-expert-mode");
-suites.push("refund-notice", "refund-request-sms");
+suites.push("refund-notice", "refund-request-sms", "refund-partial-once");
 suites.push("motion-guards");
 suites.push("home-landing-rules");
 suites.push("walkthrough-fixes");
@@ -96,31 +103,169 @@ suites.push("budget-open-range");
 suites.push("food-sector-guess");
 suites.push("guess-refit");
 suites.push("rule-chip-roundtrip");
+suites.push("ui-rules-folder");
 suites.push("talk-engine", "talk-screen", "talk-no-questionnaire");
 suites.push("talk-history");
+suites.push("talk-memory");
+suites.push("talk-plan-optional");
+suites.push("talk-general-assistant"); // 범용 비서 — 사업으로 끌지 않기 · 계획서는 한 번 권하는 옵션 · 목표만으로 일 시작
+suites.push("talk-business-special"); // 사업 특화 — 엉뚱한 말도 사업화 틀 세 칸 · 아이디어 셋 · 개선 대책 셋 · 계획서 권유는 대화당 한 번 · '그걸로' 하면 확인 카드
+suites.push("talk-latest-first"); // 이번 말 먼저 — 지난 일(만든 것 · 멈춘 일 · 기억의 다음 단계)은 참고 자료, 이번 말이 가리킬 때만 잇는다 · 인사엔 인사만(2026-12-07 운영 "Hi" → 앞 일 목록)
 suites.push("approval-card");
-suites.push("talk-cards");
+suites.push("approval-values-hold", "approval-answer-flow"); // 승인한 값 그대로만 누른다(바뀌면 다시 묻는다 · 최종 제출 D4) · 카드 답 순서(곧바로 답함 · 실패면 되돌림 · 저절로 다시 보내지 않음) · 원본 링크 줄
+suites.push("approval-after-press"); // 승인 뒤 맺음(누른 단추 + 결과 한 말풍선 · 카드는 원래 결과 링크 하나) · 승인한 카드 아래 [멈추기](엔진이 누르기 전이면 누르지 않고 한 줄 · 이미 눌렀으면 되돌릴 수 없다는 한 줄)
+suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
+suites.push("talk-cards", "talk-card-parts");
+suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)
 suites.push("voice-core", "talk-voice-phone");
-suites.push("notify-work", "notify-work-wired");
+suites.push("voice-call-screen", "room-mute");
+suites.push("talk-builtin-tools");
+suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
+suites.push("notice-table"); // 알림 자료 표 한 곳 · 틀 셋 · 기본 줄 · 손님 차례 단추 · 앱 밖 연결 자리(스위치 꺼짐)
 suites.push("explore-tasks", "prefs-autonomy", "settings-menu", "settings-store");
+suites.push("usage-period");
+suites.push("talk-daily-limit"); // 대화 하루 한도 — 새벽 4시 창 · 꼭 N 번 · 띠 단추 · 새 표 하나(TALK_DAILY_LIMIT_ENABLED 기본 꺼짐)
+suites.push("measured-values-2"); // 내 설정 · AI 동의 실측 값(14 X-09 · X-17 · Y-42)
 suites.push("explore-showcase", "explore-crowdfund");
+suites.push("measured-values-4"); // 로그인 안내 · 사람 탭 실측 값(14 X-20 · X-21 · Y-47 · Y-55)
 suites.push("work-parts");
 suites.push("talk-explore-start", "talk-work-tool");
 suites.push("agent-general", "talk-general", "talk-flow", "talk-send");
-suites.push("talk-frame-measured", "five-tabs-measured");
+suites.push("talk-frame-measured", "five-tabs-measured", "person-profile");
+suites.push("talk-compare-card");
 suites.push("talk-extras", "talk-extras-2");
+suites.push("status-words"); // 상태 한 줄 = 참고 앱 실측 다섯 가지(명세 16)
+suites.push("talk-frame-measured", "five-tabs-measured");
+suites.push("bidi-names");
+suites.push("measured-values");
+suites.push("talk-cards-rest");
 suites.push("agent-autonomy");
+suites.push("connection-settings", "account-protection");
 suites.push("agent-handover");
 suites.push("agent-live-input");
 suites.push("agent-trackpad");
 suites.push("agent-live-frames");
+suites.push("measured-values-5"); // 사업 구경 실측 값(14 X-14 · X-15 · X-16)
+suites.push("frame-vocabulary"); // 틀 안 화면은 틀 부품만(색 · 글자 · 모서리 · 테두리 판 · 예전 부품)
 suites.push("agent-live-rtc");
+suites.push("agent-payment-guard");
 suites.push("phone-frame");
 suites.push("ai-transfer-consent");
+suites.push("ai-consent-at-signup");
+suites.push("ai-consent-step"); // 동의 단계 — 대화 화면 위 시트 대신 로그인 직후 한 화면(2026-12-06)
+suites.push("sheet-open-top"); // 아래에서 올라오는 시트 전부가 열린 모양 규칙(scripts/ui-rules.d/sheet-open-top.mjs) 표에 있다
 suites.push("talk-entry");
+suites.push("connect-mcp");
+suites.push("account-consents"); // 내 계정 › 동의 표(종류 × 상태 × 바꾼 때) — 끄면 광고 알림 · 진행 단계 문자 · AI 길이 실제로 멈춘다 · 계정 정보는 가진 값만(2026-12-06)
+suites.push("ref-look-me-login-loading"); // 내 계정 · 로그인 · 불러오는 중 — 참고 앱 모양 한 벌(값은 실측 표에서, 2026-12-06)
+suites.push("app-push", "phone-vault", "push-shared-table", "app-device", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
+suites.push("portal-tokens"); // 포털 화면은 색 토큰을 입는다(앱 알림 묻기 화면이 투명하게 떴던 일)
+suites.push("app-push", "phone-vault", "push-shared-table", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만
+suites.push("push-room-fields");
+suites.push("phone-vault-transfer");
+suites.push("alerts-off-notice", "vault-access-line");
 suites.push("no-competitor-name");
+// 앱 상태 표시줄 · 홈 막대 자리 색 = 화면 바탕(lib/client/screen-backdrop.ts)
+suites.push("screen-backdrop");
+suites.push("talk-error-shape");
+suites.push("talk-fail-table"); // 대화 실패 표 한 곳 — 모든 오류 코드 · AI 실패 이름이 표에, 표에 없는 것은 기본 줄, 서버 글은 검사 뒤에만, 다음 행동(저절로 다시 · 이어서 · 칩 없음)
+suites.push("talk-reply-style");
+suites.push("talk-schedules", "talk-offers", "web-push");
+suites.push("artifacts", "artifacts-archive");
+suites.push("account-security");
+suites.push("app-prefs");
+suites.push("explore-reference-board");
+suites.push("character");
+suites.push("social");
+suites.push("artifacts");
+suites.push("blocked-site-fallback");
+suites.push("compare-tasks");
+suites.push("migration-uniqueness");
+suites.push("device-browser");
+suites.push("talk-blocked-continue"); // 목표만으로 시작 · 막히면 휴대폰 안 브라우저로 · 다른 길 먼저 · 숨긴 채 상태 한 줄 · 대처 규칙 일곱
+suites.push("talk-request-card");
+suites.push("agent-session-ready");
+suites.push("talk-live-events");
+suites.push("talk-handoff");
+suites.push("entry-gate");
+suites.push("play-stats");
+// 앱 자동 시험 장치(scripts/app-e2e/run.sh)의 규칙 — 아이폰 · 안드로이드 같은 단계, 결과 표, 시험 빌드는 복사본만 · 내려받기 없음
+suites.push("app-e2e");
+suites.push("talk-stream");
+suites.push("talk-finish");
+suites.push("talk-switches-on"); // 운영에서 켠 끝까지 모드 · 대화 카드 스위치 — vars 켜짐 · 짝(서버 기록) · 새 표 없음 · 끊긴 답을 서버가 끝까지 · 배포 뒤 데우기(2026-12-07)
+suites.push("talk-web-search", "talk-web-search-cost"); // 웹 검색 값이 사용량 기록 · 비용 상한에 잡힌다 · 손님 문(두 스위치) · 하루 검색 수 상한 · 도구 있을 때만 지침 한 줄
+suites.push("talk-web-search-first"); // 사실 질문은 웹 검색(일 시작 없음) + 깨끗한 출처 줄 · 사이트 일은 일 시작 · 스위치 꺼짐이면 그대로(가짜 AI 대본)
+suites.push("intro-site-measured");
+suites.push("screen-rules-load"); // 화면 규칙 파일이 모두 읽힌다(합치기로 생긴 같은 import 두 줄 등)
+suites.push("hero-lens"); // 첫 화면 블랙홀 렌즈 — 대체 길 · 넘침 · 글/단추가 위 · 숨으면 멈춤 · 세로 스크롤 양보
+suites.push("web-app-only");
+suites.push("vault-info");
+suites.push("connect-apps");
+suites.push("agent-vault-login");
+suites.push("vault-login-other-way"); // 로그인 카드에는 아이디 · 비밀번호 말고 직접 로그인하는 길이 늘 하나 — '다른 방법' 줄 → 같은 요청을 화면 넘겨받기(AI 0번) · 소셜 화면은 처음부터 넘겨받기 · [다 했어요] 뒤 이어짐(가짜 사이트)
+suites.push("db-client-write-lockdown"); // 손님 역할의 DB 쓰기 정책 0 · projects 쓰기 권한 거둠 · 앱은 운영 키로만
+suites.push("no-secrets"); // 민감값 검사는 시각 숫자에 낀 우연 일치로 떨어지지 않는다(scripts/lib/no-secrets.ts)
+suites.push("retention-purge");
+suites.push("erase-rows");
+suites.push("talk-seq");
+suites.push("reference-rules-guards"); // 참고 앱 규칙 표(lib/rules/reference-rules.json) — ✅ 줄은 행동 시험이 지키고, ⚠ · ❌ 수는 기준표보다 늘 수 없다(2026-12-05 사장님: 뼈대를 우리도)
+suites.push("measured-registry", "measured-coverage"); // 참고 앱 실측 값 한 곳(lib/measured/registry.json) · 시험이 표 대신 숫자를 새로 적지 않는다(2026-12-05 사장님 규칙)
+suites.push("price-single-source", "daily-usage", "free-homepage-gates"); // 가격은 가격표(lib/payments/domain.ts) 한 곳에서만 · 정가 줄긋기 · 할인 표시 없음(2026-12-05 가격 개편)
+suites.push("capacitor-plugin-methods"); // 앱 부품 메서드 이름이 자바 · 코틀린 예약어가 아니다 · 웹이 부르는 메서드는 모든 기기에 있다(2026-12-05 goto 로 안드로이드 빌드 실패)
+suites.push("i18n-foundation"); // 언어 5개 바탕 — 번역 표 다섯 개 · 고르는 순서 · 스위치 · 화면에 한국어 직접 적기는 줄어들기만(scripts/i18n/korean-literals-baseline.json)
+suites.push("back-stack"); // 안드로이드 뒤로 단추 — 듣개 한 곳 · Esc 로 닫히는 창은 모두 뒤로 표에(2026-12-05 뒤로 누르면 앱이 꺼짐)
+suites.push("people-ideas"); // 사람 탭 · 직원 연결 아이디어 시안 — 꺼져 있으면 변화 없음 · 목록 한 곳 · 서버 없음 · 잰 값 대입(2026-12-06)
+suites.push("staff-map"); // 직원 연결 1단계 일 지도 — 원문 · 주소 · 전화 · 이름 없음 · 꺼짐 = 변화 없음 · AI 호출 상한 · 읽기 전용 · 알림 9할 메일함(2026-12-06)
+suites.push("people-friends"); // 친구 · 사람별 공개 범위 · 한 사람 막기 — 꺼짐 = 변화 없음 · 한 표 · 요청 · 수락 · 막기 · 남의 AI 대화는 자리만 · 계정 값 없음 · 새 표 하나(2026-12-06)
+suites.push("staff-learn"); // 직원 연결 2단계 보여 주며 가르치기 — 이름만 적는 기록(좌표 · 그림 · 비밀 칸 값 · 붙여 넣은 글 없음) · 작업 서버 learn(AI 0) · 코드 초안 · 마지막 문 · 사람이 눌러야 확정(2026-12-06)
+suites.push("run-watch", "talk-work-once"); // 맡긴 일 — 알림 · 실시간 통로 없이도 진행 한 줄과 결과가 온다 · 도는 일이 있으면 새 일을 시작하지 않는다(2026-12-06 운영: 결과가 안 오고 같은 일이 두 번)
+suites.push("talk-quiet-while-working"); // 도는 일을 시작시킨 말을 또 보내면 AI 를 부르지 않고 빈 차례(2026-12-06 운영: 같은 부탁에 "진행 중이에요" 답이 왔다)
+suites.push("talk-mid-change"); // 도는 중 조건을 바꾸면 앞 일을 조용히 거두고 바뀐 조건으로 하나만 다시 — 한 계정에 일 하나 · 거둔 일 결과 · '멈췄어요' 없음(2026-12-06 참고 앱 행동 측정 상황 5)
+suites.push("talk-work-line"); // 일 줄 관문 하나(lib/talk/work-line.ts) — 시작 · 줄 · 조용히 셋뿐(버림 없음) · 한 말에 일 여러 개면 하나 시작 + 나머지는 목표 문장만 순서대로 줄 · 지켜보지 않는 일 뒤 부탁도 줄 + 한 줄 · change_work 도 같은 관문(2026-12-06)
+suites.push("talk-work-line-keep"); // 줄 선 부탁은 대화 기록에서 나온다(lib/talk/work-line-keep.ts) — 기기 · 서버 · 요청 · 합치기 모든 길에서 줄 항목 · 다시 보낸 열쇠가 남고, 서버가 끝까지 한 차례도 meta 에 적고(meta 2048바이트 안), 닫았다 열면 안 간 것만 한 번 다시 간다(2026-12-06)
+suites.push("composer-keeps-typing"); // 입력칸 안 단추(첨부 · 받아쓰기 · 보내기)를 눌러도 글 칸 초점을 지킨다 — 글쇠판이 내려가며 누름이 빗나가 보내기가 한 번에 안 되던 버그의 일반 규칙(2026-12-06)
+suites.push("talk-result-cards"); // 맡긴 일의 최종 답 — 표 카드 → 맺음 글, 방문 주소는 어디에도 없음 · 표 값은 결과 글에 있는 것만 · 표가 없으면 결과 글로 내려앉기(2026-12-06 운영: 결과를 글로만 늘어놓음)
+suites.push("work-number-guard"); // 맡긴 일 답의 숫자 — 맺음 글 · 결과에 나가는 숫자는 그 일에서 엔진이 읽은 화면 글에 있어야 한다(쉼표 · 띄어쓰기 · 한글 자리 · 12/24시각은 같은 수, (계산) 표시만 예외), 없으면 그 줄을 빼고 한 마디 · 기록에는 뺀 줄 수만(2026-12-06 운영 실제 AI 시험: 화면에 없는 '전일 대비 28.9원')
+suites.push("talk-resume-once"); // 이어 하기 한 줄은 들어올 때 한 번, 말이 될 때만(2026-12-06 운영: 무슨 말을 해도 '다음은 사업자등록'이 붙어 있었다)
+suites.push("hidden-before"); // 기준 시각 이전 것 숨기기 — 목록을 읽는 모든 길이 같은 한 관문(사업 · 대화 · 기억 · 결과물 · 기기 저장본) · 지우지 않음 · 되돌림 · 결제 그대로 · 끄면 무변화(2026-12-06 사장님: 오픈 전 옛 대화 · 옛 사업 치우기)
+suites.push("talk-connect-card"); // 연결이 필요한 일 → 사이트를 열지 않고 연결 카드(하나 = 한 장 · 여럿 = 목록) → 카드 바로 뒤 되말하기(날짜 풀기) → '나중에'는 AI 없이 한 줄 · 카드 살아 있음 · 과장 안심 문구 없음(2026-12-06 행동 실측 3 · 6)
+suites.push("talk-profile-tabs"); // 대화 상대 프로필 3칸(한 일 · 예약한 작업 · 기억) — 삭제 확인 창 · 멈춤 ↔ 다시 켜기 · 고치기는 대화로(AI 먼저) · 달력 날짜 거르기 · 로그인한 모든 계정
+suites.push("app-first-screen"); // 앱 로그인 전 첫 화면 = 새 대화의 로그인 안내(옛 사업 첫 화면 없음) · 로그인 뒤 대화를 쓸 수 있는 계정은 누구나 대화 · 고리 없음(2026-12-06 사장님: 시뮬레이터 앱이 웹과 다른 옛 화면)
+suites.push("first-screen-one-hop"); // 첫 화면은 서버가 한 걸음에 대화로 · 정하는 동안 빈 화면 없음 · 대화 서버 길은 문 하나만 기다린다(2026-12-06 배포 직후 앱 회색 빈 화면 약 20초)
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|SUPABASE|DATABASE_URL/.test(key)));
 Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" });
+// 규칙 표 검사(rules-inventory)는 맨 끝에 돌며, ✅ 줄이 드는 시험이 이번 실행에서 실제로 통과 줄(ok 이름)을 냈는지 이 기록으로 본다
+suites.push("agent-operator-daily-limit"); // 맡긴 일 하루 시작 상한 — 손님 10 그대로 · 운영자는 따로(AGENT_OPERATOR_DAILY_RUN_LIMIT 기본 60) · 운영자 판정은 서버 쪽 운영자 문에서만(2026-12-06 밤새 시험으로 사장님 계정이 막힘)
+suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
+suites.push("agent-request-shape", "agent-fail-kinds", "agent-irreversible-table"); // 조작 엔진 실물 시험의 구멍 셋(2026-12-06) — AI 요청 모양(오류 결과에는 글만) · 실패 까닭 한 표(없는 주소 · 내부 주소 · 사이트 막음 · AI 오류) · 되돌리기 어려운 상태 변경 한 표(담기 포함 · 읽기 링크 빼고)
+suites.push("agent-run-waste"); // 2026-12-07 운영 실행 한 건의 세 구멍 — AI 호출마다 한 줄 기록(도구 이름과 숫자뿐) · 부탁한 행동이 끝나면 finish · 담기는 카드 / 보기는 카드 없이(서버 · 기기 같은 판단)
+suites.push("where-to-run"); // 맡긴 일을 어디서 돌릴지 표 하나(lib/agent/where.ts) — 모든 칸에 답 · 앱 안 + 기기 문 열림 + 지금 보는 일은 휴대폰 안 먼저 · 예약 · 앱 밖 · 문 닫힘은 서버 · 문이 닫혀 있으면 예전과 한 글자도 같음 · 끊기면 멈춤 한 줄(2026-12-06 사장님: 휴대폰 먼저)
+suites.push("device-run-bounded"); // 휴대폰 안 브라우저 일은 한도 안에 끝난다(2026-12-07 운영: 기기 답이 8KB 통로를 넘어 1.2초마다 다시 붙고 6분 넘게 running) — 다시 붙어도 기다림 시계 그대로 · 기기 답이 기기 통로를 지남 · 연결을 1초마다 새로 만들지 않음 · 앱과 대화가 서로 기다리지 않음
+suites.push("wait-wake-table", "wait-wake-limits", "wait-wake-off", "wait-wake-session", "wait-wake-mail", "wait-wake-screen"); // 기다렸다 깨어나 잇기 한 표(조건 감시 · 다른 사람 답) — 확인 길 × 결과 갈래 모든 칸 · 하루 한도 우회 없음 · 깨어나도 승인 카드 길 · 문 꺼짐 = 지금 그대로(TALK_WAIT_ENABLED, 기본 꺼짐) · 로그인 화면은 맡겨 둔 로그인으로(AI 없음) · 연결된 메일의 새 답만(누구 · 언제만) · 기다림 화면 · 끝난 줄 청소
+suites.push("request-gate"); // 서버 크롬 문서 문지기(2026-12-06 운영: 넘겨받은 화면의 네이버 로그인이 ERR_BLOCKED_BY_CLIENT) — 공개 사이트 http 이동은 https 로 올림(307) · 내부 · 자기 주소 차단 그대로 · 이름 풀이 실패는 30초만 · 막으면 기록 한 줄 + 일의 기록 한 줄 · 다른 도메인 로그인 왕복이 끊기지 않음
+suites.push("login-branches", "dead-ends"); // 로그인이 틀리면 같은 금고 카드를 까닭 한 줄과 다시 · 사이트가 받아 준 뒤에만 금고에 저장(시험 값은 그 일의 메모리) · 세 번째면 화면 · 바뀐 저장 로그인은 성공한 새 값으로만 / 막다른 곳 없음 — 막힘 · 로그인 풀림 · 시간 초과 · 아직 로그인 화면마다 표의 한 줄 + 다음 자리 하나(가짜 사이트 · AI 0)
+suites.push("talk-bubble-delivery"); // 답 말풍선이 오는 모양 — 최종 답은 말풍선 단위로 한꺼번에(보인 말풍선은 늘지 않음) · 위로 올린 채 새 답이면 입력창 위 알약 · 400자 넘는 말풍선은 문장 끝에서(상한은 실측 표) · 실시간 말은 앞 번호가 비면 빈 곳만 받고 epoch 이 바뀌면 처음부터
+suites.push("support-chatbot-off"); // 챗봇(떠 있는 고객센터 단추 + AI 상담 창)은 꺼져 있다 — 모든 화면에서 숨김 · 숨긴 동안 서버에 묻지 않음 · 고객센터는 양식 화면으로 · 코드는 남김(2026-12-06 사장님)
+suites.push("talk-thinking"); // 진행은 대화 안 '생각하는 중' 덩어리에만(머리줄에 진행 글 없음) · 끝나면 접히고 누르면 펼침 · 단계 글에 주소 쿼리 · 비밀 값 · 오류 원문 없음 · 다시 열어도 남음(2026-12-06 사장님: "채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼")
+suites.push("connection-login-method", "card-safety-link"); // 연결 상세 '로그인 방법' 줄(종류만 · 값은 안 보임) · 로그인 · 연결 카드의 안심 안내 줄은 앱 안 안내 화면으로(새 창 금지, 2026-12-06)
+suites.push("schedule-vault-grant"); // 금고 허락이 끝나면 맡긴 로그인을 쓰는 예약을 멈추고 알림(lib/schedule/vault-gate.ts, 2026-12-06)
+suites.push("disconnect-wipe"); // 연결 끊기 = 그 손님 · 그 연결의 맡긴 로그인 · 2단계 키 · 로그인 상태까지 한 문(lib/agent/site-login-wipe.ts, 2026-12-06)
+suites.push("identity-methods"); // 간편인증 수단 표(lib/rules/identity-methods.json) — 화면에 수단이 여럿이면 인증 요청 전에 고르기 카드, 닫거나 멈추면 보내지 않고 끝(2026-12-06)
+suites.push("human-demands"); // 손님에게 넘기는 장면 표(lib/rules/human-demands.json) — 요구 종류 × 결과 갈래 칸마다 카드 · 다음 행동이 정해져 있고, 돌림(done) 칸은 가짜 사이트에서 실제로 돈다 · 로그인 화면의 다른 길(아이디 찾기 …) · 2단계 앱 승인 기다림 · 시간 지남 → 다시 보낼지(2026-12-06 사장님 "예측은 할 수 있어야지")
+suites.push("no-ai-turns"); // AI 를 부르지 않고 끝나는 차례는 한 표(lib/talk/no-ai-turns.ts) — 설정 고르기는 서버가 저장하고 한 줄로 답함(AI 0 · 하루 말 수 0), 대화 API 의 판단은 모두 AI 를 부르기 전(2026-12-06 운영 실제 AI 시험 B: 자율 단계를 고르자 AI 가 인사를 또 함)
+suites.push("push-ask-moment"); // 알림 허용 질문이 뜨는 때는 한 표(lib/push/ask-moment.ts) 24칸 — 일이 끝난 뒤 · 키보드 · 기다리는 카드 · 답 만드는 중이 없을 때 한 번(시험 C: 도는 중 · 키보드가 뜬 채로 덮음)
+suites.push("account-limits"); // 하루 한도(대화 말 수 · 맡긴 일 시작 수)는 한 표(lib/account-limits.ts) — 막는 값 = 내 설정에 보이는 값, 운영자는 운영자 한도로 보임(시험 I: 운영자도 '하루 30마디')
+suites.push("press-claims-match-table"); // 손님이 읽는 '누가 누르나' 글(일 화면 · 안내 · 직원 배우기 초안 · 연결 권한 줄 · 에이전트 쪽 코드 전체)이 표의 hand / press 와 같다 — 정부 사이트만 제출까지 손님이(2026-12-07 D4 뒤 남은 옛 문구)
+suites.push("press-promise"); // '누가 누르나' 약속은 되돌리기 어려운 상태 변경 표(IRREVERSIBLE_TABLE)에서 만든 문장뿐 — 지침 · 도구 · 첫 대화에 다른 약속 없음(시험 K: "제출은 승인 뒤에"라고 하고 제출 단추를 손님에게 넘김)
+suites.push("talk-card-readable"); // 카드에서 손님이 읽어야 할 것은 온전히(운영 실제 AI 시험 2026-12-06) — 결과 표 줄은 (이름, 값) 둘 다 · 값은 문장 조각이 아님 · 긴 값이 이름 칸을 밀지 못함 / 넘겨받는 카드의 할 일 문장 전체가 카드 다음 말풍선 / 넘겨받기 ··· 판이 위 원과 겹치지 않음
+suites.push("talk-search", "talk-away-notice"); // 대화 찾기(자기 계정 것만 · 숨긴 것 제외 · 누르면 그 말로 · 최신으로 단추 · 빈/불러오는 중) · 다른 화면 결과 알림(대화 화면에서는 안 뜸 · 약 4초 · 누르면 그 대화 · 겹치면 차례로) — 2026-12-06 참고 앱 실측
+suites.push("engine-reply-shape"); // 맡긴 일의 답 · 멈춤 모양(2026-12-06 참고 앱 행동 측정) — 도는 중 다른 부탁은 줄 세워 앞 답 뒤에 따로 · 하지 말라고 한 단계는 바로 앞 승인 카드 · [취소]면 브라우저 닫고 한 줄 · 단추 글은 사이트 이름 그대로 · 실패 답 = 까닭 한 문장 + 두 길 물음(표의 모든 줄) · AI 실패는 한 번 더(상한)
+suites.push("talk-result-link", "talk-compare-all", "talk-call-rooms", "talk-doc-card"); // 맡긴 일 결과 링크 카드 — 결과로 내보이는 주소는 그 사이트 첫 화면 하나(방문 주소 규칙 그대로) · 표 카드 [모두 보기] — 카드는 상품 셋 + 알약, 새 화면은 뒤로 표에 오름 · 전화한 일은 ☰ 서랍 한 칸 → 통화 방(꺼짐 = 변화 없음) · 대화 안 문서 = 할 일 카드 + 파일 카드(쪽 · 크기) → 앱 안 보기 시트(2026-12-06 실측)
+suites.push("rules-inventory");
+suites.push("tab-switch-skeleton", "alert-kinds", "tab-bar-place"); // 탭을 바꿔도 뼈대(제목 · 탭 줄)는 바로 보인다 · 알림 종류 다섯 줄은 기기 알림이 꺼져 있어도 줄과 저장이 있다 · 아래 탭 줄은 늘 같은 자리 · 키보드가 뜨면 가려진다(2026-12-06)
+const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
+env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
@@ -129,6 +274,7 @@ for (const suite of suites) {
   // 60초를 넘겨 끊긴 시험은 출력 없이 FAIL 로만 보여 가끔 실패하는 시험처럼 보였다(r42) — 시간 초과를 따로 적는다
   const timedOut = result.signal === "SIGTERM" || (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
   console.log(`\n[${suite}] ${result.status === 0 ? "PASS" : timedOut ? "FAIL (60초 시간 초과)" : "FAIL"}\n${result.stdout}${result.stderr}`);
+  writeFileSync(join(logDir, `${suite}.log`), `${result.stdout ?? ""}`);
   if (result.status !== 0) failures++;
 }
 console.log(`${suites.length - failures}/${suites.length} reliability suites passed`);

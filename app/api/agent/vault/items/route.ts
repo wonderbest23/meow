@@ -3,6 +3,8 @@ import { readBoundedJson, RequestBodyError } from "../../../../../lib/http/bound
 import { agentVaultStore } from "../../../../../lib/agent/remote/server";
 import { AGENT_KEY_HEADER } from "../../../../../lib/agent/remote/token";
 import { VAULT_BODY_MAX_BYTES, vaultApi } from "../../../../../lib/agent/vault-api";
+import { vaultAccessCheck } from "../../../../../lib/agent/vault-access";
+import { vaultAccessStore } from "../../../../../lib/agent/vault-access-server";
 
 export const runtime = "nodejs";
 
@@ -15,7 +17,7 @@ async function handle(request: Request) {
     try { body = await readBoundedJson(request, VAULT_BODY_MAX_BYTES); }
     catch (error) { if (error instanceof RequestBodyError && error.status === 413) tooLarge = true; body = null; }
   }
-  const result = await vaultApi({ method: request.method, key: request.headers.get(AGENT_KEY_HEADER), query: new URL(request.url).searchParams, body, tooLarge }, { store: agentVaultStore() });
+  const result = await vaultApi({ method: request.method, key: request.headers.get(AGENT_KEY_HEADER), query: new URL(request.url).searchParams, body, tooLarge }, { store: agentVaultStore(), access: vaultAccessCheck(vaultAccessStore()) });
   return NextResponse.json(result.body, { status: result.status, headers: NO_STORE });
 }
 

@@ -1,32 +1,69 @@
 /*
- * 내 계정(/plan/me) — lovable 구조 3단계. 제목·소제목·행 카드 모양은 공용 부품(components/settings-row)이 정하고,
- * 단추·입력칸·배지 모양은 AppButton · AppField · StatusBadge 가 정한다. 여기는 자리(너비·여백·정렬)와 행 안 짧은 안내 글자만.
- * 바깥 여백(PC 48 · 휴대폰 16)은 AppFrame(설정 화면)이 준다 — 내용은 판 폭 가득.
+ * 내 계정(/plan/me) — 참고 앱 '내 계정' 화면 실측(2026-12-06 캡처 709 · 1080px = 2.625배, lib/measured/registry.json 의 account/*).
+ * 틀(← 원 44 + 가운데 제목 · 회색 바탕 · 좌우 16)은 내 설정 하위 화면 틀(app/plan/my/SubScreen)이 준다.
+ *   카드     흰 · 모서리 20 · 줄 52 · 글 안쪽 20 · 줄 이름 17 검정 · 오른쪽 값 회색(--ui-value) · › 옅은 회색 · 구분선(--ui-hair) 안쪽 20 ~ 20
+ *   첫 카드 → 다음 32 · 카드 밖 글자 줄(로그아웃 · 회원 탈퇴) 35, 마지막 카드 → 글자 줄 16, 글자 줄 사이 8, 탈퇴 글자 빨강(--ui-danger-text = 실측 #DB1A1D)
+ *   [대입] 묶음 라벨(내 사업 · 결제 내역 · 동의 — 참고 앱 내 계정에는 없는 묶음) = 내 설정 묶음 라벨 실측 14 회색(--ui-group) · 라벨 → 카드 8 · 왼쪽은 카드 글과 같은 20
+ *          줄 아래 회색 한 줄 14(--ui-sub) = 같은 화면 스위치 카드 설명 실측 14
+ * 글자 크기는 rem(글자 크기 설정을 따른다 — font-scale-s1 시험). 1rem = 16px 에서 실측 값 그대로. 색은 토큰만(어두운 화면은 토큰이 바꾼다).
+ * 단추 · 입력칸 · 빈 화면 모양은 공용 부품(AppButton · TextArea · EmptyState)이 정한다 — 단추 자리 클래스는 자리만.
  */
-.page { min-width: 0; }
+.page { display: grid; align-content: start; min-width: 0; color: var(--ui-ink); }
 
-/* 행 안 짧은 안내(복사 결과 · 로그아웃 실패 · 결제 다시 확인 결과 · 환불 거절 사유) — 행 아래 전체 폭 */
-.rowNotice { flex: 1 0 100%; margin: 0; color: var(--app-muted); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
-.rowHint { color: var(--app-muted); font-size: .8125rem; line-height: 1.5; white-space: nowrap; }
-.notice { margin: 0; color: var(--app-danger); font-size: .875rem; line-height: 1.6; }
+/* 카드 · 줄 */
+.card { min-width: 0; overflow: hidden; border-radius: 20px; background: var(--ui-card); }
+.rowWrap { position: relative; display: grid; min-width: 0; }
+.rowWrap + .rowWrap::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px; height: 1px; background: var(--ui-hair); pointer-events: none; }
+.row { display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-width: 0; min-height: 3.25rem; padding: .5rem 1rem .5rem 1.25rem; color: var(--ui-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+a.row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; border-radius: 20px; }
+a.row:active { background: var(--ui-soft); }
+.rowText { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.rowTitle { overflow: hidden; color: var(--ui-ink); font-size: 1.0625rem; font-weight: 400; line-height: 1.375rem; text-overflow: ellipsis; white-space: nowrap; }
+.rowSub { overflow: hidden; color: var(--ui-sub); font-size: .875rem; line-height: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
+.rowValue { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; color: var(--ui-value); font-size: .9375rem; line-height: 1.25rem; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.rowValue[data-tone=ink] { color: var(--ui-ink); }
+.rowValue[data-tone=danger] { color: var(--ui-danger-text); }
+.chev { flex: none; width: 20px; height: 20px; margin-left: -4px; color: var(--ui-faint); }
+/* 줄 아래 짧은 안내(복사 결과 · 결제 다시 확인 결과 · 환불 거절 사유 · 로그아웃 실패) */
+.rowNotice { margin: -2px 0 0; padding: 0 1.25rem .75rem; color: var(--ui-sub); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+.plainWrap .rowNotice { color: var(--app-danger); }
+.rowHint { color: var(--ui-sub); font-size: .8125rem; line-height: 1.5; white-space: nowrap; }
+.notice { margin: 0; padding: 1rem 1.25rem; color: var(--app-danger); font-size: .875rem; line-height: 1.6; }
 
-/* 이메일 — 고정폭 12px(시안 .mono) */
-.mono { min-width: 0; overflow: hidden; color: var(--app-body); font-family: "Roboto Mono", "SF Mono", ui-monospace, monospace; font-size: .75rem; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
-.copy { width: 32px; }
+/* 묶음 — 앞 카드 → 라벨 32 · 라벨 → 카드 8 */
+.group { display: grid; min-width: 0; margin-top: 2rem; scroll-margin-top: 16px; }
+.groupLabel { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 .5rem; padding-inline: 1.25rem; color: var(--ui-group); font-size: .875rem; font-weight: 400; line-height: 1.125rem; }
+.groupAside { color: var(--ui-group); font-size: .8125rem; }
 
+/* 계정 정리 — 카드 밖 글자 줄(실측: 마지막 카드 → 16, 줄 35, 사이 8) */
+.plainGroup { display: grid; gap: .5rem; min-width: 0; margin-top: 1rem; }
+.plainWrap { display: grid; min-width: 0; }
+.plainRow { justify-self: start; box-sizing: border-box; min-height: 2.1875rem; margin: 0; padding: 0 1.25rem; border: 0; border-radius: 8px; background: transparent; color: var(--ui-ink); font: inherit; font-size: 1.0625rem; font-weight: 400; line-height: 1.375rem; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.plainRow:disabled { opacity: .5; cursor: default; }
+.plainRow:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.plainRow.plainDanger { color: var(--ui-danger-text); }
+/* 탈퇴 확인 칸 — 같은 흰 카드로 펼친다 */
+.plainCard { display: grid; gap: .5rem; min-width: 0; padding: 1rem 1.25rem 1.25rem; border-radius: 20px; background: var(--ui-card); }
+.plainCardTitle { margin: 0; color: var(--ui-danger-text); font-size: 1.0625rem; line-height: 1.375rem; }
+.plainCardNote { margin: 0; color: var(--ui-sub); font-size: .875rem; line-height: 1.4; }
+
+/* 줄 안 작은 단추 — 자리만 */
+.copy { flex: none; }
+.refundBtn { flex: none; }
 .cardAction { white-space: nowrap; }
 .open { flex: none; }
 .logout { flex: none; }
-.refundBtn { flex: none; }
 
-/* 환불 사유 — 행 폭 가득, 단추는 오른쪽 */
-.refundForm { display: grid; gap: 8px; }
+/* 환불 사유 — 줄 아래 폭 가득, 단추는 오른쪽 */
+.refundForm { display: grid; gap: .5rem; padding: 0 1.25rem 1rem; }
+.refundTitle { margin: 0; color: var(--ui-ink); font-size: .9375rem; font-weight: 500; line-height: 1.4; }
+.refundGuide { margin: 0; color: var(--ui-sub); font-size: .8125rem; line-height: 1.5; word-break: keep-all; }
 .refundActions { display: flex; justify-content: flex-end; gap: 8px; }
 .refundSubmit { flex: none; }
 .refundCancel { flex: none; }
-.refundMessage { margin: 12px 0 0; color: var(--app-success); font-size: .875rem; line-height: 1.6; }
+.refundMessage { margin: .75rem 1.25rem 0; color: var(--app-success); font-size: .875rem; line-height: 1.6; }
 
-/* 회원 탈퇴 확인 칸 */
+/* 회원 탈퇴 확인 칸(AccountActions — 보안 화면의 행 카드와 같이 쓴다) */
 .dangerOpen { flex: none; }
 .deleteForm { display: grid; gap: 8px; }
 .deleteGuide { margin: 0; color: var(--app-body); font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
@@ -34,11 +71,4 @@
 .deleteError { margin: 0; }
 .deleteActions { display: flex; gap: 8px; }
 .dangerBtn { flex: none; }
-
-.phoneOnly { display: none; }
-@media (max-width: 900px) {
-  /* 휴대폰(Mobile.dc) — 이메일은 설명 줄에(말줄임), 오른쪽에는 복사 단추만 */
-  .pcOnly, .mono { display: none; }
-  .phoneOnly { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .deleteInput { max-width: none; }
-}
+@media (max-width: 900px) { .deleteInput { max-width: none; } }

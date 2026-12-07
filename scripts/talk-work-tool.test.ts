@@ -127,10 +127,10 @@ async function main() {
     assert.match(cards, /card\.kind === "documents"\) return live \? <TalkDocumentsCard/, "대화 카드가 서류 카드를 그린다");
   });
 
-  await rule("4) 운영자가 아니면 도구가 없다", async () => {
+  await rule("4) 운영자가 아니면 도구가 없다(모두에게 열기를 닫았을 때)", async () => {
     // 대화 문 — 운영자가 아니면 AI · 도구까지 가지 않는다
-    const refused = await admitTalkTurn({ userId: "c", email: "someone@example.com", ownerHash: "c" }, { message: income.message, history: [] }, { env: { TALK_ENABLED: "1" }, isOperator: () => false, modelReady: () => true, planCapReached: async () => false, countDailyTurn: async () => true });
-    assert.ok(!refused.ok && refused.status === 403, "운영자 아님 → 403");
+    const refused = await admitTalkTurn({ userId: "c", email: "someone@example.com", ownerHash: "c" }, { message: income.message, history: [] }, { env: { TALK_ENABLED: "1", OPEN_ALL_TO_SIGNED_IN: "0" }, isOperator: () => false, modelReady: () => true, planCapReached: async () => false, countDailyTurn: async () => true });
+    assert.ok(!refused.ok && refused.status === 403, "운영자 아님 → 403 — 모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)");
     // 서류 연결을 만들지 않는다 → 엔진이 AI 에게 두 도구를 주지 않는다 → 불러도 저장소에 닿지 않는다
     let touched = 0;
     const store: WorkStore = { loadBoard: async () => { touched++; return null; }, saveBoard: async () => { touched++; return true; }, putFile: async () => { touched++; }, getFile: async () => { touched++; return null; } };
@@ -144,7 +144,7 @@ async function main() {
     assert.equal(docCards(events).length, 0, "카드 없음");
     assert.equal(touched + ai.calls, 0, "저장소 · 서류 AI 에 닿지 않는다");
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /talkDocuments\(\{ operator: agentDeps\.isOperator\(identity\.email\)/, "/api/talk 는 운영자일 때만 서류 연결을 만든다");
+    assert.match(route, /talkDocuments\(\{ operator: sees,/, "/api/talk 는 운영자(또는 모두에게 열기)일 때만 서류 연결을 만든다");
     assert.ok(route.indexOf("admitTalkTurn(") < route.indexOf("talkDocuments("), "문을 지난 뒤에 만든다");
   });
 

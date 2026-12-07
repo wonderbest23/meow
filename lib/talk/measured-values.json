@@ -1,0 +1,30 @@
+{
+  "_": "실측 값 맞추기(14 문서 3장 X- · Y- 행) — 참고 앱에서 잰 값만(저장소 밖 10 문서 [실측] · 09 문서 5-1 · 우리 코드에 기록된 원본 캡처 픽셀 값). 단위 dp = CSS px. 실측이 없는 값은 넣지 않고 아래 waiting 에 '무엇을 재야 하는지'로 적는다. 시험: scripts/measured-values.test.ts(소스) · scripts/ui-rules-measured-values.mjs(화면).",
+  "cardGap": {
+    "section": "10 §4-1 · §12-1",
+    "afterBubble": 2,
+    "note": "카드 앞 AI 말풍선과 2(승인 카드 4-1 · 접힌 로그인 카드 · 미니앱 카드 12-1)"
+  },
+  "sheet": {
+    "section": "10 §2-4 · §2-8 · §2-9 · §12-4",
+    "radius": 32,
+    "scrim": 0.3,
+    "handleWidth": 28,
+    "handleHeight": 6,
+    "handleTop": 7,
+    "handleColor": "#E5E5E5",
+    "title": 19,
+    "titleWeight": 700,
+    "note": "손잡이 28×6 · 위 7 = 둘러보기 상세 시트(원본 캡처 픽셀, app/plan/explore/explore.module.css) · 넘겨받기 사용법 시트(2-9 픽셀)와 같은 값. 제목 19 굵게 = 사용법 시트 19(픽셀) · 초대 시트 ≈19~20(2-8) · 자세히 시트 ≈19(12-4-e)"
+  },
+  "sheetHead": {
+    "section": "10 §2-9(사용법 시트 머리 — 픽셀) · §2-4(밝은 시트의 원 #F4F4F4) · §2-1(원 단추 아이콘 #4C4C4C)",
+    "titleTop": 48.4,
+    "close": 44,
+    "closeTop": 30.9,
+    "closeRight": 24,
+    "closeBackground": "#F4F4F4",
+    "closeIcon": "#4C4C4C",
+    "contentTop": 93
+  }
+}

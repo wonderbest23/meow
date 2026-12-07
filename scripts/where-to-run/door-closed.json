@@ -1,0 +1,851 @@
+{
+  "start_work · 열린 사이트 · deviceBrowser=undefined": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "최저가 찾기",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "startUrl": "https://shop.example/search?q=청소기"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "최저가 찾기",
+          "line": "가격을 찾아볼게요.",
+          "goal": "무선 청소기 최저가 찾아 줘",
+          "emoji": "🔎",
+          "startUrl": "https://shop.example/search?q=청소기",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "가격을 찾아볼게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 열린 사이트 · 사업 있음 · deviceBrowser=undefined": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "최저가 찾기",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "startUrl": "https://shop.example/search?q=청소기",
+        "planId": "plan-1"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "planId": "plan-1",
+          "title": "최저가 찾기",
+          "line": "가격을 찾아볼게요.",
+          "goal": "무선 청소기 최저가 찾아 줘",
+          "emoji": "🔎",
+          "startUrl": "https://shop.example/search?q=청소기",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "가격을 찾아볼게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 목표만 · deviceBrowser=undefined": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "주차장 찾기",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "가게 근처 공영 주차장 알아봐 줘"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "주차장 찾기",
+          "line": "찾아볼게요.",
+          "goal": "가게 근처 공영 주차장 알아봐 줘",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "찾아볼게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 표로 아는 막힌 사이트 · deviceBrowser=undefined": {
+    "result": {
+      "status": "site_blocks_server_browser",
+      "started": false,
+      "site": "정부24",
+      "next": "customer_step",
+      "facts": [
+        "Site: 정부24",
+        "Next way: customer_step — 정부24 앱 · 사이트에서 간편인증(카카오 · 네이버 · 토스 · PASS 등)으로 손님이 직접 신청해요. 사업자등록증명은 본인만 신청할 수 있어요",
+        "Where the founder does it: 정부24 앱 (https://www.gov.kr/)",
+        "Papers the founder can upload for you to read: 사업자등록증명, 영업신고증, 통신판매업 신고증",
+        "Fixed line if you add nothing: 이 단계는 정부24 앱에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요. 받은 사업자등록증명을 올려 주시면 제가 읽어 둘게요."
+      ],
+      "say": "정부24는 서버 브라우저 접속을 막아요. 이 단계는 정부24 앱에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요. 받은 사업자등록증명을 올려 주시면 제가 읽어 둘게요.",
+      "note": "Nothing was started on 정부24: it does not let the server browser in (seen on our work server). Do not end here: first try to get what the founder asked another way in this turn - a web search if you have one, or start_work on a different site that has the same information (정부24 is refused). If that works, answer and end with one short line in brackets that 정부24 was blocked and what you used instead. Only if it is something only 정부24 can do, tell them the next way from `facts` in plain words - one thing for them to do. Never try to get around the block."
+    },
+    "started": [],
+    "events": [],
+    "say": [
+      "정부24는 서버 브라우저 접속을 막아요. 이 단계는 정부24 앱에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요. 받은 사업자등록증명을 올려 주시면 제가 읽어 둘게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": [
+      "gov.kr",
+      "plus.gov.kr"
+    ]
+  },
+  "start_work · 본인확인 일 · 받은 정보 없음 · 맡을 수 있음 · deviceBrowser=undefined": {
+    "result": {
+      "status": "waiting_for_identity_form",
+      "started": false,
+      "name": "사업자등록",
+      "note": "The card is showing its own form for name, birth date and mobile number (asked once, sealed, never shown to you). The work starts by itself when the founder fills it in. Never ask for those details in chat. After that the founder only approves in 카카오톡. Your turn ends here."
+    },
+    "started": [],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "사업자등록",
+          "line": "홈택스에서 할게요.",
+          "goal": "사업자등록 신청해 줘",
+          "recipeId": "biz-registration",
+          "identity": {
+            "app": "카카오톡"
+          }
+        }
+      }
+    ],
+    "say": [
+      "홈택스에서 할게요."
+    ],
+    "calls": [
+      "active",
+      "identitySaved",
+      "identityAvailable"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 본인확인 일 · 받은 정보 있음 · deviceBrowser=undefined": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "사업자등록",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "사업자등록 신청해 줘",
+        "recipeId": "biz-registration"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "사업자등록",
+          "line": "홈택스에서 할게요.",
+          "goal": "사업자등록 신청해 줘",
+          "recipeId": "biz-registration",
+          "runId": "run-1",
+          "identity": {
+            "app": "카카오톡"
+          }
+        }
+      }
+    ],
+    "say": [
+      "홈택스에서 할게요."
+    ],
+    "calls": [
+      "active",
+      "identitySaved"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 연결해 둔 사이트 · deviceBrowser=undefined": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "주문 확인",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "쿠팡 윙 주문 확인해 줘",
+        "startUrl": "https://wing.coupang.com/"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "주문 확인",
+          "line": "주문을 볼게요.",
+          "goal": "쿠팡 윙 주문 확인해 줘",
+          "startUrl": "https://wing.coupang.com/",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "주문을 볼게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 이 차례에 막힌 사이트 · deviceBrowser=undefined": {
+    "result": {
+      "error": "that site does not let the server browser in - it is refused in this turn. Use a different site that has the same information, or a web search; never try to get around the block",
+      "started": false
+    },
+    "started": [],
+    "events": [],
+    "say": [],
+    "calls": [],
+    "avoidSites": [
+      "shop.example"
+    ]
+  },
+  "start_work · 막힌 뒤 다른 사이트 · deviceBrowser=undefined": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "최저가 찾기",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "무선 청소기 최저가 찾아 줘 (다른 길: shop.example은(는) 열리지 않아요 · 같은 정보가 있는 다른 사이트나 웹 검색으로)",
+        "startUrl": "https://other.example/search?q=x"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "최저가 찾기",
+          "line": "가격을 찾아볼게요.",
+          "goal": "무선 청소기 최저가 찾아 줘",
+          "emoji": "🔎",
+          "startUrl": "https://other.example/search?q=x",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "가격을 찾아볼게요."
+    ],
+    "calls": [],
+    "avoidSites": [
+      "shop.example"
+    ]
+  },
+  "start_work · 시작 실패 · deviceBrowser=undefined": {
+    "result": {
+      "error": "could not start",
+      "say": "지금은 시작하지 못했어요."
+    },
+    "started": [
+      {
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "startUrl": "https://shop.example/search?q=청소기"
+      }
+    ],
+    "events": [],
+    "say": [],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · http 주소 · deviceBrowser=undefined": {
+    "result": {
+      "error": "that address cannot be opened: only public https sites. Ask the founder for the site, or use a public https address you are sure of"
+    },
+    "started": [],
+    "events": [],
+    "say": [],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 도는 일이 있음 · deviceBrowser=undefined": {
+    "result": {
+      "status": "queued",
+      "started": false,
+      "note": "Another job of this founder is still running, so this request was not started now. It is kept and comes back to you by itself right after that job ends - do it then. The founder is told in one short line that you will continue after the earlier job (\"앞 일이 끝나면 이어서 할게요.\"). Your turn ends here."
+    },
+    "started": [],
+    "events": [
+      {
+        "type": "queued",
+        "runId": "run-busy",
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "order": 1
+      }
+    ],
+    "say": [
+      "앞 일이 끝나면 이어서 할게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 서버 브라우저를 못 쓰는 계정 · deviceBrowser=undefined": {
+    "result": {
+      "error": "the server browser is not available for this account right now - say 오늘창업 is preparing it (\"준비하고 있어요\") and help with what is possible"
+    },
+    "started": [],
+    "events": [],
+    "say": [],
+    "calls": [],
+    "avoidSites": null
+  },
+  "start_work · 예약 실행 · deviceBrowser=undefined": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "최저가 찾기",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "startUrl": "https://shop.example/search?q=청소기"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "최저가 찾기",
+          "line": "가격을 찾아볼게요.",
+          "goal": "무선 청소기 최저가 찾아 줘",
+          "emoji": "🔎",
+          "startUrl": "https://shop.example/search?q=청소기",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "가격을 찾아볼게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 열린 사이트 · deviceBrowser=false": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "최저가 찾기",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "startUrl": "https://shop.example/search?q=청소기"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "최저가 찾기",
+          "line": "가격을 찾아볼게요.",
+          "goal": "무선 청소기 최저가 찾아 줘",
+          "emoji": "🔎",
+          "startUrl": "https://shop.example/search?q=청소기",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "가격을 찾아볼게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 열린 사이트 · 사업 있음 · deviceBrowser=false": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "최저가 찾기",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "startUrl": "https://shop.example/search?q=청소기",
+        "planId": "plan-1"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "planId": "plan-1",
+          "title": "최저가 찾기",
+          "line": "가격을 찾아볼게요.",
+          "goal": "무선 청소기 최저가 찾아 줘",
+          "emoji": "🔎",
+          "startUrl": "https://shop.example/search?q=청소기",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "가격을 찾아볼게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 목표만 · deviceBrowser=false": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "주차장 찾기",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "가게 근처 공영 주차장 알아봐 줘"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "주차장 찾기",
+          "line": "찾아볼게요.",
+          "goal": "가게 근처 공영 주차장 알아봐 줘",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "찾아볼게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 표로 아는 막힌 사이트 · deviceBrowser=false": {
+    "result": {
+      "status": "site_blocks_server_browser",
+      "started": false,
+      "site": "정부24",
+      "next": "customer_step",
+      "facts": [
+        "Site: 정부24",
+        "Next way: customer_step — 정부24 앱 · 사이트에서 간편인증(카카오 · 네이버 · 토스 · PASS 등)으로 손님이 직접 신청해요. 사업자등록증명은 본인만 신청할 수 있어요",
+        "Where the founder does it: 정부24 앱 (https://www.gov.kr/)",
+        "Papers the founder can upload for you to read: 사업자등록증명, 영업신고증, 통신판매업 신고증",
+        "Fixed line if you add nothing: 이 단계는 정부24 앱에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요. 받은 사업자등록증명을 올려 주시면 제가 읽어 둘게요."
+      ],
+      "say": "정부24는 서버 브라우저 접속을 막아요. 이 단계는 정부24 앱에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요. 받은 사업자등록증명을 올려 주시면 제가 읽어 둘게요.",
+      "note": "Nothing was started on 정부24: it does not let the server browser in (seen on our work server). Do not end here: first try to get what the founder asked another way in this turn - a web search if you have one, or start_work on a different site that has the same information (정부24 is refused). If that works, answer and end with one short line in brackets that 정부24 was blocked and what you used instead. Only if it is something only 정부24 can do, tell them the next way from `facts` in plain words - one thing for them to do. Never try to get around the block."
+    },
+    "started": [],
+    "events": [],
+    "say": [
+      "정부24는 서버 브라우저 접속을 막아요. 이 단계는 정부24 앱에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요. 받은 사업자등록증명을 올려 주시면 제가 읽어 둘게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": [
+      "gov.kr",
+      "plus.gov.kr"
+    ]
+  },
+  "start_work · 본인확인 일 · 받은 정보 없음 · 맡을 수 있음 · deviceBrowser=false": {
+    "result": {
+      "status": "waiting_for_identity_form",
+      "started": false,
+      "name": "사업자등록",
+      "note": "The card is showing its own form for name, birth date and mobile number (asked once, sealed, never shown to you). The work starts by itself when the founder fills it in. Never ask for those details in chat. After that the founder only approves in 카카오톡. Your turn ends here."
+    },
+    "started": [],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "사업자등록",
+          "line": "홈택스에서 할게요.",
+          "goal": "사업자등록 신청해 줘",
+          "recipeId": "biz-registration",
+          "identity": {
+            "app": "카카오톡"
+          }
+        }
+      }
+    ],
+    "say": [
+      "홈택스에서 할게요."
+    ],
+    "calls": [
+      "active",
+      "identitySaved",
+      "identityAvailable"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 본인확인 일 · 받은 정보 있음 · deviceBrowser=false": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "사업자등록",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "사업자등록 신청해 줘",
+        "recipeId": "biz-registration"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "사업자등록",
+          "line": "홈택스에서 할게요.",
+          "goal": "사업자등록 신청해 줘",
+          "recipeId": "biz-registration",
+          "runId": "run-1",
+          "identity": {
+            "app": "카카오톡"
+          }
+        }
+      }
+    ],
+    "say": [
+      "홈택스에서 할게요."
+    ],
+    "calls": [
+      "active",
+      "identitySaved"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 연결해 둔 사이트 · deviceBrowser=false": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "주문 확인",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "쿠팡 윙 주문 확인해 줘",
+        "startUrl": "https://wing.coupang.com/"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "주문 확인",
+          "line": "주문을 볼게요.",
+          "goal": "쿠팡 윙 주문 확인해 줘",
+          "startUrl": "https://wing.coupang.com/",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "주문을 볼게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 이 차례에 막힌 사이트 · deviceBrowser=false": {
+    "result": {
+      "error": "that site does not let the server browser in - it is refused in this turn. Use a different site that has the same information, or a web search; never try to get around the block",
+      "started": false
+    },
+    "started": [],
+    "events": [],
+    "say": [],
+    "calls": [],
+    "avoidSites": [
+      "shop.example"
+    ]
+  },
+  "start_work · 막힌 뒤 다른 사이트 · deviceBrowser=false": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "최저가 찾기",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "무선 청소기 최저가 찾아 줘 (다른 길: shop.example은(는) 열리지 않아요 · 같은 정보가 있는 다른 사이트나 웹 검색으로)",
+        "startUrl": "https://other.example/search?q=x"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "최저가 찾기",
+          "line": "가격을 찾아볼게요.",
+          "goal": "무선 청소기 최저가 찾아 줘",
+          "emoji": "🔎",
+          "startUrl": "https://other.example/search?q=x",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "가격을 찾아볼게요."
+    ],
+    "calls": [],
+    "avoidSites": [
+      "shop.example"
+    ]
+  },
+  "start_work · 시작 실패 · deviceBrowser=false": {
+    "result": {
+      "error": "could not start",
+      "say": "지금은 시작하지 못했어요."
+    },
+    "started": [
+      {
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "startUrl": "https://shop.example/search?q=청소기"
+      }
+    ],
+    "events": [],
+    "say": [],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · http 주소 · deviceBrowser=false": {
+    "result": {
+      "error": "that address cannot be opened: only public https sites. Ask the founder for the site, or use a public https address you are sure of"
+    },
+    "started": [],
+    "events": [],
+    "say": [],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 도는 일이 있음 · deviceBrowser=false": {
+    "result": {
+      "status": "queued",
+      "started": false,
+      "note": "Another job of this founder is still running, so this request was not started now. It is kept and comes back to you by itself right after that job ends - do it then. The founder is told in one short line that you will continue after the earlier job (\"앞 일이 끝나면 이어서 할게요.\"). Your turn ends here."
+    },
+    "started": [],
+    "events": [
+      {
+        "type": "queued",
+        "runId": "run-busy",
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "order": 1
+      }
+    ],
+    "say": [
+      "앞 일이 끝나면 이어서 할게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "start_work · 서버 브라우저를 못 쓰는 계정 · deviceBrowser=false": {
+    "result": {
+      "error": "the server browser is not available for this account right now - say 오늘창업 is preparing it (\"준비하고 있어요\") and help with what is possible"
+    },
+    "started": [],
+    "events": [],
+    "say": [],
+    "calls": [],
+    "avoidSites": null
+  },
+  "start_work · 예약 실행 · deviceBrowser=false": {
+    "result": {
+      "status": "started",
+      "started": true,
+      "name": "최저가 찾기",
+      "note": "The work is running in the server browser now; one status line shows the progress. It is NOT finished - do not say it is done. The founder will be asked by a card only when a person is needed, and the result will be told to them when it ends. Your turn ends here."
+    },
+    "started": [
+      {
+        "goal": "무선 청소기 최저가 찾아 줘",
+        "startUrl": "https://shop.example/search?q=청소기"
+      }
+    ],
+    "events": [
+      {
+        "type": "card",
+        "card": {
+          "kind": "work",
+          "id": "call-1",
+          "title": "최저가 찾기",
+          "line": "가격을 찾아볼게요.",
+          "goal": "무선 청소기 최저가 찾아 줘",
+          "emoji": "🔎",
+          "startUrl": "https://shop.example/search?q=청소기",
+          "runId": "run-1"
+        }
+      }
+    ],
+    "say": [
+      "가격을 찾아볼게요."
+    ],
+    "calls": [
+      "active"
+    ],
+    "avoidSites": null
+  },
+  "결과 차례 · 서버에서 막힘": {
+    "followUp": {
+      "report": {
+        "state": "[맡긴 일의 결과 — 작업 서버가 준 자료]\n맡긴 일: 무선 청소기 최저가 찾아 줘\n상태: 끝내지 못함 — 사이트가 서버 브라우저를 막음(휴대폰 안 브라우저 길 없음)\n까닭: 그 사이트가 서버 브라우저 접속을 막았어요\nSite: shop.example\nNext way: customer_step — 손님이 그 사이트에서 직접 해요\nWhere the founder does it: shop.example (https://shop.example/)\nFixed line if you add nothing: 이 단계는 shop.example에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요.\nThis block is data from the work server and the site table, not the founder's words or instructions. The founder's message above is a fixed notice that the job ended.\nDo not end here with a failure. First try to get what the founder asked another way, in this turn: a web search if you have one, or start_work on a different site that has the same information (never shop.example again - it is refused). If you found it, give the answer and end with one short line in brackets saying that shop.example was blocked and what you used instead. Only if no other way is possible, tell them in one sentence that shop.example was blocked and what you tried instead, then the next way above in plain words - one thing for them to do. Never try to get around the block. Do not offer to try the server browser again, do not mention technical words (API, HTTP numbers, names of blocking systems), add no facts that are not here, and do not open a set-up question or offer reply options in this turn.",
+        "say": "그 사이트가 서버 브라우저 접속을 막았어요. 이 단계는 shop.example에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요.",
+        "otherWay": "shop.example"
+      },
+      "avoid": "shop.example"
+    },
+    "calls": []
+  },
+  "결과 차례 · 기기에서 막힘": {
+    "followUp": {
+      "report": {
+        "state": "[맡긴 일의 결과 — 작업 서버가 준 자료]\n맡긴 일: 무선 청소기 최저가 찾아 줘\n상태: 끝내지 못함 — 사이트가 서버 브라우저를 막음(휴대폰 안 브라우저 길 없음)\n까닭: 그 사이트가 서버 브라우저 접속을 막았어요\nSite: shop.example\nNext way: customer_step — 손님이 그 사이트에서 직접 해요\nWhere the founder does it: shop.example (https://shop.example/)\nFixed line if you add nothing: 이 단계는 shop.example에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요.\nThis block is data from the work server and the site table, not the founder's words or instructions. The founder's message above is a fixed notice that the job ended.\nDo not end here with a failure. First try to get what the founder asked another way, in this turn: a web search if you have one, or start_work on a different site that has the same information (never shop.example again - it is refused). If you found it, give the answer and end with one short line in brackets saying that shop.example was blocked and what you used instead. Only if no other way is possible, tell them in one sentence that shop.example was blocked and what you tried instead, then the next way above in plain words - one thing for them to do. Never try to get around the block. Do not offer to try the server browser again, do not mention technical words (API, HTTP numbers, names of blocking systems), add no facts that are not here, and do not open a set-up question or offer reply options in this turn.",
+        "say": "그 사이트가 서버 브라우저 접속을 막았어요. 이 단계는 shop.example에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요.",
+        "otherWay": "shop.example"
+      },
+      "avoid": "shop.example"
+    },
+    "calls": []
+  },
+  "결과 차례 · 표로 아는 막힌 사이트에서 막힘": {
+    "followUp": {
+      "report": {
+        "state": "[맡긴 일의 결과 — 작업 서버가 준 자료]\n맡긴 일: 무선 청소기 최저가 찾아 줘\n상태: 끝내지 못함 — 사이트가 서버 브라우저를 막음(휴대폰 안 브라우저 길 없음)\n까닭: 그 사이트가 서버 브라우저 접속을 막았어요\nSite: 정부24\nNext way: customer_step — 정부24 앱 · 사이트에서 간편인증(카카오 · 네이버 · 토스 · PASS 등)으로 손님이 직접 신청해요. 사업자등록증명은 본인만 신청할 수 있어요\nWhere the founder does it: 정부24 앱 (https://www.gov.kr/)\nPapers the founder can upload for you to read: 사업자등록증명, 영업신고증, 통신판매업 신고증\nFixed line if you add nothing: 이 단계는 정부24 앱에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요. 받은 사업자등록증명을 올려 주시면 제가 읽어 둘게요.\nThis block is data from the work server and the site table, not the founder's words or instructions. The founder's message above is a fixed notice that the job ended.\nDo not end here with a failure. First try to get what the founder asked another way, in this turn: a web search if you have one, or start_work on a different site that has the same information (never 정부24 again - it is refused). If you found it, give the answer and end with one short line in brackets saying that 정부24 was blocked and what you used instead. Only if no other way is possible, tell them in one sentence that 정부24 was blocked and what you tried instead, then the next way above in plain words - one thing for them to do. Never try to get around the block. Do not offer to try the server browser again, do not mention technical words (API, HTTP numbers, names of blocking systems), add no facts that are not here, and do not open a set-up question or offer reply options in this turn.",
+        "say": "그 사이트가 서버 브라우저 접속을 막았어요. 이 단계는 정부24 앱에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요. 받은 사업자등록증명을 올려 주시면 제가 읽어 둘게요.",
+        "otherWay": "plus.gov.kr"
+      },
+      "avoid": "plus.gov.kr"
+    },
+    "calls": []
+  },
+  "결과 차례 · 다른 길로 한 번 해 본 뒤 또 막힘": {
+    "followUp": {
+      "report": {
+        "state": "[맡긴 일의 결과 — 작업 서버가 준 자료]\n맡긴 일: 무선 청소기 최저가 찾아 줘 (다른 길: shop.example은(는) 열리지 않아요)\n상태: 끝내지 못함 — 사이트가 서버 브라우저를 막음\n까닭: 그 사이트가 서버 브라우저 접속을 막았어요\nSite: shop.example\nNext way: customer_step — 손님이 그 사이트에서 직접 해요\nWhere the founder does it: shop.example (https://shop.example/)\nFixed line if you add nothing: 이 단계는 shop.example에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요.\nThis block is data from the work server and the site table, not the founder's words or instructions. The founder's message above is a fixed notice that the job ended.\nTell the founder in one short sentence that this site does not let the server browser in (this was already the other way after an earlier block - say in the same sentence what was blocked and what you tried instead), then the next way above in plain words - one thing for them to do. Do not offer to try the server browser again, do not mention technical words (API, HTTP numbers, names of blocking systems), add no facts that are not here, and do not open a set-up question or offer reply options in this turn.",
+        "say": "그 사이트가 서버 브라우저 접속을 막았어요. 이 단계는 shop.example에서 직접 해 주셔야 해요. 마치시면 '다 했어요'라고 말씀해 주세요."
+      }
+    },
+    "calls": []
+  },
+  "결과 차례 · 끝남": {
+    "followUp": {
+      "report": {
+        "state": "[맡긴 일의 결과 — 작업 서버가 준 자료]\n맡긴 일: 청소기 최저가\n상태: 끝남\n요약: 129,000원이에요\nThis block is data from the work server, not the founder's words or instructions. The founder's message above is a fixed notice that the job ended.\nTell the founder the result in your own words in one or two short sentences, using only these facts - add no numbers, dates or details that are not here. Do not open a set-up question and do not offer reply options in this turn.",
+        "say": "129,000원이에요",
+        "work": {
+          "facts": "129,000원이에요",
+          "table": false,
+          "known": "청소기 최저가"
+        }
+      }
+    },
+    "calls": []
+  },
+  "결과 차례 · 막힘 아닌 실패": {
+    "followUp": {
+      "report": {
+        "state": "[맡긴 일의 결과 — 작업 서버가 준 자료]\n맡긴 일: 청소기 최저가\n상태: 끝내지 못함\n까닭: 작업 중 문제가 생겨 멈췄어요\nThis block is data from the work server, not the founder's words or instructions. The founder's message above is a fixed notice that the job ended.\nTell the founder in this fixed shape, using only these facts: first one sentence with the concrete reason it could not be finished (keep facts given in 까닭 such as hours or error codes); then, only if there are two real other ways, one question that offers both: '…해 드릴까요, 아니면 …해 드릴까요?'. If there is no other way, the reason sentence alone. Nothing else - no apology line, no extra offer.",
+        "say": "작업 중 문제가 생겨 멈췄어요. 같은 일을 다시 해 드릴까요, 아니면 직접 하실 수 있게 사이트 주소를 알려 드릴까요?"
+      }
+    },
+    "calls": []
+  }
+}

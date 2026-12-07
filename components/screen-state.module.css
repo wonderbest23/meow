@@ -1,0 +1,38 @@
+/*
+ * 화면 상태(components/screen-state.tsx) — 참고 앱 앱 코드 값(lib/measured/registry.json 의 loading/*).
+ *   점 셋: 지름 18 · 색 = 글자 색(--ui-ink) · 타원 가로 21 세로 15 · 1.6초 일정한 속도 · 뒤 0.83배 / 앞 1.17배 · 출발 0 · 1/3 · 2/3 바퀴(지연 0 · -0.5333 · -1.0667초)
+ *   못 불러옴: 한 줄 17 · 검정 50%(--ui-sub) · 사이 16 · [다시 시도] 48 · 좌우 28 · 모서리 32 · 검정 바탕(--ui-ink) · 흰 글(--ui-on-ink) 16 medium
+ */
+.orbit { position: relative; display: inline-block; flex: none; width: 60px; height: 48px; }
+.orbit i { position: absolute; top: 15px; left: 21px; width: 18px; height: 18px; border-radius: 50%; background: var(--ui-ink, #000); animation: orbitDot 1.6s linear infinite; }
+.orbit i:nth-child(2) { animation-delay: -.5333s; }
+.orbit i:nth-child(3) { animation-delay: -1.0667s; }
+/* 타원 위 12 점(위에서 시작해 왼쪽으로) — x = -21·sin, y = -15·cos, 크기 = 1 - 0.17·cos */
+@keyframes orbitDot {
+  0% { transform: translate(0, -15px) scale(.83); }
+  8.333% { transform: translate(-10.5px, -12.99px) scale(.853); }
+  16.667% { transform: translate(-18.19px, -7.5px) scale(.915); }
+  25% { transform: translate(-21px, 0) scale(1); }
+  33.333% { transform: translate(-18.19px, 7.5px) scale(1.085); }
+  41.667% { transform: translate(-10.5px, 12.99px) scale(1.147); }
+  50% { transform: translate(0, 15px) scale(1.17); }
+  58.333% { transform: translate(10.5px, 12.99px) scale(1.147); }
+  66.667% { transform: translate(18.19px, 7.5px) scale(1.085); }
+  75% { transform: translate(21px, 0) scale(1); }
+  83.333% { transform: translate(18.19px, -7.5px) scale(.915); }
+  91.667% { transform: translate(10.5px, -12.99px) scale(.853); }
+  100% { transform: translate(0, -15px) scale(.83); }
+}
+/* 움직임 줄이기 — 참고 앱처럼 멈춘다(세 점은 출발 자리 그대로: 위 · 왼쪽 아래 · 오른쪽 아래) */
+@media (prefers-reduced-motion: reduce) {
+  .orbit i { animation: none; transform: translate(0, -15px) scale(.83); }
+  .orbit i:nth-child(2) { transform: translate(-18.19px, 7.5px) scale(1.085); }
+  .orbit i:nth-child(3) { transform: translate(18.19px, 7.5px) scale(1.085); }
+}
+.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+.fail { display: flex; flex-direction: column; align-items: center; gap: 16px; max-width: 320px; margin: auto; padding: 24px 16px; text-align: center; }
+.fail p { margin: 0; color: var(--ui-sub, #7f7f7f); font-size: 1.0625rem; font-weight: 400; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.retry { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 48px; padding: 0 28px; border: 0; border-radius: 32px; background: var(--ui-ink, #000); color: var(--ui-on-ink, #fff); font: inherit; font-size: 1rem; font-weight: 500; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.retry:focus-visible { outline: 2px solid var(--ui-ink, #000); outline-offset: 2px; }
+.retry:active { transform: scale(.98); }

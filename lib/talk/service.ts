@@ -1,9 +1,12 @@
-import { talkTurnLimitFor, TALK_LIMITS } from "./config";
+import { TALK_LIMITS } from "./config";
+import { accountLimit } from "../account-limits";
 import { talkGate, type TalkGate, type TalkIdentity } from "./gate";
 import { dailyLimitLine } from "./limits";
 import { TALK_MESSAGES, type TalkHistoryTurn, type TalkRequest } from "./protocol";
 import { ATTACH_REFUSED, parseTalkAttachments } from "./attach";
 import { talkExtrasOn } from "./extras";
+import { siteFront } from "./result-link";
+import { cleanAgain } from "./work-line-keep";
 
 /*
  * /api/talk 가 AI 를 부르기 전에 거치는 문과 상한 — next 전용 기능을 쓰지 않아 시험이 그대로 돈다(scripts/talk-engine.test.ts).
@@ -43,11 +46,17 @@ export function parseTalkRequest(body: unknown): TalkRequest | null {
   const shown = (Array.isArray(input.shown) ? input.shown : []).filter((choice): choice is string => typeof choice === "string" && choice.length > 0 && choice.length <= 60).slice(0, 6);
   const runId = typeof input.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.runId) ? input.runId : "";
   const reported = (input.report ?? {}) as Record<string, unknown>;
-  const report = typeof reported.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(reported.runId) ? { runId: reported.runId } : null;
+  // site: 결과 링크 카드의 사이트 — 첫 화면 주소로만 받는다(경로 · 쿼리는 버린다 — lib/talk/result-link.ts)
+  const site = siteFront(reported.site);
+  const report = typeof reported.runId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(reported.runId) ? { runId: reported.runId, ...(site ? { site } : {}) } : null;
   const clientMsgId = typeof input.clientMsgId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(input.clientMsgId) ? input.clientMsgId : "";
+  // 줄 세웠던 부탁을 다시 보낸 숨은 차례(lib/talk/tools.ts WORK_ONE_AT_A_TIME.queued) — 처음 보낸 말 번호만. 결과 차례와 함께 오면 결과 차례로 본다
+  const again = !report ? cleanAgain(input.again) : null;
   const replied = (input.replyTo ?? {}) as Record<string, unknown>;
   const quote = typeof replied.text === "string" ? replied.text.replace(/\s+/g, " ").trim().slice(0, 200) : "";
-  return { ...(clientMsgId ? { clientMsgId } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}), ...(attached.items.length ? { attachments: attached.items } : {}), ...(input.channel === "voice" ? { channel: "voice" as const } : {}) };
+  // 앞 차례 보기 칩과 같은 말 = 그 칩을 눌러 보낸 말(명세 02 §2-2 context — 어느 단추인지)
+  const choice = shown.indexOf(message);
+  return { ...(clientMsgId ? { clientMsgId } : {}), ...(choice >= 0 ? { context: { kind: "choice" as const, index: choice } } : {}), ...(quote ? { replyTo: { text: quote, role: replied.role === "user" ? "user" as const : "assistant" as const } } : {}), ...(typeof input.planId === "string" ? { planId: input.planId } : {}), message, history, ...(shown.length ? { shown } : {}), ...(runId ? { runId } : {}), ...(report ? { report } : {}), ...(again ? { again } : {}), ...(attached.items.length ? { attachments: attached.items } : {}), ...(input.channel === "voice" ? { channel: "voice" as const } : {}), ...(input.deviceBrowser === true ? { deviceBrowser: true as const } : {}) };
 }
 
 export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown, deps: TalkAdmissionDeps): Promise<TalkAdmission> {
@@ -56,13 +65,13 @@ export async function admitTalkTurn(identity: TalkIdentity | null, body: unknown
   // 첨부를 받을 수 없는 까닭은 따로 알린다(개수 · 형식 · 크기) — 글은 입력창으로 돌아간다
   const attached = parseTalkAttachments((body as { attachments?: unknown } | null)?.attachments);
   if (!attached.ok) return refuse(400, "TALK_BAD_ATTACHMENT", ATTACH_REFUSED[attached.why]);
-  if (attached.items.length && !talkExtrasOn(gate.operator, deps.env)) return refuse(403, "TALK_ATTACH_CLOSED", "사진 · 파일 보내기는 아직 준비 중이에요.");
+  if (attached.items.length && !talkExtrasOn(gate.sees, deps.env)) return refuse(403, "TALK_ATTACH_CLOSED", "사진 · 파일 보내기는 아직 준비 중이에요.");
   const request = parseTalkRequest(body);
   if (!request) return refuse(400, "TALK_BAD_REQUEST", "보낸 말을 읽지 못했어요. 조금 짧게 다시 보내 주세요.");
   if (!deps.modelReady()) return refuse(503, "TALK_NOT_READY", TALK_MESSAGES.closed);
   if (await deps.planCapReached(request.planId).catch(() => false)) return refuse(429, "TALK_PLAN_CAP", TALK_MESSAGES.planCap);
-  // 운영자는 TALK_DAILY_TURN_LIMIT, 손님(TALK_OPEN_TO_ALL 로 열었을 때)은 TALK_CUSTOMER_DAILY_TURNS
-  const limit = talkTurnLimitFor(gate.operator, deps.env);
+  // 계정 한도 표(lib/account-limits.ts, 내 설정과 같은 값) — 모두에게 열기(기본 켜짐)면 로그인한 모두가 운영자 값 TALK_DAILY_TURN_LIMIT, 닫으면 손님은 TALK_CUSTOMER_DAILY_TURNS
+  const limit = accountLimit("talk-turns", gate.operator, deps.env);
   if (limit <= 0) return refuse(429, "TALK_DAILY_LIMIT", TALK_MESSAGES.dailyLimit);
   // 같은 말을 다시 보낸 것(보내기 실패 뒤 [다시 보내기])이면 세지 않는다
   const first = request.clientMsgId && deps.firstMessage ? await deps.firstMessage(gate.identity.userId, request.clientMsgId).catch(() => true) : true;

@@ -1,0 +1,91 @@
+{
+  "_": "기다렸다 깨어나 잇기 — 한 표(정본). 기다림 한 건 = 무엇을 기다리나(kind) + 어떻게 확인하나(check) + 언제까지(deadline · 확인 횟수 상한) + 깨어나면 무엇을 잇나(resume). 조건 감시(취소표 · 가격 · 재입고 · 빈자리 · 여는 시각)와 다른 사람 답 기다림(답장 · 약속 · 견적)은 따로 만든 기능이 아니라 이 표의 줄이다. 사례마다 코드를 덧붙이지 않는다 — examples 의 사례는 모두 같은 코드(lib/wait/spec.ts)가 읽는다. cells = 확인 길(check) × 결과 갈래(outcome) 모든 칸 — 종류(kind)는 확인 길 몇 개를 가진다(kinds[].checks, 첫째가 처음 길). 길을 바꾸는 것은 switches 의 줄뿐(공개 화면이 로그인 화면이면 맡겨 둔 로그인으로). 막힌 까닭은 blockReasons 한 곳(알림 글의 {why} · 연결 카드). applies 는 확인 길의 성질(polls · canBlock)에서 나오고(scripts/wait-wake-table.test.ts 가 맞춰 본다), live 는 '운영에서 지금 이 칸이 실제로 생기는 길이 있나'(false 면 가짜로만 시험한 칸 — 확인 길의 liveNote 에 까닭). 숫자(확인 간격 · 기한 · 상한)는 여기 적지 않는다 — lib/wait/config.ts 한 곳. 근거: 저장소 밖 지식 폴더 03 행동 표 마 절 ②(다른 사람) · ④(세상의 조건), 둘러보기 카드 글(사례만 · 원문 아님).",
+  "parts": {
+    "kind": "무엇을 기다리나",
+    "check": "어떻게 확인하나 — 확인 길(checks). 종류마다 길이 정해져 있고, 길을 바꾸는 것은 switches 뿐",
+    "deadline": "언제까지 — 기한(손님이 정함 · 상한 있음)과 확인 횟수 상한 가운데 먼저 오는 것",
+    "resume": "깨어나면 무엇을 잇나 — notify(알리기만) · continue(다음 걸음: 손님이 없으면 맡긴 일 길(start_work · 승인 카드), 손님이 대화에 있으면 AI 가 그 차례에 이어 감)"
+  },
+  "checks": [
+    {"id": "page", "label": "공개 화면을 이 서버가 읽어 코드가 견줌(AI 없음 · 브라우저 없음)", "polls": true, "canBlock": true, "live": true},
+    {"id": "session", "label": "로그인해야 보이는 화면 — 손님이 맡겨 둔 그 사이트 로그인 상태로 작업 서버 브라우저가 읽어 코드가 견줌(AI 없음 · 금고 꺼내 쓰기 · 허락 기간 규칙 그대로)", "polls": true, "canBlock": true, "live": false, "liveNote": "작업 서버에 POST /watch 가 배포돼야 생긴다(작업 서버 배포는 main 병합과 따로). 그 전에는 작업 서버가 404 → 지금처럼 '로그인이 필요해요' 막힘 + 연결 카드"},
+    {"id": "clock", "label": "시계(정한 시각)", "polls": false, "canBlock": false, "live": true},
+    {"id": "inbox", "label": "손님이 대화로 알려 준 답", "polls": false, "canBlock": false, "live": true},
+    {"id": "mail", "label": "연결된 메일(MCP)에서 그 스레드의 새 답만 읽음 — 답이 왔다 · 누구에게서 · 언제만 남긴다(본문 · 제목 없음)", "polls": true, "canBlock": true, "live": false, "liveNote": "읽는 도구 표(mailReaders)가 비어 있다 — 앱 심사 없이 붙는 메일 MCP 서버가 연결 목록에 아직 없다. 줄이 생기기 전에는 만들 때 손님 말(inbox) 길로 내려간다"}
+  ],
+  "kinds": [
+    {"id": "condition", "label": "세상의 조건", "what": "화면의 조건이 맞을 때(취소표 · 가격 · 재입고 · 빈자리)", "checks": ["page", "session"], "resume": ["notify", "continue"]},
+    {"id": "time", "label": "정한 시각", "what": "여는 시각이 될 때(접수 · 예매 · 선착순)", "checks": ["clock"], "resume": ["notify", "continue"]},
+    {"id": "reply", "label": "다른 사람의 답", "what": "몇 곳 가운데 몇 곳이 답할 때(답장 · 약속 · 견적)", "checks": ["inbox", "mail"], "resume": ["notify", "continue"]}
+  ],
+  "switches": [
+    {"from": "page", "to": "session", "on": "login", "why": "공개 화면을 읽었더니 로그인 화면이면, 그 확인부터 작업 서버 브라우저(맡겨 둔 로그인)로 읽는다 — 같은 주소 · 같은 조건 · 같은 확인 횟수"}
+  ],
+  "outcomes": [
+    {"id": "met", "label": "조건 맞음", "ends": true, "to": "woke", "resumes": true},
+    {"id": "expired", "label": "기한 지남", "ends": true, "to": "expired", "resumes": false},
+    {"id": "cancelled", "label": "손님이 그만둠", "ends": true, "to": "cancelled", "resumes": false},
+    {"id": "blocked", "label": "확인이 막힘", "ends": false, "to": "blocked", "resumes": false, "needs": "canBlock"},
+    {"id": "recovered", "label": "나중에 다시 풀림", "ends": false, "to": "watching", "resumes": false, "needs": "canBlock"},
+    {"id": "capped", "label": "확인 횟수 다 씀", "ends": true, "to": "capped", "resumes": false, "needs": "polls"}
+  ],
+  "blockReasons": {
+    "site_blocked": {"line": "그 사이트가 자동 확인을 막고 있어 천천히 다시 해 볼게요.", "card": null},
+    "login": {"line": "로그인해야 보이는 화면이에요. 그 사이트를 연결해 주시면 이어서 볼게요.", "card": "connect"},
+    "http": {"line": "그 화면이 열리지 않아 천천히 다시 해 볼게요.", "card": null},
+    "unreadable": {"line": "그 화면을 읽지 못해 천천히 다시 해 볼게요.", "card": null},
+    "network": {"line": "잠시 연결이 안 돼 천천히 다시 해 볼게요.", "card": null},
+    "channel": {"line": "메일 연결을 읽지 못했어요. 연결을 다시 확인해 주세요.", "card": null}
+  },
+  "statuses": {"watching": "지켜보는 중", "blocked": "막힘", "woke": "깨어남", "expired": "기한 지남", "capped": "확인 횟수 다 씀", "cancelled": "그만둠"},
+  "resumeLines": {
+    "started": "이어서 맡긴 일을 시작했어요.",
+    "notStarted": "맡긴 일은 시작하지 못했어요 — {why}",
+    "present": "이제 이어서 할게요."
+  },
+  "cells": [
+    {"check": "page", "outcome": "met", "applies": true, "live": true, "notice": {"title": "지켜보던 조건이 맞았어요", "line": "‘{name}’ — 지금 확인해 보세요.", "mail": true}},
+    {"check": "page", "outcome": "expired", "applies": true, "live": true, "notice": {"title": "지켜보기를 마쳤어요", "line": "‘{name}’ — 기한까지 조건이 맞지 않았어요.", "mail": true}},
+    {"check": "page", "outcome": "cancelled", "applies": true, "live": true, "notice": null},
+    {"check": "page", "outcome": "blocked", "applies": true, "live": true, "notice": {"title": "확인이 막혔어요", "line": "‘{name}’ — {why}", "mail": true}},
+    {"check": "page", "outcome": "recovered", "applies": true, "live": true, "notice": {"title": "다시 확인하고 있어요", "line": "‘{name}’ — 화면을 다시 읽을 수 있게 됐어요.", "mail": false}},
+    {"check": "page", "outcome": "capped", "applies": true, "live": true, "notice": {"title": "확인 횟수를 다 썼어요", "line": "‘{name}’ — {checks}번 확인했지만 조건이 맞지 않았어요. 더 지켜보려면 다시 말씀해 주세요.", "mail": true}},
+    {"check": "session", "outcome": "met", "applies": true, "live": false, "notice": {"title": "지켜보던 조건이 맞았어요", "line": "‘{name}’ — 지금 확인해 보세요.", "mail": true}},
+    {"check": "session", "outcome": "expired", "applies": true, "live": false, "notice": {"title": "지켜보기를 마쳤어요", "line": "‘{name}’ — 기한까지 조건이 맞지 않았어요.", "mail": true}},
+    {"check": "session", "outcome": "cancelled", "applies": true, "live": false, "notice": null},
+    {"check": "session", "outcome": "blocked", "applies": true, "live": false, "notice": {"title": "확인이 막혔어요", "line": "‘{name}’ — {why}", "mail": true}},
+    {"check": "session", "outcome": "recovered", "applies": true, "live": false, "notice": {"title": "다시 확인하고 있어요", "line": "‘{name}’ — 맡겨 두신 로그인으로 화면을 다시 읽을 수 있게 됐어요.", "mail": false}},
+    {"check": "session", "outcome": "capped", "applies": true, "live": false, "notice": {"title": "확인 횟수를 다 썼어요", "line": "‘{name}’ — {checks}번 확인했지만 조건이 맞지 않았어요. 더 지켜보려면 다시 말씀해 주세요.", "mail": true}},
+    {"check": "clock", "outcome": "met", "applies": true, "live": true, "notice": {"title": "정한 시각이 됐어요", "line": "‘{name}’ — 시작할 시각이에요.", "mail": true}},
+    {"check": "clock", "outcome": "expired", "applies": true, "live": true, "notice": {"title": "정한 시각을 놓쳤어요", "line": "‘{name}’ — 정한 시각에 시작하지 못했어요.", "mail": true}},
+    {"check": "clock", "outcome": "cancelled", "applies": true, "live": true, "notice": null},
+    {"check": "clock", "outcome": "blocked", "applies": false, "why": "시계는 막히지 않는다"},
+    {"check": "clock", "outcome": "recovered", "applies": false, "why": "막히지 않으니 다시 풀릴 것도 없다"},
+    {"check": "clock", "outcome": "capped", "applies": false, "why": "시각은 한 번 보고 끝난다(되풀이 확인 없음)"},
+    {"check": "inbox", "outcome": "met", "applies": true, "live": true, "notice": {"title": "기다리던 답이 왔어요", "line": "‘{name}’ — {of}곳 가운데 {got}곳이 답했어요.", "mail": true}},
+    {"check": "inbox", "outcome": "expired", "applies": true, "live": true, "notice": {"title": "답을 기다리다 기한이 지났어요", "line": "‘{name}’ — {of}곳 가운데 {got}곳이 답했어요.", "mail": true}},
+    {"check": "inbox", "outcome": "cancelled", "applies": true, "live": true, "notice": null},
+    {"check": "inbox", "outcome": "blocked", "applies": false, "why": "손님 말로만 들어오는 길이라 막힐 것이 없다(막힐 수 있는 받는 길은 mail)"},
+    {"check": "inbox", "outcome": "recovered", "applies": false, "why": "막히지 않으니 다시 풀릴 것도 없다"},
+    {"check": "inbox", "outcome": "capped", "applies": false, "why": "답은 손님이 알려 줄 때 알 뿐 되풀이해 확인하지 않는다(확인 횟수가 없다)"},
+    {"check": "mail", "outcome": "met", "applies": true, "live": false, "notice": {"title": "기다리던 답이 왔어요", "line": "‘{name}’ — {of}곳 가운데 {got}곳이 답했어요.", "mail": true}},
+    {"check": "mail", "outcome": "expired", "applies": true, "live": false, "notice": {"title": "답을 기다리다 기한이 지났어요", "line": "‘{name}’ — {of}곳 가운데 {got}곳이 답했어요.", "mail": true}},
+    {"check": "mail", "outcome": "cancelled", "applies": true, "live": false, "notice": null},
+    {"check": "mail", "outcome": "blocked", "applies": true, "live": false, "notice": {"title": "답을 받는 길이 막혔어요", "line": "‘{name}’ — {why}", "mail": true}},
+    {"check": "mail", "outcome": "recovered", "applies": true, "live": false, "notice": {"title": "답을 다시 받고 있어요", "line": "‘{name}’ — 메일을 다시 읽을 수 있게 됐어요.", "mail": false}},
+    {"check": "mail", "outcome": "capped", "applies": true, "live": false, "notice": {"title": "확인 횟수를 다 썼어요", "line": "‘{name}’ — 메일을 {checks}번 확인했어요. {of}곳 가운데 {got}곳이 답했어요.", "mail": true}}
+  ],
+  "_mailReaders": "메일 읽는 도구 표 — 줄 하나 = 연결 목록(lib/connect/mcp-catalog.ts)의 서버 하나에서 '스레드의 메시지 목록'을 주는 읽기 도구 하나. 그 서버가 검토됨(reviewed)이고 그 도구가 고정본에서 보이며 종류가 look(읽기)일 때만 부른다. 결과에서 읽는 칸: list(메시지 목록 자리) · from(보낸 사람) · at(시각) · mine(손님이 보낸 것 표시, 있으면). 본문 · 제목 칸은 읽지 않는다. thread 는 도구 입력에서 스레드 번호를 넣을 이름. source · checkedAt 은 그 회사 공식 문서와 읽은 날(연결 목록과 같은 기준). 지금은 비어 있다 — 메일 MCP 서버가 목록에 들어오면 한 줄을 더한다",
+  "mailReaders": [],
+  "examples": [
+    {"case": "기차 · 병원 취소 자리", "evidence": "둘러보기 카드 241 · 281 (지켜보다가 잡기)", "draft": {"name": "기차 취소표", "kind": "condition", "check": {"url": "https://example.com/train/seats", "test": {"type": "appears", "text": "예약가능"}}, "resume": {"do": "continue", "goal": "자리가 나면 예약 화면까지 가서 예약 확정 전에 물어봐 줘"}}},
+    {"case": "항공권 가격", "evidence": "둘러보기 카드 244 · 앱 코드 일감 항공권 가격 지켜보기", "draft": {"name": "제주 항공권 가격", "kind": "condition", "check": {"url": "https://example.com/flights/jeju", "test": {"type": "below", "value": 50000, "near": "최저가"}}, "resume": {"do": "notify"}}},
+    {"case": "재입고", "evidence": "둘러보기 카드 273", "draft": {"name": "운동화 재입고", "kind": "condition", "check": {"url": "https://example.com/item/42", "test": {"type": "disappears", "text": "품절"}}, "resume": {"do": "continue", "goal": "다시 들어오면 장바구니에 담기 전에 물어봐 줘"}}},
+    {"case": "당일 빈자리", "evidence": "둘러보기 카드 275", "draft": {"name": "오늘 저녁 빈자리", "kind": "condition", "check": {"url": "https://example.com/restaurant/today", "test": {"type": "appears", "text": "예약 가능"}}, "resume": {"do": "notify"}}},
+    {"case": "여는 시각에 잡기", "evidence": "둘러보기 카드 7장 (여는 시각에 잡기)", "draft": {"name": "공모 접수 시작", "kind": "time", "check": {"at": "2026-12-20T10:00"}, "resume": {"do": "continue", "goal": "접수 화면을 열고 제출 직전에 물어봐 줘", "startUrl": "https://example.com/apply"}}},
+    {"case": "메일 답장", "evidence": "둘러보기 카드 275 (답장 써서 보내기)", "draft": {"name": "임대인 답장", "kind": "reply", "check": {"need": 1, "of": 1, "from": ["임대인"]}, "resume": {"do": "continue", "goal": "답장이 오면 그 내용으로 회신 초안을 써 줘"}}},
+    {"case": "약속 잡기", "evidence": "둘러보기 카드 276 (약속 잡아 오기)", "draft": {"name": "세무사 상담 약속", "kind": "reply", "check": {"need": 1, "of": 1, "from": ["세무사"]}, "resume": {"do": "continue", "goal": "가능한 시간이 오면 약속을 확정하기 전에 물어봐 줘"}}},
+    {"case": "견적 여러 곳 비교", "evidence": "둘러보기 카드 278 (견적 받아 비교)", "draft": {"name": "인테리어 견적 3곳", "kind": "reply", "check": {"need": 3, "of": 3, "from": ["가", "나", "다"]}, "resume": {"do": "continue", "goal": "견적이 다 오면 표로 비교해 줘"}}},
+    {"case": "연결된 메일의 답장", "evidence": "둘러보기 카드 275 (답장 써서 보내기) · 메일함을 읽는 길", "draft": {"name": "거래처 답장", "kind": "reply", "check": {"need": 1, "of": 1, "from": ["거래처"], "mail": {"connection": "connection-1", "thread": "thread-1"}}, "resume": {"do": "notify"}}}
+  ]
+}

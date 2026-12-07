@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { deviceBrowserPlugin } from "../lib/agent/device/bridge";
 import { findRecipe } from "../lib/agent/recipes";
 import { remoteLive, type LiveTicket } from "../lib/agent/remote/live";
 import { clearSavedRun, readSavedRun, writeSavedRun, type SavedAgentTurn } from "../lib/agent/remote/storage";
@@ -8,6 +9,7 @@ import type { RunState } from "../lib/agent/run/types";
 import { readTyped } from "../lib/agent/typed";
 import { AgentRunCard, type AgentApproved, type AgentKept, type AgentRunLayout, type AgentRunLine } from "./agent-run-card";
 import { AppButton } from "./app-button";
+import { cleanEstablishment, QUEUE_LINE, waitUntilReady } from "../lib/agent/remote/session-ready";
 import styles from "./agent-remote.module.css";
 
 /*
@@ -76,7 +78,8 @@ export function useAgentRemoteRun(target: Target, origin?: SavedAgentTurn, layou
   }, [planId, recipeId, starting, origin, layout]);
 
   const runId = attached?.runId ?? null, ticket = attached?.ticket ?? null;
-  const connect = useMemo(() => (runId ? remoteLive(runId, ticket) : null), [runId, ticket]);
+  // 기기 안 브라우저를 돌릴 수 있는 앱이면 붙을 때 알린다(device=1 — 기기 작업일 때만 작업 서버가 걸음을 보낸다)
+  const connect = useMemo(() => (runId ? remoteLive(runId, ticket, { device: deviceBrowserPlugin() !== null }) : null), [runId, ticket]);
   const enabled = available && !closed;
   const card = enabled && connect && runId && planId && target
     ? <AgentRunCard key={runId} connect={connect} title={target.title} recipe={findRecipe(target.recipeId)} defaultOpen={attached?.opened} layout={layout}
@@ -102,8 +105,9 @@ export function AgentRemoteSlot({ target, origin, children }: { target: Target; 
  * runId 가 없으면(본인확인 입력 카드를 먼저 거치는 일) start() 가 같은 목표로 시작한다. 시작 단추는 없다.
  * onStarted: 화면이 시작했을 때 그 작업 번호(카드에 적어 둔다) · onMoment: 손님에게 새로 물을 것이 생겼을 때(대화를 시간 순서대로 놓는 데 쓴다) · onEnd: 끝났을 때
  */
-export type AgentWork = { runId?: string; goal: string; startUrl?: string; recipeId?: string; planId?: string; title: string; /** 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string };
-export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(runId: string): void; onMoment?(): void; onEnd?(state: RunState): void; /** 진행 중 한 줄을 위로(대화 머리줄) — 주면 진행 중에는 대화 안에 카드를 그리지 않는다 */ onLine?(line: AgentRunLine): void; /** 답이 받아진 승인 카드 — 대화 기록에 남긴다 */ onApproved?(card: AgentApproved): void; /** 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드) */ onKept?(card: AgentKept): void; /** 승인 카드 다음 말풍선(질문)의 모양 */ questionClassName?: string } = {}) {
+type StartReply = { runId?: string; live?: LiveTicket; error?: { code?: string; message?: string }; establishment?: unknown };
+export type AgentWork = { runId?: string; goal: string; startUrl?: string; recipeId?: string; planId?: string; title: string; /** 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** device: 손님 휴대폰 안 브라우저로(앱에서만 · 스위치 DEVICE_BROWSER_ENABLED) */ where?: "device" };
+export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(runId: string): void; onMoment?(): void; /** 도는 동안의 상태(걸음 포함) — 대화 안 '생각하는 중' 덩어리가 걸음을 한 줄씩 적는다 */ onState?(state: RunState): void; onEnd?(state: RunState): void; /** 진행 중 한 줄을 위로(대화 머리줄) — 주면 진행 중에는 대화 안에 카드를 그리지 않는다 */ onLine?(line: AgentRunLine): void; /** 답이 받아진 승인 카드 — 대화 기록에 남긴다 */ onApproved?(card: AgentApproved): void; /** 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드) */ onKept?(card: AgentKept): void; /** 승인 · 선택을 누른 때(true) · 답이 실패한 때(false) — 그 카드가 기록에 들어갈 때까지 결과 차례를 맡아 둔다 */ onHold?(on: boolean): void; /** 승인 카드 다음 말풍선(질문)의 모양 */ questionClassName?: string; /** 카드가 손님 대신 대화에 보낼 말(금고형 로그인 카드의 '기억나지 않나요' 메뉴) */ onSay?(text: string): void } = {}) {
   const available = useAgentRemoteAvailable(Boolean(work));
   const given = work?.runId ?? null;
   const [attached, setAttached] = useState<{ runId: string; ticket: LiveTicket | null } | null>(null);
@@ -112,20 +116,31 @@ export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(r
   const [gone, setGone] = useState(false);
   const [asked, setAsked] = useState("");
   const runId = attached?.runId ?? given, ticket = attached?.ticket ?? null;
+  // 대화가 시작한 일에 붙었을 때도 — 처음 일을 맡긴 직후 한 번 앱 알림 권한(앱 안에서만)
 
   const start = useCallback(async () => {
     if (!work || runId || starting) return;
     setStarting(true); setError("");
     try {
-      const res = await fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: work.goal, ...(work.startUrl ? { startUrl: work.startUrl } : {}), ...(work.recipeId ? { recipeId: work.recipeId } : {}), ...(work.planId ? { planId: work.planId, typed: readTyped(work.planId) } : {}), viewport: viewport("inline") }) });
-      const body = await res.json().catch(() => null) as { runId?: string; live?: LiveTicket; error?: { message?: string } } | null;
+      const ask = () => fetch("/api/agent/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal: work.goal, ...(work.where ? { where: work.where } : {}), ...(work.startUrl ? { startUrl: work.startUrl } : {}), ...(work.recipeId ? { recipeId: work.recipeId } : {}), ...(work.planId ? { planId: work.planId, typed: readTyped(work.planId) } : {}), viewport: viewport("inline") }) });
+      let res = await ask();
+      let body = await res.json().catch(() => null) as StartReply | null;
+      // 줄 섰다(대기열 스위치 AGENT_QUEUE_ENABLED — lib/agent/remote/session-ready.ts) — 거절이 아니다. '준비하는 중' 한 줄로 기다렸다가 준비되면 같은 일을 다시 시작한다
+      const first = body?.error?.code === "AGENT_QUEUED" ? cleanEstablishment(body.establishment) : null;
+      if (first) {
+        handlers.onLine?.({ text: QUEUE_LINE, open: () => undefined });
+        const ready = await waitUntilReady(first, { ask: async () => cleanEstablishment(((await (await fetch("/api/agent/session/establishment", { cache: "no-store" })).json().catch(() => null)) as { establishment?: unknown } | null)?.establishment), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now: Date.now });
+        handlers.onLine?.(null);
+        if (ready) { res = await ask(); body = await res.json().catch(() => null) as StartReply | null; }
+      }
       if (res.ok && body?.runId && body.live) { setAttached({ runId: body.runId, ticket: body.live }); handlers.onStarted?.(body.runId); }
       else setError(body?.error?.message || "지금은 시작하지 못했어요. 잠시 뒤 다시 말씀해 주세요.");
     } catch { setError("지금은 시작하지 못했어요. 잠시 뒤 다시 말씀해 주세요."); } finally { setStarting(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [work?.goal, work?.startUrl, work?.recipeId, work?.planId, runId, starting]);
 
-  const connect = useMemo(() => (runId ? remoteLive(runId, ticket) : null), [runId, ticket]);
+  // 기기 안 브라우저를 돌릴 수 있는 앱이면 붙을 때 알린다(device=1 — 기기 작업일 때만 작업 서버가 걸음을 보낸다)
+  const connect = useMemo(() => (runId ? remoteLive(runId, ticket, { device: deviceBrowserPlugin() !== null }) : null), [runId, ticket]);
   const card = available && connect && runId && work && !gone
     ? <AgentRunCard key={runId} connect={connect} title={work.title} recipe={work.recipeId ? findRecipe(work.recipeId) : null} layout="inline"
         onStatus={(status, state) => {
@@ -133,9 +148,10 @@ export function useAgentWorkRun(work: AgentWork | null, handlers: { onStarted?(r
           const mark = status === "needs_human" ? `${state.request?.id ?? ""}:${state.request?.since ?? state.handoff?.since ?? ""}` : "";
           if (mark && mark !== asked) { setAsked(mark); handlers.onMoment?.(); }
           if (status === "done" || status === "failed" || status === "stopped") handlers.onEnd?.(state);
+          else handlers.onState?.(state);
         }}
         onGone={() => setGone(true)} {...(handlers.onLine ? { onLine: handlers.onLine } : {})}
-        {...(work.emoji ? { emoji: work.emoji } : {})} {...(handlers.questionClassName ? { questionClassName: handlers.questionClassName } : {})} {...(handlers.onApproved ? { onApproved: handlers.onApproved } : {})} {...(handlers.onKept ? { onKept: handlers.onKept } : {})} />
+        {...(work.emoji ? { emoji: work.emoji } : {})} {...(handlers.questionClassName ? { questionClassName: handlers.questionClassName } : {})} {...(handlers.onApproved ? { onApproved: handlers.onApproved } : {})} {...(handlers.onKept ? { onKept: handlers.onKept } : {})} {...(handlers.onHold ? { onHold: handlers.onHold } : {})} {...(handlers.onSay ? { onSay: handlers.onSay } : {})} />
     : null;
   return { enabled: available, card, starting, error, gone, start };
 }

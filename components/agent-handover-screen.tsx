@@ -7,6 +7,7 @@ import { realClock } from "../lib/agent/remote/handover";
 import { supports, type LiveCaps } from "../lib/agent/remote/input";
 import { readTrackpadMode, writeTrackpadMode } from "../lib/agent/remote/storage";
 import { createGestures, fullscreenBox, type GestureBox, type GestureMode, type GestureView, type Gestures } from "../lib/agent/remote/trackpad";
+import { ScreenBackdrop } from "./screen-backdrop";
 import styles from "./agent-handover-screen.module.css";
 
 /*
@@ -54,7 +55,7 @@ export type HandoverScreenProps = {
   onDone(): void;
   onBack(): void;
   caps(): LiveCaps | null;
-  sendPointer(input: { type: "down" | "move" | "up"; x: number; y: number }): void;
+  sendPointer(input: { type: "down" | "move" | "up" | "context"; x: number; y: number }): void;
   sendScroll(input: { type: "scroll"; dx: number; dy: number; x: number; y: number }): void;
   /** 누르기 — 입력칸이면 키보드를 띄우고 보낸다(손짓 안에서 곧바로 불린다) */
   tapAt(x: number, y: number): void;
@@ -179,7 +180,8 @@ function HandoverScreen(props: HandoverScreenProps) {
   const spinning = !props.notice && (props.retrying || props.connecting);
   const cursorAt = view.cursor ? { x: view.cursor.x * box.width * view.zoom - view.pan.x, y: view.cursor.y * box.height * view.zoom - view.pan.y } : null;
 
-  return <section className={styles.screen} aria-label="서버 브라우저 화면" data-agent-handover="" data-mode={view.mode} data-zoom={view.zoom > 1 ? "" : undefined} style={{ touchAction: "none" }}>
+  return <section className={styles.screen} aria-label="서버 브라우저 화면" data-agent-handover="" data-screen-bg="black" data-mode={view.mode} data-zoom={view.zoom > 1 ? "" : undefined} style={{ touchAction: "none" }}>
+    <ScreenBackdrop />
     <div className={styles.stage} ref={stage}>
       <div ref={boxNode} className={styles.box} style={{ left: box.left, top: box.top, width: box.width, height: box.height, touchAction: "none" }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onMouseDown={keep}

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 화면 위젯 2×2 — 구현(앱 코드): 23 문서 C-2 값 그대로.
+     가운데 위 원 67(위 26) · 이름 12sp medium(위 103 · 좌우 10) · 왼쪽 아래 [대화] · 오른쪽 아래 [통화] 원 40(가장자리 10) · 아이콘 24/22 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background">
+
+    <ImageView
+        android:id="@+id/widget_face"
+        android:layout_width="67dp"
+        android:layout_height="67dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="26dp"
+        android:background="@drawable/widget_face_circle"
+        android:contentDescription="@string/app_name"
+        android:padding="12dp"
+        android:scaleType="fitCenter" />
+
+    <TextView
+        android:id="@+id/widget_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="103dp"
+        android:layout_marginEnd="10dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textColor="@color/widget_text"
+        android:textSize="12sp" />
+
+    <ImageView
+        android:id="@+id/widget_chat"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="10dp"
+        android:background="@drawable/widget_round_button"
+        android:contentDescription="@string/widget_chat"
+        android:scaleType="center"
+        android:src="@drawable/ic_widget_chat" />
+
+    <ImageView
+        android:id="@+id/widget_call"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="10dp"
+        android:background="@drawable/widget_round_button"
+        android:contentDescription="@string/widget_call"
+        android:scaleType="center"
+        android:src="@drawable/ic_widget_call" />
+</FrameLayout>

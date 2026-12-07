@@ -214,10 +214,9 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
       </div>
       {junkHint && <p className={styles.junk} role="status">{NOT_A_BUSINESS_HINT}</p>}
       <div className={styles.actions}>
-        <div className={styles.starters}>
+        <div className={styles.starters} data-home-starters="">
           {STARTERS.map(({ label, idea }) => <button key={label} type="button" className={styles.starter} onClick={() => { if (idea) { setText(idea); submit(idea); } else router.push(newChatEntryHref("exploring")); }}>{label}</button>)}
         </div>
-        <span className={styles.spacer} />
         <button type="submit" className={styles.send} aria-label="대화 시작하기">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
         </button>

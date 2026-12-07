@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { clearAllShownNotices } from "../../../lib/push/web-client";
+import { useState, type ReactNode } from "react";
 import { WORK_ALERT_SWITCHES, type WorkAlertSwitch } from "../../../lib/prefs/settings-menu";
 import styles from "./my.module.css";
 
@@ -13,7 +14,7 @@ import styles from "./my.module.css";
  */
 type Values = Record<WorkAlertSwitch, boolean>;
 
-export function WorkAlerts({ initial }: { initial: Values | null }) {
+export function WorkAlerts({ initial, children }: { initial: Values | null; /** 같은 묶음에 붙는 다른 알림 줄(예약한 일 알림 — ScheduleAlertSwitch) */ children?: ReactNode }) {
   const [values, setValues] = useState<Values | null>(initial);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<"saved" | "failed" | null>(null);
@@ -26,6 +27,8 @@ export function WorkAlerts({ initial }: { initial: Values | null }) {
       .then(async (res) => (res.ok ? ((await res.json()) as { prefs?: Values }).prefs ?? null : null)).catch(() => null);
     setValues(saved ? { enabled: saved.enabled, progress: saved.progress, hidden: saved.hidden } : before);
     setBusy(false); setNote(saved ? "saved" : "failed");
+    // 내용 숨김을 켜면 이미 뜬 알림을 모두 닫는다(참고 앱 3절 — lib/push/web-client.ts)
+    if (saved?.hidden && key === "hidden") void clearAllShownNotices();
   };
 
   return <div data-my-work-alerts={values ? "" : "off"} aria-busy={busy || undefined}>
@@ -40,6 +43,7 @@ export function WorkAlerts({ initial }: { initial: Values | null }) {
           <p id={`my-switch-${item.id}`} className={styles.pillNote}>{item.line}</p>
         </div>;
       })}
+      {children}
     </div>
     <p className={styles.alertNote} role="status" data-failed={note === "failed" ? "" : undefined}>
       {!values ? "지금은 대신 하는 일이 꺼져 있어 바꿀 수 없어요." : note === "saved" ? "저장했어요" : note === "failed" ? "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요." : ""}

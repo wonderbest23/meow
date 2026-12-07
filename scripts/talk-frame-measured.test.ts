@@ -73,22 +73,26 @@ async function main() {
     assert.ok(!/<nav[^>]*aria-label="자율 채팅 화면"/.test(side) && !/SIDE_SCREENS\.map/.test(side), "둘러보기 · 내 설정 위의 글자 탭은 없앤다(아래 탭 줄로)");
   });
 
-  await rule("R-LAYOUT-2 머리줄 — 떠 있다 · 왼쪽 44 원(테두리 #E1E1E1, 아이콘 #4C4C4C) · 로고 원 54(#E5E5E5) · 이름 알약(#E0E0E0) · 위 100 흐림 · 새 대화 없음", () => {
-    const head = decl(frameCss, ".head"), round = decl(frameCss, ".round"), logo = decl(frameCss, ".logo"), pill = decl(frameCss, ".pill"), name = decl(frameCss, ".pill b"), fade = decl(frameCss, ".fade");
+  await rule("R-LAYOUT-2 머리줄 — 떠 있다 · 왼쪽 44 원(테두리 #E1E1E1, 아이콘 #4C4C4C) · 로고 원 54(#E5E5E5 — 미니앱 44 의 바탕) · 가운데 이름 알약 없음 · 위 100 흐림 · 새 대화 없음", () => {
+    const head = decl(frameCss, ".head"), round = decl(frameCss, ".round"), logo = decl(frameCss, ".logo"), fade = decl(frameCss, ".fade");
     assert.equal(head.position, "absolute", "내용 위에 떠 있다"); assert.ok(!head.background && !head["background-color"], "막대 바탕 없음");
     assert.equal(round.width, px(M.frame.button)); assert.equal(round.height, px(M.frame.button)); assert.equal(round["border-radius"], "50%");
     assert.equal(round.border, `1px solid ${hex(M.frame.buttonBorder)}`); assert.equal(hex(round.color), hex(M.frame.buttonIcon)); assert.equal(hex(round.background), "#ffffff");
     assert.equal(head["padding-left"], px(M.frame.side), "왼쪽 여백 16");
     assert.equal(logo.width, px(M.frame.logo)); assert.equal(logo.height, px(M.frame.logo)); assert.equal(logo.border, `1px solid ${hex(M.frame.logoBorder)}`);
-    assert.equal(pill.border, `1px solid ${hex(M.frame.pillBorder)}`); assert.equal(pill["border-radius"], px(M.status.pillRadius));
-    assert.equal(name["font-size"], px(M.frame.name)); assert.equal(name["font-weight"], "700"); assert.equal(hex(name.color), "#000000");
+    // 이름 알약 — 쉬는 동안은 없고(2026-12-05 사장님: 눌러도 아무 일 없는 단추 모양을 두지 않는다), 일하는 동안만 눌리는 링크로 뜬다(다시 잼 2026-12-06: 상태 한 줄은 알약 안 이름 밑 — 맨몸 글자는 말풍선과 겹친다)
+    const pill = decl(frameCss, ".pill");
+    assert.equal(pill.border, `1px solid ${hex(M.frame.pillBorder)}`); assert.equal(pill["border-radius"], px(M.status.pillRadius)); assert.equal(hex(pill.background), hex(M.frame.background), "알약 바탕은 안 비치는 화면 바탕색");
+    assert.equal((frame.match(/styles\.pill/g) ?? []).length, 1, "알약은 한 곳에서만 그린다");
+    // 바꾼 까닭: 2026-12-06 사장님 결정 — 진행 글은 대화 안 '생각하는 중' 덩어리(app/plan/talk/TalkThinking.tsx). 알약에는 이름만 — 진행 글이 들어오면 떨어진다
+    assert.match(frame, /: working \? <div [^>]*><Link href=\{profile \? TALK_PROFILE_HREF : TALK_SETTINGS_HREF\} className=\{styles\.pill\}[^>]*><b>\{TALK_PARTNER\}<\/b><\/Link><\/div> : null;/, "일하는 동안만 · 눌리는 링크(프로필 · 내 설정) · 이름만(진행 글 없음)");
     assert.equal(fade.height, `calc(${px(M.frame.fade)} + env(safe-area-inset-top))`, "위 100 흐림");
     assert.match(fade.background, /^linear-gradient\(var\(--talk-bg\), transparent\)$/, "바탕색 → 투명");
     assert.equal(fade["pointer-events"], "none");
     assert.ok(!/새 대화|SquarePen|new=1/.test(frame + nav), "머리줄 · 서랍에 새 대화가 없다");
     assert.match(frame, /aria-expanded=\{drawer\}/, "☰ 은 서랍을 연다(다른 화면으로 가지 않는다)");
     assert.match(frame, /<img src="\/today-startup-mark-2026-128\.webp"/, "캐릭터 자리는 우리 로고");
-    assert.match(frame, /TALK_PARTNER/, "이름은 우리 이름");
+    assert.match(nav, /\{TALK_PARTNER\}<\/strong>/, "서랍 이름은 우리 이름");
     assert.ok(!/BusinessAppChrome/.test(frame), "기존 채팅 틀(왼쪽 줄 · 둥근 판 · 그라데이션)을 쓰지 않는다");
     assert.equal(hex(decl(frameCss, ".page")["--talk-bg"]), hex(M.frame.background), "대화 바탕 흰색");
   });
@@ -138,24 +142,35 @@ async function main() {
     assert.match(talk, /"전송 안 됨"/); assert.match(talk, /"전송됨"/); assert.match(talk, /"읽음"/);
   });
 
-  await rule("R-STATUS-1 진행은 머리줄 한 줄(13 #B2B2B2)뿐 — 점 깜빡 · [화면 보기] · 대화 안 '끝났어요' 줄 없음", () => {
-    const status = decl(frameCss, ".status");
-    assert.equal(status["font-size"], px(M.status.size)); assert.equal(hex(status.color), hex(M.status.color));
-    assert.equal(talk.split("data-talk-activity").length - 1, 1, "상태 한 줄은 하나");
-    assert.match(talk, /status=\{statusLine\}/, "머리줄에 놓인다");
-    const line = talk.slice(talk.indexOf("const statusLine"), talk.indexOf("return <TalkFrame"));
-    assert.ok(!/<button|<i |화면 보기|workLine\.open/.test(line), "상태 한 줄에는 글만 — 점 깜빡 · [화면 보기] 없음");
+  /*
+   * 바꾼 까닭(2026-12-06 사장님 결정 "[참고 앱]은 상단에 진행중이 뜨잖아. 우리는 채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼"):
+   * 진행은 참고 앱의 머리줄 한 줄(13 #B2B2B2) 대신 대화 안 '생각하는 중' 덩어리 하나. 글 크기 13 은 실측 상태 줄 값을 그대로 빌린다(우리 것 표 lib/look/ours.json).
+   * 점 깜빡 · [화면 보기] · 대화 안 '끝났어요' 줄 없음은 그대로 지킨다.
+   */
+  await rule("R-STATUS-1 진행은 대화 안 '생각하는 중' 덩어리뿐(머리줄 한 줄 대신) — 머리줄 진행 글 · 점 깜빡 · [화면 보기] · 대화 안 '끝났어요' 줄 없음", () => {
+    const ours = JSON.parse(read("lib/look/ours.json")).thinking.vars as Record<string, string>;
+    assert.equal(ours["--think-line-size"], px(M.status.size), "단계 줄 글 크기 = 실측 상태 줄 13"); assert.equal(ours["--think-head-size"], px(M.status.size), "머리 글 크기 = 실측 상태 줄 13");
+    assert.ok(!/data-talk-activity/.test(talk), "옛 상태 한 줄(머리줄 · 대화 안)이 없다");
+    assert.ok(!/status=\{/.test(talk) && /working=\{working\}/.test(talk), "머리줄에는 이름 알약만(진행 글을 넘기지 않는다)");
+    assert.ok(!/^\.status \{/m.test(frameCss), "머리줄 상태 줄 모양(.status)을 남기지 않는다");
+    const block = read("app/plan/talk/TalkThinking.tsx");
+    assert.ok(!/<i |화면 보기|workLine\.open|<a /.test(block), "덩어리에는 글과 펼침 단추만 — 점 깜빡 · [화면 보기] 없음");
     const work = part(cards, "WorkCard");
     assert.ok(!/<FoldedLine/.test(work), "일 카드는 끝나도 대화에 '끝났어요 · 멈췄어요' 줄을 남기지 않는다(결과는 AI 가 말로 — 4-4)");
-    assert.ok(!/준비하는 중/.test(work), "진행 중 줄도 대화에 없다");
+    assert.ok(!/준비하는 중/.test(work), "진행 중 줄도 일 카드에 없다(덩어리에만)");
   });
 
-  await rule("R-STATUS-2 타자 중 말풍선 — 48×33 #F4F4F4 · 점 3개 5 #AAAAAA · 답 글이 오기 전에만", () => {
-    const box = decl(talkCss, ".typing"), dot = decl(talkCss, ".typing i");
-    assert.equal(box.width, px(M.typing.width)); assert.equal(box.height, px(M.typing.height)); assert.equal(hex(box.background), hex(M.typing.background));
-    assert.equal(dot.width, px(M.typing.dot)); assert.equal(dot.height, px(M.typing.dot)); assert.equal(hex(dot.background), hex(M.typing.dotColor));
-    assert.match(talk, /const typing = streaming === message\.id && !message\.text\.trim\(\) && !message\.cards\?\.length/, "흘러나오는 답에 글 · 카드가 아직 없을 때만");
-    assert.match(talk, /typing && <p className=\{styles\.typing\} data-talk-typing aria-label="답을 쓰는 중"><i \/><i \/><i \/><\/p>/, "점 3개");
+  // 바꾼 까닭(2026-12-06 사장님 결정): 답 글 앞의 타자 중 점 셋(실측 3-2) 자리를 '생각하는 중' 덩어리가 대신한다 — 같은 자리(답 말풍선 바로 앞) · 같은 때(글 · 카드가 오면 멈춤)
+  await rule("R-STATUS-2 답 글이 오기 전 — 점 셋 말풍선 대신 '생각하는 중' 덩어리(답 말풍선 바로 앞 · 글 · 카드가 오면 멈춤)", async () => {
+    assert.ok(!/data-talk-typing|styles\.typing/.test(talk), "점 셋 말풍선을 그리지 않는다");
+    assert.ok(!/^\.typing\b/m.test(talkCss), "점 셋 모양(.typing)을 남기지 않는다");
+    assert.match(talk, /const typing = streaming === message\.id && !message\.text\.trim\(\) && !message\.cards\?\.length/, "흘러나오는 답에 글 · 카드가 아직 없을 때(묶음 모서리 규칙 data-typing)");
+    assert.match(talk, /top \? <TalkThinkingBlock key=\{`\$\{message\.id\}-thinking`\} view=\{top\}/, "덩어리는 그 답 말풍선 바로 앞");
+    const { thinkingStart, thinkingSee } = await import("../lib/talk/thinking");
+    const begun = thinkingStart(1_000, "ask");
+    assert.ok(!begun.endedAt, "보내자마자 도는 중");
+    assert.ok(thinkingSee(begun, { type: "text", text: "네" }, 2_000)?.endedAt, "답 글이 오면 멈춘다");
+    assert.ok(thinkingSee(begun, { type: "card", card: { kind: "result", id: "r", planId: "p", what: "plan", title: "t", line: "l", href: "/x" } }, 2_000)?.endedAt, "카드가 오면 멈춘다");
   });
 
   await rule("R-FAIL-1 보내기 실패 — [다시 보내기] · 빨간 글 없음 · 입력창 위 회색 띠(37 #F4F4F4 · 14 #7A7A7A) · 연결되면 저절로", () => {
@@ -236,9 +251,15 @@ async function main() {
     assert.equal(decl(choiceCss, ".rows").gap, px(M.choice.rowGap));
     assert.equal(no.width, px(M.choice.number)); assert.equal(hex(no.background), hex(M.choice.numberBackground)); assert.equal(no["font-size"], px(M.choice.numberText)); assert.equal(hex(no.color), hex(M.choice.numberColor));
     const pick = part(first, "AutonomyChoice");
-    assert.match(pick, /<AgentChoiceCard view=\{\{ question: INTRO_QUESTION, options: OPTIONS \}\}/, "첫 대화 선택지도 같은 부품");
-    assert.match(first, /const OPTIONS = AUTONOMY_LEVELS\.map/, "보기는 내 설정과 같은 세 단계");
+    // 첫 대화의 자율 단계는 밀어서 고르는 3칸 막대(2026-12-06 사장님 — 참고 앱의 번호 선택지와 일부러 다르다). 묶음 값은 선택지 카드와 같다
+    const firstCss = read("app/plan/talk/talk-first.module.css");
+    const firstCard = decl(firstCss, ".card");
+    assert.equal(hex(firstCard.background), hex(M.choice.background)); assert.equal(firstCard["border-radius"], px(M.choice.radius)); assert.equal(firstCard.padding, px(M.choice.pad)); assert.equal(firstCard["max-width"], px(M.choice.width));
+    assert.match(pick, /<input type="range" min=\{0\} max=\{LAST\} step=\{1\} value=\{index\} disabled=\{done \|\| busy\}/, "막대 하나 — 고른 뒤에는 더 못 민다");
+    assert.match(first, /const LAST = AUTONOMY_LEVELS\.length - 1;/, "보기는 내 설정과 같은 세 단계");
+    assert.match(first, /const START = autonomyIndex\("max_auto"\);/, "처음 자리는 오른쪽 끝(최대한 알아서)");
     assert.match(pick, /fetch\("\/api\/prefs\/autonomy", \{ method: "PUT"/, "고르면 내 설정과 같은 곳에 저장");
+    assert.match(pick, /\{level\.label\}<\/b>\s*<p className=\{styles\.line\}>\{level\.line\}<\/p>/, "밀면 위의 이름 · 한 줄이 그 단계로 바뀐다");
     assert.match(choiceTsx, /disabled=\{Boolean\(picked\)\}/, "고른 뒤에는 더 못 누른다");
     // 4-2 고른 뒤: 고른 줄만 흰 + 오른쪽 ✓(다른 줄은 흐려짐) — 전역의 '못 누르는 단추 흐림'이 고른 줄까지 흐리게 했다(미리보기에서 opacity 0.46 으로 잼)
     assert.equal(decl(choiceCss, ".card .rows button:disabled").opacity, "1 !important", "고른 줄은 흐리지 않는다(전역 button:disabled 의 !important 를 이긴다)");
@@ -252,7 +273,7 @@ async function main() {
     assert.equal(row["min-height"], px(M.attach.row)); assert.equal(row["font-size"], px(M.attach.text)); assert.equal(tile.width, px(M.attach.tile)); assert.equal(tile.height, px(M.attach.tile));
     assert.match(talk, /<button type="button" className=\{styles\.plus\} aria-label="첨부"/, "입력창 왼쪽 +");
     const menu = read("app/plan/talk/TalkAttachMenu.tsx");
-    assert.match(menu, /href=\{agentConnectionsHref\(planId\)\}/, "연결된 앱 → 기존 '앱 · 서비스 연결' 화면");
+    assert.match(menu, /href=\{APPS_HREF\}/, "연결된 앱 → 나 탭 › 앱 · 서비스 연결(scripts/connect-apps.test.ts)");
     assert.deepEqual([...menu.matchAll(/<\/span>([^<]+)<\/(?:button|Link)>/g)].map((hit) => hit[1]), M.attach.rows, "줄 글 · 순서(실측 3-11)");
     assert.match(menu, /export const ATTACH_READY = true;/, "앞 세 줄을 그린다(보내기 전 줄 · 말풍선 모양은 scripts/talk-extras-2.test.ts)");
   });
@@ -260,7 +281,8 @@ async function main() {
   await rule("3-12 위로 올렸을 때만 '최신으로' 원 48", () => {
     const latest = decl(talkCss, ".latest");
     assert.equal(latest.width, px(M.latest.size)); assert.equal(latest.height, px(M.latest.size)); assert.equal(latest["border-radius"], "50%");
-    assert.match(talk, /\{away && <button type="button" className=\{styles\.latest\}/, "아래에 있지 않을 때만");
+    // 위로 올린 채 새 답이 오면 그 자리를 새 답 알약이 대신한다(실측 10 §12-2 · talk-bubble-delivery 2) — ∨ 원은 여전히 아래에 있지 않을 때만
+    assert.match(talk, /\{away && \(fresh \? <TalkNewAnswer [^}]*\} onOpen=\{latest\} \/> : <button type="button" className=\{styles\.latest\}/, "아래에 있지 않을 때만");
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 실측 규칙이 지켜지지 않아요`); process.exitCode = 1; }

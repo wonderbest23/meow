@@ -1,15 +1,13 @@
 /*
  * 사람 탭 — 참고 앱 실측 2-5(lib/talk/measured.json people · 1dp = 1px):
- *   바탕 #F7F7F7(틀 background) · 좌우 16 · 제목 22 굵게 · 오른쪽 파란 글 #4797EF
+ *   바탕 #F7F7F7(틀 background) · 좌우 16 · 제목 22 굵게 · 사람 추가 = 머리줄 오른쪽 원 44(2-1 · 12-2 — 참고 앱 제목 줄 파란 글 단추는 '새 묶음'이라 두지 않음)
  *   검색 알약 46 #EDEDED · 흰 카드 r21 안쪽 8 · 카드 사이 12 · 묶음 머리 48(글 17 굵게, 카드 왼쪽에서 16) · 접기 칸 48
  *   사람 줄 56 · 얼굴 40(이름은 카드 왼쪽에서 72) · 이름 16
  *   빈 상태 카드: 그림 78 · 제목 18 굵게 · 설명 14 · 검정 알약 43
- * 실측 없는 값: 숫자 · 설명 회색(#999999 — 서랍 묶음 라벨 실측색) · 얼굴 바탕(#F4F4F4 — AI 말풍선 실측색) · 시트 안 입력칸 · 묶음 고르기 단추.
+ * 앱 코드(lib/talk/app-code-tokens.json): 숫자 · 설명 회색 = textSecondary(#000 50%) · 얼굴 바탕 #F4F4F4 = surfaceRaised.
+ * 대입: 묶음 고르기 단추 = 둘러보기 칩 실측(2-4: 32 알약 · 15 · 500 · 고르면 검정) · 시트 안 입력칸 = 12-10-a 입력칸 실측.
  */
 .screen { display: grid; gap: 12px; min-width: 0; }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
-.title { margin: 0; color: #000000; font-size: 22px; font-weight: 700; line-height: 28px; }
-.action { flex: none; min-height: 44px; padding: 0 0 0 12px; border: 0; background: none; color: #4797ef; font-size: 16px; font-weight: 600; cursor: pointer; }
 .search { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 16px; border-radius: 23px; background: #ededed; color: #7a7a7a; }
 .search:focus-within { outline: 3px solid var(--app-focus-ring); outline-offset: 2px; }
 .search svg { flex: none; width: 20px; height: 20px; }
@@ -22,21 +20,25 @@
 .fold { display: grid; place-items: center; width: 48px; height: 48px; margin-left: auto; color: #4c4c4c; }
 .fold svg { width: 20px; height: 20px; transition: transform .15s ease-out; }
 .groupHead[aria-expanded="false"] .fold svg { transform: rotate(180deg); }
-.row { display: flex; align-items: center; gap: 16px; width: 100%; min-width: 0; min-height: 56px; padding: 0 8px; border: 0; background: none; color: #000000; text-align: left; cursor: pointer; }
+.row { display: flex; align-items: center; gap: 16px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 56px; padding: 0 8px; border: 0; background: none; color: #000000; text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .row:last-child { margin-bottom: 4px; }
 .face { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #f4f4f4; color: #4c4c4c; font-size: 16px; font-weight: 700; }
 .name { min-width: 0; overflow: hidden; font-size: 16px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .empty { display: flex; flex-direction: column; align-items: center; padding: 28px 20px 24px; text-align: center; }
 .emptyArt { display: block; width: 78px; height: 78px; }
+/* 아래 두 줄은 뒤 규칙보다 앞서게 같은 이름을 겹쳐 쓴다(앞 주석의 앱 코드 · 대입 값) */
+.count, .emptyText.emptyText, .sheetNote.sheetNote { color: rgb(0 0 0 / .5); }
+.picks.picks button { height: 32px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: #f4f4f4; font-size: 15px; font-weight: 500; }
+.picks.picks button[aria-pressed="true"] { background: #000000; color: #ffffff; }
 .emptyTitle { margin: 12px 0 0; color: #000000; font-size: 18px; font-weight: 700; line-height: 22px; }
 .emptyText { margin: 10px 0 0; color: #999999; font-size: 14px; line-height: 18px; word-break: keep-all; }
 .emptyButton { display: inline-flex; align-items: center; justify-content: center; min-height: 43px; margin-top: 20px; padding: 0 20px; border-radius: 22px; background: #000000; color: #ffffff; font-size: 15px; font-weight: 600; text-decoration: none; }
 .form { display: grid; gap: 12px; }
-.field { box-sizing: border-box; width: 100%; height: 48px; padding: 0 16px; border: 0; border-radius: 24px; background: #eaeaea; color: #000000; font: inherit; font-size: 16px; }
-.field::placeholder { color: #8a8a8a; }
+/* 입력칸 = 참고 앱 입력칸 실측(10 §12-10-a 금고 로그인 카드): #F4F4F4 · 높이 44 · r12 · 글 17 · 자리글 #929292. 안쪽 좌우 16 은 실측 대기
+   사이트 전역 규칙(휴대폰 입력칸 글 16 !important · 화면 틀의 자리글 색)이 덮어서 같은 세기로 실측 값을 되돌린다(17 은 16 보다 커서 확대 막기 규칙의 뜻도 지킨다) */
+.field { box-sizing: border-box; width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #f4f4f4; color: #000000; font: inherit; font-size: 17px !important; }
+.form .field::placeholder { color: #929292; }
 .picks { display: flex; gap: 8px; }
 .picks button { flex: 1; min-height: 44px; border: 0; border-radius: 22px; background: #f4f4f4; color: #000000; font-size: 16px; font-weight: 600; cursor: pointer; }
 .picks button[aria-pressed="true"] { background: #000000; color: #ffffff; }
-.submit, .remove { min-height: 48px; border: 0; border-radius: 24px; background: #000000; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer; }
-.remove { width: 100%; background: #f4f4f4; color: #f96e6e; }
-.sheetNote { margin: -8px 0 16px; color: #999999; font-size: 14px; text-align: center; }
+.submit { min-height: 48px; border: 0; border-radius: 24px; background: #000000; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer; }

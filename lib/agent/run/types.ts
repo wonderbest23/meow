@@ -1,5 +1,6 @@
 import type { IdentityPart } from "../identity";
 import type { AgentRecipe, AgentVault, HandoffReason } from "../types";
+import type { FailKind } from "./fail-kinds";
 import type { AgentRequest } from "./requests";
 
 /*
@@ -17,8 +18,11 @@ export type HumanReason = HandoffReason;
 /** 두뇌가 고르는 한 걸음. note 는 손님에게 보일 쉬운 말(없으면 엔진이 만든다) */
 export type AgentAction =
   | { kind: "navigate"; url: string; note?: string }
-  /** irreversible: 두뇌가 스스로 '되돌릴 수 없는 버튼'이라고 표시 — 표시하면 반드시 손님에게 넘어간다(표시하지 않아도 guard 가 버튼 글자로 잡는다) */
-  | { kind: "click"; x: number; y: number; irreversible?: "submit" | "payment"; note?: string }
+  /**
+   * irreversible: 두뇌가 스스로 '되돌릴 수 없는 버튼'이라고 표시 — 표시하면 반드시 손님에게 넘어간다(표시하지 않아도 guard 가 버튼 글자로 잡는다)
+   * hold: 손님이 하지 말라고 한 단계의 단추 — 누르지 않고 그 바로 앞에서 승인 카드를 연다(단계 · 연결 '알아서'와 상관없이 늘 묻는다 · 참고 앱 실측 2026-12-06 상황 2-나)
+   */
+  | { kind: "click"; x: number; y: number; irreversible?: "submit" | "payment"; hold?: true; note?: string }
   | { kind: "type"; text: string; note?: string }
   | { kind: "key"; key: string; note?: string }
   /** 고르는 칸(드롭다운)에서 선택지 하나를 고른다 — 선택지 목록은 화면 그림에 나오지 않는 브라우저가 많아(맥 크롬) 누르기 · 키로는 못 고른다 */
@@ -30,7 +34,8 @@ export type AgentAction =
   | { kind: "ask_human"; reason: HumanReason; message: string }
   /** 손님에게 보기 가운데 하나를 고르게 한다(승인 요청 카드의 choice) — 고른 보기가 다음 걸음의 지난 일로 돌아온다 */
   | { kind: "ask_choice"; question: string; options: string[] }
-  | { kind: "done"; summary: string; result?: { label: string; value: string } }
+  /** compare: 여러 개를 견준 결과(이름 · 값 · 상품 주소 · 그림) — 받는 쪽(lib/talk/compare.ts cleanCompare)이 다시 거른다 */
+  | { kind: "done"; summary: string; result?: { label: string; value: string }; compare?: unknown }
   | { kind: "fail"; reason: string };
 
 /** 화면에서 누르거나 입력할 수 있는 것 하나 — 드라이버가 읽어 준다. 안전 검사(guard)가 두뇌 말을 믿지 않고 이것으로 판단한다 */
@@ -66,15 +71,21 @@ export type ScreenRead = { text: string; elements: ScreenElement[]; /** 지금 �
 export type Observation = { url: string; title: string; screenshot?: Uint8Array; text?: string; elements?: ScreenElement[]; focused?: number | null };
 
 /** 금고 값의 어느 부분 — 아이디 · 비밀번호(칸에 입력) · 로그인 상태(쿠키 묶음을 브라우저에 되돌림) */
-export type SecretPart = "username" | "password" | "session" | IdentityPart;
-/** 두뇌 · 기록이 볼 수 있는 금고 항목의 겉모습 — 값은 없다. identity: 본인확인 정보(이름 · 생년월일 · 휴대폰 — lib/agent/identity.ts) */
-export type SealedRefView = { id: string; site: string; kind: "login" | "session" | "identity"; label: string };
+/** totp: 사이트 2단계 키로 만든 6자리 코드(시드가 아니다 — lib/agent/vault-login/totp.ts). 이름은 금고 사용 기록의 칸 이름(username · password · totp)과 같다 */
+export type SecretPart = "username" | "password" | "totp" | "session" | IdentityPart;
+/**
+ * 두뇌 · 기록이 볼 수 있는 금고 항목의 겉모습 — 값은 없다. identity: 본인확인 정보(이름 · 생년월일 · 휴대폰 — lib/agent/identity.ts).
+ * 금고형 로그인 종류(totp · app_password · api_key · address · phone — lib/agent/vault-login/items.ts). text: 읽어도 되는 종류(주소 · 전화)만 한 줄
+ */
+export type SealedRefView = { id: string; site: string; kind: "login" | "session" | "identity" | "totp" | "app_password" | "api_key" | "address" | "phone"; label: string; text?: string };
 
 /** 손님이 넘겨받아 하는 입력 — 좌표는 화면 픽셀. 엔진은 이것을 기록하지 않는다 */
 /** 넘겨받기 입력(화면 픽셀) — 약속과 허용 표는 lib/agent/remote/input.ts. paste · text 의 글은 브라우저에 넣고 버린다(어디에도 남기지 않는다) */
 export type HumanInput =
   | { type: "tap"; x: number; y: number }
   | { type: "down" | "move" | "up"; x: number; y: number }
+  /** 오른쪽 클릭(두 손가락 톡) */
+  | { type: "context"; x: number; y: number }
   | { type: "text"; text: string }
   | { type: "paste"; text: string }
   | { type: "key"; key: string; mods?: Array<"Control" | "Shift"> }
@@ -107,11 +118,14 @@ export interface BrowserDriver {
   /** 금고에서 꺼낸 로그인 상태를 되돌린다 — site 에 속한 쿠키만 받아들인다 */
   restoreSession(data: string, site: string): Promise<void>;
   close(): Promise<void>;
+  /** (있으면) 바로 앞 goto 의 첫 문서 HTTP 번호 — 사이트가 막았는지 알아채는 데만 쓴다(site-block.ts). 모르면 null */
+  readonly lastStatus?: number | null;
 }
 
 /** 두뇌에게 건네는 지난 걸음 — 손님이 넘겨받은 동안의 일은 '넘겨받았다'는 사실만 있다 */
 export type HistoryItem =
-  | { by: "agent"; action: AgentAction; outcome: "ok" | "blocked" | "asked"; reason?: string }
+  /** fail: 막힌 까닭의 종류(fail-kinds.ts — 없는 주소 · 내부 주소 …). 있으면 두뇌에게 그 종류의 설명이 간다 */
+  | { by: "agent"; action: AgentAction; outcome: "ok" | "blocked" | "asked"; reason?: string; fail?: FailKind }
   | { by: "human"; reason: HumanReason }
   /** 엔진이 두뇌에게 묻지 않고 한 일 — identity: 금고의 본인확인 정보를 넣고 인증 요청을 보냈고, 손님이 앱에서 승인했다(값은 없다) · pressed: 손님이 승인한 그 버튼 하나를 눌렀다 */
   | { by: "engine"; did: "identity" }
@@ -120,7 +134,11 @@ export type HistoryItem =
   | { by: "customer"; said: "declined" | "handed"; label: string }
   | { by: "customer"; said: "chose"; option: string }
   /** 엔진이 주소 규칙 때문에 화면을 떠났다(리다이렉트로 내부 주소에 닿음) */
-  | { by: "engine"; did: "left"; reason: string };
+  | { by: "engine"; did: "left"; reason: string }
+  /** 이 사이트의 다른 페이지는 열렸는데 이 페이지만 막혔다 — 엔진이 마지막으로 열린 페이지로 돌려놓았다(lib/agent/run/site-block.ts) */
+  | { by: "engine"; did: "detour"; site: string }
+  /** 결제 지킴이(payment-guard.ts)가 결제 뒤 화면을 봤다 — confirmed: 확인 번호 · 완료 글(note = 번호) · error: 결제 오류 글(note) · unknown: 결제됐는지 모름 */
+  | { by: "engine"; did: "payment"; state: "confirmed" | "error" | "unknown"; note: string };
 
 /**
  * 과제 — 작업 설명서가 없어도 되는 일의 모양. 두뇌는 목표를 보고 스스로 길을 찾는다. 작업 설명서는 '있으면 참고하는 메모'(BrainInput.recipe)일 뿐이다.
@@ -139,7 +157,8 @@ export type BrainInput = { goal: string; task?: AgentTask; recipe?: AgentRecipe;
  */
 export interface SealedAccess {
   refs(): Promise<SealedRefView[]>;
-  use(refId: string, part: SecretPart, sink: (plain: string) => Promise<void>): Promise<void>;
+  /** at: 지금 페이지 — 주면 저장한 로그인은 그 사이트 · 하위 주소 · 같은 서비스 묶음에서만 열린다(lib/agent/vault-login/scope.ts) */
+  use(refId: string, part: SecretPart, sink: (plain: string) => Promise<void>, at?: { host: string }): Promise<void>;
   /** 손님이 동의했을 때만 부른다 — 로그인 상태를 금고에 넣는다 */
   saveSession(site: string, label: string, data: string): Promise<void>;
 }
@@ -163,6 +182,8 @@ export type RunState = {
   id: string;
   /** 참고한 작업 설명서 — 없으면 빈 글(자유 과제) */
   recipeId: string;
+  /** 어디서 열렸는가 — device: 손님 휴대폰 안 브라우저(lib/agent/device). 없으면 서버 브라우저 */
+  where?: "device";
   /** 카드 제목(목표 요약 — 메모가 있으면 그 일의 이름) · 손님이 맡긴 목표 */
   title?: string;
   goal?: string;
@@ -176,9 +197,13 @@ export type RunState = {
   /** 사람이 필요한 순간 — needs_human 일 때만. request 에서 만들어진다(요청 장부를 모르는 예전 화면이 읽는다) */
   handoff: { reason: HumanReason; message: string; since: number; /** '다음부터 자동으로 로그인할까요?'를 물을 수 있는 자리인가 */ offerSave: boolean; /** 손님이 방금 같은 까닭으로 마쳤다고 했는데 아직 끝나지 않아 다시 넘겼다 */ retry?: boolean; /** 화면에서 할 일이 없다 — 손님은 휴대폰의 이 앱에서 승인만 하고 [인증했어요]를 누른다(화면을 펼치지 않는다) */ approve?: { app: string } } | null;
   /** 끝났을 때 — 한 일 요약과 결과(접수 번호 등) */
-  result: { summary: string; label?: string; value?: string } | null;
+  result: { summary: string; label?: string; value?: string; compare?: unknown; /** 숫자 대조(number-guard.ts)로 뺀 줄 수 — 화면 글은 남기지 않고 이 수만(작업 서버 기록 · 로그) */ unchecked?: number } | null;
   /** 실패 · 중지 까닭(쉬운 말) */
   ended: string | null;
+  /** 사이트가 서버 브라우저를 막아서 끝났을 때만 — 대화가 이것을 보고 다음 길(lib/agent/site-routes.ts)로 넘어간다. 글 · 화면 내용은 없다 */
+  blocked?: { site: string; kind: "blocked" | "install"; signal: string } | null;
+  /** 일부 페이지만 막혀 열리는 다른 페이지로 대신 본 사이트 — 결과를 전할 때 제한을 한 줄로 밝힌다(참고 앱 실측: 쿠팡 검색 결과) */
+  detours?: Array<{ site: string }>;
   startedAt: number;
   endedAt: number | null;
 };

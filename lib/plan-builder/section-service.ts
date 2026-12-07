@@ -2,10 +2,14 @@ import "server-only";
 import { withUsageContext } from "../llm/usage-context";
 import { recordServiceFailure, runFailureAlertsNow } from "../ops/failure-alerts";
 import { flushWorkNoticesNow } from "../agent/remote/notices";
+import { sweepTalkSchedules } from "../schedule/server";
+import { sweepTalkWaits } from "../wait/server";
+import { withWaitSweep } from "../wait/wire";
 import { sweepDueLeadNotifications } from "../landing/lead-notifications";
 import { runWeeklyReportsNow } from "../landing/weekly-report-runner";
 import { pollAutoRegistrations } from "../landing/domain-registrar";
 import { purgeExpiredLeadsNow } from "../landing/lead-retention";
+import { runRetentionPurgeNow } from "../retention/purge";
 import { sweepConfirmingOrders } from "../payments/stuck-confirming";
 import { runTaxRemindersNow } from "../operations/tax-reminders";
 import { runJourneyAlertsNow } from "../notify/journey-alerts";
@@ -13,7 +17,7 @@ import { PLAN_BLUEPRINT } from "./blueprint";
 import { generateSection } from "./section-generator";
 import { buildSectionOutline, OUTLINE_MAX_CHARS } from "./section-outline";
 import { renderPlanMarkdown } from "./markdown";
-import { resolveLLMConfig, resolvePlanningLLMConfig } from "../llm/config";
+import { resolveLLMConfig, resolvePlanWritingLLMConfig } from "../llm/config";
 import { readCoach, coachContext, coachDocumentRevision, type CoachState } from "./coach";
 import type { ServerPlan } from "./plan-server-store";
 import { confirmedIntakeContext } from "./intake-context";
@@ -98,7 +102,7 @@ export async function generatePlanOutline(job: PlanOutlineJob): Promise<{ ok: bo
   const plan = state.plans.find((item) => item.id === job.planId);
   if (!plan) return { ok: false };
   const coach = readCoach(plan.answers);
-  const config = coach ? resolvePlanningLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
+  const config = coach ? resolvePlanWritingLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
   if (!config) return { ok: false };
   const context = coach ? coachContext(coach, planFinancialReference(coach, plan.answers)) : JSON.stringify(state.business ?? {});
   const outline = await buildSectionOutline(config, { planTitle: plan.title, planType: plan.planType, context, keys: job.sections.map(s => `${s.chapterId}/${s.sectionId}`) });
@@ -193,7 +197,7 @@ export async function generateAndSaveSection(job: PlanSectionJob): Promise<{ ok:
     : [];
 
   const coach = readCoach(plan.answers);
-  const config = coach ? resolvePlanningLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
+  const config = coach ? resolvePlanWritingLLMConfig(job.ownerHash) : resolveLLMConfig(job.ownerHash, "anthropic");
   const { markdown: written, source } = await generateSection(config, {
     chapter,
     section,
@@ -340,7 +344,13 @@ async function runServiceOperation(input: z.infer<typeof serviceRequestSchema>) 
         console.info("[failure-alerts]", JSON.stringify(failures));
         // 서버 작업 알림 중 미뤄 둔 것('직접 하실 일' 메일 3분 기다림 · 밤 · 다시 보내기) — lib/agent/remote/notices.ts
         const workNotices = await step("work_notices", flushWorkNoticesNow);
-        const result = { ok: true, ...leads, weekly, tax, journey, domains, purged, payments, failures, workNotices };
+        // 예약 작업(자율 채팅) — TALK_SCHEDULE_ENABLED 가 꺼져 있으면 저장소도 부르지 않고 { off: true } (lib/schedule/server.ts)
+        const talkSchedules = await step("talk_schedules", () => sweepTalkSchedules());
+        // 기다렸다 깨어나 잇기 — TALK_WAIT_ENABLED 가 꺼져 있으면 저장소도 만들지 않고 { off: true }, 결과 줄에도 칸이 생기지 않는다(lib/wait/server.ts · wire.ts)
+        const waits = await step("talk_waits", () => sweepTalkWaits());
+        // 보관 기간이 지난 줄 지우기(lib/retention/rules.ts 표) — 하루 한 번 KST 4시, 스위치 RETENTION_PURGE_ENABLED 가 꺼져 있으면 { off: true }
+        const retention = await step("retention_purge", () => runRetentionPurgeNow());
+        const result = withWaitSweep({ ok: true, ...leads, weekly, tax, journey, domains, purged, payments, failures, workNotices, talkSchedules, retention }, waits);
         // 실패·마이그레이션 필요 사유가 있으면 전체 결과를 남긴다(예약 실행 로그는 앞 200자만 남겨 뒤쪽 결과가 잘렸다)
         if (/_FAILED|query_failed|migration_required|delete_failed/.test(JSON.stringify(result))) console.warn("[sweep] attention", JSON.stringify(result).slice(0, 2000));
         return Response.json({ result });

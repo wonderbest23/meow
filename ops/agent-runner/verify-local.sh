@@ -48,8 +48,9 @@ AGENT_RUNNER_KEY=$KEY
 AGENT_VAULT_KEY=$VAULT_KEY
 AGENT_ALLOWED_ORIGINS=https://oneulstart.com
 AGENT_MAX_CONCURRENT=2
-AGENT_DAILY_RUN_LIMIT=$runs
+AGENT_GLOBAL_DAILY_RUN_LIMIT=$runs
 AGENT_HANDOFF_TIMEOUT_MINUTES=$minutes
+AGENT_DRAIN_MAX_MINUTES=0.05
 AGENT_VERIFY_FAKE_SITE=1
 AGENT_BRAIN=scripted
 ENV
@@ -94,7 +95,8 @@ if grep -q "검증 전용 스위치 AGENT_VERIFY_FAKE_SITE=1" <<<"$BOOT_LOG"; th
 echo "  바인드: $(docker port "$NAME" 18311/tcp)"
 smoke main
 
-echo "[7-0] 컨테이너를 다시 띄움(SIGTERM → 정리 → 다시 시작)"
+# 검증 환경은 내려가기 한도가 3초(AGENT_DRAIN_MAX_MINUTES=0.05) — 손님 차례에 멈춰 있는 일(r3)이 한도에 닿아 '다시 시작돼 멈췄어요'로 닫히는 길을 본다
+echo "[7-0] 컨테이너를 다시 띄움(SIGTERM → 돌던 일 기다림 3초 → 정리 → 다시 시작)"
 STOP_START=$(date +%s)
 docker stop "$NAME" >/dev/null
 echo "  내려가는 데 $(( $(date +%s) - STOP_START ))초 · 종료 번호 $(docker inspect "$NAME" --format '{{.State.ExitCode}}')(0 이면 스스로 정리하고 내려감)"

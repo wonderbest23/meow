@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ACCOUNT_CARD, ALERT_LINKS, ERASE_ROW, isControl, isSoon, MENU_CONTROLS, MENU_ICONS, MY_LAYOUT, MY_MENU_GROUPS, MY_SUB_SCREENS, SOON_LABEL, WORK_ALERT_SWITCHES, type MenuRow } from "../lib/prefs/settings-menu";
+import { ACCOUNT_CARD, ALERT_LINKS, CONTROL_SCREENS, ERASE_ROW, isAction, isControl, isSoon, MENU_ACTIONS, MENU_CONTROLS, MENU_ICONS, MY_LAYOUT, MY_MENU_GROUPS, MY_SUB_SCREENS, SOON_LABEL, WORK_ALERT_SWITCHES, type MenuRow } from "../lib/prefs/settings-menu";
 
 /*
  * 설정 메뉴의 일반 규칙 — '죽은 줄이 없다' + '순서 · 묶음 · 줄 모양은 참고 앱 실측대로'(저장소 밖 명세 10 의 2-7 · 9장 R-LAYOUT-4).
@@ -42,29 +42,30 @@ const rows: Array<{ row: MenuRow; where: string }> = MY_MENU_GROUPS.flatMap((gro
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.id), MY_LAYOUT.filter((id) => MY_MENU_GROUPS.some((group) => group.id === id)), "묶음 표의 순서가 화면 순서와 같다");
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.title), ["개인정보 · 보안", "앱 사용", "고객 지원"], "묶음 이름");
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.rows.map((row) => row.id)), [
-    ["payments", "autonomy", "ai-consent", "security", "erase"],
-    ["alerts", "theme"],
+    ["payments", "autonomy", "app-lock", "ai-consent", "security", "erase-talk", "erase-offers", "erase"],
+    ["alerts", "theme", "widget"],
     ["support", "policy"],
   ], "묶음마다 줄 순서 — 참고 앱 순서(결제 수단 → 권한 → 계정 보호 · 알림 → 화면 · 도움말 → 약관)에 우리에게만 있는 줄을 가장 가까운 자리에");
   // 결제 내역(우리에게만 있는 줄)은 참고 앱 '결제 수단' 자리 — 개인정보 · 보안 묶음 맨 위, 기존 내 계정 화면의 결제 내역 칸으로 간다(2026-12-04 지시: 결제 내역처럼 우리에게만 있는 줄은 알맞은 묶음에)
-  assert.ok(rows.some(({ row }) => row.id === "payments" && !isSoon(row) && !isControl(row) && row.href === "/plan/me#me-payments" && row.label === "결제 내역"), "결제 내역 줄 → 내 계정 화면의 결제 내역 칸");
+  assert.ok(rows.some(({ row }) => row.id === "payments" && !isSoon(row) && !isControl(row) && !isAction(row) && row.href === "/plan/me#me-payments" && row.label === "결제 내역"), "결제 내역 줄 → 내 계정 화면의 결제 내역 칸");
   assert.equal(ACCOUNT_CARD.line, "내 계정", "계정 카드 회색 줄은 '내 계정'(실측) — 결제 내역은 줄이 따로 있다");
   // 개인정보 · 보안 묶음만 맨 위에 안내 카드(실측) — 누르면 안내 하위 화면
   assert.deepEqual(MY_MENU_GROUPS.map((group) => Boolean(group.note)), [true, false, false], "안내 카드는 개인정보 · 보안 묶음에만");
   assert.equal(MY_MENU_GROUPS[0].note?.href, MY_SUB_SCREENS.privacy.href, "안내 카드 → 개인정보 · 보안 안내 화면");
   // '어디까지 알아서 할까요'는 참고 앱 '권한' 자리 — 하위 화면(3칸 슬라이더)으로 간다. 알림도 하위 화면
-  assert.ok(rows.some(({ row }) => row.id === "autonomy" && !isSoon(row) && !isControl(row) && row.href === MY_SUB_SCREENS.autonomy.href), "단계 줄 → 단계 하위 화면");
-  assert.ok(rows.some(({ row }) => row.id === "alerts" && !isSoon(row) && !isControl(row) && row.href === MY_SUB_SCREENS.alerts.href), "알림 줄 → 알림 하위 화면");
+  assert.ok(rows.some(({ row }) => row.id === "autonomy" && !isSoon(row) && !isControl(row) && !isAction(row) && row.href === MY_SUB_SCREENS.autonomy.href), "단계 줄 → 단계 하위 화면");
+  assert.ok(rows.some(({ row }) => row.id === "alerts" && !isSoon(row) && !isControl(row) && !isAction(row) && row.href === MY_SUB_SCREENS.alerts.href), "알림 줄 → 알림 하위 화면");
   // 참고 앱에만 있는 줄은 만들지 않는다
   const labels = rows.map(({ row }) => row.label).join(" ");
-  assert.ok(!/결제 수단|공개 범위|차단|위젯|언어|의견|버전/.test(labels), "참고 앱에만 있는 줄이 없다");
+  assert.ok(!/결제 수단|공개 범위|차단|언어|의견|버전/.test(labels), "참고 앱에만 있는 줄이 없다");
   const ids = [...rows.map(({ row }) => row.id), ACCOUNT_CARD.id, ...MY_MENU_GROUPS.flatMap((group) => (group.note ? [group.note.id] : []))];
   assert.equal(new Set(ids).size, ids.length, "줄 id 가 겹치지 않는다");
   for (const { row, where } of rows) {
     assert.ok(!("line" in row), `${where}: 줄 모양은 아이콘 + 이름 + › — 설명 줄이 없다(실측)`);
     assert.ok(row.label.length <= 16, `${where}: 이름은 짧게(16자 안 — 375px 에서 한 줄) — ${row.label}`);
     assert.ok((MENU_ICONS as readonly string[]).includes(row.icon), `${where}: 아이콘은 정해진 표에서 — ${row.icon}`);
-    if (isControl(row)) assert.ok((MENU_CONTROLS as readonly string[]).includes(row.control), `${where}: 바로 바꾸는 줄은 정해진 부품만 — ${row.control}`);
+    if (isControl(row)) { assert.ok((MENU_CONTROLS as readonly string[]).includes(row.control), `${where}: 바꾸는 설정 줄은 정해진 부품만 — ${row.control}`); checkHref(CONTROL_SCREENS[row.control], `${where} · 하위 화면`); }
+    else if (isAction(row)) assert.ok((MENU_ACTIONS as readonly string[]).includes(row.action), `${where}: 바로 하는 일 줄은 정해진 부품만 — ${row.action}`);
     else if (isSoon(row)) assert.ok(/^지금은 /.test(row.now) && row.now.length <= 60, `${where}: 준비 중 줄은 '지금은 …' 으로 지금 할 수 있는 길을 말한다 — ${row.now}`);
     else checkHref(row.href, where);
   }
@@ -95,8 +96,10 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
   assert.equal(SOON_LABEL, "준비 중");
   assert.match(soon, /<button type="button"[^>]*onClick=\{/, "누르는 단추다(눌러도 아무 일 없는 줄이 아니다)");
   assert.match(soon, /aria-expanded=\{open\}/, "열림 상태를 알린다");
-  assert.match(soon, /<StatusBadge[^>]*>\{SOON_LABEL\}<\/StatusBadge>/, "누르기 전에도 '준비 중' 표시가 보인다");
-  assert.match(soon, /role="status"[^>]*>\{open \? `\$\{SOON_LABEL\}이에요\. \$\{now\}` : ""\}/, "누르면 '준비 중이에요. 지금은 …' 한 줄이 열린다");
+  // 글은 화면 언어 표(lib/i18n)에서 넘겨받고, 안 넘기면 한국어 그대로(SOON_LABEL) — 한국어 표 값이 같은지는 scripts/i18n-foundation.test.ts
+  assert.match(soon, /badge = SOON_LABEL, line = `\$\{SOON_LABEL\}이에요\. \$\{now\}`/, "기본 글은 '준비 중' · '준비 중이에요. 지금은 …'");
+  assert.match(soon, /<StatusBadge[^>]*>\{badge\}<\/StatusBadge>/, "누르기 전에도 '준비 중' 표시가 보인다");
+  assert.match(soon, /role="status"[^>]*>\{open \? line : ""\}/, "누르면 '준비 중이에요. 지금은 …' 한 줄이 열린다");
   assert.match(soon, /<MenuIcon name=\{icon\}/, "다른 줄과 같은 모양(아이콘 + 이름)");
   assert.ok(!/href=/.test(soon), "준비 중 줄은 다른 화면으로 가지 않는다");
 }
@@ -106,19 +109,20 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
   const screen = read("app/plan/my/My.tsx");
   assert.match(screen, /MY_MENU_GROUPS\.map/, "묶음은 표에서 그린다");
   assert.match(screen, /group\.note && <Link/, "안내 카드도 표에서");
-  assert.match(screen, /row\.control === "ai-consent" && <AiConsentRow \/>/, "AI 동의 줄은 동의 부품(AiConsentRow)으로");
-  assert.equal((screen.match(/<AiConsentRow \/>/g) ?? []).length, 1, "AI 동의 줄은 표를 거쳐 한 번만 그린다");
+  assert.match(screen, /row\.control === "ai-consent" && <AiConsentValue className=\{styles\.rowValue\} \/>/, "AI 동의 줄은 다른 줄과 같은 줄 + 오른쪽 회색 값(AiConsentValue) — 실측 12-3-a");
+  assert.equal((screen.match(/<AiConsentValue /g) ?? []).length, 1, "AI 동의 줄은 표를 거쳐 한 번만 그린다");
+  assert.ok(!/<AiConsentRow/.test(screen), "내 설정 줄 안에 알약 단추 부품(AiConsentRow)이 없다 — 바꾸기는 하위 화면 스위치에서(실측 12-3-b)");
   assert.match(screen, /isSoon\(row\) \? <SoonRow/, "준비 중 줄은 SoonRow 로");
   // 화면 순서 = 표의 순서(사용량 → 연결 → 묶음 → 계정)
   const at = (needle: string) => { const index = screen.indexOf(needle); assert.ok(index > 0, `화면에 ${needle} 이 있다`); return index; };
   const order = [at('data-my-section="usage"'), at('data-my-section="links"'), at("MY_MENU_GROUPS.map"), at('data-my-section="account"')];
   assert.deepEqual([...order].sort((a, b) => a - b), order, "화면 순서가 MY_LAYOUT 과 같다");
   const hrefs = [...screen.matchAll(/href=\{([^}]+\)?)\}/g)].map((match) => match[1]);
-  for (const href of hrefs) assert.ok(["row.href", "agentConnectionsHref()", "group.note.href", "ACCOUNT_CARD.href"].includes(href), `화면에 손으로 적은 주소가 없다(표 또는 기존 주소 함수만) — ${href}`);
+  for (const href of hrefs) assert.ok(["row.href", "agentConnectionsHref()", "APPS_HREF", "group.note.href", "ACCOUNT_CARD.href", "CONTROL_SCREENS[row.control]"].includes(href), `화면에 손으로 적은 주소가 없다(표 또는 기존 주소 함수만) — ${href}`);
   assert.ok(!/href="/.test(screen), "화면에 글자 그대로 적은 주소가 없다");
   assert.ok(!/href="#"|onClick=\{\(\) => \{\}\}|onClick=\{undefined\}/.test(screen), "빈 링크 · 빈 onClick 이 없다");
-  // 연결 카드 — 연결한 서비스 이름 + 개수, 누르면 기존 '앱 · 서비스 연결' 화면(연결 추가 · 끊기는 거기서)
-  assert.match(screen, /href=\{agentConnectionsHref\(\)\}[^>]*data-my-connections/, "연결 카드 → 기존 연결 화면");
+  // 연결 카드 — 연결한 서비스 이름 + 개수, 누르면 나 탭 › 앱 · 서비스 연결(연결 추가 · 끊기는 거기서 — scripts/connect-apps.test.ts)
+  assert.match(screen, /href=\{APPS_HREF\}[^>]*data-my-connections/, "연결 카드 → 앱 · 서비스 연결 화면");
   assert.match(screen, /connections\.map\(\(item, index\) => <span key=\{item\.id\} data-my-connection=\{item\.id\}/, "연결한 서비스 이름을 보인다");
   assert.match(read("app/plan/my/page.tsx"), /filter\(\(item\) => item\.connected\)\.map\(\(item\) => \(\{ id: item\.id, name: item\.name \}\)\)/, "연결한 것만 · 이름만 넘긴다");
   // 하위 화면 — 표의 주소마다 화면이 있고, 같은 틀(← 원 단추 + 가운데 제목)을 쓴다
@@ -128,7 +132,20 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
     assert.match(page, new RegExp(`<SubScreen id="${id}" title=\\{MY_SUB_SCREENS\\.${id}\\.title\\}`), `${id}: 하위 화면 틀 + 표의 제목`);
     assert.ok(existsSync(join(ROOT, `app${sub.href}/loading.tsx`)), `${id}: 로딩 모양이 있다`);
   }
-  assert.match(read("app/plan/my/alerts/page.tsx"), /<WorkAlerts initial=\{workAlerts\} \/>/, "알림 화면에 작업 알림 스위치");
+  assert.match(read("app/plan/my/alerts/page.tsx"), /<WorkAlerts initial=\{workAlerts\}(?: \/>|>)/, "알림 화면에 작업 알림 스위치(같은 묶음의 다른 줄은 안쪽에 — 예약한 일 알림)");
+  // 앱에서만 보이는 줄(app: true) — 기기 부품이 있는 새 앱에서만 그린다(웹 · 옛 앱에는 눌러도 할 수 없는 줄이 없다)
+  const appRows = rows.filter(({ row }) => !isSoon(row) && !isControl(row) && !isAction(row) && row.app === true).map(({ row }) => row.id);
+  assert.deepEqual(appRows, ["app-lock", "widget"], "앱에서만 보이는 줄은 앱 잠금 · 위젯");
+  assert.match(screen, /row\.app \? <AppOnlyRow key=\{row\.id\}><RowLink row=\{row\} \/><\/AppOnlyRow>/, "앱 줄은 AppOnlyRow 로 감싼다");
+  const appOnly = read("app/plan/my/AppOnlyRow.tsx");
+  assert.match(appOnly, /setShow\(deviceAvailable\(\)\)/, "기기 부품이 있을 때만 보인다");
+  assert.match(read("lib/native-device.ts"), /isPluginAvailable\?\.\(DEVICE_PLUGIN\) === true/, "옛 앱(부품 없음)을 isPluginAvailable 로 가린다 — registerPlugin 의 빈 껍데기로 판단하지 않는다");
+  const lock = read("app/plan/my/AppLockSwitches.tsx");
+  assert.match(lock, /APP_LOCK_SWITCHES/, "앱 잠금 스위치는 표에서");
+  assert.match(lock, /result\.reason === NO_DEVICE_LOCK\) showToast\(APP_LOCK_TOAST\)/, "기기 잠금이 없으면 켜지지 않고 토스트(실측 12-3-c)");
+  assert.match(lock, /fetch\("\/api\/prefs\/work-notices", \{ method: "PUT"[^\n]*hidden: next/, "알림에서 내용 가리기 = 작업 알림 내용 숨김과 같은 값");
+  assert.match(lock, /앱 잠금은 앱에서만 켤 수 있어요/, "웹에서는 왜 못 켜는지 보인다(죽은 스위치가 아니다)");
+  assert.ok(!/type="password"|inputMode="numeric"/.test(lock), "앱 자체 비밀번호가 없다 — 기기 잠금을 빌려 쓴다");
   assert.match(read("app/plan/my/alerts/page.tsx"), /ALERT_LINKS\.map/, "알림 화면의 둘째 묶음은 표에서");
   assert.match(read("app/plan/my/privacy/page.tsx"), /PRIVACY_FACTS\.map/, "개인정보 안내 화면은 안내 표에서");
   const alerts = read("app/plan/my/WorkAlerts.tsx");

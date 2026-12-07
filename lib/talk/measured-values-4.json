@@ -1,0 +1,26 @@
+{
+  "_": "실측 값 맞추기 4 — 로그인 안내 · 사람 탭(14 문서 3장 X-20 · X-21 · Y-47 · Y-55). 참고 앱에서 잰 값만(저장소 밖 10 문서 [실측]). 단위 dp = CSS px. 시험: scripts/measured-values-4.test.ts(소스) · scripts/ui-rules-measured-values-4.mjs(화면).",
+  "loginGate": {
+    "section": "10 §12-2-a 빈 상태(가운데 제목 + 검정 알약 — 그림 · 설명 줄은 우리에게 없음)",
+    "title": 17,
+    "titleColor": "#4D4D4D",
+    "button": 45,
+    "buttonWidth": 158,
+    "buttonBackground": "#000000",
+    "buttonColor": "#FFFFFF",
+    "buttonText": 17
+  },
+  "input": {
+    "section": "10 §12-10-a 금고 로그인 카드 입력칸",
+    "background": "#F4F4F4",
+    "height": 44,
+    "radius": 12,
+    "text": 17,
+    "placeholder": "#929292"
+  },
+  "headAction": {
+    "section": "10 §2-1(연락처 탭 머리줄 오른쪽 = 사람 추가 원) · §12-2 · §12-4-b(머리줄 오른쪽 원 44)",
+    "size": 44,
+    "right": 16
+  }
+}

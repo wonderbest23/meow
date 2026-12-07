@@ -95,12 +95,17 @@ export function createScriptedBrain(script: SiteScript = {}): Brain {
             return observation.focused === passwordAt ? { kind: "use_secret", ref: login.id, part: "password" } : { kind: "click", ...center(elements[passwordAt]), note: "비밀번호 칸을 골랐어요" };
           }
           const button = elements.find((el) => irreversibleButton(el) === "login");
-          const pressed = history.filter((item) => item.by === "agent" && item.action.kind === "click" && item.outcome === "ok" && item.action.note === "로그인 버튼을 눌렀어요").length;
+          // 이 값(금고 번호)의 비밀번호를 넣은 뒤로 누른 적이 있는가 — 틀려서 새 값을 받으면 그 값으로 한 번 더 누른다
+          const poured = history.findLastIndex((item) => item.by === "agent" && item.action.kind === "use_secret" && item.action.ref === login.id && item.action.part === "password" && item.outcome === "ok");
+          const pressed = history.slice(poured + 1).filter((item) => item.by === "agent" && item.action.kind === "click" && item.outcome === "ok" && item.action.note === "로그인 버튼을 눌렀어요").length;
           if (button && !pressed) return { kind: "click", ...center(button), note: "로그인 버튼을 눌렀어요" };
           // 넣었는데도 로그인 화면이면(비밀번호가 바뀜 등) 손님에게
         }
         return { kind: "ask_human", reason: "login", message };
       }
+      // 2-0) 인증번호를 받는 단추가 있고 인증번호 칸은 아직 없다(아이디 찾기 같은 다른 길의 페이지) — 받기를 누른다. 번호는 사이트가 아는 손님 휴대폰으로 가고, 칸은 손님 몫(엔진이 otp 카드)
+      const sendCode = elements.find((el) => (el.kind === "button" || el.kind === "link") && !el.submit && /인증\s*(번호|코드)\s*(받기|요청|전송|보내기)$/.test(el.label.replace(/\s+/g, " ").trim()));
+      if (sendCode && !elements.some((el) => (el.kind === "input" || el.kind === "textarea") && /인증\s*(번호|코드)/.test(el.label))) return { kind: "click", ...center(sendCode), note: `'${sendCode.label.trim().slice(0, 20)}'을(를) 눌렀어요` };
       const loggedIn = history.some((item) => item.by === "human" && item.reason === "login");
       if (script.loginPath?.length && !loggedIn) {
         for (const pattern of [...script.loginPath].reverse()) {

@@ -1,6 +1,8 @@
 import { mustAsk, normalizeAutonomy, type ActionKind, type AutonomyLevel } from "../../prefs/autonomy";
+import { fillScope } from "../vault-login/scope";
 import { loginSaveAllowed, sitePolicy } from "./site-policy";
-import { APPROVAL_DECLINE, verbForButton, verbForStep } from "./approval";
+import { connectionModeAt, type ConnectionPermissionTable } from "../connection-settings";
+import { APPROVAL_DECLINE, approvalButton, verbForButton, verbForStep } from "./approval";
 import { checkUrl, onSites, siteName, type UrlGate } from "./net-guard";
 import type { RequestKind } from "./requests";
 import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefView } from "./types";
@@ -10,7 +12,7 @@ import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefVie
  * 일마다 허용 사이트 목록에 기대던 안전을 일반 규칙으로 옮겼다(scripts/agent-run.test.ts · scripts/agent-general.test.ts 가 고정).
  *   1) 주소: https 공개 사이트만. 사설 · 내부 주소 · 우리 자신의 주소 · 금지 스킴으로 가지 않는다(net-guard.ts). 연결하기처럼 한 사이트에 묶인 일(pin)은 그 사이트 밖으로도 가지 않는다
  *   2) 되돌리기 어려운 버튼(제출 · 신청 · 결제 · 송금 · 보내기 · 삭제 · 탈퇴 · 동의 확정 …)은 에이전트가 누르지 않는다 — 승인 요청 카드(approve)로 묻는다.
- *      승인해도 결제 · 송금 · 최종 제출은 이 단계에서 누르지 않고 화면을 넘긴다(pressTier 표의 hand). 그 밖은 승인한 그 버튼 하나만 엔진이 누른다(press).
+ *      승인해도 결제 · 송금 · 탈퇴 · 서명 · 발행은 누르지 않고 화면을 넘긴다(pressTier 표의 hand). 그 밖(최종 제출 포함 — 사장님 결정 D4)은 승인한 값 그대로일 때 그 버튼 하나만 엔진이 누른다(press).
  *      손님이 거절한 버튼은 다시 묻지도 누르지도 않는다
  *   3) 비밀번호 · 주민등록번호 · 카드 · 계좌 · 인증번호 칸에는 에이전트가 입력하지 않는다 — 손님에게 넘긴다(login · otp · browser 카드)
  *      — 하나뿐인 예외: 손님이 금고에 맡긴 그 사이트의 로그인(use_secret). 값은 금고가 드라이버에 바로 넣고 두뇌는 보지 못한다
@@ -18,7 +20,7 @@ import type { AgentAction, HumanReason, Observation, ScreenElement, SealedRefVie
  *      신청서 칸 표가 있는 일(typing "facts")은 표의 값만 넣는다(지어낸 값 금지). 표가 없는 자유 과제(typing "free")는 찾는 말 같은 글을 넣을 수 있다.
  *      개인 식별 번호처럼 생긴 글은 어디에도 넣지 않는다
  *   5) '어디까지 알아서 할까요'(lib/prefs/autonomy.ts) — 한 걸음을 그 표의 행동으로 나누고(actionKindOf · buttonKind) mustAsk 가 true 면 승인 카드로 묻는다.
- *      단계가 바꾸는 것은 '되돌릴 수 있는 · 어려운 일반 행동 앞에서 묻느냐'뿐이다 — 위 1) 3) 4) 와 결제 · 송금 · 최종 제출 · 정부 사이트의 hand 는 단계와 상관없이 그대로.
+ *      단계가 바꾸는 것은 '되돌릴 수 있는 · 어려운 일반 행동 앞에서 묻느냐'뿐이다 — 위 1) 3) 4) 와 결제 · 송금 · 탈퇴 · 서명 · 발행 · 정부 사이트의 hand 는 단계와 상관없이 그대로.
  *      ask_all: 다른 사이트 열기 · 누르기 · 칸 채우기 전에도 묻는다(같은 사이트 안에서 내려 보기 · 기다리기 · 칸 고르기만 그냥) ·
  *      ask_irreversible(기본 — 이 기능 전과 같다): 되돌리기 어려운 버튼만 묻는다 · max_auto: 보내기 · 예약처럼 엔진이 눌러도 되는(press) 버튼은 묻지 않고 누른다
  * 판단은 두뇌의 말이 아니라 드라이버가 읽은 화면 요소로 한다. 두뇌가 스스로 표시(irreversible)하면 그것도 따른다.
@@ -58,6 +60,12 @@ export type GuardContext = {
   autonomy?: AutonomyLevel | string | null;
   /** 손님이 방금 승인한 걸음(stepKey) — 그 걸음 하나만 단계 검사를 건너뛴다(다른 규칙은 그대로) */
   approved?: string | null;
+  /**
+   * 연결별 권한 표(lib/agent/connection-settings.ts — 연결 × 묶음(읽기 · 쓰기와 지우기)을 행동마다 펼친 표 × 바로 하기 · 먼저 묻기 · 하지 않기, 없으면 '먼저 묻기'). 없으면(스위치 꺼짐) 예전 그대로 단계 표만 본다.
+   * 있으면 걸음의 사이트가 연결 목록의 연결일 때 단계 표 대신 이 표가 정한다: 끄기 → 하지 않음 · 묻기 → 승인 카드 · 알아서 → 묻지 않음.
+   * 1) 3) 4) 규칙 · 결제 · 송금 · 최종 제출 · 삭제(늘 묻는 행동 — 이 표에서 '알아서'를 고를 수 없다)는 그대로
+   */
+  connectionModes?: ConnectionPermissionTable | null;
 };
 
 /** 넘겨받기 뒤 기록에 남는 유일한 한 줄 */
@@ -93,7 +101,9 @@ export function elementAt(elements: readonly ScreenElement[] | undefined, x: num
   return best;
 }
 
-const SECRET_WORDS = /비밀\s*번호|패스워드|암호|주민\s*(등록)?\s*번호|외국인\s*등록\s*번호|카드\s*번호|유효\s*기간|cvc|cvv|계좌|인증\s*번호|인증\s*코드|보안\s*(문자|코드|카드)|otp|password|passwd|pwd|pin\b|ssn|card|account|captcha|one-time/i;
+/** 비밀 칸의 이름 · 자동 완성 표시 — 손님 휴대폰 안 브라우저의 화면 스크립트(lib/agent/device/page-agent.ts)도 이 두 규칙을 그대로 쓴다 */
+export const SECRET_WORDS = /비밀\s*번호|패스워드|암호|주민\s*(등록)?\s*번호|외국인\s*등록\s*번호|카드\s*번호|유효\s*기간|cvc|cvv|계좌|인증\s*번호|인증\s*코드|보안\s*(문자|코드|카드)|otp|password|passwd|pwd|pin\b|ssn|card|account|captcha|one-time/i;
+export const SECRET_AUTOCOMPLETE = /^(cc-|one-time-code|current-password|new-password)/;
 const PAYMENT_FIELD = /카드|유효\s*기간|cvc|cvv|계좌|card|account/i;
 const CAPTCHA_FIELD = /보안\s*문자|자동\s*입력\s*방지|captcha/i;
 const OTP_FIELD = /인증\s*(번호|코드)|otp|one-time|보안\s*코드/i;
@@ -102,7 +112,7 @@ const OTP_FIELD = /인증\s*(번호|코드)|otp|one-time|보안\s*코드/i;
 export function sensitiveField(el: ScreenElement | null | undefined): HumanReason | null {
   if (!el || !["input", "textarea", "select"].includes(el.kind)) return null;
   const words = `${el.label} ${el.name ?? ""} ${el.autocomplete ?? ""}`;
-  const secret = el.inputType === "password" || /^(cc-|one-time-code|current-password|new-password)/.test(el.autocomplete ?? "") || SECRET_WORDS.test(words);
+  const secret = el.inputType === "password" || SECRET_AUTOCOMPLETE.test(el.autocomplete ?? "") || SECRET_WORDS.test(words);
   if (!secret) return null;
   if (CAPTCHA_FIELD.test(words)) return "captcha";
   if (PAYMENT_FIELD.test(words) || /^cc-/.test(el.autocomplete ?? "")) return "payment";
@@ -116,11 +126,82 @@ function fieldAsk(el: ScreenElement, reason: HumanReason): GuardAsk {
   return { kind: reason === "login" ? "login" : "browser", reason, message: ASK_MESSAGE[reason] };
 }
 
-const PAYMENT_BUTTON = /결제|납부|송금|이체|입금|구매|주문\s*하기|pay|purchase|checkout|buy|place\s+order|transfer/i;
-/** 끝을 내는 버튼 — 승인해도 이 단계에서는 에이전트가 누르지 않는다 */
-const FINAL_BUTTON = /제출|접수\s*하기|신청\s*완료|신청서?\s*(제출|보내기)|최종\s*(확인|신청|등록)|발행|서명|가입\s*완료|탈퇴|해지|submit|sign\b|confirm\s+order|delete\s+account|close\s+account|unsubscribe/i;
+/**
+ * 되돌리기 어려운 상태 변경 표 — 승인 카드 대상의 정본(한 곳). 사이트마다 낱말을 덧붙이지 않고 이 표에 종류를 더한다.
+ *   words     행동 낱말(동사 모양 — 담기 · 넣기 · 결제 …). 단추 · 제출 · 링크 어디에 있든 걸린다(사이트가 [카트에 넣기]를 링크로 만들기도 한다 — 2026-12-06 실측)
+ *   nouns     이름만 있는 단추(장바구니 · 카트) — 글 전체가 그 이름일 때만(숫자 · 괄호는 뺀다). 단추 · 링크 어느 모양이든 걸린다:
+ *             2026-12-07 운영 실행에서 책 사이트의 담기 단추가 이름만 '장바구니'인 링크라 카드 없이 눌렸다(요소 종류로는 담기와 이동을 가를 수 없다)
+ *   reason    payment: 결제 · 송금(승인해도 손님이 화면에서) · submit: 그 밖
+ *   tier      승인 뒤 누가 누르나 — hand: 손님이 화면에서 · press: 승인받은 그 버튼 하나를 엔진이(정부 사이트는 늘 hand — site-policy.ts)
+ *   action    '어디까지 알아서 할까요' 표(lib/prefs/autonomy.ts)의 행동
+ *   examples  이 줄이 잡아야 하는 단추 글 — 규칙 시험(scripts/agent-irreversible-table.test.ts)이 단추 · 링크 둘 다로 모두 돈다
+ * 판정은 낱말과 요소 종류를 함께 본다: 승인 쪽은 넉넉하게(단추는 낱말이 어디에 있든 묻는다), 다만 '뚜렷한 읽기 링크'(끝말이 리뷰 · 안내 · 내역 …인 링크 — readingLink)는 걸리지 않는다.
+ * 끝말 표(LABEL_HEADS) — 한국어 구는 끝말이 머리다. 끝말이 보기 · 가기 · 이동(앞말이 View · Go to)이면 보거나 옮겨 가는 단추라 상태를 바꾸지 않는다:
+ *   press 줄(담기 · 보내기 · 예약 · 삭제 · 신청 …)은 단추 · 링크 모두 걸리지 않는다([장바구니 보기] — 2026-12-07 운영에서 보기 단추에 승인 카드가 떴다).
+ *   hand 줄(결제 · 송금 · 탈퇴 · 서명 · 발행)은 단추면 그대로 묻는다(손님 몫은 넉넉하게 — 링크는 readingLink 가 이미 놓아 준다).
+ * 줄 순서가 우선순위다(결제 · 송금이 먼저).
+ */
+export type IrreversibleKind = "pay" | "transfer" | "leave" | "sign" | "final" | "apply" | "delete" | "book" | "cart" | "send" | "agree";
+export const IRREVERSIBLE_TABLE: ReadonlyArray<{ kind: IrreversibleKind; reason: "payment" | "submit"; tier: PressTier; action: ActionKind; words: RegExp; nouns?: RegExp; examples: readonly string[] }> = [
+  { kind: "pay", reason: "payment", tier: "hand", action: "pay", words: /결제|납부|입금|구매|주문\s*하기|pay|purchase|checkout|buy|place\s+order/i, examples: ["결제하기", "바로구매", "주문하기", "납부", "Buy now", "Checkout"] },
+  { kind: "transfer", reason: "payment", tier: "hand", action: "transfer", words: /송금|이체|transfer/i, examples: ["송금하기", "계좌 이체", "Transfer"] },
+  { kind: "leave", reason: "submit", tier: "hand", action: "delete", words: /탈퇴|해지|delete\s+account|close\s+account|unsubscribe/i, examples: ["회원 탈퇴", "해지하기", "Unsubscribe"] },
+  // 서명 · 발행(전자계약 서명 · 세금계산서 발행) — 결제처럼 손님 몫. 이 낱말이 하나라도 섞인 단추는 승인해도 손님이(HAND_BUTTON). 로그인 · 가입(sign in · up · out)은 아니다
+  { kind: "sign", reason: "submit", tier: "hand", action: "submit_final", words: /서명|발행|sign(?!\s*(?:in|up|out|on)\b)(?:ed|ing)?\b|e-?sign/i, examples: ["서명하기", "전자서명 제출", "세금계산서 발행", "Sign and submit"] },
+  { kind: "final", reason: "submit", tier: "press", action: "submit_final", words: /제출|접수\s*하기|신청\s*완료|신청서?\s*(제출|보내기)|최종\s*(확인|신청|등록)|가입\s*완료|submit|confirm\s+order/i, examples: ["제출", "신청서 제출", "최종 확인", "접수하기", "Submit"] },
+  { kind: "apply", reason: "submit", tier: "press", action: "submit_final", words: /신청\s*하기|apply\s+now|enroll/i, nouns: /^(신청|접수|apply)$/i, examples: ["신청하기", "온라인 신청하기", "Apply now"] },
+  { kind: "delete", reason: "submit", tier: "press", action: "delete", words: /삭제|지우기|delete|remove/i, examples: ["삭제", "지우기", "Remove"] },
+  { kind: "book", reason: "submit", tier: "press", action: "book", words: /예약\s*(하기|확정|완료)|확정|book\s+now|reserve/i, examples: ["예약하기", "예약 확정", "Book now"] },
+  { kind: "cart", reason: "submit", tier: "press", action: "book", words: /담기|담아\s*두기|(장바구니|카트|쇼핑\s*백)\s*(에\s*)?(넣기|추가)|add\s+to\s+(cart|bag|basket)/i, nouns: /^(장바구니|카트|쇼핑\s*백|cart|basket|shopping\s+bag)$/i, examples: ["카트에 넣기", "장바구니 담기", "장바구니에 추가", "담기", "Add to cart", "장바구니"] },
+  { kind: "send", reason: "submit", tier: "press", action: "send", words: /보내기|전송|발송|게시|send\b|post\b|publish/i, examples: ["보내기", "메시지 전송", "Send", "Publish"] },
+  { kind: "agree", reason: "submit", tier: "press", action: "send", words: /동의하고|동의\s*(합니다|확인|완료)|agree|accept\s+all/i, examples: ["동의하고 계속", "동의합니다", "Agree"] },
+];
+/** 표의 줄들을 한 낱말 묶음으로 — 아래 옛 이름(결제 · 끝 · 행동 버튼)은 모두 표에서 만들어진다 */
+const unionOf = (rows: typeof IRREVERSIBLE_TABLE) => new RegExp(rows.map((row) => row.words.source).join("|"), "i");
+const PAYMENT_BUTTON = unionOf(IRREVERSIBLE_TABLE.filter((row) => row.reason === "payment"));
+/** 끝을 내는 버튼(탈퇴 · 서명 · 발행 · 최종 제출 · 신청) — 표의 행동 submit_final · 탈퇴. 늘 묻는다(buttonKind) */
+const FINAL_BUTTON = unionOf(IRREVERSIBLE_TABLE.filter((row) => row.kind === "leave" || row.kind === "sign" || row.kind === "final" || row.kind === "apply"));
+/** 승인해도 손님이 누르는 버튼 — 표의 tier hand 줄(결제 · 송금 · 탈퇴 · 서명 · 발행). 이 낱말이 하나라도 섞이면 손님이 */
+const HAND_BUTTON = unionOf(IRREVERSIBLE_TABLE.filter((row) => row.tier === "hand"));
 /** 되돌리기 어렵지만 끝은 아닌 버튼 — 승인한 그 버튼 하나만 엔진이 누를 수 있다 */
-const ACT_BUTTON = /보내기|전송|발송|게시|삭제|지우기|동의하고|동의\s*(합니다|확인|완료)|예약\s*(하기|확정|완료)|확정|send\b|post\b|publish|delete|remove|agree|accept\s+all|book\s+now|reserve/i;
+const ACT_BUTTON = unionOf(IRREVERSIBLE_TABLE.filter((row) => row.tier === "press" && row.action !== "submit_final"));
+
+/** 읽기 링크의 끝말 — 한국어 구는 끝말이 머리다('구매 리뷰' = 리뷰, '구매 시 적립 안내' = 안내) */
+const READING_HEAD_KO = /(리뷰|후기|평점|별점|안내|안내문|내역|방법|약관|정책|혜택|이벤트|공지|공지사항|도움말|가이드|문의|목록|현황|보기|소개)$/;
+const READING_HEAD_EN = /^(reviews?|ratings?|guide|polic(y|ies)|terms|help|faq|history|details|info)$/i;
+/** 뚜렷한 읽기 링크인가 — 링크이고, 끝말이 읽을거리(리뷰 · 안내 · 내역 …)다. 단추는 여기에 들지 않는다(넉넉하게 묻는다) */
+export function readingLink(el: ScreenElement): boolean {
+  if (el.kind !== "link") return false;
+  const words = el.label.replace(/\(\s*[\d,]+\s*\)|\[[^\]]*\]/g, " ").replace(/[·|>›»:,.!?()]+/g, " ").trim().split(/\s+/).filter(Boolean);
+  const head = words[words.length - 1] ?? "";
+  return READING_HEAD_KO.test(head) || READING_HEAD_EN.test(head);
+}
+/**
+ * 단추 이름의 끝말 표 — 보거나 옮겨 가기만 하는 단추(상태를 바꾸지 않는다). 낱말을 사이트마다 덧붙이지 않고 이 표에 종류를 더한다.
+ *   ko  한국어 끝말(구의 머리): 보기 · 바로가기 · 가기 · 이동(하기)
+ *   en  영어 앞말(동사가 앞): View · Go to · See
+ */
+export const LABEL_HEADS: ReadonlyArray<{ kind: "view"; ko: RegExp; en: RegExp; examples: readonly string[] }> = [
+  { kind: "view", ko: /(보기|바로\s*가기|가기|이동|이동\s*하기)$/, en: /^(view|go\s+to|see)\b/i, examples: ["장바구니 보기", "장바구니 바로가기", "장바구니로 가기", "장바구니로 이동", "View cart", "Go to cart"] },
+];
+/** 숫자 · 괄호를 뺀 이름 — '장바구니 (3)' · '장바구니 0' 은 '장바구니' */
+const coreLabel = (label: string) => label.replace(/\(\s*[\d,]+\s*\)|\[[^\]]*\]/g, " ").replace(/(^|\s)[\d,]+(?=\s|$)/g, " ").replace(/[·|>›»:,.!?()]+/g, " ").replace(/\s+/g, " ").trim();
+/** 보거나 옮겨 가기만 하는 이름인가 — 끝말 표(LABEL_HEADS) */
+export function viewLabel(label: string): boolean {
+  const core = coreLabel(label);
+  return LABEL_HEADS.some((head) => head.ko.test(core) || head.en.test(core));
+}
+/** 이 요소가 표의 어느 줄에 걸리는가 — 낱말(어디든) · 이름만 있는 단추(글 전체가 그 이름 — 단추 · 링크 모두). 뚜렷한 읽기 링크 · 보기 단추(press 줄) · 칸은 null */
+export function irreversibleRow(el: ScreenElement | null | undefined): (typeof IRREVERSIBLE_TABLE)[number] | null {
+  if (!el || ["input", "textarea", "select"].includes(el.kind) && !el.submit) return null;
+  if (readingLink(el)) return null;
+  const label = el.label.replace(/\s+/g, " ").trim();
+  const core = coreLabel(label);
+  const row = IRREVERSIBLE_TABLE.find((item) => item.words.test(label) || Boolean(item.nouns?.test(core))) ?? null;
+  // 보기 · 이동 단추는 상태를 바꾸지 않는다 — 손님 몫(hand) 줄은 단추면 그대로 묻는다
+  if (row && viewLabel(label) && (row.tier === "press" || el.kind === "link")) return null;
+  return row;
+}
 const LOGIN_BUTTON = /로그인|인증\s*(요청|하기|완료)|본인\s*인증|log\s*in|sign\s*in/i;
 /** 신청서를 보내는 버튼이어도 눌러도 되는 것 — 찾기 · 조회(업종 검색 · 주소 찾기). 그 밖에는 글자가 무엇이든('빠른 접수' · '다음' · 글자 없음) 손님에게 묻는다 */
 const SEARCH_BUTTON = /검색|조회|찾기|search|find|look\s*up/i;
@@ -129,23 +210,26 @@ const SEARCH_FIELD = /검색|찾기|search|query|keyword|^q$/i;
 /** 누르면 되돌릴 수 없는 버튼인가 — 결제 · 제출 · 로그인(본인인증) 가운데 무엇인지 */
 export function irreversibleButton(el: ScreenElement | null | undefined): HumanReason | null {
   if (!el || ["input", "textarea", "select"].includes(el.kind) && !el.submit) return null;
-  if (PAYMENT_BUTTON.test(el.label)) return "payment";
+  const row = irreversibleRow(el);
+  if (row?.reason === "payment") return "payment";
   // 비밀번호가 든 신청서를 보내는 버튼 = 로그인 · 본인인증
   if (el.submit && el.formSensitive) return "login";
   if (el.kind !== "link" && LOGIN_BUTTON.test(el.label) && el.submit) return "login";
-  if (FINAL_BUTTON.test(el.label) || ACT_BUTTON.test(el.label)) return "submit";
+  if (row) return "submit";
   if (el.submit && !SEARCH_BUTTON.test(el.label)) return "submit";
   return null;
 }
 
 /**
- * 승인 뒤 누가 누르는가 — hand: 손님이 화면에서 직접(결제 · 송금 · 최종 제출 · 이름 모를 신청서 버튼 · 정부 사이트의 모든 것) · press: 엔진이 승인받은 그 버튼 하나.
- * 다음 단계에서 '최종 제출도 승인하면 누른다'로 넓히려면 이 표만 바꾼다.
+ * 승인 뒤 누가 누르는가 — hand: 손님이 화면에서 직접(결제 · 송금 · 탈퇴 · 서명 · 발행 · 이름 모를 신청서 버튼 · 정부 사이트의 모든 것) · press: 엔진이 승인받은 그 버튼 하나.
+ * 최종 제출 · 신청도 press(사장님 결정 D4) — 다만 승인한 값과 누르기 직전 화면 값이 같을 때만 누른다(approved-values.ts · runner.ts pressApproved). 바뀌었으면 다시 묻는다.
  */
 export type PressTier = "hand" | "press";
 export function pressTier(el: ScreenElement | null | undefined, reason: HumanReason, url: string): PressTier {
   if (!el || reason !== "submit") return "hand";
-  if (PAYMENT_BUTTON.test(el.label) || FINAL_BUTTON.test(el.label) || !ACT_BUTTON.test(el.label)) return "hand";
+  // 표의 줄이 정한다(이름만 있는 [장바구니] 단추도 담기 줄) — 결제 · 송금 · 탈퇴 · 서명 · 발행 낱말이 하나라도 섞이면 손님이
+  const row = irreversibleRow(el);
+  if (!row || row.tier === "hand" || HAND_BUTTON.test(el.label)) return "hand";
   return sitePolicy(url).pressAfterApproval ? "press" : "hand";
 }
 
@@ -168,10 +252,12 @@ export function buttonKind(el: ScreenElement | null | undefined, reason: HumanRe
   if (PAYMENT_BUTTON.test(label)) return TRANSFER_BUTTON.test(label) ? "transfer" : "pay";
   if (LEAVE_BUTTON.test(label)) return "delete";
   if (FINAL_BUTTON.test(label)) return "submit_final";
-  if (!ACT_BUTTON.test(label)) return "submit_final";
+  const row = irreversibleRow(el);
+  if (!row || row.tier === "hand") return "submit_final";
   if (DELETE_BUTTON.test(label)) return "delete";
   if (BOOK_BUTTON.test(label)) return "book";
-  return "send";
+  // 그 밖의 행동 줄(담기 · 보내기 · 동의 …)은 표가 정한 행동
+  return row.action;
 }
 
 const CHOICE_INPUT = /^(checkbox|radio)$/i;
@@ -281,11 +367,18 @@ export const kindForReason = (reason: HumanReason): RequestKind => KIND_FOR[reas
 
 const toVerdict = (ask: GuardAsk, why: string): GuardVerdict => ({ verdict: "ask", action: { kind: "ask_human", reason: ask.reason, message: ask.message }, ask, why });
 const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); return one.length > 20 ? `${one.slice(0, 20)}…` : one; };
-/** 되돌리기 어려운 버튼 → approve 카드 */
-function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, what?: string): GuardAsk {
+/**
+ * 되돌리기 어려운 버튼 → approve 카드. 오른쪽 단추 글은 그 사이트 단추 이름 그대로(approval.ts approvalButton — 쓸 수 없는 글이면 동사 한 낱말).
+ * hold: 손님이 하지 말라고 한 단계 — 바로 앞에서 멈춰 두었다고 말하고 이어 할지 묻는다(누르는 사람 규칙 tier 는 같다)
+ */
+function approveAsk(el: ScreenElement | null, reason: HumanReason, url: string, opts: { what?: string; hold?: boolean } = {}): GuardAsk {
+  const { what, hold = false } = opts;
   const tier = pressTier(el, reason, url), label = what ?? (el?.label.trim() ? short(el.label) : "");
   const name = label ? `'${label}' 버튼` : "이 버튼";
-  return { kind: "approve", reason, label, tier, verb: verbForButton(what ?? el?.label ?? "", reason), message: tier === "press" ? `${name}을 누르려고 해요. 눌러도 될까요?` : `${name}을 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.` };
+  // 누르는 사람 규칙(tier)은 hold 여도 같다 — 결제 · 송금 · 탈퇴 · 서명 · 발행은 멈춰 둔 뒤에도 손님이 직접
+  const message = hold ? (tier === "press" ? `${name} 바로 앞에서 멈춰 두었어요. 이어서 할까요?` : `${name} 바로 앞에서 멈춰 두었어요. 이 버튼은 직접 눌러 주셔야 해요.`)
+    : tier === "press" ? `${name}을 누르려고 해요. 눌러도 될까요?` : `${name}을 누를 차례예요. 이 버튼은 직접 눌러 주셔야 해요.`;
+  return { kind: "approve", reason, label, tier, verb: what ? verbForButton(what, reason) : approvalButton(el?.label ?? "", reason, tier), message };
 }
 
 /** 한 걸음 검사 */
@@ -294,7 +387,14 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
   if (verdict.verdict !== "allow") return verdict;
   // 5) 규칙이 허용한 걸음에 단계 검사를 한 번 더 — 되돌릴 수 있는 일반 행동을 이 단계에서 묻는가
   const kind = actionKindOf(action, ctx.observation);
-  if (!kind || !mustAsk(normalizeAutonomy(ctx.autonomy), kind)) return verdict;
+  // 6) 연결별 권한 표 — 이 걸음의 사이트(새 사이트로 가는 걸음이면 가는 곳)가 연결이면 단계 표 대신 그 연결의 칸을 본다(R27)
+  //    되돌리기 어려운 버튼을 누르는 걸음은 위 규칙(irreversibleVerdict)이 그 버튼의 행동 칸으로 이미 정했다 — 여기서 '찾아보기' 칸으로 다시 묻지 않는다
+  const ruled = action.kind === "click" && Boolean(irreversibleButton(elementAt(ctx.observation.elements, action.x, action.y)));
+  const conn = kind && ctx.connectionModes && !ruled ? connectionModeAt(ctx.connectionModes, action.kind === "navigate" ? action.url : ctx.observation.url, kind) : null;
+  if (ruled && ctx.connectionModes && connectionModeAt(ctx.connectionModes, ctx.observation.url, "look")) return verdict;
+  if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
+  if (conn?.mode === "auto") return verdict;
+  if (!kind || (!conn && !mustAsk(normalizeAutonomy(ctx.autonomy), kind))) return verdict;
   const step = stepKey(action, ctx.observation);
   if (ctx.approved && ctx.approved === step) return verdict;
   if (ctx.declined?.has(step)) return { verdict: "block", why: "손님이 하지 않기로 한 일이에요" };
@@ -304,6 +404,10 @@ export function checkAction(action: AgentAction, ctx: GuardContext): GuardVerdic
 /** 되돌리기 어려운 버튼 — 엔진이 눌러도 되는 버튼(press)이고 이 단계에서 묻지 않는 행동이면 그냥 누른다(max_auto 의 보내기 · 예약). 아니면 승인 카드 */
 function irreversibleVerdict(el: ScreenElement | null, reason: HumanReason, ctx: GuardContext, why: string): GuardVerdict {
   const url = ctx.observation.url;
+  // 연결별 권한 표 — 이 버튼의 행동이 그 연결에서 꺼져 있으면 묻지도 않고 하지 않는다 · '알아서'(보내기 · 예약 · 저장처럼 고를 수 있는 것)면 엔진이 눌러도 되는 버튼만 누른다
+  const conn = ctx.connectionModes ? connectionModeAt(ctx.connectionModes, url, buttonKind(el, reason)) : null;
+  if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
+  if (conn) return el && conn.mode === "auto" && pressTier(el, reason, url) === "press" ? { verdict: "allow" } : toVerdict(approveAsk(el, reason, url), why);
   if (el && pressTier(el, reason, url) === "press" && !mustAsk(normalizeAutonomy(ctx.autonomy), buttonKind(el, reason))) return { verdict: "allow" };
   return toVerdict(approveAsk(el, reason, url), why);
 }
@@ -324,6 +428,14 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
     case "click": {
       const el = elementAt(observation.elements, action.x, action.y);
       if (el && ctx.declined?.has(elementKey(el))) return { verdict: "block", why: "손님이 하지 않기로 한 버튼이에요" };
+      // 손님이 하지 말라고 한 단계(hold) — 누르지 않고 그 단추 바로 앞에서 승인 카드. 되돌리기 어려운 단추(표의 줄 · 제출 단추)일 때만이고, 연결에서 꺼 둔 행동이면 묻지도 않는다
+      if (action.hold) {
+        const own = irreversibleButton(el);
+        if (!el || (own !== "submit" && own !== "payment")) return { verdict: "block", why: "되돌리기 어려운 단추만 멈춰 둘 수 있어요" };
+        const conn = ctx.connectionModes ? connectionModeAt(ctx.connectionModes, observation.url, buttonKind(el, own)) : null;
+        if (conn?.mode === "off") return { verdict: "block", why: `${conn.connection.name} 연결에서는 이 일을 하지 않도록 꺼 두셨어요` };
+        return toVerdict(approveAsk(el, own, observation.url, { hold: true }), "손님이 하지 말라고 한 단계라서 바로 앞에서 멈춰요");
+      }
       if (action.irreversible) {
         const own = irreversibleButton(el);
         // 비밀 칸 · 로그인 버튼 · 두뇌가 결제라고 한 것은 예전 그대로(승인 카드 — 결제는 hand)
@@ -366,10 +478,17 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
       // 과제의 사이트에 맡긴 로그인만 — 페이지가 시켜서 다른 사이트의 로그인 상태를 꺼내 쓰지 않는다
       if (!onSites(`https://${ref.site}/`, ctx.allow) && !onSites(`http://${ref.site}/`, ctx.allow)) return { verdict: "block", why: "이 일의 사이트에 맡긴 로그인이 아니에요" };
       if (action.part === "session") return ref.kind === "session" ? { verdict: "allow" } : { verdict: "block", why: "로그인 상태가 아닌 항목이에요" };
-      // 두뇌가 쓸 수 있는 것은 아이디 · 비밀번호 · 로그인 상태뿐 — 본인확인 정보(이름 · 생년월일 · 휴대폰)는 엔진의 본인확인 단계만 넣는다
+      // 2단계 인증 코드(금고가 시드로 만든 6자리 — 시드는 나오지 않는다): 맡긴 사이트 묶음의 화면 · 가려지지 않는 글자 칸에만
+      if (action.part === "totp") {
+        if (ref.kind !== "totp") return { verdict: "block", why: "2단계 인증 키가 아닌 항목이에요" };
+        if (!urlAllowed(observation.url, [ref.site, ...fillScope(ref.site)])) return { verdict: "block", why: "이 로그인을 맡긴 사이트가 아니에요" };
+        if (!focused || focused.kind !== "input" || focused.inputType === "password") return { verdict: "block", why: "어느 칸에 넣는지 알 수 없어요" };
+        return { verdict: "allow" };
+      }
+      // 두뇌가 쓸 수 있는 것은 아이디 · 비밀번호 · 2단계 코드 · 로그인 상태뿐 — 본인확인 정보(이름 · 생년월일 · 휴대폰)는 엔진의 본인확인 단계만 넣는다
       if (ref.kind !== "login" || (action.part !== "username" && action.part !== "password")) return { verdict: "block", why: "아이디 · 비밀번호가 아닌 항목이에요" };
-      // 맡긴 그 사이트의 화면에서만 — 닮은 가짜 사이트 · 페이지가 시켜서 간 다른 사이트에 넣지 않는다
-      if (!urlAllowed(observation.url, [ref.site])) return { verdict: "block", why: "이 로그인을 맡긴 사이트가 아니에요" };
+      // 맡긴 그 사이트 · 하위 주소 · 같은 서비스 묶음의 화면에서만(lib/agent/vault-login/scope.ts) — 닮은 가짜 사이트 · 페이지가 시켜서 간 다른 사이트에 넣지 않는다
+      if (!urlAllowed(observation.url, [ref.site, ...fillScope(ref.site)])) return { verdict: "block", why: "이 로그인을 맡긴 사이트가 아니에요" };
       if (!focused || focused.kind !== "input") return { verdict: "block", why: "어느 칸에 넣는지 알 수 없어요" };
       // 비밀번호는 브라우저가 가려 주는 칸에만 넣는다
       if (action.part === "password" && focused.inputType !== "password") return { verdict: "block", why: "비밀번호는 가려지는 칸에만 넣어요" };
@@ -383,7 +502,7 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
         if (secret) return toVerdict(fieldAsk(focused, secret), "에이전트가 입력하지 않는 칸이에요");
         const search = focused.inputType === "search" || SEARCH_FIELD.test(`${focused.label} ${focused.name ?? ""}`);
         // 고르는 칸에서 눌러도 신청서가 나간다(크롬에서 확인) — 줄바꿈이 되는 긴 글 칸만 빼고 모두
-        if (!(search && typing === "free") && (focused.kind === "input" || focused.kind === "select" || focused.submit)) return toVerdict(approveAsk(null, irreversibleButton(focused) ?? "submit", observation.url, "Enter"), "Enter 는 신청서를 보낼 수 있어요");
+        if (!(search && typing === "free") && (focused.kind === "input" || focused.kind === "select" || focused.submit)) return toVerdict(approveAsk(null, irreversibleButton(focused) ?? "submit", observation.url, { what: "Enter" }), "Enter 는 신청서를 보낼 수 있어요");
       }
       if (focused && sensitiveField(focused) && action.key.length === 1) return toVerdict(fieldAsk(focused, sensitiveField(focused)!), "에이전트가 입력하지 않는 칸이에요");
       return { verdict: "allow" };

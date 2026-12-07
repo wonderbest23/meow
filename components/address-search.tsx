@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MapPin, X } from "lucide-react";
+import { useBackLayer } from "../lib/client/back-stack";
 
 /*
  * 주소 검색 — 카카오(다음) 우편번호 서비스. 키 없이 무료, 도로명·지번·우편번호를 한 번에 채운다.
@@ -39,6 +40,8 @@ export function AddressSearchButton({ onPick, label = "주소 검색", className
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const box = useRef<HTMLDivElement>(null);
+  // 안드로이드 뒤로 단추도 Esc 와 같이 닫는다(lib/client/back-stack.ts)
+  useBackLayer(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     let cancelled = false;

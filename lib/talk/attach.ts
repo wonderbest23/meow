@@ -23,6 +23,8 @@ export const TALK_ATTACH = {
 } as const;
 /** 동영상 → 장면 사진. frames 대입: 첨부 20개 한도 안에서 사진 · 파일과 함께 보내도록 6장 · edge 대입: 사진 긴 변 1568(위 값) · maxSeconds 대입: 앱 문구 '이 동영상은 너무 길어서 보낼 수 없어요'의 기준이 서버 값이라 10분 */
 export const TALK_VIDEO = { frames: 6, maxSeconds: 600, edge: 1568 } as const;
+/** 이름 없는 동영상의 이름(기록 · AI 앞 줄 · 말풍선이 같은 말을 쓴다) */
+export const TALK_VIDEO_NAME = "동영상";
 export const TALK_VIDEO_REFUSED = { long: "이 동영상은 너무 길어서 보낼 수 없어요", unreadable: "동영상을 불러오지 못했어요" } as const;
 export const TALK_VIDEO_ACCEPT = "video/mp4,video/quicktime,video/webm";
 const FRAME_NAME = / · 장면 (\d+) \((\d+)장 중\) · (\d+:\d\d)$/;

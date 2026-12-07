@@ -8,6 +8,7 @@ import type { LLMConfig } from "../lib/llm/complete";
 import { USAGE_KIND_LABELS } from "../lib/llm/cost";
 import { streamToolTurn, toolTurnBody, type ToolTurnResult } from "../lib/llm/tool-turn";
 import { setLlmUsageListener } from "../lib/llm/usage";
+import { talkFailLine } from "../lib/talk/fail-table";
 import { readCoach } from "../lib/plan-builder/coach";
 import { REQUEST_FIRST_RULE } from "../lib/plan-builder/intake-extraction";
 import type { ServerPlan } from "../lib/plan-builder/plan-server-store";
@@ -16,10 +17,11 @@ import { TALK_DEFAULT_MODEL, TALK_USAGE_KIND, talkDailyTurnLimit, talkEnabled, t
 import { runTalkTurn, talkMessages, type TalkModel } from "../lib/talk/engine";
 import { talkGate, type TalkIdentity } from "../lib/talk/gate";
 import { detectPii, maskPii } from "../lib/talk/pii";
-import { TALK_RULES, TALK_RULE_MARK, talkSystemPrompt, talkToolBrief } from "../lib/talk/prompt";
+import { TALK_PLAN_FIRST_RULES, TALK_RULES, TALK_RULE_MARK, talkSystemPrompt, talkToolBrief } from "../lib/talk/prompt";
 import { TALK_MESSAGES, type TalkCard, type TalkEvent, type TalkHistoryTurn } from "../lib/talk/protocol";
 import { admitTalkTurn, parseTalkRequest, type TalkAdmissionDeps } from "../lib/talk/service";
 import { TALK_TOOLS, readyTools, saidByFounder, toolDefinitions, type TalkTool, type TalkToolContext } from "../lib/talk/tools";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 자율 채팅(/plan/talk · /api/talk)의 규칙 — 실제 AI 0원. AI 는 가짜 대본(scripts/synthetic-e2e/fake-anthropic.mjs 의 talkScript)이고,
@@ -55,8 +57,10 @@ async function main() {
     assert.ok(!login.ok && login.status === 401 && login.why === "login", "로그인 안 함 → 401");
     const closedToAll = talkGate(null, { env: {}, isOperator });
     assert.ok(!closedToAll.ok && closedToAll.status === 404, "꺼져 있으면 로그인 여부보다 먼저 404");
-    const customer = talkGate(CUSTOMER, { env: ON, isOperator });
-    assert.ok(!customer.ok && customer.status === 403 && customer.why === "not_operator", "운영자 아님 → 403");
+    // 모두에게 열기를 닫으면(값 0) 운영자만 — 기본(켜짐)에서는 손님도 같은 문(scripts/open-to-all.test.ts)
+    const customer = talkGate(CUSTOMER, { env: { ...ON, OPEN_ALL_TO_SIGNED_IN: "0" }, isOperator });
+    assert.ok(!customer.ok && customer.status === 403 && customer.why === "not_operator", "운영자 아님 → 403(닫았을 때)");
+    assert.ok(talkGate(CUSTOMER, { env: ON, isOperator }).ok, "기본(모두에게 열기)에서는 운영자가 아닌 계정도 열린다");
     assert.equal(!customer.ok && customer.message, TALK_MESSAGES.closed, "운영자가 아닌 계정에는 꺼져 있을 때와 같은 말");
     assert.ok(talkGate(OPERATOR, { env: ON, isOperator }).ok, "켜져 있고 운영자 계정이면 열린다");
   }
@@ -75,7 +79,7 @@ async function main() {
   }
   {
     const body = { message: "동네 반찬가게 하고 싶어요", history: [] };
-    for (const [identity, env, status] of [[OPERATOR, {}, 404], [null, ON, 401], [CUSTOMER, ON, 403]] as const) {
+    for (const [identity, env, status] of [[OPERATOR, {}, 404], [null, ON, 401], [CUSTOMER, { ...ON, OPEN_ALL_TO_SIGNED_IN: "0" }, 403]] as const) {
       const { deps, seen } = admission({ env });
       const result = await admitTalkTurn(identity, body, deps);
       assert.ok(!result.ok && result.status === status, `문 ${status}`);
@@ -86,7 +90,7 @@ async function main() {
     assert.equal(ok.seen.counted, 1, "통과한 말은 하루 횟수에 한 번 센다");
     const spent = admission({ limitLeft: 0 });
     const over = await admitTalkTurn(OPERATOR, body, spent.deps);
-    assert.ok(!over.ok && over.status === 429 && over.code === "TALK_DAILY_LIMIT" && over.message === TALK_MESSAGES.dailyLimit && /다 썼어요/.test(over.message), "하루 상한 → 정직하게 '다 썼어요'");
+    assert.ok(!over.ok && over.status === 429 && over.code === "TALK_DAILY_LIMIT" && over.message === TALK_MESSAGES.dailyLimit && /다 써서 보내지 못했어요/.test(over.message), "하루 상한 → 정직하게 '다 썼어요'");
     const zero = admission({ env: { ...ON, TALK_DAILY_TURN_LIMIT: "0" } });
     const blocked = await admitTalkTurn(OPERATOR, body, zero.deps);
     assert.ok(!blocked.ok && blocked.code === "TALK_DAILY_LIMIT" && zero.seen.counted === 0, "상한 0 이면 아무도 보내지 못한다");
@@ -112,7 +116,9 @@ async function main() {
     const system = talkSystemPrompt();
     assert.ok(system.startsWith(TALK_RULE_MARK), "규칙 표가 맨 앞");
     for (const rule of TALK_RULES) assert.ok(system.includes(rule.text), `규칙 ${rule.id}`);
-    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "format", "reply", "ask", "cards", "work", "stop", "attached", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서");
+    // 2026-12-05 범용 비서: 기본 표는 loose 자리에 business · plan 두 줄(사업 이야기일 때만). 옛 '계획서 먼저' 표(TALK_PLAN_FIRST_RULES)는 순서 그대로 남는다
+    assert.deepEqual(TALK_PLAN_FIRST_RULES.map((rule) => rule.id), ["role", "beginner", "loose", "save", "speak", "format", "style", "reply", "ask", "cards", "work", "stop", "attached", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "옛 규칙 표의 순서");
+    assert.deepEqual(TALK_RULES.map((rule) => rule.id), ["role", "beginner", "business", "plan", "biz-shape", "biz-start", "biz-ideas", "biz-improve", "save", "speak", "format", "style", "reply", "latest", "ask", "cards", "work", "facts-search", "site-search", "said-not-done", "many-results", "vague-ask", "login-limit", "next-step", "stop", "attached", "reuse", "requests", "next", "honest", "pasted", "legal", "identity", "private"], "규칙 표의 순서(대처 규칙 일곱은 work 바로 뒤 — 2026-12-05 · 사업 특화 셋은 plan 바로 뒤 — 2026-12-06 · 이번 말 먼저는 reply 바로 뒤 — 2026-12-07)");
     assert.ok(system.includes(AGENT_SERVICE_MARK) && system.includes(REQUEST_FIRST_RULE), "할 수 있는 일 표와 '부탁 먼저'는 기존 것을 그대로 쓴다");
     assert.ok(system.indexOf(REQUEST_FIRST_RULE) > system.indexOf(AGENT_SERVICE_MARK), "'부탁 먼저'는 표 다음");
     assert.equal(system, talkSystemPrompt(), "같은 표면 글자까지 같다(캐시가 걸린다)");
@@ -131,7 +137,7 @@ async function main() {
     const [readyPart, soonPart] = brief.split("[준비 중인 도구");
     for (const tool of TALK_TOOLS) assert.ok((tool.status === "ready" ? readyPart : soonPart).includes(`- ${tool.name} | `), `${tool.name} 은 ${tool.status} 쪽에`);
     assert.deepEqual(TALK_TOOLS.filter((tool) => tool.status === "soon").map((tool) => tool.name), ["connect_app", "find_offices"], "자리만 있는 도구");
-    assert.deepEqual(toolDefinitions().map((tool) => tool.name), ["save_facts", "get_business", "offer_choices", "make_plan", "list_tasks", "start_work", "answer_request", "stop_work", "show_card", "forget_identity", "prepare_documents", "bundle_documents", "place_call"], "AI 에게 주는 도구는 열린 것만(stop_work 은 돌고 있는 일이 있는 차례에만 — scripts/talk-extras.test.ts · place_call 은 운영자 + 스위치일 때만 차례에 붙는다 — talk-voice-phone P2)");
+    assert.deepEqual(toolDefinitions().map((tool) => tool.name), ["save_facts", "get_business", "offer_choices", "make_plan", "list_tasks", "start_work", "answer_request", "stop_work", "change_work", "show_card", "forget_identity", "prepare_documents", "bundle_documents", "place_call", "draft_schedule", "open_settings", "make_document", "make_image", "make_miniapp", "list_artifacts", "show_request_card", "need_connection"], "AI 에게 주는 도구는 열린 것만(stop_work · change_work 은 돌고 있는 일이 있는 차례에만 — scripts/talk-extras.test.ts · scripts/talk-mid-change.test.ts · place_call · draft_schedule · open_settings · 결과물 도구는 운영자 + 스위치일 때만 차례에 붙는다 — talk-voice-phone P2 · need_connection 은 대화 카드 스위치일 때만 — scripts/talk-connect-card.test.ts 8)");
     const openedTool = TALK_TOOLS.map((tool): TalkTool => (tool.name === "find_offices" ? { ...tool, status: "ready", run: async () => ({}) } : tool));
     assert.ok(toolDefinitions(openedTool).some((tool) => tool.name === "find_offices") && talkToolBrief(openedTool).split("[준비 중인 도구")[0].includes("- find_offices | "), "도구를 열면(run + ready) 한 줄로 붙는다");
     for (const tool of readyTools()) assert.ok(tool.description.length > 40 && tool.input_schema.type === "object", `${tool.name}: 설명과 입력 모양`);
@@ -260,7 +266,7 @@ async function main() {
     const pii = await say("제 주민번호는 900101-1234567 이에요");
     assert.deepEqual(pii.result.toolCalls, []);
     assert.ok(/받지 않아요/.test(pii.text), `받지 않는다고 말한다 — ${pii.text}`);
-    assert.ok(!JSON.stringify(await stored()).includes("1234567"), "번호가 저장소 어디에도 없다");
+    assertNoSecrets(await stored(), ["1234567"], "번호가 저장소 어디에도 없다");
 
     // 사용량 기록 — 걸음마다 kind talk · 모델 이름과 함께 남는다
     assert.ok(usage.length >= 11 && usage.every((entry) => entry.kind === "talk" && entry.model === "claude-sonnet-5-5" && entry.ok), `걸음마다 사용량 기록(${usage.length}건)`);
@@ -330,7 +336,8 @@ async function main() {
       const failing: TalkModel = async () => ({ ...turn([{ name: "make_plan" }]), ok: false, failure });
       const failed = await say("계획서 만들어 줘", { model: failing });
       assert.equal(failed.result.reason, "failed"); assert.deepEqual(failed.result.toolCalls, [], `${failure}: 도구를 실행하지 않는다`);
-      assert.ok(failed.events.some((event) => event.type === "error" && event.message === TALK_MESSAGES.failed) && failed.cards.length === 0);
+      // 실패 이름마다 표의 줄(lib/talk/fail-table.ts — 거절은 '다른 부탁을', 잘림은 '범위를 좁혀', 그 밖은 '다시 보내')
+      assert.ok(failed.events.some((event) => event.type === "error" && event.code === failure && event.message === talkFailLine(failure)) && failed.cards.length === 0);
     }
   }
 

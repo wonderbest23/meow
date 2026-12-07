@@ -1,10 +1,17 @@
 "use client";
 
+import { DrawerCalls } from "./DrawerCalls";
+import { DrawerMiniapps } from "./DrawerMiniapps";
 import Link from "next/link";
-import { CreditCard, FileText, Globe, LayoutGrid } from "lucide-react";
+import { Brain, CreditCard, FileText, Globe, LayoutGrid, Search } from "lucide-react";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
 import { MY_LABEL, TALK_ENTRY_LABEL, TALK_HOME } from "../../../lib/talk/entry";
 import { TALK_PARTNER } from "./talk-partner";
+import { TALK_PROFILE_HREF } from "./talk-memory";
+import { useTalkProfile } from "./talk-profile";
+import { useT } from "../../../lib/i18n/client";
+import { useAwayState } from "./away-store";
+import { TALK_SEARCH, TALK_SEARCH_TEXT } from "../../../lib/talk/search";
 import styles from "./frame.module.css";
 
 /*
@@ -37,10 +44,21 @@ function TabIcon({ id, on }: { id: TalkTabId; on: boolean }) {
   return <svg {...common}><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.7-3.6 3.8-5.8 7.5-5.8s6.8 2.2 7.5 5.8z" /></svg>;
 }
 
-export function TalkTabBar({ current }: { current: TalkTabId | null }) {
-  return <nav className={styles.tabs} aria-label="아래 메뉴" data-talk-tabs="">
-    {TALK_TABS.map((tab) => { const on = tab.id === current; return <Link key={tab.id} href={tab.href} className={styles.tab} aria-label={tab.label} aria-current={on ? "page" : undefined}>
+/**
+ * 탭 줄 링크는 화면 전체를 미리 받는다(prefetch 기본 true) — 탭 화면은 요청마다 서버가 그리는 화면이라, 들어가는 동안 모양까지만 받으면 누를 때마다 서버에 다시 물어
+ * 본문이 1초쯤 하얗게 비었다(2026-12-06 운영). 미리 받은 화면은 최대 5분 묵을 수 있어, 서버 값을 그리는 탭(내 설정)은 보인 뒤 새로 받는다(components/fresh-after-show.tsx).
+ * prefetch={false} — 소개 화면 휴대폰 속 그림 화면(components/intro-site/phone-screen.tsx)이 같은 탭 줄을 그릴 때 첫 화면이 대화 화면들을 미리 받지 않게.
+ * 규칙 시험: scripts/tab-switch-skeleton.test.ts · scripts/ui-rules.d/tab-switch-skeleton.mjs
+ */
+export function TalkTabBar({ current, prefetch }: { current: TalkTabId | null; prefetch?: false }) {
+  // 대화 탭 숫자 — 다른 화면에 있을 때 온 결과 수(TalkAwayNotice · lib/talk/away-notice.ts). 대화 화면에 들어올 때까지 남는다
+  const { unseen } = useAwayState();
+  const tr = useT();
+  return <nav className={styles.tabs} aria-label={tr("tabs.nav")} data-talk-tabs="">
+    {TALK_TABS.map((tab) => { const on = tab.id === current, count = tab.id === "talk" && !on ? unseen : 0; return <Link key={tab.id} href={tab.href} prefetch={prefetch ?? true} className={styles.tab} aria-label={tab.label} {...(count ? { "aria-description": tr("tabs.newResults", { n: count }) } : {})} aria-current={on ? "page" : undefined}>
       <TabIcon id={tab.id} on={on} />
+      {/* 숫자는 그림(CSS 가 data 값을 그린다) — 칸 이름은 그대로 아이콘 + aria-label, 숫자는 aria-description 으로 읽힌다 */}
+      {count > 0 && <span className={styles.badge} aria-hidden="true" data-talk-badge={count > 9 ? "9+" : String(count)} />}
     </Link>; })}
   </nav>;
 }
@@ -48,22 +66,30 @@ export function TalkTabBar({ current }: { current: TalkTabId | null }) {
 /** ☰ 서랍 — 화면을 덮는 창(초점은 서랍 안에서만 돈다 · Esc · 막을 누르면 닫힌다) */
 export function TalkDrawer({ open, current, planId, onClose }: { open: boolean; current: TalkTabId | null; planId?: string | null; onClose(): void }) {
   const ref = useDialogFocus<HTMLElement>(open, { onEscape: onClose, initialFocus: (): HTMLElement | null => document.querySelector<HTMLElement>("[data-talk-drawer] a[aria-current]") });
+  const profile = useTalkProfile();
+  const tr = useT();
   if (!open) return null;
   const query = planId ? `?planId=${encodeURIComponent(planId)}` : "";
   return <>
-    <button type="button" className={styles.drawerScrim} aria-label="메뉴 닫기" onClick={onClose} />
-    <aside ref={ref} className={styles.drawer} role="dialog" aria-modal="true" aria-label="메뉴" data-talk-drawer="" onClickCapture={(event) => { if ((event.target as Element).closest("a[href]")) onClose(); }}>
-      {/* 이름 오른쪽(참고 앱의 검색 자리)은 비워 둔다 — 우리에 검색이 없다. 닫기는 막 누르기 · Esc */}
-      <div className={styles.drawerHead}><strong className={styles.drawerTitle}>{TALK_PARTNER}</strong></div>
-      <nav className={styles.drawerList} aria-label="화면">
+    <button type="button" className={styles.drawerScrim} aria-label={tr("drawer.close")} onClick={onClose} />
+    <aside ref={ref} className={styles.drawer} role="dialog" aria-modal="true" aria-label={tr("drawer.label")} data-talk-drawer="" onClickCapture={(event) => { if ((event.target as Element).closest("a[href]")) onClose(); }}>
+      {/* 이름 오른쪽 돋보기 = 대화 찾기(실측 2026-12-06 002 · lib/talk/search.ts). 닫기는 막 누르기 · Esc */}
+      <div className={styles.drawerHead}><strong className={styles.drawerTitle}>{TALK_PARTNER}</strong><Link href={TALK_SEARCH.path} className={styles.drawerSearch} aria-label={TALK_SEARCH_TEXT.open} data-talk-search-open=""><Search aria-hidden="true" /></Link></div>
+      <nav className={styles.drawerList} aria-label={tr("drawer.screens")}>
         {TALK_TABS.map((tab) => <Link key={tab.id} href={tab.href} className={styles.drawerRow} aria-current={tab.id === current ? "page" : undefined}><TabIcon id={tab.id} on={false} />{tab.label}</Link>)}
+        {/* 프로필이 켜진 계정만(talk-profile.tsx): 대화 상대 프로필(한 일 · 예약한 작업 · 기억) — 머리줄 가운데 알약을 걷어 내고 들어가는 길을 여기로(실측 12-2 들어가는 길 · 2026-12-05 사장님 결정) */}
+        {profile && <Link href={TALK_PROFILE_HREF} className={styles.drawerRow} aria-label={tr("drawer.profileLabel", { name: TALK_PARTNER })} data-talk-profile-link=""><Brain aria-hidden="true" />{tr("drawer.profile")}</Link>}
       </nav>
-      <p className={styles.drawerLabel}>내 사업</p>
-      <nav className={styles.drawerList} aria-label="내 사업">
-        <Link href="/plan?view=all" className={styles.drawerRow}><LayoutGrid aria-hidden="true" />사업 목록</Link>
-        {planId && <Link href={`/plan/document${query}`} className={styles.drawerRow}><FileText aria-hidden="true" />사업계획서</Link>}
-        {planId && <Link href={`/plan/homepage${query}`} className={styles.drawerRow}><Globe aria-hidden="true" />홈페이지</Link>}
-        <Link href="/plan/me#me-payments" className={styles.drawerRow}><CreditCard aria-hidden="true" />결제 내역</Link>
+      {/* 사용자 미니앱 줄 · 새 미니앱 만들기(실측 12-1-a — DrawerMiniapps.tsx) */}
+      <DrawerMiniapps />
+      {/* 전화한 일은 따로 한 칸(2026-12-06 실측 — DrawerCalls.tsx). 전화 기능이 꺼져 있거나 건 전화가 없으면 아무것도 없다 */}
+      <DrawerCalls />
+      <p className={styles.drawerLabel}>{tr("drawer.business")}</p>
+      <nav className={styles.drawerList} aria-label={tr("drawer.business")}>
+        <Link href="/plan?view=all" className={styles.drawerRow}><LayoutGrid aria-hidden="true" />{tr("drawer.plans")}</Link>
+        {planId && <Link href={`/plan/document${query}`} className={styles.drawerRow}><FileText aria-hidden="true" />{tr("drawer.document")}</Link>}
+        {planId && <Link href={`/plan/homepage${query}`} className={styles.drawerRow}><Globe aria-hidden="true" />{tr("drawer.homepage")}</Link>}
+        <Link href="/plan/me#me-payments" className={styles.drawerRow}><CreditCard aria-hidden="true" />{tr("drawer.payments")}</Link>
       </nav>
     </aside>
   </>;

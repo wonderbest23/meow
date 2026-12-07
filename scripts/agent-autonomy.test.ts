@@ -13,7 +13,7 @@ import { FULL_VAULT } from "./agent-run-fake";
 /*
  * '어디까지 알아서 할까요'(lib/prefs/autonomy.ts)가 서버 브라우저의 승인 판단에 실제로 쓰이는가 — 가짜 두뇌 · 가짜 웹 · 가짜 작업 서버(실제 AI · 실제 사이트 0원).
  *   1) 표 전부   3단계 × 서버 브라우저가 만드는 행동 종류 전부: 손님에게 묻는가(승인 카드 · 로그인 카드) == mustAsk(단계, 행동). 묻지 않으면 엔진이 그 걸음을 한다
- *   2) 선        결제 · 송금 · 최종 제출 · 이름 모를 신청서 버튼은 어느 단계에서도, 승인해도 에이전트가 누르지 않는다(화면을 넘긴다). 정부 사이트는 최대한 알아서여도 누르지 않는다.
+ *   2) 선        결제 · 송금 · 이름 모를 신청서 버튼은 어느 단계에서도, 승인해도 에이전트가 누르지 않는다(화면을 넘긴다). 최종 제출은 어느 단계에서도 묻고, 승인하면 그 값 그대로일 때 그 버튼 하나만(사장님 결정 D4). 정부 사이트는 최대한 알아서여도 누르지 않는다.
  *                비밀번호 · 카드 · 인증번호 칸은 어느 단계에서도 넣지 않는다. 주소 규칙도 단계와 상관없다
  *   3) 승인 · 거절   단계 때문에 물은 걸음은 승인하면 그 걸음 하나만 하고, 거절하면 하지 않고 다시 묻지도 않는다
  *   4) 이상한 단계   엔진 · 작업 서버에 이상한 값이 오거나 값이 없으면 기본 단계(ask_irreversible = 이 기능 전과 같은 동작)
@@ -115,8 +115,8 @@ async function main() {
     }
   });
 
-  await rule("2) 결제 · 송금 · 최종 제출 · 이름 모를 신청서 버튼은 어느 단계에서도, 승인해도 누르지 않는다", async () => {
-    const hand = ["결제하기", "송금하기", "제출하기", "다음"];
+  await rule("2) 결제 · 송금 · 이름 모를 신청서 버튼은 어느 단계에서도, 승인해도 누르지 않는다 · 최종 제출은 어느 단계에서도 묻고 승인하면 그 버튼 하나만(D4)", async () => {
+    const hand = ["결제하기", "송금하기", "다음"];
     for (const level of LEVELS) for (const label of hand) for (const flagged of [false, true]) {
       const web = webAt();
       const at = web.spot(label);
@@ -128,6 +128,15 @@ async function main() {
       state = view(agent.state);
       assert.equal(state.request?.kind, "browser", `${level} · ${label}: 승인 뒤에는 화면을 넘긴다`);
       assert.ok(!web.agent("click").some((item) => item.label === label), `${level} · ${label}${flagged ? "(두뇌 표시)" : ""}: 에이전트가 누르지 않았다`);
+    }
+    for (const level of LEVELS) {
+      const web = webAt();
+      const agent = run(web, steps([click(web, "제출하기"), done]), level);
+      const state = view(await agent.start());
+      assert.equal(state.request?.kind, "approve", `${level} · 제출하기: 어느 단계에서도 묻는다`);
+      assert.equal(web.agent("click").filter((item) => item.label === "제출하기").length, 0, `${level} · 제출하기: 승인 전에는 누르지 않는다`);
+      await agent.answer(state.request!.id, { action: "approve" });
+      assert.equal(web.agent("click").filter((item) => item.label === "제출하기").length, 1, `${level} · 제출하기: 승인하면 그 버튼 하나만`);
     }
   });
 
@@ -273,7 +282,9 @@ async function main() {
 
   await rule("6) 작업 서버 코드가 가져다 쓰는 파일은 모두 이미지에 들어간다", async () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-    const staged = (file: string) => file.startsWith("lib/agent/") || file.startsWith("scripts/agent-runner/") || file === "lib/prefs/autonomy.ts";
+    // 폴더 밖에서 한 파일씩 넣는 것 — 넣는 세 곳(stage.sh · Dockerfile · .dockerignore)에 모두 적혀 있어야 하고, 엔진이 실제로 가져다 써야 한다(아래)
+    const singles = ["lib/prefs/autonomy.ts", "lib/rules/human-demands.json", "lib/rules/identity-methods.json", "lib/staff-learn/config.ts", "lib/staff-learn/record.ts", "lib/staff-map/scrub.ts", "lib/staff-map/types.ts", "lib/talk/pii.ts"];
+    const staged = (file: string) => file.startsWith("lib/agent/") || file.startsWith("scripts/agent-runner/") || singles.includes(file);
     const seen = new Set<string>(), queue = ["scripts/agent-runner/main.ts", "scripts/agent-runner/probe.ts", "scripts/agent-runner/connect-probe.ts"];
     while (queue.length) {
       const file = queue.shift()!;
@@ -291,10 +302,16 @@ async function main() {
       }
     }
     assert.ok(seen.has("lib/prefs/autonomy.ts"), "엔진이 단계 표를 가져다 쓴다");
+    assert.ok(seen.has("lib/rules/human-demands.json"), "엔진이 손님에게 넘기는 장면 표를 가져다 쓴다");
+    assert.ok(seen.has("lib/rules/identity-methods.json"), "엔진이 간편인증 수단 표를 가져다 쓴다");
     const read = (path: string) => readFileSync(join(root, path), "utf8");
-    assert.match(read("ops/agent-runner/stage.sh"), /cp lib\/prefs\/autonomy\.ts/, "stage.sh 가 단계 표를 담는다");
-    assert.match(read("ops/agent-runner/Dockerfile"), /COPY lib\/prefs\/autonomy\.ts/, "Dockerfile 이 단계 표를 담는다");
-    assert.match(read("ops/agent-runner/Dockerfile.dockerignore"), /^!lib\/prefs\/autonomy\.ts$/m, "빌드 자리에서 빠지지 않는다");
+    const stage = read("ops/agent-runner/stage.sh"), docker = read("ops/agent-runner/Dockerfile"), ignore = read("ops/agent-runner/Dockerfile.dockerignore");
+    for (const file of singles) {
+      const at = file.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+      assert.match(stage, new RegExp(`^cp ${at} "\\$OUT/${at}"$`, "m"), `stage.sh 가 ${file} 를 담는다`);
+      assert.match(docker, new RegExp(`^COPY ${at} \\./${at}$`, "m"), `Dockerfile 이 ${file} 를 담는다`);
+      assert.match(ignore, new RegExp(`^!${at}$`, "m"), `빌드 자리에서 ${file} 가 빠지지 않는다`);
+    }
     assert.ok(!/^import /m.test(read("lib/prefs/autonomy.ts")), "단계 표는 다른 파일을 가져오지 않는다(이미지에 한 파일만 넣어도 된다)");
   });
 

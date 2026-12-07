@@ -17,12 +17,16 @@
  * 링크는 실제로 열리는 곳으로만 보낸다: 예시 계획서·예시 홈페이지·예시 시작 준비(sample_coffee, 로그인 없이 열람), 새 대화, 약관.
  * 가격은 lib/payments/domain.ts 값을 그대로 쓴다(화면에 숫자를 적어 두지 않는다).
  */
+import { withEul, withIeyo } from "../lib/josa";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, ClipboardCheck, Download, FileText, Globe, ListChecks, MessageCircle, ReceiptText, type LucideIcon } from "lucide-react";
-import { BUNDLE_PRODUCT_AMOUNT, BUNDLE_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, HOMEPAGE_PRODUCT_AMOUNT, PACKAGE_AMOUNT } from "../lib/payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT } from "../lib/payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../lib/plan-builder/deck-availability";
 import { newChatEntryHref, newChatHref, studioHref, type EntryMode } from "../lib/plan-builder/studio";
 import { IphoneMockup } from "./iphone-mockup";
+import dynamic from "next/dynamic";
+/* 새 소개 화면(옷이 있을 때)에서만 쓰는 휴대폰 속 화면 — 스위치가 꺼진 지금 첫 화면이 대화 화면 CSS · 코드를 받지 않게 따로 나눠 받는다 */
+const PhoneScreen = dynamic(() => import("./intro-site/phone-screen").then((module) => module.PhoneScreen));
 import styles from "./home-prompt-sections.module.css";
 
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
@@ -101,7 +105,9 @@ const GLIDE = bezier(.32, .72, 0, 1);
  * 띠는 손가락으로 밀어 볼 수 있는 가로 줄이다(화면 밖 알약도 닿는다 — scripts/ui-rules.mjs 의 넘침 규칙). 자동으로 넘길 때만 위 곡선으로 움직인다.
  * 마지막 → 처음으로 넘어갈 때는 셋째 벌로 밀고, 밀기가 끝나면 움직임 없이 가운데 벌 같은 자리로 옮긴다(끝없이 도는 띠 · 세 벌의 생김새가 같아 티가 안 난다).
  */
-function TaskShowcase() {
+/** 띠 · 휴대폰의 옷 — 새 소개 화면(components/intro-site)이 실측 값 옷을 입혀 같은 움직임을 쓴다. 없으면 지금 첫 화면 그대로 */
+export type ShowcaseSkin = { root: string; phoneWrap: string; phone: string; screen: string; viewport: string; track: string; pill: string };
+export function TaskShowcase({ skin }: { skin?: ShowcaseSkin } = {}) {
   const n = TASKS.length;
   const section = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -126,7 +132,7 @@ function TaskShowcase() {
       observer.observe(element);
     }
     /* 다른 장면 그림을 미리 받아 둔다 — 바꾸는 순간 빈 화면이 보이지 않게 */
-    const preload = window.setTimeout(() => { for (const task of TASKS) for (const kind of ["ask", "answer"] as const) { const image = new Image(); image.src = TALK_IMG(task.key, kind); } }, 1200);
+    const preload = skin ? 0 : window.setTimeout(() => { for (const task of TASKS) for (const kind of ["ask", "answer"] as const) { const image = new Image(); image.src = TALK_IMG(task.key, kind); } }, 1200);
     return () => { media.removeEventListener("change", onChange); observer?.disconnect(); window.clearTimeout(preload); };
   }, []);
 
@@ -184,23 +190,26 @@ function TaskShowcase() {
     return () => { window.clearTimeout(answer); window.clearTimeout(next); };
   }, [playing, cur, run, n, choose]);
 
-  return <div ref={section} className={styles.taskShow}>
-    <div className={styles.phoneWrap}>
-      <IphoneMockup className={styles.phone}>
-        {TASKS.map((task, index) => (["ask", "answer"] as const).map(kind => {
-          const on = index === cur && kind === step;
-          return <img key={`${task.key}-${kind}`} className={styles.screen} src={TALK_IMG(task.key, kind)} width={780} height={1580} alt={on ? `오늘창업 대화 화면 예시 — ${task[kind]}` : ""} aria-hidden={on ? undefined : true} data-on={on || undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />;
-        }))}
-      </IphoneMockup>
+  const screens = TASKS.map((task, index) => (["ask", "answer"] as const).map(kind => {
+    const on = index === cur && kind === step;
+    return <img key={`${task.key}-${kind}`} className={styles.screen} src={TALK_IMG(task.key, kind)} width={780} height={1580} alt={on ? `오늘창업 대화 화면 예시 — ${task[kind]}` : ""} aria-hidden={on ? undefined : true} data-on={on || undefined} loading={index === 0 ? "eager" : "lazy"} decoding="async" />;
+  }));
+  /* 새 소개 화면: 그림 대신 진짜 화면(375 × 812)을 판에 맞춰 통째로 줄인다 — 할 일 × (묻는 말 · 답) 장면을 겹쳐 두고 opacity .3s 로 바꾼다(묻는 말 → 답도) */
+  const phoneScreens = skin ? TASKS.flatMap((task, index) => (["ask", "answer"] as const).map(kind => <PhoneScreen key={`${task.key}-${kind}`} task={task.key} step={kind} on={index === cur && kind === step} className={skin.screen} />)) : null;
+  const phoneLabel = `오늘창업 대화 화면 예시 — ${TASKS[cur][step]}`;
+  return <div ref={section} className={skin?.root ?? styles.taskShow}>
+    <div className={skin?.phoneWrap ?? styles.phoneWrap}>
+      {/* 새 소개 화면은 아이폰 틀 대신 실측한 흰 판(테두리 2 · 그림자 5겹) */}
+      {skin ? <div className={skin.phone} data-intro-phone="" role="img" aria-label={phoneLabel}>{phoneScreens}</div> : <IphoneMockup className={styles.phone}>{screens}</IphoneMockup>}
     </div>
     {/* 손가락으로 밀면 자동 밀기를 멈추고 다음 넘김까지 9초를 다시 센다 */}
-    <div ref={viewport} className={styles.pillViewport} onPointerDown={() => { stopGlide(); setRun(value => value + 1); }} onWheel={stopGlide}>
-      <div className={styles.pillTrack}>
+    <div ref={viewport} className={skin?.viewport ?? styles.pillViewport} onPointerDown={() => { stopGlide(); setRun(value => value + 1); }} onWheel={stopGlide}>
+      <div className={skin?.track ?? styles.pillTrack}>
         {[0, 1, 2].flatMap(copy => TASKS.map((task, index) => {
           const at = copy * n + index;
           const Icon = task.icon;
           const middle = copy === 1;
-          return <button key={at} ref={element => { pills.current[at] = element; }} type="button" className={styles.pill} data-current={index === cur || undefined} aria-pressed={middle ? index === cur : undefined} aria-hidden={middle ? undefined : true} tabIndex={middle ? 0 : -1} onClick={() => choose(index, at)}>
+          return <button key={at} ref={element => { pills.current[at] = element; }} type="button" className={skin?.pill ?? styles.pill} data-current={index === cur || undefined} aria-pressed={middle ? index === cur : undefined} aria-hidden={middle ? undefined : true} tabIndex={middle ? 0 : -1} onClick={() => choose(index, at)}>
             <Icon size={18} aria-hidden="true" />{task.label}
           </button>;
         }))}
@@ -250,7 +259,7 @@ export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
     <section id="price" className={styles.trust} aria-labelledby="home-price-title">
       <ReceiptText className={styles.trustIcon} size={46} strokeWidth={1.6} aria-hidden="true" />
       <h2 id="home-price-title" className={styles.trustTitle}>대화와 사업 방향 정리는<br />무료예요</h2>
-      <p className={styles.trustLead}>사업계획서는 사업 하나당 {won(PACKAGE_AMOUNT)}이에요.<br />최종 금액은 결제 화면에서 확인해요.</p>
+      <p className={styles.trustLead}>사업계획서는 사업 하나당 {withIeyo(won(PACKAGE_AMOUNT))}.<br />최종 금액은 결제 화면에서 확인해요.</p>
       <div className={styles.trustLinks}>
         <a href="/terms">이용약관</a>
         <a href="/refund">취소·환불 기준</a>
@@ -268,14 +277,14 @@ export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
           <p>사업계획서 작성, {formats} 내려받기, <span className={styles.nowrap}>글 직접 고치기</span></p>
         </article>
         <article className={styles.tile}>
-          <h3 className={styles.tileName}>{BUNDLE_PRODUCT_NAME}</h3>
-          <strong className={styles.price}>{won(BUNDLE_PRODUCT_AMOUNT)}</strong>
-          <p>따로 사면 {won(PACKAGE_AMOUNT + HOMEPAGE_PRODUCT_AMOUNT)}</p>
+          <h3 className={styles.tileName}>홈페이지</h3>
+          <strong className={styles.price}>무료</strong>
+          <p>만들기·고치기·공개, AI 채우기 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번</p>
         </article>
       </div>
       <p className={styles.note}>사업 하나당 · 부가세 포함</p>
       {/* 홈페이지 주소(도메인) 비용 — 약관에만 있고 요금표에 없었다(점검 2026-11-16). 값은 결제 상수 그대로 */}
-      <p className={styles.note}>홈페이지는 무료 주소로 공개돼요. 내 도메인을 쓰려면 연결 1년 {won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 {won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(첫해 등록비 포함)이에요.</p>
+      <p className={styles.note}>홈페이지는 무료 주소로 공개돼요. 내 도메인을 쓰려면 연결 1년 {won(DOMAIN_PRODUCT_AMOUNT)}, 도메인 구매까지 맡기면 주소 첫해 등록비 {withEul(won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT))} 더해 {withIeyo(won(DOMAIN_PURCHASE_PRODUCT_AMOUNT))}.</p>
     </section>
 
     {/* 문구는 예전 첫 화면(home-service-overview)의 질문·답 그대로 — 금액은 결제 상수에서 */}
@@ -283,10 +292,10 @@ export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
       <h2 id="home-faq-title" className={styles.faqTitle}>자주 묻는 질문</h2>
       <div className={styles.faqList}>
         <details open><summary>아이디어가 없거나 이미 사업 중이어도 되나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>네. 관심 있는 일, 해 본 일, 지금 사업에서 바꾸고 싶은 점을 이야기해 주세요. 사업자등록 없이도 사업안을 기획할 수 있어요.</p></details>
-        <details><summary>어디까지 무료이고, 언제 결제하나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 데까지는 무료예요. 사업계획서 문서 작성과 {formats} 내려받기는 사업 하나당 {won(PACKAGE_AMOUNT)} 결제 후 시작해요. 홈페이지까지 함께 사면 {won(BUNDLE_PRODUCT_AMOUNT)}이에요. 따로 사면 {won(PACKAGE_AMOUNT + HOMEPAGE_PRODUCT_AMOUNT)}이라 함께 사면 {won(PACKAGE_AMOUNT + HOMEPAGE_PRODUCT_AMOUNT - BUNDLE_PRODUCT_AMOUNT)} 저렴해요. 결제 전에 확인한 답으로 쓰고, 결제한 뒤에는 글을 직접 고칠 수 있어요. 최종 금액과 제공 범위는 결제 화면에서 확인해 주세요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 제공 준비 중이며 현재 결제 제공 범위에 포함되지 않아요."}</p></details>
+        <details><summary>어디까지 무료이고, 언제 결제하나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 것, 홈페이지를 만들고 고치고 공개하는 것은 무료예요. 사업계획서 문서 작성과 {formats} 내려받기는 사업 하나당 {won(PACKAGE_AMOUNT)} 결제 후 시작해요. 결제 전에 확인한 답으로 쓰고, 결제한 뒤에는 글을 직접 고칠 수 있어요. 최종 금액과 제공 범위는 결제 화면에서 확인해 주세요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 제공 준비 중이며 현재 결제 제공 범위에 포함되지 않아요."}</p></details>
         <details><summary>완성한 내용을 그대로 제출해도 되나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>내용과 수치를 직접 확인한 뒤 사용해 주세요. 시장 조사나 전문가 검토를 대신하지 않으며, 지원사업 제출 적합성이나 사업 성공을 보장하지 않아요.</p></details>
-        <details><summary>홈페이지·사업자등록도 자동인가요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>사업계획서에 정리한 내용으로 홈페이지 초안을 자동 생성해요. 초안 미리보기는 무료이며, 편집·공개는 사업계획서와 함께 {won(BUNDLE_PRODUCT_AMOUNT)}(사업계획서를 이미 결제했다면 홈페이지만 {won(HOMEPAGE_PRODUCT_AMOUNT)}) 결제 후 이용해요. 사업자등록·세무·계약이 자동으로 완료되는 서비스는 아니에요.</p></details>
-        <details><summary>홈페이지 주소(도메인) 비용은 따로 있나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>홈페이지는 추가 비용 없이 무료 주소로 공개돼요. 내 도메인(예: 가게이름.com)을 쓰고 싶을 때만 선택해요. 이미 가진 도메인을 연결하면 1년 {won(DOMAIN_PRODUCT_AMOUNT)}, 도메인이 없어 구매까지 맡기면 1년 {won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(첫해 등록비 포함)이에요.</p></details>
+        <details><summary>홈페이지·사업자등록도 자동인가요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>사업계획서에 정리한 내용으로 홈페이지 초안을 자동 생성해요. 만들기·고치기·공개는 무료이고, AI로 다시 채우기는 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지예요. 사업자등록·세무·계약이 자동으로 완료되는 서비스는 아니에요.</p></details>
+        <details><summary>홈페이지 주소(도메인) 비용은 따로 있나요?<span className={styles.plus} aria-hidden="true">+</span></summary><p>홈페이지는 추가 비용 없이 무료 주소로 공개돼요. 내 도메인(예: 가게이름.com)을 쓰고 싶을 때만 선택해요. 이미 가진 도메인을 연결하면 1년 {won(DOMAIN_PRODUCT_AMOUNT)}, 도메인이 없어 구매까지 맡기면 주소 첫해 등록비 {withEul(won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT))} 더해 1년 {withIeyo(won(DOMAIN_PURCHASE_PRODUCT_AMOUNT))}.</p></details>
       </div>
     </section>
   </div>;

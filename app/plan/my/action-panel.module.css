@@ -1,0 +1,25 @@
+/* 서버가 보낸 화면 그리기(ActionPanel.tsx) — 값은 내 설정 실측 부품(줄 53 · 안쪽 18/16 · 글 17/22 · 회색 14 · 알약 단추 r999)을 대입 */
+.panel { display: grid; min-width: 0; }
+.panel > section:first-child { margin-top: 0; }
+.row { display: grid; min-width: 0; padding: 0 16px 0 18px; }
+.rowHead { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 53px; }
+.text { display: grid; flex: 1; gap: 2px; min-width: 0; padding-block: 8px; }
+.value { color: var(--ui-sub); font-size: 14px; line-height: 18px; overflow-wrap: anywhere; word-break: keep-all; }
+.note { margin: -4px 0 10px; color: var(--ui-faint); font-size: 13px; line-height: 17px; word-break: keep-all; overflow-wrap: anywhere; }
+.empty { margin: 0; padding: 16px 18px; color: var(--ui-sub); font-size: 14px; line-height: 20px; text-align: center; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; padding-bottom: 12px; }
+section > .buttons { padding: 10px 0 0; }
+.buttonWrap { display: contents; }
+.button, .submit { box-sizing: border-box; min-height: 44px; padding: 0 16px; border: 1px solid var(--ui-ring); border-radius: 999px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 15px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.button[data-danger] { color: var(--app-danger); }
+.button:disabled, .submit:disabled { opacity: .5; cursor: default; }
+.button:focus-visible, .submit:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.submit { border-color: transparent; background: var(--ui-ink); color: var(--ui-card); }
+.form { display: grid; flex-basis: 100%; gap: 10px; min-width: 0; padding: 4px 0 6px; }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field span { color: var(--ui-sub); font-size: 13px; line-height: 17px; }
+.field input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--ui-ring); border-radius: 12px; background: var(--ui-card); color: var(--ui-ink); font: inherit; font-size: 16px; }
+.status { margin: 14px 16px 0; color: var(--ui-sub); font-size: 13px; line-height: 1.5; text-align: center; }
+.status p { margin: 0; }
+.status[data-failed] { color: var(--app-danger); }
+.show { margin: 8px 0 0; padding: 12px; border-radius: 12px; background: var(--ui-soft); color: var(--ui-ink); font-size: 14px; line-height: 1.5; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }

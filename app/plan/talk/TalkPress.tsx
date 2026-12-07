@@ -6,6 +6,7 @@ import { useDialogFocus } from "../../../components/use-dialog-focus";
 import type { TalkReply } from "../../../lib/talk/protocol";
 import { TALK_REACTIONS } from "../../../lib/talk/reactions";
 import { REWIND_TITLE } from "../../../lib/talk/rewind";
+import { copyText } from "../../../lib/app-prefs/share-client";
 import styles from "./talk.module.css";
 
 /*
@@ -50,7 +51,8 @@ export function TalkMenu({ target, current, onReply, onRewind, onReact, onMore, 
   const [reactTop, setReactTop] = useState<number | null>(null);
   const menu = useDialogFocus<HTMLDivElement>(!asking, { onEscape: onClose });
   const copy = async () => {
-    try { await navigator.clipboard.writeText(target.text); setCopied(true); window.setTimeout(onClose, 700); } catch { onClose(); }
+    // 인증번호 · 카드 · 계좌 모양이면 1분 뒤 클립보드를 비운다(참고 앱 copy_text sensitive — lib/app-prefs/share-client.ts)
+    if (await copyText(target.text)) { setCopied(true); window.setTimeout(onClose, 700); } else onClose();
   };
   const rect = target.rect;
   /* 상자는 말풍선 아래 — 아래에 자리가 없으면 위로(그려 본 뒤 높이를 재서 정한다) */

@@ -1,6 +1,6 @@
 "use client";
 
-import { ATTACH_REFUSED, attachTypeOf, cleanAttachName, frameName, TALK_ATTACH, TALK_VIDEO, TALK_VIDEO_REFUSED, type AttachRefusal, type TalkAttachment, type TalkFileMeta } from "../../../lib/talk/attach";
+import { ATTACH_REFUSED, attachTypeOf, cleanAttachName, frameName, TALK_ATTACH, TALK_VIDEO, TALK_VIDEO_NAME, TALK_VIDEO_REFUSED, type AttachRefusal, type TalkAttachment, type TalkFileMeta } from "../../../lib/talk/attach";
 
 /*
  * 기기에서 고른 사진 · 파일을 보낼 모양(TalkAttachment)으로 — 규칙은 lib/talk/attach.ts 한 곳(서버도 같은 함수로 다시 본다).
@@ -80,7 +80,7 @@ export async function readPicked(files: readonly File[], have: readonly PickedAt
       if (read === "long" || read === "unreadable") { videoRefused ??= TALK_VIDEO_REFUSED[read]; continue; }
       const size = read.frames.reduce((sum, frame) => sum + frame.blob.size, 0);
       if (total + size > TALK_ATTACH.totalBytes) { refused ??= "total"; continue; }
-      const name = cleanAttachName(file.name) || "동영상", group = { id: newId(), name, seconds: read.seconds, size: file.size };
+      const name = cleanAttachName(file.name) || TALK_VIDEO_NAME, group = { id: newId(), name, seconds: read.seconds, size: file.size };
       const thumb = await thumbOf(read.frames[0].blob);
       for (const [n, frame] of read.frames.entries()) {
         const data = await readBase64(frame.blob).catch(() => "");

@@ -35,6 +35,8 @@ async function main() {
   const runner = await startRemote({
     ...process.env, AGENT_RUNNER_KEY: key, AGENT_BRAIN: "scripted", AGENT_VERIFY_FAKE_SITE: "1", AGENT_FAKE_APPROVE: "manual", AGENT_ALLOWED_ORIGINS: APP, AGENT_PORT: String(RUNNER_PORT), AGENT_LISTEN_HOST: "127.0.0.1",
     AGENT_DATA_DIR: `${data}/data`, AGENT_VAULT_KEY: `v1:${randomBytes(32).toString("base64")}`, AGENT_VAULT_API_URL: `${APP}/api/agent/vault`, AGENT_FAKE_SITE_PORT: String(FAKE_PORT), ANTHROPIC_API_KEY: undefined,
+    // 미리보기를 끌 때 돌던 일을 기다리지 않는다(내려가기 한도 — core.ts DRAIN)
+    AGENT_DRAIN_MAX_MINUTES: "0",
   });
   assert.ok(runner?.fake, "작업 서버(검증 전용)가 떴다");
   const fake = runner.fake;
@@ -52,14 +54,14 @@ async function main() {
       const problems = await page.evaluate((width) => {
         const out: string[] = [];
         if (document.scrollingElement!.scrollWidth > width + 1) out.push(`옆으로 넘침 ${document.scrollingElement!.scrollWidth}px`);
-        for (const el of document.querySelectorAll("[data-talk-card], [data-talk-card] button, [data-agent-identity-card], [data-agent-identity-card] input, [data-agent-run-card], [data-agent-run-card] button, [data-agent-request], [data-talk-choices] button, [data-talk-message], [data-talk-composer], [data-talk-activity]")) {
+        for (const el of document.querySelectorAll("[data-talk-card], [data-talk-card] button, [data-agent-identity-card], [data-agent-identity-card] input, [data-agent-run-card], [data-agent-run-card] button, [data-agent-request], [data-talk-choices] button, [data-talk-message], [data-talk-composer], [data-talk-thinking]")) {
           const box = el.getBoundingClientRect();
           if (box.width && (box.right > width + 0.5 || box.left < -0.5)) out.push(`화면 밖으로: ${(el.textContent ?? "").trim().slice(0, 14)}`);
         }
         for (const el of document.querySelectorAll("[data-agent-request] button, [data-agent-run-card] button")) { const box = el.getBoundingClientRect(); if (box.height && box.height < 36) out.push(`단추 높이 ${box.height}px: ${el.textContent}`); }
         if ([...document.querySelectorAll("button")].some((el) => /시작하기/.test(el.textContent ?? "") && !el.closest("[data-agent-identity-card]"))) out.push("[시작하기] 단추가 있다");
         for (const card of document.querySelectorAll("[data-agent-run-card]")) if (card.querySelectorAll("[role=status]").length > 1) out.push("상태 줄이 둘 이상");
-        if (document.querySelectorAll("[data-talk-activity]").length > 1) out.push("활동 줄이 둘 이상");
+        if (document.querySelectorAll("[data-talk-thinking][data-state=live]").length > 1) out.push("도는 덩어리가 둘 이상");
         const box = document.querySelector<HTMLTextAreaElement>("[data-talk-composer] textarea");
         if (!box) out.push("입력창이 없다");
         else if (!document.querySelector("[data-agent-handover]")) {
@@ -79,7 +81,7 @@ async function main() {
     const send = () => page.evaluate(() => (document.querySelector("[data-talk-composer] button[type=submit]") as HTMLButtonElement).click());
     const say = async (text: string) => { await type(text); await send(); };
     const lastAi = () => page.$$eval("[data-talk-message=assistant]", (els) => (els.at(-1)?.textContent ?? "").trim());
-    const settle = async () => { let before = ""; await until("AI 답이 끝난다", async () => { const now = await lastAi(); const same = now === before && now.length > 0 && !(await page.$("[data-talk-activity]")); before = now; await sleep(700); return same; }, 60_000); };
+    const settle = async () => { let before = ""; await until("AI 답이 끝난다", async () => { const now = await lastAi(); const same = now === before && now.length > 0 && !(await page.$("[data-talk-thinking][data-state=live]")); before = now; await sleep(700); return same; }, 60_000); };
     /** 맨 아래(지금 살아 있는) 작업 카드 */
     const runCard = () => page.$$eval("[data-agent-run-card]", (els) => { const el = els.at(-1); return el ? { status: el.getAttribute("data-status"), open: el.hasAttribute("data-open"), line: el.querySelector("[role=status]")?.textContent ?? "", request: el.querySelector("[data-agent-request]")?.getAttribute("data-agent-request") ?? "", answered: Boolean(el.querySelector("[data-agent-request][data-answered]")), text: (el.textContent ?? "").replace(/\s+/g, " "), buttons: [...el.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().width > 0).map((b) => (b.textContent ?? "").trim()) } : null; });
     const waitRequest = (kind: string) => until(`${kind} 카드`, async () => { const now = await runCard(); return now?.status === "needs_human" && now.request === kind ? now : null; }, 90_000);
@@ -93,7 +95,7 @@ async function main() {
     await type(`${SHOP} 에서 지점 안내 보고 영업시간 알려 줘`);
     await check("01-한문장-입력");
     await send();
-    await until("활동 한 줄", () => page.$("[data-talk-activity]"), 20_000).then(() => check("02-활동한줄-생각하는중")).catch(() => console.log("  (활동 한 줄은 너무 빨라 캡처하지 못했어요)"));
+    await until("생각하는 중 덩어리", () => page.$("[data-talk-thinking][data-state=live]"), 20_000).then(() => check("02-활동한줄-생각하는중")).catch(() => console.log("  (활동 한 줄은 너무 빨라 캡처하지 못했어요)"));
     const running = await until("일 카드가 저절로 돈다", async () => { const now = await runCard(); return now && (now.status === "running" || now.status === "needs_human") ? now : null; }, 60_000);
     assert.ok(!running.buttons.includes("시작하기"), "시작 단추가 없다");
     if (running.status === "running") { assert.match(running.line, /는 중…$/, `상태 한 줄: ${running.line}`); await end(); await check("03-계획한문장-상태한줄"); }

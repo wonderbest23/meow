@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { siteHostOf } from "../lib/agent/run/end-lines";
 import { existsSync, readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { handleRunEvent, cleanEventRun, type RunEventDeps } from "../lib/agent/remote/events";
@@ -237,7 +238,9 @@ async function main() {
     for (const event of events) {
       assert.equal(event.runId, id); assert.equal(event.body.owner, ownerA); assert.equal(event.body.notify, handleA);
       assert.deepEqual(Object.keys(event.body).sort(), ["notify", "owner", "seenAt", "state"]);
-      assert.deepEqual(Object.keys(event.body.state).sort(), ["endedAt", "handoff", "id", "startedAt", "status", "steps"]);
+      assert.deepEqual(Object.keys(event.body.state).sort(), ["ended", "endedAt", "handoff", "id", "site", "startedAt", "status", "steps"]);
+      // 사이트는 호스트만(lib/agent/run/end-lines.ts)
+      assert.ok(event.body.state.site === null || siteHostOf(event.body.state.site) === event.body.state.site);
       const text = JSON.stringify(event);
       for (const bad of ["text", "message", "summary", FULL_VAULT.bizName!, FULL_VAULT.address!, RUNNER_KEY]) assert.ok(!text.includes(bad), `이벤트에 '${bad}'`);
     }
@@ -282,7 +285,7 @@ async function main() {
     };
     const started = await startAgentRun(operator, { goal: "가게 정보 찾아 줘", startUrl: "https://example.com/" }, deps);
     assert.equal(started.status, 200);
-    assert.deepEqual(Object.keys(sent[0]).sort(), ["autonomy", "goal", "notify", "owner", "startUrl", "vault", "viewport"]);
+    assert.deepEqual(Object.keys(sent[0]).sort(), ["allowSave", "autonomy", "goal", "notify", "owner", "startUrl", "vault", "viewport"]);
     assert.ok(!JSON.stringify(sent[0]).includes(USER_A) && !JSON.stringify(sent[0]).includes("op@example.com"), "계정 번호 · 메일이 작업 서버로 가지 않는다");
     assert.equal(await openNoticeHandle(SITE_SECRET, sent[0].notify, String(sent[0].owner)), USER_A);
     // 봉인을 못 만들면 알림 없이 시작한다

@@ -8,6 +8,7 @@ import { dueTaxReminders, taxDeadlines } from "../lib/operations/tax-calendar";
 import { runTaxReminders, taxReminderFit, combineTaxFit } from "../lib/operations/tax-reminders";
 import { displayOrderName } from "../lib/payments/order-display";
 import { HOMEPAGE_PRODUCT_NAME, PLAN_PRODUCT_NAME } from "../lib/payments/plan-orders";
+import { assertNoSecrets } from "./lib/no-secrets";
 
 /*
  * 출시 전 알림(중계 v4) — 결제 완료(운영자·구매자), 문의자 이름·연락처, 방문자 확인, 도메인 자동 연결, 세금 마감.
@@ -104,7 +105,7 @@ function mail() {
   const eventId = crypto.randomUUID();
   assert.equal((await sendRelayV4(sms, { eventId, eventType: "payment-paid", ownerPhone: "01000000001", params: { product: "plan", amount: 49000, orderId: ORDER } }, r.transport)).status, "accepted");
   assert.deepEqual(r.bodies[0], { version: 4, eventId, mode: "live", service: "oneulstart", eventType: "payment-paid", recipientCheck: await hmacHex(SECRET, "recipient:01000000001"), params: { product: "plan", amount: 49000, orderId: ORDER } });
-  assert.ok(!JSON.stringify(r.bodies[0]).includes("01000000001"), "운영자 번호는 요청에 싣지 않는다(확인값만)");
+  assertNoSecrets(r.bodies[0], ["01000000001"], "운영자 번호는 요청에 싣지 않는다(확인값만)");
   await sendRelayV4(sms, { eventId, eventType: "lead-received", recipient: "01012345678", params: { store: "카페" } }, r.transport);
   assert.equal(r.bodies[1].recipient, "01012345678");
   assert.ok(!("msg" in r.bodies[1]) && !("sender" in r.bodies[1]), "문구·발신번호는 중계가 정한다");
@@ -316,7 +317,7 @@ function mail() {
     assert.deepEqual([first.sent, first.failed], [1, 0], "같은 번호의 홈페이지 둘에도 한 통, 리포트를 끈 곳은 빼고");
     assert.deepEqual([s.bodies[0].eventType, s.bodies[0].recipient, s.bodies[0].params], ["tax-deadline", "01012345678", { kind: "income", days: 7, month: 5, day: 31 }]);
     assert.equal(tables.tax_reminder_sends[0].status, "sent");
-    assert.ok(!JSON.stringify(tables.tax_reminder_sends).includes("01012345678"), "표에는 번호 원문을 두지 않는다");
+    assertNoSecrets(tables.tax_reminder_sends, ["01012345678"], "표에는 번호 원문을 두지 않는다");
     const second = await runTaxReminders({ ...deps, now: at("2027-05-24T09:10:00") });
     assert.equal(second.sent, 0, "5분 뒤 다시 돌아도 보내지 않는다");
     assert.equal(s.bodies.length, 1);

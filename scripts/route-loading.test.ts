@@ -15,6 +15,7 @@ const covered = new Set([...loading.matchAll(/"(\/plan[^"]*)"/g)].map(match => m
 /* 일부러 따로 정하지 않은 화면 — 이유를 함께 적는다 */
 const EXEMPT: Record<string, string> = {
   "/plan/proposal": "앱 안에 들어오는 링크가 없다(주소를 직접 열 때만)",
+  "/plan/entry": "입장 제한 화면 — 머리(제목 · 뒤로)가 없는 가운데 한 줄 화면이고, 대화가 초대 코드를 요구할 때만 넘어온다(lib/entry/gate.ts · 스위치 기본 꺼짐)",
 };
 
 function pages(dir: string): string[] {
@@ -46,7 +47,7 @@ for (const old of ["/plan/chat?planId=p", "/plan/chat?new=1", "/plan/document?pl
 }
 
 /* 3) 로그인한 사람의 첫 화면(/)도 서버에서 바로 내 사업으로 — 화면에서 보내면 소개 화면이 잠깐 보인다 */
-assert.match(middleware, /pathname === "\/" && request\.cookies\.has\("venture_refresh"\)/, "로그인한 사람은 서버가 / → /plan 으로 보내야 한다");
+assert.match(middleware, /pathname === "\/" && (?:!webStaysHome && )?request\.cookies\.has\("venture_refresh"\)/, "로그인한 사람은 서버가 / → /plan 으로 보내야 한다");
 
 /* 4) 작업실 예시 화면 아래 단추 — 로그인 상태를 알기 전에는 자리만 잡는다. 예전엔 손님에게도 처음 몇 초 '홈페이지 만들기 (다음 단계)'가 보였다가 로그인 단추로 바뀌었다(점검 2026-11-16) */
 const studio = readFileSync("app/plan/studio/Studio.tsx", "utf8");

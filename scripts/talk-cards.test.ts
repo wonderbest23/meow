@@ -47,9 +47,9 @@ async function main() {
     has(row, "min-height", /40px/, "줄 40"); has(row, "border-radius", /14px/, "줄 r14"); has(row, "background", /#ffffff/, "흰 줄"); has(row, "font-size", /16px/, "보기 16"); has(row, "color", /#000000/, "보기 #000");
     const no = block(choiceCss, ".no");
     has(no, "width", /24px/, "번호 칸 24"); has(no, "height", /24px/, "번호 칸 24"); has(no, "background", /#f2f2f2/, "번호 칸 #F2F2F2"); has(no, "color", /#a8a8a8/, "번호 #A8A8A8"); has(no, "font-size", /13px/, "번호 13");
-    // 고른 뒤 — 모두 못 누름, 고른 줄은 흰 그대로 + ✓, 나머지는 흐림(사이트 전역의 못 누르는 단추 흐림 값 .46 — 새로 지은 값이 아니다)
+    // 고른 뒤 — 모두 못 누름, 고른 줄은 흰 그대로 + ✓, 나머지는 흐림 .5(앱 코드 textSecondary #000 50%)
     has(block(choiceCss, ".card .rows button:disabled"), "opacity", /1 !important/, "고른 줄은 흐리지 않는다(전역 button:disabled 를 이긴다)");
-    has(block(choiceCss, ".card[data-answered] .rows button:not([data-chosen])"), "opacity", /\.46 !important/, "나머지 줄은 흐림");
+    has(block(choiceCss, ".card[data-answered] .rows button:not([data-chosen])"), "opacity", /\.5 !important/, "나머지 줄은 흐림");
     assert.match(choiceTsx, /disabled=\{Boolean\(picked\)\}/, "고른 뒤 모든 줄을 못 누른다");
     assert.match(choiceTsx, /data-chosen=\{picked === option\.id \? "" : undefined\}/, "고른 줄 표시");
     assert.match(choiceTsx, /picked === option\.id && <Check/, "고른 줄 오른쪽 ✓");
@@ -58,9 +58,10 @@ async function main() {
     assert.match(choiceTsx, /<section[^>]*data-agent-choice[\s\S]*<p className=\{styles\.question\}[\s\S]*<\/section>/, "질문은 카드 안");
     // 채팅 안: 선택 요청은 이 카드로, 답이 받아지면 대화 기록으로 넘기고 손님 말풍선(고른 보기 글)을 붙인다 — AI 에게는 보내지 않는다
     assert.match(runCard, /const choice = inline && request\?\.kind === "choice" && request\.id \? request : null/, "채팅 안 선택 요청 = 선택지 카드");
-    assert.match(runCard, /<AgentChoiceCard[\s\S]*onChoose=\{\(optionId\) => answerRequest\(\{ action: "choose", optionId \}\)\}/, "고르면 같은 답 길(answerRequest)로");
+    assert.match(runCard, /<AgentChoiceCard[\s\S]*onChoose=\{\(optionId\) => heldAnswer\(\{ action: "choose", optionId \}\)\}/, "고르면 같은 답 길로(결과 차례 맡아 두기 heldAnswer — scripts/talk-live-order.test.ts)");
+    assert.match(runCard, /const heldAnswer = async \(reply: RequestAnswer\): Promise<AnswerResult> => \{[\s\S]{0,200}await answerRequest\(reply\)/, "heldAnswer 는 같은 답 길(answerRequest)을 부른다");
     assert.match(talk, /card\.kind === "choice" \? \{ id: uid\(\), role: "user", text: card\.options\.find\(\(option\) => option\.id === card\.chosen\)\?\.label/, "손님 말풍선 = 고른 보기 글");
-    const keep = talk.slice(talk.indexOf("const kept = useCallback"), talk.indexOf("}, [update]);", talk.indexOf("const kept = useCallback")));
+    const keep = talk.slice(talk.indexOf("const kept = useCallback"), talk.indexOf("}, [keepInTalk]);", talk.indexOf("const kept = useCallback")));
     assert.ok(keep.length > 0 && !/queue|pump|send\(/.test(keep), "자동 말풍선은 AI 에게 보내지 않는다");
   });
 
@@ -79,7 +80,7 @@ async function main() {
     has(open, "height", /42px/, "알약 42"); has(open, "border-radius", /999px/, "알약"); has(open, "background", /#000000/, "검정"); has(open, "color", /#ffffff/, "흰 글"); has(open, "font-weight", /700/, "굵게");
     assert.match(browserTsx, />열기</, "단추 글 '열기'");
     // 끝/만료
-    has(block(browserCss, ".card[data-expired] .thumb"), "opacity", /\.46/, "끝나면 썸네일 흐림(사이트 전역 흐림 값)");
+    has(block(browserCss, ".card[data-expired] .thumb"), "opacity", /\.5/, "끝나면 썸네일 흐림(앱 코드 textSecondary .5)");
     const expired = block(browserCss, ".expired");
     has(expired, "height", /42px/, "같은 자리 · 같은 높이"); has(expired, "background", /#ffffff/, "흰 알약"); has(expired, "border-radius", /999px/, "알약");
     assert.match(browserTsx, />만료됨</, "'만료됨'");
@@ -160,7 +161,8 @@ async function main() {
     assert.equal(keptPlace([m("u1", "user"), m("a1", "assistant"), m("n1", "user", true), m("a2", "assistant")]), 2, "결과 차례와 그 AI 답 앞");
     assert.equal(keptPlace([m("n0", "user", true), m("a0", "assistant"), m("u1", "user"), m("a1", "assistant")]), 4, "손님이 직접 한 말을 넘어 올라가지 않는다");
     assert.equal(keptPlace([]), 0);
-    assert.match(talk, /const place = keptPlace\(current\); return \[\.\.\.current\.slice\(0, place\), \{ id: uid\(\), role: "assistant", text: "", at, cards: \[view\] \}/, "Talk 가 카드를 그 자리에 넣는다");
+    assert.match(talk, /const place = keptPlace\(current, sentAway\); return \[\.\.\.current\.slice\(0, place\), \.\.\.items, \.\.\.current\.slice\(place\)\]/, "Talk 가 기록으로 넘긴 카드를 그 자리에 넣는다(한 곳 keepInTalk)");
+    assert.match(talk, /keepInTalk\(\[\{ id: uid\(\), role: "assistant", text: "", at, cards: \[view\] \}/, "답한 선택지 · 끝난 브라우저 카드도 그 한 곳으로");
   });
 
   await rule("4-2) 선택지 부품은 한 벌 — 번호 칸(24 · #F2F2F2) 줄을 그리는 곳은 components/agent-choice-card 하나(첫 대화 '어디까지 알아서 할까요'도 같은 부품)", () => {
@@ -172,8 +174,12 @@ async function main() {
     }
     assert.deepEqual([...new Set(owners)], ["components/agent-choice-card.module.css"], `번호 칸 선택지가 두 벌이에요: ${owners.join(", ")}`);
     const first = read("app/plan/talk/TalkFirst.tsx");
-    assert.match(first, /<AgentChoiceCard /, "첫 대화 선택지는 같은 부품");
-    assert.ok(!/<button/.test(first), "첫 대화 선택지가 단추를 따로 그리지 않는다");
+    // 첫 대화의 자율 단계는 번호 줄이 아니라 밀어서 고르는 막대(2026-12-06 사장님) — 막대는 내 설정의 막대 한 벌, 단추는 '이대로 할게요' 하나
+    assert.match(first, /import slider from "\.\.\/my\/my\.module\.css";/, "첫 대화 막대는 내 설정의 막대 생김새를 그대로 쓴다(막대가 두 벌이 아니다)");
+    assert.ok(!/AgentChoiceCard/.test(first), "첫 대화는 번호 줄 선택지를 쓰지 않는다");
+    assert.equal((first.match(/<button/g) ?? []).length, 1, "단추는 고른 것을 저장하는 하나뿐");
+    const firstCss = read("app/plan/talk/talk-first.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.ok(!/\.(track|fill|thumb|dot|range)\b/.test(firstCss), "첫 대화 카드가 막대 생김새를 따로 정하지 않는다");
   });
 
   await rule("4-1) 썸네일 = 그 순간 서버 화면 — 카드가 보이는 동안 그림을 받고, 대화 기록에는 지워지지 않는 그림(data 주소)으로 남긴다", async () => {

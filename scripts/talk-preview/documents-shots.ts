@@ -43,7 +43,7 @@ async function main() {
     assert.equal(posts.length, 0, "초안만 넣고 보내지 않는다");
     await page.click("[data-talk-composer] button[type=submit]");
     await page.waitForSelector("[data-talk-message=user]", { timeout: 60_000 });
-    await until("AI 답이 끝난다", async () => !(await page.$("[data-talk-activity], [role=status][aria-label]")) && (await page.$$("[data-talk-message=assistant]")).length > 0);
+    await until("AI 답이 끝난다", async () => !(await page.$("[data-talk-thinking][data-state=live], [role=status][aria-label]")) && (await page.$$("[data-talk-message=assistant]")).length > 0);
     await sleep(600);
     assert.ok(!new URL(page.url()).searchParams.has("task"), `주소에서 task 를 지웠다 (${page.url()})`);
     assert.equal(posts.length, 1, "한 번 보냈다");

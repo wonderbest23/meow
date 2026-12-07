@@ -1,0 +1,103 @@
+import { maskPii } from "../talk/pii";
+import type { ArtifactAuthor } from "./author";
+import { ARTIFACT_LIMITS } from "./config";
+import { cleanDocSpec } from "./document";
+import { CLAUDE_SVG_ENGINE, type ImageEngine, type ImageShape } from "./image";
+import { cleanMiniappHtml } from "./miniapp";
+import type { ArtifactStore } from "./store";
+import { IMAGE_MIMES, type ArtifactContent, type ArtifactKind, type ArtifactSummary, type ArtifactVersion, type DocFormat, type DocSpec } from "./types";
+
+/*
+ * 결과물 만들기 · 고치기 — 대화 도구(lib/artifacts/talk.ts)가 부른다. next 전용 기능을 쓰지 않아 시험이 그대로 돈다.
+ *   만들기   artifactId 가 없으면 새 결과물(1판), 있으면 그 결과물의 새 판(번호 +1 — 옛 판은 남는다). 남의 · 없는 번호면 not_found
+ *   내용     미니앱 · 문서는 author(AI 또는 가짜)가 쓰고 여기서 고른다(lib/artifacts/miniapp.ts · document.ts). 그림은 엔진(lib/artifacts/image.ts) — 없으면 engine_off
+ *   AI 로 가는 글  부탁 글 · 사업 메모는 개인 식별 정보 모양을 가린 뒤에만(lib/talk/pii.ts maskPii)
+ * 규칙 시험: scripts/artifacts.test.ts
+ */
+export type ArtifactDeps = {
+  store: ArtifactStore;
+  author: ArtifactAuthor;
+  /** 그림 엔진 — 없으면 그림 만들기는 '준비 중' */
+  image: ImageEngine | null;
+  /** 손님이 말한 사업 정보 몇 줄(없으면 빈 글) */
+  business?: () => Promise<string>;
+};
+export type MakeInput = { ownerHash: string; planId: string | null; title: string; brief: string; artifactId?: string | null };
+
+/** 미니앱 아이콘 — 이모지 한 글자(글자 묶음 하나)만. 글자 · 숫자 · 기호 섞임이면 null */
+export function artifactIcon(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (!text || text.length > 16) return null;
+  const parts = [...new Intl.Segmenter("ko", { granularity: "grapheme" }).segment(text)];
+  return parts.length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(text) && !/[\p{L}\p{N}]/u.test(text.replace(/\p{Regional_Indicator}/gu, "")) ? text : null;
+}
+export type MakeFailure = { ok: false; code: "not_found" | "author_failed" | "invalid" | "full" | "store_failed" | "engine_off"; why?: string };
+export type MakeResult = { ok: true; summary: ArtifactSummary; version: ArtifactVersion; created: boolean } | MakeFailure;
+
+const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
+export const artifactTitle = (value: unknown) => line(value, ARTIFACT_LIMITS.title);
+export const artifactBrief = (value: unknown) => maskPii(line(value, ARTIFACT_LIMITS.brief));
+
+/** 고칠 결과물 — 번호가 있으면 이 계정의 같은 종류여야 한다 */
+async function target(deps: ArtifactDeps, input: MakeInput, kind: ArtifactKind): Promise<{ ok: true; previous: ArtifactVersion | null } | MakeFailure> {
+  if (!input.artifactId) return { ok: true, previous: null };
+  const found = await deps.store.read(input.ownerHash, input.artifactId).catch(() => null);
+  if (!found || found.summary.kind !== kind) return { ok: false, code: "not_found" };
+  return { ok: true, previous: await deps.store.version(input.ownerHash, input.artifactId).catch(() => null) };
+}
+
+async function save(deps: ArtifactDeps, input: MakeInput, kind: ArtifactKind, title: string, format: DocFormat | null, content: ArtifactContent, note: string, icon: string | null = null): Promise<MakeResult> {
+  try {
+    if (input.artifactId) {
+      const next = await deps.store.addVersion(input.ownerHash, input.artifactId, { title, icon, format, content, note });
+      return next ? { ok: true, ...next, created: false } : { ok: false, code: "not_found" };
+    }
+    const made = await deps.store.create(input.ownerHash, { kind, title, icon, planId: input.planId, format, content, note });
+    return made === "full" ? { ok: false, code: "full" } : { ok: true, ...made, created: true };
+  } catch { return { ok: false, code: "store_failed" }; }
+}
+
+const businessNote = async (deps: ArtifactDeps) => maskPii((await deps.business?.().catch(() => "")) ?? "").slice(0, 2000);
+
+export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?: unknown }): Promise<MakeResult> {
+  const title = artifactTitle(input.title), brief = artifactBrief(input.brief);
+  if (!title || !brief) return { ok: false, code: "invalid", why: "title and request are required" };
+  const found = await target(deps, input, "miniapp");
+  if (!found.ok) return found;
+  const previous = found.previous?.content.kind === "miniapp" ? found.previous.content.html : undefined;
+  const raw = await deps.author.miniapp({ title, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);
+  if (!raw) return { ok: false, code: "author_failed" };
+  const cleaned = cleanMiniappHtml(raw);
+  if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
+  return save(deps, input, "miniapp", title, null, { kind: "miniapp", html: cleaned.html }, brief, artifactIcon(input.icon));
+}
+
+export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { format: DocFormat }): Promise<MakeResult> {
+  const title = artifactTitle(input.title), brief = artifactBrief(input.brief);
+  if (!title || !brief) return { ok: false, code: "invalid", why: "title and request are required" };
+  const found = await target(deps, input, "document");
+  if (!found.ok) return found;
+  const previous: DocSpec | undefined = found.previous?.content.kind === "document" ? found.previous.content.spec : undefined;
+  const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);
+  if (!raw) return { ok: false, code: "author_failed" };
+  const cleaned = cleanDocSpec(raw, title);
+  if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
+  return save(deps, input, "document", title, input.format, { kind: "document", format: input.format, spec: cleaned.spec }, brief);
+}
+
+const toBase64 = (bytes: Uint8Array) => { let text = ""; for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000)); return btoa(text); };
+
+export async function makeImage(deps: ArtifactDeps, input: MakeInput & { shape: ImageShape }): Promise<MakeResult> {
+  if (!deps.image) return { ok: false, code: "engine_off" };
+  const title = artifactTitle(input.title), brief = artifactBrief(input.brief);
+  if (!title || !brief) return { ok: false, code: "invalid", why: "title and request are required" };
+  const found = await target(deps, input, "image");
+  if (!found.ok) return found;
+  const out = await deps.image.generate({ prompt: brief, title, shape: input.shape }).catch(() => null);
+  if (!out?.ok) return { ok: false, code: "author_failed" };
+  if (!IMAGE_MIMES.includes(out.mime) || !out.bytes.length || out.bytes.length > ARTIFACT_LIMITS.image) return { ok: false, code: "invalid", why: "image" };
+  // SVG(글 · 스크립트를 품을 수 있다)는 우리 가짜 엔진이 만든 것만 받는다 — 실제 엔진은 PNG · JPEG · WebP 만
+  if (out.mime === "image/svg+xml" && deps.image.name !== "fake" && deps.image.name !== CLAUDE_SVG_ENGINE) return { ok: false, code: "invalid", why: "svg_from_engine" };
+  return save(deps, input, "image", title, null, { kind: "image", mime: out.mime, prompt: brief, engine: deps.image.name, base64: toBase64(out.bytes) }, brief);
+}

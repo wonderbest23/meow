@@ -108,6 +108,16 @@ export function businessState(business: TalkBusiness | null): string {
     `[손님이 말한 것]\n${rows(business.known)}`,
     `[서비스가 먼저 정해 둔 것(짐작)]\n${rows(business.guessed)}`,
     `[save_facts 칸 이름]\n${business.keys.map((item) => `${item.key}=${item.label}`).join(", ")}`,
-    `[진행] 사업 방향 정리: ${business.hasDirection ? "했어요" : "아직"} · 사업계획서: ${business.hasPlan ? "있어요" : "아직"}`,
+    ...(business.hasPlan ? ["[만들어 둔 것] 사업계획서"] : []),
+    "This saved business is background for the conversation, not a checklist: do not steer toward 사업자등록, opening steps or a plan unless they ask. They may already be running it.",
   ].join("\n");
+}
+
+/*
+ * 상태 덩어리의 머리 — 사업 상태는 사업이 있거나 계획서가 켜졌을 때(손님이 계획서를 원함 · 옛 '계획서 먼저' 스위치)만 붙인다(범용 비서, 2026-12-05).
+ * 그 밖에는 사업 이야기 없이 머리 한 줄만 — "아직 만든 사업이 없어요" 같은 줄이 AI 를 사업 묻기로 끌지 않게. 규칙 시험: scripts/talk-general-assistant.test.ts
+ */
+export const TALK_STATE_HEAD = "[지금 상태 — 서버가 붙인 자료]";
+export function talkStateHead(business: TalkBusiness | null, options: { planOn: boolean }): string {
+  return business || options.planOn ? businessState(business) : TALK_STATE_HEAD;
 }

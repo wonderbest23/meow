@@ -41,7 +41,7 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     assert.deepEqual(tabs, [["talk", "대화", "/plan/talk"], ["explore", "둘러보기", "/plan/explore"], ["people", "사람", "/plan/people"], ["files", "보관함", "/plan/files"], ["my", "내 설정", "/plan/my"]]);
     // 다섯째 칸(참고 앱의 '나')은 내 설정 화면 — 칸 이름 · 서랍 줄 · 화면 제목이 한 이름(두 벌 금지)
     assert.match(nav, /\{ id: "my", label: MY_LABEL, href: "\/plan\/my" \}/, "탭은 이름 표(MY_LABEL)를 쓴다");
-    assert.match(read("app/plan/my/My.tsx"), /export const MY_TITLE = MY_LABEL;/, "내 설정 화면 제목도 같은 이름 표");
+    assert.match(read("app/plan/my/MyHead.tsx"), /export const MY_TITLE = MY_LABEL;/, "내 설정 화면 제목도 같은 이름 표(진짜 화면 · 들어가는 동안이 같이 쓰는 MyHead.tsx)");
     for (const [id, , href] of tabs) assert.match(frame, new RegExp(`"${href}": "${id}"`), `틀이 ${href} 를 ${id} 칸으로 켠다`);
     assert.equal(M.tabBar.cell * M.tabBar.cells.length + M.tabBar.sideAt411 * 2, 410, "72 × 5 + 좌우 25 = 411 폭");
     assert.ok(!/<img|\.png|\.webp/.test(nav), "탭 아이콘은 직접 그린 선 아이콘(참고 앱 그림 파일을 쓰지 않는다)");
@@ -87,12 +87,18 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     assert.ok(!/supabase|fetch\(/.test(read("lib/people/store.ts")), "운영 DB · 서버에 올리지 않는다");
   });
 
-  await rule("2-5 사람 화면 값 — 회색 바탕 · 제목 22 · 파란 글 · 검색 46 · 카드 r21 사이 12 · 묶음 머리 48 · 사람 줄 56 · 얼굴 40 · 빈 상태 카드", () => {
+  await rule("2-5 사람 화면 값 — 회색 바탕 · 제목 22 · 사람 추가 = 머리줄 원(2-1) · 검색 46 · 카드 r21 사이 12 · 묶음 머리 48 · 사람 줄 56 · 얼굴 40 · 빈 상태 카드", () => {
     const css = read("app/plan/people/people.module.css"), view = read("app/plan/people/People.tsx");
     const P = M.people;
-    assert.match(view, new RegExp(`background="${P.background}"`), "틀 바탕(위 흐림도) #F7F7F7");
-    const title = decl(css, ".title"); assert.equal(title["font-size"], px(M.pageTitle.size)); assert.equal(title["font-weight"], String(M.pageTitle.weight));
-    assert.equal(hex(decl(css, ".action").color), hex(P.action));
+    // 틀 바탕(위 흐림 · 앱 상태 표시줄 · 홈 막대 자리도) — 회색 tone 의 값이 실측과 같은지는 scripts/screen-backdrop.test.ts
+    // 틀 값은 진짜 화면과 들어가는 동안이 같이 쓰는 한 곳(PeopleHead.tsx PEOPLE_FRAME — scripts/tab-switch-skeleton.test.ts)
+    assert.match(view, /<TalkSideScreen \{\.\.\.PEOPLE_FRAME\}/, "사람 화면 틀은 PEOPLE_FRAME 값");
+    assert.match(read("app/plan/people/PeopleHead.tsx"), /PEOPLE_FRAME = \{[^}]*tone: "gray"/, `틀 바탕(위 흐림도) ${P.background}`);
+    // 제목 모양은 진짜 화면 · 들어가는 동안이 같이 쓰는 틀의 CSS(TalkSideTitle look="page" — scripts/tab-switch-skeleton.test.ts)
+    assert.match(read("app/plan/people/PeopleHead.tsx"), /<TalkSideTitle look="page" row>/, "사람 제목 = 틀의 제목 부품(page · 줄 44)");
+    const title = decl(read("components/talk-side-screen.module.css"), ".titlePage"); assert.equal(title["font-size"], px(M.pageTitle.size)); assert.equal(title["font-weight"], String(M.pageTitle.weight));
+    // 사람 추가 = 머리줄 오른쪽 원(2-1 · 12-2). 참고 앱 제목 줄 파란 글(P.action)은 '새 묶음' — 우리에게 없는 기능이라 두지 않는다(scripts/measured-values-4.test.ts)
+    assert.match(view, /action=\{\{ label: "사람 추가"/, "머리줄 사람 추가 원");
     const search = decl(css, ".search"); assert.equal(search.height, px(P.search)); assert.equal(hex(search.background), hex(P.searchBackground)); assert.equal(search["border-radius"], px(P.search / 2));
     const card = decl(css, ".card"); assert.equal(hex(card.background), hex(P.card)); assert.equal(card["border-radius"], px(P.cardRadius)); assert.equal(card.padding, `0 ${px(P.cardInset)}`);
     assert.equal(decl(css, ".list").gap, px(P.cardGap));
@@ -114,7 +120,8 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
   await rule("2-6 보관함 화면 값 — 나눔 단추 42/34 · 빈 상태 · + 원 44 · 만들기 시트(줄 88 · 사이 8 · #FAFAFA · 타일 48)", () => {
     const css = read("app/plan/files/files.module.css"), view = read("app/plan/files/Files.tsx");
     const F = M.files, S = M.createSheet;
-    const title = decl(css, ".title"); assert.equal(title["font-size"], px(M.pageTitle.size));
+    assert.match(read("app/plan/files/FilesHead.tsx"), /<TalkSideTitle look="page">/, "보관함 제목 = 틀의 제목 부품(page)");
+    const title = decl(read("components/talk-side-screen.module.css"), ".titlePage"); assert.equal(title["font-size"], px(M.pageTitle.size));
     const seg = decl(css, ".segment"); assert.equal(seg.height, px(F.segment)); assert.equal(hex(seg.background), hex(F.segmentBackground)); assert.equal(seg.padding, px(F.segmentInset));
     const on = decl(css, '.segment button[aria-selected="true"]'); assert.equal(hex(on.background), hex(F.segmentOn));
     assert.equal(decl(css, ".segment button").height, px(F.segmentOnHeight));
