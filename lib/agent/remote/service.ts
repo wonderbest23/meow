@@ -232,7 +232,7 @@ function cleanDetours(raw: unknown): { detours?: Array<{ site: string }> } {
 /** 사이트가 서버 브라우저를 막아서 끝났다는 표시 — 사이트 이름(주소 끝) · 종류 둘만, 모양이 맞을 때만(대화가 다음 길을 고르는 데 쓴다 · lib/agent/site-routes.ts) */
 function cleanBlocked(raw: unknown): { blocked?: NonNullable<RunState["blocked"]> } {
   const input = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
-  if (!input || (input.kind !== "blocked" && input.kind !== "install") || typeof input.site !== "string" || !/^[a-z0-9.-]{1,100}$/.test(input.site)) return {};
+  if (!input || (input.kind !== "blocked" && input.kind !== "install" && input.kind !== "app_login") || typeof input.site !== "string" || !/^[a-z0-9.-]{1,100}$/.test(input.site)) return {};
   return { blocked: { site: input.site, kind: input.kind, signal: typeof input.signal === "string" ? input.signal.replace(/\s+/g, " ").slice(0, 40) : "" } };
 }
 
@@ -332,6 +332,11 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
     send = { owner: pass.owner, planId: plan.id, recipeId: recipe.id, vault: runnerVault(plan, input.typed, deps.now?.()), viewport: runnerViewport(input.viewport), autonomy: await runnerAutonomy(identity!, deps), ...(await runnerPermissions(identity!, deps)) };
   }
   if (device) send = { ...send, where: "device" };
+  /*
+   * 휴대폰이 이어받을 수 있는 서버 브라우저 일(대화가 lib/agent/where.ts phoneCanTakeOver 로 정해 싣는다) — 기기 문(스위치 + 운영자 문)이 열려 있을 때만 작업 서버로.
+   * 작업 서버는 QR 찍기 로그인을 만나면 넘기지 않고 끝내며(app_login), 결과 차례가 휴대폰 안 브라우저로 이어 간다(lib/talk/continue.ts)
+   */
+  else if (input.phoneNext === true && input.kind !== "connect" && input.kind !== "learn" && deviceBrowserEnabled(deps.env) && agentAccess(identity!.email, deps, "operator")) send = { ...send, phoneNext: true };
   // 로그인 저장 · 금고는 운영자만(./access.ts scope "operator") — 작업 서버가 그 실행 내내 지키도록 늘 싣는다(손님 = allowSave:false → 금고 없이 · saveLogin 무시)
   const canSave = agentVaultAllowed(identity!.email, deps);
   send = { ...send, allowSave: canSave };

@@ -96,6 +96,39 @@ public class DeviceBrowserPlugin extends Plugin {
         return openable(out) ? out : null;
     }
 
+    /**
+     * 다른 앱(간편인증 · 카카오톡 같은 로그인 승인 앱 · 전화)을 연다 — 손님 차례에만 부른다.
+     * intent:// 는 그 앱을 열고, 앱이 없으면 사이트가 적어 둔 대신 갈 주소(browser_fallback_url, https 만)를 이 화면에서 열고, 그것도 없으면 그 앱의 스토어 쪽을 연다.
+     * 다른 앱을 고르는 칸(component · selector)은 지운다 — 사이트가 이 앱 안의 화면을 직접 부르지 못하게
+     */
+    private void openOtherApp(WebView view, Uri url, String scheme) {
+        Intent intent;
+        try {
+            intent = scheme.equals("intent") ? Intent.parseUri(url.toString(), Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, url);
+        } catch (Exception bad) {
+            return;
+        }
+        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+        intent.setComponent(null);
+        intent.setSelector(null);
+        try {
+            getActivity().startActivity(intent);
+            return;
+        } catch (Exception noApp) {
+            // 열 앱이 없다 — 아래 대신 갈 곳으로
+        }
+        String fallback = intent.getStringExtra("browser_fallback_url");
+        Uri back = fallback == null ? null : Uri.parse(fallback);
+        if (back != null && openable(back) && !"about:blank".equals(back.toString())) { view.loadUrl(back.toString()); return; }
+        String pkg = intent.getPackage();
+        if (pkg == null || !pkg.matches("[A-Za-z0-9_.]{1,200}")) return;
+        try {
+            getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)));
+        } catch (Exception noStore) {
+            // 스토어 앱도 없다 — 더 하지 않는다
+        }
+    }
+
     /** 손님이 에이전트 차례에 화면을 만졌다(또는 [멈추기]) — 곧바로 멈추고 알린다. 한 차례에 한 번 */
     private void humanTakes() {
         if (!agentTurn || paused) return;
@@ -153,16 +186,7 @@ public class DeviceBrowserPlugin extends Plugin {
                     return true;
                 }
                 // 다른 앱(전화 · 간편인증 앱) — 손님 차례에만 연다
-                if (!agentTurn || paused) {
-                    try {
-                        Intent intent = scheme.equals("intent") ? Intent.parseUri(url.toString(), Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, url);
-                        intent.addCategory(Intent.CATEGORY_BROWSABLE);
-                        intent.setComponent(null);
-                        getActivity().startActivity(intent);
-                    } catch (Exception ignored) {
-                        // 열 앱이 없다
-                    }
-                }
+                if (!agentTurn || paused) openOtherApp(view, url, scheme);
                 return true;
             }
 

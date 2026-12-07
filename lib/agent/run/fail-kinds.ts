@@ -17,7 +17,7 @@ export type FailKind =
   | "no_such_host" | "host_lookup" | "internal_address" | "page_blocked"
   | "login_wrong" | "login_wrong_screen" | "login_wrong_thrice" | "login_lost" | "login_not_yet" | "login_wrong_ways" | "login_blocked"
   | "code_wrong" | "code_not_yet" | "code_expired" | "approval_wait" | "approval_not_yet" | "approval_expired" | "human_declined"
-  | "handoff_timeout" | "browser_gone" | "browser_open" | "site_blocked" | "site_install"
+  | "handoff_timeout" | "browser_gone" | "browser_open" | "site_blocked" | "site_install" | "login_needs_phone"
   | "safety_blocked" | "off_site" | "too_many_steps" | "too_long" | "repeat_loop" | "screen_error" | "engine_error"
   | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network" | "ai_refused" | "ai_cut" | "ai_no_tool" | "ai_stuck"
   | "identity_not_sent";
@@ -182,6 +182,13 @@ const ROWS: Readonly<Record<FailKind, FailRow>> = {
     why: "사이트가 보안 프로그램 설치를 요구해요",
     brain: "This site requires a security program to be installed, which this browser cannot do.",
     reason: "{subject} 보안 프로그램을 깔아야 해서 서버 브라우저로는 열 수 없어요.",
+    ways: null, safety: false, retry: false,
+  },
+  // 로그인이 QR 찍기라 서버 브라우저로는 손님이 할 수 없다(같은 휴대폰) — 결과 차례가 휴대폰 안 브라우저로 이어서 시작한다(lib/talk/continue.ts). 사이트가 막은 것이 아니다
+  login_needs_phone: {
+    why: "로그인이 휴대폰으로 QR 코드를 찍는 방식이에요",
+    brain: "This login asks to scan a QR code with a phone. The founder is on that same phone, so it cannot be done here. Do not try to get past it.",
+    reason: "{subject} 휴대폰으로 QR 코드를 찍어 로그인해야 해서 서버 브라우저로는 할 수 없어요.",
     ways: null, safety: false, retry: false,
   },
   // 안전 검사가 같은 일의 걸음을 상한만큼 막았다 — {subject} 자리에는 마지막으로 막은 까닭(guard.ts 의 한국어 한 줄). 예전 '안전 규칙에 막혀서 멈췄어요: …'

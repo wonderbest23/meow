@@ -81,7 +81,7 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   { file: "app/plan/my/vault-info/page.tsx", see: 1, operator: 0, open: ["금고 안내"], keep: [] },
   { file: "app/api/locale/route.ts", see: 1, operator: 0, open: ["화면 언어 고르기"], keep: [] },
   // 연결 · 금고 · 알림 기기
-  { file: "lib/agent/remote/service.ts", see: 6, operator: 1, open: ["대행 시작 · 상태 · 연결하기 · 폰 안 브라우저(where:device) · 로그인 저장 · 본인확인 정보(agentAccess 문)"], keep: ["하루 시작 상한에 넘기는 limit 문(모두에게 열기면 열림 — 값은 표가 하나로)"] },
+  { file: "lib/agent/remote/service.ts", see: 7, operator: 1, open: ["대행 시작 · 상태 · 연결하기 · 폰 안 브라우저(where:device) · 서버 일의 휴대폰 이어받기(phoneNext — QR 로그인) · 로그인 저장 · 본인확인 정보(agentAccess 문)"], keep: ["하루 시작 상한에 넘기는 limit 문(모두에게 열기면 열림 — 값은 표가 하나로)"] },
   { file: "lib/agent/remote/active-runs.ts", see: 1, operator: 0, open: ["진행 중 목록"], keep: [] },
   { file: "lib/agent/connection-settings-api.ts", see: 1, operator: 0, open: ["연결별 권한 표"], keep: [] },
   { file: "lib/agent/vault-log-api.ts", see: 1, operator: 0, open: ["금고 사용 기록 길"], keep: [] },
