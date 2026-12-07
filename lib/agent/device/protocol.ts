@@ -128,3 +128,9 @@ export function cleanDeviceCommand(raw: unknown): DeviceCommand | null {
     default: return { seq: input.seq, op };
   }
 }
+
+/**
+ * 두뇌에 가는 기기 화면 그림의 최대 너비(CSS px) — 앱 부품(mobile/plugins/device-browser 의 iOS · Android)이 줄이기 시작하는 너비와 같은 값.
+ * 그림은 화면 너비(CSS px)로 간다: Android 부품은 그렇게 찍고, iOS 부품은 화면 배율로 찍어 웹 다리(bridge.ts)가 줄인다
+ */
+export const SHOT_MAX_WIDTH = 480;

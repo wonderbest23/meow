@@ -2,9 +2,11 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { prepareFields } from "../fill";
 import type { AgentRecipe, AgentVault } from "../types";
 import type { CostMeter, LimitScope } from "./cost-meter";
+import { blockWhy } from "./block-why";
 import { aiFailKind, BRAIN_RETRY, FAIL_KINDS, failLine } from "./fail-kinds";
 import { elementAt, irreversibleButton } from "./guard";
 import { imageInfo } from "./image-size";
+import { brainUrl } from "./net-guard";
 import type { AgentAction, Brain, BrainInput, HumanReason, Observation, SealedRefView } from "./types";
 
 /*
@@ -43,11 +45,19 @@ export type ResultCode = (typeof RESULT_CODES)[number];
 
 /** 걸음마다의 기록 — 사람이 읽는 표(행동 한 줄 · 토큰 · 달러). 금고 값은 들어오지 않는다 */
 export type ClaudeTrace =
-  | { type: "call"; n: number; tool: string; detail: string; say: string; inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number; usd: number; runUsd: number; totalUsd: number }
+  /** shot: 이 호출에 새로 간 화면 그림의 종류 · 크기 · 바이트(값 없음) — 새 화면이 없던 호출이면 없다 */
+  | { type: "call"; n: number; tool: string; detail: string; say: string; inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number; usd: number; runUsd: number; totalUsd: number; shot?: ShotNote }
   /** code: 결과의 종류 이름(RESULT_CODES — 값 · 화면 글 없음). status 는 사람이 읽는 글(두뇌에 간 말 — 단추 이름이 섞일 수 있어 운영 기록에는 남기지 않는다) */
-  | { type: "result"; n: number; status: string; code: ResultCode }
+  /** why: 막힌 걸음(blocked)의 까닭 이름(block-why.ts — 짧은 영문) */
+  | { type: "result"; n: number; status: string; code: ResultCode; why?: string }
   | { type: "stop"; why: string }
   | { type: "retry"; why: string; left: number };
+
+/**
+ * 두뇌에게 간 화면 그림 한 장의 기록 — 값(그림 · 주소 · 화면 글)은 싣지 않는다.
+ *   none 의 까닭: withheld(엔진이 가림 — 금고 값을 넣은 화면 · 본인확인 중) · empty(드라이버가 빈 그림 — 기기 앱 부품이 그림을 못 찍음 · 상한 넘음) · unreadable(그림 머리를 못 읽음)
+ */
+export type ShotNote = { kind: "png" | "jpeg"; w: number; h: number; bytes: number } | { kind: "none"; why: "withheld" | "empty" | "unreadable" };
 
 export type ClaudeBrainOptions = {
   call: ClaudeCall;
@@ -143,11 +153,11 @@ export const PRESSED_DONE_HINT = "If that completes what the customer asked for,
 /** 두뇌가 스스로 상태를 바꾸는 단추를 누른 뒤(승인 없이 — 단계가 허락한 담기 등) 두뇌에게 — 확인 규칙을 그 자리에서 */
 export const CHECK_HINT = "That press may have changed something on the site. Look on this screen for a sign that it worked before you finish (CHECK rule): if none shows yet, wait once and look again, and only then open the site's cart or list page once to see it; never go toward ordering or paying, and do not press anything that needs approval just to check.";
 /**
- * 손님에게 쓰는 글(finish.summary · give_up.reason)에 두뇌 자신의 도구 · 능력 · 한계 이야기를 쓰지 않는다.
+ * 손님에게 쓰는 글(finish.summary · give_up.reason · ask_human.message · ask_choice.question)에 두뇌 자신의 도구 · 능력 · 한계 이야기를 쓰지 않는다.
  * 2026-12-07 운영 끝말: '화면을 직접 볼 수 없어서 …' · '브라우저를 닫는 기능이 없어서 창은 그대로 열려 있어요' — 손님이 할 수 있는 일이 없는 말.
  * 코드 쪽 그물: finish-words.ts(같은 꼴의 문장을 끝말에서 거른다)
  */
-export const FINISH_WORDS_RULE = "finish.summary and give_up.reason tell the customer what happened on the site and what is left for them. Never write about your own tools, abilities, or limits: not that you cannot see the screen, cannot close the browser or a tab, have no tool or function for something, took a screenshot, or used coordinates. The customer cannot act on that; leave it out.";
+export const FINISH_WORDS_RULE = "finish.summary, give_up.reason, ask_human.message and ask_choice.question tell the customer what happened on the site and what is left for them. Never write about your own tools, abilities, or limits: not that you cannot see the screen, cannot close the browser or a tab, have no tool or function for something, took a screenshot, or used coordinates. The customer cannot act on that; leave it out.";
 /** give_up 글의 꼴 — 실패 종류 표의 손님 말과 같은 꼴(lib/agent/run/fail-kinds.ts failShape). 결과 차례는 이 꼴이면 AI 없이 그대로 전한다 */
 export const GIVE_UP_SHAPE = "give_up.reason has a fixed shape: first one sentence with the concrete reason, keeping the facts the page showed (for example the maintenance hours, or the error code in brackets such as (오류 503)); then, only if there are two real other ways, one question that offers both: '…해 드릴까요, 아니면 …해 드릴까요?'. If there is no other way, the reason sentence alone. Nothing else.";
 export const DEAD_END_LINE = `When the way you tried does not work (a page is missing or shows an error, a link leads nowhere, or the information is not where you expected), do not hand this to the customer yet. Try another way yourself: a different page or menu of the same site, the site's own search, or a public web search. Try at most ${ALTERNATE_TRIES} different ways. If none of them works, call give_up with one short line that says what you tried and what is left. This is only for dead ends: logins, CAPTCHAs, robot checks, and pages that block automated visits still follow the rules above.`;
@@ -395,11 +405,13 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
   let retried = 0;
   /** 두뇌가 마지막으로 고른 걸음을 정한 화면 — 누른 것이 상태를 바꾸는 단추였는지 그 화면의 요소로 본다(값은 두뇌 밖으로 나가지 않는다) */
   let decidedOn: BrainInput["observation"] | null = null;
+  /** 다음 호출에 새로 실린 화면 그림의 기록(호출 기록 한 줄의 shot) — 호출 뒤 비운다 */
+  let sentShot: ShotNote | undefined;
   const trace = (item: ClaudeTrace) => options.onTrace?.(item);
   const stop = (why: string, customer: string): AgentAction => { trace({ type: "stop", why }); meter.end(); return { kind: "fail", reason: customer }; };
 
   /** 직전 걸음이 어떻게 됐는지 — 엔진의 지난 걸음 끝에서 읽는다 */
-  function outcomeOf(input: BrainInput, action: AgentAction | null): { text: string; error: boolean; code: ResultCode } {
+  function outcomeOf(input: BrainInput, action: AgentAction | null): { text: string; error: boolean; code: ResultCode; why?: string } {
     const last = input.history[input.history.length - 1];
     const before = input.history[input.history.length - 2];
     // 엔진이 본인확인을 대신 마쳤다(금고 → 브라우저 · 손님이 앱에서 승인) — 값은 두뇌에게 오지 않는다
@@ -416,7 +428,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
     if (action.kind === "ask_human") return { text: "The customer took over, finished their part, and handed the screen back. Continue from the current screen.", error: false, code: "handed_back" };
     if (last?.by === "human" && before?.by === "agent" && before.outcome === "asked") return { text: `Not done by you: the safety layer handed this step to the customer instead (${before.reason ?? "customer-only action"}). The customer has finished their part and handed the screen back. Continue from the current screen.`, error: true, code: "safety_handoff" };
     // 막힌 까닭의 종류를 알면(없는 주소 · 내부 주소 …) 그 종류의 설명 — 없는 주소를 안전 막힘으로 말하지 않는다(fail-kinds.ts)
-    if (last?.by === "agent" && last.outcome === "blocked") return { text: last.fail && FAIL_KINDS[last.fail].brain ? FAIL_KINDS[last.fail].brain : `Blocked by the safety layer and not done: ${last.reason ?? "not allowed"}. Choose a different step.`, error: true, code: "blocked" };
+    if (last?.by === "agent" && last.outcome === "blocked") return { text: last.fail && FAIL_KINDS[last.fail].brain ? FAIL_KINDS[last.fail].brain : `Blocked by the safety layer and not done: ${last.reason ?? "not allowed"}. Choose a different step.`, error: true, code: "blocked", why: blockWhy(last.reason, last.fail) };
     // 스스로 누른 것이 상태를 바꾸는 단추(담기 · 저장 · 예약 …)였다 — 끝내기 전에 이 화면에서 됐다는 표시를 찾게(CHECK_AFTER_PRESS_RULE)
     if (action.kind === "click" && !action.hold && last?.by === "agent" && last.outcome === "ok" && decidedOn && irreversibleButton(elementAt(decidedOn.elements, action.x, action.y)) === "submit") return { text: `OK. ${CHECK_HINT}`, error: false, code: "ok" };
     return { text: "OK", error: false, code: "ok" };
@@ -430,6 +442,8 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
     const blocks: Block[] = [{ type: "text", text: describeScreen(input.observation, input.sealed, scale) }];
     if (shot && size) blocks.push({ type: "image", source: { type: "base64", media_type: size.mediaType, data: toBase64(shot) } });
     else blocks.push({ type: "text", text: "(No screenshot this turn. Use the element list.)" });
+    // 호출 기록에 이 그림이 갔는지 — 엔진이 가렸으면(undefined) withheld, 드라이버가 빈 그림이면 empty, 머리를 못 읽으면 unreadable
+    sentShot = size && shot ? { kind: size.mediaType === "image/png" ? "png" : "jpeg", w: size.width, h: size.height, bytes: shot.length } : { kind: "none", why: !shot ? "withheld" : shot.length === 0 ? "empty" : "unreadable" };
     return blocks;
   }
   /** 그림 좌표 → 화면 좌표 */
@@ -472,7 +486,8 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
       }
     }
     switch (block.name) {
-      case "open_url": return { actions: [{ kind: "navigate", url: text(data.url) }] };
+      // 주소는 지금 화면 주소를 기준으로 읽는다(상대 · 스킴 없음 · 공개 http → https) — 막는 일은 엔진의 주소 규칙(net-guard.ts checkUrl)
+      case "open_url": return { actions: [{ kind: "navigate", url: brainUrl(text(data.url), input.observation.url) }] };
       case "select_option": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "select", ...at, option: text(data.option) }] } : { answer: "select_option needs x and y.", error: true, code: "bad_input" }; }
       case "stop_before": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "click", ...at, hold: true }] } : { answer: "stop_before needs x and y.", error: true, code: "bad_input" }; }
       case "ask_human": { const reason = HUMAN_REASONS.find((item) => item.reason === data.reason)?.reason ?? "confirm"; return { actions: [{ kind: "ask_human", reason, message: one(text(data.message), 200) }] }; }
@@ -501,7 +516,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
       // 이번 차례에 Claude 에게 보낼 것: 직전 걸음의 결과 + 지금 화면
       if (pending) {
         const outcome = outcomeOf(input, pending.action);
-        trace({ type: "result", n: traceN, status: outcome.error ? outcome.text : "ok", code: outcome.code });
+        trace({ type: "result", n: traceN, status: outcome.error ? outcome.text : "ok", code: outcome.code, ...(outcome.why ? { why: outcome.why } : {}) });
         messages.push({ role: "user", content: resultTurn([{ target: pending, content: [{ type: "text", text: outcome.text }, ...screenBlocks(input)], error: outcome.error }], held) });
         pending = null; held = [];
       } else if (!messages.length) {
@@ -551,7 +566,8 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
         const say = one(response.content.filter((block): block is Anthropic.TextBlock => block.type === "text").map((block) => block.text).join(" "), 200);
         const uses = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === "tool_use");
         const use = uses[0];
-        trace({ type: "call", n: ++traceN, tool: use?.name ?? `(${response.stop_reason})`, detail: use ? detailOf(use) : "", say, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, cacheWriteTokens: response.usage.cache_creation_input_tokens ?? 0, cacheReadTokens: response.usage.cache_read_input_tokens ?? 0, ...spent });
+        trace({ type: "call", n: ++traceN, tool: use?.name ?? `(${response.stop_reason})`, detail: use ? detailOf(use) : "", say, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, cacheWriteTokens: response.usage.cache_creation_input_tokens ?? 0, cacheReadTokens: response.usage.cache_read_input_tokens ?? 0, ...spent, ...(sentShot ? { shot: sentShot } : {}) });
+        sentShot = undefined;
 
         if (response.stop_reason === "refusal") return stop(FAIL_KINDS.ai_refused.why, failLine("ai_refused"));
         if (response.stop_reason === "max_tokens") return stop(FAIL_KINDS.ai_cut.why, failLine("ai_cut"));
