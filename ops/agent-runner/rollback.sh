@@ -10,9 +10,11 @@ docker image inspect oneul-agent-runner:previous >/dev/null 2>&1 || { echo "× �
 docker tag oneul-agent-runner:current oneul-agent-runner:failed 2>/dev/null || true
 docker tag oneul-agent-runner:previous oneul-agent-runner:current
 cd "$BASE/app/ops/agent-runner"
+# 옛 판이 돌던 일을 마무리하기를 기다린다(SIGTERM → 최대 AGENT_DRAIN_MAX_MINUTES). 급하면: 같은 줄에 --timeout 30 을 붙이면 30초 뒤 남은 일을 끊고 바꾼다
 docker compose -p oneul-agent up -d --no-build --force-recreate
 for _ in $(seq 1 60); do
-  if [ "$(curl -fsS --max-time 2 http://127.0.0.1:18311/healthz 2>/dev/null)" = '{"ok":true}' ]; then echo "○ 전 이미지로 되돌렸어요"; exit 0; fi
+  # 새 모양({"ok":true,"draining":false,…}) · 내려가기 전 판의 모양({"ok":true}) 둘 다 — 되돌리는 판이 어느 쪽일지 모른다
+  case "$(curl -fsS --max-time 2 http://127.0.0.1:18311/healthz 2>/dev/null)" in '{"ok":true}'|'{"ok":true,"draining":false,'*) echo "○ 전 이미지로 되돌렸어요"; exit 0;; esac
   sleep 2
 done
 echo "× 되돌린 이미지도 뜨지 않아요:"; docker logs --tail 30 oneul-agent-runner 2>&1 | sed 's/^/  /'; exit 1
