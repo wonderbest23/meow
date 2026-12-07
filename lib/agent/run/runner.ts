@@ -11,7 +11,7 @@ import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_
 import { activityFor, thinking } from "./activity";
 import { normalizeAutonomy, type AutonomyLevel } from "../../prefs/autonomy";
 import type { ConnectionPermissionTable } from "../connection-settings";
-import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
+import { approveOptions, askMessage, checkAction, elementAt, elementKey, HANDOFF_STEP, identityButton, irreversibleButton, kindForReason, pressTarget, pressTier, stepKey, urlAllowed, type GuardAsk } from "./guard";
 import { approvalButton, approvalPairs, approvalSite, declineCloses, declinedLine, pressedStep } from "./approval";
 import { valuesChanged, valuesStamp, VALUES_CHANGED_MESSAGE, VALUES_CHANGED_STEP } from "./approved-values";
 import { PAYMENT_CHECK_FIRST, PAYMENT_ERROR_CHECK, PAYMENT_TWICE_STOP, PaymentGuard, readPaymentScreen, tipBlock, type PaymentDecision, type PaymentSnapshot } from "./payment-guard";
@@ -879,8 +879,10 @@ export class AgentRun {
       // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다
       this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };
     } else if (ask.kind === "approve") {
-      const el = action?.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null;
-      this.press = { requestId: request.id, url: observation.url, x: action?.kind === "click" ? action.x : 0, y: action?.kind === "click" ? action.y : 0, key: el ? elementKey(el) : null, reason, tier: el ? ask.tier ?? "hand" : "hand", label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "", ...(paid ? { payment: paid.snapshot } : {}), values: valuesStamp(observation.elements) };
+      // 누르는 요소 — 클릭한 자리, 또는 포커스된 단추 · 링크에서 Enter · Space(guard.ts pressTarget — 같은 판정 길). 키로 물은 단추도 승인하면 그 단추 하나를 같은 방법(클릭)으로 누른다
+      const el = action ? pressTarget(action, observation) : null;
+      const spot = action?.kind === "click" ? { x: action.x, y: action.y } : el ? center(el) : { x: 0, y: 0 };
+      this.press = { requestId: request.id, url: observation.url, x: spot.x, y: spot.y, key: el ? elementKey(el) : null, reason, tier: el ? ask.tier ?? "hand" : "hand", label: ask.label || el?.label.replace(/\s+/g, " ").trim().slice(0, 20) || "", ...(paid ? { payment: paid.snapshot } : {}), values: valuesStamp(observation.elements) };
     }
   }
 

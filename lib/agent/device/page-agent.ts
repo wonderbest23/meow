@@ -1,4 +1,5 @@
 import { SECRET_AUTOCOMPLETE, SECRET_WORDS } from "../run/guard";
+import { NORMALIZE_JS } from "../run/label-norm";
 import { READ_SCRIPT } from "../run/read-script";
 import { DEVICE_KEYS } from "./protocol";
 
@@ -8,7 +9,9 @@ import { DEVICE_KEYS } from "./protocol";
  *   (node --import tsx scripts/device-browser-page.mts 가 쓴다 — 규칙 시험이 두 파일과 이 글이 한 글자도 다르지 않은지 본다).
  *
  * 모양: (function (op, args) { … return JSON.stringify(결과) }) — 앱이 op · args 를 넣어 부른다.
- *   read    서버 브라우저와 같은 화면 읽기(lib/agent/run/read-script.ts 의 "visible") + 주소 · 제목. 비밀 칸의 값은 여기서 지운다(규칙은 guard 의 SECRET_WORDS · SECRET_AUTOCOMPLETE 그대로)
+ *   read    서버 브라우저와 같은 화면 읽기(lib/agent/run/read-script.ts 의 "visible") + 주소 · 제목. 비밀 칸의 값은 여기서 지운다(규칙은 guard 의 SECRET_WORDS · SECRET_AUTOCOMPLETE 그대로,
+ *           이름은 guard 와 같은 정규화 — label-norm.ts NORMALIZE_JS). focused 는 포커스가 무엇이든(단추 · 링크 포함) 적는다 — 포커스된 단추에서 Enter 는 그 단추를 누르는 것이라
+ *           작업 서버의 안전 검사(guard.ts pressTarget)가 누르기와 같은 판정을 하려면 알아야 한다
  *   where   주소 · 제목
  *   click   좌표의 것을 누른다(포인터 · 마우스 사건 + click) · type 입력 자리에 글을 넣는다 — 비밀 칸이면 넣지 않는다(refused)
  *   key     Enter · Tab · Backspace · Escape · 방향키 · 글자 하나 · scroll 위아래로 · select 고르는 칸에서 글자가 같은 보기 하나
@@ -26,9 +29,10 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
   var AUTO = new RegExp(${JSON.stringify(SECRET_AUTOCOMPLETE.source)});
   var FIELD = ["input", "textarea", "select"];
   var KEYS = ${JSON.stringify(DEVICE_KEYS)};
+  var norm = ${NORMALIZE_JS};
   var secretItem = function (it) {
     if (!it || FIELD.indexOf(it.kind) < 0) return false;
-    var words = (it.label || "") + " " + (it.name || "") + " " + (it.autocomplete || "");
+    var words = norm((it.label || "") + " " + (it.name || "") + " " + (it.autocomplete || ""));
     return it.inputType === "password" || AUTO.test(it.autocomplete || "") || SECRET.test(words);
   };
   var secretNode = function (el) {
@@ -36,7 +40,7 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
     var tag = el.tagName;
     if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT" && !el.isContentEditable) return false;
     var label = el.labels && el.labels[0] ? el.labels[0].innerText : "";
-    var words = [label, el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title"), el.getAttribute("name"), el.id, el.getAttribute("autocomplete")].join(" ");
+    var words = norm([label, el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title"), el.getAttribute("name"), el.id, el.getAttribute("autocomplete")].join(" "));
     return String(el.type || "").toLowerCase() === "password" || AUTO.test(el.getAttribute("autocomplete") || "") || SECRET.test(words);
   };
   var readScreen = function () { return ${READ_SCRIPT("visible")}; };
@@ -47,7 +51,7 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
       var it = part.elements[i], here = it.focusedHere === true;
       delete it.focusedHere;
       if (secretItem(it)) it.value = "";
-      if (here && FIELD.indexOf(it.kind) >= 0) focused = elements.length;
+      if (here) focused = elements.length;
       elements.push(it);
     }
     return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight, keys: KEYS };
