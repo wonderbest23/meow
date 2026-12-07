@@ -1,3 +1,4 @@
+import { CALL_END_LINES, FAILURE_LINE } from "./call-end-reason";
 import { createSpeechCutter } from "./speakable";
 import { VoiceError, type VoiceAudio, type VoiceFailure, type VoiceProviders, type VoiceSink, type VoiceTicket, type VoiceTranscriberStream, type VoiceTranscript } from "./types";
 
@@ -34,13 +35,8 @@ export const VOICE_LINES = {
   retry: (seconds: number) => `연결이 잘 안 돼요. ${seconds}초 뒤에 다시 해 볼게요`,
   muted: "음소거됨",
   replyFailed: "지금은 답하지 못했어요. 다시 말씀해 주세요.",
-  failure: {
-    off: "음성 대화는 아직 준비 중이에요.",
-    unreachable: "연결이 잘 안 돼요. 잠시 뒤에 다시 걸어 주세요.",
-    starting: "준비가 늦어지고 있어요. 잠시 뒤에 다시 걸어 주세요.",
-    mic: "마이크를 쓸 수 없어요. 설정에서 마이크 사용을 켜 주세요.",
-    refused: "통화를 연결할 수 없어요",
-  } satisfies Record<VoiceFailure, string>,
+  /** 실패 글은 통화 끝 까닭 표(lib/voice/call-end-reason.ts) 한 곳에서 읽는다 */
+  failure: Object.fromEntries(Object.entries(FAILURE_LINE).map(([failure, line]) => [failure, CALL_END_LINES[line]])) as Record<VoiceFailure, string>,
 } as const;
 
 /** 글을 받아 글 조각을 돌려주는 함수 — 기존 대화(자율 채팅)를 감싼다(lib/voice/reply.ts) */

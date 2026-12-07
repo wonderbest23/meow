@@ -5,7 +5,8 @@ import { AudioLines, Minimize2, Mic, MicOff, PhoneOff, Volume1, Volume2 } from "
 import { browserSink, browserVoiceProviders } from "../../../lib/voice/browser";
 import { vendorVoiceProviders } from "../../../lib/voice/vendor-browser";
 import { browserMic } from "../../../lib/client/voice-mic";
-import { CALL_BUTTONS, CALL_IDLE, callScreenStep, callStatusText, elapsedLabel, followSession, phaseOf, speakerVolume, type CallScreen, type CallScreenAction } from "../../../lib/voice/call-screen";
+import { callEndReason, type CallEnd } from "../../../lib/voice/call-end-reason";
+import { autoCloseMs, CALL_BUTTONS, CALL_IDLE, callScreenStep, callStatusText, elapsedLabel, followSession, phaseOf, speakerVolume, type CallScreen, type CallScreenAction } from "../../../lib/voice/call-screen";
 import { createFakeSink, createFakeVoice } from "../../../lib/voice/providers/fake";
 import { createVoiceSession, type VoiceReply, type VoiceSession, type VoiceView } from "../../../lib/voice/session";
 import { TALK_PARTNER } from "./talk-partner";
@@ -22,8 +23,8 @@ import styles from "./voice-call.module.css";
  * 규칙 시험: scripts/voice-call-screen.test.ts · scripts/ui-rules.d/notice-more.mjs(#620 뒤)
  */
 type Ticket = { callId: string; ticket: string; vendor?: boolean };
-const voiceApi = (body: Record<string, unknown>) => fetch("/api/talk/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(async (res) => ({ ok: res.ok, body: (await res.json().catch(() => null)) as (Partial<Ticket> & { error?: { message?: string } }) | null })).catch(() => ({ ok: false, body: null }));
-const ENDED_MS = 1500;
+/** status 0 = 답이 오지 않음 */
+const voiceApi = (body: Record<string, unknown>) => fetch("/api/talk/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(async (res) => ({ ok: res.ok, status: res.status, body: (await res.json().catch(() => null)) as Partial<Ticket> | null })).catch(() => ({ ok: false, status: 0, body: null }));
 
 export function TalkVoiceCall({ preview, ask, action, onAction }: {
   preview: boolean;
@@ -49,10 +50,16 @@ export function TalkVoiceCall({ preview, ask, action, onAction }: {
     if (held) void voiceApi({ action: "end", ticket: held.ticket });
   };
 
+  // 손님이 끊지 않았는데 끝나면 — 까닭 한 줄(표 하나: lib/voice/call-end-reason.ts)을 보이고, 손님이 닫을 때까지 화면을 둔다
+  const failWith = (why: CallEnd) => {
+    setWhy(callEndReason(why));
+    setScreen((screen) => (screen.open && screen.phase !== "ended" ? { ...screen, phase: "failed", minimized: false } : screen));
+  };
+
   const start = async () => {
     setWhy(""); setView(null);
     const reply = await voiceApi({ action: "start" })
-    if (!reply.ok || !reply.body?.ticket || !reply.body.callId) { setWhy(reply.body?.error?.message ?? ""); setScreen((current) => ({ ...current, phase: "failed" })); return; }
+    if (!reply.ok || !reply.body?.ticket || !reply.body.callId) { failWith({ by: "server", status: reply.ok ? 0 : reply.status }); return; }
     ticket.current = { callId: reply.body.callId, ticket: reply.body.ticket };
     const fake = preview ? createFakeVoice({ pause: () => new Promise((resolve) => setTimeout(resolve, 60)) }) : null;
     // 서버가 업체 길이 켜져 있다고 하면(vendor: true) 업체 음성(받아쓰기 Soniox · 말소리 ElevenLabs), 아니면 지금처럼 브라우저 음성
@@ -64,12 +71,15 @@ export function TalkVoiceCall({ preview, ask, action, onAction }: {
       volume: () => speakerVolume(speaker.current), muted: () => current.current.muted,
     }) : null;
     const providers = fake?.providers ?? vendor?.providers ?? browserVoiceProviders(window as never, () => speakerVolume(speaker.current));
-    if (!providers) { setScreen((current) => ({ ...current, phase: "failed" })); void end(); return; }
+    if (!providers) { failWith({ by: "no_voice" }); void end(); return; }
     const call = createVoiceSession({
       providers, sink: fake ? createFakeSink() : vendor ? vendor.sink : browserSink(window as never), enabled: true, callId: ticket.current.callId, identity: "me",
       reply: (text, signal) => askRef.current(text, signal),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now: () => Date.now(),
-      onChange: (next) => { setView(next); setScreen((current) => followSession(current, phaseOf(next.state, next.failure), Date.now())); if (next.state === "ended") void end(); },
+      onChange: (next) => {
+        if (next.state === "ended" && next.failure) setWhy(callEndReason({ by: "failure", failure: next.failure, wasLive: current.current.phase === "live" }));
+        setView(next); setScreen((current) => followSession(current, phaseOf(next.state, next.failure), Date.now())); if (next.state === "ended") void end();
+      },
     });
     session.current = call;
     await call.start();
@@ -93,8 +103,8 @@ export function TalkVoiceCall({ preview, ask, action, onAction }: {
   useEffect(() => { if (action && action.id !== seen.current) { seen.current = action.id; act(action.act); } });
   // 초시계 — 통화 중일 때만
   useEffect(() => { if (screen.phase !== "live") return; const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, [screen.phase]);
-  // 끝난 글(통화 종료 · 연결할 수 없어요)은 잠깐 보이고 닫는다
-  useEffect(() => { if (screen.phase !== "ended" && screen.phase !== "failed") return; const timer = window.setTimeout(() => setScreen(CALL_IDLE), screen.phase === "failed" ? ENDED_MS * 2 : ENDED_MS); return () => window.clearTimeout(timer); }, [screen.phase]);
+  // '통화 종료'(손님이 끊음)는 잠깐 보이고 닫는다. 실패는 까닭 한 줄을 읽도록 손님이 닫을 때까지 둔다(autoCloseMs)
+  useEffect(() => { const wait = autoCloseMs(screen.phase); if (wait === null) return; const timer = window.setTimeout(() => setScreen(CALL_IDLE), wait); return () => window.clearTimeout(timer); }, [screen.phase]);
   // 화면을 떠나면 끊는다
   useEffect(() => () => { void end(); }, []);
 
@@ -115,7 +125,7 @@ export function TalkVoiceCall({ preview, ask, action, onAction }: {
       <span className={styles.mark} data-live={screen.phase === "live" ? "" : undefined}><img src="/today-startup-mark-2026-128.webp" width="96" height="96" alt="" /></span>
       <strong>{TALK_PARTNER}</strong>
       <p className={styles.status} role="status" aria-live="polite" data-call-status="">{status}{clock && <span className={styles.clock}> · {clock}</span>}</p>
-      {why && <p className={styles.why}>{why}</p>}
+      {why && screen.phase === "failed" && <p className={styles.why} role="alert" data-call-why="">{why}</p>}
       {inCall && (view?.partial || view?.reply) ? <p className={styles.words}>{view.partial || view.reply}</p> : null}
     </div>
     <div className={styles.controls}>

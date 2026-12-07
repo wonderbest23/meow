@@ -24,6 +24,8 @@
 .check svg { display: block !important; width: 14px; height: 14px; stroke-width: 3; opacity: 0; }
 .row input:checked + .check { border-color: var(--consent-accent); background: var(--consent-accent); }
 .row input:checked + .check svg { opacity: 1; }
+/* 칸을 비운 채 동의 단추를 눌렀을 때(바깥에서 data-consent-attention) — 빈 동그라미를 빨갛게 */
+:global([data-consent-attention]) .row input:not(:checked) + .check { border-color: var(--app-danger, #b23b47); border-width: 2px; }
 .row input:focus-visible + .check { outline: 2px solid var(--consent-accent); outline-offset: 2px; }
 
 .text { display: grid; gap: 4px; min-width: 0; color: var(--consent-body); font-size: .9375rem; line-height: 1.45; word-break: keep-all; }
