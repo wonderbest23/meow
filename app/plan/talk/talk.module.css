@@ -241,3 +241,12 @@
 :global(html[data-app-theme="dark"]) .stage :is(.close, .sheetHandle) { background: var(--app-raised); }
 
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+
+/* 어두운 테마 덮개(더함) — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
+:global(html[data-app-theme="dark"]) :is(.replying, .replying button, .linkText small) { color: var(--app-muted); }
+:global(html[data-app-theme="dark"]) :is(.attachTile, .link, .react .reactMore) { background: var(--app-raised); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) :is(.react) { background: var(--app-surface); }
+:global(html[data-app-theme="dark"]) .react button[aria-pressed="true"] { background: var(--app-raised); }
+:global(html[data-app-theme="dark"]) :is(.link img) { background: var(--app-surface); }
+:global(html[data-app-theme="dark"]) :is(.linkText strong, .empty h1) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) :is(.starter) { border-color: var(--app-line); color: var(--app-body); }

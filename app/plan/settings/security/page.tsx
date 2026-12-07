@@ -1,7 +1,6 @@
-import AppFrame from "../../AppFrame";
 import Security from "./Security";
 
-/* 보안(휴대폰 계정 설정 → 보안) — 로그아웃 · 회원 탈퇴. PC 는 내 계정 화면의 같은 행이 맡는다 */
+/* 내 설정 › 로그아웃 · 회원 탈퇴 — 틀은 화면이 직접 그린다(내 설정 하위 화면 SubScreen, app/plan/settings/security/Security.tsx) */
 export default function SecurityPage() {
-  return <AppFrame title="보안" settings="back" backHref="/plan/settings"><Security /></AppFrame>;
+  return <Security />;
 }

@@ -30,3 +30,11 @@
 .barEnd { display: grid; place-items: center; width: 32px; height: 32px; flex: none; padding: 0; border: 0; border-radius: 50%; background: #ee1717; color: #ffffff; cursor: pointer; position: relative; }
 .barEnd svg { width: 16px; height: 16px; }
 .barEnd::after { content: ""; position: absolute; inset: -6px; }
+
+/* 어두운 테마 덮개(더함) — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
+:global(html[data-app-theme="dark"]) :is(.screen) { background: var(--app-bg); }
+:global(html[data-app-theme="dark"]) :is(.mark) { background: var(--app-raised); }
+:global(html[data-app-theme="dark"]) :is(.who strong) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) :is(.status, .why, .words) { color: var(--app-muted); }
+:global(html[data-app-theme="dark"]) :is(.control) { background: var(--app-surface); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .control[aria-pressed="true"] { background: var(--app-text); color: var(--app-bg); }

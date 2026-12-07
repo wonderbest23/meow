@@ -308,12 +308,15 @@ async function main() {
   for (const bad of [undefined, null, {}, { TALK_VOICE_ENABLED: "1" }] as const) for (const vendors of [undefined, null, {}, keyed, { transport: null }] as const)
     assert.doesNotThrow(() => assert.equal(voiceStatus(bad, vendors as never).enabled, false));
   assert.ok(!JSON.stringify(voiceStatus({ ...all, T_KEY: "secret-value-1" }, keyed)).includes("secret-value-1"));
-  // 지금의 실제 업체: 열쇠가 없으면 꺼짐. 아직 자리만 있어서 열쇠를 다 넣어도 꺼짐
+  // 지금의 실제 업체: 열쇠가 없으면 꺼짐. 고른 업체(기기 안 · Soniox · ElevenLabs)의 열쇠가 다 있고 스위치가 켜져야 켜짐 — 열쇠 하나라도 빠지면 꺼짐
   assert.equal(liveVoiceStatus({}).enabled, false); assert.equal(liveVoiceStatus(undefined).enabled, false);
   const everyKey = Object.fromEntries([["TALK_VOICE_ENABLED", "1"], ...VOICE_VENDOR_LIST.flatMap((vendor) => vendor.keys.map((key) => [key, "x"]))]);
-  assert.equal(liveVoiceStatus(everyKey).enabled, false);
+  assert.equal(liveVoiceStatus(everyKey).enabled, true);
+  assert.equal(liveVoiceStatus({ ...everyKey, TALK_VOICE_ENABLED: undefined }).enabled, false, "스위치가 없으면 열쇠가 다 있어도 꺼짐");
+  for (const vendor of Object.values(VOICE_VENDORS)) for (const key of vendor.keys) assert.equal(liveVoiceStatus({ ...everyKey, [key]: undefined }).enabled, false, `${key} 가 없으면 꺼짐`);
   assert.deepEqual(Object.values(VOICE_VENDORS).map((vendor) => vendor.slot), ["transport", "transcriber", "speaker"]);
-  for (const vendor of VOICE_VENDOR_LIST) assert.ok(vendor.keys.length > 0 && vendor.keys.every((key) => /^[A-Z_]+$/.test(key)) && vendor.docs.startsWith("https://") && vendor.wired === false, vendor.id);
+  // 연결 코드가 들어 있는 업체(wired)는 LiveKit · Soniox · ElevenLabs, Deepgram 은 예비 자리
+  for (const vendor of VOICE_VENDOR_LIST) assert.ok(vendor.keys.length > 0 && vendor.keys.every((key) => /^[A-Z_]+$/.test(key)) && vendor.docs.startsWith("https://") && vendor.wired === (vendor.id !== "deepgram"), vendor.id);
   // 단추: 꺼져 있으면 눌리지 않는 단추 + 한 줄. 켜져 있으면 줄이 없다
   const off = renderToStaticMarkup(createElement(VoiceButton, { status: liveVoiceStatus({}), onStart: () => assert.fail("꺼진 단추는 시작하지 않는다") }));
   assert.ok(/<button[^>]* disabled=""[^>]*data-voice-button="off"/.test(off) && off.includes(VOICE_OFF_LINE), off);

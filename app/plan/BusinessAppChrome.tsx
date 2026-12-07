@@ -27,7 +27,7 @@ import { useTalkEntry } from "./use-talk-entry";
  * 휴대폰 아래 3탭 막대를 그리는 화면 — 입력칸·아래 단추가 있는 작업 화면(대화·계획서·홈페이지·사업 관리·작업실·결제·손님 문의)은 빼서
  * 막대가 입력칸·단추를 가리지 않게 한다.
  */
-const TABBAR_PATHS = ["/plan", "/plan/me", "/plan/info", "/account/support", "/plan/settings", "/plan/settings/preferences", "/plan/settings/security", "/plan/settings/devices"];
+const TABBAR_PATHS = ["/plan", "/plan/me", "/plan/info", "/plan/settings", "/plan/settings/preferences", "/plan/settings/devices"];
 function showsTabBar(pathname: string) {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   return TABBAR_PATHS.includes(path);

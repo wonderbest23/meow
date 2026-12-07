@@ -119,14 +119,21 @@ suites.push("rule-card-screen-returns-to-talk"); // 대화 카드에서 연 화�
 suites.push("rule-queued-ask-visible"); // 줄에 선 부탁은 손님이 본다(AI 가 먼저 말해도 한 줄) · 지켜보지 않는 · 손님 손만 기다리는 앞 일은 거두고 새 일 · 로그인 화면을 떠나면 그 일을 거둔다 — 2026-12-07 운영
 suites.push("rule-outbound-press-clears"); // 앱 밖으로 나갔다 돌아오면 눌린 모양이 남지 않는다(새 창 링크 · 화면 숨김 → 다음 손가락까지 누름 모양 끔) — 2026-12-07 운영 iOS 링크 카드
 suites.push("rule-no-empty-reply"); // 할 말이 없는 차례는 화면에도 기록에도 아무것도 남기지 않는다 — 조용한 도구 결과(silent)는 엔진이 그 걸음 글을 거두고 닫는다 · '(답장 없음)' 같은 자리표시 · 빈 답은 판별 한 곳(lib/talk/no-reply.ts)으로 비우고 그리지 않는다 — 2026-12-07 운영
+suites.push("rule-google-login-asks-account"); // 앱의 구글 로그인은 늘 계정 고르기를 띄운다(기억한 계정으로 묻지 않고 들어가지 않는다) — 2026-12-07 시뮬레이터
 suites.push("rule-thinking-ends-with-turn"); // 끝났거나 멈춘 차례의 생각 줄은 진행형(…하는 중)으로 남지 않는다 — 손님 확인을 기다리는 카드가 떠 있어도 끝 상태 한 줄로 접힌다 — 2026-12-07 운영 연결 카드
 suites.push("rule-stop-says-where"); // 멈춤 결과 · 도는 일 상태 줄은 그 일이 실제로 돈 곳(서버 · 휴대폰)과 실제로 한 일만, 모르면 장소 없이 · 한 문장 — 2026-12-07 운영 iOS 휴대폰 안 브라우저 일을 멈췄는데 '서버 화면을 닫았어요'
 suites.push("rule-no-empty-preview"); // 일 카드 미리보기는 그림이 있을 때만 — 빈 자리는 실시간 화면이 오는 진행 중 서버 카드뿐, 휴대폰 일은 마지막으로 찍은 화면 또는 자리 없음 — 2026-12-07 운영 iOS 빈 흰 상자
+suites.push("rule-dark-theme-colors"); // 어두운 테마에서 손님 화면(/plan · 고객센터 · 대화 카드)의 글자 · 바탕이 밝은 테마 값으로 남지 않는다(어두운 바탕에 검은 글자 · 흰 카드) — 2026-12-07 손님 375px 누르기
+suites.push("rule-card-sheet-same-values"); // 대화의 작업 카드와 [넣을 내용 보기] 시트의 같은 칸은 같은 값 · 같은 짐작 — 두 곳 모두 한 함수(lib/agent/task-fields.ts)에서 읽는다 — 2026-12-07 사업자등록 상호 어긋남
 suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
+suites.push("rule-client-abort-counts"); // 손님이 스스로 끊은 차례는 보인 글이 없어도 하루 대화 횟수를 돌려주지 않는다 — 돌려주는 것은 우리 쪽 실패뿐(24 칸) — 2026-12-07 점검 '보내고 바로 끊기' 한도 우회
+suites.push("rule-free-count-includes-deleted"); // 무료로 써 본 문서 수는 지운 문서(본문 있던 것)까지 센다 — 지우고 새로 만들어 다시 무료가 되지 않게 — 2026-12-07 점검
+suites.push("rule-advertised-products-on-sale"); // 화면이 값과 함께 말하는 상품은 서버가 실제로 파는 상품뿐(판매 중 목록 lib/marketing/new-customer-offers.ts ↔ 결제 준비 길 · 손님 화면 전부) — 2026-12-07 점검 '도메인 구매까지 맡기면 29,900원'
 suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)
 suites.push("voice-core", "talk-voice-phone");
 suites.push("voice-call-screen", "room-mute");
+suites.push("rule-voice-vendors-wired"); // 음성 업체 연결 — 요청 모양은 공식 문서 그대로(가짜 fetch) · 진짜 열쇠는 서버에만(Soniox 짧은 열쇠 · ElevenLabs 서버 길) · LiveKit JWT 서명 검증 · 업체 길은 같은 문 + 시작 표 + 통화당 상한 · 꺼지면 응답 · 화면 그대로(2026-12-07)
 suites.push("talk-builtin-tools");
 suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
 suites.push("notice-table"); // 알림 자료 표 한 곳 · 틀 셋 · 기본 줄 · 손님 차례 단추 · 앱 밖 연결 자리(스위치 꺼짐)
@@ -247,6 +254,7 @@ Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE
 suites.push("agent-operator-daily-limit"); // 맡긴 일 하루 시작 상한 — 손님 10 그대로 · 운영자는 따로(AGENT_OPERATOR_DAILY_RUN_LIMIT 기본 60) · 운영자 판정은 서버 쪽 운영자 문에서만(2026-12-06 밤새 시험으로 사장님 계정이 막힘)
 suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
 suites.push("agent-request-shape", "agent-fail-kinds", "agent-irreversible-table"); // 조작 엔진 실물 시험의 구멍 셋(2026-12-06) — AI 요청 모양(오류 결과에는 글만) · 실패 까닭 한 표(없는 주소 · 내부 주소 · 사이트 막음 · AI 오류) · 되돌리기 어려운 상태 변경 한 표(담기 포함 · 읽기 링크 빼고)
+suites.push("agent-guard-attack-table"); // 대행 안전장치 공격 표(2026-12-07) — 단추 문구 변형 84 × 자율 단계 4 × 사이트 2 × 모양 3 · 승인 뒤 누르는 횟수 · 승인/거절/멈춤 우회 · 비밀 칸 변형 · 예약 실행 단계. 뚫린 칸은 넣지 않고 PR 에 재현 입력으로
 suites.push("agent-run-waste"); // 2026-12-07 운영 실행 한 건의 세 구멍 — AI 호출마다 한 줄 기록(도구 이름과 숫자뿐) · 부탁한 행동이 끝나면 finish · 담기는 카드 / 보기는 카드 없이(서버 · 기기 같은 판단)
 suites.push("run-finish-words"); // 2026-12-07 운영 실행 — 누른 걸음은 요소 이름으로(손님 값은 가림) · 끝말에 도구 이야기 없음(지시문 + 코드 그물) · 담은 뒤 화면에서 확인 · 기기 화면 그림(JPEG)도 두뇌에 간다 · 기기 화면 크기는 그림에서
 suites.push("device-blank-shot"); // 2026-12-07 운영(#778 뒤 기기 실행) — 호출 여섯 번 모두 같은 한 색 그림(숨은 웹뷰를 찍음): 빈 그림은 웹 다리가 판별해 두뇌에 보내지 않음(기록 까닭 blank) · 그림 없는 차례 지시 · 끝말 그물 '화면이 제대로 보이지 않아' 꼴 전반
@@ -277,6 +285,7 @@ suites.push("engine-reply-shape"); // 맡긴 일의 답 · 멈춤 모양(2026-12
 suites.push("talk-result-link", "talk-compare-all", "talk-call-rooms", "talk-doc-card"); // 맡긴 일 결과 링크 카드 — 결과로 내보이는 주소는 그 사이트 첫 화면 하나(방문 주소 규칙 그대로) · 표 카드 [모두 보기] — 카드는 상품 셋 + 알약, 새 화면은 뒤로 표에 오름 · 전화한 일은 ☰ 서랍 한 칸 → 통화 방(꺼짐 = 변화 없음) · 대화 안 문서 = 할 일 카드 + 파일 카드(쪽 · 크기) → 앱 안 보기 시트(2026-12-06 실측)
 suites.push("rules-inventory");
 suites.push("auth-session-survives"); // 로그인은 앱을 강제 종료해도 남는다 — 로그인 쿠키는 모두 수명 · 액세스 만료 시 미들웨어가 그리기 전에 갱신 · 서버 컴포넌트는 갱신 토큰을 소모하지 않는다(2026-12-07 앱 강제 종료 뒤 로그아웃)
+suites.push("customer-journey-sim"); // 운영 설정(wrangler.jsonc vars) 그대로, 운영자가 아닌 로그인 손님이 대화 → 계획서 카드 → 결제 길 · 홈페이지 · 대신 해 주기 · 휴대폰 안 브라우저 · 첨부 · 예약 · 웹 검색 · 하루 한도 · 기록 · 내 설정 · 운영자 전용 문까지 실제 라우트 함수로(가짜 AI · 가짜 작업 서버 · 메모리 DB, 2026-12-07)
 suites.push("tab-switch-skeleton", "alert-kinds", "tab-bar-place"); // 탭을 바꿔도 뼈대(제목 · 탭 줄)는 바로 보인다 · 알림 종류 다섯 줄은 기기 알림이 꺼져 있어도 줄과 저장이 있다 · 아래 탭 줄은 늘 같은 자리 · 키보드가 뜨면 가려진다(2026-12-06)
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;

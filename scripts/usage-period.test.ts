@@ -80,17 +80,14 @@ await rule("3) 한도 거절 문구 · 사용량 카드가 한 표에서 나온�
   for (const path of ["lib/talk/limits.ts", "lib/prefs/usage.ts"]) assert.ok(!/쓸 수 있는 대화를 다 썼어요/.test(read(path)), `${path} 에 문구를 따로 두지 않는다`);
 });
 
-await rule("4) 우리 쪽 오류로 끊긴 차례는 글이 나갔어도 세지 않는다 · 손님이 끊은 차례와 정상 끝은 센다", async () => {
+await rule("4) 우리 쪽 오류로 끊긴 차례는 글이 나갔어도 세지 않는다 · 손님이 끊은 차례(글이 없어도)와 정상 끝은 센다", async () => {
   const { turnWasCut } = await import("../lib/talk/limits");
-  assert.equal(turnWasCut({ reason: "failed" }, { text: 0, cards: 0 }, { aborted: false }), true, "아무것도 못 냄");
-  assert.equal(turnWasCut({ reason: "failed" }, { text: 0, cards: 0 }, { aborted: true }), true, "아무것도 못 냄(손님이 닫았어도)");
-  assert.equal(turnWasCut({ reason: "failed" }, { text: 2, cards: 0 }, { aborted: false }), true, "조금 나오다 우리 쪽에서 끊김 → 세지 않는다");
-  assert.equal(turnWasCut({ reason: "failed" }, { text: 0, cards: 1 }, { aborted: false }), true);
-  assert.equal(turnWasCut({ reason: "failed" }, { text: 2, cards: 0 }, { aborted: true }), false, "손님이 화면을 닫아 끊은 차례는 센다");
-  for (const reason of ["end", "asked", "steps"]) assert.equal(turnWasCut({ reason }, { text: 0, cards: 0 }, { aborted: false }), false, `정상 끝(${reason})은 센다`);
+  assert.equal(turnWasCut({ reason: "failed" }, { aborted: false }), true, "우리 쪽 실패 → 세지 않는다(글이 나갔든 아니든)");
+  assert.equal(turnWasCut({ reason: "failed" }, { aborted: true }), false, "손님이 화면을 닫아 끊은 차례는 센다 — 첫 글자 전이어도(scripts/rule-client-abort-counts.test.ts)");
+  for (const reason of ["end", "asked", "steps"]) assert.equal(turnWasCut({ reason }, { aborted: false }), false, `정상 끝(${reason})은 센다`);
   const route = read("app/api/talk/route.ts");
-  assert.match(route, /turnWasCut\(result, shown, \{ aborted: abort\.signal\.aborted \}\)/, "차례 끝에 손님이 끊었는지 함께 넘긴다");
-  assert.match(route, /turnWasCut\(\{ reason: "failed" \}, shown, \{ aborted: abort\.signal\.aborted \}\)/, "예외로 끝난 차례도 같은 규칙");
+  assert.match(route, /turnWasCut\(result, \{ aborted: abort\.signal\.aborted \}\)/, "차례 끝에 손님이 끊었는지 함께 넘긴다");
+  assert.match(route, /turnWasCut\(\{ reason: "failed" \}, \{ aborted: abort\.signal\.aborted \}\)/, "예외로 끝난 차례도 같은 규칙");
 });
 
 }

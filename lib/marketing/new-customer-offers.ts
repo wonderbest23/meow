@@ -1,0 +1,29 @@
+import type { SellableProduct } from "../payments/plan-orders";
+
+/*
+ * 새 손님에게 지금 실제로 파는 상품 — 화면(첫 화면 · 소개 화면 · 자주 묻는 질문 · 상담 답)이 값과 함께 말해도 되는 상품은 onSale 인 것뿐이다.
+ *   결제 서버가 받는 상품 목록(lib/payments/plan-orders.ts SELLABLE_PRODUCTS)의 모든 상품이 여기 한 줄씩 있다(Record 라 빠지면 타입 검사가 막는다).
+ *   onSale: false 인 상품은 서버(app/api/payments/plan/prepare/route.ts)가 새 주문을 product_closed 로 거절한다 — 시험이 둘을 맞대 본다.
+ *   prices: 그 상품의 값 상수 이름(lib/payments/domain.ts). 팔지 않는 상품의 값은 renewalScreens(이미 산 손님의 갱신 화면) 밖에서 쓰지 않는다.
+ * 2026-12-07 점검: 첫 화면 · 소개 화면 · 자주 묻는 질문이 '도메인 구매까지 맡기면 29,900원'을 말했는데, 서버는 새 도메인 대신 사기를 받지 않는다.
+ * 규칙 시험: scripts/rule-advertised-products-on-sale.test.ts
+ */
+export interface NewCustomerOffer {
+  onSale: boolean;
+  prices: readonly string[];
+  /** 팔지 않는 상품 — 왜 안 파는지 한 줄 */
+  closedWhy?: string;
+  /** 팔지 않는 상품을 이미 산 손님만 보는 갱신 화면(값을 보여도 된다) */
+  renewalScreens?: readonly string[];
+}
+
+export const NEW_CUSTOMER_OFFERS: Record<SellableProduct, NewCustomerOffer> = {
+  plan: { onSale: true, prices: ["PACKAGE_AMOUNT"] },
+  domain: { onSale: true, prices: ["DOMAIN_PRODUCT_AMOUNT"] },
+  "domain-purchase": {
+    onSale: false,
+    prices: ["DOMAIN_PURCHASE_PRODUCT_AMOUNT", "DOMAIN_PURCHASE_REGISTRATION_AMOUNT"],
+    closedWhy: "오픈 범위(2026-10-08): 새 도메인 대신 사 드리기는 받지 않는다 — 이미 사 드린 주소의 갱신만",
+    renewalScreens: ["app/plan/pay/PlanCheckout.tsx", "components/landing-domain-connector.tsx"],
+  },
+};

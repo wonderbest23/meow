@@ -43,3 +43,12 @@
 .mini img { width: 22px; height: 22px; object-fit: cover; }
 .pick { display: block; box-sizing: border-box; width: calc(100% - 8px); height: 63px; margin: 44px 4px 0; padding: 0 16px; border: 0; border-radius: 999px; background: #000000; color: #ffffff; font-family: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
 .pick:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.title, .row, .name, .step, .sheetTitle, .bubble) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.desc, .sub, .more, .sheetDesc, .exampleLabel) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.card, .radio) { background: var(--ui-card); }
+:global(html[data-app-theme="dark"]) :is(.examples, .mini, .bubble[data-side=them]) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) :is(.bubble[data-side=mine]) { background: rgb(116 157 247 / .24); }
+:global(html[data-app-theme="dark"]) :is(.mini) { color: var(--ui-icon); }
+:global(html[data-app-theme="dark"]) .row[aria-checked=true] .radio, :global(html[data-app-theme="dark"]) :is(.pick) { border-color: var(--ui-ink); background: var(--ui-ink); color: var(--ui-on-ink); }

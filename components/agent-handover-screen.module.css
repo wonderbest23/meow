@@ -35,14 +35,14 @@ video.media:not([data-on]) { visibility: hidden; }
 
 .top { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 16px); display: flex; align-items: flex-start; justify-content: space-between; padding: 0 16px; pointer-events: none; }
 .topRight { display: flex; gap: 10px; }
-.round { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #ffffff; color: #000000; cursor: pointer; pointer-events: auto; }
+.round { --keep-light: "넘겨받기 화면은 테마와 상관없이 검정 전체 화면 위 흰 단추(실측 10 §2-9)"; position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #ffffff; color: #000000; cursor: pointer; pointer-events: auto; }
 .round::after, .roundBig::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; }
 .round:focus-visible, .roundBig:focus-visible, .done:focus-visible, .menuItem:focus-visible, .sheetClose:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
 
 .dock { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); display: flex; align-items: center; justify-content: space-between; height: 54px; padding: 0 16px; pointer-events: none; }
-.roundBig { position: relative; display: inline-grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: #ffffff; color: #000000; cursor: pointer; pointer-events: auto; }
+.roundBig { --keep-light: "넘겨받기 화면은 테마와 상관없이 검정 전체 화면 위 흰 단추(실측 10 §2-9)"; position: relative; display: inline-grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: #ffffff; color: #000000; cursor: pointer; pointer-events: auto; }
 .roundBig:disabled, .done:disabled { opacity: 1 !important; cursor: default; }
-.done { box-sizing: border-box; width: 135px; height: 54px; padding: 0; border: 0; border-radius: 27px; background: #ffffff; color: #000000; font: inherit; font-size: 17px; font-weight: 700; line-height: 1; cursor: pointer; pointer-events: auto; }
+.done { --keep-light: "넘겨받기 화면은 테마와 상관없이 검정 전체 화면 위 흰 단추(실측 10 §2-9)"; box-sizing: border-box; width: 135px; height: 54px; padding: 0; border: 0; border-radius: 27px; background: #ffffff; color: #000000; font: inherit; font-size: 17px; font-weight: 700; line-height: 1; cursor: pointer; pointer-events: auto; }
 .doneSpace { width: 135px; height: 54px; }
 
 .menu { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 16px + 44px + 12px); right: 27.8px; display: grid; box-sizing: border-box; width: 169.9px; margin: 0; padding: 7.1px 8px 7.4px; border-radius: 15.6px; background: #000000; box-shadow: 0 0 10.6px rgb(0 0 0 / .18); }

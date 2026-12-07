@@ -28,6 +28,7 @@ import type { RunEnd } from "../../../lib/talk/browser-card";
 import { TalkDocumentsCard } from "./TalkDocumentsCard";
 import { TalkCallCard, type CallSave } from "./TalkCall";
 import { TalkScheduleCard } from "./TalkScheduleCard";
+import { useTaskRows } from "../agent/use-task-rows";
 import { TalkSettingsCard } from "./TalkSettingsCard";
 import { TalkPushAsk } from "./TalkPushAsk";
 import { ArtifactCard } from "./ArtifactCard";
@@ -261,8 +262,19 @@ function ValuesCard({ card, live, onOpen }: { card: Extract<TalkCard, { kind: "t
   </section>;
   return <section className={styles.card} data-talk-card="task">
     <strong>{card.title}</strong>
-    {card.rows.length > 0 && <dl className={styles.rows}>{card.rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd><span>{row.value}</span>{row.guess && <StatusBadge tone="neutral">짐작</StatusBadge>}</dd></div>)}</dl>}
+    <LiveTaskRows card={card} />
     <p className={styles.cardLine}>{card.outcome ? card.outcome.line : card.line}</p>
     <TalkPill onClick={() => onOpen({ title: card.title, href: card.href })}>넣을 내용 보기</TalkPill>
   </section>;
+}
+
+/*
+ * 열린 값 요약 카드의 줄 — [넣을 내용 보기] 시트와 같은 곳에서 읽는다(useTaskRows → lib/agent/task-fields.ts: 지금 사업 + 이 기기에서 고친 값).
+ * 기록에 굳힌 card.rows 는 사업을 읽기 전 · 못 읽을 때만 — 2026-12-07 카드의 상호(굳힌 값)와 시트의 상호(지금 값)가 달랐다(규칙 시험 scripts/rule-card-sheet-same-values.test.ts).
+ * 접힌 지난 카드 · 끝난 카드는 사업을 읽지 않게 열린 카드에서만 그린다.
+ */
+function LiveTaskRows({ card }: { card: Extract<TalkCard, { kind: "task" }> }) {
+  const rows = useTaskRows(card.planId, card.recipeId, card.rows);
+  if (!rows.length) return null;
+  return <dl className={styles.rows}>{rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd><span>{row.value}</span>{row.guess && <StatusBadge tone="neutral">짐작</StatusBadge>}</dd></div>)}</dl>;
 }

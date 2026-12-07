@@ -26,3 +26,10 @@
 .expired { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 42px; margin: 0; border-radius: 999px; background: #ffffff; color: #7a7a7a; font-size: 16px; line-height: 1; white-space: nowrap; }
 .card .reopen { box-sizing: border-box; height: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: #000000; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; }
 .card .reopen:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(--ui-* 어두운 값 · 규칙 시험 scripts/rule-dark-theme-colors.test.ts). */
+:global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-chip); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.tile, .expired) { background: var(--ui-card); }
+:global(html[data-app-theme="dark"]) :is(.tile, .title, .card .reopen) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.thumb) { border-color: var(--ui-hair); background: var(--ui-card); }
+:global(html[data-app-theme="dark"]) :is(.expired) { color: var(--ui-sub); }
