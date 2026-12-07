@@ -7,6 +7,7 @@ import { readyTools, TALK_THINKING, type TalkTool, type TalkToolContext } from "
 import { TALK_LIMITS } from "./config";
 import { bubbleParts, talkStreamText, TALK_RETRYABLE, TALK_RETRYING, TALK_TYPING } from "./stream-events";
 import { WEB_SEARCH_ACTIVITY } from "./builtin/web-search";
+import { isNoReply } from "./no-reply";
 
 /** 서버 도구가 도는 동안의 상태 한 줄 — 내장 웹 검색과 같은 실측 이름 */
 const SERVER_TOOL_ACTIVITY: Record<string, string> = { web_search: WEB_SEARCH_ACTIVITY };
@@ -52,6 +53,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   const emit = (context.emit = (event) => { if (event.type === "card") turn.cards += 1; final = said.apply(final, event); send(event.type === "activity" && toolUsed ? { ...event, toolUsed: true } : event); });
   // 끝 — 다 말했으면 확정 답(글 + 말풍선 자르는 위치), 글이 나오다 끊겼으면 끊김 사건. 그 뒤 done
   const close = (reason: TalkEndReason, steps: number): TalkTurnResult => {
+    // 할 말 없는 차례 — '(답장 없음)' 같은 자리표시 글 · 공백뿐이면 확정 답을 빈 글로(화면 · 기록이 같은 함수로 모은다 — lib/talk/no-reply.ts)
+    if (reason !== "failed" && final && !turn.cards && isNoReply(final)) final = "";
     if (reason !== "failed") emit({ type: "assistant", text: final, parts: bubbleParts(final) });
     else if (final.trim()) emit({ type: "system", event: "chat_response_interrupted" });
     emit({ type: "done", reason, steps });
@@ -125,7 +128,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (!answer.calls.length) { speakIfSilent(); return close("end", step); }
     messages.push({ role: "assistant", content: answer.content });
     const results: TurnBlock[] = [];
-    let ended = false;
+    // 조용한 차례 — 이 걸음의 도구가 모두 silent(같은 말 · 말없이 줄만 세움)를 돌려줬으면 그 걸음의 AI 글을 거두고 닫는다(lib/talk/no-reply.ts)
+    let ended = false, quiet = 0, loud = 0;
     for (const call of answer.calls) {
       const tool = tools.find((item) => item.name === call.name);
       const reply = (content: unknown, isError = false) => results.push({ type: "tool_result", tool_use_id: call.id, content: JSON.stringify(content), ...(isError ? { is_error: true } : {}) });
@@ -137,9 +141,10 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       toolUsed = true;
       emit({ type: "activity", state: "tool", label: tool.activity, tool: call.name });
       // 차례 끝 — 보기 칩은 늘, 일 시작은 시작했을 때만(도구가 결과를 보고 정한다). 끝난 뒤에는 덧말 걸음이 없다(같은 말 두 번 · 끼어드는 질문 없음)
-      try { const out = await tool.run(context, call.input, call.id); reply(out); if (typeof tool.ends === "function" ? tool.ends(out) : tool.ends) ended = true; }
-      catch { reply({ error: "the tool failed - say you could not do it right now" }, true); }
+      try { const out = await tool.run(context, call.input, call.id); reply(out); if ((out as { silent?: unknown } | null)?.silent === true) quiet += 1; else loud += 1; if (typeof tool.ends === "function" ? tool.ends(out) : tool.ends) ended = true; }
+      catch { loud += 1; reply({ error: "the tool failed - say you could not do it right now" }, true); }
     }
+    if (ended && quiet && !loud && wrote) { emit({ type: "retract", seg: step }); spoke = spokeBefore; }
     if (ended) { speakIfSilent(); return close("asked", step); }
     messages.push({ role: "user", content: results });
   }

@@ -227,7 +227,7 @@ async function main() {
     assert.match(cards, /onState: \(state\) => onWork\(card\.id, \{ run: state \}\)/, "실시간 통로로 받은 걸음도 같은 길로");
   });
 
-  await rule("5) 승인 · 선택 카드가 뜨면 '확인을 기다리는 중'에서 멈추고 카드는 덩어리 아래 — 답하면 '이어서 하는 중'", () => {
+  await rule("5) 맡긴 일이 승인 · 선택 카드를 띄우면 '확인을 기다리는 중'에서 멈추고 카드는 덩어리 아래 — 답하면 '이어서 하는 중' · 끝난 AI 차례는 접힌다", () => {
     const t = need();
     const { said, reply } = scene();
     let messages = patchWork([said, reply], { run: { status: "running", steps: steps([1, "agent", "사이트에 접속했어요"]) } }, T0 + 5_000);
@@ -247,20 +247,13 @@ async function main() {
     assert.ok(view.indexOf("<TalkThinkingBlock") < view.indexOf("{shown}") && view.indexOf("<TalkThinkingBlock") > -1, "덩어리 → 카드 순서");
     const css = read("app/plan/talk/thinking.module.css");
     assert.match(css, /\[data-state="waiting"\][^{]*\[data-current\][^{]*\{[^}]*animation: none/, "기다리는 줄은 반짝이지 않는다(멈춰 있다)");
-    // AI 차례가 손님을 기다리는 카드(연결 · 로그인 · 인증 코드 · 결제 카드)로 끝나도 같다 — 손님이 답하거나 다음 말을 하면 접힌다(카드는 덩어리 아래 AI 말 안)
+    // AI 차례가 손님을 기다리는 카드(연결 · 로그인 · 인증 코드 · 결제 카드)로 끝나면 — 차례는 끝났으니 끝 상태 한 줄로 접힌다(기다림은 카드가 보여 준다).
+    // 2026-12-07 운영: 연결 카드 위 '생각하는 중 · 확인을 기다리는 중'이 답이 끝난 뒤에도 펼쳐진 채 남았다 — 칸 전부는 scripts/rule-thinking-ends-with-turn.test.ts
     const ask: Msg = { id: "c", role: "user", text: "캘린더에 일정 넣어 줘", at: T0 + 30_000 };
     const turn: Msg = { id: "c-a", role: "assistant", text: "", at: T0 + 31_000, thinking: { startedAt: T0 + 30_000, endedAt: T0 + 33_000, end: "done", lines: [{ text: "부탁 읽는 중", at: T0 + 30_000 }] }, cards: [{ kind: "connections", id: "cc", title: "연결된 앱 및 서비스", line: "캘린더를 연결해 주세요", apps: ["캘린더"] } as Card] };
-    const live = [ask, turn];
-    const waits = t.thinkingWaitingTurns(live, new Map([["cc", { state: "waiting" }]]));
-    assert.deepEqual([...waits], ["c-a"], "손님을 기다리는 카드로 끝난 AI 차례");
-    const parked = t.thinkingPlan(live, { waiting: waits }).top.get("c-a")!;
-    assert.equal(parked.state, "waiting");
-    assert.equal(parked.lines.at(-1)?.text, t.THINKING_WORDS.wait, "마지막 줄이 '확인을 기다리는 중'");
-    const later: Msg = { id: "d", role: "user", text: "나중에 할게", at: T0 + 40_000 };
-    assert.equal(t.thinkingWaitingTurns([...live, later], new Map([["cc", { state: "waiting" }]])).size, 0, "손님이 다음 말을 하면 기다림이 끝난다");
-    assert.equal(t.thinkingWaitingTurns(live, new Map([["cc", { state: "answered", said: "연결했어요" }]])).size, 0, "답한 카드는 기다리지 않는다");
-    assert.equal(t.thinkingPlan(live, {}).top.get("c-a")?.state, "done", "기다리는 카드가 없으면 접힌다");
-    assert.match(talk, /thinkingPlan\([^;]*waiting: thinkingWaitingTurns\(messages, rest\)/, "화면은 기다리는 차례를 thinkingPlan 에 넘긴다");
+    const parked = t.thinkingPlan([ask, turn], {}).top.get("c-a")!;
+    assert.equal(parked.state, "done", "끝난 차례는 기다리는 카드가 있어도 접힌다");
+    assert.notEqual(parked.lines.at(-1)?.text, t.THINKING_WORDS.wait, "'확인을 기다리는 중'을 덧붙이지 않는다");
   });
 
   await rule("6) 생김새 값은 우리 것 표(lib/look/ours.json) 한 곳 — CSS 에 숫자 · 색 직접 없음 · 빌린 값은 실측 표 그대로", async () => {

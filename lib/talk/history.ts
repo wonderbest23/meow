@@ -5,6 +5,7 @@ import { TALK_SEQ_LIMIT, talkSeqEnabled, type TalkAccepted, type TalkPageQuery, 
 import { cleanTalkCard, TALK_KEEP } from "./storage";
 import { talkAnswerId } from "./history-sync";
 import { talkStreamText } from "./stream-events";
+import { isSilentAnswer } from "./no-reply";
 import { visibleAt } from "../visibility/hidden-before";
 import { cleanAgain, cleanQueued, QUEUED_META_BYTES, type TalkAgain, type TalkQueued } from "./work-line-keep";
 import { cleanSearchQuery, searchSnippet, TALK_SEARCH } from "./search";
@@ -140,7 +141,8 @@ export function rowToMessage(row: TalkHistoryRow, now = Date.now(), withSeq = ta
 }
 /** 기기에만 있는 말을 서버 기록으로 — 보내지 못한 말(sendError)은 올리지 않는다(서버도 AI 도 본 적이 없다) */
 export function messageToRow(message: TalkMessage): TalkHistoryPut | null {
-  if (message.sendError || !CLIENT_ID.test(message.id)) return null;
+  // 할 말 없는 답('(답장 없음)' · 빈 글)은 올리지 않는다(lib/talk/no-reply.ts)
+  if (message.sendError || !CLIENT_ID.test(message.id) || isSilentAnswer(message)) return null;
   const kind: TalkHistoryKind = message.role === "user" ? (message.report ? "report" : "said") : message.id.endsWith("-a") ? "answer" : "server";
   const status: TalkHistoryStatus = message.role === "user" ? "received" : message.failed || message.cut ? "cut" : "done";
   return { clientMsgId: message.id, role: message.role, kind, status, text: message.text, cards: message.cards ?? null, choices: message.choices ?? null, meta: { ...(message.replyTo ? { replyTo: message.replyTo } : {}), ...(message.report ? { report: message.report } : {}), ...(message.role === "assistant" && message.thinking ? { thinking: message.thinking } : {}), ...(message.role === "user" && message.again ? { again: message.again } : {}), ...(message.role === "user" && message.queued?.length ? { queued: message.queued } : {}) }, at: new Date(Number.isFinite(message.at) ? message.at : Date.now()).toISOString() };
@@ -446,7 +448,9 @@ export function talkTurnRecorder(history: TalkHistory | null, ownerHash: string,
       if (!startPlan && got.planId) await history.adopt(ownerHash, got.planId);
       if (got.queued.length) await history.change(ownerHash, clientMsgId, "user", { meta: { ...saidMeta, queued: got.queued } });
       thinking = thinkingDone(thinking, now(), cut);
-      await history.change(ownerHash, answerId, "assistant", { status: cut ? "cut" : "done", text: got.text, cards: got.cards.length ? got.cards : null, choices: got.choices, meta: thinking ? { thinking } : null });
+      // 할 말 없는 차례 — 빈 글 · 생각 덩어리 없이 적는다('N초 동안 생각함'만 남지 않게 — lib/talk/no-reply.ts)
+      const silent = !cut && isSilentAnswer({ role: "assistant", text: got.text, cards: got.cards, choices: got.choices ?? undefined });
+      await history.change(ownerHash, answerId, "assistant", { status: cut ? "cut" : "done", text: silent ? "" : got.text, cards: got.cards.length ? got.cards : null, choices: got.choices, meta: thinking && !silent ? { thinking } : null });
     },
   };
 }
