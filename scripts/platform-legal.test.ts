@@ -4,6 +4,9 @@ const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
 import { readFileSync } from "node:fs";
 import { applyCurrentPlatformPolicy, countryNamesKo, createLegalDocument, defaultPlatformLegalSettings, evaluatePlatformLaunchReadiness, formatRoadAddress, platformLegalSettingsSchema } from "../lib/platform-legal/domain";
 import { ftcBusinessCheckUrl } from "../lib/platform-legal/footer";
+import { AI_TRANSFER_AGENT_ITEMS } from "../lib/platform-legal/domain";
+import { RETENTION_DAYS } from "../lib/retention/rules";
+import { AUTONOMY_DEFAULT, AUTONOMY_LEVELS } from "../lib/prefs/autonomy";
 import { hashIdentityToken, userProjectToken } from "../lib/identity-tokens";
 
 const draftReadiness = evaluatePlatformLaunchReadiness(defaultPlatformLegalSettings, { authConfigured: true, paymentsConfigured: true });
@@ -91,7 +94,7 @@ assert.ok(refund.sections.some((section) => section.paragraphs?.some((paragraph)
 const refundText = JSON.stringify(refund);
 for (const expected of ["reportaproblem.apple.com", won(Math.floor((DOMAIN_PRODUCT_AMOUNT * 9) / 12)), "5,940원", "연결을 완료한 날부터 7일 이내", "충전일부터 1년", "승인 취소", "3영업일 이내"]) assert.ok(refundText.includes(expected), expected);
 const upgradedPolicy = applyCurrentPlatformPolicy({ ...complete, policyEffectiveDate: "2026-07-19", refundAfterSupply: "이전 기준" });
-assert.equal(upgradedPolicy.policyEffectiveDate, "2026-12-05", "시행일 2026-12-05(가격 개편 — 홈페이지 무료 · 묶음 판매 종료)");
+assert.equal(upgradedPolicy.policyEffectiveDate, "2026-12-07", "시행일 2026-12-07(AI 비서 · 대행 · 금고 조항)");
 assert.match(upgradedPolicy.serviceSupplyTiming, /NicePay/);
 assert.match(upgradedPolicy.refundAfterSupply, /단순 변심/);
 
@@ -146,6 +149,37 @@ assert.match(homeServer, /<HomePage business=\{business\}(?: intro=\{intro\})? \
 assert.match(homePage, /<details className="home-footer-details" open>/, "footer details start open");
 assert.match(homePage, /ftcBusinessCheckUrl\(/, "footer links the FTC business check");
 assert.doesNotMatch(homePage, /사업자 정보를 불러오고 있어요|\/api\/platform\/readiness/, "footer no longer loads the business info late");
+
+// 약관 · 처리방침 = 지금 앱이 하는 일(2026-12-07 검토) — 문장이 코드 사실에서 멀어지면 PR 마다 빨강
+{
+  // ① 대화는 요금 없이 · 하루 한도 · 한도는 '내 설정' 사용량에서 보인다 — 대화 요금 · 크레딧 문장이 다시 생기면 실패
+  assert.ok(terms.includes("대화 요금 없이") && terms.includes("하루에 쓸 수 있는 대화 수") && terms.includes("‘내 설정’의 사용량"), "약관에 무료 대화와 하루 한도가 없다");
+  for (const text of [terms, privacyText, refundText, businessText]) assert.ok(!/크레딧|대화 이용료|대화 요금[을를이가]|말 한 번에 \d/.test(text), "대화 요금 · 크레딧을 말하는 문장이 남았다(2026-12-07 대화 요금 받지 않기로)");
+  // ② 대행 승인 원칙 = 안전 규칙 표(lib/agent/run/guard.ts) — 승인해도 손님이 직접 누르는(hand) 버튼 종류가 약관에 모두 있다
+  const guard = readFileSync("lib/agent/run/guard.ts", "utf8");
+  const HAND_WORD: Record<string, string> = { pay: "결제", transfer: "송금", leave: "탈퇴", sign: "서명" };
+  const handKinds = [...guard.matchAll(/\{ kind: "(\w+)", reason: "\w+", tier: "hand"/g)].map((match) => match[1]);
+  assert.ok(handKinds.length >= 4, "안전 규칙 표에서 hand 줄을 못 읽었다 — 시험의 읽는 모양을 고쳐야 한다");
+  for (const kind of handKinds) {
+    assert.ok(HAND_WORD[kind], `안전 규칙 표에 새 hand 종류 '${kind}' — 약관 14조와 이 표(HAND_WORD)에 함께 적어야 한다`);
+    assert.ok(terms.includes(HAND_WORD[kind]) && terms.includes("승인하더라도 AI가 누르지 않습니다"), `약관 14조에 '${HAND_WORD[kind]}' 버튼을 손님이 직접 누른다는 말이 없다`);
+  }
+  // ③ 알아서 단계 이름 · 기본값 = 설정 표(lib/prefs/autonomy.ts)
+  const label = (id: string) => AUTONOMY_LEVELS.find((level) => level.id === id)?.label ?? "";
+  assert.ok(terms.includes(`기본 설정(‘${label(AUTONOMY_DEFAULT)}’)`) && terms.includes(`‘${label("max_auto")}’`), "약관 14조의 단계 이름 · 기본값이 설정 표와 다르다");
+  // ④ 보관 기간 숫자 = 코드 상수(대화 기록 · 금고) — 문서에 숫자를 직접 적지 않는다
+  assert.ok(privacyText.includes(`마지막 말로부터 ${RETENTION_DAYS.talkHistory}일`) && privacyText.includes(`맡긴 때)부터 ${RETENTION_DAYS.vault}일`), "처리방침 보관 기간이 코드 값과 다르다");
+  assert.ok(terms.includes(`맡긴 때)부터 ${RETENTION_DAYS.vault}일`), "약관 15조 금고 보관 기간이 코드 값과 다르다");
+  // ⑤ 처리방침 · AI 국외 이전 항목에 대화 · 첨부 · 웹 검색 · 대행 · 금고 · 알림이 있다 / 없는 기능('API 키 직접 연결')은 없다
+  for (const need of ["대화(AI 비서)", "대화에 붙인 사진·파일", "대신 하기(대행)", "로그인 정보 맡기기(금고", "예약한 일", "알림(선택)", "Apple Inc.(아이폰 앱 알림)"]) assert.ok(privacyText.includes(need), `처리방침에 '${need}' 가 없다`);
+  for (const need of ["사진 · 파일", "검색어", "휴대폰 안 브라우저"]) assert.ok(AI_TRANSFER_AGENT_ITEMS.includes(need), `AI 국외 이전 항목에 '${need}' 가 없다`);
+  assert.ok(!privacyText.includes("서버 메모리에서 최대 4시간"), "쓰지 않는 'API 키 직접 연결' 항목이 남았다");
+  // ⑥ 만 14세 미만 — 법정대리인 동의 절차가 없으니 '동의 있으면 가입'처럼 읽히는 문장을 쓰지 않는다
+  assert.ok(!privacyText.includes("법정대리인 동의 없이 가입할 수 없습니다") && privacyText.includes("만 14세 미만은 회원으로 가입할 수 없으며") && terms.includes("만 14세 미만은 가입할 수 없습니다"), "만 14세 미만 문장이 약관 · 처리방침에서 다르다");
+  // ⑦ AI 답은 전문가 자문이 아니다 · 약관 변경 조항이 있다
+  assert.ok(terms.includes("전문가의 자문이 아니며") && JSON.stringify(ai).includes("전문가의 자문이 아닙니다"), "AI 답의 한계(전문가 자문 아님)가 없다");
+  assert.ok(terms.includes("16. 약관 변경") && terms.includes("시행 7일 전"), "약관 변경 조항이 없다");
+}
 
 process.env.AUTH_PROJECT_SECRET = "test-secret-that-is-long-enough-for-a-stable-hmac";
 const firstHash = hashIdentityToken(userProjectToken("user-a"));

@@ -14,7 +14,7 @@ assert.equal(BUNDLE_PRODUCT_NAME, "사업계획서 + 홈페이지", "예전 묶�
 // 다시 생성 포함 횟수 · 추가 상품 · 포함량 약관 판은 없어졌다(2026-11-30) — 예전 주문을 읽는 이름만 남는다
 for (const gone of ["REGEN_INCLUDED", "LEGACY_REGEN_INCLUDED", "REGEN_PACK_COUNT", "REGEN_PACK_AMOUNT", "ALLOWANCE_TERMS_FROM", "isCurrentAllowanceTerms"]) assert.equal(gone in paymentDomain, false, `${gone} 이 남았다`);
 assert.equal(paymentDomain.REGEN_PACK_NAME, "다시 생성 10회", "예전 주문 이름은 그대로");
-assert.equal(TERMS_VERSION, "2026-12-05-price-reform");
+assert.equal(TERMS_VERSION, "2026-12-07-agent-terms");
 assert.deepEqual([...SELLABLE_PRODUCTS], ["plan", "domain", "domain-purchase"]);
 // 모든 문서 유형과 기본가가 같은 가격을 따른다
 for (const price of Object.values(PLAN_TYPE_PRICING)) assert.equal(price, PACKAGE_AMOUNT);
