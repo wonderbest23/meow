@@ -135,12 +135,15 @@ async function main() {
     assert.deepEqual(approvalStatusPair("제출"), { name: "상태", value: "제출 전 대기 중 (아직 제출하지 않았어요)" }, "표의 동사 — 상태 줄 실측 글 그대로(명세 09)");
     assert.deepEqual(approvalStatusPair("카트에 넣기"), { name: "상태", value: "[카트에 넣기] 누르기 직전에서 멈춰 두었어요" }, "사이트 단추 카드 — 어느 단추 직전에서 멈췄는지(2026-12-06 실측 상황 2-나)");
     // 대화 화면: 받아진 답 → 답한 승인 카드 + 손님 말풍선. 이 말은 줄을 세우지 않는다(AI 를 부르지 않는다)
-    const start = talk.indexOf("const approved = useCallback("), end = talk.indexOf("}, [update]);", start);
+    const start = talk.indexOf("const approved = useCallback("), end = talk.indexOf("}, [keepInTalk]);", start);
     assert.ok(start > 0 && end > start, "대화 화면에 승인 답을 받는 곳이 있다");
     const body = talk.slice(start, end);
     assert.ok(/approvalSaid\(card\.verb, card\.chosen\)/.test(body) && /role: "user"/.test(body) && /kind: "approval"/.test(body), "답한 승인 카드 + 고른 뜻의 손님 말풍선");
     assert.ok(!/queue\.current|pump\(|send\(/.test(body), "자동 말풍선은 AI 에게 보내지 않는다(말 한 번 값 · 겹친 답 없음)");
-    assert.match(talk, /onApproved=\{approved\}/);
+    // 넣는 한 곳(keepInTalk — 자리 · 서버에 올림 · scripts/talk-live-order.test.ts)도 줄을 세우지 않는다
+    const keepStart = talk.indexOf("const keepInTalk = useCallback("), keepBody = talk.slice(keepStart, talk.indexOf("}, [releaseReport, sentAway, update]);", keepStart));
+    assert.ok(keepStart > 0 && keepBody.length > 0 && !/queue\.current|pump\(|send\(/.test(keepBody), "keepInTalk 도 자동 말풍선을 AI 에게 보내지 않는다");
+    assert.match(talk, /onApproved=\{\(answered\) => approved\(answered, card\.id\)\}/);
     // 이 기기 기록 — 답한 카드는 다시 열어도 그대로(썸네일은 저장하지 않는다), AI 에게는 한 줄만
     const saved = cleanTalkMessages([{ id: "m1", role: "assistant", text: "", at: 1, cards: [{ kind: "approval", id: "c1", title: "예약 신청", line: "", emoji: "📝", site: "shop.example/form", pairs: [{ name: "예약자", value: "테스트 손님" }, { name: "인증번호", value: "123456" }], verb: "제출", question: "제출할까요?", chosen: "decline", thumb: "data:image/jpeg;base64,AAAA" }] }]);
     const card = saved[0]?.cards?.[0] as Record<string, unknown> | undefined;

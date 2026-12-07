@@ -20,7 +20,7 @@ import { REWIND_BODY, rewindTo } from "../../../lib/talk/rewind";
 import { fileMetaOf } from "../../../lib/talk/attach";
 import { firstLink } from "../../../lib/talk/link-preview";
 import { react } from "../../../lib/talk/reactions";
-import { keptPlace } from "../../../lib/talk/kept-place";
+import { createReportHold, keptPlace, REPORT_HOLD_MS } from "../../../lib/talk/kept-place";
 import { reopenAsked } from "../../../lib/talk/reopen";
 import { resumeForVisit, type TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
@@ -549,6 +549,18 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   }, [draft]);
   /* 새 말 · 흘러나오는 글을 따라 내려간다 — 손님이 위로 올려 읽는 중이면 그대로 둔다 */
   useEffect(() => { const node = thread.current; if (node && stick.current) node.scrollTop = node.scrollHeight; }, [messages, resumeLine, acted, streaming]);
+  /*
+   * 대화 칸 · 대화 줄의 크기가 바뀌면(자판이 열리고 닫힘 · 아래 탭 줄이 걷히고 돌아옴 · 보기 칩 · 늦게 뜬 그림) — 맨 아래에 붙어 있던 화면은 다시 맨 아래로.
+   * 2026-12-07 운영 iOS: 보기 칩을 낸 뒤 자판이 바뀌자 칩이 입력창 뒤에 반쯤 가렸다(칸만 작아지고 스크롤 자리는 그대로). 규칙: scripts/ui-rules.d/talk-bottom-visible.mjs
+   */
+  useEffect(() => {
+    const node = thread.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => { if (stick.current) node.scrollTop = node.scrollHeight; });
+    watch.observe(node);
+    if (node.firstElementChild) watch.observe(node.firstElementChild);
+    return () => watch.disconnect();
+  }, []);
   const onScroll = () => {
     const node = thread.current; if (!node) return;
     stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96; setAway(!stick.current);
@@ -574,6 +586,28 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     pushServerTalk(plan.current, { messages: all.current.filter((message) => message.cards?.some((card) => card.id === cardId) || (say && message.text === say)) });
     if (say) stick.current = true;
   }, [update]);
+  /* 결과 차례를 줄 끝에 세운다 — 맡아 두었다 세우면 시각은 세우는 때(카드 · 손님 말풍선 뒤) */
+  const queueReport = useCallback((notice: TalkMessage) => {
+    const report = { ...notice, at: Math.max(notice.at, Date.now()) };
+    update((current) => [...current, report]);
+    queue.current.push(report.id); setWaiting([...queue.current]); stick.current = true;
+    void pump();
+  }, [pump, update]);
+  /* 답하는 중인 일 카드 — 승인 · 선택을 누른 때부터 그 카드가 대화 기록에 들어갈 때까지(실패하거나 오래 걸리면 놓는다) */
+  const reports = useRef(createReportHold());
+  const holdTimers = useRef(new Map<string, number>());
+  const releaseReport = useCallback((cardId?: string) => {
+    if (!cardId) return;
+    window.clearTimeout(holdTimers.current.get(cardId)); holdTimers.current.delete(cardId);
+    const notice = reports.current.release(cardId);
+    if (notice) queueReport(notice);
+  }, [queueReport]);
+  const holdReport = useCallback((cardId: string, on: boolean) => {
+    if (!on) { releaseReport(cardId); return; }
+    reports.current.hold(cardId);
+    window.clearTimeout(holdTimers.current.get(cardId));
+    holdTimers.current.set(cardId, window.setTimeout(() => releaseReport(cardId), REPORT_HOLD_MS));
+  }, [releaseReport]);
   const saveWork = useCallback((cardId: string, patch: WorkPatch) => {
     const before = all.current.flatMap((message) => message.cards ?? []).find((card) => card.id === cardId);
     // 작업 서버 상태(걸음)는 생각하는 중 덩어리로 바꿔 적는다 — 바뀐 것이 하나도 없으면 적지 · 올리지 않는다(lib/talk/thinking.ts)
@@ -588,40 +622,49 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     // site: 결과 링크 카드의 사이트(일 카드의 시작 주소 · 설명서 사이트 → 첫 화면 주소만 — lib/talk/result-link.ts)
     const site = workSite(before);
     const notice: TalkMessage = { id: uid(), role: "user", text: TALK_REPORT_SAID, at: Math.max(Date.now(), change.at ?? 0) + 1, report: { runId, ...(site ? { site } : {}) } };
-    update((current) => [...current, notice]);
-    queue.current.push(notice.id); setWaiting([...queue.current]); stick.current = true;
-    void pump();
-  }, [pump, update]);
+    // 손님이 이 일의 카드에 답하는 중이면(그 카드가 아직 대화 기록에 들어가기 전) 결과 차례는 맡아 둔다 — 카드가 들어간 뒤 세운다(lib/talk/kept-place.ts ReportHold)
+    if (!reports.current.stash(cardId, notice)) queueReport(notice);
+  }, [queueReport, update]);
 
   /*
    * 승인 카드에 답이 받아졌다(참고 앱 실측 §4) — 그 카드를 '답한 승인 카드'(회색 + ✓, 질문 말풍선 그대로)로 대화에 남기고, 고른 뜻을 손님 말풍선으로 하나 더한다.
    * 이 말풍선은 AI 에게 보내지 않는다(답은 이미 작업 서버가 받았다 — 같은 답을 AI 가 또 넘기지 않게, 말 한 번 값이 들지 않게). 다음 차례의 지난 대화에는 들어간다.
    * 작업 서버가 받은 말이라 '읽음'을 붙인다. 썸네일은 이 기기 메모리에만(rememberApprovalThumb).
    */
-  const approved = useCallback((card: AgentApproved) => {
+  /*
+   * 실시간 순서 = 다시 읽은 순서 — 기록으로 넘긴 카드 · 말풍선은 아직 떠나지 않은 결과 차례 앞에 넣고(keptPlace) 그 순간 서버에 올린다(서버 순서 번호도 같은 차례).
+   * 그다음 이 일의 맡아 둔 결과 차례를 세운다(releaseReport). 규칙 시험: scripts/talk-live-order.test.ts
+   */
+  const sentAway = useCallback((message: TalkMessage) => message.seq !== undefined || message.id === flying.current, []);
+  const keepInTalk = useCallback((items: TalkMessage[], from?: string) => {
+    update((current) => { const place = keptPlace(current, sentAway); return [...current.slice(0, place), ...items, ...current.slice(place)]; });
+    pushServerTalk(plan.current, { messages: items });
+    stick.current = true;
+    releaseReport(from);
+  }, [releaseReport, sentAway, update]);
+  const approved = useCallback((card: AgentApproved, from?: string) => {
     const at = Date.now(), cardId = uid(), said: TalkMessage = { id: uid(), role: "user", text: card.said ?? approvalSaid(card.verb, card.chosen), at: at + 1 };
     if (card.thumb) rememberApprovalThumb(cardId, card.thumb);
     if (shots.current && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });
     const kept: TalkCard = { kind: "approval", id: cardId, title: card.title, line: "", ...(card.emoji ? { emoji: card.emoji } : {}), ...(card.site ? { site: card.site } : {}), pairs: card.pairs ?? [], verb: card.verb, question: card.question, chosen: card.chosen };
-    update((current) => [...current, { id: uid(), role: "assistant", text: "", at, cards: [kept] }, said]);
-    setSeen(said.id); stick.current = true;
-  }, [update]);
+    keepInTalk([{ id: uid(), role: "assistant", text: "", at, cards: [kept] }, said], from);
+    setSeen(said.id);
+  }, [keepInTalk]);
   /*
    * 선택지 카드에 답이 받아졌다 · 화면 넘겨받기가 끝났다(참고 앱 실측 명세 10 §4-2 · §4-3) — 그 카드를 대화 기록에 남긴다.
    * 선택지면 고른 보기 글을 손님 말풍선으로 하나 더한다(승인 카드와 같이 AI 에게는 보내지 않는다 — 답은 이미 작업 서버가 받았다). 브라우저 카드는 '만료' 모양으로만 남는다.
    */
-  const kept = useCallback((card: AgentKept) => {
+  const kept = useCallback((card: AgentKept, from?: string) => {
     const at = Date.now(), cardId = uid();
-    if (card.kind === "said") { update((current) => [...current, { id: uid(), role: "assistant", text: card.text, at }]); stick.current = true; return; }
+    if (card.kind === "said") { keepInTalk([{ id: uid(), role: "assistant", text: card.text, at }], from); return; }
     const said: TalkMessage | null = card.kind === "choice" ? { id: uid(), role: "user", text: card.options.find((option) => option.id === card.chosen)?.label ?? "", at: at + 1 } : null;
     if (card.kind === "browser" && card.thumb) rememberApprovalThumb(cardId, card.thumb);
     if (shots.current && card.kind === "browser" && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });
     const view: TalkCard = card.kind === "choice" ? { kind: "choice", id: cardId, title: card.title, line: "", question: card.question, options: card.options, chosen: card.chosen } : card.kind === "vault_login" ? { kind: "vault_login", id: cardId, title: card.title, line: "", site: card.site, state: card.state } : { kind: "browser", id: cardId, title: card.title, line: card.line, ...(card.emoji ? { emoji: card.emoji } : {}) };
-    // 넘겨받기가 끝난 그 순간 결과 차례가 먼저 줄을 섰을 수 있다 — 카드는 그 앞에(카드 → AI 의 결과 말 순서, lib/talk/kept-place.ts)
-    update((current) => { const place = keptPlace(current); return [...current.slice(0, place), { id: uid(), role: "assistant", text: "", at, cards: [view] }, ...(said?.text ? [said] : []), ...current.slice(place)]; });
+    // 넘겨받기가 끝난 그 순간 결과 차례가 먼저 줄을 섰을 수 있다 — 카드는 아직 떠나지 않은 그 차례 앞에(카드 → AI 의 결과 말 순서, lib/talk/kept-place.ts)
+    keepInTalk([{ id: uid(), role: "assistant", text: "", at, cards: [view] }, ...(said?.text ? [said] : [])], from);
     if (said?.text) setSeen(said.id);
-    stick.current = true;
-  }, [update]);
+  }, [keepInTalk]);
 
   const payOpened = usePayOpened();
   const empty = ready && !messages.length;
@@ -674,7 +717,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   /* 생각하는 중 덩어리를 어디에 그릴지 — 한 곳(lib/talk/thinking.ts). 위로 올라오던 한 줄(전화 · 줄 서기)도 덩어리가 없으면 대화 맨 아래 덩어리로 */
   const thinking = thinkingPlan(messages, { streaming, busy: new Set([...waiting, ...(sending ? [sending] : [])]), line: workLine?.text ?? null, calling: messages.some((message) => message.cards?.some((card) => card.kind === "call" && Boolean(card.live) && !card.ended)), waiting: thinkingWaitingTurns(messages, rest), writing: talkWriting(messages, streaming), now: Date.now() });
   const cardView = (card: TalkCard) => {
-    const view = <TalkCardView key={card.id} pushAsk={askPush} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={approved} onKept={kept} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
+    const view = <TalkCardView key={card.id} pushAsk={askPush} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={(answered) => approved(answered, card.id)} onKept={(answered) => kept(answered, card.id)} onHold={(on) => holdReport(card.id, on)} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
     const shown = card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
     // 맡긴 일의 생각하는 중 덩어리는 그 일 카드 바로 앞 — 승인 · 선택 카드는 일 카드 자리에서 나오므로 덩어리 아래에 온다
     const block = thinking.work.get(card.id);

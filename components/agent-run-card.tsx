@@ -89,7 +89,7 @@ export type AgentKept = { kind: "choice"; title: string; question: string; optio
   /** 금고형 로그인 카드 — 저장함(saved) · 새 카드에 대체됨(superseded). 값은 없다 */
   | { kind: "vault_login"; title: string; site: string; state: "saved" | "sent" | "superseded" }
   | { /** 답한 뒤 남길 말(answerMessage — 넓힌 카드, 대화에 한 번만) */ kind: "said"; text: string };
-export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss, onLine, emoji, questionClassName, onApproved, onKept, onSay }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void; /** (채팅 안) 진행 중 한 줄을 위로 넘긴다 — 주면 진행 중에는 대화 안에 아무것도 그리지 않는다(사람이 필요할 때만 펼친 카드 · 승인 카드) */ onLine?: (line: AgentRunLine) => void; /** (채팅 안) 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** (채팅 안) 승인 카드 다음 말풍선(질문)의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string; /** (채팅 안) 답이 받아진 승인 카드 */ onApproved?: (card: AgentApproved) => void; /** (채팅 안) 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드 · 금고형 로그인 알약) */ onKept?: (card: AgentKept) => void; /** (채팅 안) 카드가 손님 대신 대화에 보낼 말 — 금고형 로그인 카드의 '기억나지 않나요' 메뉴 */ onSay?: (text: string) => void }) {
+export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layout = "popup", onStatus, onGone, onDismiss, onLine, emoji, questionClassName, onApproved, onKept, onHold, onSay }: { connect: LiveConnect; title: string; recipe?: Pick<AgentRecipe, "site" | "guide"> | null; defaultOpen?: boolean; layout?: AgentRunLayout; onStatus?: (status: RunState["status"], state: RunState) => void; onGone?: () => void; /** 끝난 작업의 팝업을 손님이 닫았다 — 부르는 쪽이 카드를 치울 수 있다 */ onDismiss?: () => void; /** (채팅 안) 진행 중 한 줄을 위로 넘긴다 — 주면 진행 중에는 대화 안에 아무것도 그리지 않는다(사람이 필요할 때만 펼친 카드 · 승인 카드) */ onLine?: (line: AgentRunLine) => void; /** (채팅 안) 승인 카드 제목 앞의 이모지(AI 가 고른 것) */ emoji?: string; /** (채팅 안) 승인 카드 다음 말풍선(질문)의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string; /** (채팅 안) 답이 받아진 승인 카드 */ onApproved?: (card: AgentApproved) => void; /** (채팅 안) 대화 기록에 남길 카드(답한 선택지 · 끝난 브라우저 카드 · 금고형 로그인 알약) */ onKept?: (card: AgentKept) => void; /** (채팅 안) 승인 · 선택을 누른 때(true) · 답이 실패한 때(false) — 부르는 쪽은 그 카드가 기록에 들어갈 때까지(onApproved · onKept) 이 일의 결과 차례를 맡아 둔다(실시간 순서 = 다시 읽은 순서, lib/talk/kept-place.ts) */ onHold?: (on: boolean) => void; /** (채팅 안) 카드가 손님 대신 대화에 보낼 말 — 금고형 로그인 카드의 '기억나지 않나요' 메뉴 */ onSay?: (text: string) => void }) {
   const inline = layout === "inline";
   const [state, setState] = useState<RunState | null>(null);
   const [lost, setLost] = useState<"" | "lost" | "gone">("");
@@ -143,9 +143,9 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const link = useRef<LiveLink | null>(null);
   const pushed = useRef(false);
-  const notify = useRef({ onStatus, onGone, onDismiss, onLine, onApproved, onKept, onSay });
+  const notify = useRef({ onStatus, onGone, onDismiss, onLine, onApproved, onKept, onHold, onSay });
   const endedNow = useRef(false);
-  useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onLine, onApproved, onKept, onSay }; });
+  useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onLine, onApproved, onKept, onHold, onSay }; });
   /* 넘겨받기 상태 기계 — 화면을 직접 만지는 대기 요청 하나에 하나. notice: 닫히기 전 안내 한 줄 · retrying: [다 했어요]를 다시 보내는 중 */
   const handover = useRef<RequestHandover | null>(null);
   const [notice, setNotice] = useState("");
@@ -532,6 +532,16 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     }
     return (await link.current?.answer(request.id, reply, save)) ?? { ok: false, why: "연결이 끊겼어요. 잠시 뒤 다시 눌러 주세요." };
   };
+  /*
+   * 승인 · 선택 카드의 답 — 누른 그 순간부터 이 카드가 대화 기록에 들어갈 때까지(onApproved · onKept) 부르는 쪽이 이 일의 결과 차례를 맡아 둔다(onHold).
+   * 서버가 일을 끝내는 소식이 답의 응답 · 썸네일 옮기기보다 먼저 와도 카드 · 손님 말풍선이 결과 말보다 위에 남는다. 답이 실패하면(카드가 그대로 남는다) 놓는다
+   */
+  const heldAnswer = async (reply: RequestAnswer): Promise<AnswerResult> => {
+    notify.current.onHold?.(true);
+    const result = await answerRequest(reply).catch((): AnswerResult => ({ ok: false, why: "연결이 끊겼어요. 잠시 뒤 다시 눌러 주세요." }));
+    if (!result.ok) notify.current.onHold?.(false);
+    return result;
+  };
   const requestCard = (showMessage: boolean) => request && <AgentRequestCard key={request.id || request.since} request={request} runId={state?.id} onAnswer={answerRequest} doneLabel={approve ? IDENTITY_APPROVED_LABEL : HANDOFF_DONE} showMessage={showMessage} />;
   const approveLine = approve ? (approve.retry ? `아직 승인 전이에요. ${approve.message}` : approve.message) : "";
   const guide = approve ? { title: approveLine, steps: [`${approve.approve!.app}에 온 인증 요청을 승인해요`, `여기로 돌아와 [${IDENTITY_APPROVED_LABEL}]를 눌러요`] } : request?.kind === "otp" ? OTP_GUIDE : waiting && state?.handoff ? handoffGuide(recipe, state.handoff.reason) : null;
@@ -648,7 +658,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     const view: ApprovalView = { title, ...(emoji ? { emoji } : {}), ...(cleanApprovalSite(approval.site) ? { site: cleanApprovalSite(approval.site) } : {}), ...(thumb ? { thumb } : {}), pairs: approval.pairs ?? [], /* 오른쪽 단추 글 = 사이트 단추 이름 그대로 또는 표의 동사(approval.ts cleanApprovalVerb 가 거른다 · 예전 작업 서버는 싣지 않는다 — 그때는 '진행') */ verb: cleanApprovalVerb(approval.verb) ?? "진행", question: approval.message };
     return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-approval="" hidden={handed === approval.id || undefined}>
       {handed !== approval.id && <AgentApprovalCard key={approval.id} view={view} questionClassName={questionClassName}
-        onAnswer={(choice) => { answeredAt.current = state?.steps.length ?? 0; return answerRequest({ action: choice }); }}
+        onAnswer={(choice) => { answeredAt.current = state?.steps.length ?? 0; return heldAnswer({ action: choice }); }}
         onDone={(choice) => { setHanded(approval.id); if (choice === "approve" && declineCloses(view.verb)) setPressing({ id: approval.id, view, from: answeredAt.current, cancel: false }); else keepApproved(view, choice); }} />}
     </section>;
   }
@@ -664,7 +674,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     const view = { question: choice.message, options: choice.options ?? [] };
     return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-choice="" hidden={handed === choice.id || undefined}>
       {handed !== choice.id && <AgentChoiceCard key={choice.id} view={view}
-        onChoose={(optionId) => answerRequest({ action: "choose", optionId })}
+        onChoose={(optionId) => heldAnswer({ action: "choose", optionId })}
         onDone={(optionId) => { setHanded(choice.id); notify.current.onKept?.({ kind: "choice", title, ...view, chosen: optionId }); }} />}
     </section>;
   }
