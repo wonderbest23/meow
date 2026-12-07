@@ -26,11 +26,13 @@
    ```bash
    bash ops/agent-runner/deploy.sh <ssh 호스트별칭>
    ```
-   소스를 `/opt/oneul-agent/app` 에 올리고 → 이미지를 만들고 → 띄우고 → `{"ok":true}` 가 나오는지 본다. 첫 빌드는 몇 분 걸린다.
+   소스를 `/opt/oneul-agent/app` 에 올리고 → 이미지를 만들고(그동안 옛 판은 그대로 일한다) → **옛 판이 돌던 일을 마무리하기를 기다리고**(남은 일 수를 30초마다 보인다 · 최대 25분 · 남은 일이 0 이면 곧바로) → 새 판을 띄우고 → healthz 가 `"draining":false` 인지 본다. 첫 빌드는 몇 분 걸린다.
+   - 기다리는 동안 새 일은 받지 않는다 — 손님에게는 "작업 서버를 새로 올리는 중이에요. 몇 분 뒤 다시 말씀해 주세요." 한 줄(하루 횟수에 세지 않는다). 손님이 없는 시간에 올리면 기다림이 없다.
+   - 급하게 바꿔야 하면(돌던 일을 끊어도 될 때만) 서버에서 `docker compose -p oneul-agent up -d --timeout 30` — 30초 뒤 남은 일은 "서버가 다시 시작돼 멈췄어요"로 끝난다.
    건드리는 것은 `/opt/oneul-agent/app` 과 이름이 `oneul-agent` 로 시작하는 컨테이너 · 이미지 · 네트워크뿐이다.
 3. **확인** — 서버에서:
    ```bash
-   curl -s http://127.0.0.1:18311/healthz        # {"ok":true}
+   curl -s http://127.0.0.1:18311/healthz        # {"ok":true,"draining":false,"active":0} — active = 지금 도는 일 수(숫자만)
    docker ps --filter name=oneul-agent-runner     # (healthy) · 127.0.0.1:18311
    docker logs --tail 20 oneul-agent-runner       # 'agent runner up mode=server brain=claude …' 한 줄
    ```
@@ -38,7 +40,7 @@
    ```bash
    sudo ln -s /etc/nginx/sites-available/oneul-agent.conf /etc/nginx/sites-enabled/oneul-agent.conf
    sudo nginx -t && sudo systemctl reload nginx
-   curl -s https://<호스트 이름>/healthz           # {"ok":true}
+   curl -s https://<호스트 이름>/healthz           # {"ok":true,"draining":false,"active":0}
    ```
    인증서는 그 호스트 이름용을 먼저 받아 둔다. 다른 사이트의 설정 파일은 열지 않는다. `nginx -t` 가 실패하면 링크만 지우면 원래대로다.
 5. **오늘창업 쪽에 알려 줄 것** — 작업 서버 주소(`https://<호스트 이름>`)와 같은 `AGENT_RUNNER_KEY`.
@@ -68,12 +70,13 @@
 | `AGENT_LIVE_WEBRTC` | `AGENT_LIVE_WEBRTC=1` 이면 손님 기기에 서버 화면을 실시간 영상(WebRTC · H.264)으로 보낸다. 5초 안에 영상이 안 서면 기기는 JPEG 화면 그대로. 그 밖의 값 · 없음은 꺼짐(JPEG 만) | 꺼짐 |
 | `AGENT_RTC_PUBLIC_IP` | 실시간 영상용 — 서버의 **공인 IPv4 숫자**(Lightsail 고정 IP). 없으면 서버 밖의 기기는 영상이 서지 않는다. 이름(도메인) · 틀린 모양이면 영상을 끄고 경고만 | 없음 |
 | `AGENT_RTC_PORTS` | 실시간 영상이 쓰는 UDP 포트 범위(`시작-끝`, 1024~65535, 100개까지). 바꾸면 `compose.yml` 의 포트 줄과 서버 방화벽도 같게 | `50000-50019` |
+| `AGENT_DRAIN_MAX_MINUTES` | 내려갈 때(새 판 올리기 · `docker stop`) 돌던 일이 끝나기를 기다리는 한도(분, 0~25). 그동안 새 일은 받지 않고, 한도에 닿으면 남은 일(손님 차례 — 승인 · 로그인 대기 포함)은 "서버가 다시 시작돼 멈췄어요"로 멈춘다. 기본 = 한 실행 시간 상한 기본(25분) — 배포 순간에 움직이던 일은 제 상한까지 돈다. 위쪽 끝 25분은 `compose.yml` 의 `stop_grace_period: 26m` 에 맞춘 것(올리려면 둘을 함께 · `scripts/agent-runner-drain.test.ts`). `AGENT_RUN_MAX_MINUTES` 보다 짧으면 경고 | 25 |
 | `AGENT_CHROME_HEADLESS` | `0` 이면 화면 있는 보통 크롬을 가상 화면(Xvfb) 위에 띄운다 — 창 없는 크롬을 막는 사이트(쿠팡 판매자센터)용. 그 밖의 값 · 없음은 창 없는 크롬 | 창 없는 크롬 |
 
 - 숫자가 틀린 모양이면 시작하지 않는다(로그에 어느 이름인지 나온다 — 값은 나오지 않는다).
 - 값에 `$` 가 들어 있으면 작은따옴표로 감싼다(`KEY='…'`).
 - **넣으면 안 되는 것**: `AGENT_VERIFY_FAKE_SITE`, `AGENT_BRAIN` — 검증 전용이다(가짜 사이트로만 간다). `deploy.sh` 가 `.env` 에 이 이름이 있으면 멈춘다. 켜진 채 뜨면 시작 로그에 `!!!` 로 크게 경고가 나온다.
-- 값을 바꾼 뒤에는 서버에서 `cd /opt/oneul-agent/app/ops/agent-runner && docker compose up -d --force-recreate`.
+- 값을 바꾼 뒤에는 서버에서 `cd /opt/oneul-agent/app/ops/agent-runner && docker compose up -d --force-recreate` — 옛 판이 돌던 일을 마무리할 때까지(최대 25분) 기다렸다가 바뀐다. 기다림 중 남은 일 수: `curl -s http://127.0.0.1:18311/healthz`.
 
 ### 실시간 영상(WebRTC) 켜기 — 사장님 확인 뒤에만
 
@@ -94,7 +97,7 @@
 
 | 길 | 조건 | 아니면 |
 | --- | --- | --- |
-| `GET /healthz` | 없음 — `{"ok":true}` 만 준다 | — |
+| `GET /healthz` | 없음 — `{"ok":true,"draining":참거짓,"active":숫자}` 만 준다(내려가는 중인가 · 남은 일 수, 손님 · 작업 번호 없음) | — |
 | `POST /runs` · `GET /runs/:id` · `POST /runs/:id/stop` | 머리글 `x-agent-key` 가 `AGENT_RUNNER_KEY` 와 같다 | 401 |
 | `WebSocket /runs/:id/live?token=…` | Origin 이 허용 목록에 있고, 입장권이 그 작업 것 · 만료 전 · 그 손님 것 | 403(Origin) · 401(입장권) |
 
@@ -115,6 +118,7 @@
 | 동시 실행 | 2개 | 429 busy — 브라우저를 열지 않는다 |
 | 손님당 동시 | 1개 | 409 owner_active |
 | 넘겨받기 대기 | 30분 | 작업을 닫고 브라우저 · 프로필 삭제 |
+| 내려가기(새 판 올리기) 기다림 | 25분 | 새 일은 503 `shutting_down`, 남은 일은 "서버가 다시 시작돼 멈췄어요" |
 | 한 실행(움직이는 시간 · 걸음) | 25분 · 45걸음 | 그 작업만 멈춘다 |
 | 한 실행(기다린 시간 포함) | 25분 + 대기 상한 × 2 | 그 작업만 멈춘다 |
 | 한 실행 AI 비용 | 1달러 | 넘기 **직전에** 스스로 멈춘다(다음 한 번이 가장 비쌀 때를 더해 본다) |
@@ -139,8 +143,8 @@
 
 - 화면 그림 · 손님이 친 글 · 열쇠 · 입장권 · 사업 정보 값 · 손님 번호 · AI 응답은 **로그에 쓰지 않는다**(시험이 표식 문자열 0번으로 고정).
 - nginx 예시는 접속 기록에 주소의 `?token=…` 을 남기지 않게 경로만 적는다.
-- 프로세스가 다시 뜨면: 끝난 작업의 결과는 그대로 조회되고, 돌던 작업은 "서버가 다시 시작돼 멈췄어요"로 보인다. 하루 상한은 이어서 센다.
-- 내려갈 때(`docker stop` · 재배포) 도는 작업을 닫고 크롬과 프로필을 정리한 뒤 내려간다.
+- **내려갈 때**(`docker stop` · 재배포 · SIGTERM): 새 일은 받지 않고(`POST /runs` 503 `shutting_down` — 웹이 "새로 올리는 중" 한 줄로 보이고 하루 횟수는 돌려준다), 돌던 일은 `AGENT_DRAIN_MAX_MINUTES`(25분)까지 스스로 끝나기를 기다린다 — 그 안에 끝난 일은 제 결과로 남는다. 그동안 손님 화면 · 답 · 넘겨받기는 그대로 통한다. 한도에 닿으면 남은 일은 "서버가 다시 시작돼 멈췄어요"로 멈추고 크롬과 프로필을 정리한 뒤 내려간다. 로그: `drain start active=N limit=초` · `drain end finished=N stopped=N`(숫자만).
+- 프로세스가 갑자기 죽었으면(SIGKILL · 정전) 다시 뜰 때: 끝난 작업의 결과는 그대로 조회되고, 돌던 작업은 "서버가 다시 시작돼 멈췄어요"로 보인다. 하루 상한은 이어서 센다.
 
 ## 5. 금고(로그인 저장)
 
@@ -218,7 +222,7 @@ bash ops/agent-runner/verify-local.sh <캡처를 둘 저장소 밖 폴더>
 - 메모리(`docker stats`, 가짜 신청 사이트 기준): 브라우저 0개 약 33MB · 1개 약 215MB · 2개 약 390MB. 홈택스 같은 무거운 사이트는 브라우저 하나에 더 든다 — 2개 동시에 2.5GB 안인지는 서버에서 실제로 돌려 봐야 안다.
 - 화면 있는 크롬(가상 화면)일 때: 브라우저 0개 약 56MB · 1개 약 259MB · 2개 약 449MB.
 - 이미지: 풀린 크기 약 1.67GB(크롬과 그 라이브러리 · 한국어 꾸러미 · 한글 글꼴 약 90MB · 가상 화면 · node). xvfb · 한국어 꾸러미를 넣기 전에는 약 1.5GB(내려받는 크기 약 430MB)였다.
-- 내려가기: `docker stop` 뒤 1초 안에 스스로 정리하고 종료(종료 번호 0), 크롬 프로세스 · 좀비 0개.
+- 내려가기: `docker stop` 뒤 1초 안에 스스로 정리하고 종료(종료 번호 0), 크롬 프로세스 · 좀비 0개. (2026-12-03 — 돌던 일을 기다리는 내려가기 전. 지금은 돌던 일이 있으면 한도까지 기다린다 · 검증 환경은 한도 3초)
 
 ### 2026-12-04 실시간 영상(WebRTC)
 

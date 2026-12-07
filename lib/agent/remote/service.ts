@@ -100,6 +100,11 @@ const LOGIN = () => fail(401, "ACCOUNT_LOGIN_REQUIRED", "로그인이 필요해�
 const NOT_OPEN = () => fail(403, "AGENT_NOT_OPEN", "아직 준비 중이에요.");
 const NOT_FOUND = () => fail(404, "AGENT_RUN_NOT_FOUND", "작업을 찾지 못했어요.");
 const RUNNER_DOWN = () => fail(502, "AGENT_RUNNER_UNAVAILABLE", "지금은 시작하지 못했어요. 잠시 후 다시 눌러 주세요.");
+/**
+ * 작업 서버가 새 판으로 바뀌는 중 — 몇 분(내려가기 한도 안) 뒤면 다시 받는다. 다시 해 볼 수 있는 거절이라 502(503 은 화면이 '문이 닫힘'으로 보고 단추를 감춘다 — components/agent-remote.tsx)
+ */
+export const RUNNER_RESTARTING_MESSAGE = "작업 서버를 새로 올리는 중이에요. 몇 분 뒤 다시 말씀해 주세요.";
+const RUNNER_RESTARTING = () => fail(502, "AGENT_RUNNER_RESTARTING", RUNNER_RESTARTING_MESSAGE);
 
 /** 서버에서 대신 진행할 수 있는 일인가 — 열린(ready) 일이면서 화면을 띄우는 방식(screen)일 때만 */
 export const remoteRecipe = (recipeId: unknown): AgentRecipe | null => {
@@ -356,6 +361,8 @@ export async function startAgentRun(identity: AgentIdentity | null, body: unknow
   if (res?.status === 429) return unstarted(res.json.reason === "busy" ? fail(429, "AGENT_BUSY", "지금 다른 작업이 돌고 있어요. 잠시 뒤 다시 눌러 주세요.") : DAILY());
   // 작업 서버의 금고가 꺼져 있다 — 로그인 상태를 맡아 둘 곳이 없어 연결을 시작하지 않는다
   if (res?.status === 503 && res.json.error === "vault_off") return unstarted(NOT_READY());
+  // 작업 서버가 새 판으로 바뀌는 중(내려가며 돌던 일을 마무리 — 새 일은 받지 않는다, scripts/agent-runner/remote/core.ts drain). 대기열 스위치가 켜져 있으면 위에서 이미 몇 번 다시 불렀다
+  if (res?.status === 503 && res.json.error === "shutting_down") return unstarted(RUNNER_RESTARTING());
   // 작업 서버가 받지 않은 시작(열 수 없는 주소 · 자유 과제를 아직 모르는 예전 작업 서버)
   if (res?.status === 400) return unstarted(res.json.error === "bad_start" ? fail(400, "AGENT_BAD_START", "그 주소는 열 수 없어요. https 로 시작하는 공개 사이트만 열어요.") : fail(400, "AGENT_RECIPE_CLOSED", "이 일은 아직 서버에서 진행할 수 없어요."));
   // 이 손님의 작업이 이미 돌고 있다 — 새로 만들지 않고 그 작업에 다시 붙는다(입장권은 이 손님 · 그 작업 것)
