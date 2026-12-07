@@ -15,6 +15,7 @@ type CapacitorGlobal = {
 type SocialLoginPlugin = {
   initialize: (options: Record<string, unknown>) => Promise<void>;
   login: (options: { provider: "google" | "apple"; options: Record<string, unknown> }) => Promise<{ result?: { idToken?: string | null } }>;
+  logout?: (options: { provider: "google" | "apple" }) => Promise<void>;
 };
 
 function capacitor(): CapacitorGlobal | null {
@@ -36,7 +37,17 @@ let initialized: Promise<void> | null = null;
  * 휴대폰 로그인 창으로 구글·애플 ID 토큰을 받는다.
  * 구글은 앱 안 웹 화면에서 로그인을 막으므로(보안 정책) 앱에서는 이 길로만 로그인한다.
  */
-export async function nativeIdToken(provider: "google" | "apple", ids: { googleWebClientId?: string; googleIosClientId?: string }): Promise<string> {
+/** 로그인 도구에 넘길 확인값 한 쌍 — raw 는 서버가 Supabase 에 넘기고, hashed(SHA-256 hex)는 구글이 토큰에 넣는다 */
+async function loginNonce(): Promise<{ raw: string; hashed: string } | null> {
+  try {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const raw = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+    return { raw, hashed: Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("") };
+  } catch { return null; }
+}
+
+export async function nativeIdToken(provider: "google" | "apple", ids: { googleWebClientId?: string; googleIosClientId?: string }): Promise<{ token: string; nonce?: string }> {
   const plugin = capacitor()?.Plugins?.SocialLogin as SocialLoginPlugin | undefined;
   if (!plugin) throw new Error("앱의 로그인 기능을 찾지 못했습니다. 앱을 최신으로 업데이트해 주세요.");
   initialized ??= plugin.initialize({
@@ -44,10 +55,16 @@ export async function nativeIdToken(provider: "google" | "apple", ids: { googleW
     apple: {},
   }).catch((error) => { initialized = null; throw error; });
   await initialized;
-  const response = await plugin.login({ provider, options: provider === "google" ? { scopes: ["email", "profile"] } : { scopes: ["email", "name"] } });
+  // 구글 로그인 도구는 마지막 계정을 기억해 묻지 않고 그 계정으로 다시 들어간다 — 로그아웃한 손님이 다른 계정을 고를 수 없었다.
+  // 로그인 창을 열기 전에 기억을 지워 늘 계정 고르기 화면이 뜨게 한다(실패해도 로그인은 이어 간다).
+  if (provider === "google") await plugin.logout?.({ provider: "google" }).catch(() => undefined);
+  // 새로 여는 구글 로그인은 토큰에 확인값(nonce)을 넣는다 — 서버가 같은 값을 Supabase 에 넘기지 않으면 로그인이 거절된다
+  // ("Passed nonce and nonce in id_token should either both exist or not", 2026-12-07). 우리가 만든 값을 넣고 원본을 서버로 보낸다.
+  const nonce = provider === "google" ? await loginNonce() : null;
+  const response = await plugin.login({ provider, options: provider === "google" ? { scopes: ["email", "profile"], ...(nonce ? { nonce: nonce.hashed } : {}) } : { scopes: ["email", "name"] } });
   const token = response.result?.idToken;
   if (!token) throw new Error("로그인을 마치지 못했습니다. 다시 시도해 주세요.");
-  return token;
+  return { token, ...(nonce ? { nonce: nonce.raw } : {}) };
 }
 
 type NativePurchasesPlugin = {
