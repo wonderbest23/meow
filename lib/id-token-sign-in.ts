@@ -4,6 +4,7 @@ import { getServerSupabase } from "./persistence";
 import { PLATFORM_POLICY_VERSION } from "./platform-legal/domain";
 import { accountLinkError } from "./plan-builder/account-linking";
 import { SECOND_FACTOR_PATH } from "./account-protection";
+import { idTokenHasNonce } from "./id-token-nonce";
 
 /*
  * ID 토큰 로그인(구글·애플) 공통.
@@ -18,13 +19,13 @@ import { SECOND_FACTOR_PATH } from "./account-protection";
 const LABEL = { google: "구글", apple: "애플" } as const;
 const CODE = { google: "GOOGLE_LOGIN_FAILED", apple: "APPLE_LOGIN_FAILED" } as const;
 
-export async function signInWithProviderIdToken(provider: "google" | "apple", token: string, remember: boolean | undefined) {
+export async function signInWithProviderIdToken(provider: "google" | "apple", token: string, remember: boolean | undefined, nonce?: string) {
   const label = LABEL[provider], code = CODE[provider], tag = `[auth-${provider}]`;
   try {
     const previousGuestHash = await currentGuestHash();
     const auth = createServerAuthClient();
 
-    const result = await auth.auth.signInWithIdToken({ provider, token });
+    const result = await auth.auth.signInWithIdToken({ provider, token, ...(nonce && idTokenHasNonce(token) ? { nonce } : {}) });
     if (result.error || !result.data.session || !result.data.user) {
       const raw = result.error?.message ?? "";
       /* 설정이 빠진 경우는 사용자 잘못이 아니다 — 운영자가 알아볼 말로 남긴다 */
