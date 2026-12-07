@@ -109,6 +109,8 @@ export function createSonioxTranscriber(input: { getKey(): Promise<string>; Sock
           resolve();
         };
         socket!.onerror = () => { mic.stop(); reject(new VoiceError("unreachable")); };
+        // 열리기 전에 닫히기만 해도(오류 알림 없이) '연결 중…'에 멈춰 있지 않고 실패로 끝난다
+        socket!.onclose = () => { mic.stop(); reject(new VoiceError("unreachable")); };
       });
       socket.onmessage = (event) => {
         if (closed || typeof event.data !== "string") return;

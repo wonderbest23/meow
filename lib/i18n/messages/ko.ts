@@ -175,7 +175,7 @@ export const ko = {
   "waits.stopping": "그만두는 중",
   "waits.notices": "알림",
   "aiStep.loadFailed": "안내를 불러오지 못했어요. 잠시 후 다시 열어 주세요.",
-  "aiStep.needCheck": "동의하려면 위 줄에 체크해 주세요.",
+  "aiStep.needCheck": "동의하려면 위 동의 칸을 눌러 주세요.",
   "aiStep.saveFailed": "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요.",
   "aiStep.logo": "오늘창업",
   "aiStep.title": "AI에 보내기 전에 동의해 주세요",

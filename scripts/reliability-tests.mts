@@ -126,8 +126,11 @@ suites.push("rule-no-empty-preview"); // 일 카드 미리보기는 그림이 �
 suites.push("rule-dark-theme-colors"); // 어두운 테마에서 손님 화면(/plan · 고객센터 · 대화 카드)의 글자 · 바탕이 밝은 테마 값으로 남지 않는다(어두운 바탕에 검은 글자 · 흰 카드) — 2026-12-07 손님 375px 누르기
 suites.push("rule-card-sheet-same-values"); // 대화의 작업 카드와 [넣을 내용 보기] 시트의 같은 칸은 같은 값 · 같은 짐작 — 두 곳 모두 한 함수(lib/agent/task-fields.ts)에서 읽는다 — 2026-12-07 사업자등록 상호 어긋남
 suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
+suites.push("rule-talk-steers-to-business"); // 벗어난 대화는 거절 없이 짧게 답하고 한 줄로 손님의 사업에 잇는다(지침 한 곳 · 한 번씩 · 싫으면 그만 · 인사와 맡긴 일은 벗어남이 아니다) · 대화는 무료(하루 한도) — 2026-12-07 사장님
 suites.push("rule-client-abort-counts"); // 손님이 스스로 끊은 차례는 보인 글이 없어도 하루 대화 횟수를 돌려주지 않는다 — 돌려주는 것은 우리 쪽 실패뿐(24 칸) — 2026-12-07 점검 '보내고 바로 끊기' 한도 우회
 suites.push("rule-free-count-includes-deleted"); // 무료로 써 본 문서 수는 지운 문서(본문 있던 것)까지 센다 — 지우고 새로 만들어 다시 무료가 되지 않게 — 2026-12-07 점검
+suites.push("rule-call-end-says-why"); // 손님이 끊지 않았는데 통화가 끝나면 까닭 한 줄(표 하나 lib/voice/call-end-reason.ts — 서버 404 · 429 · 마이크 없음 · 권한 거절 · 소리 틀 · 받아쓰기 연결 실패 · 통화 중 끊김), 실패 화면은 손님이 닫을 때까지 — 2026-12-07 운영 iOS 시뮬레이터 말없이 닫힘
+suites.push("rule-no-silent-press"); // 눌렀는데 아무 일도 안 하는 단추는 없다 — AI 동의 단계 [동의하고 시작] 8 칸 · 칸이 비면 칸 바로 아래 한 줄 + 빨간 동그라미(누를 때마다) · 동그라미 자체로도 체크 — 2026-12-07 운영 iOS
 suites.push("rule-advertised-products-on-sale"); // 화면이 값과 함께 말하는 상품은 서버가 실제로 파는 상품뿐(판매 중 목록 lib/marketing/new-customer-offers.ts ↔ 결제 준비 길 · 손님 화면 전부) — 2026-12-07 점검 '도메인 구매까지 맡기면 29,900원'
 suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)

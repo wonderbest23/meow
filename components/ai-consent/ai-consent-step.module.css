@@ -12,6 +12,10 @@
 .list ul { padding-top: 0; }
 .loading, .problem { margin: 12px 0 0; font-size: .8125rem; line-height: 1.5; text-align: center; color: var(--app-muted); }
 .problem { text-align: left; color: var(--app-danger); }
+/* 칸이 빈 채로 [동의하고 시작]을 누르면 — 체크 줄 바로 아래(요약과 같은 들여쓰기 36) 빨간 한 줄. 누를 때마다 새로 그려 살짝 흔든다 */
+.needCheck { margin: -2px 0 6px 36px; font-size: .8125rem; line-height: 1.5; font-weight: 600; color: var(--app-danger); animation: need-check-nudge .32s ease; }
+@keyframes need-check-nudge { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .needCheck { animation: none; } }
 .step .primary { width: 100%; margin: 20px 0 0; }
 .links { display: flex; justify-content: center; margin: 12px 0 0; }
 

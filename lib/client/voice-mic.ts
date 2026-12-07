@@ -30,8 +30,15 @@ export function browserMic(win: MicWindow): SonioxMic {
     const devices = win.navigator?.mediaDevices, Context = (win.AudioContext ?? win.webkitAudioContext) as (new () => AudioContextLike) | undefined;
     if (!devices || typeof Context !== "function") throw new VoiceError("mic");
     const stream = await devices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).catch(() => { throw new VoiceError("mic"); });
-    const context = new Context();
-    const source = context.createMediaStreamSource(stream), processor = context.createScriptProcessor(4096, 1, 1);
+    // 소리 틀(AudioContext)을 못 만들면 — 잡은 마이크를 놓고 '마이크를 쓸 수 없어요'(마이크 켜짐 표시가 남지 않게)
+    let context: AudioContextLike, source: ReturnType<AudioContextLike["createMediaStreamSource"]>, processor: ReturnType<AudioContextLike["createScriptProcessor"]>;
+    try {
+      context = new Context();
+      source = context.createMediaStreamSource(stream); processor = context.createScriptProcessor(4096, 1, 1);
+    } catch {
+      for (const track of stream.getTracks()) track.stop();
+      throw new VoiceError("mic");
+    }
     processor.onaudioprocess = (event) => onChunk(pcm16(event.inputBuffer.getChannelData(0)));
     source.connect(processor); processor.connect(context.destination);
     // 누른 뒤 기다림(시작 길 · 권한 창)을 지나 만들어지면 멈춘 채로 시작하는 브라우저가 있다(Safari) — 깨운다

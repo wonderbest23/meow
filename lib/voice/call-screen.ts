@@ -54,6 +54,12 @@ export function followSession(screen: CallScreen, phase: CallPhase, now: number)
   return { ...screen, phase, minimized: phase === "live" ? screen.minimized : false, liveAt: phase === "live" ? screen.liveAt ?? now : screen.liveAt };
 }
 
+/** 끝난 화면을 저절로 닫는 시간 — 손님이 끊은 '통화 종료'만 잠깐 보이고 닫는다. 실패(failed)는 까닭 한 줄을 읽도록 손님이 닫을 때까지 둔다(scripts/rule-call-end-says-why.test.ts) */
+export const CALL_ENDED_CLOSE_MS = 1500;
+export function autoCloseMs(phase: CallPhase): number | null {
+  return phase === "ended" ? CALL_ENDED_CLOSE_MS : null;
+}
+
 /** 대입: 23-앱코드값 C-10 '통화 알림 · 상태 글' [코드 그대로] */
 export const CALL_STATUS = { connecting: "연결 중…", live: "통화 중", muted: "음소거됨", ended: "통화 종료", failed: "통화를 연결할 수 없어요" } as const;
 export function callStatusText(screen: CallScreen): string {
