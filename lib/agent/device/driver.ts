@@ -1,6 +1,7 @@
 import type { BrowserDriver, HumanInput, ScreenRead } from "../run/types";
 import { imageInfo } from "../run/image-size";
-import { cleanDeviceRead, cleanDeviceUrl, DEVICE_LIMITS, DEVICE_MUTATING, parseDeviceMessage, SHOT_BLANK, SHOT_MAX_WIDTH, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
+import { KeyUnavailableError } from "../run/key-unavailable";
+import { cleanDeviceKeys, cleanDeviceRead, cleanDeviceUrl, DEVICE_BASE_KEYS, DEVICE_LIMITS, DEVICE_MUTATING, deviceKeyStep, parseDeviceMessage, SHOT_BLANK, SHOT_MAX_WIDTH, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
 
 /*
  * 기기 안 브라우저 드라이버 — 서버 브라우저 드라이버(scripts/agent-runner/local-chrome-driver.ts)와 같은 BrowserDriver 모양이다.
@@ -32,6 +33,8 @@ type Pending = { command: DeviceCommand; resolve(value: unknown): void; reject(e
 export { SHOT_MAX_WIDTH };
 
 export class DeviceGoneError extends Error { constructor() { super("device_gone"); } }
+/** 기기가 키를 하지 않았다는 답(다리의 refused · 화면 스크립트의 비밀 칸 · 읽기 전용 칸) — 아무것도 바뀌지 않았다 */
+const KEY_REFUSALS: ReadonlySet<string> = new Set(["refused", "secret", "readonly"]);
 
 export class DeviceBrowserDriver implements BrowserDriver {
   readonly size: { width: number; height: number };
@@ -167,7 +170,24 @@ export class DeviceBrowserDriver implements BrowserDriver {
   }
   async click(x: number, y: number) { await this.act("click", { x: Math.round(x), y: Math.round(y) }); }
   async type(text: string) { for (let at = 0; at < text.length; at += DEVICE_LIMITS.typeText) await this.act("type", { text: text.slice(at, at + DEVICE_LIMITS.typeText) }); }
-  async key(key: string) { await this.act("key", { key }); }
+  /**
+   * 키 — 이 기기가 하는 키면 그대로, 웹 걸음으로 되면 바꿔서(PageUp/PageDown = 넘기기 · Space = 글자 ' '), 아니면 기기에 보내지 않고 곧바로 KeyUnavailableError(protocol.ts deviceKeyStep).
+   * 기기가 거절한 키(예전 다리가 모르는 키 · 비밀 칸)도 같은 '못 씀'으로 — 엔진은 일을 잇는다. 시간 초과 · 끊김은 그대로 실패
+   */
+  async key(key: string) {
+    const step = deviceKeyStep(key, this.keys, this.size.height);
+    if (!step) throw new KeyUnavailableError(key);
+    try {
+      if (step.op === "scroll") await this.act("scroll", { dy: step.dy });
+      else await this.act("key", { key: step.key });
+    } catch (error) {
+      if (error instanceof Error && KEY_REFUSALS.has(error.message)) throw new KeyUnavailableError(key, "refused");
+      throw error;
+    }
+  }
+  /** 이 기기가 하는 키 — 처음엔 모든 앱 버전이 하는 키, 기기가 where · read 답에 keys 를 실어 알리면 더한다(화면 스크립트 2판 — 다음 앱 빌드) */
+  private readonly keys = new Set<string>(DEVICE_BASE_KEYS);
+  private learnKeys(raw: unknown) { for (const key of cleanDeviceKeys(raw)) this.keys.add(key); }
   async scroll(dy: number) { await this.act("scroll", { dy: Math.round(dy) }); }
   async select(x: number, y: number, option: string): Promise<boolean> {
     const result = await this.call("select", { x: Math.round(x), y: Math.round(y), option }) as { ok?: boolean } | null;
@@ -176,12 +196,15 @@ export class DeviceBrowserDriver implements BrowserDriver {
   private async where(): Promise<{ url: string; title: string }> {
     const result = await this.call("where") as { url?: unknown; title?: unknown } | null;
     this.remember(result?.url);
+    this.learnKeys(result);
     return { url: cleanDeviceUrl(result?.url) || "about:blank", title: typeof result?.title === "string" ? result.title.slice(0, DEVICE_LIMITS.title) : "" };
   }
   async url() { return (await this.where()).url; }
   async title() { return (await this.where()).title; }
   async read(): Promise<ScreenRead> {
-    const { url, text, elements, focused } = cleanDeviceRead(await this.call("read"));
+    const raw = await this.call("read");
+    this.learnKeys(raw);
+    const { url, text, elements, focused } = cleanDeviceRead(raw);
     this.remember(url);
     return { text, elements, focused };
   }

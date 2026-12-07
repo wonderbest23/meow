@@ -1,5 +1,6 @@
 import { SECRET_AUTOCOMPLETE, SECRET_WORDS } from "../run/guard";
 import { READ_SCRIPT } from "../run/read-script";
+import { DEVICE_KEYS } from "./protocol";
 
 /*
  * 기기 안 브라우저의 화면 스크립트 — 앱이 그 사이트 화면 안에서 돌리는 유일한 코드다. 앱 안에 파일로 들어간다(웹이 보내지 않는다 — 웹은 걸음 이름과 인자만 보낸다).
@@ -11,9 +12,12 @@ import { READ_SCRIPT } from "../run/read-script";
  *   where   주소 · 제목
  *   click   좌표의 것을 누른다(포인터 · 마우스 사건 + click) · type 입력 자리에 글을 넣는다 — 비밀 칸이면 넣지 않는다(refused)
  *   key     Enter · Tab · Backspace · Escape · 방향키 · 글자 하나 · scroll 위아래로 · select 고르는 칸에서 글자가 같은 보기 하나
+ *           2판(다음 앱 빌드): Delete(커서 뒤 한 글자) · Home/End(칸에서는 커서를 맨 앞/끝 · 밖에서는 맨 위/아래로) · Space(칸에서는 빈칸 · 밖에서는 한 쪽 아래로 —
+ *           단추를 누르지는 않는다: 누르기는 안전 검사를 지나는 click 으로만) · PageUp/PageDown(한 쪽 위아래로). where · read 답에 keys(하는 키 이름 — protocol.ts DEVICE_KEYS)를 실어
+ *           작업 서버 드라이버가 배운다. 알리지 않는 예전 앱에는 드라이버가 보내지 않는다(규칙 시험 scripts/device-keys.test.ts)
  * 하지 않는 것: 쿠키 · 저장소 읽기, 브라우저 이름 · 지문 바꾸기, 사람 흉내(무작위 지연 · 궤적), 보안문자 풀기, 사이트의 탐지 스크립트 막기. 숨기지 않는다.
  */
-export const PAGE_AGENT_VERSION = 1;
+export const PAGE_AGENT_VERSION = 2;
 
 export const PAGE_AGENT_SOURCE = `(function (op, args) {
   "use strict";
@@ -21,6 +25,7 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
   var SECRET = new RegExp(${JSON.stringify(SECRET_WORDS.source)}, "i");
   var AUTO = new RegExp(${JSON.stringify(SECRET_AUTOCOMPLETE.source)});
   var FIELD = ["input", "textarea", "select"];
+  var KEYS = ${JSON.stringify(DEVICE_KEYS)};
   var secretItem = function (it) {
     if (!it || FIELD.indexOf(it.kind) < 0) return false;
     var words = (it.label || "") + " " + (it.name || "") + " " + (it.autocomplete || "");
@@ -45,9 +50,9 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
       if (here && FIELD.indexOf(it.kind) >= 0) focused = elements.length;
       elements.push(it);
     }
-    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight };
+    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight, keys: KEYS };
   };
-  var where = function () { return { url: location.href, title: document.title }; };
+  var where = function () { return { url: location.href, title: document.title, keys: KEYS }; };
   var fire = function (target, type, x, y) {
     var init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, view: window };
     var Ctor = type.indexOf("pointer") === 0 && typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
@@ -96,10 +101,19 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
     for (var i = 0; i < all.length; i++) { var r = all[i].getBoundingClientRect(); if (!all[i].disabled && r.width > 0 && r.height > 0) out.push(all[i]); }
     return out;
   };
+  var caretOf = function (el) {
+    var value = el.value || "", start = value.length, end = value.length;
+    try { if (typeof el.selectionStart === "number") { start = el.selectionStart; end = el.selectionEnd; } } catch (e) { /* 고를 수 없는 칸 — 끝 */ }
+    return { value: value, start: start, end: end };
+  };
+  var pageBy = function (dir) { return scroll({ dy: dir * Math.max(Math.round(innerHeight * 0.85), 100) }); };
   var key = function (a) {
     var k = String(a.key), el = document.activeElement || document.body;
+    if (k === "Space") k = " ";
     if (k.length === 1 && editable(el)) return type({ text: k });
-    var init = { key: k, code: k, bubbles: true, cancelable: true, composed: true };
+    var field = editable(el) && !el.isContentEditable;
+    if ((k === "Delete" || k === "Home" || k === "End") && editable(el) && secretNode(el)) return { ok: false, why: "secret" };
+    var init = { key: k, code: k === " " ? "Space" : k, bubbles: true, cancelable: true, composed: true };
     var go = el.dispatchEvent(new KeyboardEvent("keydown", init));
     if (go) {
       if (k === "Enter") {
@@ -115,6 +129,24 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
         try { if (typeof el.selectionStart === "number") { start = el.selectionStart; end = el.selectionEnd; } } catch (e) { /* 끝에서 지운다 */ }
         var from = start === end ? Math.max(start - 1, 0) : start;
         put(el, value.slice(0, from) + value.slice(end), null, "deleteContentBackward");
+      } else if (k === "Delete" && editable(el)) {
+        if (el.isContentEditable) document.execCommand("forwardDelete");
+        else if (el.readOnly || el.disabled) return { ok: false, why: "readonly" };
+        else {
+          var c = caretOf(el), to = c.start === c.end ? Math.min(c.end + 1, c.value.length) : c.end;
+          put(el, c.value.slice(0, c.start) + c.value.slice(to), null, "deleteContentForward");
+          try { el.setSelectionRange(c.start, c.start); } catch (e) { /* 고를 수 없는 칸 */ }
+        }
+      } else if ((k === "Home" || k === "End") && field) {
+        try { var at = k === "Home" ? 0 : (el.value || "").length; el.setSelectionRange(at, at); } catch (e) { /* 고를 수 없는 칸 */ }
+      } else if ((k === "Home" || k === "End") && !editable(el)) {
+        var top = document.scrollingElement || document.documentElement;
+        top.scrollTo(0, k === "Home" ? 0 : top.scrollHeight);
+      } else if (k === "PageDown" || k === "PageUp") {
+        if (!field) pageBy(k === "PageDown" ? 1 : -1);
+      } else if (k === " " && !editable(el)) {
+        var tag = el.tagName, role = el.getAttribute ? el.getAttribute("role") : null;
+        if (tag !== "BUTTON" && tag !== "A" && tag !== "SELECT" && tag !== "INPUT" && role !== "button" && role !== "checkbox" && role !== "link") pageBy(1);
       }
     }
     el.dispatchEvent(new KeyboardEvent("keyup", init));

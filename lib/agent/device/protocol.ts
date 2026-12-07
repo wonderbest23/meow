@@ -55,8 +55,35 @@ export const DEVICE_LIMITS = {
 export function deviceReplyBytes(message: object): number {
   return new TextEncoder().encode(JSON.stringify({ ...message, type: "device" })).length;
 }
-/** 기기가 할 수 있는 키 — 서버 브라우저 넘겨받기와 같은 이름(lib/agent/remote/input.ts 의 PLAIN_KEYS 가운데 페이지 안에서 흉내 낼 수 있는 것) */
-export const DEVICE_KEYS: readonly string[] = ["Enter", "Tab", "Backspace", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+/*
+ * 기기 키 — 두뇌가 낼 수 있는 키(lib/agent/run/claude-brain.ts mapKey: 이름표 KEY_NAMES · 방향키 · F 키 · 글자 하나)를 기기 길에서 어떻게 하나.
+ *   ① 기기가 하는 키(DEVICE_BASE_KEYS + 기기가 읽기 답 keys 로 알린 키)와 글자 하나 → key 걸음 그대로
+ *   ② 아니면 웹 걸음으로 되는 것 → 바꿔 보낸다: PageUp/PageDown = 위아래 넘기기(scroll), Space = 글자 ' '(칸에서는 빈칸)
+ *   ③ 그 밖(예전 앱의 Delete · Home · End, F 키 …) → 기기에 보내지 않고 곧바로 '못 씀'(드라이버가 KeyUnavailableError — 엔진은 일을 잇는다)
+ * 2026-12-07 앞: 기기 쪽 표에 없는 키를 다리가 말없이 버려 작업 서버가 20초를 기다린 뒤 일 전체가 '화면 오류'로 끝났다. 규칙 시험: scripts/device-keys.test.ts
+ */
+/** 모든 앱 버전의 화면 스크립트(page-agent 1판부터)가 하는 키 */
+export const DEVICE_BASE_KEYS: readonly string[] = ["Enter", "Tab", "Backspace", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+/** 화면 스크립트 2판(다음 앱 빌드)부터 하는 키 — 기기가 where · read 답의 keys 로 알린다. 알리지 않는 예전 앱에는 ②③ 으로 */
+export const DEVICE_NEW_KEYS: readonly string[] = ["Delete", "Home", "End", "Space", "PageUp", "PageDown"];
+/** 기기 쪽 표가 받는 키 이름 전부(글자 하나는 따로 받는다) — 다리(bridge.ts)가 이 표로 거른다 */
+export const DEVICE_KEYS: readonly string[] = [...DEVICE_BASE_KEYS, ...DEVICE_NEW_KEYS];
+/** PageUp/PageDown 을 넘기기로 바꿀 때 한 번에 넘기는 몫(화면 높이의 비율 — 브라우저의 한 쪽 넘기기와 비슷하게 겹치는 줄을 남긴다) */
+export const PAGE_KEY_FRACTION = 0.85;
+/** 기기가 알린 키(where · read 답의 keys) — 표에 있는 이름만 */
+export function cleanDeviceKeys(raw: unknown): string[] {
+  const keys = raw && typeof raw === "object" ? (raw as Record<string, unknown>).keys : null;
+  return Array.isArray(keys) ? keys.filter((key): key is string => typeof key === "string" && DEVICE_KEYS.includes(key)) : [];
+}
+export type DeviceKeyStep = { op: "key"; key: string } | { op: "scroll"; dy: number };
+/** 두뇌 키 하나 → 기기 걸음 하나, 못 쓰면 null. known: 이 기기가 하는 키(DEVICE_BASE_KEYS + 알린 키) · viewHeight: 기기 화면 높이(CSS px) */
+export function deviceKeyStep(key: string, known: ReadonlySet<string>, viewHeight: number): DeviceKeyStep | null {
+  if ([...key].length === 1) return { op: "key", key };
+  if (known.has(key) && DEVICE_KEYS.includes(key)) return { op: "key", key };
+  if (key === "Space") return { op: "key", key: " " };
+  if (key === "PageDown" || key === "PageUp") return { op: "scroll", dy: (key === "PageDown" ? 1 : -1) * Math.max(Math.round(viewHeight * PAGE_KEY_FRACTION), 100) };
+  return null;
+}
 
 /** 손님 기기가 내는 말 — 기기는 믿지 않는다(모양 · 길이만 통과) */
 export function parseDeviceMessage(raw: unknown): DeviceReply | DeviceEvent | null {

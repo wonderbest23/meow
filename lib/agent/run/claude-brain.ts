@@ -300,7 +300,7 @@ export const COMPUTER_TOOLSET: Anthropic.ComputerToolset20260801 = {
 };
 
 /** Claude 가 말하는 키 이름(xdotool 식) → 브라우저 키 이름 */
-const KEY_NAMES: Record<string, string> = {
+export const KEY_NAMES: Readonly<Record<string, string>> = {
   return: "Enter", enter: "Enter", kp_enter: "Enter", tab: "Tab", escape: "Escape", esc: "Escape", backspace: "Backspace", delete: "Delete", space: "Space",
   up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", home: "Home", end: "End", page_up: "PageUp", page_down: "PageDown", prior: "PageUp", next: "PageDown",
 };
@@ -437,6 +437,8 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
     if (last?.by === "engine" && last.did === "left") return { text: `The browser reached an address that is not allowed (${last.reason}) and was moved to a blank page. Nothing was read there. Do not go back to it; choose a different step.`, error: true, code: "left" };
     if (action.kind === "ask_human") return { text: "The customer took over, finished their part, and handed the screen back. Continue from the current screen.", error: false, code: "handed_back" };
     if (last?.by === "human" && before?.by === "agent" && before.outcome === "asked") return { text: `Not done by you: the safety layer handed this step to the customer instead (${before.reason ?? "customer-only action"}). The customer has finished their part and handed the screen back. Continue from the current screen.`, error: true, code: "safety_handoff" };
+    // 이 브라우저에서 못 쓰는 걸음(휴대폰 안 브라우저의 일부 키) — 하지 않았다. 실패가 아니다: 다른 길로
+    if (last?.by === "agent" && last.outcome === "unavailable") return { text: `Not done: ${last.reason ?? "that action is not available in this browser"}`, error: true, code: "unavailable" };
     // 막힌 까닭의 종류를 알면(없는 주소 · 내부 주소 …) 그 종류의 설명 — 없는 주소를 안전 막힘으로 말하지 않는다(fail-kinds.ts)
     if (last?.by === "agent" && last.outcome === "blocked") return { text: last.fail && FAIL_KINDS[last.fail].brain ? FAIL_KINDS[last.fail].brain : `Blocked by the safety layer and not done: ${last.reason ?? "not allowed"}. Choose a different step.`, error: true, code: "blocked", why: blockWhy(last.reason, last.fail) };
     // 스스로 누른 것이 상태를 바꾸는 단추(담기 · 저장 · 예약 …)였다 — 끝내기 전에 이 화면에서 됐다는 표시를 찾게(CHECK_AFTER_PRESS_RULE)
