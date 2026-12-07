@@ -6,7 +6,8 @@ import type { TalkCard, TalkEvent } from "../lib/talk/protocol";
 /*
  * 범용 비서 — 2026-12-05 사장님: 이 앱은 범용 AI 에이전트 앱(무슨 일이든 듣고, 서버 브라우저로 바깥 사이트를 대신 조작, 손님은 승인만).
  * 사업 계획서는 옵션: 평소 잠들어 있고, 사업 · 창업 · 대출 · 투자 · 지원사업 이야기가 나오면 AI 가 한 번 권하고, 손님이 단추나 말로 원하면 기존 계획서 기능이 그대로 켜진다. 실제 AI 0원(가짜 AI).
- *   a) 지침 · 도구 설명에 사업으로 끌고 가는 문장이 없다 — 사업 · 계획서 이야기는 business · plan 두 줄(사업 이야기를 할 때만)에만
+ *   a) 지침 · 도구 설명에 사업으로 끌고 가는 옛 문장이 없다 — 사업 · 계획서 이야기는 business · plan 두 줄(사업 이야기를 할 때만)에만,
+ *      벗어난 대화를 한 줄로 사업에 잇는 것은 steer 줄 한 곳뿐(2026-12-07 사장님 — scripts/rule-talk-steers-to-business.test.ts)
  *   b) 안전 문장은 글자 그대로 — 바뀐 것은 role · loose(→ business · plan) · work 의 '사이트를 모르면 묻기' 한 문장뿐
  *   c) 사업 상태 덩어리는 사업이 있거나 계획서가 켜졌을 때만 — 그 밖에는 머리 한 줄
  *   d) 사업 말이 없는 대화 20개 — 가짜 AI 흐름이 save_facts · make_plan · get_business 를 부르지 않고, 사업이 생기지 않고, 답 · 상태에 사업 이야기가 없다
@@ -107,12 +108,12 @@ async function main() {
     };
   }
 
-  await rule("a) 지침 · 도구 설명에 사업으로 끌고 가는 문장이 없다 — 사업 · 계획서 이야기는 business · plan 두 줄에만", () => {
+  await rule("a) 지침 · 도구 설명에 사업으로 끌고 가는 옛 문장이 없다 — 사업 · 계획서 이야기는 business · plan 줄, 돌리는 한 줄은 steer 줄에만", () => {
     const system = talkSystemPrompt();
     for (const push of BUSINESS_PUSH) assert.ok(!push.test(system), `지침에 ${push}`);
     // 계획서 · 사업 저장 도구 이름은 business · plan 줄(언제 쓰는지)과 cards 줄(카드가 나오는 도구 목록) · save 줄(사업 사실을 말했을 때)에만
     for (const item of TALK_RULES) {
-      if (!["business", "plan", ...special, "save", "cards"].includes(item.id)) assert.ok(!/make_plan|save_facts|business plan|사업계획서/.test(item.text), `규칙 ${item.id} 에 계획서 · 사업 저장 이야기`);
+      if (!["business", "plan", ...special, "steer", "free", "save", "cards"].includes(item.id)) assert.ok(!/make_plan|save_facts|business plan|사업계획서/.test(item.text), `규칙 ${item.id} 에 계획서 · 사업 저장 이야기`);
     }
     assert.match(TALK_RULES.find((item) => item.id === "role")!.text, /any kind of task, not only business/);
     assert.match(TALK_RULES.find((item) => item.id === "business")!.text, /only when they talk about their own business/);
@@ -134,10 +135,10 @@ async function main() {
     const before = new Map(TALK_PLAN_FIRST_RULES.map((item) => [item.id, item.text]));
     const handling = GENERAL_HANDLING.map((item) => item.id);
     for (const item of TALK_RULES) {
-      if (["role", "business", "plan", ...special, "work", ...handling, "latest"].includes(item.id)) continue;
+      if (["role", "business", "plan", ...special, "work", ...handling, "latest", "steer", "free"].includes(item.id)) continue;
       assert.equal(item.text, before.get(item.id), `규칙 ${item.id} 글자 그대로`);
     }
-    assert.deepEqual(TALK_RULES.map((item) => item.id), TALK_PLAN_FIRST_RULES.flatMap((item) => item.id === "loose" ? ["business", "plan", ...special] : item.id === "work" ? ["work", ...handling] : item.id === "reply" ? ["reply", "latest"] : [item.id]), "규칙 순서 그대로(대처 규칙은 work 바로 뒤 · 사업 특화 셋은 plan 바로 뒤 · 이번 말 먼저는 reply 바로 뒤 — scripts/talk-latest-first.test.ts)");
+    assert.deepEqual(TALK_RULES.map((item) => item.id), TALK_PLAN_FIRST_RULES.flatMap((item) => item.id === "loose" ? ["business", "plan", ...special] : item.id === "work" ? ["work", ...handling] : item.id === "reply" ? ["reply", "latest", "steer", "free"] : [item.id]), "규칙 순서 그대로(대처 규칙은 work 바로 뒤 · 사업 특화 셋은 plan 바로 뒤 · 이번 말 먼저는 reply 바로 뒤 — scripts/talk-latest-first.test.ts · 사업으로 돌리기 · 대화 무료는 그 뒤 — scripts/rule-talk-steers-to-business.test.ts)");
     const work = TALK_RULES.find((item) => item.id === "work")!.text, old = before.get("work")!;
     assert.equal(work, old.replace("If you do not know which site to open, ask that one thing.", "If you do not know which site to open, start from the goal alone - the server browser can search for it."));
     // 누가 누르나 약속은 되돌리기 어려운 상태 변경 표에서 만든 문장 하나(lib/agent/press-promise.ts · scripts/press-promise.test.ts — 2026-12-06 운영: '승인 뒤 제출' 약속이 실제 동작과 달랐다)
