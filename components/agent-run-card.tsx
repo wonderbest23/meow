@@ -21,6 +21,7 @@ import { AgentVaultLoginCard, saveVaultLoginFromCard } from "./agent-vault-login
 import { vaultCardTitle } from "../lib/agent/vault-login/card";
 import { asScreenLogin } from "../lib/agent/vault-login/other-way";
 import { isFailLine } from "../lib/agent/run/fail-kinds";
+import { keptBrowserCard, type KeptBrowser } from "../lib/talk/browser-card";
 import { AgentApprovalCard, type ApprovalChoice, type ApprovalView } from "./agent-approval-card";
 import { AgentBrowserCard } from "./agent-browser-card";
 import { AgentChoiceCard, type ChoiceOption } from "./agent-choice-card";
@@ -85,7 +86,7 @@ export type AgentRunLine = { text: string; open(): void } | null;
 /** (채팅 안) 답이 받아진 승인 카드 — 부르는 쪽이 대화 기록에 남긴다. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
 export type AgentApproved = ApprovalView & { chosen: ApprovalChoice; /** 손님 말풍선을 따로 줄 때(승인한 뒤 엔진이 누르기 전에 [멈추기] — approval.ts approvalCancelSaid). 없으면 approvalSaid */ said?: string };
 /** (채팅 안) 대화 기록에 남길 카드 — 답한 선택지 카드 · 끝난 서버 브라우저 카드. thumb 은 이 기기 메모리에서만 쓴다(저장하지 않는다) */
-export type AgentKept = { kind: "choice"; title: string; question: string; options: ChoiceOption[]; chosen: string } | { kind: "browser"; title: string; emoji?: string; line: string; thumb?: string }
+export type AgentKept = { kind: "choice"; title: string; question: string; options: ChoiceOption[]; chosen: string } | /** 끝난 서버 브라우저 카드 — 넘기는 순간 일이 끝났으면 ended(lib/talk/browser-card.ts) */ KeptBrowser
   /** 금고형 로그인 카드 — 저장함(saved) · 새 카드에 대체됨(superseded). 값은 없다 */
   | { kind: "vault_login"; title: string; site: string; state: "saved" | "sent" | "superseded" }
   | { /** 답한 뒤 남길 말(answerMessage — 넓힌 카드, 대화에 한 번만) */ kind: "said"; text: string };
@@ -145,6 +146,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const pushed = useRef(false);
   const notify = useRef({ onStatus, onGone, onDismiss, onLine, onApproved, onKept, onHold, onSay });
   const endedNow = useRef(false);
+  /* 지금 일 상태 · 실행 길 — 넘겨받은 카드를 기록에 넘길 때 함께 적는다(끝난 일이면 끝 상태 한 줄로 남는다) */
+  const runNow = useRef<{ status: RunState["status"] | null; where: RunState["where"] | null }>({ status: null, where: null });
   useEffect(() => { notify.current = { onStatus, onGone, onDismiss, onLine, onApproved, onKept, onHold, onSay }; });
   /* 넘겨받기 상태 기계 — 화면을 직접 만지는 대기 요청 하나에 하나. notice: 닫히기 전 안내 한 줄 · retrying: [다 했어요]를 다시 보내는 중 */
   const handover = useRef<RequestHandover | null>(null);
@@ -240,7 +243,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     const bridge = plugin ? createDeviceBridge(plugin, (message) => link.current?.device?.(message)) : null;
     deviceBridge.current = bridge;
     const live = connect({
-      onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; setLost(""); setState(next); setBusy(false); track(next); notify.current.onStatus?.(next.status, next); },
+      onState: (next) => { endedNow.current = next.status === "done" || next.status === "failed" || next.status === "stopped"; runNow.current = { status: next.status, where: next.where ?? null }; setLost(""); setState(next); setBusy(false); track(next); notify.current.onStatus?.(next.status, next); },
       onFrame: (next) => {
         lastFrame.current = next.src;
         if (image.current) image.current.src = lastFrame.current;
@@ -497,7 +500,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     liveBrowser.current = null;
     // 썸네일은 그 순간 그림을 data 주소로 옮겨 남긴다(blob 주소는 곧 지워진다 — lib/agent/remote/still.ts). 일이 끝나 통로가 먼저 닫혔으면(주소가 이미 지워짐) 떠 있는 동안 떠 둔 사본
     const copy = still.current.src;
-    void stillFrame(lastFrame.current).then((exact) => exact || copy).then((thumb) => notify.current.onKept?.({ kind: "browser", ...ended, ...(thumb ? { thumb } : {}) }));
+    void stillFrame(lastFrame.current).then((exact) => exact || copy).then((thumb) => notify.current.onKept?.(keptBrowserCard(ended, runNow.current, thumb)));
   }, []);
   useEffect(() => {
     if (browser) { liveBrowser.current = { title, ...(emoji ? { emoji } : {}), line: browser.message }; return; }

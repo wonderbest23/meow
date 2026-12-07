@@ -114,6 +114,7 @@ suites.push("talk-latest-first"); // 이번 말 먼저 — 지난 일(만든 것
 suites.push("approval-card");
 suites.push("approval-values-hold", "approval-answer-flow"); // 승인한 값 그대로만 누른다(바뀌면 다시 묻는다 · 최종 제출 D4) · 카드 답 순서(곧바로 답함 · 실패면 되돌림 · 저절로 다시 보내지 않음) · 원본 링크 줄
 suites.push("approval-after-press"); // 승인 뒤 맺음(누른 단추 + 결과 한 말풍선 · 카드는 원래 결과 링크 하나) · 승인한 카드 아래 [멈추기](엔진이 누르기 전이면 누르지 않고 한 줄 · 이미 눌렀으면 되돌릴 수 없다는 한 줄)
+suites.push("rule-finished-run-card"); // 끝난 일(성공 · 실패 · 취소)의 넘겨받은 카드 = 빈 그림 상자 없음 · '만료됨 · 다시 열기' 없음 · 부제는 끝 상태 한 줄(실행 길 2 × 끝 3 × 그림 2 × 넘긴 때 2) — 2026-12-07 운영 장바구니 담기
 suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
 suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)

@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Globe } from "lucide-react";
 import { browserElapsed } from "../lib/agent/elapsed";
+import { cleanFinishWords } from "../lib/agent/run/finish-words";
+import { runEndLine } from "../lib/notice/table";
+import type { RunEnd } from "../lib/talk/browser-card";
 import { pressOnce } from "../lib/talk/reopen";
 import styles from "./agent-browser-card.module.css";
 
@@ -17,10 +20,14 @@ import styles from "./agent-browser-card.module.css";
  *   참고 앱 실측(명세 10 §4-3): 카드 안내는 한 줄(doc10/4-3/hint.lines — 길면 …), 할 일 안내는 카드 다음 말풍선(doc10/4-3/guide.where).
  *   그래서 카드 한 줄은 그대로 두고, 대화 안(questionClassName — 대화의 AI 답 모양, 승인 카드와 같은 길)에서는 문장 전체를 카드 바로 다음 말풍선으로 한 번 더 놓는다.
  *   만료된 카드(할 일이 끝남)와 말풍선 모양을 받지 않는 곳(옛 팝업)에는 없다. 규칙 시험: scripts/talk-card-readable.test.ts J
+ * 끝난 일의 카드(ended — 일이 성공 · 실패 · 취소로 끝남, 실행 길과 상관없이): 부제는 끝 상태 한 줄(알림 표 runEndLine)뿐이고 단추가 없다. 그림이 없으면 그림 상자도 없다.
+ *   만료된 카드(일은 아직 돈다)도 그림이 없으면 상자가 없고, 부제는 끝말 거름(cleanFinishWords)을 거친다 — 일하던 중의 속말이 기록에 그대로 남지 않게. 규칙 시험: scripts/rule-finished-run-card.test.ts
  * 손님이 화면에서 누르고 넣은 것은 이 부품이 모른다. 썸네일은 이미 받는 화면 그림을 작게 보일 뿐이고 저장하지 않는다.
  */
 
-export function AgentBrowserCard({ title, emoji, line, thumb, since, expired = false, onOpen, onReopen, reopened = false, questionClassName }: { title: string; emoji?: string; line: string; thumb?: string; /** 넘겨받기를 시작한 때(ms) — 경과 시간 */ since?: number; expired?: boolean; onOpen?(): void; /** (만료) [다시 열기] — 손님 대신 다시 열어 달라고 말한다 */ onReopen?(): void; /** (만료) 이 카드로 이미 다시 열어 달라고 했다 — 대화 기록에서 */ reopened?: boolean; /** (대화 안) 할 일 문장 전체를 놓을 다음 말풍선의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string }) {
+export function AgentBrowserCard({ title, emoji, line, thumb, since, expired: expiredProp = false, ended, onOpen, onReopen, reopened = false, questionClassName }: { title: string; emoji?: string; line: string; thumb?: string; /** 넘겨받기를 시작한 때(ms) — 경과 시간 */ since?: number; expired?: boolean; /** 이 카드의 일이 끝났다(성공 · 실패 · 취소) — 끝 상태 한 줄만 */ ended?: RunEnd; onOpen?(): void; /** (만료) [다시 열기] — 손님 대신 다시 열어 달라고 말한다 */ onReopen?(): void; /** (만료) 이 카드로 이미 다시 열어 달라고 했다 — 대화 기록에서 */ reopened?: boolean; /** (대화 안) 할 일 문장 전체를 놓을 다음 말풍선의 모양 — 대화의 AI 답과 같은 클래스 */ questionClassName?: string }) {
+  // 끝난 일의 카드도 기록에 남은(만료된) 카드다 — 경과 시간 · [열기] · 말풍선이 없다
+  const expired = expiredProp || Boolean(ended);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (expired || !since) return;
@@ -31,18 +38,21 @@ export function AgentBrowserCard({ title, emoji, line, thumb, since, expired = f
   const pressed = useRef(false);
   const reopen = () => { if (pressOnce(pressed, reopened, () => onReopen?.())) setAsked(true); };
 
+  // 기록에 남은 카드의 부제 — 끝난 일이면 끝 상태 한 줄, 아직 도는 일이면 끝말 거름을 거친 글(다 걸러지면 없음). 진행 중 카드는 그대로
+  const shownLine = ended ? runEndLine(ended) : expired ? cleanFinishWords(line, "") : line;
   const say = !expired && questionClassName ? <p className={questionClassName} data-agent-browser-say="">{line}</p> : null;
-  return <><section className={styles.card} data-agent-browser="" data-expired={expired ? "" : undefined}>
+  return <><section className={styles.card} data-agent-browser="" data-expired={expired ? "" : undefined} data-ended={ended}>
     <div className={styles.head}>
       <span className={styles.tile} aria-hidden="true">{emoji ?? <Globe size={20} />}</span>
       <div className={styles.headText}>
         <strong className={styles.title}>{title}</strong>
-        <p className={styles.line} data-agent-browser-line=""><span className={styles.text}>{line}</span>{!expired && since ? <span className={styles.time} data-agent-browser-time="">{`\u00a0· ${browserElapsed(since, now)}`}</span> : null}</p>
+        {shownLine ? <p className={styles.line} data-agent-browser-line=""><span className={styles.text}>{shownLine}</span>{!expired && since ? <span className={styles.time} data-agent-browser-time="">{`\u00a0· ${browserElapsed(since, now)}`}</span> : null}</p> : null}
       </div>
     </div>
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    {thumb ? <img className={styles.thumb} src={thumb} alt="서버 브라우저 화면" data-agent-browser-thumb="" /> : <span className={styles.thumb} data-agent-browser-thumb="" data-empty="" />}
-    {expired ? <p className={styles.expired} data-agent-browser-expired=""><span>만료됨</span>{onReopen ? <>{"\u00a0·\u00a0"}<button type="button" className={styles.reopen} onClick={reopen} disabled={asked || reopened} data-agent-browser-reopen="">다시 열기</button></> : null}</p>
+    {thumb ? <img className={styles.thumb} src={thumb} alt="서버 브라우저 화면" data-agent-browser-thumb="" /> : expired ? null : <span className={styles.thumb} data-agent-browser-thumb="" data-empty="" />}
+    {ended ? null
+      : expired ? <p className={styles.expired} data-agent-browser-expired=""><span>만료됨</span>{onReopen ? <>{"\u00a0·\u00a0"}<button type="button" className={styles.reopen} onClick={reopen} disabled={asked || reopened} data-agent-browser-reopen="">다시 열기</button></> : null}</p>
       : <button type="button" className={styles.open} onClick={onOpen} data-agent-browser-open="">열기</button>}
   </section>{say}</>;
 }
