@@ -119,6 +119,7 @@ suites.push("rule-card-screen-returns-to-talk"); // 대화 카드에서 연 화�
 suites.push("rule-queued-ask-visible"); // 줄에 선 부탁은 손님이 본다(AI 가 먼저 말해도 한 줄) · 지켜보지 않는 · 손님 손만 기다리는 앞 일은 거두고 새 일 · 로그인 화면을 떠나면 그 일을 거둔다 — 2026-12-07 운영
 suites.push("rule-outbound-press-clears"); // 앱 밖으로 나갔다 돌아오면 눌린 모양이 남지 않는다(새 창 링크 · 화면 숨김 → 다음 손가락까지 누름 모양 끔) — 2026-12-07 운영 iOS 링크 카드
 suites.push("rule-no-empty-reply"); // 할 말이 없는 차례는 화면에도 기록에도 아무것도 남기지 않는다 — 조용한 도구 결과(silent)는 엔진이 그 걸음 글을 거두고 닫는다 · '(답장 없음)' 같은 자리표시 · 빈 답은 판별 한 곳(lib/talk/no-reply.ts)으로 비우고 그리지 않는다 — 2026-12-07 운영
+suites.push("rule-google-login-asks-account"); // 앱의 구글 로그인은 늘 계정 고르기를 띄운다(기억한 계정으로 묻지 않고 들어가지 않는다) — 2026-12-07 시뮬레이터
 suites.push("rule-thinking-ends-with-turn"); // 끝났거나 멈춘 차례의 생각 줄은 진행형(…하는 중)으로 남지 않는다 — 손님 확인을 기다리는 카드가 떠 있어도 끝 상태 한 줄로 접힌다 — 2026-12-07 운영 연결 카드
 suites.push("rule-stop-says-where"); // 멈춤 결과 · 도는 일 상태 줄은 그 일이 실제로 돈 곳(서버 · 휴대폰)과 실제로 한 일만, 모르면 장소 없이 · 한 문장 — 2026-12-07 운영 iOS 휴대폰 안 브라우저 일을 멈췄는데 '서버 화면을 닫았어요'
 suites.push("rule-no-empty-preview"); // 일 카드 미리보기는 그림이 있을 때만 — 빈 자리는 실시간 화면이 오는 진행 중 서버 카드뿐, 휴대폰 일은 마지막으로 찍은 화면 또는 자리 없음 — 2026-12-07 운영 iOS 빈 흰 상자

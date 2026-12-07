@@ -15,6 +15,7 @@ type CapacitorGlobal = {
 type SocialLoginPlugin = {
   initialize: (options: Record<string, unknown>) => Promise<void>;
   login: (options: { provider: "google" | "apple"; options: Record<string, unknown> }) => Promise<{ result?: { idToken?: string | null } }>;
+  logout?: (options: { provider: "google" | "apple" }) => Promise<void>;
 };
 
 function capacitor(): CapacitorGlobal | null {
@@ -44,6 +45,9 @@ export async function nativeIdToken(provider: "google" | "apple", ids: { googleW
     apple: {},
   }).catch((error) => { initialized = null; throw error; });
   await initialized;
+  // 구글 로그인 도구는 마지막 계정을 기억해 묻지 않고 그 계정으로 다시 들어간다 — 로그아웃한 손님이 다른 계정을 고를 수 없었다.
+  // 로그인 창을 열기 전에 기억을 지워 늘 계정 고르기 화면이 뜨게 한다(실패해도 로그인은 이어 간다).
+  if (provider === "google") await plugin.logout?.({ provider: "google" }).catch(() => undefined);
   const response = await plugin.login({ provider, options: provider === "google" ? { scopes: ["email", "profile"] } : { scopes: ["email", "name"] } });
   const token = response.result?.idToken;
   if (!token) throw new Error("로그인을 마치지 못했습니다. 다시 시도해 주세요.");
