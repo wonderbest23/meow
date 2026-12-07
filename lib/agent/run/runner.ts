@@ -1,3 +1,4 @@
+import { KeyUnavailableError, keyUnavailableReason } from "./key-unavailable";
 import type { AgentRecipe, AgentVault } from "../types";
 import { fillAllowed, scopeHost } from "../vault-login/scope";
 import { vaultCardFits } from "../vault-login/other-way";
@@ -814,7 +815,11 @@ export class AgentRun {
         if (this.repeats > this.limits.maxRepeat) { await this.finish("failed", failLine("repeat_loop")); break; }
 
         try { await this.execute(action, observation); }
-        catch { await this.finish("failed", failLine("screen_error")); break; }
+        catch (error) {
+          // 이 브라우저에서 못 쓰는 키 — 일을 죽이지 않고 두뇌에게 알린다(같은 화면에서 같은 키만 되풀이하면 위의 되풀이 검사가 멈춘다)
+          if (error instanceof KeyUnavailableError && this.running()) { this.history.push({ by: "agent", action, outcome: "unavailable", reason: keyUnavailableReason(error) }); continue; }
+          await this.finish("failed", failLine("screen_error")); break;
+        }
         if (!this.running()) break;
         this.history.push({ by: "agent", action, outcome: "ok" });
         if (this.login && !this.login.pressed && pressesLogin(action, action.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null, (el) => irreversibleButton(el) === "login")) this.login.pressed = true;

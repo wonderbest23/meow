@@ -278,7 +278,7 @@ export function actionKindOf(action: AgentAction, observation: Observation): Act
       return "look";
     }
     case "type": case "select": return "fill";
-    case "key": return /^(enter|return|numpadenter)$/i.test(action.key) ? "look" : action.key.length === 1 ? "fill" : null;
+    case "key": return /^(enter|return|numpadenter)$/i.test(action.key) ? "look" : action.key.length === 1 || action.key === "Space" ? "fill" : null;
     default: return null;
   }
 }
@@ -504,7 +504,8 @@ function checkRules(action: AgentAction, ctx: GuardContext): GuardVerdict {
         // 고르는 칸에서 눌러도 신청서가 나간다(크롬에서 확인) — 줄바꿈이 되는 긴 글 칸만 빼고 모두
         if (!(search && typing === "free") && (focused.kind === "input" || focused.kind === "select" || focused.submit)) return toVerdict(approveAsk(null, irreversibleButton(focused) ?? "submit", observation.url, { what: "Enter" }), "Enter 는 신청서를 보낼 수 있어요");
       }
-      if (focused && sensitiveField(focused) && action.key.length === 1) return toVerdict(fieldAsk(focused, sensitiveField(focused)!), "에이전트가 입력하지 않는 칸이에요");
+      // Space 도 글자 하나(빈칸)로 본다 — 비밀 칸에 넣지 않는다
+      if (focused && sensitiveField(focused) && (action.key.length === 1 || action.key === "Space")) return toVerdict(fieldAsk(focused, sensitiveField(focused)!), "에이전트가 입력하지 않는 칸이에요");
       return { verdict: "allow" };
     }
     default:

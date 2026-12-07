@@ -203,7 +203,12 @@ export function createDeviceBridge(plugin: DeviceBrowserPlugin, send: (message: 
     handle(data) {
       if (disposed) return;
       const command = cleanDeviceCommand(data);
-      if (!command) return;
+      if (!command) {
+        // 표에서 걸러진 걸음(모르는 키 · 너무 긴 글 …)도 말없이 버리지 않는다 — 번호가 있으면 곧바로 refused(작업 서버가 걸음 기다림을 다 채우지 않게. 규칙 시험 scripts/device-keys.test.ts)
+        const seq = data && typeof data === "object" ? (data as { seq?: unknown }).seq : null;
+        if (typeof seq === "number" && Number.isInteger(seq) && seq >= 1) chain = chain.then(() => { if (!disposed) send({ seq, ok: false, error: "refused" }); });
+        return;
+      }
       chain = chain.then(async () => { const reply = await execute(command); if (!disposed) send(fitReply(command, reply)); });
     },
     pause() { if (!disposed) void plugin.pause({}).catch(noop); },
