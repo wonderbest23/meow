@@ -201,6 +201,7 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
     @objc func turn(_ call: CAPPluginCall) {
         let who = call.getString("who")
         onMain {
+            guard self.trustedCaller() else { call.reject("not_allowed"); return }
             self.agentTurn = who == "agent"
             if self.agentTurn { self.paused = false }
             call.resolve()
@@ -216,8 +217,11 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
     /// 2026-12-07 운영: AI 차례에는 기기 화면 카드가 닫혀 이 웹뷰가 숨어 있다(isHidden). takeSnapshot 은 화면에 그려지는 층을 찍어서, 숨은 웹뷰는 매번 같은 한 색 그림이 됐다.
     /// 그래서 숨어 있으면 찍는 동안만 오늘창업 화면 맨 아래(손님 눈에는 오늘창업 화면에 가려 보이지 않는다)에 드러내고, 찍은 뒤 쌓인 차례 · 숨김을 되돌린다.
     /// 크기가 0 이면(자리를 받기 전) 화면 전체 크기로 놓고 찍는다. 그림은 1배로 다시 그려 너비 = 화면 너비(CSS px) — 웹 다리(bridge.ts)가 줄이지 않아도 된다.
+    /// 2026-12-07 시뮬레이터 확인(iPhone 17 · iOS 27.2): 숨은 채 찍은 그림이 페이지 그대로(402 · 카드 자리면 300 너비) · 찍는 동안 화면 녹화에 드러남 없음 · 뒤에 다시 보이면 맨 위.
+    /// 사이트 화면 그림이라 오늘창업 화면만 부를 수 있다(trustedCaller).
     @objc func shot(_ call: CAPPluginCall) {
         onMain {
+            guard self.trustedCaller() else { call.reject("not_allowed"); return }
             guard let web = self.current, let host = self.container() else { call.resolve(["jpeg": ""]); return }
             if web.bounds.width <= 0 || web.bounds.height <= 0 { web.frame = host.bounds }
             guard web.bounds.width > 0, web.bounds.height > 0, web.window != nil else { call.resolve(["jpeg": ""]); return }
