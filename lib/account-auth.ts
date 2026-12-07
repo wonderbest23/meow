@@ -16,6 +16,7 @@ import { SYNTHETIC_UID_COOKIE, syntheticPreviewEnabled, syntheticPreviewUser } f
 import { PENDING_COOKIE, PENDING_MINUTES, accountProtectionEnabled, secondFactorNeeded, tokenClaims } from "./account-protection";
 import { loginSessionStore } from "./account-protection-store";
 import { isEditorPreviewAccount } from "./landing/editor-preview";
+import { sessionCookieWrites } from "./auth/session-cookies";
 
 function authConfiguration() {
   const url = process.env.SUPABASE_URL?.trim();
@@ -58,57 +59,45 @@ const cookieOptions = {
   path: "/",
 };
 
-/** 리프레시 토큰 보관 기간 — '로그인 상태 유지'를 켰을 때 이 기간 동안 유지된다. */
-const SESSION_DAYS = 30;
-
-/**
- * '로그인 상태 유지' 선택을 기억하는 표식.
- * 쿠키에서 만료 시각을 되읽을 수 없으므로, 토큰을 갱신할 때 원래 선택을
- * 그대로 이어가려면 선택 자체를 따로 남겨야 한다.
- */
-const REMEMBER_COOKIE = "venture_remember";
-
 /**
  * 로그인 쿠키를 넣는다. 계정 보호(ACCOUNT_PROTECTION_ENABLED · 운영자)에서 2단계 인증을 켜 둔 계정의 aal1 세션이면 쿠키를 넣지 않고
  * 10분짜리 '코드 대기' 쿠키에만 두고 "second_factor" 를 돌려준다 — 부른 쪽은 손님을 코드 화면(SECOND_FACTOR_PATH)으로 보낸다(lib/account-protection.ts)
+ *
+ * 로그인 쿠키는 늘 수명(30일, 갱신할 때마다 다시 30일)이 있다 — lib/auth/session-cookies.ts sessionCookieWrites 한 곳에서 만든다.
+ * 예전에는 '로그인 상태 유지'를 끄면(그 칸은 화면에서 빠졌지만 기기에 남은 예전 선택 · 유지 표식 쿠키가 없을 때의 갱신) 수명 없는 세션 쿠키가 되어
+ * 앱을 강제 종료하면 로그인이 사라졌다(2026-12-07). remember 는 예전 호출을 위해 받기만 한다.
  */
-export async function setAccountSession(session: Session, remember = true): Promise<"ok" | "second_factor"> {
+export async function setAccountSession(session: Session, _remember = true): Promise<"ok" | "second_factor"> {
   const cookieStore = await cookies();
   const config = authConfiguration();
   if (config && accountProtectionEnabled() && isEditorPreviewAccount(session.user?.email) && await secondFactorNeeded({ url: config.url, apikey: config.key }, session.access_token)) {
-    cookieStore.set(PENDING_COOKIE, JSON.stringify({ a: session.access_token, r: session.refresh_token, m: remember ? 1 : 0 }), { ...cookieOptions, maxAge: PENDING_MINUTES * 60 });
+    cookieStore.set(PENDING_COOKIE, JSON.stringify({ a: session.access_token, r: session.refresh_token, m: 1 }), { ...cookieOptions, maxAge: PENDING_MINUTES * 60 });
     return "second_factor";
   }
   cookieStore.delete(PENDING_COOKIE);
-  // 유지를 끄면 만료를 주지 않는다 — 브라우저를 닫으면 사라지는 세션 쿠키가 된다
-  const life = remember ? { maxAge: 60 * 60 * 24 * SESSION_DAYS } : {};
-  /*
-   * 액세스 쿠키에도 긴 만료를 준다.
-   * 짧게 주면(예: 1시간) 쿠키가 사라진 뒤 리프레시 토큰이 살아 있어도
-   * 갱신을 시도할 실마리가 없어 로그아웃된 것처럼 보인다.
-   * 토큰 자체의 유효기간은 JWT의 exp가 정하고, 서버가 매번 검증한다.
-   */
-  cookieStore.set(AUTH_ACCESS_COOKIE, session.access_token, { ...cookieOptions, ...life });
-  cookieStore.set(AUTH_REFRESH_COOKIE, session.refresh_token, { ...cookieOptions, ...life });
+  for (const cookie of sessionCookieWrites(session)) cookieStore.set(cookie);
   if (planAccountLinkingEnabled()) cookieStore.delete(GUEST_COOKIE);
-  if (remember) {
-    cookieStore.set(REMEMBER_COOKIE, "1", { ...cookieOptions, httpOnly: false, ...life });
-  } else {
-    cookieStore.delete(REMEMBER_COOKIE);
-  }
+  cookieStore.delete(LEGACY_REMEMBER_COOKIE);
   return "ok";
 }
 
-/** 이 브라우저가 '로그인 상태 유지'로 로그인했는지 */
-export async function sessionRemembered(): Promise<boolean> {
-  return (await cookies()).get(REMEMBER_COOKIE)?.value === "1";
+/** 예전 '로그인 상태 유지' 표식 쿠키 — 이제 쓰지 않는다(로그인 쿠키는 늘 수명이 있다). 남은 것을 지우기만 한다 */
+const LEGACY_REMEMBER_COOKIE = "venture_remember";
+
+/**
+ * 이 요청에서 쿠키를 쓸 수 있는가 — 서버 컴포넌트(화면 그리기)는 쓸 수 없다(Next 가 오류를 던진다).
+ * 쓸 수 없는 곳에서 갱신하면 로그인 서버가 갱신 토큰을 바꾸고 옛 것을 버리는데 새 것을 저장하지 못해 다음 요청부터 로그아웃된다.
+ * 없는 이름을 지워 보는 것으로 확인한다(라우트에서는 빈 만료 쿠키 한 줄이 응답에 붙을 뿐이다).
+ */
+function cookiesWritable(cookieStore: Awaited<ReturnType<typeof cookies>>): boolean {
+  try { cookieStore.delete("venture_write_probe"); return true; } catch { return false; }
 }
 
 export async function clearAccountSession() {
   const cookieStore = await cookies();
   cookieStore.delete(AUTH_ACCESS_COOKIE);
   cookieStore.delete(AUTH_REFRESH_COOKIE);
-  cookieStore.delete(REMEMBER_COOKIE);
+  cookieStore.delete(LEGACY_REMEMBER_COOKIE);
   cookieStore.delete(GUEST_COOKIE);
 }
 
@@ -134,6 +123,14 @@ export async function getAuthenticatedUser(): Promise<User | null> {
    * (예전에는 액세스 쿠키가 없으면 여기까지 오지 못해, 한 시간 뒤 로그아웃된 것처럼 보였다)
    */
   if (!refreshToken) return null;
+  /*
+   * 화면 그리기(서버 컴포넌트)에서는 갱신하지 않는다 — 미들웨어(middleware.ts · lib/auth/session-cookies.ts freshenSession)가 그리기 전에 이미 갱신해 둔다.
+   * 여기까지 왔다면 미들웨어가 로그인 서버에 닿지 못한 경우다. 갱신 토큰을 소모하지 않고 두면 다음 요청의 미들웨어가 다시 갱신한다.
+   */
+  if (!cookiesWritable(cookieStore)) {
+    console.warn("[auth] refresh_skipped_readonly", JSON.stringify({ hadAccessCookie: !!accessToken }));
+    return null;
+  }
   const refreshed = await auth.auth.refreshSession({ refresh_token: refreshToken });
   if (!refreshed.data.session || !refreshed.data.user) {
     // 로그인이 풀려 '저장한 사업이 없다'로 보이는 원인을 운영 로그에서 추적하려고 남긴다(토큰 값은 남기지 않는다).
@@ -141,8 +138,8 @@ export async function getAuthenticatedUser(): Promise<User | null> {
     console.warn("[auth] session_refresh_failed", JSON.stringify({ code: failure?.code ?? "no_session", status: failure?.status ?? null, hadAccessCookie: !!accessToken }));
     return null;
   }
-  // 갱신할 때도 처음 선택한 유지 여부를 그대로 따른다(2단계 인증을 켠 뒤의 aal1 세션이면 코드 대기로 — 로그인되지 않은 것으로 본다)
-  if ((await setAccountSession(refreshed.data.session, await sessionRemembered())) === "second_factor") return null;
+  // 2단계 인증을 켠 뒤의 aal1 세션이면 코드 대기로 — 로그인되지 않은 것으로 본다
+  if ((await setAccountSession(refreshed.data.session)) === "second_factor") return null;
   return (await sessionRevoked(refreshed.data.session.access_token, refreshed.data.user.email)) ? null : refreshed.data.user;
 }
 

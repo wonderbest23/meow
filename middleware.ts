@@ -11,6 +11,10 @@ import { appSignedOutHome, signedInFirstScreen } from "./lib/talk/entry";
 import { talkOpenToEveryone } from "./lib/talk/gate";
 import { signedInByCookies } from "./lib/talk/app-home";
 import { talkEnabled } from "./lib/talk/config";
+import { freshenSession, SESSION_ACCESS_COOKIE, SESSION_REFRESH_COOKIE, type CookieWrite } from "./lib/auth/session-cookies";
+import { accountProtectionEnabled } from "./lib/account-protection";
+import { isEditorPreviewAccount } from "./lib/landing/editor-preview";
+import { syntheticPreviewEnabled } from "./lib/synthetic-preview";
 
 // Admin API endpoints that must stay reachable without an existing admin session:
 // the session endpoint is how an operator logs in, checks status, and logs out.
@@ -68,9 +72,39 @@ async function launchSlugMissing(rawSlug: string): Promise<boolean> {
   }
 }
 
+/*
+ * 로그인 갱신은 화면을 그리기 전에 여기서(lib/auth/session-cookies.ts 의 규칙 · 시험 scripts/auth-session-survives.test.ts).
+ * 액세스가 만료(또는 곧 만료)되고 갱신 쿠키가 있으면 로그인 서버에서 새 토큰을 받아 ① 이 요청의 쿠키를 바꿔 화면 · API 가 새 토큰을 보고
+ * ② 응답에 새 쿠키(수명 30일)를 싣는다. 서버 컴포넌트는 쿠키를 쓸 수 없어, 거기서 갱신하면 갱신 토큰만 소모하고 로그아웃됐다(2026-12-07 앱 강제 종료 뒤 로그아웃).
+ */
+async function freshenLogin(request: NextRequest): Promise<CookieWrite[] | null> {
+  if (syntheticPreviewEnabled()) return null;
+  const url = process.env.SUPABASE_URL?.trim();
+  const apikey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !apikey) return null;
+  const fresh = await freshenSession(
+    { access: request.cookies.get(SESSION_ACCESS_COOKIE)?.value, refresh: request.cookies.get(SESSION_REFRESH_COOKIE)?.value },
+    { url, apikey, secondFactorApplies: (email) => accountProtectionEnabled() && isEditorPreviewAccount(email) },
+  );
+  if (!fresh) return null;
+  // 같은 요청의 쿠키를 바꾼다 — 아래 판단(로그인 여부)과 화면 · API 가 새 값을 본다
+  for (const cookie of fresh.writes) {
+    if (cookie.maxAge > 0) request.cookies.set(cookie.name, cookie.value);
+    else request.cookies.delete(cookie.name);
+  }
+  return fresh.writes;
+}
+
 // Edge middleware. Cloudflare(OpenNext)는 Edge 미들웨어만 지원하므로 Next 16의
 // Node 전용 proxy.ts 대신 이 파일을 사용한다. 세션 검증은 Web Crypto 기반이라 Edge에서 동작한다.
 export async function middleware(request: NextRequest) {
+  const writes = await freshenLogin(request);
+  const response = await route(request, Boolean(writes));
+  for (const cookie of writes ?? []) response.cookies.set(cookie);
+  return withSecurityHeaders(response);
+}
+
+async function route(request: NextRequest, cookiesChanged: boolean): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
 
   // 오픈 범위 밖(개발용 화면·덜 만든 기능·옛 기능)은 운영에서 없는 주소로 답한다(lib/launch-scope.ts)
@@ -196,7 +230,8 @@ export async function middleware(request: NextRequest) {
     return withSecurityHeaders(needed);
   }
 
-  return withSecurityHeaders(NextResponse.next());
+  // 갱신했으면 바뀐 쿠키를 화면 · API 로 넘긴다(넘기지 않으면 화면은 옛 쿠키를 본다)
+  return withSecurityHeaders(cookiesChanged ? NextResponse.next({ request: { headers: request.headers } }) : NextResponse.next());
 }
 
 export const config = {
