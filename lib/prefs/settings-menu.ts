@@ -44,6 +44,12 @@ export const MY_SUB_SCREENS = {
   appLock: { href: "/plan/my/app-lock", title: "앱 잠금" },
   widget: { href: "/plan/my/widget", title: "위젯" },
 } as const;
+/**
+ * 내 설정 줄이 여는 '예전 주소' 화면 둘의 제목 — 지금은 이 화면들도 내 설정 하위 화면 틀(app/plan/my/SubScreen: ← 내 설정 · 아래 탭 줄 없음)이다.
+ * (2026-12-07 점검 C-27: 화면 테마 · 약관 화면이 예전 틀이라 옛 2칸 막대가 뜨고 ← 가 /plan/settings · /plan 으로 갔다)
+ */
+export const POLICY_SCREEN_TITLE = "약관 · 개인정보 처리방침";
+export const PREFERENCES_SCREEN_TITLE = "화면 · 알림 설정";
 /** 로그인 · 연결 카드 안의 안심 안내 줄이 여는 곳 — 이 화면(아래 안내 카드 '맡긴 정보는 이렇게 다뤄요'와 같은 곳). 앱 안에서 연다(새 창 금지 — 시험 scripts/card-safety-link.test.ts) */
 export const SAFETY_NOTE_HREF: string = MY_SUB_SCREENS.privacy.href;
 /** 바꾸는 설정 줄 → 그 하위 화면(스위치 줄) */
@@ -76,7 +82,7 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
   ] },
   { id: "support", title: "고객 지원", rows: [
     { id: "support", label: "문의 · 문제 알리기", icon: "help", href: "/account/support" },
-    { id: "policy", label: "약관 · 개인정보 처리방침", icon: "doc", href: "/plan/info?doc=terms" },
+    { id: "policy", label: POLICY_SCREEN_TITLE, icon: "doc", href: "/plan/info?doc=terms" },
   ] },
 ];
 
@@ -85,10 +91,15 @@ export const ACCOUNT_CARD: { id: string; fallback: string; line: string; icon: M
 
 /** 대신 하는 일 알림 — 켜고 끄는 단위 셋(운영 표 work_notice_prefs 의 enabled · progress · hidden). 끈 종류는 서버가 아예 보내지 않는다. 설명(line)은 알약 아래 가운데 회색 한 줄 */
 export type WorkAlertSwitch = "enabled" | "progress" | "hidden";
+/**
+ * 같은 값(운영 표 work_notice_prefs.hidden)의 이름은 하나 — 알림 화면 · 앱 잠금 화면 모두 이 글을 쓴다. 이름은 참고 앱 실측(12-3-b · lib/measured/registry.json app-lock 줄)
+ * (2026-12-07 점검 C-23: 알림 화면 '알림에 내용 숨기기' · 앱 잠금 화면 '알림에서 내용 가리기'로 달랐다 — 규칙 시험 scripts/site-check-doors.test.ts)
+ */
+export const HIDE_CONTENT_LABEL = "알림에서 내용 가리기";
 export const WORK_ALERT_SWITCHES: ReadonlyArray<{ id: WorkAlertSwitch; label: string; line: string }> = [
   { id: "enabled", label: "대신 하는 일 알림", line: "직접 하실 일 · 끝남 · 실패를 알려요" },
   { id: "progress", label: "진행 중 알림", line: "일하는 동안의 소식도 받아요" },
-  { id: "hidden", label: "알림에 내용 숨기기", line: "무슨 일인지 알림에 적지 않아요" },
+  { id: "hidden", label: HIDE_CONTENT_LABEL, line: "무슨 일인지 알림에 적지 않아요" },
 ];
 /** 알림 하위 화면의 둘째 묶음 — 이미 있는 설정 화면으로 가는 알약 줄(우리에게만 있는 것) */
 export const ALERT_LINKS: ReadonlyArray<{ id: string; label: string; line: string; href: string }> = [
@@ -104,6 +115,6 @@ export const isAction = (row: MenuRow): row is Extract<MenuRow, { action: MenuAc
 /** 앱 잠금 화면의 스위치 둘(실측 12-3-b) — ① 앱 잠금 켜기(제목 + 설명) ② 알림에서 내용 가리기(제목만, 작업 알림의 '내용 숨김'과 같은 값) */
 export const APP_LOCK_SWITCHES = [
   { id: "lock", label: "앱 잠금 켜기", line: "앱을 열 때 휴대폰 잠금으로 확인해요" },
-  { id: "hidden", label: "알림에서 내용 가리기" },
+  { id: "hidden", label: HIDE_CONTENT_LABEL },
 ] as const;
 export const APP_LOCK_TOAST = "휴대폰 화면 잠금을 먼저 설정해 주세요";

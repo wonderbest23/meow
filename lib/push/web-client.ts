@@ -79,15 +79,31 @@ export async function closeShownNotices(tag?: string): Promise<number> {
   shown.forEach((item) => item.close());
   return shown.length;
 }
+/*
+ * 꺼진 기능의 주소는 화면이 부르지 않는다(규칙 시험 scripts/site-check-doors.test.ts) — 웹 푸시가 꺼져 있으면(WEB_PUSH_ENABLED · 열쇠 · 문)
+ * /api/push/web-read 는 404 라, 서버가 켜 두었는지(GET /api/push/devices 의 enabled — 이 길 자체는 꺼져 있어도 200)를 이 화면에서 한 번만 묻고
+ * 켜져 있을 때만 부른다(2026-12-07 점검 C-23: '알림에서 내용 가리기'를 켜면 콘솔 404).
+ */
+let pushOpenOnce: Promise<boolean> | null = null;
+export function webPushServerOpen(): Promise<boolean> {
+  pushOpenOnce ??= fetch("/api/push/devices", { cache: "no-store" })
+    .then(async (res) => res.ok && (await res.json().catch(() => null) as { enabled?: boolean } | null)?.enabled === true)
+    .catch(() => false);
+  return pushOpenOnce;
+}
+const pushRead = async (body: Record<string, unknown>) => {
+  if (!(await webPushServerOpen())) return;
+  await fetch("/api/push/web-read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
+};
 /** 그 작업 화면을 열었다 — 이 기기 알림은 바로 닫고, 서버가 미뤄 둔 것을 버리고 다른 기기 알림을 닫는다 */
 export async function markRunSeen(runId: string): Promise<void> {
   await closeShownNotices(`work:${runId}`);
-  await fetch("/api/push/web-read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ run: runId }) }).catch(() => undefined);
+  await pushRead({ run: runId });
 }
 /** '내용 숨김'을 켰다 — 모든 기기의 떠 있는 알림을 닫는다 */
 export async function clearAllShownNotices(): Promise<void> {
   await closeShownNotices();
-  await fetch("/api/push/web-read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hidden: true }) }).catch(() => undefined);
+  await pushRead({ hidden: true });
 }
 /** 화면을 열 때 진행 중 작업 목록과 맞추기 — 목록에 없는 작업 알림(유령)을 닫는다. 목록을 못 받으면 아무것도 닫지 않는다 */
 export async function syncShownNotices(ghosts: (shown: string[], active: string[]) => string[]): Promise<number> {

@@ -121,8 +121,14 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .range::-webkit-slider-thumb { width: 55px; height: 40px; appearance: none; -webkit-appearance: none; }
 .range::-moz-range-thumb { width: 55px; height: 40px; border: 0; }
 .slider:has(.range:focus-visible) .track { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-.stops { position: relative; height: 17px; margin: 8px 8px 0; }
-.stops span { position: absolute; top: 0; left: calc(27.5px + var(--i) * (100% - 55px)); transform: translateX(-50%); color: var(--ui-slider-side); font-size: 13px; line-height: 17px; white-space: nowrap; }
+/*
+ * 단계 이름 — 같은 폭 칸에 하나씩(첫 칸 왼쪽 · 가운데 · 끝 칸 오른쪽 맞춤). 큰 글씨에서는 칸 안에서 줄을 바꿔 서로 겹치지 않는다(2026-12-07 점검 C-45:
+ * 예전엔 손잡이 자리에 절대 위치 · 줄바꿈 없음이라 '다 물어보기 · 어려운 것만 묻기 · 최대한 알아서'가 겹쳤다)
+ */
+.stops { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; min-height: 17px; margin: 8px 8px 0; }
+.stops span { min-width: 0; color: var(--ui-slider-side); font-size: 13px; line-height: 17px; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.stops span:first-child { text-align: start; }
+.stops span:last-child { text-align: end; }
 .stops span[data-on] { color: var(--ui-ink); font-weight: 700; }
 .summary { margin-top: 20px; padding: 17px 16px 18px; border-radius: 19px; background: var(--ui-soft); }
 .summary b { display: block; color: var(--ui-ink); font-size: 17px; font-weight: 700; line-height: 22px; }

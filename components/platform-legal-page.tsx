@@ -2,6 +2,7 @@ import { ExternalLink, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { LegalBackLink } from "./legal-back-link";
+import { LegalText } from "./legal-text";
 import { createLegalDocument, evaluatePlatformLaunchReadiness, type LegalDocumentType } from "../lib/platform-legal/domain";
 import { nicepayConfigured } from "../lib/payments/nicepay-client";
 import { getPlatformLegalSettings } from "../lib/platform-legal/repository";
@@ -55,8 +56,8 @@ export async function PlatformLegalPage({ type }: { type: LegalDocumentType }) {
           {document.sections.map((section) => (
             <section key={section.title} id={section.id}>
               <h2>{section.title}</h2>
-              {section.paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-              {section.items && <ul>{section.items.map((item) => <li key={item}>{item}</li>)}</ul>}
+              {section.paragraphs?.map((paragraph) => <p key={paragraph}><LegalText text={paragraph} /></p>)}
+              {section.items && <ul>{section.items.map((item) => <li key={item}><LegalText text={item} /></li>)}</ul>}
             </section>
           ))}
           <footer>

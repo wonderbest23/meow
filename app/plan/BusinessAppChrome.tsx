@@ -17,21 +17,16 @@ import studio from "./studio/Studio.module.css";
 import { STUDIO_CLASSIC_PARAM, STUDIO_ENABLED, studioEntryHref } from "../../lib/plan-builder/studio";
 import chrome from "./AppChrome.module.css";
 import ProfileMenu from "./ProfileMenu";
-import MobileTabBar from "./MobileTabBar";
 import { accountInitial, useAccount } from "./use-account";
 import { unansweredCount, useInquiries } from "./inquiries/use-inquiries";
 import { TALK_ENTRY_LABEL, TALK_HOME } from "../../lib/talk/entry";
 import { useTalkEntry } from "./use-talk-entry";
 
 /*
- * 휴대폰 아래 3탭 막대를 그리는 화면 — 입력칸·아래 단추가 있는 작업 화면(대화·계획서·홈페이지·사업 관리·작업실·결제·손님 문의)은 빼서
- * 막대가 입력칸·단추를 가리지 않게 한다.
+ * 휴대폰 아래 막대는 지금 5칸 막대(대화 · 둘러보기 · 사람 · 보관함 · 나 — app/plan/talk/TalkNav.tsx TalkTabBar) 하나뿐이다. 이 틀(예전 화면)은 아래 막대를 그리지 않는다.
+ * 예전 2칸 막대(홈 · 내 사업 — app/plan/MobileTabBar.tsx)는 2026-12-07 점검 C-27 로 뺐다: 내 설정에서 연 화면 테마 · 약관 화면에 떠서 지금 앱과 다른 앱처럼 보였다
+ * (규칙 시험 scripts/site-check-doors.test.ts — 어떤 화면도 옛 2칸 막대를 그리지 않는다).
  */
-const TABBAR_PATHS = ["/plan", "/plan/me", "/plan/info", "/plan/settings", "/plan/settings/preferences", "/plan/settings/devices"];
-function showsTabBar(pathname: string) {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  return TABBAR_PATHS.includes(path);
-}
 
 /*
  * 예전 4개 화면(대화·계획서·홈페이지·사업 관리)에서 같은 사업의 작업실로 가는 작은 링크 — 플래그를 켰을 때, 예전 화면을
@@ -96,7 +91,6 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
   const talk = useTalkEntry(account);
   const inquiries = useInquiries(account?.authenticated === true);
   const unanswered = inquiries.items ? unansweredCount(inquiries.items) : 0;
-  const tabBar = showsTabBar(pathname || "");
   useEffect(() => { setProfile(false); }, [pathname]);
   const [sync, setSync] = useState<PlanSyncStatus>("idle");
   useEffect(() => { setSync(planSyncStatus());return subscribePlanSync(() => setSync(planSyncStatus())); }, []);
@@ -168,7 +162,7 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
       {/* 서랍에서 장을 고르면 서랍을 닫고 그 장을 보여 준다 */}
       <RailMenu active={active} documentToc={documentToc && { ...documentToc, onSelect: index => { setOpen(false); documentToc.onSelect(index); } }} />
     </aside>}
-    <div className={`${styles.appSurface} ${chrome.surface} ${home || hero ? chrome.hero : ""}`} data-app-surface="" data-solo={showRail || rail ? undefined : ""} data-bare={bare || undefined} data-tabbar={tabBar ? "" : undefined} data-settings={settings ? "" : undefined} inert={open || profile}>
+    <div className={`${styles.appSurface} ${chrome.surface} ${home || hero ? chrome.hero : ""}`} data-app-surface="" data-solo={showRail || rail ? undefined : ""} data-bare={bare || undefined} data-settings={settings ? "" : undefined} inert={open || profile}>
       {/* 휴대폰 첫 화면 머리 56px — 오른쪽에 아바타(프로필 시트) 하나 */}
       {home && <header className={chrome.homeBar}>
         {/* 왼쪽 계정 알약(내 사업 메뉴)은 뺐다(2026-11-15 사장님) — 아래 막대의 '내 사업'과 겹쳤다. 서랍은 프로필 시트의 '내 사업 메뉴'로 연다 */}
@@ -211,7 +205,6 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
       <span id="plan-content" tabIndex={-1} className="plan-content-anchor" />
       {children}
     </div>
-    {tabBar && <MobileTabBar />}
     <ProfileMenu open={profile} onClose={() => setProfile(false)} account={account} unanswered={unanswered} inquiriesClosed={inquiries.published === 0 && !unanswered} anchor="sheet" onOpenMenu={() => setOpen(true)} />
     {narrowRail && <ProfileMenu open={railProfile} onClose={() => setRailProfile(false)} account={account} unanswered={unanswered} anchor="bottom" />}
   </>;

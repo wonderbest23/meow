@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AppButton } from "../../../../components/app-button";
-import { SettingsCard, SettingsHeader, SettingsRow, SettingsSection, SettingsSegment, SettingsToggle } from "../../../../components/settings-row";
+import { SettingsCard, SettingsRow, SettingsSection, SettingsSegment, SettingsToggle } from "../../../../components/settings-row";
 import { useThemePreference } from "../../../../components/app-theme";
 import { THEME_OPTIONS } from "../../../../lib/client/app-theme";
 import { SUPPORT_BADGE_KEY, SUPPORT_CHATBOT_ON } from "../../../../components/support-chat-visibility";
@@ -36,8 +36,8 @@ export default function Preferences() {
   }, []);
   const [themePref, setThemePref] = useThemePreference();
   const changeBadge = (value: boolean) => { setBadge(value); try { window.localStorage.setItem(SUPPORT_BADGE_KEY, value ? "1" : "0"); } catch { /* 이 창에서만 적용 */ } };
+  // 화면 제목은 틀(SubScreen — app/plan/settings/preferences/page.tsx) 하나 — 본문에 제목을 한 번 더 두지 않는다
   return <div className={styles.page}>
-    <SettingsHeader title="환경설정" description="화면과 알림을 나에게 맞게 바꿔요." mobile="band" />
     <SettingsSection id="pref-display" title="화면" description="밝은 화면과 어두운 화면 중에 골라요.">
       <SettingsCard mobile="band">
         <SettingsRow title="화면 테마" descriptionId="pref-theme-desc" description="이 기기에만 저장돼요."
