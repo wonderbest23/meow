@@ -289,7 +289,12 @@ public class DeviceBrowserPlugin extends Plugin {
     @PluginMethod
     public void turn(PluginCall call) {
         String who = call.getString("who", "human");
-        main.post(() -> { agentTurn = "agent".equals(who); if (agentTurn) paused = false; call.resolve(); });
+        main.post(() -> {
+            if (!trustedCaller()) { call.reject("not_allowed"); return; }
+            agentTurn = "agent".equals(who);
+            if (agentTurn) paused = false;
+            call.resolve();
+        });
     }
 
     @PluginMethod
@@ -300,6 +305,7 @@ public class DeviceBrowserPlugin extends Plugin {
     @PluginMethod
     public void shot(PluginCall call) {
         main.post(() -> {
+            if (!trustedCaller()) { call.reject("not_allowed"); return; }
             JSObject out = new JSObject();
             out.put("jpeg", "");
             if (web == null || web.getWidth() == 0 || web.getHeight() == 0) { call.resolve(out); return; }
