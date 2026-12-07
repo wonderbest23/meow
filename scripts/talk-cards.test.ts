@@ -108,7 +108,7 @@ async function main() {
     // 누르는 손 — 그려지기 전에 두 번 닿아도(같은 순간 두 번) 한 번. 대화 기록에 이미 그 말이 있으면(새로 열어도 · 다른 기기에서도) 못 누른다
     assert.match(browserTsx, /const reopen = \(\) => \{ if \(pressOnce\(pressed, reopened, \(\) => onReopen\?\.\(\)\)\) setAsked\(true\); \};/, "누르면 pressOnce 로 한 번만");
     // 기존 길로만 — 카드가 손님 대신 말하는 onSay(= Talk 의 send: 손님 말풍선 + AI 에게 보냄). 새 보내기 길을 만들지 않는다
-    assert.match(cards, /card\.kind === "browser"\) return <div className=\{styles\.run\} data-talk-card="browser"><AgentBrowserCard[^>]*expired onReopen=\{\(\) => onSay\(BROWSER_REOPEN_SAID\)\} reopened=\{reopened\} \/>/, "만료 카드 [다시 열기] → onSay(BROWSER_REOPEN_SAID)");
+    assert.match(cards, /card\.kind === "browser"\) return <div className=\{styles\.run\} data-talk-card="browser"><AgentBrowserCard[^>]*expired \{\.\.\.\(ended \? \{ ended \} : \{ onReopen: \(\) => onSay\(BROWSER_REOPEN_SAID\), reopened \}\)\} \/>/, "만료 카드 [다시 열기] → onSay(BROWSER_REOPEN_SAID) — 끝난 일의 카드에는 없다(scripts/rule-finished-run-card.test.ts)");
     assert.match(talk, /onSay=\{send\}[^\n]*reopened=\{card\.kind === "browser" && reopenAsked\(messages, card\.id\)\}/, "Talk: onSay 는 send, 이미 말했는지는 대화 기록에서");
     assert.ok(!/fetch\(|\/api\//.test(code(read("lib/talk/reopen.ts"))), "reopen 은 보내는 길을 따로 갖지 않는다");
     // 흉내: Talk 의 send 처럼 손님 말을 대화 끝에 붙인다 → 두 번 눌러도 하나, 새로 그려도(ref 새로) 하나

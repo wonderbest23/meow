@@ -128,6 +128,12 @@ export function runStatusBadge(status: string): string {
   return row.badge ?? NOTICE_TABLE.running.badge;
 }
 
+/** 끝난 일의 한 줄 — 표의 끝 줄(done · failed · stopped) 제목. 끝난 일의 카드 부제(components/agent-browser-card.tsx) */
+export function runEndLine(status: string): string {
+  const key = runStatusRow(status);
+  return (key === "done" || key === "failed" || key === "stopped" ? NOTICE_TABLE[key] : NOTICE_TABLE.failed).title;
+}
+
 /** 표에 있는 열쇠인가 */
 export function isNoticeKey(key: unknown): key is NoticeKey { return typeof key === "string" && Object.prototype.hasOwnProperty.call(NOTICE_TABLE, key); }
 

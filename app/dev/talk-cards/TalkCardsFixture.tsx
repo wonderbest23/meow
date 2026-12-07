@@ -112,6 +112,7 @@ export default function TalkCardsFixture() {
         {/* 4-3 서버 브라우저 카드 — 넘겨받는 중 · 끝(만료) */}
         <div className={styles.turn} data-card-fixture="browser-live"><AgentBrowserCard title="주문 폼 입력" emoji="📝" line={HANDOVER_LINE} thumb={THUMB} since={Date.now() - 65_000} onOpen={() => undefined} questionClassName={styles.ai} /></div>
         <div className={styles.turn} data-card-fixture="browser-expired"><AgentBrowserCard title="사업자등록 신청" emoji="📝" line="여기서 로그인해 주세요. 로그인하면 이어서 할게요" thumb={THUMB} expired onReopen={() => setSaid((list) => [...list, BROWSER_REOPEN_SAID])} reopened={said.length > 0} /></div>
+        <div className={styles.turn} data-card-fixture="browser-ended"><AgentBrowserCard title={VIEW.title} emoji="🛒" line={HANDOVER_LINE} expired ended="done" /></div>
         {said.map((text, index) => <div key={index} className={styles.mine}><p className={styles.me} data-talk-message="user" data-reopen-said="">{text}</p></div>)}
         {/* 12-10 · 12-13 · 12-1 금고형 로그인 카드 — 대체된 옛 카드 · 펼침(대기) · 접힘 · 답한 뒤. 시험 사이트 · 저장은 가짜(어디에도 보내지 않는다) */}
         <div className={styles.turn} data-card-fixture="vault-login-superseded"><AgentVaultLoginCard site="the-internet.herokuapp.com" state="superseded" /></div>

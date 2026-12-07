@@ -114,6 +114,7 @@ suites.push("talk-latest-first"); // 이번 말 먼저 — 지난 일(만든 것
 suites.push("approval-card");
 suites.push("approval-values-hold", "approval-answer-flow"); // 승인한 값 그대로만 누른다(바뀌면 다시 묻는다 · 최종 제출 D4) · 카드 답 순서(곧바로 답함 · 실패면 되돌림 · 저절로 다시 보내지 않음) · 원본 링크 줄
 suites.push("approval-after-press"); // 승인 뒤 맺음(누른 단추 + 결과 한 말풍선 · 카드는 원래 결과 링크 하나) · 승인한 카드 아래 [멈추기](엔진이 누르기 전이면 누르지 않고 한 줄 · 이미 눌렀으면 되돌릴 수 없다는 한 줄)
+suites.push("rule-finished-run-card"); // 끝난 일(성공 · 실패 · 취소)의 넘겨받은 카드 = 빈 그림 상자 없음 · '만료됨 · 다시 열기' 없음 · 부제는 끝 상태 한 줄(실행 길 2 × 끝 3 × 그림 2 × 넘긴 때 2) — 2026-12-07 운영 장바구니 담기
 suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
 suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)
@@ -246,6 +247,7 @@ suites.push("device-screen-brain"); // 2026-12-07 운영(#776 배포 뒤 기기 
 suites.push("where-to-run"); // 맡긴 일을 어디서 돌릴지 표 하나(lib/agent/where.ts) — 모든 칸에 답 · 앱 안 + 기기 문 열림 + 지금 보는 일은 휴대폰 안 먼저 · 예약 · 앱 밖 · 문 닫힘은 서버 · 문이 닫혀 있으면 예전과 한 글자도 같음 · 끊기면 멈춤 한 줄(2026-12-06 사장님: 휴대폰 먼저)
 suites.push("app-login-to-phone"); // 다른 앱으로 넘겨 승인하는 로그인(QR 찍기)은 휴대폰 안 브라우저에서(2026-12-07 사장님) — 서버에서 QR 로그인을 만나면 휴대폰이 이어받을 수 있을 때 넘기지 않고 끝내고(app_login) 결과 차례가 휴대폰 안으로 이어 감 · 웹 손님 · 기기 일은 예전 그대로 · 다른 앱은 손님 차례에만
 suites.push("device-run-bounded"); // 휴대폰 안 브라우저 일은 한도 안에 끝난다(2026-12-07 운영: 기기 답이 8KB 통로를 넘어 1.2초마다 다시 붙고 6분 넘게 running) — 다시 붙어도 기다림 시계 그대로 · 기기 답이 기기 통로를 지남 · 연결을 1초마다 새로 만들지 않음 · 앱과 대화가 서로 기다리지 않음
+suites.push("device-keys"); // 휴대폰 안 브라우저의 키 — 두뇌가 낼 수 있는 키 전부가 기다림 없이 처리되거나 즉시 '못 씀'(기기 쪽 표가 Delete · Home · End · Space · PageUp · PageDown 을 말없이 버려 20초 뒤 일 전체 실패) · 다리는 걸러진 걸음에도 곧바로 답 · 예전 앱은 웹 걸음으로(넘기기 · 빈칸) · 새 화면 스크립트(다음 앱 빌드)는 하는 키를 알림 · 엔진은 못 쓰는 키를 두뇌에 unavailable 로 알리고 일을 잇는다
 suites.push("wait-wake-table", "wait-wake-limits", "wait-wake-off", "wait-wake-session", "wait-wake-mail", "wait-wake-screen"); // 기다렸다 깨어나 잇기 한 표(조건 감시 · 다른 사람 답) — 확인 길 × 결과 갈래 모든 칸 · 하루 한도 우회 없음 · 깨어나도 승인 카드 길 · 문 꺼짐 = 지금 그대로(TALK_WAIT_ENABLED, 기본 꺼짐) · 로그인 화면은 맡겨 둔 로그인으로(AI 없음) · 연결된 메일의 새 답만(누구 · 언제만) · 기다림 화면 · 끝난 줄 청소
 suites.push("request-gate"); // 서버 크롬 문서 문지기(2026-12-06 운영: 넘겨받은 화면의 네이버 로그인이 ERR_BLOCKED_BY_CLIENT) — 공개 사이트 http 이동은 https 로 올림(307) · 내부 · 자기 주소 차단 그대로 · 이름 풀이 실패는 30초만 · 막으면 기록 한 줄 + 일의 기록 한 줄 · 다른 도메인 로그인 왕복이 끊기지 않음
 suites.push("login-branches", "dead-ends"); // 로그인이 틀리면 같은 금고 카드를 까닭 한 줄과 다시 · 사이트가 받아 준 뒤에만 금고에 저장(시험 값은 그 일의 메모리) · 세 번째면 화면 · 바뀐 저장 로그인은 성공한 새 값으로만 / 막다른 곳 없음 — 막힘 · 로그인 풀림 · 시간 초과 · 아직 로그인 화면마다 표의 한 줄 + 다음 자리 하나(가짜 사이트 · AI 0)

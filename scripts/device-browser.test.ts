@@ -511,7 +511,9 @@ async function main() {
     for (const command of [{ seq: 1, op: "open" }, { seq: 2, op: "turn", args: { who: "agent" } }, { seq: 3, op: "goto", args: { url: "https://apply.test/" } }, { seq: 4, op: "read" }, { seq: 5, op: "type", args: { text: "가" } }, { seq: 6, op: "eval", args: { code: "alert(1)" } }, { seq: 7, op: "goto", args: { url: "javascript:alert(1)" } }, { seq: 8, op: "goto", args: { url: "https://blocked.test/" } }, { seq: 9, op: "shot" }]) bridge.handle(command);
     for (let i = 0; i < 40; i++) await tick();
     assert.deepEqual(calls, ["open", "turn agent", "goto https://apply.test/", "run read", "run type", "goto https://blocked.test/"], "온 차례대로 하나씩 · 표에 없는 걸음 · 막힌 주소는 앱 부품에 닿지 않는다");
-    assert.deepEqual(sent.map((item) => ("seq" in item ? item.seq : "touched")), [1, 2, 3, 4, 5, 8, 9]);
+    // 표에서 걸러진 걸음(6 · 7)도 말없이 버리지 않고 곧바로 refused — 앱 부품에는 닿지 않는다(위 calls). 규칙 시험 scripts/device-keys.test.ts ②
+    assert.deepEqual(sent.map((item) => ("seq" in item ? item.seq : "touched")), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    for (const seq of [6, 7]) assert.deepEqual(sent.find((item) => "seq" in item && item.seq === seq), { seq, ok: false, error: "refused" }, `걸러진 걸음 ${seq} 은 refused`);
     assert.deepEqual(sent.find((item) => "seq" in item && item.seq === 5), { seq: 5, ok: false, error: "paused" }, "만져서 멈춘 동안의 걸음은 paused");
     assert.deepEqual(sent.find((item) => "seq" in item && item.seq === 4), { seq: 4, ok: true, result: { text: "화면", elements: [] } });
     assert.deepEqual(sent.find((item) => "seq" in item && item.seq === 8), { seq: 8, ok: true, result: { ok: false, why: "blocked" } });

@@ -36,6 +36,7 @@ import { approvalSaid } from "../../../lib/agent/run/approval";
 import { TalkPill } from "../../../components/talk-pill";
 import { STATUS_WORDS } from "../../../lib/agent/status-words";
 import { rememberApprovalThumb, TalkCardView, type WorkPatch } from "./TalkCards";
+import { browserCardEnded, browserTalkCard } from "../../../lib/talk/browser-card";
 import { turnCards } from "../../../lib/talk/result-cards";
 import { workSite } from "../../../lib/talk/result-link";
 import { restStates } from "../../../lib/talk/cards-rest";
@@ -672,7 +673,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
     const said: TalkMessage | null = card.kind === "choice" ? { id: uid(), role: "user", text: card.options.find((option) => option.id === card.chosen)?.label ?? "", at: at + 1 } : null;
     if (card.kind === "browser" && card.thumb) rememberApprovalThumb(cardId, card.thumb);
     if (shots.current && card.kind === "browser" && card.thumb) keepCapture({ cardId, title: card.title, image: card.thumb, planId: plan.current });
-    const view: TalkCard = card.kind === "choice" ? { kind: "choice", id: cardId, title: card.title, line: "", question: card.question, options: card.options, chosen: card.chosen } : card.kind === "vault_login" ? { kind: "vault_login", id: cardId, title: card.title, line: "", site: card.site, state: card.state } : { kind: "browser", id: cardId, title: card.title, line: card.line, ...(card.emoji ? { emoji: card.emoji } : {}) };
+    const view: TalkCard = card.kind === "choice" ? { kind: "choice", id: cardId, title: card.title, line: "", question: card.question, options: card.options, chosen: card.chosen } : card.kind === "vault_login" ? { kind: "vault_login", id: cardId, title: card.title, line: "", site: card.site, state: card.state } : browserTalkCard(card, cardId, from);
     // 넘겨받기가 끝난 그 순간 결과 차례가 먼저 줄을 섰을 수 있다 — 카드는 아직 떠나지 않은 그 차례 앞에(카드 → AI 의 결과 말 순서, lib/talk/kept-place.ts)
     keepInTalk([{ id: uid(), role: "assistant", text: "", at, cards: [view] }, ...(said?.text ? [said] : [])], from);
     if (said?.text) setSeen(said.id);
@@ -729,7 +730,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   /* 생각하는 중 덩어리를 어디에 그릴지 — 한 곳(lib/talk/thinking.ts). 위로 올라오던 한 줄(전화 · 줄 서기)도 덩어리가 없으면 대화 맨 아래 덩어리로 */
   const thinking = thinkingPlan(messages, { streaming, busy: new Set([...waiting, ...(sending ? [sending] : [])]), line: workLine?.text ?? null, calling: messages.some((message) => message.cards?.some((card) => card.kind === "call" && Boolean(card.live) && !card.ended)), waiting: thinkingWaitingTurns(messages, rest), writing: talkWriting(messages, streaming), now: Date.now() });
   const cardView = (card: TalkCard) => {
-    const view = <TalkCardView key={card.id} pushAsk={askPush} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={(answered) => approved(answered, card.id)} onKept={(answered) => kept(answered, card.id)} onHold={(on) => holdReport(card.id, on)} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} onCall={saveCall} />;
+    const view = <TalkCardView key={card.id} pushAsk={askPush} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={(answered) => approved(answered, card.id)} onKept={(answered) => kept(answered, card.id)} onHold={(on) => holdReport(card.id, on)} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} ended={card.kind === "browser" ? browserCardEnded(messages, card) : undefined} onCall={saveCall} />;
     const shown = card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
     // 맡긴 일의 생각하는 중 덩어리는 그 일 카드 바로 앞 — 승인 · 선택 카드는 일 카드 자리에서 나오므로 덩어리 아래에 온다
     const block = thinking.work.get(card.id);

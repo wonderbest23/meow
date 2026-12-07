@@ -4,6 +4,7 @@
   var SECRET = new RegExp("비밀\\s*번호|패스워드|암호|주민\\s*(등록)?\\s*번호|외국인\\s*등록\\s*번호|카드\\s*번호|유효\\s*기간|cvc|cvv|계좌|인증\\s*번호|인증\\s*코드|보안\\s*(문자|코드|카드)|otp|password|passwd|pwd|pin\\b|ssn|card|account|captcha|one-time", "i");
   var AUTO = new RegExp("^(cc-|one-time-code|current-password|new-password)");
   var FIELD = ["input", "textarea", "select"];
+  var KEYS = ["Enter","Tab","Backspace","Escape","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Delete","Home","End","Space","PageUp","PageDown"];
   var secretItem = function (it) {
     if (!it || FIELD.indexOf(it.kind) < 0) return false;
     var words = (it.label || "") + " " + (it.name || "") + " " + (it.autocomplete || "");
@@ -89,9 +90,9 @@
       if (here && FIELD.indexOf(it.kind) >= 0) focused = elements.length;
       elements.push(it);
     }
-    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight };
+    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight, keys: KEYS };
   };
-  var where = function () { return { url: location.href, title: document.title }; };
+  var where = function () { return { url: location.href, title: document.title, keys: KEYS }; };
   var fire = function (target, type, x, y) {
     var init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, view: window };
     var Ctor = type.indexOf("pointer") === 0 && typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
@@ -140,10 +141,19 @@
     for (var i = 0; i < all.length; i++) { var r = all[i].getBoundingClientRect(); if (!all[i].disabled && r.width > 0 && r.height > 0) out.push(all[i]); }
     return out;
   };
+  var caretOf = function (el) {
+    var value = el.value || "", start = value.length, end = value.length;
+    try { if (typeof el.selectionStart === "number") { start = el.selectionStart; end = el.selectionEnd; } } catch (e) { /* 고를 수 없는 칸 — 끝 */ }
+    return { value: value, start: start, end: end };
+  };
+  var pageBy = function (dir) { return scroll({ dy: dir * Math.max(Math.round(innerHeight * 0.85), 100) }); };
   var key = function (a) {
     var k = String(a.key), el = document.activeElement || document.body;
+    if (k === "Space") k = " ";
     if (k.length === 1 && editable(el)) return type({ text: k });
-    var init = { key: k, code: k, bubbles: true, cancelable: true, composed: true };
+    var field = editable(el) && !el.isContentEditable;
+    if ((k === "Delete" || k === "Home" || k === "End") && editable(el) && secretNode(el)) return { ok: false, why: "secret" };
+    var init = { key: k, code: k === " " ? "Space" : k, bubbles: true, cancelable: true, composed: true };
     var go = el.dispatchEvent(new KeyboardEvent("keydown", init));
     if (go) {
       if (k === "Enter") {
@@ -159,6 +169,24 @@
         try { if (typeof el.selectionStart === "number") { start = el.selectionStart; end = el.selectionEnd; } } catch (e) { /* 끝에서 지운다 */ }
         var from = start === end ? Math.max(start - 1, 0) : start;
         put(el, value.slice(0, from) + value.slice(end), null, "deleteContentBackward");
+      } else if (k === "Delete" && editable(el)) {
+        if (el.isContentEditable) document.execCommand("forwardDelete");
+        else if (el.readOnly || el.disabled) return { ok: false, why: "readonly" };
+        else {
+          var c = caretOf(el), to = c.start === c.end ? Math.min(c.end + 1, c.value.length) : c.end;
+          put(el, c.value.slice(0, c.start) + c.value.slice(to), null, "deleteContentForward");
+          try { el.setSelectionRange(c.start, c.start); } catch (e) { /* 고를 수 없는 칸 */ }
+        }
+      } else if ((k === "Home" || k === "End") && field) {
+        try { var at = k === "Home" ? 0 : (el.value || "").length; el.setSelectionRange(at, at); } catch (e) { /* 고를 수 없는 칸 */ }
+      } else if ((k === "Home" || k === "End") && !editable(el)) {
+        var top = document.scrollingElement || document.documentElement;
+        top.scrollTo(0, k === "Home" ? 0 : top.scrollHeight);
+      } else if (k === "PageDown" || k === "PageUp") {
+        if (!field) pageBy(k === "PageDown" ? 1 : -1);
+      } else if (k === " " && !editable(el)) {
+        var tag = el.tagName, role = el.getAttribute ? el.getAttribute("role") : null;
+        if (tag !== "BUTTON" && tag !== "A" && tag !== "SELECT" && tag !== "INPUT" && role !== "button" && role !== "checkbox" && role !== "link") pageBy(1);
       }
     }
     el.dispatchEvent(new KeyboardEvent("keyup", init));
