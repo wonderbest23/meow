@@ -124,6 +124,7 @@ suites.push("rule-thinking-ends-with-turn"); // 끝났거나 멈춘 차례의 �
 suites.push("rule-stop-says-where"); // 멈춤 결과 · 도는 일 상태 줄은 그 일이 실제로 돈 곳(서버 · 휴대폰)과 실제로 한 일만, 모르면 장소 없이 · 한 문장 — 2026-12-07 운영 iOS 휴대폰 안 브라우저 일을 멈췄는데 '서버 화면을 닫았어요'
 suites.push("rule-no-empty-preview"); // 일 카드 미리보기는 그림이 있을 때만 — 빈 자리는 실시간 화면이 오는 진행 중 서버 카드뿐, 휴대폰 일은 마지막으로 찍은 화면 또는 자리 없음 — 2026-12-07 운영 iOS 빈 흰 상자
 suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
+suites.push("rule-talk-steers-to-business"); // 벗어난 대화는 거절 없이 짧게 답하고 한 줄로 손님의 사업에 잇는다(지침 한 곳 · 한 번씩 · 싫으면 그만 · 인사와 맡긴 일은 벗어남이 아니다) · 대화는 무료(하루 한도) — 2026-12-07 사장님
 suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)
 suites.push("voice-core", "talk-voice-phone");

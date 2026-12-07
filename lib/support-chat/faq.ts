@@ -99,7 +99,7 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     label: "예시·결제 전 범위",
     description: "결제 전에 확인할 수 있는 것",
     items: [
-      { id: "sample-free", question: "결제 전에는 어디까지 무료인가요?", answer: `사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 데까지는 무료예요. ${FREE_RULE}.`, keywords: ["어디까지 무료", "무료 범위", "결제 전", "체험", "무료 체험"], link: { href: "/plan/chat?new=1", label: "사업 이야기 시작하기" } },
+      { id: "sample-free", question: "결제 전에는 어디까지 무료인가요?", answer: `대화는 무료예요(하루에 쓸 수 있는 양만 정해져 있어요). 사업 이야기를 나누고 사업 방향을 한 장으로 정리하는 데까지도 무료예요. ${FREE_RULE}.`, keywords: ["어디까지 무료", "무료 범위", "결제 전", "체험", "무료 체험"], link: { href: "/plan/chat?new=1", label: "사업 이야기 시작하기" } },
       { id: "sample-docs", question: "완성본 예시를 미리 볼 수 있나요?", answer: "네. ‘내 사업’ 화면 아래 ‘완성 예시 보기’를 펼치면 실제 인공지능으로 만든 완성 예시(소그룹 필라테스 ‘퇴근필라’)를 처음부터 끝까지 읽어볼 수 있어요. 첫 화면에서는 다른 예시의 PDF도 받아볼 수 있어요.", keywords: ["샘플", "미리 보", "예시", "완성본"], link: { href: "/plan", label: "완성 예시 보기" } },
       { id: "sample-quality", question: "예시와 내 계획서 품질이 같은가요?", answer: "네. 예시는 별도 손질 없이 실제 서비스와 같은 인공지능·같은 과정으로 만든 문서예요. 대화에서 구체적으로 알려 주실수록 결과도 더 구체적으로 나와요.", keywords: ["품질", "샘플과 같", "예시와 같", "진짜로 이렇게"] },
     ],
@@ -149,7 +149,7 @@ export const supportPlatformFacts = [
   "오늘창업은 대화로 사업안을 정리하고(‘새 대화’, /plan/chat?new=1), 그 내용으로 사업계획서를 만들고(/plan/document), 계획서로 홈페이지를 만들고(/plan/homepage), 공개 후 유지보수(홈페이지 고치기·실적 관리)까지 한 사업 안에서 이어가는 서비스예요. 만든 사업은 왼쪽 메뉴 ‘내 사업’(/plan)에, 홈페이지로 들어온 손님 문의는 모든 사업 것이 왼쪽 메뉴 ‘손님 문의’(/plan/inquiries, 예전 이름 ‘내 문의’)에 모여요. 문서 유형을 고르는 화면이나 섹션마다 누르는 ‘이 섹션 만들기’ 버튼은 없어요.",
   `가격: 사업계획서 사업 하나당 ${won(PACKAGE_AMOUNT)}, 홈페이지 편집·공개는 무료(AI 채우기는 한 사람당 하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}번), 내 도메인 연결 1년 ${won(DOMAIN_PRODUCT_AMOUNT)}, 이미 산 도메인의 갱신 ${won(DOMAIN_PURCHASE_PRODUCT_AMOUNT)}(연결 ${won(DOMAIN_PRODUCT_AMOUNT)} + 첫해 등록비 ${won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)}). 묶음 상품과 홈페이지 단독 상품은 없어요. 모두 1회 결제이며 구독이 아니에요.`,
   WEB_PAY_FACT,
-  `무료 범위: 대화, 무료 창업 상담, 사업 방향 정리는 무료예요. ${FREE_RULE}.`,
+  `무료 범위: 대화(하루에 쓸 수 있는 양만 정해져 있고 매일 다시 채워져요), 무료 창업 상담, 사업 방향 정리는 무료예요. ${FREE_RULE}.`,
   `사업계획서를 결제하면 그 사업의 전체 항목 작성과 ${FILES} 내려받기가 열려요. ${PPT_NOTE}`,
   "결제한 계획서는 AI로 다시 쓰지 않아요(다시 생성 상품도 없어요). 글은 계획서 화면의 ‘직접 고치기’로 횟수 제한 없이 무료로 고쳐요. 답(가격·비용 등)은 결제하기 전, 결제 화면의 ‘이 답으로 써요’에서 확인하고 고쳐요.",
   "완성 예시는 ‘내 사업’ 화면 아래 ‘완성 예시 보기’에 있는 소그룹 필라테스 ‘퇴근필라’ 사업계획서예요. 로그인 없이 전체를 읽을 수 있어요.",
