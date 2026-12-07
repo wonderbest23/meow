@@ -201,7 +201,8 @@ export type RunState = {
   /** 실패 · 중지 까닭(쉬운 말) */
   ended: string | null;
   /** 사이트가 서버 브라우저를 막아서 끝났을 때만 — 대화가 이것을 보고 다음 길(lib/agent/site-routes.ts)로 넘어간다. 글 · 화면 내용은 없다 */
-  blocked?: { site: string; kind: "blocked" | "install"; signal: string } | null;
+  /** app_login: 사이트가 막은 것은 아니고, 로그인이 QR 찍기라 같은 휴대폰을 든 손님이 서버 브라우저로는 할 수 없다 — 휴대폰 안 브라우저로 이어 간다(runner.ts phoneLogin) */
+  blocked?: { site: string; kind: "blocked" | "install" | "app_login"; signal: string } | null;
   /** 일부 페이지만 막혀 열리는 다른 페이지로 대신 본 사이트 — 결과를 전할 때 제한을 한 줄로 밝힌다(참고 앱 실측: 쿠팡 검색 결과) */
   detours?: Array<{ site: string }>;
   startedAt: number;

@@ -599,6 +599,8 @@ export class RunnerCore {
     // 어디서 열까 — device 면 서버 크롬 대신 손님 휴대폰 안 브라우저(같은 엔진 · 같은 걸음). 모르는 값 · 연결하기는 거절
     if (raw.where !== undefined && (raw.where !== "device" || plan.connect)) return { status: 400, body: { error: "bad_where" } };
     const device = raw.where === "device";
+    // 휴대폰이 이어받을 수 있는 서버 브라우저 일(사이트 문지기가 기기 문이 열렸을 때만 싣는다) — QR 찍기 로그인을 만나면 넘기지 않고 끝낸다(runner.ts phoneLogin). 기기 일 · 연결하기에는 없다
+    const phoneNext = raw.phoneNext === true && !device && !plan.connect;
 
     // 손님당 동시 1개 → 동시 실행 상한 → 하루 횟수 · 금액 상한. 여기부터 자리를 잡을 때까지 기다림(await)이 없다
     for (const [id, who] of this.slots) if (who === owner) return { status: 409, body: { reason: "owner_active", runId: id, ...(this.live.get(id)?.saveOff ? { saveOff: true } : {}) } };
@@ -628,7 +630,7 @@ export class RunnerCore {
       const save = this.deps.saveVaultItem, open = this.deps.openVaultItem;
       live.trial = sealed && vaultLogin && save && open ? new TrialLogins(sealed, (into, who, item) => open(into, who, item), async (item) => (await save(owner, item).catch((): RunnerSaveResult => ({ ok: false, field: "" }))).ok) : null;
       live.run = new AgentRun({
-        id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now, ...(device ? { where: "device" as const } : {}),
+        id, ...(recipe ? { recipe } : {}), ...(plan.task ? { task: plan.task } : {}), vault, driver: made.driver, allow: target.allow, gate, now: this.now, ...(device ? { where: "device" as const } : {}), ...(phoneNext ? { phoneNext: true } : {}),
         // 연결하기는 그 서비스의 로그인 화면에 묶인다. 그 밖의 일은 공개 사이트를 읽을 수 있고, 손님 정보는 과제의 사이트에만 넣는다
         ...(connect ? { pin: true } : { autonomy, ...(connectionModes ? { connectionModes } : {}), ...(this.deps.paymentGuard ? { payment: true } : {}) }), ...(this.deps.resolveHost && !verify ? { resolveHost: this.deps.resolveHost } : {}),
         // 연결하기 · 보여 주며 가르치기는 대본으로 돈다 — AI 두뇌를 만들지도 부르지도 않는다(장부에는 0원 한 줄)
