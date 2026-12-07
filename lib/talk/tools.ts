@@ -263,10 +263,11 @@ export const WORK_ONE_AT_A_TIME = { running: "already_running", ended: "result_c
  *   queue  화면에 queued(앞 일 번호 · 목표 문장 · 순서)를 알린다. 화면이 앞 일 결과 뒤에 그 목표만 다시 보낸다. 알림 말풍선은 없다(참고 앱 실측 — 점 셋 유지)
  *          화면이 지켜보지 않는 일 뒤라면(다른 기기에서 시작 등) '앞 일이 끝나면 이어서 할게요' 한 줄을 남긴다
  *   quiet  도는 일을 시작시킨 같은 말 — 새 일도 답도 없다(#709)
+ * 조용한 결과(quiet · 말없는 줄)는 silent 를 단다 — 엔진이 그 걸음의 AI 글을 거두고 차례를 닫는다(규칙 시험 scripts/rule-no-empty-reply.test.ts)
  */
 function waitInLine(context: TalkToolContext, gate: WorkGate, admit: "queue" | "quiet", goal: string) {
   const runId = aheadRun(gate) ?? "";
-  if (admit === "quiet") return { status: gate.busy?.state === "ended" ? WORK_ONE_AT_A_TIME.ended : WORK_ONE_AT_A_TIME.running, started: false, note: "This is the same request as the job already running (or just ended - its result is about to be told). Nothing new was started. Say nothing. Your turn ends here." };
+  if (admit === "quiet") return { status: gate.busy?.state === "ended" ? WORK_ONE_AT_A_TIME.ended : WORK_ONE_AT_A_TIME.running, started: false, silent: true, note: "This is the same request as the job already running (or just ended - its result is about to be told). Nothing new was started. The app closes this turn without a reply." };
   const order = (context.turn?.queued ?? 0) + 1;
   // 한 말에서 줄 세울 수 있는 수를 넘었다 — 말없이 버리지 않고 다시 말해 달라는 한 줄을 남긴다(AI 가 먼저 말했어도 보이게 차례 끝 줄 — scripts/rule-queued-ask-visible.test.ts)
   if (order > QUEUED_PER_TURN) {
@@ -284,7 +285,8 @@ function waitInLine(context: TalkToolContext, gate: WorkGate, admit: "queue" | "
     if (context.turn && !context.turn.tail?.includes(line)) (context.turn.tail ??= []).push(line);
     return { status: WORK_ONE_AT_A_TIME.queued, started: false, note: `Another job of this founder is still running, so this request was not started now. It is kept and comes back to you by itself right after that job ends - do it then. The founder is told in one short line that you will continue after the earlier job ("${line}"). Your turn ends here.` };
   }
-  return { status: WORK_ONE_AT_A_TIME.queued, started: false, note: "Another job is still running (or was just started in this turn), so this request was not started now. It is kept and comes back to you by itself right after that job's result is told - do it then. Say nothing now. Your turn ends here." };
+  // 말없이 줄만 세운 차례 — silent: 엔진이 이 걸음의 AI 글을 거두고 닫는다(AI 에게 '쓰지 말라'고 부탁하지 않는다 — lib/talk/no-reply.ts)
+  return { status: WORK_ONE_AT_A_TIME.queued, started: false, silent: true, note: "Another job is still running (or was just started in this turn), so this request was not started now. It is kept and comes back to you by itself right after that job's result is told - do it then. The app closes this turn without a reply." };
 }
 
 /** 앞 일을 거둔다(reap) — 거뒀으면 그 일 번호, 거둔 사실 한 줄은 차례 끝에 늘 보인다. 못 거뒀으면 null */

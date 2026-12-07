@@ -118,6 +118,8 @@ suites.push("rule-finished-run-card"); // 끝난 일(성공 · 실패 · 취소)
 suites.push("rule-card-screen-returns-to-talk"); // 대화 카드에서 연 화면은 닫으면(← · 팝업 닫기 · 연결 끝남) 그 대화로 · '할 수 있는 일' 줄은 카드의 부탁과 어긋나지 않는다 — 2026-12-07 운영 iOS 네이버 메일
 suites.push("rule-queued-ask-visible"); // 줄에 선 부탁은 손님이 본다(AI 가 먼저 말해도 한 줄) · 지켜보지 않는 · 손님 손만 기다리는 앞 일은 거두고 새 일 · 로그인 화면을 떠나면 그 일을 거둔다 — 2026-12-07 운영
 suites.push("rule-outbound-press-clears"); // 앱 밖으로 나갔다 돌아오면 눌린 모양이 남지 않는다(새 창 링크 · 화면 숨김 → 다음 손가락까지 누름 모양 끔) — 2026-12-07 운영 iOS 링크 카드
+suites.push("rule-no-empty-reply"); // 할 말이 없는 차례는 화면에도 기록에도 아무것도 남기지 않는다 — 조용한 도구 결과(silent)는 엔진이 그 걸음 글을 거두고 닫는다 · '(답장 없음)' 같은 자리표시 · 빈 답은 판별 한 곳(lib/talk/no-reply.ts)으로 비우고 그리지 않는다 — 2026-12-07 운영
+suites.push("rule-thinking-ends-with-turn"); // 끝났거나 멈춘 차례의 생각 줄은 진행형(…하는 중)으로 남지 않는다 — 손님 확인을 기다리는 카드가 떠 있어도 끝 상태 한 줄로 접힌다 — 2026-12-07 운영 연결 카드
 suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
 suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)

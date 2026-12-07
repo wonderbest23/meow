@@ -1,6 +1,7 @@
 import { STATUS_WORDS } from "../agent/status-words";
 import { maskPii } from "./pii";
 import type { TalkCard, TalkEvent, TalkMessage } from "./protocol";
+import { isSilentAnswer } from "./no-reply";
 
 /*
  * 대화 안 '생각하는 중' 덩어리 — 2026-12-06 사장님 결정: "[참고 앱]은 상단에 진행중이 뜨잖아. 우리는 채팅창에 생각하는 중에 모든 그 과정을 넣어, GPT처럼"
@@ -294,31 +295,15 @@ export const thinkingEnded = (state: ThinkingState) => state === "done" || state
 const lastAt = (lines: readonly TalkThinkingLine[], fallback: number) => lines.at(-1)?.at ?? fallback;
 const endOf = (thinking: TalkThinking): ThinkingState => (thinking.end === "failed" ? "failed" : thinking.end === "stopped" ? "stopped" : "done");
 
-/** 손님을 기다리는 카드 — AI 차례가 이 카드로 끝나면 그 차례의 덩어리는 '확인을 기다리는 중'에서 멈춘다(lib/talk/cards-rest.ts 종류) */
-export const THINKING_WAIT_CARDS: ReadonlySet<string> = new Set(["login", "otp", "payment", "connections"]);
-/**
- * 손님을 기다리는 AI 차례 — 기다리는 카드가 아직 대기(rest: lib/talk/cards-rest.ts restStates)이고 그 뒤 손님 말이 없을 때.
- * 손님이 답하거나 다음 말을 하면 빠진다(덩어리가 접힌다). 대화 기록에서 계산하므로 다시 열어도 같다
- */
-export function thinkingWaitingTurns(messages: readonly TalkMessage[], rest: ReadonlyMap<string, { state: string }>): Set<string> {
-  const out = new Set<string>();
-  messages.forEach((message, index) => {
-    if (message.role !== "assistant" || !message.thinking) return;
-    if (messages.slice(index + 1).some((later) => later.role === "user")) return;
-    if ((message.cards ?? []).some((card) => THINKING_WAIT_CARDS.has(card.kind) && rest.get(card.id)?.state === "waiting")) out.add(message.id);
-  });
-  return out;
-}
-
 /** 그릴 때만 붙는 '답 쓰는 중' 줄(기록에는 적지 않는다) */
 const withWriting = (lines: readonly TalkThinkingLine[], at: number): TalkThinkingLine[] => (lines.at(-1)?.text === THINKING_WORDS.write ? [...lines] : [...lines, { text: THINKING_WORDS.write, at }].slice(-THINKING_LIMITS.lines));
 
 /**
  * 대화 전체에서 덩어리를 어디에 그릴지 정한다 — 그리는 쪽(Talk.tsx)은 이 표대로만 놓는다.
  * streaming: 지금 흘러나오는 AI 답 번호 · busy: 아직 답을 기다리는 손님 말 번호(줄 선 말 · 보내는 중) · line: 위로 올라온 한 줄 · calling: 전화 중
- * waiting: 손님을 기다리는 카드로 끝난 AI 차례(thinkingWaitingTurns) · writing: 답을 쓰기 시작했지만 아직 다 쓴 말풍선이 없는 AI 답(lib/talk/stream-events.ts talkWriting)
+ * 끝난 AI 차례는 손님을 기다리는 카드가 떠 있어도 끝 상태 한 줄로 접힌다 — 기다림은 카드가 보여 준다(2026-12-07 운영 · 규칙 시험 scripts/rule-thinking-ends-with-turn.test.ts) · writing: 답을 쓰기 시작했지만 아직 다 쓴 말풍선이 없는 AI 답(lib/talk/stream-events.ts talkWriting)
  */
-export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming?: string | null; busy?: ReadonlySet<string>; line?: string | null; calling?: boolean; waiting?: ReadonlySet<string>; writing?: string | null; now?: number } = {}): ThinkingPlan {
+export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming?: string | null; busy?: ReadonlySet<string>; line?: string | null; calling?: boolean; writing?: string | null; now?: number } = {}): ThinkingPlan {
   const now = opts.now ?? Date.now();
   const top = new Map<string, ThinkingView>(), work = new Map<string, ThinkingView>(), merged = new Set<string>();
   const byId = new Map(messages.map((message) => [message.id, message]));
@@ -342,14 +327,13 @@ export function thinkingPlan(messages: readonly TalkMessage[], opts: { streaming
   }
   for (const message of messages) {
     if (message.role !== "assistant" || !message.thinking || merged.has(message.id)) continue;
+    // 할 말 없는 답(빈 글 · '(답장 없음)' — 예전 기록 포함)은 'N초 동안 생각함' 줄도 그리지 않는다. 흐르는 중에는 그린다(lib/talk/no-reply.ts)
+    if (opts.streaming !== message.id && isSilentAnswer(message)) continue;
     const thinking = message.thinking;
     let state: ThinkingState = thinking.endedAt ? endOf(thinking) : opts.streaming === message.id ? "live" : message.failed ? "failed" : "done";
     let lines = thinking.lines;
-    // 차례가 손님을 기다리는 카드로 끝났으면 '확인을 기다리는 중'에서 멈춰 둔다(카드는 덩어리 아래 · 기록에는 적지 않고 그릴 때만)
-    if (state === "done" && opts.waiting?.has(message.id)) {
-      state = "waiting";
-      if (lines.at(-1)?.text !== THINKING_WORDS.wait) lines = [...lines, { text: THINKING_WORDS.wait, at: thinking.endedAt ?? lastAt(lines, thinking.startedAt) }].slice(-THINKING_LIMITS.lines);
-    }
+    // 예전에 적힌 '확인을 기다리는 중' 끝줄은 끝난 차례에서 빼고 그린다(진행형으로 남지 않게)
+    if (thinkingEnded(state) && lines.at(-1)?.text === THINKING_WORDS.wait) lines = lines.slice(0, -1);
     // 답을 쓰기 시작했지만 아직 다 쓴 말풍선이 없으면 '답 쓰는 중'으로 돈다 — 말풍선은 한꺼번에 오니 그사이 빈 곳이 없게(그릴 때만 · 요약 시간은 쓰기 시작한 때까지)
     if (state === "done" && opts.writing === message.id) { state = "live"; lines = withWriting(lines, thinking.endedAt ?? lastAt(lines, thinking.startedAt)); }
     const endedAt = thinkingEnded(state) ? thinking.endedAt ?? lastAt(thinking.lines, thinking.startedAt) : undefined;

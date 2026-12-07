@@ -23,7 +23,7 @@ import { createReportHold, keptPlace, REPORT_HOLD_MS } from "../../../lib/talk/k
 import { reopenAsked } from "../../../lib/talk/reopen";
 import { resumeForVisit, type TalkResume } from "../../../lib/talk/resume";
 import { TALK_REPORT_SAID } from "../../../lib/talk/report";
-import { thinkingEnd, thinkingInto, thinkingOn, thinkingPlan, thinkingStart, thinkingWaitingTurns, workPatchOf, workPlaceAt } from "../../../lib/talk/thinking";
+import { thinkingEnd, thinkingInto, thinkingOn, thinkingPlan, thinkingStart, workPatchOf, workPlaceAt } from "../../../lib/talk/thinking";
 import { againTurns, dueAsks, type QueuedAsk } from "../../../lib/talk/queued-asks";
 import { keptAsks, newAsks, withQueued } from "../../../lib/talk/work-line-keep";
 import { clearNewTalk, forgetTalk, readTalk, talkHistory, writeTalk } from "../../../lib/talk/storage";
@@ -45,6 +45,7 @@ import { AutonomyChoice } from "./TalkFirst";
 import { TalkFrame } from "./TalkFrame";
 import { TalkRunWatch } from "./TalkRunWatch";
 import { TalkThinkingBlock } from "./TalkThinking";
+import { isSilentAnswer } from "../../../lib/talk/no-reply";
 import { TalkNewAnswer } from "./TalkNewAnswer";
 import { TalkMenu, usePress, type PressTarget } from "./TalkPress";
 import { useTalkFind, useTalkJump, useTalkSendOnce } from "./use-talk-extras";
@@ -385,9 +386,10 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
         }
       }
     } catch { if (reached && finish) await recover(); else if (reached || said.report) fail(TALK_MESSAGES.failed); else offline(); }
-    // 덩어리를 끝낸다(실패면 '끝내지 못함') · 아무 말도 카드도 없이 끝났으면(드문 일) 빈 말풍선을 남기지 않는다
+    // 덩어리를 끝낸다(실패면 '끝내지 못함') · 아무 말도 카드도 없이 끝났거나 할 말 없는 답('(답장 없음)' — lib/talk/no-reply.ts)이면 말풍선도 생각 줄도 남기지 않는다
     update((current) => thinkingInto(current, reply.id, (message) => thinkingEnd(message, Date.now())));
     update((current) => current.filter((message) => message.id !== reply.id || message.text.trim() || message.cards?.length));
+    update((current) => current.filter((message) => message.id !== reply.id || !isSilentAnswer(message)));
     busy.current = false; flying.current = null; setStreaming(null); setActivity(""); setSending(null);
     flushAsks();
     void pump();
@@ -728,7 +730,7 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
   const [askPush, setAskPush] = useState(false);
   useEffect(() => { if (moment.answer === "show") setAskPush(true); }, [moment.answer]);
   /* 생각하는 중 덩어리를 어디에 그릴지 — 한 곳(lib/talk/thinking.ts). 위로 올라오던 한 줄(전화 · 줄 서기)도 덩어리가 없으면 대화 맨 아래 덩어리로 */
-  const thinking = thinkingPlan(messages, { streaming, busy: new Set([...waiting, ...(sending ? [sending] : [])]), line: workLine?.text ?? null, calling: messages.some((message) => message.cards?.some((card) => card.kind === "call" && Boolean(card.live) && !card.ended)), waiting: thinkingWaitingTurns(messages, rest), writing: talkWriting(messages, streaming), now: Date.now() });
+  const thinking = thinkingPlan(messages, { streaming, busy: new Set([...waiting, ...(sending ? [sending] : [])]), line: workLine?.text ?? null, calling: messages.some((message) => message.cards?.some((card) => card.kind === "call" && Boolean(card.live) && !card.ended)), writing: talkWriting(messages, streaming), now: Date.now() });
   const cardView = (card: TalkCard) => {
     const view = <TalkCardView key={card.id} pushAsk={askPush} rest={rest.get(card.id)} onRestOpened={payOpened.add} card={card} live={isLive(card)} hasPlan={hasPlan} onOpen={setSheet} onPlanReady={() => setHasPlan(true)} onWork={saveWork} onSay={send} onLine={setWorkLine} onApproved={(answered) => approved(answered, card.id)} onKept={(answered) => kept(answered, card.id)} onHold={(on) => holdReport(card.id, on)} reopened={card.kind === "browser" && reopenAsked(messages, card.id)} ended={card.kind === "browser" ? browserCardEnded(messages, card) : undefined} onCall={saveCall} />;
     const shown = card.kind === "work" && openRun && card.runId === openRun ? <div key={card.id} data-talk-open-run>{view}</div> : view;
@@ -759,6 +761,8 @@ function Conversation({ extras, artifacts }: { extras: boolean; artifacts: boole
               if (message.report) return [];
               // 줄 세웠던 부탁을 다시 보낸 숨은 차례 — 손님 말풍선은 처음 그 말 하나
               if (message.again) return [];
+              // 할 말 없는 답(예전 기록의 '(답장 없음)' · 빈 답 포함)은 말풍선도 생각 줄도 그리지 않는다 — 흐르는 중인 답은 그린다(lib/talk/no-reply.ts)
+              if (message.id !== streaming && isSilentAnswer(message)) return [];
               const said = receipt(message, index);
               const typing = streaming === message.id && !message.text.trim() && !message.cards?.length;
               const top = thinking.top.get(message.id);
