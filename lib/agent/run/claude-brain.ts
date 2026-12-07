@@ -31,10 +31,19 @@ export const LIMIT_STOP_LINES: Readonly<Record<LimitScope, string>> = {
 
 export type ClaudeCall = (params: Anthropic.MessageCreateParamsNonStreaming) => Promise<Anthropic.Message>;
 
+/**
+ * 한 번의 AI 호출 결과 종류 — 운영 걸음 기록(lib/agent/run/call-log.ts)에 남는 이름은 이 표뿐이다(화면 글 · 손님 값 · 주소 · 좌표 없음).
+ *   엔진이 한 걸음: ok · blocked · declined · chose · pressed · detour · payment · left · handed_back · safety_handoff · identity
+ *   두뇌 안에서 답한 것(엔진 걸음이 아니다): screenshot(화면 다시 달라) · unavailable(이 브라우저에 없는 행동) · bad_input(인자 모자람) · no_tool(도구 없이 글만) · unknown_tool
+ */
+export const RESULT_CODES = ["ok", "blocked", "declined", "chose", "pressed", "detour", "payment", "left", "handed_back", "safety_handoff", "identity", "screenshot", "unavailable", "bad_input", "no_tool", "unknown_tool"] as const;
+export type ResultCode = (typeof RESULT_CODES)[number];
+
 /** 걸음마다의 기록 — 사람이 읽는 표(행동 한 줄 · 토큰 · 달러). 금고 값은 들어오지 않는다 */
 export type ClaudeTrace =
   | { type: "call"; n: number; tool: string; detail: string; say: string; inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number; usd: number; runUsd: number; totalUsd: number }
-  | { type: "result"; n: number; status: string }
+  /** code: 결과의 종류 이름(RESULT_CODES — 값 · 화면 글 없음). status 는 사람이 읽는 글(두뇌에 간 말 — 단추 이름이 섞일 수 있어 운영 기록에는 남기지 않는다) */
+  | { type: "result"; n: number; status: string; code: ResultCode }
   | { type: "stop"; why: string }
   | { type: "retry"; why: string; left: number };
 
@@ -114,7 +123,14 @@ export const ROLE_LINE = "You operate a web browser on behalf of a person in Kor
  * (오른쪽 단추 = 그 사이트 단추 이름). 참고 앱 실측 2026-12-06 상황 2-나: 하지 말라고 해도 직전까지 가서 이어 할 단추를 카드에 둔다
  */
 export const STOP_BEFORE_TOOL = "The customer asked you to go only up to a step and not do it (for example up to adding to the cart but not adding it, or up to the payment or submit button). When that button is on screen, call this with the button's centre coordinates instead of finish. The service does not press it: it stops right before it and shows the customer an approval card with that button's name, and the customer decides.";
-export const STOP_BEFORE_RULE = "- If the customer said to stop before a step (do not add to the cart, do not pay, do not submit yet), go as far as that step and call stop_before on that button. Do not press it, and do not call finish while that button is on screen.";
+export const STOP_BEFORE_RULE = "- If the customer said to stop before a step (do not add to the cart, do not pay, do not submit yet), go as far as that step and call stop_before on that button. Do not press it, and do not call finish while that button is on screen. This is only for a step the request itself leads up to. When the step they ruled out comes after what they asked for (add it to the cart, but do not pay), the job ends once what they asked for is done: call finish then, and do not move on toward the step they ruled out.";
+/**
+ * 부탁한 행동이 끝나면 곧바로 finish — 확인하러 다른 쪽(장바구니 · 주문 목록 · 보낸 편지함)으로 돌아다니지 않는다.
+ * 2026-12-07 운영 실행: 담기를 누른 뒤 finish 하지 않고 [장바구니 보기]로 가려 했다(AI 호출 21번 · 행동 11걸음)
+ */
+export const DONE_RULE = "When the action the customer asked for has been done (the item is in the cart, the message is sent, the booking is made), call finish on the next turn. Do not open other pages to check or view the result (a cart page, an order list, a sent box) unless the customer asked to see it; what the current screen shows is enough for the summary.";
+/** 엔진이 승인받고 누른 뒤 두뇌에게 — 같은 규칙(DONE_RULE)을 그 자리에서 한 번 더 */
+export const PRESSED_DONE_HINT = "If that completes what the customer asked for, call finish now; do not go on to view or check it elsewhere.";
 /** give_up 글의 꼴 — 실패 종류 표의 손님 말과 같은 꼴(lib/agent/run/fail-kinds.ts failShape). 결과 차례는 이 꼴이면 AI 없이 그대로 전한다 */
 export const GIVE_UP_SHAPE = "give_up.reason has a fixed shape: first one sentence with the concrete reason, keeping the facts the page showed (for example the maintenance hours, or the error code in brackets such as (오류 503)); then, only if there are two real other ways, one question that offers both: '…해 드릴까요, 아니면 …해 드릴까요?'. If there is no other way, the reason sentence alone. Nothing else.";
 export const DEAD_END_LINE = `When the way you tried does not work (a page is missing or shows an error, a link leads nowhere, or the information is not where you expected), do not hand this to the customer yet. Try another way yourself: a different page or menu of the same site, the site's own search, or a public web search. Try at most ${ALTERNATE_TRIES} different ways. If none of them works, call give_up with one short line that says what you tried and what is left. This is only for dead ends: logins, CAPTCHAs, robot checks, and pages that block automated visits still follow the rules above.`;
@@ -148,6 +164,7 @@ export function buildSystemPrompt(input: { goal: string; recipe?: AgentRecipe; v
     `The task's own sites: ${sites.join(", ") || (start ? "(the start address)" : "(none yet - the customer's details go into no site)")}.`,
     "Find the way yourself: read the screen, decide the next step, and stop when the goal is met. Reading and looking around is free; anything hard to undo goes to the customer first (see the rules).",
     "It is finished when you have what the customer asked for. Put the answer itself in finish.summary (the facts you found, not a description of what you did).",
+    DONE_RULE,
     NUMBER_RULE,
   ];
   // 잘 아는 사이트 메모 — 있을 때만 덧붙는다
@@ -362,25 +379,25 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
   const stop = (why: string, customer: string): AgentAction => { trace({ type: "stop", why }); meter.end(); return { kind: "fail", reason: customer }; };
 
   /** 직전 걸음이 어떻게 됐는지 — 엔진의 지난 걸음 끝에서 읽는다 */
-  function outcomeOf(input: BrainInput, action: AgentAction | null): { text: string; error: boolean } {
+  function outcomeOf(input: BrainInput, action: AgentAction | null): { text: string; error: boolean; code: ResultCode } {
     const last = input.history[input.history.length - 1];
     const before = input.history[input.history.length - 2];
     // 엔진이 본인확인을 대신 마쳤다(금고 → 브라우저 · 손님이 앱에서 승인) — 값은 두뇌에게 오지 않는다
     const identityDone = last?.by === "engine" && last.did === "identity" ? " Since your last step the service itself entered the customer's identity details from the sealed vault and the customer approved the verification on their phone. Identity verification is done - do not ask for login again; continue from the current screen." : "";
-    if (identityDone) return { text: `${action ? "OK." : "Screen below."}${identityDone}`, error: false };
-    if (!action) return { text: "Screen below.", error: false };
+    if (identityDone) return { text: `${action ? "OK." : "Screen below."}${identityDone}`, error: false, code: "identity" };
+    if (!action) return { text: "Screen below.", error: false, code: "ok" };
     // 손님이 승인 요청 카드에 답했다 — 거절 · 화면 넘김 · 선택 · 승인받고 엔진이 누름
-    if (last?.by === "customer" && last.said === "declined") return { text: `Not pressed: the customer said no to '${last.label}'. Do not try that button again. Continue with what can still be done, or finish and tell the customer what is left.`, error: true };
-    if (last?.by === "customer" && last.said === "chose") return { text: `The customer chose: "${last.option}". Continue.`, error: false };
-    if (last?.by === "engine" && last.did === "pressed") return { text: `The customer approved, and the service pressed '${last.label}' for you. Continue from the current screen.`, error: false };
-    if (last?.by === "engine" && last.did === "detour") return { text: `That page of ${last.site} does not let this browser in, so the browser went back to the last page of the site that opened. Do not open the blocked page again. Get the same information from another page of this site that opens (for example a list, ranking or category page). When you finish, say in your summary in a few words that part of the site was restricted and what you used instead.`, error: true };
-    if (last?.by === "engine" && last.did === "payment") return last.state === "confirmed" ? { text: `The customer paid and the confirmation${last.note ? ` number ${last.note}` : ""} is on screen. Do not pay again. Finish and report it.`, error: false } : last.state === "error" ? { text: `An error message is on screen ("${last.note}"), but that does not prove the payment failed. Do not press a payment button again. First check the order or payment history on this site. If the same error comes back after another try, the service will stop.`, error: true } : { text: "It is not known whether the payment went through. Do not press a payment button again. First check the order or payment history on this site.", error: true };
-    if (last?.by === "engine" && last.did === "left") return { text: `The browser reached an address that is not allowed (${last.reason}) and was moved to a blank page. Nothing was read there. Do not go back to it; choose a different step.`, error: true };
-    if (action.kind === "ask_human") return { text: "The customer took over, finished their part, and handed the screen back. Continue from the current screen.", error: false };
-    if (last?.by === "human" && before?.by === "agent" && before.outcome === "asked") return { text: `Not done by you: the safety layer handed this step to the customer instead (${before.reason ?? "customer-only action"}). The customer has finished their part and handed the screen back. Continue from the current screen.`, error: true };
+    if (last?.by === "customer" && last.said === "declined") return { text: `Not pressed: the customer said no to '${last.label}'. Do not try that button again. Continue with what can still be done, or finish and tell the customer what is left.`, error: true, code: "declined" };
+    if (last?.by === "customer" && last.said === "chose") return { text: `The customer chose: "${last.option}". Continue.`, error: false, code: "chose" };
+    if (last?.by === "engine" && last.did === "pressed") return { text: `The customer approved, and the service pressed '${last.label}' for you. ${PRESSED_DONE_HINT} Otherwise continue from the current screen.`, error: false, code: "pressed" };
+    if (last?.by === "engine" && last.did === "detour") return { text: `That page of ${last.site} does not let this browser in, so the browser went back to the last page of the site that opened. Do not open the blocked page again. Get the same information from another page of this site that opens (for example a list, ranking or category page). When you finish, say in your summary in a few words that part of the site was restricted and what you used instead.`, error: true, code: "detour" };
+    if (last?.by === "engine" && last.did === "payment") return last.state === "confirmed" ? { text: `The customer paid and the confirmation${last.note ? ` number ${last.note}` : ""} is on screen. Do not pay again. Finish and report it.`, error: false, code: "payment" } : last.state === "error" ? { text: `An error message is on screen ("${last.note}"), but that does not prove the payment failed. Do not press a payment button again. First check the order or payment history on this site. If the same error comes back after another try, the service will stop.`, error: true, code: "payment" } : { text: "It is not known whether the payment went through. Do not press a payment button again. First check the order or payment history on this site.", error: true, code: "payment" };
+    if (last?.by === "engine" && last.did === "left") return { text: `The browser reached an address that is not allowed (${last.reason}) and was moved to a blank page. Nothing was read there. Do not go back to it; choose a different step.`, error: true, code: "left" };
+    if (action.kind === "ask_human") return { text: "The customer took over, finished their part, and handed the screen back. Continue from the current screen.", error: false, code: "handed_back" };
+    if (last?.by === "human" && before?.by === "agent" && before.outcome === "asked") return { text: `Not done by you: the safety layer handed this step to the customer instead (${before.reason ?? "customer-only action"}). The customer has finished their part and handed the screen back. Continue from the current screen.`, error: true, code: "safety_handoff" };
     // 막힌 까닭의 종류를 알면(없는 주소 · 내부 주소 …) 그 종류의 설명 — 없는 주소를 안전 막힘으로 말하지 않는다(fail-kinds.ts)
-    if (last?.by === "agent" && last.outcome === "blocked") return { text: last.fail && FAIL_KINDS[last.fail].brain ? FAIL_KINDS[last.fail].brain : `Blocked by the safety layer and not done: ${last.reason ?? "not allowed"}. Choose a different step.`, error: true };
-    return { text: "OK", error: false };
+    if (last?.by === "agent" && last.outcome === "blocked") return { text: last.fail && FAIL_KINDS[last.fail].brain ? FAIL_KINDS[last.fail].brain : `Blocked by the safety layer and not done: ${last.reason ?? "not allowed"}. Choose a different step.`, error: true, code: "blocked" };
+    return { text: "OK", error: false, code: "ok" };
   }
 
   function screenBlocks(input: BrainInput): Block[] {
@@ -407,40 +424,40 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
   const resultTurn = (results: ReadonlyArray<{ target: Pending; content: Block[]; error: boolean }>, held: readonly Anthropic.ToolResultBlockParam[] = []): Block[] => toolResultTurn([...held, ...results.map((item) => resultBlock(item.target, item.content, item.error))]);
 
   /** tool_use 한 블록 → 엔진의 한 걸음(들). 엔진 걸음이 아닌 것(screenshot · 못 하는 행동)은 answer 로 바로 답한다 */
-  function toActions(block: Anthropic.ToolUseBlock, input: BrainInput): { actions: AgentAction[] } | { answer: string; error: boolean } {
+  function toActions(block: Anthropic.ToolUseBlock, input: BrainInput): { actions: AgentAction[] } | { answer: string; error: boolean; code: ResultCode } {
     const data = (block.input ?? {}) as Record<string, unknown>;
     const pair = (value: unknown): [number, number] | null => (Array.isArray(value) && value.length === 2 && value.every((item) => typeof item === "number" && Number.isFinite(item)) ? [value[0] as number, value[1] as number] : null);
     const text = (value: unknown) => (typeof value === "string" ? value : "");
     if (block.toolset_name === "computer") {
       switch (block.name) {
-        case "screenshot": return { answer: "Current screen below.", error: false };
-        case "left_click": { const at = pair(data.coordinate); return at ? { actions: [{ kind: "click", ...toScreen(input, at[0], at[1]) }] } : { answer: "left_click needs coordinate [x, y].", error: true }; }
-        case "type": return text(data.text) ? { actions: [{ kind: "type", text: text(data.text) }] } : { answer: "type needs text.", error: true };
+        case "screenshot": return { answer: "Current screen below.", error: false, code: "screenshot" };
+        case "left_click": { const at = pair(data.coordinate); return at ? { actions: [{ kind: "click", ...toScreen(input, at[0], at[1]) }] } : { answer: "left_click needs coordinate [x, y].", error: true, code: "bad_input" }; }
+        case "type": return text(data.text) ? { actions: [{ kind: "type", text: text(data.text) }] } : { answer: "type needs text.", error: true, code: "bad_input" };
         case "key": {
           const key = mapKey(text(data.text));
-          if (!key) return { answer: "That key is not available here. Single keys only (Tab, Escape, BackSpace, Delete, Up, Down, Left, Right, Home, End).", error: true };
+          if (!key) return { answer: "That key is not available here. Single keys only (Tab, Escape, BackSpace, Delete, Up, Down, Left, Right, Home, End).", error: true, code: "unavailable" };
           const repeat = Math.min(Math.max(typeof data.repeat === "number" ? Math.floor(data.repeat) : 1, 1), 10);
           return { actions: Array.from({ length: repeat }, () => ({ kind: "key" as const, key })) };
         }
         case "scroll": {
           const direction = text(data.scroll_direction), amount = Math.min(Math.max(typeof data.scroll_amount === "number" ? data.scroll_amount : 3, 1), 20);
-          if (direction !== "up" && direction !== "down") return { answer: "Only vertical scrolling is available here.", error: true };
+          if (direction !== "up" && direction !== "down") return { answer: "Only vertical scrolling is available here.", error: true, code: "unavailable" };
           return { actions: [{ kind: "scroll", dy: Math.round((direction === "down" ? 1 : -1) * amount * 100) }] };
         }
         case "wait": return { actions: [{ kind: "wait", ms: Math.round(Math.min(Math.max(typeof data.duration === "number" ? data.duration : 1, 0), 5) * 1000) }] };
-        default: return { answer: `${block.name} is not available in this browser.`, error: true };
+        default: return { answer: `${block.name} is not available in this browser.`, error: true, code: "unavailable" };
       }
     }
     switch (block.name) {
       case "open_url": return { actions: [{ kind: "navigate", url: text(data.url) }] };
-      case "select_option": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "select", ...at, option: text(data.option) }] } : { answer: "select_option needs x and y.", error: true }; }
-      case "stop_before": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "click", ...at, hold: true }] } : { answer: "stop_before needs x and y.", error: true }; }
+      case "select_option": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "select", ...at, option: text(data.option) }] } : { answer: "select_option needs x and y.", error: true, code: "bad_input" }; }
+      case "stop_before": { const at = toScreen(input, Number(data.x), Number(data.y)); return Number.isFinite(at.x) && Number.isFinite(at.y) ? { actions: [{ kind: "click", ...at, hold: true }] } : { answer: "stop_before needs x and y.", error: true, code: "bad_input" }; }
       case "ask_human": { const reason = HUMAN_REASONS.find((item) => item.reason === data.reason)?.reason ?? "confirm"; return { actions: [{ kind: "ask_human", reason, message: one(text(data.message), 200) }] }; }
       case "ask_choice": { const options = Array.isArray(data.options) ? data.options.filter((item): item is string => typeof item === "string").map((item) => one(item, 40)) : []; return { actions: [{ kind: "ask_choice", question: one(text(data.question), 200), options }] }; }
-      case "use_saved_login": { const part = data.part === "username" || data.part === "password" || data.part === "totp" || data.part === "session" ? data.part : null; return part ? { actions: [{ kind: "use_secret", ref: text(data.ref), part }] } : { answer: "part must be username, password, totp, or session.", error: true }; }
+      case "use_saved_login": { const part = data.part === "username" || data.part === "password" || data.part === "totp" || data.part === "session" ? data.part : null; return part ? { actions: [{ kind: "use_secret", ref: text(data.ref), part }] } : { answer: "part must be username, password, totp, or session.", error: true, code: "bad_input" }; }
       case "finish": { const value = text(data.receipt_value).trim(); return { actions: [{ kind: "done", summary: one(text(data.summary), 300) || `${input.recipe?.title ?? "맡기신 일"} 작업을 마쳤어요`, ...(value ? { result: { label: text(data.receipt_label).trim() || "접수 번호", value } } : {}) }] }; }
       case "give_up": return { actions: [{ kind: "fail", reason: one(text(data.reason), 200) || "더 진행하지 못해서 멈췄어요" }] };
-      default: return { answer: `Unknown tool ${block.name}.`, error: true };
+      default: return { answer: `Unknown tool ${block.name}.`, error: true, code: "unknown_tool" };
     }
   }
 
@@ -461,7 +478,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
       // 이번 차례에 Claude 에게 보낼 것: 직전 걸음의 결과 + 지금 화면
       if (pending) {
         const outcome = outcomeOf(input, pending.action);
-        trace({ type: "result", n: traceN, status: outcome.error ? outcome.text : "ok" });
+        trace({ type: "result", n: traceN, status: outcome.error ? outcome.text : "ok", code: outcome.code });
         messages.push({ role: "user", content: resultTurn([{ target: pending, content: [{ type: "text", text: outcome.text }, ...screenBlocks(input)], error: outcome.error }], held) });
         pending = null; held = [];
       } else if (!messages.length) {
@@ -516,6 +533,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
         if (response.stop_reason === "refusal") return stop(FAIL_KINDS.ai_refused.why, failLine("ai_refused"));
         if (response.stop_reason === "max_tokens") return stop(FAIL_KINDS.ai_cut.why, failLine("ai_cut"));
         if (!use) {
+          trace({ type: "result", n: traceN, status: "no tool call", code: "no_tool" });
           if (nudged) return stop(FAIL_KINDS.ai_no_tool.why, failLine("ai_no_tool"));
           nudged = true;
           messages.push({ role: "user", content: [{ type: "text", text: "Reply with a tool call: take the next step, or call ask_human, ask_choice, finish, or give_up." }] });
@@ -526,6 +544,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
         const mapped = toActions(use, input);
         const target: Pending = { id: use.id, computer: use.toolset_name === "computer", action: null };
         if ("answer" in mapped) {
+          trace({ type: "result", n: traceN, status: mapped.error ? mapped.answer : "ok", code: mapped.code });
           messages.push({ role: "user", content: toolResultTurn([resultBlock(target, [{ type: "text", text: mapped.answer }, ...(use.name === "screenshot" ? screenBlocks(input) : [])], mapped.error), ...extra]) });
           continue;
         }

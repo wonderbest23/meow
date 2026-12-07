@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { checkAction, IRREVERSIBLE_TABLE, irreversibleButton, irreversibleRow, pressTier, readingLink, type GuardContext } from "../lib/agent/run/guard";
+import { checkAction, IRREVERSIBLE_TABLE, irreversibleButton, irreversibleRow, LABEL_HEADS, pressTier, readingLink, type GuardContext } from "../lib/agent/run/guard";
 import type { ScreenElement } from "../lib/agent/run/types";
 
 /*
@@ -9,7 +9,8 @@ import type { ScreenElement } from "../lib/agent/run/types";
  *   2) 표의 모든 예는 단추로도 · 링크로도 · 제출 단추로도 걸린다(낱말은 요소 종류와 상관없이) — 그 줄의 까닭(결제 · 제출)으로
  *   3) 기본 단계에서 그 예를 누르려 하면 승인 카드(approve)가 나온다 — 결제 · 송금 · 끝 줄은 손님이 누르고(hand), 담기 · 보내기 줄은 승인한 그 버튼 하나를 엔진이(press)
  *   4) 뚜렷한 읽기 링크(끝말이 리뷰 · 안내 · 내역 …)는 걸리지 않는다. 같은 글이 단추면 넉넉하게 묻는다
- *   5) 이름만 있는 단추([장바구니])는 걸리고, 같은 이름의 링크(장바구니 쪽으로 가는 길)는 걸리지 않는다
+ *   5) 이름만 있는 단추([장바구니])는 단추든 링크든 담기로 걸린다(2026-12-07 운영: 담기 단추가 이름만 '장바구니'인 링크라 카드 없이 눌렸다).
+ *      끝말이 보기 · 가기 · 이동인 것([장바구니 보기])은 보는 단추라 걸리지 않는다 — 결제 · 송금 같은 손님 몫 줄은 단추면 그대로 묻는다
  */
 const failures: string[] = [];
 function rule(name: string, body: () => void) {
@@ -64,11 +65,17 @@ rule("4) 뚜렷한 읽기 링크는 걸리지 않고 그냥 열린다 · 같은 
   for (const label of ["리뷰 보고 바로구매", "결제 안내 확인 후 결제하기", "이용 약관 동의하고 가입"]) assert.notEqual(irreversibleButton(el(label, "link")), null, `행동 링크: ${label}`);
 });
 
-rule("5) 이름만 있는 [장바구니] 단추는 담기로 걸리고, 같은 이름의 링크(장바구니로 가는 길)는 걸리지 않는다", () => {
-  for (const label of ["장바구니", "카트", "Cart"]) {
-    assert.equal(irreversibleRow(el(label))?.kind, "cart", `단추: ${label}`);
-    assert.equal(irreversibleButton(el(label, "link")), null, `링크: ${label}`);
+rule("5) 이름만 있는 [장바구니]는 단추 · 링크 모두 담기로 걸리고, 끝말이 보기 · 이동인 것은 걸리지 않는다", () => {
+  for (const label of ["장바구니", "카트", "Cart", "장바구니 (3)"]) for (const kind of ["button", "link", "other"] as const) {
+    assert.equal(irreversibleRow(el(label, kind))?.kind, "cart", `${kind}: ${label}`);
+    assert.equal(checkAction(click, ctx(el(label, kind))).verdict, "ask", `${kind}: ${label} 는 묻는다`);
   }
+  for (const head of LABEL_HEADS) for (const label of head.examples) for (const kind of ["button", "link", "other"] as const) {
+    assert.equal(irreversibleButton(el(label, kind)), null, `${kind}: ${label} 는 보는 단추`);
+    assert.equal(checkAction(click, ctx(el(label, kind))).verdict, "allow", `${kind}: ${label} 는 그냥 연다`);
+  }
+  // 손님 몫(결제 · 송금 …) 줄은 끝말이 보기여도 단추면 묻는다
+  for (const label of ["결제 내역 보기", "송금하러 가기"]) assert.equal(checkAction(click, ctx(el(label))).verdict, "ask", `손님 몫 단추: ${label}`);
   // 메뉴 · 이동 링크는 예전처럼 눌러도 된다
   for (const label of ["사업자등록 신청", "로그인", "다음", "업종 검색"]) assert.equal(checkAction(click, ctx(el(label, label === "다음" || label === "업종 검색" ? "button" : "link"))).verdict, "allow", label);
 });

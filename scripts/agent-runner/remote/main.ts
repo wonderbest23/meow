@@ -227,8 +227,8 @@ export async function startRemote(env: Env = process.env): Promise<{ close(): Pr
       return { driver: new LocalChromeDriver({ profileDir: workspace.profileDir, viewport, onFrame, onGone, onBlocked: blocked, headless: !headed, extraArgs: chromeArgs(env), allowRequest }), dispose: workspace.dispose };
     },
     // 작업 설명서는 참고 메모 — 자유 과제에는 없다(두뇌는 목표와 시작 주소로 돈다)
-    createBrain: ({ recipe, allow, start, screen, meter }) => call
-      ? createClaudeBrain({ call, meter, allow, start, screen })
+    createBrain: ({ recipe, allow, start, screen, meter, onTrace }) => call
+      ? createClaudeBrain({ call, meter, allow, start, screen, ...(onTrace ? { onTrace } : {}) })
       : createScriptedBrain(start ? { start } : recipe ? scriptFor(recipe) : {}),
   });
   const recovered = core.recover();
