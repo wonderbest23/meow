@@ -136,7 +136,7 @@ async function main() {
     assert.ok(!when.background && !when["border-top"] && !when.border, "선 · 바탕 없음");
     assert.equal(receipt["font-size"], px(M.receipt.size)); assert.equal(hex(receipt.color), hex(M.receipt.color)); assert.equal(receipt["text-align"], "right"); assert.equal(receipt["margin-top"], px(M.receipt.below));
     // 말풍선(<p className={styles.me}>) 안이 아니라 그 다음 형제
-    const bubble = talk.slice(talk.indexOf("<p className={styles.me}"), talk.indexOf("</p>", talk.indexOf("<p className={styles.me}")));
+    const meAt = talk.indexOf("<p className={`${styles.me}"), bubble = talk.slice(meAt, talk.indexOf("</p>", meAt));
     assert.ok(bubble.length > 0 && !/data-talk-receipt|읽음|data-talk-seen/.test(bubble), "말풍선 안에 읽음이 없다");
     assert.match(talk, /<p className=\{styles\.receipt\} data-talk-receipt/, "읽음 · 전송 상태 줄");
     assert.match(talk, /"전송 안 됨"/); assert.match(talk, /"전송됨"/); assert.match(talk, /"읽음"/);
@@ -266,7 +266,7 @@ async function main() {
     assert.match(choiceTsx, /\{picked === option\.id && <Check className=\{styles\.check\}/, "고른 줄 오른쪽에 ✓");
   });
 
-  await rule("3-11 첨부(+) — 입력창 위 작은 상자(왼쪽 16 · 270 · r24 · 줄 58 · 아이콘 타일 40 · 글 17) · 줄은 실측 순서, 앞 세 줄은 보내기 전 줄 · 말풍선 모양 실측 전에는 그리지 않는다", () => {
+  await rule("3-11 첨부(+) — 입력창 위 작은 상자(왼쪽 16 · 270 · r24 · 줄 58 · 아이콘 타일 40 · 글 17) · 줄은 실측 순서 그대로 네 줄", () => {
     const box = decl(talkCss, ".attach"), row = decl(talkCss, ".attach a"), tile = decl(talkCss, ".attachTile"), button = decl(talkCss, ".attach button");
     assert.equal(button["min-height"], px(M.attach.row)); assert.equal(button["font-size"], px(M.attach.text));
     assert.equal(box.left, px(M.attach.left)); assert.equal(box.width, `min(${px(M.attach.box)}, calc(100% - 32px))`); assert.equal(box["border-radius"], px(M.attach.radius)); assert.equal(hex(box.background), "#ffffff");
@@ -275,7 +275,7 @@ async function main() {
     const menu = read("app/plan/talk/TalkAttachMenu.tsx");
     assert.match(menu, /href=\{APPS_HREF\}/, "연결된 앱 → 나 탭 › 앱 · 서비스 연결(scripts/connect-apps.test.ts)");
     assert.deepEqual([...menu.matchAll(/<\/span>([^<]+)<\/(?:button|Link)>/g)].map((hit) => hit[1]), M.attach.rows, "줄 글 · 순서(실측 3-11)");
-    assert.match(menu, /export const ATTACH_READY = false;/, "보내기 전 줄 · 말풍선 안 사진 · 파일 모양이 실측 대기라 앞 세 줄은 아직 그리지 않는다");
+    assert.match(menu, /export const ATTACH_READY = true;/, "앞 세 줄을 그린다(보내기 전 줄 · 말풍선 모양은 scripts/talk-extras-2.test.ts)");
   });
 
   await rule("3-12 위로 올렸을 때만 '최신으로' 원 48", () => {

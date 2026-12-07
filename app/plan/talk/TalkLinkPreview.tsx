@@ -10,7 +10,7 @@ import styles from "./talk.module.css";
  * 참고 앱 실측(값은 lib/talk/measured.json link): 그림 없음 #F4F4F4 288×66 r21 · 왼쪽 지구 #AAAAAA 20 · 제목 16 #000 + 도메인 13 #7A7A7A /
  *   그림 있음 288×229 r22 · 안쪽 4 에 대표 그림 158 높이 r18 · 아래 같은 줄. 말풍선과 사이 6.
  * 서버(/api/talk/link-preview)가 제목을 못 읽으면 카드를 그리지 않는다. 그림이 안 열리면 그림 없는 모양으로.
- * 실측 없는 값: 글 오른쪽 여백(왼쪽 아이콘 여백 20 과 같게) · 제목 · 도메인 줄 높이 20 · 16.
+ * 구현(실측 12-24): 글 오른쪽 여백 14(글 상자 끝 ~ 카드 끝). 구현(대입): 제목 · 도메인 줄 높이 20 · 16 = 글자 16 · 13 의 말풍선 줄 비율(실측 3-3 16/19).
  */
 const seen = new Map<string, Promise<LinkPreview | null>>();
 function load(url: string): Promise<LinkPreview | null> {

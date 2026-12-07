@@ -107,6 +107,22 @@ export const SHEET_SCENES = [
     },
     async close({ page, sleep }) { await page.keyboard.press("Escape").catch(() => {}); await sleep(300); },
   },
+  {
+    // 제목 글이 없는 시트(실측 12-23: 손잡이 · 분류 줄 · 격자 · 검색 없음) — 맨 위 분류 줄이 제목 자리다
+    id: "talk-emoji", operator: true, css: "app/plan/talk/talk-extras.module.css", what: "자율 채팅 › 길게 누르기 › 이모지 더 보기 시트",
+    sheet: "[data-talk-emoji-sheet]", title: "[data-talk-emoji-sheet] [role=tablist]", actions: null, noActions: "이모지를 누르면 고르고 닫히는 격자 — 단추 줄이 없다(①②만)",
+    async open({ page, BASE, sleep, uid }) {
+      await page.goto(`${BASE}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent("/plan/my")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+      await page.evaluate(() => fetch("/api/consent/ai").then((r) => r.json()).then((s) => s.agreed ? null : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }))).catch(() => {});
+      await page.goto(`${BASE}/plan/talk?new=1`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+      await page.waitForSelector("[data-talk-message=assistant] [data-talk-bubble]", { timeout: 20000 }).catch(() => {});
+      await page.evaluate(() => { const el = [...document.querySelectorAll("[data-talk-message=assistant] [data-talk-bubble]")].at(-1); el?.scrollIntoView({ block: "center" }); el?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })); });
+      await sleep(400);
+      await page.evaluate(() => document.querySelector("[data-talk-react-more]")?.click());
+      await sleep(900);
+    },
+    async close({ page, sleep }) { await page.keyboard.press("Escape").catch(() => {}); await sleep(300); },
+  },
 ];
 
 /**

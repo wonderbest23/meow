@@ -226,6 +226,33 @@ export const ko = {
   "learn.site.bad": "https 로 시작하는 공개 사이트 주소를 적어 주세요.",
   "learn.failed": "지금은 하지 못했어요. 잠시 후 다시 눌러 주세요.",
   "learn.ended": "보여 주기가 끝나지 않았어요. 다시 시작해 주세요.",
+
+  // 자율 채팅 — 첨부 줄 · 말풍선 안 사진 · 파일 · 그림 보기 · 반응 · 글 선택
+  "talk.close": "닫기",
+  "talk.attach.tray": "보낼 첨부",
+  "talk.attach.remove": "첨부 삭제",
+  "talk.attach.cancel": "업로드 중, 탭해서 취소",
+  "talk.media.video": "동영상 {name}",
+  "talk.media.photo": "사진 {name}",
+  "talk.media.videoMissing": "동영상을 볼 수 없어요",
+  "talk.media.photoMissing": "사진을 볼 수 없어요",
+  "talk.media.file": "파일",
+  "talk.viewer.title": "그림 보기",
+  "talk.viewer.me": "나",
+  "talk.viewer.photo": "사진",
+  "talk.viewer.save": "사진 저장",
+  "talk.viewer.nth": "{n}번째 그림",
+  "talk.react.badge": "반응 {emojis}",
+  "talk.react.badgeMine": "반응 {emojis} — 눌러서 내 반응 떼기",
+  "talk.react.recent": "최근 사용",
+  "talk.react.more": "이모지 더 보기",
+  "talk.react.groups": "이모지 분류",
+  "talk.react.pick": "반응 {emoji}",
+  "talk.select.title": "글 선택",
+  "talk.select.menu": "선택한 글",
+  "talk.select.copied": "복사했어요",
+  "talk.select.copy": "복사",
+  "talk.select.all": "전체 선택",
 } as const;
 
 export type MessageKey = keyof typeof ko;
