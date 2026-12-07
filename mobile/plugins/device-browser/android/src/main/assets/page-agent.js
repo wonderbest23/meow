@@ -33,7 +33,10 @@
       return clean(own || el.getAttribute("aria-label") || by || el.placeholder || el.title || near);
     }
     const img = el.querySelector && el.querySelector("img[alt]");
-    return clean(el.innerText || el.getAttribute("aria-label") || el.title || (img ? img.alt : "") || el.value);
+    // 그림만 있는 단추(장바구니 · 닫기 아이콘) — 안쪽의 이름표(aria-label · title · svg title)나 숨긴 글(가려 둔 '장바구니' 글자)까지 본다
+    const inner = el.querySelector && el.querySelector("[aria-label], [title], svg title");
+    const innerName = inner ? (inner.getAttribute("aria-label") || inner.getAttribute("title") || inner.textContent) : "";
+    return clean(el.innerText || el.getAttribute("aria-label") || el.title || (img ? img.alt : "") || el.value || innerName || el.textContent);
   };
   const out = [];
   const nodes = new Set(document.querySelectorAll("a, button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=tab], [onclick]"));

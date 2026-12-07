@@ -22,6 +22,8 @@ import { blockedLine, detectSiteBlock } from "./site-block";
 import { FAIL_KINDS, failLine, hostLookupKind, resolvedKind, type FailKind } from "./fail-kinds";
 import { groundNumbers, NumberBook, UNCHECKED_NOTE, valuesGrounded } from "./number-guard";
 import { routeFor } from "../site-routes";
+import { clickStep, scrollStep, selectStep, typeStep } from "./step-names";
+import { cleanFinishWords, FINISH_FALLBACK } from "./finish-words";
 import type { AgentAction, AgentTask, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunActivity, RunState, ScreenElement, ScreenRead, SealedAccess, SealedRefView } from "./types";
 
 /*
@@ -436,7 +438,7 @@ export class AgentRun {
           if (!this.running()) return;
           this.actions++;
           this.history.push({ by: "agent", action: step.action, outcome: "ok" });
-          this.record("agent", describe(step.action, observation, this.sealedRefs));
+          this.record("agent", describe(step.action, observation, this.sealedRefs, this.hiddenWords()));
           done = true;
         }
       }
@@ -568,6 +570,13 @@ export class AgentRun {
     catch { return "failed"; }
   }
 
+  /** 걸음 이름에 새면 안 되는 글 — 이 일에서 넣은 글 · 내 사업 정보 값(step-names.ts safeName) */
+  private hiddenWords(): string[] {
+    const typed = this.history.flatMap((item) => (item.by === "agent" && item.action.kind === "type" && !/^\(\d+자\)$/.test(item.action.text) ? [item.action.text] : []));
+    const vault = Object.values(this.opts.vault ?? {}).filter((value): value is string => typeof value === "string");
+    return [...typed, ...vault].filter((word) => word.trim().length >= 2);
+  }
+
   private record(by: "agent" | "human" | "system", text: string) {
     // 같은 말이 잇따르면 한 줄로(기다림 · 내려 보기)
     const last = this.data.steps[this.data.steps.length - 1];
@@ -697,7 +706,8 @@ export class AgentRun {
         this.actions++;
 
         if (action.kind === "done") {
-          let summary = action.summary;
+          // 끝말 거름 — 두뇌 자신의 도구 · 능력 이야기는 손님에게 보내지 않는다(finish-words.ts · 지시문 FINISH_WORDS_RULE)
+          let summary = cleanFinishWords(action.summary, FINISH_FALLBACK);
           if (this.opts.connect) {
             const saved = await this.saveConnection(observation.url);
             if (saved === "failed") { await this.finish("failed", "로그인 상태를 저장하지 못했어요. 잠시 뒤 다시 연결해 주세요"); break; }
@@ -717,7 +727,7 @@ export class AgentRun {
           this.data.result = { summary: told, label: receiptOk ? paid?.label : undefined, value: receiptOk ? paid?.value : undefined, ...(action.compare && compareOk ? { compare: action.compare } : {}), ...(unchecked ? { unchecked } : {}) };
           await this.finish("done", null); break;
         }
-        if (action.kind === "fail") { await this.finish("failed", action.reason); break; }
+        if (action.kind === "fail") { await this.finish("failed", cleanFinishWords(action.reason, "더 진행하지 못해서 멈췄어요")); break; }
         if (action.kind === "ask_human") { this.pause({ kind: kindForReason(action.reason), reason: action.reason, message: action.message || askMessage(action.reason) }, observation); break; }
         if (action.kind === "ask_choice") {
           const options = [...new Set(action.options.map((option) => option.replace(/\s+/g, " ").trim().slice(0, 40)).filter(Boolean))].slice(0, 5);
@@ -779,7 +789,7 @@ export class AgentRun {
         if (!this.running()) break;
         this.history.push({ by: "agent", action, outcome: "ok" });
         if (this.login && !this.login.pressed && pressesLogin(action, action.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null, (el) => irreversibleButton(el) === "login")) this.login.pressed = true;
-        this.record("agent", describe(action, observation, this.sealedRefs));
+        this.record("agent", describe(action, observation, this.sealedRefs, this.hiddenWords()));
         if (this.opts.stepDelayMs) await this.sleep(this.opts.stepDelayMs);
       }
     } catch {
@@ -1242,20 +1252,20 @@ function scrub(action: AgentAction): AgentAction {
   return action.kind === "type" ? { kind: "type", text: `(${action.text.length}자)` } : action;
 }
 
-const short = (text: string) => { const one = text.replace(/\s+/g, " ").trim(); return one.length > 24 ? `${one.slice(0, 24)}…` : one; };
 
 /** 손님에게 보일 쉬운 말 한 줄 */
-function describe(action: AgentAction, observation: Observation, sealed: SealedRefView[]): string {
+function describe(action: AgentAction, observation: Observation, sealed: SealedRefView[], hidden: readonly string[] = []): string {
   // 넣은 글은 기록에 남기지 않는다 — 두뇌의 말(note)에 그 글이 섞여 있을 수 있어 채우기는 늘 칸 이름만(규칙 시험 scripts/device-browser.test.ts '기록에 값 없음')
   if ("note" in action && action.note && action.kind !== "type") return action.note;
   const focused = observation.focused === null || observation.focused === undefined ? null : observation.elements?.[observation.focused];
   switch (action.kind) {
     case "navigate": return "사이트에 접속했어요";
-    case "click": { const el = elementAt(observation.elements, action.x, action.y); return el?.label ? `'${short(el.label)}'을(를) 눌렀어요` : "화면을 눌렀어요"; }
-    case "type": return focused?.label ? `'${short(focused.label)}' 칸을 채웠어요` : "칸을 채웠어요";
+    // 누른 요소의 이름 · 종류로(단추 · 링크) — 손님 값이 든 이름은 쓰지 않는다(step-names.ts)
+    case "click": return clickStep(elementAt(observation.elements, action.x, action.y), hidden);
+    case "type": return typeStep(focused, hidden);
     case "key": return "키를 눌렀어요";
-    case "select": return `'${short(action.option)}'을(를) 골랐어요`;
-    case "scroll": return "화면을 내렸어요";
+    case "select": return selectStep(action.option, hidden);
+    case "scroll": return scrollStep(action.dy);
     case "wait": return "화면이 뜨기를 기다렸어요";
     case "use_secret": { const ref = sealed.find((item) => item.id === action.ref); return action.part === "session" ? `저장해 둔 ${ref?.label ?? "로그인"}을(를) 불러왔어요` : action.part === "totp" ? "2단계 인증 코드를 넣었어요" : `저장해 둔 ${action.part === "username" ? "아이디" : "비밀번호"}를 넣었어요`; }
     default: return "한 걸음 했어요";
