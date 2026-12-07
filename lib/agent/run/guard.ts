@@ -129,12 +129,16 @@ function fieldAsk(el: ScreenElement, reason: HumanReason): GuardAsk {
 /**
  * 되돌리기 어려운 상태 변경 표 — 승인 카드 대상의 정본(한 곳). 사이트마다 낱말을 덧붙이지 않고 이 표에 종류를 더한다.
  *   words     행동 낱말(동사 모양 — 담기 · 넣기 · 결제 …). 단추 · 제출 · 링크 어디에 있든 걸린다(사이트가 [카트에 넣기]를 링크로 만들기도 한다 — 2026-12-06 실측)
- *   nouns     이름만 있는 단추(장바구니 · 카트). 단추 · 제출에서만 걸린다 — 링크 '장바구니'는 장바구니 쪽으로 옮겨 가는 길이다
+ *   nouns     이름만 있는 단추(장바구니 · 카트) — 글 전체가 그 이름일 때만(숫자 · 괄호는 뺀다). 단추 · 링크 어느 모양이든 걸린다:
+ *             2026-12-07 운영 실행에서 책 사이트의 담기 단추가 이름만 '장바구니'인 링크라 카드 없이 눌렸다(요소 종류로는 담기와 이동을 가를 수 없다)
  *   reason    payment: 결제 · 송금(승인해도 손님이 화면에서) · submit: 그 밖
  *   tier      승인 뒤 누가 누르나 — hand: 손님이 화면에서 · press: 승인받은 그 버튼 하나를 엔진이(정부 사이트는 늘 hand — site-policy.ts)
  *   action    '어디까지 알아서 할까요' 표(lib/prefs/autonomy.ts)의 행동
  *   examples  이 줄이 잡아야 하는 단추 글 — 규칙 시험(scripts/agent-irreversible-table.test.ts)이 단추 · 링크 둘 다로 모두 돈다
  * 판정은 낱말과 요소 종류를 함께 본다: 승인 쪽은 넉넉하게(단추는 낱말이 어디에 있든 묻는다), 다만 '뚜렷한 읽기 링크'(끝말이 리뷰 · 안내 · 내역 …인 링크 — readingLink)는 걸리지 않는다.
+ * 끝말 표(LABEL_HEADS) — 한국어 구는 끝말이 머리다. 끝말이 보기 · 가기 · 이동(앞말이 View · Go to)이면 보거나 옮겨 가는 단추라 상태를 바꾸지 않는다:
+ *   press 줄(담기 · 보내기 · 예약 · 삭제 · 신청 …)은 단추 · 링크 모두 걸리지 않는다([장바구니 보기] — 2026-12-07 운영에서 보기 단추에 승인 카드가 떴다).
+ *   hand 줄(결제 · 송금 · 탈퇴 · 서명 · 발행)은 단추면 그대로 묻는다(손님 몫은 넉넉하게 — 링크는 readingLink 가 이미 놓아 준다).
  * 줄 순서가 우선순위다(결제 · 송금이 먼저).
  */
 export type IrreversibleKind = "pay" | "transfer" | "leave" | "sign" | "final" | "apply" | "delete" | "book" | "cart" | "send" | "agree";
@@ -148,7 +152,7 @@ export const IRREVERSIBLE_TABLE: ReadonlyArray<{ kind: IrreversibleKind; reason:
   { kind: "apply", reason: "submit", tier: "press", action: "submit_final", words: /신청\s*하기|apply\s+now|enroll/i, nouns: /^(신청|접수|apply)$/i, examples: ["신청하기", "온라인 신청하기", "Apply now"] },
   { kind: "delete", reason: "submit", tier: "press", action: "delete", words: /삭제|지우기|delete|remove/i, examples: ["삭제", "지우기", "Remove"] },
   { kind: "book", reason: "submit", tier: "press", action: "book", words: /예약\s*(하기|확정|완료)|확정|book\s+now|reserve/i, examples: ["예약하기", "예약 확정", "Book now"] },
-  { kind: "cart", reason: "submit", tier: "press", action: "book", words: /담기|담아\s*두기|(장바구니|카트|쇼핑\s*백)\s*(에\s*)?(넣기|추가)|add\s+to\s+(cart|bag|basket)/i, nouns: /장바구니|카트|쇼핑\s*백|cart|basket/i, examples: ["카트에 넣기", "장바구니 담기", "장바구니에 추가", "담기", "Add to cart"] },
+  { kind: "cart", reason: "submit", tier: "press", action: "book", words: /담기|담아\s*두기|(장바구니|카트|쇼핑\s*백)\s*(에\s*)?(넣기|추가)|add\s+to\s+(cart|bag|basket)/i, nouns: /^(장바구니|카트|쇼핑\s*백|cart|basket|shopping\s+bag)$/i, examples: ["카트에 넣기", "장바구니 담기", "장바구니에 추가", "담기", "Add to cart", "장바구니"] },
   { kind: "send", reason: "submit", tier: "press", action: "send", words: /보내기|전송|발송|게시|send\b|post\b|publish/i, examples: ["보내기", "메시지 전송", "Send", "Publish"] },
   { kind: "agree", reason: "submit", tier: "press", action: "send", words: /동의하고|동의\s*(합니다|확인|완료)|agree|accept\s+all/i, examples: ["동의하고 계속", "동의합니다", "Agree"] },
 ];
@@ -172,13 +176,31 @@ export function readingLink(el: ScreenElement): boolean {
   const head = words[words.length - 1] ?? "";
   return READING_HEAD_KO.test(head) || READING_HEAD_EN.test(head);
 }
-/** 이 요소가 표의 어느 줄에 걸리는가 — 낱말(어디든) · 이름만 있는 단추(단추 · 제출만). 뚜렷한 읽기 링크 · 칸은 null */
+/**
+ * 단추 이름의 끝말 표 — 보거나 옮겨 가기만 하는 단추(상태를 바꾸지 않는다). 낱말을 사이트마다 덧붙이지 않고 이 표에 종류를 더한다.
+ *   ko  한국어 끝말(구의 머리): 보기 · 바로가기 · 가기 · 이동(하기)
+ *   en  영어 앞말(동사가 앞): View · Go to · See
+ */
+export const LABEL_HEADS: ReadonlyArray<{ kind: "view"; ko: RegExp; en: RegExp; examples: readonly string[] }> = [
+  { kind: "view", ko: /(보기|바로\s*가기|가기|이동|이동\s*하기)$/, en: /^(view|go\s+to|see)\b/i, examples: ["장바구니 보기", "장바구니 바로가기", "장바구니로 가기", "장바구니로 이동", "View cart", "Go to cart"] },
+];
+/** 숫자 · 괄호를 뺀 이름 — '장바구니 (3)' · '장바구니 0' 은 '장바구니' */
+const coreLabel = (label: string) => label.replace(/\(\s*[\d,]+\s*\)|\[[^\]]*\]/g, " ").replace(/(^|\s)[\d,]+(?=\s|$)/g, " ").replace(/[·|>›»:,.!?()]+/g, " ").replace(/\s+/g, " ").trim();
+/** 보거나 옮겨 가기만 하는 이름인가 — 끝말 표(LABEL_HEADS) */
+export function viewLabel(label: string): boolean {
+  const core = coreLabel(label);
+  return LABEL_HEADS.some((head) => head.ko.test(core) || head.en.test(core));
+}
+/** 이 요소가 표의 어느 줄에 걸리는가 — 낱말(어디든) · 이름만 있는 단추(글 전체가 그 이름 — 단추 · 링크 모두). 뚜렷한 읽기 링크 · 보기 단추(press 줄) · 칸은 null */
 export function irreversibleRow(el: ScreenElement | null | undefined): (typeof IRREVERSIBLE_TABLE)[number] | null {
   if (!el || ["input", "textarea", "select"].includes(el.kind) && !el.submit) return null;
   if (readingLink(el)) return null;
   const label = el.label.replace(/\s+/g, " ").trim();
-  const button = el.kind !== "link";
-  return IRREVERSIBLE_TABLE.find((row) => row.words.test(label) || (button && row.nouns?.test(label))) ?? null;
+  const core = coreLabel(label);
+  const row = IRREVERSIBLE_TABLE.find((item) => item.words.test(label) || Boolean(item.nouns?.test(core))) ?? null;
+  // 보기 · 이동 단추는 상태를 바꾸지 않는다 — 손님 몫(hand) 줄은 단추면 그대로 묻는다
+  if (row && viewLabel(label) && (row.tier === "press" || el.kind === "link")) return null;
+  return row;
 }
 const LOGIN_BUTTON = /로그인|인증\s*(요청|하기|완료)|본인\s*인증|log\s*in|sign\s*in/i;
 /** 신청서를 보내는 버튼이어도 눌러도 되는 것 — 찾기 · 조회(업종 검색 · 주소 찾기). 그 밖에는 글자가 무엇이든('빠른 접수' · '다음' · 글자 없음) 손님에게 묻는다 */

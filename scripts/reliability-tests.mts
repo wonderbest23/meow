@@ -238,6 +238,7 @@ Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE
 suites.push("agent-operator-daily-limit"); // 맡긴 일 하루 시작 상한 — 손님 10 그대로 · 운영자는 따로(AGENT_OPERATOR_DAILY_RUN_LIMIT 기본 60) · 운영자 판정은 서버 쪽 운영자 문에서만(2026-12-06 밤새 시험으로 사장님 계정이 막힘)
 suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
 suites.push("agent-request-shape", "agent-fail-kinds", "agent-irreversible-table"); // 조작 엔진 실물 시험의 구멍 셋(2026-12-06) — AI 요청 모양(오류 결과에는 글만) · 실패 까닭 한 표(없는 주소 · 내부 주소 · 사이트 막음 · AI 오류) · 되돌리기 어려운 상태 변경 한 표(담기 포함 · 읽기 링크 빼고)
+suites.push("agent-run-waste"); // 2026-12-07 운영 실행 한 건의 세 구멍 — AI 호출마다 한 줄 기록(도구 이름과 숫자뿐) · 부탁한 행동이 끝나면 finish · 담기는 카드 / 보기는 카드 없이(서버 · 기기 같은 판단)
 suites.push("where-to-run"); // 맡긴 일을 어디서 돌릴지 표 하나(lib/agent/where.ts) — 모든 칸에 답 · 앱 안 + 기기 문 열림 + 지금 보는 일은 휴대폰 안 먼저 · 예약 · 앱 밖 · 문 닫힘은 서버 · 문이 닫혀 있으면 예전과 한 글자도 같음 · 끊기면 멈춤 한 줄(2026-12-06 사장님: 휴대폰 먼저)
 suites.push("device-run-bounded"); // 휴대폰 안 브라우저 일은 한도 안에 끝난다(2026-12-07 운영: 기기 답이 8KB 통로를 넘어 1.2초마다 다시 붙고 6분 넘게 running) — 다시 붙어도 기다림 시계 그대로 · 기기 답이 기기 통로를 지남 · 연결을 1초마다 새로 만들지 않음 · 앱과 대화가 서로 기다리지 않음
 suites.push("wait-wake-table", "wait-wake-limits", "wait-wake-off", "wait-wake-session", "wait-wake-mail", "wait-wake-screen"); // 기다렸다 깨어나 잇기 한 표(조건 감시 · 다른 사람 답) — 확인 길 × 결과 갈래 모든 칸 · 하루 한도 우회 없음 · 깨어나도 승인 카드 길 · 문 꺼짐 = 지금 그대로(TALK_WAIT_ENABLED, 기본 꺼짐) · 로그인 화면은 맡겨 둔 로그인으로(AI 없음) · 연결된 메일의 새 답만(누구 · 언제만) · 기다림 화면 · 끝난 줄 청소
