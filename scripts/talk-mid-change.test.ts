@@ -168,7 +168,7 @@ async function main() {
 
   await rule("6) 판단은 모델 — 상태 줄에 세 갈래가 다 있고, 조건 바꿈 코드는 손님 말을 낱말로 가르지 않는다", () => {
     const route = read("app/api/talk/route.ts");
-    assert.match(route, /\$\{running \? `\\n\$\{runningWorkState\(true\)\}` : ""\}\$\{running \? ` \$\{CHANGE_WORK_STATE\}` : ""\}/, "도는 일 상태 줄 = 같은 말 · 멈춤(runningWorkState) + 조건 바꿈");
+    assert.match(route, /\$\{running \? `\\n\$\{runningWorkState\(true, workPlace\(waiting\)\)\}` : ""\}\$\{running \? ` \$\{CHANGE_WORK_STATE\}` : ""\}/, "도는 일 상태 줄 = 같은 말 · 멈춤(runningWorkState) + 조건 바꿈");
     assert.match(runningWorkState(true), /stop_work/); assert.match(runningWorkState(true), /repeats/);
     assert.match(CHANGE_WORK_STATE, /change_work/);
     const src = read("lib/talk/change-work.ts").replace(/\/\*[\s\S]*?\*\//g, "");
