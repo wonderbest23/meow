@@ -728,10 +728,12 @@ export class AgentRun {
           await this.finish("done", null); break;
         }
         if (action.kind === "fail") { await this.finish("failed", cleanFinishWords(action.reason, "더 진행하지 못해서 멈췄어요")); break; }
-        if (action.kind === "ask_human") { this.pause({ kind: kindForReason(action.reason), reason: action.reason, message: action.message || askMessage(action.reason) }, observation); break; }
+        // 넘겨받기 글 · 고르기 질문도 끝말과 같은 그물(손님 카드에 도구 · 한계 이야기 없음 — 2026-12-07 운영 '화면이 보이지 않아')
+        if (action.kind === "ask_human") { this.pause({ kind: kindForReason(action.reason), reason: action.reason, message: action.message ? cleanFinishWords(action.message, askMessage(action.reason)) : askMessage(action.reason) }, observation); break; }
         if (action.kind === "ask_choice") {
           const options = [...new Set(action.options.map((option) => option.replace(/\s+/g, " ").trim().slice(0, 40)).filter(Boolean))].slice(0, 5);
-          const question = action.question.replace(/\s+/g, " ").trim().slice(0, 200);
+          const asked = action.question.replace(/\s+/g, " ").trim();
+          const question = asked ? cleanFinishWords(asked, "어느 쪽으로 할까요?").slice(0, 200) : "";
           if (options.length < 2 || !question) { this.history.push({ by: "agent", action, outcome: "blocked", reason: "a choice needs a question and at least two options" }); if (++this.blocked >= this.limits.maxBlocked) { await this.finish("failed", failLine("safety_blocked", "물어볼 보기가 없어요")); break; } continue; }
           this.history.push({ by: "agent", action, outcome: "asked" });
           this.open({ kind: "choice", reason: "confirm", message: question, options });

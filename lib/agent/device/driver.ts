@@ -1,6 +1,6 @@
 import type { BrowserDriver, HumanInput, ScreenRead } from "../run/types";
 import { imageInfo } from "../run/image-size";
-import { cleanDeviceRead, cleanDeviceUrl, DEVICE_LIMITS, DEVICE_MUTATING, parseDeviceMessage, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
+import { cleanDeviceRead, cleanDeviceUrl, DEVICE_LIMITS, DEVICE_MUTATING, parseDeviceMessage, SHOT_MAX_WIDTH, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
 
 /*
  * 기기 안 브라우저 드라이버 — 서버 브라우저 드라이버(scripts/agent-runner/local-chrome-driver.ts)와 같은 BrowserDriver 모양이다.
@@ -28,8 +28,8 @@ export type DeviceDriverOptions = {
 /** deadline: 처음 보낸 때 + 그 걸음의 기다림 — 다시 붙어 다시 보내도 늘지 않는다(2026-12-07 운영: 1.2초마다 다시 붙어 기다림이 처음부터 돌아 6분 넘게 running) */
 type Pending = { command: DeviceCommand; resolve(value: unknown): void; reject(error: Error): void; cancel: (() => void) | null; sent: boolean; deadline: number | null };
 
-/** 앱 부품의 shot 이 줄이기 시작하는 너비(CSS px) — mobile/plugins/device-browser 의 iOS · Android 같은 값 */
-export const SHOT_MAX_WIDTH = 480;
+/** 앱 부품의 shot 이 줄이기 시작하는 너비(CSS px) — 한 곳(protocol.ts)에서 */
+export { SHOT_MAX_WIDTH };
 
 export class DeviceGoneError extends Error { constructor() { super("device_gone"); } }
 
@@ -151,8 +151,8 @@ export class DeviceBrowserDriver implements BrowserDriver {
     return bytes;
   }
   /**
-   * 기기 화면의 진짜 크기(CSS px)를 그림에서 배운다 — 앱 부품의 shot 은 너비 SHOT_MAX_WIDTH 까지는 CSS px 그대로(iOS snapshotWidth · Android 배율 1),
-   * 넘으면 그 너비로 줄인다. 손님이 보낸 viewport 는 앱 안 브라우저 자리와 다를 수 있다 — 두뇌는 이 size 로 그림 좌표를 화면 좌표로 바꾼다(같은 물체를 들고 있다).
+   * 기기 화면의 진짜 크기(CSS px)를 그림에서 배운다 — 그림은 너비 SHOT_MAX_WIDTH 까지는 CSS px 그대로,
+   * 넘으면 그 너비로 줄여 온다(Android 부품은 그렇게 찍고, iOS 부품은 화면 배율로 찍어 웹 다리가 줄인다 — bridge.ts shotTarget). 손님이 보낸 viewport 는 앱 안 브라우저 자리와 다를 수 있다 — 두뇌는 이 size 로 그림 좌표를 화면 좌표로 바꾼다(같은 물체를 들고 있다).
    * 그래서 size 는 바꾸지 않는 물체가 아니라 칸을 고쳐 쓴다. 규칙 시험: scripts/run-finish-words.test.ts
    */
   private learnSize(bytes: Uint8Array) {

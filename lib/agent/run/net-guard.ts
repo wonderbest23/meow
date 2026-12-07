@@ -111,3 +111,23 @@ export function onSites(url: string, sites: readonly string[]): boolean {
 
 /** 주소에서 '과제의 사이트' 이름 — www 를 떼고, 포트가 있으면 포트까지 */
 export function siteName(url: string): string { return hostOf(url).replace(/^www\./, ""); }
+
+/**
+ * 두뇌가 open_url 로 준 주소 → 열 전체 주소. 지금 화면 주소(base)를 기준으로 읽는다:
+ *   /cart · ./x · ?q= (상대 주소) → 화면 주소의 사이트 안 · //host/x → https: · books.example/x(스킴 없음) → https:// · 공개 http → https(서버 문서 문지기 · 기기 앱 부품과 같은 규칙)
+ * 내 컴퓨터 시험 주소(http://127.0.0.1:포트)와 그 밖(about:blank · 모르는 스킴)은 그대로 — 막는 일은 checkUrl 이 한다(이 함수는 아무것도 허락하지 않는다).
+ * 2026-12-07 운영: 담은 뒤 장바구니를 한 번 여는 open_url 이 막혔다 — 상대 · 스킴 없는 · http 주소는 주소 규칙에서 '읽지 못함 · https 만'으로 막힌다. 규칙 시험: scripts/device-screen-brain.test.ts
+ */
+const full = (url: string) => { try { return new URL(url).href; } catch { return url; } };
+export function brainUrl(raw: string, base: string): string {
+  const text = raw.trim();
+  if (!text || text === "about:blank") return text;
+  if (/^https:\/\//i.test(text)) return text;
+  if (/^http:\/\//i.test(text)) {
+    try { const parsed = new URL(text); return LOCAL_TEST.test(parsed.host.toLowerCase()) ? text : full(`https://${text.slice("http://".length)}`); } catch { return text; }
+  }
+  if (text.startsWith("//")) return full(`https:${text}`);
+  if (/^[a-z][a-z0-9+.-]*:/i.test(text) && !/^[a-z0-9-]+(\.[a-z0-9-]+)+:\d/i.test(text)) return text;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i.test(text)) return full(`https://${text}`);
+  try { const at = new URL(base); if (at.protocol !== "https:" && at.protocol !== "http:") return text; return new URL(text, at).href; } catch { return text; }
+}

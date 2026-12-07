@@ -1,4 +1,5 @@
-import { RESULT_CODES, type ClaudeTrace, type ResultCode } from "./claude-brain";
+import { RESULT_CODES, type ClaudeTrace, type ResultCode, type ShotNote } from "./claude-brain";
+export { blockWhy } from "./block-why";
 
 /*
  * AI 호출 한 번마다 한 줄 — 작업 서버가 실행 기록(runs/<id>.json) 옆 runs/<id>.calls.json 에 남긴다(보관은 실행 기록과 같이 — 끝난 뒤 24시간).
@@ -9,15 +10,24 @@ import { RESULT_CODES, type ClaudeTrace, type ResultCode } from "./claude-brain"
  *   tool    고른 도구 이름(left_click · screenshot · finish …). 모양이 이상하면 "other" · 도구 없이 답했으면 "(end_turn)" 꼴
  *   result  그 호출의 결과 종류(claude-brain.ts RESULT_CODES) — 아직 모르면 "pending"
  *   in · out · cacheWrite · cacheRead  토큰 수 · usd  그 호출의 달러
- * 규칙 시험: scripts/agent-run-waste.test.ts
+ *   shot    그 호출에 새로 간 화면 그림 — 종류(png · jpeg) · 너비 w · 높이 h · 바이트 수. 안 갔으면 kind:none 과 까닭(withheld 엔진이 가림 · empty 빈 그림 · unreadable 못 읽음).
+ *           새 화면이 없던 호출(두뇌 안 답 뒤 다시 부름)은 칸이 없다. 2026-12-07 운영: 기록만으로는 두뇌에게 그림이 갔는지 알 수 없었다
+ *   why     막힌 걸음(result blocked)의 까닭 이름(block-why.ts — 짧은 영문)
+ * 규칙 시험: scripts/agent-run-waste.test.ts · scripts/device-screen-brain.test.ts
  */
-export type CallLine = { n: number; tool: string; result: ResultCode | "pending"; in: number; out: number; cacheWrite: number; cacheRead: number; usd: number };
+export type CallLine = { n: number; tool: string; result: ResultCode | "pending"; in: number; out: number; cacheWrite: number; cacheRead: number; usd: number; shot?: ShotNote; why?: string };
 
 /** 도구 이름 모양 — 영어 소문자 · 밑줄 · 괄호(stop_reason 꼴)만. 그 밖은 'other'(이름 자리에 다른 글이 들어오지 않게) */
 const TOOL_NAME = /^\(?[a-z_]{1,40}\)?$/;
 const CODES = new Set<string>(RESULT_CODES);
 const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : 0);
 const dollars = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value * 1e6) / 1e6 : 0);
+const WHY_NAME = /^[a-z_]{1,40}$/;
+/** 그림 칸 — 정해진 칸 · 숫자만 다시 만든다(받은 물체를 그대로 싣지 않는다) */
+function shotLine(note: ShotNote): ShotNote {
+  if (note.kind === "none") return { kind: "none", why: note.why === "withheld" || note.why === "empty" ? note.why : "unreadable" };
+  return { kind: note.kind === "png" ? "png" : "jpeg", w: count(note.w), h: count(note.h), bytes: count(note.bytes) };
+}
 /** 한 실행의 줄 수 상한 — 걸음 상한보다 넉넉하게(두뇌 안 답은 걸음마다 최대 세 번) */
 export const MAX_CALL_LINES = 400;
 
@@ -27,15 +37,18 @@ export class CallLog {
   add(trace: ClaudeTrace): void {
     if (trace.type === "call") {
       if (this.items.length >= MAX_CALL_LINES) return;
-      this.items.push({ n: count(trace.n), tool: TOOL_NAME.test(trace.tool) ? trace.tool : "other", result: "pending", in: count(trace.inputTokens), out: count(trace.outputTokens), cacheWrite: count(trace.cacheWriteTokens), cacheRead: count(trace.cacheReadTokens), usd: dollars(trace.usd) });
+      this.items.push({ n: count(trace.n), tool: TOOL_NAME.test(trace.tool) ? trace.tool : "other", result: "pending", in: count(trace.inputTokens), out: count(trace.outputTokens), cacheWrite: count(trace.cacheWriteTokens), cacheRead: count(trace.cacheReadTokens), usd: dollars(trace.usd), ...(trace.shot ? { shot: shotLine(trace.shot) } : {}) });
       return;
     }
     if (trace.type === "result") {
       const line = this.items.find((item) => item.n === trace.n);
-      if (line && line.result === "pending") line.result = CODES.has(trace.code) ? trace.code : "ok";
+      if (line && line.result === "pending") {
+        line.result = CODES.has(trace.code) ? trace.code : "ok";
+        if (line.result === "blocked") line.why = trace.why && WHY_NAME.test(trace.why) ? trace.why : "other";
+      }
     }
   }
-  lines(): CallLine[] { return this.items.map((item) => ({ ...item })); }
+  lines(): CallLine[] { return this.items.map((item) => ({ ...item, ...(item.shot ? { shot: { ...item.shot } } : {}) })); }
 }
 
 /** 호출 줄 묶음의 짧은 셈 — 운영 로그 한 줄(run end)에 붙인다. 도구 이름 · 결과 이름과 숫자뿐 */

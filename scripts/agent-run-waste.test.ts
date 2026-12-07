@@ -134,7 +134,11 @@ async function main() {
     const text = JSON.stringify(lines);
     for (const word of SECRETS) assert.ok(!text.includes(word), `기록에 값이 섞였다: ${word}`);
     for (const line of lines) {
-      assert.deepEqual(Object.keys(line).sort(), KEYS, "도구 이름과 숫자뿐");
+      // 더한 칸 둘(2026-12-07): shot — 그 호출에 간 그림의 종류 · 크기 · 바이트(정해진 이름과 숫자뿐) · why — 막힌 까닭 이름(짧은 영문)
+      const { shot, why, ...base } = line;
+      assert.deepEqual(Object.keys(base).sort(), KEYS, "도구 이름과 숫자뿐");
+      if (shot) assert.ok(shot.kind === "none" ? ["withheld", "empty", "unreadable"].includes(shot.why) && Object.keys(shot).length === 2 : ["png", "jpeg"].includes(shot.kind) && [shot.w, shot.h, shot.bytes].every((value) => Number.isInteger(value)) && Object.keys(shot).length === 4, `그림 칸: ${JSON.stringify(shot)}`);
+      if (why !== undefined) assert.match(why, /^[a-z_]{1,40}$/);
       assert.match(line.tool, /^\(?[a-z_]{1,40}\)?$/);
       assert.ok(line.result === "pending" || (RESULT_CODES as readonly string[]).includes(line.result));
     }
