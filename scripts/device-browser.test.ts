@@ -249,6 +249,11 @@ async function main() {
     assert.deepEqual(page.run("type", { text: "달빛" }), { ok: true });
     assert.equal((doc.getElementById("shop") as HTMLInputElement).value, "달빛"); assert.equal(inputs, 1, "사이트가 알아차리는 input 사건");
     assert.equal((page.run("read").focused as number), (page.run("read").elements as ScreenElement[]).findIndex((el) => el.label === "가게 이름"), "입력 자리가 읽힌다");
+    // 단추에 포커스가 있으면 그것도 읽힌다 — 그 단추에서 Enter 는 누르기라 작업 서버의 안전 검사가 누르기와 같은 판정을 한다(guard.ts pressTarget)
+    (doc.querySelector("button") as HTMLButtonElement).focus();
+    const withButton = page.run("read");
+    assert.equal(withButton.focused as number, (withButton.elements as ScreenElement[]).findIndex((el) => el.kind === "button"), "포커스된 단추가 읽힌다");
+    (doc.getElementById("shop") as HTMLInputElement).focus();
     // 비밀 칸 — 눌러 자리를 잡아도 글은 넣지 않는다(지우기도)
     for (const id of ["pw", "otp", "card"]) {
       (doc.getElementById(id) as HTMLInputElement).focus();

@@ -251,6 +251,7 @@ Object.assign(env, { NODE_ENV: "test", PERSISTENCE_MODE: "demo-memory", SUPABASE
 suites.push("agent-operator-daily-limit"); // 맡긴 일 하루 시작 상한 — 손님 10 그대로 · 운영자는 따로(AGENT_OPERATOR_DAILY_RUN_LIMIT 기본 60) · 운영자 판정은 서버 쪽 운영자 문에서만(2026-12-06 밤새 시험으로 사장님 계정이 막힘)
 suites.push("agent-owner-limits", "agent-brain-general"); // 작업 서버 하루 상한 두 겹(손님 · 서버 전체) · 두뇌 지시문 범용화(안전 문장 원문 그대로)
 suites.push("agent-request-shape", "agent-fail-kinds", "agent-irreversible-table"); // 조작 엔진 실물 시험의 구멍 셋(2026-12-06) — AI 요청 모양(오류 결과에는 글만) · 실패 까닭 한 표(없는 주소 · 내부 주소 · 사이트 막음 · AI 오류) · 되돌리기 어려운 상태 변경 한 표(담기 포함 · 읽기 링크 빼고)
+suites.push("agent-guard-attack-table"); // 대행 안전장치 공격 표(2026-12-07) — 단추 문구 변형 84 × 자율 단계 4 × 사이트 2 × 모양 3 · 승인 뒤 누르는 횟수 · 승인/거절/멈춤 우회 · 비밀 칸 변형 · 예약 실행 단계. 뚫린 칸은 넣지 않고 PR 에 재현 입력으로
 suites.push("agent-run-waste"); // 2026-12-07 운영 실행 한 건의 세 구멍 — AI 호출마다 한 줄 기록(도구 이름과 숫자뿐) · 부탁한 행동이 끝나면 finish · 담기는 카드 / 보기는 카드 없이(서버 · 기기 같은 판단)
 suites.push("run-finish-words"); // 2026-12-07 운영 실행 — 누른 걸음은 요소 이름으로(손님 값은 가림) · 끝말에 도구 이야기 없음(지시문 + 코드 그물) · 담은 뒤 화면에서 확인 · 기기 화면 그림(JPEG)도 두뇌에 간다 · 기기 화면 크기는 그림에서
 suites.push("device-blank-shot"); // 2026-12-07 운영(#778 뒤 기기 실행) — 호출 여섯 번 모두 같은 한 색 그림(숨은 웹뷰를 찍음): 빈 그림은 웹 다리가 판별해 두뇌에 보내지 않음(기록 까닭 blank) · 그림 없는 차례 지시 · 끝말 그물 '화면이 제대로 보이지 않아' 꼴 전반
