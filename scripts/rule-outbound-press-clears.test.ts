@@ -83,5 +83,7 @@ async function main() {
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }
   console.log("\nrule-outbound-press-clears: all rules passed");
+  // 이어서 — 바깥으로 나가는 탭 하나가 화면 전체의 입력을 막지 않는다(⑥~⑩). 신뢰성 시험 목록에 따로 한 줄을 더하기 전까지 여기서 함께 돈다
+  await (await import("./rule-outbound-tap-never-freezes.test")).done;
 }
 void main();
