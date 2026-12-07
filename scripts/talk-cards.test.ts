@@ -58,9 +58,10 @@ async function main() {
     assert.match(choiceTsx, /<section[^>]*data-agent-choice[\s\S]*<p className=\{styles\.question\}[\s\S]*<\/section>/, "질문은 카드 안");
     // 채팅 안: 선택 요청은 이 카드로, 답이 받아지면 대화 기록으로 넘기고 손님 말풍선(고른 보기 글)을 붙인다 — AI 에게는 보내지 않는다
     assert.match(runCard, /const choice = inline && request\?\.kind === "choice" && request\.id \? request : null/, "채팅 안 선택 요청 = 선택지 카드");
-    assert.match(runCard, /<AgentChoiceCard[\s\S]*onChoose=\{\(optionId\) => answerRequest\(\{ action: "choose", optionId \}\)\}/, "고르면 같은 답 길(answerRequest)로");
+    assert.match(runCard, /<AgentChoiceCard[\s\S]*onChoose=\{\(optionId\) => heldAnswer\(\{ action: "choose", optionId \}\)\}/, "고르면 같은 답 길로(결과 차례 맡아 두기 heldAnswer — scripts/talk-live-order.test.ts)");
+    assert.match(runCard, /const heldAnswer = async \(reply: RequestAnswer\): Promise<AnswerResult> => \{[\s\S]{0,200}await answerRequest\(reply\)/, "heldAnswer 는 같은 답 길(answerRequest)을 부른다");
     assert.match(talk, /card\.kind === "choice" \? \{ id: uid\(\), role: "user", text: card\.options\.find\(\(option\) => option\.id === card\.chosen\)\?\.label/, "손님 말풍선 = 고른 보기 글");
-    const keep = talk.slice(talk.indexOf("const kept = useCallback"), talk.indexOf("}, [update]);", talk.indexOf("const kept = useCallback")));
+    const keep = talk.slice(talk.indexOf("const kept = useCallback"), talk.indexOf("}, [keepInTalk]);", talk.indexOf("const kept = useCallback")));
     assert.ok(keep.length > 0 && !/queue|pump|send\(/.test(keep), "자동 말풍선은 AI 에게 보내지 않는다");
   });
 
@@ -160,7 +161,8 @@ async function main() {
     assert.equal(keptPlace([m("u1", "user"), m("a1", "assistant"), m("n1", "user", true), m("a2", "assistant")]), 2, "결과 차례와 그 AI 답 앞");
     assert.equal(keptPlace([m("n0", "user", true), m("a0", "assistant"), m("u1", "user"), m("a1", "assistant")]), 4, "손님이 직접 한 말을 넘어 올라가지 않는다");
     assert.equal(keptPlace([]), 0);
-    assert.match(talk, /const place = keptPlace\(current\); return \[\.\.\.current\.slice\(0, place\), \{ id: uid\(\), role: "assistant", text: "", at, cards: \[view\] \}/, "Talk 가 카드를 그 자리에 넣는다");
+    assert.match(talk, /const place = keptPlace\(current, sentAway\); return \[\.\.\.current\.slice\(0, place\), \.\.\.items, \.\.\.current\.slice\(place\)\]/, "Talk 가 기록으로 넘긴 카드를 그 자리에 넣는다(한 곳 keepInTalk)");
+    assert.match(talk, /keepInTalk\(\[\{ id: uid\(\), role: "assistant", text: "", at, cards: \[view\] \}/, "답한 선택지 · 끝난 브라우저 카드도 그 한 곳으로");
   });
 
   await rule("4-2) 선택지 부품은 한 벌 — 번호 칸(24 · #F2F2F2) 줄을 그리는 곳은 components/agent-choice-card 하나(첫 대화 '어디까지 알아서 할까요'도 같은 부품)", () => {
