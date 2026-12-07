@@ -1,11 +1,15 @@
 /*
  * 고객센터(/account/support) — lovable 구조 3단계. 제목·소제목·행 카드·안내 띠·전환 모양은 공용 부품(components/settings-row),
  * 단추·입력칸·배지·빈 화면 모양은 AppButton · AppField · StatusBadge · EmptyState 가 정한다. 여기는 자리와 문의·답변 글자만.
- * 바깥 여백(PC 48 · 휴대폰 16)은 AppFrame(설정 화면)이 준다.
+ * 틀(← 원 + 가운데 제목 · 바깥 여백 16 · 화면 전체 스크롤)은 내 설정 하위 화면 틀(app/plan/my/SubScreen)이 준다. 제목은 머리줄 하나뿐이다.
  */
 .page { min-width:0; color:var(--app-text); }
 .page :is(h1,h2,p,strong,small) { word-break:keep-all; overflow-wrap:anywhere; }
 .content { min-width:0; }
+/* 머리줄 아래 한 줄 안내 + 문의하기/문의 내역 전환 · 이용 안내 */
+.lead { display:grid; gap:12px; min-width:0; }
+.lead > p { margin:0; color:var(--app-muted); font-size:.875rem; line-height:1.6; }
+.leadActions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
 
 /* 문의 유형 · 제목 칸 288 */
 .field { width:288px; max-width:100%; }

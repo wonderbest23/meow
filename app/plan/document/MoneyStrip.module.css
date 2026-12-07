@@ -18,8 +18,8 @@
 .slide input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--app-accent) var(--p), var(--app-line-strong, var(--app-line)) var(--p)); }
 .slide input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--app-line-strong, var(--app-line)); }
 .slide input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--app-accent); }
-.slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(18 18 20 / .06), 0 2px 8px rgb(18 18 20 / .22); }
-.slide input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(18 18 20 / .06), 0 2px 8px rgb(18 18 20 / .22); }
+.slide input::-webkit-slider-thumb { --keep-light: "슬라이더 손잡이는 어두운 테마에서도 흰 원"; -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(18 18 20 / .06), 0 2px 8px rgb(18 18 20 / .22); }
+.slide input::-moz-range-thumb { --keep-light: "슬라이더 손잡이는 어두운 테마에서도 흰 원"; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(18 18 20 / .06), 0 2px 8px rgb(18 18 20 / .22); }
 .slide input:focus-visible { outline: 2px solid var(--app-focus-ring, currentColor); outline-offset: 4px; border-radius: 8px; }
 /* 본전 눈금 — 손잡이(28px)의 가운데가 지나는 길 위에 놓는다. 글자가 카드 밖으로 나가지 않게 양끝은 막는다 */
 .even { position: absolute; top: 30px; left: clamp(52px, calc(30px + (100% - 60px) * var(--at)), calc(100% - 52px)); display: flex; flex-direction: column; align-items: center; gap: 2px; transform: translateX(-50%); font-size: .8125rem; font-weight: 600; color: var(--app-muted); white-space: nowrap; pointer-events: none; }

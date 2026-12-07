@@ -47,3 +47,8 @@
 :global(html[data-app-theme="dark"]) .page :is(.row, .input) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .page .item:not(:last-child)::after { background: var(--app-line); }
 :global(html[data-app-theme="dark"]) .page .row:active { background: var(--app-raised); }
+
+/* 어두운 테마 덮개(더함) — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
+:global(html[data-app-theme="dark"]) .page :is(.field > svg, .close) { color: var(--app-body); }
+:global(html[data-app-theme="dark"]) .page :is(.clear) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page .clear::before { background: var(--app-raised); }

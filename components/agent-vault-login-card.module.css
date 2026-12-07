@@ -51,3 +51,11 @@
 .dimGlobe { flex: none; color: #c6c6c6; }
 .dimText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dimTitle { font-size: 17px; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.card, .menu, .notice, .folded) { border-color: var(--ui-hair); background: var(--ui-card); box-shadow: none; }
+:global(html[data-app-theme="dark"]) :is(.card, .title, .card .fold, .input, .card .menuItem, .folded) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.input, .saved, .superseded) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) :is(.card .forgot) { color: var(--ui-icon); }
+:global(html[data-app-theme="dark"]) :is(.saved, .superseded) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.why) { color: var(--ui-danger-text); }

@@ -111,3 +111,8 @@
 :global(html[data-app-theme="dark"]) .page :is(.away, .awayFace) { border-color: var(--app-line); background: var(--app-surface); }
 :global(html[data-app-theme="dark"]) .page :is(.awayText > *, .drawerSearch) { color: var(--app-text); }
 @media (prefers-reduced-motion: reduce) { .drawer, .drawerScrim, .away { animation: none; } }
+
+/* 어두운 테마 덮개(더함) — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
+:global(html[data-app-theme="dark"]) .page :is(.pill, .away) { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page .pill b { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .page :is(.awayHandle, .drawerRule) { background: var(--app-line); }

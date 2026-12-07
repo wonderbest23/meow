@@ -66,12 +66,14 @@ for (const recipe of AGENT_RECIPES) for (const field of prepareFields(recipe, {}
   assert.match(row, /<p className=\{styles\.empty\}>\{emptyLine\(field\)\}<\/p>/, "값이 없는 줄은 안내 한 줄");
   assert.match(task, /계획서와 대화 내용으로 채웠어요\. 틀린 곳만 눌러서 고치세요\./, "맨 위 한 줄");
   assert.match(row, /field\.basis === "guess" && <StatusBadge tone="neutral">짐작<\/StatusBadge>/, "짐작한 값에는 작은 '짐작' 표시");
-  assert.match(task, /prepareFields\(recipe, vault, meta\)/, "출처(짐작 · 해당 없음)를 함께 넘긴다");
+  assert.match(task, /taskFields\(recipe, plan, meta\)/, "출처(짐작 · 해당 없음)를 함께 넘긴다 — 카드와 같은 한 함수(lib/agent/task-fields.ts)");
+  assert.match(read("lib/agent/task-fields.ts"), /prepareFields\(recipe, filled\.vault, filled\)/, "한 함수가 출처(meta)를 함께 넘긴다");
   for (const path of screens) { const source = uncomment(read(path)); assert.doesNotMatch(source, /확인 필요|\.verified\b/, `${path}: 칸 이름 확인 여부는 내부 일 — 화면에 내보내지 않는다`); }
   assert.match(uncomment(read(`${DIR}/use-agent-plan.ts`)), /withTyped\(autoVault\(plan, koreaToday\(\)\), typed\)/, "값은 알아서 채우기(lib/agent/vault) + 손님이 고친 값");
   // 채팅 답의 핵심 값도 같은 값에서 — 서버로 올리지 않고 읽기만
   const summary = uncomment(read(`${DIR}/AgentSummary.tsx`));
-  assert.match(summary, /useAgentPlan\(planId, \{ readOnly: true \}\)/); assert.match(summary, /keyFields\(prepareFields\(recipe, vault, meta\)\)/);
+  assert.match(summary, /useTaskRows\(planId, recipeId\)/);
+  assert.match(uncomment(read(`${DIR}/use-task-rows.ts`)), /useAgentPlan\(planId, \{ readOnly: true \}\)/);
 }
 
 // 3) 사이트 열기 — 준비 화면 한 곳, 준비 중인 일에는 없다
@@ -79,8 +81,8 @@ assert.doesNotMatch(board, /\.site\b|target=|https?:\/\//, "실행판(목록)에
 const soonReturn = task.indexOf('if (recipe.status !== "ready")');
 const opens = [...task.matchAll(/site\.url/g)];
 assert.equal(opens.length, 1, "사이트 열기는 한 곳");
-assert.ok(soonReturn > 0 && opens[0].index! > task.indexOf("const fields = prepareFields", soonReturn), "사이트 열기는 준비 중인 일을 돌려보낸 뒤에만 그린다");
-assert.doesNotMatch(task.slice(soonReturn, task.indexOf("const fields = prepareFields", soonReturn)), /AppButton|href=/, "준비 중인 일 안내에는 단추가 없다");
+assert.ok(soonReturn > 0 && opens[0].index! > task.indexOf("const fields = taskFields", soonReturn), "사이트 열기는 준비 중인 일을 돌려보낸 뒤에만 그린다");
+assert.doesNotMatch(task.slice(soonReturn, task.indexOf("const fields = taskFields", soonReturn)), /AppButton|href=/, "준비 중인 일 안내에는 단추가 없다");
 const openTag = task.match(/<AppButton as="a"[^>]*href=\{recipe\.site\.url\}[^>]*>/)?.[0] ?? "";
 assert.match(openTag, /target="_blank"/, "사이트는 새 창으로");
 assert.match(openTag, /rel="noopener noreferrer"/, "새 창은 rel noopener");
