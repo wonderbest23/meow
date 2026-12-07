@@ -30,7 +30,8 @@ export async function signInWithProviderIdToken(provider: "google" | "apple", to
       const raw = result.error?.message ?? "";
       /* 설정이 빠진 경우는 사용자 잘못이 아니다 — 운영자가 알아볼 말로 남긴다 */
       const notConfigured = /provider is not enabled|unsupported provider|unacceptable audience|audience/i.test(raw);
-      console.error(`${tag} 실패:`, raw);
+      /* 확인값(nonce) 짝이 맞았는지 — 있다/없다만 남긴다(값은 남기지 않는다) */
+      console.error(`${tag} 실패:`, raw, `확인값: 앱=${nonce ? "보냄" : "없음"} 토큰=${idTokenHasNonce(token) ? "있음" : "없음"}`);
       return NextResponse.json(
         {
           error: {
