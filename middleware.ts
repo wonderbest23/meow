@@ -13,6 +13,7 @@ import { signedInByCookies } from "./lib/talk/app-home";
 import { talkEnabled } from "./lib/talk/config";
 import { freshenSession, SESSION_ACCESS_COOKIE, SESSION_REFRESH_COOKIE, type CookieWrite } from "./lib/auth/session-cookies";
 import { accountProtectionEnabled } from "./lib/account-protection";
+import { closedMyScreen } from "./lib/prefs/off-screens";
 import { isEditorPreviewAccount } from "./lib/landing/editor-preview";
 import { syntheticPreviewEnabled } from "./lib/synthetic-preview";
 
@@ -115,6 +116,8 @@ async function route(request: NextRequest, cookiesChanged: boolean): Promise<Nex
     return withSecurityHeaders(gone);
   }
   if (closed === "page") return withSecurityHeaders(NextResponse.rewrite(new URL("/__closed", request.url), { status: 404 }));
+  // 내 설정 아래 없는 주소 · 스위치로 꺼 둔 화면 — 화면의 notFound() 는 loading.tsx 뒤라 200 이 나가서, 그리기 전에 여기서 404(lib/prefs/off-screens.ts)
+  if (closedMyScreen(pathname)) return withSecurityHeaders(NextResponse.rewrite(new URL("/__closed", request.url), { status: 404 }));
 
   const launch = LAUNCH_PATH.exec(pathname);
   if (launch && await launchSlugMissing(launch[1])) {

@@ -34,5 +34,25 @@
       "--think-head-color": "talk/fail.color",
       "--think-rail": "talk/input.background"
     }
+  },
+  "firstLoading": {
+    "_": "앱 첫 로딩(components/first-loading.tsx · first-loading.module.css · 2026-12-07 사장님: '홈페이지처럼 우주 배경으로'). 바탕은 첫 화면 NASA 블랙홀 영상의 같은 프레임을 세로로 자르고 어둡게 구운 그림(public/loading/space-portrait.webp — 앱 시작 화면의 LaunchSpace · splash_space 와 같은 그림). 밝은/어두운 테마와 상관없이 같은 모양. 앱 껍데기(iOS 시작 화면 · 덮개, 안드로이드 시작 화면)도 같은 바탕색 · 같은 로고 크기를 쓴다(시험 first-loading).",
+    "vars": {
+      "--fl-bg": "#030308",
+      "--fl-star": "rgba(255,255,255,.55)",
+      "--fl-star-dim": "rgba(255,255,255,.3)",
+      "--fl-mark": "64px",
+      "--fl-bar-w": "88px",
+      "--fl-bar-h": "2px",
+      "--fl-bar-seg": "32px",
+      "--fl-bar-bottom": "72px",
+      "--fl-bar-track": "rgba(255,255,255,.14)",
+      "--fl-bar-fill": "rgba(255,255,255,.82)",
+      "--fl-bar-period": "1.6s",
+      "--fl-drift": "1.06",
+      "--fl-drift-period": "24s",
+      "--fl-in": ".6s",
+      "--fl-out": ".42s"
+    }
   }
 }

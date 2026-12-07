@@ -10,7 +10,8 @@ import { agentAccess } from "./remote/access";
  *   vaultLogApi       서버끼리 — 작업 서버가 금고 값을 쓰기 '전에' 한 줄을 넣는다(PUT /api/agent/vault/log, 머리글 x-agent-key).
  *                     넣었으면 200, 못 넣었으면 503 · 502 — 작업 서버는 200 이 아니면 금고를 쓰지 않는다
  *   readVaultActivity 손님 — 로그인한 본인의 기록(가명으로 좁힘)을 7일 요약 + 날짜별 묶음으로(GET /api/agent/access-log?before=) — 한 쪽 50 사건
- * 스위치 AGENT_VAULT_LOG_ENABLED="1" 일 때만(기본 꺼짐). 손님 길은 운영자 계정만(손님에게 여는 것은 약관 검토 뒤).
+ * 스위치 AGENT_VAULT_LOG_ENABLED="1" 일 때만(기본 꺼짐). 손님 길은 운영자 문(agentAccess "operator" — 모두에게 열기 OPEN_ALL_TO_SIGNED_IN 이면 로그인한 모든 계정).
+ * 화면(내 설정 줄 · /plan/my/activity)과 자료 길은 같은 문 하나(vaultActivityDoor)로 연다 — 화면만 열리고 길이 404 면 손님은 늘 '아직 기록이 없어요'를 본다(2026-12-07 점검 C-19).
  * 응답 · 오류 글에 줄 내용을 싣지 않는다.
  */
 export const VAULT_LOG_BODY_MAX_BYTES = 4 * 1024;
@@ -39,12 +40,22 @@ const YEAR_MS = 365 * 86_400_000;
 const READ_MAX = 5000;
 const fail = (status: number, code: string, message: string): AgentResult<never> => ({ status, body: { error: { code, message } } });
 
+/**
+ * 금고 사용 기록 문 하나 — 볼 수 있는 계정(sees: 화면은 gate.sees, 길은 agentAccess "operator" — 같은 판단) + 스위치 + 작업 서버 설정 + 저장소.
+ * 화면과 자료 길이 이 함수 하나로 열고 닫는다(규칙 시험 scripts/site-check-doors.test.ts — 화면이 열린 계정에는 자료 길도 열려 있다)
+ */
+export function vaultActivityDoor(sees: boolean, storeReady: boolean, env: Record<string, string | undefined> = process.env): boolean {
+  return sees && vaultLogEnabled(env) && runnerConfig(env) !== null && storeReady;
+}
+
 export async function readVaultActivity(identity: AgentIdentity | null, before: unknown, deps: VaultActivityDeps): Promise<AgentResult<VaultActivity>> {
   const env = deps.env ?? process.env;
   const config = runnerConfig(env);
-  if (!vaultLogEnabled(env) || !config || !deps.store) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
+  const open = (sees: boolean) => vaultActivityDoor(sees, Boolean(deps.store), env);
+  if (!open(true) || !config || !deps.store) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
   if (!identity) return fail(401, "ACCOUNT_LOGIN_REQUIRED", "로그인이 필요해요.");
-  if (!agentAccess(identity.email, deps, "operator")) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
+  // 본인 것만 — 아래 owner 는 로그인한 이 계정의 가명이다(남의 기록은 읽지 않는다)
+  if (!open(agentAccess(identity.email, deps, "operator"))) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
   const now = deps.now?.() ?? new Date();
   try {
     const owner = await ownerAlias(config.key, identity.userId);

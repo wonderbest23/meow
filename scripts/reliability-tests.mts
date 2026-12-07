@@ -221,6 +221,7 @@ suites.push("talk-web-search-first"); // 사실 질문은 웹 검색(일 시작 
 suites.push("intro-site-measured");
 suites.push("screen-rules-load"); // 화면 규칙 파일이 모두 읽힌다(합치기로 생긴 같은 import 두 줄 등)
 suites.push("hero-lens"); // 첫 화면 블랙홀 렌즈 — 대체 길 · 넘침 · 글/단추가 위 · 숨으면 멈춤 · 세로 스크롤 양보
+suites.push("first-loading"); // 첫 로딩은 한 모양(2026-12-07 사장님 '홈페이지처럼 나사 배경으로') — 모든 loading.tsx 는 자기 돌림표 없이 공용 부품 · 앱 첫 로딩 = FirstLoading(우주 그림 · 로고 · 가는 진행 줄) · 값은 우리 것 표 · 움직임 줄이기 · 가벼운 그림 · 앱 껍데기 시작 화면도 같은 값
 suites.push("web-app-only");
 suites.push("vault-info");
 suites.push("connect-apps");
@@ -294,6 +295,7 @@ suites.push("rules-inventory");
 suites.push("auth-session-survives"); // 로그인은 앱을 강제 종료해도 남는다 — 로그인 쿠키는 모두 수명 · 액세스 만료 시 미들웨어가 그리기 전에 갱신 · 서버 컴포넌트는 갱신 토큰을 소모하지 않는다(2026-12-07 앱 강제 종료 뒤 로그아웃)
 suites.push("customer-journey-sim"); // 운영 설정(wrangler.jsonc vars) 그대로, 운영자가 아닌 로그인 손님이 대화 → 계획서 카드 → 결제 길 · 홈페이지 · 대신 해 주기 · 휴대폰 안 브라우저 · 첨부 · 예약 · 웹 검색 · 하루 한도 · 기록 · 내 설정 · 운영자 전용 문까지 실제 라우트 함수로(가짜 AI · 가짜 작업 서버 · 메모리 DB, 2026-12-07)
 suites.push("tab-switch-skeleton", "alert-kinds", "tab-bar-place"); // 탭을 바꿔도 뼈대(제목 · 탭 줄)는 바로 보인다 · 알림 종류 다섯 줄은 기기 알림이 꺼져 있어도 줄과 저장이 있다 · 아래 탭 줄은 늘 같은 자리 · 키보드가 뜨면 가려진다(2026-12-06)
+suites.push("site-check-doors"); // 사이트 점검 C(2026-12-07) — 화면이 열린 계정엔 자료 길도(문 하나) · 꺼진 기능 주소는 안 부름 · 내 설정에서 연 화면은 ← 내 설정 + 옛 2칸 막대 없음 · 도움말에 없는 화면 요소 없음 · 꺼 둔 화면은 404 · 큰 글씨 넘침 없음 · 법적 고지 전화 · 메일 링크 · 링크 이름 = 가는 곳
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

@@ -1620,7 +1620,7 @@ try {
         else {
           const before = await switchOn();
           await page.evaluate(`document.querySelector("[data-my-switch=hidden] input")?.click()`); await settled();
-          if (await switchOn() === before) violations.push(`${at}px · 내 설정 › 알림 · '알림에 내용 숨기기'를 눌러도 바뀌지 않았어요`);
+          if (await switchOn() === before) violations.push(`${at}px · 내 설정 › 알림 · '알림에서 내용 가리기'를 눌러도 바뀌지 않았어요`);
           await page.reload({ waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
           await page.waitForSelector("[data-my-switch=hidden] input", { timeout: 20000 }).catch(() => {});
           if (await switchOn() === before) violations.push(`${at}px · 내 설정 › 알림 · 바꾼 알림 설정이 새로 연 뒤에 남지 않았어요`);

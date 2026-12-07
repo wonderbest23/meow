@@ -13,7 +13,8 @@ import My from "./My";
 import { MY_TITLE } from "./MyHead";
 import type { MenuRow } from "../../../lib/prefs/settings-menu";
 import { connectionSettingsEnabled } from "../../../lib/agent/connection-settings";
-import { vaultActivityEnabled } from "../../../lib/agent/vault-activity-view";
+import { vaultActivityDoor } from "../../../lib/agent/vault-log-api";
+import { agentVaultLogStore } from "../../../lib/agent/vault-log-server";
 import { accountProtectionEnabled } from "../../../lib/account-protection";
 import { LocaleCookieClear, LocalePicker } from "./LocalePicker";
 
@@ -39,7 +40,7 @@ export default async function MyPage() {
   // 권한 · 금고 기록 줄은 모두에게 열기(gate.sees)로 열리고, 계정 보호(2단계 인증) 줄은 진짜 운영자만(강제가 운영자에게만 걸린다 — lib/account-auth.ts)
   const operatorRows: MenuRow[] = [
     ...(gate.sees && connectionSettingsEnabled() ? [{ id: "connection-settings", label: t("ko", "my.row.connection-settings"), icon: "plug" as const, href: "/plan/my/connection-settings" }] : []),
-    ...(gate.sees && vaultActivityEnabled() ? [{ id: "vault-activity", label: t("ko", "my.row.vault-activity"), icon: "doc" as const, href: "/plan/my/activity" }] : []),
+    ...(vaultActivityDoor(gate.sees, agentVaultLogStore() !== null) ? [{ id: "vault-activity", label: t("ko", "my.row.vault-activity"), icon: "doc" as const, href: "/plan/my/activity" }] : []),
     ...(gate.operator && accountProtectionEnabled() ? [{ id: "protection", label: t("ko", "my.row.protection"), icon: "shield" as const, href: "/plan/my/protection" }] : []),
   ];
   // 화면 언어 — 운영자 + I18N_ENABLED=1 일 때만 고른 언어 → 브라우저 언어 → 한국어(lib/i18n/server.ts). 꺼져 있으면 한국어 · 언어 줄 없음 · 남은 고른 언어는 지운다
