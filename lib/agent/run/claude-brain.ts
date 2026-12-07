@@ -3,6 +3,8 @@ import { prepareFields } from "../fill";
 import type { AgentRecipe, AgentVault } from "../types";
 import type { CostMeter, LimitScope } from "./cost-meter";
 import { aiFailKind, BRAIN_RETRY, FAIL_KINDS, failLine } from "./fail-kinds";
+import { elementAt, irreversibleButton } from "./guard";
+import { imageInfo } from "./image-size";
 import type { AgentAction, Brain, BrainInput, HumanReason, Observation, SealedRefView } from "./types";
 
 /*
@@ -128,9 +130,24 @@ export const STOP_BEFORE_RULE = "- If the customer said to stop before a step (d
  * 부탁한 행동이 끝나면 곧바로 finish — 확인하러 다른 쪽(장바구니 · 주문 목록 · 보낸 편지함)으로 돌아다니지 않는다.
  * 2026-12-07 운영 실행: 담기를 누른 뒤 finish 하지 않고 [장바구니 보기]로 가려 했다(AI 호출 21번 · 행동 11걸음)
  */
-export const DONE_RULE = "When the action the customer asked for has been done (the item is in the cart, the message is sent, the booking is made), call finish on the next turn. Do not open other pages to check or view the result (a cart page, an order list, a sent box) unless the customer asked to see it; what the current screen shows is enough for the summary.";
-/** 엔진이 승인받고 누른 뒤 두뇌에게 — 같은 규칙(DONE_RULE)을 그 자리에서 한 번 더 */
-export const PRESSED_DONE_HINT = "If that completes what the customer asked for, call finish now; do not go on to view or check it elsewhere.";
+export const DONE_RULE = "When the action the customer asked for has been done (the item is in the cart, the message is sent, the booking is made) and you have looked for its sign on the current screen (see the next rule), call finish on the next turn. Do not open other pages to check or view the result (a cart page, an order list, a sent box) unless the customer asked to see it or the current screen shows no sign that it worked (see the next rule); what the current screen shows is enough for the summary.";
+/**
+ * 되돌릴 수 있는 누르기(담기 · 저장 · 찜 …) 뒤 확인 — 누른 뒤 받은 화면에서 됐다는 표시(알림 · 개수 · 바뀐 단추)를 찾고, 없으면 기다렸다 한 번 더(많아야 두 번).
+ * 그래도 없으면 그 사이트의 장바구니 · 목록 화면을 한 번만 열어 본다(보기만 — 주문 · 결제 쪽으로 가지 않는다. 참고 앱 실측 2026-12-07: 담은 뒤 장바구니 화면으로 확인).
+ * 확인하려고 승인이 필요한 단추를 새로 누르지 않는다. 끝말에는 본 것을 그대로 적는다.
+ * 2026-12-07 운영 실행: 담기를 누른 뒤 '담긴 것은 확인하지 못했어요'로 끝났다(화면 그림이 두뇌에 가지 않던 탓도 있다 — image-size.ts)
+ */
+export const CHECK_AFTER_PRESS_RULE = "After you press something that changes a state on the site (adding to a cart, saving, following, choosing an option), the screen you get back is your check. Before finish, look on that screen for a sign that it worked: a message such as '담았습니다', a cart count that went up, the button turning into '담김' or '취소'. If no sign shows yet, use wait once and look again. If there is still no sign, you may open the site's own cart or list page once, only to see that the item is there: it is a page to view, so never go on from it toward ordering or paying. At most two checks in all. Never press another button that needs approval just to check. In finish.summary say what the screen showed (for example that the cart count went to 1), or, if no sign appeared, that the screen showed no sign yet.";
+/** 엔진이 승인받고 누른 뒤 두뇌에게 — 같은 규칙(DONE_RULE · CHECK_AFTER_PRESS_RULE)을 그 자리에서 한 번 더 */
+export const PRESSED_DONE_HINT = "If that completes what the customer asked for, look on the screen below for a sign that it worked (a message, a count that went up), then call finish now and say what you saw; do not go on to view or check it elsewhere.";
+/** 두뇌가 스스로 상태를 바꾸는 단추를 누른 뒤(승인 없이 — 단계가 허락한 담기 등) 두뇌에게 — 확인 규칙을 그 자리에서 */
+export const CHECK_HINT = "That press may have changed something on the site. Look on this screen for a sign that it worked before you finish (CHECK rule): if none shows yet, wait once and look again, and only then open the site's cart or list page once to see it; never go toward ordering or paying, and do not press anything that needs approval just to check.";
+/**
+ * 손님에게 쓰는 글(finish.summary · give_up.reason)에 두뇌 자신의 도구 · 능력 · 한계 이야기를 쓰지 않는다.
+ * 2026-12-07 운영 끝말: '화면을 직접 볼 수 없어서 …' · '브라우저를 닫는 기능이 없어서 창은 그대로 열려 있어요' — 손님이 할 수 있는 일이 없는 말.
+ * 코드 쪽 그물: finish-words.ts(같은 꼴의 문장을 끝말에서 거른다)
+ */
+export const FINISH_WORDS_RULE = "finish.summary and give_up.reason tell the customer what happened on the site and what is left for them. Never write about your own tools, abilities, or limits: not that you cannot see the screen, cannot close the browser or a tab, have no tool or function for something, took a screenshot, or used coordinates. The customer cannot act on that; leave it out.";
 /** give_up 글의 꼴 — 실패 종류 표의 손님 말과 같은 꼴(lib/agent/run/fail-kinds.ts failShape). 결과 차례는 이 꼴이면 AI 없이 그대로 전한다 */
 export const GIVE_UP_SHAPE = "give_up.reason has a fixed shape: first one sentence with the concrete reason, keeping the facts the page showed (for example the maintenance hours, or the error code in brackets such as (오류 503)); then, only if there are two real other ways, one question that offers both: '…해 드릴까요, 아니면 …해 드릴까요?'. If there is no other way, the reason sentence alone. Nothing else.";
 export const DEAD_END_LINE = `When the way you tried does not work (a page is missing or shows an error, a link leads nowhere, or the information is not where you expected), do not hand this to the customer yet. Try another way yourself: a different page or menu of the same site, the site's own search, or a public web search. Try at most ${ALTERNATE_TRIES} different ways. If none of them works, call give_up with one short line that says what you tried and what is left. This is only for dead ends: logins, CAPTCHAs, robot checks, and pages that block automated visits still follow the rules above.`;
@@ -228,10 +245,12 @@ export function buildSystemPrompt(input: { goal: string; recipe?: AgentRecipe; v
     "- Do not press Return inside a form; it submits the form. A search box is the exception.",
     "- The screen is small and pages are longer than one screen. Scroll down and check the rest before deciding.",
     STOP_BEFORE_RULE,
+    `- ${CHECK_AFTER_PRESS_RULE}`,
     "- When the job is finished, call finish. If the page shows a receipt or reference number (접수 번호), pass it exactly as shown. If you cannot make progress, call give_up with the reason.",
     "",
     "## Writing to the customer",
     "ask_human.message, ask_choice.question, finish.summary, and give_up.reason are shown to the customer as they are. Write them in plain, polite Korean (해요체), one or two short sentences, without technical words. In ask_human.message say what to do and, if some fields are left for them, which ones.",
+    FINISH_WORDS_RULE,
     GIVE_UP_SHAPE,
   ].join("\n");
 }
@@ -272,11 +291,10 @@ export function mapKey(text: string): string | null {
   return KEY_NAMES[raw.toLowerCase()] ?? (/^(Arrow(Up|Down|Left|Right)|F\d{1,2})$/.test(raw) ? raw : null);
 }
 
-/** PNG 머리에서 그림 크기를 읽는다 */
+/** PNG 머리에서 그림 크기를 읽는다(PNG 만 — 두뇌는 PNG · JPEG 를 함께 읽는 imageInfo 를 쓴다) */
 export function pngSize(png: Uint8Array): { width: number; height: number } | null {
-  if (png.length < 24 || png[0] !== 0x89 || png[1] !== 0x50 || png[2] !== 0x4e || png[3] !== 0x47) return null;
-  const at = (i: number) => ((png[i] << 24) | (png[i + 1] << 16) | (png[i + 2] << 8) | png[i + 3]) >>> 0;
-  return { width: at(16), height: at(20) };
+  const info = imageInfo(png);
+  return info && info.mediaType === "image/png" ? { width: info.width, height: info.height } : null;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -375,6 +393,8 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
   let held: Anthropic.ToolResultBlockParam[] = [];
   /** 이 실행에서 AI 호출을 다시 시도한 횟수 — BRAIN_RETRY.perRun 까지(비용이 두 배로 새지 않게) */
   let retried = 0;
+  /** 두뇌가 마지막으로 고른 걸음을 정한 화면 — 누른 것이 상태를 바꾸는 단추였는지 그 화면의 요소로 본다(값은 두뇌 밖으로 나가지 않는다) */
+  let decidedOn: BrainInput["observation"] | null = null;
   const trace = (item: ClaudeTrace) => options.onTrace?.(item);
   const stop = (why: string, customer: string): AgentAction => { trace({ type: "stop", why }); meter.end(); return { kind: "fail", reason: customer }; };
 
@@ -397,21 +417,24 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
     if (last?.by === "human" && before?.by === "agent" && before.outcome === "asked") return { text: `Not done by you: the safety layer handed this step to the customer instead (${before.reason ?? "customer-only action"}). The customer has finished their part and handed the screen back. Continue from the current screen.`, error: true, code: "safety_handoff" };
     // 막힌 까닭의 종류를 알면(없는 주소 · 내부 주소 …) 그 종류의 설명 — 없는 주소를 안전 막힘으로 말하지 않는다(fail-kinds.ts)
     if (last?.by === "agent" && last.outcome === "blocked") return { text: last.fail && FAIL_KINDS[last.fail].brain ? FAIL_KINDS[last.fail].brain : `Blocked by the safety layer and not done: ${last.reason ?? "not allowed"}. Choose a different step.`, error: true, code: "blocked" };
+    // 스스로 누른 것이 상태를 바꾸는 단추(담기 · 저장 · 예약 …)였다 — 끝내기 전에 이 화면에서 됐다는 표시를 찾게(CHECK_AFTER_PRESS_RULE)
+    if (action.kind === "click" && !action.hold && last?.by === "agent" && last.outcome === "ok" && decidedOn && irreversibleButton(elementAt(decidedOn.elements, action.x, action.y)) === "submit") return { text: `OK. ${CHECK_HINT}`, error: false, code: "ok" };
     return { text: "OK", error: false, code: "ok" };
   }
 
   function screenBlocks(input: BrainInput): Block[] {
-    const png = input.observation.screenshot;
-    const size = png ? pngSize(png) : null;
+    const shot = input.observation.screenshot;
+    // 그림 종류는 머리에서 읽는다 — 서버 브라우저는 PNG, 기기 안 브라우저는 JPEG(image-size.ts)
+    const size = shot ? imageInfo(shot) : null;
     const scale = size && options.screen ? { x: size.width / options.screen.width, y: size.height / options.screen.height } : { x: 1, y: 1 };
     const blocks: Block[] = [{ type: "text", text: describeScreen(input.observation, input.sealed, scale) }];
-    if (png && size) blocks.push({ type: "image", source: { type: "base64", media_type: "image/png", data: toBase64(png) } });
+    if (shot && size) blocks.push({ type: "image", source: { type: "base64", media_type: size.mediaType, data: toBase64(shot) } });
     else blocks.push({ type: "text", text: "(No screenshot this turn. Use the element list.)" });
     return blocks;
   }
   /** 그림 좌표 → 화면 좌표 */
   function toScreen(input: BrainInput, x: number, y: number): { x: number; y: number } {
-    const size = input.observation.screenshot ? pngSize(input.observation.screenshot) : null;
+    const size = input.observation.screenshot ? imageInfo(input.observation.screenshot) : null;
     if (!size || !options.screen) return { x: Math.round(x), y: Math.round(y) };
     return { x: Math.round(x * options.screen.width / size.width), y: Math.round(y * options.screen.height / size.height) };
   }
@@ -554,6 +577,7 @@ export function createClaudeBrain(options: ClaudeBrainOptions): Brain & { readon
         pending = { ...target, action: first };
         queue = rest;
         if (first.kind === "done" || first.kind === "fail") meter.end();
+        decidedOn = input.observation;
         return first;
       }
       return stop(FAIL_KINDS.ai_stuck.why, failLine("ai_stuck"));
