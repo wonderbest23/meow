@@ -159,7 +159,7 @@ export async function POST(request: Request) {
   request.signal.addEventListener("abort", () => { if (!finishOnServer) abort.abort(); }, { once: true });
   const turnWork = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
       let closed = false;
-      // 손님에게 보인 글 · 카드 — 하나도 없이 실패한 차례 · 우리 쪽 오류로 끊긴 차례는 하루 횟수에서 뺀다(lib/talk/limits.ts)
+      // 손님에게 보인 글 · 카드(기록 · 끊김 표시용). 하루 횟수는 우리 쪽 오류로 끊긴 차례만 돌려준다 — 손님이 끊은 차례는 글이 없어도 센다(lib/talk/limits.ts)
       const shown = { text: 0, cards: 0 };
       let cut = false;
       const emit = (event: TalkEvent) => { recorder?.see(event); if (event.type === "text" && event.text.trim()) shown.text += 1; if (event.type === "card") shown.cards += 1; if (closed) return; try { controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)); } catch { closed = true; } };
@@ -271,14 +271,14 @@ export async function POST(request: Request) {
           { model: searchMeter && webSearch.length ? meteredWebSearchModel(turnModel, searchMeter) : turnModel, system: talkSystemPrompt({ ...(turnTools === TALK_TOOLS ? {} : { tools: turnTools }), ...(planOptional ? { rules: planOptionalRules() } : { mode: "plan-first" as const }) }) + talkWebSearchRuleFor(webSearch), tools: report && !otherWay ? RESULT_CARD_TOOLS : turnTools, context, maxSteps: report && !otherWay ? 1 : talkMaxSteps(), retry: talkModelRetryEnabled(), ...(webSearch.length ? { serverTools: webSearch } : {}) });
         console.log("[talk]", JSON.stringify({ event: "turn", reason: result.reason, steps: result.steps, tools: result.toolCalls }));
         cut = result.reason === "failed";
-        if (turnWasCut(result, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
+        if (turnWasCut(result, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
       } catch {
         cut = true;
         emit({ type: "error", code: "failed", message: talkFailLine("failed") });
         // 글이 나오다 끊겼다(명세 02 §2-1 system chat_response_interrupted)
         if (shown.text) emit({ type: "system", event: "chat_response_interrupted" });
         emit({ type: "done", reason: "failed", steps: 0 });
-        if (turnWasCut({ reason: "failed" }, shown, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
+        if (turnWasCut({ reason: "failed" }, { aborted: abort.signal.aborted })) await refundTalkTurn(identity.userId).catch(() => undefined);
       }
       await recorder?.finish(cut || abort.signal.aborted).catch(() => undefined);
       closed = true;
