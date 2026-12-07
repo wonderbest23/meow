@@ -3,7 +3,7 @@ import { fillAllowed, scopeHost } from "../vault-login/scope";
 import { vaultCardFits } from "../vault-login/other-way";
 import { LOGIN_LOOK_MS, LOGIN_MAX_FAILS, loginOutcome, pressesLogin, type LoginTrial } from "../vault-login/login-watch";
 import { loginWays, wayKind, wayNames, waysHint, type LoginWayKind } from "../vault-login/ways";
-import { APPROVAL_APP, approvalShown, CODE_WRONG, codeShown, DEMAND_SAY, demandCell, demandLine, demandOf, foundIdIn, isCodeField, resendButton, TIME_PASSED } from "./demands";
+import { APPROVAL_APP, approvalShown, CODE_WRONG, codeShown, DEMAND_SAY, demandCell, demandLine, demandOf, foundIdIn, isCodeField, qrLoginShown, resendButton, TIME_PASSED } from "./demands";
 import { connectionForSite } from "../connections";
 import { prepareFields } from "../fill";
 import { findIdentityElement, formatIdentity, IDENTITY_APPROVED_LABEL, IDENTITY_METHODS, IDENTITY_PICK_MESSAGE, identityMethodsOn, identityPickedLine, identityScreenShown, type IdentityStep } from "../identity";
@@ -18,10 +18,10 @@ import { checkUrl, onSites, privateAddress, siteName, type UrlGate } from "./net
 import { chosenLabel, RequestBook, type AgentRequest, type RequestAnswer, type RequestSpec } from "./requests";
 import { defaultAnswerMessage, requestCardEnabled } from "./request-card";
 import { loginSaveAllowed } from "./site-policy";
-import { blockedLine, detectSiteBlock } from "./site-block";
+import { blockedLine, detectSiteBlock, withSubject } from "./site-block";
 import { FAIL_KINDS, failLine, hostLookupKind, resolvedKind, type FailKind } from "./fail-kinds";
 import { groundNumbers, NumberBook, UNCHECKED_NOTE, valuesGrounded } from "./number-guard";
-import { routeFor } from "../site-routes";
+import { routeFor, routeOrDefault } from "../site-routes";
 import { clickStep, scrollStep, selectStep, typeStep } from "./step-names";
 import { cleanFinishWords, FINISH_FALLBACK } from "./finish-words";
 import type { AgentAction, AgentTask, Brain, BrowserDriver, HistoryItem, HumanInput, HumanReason, Observation, RunActivity, RunState, ScreenElement, ScreenRead, SealedAccess, SealedRefView } from "./types";
@@ -99,6 +99,11 @@ export type RunOptions = {
   connectionModes?: ConnectionPermissionTable | null;
   /** 어디서 열렸는가 — device: 손님 휴대폰 안 브라우저(lib/agent/device). 엔진은 이것으로 아무것도 바꾸지 않고 상태에만 싣는다(손님 화면이 넘겨받기 대신 기기 화면을 연다) */
   where?: "device";
+  /**
+   * 서버 브라우저 일인데 손님 휴대폰 안 브라우저가 이어받을 수 있다(앱 손님 + 기기 문 + 지금 보는 일 — lib/agent/where.ts phoneCanTakeOver, 작업 서버가 넘긴다).
+   * 기기 일(where:"device")에는 작업 서버가 싣지 않는다. 이때 QR 찍기 로그인 화면을 만나면 넘기지 않고 끝내며 blocked{kind:"app_login"} 을 남긴다 → 대화가 휴대폰 안에서 이어 간다. 없으면 예전 그대로(웹 손님은 PC 로 찍을 수 있다)
+   */
+  phoneNext?: boolean;
   /** 봉인된 금고 창구(손님 한 명) — 없으면 금고 없이 돈다 */
   sealed?: SealedAccess;
   /** 금고형 로그인 카드로 묻는가(작업 서버가 금고형 로그인을 받을 수 있을 때 — 스위치 AGENT_VAULT_LOGIN_ENABLED). 로그인 화면에서 저장한 로그인이 없으면 화면 넘겨받기 대신 카드 */
@@ -633,6 +638,21 @@ export class AgentRun {
     return "stop";
   }
 
+  /**
+   * QR 찍기 로그인 화면(demands.ts qrLoginShown) — 서버 브라우저 일 + 휴대폰이 이어받을 수 있음(opts.phoneNext)일 때만.
+   * 화면을 넘기지 않고(찍을 수 없는 QR) 두뇌도 다시 부르지 않고 끝낸다. 막힌 자리는 이 일이 처음 연 사이트(로그인 사이트가 아님) — 대화가 거기서 휴대폰 안으로 다시 시작한다
+   */
+  private async phoneLogin(observation: Observation): Promise<boolean> {
+    // 기기 일에는 작업 서버가 phoneNext 를 싣지 않는다(core.ts — 엔진은 where 로 갈래를 타지 않는다)
+    if (!this.opts.phoneNext || this.opts.connect || !qrLoginShown(observation)) return false;
+    const here = siteName(observation.url);
+    const first = [...this.openedSites.keys()].find((site) => site !== here) ?? here;
+    if (!first) return false;
+    this.data.blocked = { site: first, kind: "app_login", signal: "QR 로그인" };
+    await this.finish("failed", failLine("login_needs_phone", withSubject(routeOrDefault(`https://${first}/`).name)));
+    return true;
+  }
+
   private async observe(known?: string): Promise<Observation> {
     const { driver, brain } = this.opts;
     const [url, title, read] = [known ?? await driver.url(), await driver.title(), await driver.read()];
@@ -687,6 +707,9 @@ export class AgentRun {
           if (look === "paused") break;
           if (look === "again") continue;
         }
+
+        // QR 찍기 로그인 — 서버 브라우저에서는 같은 휴대폰을 든 손님이 찍을 수 없다. 휴대폰이 이어받을 수 있으면 여기서 끝내고 휴대폰 안으로(phoneLogin)
+        if (await this.phoneLogin(observation)) break;
 
         // 손님만 가진 것을 요구하는 화면(인증번호 · 앱 승인 · 찾은 아이디) — 두뇌에게 묻기 전에 엔진이 표대로 넘긴다(demands.ts)
         const demand = await this.demandStep(observation);

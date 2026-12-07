@@ -30,12 +30,12 @@ const flat = (value: unknown) => (typeof value === "string" ? value.replace(/\s+
  * 기기 길은 '(이어서:' — 기기에서도 막히면 다른 길(웹 검색 · 다른 사이트)을 한 번 더 해 본다. 다른 길은 ANOTHER_WAY_MARK — 또 막히면 끝
  * 지금까지 한 것은 에이전트 걸음의 한 줄들(작업 서버가 적은 글 · 값은 없다)에서 마지막 셋까지
  */
-export function carriedGoal(goal: string, blockedSite: string, steps: ReadonlyArray<{ by: string; text: string }> = [], how: "device" | "other" = "device"): string {
+export function carriedGoal(goal: string, blockedSite: string, steps: ReadonlyArray<{ by: string; text: string }> = [], how: "device" | "other" = "device", why: "blocked" | "app_login" = "blocked"): string {
   const base = flat(goal);
   const name = routeOrDefault(`https://${blockedSite}/`).name;
   const done = steps.filter((step) => step.by === "agent").map((step) => flat(step.text)).filter(Boolean).slice(-3).join(" / ");
   const note = how === "device"
-    ? `(이어서: 서버 브라우저가 ${name}에서 막혀 휴대폰 안 브라우저로 이어서 해요${done ? ` · 지금까지: ${done}` : ""})`
+    ? `(이어서: ${why === "app_login" ? `${name} 로그인이 휴대폰으로 QR 코드를 찍는 방식이라` : `서버 브라우저가 ${name}에서 막혀`} 휴대폰 안 브라우저로 이어서 해요${done ? ` · 지금까지: ${done}` : ""})`
     : `${ANOTHER_WAY_MARK} ${name}은(는) 열리지 않아요 · 같은 정보가 있는 다른 사이트나 웹 검색으로)`;
   const room = GOAL_MAX - note.length - 1;
   if (room < 20) return base.slice(0, GOAL_MAX);
@@ -75,7 +75,7 @@ export async function reportFollowUp(run: WorkReportRun & Partial<Pick<RunState,
   if (pick?.where !== "device" || !context.startDevice) return plain();
   const goal = flat(run.goal) || flat(run.title) || "맡긴 일";
   const startUrl = /^https:\/\//.test(route.web) && siteName(route.web) === siteName(`https://${run.blocked.site}/`) ? route.web : `https://${run.blocked.site}/`;
-  const started = await context.startDevice({ goal: carriedGoal(goal, run.blocked.site, run.steps ?? [], "device"), startUrl, where: "device", ...(context.planId ? { planId: context.planId } : {}) }).catch(() => ({ ok: false as const }));
+  const started = await context.startDevice({ goal: carriedGoal(goal, run.blocked.site, run.steps ?? [], "device", run.blocked.kind === "app_login" ? "app_login" : "blocked"), startUrl, where: "device", ...(context.planId ? { planId: context.planId } : {}) }).catch(() => ({ ok: false as const }));
   if (!started.ok) return plain();
   const report = workReport(run, { deviceBrowser: true, continued: true })!;
   const title = flat(run.title).slice(0, 20) || "맡긴 일";

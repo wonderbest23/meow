@@ -71,6 +71,15 @@ export function whereToRun(input: WhereInput): WhereAnswer {
   return row ? { where: row.where, why: row.why, row: row.id } : { where: "server", why: "표에 없는 칸 — 예전 그대로 서버 브라우저", row: "unlisted" };
 }
 
+/**
+ * 서버 브라우저에서 돌다가 휴대폰 안 브라우저가 이어받을 수 있는 일인가 — 앱 안 + 기기 문 + 손님이 지금 보는 일 + 그 사이트 휴대폰 칸 열림.
+ * 서버에서 QR 찍기 로그인처럼 같은 휴대폰으로는 할 수 없는 손님 차례를 만나면 그 자리에서 휴대폰 안으로 옮겨 잇는다(작업 서버 phoneNext · runner.ts phoneLogin).
+ * 표가 device 로 보내는 칸은 모두 이 조건 안이다(규칙 시험 scripts/app-login-to-phone.test.ts)
+ */
+export function phoneCanTakeOver(input: WhereInput): boolean {
+  return input.inApp && input.door && input.job === "now" && input.siteDevice;
+}
+
 /** 입력 값 목록의 모든 조합 — 시험용(값을 더하면 조합이 저절로 늘어난다) */
 export function allWhereInputs(): WhereInput[] {
   let out: Array<Partial<WhereInput>> = [{}];

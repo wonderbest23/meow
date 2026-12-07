@@ -35,7 +35,7 @@ import type { WorkResult } from "./result-cards";
 import { CONNECT_NEED_TOOLS, connectCardShown, WORK_AFTER_CONNECT_CARD } from "./connect-need";
 import { connectionForSite } from "../agent/connections";
 import { routeOrDefault, serverBrowserClosed } from "../agent/site-routes";
-import { whereToRun, type WorkJob } from "../agent/where";
+import { phoneCanTakeOver, whereToRun, type WorkJob } from "../agent/where";
 import { sameAsk } from "./work-active";
 import { admitWork, aheadRun, queuedGoal, queueLine, QUEUED_FULL_SAY, QUEUED_PER_TURN, QUEUED_SAY, type WorkGate } from "./work-line";
 
@@ -92,7 +92,7 @@ export type TalkToolContext = {
    */
   work?: {
     /** where:"device" — 손님 휴대폰 안 브라우저로(deviceBrowser 가 true 일 때만 부른다 · 문지기는 lib/agent/remote/service.ts) */
-    start(spec: { goal: string; startUrl?: string; recipeId?: string; planId?: string; where?: "device"; /** 조건을 바꿔 다시 시작할 때 방금 거둔 일 번호(lib/talk/change-work.ts) */ replacing?: string }): Promise<{ ok: true; runId: string } | { ok: false; message: string }>;
+    start(spec: { goal: string; startUrl?: string; recipeId?: string; planId?: string; where?: "device"; /** 서버 브라우저 일인데 휴대폰 안 브라우저가 이어받을 수 있다(lib/agent/where.ts phoneCanTakeOver) — 문지기는 lib/agent/remote/service.ts */ phoneNext?: true; /** 조건을 바꿔 다시 시작할 때 방금 거둔 일 번호(lib/talk/change-work.ts) */ replacing?: string }): Promise<{ ok: true; runId: string } | { ok: false; message: string }>;
     pending(): Promise<{ runId: string; request: Pick<AgentRequest, "id" | "kind" | "message" | "options"> } | null>;
     answer(runId: string, requestId: string, answer: RequestAnswer): Promise<boolean>;
     /**
@@ -451,7 +451,10 @@ export const TALK_TOOLS: TalkTool[] = [
        * 어디서 돌릴지 — 표 하나(lib/agent/where.ts). 기기 길이 열려 있을 때(앱 안 + 기기 문 = context.deviceBrowser)만 묻는다:
        * 닫혀 있으면 표의 답은 언제나 server 라 묻지 않고 아래 예전 길 그대로(연결 상태 · 본인확인 같은 추가 읽기도 없다 — scripts/where-to-run.test.ts 가 고정)
        */
-      const pick = context.deviceBrowser ? whereToRun({ inApp: true, door: true, job: context.workJob ?? "now", serverLogin: await serverLoginFor(context, site, Boolean(app)), serverBlocked: serverBrowserClosed(site), siteDevice: routeOrDefault(site).routes.device_browser.ok }) : null;
+      const whereIn = context.deviceBrowser ? { inApp: true, door: true, job: context.workJob ?? "now", serverLogin: await serverLoginFor(context, site, Boolean(app)), serverBlocked: serverBrowserClosed(site), siteDevice: routeOrDefault(site).routes.device_browser.ok } : null;
+      const pick = context.deviceBrowser ? whereToRun(whereIn!) : null;
+      // 서버 브라우저로 가도 휴대폰이 이어받을 수 있는 일이면 싣는다 — QR 찍기 로그인을 만나면 작업 서버가 끝내고 결과 차례가 휴대폰 안으로 이어 간다(lib/agent/where.ts phoneCanTakeOver)
+      const phoneNext = whereIn !== null && phoneCanTakeOver(whereIn);
       if (pick?.where === "device") {
         const onDevice = await context.work.start({ goal: sendGoal, ...(startUrl ? { startUrl } : recipe?.site?.url ? { startUrl: recipe.site.url } : {}), ...(context.planId ? { planId: context.planId } : {}), where: "device" });
         if (onDevice.ok) {
@@ -466,7 +469,7 @@ export const TALK_TOOLS: TalkTool[] = [
       // 휴대폰 안에서 돌리지 않거나 열지 못했다 — 서버 브라우저를 막는 것을 이미 아는 사이트(표)면 서버 브라우저로는 시작하지 않고, 이 차례에 다른 길(웹 검색 · 같은 정보가 있는 다른 사이트)로 먼저 알아본다(lib/talk/blocked.ts)
       const closed = closedSiteAnswer(site, { ...context, deviceBrowser: false });
       if (closed) { (context.avoidSites ??= []).push(...closedSites(site)); return closed; }
-      const started = await context.work.start({ goal: sendGoal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), ...(context.planId ? { planId: context.planId } : {}) });
+      const started = await context.work.start({ goal: sendGoal, ...(startUrl ? { startUrl } : {}), ...(recipe ? { recipeId: recipe.id } : {}), ...(context.planId ? { planId: context.planId } : {}), ...(phoneNext ? { phoneNext: true as const } : {}) });
       if (!started.ok) return { error: "could not start", say: started.message || "지금은 시작하지 못했어요." };
       if (context.turn) context.turn.startedThisTurn = started.runId;
       context.emit({ type: "card", card: { ...base, runId: started.runId, ...(app ? { identity: { app } } : {}) } });

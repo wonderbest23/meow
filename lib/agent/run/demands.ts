@@ -68,6 +68,19 @@ export function approvalShown(observation: Pick<Observation, "text" | "elements"
   return APPROVAL_ASK.test(observation.text ?? "") && !fields(observation).some((el) => el.inputType === "password" || isCodeField(el) || el.inputType === "text");
 }
 
+/*
+ * QR 찍기 로그인 — 'QR 코드를 휴대폰으로 찍어(스캔해) 로그인' 화면(2026-12-07 사장님: 다른 앱으로 넘기는 로그인은 휴대폰 안 브라우저에서).
+ * 서버 브라우저에 뜬 QR 은 같은 휴대폰을 든 손님이 찍을 수 없다. 아이디 · 비밀번호 칸이 보이면 아니다(QR 은 다른 길 링크일 뿐 — 그 칸으로 한다).
+ * 앱 승인 알림(approvalShown)은 여기가 아니다 — 알림이 손님 휴대폰으로 가니 서버에서도 된다
+ */
+const QR_SCAN = /(QR|큐알)\s*(코드)?[^.\n]{0,40}(스캔|촬영|찍|인식|비춰)|(스캔|촬영|찍어|인식)[^.\n]{0,20}(QR|큐알)|scan(ning)?[^.\n]{0,40}QR|QR[^.\n]{0,20}scan/i;
+const LOGIN_WORDS = /로그인|log\s*in|sign\s*in/i;
+export function qrLoginShown(observation: Pick<Observation, "text" | "elements">): boolean {
+  const text = observation.text ?? "";
+  if (!QR_SCAN.test(text) || !LOGIN_WORDS.test(text)) return false;
+  return !fields(observation).some((el) => el.inputType === "password" || el.inputType === "text" || el.inputType === "email" || el.inputType === "tel");
+}
+
 /** 다시 받기 · 다시 보내기 단추(제출 단추는 아님) */
 const RESEND = /다시\s*(받기|보내기|요청|전송)|재\s*(전송|발송|요청)|인증\s*(번호|코드)?\s*재/;
 export function resendButton(elements: readonly ScreenElement[] | undefined): ScreenElement | null {
