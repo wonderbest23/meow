@@ -1,5 +1,5 @@
 import { reusedFromRows } from "./reply-style";
-import { displayValue, keyFields, prepareFields, VAULT_LABEL } from "../agent/fill";
+import { taskFields, taskRows } from "../agent/task-fields";
 import { IDENTITY_METHODS } from "../agent/identity";
 import { agentBoardHref, agentTaskHref } from "../agent/links";
 import { AGENT_RECIPES } from "../agent/recipes";
@@ -11,7 +11,6 @@ import { STATUS_WORDS, type ToolStatusWord } from "../agent/status-words";
 import { answerFits, type AgentRequest, type RequestAnswer } from "../agent/run/requests";
 import type { AgentRecipe } from "../agent/types";
 import { autoVault, koreaToday } from "../agent/vault";
-import { readCoach } from "../plan-builder/coach";
 import type { ServerPlan } from "../plan-builder/plan-server-store";
 import type { ToolDefinition } from "../llm/tool-turn";
 import { bundleDocuments, prepareDocuments, WORK_TOOL_SPECS } from "../work/tool";
@@ -234,15 +233,12 @@ export function resultCard(what: TalkResultKind, planId: string, line: string, i
   return { kind: "result", id, planId, what, title: RESULT_TITLE[what], line, href: resultHref[what](planId) };
 }
 
-/** 일 하나의 값 요약 카드 — 준비 화면 · 작업 서버로 가는 값과 같은 함수(autoVault + prepareFields)에서 나온다 */
+/** 일 하나의 값 요약 카드 — 준비 화면 · 작업 서버로 가는 값과 같은 함수(autoVault + taskFields — lib/agent/task-fields.ts)에서 나온다 */
 /** 손님이 직접 하는 것 — 본인확인을 서버가 대신 하는 일이면 '로그인'이 '앱에서 승인'으로 바뀐다 */
 const founderActions = (recipe: AgentRecipe, app: string | null | undefined) => (app ? recipe.customerActions.map((action) => (/로그인|인증/.test(action) ? `${app} 승인` : action)) : recipe.customerActions);
 export function taskCard(recipe: AgentRecipe, plan: Pick<ServerPlan, "id" | "title" | "answers">, today: string, remoteAvailable: boolean, id: string): Extract<TalkCard, { kind: "task" }> {
-  const auto = autoVault(plan, today);
-  const fields = prepareFields(recipe, auto.vault, { basis: auto.basis, notApplicable: auto.notApplicable });
-  // 손님이 정하지 않은 이름(첫 말에서 서비스가 지은 이름)은 상호 줄에 '짐작' 표시 — 손님이 이름을 말하거나 고치면(nameConfirmed) 사라진다
-  const nameGuessed = readCoach(plan.answers)?.business.nameConfirmed !== true;
-  const rows = keyFields(fields).map((field) => ({ label: field.vaultKey ? VAULT_LABEL[field.vaultKey] : field.label, value: displayValue(field), ...(field.basis === "guess" || (nameGuessed && field.basis !== "typed" && (field.vaultKey === "bizName" || field.vaultKey === "brandName")) ? { guess: true } : {}) }));
+  // 줄 = 준비 화면([넣을 내용 보기])과 같은 한 길(lib/agent/task-fields.ts — 이름 짐작 규칙 포함). 화면은 지금 사업으로 같은 함수를 다시 불러 그린다
+  const rows = taskRows(taskFields(recipe, plan, autoVault(plan, today)));
   const startable = remoteAvailable && Boolean(remoteRecipe(recipe.id));
   // 본인확인을 서버가 대신 하는 일 — 손님 몫의 '로그인'은 '앱에서 승인'으로 바뀐다
   const app = startable && recipe.identity ? IDENTITY_METHODS[recipe.identity.method].app : null;

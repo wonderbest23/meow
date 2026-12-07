@@ -42,3 +42,17 @@
 .picks button { flex: 1; min-height: 44px; border: 0; border-radius: 22px; background: #f4f4f4; color: #000000; font-size: 16px; font-weight: 600; cursor: pointer; }
 .picks button[aria-pressed="true"] { background: #000000; color: #ffffff; }
 .submit { min-height: 48px; border: 0; border-radius: 24px; background: #000000; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer; }
+
+/*
+ * 어두운 테마 — 위 실측 밝은 값은 그대로 두고 어두운 값만 덮는다(--ui-* 는 토큰표 각 색의 어두운 값 · components/workspace-theme.module.css).
+ * 규칙 시험: scripts/rule-dark-theme-colors.test.ts(고정한 검정 글 · 흰 판에는 이 덮개가 있어야 한다)
+ */
+:global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-card); }
+:global(html[data-app-theme="dark"]) :is(.search, .face, .field) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) :is(.search, .fold, .face) { color: var(--ui-icon); }
+:global(html[data-app-theme="dark"]) :is(.groupHead, .row, .emptyTitle, .field) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .search input { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.count, .emptyText.emptyText, .sheetNote.sheetNote) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) .picks.picks button { background: var(--ui-chip); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .picks.picks button[aria-pressed="true"] { background: var(--ui-ink); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) :is(.emptyButton, .submit) { background: var(--ui-ink); color: var(--ui-on-ink); }

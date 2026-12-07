@@ -50,3 +50,14 @@ button.row:focus-visible, a.row:focus-visible { outline: 2px solid #000000; outl
 .label { flex: 1; min-width: 0; overflow: hidden; color: #000000; font-size: 17px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .value { display: inline-flex; flex: none; align-items: center; gap: 8px; color: #7d7d7d; font-size: 15px; line-height: 20px; }
 .chevron { flex: none; width: 20px; height: 20px; color: #afafaf; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.screen) { background: var(--ui-page); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.menu, .face) { border-color: var(--ui-ring); background: var(--ui-card); }
+:global(html[data-app-theme="dark"]) :is(.menu button, .face) { color: var(--ui-icon); }
+:global(html[data-app-theme="dark"]) :is(.name, .row, .editTitle, .editGroupTitle, .editInput, .label) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.line, .editLine) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .row + .row::before { background: var(--ui-hair); }
+:global(html[data-app-theme="dark"]) :is(a.row:active, button.row:active) { background: var(--app-soft); }
+:global(html[data-app-theme="dark"]) :is(.ask) { background: var(--ui-ink); color: var(--ui-on-ink); }

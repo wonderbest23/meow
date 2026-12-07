@@ -2,7 +2,7 @@
 
 import { CheckCircle2, ChevronRight, CircleAlert, LogIn, MessageSquareText, RefreshCw, Send } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import AppFrame from "../../plan/AppFrame";
+import { SubScreen } from "../../plan/my/SubScreen";
 import { inquiryCategories, inquiryCategory, inquiryDraftSchema, inquiryPreview, inquirySchema, type InquiryDraft } from "../../../lib/support-chat/inquiry";
 import type { SupportChat } from "../../../lib/support-chat/repository";
 import PlanLoading, { Spinner } from "../../plan/PlanLoading";
@@ -11,9 +11,12 @@ import styles from "./support.module.css";
 import { StatusBadge } from "../../../components/status-badge";
 import { AppButton } from "../../../components/app-button";
 import { FieldHelp, Select, TextArea, TextField } from "../../../components/app-field";
-import { SettingsCard, SettingsDisclosure, SettingsHeader, SettingsHelpLink, SettingsNote, SettingsRow, SettingsSection, SettingsSegment } from "../../../components/settings-row";
+import { SettingsCard, SettingsDisclosure, SettingsHelpLink, SettingsNote, SettingsRow, SettingsSection, SettingsSegment } from "../../../components/settings-row";
 import { faqAnswer, supportFaqCategories } from "../../../lib/support-chat/faq";
 import { nativePlatform } from "../../../lib/native-app";
+
+/** 내 설정의 줄 이름과 같은 제목(lib/prefs/settings-menu.ts 'support' 줄) */
+export const SUPPORT_TITLE = "문의 · 문제 알리기";
 
 type Reply = { ownerScope: string; chat: SupportChat; requestId?: string; receivedMessageId?: string };
 type View = "write" | "history";
@@ -185,16 +188,18 @@ export default function SupportCenter() {
   const firstWaiting = waiting[0]?.inquiry ? inquiryPreview(waiting[0].inquiry.body) : null;
   const showThread = (id: string | undefined) => { setView("history"); setOpenThread(id ?? null); };
   /*
-   * 다른 화면과 같은 틀에 담는다(대표 요청 2026-10-15) — 예전엔 사이트 머리말을 따로 그려 앱에서 로고가 아이폰 상태바에 겹쳤다.
-   * lovable 구조 3단계 — 설정 틀(PC 설정 메뉴 · 판 안쪽 48 / 휴대폰 ‹ · 제목) + 설정 행 카드(components/settings-row).
-   * 시안의 '화면 캡처 붙이기'는 지금 문의 접수(/api/account/support)가 글만 받아 두지 않았다 — 시안 문서에 적음.
+   * 내 설정 › 문의 · 문제 알리기 — 다른 내 설정 하위 화면과 같은 틀(app/plan/my/SubScreen: ← 원 + 가운데 제목 · 아래 탭 줄 없음 · 화면 전체가 스크롤).
+   * 2026-12-07 손님 375px 누르기: 옛 틀(떠 있는 아래 단추 둘 · 머리줄과 본문에 '고객센터' 제목 두 번 · ‹ 단추)이었다. 본문 제목은 빼고 머리줄 하나만 둔다.
+   * 행 카드는 그대로 공용 부품(components/settings-row). '화면 캡처 붙이기'는 지금 문의 접수(/api/account/support)가 글만 받아 두지 않았다.
    */
-  return <AppFrame title="고객센터" settings="back"><div className={`${styles.page} plan-ui`} data-fill={loggedOut && !loading ? "" : undefined}>
-    <SettingsHeader title="고객센터" description="궁금한 점을 남기면 이 화면에서 답을 드려요."
-      aside={<>
+  return <SubScreen id="support" title={SUPPORT_TITLE} tone="gray"><div className={`${styles.page} plan-ui`} data-fill={loggedOut && !loading ? "" : undefined}>
+    <div className={styles.lead}>
+      <p>궁금한 점을 남기면 이 화면에서 답을 드려요.</p>
+      <div className={styles.leadActions}>
         {scope && !loading && <SettingsSegment label="고객센터 보기" value={view} onChange={setView} items={[{ value: "write", label: "문의하기" }, { value: "history", label: "문의 내역", count: inquiryCount }]} />}
         <SettingsHelpLink href="/plan/info">이용 안내</SettingsHelpLink>
-      </>} />
+      </div>
+    </div>
     <div className={styles.content}>
       {loading ? <PlanLoading fill note="문의 내역을 불러오고 있어요" /> : loggedOut ? <EmptyState as="section" className={styles.empty} icon={LogIn} title="로그인 후 문의를 남겨 주세요" actions={<AppButton variant="primary" href={loginHref}><LogIn size={19} />로그인하기<ChevronRight size={18} aria-hidden="true" /></AppButton>} /> : <>
         {scope && <>
@@ -251,5 +256,5 @@ export default function SupportCenter() {
         {error && <div className={styles.error} role="alert"><p>{error}</p>{!scope && !loggedOut && <AppButton variant="secondary" className={styles.secondary} onClick={() => void load()}><RefreshCw size={18} />다시 불러오기</AppButton>}</div>}
       </>}
     </div>
-  </div></AppFrame>;
+  </div></SubScreen>;
 }

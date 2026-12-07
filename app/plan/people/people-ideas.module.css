@@ -34,3 +34,10 @@ button.row { cursor: pointer; }
 .message { margin: 0; padding: 16px; border-radius: 12px; background: #fafafa; color: #000000; font-size: 16px; line-height: 22px; word-break: keep-all; }
 .action { min-height: 48px; border: 0; border-radius: 24px; background: #000000; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer; }
 .draft { margin: 0; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; text-align: center; word-break: keep-all; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.head, .name, .when, .chip, .row, .message) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.count, .line, .tag, .note, .blockTitle, .rowValue, .stepNo, .draft) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.idea) { background: var(--ui-card); }
+:global(html[data-app-theme="dark"]) :is(.chip, .row, .message) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .chip[aria-pressed="true"], :global(html[data-app-theme="dark"]) :is(.open, .action) { background: var(--ui-ink); color: var(--ui-on-ink); }

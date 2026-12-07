@@ -33,7 +33,7 @@
 .line { margin-top: 3px; overflow: hidden; color: #7d7d7d; font-size: 15px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .switch { position: absolute; top: 16px; right: 16px; box-sizing: border-box; width: 52px; height: 32px; padding: 4px; border: 0; border-radius: 16px; background: #dcdcdc; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .switch[aria-checked="true"] { background: #5693f0; }
-.switch > span { display: block; width: 24px; height: 24px; border-radius: 50%; background: #ffffff; transition: transform .15s ease; }
+.switch > span { --keep-light: "스위치 손잡이는 어두운 테마에서도 흰 원"; display: block; width: 24px; height: 24px; border-radius: 50%; background: #ffffff; transition: transform .15s ease; }
 .switch[aria-checked="true"] > span { transform: translateX(20px); }
 .switch:disabled { cursor: default; }
 .emoji { margin-right: 6px; font-weight: 400; }
@@ -132,3 +132,17 @@ button.calendarDay:focus-visible { outline: 2px solid var(--app-focus-ring, #256
 :global(html[data-app-theme="dark"]) :is(.confirmText, .recordLabel, .recordDate, .calendarDay, .runLine[data-kind="step"]) { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .confirmButtons [data-profile-confirm-button="cancel"] { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .confirmButtons [data-profile-confirm-button="delete"] { background: var(--app-text); color: var(--app-surface); }
+
+/* 어두운 테마 덮개(더함) — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
+:global(html[data-app-theme="dark"]) :is(.doneTitle) { color: var(--ui-empty-title); }
+:global(html[data-app-theme="dark"]) :is(.switch) { background: var(--ui-switch-off); }
+:global(html[data-app-theme="dark"]) .switch[aria-checked="true"] { background: var(--ui-switch-on); }
+:global(html[data-app-theme="dark"]) :is(.pen, .editor) { border-color: var(--app-line); background: var(--app-surface); }
+:global(html[data-app-theme="dark"]) :is(.pen, .toolClose, .editorHead .editorDelete) { color: var(--ui-icon); }
+:global(html[data-app-theme="dark"]) :is(.toolClose) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) .editorHead button { border-color: var(--app-line); background: var(--app-surface); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .editorHead [data-memory-editor-save] { border-color: var(--ui-ink); background: var(--ui-ink); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) :is(.editorTitle) { background: var(--ui-chip); color: var(--app-text); }
+:global(html[data-app-theme="dark"]) :is(.editorBody) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) .run::before { background: var(--app-line); }
+:global(html[data-app-theme="dark"]) .calendarDay[data-today] > span { background: rgb(0 136 255 / .24); }

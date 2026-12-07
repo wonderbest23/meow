@@ -12,3 +12,8 @@
 /* 들어오는 움직임 = 참고 앱 sheet-present(아래에서 360 · 0.48초 cubic-bezier(.22,1,.36,1)) · 막 dim-fade(0.25초 ease-out) — 앱 코드, lib/talk/app-code-tokens.json */
 @keyframes talk-sheet-up { from { transform: translateY(360px); } }
 @media (prefers-reduced-motion: reduce) { .scrim, .sheet { animation: none; } }
+
+/* 어두운 테마 — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
+:global(html[data-app-theme="dark"]) :is(.sheet) { background: var(--app-panel); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.handle) { background: var(--app-line-strong); }
+:global(html[data-app-theme="dark"]) :is(.title) { color: var(--ui-ink); }

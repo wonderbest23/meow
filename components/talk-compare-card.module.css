@@ -41,3 +41,11 @@
 .all { display: block; box-sizing: border-box; width: 100%; height: 48px; margin: 8px 0 0; padding: 0 16px; border: 0; border-radius: 24px; background: #ffffff; color: #000000; font: inherit; font-size: 15px; font-weight: 400; line-height: 20px; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform var(--rc-cmp-press-time); }
 .all:active { transform: scale(var(--rc-cmp-press-scale)); }
 .all:focus-visible { outline: 2px solid #000000; outline-offset: 2px; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.card) { background: var(--ui-chip); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.title, .line, .row .value, .item, .name) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.row .key, .sub) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) .row[data-best] .key { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.head) { border-color: var(--ui-hair); }
+:global(html[data-app-theme="dark"]) :is(.all) { background: var(--ui-card); color: var(--ui-ink); }

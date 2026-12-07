@@ -85,3 +85,12 @@
 .emojiGrid button:active, .emojiGrid button[aria-pressed="true"] { background: #e5e5e5; }
 /* 글 선택 — 구현(대입, 23 문서 C-4 지목): 길게 누른 상태의 들린 말풍선(talk.module.css .lifted) 그대로, 글만 고를 수 있게 */
 .selectable { pointer-events: auto !important; -webkit-user-select: text; user-select: text; cursor: text; }
+
+/* 어두운 테마 덮개(더함) — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
+:global(html[data-app-theme="dark"]) :is(.tileFile, .file small, .shotMissing, .emojiTabs button, .emojiHead) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.tileFile svg, .tileBusy, .file, .file svg, .badge[data-side="me"]) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.shot, .file, .badge) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) :is(.badge) { border-color: var(--app-bg); }
+:global(html[data-app-theme="dark"]) :is(.sheet) { background: var(--app-panel); }
+:global(html[data-app-theme="dark"]) :is(.sheetHandle) { background: var(--app-line-strong); }
+:global(html[data-app-theme="dark"]) .emojiGrid button:active, :global(html[data-app-theme="dark"]) .emojiGrid button[aria-pressed="true"] { background: var(--app-raised); }
