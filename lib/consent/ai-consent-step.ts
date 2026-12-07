@@ -97,3 +97,19 @@ export function aiConsentSheetReason(state: { viaSetting: boolean; account: bool
   if (state.entryScreen) return null;
   return "outside-chat";
 }
+
+/**
+ * 동의 단계의 [동의하고 시작]을 눌렀을 때 — 아무 일도 안 하는 칸은 없다(scripts/rule-no-silent-press.test.ts).
+ *   loading     안내를 아직 못 받았다 — 단추를 그리지 않는다(누를 수 없다)
+ *   saving      저장 중 — 단추 글이 '저장하고 있어요'로 바뀌어 있다
+ *   need_check  칸이 비었다 — 칸 바로 아래 안내 한 줄 + 동그라미를 빨갛게 · 누를 때마다 다시 보인다
+ *               (동의는 손님이 칸을 직접 눌러야 한다 — scripts/ui-rules.d/ai-consent-step.mjs '체크 없이 누르면 안내 한 줄(통과 없음)')
+ *   save        동의 기록 → 가려던 곳으로
+ * 2026-12-07 운영 iOS: 칸을 체크하지 않고 눌렀는데 반응이 없어 보였다(안내가 요약 아래 · 단추 위에 작게만 떴고, 다시 눌러도 그대로였다).
+ */
+export type AiConsentAgreePress = "loading" | "saving" | "need_check" | "save";
+export function aiConsentAgreePress(state: { ready: boolean; busy: boolean; checked: boolean }): AiConsentAgreePress {
+  if (!state.ready) return "loading";
+  if (state.busy) return "saving";
+  return state.checked ? "save" : "need_check";
+}

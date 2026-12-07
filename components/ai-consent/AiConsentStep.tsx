@@ -7,7 +7,7 @@ import { DEFAULT_LOGO } from "../site-header";
 import theme from "../workspace-theme.module.css";
 import accountStyles from "../../app/account/Account.module.css";
 import { consentBridge } from "../../lib/consent/ai-consent-client";
-import { AI_CONSENT_STEP_API } from "../../lib/consent/ai-consent-step";
+import { AI_CONSENT_STEP_API, aiConsentAgreePress } from "../../lib/consent/ai-consent-step";
 import { AI_CONSENT_LEAD, AI_CONSENT_SIGNUP_LABEL } from "../../lib/consent/ai-consent-text";
 import { safeNextPath } from "../../lib/http/safe-next";
 import { useT } from "../../lib/i18n/client";
@@ -21,9 +21,10 @@ import styles from "./ai-consent-step.module.css";
  * 간편 가입(구글 · 카카오 · 애플) · 동의 기록이 없는 계정을 서버 문(middleware → lib/consent/ai-consent-step.ts)이 여기로 보낸다. 앱 · 웹 같은 화면.
  * 모양은 가입 양식의 동의 목록 그대로: 체크 줄 'AI 국외 이전 동의(선택)' + 요약(받는 곳 · 보내는 것 · 쓰는 곳 · 보관 한 줄씩, 긴 글은 '자세히' · 처리방침).
  * 글은 서버 자료(GET /api/consent/ai 의 notice = 처리방침과 같은 aiTransferNotice) 그대로 — 여기서 짓지 않는다.
+ *   체크 없이 [동의하고 시작] → 칸 바로 아래 안내 한 줄 + 동그라미 빨갛게 · 누를 때마다 다시(aiConsentAgreePress — 아무 일도 안 하는 단추 없음)
  *   체크 + [동의하고 시작] → 동의 기록(POST /api/consent/ai, 보여 준 문구 버전) → 가려던 곳으로
  *   [동의하지 않고 계속] → '동의하지 않음' 표시(이 세션만 — AI 길은 닫힌 그대로) → AI 없이 할 수 있는 것 → [확인] → 가려던 곳으로
- * 규칙 시험: scripts/ai-consent-step.test.ts S5 · 화면 scripts/ui-rules.d/ai-consent-step.mjs
+ * 규칙 시험: scripts/ai-consent-step.test.ts S5 · scripts/rule-no-silent-press.test.ts · 화면 scripts/ui-rules.d/ai-consent-step.mjs
  */
 type Status = { agreed: boolean; version: string; account?: boolean; notice: AiTransferNotice };
 /* 안내 글은 번역 표 열쇠로 들고 있다가 그릴 때 읽는다(서버가 준 글은 그대로) */
@@ -38,6 +39,8 @@ export function AiConsentStep({ next }: { next: string | null }) {
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** 칸이 빈 채로 누른 횟수 — 누를 때마다 안내를 새로 띄운다(같은 글이어도 다시 읽힌다) */
+  const [nudge, setNudge] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -55,8 +58,15 @@ export function AiConsentStep({ next }: { next: string | null }) {
   }, [back]);
 
   const agree = async () => {
-    if (!status || busy) return;
-    if (!checked) { setProblem(NEED_CHECK); return; }
+    const press = aiConsentAgreePress({ ready: Boolean(status), busy, checked });
+    if (press === "loading" || press === "saving" || !status) return;
+    if (press === "need_check") {
+      setProblem(NEED_CHECK); setNudge((count) => count + 1);
+      const box = document.querySelector<HTMLInputElement>("[data-ai-consent-step] input[type=checkbox]");
+      box?.closest("label")?.scrollIntoView({ block: "center", behavior: "smooth" });
+      box?.focus({ preventScroll: true });
+      return;
+    }
     setBusy(true); setProblem(null);
     const response = await fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: status.version }) }).catch(() => null);
     if (!response?.ok) {
@@ -79,6 +89,7 @@ export function AiConsentStep({ next }: { next: string | null }) {
 
   const notice = status?.notice;
   const said = problem && OWN.includes(problem) ? tr(problem as MessageKey) : problem;
+  const needCheck = problem === NEED_CHECK;
   return <main className={`${theme.tokens} ${accountStyles.page} account-page plan-ui`} data-ai-consent-step={declined ? "declined" : notice ? "ask" : "loading"}>
     <section className={styles.step} aria-labelledby="ai-consent-step-title">
       <header className={styles.head}>
@@ -92,11 +103,14 @@ export function AiConsentStep({ next }: { next: string | null }) {
           <ol className={styles.steps}>{notice.freeActions.map((line, index) => <li key={line}><span className={styles.stepNo} aria-hidden="true">{index + 1}</span><span>{line}</span></li>)}</ol>
           <AppButton variant="inverse" className={styles.primary} onClick={() => window.location.replace(back)} data-ai-consent-step-continue="">{tr("aiStep.ok")}</AppButton>
         </> : <>
-          <ConsentList className={styles.list} items={[{
-            key: "aiTransfer", label: AI_CONSENT_SIGNUP_LABEL, required: false, href: notice.policyHref,
-            detail: <AiConsentSummary notice={notice} look="list" />,
-          }]} values={{ aiTransfer: checked }} onChange={(value) => { setChecked(Boolean(value.aiTransfer)); setProblem(null); }} />
-          {problem ? <p className={styles.problem} role="alert">{said}</p> : null}
+          <div data-consent-attention={needCheck || undefined}>
+            <ConsentList className={styles.list} items={[{
+              key: "aiTransfer", label: AI_CONSENT_SIGNUP_LABEL, required: false, href: notice.policyHref,
+              // 칸이 빈 채로 누르면 — 칸 바로 아래 한 줄(요약 위). 누를 때마다 새로 그린다(key)
+              detail: <>{needCheck ? <p key={nudge} className={styles.needCheck} role="alert" data-ai-consent-need-check="">{said}</p> : null}<AiConsentSummary notice={notice} look="list" /></>,
+            }]} values={{ aiTransfer: checked }} onChange={(value) => { setChecked(Boolean(value.aiTransfer)); setProblem(null); }} />
+          </div>
+          {problem && !needCheck ? <p className={styles.problem} role="alert">{said}</p> : null}
           <AppButton variant="inverse" className={styles.primary} data-incomplete={!checked || undefined} aria-disabled={busy || undefined} onClick={() => void agree()} data-ai-consent-step-agree="">{tr(busy ? "aiStep.saving" : "aiStep.agree")}</AppButton>
           <div className={styles.links}><AppButton variant="link" size="small" onClick={() => void decline()} data-ai-consent-step-decline="">{tr("aiStep.decline")}</AppButton></div>
         </>}
