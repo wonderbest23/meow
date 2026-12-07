@@ -22,3 +22,6 @@
 .swap { animation: firstSwap .26s ease both; }
 @keyframes firstSwap { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .swap { animation: none; } }
+
+/* 어두운 테마 덮개(더함) — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
+:global(html[data-app-theme="dark"]) :is(.why) { color: var(--ui-danger-text); }

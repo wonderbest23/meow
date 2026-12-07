@@ -7,7 +7,8 @@ import { useAgentRemoteRun } from "../../../components/agent-remote";
 import { AppButton } from "../../../components/app-button";
 import { FieldLabel, TextField } from "../../../components/app-field";
 import { StatusBadge } from "../../../components/status-badge";
-import { displayValue, prepareFields } from "../../../lib/agent/fill";
+import { displayValue } from "../../../lib/agent/fill";
+import { taskFields } from "../../../lib/agent/task-fields";
 import { agentBoardHref, agentTaskHref } from "../../../lib/agent/links";
 import { sitePressLineKo } from "../../../lib/agent/press-promise";
 import { findRecipe } from "../../../lib/agent/recipes";
@@ -114,7 +115,7 @@ function FieldRow({ field, onSave, beforeHref }: { field: PreparedField; onSave:
 export default function AgentTask() {
   const params = useParams<{ id: string }>();
   const recipe = findRecipe(decodeURIComponent(String(params?.id ?? "")));
-  const { plan, loaded, vault, meta, save, saveFailed } = useAgentPlan();
+  const { plan, loaded, meta, save, saveFailed } = useAgentPlan();
   /* 서버에서 대신 진행 — 기능이 켜져 있고 운영자 계정일 때만 단추가 생긴다(components/agent-remote.tsx). 그 밖에는 이 화면이 그대로다 */
   const remote = useAgentRemoteRun(plan && recipe?.status === "ready" && recipe.mode === "screen" ? { planId: plan.id, recipeId: recipe.id, title: recipe.title } : null);
   if (!loaded) return <AgentLoading title={recipe?.title ?? BOARD_TITLE} />;
@@ -132,7 +133,8 @@ export default function AgentTask() {
       </div></div>
     </AgentFrame>;
   }
-  const fields = prepareFields(recipe, vault, meta);
+  // 칸 = 대화의 작업 카드 줄과 같은 한 길(lib/agent/task-fields.ts) — 같은 칸은 같은 값 · 같은 짐작 표시
+  const fields = taskFields(recipe, plan, meta);
   const siteName = recipe.site?.name ?? "사이트";
   return <AgentFrame title={recipe.title} subtitle={subtitle} backHref={board}>
     <div className={styles.task}>

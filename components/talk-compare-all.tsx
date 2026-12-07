@@ -6,6 +6,7 @@ import { COMPARE_ALL_TEXT, COMPARE_KEYCAPS, type TalkCompare } from "../lib/talk
 import { ScreenBackdrop } from "./screen-backdrop";
 import { useDialogFocus } from "./use-dialog-focus";
 import styles from "./talk-compare-all.module.css";
+import theme from "./workspace-theme.module.css";
 
 /*
  * 표 카드 [모두 보기] → 앱 안 새 화면 — 참고 앱 실측(2026-12-06 측정 폴더 08-long · 02 가격 비교 일, 값은 talk-compare-all.module.css · lib/measured/registry.json compare-all/*):
@@ -20,7 +21,7 @@ export function TalkCompareAll({ compare, onClose }: { compare: TalkCompare; onC
   if (typeof document === "undefined") return null;
   const count = compare.items.length || compare.rows.length;
   const [left, right] = compare.columns;
-  return createPortal(<div className="plan-ui"><div ref={ref} className={styles.all} role="dialog" aria-modal="true" aria-label={compare.title} data-screen-bg="white" data-talk-compare-all="">
+  return createPortal(<div className={`${theme.tokens} plan-ui`}><div ref={ref} className={styles.all} role="dialog" aria-modal="true" aria-label={compare.title} data-screen-bg="white" data-talk-compare-all="">
     <ScreenBackdrop />
     <header className={styles.head}>
       <button type="button" className={styles.back} aria-label={COMPARE_ALL_TEXT.back} onClick={onClose} data-talk-compare-all-back=""><ChevronLeft aria-hidden="true" strokeWidth={2} /></button>

@@ -6,3 +6,6 @@
 .lines { display: grid; gap: 8px; min-width: 0; }
 .room .end { margin-top: auto; padding-top: 16px; margin-bottom: 0; }
 .back { align-self: center; color: #000000; font-size: 15px; text-decoration: underline; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
+:global(html[data-app-theme="dark"]) :is(.back) { color: var(--ui-ink); }

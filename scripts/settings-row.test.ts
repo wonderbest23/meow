@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { supportFaqCategories } from "../lib/support-chat/faq";
 
 /*
  * lovable 구조 3단계 — 프로필 · 계정 설정 · 고객센터(시안 docs/design/settings-mock · lovable-mock/MSettings · MPref).
@@ -23,8 +24,10 @@ assert.match(component, /<details className=\{styles\.disclosure\}/, "펼치는 
 // /plan/me 는 2026-12-06 참고 앱 '내 계정' 실측 틀(하위 화면 SubScreen + 흰 카드 줄 MeRows)로 옮겼다 — 규칙은 scripts/ref-look-me-login-loading.test.ts. 탈퇴 · 로그아웃 줄(AccountActions)은 보안 화면이 이 부품으로 계속 쓴다
 const users = [
   "app/plan/me/AccountActions.tsx", "app/account/support/SupportCenter.tsx", "app/plan/info/page.tsx",
-  "app/plan/settings/SettingsIndex.tsx", "app/plan/settings/preferences/Preferences.tsx", "app/plan/settings/security/Security.tsx", "app/plan/settings/devices/Devices.tsx",
+  "app/plan/settings/SettingsIndex.tsx", "app/plan/settings/preferences/Preferences.tsx", "app/plan/settings/devices/Devices.tsx",
 ];
+// 보안(로그아웃 · 회원 탈퇴)은 2026-12-07 내 설정 하위 화면 틀로 옮겼다 — 줄은 여전히 이 부품을 쓰는 AccountActions(위 목록)를 그린다
+assert.match(read("app/plan/settings/security/Security.tsx"), /<LogoutRow look="plain" \/>[\s\S]*<DeleteAccountRow email=\{account\.email\} look="plain" \/>/, "보안 화면이 공용 로그아웃 · 탈퇴 줄(AccountActions)을 쓰지 않는다");
 for (const path of users) assert.match(read(path), /from "(?:\.\.\/)+components\/settings-row";/, `${path}: 설정 행 카드 공용 부품을 쓰지 않는다`);
 for (const path of ["app/account/support/SupportCenter.tsx", "app/plan/settings/preferences/Preferences.tsx"]) {
   assert.match(read(path), /<SettingsRow\b/, `${path}: 행을 공용 SettingsRow 로 그리지 않는다`);
@@ -99,9 +102,27 @@ assert.match(prefs, /SUPPORT_BADGE_KEY/, "상담 단추 숫자는 상담 창 설
 assert.match(prefs, /`\$\{homepageHref\(plan\.id\)\}#hk-leads`/, "문의 알림 번호는 그 사업 홈페이지 화면의 알림 번호 칸으로");
 
 // 6) 휴대폰 아래 탭 막대
-for (const path of ["/plan/me", "/plan/info", "/account/support", "/plan/settings", "/plan/settings/preferences", "/plan/settings/security", "/plan/settings/devices"]) {
+for (const path of ["/plan/me", "/plan/info", "/plan/settings", "/plan/settings/preferences", "/plan/settings/devices"]) {
   assert.match(chrome, new RegExp(`TABBAR_PATHS = \\[[^\\]]*"${path.replace(/\//g, "\\/")}"`), `${path}: 휴대폰 아래 탭 막대가 없다`);
 }
+// 6-1) 내 설정 › 문의 · 문제 알리기 / 로그아웃 · 회원 탈퇴 — 다른 내 설정 하위 화면과 같은 틀(SubScreen: ← 원 + 가운데 제목 한 번, 떠 있는 옛 아래 단추 없음, 화면 전체 스크롤)
+//   2026-12-07 손님 375px 누르기: 옛 틀(AppFrame)이라 떠 있는 아래 단추 둘 · 제목 두 번 · ‹ 단추였고, 탈퇴 칸의 [탈퇴하기]/[취소]가 아래 띠에 가려 스크롤되지 않았다
+for (const [path, file] of [["/account/support", "app/account/support/SupportCenter.tsx"], ["/plan/settings/security", "app/plan/settings/security/Security.tsx"]] as const) {
+  const screen = uncomment(read(file));
+  assert.match(screen, /<SubScreen id="[a-z-]+" title=\{[A-Z_]+\} tone="gray">/, `${path}: 내 설정 하위 화면 틀(SubScreen)을 쓰지 않는다`);
+  assert.doesNotMatch(screen, /AppFrame|SettingsHeader|BusinessAppChrome/, `${path}: 옛 틀 · 두 번째 제목이 남았다`);
+  assert.doesNotMatch(chrome, new RegExp(`TABBAR_PATHS = \\[[^\\]]*"${path.replace(/\//g, "\\/")}"`), `${path}: 옛 떠 있는 아래 단추 목록에 남았다`);
+}
+assert.doesNotMatch(uncomment(read("app/plan/settings/security/page.tsx")), /AppFrame/, "보안 화면 page 가 옛 틀을 덧씌운다");
+const menuRows = read("lib/prefs/settings-menu.ts");
+assert.match(menuRows, /\{ id: "support", label: "문의 · 문제 알리기", icon: "help", href: "\/account\/support" \}/);
+assert.match(read("app/account/support/SupportCenter.tsx"), /export const SUPPORT_TITLE = "문의 · 문제 알리기";/, "고객센터 제목 = 내 설정 줄 이름");
+assert.match(menuRows, /\{ id: "security", label: "로그아웃 · 회원 탈퇴", icon: "lock", href: "\/plan\/settings\/security" \}/);
+assert.match(read("app/plan/settings/security/Security.tsx"), /export const SECURITY_TITLE = "로그아웃 · 회원 탈퇴";/, "보안 화면 제목 = 내 설정 줄 이름");
+// 자주 묻는 질문의 링크는 지금 있는 대화 화면으로 — 옛 주소(/plan/chat?new=1)로 보내지 않는다
+const faqLinks = supportFaqCategories.flatMap(category => category.items).flatMap(item => item.link ? [item.link.href] : []);
+assert.ok(faqLinks.length > 0, "자주 묻는 질문 링크를 읽지 못했다");
+for (const href of faqLinks) assert.ok(!href.startsWith("/plan/chat"), `자주 묻는 질문 링크가 옛 대화 주소예요: ${href}`);
 assert.match(read("app/plan/AppChrome.module.css"), /\.surface\[data-tabbar\] \{ padding-bottom:calc\(57px \+ 24px \+ 12px \+ env\(safe-area-inset-bottom\)\); \}/, "탭 막대 자리를 비워 마지막 행이 가리지 않게");
 
 console.log("settings row: ok");

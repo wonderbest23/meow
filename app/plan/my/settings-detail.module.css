@@ -81,3 +81,11 @@
 .cta { display: block; width: min(328px, 100%); height: 62px; margin: 40px auto 0; border: 0; border-radius: 90px; background: #000; color: #fff; font: inherit; font-size: 18px; font-weight: 500; letter-spacing: -0.18px; cursor: pointer; }
 .cta:disabled { opacity: 0.4; cursor: default; }
 .textButton { display: block; min-height: 39px; margin: 25px auto 0; padding: 0 12px; border: 0; background: transparent; color: rgba(0, 0, 0, 0.3); font: inherit; font-size: 15px; letter-spacing: -0.15px; cursor: pointer; }
+
+/* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts). 2026-12-07 연결 권한 줄 설명이 검은 바탕에 검은 글(대비 1.4) */
+:global(html[data-app-theme="dark"]) :is(.value, .value15, .two span, .headText span, .counts dt, .providers, .time, .sheetMono, .raw span, .stepLine, .close) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.textButton) { color: var(--ui-faint); }
+:global(html[data-app-theme="dark"]) :is(.sheet) { background: var(--ui-card); }
+:global(html[data-app-theme="dark"]) :is(.close, .codeBox) { background: var(--ui-chip); }
+:global(html[data-app-theme="dark"]) :is(.sheetRow:active, .secret) { background: var(--app-soft); }
+:global(html[data-app-theme="dark"]) :is(.cta) { background: var(--ui-ink); color: var(--ui-on-ink); }

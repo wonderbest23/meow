@@ -123,6 +123,8 @@ suites.push("rule-google-login-asks-account"); // 앱의 구글 로그인은 늘
 suites.push("rule-thinking-ends-with-turn"); // 끝났거나 멈춘 차례의 생각 줄은 진행형(…하는 중)으로 남지 않는다 — 손님 확인을 기다리는 카드가 떠 있어도 끝 상태 한 줄로 접힌다 — 2026-12-07 운영 연결 카드
 suites.push("rule-stop-says-where"); // 멈춤 결과 · 도는 일 상태 줄은 그 일이 실제로 돈 곳(서버 · 휴대폰)과 실제로 한 일만, 모르면 장소 없이 · 한 문장 — 2026-12-07 운영 iOS 휴대폰 안 브라우저 일을 멈췄는데 '서버 화면을 닫았어요'
 suites.push("rule-no-empty-preview"); // 일 카드 미리보기는 그림이 있을 때만 — 빈 자리는 실시간 화면이 오는 진행 중 서버 카드뿐, 휴대폰 일은 마지막으로 찍은 화면 또는 자리 없음 — 2026-12-07 운영 iOS 빈 흰 상자
+suites.push("rule-dark-theme-colors"); // 어두운 테마에서 손님 화면(/plan · 고객센터 · 대화 카드)의 글자 · 바탕이 밝은 테마 값으로 남지 않는다(어두운 바탕에 검은 글자 · 흰 카드) — 2026-12-07 손님 375px 누르기
+suites.push("rule-card-sheet-same-values"); // 대화의 작업 카드와 [넣을 내용 보기] 시트의 같은 칸은 같은 값 · 같은 짐작 — 두 곳 모두 한 함수(lib/agent/task-fields.ts)에서 읽는다 — 2026-12-07 사업자등록 상호 어긋남
 suites.push("rule-answered-card-cells"); // 답한 승인 카드 단추 = (역할 × 고름) 네 칸 모두 실측 표 값 · 모양 조각은 누르는 쪽을 바꾸지 않는다(#674)
 suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)

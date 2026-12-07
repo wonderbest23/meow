@@ -24,3 +24,8 @@
 :global(html[data-app-theme="dark"]) .card { background: var(--app-raised); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .card .question { color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .card .rows button { background: var(--app-surface); color: var(--app-text); }
+
+/* 어두운 테마 덮개(더함) — 규칙 시험 scripts/rule-dark-theme-colors.test.ts */
+:global(html[data-app-theme="dark"]) :is(.no) { background: var(--app-raised); color: var(--app-muted); }
+:global(html[data-app-theme="dark"]) :is(.check) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) :is(.why) { color: var(--ui-danger-text); }
