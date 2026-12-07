@@ -133,6 +133,7 @@ suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)
 suites.push("voice-core", "talk-voice-phone");
 suites.push("voice-call-screen", "room-mute");
+suites.push("rule-voice-vendors-wired"); // 음성 업체 연결 — 요청 모양은 공식 문서 그대로(가짜 fetch) · 진짜 열쇠는 서버에만(Soniox 짧은 열쇠 · ElevenLabs 서버 길) · LiveKit JWT 서명 검증 · 업체 길은 같은 문 + 시작 표 + 통화당 상한 · 꺼지면 응답 · 화면 그대로(2026-12-07)
 suites.push("talk-builtin-tools");
 suites.push("notify-work", "notify-work-wired", "notice-rules", "notice-sync", "client-server-only");
 suites.push("notice-table"); // 알림 자료 표 한 곳 · 틀 셋 · 기본 줄 · 손님 차례 단추 · 앱 밖 연결 자리(스위치 꺼짐)
