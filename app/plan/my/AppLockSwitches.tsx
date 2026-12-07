@@ -9,7 +9,7 @@ import styles from "./my.module.css";
  * 앱 잠금 스위치 둘(실측 12-3-b) — 흰 카드 · 줄 사이 구분선 · 제목 17 검정 · 설명 14 회색 · 스위치 52(알림 화면과 같은 .switch, 켜짐 #5693F0).
  * 앱 잠금 켜기: 기기 잠금을 빌려 쓴다(앱 비밀번호 없음). 기기에 화면 잠금이 없으면 켜지지 않고 아래 검정 토스트 한 줄(실측 12-3-c).
  *   웹 · 옛 앱에서는 켤 수 없어 잠그고 왜인지 한 줄로 보인다.
- * 알림에서 내용 가리기: PUT /api/prefs/work-notices { hidden } — 알림 화면의 '알림에 내용 숨기기'와 같은 값. 저장이 안 되면 앞의 값으로 되돌린다.
+ * 알림에서 내용 가리기: PUT /api/prefs/work-notices { hidden } — 알림 화면의 같은 이름 스위치와 같은 값(이름은 HIDE_CONTENT_LABEL 하나). 저장이 안 되면 앞의 값으로 되돌린다.
  */
 export function AppLockSwitches({ hidden: initialHidden }: { hidden: boolean | null }) {
   const [lock, setLock] = useState<{ enabled: boolean } | null>(null);
