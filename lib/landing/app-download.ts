@@ -90,6 +90,7 @@ export const WEB_APP_ONLY_OPEN: ReadonlyArray<{ path: string; why: string }> = [
   { path: "/account/support", why: "고객센터" },
   { path: "/terms", why: "이용약관" },
   { path: "/privacy", why: "개인정보처리방침" },
+  { path: "/account-deletion", why: "계정 삭제 안내(스토어가 가리키는 공개 주소)" },
   { path: "/refund", why: "취소 · 환불 기준" },
   { path: "/ai-notice", why: "인공지능 이용 안내" },
   { path: "/business-info", why: "사업자 정보 · 도움말" },
