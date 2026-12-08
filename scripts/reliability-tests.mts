@@ -154,7 +154,7 @@ suites.push("measured-values-2"); // 내 설정 · AI 동의 실측 값(14 X-09 
 suites.push("explore-showcase", "explore-crowdfund");
 suites.push("measured-values-4"); // 로그인 안내 · 사람 탭 실측 값(14 X-20 · X-21 · Y-47 · Y-55)
 suites.push("work-parts");
-suites.push("talk-explore-start", "talk-work-tool");
+suites.push("talk-explore-start", "talk-work-tool", "documents-requirements");
 suites.push("agent-general", "talk-general", "talk-flow", "talk-send");
 suites.push("talk-frame-measured", "five-tabs-measured", "person-profile");
 suites.push("talk-compare-card");

@@ -287,6 +287,22 @@ export const ko = {
   "integ.sending": "보내는 중",
   "integ.cancel": "취소",
   "integ.cancelMark": "✓ 취소",
+
+  // 서류 표 체크리스트 — 펼친 줄의 칸 이름 · 손 셋 · 출처(components/work-requirement-detail.tsx)
+  "work.req.condition": "조건",
+  "work.req.where": "떼는 곳",
+  "work.req.online": "온라인 돼요",
+  "work.req.visit": "방문",
+  "work.req.caution": "주의",
+  "work.req.files": "올린 파일",
+  "work.req.guide": "안내 보기",
+  "work.req.go": "떼러 가기",
+  "work.req.have": "있어요",
+  "work.req.have.on": "있어요 ✓",
+  "work.req.upload": "파일 올리기",
+  "work.req.reupload": "다시 올리기",
+  "work.req.notes": "알아 둘 것 · 출처",
+  "work.req.checked": "확인한 날 {day}",
 } as const;
 
 export type MessageKey = keyof typeof ko;

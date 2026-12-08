@@ -30,6 +30,7 @@ import { INTEGRATION_TOOLS, type TalkIntegrations } from "../integrations/tools"
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
 import type { WaitToolDeps } from "../wait/tool";
 import { SETTINGS_TOOLS } from "./settings-tool";
+import { DOCUMENT_TOOLS } from "../documents/tool";
 import { REST_CARD_TOOLS } from "./cards-rest";
 import type { WorkResult } from "./result-cards";
 import { CONNECT_NEED_TOOLS, connectCardShown, WORK_AFTER_CONNECT_CARD } from "./connect-need";
@@ -591,6 +592,8 @@ export const TALK_TOOLS: TalkTool[] = [
       return out.forAi;
     },
   },
+  // 서류 표 체크리스트 · 사업자 확인(lib/documents/tool.ts)
+  ...DOCUMENT_TOOLS,
   PLACE_CALL_TOOL,
   // 문자 · 알림톡 · 서명 요청 — 승인 카드만 낸다(lib/integrations/tools.ts). context.integrations 가 있을 때만 AI 에게 준다
   ...INTEGRATION_TOOLS,

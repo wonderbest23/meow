@@ -58,8 +58,12 @@ export function countBoard(board: WorkBoard): WorkCounts {
 }
 
 /* ── 채팅 카드에 넣을 내용 ── 카드(components/work-checklist-card.tsx)는 이것만 그린다 */
-export type WorkCardRow = { id: string; name: string; status: WorkStatus; statusLabel: string; tone: "success" | "info" | "warning" | "danger" | "neutral"; source: string; reason: string; due: string | null; where: string | null; condition: string | null; files: string[]; blanks: string[] };
-export type WorkCard = { boardId: string; title: string; line: string; rows: WorkCardRow[]; unread: string[]; transcribed: boolean; ready: number; total: number; makeable: number };
+export type WorkCardRow = { id: string; name: string; status: WorkStatus; statusLabel: string; tone: "success" | "info" | "warning" | "danger" | "neutral"; source: string; reason: string; due: string | null; where: string | null; condition: string | null; files: string[]; blanks: string[];
+  /* 서류 표 체크리스트만(lib/documents/card.ts) — [떼러 가기] 공식 주소 · 주의 한 줄 · '있어요' 표시 · 온라인 여부 */
+  link?: string; caution?: string; has?: boolean; online?: boolean };
+export type WorkCard = { boardId: string; title: string; line: string; rows: WorkCardRow[]; unread: string[]; transcribed: boolean; ready: number; total: number; makeable: number;
+  /* 서류 표 체크리스트만 — 일 id · 알아 둘 것 · 출처(공식 주소) · 확인 날짜 · 있어요(있어요 + 올림) 개수 */
+  task?: string; notes?: string[]; sources?: Array<{ url: string; title: string }>; checkedAt?: string; have?: number };
 /** 작성 항목이 손님을 기다릴 때 — 파일을 올리는 것이 아니라 내용을 알려 주면 된다 */
 const MAKE_NEEDS = "알려 주세요";
 const TONE: Record<WorkStatus, WorkCardRow["tone"]> = { waiting: "neutral", working: "info", ready: "success", customer: "warning", failed: "danger" };

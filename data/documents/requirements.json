@@ -1,0 +1,157 @@
+[
+  {
+    "id": "registration.individual",
+    "name": "사업자등록(개인)",
+    "keywords": ["사업자등록", "사업자 등록", "개인사업자", "사업자 내기"],
+    "when": "사업을 시작한 날부터 20일 안에 해요. 시작하기 전에 미리 해도 돼요.",
+    "facts": ["registration.when", "registration.how", "registration.signature-and-agent"],
+    "notes": ["홈택스에서 인터넷으로 신청하면 서류도 전자로 낼 수 있어요."],
+    "sources": [{ "url": "https://www.nts.go.kr/nts/ad/cntnts/cntntsView.do?mi=2445", "title": "국세청 · 제출서류 및 교부" }],
+    "checkedAt": "2026-12-08",
+    "recheckBy": "2027-06-08",
+    "documents": [
+      { "id": "form", "name": "사업자등록신청서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true, "caution": "사업자 본인이 직접 서명해요." },
+      { "id": "lease", "name": "임대차계약서 사본", "who": "own", "where": { "name": "가게를 빌릴 때 받은 계약서" }, "online": null, "condition": "사업장을 빌린 경우만" },
+      { "id": "permit", "name": "허가·등록·신고증 사본", "who": "own", "where": { "name": "허가·신고를 받은 기관에서 받은 것" }, "online": null, "condition": "인허가 업종만", "caution": "허가 전에 등록하면 허가 신청서 사본이나 사업계획서를 내요." },
+      { "id": "partners", "name": "동업계약서", "who": "own", "where": { "name": "동업자와 쓴 계약서" }, "online": null, "condition": "공동사업자인 경우만" },
+      { "id": "funds", "name": "자금출처 명세서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true, "condition": "금지금 · 연료 도소매, 재사용 재료 수집 · 판매, 과세유흥장소만" },
+      { "id": "id-card", "name": "신분증", "who": "own", "where": { "name": "내 신분증" }, "online": null, "condition": "대리인이 신청할 때(대리인 · 본인 것 모두)", "caution": "이 앱에 올리지 않아도 돼요. 올린다면 주민등록번호 뒷자리를 가려 주세요." }
+    ]
+  },
+  {
+    "id": "registration.corporation",
+    "name": "법인 설립 뒤 사업자등록",
+    "keywords": ["법인 사업자등록", "법인설립신고", "법인 등록", "법인 사업자"],
+    "when": "사업을 시작한 날부터 20일 안에 해요. 시작하기 전에 미리 해도 돼요.",
+    "facts": ["registration.when", "registration.how"],
+    "notes": [],
+    "sources": [{ "url": "https://www.nts.go.kr/nts/ad/cntnts/cntntsView.do?mi=2445", "title": "국세청 · 제출서류 및 교부" }],
+    "checkedAt": "2026-12-08",
+    "recheckBy": "2027-06-08",
+    "documents": [
+      { "id": "form", "name": "법인설립신고 및 사업자등록신청서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true },
+      { "id": "lease", "name": "임대차계약서 사본(법인 이름)", "who": "own", "where": { "name": "사무실을 빌릴 때 받은 계약서" }, "online": null, "condition": "사업장을 빌린 경우만" },
+      { "id": "shareholders", "name": "주주 또는 출자자명세서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true },
+      { "id": "permit", "name": "사업허가·등록·신고필증 사본", "who": "own", "where": { "name": "허가·신고를 받은 기관에서 받은 것" }, "online": null, "condition": "인허가 업종만", "caution": "허가 전에 등록하면 허가 신청서 사본이나 사업계획서를 내요." },
+      { "id": "in-kind", "name": "현물출자명세서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true, "condition": "현물출자법인만" },
+      { "id": "funds", "name": "자금출처 명세서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true, "condition": "금지금 · 연료 도소매, 재생용 재료 수집 · 판매, 과세유흥장소만" },
+      { "id": "branches", "name": "종된 사업장 명세서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true, "condition": "사업자단위과세를 신청한 경우만" }
+    ]
+  },
+  {
+    "id": "mail-order",
+    "name": "통신판매업 신고",
+    "keywords": ["통신판매업", "통신판매", "온라인 쇼핑몰", "스마트스토어 신고"],
+    "when": "인터넷 등으로 소비자와 직접 거래하기 전에 해요.",
+    "facts": ["permit.commerce.mail-order"],
+    "notes": ["직전 연도 거래가 50회 미만이거나 간이과세자면 신고하지 않아도 돼요.", "수수료는 없고 처리는 3일이에요."],
+    "sources": [{ "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=11300000006", "title": "정부24 · 통신판매업신고" }],
+    "checkedAt": "2026-12-08",
+    "recheckBy": "2027-06-08",
+    "documents": [
+      { "id": "form", "name": "통신판매업 신고서", "who": "write", "where": { "name": "정부24", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=11300000006" }, "online": true, "evidence": "통신판매업 신고를 해요" },
+      { "id": "escrow", "name": "구매안전서비스 이용 확인증", "who": "own", "where": { "name": "구매안전서비스를 맺은 곳에서 받은 것" }, "online": null, "condition": "선지급식으로 팔 때만", "evidence": "구매안전서비스 이용 확인증" },
+      { "id": "registration", "name": "사업자등록증명", "who": "official", "where": { "name": "정부24", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=12100000016" }, "online": true, "evidence": "사업자등록증명은 담당 공무원이 확인해요" }
+    ]
+  },
+  {
+    "id": "lease.commercial",
+    "name": "상가 임대차 계약 맺기",
+    "keywords": ["상가 임대차", "임대차계약", "가게 계약", "점포 계약", "상가 계약", "임대차"],
+    "when": "가게 · 사무실을 빌리는 계약서에 서명하기 전에 확인해요.",
+    "facts": [],
+    "notes": [
+      "국토부 부동산거래 전자계약시스템은 공인중개사가 하는 거래만 돼요. 중개사가 있으면 그 길로 계약할 수 있어요.",
+      "등기부 · 건축물대장 · 토지대장을 한 번에 보려면 부동산종합증명서를 떼도 돼요."
+    ],
+    "sources": [
+      { "url": "https://www.easylaw.go.kr/CSA/template/hwp/csm/706/3-1-1-6/parsed/content.view.html", "title": "찾기쉬운 생활법령정보 · 상가건물 임대차 계약 전 확인 사항" },
+      { "url": "https://irts.molit.go.kr/", "title": "국토교통부 · 부동산거래 전자계약시스템" }
+    ],
+    "checkedAt": "2026-12-08",
+    "recheckBy": "2027-06-08",
+    "documents": [
+      { "id": "registry", "name": "등기사항증명서(등기부)", "who": "issue", "where": { "name": "대법원 인터넷등기소", "url": "https://www.iros.go.kr" }, "online": true, "caution": "갑구에 압류 · 가압류 · 가처분 · 가등기가 있으면 피하는 게 좋아요. 을구에 저당권 · 전세권이 많은지도 봐요." },
+      { "id": "building", "name": "건축물대장", "who": "issue", "where": { "name": "정부24", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=15000000098" }, "online": true, "caution": "하려는 업종이 되는 건물인지, 소유자가 등기부와 같은지 봐요." },
+      { "id": "land", "name": "토지대장", "who": "issue", "where": { "name": "정부24", "url": "https://www.gov.kr" }, "online": true, "caution": "땅 주소 · 지번이 빌리려는 건물과 같은지 봐요." },
+      { "id": "land-use", "name": "토지이용계획 확인서", "who": "issue", "where": { "name": "정부24", "url": "https://www.gov.kr" }, "online": true, "caution": "업종 제한 · 수용 여부를 봐요." },
+      { "id": "contract", "name": "임대차계약서", "who": "own", "where": { "name": "계약할 때 건물주와 쓰는 계약서" }, "online": null, "caution": "확정일자를 받으려면 원본이 필요해요." }
+    ]
+  },
+  {
+    "id": "lease.fixed-date",
+    "name": "상가 확정일자 받기",
+    "keywords": ["확정일자", "상가 확정일자", "보증금 지키기"],
+    "when": "상가를 빌리는 계약을 맺은 뒤, 보증금을 지키려고 받아요.",
+    "facts": [],
+    "notes": [
+      "상가 확정일자는 관할 세무서장이 줘요(상가건물 임대차보호법 제5조).",
+      "전자서명한 계약서를 받아 주는지는 세무서에 먼저 확인하세요.",
+      "사업자등록 신청 · 정정 때 함께 하면 그 신청서에 확정일자 신청을 표시하면 돼요."
+    ],
+    "sources": [
+      { "url": "https://www.law.go.kr/lsLinkProc.do?lsNm=%EC%83%81%EA%B0%80%EA%B1%B4%EB%AC%BC+%EC%9E%84%EB%8C%80%EC%B0%A8%EB%B3%B4%ED%98%B8%EB%B2%95&joNo=000500&mode=11", "title": "국가법령정보센터 · 상가건물 임대차보호법 제5조" },
+      { "url": "https://www.law.go.kr/lsLinkProc.do?lsNm=%EC%83%81%EA%B0%80%EA%B1%B4%EB%AC%BC+%EC%9E%84%EB%8C%80%EC%B0%A8%EA%B3%84%EC%95%BD%EC%84%9C%EC%83%81%EC%9D%98+%ED%99%95%EC%A0%95%EC%9D%BC%EC%9E%90+%EB%B6%80%EC%97%AC+%EB%B0%8F+%EC%9E%84%EB%8C%80%EC%B0%A8+%EC%A0%95%EB%B3%B4%EC%A0%9C%EA%B3%B5%EC%97%90+%EA%B4%80%ED%95%9C+%EA%B7%9C%EC%B9%99&mode=11", "title": "국가법령정보센터 · 상가건물 임대차계약서상의 확정일자 부여 및 임대차 정보제공에 관한 규칙 제2조" }
+    ],
+    "checkedAt": "2026-12-08",
+    "recheckBy": "2027-06-08",
+    "documents": [
+      { "id": "form", "name": "확정일자 신청서", "who": "write", "where": { "name": "상가가 있는 곳의 관할 세무서", "url": "https://www.nts.go.kr" }, "online": false },
+      { "id": "contract", "name": "임대차계약서 원본", "who": "own", "where": { "name": "건물주와 쓴 계약서" }, "online": null, "caution": "양쪽 인적사항 · 면적 · 기간 · 보증금 · 차임과 서명(또는 기명날인)이 있어야 해요." },
+      { "id": "id-card", "name": "신분증", "who": "own", "where": { "name": "내 신분증" }, "online": null, "caution": "세무서에서 보여 주면 돼요. 이 앱에 올리지 않아도 돼요." },
+      { "id": "floor-plan", "name": "빌린 부분 도면", "who": "own", "where": { "name": "직접 그리거나 건물주에게 받은 도면" }, "online": null, "condition": "건물 일부만 빌릴 때만" }
+    ]
+  },
+  {
+    "id": "hire.employee",
+    "name": "직원 채용",
+    "keywords": ["직원 채용", "직원 뽑기", "알바 채용", "근로계약", "4대보험", "직원 고용"],
+    "when": "직원과 일을 시작할 때 해요.",
+    "facts": [],
+    "notes": ["근로계약서는 전자문서로 줘도 돼요(근로기준법 제17조)."],
+    "sources": [
+      { "url": "https://www.law.go.kr/lsLinkProc.do?lsNm=%EA%B7%BC%EB%A1%9C%EA%B8%B0%EC%A4%80%EB%B2%95&joNo=001700&mode=11", "title": "국가법령정보센터 · 근로기준법 제17조(근로조건의 명시)" },
+      { "url": "https://www.nhis.or.kr/static/html/wbdb/f/wbdbf0101.html", "title": "국민건강보험공단 · 사업장가입자 자격취득 신고서" }
+    ],
+    "checkedAt": "2026-12-08",
+    "recheckBy": "2027-06-08",
+    "documents": [
+      { "id": "contract", "name": "근로계약서", "who": "write", "where": { "name": "직접 써서 직원에게 줘요", "url": "https://www.law.go.kr/lsLinkProc.do?lsNm=%EA%B7%BC%EB%A1%9C%EA%B8%B0%EC%A4%80%EB%B2%95&joNo=001700&mode=11" }, "online": true, "caution": "임금(구성 · 계산 · 지급 방법), 소정근로시간, 휴일, 연차 유급휴가를 꼭 적어요." },
+      { "id": "insurance", "name": "4대 보험 자격취득 신고서", "who": "write", "where": { "name": "국민연금 · 건강보험 · 근로복지공단", "url": "https://www.nhis.or.kr/static/html/wbdb/f/wbdbf0101.html" }, "online": null, "caution": "한 장으로 4대 보험을 함께 신고해요." }
+    ]
+  },
+  {
+    "id": "policy-fund",
+    "name": "소상공인 정책자금 대출",
+    "keywords": ["정책자금", "소상공인 대출", "정책 대출", "경영안정자금", "대출 신청"],
+    "when": "자금마다 신청 기간이 달라요.",
+    "facts": [],
+    "notes": ["나머지 서류는 자금마다 달라요. 정책자금 사이트 공고에서 확인해요."],
+    "sources": [{ "url": "https://www.gov.kr/portal/service/serviceInfo/SD0000007429", "title": "정부24 · 소상공인 정책자금 융자 지원" }],
+    "checkedAt": "2026-12-08",
+    "recheckBy": "2027-03-08",
+    "documents": [
+      { "id": "form", "name": "신청서", "who": "write", "where": { "name": "소상공인 정책자금 사이트", "url": "https://ols.semas.or.kr" }, "online": true },
+      { "id": "registration", "name": "사업자등록증(사업자등록증명)", "who": "issue", "where": { "name": "정부24", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=12100000016" }, "online": true }
+    ]
+  },
+  {
+    "id": "food.report",
+    "name": "음식점 · 카페 영업신고",
+    "keywords": ["영업신고", "음식점 신고", "카페 신고", "식당 신고", "식품 영업신고", "휴게음식점", "일반음식점"],
+    "when": "영업을 시작하기 전에 시 · 군 · 구청에 해요.",
+    "facts": ["permit.food.report-how", "permit.food.hygiene-education"],
+    "notes": ["신고 전에 식품위생교육(6시간)을 받아요.", "인터넷으로 하면 대리인 신청은 안 돼요."],
+    "sources": [{ "url": "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A09006&CappBizCD=14600000021&tp_seq=02", "title": "정부24 · 식품관련영업신고" }],
+    "checkedAt": "2026-12-08",
+    "recheckBy": "2027-05-28",
+    "documents": [
+      { "id": "form", "name": "식품 영업 신고서", "who": "write", "where": { "name": "정부24", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A09006&CappBizCD=14600000021&tp_seq=02" }, "online": true, "evidence": "식품 영업 신고서" },
+      { "id": "education", "name": "위생교육 이수증", "who": "issue", "where": { "name": "식품안전나라", "url": "https://www.foodsafetykorea.go.kr/portal/board/boardDetail.do?menu_no=3504&menu_grp=MENU_NEW04&bbs_no=bbs1021" }, "online": true, "condition": "미리 위생교육을 받았으면", "evidence": "교육이수증" },
+      { "id": "recipe", "name": "제조방법설명서", "who": "write", "where": { "name": "직접 써요", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A09006&CappBizCD=14600000021&tp_seq=02" }, "online": true, "condition": "즉석판매제조 · 가공업만", "evidence": "제조방법설명서" },
+      { "id": "water", "name": "수질검사성적서", "who": "own", "where": { "name": "수질검사를 맡긴 기관에서 받은 것" }, "online": null, "condition": "수돗물이 아닌 물(지하수 등)을 쓸 때만", "evidence": "수질검사성적서" },
+      { "id": "safety", "name": "안전시설등 완비증명서", "who": "own", "where": { "name": "발급받은 기관에서 받은 것" }, "online": null, "condition": "다중이용업소 발급 대상만", "evidence": "완비증명서" },
+      { "id": "building", "name": "건축물대장 · 토지이용계획확인서 · 건강진단결과서", "who": "official", "where": { "name": "정부24", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A09006&CappBizCD=14600000021&tp_seq=02" }, "online": true, "caution": "정보 이용에 동의하면 공무원이 확인해요. 동의하지 않으면 직접 내요.", "evidence": "정보 이용에 동의하면 담당 공무원이 확인" }
+    ]
+  }
+]

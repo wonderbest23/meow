@@ -64,6 +64,14 @@ globalThis.fetch = async (input, init) => {
     const picture = url.includes("/with-image") ? `<meta property="og:image" content="https://link.preview.example/og.png">` : "";
     return new Response(`<!doctype html><html><head><title>시험 페이지</title><meta property="og:title" content="링크 미리보기 시험 페이지(합성)">${picture}</head><body></body></html>`, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
+  // 국세청 사업자 상태조회(lib/business-check/odcloud.ts) — 미리보기에서는 바깥에 나가지 않는다: 합성 답(끝자리가 짝수면 계속 사업자, 홀수면 폐업)
+  if (url.startsWith("https://api.odcloud.kr/api/nts-businessman/v1/status")) {
+    let ask = {}; try { ask = JSON.parse(init?.body ?? "{}"); } catch {}
+    const data = (ask.b_no ?? []).map(no => Number(String(no).at(-1)) % 2 === 0
+      ? { b_no: no, b_stt: "계속사업자", b_stt_cd: "01", tax_type: "부가가치세 일반과세자", tax_type_cd: "01", end_dt: "" }
+      : { b_no: no, b_stt: "폐업자", b_stt_cd: "03", tax_type: "부가가치세 간이과세자", tax_type_cd: "02", end_dt: "20240301" });
+    return new Response(JSON.stringify({ status_code: "OK", request_cnt: data.length, match_cnt: data.length, data }), { headers: { "content-type": "application/json" } });
+  }
   if (!url.startsWith("https://api.anthropic.com/")) return real(input, init);
   let body = {}; try { body = JSON.parse(init?.body ?? "{}"); } catch {}
   let schema = body.output_config?.format?.schema;
@@ -283,6 +291,11 @@ function talkScript(body, system, plainOnly = false) {
       if (out.status === "being_prepared") return { text: `${out.say} 준비되면 바로 해 드릴게요${mark}.`, calls: [] };
       return { text: `${out.say ?? "지금은 시작하지 못했어요."} 어느 사이트에서 할지 알려 주시면 다시 해 볼게요${mark}.`, calls: [] };
     }
+    // 서류 표 체크리스트 · 사업자 확인(lib/documents/tool.ts) — 카드 · 한 줄이 답이라 짧게
+    const checklist = done.find(item => item.name === "document_checklist");
+    if (checklist) return { text: checklist.out.found ? `필요한 서류를 카드에 모았어요. 가진 건 [있어요]를 눌러 주세요${mark}.` : `그 일은 아직 서류 표에 없어요. 지어내서 알려 드리지 않을게요${mark}.`, calls: [] };
+    const checked = done.find(item => item.name === "check_business_number");
+    if (checked) return { text: checked.out.line ? `${checked.out.line}${mark}.` : `지금은 확인하지 못했어요${mark}.`, calls: [] };
     const docs = done.find(item => item.name === "prepare_documents" || item.name === "bundle_documents");
     if (docs) {
       if (docs.out.error) return { text: `${/nothing is ready/.test(docs.out.error) ? "아직 준비된 서류가 없어요." : "올려 주신 글에서 준비할 서류를 찾지 못했어요. 세무사님 글을 그대로 붙여 넣어 주세요."}${mark}`, calls: [] };
@@ -389,6 +402,15 @@ function talkScript(body, system, plainOnly = false) {
   if ((body.tools ?? []).some(tool => tool?.name === "send_text") && mobileNo && /문자/.test(said)) return { text: "", calls: [{ name: "send_text", input: { to: [mobileNo[0]], text: (said.match(/[“"']([^“”"']{2,300})[”"']/) ?? [])[1] ?? "안녕하세요. 내일 오후 2시 예약 확인드려요. 변경이 필요하면 이 번호로 답장 주세요." } }] };
   if ((body.tools ?? []).some(tool => tool?.name === "request_signature") && mobileNo && /서명/.test(said)) return { text: "", calls: [{ name: "request_signature", input: { document: "latest", signer_name: (said.match(/([가-힣]{2,4})\s*(?:님|씨)/) ?? [])[1] ?? "김민수", signer_contact: mobileNo[0] } }] };
   // 서류 준비 — 세무사 글을 붙여 넣으면 목록을 만들고, 지난 대화의 서류 목록에 빈칸이 있고 이번 말에 날짜 · 금액 줄이 있으면 그 표를 넘긴다
+  // 서류 표 — '…하려면 뭐가 필요해?'면 표의 일 이름 · 부르는 말(도구 설명의 목록)에서 고르고, 없으면 other(표에 없는 일)
+  const checklistTool = (body.tools ?? []).find(tool => tool?.name === "document_checklist");
+  if (checklistTool && /필요해|필요한 서류|뭐가 필요|무슨 서류/.test(said)) {
+    const menu = [...String(checklistTool.description).matchAll(/([a-z0-9.-]+) = ([^(;]+)\(([^)]*)\)/g)].map(hit => ({ id: hit[1], words: [hit[2].trim(), ...hit[3].split(", ")] }));
+    const hit = menu.find(item => item.words.some(word => squash(said).includes(squash(word))));
+    return { text: "", calls: [{ name: "document_checklist", input: hit ? { task: hit.id } : { task: "other", asked: said.trim() } }] };
+  }
+  const bizNo = said.match(/\d{3}-?\d{2}-?\d{5}/);
+  if ((body.tools ?? []).some(tool => tool?.name === "check_business_number") && bizNo && /사업자/.test(said)) return { text: "", calls: [{ name: "check_business_number", input: { number: bizNo[0] } }] };
   const docTools = (body.tools ?? []).some(tool => tool?.name === "prepare_documents");
   if (docTools && /세무/.test(said) && said.split("\n").length >= 3) return { text: "", calls: [{ name: "prepare_documents", input: {} }] };
   const history = (body.messages ?? []).map(message => blocksOf(message).map(block => block?.text ?? "").join("\n")).join("\n");
