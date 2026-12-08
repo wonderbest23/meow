@@ -20,6 +20,8 @@ export const CALL_END_LINES = {
   limit: "오늘 쓸 수 있는 음성 대화를 다 썼어요. 내일 다시 걸어 주세요.",
   signedOut: "로그인이 풀렸어요. 다시 로그인한 뒤 걸어 주세요.",
   noVoice: "이 기기에서는 음성 대화를 쓸 수 없어요.",
+  /** '연결 중…' 시간 제한(lib/voice/session.ts VOICE_CONNECT_LIMIT_MS) — 마이크 권한 창에 답하지 않았을 때가 가장 흔하다(2026-12-08 사이트 점검) */
+  timeout: "연결이 너무 오래 걸려요. 마이크 허용을 확인해 주세요.",
 } as const;
 export type CallEndLine = keyof typeof CALL_END_LINES;
 
@@ -30,7 +32,7 @@ export type CallEnd =
   /** 이 기기에서 쓸 음성 부품이 없다 */ | { by: "no_voice" };
 
 /** 상태 기계 실패 종류 → 표의 줄 */
-export const FAILURE_LINE: Record<VoiceFailure, CallEndLine> = { mic: "mic", off: "off", unreachable: "unreachable", starting: "starting", refused: "refused" };
+export const FAILURE_LINE: Record<VoiceFailure, CallEndLine> = { mic: "mic", off: "off", unreachable: "unreachable", starting: "starting", refused: "refused", timeout: "timeout" };
 
 /** 서버 답 번호 → 표의 줄 */
 export function serverLine(status: number): CallEndLine {

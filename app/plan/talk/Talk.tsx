@@ -12,6 +12,7 @@ import { answerMark, newAnswerPreview, type AnswerMark } from "../../../lib/talk
 import { applyLive } from "../../../lib/talk/live-apply";
 import { TALK_LIMITS } from "../../../lib/talk/config";
 import { takeTalkOpen, type TalkStart } from "../../../lib/talk/explore-start";
+import { tabStorage, takeHomeStart } from "../../../lib/talk/home-start";
 import { TALK_FROM_LINE, type TalkFrom } from "../../../lib/talk/from";
 import { INTRO_IDS, INTRO_PICK_ID, introMessages, isIntro } from "../../../lib/talk/intro";
 import { talkFailChips, talkFailLine, talkFailure } from "../../../lib/talk/fail-table";
@@ -176,8 +177,8 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
   /** 지금 서버로 가고 있는 말 · 연결이 끊겨 다시 보낼 말 */
   const flying = useRef<string | null>(null);
   const pending = useRef(new Set<string>());
-  /** 둘러보기 [시작]에서 온 바로 보낼 말 — 지난 대화를 확인한 뒤(ready) 한 번만 보낸다 */
-  const startOnce = useRef<TalkStart | null>(null);
+  /** 둘러보기 [시작] · 첫 화면 입력칸에서 온 바로 보낼 말 — 지난 대화를 확인한 뒤(ready) 한 번만 보낸다(첫 화면 말은 출처 두 줄 없이) */
+  const startOnce = useRef<{ text: string; from?: TalkStart["from"] } | null>(null);
   const thread = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const stick = useRef(true);
@@ -221,11 +222,14 @@ function Conversation({ extras, artifacts, live }: { extras: boolean; artifacts:
     const opened = takeTalkOpen(window);
     if (opened.draft) setDraft(opened.draft);
     if (opened.start) startOnce.current = opened.start;
+    // 첫 화면(/) 입력칸 · 시작 단추에서 쓴 말 — 이 탭에 맡겨 둔 것을 한 번 꺼내 바로 보낸다(주소는 보지 않는다 · lib/talk/home-start.ts). 새 사업 이야기라 사업 전 대화로
+    const homeSay = takeHomeStart(tabStorage(), Date.now());
+    if (homeSay && !startOnce.current) startOnce.current = { text: homeSay };
     if (opened.runId) setOpenRun(opened.runId);
     if (opened.scheduleEdit) setEditSchedule(opened.scheduleEdit);
     const fresh = params.get("new") === "1";
     // 대화 찾기 결과의 사업 전 대화(?thread=new)는 마지막 사업 대화로 가지 않는다(lib/talk/search.ts talkJumpHref)
-    const wanted = params.get("planId") ?? (fresh || opensNewThread(params) ? null : lastPlan());
+    const wanted = params.get("planId") ?? (fresh || opensNewThread(params) || homeSay ? null : lastPlan());
     if (fresh) { clearNewTalk(); clearServerNewTalk(); }
     if (!wanted) { all.current = readTalk(null); setMessages(all.current); setReady(true); if (!fresh) void syncServer(null, all.current); return; }
     plan.current = wanted; setPlanId(wanted);

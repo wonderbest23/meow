@@ -27,7 +27,7 @@ async function rule(name: string, body: () => Promise<void> | void) {
   catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`); }
 }
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const FAILURES: VoiceFailure[] = ["off", "unreachable", "starting", "mic", "refused"];
+const FAILURES: VoiceFailure[] = ["off", "unreachable", "starting", "mic", "refused", "timeout"];
 const STATUSES = [0, 400, 401, 403, 404, 409, 429, 500, 502, 503, 504];
 const LINES = new Set<string>(Object.values(CALL_END_LINES));
 const plain = (line: string, cell: string) => {
