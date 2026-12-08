@@ -69,7 +69,8 @@ const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
   assert.match(server, /export function talkWaitWiring\([^)]*\)[^{]*\{\s*if \(!waitEnabled\(\)\) return null;/, "준비물: 꺼짐이면 맨 먼저 null");
   assert.match(server, /export async function sweepTalkWaits\([^)]*\)[^{]*\{\s*if \(!waitEnabled\(\)\) return \{ off: true as const \};/, "5분 실행: 꺼짐이면 맨 먼저 돌아온다(저장소를 만들지도 않는다)");
   const wrangler = read("wrangler.jsonc");
-  assert.ok(!/TALK_WAIT_ENABLED/.test(wrangler), "운영 설정에서 문을 켜지 않는다(기본 꺼짐)");
+  // 2026-12-08 사장님 "막고있던 모든기능을 다 열어" — 운영에서 켠다(표 talk_waits 운영 적용 확인 · 스위치 한 표 ops/feature-switches.ts). 꺼짐 동작은 위 그대로 본다
+  assert.match(wrangler, /"TALK_WAIT_ENABLED": "1"/, "운영 설정에서 문을 켠다(로그인한 모든 계정)");
   assert.match(wrangler, /"crons": \["\*\/5 \* \* \* \*"\]/, "예약 실행 주기는 그대로(새 실행 주기를 더하지 않는다)");
 
   // ④ 문 이름 · 새 표만 · DB 준비 점검
