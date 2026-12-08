@@ -7,7 +7,7 @@ import {
   SHOWCASE_COST_RANGE, SHOWCASE_PURPOSES, showcaseDaysLeft, showcaseFundList, showcaseMonthProfit, showcaseRaisedPct, showcaseStartTotal,
   SHOWCASE_CONFIRM_TEXT, SHOWCASE_MINE_TEXT, SHOWCASE_MISSING_TEXT, SHOWCASE_RISKS, SHOWCASE_STEP_SEPARATOR, showcaseCampaignFull, showcaseCampaignState, showcaseDefaultAmount, showcaseStepHref,
 } from "../lib/explore/showcase-data";
-import { SHOWCASE_PAGE, parseShowcaseListState } from "../lib/explore/showcase-view";
+import { SHOWCASE_PAGE, parseShowcaseListState, showcaseDay } from "../lib/explore/showcase-view";
 import { showcaseRealPaySlot } from "../lib/explore/showcase-config";
 import { SHOWCASE_CASES, showcaseReturns } from "../lib/explore/showcase-returns";
 import { createMockShowcaseRepository, memoryShowcaseStorage, parseShowcaseReactions } from "../lib/explore/showcase-store";
@@ -284,6 +284,17 @@ const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").re
   assert.match(missing, /SHOWCASE_MISSING_TEXT\.title[\s\S]*?data-showcase-missing-back=""/, "없는 번호 화면: 제목 · 설명 · 돌아가는 단추");
   assert.ok(SHOWCASE_MISSING_TEXT.body.length <= 60);
   for (const [name, src] of [["확인 시트", confirm], ["없는 번호", missing]] as const) assert.ok(!/보장|확정|무조건|원금 ?이상|\uD53C\uD074|p[i]ckle/i.test(src), `${name}: 약속으로 읽히는 말 · 경쟁 제품 이름이 없다`);
+}
+
+// ── 손님이 보는 날짜는 한국 날짜 — 2026-12-09 00:33(한국)에 넣은 모의 투자가 '12. 08에 넣음'으로 보였다(저장한 UTC 글자를 그대로 잘랐다) ──
+{
+  assert.equal(showcaseDay("2026-12-08T15:33:00.000Z"), "2026. 12. 09", "한국 자정이 지나면 다음 날");
+  assert.equal(showcaseDay("2026-12-08T14:59:59.000Z"), "2026. 12. 08", "한국 자정 전은 그날");
+  assert.equal(showcaseDay("2026-12-31T15:00:00.000Z"), "2027. 01. 01", "해가 넘어가도");
+  assert.equal(showcaseDay("깨진 값"), "", "읽지 못하는 값은 빈 글(틀린 날짜를 보이지 않는다)");
+  for (const file of ["app/plan/explore/ShowcaseSection.tsx", "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", "app/plan/explore/showcase/[id]/InvestPanel.tsx", "app/plan/explore/showcase/[id]/InvestConfirm.tsx"])
+    assert.ok(!/\.slice\(0, ?10\)/.test(strip(read(file))), `${file}: 저장한 시각 글자를 잘라 날짜로 쓰지 않는다(showcaseDay 로)`);
+  assert.match(strip(read("app/plan/explore/ShowcaseSection.tsx")), /SHOWCASE_MINE_TEXT\.at\(showcaseDay\(pledge\.at\)\)/, "내 참여의 넣은 날은 한국 날짜");
 }
 
 // ── 저장소: 내 참여 목록(최근 것이 위) ──

@@ -10,7 +10,7 @@ import {
 } from "../../../lib/explore/showcase-data";
 import { browserShowcaseStorage, createMockShowcaseRepository, type ShowcasePledge } from "../../../lib/explore/showcase-store";
 import { EXPLORE_MINE_HASH, EXPLORE_VIEW_HASH } from "../../../lib/explore/tasks";
-import { SHOWCASE_LIST_STATE_KEY, SHOWCASE_PAGE as PAGE, parseShowcaseListState, type ShowcaseListState } from "../../../lib/explore/showcase-view";
+import { SHOWCASE_LIST_STATE_KEY, SHOWCASE_PAGE as PAGE, parseShowcaseListState, showcaseDay, type ShowcaseListState } from "../../../lib/explore/showcase-view";
 import explore from "./explore.module.css";
 import styles from "./showcase.module.css";
 
@@ -179,7 +179,7 @@ export default function ShowcaseSection() {
                 <span className={styles.cardBody}>
                   <span className={styles.cardTop}><strong className={styles.name}>{business.name}</strong><span className={styles.mark} data-showcase-example-mark="">예시</span></span>
                   <span className={styles.facts}><span>{SHOWCASE_MINE_TEXT.row(showcaseVerb(campaign))} <b>{won(pledge.amount)}</b></span><span>{SHOWCASE_CAMPAIGN_KIND_LABEL[campaign.kind]}</span></span>
-                  <span className={styles.meta} data-showcase-pledge-state={state.open ? "open" : "closed"}>{state.label} · {SHOWCASE_MINE_TEXT.at(pledge.at.slice(0, 10).replaceAll("-", ". "))}</span>
+                  <span className={styles.meta} data-showcase-pledge-state={state.open ? "open" : "closed"}>{state.label} · {SHOWCASE_MINE_TEXT.at(showcaseDay(pledge.at))}</span>
                 </span>
               </Link>
             </li>;

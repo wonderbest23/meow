@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { WorkChecklistCard } from "../../../components/work-checklist-card";
 import { documentsAction } from "../../../lib/talk/documents";
 import type { TalkCard } from "../../../lib/talk/protocol";
-import { TALK_ATTACH, TALK_FILE_ACCEPT, TALK_IMAGE_ACCEPT } from "../../../lib/talk/attach";
+import { ATTACH_REFUSED, TALK_ATTACH, TALK_FILE_ACCEPT, TALK_IMAGE_ACCEPT } from "../../../lib/talk/attach";
 import type { WorkCard, WorkCardRow } from "../../../lib/work/checklist";
 import { downloadFile, SHARE_LINE, shareFile, type ShareOutcome } from "../../../lib/talk/share";
 import styles from "./talk.module.css";
@@ -44,7 +44,7 @@ export function TalkDocumentsCard({ card: talkCard }: { card: Extract<TalkCard, 
     accept: FILE_ACCEPT, busyRow,
     onHave: (row: WorkCardRow) => void act(row, { action: "have" }),
     onFile: (row: WorkCardRow, file: File) => {
-      if (file.size > TALK_ATTACH.fileBytes) { setLine("파일 하나는 5MB까지 올릴 수 있어요."); return; }
+      if (file.size > TALK_ATTACH.fileBytes) { setLine(ATTACH_REFUSED.size); return; }
       void readBase64(file).then((data) => act(row, { action: "file", file: { name: file.name, mediaType: file.type, data } })).catch(() => setLine(SHARE_LINE.failed));
     },
   } : undefined;

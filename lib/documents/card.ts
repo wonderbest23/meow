@@ -32,6 +32,16 @@ export function requirementsCard(board: WorkBoard, row: Requirement | null = fin
   };
 }
 
+/** 카드의 손이 안 될 때 손님에게 하는 말 — 길(app/api/talk/documents)은 여기서만 읽는다 */
+export const DOCUMENT_REFUSED = {
+  missing: "서류 목록을 찾지 못했어요.",
+  action: "무엇을 할지 모르겠어요.",
+  "no-board": "서류 목록을 찾지 못했어요. 다시 물어봐 주세요.",
+  "unknown-item": "그 서류를 찾지 못했어요.",
+  "not-allowed": "이미 올린 서류예요.",
+  busy: "잠시 뒤에 다시 눌러 주세요.",
+} as const;
+
 export type RowActionResult = { ok: true; card: WorkCard } | { ok: false; why: "no-board" | "unknown-item" | "not-allowed" | "busy" };
 
 /** '있어요' — 다시 누르면 지운다(상태는 그대로) */

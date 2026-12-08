@@ -8,6 +8,12 @@ import {
  * 상세에서 ← 를 누르면(또는 뒤로 가기) 목록이 이 값으로 되살아난다 — 2026-12-08 눌러 보기: ← 를 누르면 고른 길 · 칩이 처음으로 돌아갔다.
  * 손댄 값 · 깨진 값은 null(처음 모양). 순수 함수 — 시험: scripts/explore-showcase.test.ts '(l) 돌아오면 보던 그대로'
  */
+/** 저장한 시각(UTC 글자) → 손님이 보는 한국 날짜 'YYYY. MM. DD'. 읽지 못하면 빈 글 — 글자를 그대로 자르면 한국 자정~오전 9시에 하루 전으로 보인다 */
+export function showcaseDay(iso: string): string {
+  const at = Date.parse(iso);
+  return Number.isFinite(at) ? new Date(at + 9 * 3_600_000).toISOString().slice(0, 10).replaceAll("-", ". ") : "";
+}
+
 export const SHOWCASE_LIST_STATE_KEY = "oneul_showcase_list_v1";
 export const SHOWCASE_PAGE = 6;
 export type ShowcaseListState = {
