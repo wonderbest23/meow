@@ -16,7 +16,7 @@ import { mv } from "../lib/measured/index.mjs";
  */
 export const FRAME_SCREENS: ReadonlyArray<{ name: string; css: readonly string[]; tsx: readonly string[] }> = [
   { name: "사람 탭 친구 칸 · 친구 요청 화면", css: ["app/plan/people/friends.module.css"], tsx: ["app/plan/people/FriendsSection.tsx", "app/plan/people/add/AddFriend.tsx"] },
-  { name: "사업 구경(목록 · 상세)", css: ["app/plan/explore/showcase.module.css"], tsx: ["app/plan/explore/ShowcaseSection.tsx", "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", "app/plan/explore/showcase/[id]/InvestPanel.tsx", "app/plan/explore/showcase/[id]/OwnerSheet.tsx"] },
+  { name: "사업 구경(목록 · 상세)", css: ["app/plan/explore/showcase.module.css"], tsx: ["app/plan/explore/ShowcaseSection.tsx", "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", "app/plan/explore/showcase/[id]/InvestPanel.tsx", "app/plan/explore/showcase/[id]/OwnerSheet.tsx", "app/plan/explore/showcase/[id]/InvestConfirm.tsx", "app/plan/explore/showcase/[id]/not-found.tsx"] },
   { name: "일 지도(직원 연결 1단계)", css: ["app/plan/people/work-map/work-map.module.css"], tsx: ["app/plan/people/work-map/WorkMap.tsx"] },
   { name: "업무 가르치기(직원 연결 2단계)", css: ["app/plan/people/learn/learn.module.css"], tsx: ["app/plan/people/learn/Learn.tsx", "app/plan/people/learn/[id]/LearnItem.tsx"] },
 ];

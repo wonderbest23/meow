@@ -1600,7 +1600,12 @@ try {
           const after = await calc();
           if (after === first || !/5주/.test(after)) violations.push(`${width}px · 조각투자 · 5,000원을 골라도 예상 계산이 바뀌지 않아요`);
           await check(page, "사업 구경(조각투자)", width);
+          // 모의 투자는 확인 시트를 거친다(2026-12-08 — 한 번 눌러 바로 넣지 않는다): 시트의 금액 확인 → [확인] → 결과 → 닫기
           await page.evaluate(() => document.querySelector("[data-showcase-action=invest]")?.click()); await sleep(400);
+          if (!/5,000원/.test(await page.evaluate(() => document.querySelector("[data-showcase-confirm-amount]")?.innerText ?? ""))) violations.push(`${width}px · 조각투자 · 확인 시트에 고른 금액(5,000원)이 보이지 않아요`);
+          await page.evaluate(() => document.querySelector("[data-showcase-confirm=ok]")?.click()); await sleep(400);
+          if (!(await page.$("[data-showcase-confirm-sheet=done]"))) violations.push(`${width}px · 조각투자 · 확인 뒤 결과(바뀐 것 · 어디서 다시 보는지)가 보이지 않아요`);
+          await page.evaluate(() => document.querySelector("[data-showcase-confirm-close]")?.click()); await sleep(300);
           if (!/5,000원/.test(await page.evaluate(() => document.querySelector("[data-showcase-pledge]")?.innerText ?? ""))) violations.push(`${width}px · 조각투자 · 모의 투자를 눌러도 남지 않았어요`);
           await page.evaluate(() => document.querySelector("[data-showcase-action=invest-cancel]")?.click()); await sleep(300);
         }

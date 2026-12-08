@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { AGENT_RECIPES } from "../lib/agent/recipes";
 import { own } from "../lib/look/own-look.mjs";
-import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_TASK_EMOJI, EXPLORE_TASKS, EXPLORE_TOOLS, exploreSentence, exploreStartHref, exploreTasksIn, type ExploreTask } from "../lib/explore/tasks";
+import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_TASK_EMOJI, EXPLORE_TASKS, EXPLORE_TOOLS, exploreCleanHash, exploreSentence, exploreStartHref, exploreTasksIn, exploreViewOf, type ExploreTask } from "../lib/explore/tasks";
+import { EXPLORE_SHEET_TEXT, EXPLORE_TASK_DETAILS, EXPLORE_TOOL_LINE } from "../lib/explore/task-details";
 
 /*
  * 둘러보기(/plan/explore)의 규칙 — 일감 표(lib/explore/tasks.ts)와 화면 소스로 본다(크롬 없이 PR 마다 돈다).
@@ -17,6 +18,10 @@ import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_TASK_EMOJI, EXPLORE_TASKS, E
  *   (e) 기관 제출 · 결제가 들어가는 일은 "제출 · 결제는 직접"을 글로 밝힌다
  *   (f) 참고 앱 실측 구조(명세 10 의 2-4) — 칩 · 줄마다 이모지, 줄 → 상세 시트. 시트의 번호 목록은 작업 설명서에 있을 때만
  *       우리 모양(lib/look/own-look.json explore.* — scripts/own-look.test.ts): 줄 끝 [시작] 알약 없이 줄 전체 → 시트, 맡기기는 시트 단추 하나
+ *   (h) 일감 시트 자료(2026-12-08 — lib/explore/task-details.ts 한 곳) — 62개 모두 ① 해 드리는 일 ② 미리 알려 주시면 좋아요 ③ 받는 것 ⑤ 쓰는 도구가 있고,
+ *       '직접'이 들어간 일은 ④ 직접 하실 일이 정확히 한 곳(작업 설명서 손님 몫 또는 자료)에 있다. 준비 중인 일은 왜 아직인지 + 대신 할 '지금 되는 일'.
+ *       같은 줄 복사 붙이기 · 지어낸 숫자 · 시간 장담이 없다. 시트는 대신 할 일을 링크가 아니라 단추로(맡기기 링크는 하나)
+ *   (i) 보기 주소 — #showcase · #showcase/mine 만 사업 구경, 겹친 해시(#showcase#showcase)도 하나로 접힌다
  * 진짜로 눌러 보는 확인(375px 넘침)은 scripts/ui-rules.mjs 의 '둘러보기' 장면.
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -165,6 +170,69 @@ for (const task of ready) {
     if (actions.some((action) => /제출|결제|납부|발행|서명|계약|신고/.test(action))) assert.ok(task.selfSubmit, `${task.id}: 작업 설명서에 손님이 직접 하는 일(${actions.join(" · ")})이 있다 — selfSubmit 을 붙이고 설명에 '직접'을 밝힌다`);
   }
   assert.ok(EXPLORE_TASKS.filter((task) => task.selfSubmit).length >= 5 && EXPLORE_TASKS.some((task) => task.selfSubmit && SELF.test(task.line)), "제출 · 결제가 들어가는 일이 표에 있다(이 규칙이 실제로 돈다)");
+}
+
+// ── (h) 일감 시트 자료 — 62개 모두 · 한 곳 · 그 일에 맞는 말 ──
+{
+  const ids = new Set(EXPLORE_TASKS.map((task) => task.id));
+  assert.deepEqual(Object.keys(EXPLORE_TASK_DETAILS).sort(), [...ids].sort(), "일감마다 시트 자료가 하나씩(빠진 일감도 표에 없는 번호도 없다)");
+  const line = (where: string, text: string) => assert.ok(typeof text === "string" && text.trim().length >= 2 && text.length <= 40 && !text.includes("\n"), `${where}: 한 줄(2~40자) — '${text}'`);
+  // 지어낸 숫자 · 장담 · 자랑 — 몇 분이면 · 100% · 1위 · 누구나 · 보장 · 완벽 · 최고
+  const BRAG = /\d+\s*(분|초|시간)\s*(이면|만에|안에)|100%|1위|[0-9,]+\s*명|별점|후기|누구나|보장|완벽|최고|무조건|확실히|반드시/;
+  const count = new Map<string, number>();
+  for (const task of EXPLORE_TASKS) {
+    const detail = EXPLORE_TASK_DETAILS[task.id];
+    const parts: Array<[string, readonly string[], number, number]> = [["does", detail.does, 2, 4], ["bring", detail.bring, 1, 4], ["get", detail.get, 1, 3]];
+    if (detail.self) parts.push(["self", detail.self, 1, 4]);
+    for (const [name, list, min, max] of parts) {
+      assert.ok(list.length >= min && list.length <= max, `${task.id}.${name}: ${min}~${max}줄(${list.length}줄)`);
+      assert.equal(new Set(list).size, list.length, `${task.id}.${name}: 줄이 겹치지 않는다`);
+      for (const text of list) {
+        line(`${task.id}.${name}`, text);
+        assert.ok(!BRAG.test(text), `${task.id}.${name}: 지어낸 숫자 · 장담 · 자랑이 없다 — '${text}'`);
+        count.set(`${name}:${text}`, (count.get(`${name}:${text}`) ?? 0) + 1);
+      }
+    }
+    // ④ 직접 하실 일 — '직접'이 걸린 일은 정확히 한 곳에(작업 설명서 손님 몫 XOR 자료). 설명서 손님 몫이 있으면 자료에 또 적지 않는다
+    const actions = AGENT_RECIPES.find((item) => item.id === task.recipeId)?.customerActions ?? [];
+    if (actions.length) assert.ok(!detail.self, `${task.id}: 작업 설명서에 손님 몫이 있다 — 자료(self)에 또 적지 않는다(한 곳)`);
+    if (task.selfSubmit || /직접/.test(task.line)) assert.ok(actions.length > 0 || (detail.self?.length ?? 0) > 0, `${task.id}: 설명에 '직접'이 있다 — 시트에 '직접 하실 일'이 보여야 한다(설명서 손님 몫이나 자료 self)`);
+    // 준비 중 ⇔ 까닭 + 대신 할 일(지금 되는 일 1~3개)
+    if (task.status === "soon") {
+      assert.ok(detail.soon, `${task.id}: 준비 중인 일은 왜 아직인지 + 대신 할 일이 있다`);
+      line(`${task.id}.soon.why`, detail.soon!.why);
+      assert.ok(detail.soon!.instead.length >= 1 && detail.soon!.instead.length <= 3, `${task.id}: 대신 할 일 1~3개`);
+      for (const id of detail.soon!.instead) {
+        const alt = EXPLORE_TASKS.find((item) => item.id === id);
+        assert.ok(alt && alt.status === "ready" && exploreStartHref(alt), `${task.id}: 대신 할 일 ${id} 은 표에 있는 '지금 되는 일'`);
+        assert.notEqual(id, task.id, `${task.id}: 자기 자신을 대신 할 일로 걸지 않는다`);
+      }
+    } else assert.ok(!detail.soon, `${task.id}: 지금 되는 일에는 '준비 중' 까닭이 없다`);
+  }
+  // 복사 붙이기 금지 — 해 드리는 일은 일감마다 다르다, 미리 알려 줄 것 · 받는 것은 3곳까지
+  for (const [key, n] of count) {
+    if (key.startsWith("does:")) assert.equal(n, 1, `해 드리는 일 한 줄이 여러 일감에 되풀이된다 — ${key.slice(5)}`);
+    else assert.ok(n <= 3, `같은 줄이 ${n}개 일감에 되풀이된다(3곳까지) — ${key}`);
+  }
+  for (const tool of Object.keys(EXPLORE_TOOLS) as Array<keyof typeof EXPLORE_TOOLS>) line(`도구 ${tool}`, EXPLORE_TOOL_LINE[tool]);
+  for (const [key, text] of Object.entries(EXPLORE_SHEET_TEXT)) assert.ok(text.length >= 3 && text.length <= 28, `시트 소제목 ${key}: 짧게`);
+  // 시트 소스 — 다섯 칸을 그린다 · 대신 할 일은 단추(링크 아님) · 맡기기 링크는 하나 · 열면 초점은 제목
+  const sheet = read("app/plan/explore/ExploreSheet.tsx");
+  for (const part of ["does", "bring", "get", "self", "tools"]) assert.match(sheet, new RegExp(`data-explore-sheet-part="${part}"`), `시트가 '${part}' 칸을 그린다`);
+  assert.match(sheet, /<button type="button"[^>]*onClick=\{\(\) => onPick\(item\)\}[^>]*data-explore-sheet-instead=/, "대신 할 일은 그 일의 시트로 바꾸는 단추(링크가 아니다 — 준비 중 시트에는 링크가 없다)");
+  assert.equal((sheet.match(/<a\b/g) ?? []).length, 1, "시트의 링크는 [이 일 맡기기] 하나");
+  assert.match(sheet, /const self = steps\.length \? steps : detail\?\.self \?\? \[\]/, "④는 설명서 손님 몫이 정본, 없으면 자료");
+  assert.match(sheet, /titleRef\.current\?\.focus\(/, "열면 초점은 맨 위 제목");
+  assert.match(read("app/plan/explore/Explore.tsx"), /<ExploreSheet key=\{open\.id\}[^\n]*onPick=\{setOpen\}/, "대신 할 일을 누르면 그 일의 시트로 바뀐다(새로 그린다)");
+}
+
+// ── (i) 보기 주소 ──
+{
+  for (const hash of ["#showcase", "#showcase/mine", "#showcase#showcase", "#showcase/mine#showcase"]) assert.equal(exploreViewOf(hash), "showcase", `${hash}: 사업 구경`);
+  for (const hash of ["", "#", "#showcases", "#tasks", "#show"]) assert.equal(exploreViewOf(hash), "tasks", `${hash}: 맡길 일`);
+  assert.equal(exploreCleanHash("#showcase#showcase"), "#showcase", "겹친 해시는 하나로");
+  assert.equal(exploreCleanHash("#showcase/mine"), "#showcase/mine");
+  assert.equal(exploreCleanHash("#showcase/mine#showcase"), "#showcase/mine");
 }
 
 // ── 화면 틀 — 기존 채팅과 같은 틀 · 로딩 모양 · 문 ──
