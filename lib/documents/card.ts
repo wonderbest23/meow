@@ -1,0 +1,64 @@
+import { boardCard, moveRow, type WorkCard, type WorkStore } from "../work/checklist";
+import type { WorkBoard, WorkFile } from "../work/types";
+import { findRequirement, isPublicSource, type Requirement } from "./requirements";
+
+/*
+ * 서류 표 체크리스트 카드 — 지금 서류 카드(lib/work/checklist.ts boardCard · components/work-checklist-card.tsx)를 그대로 넓혀 쓴다(새 카드 종류 없음).
+ * 줄마다 상태 이름: 아직 · 있어요(손님이 표시) · 올렸어요(파일이 붙음) · 공무원 확인(낼 필요 없을 수 있음).
+ * 손이 하는 일 두 가지 — 둘 다 판을 바꾸고 새 카드를 돌려준다(AI 를 부르지 않는다):
+ *   있어요     markHave — 상태는 '올려 주세요' 그대로, has 표시만(나중에 파일을 올리면 준비됨)
+ *   파일 올리기 attachFile — 파일을 저장소에 두고 '준비됨'(lib/work 상태 길: 올려 주세요 → 준비됨). 준비된 것은 [보내기 · 저장] 묶음 → 보관함(lib/artifacts/archive.ts)
+ * 규칙 시험: scripts/documents-requirements.test.ts
+ */
+export const REQUIREMENT_LABEL = { todo: "아직", has: "있어요", uploaded: "올렸어요", official: "공무원 확인" } as const;
+
+export function requirementsCard(board: WorkBoard, row: Requirement | null = findRequirement(board.task)): WorkCard {
+  const base = boardCard(board);
+  const rows = base.rows.map((cardRow) => {
+    const saved = board.rows.find((entry) => entry.item.id === cardRow.id)!;
+    const uploaded = saved.status === "ready", official = saved.item.who === "official";
+    const label = uploaded ? REQUIREMENT_LABEL.uploaded : saved.has ? REQUIREMENT_LABEL.has : official ? REQUIREMENT_LABEL.official : REQUIREMENT_LABEL.todo;
+    const tone: WorkCard["rows"][number]["tone"] = uploaded || saved.has ? "success" : official ? "info" : "neutral";
+    const link = saved.item.link && isPublicSource(saved.item.link) ? saved.item.link : undefined;
+    return { ...cardRow, statusLabel: label, tone, ...(link ? { link } : {}), ...(saved.item.caution ? { caution: saved.item.caution } : {}), ...(saved.has ? { has: true } : {}), ...(typeof saved.item.online === "boolean" ? { online: saved.item.online } : {}) };
+  });
+  const have = board.rows.filter((entry) => entry.status === "ready" || entry.has).length;
+  const need = board.rows.filter((entry) => entry.item.who !== "official").length;
+  const name = row?.name ?? "서류";
+  return {
+    ...base, rows, have, task: board.task, title: `${name} 서류 ${board.rows.length}개`.slice(0, 80),
+    line: `${row ? `${row.when} ` : ""}있어요 ${have}개 · 아직 ${Math.max(0, need - have)}개`.slice(0, 300),
+    ...(row ? { notes: row.notes, sources: row.sources, checkedAt: row.checkedAt } : {}),
+  };
+}
+
+export type RowActionResult = { ok: true; card: WorkCard } | { ok: false; why: "no-board" | "unknown-item" | "not-allowed" | "busy" };
+
+/** '있어요' — 다시 누르면 지운다(상태는 그대로) */
+export async function markHave(store: WorkStore, ownerHash: string, boardId: string, itemId: string, now: Date): Promise<RowActionResult> {
+  const board = await store.loadBoard(ownerHash, boardId);
+  if (!board?.task) return { ok: false, why: "no-board" };
+  const row = board.rows.find((entry) => entry.item.id === itemId);
+  if (!row) return { ok: false, why: "unknown-item" };
+  if (row.status === "ready") return { ok: false, why: "not-allowed" };
+  const { has: _had, ...rest } = row;
+  const next: WorkBoard = { ...board, revision: board.revision + 1, updatedAt: now.toISOString(), rows: board.rows.map((entry) => (entry === row ? (row.has ? rest : { ...rest, has: true as const }) : entry)) };
+  if (!(await store.saveBoard(ownerHash, next, board.revision))) return { ok: false, why: "busy" };
+  return { ok: true, card: requirementsCard(next) };
+}
+
+/** 파일 올리기 — 저장소에 두고 준비됨으로(이미 올렸으면 새 파일로 바꾼다: 준비됨 → 준비 중 → 준비됨, lib/work 상태 길 그대로) */
+export async function attachFile(store: WorkStore, ownerHash: string, boardId: string, itemId: string, file: Omit<WorkFile, "from">, now: Date): Promise<RowActionResult> {
+  const board = await store.loadBoard(ownerHash, boardId);
+  if (!board?.task) return { ok: false, why: "no-board" };
+  const row = board.rows.find((entry) => entry.item.id === itemId);
+  if (!row) return { ok: false, why: "unknown-item" };
+  let current = board;
+  if (row.status === "ready") { const back = moveRow(current, itemId, "working", now); if (!back.ok) return { ok: false, why: "not-allowed" }; current = back.board; }
+  const saved: WorkFile = { ...file, from: "customer" };
+  const done = moveRow(current, itemId, "ready", now, { files: [saved] });
+  if (!done.ok) return { ok: false, why: done.why === "unknown-item" ? "unknown-item" : "not-allowed" };
+  await store.putFile(ownerHash, board.id, saved);
+  if (!(await store.saveBoard(ownerHash, done.board, board.revision))) return { ok: false, why: "busy" };
+  return { ok: true, card: requirementsCard(done.board) };
+}

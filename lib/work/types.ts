@@ -28,6 +28,15 @@ export type WorkItem = {
   source: WorkSource;
   /** 해당하는 사람만 · 있을 때만 내는 서류의 조건 — 원문에 적힌 말 그대로("가족 인적공제 받으실 분" · "있으시면"). 모두 내는 서류는 null(예전에 저장한 판에는 칸이 없다) */
   condition?: string | null;
+  /* ── 서류 표(lib/documents/requirements.ts)에서 만든 항목만 — 세무사 글에서 뽑은 항목에는 없다 ── */
+  /** 누가 떼나 — write 직접 써요 · issue 떼요 · own 가진 것 · official 공무원 확인 */
+  who?: "write" | "issue" | "own" | "official";
+  /** 떼는 곳 공식 주소(https) — 카드의 [떼러 가기] */
+  link?: string;
+  /** 주의 한 줄(예: 주민등록번호 가림) */
+  caution?: string;
+  /** 온라인으로 되나(모르면 칸이 없다) */
+  online?: boolean;
 };
 
 export type WorkUpload =
@@ -68,8 +77,9 @@ export type WorkFileRef = { id: string; name: string; from: "made" | "customer" 
 export type WorkTable = { columns: string[]; rows: string[][] };
 /** 손님이 이 서류를 위해 알려 준 값 — 판에 남겨 두고 다시 만들 때마다 쓴다(나중에 알려 준 값이 같은 칸의 앞 값을 덮는다) */
 export type WorkGiven = { answers: Fact[]; table: WorkTable | null };
-export type WorkRow = { item: WorkItem; status: WorkStatus; files: WorkFileRef[]; /** 만든 서류에서 비워 둔 칸 — 손님이 채워야 한다 */ blanks: string[]; given?: WorkGiven };
-export type WorkBoard = { id: string; rows: WorkRow[]; unread: string[]; transcribed: boolean; revision: number; updatedAt: string };
+export type WorkRow = { item: WorkItem; status: WorkStatus; files: WorkFileRef[]; /** 만든 서류에서 비워 둔 칸 — 손님이 채워야 한다 */ blanks: string[]; given?: WorkGiven; /** 손님이 '있어요'라고 표시함(파일은 아직 — 상태는 그대로) */ has?: true };
+/** task: 서류 표의 일 id — 서류 표에서 만든 체크리스트 판만(lib/documents/requirements.ts) */
+export type WorkBoard = { id: string; rows: WorkRow[]; unread: string[]; transcribed: boolean; revision: number; updatedAt: string; task?: string };
 
 /** 띄어쓰기 · 문장부호는 뜻을 바꾸지 않는다 — 원문 대조는 이것을 뺀 글로 한다(lib/talk/tools.ts 의 근거 대조와 같은 규칙) */
 export const squash = (value: string) => value.replace(/[\s.,!?~·"'“”‘’()[\]<>:;\-–—*#•]/g, "");

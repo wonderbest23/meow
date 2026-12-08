@@ -61,6 +61,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "ACCOUNT_SECURITY_ENABLED", state: "secret", what: "계정 보호(전화 확인 · 인증 앱 · 나라)", secrets: ["ACCOUNT_SECURITY_KEY", "ACCOUNT_SMS_PROVIDER", "ACCOUNT_SMS_API_KEY", "ACCOUNT_SMS_SENDER"] },
   { env: "VAULT_INFO_ENABLED", state: "secret", what: "금고의 주소 · 전화 · 카드 이름표", secrets: ["PROFILE_VAULT_KEY"] },
   { env: "TALK_VOICE_ENABLED", state: "secret", what: "음성 대화 · 받아쓰기", secrets: ["음성 업체 세 자리(전송 · 받아쓰기 · 말소리)의 열쇠"] },
+  { env: "BUSINESS_CHECK_ENABLED", state: "secret", what: "사업자 확인(국세청 사업자등록 진위 · 상태 조회 — 대화 도구 check_business_number)", secrets: ["DATA_GO_KR_SERVICE_KEY(공공데이터포털 '국세청 사업자등록정보 진위확인 및 상태조회' 활용 신청 — 자동 승인 · 무료)"] },
   { env: "TALK_VOICE_CALL_ENABLED", state: "secret", what: "음성 대화 화면(음성 스위치와 짝)", secrets: ["음성 업체 열쇠"] },
   // 바깥 계약 · 심사
   { env: "TALK_PHONE_ENABLED", state: "contract", what: "AI 전화 걸기", why: "02 번호 SIP 회선 계약 · 통화 녹취 고지 먼저" },

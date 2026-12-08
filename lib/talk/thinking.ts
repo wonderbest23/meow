@@ -77,6 +77,8 @@ export const THINKING_TOOL_WORDS: Readonly<Record<string, string>> = {
   show_request_card: "확인할 것 꺼내는 중",
   open_settings: "설정 찾는 중",
   forget_identity: "본인 정보 지우는 중",
+  document_checklist: "필요한 서류 찾는 중",
+  check_business_number: "사업자 확인하는 중",
   web_search: "웹 검색하는 중",
   weather: "날씨 보는 중",
   directions: "길 찾는 중",

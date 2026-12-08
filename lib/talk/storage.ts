@@ -46,6 +46,11 @@ function cleanOutcome(raw: unknown): TalkTaskOutcome | null {
 const WORK_STATUSES = ["waiting", "working", "ready", "customer", "failed"] as const, WORK_TONES = ["success", "info", "warning", "danger", "neutral"] as const;
 const strings = (raw: unknown, max: number, count: number) => (Array.isArray(raw) ? raw : []).filter((item): item is string => str(item, max)).slice(0, count);
 const orNull = (value: unknown, max: number) => (str(value, max) && value ? value : null);
+/** 서류 표의 공식 주소 모양 — https 이고 .go.kr · .or.kr · 정부24(gov.kr) */
+const publicLink = (value: unknown) => {
+  if (typeof value !== "string" || value.length > 400) return false;
+  try { const url = new URL(value); const host = url.hostname.toLowerCase(); return url.protocol === "https:" && (host.endsWith(".go.kr") || host.endsWith(".or.kr") || host === "gov.kr"); } catch { return false; }
+};
 function cleanWorkCard(raw: unknown): WorkCard | null {
   const card = (raw ?? {}) as Record<string, unknown>;
   if (!str(card.boardId, 120) || !card.boardId || !str(card.title, 80) || !str(card.line, 300)) return null;
@@ -54,9 +59,13 @@ function cleanWorkCard(raw: unknown): WorkCard | null {
     const row = (item ?? {}) as Record<string, unknown>;
     const status = WORK_STATUSES.find((value) => value === row.status), tone = WORK_TONES.find((value) => value === row.tone);
     if (!status || !tone || !str(row.id, 40) || !str(row.name, 200) || !str(row.statusLabel, 20) || !str(row.source, 20) || !str(row.reason, 1000)) return [];
-    return [{ id: row.id, name: row.name, status, statusLabel: row.statusLabel, tone, source: row.source, reason: row.reason, due: orNull(row.due, 200), where: orNull(row.where, 200), condition: orNull(row.condition, 300), files: strings(row.files, 200, 10), blanks: strings(row.blanks, 60, 30) }];
+    return [{ id: row.id, name: row.name, status, statusLabel: row.statusLabel, tone, source: row.source, reason: row.reason, due: orNull(row.due, 200), where: orNull(row.where, 200), condition: orNull(row.condition, 300), files: strings(row.files, 200, 10), blanks: strings(row.blanks, 60, 30),
+      // 서류 표 체크리스트의 칸(lib/documents/card.ts) — [떼러 가기]는 공공 주소(https · .go.kr · .or.kr · 정부24)만
+      ...(publicLink(row.link) ? { link: row.link as string } : {}), ...(str(row.caution, 200) && row.caution ? { caution: row.caution } : {}), ...(row.has === true ? { has: true } : {}), ...(typeof row.online === "boolean" ? { online: row.online } : {}) }];
   }).slice(0, 60);
-  return { boardId: card.boardId, title: card.title, line: card.line, rows, unread: strings(card.unread, 1000, 20), transcribed: card.transcribed === true, ready: count(card.ready), total: count(card.total), makeable: count(card.makeable) };
+  const sources = (Array.isArray(card.sources) ? card.sources : []).flatMap((item) => { const source = (item ?? {}) as Record<string, unknown>; return publicLink(source.url) && str(source.title, 160) && source.title ? [{ url: source.url as string, title: source.title }] : []; }).slice(0, 4);
+  return { boardId: card.boardId, title: card.title, line: card.line, rows, unread: strings(card.unread, 1000, 20), transcribed: card.transcribed === true, ready: count(card.ready), total: count(card.total), makeable: count(card.makeable),
+    ...(str(card.task, 40) && card.task ? { task: card.task, notes: strings(card.notes, 200, 6), sources, ...(str(card.checkedAt, 10) && card.checkedAt ? { checkedAt: card.checkedAt } : {}), have: count(card.have) } : {}) };
 }
 
 export function cleanTalkCard(raw: unknown): TalkCard | null {
