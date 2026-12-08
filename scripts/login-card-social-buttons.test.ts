@@ -33,6 +33,7 @@ import { memorySummaries, readConfig, RunnerCore, type PublicRun } from "./agent
  *   8) 화면 아래(스크롤해야 보이는 곳)의 소셜 단추 · 다른 길도 카드에 실린다(운영 2026-12-08: 작은 서버 화면에서 로그인 단추 아래가 잘려 소셜 단추가 빠졌다).
  *      숨겨진 것(보이지 않음 · 크기 0 · 꺼짐)은 드라이버가 읽지도 않는다(lib/agent/run/read-script.ts). 고르면 엔진이 그 요소를 화면 안으로 데려온 뒤(reveal) 다시 읽어 누른다.
  *      데려와도 없으면 '화면이 바뀌어서 누르지 않았어요' — 연결 · 맡긴 일 둘 다
+ *   9) 넘어간 서비스의 금고 카드는 안내 한 줄도 그 서비스 이름으로(운영 2026-12-08: 다른 서비스 카드인데 한 줄은 앞 서비스에 로그인하라고 남았다)
  */
 const ROOT = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
@@ -311,6 +312,23 @@ const SOCIAL_LABELS = ["네이버로 로그인", "카카오로 로그인"];
     const after = await stuck.press(stuckId, "네이버로 로그인");
     assert.ok(!stuck.sites.at(-1)!.log.some((item) => item.by === "agent" && item.what === "click" && item.label === "네이버로 로그인"), "누르지 않았다");
     assert.ok(after.steps.some((step) => step.text === "화면이 바뀌어서 누르지 않았어요"), "까닭 한 줄");
+  });
+
+  await rule("9) 넘어간 서비스의 카드는 안내 한 줄도 그 서비스 이름으로 — 앞 서비스 이름이 남지 않는다(연결 · 맡긴 일)", async () => {
+    const con = await world({ social: "also", socialHop: { host: HOP, account: RIGHT } });
+    const conId = await con.connect(owner("line-con"));
+    const first = await con.settle(conId);
+    assert.ok(first.request?.message.includes(SHOP.name), `처음 카드는 연결하는 서비스 이름 — ${first.request?.message}`);
+    const hopped = await con.press(conId, "카카오로 로그인");
+    assert.equal(hopped.request?.vault, HOP);
+    assert.ok(hopped.request?.message.includes(HOP), `넘어간 카드의 한 줄에 그 서비스 이름 — ${hopped.request?.message}`);
+    assert.ok(!hopped.request?.message.includes(SHOP.name), `앞 서비스 이름이 남지 않는다 — ${hopped.request?.message}`);
+
+    const run = await world({ social: "also", socialHop: { host: HOP, account: RIGHT } });
+    const runId = await run.task(owner("line-run"));
+    await run.settle(runId);
+    const moved = await run.press(runId, "네이버로 로그인");
+    assert.ok(moved.request?.message.includes(HOP), `맡긴 일: 넘어간 카드의 한 줄에 그 서비스 이름 — ${moved.request?.message}`);
   });
 
   if (failures.length) { console.log(`\n${failures.length} rule(s) failed`); process.exit(1); }

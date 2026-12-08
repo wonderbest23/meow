@@ -205,6 +205,8 @@ export class AgentRun {
    * 닫혀도 이미 더한 호스트는 남는다(그 안의 금고 카드 로그인 · 원래 사이트로 돌아오기는 그대로) — 새 호스트만 더하지 않는다
    */
   private hop: { home: string[]; left: boolean; looks: number; added: number } | null = null;
+  /** 손님이 소셜 단추를 고르기 전 이 일의 사이트 — 그 밖(넘어간 서비스)에서 내는 금고 카드는 안내 한 줄도 그 서비스 이름으로 쓴다(pause) */
+  private before: string[] | null = null;
   /** 시작할 때 되돌린 로그인 상태의 자리 — 손님이 다시 로그인하면 이 자리에 새로 넣는다 */
   private restored: { site: string; label: string; cookieSite: string } | null = null;
   /** 본인확인 단계 — tried: 이번 실행에서 이미 시도했다(한 번만) · opened: 이미 누른 '여는 길' · poured: 값을 넣은 화면이 아직 떠 있다(두뇌에게 그림 · 값을 주지 않는다) · retries: 승인을 다시 기다린 횟수 */
@@ -911,7 +913,9 @@ export class AgentRun {
     // 금고 카드를 낼 때 로그인 화면의 다른 길(아이디 찾기 · 일회용 번호 · QR …)이 보이면 — 카드의 보기로 싣고, 처음 카드면 한 줄에 미리 알린다(ways.ts)
     const ways = vaultSite && fits ? loginWays(all) : [];
     const options = vaultSite ? cardOptions(ways, socials) : [];
-    const said = paid?.message || ask.message || askMessage(reason);
+    // 소셜 단추로 넘어간 서비스의 카드 — 두뇌의 한 줄은 앞 서비스 이름이라, 카드가 가리키는 서비스 이름으로 바꾼다
+    const elsewhere = vaultSite && !loginAgain && this.before && !urlAllowed(observation.url, this.before) ? `${vaultSite}에 로그인해 주세요` : "";
+    const said = paid?.message || elsewhere || ask.message || askMessage(reason);
     const message = ways.length && !loginAgain ? `${said.replace(/[.\s]+$/, "")}.${waysHint(ways)}` : said;
     const request = this.open({ kind: ask.kind, reason, message, ...(options.length ? { options } : {}), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false, ...(fits ? {} : { socialOnly: true }) } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
     if (ask.kind === "approve" && ask.autonomy && action) {
@@ -1046,7 +1050,7 @@ export class AgentRun {
         this.record("agent", `'${label}'을(를) 눌렀어요`);
         if (kind) this.way = { kind, from: url };
         // 소셜 단추 — 그 서비스의 로그인 화면으로 넘어간다. 닿는 호스트를 이 일의 사이트에 더한다(landed)
-        else this.hop = { home: [...this.sites], left: false, looks: 0, added: 0 };
+        else { this.before ??= [...this.sites]; this.hop = { home: [...this.sites], left: false, looks: 0, added: 0 }; }
       } else this.record("system", "화면이 바뀌어서 누르지 않았어요");
     } catch { this.record("system", "화면이 바뀌어서 누르지 않았어요"); }
     if (!this.running()) return;
