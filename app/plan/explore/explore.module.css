@@ -63,17 +63,21 @@
 .empty { margin: 0; padding: 48px 0; color: var(--ui-faint); font-size: 15px; text-align: center; }
 
 /* 상세 시트 — 화면 아래에 붙는 dialog. 바깥(막)을 누르면 닫힌다 */
-.sheet { position: fixed; inset: auto 0 0; box-sizing: border-box; width: 100%; max-width: 100%; max-height: 88dvh; margin: 0; padding: 0; border: 0; border-radius: 32px 32px 0 0; background: var(--ui-card); color: var(--ui-ink); overflow-y: auto; }
+/* 위(손잡이 · 제목)와 아래(단추 줄)는 붙어 있고 가운데(.sheetBody)만 스크롤한다 — 안이 길어도 제목 · 단추가 화면 안(scripts/ui-rules.d/sheet-open-top.mjs) */
+.sheet { position: fixed; inset: auto 0 0; box-sizing: border-box; width: 100%; max-width: 100%; max-height: 88dvh; margin: 0; padding: 0; border: 0; border-radius: 32px 32px 0 0; background: var(--ui-card); color: var(--ui-ink); overflow: hidden; }
 .sheet::backdrop { background: var(--ui-scrim); }
 .sheet[open] { animation: explore-sheet-in .48s cubic-bezier(.22, 1, .36, 1); }
 .sheet[open]::backdrop { animation: explore-scrim-in .25s ease-out; }
 @keyframes explore-sheet-in { from { transform: translateY(360px); } }
 @keyframes explore-scrim-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sheet[open], .sheet[open]::backdrop { animation: none; } }
-.sheetInner { display: grid; padding: 0 16px calc(20px + env(safe-area-inset-bottom)); }
-.handle { justify-self: center; width: 28px; height: 6px; margin-top: 7px; border-radius: 999px; background: var(--ui-hair); }
+.sheetInner { display: flex; flex-direction: column; box-sizing: border-box; max-height: 88dvh; padding: 0 16px calc(20px + env(safe-area-inset-bottom)); }
+.sheetInner > * { flex: none; min-width: 0; }
+.sheetBody { flex: 1 1 auto; min-height: 0; margin: 0 -16px; padding: 0 16px 4px; overflow-y: auto; overscroll-behavior: contain; }
+.handle { align-self: center; justify-self: center; width: 28px; height: 6px; margin-top: 7px; border-radius: 999px; background: var(--ui-hair); }
 .sheetHead { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; column-gap: 10px; margin-top: 16px; }
 .sheetIcon { width: 40px; height: 40px; font-size: 34px; line-height: 40px; text-align: center; }
+.sheetTitle:focus:not(:focus-visible) { outline: none; }
 .sheetTitle { margin: 0; color: var(--ui-ink); font-size: 21px; font-weight: 700; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
 .sheetLine { margin: 16px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 1.31; word-break: keep-all; overflow-wrap: anywhere; }
 .sheetRule { width: 100%; height: 1px; margin: 18px 0 0; border: 0; background: var(--ui-card-line); }
@@ -81,7 +85,24 @@
 .steps { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .steps li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 11px; align-items: start; color: var(--ui-ink); font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
 .stepNo { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-top: 0.5px; border-radius: 50%; background: var(--ui-card-line); color: var(--ui-ink); font-size: 12px; line-height: 1; }
-.sheetFoot { margin-top: 26px; }
+.sheetFoot { margin-top: 20px; }
+/* 시트 안 글 — 해 드리는 일 · 미리 알려 주시면 좋아요 · 받는 것 · 쓰는 도구 · 준비 중 까닭 */
+.sheetText { margin: 8px 0 0; color: var(--ui-ink); font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
+.sheetNote { margin: 6px 0 0; color: var(--ui-faint); font-size: 14px; line-height: 1.31; word-break: keep-all; }
+.sheetDots { display: grid; gap: 6px; margin: 8px 0 0; padding: 0 0 0 20px; color: var(--ui-ink); font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
+.sheetTools { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.sheetTools li { display: grid; gap: 2px; min-width: 0; }
+.sheetTools b { color: var(--ui-ink); font-size: 16px; font-weight: 600; line-height: 21px; }
+.sheetTools span { color: var(--ui-sub); font-size: 14px; line-height: 1.31; word-break: keep-all; overflow-wrap: anywhere; }
+/* 준비 중 — 대신 지금 할 수 있는 일(누르면 그 일의 시트로) */
+.sheetAlts { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.sheetAlt { display: grid; grid-template-columns: 32px minmax(0, 1fr) 20px; align-items: center; column-gap: 10px; box-sizing: border-box; width: 100%; min-height: 56px; margin: 0; padding: 10px 12px; border: 0; border-radius: 16px; background: var(--ui-chip); color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sheetAlt:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.sheetAlt svg { color: var(--ui-faint); }
+.sheetAltIcon { font-size: 24px; line-height: 1; text-align: center; }
+.sheetAltText { display: grid; gap: 2px; min-width: 0; }
+.sheetAltText b { font-size: 16px; font-weight: 600; line-height: 21px; }
+.sheetAltText small { color: var(--ui-sub); font-size: 14px; line-height: 1.31; word-break: keep-all; overflow-wrap: anywhere; }
 .sheetStart, .sheetSoon { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; border-radius: 999px; font-size: 16px; font-weight: 600; line-height: 1; text-decoration: none; }
 .sheetStart { background: var(--ui-ink); color: var(--ui-on-ink); }
 .sheetStart:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }

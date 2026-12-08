@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { StatusBadge } from "../../../components/status-badge";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
-import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_CHIPS_LABEL, EXPLORE_EMPTY, EXPLORE_TASK_EMOJI, EXPLORE_TOOLS, EXPLORE_VIEW_HASH, EXPLORE_VIEW_LABEL, EXPLORE_VIEWS, exploreStartHref, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
+import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_CHIPS_LABEL, EXPLORE_EMPTY, EXPLORE_TASK_EMOJI, EXPLORE_TOOLS, EXPLORE_VIEW_HASH, EXPLORE_VIEW_LABEL, EXPLORE_VIEWS, exploreCleanHash, exploreStartHref, exploreViewOf, exploreTasksIn, type ExploreTask, type ExploreView } from "../../../lib/explore/tasks";
 import { ExploreSheet } from "./ExploreSheet";
 import styles from "./explore.module.css";
 import { EXPLORE_FRAME, ExploreHead } from "./ExploreHead";
@@ -30,7 +30,14 @@ export default function Explore({ selfSteps = {} }: { selfSteps?: Readonly<Recor
   const [view, setView] = useState<ExploreView>("tasks");
   // 주소 #showcase = 사업 구경 보기(상세의 ← · 바깥 링크). 보기를 바꾸면 주소도 바꿔 둔다(새로 고침 · 뒤로 와도 같은 보기)
   useEffect(() => {
-    const sync = () => setView(window.location.hash === EXPLORE_VIEW_HASH ? "showcase" : "tasks");
+    // #showcase 뒤에 무엇이 붙어도(#showcase/mine · 앱 안 이동이 겹쳐 붙인 #showcase#showcase) 사업 구경 보기 — 겹친 주소는 한 번만 남긴다
+    const sync = () => {
+      const { hash, pathname, search } = window.location;
+      const showcase = exploreViewOf(hash) === "showcase";
+      setView(showcase ? "showcase" : "tasks");
+      const clean = exploreCleanHash(hash);
+      if (clean !== hash) window.history.replaceState(window.history.state, "", `${pathname}${search}${clean}`);
+    };
     sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
@@ -77,6 +84,6 @@ export default function Explore({ selfSteps = {} }: { selfSteps?: Readonly<Recor
         </section>)}</div> : <p className={styles.empty}>{EXPLORE_EMPTY}</p>}
       </>}
     </div>
-    {open && <ExploreSheet task={open} steps={selfSteps[open.id] ?? []} onClose={() => setOpen(null)} />}
+    {open && <ExploreSheet key={open.id} task={open} steps={selfSteps[open.id] ?? []} onClose={() => setOpen(null)} onPick={setOpen} />}
   </TalkSideScreen>;
 }

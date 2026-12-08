@@ -1,5 +1,6 @@
 import { exploreStart } from "../explore/tasks";
 import { showcaseSentence } from "../explore/showcase-data";
+import { IDEA_PARAM, IDEA_PICK_PARAM, ideaStart } from "../people/idea-start";
 import { findPerson, type PeopleStorage } from "../people/store";
 import { TALK_ASK_PARAM, TALK_PERSON_ASK, TALK_PERSON_PARAM, personAskSentence, talkAskSentence } from "./asks";
 import { CONNECT_DRAFT_KEY, TALK_CONNECT_PARAM, isConnectDraft } from "../connect/apps";
@@ -11,6 +12,7 @@ import type { TalkFrom } from "./from";
  * 묻지 않고 바로 손님 말로 보낸다 — 내 말풍선 위에 작은 두 줄(어디서 고른 일인지 · 일의 이름 — lib/talk/from.ts)이 붙는다(2026-12-06 참고 앱 행동 표 [둘러보기 [시작]]).
  * 한 번만 보낸다: 문장을 꺼내기 전에 주소에서 task 를 먼저 지운다(history.replaceState — 기록 줄을 바꾼다). 그래서 새로 고침 · 뒤로 가기 · 앞으로 가기로
  * 같은 주소에 다시 와도 task 가 없어 두 번 보내지 않는다. 표에 없는 번호 · 준비 중인 일은 주소에서 지우기만 하고 보내지 않는다.
+ * 사람 탭 직원 연결 아이디어의 큰 단추(?idea=<번호>&pick=<순번> — lib/people/idea-start.ts)도 같은 길: 문장은 아이디어 표에서 만들고, 바로 보내고, 출처 줄은 kind "idea".
  * 사례 · 사람 · 보관함 · 연결에서 온 문장은 그대로 입력창 초안(손님이 고쳐 보낸다).
  * 규칙 시험: scripts/talk-explore-start.test.ts
  */
@@ -53,14 +55,15 @@ const localPeople = (): PeopleStorage | null => { try { return typeof window ===
 
 export function takeTalkOpen(win: ExploreStartWindow, sentences: { showcase(id: string | null): string | null } = { showcase: showcaseSentence }, people: PeopleStorage | null = localPeople()): TalkOpen {
   const params = new URLSearchParams(win.location.search);
-  const keys = [EXPLORE_TASK_PARAM, TALK_SHOWCASE_PARAM, TALK_ASK_PARAM, TALK_PERSON_PARAM, TALK_RUN_PARAM, TALK_CONNECT_PARAM, TALK_SCHEDULE_EDIT_PARAM].filter((key) => params.has(key));
+  const keys = [EXPLORE_TASK_PARAM, IDEA_PARAM, IDEA_PICK_PARAM, TALK_SHOWCASE_PARAM, TALK_ASK_PARAM, TALK_PERSON_PARAM, TALK_RUN_PARAM, TALK_CONNECT_PARAM, TALK_SCHEDULE_EDIT_PARAM].filter((key) => params.has(key));
   if (!keys.length) return { draft: null, runId: null };
-  const task = params.get(EXPLORE_TASK_PARAM), showcase = params.get(TALK_SHOWCASE_PARAM), ask = params.get(TALK_ASK_PARAM), person = params.get(TALK_PERSON_PARAM), run = params.get(TALK_RUN_PARAM) ?? "", edit = params.get(TALK_SCHEDULE_EDIT_PARAM) ?? "";
+  const task = params.get(EXPLORE_TASK_PARAM), idea = params.get(IDEA_PARAM), pick = params.get(IDEA_PICK_PARAM), showcase = params.get(TALK_SHOWCASE_PARAM), ask = params.get(TALK_ASK_PARAM), person = params.get(TALK_PERSON_PARAM), run = params.get(TALK_RUN_PARAM) ?? "", edit = params.get(TALK_SCHEDULE_EDIT_PARAM) ?? "";
   for (const key of keys) params.delete(key);
   const query = params.toString();
   win.history.replaceState(null, "", `${win.location.pathname}${query ? `?${query}` : ""}${win.location.hash}`);
   const found = task !== null ? exploreStart(task) : null;
-  const start: TalkStart | null = found ? { text: found.say, from: { kind: "suggestion", title: found.title } } : null;
+  const fromIdea = !found && idea !== null ? ideaStart(idea, pick) : null;
+  const start: TalkStart | null = found ? { text: found.say, from: { kind: "suggestion", title: found.title } } : fromIdea ? { text: fromIdea.say, from: { kind: "idea", title: fromIdea.title } } : null;
   const draft = start ? null : (showcase !== null ? sentences.showcase(showcase) : null) ?? (ask === TALK_PERSON_ASK ? personSentence(person, people) : talkAskSentence(ask)) ?? (keys.includes(TALK_CONNECT_PARAM) ? takeConnectDraft(win) : null);
   return { draft, runId: RUN_ID.test(run) ? run : null, ...(start ? { start } : {}), ...(SCHEDULE_ID.test(edit) ? { scheduleEdit: edit } : {}) };
 }
