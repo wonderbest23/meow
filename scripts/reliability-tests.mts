@@ -44,6 +44,7 @@ suites.push("business-design");
 suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-runner-drain", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
 suites.push("agent-open-switch", "agent-guest-nosave", "agent-live-isolation"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시) · 예약 실행은 따로 둔 문 · 시작 못 한 일은 하루 횟수에 안 셈 · 실시간 통로는 자기 작업 것만
 suites.push("open-to-all-pairs"); // 모두에게 열기(*_OPEN_TO_ALL)가 켜진 기능은 주 값(…_ENABLED)도 켜짐 — wrangler.jsonc vars 짝 검사(2026-12-06 웹 검색 · 예약이 운영에서 꺼져 있던 버그)
+suites.push("feature-switches-open"); // 막아 둔 손님 기능이 없게 — 스위치 한 표(ops/feature-switches.ts)와 운영 설정이 맞고, 운영자 조건은 허용 목록에만(2026-12-08 사장님 "막고있던 모든기능을 다 열어")
 suites.push("open-all-signed-in", "open-to-all"); // open-to-all = 로그인한 계정은 운영자든 아니든 같은 문 · 같은 한도(코드 기본값, 2026-12-06 사장님 "그냥 오픈하라고") · 모두에게 열기 — 운영자에게만 보이던 문을 로그인한 모든 계정에게 한 스위치로 · 돈 · 한도 · 관리는 운영자만 · 문 목록 한 표(lib/access/feature-gates.ts) · 꺼지면 무변화(2026-12-06 사장님 "그냥 다 열어")
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
@@ -135,6 +136,8 @@ suites.push("rule-advertised-products-on-sale"); // 화면이 값과 함께 말�
 suites.push("rule-press-any-focus"); // 말풍선 길게 누르기는 입력칸 초점과 상관없이 메뉴를 연다 — 떼기 · 취소 · 8px 넘게 움직임만 취소(벗어남은 취소 아님) · 누른 요소가 포인터를 붙잡는다(lib/talk/press-hold.ts 한 곳) — 2026-12-07 사이트 점검 A-41
 suites.push("rule-menu-send-on-talk"); // 메뉴 항목은 지금 대화 탭에 있어도 같은 일을 한다 — 적기 + 알림, 대화 화면은 열 때와 알림마다 꺼낸다 · 옛 주소 링크(계획서 · 홈페이지)도 같은 길(goTalkAction 하나) — 2026-12-07 사이트 점검 A-46 · 48 · 49
 suites.push("rule-no-studio-links"); // 손님 화면(대화 틀 · 첫 화면 · 로그인)의 링크 · 이동은 옛 스튜디오(/plan/studio · chat · document · homepage)로 가지 않는다 — 예외는 이름과 까닭 — 2026-12-07 사이트 점검 A-2 · 48 · 49
+suites.push("home-input-to-talk"); // 첫 화면 입력칸 · 시작 단추에서 쓴 말은 대화 탭(/plan/talk)의 첫 마디 — 주소에 글을 싣지 않고 이 탭 세션 저장소로 · 한 번만 · 5분 — 2026-12-08 사이트 점검(옛 작업실로 감)
+suites.push("rule-voice-connect-limit"); // 음성 대화 '연결 중…'은 시간 제한(VOICE_CONNECT_LIMIT_MS 한 곳) 뒤 까닭 한 줄과 함께 끝난다 — 마이크 권한 창에 답하지 않아도 끝없이 돌지 않는다 · 늦게 열린 연결은 닫는다 — 2026-12-08 사이트 점검
 suites.push("rule-talk-text-scales"); // 375px · 글자 200%에서 대화 · 로그인이 잘리거나 넘치지 않는다 — 대화 CSS 글자는 rem(높이 고정 칸만 이름 붙인 예외) · 로그인 링크 · SNS 단추 줄바꿈 · 빈 입력창은 늘 한 줄 — 2026-12-07 사이트 점검 A-61 · 62
 suites.push("talk-cards", "talk-card-parts");
 suites.push("talk-live-order"); // 실시간으로 그린 순서 = 다시 읽은 순서 — 답한 카드가 기록에 들어갈 때까지 결과 차례를 맡아 두고, 넣는 그 순간 서버에 올린다(2026-12-07 운영 iOS: 승인 카드 [취소] 뒤 AI 답이 카드 위에)

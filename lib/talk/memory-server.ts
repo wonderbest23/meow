@@ -5,7 +5,8 @@ import { hiddenBefore, visibleAt } from "../visibility/hidden-before";
 
 /*
  * 기억 저장소를 고르는 한 곳 — /api/talk · /api/talk/memories · /api/talk/history(되돌리기)가 같이 쓴다.
- *   TALK_MEMORY_ENABLED 가 "1" 이 아니거나 운영자가 아니면 null(기억 도구 · 상태 블록 · 길이 모두 없다). 손님에게 여는 것은 약관 검토 뒤.
+ *   TALK_MEMORY_ENABLED 가 "1" 이 아니거나 문(who.operator — 부르는 곳은 모두 gate.sees = 모두에게 열기, 로그인한 모든 계정)을 못 지나면 null(기억 도구 · 상태 블록 · 길이 모두 없다).
+ *   처리방침에 기억 항목이 있다(lib/platform-legal/domain.ts AGENT_PRIVACY_ITEMS, 2026-12-07).
  *   운영 DB 가 있으면 Supabase 표, 없으면(개발 · 미리보기) 프로세스 메모리 하나.
  * 표가 아직 없으면 TalkMemory 가 null 을 돌려주고 5분 쉰다 — 대화는 그대로 이어진다.
  */

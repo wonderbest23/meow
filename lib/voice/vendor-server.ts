@@ -18,7 +18,8 @@ export const VOICE_VENDOR_CAPS: Record<VoiceVendorAction, number> = { listen: 10
 const NO_STORE = { "Cache-Control": "private, no-store, max-age=0" } as const;
 
 /** 실패 → 손님에게 보이는 한 줄과 응답 번호. 업체가 준 문장은 쓰지 않는다 */
-export const VOICE_VENDOR_LINES: Record<VoiceFailure | "limit", { status: number; code: string; message: string }> = {
+/** timeout 은 기기 쪽 연결 시간 제한(lib/voice/session.ts)이라 서버 답에는 없다 */
+export const VOICE_VENDOR_LINES: Record<Exclude<VoiceFailure, "timeout"> | "limit", { status: number; code: string; message: string }> = {
   off: { status: 404, code: "voice_off", message: "음성 대화는 아직 준비 중이에요." },
   refused: { status: 502, code: "voice_vendor", message: "통화를 연결할 수 없어요" },
   unreachable: { status: 502, code: "voice_vendor", message: "연결이 잘 안 돼요. 잠시 뒤에 다시 걸어 주세요." },
@@ -26,7 +27,7 @@ export const VOICE_VENDOR_LINES: Record<VoiceFailure | "limit", { status: number
   mic: { status: 400, code: "voice_vendor", message: "마이크를 쓸 수 없어요. 설정에서 마이크 사용을 켜 주세요." },
   limit: { status: 429, code: "voice_call_limit", message: "이 통화에서 쓸 수 있는 만큼 다 썼어요. 새로 걸어 주세요." },
 };
-const fail = (kind: VoiceFailure | "limit") => { const line = VOICE_VENDOR_LINES[kind]; return Response.json({ error: { code: line.code, message: line.message } }, { status: line.status, headers: NO_STORE }); };
+const fail = (kind: VoiceFailure | "limit") => { const line = VOICE_VENDOR_LINES[kind === "timeout" ? "unreachable" : kind]; return Response.json({ error: { code: line.code, message: line.message } }, { status: line.status, headers: NO_STORE }); };
 
 /** 업체 길이 켜져 있는지 — 스위치 + 고른 세 업체의 열쇠 + 연결 코드(lib/voice/config.ts voiceStatus) */
 export const voiceVendorsReady = (env: VoiceEnv) => liveVoiceStatus(env).enabled;

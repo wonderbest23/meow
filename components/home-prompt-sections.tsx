@@ -22,7 +22,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { ChevronRight, ClipboardCheck, Download, FileText, Globe, ListChecks, MessageCircle, ReceiptText, type LucideIcon } from "lucide-react";
 import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT } from "../lib/payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../lib/plan-builder/deck-availability";
-import { newChatEntryHref, newChatHref, studioHref, type EntryMode } from "../lib/plan-builder/studio";
+import { studioHref } from "../lib/plan-builder/studio";
+import { TALK_HOME } from "../lib/talk/entry";
+import { HOME_ENTRY_SAY, homeStartHref, tabStorage, type HomeEntry } from "../lib/talk/home-start";
 import { IphoneMockup } from "./iphone-mockup";
 import dynamic from "next/dynamic";
 /* 새 소개 화면(옷이 있을 때)에서만 쓰는 휴대폰 속 화면 — 스위치가 꺼진 지금 첫 화면이 대화 화면 CSS · 코드를 받지 않게 따로 나눠 받는다 */
@@ -34,15 +36,15 @@ const SAMPLE_PLAN = "/plan/document?planId=sample_coffee";
 const SAMPLE_HOMEPAGE = "/plan/homepage?planId=sample_coffee";
 /* 예시 사업의 개업 준비 — 작업실에서 로그인 없이 열린다(sample-operations.ts) */
 const SAMPLE_OPERATIONS = studioHref("sample_coffee", "operations");
-/* 새 대화 — 작업실이 켜져 있으면 작업실의 새 대화로(newChatHref) */
-const NEW_CHAT = newChatHref();
+/* 새 대화 — 대화 탭(옛 작업실 새 대화가 아니라 — 2026-12-08 사이트 점검, scripts/rule-no-studio-links.test.ts) */
+const NEW_CHAT = TALK_HOME;
 /* 오늘창업 iOS 앱(App Store 공개 조회로 확인한 주소 · 번들 com.oneulstart.app). 안드로이드 앱은 아직 없다. 우리 앱 안에서는 숨긴다 */
 export const APP_STORE_URL = "https://apps.apple.com/kr/app/id6822605650";
 /** 우리 앱(Capacitor)이 붙이는 사용자 에이전트 표시 — lib/client/phone-frame.ts 의 PHONE_FRAME_MOBILE_UA 에도 같은 이름이 있다 */
 const APP_UA = /OneulstartApp/;
 
-/* 새 대화의 첫 선택지(생각한 사업이 있어요 · 사업을 운영 중이에요 · 아이디어를 찾고 있어요)를 미리 골라 준다(?entry=) */
-const STARTS: Array<{ title: string; action: string; entry: EntryMode }> = [
+/* 누르면 대화 탭에서 그 갈래의 첫 마디(lib/talk/home-start.ts HOME_ENTRY_SAY)를 바로 보낸다 */
+const STARTS: Array<{ title: string; action: string; entry: HomeEntry }> = [
   { title: "처음 창업해요", action: "아이디어로 시작하기", entry: "startup" },
   { title: "이미 사업 중이에요", action: "내 사업 개선하기", entry: "operating" },
   { title: "아이디어가 아직 없어요", action: "사업안 추천받기", entry: "exploring" },
@@ -248,7 +250,7 @@ export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
         </ul>
         <div className={styles.demoStarts}>
           <span>내 사업으로 해 보기</span>
-          {STARTS.map(card => <a key={card.title} href={newChatEntryHref(card.entry)} title={card.action}>{card.title}<ChevronRight size={16} aria-hidden="true" /></a>)}
+          {STARTS.map(card => <a key={card.title} href={NEW_CHAT} title={card.action} onClick={() => { homeStartHref(tabStorage(), HOME_ENTRY_SAY[card.entry], Date.now()); }}>{card.title}<ChevronRight size={16} aria-hidden="true" /></a>)}
         </div>
         {/* 넓은 화면에서는 왼쪽, 휴대폰에서는 아래에 오는 카드 — 자리를 가리키지 않고 말한다 */}
         <p className={styles.resultsCredit}>화면 예시는 실제 AI로 만든 예시 사업 ‘퇴근필라’의 사업계획서예요. 가상 사업이라 실제 고객이나 실적이 아니에요.</p>

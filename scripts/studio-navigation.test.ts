@@ -344,9 +344,9 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
   // 깔때기 이벤트는 허용 목록에 있는 이름만
   const funnel = read("../lib/funnel/domain.ts");
   for (const event of ["studio_open", "studio_tab_view"]) { assert.ok(funnel.includes(`"${event}"`), event); assert.ok(studio.includes(`trackFunnel("${event}"`), event); }
-  // 랜딩 입력칸 · '대화로 시작하기'는 newChatHref 로(작업실이 켜져 있으면 작업실 새 대화)
-  assert.match(read("../components/home-prompt-hero.tsx"), /return newChatHref\(normalizeLandingIdea\(text\)\);/);
-  assert.match(read("../components/home-prompt-sections.tsx"), /const NEW_CHAT = newChatHref\(\);/);
+  // 랜딩 입력칸 · '대화로 시작하기'는 대화 탭으로(2026-12-08 — 옛 작업실 새 대화가 아니라. 첫 마디 넘기기 규칙: scripts/home-input-to-talk.test.ts)
+  assert.match(read("../components/home-prompt-hero.tsx"), /router\.push\(homeStartHref\(tabStorage\(\), idea, Date\.now\(\)\)\);/);
+  assert.match(read("../components/home-prompt-sections.tsx"), /const NEW_CHAT = TALK_HOME;/);
   // 예전 화면의 '작업실에서 보기'는 ?classic=1 로 연 예전 화면에만
   assert.match(read("../app/plan/BusinessAppChrome.tsx"), /params\.get\(STUDIO_CLASSIC_PARAM\) !== "1"\) return null;/);
   // 대화 완료는 작업실 기준(studioChatComplete)으로 — 칩 · 휴대폰 ✓ · 부제 · 질문 수 묻기 · 오른쪽 탭 잠김이 같은 값을 쓴다
