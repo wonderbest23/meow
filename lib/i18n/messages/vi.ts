@@ -25,7 +25,7 @@ export const vi: Catalog = {
   "my.group.app": "Ứng dụng",
   "my.group.support": "Hỗ trợ",
   "my.note.privacy-facts.title": "Cách chúng tôi xử lý thông tin của bạn",
-  "my.note.privacy-facts.line": "Chúng tôi không bao giờ hỏi mật khẩu, và thông tin đăng nhập đã kết nối luôn được khóa.",
+  "my.note.privacy-facts.line": "Thông tin đăng nhập được xử lý ở dạng mã hóa, và đăng nhập đã kết nối luôn được khóa.",
   "my.row.payments": "Lịch sử thanh toán",
   "my.row.autonomy": "Tôi được tự làm đến đâu?",
   "my.row.app-lock": "Khóa ứng dụng",

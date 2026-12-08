@@ -25,7 +25,7 @@ export const en: Catalog = {
   "my.group.app": "App",
   "my.group.support": "Support",
   "my.note.privacy-facts.title": "How we handle your information",
-  "my.note.privacy-facts.line": "We never ask for passwords, and connected logins stay locked.",
+  "my.note.privacy-facts.line": "Login details are handled encrypted, and connected logins stay locked.",
   "my.row.payments": "Payment history",
   "my.row.autonomy": "How much I handle for you",
   "my.row.app-lock": "App lock",

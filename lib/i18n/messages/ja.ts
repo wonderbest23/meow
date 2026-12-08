@@ -25,7 +25,7 @@ export const ja: Catalog = {
   "my.group.app": "アプリ",
   "my.group.support": "サポート",
   "my.note.privacy-facts.title": "お預かりした情報の扱いについて",
-  "my.note.privacy-facts.line": "パスワードはお預かりせず、連携したログイン情報はロックして保管します。",
+  "my.note.privacy-facts.line": "ログイン情報は暗号化して扱い、連携したログインはロックして保管します。",
   "my.row.payments": "お支払い履歴",
   "my.row.autonomy": "どこまでお任せいただくか",
   "my.row.app-lock": "アプリロック",

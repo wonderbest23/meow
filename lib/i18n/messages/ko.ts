@@ -29,7 +29,7 @@ export const ko = {
   "my.group.app": "앱 사용",
   "my.group.support": "고객 지원",
   "my.note.privacy-facts.title": "맡긴 정보는 이렇게 다뤄요",
-  "my.note.privacy-facts.line": "비밀번호는 받지 않고, 연결한 로그인은 잠가서 둬요.",
+  "my.note.privacy-facts.line": "로그인 정보는 암호화해서 다루고, 연결한 로그인은 잠가서 둬요.",
   "my.row.payments": "결제 내역",
   "my.row.autonomy": "어디까지 알아서 할까요",
   "my.row.app-lock": "앱 잠금",

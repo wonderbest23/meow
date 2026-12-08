@@ -60,7 +60,7 @@ export const ERASE_ROW: MenuRow = { id: "erase", label: "맡긴 정보 한 번�
 
 export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
   { id: "privacy", title: "개인정보 · 보안",
-    note: { id: "privacy-facts", title: "맡긴 정보는 이렇게 다뤄요", line: "비밀번호는 받지 않고, 연결한 로그인은 잠가서 둬요.", icon: "shield", href: MY_SUB_SCREENS.privacy.href },
+    note: { id: "privacy-facts", title: "맡긴 정보는 이렇게 다뤄요", line: "로그인 정보는 암호화해서 다루고, 연결한 로그인은 잠가서 둬요.", icon: "shield", href: MY_SUB_SCREENS.privacy.href },
     rows: [
       // 결제 내역(우리에게만 있는 줄)은 참고 앱 '결제 수단' 자리 — 기존 내 계정 화면의 결제 내역 칸
       { id: "payments", label: "결제 내역", icon: "card", href: "/plan/me#me-payments" },

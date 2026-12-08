@@ -17,13 +17,13 @@ import type { TalkTool, TalkToolContext } from "./tools";
  *   ③ 미루면     카드를 낸 바로 다음 말이 '나중에 할게'류면 서버가 AI 를 부르지 않고 한 줄로 받는다(connectDeferReply) — 다시 권하지 않고 다른 길도 말하지 않는다.
  *                카드는 그대로 살아 있다(답함 · 대체 상태가 없다 — lib/talk/cards-rest.ts restStates)
  * 비밀: 비밀번호 · 카드 번호 · 주민등록번호 모양은 서비스 이름 · 되말하기 어디에도 싣지 않는다. 카드는 연결 화면을 열 뿐 아무것도 받지 않는다(연결은 손님이 서버 브라우저에 직접 로그인 — lib/agent/connections.ts).
- * 안내 문구는 지킬 수 있는 것만: 비밀번호를 받지 않고 로그인 상태만 암호화해 둔다 · AI 는 볼 수 없다. 열쇠가 운영자 쪽에 있으니 '오늘창업도 볼 수 없어요' 같은 말은 쓰지 않는다(overclaimed).
+ * 안내 문구는 지킬 수 있는 것만: 로그인 정보는 암호화해서 다루고 손님이 저장을 고를 때만 남긴다 · AI 는 볼 수 없다(2026-12-08 대화 안 로그인 카드가 켜져 "비밀번호를 받지 않는다"는 말은 더는 맞지 않다). 열쇠가 운영자 쪽에 있으니 '오늘창업도 볼 수 없어요' 같은 말은 쓰지 않는다(overclaimed).
  * 손님에게 닿는 범위: 대화 카드 스위치 그대로(운영자 + TALK_CARDS_REST_ENABLED — context.restCards). 꺼져 있으면 도구가 AI 에게 안 보이고 미룸 판단도 하지 않는다.
  * 규칙 시험: scripts/talk-connect-card.test.ts
  */
 export const NEED_CONNECTION = "need_connection";
-/** 카드 한 장의 안내 한 문장 — 우리가 지킬 수 있는 것만(비밀번호를 받지 않는다 · 로그인 상태만 암호화 · AI 는 못 본다) */
-export const CONNECT_SAFE_LINE = "비밀번호는 받지 않고 로그인 상태만 암호화해 보관하며, AI도 볼 수 없어요.";
+/** 카드 한 장의 안내 한 문장 — 우리가 지킬 수 있는 것만(암호화해서 다룬다 · 저장은 손님이 고를 때만 · AI 는 못 본다) */
+export const CONNECT_SAFE_LINE = "로그인 정보는 암호화해서 다루고 저장을 고르지 않으면 남기지 않으며, AI도 볼 수 없어요.";
 /** '나중에'에 대한 한 줄 — 다시 권하지 않고 다른 길도 말하지 않는다 */
 export const CONNECT_DEFER_REPLY = "알겠어요. 연결은 원하실 때 하시면 돼요.";
 
