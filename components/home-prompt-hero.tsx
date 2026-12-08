@@ -9,17 +9,17 @@
  * 배경(영상 · 포스터 · 가림막 그라데이션 · 바탕색)은 바꾸지 않는다 — 규칙 시험 scripts/home-landing-rules.test.ts 가 값을 지킨다.
  * 참고 사이트에는 첫 화면에 입력칸이 없지만, 우리 첫 화면의 시작 입력(적고 보내면 새 대화로)은 그대로 둔다.
  *
- * 입력 카드는 진짜 입력칸이다. 적고 보내면 새 대화(작업실이 켜져 있으면 /plan/studio?new=1&idea=…, 아니면 /plan/chat?new=1&idea=…)로 가서 적은 말이 첫 메시지로 이어진다.
- * 로그인 화면을 거치며 주소의 idea 가 빠질 수 있어 같은 글을 sessionStorage('oneul-landing-idea', {text, at})에도 잠깐 맡긴다.
- * 비어 있으면 지금처럼 새 대화만 연다.
+ * 입력 카드는 진짜 입력칸이다. 적고 보내면 대화 탭(/plan/talk)으로 가서 적은 말이 첫 마디로 바로 보내진다(lib/talk/home-start.ts).
+ * 글은 주소에 싣지 않고 이 탭의 sessionStorage('oneul-landing-idea', {text, at})에 5분 맡긴다 — 로그인을 거쳐도 이어진다.
+ * 비어 있으면 대화 탭만 연다. (예전엔 옛 작업실 /plan/studio?new=1&idea=… 로 갔다 — 2026-12-08 사이트 점검)
  * 예시 문장 치기 값은 base44 첫 화면에서 잰 것: 글자 치기 45ms · 지우기 25ms · 다 친 뒤 2초 쉼 · 다음 예시 전 0.4초 · 시작 0.5초 뒤.
  * 입력칸에 초점이 있는 동안에는 예시를 멈춘다(글을 쓰는 중에 바뀌지 않게).
  */
 import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { composerEnterSends } from "../app/plan/chat/intake-ui/guidance";
-import { newChatEntryHref, newChatHref } from "../lib/plan-builder/studio";
-import { LANDING_IDEA_MAX, normalizeLandingIdea, stashLandingIdea } from "../lib/plan-builder/landing-idea";
+import { LANDING_IDEA_MAX, normalizeLandingIdea } from "../lib/plan-builder/landing-idea";
+import { HOME_ENTRY_SAY, homeStartHref, tabStorage } from "../lib/talk/home-start";
 import styles from "./home-prompt-hero.module.css";
 import { meaninglessText, NOT_A_BUSINESS_HINT } from "../lib/plan-builder/meaningless-text";
 
@@ -58,18 +58,6 @@ function glueDots(node: ReactNode): ReactNode {
   if (Array.isArray(node)) return Children.map(node, glueDots);
   if (isValidElement<{ children?: ReactNode }>(node) && node.props.children !== undefined) return cloneElement(node as ReactElement<{ children?: ReactNode }>, undefined, glueDots(node.props.children));
   return node;
-}
-
-/** 보낼 주소 — 비어 있으면 새 대화만 연다. 작업실이 켜져 있으면 작업실의 새 대화(/plan/studio?new=1&idea=…)로 — newChatHref */
-export function landingIdeaHref(text: string) {
-  return newChatHref(normalizeLandingIdea(text));
-}
-
-/** 로그인을 거치며 주소의 idea 가 빠져도 이어지게 — 대화 화면이 5분 안에 한 번만 읽고 지운다(lib/plan-builder/landing-idea.ts) */
-export function rememberLandingIdea(text: string) {
-  let storage: Storage | null = null;
-  try { storage = window.sessionStorage; } catch { /* 저장소가 막혀 있으면 주소로만 넘어간다 */ }
-  stashLandingIdea(storage, text, Date.now());
 }
 
 /** signedIn — 예전 '로그인해도 이어져요' 안내용(2026-10-24 군더더기라 걷음). 부르는 쪽 호환을 위해 받기만 한다 */
@@ -157,8 +145,7 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
     const idea = normalizeLandingIdea(value);
     // 뜻 없는 글('ㅇㄷㅈㅇㅂㅈㅇ')이면 넘어가지 않고 입력칸 아래 한 줄로 다시 묻는다 — 답장도 AI 도 없다(2026-11-30)
     if (!idea && meaninglessText(value) && value.trim()) { setJunkHint(true); textarea.current?.focus(); return; }
-    if (idea) rememberLandingIdea(idea);
-    router.push(landingIdeaHref(idea));
+    router.push(homeStartHref(tabStorage(), idea, Date.now()));
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -215,7 +202,7 @@ export function HomePromptHero({ title, subtitle, hidden = [] }: { title: string
       {junkHint && <p className={styles.junk} role="status">{NOT_A_BUSINESS_HINT}</p>}
       <div className={styles.actions}>
         <div className={styles.starters} data-home-starters="">
-          {STARTERS.map(({ label, idea }) => <button key={label} type="button" className={styles.starter} onClick={() => { if (idea) { setText(idea); submit(idea); } else router.push(newChatEntryHref("exploring")); }}>{label}</button>)}
+          {STARTERS.map(({ label, idea }) => <button key={label} type="button" className={styles.starter} onClick={() => { if (idea) { setText(idea); submit(idea); } else router.push(homeStartHref(tabStorage(), HOME_ENTRY_SAY.exploring, Date.now())); }}>{label}</button>)}
         </div>
         <button type="submit" className={styles.send} aria-label="대화 시작하기">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>

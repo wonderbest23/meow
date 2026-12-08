@@ -140,7 +140,7 @@ async function main() {
   await rule("d) 대화 화면 — 주소의 말 번호를 읽어 그 말까지 내려 가운데에 두고 잠깐 강조한다", () => {
     const talk = read("app/plan/talk/Talk.tsx"), extras = read("app/plan/talk/use-talk-extras.ts"), css = read("app/plan/talk/talk.module.css");
     assert.match(talk, /useTalkJump\(ready, messages\);/, "대화 화면이 부른다");
-    assert.match(talk, /const wanted = params\.get\("planId"\) \?\? \(fresh \|\| opensNewThread\(params\) \? null : lastPlan\(\)\);/, "사업 전 대화 결과는 마지막 사업으로 가지 않는다");
+    assert.match(talk, /const wanted = params\.get\("planId"\) \?\? \(fresh \|\| opensNewThread\(params\) \|\| homeSay \? null : lastPlan\(\)\);/, "사업 전 대화 결과는 마지막 사업으로 가지 않는다(첫 화면에서 쓴 새 사업 이야기도 — scripts/home-input-to-talk.test.ts)");
     assert.match(talk, /className=\{styles\.mine\} data-side="me" data-talk-id=\{message\.id\}/, "손님 말에도 말 번호(손님 말 결과로도 간다)");
     assert.match(talk, /data-talk-message="assistant" data-talk-id=\{message\.id\}/, "AI 말 번호");
     const hook = extras.slice(extras.indexOf("export function useTalkJump"));

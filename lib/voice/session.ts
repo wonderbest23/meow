@@ -26,7 +26,15 @@ export const VOICE_PATHS: Record<VoiceState, readonly VoiceState[]> = {
 
 /** 다시 해 보는 간격(밀리초) — 1 · 2 · 4초, 그 뒤에는 멈춘다 */
 export const VOICE_RETRY_MS: readonly number[] = [1000, 2000, 4000];
-/** 다시 해 볼 만한 실패 — 꺼짐 · 마이크 · 거절은 다시 해도 같으므로 바로 멈춘다 */
+/**
+ * '연결 중…'의 끝 — 연결을 시작하고 이만큼 지나도 듣기에 들어가지 못하면 실패('timeout' — 까닭 한 줄은 call-end-reason.ts 표)로 끝낸다.
+ * 마이크 권한 창에 답하지 않으면 받아쓰기 열기(getUserMedia)가 끝나지 않아 '연결 중…'이 끝없이 돌았다(2026-12-08 사이트 점검).
+ * 다시 해 보기(1 · 2 · 4초)를 다 기다리고도 넉넉한 값. 규칙 시험: scripts/rule-voice-connect-limit.test.ts
+ */
+export const VOICE_CONNECT_LIMIT_MS = 30_000;
+const realTimer = (ms: number, run: () => void) => { const id = setTimeout(run, ms); return () => clearTimeout(id); };
+
+/** 다시 해 볼 만한 실패 — 꺼짐 · 마이크 · 거절 · 시간 초과는 다시 해도 같으므로 바로 멈춘다 */
 const RETRYABLE: readonly VoiceFailure[] = ["unreachable", "starting"];
 
 /** 통화 상태 글 — 연결 중 · 종료 · 음소거 · 연결 불가는 23 문서 C-10(앱 코드 그대로: "연결 중…" · "통화 중" · "음소거됨" · "통화 종료" · "통화를 연결할 수 없어요") */
@@ -63,6 +71,8 @@ export type VoiceSessionDeps = {
   enter?(ticket: VoiceTicket): Promise<void>;
   /** 원격 기록 — 숫자와 짧은 낱말만(받아쓴 글 · 소리는 넘기지 않는다) */
   log?(event: VoiceLogEvent): void;
+  /** 연결 시간 제한을 거는 시계(시험이 가짜 시계를 넘긴다) — 없으면 setTimeout. 푸는 함수를 돌려준다 */
+  timer?(ms: number, run: () => void): () => void;
 };
 
 /** 밖으로 나가는 글 — 글이 아니면(소리 조각 등) 빈 글 */
@@ -174,11 +184,20 @@ export function createVoiceSession(deps: VoiceSessionDeps) {
       if (!deps.enabled) return finish("off");
       go("connecting");
       startedAt = deps.now();
+      // 어느 걸음(입장 · 방 · 받아쓰기 = 마이크 권한)에서 멈춰 있든 시간 제한 뒤 실패로 끝낸다 — 늦게 끝난 걸음은 아래 now() 확인이 닫는다
+      const unlimit = (deps.timer ?? realTimer)(VOICE_CONNECT_LIMIT_MS, () => {
+        if (now() !== "connecting") return;
+        log({ event: "call_connect", outcome: "timeout", elapsed_ms: deps.now() - startedAt });
+        void finish("timeout");
+      });
+      try {
       for (let tries = 0; ; tries++) {
         let opened: VoiceTranscriberStream | null = null;
         try {
           const ticket = await transport.join({ callId: deps.callId, identity: deps.identity });
+          if (now() !== "connecting") { await transport.leave(deps.callId).catch(() => undefined); return; }
           await deps.enter?.(ticket);
+          if (now() !== "connecting") { await transport.leave(deps.callId).catch(() => undefined); return; }
           opened = await transcriber.open({ onTranscript: hear, onError: (error) => { void finish(failureOf(error)); } });
           if (now() !== "connecting") { await opened.close().catch(() => undefined); return; }
           stream = opened; attempt = 0;
@@ -197,6 +216,7 @@ export function createVoiceSession(deps: VoiceSessionDeps) {
           if (now() !== "connecting") return;
         }
       }
+      } finally { unlimit(); }
     },
     /** 마이크에서 온 소리 조각 — 받아쓰기로만 간다. 음소거 · 통화 밖이면 버린다 */
     pushAudio(audio: VoiceAudio) { if (!muted && stream && state !== "ended") stream.push(audio); },

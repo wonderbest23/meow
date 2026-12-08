@@ -30,7 +30,8 @@ export type VoiceAudio = Uint8Array;
 export type VoiceTicket = { url: string; room: string; identity: string; token: string; expiresAt: number };
 
 /** 연결 실패의 종류 — 손님에게 보이는 말은 call-end-reason.ts 의 표(CALL_END_LINES)가 정한다(업체가 준 문장은 보이지 않는다) */
-export type VoiceFailure = "off" | "unreachable" | "starting" | "mic" | "refused";
+/** timeout — 기기 쪽 연결이 시간 제한(lib/voice/session.ts VOICE_CONNECT_LIMIT_MS) 안에 끝나지 않았다(마이크 권한 창에 답하지 않음 등). 서버는 이 값을 내지 않는다 */
+export type VoiceFailure = "off" | "unreachable" | "starting" | "mic" | "refused" | "timeout";
 export class VoiceError extends Error {
   constructor(readonly failure: VoiceFailure) { super(failure); }
 }
