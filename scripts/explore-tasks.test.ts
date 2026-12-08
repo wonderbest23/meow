@@ -9,7 +9,11 @@ import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_TASK_EMOJI, EXPLORE_TASKS, E
  *   (a) '지금 되는 일'은 모두 [시작]이 자율 채팅(/plan/talk)으로 이어지고, 보낼 문장이 비어 있지 않다
  *   (b) '준비 중'인 일은 시작되지 않는다 — 주소도 문장도 나오지 않고, 화면은 링크 대신 눌리지 않는 '준비 중'을 그린다
  *   (c) 지어낸 숫자 · 후기가 없다 — 일감 표에 집계 칸(몇 명 · 별점 · 후기 · 인기)이 없고, 손님이 읽는 글에 숫자 자랑이 없다
- *   (d) 표시가 실제와 맞는다 — 지금 되는 일은 열린 도구만 쓰고, 서버 브라우저를 쓰는 일 · 작업 설명서가 있는 일은 그 설명서가 열려 있을 때만 '지금 되는 일'
+ *   (d) 표시가 실제와 맞는다(2026-12-08 바꿈 — 범용 엔진) — 지금 되는 일은 열린 도구만 쓴다. 브라우저는 설명서 없이 어느 사이트든 돌고(로그인 카드 · 승인 카드),
+ *       첨부 읽기는 대화의 + 단추가 운영 설정(TALK_EXTRAS_OPEN)으로 모두에게 열려 있다. 작업 설명서가 있는 일은 그 설명서와 표시가 같다
+ *       (대화 AI 는 '준비 중' 설명서의 일을 "준비하고 있어요"라고 답한다). 전화 · 예약은 닫혀 있다.
+ *       예전 규칙("서버 브라우저를 쓰는 지금 되는 일은 열린 작업 설명서가 있어야")은 엔진이 설명서 없이 도는 지금 사실이 아니어서 뺐다.
+ *   (g) 사업하는 사람의 길 — 단계 칩 순서가 고정(추천 맨 앞 · 전체 맨 뒤), 단계마다 지금 되는 일이 있다(빈 단계 없음)
  *   (e) 기관 제출 · 결제가 들어가는 일은 "제출 · 결제는 직접"을 글로 밝힌다
  *   (f) 참고 앱 실측 구조(명세 10 의 2-4) — 칩 · 줄마다 이모지, 줄 → 상세 시트. 시트의 번호 목록은 작업 설명서에 있을 때만
  *       우리 모양(lib/look/own-look.json explore.* — scripts/own-look.test.ts): 줄 끝 [시작] 알약 없이 줄 전체 → 시트, 맡기기는 시트 단추 하나
@@ -114,20 +118,41 @@ for (const task of ready) {
   assert.ok(!/toLocaleString|Math\.random|\.length\}\s*(명|건)/.test(screen), "화면이 숫자를 만들어 내지 않는다");
 }
 
-// ── (d) 표시가 실제와 맞는다 ──
+// ── (d) 표시가 실제와 맞는다(범용 엔진 기준) ──
 {
-  for (const task of ready) {
-    for (const tool of task.tools) assert.ok(EXPLORE_TOOLS[tool].open, `${task.id}: 지금 되는 일인데 아직 열리지 않은 도구(${EXPLORE_TOOLS[tool].label})가 필요하다`);
-    // 서버 브라우저는 지금 정해진 일(작업 설명서)에서만 돈다
-    if (task.tools.includes("browser")) assert.ok(task.recipeId, `${task.id}: 서버 브라우저를 쓰는 '지금 되는 일'은 열린 작업 설명서가 있어야 한다`);
-  }
+  for (const task of ready) for (const tool of task.tools) assert.ok(EXPLORE_TOOLS[tool].open, `${task.id}: 지금 되는 일인데 아직 열리지 않은 도구(${EXPLORE_TOOLS[tool].label})가 필요하다`);
   for (const task of EXPLORE_TASKS) {
     if (!task.recipeId) continue;
     const recipe = AGENT_RECIPES.find((item) => item.id === task.recipeId);
     assert.ok(recipe, `${task.id}: 작업 설명서 ${task.recipeId} 가 있다`);
-    assert.equal(task.status, recipe!.status === "ready" ? "ready" : "soon", `${task.id}: 작업 설명서(${recipe!.status})와 표시가 같다 — 설명서가 열리면 여기도 '지금 되는 일'로 바꾼다`);
+    assert.equal(task.status, recipe!.status === "ready" ? "ready" : "soon", `${task.id}: 작업 설명서(${recipe!.status})와 표시가 같다 — 대화 AI 는 준비 중인 설명서의 일을 "준비하고 있어요"라고 답한다`);
   }
-  assert.ok(Object.values(EXPLORE_TOOLS).some((tool) => !tool.open), "아직 열리지 않은 도구가 표에 있다(전화 · 예약 · 첨부 읽기)");
+  // 설명서가 없는 지금 되는 일이 준비 중인 설명서와 같은 일이면 대화가 "준비하고 있어요"로 멈춘다 — 이름이 겹치면 안 된다
+  const squash = (value: string) => value.replace(/[\s.,·()]/g, "");
+  for (const task of ready) for (const recipe of AGENT_RECIPES.filter((item) => item.status !== "ready")) assert.notEqual(squash(task.title), squash(recipe.title), `${task.id}: 준비 중인 설명서 '${recipe.title}' 와 같은 일이다`);
+  // 도구가 열렸다는 표시는 코드 · 운영 설정이 증명한다
+  assert.equal(EXPLORE_TOOLS.doc.open && EXPLORE_TOOLS.browser.open, true, "문서 · 브라우저는 열려 있다");
+  assert.equal(EXPLORE_TOOLS.attachment.open, /"TALK_EXTRAS_OPEN":\s*"1"/.test(read("wrangler.jsonc")) && existsSync(new URL("../app/plan/talk/TalkAttachMenu.tsx", import.meta.url)), "첨부 읽기는 운영 설정(TALK_EXTRAS_OPEN=1) + 대화의 첨부 메뉴가 있을 때만 열림");
+  assert.equal(EXPLORE_TOOLS.phone.open, false, "전화는 아직 닫혀 있다(회선 계약이 먼저)");
+  assert.equal(EXPLORE_TOOLS.booking.open, false, "예약 도구는 아직 닫혀 있다");
+  assert.ok(Object.values(EXPLORE_TOOLS).some((tool) => !tool.open), "아직 열리지 않은 도구가 표에 있다(전화 · 예약)");
+  // 브라우저로 결제 · 주문 · 신청 · 제출 · 계약까지 가는 일은 승인 카드에서 멈춘다 — 손님 몫을 글로 밝힌다(selfSubmit)
+  for (const task of EXPLORE_TASKS) if (task.tools.includes("browser") && /(결제|주문|신청|제출|계약|발행)\s?(해|하|까지|을 넣|넣|준비)/.test(`${task.say} ${task.title}`)) assert.ok(task.selfSubmit && /직접/.test(task.line), `${task.id}: 브라우저로 되돌리기 어려운 걸음까지 가는 일 — 설명에 '…는 직접'`);
+  // 준비 중인 일은 닫힌 도구가 필요하거나, 준비 중인 설명서의 일이다(까닭 없는 준비 중이 없다)
+  for (const task of soon) {
+    const recipe = AGENT_RECIPES.find((item) => item.id === task.recipeId);
+    assert.ok(task.tools.some((tool) => !EXPLORE_TOOLS[tool].open) || (recipe && recipe.status !== "ready"), `${task.id}: 준비 중인 까닭(닫힌 도구 · 준비 중 설명서)이 없다 — 지금 되는 일로 바꾼다`);
+  }
+}
+
+// ── (g) 사업하는 사람의 길 — 단계 순서 · 빈 단계 없음 ──
+{
+  assert.deepEqual(EXPLORE_CATEGORIES.map((category) => category.id), ["idea", "setup", "money", "product", "sell", "promo", "customer", "ops", "staff", "paper", "grow"], "단계 순서: 아이디어 → 등록 → 돈 → 상품 → 판매 → 홍보 → 손님 → 운영 → 직원 → 서류 → 키우기 · 정리");
+  assert.equal(EXPLORE_CHIPS[0].id, "featured", "'추천'이 맨 앞");
+  assert.equal(EXPLORE_CHIPS.at(-1)!.id, "all", "'전체'가 맨 뒤");
+  for (const category of EXPLORE_CATEGORIES) assert.ok(exploreTasksIn(category.id).some((task) => task.status === "ready"), `${category.label}: 지금 되는 일이 하나 이상(빈 단계 없음)`);
+  assert.equal(new Set(Object.values(EXPLORE_TASK_EMOJI)).size, Object.keys(EXPLORE_TASK_EMOJI).length, "일감 이모지가 겹치지 않는다(줄을 이모지로 구별)");
+  assert.ok(EXPLORE_TASKS.length >= 56, `일감 56개 이상 — 단계마다 빈칸 없이(${EXPLORE_TASKS.length}개)`);
 }
 
 // ── (e) 제출 · 결제는 직접 ──

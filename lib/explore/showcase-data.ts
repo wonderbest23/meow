@@ -1,9 +1,10 @@
 import type { EquityTerms, RevenueShareTerms } from "./crowdfund";
 
 /*
- * 둘러보기 아래 '이런 사업은 어때요' — 다른 창업자들의 사업 구경(목업). 순수 데이터(화면 · 시험이 같이 쓴다).
- * 여기 있는 사업은 모두 **지어낸 예시**다: 상호 · 대표(가명) · 지역 · 비용 · 매출 · 응원 수 모두 실제가 아니다.
- *   그래서 화면 어디에서든 이 자료를 보이면 SHOWCASE_EXAMPLE_LABEL('예시로 만든 사업이에요')을 함께 보인다(시험이 지킨다).
+ * 찾아보기의 '사업 구경'('이런 사업은 어때요') — 오늘창업(운영자)이 만든 예시 사업 모음. 순수 데이터(화면 · 시험이 같이 쓴다).
+ * 쓰임 두 가지(2026-12-08 사장님): 아이디어 얻기(이런 사업 · 저런 사업을 보고 시작 노트대로 따라 시작) · 펀딩 · 투자(모의 — 실제 돈은 금융 등록이 먼저).
+ * 여기 있는 사업은 모두 **지어낸 예시**다: 상호 · 대표(가명) · 지역 · 비용 · 매출 · 응원 수 모두 실제가 아니다. DB 없이 코드에 둔다.
+ *   그래서 화면 어디에서든 이 자료를 보이면 SHOWCASE_EXAMPLE_LABEL('오늘창업이 예시로 만든 사업이에요')을 함께 보인다(시험이 지킨다).
  *   실제 손님 사업을 싣게 되면 이 파일 대신 저장소(lib/explore/showcase-store.ts 의 ShowcaseRepository)를 실제 DB 로 바꾼다.
  * 칸
  *   stage     idea = 아이디어 · prep = 준비 중 · open = 영업 중
@@ -13,13 +14,15 @@ import type { EquityTerms, RevenueShareTerms } from "./crowdfund";
  *   cheers    응원 수(지어낸 시작 값). 이 기기에서 누른 응원은 저장소가 더한다
  *   postedAt  올린 날(최신순 정렬)
  *   campaign  조각투자(모의) 모집 — 영업 중 · 준비 중 사업만. 가상 돈으로만 돌고, 계산 규칙과 법정 값의 출처는 lib/explore/crowdfund.ts
+ *   note      시작 노트(운영자가 쓴 따라 하기 메모) — 시작 비용 나눔(합이 비용대 안) · 한 달 손익 예시(영업 중만, 매출 범위 안) · 첫 걸음(찾아보기의 '지금 되는 일' 번호) · 조심할 점
+ * 숫자는 서로 맞아야 한다(시험이 본다): 비용대 ↔ 비용 나눔 합 ↔ 매출 범위 ↔ 손익 ↔ 모집 목표(준비 중은 시작 비용 안, 영업 중은 그 두 배 안 — 늘리는 돈).
  * 유명 브랜드 · 프랜차이즈 이름은 쓰지 않는다(시험이 금지 목록으로 본다).
  * 규칙 시험: scripts/explore-showcase.test.ts · 화면 쪽은 scripts/ui-rules.mjs 의 '사업 구경' 장면.
  */
-export const SHOWCASE_EXAMPLE_LABEL = "예시로 만든 사업이에요";
+export const SHOWCASE_EXAMPLE_LABEL = "오늘창업이 예시로 만든 사업이에요";
 export const SHOWCASE_SECTION_TITLE = "이런 사업은 어때요";
 
-export type ShowcaseCategoryId = "food" | "online" | "edu" | "pet" | "beauty" | "it" | "craft" | "local";
+export type ShowcaseCategoryId = "food" | "online" | "edu" | "pet" | "beauty" | "it" | "craft" | "local" | "unmanned" | "care" | "media" | "agency";
 export type ShowcaseStage = "idea" | "prep" | "open";
 export type ShowcaseCostBand = "under5m" | "5to20m" | "20to50m" | "over50m";
 export type ShowcaseSort = "popular" | "latest";
@@ -37,6 +40,17 @@ export type ShowcaseBusiness = {
   updates: ReadonlyArray<{ at: string; text: string }>;
   /** 조각투자(모의) 모집 — 아이디어 단계는 없다 */
   campaign?: ShowcaseCampaign;
+  /** 시작 노트 — 운영자가 쓴 따라 하기 메모 */
+  note: ShowcaseNote;
+};
+/** 금액은 만 원 */
+export type ShowcaseNote = {
+  costs: ReadonlyArray<{ label: string; amount: number }>;
+  /** 한 달 손익 예시 — 영업 중일 때만(매출은 매출 범위 안). 남는 돈 = 매출 − 비용(사장님 몫 · 세금 전) */
+  month: { sales: number; costs: ReadonlyArray<{ label: string; amount: number }> } | null;
+  /** 첫 걸음 — 찾아보기 일감 번호(지금 되는 일만) */
+  steps: readonly string[];
+  caution: string;
 };
 
 export const SHOWCASE_CATEGORIES: ReadonlyArray<{ id: ShowcaseCategoryId; label: string }> = [
@@ -48,6 +62,10 @@ export const SHOWCASE_CATEGORIES: ReadonlyArray<{ id: ShowcaseCategoryId; label:
   { id: "it", label: "IT" },
   { id: "craft", label: "공방" },
   { id: "local", label: "지역 서비스" },
+  { id: "unmanned", label: "무인 매장" },
+  { id: "care", label: "돌봄 · 건강" },
+  { id: "media", label: "콘텐츠" },
+  { id: "agency", label: "대행 · 수출" },
 ];
 export const SHOWCASE_STAGES: ReadonlyArray<{ id: ShowcaseStage; label: string }> = [
   { id: "idea", label: "아이디어" },
@@ -106,7 +124,7 @@ export const SHOWCASE_QUESTION_MAX = 200;
 
 const r = (min: number, max: number) => ({ min, max });
 
-const BUSINESSES: ReadonlyArray<Omit<ShowcaseBusiness, "campaign" | "emoji" | "about" | "ownerProfile" | "updates">> = [
+const BUSINESSES: ReadonlyArray<Omit<ShowcaseBusiness, "campaign" | "emoji" | "about" | "ownerProfile" | "updates" | "note">> = [
   // 음식
   { id: "sodam-banchan", name: "소담찬방", owner: "김윤슬", category: "food", stage: "open", region: "서울 은평구", line: "동네 1인 가구에 일주일 반찬을 배달해요", story: "혼자 사는 이웃이 많은 골목이라 반찬 네 가지를 주 1회 묶어 보내요. 메뉴는 매주 바꾸고, 남는 재료는 다음 주 메뉴에 써요.", costBand: "5to20m", revenue: r(600, 900), did: ["idea-shape", "plan-write", "biz-registration", "menu-board"], cheers: 214, postedAt: "2026-10-02" },
   { id: "morning-green", name: "아침초록 샐러드", owner: "박도담", category: "food", stage: "prep", region: "경기 성남시", line: "출근 전 문 앞에 샐러드를 두고 가요", story: "사무실이 많은 동네에서 새벽에 만든 샐러드를 7시 전에 배달하려고 해요. 지금은 주방 자리를 알아보고 있어요.", costBand: "20to50m", revenue: null, did: ["idea-shape", "startup-budget", "profit-check"], cheers: 97, postedAt: "2026-11-21" },
@@ -154,6 +172,26 @@ const BUSINESSES: ReadonlyArray<Omit<ShowcaseBusiness, "campaign" | "emoji" | "a
   { id: "tidy-day", name: "정리한날", owner: "탁새온", category: "local", stage: "open", region: "경기 화성시", line: "이사 전후 집 정리를 도와드려요", story: "두 사람이 한 팀으로 반나절 동안 옷장 · 주방을 정리해요. 정리 전후 사진으로 견적을 먼저 드려요.", costBand: "under5m", revenue: r(400, 650), did: ["quote-draft", "hiring-post", "review-reply"], cheers: 133, postedAt: "2026-10-21" },
   { id: "paddy-stay", name: "논뷰 하룻밤", owner: "피단아", category: "local", stage: "prep", region: "전남 담양군", line: "시골 빈집을 고쳐 한 팀만 받는 숙소", story: "할머니 댁 빈집을 고쳐 하루 한 팀만 받으려고 해요. 농어촌 민박 신고 조건을 정리하고 있어요.", costBand: "over50m", revenue: null, did: ["idea-shape", "plan-write", "startup-budget"], cheers: 189, postedAt: "2026-11-02" },
   { id: "two-wheel-repair", name: "두바퀴 출장소", owner: "편한울", category: "local", stage: "idea", region: "세종 조치원읍", line: "자전거를 집 앞에서 고쳐 드려요", story: "작은 화물 자전거에 공구를 싣고 출장 수리를 다니고 싶어요. 타이어 교체부터 시작할 생각이에요.", costBand: "under5m", revenue: null, did: ["idea-shape", "todo-order"], cheers: 46, postedAt: "2026-11-23" },
+
+  // 무인 매장
+  { id: "snack-nook", name: "새벽간식 창고", owner: "한도윤", category: "unmanned", stage: "open", region: "경기 안산시", line: "아파트 앞 무인 아이스크림 · 과자 할인점", story: "키오스크와 CCTV만 두고 24시간 열어요. 하루 한 번 들러 채우고, 잘 팔리는 것만 남겨요.", costBand: "20to50m", revenue: r(800, 1200), did: ["idea-shape", "startup-budget", "profit-check", "price-setting"], cheers: 187, postedAt: "2026-11-27" },
+  { id: "click-booth", name: "찰칵 셀프사진관", owner: "윤채아", category: "unmanned", stage: "prep", region: "대전 유성구", line: "대학가 골목의 무인 셀프 사진관", story: "촬영 부스 세 대와 소품 벽만 두고 무인으로 열려고 해요. 사진 한 번 4천 원, 주말 저녁 손님을 노려요.", costBand: "20to50m", revenue: null, did: ["idea-shape", "rival-price", "startup-budget"], cheers: 124, postedAt: "2026-11-22" },
+  { id: "quiet-desk", name: "조용한 칸", owner: "석지후", category: "unmanned", stage: "open", region: "충남 아산시", line: "무인으로 여는 서른 자리 스터디카페", story: "좌석 서른 개를 키오스크 시간권으로 팔아요. 시험 기간에는 새벽까지 거의 다 차고, 청소는 아르바이트가 맡아요.", costBand: "20to50m", revenue: r(900, 1300), did: ["plan-write", "biz-registration", "break-even"], cheers: 156, postedAt: "2026-10-17" },
+
+  // 돌봄 · 건강
+  { id: "clinic-together", name: "같이가요 동행", owner: "구하린", category: "care", stage: "open", region: "서울 노원구", line: "혼자 병원 가기 힘든 어르신과 동행해요", story: "집에서 모시고 가서 접수 · 진료 · 약국까지 같이 다녀와요. 다녀온 뒤 가족에게 진료 내용을 정리해 보내요.", costBand: "under5m", revenue: r(300, 500), did: ["idea-shape", "price-setting", "notice-text"], cheers: 276, postedAt: "2026-11-24" },
+  { id: "hundred-muscle", name: "백세근력 교실", owner: "변우진", category: "care", stage: "prep", region: "경기 의정부시", line: "어르신 여섯 명씩 근력 운동 교실", story: "복지관 근처 1층에서 한 반 여섯 명씩, 의자에 앉아서 하는 근력 운동부터 가르치려고 해요.", costBand: "5to20m", revenue: null, did: ["idea-shape", "startup-budget", "market-check"], cheers: 98, postedAt: "2026-11-18" },
+  { id: "dawn-pilates", name: "아침숨 필라테스", owner: "길서윤", category: "care", stage: "open", region: "부산 수영구", line: "출근 전 6시 반 소그룹 필라테스", story: "기구 여섯 대로 한 반 여섯 명만 받아요. 아침 수업이 먼저 차고, 저녁에는 일대일 수업을 해요.", costBand: "20to50m", revenue: r(900, 1400), did: ["plan-write", "price-setting", "work-schedule"], cheers: 209, postedAt: "2026-10-08" },
+
+  // 콘텐츠
+  { id: "town-letter", name: "동네한바퀴 편지", owner: "엄태오", category: "media", stage: "open", region: "대구 중구", line: "동네 소식을 매주 메일로 보내는 구독", story: "새로 연 가게 · 행사 · 동네 이야기를 매주 금요일에 보내요. 한 달 3천 원 구독과 가게 소개 광고로 벌어요.", costBand: "under5m", revenue: r(150, 300), did: ["idea-shape", "price-setting", "blog-post"], cheers: 143, postedAt: "2026-11-29" },
+  { id: "one-minute-cook", name: "자취요리 1분", owner: "도하준", category: "media", stage: "open", region: "서울 관악구", line: "1분 자취 요리 영상으로 협찬을 받아요", story: "매일 1분짜리 요리 영상을 올려요. 보는 사람이 늘면서 식재료 협찬과 광고 문의로 벌기 시작했어요.", costBand: "under5m", revenue: r(150, 400), did: ["idea-shape", "insta-text", "quote-draft"], cheers: 231, postedAt: "2026-10-25" },
+  { id: "bedtime-radio", name: "잠자리 동화 라디오", owner: "어수아", category: "media", stage: "idea", region: "경기 김포시", line: "아이 잠자리 동화를 읽어 주는 구독", story: "저작권이 끝난 옛이야기를 골라 매일 밤 10분씩 읽어 올리려고 해요. 한 달 구독으로 받을 생각이에요.", costBand: "under5m", revenue: null, did: ["idea-shape", "similar-cases"], cheers: 64, postedAt: "2026-12-02" },
+
+  // 대행 · 수출
+  { id: "detail-studio", name: "상세한 페이지", owner: "진나은", category: "agency", stage: "open", region: "경기 하남시", line: "작은 쇼핑몰의 상세페이지를 대신 만들어요", story: "사진 촬영부터 상품 설명 글 · 상세 이미지까지 한 번에 만들어 드려요. 한 상품 25만 원, 수정은 두 번까지예요.", costBand: "under5m", revenue: r(400, 700), did: ["plan-write", "quote-draft", "product-desc"], cheers: 118, postedAt: "2026-11-25" },
+  { id: "granny-jang", name: "할머니장 해외배송", owner: "봉예린", category: "agency", stage: "prep", region: "전북 순창군", line: "집에서 담근 고추장을 해외 교민에게", story: "어머니 손맛 그대로 담근 고추장 · 된장을 작은 병에 담아 해외 교민에게 보내려고 해요. 수출 서류와 포장을 알아보고 있어요.", costBand: "5to20m", revenue: null, did: ["idea-shape", "export-check", "cost-sheet"], cheers: 254, postedAt: "2026-11-16" },
+  { id: "craft-abroad", name: "작은공방 해외점", owner: "명시우", category: "agency", stage: "idea", region: "서울 성북구", line: "동네 공방 소품을 해외 온라인에 팔아 줘요", story: "공방들의 소품을 모아 영어 상품 설명과 사진을 만들고 해외 온라인 장터에 올려 주는 일을 생각하고 있어요.", costBand: "under5m", revenue: null, did: ["idea-shape", "export-check"], cheers: 71, postedAt: "2026-12-04" },
 ];
 
 /*
@@ -185,13 +223,20 @@ const CAMPAIGNS: Record<string, R | Q | W> = {
   "laundry-run": ["revenue", 15_000_000, 12_880_000, 297, "2026-11-14", "2027-01-13", 0.06, 0.07, 36, 1.5],
   "tidy-day": ["revenue", 6_000_000, 2_050_000, 73, "2026-11-27", "2027-01-26", 0.06, 0.055, 24, 1.4],
   "morning-green": ["reward", 30_000_000, 8_640_000, 141, "2026-11-21", "2027-02-19", 0.07, "2027-04", [[10_000, "샐러드 1회 이용권", "문 열면 쓸 수 있어요"], [50_000, "샐러드 6회 이용권", "한 번은 덤이에요"], [100_000, "샐러드 13회 이용권", "석 달 안에 써요"]]],
-  "green-span": ["equity", 5_000_000, 1_210_000, 52, "2026-11-25", "2027-02-23", 0.07, 50_000, 0],
+  "green-span": ["equity", 4_000_000, 1_210_000, 52, "2026-11-25", "2027-02-23", 0.07, 50_000, 0],
   "after-work-writing": ["equity", 3_000_000, 640_000, 29, "2026-11-17", "2027-02-15", 0.07, 30_000, 0],
   "butler-instead": ["equity", 4_000_000, 1_560_000, 48, "2026-11-12", "2027-02-10", 0.07, 40_000, 0],
   "scalp-pause": ["equity", 40_000_000, 9_880_000, 117, "2026-11-19", "2027-02-17", 0.07, 400_000, 0],
-  "seat-left": ["equity", 50_000_000, 27_300_000, 389, "2026-11-05", "2027-02-03", 0.07, 500_000, 0],
+  "seat-left": ["equity", 18_000_000, 9_830_000, 389, "2026-11-05", "2027-02-03", 0.07, 500_000, 0],
   "yarn-skein": ["reward", 4_000_000, 2_480_000, 91, "2026-11-14", "2027-02-12", 0.07, "2027-03", [[20_000, "컵받침 뜨개 키트", "실 · 바늘 · 영상 설명"], [40_000, "목도리 뜨개 키트", "실 · 바늘 · 영상 설명"], [58_000, "키트 두 가지", "컵받침 + 목도리"]]],
   "paddy-stay": ["equity", 100_000_000, 46_500_000, 528, "2026-11-02", "2027-01-31", 0.07, 1_000_000, 0],
+  "snack-nook": ["revenue", 10_000_000, 6_400_000, 152, "2026-11-29", "2027-01-28", 0.06, 0.03, 36, 1.4],
+  "click-booth": ["reward", 20_000_000, 7_320_000, 268, "2026-11-23", "2027-01-22", 0.07, "2027-03", [[8_000, "촬영 2회 이용권", "문 열면 쓸 수 있어요"], [20_000, "촬영 6회 이용권", "친구와 나눠 써도 돼요"], [50_000, "촬영 16회 · 소품 대여", "석 달 안에 써요"]]],
+  "clinic-together": ["revenue", 4_000_000, 2_160_000, 81, "2026-11-26", "2027-01-25", 0.06, 0.05, 24, 1.4],
+  "hundred-muscle": ["equity", 10_000_000, 3_420_000, 74, "2026-11-20", "2027-02-18", 0.07, 100_000, 0],
+  "town-letter": ["reward", 2_000_000, 1_140_000, 96, "2026-11-30", "2027-01-29", 0.05, "2027-02", [[6_000, "석 달 구독", "지금 받는 편지 그대로"], [20_000, "1년 구독", "동네 지도 엽서와 같이"], [50_000, "1년 구독 · 가게 소개", "내 가게를 한 번 소개해요"]]],
+  "detail-studio": ["revenue", 5_000_000, 2_830_000, 104, "2026-11-25", "2027-01-24", 0.06, 0.04, 24, 1.4],
+  "granny-jang": ["reward", 10_000_000, 4_710_000, 162, "2026-11-18", "2027-02-16", 0.07, "2027-04", [[15_000, "고추장 작은 병", "300g · 국내 배송"], [35_000, "고추장 · 된장 세트", "각 300g · 국내 배송"], [80_000, "장 세트 해외 배송", "배송비 포함 · 한 곳"]]],
 };
 function campaignOf(id: string): ShowcaseCampaign | undefined {
   const row = CAMPAIGNS[id];
@@ -238,6 +283,18 @@ const ABOUT: Record<string, [string, string, number, string, string, string | nu
   "tidy-day": ["🧹", "이삿짐 회사 4년", 1, "반나절 집 정리", "이사 앞둔 가정", "2025-10"],
   "paddy-stay": ["🏡", "게스트하우스 매니저 3년", 1, "하루 한 팀 시골 숙소", "조용히 쉬고 싶은 가족", null],
   "two-wheel-repair": ["🚲", "자전거 가게 직원 6년", 1, "집 앞 자전거 수리", "자전거로 출퇴근하는 사람", null],
+  "snack-nook": ["🍦", "편의점 점장 5년", 1, "아이스크림 · 과자 할인 판매", "근처 아파트 가족", "2025-08"],
+  "click-booth": ["🤳", "웨딩 촬영 보조 4년", 1, "셀프 사진 촬영", "근처 대학생 · 연인", null],
+  "quiet-desk": ["📚", "학원 실장 6년", 2, "좌석 시간권 · 기간권", "시험 준비하는 학생", "2025-04"],
+  "clinic-together": ["🧓", "요양보호사 7년", 1, "병원 동행 · 진료 정리", "멀리 사는 자녀", "2025-11"],
+  "hundred-muscle": ["🏋️", "재활 트레이너 6년", 1, "소그룹 근력 운동", "근력이 약해진 어르신", null],
+  "dawn-pilates": ["🧘", "필라테스 강사 8년", 1, "아침 소그룹 수업", "출근 전 직장인", "2025-05"],
+  "town-letter": ["📮", "지역 신문 기자 6년", 1, "주간 동네 소식 메일", "동네 주민 · 동네 가게", "2026-03"],
+  "one-minute-cook": ["🎬", "식당 주방 보조 3년", 1, "요리 영상 · 협찬 광고", "식재료 회사 · 광고주", "2025-10"],
+  "bedtime-radio": ["🌙", "어린이집 교사 5년", 1, "동화 낭독 오디오 구독", "어린 자녀를 둔 부모", null],
+  "detail-studio": ["🖌️", "쇼핑몰 디자이너 7년", 2, "상세페이지 제작", "작은 쇼핑몰 사장님", "2025-12"],
+  "granny-jang": ["🫙", "식품 가공공장 6년", 1, "고추장 · 된장 작은 병", "해외에 사는 교민", null],
+  "craft-abroad": ["🌏", "무역회사 사무 5년", 1, "공방 소품 해외 판매 대행", "공방 사장님 · 해외 손님", null],
 };
 /* 소식(진행 글) — 최신이 위. 없는 사업은 구역을 그리지 않는다. 지어낸 예시다 */
 const UPDATES: Record<string, Array<[string, string]>> = {
@@ -249,11 +306,68 @@ const UPDATES: Record<string, Array<[string, string]>> = {
   "yarn-skein": [["2026-11-30", "목도리 키트 시제품이 나왔어요"], ["2026-11-14", "모집을 시작했어요"]],
   "roasting-alley": [["2026-11-28", "납품 카페가 네 곳이 됐어요"], ["2026-11-25", "모집을 시작했어요"]],
   "laundry-run": [["2026-12-02", "건조기를 한 대 더 들였어요"], ["2026-11-14", "모집을 시작했어요"]],
+  "snack-nook": [["2026-12-03", "잘 팔리는 것만 남기니 버리는 게 줄었어요"], ["2026-11-29", "모집을 시작했어요"]],
+  "granny-jang": [["2026-12-01", "첫 해외 시험 배송이 도착했어요"], ["2026-11-18", "모집을 시작했어요"]],
+};
+/*
+ * 시작 노트 — 오늘창업(운영자)이 쓴 따라 하기 메모. 모두 예시 값이다(만 원).
+ *   [시작 비용 나눔(이름, 만 원), 한 달 손익(매출, 비용 나눔) | null(영업 전), 첫 걸음(찾아보기 일감 번호), 조심할 점]
+ */
+type NoteRow = [Array<[string, number]>, [number, Array<[string, number]>] | null, string[], string];
+const NOTES: Record<string, NoteRow> = {
+  "sodam-banchan": [[["공유주방 보증금 · 첫 달", 300], ["냉장 · 조리 기구", 350], ["포장 용기 · 보냉 가방", 120], ["첫 재료비", 80], ["등록 · 홍보", 50]], [750, [["재료비", 300], ["주방 월세", 80], ["포장 · 배달비", 120], ["공과금 · 기타", 50]]], ["idea-shape", "cost-sheet", "biz-registration", "menu-board"], "반찬을 팔려면 식품 영업신고가 먼저예요"],
+  "morning-green": [[["주방 보증금 · 공사", 1500], ["냉장 · 조리 설비", 900], ["배달 차량 보증금", 400], ["포장 · 첫 재료", 300], ["홍보", 200]], null, ["market-check", "startup-budget", "break-even", "permit-check"], "새벽 배달은 사람 손이 많이 들어요 · 인건비부터 셈하세요"],
+  "alley-lunchbox": [[["상가 보증금", 1500], ["주방 공사 · 설비", 1200], ["포장대 · 집기", 300], ["첫 재료 · 용기", 200], ["간판 · 홍보", 200]], [1300, [["재료비", 480], ["임대료", 180], ["아르바이트", 250], ["용기 · 공과금", 120]]], ["plan-write", "biz-registration", "cost-sheet", "notice-text"], "점심 두 시간에 몰려요 · 만들 양을 잘못 잡으면 버려요"],
+  "wheel-bunsik": [[["중고 푸드트럭", 2200], ["트럭 개조 · 위생 설비", 800], ["조리 기구", 300], ["첫 재료 · 가스", 100], ["장터 자리값 첫 달", 100]], null, ["idea-shape", "market-check", "startup-budget", "permit-check"], "푸드트럭은 장사할 수 있는 자리가 정해져 있어요"],
+  "roasting-alley": [[["가게 보증금", 500], ["중고 로스터기", 600], ["포장 · 저울", 120], ["생두 첫 구매", 150], ["간판 · 인테리어", 230]], [650, [["생두 · 포장재", 260], ["임대료", 70], ["가스 · 공과금", 40], ["기타", 30]]], ["plan-write", "supplier-mail", "price-setting", "channel-compare"], "볶은 지 오래된 원두는 못 팔아요 · 작게 볶아 시작하세요"],
+  "camping-second": [[["첫 매입 장비", 200], ["세척 · 수리 도구", 60], ["촬영 조명 · 배경", 40], ["보관 선반", 30]], [400, [["장비 매입", 180], ["판매 수수료 · 택배", 60], ["세척 · 부품", 30]]], ["idea-shape", "price-setting", "channel-compare", "product-desc"], "고장 난 장비는 팔기 어려워요 · 매입할 때 꼭 켜 보세요"],
+  "green-span": [[["첫 식물 · 화분", 180], ["포장재 · 완충재", 80], ["촬영 · 판매 페이지", 50], ["선반 · 식물 조명", 140]], null, ["idea-shape", "startup-budget", "channel-compare", "product-desc"], "살아 있는 식물이라 배송 중 상하면 다시 보내야 해요"],
+  "closet-crew": [[["첫 매입 옷", 250], ["방송 조명 · 거치대", 80], ["행거 · 보관함", 50], ["수선 도구", 40]], [550, [["옷 매입", 220], ["판매 수수료 · 택배", 90], ["기타", 40]]], ["plan-write", "biz-registration", "event-notice", "channel-compare"], "방송으로 팔아도 통신판매업 신고가 필요해요"],
+  "tangerine-letter": [[["상자 · 완충재", 120], ["귤청 병 · 라벨", 90], ["택배 계약 선금", 50], ["판매 페이지 · 사진", 40]], [550, [["택배비", 150], ["상자 · 포장", 60], ["수확 일손", 120]]], ["idea-shape", "shop-intro", "insta-text", "channel-compare"], "수확철에 매출이 몰려요 · 나머지 달 상품을 같이 정하세요"],
+  "block-playground": [[["교실 보증금", 500], ["인테리어 · 책상", 300], ["노트북 · 태블릿", 300], ["교구 · 교재", 100]], [550, [["임대료", 90], ["교재 · 소모품", 30], ["보조 강사", 120], ["홍보 · 기타", 40]]], ["plan-write", "biz-registration", "price-setting", "notice-text"], "학원 · 교습소 신고 대상인지 먼저 확인하세요"],
+  "after-work-writing": [[["첫 6주 공간 대여", 120], ["교재 · 인쇄", 40], ["모집 홍보", 60], ["모임 다과", 30], ["홈페이지", 50]], null, ["idea-shape", "price-setting", "blog-post", "homepage-make"], "첫 기수가 안 차도 공간비는 나가요 · 최소 인원을 정하세요"],
+  "hand-classroom": [[["연습용 폰 · 태블릿", 160], ["교재 인쇄", 30], ["공간 대여 첫 달", 60], ["홍보 전단", 20]], null, ["idea-shape", "similar-cases", "price-setting", "flyer-text"], "어르신 수업은 천천히 가야 해요 · 한 반을 적게 받으세요"],
+  "ten-minute-english": [[["카메라 · 마이크", 50], ["교재 만들기", 40], ["홈페이지 · 예약 도구", 60], ["홍보", 50]], [320, [["예약 · 결제 도구", 20], ["홍보", 30], ["교재", 10]]], ["idea-shape", "plan-write", "price-setting", "insta-text"], "빠진 수업을 언제 채우는지 미리 정해 두세요"],
+  "walk-buddy": [[["배상 책임 보험", 60], ["산책 용품", 30], ["전동 자전거", 120], ["홈페이지 · 예약", 30]], [380, [["보험 · 소모품", 20], ["교통 · 유지", 20], ["홍보", 30]]], ["idea-shape", "price-setting", "notice-text", "faq-answer"], "남의 강아지가 다치면 책임이 커요 · 보험을 먼저 드세요"],
+  "tail-kitchen": [[["작업장 보증금", 500], ["건조기 · 오븐", 400], ["포장기 · 저울", 150], ["첫 재료 · 포장재", 100], ["신고 · 성분 검사", 150]], [480, [["재료비", 170], ["작업장 월세", 60], ["포장 · 택배", 60], ["공과금", 30]]], ["plan-write", "biz-registration", "supplier-mail", "product-desc"], "반려동물 간식도 제조 신고 대상이에요 · 성분 표시를 지키세요"],
+  "butler-instead": [[["배상 책임 보험", 80], ["이동용 스쿠터", 200], ["열쇠 보관함 · 카메라", 60], ["홈페이지 · 홍보", 70]], null, ["idea-shape", "notice-text", "faq-answer", "homepage-make"], "남의 집 열쇠를 맡아요 · 보관 방법과 책임을 글로 정하세요"],
+  "fur-studio": [[["카메라 · 렌즈", 400], ["조명 · 배경지", 150], ["출장 장비 가방", 60], ["보정 도구 · 홈페이지", 90]], null, ["idea-shape", "similar-cases", "price-setting", "insta-text"], "동물은 오래 못 찍어요 · 한 팀 시간을 넉넉히 잡으세요"],
+  "fingertip-garden": [[["가게 보증금", 500], ["인테리어 · 의자", 300], ["네일 기구 · 재료", 150], ["간판 · 홍보", 80]], [620, [["재료비", 80], ["임대료", 90], ["예약 도구 · 카드 수수료", 30], ["공과금", 30]]], ["plan-write", "biz-registration", "review-reply", "event-notice"], "예약 펑크가 매출을 깎아요 · 예약금 규칙을 정하세요"],
+  "scalp-pause": [[["매장 보증금", 1500], ["인테리어 · 샴푸대", 1600], ["관리 기기", 700], ["첫 제품 · 수건", 200], ["홍보", 200]], null, ["market-check", "startup-budget", "break-even", "permit-check"], "미용업 신고와 면허가 필요해요 · 자격부터 확인하세요"],
+  "lip-diary": [[["시제품 재료 · 용기", 60], ["제조 위탁 첫 발주", 250], ["포장 · 라벨 디자인", 70], ["판매 페이지", 30]], null, ["idea-shape", "permit-check", "similar-cases", "cost-sheet"], "화장품을 직접 만들어 팔려면 제조업 등록이 필요해요"],
+  "seat-left": [[["앱 만들기 외주", 1200], ["서버 · 도구 1년", 150], ["가게 모집 홍보", 250], ["약관 법률 검토", 150], ["기타", 150]], null, ["idea-shape", "plan-write", "market-check", "funding-story"], "가게와 손님이 둘 다 있어야 돌아가요 · 한 동네부터 채우세요"],
+  "one-page-home": [[["노트북 · 디자인 도구", 150], ["서버 · 도메인 1년", 30], ["포트폴리오 홍보", 40]], [280, [["도구 · 서버", 20], ["홍보", 30]]], ["plan-write", "quote-draft", "rival-price", "homepage-make"], "무료 수정 범위를 글로 정해 두지 않으면 일이 끝없어요"],
+  "turns-on-again": [[["작업실 보증금", 500], ["첫 노트북 매입", 600], ["부품 · 공구", 250], ["진단 장비", 150], ["판매 페이지 · 홍보", 100]], [560, [["매입 · 부품", 260], ["작업실 월세", 60], ["택배 · 수수료", 50], ["무상 수리", 30]]], ["idea-shape", "price-setting", "supplier-mail", "product-desc"], "무상 수리 약속은 비용이에요 · 석 달 치를 따로 떼어 두세요"],
+  "shop-photo-shine": [[["노트북 · 보정 도구", 180], ["조명 · 반사판", 40], ["포트폴리오 홈페이지", 30]], null, ["idea-shape", "price-setting", "rival-price", "homepage-make"], "남이 찍은 사진은 쓰는 범위를 꼭 물어보세요"],
+  "slow-leather": [[["가죽 · 실 첫 구매", 120], ["공구 · 바느질 도구", 80], ["각인기", 60], ["촬영 · 판매 페이지", 40]], [350, [["가죽 · 부자재", 90], ["판매 수수료 · 택배", 40], ["기타", 20]]], ["plan-write", "biz-registration", "product-desc", "insta-text"], "손으로 만들어 주문이 밀려요 · 받는 날을 넉넉히 적으세요"],
+  "clay-hands": [[["공방 보증금", 1000], ["가마 · 물레", 800], ["인테리어 · 작업대", 400], ["흙 · 유약 첫 구매", 100]], [580, [["흙 · 유약 · 전기", 120], ["월세", 120], ["택배", 40], ["보조 강사", 80]]], ["plan-write", "price-setting", "event-notice", "faq-answer"], "구운 그릇이 깨지면 다시 만들어야 해요 · 포장을 아끼지 마세요"],
+  "yarn-skein": [[["실 · 바늘 첫 발주", 220], ["상자 · 인쇄", 80], ["영상 촬영 장비", 60], ["판매 페이지", 50]], null, ["idea-shape", "startup-budget", "cost-sheet", "product-desc"], "키트 하나에 빠진 게 있으면 다시 보내야 해요 · 넣는 표를 만드세요"],
+  "dawn-candle": [[["왁스 · 향료 · 용기", 60], ["녹이는 기구", 40], ["라벨 · 상자 디자인", 50], ["숙소 영업 출장", 30]], null, ["idea-shape", "similar-cases", "cost-sheet", "product-desc"], "향초도 안전 기준 확인 대상이에요 · 팔기 전에 알아보세요"],
+  "laundry-run": [[["작업장 보증금", 300], ["세탁기 · 건조기", 600], ["배송 차량 보증금", 200], ["세제 · 가방", 50]], [700, [["세제 · 전기 · 물", 120], ["작업장 월세", 70], ["차량 리스 · 기름", 90], ["아르바이트", 150]]], ["plan-write", "biz-registration", "price-setting", "notice-text"], "옷이 상하면 물어 줘야 해요 · 맡기 전 사진을 남기세요"],
+  "tidy-day": [[["정리 도구 · 수납 샘플", 80], ["이동 · 장비", 60], ["배상 책임 보험", 60], ["홍보 · 홈페이지", 100]], [520, [["동료 인건비", 200], ["교통", 40], ["홍보", 40]]], ["quote-draft", "hiring-post", "review-reply", "price-setting"], "짐을 버릴지 말지는 꼭 손님에게 물어보세요"],
+  "paddy-stay": [[["빈집 수리 · 지붕", 5500], ["화장실 · 주방 공사", 2500], ["가구 · 침구", 1200], ["정화조 · 안전 설비", 800], ["사진 · 예약 페이지", 100]], null, ["idea-shape", "plan-write", "permit-check", "startup-budget"], "농어촌 민박은 주인이 그 집에 살아야 하는 조건이 있어요"],
+  "two-wheel-repair": [[["화물 자전거", 200], ["공구 세트 · 거치대", 80], ["타이어 · 부품", 60], ["홍보", 20]], null, ["idea-shape", "market-check", "price-setting", "flyer-text"], "비 오는 날은 일을 못 해요 · 쉬는 날을 셈에 넣으세요"],
+  "snack-nook": [[["상가 보증금", 1000], ["냉동고 · 진열대", 900], ["키오스크 · CCTV", 500], ["첫 상품 매입", 700], ["간판 · 인테리어", 400]], [1000, [["상품 매입", 650], ["임대료", 120], ["전기 · 키오스크 수수료", 80]]], ["market-check", "startup-budget", "break-even", "stock-sheet"], "도난과 유통기한 관리가 일이에요 · 매일 들러야 해요"],
+  "click-booth": [[["상가 보증금", 800], ["촬영 부스 3대", 1800], ["인테리어 · 소품", 500], ["결제기 · CCTV", 300]], null, ["market-check", "rival-price", "startup-budget", "funding-story"], "유행을 타는 업종이에요 · 상가 계약을 짧게 잡으세요"],
+  "quiet-desk": [[["상가 보증금", 1500], ["인테리어 · 책상 · 의자", 2200], ["키오스크 · 출입 · CCTV", 600], ["냉난방 공사", 500]], [1100, [["임대료", 250], ["전기 · 냉난방", 150], ["키오스크 수수료 · 관리", 80], ["청소 아르바이트", 120]]], ["market-check", "rival-price", "break-even", "faq-answer"], "근처에 새로 생기면 손님이 바로 나뉘어요 · 상권을 보세요"],
+  "clinic-together": [[["배상 책임 보험", 80], ["교육 · 자격 과정", 60], ["이동 교통비", 40], ["홈페이지 · 홍보", 70]], [420, [["동행인 인건비", 120], ["교통", 40], ["보험 · 홍보", 30]]], ["idea-shape", "price-setting", "notice-text", "faq-answer"], "의료 행위는 할 수 없어요 · 동행 범위를 글로 정하세요"],
+  "hundred-muscle": [[["1층 상가 보증금", 500], ["바닥 · 거울 공사", 400], ["운동 기구", 250], ["보험 · 홍보", 100]], null, ["market-check", "startup-budget", "price-setting", "flyer-text"], "어르신 운동은 다칠 위험이 커요 · 보험과 건강 확인부터"],
+  "dawn-pilates": [[["상가 보증금", 1000], ["필라테스 기구 6대", 1800], ["인테리어 · 샤워실", 900], ["홍보", 200]], [1150, [["임대료", 200], ["강사 인건비", 350], ["공과금 · 수건", 80], ["홍보 · 예약 도구", 70]]], ["plan-write", "rival-price", "price-setting", "work-schedule"], "기구 값이 커요 · 회원권 환불 규칙을 미리 정하세요"],
+  "town-letter": [[["메일 발송 도구 1년", 40], ["노트북 · 카메라", 150], ["홍보", 50]], [230, [["발송 도구", 10], ["취재 교통 · 식비", 30], ["홍보", 20]]], ["idea-shape", "price-setting", "blog-post", "homepage-make"], "한 주라도 빠지면 구독이 빠져요 · 미리 써 두세요"],
+  "one-minute-cook": [[["카메라 · 조명 · 마이크", 180], ["편집 도구 1년", 30], ["주방 소품", 50]], [280, [["재료비", 60], ["편집 외주", 50], ["도구", 10]]], ["idea-shape", "similar-cases", "insta-text", "quote-draft"], "협찬을 받으면 '광고'라고 꼭 밝혀야 해요"],
+  "bedtime-radio": [[["녹음 장비 · 방음", 100], ["오디오 편집 도구", 30], ["표지 그림 외주", 50], ["앱 · 홈페이지", 70]], null, ["idea-shape", "similar-cases", "price-setting", "homepage-make"], "남이 쓴 동화는 허락 없이 읽어 올리면 안 돼요"],
+  "detail-studio": [[["카메라 · 조명", 250], ["디자인 도구 1년", 40], ["촬영 배경 · 소품", 60], ["홍보", 50]], [550, [["촬영 보조", 100], ["도구", 10], ["홍보", 40]]], ["plan-write", "quote-draft", "rival-price", "product-desc"], "수정 횟수를 계약서에 적지 않으면 끝없이 고쳐요"],
+  "granny-jang": [[["장 담그는 작업장 공사", 600], ["병 · 포장재 첫 발주", 200], ["식품 검사 · 수출 서류", 150], ["해외 판매 페이지 · 번역", 100]], null, ["export-check", "permit-check", "cost-sheet", "funding-story"], "나라마다 식품 수입 규정이 달라요 · 보낼 나라부터 정하세요"],
+  "craft-abroad": [[["해외 장터 개설", 40], ["촬영 장비", 120], ["번역 · 상품 등록 외주", 80], ["국제 배송 샘플", 60]], null, ["idea-shape", "export-check", "channel-compare", "product-desc"], "해외 반품은 배송비가 커요 · 반품 규칙을 먼저 정하세요"],
+};
+const noteOf = (id: string): ShowcaseNote => {
+  const [costs, month, steps, caution] = NOTES[id];
+  return { costs: costs.map(([label, amount]) => ({ label, amount })), month: month ? { sales: month[0], costs: month[1].map(([label, amount]) => ({ label, amount })) } : null, steps, caution };
 };
 export const SHOWCASE_BUSINESSES: ReadonlyArray<ShowcaseBusiness> = BUSINESSES.map((business) => {
   const campaign = campaignOf(business.id);
   const [emoji, career, ventures, sells, buyers, since] = ABOUT[business.id];
-  const more = { emoji, about: { sells, buyers, since }, ownerProfile: { career, ventures }, updates: (UPDATES[business.id] ?? []).map(([at, text]) => ({ at, text })) };
+  const more = { emoji, about: { sells, buyers, since }, ownerProfile: { career, ventures }, updates: (UPDATES[business.id] ?? []).map(([at, text]) => ({ at, text })), note: noteOf(business.id) };
   return campaign ? { ...business, ...more, campaign } : { ...business, ...more };
 });
 
@@ -307,6 +421,46 @@ export function showcaseRevenueLabel(revenue: ShowcaseBusiness["revenue"]): stri
   if (!revenue) return "아직 매출 없음";
   const won = (value: number) => (value >= 10000 ? `${(value / 10000).toFixed(value % 10000 ? 1 : 0)}억` : `${value.toLocaleString("ko-KR")}만`);
   return `월 ${won(revenue.min)}~${won(revenue.max)} 원`;
+}
+
+/* ── 시작 노트 계산 · 비용대 범위 — 화면과 시험이 같은 함수를 쓴다 ── */
+/** 비용대마다 시작 비용 범위(만 원, 끝 포함) */
+export const SHOWCASE_COST_RANGE: Record<ShowcaseCostBand, { min: number; max: number }> = {
+  under5m: { min: 1, max: 499 }, "5to20m": { min: 500, max: 1999 }, "20to50m": { min: 2000, max: 4999 }, over50m: { min: 5000, max: 300_000 },
+};
+export const showcaseStartTotal = (note: Pick<ShowcaseNote, "costs">) => note.costs.reduce((sum, item) => sum + item.amount, 0);
+/** 한 달 남는 돈(만 원) — 손익 예시가 없으면 null */
+export const showcaseMonthProfit = (note: Pick<ShowcaseNote, "month">) => (note.month ? note.month.sales - note.month.costs.reduce((sum, item) => sum + item.amount, 0) : null);
+/** 만 원 → 글(1억 이상은 억) */
+export const showcaseManLabel = (value: number) => (value >= 10000 ? `${(value / 10000).toFixed(value % 10000 ? 1 : 0)}억 원` : `${value.toLocaleString("ko-KR")}만 원`);
+/** 시작 노트 글 — 화면이 이 표의 말만 쓴다 */
+export const SHOWCASE_NOTE_TEXT = {
+  title: "시작 노트", by: "오늘창업이 정리한 예시예요 · 실제 비용은 동네 · 규모에 따라 달라요",
+  costs: "시작 비용 나눔", total: "합계", month: "한 달 손익 예시", sales: "매출", profit: "남는 돈(사장님 몫 · 세금 전)",
+  steps: "이렇게 시작해요", caution: "조심할 점", start: "이 사업처럼 시작하기",
+} as const;
+
+/* ── 쓰임 두 가지 — 아이디어 얻기 · 펀딩 · 투자 ── */
+export type ShowcasePurpose = "idea" | "fund";
+export const SHOWCASE_PURPOSES: ReadonlyArray<{ id: ShowcasePurpose; label: string }> = [{ id: "idea", label: "아이디어 얻기" }, { id: "fund", label: "펀딩 · 투자" }];
+export type ShowcaseFundSort = "closing" | "raised";
+export const SHOWCASE_FUND_SORTS: ReadonlyArray<{ id: ShowcaseFundSort; label: string }> = [{ id: "closing", label: "마감 임박순" }, { id: "raised", label: "많이 모인 순" }];
+export const SHOWCASE_FUND_KINDS: ReadonlyArray<{ id: ShowcaseCampaign["kind"]; label: string }> = (["reward", "revenue", "equity"] as const).map((id) => ({ id, label: SHOWCASE_CAMPAIGN_KIND_LABEL[id] }));
+export const SHOWCASE_FUND_NOTE = "모두 모의 모집이에요 · 실제 돈이 오가지 않아요";
+export const SHOWCASE_SECTION_TEXT = { purpose: "사업 구경 쓰임", categories: "업종", filters: "단계 · 시작 비용 · 정렬", kinds: "모집 방식 · 정렬", empty: "맞는 사업이 없어요", reset: "조건 지우기", more: "더 보기", saved: "저장함", all: "전체", latest: "최신순", start: "시작" } as const;
+/** 모은 비율(%) — 내림 */
+export const showcaseRaisedPct = (campaign: Pick<ShowcaseCampaignBase, "raised" | "goal">) => Math.floor((campaign.raised / campaign.goal) * 100);
+/** 모집 카드 둘째 줄 — 목표 금액 · 참여한 사람 수 */
+export const showcaseFundLine = (campaign: Pick<ShowcaseCampaignBase, "goal" | "backers">) => `목표 ${showcaseManLabel(Math.round(campaign.goal / 10_000))} · ${campaign.backers.toLocaleString("ko-KR")}명 참여`;
+/** 남은 날 글 */
+export const showcaseDaysLeftLabel = (days: number) => (days <= 0 ? "오늘 마감" : `${days}일 남음`);
+/** 펀딩 · 투자 목록 — 지금 열린 모집만. 마감 임박순(남은 날 적은 순) · 많이 모인 순(비율 높은 순) */
+export function showcaseFundList(options: { kind?: ShowcaseCampaign["kind"] | "all"; sort?: ShowcaseFundSort } = {}, now: Date = new Date()): ShowcaseBusiness[] {
+  const { kind = "all", sort = "closing" } = options;
+  const items = SHOWCASE_BUSINESSES.filter((business) => business.campaign && showcaseCampaignOpen(business.campaign, now) && (kind === "all" || business.campaign.kind === kind));
+  return [...items].sort(sort === "closing"
+    ? (a, b) => showcaseDaysLeft(a.campaign!, now) - showcaseDaysLeft(b.campaign!, now) || showcaseRaisedPct(b.campaign!) - showcaseRaisedPct(a.campaign!) || a.id.localeCompare(b.id)
+    : (a, b) => showcaseRaisedPct(b.campaign!) - showcaseRaisedPct(a.campaign!) || showcaseDaysLeft(a.campaign!, now) - showcaseDaysLeft(b.campaign!, now) || a.id.localeCompare(b.id));
 }
 
 /** 상세 주소 — 둘러보기 아래 */

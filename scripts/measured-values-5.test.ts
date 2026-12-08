@@ -110,11 +110,14 @@ async function main() {
     assert.equal(decl(css, ".rows dt")["font-size"], px(mv("mv2/switchRow.title"))); const value = decl(css, ".rows dd"); assert.equal(value["font-size"], px(mv("mv2/valueRow.value"))); assert.equal(value.color, "var(--ui-value)");
     assert.equal(decl(css, ".grid2")["grid-template-columns"], "repeat(2, minmax(0, 1fr))", "두 칸 격자");
     assert.equal(decl(css, ".card")["grid-template-columns"], `${px(mv("doc10/2-4/row.emojiSize"))} minmax(0, 1fr)`, "목록 줄 = 왼쪽 원 40 + 글"); assert.equal(Number(mv("doc10/2-4/row.emojiSize")) + parseFloat(decl(css, ".card")["column-gap"]), Number(mv("doc10/2-4/row.textLeft")) - Number(mv("doc10/2-4/divider.side")), "원 → 글 = 글 시작 71 − 좌우 16");
-    for (const src of [detail, section]) assert.match(tag(src, 'data-showcase-face=""'), /^<span className=\{styles\.face\}/, "얼굴 원");
-    for (const id of ["hero", "owner", "about", "risks", "news", "backers", "more"]) assert.match(detail, new RegExp(`className=\\{[^}]*styles\\.layer[^}]*\\} data-showcase-layer="${id}"`), `층 '${id}' 이 카드`);
+    assert.match(tag(detail, 'data-showcase-face=""'), /^<span className=\{styles\.face\}/, "얼굴 원(상세의 하는 사람)");
+    // 목록 줄 왼쪽은 사업 대표 그림 표지(2026-12-08 — 하는 사람 첫 글자 대신 무슨 사업인지): 같은 40 칸 · 타일 모서리 16(잰 값)
+    assert.match(tag(section, 'data-showcase-cover=""'), /^<span className=\{styles\.cover\}/, "대표 그림 표지");
+    const cover = decl(css, ".cover"); assert.equal(cover.width, px(mv("doc10/2-4/row.emojiSize"))); assert.equal(cover.height, px(mv("doc10/2-4/row.emojiSize"))); assert.equal(cover["border-radius"], px(mv("tokens/radius.radiusTile")));
+    for (const id of ["hero", "owner", "about", "note", "risks", "news", "backers", "more"]) assert.match(detail, new RegExp(`className=\\{[^}]*styles\\.layer[^}]*\\} data-showcase-layer="${id}"`), `층 '${id}' 이 카드`);
     for (const id of ["numbers", "returns", "fee"]) assert.match(read(INVEST), new RegExp(`className=\\{styles\\.layer\\} data-showcase-layer="${id}"`), `층 '${id}' 이 카드`);
-    const order = ["hero", "owner", "about", "<InvestPanel", "risks", "news", "backers", "more", "data-showcase-dock"].map((id) => detail.indexOf(id.startsWith("<") || id.startsWith("data-") ? id : `data-showcase-layer="${id}"`));
-    assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), "층 순서: 맨 위 → 하는 사람 → 어떤 사업 → 숫자 · 수익 · 수수료 → 위험 → 소식 → 참여한 사람들 → 더 하기 → 아래 고정");
+    const order = ["hero", "owner", "about", "note", "<InvestPanel", "risks", "news", "backers", "more", "data-showcase-dock"].map((id) => detail.indexOf(id.startsWith("<") || id.startsWith("data-") ? id : `data-showcase-layer="${id}"`));
+    assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), "층 순서: 맨 위 → 하는 사람 → 어떤 사업 → 시작 노트 → 숫자 · 수익 · 수수료 → 위험 → 소식 → 참여한 사람들 → 더 하기 → 아래 고정");
     assert.equal(decl(css, ".dock").position, "sticky"); assert.equal(decl(css, ".dock").bottom, "0");
   });
 

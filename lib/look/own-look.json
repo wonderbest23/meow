@@ -128,6 +128,27 @@
       }
     },
     {
+      "id": "explore.viewSwitch",
+      "screen": "explore",
+      "differs": "참고 앱과 일부러 다른 점: 큰 제목 아래에 보기 전환(맡길 일 · 사업 구경)을 두고 칩 줄은 그 아래 — 참고 앱은 제목 바로 아래 칩 줄, 사업 구경 구역 자체가 없다",
+      "ref": null,
+      "refNote": "참고 앱 찾아보기에는 보기 전환이 없다(실측 표 doc10/2-4 는 제목 → 칩 간격만) — 부품은 같은 앱 모음함 나눔 단추 모양",
+      "value": [
+        "data-explore-view=",
+        "data-explore-chip="
+      ],
+      "checks": [
+        {
+          "source": "app/plan/explore/Explore.tsx",
+          "order": "{value}"
+        },
+        {
+          "source": "app/plan/explore/Explore.tsx",
+          "has": "{value.0}\"\">"
+        }
+      ]
+    },
+    {
       "id": "people.emptyPlace",
       "screen": "people",
       "differs": "참고 앱과 일부러 다른 점: 빈 상태 카드(직원 연결)를 묶음 카드들 아래가 아니라 큰 제목 바로 아래 · 검색칸 위에 둔다",

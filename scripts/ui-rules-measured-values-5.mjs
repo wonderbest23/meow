@@ -27,7 +27,8 @@ function measure(selector) {
 }
 
 async function list(page, base, at, where, violations) {
-  await page.goto(`${base}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/explore")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  // 사업 구경은 찾아보기 맨 위 보기 전환의 둘째 칸 — 주소 #showcase 로 바로 연다(우리 모양 explore.viewSwitch)
+  await page.goto(`${base}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/explore#showcase")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await page.waitForSelector("[data-showcase-card]", { timeout: 30000 }).catch(() => {});
   await page.evaluate(() => document.querySelector("[data-showcase-section]")?.scrollIntoView()); await sleep(200);
   const got = await page.evaluate((measureSrc) => {
