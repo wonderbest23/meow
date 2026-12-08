@@ -1,4 +1,7 @@
 import type { EquityTerms, RevenueShareTerms } from "./crowdfund";
+import { exploreStart } from "./tasks";
+/** 시작 노트 단계의 일감 — 찾아보기 일감 표에서(지금 되는 일만 · 문장은 표에서) */
+const showcaseStepTask = (taskId: string) => exploreStart(taskId);
 
 /*
  * 찾아보기의 '사업 구경'('이런 사업은 어때요') — 오늘창업(운영자)이 만든 예시 사업 모음. 순수 데이터(화면 · 시험이 같이 쓴다).
@@ -107,6 +110,17 @@ export const SHOWCASE_PAYBACK_LABEL: Record<ShowcasePayback, string> = { reward:
 export const SHOWCASE_SHARE_SOON = "준비 중";
 export const SHOWCASE_LOSS_LINE = "원금을 잃을 수 있어요";
 export const SHOWCASE_TAX_LINE = "받을 때 세금 15.4%를 떼요";
+/** 위험 · 알아 둘 것 — 상세의 '위험' 층과 모의 투자 확인 시트가 같이 쓴다(약속으로 읽히는 말 없이) */
+export const SHOWCASE_RISKS: Record<ShowcasePayback, readonly string[]> = {
+  share: ["장사가 안 되면 넣은 돈보다 적게 돌려받아요", "가게가 문을 닫으면 돌려받지 못할 수 있어요", "중간에 되팔거나 먼저 돌려받기 어려워요"],
+  reward: ["보상이 늦어지거나 바뀔 수 있어요", "가게 사정으로 보상을 받지 못할 수 있어요"],
+};
+/** 모의 투자 · 참여 확인 시트의 글 */
+export const SHOWCASE_CONFIRM_TEXT = {
+  title: (verb: string) => `모의 ${verb} 확인`, back: "돌려받는 것", risks: "알아 둘 것", ok: "확인", cancel: "취소",
+  done: (amount: string, verb: string) => `${amount} 모의 ${verb}했어요`, changed: "바뀐 것", where: "사업 구경 '내 참여 · 저장'에서 다시 볼 수 있어요 · 마감 전까지 취소할 수 있어요",
+  toMine: "내 참여 보기", close: "닫기",
+} as const;
 /** 고를 수 있는 금액 — 보상형은 보상 목록의 금액, 수익 나눔형은 SHOWCASE_INVEST_AMOUNTS(남은 금액 안에서) */
 export function showcaseAmounts(campaign: ShowcaseCampaign): number[] {
   const remaining = Math.max(0, campaign.goal - campaign.raised);
@@ -441,13 +455,44 @@ export const SHOWCASE_NOTE_TEXT = {
 } as const;
 
 /* ── 쓰임 두 가지 — 아이디어 얻기 · 펀딩 · 투자 ── */
-export type ShowcasePurpose = "idea" | "fund";
-export const SHOWCASE_PURPOSES: ReadonlyArray<{ id: ShowcasePurpose; label: string }> = [{ id: "idea", label: "아이디어 얻기" }, { id: "fund", label: "펀딩 · 투자" }];
+export type ShowcasePurpose = "idea" | "fund" | "mine";
+/** 셋째 칸 '내 참여 · 저장' — 이 기기에서 모의 투자 · 참여한 사업(금액 · 상태 · 합계)과 저장한 사업. 주소 #showcase/mine 으로도 바로 열린다 */
+export const SHOWCASE_PURPOSES: ReadonlyArray<{ id: ShowcasePurpose; label: string }> = [{ id: "idea", label: "아이디어 얻기" }, { id: "fund", label: "펀딩 · 투자" }, { id: "mine", label: "내 참여 · 저장" }];
+/** '내 참여 · 저장' 칸의 글 — 화면은 이 표의 말만 쓴다 */
+export const SHOWCASE_MINE_TEXT = {
+  pledges: "모의 투자 · 참여", saved: "저장한 사업", local: "이 기기에만 남아요 · 실제 돈은 오가지 않았어요",
+  noPledges: "아직 모의 투자 · 참여한 사업이 없어요", toFund: "펀딩 · 투자 보기",
+  noSaved: "저장한 사업이 없어요 · 상세에서 '관심 저장'을 누르면 여기 모여요", toIdea: "아이디어 얻기",
+  failed: "불러오지 못했어요", retry: "다시 불러오기",
+  sum: (count: number, total: string) => `모두 ${count.toLocaleString("ko-KR")}건 · 합계 ${total}`,
+  split: (open: number, closed: number) => `모집 중 ${open}건 · 끝남 ${closed}건`,
+  mine: (verb: string, amount: string) => `내 모의 ${verb} ${amount}`,
+  row: (verb: string) => `모의 ${verb}`,
+  at: (day: string) => `${day}에 넣음`,
+} as const;
+/** 목표를 다 모은 모집의 글 — 카드 · 상세 숫자 · 예상 수익 */
+export const SHOWCASE_FULL_TEXT = { state: "목표를 다 모았어요", days: "다 모았어요", min: "없음", note: "목표를 다 모아 더 넣을 수 없어요 · 아래는 1만 원 기준 예시예요" } as const;
+/** 모의 '투자'(수익 나눔형) / '참여'(보상형) */
+export const showcaseVerb = (campaign: Pick<ShowcaseCampaign, "kind">) => (showcasePayback(campaign) === "reward" ? "참여" : "투자");
+/** 없는 사업 번호 화면의 글 */
+export const SHOWCASE_MISSING_TEXT = { title: "찾는 사업이 없어요", body: "주소가 바뀌었거나 내려간 예시 사업이에요. 사업 구경에서 다시 골라 주세요.", back: "사업 구경으로 돌아가기" } as const;
+/** 모의 모집의 지금 상태 한 줄 — 내 참여 목록 · 확인 시트가 같이 쓴다 */
+/** 목표 금액을 다 모은 모집 — 기간 안이어도 더 넣을 금액이 없다(상세는 투자 단추 대신 [이 사업처럼 시작하기]) */
+export const showcaseCampaignFull = (campaign: Pick<ShowcaseCampaignBase, "raised" | "goal">) => campaign.raised >= campaign.goal;
+export function showcaseCampaignState(campaign: Pick<ShowcaseCampaignBase, "startsAt" | "endsAt" | "raised" | "goal">, now: Date): { open: boolean; label: string } {
+  if (showcaseCampaignOpen(campaign, now)) return showcaseCampaignFull(campaign) ? { open: false, label: SHOWCASE_FULL_TEXT.state } : { open: true, label: `모집 중 · ${showcaseDaysLeftLabel(showcaseDaysLeft(campaign, now))}` };
+  return { open: false, label: now.getTime() < Date.parse(`${campaign.startsAt}T00:00:00+09:00`) ? "모집 전" : "모집 끝남" };
+}
+/** 상세의 처음 고른 금액 — 1만 원이 고를 수 있으면 1만 원, 아니면 가장 작은 금액(남은 모집 금액 안). 고를 금액이 없으면 0 */
+export function showcaseDefaultAmount(campaign: ShowcaseCampaign): number {
+  const amounts = showcaseAmounts(campaign);
+  return amounts.includes(10_000) ? 10_000 : amounts[0] ?? 0;
+}
 export type ShowcaseFundSort = "closing" | "raised";
 export const SHOWCASE_FUND_SORTS: ReadonlyArray<{ id: ShowcaseFundSort; label: string }> = [{ id: "closing", label: "마감 임박순" }, { id: "raised", label: "많이 모인 순" }];
 export const SHOWCASE_FUND_KINDS: ReadonlyArray<{ id: ShowcaseCampaign["kind"]; label: string }> = (["reward", "revenue", "equity"] as const).map((id) => ({ id, label: SHOWCASE_CAMPAIGN_KIND_LABEL[id] }));
 export const SHOWCASE_FUND_NOTE = "모두 모의 모집이에요 · 실제 돈이 오가지 않아요";
-export const SHOWCASE_SECTION_TEXT = { purpose: "사업 구경 쓰임", categories: "업종", filters: "단계 · 시작 비용 · 정렬", kinds: "모집 방식 · 정렬", empty: "맞는 사업이 없어요", reset: "조건 지우기", more: "더 보기", saved: "저장함", all: "전체", latest: "최신순", start: "시작" } as const;
+export const SHOWCASE_SECTION_TEXT = { purpose: "사업 구경 쓰임", categories: "업종", filters: "단계 · 시작 비용 · 정렬", kinds: "모집 방식 · 정렬", empty: "맞는 사업이 없어요", noFund: "지금 모집 중인 사업이 없어요", reset: "조건 지우기", more: "더 보기", saved: "저장함", all: "전체", latest: "최신순", start: "시작" } as const;
 /** 모은 비율(%) — 내림 */
 export const showcaseRaisedPct = (campaign: Pick<ShowcaseCampaignBase, "raised" | "goal">) => Math.floor((campaign.raised / campaign.goal) * 100);
 /** 모집 카드 둘째 줄 — 목표 금액 · 참여한 사람 수 */
@@ -458,9 +503,11 @@ export const showcaseDaysLeftLabel = (days: number) => (days <= 0 ? "오늘 마�
 export function showcaseFundList(options: { kind?: ShowcaseCampaign["kind"] | "all"; sort?: ShowcaseFundSort } = {}, now: Date = new Date()): ShowcaseBusiness[] {
   const { kind = "all", sort = "closing" } = options;
   const items = SHOWCASE_BUSINESSES.filter((business) => business.campaign && showcaseCampaignOpen(business.campaign, now) && (kind === "all" || business.campaign.kind === kind));
-  return [...items].sort(sort === "closing"
-    ? (a, b) => showcaseDaysLeft(a.campaign!, now) - showcaseDaysLeft(b.campaign!, now) || showcaseRaisedPct(b.campaign!) - showcaseRaisedPct(a.campaign!) || a.id.localeCompare(b.id)
-    : (a, b) => showcaseRaisedPct(b.campaign!) - showcaseRaisedPct(a.campaign!) || showcaseDaysLeft(a.campaign!, now) - showcaseDaysLeft(b.campaign!, now) || a.id.localeCompare(b.id));
+  // 목표를 다 모은 모집은 더 넣을 수 없어 맨 뒤로(정렬과 상관없이)
+  const full = (business: ShowcaseBusiness) => Number(showcaseCampaignFull(business.campaign!));
+  return [...items].sort((a, b) => full(a) - full(b) || (sort === "closing"
+    ? showcaseDaysLeft(a.campaign!, now) - showcaseDaysLeft(b.campaign!, now) || showcaseRaisedPct(b.campaign!) - showcaseRaisedPct(a.campaign!) || a.id.localeCompare(b.id)
+    : showcaseRaisedPct(b.campaign!) - showcaseRaisedPct(a.campaign!) || showcaseDaysLeft(a.campaign!, now) - showcaseDaysLeft(b.campaign!, now) || a.id.localeCompare(b.id)));
 }
 
 /** 상세 주소 — 둘러보기 아래 */
@@ -473,7 +520,28 @@ export const showcaseDetailHref = (id: string) => `/plan/explore/showcase/${enco
 export function showcaseStartHref(id: string): string | null {
   return showcaseById(id) ? `/plan/talk?showcase=${encodeURIComponent(id)}` : null;
 }
+/*
+ * 대화에 넣을 초안 — 어느 사업을 보고 왔는지가 문장에 들어간다(주소에는 번호만). 대화 쪽(lib/talk/explore-start.ts)이 ?showcase= 값을 이 함수에 그대로 넘긴다.
+ *   <사업 번호>              [이 사업처럼 시작하기] — 사업 이름 · 업종 · 지역 · 한 줄 소개 · 시작 비용(예시)
+ *   <사업 번호>~<일감 번호>  시작 노트의 '이렇게 시작해요' 줄 — 위 사업 맥락 + 그 일감의 문장(찾아보기 '지금 되는 일'만)
+ * 표에 없는 번호 · 준비 중인 일감 · 그 밖의 글은 null(주소에 실린 글을 초안으로 쓰지 않는다)
+ */
+export const SHOWCASE_STEP_SEPARATOR = "~";
+const showcaseContext = (business: ShowcaseBusiness) => `사업 구경에서 본 '${business.name}'(${showcaseCategoryLabel(business.category)} · ${business.region} · ${business.line}) 같은 사업을 해 보고 싶어요`;
 export function showcaseSentence(id: string | null | undefined): string | null {
-  const business = showcaseById(id);
-  return business ? `${business.line} — 이런 사업을 저도 시작해 보고 싶어요. 같이 정리해 줘` : null;
+  if (!id) return null;
+  const [businessId, taskId, ...rest] = id.split(SHOWCASE_STEP_SEPARATOR);
+  const business = showcaseById(businessId);
+  if (!business || rest.length) return null;
+  const cost = `시작 비용은 예시로 ${showcaseManLabel(showcaseStartTotal(business.note))}쯤이래요`;
+  if (taskId === undefined) return `${showcaseContext(business)}. ${cost}. 저한테 맞게 같이 정리해 줘`;
+  if (!business.note.steps.includes(taskId)) return null;
+  const task = showcaseStepTask(taskId);
+  return task ? `${showcaseContext(business)}. ${task.say}` : null;
+}
+/** 시작 노트 단계 줄의 주소 — 대화 초안에 그 사업 맥락이 이어진다(번호만 싣는다). 지금 되는 일이 아니면 null */
+export function showcaseStepHref(businessId: string, taskId: string): string | null {
+  const business = showcaseById(businessId);
+  if (!business || !business.note.steps.includes(taskId) || !showcaseStepTask(taskId)) return null;
+  return `/plan/talk?showcase=${encodeURIComponent(`${businessId}${SHOWCASE_STEP_SEPARATOR}${taskId}`)}`;
 }

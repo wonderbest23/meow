@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 /*
  * 사람 — 아래 탭 줄 셋째 칸(참고 앱 실측 2-5). 직원 · 거래처를 이 기기에 적어 둔다(운영 DB 없음 — lib/people/store.ts).
- * 직원 연결 아이디어 시안은 스위치 PEOPLE_IDEAS_ENABLED=1 이고 운영자 계정 또는 모두에게 열기일 때만 덧붙는다(문이 준 gate.sees · 목록 lib/people/ideas.ts).
+ * 직원 연결 아이디어는 스위치 PEOPLE_IDEAS_ENABLED=1 이면 문을 지난(로그인한) 모든 계정에게 덧붙는다(운영자 조건 없음 — 2026-12-08 · 목록 lib/people/ideas.ts).
  * 일 지도 입구(직원 연결 1단계)도 같은 방식 — 스위치 STAFF_MAP_ENABLED=1(기본 꺼짐)이고 운영자 계정 또는 모두에게 열기일 때만(gate.sees · lib/staff-map/server.ts).
  * 업무 가르치기 입구(직원 연결 2단계)도 같은 방식 — 스위치 STAFF_LEARN_ENABLED=1(기본 꺼짐)이고 gate.sees 일 때만(lib/staff-learn/server.ts).
  * 친구 칸은 스위치 PEOPLE_FRIENDS_ENABLED=1 이면 이 화면에 들어온 모든 계정에게(lib/people/friends-server.ts friendsPageOn — 합성 미리보기는 시험 쿠키로도).
@@ -23,5 +23,5 @@ export const dynamic = "force-dynamic";
 export default async function PeoplePage() {
   const gate = await talkPageGate();
   if (!gate.ok) { if (gate.why === "login") return <TalkSideLogin title={PEOPLE_TITLE} next="/plan/people" />; notFound(); }
-  return <People ideas={peopleIdeasFor(gate.sees)} staff={await staffMapPageOn(gate.sees)} learn={staffLearnPageOn(gate.sees)} friends={await friendsPageOn()} />;
+  return <People ideas={peopleIdeasFor(gate.ok)} staff={await staffMapPageOn(gate.sees)} learn={staffLearnPageOn(gate.sees)} friends={await friendsPageOn()} />;
 }

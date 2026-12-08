@@ -26,7 +26,7 @@ import { PEOPLE_FRAME, PeopleHead } from "./PeopleHead";
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
  */
 export default function People({ ideas = false, staff = false, learn = false, friends = false }: {
-  /** 직원 연결 아이디어 시안(스위치 PEOPLE_IDEAS_ENABLED · 기본 꺼짐 — lib/people/ideas.ts) */ ideas?: boolean;
+  /** 직원 연결 아이디어(스위치 PEOPLE_IDEAS_ENABLED · 기본 꺼짐 · 켜지면 로그인한 모든 계정 — lib/people/ideas.ts) */ ideas?: boolean;
   /** 일 지도 입구(직원 연결 1단계 · 스위치 STAFF_MAP_ENABLED · 기본 꺼짐 — lib/staff-map) */ staff?: boolean;
   /** 업무 가르치기 입구(직원 연결 2단계 · 스위치 STAFF_LEARN_ENABLED · 기본 꺼짐 — lib/staff-learn) */ learn?: boolean;
   /** 친구(계정끼리) 칸(스위치 PEOPLE_FRIENDS_ENABLED · 기본 꺼짐 — lib/people/friends.ts) */ friends?: boolean;
@@ -85,7 +85,7 @@ export default function People({ ideas = false, staff = false, learn = false, fr
         <FriendsSlot on={friends} />
         <StaffMapSlot on={staff} />
         <StaffLearnSlot on={learn} />
-        <PeopleIdeasSlot on={ideas} />
+        <PeopleIdeasSlot on={ideas} learn={learn} />
       </div>
     </div>
     <TalkSheet name="people" title="사람 추가" open={adding} onClose={() => setAdding(false)}>
