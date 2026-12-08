@@ -21,6 +21,12 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    packaging {
+        resources {
+            // 금고 암호는 HKDF · Ed25519 · X25519 · ChaCha20-Poly1305 만 쓴다 — 쓰지 않는 양자내성 서명(picnic)용 표 1.3MB 는 앱에 싣지 않는다
+            excludes += ['org/bouncycastle/pqc/crypto/picnic/*.properties']
+        }
+    }
     kotlinOptions {
         jvmTarget = "21"
     }
