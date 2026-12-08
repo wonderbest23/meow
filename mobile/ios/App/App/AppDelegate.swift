@@ -75,7 +75,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 /// (검은 첫 화면은 검게, 흰 화면은 희게).
 ///
 /// 첫 화면을 불러오는 동안에는 웹 첫 로딩(components/first-loading.tsx)과 같은 우주 바탕(LaunchSpace)이 아주 천천히 다가오고,
-/// 가운데 로고(64pt) 아래쪽에 가는 진행 줄이 지나간다(2026-12-07 사장님 '홈페이지처럼 나사 배경으로' — 예전: 검은 바탕 + 숨 쉬는 로고).
+/// 가운데 로고(64pt) 둘레를 둥근 게이지가 돌고, 바깥 궤도의 점이 천천히 거꾸로 돌며, 가운데서 별이 다가온다
+/// (2026-12-08 사장님 '우주 속으로 게이지가 돌아가는 느낌으로 · 너무 오래된 앱 같아' — 예전: 아래쪽 가는 진행 줄).
 /// 시작 화면(LaunchScreen.storyboard)과 같은 그림 · 같은 자리 · 같은 크기라 끊김 없이 이어지고, 페이지가 뜨면 서서히 사라진다.
 /// 값은 lib/look/ours.json 의 firstLoading 과 같다(시험 first-loading).
 class MainViewController: CAPBridgeViewController {
@@ -164,13 +165,28 @@ class MainViewController: CAPBridgeViewController {
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5
     }
 
-    /// 웹 첫 로딩과 같은 값(lib/look/ours.json firstLoading) — 바탕 #030308 · 로고 64 · 진행 줄 88×2, 바닥에서 72 · 빛 32 · 1.6초 · 그림 24초에 6%
+    /// 웹 첫 로딩과 같은 값(lib/look/ours.json firstLoading) — 바탕 #030308 · 로고 64 · 게이지 지름 108 두께 2.5 머리 6, 1.4초에 한 바퀴 · 바깥 궤도 164 점 4, 6초 · 별 3.6초 · 그림 14초에 14%
     private static let spaceColor = UIColor(red: 3 / 255, green: 3 / 255, blue: 8 / 255, alpha: 1)
     private static let markSize: CGFloat = 64
-    private static let barWidth: CGFloat = 88
-    private static let barHeight: CGFloat = 2
-    private static let barBottom: CGFloat = 72
-    private static let barSegment: CGFloat = 32
+    private static let ringSize: CGFloat = 108
+    private static let ringWidth: CGFloat = 2.5
+    private static let ringHead: CGFloat = 6
+    private static let orbitSize: CGFloat = 164
+    private static let orbitDot: CGFloat = 4
+    private static let glowColor = UIColor(red: 150 / 255, green: 190 / 255, blue: 1, alpha: 0.95)
+
+    /// 빛 번짐이 있는 작은 점(게이지 머리 · 궤도의 점) — 지름 size, 원 위쪽 가운데(원 지름 circle)에 놓는다
+    private static func glowDot(size: CGFloat, circle: CGFloat, inset: CGFloat) -> CALayer {
+        let dot = CALayer()
+        dot.frame = CGRect(x: (circle - size) / 2, y: inset - size / 2, width: size, height: size)
+        dot.cornerRadius = size / 2
+        dot.backgroundColor = UIColor(white: 1, alpha: 0.92).cgColor
+        dot.shadowColor = glowColor.cgColor
+        dot.shadowOpacity = 1
+        dot.shadowRadius = 7
+        dot.shadowOffset = .zero
+        return dot
+    }
 
     private func showLoadingCover(over host: UIView) {
         setStatusBarStyle(.lightContent) // 덮개는 어두운 우주 바탕
@@ -183,53 +199,120 @@ class MainViewController: CAPBridgeViewController {
         space.frame = cover.bounds
         space.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         cover.addSubview(space)
+
+        // 다가오는 별 — 가운데 둘레에서 태어나 바깥으로 커지며 지나간다.
+        // 이때 화면 크기가 아직 0일 수 있어(덮개는 뒤에 늘어난다) 자리를 화면 좌표로 잡지 않고, 늘 한가운데 놓이는 게이지 층 안에 둔다
+        let stars = CAEmitterLayer()
+        stars.emitterPosition = CGPoint(x: Self.ringSize / 2, y: Self.ringSize / 2)
+        stars.emitterShape = .circle
+        stars.emitterSize = CGSize(width: Self.orbitSize, height: Self.orbitSize)
+        let warp = CAEmitterCell()
+        warp.contents = UIGraphicsImageRenderer(size: CGSize(width: 6, height: 6)).image { context in
+            UIColor.white.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 6, height: 6))
+        }.cgImage
+        warp.birthRate = 9
+        warp.lifetime = 3.6
+        warp.velocity = 70
+        warp.velocityRange = 40
+        warp.emissionRange = .pi * 2
+        warp.scale = 0.12
+        warp.scaleRange = 0.06
+        warp.scaleSpeed = 0.07
+        warp.color = UIColor(white: 1, alpha: 0.85).cgColor
+        warp.alphaSpeed = -0.2
+        stars.emitterCells = [warp]
+
+        // 바깥 궤도 — 옅은 원 + 점 하나
+        let orbitView = UIView()
+        orbitView.translatesAutoresizingMaskIntoConstraints = false
+        orbitView.isUserInteractionEnabled = false
+        orbitView.layer.cornerRadius = Self.orbitSize / 2
+        orbitView.layer.borderWidth = 1
+        orbitView.layer.borderColor = UIColor(white: 1, alpha: 0.07).cgColor
+        orbitView.layer.addSublayer(Self.glowDot(size: Self.orbitDot, circle: Self.orbitSize, inset: 0))
+        cover.addSubview(orbitView)
+
+        // 둥근 게이지 — 옅은 바탕 원 위를, 머리가 밝고 꼬리가 옅어지는 호가 돈다
+        let ringView = UIView()
+        ringView.translatesAutoresizingMaskIntoConstraints = false
+        ringView.isUserInteractionEnabled = false
+        let ringBounds = CGRect(x: 0, y: 0, width: Self.ringSize, height: Self.ringSize)
+        let circle = UIBezierPath(ovalIn: ringBounds.insetBy(dx: Self.ringWidth / 2, dy: Self.ringWidth / 2)).cgPath
+        let track = CAShapeLayer()
+        track.frame = ringBounds
+        track.path = circle
+        track.fillColor = UIColor.clear.cgColor
+        track.strokeColor = UIColor(white: 1, alpha: 0.12).cgColor
+        track.lineWidth = Self.ringWidth
+        ringView.layer.addSublayer(track)
+        let spinner = CALayer()
+        spinner.frame = ringBounds
+        let arc = CAGradientLayer()
+        arc.type = .conic
+        arc.frame = ringBounds
+        arc.startPoint = CGPoint(x: 0.5, y: 0.5)
+        arc.endPoint = CGPoint(x: 0.5, y: 0)
+        arc.colors = [UIColor.clear.cgColor, UIColor.clear.cgColor, UIColor(white: 1, alpha: 0.92).cgColor]
+        arc.locations = [0, 0.28, 1]
+        let arcMask = CAShapeLayer()
+        arcMask.frame = ringBounds
+        arcMask.path = circle
+        arcMask.fillColor = UIColor.clear.cgColor
+        arcMask.strokeColor = UIColor.black.cgColor
+        arcMask.lineWidth = Self.ringWidth
+        arc.mask = arcMask
+        spinner.addSublayer(arc)
+        spinner.addSublayer(Self.glowDot(size: Self.ringHead, circle: Self.ringSize, inset: Self.ringWidth / 2))
+        ringView.layer.addSublayer(spinner)
+        cover.addSubview(ringView)
+
         let logo = UIImageView(image: UIImage(named: "LaunchLogo"))
         logo.contentMode = .scaleAspectFit
         logo.translatesAutoresizingMaskIntoConstraints = false
         cover.addSubview(logo)
-        let track = UIView()
-        track.backgroundColor = UIColor(white: 1, alpha: 0.14)
-        track.layer.cornerRadius = Self.barHeight / 2
-        track.clipsToBounds = true
-        track.translatesAutoresizingMaskIntoConstraints = false
-        cover.addSubview(track)
-        let glow = UIView(frame: CGRect(x: 0, y: 0, width: Self.barSegment, height: Self.barHeight))
-        glow.backgroundColor = UIColor(white: 1, alpha: 0.82)
-        glow.layer.cornerRadius = Self.barHeight / 2
-        track.addSubview(glow)
         NSLayoutConstraint.activate([
             logo.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
             logo.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
             logo.widthAnchor.constraint(equalToConstant: Self.markSize),
             logo.heightAnchor.constraint(equalToConstant: Self.markSize),
-            track.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
-            track.bottomAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.bottomAnchor, constant: -Self.barBottom),
-            track.widthAnchor.constraint(equalToConstant: Self.barWidth),
-            track.heightAnchor.constraint(equalToConstant: Self.barHeight),
+            ringView.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            ringView.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+            ringView.widthAnchor.constraint(equalToConstant: Self.ringSize),
+            ringView.heightAnchor.constraint(equalToConstant: Self.ringSize),
+            orbitView.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            orbitView.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+            orbitView.widthAnchor.constraint(equalToConstant: Self.orbitSize),
+            orbitView.heightAnchor.constraint(equalToConstant: Self.orbitSize),
         ])
         host.addSubview(cover)
         loadingCover = cover
         loadingStartedAt = Date()
-        // '동작 줄이기'를 켠 사람에게는 움직이지 않는다 — 진행 줄의 빛은 가운데에 멈춘다
+        // '동작 줄이기'를 켠 사람에게는 움직이지 않는다 — 게이지와 궤도는 그 자리에 멈춰 있고, 다가오는 별은 없다
         if UIAccessibility.isReduceMotionEnabled {
-            glow.frame.origin.x = (Self.barWidth - Self.barSegment) / 2
             return
         }
+        ringView.layer.insertSublayer(stars, at: 0)
         let drift = CABasicAnimation(keyPath: "transform.scale")
         drift.fromValue = 1.0
-        drift.toValue = 1.06
-        drift.duration = 24
+        drift.toValue = 1.14
+        drift.duration = 14
         drift.autoreverses = true
         drift.repeatCount = .infinity
         drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         space.layer.add(drift, forKey: "drift")
-        let sweep = CABasicAnimation(keyPath: "position.x")
-        sweep.fromValue = -Self.barSegment / 2
-        sweep.toValue = Self.barWidth + Self.barSegment / 2
-        sweep.duration = 1.6
-        sweep.repeatCount = .infinity
-        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        glow.layer.add(sweep, forKey: "sweep")
+        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+        spin.fromValue = 0
+        spin.toValue = CGFloat.pi * 2
+        spin.duration = 1.4
+        spin.repeatCount = .infinity
+        spinner.add(spin, forKey: "spin")
+        let orbit = CABasicAnimation(keyPath: "transform.rotation.z")
+        orbit.fromValue = 0
+        orbit.toValue = -CGFloat.pi * 2
+        orbit.duration = 6
+        orbit.repeatCount = .infinity
+        orbitView.layer.add(orbit, forKey: "orbit")
     }
 
     private func hideLoadingCover() {
@@ -237,7 +320,7 @@ class MainViewController: CAPBridgeViewController {
         loadingCover = nil
         loadingObservation = nil
         setStatusBarStyle(pageStatusBarStyle)
-        // 너무 빨리 뜨면 깜빡이기만 하니 진행 줄이 한 번은 지나가고 사라지게 — 웹 첫 로딩과 같은 .42초에 서서히
+        // 너무 빨리 뜨면 깜빡이기만 하니 게이지가 반 바퀴는 돌고 사라지게 — 웹 첫 로딩과 같은 .42초에 서서히
         let wait = max(0, 0.8 - Date().timeIntervalSince(loadingStartedAt))
         UIView.animate(withDuration: 0.42, delay: wait, options: [.curveEaseOut], animations: {
             cover.alpha = 0
