@@ -648,7 +648,9 @@ const MEASURED_EXPLORE = [
 const GAPS_EXPLORE = [
   ["좌우 16(제목)", "@view", "left", "[data-explore-screen] h1", "left", 16],
   ["좌우 16(첫 칩)", "@view", "left", "[data-explore-chip]", "left", 16],
-  ["제목 → 칩", "[data-explore-screen] h1", "bottom", "[data-explore-chip]", "top", 16],
+  // 제목 아래 보기 전환(우리 모양 explore.viewSwitch) — 제목 → 첫 줄 간격 16(실측 제목 → 칩)은 전환 줄이 받고, 칩은 전환 아래 12
+  ["제목 → 보기 전환", "[data-explore-screen] h1", "bottom", "[data-explore-view]", "top", 16],
+  ["보기 전환 → 칩", "[data-explore-view]", "bottom", "[data-explore-chip]", "top", 12],
   ["칩 → 첫 줄 위", "[data-explore-chip]", "bottom", "[data-explore-task]", "top", 9],
   ["이모지 칸 → 글", "[data-explore-icon]", "right", "[data-explore-title]", "left", 15],
   ["제목 → 설명", "[data-explore-title]", "bottom", "[data-explore-line]", "top", 7],
@@ -1519,9 +1521,16 @@ try {
        */
       // 한 폭에서 한 번(휴대폰은 375 — 넘침 기준 폭이 그 폭이다)
       if (at === width) {
+        // 사업 구경은 맨 위 보기 전환의 둘째 칸(우리 모양 explore.viewSwitch) — 눌러서 들어가고, 주소 #showcase 로도 바로 열린다(상세의 ← 가 이 주소)
         await page.goto(`${BASE}/plan/explore`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await page.waitForSelector("[data-explore-view-tab=showcase]", { timeout: 20000 }).catch(() => {});
+        await page.evaluate(() => document.querySelector("[data-explore-view-tab=showcase]")?.click()); await sleep(300);
+        if (!(await page.evaluate(() => location.hash === "#showcase" && !!document.querySelector("[data-showcase-section]") && !document.querySelector("[data-explore-task]")))) violations.push(`${width}px · 찾아보기 · [사업 구경]을 눌러도 사업 구경 보기(#showcase)로 바뀌지 않았어요`);
+        await page.evaluate(() => document.querySelector("[data-explore-view-tab=tasks]")?.click()); await sleep(300);
+        if (!(await page.evaluate(() => location.hash === "" && !!document.querySelector("[data-explore-task]") && !document.querySelector("[data-showcase-section]")))) violations.push(`${width}px · 찾아보기 · [맡길 일]을 눌러도 일감 목록으로 돌아오지 않았어요`);
+        await page.goto(`${BASE}/plan/explore#showcase`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
         await page.waitForSelector("[data-showcase-card]", { timeout: 20000 }).catch(() => {});
-        if (!(await page.$("[data-showcase-card]"))) violations.push(`${width}px · 사업 구경 · 검사 못 함: 카드가 뜨지 않았어요`);
+        if (!(await page.$("[data-showcase-card]"))) violations.push(`${width}px · 사업 구경 · 검사 못 함: 주소 #showcase 로 들어와도 카드가 뜨지 않았어요`);
         else {
           const cardInfo = () => page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), href: card.getAttribute("href"), text: card.innerText })));
           if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-section]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 · 목록 머리에 '예시로 만든 사업이에요'가 없어요`);
@@ -1542,6 +1551,15 @@ try {
           const open = await cardInfo();
           if (!open.length || open.some(card => !/영업 중/.test(card.text))) violations.push(`${width}px · 사업 구경 · '영업 중'을 골라도 다른 단계가 보여요`);
           await check(page, "사업 구경(걸러 보기)", width);
+          // 펀딩 · 투자 — 모집 중인 사업만, 카드마다 막대 · % · 방식 · 남은 날. 마감 임박순(남은 날이 줄지 않는다)
+          await page.evaluate(() => document.querySelector("[data-showcase-purpose=fund]")?.click()); await sleep(300);
+          const funds = await page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), bar: !!card.querySelector("[data-showcase-bar]"), text: card.innerText, left: Number(card.getAttribute("data-days-left")) })));
+          if (!funds.length) violations.push(`${width}px · 사업 구경(펀딩 · 투자) · 카드가 없어요`);
+          for (const card of funds) if (!card.bar || !/\d+%/.test(card.text) || !/(보상형|수익배분형|지분형)/.test(card.text) || !/(\d+일 남음|오늘 마감)/.test(card.text) || !/예시/.test(card.text)) violations.push(`${width}px · 사업 구경(펀딩 · 투자) · ${card.id}: 막대 · % · 방식 · 남은 날 · '예시' 중 빠진 것이 있어요`);
+          if (funds.some((card, i) => i && card.left < funds[i - 1].left)) violations.push(`${width}px · 사업 구경(펀딩 · 투자) · 마감 임박순이 아니에요`);
+          await check(page, "사업 구경(펀딩 · 투자)", width);
+          await page.evaluate(() => document.querySelector("[data-showcase-purpose=idea]")?.click()); await sleep(300);
+          if (!(await page.$("[data-showcase-chip]"))) violations.push(`${width}px · 사업 구경 · [아이디어 얻기]로 돌아와도 업종 칩이 없어요`);
         }
         // 상세 — 죽은 단추 없음
         const shot = () => page.evaluate(() => { const root = document.querySelector("[data-showcase-screen]"); return root ? root.innerText + "|" + [...root.querySelectorAll("[aria-pressed],[aria-expanded]")].map(el => `${el.getAttribute("aria-pressed")}${el.getAttribute("aria-expanded")}`).join("") : ""; });

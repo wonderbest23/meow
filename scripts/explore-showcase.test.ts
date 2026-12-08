@@ -4,6 +4,7 @@ import { CROWDFUND_ISSUE_LIMIT, CROWDFUND_MIN_DAYS } from "../lib/explore/crowdf
 import {
   SHOWCASE_BUSINESSES, SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_INVEST_AMOUNTS, SHOWCASE_INVEST_NOTICE, SHOWCASE_LOSS_LINE, SHOWCASE_STAGES, SHOWCASE_TAX_LINE,
   showcaseAmounts, showcaseBackerFaces, showcaseById, showcaseCampaignOpen, showcaseList, showcasePayback, showcaseSentence, showcaseStageLine, showcaseStartHref,
+  SHOWCASE_COST_RANGE, SHOWCASE_PURPOSES, showcaseDaysLeft, showcaseFundList, showcaseMonthProfit, showcaseRaisedPct, showcaseStartTotal,
 } from "../lib/explore/showcase-data";
 import { showcaseRealPaySlot } from "../lib/explore/showcase-config";
 import { SHOWCASE_CASES, showcaseReturns } from "../lib/explore/showcase-returns";
@@ -22,13 +23,17 @@ import { EXPLORE_TASKS } from "../lib/explore/tasks";
  *       보통도 터무니없지 않다 · '원금을 잃을 수 있어요' · 세금 줄이 함께 보인다 · '보장 · 확정 · 무조건' 같은 말이 없다(유사수신으로 읽히지 않게)
  *   (i) 실제 결제 자리는 운영자 전용 스위치 뒤 '준비 중' 하나뿐(기본 꺼짐)
  *   (f) 저장소: 응원 · 저장 · 단골 · 모의 투자 · 협업 · 질문이 저장되고, 손댄 값은 걸러진다
+ *   (j) 시작 노트(2026-12-08) — 모든 사업에 있고 숫자가 서로 맞는다: 비용 나눔 합 = 비용대 안 · 손익은 영업 중만(매출 범위 안 · 비용 < 매출) ·
+ *       모집 목표 ≤ 시작 비용(준비 중) / 시작 비용 두 배(영업 중 — 늘리는 돈) · 지분형 배당 예시 ≤ 1년 남는 돈의 절반 · 첫 걸음은 '지금 되는 일'만 · 조심할 점 한 줄
+ *   (k) 쓰임 두 가지 — 아이디어 얻기(모든 사업) · 펀딩 · 투자(열린 모집만, 마감 임박순 · 많이 모인 순)
+ * 사업 수 기준을 30개 안팎 → 40~50개로 바꿨다(2026-12-08 — 업종을 넓히라는 사장님 말: 무인 매장 · 돌봄 · 건강 · 콘텐츠 · 대행 · 수출을 더함).
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
 // ── (a) 목업 자료 모양 ──
 {
-  assert.ok(SHOWCASE_BUSINESSES.length >= 28 && SHOWCASE_BUSINESSES.length <= 40, `사업은 30개 안팎(${SHOWCASE_BUSINESSES.length}개)`);
+  assert.ok(SHOWCASE_BUSINESSES.length >= 40 && SHOWCASE_BUSINESSES.length <= 50, `사업은 40~50개(${SHOWCASE_BUSINESSES.length}개)`);
   assert.equal(new Set(SHOWCASE_BUSINESSES.map((b) => b.id)).size, SHOWCASE_BUSINESSES.length, "id 가 겹치지 않는다");
   assert.equal(new Set(SHOWCASE_BUSINESSES.map((b) => b.name)).size, SHOWCASE_BUSINESSES.length, "상호가 겹치지 않는다");
   const cats = new Set(SHOWCASE_CATEGORIES.map((c) => c.id)), stages = new Set(SHOWCASE_STAGES.map((s) => s.id)), costs = new Set(SHOWCASE_COST_BANDS.map((c) => c.id));
@@ -146,6 +151,51 @@ const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").re
   assert.deepEqual(SHOWCASE_INVEST_AMOUNTS.slice(0, 2), [1000, 2000], "1,000원 · 2,000원부터 고를 수 있다");
 }
 
+// ── (j) 시작 노트 — 숫자가 서로 맞는다 ──
+{
+  const ready = new Set(EXPLORE_TASKS.filter((task) => task.status === "ready").map((task) => task.id));
+  const PROMISE = /보장|확정|무조건|반드시 (벌|남)|대박|누구나/;
+  for (const b of SHOWCASE_BUSINESSES) {
+    const n = b.note, total = showcaseStartTotal(n), band = SHOWCASE_COST_RANGE[b.costBand];
+    assert.ok(n.costs.length >= 3 && n.costs.length <= 5, `${b.id}: 시작 비용 나눔 3~5줄`);
+    for (const item of n.costs) assert.ok(Number.isInteger(item.amount) && item.amount > 0 && item.label.length >= 2 && item.label.length <= 16, `${b.id}: 비용 줄 '${item.label}' — 만 원 정수 · 이름 2~16자`);
+    assert.equal(new Set(n.costs.map((item) => item.label)).size, n.costs.length, `${b.id}: 비용 줄 이름이 겹치지 않는다`);
+    assert.ok(total >= band.min && total <= band.max, `${b.id}: 시작 비용 합 ${total}만 원이 비용대(${band.min}~${band.max}만 원) 안`);
+    if (b.stage === "open") {
+      assert.ok(n.month, `${b.id}: 영업 중이면 한 달 손익 예시가 있다`);
+      const m = n.month!, profit = showcaseMonthProfit(n)!;
+      assert.ok(m.sales >= b.revenue!.min && m.sales <= b.revenue!.max, `${b.id}: 손익의 매출 ${m.sales} 이 매출 범위(${b.revenue!.min}~${b.revenue!.max}) 안`);
+      assert.ok(m.costs.length >= 2 && m.costs.length <= 5 && m.costs.every((item) => Number.isInteger(item.amount) && item.amount > 0), `${b.id}: 손익 비용 2~5줄`);
+      assert.ok(profit > 0 && profit <= m.sales * 0.85, `${b.id}: 남는 돈 ${profit} — 0보다 크고 매출의 85%를 넘지 않는다(혼자 하는 일도 비용이 있다)`);
+      if (b.campaign?.kind === "equity") assert.ok(b.campaign.dividendExample <= profit * 10_000 * 12 * 0.5, `${b.id}: 배당 예시가 1년 남는 돈의 절반을 넘지 않는다`);
+    } else assert.equal(n.month, null, `${b.id}: 영업 전이면 손익 예시가 없다(지어낸 매출 금지)`);
+    if (b.campaign) {
+      const cap = total * 10_000 * (b.stage === "prep" ? 1 : 2);
+      assert.ok(b.campaign.goal <= cap, `${b.id}: 모집 목표 ${b.campaign.goal / 10_000}만 원 ≤ ${b.stage === "prep" ? "시작 비용" : "시작 비용 두 배"}(${cap / 10_000}만 원)`);
+    }
+    assert.ok(n.steps.length >= 3 && n.steps.length <= 4 && new Set(n.steps).size === n.steps.length, `${b.id}: 첫 걸음 3~4개 · 겹치지 않는다`);
+    for (const id of n.steps) assert.ok(ready.has(id), `${b.id}: 첫 걸음 '${id}' 는 찾아보기의 '지금 되는 일'(눌러서 바로 맡길 수 있어야 한다)`);
+    assert.ok(n.caution.length >= 10 && n.caution.length <= 40 && !n.caution.includes("\n"), `${b.id}: 조심할 점 한 줄(10~40자) — ${n.caution.length}자`);
+    assert.ok(!PROMISE.test(n.caution) && !/피클|pickle/i.test(n.caution), `${b.id}: 조심할 점에 약속 · 경쟁 제품 말이 없다`);
+  }
+}
+
+// ── (k) 쓰임 두 가지 — 아이디어 얻기 · 펀딩 · 투자 ──
+{
+  assert.deepEqual(SHOWCASE_PURPOSES.map((item) => item.label), ["아이디어 얻기", "펀딩 · 투자"]);
+  const now = new Date("2026-12-10T12:00:00+09:00");
+  const funds = showcaseFundList({}, now);
+  assert.deepEqual(funds.map((b) => b.id).sort(), SHOWCASE_BUSINESSES.filter((b) => b.campaign).map((b) => b.id).sort(), "펀딩 · 투자에는 모집 중인 사업만(12월엔 모두 열려 있다)");
+  for (let i = 1; i < funds.length; i++) assert.ok(showcaseDaysLeft(funds[i - 1].campaign!, now) <= showcaseDaysLeft(funds[i].campaign!, now), "마감 임박순");
+  const byPct = showcaseFundList({ sort: "raised" }, now);
+  for (let i = 1; i < byPct.length; i++) assert.ok(showcaseRaisedPct(byPct[i - 1].campaign!) >= showcaseRaisedPct(byPct[i].campaign!), "많이 모인 순");
+  for (const kind of ["reward", "revenue", "equity"] as const) {
+    const list = showcaseFundList({ kind }, now);
+    assert.ok(list.length >= 3 && list.every((b) => b.campaign!.kind === kind), `${kind}: 방식으로 거르면 그 방식만(3개 이상)`);
+  }
+  assert.equal(showcaseFundList({}, new Date("2027-06-01T00:00:00+09:00")).length, 0, "모집이 끝나면 목록에서 빠진다");
+}
+
 // ── 목록 · 정렬 · 걸러 보기 ──
 {
   const all = showcaseList();
@@ -231,11 +281,18 @@ const storeChecks = (async () => {
   const detail = strip(read("app/plan/explore/showcase/[id]/ShowcaseDetail.tsx"));
   const invest = strip(read("app/plan/explore/showcase/[id]/InvestPanel.tsx"));
   const explore = read("app/plan/explore/Explore.tsx");
-  assert.match(explore, /<ShowcaseSection \/>/, "둘러보기 맨 아래에 사업 구경");
+  assert.match(explore, /view === "showcase" \? <ShowcaseSection \/>/, "사업 구경은 맨 위 보기 전환의 한 칸(긴 목록 아래가 아니다)");
   assert.match(SHOWCASE_EXAMPLE_LABEL, /예시/);
   assert.match(section, /\{SHOWCASE_EXAMPLE_LABEL\}/, "목록 머리에 '예시로 만든 사업이에요'");
   assert.match(section, /data-showcase-card=[\s\S]*?data-showcase-example-mark="">예시<\/span>/, "카드마다 '예시'");
-  assert.match(section, /data-showcase-card=[\s\S]*?data-showcase-face="">\{business\.owner\.slice\(0, 1\)\}/, "카드마다 얼굴 원(이름 첫 글자 — 사진이 아니다)");
+  // 카드 왼쪽은 사업 대표 그림(이모지 표지 — 2026-12-08 바꿈: 하는 사람 첫 글자보다 무슨 사업인지가 먼저 보이게). 사진은 쓰지 않는다
+  assert.match(section, /data-showcase-card=[\s\S]*?data-showcase-cover="">\{business\.emoji\}/, "카드마다 대표 그림 표지(사진이 아니다)");
+  assert.match(section, /SHOWCASE_PURPOSES\.map\(/, "맨 위에 쓰임 두 가지(아이디어 얻기 · 펀딩 · 투자)");
+  assert.match(section, /showcaseFundList\(/, "펀딩 · 투자는 열린 모집만 · 정렬은 자료 함수로");
+  assert.match(section, /data-showcase-bar=""[\s\S]*?showcaseRaisedPct\(campaign\)[\s\S]*?SHOWCASE_CAMPAIGN_KIND_LABEL\[campaign\.kind\][\s\S]*?showcaseDaysLeftLabel\(/, "모집 카드: 막대 · % · 방식 · 남은 날");
+  assert.match(section, /showcaseCostLabel\(business\.costBand\)/, "카드마다 시작 비용대");
+  assert.match(detail, /data-showcase-layer="note"[\s\S]*?business\.note\.costs\.map\([\s\S]*?business\.note\.steps[\s\S]*?business\.note\.caution/, "상세에 시작 노트(비용 나눔 · 첫 걸음 · 조심할 점)");
+  assert.match(detail, /exploreStartHref\(/, "첫 걸음은 찾아보기 일감 주소로(표의 함수)");
   assert.match(detail, /data-showcase-example=""[^>]*>\{SHOWCASE_EXAMPLE_LABEL\}/, "상세 맨 위에 '예시로 만든 사업이에요'");
   assert.match(detail, /대표 \{business\.owner\}\(가명\)/, "대표 이름에 '(가명)'");
   // 투자 화면 — 안내 줄 · 입력칸 없음

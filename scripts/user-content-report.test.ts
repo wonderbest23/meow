@@ -108,7 +108,8 @@ const GUARDS: Record<string, () => Promise<void> | void> = {
   "showcase-builtin-only": () => {
     const store = code(read("lib/explore/showcase-store.ts"));
     assert.doesNotMatch(store, /fetch\(|getServerSupabase|supabase|\/api\//, "사업 구경이 서버 · DB 에서 읽는다 — 다른 계정의 사업이 실리면 surfaces.ts 의 showcase 줄에 entry 를 단다");
-    assert.match(read("lib/explore/showcase-data.ts"), /SHOWCASE_EXAMPLE_LABEL = "예시로 만든 사업이에요"/);
+    // 2026-12-08: 운영자가 만든 예시임을 밝히는 글로 바꿨다 — '예시로 만든 사업이에요'는 그대로 들어 있다(다른 계정 사업이 아니다)
+    assert.match(read("lib/explore/showcase-data.ts"), /SHOWCASE_EXAMPLE_LABEL = "오늘창업이 예시로 만든 사업이에요"/);
   },
   "inquiries-visitor-only": () => {
     const route = code(read("app/api/public/landing/[slug]/lead/route.ts"));

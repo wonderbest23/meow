@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { EXPLORE_TASKS } from "../../../../../lib/explore/tasks";
+import { EXPLORE_TASK_EMOJI, EXPLORE_TASKS, exploreStartHref } from "../../../../../lib/explore/tasks";
 import {
-  SHOWCASE_COLLAB_KINDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_QUESTION_MAX,
-  showcaseAmounts, showcaseBackerFaces, showcaseCampaignOpen, showcaseCategoryLabel, showcaseCollabLabel, showcaseCostLabel, showcasePayback, showcaseRevenueLabel, showcaseStageLine, showcaseStartHref,
+  SHOWCASE_COLLAB_KINDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_NOTE_TEXT, SHOWCASE_QUESTION_MAX,
+  showcaseManLabel, showcaseMonthProfit, showcaseStartTotal, showcaseAmounts, showcaseBackerFaces, showcaseCampaignOpen, showcaseCategoryLabel, showcaseCollabLabel, showcaseCostLabel, showcasePayback, showcaseRevenueLabel, showcaseStageLine, showcaseStartHref,
   type ShowcaseBusiness, type ShowcaseCollabKind,
 } from "../../../../../lib/explore/showcase-data";
 import { browserShowcaseStorage, createMockShowcaseRepository, showcaseRegularOpen, type ShowcaseReaction, type ShowcaseViewerState } from "../../../../../lib/explore/showcase-store";
@@ -22,11 +22,13 @@ import { OwnerSheet } from "./OwnerSheet";
  *   hero     대표 그림 + 사업 이름 + 한 줄 소개 + '예시로 만든 사업이에요' · 응원 · 저장 · 단골 칩
  *   owner    하는 사람 — 얼굴 원(이름 첫 글자) + 이름(가명) + 한 줄 이력 + 지금까지 한 사업 수. 누르면 프로필 시트(OwnerSheet)
  *   about    어떤 사업인지 — 파는 것 · 사는 사람 · 어디서 · 지금 단계 · 시작 비용 · 한 달 매출
+ *   note     시작 노트(오늘창업이 쓴 따라 하기 메모) — 시작 비용 나눔 + 합계 · 한 달 손익 예시(영업 중만) · 이렇게 시작해요(찾아보기 일감 주소 — 누르면 그 일을 맡긴다) ·
+ *            조심할 점 · [이 사업처럼 시작하기](사업 번호만 싣는 대화 주소)
  *   numbers · returns · fee   모집 중인 사업만(InvestPanel) — 숫자 · 돌려받는 것(보상형) 또는 예상 수익 세 경우(수익 나눔형 · 준비 중) · 수수료
  *   risks    위험 · 알아 둘 것
  *   news     소식(진행 글) — 있을 때만
  *   backers  참여한 사람들(얼굴 원 겹쳐 놓기) — 모집 중인 사업만
- *   more     협업 제안 · 질문 남기기(줄을 누르면 그 자리에서 펼침) · 이 사업처럼 시작하기
+ *   more     협업 제안 · 질문 남기기(줄을 누르면 그 자리에서 펼침)
  *   dock     아래 고정 검정 알약 하나 — 모집 중이면 [○원 모의 투자하기 / 참여하기](누른 뒤에는 취소), 아니면 [이 사업처럼 시작하기]
  * 행동은 모두 이 기기에만 남는다 · 누르면 반드시 무엇이 바뀐다(ui-rules '죽은 단추 없음'). 실제 돈은 오가지 않는다(모의).
  * 틀 안 화면이라 틀 부품만 쓴다 — 규칙 시험: scripts/frame-vocabulary.test.ts · scripts/ui-rules.d/showcase-frame.mjs
@@ -115,6 +117,31 @@ export default function ShowcaseDetail({ business, realSlot = false }: { busines
       </dl>
     </section>
 
+    <section className={styles.layer} data-showcase-layer="note">
+      <h2>{SHOWCASE_NOTE_TEXT.title}</h2>
+      <p className={styles.small}>{SHOWCASE_NOTE_TEXT.by}</p>
+      <p className={styles.noteHead}>{SHOWCASE_NOTE_TEXT.costs}</p>
+      <dl className={styles.noteRows} data-showcase-note="costs">
+        {business.note.costs.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{showcaseManLabel(item.amount)}</dd></div>)}
+        <div data-showcase-note-sum=""><dt>{SHOWCASE_NOTE_TEXT.total}</dt><dd>{showcaseManLabel(showcaseStartTotal(business.note))}</dd></div>
+      </dl>
+      {business.note.month ? <>
+        <p className={styles.noteHead}>{SHOWCASE_NOTE_TEXT.month}</p>
+        <dl className={styles.noteRows} data-showcase-note="month">
+          <div><dt>{SHOWCASE_NOTE_TEXT.sales}</dt><dd>{showcaseManLabel(business.note.month.sales)}</dd></div>
+          {business.note.month.costs.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>− {showcaseManLabel(item.amount)}</dd></div>)}
+          <div data-showcase-note-sum=""><dt>{SHOWCASE_NOTE_TEXT.profit}</dt><dd>{showcaseManLabel(showcaseMonthProfit(business.note) ?? 0)}</dd></div>
+        </dl>
+      </> : null}
+      <p className={styles.noteHead}>{SHOWCASE_NOTE_TEXT.steps}</p>
+      <ol className={styles.stepList} data-showcase-note="steps">{business.note.steps.map((id, index) => {
+        const task = EXPLORE_TASKS.find((item) => item.id === id), href = task ? exploreStartHref(task) : null;
+        return task && href ? <li key={id}><Link href={href} className={styles.rowLink} data-showcase-step={id}><span className={styles.stepText}><span className={styles.stepNo} aria-hidden="true">{index + 1}</span>{EXPLORE_TASK_EMOJI[id]} {task.title}</span><ChevronRight size={20} strokeWidth={2} aria-hidden="true" /></Link></li> : null;
+      })}</ol>
+      <p className={styles.text} data-showcase-caution=""><b>{SHOWCASE_NOTE_TEXT.caution}</b> · {business.note.caution}</p>
+      {start ? <Link href={start} className={styles.rowLink} data-showcase-action="start">{SHOWCASE_NOTE_TEXT.start}<ChevronRight size={20} strokeWidth={2} aria-hidden="true" /></Link> : null}
+    </section>
+
     {campaign ? <InvestPanel business={business} campaign={campaign} pledge={state.invest} now={now} amount={amount} onAmount={setAmount} realSlot={realSlot} /> : null}
 
     <section className={styles.layer} data-showcase-layer="risks">
@@ -160,7 +187,6 @@ export default function ShowcaseDetail({ business, realSlot = false }: { busines
         <button type="button" className={`${explore.sheetStart} ${styles.press}`} disabled={!question.trim()} onClick={() => act({ kind: "question", text: question }, () => { setQuestion(""); return "질문을 남겼어요"; })} data-showcase-action="question">질문 남기기</button>
         {state.questions.length ? <ul className={styles.questions}>{state.questions.map((item) => <li key={item.at}>{item.text}</li>)}</ul> : null}
       </div> : null}
-      {start && campaign && open ? <Link href={start} className={styles.rowLink} data-showcase-action="start">이 사업처럼 시작하기<ChevronRight size={20} strokeWidth={2} aria-hidden="true" /></Link> : null}
     </div></section>
 
     <div className={styles.dock} data-showcase-dock="">
