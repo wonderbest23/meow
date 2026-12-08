@@ -312,6 +312,7 @@ suites.push("customer-journey-sim"); // 운영 설정(wrangler.jsonc vars) 그�
 suites.push("tab-switch-skeleton", "alert-kinds", "tab-bar-place"); // 탭을 바꿔도 뼈대(제목 · 탭 줄)는 바로 보인다 · 알림 종류 다섯 줄은 기기 알림이 꺼져 있어도 줄과 저장이 있다 · 아래 탭 줄은 늘 같은 자리 · 키보드가 뜨면 가려진다(2026-12-06)
 suites.push("site-check-doors"); // 사이트 점검 C(2026-12-07) — 화면이 열린 계정엔 자료 길도(문 하나) · 꺼진 기능 주소는 안 부름 · 내 설정에서 연 화면은 ← 내 설정 + 옛 2칸 막대 없음 · 도움말에 없는 화면 요소 없음 · 꺼 둔 화면은 404 · 큰 글씨 넘침 없음 · 법적 고지 전화 · 메일 링크 · 링크 이름 = 가는 곳
 suites.push("own-look"); // 우리 모양 표(lib/look/own-look.json) — 닮은 곳을 바꾼 항목은 화면 코드에 그 값이 있고, 실측 표(참고 앱) 값과 다르며, 옛 글이 남지 않는다(2026-12-08)
+suites.push("funding-rules", "funding-money", "funding-guards"); // 보상형 펀딩 실제 돈(2026-12-08) — 금지 문구 · 판매자 신원 · 수수료율 미정이면 공개 불가 · 원 단위 정산(모은 돈 = 지급 + 수수료) / 미달이면 결제 0번 · 달성이면 참여마다 한 번(두 번 마감해도) · 실패 카드 섞여도 진행 · 마감 전 취소는 결제 안 됨 · 지급 전 결제 조회 · 남의 참여 취소 불가 · 빌링키 평문 없음 / 스위치 꺼짐 = 404 · 오늘창업 계좌로 받는 길 없음 · 나이스페이 문서 칸 · 서명 그대로 · 운영 sandbox 막힘 · 지급대행은 계약 전
 const logDir = mkdtempSync(join(tmpdir(), "reliability-"));
 env.RELIABILITY_LOG_DIR = logDir;
 let failures = 0;

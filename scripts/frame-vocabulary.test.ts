@@ -18,6 +18,7 @@ export const FRAME_SCREENS: ReadonlyArray<{ name: string; css: readonly string[]
   { name: "사람 탭 친구 칸 · 친구 요청 화면", css: ["app/plan/people/friends.module.css"], tsx: ["app/plan/people/FriendsSection.tsx", "app/plan/people/add/AddFriend.tsx"] },
   { name: "사업 구경(목록 · 상세)", css: ["app/plan/explore/showcase.module.css"], tsx: ["app/plan/explore/ShowcaseSection.tsx", "app/plan/explore/showcase/[id]/ShowcaseDetail.tsx", "app/plan/explore/showcase/[id]/InvestPanel.tsx", "app/plan/explore/showcase/[id]/OwnerSheet.tsx"] },
   { name: "일 지도(직원 연결 1단계)", css: ["app/plan/people/work-map/work-map.module.css"], tsx: ["app/plan/people/work-map/WorkMap.tsx"] },
+  { name: "보상형 펀딩(모집 · 참여 확인 · 내 참여 · 모집 만들기 · 현황)", css: ["app/plan/funding/funding.module.css"], tsx: ["app/plan/funding/[id]/CampaignScreen.tsx", "app/plan/funding/mine/MyPledges.tsx", "app/plan/funding/new/CampaignForm.tsx", "app/plan/funding/manage/page.tsx"] },
   { name: "업무 가르치기(직원 연결 2단계)", css: ["app/plan/people/learn/learn.module.css"], tsx: ["app/plan/people/learn/Learn.tsx", "app/plan/people/learn/[id]/LearnItem.tsx"] },
 ];
 

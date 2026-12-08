@@ -65,6 +65,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   // 바깥 계약 · 심사
   { env: "TALK_PHONE_ENABLED", state: "contract", what: "AI 전화 걸기", why: "02 번호 SIP 회선 계약 · 통화 녹취 고지 먼저" },
   { env: "STAFF_MAP_ENABLED", state: "contract", what: "일 지도(구글 드라이브 · 메일 읽기)", why: "구글 OAuth 클라이언트 비밀값 + 제한 범위 앱 확인 · 보안 평가" },
+  { env: "FUNDING_REAL_ENABLED", state: "contract", what: "보상형 펀딩 실제 결제(선주문 · 후원 — 나이스페이 결제 예약 · 지급대행)", why: "나이스페이 빌링 · 지급대행 계약, 펀딩 약관(docs/펀딩-약관-초안-2026-12-08.md) 변호사 확인, 운영 DB 표(20261208145012_funding.sql) 적용 · 수수료율(FUNDING_FEE_RATE_BPS)을 사장님이 정한 뒤" },
   { env: "TALK_BUILTIN_TOOLS_ENABLED", state: "contract", what: "날씨 · 길찾기 · X 검색 · 주차장 도구", why: "업체 가입 · 열쇠가 아직 없음(켜도 도구가 비어 있다)" },
   // 작업 서버 짝 · 다른 작업자가 고치는 로그인 흐름
   { env: "AGENT_VAULT_LOGIN_ENABLED", state: "secret", what: "금고형 로그인(대화 안 아이디 · 비밀번호 카드 — 연결하기 · 맡긴 일)", secrets: ["AGENT_VAULT_TRANSIT_PUBLIC_KEY(사이트 — 공개키)", "AGENT_VAULT_TRANSIT_KEY(작업 서버 — 개인키)", "작업 서버 .env 의 AGENT_VAULT_LOGIN_ENABLED=1"], why: "상자 열쇠 한 쌍(scripts/agent-vault-transit-keygen.mts)이 사이트 · 작업 서버에 있어야 카드 값이 열린다 — 없이 켜면 카드의 [로그인]이 '지금은 저장할 수 없어요'로 막힌다" },
