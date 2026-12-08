@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { newChatEntryHref, newChatHref, studioHref } from "../lib/plan-builder/studio";
+import { studioHref } from "../lib/plan-builder/studio";
+import { TALK_HOME } from "../lib/talk/entry";
+import { homeStartHref } from "../lib/talk/home-start";
 
 /*
  * 첫 화면(2026-12-04 참고 사이트 구조로 다시 짬) — 다시 짜도 지켜야 하는 것을 PR 마다 지킨다.
@@ -109,18 +111,19 @@ const SPACE_VIDEO = Object.fromEntries([...constant(heroTsx, "SPACE_VIDEO").matc
   for (const match of sectionsTsx.matchAll(/href="([^"]+)"/g)) hrefs.add(match[1]);
   for (const match of sectionsTsx.matchAll(/const (?:SAMPLE_PLAN|SAMPLE_HOMEPAGE) = "([^"]+)"/g)) hrefs.add(match[1]);
   hrefs.add(studioHref("sample_coffee", "operations"));
-  hrefs.add(newChatHref());
-  for (const entry of ["startup", "operating", "exploring"] as const) hrefs.add(newChatEntryHref(entry));
-  assert.ok(hrefs.size >= 9, `링크를 다 찾지 못했다: ${[...hrefs].join(", ")}`);
+  hrefs.add(TALK_HOME);
+  hrefs.add(homeStartHref(null, "", 0));
+  // 새 대화 갈래 셋(?entry=)은 2026-12-08부터 같은 대화 탭 주소 하나(첫 마디만 다르다 — lib/talk/home-start.ts) — 개수 대신 찾은 링크 전부를 맞춘다
+  assert.deepEqual([...hrefs].sort(), ["/plan/document?planId=sample_coffee", "/plan/homepage?planId=sample_coffee", "/plan/studio?planId=sample_coffee&tab=operations", TALK_HOME, "/privacy", "/refund", "/samples/sample_coffee.pdf", "/terms"].sort(), `링크를 다 찾지 못했다: ${[...hrefs].join(", ")}`);
   for (const href of hrefs) {
     if (href.startsWith("#")) continue;
     assert.ok(href.startsWith("/"), `밖으로 가는 링크는 App Store 하나뿐이어야 한다: ${href}`);
     assert.ok(routeExists(href), `없는 화면으로 간다: ${href}`);
   }
   assert.match(sectionsTsx, /const SAMPLE_OPERATIONS = studioHref\("sample_coffee", "operations"\);/);
-  assert.match(sectionsTsx, /const NEW_CHAT = newChatHref\(\);/);
-  assert.match(heroTsx, /return newChatHref\(normalizeLandingIdea\(text\)\);/, "입력 카드는 새 대화로");
-  assert.match(heroTsx, /newChatEntryHref\("exploring"\)/, "'아직 없어요'는 아이디어 찾기로");
+  assert.match(sectionsTsx, /const NEW_CHAT = TALK_HOME;/);
+  assert.match(heroTsx, /router\.push\(homeStartHref\(tabStorage\(\), idea, Date\.now\(\)\)\);/, "입력 카드는 대화 탭으로(쓴 말은 첫 마디)");
+  assert.match(heroTsx, /HOME_ENTRY_SAY\.exploring/, "'아직 없어요'는 사업 추천 부탁 첫 마디로");
   assert.equal(APP_STORE_URL, "https://apps.apple.com/kr/app/id6822605650", "App Store 주소(오늘창업 iOS 앱)");
   assert.match(sectionsTsx, /\{inApp === false && <a className=\{styles\.store\} href=\{APP_STORE_URL\}/, "App Store 단추는 우리 앱 안에서는 숨긴다");
   // 머리말 구간 링크 · 화살표가 가리키는 구간이 실제로 있다
