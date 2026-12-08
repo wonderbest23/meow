@@ -89,7 +89,7 @@ const STEPS = [
     await tap(named("동의하고 시작"), "동의하고 시작");
     await wait(named("대화"), "아래 탭 '대화'", 60_000);
     await wait(composer, "입력창");
-    await wait(containing("어디까지 알아서 할까요"), "첫 인사의 자율 단계 질문");
+    await wait(containing("얼마나 맡기실래요"), "첫 인사의 자율 단계 질문");
   }],
   ["03", "대화 탭", async () => { await tap(named("대화"), "아래 탭 '대화'"); await wait(composer, "입력창"); }],
   ["04", "사업 한 문장 입력", async () => { await typeInComposer(BUSINESS); }],
@@ -100,11 +100,11 @@ const STEPS = [
     await wait(containing(BUSINESS.slice(0, 8)), "보낸 손님 말풍선", 5_000);
   }],
   ["07", "탭 1 대화", async () => { await tap(named("대화"), "아래 탭 '대화'"); await wait(containing(AI_MARK), "대화 기록(AI 답 말풍선)", 10_000); }],
-  ["08", "탭 2 둘러보기", async () => { await tap(named("둘러보기"), "아래 탭 '둘러보기'"); await wait((nodes) => nodes.find((node) => node.text === "둘러보기"), "둘러보기 제목"); }],
+  ["08", "탭 2 찾아보기", async () => { await tap(named("찾아보기"), "아래 탭 '찾아보기'"); await wait((nodes) => nodes.find((node) => node.text === "찾아보기"), "찾아보기 제목"); }],
   ["09", "탭 3 사람", async () => { await tap(named("사람"), "아래 탭 '사람'"); await wait((nodes) => nodes.find((node) => node.text === "사람"), "사람 제목"); }],
-  ["10", "탭 4 보관함", async () => { await tap(named("보관함"), "아래 탭 '보관함'"); await wait((nodes) => nodes.find((node) => node.text === "보관함"), "보관함 제목"); }],
+  ["10", "탭 4 모음함", async () => { await tap(named("모음함"), "아래 탭 '모음함'"); await wait((nodes) => nodes.find((node) => node.text === "모음함"), "모음함 제목"); }],
   ["11", "탭 5 내 설정", async () => { await tap(named("내 설정"), "아래 탭 '내 설정'"); await wait(containing("오늘 사용량"), "오늘 사용량 카드"); }],
-  ["12", "내 설정 - 어디까지 알아서 할까요", async () => { await tap(containing("어디까지 알아서 할까요"), "설정 줄 '어디까지 알아서 할까요'"); await wait(named("내 설정으로 돌아가기"), "← 내 설정으로 돌아가기"); }],
+  ["12", "내 설정 - 얼마나 맡기실래요", async () => { await tap(containing("얼마나 맡기실래요"), "설정 줄 '얼마나 맡기실래요'"); await wait(named("내 설정으로 돌아가기"), "← 내 설정으로 돌아가기"); }],
   ["13", "설정에서 돌아오기", async () => { await tap(named("내 설정으로 돌아가기"), "← 내 설정으로 돌아가기"); await wait(containing("오늘 사용량"), "내 설정 화면"); }],
   ["14", "넘겨받기 시험 - 서버 브라우저 카드", async () => {
     await tap(named("대화"), "아래 탭 '대화'");

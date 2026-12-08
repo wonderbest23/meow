@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { own } from "../lib/look/own-look.mjs";
 import { ACCOUNT_CARD, ALERT_LINKS, CONTROL_SCREENS, ERASE_ROW, isAction, isControl, isSoon, MENU_ACTIONS, MENU_CONTROLS, MENU_ICONS, MY_LAYOUT, MY_MENU_GROUPS, MY_SUB_SCREENS, SOON_LABEL, WORK_ALERT_SWITCHES, type MenuRow } from "../lib/prefs/settings-menu";
 
 /*
@@ -8,7 +9,8 @@ import { ACCOUNT_CARD, ALERT_LINKS, CONTROL_SCREENS, ERASE_ROW, isAction, isCont
  *   (a) 주소 줄 · 안내 카드 · 계정 카드 · 하위 화면은 저장소에 있는 화면(app/<경로>/page.tsx)으로 가고, #칸이 있으면 그 칸(id="…")이 저장소에 있다
  *   (b) 준비 중 줄은 눌렀을 때 '준비 중'과 지금은 어디서 할 수 있는지를 보인다(SoonRow) — 눌러도 아무 일 없는 줄이 아니다
  *   (c) 내 설정 화면은 표(lib/prefs/settings-menu.ts)에서 그린다 — 화면에 손으로 적은 주소 · 빈 링크(#) · 빈 onClick 이 없다
- *   (d) 순서 · 묶음(실측): 사용량 카드 → 연결 카드 → [개인정보 · 보안] 안내 카드 + 줄 → [앱 사용] 줄 → [고객 지원] 줄 → 계정 카드.
+ *   (d) 순서 · 묶음(실측): 사용량 카드 → 연결 카드 → [개인정보 · 보안] 안내 카드 + 줄 → [앱 설정] 줄 → [도움받기] 줄.
+ *       계정 카드 자리(맨 위) · 묶음 이름은 우리 모양(lib/look/own-look.json my.layout · my.groupTitles — scripts/own-look.test.ts).
  *       줄 모양은 아이콘 + 이름 + › 뿐(설명 줄 없음). 참고 앱에만 있는 줄(결제 수단 · 공개 범위 · 차단 · 위젯 · 언어 · 의견 · 버전)은 만들지 않고,
  *       우리에게만 있는 줄(AI 국외 이전 동의 · 맡긴 정보 지우기 · 로그아웃 · 탈퇴 · 작업 알림 스위치)은 남긴다
  * 진짜로 눌러 보는 확인(375 · 412px 넘침 · 줄마다 열어 보기 · 실측 치수)은 scripts/ui-rules.mjs 의 '내 설정' 장면.
@@ -38,9 +40,9 @@ function checkHref(href: string, where: string) {
 // ── (d) 순서 · 묶음 · 줄 모양 ──
 const rows: Array<{ row: MenuRow; where: string }> = MY_MENU_GROUPS.flatMap((group) => group.rows.map((row) => ({ row, where: `내 설정 · ${group.title} · ${row.label}` })));
 {
-  assert.deepEqual([...MY_LAYOUT], ["usage", "connections", "privacy", "app", "support", "account"], "화면 순서(실측) — 사용량 → 연결 → 개인정보 · 보안 → 앱 사용 → 고객 지원 → 계정");
+  assert.deepEqual([...MY_LAYOUT], own("my.layout"), "화면 순서 — 우리 모양 표(계정 카드 맨 위) · 나머지는 실측(사용량 → 연결 → 개인정보 · 보안 → 앱 설정 → 도움받기)");
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.id), MY_LAYOUT.filter((id) => MY_MENU_GROUPS.some((group) => group.id === id)), "묶음 표의 순서가 화면 순서와 같다");
-  assert.deepEqual(MY_MENU_GROUPS.map((group) => group.title), ["개인정보 · 보안", "앱 사용", "고객 지원"], "묶음 이름");
+  assert.deepEqual(MY_MENU_GROUPS.map((group) => group.title), own("my.groupTitles"), "묶음 이름 — 우리 모양 표");
   assert.deepEqual(MY_MENU_GROUPS.map((group) => group.rows.map((row) => row.id)), [
     ["payments", "autonomy", "app-lock", "ai-consent", "security", "erase-talk", "erase-offers", "erase"],
     ["alerts", "theme", "widget"],
@@ -52,7 +54,7 @@ const rows: Array<{ row: MenuRow; where: string }> = MY_MENU_GROUPS.flatMap((gro
   // 개인정보 · 보안 묶음만 맨 위에 안내 카드(실측) — 누르면 안내 하위 화면
   assert.deepEqual(MY_MENU_GROUPS.map((group) => Boolean(group.note)), [true, false, false], "안내 카드는 개인정보 · 보안 묶음에만");
   assert.equal(MY_MENU_GROUPS[0].note?.href, MY_SUB_SCREENS.privacy.href, "안내 카드 → 개인정보 · 보안 안내 화면");
-  // '어디까지 알아서 할까요'는 참고 앱 '권한' 자리 — 하위 화면(3칸 슬라이더)으로 간다. 알림도 하위 화면
+  // '얼마나 맡기실래요'(own-look talk.autonomyTitle)는 참고 앱 '권한' 자리 — 하위 화면(3칸 슬라이더)으로 간다. 알림도 하위 화면
   assert.ok(rows.some(({ row }) => row.id === "autonomy" && !isSoon(row) && !isControl(row) && !isAction(row) && row.href === MY_SUB_SCREENS.autonomy.href), "단계 줄 → 단계 하위 화면");
   assert.ok(rows.some(({ row }) => row.id === "alerts" && !isSoon(row) && !isControl(row) && !isAction(row) && row.href === MY_SUB_SCREENS.alerts.href), "알림 줄 → 알림 하위 화면");
   // 참고 앱에만 있는 줄은 만들지 않는다
@@ -113,9 +115,10 @@ for (const file of ["app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsInde
   assert.equal((screen.match(/<AiConsentValue /g) ?? []).length, 1, "AI 동의 줄은 표를 거쳐 한 번만 그린다");
   assert.ok(!/<AiConsentRow/.test(screen), "내 설정 줄 안에 알약 단추 부품(AiConsentRow)이 없다 — 바꾸기는 하위 화면 스위치에서(실측 12-3-b)");
   assert.match(screen, /isSoon\(row\) \? <SoonRow/, "준비 중 줄은 SoonRow 로");
-  // 화면 순서 = 표의 순서(사용량 → 연결 → 묶음 → 계정)
+  // 화면 순서 = 표의 순서(MY_LAYOUT — 계정 맨 위 → 사용량 → 연결 → 묶음)
   const at = (needle: string) => { const index = screen.indexOf(needle); assert.ok(index > 0, `화면에 ${needle} 이 있다`); return index; };
-  const order = [at('data-my-section="usage"'), at('data-my-section="links"'), at("MY_MENU_GROUPS.map"), at('data-my-section="account"')];
+  const MARK: Record<string, string> = { account: 'data-my-section="account"', usage: 'data-my-section="usage"', connections: 'data-my-section="links"', privacy: "MY_MENU_GROUPS.map", app: "MY_MENU_GROUPS.map", support: "MY_MENU_GROUPS.map" };
+  const order = [...new Set(MY_LAYOUT.map((id) => MARK[id]))].map(at);
   assert.deepEqual([...order].sort((a, b) => a - b), order, "화면 순서가 MY_LAYOUT 과 같다");
   const hrefs = [...screen.matchAll(/href=\{([^}]+\)?)\}/g)].map((match) => match[1]);
   for (const href of hrefs) assert.ok(["row.href", "agentConnectionsHref()", "APPS_HREF", "group.note.href", "ACCOUNT_CARD.href", "CONTROL_SCREENS[row.control]"].includes(href), `화면에 손으로 적은 주소가 없다(표 또는 기존 주소 함수만) — ${href}`);

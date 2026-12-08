@@ -32,7 +32,7 @@ import { OwnerSheet } from "./OwnerSheet";
  * 틀 안 화면이라 틀 부품만 쓴다 — 규칙 시험: scripts/frame-vocabulary.test.ts · scripts/ui-rules.d/showcase-frame.mjs
  */
 export const SHOWCASE_DETAIL_TITLE = "사업 구경";
-export const SHOWCASE_BACK = { href: "/plan/explore#showcase", label: "둘러보기로 돌아가기" };
+export const SHOWCASE_BACK = { href: "/plan/explore#showcase", label: "찾아보기로 돌아가기" };
 type Panel = "collab" | "question" | null;
 const EMPTY: ShowcaseViewerState = { cheered: false, saved: false, regular: false, invest: null, collab: null, questions: [] };
 const RISKS = {
@@ -83,7 +83,7 @@ export default function ShowcaseDetail({ business, realSlot = false }: { busines
       <p className={styles.small} role="note" data-showcase-example="">{SHOWCASE_EXAMPLE_LABEL} · 이름과 숫자는 지어낸 것이에요</p>
       <div className={styles.actions}>
         <button type="button" className={explore.chip} aria-pressed={state.cheered} onClick={() => act({ kind: "cheer" }, (next) => (next.cheered ? "응원했어요" : "응원을 거뒀어요"))} data-showcase-action="cheer">{state.cheered ? "응원했어요" : "응원하기"}</button>
-        <button type="button" className={explore.chip} aria-pressed={state.saved} onClick={() => act({ kind: "save" }, (next) => (next.saved ? "저장했어요 · 둘러보기 '저장함'에서 다시 볼 수 있어요" : "저장을 뺐어요"))} data-showcase-action="save">{state.saved ? "저장됨" : "관심 저장"}</button>
+        <button type="button" className={explore.chip} aria-pressed={state.saved} onClick={() => act({ kind: "save" }, (next) => (next.saved ? "저장했어요 · 찾아보기 '저장함'에서 다시 볼 수 있어요" : "저장을 뺐어요"))} data-showcase-action="save">{state.saved ? "저장됨" : "관심 저장"}</button>
         {showcaseRegularOpen(business) ? <button type="button" className={explore.chip} aria-pressed={state.regular} onClick={() => act({ kind: "regular" }, (next) => (next.regular ? "단골 관심을 표시했어요" : "단골 관심을 뺐어요"))} data-showcase-action="regular">{state.regular ? "단골이에요" : "단골 되기"}</button> : null}
       </div>
       <p className={styles.status} role="status" data-showcase-status="">{status}</p>

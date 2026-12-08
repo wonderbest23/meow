@@ -28,7 +28,7 @@ final class AppFlowTests: E2ECase {
                 try tap(button("동의하고 시작"), "동의하고 시작")
                 try wait(link("대화"), "아래 탭 '대화'", 60)
                 try wait(composer, "입력창", 20)
-                try wait(text("어디까지 알아서 할까요"), "첫 인사의 자율 단계 질문", 20)
+                try wait(text("얼마나 맡기실래요"), "첫 인사의 자율 단계 질문", 20)
             },
             E2EStep(id: "03", title: "대화 탭") { [self] in
                 try tap(link("대화"), "아래 탭 '대화'")
@@ -51,27 +51,27 @@ final class AppFlowTests: E2ECase {
                 try wait(composer, "입력창")
                 try wait(text(aiMark), "대화 기록(AI 답 말풍선)", 10)
             },
-            E2EStep(id: "08", title: "탭 2 둘러보기") { [self] in
-                try tap(link("둘러보기"), "아래 탭 '둘러보기'")
-                try wait(web.staticTexts["둘러보기"], "둘러보기 제목", 20)
+            E2EStep(id: "08", title: "탭 2 찾아보기") { [self] in
+                try tap(link("찾아보기"), "아래 탭 '찾아보기'")
+                try wait(web.staticTexts["찾아보기"], "찾아보기 제목", 20)
             },
             E2EStep(id: "09", title: "탭 3 사람") { [self] in
                 try tap(link("사람"), "아래 탭 '사람'")
                 try wait(web.staticTexts["사람"], "사람 제목", 20)
             },
-            E2EStep(id: "10", title: "탭 4 보관함") { [self] in
-                try tap(link("보관함"), "아래 탭 '보관함'")
-                try wait(web.staticTexts["보관함"], "보관함 제목", 20)
+            E2EStep(id: "10", title: "탭 4 모음함") { [self] in
+                try tap(link("모음함"), "아래 탭 '모음함'")
+                try wait(web.staticTexts["모음함"], "모음함 제목", 20)
             },
             E2EStep(id: "11", title: "탭 5 내 설정") { [self] in
                 try tap(link("내 설정"), "아래 탭 '내 설정'")
                 try wait(web.staticTexts["내 설정"], "내 설정 제목", 20)
                 try wait(text("오늘 사용량"), "오늘 사용량 카드", 10)
             },
-            E2EStep(id: "12", title: "내 설정 - 어디까지 알아서 할까요") { [self] in
-                try tap(link("어디까지 알아서 할까요"), "설정 줄 '어디까지 알아서 할까요'")
+            E2EStep(id: "12", title: "내 설정 - 얼마나 맡기실래요") { [self] in
+                try tap(link("얼마나 맡기실래요"), "설정 줄 '얼마나 맡기실래요'")
                 try wait(link("내 설정으로 돌아가기"), "← 내 설정으로 돌아가기", 20)
-                try wait(web.staticTexts["어디까지 알아서 할까요"], "설정 화면 제목", 10)
+                try wait(web.staticTexts["얼마나 맡기실래요"], "설정 화면 제목", 10)
             },
             E2EStep(id: "13", title: "설정에서 돌아오기") { [self] in
                 try tap(link("내 설정으로 돌아가기"), "← 내 설정으로 돌아가기")

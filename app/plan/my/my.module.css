@@ -90,7 +90,9 @@ a.card:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset:
 .switchText { margin-top: 3px; color: var(--ui-sub); font-size: 14px; line-height: 16px; word-break: keep-all; overflow-wrap: anywhere; }
 
 /* 계정 카드 — 얼굴 + 이메일 / 회색 한 줄 + › */
-.account { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; column-gap: 13px; align-items: center; min-height: 63px; margin-top: 24px; padding: 10px 16px 10px 20px; }
+/* 계정 카드 — 맨 위(우리 모양 lib/look/own-look.json my.layout · 참고 앱은 맨 아래 묶음 뒤 24). 제목 바로 아래라 위 간격 없음, 사용량 카드와는 카드 사이 12 */
+.account { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; column-gap: 13px; align-items: center; min-height: 63px; margin-top: 0; padding: 10px 16px 10px 20px; }
+.account + .usage { margin-top: 12px; }
 .accountIcon { width: 20px; height: 20px; color: var(--ui-sub); }
 .accountText { display: grid; min-width: 0; }
 .accountText b { overflow: hidden; color: var(--ui-ink); font-size: 17px; font-weight: 500; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }

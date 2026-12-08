@@ -34,8 +34,8 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
   // 1. 보관함 [+] → '미니앱' 줄
   await page.goto(`${base}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/files")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await agree(page);
-  await page.waitForSelector("[data-files-plus]", { timeout: 20000 }).catch(() => {});
-  await page.evaluate(() => document.querySelector("[data-files-plus]")?.click());
+  await page.waitForSelector("[data-files-create]", { timeout: 20000 }).catch(() => {});
+  await page.evaluate(() => document.querySelector("[data-files-create]")?.click());
   if (!(await page.waitForSelector('[data-files-kind="miniapp"]', { timeout: 8000 }).catch(() => null))) { violations.push(`${at} · 만들기 시트에 '미니앱' 줄이 없어요(결과물 스위치?)`); return; }
   await snap("12-8-a-만들기시트");
   await page.evaluate(() => document.querySelector('[data-files-kind="miniapp"]')?.click());

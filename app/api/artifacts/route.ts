@@ -12,6 +12,6 @@ export async function GET() {
   const gate = await artifactApiGate();
   if (!gate.ok) return gate.response;
   const items = await artifactStore().list(gate.ownerHash).catch(() => null);
-  if (!items) return NextResponse.json({ error: { code: "ARTIFACTS_UNAVAILABLE", message: "보관함을 읽지 못했어요." } }, { status: 503, headers: NO_STORE });
+  if (!items) return NextResponse.json({ error: { code: "ARTIFACTS_UNAVAILABLE", message: "모음함을 읽지 못했어요." } }, { status: 503, headers: NO_STORE });
   return NextResponse.json({ items }, { headers: NO_STORE });
 }

@@ -3,6 +3,8 @@
  * 사람 탭(규칙 ⑬)에서 사람을 더한 뒤 부른다: 줄을 누르면 프로필 → 값 재기 → 공개 범위 줄 → 단계 화면 값 → 셋째 단계 고르기 → '자세히' 시트(넘기기 · 고르기) → 프로필 값 바뀜
  * → ⋯ → '연락처 삭제' → 사람 탭에 그 줄이 없다. 휴대폰은 375 · 412px 둘 다 넘침 없음. scripts/ui-rules.mjs 의 ⑬ 이 사람마다 부른다.
  */
+import { own } from "../lib/look/own-look.mjs";
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 누르기는 화면 안 문서에서 — ui-rules.mjs 의 page 는 1440px 에서 evaluate 만 휴대폰 틀(iframe) 안으로 보내고 click · keyboard 는 맨 위 문서로 보낸다 */
 const tap = (page, selector) => page.evaluate((s) => document.querySelector(s)?.click(), selector);
@@ -71,7 +73,8 @@ export async function personProfile(page, base, width, who, violations, check, s
   want(p.card.bg === "rgb(250,250,250)" && p.card.radius === "24px" && p.card.left === 20 && p.card.right === 20 && Math.abs(p.card.gap - 32) <= 1, `카드 ${JSON.stringify(p.card)} ≠ #FAFAFA r24 · 좌우 20 · 알약 아래 32`);
   want(p.rows.length === 4 && p.rows.every((row) => row.height === 52 && row.label.size === "17px" && row.label.color === "rgb(0,0,0)" && row.value?.size === "15px" && row.value?.color === "rgb(125,125,125)"), `줄 ${JSON.stringify(p.rows)} ≠ 52 · 이름 17 #000 · 값 15 #7D7D7D`);
   want(p.rows.slice(1).every((row) => row.divider === "rgb(225,225,225)" && row.chevron === "rgb(175,175,175)"), `둘째 줄부터 구분선 #E1E1E1 · › #AFAFAF 가 아니에요(${JSON.stringify(p.rows.slice(1))})`);
-  want(JSON.stringify(p.rows.map((row) => row.text)) === JSON.stringify(["나와의 관계", "정보 공개 범위", "연락처 그룹", "AI에게 당부"]), `줄 순서 ${JSON.stringify(p.rows.map((row) => row.text))} ≠ 관계 · 공개 범위 · 연락처 그룹 · 당부(실측 12-4-b)`);
+  // 줄 이름은 우리 모양 표(own-look people.profileRows — 참고 앱 doc10/12-4/card.rows 와 일부러 다르다). 줄 순서는 실측 그대로
+  want(JSON.stringify(p.rows.map((row) => row.text)) === JSON.stringify(own("people.profileRows")), `줄 순서 ${JSON.stringify(p.rows.map((row) => row.text))} ≠ 관계 · 공개 범위 · 연락처 그룹 · 당부(실측 12-4-b)`);
   want(p.dots?.w === 8 && p.dots?.on === "1", `공개 범위 점 아이콘 8 · 기본 1단계가 아니에요(${JSON.stringify(p.dots)})`);
   want(p.scroll <= p.width, `가로 넘침(${p.scroll} > ${p.width})`);
   await check(page, `사람 프로필(${who})`, width);

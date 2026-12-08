@@ -12,7 +12,7 @@ import { MenuIcon } from "../MenuIcon";
 import { SubScreen } from "../SubScreen";
 import styles from "../my.module.css";
 
-export const metadata: Metadata = { title: "어디까지 알아서 할까요 | 오늘창업" };
+export const metadata: Metadata = { title: "얼마나 맡기실래요 | 오늘창업" };
 export const dynamic = "force-dynamic";
 
 /*

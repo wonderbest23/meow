@@ -205,7 +205,7 @@ const resultHref: Record<TalkResultKind, (planId: string) => string> = {
   homepage: (planId) => `/plan/homepage?planId=${encodeURIComponent(planId)}`,
   files: () => "/plan/files",
 };
-const RESULT_TITLE: Record<TalkResultKind, string> = { plan: "사업계획서", direction: "사업 방향", tasks: "대신 해 드리는 일", homepage: "홈페이지", files: "보관함" };
+const RESULT_TITLE: Record<TalkResultKind, string> = { plan: "사업계획서", direction: "사업 방향", tasks: "대신 해 드리는 일", homepage: "홈페이지", files: "모음함" };
 /** 사업이 없을 때 — 사업을 물으라고 하지 않는다(범용 비서). 사업 이야기일 때만 save_facts.business 로 만든다 */
 export const NO_BUSINESS = { error: "no business is saved - only if they are talking about their own business, save it first with save_facts.business (their own words); otherwise do not ask about a business and carry on with what they asked" };
 const noBusiness = NO_BUSINESS;

@@ -22,7 +22,7 @@ const androidSteps = [...android.matchAll(/^\s*\["(\d+)", "([^"]+)", async/gm)].
 assert.ok(iosSteps.length >= 15, `아이폰 단계가 너무 적어요(${iosSteps.length})`);
 assert.deepEqual(androidSteps, iosSteps, "아이폰 · 안드로이드 흐름의 단계가 같아야 해요");
 assert.deepEqual(iosSteps.map((step) => step.slice(0, 2)), iosSteps.map((_, index) => String(index + 1).padStart(2, "0")), "단계 번호는 01 부터 빠짐없이");
-for (const must of ["앱 열기", "합성 로그인", "대화 탭", "들어가기 전 AI 동의 단계", "사업 한 문장", "동의 창 없이 바로 보냄", "AI 답", "탭 2 둘러보기", "탭 3 사람", "탭 4 보관함", "탭 5 내 설정", "넘겨받기 전체 화면", "길게 누르기"]) {
+for (const must of ["앱 열기", "합성 로그인", "대화 탭", "들어가기 전 AI 동의 단계", "사업 한 문장", "동의 창 없이 바로 보냄", "AI 답", "탭 2 찾아보기", "탭 3 사람", "탭 4 모음함", "탭 5 내 설정", "넘겨받기 전체 화면", "길게 누르기"]) {
   assert.ok(iosSteps.some((step) => step.includes(must)), `흐름에 '${must}' 단계가 있어야 해요`);
 }
 

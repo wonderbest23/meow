@@ -110,7 +110,7 @@ export const APP_PREFS_TABLE: ActionTable<AppPrefsCtx> = {
   },
 };
 
-const TAB_LABEL: Record<string, string> = { talk: "대화", explore: "둘러보기", people: "사람", files: "보관함", my: "나" };
+const TAB_LABEL: Record<string, string> = { talk: "대화", explore: "찾아보기", people: "사람", files: "모음함", my: "나" };
 export function appPrefsScreen(doc: AppPrefsDoc): ScreenSection[] {
   const rooms = Object.entries(doc.rooms).filter(([, r]) => !r.deletedAt && !r.leftAt);
   return [
@@ -127,4 +127,4 @@ export function appPrefsScreen(doc: AppPrefsDoc): ScreenSection[] {
     { id: "report", title: "문제 신고", rows: doc.reports.slice(-3).reverse().map((report) => ({ id: report.id, label: REPORT_CATEGORIES.find((c) => c.id === report.category)?.label ?? "그 밖", value: `${report.at.slice(0, 10)} · ${report.description.slice(0, 40)}${report.images ? ` · 그림 ${report.images}장` : ""}` })), empty: "보낸 신고가 없어요.", buttons: [{ label: "문제 알리기", action: "issue_report", fields: [{ name: "category", label: `분류(${REPORT_CATEGORIES.map((c) => c.id).join(" · ")})`, max: 10, value: "other" }, { name: "description", label: "무슨 일이 있었나요", required: true, max: 2000 }, { name: "images", label: "그림(3장까지)", type: "image" }] }] },
   ];
 }
-const GUIDE_LABEL: Record<(typeof GUIDES)[number], string> = { "talk-first": "대화 첫 안내 닫기", "explore-intro": "둘러보기 안내 닫기", "people-intro": "사람 안내 닫기", "files-intro": "보관함 안내 닫기", "connections-intro": "연결 안내 닫기" };
+const GUIDE_LABEL: Record<(typeof GUIDES)[number], string> = { "talk-first": "대화 첫 안내 닫기", "explore-intro": "찾아보기 안내 닫기", "people-intro": "사람 안내 닫기", "files-intro": "모음함 안내 닫기", "connections-intro": "연결 안내 닫기" };

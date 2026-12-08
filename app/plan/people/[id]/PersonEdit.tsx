@@ -16,7 +16,7 @@ import { useBackLayer } from "../../../../lib/client/back-stack";
  * 시트 안에서 초점이 돈다 · Esc · 막을 누르면 닫힌다. 저장은 이 기기(lib/people/store.ts updatePerson).
  */
 export type PersonEditWhat = "name" | "relation" | "group" | "note" | "block";
-const TITLE: Record<PersonEditWhat, string> = { name: "이름 바꾸기", relation: "나와의 관계", group: "연락처 그룹", note: "AI에게 당부", block: "차단할까요?" };
+const TITLE: Record<PersonEditWhat, string> = { name: "이름 바꾸기", relation: "나와의 관계", group: "연락처 그룹", note: "이 분께는 이렇게", block: "차단할까요?" };
 const HINT: Record<Exclude<PersonEditWhat, "group" | "block">, string> = { name: "이름", relation: "예: 거래처 사장님", note: "예: 이분께는 존댓말로, 오후에만 연락해 줘" };
 
 export function PersonEdit({ person, what, onSave, onClose }: { person: Person; what: PersonEditWhat; onSave(patch: { name?: string; relation?: string; note?: string; group?: PeopleGroupId; blocked?: boolean }): void; onClose(): void }) {

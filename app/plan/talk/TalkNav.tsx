@@ -16,8 +16,9 @@ import styles from "./frame.module.css";
 
 /*
  * 아래 탭 줄 · ☰ 서랍 — 참고 앱 실측(10 문서 2-1 · 2-3, 값은 lib/talk/measured.json · frame.module.css).
- *   탭 줄  참고 앱과 같은 다섯 칸 · 같은 순서(대화 · 둘러보기 · 사람 · 보관함 · 나 — 2026-12-04 21시 사장님 "하단바도 그렇고 다 가져와").
- *          아이콘만(글자 없음 — 이름은 aria-label), 고른 칸은 검정 채운 아이콘 · 나머지는 회색 선 아이콘. 아이콘은 직접 그린 선 아이콘(사람 · 보관함은 lucide 의 users · inbox 모양 — ISC), 참고 앱 그림 파일은 쓰지 않는다.
+ *   탭 줄  참고 앱과 같은 다섯 칸 · 같은 순서(대화 · 찾아보기 · 사람 · 모음함 · 내 설정 — 2026-12-04 21시 사장님 "하단바도 그렇고 다 가져와").
+ *          우리 모양(2026-12-08 사장님 "카피캣 소리 듣고 싶지 않다" — lib/look/own-look.json tabs.*): 아이콘 아래 작은 이름 글자(참고 앱은 아이콘만) · 이름 '찾아보기' · '모음함'.
+ *          고른 칸은 검정 채운 아이콘 + 검정 글자 · 나머지는 회색. 아이콘은 직접 그린 선 아이콘(사람 · 모음함은 lucide 의 users · inbox 모양 — ISC), 참고 앱 그림 파일은 쓰지 않는다.
  *   서랍   탭 목록이 먼저(고른 줄 회색 바탕). 새로 시작하기 · 대화 목록은 없다 — 대화는 하나로 이어진다.
  *          우리에게만 있는 화면(사업 목록 · 사업계획서 · 홈페이지 · 결제 내역)은 그 아래 '내 사업' 묶음으로 — 계획서 · 홈페이지는 지금 대화의 사업이 있을 때만.
  * '대화' 입구는 한 화면에 한 벌: 대화 틀 안에서는 이 탭 줄 · 서랍, 기존 화면(BusinessAppChrome)에서는 위 메뉴 · 프로필 시트 첫 줄 '대화'(#579).
@@ -27,9 +28,9 @@ import styles from "./frame.module.css";
 /** 칸 주소는 lib/talk/entry.ts TALK_FRAME_PATHS 와 같은 순서(규칙 시험이 맞춰 본다) */
 export const TALK_TABS = [
   { id: "talk", label: TALK_ENTRY_LABEL, href: TALK_HOME },
-  { id: "explore", label: "둘러보기", href: "/plan/explore" },
+  { id: "explore", label: "찾아보기", href: "/plan/explore" },
   { id: "people", label: "사람", href: "/plan/people" },
-  { id: "files", label: "보관함", href: "/plan/files" },
+  { id: "files", label: "모음함", href: "/plan/files" },
   { id: "my", label: MY_LABEL, href: "/plan/my" },
 ] as const;
 export type TalkTabId = (typeof TALK_TABS)[number]["id"];
@@ -57,7 +58,9 @@ export function TalkTabBar({ current, prefetch }: { current: TalkTabId | null; p
   return <nav className={styles.tabs} aria-label={tr("tabs.nav")} data-talk-tabs="">
     {TALK_TABS.map((tab) => { const on = tab.id === current, count = tab.id === "talk" && !on ? unseen : 0; return <Link key={tab.id} href={tab.href} prefetch={prefetch ?? true} className={styles.tab} aria-label={tab.label} {...(count ? { "aria-description": tr("tabs.newResults", { n: count }) } : {})} aria-current={on ? "page" : undefined}>
       <TabIcon id={tab.id} on={on} />
-      {/* 숫자는 그림(CSS 가 data 값을 그린다) — 칸 이름은 그대로 아이콘 + aria-label, 숫자는 aria-description 으로 읽힌다 */}
+      {/* 아이콘 아래 이름(우리 모양 — 참고 앱은 글자 없음). 읽는 이름은 aria-label 하나라 글자는 화면에만 */}
+      <span className={styles.tabLabel} aria-hidden="true" data-talk-tab-label="">{tr(`tabs.${tab.id}`)}</span>
+      {/* 숫자는 그림(CSS 가 data 값을 그린다) — 칸 이름은 aria-label, 숫자는 aria-description 으로 읽힌다 */}
       {count > 0 && <span className={styles.badge} aria-hidden="true" data-talk-badge={count > 9 ? "9+" : String(count)} />}
     </Link>; })}
   </nav>;

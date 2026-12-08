@@ -56,7 +56,7 @@ async function main() {
     await go("/plan/files", "[data-files]"); await page.waitForFunction(() => !document.querySelector("[data-files][aria-busy]"), { timeout: 20_000 });
     await shot("2-6-보관함-파일");
     await page.evaluate(() => [...document.querySelectorAll<HTMLButtonElement>("[data-files-segment] button")][1]?.click()); await shot("2-6-보관함-미디어");
-    await page.click("[data-files-plus]"); await page.waitForSelector("[data-files-sheet]"); await shot("2-6-만들기시트");
+    await page.click("[data-files-create]"); await page.waitForSelector("[data-files-sheet]"); await shot("2-6-만들기시트");
     await page.click("[data-files-kind=documents]"); await page.waitForSelector("[data-talk-composer] textarea"); await sleep(600);
     if ((await draft()) !== "필요한 서류 챙겨 줘") problems.push(`서류 초안이 다름: ${await draft()}`);
     await shot("2-6-만들기-서류-대화초안");

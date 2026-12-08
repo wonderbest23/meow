@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { AGENT_RECIPES } from "../lib/agent/recipes";
+import { own } from "../lib/look/own-look.mjs";
 import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_TASK_EMOJI, EXPLORE_TASKS, EXPLORE_TOOLS, exploreSentence, exploreStartHref, exploreTasksIn, type ExploreTask } from "../lib/explore/tasks";
 
 /*
@@ -10,7 +11,8 @@ import { EXPLORE_CATEGORIES, EXPLORE_CHIPS, EXPLORE_TASK_EMOJI, EXPLORE_TASKS, E
  *   (c) 지어낸 숫자 · 후기가 없다 — 일감 표에 집계 칸(몇 명 · 별점 · 후기 · 인기)이 없고, 손님이 읽는 글에 숫자 자랑이 없다
  *   (d) 표시가 실제와 맞는다 — 지금 되는 일은 열린 도구만 쓰고, 서버 브라우저를 쓰는 일 · 작업 설명서가 있는 일은 그 설명서가 열려 있을 때만 '지금 되는 일'
  *   (e) 기관 제출 · 결제가 들어가는 일은 "제출 · 결제는 직접"을 글로 밝힌다
- *   (f) 참고 앱 실측 구조(명세 10 의 2-4) — 칩 · 줄마다 이모지, 줄 몸통 → 상세 시트, [시작] → 대화 초안. 시트의 번호 목록은 작업 설명서에 있을 때만
+ *   (f) 참고 앱 실측 구조(명세 10 의 2-4) — 칩 · 줄마다 이모지, 줄 → 상세 시트. 시트의 번호 목록은 작업 설명서에 있을 때만
+ *       우리 모양(lib/look/own-look.json explore.* — scripts/own-look.test.ts): 줄 끝 [시작] 알약 없이 줄 전체 → 시트, 맡기기는 시트 단추 하나
  * 진짜로 눌러 보는 확인(375px 넘침)은 scripts/ui-rules.mjs 의 '둘러보기' 장면.
  */
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -70,16 +72,17 @@ for (const task of ready) {
   // 상태를 속인 값이 들어와도(표 밖에서 만든 일감) 주소가 나오지 않는다
   assert.equal(exploreStartHref({ ...soon[0], status: "soon", say: "해 줘" } as ExploreTask), null, "준비 중은 문장이 있어도 주소가 없다");
   assert.equal(exploreStartHref({ ...ready[0], say: "   " } as ExploreTask), null, "문장이 비면 주소가 없다");
-  // 화면 — [시작]은 주소가 있을 때만 링크로, 없으면 눌리지 않는 '준비 중'(링크 · 단추가 아니다)
+  // 화면 — 목록 줄에는 링크가 없다(우리 모양 explore.rowEnd: 줄 끝 › · 맡기기는 시트 단추 하나). 준비 중이면 눌리지 않는 '준비 중' 표시
   const screen = read("app/plan/explore/Explore.tsx"), sheet = read("app/plan/explore/ExploreSheet.tsx");
   assert.match(screen, /exploreStartHref\(task\)/, "화면은 표의 함수로 주소를 정한다");
-  assert.match(screen, /href \? <a href=\{href\} className=\{styles\.start\}[^>]*>시작<\/a>/, "주소가 있을 때만 [시작] 링크(검정 알약)");
+  assert.ok(!/<a href=\{href\}/.test(screen) && !/styles\.start/.test(screen), "목록 줄에는 [시작] 링크가 없다(우리 모양 — 시트에서 맡긴다)");
+  assert.match(screen, /data-explore-chevron=""/, "줄 끝 ›");
   assert.match(screen, /: <StatusBadge tone="neutral">준비 중<\/StatusBadge>/, "없으면 '준비 중' 표시(눌리지 않는다)");
   for (const [name, source] of [["목록", screen], ["상세 시트", sheet]] as const) assert.equal(source.split("/plan/talk").length, 1, `${name}이 채팅 주소를 직접 만들지 않는다`);
-  // 줄 몸통 = 상세 시트를 여는 것뿐(실측 2-4: 몸통 → 상세 시트, [시작] → 대화). 몸통으로 일이 시작되지 않는다
+  // 줄 = 상세 시트를 여는 것뿐. 줄로 일이 시작되지 않는다(맡기기는 시트 단추에서 한 번 더 누른다)
   assert.deepEqual([...screen.matchAll(/onClick=\{[^}]*\}/g)].map((match) => match[0]).filter((handler) => /task/.test(handler)), ["onClick={() => setOpen(task)}"], "줄을 누르면 상세 시트만 연다");
-  assert.match(sheet, /const href = exploreStartHref\(task\);/, "시트의 [시작하기]도 같은 함수 — 목록의 [시작]과 같은 주소");
-  assert.match(sheet, /href \? <a href=\{href\}[^>]*>시작하기<\/a> : <span[^>]*>준비 중<\/span>/, "준비 중인 일은 시트에서도 눌리지 않는다");
+  assert.match(sheet, /const href = exploreStartHref\(task\);/, "시트의 맡기기 단추는 표의 함수로 주소를 정한다");
+  assert.match(sheet, new RegExp(`href \\? <a href=\\{href\\}[^>]*>${own("explore.sheetButton")}</a> : <span[^>]*>준비 중</span>`), "시트 단추 글은 우리 모양 표 · 준비 중인 일은 시트에서도 눌리지 않는다");
   assert.match(sheet, /<dialog /, "시트는 dialog(초점이 안에서 돌고 Esc 로 닫힌다)");
   assert.match(sheet, /showModal\(\)/, "막(바깥) 위에 뜬다");
   assert.match(sheet, /if \(event\.target === event\.currentTarget\) onClose\(\)/, "바깥(막)을 누르면 닫힌다(실측)");

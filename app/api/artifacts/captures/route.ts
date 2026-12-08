@@ -24,6 +24,6 @@ export async function POST(request: Request) {
   if (!gate.ok) return gate.response;
   const body = await readBoundedJson(request, Math.ceil(ARTIFACT_LIMITS.chatFile * 4 / 3) + 4_000).catch(() => null) as Record<string, unknown> | null;
   const out = body ? await archiveCapture({ store: artifactStore() }, { ownerHash: gate.ownerHash, planId: body.planId, cardId: body.cardId, title: body.title, image: body.image }) : { ok: false as const, code: "invalid" as const };
-  if (!out.ok) return NextResponse.json({ error: { code: out.code === "full" ? "ARTIFACT_FULL" : out.code === "invalid" ? "ARTIFACT_CAPTURE_BAD_REQUEST" : "ARTIFACT_STORE_FAILED", message: "보관함에 넣지 못했어요." } }, { status: out.code === "invalid" ? 400 : out.code === "full" ? 409 : 503, headers: NO_STORE });
+  if (!out.ok) return NextResponse.json({ error: { code: out.code === "full" ? "ARTIFACT_FULL" : out.code === "invalid" ? "ARTIFACT_CAPTURE_BAD_REQUEST" : "ARTIFACT_STORE_FAILED", message: "모음함에 넣지 못했어요." } }, { status: out.code === "invalid" ? 400 : out.code === "full" ? 409 : 503, headers: NO_STORE });
   return NextResponse.json({ id: out.summary.id, created: out.created }, { headers: NO_STORE });
 }

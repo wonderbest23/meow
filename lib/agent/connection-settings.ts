@@ -147,7 +147,7 @@ export function connectionModeAt(table: ConnectionPermissionTable, url: string, 
 export type ConnectionAudience = "none" | "by_level";
 export const CONNECTION_AUDIENCES: ReadonlyArray<{ id: ConnectionAudience; label: string; line: string }> = [
   { id: "none", label: "말하지 않음", line: "이 앱으로 알게 된 내용은 누구에게도 말하지 않아요." },
-  { id: "by_level", label: "공개 범위에 따라", line: "그 사람의 공개 범위 안에서만 말해요. 처음 만난 사이에겐 말하지 않아요." },
+  { id: "by_level", label: "공개 범위에 따라", line: "그 사람의 공개 범위 안에서만 말해요. '용건만'인 사람에겐 말하지 않아요." },
 ];
 /** 기본값(R26) */
 export const CONNECTION_AUDIENCE_DEFAULT: ConnectionAudience = "none";
@@ -157,7 +157,7 @@ export const cleanAudience = (raw: unknown): ConnectionAudience | null => (raw =
 export type ConnectionSharingTable = Readonly<Record<string, ConnectionAudience>>;
 export const audienceFor = (table: ConnectionSharingTable | null | undefined, source: string): ConnectionAudience => cleanAudience(table?.[source]) ?? CONNECTION_AUDIENCE_DEFAULT;
 /**
- * 이 연결에서 알게 된 내용을 이 사람에게 말해도 되는가 — 사람의 공개 범위 단계(lib/people/store.ts PersonLevel 1~4, 1 = 처음 만난 사이).
+ * 이 연결에서 알게 된 내용을 이 사람에게 말해도 되는가 — 사람의 공개 범위 단계(lib/people/store.ts PersonLevel 1~4, 1 = 용건만).
  * '말하지 않음'이면 단계와 상관없이 안 된다. '공개 범위에 따라'여도 1단계에겐 안 된다.
  */
 export function mayShareFromConnection(table: ConnectionSharingTable | null | undefined, source: string, personLevel: number): boolean {
@@ -178,7 +178,7 @@ export const SETTINGS_TARGETS: Readonly<Record<SettingsTarget, { title: string; 
   connection: { title: "연결 권한", line: "연결마다 읽기 · 쓰기와 지우기를 바로 하기 · 먼저 묻기 · 하지 않기 가운데 직접 골라 주세요. 제가 바꿀 수는 없어요.", href: "/plan/my/connection-settings" },
   sharing: { title: "연결한 앱 공유", line: "연결한 앱으로 알게 된 내용을 누구에게 말할지는 직접 골라 주세요. 제가 바꿀 수는 없어요.", href: "/plan/my/connection-settings" },
   vault: { title: "맡긴 로그인 · 금고", line: "맡긴 로그인은 직접 보고 지울 수 있어요. 제가 바꿀 수는 없어요.", href: "/plan/agent/connections" },
-  people_level: { title: "공개 범위", line: "사람마다 어디까지 말할지는 직접 골라 주세요. 제가 바꿀 수는 없어요.", href: "/plan/people" },
+  people_level: { title: "말해도 되는 범위", line: "사람마다 어디까지 말할지는 직접 골라 주세요. 제가 바꿀 수는 없어요.", href: "/plan/people" },
   protection: { title: "계정 보호", line: "2단계 인증 · 로그인된 기기는 직접 바꿔 주세요. 제가 바꿀 수는 없어요.", href: "/plan/my/protection" },
 };
 export const isSettingsTarget = (value: unknown): value is SettingsTarget => typeof value === "string" && Object.prototype.hasOwnProperty.call(SETTINGS_TARGETS, value);

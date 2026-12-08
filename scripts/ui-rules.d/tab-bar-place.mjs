@@ -124,7 +124,7 @@ export default async function tabBarPlace({ page, BASE, width, violations, sleep
       if (!look.tabs || Math.abs(look.tabs.bottom - 728) > 1) fail(`앱이 아래 가림 자리를 잃음(웹 화면 762): ${path} 탭 줄 아래 끝 ${look.tabs?.bottom ?? "없음"} ≠ 728`);
     }
     // 탭을 눌러 옮기는 동안 — 틀은 탭마다 새로 그려진다. 모든 그림에서 탭 줄 아래 끝이 728
-    for (const label of ["둘러보기", "사람", "보관함", "대화"]) {
+    for (const label of ["찾아보기", "사람", "모음함", "대화"]) {
       const frames = await page.evaluate(async (name) => {
         const out = [];
         const start = performance.now();

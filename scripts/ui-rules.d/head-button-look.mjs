@@ -33,7 +33,7 @@ export default async function headButtonLook({ page, BASE, width, violations, sl
   const status = await page.evaluate(`({ pill: !!document.querySelector("[data-talk-head] [data-talk-work-pill]"), line: !!document.querySelector("[data-talk-head] [data-talk-activity]") })`).catch(() => ({ pill: false, line: false }));
   if (!status.pill) violations.push(`${width}px · 머리줄 단추 모양(일하는 중) · 검사 못 함: 이름 알약이 뜬 장면이 아니에요`);
   if (status.line) violations.push(`${width}px · 머리줄 단추 모양(일하는 중) · 머리줄에 진행 글이 있어요(대화 안 덩어리에만)`);
-  for (const [label, path] of [["둘러보기", "/plan/explore"], ["사람", "/plan/people"], ["보관함", "/plan/files"], ["나", "/plan/my"]]) await run(label, path);
+  for (const [label, path] of [["찾아보기", "/plan/explore"], ["사람", "/plan/people"], ["모음함", "/plan/files"], ["나", "/plan/my"]]) await run(label, path);
   // 기억이 켜진 계정도 가운데를 비운다 — 프로필(기억)은 ☰ 메뉴 한 줄로 들어간다(2026-12-05 사장님)
   await run("기억 켜짐", "/plan/talk?new=1", "[data-talk-head] [data-talk-menu-button]");
   const center = await page.evaluate(`!!document.querySelector("[data-talk-head] :is([data-talk-profile-link], [data-talk-logo])")`).catch(() => true);

@@ -9,7 +9,7 @@ import { EXPLORE_TITLE } from "./ExploreHead";
 import ReferenceExplore from "./ReferenceExplore";
 import { exploreReferenceBoard } from "../../../lib/explore/reference-config";
 
-export const metadata: Metadata = { title: "둘러보기 | 오늘창업" };
+export const metadata: Metadata = { title: "찾아보기 | 오늘창업" };
 export const dynamic = "force-dynamic";
 
 /*

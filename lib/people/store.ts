@@ -29,16 +29,17 @@ const isPerson = (value: unknown): value is Person => {
 
 /**
  * 단계 표 — 이름 · 한 줄(단계 줄) · 설명(자세히 시트) · 예시 대화(상대 → 내 AI). 문구는 우리 말(참고 앱 문구 원문은 쓰지 않는다 — 역할만 같다).
+ * 이름은 '무엇까지 말하나'로 짓는다(용건만 · 안부까지 · 근황까지 · 전부 — 2026-12-08 우리 모양, lib/look/own-look.json people.levelNames). 저장 값은 숫자 level 그대로.
  * 지금은 이 기기에만 적어 두는 설정이다. AI 가 사람에게 직접 연락하는 기능(직원 연결)이 생기면 그 길이 이 값을 읽는다.
  */
 export const PERSON_LEVELS: ReadonlyArray<{ level: PersonLevel; dots: PersonLevel; name: string; line: string; detail: string; examples: ReadonlyArray<{ side: "them" | "mine"; text: string }> }> = [
-  { level: 1, dots: 1, name: "처음 만난 사이", line: "제 이야기는 빼고 용건만 전해요", detail: "맡긴 일에 필요한 말만 해요. 일정 · 근황 · 연락처는 말하지 않아요.",
+  { level: 1, dots: 1, name: "용건만", line: "맡긴 일 이야기만 하고, 사장님 얘기는 하지 않아요", detail: "맡긴 일에 필요한 말만 해요. 일정 · 근황 · 연락처는 말하지 않아요.",
     examples: [{ side: "them", text: "사장님 요즘 바쁘세요?" }, { side: "mine", text: "그건 말씀드리기 어려워요. 견적서 건으로 연락드렸어요." }] },
-  { level: 2, dots: 2, name: "아는 사이", line: "안부 · 관심사까지 말해요", detail: "가벼운 안부와 요즘 관심 있는 일까지는 말해요. 일정과 위치는 말하지 않아요.",
+  { level: 2, dots: 2, name: "안부까지", line: "가벼운 안부와 요즘 관심사까지 말해요", detail: "가벼운 안부와 요즘 관심 있는 일까지는 말해요. 일정과 위치는 말하지 않아요.",
     examples: [{ side: "them", text: "사장님 요즘 어떠세요?" }, { side: "mine", text: "잘 지내세요. 요즘 새 메뉴 준비에 관심이 많으세요." }] },
-  { level: 3, dots: 3, name: "가까운 사이", line: "빈 시간 · 근황까지 말해요", detail: "언제 시간이 되는지와 요즘 근황까지 말해요. 자세한 일정과 위치는 말하지 않아요.",
+  { level: 3, dots: 3, name: "근황까지", line: "비는 시간과 요즘 근황까지 말해요", detail: "언제 시간이 되는지와 요즘 근황까지 말해요. 자세한 일정과 위치는 말하지 않아요.",
     examples: [{ side: "them", text: "이번 주에 잠깐 뵐 수 있을까요?" }, { side: "mine", text: "목요일 오후가 비어 있으세요." }] },
-  { level: 4, dots: 4, name: "모두 나누는 사이", line: "자세한 일정 · 위치까지 말해요", detail: "지금 어디서 무엇을 하는지, 일정에 무엇이 있는지까지 모두 말해요.",
+  { level: 4, dots: 4, name: "전부", line: "자세한 일정과 있는 곳까지 다 말해요", detail: "지금 어디서 무엇을 하는지, 일정에 무엇이 있는지까지 모두 말해요.",
     examples: [{ side: "them", text: "사장님 지금 어디 계세요?" }, { side: "mine", text: "가게에서 재료 정리 중이세요. 6시에 끝나요." }, { side: "them", text: "화요일 3시에 볼 수 있을까요?" }, { side: "mine", text: "3시엔 거래처 미팅이 있어요. 4시 반 뒤면 돼요." }] },
 ];
 const LEVELS = new Set<number>([1, 2, 3, 4]);

@@ -56,7 +56,7 @@ export const WEB_APP_ONLY_BLOCKED: ReadonlyArray<{ path: string; why: string }> 
   { path: "/plan/agent", why: "실행형 에이전트(하위 주소 포함)" },
   { path: "/plan/workspace", why: "사업 관리" },
   { path: "/plan/homepage", why: "홈페이지 만들기" },
-  { path: "/plan/explore", why: "둘러보기" },
+  { path: "/plan/explore", why: "찾아보기" },
   { path: "/plan/people", why: "사람" },
   { path: "/plan/inquiries", why: "손님 문의함" },
   { path: "/plan/my", why: "내 설정 · 알림 · 자율 범위(개인정보 안내는 열어 둠)" },

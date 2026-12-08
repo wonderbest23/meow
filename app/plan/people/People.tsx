@@ -17,7 +17,8 @@ import { PEOPLE_FRAME, PeopleHead } from "./PeopleHead";
 
 /*
  * 사람 탭 — 참고 앱 실측 2-5(값은 lib/talk/measured.json people · people.module.css):
- *   회색 바탕 · 머리줄 오른쪽 사람 추가 원 44(2-1 · 12-2) · 큰 제목 · 검색 알약 · 접히는 흰 카드 묶음(직원 · 거래처) · 사람 줄(얼굴 + 이름) · 빈 상태 카드(그림 + 굵은 제목 + 회색 설명 + 검정 알약).
+ *   회색 바탕 · 머리줄 오른쪽 사람 추가 원 44(2-1 · 12-2) · 큰 제목 · 빈 상태 카드(그림 + 굵은 제목 + 회색 설명 + 검정 알약) · 검색 알약 · 접히는 흰 카드 묶음(직원 · 거래처) · 사람 줄(얼굴 + 이름).
+ *   빈 상태 카드는 검색칸 위 — 우리 모양(참고 앱은 묶음 카드 아래 · 2026-12-08 사장님 "카피캣 소리 듣고 싶지 않다" — lib/look/own-look.json people.*).
  *   참고 앱 큰 제목 줄 오른쪽의 파란 글 단추는 '새 묶음'이다 — 우리 묶음은 정해져 있어(직원 · 거래처) 그 단추를 두지 않는다(lib/talk/measured-values-4.json).
  *   사람은 이 기기에만 저장한다(lib/people/store.ts). 줄을 누르면 사람 프로필(/plan/people/<번호> — 실측 12-4, 지우기는 프로필 ⋯ 메뉴).
  *   [직원 연결]은 대화 초안만 넣는다(직원 업무 이어받기는 따로 설계 중) — 표의 열쇠 ?ask=staff(lib/talk/asks.ts).
@@ -50,6 +51,19 @@ export default function People({ ideas = false, staff = false, learn = false, fr
   return <TalkSideScreen {...PEOPLE_FRAME} action={{ label: "사람 추가", icon: <UserPlus aria-hidden="true" />, onClick: () => setAdding(true), data: "people-add" }}>
     <div className={styles.screen} data-people="">
       <PeopleHead />
+      {/* 직원 연결 카드 — 검색칸 위(우리 모양 · lib/look/own-look.json people.emptyPlace — 참고 앱은 묶음 카드들 아래) */}
+      <section className={`${styles.card} ${styles.empty}`} data-people-empty="">
+        <svg className={styles.emptyArt} viewBox="0 0 78 78" aria-hidden="true">
+          <circle cx="39" cy="39" r="39" fill="#F4F4F4" />
+          <circle cx="32" cy="32" r="8" fill="#4C4C4C" />
+          <path d="M18 56c1.4-8 7-12.5 14-12.5S44.6 48 46 56z" fill="#4C4C4C" />
+          <circle cx="50" cy="34" r="6.5" fill="#B2B2B2" />
+          <path d="M44.5 46.6c1.7-.8 3.6-1.2 5.5-1.2 6 0 10.6 3.8 11.8 10.6H49.6" fill="#B2B2B2" />
+        </svg>
+        <h2 className={styles.emptyTitle}>직원을 연결해 보세요</h2>
+        <p className={styles.emptyText}>직원이 하던 업무를 대화에서 이어받을 수 있어요.</p>
+        <Link href={talkAskHref("staff")} className={styles.emptyButton}>직원 연결</Link>
+      </section>
       <label className={styles.search} data-people-search="">
         <Search aria-hidden="true" />
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름, 묶음 검색" aria-label="사람 찾기" enterKeyHint="search" />
@@ -69,18 +83,6 @@ export default function People({ ideas = false, staff = false, learn = false, fr
           </section>;
         })}
         <FriendsSlot on={friends} />
-        <section className={`${styles.card} ${styles.empty}`} data-people-empty="">
-          <svg className={styles.emptyArt} viewBox="0 0 78 78" aria-hidden="true">
-            <circle cx="39" cy="39" r="39" fill="#F4F4F4" />
-            <circle cx="32" cy="32" r="8" fill="#4C4C4C" />
-            <path d="M18 56c1.4-8 7-12.5 14-12.5S44.6 48 46 56z" fill="#4C4C4C" />
-            <circle cx="50" cy="34" r="6.5" fill="#B2B2B2" />
-            <path d="M44.5 46.6c1.7-.8 3.6-1.2 5.5-1.2 6 0 10.6 3.8 11.8 10.6H49.6" fill="#B2B2B2" />
-          </svg>
-          <h2 className={styles.emptyTitle}>직원을 연결해 보세요</h2>
-          <p className={styles.emptyText}>직원이 하던 업무를 대화에서 이어받을 수 있어요.</p>
-          <Link href={talkAskHref("staff")} className={styles.emptyButton}>직원 연결</Link>
-        </section>
         <StaffMapSlot on={staff} />
         <StaffLearnSlot on={learn} />
         <PeopleIdeasSlot on={ideas} />
