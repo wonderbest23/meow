@@ -412,7 +412,7 @@ export class AgentRun {
       const el = observation ? elementAt(observation.elements, press.x, press.y) : null;
       if (observation && el && elementKey(el) === press.key && irreversibleButton(el) === press.reason && pressTier(el, press.reason, url) === "press") {
         // 승인한 뒤 화면의 값이 바뀌었다 — 누르지 않고 바뀐 값으로 승인 카드를 다시 연다(approved-values.ts · 사장님 결정 D4)
-        if (valuesChanged(press.values, observation.elements)) { this.pressing = null; this.reaskChanged(press, observation); return; }
+        if (valuesChanged(press.values, observation.elements)) { this.pressing = null; await this.reaskChanged(press, observation); return; }
         // 누르기 직전 — 그사이 손님이 멈췄으면(승인한 카드 아래 [멈추기]) 누르지 않는다
         if (!this.running()) return;
         // 여기서부터는 누른다 — 이 뒤에 온 멈춤은 '누르지 않았다'고 적지 않는다
@@ -431,14 +431,14 @@ export class AgentRun {
   }
 
   /** 승인한 뒤 값이 바뀐 단추 — 누르지 않고, 지금 화면의 값으로 같은 단추의 승인 카드를 다시 연다(다시 승인하면 그 값이 새 기준) */
-  private reaskChanged(press: PendingPress, observation: Observation) {
+  private async reaskChanged(press: PendingPress, observation: Observation) {
     if (!this.running()) return;
     this.record("system", VALUES_CHANGED_STEP);
     const action: AgentAction = { kind: "click", x: press.x, y: press.y };
     this.history.push({ by: "agent", action, outcome: "asked", reason: "the values on the screen changed after the customer approved, so nothing was pressed - asking again with the new values" });
     const verdict = checkAction(action, this.guardContext(observation));
-    if (verdict.verdict === "ask" && verdict.ask.kind === "approve") this.pause({ ...verdict.ask, message: VALUES_CHANGED_MESSAGE }, observation, action);
-    else this.pause({ kind: "approve", reason: press.reason, label: press.label, tier: press.tier, message: VALUES_CHANGED_MESSAGE }, observation, action);
+    if (verdict.verdict === "ask" && verdict.ask.kind === "approve") await this.pause({ ...verdict.ask, message: VALUES_CHANGED_MESSAGE }, observation, action);
+    else await this.pause({ kind: "approve", reason: press.reason, label: press.label, tier: press.tier, message: VALUES_CHANGED_MESSAGE }, observation, action);
   }
 
   /** 단계 때문에 물은 걸음을 손님이 승인했다 — 같은 화면에서 같은 걸음일 때만, 다른 안전 규칙을 다시 지나서 그 걸음 하나만 한다 */
@@ -645,7 +645,7 @@ export class AgentRun {
     const site = siteName(observation.url);
     if (!found) { this.gateChecks = 0; if (site && /^https?:\/\//i.test(observation.url)) this.openedSites.set(site, observation.url); return "go"; }
     if (found.kind === "check" && this.gateChecks++ < 1) {
-      this.pause({ kind: "browser", reason: "captcha", message: "사람인지 확인하는 화면이에요. 화면에서 직접 확인해 주세요" }, observation);
+      await this.pause({ kind: "browser", reason: "captcha", message: "사람인지 확인하는 화면이에요. 화면에서 직접 확인해 주세요" }, observation);
       return "paused";
     }
     const kind = found.kind === "install" ? "install" : "blocked";
@@ -786,7 +786,7 @@ export class AgentRun {
         }
         if (action.kind === "fail") { await this.finish("failed", cleanFinishWords(action.reason, "더 진행하지 못해서 멈췄어요")); break; }
         // 넘겨받기 글 · 고르기 질문도 끝말과 같은 그물(손님 카드에 도구 · 한계 이야기 없음 — 2026-12-07 운영 '화면이 보이지 않아')
-        if (action.kind === "ask_human") { this.pause({ kind: kindForReason(action.reason), reason: action.reason, message: action.message ? cleanFinishWords(action.message, askMessage(action.reason)) : askMessage(action.reason) }, observation); break; }
+        if (action.kind === "ask_human") { await this.pause({ kind: kindForReason(action.reason), reason: action.reason, message: action.message ? cleanFinishWords(action.message, askMessage(action.reason)) : askMessage(action.reason) }, observation); break; }
         if (action.kind === "ask_choice") {
           const options = [...new Set(action.options.map((option) => option.replace(/\s+/g, " ").trim().slice(0, 40)).filter(Boolean))].slice(0, 5);
           const asked = action.question.replace(/\s+/g, " ").trim();
@@ -821,7 +821,7 @@ export class AgentRun {
             this.open({ kind: "browser", reason: "payment", message: paid.message });
             break;
           }
-          this.pause(verdict.ask, observation, action, paid ?? undefined);
+          await this.pause(verdict.ask, observation, action, paid ?? undefined);
           break;
         }
         // 이름이 내부 주소로 풀리는 곳으로는 가지 않는다
@@ -877,7 +877,7 @@ export class AgentRun {
   }
 
   /** 손님에게 넘긴다 — 승인 요청 카드 하나를 연다. approve 면 어느 버튼이었는지 적어 둔다(승인하면 그 버튼 하나만 누른다) */
-  private pause(ask: GuardAsk, observation: Observation, action?: AgentAction, paid?: Extract<PaymentDecision, { kind: "ask" }>) {
+  private async pause(ask: GuardAsk, observation: Observation, action?: AgentAction, paid?: Extract<PaymentDecision, { kind: "ask" }>) {
     const { reason } = ask;
     const hasSession = Boolean(this.restored) || this.sealedRefs.some((ref) => ref.kind === "session" && urlAllowed(observation.url, [ref.site]));
     // 손님이 방금 같은 까닭으로 넘겨받았는데 곧바로 다시 넘어왔다 — 화면이 '아직 끝나지 않은 것 같아요'를 보여 준다
@@ -898,16 +898,18 @@ export class AgentRun {
     // 금고형 로그인 카드 — 이 사이트(묶음)에 저장한 로그인이 없을 때만. 값은 카드 → 금고로 가고, 손님이 [로그인]을 누르면 엔진이 금고에서 채운다
     // 연결하기도 같은 카드다(2026-12-08 사장님: 연결의 로그인도 대화 안에서) — 연결은 다시 연결하려고 연 일이라 예전 로그인 상태가 있어도 카드를 낸다. 단 비밀번호 칸이 보이는 화면에서만(2단계 인증 화면은 화면 넘겨받기)
     // 로그인 화면의 소셜 로그인 단추(이름 그대로) — 카드 아래 단추로 싣는다. 누르면 엔진이 그 요소를 누른다(takeWay · vault-login/other-way.ts)
-    const socials = ask.kind === "login" && reason === "login" ? socialWays(observation.elements) : [];
+    // 화면 아래(스크롤해야 보이는 곳)까지 본다 — 작은 서버 화면에서는 소셜 단추 · 다른 길이 로그인 단추 아래로 잘린다(loginScreen)
+    const all = ask.kind === "login" && reason === "login" ? await this.loginScreen(observation) : observation.elements ?? [];
+    const socials = ask.kind === "login" && reason === "login" ? socialWays(all) : [];
     // 소셜 로그인 단추만 있는 화면 · 부탁에 소셜 가입이라고 한 일은 아이디 · 비밀번호 칸이 소용없다 — 단추가 읽혔으면 칸 없는 단추 카드, 안 읽혔으면 처음부터 화면 넘겨받기
-    const fits = vaultCardFits({ elements: observation.elements, goal: this.task.goal });
+    const fits = vaultCardFits({ elements: all, goal: this.task.goal });
     const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && (this.opts.connect ? (observation.elements ?? []).some((element) => element.inputType === "password") || socials.length > 0 : !hasSession) && loginSaveAllowed(observation.url)
       && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url)))
       && (fits || socials.length > 0)
       // 손님이 화면에서 로그인하고 마쳤다고 했는데 아직 로그인 화면 — 같은 화면을 다시(카드로 바꾸지 않는다)
       && !(retry && this.lastLoginScreen) ? scopeHost(siteOf(observation.url)) : "";
     // 금고 카드를 낼 때 로그인 화면의 다른 길(아이디 찾기 · 일회용 번호 · QR …)이 보이면 — 카드의 보기로 싣고, 처음 카드면 한 줄에 미리 알린다(ways.ts)
-    const ways = vaultSite && fits ? loginWays(observation.elements) : [];
+    const ways = vaultSite && fits ? loginWays(all) : [];
     const options = vaultSite ? cardOptions(ways, socials) : [];
     const said = paid?.message || ask.message || askMessage(reason);
     const message = ways.length && !loginAgain ? `${said.replace(/[.\s]+$/, "")}.${waysHint(ways)}` : said;
@@ -1029,7 +1031,13 @@ export class AgentRun {
     let url = "";
     try {
       url = await driver.url();
-      const el = (await driver.read()).elements.find((item) => !item.offscreen && !item.submit && (item.kind === "link" || item.kind === "button" || (!social && item.kind === "other")) && item.label.replace(/\s+/g, " ").trim() === label);
+      const same = (item: ScreenElement) => !item.submit && (item.kind === "link" || item.kind === "button" || item.kind === "other") && item.label.replace(/\s+/g, " ").trim() === label;
+      let el = (await driver.read()).elements.find((item) => !item.offscreen && same(item));
+      // 화면 아래(스크롤해야 보이는 곳)에 있으면 — 드라이버의 reveal 로 화면 안에 데려온 뒤 다시 읽어 같은 이름을 찾는다(못 데려오면 누르지 않는다)
+      if (!el && driver.readAll && driver.reveal) {
+        const off = (await driver.readAll()).elements.find((item) => item.handle && same(item));
+        if (off?.handle && await driver.reveal(off.handle)) el = (await driver.read()).elements.find((item) => !item.offscreen && same(item));
+      }
       if (el && (kind || social)) {
         const at = center(el);
         await driver.click(at.x, at.y);
@@ -1072,8 +1080,9 @@ export class AgentRun {
     const card = fails < LOGIN_MAX_FAILS && this.opts.vaultLogin && this.opts.sealed && loginSaveAllowed(observation.url) && Boolean(watch.host);
     const offerSave = Boolean(this.opts.sealed) && !this.opts.connect && loginSaveAllowed(observation.url);
     // 같은 금고 카드 — 로그인 화면에 다른 길이 보이면 그 이름을 보기로 싣고 한 줄에 함께(표 credentials.wrong)
-    const ways = card ? loginWays(observation.elements) : [];
-    const options = card ? cardOptions(ways, socialWays(observation.elements)) : [];
+    const all = card ? await this.loginScreen(observation) : [];
+    const ways = card ? loginWays(all) : [];
+    const options = card ? cardOptions(ways, socialWays(all)) : [];
     this.open(card
       ? { kind: "login", reason: "login", message: ways.length ? failLine(demandLine("credentials", "wrong", true), wayNames(ways)) : failLine(demandLine("credentials", "wrong")), vault: watch.host, screen: false, retry: true, ...(options.length ? { options } : {}) }
       : { kind: "login", reason: "login", message: failLine(fails >= LOGIN_MAX_FAILS ? "login_wrong_thrice" : "login_wrong_screen"), ...(offerSave ? { offerSave: true } : {}), retry: true });
@@ -1117,6 +1126,12 @@ export class AgentRun {
   }
 
   /* ── 본인확인 단계 ── */
+
+  /** 로그인 카드에 실을 것(소셜 단추 · 다른 길)을 고를 화면 — 화면 아래(스크롤해야 보이는 곳)까지(드라이버가 할 수 있으면). 숨긴 것(보이지 않음 · 크기 0 · 꺼짐)은 드라이버가 읽지 않는다(read-script.ts) */
+  private async loginScreen(observation: Observation): Promise<ScreenElement[]> {
+    if (!this.opts.driver.readAll) return observation.elements ?? [];
+    try { return (await this.opts.driver.readAll()).elements; } catch { return observation.elements ?? []; }
+  }
 
   /** 화면 밖으로 넘친 것까지 읽는다(드라이버가 할 수 있으면) */
   private async everything(): Promise<ScreenRead> {
@@ -1209,7 +1224,7 @@ export class AgentRun {
       await driver.click(center(button).x, center(button).y);
     } catch {
       // 오류 내용은 버린다(값이 섞였을 수 있다) — 손님에게 화면을 넘긴다
-      this.pause({ kind: "login", reason: "login", message: IDENTITY_FALLBACK }, observation);
+      await this.pause({ kind: "login", reason: "login", message: IDENTITY_FALLBACK }, observation);
       return "paused";
     }
     this.identity.sent = true;
@@ -1280,7 +1295,7 @@ export class AgentRun {
     if (still) {
       // 아직 승인 전 — 몇 번은 다시 기다리고, 그래도 안 되면 화면을 넘긴다(손님이 직접 마친다)
       if (++this.identity.retries <= IDENTITY_MAX_RETRY) this.pauseApprove(step, true);
-      else { const observation = await this.observe(); this.pause({ kind: "login", reason: "login", message: "인증을 확인하지 못했어요. 화면에서 직접 마쳐 주세요" }, observation); }
+      else { const observation = await this.observe(); await this.pause({ kind: "login", reason: "login", message: "인증을 확인하지 못했어요. 화면에서 직접 마쳐 주세요" }, observation); }
       return this.state;
     }
     this.history.push({ by: "engine", did: "identity" });

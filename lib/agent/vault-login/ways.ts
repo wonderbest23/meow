@@ -16,11 +16,11 @@ const WAYS: ReadonlyArray<{ kind: LoginWayKind; words: RegExp }> = [
 ];
 export type LoginWay = { kind: LoginWayKind; label: string };
 
-/** 로그인 화면에 보이는 다른 길(화면 순서 · 종류마다 하나 · 넷까지) — 제출 단추는 빼고 링크 · 단추만 */
+/** 로그인 화면의 다른 길(화면 순서 · 종류마다 하나 · 넷까지) — 제출 단추는 빼고 링크 · 단추만. 화면 아래(offscreen — 스크롤해야 보이는 곳)도 싣는다(고르면 엔진이 데려와 누른다) */
 export function loginWays(elements: readonly ScreenElement[] | undefined): LoginWay[] {
   const out: LoginWay[] = [];
   for (const el of elements ?? []) {
-    if (el.offscreen || el.submit || (el.kind !== "link" && el.kind !== "button" && el.kind !== "other")) continue;
+    if (el.submit || (el.kind !== "link" && el.kind !== "button" && el.kind !== "other")) continue;
     const label = el.label.replace(/\s+/g, " ").trim();
     if (!label || label.length > 30) continue;
     const way = WAYS.find((item) => item.words.test(label));
