@@ -18,7 +18,7 @@
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
-        <!-- 아이폰 첫 화면 · 웹 첫 로딩과 같은 우주 바탕색(lib/look/ours.json firstLoading --fl-bg) + 로고 -->
+        <!-- 아이폰 첫 화면 · 웹 첫 로딩과 같은 우주 바탕색(lib/look/ours.json firstLoading 의 fl-bg 값) + 로고 -->
         <item name="windowSplashScreenBackground">#030308</item>
     </style>
 </resources>
