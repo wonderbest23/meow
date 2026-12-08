@@ -36,6 +36,9 @@ export const HANDOVER_HELP: ReadonlyArray<{ name: string; line: string }> = [
   { name: "트랙패드 모드", line: "··· 메뉴에서 켜면 노트북 트랙패드처럼 포인터를 조금씩 움직여요." },
 ];
 
+/** 넘겨받기 카드(components/agent-request-card.tsx)의 체크와 같은 글 */
+export const HANDOVER_SAVE_LABEL = "다음부터 자동으로 로그인";
+
 export type HandoverScreenProps = {
   frame: { width: number; height: number };
   /** 서버 화면 그림 — 부르는 쪽이 받은 화면을 이 그림에 넣는다 */
@@ -53,6 +56,8 @@ export type HandoverScreenProps = {
   doneLabel: string;
   doneBusy: boolean;
   onDone(): void;
+  /** 로그인 요청이 저장을 물으면 [다 했어요] 위에 '다음부터 자동으로 로그인' 한 줄 — 넘겨받기 카드의 체크와 같은 선택(부르는 쪽이 값을 [다 했어요]와 함께 보낸다). 실측 없음: 자리 · 글 크기 */
+  save?: { checked: boolean; onChange(next: boolean): void } | null;
   onBack(): void;
   caps(): LiveCaps | null;
   sendPointer(input: { type: "down" | "move" | "up" | "context"; x: number; y: number }): void;
@@ -218,6 +223,10 @@ function HandoverScreen(props: HandoverScreenProps) {
         <Focus className={styles.menuIcon} size={16} aria-hidden="true" />{HANDOVER_SCREEN_TEXT.recenter}
       </button>
     </div>}
+
+    {canAct && props.save && <label className={styles.save} onMouseDown={keep} data-handover="save">
+      <input type="checkbox" checked={props.save.checked} onChange={(event) => props.save?.onChange(event.target.checked)} /><span>{HANDOVER_SAVE_LABEL}</span>
+    </label>}
 
     <div className={styles.dock}>
       <button type="button" className={styles.roundBig} onMouseDown={keep} onClick={() => props.paste()} disabled={!canAct} aria-label="휴대폰에서 붙여넣기" data-handover="paste"><Clipboard size={15} aria-hidden="true" /></button>

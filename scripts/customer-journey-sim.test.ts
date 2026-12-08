@@ -273,9 +273,15 @@ async function main() {
   // ── f ──
   await rule("f) 휴대폰 안 브라우저 · 연결하기 · 본인확인 정보 — 손님에게 열림, 저장 허락은 운영자와 같다", async () => {
     as(OTHER_UID);
-    const device = await send("https://example.com 에서 예약 문의 보내 줘", { deviceBrowser: true });
+    // 2026-12-08: 앱 안 지금 하는 일의 기본은 서버(대화 안 로그인 카드 먼저 — scripts/login-card-first.test.ts) + QR 등은 휴대폰이 이어받게 phoneNext.
+    // 휴대폰 안 브라우저는 서버 브라우저를 막는 사이트(표)에서 손님에게 열린다
+    const app = await send("https://example.com 에서 예약 문의 보내 줘", { deviceBrowser: true });
+    const appCard = cardsOf(app.events).find((item) => item.kind === "work");
+    assert.ok(appCard?.runId, "앱 손님의 일이 시작된다");
+    assert.equal(runs.get(String(appCard!.runId))?.body.where, undefined, "열린 사이트는 서버 브라우저(금고 카드가 뜨는 곳)");
+    const device = await send("https://www.gov.kr 에서 예약 문의 보내 줘", { deviceBrowser: true });
     const card = cardsOf(device.events).find((item) => item.kind === "work");
-    assert.ok(card?.runId, "앱이 부품 있음을 알리면 휴대폰 안 브라우저로 시작");
+    assert.ok(card?.runId, "서버를 막는 사이트는 앱이 부품 있음을 알리면 휴대폰 안 브라우저로 시작");
     assert.equal(runs.get(String(card!.runId))?.body.where, "device");
     const web = await send("https://example.com 에서 예약 문의 보내 줘");
     const webCard = cardsOf(web.events).find((item) => item.kind === "work");

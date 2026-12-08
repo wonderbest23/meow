@@ -1,6 +1,7 @@
 import type { BrowserDriver, HumanInput, ScreenRead } from "../run/types";
 import { imageInfo } from "../run/image-size";
 import { KeyUnavailableError } from "../run/key-unavailable";
+import { DeviceGoneError } from "../run/device-gone";
 import { cleanDeviceKeys, cleanDeviceRead, cleanDeviceUrl, DEVICE_BASE_KEYS, DEVICE_LIMITS, DEVICE_MUTATING, deviceKeyStep, parseDeviceMessage, SHOT_BLANK, SHOT_MAX_WIDTH, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
 
 /*
@@ -32,7 +33,8 @@ type Pending = { command: DeviceCommand; resolve(value: unknown): void; reject(e
 /** 앱 부품의 shot 이 줄이기 시작하는 너비(CSS px) — 한 곳(protocol.ts)에서 */
 export { SHOT_MAX_WIDTH };
 
-export class DeviceGoneError extends Error { constructor() { super("device_gone"); } }
+/** 앱이 닫힘 · 통로 끊김 — 엔진이 알아보는 같은 오류(lib/agent/run/device-gone.ts) */
+export { DeviceGoneError };
 /** 기기가 키를 하지 않았다는 답(다리의 refused · 화면 스크립트의 비밀 칸 · 읽기 전용 칸) — 아무것도 바뀌지 않았다 */
 const KEY_REFUSALS: ReadonlySet<string> = new Set(["refused", "secret", "readonly"]);
 
