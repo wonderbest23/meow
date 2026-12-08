@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, CreditCard, Eye, EyeOff, Globe, KeyRound, Lock, Minimize2, Plug, ShieldCheck, Smartphone } from "lucide-react";
 import { agentConnectionsHref } from "../lib/agent/links";
 import { appHref } from "../lib/connect/apps";
 import { withTalkReturn } from "../lib/connect/talk-return";
 import { markTalkLeave } from "./use-talk-return";
+import { useConnectRun, useConnections } from "./agent-connect";
 import { CONNECT_SAFE_LINE } from "../lib/talk/connect-need";
 import { REST_LOGIN_HINT, REST_OTP_WAIT, REST_SAID, REST_SUPERSEDED_TAIL, restDoneLine, type RestCard, type RestState } from "../lib/talk/cards-rest";
 import { restVars } from "../lib/talk/cards-rest-vars";
@@ -18,7 +19,7 @@ import styles from "./talk-rest-cards.module.css";
  * 대화 카드 나머지 — 값은 lib/talk/cards-rest-values.json 한 곳(CSS 는 var(--rc-*)만). 상태 · 말 · 제목 규칙은 lib/talk/cards-rest.ts.
  *   대기     금고 로그인(실측 12-10-a · 접기 12-10-d · '기억나지 않나요' 메뉴 12-10-b · 안내 상자 → 개인정보 안내 화면) · 인증 코드(대입: 로그인 카드 틀) · 결제 카드 등록(실측 12-20)
  *   답한 뒤  회색 알약 ✓ + 결과 한 줄(실측 12-1-e) · 대체됨 = 흐린 원래 아이콘 + 흐린 제목 + 꼬리(실측 12-13, 누를 수 없다)
- *   연결     회색 묶음 · 머리 줄 '더보기 ›' · 앱마다 흰 줄 + 파란 [연결하기](실측 12-19) → 연결 화면 · 제안 = 회색 묶음 안 흰 줄(실측 12-14), 누르면 그 글이 손님 말
+ *   연결     회색 묶음 · 머리 줄 '더보기 ›' · 앱마다 흰 줄 + 파란 [연결하기](실측 12-19) → 연결할 수 있으면 대화 안에서 바로 연결 일(누름 한 번), 아니면 연결 화면 · 제안 = 회색 묶음 안 흰 줄(실측 12-14), 누르면 그 글이 손님 말
  *   멈춘 일  표시 없음(실측 12-17 — 참고 앱은 '중단됨' 줄 · 카드를 그리지 않는다)
  * 칸에 넣은 글자는 이 부품 상태에만 있다 — 어디에도 보내거나 남기지 않는다(우리는 비밀번호 · 카드 번호를 받지 않는다: [로그인]은 직접 넣는 넘겨받기로 간다).
  */
@@ -94,14 +95,30 @@ function PaymentCard({ card, onOpened }: { card: Extract<RestCard, { kind: "paym
 
 /*
  * 연결 카드 — 서비스가 하나면 카드 한 장([연결하기] 하나 + 안내 한 문장 — 행동 실측 3, 틀은 결제 카드 등록과 같은 흰 카드 · 검정 알약 대입),
- * 여럿이면 목록 카드(줄마다 [연결하기] — 실측 12-19). 우리 연결 표에 있는 서비스는 그 연결 화면, 모르는 서비스는 연결 목록으로. 카드는 아무것도 받지 않는다
- * 카드가 여는 주소에는 모두 돌아올 표시(그 대화 + 카드가 보인 서비스 이름)가 붙는다 — 그 화면은 뒤로 · 닫기 · 연결 끝남에 이 대화로 돌아온다(lib/connect/talk-return.ts)
+ * 여럿이면 목록 카드(줄마다 [연결하기] — 실측 12-19). 카드는 아무것도 받지 않는다.
+ * [연결하기] 한 번 = 한 동작(2026-12-08 전수조사 ⑩ · 참고 앱 행동 표: 카드의 [연결하기] 하나) — 연결할 수 있는 서비스(우리 표에 있음 · 이 계정이 시작할 수 있음 · 아직 안 됨)면
+ *   그 자리에서 연결 일을 시작한다(연결 상세 화면과 같은 useConnectRun — 로그인 화면이 대화 위에). 그 밖(모르는 서비스 · 못 하는 계정 · 이미 연결됨 · 목록을 아직 못 읽음)은 링크 그대로:
+ *   우리 연결 표에 있는 서비스는 그 연결 화면, 모르는 서비스는 연결 목록. 그 주소에는 모두 돌아올 표시(그 대화 + 서비스 이름)가 붙는다(lib/connect/talk-return.ts). 규칙 시험: scripts/card-one-tap.test.ts
  */
 const cardHref = (card: Extract<RestCard, { kind: "connections" }>, id: string | undefined, asked?: string) =>
   withTalkReturn(id ? appHref(id) : agentConnectionsHref(card.planId), { planId: card.planId, asked: id ? asked : undefined });
-const leave = (href: string) => () => markTalkLeave(href);
+function useConnectHere() {
+  const { list, reload } = useConnections();
+  const run = useConnectRun(() => void reload());
+  const ready = (id: string | undefined): id is string => {
+    const row = id ? list?.items.find((item) => item.id === id) : undefined;
+    return Boolean(id) && list?.canConnect === true && Boolean(row) && !row!.connected;
+  };
+  const tap = (id: string | undefined, name: string, href: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (ready(id)) { event.preventDefault(); void run.start({ connectionId: id, name }); }
+    else markTalkLeave(href);
+  };
+  return { run, tap };
+}
 function ConnectOne({ card }: { card: Extract<RestCard, { kind: "connections" }> }) {
   const name = card.apps[0], id = card.ids?.[0];
+  const here = useConnectHere();
+  const href = cardHref(card, id, name);
   return <div className={`${styles.card} ${styles.pay}`} data-rest-card="connect" role="group" aria-label={`${name} 연결`}>
     <div className={styles.payHead}>
       <span className={styles.payShield} aria-hidden="true"><span className={styles.conIcon}>{[...name][0]}</span></span>
@@ -109,24 +126,31 @@ function ConnectOne({ card }: { card: Extract<RestCard, { kind: "connections" }>
     </div>
     {/* 안심 안내 한 문장 — 연결 카드에서는 누르지 않는 글(실측: 카드 안 누를 곳은 [연결하기] 하나 — act/3/connectCard.buttons). 누르는 안내 줄은 로그인 카드 */}
     <p className={styles.payLine} data-rest-connect-safe="">{CONNECT_SAFE_LINE}</p>
-    <Link href={cardHref(card, id, name)} onClick={leave(cardHref(card, id, name))} className={`${styles.go} ${styles.payGo}`} aria-label={`${name} 연결하기`} data-rest-go="">연결하기</Link>
+    {here.run.card ?? <Link href={href} onClick={here.tap(id, name, href)} className={`${styles.go} ${styles.payGo}`} aria-label={`${name} 연결하기`} data-rest-go="">연결하기</Link>}
+    {here.run.error && <p className={styles.payLine} role="alert" data-rest-connect-error="">{here.run.error.message}</p>}
   </div>;
 }
 
 function Connections({ card }: { card: Extract<RestCard, { kind: "connections" }> }) {
   if (card.apps.length === 1) return <ConnectOne card={card} />;
+  return <ConnectList card={card} />;
+}
+function ConnectList({ card }: { card: Extract<RestCard, { kind: "connections" }> }) {
+  const here = useConnectHere();
   const href = cardHref(card, undefined);
   return <div className={styles.con} data-rest-card="connections" role="group" aria-label={card.title}>
     <div className={styles.conHead}>
       <Plug className={styles.conPlug} aria-hidden="true" /><span className={styles.conTitle}>{card.title}</span>
-      <Link href={href} onClick={leave(href)} className={styles.conMore} data-rest-con-more="">더보기 ›</Link>
+      <Link href={href} onClick={() => markTalkLeave(href)} className={styles.conMore} data-rest-con-more="">더보기 ›</Link>
     </div>
     {card.apps.length > 0 && <ul className={styles.conRows}>
       {card.apps.map((app, at) => <li key={app} className={styles.conRow} data-rest-con-row="">
         <span className={styles.conIcon} aria-hidden="true">{[...app][0]}</span><span className={styles.conName}>{app}</span>
-        <Link href={cardHref(card, card.ids?.[at] || undefined, app)} onClick={leave(cardHref(card, card.ids?.[at] || undefined, app))} className={styles.conGo} aria-label={`${app} 연결하기`}>연결하기</Link>
+        <Link href={cardHref(card, card.ids?.[at] || undefined, app)} onClick={here.tap(card.ids?.[at] || undefined, app, cardHref(card, card.ids?.[at] || undefined, app))} className={styles.conGo} aria-label={`${app} 연결하기`}>연결하기</Link>
       </li>)}
     </ul>}
+    {here.run.card}
+    {here.run.error && <p className={styles.payLine} role="alert" data-rest-connect-error="">{here.run.error.message}</p>}
   </div>;
 }
 

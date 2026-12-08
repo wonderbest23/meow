@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { AgentRequest, RequestAnswer } from "../lib/agent/run/requests";
 import { forgetAnswer, rememberAnswer, rememberedAnswer, requestTitle, shownStatus } from "../lib/agent/run/request-card";
 import { AppButton } from "./app-button";
+import { HANDOVER_SAVE_LABEL } from "./agent-handover-screen";
 import styles from "./agent-request-card.module.css";
 
 /*
@@ -71,7 +72,7 @@ export function AgentRequestCard({ request, runId, onAnswer, doneLabel = "다 �
           {options.map((option) => <AppButton key={option.id} variant="secondary" size="small" onClick={() => void send({ action: "choose", optionId: option.id }, `'${option.label}'(으)로 골랐어요`)} data-agent-answer="choose">{option.label}</AppButton>)}
         </div>
       : <>
-          {request.kind === "login" && request.offerSave && <label className={styles.save}><input type="checkbox" checked={saveLogin} onChange={(event) => setSaveLogin(event.target.checked)} /><span>다음부터 자동으로 로그인</span></label>}
+          {request.kind === "login" && request.offerSave && <label className={styles.save}><input type="checkbox" checked={saveLogin} onChange={(event) => setSaveLogin(event.target.checked)} /><span>{HANDOVER_SAVE_LABEL}</span></label>}
           <AppButton variant="primary" className={request.screen ? styles.wide : undefined} size={request.screen ? undefined : "small"} onClick={() => void send({ action: "done" }, DONE_LINE)} data-agent-answer="done" data-agent-run-done={request.app ? "approve" : ""}>{doneLabel}</AppButton>
         </>}
     {why && <p className={styles.why} role="alert">{why}</p>}

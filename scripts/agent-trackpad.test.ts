@@ -263,7 +263,12 @@ async function main() {
 
   await rule("8) 단추는 실측된 것만 — 위 ← · 사용법 · 더 보기, 아래 붙여넣기 · [다 했어요] · 키보드, 메뉴 2줄, 시트 닫기", () => {
     const { tsx } = ui!;
-    const buttons = [...tsx.matchAll(/data-handover="([a-z-]+)"/g)].map((hit) => hit[1]).sort();
+    // 실측 밖 한 가지(이름 붙인 예외): 'save' — 로그인 저장을 묻는 요청일 때만 [다 했어요] 위 체크 한 줄(2026-12-08 전수조사 ⑥, 넘겨받기 카드와 같은 선택 · scripts/same-done-choices.test.ts). 단추가 아니라 체크 칸
+    const ONE_UNMEASURED = "save";
+    const all = [...tsx.matchAll(/data-handover="([a-z-]+)"/g)].map((hit) => hit[1]);
+    assert.equal(all.filter((name) => name === ONE_UNMEASURED).length, 1, "예외는 한 자리");
+    assert.match(tsx, /\{canAct && props\.save && <label [^>]*data-handover="save">/, "예외는 저장을 묻는 로그인일 때만 보이는 체크 칸(<label>) — 단추가 아니다");
+    const buttons = all.filter((name) => name !== ONE_UNMEASURED).sort();
     assert.deepEqual(buttons, ["back", "done", "help", "help-close", "keyboard", "menu", "paste", "recenter", "trackpad"].sort());
     assert.equal((tsx.match(/<button/g) ?? []).length, buttons.length, "그 밖의 단추는 없다");
     assert.ok(!/<dialog|showModal/.test(tsx), "대화 화면에 dialog 를 쓰지 않는다(전체 화면은 자리 고정 층)");

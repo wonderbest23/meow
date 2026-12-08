@@ -473,7 +473,7 @@ export const TALK_TOOLS: TalkTool[] = [
        * 어디서 돌릴지 — 표 하나(lib/agent/where.ts). 기기 길이 열려 있을 때(앱 안 + 기기 문 = context.deviceBrowser)만 묻는다:
        * 닫혀 있으면 표의 답은 언제나 server 라 묻지 않고 아래 예전 길 그대로(연결 상태 · 본인확인 같은 추가 읽기도 없다 — scripts/where-to-run.test.ts 가 고정)
        */
-      const whereIn = context.deviceBrowser ? { inApp: true, door: true, job: context.workJob ?? "now", serverLogin: await serverLoginFor(context, site, Boolean(app)), serverBlocked: serverBrowserClosed(site), siteDevice: routeOrDefault(site).routes.device_browser.ok } : null;
+      const whereIn = context.deviceBrowser ? { inApp: true, door: true, job: context.workJob ?? "now", serverLogin: await serverLoginFor(context, site, Boolean(app)), serverBlocked: serverBrowserClosed(site), siteDevice: routeOrDefault(site).routes.device_browser.ok, /* 휴대폰 기능이 꼭 필요한 일을 내는 곳이 아직 없다 — 생기면 여기서 참으로(표의 needs-phone 줄) */ phoneOnly: false } : null;
       const pick = context.deviceBrowser ? whereToRun(whereIn!) : null;
       // 서버 브라우저로 가도 휴대폰이 이어받을 수 있는 일이면 싣는다 — QR 찍기 로그인을 만나면 작업 서버가 끝내고 결과 차례가 휴대폰 안으로 이어 간다(lib/agent/where.ts phoneCanTakeOver)
       const phoneNext = whereIn !== null && phoneCanTakeOver(whereIn);

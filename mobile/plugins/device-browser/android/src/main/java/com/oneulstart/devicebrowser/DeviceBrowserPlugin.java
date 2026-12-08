@@ -42,7 +42,10 @@ import java.util.Set;
  * - 손님이 에이전트 차례에 화면을 만지면 곧바로 멈추고 "touched" 를 알린다. 그 뒤 화면을 바꾸는 걸음은 "paused" 로 거절한다.
  * - 비밀번호 · 인증번호 · 카드 · 주민번호 칸에는 넣지 않고(화면 스크립트가 거절), 그 칸의 값은 읽지 않는다.
  * - 숨기지 않는다: 브라우저 이름 · 지문을 바꾸지 않고, 쿠키 · 저장소를 읽지 않고, 사람 흉내를 내지 않고, 보안문자를 풀지 않는다.
- * - 열 수 있는 주소는 https(개발 빌드만 http://localhost). 사이트가 http 주소로 보내면 같은 주소의 https 로 연다(상한까지). 다른 앱은 손님 차례에만 연다. 로그인 상태는 이 휴대폰에만 남는다.
+ * - 열 수 있는 주소는 https(개발 빌드만 http://localhost). 사이트가 http 주소로 보내면 같은 주소의 https 로 연다(상한까지). 로그인 상태는 이 휴대폰에만 남는다.
+ * - 다른 앱으로 튀지 않는다(규칙 시험 scripts/device-no-app-jump.test.ts — 모든 사이트에 같은 규칙): 웹 주소는 늘 이 화면 안에서 열고(앱 링크로 넘기지 않는다),
+ *   앱 주소(intent · 앱 스킴 · 전화)는 손님 차례에 손님이 방금 누른 것만 연다(OtherAppRule.customerChose). 사이트가 스스로 부른 앱 주소는 열지 않고,
+ *   사이트가 적어 둔 웹 대신 갈 주소(browser_fallback_url, https)가 있으면 그 웹 화면으로 이어 간다(stayOnWeb).
  * - 앱이 다시 켜져 페이지를 잃었으면, 다시 붙을 때 서버가 알려 준 마지막 주소(open 의 url)를 연다. 페이지가 있으면 그대로 둔다.
  * 빌드 확인: 이 저장소에는 안드로이드 앱 프로젝트(mobile/android)가 아직 없다 — npx cap add android 뒤에 붙는다.
  */
@@ -60,6 +63,8 @@ public class DeviceBrowserPlugin extends Plugin {
     private boolean agentTurn = true;
     private boolean paused = false;
     private int upgrades = 0;
+    /** 손님 손가락이 마지막으로 화면에 닿은 때(ms) — 다른 앱 열기 판단에만 쓴다 */
+    private long lastTouch = 0;
     private boolean visible = false;
     /** 웹 화면이 정한 자리(CSS px) */
     private double[] wanted;
@@ -96,37 +101,51 @@ public class DeviceBrowserPlugin extends Plugin {
         return openable(out) ? out : null;
     }
 
-    /**
-     * 다른 앱(간편인증 · 카카오톡 같은 로그인 승인 앱 · 전화)을 연다 — 손님 차례에만 부른다.
-     * intent:// 는 그 앱을 열고, 앱이 없으면 사이트가 적어 둔 대신 갈 주소(browser_fallback_url, https 만)를 이 화면에서 열고, 그것도 없으면 그 앱의 스토어 쪽을 연다.
-     * 다른 앱을 고르는 칸(component · selector)은 지운다 — 사이트가 이 앱 안의 화면을 직접 부르지 못하게
-     */
-    private void openOtherApp(WebView view, Uri url, String scheme) {
+    /** 앱 주소 → 안드로이드 Intent. 다른 앱을 고르는 칸(component · selector)은 지운다 — 사이트가 이 앱 안의 화면을 직접 부르지 못하게. 못 읽으면 null */
+    private static Intent intentOf(Uri url, String scheme) {
         Intent intent;
         try {
             intent = scheme.equals("intent") ? Intent.parseUri(url.toString(), Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, url);
         } catch (Exception bad) {
-            return;
+            return null;
         }
         intent.addCategory(Intent.CATEGORY_BROWSABLE);
         intent.setComponent(null);
         intent.setSelector(null);
+        return intent;
+    }
+
+    /** 사이트가 적어 둔 웹 대신 갈 주소(https 만) — 있으면 이 화면에서 열고 true */
+    private boolean openFallback(WebView view, Intent intent) {
+        String fallback = intent.getStringExtra("browser_fallback_url");
+        Uri back = fallback == null ? null : Uri.parse(fallback);
+        if (back == null || !openable(back) || "about:blank".equals(back.toString())) return false;
+        view.loadUrl(back.toString());
+        return true;
+    }
+
+    /** 손님이 고르지 않은 앱 주소 — 앱을 열지 않는다. 사이트가 웹 대신 갈 주소를 적어 뒀으면 그 웹 화면으로(웹 로그인 흐름에 남는다) */
+    private void stayOnWeb(WebView view, Uri url, String scheme) {
+        Intent intent = intentOf(url, scheme);
+        if (intent != null) openFallback(view, intent);
+    }
+
+    /**
+     * 다른 앱(간편인증 · 카카오톡 같은 로그인 승인 앱 · 전화)을 연다 — 손님 차례에 손님이 방금 누른 것만(OtherAppRule.customerChose) 부른다.
+     * intent:// 는 그 앱을 열고, 앱이 없으면 사이트가 적어 둔 대신 갈 주소(browser_fallback_url, https 만)를 이 화면에서 열고, 그것도 없으면 웹 화면에 남는다(스토어를 열지 않는다).
+     * 다른 앱을 고르는 칸(component · selector)은 지운다 — 사이트가 이 앱 안의 화면을 직접 부르지 못하게
+     */
+    private void openOtherApp(WebView view, Uri url, String scheme) {
+        Intent intent = intentOf(url, scheme);
+        if (intent == null) return;
         try {
             getActivity().startActivity(intent);
             return;
         } catch (Exception noApp) {
             // 열 앱이 없다 — 아래 대신 갈 곳으로
         }
-        String fallback = intent.getStringExtra("browser_fallback_url");
-        Uri back = fallback == null ? null : Uri.parse(fallback);
-        if (back != null && openable(back) && !"about:blank".equals(back.toString())) { view.loadUrl(back.toString()); return; }
-        String pkg = intent.getPackage();
-        if (pkg == null || !pkg.matches("[A-Za-z0-9_.]{1,200}")) return;
-        try {
-            getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)));
-        } catch (Exception noStore) {
-            // 스토어 앱도 없다 — 더 하지 않는다
-        }
+        // 그것도 없으면 웹 화면에 남는다 — 손님이 고른 것은 그 앱이지 스토어가 아니다(스토어로 튀지 않는다 · scripts/device-no-app-jump.test.ts 3)
+        openFallback(view, intent);
     }
 
     /** 손님이 에이전트 차례에 화면을 만졌다(또는 [멈추기]) — 곧바로 멈추고 알린다. 한 차례에 한 번 */
@@ -185,8 +204,9 @@ public class DeviceBrowserPlugin extends Plugin {
                     if (secure != null && upgrades < MAX_UPGRADES) { upgrades++; view.loadUrl(secure.toString()); }
                     return true;
                 }
-                // 다른 앱(전화 · 간편인증 앱) — 손님 차례에만 연다
-                if (!agentTurn || paused) openOtherApp(view, url, scheme);
+                // 다른 앱(전화 · 간편인증 앱) — 손님 차례에 손님이 방금 누른 것만 연다. 사이트가 스스로 부른 것은 웹 화면에 남는다
+                if (OtherAppRule.customerChose(agentTurn, paused, request.hasGesture(), lastTouch, System.currentTimeMillis())) openOtherApp(view, url, scheme);
+                else stayOnWeb(view, url, scheme);
                 return true;
             }
 
@@ -203,6 +223,7 @@ public class DeviceBrowserPlugin extends Plugin {
             public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, android.webkit.JsPromptResult result) { humanTakes(); return false; }
         });
         view.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN || event.getActionMasked() == MotionEvent.ACTION_UP) lastTouch = System.currentTimeMillis();
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) humanTakes();
             return false;
         });
