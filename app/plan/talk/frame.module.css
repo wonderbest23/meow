@@ -44,11 +44,14 @@
 
 /* 아래 탭 줄 */
 .tabs { position: relative; z-index: 12; flex: none; display: flex; justify-content: center; height: calc(54px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); border: 0; background: #ffffff; }
-.tab { position: relative; display: grid; place-items: center; width: 72px; height: 54px; color: #b2b2b2; text-decoration: none; }
+.tab { position: relative; display: grid; place-content: center; justify-items: center; row-gap: 3px; width: 72px; height: 54px; color: #b2b2b2; text-decoration: none; }
 .tab[aria-current="page"] { color: #000000; }
 .tab svg { width: 22px; height: 22px; }
+/* 아이콘 아래 이름 — 우리 모양(참고 앱은 글자 없음 · lib/look/own-look.json tabs.label). 글자는 rem(기본 11px)이라 큰 글씨를 따르고, 넓이는 68 · 말줄임으로 칸(72)을 넘지 않는다 */
+.tabLabel { max-width: 68px; overflow: hidden; font-size: 0.6875rem; font-weight: 500; line-height: 1.2; letter-spacing: -0.2px; white-space: nowrap; text-overflow: ellipsis; }
 /* 대화 탭 숫자 — 다른 화면에 있을 때 온 결과 수(실측 2026-12-06 065: 검정 16×18 · 흰 굵은 12 · 가운데가 아이콘 가운데에서 오른쪽 8 · 위 9). 숫자는 data 값을 그린다(칸 이름 · 글자 없음 검사는 그대로) */
-.badge { position: absolute; left: calc(50% + 8px); top: calc(50% - 9px); box-sizing: border-box; min-width: 16px; height: 18px; padding: 0 4px; border-radius: 9px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; transform: translate(-50%, -50%); pointer-events: none; }
+/* 아이콘 아래 이름(3 + 기본 13)이 생겨 아이콘 가운데가 칸 가운데보다 8 위 — 숫자는 실측 그대로 아이콘 가운데 기준(+8 · -9)이고, 이름만큼 margin-top 으로 같이 올린다 */
+.badge { position: absolute; left: calc(50% + 8px); top: calc(50% - 9px); margin-top: -8px; box-sizing: border-box; min-width: 16px; height: 18px; padding: 0 4px; border-radius: 9px; background: #000000; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; transform: translate(-50%, -50%); pointer-events: none; }
 .badge::after { content: attr(data-talk-badge); }
 /*
  * 탭 줄 자리(참고 앱 실측 KB 03 '아래 탭 줄 자리' · '키보드가 떴을 때 아래 탭 줄') — 판단은 use-frame-viewport.ts 한 곳, 규칙 시험 scripts/tab-bar-place.test.ts

@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ALWAYS_ASK_LINE, AUTONOMY_LEVELS, autonomyAt, autonomyIndex, type AutonomyLevel } from "../../../lib/prefs/autonomy";
+import { MY_SUB_SCREENS } from "../../../lib/prefs/settings-menu";
 import styles from "./my.module.css";
 
 /*
- * 어디까지 알아서 할까요 — 3칸 슬라이더(참고 앱 실측 2-7-2 · 명세 6-0 의 10번: 라디오 줄이 아니다).
+ * 얼마나 맡기실래요(옛 이름 어디까지 알아서 할까요) — 3칸 슬라이더(참고 앱 실측 2-7-2 · 명세 6-0 의 10번: 라디오 줄이 아니다).
  *   칸 ↔ 저장 값은 표의 함수(autonomyAt · autonomyIndex)로만 — 운영 표 account_prefs.autonomy 의 세 값과 같다(#570, scripts/prefs-autonomy.test.ts).
  *   움직이면 칸 이름 · 요약 카드가 바로 바뀌고, 멈추면(0.25초) 저장한다(PUT /api/prefs/autonomy). 저장이 안 되면 앞의 칸으로 되돌리고 한 줄로 알린다.
  *   진짜 입력은 투명한 range 하나(끌기 · 누르기 · 화살표 키 · 화면 읽기 프로그램) — 그림(채움 · 칸 점 · 손잡이)은 그 위치를 따라 그린다.
  *   아래 한 줄(결제 · 송금 · 최종 제출 · 삭제는 언제나 묻는다)은 늘 보인다. 첫 대화의 같은 세 단계 선택지(app/plan/talk/TalkFirst.tsx)도 같은 길로 저장한다.
  */
 const LAST = AUTONOMY_LEVELS.length - 1;
-const TITLE = "어디까지 알아서 할까요";
+const TITLE = MY_SUB_SCREENS.autonomy.title;
 
 export function AutonomySlider({ initial }: { initial: AutonomyLevel }) {
   const [index, setIndex] = useState(() => autonomyIndex(initial));

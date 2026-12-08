@@ -119,13 +119,13 @@ const MAKE_HOMEPAGE: TalkTool = {
 function optionalShowCard(base: TalkTool): TalkTool {
   return {
     ...base,
-    when: `${base.when}, or 보관함 (everything made so far)`,
-    description: `${base.description} Also \`files\`: 보관함, where the plan and the homepage made so far are kept together.`,
+    when: `${base.when}, or 모음함 (everything made so far)`,
+    description: `${base.description} Also \`files\`: 모음함, where the plan and the homepage made so far are kept together.`,
     input_schema: { type: "object", properties: { what: { type: "string", enum: ["plan", "direction", "files"] } }, required: ["what"] },
     async run(context, input, callId) {
       if (input.what !== "files") return base.run!(context, input, callId);
       context.emit({ type: "card", card: resultCard("files", context.planId ?? "files", "만든 계획서 · 홈페이지 모음", callId) });
-      context.turn?.say.push("보관함에서 모아 볼 수 있어요.");
+      context.turn?.say.push("모음함에서 모아 볼 수 있어요.");
       return { shown: "files" };
     },
   };

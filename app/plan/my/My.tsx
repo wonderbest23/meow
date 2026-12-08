@@ -17,14 +17,15 @@ import { MY_FRAME, MyHead } from "./MyHead";
 
 /*
  * 내 설정 화면 — 참고 앱 실측 구조(저장소 밖 명세 10 의 2-7 · 원본 캡처). 순서 · 묶음 · 줄은 lib/prefs/settings-menu.ts 의 표.
+ *   우리 모양(2026-12-08 사장님 "카피캣 소리 듣고 싶지 않다" — lib/look/own-look.json my.*): 계정 카드가 맨 위 · 묶음 이름 '앱 설정' · '도움받기' · '오늘 n% 썼어요'.
  *   회색 바탕 #F7F7F7 + 흰 카드 r20 · 카드 사이 12 · 큰 제목 22
- *   사용량 카드   제목 17 #111 + 오른쪽 'n% 사용' 13 #999 / 안내 13 #B7B7B7 / 막대 8(검정 / #EEE). 쓴 양을 읽지 못하면 %와 막대 없이 한도만(지어내지 않는다)
+ *   사용량 카드   제목 17 #111 + 오른쪽 '오늘 n% 썼어요' 13 #999 / 안내 13 #B7B7B7 / 막대 8(검정 / #EEE). 쓴 양을 읽지 못하면 %와 막대 없이 한도만(지어내지 않는다)
  *                 맨 아래 맡긴 일 한도 한 줄(안내와 같은 글 모양) — 대화 한도와 같이 계정 한도 표(lib/account-limits.ts)에서, 운영자면 운영자 한도라고
  *                 참고 앱의 아래 줄(초기화 표 링크)은 우리에게 그 기능이 없어 만들지 않는다
  *   연결 카드     제목 + 개수(#7F7F7F) / 연결한 서비스 이름 + › → 기존 '앱 · 서비스 연결' 화면(연결 추가 · 끊기는 그 화면에서)
  *   묶음          라벨 14 #949494(카드 안쪽 글과 같은 자리) + (안내 카드) + 줄 카드: 줄 53 = 아이콘 + 이름 17 #000 + › #B2B2B2, 줄 사이 구분선은 글 시작점부터
  *                 바꾸는 설정 줄(AI 국외 이전 동의)은 같은 줄 + 오른쪽 회색 값 15 #7D7D7D → 하위 화면의 스위치(실측 12-3 계정 보호 → 앱 잠금)
- *   계정 카드     얼굴 아이콘 + 이메일(없으면 '내 계정') + 회색 한 줄 + ›
+ *   계정 카드     (맨 위) 얼굴 아이콘 + 이메일(없으면 '내 계정') + 회색 한 줄 + ›
  *   언어          글은 lib/i18n 의 표(t)에서 — 한국어 표는 지금 글자 그대로. 메뉴 줄 이름은 그릴 때 줄 id 로 바꾼다(lib/i18n/settings.ts). 언어 줄은 운영자 + I18N_ENABLED=1 일 때만(page.tsx)
  * 규칙 시험: scripts/settings-menu.test.ts · scripts/prefs-autonomy.test.ts · scripts/ui-rules.mjs('내 설정' — 실측 치수를 getComputedStyle 로)
  */
@@ -66,6 +67,13 @@ export default function My({ usage, limits, operator = false, connections, email
     <div className={styles.screen} data-my-screen="" lang={locale}>
       <MyHead title={title} />
 
+      {/* 계정 카드가 맨 위 — 우리 모양(참고 앱은 맨 아래 · lib/look/own-look.json my.layout) */}
+      <Link className={`${styles.card} ${styles.account}`} href={ACCOUNT_CARD.href} data-my-section="account" data-my-row={ACCOUNT_CARD.id}>
+        <MenuIcon name={ACCOUNT_CARD.icon} className={styles.accountIcon} />
+        <span className={styles.accountText}><b>{email ?? t(locale, "my.account.fallback")}</b><span>{t(locale, "my.account.line")}</span></span>
+        <Chevron />
+      </Link>
+
       <section className={`${styles.card} ${styles.usage}`} aria-labelledby="my-usage" data-my-section="usage">
         <div className={styles.usageHead}>
           <h2 id="my-usage">{t(locale, "my.usage.title")}</h2>
@@ -95,11 +103,6 @@ export default function My({ usage, limits, operator = false, connections, email
         <MenuRows locale={locale} rows={group.id === "privacy" ? [...group.rows, ...localRows(operatorRows, locale)] : group.rows} extra={group.id === "app" ? localeRow : undefined} />
       </section>)}
 
-      <Link className={`${styles.card} ${styles.account}`} href={ACCOUNT_CARD.href} data-my-section="account" data-my-row={ACCOUNT_CARD.id}>
-        <MenuIcon name={ACCOUNT_CARD.icon} className={styles.accountIcon} />
-        <span className={styles.accountText}><b>{email ?? t(locale, "my.account.fallback")}</b><span>{t(locale, "my.account.line")}</span></span>
-        <Chevron />
-      </Link>
     </div>
     </LocaleProvider>
   </TalkSideScreen>;

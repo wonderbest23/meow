@@ -32,12 +32,13 @@ async function main() {
     const posts: string[] = [];
     page.on("request", (request) => { if (request.method() === "POST" && request.url().endsWith("/api/talk")) posts.push(JSON.parse(request.postData() ?? "{}").message ?? ""); });
 
-    // ① 둘러보기 → [시작]
+    // ① 찾아보기 → 줄을 눌러 상세 시트 → [이 일 맡기기]
     await page.goto(`${APP}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/explore")}`, { waitUntil: "networkidle2", timeout: 240_000 });
-    await page.waitForSelector("[data-explore-start]", { timeout: 60_000 });
-    await shot("01-explore"); await noOverflow("둘러보기");
+    await page.waitForSelector("[data-explore-task][data-state=ready]", { timeout: 60_000 });
+    await shot("01-explore"); await noOverflow("찾아보기");
     const first = await page.$eval("[data-explore-task][data-state=ready]", (el) => el.getAttribute("data-explore-task"));
-    await Promise.all([page.waitForNavigation({ waitUntil: "networkidle2", timeout: 120_000 }), page.click(`[data-explore-task="${first}"] [data-explore-start]`)]);
+    await page.click(`[data-explore-task="${first}"] button`); await page.waitForSelector(`dialog[data-explore-sheet="${first}"] [data-explore-sheet-start]`, { timeout: 10_000 });
+    await Promise.all([page.waitForNavigation({ waitUntil: "networkidle2", timeout: 120_000 }), page.click(`dialog[data-explore-sheet="${first}"] [data-explore-sheet-start]`)]);
     // ② 그 일의 문장이 입력창에 초안으로 들어가고(보내지 않는다), 주소에서 task 가 지워진다 → 손님이 보낸다
     await until("초안이 입력창에", async () => Boolean(await page.$eval("[data-talk-composer] textarea", (el) => (el as HTMLTextAreaElement).value.trim()).catch(() => "")));
     assert.equal(posts.length, 0, "초안만 넣고 보내지 않는다");

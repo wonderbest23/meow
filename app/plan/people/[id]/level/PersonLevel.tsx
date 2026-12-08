@@ -12,7 +12,7 @@ import { PersonDots } from "../PersonDots";
 import { ScreenBackdrop } from "../../../../../components/screen-backdrop";
 import styles from "./level.module.css";
 
-export const LEVEL_TITLE = "정보 공개 범위";
+export const LEVEL_TITLE = "말해도 되는 범위";
 
 /*
  * 공개 범위 단계 화면(/plan/people/<번호>/level) — 참고 앱 실측(명세 10 §12-4 · 캡처 12-4-d · e, 값은 level.module.css).
@@ -56,9 +56,9 @@ export default function PersonLevel({ id }: { id: string }) {
     </header>
     <div className={my.subBody}>
       <section className={styles.card} data-person-level-card="">
-        <h2 className={styles.title}>공개 범위 단계</h2>
+        <h2 className={styles.title}>범위 단계</h2>
         <p className={styles.desc}>AI가 {person.name}님과 이야기할 때 사장님에 대해 어디까지 말할지 정해요.</p>
-        <div className={styles.rows} role="radiogroup" aria-label="공개 범위 단계">
+        <div className={styles.rows} role="radiogroup" aria-label="범위 단계">
           {PERSON_LEVELS.map((level) => <div key={level.level} className={styles.row} role="radio" aria-checked={chosen === level.level} tabIndex={chosen === level.level ? 0 : -1}
             onClick={() => choose(level.level)} onKeyDown={(event) => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); choose(level.level); } }} data-person-level-row={level.level}>
             <span className={styles.radio} aria-hidden="true">{chosen === level.level && <Check strokeWidth={3} />}</span>

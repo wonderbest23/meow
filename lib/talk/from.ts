@@ -8,7 +8,7 @@ export type TalkFrom = { kind: "suggestion"; title: string };
 /** 둘째 줄(일감 제목) 길이 상한 */
 export const TALK_FROM_TITLE_MAX = 60;
 /** 첫 줄 — 출처 종류마다 */
-export const TALK_FROM_LINE: Record<TalkFrom["kind"], string> = { suggestion: "둘러보기에서 고른 일" };
+export const TALK_FROM_LINE: Record<TalkFrom["kind"], string> = { suggestion: "찾아보기에서 고른 일" };
 
 /** 저장본 · 화면에서 읽은 값 → 출처, 모양이 틀리면 null */
 export function cleanTalkFrom(raw: unknown): TalkFrom | null {

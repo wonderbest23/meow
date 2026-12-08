@@ -16,7 +16,8 @@ import { useBackLayer } from "../../../../lib/client/back-stack";
 /*
  * 사람 프로필 — 사람 탭에서 사람을 누르면 연다. 참고 앱 실측(명세 10 §12-4 · 캡처 12-4-b · c, 값은 profile.module.css).
  *   얼굴 · 이름 · 설명 · 검정 알약 [AI에게 부탁하기](대화 초안 — 주소에는 사람 번호만, lib/talk/asks.ts) · 줄 카드 · ⋯ 메뉴
- *   줄 넷(실측 순서): ① 나와의 관계(적은 말, 없으면 '없음') ② 정보 공개 범위(→ 단계 화면 /level) ③ 연락처 그룹(사람 탭 묶음 직원 · 거래처) ④ AI에게 당부(없으면 '없음')
+ *   줄 넷(실측 순서): ① 나와의 관계(적은 말, 없으면 '없음') ② 말해도 되는 범위(→ 단계 화면 /level) ③ 연락처 그룹(사람 탭 묶음 직원 · 거래처) ④ 이 분께는 이렇게(AI 당부 · 없으면 '없음')
+ *   줄 이름 ② ④ 는 우리 말(2026-12-08 — lib/look/own-look.json people.profileRows)
  *   ①③④ 를 누르면 고치는 시트(PersonEdit — 구현(대입) 공개 범위 '자세히' 시트 틀). 
  *   ⋯ 메뉴 세 줄(실측): 이름 바꾸기(시트) · 차단(확인 시트 — 앱 코드 confirm_destructive, 차단하면 [AI에게 부탁하기]가 없어지고 설명 줄이 바뀐다, 다시 누르면 '차단 풀기') · 연락처 삭제(빨강 — 이 기기에서 지우고 사람 탭으로).
  * 사람을 못 찾으면(다른 기기 · 지운 뒤 뒤로 가기) 사람 탭으로 돌아간다. 규칙 시험: scripts/person-profile.test.ts · 화면 규칙 ⑱
@@ -80,12 +81,12 @@ export default function PersonProfile({ id }: { id: string }) {
     <div className={styles.card} data-person-card="">
       <button type="button" className={styles.row} onClick={() => setEdit("relation")} data-person-row="relation"><span className={styles.label}>나와의 관계</span><span className={styles.value}>{person.relation ?? "없음"}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" /></button>
       <Link href={`/plan/people/${encodeURIComponent(person.id)}/level`} className={styles.row} data-person-row="level">
-        <span className={styles.label}>정보 공개 범위</span>
+        <span className={styles.label}>말해도 되는 범위</span>
         <span className={styles.value}><PersonDots on={level.dots} size={8} off="#AFAFAF" />{level.name}</span>
         <ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
       </Link>
       <button type="button" className={styles.row} onClick={() => setEdit("group")} data-person-row="group"><span className={styles.label}>연락처 그룹</span><span className={styles.value}>{group}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" /></button>
-      <button type="button" className={styles.row} onClick={() => setEdit("note")} data-person-row="note"><span className={styles.label}>AI에게 당부</span><span className={`${styles.value} ${styles.noteValue}`}>{person.note ?? "없음"}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" /></button>
+      <button type="button" className={styles.row} onClick={() => setEdit("note")} data-person-row="note"><span className={styles.label}>이 분께는 이렇게</span><span className={`${styles.value} ${styles.noteValue}`}>{person.note ?? "없음"}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" /></button>
     </div>
     {edit && <PersonEdit person={person} what={edit} onSave={change} onClose={() => setEdit(null)} />}
   </main>;

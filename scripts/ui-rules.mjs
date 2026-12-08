@@ -57,6 +57,7 @@ import puppeteer from "puppeteer-core";
 import { voicePhoneRule } from "./ui-rules-voice-phone.mjs";
 import { talkCardParts } from "./ui-rules-talk-card-parts.mjs";
 import { personProfile } from "./ui-rules-person-profile.mjs";
+import { own } from "../lib/look/own-look.mjs";
 import { compareCardRule } from "./ui-rules-compare-card.mjs";
 import { talkExtras } from "./ui-rules-talk-extras.mjs";
 import { measuredValues } from "./ui-rules-measured-values.mjs";
@@ -196,11 +197,19 @@ const MEASURE = (screen, current) => `((M, screen, current) => {
     // 규칙 ⑫ — 다섯 칸 · 실측 순서 · 가운데(72 × 5)
     const HREF = { talk: "/plan/talk", explore: "/plan/explore", people: "/plan/people", files: "/plan/files", my: "/plan/my" };
     const want = M.tabBar.cells.map(id => HREF[id]).join(" ");
-    if (links.map(a => a.getAttribute("href")).join(" ") !== want) out.push("탭 칸이 대화 · 둘러보기 · 사람 · 보관함 · 나 다섯이 아니에요(" + links.map(a => a.getAttribute("href")).join(", ") + ")");
+    if (links.map(a => a.getAttribute("href")).join(" ") !== want) out.push("탭 칸이 대화 · 찾아보기 · 사람 · 모음함 · 내 설정 다섯이 아니에요(" + links.map(a => a.getAttribute("href")).join(", ") + ")");
+    // 우리 모양(lib/look/own-look.json tabs.label · tabs.names) — 아이콘 아래 작은 이름(참고 앱은 글자 없음). 칸(72 × 54) 안 · 고른 칸 검정 · 나머지 회색
+    const OWN_NAMES = ${JSON.stringify(own("tabs.names"))}, OWN_LABEL = ${JSON.stringify(own("tabs.label"))};
     if (links.length && !near(links[0].getBoundingClientRect().left, (W - M.tabBar.cell * links.length) / 2)) out.push("탭 칸이 가운데가 아니에요(첫 칸 왼쪽 " + Math.round(links[0].getBoundingClientRect().left) + ")");
     for (const a of links) {
       const r = a.getBoundingClientRect(), svg = a.querySelector("svg"), on = a.getAttribute("aria-current") === "page";
-      if ((a.innerText || "").trim()) out.push("탭에 글자가 있어요(" + a.innerText.trim() + ")");
+      const label = a.querySelector("[data-talk-tab-label]"), lr = label?.getBoundingClientRect(), index = links.indexOf(a);
+      if (!label || (label.innerText || "").trim() !== OWN_NAMES[index]) out.push("탭 이름 글자가 '" + OWN_NAMES[index] + "' 가 아니에요(" + (label?.innerText || "없음") + ")");
+      else {
+        if (cs(label).fontSize !== OWN_LABEL + "px") out.push("탭 이름 글자 " + cs(label).fontSize + " ≠ " + OWN_LABEL + "px");
+        if (lr.left < r.left - 0.5 || lr.right > r.right + 0.5 || lr.bottom > r.bottom + 0.5 || label.scrollWidth > label.clientWidth + 1) out.push("탭 이름 '" + OWN_NAMES[index] + "' 이 칸을 넘어요");
+        if (cs(label).color !== rgb(on ? M.tabBar.on : M.tabBar.off)) out.push((on ? "고른" : "안 고른") + " 탭 이름 색 " + cs(label).color);
+      }
       if (!near(r.width, M.tabBar.cell) || !near(r.height, M.tabBar.height)) out.push("탭 칸 " + r.width + "×" + r.height + " ≠ " + M.tabBar.cell + "×" + M.tabBar.height);
       if (!svg || !near(svg.getBoundingClientRect().width, M.tabBar.icon)) out.push("탭 아이콘이 " + M.tabBar.icon + "px 이 아니에요");
       if (cs(a).color !== rgb(on ? M.tabBar.on : M.tabBar.off)) out.push((on ? "고른" : "안 고른") + " 탭 색 " + cs(a).color);
@@ -397,17 +406,19 @@ const SCREEN = (kind) => `((M, kind) => {
       if (!d || cs(d).fontSize !== F.emptyText + "px" || cs(d).color !== rgb(F.emptyTextColor)) out.push("빈 상태 설명이 14 · #B2B2B2 가 아니에요");
       const r = box(empty); if (!near(r.left + r.width / 2, W / 2, 2)) out.push("빈 상태가 가운데가 아니에요");
     }
-    const plus = q("[data-files-plus]"), bar = q("[data-talk-tabs]");
-    if (!plus) out.push("+ 원이 없어요");
+    // 만들기 = 제목 줄 오른쪽 '+ 만들기' 글자 단추(우리 모양 lib/look/own-look.json files.createButton — 참고 앱의 떠 있는 + 원 44 대신)
+    const create = q("[data-files-create]");
+    if (!create) out.push("제목 줄 '만들기' 단추가 없어요");
     else {
-      const r = box(plus);
-      if (!near(r.width, F.plus) || !near(r.height, F.plus) || cs(plus).borderTopLeftRadius !== "50%") out.push("+ 원 " + r.width + "×" + r.height + " ≠ 44 원");
-      if (!near(W - r.right, F.plusRight)) out.push("+ 원 오른쪽 " + Math.round(W - r.right) + " ≠ 16");
-      if (bar && !near(box(bar).top - r.bottom, F.plusAboveTabs)) out.push("+ 원 → 탭 줄 " + Math.round(box(bar).top - r.bottom) + " ≠ 15");
+      const r = box(create);
+      if ((create.innerText || "").trim() !== ${JSON.stringify(own("files.createButton"))}) out.push("만들기 단추 글 '" + (create.innerText || "").trim() + "' ≠ " + ${JSON.stringify(own("files.createButton"))});
+      if (title && !near(r.top + r.height / 2, box(title).top + box(title).height / 2, 2)) out.push("만들기 단추가 제목 줄 가운데에 있지 않아요");
+      if (!near(W - r.right, M.pageTitle.left, 5)) out.push("만들기 단추 오른쪽 " + Math.round(W - r.right) + " ≠ 16 안팎");
+      if (q("[data-files-plus]")) out.push("떠 있는 + 원이 아직 있어요");
     }
     const sheet = q("[data-files-sheet]");
     if (kind === "sheet") {
-      if (!sheet) out.push("+ 를 눌러도 만들기 시트가 열리지 않았어요");
+      if (!sheet) out.push("만들기를 눌러도 만들기 시트가 열리지 않았어요");
       else {
         const rows = [...sheet.querySelectorAll("[data-files-kind]")];
         // 결과물 스위치를 켠 운영자: 참고 앱 세 줄(문서 · 이미지 · 미니앱 — 실측 2-6 순서)이 우리 세 줄 앞에(lib/artifacts/sheet.ts)
@@ -603,7 +614,7 @@ async function peopleAndFiles(page, width, mobile) {
   await page.evaluate(() => [...document.querySelectorAll("[data-files-segment] button")].find(b => b.innerText.trim() === "미디어")?.click()); await sleep(250);
   if ((await page.evaluate(() => [...document.querySelectorAll("[data-files-segment] button")].find(b => b.getAttribute("aria-selected") === "true")?.innerText.trim())) !== "미디어") violations.push(`${width}px · 보관함 · [미디어]를 눌러도 바뀌지 않아요`);
   await check(page, "보관함(미디어)", width); await screenRule(page, width, "보관함(미디어)", "files");
-  await page.evaluate(() => document.querySelector("[data-files-plus]")?.click()); await sleep(400);
+  await page.evaluate(() => document.querySelector("[data-files-create]")?.click()); await sleep(400);
   await check(page, "보관함(만들기 시트)", width); await screenRule(page, width, "보관함(만들기 시트)", "sheet");
   await at412(page, width, mobile, async () => { await check(page, "보관함(만들기 시트 · 412)", 412); await screenRule(page, 412, "보관함(만들기 시트 · 412)", "sheet"); });
   await page.evaluate(() => document.querySelector("[data-files-scrim]")?.click()); await sleep(300);
@@ -630,7 +641,8 @@ const MEASURED_EXPLORE = [
   ["일감 제목", "[data-explore-task][data-state=ready] [data-explore-title]", { fontSize: "18px", fontWeight: "700", lineHeight: "21px", color: C.ink }],
   ["일감 설명", "[data-explore-line]", { fontSize: "14px", color: C.sub }],
   ["도구 줄", "[data-explore-tools]", { fontSize: "14px", color: C.faint }],
-  ["[시작]", "[data-explore-start]", { w: 50, h: 29, pill: true, fontSize: "16px", backgroundColor: C.ink, color: C.white }],
+  // 줄 끝은 [시작] 알약(실측 50×29) 대신 › (우리 모양 lib/look/own-look.json explore.rowEnd — 소스 쪽 scripts/own-look.test.ts)
+  ["줄 끝 ›", "[data-explore-chevron]", { w: 20, h: 20, color: C.faint }],
   ["줄 · 구분선", "[data-explore-task] + [data-explore-task]", { paddingTop: "16px", paddingBottom: "16px", borderTopWidth: "1px", borderTopColor: C.hair }],
 ];
 const GAPS_EXPLORE = [
@@ -640,7 +652,6 @@ const GAPS_EXPLORE = [
   ["칩 → 첫 줄 위", "[data-explore-chip]", "bottom", "[data-explore-task]", "top", 9],
   ["이모지 칸 → 글", "[data-explore-icon]", "right", "[data-explore-title]", "left", 15],
   ["제목 → 설명", "[data-explore-title]", "bottom", "[data-explore-line]", "top", 7],
-  ["설명 → 아래 줄", "[data-explore-line]", "bottom", "[data-explore-start]", "top", 7],
 ];
 const MEASURED_SHEET = [
   ["시트", "dialog[data-explore-sheet]", { borderTopLeftRadius: "32px", borderTopRightRadius: "32px", backgroundColor: C.white }],
@@ -649,7 +660,7 @@ const MEASURED_SHEET = [
   // 구분선 · 소제목은 직접 하실 일이 있는 일감에만 있다
   ["시트 구분선", "dialog[data-explore-sheet] hr", { backgroundColor: C.cardLine, optional: true }],
   ["시트 소제목", "dialog[data-explore-sheet] h3", { fontSize: "16px", fontWeight: "700", optional: true }],
-  ["시트 [시작하기]", "[data-explore-sheet-start]", { h: 48, pill: true, backgroundColor: C.ink, color: C.white }],
+  ["시트 [이 일 맡기기]", "[data-explore-sheet-start]", { h: 48, pill: true, backgroundColor: C.ink, color: C.white }],
 ];
 const GAPS_SHEET = [
   ["시트 위 → 손잡이", "dialog[data-explore-sheet]", "top", "[data-explore-handle]", "top", 7],
@@ -681,8 +692,10 @@ const MEASURED_MY = [
 ];
 const GAPS_MY = [
   ["좌우 16(왼)", "@view", "left", "[data-my-section=usage]", "left", 16],
+  // 계정 카드가 맨 위(우리 모양 own-look my.layout) — 큰 제목 → 계정 카드 20 · 계정 카드 → 사용량 카드 12(카드 사이 실측)
   ["좌우 16(오른)", "[data-my-section=usage]", "right", "@view", "right", 16],
-  ["큰 제목 → 사용량 카드", "[data-my-screen] h1", "bottom", "[data-my-section=usage]", "top", 20],
+  ["큰 제목 → 계정 카드", "[data-my-screen] h1", "bottom", "[data-my-section=account]", "top", 20],
+  ["계정 카드 → 사용량 카드", "[data-my-section=account]", "bottom", "[data-my-section=usage]", "top", 12],
   ["사용량 제목 → 안내", "[data-my-section=usage] h2", "bottom", "[data-my-usage-note]", "top", 5],
   ["안내 → 막대", "[data-my-usage-note]", "bottom", "[data-my-meter]", "top", 10, true],
   ["사용량 막대 좌우 16", "[data-my-section=usage]", "left", "[data-my-meter]", "left", 16, true],
@@ -696,7 +709,6 @@ const GAPS_MY = [
   ["줄 아이콘 왼 18", "[data-my-row=autonomy]", "left", "[data-my-row=autonomy] svg", "left", 18],
   ["줄 아이콘 → 글", "[data-my-row=autonomy] svg", "right", "[data-my-row=autonomy] [data-my-row-label]", "left", 13],
   ["줄 › 오른 16", "[data-my-row=autonomy] [data-my-chev]", "right", "[data-my-row=autonomy]", "right", 16],
-  ["마지막 묶음 → 계정 카드", "[data-my-section=support]", "bottom", "[data-my-section=account]", "top", 24],
 ];
 const MEASURED_SUB = [
   ["← 단추", "[data-my-back]", { w: 44, h: 44, borderTopLeftRadius: "50%", borderTopColor: C.ring, backgroundColor: C.white, color: C.icon }],
@@ -1453,8 +1465,8 @@ try {
     /*
      * 둘러보기(/plan/explore) · 내 설정(/plan/my) · 그 하위 화면 — 자율 채팅과 같은 문(운영자 계정 syn-1). 휴대폰은 375 · 412px 둘 다, PC 는 틀 안 430px. 넘침에 더해:
      *   실측 치수 — 참고 앱 실측(저장소 밖 명세 10 의 2-4 · 2-7 · 9장)의 줄 높이 · 글자 크기 · 모서리 · 색 · 간격을 getComputedStyle 로 견준다(MEASURED_* · GAPS_* 표)
-     *   둘러보기  지금 되는 일의 [시작]은 채팅 주소(일감 번호만) 하나 · 준비 중인 일에는 누를 것이 없다 · 줄을 누르면 상세 시트(같은 주소의 [시작하기] · 바깥 · Esc 로 닫힘)
-     *   내 설정   순서(사용량 → 연결 → 묶음 → 계정) · 줄마다 열어 보기 · 준비 중 줄 · 알림 스위치 저장 · 3칸 슬라이더 왕복(칸 = 저장 값, 새로 열어도 남는다)
+     *   찾아보기  줄마다 상세 시트 단추 하나(우리 모양 — 줄 끝 [시작] 링크 없음) · 지금 되는 일은 시트의 [이 일 맡기기]가 채팅 주소(일감 번호만) 하나 · 준비 중인 일에는 누를 것이 없다 · 바깥 · Esc 로 닫힘
+     *   내 설정   순서(우리 모양 표 my.layout — 계정 → 사용량 → 연결 → 묶음) · 줄마다 열어 보기 · 준비 중 줄 · 알림 스위치 저장 · 3칸 슬라이더 왕복(칸 = 저장 값, 새로 열어도 남는다)
      */
     for (const at of mobile ? [375, 412] : [width]) {
       if (mobile) await page.setViewport({ width: at, height: 812, isMobile: true, hasTouch: true });
@@ -1470,19 +1482,19 @@ try {
         const cards = await page.evaluate(`[...document.querySelectorAll("[data-explore-task]")].map(card => ({ id: card.getAttribute("data-explore-task"), state: card.getAttribute("data-state"), links: [...card.querySelectorAll("a")].map(a => a.getAttribute("href")), buttons: card.querySelectorAll("button").length, text: card.innerText }))`);
         if (cards.length < 24) violations.push(`${at}px · 둘러보기(전체) · 일감이 ${cards.length}개뿐이에요(24개 이상이어야 해요)`);
         for (const card of cards) {
-          // 줄마다 단추 하나(몸통 → 상세 시트). 지금 되는 일은 그 위에 [시작] 링크 하나
-          if (card.state === "ready" && !(card.links.length === 1 && card.links[0] === "/plan/talk?task=" + card.id && card.buttons === 1)) violations.push(`${at}px · 둘러보기(전체) · ${card.id}: [시작]이 채팅으로 가는 링크 하나 + 상세 시트 단추 하나가 아니에요(${card.links.join(", ")} · 단추 ${card.buttons})`);
+          // 줄마다 단추 하나(줄 → 상세 시트) · 줄에는 링크가 없다(우리 모양 own-look explore.rowEnd — 맡기기는 시트에서)
+          if (card.state === "ready" && !(card.links.length === 0 && card.buttons === 1)) violations.push(`${at}px · 찾아보기(전체) · ${card.id}: 줄이 상세 시트 단추 하나가 아니에요(링크 ${card.links.join(", ") || "없음"} · 단추 ${card.buttons})`);
           if (card.state !== "ready" && (card.links.length || card.buttons !== 1 || !/준비 중/.test(card.text))) violations.push(`${at}px · 둘러보기(전체) · ${card.id}: 준비 중인 일에 시작할 것이 있거나 '준비 중' 표시가 없어요`);
           if (/\d[\d,]*\s*명|요청했|맡겼어요|후기|별점/.test(card.text)) violations.push(`${at}px · 둘러보기(전체) · ${card.id}: 집계 숫자 · 후기 글이 보여요`);
         }
         if (!cards.some(card => card.state === "ready") || !cards.some(card => card.state === "soon")) violations.push(`${at}px · 둘러보기(전체) · 지금 되는 일과 준비 중인 일이 둘 다 보여야 해요`);
         await check(page, "둘러보기(전체)", at);
-        // 상세 시트 — 지금 되는 일: 같은 주소의 [시작하기] · 준비 중인 일: 누를 것 없음. 바깥(막)을 누르거나 Esc 로 닫힌다
+        // 상세 시트 — 지금 되는 일: [이 일 맡기기] 하나 · 준비 중인 일: 누를 것 없음. 바깥(막)을 누르거나 Esc 로 닫힌다
         for (const card of [cards.find(item => item.state === "ready"), cards.find(item => item.state === "soon")].filter(Boolean)) {
           await page.evaluate(`document.querySelector("[data-explore-open=${card.id}]")?.click()`); await sleep(400);
           const sheet = await page.evaluate(`(() => { const d = document.querySelector("dialog[data-explore-sheet]"); return d ? { open: d.open, id: d.getAttribute("data-explore-sheet"), links: [...d.querySelectorAll("a")].map(a => a.getAttribute("href")), soon: !!d.querySelector("[data-explore-sheet-soon]"), backdrop: getComputedStyle(d, "::backdrop").backgroundColor } : null; })()`);
           if (!sheet?.open || sheet.id !== card.id) { violations.push(`${at}px · 둘러보기(상세 시트) · ${card.id}: 줄을 눌러도 시트가 열리지 않았어요`); continue; }
-          if (card.state === "ready" && !(sheet.links.length === 1 && sheet.links[0] === "/plan/talk?task=" + card.id)) violations.push(`${at}px · 둘러보기(상세 시트) · ${card.id}: [시작하기]가 목록의 [시작]과 같은 주소 하나가 아니에요(${sheet.links.join(", ")})`);
+          if (card.state === "ready" && !(sheet.links.length === 1 && sheet.links[0] === "/plan/talk?task=" + card.id)) violations.push(`${at}px · 찾아보기(상세 시트) · ${card.id}: [이 일 맡기기]가 채팅 주소(일감 번호만) 하나가 아니에요(${sheet.links.join(", ")})`);
           if (card.state !== "ready" && (sheet.links.length || !sheet.soon)) violations.push(`${at}px · 둘러보기(상세 시트) · ${card.id}: 준비 중인 일인데 시작할 것이 있어요`);
           if (sheet.backdrop !== "rgba(0, 0, 0, 0.3)") violations.push(`${at}px · 둘러보기(상세 시트) · 실측: 막 ${sheet.backdrop} ≠ rgba(0, 0, 0, 0.3)`);
           if (card.state === "ready") await measure(page, at, "둘러보기(상세 시트)", MEASURED_SHEET, GAPS_SHEET);
@@ -1584,7 +1596,9 @@ try {
         await measured(page, at, "내 설정", "side", "/plan/my");
         await measure(page, at, "내 설정", MEASURED_MY, GAPS_MY);
         const sections = await page.evaluate(`[...document.querySelectorAll("[data-my-section]")].map(el => el.getAttribute("data-my-section"))`);
-        if (sections.join(",") !== "usage,links,privacy,app,support,account") violations.push(`${at}px · 내 설정 · 순서가 실측(사용량 → 연결 → 개인정보 · 보안 → 앱 사용 → 고객 지원 → 계정)과 달라요(${sections.join(" → ")})`);
+        // 순서 — 우리 모양 표(own-look my.layout: 계정 카드 맨 위), 나머지는 실측. 화면의 연결 카드 표시는 'links'
+        const wantSections = own("my.layout").map((id) => (id === "connections" ? "links" : id)).join(",");
+        if (sections.join(",") !== wantSections) violations.push(`${at}px · 내 설정 · 순서가 ${wantSections} 와 달라요(${sections.join(" → ")})`);
         if (await page.evaluate(`document.querySelector("[data-my-soon=erase]")?.closest("[data-my-group-rows]")?.querySelectorAll("a[data-my-row=erase], [data-my-erase] a").length`)) violations.push(`${at}px · 내 설정 · 맡긴 정보 지우기에 준비 중 줄 말고 누를 것이 있어요(아직 지우는 길이 없어요)`);
         /* 죽은 줄 없음(scripts/settings-menu.test.ts 의 화면 쪽) — 주소 줄 · 안내 카드 · 계정 카드는 열어 보면 화면이 뜨고, 준비 중 줄은 누르면 '준비 중이에요. 지금은 …'이 보인다 */
         const rowLinks = await page.evaluate(`[...new Set([...document.querySelectorAll("[data-my-screen] a[href]")].map(a => a.getAttribute("href")))]`);

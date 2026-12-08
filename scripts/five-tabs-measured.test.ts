@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { own } from "../lib/look/own-look.mjs";
 
 /*
  * 아래 탭 줄 5칸 · 사람 탭 · 보관함 탭 — 참고 앱 실측 그대로(2026-12-04 21시 사장님: "… 구조 하단바도 그렇고 다 가져와"). 크롬 없이 PR 마다.
  * 실측 표: lib/talk/measured.json(tabBar · people · files · createSheet · pageTitle). 실제 화면에서 계산된 값은 scripts/ui-rules.mjs 규칙 ⑫ · ⑬(375 · 412px).
- *   2-1  탭 줄 5칸(대화 · 둘러보기 · 사람 · 보관함 · 나) · 72 칸 · 아이콘만 — 칸 순서 = 실측 순서
+ *   2-1  탭 줄 5칸(대화 · 찾아보기 · 사람 · 모음함 · 내 설정) · 72 칸 — 칸 순서 = 실측 순서. 이름 글자 · 칸 이름은 우리 모양(lib/look/own-look.json tabs.* — scripts/own-look.test.ts)
  *   2-5  사람: 회색 #F7F7F7 · 큰 제목 22 + 오른쪽 파란 글 #4797EF · 검색 알약 46 #EDEDED · 흰 카드 r21 사이 12 · 묶음 머리 48(접기) · 사람 줄 56(얼굴 40 + 이름 16) · 빈 상태 카드(그림 78 + 굵은 제목 + 회색 설명 + 검정 알약 43)
  *        우리 내용: 묶음은 '직원' · '거래처' 둘 · 사람은 이 기기에만 저장(운영 DB 없음) · 빈 상태 [직원 연결] = 대화에 초안만
  *   2-6  보관함: 흰 · 큰 제목 · 나눔 단추 2칸(파일 · 미디어 — #F3F3F3 42 · 고른 칸 흰 34 · 안쪽 4) · 빈 상태 가운데(회색 아이콘 54 · 제목 17 #000 · 설명 14 #B2B2B2)
- *        오른쪽 아래 + 원 44(흰 · 테두리 #E1E1E1 · 오른쪽 16 · 탭 줄 위 15) → 만들기 시트(막 30% 검정 · 줄 88 사이 8 #FAFAFA · 아이콘 타일 48 흰 · 제목 16 · 설명 14 두 줄)
+ *        제목 줄 '+ 만들기'(우리 모양 own-look files.createButton — 참고 앱의 + 원 44 대신) → 만들기 시트(막 30% 검정 · 줄 88 사이 8 #FAFAFA · 아이콘 타일 48 흰 · 제목 16 · 설명 14 두 줄)
  *        우리 내용: 파일 = 이 계정의 사업계획서 · 홈페이지 · 시작 준비(있는 것만, 날짜 묶음, 누르면 그 화면) · 만들기 3줄 = 사업계획서 · 홈페이지 · 서류(대화 초안)
  *        서류 묶음은 아직 서버 메모리에만 있어(lib/talk/server.ts talkWorkStore) 목록 API 가 없다 — 운영 DB 표(work_boards)로 옮기는 PR 뒤에 더한다
  *   초안 주소는 표의 열쇠만(?ask=) — 주소의 글을 초안으로 쓰지 않는다
@@ -33,12 +34,14 @@ const hex = (value: string) => value.toLowerCase();
 const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return { win: { location: { pathname: "/plan/talk", search, hash: "" }, history: { replaceState: (_d: unknown, _u: string, next: string) => { url = next; } } }, url: () => url }; };
 
 (async () => {
-  await rule("2-1 탭 줄 5칸 — 대화 · 둘러보기 · 사람 · 보관함 · 나(실측 순서) · 칸 72 · 틀이 다섯 화면을 안다", async () => {
+  await rule("2-1 탭 줄 5칸 — 실측 순서 · 칸 이름은 우리 모양 표 · 칸 72 · 틀이 다섯 화면을 안다", async () => {
     const nav = read("app/plan/talk/TalkNav.tsx"), frame = read("app/plan/talk/TalkFrame.tsx");
     const { MY_LABEL } = await import("../lib/talk/entry");
     const tabs = [...nav.matchAll(/\{ id: "(\w+)", label: (?:"([^"]+)"|(TALK_ENTRY_LABEL|MY_LABEL)), href: (?:"([^"]+)"|TALK_HOME)/g)].map((hit) => [hit[1], hit[2] ?? (hit[3] === "MY_LABEL" ? MY_LABEL : "대화"), hit[4] ?? "/plan/talk"]);
     assert.deepEqual(tabs.map(([id]) => id), M.tabBar.cells, "칸 순서 = 실측");
-    assert.deepEqual(tabs, [["talk", "대화", "/plan/talk"], ["explore", "둘러보기", "/plan/explore"], ["people", "사람", "/plan/people"], ["files", "보관함", "/plan/files"], ["my", "내 설정", "/plan/my"]]);
+    // 칸 이름은 우리 모양 표(own-look tabs.names — 참고 앱 탭에는 글자가 없다)
+    const names: string[] = own("tabs.names");
+    assert.deepEqual(tabs, [["talk", names[0], "/plan/talk"], ["explore", names[1], "/plan/explore"], ["people", names[2], "/plan/people"], ["files", names[3], "/plan/files"], ["my", names[4], "/plan/my"]]);
     // 다섯째 칸(참고 앱의 '나')은 내 설정 화면 — 칸 이름 · 서랍 줄 · 화면 제목이 한 이름(두 벌 금지)
     assert.match(nav, /\{ id: "my", label: MY_LABEL, href: "\/plan\/my" \}/, "탭은 이름 표(MY_LABEL)를 쓴다");
     assert.match(read("app/plan/my/MyHead.tsx"), /export const MY_TITLE = MY_LABEL;/, "내 설정 화면 제목도 같은 이름 표(진짜 화면 · 들어가는 동안이 같이 쓰는 MyHead.tsx)");
@@ -117,10 +120,10 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     assert.match(view, /aria-expanded=\{!closed\}/, "묶음은 접을 수 있다");
   });
 
-  await rule("2-6 보관함 화면 값 — 나눔 단추 42/34 · 빈 상태 · + 원 44 · 만들기 시트(줄 88 · 사이 8 · #FAFAFA · 타일 48)", () => {
+  await rule("2-6 모음함 화면 값 — 나눔 단추 42/34 · 빈 상태 · 만들기 단추(우리 모양) · 만들기 시트(줄 88 · 사이 8 · #FAFAFA · 타일 48)", () => {
     const css = read("app/plan/files/files.module.css"), view = read("app/plan/files/Files.tsx");
     const F = M.files, S = M.createSheet;
-    assert.match(read("app/plan/files/FilesHead.tsx"), /<TalkSideTitle look="page">/, "보관함 제목 = 틀의 제목 부품(page)");
+    assert.match(read("app/plan/files/FilesHead.tsx"), /<TalkSideTitle look="page">/, "모음함 제목 = 틀의 제목 부품(page)");
     const title = decl(read("components/talk-side-screen.module.css"), ".titlePage"); assert.equal(title["font-size"], px(M.pageTitle.size));
     const seg = decl(css, ".segment"); assert.equal(seg.height, px(F.segment)); assert.equal(hex(seg.background), hex(F.segmentBackground)); assert.equal(seg.padding, px(F.segmentInset));
     const on = decl(css, '.segment button[aria-selected="true"]'); assert.equal(hex(on.background), hex(F.segmentOn));
@@ -128,7 +131,10 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     assert.equal(decl(css, ".emptyIcon").width, px(F.emptyIcon));
     const et = decl(css, ".emptyTitle"); assert.equal(et["font-size"], px(F.emptyTitle)); assert.equal(hex(et.color), hex(F.emptyTitleColor));
     const ex = decl(css, ".emptyText"); assert.equal(ex["font-size"], px(F.emptyText)); assert.equal(hex(ex.color), hex(F.emptyTextColor));
-    const plus = decl(css, ".plus"); assert.equal(plus.width, px(F.plus)); assert.equal(plus.right, px(F.plusRight)); assert.equal(plus.bottom, px(F.plusAboveTabs)); assert.match(plus.border, new RegExp(F.plusBorder, "i"));
+    // 만들기 단추 — 참고 앱의 떠 있는 + 원(F.plus) 대신 제목 줄 글자 단추(우리 모양 표 own-look files.createButton). 제목 줄과 같은 높이라 제목이 움직이지 않는다
+    assert.match(view, new RegExp(`CREATE_LABEL = "${own("files.createButton")}"`), "만들기 단추 글 = 우리 모양 표");
+    assert.equal(decl(css, ".create").height, decl(read("components/talk-side-screen.module.css"), ".titlePage")["line-height"], "만들기 단추 높이 = 제목 줄 높이");
+    assert.match(view, /onClick=\{\(\) => setSheet\(true\)\} data-files-create=""/, "만들기 단추 → 만들기 시트");
     assert.equal(decl(read("components/talk-sheet.module.css"), ".scrim").background, "rgb(0 0 0 / 0.3)", "막 #B2B2B2 = 흰 위 30% 검정(시트는 사람 · 보관함이 같이 쓴다)");
     const row = decl(css, ".kind"); assert.equal(row["min-height"], px(S.row)); assert.equal(hex(row.background), hex(S.rowBackground));
     assert.equal(decl(css, ".kinds").gap, px(S.rowGap));
@@ -187,5 +193,5 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙이 지켜지지 않아요`); process.exitCode = 1; }
-  else console.log("five-tabs-measured: 탭 줄 5칸 · 초안 주소 표 · 사람(이 기기 저장 · 화면 값) · 보관함(나눔 · 빈 상태 · + · 만들기 시트 · 파일 날짜 묶음) · 서랍 통과");
+  else console.log("five-tabs-measured: 탭 줄 5칸 · 초안 주소 표 · 사람(이 기기 저장 · 화면 값) · 모음함(나눔 · 빈 상태 · 만들기 · 만들기 시트 · 파일 날짜 묶음) · 서랍 통과");
 })().catch((error) => { console.error(error); process.exit(1); });

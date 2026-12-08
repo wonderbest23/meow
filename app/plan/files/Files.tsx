@@ -20,8 +20,9 @@ import { FILES_FRAME, FilesHead } from "./FilesHead";
 
 
 /*
- * 보관함 탭 — 참고 앱 실측 2-6(값은 lib/talk/measured.json files · createSheet · files.module.css):
- *   흰 바탕 · 큰 제목 · 나눔 단추 2칸(파일 · 미디어) · 비었으면 가운데 빈 상태 · 오른쪽 아래 + 원 → 만들기 시트(종류 3줄).
+ * 모음함(옛 이름 보관함) 탭 — 참고 앱 실측 2-6(값은 lib/talk/measured.json files · createSheet · files.module.css):
+ *   흰 바탕 · 큰 제목 줄(오른쪽 '+ 만들기' 글자 단추) · 나눔 단추 2칸(파일 · 미디어) · 비었으면 가운데 빈 상태 + [만들기] → 만들기 시트(종류 3줄).
+ *   우리 모양(2026-12-08 사장님 "카피캣 소리 듣고 싶지 않다" — lib/look/own-look.json files.*): 참고 앱의 오른쪽 아래 떠 있는 + 원 대신 제목 줄 글자 단추 · 시트 제목 · 문서 줄 설명.
  *   파일   이 계정의 사업계획서 · 홈페이지 · 시작 준비(lib/files/items.ts) — 날짜 묶음, 누르면 그 결과 화면. 사업 목록은 기존 저장본(hydrateFromServer), 홈페이지는 /api/plan/landing.
  *   미디어 홈페이지에 넣은 사진 — 없으면 빈 상태.
  *   만들기 시트 3줄(사업계획서 · 홈페이지 · 서류)은 대화 초안 주소(?ask= — lib/talk/asks.ts)로 간다.
@@ -34,6 +35,9 @@ const FILE_KINDS = [
   { ask: "homepage", title: "홈페이지", text: "사업 내용으로 가게 홈페이지를 만들고 공개까지 도와 드려요", icon: Globe },
   { ask: "documents", title: "서류", text: "신고 · 지원 신청에 필요한 서류를 챙기고 한 묶음으로 모아 드려요", icon: Stamp },
 ] as const;
+/** 만들기 단추 글 · 시트 제목(우리 말 — own-look files.createButton · files.sheetTitle) */
+export const CREATE_LABEL = "만들기";
+export const CREATE_SHEET_TITLE = "어떤 걸 맡길까요?";
 const KIND_ICON: Record<FileKind, typeof FileText> = { plan: FileText, homepage: Globe, prep: ListChecks };
 const KIND_LABEL: Record<FileKind, string> = { plan: "문서", homepage: "홈페이지", prep: "실행판" };
 const ARTIFACT_ICON: Record<ArtifactKind, typeof FileText> = { document: FileStack, image: ImageIcon, miniapp: LayoutGrid, bundle: FileArchive, capture: Camera };
@@ -80,16 +84,19 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
   }, [artifacts]);
   const groups = useMemo(() => (loaded ? fileGroups<Row>([...fileItems(loaded.plans, loaded.homepages), ...loaded.artifacts].sort((a, b) => b.at - a.at)) : []), [loaded]);
 
-  const empty = (title: string, text: string, Icon: typeof FileText) => <div className={styles.empty} data-files-empty="">
+  const empty = (title: string, text: string, Icon: typeof FileText, create = false) => <div className={styles.empty} data-files-empty="">
     <Icon className={styles.emptyIcon} aria-hidden="true" strokeWidth={1.4} />
     <p className={styles.emptyTitle} data-files-empty-title="">{title}</p>
     <p className={styles.emptyText} data-files-empty-text="">{text}</p>
+    {/* 빈 '파일' 칸에는 만들기 단추 하나(같은 만들기 시트) */}
+    {create && <button type="button" className={styles.emptyCreate} aria-haspopup="dialog" onClick={() => setSheet(true)} data-files-empty-create=""><Plus aria-hidden="true" />{CREATE_LABEL}</button>}
   </div>;
 
   return <TalkSideScreen {...FILES_FRAME}>
     <div className={styles.screen} data-files="" aria-busy={loaded ? undefined : true}>
-      <FilesHead />
-      <div className={styles.segment} role="tablist" aria-label="보관함 보기" data-files-segment="">
+      {/* 제목 줄 오른쪽 '+ 만들기' — 참고 앱의 떠 있는 + 원 자리를 옮겼다(own-look files.createButton). 단추 높이는 제목 줄(28)과 같아 제목이 움직이지 않는다 */}
+      <div className={styles.head}><FilesHead /><button type="button" className={styles.create} aria-haspopup="dialog" onClick={() => setSheet(true)} data-files-create=""><Plus aria-hidden="true" />{CREATE_LABEL}</button></div>
+      <div className={styles.segment} role="tablist" aria-label="모음함 보기" data-files-segment="">
         <button type="button" role="tab" aria-selected={tab === "files"} onClick={() => setTab("files")}>파일</button>
         <button type="button" role="tab" aria-selected={tab === "media"} onClick={() => setTab("media")}>미디어</button>
       </div>
@@ -108,7 +115,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
               <span className={styles.itemText}><b>{item.title}</b><small>{KIND_LABEL[item.kind]}</small></span>
             </Link>; })}
           </section>)}
-        </div> : empty("아직 만든 문서가 없어요", "대화로 사업계획서나 홈페이지를 만들면\n여기에 모여요", FileText))
+        </div> : empty("아직 만든 문서가 없어요", "대화로 사업계획서나 홈페이지를 만들면\n여기에 모여요", FileText, true))
         : (loaded.media.length || loaded.captures.length ? <div className={styles.media}>
           {loaded.captures.map((item, at) => <a key={item.key} href={item.src} className={styles.photo} aria-label={item.title} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewing(at); } }} data-files-capture="" {...press({ id: item.key, text: item.title, role: "assistant" })}>
             <img src={item.src} alt="" loading="lazy" />
@@ -118,8 +125,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
           </Link>)}
         </div> : empty("아직 사진이 없어요", "홈페이지에 넣은 사진이\n여기에 모여요", ImageIcon))}
     </div>
-    <button type="button" className={styles.plus} aria-label="만들기" aria-haspopup="dialog" onClick={() => setSheet(true)} data-files-plus=""><Plus aria-hidden="true" /></button>
-    <TalkSheet name="files" title="무엇을 만들어 볼까요?" open={sheet} onClose={() => setSheet(false)}>
+    <TalkSheet name="files" title={CREATE_SHEET_TITLE} open={sheet} onClose={() => setSheet(false)}>
       <nav className={styles.kinds} aria-label="만들 것" data-files-artifacts={artifacts ? "" : undefined}>
         {artifacts && ARTIFACT_SHEET_ROWS.map((row) => { const Icon = ARTIFACT_ICON[row.key], now = (SEND_KEYS as readonly string[]).includes(row.key); return <Link key={row.key} href={now ? "/plan/talk" : talkAskHref(row.key)} onClick={now ? () => queueTalkSend(sessionStore(), row.key) : undefined} className={styles.kind} data-files-kind={row.key}>
           <span className={styles.kindTile} data-files-tile=""><Icon aria-hidden="true" /></span>
@@ -133,7 +139,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
         </Link>; })}
       </nav>
     </TalkSheet>
-    {/* 화면 캡처를 누르면 그림 보기(실측 12-11-b) — 썸네일 줄 = 보관함의 캡처들 */}
+    {/* 화면 캡처를 누르면 그림 보기(실측 12-11-b) — 썸네일 줄 = 모음함의 캡처들 */}
     {viewing !== null && loaded && <ImageViewer items={loaded.captures.map((item) => ({ key: item.key, src: item.src, title: item.title, at: item.at, save: `${item.src}?download=1` }))} start={viewing} onClose={() => setViewing(null)} />}
     {menu && <FileMenu target={menu} onClose={() => setMenu(null)} onRemoved={removed} />}
   </TalkSideScreen>;

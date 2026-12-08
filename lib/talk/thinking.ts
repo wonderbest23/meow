@@ -63,7 +63,7 @@ export const THINKING_TOOL_WORDS: Readonly<Record<string, string>> = {
   make_document: "문서 만드는 중",
   make_image: "그림 만드는 중",
   make_miniapp: "미니앱 만드는 중",
-  list_artifacts: "보관함 찾아보는 중",
+  list_artifacts: "모음함 찾아보는 중",
   draft_schedule: "일정 초안 만드는 중",
   place_call: "전화 준비하는 중",
   save_facts: "사업 정보 적는 중",

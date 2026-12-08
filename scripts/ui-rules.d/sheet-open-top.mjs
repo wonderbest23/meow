@@ -75,8 +75,8 @@ export const SHEET_SCENES = [
     sheet: "[data-files-sheet]", title: "[data-files-sheet] h2", actions: null, noActions: "줄마다 누르는 목록 — 단추 줄이 없다(①②만)",
     async open({ page, BASE, sleep, uid }) {
       await page.goto(`${BASE}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent("/plan/files")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
-      await page.waitForSelector("[data-files-plus]", { timeout: 20000 }).catch(() => {});
-      await page.evaluate(() => document.querySelector("[data-files-plus]")?.click());
+      await page.waitForSelector("[data-files-create]", { timeout: 20000 }).catch(() => {});
+      await page.evaluate(() => document.querySelector("[data-files-create]")?.click());
       await sleep(900);
     },
     async close({ page, sleep }) { await page.evaluate(() => document.querySelector("[data-files-scrim]")?.click()); await sleep(300); },

@@ -6,7 +6,7 @@ import { artifactsOpen } from "../../../lib/artifacts/server";
 import Files from "./Files";
 import { FILES_TITLE } from "./FilesHead";
 
-export const metadata: Metadata = { title: "보관함 | 오늘창업" };
+export const metadata: Metadata = { title: "모음함 | 오늘창업" };
 export const dynamic = "force-dynamic";
 
 /*

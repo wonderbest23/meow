@@ -65,7 +65,7 @@ async function main() {
   await rule("X-15 상세 = 하위 화면(← 원 44 + 가운데 제목 · 탭 줄 없음) — 둘러보기로 돌아간다 · 들어가는 동안도 같은 틀", () => {
     const src = read(DETAIL), loading = read("app/plan/explore/showcase/[id]/loading.tsx");
     assert.match(src, /<SubScreen id="showcase" title=\{SHOWCASE_DETAIL_TITLE\} tone="gray" back=\{SHOWCASE_BACK\}>/, "하위 화면 틀(회색 바탕 — 카드 층이 놓인다)");
-    assert.match(src, /SHOWCASE_BACK = \{ href: "\/plan\/explore#showcase", label: "둘러보기로 돌아가기" \}/);
+    assert.match(src, /SHOWCASE_BACK = \{ href: "\/plan\/explore#showcase", label: "찾아보기로 돌아가기" \}/); // 탭 이름은 우리 모양 표(own-look tabs.names)
     assert.ok(!/TalkSideScreen/.test(src), "탭 줄이 남은 옆 화면 틀(TalkSideScreen)이 남아 있어요");
     assert.ok(!/data-showcase-back/.test(src), "글자 '← 둘러보기' 단추가 남아 있어요(← 원이 대신한다)");
     assert.match(loading, /<SubScreen id="showcase"/, "들어가는 동안도 하위 화면 틀");

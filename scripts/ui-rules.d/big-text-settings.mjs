@@ -1,14 +1,14 @@
 /*
  * 화면 규칙 big-text-settings — 375px 휴대폰 폭 · 뿌리 글자 200%(큰 글씨)에서 내 설정 쪽 화면이 옆으로 넘치거나 겹치지 않는다(줄바꿈은 괜찮다).
  * 까닭(2026-12-07 사이트 점검 C-43 · 44 · 45): 문의 화면 '문의하기 / 문의 내역' 알약 묶음이 화면 밖으로 잘림, 약관 화면 문서 탭 · 제목이 오른쪽에서 잘림,
- *   '어디까지 알아서 할까요' 단계 이름 셋이 서로 겹침. 소스 쪽 규칙은 scripts/site-check-doors.test.ts 6).
+ *   '얼마나 맡기실래요' 단계 이름 셋이 서로 겹침. 소스 쪽 규칙은 scripts/site-check-doors.test.ts 6).
  * 화면마다 1배 · 2배로 잰다:
  *   a) 문서가 옆으로 넘치지 않는다(scrollWidth ≤ 창 폭)
  *   b) 보이는 글 · 단추 · 링크가 창 오른쪽 · 왼쪽 밖으로 나가지 않는다
  *   c) 단계 이름(data-autonomy-option)끼리 상자가 겹치지 않는다
  */
 const SCREENS = [
-  { path: "/plan/my/autonomy", name: "어디까지 알아서 할까요" },
+  { path: "/plan/my/autonomy", name: "얼마나 맡기실래요" },
   { path: "/account/support", name: "문의 · 문제 알리기" },
   { path: "/plan/info?doc=business", name: "약관(앱 안)" },
   { path: "/terms", name: "이용약관(바깥)" },

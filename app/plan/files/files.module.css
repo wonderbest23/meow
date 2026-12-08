@@ -1,9 +1,9 @@
 /*
- * 보관함 탭 — 참고 앱 실측 2-6(lib/talk/measured.json files · createSheet · 1dp = 1px):
+ * 모음함 탭 — 참고 앱 실측 2-6(lib/talk/measured.json files · createSheet · 1dp = 1px):
  *   흰 바탕 · 좌우 16 · 제목 22 굵게
  *   나눔 단추: 바탕 #F3F3F3 높이 42 · 안쪽 4 · 고른 칸 흰 34
  *   빈 상태 가운데: 회색 아이콘 54 · 제목 17 #000 · 설명 두 줄 14 #B2B2B2
- *   + 원 44 흰 · 테두리 #E1E1E1 · 오른쪽 16 · 탭 줄 위 15
+ *   [우리 모양 — lib/look/own-look.json files.createButton] 참고 앱의 + 원(44 흰 · 테두리 #E1E1E1 · 오른쪽 16 · 탭 줄 위 15) 대신 제목 줄 오른쪽 '+ 만들기' 글자 단추
  *   만들기 시트 줄 88 · 사이 8 · 바탕 #FAFAFA · 아이콘 타일 48 흰 원 · 제목 16 굵게 · 설명 14 두 줄
  * 날짜 라벨 14 #ACACAC 굵기 500 — 실측 12-1-d(검색 결과 날짜 14 #ACACAC) + 앱 코드 typeDateLabel(14 medium). 시트 줄 모서리 20 = 앱 코드 radiusCard.
  * 대입: 나눔 모서리(알약) · 고른 칸 그림자 없음 · 파일 줄(56 · 타일 40 — 사람 줄 실측) · 설명 회색 #7A7A7A(3-6 실측색).
@@ -27,8 +27,15 @@
 .media { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding-bottom: 72px; }
 .photo { display: block; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: #f4f4f4; }
 .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.plus { position: absolute; right: 16px; bottom: 15px; z-index: 13; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #e1e1e1; border-radius: 50%; background: #ffffff; box-shadow: 0 4px 8px rgb(0 0 0 / .04); color: #000000; cursor: pointer; }
-.plus svg { width: 22px; height: 22px; }
+/* 제목 줄 — 제목(줄 28) + 오른쪽 '+ 만들기'. 단추도 높이 28 이라 제목 자리는 들어가는 동안 모양(FilesHead 만)과 같다. 누르는 자리 44 는 ::before 로 */
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.create { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; margin: 0 -4px 0 0; padding: 0 4px; border: 0; background: transparent; color: var(--ui-ink); font: inherit; font-size: 16px; font-weight: 600; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.create::before { content: ""; position: absolute; inset: -8px -4px; }
+.create svg { width: 20px; height: 20px; }
+.create:focus-visible, .emptyCreate:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+/* 빈 '파일' 칸의 만들기 단추 하나 — 검정 알약(같은 화면 팔레트) */
+.emptyCreate { display: inline-flex; align-items: center; gap: 4px; height: 40px; margin-top: 20px; padding: 0 18px 0 14px; border: 0; border-radius: 999px; background: var(--ui-ink); color: var(--ui-on-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.emptyCreate svg { width: 18px; height: 18px; }
 .kinds { display: grid; gap: 8px; }
 .kind { display: flex; align-items: center; gap: 12px; min-height: 88px; padding: 0 8px 0 14px; border-radius: 20px; background: #fafafa; color: #000000; text-decoration: none; }
 .kindTile { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #ffffff; color: #000000; }
@@ -47,4 +54,4 @@
 :global(html[data-app-theme="dark"]) :is(.emptyTitle, .item, .kind) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.itemTile) { color: var(--ui-icon); }
 :global(html[data-app-theme="dark"]) :is(.kindText) { color: var(--ui-sub); }
-:global(html[data-app-theme="dark"]) :is(.plus, .kindTile) { border-color: var(--ui-ring); background: var(--ui-card); color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) :is(.kindTile) { border-color: var(--ui-ring); background: var(--ui-card); color: var(--ui-ink); }

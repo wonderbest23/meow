@@ -26,7 +26,7 @@ const FAIL: Record<MakeFailure["code"], string> = {
   not_found: "that artifact_id is not one of this founder's artifacts of this kind - call list_artifacts to find the right one, or omit artifact_id to make a new one",
   author_failed: "could not make it right now - say so in one short line and offer to try again",
   invalid: "what was made did not pass the checks - nothing was saved; say you could not make it and offer to try again with a simpler request",
-  full: "the founder's storage is full - nothing was saved; say so and suggest deleting old items in 보관함",
+  full: "the founder's storage is full - nothing was saved; say so and suggest deleting old items in 모음함",
   store_failed: "could not save it right now - nothing was saved; say so in one short line",
   engine_off: "image making is not connected yet - say 오늘창업 is preparing it (\"준비하고 있어요\")",
 };
@@ -58,7 +58,7 @@ function finish(context: TalkToolContext, callId: string, result: MakeResult) {
   const card = artifactCard(callId, result);
   context.emit({ type: "card", card });
   context.turn?.say.push(card.line);
-  return { status: "made", artifact_id: result.summary.id, kind: result.summary.kind, title: result.summary.title, version: result.version.version, created: result.created, note: "It is saved in 보관함 and shown as a card. Tell the founder in one short line; do not describe the code or the file contents. Your turn ends here." };
+  return { status: "made", artifact_id: result.summary.id, kind: result.summary.kind, title: result.summary.title, version: result.version.version, created: result.created, note: "It is saved in 모음함 and shown as a card. Tell the founder in one short line; do not describe the code or the file contents. Your turn ends here." };
 }
 const made = (result: unknown) => (result as { status?: unknown } | null)?.status === "made";
 const COMMON = {
@@ -72,7 +72,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
   {
     name: "make_document", status: "ready", activity: STATUS_WORDS.command, ends: made,
     when: `the founder asks for a document file - a PPT, Word, Excel or PDF (for example 메뉴판 PDF, 행사 안내 PPT, 매출 정리 엑셀), or a change to one already made; ${PREPARING}. ${noTopic("a document", "문서 만들어 줘", "메뉴판 PDF")}`,
-    description: "Make a document file and save it in 보관함 (a card appears). Pass `title`, `format` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and `request`. To change one already made, also pass `artifact_id`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요.",
+    description: "Make a document file and save it in 모음함 (a card appears). Pass `title`, `format` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and `request`. To change one already made, also pass `artifact_id`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요.",
     input_schema: { type: "object", properties: { ...COMMON, format: { type: "string", enum: [...DOC_FORMATS] } }, required: ["title", "format", "request"] },
     available: (context) => Boolean(context.artifacts),
     async run(context, input, callId) {
@@ -85,7 +85,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
   {
     name: "make_image", status: "ready", activity: STATUS_WORDS.command, ends: made,
     when: `the founder asks for a picture - a poster, thumbnail, menu image or SNS image - or a change to one already made; ${PREPARING}. ${noTopic("a picture", "이미지 만들어 줘", "개업 포스터")}`,
-    description: "Draw one image and save it in 보관함 (a card appears). Pass `title`, `request` (what to draw: subject, words on it, style, colors) and `shape` (square for SNS posts, portrait for posters, landscape for banners). To change one already made, also pass `artifact_id`: a new version is saved and the old one stays.",
+    description: "Draw one image and save it in 모음함 (a card appears). Pass `title`, `request` (what to draw: subject, words on it, style, colors) and `shape` (square for SNS posts, portrait for posters, landscape for banners). To change one already made, also pass `artifact_id`: a new version is saved and the old one stays.",
     input_schema: { type: "object", properties: { ...COMMON, shape: { type: "string", enum: ["square", "portrait", "landscape"] } }, required: ["title", "request"] },
     available: (context) => Boolean(context.artifacts),
     async run(context, input, callId) {
@@ -98,7 +98,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
   {
     name: "make_miniapp", status: "ready", activity: STATUS_WORDS.command, ends: made,
     when: `the founder asks for a small app or dashboard they can use (for example 매출 장부, 예약표, 재고 관리, 할 일 목록, 매출 대시보드), or a change to one already made; ${PREPARING}. ${MINIAPP_NO_TOPIC}`,
-    description: "Make a small web app or dashboard and save it in 보관함 (a card appears; it opens full screen). It runs locked in a frame on the founder's phone: no internet, its data is saved for the founder. Pass `title`, `emoji` and `request` (what it should do, what to enter and see). To change one already made, also pass `artifact_id`: a new version is saved, the old one stays, and the saved data is kept.",
+    description: "Make a small web app or dashboard and save it in 모음함 (a card appears; it opens full screen). It runs locked in a frame on the founder's phone: no internet, its data is saved for the founder. Pass `title`, `emoji` and `request` (what it should do, what to enter and see). To change one already made, also pass `artifact_id`: a new version is saved, the old one stays, and the saved data is kept.",
     input_schema: { type: "object", properties: { ...COMMON, emoji: { type: "string", description: "One emoji that stands for it - shown as its icon on the card (for example 📒 for a sales book, 📅 for a booking sheet)." } }, required: ["title", "request", "emoji"] },
     available: (context) => Boolean(context.artifacts),
     async run(context, input, callId) {
@@ -117,7 +117,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       const deps = context.artifacts;
       if (!deps) return off;
       const items = await deps.store.list(context.ownerHash).catch(() => null);
-      if (!items) return { error: "could not read 보관함 right now" };
+      if (!items) return { error: "could not read 모음함 right now" };
       return { items: items.slice(0, 20).map((item) => ({ artifact_id: item.id, kind: item.kind, title: item.title, version: item.version, ...(item.format ? { format: item.format } : {}) })) };
     },
   },

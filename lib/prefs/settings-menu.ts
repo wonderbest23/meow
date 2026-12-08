@@ -2,10 +2,11 @@
  * 내 설정(/plan/my)의 메뉴 표 — 순서 · 묶음 · 줄 하나하나가 어디로 가는지를 한곳에 둔다. 화면(app/plan/my/My.tsx)은 이 표를 그리기만 한다.
  * 순서 · 묶음은 참고 앱 실측(저장소 밖 명세 10 의 2-7 · 원본 캡처)을 따른다:
  *   사용량 카드 → 연결 카드 → [개인정보 · 보안] 안내 카드 + 줄 카드 → [앱 사용] 줄 카드 → [고객 지원] 줄 카드 → 계정 카드
+ *   우리 모양(2026-12-08 — lib/look/own-look.json my.*): 계정 카드를 맨 위로 · 묶음 이름 '앱 설정' · '도움받기'. 나머지 순서 · 줄은 실측 그대로.
  *   참고 앱에만 있는 줄(결제 수단 · 공개 범위 · 계정 보호 · 차단 · 위젯 · 언어 · 의견 · 앱 버전)은 만들지 않는다.
  *   앱에서만 보이는 줄(app: true)은 기기 부품이 있는 새 앱에서만 그린다 — 앱 잠금(참고 앱 '계정 보호 › 앱 잠금', 실측 12-3) · 위젯(실측 2-7). 웹 · 옛 앱에는 없다(AppOnlyRow).
  *   우리에게만 있는 줄(AI 국외 이전 동의 · 맡긴 정보 한 번에 지우기 · 로그아웃 · 회원 탈퇴)은 가장 가까운 묶음에 그대로 둔다.
- *   '어디까지 알아서 할까요'는 참고 앱 '권한' 자리 — 줄을 누르면 하위 화면(3칸 슬라이더)으로 간다. '알림'도 하위 화면(따로 떨어진 알약 줄).
+ *   '얼마나 맡기실래요'(옛 이름 '어디까지 알아서 할까요')는 참고 앱 '권한' 자리 — 줄을 누르면 하위 화면(3칸 슬라이더)으로 간다. '알림'도 하위 화면(따로 떨어진 알약 줄).
  * 줄은 네 가지뿐이다(줄 모양: 아이콘 + 이름 + ›, 설명 없음 — 실측).
  *   href     지금 있는 화면으로 간다. 주소는 저장소에 있는 화면이어야 하고, #칸이 있으면 그 칸이 있어야 한다
  *   soon     아직 없는 설정. 눌러도 가만히 있지 않고 '준비 중' + 지금은 어디서 할 수 있는지(now)를 보인다
@@ -32,12 +33,12 @@ export type MenuRow =
 export type MenuNote = { id: string; title: string; line: string; icon: MenuIcon; href: string };
 export type MenuGroup = { id: "privacy" | "app" | "support"; title: string; note?: MenuNote; rows: ReadonlyArray<MenuRow> };
 
-/** 화면 위에서 아래로 — 카드 · 묶음의 순서(실측 2-7) */
-export const MY_LAYOUT = ["usage", "connections", "privacy", "app", "support", "account"] as const;
+/** 화면 위에서 아래로 — 카드 · 묶음의 순서(실측 2-7, 계정 카드만 맨 위로 — 우리 모양) */
+export const MY_LAYOUT = ["account", "usage", "connections", "privacy", "app", "support"] as const;
 
 /** 하위 화면 — 왼쪽 ← 원 단추 + 가운데 제목, 아래 탭 없음(실측 2-1 · 2-7-2 · 2-7-3) */
 export const MY_SUB_SCREENS = {
-  autonomy: { href: "/plan/my/autonomy", title: "어디까지 알아서 할까요" },
+  autonomy: { href: "/plan/my/autonomy", title: "얼마나 맡기실래요" },
   alerts: { href: "/plan/my/alerts", title: "알림" },
   privacy: { href: "/plan/my/privacy", title: "개인정보 · 보안 안내" },
   aiConsent: { href: "/plan/my/ai-consent", title: "AI 국외 이전 동의" },
@@ -74,19 +75,19 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
       { id: "erase-offers", label: "지난 제안 지우기", icon: "trash", action: "erase-offers" },
       ERASE_ROW,
     ] },
-  { id: "app", title: "앱 사용", rows: [
+  { id: "app", title: "앱 설정", rows: [
     { id: "alerts", label: "알림", icon: "bell", href: MY_SUB_SCREENS.alerts.href },
     { id: "theme", label: "화면 테마", icon: "palette", href: "/plan/settings/preferences#pref-display" },
     // 참고 앱 자리: 앱 사용 › 화면 · 디자인 다음 '위젯'(실측 2-7) — 홈 화면 위젯 미리 보기 + [홈 화면에 추가]. 앱에서만
     { id: "widget", label: MY_SUB_SCREENS.widget.title, icon: "widget", href: MY_SUB_SCREENS.widget.href, app: true },
   ] },
-  { id: "support", title: "고객 지원", rows: [
+  { id: "support", title: "도움받기", rows: [
     { id: "support", label: "문의 · 문제 알리기", icon: "help", href: "/account/support" },
     { id: "policy", label: POLICY_SCREEN_TITLE, icon: "doc", href: "/plan/info?doc=terms" },
   ] },
 ];
 
-/** 맨 아래 계정 카드 — 얼굴 아이콘 + 이메일(없으면 '내 계정') + 회색 한 줄 + ›(실측 2-7) */
+/** 맨 위 계정 카드(참고 앱은 맨 아래) — 얼굴 아이콘 + 이메일(없으면 '내 계정') + 회색 한 줄 + ›(실측 2-7) */
 export const ACCOUNT_CARD: { id: string; fallback: string; line: string; icon: MenuIcon; href: string } = { id: "me", fallback: "내 계정", line: "내 계정", icon: "user", href: "/plan/me" };
 
 /** 대신 하는 일 알림 — 켜고 끄는 단위 셋(운영 표 work_notice_prefs 의 enabled · progress · hidden). 끈 종류는 서버가 아예 보내지 않는다. 설명(line)은 알약 아래 가운데 회색 한 줄 */
