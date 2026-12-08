@@ -103,9 +103,10 @@ const listOf = async (identity: AgentIdentity, d: FriendsDeps) => {
     const add = code(read("app/plan/people/add/page.tsx"));
     assert.match(add, /if \(!gate\.ok\) \{[\s\S]*?notFound\(\); \}\s*if \(!\(await friendsPageOn\(\)\)\) notFound\(\);/, "사람 탭 문을 먼저 지나고 스위치가 꺼져 있으면 없는 화면");
     assert.ok(existsSync(join(ROOT, "app/plan/people/add/loading.tsx")), "들어가는 동안 화면");
+    // 2026-12-08 사장님 "막고있던 모든기능을 다 열어" — 친구는 운영에서 켠다(표 people_links 운영 적용 확인). 남의 AI 대화는 자리만이라 그대로 꺼 둔다
+    assert.match(read("wrangler.jsonc"), new RegExp(`"${PEOPLE_FRIENDS_ENV}": "1"`), "운영 설정에서 친구를 켠다");
     for (const file of ["wrangler.jsonc", "scripts/preview/env.sh", ".env.example", ".env.production"]) {
       if (!existsSync(join(ROOT, file))) continue;
-      assert.ok(!new RegExp(`${PEOPLE_FRIENDS_ENV}"?\\s*[:=]\\s*"?1`).test(read(file)), `${file} 에 친구 기능을 켜 두지 않는다`);
       assert.ok(!new RegExp(`${PEOPLE_AGENT_CHAT_ENV}"?\\s*[:=]\\s*"?1`).test(read(file)), `${file} 에 남의 AI 대화를 켜 두지 않는다`);
     }
   });

@@ -44,6 +44,7 @@ suites.push("business-design");
 suites.push("agent-recipes", "agent-service-brief", "agent-auto-fill", "agent-board", "agent-chat", "agent-offer", "agent-run", "agent-vault-sealed", "agent-claude-brain", "agent-remote", "agent-api", "agent-server", "agent-runner-drain", "agent-connections", "agent-vault-api", "agent-vault-log", "vault-access", "agent-connect-run", "agent-offices", "agent-identity");
 suites.push("agent-open-switch", "agent-guest-nosave", "agent-live-isolation"); // 서버 브라우저 대행을 손님에게 여는 스위치 AGENT_OPEN_TO_ALL — 운영자 문 한 곳(lib/agent/remote/access.ts) · 꺼짐 = 지금과 같다 · 손님 실행은 작업 서버가 저장 금지(allowSave:false — 금고 없이 · saveLogin 무시) · 예약 실행은 따로 둔 문 · 시작 못 한 일은 하루 횟수에 안 셈 · 실시간 통로는 자기 작업 것만
 suites.push("open-to-all-pairs"); // 모두에게 열기(*_OPEN_TO_ALL)가 켜진 기능은 주 값(…_ENABLED)도 켜짐 — wrangler.jsonc vars 짝 검사(2026-12-06 웹 검색 · 예약이 운영에서 꺼져 있던 버그)
+suites.push("feature-switches-open"); // 막아 둔 손님 기능이 없게 — 스위치 한 표(ops/feature-switches.ts)와 운영 설정이 맞고, 운영자 조건은 허용 목록에만(2026-12-08 사장님 "막고있던 모든기능을 다 열어")
 suites.push("open-all-signed-in", "open-to-all"); // open-to-all = 로그인한 계정은 운영자든 아니든 같은 문 · 같은 한도(코드 기본값, 2026-12-06 사장님 "그냥 오픈하라고") · 모두에게 열기 — 운영자에게만 보이던 문을 로그인한 모든 계정에게 한 스위치로 · 돈 · 한도 · 관리는 운영자만 · 문 목록 한 표(lib/access/feature-gates.ts) · 꺼지면 무변화(2026-12-06 사장님 "그냥 다 열어")
 suites.push("business-facts", "business-facts-answer", "login-claim-empty-guest", "reply-suggestion-once", "test-price");
 suites.push("business-launch-shape");
