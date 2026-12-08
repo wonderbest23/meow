@@ -181,6 +181,7 @@ suites.push("ai-consent-step"); // 동의 단계 — 대화 화면 위 시트 �
 suites.push("sheet-open-top"); // 아래에서 올라오는 시트 전부가 열린 모양 규칙(scripts/ui-rules.d/sheet-open-top.mjs) 표에 있다
 suites.push("talk-entry");
 suites.push("connect-mcp");
+suites.push("integrations-connect", "integrations-send"); // 문자 · 알림톡 · 전자서명 열쇠 연결과 보내기(가짜 업체 — 실제 업체 · AI 0)
 suites.push("account-consents"); // 내 계정 › 동의 표(종류 × 상태 × 바꾼 때) — 끄면 광고 알림 · 진행 단계 문자 · AI 길이 실제로 멈춘다 · 계정 정보는 가진 값만(2026-12-06)
 suites.push("ref-look-me-login-loading"); // 내 계정 · 로그인 · 불러오는 중 — 참고 앱 모양 한 벌(값은 실측 표에서, 2026-12-06)
 suites.push("app-push", "phone-vault", "push-shared-table", "app-device", "native-caller-gate"); // 앱 부품은 앱이 받아 주는 출처에서만

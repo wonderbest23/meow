@@ -53,6 +53,8 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "I18N_ENABLED", state: "on", what: "화면 언어 고르기(5개 언어)" },
   { env: "APP_LOCK_ENABLED", state: "on", what: "앱 잠금(기기 잠금으로 열기 — 서버에 가는 것 없음)" },
   { env: "MCP_CONNECT_ENABLED", state: "on", what: "앱 · 서비스 연결(MCP) — 연결 열쇠 비밀값(CONNECT_VAULT_KEY)이 없으면 코드가 그대로 꺼 둔다" },
+  { env: "INTEGRATIONS_CONNECT_ENABLED", state: "on", what: "문자 · 알림톡 · 전자서명 열쇠 연결(나 › 앱 · 서비스 연결) — 연결 열쇠(CONNECT_VAULT_KEY)가 없으면 코드가 그대로 꺼 둔다" },
+  { env: "INTEGRATIONS_SEND_ENABLED", state: "owner", what: "대화에서 문자 · 알림톡 · 서명 요청 보내기(send_text · request_signature)", why: "개인정보 처리방침에 '문자 · 서명 업체에 받는 사람 번호 · 글을 넘긴다'는 한 줄을 사장님 OK 뒤 넣고, 실제 업체 열쇠로 한 번 보내 본 다음 켠다" },
   { env: "STAFF_LEARN_ENABLED", state: "on", what: "업무 가르치기(보여 주며 가르치기 — AI 0번)" },
   // 비밀값이 더 필요
   { env: "PUSH_ENABLED", state: "secret", what: "앱 알림(아이폰 · 안드로이드)", secrets: ["APNS_AUTH_KEY", "APNS_KEY_ID", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT"] },

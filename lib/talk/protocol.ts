@@ -11,6 +11,7 @@ import type { WorkCard } from "../work/checklist";
 import type { TalkArtifactCard } from "../artifacts/types";
 import type { TalkCompare } from "./compare";
 import type { SettingsLinkCard } from "../agent/connection-settings";
+import type { TalkOutboundCard } from "../integrations/card";
 import type { TalkAttachment, TalkFileMeta } from "./attach";
 import type { TalkFrom } from "./from";
 import type { TalkReaction } from "./reactions";
@@ -53,6 +54,8 @@ export type TalkCard =
   | { kind: "vault_login"; id: string; title: string; line: string; site: string; state: "saved" | "sent" | "superseded" }
   /** 전화 대행 카드 — 도구 place_call 이 낸다(lib/phone/tool.ts). 승인 카드로 그리고, 답과 통화 진행은 화면이 적어 둔다(lib/talk/call-card.ts — chosen · live · ended) */
   | TalkCallCard
+  /** 바깥 연동 카드 — 문자 · 알림톡 · 서명 요청 승인 카드와 연결 안내(lib/integrations/card.ts · tools.ts). 답 · 결과는 화면이 적어 둔다 */
+  | TalkOutboundCard
   /** 예약 확인 카드 — AI 가 쓴 초안(draft_schedule). 손님이 [예약하기]를 눌러야 확정된다(lib/schedule/tool.ts · 실측 선택지 카드 모양) */
   | { kind: "schedule"; id: string; scheduleId: string; title: string; line: string; question: string; options: { id: string; label: string }[] }
   /** 결과물 카드 — 문서 · 그림 · 미니앱을 만들었거나 고쳤다(lib/artifacts/talk.ts). 생김새는 참고 앱 실측 대기 */

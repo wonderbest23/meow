@@ -26,6 +26,7 @@ import type { TalkCard, TalkEvent, TalkResultKind } from "./protocol";
 import { stopWorkTool, type StopOutcome } from "./stop";
 import { changeWorkTool } from "./change-work";
 import { PLACE_CALL_TOOL, type TalkPhone } from "../phone/tool";
+import { INTEGRATION_TOOLS, type TalkIntegrations } from "../integrations/tools";
 import { SCHEDULE_TOOLS, type ScheduleToolDeps } from "../schedule/tool";
 import type { WaitToolDeps } from "../wait/tool";
 import { SETTINGS_TOOLS } from "./settings-tool";
@@ -110,6 +111,8 @@ export type TalkToolContext = {
   documents?: TalkDocuments;
   /** 전화 대행(place_call) — 운영자 + TALK_PHONE_ENABLED 일 때만 있다(lib/talk/calls-server.ts) */
   phone?: TalkPhone;
+  /** 바깥 연동(send_text · request_signature) — INTEGRATIONS_SEND_ENABLED + 서명 열쇠일 때만 있다(lib/integrations/server.ts). 열쇠는 없다 — 카드 · 표만 만든다 */
+  integrations?: TalkIntegrations;
   /** 예약 초안 쓰기(draft_schedule) — 운영자 + TALK_SCHEDULE_ENABLED 일 때만 있다(lib/schedule/tool.ts). 확정은 손님 단추뿐 */
   schedule?: ScheduleToolDeps;
   /** 기다렸다 깨어나 잇기(wait_for · stop_wait · wait_reply) — TALK_WAIT_ENABLED 일 때만 있다(lib/wait/server.ts talkWaitWiring). 도구 자체도 그때만 덧붙는다(lib/wait/wire.ts) */
@@ -589,6 +592,8 @@ export const TALK_TOOLS: TalkTool[] = [
     },
   },
   PLACE_CALL_TOOL,
+  // 문자 · 알림톡 · 서명 요청 — 승인 카드만 낸다(lib/integrations/tools.ts). context.integrations 가 있을 때만 AI 에게 준다
+  ...INTEGRATION_TOOLS,
   ...SCHEDULE_TOOLS,
   ...SETTINGS_TOOLS,
   // 결과물 만들기(문서 · 그림 · 미니앱 · 목록) — lib/artifacts/talk.ts. context.artifacts 가 있을 때만 AI 에게 준다

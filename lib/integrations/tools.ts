@@ -1,0 +1,151 @@
+import { STATUS_WORDS } from "../agent/status-words";
+import type { TalkTool, TalkToolContext } from "../talk/tools";
+import { checkPhoneNumber } from "../phone/number";
+import { INTEGRATIONS_HREF, type TalkOutboundCard } from "./card";
+import type { IntegrationEntry } from "./catalog";
+import type { Signer } from "./esign/port";
+import type { SmsTemplate } from "./sms/port";
+import { AD_REFUSAL, checkRecipients, fillTemplate, isAdText, NIGHT_REFUSAL, quietHours, showNumber, textEstimate, textKind, type TextKind } from "./text-rules";
+
+/*
+ * AI 도구 둘 — 전화 걸기(place_call)와 같은 세 단: 도구는 **카드만** 낸다(서명된 표를 품은 승인 카드) → 손님이 [보내기] → /api/talk/outbound 가 표를 확인하고 보낸다.
+ *   send_text          문자(SMS/LMS) 또는 알림톡(검수된 템플릿만). 받는 번호는 손님이 이 대화에서 말한 휴대폰 번호만 · 20명까지 · 광고 · 밤(21~8시) 거절 · 종류는 바이트로 코드가 · 어림 요금
+ *   request_signature  모음함의 문서를 PDF 로 모두싸인 서명 요청. 서명자 이름 · 휴대폰(카카오톡) 또는 메일은 손님이 이 대화에서 말한 것만 · 기한 1~14일
+ *   연결 없음          카드 대신 연결 화면을 여는 카드 한 장(mode need) — 열쇠는 AI · 대화에 오지 않는다
+ * 손님 계정 · 스위치(INTEGRATIONS_SEND_ENABLED)가 켜졌을 때만 AI 에게 간다(context.integrations — lib/integrations/server.ts). 열쇠는 도구 입력 · 결과 어디에도 없다.
+ * 규칙 시험: scripts/integrations-send.test.ts
+ */
+export type TalkIntegrations = {
+  /** 문자 업체 연결 — 없으면 null. senders: 업체에 등록된 활성 발신번호 */
+  texting(): Promise<{ entry: IntegrationEntry; senders: string[] } | null>;
+  templates(provider: string): Promise<SmsTemplate[]>;
+  signing(): Promise<{ entry: IntegrationEntry } | null>;
+  /** 모음함 문서 — 번호를 주면 그 항목, 'latest' 면 가장 최근 문서. 이 계정 것만 */
+  document(ref: string): Promise<{ artifactId: string; version: number; title: string } | null>;
+  /** 승인 전 표에 서명(주인 · 기한은 서버가 채운다) */
+  textTicket(spec: { id: string; provider: string; from: string; to: string[]; type: TextKind; text: string; template?: { id: string; channelId: string; values: Record<string, string> } }): Promise<string>;
+  signTicket(spec: { id: string; provider: string; artifactId: string; version: number; title: string; signer: Signer; days: number }): Promise<string>;
+};
+
+const clean = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim().slice(0, max) : "");
+const squash = (text: string) => text.normalize("NFC").toLowerCase().replace(/\s+/g, "");
+const saidIt = (value: string, said: readonly string[]) => { const needle = squash(value); return needle.length > 0 && said.some((line) => squash(String(line ?? "")).includes(needle)); };
+
+function needCard(callId: string, what: "문자" | "전자서명", provider: string): TalkOutboundCard {
+  return { kind: "outbound", id: callId, mode: "need", title: what === "문자" ? "문자 업체 연결" : "전자서명 업체 연결", line: what === "문자" ? "내 문자 업체 열쇠를 연결하면 대화에서 바로 보낼 수 있어요." : "내 전자서명 업체 열쇠를 연결하면 대화에서 서명을 요청할 수 있어요.", emoji: "🔗", site: "", rows: [], verb: "연결", question: "", href: `${INTEGRATIONS_HREF}?integration=${provider}` };
+}
+
+export const SEND_TEXT_TOOL: TalkTool = {
+  name: "send_text", status: "ready", activity: STATUS_WORDS.command,
+  when: "the founder asks you to send a text message (문자) or a KakaoTalk 알림톡 to people from their own registered number - information messages only (예약 확인 · 안내 · 결과 알림), never advertising. Only to mobile numbers the founder gave in this chat",
+  description: "Prepare a text message (SMS/LMS) or a 알림톡 sent from the founder's own messaging account. This only shows an approval card with the sending number, recipients, the full text, the type and an estimated cost - nothing is sent until the founder taps 보내기 on that card. Information messages only: advertising (광고) texts are refused, and nothing is sent between 21:00 and 08:00 Korea time. For 알림톡 pass `template` (the name of one of the founder's approved templates) and `variables` (value for every #{variable}); otherwise pass `text`.",
+  input_schema: { type: "object", properties: {
+    to: { type: "array", items: { type: "string" }, description: "1-20 mobile numbers, exactly as the founder wrote them in this chat." },
+    text: { type: "string", description: "The full Korean message (for a text). Short and polite; up to 1,000 Korean characters." },
+    template: { type: "string", description: "For 알림톡 only: the template name (or id) to use." },
+    variables: { type: "object", description: "For 알림톡 only: {variable name: value} for every #{variable} in the template." },
+    from: { type: "string", description: "Optional: which registered sending number to use, if the founder said one." },
+  }, required: ["to"] },
+  ends: (result) => ["waiting_for_approval", "needs_connection"].includes(String((result as { status?: unknown } | null)?.status)),
+  available: (context) => Boolean(context.integrations),
+  async run(context: TalkToolContext, input, callId) {
+    const integrations = context.integrations;
+    if (!integrations) return { error: "texting is not available right now" };
+    const who = checkRecipients(input.to, context.said);
+    if (!who.ok) return { error: who.why };
+    if (quietHours(context.now())) return { status: "refused", error: NIGHT_REFUSAL };
+    const texting = await integrations.texting().catch(() => null);
+    if (!texting) {
+      context.emit({ type: "card", card: needCard(callId, "문자", "solapi") });
+      context.turn?.say.push("문자를 보내려면 먼저 문자 업체를 연결해 주세요.");
+      return { status: "needs_connection", note: "The founder has no messaging account connected. A card that opens the connection screen is shown. Nothing was sent. Your turn ends here." };
+    }
+    if (!texting.senders.length) return { error: "the founder's messaging account has no registered sending number - tell them to register one in their 솔라피 console first" };
+    const wanted = clean(input.from, 30).replace(/\D/g, "");
+    const from = wanted && texting.senders.includes(wanted) ? wanted : texting.senders[0];
+    let type: TextKind, text: string, template: { id: string; channelId: string; values: Record<string, string> } | undefined, templateName = "";
+    const asked = clean(input.template, 80);
+    if (asked) {
+      if (!texting.entry.jobs.some((job) => job.job === "alimtalk" && job.status === "ready")) return { error: "알림톡 is not available for this account" };
+      const list = await integrations.templates(texting.entry.id).catch(() => []);
+      const found = list.find((row) => row.id === asked || row.name === asked);
+      if (!found) return { error: list.length ? `use one of the founder's approved templates: ${list.map((row) => row.name).slice(0, 20).join(", ")}` : "the founder has no approved 알림톡 template - send a normal text instead or ask them to get a template approved" };
+      const filled = fillTemplate(found.content, found.variables, input.variables);
+      if (!filled.ok) return { error: filled.why };
+      type = "ATA"; text = filled.text; template = { id: found.id, channelId: found.channelId, values: filled.values }; templateName = found.name;
+    } else {
+      text = clean(input.text, 1200);
+      if (!text) return { error: "write the message text" };
+      if (isAdText(text)) return { status: "refused", error: AD_REFUSAL };
+      const kind = textKind(text);
+      if (!kind) return { error: "the text is too long - keep it under 1,000 Korean characters" };
+      type = kind;
+    }
+    const estimate = textEstimate(texting.entry, type, who.to.length);
+    const ticket = await integrations.textTicket({ id: callId, provider: texting.entry.id, from, to: who.to, type, text, ...(template ? { template } : {}) });
+    const rows = [
+      { name: "보내는 번호", value: showNumber(from) },
+      { name: "받는 사람", value: who.to.map(showNumber).join(", ") },
+      ...(templateName ? [{ name: "템플릿", value: templateName }] : []),
+      { name: "글", value: text },
+      { name: "종류", value: type === "ATA" ? "알림톡" : type === "SMS" ? "단문(SMS)" : "장문(LMS)" },
+      ...(estimate ? [{ name: "요금", value: estimate.line }] : []),
+    ];
+    const title = type === "ATA" ? "알림톡 보내기" : "문자 보내기";
+    context.emit({ type: "card", card: { kind: "outbound", id: callId, mode: "text", title, line: `${who.to.length}명에게 보낼게요.`, emoji: "✉️", site: texting.entry.name, rows, verb: "보내기", question: "이대로 보낼까요?", ticket } });
+    context.turn?.say.push(`${who.to.length}명에게 보낼 ${type === "ATA" ? "알림톡을" : "문자를"} 준비했어요. 카드에서 [보내기]를 누르면 보내요.`);
+    return { status: "waiting_for_approval", sent: false, recipients: who.to.length, type, note: "Only an approval card is shown. Nothing has been sent. It is sent only when the founder taps 보내기 on the card. Do not say you sent it. Your turn ends here." };
+  },
+};
+
+export const REQUEST_SIGNATURE_TOOL: TalkTool = {
+  name: "request_signature", status: "ready", activity: STATUS_WORDS.command,
+  when: "the founder asks you to send a document from their 모음함 (contract, 근로계약서, 약정서 …) to someone for an electronic signature - only to a person whose name and mobile number or email the founder gave in this chat",
+  description: "Prepare an electronic signature request (모두싸인, from the founder's own account) for a document in the founder's 모음함. This only shows an approval card with the document name, signer, where the request goes and the deadline - nothing is sent until the founder taps the card button. `document`: the 모음함 item id, or \"latest\" for the document just made in this chat. `signer_name` and `signer_contact` (a mobile number → sent by KakaoTalk, or an email) exactly as the founder wrote them. `days`: 1-14 (default 7).",
+  input_schema: { type: "object", properties: {
+    document: { type: "string", description: "모음함 item id, or \"latest\"." },
+    signer_name: { type: "string", description: "Signer's name as the founder wrote it." },
+    signer_contact: { type: "string", description: "Signer's mobile number or email, exactly as the founder wrote it." },
+    days: { type: "number", description: "Days the signer has to sign (1-14, default 7)." },
+  }, required: ["document", "signer_name", "signer_contact"] },
+  ends: (result) => ["waiting_for_approval", "needs_connection"].includes(String((result as { status?: unknown } | null)?.status)),
+  available: (context) => Boolean(context.integrations),
+  async run(context: TalkToolContext, input, callId) {
+    const integrations = context.integrations;
+    if (!integrations) return { error: "signature requests are not available right now" };
+    const name = clean(input.signer_name, 30).replace(/\s+/g, " ");
+    if (!name || /[/?<>\\":*|₩]/.test(name) || !saidIt(name, context.said)) return { error: "the founder did not give this signer name in the chat - ask them for it" };
+    const contact = clean(input.signer_contact, 120);
+    let signer: Signer;
+    if (/^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,24}$/.test(contact)) {
+      if (!saidIt(contact, context.said)) return { error: "the founder did not give this email in the chat - ask them for it" };
+      signer = { name, via: "email", contact };
+    } else {
+      const number = checkPhoneNumber(contact, context.said);
+      if (!number.ok) return { error: number.why };
+      if (!/^01[016789]/.test(number.digits)) return { error: "signature requests go to a mobile number (KakaoTalk) or an email" };
+      signer = { name, via: "kakao", contact: number.digits };
+    }
+    const signing = await integrations.signing().catch(() => null);
+    if (!signing) {
+      context.emit({ type: "card", card: needCard(callId, "전자서명", "modusign") });
+      context.turn?.say.push("서명을 요청하려면 먼저 전자서명 업체를 연결해 주세요.");
+      return { status: "needs_connection", note: "The founder has no e-signature account connected. A card that opens the connection screen is shown. Nothing was sent. Your turn ends here." };
+    }
+    const doc = await integrations.document(clean(input.document, 60) || "latest").catch(() => null);
+    if (!doc) return { error: "no such document in the founder's 모음함 - make the document first (make_document) or ask which one" };
+    const days = Math.min(14, Math.max(1, Math.round(typeof input.days === "number" && Number.isFinite(input.days) ? input.days : 7)));
+    const ticket = await integrations.signTicket({ id: callId, provider: signing.entry.id, artifactId: doc.artifactId, version: doc.version, title: doc.title, signer, days });
+    const rows = [
+      { name: "문서", value: doc.title },
+      { name: "서명할 사람", value: name },
+      { name: "받을 곳", value: signer.via === "kakao" ? `카카오톡 ${showNumber(signer.contact)}` : `메일 ${signer.contact}` },
+      { name: "기한", value: `${days}일` },
+    ];
+    context.emit({ type: "card", card: { kind: "outbound", id: callId, mode: "sign", title: "서명 요청", line: `${name}님께 서명을 요청할게요.`, emoji: "✍️", site: signing.entry.name, rows, verb: "서명 요청 보내기", question: "이대로 서명을 요청할까요?", ticket } });
+    context.turn?.say.push(`${name}님께 보낼 서명 요청을 준비했어요. 카드에서 [서명 요청 보내기]를 누르면 보내요.`);
+    return { status: "waiting_for_approval", sent: false, note: "Only an approval card is shown. Nothing has been sent. It is sent only when the founder taps the card button; the signed copy goes to 모음함 when everyone has signed. Do not say you sent it. Your turn ends here." };
+  },
+};
+
+export const INTEGRATION_TOOLS: TalkTool[] = [SEND_TEXT_TOOL, REQUEST_SIGNATURE_TOOL];
