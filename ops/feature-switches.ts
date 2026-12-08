@@ -53,6 +53,8 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "I18N_ENABLED", state: "on", what: "화면 언어 고르기(5개 언어)" },
   { env: "APP_LOCK_ENABLED", state: "on", what: "앱 잠금(기기 잠금으로 열기 — 서버에 가는 것 없음)" },
   { env: "MCP_CONNECT_ENABLED", state: "on", what: "앱 · 서비스 연결(MCP) — 연결 열쇠 비밀값(CONNECT_VAULT_KEY)이 없으면 코드가 그대로 꺼 둔다" },
+  { env: "INTEGRATIONS_CONNECT_ENABLED", state: "on", what: "문자 · 알림톡 · 전자서명 열쇠 연결(나 › 앱 · 서비스 연결) — 연결 열쇠(CONNECT_VAULT_KEY)가 없으면 코드가 그대로 꺼 둔다" },
+  { env: "INTEGRATIONS_SEND_ENABLED", state: "owner", what: "대화에서 문자 · 알림톡 · 서명 요청 보내기(send_text · request_signature)", why: "개인정보 처리방침에 '문자 · 서명 업체에 받는 사람 번호 · 글을 넘긴다'는 한 줄을 사장님 OK 뒤 넣고, 실제 업체 열쇠로 한 번 보내 본 다음 켠다" },
   { env: "STAFF_LEARN_ENABLED", state: "on", what: "업무 가르치기(보여 주며 가르치기 — AI 0번)" },
   // 비밀값이 더 필요
   { env: "PUSH_ENABLED", state: "secret", what: "앱 알림(아이폰 · 안드로이드)", secrets: ["APNS_AUTH_KEY", "APNS_KEY_ID", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT"] },
@@ -61,6 +63,7 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "ACCOUNT_SECURITY_ENABLED", state: "secret", what: "계정 보호(전화 확인 · 인증 앱 · 나라)", secrets: ["ACCOUNT_SECURITY_KEY", "ACCOUNT_SMS_PROVIDER", "ACCOUNT_SMS_API_KEY", "ACCOUNT_SMS_SENDER"] },
   { env: "VAULT_INFO_ENABLED", state: "secret", what: "금고의 주소 · 전화 · 카드 이름표", secrets: ["PROFILE_VAULT_KEY"] },
   { env: "TALK_VOICE_ENABLED", state: "secret", what: "음성 대화 · 받아쓰기", secrets: ["음성 업체 세 자리(전송 · 받아쓰기 · 말소리)의 열쇠"] },
+  { env: "BUSINESS_CHECK_ENABLED", state: "secret", what: "사업자 확인(국세청 사업자등록 진위 · 상태 조회 — 대화 도구 check_business_number)", secrets: ["DATA_GO_KR_SERVICE_KEY(공공데이터포털 '국세청 사업자등록정보 진위확인 및 상태조회' 활용 신청 — 자동 승인 · 무료)"] },
   { env: "TALK_VOICE_CALL_ENABLED", state: "secret", what: "음성 대화 화면(음성 스위치와 짝)", secrets: ["음성 업체 열쇠"] },
   // 바깥 계약 · 심사
   { env: "TALK_PHONE_ENABLED", state: "contract", what: "AI 전화 걸기", why: "02 번호 SIP 회선 계약 · 통화 녹취 고지 먼저" },

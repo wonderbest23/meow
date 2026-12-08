@@ -1,0 +1,134 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useState } from "react";
+import { ChevronRight, Plus, X } from "lucide-react";
+import { useT } from "../../../../lib/i18n/client";
+import { useBackLayer } from "../../../../lib/client/back-stack";
+import { INTEGRATION_GROUPS } from "../../../../lib/integrations/catalog";
+import type { IntegrationView } from "../../../../lib/integrations/service";
+import { AppTile } from "./AppTile";
+import styles from "./apps.module.css";
+import own from "./integrations.module.css";
+
+/*
+ * 앱 · 서비스 연결 › '문자 · 알림톡' · '전자서명' 묶음(lib/integrations/catalog.ts 의 표 그대로). 줄은 앱 줄과 같은 모양(apps.module.css).
+ *   줄을 누르면 아래에서 시트가 열린다 — 할 수 있는 일 한 줄 · 먼저 모을 것 · 가입하러 가기 · 넣을 칸 · [연결]
+ *   연결한 뒤   보내는 번호 · 잔액 · 카카오 채널 · [끊기](한 번 더 묻는다)
+ *   열쇠는 이 화면에서 서버로 한 번 보낼 뿐 다시 받지 않는다 — 연결한 뒤에는 칸도 끝 네 자리도 보이지 않는다
+ *   ?integration=solapi 로 오면(대화의 '연결하러 가기' 카드) 그 시트가 바로 열린다
+ */
+export function IntegrationsSection({ items, send, open }: { items: IntegrationView[]; send: boolean; open: string | null }) {
+  const [picked, setPicked] = useState<string | null>(open && items.some((item) => item.id === open) ? open : null);
+  const item = items.find((row) => row.id === picked) ?? null;
+  const tr = useT();
+  return <>
+    {INTEGRATION_GROUPS.map((group) => {
+      const rows = items.filter((row) => row.group === group.id);
+      if (!rows.length) return null;
+      return <section key={group.id} className={styles.group} aria-labelledby={`integrations-${group.id}`} data-integrations-group={group.id}>
+        <h2 id={`integrations-${group.id}`} className={styles.groupHead}><b className={styles.groupTitle}>{group.label}</b></h2>
+        {rows.map((row) => <button key={row.id} type="button" className={styles.row} onClick={() => setPicked(row.id)} data-integrations-row={row.id} data-state={row.connection ? "connected" : row.ready ? "ready" : "soon"}>
+          <AppTile name={row.name} kind="row" />
+          <span className={styles.rowText}><b>{row.name}</b><span>{row.connection ? tr("integ.connected") : row.ready ? row.summary : tr("integ.soon")}</span></span>
+          {row.connection ? <ChevronRight className={styles.rowChevron} strokeWidth={2} aria-label={tr("integ.connected")} /> : <Plus className={styles.rowPlus} strokeWidth={1.5} aria-hidden="true" />}
+        </button>)}
+      </section>;
+    })}
+    {item && <IntegrationSheet key={item.id} item={item} send={send} onClose={() => setPicked(null)} />}
+  </>;
+}
+
+type Reply = { ok?: boolean; error?: { message?: string } };
+
+function IntegrationSheet({ item, send, onClose }: { item: IntegrationView; send: boolean; onClose(): void }) {
+  const router = useRouter();
+  const tr = useT();
+  const titleId = useId();
+  const formId = useId();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState("");
+  const [asking, setAsking] = useState(false);
+  const filled = item.fields.every((field) => new RegExp(field.pattern).test((values[field.name] ?? "").trim()));
+
+  // 뒤로 가기 · Esc 로 시트를 닫는다(뒤로 표 lib/client/back-stack.ts)
+  useBackLayer(true, onClose);
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+
+  const call = async (method: "POST" | "DELETE", body: unknown) => {
+    setBusy(true); setWhy("");
+    const reply = await fetch("/api/integrations", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then(async (res) => ((await res.json().catch(() => ({}))) as Reply)).catch((): Reply => ({ error: { message: tr("integ.network") } }));
+    setBusy(false);
+    if (!reply.ok) { setWhy(reply.error?.message || tr("integ.retry")); return; }
+    setValues({}); setAsking(false);
+    router.refresh();
+  };
+
+  const connection = item.connection;
+  return <div className={own.scrim} onClick={onClose} data-integrations-sheet={item.id}>
+    <div className={own.sheet} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
+      <div className={own.top}>
+        <AppTile name={item.name} kind="row" />
+        <h2 id={titleId} className={own.name}>{item.name}</h2>
+        <button type="button" className={own.close} onClick={onClose} aria-label={tr("integ.close")} data-integrations-close=""><X strokeWidth={2} aria-hidden="true" /></button>
+      </div>
+      <div className={own.body}>
+      <p className={own.summary}>{item.summary}</p>
+
+      {!item.ready && <p className={own.note} data-integrations-why="">{item.why}</p>}
+
+      {item.ready && connection && <>
+        <dl className={own.facts} data-integrations-status="">
+          {connection.senders.length > 0 && <div><dt>{tr("integ.senders")}</dt><dd>{connection.senders.map(showNumber).join(", ")}</dd></div>}
+          {connection.balance !== null && <div><dt>{tr("integ.balance")}</dt><dd>{tr("integ.won", { n: connection.balance.toLocaleString("ko-KR") })}</dd></div>}
+          {connection.channels.length > 0 && <div><dt>{tr("integ.channels")}</dt><dd>{connection.channels.join(", ")}</dd></div>}
+          {item.group === "message" && connection.checked && connection.senders.length === 0 && <div><dt>{tr("integ.senders")}</dt><dd>{tr("integ.noSenders")}</dd></div>}
+          {!connection.checked && <div><dt>{tr("integ.state")}</dt><dd>{tr("integ.unreachable")}</dd></div>}
+        </dl>
+        <p className={own.note}>{tr(send ? "integ.sendOn" : "integ.sendOff")}</p>
+      </>}
+
+      {item.ready && !connection && <>
+        <h3 className={own.sub}>{tr("integ.prepare")}</h3>
+        <ol className={own.prep}>
+          {item.prepare.map((step) => <li key={step.what}><b>{step.what}</b><span>{step.where} · {step.days}</span></li>)}
+        </ol>
+        <a className={own.signup} href={item.signupUrl} target="_blank" rel="noopener noreferrer" data-integrations-signup="">{tr("integ.signup")}</a>
+        <form id={formId} className={own.form} onSubmit={(event) => { event.preventDefault(); if (filled && !busy) void call("POST", { provider: item.id, fields: Object.fromEntries(item.fields.map((field) => [field.name, (values[field.name] ?? "").trim()])) }); }}>
+          {item.fields.map((field) => <label key={field.name} className={own.field}>
+            <span>{field.label}</span>
+            <input type={field.secret ? "password" : field.name === "email" ? "email" : "text"} value={values[field.name] ?? ""} placeholder={field.placeholder} autoComplete="off" autoCapitalize="off" spellCheck={false}
+              onChange={(event) => setValues((now) => ({ ...now, [field.name]: event.target.value }))} data-integrations-field={field.name} />
+          </label>)}
+        </form>
+      </>}
+      </div>
+
+      {why && <p className={own.fail} role="alert">{why}</p>}
+
+      {item.ready && connection && <div className={own.foot}>
+        {asking ? <div className={own.ask} role="alertdialog" aria-label={tr("integ.cutAsk")}>
+          <p>{tr("integ.cutLine")}</p>
+          <button type="button" className={styles.blackPill} disabled={busy} onClick={() => void call("DELETE", { id: connection.id })} data-integrations-cut-yes="">{tr("integ.cutYes")}</button>
+          <button type="button" className={styles.textButton} onClick={() => setAsking(false)} data-integrations-cut-no="">{tr("integ.cutNo")}</button>
+        </div> : <button type="button" className={own.cut} onClick={() => setAsking(true)} data-integrations-cut="">{tr("integ.cut")}</button>}
+      </div>}
+
+      {item.ready && !connection && <div className={own.foot}>
+        <button type="submit" form={formId} className={styles.blackPill} disabled={!filled || busy} data-integrations-connect="">{tr(busy ? "integ.checking" : "integ.connect")}</button>
+      </div>}
+    </div>
+  </div>;
+}
+
+/** 01012345678 → 010-1234-5678 (손님 자기 번호라 가리지 않는다) */
+function showNumber(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  return digits.length === 11 ? `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}` : digits.length === 10 ? `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}` : value;
+}

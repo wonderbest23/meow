@@ -38,6 +38,7 @@ import { talkMemoryTools } from "../../../lib/talk/memory";
 import { connectionSettingsEnabled } from "../../../lib/agent/connection-settings";
 import { talkMemoryServer } from "../../../lib/talk/memory-server";
 import { talkPhone } from "../../../lib/talk/calls-server";
+import { talkIntegrations } from "../../../lib/integrations/server";
 import { scheduleToolDeps } from "../../../lib/schedule/server";
 import { talkWaitWiring } from "../../../lib/wait/server";
 import { withWaitState, withWaitTools } from "../../../lib/wait/wire";
@@ -104,6 +105,8 @@ export async function POST(request: Request) {
   const startDeps = { ...agentDeps, readAutonomy: async () => autonomy };
   // 전화 대행(place_call) — 운영자 + TALK_PHONE_ENABLED 일 때만(lib/talk/calls-server.ts). 쿠키를 읽으므로 답을 흘려보내기 전에
   const phone = await talkPhone(identity).catch(() => undefined);
+  // 문자 · 알림톡 · 서명 요청(send_text · request_signature) — INTEGRATIONS_SEND_ENABLED + 서명 열쇠일 때만, 로그인한 모든 계정(lib/integrations/server.ts). 열쇠는 도구에 가지 않는다
+  const integrations = await talkIntegrations(identity).catch(() => undefined);
   // 내장 도구(날씨 · 길찾기 · X 검색 · 당근 매물 · 주차장) — 운영자 + 스위치 + 업체가 있을 때만. 없으면 도구 표 · 지침이 예전 그대로(lib/talk/builtin/server.ts)
   const builtin = talkBuiltinTools({ operator: sees });
   const tools = talkToolsWith(builtin);
@@ -219,6 +222,7 @@ export async function POST(request: Request) {
           // 서류 준비 — 운영자에게만. 이번 말에 붙여 넣은 글 · 첨부한 사진 · 파일을 읽는다(lib/talk/attach.ts). 저장 위치는 lib/talk/server.ts talkWorkStore 한 곳
           documents: talkDocuments({ operator: sees, deps: talkWorkDeps(config, { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, abort.signal), message: turn.message, files: attachmentUploads(turn.attachments ?? []), business: () => talkDocumentFacts(talkStore, identity.ownerHash, context.planId) }),
           ...(phone ? { phone } : {}),
+          ...(integrations ? { integrations } : {}),
           // 결과물(문서 · 그림 · 미니앱) — 스위치 + 운영자에게만. 사업 메모는 손님이 말한 값만(서류와 같은 함수)
           artifacts: talkArtifacts({ operator: sees, config, context: { ownerHash: identity.ownerHash, get planId() { return context.planId; } }, signal: abort.signal, business: async () => (await talkDocumentFacts(talkStore, identity.ownerHash, context.planId)).map((fact) => `${fact.label}: ${fact.value}`).join("\n") }),
           forgetIdentity: async () => { const result = await removeAgentIdentity(identity, agentDeps); return "removed" in result.body && result.body.removed === true; }, ...(turn.shown ? { lastChoices: turn.shown } : {}),

@@ -759,3 +759,34 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 
 **확인 방법** — 운영 확인은 크롬 탭이 아니라 앱(아이폰 시뮬레이터에 깔린 운영 주소 빌드)에서 한다. 배포 뒤에는 앱을 껐다 켠다. 보고서 · 캡처는 추적하지 않는 폴더 `open-check/` 에 두고 커밋하지 않는다(공개 저장소).
 
+
+## 22. 2026-12-09 현황 — 찾아보기 눌러 보기 · 서류 표 · 바깥 연동 (21장 뒤에 이어 읽는다)
+
+운영 상태: `main` = #830 까지(이 장을 넣은 PR). 21장의 방향 · 확인 방법은 그대로다.
+
+**2026-12-08 밤 ~ 12-09 에 들어간 것**
+
+| PR | 무엇 |
+|---|---|
+| #821 ~ #825 | 계정 삭제 안내 공개 페이지 · 우리 모양 1차(`lib/look/own-look.json`) · 직원 연결 아이디어 10갈래 45장 · 찾아보기 사업용 재배치(맡길 일 62 · 예시 사업 44 · 모의 모집 32) · 첫 로딩 둥근 게이지 |
+| #826 (#827 포함) | 찾아보기 · 직원 연결 아이디어의 **눌러서 보이는 화면** — 일감 시트 62개(`lib/explore/task-details.ts`) · 준비 중 대신 길 · 모의 투자 확인 시트 → 결과 → '내 참여 · 저장' · 아이디어 시트의 큰 단추가 고른 값을 대화로 넘김(`lib/people/idea-start.ts` · `lib/talk/explore-start.ts`) |
+| #830 (#829 포함) | **서류 표**(일 8개 · 서류 35장 `data/documents/requirements.json` → 대화 도구 `document_checklist`, 카드에서 떼러 가기 · 있어요 · 파일 올리기) · **사업자 번호 확인**(`check_business_number`, 스위치 `BUSINESS_CHECK_ENABLED` + 열쇠 `DATA_GO_KR_SERVICE_KEY` 가 있을 때만) · **바깥 연동**(아래) |
+
+**바깥 연동 — 손님이 자기 업체 열쇠를 넣는다(우리가 문자를 되팔지 않는다)**
+- 설계 글: `docs/연동-펀딩-설계-2026-12-08.md`(펀딩 법의 선 · 보상형 실제 돈 구조 · 연동 구조 · 사장님만 할 일).
+- 표 한 곳: `lib/integrations/catalog.ts`(솔라피 = 문자 · 알림톡, 모두싸인 = 전자서명, 알리고 = 준비 중 — 접속 IP 등록이 필요해 고정 IP 중계 뒤).
+- 연결: 내 설정 › 앱 · 서비스 연결(`app/plan/my/apps/IntegrationsSection.tsx`) → `/api/integrations` → `lib/integrations/service.ts`. 열쇠는 `lib/connect/store.ts` 의 봉투(`kind: "api_key"`)로 잠가 `connections` 표에(새 마이그레이션 없음). 답 · 기록 어디에도 열쇠가 없다.
+- 보내기: 대화 도구 `send_text` · `request_signature` 는 **승인 카드만** 만든다(서명한 표 `lib/integrations/ticket.ts`) → 손님이 [보내기] → `/api/talk/outbound`. 말하지 않은 번호 · 21명 이상 · 광고 · 밤 9시~아침 8시는 거절(`lib/integrations/text-rules.ts`).
+- 스위치: `INTEGRATIONS_CONNECT_ENABLED` 켬(연결 화면) · `INTEGRATIONS_SEND_ENABLED` **꺼 둠** — 켜기 전에 ① 처리방침 '처리 위탁' 한 줄(사장님 OK, 초안은 #830 본문) ② 사장님 열쇠로 실제 한 번 보내 보기. 실제 업체는 아직 한 번도 부르지 않았다(가짜 업체 `lib/integrations/fake-vendors.ts` 로만 확인).
+- 시험: `scripts/integrations-connect.test.ts` · `scripts/integrations-send.test.ts` · `scripts/documents-requirements.test.ts`.
+
+**실제 돈 펀딩 — PR #828 은 열어만 둠(결제 · 운영 DB → 사장님 "병합해" 뒤)**
+- 보상형만 실제 돈(통신판매중개). 돈은 나이스페이가 들고 있다가 지급대행으로 창업자에게 — 우리 통장을 거치지 않는다. 수익배분 · 지분형은 증권이라 등록 중개업자 길 또는 변호사 확인 뒤.
+- 코드는 `lib/funding/**` · `app/api/funding/**` · `app/plan/funding/**`, 마이그레이션 `20261208145012_funding.sql`(운영 미적용), 스위치 `FUNDING_REAL_ENABLED` 꺼짐. 지급대행 포트는 '계약 전'이라고 답한다. 약관 초안 `docs/펀딩-약관-초안-2026-12-08.md`.
+- 먼저 필요한 것: 나이스페이 지급대행(서브몰) · 빌링 계약, 수수료율(`FUNDING_FEE_RATE_BPS`), 변호사 확인(설계 글 4-4 질문 5개).
+
+**이어서 할 일**
+1. 사장님 열쇠가 생기면: 솔라피 · 모두싸인 실제 한 번 보내기 → `INTEGRATIONS_SEND_ENABLED` 켜기. 공공데이터포털 열쇠(15081808) → `BUSINESS_CHECK_ENABLED=1`.
+2. 연동 다음 조각: 알리고(중계 서버 통과) · 알림톡 템플릿 검수 흐름 · 모두싸인 업로드 API · 계약서 틀(임대차 · 근로 · 약정) · CODEF 데모(정부 서류 자동 수집).
+3. 모의 보상형 문구('80% 미달 취소')와 실제 보상형 설계(100%) 맞추기, 사업 구경의 실제 모집 자리(`realSlot`)에서 #828 화면으로 잇기(앱 틀에 맞춰).
+4. 21장의 '이어서 할 일'(기기 길 로그인 카드 · 플레이 콘솔)은 그대로 남아 있다. 플레이 스토어 스크린샷은 새 화면으로 다시 찍어야 한다.

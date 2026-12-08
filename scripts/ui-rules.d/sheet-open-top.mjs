@@ -123,6 +123,19 @@ export const SHEET_SCENES = [
     },
     async close({ page, sleep }) { await page.keyboard.press("Escape").catch(() => {}); await sleep(300); },
   },
+  {
+    // 연결 전 시트가 가장 길다(할 수 있는 일 · 준비 3줄 · 가입 · 칸 둘) — 대화의 '연결하러 가기' 카드가 여는 주소 그대로
+    id: "integrations", operator: true, css: "app/plan/my/apps/integrations.module.css", what: "앱 · 서비스 연결 › 문자 · 전자서명 업체 시트(연결 전)",
+    sheet: "[data-integrations-sheet] [role=dialog]", title: "[data-integrations-sheet] h2", actions: "[data-integrations-connect]",
+    async open({ page, BASE, sleep, uid }) {
+      await page.goto(`${BASE}/api/dev/synthetic-login?uid=${uid}&next=${encodeURIComponent("/plan/my")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+      await page.evaluate(() => fetch("/api/consent/ai").then((r) => r.json()).then((s) => s.agreed ? null : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }))).catch(() => {});
+      await page.goto(`${BASE}/plan/my/apps?integration=solapi`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+      await page.waitForSelector("[data-integrations-sheet]", { timeout: 15000 }).catch(() => {});
+      await sleep(700);
+    },
+    async close({ page, sleep }) { await page.keyboard.press("Escape").catch(() => {}); await sleep(300); },
+  },
 ];
 
 /**
