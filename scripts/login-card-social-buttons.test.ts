@@ -8,6 +8,7 @@ import { createScriptedBrain } from "../lib/agent/run/scripted-brain";
 import type { AgentAction, Brain } from "../lib/agent/run/types";
 import { saveVaultItemOnRunner } from "../lib/agent/vault-login/runner-save";
 import { SOCIAL_HOP, socialLoginLabel, socialWays } from "../lib/agent/vault-login/other-way";
+import { loginWays } from "../lib/agent/vault-login/ways";
 import { newTransitKeys, sealForRunner, transitPrivateKey } from "../lib/agent/vault-login/transit";
 import { ephemeralKeyRing } from "../lib/agent/vault-sealed/crypto";
 import { MemorySealedStore } from "../lib/agent/vault-sealed/store";
@@ -29,6 +30,9 @@ import { memorySummaries, readConfig, RunnerCore, type PublicRun } from "./agent
  *   7) 넘어감(hop)은 좁다 — 소셜 단추를 누른 직후의 넘어감에만 열리고(SOCIAL_HOP.looks 번 안에 밖으로 안 나가면 닫힘), 더하는 호스트는 SOCIAL_HOP.hosts 개까지,
  *      두뇌의 걸음이 한 번이라도 실행되면 그 뒤 새 호스트는 더하지 않는다(이미 더한 호스트 안의 금고 카드 로그인 · 원래 사이트로 돌아오기는 그대로),
  *      일이 끝나거나 손님이 다른 카드에 답하면 닫힌다
+ *   8) 화면 아래(스크롤해야 보이는 곳)의 소셜 단추 · 다른 길도 카드에 실린다(운영 2026-12-08: 작은 서버 화면에서 로그인 단추 아래가 잘려 소셜 단추가 빠졌다).
+ *      숨겨진 것(보이지 않음 · 크기 0 · 꺼짐)은 드라이버가 읽지도 않는다(lib/agent/run/read-script.ts). 고르면 엔진이 그 요소를 화면 안으로 데려온 뒤(reveal) 다시 읽어 누른다.
+ *      데려와도 없으면 '화면이 바뀌어서 누르지 않았어요' — 연결 · 맡긴 일 둘 다
  */
 const ROOT = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
@@ -98,7 +102,7 @@ const SOCIAL_LABELS = ["네이버로 로그인", "카카오로 로그인"];
     assert.deepEqual(socialWays([
       { label: "네이버로  로그인", kind: "link" }, { label: "네이버로 로그인", kind: "button" }, { label: "카카오 계정으로 시작하기", kind: "button" },
       { label: "구글로 로그인", kind: "button", offscreen: true }, { label: "로그인", kind: "button", submit: true }, { label: "카카오톡 상담", kind: "link" },
-    ]).map((way) => way.label), ["네이버로 로그인", "카카오 계정으로 시작하기"], "보이는 것만 · 같은 이름은 한 번 · 소셜 단추만(띄어쓰기는 한 칸으로)");
+    ]).map((way) => way.label), ["네이버로 로그인", "카카오 계정으로 시작하기", "구글로 로그인"], "같은 이름은 한 번 · 소셜 단추만(띄어쓰기는 한 칸으로) · 화면 아래(offscreen)도 싣는다(2026-12-08 운영 — 아래 8번)");
     for (const label of ["네이버로 로그인", "Continue with Google", "카카오 계정으로 시작하기"]) assert.equal(socialLoginLabel(label), true, label);
     for (const label of ["아이디 찾기", "QR 코드 로그인", "로그인", "네이버 지도 보기"]) assert.equal(socialLoginLabel(label), false, label);
     const w = await world({ social: "also" });
@@ -273,6 +277,40 @@ const SOCIAL_LABELS = ["네이버로 로그인", "카카오로 로그인"];
     assert.equal(con.sites.at(-1)!.loggedIn, true, "이미 더한 호스트 안의 금고 카드 로그인은 된다");
     assert.notEqual(done.status, "failed", `원래 사이트로 돌아와 이어진다 — ${done.ended ?? ""}`);
     assert.notEqual(done.request?.kind, "login");
+  });
+
+  await rule("8) 화면 아래 소셜 단추 · 다른 길도 실리고, 고르면 엔진이 화면 안으로 데려와 누른다 — 연결 · 맡긴 일 · 못 데려오면 누르지 않음", async () => {
+    assert.deepEqual(loginWays([{ label: "아이디 찾기", kind: "link", rect: { x: 0, y: 900, w: 80, h: 20 }, offscreen: true }]).map((way) => way.label), ["아이디 찾기"], "다른 길도 화면 아래 것을 싣는다");
+    // 링크 · 단추 꼬리표 없이 누를 수 있게 꾸민 것(손가락 커서 — 드라이버의 kind "other")도 소셜 단추다 — 다른 길(loginWays)과 같은 판정
+    assert.deepEqual(socialWays([{ label: "Facebook으로 로그인", kind: "other" }]).map((way) => way.label), ["Facebook으로 로그인"], "kind other 도 싣는다");
+    // 맡긴 일 — 화면 아래 단추 → 카드 → 고름 → 데려와 누름 → 넘어간 서비스 금고 카드 → 로그인
+    const run = await world({ social: "also", socialBelow: true, socialHop: { host: HOP, account: RIGHT } });
+    const runId = await run.task(owner("below-run"));
+    const first = await run.settle(runId);
+    assert.equal((await run.sites.at(-1)!.read()).elements.some((el) => socialLoginLabel(el.label)), false, "가짜 사이트: 보이는 화면에는 소셜 단추가 없다");
+    assert.deepEqual((first.request?.options ?? []).map((option) => option.label), SOCIAL_LABELS, `화면 아래 소셜 단추도 카드에 — ${JSON.stringify(first.request)}`);
+    const hopped = await run.press(runId, "네이버로 로그인");
+    const site = run.sites.at(-1)!;
+    assert.ok(site.log.some((item) => item.by === "agent" && item.what === "click" && item.label === "네이버로 로그인"), "데려온 뒤 그 단추를 눌렀다");
+    assert.equal(hopped.request?.vault, HOP, `넘어간 서비스 금고 카드 — ${JSON.stringify(hopped.request)} ${hopped.ended ?? ""}`);
+    await run.submit(owner("below-run"), runId, RIGHT);
+    assert.equal(site.loggedIn, true);
+    // 연결하기 — 같은 길로 연결을 마친다
+    const con = await world({ social: "also", socialBelow: true, socialHop: { host: HOP, account: RIGHT } });
+    const conId = await con.connect(owner("below-con"));
+    const conFirst = await con.settle(conId);
+    assert.deepEqual((conFirst.request?.options ?? []).map((option) => option.label), SOCIAL_LABELS, "연결 카드에도");
+    const conHop = await con.press(conId, "카카오로 로그인");
+    assert.equal(conHop.request?.vault, HOP, `연결: 넘어간 서비스 금고 카드 — ${JSON.stringify(conHop.request)} ${conHop.ended ?? ""}`);
+    const done = await con.submit(owner("below-con"), conId, RIGHT);
+    assert.equal(done.status, "done", `연결을 마친다 — ${done.status} ${done.ended ?? ""}`);
+    // 데려와도 화면 안에 안 오면 — 누르지 않고 한 줄
+    const stuck = await world({ social: "also", socialBelow: "stuck" });
+    const stuckId = await stuck.task(owner("below-stuck"));
+    await stuck.settle(stuckId);
+    const after = await stuck.press(stuckId, "네이버로 로그인");
+    assert.ok(!stuck.sites.at(-1)!.log.some((item) => item.by === "agent" && item.what === "click" && item.label === "네이버로 로그인"), "누르지 않았다");
+    assert.ok(after.steps.some((step) => step.text === "화면이 바뀌어서 누르지 않았어요"), "까닭 한 줄");
   });
 
   if (failures.length) { console.log(`\n${failures.length} rule(s) failed`); process.exit(1); }

@@ -36,6 +36,8 @@ export type FakeSiteOptions = {
    * 넘어간 화면: 아이디 · 비밀번호 칸 + [로그인](account 가 있으면 그 값일 때만 통과 → 신청서로 돌아온다) · captcha: 보안문자 칸도 · approval: 칸 없이 '휴대폰 앱에서 승인' 기다림
    */
   socialHop?: { host: string; captcha?: boolean; approval?: boolean; account?: { username: string; password: string } };
+  /** 소셜 단추가 화면 아래(스크롤해야 보이는 곳)에 있다 — readAll 에만 offscreen 으로 오고 reveal 하면 화면 안으로. stuck: reveal 해도 화면 안으로 오지 않는다 */
+  socialBelow?: boolean | "stuck";
   /** 틀린 아이디 · 비밀번호일 때 — modal: '아이디 또는 비밀번호를 다시 확인해 주세요' 창 + [확인](눌러야 닫힘) · 없으면 알림창(드라이버가 닫음 — 글이 남지 않고 로그인 화면 그대로) */
   wrongShows?: "modal";
   /** 로그인 뒤 인증번호 화면(문자) — 맞는 번호를 넣고 [확인]을 눌러야 신청서로. [다시 받기]도 있다 */
@@ -65,6 +67,8 @@ export class FakeSite implements BrowserDriver {
   /** 인증 요청 때 골라져 있던 수단 단추의 글 */
   identityMethods: string[] = [];
   checkedBoxes = new Set<string>();
+  /** reveal 로 화면 안에 데려온 것(손잡이) */
+  revealed = new Set<string>();
   picked: boolean | string = false;
   loggedIn = false;
   values = new Map<string, string>();
@@ -86,7 +90,7 @@ export class FakeSite implements BrowserDriver {
         if (this.site.captcha) add({ label: "보안문자", kind: "input", inputType: "text", name: "captcha", value: "" });
         add({ label: "로그인", kind: "button", submit: true, formSensitive: true });
       }
-      if (this.site.social) for (const label of ["네이버로 로그인", "카카오로 로그인"]) add({ label, kind: "link" });
+      if (this.site.social) for (const label of ["네이버로 로그인", "카카오로 로그인"]) add({ label, kind: "link", ...(this.site.socialBelow ? { handle: `social-${label}`, ...(this.revealed.has(`social-${label}`) ? {} : { offscreen: true }) } : {}) });
       if (this.site.identity) add({ label: "개인용 간편인증", kind: "link" });
       if (this.site.ways) for (const label of ["아이디 찾기", "비밀번호 찾기", "일회용 번호 로그인", "QR 코드 로그인"]) add({ label, kind: "link" });
     } else if (this.page === "social") {
@@ -203,7 +207,12 @@ export class FakeSite implements BrowserDriver {
   async title() { return this.page; }
   /** 화면 밖으로 넘친 칸까지(진짜 드라이버의 readAll 과 같은 약속) */
   async readAll(): Promise<ScreenRead> { return this.snapshot(this.elements()); }
-  async reveal(handle: string) { return this.elements().some((el) => el.handle === handle); }
+  async reveal(handle: string) {
+    const found = this.elements().some((el) => el.handle === handle);
+    // 화면 아래 소셜 단추만 데려온다(본인확인의 좁은 칸은 예전 그대로 — focus 로만 닿는다)
+    if (found && handle.startsWith("social-") && this.site.socialBelow !== "stuck") this.revealed.add(handle);
+    return found;
+  }
   async focus(handle: string) { const el = this.elements().find((item) => item.handle === handle); if (!el) return false; this.focusedLabel = el.label; return true; }
   async read(): Promise<ScreenRead> { return this.snapshot(this.elements().filter((el) => !el.offscreen)); }
   private snapshot(elements: ScreenElement[]): ScreenRead {
