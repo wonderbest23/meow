@@ -17,9 +17,9 @@ import { STATUS_WORDS } from "../lib/agent/status-words";
 import { WORK_CARD_TEXT, runStatusBadge } from "../lib/notice/table";
 import type { RunState } from "../lib/agent/run/types";
 import type { AgentRecipe } from "../lib/agent/types";
-import { AgentVaultLoginCard, saveVaultLoginFromCard } from "./agent-vault-login-card";
+import { AgentVaultLoginCard, saveVaultLoginFromCard, type VaultLoginSaveResult } from "./agent-vault-login-card";
 import { vaultCardTitle } from "../lib/agent/vault-login/card";
-import { asScreenLogin } from "../lib/agent/vault-login/other-way";
+import { asScreenLogin, socialLoginLabel } from "../lib/agent/vault-login/other-way";
 import { isFailLine } from "../lib/agent/run/fail-kinds";
 import { keptBrowserCard, type KeptBrowser } from "../lib/talk/browser-card";
 import { AgentApprovalCard, type ApprovalChoice, type ApprovalView } from "./agent-approval-card";
@@ -685,6 +685,10 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
       onSave={(site, username, password, options) => { typedUser.current = { site, username }; return saveVaultLoginFromCard(site, username, password, options); }}
       onSay={(text) => notify.current.onSay?.(text)}
       onOtherWay={() => chooseOtherWay(vaultLogin.id)}
+      socials={(vaultLogin.options ?? []).filter((option) => socialLoginLabel(option.label))}
+      fields={!vaultLogin.socialOnly}
+      /* 소셜 단추 — 보기 번호만 같은 답 문으로(엔진이 화면의 그 단추를 누른다 · 전체 화면을 열지 않는다). 전해지면 이 카드는 답한 것(새 카드가 와도 '대체됨'으로 남기지 않는다) */
+      onSocial={(optionId) => answerRequest({ action: "choose", optionId }).then((result): VaultLoginSaveResult => { if (result.ok) { setHanded(vaultLogin.id); return { ok: true }; } return { ok: false, why: result.why || "지금은 전하지 못했어요. 다시 눌러 주세요." }; })}
       onSaved={() => { setHanded(vaultLogin.id); void answerRequest({ action: "done" }); notify.current.onKept?.({ kind: "vault_login", title: vaultCardTitle(vaultLogin.vault!), site: vaultLogin.vault!, state: "sent" }); }} />}
   </section>;
   if (choice) {

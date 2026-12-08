@@ -229,7 +229,8 @@ suites.push("web-app-only");
 suites.push("vault-info");
 suites.push("connect-apps");
 suites.push("agent-vault-login");
-suites.push("vault-login-other-way"); // 로그인 카드에는 아이디 · 비밀번호 말고 직접 로그인하는 길이 늘 하나 — '다른 방법' 줄 → 같은 요청을 화면 넘겨받기(AI 0번) · 소셜 화면은 처음부터 넘겨받기 · [다 했어요] 뒤 이어짐(가짜 사이트)
+suites.push("vault-login-other-way"); // 로그인 카드에는 아이디 · 비밀번호 말고 직접 로그인하는 길이 늘 하나 — '다른 방법' 줄 → 같은 요청을 화면 넘겨받기(AI 0번) · 소셜 화면은 단추 카드(안 읽히면 넘겨받기) · [다 했어요] 뒤 이어짐(가짜 사이트)
+suites.push("login-card-social-buttons"); // 로그인 화면의 소셜 단추를 카드 아래 이름 그대로 — 누르면 보기 번호만 가고 엔진이 그 단추를 누른다(AI 0번 · 실린 보기만) · 넘어간 화면은 그 사이트 금고 카드(연결 · 맡긴 일) · 보안문자는 화면 · 앱 승인은 표의 카드
 suites.push("db-client-write-lockdown"); // 손님 역할의 DB 쓰기 정책 0 · projects 쓰기 권한 거둠 · 앱은 운영 키로만
 suites.push("no-secrets"); // 민감값 검사는 시각 숫자에 낀 우연 일치로 떨어지지 않는다(scripts/lib/no-secrets.ts)
 suites.push("retention-purge");

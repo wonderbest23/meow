@@ -18,10 +18,11 @@ import { memorySummaries, readConfig, RunnerCore, type PublicRun } from "./agent
  * 손님이 대화로 말해야 AI 가 '직접 해 주세요'라고 했고, 틀린 값으로 로그인이 실패한 뒤에야 화면 카드가 떴다.
  *   1) 카드 — 금고 카드 · 대화 로그인 카드 둘 다 '다른 방법으로 로그인(네이버 · 카카오 등)' 한 줄이 늘 보이고, 칸이 비어 있어도 누를 수 있다
  *   2) 누르면 AI 를 부르지 않고 같은 요청(같은 번호)을 화면 넘겨받기로 연다 — 금고 표시를 떼고 화면 차례
- *   3) 엔진 — 로그인 화면에 소셜 로그인 단추만 있거나 부탁에 소셜 가입이라고 적혀 있으면 금고 카드 대신 처음부터 화면 넘겨받기
+ *   3) 엔진 — 로그인 화면에 소셜 로그인 단추만 있거나 부탁에 소셜 가입이라고 적혀 있으면 아이디 · 비밀번호 카드는 소용없다:
+ *      소셜 단추가 읽혔으면 칸 없는 단추 카드(2026-12-08 바뀜 — scripts/login-card-social-buttons.test.ts 6), 안 읽혔으면 처음부터 화면 넘겨받기
  *   4) 가짜 사이트 끝까지 — 금고 카드 · 처음부터 넘겨받기 어느 쪽이든 손님이 화면에서 소셜로 로그인하고 [다 했어요] → 그 로그인 상태로 일이 이어진다
  *      (에이전트는 소셜 단추 · 비밀번호 칸을 건드리지 않고, 금고에 아무것도 남지 않는다)
- * 참고 앱 실측(사장님 기록 2026-12-06)은 사이트의 소셜 로그인 단추를 이름 그대로 카드 아래에 처음부터 보인다 — 이 한 줄은 그 단추를 화면에서 읽어 오기 전까지의 대신 길(다음 PR).
+ * 참고 앱 실측(사장님 기록 2026-12-06)처럼 사이트의 소셜 로그인 단추가 읽히면 이름 그대로 카드 아래 단추로 보인다(scripts/login-card-social-buttons.test.ts) — 이 한 줄은 단추가 안 읽힌 카드의 길.
  */
 const ROOT = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8");
@@ -108,7 +109,7 @@ await rule("2) 누르면 AI 를 부르지 않고 같은 요청(같은 번호)을
   assert.match(runCard, /otherWayRef\.current === [^\n]*asScreenLogin/, "넘겨받기 상태 기계도 같은 요청을 화면 차례로 본다([다 했어요] 다시 보내기 · 닫힘 안내)");
 });
 
-await rule("3) 엔진 — 로그인 화면에 소셜 로그인 단추만 있거나 부탁에 소셜 가입이라고 했으면 금고 카드 대신 처음부터 화면 넘겨받기", async () => {
+await rule("3) 엔진 — 로그인 화면에 소셜 로그인 단추만 있거나 부탁에 소셜 가입이라고 했으면 아이디 · 비밀번호 카드 대신 단추 카드(단추가 안 읽히면 화면 넘겨받기)", async () => {
   const social = [{ label: "네이버로 로그인", kind: "link" as const }, { label: "카카오 계정으로 시작하기", kind: "button" as const }];
   const idpw = [{ label: "아이디", kind: "input" as const, inputType: "text" }, { label: "비밀번호", kind: "input" as const, inputType: "password" }, { label: "로그인", kind: "button" as const }];
   assert.deepEqual(socialLoginButtons(social), ["네이버로 로그인", "카카오 계정으로 시작하기"]);
@@ -123,13 +124,17 @@ await rule("3) 엔진 — 로그인 화면에 소셜 로그인 단추만 있거�
   assert.equal(vaultCardFits({ elements: social }), false);
   assert.equal(vaultCardFits({ elements: idpw, goal: "네이버 아이디로 가입한 쇼핑몰에서 주문 내역 봐 줘" }), false);
   const runner = read("lib/agent/run/runner.ts");
-  assert.match(runner.slice(runner.indexOf("const vaultSite"), runner.indexOf("const request = this.open", runner.indexOf("const vaultSite"))), /vaultCardFits\(\{ elements: observation\.elements, goal: this\.task\.goal \}\)/, "엔진의 금고 카드 판단 한 곳에서 부른다");
-  // 가짜 사이트 — 소셜 단추만 있는 로그인 화면: 금고 카드 없이 화면 넘겨받기
+  // 판단 한 곳(엔진의 금고 카드 판단 바로 앞에서 한 번 — 그 값으로 금고 카드 · 단추 카드를 가른다)
+  const decide = runner.slice(runner.indexOf("const socials"), runner.indexOf("const request = this.open", runner.indexOf("const vaultSite")));
+  assert.match(decide, /const fits = vaultCardFits\(\{ elements: observation\.elements, goal: this\.task\.goal \}\)/, "엔진의 금고 카드 판단 한 곳에서 부른다");
+  assert.match(decide, /&& \(fits \|\| socials\.length > 0\)/, "맞지 않으면 소셜 단추가 읽혔을 때만 카드");
+  // 가짜 사이트 — 소셜 단추만 있는 로그인 화면: 아이디 · 비밀번호 칸은 내지 않는다. 단추가 읽혔으니 칸 없는 단추 카드(2026-12-08 바뀜 — 예전에는 처음부터 화면 넘겨받기)
   const only = await world({ social: "only" });
   const onlyRun = await only.settle(await only.start(owner("only")));
   assert.equal(onlyRun.request?.kind, "login");
-  assert.equal(onlyRun.request?.vault, undefined, "금고 카드(아이디 · 비밀번호 칸)를 내지 않는다");
-  assert.equal(onlyRun.request?.screen, true, "처음부터 화면 넘겨받기");
+  assert.equal(onlyRun.request?.socialOnly, true, "아이디 · 비밀번호 칸 없는 카드(소셜 단추만)");
+  assert.equal(onlyRun.request?.screen, false, "단추가 읽혔으면 처음부터 전체 화면이 아니다");
+  assert.ok((onlyRun.request?.options ?? []).length > 0, "카드에 소셜 단추가 실린다");
   // 아이디 · 비밀번호 칸이 있는 화면은 예전처럼 금고 카드
   const both = await world({ social: "also" });
   const bothRun = await both.settle(await both.start(owner("also")));

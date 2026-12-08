@@ -21,6 +21,8 @@ import { TalkPill } from "./talk-pill";
  * 저장 칸(기본 꺼짐) — 고른 값만 사이트가 로그인을 받아 준 뒤 금고에 저장한다. 고르지 않으면 이번 로그인에만 쓰고 작업 서버 메모리에서 버린다(trial.ts remembers).
  * 입력칸은 상태에 값을 두지 않는다(비제어 입력, 단 [로그인] 켜짐을 알려고 '비었는가'만 본다). 보내고 나면 칸을 비운다.
  * 단추는 대화 카드 단추 한 벌(components/talk-pill — go · off)을 쓴다. 규칙 시험: scripts/agent-vault-login.test.ts
+ * 소셜 단추(socials) — 엔진이 로그인 화면에서 읽어 요청에 실은 소셜 로그인 단추를 카드 아래에 이름 그대로. 누르면 그 보기 번호만 부르는 쪽(onSocial)에 넘기고, 엔진이 화면의 그 단추를 누른다.
+ *   단추가 없을 때만 '다른 방법으로 로그인' 한 줄(화면 넘겨받기). fields=false 면 아이디 · 비밀번호 칸 없이 소셜 단추만(scripts/login-card-social-buttons.test.ts)
  */
 export type VaultLoginCardState = "pending" | "saved" | "sent" | "superseded";
 export type VaultLoginSaveResult = { ok: true } | { ok: false; why: string };
@@ -45,7 +47,8 @@ export async function saveVaultLoginFromCard(site: string, username: string, pas
   } catch { return { ok: false, why: "연결이 고르지 않아 저장하지 못했어요. 다시 눌러 주세요." }; }
 }
 
-export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = false, notice, defaultUsername, onSave = saveVaultLoginFromCard, onSaved, onSay, onOtherWay }: {
+export type VaultCardSocial = { id: string; label: string };
+export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = false, notice, defaultUsername, onSave = saveVaultLoginFromCard, onSaved, onSay, onOtherWay, socials = [], onSocial, fields = true }: {
   site: string;
   state?: VaultLoginCardState;
   /** 틀려서 다시 뜬 카드의 까닭 한 줄 */
@@ -62,6 +65,12 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
   onSay?: (text: string) => void;
   /** '다른 방법으로 로그인(네이버 · 카카오 등)' — 부르는 쪽이 같은 요청을 화면 넘겨받기로 연다(AI 를 부르지 않는다 · lib/agent/vault-login/other-way.ts) */
   onOtherWay?: () => void;
+  /** 로그인 화면의 소셜 로그인 단추(요청의 보기 — 번호 · 사이트 이름 그대로) */
+  socials?: readonly VaultCardSocial[];
+  /** 소셜 단추를 눌렀다 — 부르는 쪽이 그 보기 번호를 작업 서버에 답으로 보낸다(엔진이 화면의 그 단추를 누른다) */
+  onSocial?: (optionId: string) => Promise<VaultLoginSaveResult> | void;
+  /** 아이디 · 비밀번호 칸을 그리는가 — 소셜 단추만 있는 화면이면 false */
+  fields?: boolean;
 }) {
   const id = useId();
   const form = useRef<HTMLFormElement | null>(null);
@@ -79,6 +88,13 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
   if (folded) return <button type="button" className={styles.folded} onClick={() => setFolded(false)} aria-label={`${title} ${VAULT_CARD_TEXT.expand}`} data-vault-login-card="folded"><Globe size={24} aria-hidden="true" className={styles.globe} /><span className={styles.title}>{title}</span></button>;
 
   const check = () => { const data = form.current ? new FormData(form.current) : null; setFilled(Boolean(String(data?.get("username") ?? "").trim() && String(data?.get("password") ?? ""))); };
+  async function pressSocial(optionId: string) {
+    if (busy) return;
+    setBusy(true); setWhy(""); setMenu(false);
+    const result = await Promise.resolve(onSocial?.(optionId)).catch((): VaultLoginSaveResult => ({ ok: false, why: "연결이 고르지 않아 전하지 못했어요. 다시 눌러 주세요." }));
+    setBusy(false);
+    if (result && !result.ok) setWhy(result.why);
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !filled) return;
@@ -98,6 +114,7 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
       <button type="button" className={styles.fold} onClick={() => setFolded(true)} aria-label={VAULT_CARD_TEXT.collapse} data-vault-login-fold=""><Minimize2 size={28} aria-hidden="true" /></button>
     </header>
     {notice && <p className={styles.why} role="status" data-vault-login-retry="">{notice}</p>}
+    {fields ? <>
     <div className={styles.fields}>
       <input className={styles.input} id={`${id}-user`} name="username" defaultValue={defaultUsername} type="text" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={200} placeholder={VAULT_CARD_TEXT.username} aria-label={VAULT_CARD_TEXT.username} />
       <span className={styles.secret}>
@@ -111,12 +128,17 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
         {(["username", "password"] as const).map((which) => <button key={which} type="button" role="menuitem" className={styles.menuItem} onClick={() => { setMenu(false); onSay?.(vaultForgotSaid(which)); }}>{vaultForgotSaid(which)}</button>)}
       </div>}
     </div>
-    {/* 아이디 · 비밀번호 말고 직접 로그인하는 길 — 늘 보이고 칸이 비어도 누른다(네이버 · 카카오 아이디로 가입한 사이트 — 사이트 단추 이름 그대로 보이기 전의 대신 길) */}
-    <div className={`${styles.forgotRow} ${styles.otherRow}`}>
+    </> : null}
+    {/* 아이디 · 비밀번호 말고 직접 로그인하는 길 — 늘 하나 있고 칸이 비어도 누른다. 사이트의 소셜 단추가 읽혔으면 그 이름 그대로 단추로(엔진이 대신 누른다), 없으면 화면 넘겨받기 한 줄 */}
+    {socials.length ? <div className={styles.socials} data-vault-login-socials="">
+      {socials.map((social) => <button key={social.id} type="button" className={styles.social} onClick={() => void pressSocial(social.id)} aria-busy={busy || undefined} data-vault-login-social="">{social.label}</button>)}
+    </div> : <div className={`${styles.forgotRow} ${fields ? styles.otherRow : ""}`}>
       <button type="button" className={styles.forgot} onClick={() => { setMenu(false); onOtherWay?.(); }} data-vault-login-other="">{VAULT_CARD_TEXT.otherWay}</button>
-    </div>
+    </div>}
+    {fields ? <>
     <label className={styles.remember} data-vault-login-remember=""><input type="checkbox" name="remember" className={styles.rememberBox} /><span>{VAULT_CARD_TEXT.remember}</span></label>
     <TalkPill type="submit" size="half" tone={filled ? "go" : "off"} className={styles.submit} disabled={!filled} loading={busy} data-vault-login-submit="">{VAULT_CARD_TEXT.submit}</TalkPill>
+    </> : null}
     {why && <p className={styles.why} role="alert">{why}</p>}
     <Link className={styles.notice} href={SAFETY_NOTE_HREF} data-vault-login-notice=""><Lock size={18} aria-hidden="true" className={styles.lock} /><span>{VAULT_CARD_TEXT.notice}</span><ChevronRight size={18} aria-hidden="true" className={styles.lock} /></Link>
   </form>;

@@ -34,6 +34,10 @@
 .menu { position: absolute; top: 100%; left: 50%; z-index: 2; display: grid; min-width: 220px; max-width: 100%; padding: 6px 0; border-radius: 16px; background: #ffffff; box-shadow: 0 4px 16px rgb(0 0 0 / .14); transform: translateX(-50%); }
 .card .menuItem { min-height: 44px; padding: 0 16px; border: 0; background: none; color: #000000; font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.3; text-align: left; white-space: nowrap; opacity: 1; cursor: pointer; }
 
+/* 소셜 로그인 단추(우리 추가 — 참고 앱은 사이트 단추 이름 그대로 카드 아래) — 입력칸과 같은 높이 44 · 흰 바탕 1px #E5E5E5 · 완전 알약 · 글 15 #000 · 사이 8 */
+.socials { display: grid; gap: 8px; min-width: 0; }
+.card .social { box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid #e5e5e5; border-radius: 999px; background: #ffffff; color: #000000; font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.3; opacity: 1; cursor: pointer; overflow-wrap: anywhere; }
+
 /* 저장 칸(우리 추가) — 글 단추와 같은 14 회색 · 칸 하나 */
 .remember { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; color: #4c4c4c; font-size: 14px; line-height: 1.3; cursor: pointer; }
 .rememberBox { width: 18px; height: 18px; margin: 0; accent-color: #000000; }
@@ -58,6 +62,7 @@
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
 :global(html[data-app-theme="dark"]) :is(.card, .menu, .notice, .folded) { border-color: var(--ui-hair); background: var(--ui-card); box-shadow: none; }
 :global(html[data-app-theme="dark"]) :is(.card, .title, .card .fold, .input, .card .menuItem, .folded) { color: var(--ui-ink); }
+:global(html[data-app-theme="dark"]) .card .social { border-color: var(--ui-hair); background: var(--ui-card); color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.input, .saved, .superseded) { background: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) :is(.card .forgot, .remember) { color: var(--ui-icon); }
 :global(html[data-app-theme="dark"]) :is(.saved, .superseded) { color: var(--ui-sub); }

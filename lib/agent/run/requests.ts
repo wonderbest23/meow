@@ -19,6 +19,7 @@ import { answerAction, cleanAnswerItem, cleanOptionLook, cleanRequestExtras, OTH
  * 답은 pending 인 그 카드에만, 그 종류에 맞는 답만 먹는다 — 옛 카드 · 이미 답한 카드(not_pending) · 맞지 않는 답은 버린다(null).
  * 답은 한 모양이다: { action, optionId?, optionIds?, value? }. 단추로도, 채팅 말로도 온다(대화 AI 의 answer_request 도구 — lib/talk/tools.ts). 어느 쪽이든 같은 answer() 로 들어온다.
  *   action   done(직접 마쳤어요 — 넘겨받기의 [다 했어요]) · approve / decline(승인 · 거절) · choose(보기 하나 — optionId, 또는 보기에 없는 짧은 답 value) · dismiss(하지 않을래요)
+ *            로그인 카드의 choose 는 실어 둔 보기 번호로만 — 화면의 다른 길 · 소셜 로그인 단추를 엔진이 누른다(runner.ts takeWay)
  *   value    비밀번호 · 카드 번호 · 주민등록번호처럼 생긴 글은 받지 않는다(cleanAnswer 가 답 전체를 버린다 — 어디에도 남기지 않는다)
  * 이 파일은 손님이 넘겨받아 한 입력을 모른다(기록하지 않는다). 카드의 글에는 금고 값이 들어가지 않는다.
  */
@@ -61,13 +62,15 @@ export type AgentRequest = {
   pairs?: ApprovalPair[];
   /** login: 금고형 로그인 카드로 받는다 — 그 사이트(호스트). 손님이 카드에 넣은 값은 이 장부를 지나지 않고 금고로 간다(lib/agent/vault-login) */
   vault?: string;
+  /** login(금고 카드): 아이디 · 비밀번호 칸 없이 소셜 단추(보기)만 보이는 카드 — 화면에 소셜 단추만 있거나 부탁에 소셜 가입이라고 했을 때(vault-login/other-way.ts) */
+  socialOnly?: boolean;
   closedAt?: number;
 } & RequestCardExtras;
-export type RequestSpec = Pick<AgentRequest, "kind" | "reason" | "message"> & Partial<Pick<AgentRequest, "screen" | "app" | "offerSave" | "retry" | "site" | "verb" | "pairs" | "vault">> & Omit<RequestCardExtras, "rawKind" | "rich"> & { /** 보기의 글 — 번호(id)는 장부가 붙인다 */ options?: readonly string[] };
+export type RequestSpec = Pick<AgentRequest, "kind" | "reason" | "message"> & Partial<Pick<AgentRequest, "screen" | "app" | "offerSave" | "retry" | "site" | "verb" | "pairs" | "vault" | "socialOnly">> & Omit<RequestCardExtras, "rawKind" | "rich"> & { /** 보기의 글 — 번호(id)는 장부가 붙인다 */ options?: readonly string[] };
 
 /** 종류마다 받는 답 — 표에 없는 답은 버린다 */
 const ACCEPTS: Record<RequestKind, ReadonlyArray<RequestAction>> = {
-  // login 의 choose — 금고 카드에 실은 로그인 화면의 다른 길(아이디 찾기 · 일회용 번호 …) 가운데 하나(보기 번호로만 · vault-login/ways.ts)
+  // login 의 choose — 금고 카드에 실은 로그인 화면의 다른 길(아이디 찾기 · 일회용 번호 … — vault-login/ways.ts) · 소셜 로그인 단추(vault-login/other-way.ts) 가운데 하나(보기 번호로만)
   login: ["done", "dismiss", "choose"], otp: ["done", "dismiss"], browser: ["done", "dismiss"], approve: ["approve", "decline", "dismiss"], choice: ["choose", "dismiss"], other: ["dismiss"],
 };
 /** 종류마다 손님이 화면을 만져야 하는가(기본값) — login 은 앱 승인이면 false 로 바꿔 연다 */
@@ -128,7 +131,7 @@ export function cleanRequest(raw: unknown, rich = false): AgentRequest | null {
     id: input.id, kind, status, reason, message: String(input.message ?? "").slice(0, 300), since: Number(input.since) || 0, screen: input.screen === true,
     ...(options.length ? { options } : {}), ...(typeof input.app === "string" ? { app: input.app.slice(0, 20) } : {}), ...(input.offerSave === true ? { offerSave: true } : {}), ...(input.retry === true ? { retry: true } : {}),
     ...(site ? { site } : {}), ...(verb ? { verb } : {}), ...(pairs.length ? { pairs } : {}),
-    ...(kind === "login" && typeof input.vault === "string" && scopeHost(input.vault) ? { vault: scopeHost(input.vault) } : {}),
+    ...(kind === "login" && typeof input.vault === "string" && scopeHost(input.vault) ? { vault: scopeHost(input.vault), ...(input.socialOnly === true ? { socialOnly: true } : {}) } : {}),
     ...(typeof input.closedAt === "number" ? { closedAt: input.closedAt } : {}), ...extras,
   };
 }
@@ -147,7 +150,7 @@ export class RequestBook {
       id: `req-${++this.seq}`, kind: spec.kind, status: "pending", reason: spec.reason, message: spec.message, since: at, screen: spec.screen ?? SCREEN[spec.kind],
       // approve 는 [승인, 거절] 두 단추(id 가 곧 답) · choice 는 보기마다 번호
       ...(spec.options?.length ? { options: spec.options.slice(0, 6).map((label, index) => ({ id: spec.kind === "approve" ? (index === 0 ? "approve" : "decline") : `o${index + 1}`, label })) } : {}), ...(spec.app ? { app: spec.app } : {}), ...(spec.offerSave ? { offerSave: true } : {}), ...(spec.retry ? { retry: true } : {}),
-      ...(spec.kind === "login" && spec.vault ? { vault: spec.vault } : {}),
+      ...(spec.kind === "login" && spec.vault ? { vault: spec.vault, ...(spec.socialOnly ? { socialOnly: true } : {}) } : {}),
       ...(spec.kind === "approve" && spec.site ? { site: spec.site } : {}), ...(spec.kind === "approve" && spec.verb ? { verb: spec.verb } : {}), ...(spec.kind === "approve" && spec.pairs?.length ? { pairs: spec.pairs.map((pair) => ({ ...pair })) } : {}),
       // 넓힌 칸(request-card.ts — 작업 서버의 스위치가 켜졌을 때만 runner.ts 가 싣는다)
       ...(spec.recommended !== undefined ? { recommended: spec.recommended } : {}), ...(spec.multiple ? { multiple: true } : {}), ...(spec.service ? { service: spec.service } : {}), ...(spec.username ? { username: spec.username } : {}), ...(spec.password ? { password: true } : {}), ...(spec.title ? { title: spec.title } : {}), ...(spec.answerMessage ? { answerMessage: spec.answerMessage } : {}),
