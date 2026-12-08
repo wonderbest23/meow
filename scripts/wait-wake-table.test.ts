@@ -189,8 +189,9 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
       // 연결 카드 — 막힌 까닭의 card 가 connect 일 때만(로그인이 필요해요)
       const card = (WAIT_TABLE.blockReasons as Record<string, { card: string | null }>)[wait.blockedReason ?? ""]?.card ?? null;
       const connect = record!.cards.filter((item) => (item as { kind?: string }).kind === "connections");
-      assert.equal(connect.length, cell.outcome === "blocked" && card === "connect" ? 1 : 0, `${label}: 연결 카드는 로그인이 필요할 때만`);
-      if (connect.length) assert.deepEqual((connect[0] as { apps: string[] }).apps, ["example.com"], "연결 카드는 그 사이트 하나");
+      // 사례 사이트(example.com)는 연결 표에 없어 미리 연결할 수 없다 — 누를 수 없는 [연결하기]를 내지 않는다(2026-12-08 scripts/rule-connect-card-startable.test.ts).
+      // 연결 표에 있는 사이트의 로그인 막힘은 아래 따로 든 칸에서 카드 한 장을 본다
+      assert.equal(connect.length, 0, `${label}: 연결 표에 없는 사이트는 연결 카드 없음`);
     }
     // 이어 가기 — 조건 맞음 + continue 일 때만, 손님이 없으면 맡긴 일 길로 한 번
     const absentResume = spec.resumes && wait.resume.do === "continue" && cell.check !== "inbox";
@@ -210,7 +211,21 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
     assert.equal(after.check.how, "page", "작업 서버 길이 없으면 길을 바꾸지 않는다");
     assert.equal(after.status, "blocked");
     assert.equal(after.blockedReason, "login");
-    assert.ok(w.records.at(-1)!.cards.some((card) => (card as { kind?: string }).kind === "connections"), "로그인이 필요하면 연결 카드");
+    assert.ok(!w.records.at(-1)!.cards.some((card) => (card as { kind?: string }).kind === "connections"), "연결 표에 없는 사이트(example.com)는 연결 카드 없음");
+  }
+  // 연결 표에 있는 사이트의 로그인 막힘 — 그 사이트 연결 카드 한 장(연결 표 이름 · 시작할 수 있는 id)
+  {
+    const w = world();
+    const base = example("page") as { check?: Record<string, unknown> };
+    const wait = await w.make("page", { check: { ...base.check, url: "https://www.naver.com/my/orders" } });
+    const noSession = { ...w.svc, probes: { page: w.svc.probes.page } };
+    w.result("page", { state: "blocked", reason: "login" });
+    await sweepWaits(noSession);
+    assert.equal((await reread(w, wait)).blockedReason, "login");
+    const connect = w.records.at(-1)!.cards.filter((card) => (card as { kind?: string }).kind === "connections") as Array<{ apps: string[]; ids?: string[] }>;
+    assert.equal(connect.length, 1, "로그인이 필요하면 그 사이트 연결 카드 한 장");
+    assert.deepEqual(connect[0].apps, ["네이버"], "연결 표의 이름");
+    assert.deepEqual(connect[0].ids, ["naver"], "누르면 시작할 수 있는 연결");
   }
   // 로그인 화면 길인데 작업 서버 길이 없어졌으면 — 막힘(로그인) · 공개 화면으로 돌아가 읽지 않는다
   {

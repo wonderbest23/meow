@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { connectCardShown, connectDeferReply, connectRecap, needConnectionCard, overclaimed, CONNECT_DEFER_REPLY, CONNECT_SAFE_LINE, NEED_CONNECTION, WORK_AFTER_CONNECT_CARD } from "../lib/talk/connect-need";
+import { connectCardShown, connectDeferReply, connectionIdFor, connectRecap, needConnectionCard, overclaimed, CONNECT_DEFER_REPLY, CONNECT_SAFE_LINE, NEED_CONNECTION, WORK_AFTER_CONNECT_CARD } from "../lib/talk/connect-need";
 import { spellDates } from "../lib/talk/spell-date";
 import type { TalkCard, TalkEvent } from "../lib/talk/protocol";
 import type { TalkModel } from "../lib/talk/engine";
@@ -18,11 +18,14 @@ import { mv } from "../lib/measured/index.mjs";
  *   2) 서비스 하나 = 카드 한 장([연결하기] 하나 + 안내 한 문장), 여럿 = 목록 카드(줄마다 [연결하기])
  *   3) 카드 바로 뒤 말풍선 = 연결하면 바로 해 줄 일 — 상대 날짜는 풀어서 처음 한 곳 굵게, 카드가 들고 다녀 카드 바로 뒤에만 그려진다
  *   4) 이미 연결된 서비스는 카드를 내지 않는다(일부만 연결이면 남은 것만)
+ *   2026-12-08 바꿈: 카드에는 연결 표에서 시작할 수 있는 서비스만 싣는다(누를 수 없는 [연결하기]를 내지 않는다 — scripts/rule-connect-card-startable.test.ts).
+ *     그래서 표에 없거나 준비 중인 서비스(구글 캘린더 · 네이버 캘린더 · Microsoft 365)를 카드로 기대하던 자리는 시작할 수 있는 서비스로 바꾸고,
+ *     일정 부탁(가짜 AI 대본)은 카드 없이 start_work 로 바로 시작하는 것을 본다.
  *   5) '나중에 할게' — AI 없이 한 줄, 다시 권하지 않고 다른 길도 말하지 않는다 · 카드는 살아 있다
  *   6) 대화 API — '나중에'는 AI 를 부르기 전에 판단, 대화 카드 스위치 뒤 · 한 줄 + done(하루 횟수는 되돌리지 않는다)
  *   7) 비밀 · 과장 — 서비스 이름 · 되말하기에 비밀 모양이 없고, 안내 문구는 지킬 수 있는 것만('우리도 못 본다' · '누구나 검증' 없음 — 제품 글 전체를 훑는다)
  *   8) 스위치 — 대화 카드 스위치(운영자 + TALK_CARDS_REST_ENABLED)가 꺼져 있으면 연결 카드 도구가 AI 에게 안 보이고 '나중에' 판단도 안 한다
- *   9) 가짜 AI 대본으로 끝까지 — 메일 확인(카드 한 장) · 일정 만들기(목록 카드 + 12월 8일(화) 오후 3시) · '나중에 할게'
+ *   9) 가짜 AI 대본으로 끝까지 — 메일 확인(카드 한 장) · 일정 만들기(미리 연결할 수 없는 캘린더 → 카드 없이 바로 시작) · '나중에 할게'
  */
 const failures: string[] = [];
 async function rule(name: string, body: () => Promise<void> | void) {
@@ -81,18 +84,19 @@ async function main() {
     assert.deepEqual(WORK_AFTER_CONNECT_CARD.started, false);
     // AI 가 말 없이 도구만 불러도 카드 앞 한 줄이 있다(코드가 조립)
     const quiet = context();
-    await runTalkTurn({ message: "구글 캘린더에 내일 회의 넣어 줘", history: [], state: "[지금 상태]" }, { model: async () => step([{ name: NEED_CONNECTION, input: { services: ["구글 캘린더"], then: "내일 회의를 바로 넣어 둘게요" } }]), system: "", tools: TALK_TOOLS, context: quiet.ctx, maxSteps: 6 });
-    assert.match(textOf(quiet.events), /구글 캘린더는 먼저 연결이 필요해요\./, textOf(quiet.events));
+    await runTalkTurn({ message: "쿠팡 판매자센터에서 내일 나갈 주문 알려 줘", history: [], state: "[지금 상태]" }, { model: async () => step([{ name: NEED_CONNECTION, input: { services: ["쿠팡 판매자센터"], then: "내일 나갈 주문을 바로 알려 드릴게요" } }]), system: "", tools: TALK_TOOLS, context: quiet.ctx, maxSteps: 6 });
+    assert.match(textOf(quiet.events), /쿠팡 판매자센터는 먼저 연결이 필요해요\./, textOf(quiet.events));
   });
 
   await rule("2) 서비스 하나 = 카드 한 장([연결하기] 하나 + 안내 한 문장), 여럿 = 목록 카드(줄마다 [연결하기])", () => {
     const one = needConnectionCard({ id: "k1", services: ["네이버 메일"], then: "안 읽은 메일 수부터 바로 확인해 드릴게요", now: MEASURED_DAY });
     assert.ok(one.ok && one.card.apps.length === 1, "서비스 하나 → 줄 하나");
     assert.ok(one.ok && one.card.ids?.[0] === "naver", "우리 연결 표의 서비스로 잇는다(네이버 메일 → 네이버 로그인)");
-    const calendars = ["구글 캘린더", "네이버 캘린더", "Microsoft 365", "구글 캘린더"];
-    const many = needConnectionCard({ id: "k2", services: calendars, then: "일정을 넣어 둘게요", now: MEASURED_DAY });
-    assert.ok(many.ok && many.card.apps.length === new Set(calendars).size, "여럿 → 목록(같은 이름은 한 번)");
-    assert.ok(many.ok && many.card.ids?.[1] === "naver-calendar" && many.card.ids?.[2] === "", "긴 이름 먼저(네이버 캘린더) · 모르는 서비스는 빈 id(연결 목록으로)");
+    const stores = ["쿠팡 판매자센터", "배민 사장님", "구글 캘린더", "쿠팡 판매자센터", "Microsoft 365"];
+    const many = needConnectionCard({ id: "k2", services: stores, then: "주문을 볼게요", now: MEASURED_DAY });
+    assert.ok(many.ok && many.card.apps.join() === "쿠팡 판매자센터,배민 사장님", "여럿 → 목록(같은 이름은 한 번 · 연결 표에서 시작할 수 없는 서비스는 싣지 않는다)");
+    assert.ok(many.ok && many.card.ids?.join() === "coupang-wing,baemin-ceo", "줄마다 시작할 수 있는 연결 id");
+    assert.equal(connectionIdFor("네이버 캘린더 일정"), "naver-calendar", "긴 이름 먼저(네이버 캘린더 > 네이버)");
     assert.ok(!needConnectionCard({ id: "k3", services: [], then: "", now: MEASURED_DAY }).ok, "서비스가 없으면 카드 없음");
     const view = code(read("components/talk-rest-cards.tsx"));
     const single = view.slice(view.indexOf("function ConnectOne"), view.indexOf("function Connections"));
@@ -108,9 +112,9 @@ async function main() {
   });
 
   await rule("3) 카드 바로 뒤 되말하기 — 연결하면 바로 해 줄 일, 상대 날짜는 풀어 처음 한 곳 굵게", () => {
-    const out = needConnectionCard({ id: "k4", services: ["구글 캘린더", "네이버 캘린더"], then: "다음 주 화요일 오후 3시 치과 일정을 바로 넣어 둘게요", now: MEASURED_DAY });
+    const out = needConnectionCard({ id: "k4", services: ["쿠팡 판매자센터", "배민 사장님"], then: "다음 주 화요일 오후 3시 할인 공지를 바로 올려 둘게요", now: MEASURED_DAY });
     assert.ok(out.ok, "카드가 나온다");
-    assert.equal(out.ok && out.card.then, "위 카드에서 쓰시는 것을 하나 연결해 주시면 **12월 8일(화) 오후 3시** 치과 일정을 바로 넣어 둘게요.");
+    assert.equal(out.ok && out.card.then, "위 카드에서 쓰시는 것을 하나 연결해 주시면 **12월 8일(화) 오후 3시** 할인 공지를 바로 올려 둘게요.");
     assert.equal(connectRecap({ apps: ["네이버 메일"], then: "안 읽은 메일 수부터 바로 확인해 드릴게요", now: MEASURED_DAY }), "위 카드에서 네이버 메일을 연결해 주시면 안 읽은 메일 수부터 바로 확인해 드릴게요.");
     assert.equal(connectRecap({ apps: ["네이버 메일"], then: "위 카드에서 네이버 메일을 연결해 주시면 바로 볼게요", now: MEASURED_DAY }), "위 카드에서 네이버 메일을 연결해 주시면 바로 볼게요.", "AI 가 앞머리까지 써도 한 번만");
     assert.match(connectRecap({ apps: ["네이버 메일"], then: "", now: MEASURED_DAY }), /^위 카드에서 네이버 메일을 연결해 주시면 \S/, "AI 가 빠뜨려도 되말하기 자리는 있다");
@@ -129,8 +133,8 @@ async function main() {
   await rule("4) 이미 연결된 서비스는 카드를 내지 않는다 — 일부만 연결이면 남은 것만", async () => {
     const all = needConnectionCard({ id: "k5", services: ["네이버 메일"], then: "메일을 볼게요", now: MEASURED_DAY, connected: [{ id: "naver", connected: true }] });
     assert.ok(!all.ok && all.status === "already_connected", "다 연결됐으면 카드 없음");
-    const some = needConnectionCard({ id: "k6", services: ["네이버 캘린더", "구글 캘린더"], then: "일정을 넣을게요", now: MEASURED_DAY, connected: [{ id: "naver-calendar", connected: true }, { id: "google", connected: false }] });
-    assert.ok(some.ok && some.card.apps.join() === "구글 캘린더", "남은 것만");
+    const some = needConnectionCard({ id: "k6", services: ["네이버 메일", "배민 사장님"], then: "주문을 볼게요", now: MEASURED_DAY, connected: [{ id: "naver", connected: true }, { id: "baemin-ceo", connected: false }] });
+    assert.ok(some.ok && some.card.apps.join() === "배민 사장님", "남은 것만");
     const { ctx, events } = context({ connections: async () => [{ id: "naver", connected: true }] });
     let resumed = false;
     await runTalkTurn({ message: "네이버 메일 안 읽은 거 알려 줘", history: [], state: "[지금 상태]" }, { model: async (request) => { const back = JSON.stringify(request.messages.at(-1)?.content ?? ""); if (back.includes("already_connected")) { resumed = true; return step([], "네, 바로 볼게요."); } return step([{ name: NEED_CONNECTION, input: { services: ["네이버 메일"], then: "바로 볼게요" } }]); }, system: "", tools: TALK_TOOLS, context: ctx, maxSteps: 6 });
@@ -198,7 +202,7 @@ async function main() {
     assert.equal(connectCardShown(off.ctx), false);
   });
 
-  await rule("9) 가짜 AI 대본으로 끝까지 — 메일(카드 한 장) · 일정(목록 + 12월 8일(화) 오후 3시) · '나중에 할게' 한 줄", async () => {
+  await rule("9) 가짜 AI 대본으로 끝까지 — 메일(카드 한 장) · 일정(미리 연결할 수 없는 캘린더 → 카드 없이 바로 시작) · '나중에 할게' 한 줄", async () => {
     await import("./synthetic-e2e/fake-anthropic.mjs" as string);
     const { streamToolTurn } = await import("../lib/llm/tool-turn");
     const { talkModel, TALK_USAGE_KIND } = await import("../lib/talk/config");
@@ -218,9 +222,9 @@ async function main() {
     assert.equal(one.then, "위 카드에서 네이버 메일을 연결해 주시면 안 읽은 메일 수부터 바로 확인해 드릴게요.");
     assert.equal(connectCardShown(mail.ctx), true);
     const cal = await say("다음 주 화요일 오후 3시에 치과 일정 하나 만들어 줘");
-    const list = cal.cards[0] as Extract<TalkCard, { kind: "connections" }>;
-    assert.ok(list && list.apps.length > 1, "고를 것이 여럿 → 목록 카드");
-    assert.match(list.then ?? "", /\*\*12월 8일\(화\) 오후 3시\*\* 치과 일정을 바로 넣어 둘게요\.$/, String(list.then));
+    assert.equal(cal.cards.filter((card) => card.kind === "connections").length, 0, "연결 표에서 미리 연결할 수 없는 캘린더는 누를 수 없는 카드를 내지 않는다");
+    assert.equal(connectCardShown(cal.ctx), false);
+    assert.deepEqual(cal.started, ["다음 주 화요일 오후 3시에 치과 일정 하나 만들어 줘"], "카드 없이 같은 차례에 일을 바로 시작한다(로그인은 대화 안 로그인 카드)");
     const history = talkHistory([{ id: "u", role: "user", text: "네이버 메일에서 안 읽은 메일 몇 통인지 알려 줘", at: 1 }, { id: "a", role: "assistant", text: mail.text, at: 2, cards: mail.cards }]);
     assert.equal(connectDeferReply({ message: "나중에 할게", history }), CONNECT_DEFER_REPLY, "미루면 AI 없이 한 줄");
   });

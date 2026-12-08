@@ -248,6 +248,9 @@ function talkScript(body, system, plainOnly = false) {
     const uses = blocksOf(body.messages.at(-2)).filter(block => block?.type === "tool_use");
     const read = result => { try { return JSON.parse(typeof result.content === "string" ? result.content : result.content?.[0]?.text ?? "{}"); } catch { return {}; } };
     const done = results.map(result => ({ name: uses.find(use => use.id === result.tool_use_id)?.name ?? "", input: uses.find(use => use.id === result.tool_use_id)?.input ?? {}, out: read(result) }));
+    // 연결 카드를 내지 않은 need_connection(연결 표에서 미리 연결할 수 없는 서비스 · 이미 연결됨 — lib/talk/connect-need.ts) → 그 일을 바로 시작한다(로그인은 대화 안 로그인 카드)
+    const needed = done.find(item => item.name === "need_connection" && /^(not_connectable|already_connected)$/.test(String(item.out.status ?? "")));
+    if (needed) return { text: "", calls: [{ name: "start_work", input: { goal: said, plan: "사이트를 열어 볼게요. 로그인이 필요하면 대화에서 여쭤볼게요.", ...workName(squash(said)) } }] };
     const saved = done.find(item => item.name === "save_facts");
     if (saved) {
       const refused = (saved.out.rejected ?? []).find(item => /never stored/.test(item.why));

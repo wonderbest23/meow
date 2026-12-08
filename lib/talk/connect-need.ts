@@ -1,4 +1,4 @@
-import { AGENT_CONNECTIONS, withObject } from "../agent/connections";
+import { AGENT_CONNECTIONS, connectionStartable, findConnection, withObject } from "../agent/connections";
 import { CONNECTION_CATALOG } from "../agent/connection-catalog";
 import { STATUS_WORDS } from "../agent/status-words";
 import { cleanRestCard, CONNECT_CARD_MARK, REST_LIMITS, type RestCard } from "./cards-rest";
@@ -12,6 +12,10 @@ import type { TalkTool, TalkToolContext } from "./tools";
  *   ① 카드 먼저  손님 계정이 있어야 하는 일(메일 · 일정 · 주문 · 가게 관리 …)인데 연결이 없으면 사이트를 열지 않고(start_work 를 부르지 않고) 카드부터.
  *                서비스 하나 = 카드 한 장([연결하기] 하나 + 안내 한 문장), 여럿 = 목록 카드(줄마다 [연결하기]) — 같은 카드 종류(connections), 생김새는 줄 수로.
  *                카드를 낸 차례는 거기서 끝나고, 같은 차례의 start_work 는 거절된다(connectCardShown). 이미 연결된 서비스는 카드를 내지 않고 일을 잇게 한다
+ *                카드의 [연결하기]는 늘 시작할 수 있다 — 연결 표에 없거나(id 가 빈 글) 시작할 수 없는(준비 중 · 막힘 · 로그인 상태를 받지 않는) 서비스는
+ *                카드에 싣지 않는다(연결 표의 connectionStartable 한 곳만 본다). 하나도 남지 않으면 카드 없이 AI 에게 'start_work 로 바로 시작 — 사이트가
+ *                로그인을 물으면 대화 안 로그인 카드가 뜬다'고 돌려준다(not_connectable). 2026-12-08 운영 '오늘의집 [연결하기]' → '아직 연결할 수 없어요' 막다른 길
+ *                (규칙 시험 scripts/rule-connect-card-startable.test.ts)
  *   ② 되말하기   카드 바로 뒤 말풍선 = 연결하면 바로 해 줄 일(AI 가 준 then). 상대 날짜는 코드가 풀고(lib/talk/spell-date.ts) 처음 날짜를 한 번 굵게.
  *                말풍선은 카드가 들고 다녀(card.then) 카드 바로 뒤에만 그려진다 — AI 가 빠뜨리거나 다른 자리에 쓸 수 없다
  *   ③ 미루면     카드를 낸 바로 다음 말이 '나중에 할게'류면 서버가 AI 를 부르지 않고 한 줄로 받는다(connectDeferReply) — 다시 권하지 않고 다른 길도 말하지 않는다.
@@ -64,14 +68,19 @@ type ConnectedRows = ReadonlyArray<{ id: string; connected: boolean }>;
 
 export type ConnectionCardOutcome =
   | { ok: true; card: Extract<RestCard, { kind: "connections" }>; notice: string }
-  | { ok: false; status: "no_service" | "already_connected"; connected?: string[] };
-/** 연결 카드 한 장(서비스 하나) 또는 목록 카드(여럿) — 이미 연결된 서비스는 빼고, 남은 것이 없으면 카드를 내지 않는다 */
+  | { ok: false; status: "no_service" | "already_connected" | "not_connectable"; connected?: string[]; services?: string[] };
+/**
+ * 연결 카드 한 장(서비스 하나) 또는 목록 카드(여럿) — 연결 표에서 시작할 수 있는 서비스만 싣고, 이미 연결된 서비스는 뺀다.
+ * 남은 것이 없으면 카드를 내지 않는다: 시작할 수 있는 것이 다 연결돼 있으면 already_connected, 시작할 수 있는 것이 하나도 없으면 not_connectable
+ */
 export function needConnectionCard(input: { id: string; services: unknown; then: unknown; now: Date; planId?: string | null; connected?: ConnectedRows | null }): ConnectionCardOutcome {
   const names = [...new Set((Array.isArray(input.services) ? input.services : []).map((name) => clean(name, REST_LIMITS.app)).filter((name) => name && !detectPii(name)))].slice(0, REST_LIMITS.apps);
   if (!names.length) return { ok: false, status: "no_service" };
   const done = new Set((input.connected ?? []).filter((row) => row.connected).map((row) => row.id));
-  const open = names.map((name) => ({ name, id: connectionIdFor(name) })).filter((item) => !(item.id && done.has(item.id)));
-  if (!open.length) return { ok: false, status: "already_connected", connected: names };
+  const startable = names.map((name) => ({ name, id: connectionIdFor(name) })).filter((item) => connectionStartable(findConnection(item.id)));
+  if (!startable.length) return { ok: false, status: "not_connectable", services: names };
+  const open = startable.filter((item) => !done.has(item.id));
+  if (!open.length) return { ok: false, status: "already_connected", connected: startable.map((item) => item.name) };
   const apps = open.map((item) => item.name);
   const card = cleanRestCard({ kind: "connections", id: input.id, apps, ids: open.map((item) => item.id), then: connectRecap({ apps, then: input.then, now: input.now }), planId: input.planId ?? undefined });
   if (!card || card.kind !== "connections") return { ok: false, status: "no_service" };
@@ -89,8 +98,8 @@ export const CONNECT_NEED_TOOLS: TalkTool[] = [{
   name: NEED_CONNECTION, status: "ready", activity: STATUS_WORDS.command,
   available: (context) => Boolean(context.restCards),
   ends: (result) => (result as { status?: unknown } | null)?.status === "card_shown",
-  when: "the job needs the founder's own account on a service (their mail, calendar, orders, store admin, bookings, messages) - call this FIRST, instead of start_work and without opening the site to check; it shows the connect card only for services that are not connected yet",
-  description: "Show the connect card for the services a job needs the founder's account on. `services`: 1-4 service names in Korean as the founder would say them (one service → a single card with one [연결하기] button; several to choose from, for example calendars → a list card with [연결하기] on each row). `then`: ONE short Korean sentence in the founder's own terms saying what you will do right after they connect - their request as they said it, including the date and time they gave (for example \"다음 주 화요일 오후 3시 치과 일정을 바로 넣어 둘게요\"); relative dates are turned into calendar dates by the code. Before calling, write one short line that the job needs the connection first; do not write the after-connect promise yourself - it is shown right under the card from `then`. Nothing is opened and no password is ever asked: the founder connects by themselves from the card. If every service is already connected, no card is shown - start the job with start_work then.",
+  when: "the job needs the founder's own account on a service (their mail, calendar, orders, store admin, bookings, messages) - call this FIRST, instead of start_work and without opening the site to check; it shows the connect card only for services in our connection table that can be connected ahead and are not connected yet; for any other service no card is shown and you start the job with start_work (if the site asks for a login, the in-chat login card appears)",
+  description: "Show the connect card for the services a job needs the founder's account on. `services`: 1-4 service names in Korean as the founder would say them (one service → a single card with one [연결하기] button; several to choose from, for example calendars → a list card with [연결하기] on each row). `then`: ONE short Korean sentence in the founder's own terms saying what you will do right after they connect - their request as they said it, including the date and time they gave (for example \"다음 주 화요일 오후 3시 치과 일정을 바로 넣어 둘게요\"); relative dates are turned into calendar dates by the code. Before calling, write one short line that the job needs the connection first; do not write the after-connect promise yourself - it is shown right under the card from `then`. Nothing is opened and no password is ever asked: the founder connects by themselves from the card. Only services in our connection table that can be connected ahead get a card (others are left off it); if none of them can, or every one is already connected, no card is shown - start the job with start_work then (if the site asks for a login, the in-chat login card appears).",
   input_schema: { type: "object", properties: {
     services: { type: "array", items: { type: "string" }, description: "1-4 service names, e.g. [\"네이버 메일\"] or [\"구글 캘린더\", \"네이버 캘린더\"]." },
     then: { type: "string", description: "One short Korean sentence: what you will do right after they connect, in their words with their date and time." },
@@ -99,9 +108,11 @@ export const CONNECT_NEED_TOOLS: TalkTool[] = [{
     if (!context.restCards) return { error: "these cards are not available for this account" };
     const connected = await context.connections?.().catch(() => null) ?? null;
     const out = needConnectionCard({ id: callId, services: input.services, then: input.then, now: context.now(), planId: context.planId, connected });
-    if (!out.ok) return out.status === "already_connected"
-      ? { status: "already_connected", connected: out.connected, note: "These services are connected already - start the job now with start_work (the saved login is used). No card was shown." }
-      : { error: "pass 1-4 service names (no passwords or card numbers)" };
+    if (!out.ok) {
+      if (out.status === "already_connected") return { status: "already_connected", connected: out.connected, note: "These services are connected already - start the job now with start_work (the saved login is used). No card was shown." };
+      if (out.status === "not_connectable") return { status: "not_connectable", services: out.services, note: "No card was shown - these services are not in our connection table, so they cannot be connected ahead. Start the job now with start_work; if the site asks for a login, the in-chat login card appears and the founder signs in there." };
+      return { error: "pass 1-4 service names (no passwords or card numbers)" };
+    }
     context.emit({ type: "card", card: out.card });
     if (context.turn) shownIn.add(context.turn);
     context.turn?.say.push(out.notice);
