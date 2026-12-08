@@ -91,8 +91,8 @@ export async function linkId(secret: string, owner: string, peer: string): Promi
 }
 
 /* ── 문 ── */
-type Ready = { identity: AgentIdentity; store: LinkStore; secret: string };
-export async function friendsGate(identity: AgentIdentity | null, deps: FriendsDeps): Promise<Ready | FriendsResult<never>> {
+export type FriendsReady = { identity: AgentIdentity; store: LinkStore; secret: string };
+export async function friendsGate(identity: AgentIdentity | null, deps: FriendsDeps): Promise<FriendsReady | FriendsResult<never>> {
   const previewCookie = deps.synthetic() ? await deps.previewCookie().catch(() => false) : false;
   if (!peopleFriendsOn({ env: deps.env, previewCookie })) return FRIENDS_NOT_FOUND();
   if (!identity) return fail(401, "UNAUTHORIZED", "로그인해 주세요.");
@@ -100,14 +100,14 @@ export async function friendsGate(identity: AgentIdentity | null, deps: FriendsD
   if (!store || !secret) return fail(503, "FRIEND_NOT_READY", "친구 기능을 준비 중이에요.");
   return { identity, store, secret };
 }
-const isFail = (value: unknown): value is FriendsResult<never> => Boolean(value) && typeof value === "object" && "status" in (value as object);
+export const isFriendsFail = (value: unknown): value is FriendsResult<never> => Boolean(value) && typeof value === "object" && "status" in (value as object);
 
 const ORDER: Record<LinkState, number> = { received: 0, friends: 1, sent: 2, blocked: 3 };
-async function viewOf(ready: Ready, row: LinkRow): Promise<FriendView> {
+async function viewOf(ready: FriendsReady, row: LinkRow): Promise<FriendView> {
   const friends = row.state === "friends";
   return { link: await linkId(ready.secret, row.owner, row.peer), name: row.name, state: row.state, level: friends ? row.level : 1, brief: friends ? row.brief : "", at: row.updatedAt };
 }
-async function rowByLink(ready: Ready, link: unknown): Promise<LinkRow | null> {
+export async function rowByLink(ready: FriendsReady, link: unknown): Promise<LinkRow | null> {
   if (typeof link !== "string" || !/^l_[A-Za-z0-9_-]{22}$/.test(link)) return null;
   for (const row of await ready.store.list(ready.identity.ownerHash)) if ((await linkId(ready.secret, row.owner, row.peer)) === link) return row;
   return null;
@@ -116,7 +116,7 @@ async function rowByLink(ready: Ready, link: unknown): Promise<LinkRow | null> {
 /** 내 사람 줄 — 받은 요청 · 친구 · 보낸 요청 · 막은 사람 순 */
 export async function listFriends(identity: AgentIdentity | null, deps: FriendsDeps): Promise<FriendsResult<{ friends: FriendView[] }>> {
   const ready = await friendsGate(identity, deps);
-  if (isFail(ready)) return ready;
+  if (isFriendsFail(ready)) return ready;
   const rows = (await ready.store.list(ready.identity.ownerHash)).filter((row) => (LINK_STATES as readonly string[]).includes(row.state)).slice(0, FRIEND_LIMITS.linksMax);
   rows.sort((a, b) => ORDER[a.state] - ORDER[b.state] || b.updatedAt.localeCompare(a.updatedAt));
   return { status: 200, body: { friends: await Promise.all(rows.map((row) => viewOf(ready, row))) } };
@@ -125,7 +125,7 @@ export async function listFriends(identity: AgentIdentity | null, deps: FriendsD
 /** 초대 링크 만들기 — 받는 사람이 열면 내게 요청을 보낼 수 있다 */
 export async function makeInvite(identity: AgentIdentity | null, body: unknown, deps: FriendsDeps): Promise<FriendsResult<{ href: string; expiresAt: string }>> {
   const ready = await friendsGate(identity, deps);
-  if (isFail(ready)) return ready;
+  if (isFriendsFail(ready)) return ready;
   const name = friendName((body as { name?: unknown } | null)?.name);
   if (!name) return fail(400, "FRIEND_NAME", "이름을 1~40자로 적어 주세요.");
   const expires = nowOf(deps).getTime() + FRIEND_LIMITS.inviteTtlMs;
@@ -136,7 +136,7 @@ export async function makeInvite(identity: AgentIdentity | null, body: unknown, 
 /** 링크를 연 사람에게 — 누가 보낸 링크인지(이름만)와 지금 사이 */
 export async function readInvite(identity: AgentIdentity | null, token: unknown, deps: FriendsDeps): Promise<FriendsResult<{ name: string; state: LinkState | null }>> {
   const ready = await friendsGate(identity, deps);
-  if (isFail(ready)) return ready;
+  if (isFriendsFail(ready)) return ready;
   const opened = await openInvite(ready.secret, token, nowOf(deps));
   if (!opened.ok) return fail(400, opened.code, "링크가 맞지 않아요.");
   const me = ready.identity.ownerHash;
@@ -149,7 +149,7 @@ export async function readInvite(identity: AgentIdentity | null, token: unknown,
 /** 친구 요청 보내기 — 링크 + 상대에게 보일 내 이름. 상대가 먼저 보냈으면 바로 친구 */
 export async function sendRequest(identity: AgentIdentity | null, body: unknown, deps: FriendsDeps): Promise<FriendsResult<{ state: LinkState }>> {
   const ready = await friendsGate(identity, deps);
-  if (isFail(ready)) return ready;
+  if (isFriendsFail(ready)) return ready;
   const input = (body ?? {}) as { invite?: unknown; name?: unknown };
   const opened = await openInvite(ready.secret, input.invite, nowOf(deps));
   if (!opened.ok) return fail(400, opened.code, "링크가 맞지 않아요.");
@@ -186,7 +186,7 @@ export type FriendAction = (typeof FRIEND_ACTIONS)[number];
 /** 줄 하나에 하는 일 — 수락 · 거절 · 요청 취소 · 친구 끊기 · 막기 · 막기 풀기 · 공개 단계 · 말하지 말 것 */
 export async function actOnFriend(identity: AgentIdentity | null, body: unknown, deps: FriendsDeps): Promise<FriendsResult<{ state: LinkState | null }>> {
   const ready = await friendsGate(identity, deps);
-  if (isFail(ready)) return ready;
+  if (isFriendsFail(ready)) return ready;
   const input = (body ?? {}) as { action?: unknown; link?: unknown; level?: unknown; brief?: unknown };
   const action = (FRIEND_ACTIONS as readonly unknown[]).includes(input.action) ? input.action as FriendAction : null;
   if (!action) return fail(400, "BAD_REQUEST", "할 일을 알 수 없어요.");
@@ -240,12 +240,30 @@ export async function actOnFriend(identity: AgentIdentity | null, body: unknown,
   }
 }
 
+/**
+ * 초대 링크를 보낸 사람 막기 — 친구 요청 화면의 [신고 없이 막기] · 신고(lib/reports/reports.ts)가 부른다.
+ * 내 줄을 막힘으로(없으면 새로 — 이름은 링크에 든 이름), 상대 쪽 줄(요청 · 친구)은 지운다. 상대가 나를 막아 둔 줄은 그대로.
+ */
+export async function blockByInvite(identity: AgentIdentity | null, token: unknown, deps: FriendsDeps): Promise<FriendsResult<{ state: LinkState; name: string; peer: string }>> {
+  const ready = await friendsGate(identity, deps);
+  if (isFriendsFail(ready)) return ready;
+  const opened = await openInvite(ready.secret, token, nowOf(deps));
+  if (!opened.ok) return fail(400, opened.code, "링크가 맞지 않아요.");
+  const me = ready.identity.ownerHash, peer = opened.owner, store = ready.store, at = nowOf(deps).toISOString();
+  if (peer === me) return fail(400, "FRIEND_SELF", "내 링크예요.");
+  const [mine, theirs] = await Promise.all([store.get(me, peer), store.get(peer, me)]);
+  if (!mine && (await store.list(me)).length >= FRIEND_LIMITS.linksMax) return fail(409, "FRIEND_TOO_MANY", "사람이 너무 많아요.");
+  await store.put({ owner: me, peer, state: "blocked", name: mine?.name ?? opened.name, level: 1, brief: "", createdAt: mine?.createdAt ?? at, updatedAt: at });
+  if (theirs && theirs.state !== "blocked") await store.remove(theirs.owner, theirs.peer);
+  return { status: 200, body: { state: "blocked", name: mine?.name ?? opened.name, peer } };
+}
+
 /** 합성 미리보기 전용 — 가짜 계정이 나에게 보낸 요청 하나(화면 규칙이 수락 · 막기를 눌러 보게). 운영에서는 404 */
 export const PREVIEW_PEER_PREFIX = "synthetic-peer-";
 export async function seedPreviewRequest(identity: AgentIdentity | null, index: number, deps: FriendsDeps): Promise<FriendsResult<{ state: LinkState }>> {
   if (!deps.synthetic()) return FRIENDS_NOT_FOUND();
   const ready = await friendsGate(identity, deps);
-  if (isFail(ready)) return ready;
+  if (isFriendsFail(ready)) return ready;
   const n = Number.isInteger(index) && index >= 1 && index <= 9 ? index : 1;
   const me = ready.identity.ownerHash, peer = `${PREVIEW_PEER_PREFIX}${n}`, at = nowOf(deps).toISOString();
   await ready.store.put({ owner: peer, peer: me, state: "sent", name: "나", level: 1, brief: "", createdAt: at, updatedAt: at });

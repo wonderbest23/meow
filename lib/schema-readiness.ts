@@ -85,6 +85,7 @@ export const MIGRATION_CHECKS: MigrationCheck[] = [
   { file: "20261207120000_agent_vault_log.sql", feature: "금고 사용 기록(값을 쓰기 전에 한 줄 — 없으면 기록을 켠 작업 서버가 금고를 쓰지 않아요)", tables: ["agent_vault_log"], functions: ["agent_vault_log_forget"], onlyWhen: { env: "AGENT_VAULT_LOG_ENABLED", label: "금고 사용 기록을 켠 경우" } },
   { file: "20261207160000_talk_room_prefs.sql", feature: "사업(대화)별 알림 끄기", tables: ["talk_room_prefs"], onlyWhen: { env: "TALK_ROOM_MUTE_ENABLED", label: "사업별 알림 끄기를 켠 경우" } },
   { file: "20261209100000_people_links.sql", feature: "친구(계정끼리) · 사람별 공개 범위 · 한 사람 막기", tables: ["people_links"], onlyWhen: { env: "PEOPLE_FRIENDS_ENABLED", label: "친구 기능을 켠 경우" } },
+  { file: "20261210100000_content_reports.sql", feature: "신고 목록(다른 계정 · 공개 홈페이지 신고) — 없으면 신고는 운영 알림 메일 · 서버 기록으로만 받아요", tables: ["content_reports"], onlyWhen: { env: "CONTENT_REPORTS_TABLE", label: "신고 표를 켠 경우" } },
   { file: "20261207180000_talk_handoffs.sql", feature: "이름 붙은 큰 일(계획 · 진행 기록 · 결과 · 결과 확인 배지)", tables: ["talk_handoffs"], onlyWhen: { env: "TALK_HANDOFF_ENABLED", label: "큰 일을 켠 경우" } },
   { file: "20261207181000_entry_gate.sql", feature: "입장 제한(초대 코드 · 혼잡 문)", tables: ["entry_invite_codes", "entry_passes", "entry_active"], functions: ["entry_use_invite"], onlyWhen: { env: "ENTRY_GATE_ENABLED", label: "입장 제한을 켠 경우" } },
   { file: "20261208100000_daily_usage_counters.sql", feature: "무료 기능 하루 상한(홈페이지 AI 채우기 하루 3번 · 무료 계정 사진 장수 · 바이트) — 없으면 AI 채우기와 사진 올리기가 막혀요", tables: ["daily_usage_counters"], functions: ["bump_daily_usage", "release_daily_usage"] },

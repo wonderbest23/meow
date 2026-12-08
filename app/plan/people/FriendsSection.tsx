@@ -5,11 +5,14 @@ import { ChevronUp, Link2 } from "lucide-react";
 import { TalkSheet } from "../../../components/talk-sheet";
 import { FRIEND_LIMITS, FRIENDS_TEXT, friendsError, type FriendView } from "../../../lib/people/friends-config";
 import { PERSON_LEVELS } from "../../../lib/people/store";
+import { REPORT_TEXT } from "../../../lib/reports/report-config";
+import { ReportForm } from "./ReportForm";
 import styles from "./people.module.css";
 import f from "./friends.module.css";
 
 /*
  * 사람 탭 · 친구 칸(계정끼리) — 받은 요청(수락 · 거절) · 친구(누르면 공개 범위 4단계 · 말하지 말 것 · 친구 끊기 · 막기) · 보낸 요청(취소) · 막은 사람(풀기) · 초대 링크.
+ * 신고(lib/reports/surfaces.ts 의 friend-request · friend): 받은 요청 · 보낸 요청 줄의 [신고] → 신고 시트, 친구 시트의 [신고] → 같은 시트 안 신고 칸. 신고하면 막힌다.
  * 서버가 판단한다(lib/people/friends.ts · /api/people/friends). 화면은 상대 계정 값을 모르고 줄 번호(link)만 쓴다. AI 를 부르지 않는다.
  * 스위치(PEOPLE_FRIENDS_ENABLED · 운영자만)가 꺼져 있으면 FriendsSlot 은 아무것도 그리지 않고 요청도 보내지 않는다.
  * 규칙 시험: scripts/people-friends.test.ts · 화면 규칙 scripts/ui-rules.d/people-friends.mjs
@@ -38,6 +41,9 @@ function FriendsSection() {
   const [busy, setBusy] = useState(false);
   const [openLink, setOpenLink] = useState<string | null>(null);
   const [blocking, setBlocking] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  /** 받은 요청 · 보낸 요청 줄에서 연 신고 시트의 줄 번호 · 면 이름(lib/reports/surfaces.ts) */
+  const [reportLink, setReportLink] = useState<{ link: string; surface: "friend-request" | "friend" } | null>(null);
   const [showBlocked, setShowBlocked] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [inviteName, setInviteName] = useState("");
@@ -78,7 +84,8 @@ function FriendsSection() {
     catch { (document.querySelector("[data-friends-invite-link]") as HTMLInputElement | null)?.select(); }
   };
   const closeInvite = () => { setInviting(false); setInvite(null); setCopied(false); };
-  const closeFriend = () => { setOpenLink(null); setBlocking(false); setBriefSaved(false); };
+  const closeFriend = () => { setOpenLink(null); setBlocking(false); setReporting(false); setBriefSaved(false); };
+  const reported = () => { closeFriend(); setReportLink(null); setError(null); void load(); };
   const openFriend = (row: FriendView) => { setOpenLink(row.link); setBrief(row.brief); setBriefSaved(false); };
   const saveBrief = async (event: FormEvent) => {
     event.preventDefault();
@@ -108,6 +115,7 @@ function FriendsSection() {
       <span className={f.acts}>
         <button type="button" className={f.pill} data-strong="" disabled={busy} onClick={() => void act(row.link, "accept")} data-friend-accept="">{FRIENDS_TEXT.accept}</button>
         <button type="button" className={f.pill} disabled={busy} onClick={() => void act(row.link, "decline")} data-friend-decline="">{FRIENDS_TEXT.decline}</button>
+        <button type="button" className={f.pill} disabled={busy} onClick={() => setReportLink({ link: row.link, surface: "friend-request" })} data-report-entry="friend-request">{REPORT_TEXT.open}</button>
       </span>
     </div>)}
     {friends.map((row) => <button key={row.link} type="button" className={styles.row} onClick={() => openFriend(row)} data-friend="friends" data-friend-link={row.link}>
@@ -115,7 +123,8 @@ function FriendsSection() {
     </button>)}
     {sent.map((row) => <div key={row.link} className={styles.row} data-friend="sent" data-friend-link={row.link}>
       {face(row)}{who(row, FRIENDS_TEXT.waiting)}
-      <span className={f.acts}><button type="button" className={f.pill} disabled={busy} onClick={() => void act(row.link, "cancel")} data-friend-cancel="">{FRIENDS_TEXT.cancel}</button></span>
+      <span className={f.acts}><button type="button" className={f.pill} disabled={busy} onClick={() => void act(row.link, "cancel")} data-friend-cancel="">{FRIENDS_TEXT.cancel}</button>
+        <button type="button" className={f.pill} disabled={busy} onClick={() => setReportLink({ link: row.link, surface: "friend" })} data-report-entry="friend">{REPORT_TEXT.open}</button></span>
     </div>)}
     {rows !== null && !received.length && !friends.length && !sent.length && <p className={f.note} data-friends-empty="">{FRIENDS_TEXT.empty}</p>}
     {blocked.length > 0 && <>
@@ -130,7 +139,7 @@ function FriendsSection() {
   </section>
 
     <TalkSheet name="friend" title={opened?.name ?? FRIENDS_TEXT.section} open={opened !== null} onClose={closeFriend}>
-      {opened && !blocking && <div className={styles.form}>
+      {opened && !blocking && !reporting && <div className={styles.form}>
         <p className={f.sheetLine}>{FRIENDS_TEXT.levelLine}</p>
         <div className={f.levels} role="radiogroup" aria-label={FRIENDS_TEXT.level}>
           {PERSON_LEVELS.map((step) => <button key={step.level} type="button" role="radio" aria-checked={opened.level === step.level} className={f.level} disabled={busy}
@@ -146,7 +155,8 @@ function FriendsSection() {
         </form>
         <div className={f.sheetActs}>
           <button type="button" className={f.plain} disabled={busy} onClick={async () => { if (await act(opened.link, "remove")) closeFriend(); }} data-friend-remove="">{FRIENDS_TEXT.remove}</button>
-          <button type="button" className={f.danger} disabled={busy} onClick={() => setBlocking(true)} data-friend-block="">{FRIENDS_TEXT.block}</button>
+          <button type="button" className={f.danger} disabled={busy} onClick={() => setBlocking(true)} data-friend-block="" data-block-entry="friend">{FRIENDS_TEXT.block}</button>
+          <button type="button" className={f.plain} disabled={busy} onClick={() => setReporting(true)} data-report-entry="friend">{REPORT_TEXT.open}</button>
         </div>
       </div>}
       {opened && blocking && <div className={styles.form}>
@@ -156,6 +166,13 @@ function FriendsSection() {
           <button type="button" className={f.plain} disabled={busy} onClick={() => setBlocking(false)}>{FRIENDS_TEXT.back}</button>
         </div>
       </div>}
+      {opened && reporting && <ReportForm surface="friend" target="friend" refValue={opened.link} onDone={reported}
+        onBlockOnly={async () => { const ok = await act(opened.link, "block"); if (ok) closeFriend(); return ok; }} onBack={() => setReporting(false)} />}
+    </TalkSheet>
+
+    <TalkSheet name="report" title={REPORT_TEXT.title} open={reportLink !== null} onClose={() => setReportLink(null)}>
+      {reportLink && <ReportForm surface={reportLink.surface} target="friend" refValue={reportLink.link} onDone={reported}
+        onBlockOnly={async () => { const ok = await act(reportLink.link, "block"); if (ok) setReportLink(null); return ok; }} onBack={() => setReportLink(null)} />}
     </TalkSheet>
 
     <TalkSheet name="friends-invite" title={FRIENDS_TEXT.inviteTitle} open={inviting} onClose={closeInvite}>
