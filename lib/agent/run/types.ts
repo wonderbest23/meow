@@ -123,6 +123,8 @@ export interface BrowserDriver {
   readonly lastStatus?: number | null;
   /** (있으면) 바로 앞 screenshot 이 빈 그림이었던 까닭 — 기기 안 브라우저가 한 색 그림 대신 보낸 blank. 모르면 null */
   readonly lastShotWhy?: "blank" | null;
+  /** (있으면) 손님 휴대폰 안 브라우저가 대화 안 로그인 카드의 값을 휴대폰 안에서 넣을 수 있다 — 엔진이 기기 일에도 로그인 카드를 연다(lib/agent/device/card-login.ts). 값은 엔진을 지나지 않는다 */
+  readonly cardLogin?: boolean;
 }
 
 /** 두뇌에게 건네는 지난 걸음 — 손님이 넘겨받은 동안의 일은 '넘겨받았다'는 사실만 있다 */

@@ -2,7 +2,7 @@ import type { BrowserDriver, HumanInput, ScreenRead } from "../run/types";
 import { imageInfo } from "../run/image-size";
 import { KeyUnavailableError } from "../run/key-unavailable";
 import { DeviceGoneError } from "../run/device-gone";
-import { cleanDeviceKeys, cleanDeviceRead, cleanDeviceUrl, DEVICE_BASE_KEYS, DEVICE_LIMITS, DEVICE_MUTATING, deviceKeyStep, parseDeviceMessage, SHOT_BLANK, SHOT_MAX_WIDTH, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
+import { cleanDeviceCardLogin, cleanDeviceKeys, cleanDeviceRead, cleanDeviceUrl, DEVICE_BASE_KEYS, DEVICE_LIMITS, DEVICE_MUTATING, deviceKeyStep, parseDeviceMessage, SHOT_BLANK, SHOT_MAX_WIDTH, type DeviceCommand, type DeviceOp, type DeviceTurn } from "./protocol";
 
 /*
  * 기기 안 브라우저 드라이버 — 서버 브라우저 드라이버(scripts/agent-runner/local-chrome-driver.ts)와 같은 BrowserDriver 모양이다.
@@ -189,7 +189,13 @@ export class DeviceBrowserDriver implements BrowserDriver {
   }
   /** 이 기기가 하는 키 — 처음엔 모든 앱 버전이 하는 키, 기기가 where · read 답에 keys 를 실어 알리면 더한다(화면 스크립트 2판 — 다음 앱 빌드) */
   private readonly keys = new Set<string>(DEVICE_BASE_KEYS);
-  private learnKeys(raw: unknown) { for (const key of cleanDeviceKeys(raw)) this.keys.add(key); }
+  private learnKeys(raw: unknown) { for (const key of cleanDeviceKeys(raw)) this.keys.add(key); if (cleanDeviceCardLogin(raw)) this.canCardLogin = true; }
+  /**
+   * 이 기기가 대화 안 로그인 카드의 값을 휴대폰 안 화면에 넣을 수 있는가(화면 스크립트 3판이 where · read 답에 cardLogin 을 싣는다 — 다음 앱 빌드).
+   * 엔진(runner.ts pause)은 이것이 true 일 때만 기기 일의 로그인 화면에 카드를 연다. 이 드라이버는 그 걸음(card_login)을 보내지 않는다 — 앱 안 카드가 앱 부품을 직접 부른다(card-login.ts)
+   */
+  private canCardLogin = false;
+  get cardLogin() { return this.canCardLogin; }
   async scroll(dy: number) { await this.act("scroll", { dy: Math.round(dy) }); }
   async select(x: number, y: number, option: string): Promise<boolean> {
     const result = await this.call("select", { x: Math.round(x), y: Math.round(y), option }) as { ok?: boolean } | null;

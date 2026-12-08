@@ -1,6 +1,7 @@
 import { SECRET_AUTOCOMPLETE, SECRET_WORDS } from "../run/guard";
 import { NORMALIZE_JS } from "../run/label-norm";
 import { READ_SCRIPT } from "../run/read-script";
+import { SERVICE_GROUPS } from "../vault-login/scope";
 import { DEVICE_KEYS } from "./protocol";
 
 /*
@@ -18,9 +19,15 @@ import { DEVICE_KEYS } from "./protocol";
  *           2판(다음 앱 빌드): Delete(커서 뒤 한 글자) · Home/End(칸에서는 커서를 맨 앞/끝 · 밖에서는 맨 위/아래로) · Space(칸에서는 빈칸 · 밖에서는 한 쪽 아래로 —
  *           단추를 누르지는 않는다: 누르기는 안전 검사를 지나는 click 으로만) · PageUp/PageDown(한 쪽 위아래로). where · read 답에 keys(하는 키 이름 — protocol.ts DEVICE_KEYS)를 실어
  *           작업 서버 드라이버가 배운다. 알리지 않는 예전 앱에는 드라이버가 보내지 않는다(규칙 시험 scripts/device-keys.test.ts)
+ *   card_login  3판(다음 앱 빌드): 대화 안 로그인 카드(금고 카드 모양)에 손님이 넣은 아이디 · 비밀번호를 이 화면에 넣고 로그인 단추를 한 번 누른다 — 값은 휴대폰 밖으로 나가지 않는다.
+ *           ① 지금 주소가 카드의 사이트(args.site)와 같은 사이트 묶음인지(vault-login/scope.ts 의 fillAllowed 와 같은 규칙 · 같은 묶음 표 SERVICE_GROUPS) ② 보이는 비밀번호 칸이 꼭 하나
+ *           ③ 그 칸과 같은 폼(폼 태그가 없으면 단추가 든 가장 가까운 묶음)의 아이디 칸(비밀번호 칸 앞의 글 칸)만 채운다 ④ 그 폼의 로그인 단추 한 번. 답은 { ok, why } 뿐 — 값을 돌려주지 않는다.
+ *           채운 아이디 칸에는 표시(요소의 속성 FILLED — 사이트 문서에는 글자를 더하지 않는다)를 남겨, 그 칸이 같은 값인 동안 read 가 그 값을 지운다(비밀번호 칸은 늘 지운다).
+ *           작업 서버는 이 걸음을 보낼 수 없다(protocol.ts DEVICE_OPS 에 없다 · 다리가 거른다). 앱 부품은 손님 차례에만 받는다(DeviceBrowserPlugin run). 앱 안 카드가 부른다(card-login.ts).
+ *           where · read 답의 cardLogin:true 로 이 걸음을 한다고 알린다 — 작업 서버 엔진은 그 표시가 있을 때만 기기 일에 로그인 카드를 연다(runner.ts pause). 기존 type 의 비밀 칸 거절은 그대로
  * 하지 않는 것: 쿠키 · 저장소 읽기, 브라우저 이름 · 지문 바꾸기, 사람 흉내(무작위 지연 · 궤적), 보안문자 풀기, 사이트의 탐지 스크립트 막기. 숨기지 않는다.
  */
-export const PAGE_AGENT_VERSION = 2;
+export const PAGE_AGENT_VERSION = 3;
 
 export const PAGE_AGENT_SOURCE = `(function (op, args) {
   "use strict";
@@ -30,6 +37,7 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
   var FIELD = ["input", "textarea", "select"];
   var KEYS = ${JSON.stringify(DEVICE_KEYS)};
   var norm = ${NORMALIZE_JS};
+  var GROUPS = ${JSON.stringify(SERVICE_GROUPS)};
   var secretItem = function (it) {
     if (!it || FIELD.indexOf(it.kind) < 0) return false;
     var words = norm((it.label || "") + " " + (it.name || "") + " " + (it.autocomplete || ""));
@@ -44,19 +52,22 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
     return String(el.type || "").toLowerCase() === "password" || AUTO.test(el.getAttribute("autocomplete") || "") || SECRET.test(words);
   };
   var readScreen = function () { return ${READ_SCRIPT("visible")}; };
+  // 카드 로그인이 채운 아이디 칸(그 요소에 표시 FILLED) — 그 값은 읽기 답에 싣지 않는다(아이디도 휴대폰 밖으로 나가지 않게)
+  var FILLED = "oneulCardFilled";
   var read = function () {
     var part = readScreen() || { text: "", elements: [] };
-    var elements = [], focused = null;
+    var elements = [], focused = null, filled = [], marked = document.querySelectorAll("input");
+    for (var j = 0; j < marked.length; j++) if (marked[j][FILLED] === true && marked[j].value) filled.push(String(marked[j].value).slice(0, 200));
     for (var i = 0; i < part.elements.length; i++) {
       var it = part.elements[i], here = it.focusedHere === true;
       delete it.focusedHere;
-      if (secretItem(it)) it.value = "";
+      if (secretItem(it) || (filled.length && typeof it.value === "string" && filled.indexOf(it.value) >= 0)) it.value = "";
       if (here) focused = elements.length;
       elements.push(it);
     }
-    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight, keys: KEYS };
+    return { url: location.href, title: document.title, text: part.text, elements: elements, focused: focused, vw: innerWidth, vh: innerHeight, keys: KEYS, cardLogin: true };
   };
-  var where = function () { return { url: location.href, title: document.title, keys: KEYS }; };
+  var where = function () { return { url: location.href, title: document.title, keys: KEYS, cardLogin: true }; };
   var fire = function (target, type, x, y) {
     var init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, view: window };
     var Ctor = type.indexOf("pointer") === 0 && typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
@@ -183,7 +194,71 @@ export const PAGE_AGENT_SOURCE = `(function (op, args) {
     box.dispatchEvent(new Event("change", { bubbles: true }));
     return { ok: true };
   };
-  var ops = { read: read, where: where, click: click, type: type, key: key, scroll: scroll, select: select };
+  // 카드 로그인(3판) — 같은 사이트 묶음인가(scope.ts fillAllowed 와 같은 규칙: 같은 호스트 · 하위 주소 · 표의 한 묶음)
+  var bare = function (h) { return String(h || "").toLowerCase().replace(/[.]$/, "").replace(/^www[.]/, ""); };
+  var under = function (h, b) { return h === b || (h.length > b.length && h.slice(h.length - b.length - 1) === "." + b); };
+  var sameSite = function (site, host) {
+    var base = bare(site), page = bare(host);
+    if (!base || !page) return false;
+    if (base === page) return true;
+    var scope = [base];
+    for (var g = 0; g < GROUPS.length; g++) {
+      var hit = false;
+      for (var m = 0; m < GROUPS[g].length; m++) if (under(base, GROUPS[g][m])) hit = true;
+      if (hit) { scope = scope.concat(GROUPS[g]); break; }
+    }
+    for (var s = 0; s < scope.length; s++) if (under(page, scope[s])) return true;
+    return false;
+  };
+  var shown = function (el) {
+    if (!el || el.disabled) return false;
+    var r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return false;
+    var cs = getComputedStyle(el);
+    return cs.visibility !== "hidden" && cs.display !== "none";
+  };
+  var ID_TYPES = ["text", "email", "tel", ""];
+  var LOGIN_BUTTON = /로그인|log ?in|sign ?in/i;
+  var cardLogin = function (a) {
+    if (typeof a.password !== "string" || !a.password || (a.username !== undefined && typeof a.username !== "string")) return { ok: false, why: "args" };
+    if (!sameSite(a.site, location.hostname)) return { ok: false, why: "site" };
+    var pws = [], all = document.querySelectorAll("input");
+    for (var i = 0; i < all.length; i++) if (String(all[i].type).toLowerCase() === "password" && shown(all[i])) pws.push(all[i]);
+    // 비밀번호 칸이 둘 이상(가입 · 비밀번호 바꾸기 화면) — 로그인 화면이 아니다. 넣지 않는다
+    if (pws.length !== 1) return { ok: false, why: pws.length ? "many" : "nopassword" };
+    var pw = pws[0];
+    if (pw.readOnly) return { ok: false, why: "readonly" };
+    var box = pw.form || null;
+    for (var up = pw.parentElement, d = 0; !box && up && up !== document.body && d < 8; up = up.parentElement, d++) if (up.querySelector("button, input[type=submit], [role=button]")) box = up;
+    if (!box) return { ok: false, why: "noform" };
+    // 아이디 칸 — 같은 묶음 안, 비밀번호 칸 앞의 마지막 보이는 글 칸(비밀 칸 · 읽기 전용은 빼고)
+    var id = null, inputs = box.querySelectorAll("input");
+    for (var k = 0; k < inputs.length; k++) {
+      var it = inputs[k];
+      if (it === pw) break;
+      if (ID_TYPES.indexOf(String(it.getAttribute("type") || "").toLowerCase()) >= 0 && shown(it) && !it.readOnly && !secretNode(it)) id = it;
+    }
+    var user = String(a.username || "");
+    if (user && !id) return { ok: false, why: "noid" };
+    // 누를 단추 — 그 묶음의 제출 단추, 없으면 이름이 로그인인 단추 하나
+    var submit = null, named = null, buttons = box.querySelectorAll("button, input[type=submit], input[type=image], [role=button]");
+    for (var b = 0; b < buttons.length; b++) {
+      var bt = buttons[b];
+      if (!shown(bt)) continue;
+      var kind = String(bt.getAttribute("type") || "").toLowerCase();
+      if (!submit && ((bt.tagName === "BUTTON" && (kind === "submit" || (!kind && bt.form))) || (bt.tagName === "INPUT" && (kind === "submit" || kind === "image")))) submit = bt;
+      if (!named && LOGIN_BUTTON.test(norm(bt.innerText || bt.value || bt.getAttribute("aria-label") || ""))) named = bt;
+    }
+    var press = submit || named;
+    if (!press && !pw.form) return { ok: false, why: "nobutton" };
+    if (id && user) { try { id.focus({ preventScroll: true }); } catch (e) { id.focus(); } put(id, user.slice(0, 200), user.slice(0, 200), "insertText"); id[FILLED] = true; }
+    try { pw.focus({ preventScroll: true }); } catch (e) { pw.focus(); }
+    put(pw, a.password.slice(0, 200), null, "insertText");
+    if (press) press.click();
+    else if (typeof pw.form.requestSubmit === "function") pw.form.requestSubmit(); else pw.form.submit();
+    return { ok: true };
+  };
+  var ops = { read: read, where: where, click: click, type: type, key: key, scroll: scroll, select: select, card_login: cardLogin };
   var out;
   try { out = Object.prototype.hasOwnProperty.call(ops, op) ? ops[op](args) : { ok: false, why: "op" }; }
   catch (e) { out = { ok: false, why: "error" }; }

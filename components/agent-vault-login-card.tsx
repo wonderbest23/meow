@@ -23,6 +23,7 @@ import { TalkPill } from "./talk-pill";
  * 단추는 대화 카드 단추 한 벌(components/talk-pill — go · off)을 쓴다. 규칙 시험: scripts/agent-vault-login.test.ts
  * 소셜 단추(socials) — 엔진이 로그인 화면에서 읽어 요청에 실은 소셜 로그인 단추를 카드 아래에 이름 그대로. 누르면 그 보기 번호만 부르는 쪽(onSocial)에 넘기고, 엔진이 화면의 그 단추를 누른다.
  *   단추가 없을 때만 '다른 방법으로 로그인' 한 줄(화면 넘겨받기). fields=false 면 아이디 · 비밀번호 칸 없이 소셜 단추만(scripts/login-card-social-buttons.test.ts)
+ * 기기 길(휴대폰 안 브라우저 일) — 부르는 쪽이 onSave 를 휴대폰 안에서 넣는 길(lib/agent/device/card-login.ts)로 바꾸고 remember=false 로 저장 칸을 감춘다(값은 휴대폰 밖으로 가지 않는다 · scripts/device-login-card.test.ts)
  */
 export type VaultLoginCardState = "pending" | "saved" | "sent" | "superseded";
 export type VaultLoginSaveResult = { ok: true } | { ok: false; why: string };
@@ -48,7 +49,7 @@ export async function saveVaultLoginFromCard(site: string, username: string, pas
 }
 
 export type VaultCardSocial = { id: string; label: string };
-export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = false, notice, defaultUsername, onSave = saveVaultLoginFromCard, onSaved, onSay, onOtherWay, socials = [], onSocial, fields = true }: {
+export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = false, notice, defaultUsername, onSave = saveVaultLoginFromCard, onSaved, onSay, onOtherWay, socials = [], onSocial, fields = true, remember = true }: {
   site: string;
   state?: VaultLoginCardState;
   /** 틀려서 다시 뜬 카드의 까닭 한 줄 */
@@ -71,6 +72,8 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
   onSocial?: (optionId: string) => Promise<VaultLoginSaveResult> | void;
   /** 아이디 · 비밀번호 칸을 그리는가 — 소셜 단추만 있는 화면이면 false */
   fields?: boolean;
+  /** '로그인 정보 저장' 칸을 그리는가 — 기기 길 카드(값을 휴대폰 안에서만 넣는다)는 false */
+  remember?: boolean;
 }) {
   const id = useId();
   const form = useRef<HTMLFormElement | null>(null);
@@ -136,7 +139,7 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
       <button type="button" className={styles.forgot} onClick={() => { setMenu(false); onOtherWay?.(); }} data-vault-login-other="">{VAULT_CARD_TEXT.otherWay}</button>
     </div>}
     {fields ? <>
-    <label className={styles.remember} data-vault-login-remember=""><input type="checkbox" name="remember" className={styles.rememberBox} /><span>{VAULT_CARD_TEXT.remember}</span></label>
+    {remember && <label className={styles.remember} data-vault-login-remember=""><input type="checkbox" name="remember" className={styles.rememberBox} /><span>{VAULT_CARD_TEXT.remember}</span></label>}
     <TalkPill type="submit" size="half" tone={filled ? "go" : "off"} className={styles.submit} disabled={!filled} loading={busy} data-vault-login-submit="">{VAULT_CARD_TEXT.submit}</TalkPill>
     </> : null}
     {why && <p className={styles.why} role="alert">{why}</p>}
