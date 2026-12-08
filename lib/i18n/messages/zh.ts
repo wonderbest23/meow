@@ -25,7 +25,7 @@ export const zh: Catalog = {
   "my.group.app": "应用",
   "my.group.support": "帮助与支持",
   "my.note.privacy-facts.title": "我们如何处理你的信息",
-  "my.note.privacy-facts.line": "我们不会索要密码，已连接的登录信息会锁定保管。",
+  "my.note.privacy-facts.line": "登录信息会加密处理，已连接的登录会锁定保管。",
   "my.row.payments": "付款记录",
   "my.row.autonomy": "可以替你做到哪一步",
   "my.row.app-lock": "应用锁",
