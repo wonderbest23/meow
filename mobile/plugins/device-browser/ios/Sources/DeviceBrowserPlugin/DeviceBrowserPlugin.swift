@@ -13,7 +13,10 @@ import Capacitor
 /// - 비밀번호 · 인증번호 · 카드 · 주민번호 칸에는 넣지 않는다(화면 스크립트가 거절 · 서버 안전 검사가 먼저 막는다). 그 칸의 값은 읽지 않는다.
 /// - 숨기지 않는다: 브라우저 이름 · 지문을 바꾸지 않고, 쿠키 · 저장소를 읽지 않고, 사람 흉내를 내지 않고, 보안문자를 풀지 않는다. 손님 휴대폰의 평범한 웹 화면 그대로.
 /// - 열 수 있는 주소는 https(개발 빌드만 이 컴퓨터의 http://localhost). 사이트가 http 주소로 보내면 같은 주소의 https 로 연다(브라우저의 'HTTPS 우선'과 같다 · 상한까지).
-/// - 앱이 다시 켜져 페이지를 잃었으면, 다시 붙을 때 서버가 알려 준 마지막 주소(open 의 url)를 연다. 페이지가 있으면 그대로 둔다. 다른 앱(전화 · 간편인증 앱)은 손님 차례에만 연다. 사이트의 알림창은 손님에게 보이고 손님 차례로 넘긴다.
+/// - 앱이 다시 켜져 페이지를 잃었으면, 다시 붙을 때 서버가 알려 준 마지막 주소(open 의 url)를 연다. 페이지가 있으면 그대로 둔다. 사이트의 알림창은 손님에게 보이고 손님 차례로 넘긴다.
+/// - 다른 앱으로 튀지 않는다(규칙 시험 scripts/device-no-app-jump.test.ts — 모든 사이트에 같은 규칙, 사이트별 예외 없음):
+///   웹 주소(https)는 늘 이 화면 안에서 연다 — 유니버설 링크로 그 회사 앱을 깨우지 않는다(stayInWeb).
+///   앱 주소(앱 스킴 · 전화 · 간편인증 앱)는 손님 차례이고 손님이 방금 누른 것일 때만 연다(customerChose) — 사이트가 페이지를 열자마자 스스로 앱을 부르면 열지 않고 웹 화면에 남는다.
 /// - 로그인 상태는 이 휴대폰에만 남는다(오늘창업 서버로 보내지 않는다).
 @objc(DeviceBrowserPlugin)
 public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, WKUIDelegate {
@@ -37,6 +40,18 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
     static let maxShot = 1_500_000
     /// http → https 로 바꿔 연 횟수의 상한(한 페이지가 다 뜰 때까지) — 사이트가 https 를 다시 http 로 보내는 되돌이를 끊는다
     static let maxUpgrades = 5
+    /// 손님이 누른 뒤 이만큼 안에 사이트가 부른 앱 주소는 '손님이 고른 것'(누름 → 사이트 스크립트 → 앱 주소). 그 밖은 사이트가 스스로 부른 것
+    static let touchWindow: TimeInterval = 1.0
+    /// 웹 주소를 이 화면 안에서 열되 유니버설 링크로 다른 앱을 깨우지 않는 허락(WebKit 의 '앱 링크 시도 없이 허락' 값 = allow + 2). 값이 없는 WebKit 이면 그냥 허락
+    static let stayInWeb: WKNavigationActionPolicy = WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow
+
+    /// 다른 앱을 열어도 되나 — 손님 차례이고(에이전트 차례가 아니거나 손님이 멈춤) 손님이 방금 누른 결과일 때만
+    static func customerChose(agentTurn: Bool, paused: Bool, linkTapped: Bool, lastTouch: Date?, now: Date) -> Bool {
+        let customerTurn = !agentTurn || paused
+        guard let lastTouch else { return customerTurn && linkTapped }
+        let since = now.timeIntervalSince(lastTouch)
+        return customerTurn && (linkTapped || (since >= 0 && since <= touchWindow))
+    }
 
     /// 맨 뒤가 지금 보이는 화면 — 사이트가 새 창(본인인증 창 등)을 열면 그 위에 쌓인다
     private var webs: [WKWebView] = []
@@ -45,6 +60,8 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
     private var paused = false
     private var visible = false
     private var upgrades = 0
+    /// 손님 손가락이 마지막으로 화면에 닿은 때(다른 앱 열기 판단에만 쓴다)
+    private var lastTouch: Date?
     /// 웹 화면이 정한 자리(CSS px, 오늘창업 화면 기준)
     private var wanted: CGRect?
 
@@ -135,7 +152,7 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
         web.allowsBackForwardNavigationGestures = true
         web.isHidden = !visible
         let watch = TouchWatch()
-        watch.onTouch = { [weak self] in self?.humanTakes() }
+        watch.onTouch = { [weak self] in self?.lastTouch = Date(); self?.humanTakes() }
         web.addGestureRecognizer(watch)
         host.addSubview(web)
         webs.append(web)
@@ -286,16 +303,19 @@ public class DeviceBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDeleg
         let scheme = url.scheme?.lowercased() ?? ""
         if ["http", "https", "about", "blob", "data"].contains(scheme) {
             // 맨 위 화면의 주소만 규칙을 본다(사이트 안 작은 창은 사이트가 정한다)
+            // 열 때는 늘 stayInWeb — 이 화면 안에서 열고 그 회사 앱(유니버설 링크)으로 넘기지 않는다
             let main = action.targetFrame?.isMainFrame ?? true
-            if !main || Self.openable(url) { decisionHandler(.allow); return }
+            if !main || Self.openable(url) { decisionHandler(Self.stayInWeb); return }
             decisionHandler(.cancel)
             // http 로 보냈다 — 같은 주소의 https 로(상한까지). 아니면 열지 않는다
             if let secure = Self.upgraded(url), upgrades < Self.maxUpgrades { upgrades += 1; webView.load(URLRequest(url: secure)) }
             return
         }
-        // 다른 앱(전화 · 간편인증 앱 · 앱 스토어) — 손님 차례에만 연다
+        // 다른 앱(전화 · 간편인증 앱 · 앱 스토어) — 손님 차례에 손님이 방금 누른 것만 연다. 사이트가 스스로 부른 앱 주소는 열지 않고 웹 화면에 남는다
         decisionHandler(.cancel)
-        if !agentTurn || paused { UIApplication.shared.open(url) }
+        if Self.customerChose(agentTurn: agentTurn, paused: paused, linkTapped: action.navigationType == .linkActivated, lastTouch: lastTouch, now: Date()) {
+            UIApplication.shared.open(url)
+        }
     }
 
     /// 새 창(본인인증 창 등) — 지금 화면 위에 쌓는다. 사이트가 닫으면(window.close) 치운다

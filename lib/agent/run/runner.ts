@@ -1,4 +1,5 @@
 import { KeyUnavailableError, keyUnavailableReason } from "./key-unavailable";
+import { DeviceGoneError } from "./device-gone";
 import type { AgentRecipe, AgentVault } from "../types";
 import { fillAllowed, scopeHost } from "../vault-login/scope";
 import { vaultCardFits } from "../vault-login/other-way";
@@ -818,7 +819,8 @@ export class AgentRun {
         catch (error) {
           // 이 브라우저에서 못 쓰는 키 — 일을 죽이지 않고 두뇌에게 알린다(같은 화면에서 같은 키만 되풀이하면 위의 되풀이 검사가 멈춘다)
           if (error instanceof KeyUnavailableError && this.running()) { this.history.push({ by: "agent", action, outcome: "unavailable", reason: keyUnavailableReason(error) }); continue; }
-          await this.finish("failed", failLine("screen_error")); break;
+          // 휴대폰 안 브라우저가 떠났다(앱 닫힘 · 통로 끊김) — 화면 오류로 뭉개지 않고 까닭 한 줄로(scripts/server-first-device-life.test.ts 3)
+          await this.finish("failed", error instanceof DeviceGoneError ? failLine("device_gone") : failLine("screen_error")); break;
         }
         if (!this.running()) break;
         this.history.push({ by: "agent", action, outcome: "ok" });
@@ -826,9 +828,9 @@ export class AgentRun {
         this.record("agent", describe(action, observation, this.sealedRefs, this.hiddenWords()));
         if (this.opts.stepDelayMs) await this.sleep(this.opts.stepDelayMs);
       }
-    } catch {
-      // 오류 내용은 기록하지 않는다(화면 글 · 값이 섞여 있을 수 있다)
-      if (this.running()) await this.finish("failed", failLine("engine_error"));
+    } catch (error) {
+      // 오류 내용은 기록하지 않는다(화면 글 · 값이 섞여 있을 수 있다). 휴대폰 안 브라우저가 떠났으면(화면 읽기 중) 그 까닭 한 줄
+      if (this.running()) await this.finish("failed", error instanceof DeviceGoneError ? failLine("device_gone") : failLine("engine_error"));
     } finally {
       this.pumping = false;
     }
