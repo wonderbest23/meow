@@ -1,0 +1,125 @@
+/*
+ * 기능 스위치 한 표(운영 설정 wrangler.jsonc 의 짝 — 앱 코드가 아니라 설정 표라 ops/ 에 둔다: 앱 코드 안의 스위치 이름 읽기 규칙과 섞이지 않게) — 코드가 읽는 모든 '…_ENABLED · …_OPEN · …_OPEN_TO_ALL' 스위치가 켜졌는지, 꺼졌으면 왜인지(2026-12-08 사장님
+ * "왜 운영자계정에만 열려있는게 있는거야? 지금 전부 사용자한테 다 풀어" · "막고있던 모든기능을 다 열어").
+ *   on        운영 설정(wrangler.jsonc vars)에 켜 둔다 — 로그인한 모든 계정에게(문은 모두에게 열기 lib/landing/editor-preview.ts · 표 lib/access/feature-gates.ts)
+ *   secret-on 운영에서 워커 비밀값으로 켠다(vars 에 같은 이름을 두면 배포가 실패) — 코드만 보고는 확인 못 함
+ *   secret    켜려면 운영 비밀값이 더 필요하다(이름만 · 값은 어디에도 없다) — 비밀값이 들어오면 on 으로 옮긴다
+ *   contract  바깥 계약 · 업체 · 심사가 먼저(전화 회선 · 업체 열쇠 · 구글 제한 범위 심사)
+ *   worker    작업 서버 쪽 짝 설정 · 다른 작업자가 지금 고치는 로그인 흐름(금고 · 기기 브라우저)과 겹친다 — 그 일이 끝나면 다시 본다
+ *   keep      손님 기능이 아니다 — 관리 · 결제 · 보안 강제 · 지우기 · 입장 제한 · 옛 기능 · 개발(그대로 둔다)
+ *   owner     사장님이 일부러 끈 것 / 내용 바꾸기라 사장님이 고를 일
+ *   skeleton  자리만 있고 아직 하는 일이 없다(켜도 바뀌는 것이 없음 — 붙일 업체 · 화면이 먼저)
+ * 규칙 시험 scripts/feature-switches-open.test.ts — 코드에 새 스위치가 생기면 이 표에 없을 때 실패, on 인데 운영 설정이 꺼져 있으면 실패,
+ * 운영 설정이 켰는데 표가 on 이 아니면 실패, on 인 스위치가 요구하는 DB 표(lib/schema-readiness.ts)는 마이그레이션 파일이 있어야 한다.
+ */
+export type SwitchState = "on" | "secret-on" | "secret" | "contract" | "worker" | "keep" | "owner" | "skeleton";
+export type SwitchRow = { env: string; state: SwitchState; what: string; why?: string; secrets?: string[] };
+
+export const FEATURE_SWITCHES: SwitchRow[] = [
+  // 이미 켜져 있던 것
+  { env: "TALK_ENABLED", state: "secret-on", what: "AI 비서 대화" },
+  { env: "TALK_OPEN_TO_ALL", state: "on", what: "대화 — 로그인한 모든 계정" },
+  { env: "TALK_HISTORY_ENABLED", state: "on", what: "서버 대화 기록" },
+  { env: "TALK_CARDS_REST_ENABLED", state: "on", what: "대화 카드 나머지 · 연결 카드" },
+  { env: "TALK_ARTIFACTS_ENABLED", state: "on", what: "결과물(보관함)" },
+  { env: "TALK_MEMORY_ENABLED", state: "on", what: "대화 기억" },
+  { env: "TALK_SCHEDULE_ENABLED", state: "on", what: "예약한 일" },
+  { env: "TALK_SUGGEST_ENABLED", state: "on", what: "먼저 하는 제안" },
+  { env: "TALK_WEB_SEARCH_ENABLED", state: "on", what: "웹 검색" },
+  { env: "TALK_WEB_SEARCH_OPEN_TO_ALL", state: "on", what: "웹 검색 — 모든 계정" },
+  { env: "TALK_EXTRAS_OPEN", state: "on", what: "사진 · 파일 보내기" },
+  { env: "TALK_DAILY_LIMIT_ENABLED", state: "on", what: "대화 하루 한도" },
+  { env: "AGENT_OPEN_TO_ALL", state: "on", what: "대신 하기(서버 브라우저) — 모든 계정" },
+  { env: "AGENT_SCHEDULE_OPEN_TO_ALL", state: "on", what: "예약 실행의 서버 브라우저 — 모든 계정" },
+  { env: "OPEN_ALL_TO_SIGNED_IN", state: "on", what: "운영자에게만 보이던 문을 모든 계정에게" },
+  { env: "DEVICE_BROWSER_ENABLED", state: "on", what: "폰 안 브라우저" },
+  { env: "PEOPLE_IDEAS_ENABLED", state: "on", what: "직원 연결 아이디어 시안" },
+  { env: "INTRO_SITE_ENABLED", state: "on", what: "앱 소개 첫 화면" },
+  { env: "INTRO_SITE_OPEN_TO_ALL", state: "on", what: "앱 소개 첫 화면 — 모두" },
+  { env: "PLAN_ACCOUNT_LINKING_ENABLED", state: "on", what: "로그인 때 손님 사업 옮기기" },
+  { env: "PAYMENTS_ENABLED", state: "on", what: "결제" },
+  { env: "CUSTOMER_SMS_ENABLED", state: "on", what: "사장님 문자 알림" },
+  // 2026-12-08 새로 켬 — DB 표는 운영에 이미 있음(supabase migration list 로 확인), 새 비밀값 없음
+  { env: "TALK_EVENTS_ENABLED", state: "on", what: "실시간 통로(다른 기기 · 끊긴 답 바로 받기)" },
+  { env: "TALK_SEQ_ENABLED", state: "on", what: "같은 말 두 번 막기 · 이어 받기 · 되감기 번호" },
+  { env: "TALK_HANDOFF_ENABLED", state: "on", what: "이름 붙은 큰 일(계획 · 진행 기록 · 결과)" },
+  { env: "TALK_ROOM_MUTE_ENABLED", state: "on", what: "사업(대화)별 알림 끄기" },
+  { env: "TALK_WAIT_ENABLED", state: "on", what: "기다렸다 깨어나 잇기(조건 지켜보기 · 정한 시각)" },
+  { env: "AGENT_CONNECTION_SETTINGS_ENABLED", state: "on", what: "연결별 권한 · 공유(알아서 · 묻기 · 끄기)" },
+  { env: "APP_PREFS_ENABLED", state: "on", what: "앱 설정(탭 순서 · 안내 · 대화방 · 문제 신고)" },
+  { env: "CHARACTER_ENABLED", state: "on", what: "AI 캐릭터(이름 · 모양 · 색)" },
+  { env: "PLAY_STATS_ENABLED", state: "on", what: "놀이 기록(레벨 · XP · 젤리)" },
+  { env: "PEOPLE_FRIENDS_ENABLED", state: "on", what: "친구(사람 탭) · 사람별 공개 범위 · 막기" },
+  { env: "I18N_ENABLED", state: "on", what: "화면 언어 고르기(5개 언어)" },
+  { env: "APP_LOCK_ENABLED", state: "on", what: "앱 잠금(기기 잠금으로 열기 — 서버에 가는 것 없음)" },
+  { env: "MCP_CONNECT_ENABLED", state: "on", what: "앱 · 서비스 연결(MCP) — 연결 열쇠 비밀값(CONNECT_VAULT_KEY)이 없으면 코드가 그대로 꺼 둔다" },
+  { env: "STAFF_LEARN_ENABLED", state: "on", what: "업무 가르치기(보여 주며 가르치기 — AI 0번)" },
+  // 비밀값이 더 필요
+  { env: "PUSH_ENABLED", state: "secret", what: "앱 알림(아이폰 · 안드로이드)", secrets: ["APNS_AUTH_KEY", "APNS_KEY_ID", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT"] },
+  { env: "WEB_PUSH_ENABLED", state: "secret", what: "웹 알림", secrets: ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"] },
+  { env: "PUSH_ROOM_FIELDS_ENABLED", state: "secret", what: "알림의 대화방 칸(앱 알림이 켜져야 의미)", secrets: ["APNS_AUTH_KEY", "FCM_SERVICE_ACCOUNT"] },
+  { env: "ACCOUNT_SECURITY_ENABLED", state: "secret", what: "계정 보호(전화 확인 · 인증 앱 · 나라)", secrets: ["ACCOUNT_SECURITY_KEY", "ACCOUNT_SMS_PROVIDER", "ACCOUNT_SMS_API_KEY", "ACCOUNT_SMS_SENDER"] },
+  { env: "VAULT_INFO_ENABLED", state: "secret", what: "금고의 주소 · 전화 · 카드 이름표", secrets: ["PROFILE_VAULT_KEY"] },
+  { env: "TALK_VOICE_ENABLED", state: "secret", what: "음성 대화 · 받아쓰기", secrets: ["음성 업체 세 자리(전송 · 받아쓰기 · 말소리)의 열쇠"] },
+  { env: "TALK_VOICE_CALL_ENABLED", state: "secret", what: "음성 대화 화면(음성 스위치와 짝)", secrets: ["음성 업체 열쇠"] },
+  // 바깥 계약 · 심사
+  { env: "TALK_PHONE_ENABLED", state: "contract", what: "AI 전화 걸기", why: "02 번호 SIP 회선 계약 · 통화 녹취 고지 먼저" },
+  { env: "STAFF_MAP_ENABLED", state: "contract", what: "일 지도(구글 드라이브 · 메일 읽기)", why: "구글 OAuth 클라이언트 비밀값 + 제한 범위 앱 확인 · 보안 평가" },
+  { env: "TALK_BUILTIN_TOOLS_ENABLED", state: "contract", what: "날씨 · 길찾기 · X 검색 · 주차장 도구", why: "업체 가입 · 열쇠가 아직 없음(켜도 도구가 비어 있다)" },
+  // 작업 서버 짝 · 다른 작업자가 고치는 로그인 흐름
+  { env: "AGENT_VAULT_LOGIN_ENABLED", state: "worker", what: "금고형 로그인 새 종류", why: "로그인 흐름(금고 카드 · 기기 브라우저)을 다른 작업자가 고치는 중" },
+  { env: "AGENT_VAULT_ACCESS_ENABLED", state: "worker", what: "서버 금고 접근 허락", why: "로그인 흐름을 다른 작업자가 고치는 중 · 작업 서버 짝" },
+  { env: "AGENT_VAULT_LOG_ENABLED", state: "worker", what: "금고 사용 기록", why: "작업 서버도 같이 켜야 하고(켠 쪽만 기록) 로그인 흐름 작업과 겹침" },
+  { env: "PHONE_VAULT_ENABLED", state: "worker", what: "휴대폰 금고 열쇠", why: "앱 쪽 부품 · 로그인 흐름 작업과 겹침" },
+  { env: "AGENT_QUEUE_ENABLED", state: "worker", what: "작업 서버 바쁠 때 줄 서기", why: "작업 서버가 세우기 상태(establishment)를 돌려주는 판이어야 함" },
+  { env: "AGENT_REQUEST_CARD_ENABLED", state: "worker", what: "승인 카드 자료 넓히기", why: "작업 서버와 짝 · 로그인 카드 작업과 겹침" },
+  // 손님 기능이 아님
+  { env: "ACCOUNT_PROTECTION_ENABLED", state: "keep", what: "2단계 인증(설정 + 운영자 강제)", why: "켜면 운영자 계정에 2단계 인증이 강제된다 — 보안 강제라 사장님이 따로" },
+  { env: "ENTRY_GATE_ENABLED", state: "keep", what: "입장 제한(초대 코드)", why: "켜면 오히려 막는다" },
+  { env: "ERASE_ROWS_ENABLED", state: "keep", what: "지우기 선택지", why: "되돌릴 수 없는 지우기" },
+  { env: "RETENTION_PURGE_ENABLED", state: "keep", what: "오래된 기록 청소", why: "되돌릴 수 없는 지우기 · 처리방침 보유 기간과 같이 바꿈" },
+  { env: "PLAN_QUARANTINE_ENABLED", state: "keep", what: "옛 사업 격리", why: "운영 DB 에 표가 없음 · 손님 기능 아님" },
+  { env: "OPERATING_AI_ENABLED", state: "keep", what: "옛 계획서 운영 분석 AI", why: "계획서(유료) 쪽 돈 드는 AI · 스테이징 안전 검사 대상" },
+  { env: "PROPOSAL_AI_ENABLED", state: "keep", what: "옛 PPT 제안서 AI", why: "제안서 화면 자체가 닫혀 있음(lib/launch-scope.ts) · 돈 드는 AI" },
+  // 사장님이 고를 일
+  { env: "SOCIAL_ENABLED", state: "owner", what: "친구 · 프로필(내 설정 — 남에게 보이는 프로필 · 전화번호로 찾기 · 연락처 맞추기 · 낯선 사람과 AI 대화)", why: "사람 탭 친구(PEOPLE_FRIENDS)와 겹치는 두 번째 친구 체계이고 남에게 보이는 프로필 · 전화번호 찾기가 묶여 있다 — 하나로 고를 일" },
+  { env: "EXPLORE_REFERENCE_BOARD", state: "owner", what: "둘러보기를 참고 앱 판으로 바꾸기", why: "기능이 아니라 둘러보기 내용 바꾸기(지금 판 ↔ 참고 판)" },
+  { env: "SHOWCASE_REAL_PAY_SLOT", state: "keep", what: "조각투자 실제 결제 자리", why: "돈 — 모의 투자는 이미 모두에게 열림" },
+  // 자리만
+  { env: "PEOPLE_AGENT_CHAT_ENABLED", state: "skeleton", what: "남의 AI 와 대화", why: "자리(자료 꼴 · 문)만 — 대화 길이 아직 없음" },
+];
+
+/** 코드에 따옴표로 있지만 스위치가 아닌 이름(오류 번호) */
+export const NOT_SWITCHES = ["AGENT_NOT_OPEN", "TALK_NOT_OPEN", "NOT_ENABLED"] as const;
+
+/*
+ * 운영자만 남기는 문의 까닭 — lib/access/feature-gates.ts 에서 operator 가 0 이 아닌 파일은 모두 여기 있어야 한다(관리 · 결제 · 보안 · 한도 · 입장 · 미리보기).
+ * 손님 기능의 문이 operator 로 새로 생기면 이 목록에 없어 시험이 실패한다.
+ */
+export type KeepWhy = "관리" | "결제" | "보안" | "한도" | "입장" | "미리보기";
+export const OPERATOR_ONLY: Record<string, KeepWhy> = {
+  "lib/landing/editor-preview.ts": "관리",
+  "lib/talk/service.ts": "한도",
+  "app/api/talk/route.ts": "한도",
+  "lib/play/api.ts": "한도",
+  "app/plan/my/page.tsx": "한도",
+  "app/plan/explore/showcase/[id]/page.tsx": "결제",
+  "lib/agent/remote/service.ts": "한도",
+  "lib/agent/remote/server.ts": "한도",
+  "lib/agent/vault-access-server.ts": "한도",
+  "lib/agent/vault-phone/server.ts": "한도",
+  "app/api/account/erase-options/route.ts": "보안",
+  "app/api/entry/route.ts": "입장",
+  "app/api/uploads/route.ts": "결제",
+  "app/page.tsx": "미리보기",
+  "app/plan/my/protection/page.tsx": "보안",
+  "app/plan/my/protection/devices/page.tsx": "보안",
+  "app/plan/my/protection/two-factor/page.tsx": "보안",
+  "lib/account-auth.ts": "보안",
+  "lib/account-protection-server.ts": "보안",
+  "middleware.ts": "보안",
+  "lib/payments/iap-orders.ts": "결제",
+  "lib/plan-builder/access.ts": "결제",
+  "lib/project-ai-access.ts": "결제",
+  "lib/push/notice-routes.ts": "관리",
+};
