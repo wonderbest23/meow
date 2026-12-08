@@ -24,12 +24,12 @@ export function socialLoginLabel(label: string | undefined | null): boolean {
   return SOCIAL_BUTTON.test(String(label ?? "").normalize("NFC"));
 }
 
-/** 카드에 싣는 소셜 단추 — 화면에 보이는 링크 · 단추(제출 단추 아님), 글은 띄어쓰기를 한 칸으로, 같은 이름은 한 번, 30자 이하 · 넷까지(화면 순서) */
+/** 카드에 싣는 소셜 단추 — 링크 · 단추 · 누르게 꾸민 것(other — 다른 길과 같은 판정, 제출 단추 아님), 화면 아래(offscreen — 스크롤해야 보이는 곳)도 싣는다. 글은 띄어쓰기를 한 칸으로, 같은 이름은 한 번, 30자 이하 · 넷까지(화면 순서) */
 export const SOCIAL_WAYS_MAX = 4;
 export function socialWays(elements: readonly Pick<ScreenElement, "label" | "kind" | "offscreen" | "submit">[] | undefined): Array<{ label: string }> {
   const out: Array<{ label: string }> = [];
   for (const el of elements ?? []) {
-    if (el.offscreen || el.submit || (el.kind !== "link" && el.kind !== "button")) continue;
+    if (el.submit || (el.kind !== "link" && el.kind !== "button" && el.kind !== "other")) continue;
     const label = (el.label ?? "").replace(/\s+/g, " ").trim();
     if (!label || label.length > 30 || !socialLoginLabel(label) || out.some((item) => item.label === label)) continue;
     out.push({ label });
@@ -46,7 +46,7 @@ export const SOCIAL_HOP = { looks: 3, hosts: 3 } as const;
 
 /** 로그인 화면에 소셜 로그인 단추가 있는가 */
 export function socialLoginButtons(elements: readonly Pick<ScreenElement, "label" | "kind">[] = []): string[] {
-  return elements.filter((element) => (element.kind === "button" || element.kind === "link") && socialLoginLabel(element.label)).map((element) => element.label);
+  return elements.filter((element) => (element.kind === "button" || element.kind === "link" || element.kind === "other") && socialLoginLabel(element.label)).map((element) => element.label);
 }
 
 /** 소셜 로그인 단추만 있는 로그인 화면 — 비밀번호 칸이 없고 소셜 단추가 있다 */

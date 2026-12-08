@@ -125,8 +125,10 @@ await rule("3) 엔진 — 로그인 화면에 소셜 로그인 단추만 있거�
   assert.equal(vaultCardFits({ elements: idpw, goal: "네이버 아이디로 가입한 쇼핑몰에서 주문 내역 봐 줘" }), false);
   const runner = read("lib/agent/run/runner.ts");
   // 판단 한 곳(엔진의 금고 카드 판단 바로 앞에서 한 번 — 그 값으로 금고 카드 · 단추 카드를 가른다)
-  const decide = runner.slice(runner.indexOf("const socials"), runner.indexOf("const request = this.open", runner.indexOf("const vaultSite")));
-  assert.match(decide, /const fits = vaultCardFits\(\{ elements: observation\.elements, goal: this\.task\.goal \}\)/, "엔진의 금고 카드 판단 한 곳에서 부른다");
+  const decide = runner.slice(runner.indexOf("const all = ask.kind"), runner.indexOf("const request = this.open", runner.indexOf("const vaultSite")));
+  // 판단에 쓰는 화면은 화면 아래(스크롤해야 보이는 곳)까지 읽은 것(all — loginScreen). 2026-12-08 운영: 작은 화면에서 소셜 단추가 잘려 빠졌다(login-card-social-buttons 8)
+  assert.match(decide, /const all = [^\n]*await this\.loginScreen\(observation\)/, "판단할 화면은 화면 아래까지 읽은 것");
+  assert.match(decide, /const fits = vaultCardFits\(\{ elements: all, goal: this\.task\.goal \}\)/, "엔진의 금고 카드 판단 한 곳에서 부른다");
   assert.match(decide, /&& \(fits \|\| socials\.length > 0\)/, "맞지 않으면 소셜 단추가 읽혔을 때만 카드");
   // 가짜 사이트 — 소셜 단추만 있는 로그인 화면: 아이디 · 비밀번호 칸은 내지 않는다. 단추가 읽혔으니 칸 없는 단추 카드(2026-12-08 바뀜 — 예전에는 처음부터 화면 넘겨받기)
   const only = await world({ social: "only" });
