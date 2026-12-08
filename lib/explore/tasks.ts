@@ -57,6 +57,15 @@ export const EXPLORE_CHIPS: ReadonlyArray<{ id: "featured" | "all" | ExploreCate
 export const EXPLORE_VIEWS = [{ id: "tasks", label: "맡길 일" }, { id: "showcase", label: "사업 구경" }] as const;
 export type ExploreView = (typeof EXPLORE_VIEWS)[number]["id"];
 export const EXPLORE_VIEW_HASH = "#showcase";
+/** 사업 구경 안의 '내 참여 · 저장' 칸으로 바로 — 모의 투자 결과 시트의 [내 참여 보기]가 이 주소 */
+export const EXPLORE_MINE_HASH = "#showcase/mine";
+/** 주소 끝(#…) → 보기. #showcase 로 시작하면 사업 구경(#showcase/mine 포함) */
+export const exploreViewOf = (hash: string): ExploreView => (/^#showcase(?:$|[/#])/.test(hash) ? "showcase" : "tasks");
+/** 앱 안 이동이 #showcase 를 겹쳐 붙인 주소(#showcase#showcase — 2026-12-08 눌러 보기에서 잼)를 한 번만 남긴다. 그 밖의 주소는 그대로 */
+export function exploreCleanHash(hash: string): string {
+  if (exploreViewOf(hash) !== "showcase") return hash;
+  return hash.startsWith(EXPLORE_MINE_HASH) ? EXPLORE_MINE_HASH : EXPLORE_VIEW_HASH;
+}
 export const EXPLORE_VIEW_LABEL = "찾아보기 보기";
 export const EXPLORE_CHIPS_LABEL = "사업 단계";
 export const EXPLORE_EMPTY = "이 단계에는 아직 일감이 없어요.";

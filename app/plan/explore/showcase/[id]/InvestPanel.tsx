@@ -5,7 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { CROWDFUND_FAIL_RATIO, CROWDFUND_LIMITS, CROWDFUND_MIN_UNIT } from "../../../../../lib/explore/crowdfund";
 import {
   SHOWCASE_INVEST_NOTICE, SHOWCASE_LOSS_LINE, SHOWCASE_PAYBACK_LABEL, SHOWCASE_REWARD_NOTICE, SHOWCASE_SHARE_SOON, SHOWCASE_TAX_LINE,
-  showcaseAmounts, showcaseCampaignOpen, showcaseDaysLeft, showcasePayback,
+  SHOWCASE_FULL_TEXT, showcaseAmounts, showcaseCampaignFull, showcaseCampaignOpen, showcaseDaysLeft, showcasePayback,
   type ShowcaseBusiness, type ShowcaseCampaign,
 } from "../../../../../lib/explore/showcase-data";
 import { showcaseReturns } from "../../../../../lib/explore/showcase-returns";
@@ -42,8 +42,10 @@ export default function InvestPanel({ business, campaign, pledge, now, amount, o
   const remaining = Math.max(0, campaign.goal - campaign.raised);
   const limit = CROWDFUND_LIMITS[SHOWCASE_INVESTOR];
   const payback = showcasePayback(campaign);
-  const picking = open && !pledge;
-  const shown = pledge?.amount ?? amount;
+  const full = showcaseCampaignFull(campaign);
+  const picking = open && !pledge && !full;
+  // 목표를 다 모아 고를 금액이 없으면 1만 원 기준으로 보여 준다(0원 계산을 그리지 않는다 — 아래 한 줄로 밝힌다)
+  const shown = pledge?.amount ?? (amount > 0 ? amount : 10_000);
   const step = (delta: number) => onAmount(Math.max(CROWDFUND_MIN_UNIT, Math.min(remaining, amount + delta)));
   const returns = showcaseReturns(business, shown);
   const amounts = showcaseAmounts(campaign);
@@ -57,8 +59,8 @@ export default function InvestPanel({ business, campaign, pledge, now, amount, o
       <dl className={styles.grid2}>
         <div><dt>목표</dt><dd>{manwon(campaign.goal)}</dd></div>
         <div><dt>참여</dt><dd>{backers.toLocaleString("ko-KR")}명</dd></div>
-        <div><dt>남은 날</dt><dd>{open ? `${showcaseDaysLeft(campaign, now)}일` : "끝났어요"}</dd></div>
-        <div><dt>최소 금액</dt><dd>{won(amounts[0] ?? CROWDFUND_MIN_UNIT)}</dd></div>
+        <div><dt>남은 날</dt><dd>{!open ? "끝났어요" : full && !pledge ? SHOWCASE_FULL_TEXT.days : `${showcaseDaysLeft(campaign, now)}일`}</dd></div>
+        <div><dt>최소 금액</dt><dd>{full && !pledge ? SHOWCASE_FULL_TEXT.min : won(amounts[0] ?? CROWDFUND_MIN_UNIT)}</dd></div>
       </dl>
     </section>
 
@@ -67,6 +69,7 @@ export default function InvestPanel({ business, campaign, pledge, now, amount, o
         <h2>{payback === "reward" ? "돌려받는 것" : "예상 수익"}</h2>
         <span className={styles.tag} data-showcase-payback-tag="">{payback === "reward" ? SHOWCASE_PAYBACK_LABEL.reward : `${SHOWCASE_PAYBACK_LABEL.share} · ${SHOWCASE_SHARE_SOON}`}</span>
       </div>
+      {full && !pledge ? <p className={styles.small} data-showcase-full="">{SHOWCASE_FULL_TEXT.note}</p> : null}
       <p className={styles.small} data-showcase-invest-notice="">{payback === "reward" ? SHOWCASE_REWARD_NOTICE : SHOWCASE_INVEST_NOTICE}</p>
       {campaign.kind === "reward" ? <>
         <div className={styles.rewards} role="group" aria-label="보상">
