@@ -63,7 +63,7 @@ async function main() {
       if (can) yes++;
     }
     assert.ok(yes > 0);
-    assert.equal(phoneCanTakeOver({ inApp: true, door: true, job: "scheduled", serverLogin: true, serverBlocked: false, siteDevice: true }), false, "예약한 일 — 손님이 앱을 보고 있지 않다");
+    assert.equal(phoneCanTakeOver({ inApp: true, door: true, job: "scheduled", serverLogin: true, serverBlocked: false, siteDevice: true, phoneOnly: false }), false, "예약한 일 — 손님이 앱을 보고 있지 않다");
   });
 
   const { AgentRun } = await import("../lib/agent/run/runner") as unknown as { AgentRun: new (opts: Record<string, unknown>) => { start(): Promise<RunState>; state: RunState } };
@@ -113,12 +113,11 @@ async function main() {
     assert.equal(connected.result.where, "server", "서버에 저장된 로그인 — 서버 브라우저로");
     assert.equal(connected.started.length, 1);
     assert.equal(connected.started[0].phoneNext, true, "로그인이 풀려 QR 이 나오면 휴대폰으로 이어 가게");
-    const fellBack = await talk({ deviceBrowser: true, deviceFails: true });
-    assert.deepEqual(fellBack.started.map((spec) => spec.where ?? "server"), ["device", "server"]);
-    assert.equal(fellBack.started[0].phoneNext, undefined, "기기로 시작하는 일에는 싣지 않는다");
-    assert.equal(fellBack.started[1].phoneNext, true, "기기 시작이 안 돼 서버로 간 일");
+    // 2026-12-08: 앱 안 지금 하는 일의 기본은 서버(대화 안 로그인 카드 먼저 — scripts/login-card-first.test.ts) — 열린 사이트도 서버 + phoneNext
     const phone = await talk({ deviceBrowser: true });
-    assert.equal(phone.started.length, 1); assert.equal(phone.started[0].where, "device"); assert.equal(phone.started[0].phoneNext, undefined);
+    assert.equal(phone.started.length, 1); assert.equal(phone.started[0].where, undefined); assert.equal(phone.started[0].phoneNext, true, "QR 을 만나면 휴대폰 안으로 이어 가게");
+    const fellBack = await talk({ deviceBrowser: true, deviceFails: true });
+    assert.deepEqual(fellBack.started.map((spec) => spec.where ?? "server"), ["server"], "기기로 시작하지 않는다");
     const webOnly = await talk({ deviceBrowser: false, connected: true });
     assert.equal(webOnly.started.length, 1); assert.equal(webOnly.started[0].phoneNext, undefined, "웹 손님 — 휴대폰 안 브라우저가 없다(PC 면 QR 을 찍을 수 있다)");
   });
@@ -176,15 +175,15 @@ async function main() {
     assert.match(core, /\.\.\.\(phoneNext \? \{ phoneNext: true \} : \{\}\)/);
   });
 
-  await rule("8) 휴대폰 안 브라우저 — 다른 앱(로그인 승인 앱)은 손님 차례에만 열고, Android 는 앱이 없으면 사이트가 적은 https 대신 갈 주소 · 스토어로 간다", async () => {
+  await rule("8) 휴대폰 안 브라우저 — 다른 앱(로그인 승인 앱)은 손님 차례에 손님이 누른 것만 열고(scripts/device-no-app-jump.test.ts 2), Android 는 앱이 없으면 사이트가 적은 https 대신 갈 주소로(스토어로 튀지 않는다)", async () => {
     const swift = code("mobile/plugins/device-browser/ios/Sources/DeviceBrowserPlugin/DeviceBrowserPlugin.swift");
-    assert.match(swift, /if !agentTurn \|\| paused \{ UIApplication\.shared\.open\(url\) \}/, "iOS — 손님 차례에만 열고, canOpenURL 을 쓰지 않는다(Info.plist LSApplicationQueriesSchemes 가 필요 없다)");
+    assert.match(swift, /if Self\.customerChose\(agentTurn: agentTurn, paused: paused, [\s\S]*?\) \{\s*UIApplication\.shared\.open\(url\)\s*\}/, "iOS — 손님 차례 + 손님이 고름에만 열고, canOpenURL 을 쓰지 않는다(Info.plist LSApplicationQueriesSchemes 가 필요 없다)");
     assert.ok(!/canOpenURL/.test(swift));
     const java = code("mobile/plugins/device-browser/android/src/main/java/com/oneulstart/devicebrowser/DeviceBrowserPlugin.java");
-    assert.match(java, /if \(!agentTurn \|\| paused\) openOtherApp\(view, url, scheme\);/);
+    assert.match(java, /if \(OtherAppRule\.customerChose\(agentTurn, paused, [\s\S]*?\)\) openOtherApp\(view, url, scheme\);/);
     assert.match(java, /intent\.setComponent\(null\);\s*intent\.setSelector\(null\);/, "사이트가 이 앱 안의 화면을 부르지 못하게");
     assert.match(java, /getStringExtra\("browser_fallback_url"\)[\s\S]*openable\(back\)/, "대신 갈 주소는 https(openable)만");
-    assert.match(java, /market:\/\/details\?id=/);
+    assert.ok(!/market:\/\//.test(java), "앱이 없으면 웹 화면에 남는다 — 스토어로 튀지 않는다(scripts/device-no-app-jump.test.ts 3)");
   });
 
   console.log(failures.length ? `\n${failures.length} rule(s) failed` : "\nall rules passed");

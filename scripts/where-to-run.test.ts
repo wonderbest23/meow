@@ -9,7 +9,7 @@ import type { TalkEvent } from "../lib/talk/protocol";
  *   2) 빈 칸 없음         입력 값 목록(WHERE_INPUTS)의 모든 조합에 답이 있고(위에서부터 첫 맞는 줄), 줄마다 그 줄이 답이 되는 조합이 하나 이상, 일 종류는 모두 표에 이름이 있다.
  *                        손으로 적은 칸 목록이 없다 — 줄 · 입력 값을 더하면 이 시험이 그만큼 저절로 늘어난다
  *   3) 사장님 방향(2026-12-06) 앱 안 + 기기 문 열림 + 지금 보고 있는 일 → device · 예약 · 오래 · 감시 → server · 앱 밖 · 문 닫힘 → server
- *   4) 대화가 표를 부른다   문이 열려 있으면 start_work · 막힌 뒤 이어 가기가 이 함수 하나로 고른다 — 휴대폰 먼저 · 막힌 사이트 · 서버에 저장된 로그인 · 기기 시작 실패면 서버로 · 예약 실행은 서버
+ *   4) 대화가 표를 부른다   문이 열려 있으면 start_work · 막힌 뒤 이어 가기가 이 함수 하나로 고른다 — 서버 먼저(2026-12-08) · 막힌 사이트 · 서버에 저장된 로그인 · 기기 시작 실패면 서버로 · 예약 실행은 서버
  *   5) 끊기면            기기 통로가 끊기면 기다렸다가(보낸 걸음 20초 · 주소 열기 35초 · 보내기 전 1분) 안 붙으면 멈춤(failed · 막힘 아님) → 결과 차례는 한 줄, 서버로도 기기로도 다시 시작하지 않는다
  *   6) 안전 규칙 그대로    기기에서도 엔진은 where 로 갈래를 타지 않는다 · 비밀 칸에 넣지 않음 · 손님이 만지면 멈춤 · 결제 · 송금 · 서명(표의 hand)은 손님이 누름 · 기기에는 금고를 붙이지 않음
  *   7) 문이 닫혀 있으면 한 글자도 다르지 않다 — start_work · 결과 차례를 기기 문이 닫힌 채 돌린 출력(도구 결과 · 카드 · 말 · 시작한 일 · 부른 것)이
@@ -117,7 +117,7 @@ async function main() {
   await rule("1) 표 모양 — 줄마다 이름 · 답 · 까닭 한 줄, 조건은 입력 이름과 그 값만", async () => {
     const { WHERE_TABLE, WHERE_INPUTS } = await import("../lib/agent/where");
     const names = Object.keys(WHERE_INPUTS);
-    assert.deepEqual(names.sort(), ["door", "inApp", "job", "serverBlocked", "serverLogin", "siteDevice"], "입력 여섯: 앱 안 · 기기 문 · 일 종류 · 서버 로그인 · 서버에서 막힘 · 그 사이트의 휴대폰 칸");
+    assert.deepEqual(names.sort(), ["door", "inApp", "job", "phoneOnly", "serverBlocked", "serverLogin", "siteDevice"], "입력 일곱: 앱 안 · 기기 문 · 일 종류 · 서버 로그인 · 서버에서 막힘 · 그 사이트의 휴대폰 칸 · 휴대폰 기능이 꼭 필요한 일");
     const ids = new Set<string>();
     for (const row of WHERE_TABLE) {
       assert.ok(/^[a-z][a-z-]{1,30}$/.test(row.id), `줄 이름: ${row.id}`);
@@ -155,7 +155,7 @@ async function main() {
     assert.equal(whereToRun({ ...all[0], job: "never" as never }).where, "server");
   });
 
-  await rule("3) 사장님 방향 — 앱 안 + 문 열림 + 지금 보는 일은 휴대폰 먼저, 예약 · 오래 · 감시 · 앱 밖 · 문 닫힘은 서버", async () => {
+  await rule("3) 사장님 방향 — 앱 안 + 문 열림 + 지금 보는 일은 대화 안 로그인 카드가 먼저라 서버(2026-12-08 · scripts/login-card-first.test.ts), 서버를 막은 사이트만 휴대폰 안, 예약 · 오래 · 감시 · 앱 밖 · 문 닫힘은 서버", async () => {
     const { whereToRun, allWhereInputs } = await import("../lib/agent/where");
     for (const input of allWhereInputs()) {
       const { where, row } = whereToRun(input);
@@ -165,37 +165,39 @@ async function main() {
       if (!input.siteDevice) assert.equal(where, "server", `그 사이트의 휴대폰 칸이 닫혀 있으면 서버 쪽 규칙: ${label}`);
       const open = input.inApp && input.door && input.job === "now" && input.siteDevice;
       if (open && input.serverBlocked) assert.equal(where, "device", `서버가 막힌 사이트는 휴대폰 안(서버 로그인과 상관없이): ${label}`);
-      if (open && !input.serverBlocked && !input.serverLogin) assert.equal(where, "device", `기본은 휴대폰 안 먼저: ${label}`);
-      if (open && !input.serverBlocked && input.serverLogin) assert.equal(where, "server", `서버에 저장된 로그인이 있으면 손님 손 없이 서버: ${label}`);
+      if (open && input.phoneOnly) assert.equal(where, "device", `휴대폰 기능이 꼭 필요한 일은 휴대폰 안(서버 로그인과 상관없이 — 서버에는 그 기능이 없다): ${label}`);
+      if (open && !input.serverBlocked && !input.phoneOnly && !input.serverLogin) assert.equal(where, "server", `기본은 서버(대화 안 로그인 카드 먼저 · QR 은 휴대폰이 이어받음): ${label}`);
+      if (open && !input.serverBlocked && !input.phoneOnly && input.serverLogin) assert.equal(where, "server", `서버에 저장된 로그인이 있으면 손님 손 없이 서버: ${label}`);
     }
   });
 
-  await rule("4a) start_work — 문이 열려 있으면 표 하나로 고른다: 휴대폰 먼저 · 서버 로그인 · 실패하면 서버 · 예약은 서버", async () => {
+  await rule("4a) start_work — 문이 열려 있으면 표 하나로 고른다: 기본 서버(로그인 카드 먼저 · phoneNext) · 서버 로그인 · 막힌 사이트는 휴대폰 · 예약은 서버", async () => {
     const { whereToRun } = await import("../lib/agent/where");
-    const phone = whereToRun({ inApp: true, door: true, job: "now", serverLogin: false, serverBlocked: false, siteDevice: true });
-    // 열린 사이트 — 휴대폰 안 먼저(예전: 서버 브라우저)
+    const first = whereToRun({ inApp: true, door: true, job: "now", serverLogin: false, serverBlocked: false, siteDevice: true, phoneOnly: false });
+    // 열린 사이트 — 서버 브라우저(로그인이 나오면 대화 안 금고 카드 · QR 이면 휴대폰이 이어받게 phoneNext)
     const open = await startWorkOnce(true, SHOP);
-    assert.equal(open.started.length, 1); assert.equal(open.started[0].where, "device", "열린 사이트도 앱 안이면 휴대폰 안 브라우저로");
+    assert.equal(open.started.length, 1); assert.equal(open.started[0].where, undefined, "열린 사이트는 서버 브라우저(대화 안 로그인 카드 먼저)");
+    assert.equal(open.started[0].phoneNext, true, "카드로 안 되는 로그인(QR)은 휴대폰 안으로 이어 가게");
     assert.equal(open.started[0].startUrl, SHOP.start_url); assert.equal(open.started[0].goal, SHOP.goal);
-    assert.equal(open.result.status, "started"); assert.equal(open.result.where, "device"); assert.equal(open.result.why, phone.why, "까닭 한 줄(기록용)이 도구 결과에 남는다");
-    assert.match(String(open.result.note), /inside the founder's phone/); assert.match(String(open.result.note), /NOT finished/);
+    assert.equal(open.result.status, "started"); assert.equal(open.result.where, "server"); assert.equal(open.result.why, first.why, "까닭 한 줄(기록용)이 도구 결과에 남는다");
+    assert.match(String(open.result.note), /server browser/); assert.match(String(open.result.note), /NOT finished/);
     assert.deepEqual(open.say, [SHOP.plan], "손님에게는 계획 한 줄 그대로");
     assert.ok(open.events.some((event) => event.type === "card" && event.card.kind === "work" && (event.card as { runId?: string }).runId === "run-1"));
     // 목표만 — 휴대폰 안
     const goalOnly = await startWorkOnce(true, { goal: "가게 근처 공영 주차장 알아봐 줘", plan: "찾아볼게요.", title: "주차장 찾기" });
-    assert.equal(goalOnly.started[0].where, "device"); assert.equal(goalOnly.started[0].startUrl, undefined, "시작 주소를 지어내지 않는다");
+    assert.equal(goalOnly.started[0].where, undefined); assert.equal(goalOnly.started[0].startUrl, undefined, "시작 주소를 지어내지 않는다");
     // 서버에 연결해 둔 로그인 — 손님 손 없이 서버
     const linked = await startWorkOnce(true, { goal: "쿠팡 윙 주문 확인해 줘", plan: "주문을 볼게요.", title: "주문 확인", start_url: "https://wing.coupang.com/" }, { connected: ["coupang-wing"] });
     assert.equal(linked.started.length, 1); assert.equal(linked.started[0].where, undefined, "연결해 둔 사이트는 서버 브라우저");
     assert.equal(linked.result.where, "server"); assert.ok(linked.calls.includes("connections"), "연결 상태는 서버가 읽은 값");
     const notLinked = await startWorkOnce(true, { goal: "쿠팡 윙 주문 확인해 줘", plan: "주문을 볼게요.", title: "주문 확인", start_url: "https://wing.coupang.com/" }, { connected: ["naver"] });
-    assert.equal(notLinked.started[0].where, "device", "다른 서비스만 연결돼 있으면 휴대폰 안");
+    assert.equal(notLinked.started[0].where, undefined, "다른 서비스만 연결돼 있어도 서버(그 사이트 로그인은 대화 안 금고 카드로)");
     // 본인확인 정보를 맡겨 둔 일 — 서버가 채우고 손님은 앱 승인만(기기에는 금고가 없다)
     const identity = await startWorkOnce(true, { goal: "사업자등록 신청해 줘", plan: "홈택스에서 할게요.", title: "사업자등록", hint_recipe: "biz-registration" }, { identitySaved: true });
     assert.equal(identity.started.length, 1); assert.equal(identity.started[0].where, undefined); assert.equal(identity.started[0].recipeId, "biz-registration");
-    // 휴대폰 안에서 시작하지 못하면 서버 브라우저로(열린 사이트)
+    // 열린 사이트는 처음부터 서버라 기기 시작 실패가 끼어들지 않는다
     const fallback = await startWorkOnce(true, SHOP, { startFails: "device" });
-    assert.deepEqual(fallback.started.map((spec) => spec.where ?? "server"), ["device", "server"], "기기 시작 실패 → 서버로 한 번");
+    assert.deepEqual(fallback.started.map((spec) => spec.where ?? "server"), ["server"], "기기로 시작하지 않는다");
     assert.equal(fallback.result.status, "started"); assert.equal(fallback.result.where, "server");
     // 표로 아는 막힌 사이트 — 휴대폰 안(못 열면 다른 길 먼저 · 서버로는 시작하지 않음)
     const gov = await startWorkOnce(true, { goal: "통신판매업 신고해 줘", plan: "신고 화면을 열게요.", title: "통신판매업 신고", start_url: "https://www.gov.kr/" });
@@ -245,7 +247,7 @@ async function main() {
     const { AgentRun } = await import("../lib/agent/run/runner");
     assert.equal(DEVICE_GONE.unsentWaitMs, DEVICE_LIMITS.connectMs, "보내기 전 걸음은 1분 다시 붙기를 기다린다");
     assert.equal(DEVICE_GONE.sentWaitMs, DEVICE_LIMITS.stepMs, "보낸 걸음은 그 걸음의 기다림만큼"); assert.equal(DEVICE_GONE.gotoWaitMs, DEVICE_LIMITS.gotoMs);
-    assert.equal(DEVICE_GONE.then, "stop"); assert.equal(DEVICE_GONE.serverContinue, false);
+    assert.equal(DEVICE_GONE.then, "stop"); assert.equal(DEVICE_GONE.fail, "device_gone", "멈추면 까닭 한 줄 '앱이 닫혀서 멈췄어요.'(scripts/server-first-device-life.test.ts 3)"); assert.equal(DEVICE_GONE.serverContinue, false);
     // 드라이버 — 기기가 없으면 1분 뒤 기다리던 걸음이 '기기 없음'으로 실패한다
     const timers: Array<{ fn: () => void; ms: number; live: boolean }> = [];
     const schedule = (fn: () => void, ms: number) => { const timer = { fn, ms, live: true }; timers.push(timer); return () => { timer.live = false; }; };
@@ -327,6 +329,6 @@ async function main() {
   });
 
   if (failures.length) { console.log(`\n${failures.length}개 규칙이 지켜지지 않아요`); process.exitCode = 1; }
-  else console.log("where-to-run: 표 하나 · 빈 칸 없음 · 휴대폰 먼저 · 대화가 표를 부름 · 끊기면 멈춤 · 안전 규칙 그대로 · 문 닫힘 무변화 통과");
+  else console.log("where-to-run: 표 하나 · 빈 칸 없음 · 서버 먼저 · 대화가 표를 부름 · 끊기면 멈춤 · 안전 규칙 그대로 · 문 닫힘 무변화 통과");
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

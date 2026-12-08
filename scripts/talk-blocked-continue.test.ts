@@ -211,12 +211,11 @@ async function main() {
     for (const path of ["lib/talk/continue.ts", "lib/talk/report.ts", "lib/talk/blocked.ts", "lib/talk/tools.ts"]) assert.ok(!BYPASS.test(code(path)), `${path} 에 차단 우회 말`);
   });
 
-  await rule("4) 휴대폰 안 브라우저 화면은 처음부터 숨김 — 손님 손이 필요한 요청에만 올리고, 끝나면 다시 숨긴다", async () => {
+  await rule("4) 휴대폰 안 브라우저 화면은 처음부터 숨김 — 손님 손이 필요한 요청에도 저절로 띄우지 않고 대화 안 카드 → 손님이 열 때만(2026-12-08 · scripts/device-no-app-jump.test.ts 4)", async () => {
     const card = code("components/agent-run-card.tsx");
     assert.match(card, /const \[deviceOpen, setDeviceOpen\] = useState\(false\);/, "처음에는 숨김(대화에는 상태 한 줄)");
     assert.match(card, /const deviceTurn = deviceRun && request\?\.screen \?/, "손님 손이 필요한 요청 = 화면을 만지는 요청(로그인 · 본인확인 · 화면 승인)");
-    assert.match(card, /if \(deviceTurn\) \{ deviceAutoOpened\.current = true; setDeviceOpen\(true\); return; \}/, "그때 올린다");
-    assert.match(card, /if \(deviceAutoOpened\.current\) \{ deviceAutoOpened\.current = false; setDeviceOpen\(false\); \}/, "그 차례가 끝나면 다시 숨긴다");
+    assert.ok(!/deviceAutoOpened/.test(card), "손님 차례가 와도 저절로 올리지 않는다");
     assert.match(card, /const deviceShown = deviceRun && !gone && deviceOpen && /);
   });
 
