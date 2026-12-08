@@ -14,6 +14,7 @@ import { themeStyle } from "../lib/landing/themes";
 import { BRAINWAVE_CTA_EVENT, scrollToContact } from "../lib/landing/brainwave/button-action";
 import { Spinner } from "../app/plan/PlanLoading";
 import { koreanText } from "../lib/client/user-error";
+import { HiddenHomepage, HomepageReport, useHiddenHomepage } from "./public-landing-report";
 
 function getVisitorId() {
   const key = "venture-landing-visitor";
@@ -49,6 +50,8 @@ export function PublicLandingClient({
   const [marketingAgreed, setMarketingAgreed] = useState(false);
   const [analyticsAgreed, setAnalyticsAgreed] = useState(false);
   const [analyticsDismissed, setAnalyticsDismissed] = useState(false);
+  /* 신고하거나 숨긴 홈페이지 — 이 기기에서는 한 줄만(components/public-landing-report.tsx · lib/reports/surfaces.ts 의 homepage) */
+  const [hiddenHere, hideHere, showHere] = useHiddenHomepage(slug);
 
   const record = async (eventType: "page_view" | "cta_click") => {
     if (!config.analyticsEnabled || !analyticsAgreed) return;
@@ -177,6 +180,7 @@ export function PublicLandingClient({
   const quickAll = quickActions(config.contact, draftPhone(config), config.leadCaptureEnabled);
   const quick = formInView ? quickAll.filter(action => action.key !== "form") : quickAll;
   const quickIcon = { phone: Phone, kakao: MessageCircle, booking: CalendarCheck, store: ShoppingBag, form: PencilLine } as const;
+  if (hiddenHere) return <HiddenHomepage onShow={showHere} />;
   return (
     <main className={`public-landing tone-${config.backgroundTone} template-${config.templateId}${kit ? ` kit kit-${kit}` : ""}${brainwave ? " brainwave" : ""}${quickAll.length ? " has-quickbar" : ""}`} style={style}>
       {!brainwave && <nav className="public-landing-nav">
@@ -265,6 +269,7 @@ export function PublicLandingClient({
         {config.leadCaptureEnabled && <small>개인정보 문의 {config.privacyContact}</small>}
         <small>호스팅 제공자 {config.hostingProvider} · © {new Date().getFullYear()} {config.businessName}</small>
         {/* CC BY 4.0 — 킷 배치를 쓴 페이지는 출처를 적는다 */}
+        <HomepageReport slug={slug} onHidden={hideHere} />
         {kit || brainwave ? <small className="public-kit-credit"><a href={landingKitCredit.url} target="_blank" rel="noreferrer">{landingKitCredit.text}</a></small> : null}
       </footer>
       {quick.length ? (

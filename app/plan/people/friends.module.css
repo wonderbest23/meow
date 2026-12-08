@@ -41,7 +41,7 @@
 .plain:disabled, .danger:disabled { opacity: .5; cursor: default; }
 /* 친구 요청 화면(/plan/people/add) — 흰 카드 하나(사람 탭 카드) 안에 얼굴 · 이름 · 한 줄 · 입력칸 · 검정 알약 */
 .addCard { display: grid; justify-items: center; gap: 12px; padding: 24px 16px; text-align: center; }
-.addCard > form, .addCard > a { justify-self: stretch; }
+.addCard > form, .addCard > a, .addCard > button { justify-self: stretch; }
 .addName { margin: 0; color: var(--ui-ink); font-size: 21px; font-weight: 700; line-height: 26px; word-break: break-all; }
 .bigFace { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--ui-chip); color: var(--ui-icon); font-size: 21px; font-weight: 700; }
 .back { display: grid; place-items: center; min-height: 48px; border-radius: 999px; background: var(--ui-chip); color: var(--ui-ink); font-size: 16px; font-weight: 600; text-decoration: none; }

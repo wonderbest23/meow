@@ -1,0 +1,15 @@
+/*
+ * 공개 홈페이지 바닥글의 신고 칸 · 숨긴 홈페이지 한 줄 — 새 모양 없이 바닥글 글자(회색 작은 글)와 개인정보처리방침 접는 칸(public-privacy-policy)을 그대로 쓴다.
+ * 여기에는 칸을 쌓는 줄 간격과 입력칸 폭 · 글자 크기만(휴대폰 입력칸 16 — 확대 막기).
+ */
+/* 바닥글은 두 칸(가게 이름 · 글) — 다른 글(.public-landing-footer > p)처럼 오른쪽 칸에 */
+.report { grid-column: 2; max-width: 700px; box-sizing: border-box; }
+.report form { display: grid; gap: 8px; margin-top: 8px; }
+.report select, .report textarea { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; font-size: 16px; }
+.report textarea { resize: vertical; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions button { font: inherit; font-size: 14px; min-height: 36px; padding: 0 12px; cursor: pointer; }
+.error { color: #d92d20 !important; }
+.hidden { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 60vh; padding: 24px; color: #6b7684; font-size: 15px; text-align: center; }
+.hidden p { margin: 0; }
+.hidden button { min-height: 40px; padding: 0 16px; font: inherit; cursor: pointer; }
