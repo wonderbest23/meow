@@ -307,7 +307,7 @@ async function main() {
     assert.match(core, /deviceDriver\.onTouched = \(\) => \{ live\.run\?\.humanTook\(\); \}/, "손님이 만지면 곧바로 멈춤");
     assert.match(core, /\.\.\.\(device \|\| saveOff \? \{\} : \{ sealed: /, "기기 실행에는 금고를 붙이지 않는다");
     // #719 뒤 모양: 금고형 로그인 여부를 한 값(vaultLogin)으로 먼저 정하고 싣는다 — 기기면 false, 시험 로그인(trial)도 금고(sealed)가 있어야만
-    assert.match(core, /const vaultLogin = Boolean\(this\.deps\.saveVaultItem && !connect && !device && !saveOff\);/, "기기 실행에는 금고형 로그인 카드도 없다");
+    assert.match(core, /const vaultLogin = Boolean\(this\.deps\.saveVaultItem && !device && !saveOff\);/, "기기 실행에는 금고형 로그인 카드도 없다(연결하기는 2026-12-08 부터 붙는다)");
     assert.match(core, /\.\.\.\(vaultLogin \? \{ vaultLogin: true \} : \{\}\)/, "금고형 로그인은 그 한 값으로만 싣는다");
     assert.match(core, /live\.trial = sealed && vaultLogin && /, "시험 로그인도 금고가 있을 때만(기기는 금고 없음)");
     // 사이트 문지기는 스스로 기기를 고르지 않는다 — 부르는 쪽(표)이 고른 device 를 스위치 · 운영자 문 뒤에서 그대로 싣는다

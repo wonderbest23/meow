@@ -66,11 +66,11 @@ async function world(site: Partial<FakeSiteOptions> = {}) {
   // 엔진이 로그인 뒤 화면을 몇 번 볼 때는 실제로 잠깐 기다린다(LOGIN_LOOK_MS) — 시계로 10초까지
   const settle = async (id: string, before?: PublicRun) => { const until = Date.now() + 10_000; while (Date.now() < until) { const now = await state(id); if (now.status !== "running" && (!before || now.request?.id !== before.request?.id || now.status !== before.status)) return now; await new Promise((resolve) => setTimeout(resolve, 2)); } throw new Error("끝나지 않았어요"); };
   const start = async (who: string) => { const reply = await call("POST", "/runs", { owner: who, planId: "plan-1", recipeId: TEST_RECIPE.id, vault: FULL_VAULT, viewport: { width: 412, height: 640 }, allowSave: true }); assert.ok(reply.json.runId, JSON.stringify(reply.json)); return String(reply.json.runId); };
-  /** 손님이 금고 카드에 넣고 [로그인] — 브라우저처럼 상자로 잠가 보내고, 저장되면 그 카드에 '다 했어요' */
+  /** 손님이 금고 카드에 넣고 [로그인] — 브라우저처럼 상자로 잠가 보내고, 저장되면 그 카드에 '다 했어요'. 저장 칸은 골랐다(remember — 2026-12-08 부터 고른 값만 저장, scripts/login-card-in-chat.test.ts ③) */
   const submit = async (who: string, id: string, values: { username: string; password: string }) => {
     const now = await state(id);
     assert.ok(now.request?.vault, `금고 카드가 떠 있어야 한다 — ${JSON.stringify(now.request)}`);
-    const saved = await call("POST", "/vault/item", { owner: who, item: { kind: "login", site: now.request!.vault, username: values.username, password: await sealForRunner(keys.publicKey, "password", values.password) } });
+    const saved = await call("POST", "/vault/item", { owner: who, forRun: true, item: { kind: "login", site: now.request!.vault, username: values.username, password: await sealForRunner(keys.publicKey, "password", values.password), remember: true } });
     assert.equal(saved.status, 200, JSON.stringify(saved.json));
     const answered = await call("POST", `/runs/${id}/answer`, { requestId: now.request!.id, answer: { action: "done" } });
     assert.equal(answered.json.ok, true, JSON.stringify(answered.json));
@@ -211,7 +211,8 @@ await rule("⑦ 시험 값 자리 — 버리면 저장되지 않고, 확인되�
   assert.equal(await trial.confirm(SITE), false, "버린 뒤 확인할 것이 없다");
   const back = (await trial.refs()).filter((ref) => ref.kind === "login");
   assert.equal(back.length, 1); assert.ok(!trial.owns(back[0].id), "옛 로그인이 다시 보인다");
-  await trial.put(SITE, { username: "new", password: "new-pw" });
+  await trial.put(SITE, { username: "new", password: "new-pw", remember: true });
+  assert.equal(trial.remembers(SITE), true, "저장 칸을 골랐다");
   assert.equal(await trial.confirm(SITE), true);
   assert.equal(commits.length, 1, "확인되면 한 번 저장");
   assert.equal(await trial.confirm(SITE), false, "두 번 저장하지 않는다");

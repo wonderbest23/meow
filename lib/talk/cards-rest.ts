@@ -5,8 +5,10 @@ import type { TalkTool } from "./tools";
 /*
  * 대화 카드 나머지 — 참고 앱 카드 종류(앱 코드 명세 00 §카드 종류 · 02 §카드 제목 규칙: login · otp · payment_card · connections · suggestions + 상태 answered · superseded).
  * 값(크기 · 색)은 lib/talk/cards-rest-values.json 한 곳, 그리는 부품은 components/talk-rest-cards.tsx. 여기는 자료 · 규칙만(크롬 없이 시험이 돈다).
- *   login        금고형 로그인 카드(실측 10 §12-10). 우리는 비밀번호를 받지 않는다(lib/agent/vault-api.ts — 암호문으로도 두지 않는다) → 구현(다른 길):
- *                [로그인]은 칸의 값을 이 기기에서 버리고 손님 말 한 줄(LOGIN_SAID)을 보낸다 → AI 가 서버 브라우저를 넘겨 손님이 그 화면에 직접 넣는다(이미 있는 넘겨받기 길)
+ *   login        금고형 로그인 카드(실측 10 §12-10). 값은 엔진의 금고 카드와 한 길(2026-12-08 전수조사 ⑤ — 예전에는 받은 값을 버렸다):
+ *                [로그인]은 값을 이 기기에서 작업 서버 공개키로 잠근 상자로만 /api/agent/vault-login 에 보낸다(forRun · WAITING_RUN_SITE) → 작업 서버가 이 손님의 일 가운데
+ *                금고 카드를 기다리는 일의 시험 자리에 넣고 [다 했어요]를 대신 보낸다(값은 대화 · AI · 기록에 가지 않는다 · 사이트가 받아 준 뒤 + '저장'을 골랐을 때만 금고에) → 손님 말 REST_SAID.loginSent.
+ *                기다리는 일이 없으면 값은 어디에도 남지 않고(작업 서버가 받지 않는다) 예전처럼 손님 말 REST_SAID.login → AI 가 서버 브라우저를 넘겨 손님이 직접 넣는다
  *   otp          인증 코드 카드(대입: 로그인 카드 틀). 코드도 같은 길 — 칸의 값은 버리고 넘겨받기에서 직접
  *   payment      결제 카드 등록(실측 12-20: 흰 카드 · 방패 · 설명 2줄 · 검정 알약). 카드 번호는 받지 않는다 → [카드 정보 입력] = 결제 화면(/plan/pay — 시험 결제 길)까지
  *   connections  연결된 앱 및 서비스(실측 12-19: 회색 묶음 · 머리 줄 더보기 › · 앱마다 흰 줄 + 파란 [연결하기]) → 연결 화면
@@ -40,6 +42,7 @@ export const REST_TITLE = {
 /** 카드가 보내는 손님 말 — 이것이 대화에 있으면 그 카드는 답한 것이다 */
 export const REST_SAID = {
   login: "직접 로그인할게요. 로그인 화면을 넘겨 주세요.",
+  loginSent: "로그인 정보를 넣었어요. 이어서 해 주세요.",
   loginForgotId: "아이디가 기억나지 않아요.",
   loginForgotPassword: "비밀번호를 모르겠어요.",
   otp: "인증번호를 직접 넣을게요. 화면을 넘겨 주세요.",
@@ -47,6 +50,7 @@ export const REST_SAID = {
 /** 답한 뒤 알약의 결과 한 줄 */
 export const REST_DONE = {
   login: "직접 로그인하기로 했어요",
+  loginSent: "로그인 정보를 받았어요",
   loginForgot: "로그인 정보를 찾기로 했어요",
   otp: "인증번호를 직접 넣기로 했어요",
   payment: "결제 화면을 열었어요",
@@ -96,7 +100,7 @@ export const isRestCard = (card: { kind: string }): card is RestCard => ["login"
 
 /** 이 카드가 보내는 손님 말들 */
 export function restSaid(card: RestCard): string[] {
-  if (card.kind === "login") return [REST_SAID.login, REST_SAID.loginForgotId, REST_SAID.loginForgotPassword];
+  if (card.kind === "login") return [REST_SAID.login, REST_SAID.loginSent, REST_SAID.loginForgotId, REST_SAID.loginForgotPassword];
   if (card.kind === "otp") return [REST_SAID.otp];
   if (card.kind === "suggestions") return card.items.map((item) => item.label);
   return [];
@@ -126,7 +130,7 @@ export function restStates(messages: readonly Pick<TalkMessage, "role" | "text" 
 }
 /** 답한 알약의 결과 한 줄 */
 export function restDoneLine(card: RestCard, said: string): string {
-  if (card.kind === "login") return said === REST_SAID.login ? REST_DONE.login : REST_DONE.loginForgot;
+  if (card.kind === "login") return said === REST_SAID.login ? REST_DONE.login : said === REST_SAID.loginSent ? REST_DONE.loginSent : REST_DONE.loginForgot;
   if (card.kind === "otp") return REST_DONE.otp;
   if (card.kind === "payment") return REST_DONE.payment;
   return said;
@@ -136,7 +140,7 @@ export function restDoneLine(card: RestCard, said: string): string {
 export const CONNECT_CARD_MARK = "(연결 카드:";
 /** AI 에게 다음 차례에 보이는 한 줄(값 · 비밀은 원래 없다) */
 export function restHistoryLine(card: RestCard): string {
-  if (card.kind === "login") return `(로그인 카드: ${card.title} — 손님은 칸에 비밀번호를 넣지 않는다. 손님이 '${REST_SAID.login}'라고 하면 서버 브라우저를 넘겨 직접 로그인하게 한다)`;
+  if (card.kind === "login") return `(로그인 카드: ${card.title} — 너는 칸에 비밀번호를 넣지 않는다(값은 너에게 오지 않는다). 손님이 '${REST_SAID.loginSent}'라고 하면 기다리던 서버 일이 그 값으로 이어 간다. '${REST_SAID.login}'라고 하면 서버 브라우저를 넘겨 직접 로그인하게 한다)`;
   if (card.kind === "otp") return `(인증 코드 카드: ${card.title} — 손님이 '${REST_SAID.otp}'라고 하면 화면을 넘긴다)`;
   if (card.kind === "payment") return `(결제 카드 등록 카드 — 카드 번호는 받지 않는다. 손님은 결제 화면에서 직접 넣는다)`;
   if (card.kind === "connections") return `${CONNECT_CARD_MARK} ${card.apps.join(" · ") || "연결 목록"} — 손님이 위 카드의 [연결하기]로 직접 연결한다(비밀번호는 받지 않는다 · 연결됐는지는 need_connection 이 다시 본다)${card.then ? ` · 연결하면 할 일: ${card.then.replace(/\*\*/g, "")}` : ""})`;

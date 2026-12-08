@@ -38,7 +38,8 @@ export function loginOutcome(observation: Pick<Observation, "text" | "elements">
 }
 
 /** 시험 중인 로그인(trial.ts)의 엔진 쪽 모습 — 엔진은 값을 보지 않고 저장 · 버리기만 부른다 */
-export type LoginTrial = { owns(refId: string): boolean; confirm(site: string): Promise<boolean>; drop(site: string): Promise<void>; dropAll(): Promise<void> };
+/** remembers: 손님이 카드에서 '저장'을 골랐는가 — 고르지 않았으면 로그인이 맞아도 저장하지 않고 버린다 */
+export type LoginTrial = { owns(refId: string): boolean; remembers(site: string): boolean; confirm(site: string): Promise<boolean>; drop(site: string): Promise<void>; dropAll(): Promise<void> };
 /** 같은 사이트에서 이만큼 틀리면 카드 대신 화면 넘겨받기 */
 export const LOGIN_MAX_FAILS = 3;
 

@@ -682,7 +682,7 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   if (vaultLogin) return <section ref={section} className={styles.approval} data-agent-run-card data-layout="inline" data-status={status ?? undefined} data-vault-login="" hidden={handed === vaultLogin.id || undefined}>
     {handed !== vaultLogin.id && <AgentVaultLoginCard key={vaultLogin.id} site={vaultLogin.vault!}
       {...(vaultLogin.retry ? { notice: vaultLogin.message, ...(typedUser.current && typedUser.current.site === vaultLogin.vault ? { defaultUsername: typedUser.current.username } : {}) } : {})}
-      onSave={(site, username, password) => { typedUser.current = { site, username }; return saveVaultLoginFromCard(site, username, password); }}
+      onSave={(site, username, password, options) => { typedUser.current = { site, username }; return saveVaultLoginFromCard(site, username, password, options); }}
       onSay={(text) => notify.current.onSay?.(text)}
       onOtherWay={() => chooseOtherWay(vaultLogin.id)}
       onSaved={() => { setHanded(vaultLogin.id); void answerRequest({ action: "done" }); notify.current.onKept?.({ kind: "vault_login", title: vaultCardTitle(vaultLogin.vault!), site: vaultLogin.vault!, state: "sent" }); }} />}

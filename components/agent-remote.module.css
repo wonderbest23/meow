@@ -2,3 +2,5 @@
 .slot { display: grid; justify-items: start; gap: 8px; min-width: 0; margin-top: 12px; }
 .error { margin: 0; color: var(--app-danger); font-size: .875rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
 .connected { margin: 0; color: var(--app-body); font-size: .9375rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+/* 대화 안 연결의 [화면 보기] — 한 줄 끝 글 단추(누를 때만 서버 화면) */
+.linkButton { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--app-body); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

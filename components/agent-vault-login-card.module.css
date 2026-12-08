@@ -34,6 +34,9 @@
 .menu { position: absolute; top: 100%; left: 50%; z-index: 2; display: grid; min-width: 220px; max-width: 100%; padding: 6px 0; border-radius: 16px; background: #ffffff; box-shadow: 0 4px 16px rgb(0 0 0 / .14); transform: translateX(-50%); }
 .card .menuItem { min-height: 44px; padding: 0 16px; border: 0; background: none; color: #000000; font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.3; text-align: left; white-space: nowrap; opacity: 1; cursor: pointer; }
 
+/* 저장 칸(우리 추가) — 글 단추와 같은 14 회색 · 칸 하나 */
+.remember { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; color: #4c4c4c; font-size: 14px; line-height: 1.3; cursor: pointer; }
+.rememberBox { width: 18px; height: 18px; margin: 0; accent-color: #000000; }
 .card .submit { width: 100%; }
 .why { margin: 0; color: #db1a1d; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; word-break: keep-all; }
 
@@ -56,6 +59,6 @@
 :global(html[data-app-theme="dark"]) :is(.card, .menu, .notice, .folded) { border-color: var(--ui-hair); background: var(--ui-card); box-shadow: none; }
 :global(html[data-app-theme="dark"]) :is(.card, .title, .card .fold, .input, .card .menuItem, .folded) { color: var(--ui-ink); }
 :global(html[data-app-theme="dark"]) :is(.input, .saved, .superseded) { background: var(--ui-chip); }
-:global(html[data-app-theme="dark"]) :is(.card .forgot) { color: var(--ui-icon); }
+:global(html[data-app-theme="dark"]) :is(.card .forgot, .remember) { color: var(--ui-icon); }
 :global(html[data-app-theme="dark"]) :is(.saved, .superseded) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) :is(.why) { color: var(--ui-danger-text); }

@@ -3,6 +3,8 @@ import { cleanIdentity, type IdentityFacts } from "../../../lib/agent/identity";
 import type { RunnerSaveResult } from "../../../lib/agent/vault-login/runner-save";
 import { failLine } from "../../../lib/agent/run/fail-kinds";
 import { scopeHost } from "../../../lib/agent/vault-login/scope";
+import { WAITING_RUN_SITE } from "../../../lib/agent/vault-login/items";
+import { LOGIN_MAX_FAILS } from "../../../lib/agent/vault-login/login-watch";
 import { TrialLogins } from "../../../lib/agent/vault-login/trial";
 import type { SealedVault } from "../../../lib/agent/vault-sealed/vault";
 import { findRecipe } from "../../../lib/agent/recipes";
@@ -292,8 +294,11 @@ const OWNER = /^[A-Za-z0-9_-]{32}$/;
 const PLAN_ID = /^[^\s\u0000-\u001f]{1,120}$/;
 const VAULT_KEYS: readonly VaultKey[] = ["bizName", "industry", "items", "address", "premises", "openDate", "taxType", "employees", "mallName", "mallUrl", "brandName"];
 const MAX_SINKS_PER_RUN = 4;
-/** 연결하기 작업의 걸음 상한 — 이동 1 + 손님에게 넘기기 3 + 끝 1 이면 된다 */
-const CONNECT_MAX_STEPS = 12;
+/**
+ * 연결하기 작업의 걸음 상한 — 이동 1 + 손님에게 넘기기 3 + 끝 1, 그리고 금고 카드 값 넣기(아이디 칸 · 아이디 · 비밀번호 칸 · 비밀번호 · 로그인 = 5걸음)를
+ * 카드가 다시 뜨는 만큼(LOGIN_MAX_FAILS) — 대본이라 AI 비용은 0원 그대로다
+ */
+const CONNECT_MAX_STEPS = 12 + 5 * LOGIN_MAX_FAILS;
 
 type Live = {
   id: string; owner: string; planId: string; run: AgentRun; driver: RemoteDriver; meter: CostMeter;
@@ -512,10 +517,19 @@ export class RunnerCore {
     let result: RunnerSaveResult;
     // 이 손님의 일이 그 사이트의 금고형 로그인 카드를 기다리는 중이면 — 금고가 아니라 그 일의 시험 자리로(사이트가 로그인을 받아 준 뒤에 저장, lib/agent/vault-login/trial.ts)
     const item = isObject(raw.item) ? raw.item : null;
-    const site = item && item.kind === "login" && typeof item.site === "string" ? scopeHost(item.site) : "";
-    const waiting = site ? [...this.live.values()].find((live) => live.owner === raw.owner && live.trial && live.run.state.status === "needs_human" && live.run.state.request?.vault === site) : undefined;
-    try { result = waiting?.trial ? await waiting.trial.put(site, raw.item) : await this.deps.saveVaultItem(raw.owner, raw.item); } catch { return { status: 502, body: { error: "vault_unavailable" } }; }
+    const asked = item && item.kind === "login" && typeof item.site === "string" ? scopeHost(item.site) : "";
+    const cardWaits = (live: Live) => live.owner === raw.owner && Boolean(live.trial) && live.run.state.status === "needs_human" && Boolean(live.run.state.request?.vault);
+    // 대화 로그인 카드(사이트 이름만 아는 카드 — WAITING_RUN_SITE)는 이 손님의 일 가운데 금고 카드를 기다리는 하나로 간다(둘 이상이면 어느 것인지 몰라 받지 않는다)
+    const byName = asked === WAITING_RUN_SITE ? [...this.live.values()].filter(cardWaits) : [];
+    const waiting = asked === WAITING_RUN_SITE ? (byName.length === 1 ? byName[0] : undefined) : asked ? [...this.live.values()].find((live) => cardWaits(live) && live.run.state.request?.vault === asked) : undefined;
+    const site = waiting && asked === WAITING_RUN_SITE ? waiting.run.state.request!.vault! : asked;
+    // 일의 카드에서 온 값(forRun)은 그 일의 시험 자리로만 — 기다리는 일이 없으면 받지 않는다(로그인을 확인하지 않은 값은 금고에 넣지 않는다)
+    if ((raw.forRun === true || asked === WAITING_RUN_SITE) && !waiting?.trial) return { status: 409, body: { error: "no_waiting_run" } };
+    const put = waiting?.trial ? { ...item!, site } : raw.item;
+    try { result = waiting?.trial ? await waiting.trial.put(site, put) : await this.deps.saveVaultItem(raw.owner, raw.item); } catch { return { status: 502, body: { error: "vault_unavailable" } }; }
     if (!result.ok) return { status: 400, body: { error: "bad_item", field: result.field } };
+    // 대화 로그인 카드는 일의 연결(실시간 통로)이 없다 — 받았으면 작업 서버가 그 요청에 [다 했어요]를 대신 보낸다(일의 금고 카드는 화면이 보낸다)
+    if (waiting && raw.answer === true && waiting.run.state.request?.id) void waiting.run.answer(waiting.run.state.request.id, { action: "done" }).catch(() => false);
     return { status: 200, body: { ok: true, saved: result.saved } };
   }
 
@@ -625,7 +639,8 @@ export class RunnerCore {
       const { connect, learn } = plan;
       // 기기 안 브라우저 · 저장 금지 실행(손님)은 금고를 붙이지 않는다 — 저장 제안 · 저장 · 금고형 로그인 카드가 모두 금고에 달려 있다(lib/agent/run/runner.ts)
       const sealed = device || saveOff ? undefined : this.deps.sealedFor?.(owner, id);
-      const vaultLogin = Boolean(this.deps.saveVaultItem && !connect && !device && !saveOff);
+      // 연결하기도 금고 카드를 붙인다(2026-12-08 사장님: 연결의 로그인도 대화 안 카드 먼저 — 전체 화면은 손님이 [화면 보기]를 누를 때만)
+      const vaultLogin = Boolean(this.deps.saveVaultItem && !device && !saveOff);
       // 금고형 로그인 카드의 값은 사이트가 로그인을 받아 준 뒤에만 금고에 — 그 전에는 이 실행의 메모리(lib/agent/vault-login/trial.ts)
       const save = this.deps.saveVaultItem, open = this.deps.openVaultItem;
       live.trial = sealed && vaultLogin && save && open ? new TrialLogins(sealed, (into, who, item) => open(into, who, item), async (item) => (await save(owner, item).catch((): RunnerSaveResult => ({ ok: false, field: "" }))).ok) : null;

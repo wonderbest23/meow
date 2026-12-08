@@ -12,6 +12,8 @@ import { CONNECT_SAFE_LINE } from "../lib/talk/connect-need";
 import { REST_LOGIN_HINT, REST_OTP_WAIT, REST_SAID, REST_SUPERSEDED_TAIL, restDoneLine, type RestCard, type RestState } from "../lib/talk/cards-rest";
 import { restVars } from "../lib/talk/cards-rest-vars";
 import { VAULT_CARD_TEXT } from "../lib/agent/vault-login/card";
+import { WAITING_RUN_SITE } from "../lib/agent/vault-login/items";
+import { saveVaultLoginFromCard } from "./agent-vault-login-card";
 import { SAFETY_NOTE_HREF } from "../lib/prefs/settings-menu";
 import styles from "./talk-rest-cards.module.css";
 
@@ -21,7 +23,9 @@ import styles from "./talk-rest-cards.module.css";
  *   답한 뒤  회색 알약 ✓ + 결과 한 줄(실측 12-1-e) · 대체됨 = 흐린 원래 아이콘 + 흐린 제목 + 꼬리(실측 12-13, 누를 수 없다)
  *   연결     회색 묶음 · 머리 줄 '더보기 ›' · 앱마다 흰 줄 + 파란 [연결하기](실측 12-19) → 연결할 수 있으면 대화 안에서 바로 연결 일(누름 한 번), 아니면 연결 화면 · 제안 = 회색 묶음 안 흰 줄(실측 12-14), 누르면 그 글이 손님 말
  *   멈춘 일  표시 없음(실측 12-17 — 참고 앱은 '중단됨' 줄 · 카드를 그리지 않는다)
- * 칸에 넣은 글자는 이 부품 상태에만 있다 — 어디에도 보내거나 남기지 않는다(우리는 비밀번호 · 카드 번호를 받지 않는다: [로그인]은 직접 넣는 넘겨받기로 간다).
+ * 로그인 카드의 값은 엔진의 금고 카드와 한 길(saveVaultLoginFromCard — 이 기기에서 작업 서버 공개키로 잠근 상자, 오늘창업 서버 · 대화 · AI 는 못 연다):
+ *   이 손님의 서버 일이 금고 카드를 기다리면 그 일로만 가고(로그인 성공 + '저장'을 골랐을 때만 금고에), 기다리는 일이 없으면 값은 버리고 직접 넣는 넘겨받기로 간다.
+ * 인증 코드 · 카드 번호는 받지 않는다(넘겨받기 · 결제 화면).
  */
 type Say = (text: string) => void;
 
@@ -39,12 +43,22 @@ function Safe() {
 
 function LoginCard({ card, onSay }: { card: Extract<RestCard, { kind: "login" }>; onSay: Say }) {
   const [id, setId] = useState(""), [password, setPassword] = useState(""), [show, setShow] = useState(false), [folded, setFolded] = useState(false), [forgot, setForgot] = useState(false);
+  const [remember, setRemember] = useState(false), [busy, setBusy] = useState(false);
   const ready = id.trim().length > 0 && password.length > 0;
   const send = (text: string) => { setId(""); setPassword(""); setForgot(false); onSay(text); };
+  /* [로그인] — 기다리는 서버 일이 있으면 그 일로(작업 서버가 [다 했어요]를 대신 보낸다), 없으면 값은 버리고 넘겨받기 말 */
+  const login = async () => {
+    if (!ready || busy) return;
+    setBusy(true);
+    const sent = await saveVaultLoginFromCard(WAITING_RUN_SITE, id.trim(), password, { remember, answer: true }).catch(() => ({ ok: false as const, why: "" }));
+    setBusy(false); setRemember(false);
+    if (sent.ok) send(REST_SAID.loginSent);
+    else send(REST_SAID.login);
+  };
   if (folded) return <button type="button" className={styles.fold} onClick={() => setFolded(false)} aria-expanded="false" data-rest-fold="">
     <Globe className={styles.headIcon} aria-hidden="true" /><span className={styles.title}>{card.title}</span>
   </button>;
-  return <form className={styles.card} data-rest-card="login" aria-label={card.title} onSubmit={(event) => { event.preventDefault(); if (ready) send(REST_SAID.login); }} autoComplete="off">
+  return <form className={styles.card} data-rest-card="login" aria-label={card.title} onSubmit={(event) => { event.preventDefault(); void login(); }} autoComplete="off">
     <div className={styles.head}>
       <Globe className={styles.headIcon} aria-hidden="true" /><span className={styles.title}>{card.title}</span>
       <button type="button" className={styles.foldButton} aria-label="접기" aria-expanded="true" onClick={() => setFolded(true)} data-rest-fold-button=""><Minimize2 aria-hidden="true" /></button>
@@ -65,7 +79,8 @@ function LoginCard({ card, onSay }: { card: Extract<RestCard, { kind: "login" }>
     <span className={styles.forgotWrap}>
       <button type="button" className={styles.forgot} onClick={() => send(REST_SAID.login)} data-rest-login-other="">{VAULT_CARD_TEXT.otherWay}</button>
     </span>
-    <button type="submit" className={styles.go} disabled={!ready} data-rest-go="">로그인</button>
+    <label className={styles.remember} data-rest-remember=""><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} className={styles.rememberBox} /><span>{VAULT_CARD_TEXT.remember}</span></label>
+    <button type="submit" className={styles.go} disabled={!ready || busy} aria-busy={busy || undefined} data-rest-go="">로그인</button>
     <Safe />
   </form>;
 }
@@ -104,7 +119,8 @@ const cardHref = (card: Extract<RestCard, { kind: "connections" }>, id: string |
   withTalkReturn(id ? appHref(id) : agentConnectionsHref(card.planId), { planId: card.planId, asked: id ? asked : undefined });
 function useConnectHere() {
   const { list, reload } = useConnections();
-  const run = useConnectRun(() => void reload());
+  // 대화 안 연결 — 팝업 없이 대화 안 카드(아이디 · 비밀번호는 금고 카드, 카드로 안 되는 것만 [화면 보기])
+  const run = useConnectRun(() => void reload(), { inline: true });
   const ready = (id: string | undefined): id is string => {
     const row = id ? list?.items.find((item) => item.id === id) : undefined;
     return Boolean(id) && list?.canConnect === true && Boolean(row) && !row!.connected;

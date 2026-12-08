@@ -1,5 +1,6 @@
 import { prepareFields } from "../fill";
 import type { AgentRecipe } from "../types";
+import { pourLogin } from "../vault-login/pour";
 import { irreversibleButton, sensitiveField, urlAllowed } from "./guard";
 import type { AgentAction, Brain, BrainInput, ScreenElement } from "./types";
 
@@ -84,24 +85,10 @@ export function createScriptedBrain(script: SiteScript = {}): Brain {
       // 2) 로그인 화면
       const passwordAt = elements.findIndex((el) => el.inputType === "password");
       if (passwordAt >= 0 || (script.loginScreen && script.loginScreen.test(text))) {
-        const login = sealed.find((ref) => ref.kind === "login" && urlAllowed(observation.url, [ref.site]));
         const message = script.loginMessage ?? "여기서 로그인해 주세요";
-        // 맡긴 아이디 · 비밀번호가 있고 아직 한 번도 넣지 않았으면: 아이디 칸 → 비밀번호 칸 → 로그인 버튼
-        if (login && passwordAt >= 0) {
-          const did = (part: string) => history.some((item) => item.by === "agent" && item.action.kind === "use_secret" && item.action.ref === login.id && item.action.part === part && item.outcome === "ok");
-          const userAt = elements.findIndex((el, index) => index < passwordAt && el.kind === "input" && !el.submit && !sensitiveField(el) && (!el.inputType || ["text", "email", "tel"].includes(el.inputType)));
-          if (!did("password")) {
-            if (userAt >= 0 && !did("username")) return observation.focused === userAt ? { kind: "use_secret", ref: login.id, part: "username" } : { kind: "click", ...center(elements[userAt]), note: "아이디 칸을 골랐어요" };
-            return observation.focused === passwordAt ? { kind: "use_secret", ref: login.id, part: "password" } : { kind: "click", ...center(elements[passwordAt]), note: "비밀번호 칸을 골랐어요" };
-          }
-          const button = elements.find((el) => irreversibleButton(el) === "login");
-          // 이 값(금고 번호)의 비밀번호를 넣은 뒤로 누른 적이 있는가 — 틀려서 새 값을 받으면 그 값으로 한 번 더 누른다
-          const poured = history.findLastIndex((item) => item.by === "agent" && item.action.kind === "use_secret" && item.action.ref === login.id && item.action.part === "password" && item.outcome === "ok");
-          const pressed = history.slice(poured + 1).filter((item) => item.by === "agent" && item.action.kind === "click" && item.outcome === "ok" && item.action.note === "로그인 버튼을 눌렀어요").length;
-          if (button && !pressed) return { kind: "click", ...center(button), note: "로그인 버튼을 눌렀어요" };
-          // 넣었는데도 로그인 화면이면(비밀번호가 바뀜 등) 손님에게
-        }
-        return { kind: "ask_human", reason: "login", message };
+        // 맡긴 아이디 · 비밀번호가 있고 아직 한 번도 넣지 않았으면: 아이디 칸 → 비밀번호 칸 → 로그인 버튼(대본 한 곳 — vault-login/pour.ts)
+        // 넣었는데도 로그인 화면이면(비밀번호가 바뀜 등) 손님에게
+        return pourLogin({ sealed, observation, history }) ?? { kind: "ask_human", reason: "login", message };
       }
       // 2-0) 인증번호를 받는 단추가 있고 인증번호 칸은 아직 없다(아이디 찾기 같은 다른 길의 페이지) — 받기를 누른다. 번호는 사이트가 아는 손님 휴대폰으로 가고, 칸은 손님 몫(엔진이 otp 카드)
       const sendCode = elements.find((el) => (el.kind === "button" || el.kind === "link") && !el.submit && /인증\s*(번호|코드)\s*(받기|요청|전송|보내기)$/.test(el.label.replace(/\s+/g, " ").trim()));

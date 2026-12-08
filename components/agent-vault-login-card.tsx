@@ -18,14 +18,20 @@ import { TalkPill } from "./talk-pill";
  *   notice      틀려서 다시 뜬 카드 — 까닭 한 줄(실패 종류 표 login_wrong)을 칸 위에. 아이디는 방금 넣은 것으로 채워 두고 비밀번호는 비운다(defaultUsername)
  *   superseded  새 카드가 와서 대체된 옛 카드 — 흐린 지구 + 흐린 제목 + '가장 최근 카드에 답해 주세요'(자리가 모자라면 …). 누를 수 없다(12-13)
  * 값이 가는 곳은 /api/agent/vault-login 하나 — 비밀번호는 이 기기에서 작업 서버 공개키로 잠근 상자(lib/agent/vault-login/transit.ts)로만 간다. 대화(AI) · 대화 기록 · 이 기기 저장소 · 분석에는 가지 않는다.
+ * 저장 칸(기본 꺼짐) — 고른 값만 사이트가 로그인을 받아 준 뒤 금고에 저장한다. 고르지 않으면 이번 로그인에만 쓰고 작업 서버 메모리에서 버린다(trial.ts remembers).
  * 입력칸은 상태에 값을 두지 않는다(비제어 입력, 단 [로그인] 켜짐을 알려고 '비었는가'만 본다). 보내고 나면 칸을 비운다.
  * 단추는 대화 카드 단추 한 벌(components/talk-pill — go · off)을 쓴다. 규칙 시험: scripts/agent-vault-login.test.ts
  */
 export type VaultLoginCardState = "pending" | "saved" | "sent" | "superseded";
 export type VaultLoginSaveResult = { ok: true } | { ok: false; why: string };
 
-/** 상자로 잠가 /api/agent/vault-login 에 보낸다 — 공개키는 GET 으로 그때그때 받는다(이 기기에 두지 않는다) */
-export async function saveVaultLoginFromCard(site: string, username: string, password: string, totp = ""): Promise<VaultLoginSaveResult> {
+export type VaultCardSaveOptions = { remember?: boolean; totp?: string; /** 대화 로그인 카드 — 작업 서버가 그 일의 요청에 [다 했어요]를 대신 보낸다 */ answer?: boolean };
+/**
+ * 상자로 잠가 /api/agent/vault-login 에 보낸다 — 공개키는 GET 으로 그때그때 받는다(이 기기에 두지 않는다).
+ * 늘 일의 값(forRun)으로 보낸다: 작업 서버는 그 일의 시험 자리에만 넣고(기다리는 일이 없으면 받지 않는다), 사이트가 로그인을 받아 준 뒤 + remember 일 때만 금고에 저장한다.
+ */
+export async function saveVaultLoginFromCard(site: string, username: string, password: string, options: VaultCardSaveOptions = {}): Promise<VaultLoginSaveResult> {
+  const { remember = false, totp = "", answer = false } = options;
   try {
     const info = await fetch("/api/agent/vault-login", { cache: "no-store" });
     const body = await info.json().catch(() => null) as { available?: boolean; publicKey?: string } | null;
@@ -33,7 +39,7 @@ export async function saveVaultLoginFromCard(site: string, username: string, pas
     const boxes: { password?: TransitBox; totp?: TransitBox } = {};
     if (password) boxes.password = await sealForRunner(body.publicKey, "password", password);
     if (totp) boxes.totp = await sealForRunner(body.publicKey, "totp", totp);
-    const res = await fetch("/api/agent/vault-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ item: { kind: "login", site, ...(username ? { username } : {}), ...boxes } }) });
+    const res = await fetch("/api/agent/vault-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ item: { kind: "login", site, ...(username ? { username } : {}), ...boxes, ...(remember ? { remember: true } : {}) }, forRun: true, ...(answer ? { answer: true } : {}) }) });
     const reply = await res.json().catch(() => null) as { error?: { message?: string } } | null;
     return res.ok ? { ok: true } : { ok: false, why: reply?.error?.message || "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요." };
   } catch { return { ok: false, why: "연결이 고르지 않아 저장하지 못했어요. 다시 눌러 주세요." }; }
@@ -49,7 +55,7 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
   /** 확인 화면 — 접힌 모양으로 시작 */
   defaultFolded?: boolean;
   /** 저장하는 길 — 기본은 /api/agent/vault-login(시험 · 확인 화면은 가짜) */
-  onSave?: (site: string, username: string, password: string) => Promise<VaultLoginSaveResult>;
+  onSave?: (site: string, username: string, password: string, options: VaultCardSaveOptions) => Promise<VaultLoginSaveResult>;
   /** 금고에 저장됐다 — 부르는 쪽이 작업에 [다 했어요]를 보내고 이 카드를 답한 알약으로 대화 기록에 남긴다 */
   onSaved?: () => void;
   /** '기억나지 않나요' 메뉴에서 고른 말 — 손님 말로 대화에 보낸다 */
@@ -78,7 +84,7 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
     if (busy || !filled) return;
     const data = new FormData(event.currentTarget);
     setBusy(true); setWhy("");
-    const result = await onSave(site, String(data.get("username") ?? "").trim(), String(data.get("password") ?? "")).catch((): VaultLoginSaveResult => ({ ok: false, why: "연결이 고르지 않아 저장하지 못했어요. 다시 눌러 주세요." }));
+    const result = await onSave(site, String(data.get("username") ?? "").trim(), String(data.get("password") ?? ""), { remember: data.get("remember") === "on" }).catch((): VaultLoginSaveResult => ({ ok: false, why: "연결이 고르지 않아 저장하지 못했어요. 다시 눌러 주세요." }));
     setBusy(false);
     if (!result.ok) { setWhy(result.why); return; }
     form.current?.reset(); setFilled(false);
@@ -109,6 +115,7 @@ export function AgentVaultLoginCard({ site, state = "pending", defaultFolded = f
     <div className={`${styles.forgotRow} ${styles.otherRow}`}>
       <button type="button" className={styles.forgot} onClick={() => { setMenu(false); onOtherWay?.(); }} data-vault-login-other="">{VAULT_CARD_TEXT.otherWay}</button>
     </div>
+    <label className={styles.remember} data-vault-login-remember=""><input type="checkbox" name="remember" className={styles.rememberBox} /><span>{VAULT_CARD_TEXT.remember}</span></label>
     <TalkPill type="submit" size="half" tone={filled ? "go" : "off"} className={styles.submit} disabled={!filled} loading={busy} data-vault-login-submit="">{VAULT_CARD_TEXT.submit}</TalkPill>
     {why && <p className={styles.why} role="alert">{why}</p>}
     <Link className={styles.notice} href={SAFETY_NOTE_HREF} data-vault-login-notice=""><Lock size={18} aria-hidden="true" className={styles.lock} /><span>{VAULT_CARD_TEXT.notice}</span><ChevronRight size={18} aria-hidden="true" className={styles.lock} /></Link>
