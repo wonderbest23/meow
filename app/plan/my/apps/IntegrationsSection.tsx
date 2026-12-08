@@ -45,6 +45,7 @@ function IntegrationSheet({ item, send, onClose }: { item: IntegrationView; send
   const router = useRouter();
   const tr = useT();
   const titleId = useId();
+  const formId = useId();
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState("");
@@ -77,6 +78,7 @@ function IntegrationSheet({ item, send, onClose }: { item: IntegrationView; send
         <h2 id={titleId} className={own.name}>{item.name}</h2>
         <button type="button" className={own.close} onClick={onClose} aria-label={tr("integ.close")} data-integrations-close=""><X strokeWidth={2} aria-hidden="true" /></button>
       </div>
+      <div className={own.body}>
       <p className={own.summary}>{item.summary}</p>
 
       {!item.ready && <p className={own.note} data-integrations-why="">{item.why}</p>}
@@ -90,11 +92,6 @@ function IntegrationSheet({ item, send, onClose }: { item: IntegrationView; send
           {!connection.checked && <div><dt>{tr("integ.state")}</dt><dd>{tr("integ.unreachable")}</dd></div>}
         </dl>
         <p className={own.note}>{tr(send ? "integ.sendOn" : "integ.sendOff")}</p>
-        {asking ? <div className={own.ask} role="alertdialog" aria-label={tr("integ.cutAsk")}>
-          <p>{tr("integ.cutLine")}</p>
-          <button type="button" className={styles.blackPill} disabled={busy} onClick={() => void call("DELETE", { id: connection.id })} data-integrations-cut-yes="">{tr("integ.cutYes")}</button>
-          <button type="button" className={styles.textButton} onClick={() => setAsking(false)} data-integrations-cut-no="">{tr("integ.cutNo")}</button>
-        </div> : <button type="button" className={own.cut} onClick={() => setAsking(true)} data-integrations-cut="">{tr("integ.cut")}</button>}
       </>}
 
       {item.ready && !connection && <>
@@ -103,17 +100,29 @@ function IntegrationSheet({ item, send, onClose }: { item: IntegrationView; send
           {item.prepare.map((step) => <li key={step.what}><b>{step.what}</b><span>{step.where} · {step.days}</span></li>)}
         </ol>
         <a className={own.signup} href={item.signupUrl} target="_blank" rel="noopener noreferrer" data-integrations-signup="">{tr("integ.signup")}</a>
-        <form className={own.form} onSubmit={(event) => { event.preventDefault(); if (filled && !busy) void call("POST", { provider: item.id, fields: Object.fromEntries(item.fields.map((field) => [field.name, (values[field.name] ?? "").trim()])) }); }}>
+        <form id={formId} className={own.form} onSubmit={(event) => { event.preventDefault(); if (filled && !busy) void call("POST", { provider: item.id, fields: Object.fromEntries(item.fields.map((field) => [field.name, (values[field.name] ?? "").trim()])) }); }}>
           {item.fields.map((field) => <label key={field.name} className={own.field}>
             <span>{field.label}</span>
             <input type={field.secret ? "password" : field.name === "email" ? "email" : "text"} value={values[field.name] ?? ""} placeholder={field.placeholder} autoComplete="off" autoCapitalize="off" spellCheck={false}
               onChange={(event) => setValues((now) => ({ ...now, [field.name]: event.target.value }))} data-integrations-field={field.name} />
           </label>)}
-          <button type="submit" className={styles.blackPill} disabled={!filled || busy} data-integrations-connect="">{tr(busy ? "integ.checking" : "integ.connect")}</button>
         </form>
       </>}
+      </div>
 
       {why && <p className={own.fail} role="alert">{why}</p>}
+
+      {item.ready && connection && <div className={own.foot}>
+        {asking ? <div className={own.ask} role="alertdialog" aria-label={tr("integ.cutAsk")}>
+          <p>{tr("integ.cutLine")}</p>
+          <button type="button" className={styles.blackPill} disabled={busy} onClick={() => void call("DELETE", { id: connection.id })} data-integrations-cut-yes="">{tr("integ.cutYes")}</button>
+          <button type="button" className={styles.textButton} onClick={() => setAsking(false)} data-integrations-cut-no="">{tr("integ.cutNo")}</button>
+        </div> : <button type="button" className={own.cut} onClick={() => setAsking(true)} data-integrations-cut="">{tr("integ.cut")}</button>}
+      </div>}
+
+      {item.ready && !connection && <div className={own.foot}>
+        <button type="submit" form={formId} className={styles.blackPill} disabled={!filled || busy} data-integrations-connect="">{tr(busy ? "integ.checking" : "integ.connect")}</button>
+      </div>}
     </div>
   </div>;
 }
