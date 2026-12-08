@@ -55,13 +55,16 @@ export async function saveVaultLogin(identity: AgentIdentity | null, body: unkno
   const input = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
   const clean = cleanVaultItem(input.item);
   if (!clean.ok) return fieldFail(clean.field);
-  const res = await agentCallRunner(pass.config, deps, "/vault/item", { method: "POST", body: { owner: pass.owner, item: clean.item } });
+  // 일의 카드에서 온 값(forRun) — 작업 서버가 그 일의 시험 자리에만 넣는다(기다리는 일이 없으면 409 · 저장 없음). answer: 대화 로그인 카드는 작업 서버가 그 요청에 [다 했어요]를 대신 보낸다
+  const forRun = input.forRun === true, answer = input.answer === true;
+  const res = await agentCallRunner(pass.config, deps, "/vault/item", { method: "POST", body: { owner: pass.owner, item: clean.item, ...(forRun ? { forRun: true } : {}), ...(answer ? { answer: true } : {}) } });
   if (res?.status === 200 && res.json.ok === true && Array.isArray(res.json.saved)) {
     // 작업 서버가 돌려준 겉모습도 아는 칸만(값이 섞여 오지 않게)
     const saved = (res.json.saved as Record<string, unknown>[]).flatMap((item): VaultLoginMeta[] => typeof item.id === "string" && typeof item.site === "string" && typeof item.label === "string" && LOGIN_KINDS.has(item.kind as SealedKind) ? [{ id: item.id, site: item.site, kind: item.kind as SealedKind, label: item.label.slice(0, 80) }] : []);
     return { status: 200, body: { saved } };
   }
   if (res?.status === 400 && typeof res.json.field === "string") return fieldFail(res.json.field);
+  if (res?.status === 409) return agentFail(409, "AGENT_VAULT_NO_RUN", "지금 로그인을 기다리는 일이 없어요.");
   if (res && (res.status === 503 || res.status === 404)) return NOT_OPEN();
   return agentFail(502, "AGENT_RUNNER_UNAVAILABLE", "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요.");
 }

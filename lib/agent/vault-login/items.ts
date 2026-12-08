@@ -15,6 +15,8 @@ import { cleanTransitBox, type TransitBox } from "./transit";
  */
 export const VAULT_LOGIN_ENV = "AGENT_VAULT_LOGIN_ENABLED";
 export const vaultLoginEnabled = (env: Record<string, string | undefined> = process.env) => env[VAULT_LOGIN_ENV] === "1";
+/** 일의 금고 카드가 아닌 대화 로그인 카드(AI 가 낸 카드 — 사이트 이름만 안다)의 값 — 작업 서버가 이 손님의 일 가운데 금고 카드를 기다리는 그 사이트로 바꾼다. 기다리는 일이 없으면 받지 않는다(저장하지 않는다) */
+export const WAITING_RUN_SITE = "waiting-run.invalid";
 
 export const VAULT_ITEM_KINDS = ["login", "totp", "app_password", "api_key", "address", "phone"] as const;
 export type VaultItemKind = typeof VAULT_ITEM_KINDS[number];
@@ -35,7 +37,7 @@ export type PhoneFacts = { name: string; label: string; number: string };
 
 /** 손님 기기 → 오늘창업 → 작업 서버로 가는 한 항목(비밀은 상자) */
 export type VaultItemInput =
-  | { kind: "login"; site: string; username?: string; password?: TransitBox; totp?: TransitBox }
+  | { kind: "login"; site: string; username?: string; password?: TransitBox; totp?: TransitBox; /** 일의 금고 카드에서 '저장'을 골랐다 — 사이트가 로그인을 받아 준 뒤에만 저장(trial.ts) */ remember?: true }
   | { kind: "app_password"; provider: AppPasswordProvider; username: string; password: TransitBox }
   | { kind: "api_key"; provider: string; apiKey: TransitBox }
   | ({ kind: "address" } & AddressFacts)
@@ -60,7 +62,7 @@ export function cleanVaultItem(raw: unknown): { ok: true; item: VaultItemInput }
     if (password === null) return { ok: false, field: "password" };
     if (totp === null) return { ok: false, field: "totp" };
     if (!username && !password && !totp) return { ok: false, field: "username" };
-    return { ok: true, item: { kind: "login", site, ...(username ? { username } : {}), ...(password ? { password } : {}), ...(totp ? { totp } : {}) } };
+    return { ok: true, item: { kind: "login", site, ...(username ? { username } : {}), ...(password ? { password } : {}), ...(totp ? { totp } : {}), ...(item.remember === true ? { remember: true as const } : {}) } };
   }
   if (item.kind === "app_password") {
     if (item.provider !== "naver_mail") return { ok: false, field: "provider" };

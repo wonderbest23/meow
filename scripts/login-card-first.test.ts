@@ -105,7 +105,8 @@ async function main() {
 
   await rule("4) 작업 서버 — 금고 카드(vaultLogin)는 서버 일에 붙고 기기 일에만 빠진다", async () => {
     const core = code("scripts/agent-runner/remote/core.ts");
-    assert.match(core, /const vaultLogin = Boolean\(this\.deps\.saveVaultItem && !connect && !device && !saveOff\);/);
+    // 2026-12-08 연결하기도 금고 카드(scripts/login-card-in-chat.test.ts) — 빠지는 것은 기기 일 · 저장 금지 실행뿐
+    assert.match(core, /const vaultLogin = Boolean\(this\.deps\.saveVaultItem && !device && !saveOff\);/);
     assert.match(core, /\.\.\.\(vaultLogin \? \{ vaultLogin: true \} : \{\}\)/);
   });
 

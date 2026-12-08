@@ -67,8 +67,8 @@ export const FEATURE_SWITCHES: SwitchRow[] = [
   { env: "STAFF_MAP_ENABLED", state: "contract", what: "일 지도(구글 드라이브 · 메일 읽기)", why: "구글 OAuth 클라이언트 비밀값 + 제한 범위 앱 확인 · 보안 평가" },
   { env: "TALK_BUILTIN_TOOLS_ENABLED", state: "contract", what: "날씨 · 길찾기 · X 검색 · 주차장 도구", why: "업체 가입 · 열쇠가 아직 없음(켜도 도구가 비어 있다)" },
   // 작업 서버 짝 · 다른 작업자가 고치는 로그인 흐름
-  { env: "AGENT_VAULT_LOGIN_ENABLED", state: "worker", what: "금고형 로그인 새 종류", why: "로그인 흐름(금고 카드 · 기기 브라우저)을 다른 작업자가 고치는 중" },
-  { env: "AGENT_VAULT_ACCESS_ENABLED", state: "worker", what: "서버 금고 접근 허락", why: "로그인 흐름을 다른 작업자가 고치는 중 · 작업 서버 짝" },
+  { env: "AGENT_VAULT_LOGIN_ENABLED", state: "secret", what: "금고형 로그인(대화 안 아이디 · 비밀번호 카드 — 연결하기 · 맡긴 일)", secrets: ["AGENT_VAULT_TRANSIT_PUBLIC_KEY(사이트 — 공개키)", "AGENT_VAULT_TRANSIT_KEY(작업 서버 — 개인키)", "작업 서버 .env 의 AGENT_VAULT_LOGIN_ENABLED=1"], why: "상자 열쇠 한 쌍(scripts/agent-vault-transit-keygen.mts)이 사이트 · 작업 서버에 있어야 카드 값이 열린다 — 없이 켜면 카드의 [로그인]이 '지금은 저장할 수 없어요'로 막힌다" },
+  { env: "AGENT_VAULT_ACCESS_ENABLED", state: "worker", what: "서버 금고 접근 허락", why: "켜면 손님이 허락(1~30일)을 켜기 전까지 작업 서버가 금고를 못 연다 — 대화 안 로그인 카드에는 필요 없고, 허락 화면 · 작업 서버 짝을 함께 열 때 켠다" },
   { env: "AGENT_VAULT_LOG_ENABLED", state: "worker", what: "금고 사용 기록", why: "작업 서버도 같이 켜야 하고(켠 쪽만 기록) 로그인 흐름 작업과 겹침" },
   { env: "PHONE_VAULT_ENABLED", state: "worker", what: "휴대폰 금고 열쇠", why: "앱 쪽 부품 · 로그인 흐름 작업과 겹침" },
   { env: "AGENT_QUEUE_ENABLED", state: "worker", what: "작업 서버 바쁠 때 줄 서기", why: "작업 서버가 세우기 상태(establishment)를 돌려주는 판이어야 함" },

@@ -65,7 +65,8 @@ async function world(site: Partial<FakeSiteOptions> = {}, brain?: () => Brain) {
   const submit = async (id: string, values: { username: string; password: string }) => {
     const now = await state(id);
     assert.ok(now.request?.vault, `금고 카드가 떠 있어야 한다 — ${JSON.stringify(now.request)}`);
-    const saved = await call("POST", "/vault/item", { owner: who, item: { kind: "login", site: now.request!.vault, username: values.username, password: await sealForRunner(keys.publicKey, "password", values.password) } });
+    // 저장 칸을 골랐다(remember — 2026-12-08 부터 고른 값만 저장, scripts/login-card-in-chat.test.ts ③) · 일의 카드 값(forRun)
+    const saved = await call("POST", "/vault/item", { owner: who, forRun: true, item: { kind: "login", site: now.request!.vault, username: values.username, password: await sealForRunner(keys.publicKey, "password", values.password), remember: true } });
     assert.equal(saved.json.ok, true, `금고에 맡기기가 받아져야 한다 — ${saved.status} ${JSON.stringify(saved.json)}`);
     return answer(id, { action: "done" });
   };

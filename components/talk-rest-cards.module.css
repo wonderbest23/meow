@@ -25,6 +25,9 @@
 .forgotWrap { position: relative; display: flex; justify-content: center; }
 .forgot { display: inline-flex; align-items: center; gap: 0.15em; min-height: var(--rc-fold-hit); margin: calc(var(--rc-card-gap) * -1) 0; padding: 0 var(--rc-card-gap); border: 0; background: none; color: var(--rc-forgot-color); font: inherit; font-size: var(--rc-forgot-size); cursor: pointer; }
 .forgot svg { width: var(--rc-forgot-size); height: var(--rc-forgot-size); }
+/* 저장 칸(우리 추가 — 저장은 손님이 고를 때만) — 글 단추와 같은 글 크기 · 색 */
+.remember { display: flex; align-items: center; justify-content: center; gap: var(--rc-card-gap); min-height: var(--rc-fold-hit); margin: calc(var(--rc-card-gap) * -1) 0; color: var(--rc-forgot-color); font-size: var(--rc-forgot-size); cursor: pointer; }
+.rememberBox { width: var(--rc-forgot-size); height: var(--rc-forgot-size); margin: 0; accent-color: var(--rc-go-on-bg); }
 .menu { position: absolute; top: calc(100% + var(--rc-card-gap)); z-index: 3; display: grid; box-sizing: border-box; min-width: 70%; padding: var(--rc-card-gap) 0; border-radius: var(--rc-menu-radius); background: var(--rc-card-bg); box-shadow: var(--rc-menu-shadow); }
 .menu button { height: var(--rc-menu-row); padding: 0 var(--rc-card-pad); border: 0; background: none; color: var(--rc-title-color); font: inherit; font-size: var(--rc-menu-size); text-align: left; white-space: nowrap; cursor: pointer; }
 

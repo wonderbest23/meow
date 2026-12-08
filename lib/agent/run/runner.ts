@@ -176,6 +176,8 @@ export class AgentRun {
   private humanTouched = false;
   /** 금고의 로그인을 넣은 화면 주소 — 그 화면에서만 에이전트가 로그인 버튼을 누른다 */
   private pouredLoginUrl: string | null = null;
+  /** 금고 로그인(카드 값 · 저장해 둔 값)을 넣어 사이트가 받아 줬다 — 연결하기도 그 뒤의 인증번호 · 앱 승인 화면은 표대로 카드로 낸다(demandStep) */
+  private cardLoggedIn = false;
   /** 금고 값을 '가려지지 않는 칸'에 넣은 화면 — 이 화면에 있는 동안 두뇌에게 화면 그림을 주지 않고 그 칸의 값을 지운다 */
   private tainted: { url: string; keys: Set<string> } | null = null;
   private sealedRefs: SealedRefView[] = [];
@@ -866,7 +868,8 @@ export class AgentRun {
     // 결제 승인 카드(결제 지킴이)는 이름–값이 상품 · 합계 · 예약 조건, 글이 '차이 먼저' 한 줄
     const approval = ask.kind === "approve" ? { options: approveOptions(verb), verb, site: approvalSite(action?.kind === "navigate" && ask.autonomy ? action.url : observation.url), pairs: paid ? paid.pairs : action?.kind === "navigate" && ask.autonomy ? [] : approvalPairs(observation.elements) } : {};
     // 금고형 로그인 카드 — 이 사이트(묶음)에 저장한 로그인이 없을 때만. 값은 카드 → 금고로 가고, 손님이 [로그인]을 누르면 엔진이 금고에서 채운다
-    const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && !this.opts.connect && !hasSession && loginSaveAllowed(observation.url)
+    // 연결하기도 같은 카드다(2026-12-08 사장님: 연결의 로그인도 대화 안에서) — 연결은 다시 연결하려고 연 일이라 예전 로그인 상태가 있어도 카드를 낸다. 단 비밀번호 칸이 보이는 화면에서만(2단계 인증 화면은 화면 넘겨받기)
+    const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && (this.opts.connect ? (observation.elements ?? []).some((element) => element.inputType === "password") : !hasSession) && loginSaveAllowed(observation.url)
       && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url)))
       // 소셜 로그인 단추만 있는 화면 · 부탁에 소셜 가입이라고 한 일은 아이디 · 비밀번호 카드로 못 들어간다 — 처음부터 화면 넘겨받기(vault-login/other-way.ts)
       && vaultCardFits({ elements: observation.elements, goal: this.task.goal })
@@ -900,7 +903,8 @@ export class AgentRun {
    *   앱 승인      입력칸 없이 '앱에서 승인해 주세요' → 앱 승인 카드(화면 안 펼침) · 승인했다는데 그대로면 같은 카드 · 시간 지남이면 '다시 보낼까요?' · 화면이 지나가면 한 줄 + 이어서
    */
   private async demandStep(observation: Observation): Promise<"none" | "acted" | "paused"> {
-    if (this.opts.connect) return "none";
+    // 연결하기는 금고 카드로 넣은 로그인이 받아들여진 뒤에만(그다음 인증번호 · 앱 승인 화면) — 손님이 화면에서 직접 하는 연결은 예전 그대로
+    if (this.opts.connect && !this.cardLoggedIn) return "none";
     const text = observation.text ?? "";
     if (this.way?.kind === "find_id") {
       const id = foundIdIn(text);
@@ -1018,15 +1022,19 @@ export class AgentRun {
     if (seen.kind === "hand") { if (watch.trial) await this.opts.trial?.drop(watch.site); return "go"; }
     if (seen.kind === "blocked") { if (watch.trial) await this.opts.trial?.drop(watch.site); await this.finish("stopped", failLine(demandLine("credentials", "blocked"))); return "paused"; }
     if (seen.kind === "ok") {
-      this.loginFails.delete(watch.host); this.loggedIn = true;
-      if (watch.trial && this.opts.trial) this.record("system", await this.opts.trial.confirm(watch.site) ? "로그인 정보를 저장했어요" : "로그인은 됐지만 로그인 정보를 저장하지 못했어요. 다음에 다시 넣어 주세요");
+      this.loginFails.delete(watch.host); this.loggedIn = true; this.cardLoggedIn = true;
+      // 카드로 받은 값은 사이트가 받아 준 뒤 + 손님이 카드에서 '저장'을 골랐을 때만 금고에. 고르지 않았으면 이 실행의 메모리에서 버린다
+      if (watch.trial && this.opts.trial) {
+        if (this.opts.trial.remembers(watch.site)) this.record("system", await this.opts.trial.confirm(watch.site) ? "로그인 정보를 저장했어요" : "로그인은 됐지만 로그인 정보를 저장하지 못했어요. 다음에 다시 넣어 주세요");
+        else await this.opts.trial.drop(watch.site);
+      }
       return "go";
     }
     if (seen.close) { try { const at = center(seen.close); await this.opts.driver.click(at.x, at.y); this.actions++; } catch { /* 닫지 못해도 카드는 띄운다 */ } }
     if (watch.trial) await this.opts.trial?.drop(watch.site);
     const fails = (this.loginFails.get(watch.host) ?? 0) + 1;
     this.loginFails.set(watch.host, fails);
-    const card = fails < LOGIN_MAX_FAILS && this.opts.vaultLogin && this.opts.sealed && !this.opts.connect && loginSaveAllowed(observation.url) && Boolean(watch.host);
+    const card = fails < LOGIN_MAX_FAILS && this.opts.vaultLogin && this.opts.sealed && loginSaveAllowed(observation.url) && Boolean(watch.host);
     const offerSave = Boolean(this.opts.sealed) && !this.opts.connect && loginSaveAllowed(observation.url);
     // 같은 금고 카드 — 로그인 화면에 다른 길이 보이면 그 이름을 보기로 싣고 한 줄에 함께(표 credentials.wrong)
     const ways = card ? loginWays(observation.elements) : [];

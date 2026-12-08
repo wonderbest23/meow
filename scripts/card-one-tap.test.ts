@@ -29,7 +29,8 @@ async function main() {
     assert.match(view, /function useConnectHere\(\)/, "카드가 쓰는 한 길");
     const here = view.slice(view.indexOf("function useConnectHere()"), view.indexOf("function ConnectOne"));
     assert.match(here, /const \{ list, reload \} = useConnections\(\);/);
-    assert.match(here, /const run = useConnectRun\(\(\) => void reload\(\)\);/);
+    // 2026-12-08 대화 안 연결은 팝업 없이 대화 안 카드(scripts/login-card-in-chat.test.ts 7)
+    assert.match(here, /const run = useConnectRun\(\(\) => void reload\(\), \{ inline: true \}\);/);
     assert.match(here, /list\?\.canConnect === true && Boolean\(row\) && !row!\.connected/, "연결할 수 있는 칸: 우리 표에 있음 · 계정이 시작할 수 있음 · 아직 안 됨");
     assert.match(here, /event\.preventDefault\(\); void run\.start\(\{ connectionId: id, name \}\);/, "누르면 그 자리에서 시작");
     assert.match(here, /else markTalkLeave\(href\);/, "그 밖은 예전처럼 화면을 떠나는 표시");
