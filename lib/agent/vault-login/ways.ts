@@ -5,7 +5,7 @@ import type { ScreenElement } from "../run/types";
  * 따로 만든 기능이 아니라 그 사이트의 페이지다: 엔진이 로그인 화면에서 보이는 링크 · 단추 이름을 읽어 금고 카드의 보기로 싣고,
  * 손님이 고르면(카드 · 말) 그 링크를 눌러 그 페이지로 간다. 그다음 손님만 가진 것(인증번호 · 앱 승인 · 새 비밀번호)은 늘 쓰던 카드로(lib/rules/human-demands.json).
  * 사이트 이름이 든 규칙은 두지 않는다 — 낱말 표 하나(참고 앱 실측: 틀리면 '다시 입력 / 일회용 번호 / QR / 아이디·비밀번호 찾기' 가운데 고르라고 한 줄).
- * 소셜 로그인 단추(네이버 · 카카오로 로그인)는 여기 넣지 않는다 — 그 길은 화면 넘겨받기(other-way.ts).
+ * 소셜 로그인 단추(네이버 · 카카오로 로그인)는 여기 넣지 않는다 — 따로 읽어(other-way.ts socialWays) 같은 보기 줄에 이 길들 다음으로 싣는다.
  */
 export type LoginWayKind = "find_id" | "find_pw" | "one_time" | "qr";
 const WAYS: ReadonlyArray<{ kind: LoginWayKind; words: RegExp }> = [

@@ -2,7 +2,7 @@ import { KeyUnavailableError, keyUnavailableReason } from "./key-unavailable";
 import { DeviceGoneError } from "./device-gone";
 import type { AgentRecipe, AgentVault } from "../types";
 import { fillAllowed, scopeHost } from "../vault-login/scope";
-import { vaultCardFits } from "../vault-login/other-way";
+import { SOCIAL_HOP, socialLoginLabel, socialWays, vaultCardFits } from "../vault-login/other-way";
 import { LOGIN_LOOK_MS, LOGIN_MAX_FAILS, loginOutcome, pressesLogin, type LoginTrial } from "../vault-login/login-watch";
 import { loginWays, wayKind, wayNames, waysHint, type LoginWayKind } from "../vault-login/ways";
 import { APPROVAL_APP, approvalShown, CODE_WRONG, codeShown, DEMAND_SAY, demandCell, demandLine, demandOf, foundIdIn, isCodeField, qrLoginShown, resendButton, TIME_PASSED } from "./demands";
@@ -197,6 +197,14 @@ export class AgentRun {
   private approval: { answered: boolean; retries: number } | null = null;
   private resend: { requestId: string; what: "code" | "approval"; label: string } | null = null;
   private way: { kind: LoginWayKind; from: string } | null = null;
+  /**
+   * 손님이 카드에서 고른 소셜 단추를 엔진이 누른 직후의 넘어감 — 그 서비스의 로그인 화면(다른 호스트)으로 가는 동안만 열린다(landed).
+   *   home: 누르기 전의 이 일의 사이트들 · left: 밖으로 나갔다 · looks: 나가기 전 원래 사이트에서 본 화면 수 · added: 더한 호스트 수
+   * 넘어가서 닿은 호스트는 이 일의 사이트에 더한다(연결하기의 사이트 묶음 · 금고 카드 값 넣기가 그 화면에서 되도록). 상한은 SOCIAL_HOP(other-way.ts) 한 곳.
+   * 닫히는 때: 원래 사이트로 돌아옴 · looks 번 안에 안 나감 · 호스트 상한을 넘음 · 두뇌의 걸음이 실행됨(기다리기 빼고) · 손님이 카드에 답함 · 일이 끝남.
+   * 닫혀도 이미 더한 호스트는 남는다(그 안의 금고 카드 로그인 · 원래 사이트로 돌아오기는 그대로) — 새 호스트만 더하지 않는다
+   */
+  private hop: { home: string[]; left: boolean; looks: number; added: number } | null = null;
   /** 시작할 때 되돌린 로그인 상태의 자리 — 손님이 다시 로그인하면 이 자리에 새로 넣는다 */
   private restored: { site: string; label: string; cookieSite: string } | null = null;
   /** 본인확인 단계 — tried: 이번 실행에서 이미 시도했다(한 번만) · opened: 이미 누른 '여는 길' · poured: 값을 넣은 화면이 아직 떠 있다(두뇌에게 그림 · 값을 주지 않는다) · retries: 승인을 다시 기다린 횟수 */
@@ -273,6 +281,8 @@ export class AgentRun {
     if (!pending || pending.id !== requestId) return false;
     const request = this.book.answer(requestId, answer);
     if (!request) return false;
+    // 손님이 카드에 답했다 — 앞서 연 넘어감은 닫는다(소셜 단추를 고른 답이면 takeWay 가 새로 연다)
+    this.hop = null;
     const press = this.press?.requestId === request.id ? this.press : null;
     this.press = null;
     // 답을 받은 순간부터 다시 에이전트 차례다 — 이어 가기 전의 확인(주소 · 저장)이 도는 동안 '카드 없는 대기'로 보이지 않게
@@ -515,6 +525,21 @@ export class AgentRun {
   private doing(next: RunActivity | null) { if (!next || this.data.activity?.label === next.label) return; this.data.activity = next; this.changed(); }
 
   /**
+   * 화면을 읽기 전 닿은 주소 — 넘어감(hop)이 열려 있을 때만 본다. 원래 사이트 밖이면(주소 규칙은 통과한 것만) 그 호스트를 이 일의 사이트에 더한다(SOCIAL_HOP.hosts 개까지).
+   * 원래 사이트로 돌아오거나, 나가지 않은 채 SOCIAL_HOP.looks 번이 지나거나, 상한을 넘으면 닫는다. 두뇌의 걸음 · 손님의 답 · 일의 끝도 닫는다(위 hop 설명)
+   */
+  private landed(url: string) {
+    const hop = this.hop;
+    if (!hop || url === "about:blank" || !checkUrl(url, this.gate).ok) return;
+    if (urlAllowed(url, hop.home)) { if (hop.left || ++hop.looks >= SOCIAL_HOP.looks) this.hop = null; return; }
+    hop.left = true;
+    if (urlAllowed(url, this.sites)) return;
+    const host = siteName(url);
+    if (!host || hop.added >= SOCIAL_HOP.hosts) { this.hop = null; return; }
+    this.sites.push(host); hop.added++;
+  }
+
+  /**
    * 이 주소에 있어도 되는가 — 주소 규칙(글자) → 묶인 일이면 그 사이트 안 → 이름이 내부 주소로 풀리지 않는가.
    * 이름을 풀지 못한 주소도 열지 않는다(가장 엄격하게). 다만 까닭은 실패 종류 표(fail-kinds.ts)로 나눈다: 없는 이름 · 잠깐 못 풂 · 내부 주소로 풀림
    */
@@ -597,7 +622,7 @@ export class AgentRun {
   private async finish(status: "done" | "failed" | "stopped", ended: string | null) {
     if (this.data.endedAt) return;
     this.data.status = status;
-    this.book.closeAll(); this.press = null;
+    this.book.closeAll(); this.press = null; this.hop = null;
     this.data.activity = null;
     this.data.ended = ended;
     this.data.endedAt = this.now();
@@ -691,6 +716,7 @@ export class AgentRun {
 
         // 화면을 읽기 전에 주소부터 — 누르다가(또는 리다이렉트로) 닿으면 안 되는 곳에 닿았으면 그 화면은 읽지도 않는다
         const here = await this.opts.driver.url();
+        this.landed(here);
         const address = await this.addressOk(here);
         if (!this.running()) break;
         if (!address.ok) {
@@ -826,6 +852,8 @@ export class AgentRun {
         }
         if (!this.running()) break;
         this.history.push({ by: "agent", action, outcome: "ok" });
+        // 두뇌의 걸음이 실행됐다 — 그 뒤로는 새 호스트를 더하지 않는다(기다리기는 아무 데도 가지 않아 빼고 — 넘어가는 중의 느린 화면을 기다릴 수 있게)
+        if (action.kind !== "wait") this.hop = null;
         if (this.login && !this.login.pressed && pressesLogin(action, action.kind === "click" ? elementAt(observation.elements, action.x, action.y) : null, (el) => irreversibleButton(el) === "login")) this.login.pressed = true;
         this.record("agent", describe(action, observation, this.sealedRefs, this.hiddenWords()));
         if (this.opts.stepDelayMs) await this.sleep(this.opts.stepDelayMs);
@@ -869,17 +897,21 @@ export class AgentRun {
     const approval = ask.kind === "approve" ? { options: approveOptions(verb), verb, site: approvalSite(action?.kind === "navigate" && ask.autonomy ? action.url : observation.url), pairs: paid ? paid.pairs : action?.kind === "navigate" && ask.autonomy ? [] : approvalPairs(observation.elements) } : {};
     // 금고형 로그인 카드 — 이 사이트(묶음)에 저장한 로그인이 없을 때만. 값은 카드 → 금고로 가고, 손님이 [로그인]을 누르면 엔진이 금고에서 채운다
     // 연결하기도 같은 카드다(2026-12-08 사장님: 연결의 로그인도 대화 안에서) — 연결은 다시 연결하려고 연 일이라 예전 로그인 상태가 있어도 카드를 낸다. 단 비밀번호 칸이 보이는 화면에서만(2단계 인증 화면은 화면 넘겨받기)
-    const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && (this.opts.connect ? (observation.elements ?? []).some((element) => element.inputType === "password") : !hasSession) && loginSaveAllowed(observation.url)
+    // 로그인 화면의 소셜 로그인 단추(이름 그대로) — 카드 아래 단추로 싣는다. 누르면 엔진이 그 요소를 누른다(takeWay · vault-login/other-way.ts)
+    const socials = ask.kind === "login" && reason === "login" ? socialWays(observation.elements) : [];
+    // 소셜 로그인 단추만 있는 화면 · 부탁에 소셜 가입이라고 한 일은 아이디 · 비밀번호 칸이 소용없다 — 단추가 읽혔으면 칸 없는 단추 카드, 안 읽혔으면 처음부터 화면 넘겨받기
+    const fits = vaultCardFits({ elements: observation.elements, goal: this.task.goal });
+    const vaultSite = ask.kind === "login" && reason === "login" && this.opts.vaultLogin && this.opts.sealed && (this.opts.connect ? (observation.elements ?? []).some((element) => element.inputType === "password") || socials.length > 0 : !hasSession) && loginSaveAllowed(observation.url)
       && !this.sealedRefs.some((ref) => ref.kind === "login" && fillAllowed(ref.site, siteOf(observation.url)))
-      // 소셜 로그인 단추만 있는 화면 · 부탁에 소셜 가입이라고 한 일은 아이디 · 비밀번호 카드로 못 들어간다 — 처음부터 화면 넘겨받기(vault-login/other-way.ts)
-      && vaultCardFits({ elements: observation.elements, goal: this.task.goal })
+      && (fits || socials.length > 0)
       // 손님이 화면에서 로그인하고 마쳤다고 했는데 아직 로그인 화면 — 같은 화면을 다시(카드로 바꾸지 않는다)
       && !(retry && this.lastLoginScreen) ? scopeHost(siteOf(observation.url)) : "";
     // 금고 카드를 낼 때 로그인 화면의 다른 길(아이디 찾기 · 일회용 번호 · QR …)이 보이면 — 카드의 보기로 싣고, 처음 카드면 한 줄에 미리 알린다(ways.ts)
-    const ways = vaultSite ? loginWays(observation.elements) : [];
+    const ways = vaultSite && fits ? loginWays(observation.elements) : [];
+    const options = vaultSite ? cardOptions(ways, socials) : [];
     const said = paid?.message || ask.message || askMessage(reason);
     const message = ways.length && !loginAgain ? `${said.replace(/[.\s]+$/, "")}.${waysHint(ways)}` : said;
-    const request = this.open({ kind: ask.kind, reason, message, ...(ways.length ? { options: ways.map((way) => way.label) } : {}), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
+    const request = this.open({ kind: ask.kind, reason, message, ...(options.length ? { options } : {}), ...approval, ...(offerSave && !vaultSite ? { offerSave: true } : {}), ...(vaultSite ? { vault: vaultSite, screen: false, ...(fits ? {} : { socialOnly: true }) } : {}), ...(retry ? { retry: true } : {}), ...(!vaultSite && requestCardEnabled() && ask.kind === "login" && (observation.elements ?? []).some((element) => element.inputType === "password") ? { password: true } : {}) });
     if (ask.kind === "approve" && ask.autonomy && action) {
       // 단계 때문에 물은 걸음 — 버튼 하나가 아니라 걸음 하나(열기 · 누르기 · 채우기)를 적어 둔다
       this.press = { requestId: request.id, url: observation.url, x: 0, y: 0, key: null, reason, tier: "press", label: ask.label ?? "", step: { key: ask.autonomy.step, action } };
@@ -992,18 +1024,21 @@ export class AgentRun {
     this.record("human", `'${label}'을(를) 골랐어요`);
     this.login = null;
     await this.opts.trial?.dropAll();
-    const { driver } = this.opts, kind = wayKind(label);
+    // 다른 길(낱말 표) 또는 소셜 로그인 단추(같은 판정 — other-way.ts). 둘 다 아니면 누르지 않는다(보기는 엔진이 실은 것뿐이지만 한 번 더)
+    const { driver } = this.opts, kind = wayKind(label), social = !kind && socialLoginLabel(label);
     let url = "";
     try {
       url = await driver.url();
-      const el = (await driver.read()).elements.find((item) => !item.offscreen && !item.submit && (item.kind === "link" || item.kind === "button" || item.kind === "other") && item.label.replace(/\s+/g, " ").trim() === label);
-      if (el && kind) {
+      const el = (await driver.read()).elements.find((item) => !item.offscreen && !item.submit && (item.kind === "link" || item.kind === "button" || (!social && item.kind === "other")) && item.label.replace(/\s+/g, " ").trim() === label);
+      if (el && (kind || social)) {
         const at = center(el);
         await driver.click(at.x, at.y);
         this.actions++;
         this.history.push({ by: "agent", action: { kind: "click", x: at.x, y: at.y, note: `'${label}'을(를) 눌렀어요` }, outcome: "ok" });
         this.record("agent", `'${label}'을(를) 눌렀어요`);
-        this.way = { kind, from: url };
+        if (kind) this.way = { kind, from: url };
+        // 소셜 단추 — 그 서비스의 로그인 화면으로 넘어간다. 닿는 호스트를 이 일의 사이트에 더한다(landed)
+        else this.hop = { home: [...this.sites], left: false, looks: 0, added: 0 };
       } else this.record("system", "화면이 바뀌어서 누르지 않았어요");
     } catch { this.record("system", "화면이 바뀌어서 누르지 않았어요"); }
     if (!this.running()) return;
@@ -1038,8 +1073,9 @@ export class AgentRun {
     const offerSave = Boolean(this.opts.sealed) && !this.opts.connect && loginSaveAllowed(observation.url);
     // 같은 금고 카드 — 로그인 화면에 다른 길이 보이면 그 이름을 보기로 싣고 한 줄에 함께(표 credentials.wrong)
     const ways = card ? loginWays(observation.elements) : [];
+    const options = card ? cardOptions(ways, socialWays(observation.elements)) : [];
     this.open(card
-      ? { kind: "login", reason: "login", message: ways.length ? failLine(demandLine("credentials", "wrong", true), wayNames(ways)) : failLine(demandLine("credentials", "wrong")), vault: watch.host, screen: false, retry: true, ...(ways.length ? { options: ways.map((way) => way.label) } : {}) }
+      ? { kind: "login", reason: "login", message: ways.length ? failLine(demandLine("credentials", "wrong", true), wayNames(ways)) : failLine(demandLine("credentials", "wrong")), vault: watch.host, screen: false, retry: true, ...(options.length ? { options } : {}) }
       : { kind: "login", reason: "login", message: failLine(fails >= LOGIN_MAX_FAILS ? "login_wrong_thrice" : "login_wrong_screen"), ...(offerSave ? { offerSave: true } : {}), retry: true });
     return "paused";
   }
@@ -1285,6 +1321,9 @@ export class AgentRun {
     }
   }
 }
+
+/** 금고 카드의 보기 — 로그인 화면의 다른 길(ways.ts) 다음에 소셜 단추(other-way.ts). 장부가 여섯까지 받는다 */
+const cardOptions = (ways: ReadonlyArray<{ label: string }>, socials: ReadonlyArray<{ label: string }>): string[] => [...ways, ...socials].map((item) => item.label).slice(0, 6);
 
 const center = (el: ScreenElement) => ({ x: Math.round(el.rect.x + el.rect.w / 2), y: Math.round(el.rect.y + el.rect.h / 2) });
 

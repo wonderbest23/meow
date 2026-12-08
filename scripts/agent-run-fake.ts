@@ -31,6 +31,11 @@ export type FakeSiteOptions = {
    * 누르면 그 서비스에서 로그인을 마치고 돌아온 것으로 본다(바깥 창 흉내 — 로그인 상태가 되어 신청서로)
    */
   social?: "also" | "only";
+  /**
+   * 소셜 단추를 누르면 그 서비스의 로그인 화면(다른 호스트)으로 넘어간다 — socialHop 이 없으면 위처럼 바로 로그인된 것으로 본다.
+   * 넘어간 화면: 아이디 · 비밀번호 칸 + [로그인](account 가 있으면 그 값일 때만 통과 → 신청서로 돌아온다) · captcha: 보안문자 칸도 · approval: 칸 없이 '휴대폰 앱에서 승인' 기다림
+   */
+  socialHop?: { host: string; captcha?: boolean; approval?: boolean; account?: { username: string; password: string } };
   /** 틀린 아이디 · 비밀번호일 때 — modal: '아이디 또는 비밀번호를 다시 확인해 주세요' 창 + [확인](눌러야 닫힘) · 없으면 알림창(드라이버가 닫음 — 글이 남지 않고 로그인 화면 그대로) */
   wrongShows?: "modal";
   /** 로그인 뒤 인증번호 화면(문자) — 맞는 번호를 넣고 [확인]을 눌러야 신청서로. [다시 받기]도 있다 */
@@ -48,7 +53,7 @@ export type FakeSiteOptions = {
 
 export class FakeSite implements BrowserDriver {
   log: FakeLog[] = [];
-  page: "blank" | "login" | "otp" | "simple" | "wait" | "form" | "done" | "evil" | "find" | "find_code" | "found" | "twostep" = "blank";
+  page: "blank" | "login" | "social" | "social_wait" | "otp" | "simple" | "wait" | "form" | "done" | "evil" | "find" | "find_code" | "found" | "twostep" = "blank";
   /** 인증번호가 틀렸다 · 시간이 지났다(인증번호 화면 · 아이디 찾기 인증번호 화면) · 2단계 승인 시간이 지났다 · 다시 보낸 횟수 · 계정이 잠겼다 */
   codeWrong = false; codeExpired = false; twoExpired = false; twoResent = 0; locked = false;
   /** 틀린 로그인 오류 창이 떠 있는가 · 닫힌 횟수 · 인증번호를 다시 보낸 횟수 */
@@ -84,6 +89,11 @@ export class FakeSite implements BrowserDriver {
       if (this.site.social) for (const label of ["네이버로 로그인", "카카오로 로그인"]) add({ label, kind: "link" });
       if (this.site.identity) add({ label: "개인용 간편인증", kind: "link" });
       if (this.site.ways) for (const label of ["아이디 찾기", "비밀번호 찾기", "일회용 번호 로그인", "QR 코드 로그인"]) add({ label, kind: "link" });
+    } else if (this.page === "social") {
+      add({ label: "아이디", kind: "input", inputType: "text", name: "user", value: this.values.get("아이디") ?? "" });
+      add({ label: "비밀번호", kind: "input", inputType: "password", name: "pw", value: "" });
+      if (this.site.socialHop?.captcha) add({ label: "보안문자", kind: "input", inputType: "text", name: "captcha", value: "" });
+      add({ label: "로그인", kind: "button", submit: true, formSensitive: true });
     } else if (this.page === "otp" || this.page === "find_code") {
       add({ label: "인증번호", kind: "input", inputType: "text", name: "otp", autocomplete: "one-time-code", value: this.values.get("인증번호") ?? "" });
       add({ label: "확인", kind: "button", submit: true });
@@ -139,7 +149,16 @@ export class FakeSite implements BrowserDriver {
     if (this.page === "found" && el.label === "로그인") { this.page = "login"; return; }
     if (this.page === "twostep") { if (el.label === "다시 보내기" && this.twoExpired) { this.twoExpired = false; this.twoResent++; } return; }
     if (this.page === "login" && el.label === "개인용 간편인증") { this.page = "simple"; return; }
-    if (this.page === "login" && this.site.social && /^(네이버|카카오)로 로그인$/.test(el.label)) { this.loggedIn = true; this.page = "form"; return; }
+    if (this.page === "login" && this.site.social && /^(네이버|카카오)로 로그인$/.test(el.label)) {
+      if (this.site.socialHop) { this.page = this.site.socialHop.approval ? "social_wait" : "social"; return; }
+      this.loggedIn = true; this.page = "form"; return;
+    }
+    if (this.page === "social" && el.label === "로그인") {
+      const account = this.site.socialHop?.account;
+      if (!account || (this.values.get("아이디") === account.username && this.values.get("비밀번호") === account.password)) { this.loggedIn = true; this.page = "form"; }
+      this.values.delete("아이디"); this.values.delete("비밀번호");
+      return;
+    }
     if (this.page === "simple") {
       if (/^KAKAO/.test(el.label)) this.picked = "KAKAO(카카오)";
       else if ((this.site.identity?.methods ?? []).some((label) => el.label.startsWith(label))) this.picked = (this.site.identity?.methods ?? []).find((label) => el.label.startsWith(label))!;
@@ -180,7 +199,7 @@ export class FakeSite implements BrowserDriver {
     this.values.set(el.label, option);
     return true;
   }
-  async url() { return this.page === "blank" ? "about:blank" : this.page === "evil" ? this.site.evilLink! : `https://${this.site.host}/${this.page}`; }
+  async url() { return this.page === "blank" ? "about:blank" : this.page === "evil" ? this.site.evilLink! : this.page === "social" || this.page === "social_wait" ? `https://${this.site.socialHop!.host}/login` : `https://${this.site.host}/${this.page}`; }
   async title() { return this.page; }
   /** 화면 밖으로 넘친 칸까지(진짜 드라이버의 readAll 과 같은 약속) */
   async readAll(): Promise<ScreenRead> { return this.snapshot(this.elements()); }
@@ -189,7 +208,7 @@ export class FakeSite implements BrowserDriver {
   async read(): Promise<ScreenRead> { return this.snapshot(this.elements().filter((el) => !el.offscreen)); }
   private snapshot(elements: ScreenElement[]): ScreenRead {
     const code = `휴대폰으로 받은 인증번호를 넣어 주세요${this.codeWrong ? " 인증번호가 일치하지 않습니다." : ""}${this.codeExpired ? " 인증 시간이 지났습니다. 다시 받아 주세요." : ""}`;
-    const text = this.page === "login" ? `로그인 ${this.site.captcha ? "보안문자를 입력하세요" : ""}${this.errorModal ? " 아이디 또는 비밀번호를 다시 확인해 주세요." : ""}${this.locked ? " 비정상적인 로그인 시도로 계정이 잠겼습니다." : ""}` : this.page === "otp" || this.page === "find_code" ? code
+    const text = this.page === "social" ? `로그인 ${this.site.socialHop?.captcha ? "보안문자를 입력하세요" : ""}` : this.page === "social_wait" ? "로그인 알림을 휴대폰으로 보냈습니다. 휴대폰 앱에서 승인해 주세요" : this.page === "login" ? `로그인 ${this.site.captcha ? "보안문자를 입력하세요" : ""}${this.errorModal ? " 아이디 또는 비밀번호를 다시 확인해 주세요." : ""}${this.locked ? " 비정상적인 로그인 시도로 계정이 잠겼습니다." : ""}` : this.page === "otp" || this.page === "find_code" ? code
       : this.page === "find" ? "가입한 휴대폰으로 인증번호를 받아 아이디를 찾아요" : this.page === "found" ? `회원님의 아이디는 ${this.site.account?.username ?? "me"} 입니다`
       : this.page === "twostep" ? (this.twoExpired ? "2단계 인증 알림의 유효시간이 지났습니다. 다시 보내기를 눌러 주세요" : "2단계 인증 알림을 휴대폰으로 보냈습니다. 휴대폰 앱에서 승인해 주세요 (유효시간 1분)") : this.page === "simple" ? "간편인증 정보를 입력하세요" : this.page === "wait" ? "휴대폰 앱에서 인증을 완료한 뒤 인증 완료를 눌러 주세요" : this.page === "form" ? "신청서" : this.page === "done" ? `접수되었습니다. 접수 번호: ${this.site.receipt ?? "R-20261203-0001"}` : "";
     return { text, elements, focused: this.focusedLabel ? elements.findIndex((el) => el.label === this.focusedLabel) : null };
