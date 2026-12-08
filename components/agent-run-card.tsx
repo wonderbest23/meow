@@ -163,6 +163,8 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   const seenNow = useRef(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [doneSending, setDoneSending] = useState(false);
+  /* 전체 화면 [다 했어요] 옆 '다음부터 자동으로 로그인' — 펼친 카드의 체크와 같은 선택(scripts/same-done-choices.test.ts). 요청이 바뀌면 다시 꺼짐 */
+  const [screenSave, setScreenSave] = useState(false);
   const [screenWhy, setScreenWhy] = useState("");
   /* 기기 안 브라우저 — 앱 부품과 잇는 다리(앱 안에서만) · 손님이 ← 로 숨겼는지 */
   const deviceBridge = useRef<DeviceBridge | null>(null);
@@ -570,14 +572,12 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
   /* 채팅 안 펼침: 높이가 정해진 창으로 들여다본다 — 그림은 폭 맞춤(또는 1배), 넘치는 만큼은 밀어 본다 */
   const view = zoomView(frame, room, zoom);
   const expanded = inline && active && !gone && ((waiting && !quiet && (!browser || opened)) || peek) && !deviceRun;
-  /* 기기 안 브라우저 화면 — 화면을 만지는 새 손님 차례가 오면 다시 연다. AI 차례 · 그 손님 차례에만 보인다(승인 · 선택 카드 차례에는 숨는다) */
+  /*
+   * 기기 안 브라우저 화면 — AI 차례 · 화면을 만지는 손님 차례에만 보인다(승인 · 선택 카드 차례에는 숨는다).
+   * 저절로 띄우지 않는다(규칙 시험 scripts/device-no-app-jump.test.ts): 손님 차례(로그인 · 본인확인)가 오면 대화 흐름 안에 브라우저 카드가 먼저 붙고(아래 browser 카드),
+   * 손님이 [열기] · [화면 보기] · 상태 한 줄을 눌렀을 때만 연다 — 참고 앱 실측(대화 안 브라우저 카드 → [브라우저 열기] → 전체 화면)과 같은 순서.
+   */
   const deviceTurn = deviceRun && request?.screen ? request.id || String(request.since ?? "") : "";
-  // 손님 차례가 오면 올리고, 그 차례가 끝나면(저절로 올렸던 것만) 다시 숨긴다 — 손님이 [화면 보기]로 연 것은 손님이 닫을 때까지 둔다
-  const deviceAutoOpened = useRef(false);
-  useEffect(() => {
-    if (deviceTurn) { deviceAutoOpened.current = true; setDeviceOpen(true); return; }
-    if (deviceAutoOpened.current) { deviceAutoOpened.current = false; setDeviceOpen(false); }
-  }, [deviceTurn]);
   // 브라우저 카드 [열기](opened)도 기기 작업이면 기기 화면을 연다 — 넘겨받기 전체 화면은 서버 작업에만(expanded 가 !deviceRun)
   useEffect(() => { if (deviceRun && opened) setDeviceOpen(true); }, [deviceRun, opened]);
   const deviceShown = deviceRun && !gone && deviceOpen && (status === "running" || Boolean(deviceTurn));
@@ -612,18 +612,20 @@ export function AgentRunCard({ connect, title, recipe, defaultOpen = false, layo
     onCompositionEnd={(event) => { composing.current = false; flush(event.currentTarget); }}
     onInput={(event) => { if (!composing.current) flush(event.currentTarget); }}
     onKeyDown={onProxyKey} onPaste={onProxyPaste} />;
-  /* 전체 화면의 [다 했어요] — 펼친 카드와 같은 길(넘겨받기 상태 기계). 로그인 저장은 묻지 않는다(기본값 그대로 저장 안 함) */
+  /* 전체 화면의 [다 했어요] — 펼친 카드와 같은 길(넘겨받기 상태 기계) · 같은 선택지: 로그인 요청이 저장을 물으면(offerSave) 화면의 체크 값을 함께 보낸다 */
+  const screenOffersSave = request?.kind === "login" && request.offerSave === true;
+  useEffect(() => { setScreenSave(false); }, [request?.id]);
   const doneFromScreen = async () => {
     if (!request || doneSending) return;
     setDoneSending(true); setScreenWhy("");
-    const result = await answerRequest({ action: "done" }).catch((): AnswerResult => ({ ok: false, why: "연결이 고르지 않아 답을 전하지 못했어요. 다시 눌러 주세요." }));
+    const result = await answerRequest({ action: "done" }, screenOffersSave && screenSave).catch((): AnswerResult => ({ ok: false, why: "연결이 고르지 않아 답을 전하지 못했어요. 다시 눌러 주세요." }));
     setDoneSending(false);
     if (!result.ok) setScreenWhy(result.why);
   };
   const deviceScreen = deviceShown ? <AgentDeviceScreen bridge={deviceBridge.current} canAct={Boolean(waiting && request?.screen)} line={request?.message ?? ""} notice={notice || screenWhy}
     doneLabel={HANDOFF_DONE} doneBusy={doneSending} onDone={() => void doneFromScreen()} onBack={() => { setDeviceOpen(false); setOpened(false); setBig(false); }} /> : null;
   const fullScreen = expanded && big && <AgentHandoverScreen frame={frame} attachImage={attach} attachVideo={attachVideo} videoOn={videoOn} connecting={!seen || lost !== ""} notice={notice || screenWhy} retrying={retrying}
-    canAct={waiting && !quiet && !gone} doneLabel={HANDOFF_DONE} doneBusy={doneSending} onDone={() => void doneFromScreen()} onBack={() => { proxy.current?.blur(); setBig(false); if (browser) setOpened(false); }}
+    canAct={waiting && !quiet && !gone} doneLabel={HANDOFF_DONE} doneBusy={doneSending} onDone={() => void doneFromScreen()} save={screenOffersSave ? { checked: screenSave, onChange: setScreenSave } : null} onBack={() => { proxy.current?.blur(); setBig(false); if (browser) setOpened(false); }}
     caps={() => caps.current} sendPointer={sendPointer} sendScroll={(input) => void sendInput(input)} tapAt={tapAt} focusAt={focusField} paste={() => void pasteFromClipboard()}
     keyboardOpen={keyboardOpen} toggleKeyboard={toggleKeyboard} onRecenter={() => link.current?.check?.()} proxy={proxyInput} />;
 

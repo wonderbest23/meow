@@ -17,7 +17,7 @@ export type FailKind =
   | "no_such_host" | "host_lookup" | "internal_address" | "page_blocked"
   | "login_wrong" | "login_wrong_screen" | "login_wrong_thrice" | "login_lost" | "login_not_yet" | "login_wrong_ways" | "login_blocked"
   | "code_wrong" | "code_not_yet" | "code_expired" | "approval_wait" | "approval_not_yet" | "approval_expired" | "human_declined"
-  | "handoff_timeout" | "browser_gone" | "browser_open" | "site_blocked" | "site_install" | "login_needs_phone"
+  | "handoff_timeout" | "browser_gone" | "device_gone" | "browser_open" | "site_blocked" | "site_install" | "login_needs_phone"
   | "safety_blocked" | "off_site" | "too_many_steps" | "too_long" | "repeat_loop" | "screen_error" | "engine_error"
   | "ai_request" | "ai_auth" | "ai_busy" | "ai_down" | "ai_network" | "ai_refused" | "ai_cut" | "ai_no_tool" | "ai_stuck"
   | "identity_not_sent";
@@ -164,6 +164,13 @@ const ROWS: Readonly<Record<FailKind, FailRow>> = {
     brain: "The server browser closed by itself, so the task stopped. There is nothing more to do in this task.",
     reason: "서버 브라우저가 스스로 닫혀서 멈췄어요.",
     ways: [FROM_START, DIY], safety: false, retry: false,
+  },
+  // 휴대폰 안 일이 앱 닫힘 · 통로 끊김으로 다시 붙지 못했다(lib/agent/where.ts DEVICE_GONE) — 서버로 잇지 않고(로그인 상태가 휴대폰에만) 까닭 한 줄로 끝낸다
+  device_gone: {
+    why: "앱이 닫히거나 연결이 끊겨 휴대폰 안 브라우저가 떠났어요",
+    brain: "",
+    reason: "앱이 닫혀서 멈췄어요.",
+    ways: [FROM_START, DIY], safety: false, retry: false, ends: true,
   },
   browser_open: {
     why: "브라우저를 열지 못했어요",

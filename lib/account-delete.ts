@@ -99,6 +99,8 @@ export async function deleteAccount(userId: string): Promise<AccountDeleteResult
     // 친구 · 공개 범위 · 막기 — 내가 본 줄과 남이 나를 본 줄 모두(표가 없으면 건너뜀)
     await optionalDelete("people_links", "owner_hash", ownerHash);
     await optionalDelete("people_links", "peer_hash", ownerHash);
+    // 내가 보낸 신고 — 신고 기록은 남기고 신고한 계정 표시만 지운다(표가 없으면 건너뜀)
+    checked(await supabase.from("content_reports").update({ reporter_hash: null }).eq("reporter_hash", ownerHash), "content_reports");
     // 대화 하루 한도 사용량(숫자만 — 표가 없으면 건너뜀)
     await optionalDelete("talk_daily_usage", "user_id", userId);
     // 무료 기능 하루 상한 숫자(AI 채우기는 식별 해시, 사진은 계정 id — 표가 없으면 건너뜀)

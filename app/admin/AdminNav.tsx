@@ -1,11 +1,12 @@
 "use client";
 
-import { Activity, Banknote, BriefcaseBusiness, Coins, Database, Globe2, Headphones, LayoutDashboard, LogOut, PanelsTopLeft, RotateCcw, Settings } from "lucide-react";
+import { Activity, Banknote, BriefcaseBusiness, Coins, Database, Flag, Globe2, Headphones, LayoutDashboard, LogOut, PanelsTopLeft, RotateCcw, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type MouseEvent } from "react";
 import { askConfirm } from "../../components/confirm-dialog";
 import WorkspaceBrand from "../../components/workspace-brand";
+import { ADMIN_REPORTS_TEXT } from "../../lib/reports/report-config";
 import styles from "./AdminWorkspace.module.css";
 
 /**
@@ -54,6 +55,7 @@ export default function AdminNav({ title, subtitle, unsaved = false }: { title: 
     { href: "/admin/domains", label: "도메인 구매", Icon: Globe2 },
     { href: "/admin/refunds", label: "환불 요청", Icon: RotateCcw },
     { href: "/admin/services", label: "서비스 신청", Icon: BriefcaseBusiness },
+    { href: "/admin/reports", label: ADMIN_REPORTS_TEXT.nav, Icon: Flag },
     { href: "/admin/legal", label: "운영 설정", Icon: Settings },
     { href: "/admin/homepage", label: "메인 홈페이지", Icon: PanelsTopLeft },
     { href: "/admin/schema", label: "DB 준비 상태", Icon: Database },
