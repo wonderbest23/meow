@@ -1,7 +1,7 @@
 /*
  * 사업 구경(목록 · 상세) — 틀 안 화면은 틀 부품만: 화면에 실제로 그려진 값을 실측 표(lib/measured/registry.json)와 견준다. 소스 쪽은 scripts/frame-vocabulary.test.ts.
  * 까닭(2026-12-06): 이 화면이 예전 사이트 부품으로 그려져 참고 앱 규칙과 달랐는데, 그때 화면 규칙은 칩 · 알약 · 막대 몇 개만 쟀다. 이제 화면 전체를 본다.
- *   층      모든 층이 흰 카드(모서리 20 · 테두리 없음 · 좌우 16 · 카드 사이 12) · 순서: 맨 위 → 하는 사람 → 어떤 사업 → 숫자 → 예상 수익 → 수수료 → 위험 → 소식 → 참여한 사람들 → 더 하기
+ *   층      모든 층이 흰 카드(모서리 20 · 테두리 없음 · 좌우 16 · 카드 사이 12) · 순서: 맨 위 → 하는 사람 → 어떤 사업 → 시작 노트 → 숫자 → 예상 수익 → 수수료 → 위험 → 소식 → 참여한 사람들 → 더 하기
  *   글자    화면 안 모든 글자가 잰 크기 · 옆 테두리(판) 없음
  *   얼굴    원 40(사진이 아니라 글자) · 누르면 프로필 시트(위 모서리 32 · 화면 아래에 붙음)
  *   아래    검정 알약 48 하나가 처음부터 끝까지 화면 아래에 보인다
@@ -14,7 +14,8 @@ import { mv } from "../../lib/measured/index.mjs";
 
 const FONT = [mv("doc10/2-8/shareCircleLabel.fontSize"), mv("mv5/row.faint"), mv("mv5/chip.text"), mv("mv5/primary.text"), mv("mv2/switchRow.title"), mv("mv5/row.title"), mv("mv1/sheet.title"), mv("doc10/12-4/name.fontSize"), mv("doc10/2-4/row.emojiSize")].map(Number);
 const CASES = ["낮게", "보통", "높게"];
-const ORDER = ["hero", "owner", "about", "numbers", "returns", "fee", "risks", "news", "backers", "more"];
+// 시작 노트(note)는 '어떤 사업인지' 바로 아래(2026-12-08 — 아이디어로 따라 하기: 비용 나눔 · 손익 · 첫 걸음 · 조심할 점)
+const ORDER = ["hero", "owner", "about", "note", "numbers", "returns", "fee", "risks", "news", "backers", "more"];
 const near = (a, b, d = 0.6) => typeof a === "number" && Math.abs(a - b) <= d;
 const won = (text) => Number((text.match(/([\d,]+)원/)?.[1] ?? "").replace(/,/g, ""));
 
