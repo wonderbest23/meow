@@ -1,10 +1,12 @@
 /*
- * 사람 탭 · 직원 연결 아이디어 시안(lib/people/ideas.ts · 스위치 PEOPLE_IDEAS_ENABLED) — 375 · 412px. 소스 쪽 규칙: scripts/people-ideas.test.ts
- *   · 모든 카드의 [해 보기] 는 눌리고 그 카드 이름의 첫 화면(시트)이 열린다 — 조각이 하나 이상 · 큰 단추를 누르면 시안 안내 한 줄 · 막을 누르면 닫힌다
+ * 사람 탭 · 직원 연결 아이디어(lib/people/ideas.ts · 스위치 PEOPLE_IDEAS_ENABLED) — 375 · 412px. 소스 쪽 규칙: scripts/people-ideas.test.ts
+ *   · 모든 카드의 [해 보기] 는 눌리고 그 카드 이름의 첫 화면(시트)이 열린다 — 조각이 하나 이상 · 큰 단추는 대화로 가는 링크(/plan/talk?idea=…)
+ *     · 고르는 조각(칩 · 켜고 끄기 · 판)을 누르면 큰 단추 주소가 바뀐다 · 맨 아래 단추 줄이 마지막 조각을 가리지 않는다 · [닫기] · 막을 누르면 닫힌다
+ *   · (2026-12-08) 첫 카드의 큰 단추를 실제로 눌러 대화로 넘어가 내 말풍선(+ 출처 줄)이 생기고, 주소에서 idea 가 지워지는지 · 뒤로 오면 사람 탭(시트 닫힘)인지
  *   · 목록 · 열린 첫 화면마다 공통 check(가로 넘침 · 대비) · 카드와 시트 안 무엇도 화면 폭을 넘지 않는다
  *   · 꼬리표 칩으로 고르면 그 꼬리표 카드만 남고 '전체' 로 돌아온다
  *   · (2026-12-08 갈래) 갈래 칩마다 그 갈래 카드만 · 머리 숫자 = 카드 수 · 갈래 × 꼬리표 모든 짝이 맞거나 안내 한 줄 · '전체' 로 돌아온다
- *     '전체' 에서는 묶음마다 3장 + [더 보기] — 시험은 [더 보기] 를 모두 눌러 펼친 뒤 카드를 센다(펼치면 묶음 카드 수 = 묶음 숫자, 접기로 돌아온다)
+ *     '전체' 에서는 묶음마다 3장 + [더 보기](숨는 장이 3장 이상일 때만 — 1 · 2장이면 처음부터 모두) — 시험은 [더 보기] 를 모두 눌러 펼친 뒤 카드를 센다
  *     갈래 칩 줄은 가로로 밀어 보는 줄이라 그 안의 칩이 화면 밖에 있는 것은 넘침이 아니다(공통 check 와 같은 판정) — 그 줄 자체는 화면 폭 안
  * 스위치가 꺼진 서버면(카드 묶음이 없으면) 건너뛴다. 아이디어 번호는 적지 않는다 — 화면에 있는 카드를 모두 누른다.
  */
@@ -17,11 +19,19 @@ export default async function peopleIdeas({ page, BASE, mobile, check, sleep, vi
     await page.waitForSelector("[data-people]", { timeout: 20000 }).catch(() => null);
     if (!(await page.evaluate(`Boolean(document.querySelector("[data-people-ideas] [data-people-idea]"))`).catch(() => false))) continue;
     const say = (what) => violations.push(`${width}px · 직원 연결 아이디어 · ${what}`);
-    // 접힌 묶음 — 묶음마다 3장 이하가 보이고, 묶음 숫자보다 적으면 [더 보기] 가 있다
+    // 쓰기 전에 만든다(const 는 만들기 전에 부르면 ReferenceError — 2026-12-08 이 규칙이 그 때문에 늘 '검사 못 함' 이었다)
+    const expandAll = async () => { await page.evaluate(`document.querySelectorAll('[data-people-idea-more][aria-expanded="false"]').forEach((el) => el.click())`); await sleep(150); };
+    // 접힌 묶음 — 숨는 장이 기준(min-hidden) 이상이면 앞의 per-group 장 + [더 보기], 아니면 처음부터 모두
+    const cards = () => page.evaluate(`[...document.querySelectorAll("[data-people-ideas] [data-people-idea]")].map((el) => ({ id: el.getAttribute("data-people-idea"), cat: el.getAttribute("data-people-idea-category"), tag: el.querySelector("[data-people-idea-tag]")?.getAttribute("data-people-idea-tag") }))`);
     const folded = await page.evaluate(`[...document.querySelectorAll("[data-people-idea-group]")].map((group) => ({ id: group.getAttribute("data-people-idea-group"), shown: group.querySelectorAll("[data-people-idea]").length, total: Number(group.querySelector("h3 span")?.textContent), more: Boolean(group.querySelector("[data-people-idea-more]")) }))`);
+    // 접는 기준은 화면이 내보내는 표 값(lib/people/ideas.ts IDEAS_PER_GROUP · IDEAS_MIN_HIDDEN)을 읽는다
+    const { per, minHidden } = await page.evaluate(`(() => { const el = document.querySelector("[data-people-ideas]"); return { per: Number(el?.dataset.perGroup), minHidden: Number(el?.dataset.minHidden) }; })()`);
+    if (!(per > 0) || !(minHidden > 0)) say(`접는 기준 값을 화면에서 읽지 못했어요(${per} · ${minHidden})`);
     for (const group of folded) {
-      if (group.shown > 3) say(`'${group.id}' 묶음이 접혀 있는데 ${group.shown}장이 보여요`);
-      if (group.total > group.shown && !group.more) say(`'${group.id}' 묶음에 [더 보기] 가 없어요(${group.shown}/${group.total})`);
+      const folds = group.total - per >= minHidden;
+      if (folds && group.shown !== per) say(`'${group.id}' 묶음이 접혀 있는데 ${group.shown}장이 보여요`);
+      if (!folds && group.shown !== group.total) say(`'${group.id}' 묶음은 ${group.total}장이라 모두 보여야 해요(${group.shown})`);
+      if (folds !== group.more) say(`'${group.id}' 묶음의 [더 보기] 가 ${group.more ? "있어요(숨는 장이 1 · 2장)" : "없어요"}(${group.shown}/${group.total})`);
     }
     await expandAll();
     for (const group of await page.evaluate(`[...document.querySelectorAll("[data-people-idea-group]")].map((group) => ({ id: group.getAttribute("data-people-idea-group"), shown: group.querySelectorAll("[data-people-idea]").length, total: Number(group.querySelector("h3 span")?.textContent) }))`))
@@ -30,8 +40,6 @@ export default async function peopleIdeas({ page, BASE, mobile, check, sleep, vi
     await check(page, `직원 연결 아이디어(목록 ${width})`, width);
     // 가로로 밀어 보는 줄(overflow-x auto · scroll) 안의 것만 뺀다 — 공통 check(scripts/ui-rules.mjs)와 같은 판정. 그 줄 자체는 그대로 잰다
     const wide = (root) => page.evaluate(`(() => { const box = document.querySelector(${JSON.stringify(root)}); if (!box) return ["없음"]; const limit = document.documentElement.clientWidth + 0.5; const scrolled = (el) => { for (let node = el.parentElement; node && node !== box.parentElement; node = node.parentElement) if (/(auto|scroll)/.test(getComputedStyle(node).overflowX)) return true; return false; }; return [...box.querySelectorAll("*")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > limit || r.left < -0.5) && !scrolled(el); }).slice(0, 3).map((el) => el.className || el.tagName); })()`);
-    const expandAll = async () => { await page.evaluate(`document.querySelectorAll('[data-people-idea-more][aria-expanded="false"]').forEach((el) => el.click())`); await sleep(150); };
-    const cards = () => page.evaluate(`[...document.querySelectorAll("[data-people-ideas] [data-people-idea]")].map((el) => ({ id: el.getAttribute("data-people-idea"), cat: el.getAttribute("data-people-idea-category"), tag: el.querySelector("[data-people-idea-tag]")?.getAttribute("data-people-idea-tag") }))`);
     const headCount = () => page.evaluate(`Number(document.querySelector("[data-people-ideas-count]")?.textContent)`);
     const over = await wide("[data-people-ideas]");
     if (over.length) say(`목록에서 화면 폭을 넘는 것: ${over.join(", ")}`);
@@ -51,10 +59,41 @@ export default async function peopleIdeas({ page, BASE, mobile, check, sleep, vi
       if (out.length) say(`'${name}' 첫 화면에서 화면 폭을 넘는 것: ${out.join(", ")}`);
       const moved = await page.evaluate(`(() => { const sheet = document.querySelector("[data-people-idea-sheet]"); const item = sheet.querySelector('[data-idea-side="left"] [data-idea-move]'); if (!item) return null; const text = item.textContent; item.click(); return text; })()`);
       if (moved !== null) { await sleep(150); if (!(await page.evaluate(`[...document.querySelectorAll('[data-people-idea-sheet] [data-idea-side="right"] [data-idea-move]')].some((el) => el.textContent === ${JSON.stringify(moved)})`))) say(`'${name}' 판에서 줄을 눌러도 반대쪽으로 가지 않아요`); }
-      await page.evaluate(`document.querySelector("[data-people-idea-sheet] [data-people-idea-action]")?.click()`); await sleep(150);
-      if (!(await page.evaluate(`(document.querySelector("[data-people-idea-sheet] [data-people-idea-draft]")?.textContent ?? "").trim().length > 0`))) say(`'${name}' 큰 단추를 눌러도 시안 안내가 없어요`);
-      await page.evaluate(`document.querySelector("[data-people-idea-scrim]")?.click()`); await sleep(200);
-      if (await page.evaluate(`Boolean(document.querySelector("[data-people-idea-sheet]"))`)) say(`'${name}' 첫 화면이 막을 눌러도 닫히지 않아요`);
+      // 큰 단추 = 대화로 가는 링크 · 고르는 조각을 누르면 주소가 바뀐다(판을 옮겼으면 이미 바뀌었다 — 처음 주소와 견준다)
+      const href = () => page.evaluate(`document.querySelector("[data-people-idea-sheet] a[data-people-idea-action]")?.getAttribute("href") ?? null`);
+      const first = await href();
+      if (!first || !/^\/plan\/talk\?idea=[a-z0-9]+(&pick=[0-9.]+)?$/.test(first)) say(`'${name}' 큰 단추가 대화로 가는 링크가 아니에요(${first})`);
+      const pressed = await page.evaluate(`(() => { const sheet = document.querySelector("[data-people-idea-sheet]"); const chip = sheet.querySelector('[data-idea-block="picks"] button[aria-pressed="false"]'); if (chip) { chip.click(); return "picks"; } const row = sheet.querySelector('[data-idea-block="toggles"] button'); if (row) { row.click(); return "toggles"; } return null; })()`);
+      if (pressed) { await sleep(120); if ((await href()) === first) say(`'${name}' ${pressed} 를 눌러도 큰 단추 주소가 그대로예요`); }
+      // 맨 아래 단추 줄이 마지막 조각을 가리지 않는다(끝까지 내린 뒤)
+      const covered = await page.evaluate(`(() => { const sheet = document.querySelector("[data-people-idea-sheet]"); sheet.scrollTop = sheet.scrollHeight; const dock = sheet.querySelector("[data-people-idea-dock]"); const blocks = [...sheet.querySelectorAll("[data-idea-block], [data-idea-needs], [data-idea-checks]")]; const last = blocks[blocks.length - 1]; if (!dock || !last) return "없음"; return last.getBoundingClientRect().bottom > dock.getBoundingClientRect().top + 0.5 ? "가림" : ""; })()`);
+      if (covered) say(`'${name}' 맨 아래 단추 줄이 마지막 조각을 ${covered === "없음" ? "찾지 못했어요" : "가려요"}`);
+      await page.evaluate(`document.querySelector("[data-people-idea-close]")?.click()`); await sleep(200);
+      if (await page.evaluate(`Boolean(document.querySelector("[data-people-idea-sheet]"))`)) { say(`'${name}' [닫기] 를 눌러도 첫 화면이 닫히지 않아요`); await page.evaluate(`document.querySelector("[data-people-idea-scrim]")?.click()`); await sleep(200); }
+      if (id === ids[0]) {
+        await page.evaluate(`document.querySelector('[data-people-idea="${id}"] [data-people-idea-open]')?.click()`); await sleep(500);
+        await page.evaluate(`document.querySelector("[data-people-idea-scrim]")?.click()`); await sleep(200);
+        if (await page.evaluate(`Boolean(document.querySelector("[data-people-idea-sheet]"))`)) say(`'${name}' 첫 화면이 막을 눌러도 닫히지 않아요`);
+      }
+    }
+    // 첫 카드의 큰 단추를 실제로 눌러 대화로 — 내 말풍선 · 출처 줄 · 주소 정리 · 뒤로 오면 사람 탭
+    if (width === 375 && ids.length) {
+      // AI 동의 기록이 없으면 대화 대신 동의 단계로 간다(그 화면은 ai-consent-step.mjs 가 본다) — 여기서는 미리 동의해 둔다(talk-resume-once.mjs 와 같은 길)
+      await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => s.agreed ? 200 : fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) }).then(r => r.status))`).catch(() => 0);
+      await page.evaluate(`document.querySelector('[data-people-idea="${ids[0]}"] [data-people-idea-open]')?.click()`); await sleep(600);
+      await Promise.all([page.waitForFunction(`location.pathname === "/plan/talk"`, { timeout: 30000 }).catch(() => null), page.evaluate(`document.querySelector("[data-people-idea-sheet] a[data-people-idea-action]")?.click()`)]);
+      await page.waitForSelector('[data-talk-message="user"]', { timeout: 30000 }).catch(() => null);
+      const talk = await page.evaluate(`({ bubble: document.querySelector('[data-talk-message="user"]')?.textContent ?? "", from: Boolean(document.querySelector("[data-talk-from]")), search: location.search })`);
+      if (!talk.bubble.trim()) say("큰 단추를 눌러도 대화에 내 말풍선이 생기지 않아요");
+      if (!talk.from) say("대화에 보낸 말 위에 출처 줄이 없어요");
+      if (/[?&](idea|pick)=/.test(talk.search)) say(`대화 주소에 idea · pick 가 남았어요(${talk.search})`);
+      await page.goBack({ waitUntil: "networkidle2", timeout: 60000 }).catch(() => null);
+      await page.waitForSelector("[data-people]", { timeout: 20000 }).catch(() => null);
+      const back = await page.evaluate(`({ path: location.pathname, sheet: Boolean(document.querySelector("[data-people-idea-sheet]")) })`);
+      if (back.path !== "/plan/people" || back.sheet) say(`대화에서 뒤로 오면 사람 탭(시트 닫힘)이어야 해요(${back.path} · 시트 ${back.sheet})`);
+      await page.goto(`${BASE}/plan/people`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+      await page.waitForSelector("[data-people-ideas]", { timeout: 20000 }).catch(() => null);
+      await expandAll();
     }
 
     const filters = await page.evaluate(`[...document.querySelectorAll("[data-people-idea-filter]")].map((el) => el.getAttribute("data-people-idea-filter")).filter((id) => id !== "all")`);
@@ -92,6 +131,10 @@ export default async function peopleIdeas({ page, BASE, mobile, check, sleep, vi
     await page.evaluate(`document.querySelector('[data-people-idea-cat="all"]')?.click()`); await sleep(150); await expandAll();
     if ((await cards()).length !== ids.length || (await headCount()) !== ids.length) say("갈래를 '전체' 로 돌려도 카드 수가 달라요");
     await page.evaluate(`document.querySelectorAll('[data-people-idea-more][aria-expanded="true"]').forEach((el) => el.click())`); await sleep(150);
-    if (await page.evaluate(`[...document.querySelectorAll("[data-people-idea-group]")].some((group) => group.querySelectorAll("[data-people-idea]").length > 3)`)) say("[접기] 를 눌러도 묶음이 3장으로 돌아가지 않아요");
+    // 접으면 처음 모양으로 — 접는 묶음은 앞의 per 장, 숨는 장이 적은 묶음은 모두(위 '접힌 묶음' 과 같은 기준)
+    for (const group of await page.evaluate(`[...document.querySelectorAll("[data-people-idea-group]")].map((group) => ({ id: group.getAttribute("data-people-idea-group"), shown: group.querySelectorAll("[data-people-idea]").length, total: Number(group.querySelector("h3 span")?.textContent) }))`)) {
+      const want = group.total - per >= minHidden ? per : group.total;
+      if (group.shown !== want) say(`[접기] 를 눌러도 '${group.id}' 묶음이 처음 모양(${want}장)으로 돌아가지 않아요(${group.shown})`);
+    }
   }
 }

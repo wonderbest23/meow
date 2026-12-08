@@ -41,6 +41,8 @@ export interface ShowcaseRepository {
   cheers(business: ShowcaseBusiness): Promise<number>;
   /** 이 사람이 응원 · 저장한 사업 번호(목록의 '저장함' 칩) */
   marks(): Promise<{ cheered: string[]; saved: string[] }>;
+  /** 이 사람이 넣은 모의 투자 · 참여 — 최근 것이 위(사업 구경 '내 참여 · 저장') */
+  pledges(): Promise<Array<{ business: ShowcaseBusiness; pledge: ShowcasePledge }>>;
   react(id: string, reaction: ShowcaseReaction): Promise<ShowcaseReactResult>;
 }
 
@@ -89,6 +91,10 @@ export function createMockShowcaseRepository(storage: ShowcaseReactionStorage, n
     async viewer(id) { return viewerOf(load(), id); },
     async cheers(business) { return business.cheers + (load().c.includes(business.id) ? 1 : 0); },
     async marks() { const saved = load(); return { cheered: saved.c, saved: saved.s }; },
+    async pledges() {
+      return Object.entries(load().i).flatMap(([id, pledge]) => { const business = showcaseById(id); return business ? [{ business, pledge }] : []; })
+        .sort((a, b) => b.pledge.at.localeCompare(a.pledge.at) || a.business.id.localeCompare(b.business.id));
+    },
     async react(id, reaction) {
       const business = showcaseById(id);
       if (!business) return { ok: false, message: "없는 사업이에요." };
