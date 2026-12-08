@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { TalkSheet } from "../../../components/talk-sheet";
-import { IDEAS_TEXT, IDEA_TAGS, PEOPLE_IDEAS, ideaTagLine, ideasByTag, moveSplitItem, type IdeaBlock, type IdeaTagId, type PeopleIdea } from "../../../lib/people/ideas";
+import { IDEAS_TEXT, IDEA_CATEGORIES, IDEA_TAGS, groupShown, ideaGroups, ideaTagLine, ideasBy, moveSplitItem, type IdeaBlock, type IdeaCategoryId, type IdeaTagId, type PeopleIdea } from "../../../lib/people/ideas";
 import styles from "./people-ideas.module.css";
 
 /*
  * 직원 연결 아이디어 시안 — 목록 · 글 · 예시 값은 lib/people/ideas.ts 한 곳(한 덩어리를 지우면 카드가 사라진다). 이 파일은 그리기만 한다.
  * 스위치(PEOPLE_IDEAS_ENABLED)가 꺼져 있으면 아무것도 그리지 않는다(PeopleIdeasSlot). 서버 · 저장 · 실제 AI · 발송 없음 — 누른 것은 이 화면 안에서만 바뀐다.
+ * 갈래 칩(전체 + IDEA_CATEGORIES · 가로로 밀기)이 먼저, 꼬리표 칩(옅은 칩)이 둘째 줄. 머리 숫자 = 고른 결과 수. '전체' 면 갈래 이름 아래 묶음마다 3장 + [더 보기].
  * 생김새는 사람 탭 · 시트 실측 값 대입(people-ideas.module.css). 시험: scripts/people-ideas.test.ts · scripts/ui-rules.d/people-ideas.mjs
  */
 export function PeopleIdeasSlot({ on }: { on: boolean }) {
@@ -15,30 +16,50 @@ export function PeopleIdeasSlot({ on }: { on: boolean }) {
 }
 
 function PeopleIdeas() {
+  const [category, setCategory] = useState<IdeaCategoryId | null>(null);
   const [tag, setTag] = useState<IdeaTagId | null>(null);
+  const [opened, setOpened] = useState<Partial<Record<IdeaCategoryId, boolean>>>({});
   const [open, setOpen] = useState<PeopleIdea | null>(null);
-  const shown = ideasByTag(tag);
+  const picked = ideasBy({ category, tag });
+  const groups = ideaGroups({ category, tag });
   return <>
     <section className={styles.wrap} data-people-ideas="" aria-label={IDEAS_TEXT.title}>
-      <h2 className={styles.head}><span>{IDEAS_TEXT.title}</span><span className={styles.count} data-people-ideas-count="">{shown.length}</span></h2>
-      <div className={styles.chips} role="group" aria-label={IDEAS_TEXT.filter}>
-        <button type="button" className={styles.chip} aria-pressed={tag === null} onClick={() => setTag(null)} data-people-idea-filter="all">{IDEAS_TEXT.all}</button>
-        {IDEA_TAGS.map((item) => <button key={item.id} type="button" className={styles.chip} aria-pressed={tag === item.id} onClick={() => setTag(item.id)} data-people-idea-filter={item.id}>{item.short}</button>)}
+      <h2 className={styles.head}><span>{IDEAS_TEXT.title}</span><span className={styles.count} data-people-ideas-count="">{picked.length}</span></h2>
+      <div className={`${styles.chips} ${styles.scroll}`} role="group" aria-label={IDEAS_TEXT.category} data-people-idea-cats="">
+        <button type="button" className={styles.chip} aria-pressed={category === null} onClick={() => setCategory(null)} data-people-idea-cat="all">{IDEAS_TEXT.all}</button>
+        {IDEA_CATEGORIES.map((item) => <button key={item.id} type="button" className={styles.chip} aria-pressed={category === item.id} onClick={() => setCategory(item.id)} data-people-idea-cat={item.id}>{item.label}</button>)}
       </div>
-      {shown.map((idea) => <article key={idea.id} className={styles.idea} data-people-idea={idea.id}>
-        <h3 className={styles.name} data-people-idea-name="">{idea.name}</h3>
-        <p className={styles.line}>{idea.line}</p>
-        <p className={styles.when}>{IDEAS_TEXT.whenLabel} · {idea.when}</p>
-        <div className={styles.foot}>
-          <span className={styles.tag} data-people-idea-tag={idea.tag}>{ideaTagLine(idea)}</span>
-          <button type="button" className={styles.open} onClick={() => setOpen(idea)} data-people-idea-open={idea.id}>{IDEAS_TEXT.open}</button>
-        </div>
-      </article>)}
+      <div className={styles.chips} role="group" aria-label={IDEAS_TEXT.filter}>
+        <button type="button" className={`${styles.chip} ${styles.soft}`} aria-pressed={tag === null} onClick={() => setTag(null)} data-people-idea-filter="all">{IDEAS_TEXT.all}</button>
+        {IDEA_TAGS.map((item) => <button key={item.id} type="button" className={`${styles.chip} ${styles.soft}`} aria-pressed={tag === item.id} onClick={() => setTag(item.id)} data-people-idea-filter={item.id}>{item.short}</button>)}
+      </div>
+      {picked.length === 0 && <p className={styles.none} data-people-ideas-none="">{IDEAS_TEXT.none}</p>}
+      {groups.map((group) => {
+        const all = category !== null || Boolean(opened[group.category.id]);
+        const rest = group.ideas.length - groupShown(group.ideas, false).length;
+        return <div key={group.category.id} className={styles.groupBox} data-people-idea-group={group.category.id}>
+          {category === null && <h3 className={styles.group}>{group.category.label} <span className={styles.count}>{group.ideas.length}</span></h3>}
+          {groupShown(group.ideas, all).map((idea) => <IdeaCard key={idea.id} idea={idea} onOpen={setOpen} />)}
+          {category === null && rest > 0 && <button type="button" className={`${styles.chip} ${styles.more}`} aria-expanded={all} onClick={() => setOpened((value) => ({ ...value, [group.category.id]: !all }))} data-people-idea-more={group.category.id}>{all ? IDEAS_TEXT.less : `${IDEAS_TEXT.more} ${rest}`}</button>}
+        </div>;
+      })}
     </section>
     <TalkSheet name="people-idea" title={open?.name ?? ""} open={Boolean(open)} onClose={() => setOpen(null)}>
       {open && <IdeaFirst key={open.id} idea={open} />}
     </TalkSheet>
   </>;
+}
+
+function IdeaCard({ idea, onOpen }: { idea: PeopleIdea; onOpen: (idea: PeopleIdea) => void }) {
+  return <article className={styles.idea} data-people-idea={idea.id} data-people-idea-category={idea.category}>
+    <h3 className={styles.name} data-people-idea-name="">{idea.name}</h3>
+    <p className={styles.line}>{idea.line}</p>
+    <p className={styles.when}>{IDEAS_TEXT.whenLabel} · {idea.when}</p>
+    <div className={styles.foot}>
+      <span className={styles.tag} data-people-idea-tag={idea.tag}>{ideaTagLine(idea)}</span>
+      <button type="button" className={styles.open} onClick={() => onOpen(idea)} data-people-idea-open={idea.id}>{IDEAS_TEXT.open}</button>
+    </div>
+  </article>;
 }
 
 /** 아이디어의 첫 화면 — 조각(IdeaBlock)을 차례로 그리고 맨 아래 큰 단추 하나. 단추는 시안 안내 한 줄만 보인다 */

@@ -11,6 +11,17 @@
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { height: 32px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: #f4f4f4; color: #000000; font-size: 15px; font-weight: 500; cursor: pointer; }
 .chip[aria-pressed="true"] { background: #000000; color: #ffffff; }
+/* 갈래 줄 — 줄바꿈 없이 가로로 밀어 본다(375 에서 열 갈래가 두세 줄로 쌓이지 않게) · 꼬리표 줄 — 같은 칩에 바탕만 빼서 옅게(고르면 칩 바탕 #F4F4F4) */
+.scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.scroll::-webkit-scrollbar { display: none; }
+.scroll > .chip { flex: none; }
+.soft { background: transparent; color: rgb(0 0 0 / .5); }
+.soft[aria-pressed="true"] { background: #f4f4f4; color: #000000; }
+/* 갈래 묶음 — 작은 이름(14 · 회색 · 왼쪽 16) 아래 카드 · 맨 아래 [더 보기] 칩 */
+.groupBox { display: grid; gap: 12px; min-width: 0; }
+.group { margin: 0; padding: 0 0 0 16px; color: rgb(0 0 0 / .5); font-size: 14px; font-weight: 600; line-height: 18px; }
+.more { justify-self: center; }
+.none { margin: 0; padding: 0 0 0 16px; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; }
 .idea { display: grid; gap: 8px; min-width: 0; padding: 16px; border-radius: 21px; background: #ffffff; }
 .name { margin: 0; color: #000000; font-size: 17px; font-weight: 700; line-height: 22px; word-break: keep-all; }
 .line { margin: 0; color: rgb(0 0 0 / .5); font-size: 14px; line-height: 18px; word-break: keep-all; }
@@ -37,7 +48,9 @@ button.row { cursor: pointer; }
 
 /* 어두운 테마 — 실측 밝은 값은 위 그대로, 어두운 값만 덮는다(규칙 시험 scripts/rule-dark-theme-colors.test.ts) */
 :global(html[data-app-theme="dark"]) :is(.head, .name, .when, .chip, .row, .message) { color: var(--ui-ink); }
-:global(html[data-app-theme="dark"]) :is(.count, .line, .tag, .note, .blockTitle, .rowValue, .stepNo, .draft) { color: var(--ui-sub); }
+:global(html[data-app-theme="dark"]) :is(.count, .line, .tag, .note, .blockTitle, .rowValue, .stepNo, .draft, .group, .none, .soft) { color: var(--ui-sub); }
 :global(html[data-app-theme="dark"]) :is(.idea) { background: var(--ui-card); }
 :global(html[data-app-theme="dark"]) :is(.chip, .row, .message) { background: var(--ui-chip); }
 :global(html[data-app-theme="dark"]) .chip[aria-pressed="true"], :global(html[data-app-theme="dark"]) :is(.open, .action) { background: var(--ui-ink); color: var(--ui-on-ink); }
+:global(html[data-app-theme="dark"]) .soft { background: transparent; }
+:global(html[data-app-theme="dark"]) .soft[aria-pressed="true"] { background: var(--ui-chip); color: var(--ui-ink); }
