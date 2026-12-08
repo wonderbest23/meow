@@ -25,3 +25,23 @@
 :global(html[data-app-theme="dark"]) .screen.screen .ink { color: #000000; }
 :global(html[data-app-theme="dark"]) .screen.screen .when { color: #b2b2b2; }
 :global(html[data-app-theme="dark"]) .screen.screen .send { background: #000000; color: #ffffff; }
+
+/*
+ * 늘 밝은 화면의 뼈대 — 판(.screen)에서 테마 변수(--app-* · --ui-*)의 바탕 · 글자 값을 밝은 값으로 다시 정한다.
+ *   소개 화면에는 테마 변수를 정하는 틀(workspace-theme .tokens)이 없어, 진짜 앱 부품의 어두운 테마 규칙(var(--ui-chip) 등)이 판 속에서 빈 값으로 풀려
+ *   색이 바뀌었다(문서 카드 a 바탕이 투명 — artifact-card.module.css 어두운 규칙, 2026-12-08 screen-rules 6건). 부품 하나씩 덮지 않고, 변수를 쓰는 어두운 규칙은 모두 여기서 밝은 값으로 풀린다.
+ *   값은 components/workspace-theme.module.css 의 밝은 값(html[data-app-theme] 묶음 · --ui-* 실측 묶음) 그대로.
+ *   선 변수(--app-line · --app-line-strong · --ui-hair · --ui-ring · --ui-card-line)는 일부러 비워 둔다 — 판 속 부품은 밝은 화면에서 테두리가 없어(border 0) 선 색이 기본값(글자색)이고,
+ *   빈 변수는 그 기본값으로 풀린다. 테두리가 보이는 ☰ 원은 위 줄이 따로 되돌린다.
+ *   어두운 테마가 서로 다른 밝은 색 둘을 한 변수로 모으는 곳(말풍선 #f4f4f4 · 입력창 #eaeaea 가 둘 다 --app-raised 등)도 위 줄들이 따로 되돌린다.
+ */
+:global(html[data-app-theme="dark"]) .screen {
+  --app-bg: #f0f0f0; --app-base: #f5f5f5; --app-panel: #fafafa; --app-surface: #ffffff; --app-raised: #f5f5f5;
+  --app-hover: rgb(119 119 113 / .16); --app-soft: rgb(119 119 113 / .08);
+  --app-text: #030303; --app-body: #2e2e2d; --app-muted: #636363; --app-faint: #9b9b9b; --app-accent: #123ec5;
+  --app-primary: rgb(0 0 0 / .88); --app-primary-fill: rgb(0 0 0 / .88); --app-on-primary: #fafafa; --app-inverse: rgb(0 0 0 / .88); --app-on-inverse: #fafafa;
+  --app-selected: rgb(119 119 113 / .16); --app-selected-text: #030303; --app-fill: rgb(119 119 113 / .12); --app-nav-selected: rgb(0 0 0 / .08); --app-scrim: rgb(0 0 0 / .4);
+  --app-primary-text: #123ec5;
+  --ui-ink: #000000; --ui-on-ink: #ffffff; --ui-sub: #7f7f7f; --ui-faint: #b2b2b2; --ui-page: #f7f7f7; --ui-card: #ffffff; --ui-chip: #f4f4f4; --ui-soft: #fafafa;
+  --ui-scrim: rgb(0 0 0 / .3); --ui-icon: #4c4c4c; --ui-empty-title: #4d4d4d; --ui-legal: rgb(0 0 0 / .302);
+}
