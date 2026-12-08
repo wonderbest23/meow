@@ -153,4 +153,24 @@ function loadings(dir: string): string[] {
   assert.match(read(`${res}/values/styles.xml`), new RegExp(`windowSplashScreenBackground">${BG}<`, "i"), "안드로이드 12 이상 시작 화면 바탕색");
 }
 
+/* 6) 앱 껍데기의 XML 은 빌드 도구가 읽을 수 있어야 한다 — 주석 안에 "--" 가 있으면 안드로이드 빌드가 통째로 멈춘다(2026-12-08 실제 빌드에서 발견) */
+{
+  const xmlFiles = (dir: string): string[] =>
+    readdirSync(dir).flatMap(name => {
+      const path = join(dir, name);
+      if (name === "build" || name === "node_modules" || name === ".gradle") return [];
+      if (statSync(path).isDirectory()) return xmlFiles(path);
+      return /\.(xml|storyboard|plist|entitlements)$/.test(name) ? [path] : [];
+    });
+  const roots = ["mobile/android/app/src", "mobile/plugins/device-browser/android/src", "mobile/ios/App/App", "mobile/ios/App/OneulWidgets"];
+  const files = roots.filter(existsSync).flatMap(xmlFiles);
+  assert.ok(files.length > 10, "앱 껍데기 XML 을 찾았다");
+  const bad = files.flatMap(path =>
+    [...read(path).matchAll(/<!--([\s\S]*?)-->/g)]
+      .filter(found => found[1].includes("--") || found[1].endsWith("-"))
+      .map(found => `${path}: ${found[1].trim().slice(0, 40)}`),
+  );
+  assert.deepEqual(bad, [], `XML 주석 안에 "--" 가 있어요(빌드가 멈춥니다): ${bad.join(" | ")}`);
+}
+
 console.log("first-loading: ok");
